@@ -3,7 +3,7 @@ import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, freezeRequest, studentPackage, waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
-import { HOLDING, addMovement, assertActsFor, assertStudio, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, usedThatDay, type BookingActor, type StudioActor } from './core';
+import { HOLDING, SIN_MARCA, addMovement, assertActsFor, assertStudio, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, usedThatDay, type BookingActor, type StudioActor } from './core';
 import { REASON_NOTE_MAX, acceptProblem, apartadosPorPaquete, freezeProblem, liftPreview, pausedDays, spanDays, topeFila } from './decide';
 import { acomodarFila, enFila, fechasEnFila, pasarAlDeAdelante, reservasEnFila } from './fila';
 import { notices } from './notices';
@@ -259,8 +259,14 @@ async function liveInSpan(tx: Tx, studentId: string, span: { from: string; to: s
  * tomar (`pasarAlDeAdelante`).
  * Si la pausa ya empezó, cuenta desde hoy (`effectiveSpan`); si ya pasó entera, no se acepta.
  * Solo el equipo o el sistema: una alumna nunca resuelve una pausa, ni la suya.
+ * Al aceptarla devuelve cuántas reservas regresaron (`regresaron`).
  */
-export async function resolveFreeze(db: Db, actor: StudioActor, input: { requestId: string; accept: boolean; note?: string }, now: Date): Promise<{ status: 'aceptada' | 'no_aceptada' }> {
+export async function resolveFreeze(
+  db: Db,
+  actor: StudioActor,
+  input: { requestId: string; accept: boolean; note?: string },
+  now: Date,
+): Promise<{ status: 'aceptada'; regresaron: number } | { status: 'no_aceptada' }> {
   assertStudio(actor, 'No encontramos esa solicitud.');
   const [seen] = isUuid(input.requestId)
     ? await db.select({ id: freezeRequest.id, studentId: freezeRequest.studentId, fromDate: freezeRequest.fromDate, toDate: freezeRequest.toDate }).from(freezeRequest).where(eq(freezeRequest.id, input.requestId))
@@ -317,6 +323,9 @@ export async function resolveFreeze(db: Db, actor: StudioActor, input: { request
 
     // Las clases donde suelta un lugar (una reserva o una oferta): ahí el lugar pasa a la fila.
     const freed = new Set(live.entries.filter((e) => e.status === 'ofrecida').map((e) => e.classId));
+    // Cuántas regresaron de verdad: la pantalla lo dice («Regresaron 3»), aunque cambiara desde que leyó la lista
+    // (casos de Fable del panel, 13).
+    let regresaron = 0;
     // Sus reservas de esos días, de cualquier paquete (tarea 29): cada una regresa al paquete con el que la tomó.
     for (const b of live.bookings) {
       const suyo = pkgs.find((p) => p.id === b.packageId);
@@ -324,12 +333,13 @@ export async function resolveFreeze(db: Db, actor: StudioActor, input: { request
       // Solo si seguía en pie: la clase regresa una sola vez.
       const [done] = await tx
         .update(booking)
-        .set({ status: 'cancelada', cancelledAt: now, updatedAt: now })
+        .set({ status: 'cancelada', cancelledAt: now, updatedAt: now, ...SIN_MARCA })
         .where(and(eq(booking.id, b.id), eq(booking.status, 'reservada')))
         .returning({ id: booking.id });
       if (done) {
         await addMovement(tx, actor, { pkg: suyo, studentId: req.studentId, delta: 1, reason: 'pausa', bookingId: b.id });
         freed.add(b.classId);
+        regresaron++;
       }
     }
     if (live.entries.length > 0) {
@@ -355,6 +365,6 @@ export async function resolveFreeze(db: Db, actor: StudioActor, input: { request
       if (cls) await (freed.has(classId) ? offerFreePlaces : retryOffers)(tx, cls, rules, now);
     }
     await notifyStudent(tx, req.studentId, notices.pausaAceptada(req.id, span.from, span.to, newExpiry));
-    return { status: 'aceptada' as const };
+    return { status: 'aceptada' as const, regresaron };
   });
 }

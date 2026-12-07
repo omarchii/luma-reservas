@@ -78,7 +78,12 @@ const importsValue = (code: string, mod: string) => imports(code.replace(IMPORT_
 const specifiers = (code: string) => [...code.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)['"]([^'"]+)['"]/g)].map((m) => m[1]);
 /** Las importaciones relativas que llevan fuera de las carpetas de la alumna (así se saltaría la lista de arriba). */
 const leavesAlumna = (rel: string, code: string) => specifiers(code).filter((s) => s.startsWith('.') && !isAlumna(`${posix.join(posix.dirname(rel), s)}/`));
-const TEAM_WRAPPERS = /\b(runAction|runReadAction)\s*\(/;
+/**
+ * Los envoltorios del panel: `runAction`/`runReadAction` y, para las clases y las pausas, `runEquipoAction` (guarda con la
+ * cuenta real, por `assertWritable`) y `runEquipoRead` (solo lee, con `permisosParaLeer`). Abajo se revisa que
+ * `runEquipoAction` siga pasando por `assertWritable`.
+ */
+const TEAM_WRAPPERS = /\b(runAction|runReadAction|runEquipoAction|runEquipoRead)\s*\(/;
 const isUseServerFile = (code: string) => /^['"]use server['"]/m.test(code.trimStart().split('\n')[0] ?? '');
 /** Las rutas que guardan: `export function POST`, `export const POST =` o `export { … as POST }`. */
 const WRITE_HANDLER =
@@ -162,6 +167,46 @@ describe('guardia de escritura en "Ver como"', () => {
         } else expect(TEAM_WRAPPERS.test(a.body), `${rel}: ${a.name} no pasa por runAction ni runReadAction`).toBe(true);
       }
     }
+  });
+
+  it('runEquipoAction guarda solo con la cuenta real (assertWritable) y runEquipoRead no la usa para guardar', () => {
+    const f = all.find((x) => x.rel === 'lib/equipo/sesion.ts');
+    expect(f, 'lib/equipo/sesion.ts no existe').toBeDefined();
+    const cuerpo = (name: string) => {
+      const at = f!.code.indexOf(`export async function ${name}`);
+      expect(at, name).toBeGreaterThanOrEqual(0);
+      // Hasta la llave que cierra la función (la primera al principio de un renglón): sin el comentario de la siguiente.
+      const fin = f!.code.indexOf('\n}', at);
+      expect(fin, name).toBeGreaterThan(at);
+      return f!.code.slice(at, fin);
+    };
+    expect(cuerpo('runEquipoAction')).toMatch(/assertWritable\(s\)/);
+    expect(cuerpo('runEquipoRead')).not.toMatch(/assertWritable|\b(insert|update|delete)\s*\(/);
+  });
+
+  // Clases y pausas del panel: guardar (y refrescar el panel) solo con la cuenta real; leer nunca refresca ni guarda.
+  const EQUIPO_FILES = ['app/panel/clases/actions.ts', 'app/panel/pausas/actions.ts'];
+  const REFRESCA = /\b(refrescar|revalidatePath)\s*\(/;
+
+  it('en clases y pausas, toda acción que refresca pasa por runEquipoAction y las de runEquipoRead no refrescan', () => {
+    let guardan = 0;
+    let leen = 0;
+    for (const rel of EQUIPO_FILES) {
+      const f = files.find((x) => x.rel === rel);
+      expect(f, `${rel} no existe`).toBeDefined();
+      for (const a of exportedActions(f!.code)) {
+        const escribe = /\brunEquipoAction\s*\(/.test(a.body);
+        const lee = /\brunEquipoRead\s*\(/.test(a.body);
+        expect(escribe !== lee, `${rel}: ${a.name} debe usar runEquipoAction o runEquipoRead (uno solo)`).toBe(true);
+        if (REFRESCA.test(a.body)) expect(escribe, `${rel}: ${a.name} refresca sin runEquipoAction`).toBe(true);
+        if (lee) expect(REFRESCA.test(a.body), `${rel}: ${a.name} lee con runEquipoRead y refresca`).toBe(false);
+        if (escribe) guardan++;
+        if (lee) leen++;
+      }
+    }
+    // Que la prueba de verdad mire las acciones (si cambia la forma de escribirlas, falla en vez de no revisar nada).
+    expect(guardan).toBeGreaterThanOrEqual(10);
+    expect(leen).toBeGreaterThanOrEqual(5);
   });
 
   it('cada acción de ALUMNA_READ existe y no guarda nada', () => {

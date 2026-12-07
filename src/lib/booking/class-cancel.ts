@@ -1,12 +1,13 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import type { Db } from '@/db';
-import { booking, classSession, student, waitlistEntry } from '@/db/schema';
+import type { Db, Tx } from '@/db';
+import { booking, classSession, waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
-import { addMovement, assertStudio, classLabel, inBookingTx, lockClass, notifyStudent, packageOf, type StudioActor } from './core';
+import { SIN_MARCA, addMovement, assertStudio, classLabel, inBookingTx, lockClass, lockClasses, lockStudentRow, notifyStudent, packageOf, type ClassRow, type StudioActor } from './core';
+import { quitarMetasQueYaNoTiene } from './attendance';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { getBookingRules } from './rules';
-import { studioDate, studioTime } from './time';
+import { isRealDate, studioDate, studioTime } from './time';
 
 /**
  * El estudio cancela una clase (regla 10): todas sus reservas en pie regresan a su paquete, sin importar cuánto
@@ -15,70 +16,150 @@ import { studioDate, studioTime } from './time';
  * de Fable, decidido por el usuario el 2026-12-04). A cada alumna que le regresó una clase se le acomoda la fila
  * (regla 1, revisión C2).
  * La pantalla llega en la 2B. Solo el equipo o el sistema: una alumna nunca cancela una clase.
+ * `alGuardar` corre al final, en la misma transacción y con la clase bloqueada (la fila de antes de cancelarla): ahí el
+ * panel escribe la bitácora. Si falla, no se cancela nada.
+ * Una clase que no se dio se cancela también ya terminada, aunque el reloj ya la haya cerrado, hasta que acaba ese día de
+ * Cancún (decisión del usuario, 2026-12-06; casos de Fable del panel, 1): regresa la clase a todas, también a las que el
+ * reloj ya pasó a tomada o falta. Al día siguiente, «Esta clase ya terminó.».
  */
-export async function cancelClass(db: Db, actor: StudioActor, input: { classId: string; reason?: string }, now: Date): Promise<{ returned: number }> {
+export async function cancelClass(
+  db: Db,
+  actor: StudioActor,
+  input: { classId: string; reason?: string },
+  now: Date,
+  alGuardar?: (tx: Tx, cls: ClassRow) => Promise<void>,
+): Promise<{ returned: number }> {
   assertStudio(actor, 'No encontramos esa clase.');
   return inBookingTx(db, async (tx) => {
     const cls = await lockClass(tx, input.classId);
     if (cls.status !== 'programada') throw new UserFacingError('Esta clase ya estaba cancelada.');
-    // Ya terminó, aunque el reloj todavía no la haya cerrado. Durante la clase sí se puede.
-    if (cls.closedAt || now.getTime() >= cls.startsAt.getTime() + cls.durationMinutes * 60_000) throw new UserFacingError('Esta clase ya terminó.');
-    await tx
-      .update(classSession)
-      .set({ status: 'cancelada', cancelledAt: now, cancelReason: input.reason?.trim() || null })
-      .where(eq(classSession.id, cls.id));
-    const label = await classLabel(tx, cls);
-    const rows = await tx
-      .select()
-      .from(booking)
-      .where(and(eq(booking.classId, cls.id), eq(booking.status, 'reservada')))
-      .for('no key update');
-    // Las que ella ya había cancelado tarde (duda 3 de Fable, decidido por el usuario el 2026-12-04): la clase no se da,
-    // así que se le regresa lo que le costó cancelarla tarde. Con clases, la clase a su paquete (+1, como las en pie;
-    // también si el paquete ya venció o está en pausa: el saldo es siempre sus clases menos las gastadas). Con Ilimitado,
-    // el día: deja de contar para el tope del día, diga lo que diga `ilimitadoTardeGastaDia`. Quedan como las que canceló
-    // el estudio (`cancelada`), así ningún contador la ve gastada; la hora en que la canceló ella se queda.
-    const tarde = await tx
-      .select()
-      .from(booking)
-      .where(and(eq(booking.classId, cls.id), eq(booking.status, 'cancelada_tarde')))
-      .for('no key update');
-    // Cada alumna se bloquea antes de tocar nada suyo, en el orden de siempre (clases, luego alumnas, estas por id; dos
-    // cancelaciones a la vez las toman en el mismo orden). Así lo que ella haga a la vez (reservar otra ese día, quitar
-    // la pausa) espera a que esto se guarde y ya ve la clase regresada y el día libre, o va antes y esto la espera.
-    // Se bloquea como `lockStudent`, pero sin pedir la cuenta activa: una dada de baja no hace fallar la cancelación de
-    // toda la clase, y su fila queda al día si la vuelven a activar.
-    const alumnas = [...new Set([...rows, ...tarde].map((b) => b.studentId))].sort();
-    for (const studentId of alumnas) await tx.select({ id: student.id }).from(student).where(eq(student.id, studentId)).for('no key update');
-    for (const b of rows) {
-      await tx.update(booking).set({ status: 'cancelada', cancelledAt: now, updatedAt: now }).where(eq(booking.id, b.id));
-      await addMovement(tx, actor, { pkg: await packageOf(tx, b.packageId), studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
-      await notifyStudent(tx, b.studentId, notices.claseCancelada(b.id, label));
+    // Durante la clase sí se puede; ya terminada (aunque el reloj todavía no la cierre, o ya la cerró), solo ese mismo día.
+    const terminada = cls.closedAt !== null || now.getTime() >= cls.startsAt.getTime() + cls.durationMinutes * 60_000;
+    if (terminada && studioDate(now) !== cls.localDate) throw new UserFacingError('Esta clase ya terminó.');
+    const r = await cancelClassInTx(tx, actor, cls, input.reason, now);
+    await alGuardar?.(tx, cls);
+    return r;
+  });
+}
+
+/**
+ * El cuerpo de `cancelClass` (regla 10), ya con la clase bloqueada y revisada (en pie; terminada, solo ese mismo día).
+ * Lo usan `cancelClass` y `closeDay`: quien llama bloquea antes las clases y revisa. Las reservas que el reloj ya pasó a
+ * tomada o falta (una clase que no se dio: casos de Fable del panel, 1) regresan igual que las en pie.
+ */
+export async function cancelClassInTx(tx: Tx, actor: StudioActor, cls: ClassRow, reason: string | undefined, now: Date): Promise<{ returned: number }> {
+  await tx
+    .update(classSession)
+    .set({ status: 'cancelada', cancelledAt: now, cancelReason: reason?.trim() || null })
+    .where(eq(classSession.id, cls.id));
+  const label = await classLabel(tx, cls);
+  const rows = await tx
+    .select()
+    .from(booking)
+    .where(and(eq(booking.classId, cls.id), inArray(booking.status, ['reservada', 'tomada', 'falta'])))
+    .for('no key update');
+  // Las que ella ya había cancelado tarde (duda 3 de Fable, decidido por el usuario el 2026-12-04): la clase no se da,
+  // así que se le regresa lo que le costó cancelarla tarde. Con clases, la clase a su paquete (+1, como las en pie;
+  // también si el paquete ya venció o está en pausa: el saldo es siempre sus clases menos las gastadas). Con Ilimitado,
+  // el día: deja de contar para el tope del día, diga lo que diga `ilimitadoTardeGastaDia`. Quedan como las que canceló
+  // el estudio (`cancelada`), así ningún contador la ve gastada; la hora en que la canceló ella se queda.
+  const tarde = await tx
+    .select()
+    .from(booking)
+    .where(and(eq(booking.classId, cls.id), eq(booking.status, 'cancelada_tarde')))
+    .for('no key update');
+  // Cada alumna se bloquea antes de tocar nada suyo, en el orden de siempre (clases, luego alumnas, estas por id; dos
+  // cancelaciones a la vez las toman en el mismo orden). Así lo que ella haga a la vez (reservar otra ese día, quitar
+  // la pausa) espera a que esto se guarde y ya ve la clase regresada y el día libre, o va antes y esto la espera.
+  // Se bloquea como `lockStudent`, pero sin pedir la cuenta activa: una dada de baja no hace fallar la cancelación de
+  // toda la clase, y su fila queda al día si la vuelven a activar.
+  const alumnas = [...new Set([...rows, ...tarde].map((b) => b.studentId))].sort();
+  for (const studentId of alumnas) await lockStudentRow(tx, studentId);
+  for (const b of rows) {
+    await tx.update(booking).set({ status: 'cancelada', cancelledAt: now, updatedAt: now, ...SIN_MARCA }).where(eq(booking.id, b.id));
+    await addMovement(tx, actor, { pkg: await packageOf(tx, b.packageId), studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
+    await notifyStudent(tx, b.studentId, notices.claseCancelada(b.id, label));
+  }
+  // Un solo aviso por alumna en esta clase: si tenía una en pie, el de siempre; si no, uno de «cancelaste tarde» aunque
+  // la haya cancelado tarde más de una vez (revisiones del 2026-12-05). Lo de cada cancelada tarde se regresa igual.
+  const avisadas = new Set(rows.map((b) => b.studentId));
+  const tardeGastaDia = tarde.length > 0 && (await getBookingRules(tx)).ilimitadoTardeGastaDia;
+  for (const b of tarde) {
+    await tx.update(booking).set({ status: 'cancelada', updatedAt: now, ...SIN_MARCA }).where(eq(booking.id, b.id));
+    const pkg = await packageOf(tx, b.packageId);
+    await addMovement(tx, actor, { pkg, studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
+    // Con Ilimitado y el ajuste apagado, cancelar tarde no le gastó el día: no hay nada que decirle. Si volvió a
+    // reservar esta misma clase, ya le llegó el aviso de siempre: uno solo (revisión del 2026-12-05, decidido por el
+    // usuario); lo de la cancelada tarde se le regresa igual, sin otro aviso.
+    if (!avisadas.has(b.studentId) && (pkg.classes !== null || tardeGastaDia)) {
+      avisadas.add(b.studentId);
+      await notifyStudent(tx, b.studentId, notices.claseCanceladaTarde(b.id, cls.localDate, studioTime(cls.startsAt), pkg.classes === null));
     }
-    // Un solo aviso por alumna en esta clase: si tenía una en pie, el de siempre; si no, uno de «cancelaste tarde» aunque
-    // la haya cancelado tarde más de una vez (revisiones del 2026-12-05). Lo de cada cancelada tarde se regresa igual.
-    const avisadas = new Set(rows.map((b) => b.studentId));
-    const tardeGastaDia = tarde.length > 0 && (await getBookingRules(tx)).ilimitadoTardeGastaDia;
-    for (const b of tarde) {
-      await tx.update(booking).set({ status: 'cancelada', updatedAt: now }).where(eq(booking.id, b.id));
-      const pkg = await packageOf(tx, b.packageId);
-      await addMovement(tx, actor, { pkg, studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
-      // Con Ilimitado y el ajuste apagado, cancelar tarde no le gastó el día: no hay nada que decirle. Si volvió a
-      // reservar esta misma clase, ya le llegó el aviso de siempre: uno solo (revisión del 2026-12-05, decidido por el
-      // usuario); lo de la cancelada tarde se le regresa igual, sin otro aviso.
-      if (!avisadas.has(b.studentId) && (pkg.classes !== null || tardeGastaDia)) {
-        avisadas.add(b.studentId);
-        await notifyStudent(tx, b.studentId, notices.claseCanceladaTarde(b.id, cls.localDate, studioTime(cls.startsAt), pkg.classes === null));
-      }
+  }
+  // A quien el reloj ya le había contado esta clase como tomada, se le quitan de la bandeja las metas que ya no tiene
+  // (ya bloqueada arriba, en el orden de siempre).
+  for (const studentId of [...new Set(rows.filter((b) => b.status === 'tomada').map((b) => b.studentId))].sort()) await quitarMetasQueYaNoTiene(tx, studentId);
+  // Regla 1: a cada alumna que le regresó una clase se le acomoda la fila (ya bloqueada arriba).
+  const today = studioDate(now);
+  for (const studentId of alumnas) await acomodarFila(tx, studentId, today);
+  // La fila se cierra en silencio, también las ofertas en pie o ya pasadas de su hora: no hay «Se acabó el tiempo».
+  await tx
+    .update(waitlistEntry)
+    .set({ status: 'vencida', updatedAt: now })
+    .where(and(eq(waitlistEntry.classId, cls.id), inArray(waitlistEntry.status, ['esperando', 'ofrecida'])));
+  return { returned: rows.length + tarde.length };
+}
+
+const CLASE_YA_EMPEZO = 'Alguna de esas clases ya empezó o ya no está. Vuelve a abrir el día.';
+
+/**
+ * Cerrar un día (D-30, «Cerrar este día»): cancela con la regla 10, en una sola transacción, las clases de ese día que
+ * aún no empiezan (o las elegidas, que también deben no haber empezado). Las que ya empezaron se quedan («Se cancelan
+ * las clases de hoy que aún no empiezan»). Solo días con clases ya creadas (el reloj las crea 14 días antes).
+ * Si una clase falla, no se cancela ninguna (todo va en la misma transacción). `alGuardar` corre al final, en esa misma
+ * transacción y con las clases bloqueadas: ahí el panel escribe la bitácora.
+ */
+export async function closeDay(
+  db: Db,
+  actor: StudioActor,
+  input: { date: string; classIds?: string[]; reason?: string },
+  now: Date,
+  alGuardar?: (tx: Tx, r: { classes: string[]; returned: number }) => Promise<void>,
+): Promise<{ classes: string[]; returned: number }> {
+  assertStudio(actor, 'No encontramos ese día.');
+  if (!isRealDate(input.date)) throw new UserFacingError('Revisa la fecha.');
+  if (input.date < studioDate(now)) throw new UserFacingError('Ese día ya pasó.');
+  if (input.classIds && input.classIds.length === 0) throw new UserFacingError('Elige al menos una clase.');
+  const delDia = await db
+    .select({ id: classSession.id, status: classSession.status, startsAt: classSession.startsAt })
+    .from(classSession)
+    .where(eq(classSession.localDate, input.date));
+  if (delDia.length === 0) throw new UserFacingError('Ese día no tiene clases.');
+  // Las que aún se pueden cancelar: en pie y sin empezar (la misma regla se revisa abajo, ya con candado).
+  const porCancelar = new Set(delDia.filter((c) => c.status === 'programada' && c.startsAt.getTime() > now.getTime()).map((c) => c.id));
+  const ids = input.classIds ? [...new Set(input.classIds)] : [...porCancelar];
+  if (input.classIds && ids.some((id) => !porCancelar.has(id))) throw new UserFacingError(CLASE_YA_EMPEZO);
+  if (ids.length === 0) throw new UserFacingError('Ese día ya no tiene clases por cancelar.');
+  return inBookingTx(db, async (tx) => {
+    // Las clases primero y en orden (como toda operación de reservas); luego se revisa otra vez, ya bloqueadas, por si
+    // otra operación la canceló o la movió entre la lectura de arriba y aquí.
+    const classes = await lockClasses(tx, ids);
+    for (const c of classes.values()) {
+      if (c.status !== 'programada' || c.localDate !== input.date || now.getTime() >= c.startsAt.getTime()) throw new UserFacingError(CLASE_YA_EMPEZO);
     }
-    // Regla 1: a cada alumna que le regresó una clase se le acomoda la fila (ya bloqueada arriba).
-    const today = studioDate(now);
-    for (const studentId of alumnas) await acomodarFila(tx, studentId, today);
-    // La fila se cierra en silencio, también las ofertas en pie o ya pasadas de su hora: no hay «Se acabó el tiempo».
-    await tx
-      .update(waitlistEntry)
-      .set({ status: 'vencida', updatedAt: now })
-      .where(and(eq(waitlistEntry.classId, cls.id), inArray(waitlistEntry.status, ['esperando', 'ofrecida'])));
-    return { returned: rows.length + tarde.length };
+    // Todas sus alumnas, bloqueadas antes y en orden: cancelClassInTx vuelve a bloquear a las de cada clase, y así
+    // nunca toma a una después de otra con id mayor (lo que podría trabarse con otra cancelación a la vez).
+    const alumnas = await tx
+      .selectDistinct({ id: booking.studentId })
+      .from(booking)
+      .where(and(inArray(booking.classId, ids), inArray(booking.status, ['reservada', 'cancelada_tarde'])));
+    for (const id of alumnas.map((a) => a.id).sort()) await lockStudentRow(tx, id);
+    let returned = 0;
+    for (const c of classes.values()) returned += (await cancelClassInTx(tx, actor, c, input.reason, now)).returned;
+    // Se bloquean y cancelan por id (el orden de los candados); a la pantalla se le dan por hora, como se leen en el día.
+    const porHora = [...classes.values()].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime()).map((c) => c.id);
+    const r = { classes: porHora, returned };
+    await alGuardar?.(tx, r);
+    return r;
   });
 }

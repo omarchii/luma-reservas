@@ -15,3 +15,10 @@ export function parseInput<T extends z.ZodType>(schema: T, raw: unknown): z.outp
 // Cualquier uuid que Postgres acepte (z.guid no revisa la versión): así un id raro no rompe la consulta.
 const uuidSchema = z.guid();
 export const isUuid = (v: unknown): v is string => uuidSchema.safeParse(v).success;
+
+/**
+ * La forma del id de una alumna: `student.id` es texto y lo crea Better Auth de la alumna (`generateId`: 32 letras y
+ * números), no es uuid. Se acepta un poco más (guion, guion bajo, hasta 64) por si cambia; lo demás no llega a la base.
+ */
+export const STUDENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export const isStudentId = (v: unknown): v is string => typeof v === 'string' && STUDENT_ID.test(v);

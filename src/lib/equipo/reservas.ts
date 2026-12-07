@@ -1,0 +1,168 @@
+import { and, asc, eq, sql, type SQL } from 'drizzle-orm';
+import type { Db, DbOrTx, Tx } from '@/db';
+import { booking, classSession, student } from '@/db/schema';
+import { book } from '@/lib/booking/book';
+import { CancelChangedError, cancelBooking } from '@/lib/booking/cancel';
+import { moveBooking } from '@/lib/booking/move';
+import { logAudit } from '@/lib/audit';
+import type { ClassRow } from '@/lib/booking/core';
+import { getBookingRules } from '@/lib/booking/rules';
+import { dayLabelShort, studioTime, timeLabel } from '@/lib/booking/time';
+import { UserFacingError } from '@/lib/errors';
+import { isStudentId, isUuid } from '@/lib/validation';
+import { NO_ENCONTRADA, acceso, puede as puedeCon, type Equipo } from './acceso';
+
+/**
+ * «Reservar por una alumna» (`reservas.alumnas`). El equipo reserva, cambia y cancela con las mismas reglas que la
+ * alumna (tope, saldo, Ilimitado, fila, horas para cancelar): los servicios de `booking/` son los mismos y el
+ * movimiento queda a nombre de quien lo hizo (`actorKind: 'equipo'`). Solo en las clases que ve (`acceso().ver`): una
+ * coach con este permiso y sin «Ver todas las clases» reserva, cambia y cancela solo en las suyas.
+ */
+const puede = (e: Equipo) => puedeCon(e, 'reservas.alumnas');
+
+/**
+ * Que vea esa clase (revisión final): si no, «No encontramos esa clase.» y no se toca nada. Lo de «ya empezó» o «el
+ * estudio la canceló» lo dicen los servicios de reservas con su texto, como a la alumna. Una clase que no existe pasa:
+ * también la rechaza el servicio con el suyo. Lectura sin candado, como las de `clases.ts`: los servicios bloquean.
+ */
+async function laVe(db: DbOrTx, e: Equipo, classId: string, now: Date) {
+  const [c] = isUuid(classId) ? await db.select().from(classSession).where(eq(classSession.id, classId)) : [];
+  if (c && !acceso(e, c, now, await getBookingRules(db)).ver) throw new UserFacingError(NO_ENCONTRADA);
+}
+
+/** La clase de una reserva de esa alumna, si existe (si no, o si es de otra alumna, lo dice el servicio). */
+async function claseDeLaReserva(db: DbOrTx, studentId: string, bookingId: string) {
+  const [b] = isUuid(bookingId) ? await db.select({ classId: booking.classId }).from(booking).where(and(eq(booking.id, bookingId), eq(booking.studentId, studentId))) : [];
+  return b?.classId ?? null;
+}
+
+// Sin acentos ni mayúsculas, sin la extensión `unaccent` (no está en la base y sumarla sería otra migración).
+// Con mayúsculas: con la configuración «C» de la base, `lower()` no baja «Á» (2.ª revisión).
+const CON = 'áéíóúüñàèìòùÁÉÍÓÚÜÑÀÈÌÒÙ';
+const SIN = 'aeiouunaeiouaeiouunaeiou';
+const plano = (v: SQL) => sql`translate(lower(${v}), ${CON}, ${SIN})`;
+const planoJs = (v: string) => [...v.toLowerCase()].map((ch) => (CON.includes(ch) ? SIN[CON.indexOf(ch)] : ch)).join('');
+
+const LIMITE = 20;
+
+/**
+ * Alumnas activas cuyo nombre, apellido o correo contiene el texto (sin acentos ni mayúsculas). Hasta 20. Solo nombre,
+ * apellido, correo y teléfono: nada de salud ni de su cuenta.
+ */
+export async function buscarAlumnas(db: DbOrTx, e: Equipo, q: string) {
+  puede(e);
+  const t = planoJs(q.trim());
+  if (t.length < 2) return [];
+  // `%`, `_` y `\` se buscan tal cual (en Postgres `\` es el escape de `like` por omisión).
+  const like = `%${t.replace(/[%_\\]/g, '\\$&')}%`;
+  return db
+    .select({ id: student.id, name: student.name, lastName: student.lastName, email: student.email, phone: student.phone })
+    .from(student)
+    .where(
+      and(
+        eq(student.active, true),
+        sql`${plano(sql`${student.name} || ' ' || ${student.lastName} || ' ' || ${student.email}`)} like ${like}`,
+      ),
+    )
+    .orderBy(asc(student.name), asc(student.lastName), asc(student.id))
+    .limit(LIMITE);
+}
+
+const NO_ALUMNA = 'No encontramos a esa alumna.';
+
+/**
+ * Los servicios le hablan a la alumna («No te quedan clases…»); al equipo se le habla de ella. Se cambia solo el texto
+ * y el error sigue siendo del mismo tipo (`NoCreditError` sigue diciendo a la pantalla que ofrezca paquetes).
+ */
+const PARA_EQUIPO: [RegExp, string][] = [
+  [/^No encontramos tu cuenta\.$/, NO_ALUMNA],
+  [/^Ya tienes lugar en esta clase\.$/, 'Ya tiene lugar en esta clase.'],
+  [/^No te quedan clases para este día\.$/, 'No le quedan clases para este día.'],
+  [/^Elige una clase distinta a la que ya tienes\.$/, 'Elige una clase distinta a la que ya tiene.'],
+  [/^(Faltan menos de .+) para tu clase, así que ya no se puede cambiar\.$/, '$1 para su clase, así que ya no se puede cambiar.'],
+  [/^Ese día ya tienes tu clase del Ilimitado\.$/, 'Ese día ya tiene su clase del Ilimitado.'],
+  [/^Ese día ya tienes tus (\d+) clases del Ilimitado\.$/, 'Ese día ya tiene sus $1 clases del Ilimitado.'],
+  [/^Esa clase queda fuera de tu paquete(.*)$/, 'Esa clase queda fuera de su paquete$1'],
+  [/^Esa clase queda fuera de tus paquetes(.*)$/, 'Esa clase queda fuera de sus paquetes$1'],
+];
+const TARDE = 'Ya es tarde: si la cancelas, la clase sí se usa de su paquete.';
+
+/** El texto que ve el equipo para un error de los servicios de reservas (los demás no hablan de «tú»). */
+export function paraEquipo(message: string): string {
+  for (const [re, to] of PARA_EQUIPO) if (re.test(message)) return message.replace(re, to);
+  return message;
+}
+
+/*
+ * Lo que hace el equipo por una alumna va a la bitácora («Lo último»; casos de Fable del panel, 2), en la transacción del
+ * servicio y con las clases bloqueadas: si no se puede escribir, no se guarda nada (como `clases.ts`). En tercera persona,
+ * con quién lo hizo (`actorId`), qué alumna (nombre y apellido) y qué clase. Nada de salud.
+ */
+
+/** «mié 25 nov · 8:00 AM»: la clase en un renglón de la bitácora. */
+const cuando = (c: Pick<ClassRow, 'localDate' | 'startsAt'>) => `${dayLabelShort(c.localDate).toLowerCase()} · ${timeLabel(studioTime(c.startsAt))}`;
+
+/** Nombre y apellido de la alumna, para la bitácora. */
+async function nombreDe(tx: Tx, studentId: string) {
+  const [s] = await tx.select({ name: student.name, lastName: student.lastName }).from(student).where(eq(student.id, studentId));
+  return `${s?.name ?? ''} ${s?.lastName ?? ''}`.trim() || 'una alumna';
+}
+
+/** Con las clases ya bloqueadas se vuelve a ver que las siga viendo (pudo cambiar la coach entre la lectura y el candado). */
+async function sigueViendo(tx: Tx, e: Equipo, now: Date, clases: ClassRow[]) {
+  const rules = await getBookingRules(tx);
+  for (const c of clases) if (!acceso(e, c, now, rules).ver) throw new UserFacingError(NO_ENCONTRADA);
+}
+
+const anotar = (tx: Tx, e: Equipo, action: string, entityId: string, summary: string) => logAudit(tx, { actorId: e.id, action, entity: 'reserva', entityId, summary });
+
+async function porElEquipo<T>(studentId: string, fn: () => Promise<T>): Promise<T> {
+  // `student.id` es texto de Better Auth, no uuid: un id con otra forma no llega a la base.
+  if (!isStudentId(studentId)) throw new UserFacingError(NO_ALUMNA);
+  try {
+    return await fn();
+  } catch (err) {
+    if (err instanceof CancelChangedError) err.message = TARDE;
+    else if (err instanceof UserFacingError) err.message = paraEquipo(err.message);
+    throw err;
+  }
+}
+
+export async function reservarPorAlumna(db: Db, e: Equipo, input: { studentId: string; classId: string; reformerId?: string }, now: Date) {
+  const actor = puede(e);
+  return porElEquipo(input.studentId, async () => {
+    await laVe(db, e, input.classId, now);
+    return book(db, actor, input, now, async (tx, { cls, bookingId }) => {
+      await sigueViendo(tx, e, now, [cls]);
+      await anotar(tx, e, 'reserva.reservar', bookingId, `Reservó a ${await nombreDe(tx, input.studentId)} en la clase del ${cuando(cls)}`);
+    });
+  });
+}
+
+/** Tiene que ver las dos: la clase de la reserva y la clase a la que la cambia. */
+export async function cambiarPorAlumna(db: Db, e: Equipo, input: { studentId: string; bookingId: string; toClassId: string; reformerId?: string }, now: Date) {
+  const actor = puede(e);
+  return porElEquipo(input.studentId, async () => {
+    const desde = await claseDeLaReserva(db, input.studentId, input.bookingId);
+    if (desde) await laVe(db, e, desde, now);
+    await laVe(db, e, input.toClassId, now);
+    return moveBooking(db, actor, input, now, async (tx, { from, to, bookingId }) => {
+      await sigueViendo(tx, e, now, [from, to]);
+      await anotar(tx, e, 'reserva.cambiar', bookingId, `Cambió la reserva de ${await nombreDe(tx, input.studentId)} del ${cuando(from)} a la del ${cuando(to)}`);
+    });
+  });
+}
+
+/** El equipo dice en `expected` lo que le enseñó la pantalla: si fue «a tiempo» y ya es tarde, no cancela (`CancelChangedError`). */
+export async function cancelarPorAlumna(db: Db, e: Equipo, input: { studentId: string; bookingId: string; expected: 'a_tiempo' | 'tarde' }, now: Date) {
+  const actor = puede(e);
+  return porElEquipo(input.studentId, async () => {
+    const desde = await claseDeLaReserva(db, input.studentId, input.bookingId);
+    if (desde) await laVe(db, e, desde, now);
+    return cancelBooking(db, actor, input, now, async (tx, { cls, bookingId, kind }) => {
+      await sigueViendo(tx, e, now, [cls]);
+      const como = kind === 'a_tiempo' ? 'a tiempo' : 'tarde';
+      await anotar(tx, e, 'reserva.cancelar', bookingId, `Canceló ${como} la reserva de ${await nombreDe(tx, input.studentId)} del ${cuando(cls)}`);
+    });
+  });
+}

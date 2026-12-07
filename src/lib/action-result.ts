@@ -1,22 +1,36 @@
-import { CONCURRENT_CHANGE, ConflictError, UserFacingError, isConcurrencyFailure } from '@/lib/errors';
+import { DrizzleQueryError } from 'drizzle-orm';
+import { errorSummary } from '@/lib/alumna/safe-log';
+import { CONCURRENT_CHANGE, ConflictError, UserFacingError, isConcurrencyFailure, type ErrorCode } from '@/lib/errors';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { requireMember, requirePanelSession, type Member } from '@/lib/session';
 import { assertWritable } from '@/lib/view-as';
 
-export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; message: string; field?: string; code?: 'conflict'; conflictKeys?: string[] };
+export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; message: string; field?: string; code?: ErrorCode; conflictKeys?: string[] };
 
-/** Traduce un error a lo que ve la persona. Lo que no es para mostrar se anota en el servidor. */
+/**
+ * Lo que se anota de un error (casos de Fable del panel, 17, y su revisión): lo de `errorSummary` (el tipo y el código
+ * de Postgres, nunca un mensaje: Postgres pone el valor en el suyo, «invalid input syntax for type uuid: "…"») y, de un
+ * error de Drizzle, su SQL sin los parámetros (los valores van como $1). Ni el mensaje ni `params`: ahí pueden ir el
+ * texto de una nota o algo de salud, y nunca van al registro del servidor.
+ */
+export function errorParaElRegistro(err: unknown): { error: string; sql?: string } {
+  // Por la clase: en drizzle-orm 0.45 su `name` es «Error».
+  const query = err instanceof DrizzleQueryError ? err.query : undefined;
+  return { error: errorSummary(err), ...(typeof query === 'string' ? { sql: query.slice(0, 500) } : {}) };
+}
+
+/** Traduce un error a lo que ve la persona. Lo que no es para mostrar se anota en el servidor (sin los parámetros). */
 export function toActionError(err: unknown): Extract<ActionResult, { ok: false }> {
   if (err instanceof UserFacingError) {
     const conflict = err instanceof ConflictError;
-    return { ok: false, message: err.message, field: err.field, code: conflict ? 'conflict' : undefined, ...(conflict && err.keys ? { conflictKeys: err.keys } : {}) };
+    return { ok: false, message: err.message, field: err.field, code: err.code, ...(conflict && err.keys ? { conflictKeys: err.keys } : {}) };
   }
   // Interbloqueo o choque de transacciones: no es culpa de nadie, basta con volver a intentar.
   if (isConcurrencyFailure(err)) {
-    console.warn('Choque de transacciones', err);
+    console.warn('Choque de transacciones', errorParaElRegistro(err));
     return { ok: false, message: CONCURRENT_CHANGE };
   }
-  console.error(err);
+  console.error('Error en una acción', errorParaElRegistro(err));
   return { ok: false, message: GENERIC_ERROR };
 }
 

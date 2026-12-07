@@ -1159,7 +1159,7 @@ describe('dudas que no son de una pantalla', () => {
     expect(await mensaje(resolver(vieja.id, true))).toBe('Ese paquete todavía no empieza.');
     expect(await paquete(a)).toMatchObject({ startsOn: '2026-11-26', expiresOn: '2026-12-26' });
     // El día que empieza ya se acepta.
-    expect(await resolver(vieja.id, true, EL26)).toEqual({ status: 'aceptada' });
+    expect(await resolver(vieja.id, true, EL26)).toEqual({ status: 'aceptada', regresaron: 0 });
     expect(await paquete(a)).toMatchObject({ expiresOn: '2026-12-29' });
   });
 });

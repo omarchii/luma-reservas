@@ -1,10 +1,12 @@
 import './_env';
 import { closeDb, db } from '../src/db';
 import { seedContent } from '../src/lib/content/seed';
+import { LOTE_RESERVAS, repartirPermisosNuevos } from '../src/lib/permissions/reparto';
 import { syncCatalog } from '../src/lib/permissions/service';
 
 async function main() {
   await syncCatalog(db);
+  console.log('Permisos repartidos:', await repartirPermisosNuevos(db, LOTE_RESERVAS));
   await seedContent(db);
   await closeDb();
   console.log('Permisos, plantillas y datos del estudio al día.');

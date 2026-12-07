@@ -54,7 +54,9 @@ async function avisarATodas(tx: Tx, cls: ClassRow, rules: BookingRules, now: Dat
     if (falta && !falta(w.id)) continue;
     if (!(await couldTake(tx, w.studentId, cls, rules, now))) continue;
     label ??= await classLabel(tx, cls);
-    await notifyStudent(tx, w.studentId, notices.lugarParaTodas(w.id, cls.id, label, now, soloSinAviso));
+    // Con la hora real de la base, como «Cambió la hora de la clase» (casos de Fable del panel, 9): así `vigencia.ts` sabe
+    // cuál de los dos va primero según el candado de la clase, no según el reloj de cada servidor.
+    await notifyStudent(tx, w.studentId, notices.lugarParaTodas(w.id, cls.id, label, now, soloSinAviso), { horaReal: true });
   }
 }
 

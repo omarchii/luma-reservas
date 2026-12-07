@@ -59,6 +59,11 @@ export class NoCreditError extends UserFacingError {
 }
 
 export type ClassRow = typeof classSession.$inferSelect;
+/**
+ * Al cancelar una reserva se quita la marca de la lista con su hora y quién la puso (las tres van juntas): una
+ * cancelada no se pasa por lista, y si vuelve a quedar en pie no debe llegar al cierre con una falta vieja.
+ */
+export const SIN_MARCA = { attendance: null, attendanceAt: null, attendanceBy: null } as const;
 export type BookingRow = typeof booking.$inferSelect;
 
 /** El índice único que impide dos reservas en el mismo reformer de una clase. */
@@ -115,6 +120,15 @@ export async function lockClasses(tx: Tx, classIds: string[]): Promise<Map<strin
   const out = new Map<string, ClassRow>();
   for (const id of [...new Set(classIds)].sort()) out.set(id, await lockClass(tx, id));
   return out;
+}
+
+/**
+ * Bloquea la fila de la alumna sin pedir su cuenta activa (`lockStudent` sí la pide): lo usan las operaciones del estudio
+ * o del reloj que tocan a varias alumnas (cancelar una clase, pasar lista, las metas), donde una dada de baja no debe
+ * hacerlas fallar. Va después de las clases, en el orden de siempre.
+ */
+export async function lockStudentRow(tx: Tx, studentId: string) {
+  await tx.select({ id: student.id }).from(student).where(eq(student.id, studentId)).for('no key update');
 }
 
 /** Bloquea a la alumna: así dos operaciones suyas a la vez no gastan la misma clase. Va después de las clases. */
@@ -298,11 +312,14 @@ export async function packageOf(db: DbOrTx, packageId: string): Promise<{ id: st
 /**
  * Deja un aviso en la bandeja de la alumna, en la misma transacción que lo causa.
  * Si ya estaba, no lo repite. Devuelve true si lo puso.
+ * Con `horaReal`, `created_at` es la hora de la base al escribirlo (`clock_timestamp()`) y no la del inicio de la
+ * transacción: el recordatorio y «Tu clase cambió de hora» se escriben con la clase bloqueada, y así su orden es el del
+ * candado (casos de Fable del panel, 9).
  */
-export async function notifyStudent(tx: DbOrTx, studentId: string, n: Notice): Promise<boolean> {
+export async function notifyStudent(tx: DbOrTx, studentId: string, n: Notice, opts: { horaReal?: boolean } = {}): Promise<boolean> {
   const rows = await tx
     .insert(studentNotification)
-    .values({ studentId, ...n })
+    .values({ studentId, ...n, ...(opts.horaReal ? { createdAt: sql`clock_timestamp()` } : {}) })
     .onConflictDoNothing({ target: [studentNotification.studentId, studentNotification.dedupeKey] })
     .returning({ id: studentNotification.id });
   if (rows.length === 0) return false;

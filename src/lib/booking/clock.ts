@@ -1,9 +1,10 @@
 import { and, eq, gt, gte, inArray, isNull, lt, lte, not, sql, type AnyColumn, type SQL } from 'drizzle-orm';
-import type { Db } from '@/db';
+import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, freezeRequest, reformer, scheduleSlot, student, studentNotification, studentPackage, systemState, waitlistEntry } from '@/db/schema';
 import { readState, writeState } from '@/lib/system-state';
 import { balanceOf, classLabel, inBookingTx, loadPackages, lockClass, lockStudent, notifyStudent, reformerNumber, takenReformers } from './core';
-import { bookingWindow, haySiguiente, milestonesReached, type PackageView } from './decide';
+import { revisarMetas } from './attendance';
+import { bookingWindow, haySiguiente, type PackageView } from './decide';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { expireDueOffers, ofrecerLugaresLibres } from './offers';
@@ -145,8 +146,9 @@ export async function closeWaitlists(db: Db, now: Date): Promise<number> {
 }
 
 /**
- * 4. Al terminar una clase, sus reservas en pie cuentan como tomadas (regla 9) y se revisan las metas (regla 12).
- * La clase queda marcada (`closedAt`): no se vuelve a cerrar. El pase de lista de la 2B podrá cambiar una tomada a falta.
+ * 4. Al terminar una clase, sus reservas en pie cuentan como tomadas (regla 9), salvo las que la coach marcó como falta
+ * al pasar lista, y se revisan las metas (regla 12). La clase queda marcada (`closedAt`): no se vuelve a cerrar.
+ * Después, una corrección de la lista cambia el estado (`markAttendance`).
  */
 export async function closeFinishedClasses(db: Db, now: Date): Promise<number> {
   const open = await db
@@ -162,21 +164,18 @@ export async function closeFinishedClasses(db: Db, now: Date): Promise<number> {
         const rules = await getBookingRules(tx);
         const cls = await lockClass(tx, classId);
         if (cls.closedAt || cls.status !== 'programada' || !ended(cls)) return 0;
+        // Lo que la coach marcó como falta queda falta (panel); lo demás en pie cuenta como tomada (regla 9).
+        await tx
+          .update(booking)
+          .set({ status: 'falta', updatedAt: now })
+          .where(and(eq(booking.classId, cls.id), eq(booking.status, 'reservada'), eq(booking.attendance, 'falta')));
         const taken = await tx
           .update(booking)
           .set({ status: 'tomada', updatedAt: now })
           .where(and(eq(booking.classId, cls.id), eq(booking.status, 'reservada')))
           .returning({ studentId: booking.studentId });
-        const metas = [...rules.metas].sort((a, b) => a - b);
-        for (const t of taken) {
-          const [{ total }] = await tx
-            .select({ total: sql<number>`count(*)::int` })
-            .from(booking)
-            .where(and(eq(booking.studentId, t.studentId), eq(booking.status, 'tomada')));
-          for (const m of milestonesReached(total - 1, total, metas)) {
-            await notifyStudent(tx, t.studentId, notices.meta(m, metas.find((x) => x > m) ?? null));
-          }
-        }
+        // Por id, como `cancelClass`: dos transacciones que bloquean a varias alumnas las toman en el mismo orden.
+        for (const studentId of [...new Set(taken.map((t) => t.studentId))].sort()) await revisarMetas(tx, studentId, rules);
         await tx.update(classSession).set({ closedAt: now }).where(eq(classSession.id, cls.id));
         return 1;
       }),
@@ -189,9 +188,9 @@ const alreadyNotified = (studentId: SQL | AnyColumn, dedupeKey: SQL) =>
 
 /**
  * Las reservas a las que les toca su recordatorio y todavía no lo tienen. No entra la que se hizo con menos
- * anticipación que el recordatorio (regla 13). Así cada paso del reloj solo trabaja lo nuevo.
+ * anticipación que el recordatorio (regla 13). Así cada paso del reloj solo trabaja lo nuevo. Con `bookingId`, solo esa.
  */
-export async function dueReminders(db: Db, now: Date, rules: Pick<BookingRules, 'recordatorioHoras'>) {
+export async function dueReminders(db: DbOrTx, now: Date, rules: Pick<BookingRules, 'recordatorioHoras'>, bookingId?: string) {
   const ahead = rules.recordatorioHoras * 60 * MIN;
   return db
     .select({ b: booking, c: classSession })
@@ -199,6 +198,7 @@ export async function dueReminders(db: Db, now: Date, rules: Pick<BookingRules, 
     .innerJoin(classSession, eq(classSession.id, booking.classId))
     .where(
       and(
+        bookingId ? eq(booking.id, bookingId) : undefined,
         eq(booking.status, 'reservada'),
         eq(classSession.status, 'programada'),
         gt(classSession.startsAt, now),
@@ -213,13 +213,24 @@ export async function dueReminders(db: Db, now: Date, rules: Pick<BookingRules, 
 /**
  * 5a. El recordatorio de la clase, N horas antes (regla 13).
  * La bandeja no repite el mismo aviso (`recordatorio:<reserva>`), así que correrlo otra vez no duplica.
+ * Cada uno se arma y se guarda en su transacción, con la clase bloqueada y releída (casos de Fable del panel, 9): si el
+ * estudio la mueve a la vez, o el recordatorio ya sale con la hora nueva (o ya no toca), o se guarda antes que «Tu clase
+ * cambió de hora». Los dos se fechan con la hora real de la base al escribirse (`horaReal`): así su orden es el del
+ * candado y la regla que esconde el recordatorio de antes de mover la clase (`vigencia.ts`) no se equivoca.
  */
 export async function sendReminders(db: Db, now: Date): Promise<number> {
   const rules = await getBookingRules(db);
   const today = studioDate(now);
   let n = 0;
   for (const { b, c } of await dueReminders(db, now, rules)) {
-    if (await notifyStudent(db, b.studentId, notices.recordatorio(b.id, await classLabel(db, c), await reformerNumber(db, b.reformerId), c.localDate, today))) n++;
+    const puesto = await inBookingTx(db, async (tx) => {
+      await lockClass(tx, c.id);
+      const [vigente] = await dueReminders(tx, now, rules, b.id);
+      if (!vigente) return false;
+      const aviso = notices.recordatorio(b.id, await classLabel(tx, vigente.c), await reformerNumber(tx, vigente.b.reformerId), vigente.c.localDate, today);
+      return notifyStudent(tx, b.studentId, aviso, { horaReal: true });
+    });
+    if (puesto) n++;
   }
   return n;
 }

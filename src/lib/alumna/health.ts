@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { student, studentHealth } from '@/db/schema';
@@ -70,7 +70,20 @@ export type Health = {
  */
 export async function getHealth(db: DbOrTx, studentId: string): Promise<Health | null> {
   const [row] = await db.select().from(studentHealth).where(eq(studentHealth.studentId, studentId));
-  if (!row) return null;
+  return row ? toHealth(row) : null;
+}
+
+/** Lo mismo que `getHealth`, de varias alumnas (la lista de una clase en el panel). Las que no tienen fila no vienen. */
+export async function getHealthMany(db: DbOrTx, studentIds: string[]): Promise<Map<string, Health>> {
+  if (studentIds.length === 0) return new Map();
+  const rows = await db.select().from(studentHealth).where(inArray(studentHealth.studentId, [...new Set(studentIds)]));
+  return new Map(rows.map((r) => [r.studentId, toHealth(r)]));
+}
+
+type HealthRow = typeof studentHealth.$inferSelect;
+
+/** Con el permiso retirado nadie lee lesión ni embarazo; el contacto de emergencia se queda (2026-12-01). */
+function toHealth(row: HealthRow): Health {
   const withdrawn = row.consentWithdrawnAt !== null;
   return {
     hasInjury: withdrawn ? null : row.hasInjury,

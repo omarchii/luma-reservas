@@ -17,7 +17,11 @@ export type FreezeForTeam = {
   id: string;
   status: FreezeStatus;
   reason: FreezeReason;
-  /** Con «Otro», lo que escribió (lectura 16); si no, null. */
+  /**
+   * Con «Otro», lo que escribió (lectura 16); si no, null. Solo en las que esperan respuesta: en el historial va en null,
+   * para todas las que contestan pausas (puede traer algo de salud; decisión del usuario, 2026-12-06, casos de Fable del
+   * panel, 4). El tipo de motivo (`reason`) sí sale siempre.
+   */
   reasonNote: string | null;
   createdAt: Date;
   student: { id: string; name: string; lastName: string; phone: string | null };
@@ -32,8 +36,9 @@ export type FreezeForTeam = {
   teamNote: string | null;
   decidedAt: Date | null;
   /**
-   * Lo que pasaría si se acepta ahora (`resolveFreeze`): si ya empezó, cuenta desde hoy; cuántas reservas de ese
-   * paquete regresan. null si ya no está en revisión o si ya no se puede aceptar (`noSePuede`).
+   * Lo que pasaría si se acepta ahora (`resolveFreeze`): si ya empezó, cuenta desde hoy; cuántas reservas suyas de esos
+   * días regresan, de cualquiera de sus paquetes (tarea 29; las mismas que cancela `resolveFreeze`). null si ya no está
+   * en revisión o si ya no se puede aceptar (`noSePuede`).
    */
   alAceptar: { from: string; to: string; dias: number; venceria: string; regresan: number } | null;
   /** Por qué ya no se puede aceptar, con el texto que daría `resolveFreeze` (`acceptProblem`). Solo en revisión; si no, null. */
@@ -83,7 +88,8 @@ export async function listFreezeRequests(db: DbOrTx, now: Date, opts: { status?:
           .innerJoin(classSession, eq(classSession.id, booking.classId))
           .where(
             and(
-              eq(booking.packageId, p.id),
+              // Como `liveInSpan` de `resolveFreeze`: de la alumna, de cualquier paquete (tarea 29).
+              eq(booking.studentId, r.studentId),
               eq(booking.status, 'reservada'),
               gte(classSession.localDate, span.from),
               lte(classSession.localDate, span.to),
@@ -97,7 +103,7 @@ export async function listFreezeRequests(db: DbOrTx, now: Date, opts: { status?:
       id: r.id,
       status: r.status as FreezeStatus,
       reason: r.reason as FreezeReason,
-      reasonNote: r.reasonNote,
+      reasonNote: r.status === 'en_revision' ? r.reasonNote : null,
       createdAt: r.createdAt,
       student: s,
       package: p,

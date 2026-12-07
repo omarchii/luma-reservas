@@ -34,8 +34,8 @@ describe('syncCatalog', () => {
 
   it('carga las plantillas por defecto', async () => {
     await syncCatalog(db);
-    expect(await getRoleTemplate(db, 'coach')).toEqual(['perfil.proponer']);
-    expect(await getRoleTemplate(db, 'recepcion')).toEqual([]);
+    expect(await getRoleTemplate(db, 'coach')).toEqual(['perfil.proponer', 'clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota']);
+    expect(await getRoleTemplate(db, 'recepcion')).toEqual(['clases.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar']);
   });
 
   it('no pisa una plantilla que la dueña ya cambió', async () => {

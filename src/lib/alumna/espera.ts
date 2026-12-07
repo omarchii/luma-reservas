@@ -13,7 +13,7 @@ import { NOT_IN_LIST, NotInListError, SIN_CLASE_PARA_ANOTARSE, TODAVIA_HAY_LUGAR
 import { UserFacingError } from '@/lib/errors';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { isUuid, parseInput } from '@/lib/validation';
-import { creditFor } from './clase';
+import { CLASE_PARA_ALUMNA, creditFor } from './clase';
 import { SIN_CLASE_AL_TOMAR, YA_TOMADO, duracionTexto } from './espera-textos';
 import { coachViews, dayParts, loadHorario, type ClassView, type CoachView, type DayParts } from './horario';
 import { errorSummary } from './safe-log';
@@ -127,7 +127,7 @@ async function fraseDePausa(db: DbOrTx, studentId: string, date: string, rules: 
   return credit.kind === 'sin' && credit.reason === 'pausa' ? credit.frase : null;
 }
 
-async function porQueNoSeAnota(db: DbOrTx, cls: ClassRow, studentId: string, rules: BookingRules, now: Date): Promise<string | null> {
+async function porQueNoSeAnota(db: DbOrTx, cls: Pick<ClassRow, 'id' | 'localDate' | 'status' | 'startsAt'>, studentId: string, rules: BookingRules, now: Date): Promise<string | null> {
   try {
     assertBookable(cls, now, rules);
   } catch (err) {
@@ -180,7 +180,7 @@ export async function loadEspera(db: Db, classId: string, studentId: string, now
   } catch (err) {
     console.error('[alumna] no se pudieron vencer las ofertas al abrir la clase:', errorSummary(err));
   }
-  const [cls] = await db.select().from(classSession).where(eq(classSession.id, classId));
+  const [cls] = await db.select(CLASE_PARA_ALUMNA).from(classSession).where(eq(classSession.id, classId));
   if (!cls) return null;
   const rules = await getBookingRules(db);
   const base: Espera = {

@@ -685,6 +685,21 @@ Salieron de los casos de Fable del 2f-cuenta (2026-12-05). Decididos por el usua
 - **Entrar con el correo de antes:** después de cambiar el correo, el de antes queda libre, y Entrar crea la cuenta si el correo no existe. Si entra con él por costumbre (o porque el navegador se lo autocompleta), queda en una cuenta nueva, vacía, sin su paquete ni sus clases. Decidido por el usuario el 2026-12-05: el correo «Cambió tu correo de LÜMA» que llega al de antes se lo dice («Este ya no sirve para entrar; con él se crearía una cuenta aparte.»). Entrar no guarda el correo de antes ni la reconoce; si pasa, el equipo lo arregla a mano.
 - **«Escríbenos» sin WhatsApp:** si «Datos del estudio» no trae WhatsApp, «¿Quieres borrar tu cuenta? Escríbenos» queda sin liga. Se deja así (decidido por el usuario el 2026-12-05): el panel no deja guardar esos datos sin WhatsApp.
 
+Salieron de los casos de Fable del servidor del panel (2026-12-06). Mientras no respondan, el código hace lo que dice cada punto:
+
+- **Contacto de emergencia en Recepción:** hoy va con lo de salud, así que Recepción no lo ve. ¿Debe verlo para poder llamar si pasa algo en la clase?
+- **Cancelada tarde y luego el estudio mueve la clase:** quien canceló tarde antes del cambio de hora no recupera su clase. ¿Se le regresa?
+- **Lista de espera desde el panel:** el equipo no puede anotar ni sacar a una alumna de la lista de espera; solo ella desde su app. ¿Hace falta?
+
+Decididos por el usuario al cerrar el servidor del panel (2026-12-06); se cambian si las dueñas dicen otra cosa:
+
+- **Salud para la coach:** solo en sus clases de hoy en adelante y de los últimos 2 días (ajuste `saludDiasAtras` en las reglas). Gerencia, sin límite.
+- **Nota de la clase:** la coach la escribe solo en las clases que da; Recepción y Gerencia, en cualquiera. Al escribirla, la pantalla pedirá no poner datos de salud.
+- **Clase que no se dio:** Gerencia puede cancelarla hasta que acabe ese día aunque ya haya terminado; la clase regresa a todas y se les avisa.
+- **Suplente:** la coach se puede cambiar hasta que termine la clase; si ya empezó, no se avisa a las alumnas.
+- **Pausas:** el texto libre del motivo solo se ve mientras la solicitud está en revisión.
+- **Lo que el equipo hace por una alumna:** reservar o cambiar le llega solo a la campana; cancelar le llega también por correo. Todo queda en la bitácora con su nombre.
+
 ## 12. Lecturas de esta spec
 
 Lo que no venía dicho en los acuerdos y se resolvió al escribir. Se cambia aquí si el usuario lo ve distinto.

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import type { Db } from '@/db';
 import { classSession, packageType, reformer, student, teamMember } from '@/db/schema';
 import { book } from '@/lib/booking/book';
@@ -28,8 +28,12 @@ export async function makeStudio(db: Db): Promise<Studio> {
   return { coachId: coach.id, reformers: reformers.sort((a, b) => a.number - b.number) };
 }
 
+const LETRAS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+/** Un id como los que crea Better Auth de la alumna (`generateId`: 32 letras y números), que no es uuid. */
+export const idDeAlumna = () => Array.from({ length: 32 }, () => LETRAS[randomInt(LETRAS.length)]).join('');
+
 export async function makeStudent(db: Db, name = 'Sofía'): Promise<string> {
-  const id = randomUUID();
+  const id = idDeAlumna();
   await db.insert(student).values({ id, name, email: `${id}@prueba.mx` });
   return id;
 }

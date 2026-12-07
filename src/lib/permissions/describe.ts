@@ -11,6 +11,18 @@ const PHRASE: Record<PermissionKey, string> = {
   'galeria.editar': 'cambiar las fotos de la galería',
   'cuentas.gestionar': 'manejar las cuentas del equipo',
   'web.publicar': 'publicar en la página',
+  'clases.ver_todas': 'ver todas las clases',
+  'clases.ver_propias': 'ver sus clases',
+  'lista.pasar': 'pasar lista en sus clases',
+  'lista.corregir': 'corregir una lista',
+  'salud.ver_propias': 'ver lo de salud en sus clases',
+  'salud.ver_todas': 'ver lo de salud en todas las clases',
+  'clases.nota': 'escribir la nota de la clase',
+  'reservas.alumnas': 'reservar por una alumna',
+  'pausas.contestar': 'contestar pausas',
+  'clases.cancelar': 'cancelar una clase o cerrar un día',
+  'clases.mover': 'mover una clase',
+  'clases.coach': 'cambiar la coach de un día',
 };
 
 /** Lo mismo, corto, para la columna "Qué puede cambiar" de Usuarios. */
@@ -23,16 +35,38 @@ const SHORT: Record<PermissionKey, string> = {
   'galeria.editar': 'la galería',
   'cuentas.gestionar': 'las cuentas',
   'web.publicar': 'publicar',
+  'clases.ver_todas': 'todas las clases',
+  'clases.ver_propias': 'sus clases',
+  'lista.pasar': 'pasar lista',
+  'lista.corregir': 'corregir listas',
+  'salud.ver_propias': 'salud en sus clases',
+  'salud.ver_todas': 'salud en todas las clases',
+  'clases.nota': 'la nota de la clase',
+  'reservas.alumnas': 'reservar por alumnas',
+  'pausas.contestar': 'pausas',
+  'clases.cancelar': 'cancelar clases',
+  'clases.mover': 'mover clases',
+  'clases.coach': 'cambiar la coach',
 };
 
-/** Todo, salvo proponer cambios a su perfil (quien puede cambiar el equipo no lo necesita). */
+/** "Sus clases" va dentro de "todas las clases": quien ve todas no necesita la versión de las suyas. */
+const COVERED_BY: Partial<Record<PermissionKey, PermissionKey>> = {
+  'clases.ver_propias': 'clases.ver_todas',
+  'salud.ver_propias': 'salud.ver_todas',
+};
+const covered = (set: ReadonlySet<PermissionKey>, k: PermissionKey) => {
+  const by = COVERED_BY[k];
+  return by !== undefined && set.has(by);
+};
+
+/** Todo, salvo proponer cambios a su perfil (quien puede cambiar el equipo no lo necesita) y la versión "sus clases" si trae la de todas. */
 function hasEverything(set: ReadonlySet<PermissionKey>) {
-  return PERMISSION_CATALOG.every((p) => set.has(p.key) || p.key === 'perfil.proponer');
+  return PERMISSION_CATALOG.every((p) => set.has(p.key) || p.key === 'perfil.proponer' || covered(set, p.key));
 }
 
-/** En orden del catálogo; "ver" sobra si también puede cambiar. */
+/** En orden del catálogo; "ver" sobra si también puede cambiar, y "sus clases" si trae la de todas. */
 function shownKeys(set: ReadonlySet<PermissionKey>): PermissionKey[] {
-  return PERMISSION_CATALOG.map((p) => p.key).filter((k) => set.has(k) && !(k === 'estudio.ver' && set.has('estudio.editar')));
+  return PERMISSION_CATALOG.map((p) => p.key).filter((k) => set.has(k) && !(k === 'estudio.ver' && set.has('estudio.editar')) && !covered(set, k));
 }
 
 export function describePermissions(name: string, perms: Iterable<PermissionKey>): string {

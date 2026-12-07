@@ -12,34 +12,12 @@ import type { ActionResult } from '@/lib/action-result';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { ROLE_LABELS, ROLE_ORDER, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 import { describePermissions, extrasForRole, missingForRole, permissionPhrase } from '@/lib/permissions/describe';
+import { PERMISSION_GROUPS } from '@/lib/permissions/groups';
 import { cn } from '@/lib/utils';
 import { setPermissionAction } from '../actions';
 
 /** Los permisos en grupos, con las palabras de esta pantalla. Cubren todo el catálogo. */
-const GROUPS: { title: string; items: { key: PermissionKey; label: string; description: string }[] }[] = [
-  {
-    title: 'Su perfil',
-    items: [{ key: 'perfil.proponer', label: 'Proponer cambios a su perfil', description: 'Su foto y su texto. Gerencia los revisa antes de publicarse.' }],
-  },
-  {
-    title: 'Tu página',
-    items: [
-      { key: 'estudio.ver', label: 'Ver los datos del estudio', description: 'Teléfono, dirección y horarios, sin cambiarlos.' },
-      { key: 'estudio.editar', label: 'Editar los datos del estudio', description: 'Horario, dirección, contacto y redes.' },
-      { key: 'equipo.editar', label: 'Editar el equipo', description: 'Fichas de todas, orden y quién se muestra.' },
-      { key: 'galeria.editar', label: 'Editar la galería', description: 'Las fotos de tu página y sus descripciones, menos las del equipo.' },
-      // Sin "guardados": esa palabra es la señal de que algo terminó de guardarse.
-      { key: 'web.publicar', label: 'Publicar', description: 'Mandar a lumapilates.mx los cambios que ya están listos.' },
-    ],
-  },
-  {
-    title: 'Accesos',
-    items: [
-      { key: 'perfil.aprobar', label: 'Aprobar lo que proponen las coaches', description: 'Revisar, ajustar, aprobar o regresar solicitudes.' },
-      { key: 'cuentas.gestionar', label: 'Decidir quién entra al panel', description: 'Invitar, cambiar permisos y desactivar cuentas.' },
-    ],
-  },
-];
+const GROUPS = PERMISSION_GROUPS;
 
 /** "una coach" · "gerencia" · "recepción", para "Extra para …" y "Volver a lo normal de …". */
 const ROLE_NORMAL: Record<RoleKey, string> = { coach: 'una coach', duena: 'gerencia', recepcion: 'recepción' };
@@ -219,8 +197,8 @@ export function PermissionsCard({
       </div>
 
       {GROUPS.map((g) => (
-        <div key={g.title} role="group" aria-labelledby={`g-${g.title}`}>
-          <h3 id={`g-${g.title}`} className="mt-5.5 mb-0.5 border-t border-border pt-4.5 text-sm leading-tight font-medium tracking-[.14em] text-muted-foreground uppercase">
+        <div key={g.id} role="group" aria-labelledby={`g-${g.id}`}>
+          <h3 id={`g-${g.id}`} className="mt-5.5 mb-0.5 border-t border-border pt-4.5 text-sm leading-tight font-medium tracking-[.14em] text-muted-foreground uppercase">
             {g.title}
           </h3>
           {g.items.map((p, i) => {

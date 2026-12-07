@@ -2,8 +2,8 @@ import './_env';
 import { parseArgs } from 'node:util';
 import { eq } from 'drizzle-orm';
 import { closeDb, db } from '../src/db';
-import { teamMember, user, userPermission } from '../src/db/schema';
-import { PERMISSION_CATALOG } from '../src/lib/permissions/catalog';
+import { user } from '../src/db/schema';
+import { volverSoporte } from '../src/lib/permissions/reparto';
 import { syncCatalog } from '../src/lib/permissions/service';
 
 const USAGE = 'Uso: pnpm crear-soporte --correo tu@correo.mx  (la cuenta ya debe existir)';
@@ -21,20 +21,8 @@ async function main() {
     console.error(`No hay ninguna cuenta con ${email}. Créala primero (pnpm crear-duena).`);
     process.exit(1);
   }
-  const unlinked = await db.transaction(async (tx) => {
-    await tx.update(user).set({ support: true, updatedAt: new Date() }).where(eq(user.id, u.id));
-    // Soporte no es del equipo: si tenía una ficha ligada, se suelta (la ficha se queda).
-    const fichas = await tx
-      .update(teamMember)
-      .set({ userId: null, updatedAt: new Date() })
-      .where(eq(teamMember.userId, u.id))
-      .returning({ name: teamMember.name });
-    await tx
-      .insert(userPermission)
-      .values(PERMISSION_CATALOG.map((p) => ({ userId: u.id, permissionKey: p.key })))
-      .onConflictDoNothing();
-    return fichas.map((f) => f.name);
-  });
+  // Todos los permisos menos los de salud (decisión 11 del plan del panel, 2026-12-06); si los traía, se le quitan.
+  const unlinked = await volverSoporte(db, u.id);
   if (unlinked.length) console.log(`Se desligó de la ficha del equipo: ${unlinked.join(', ')}.`);
   console.log(`Listo: ${email} es la cuenta de Soporte (oculta para el estudio).`);
 }

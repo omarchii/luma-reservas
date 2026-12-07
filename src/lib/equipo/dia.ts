@@ -1,0 +1,211 @@
+import { and, asc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
+import type { DbOrTx } from '@/db';
+import { booking, classSession, reformer, student, waitlistEntry } from '@/db/schema';
+import { getHealthMany } from '@/lib/alumna/health';
+import { coachViews, type CoachView } from '@/lib/alumna/horario';
+import { clasesQuedan, saldoResumen } from '@/lib/alumna/saldo';
+import { loadPackages } from '@/lib/booking/core';
+import { HOLDING, haySiguiente } from '@/lib/booking/decide';
+import { getBookingRules } from '@/lib/booking/rules';
+import { studioDate, studioTime } from '@/lib/booking/time';
+import { UserFacingError } from '@/lib/errors';
+import type { PhotoStorage } from '@/lib/photos/storage';
+import { isUuid } from '@/lib/validation';
+import { NO_ENCONTRADA, acceso, termino, type Acceso, type Equipo } from './acceso';
+
+/*
+ * El día y una clase, como los ve el equipo en el panel. Lo de salud sale solo en `claseParaEquipo`, solo a quien tiene
+ * `acceso.salud` en esa clase y solo por `getHealthMany` (la única lectura). Nada de salud va al registro del servidor,
+ * a la bitácora ni a un error.
+ */
+
+export type SaludParaEquipo = { lesion: string | null; embarazo: boolean; emergencia: { nombre: string; telefono: string } | null };
+export type ReservaEquipo = {
+  id: string;
+  alumna: { id: string; name: string; lastName: string };
+  status: 'reservada' | 'tomada' | 'falta';
+  attendance: 'llego' | 'falta' | null;
+  /**
+   * «sin clases»: es su última reserva en pie y después de esta no le queda ninguna clase vigente (sin Ilimitado); «vence
+   * ese día»: el paquete de esta reserva vence el día de la clase y no tiene otro detrás. En clases que ya terminaron, ninguna.
+   */
+  marcas: { sinClases: boolean; venceEseDia: boolean };
+  /** Solo en `claseParaEquipo`, solo con `acceso.salud` y solo si la alumna dio su permiso; si no, null. */
+  salud: SaludParaEquipo | null;
+};
+export type LugarEquipo = { reformer: { id: string; number: number; label: string }; reserva: ReservaEquipo | null; apartado: boolean };
+export type ClaseEquipo = {
+  id: string;
+  localDate: string;
+  time: string;
+  startsAt: Date;
+  durationMinutes: number;
+  status: 'programada' | 'cancelada';
+  terminada: boolean;
+  cancelReason: string | null;
+  /** Hora con la que se creó, si el equipo la movió ("08:00"). */
+  movidaDe: string | null;
+  coach: CoachView;
+  ocupados: number;
+  lugares: LugarEquipo[];
+  nota: string | null;
+  /** Solo en `claseParaEquipo`: la fila de espera en su orden. */
+  fila: { alumna: { id: string; name: string; lastName: string }; status: 'esperando' | 'ofrecida'; venceOferta: Date | null }[];
+  acceso: Acceso;
+};
+
+type Opts = { storage?: Pick<PhotoStorage, 'url'> };
+type ClassRow = typeof classSession.$inferSelect;
+
+async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle: boolean, opts: Opts): Promise<ClaseEquipo[]> {
+  const rules = await getBookingRules(db);
+  const visibles = rows.map((c) => ({ c, a: acceso(e, c, now, rules) })).filter((x) => x.a.ver);
+  if (visibles.length === 0) return [];
+  const ids = visibles.map((x) => x.c.id);
+  const coaches = new Map((await coachViews(db, visibles.map((x) => x.c.coachId), opts.storage)).map((c) => [c.id, c]));
+  const reservas = await db
+    .select({ b: booking, s: { id: student.id, name: student.name, lastName: student.lastName } })
+    .from(booking)
+    .innerJoin(student, eq(student.id, booking.studentId))
+    .where(and(inArray(booking.classId, ids), inArray(booking.status, HOLDING)));
+  // Lo apartado por una oferta, con el mismo filtro que `takenReformers` (la única cuenta de lugares) con `now`: una
+  // oferta vencida que el reloj aún no barre ya no aparta.
+  const ofertas = await db
+    .select({ classId: waitlistEntry.classId, reformerId: waitlistEntry.reformerId })
+    .from(waitlistEntry)
+    .where(and(inArray(waitlistEntry.classId, ids), ofertaEnPie(now)));
+  const reformers = await db.select().from(reformer).orderBy(asc(reformer.number));
+  // Las marcas solo en clases que no han terminado (decisión del usuario, 2026-12-06; casos de Fable del panel, 7): en
+  // una pasada el saldo sería el de hoy y nadie puede hacer nada con él. Así tampoco se leen sus paquetes.
+  const conMarcas = reservas.filter((r) => {
+    const c = visibles.find((x) => x.c.id === r.b.classId)!.c;
+    return r.b.status === 'reservada' && !termino(c, now);
+  });
+  const alumnasConMarcas = [...new Set(conMarcas.map((r) => r.s.id))];
+  // Paquetes por alumna (una lectura por alumna, no por reserva); la marca «sin clases», con el día de cada clase.
+  const paquetes = new Map<string, Awaited<ReturnType<typeof loadPackages>>>();
+  for (const sid of alumnasConMarcas) paquetes.set(sid, await loadPackages(db, sid));
+  // Sus reservas en pie (de cualquier clase), para saber si después de esta le queda alguna ya pagada.
+  const enPie =
+    alumnasConMarcas.length > 0
+      ? await db
+          .select({ studentId: booking.studentId, startsAt: classSession.startsAt })
+          .from(booking)
+          .innerJoin(classSession, eq(classSession.id, booking.classId))
+          .where(and(inArray(booking.studentId, alumnasConMarcas), eq(booking.status, 'reservada'), eq(classSession.status, 'programada')))
+      : [];
+  // «sin clases» solo en su última reserva en pie: con su saldo y sin reservas después de esta, al salir ya no le queda
+  // nada (el día que se le acaba). Sin Ilimitado.
+  const sinClases = (sid: string, c: ClassRow) => {
+    const pkgs = paquetes.get(sid)!;
+    if (enPie.some((x) => x.studentId === sid && x.startsAt.getTime() > c.startsAt.getTime())) return false;
+    return saldoResumen(pkgs, c.localDate).kind !== 'ilimitado' && clasesQuedan(pkgs, c.localDate) === 0;
+  };
+  // «vence ese día»: el paquete de la reserva vence el día de la clase y no tiene otro detrás que le sirva (regla 1,
+  // `haySiguiente`, la misma que usa su app; casos de Fable del panel, 8): con otro detrás no hay nada que ofrecerle.
+  const hoy = studioDate(now);
+  const venceEseDia = (sid: string, packageId: string, dia: string) => {
+    const pkgs = paquetes.get(sid)!;
+    return pkgs.find((p) => p.id === packageId)?.expiresOn === dia && !haySiguiente(pkgs, packageId, hoy);
+  };
+  // Lo de salud solo se lee de las alumnas de las clases donde esta persona lo puede ver (nunca en el día).
+  const conSalud = new Set(detalle ? visibles.filter((x) => x.a.salud).map((x) => x.c.id) : []);
+  const salud = conSalud.size > 0 ? await saludDe(db, reservas.filter((r) => conSalud.has(r.b.classId)).map((r) => r.s.id)) : new Map<string, SaludParaEquipo>();
+  const filas = detalle ? await filaDe(db, ids, now) : new Map<string, ClaseEquipo['fila']>();
+  return visibles.map(({ c, a }) => {
+    const suyas = reservas.filter((r) => r.b.classId === c.id);
+    // Un reformer fuera de uso sale solo en la clase donde alguien lo tiene reservado, no como lugar libre en las demás.
+    const enEsta = new Set(suyas.map((r) => r.b.reformerId));
+    const lugares: LugarEquipo[] = reformers.filter((rf) => rf.inUse || enEsta.has(rf.id)).map((rf) => {
+      const r = suyas.find((x) => x.b.reformerId === rf.id);
+      return {
+        reformer: { id: rf.id, number: rf.number, label: rf.label },
+        apartado: ofertas.some((o) => o.classId === c.id && o.reformerId === rf.id),
+        reserva: r
+          ? {
+              id: r.b.id,
+              alumna: r.s,
+              status: r.b.status as ReservaEquipo['status'],
+              attendance: r.b.attendance as ReservaEquipo['attendance'],
+              marcas:
+                r.b.status === 'reservada' && !termino(c, now)
+                  ? { sinClases: sinClases(r.s.id, c), venceEseDia: venceEseDia(r.s.id, r.b.packageId, c.localDate) }
+                  : { sinClases: false, venceEseDia: false },
+              salud: a.salud && conSalud.has(c.id) ? (salud.get(r.s.id) ?? null) : null,
+            }
+          : null,
+      };
+    });
+    return {
+      id: c.id,
+      localDate: c.localDate,
+      time: studioTime(c.startsAt),
+      startsAt: c.startsAt,
+      durationMinutes: c.durationMinutes,
+      status: c.status as ClaseEquipo['status'],
+      terminada: termino(c, now),
+      cancelReason: c.cancelReason,
+      movidaDe: c.movedFrom ? studioTime(c.movedFrom) : null,
+      coach: coaches.get(c.coachId)!,
+      ocupados: suyas.length,
+      lugares,
+      nota: c.staffNote,
+      fila: filas.get(c.id) ?? [],
+      acceso: a,
+    };
+  });
+}
+
+/**
+ * Lo de salud para el equipo, por `getHealthMany` (la única lectura). Lesión y embarazo solo con el permiso en pie
+ * (`getHealth` ya los vacía si lo retiró); el contacto de emergencia, aunque lo haya retirado (decisión 7). Si no queda
+ * nada que enseñar, no viene. Nada de esto va al registro, a la bitácora ni a un error.
+ */
+async function saludDe(db: DbOrTx, ids: string[]): Promise<Map<string, SaludParaEquipo>> {
+  const out = new Map<string, SaludParaEquipo>();
+  for (const [id, h] of await getHealthMany(db, ids)) {
+    const conPermiso = h.consentAt !== null;
+    const s: SaludParaEquipo = {
+      lesion: conPermiso && h.hasInjury === true && h.injury ? h.injury : null,
+      embarazo: conPermiso && h.pregnant === true,
+      emergencia: h.emergencyName || h.emergencyPhone ? { nombre: h.emergencyName, telefono: h.emergencyPhone } : null,
+    };
+    if (s.lesion || s.embarazo || s.emergencia) out.set(id, s);
+  }
+  return out;
+}
+
+/** Una oferta que sigue en pie a esta hora: sin vencimiento o con el vencimiento por delante (como `takenReformers`). */
+const ofertaEnPie = (now: Date) =>
+  and(eq(waitlistEntry.status, 'ofrecida'), or(isNull(waitlistEntry.offerExpiresAt), gt(waitlistEntry.offerExpiresAt, now)));
+
+/** La fila de espera: las que esperan y las ofertas en pie. Una oferta vencida que el reloj aún no barre no sale. */
+async function filaDe(db: DbOrTx, ids: string[], now: Date): Promise<Map<string, ClaseEquipo['fila']>> {
+  const rows = await db
+    .select({ w: waitlistEntry, s: { id: student.id, name: student.name, lastName: student.lastName } })
+    .from(waitlistEntry)
+    .innerJoin(student, eq(student.id, waitlistEntry.studentId))
+    .where(and(inArray(waitlistEntry.classId, ids), or(eq(waitlistEntry.status, 'esperando'), ofertaEnPie(now))))
+    .orderBy(asc(waitlistEntry.position));
+  const out = new Map<string, ClaseEquipo['fila']>();
+  for (const r of rows) {
+    const list = out.get(r.w.classId) ?? [];
+    list.push({ alumna: r.s, status: r.w.status as 'esperando' | 'ofrecida', venceOferta: r.w.offerExpiresAt });
+    out.set(r.w.classId, list);
+  }
+  return out;
+}
+
+/** Las clases de un día de Cancún que esta persona puede ver, en su orden (también las canceladas). Sin salud ni fila. */
+export async function diaParaEquipo(db: DbOrTx, e: Equipo, date: string, now: Date, opts: Opts = {}): Promise<ClaseEquipo[]> {
+  const rows = await db.select().from(classSession).where(eq(classSession.localDate, date)).orderBy(asc(classSession.startsAt));
+  return armar(db, e, rows, now, false, opts);
+}
+
+/** Una clase con todo: salud (si puede), fila y nota. Si no la puede ver, no existe. */
+export async function claseParaEquipo(db: DbOrTx, e: Equipo, classId: string, now: Date, opts: Opts = {}): Promise<ClaseEquipo> {
+  const rows = isUuid(classId) ? await db.select().from(classSession).where(eq(classSession.id, classId)) : [];
+  const [c] = await armar(db, e, rows, now, true, opts);
+  if (!c) throw new UserFacingError(NO_ENCONTRADA);
+  return c;
+}

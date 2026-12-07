@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer, studentPackage, teamMember } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
-import { cancelKind, esperaEnFila, haySiguiente, paqueteActual, paquetesVigentes } from '@/lib/booking/decide';
+import { cancelKind, esperaEnFila, haySiguiente, movidaDespues, paqueteActual, paquetesVigentes } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { daysBetween, studioDate, studioTime } from '@/lib/booking/time';
 import { loadCamino, type Camino } from './camino';
@@ -102,6 +102,8 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
     .select({
       bookingId: booking.id,
       packageId: booking.packageId,
+      bookedAt: booking.createdAt,
+      movedAt: classSession.movedAt,
       classId: classSession.id,
       date: classSession.localDate,
       startsAt: classSession.startsAt,
@@ -127,13 +129,15 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
     .orderBy(asc(classSession.startsAt));
 
   const pkgs = await loadPackages(db, studentId);
-  const proximas = rows.map(({ packageId, ...r }): MiClase => {
-    const k = cancelKind(r.startsAt, now, rules);
+  const proximas = rows.map(({ packageId, movedAt, bookedAt, ...r }): MiClase => {
+    // Lo mismo que cobra `cancelBooking`: si el estudio la movió después de que reservó, sin costo hasta que empieza.
+    const movida = movidaDespues({ movedAt }, { createdAt: bookedAt });
+    const k = cancelKind(r.startsAt, now, rules, movida);
     return {
       ...r,
       time: studioTime(r.startsAt),
       ilimitado: pkgs.find((p) => p.id === packageId)?.classes === null,
-      cambiaHasta: new Date(r.startsAt.getTime() - rules.cancelarHoras * HOUR),
+      cambiaHasta: movida ? r.startsAt : new Date(r.startsAt.getTime() - rules.cancelarHoras * HOUR),
       puede: { cambiarLugar: k !== 'ya_empezo', cambiarClase: k === 'a_tiempo', cancelar: k === 'ya_empezo' ? null : k },
     };
   });
