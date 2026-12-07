@@ -30,7 +30,7 @@ const PHRASE: Record<PermissionKey, string> = {
   'paquetes.vender': 'vender un paquete',
   'paquetes.cortesia': 'dar un paquete de cortesía',
   'clases.devolver': 'devolver una clase',
-  'clases.devolver_vencido': 'devolver con el paquete vencido',
+  'clases.devolver_vencido': 'devolver una clase con el paquete vencido',
   'saldo.ajustar': 'ajustar clases y vigencia',
 };
 
@@ -57,9 +57,9 @@ const SHORT: Record<PermissionKey, string> = {
   'clases.mover': 'mover clases',
   'clases.coach': 'cambiar la coach',
   'alumnas.ver': 'las alumnas',
-  'alumnas.alta': 'dar de alta',
+  'alumnas.alta': 'dar de alta alumnas',
   'alumnas.datos': 'datos de alumnas',
-  'alumnas.nota': 'la nota de una alumna',
+  'alumnas.nota': 'notas de alumnas',
   'paquetes.vender': 'vender paquetes',
   'paquetes.cortesia': 'cortesías',
   'clases.devolver': 'devolver clases',

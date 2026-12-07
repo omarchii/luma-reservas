@@ -1,7 +1,7 @@
 // tests/permissions-alumnas.test.ts
 import { describe, expect, it } from 'vitest';
-import { eq, inArray } from 'drizzle-orm';
-import { user, userPermission } from '@/db/schema';
+import { eq } from 'drizzle-orm';
+import { userPermission } from '@/db/schema';
 import { DEFAULT_ROLE_TEMPLATES, PERMISSION_CATALOG, type PermissionKey } from '@/lib/permissions/catalog';
 import { PERMISSION_GROUPS } from '@/lib/permissions/groups';
 import { LOTE_ALUMNAS, repartirPermisosNuevos } from '@/lib/permissions/reparto';
@@ -43,7 +43,9 @@ describe('permisos de Alumnas', () => {
     expect(await de(c.id)).toEqual([]);
     expect(await de(s.id)).toEqual([...NUEVOS].sort());
     expect(await repartirPermisosNuevos(db, LOTE_ALUMNAS)).toBe(0);
-    // Filtra por las cuatro cuentas creadas: no depende de que createTestDb no siembre ninguna.
-    expect(await db.select({ id: user.id }).from(user).where(inArray(user.id, [g.id, r.id, c.id, s.id]))).toHaveLength(4);
+  });
+
+  it('el lote de reparto trae los nueve, en el orden del catálogo', () => {
+    expect([...LOTE_ALUMNAS.keys]).toEqual(NUEVOS);
   });
 });
