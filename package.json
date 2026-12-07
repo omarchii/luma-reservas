@@ -28,6 +28,7 @@
     "avisos:badge": "tsx scripts/hacer-badge.ts",
     "fotos:probar-r2": "tsx scripts/probar-r2.ts",
     "e2e:server": "tsx scripts/e2e-prepare.ts && node scripts/e2e-next.cjs",
+    "capturas:comparar": "tsx scripts/comparar-capturas.ts",
     "fidelidad": "tsx scripts/fidelidad-vista-previa.ts"
   },
   "dependencies": {
