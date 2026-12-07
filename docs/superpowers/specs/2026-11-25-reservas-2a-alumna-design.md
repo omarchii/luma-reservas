@@ -142,7 +142,7 @@ El menú de la cuenta se arma desde una sola lista; cada sub-proyecto agrega su 
 
 - Corre dentro del servidor cada minuto, con el patrón de `src/lib/maintenance/run.ts`: se marca en `system_state` antes de correr para que dos procesos no lo hagan a la vez, y nunca lanza.
 - En cada paso:
-  1. Crea las clases de los próximos 14 días desde el horario semanal.
+  1. Crea las clases de los próximos 14 días desde el horario semanal. Desde la spec del panel, parte 1 (`2026-12-07-panel-reservas-parte-1-design.md`, secciones 11 y 13): crea hasta hoy + `abreDias` + 7, para que Gerencia vea la semana que sigue; lo que ve la alumna sigue siendo de hoy a hoy + `abreDias`, más lo que Gerencia abra antes; Gerencia puede abrir una clase extra; y el cupo sale de los reformers en uso.
   2. Vence las ofertas de la lista de espera y ofrece el lugar a la siguiente.
   3. Al empezar una clase, cierra su lista de espera.
   4. Al terminar una clase, marca como tomadas las reservas que siguen en pie y revisa las metas.
@@ -699,6 +699,17 @@ Decididos por el usuario al cerrar el servidor del panel (2026-12-06); se cambia
 - **Suplente:** la coach se puede cambiar hasta que termine la clase; si ya empezó, no se avisa a las alumnas.
 - **Pausas:** el texto libre del motivo solo se ve mientras la solicitud está en revisión.
 - **Lo que el equipo hace por una alumna:** reservar o cambiar le llega solo a la campana; cancelar le llega también por correo. Todo queda en la bitácora con su nombre.
+
+Salieron del panel, parte 1 (bloques 1 y 3 y la spec `2026-12-07-panel-reservas-parte-1-design.md`, 2026-12-07); lo dibujado o decidido va entre paréntesis y se cambia si las dueñas dicen otra cosa:
+
+- **Cerrar hoy:** ¿la clase que ya empezó se queda? (dibujado: sí; solo se cancelan las que no han empezado).
+- **Cerrar parte del día:** ¿se puede cerrar todo el día, solo la mañana o solo la tarde? (dibujado: las tres). ¿Les gusta el nombre «Cerrar este día»?
+- **Cancelar tarde por la alumna:** con menos de 6 horas, ¿quien cancela por ella decide si la clase se le descuenta o se le regresa? (dibujado: sí; regresarla pide un motivo y el permiso de devolver una clase).
+- **Volver a abrir un día cerrado:** (decidido: las clases vuelven vacías; a quien tenía reserva no se le vuelve a reservar, porque ya se le avisó y se le regresó su clase).
+- **Cuántos días ven las alumnas:** (dibujado: 7; se reserva de hoy a hoy + 7, la ventana avanza un día cada día y Gerencia puede abrir antes un día o toda la semana).
+- **Reformer que sale de uso con reservas:** (dibujado: a cada alumna se le avisa para que elija otro lugar).
+- **Varios salones:** ¿hay o habrá más de un salón, cada uno con sus reformers? (no está dibujado; hoy hay uno).
+- **Textos legales con números de las reglas:** los Términos dicen «hasta 6 horas antes», «10 minutos» y «30 días» (decidido: si se cambia una de esas reglas, el panel avisa que el texto dice otra cosa; el texto lo cambia Gerencia, que decide si es un cambio de fondo).
 
 ## 12. Lecturas de esta spec
 
