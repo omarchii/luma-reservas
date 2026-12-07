@@ -146,11 +146,12 @@
 | `src/lib/booking/book.ts`, `packages.ts` (cambian) | `bookTx` (con `avisar`), `grantPackageTx` y la ventana de la llegada. |
 | `src/lib/alumna/espera.ts` (cambia) | Solo el `Pick` de `porQueNoSeAnota` suma `durationMinutes`. |
 | `src/lib/booking/attendance.ts` (cambia) | Corregir la lista no pasa a «tomada» una clase devuelta. |
-| `tests/helpers/invariantes-reservas.ts` (cambia) | La invariante 3 cuenta devoluciones y ajustes. |
+| `src/lib/booking/class-cancel.ts` (cambia) | Cancelar la clase no regresa otra vez una clase ya devuelta. |
+| `tests/helpers/invariantes-reservas.ts` (cambia) | La invariante 3 cuenta devoluciones y ajustes (los de una reserva, solo si sigue gastada). |
 | `src/lib/booking/core.ts` (cambia) | `loadPackagesMany` (la lista lee todas a la vez); `loadPackages` la usa. |
 | `src/lib/errors.ts` (cambia) | `ErrorCode` suma `'correo_existe'`. |
 | `src/lib/equipo/alumna-datos.ts` (nuevo) | Esquemas de los datos, `crearAlumnaEnTx`, `darDeAlta`, `corregirDatos`, `alumnaPorCorreo`. |
-| `src/lib/equipo/ventas.ts` (nuevo) | Formas de pago (una o varias), `venderEnTx`, `ventaHecha`, `unaSolaVez`, `venderPaquete`, `darDeAltaConPaquete`. |
+| `src/lib/equipo/ventas.ts` (nuevo) | Formas de pago (una o varias), `venderEnTx`, `ventaHecha` y `unaSolaVez` (la venta repetida solo si es la misma), `venderPaquete`, `darDeAltaConPaquete`. |
 | `src/lib/equipo/llegada.ts` (nuevo) | `recibirAlumna`: alta, venta y reserva en una transacción. |
 | `src/lib/equipo/saldo.ts` (nuevo) | Motivos, `devolverClase`, `ajustarPaquete`, `porQueNoSeDeshace`, `deshacerCambio`. |
 | `src/lib/equipo/nota-alumna.ts` (nuevo) | `guardarNotaAlumna`. |
@@ -348,7 +349,7 @@ Cuatro tablas nuevas, ninguna columna en tablas que ya existen: `student_note`, 
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { booking, packageAdjustment, packageSale, packageSalePayment, studentNote } from '@/db/schema';
+import { booking, packageAdjustment, packageSale, packageSalePayment, studentNote, user } from '@/db/schema';
 import { grantPackage } from '@/lib/booking/packages';
 import { syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
@@ -374,6 +375,19 @@ describe('tablas de Alumnas del panel', () => {
     await expect(db.insert(packageSale).values({ ...nueva, totalCents: 60000, cortesia: true })).rejects.toThrow(); // cortesía con monto
     await expect(db.insert(packageSale).values({ ...nueva, totalCents: 0, listPriceCents: -1, cortesia: true })).rejects.toThrow();
     await db.insert(packageSale).values({ ...nueva, totalCents: 0, cortesia: true });
+  });
+
+  it('borrar a quien vendió no choca con el disparador: `sold_by` no es llave foránea (como `credit_movement.actor_id`)', async () => {
+    const db = await createTestDb();
+    await syncCatalog(db);
+    await makeStudio(db);
+    const ana = await makeStudent(db, 'Ana');
+    const vendedora = await makeMember(db, { role: 'recepcion' });
+    const pkg = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
+    const id = randomUUID();
+    await db.insert(packageSale).values({ id, packageId: pkg, studentId: ana, totalCents: 210000, listPriceCents: 210000, soldBy: vendedora.id, createdAt: NOW });
+    await db.delete(user).where(eq(user.id, vendedora.id));
+    expect((await db.select().from(packageSale).where(eq(packageSale.id, id)))[0].soldBy).toBe(vendedora.id);
   });
 
   it('los pagos: forma conocida, monto positivo, una línea por forma; ventas y pagos no se editan ni se borran', async () => {
@@ -487,7 +501,11 @@ export const packageSale = pgTable(
     /** El precio del paquete ese día: sirve para valorar cortesías y descuentos en el corte. */
     listPriceCents: integer('list_price_cents').notNull(),
     cortesia: boolean('cortesia').notNull().default(false),
-    soldBy: text('sold_by').references(() => user.id, { onDelete: 'set null' }),
+    /**
+     * Quién vendió (id de `user`). Sin llave foránea, como `credit_movement.actor_id`: con `onDelete: 'set null'` borrar a
+     * alguien del equipo haría un UPDATE que el disparador de solo agregar no deja (el repo borra cuentas del equipo).
+     */
+    soldBy: text('sold_by'),
     createdAt: ts('created_at').notNull(),
   },
   (t) => [
@@ -1202,7 +1220,7 @@ git commit -m "Panel: alta de una alumna por el equipo con celular internacional
 - Create: `src/lib/equipo/ventas.ts`
 - Test: `tests/equipo-ventas.test.ts` (nuevo)
 
-Una venta puede pagarse con una, dos o tres formas (efectivo, tarjeta, transferencia), una línea por forma; la suma tiene que ser exactamente el precio del paquete, que pone el servidor (decidido por el usuario el 2026-12-07, pregunta 6). Cortesía: sin pagos, a $0, solo con su permiso. La pantalla manda un `ventaId` (uuid) que se guarda como `package_sale.id`: si la misma venta llega dos veces (doble clic), la segunda devuelve la primera y no crea otro paquete (C3).
+Una venta puede pagarse con una, dos o tres formas (efectivo, tarjeta, transferencia), una línea por forma; la suma tiene que ser exactamente el precio del paquete, que pone el servidor (decidido por el usuario el 2026-12-07, pregunta 6). Cortesía: sin pagos, a $0, solo con su permiso. La pantalla manda un `ventaId` (uuid) que se guarda como `package_sale.id`: si la misma venta llega dos veces (doble clic), la segunda devuelve la primera y no crea otro paquete (C3). Solo cuenta como «la misma» si coincide todo: la alumna (o el correo, si es alta), el paquete, la cortesía y cada pago (forma y monto); si no, `VENTA_REPETIDA` y no se enseña nada de la venta que ya existe (revisión en xhigh, 2).
 
 - [ ] **Step 1: Escribir la prueba que falla**
 
@@ -1215,7 +1233,7 @@ import type { Db } from '@/db';
 import { auditLog, creditMovement, packageSale, packageSalePayment, packageType, student, studentPackage } from '@/db/schema';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
 import { datosSchema } from '@/lib/equipo/alumna-datos';
-import { PAGOS_NO_SUMAN, PAGOS_REPETIDOS, PRECIO_CAMBIO, darDeAltaConPaquete, pagoSchema, venderPaquete } from '@/lib/equipo/ventas';
+import { PAGOS_NO_SUMAN, PAGOS_REPETIDOS, PRECIO_CAMBIO, VENTA_REPETIDA, darDeAltaConPaquete, pagoSchema, venderPaquete } from '@/lib/equipo/ventas';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, at, makeStudent, makeStudio } from './helpers/booking';
 import { grantPackage } from '@/lib/booking/packages';
@@ -1292,6 +1310,19 @@ describe('vender un paquete', () => {
     expect(await db.select().from(packageSale)).toHaveLength(1);
     expect(await db.select().from(packageSalePayment)).toHaveLength(1);
   });
+  it('el mismo `ventaId` con otro paquete, otros pagos u otra alumna: VENTA_REPETIDA, sin enseñar la que ya existe', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const ventaId = randomUUID();
+    await venderPaquete(db, recepcion, { studentId: ana, ventaId, typeKey: '12', pago: en('efectivo', 210000) }, NOW);
+    await expect(venderPaquete(db, recepcion, { studentId: ana, ventaId, typeKey: '3', pago: en('efectivo', 60000) }, NOW)).rejects.toThrow(VENTA_REPETIDA);
+    const mixto = { cortesia: false as const, precioVisto: 210000, pagos: [{ method: 'efectivo' as const, amountCents: 10000 }, { method: 'tarjeta' as const, amountCents: 200000 }] };
+    await expect(venderPaquete(db, recepcion, { studentId: ana, ventaId, typeKey: '12', pago: mixto }, NOW)).rejects.toThrow(VENTA_REPETIDA);
+    await expect(venderPaquete(db, recepcion, { studentId: ana, ventaId, typeKey: '12', pago: en('tarjeta', 210000) }, NOW)).rejects.toThrow(VENTA_REPETIDA);
+    const bea = await makeStudent(db, 'Bea');
+    await expect(venderPaquete(db, recepcion, { studentId: bea, ventaId, typeKey: '12', pago: en('efectivo', 210000) }, NOW)).rejects.toThrow(VENTA_REPETIDA);
+    expect(await db.select().from(packageSale)).toHaveLength(1);
+    expect(await db.select().from(studentPackage)).toHaveLength(1);
+  });
   it('sin «Vender un paquete» no vende; un paquete oculto no se vende; la clase muestra, una vez', async () => {
     const coach = await makeEquipo(db, 'coach');
     await expect(venderPaquete(db, coach, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: en('efectivo', 210000) }, NOW)).rejects.toThrow(SIN_PERMISO);
@@ -1323,6 +1354,12 @@ describe('alumna nueva con paquete', () => {
     expect((await darDeAltaConPaquete(db, recepcion, { datos, paquete }, NOW)).studentId).toBe(r.studentId);
     expect(await db.select().from(student).where(eq(student.email, 'lucia@correo.mx'))).toHaveLength(1);
     expect(await db.select().from(packageSale)).toHaveLength(1);
+    // El mismo `ventaId` con otro correo u otro paquete no devuelve la venta de Lucía.
+    const otra = datosSchema.parse({ name: 'Marta', lastName: 'Ruiz', phone: '9982145539', email: 'marta@correo.mx' });
+    await expect(darDeAltaConPaquete(db, recepcion, { datos: otra, paquete }, NOW)).rejects.toThrow(VENTA_REPETIDA);
+    await expect(darDeAltaConPaquete(db, recepcion, { datos, paquete: { ...paquete, typeKey: '3', pago: en('efectivo', 60000) } }, NOW)).rejects.toThrow(VENTA_REPETIDA);
+    expect(await db.select().from(student).where(eq(student.email, 'marta@correo.mx'))).toEqual([]);
+    expect(await db.select().from(packageSale)).toHaveLength(1);
   });
 });
 ```
@@ -1340,6 +1377,7 @@ import { asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx, Tx } from '@/db';
 import { PAY_METHODS, packageSale, packageSalePayment, packageType, student, studentPackage, type PayMethod } from '@/db/schema';
+// (packageType y student también se leen en `ventaHecha`, para comparar el paquete y el correo.)
 import { formatMXN } from '@/lib/alumna/precios';
 import { logAudit } from '@/lib/audit';
 import { inBookingTx } from '@/lib/booking/core';
@@ -1381,6 +1419,8 @@ export type PaqueteAVender = z.output<typeof paqueteSchema>;
 export const PRECIO_CAMBIO = 'El precio de ese paquete cambió. Revísalo antes de cobrar.';
 export const PAGOS_NO_SUMAN = 'Los pagos no suman el precio del paquete.';
 export const PAGOS_REPETIDOS = 'Cada forma de pago va una sola vez.';
+/** El mismo `ventaId` llegó con otra venta (otra alumna, otro paquete u otros pagos): no se guarda ni se enseña la que existe. */
+export const VENTA_REPETIDA = 'No pudimos guardar esta venta. Vuelve a abrir «Vender paquete».';
 
 /** Lo que se lleva, como lo dicen la bitácora y «Lo que ha pasado»: «12 clases»; si no cuenta clases o es la muestra, su nombre. */
 export const loQueSeLleva = (p: { name: string; classes: number | null; isTrial?: boolean }) =>
@@ -1399,20 +1439,35 @@ export type Venta = {
   totalCents: number; cortesia: boolean; pagos: LineaDePago[];
 };
 
-/** La venta ya guardada con ese id (doble clic, o la respuesta se perdió), o null. Si es de otra alumna, no se enseña. */
-export async function ventaHecha(db: DbOrTx, ventaId: string, studentId?: string): Promise<Venta | null> {
+/** Lo que se espera de la venta repetida: la alumna (o, en un alta, el correo), el paquete y cómo paga. */
+export type VentaEsperada = { alumna: { studentId: string } | { email: string }; typeKey: string; pago: Pago };
+const clavePagos = (ps: LineaDePago[]) => ps.map((p) => `${p.method}:${p.amountCents}`).sort().join(',');
+
+/**
+ * La venta ya guardada con ese id (doble clic, o la respuesta se perdió), o null. Solo se devuelve si es la misma venta:
+ * la misma alumna (o el mismo correo, si fue un alta), el mismo paquete, la misma cortesía y los mismos pagos (forma y
+ * monto). Si no, `VENTA_REPETIDA`, sin nada de la otra (revisión en xhigh, 2).
+ */
+export async function ventaHecha(db: DbOrTx, ventaId: string, esperada: VentaEsperada): Promise<Venta | null> {
   const [v] = await db
-    .select({ s: packageSale, name: studentPackage.name, classes: studentPackage.classes })
+    .select({ s: packageSale, name: studentPackage.name, classes: studentPackage.classes, typeKey: packageType.key, email: student.email })
     .from(packageSale)
     .innerJoin(studentPackage, eq(studentPackage.id, packageSale.packageId))
+    .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
+    .innerJoin(student, eq(student.id, packageSale.studentId))
     .where(eq(packageSale.id, ventaId));
   if (!v) return null;
-  if (studentId && v.s.studentId !== studentId) throw new UserFacingError('Revisa los datos.');
   const pagos = await db
     .select({ method: packageSalePayment.method, amountCents: packageSalePayment.amountCents })
     .from(packageSalePayment)
     .where(eq(packageSalePayment.saleId, ventaId))
     .orderBy(asc(packageSalePayment.method));
+  const misma =
+    ('studentId' in esperada.alumna ? v.s.studentId === esperada.alumna.studentId : v.email === esperada.alumna.email.trim().toLowerCase()) &&
+    v.typeKey === esperada.typeKey &&
+    v.s.cortesia === esperada.pago.cortesia &&
+    clavePagos(pagos) === clavePagos(esperada.pago.cortesia ? [] : esperada.pago.pagos);
+  if (!misma) throw new UserFacingError(VENTA_REPETIDA);
   return { ventaId, studentId: v.s.studentId, packageId: v.s.packageId, name: v.name, classes: v.classes, totalCents: v.s.totalCents, cortesia: v.s.cortesia, pagos };
 }
 
@@ -1454,17 +1509,18 @@ export async function venderEnTx(tx: Tx, e: Equipo, input: { studentId: string }
 }
 
 /**
- * Corre `hacer` y, si el `ventaId` ya estaba guardado (antes, o porque la otra llegó a la vez y ganó), devuelve esa venta.
- * La usan las tres entradas que venden: vender, alta con paquete y «Llegó sin reserva».
+ * Corre `hacer` y, si el `ventaId` ya estaba guardado (antes, o porque la otra llegó a la vez y ganó), devuelve esa venta,
+ * solo si es la misma (`esperada`; si no, `VENTA_REPETIDA`). La usan las tres entradas que venden: vender, alta con
+ * paquete y «Llegó sin reserva».
  */
-export async function unaSolaVez<T>(db: Db, ventaId: string, studentId: string | undefined, ya: (v: Venta) => Promise<T> | T, hacer: () => Promise<T>): Promise<T> {
+export async function unaSolaVez<T>(db: Db, ventaId: string, esperada: VentaEsperada, ya: (v: Venta) => Promise<T> | T, hacer: () => Promise<T>): Promise<T> {
   if (!isUuid(ventaId)) throw new UserFacingError('Revisa los datos.');
-  const previa = await ventaHecha(db, ventaId, studentId);
+  const previa = await ventaHecha(db, ventaId, esperada);
   if (previa) return ya(previa);
   try {
     return await hacer();
   } catch (err) {
-    const otra = await ventaHecha(db, ventaId, studentId);
+    const otra = await ventaHecha(db, ventaId, esperada);
     if (otra) return ya(otra);
     throw err;
   }
@@ -1473,7 +1529,8 @@ export async function unaSolaVez<T>(db: Db, ventaId: string, studentId: string |
 export async function venderPaquete(db: Db, e: Equipo, input: { studentId: string } & PaqueteAVender, now: Date): Promise<Venta> {
   puede(e, input.pago.cortesia ? 'paquetes.cortesia' : 'paquetes.vender');
   if (!isStudentId(input.studentId)) throw new UserFacingError(NO_ALUMNA);
-  return unaSolaVez(db, input.ventaId, input.studentId, (v) => v, () =>
+  const esperada = { alumna: { studentId: input.studentId }, typeKey: input.typeKey, pago: input.pago };
+  return unaSolaVez(db, input.ventaId, esperada, (v) => v, () =>
     inBookingTx(db, async (tx) => {
       try {
         return await venderEnTx(tx, e, input, now);
@@ -1490,7 +1547,9 @@ export async function venderPaquete(db: Db, e: Equipo, input: { studentId: strin
 export async function darDeAltaConPaquete(db: Db, e: Equipo, input: { datos: DatosAlumna; paquete: PaqueteAVender }, now: Date): Promise<Venta> {
   puede(e, 'alumnas.alta');
   // Si el mismo envío llega dos veces, la segunda devuelve la venta (y la alumna) de la primera, sin «Ese correo ya es de otra alumna.».
-  return unaSolaVez(db, input.paquete.ventaId, undefined, (v) => v, () =>
+  // Una alta todavía no tiene id: se compara el correo.
+  const esperada = { alumna: { email: input.datos.email }, typeKey: input.paquete.typeKey, pago: input.paquete.pago };
+  return unaSolaVez(db, input.paquete.ventaId, esperada, (v) => v, () =>
     inBookingTx(db, async (tx) => {
       const studentId = await crearAlumnaEnTx(tx, e, input.datos, now);
       return venderEnTx(tx, e, { studentId, ...input.paquete }, now);
@@ -1713,8 +1772,13 @@ export async function recibirAlumna(db: Db, e: Equipo, input: Recibir, now: Date
     if (!b) throw new UserFacingError('Revisa los datos.');
     return { studentId: venta.studentId, bookingId: b.id, reformerNumber: b.n, packageId: b.packageId, venta };
   };
-  const studentId = 'studentId' in input.alumna ? input.alumna.studentId : undefined;
-  return unaSolaVez(db, input.paquete.ventaId, studentId, yaRecibida, recibir);
+  // Lo que se espera de la venta repetida: su id si ya es alumna; el correo si es nueva (revisión en xhigh, 2).
+  const esperada = {
+    alumna: 'studentId' in input.alumna ? { studentId: input.alumna.studentId } : { email: input.alumna.nueva.email },
+    typeKey: input.paquete.typeKey,
+    pago: input.paquete.pago,
+  };
+  return unaSolaVez(db, input.paquete.ventaId, esperada, yaRecibida, recibir);
 }
 ```
 
@@ -1738,7 +1802,7 @@ git commit -m "Panel: llegó sin reserva y reservarle a una alumna sin clases, c
 **Files:**
 - Create: `src/lib/equipo/saldo.ts`
 - Create: `src/lib/booking/notas.ts` (la nota `SIN_USAR_VENCIDO`, Step 5b)
-- Modify: `src/lib/booking/attendance.ts` (corregir la lista no pasa a `tomada` una clase ya devuelta, C8), `tests/helpers/invariantes-reservas.ts` (la invariante 3 cuenta devoluciones y ajustes, C10), `src/lib/alumna/movimientos.ts` y `tests/alumna-movimientos.test.ts` (el renglón amable, Step 5b)
+- Modify: `src/lib/booking/class-cancel.ts` (cancelar la clase no regresa otra vez una clase ya devuelta, Step 5c), `src/lib/booking/attendance.ts` (corregir la lista no pasa a `tomada` una clase ya devuelta, C8), `tests/helpers/invariantes-reservas.ts` (la invariante 3 cuenta devoluciones y ajustes, C10), `src/lib/alumna/movimientos.ts` y `tests/alumna-movimientos.test.ts` (el renglón amable, Step 5b)
 - Test: `tests/equipo-saldo.test.ts` (nuevo; las tareas 8 y 9 le suman casos)
 
 Con el paquete vencido, la alumna queda **exactamente con la clase devuelta** y los días que se le den: las que no usó no regresan (D-37, 3; decidido por el usuario el 2026-12-07, pregunta 5). Para eso, antes del +1 se escribe un `ajuste` de menos lo que le quedaba sin usar.
@@ -1752,6 +1816,7 @@ import { and, eq } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { auditLog, booking, classSession, creditMovement, packageAdjustment, studentPackage } from '@/db/schema';
 import { markAttendance } from '@/lib/booking/attendance';
+import { cancelClass } from '@/lib/booking/class-cancel';
 import { balanceOf } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
@@ -1843,6 +1908,43 @@ describe('devolverle una clase', () => {
     expect(b.status).toBe('falta');
   });
 });
+
+describe('devolver y luego cancelar la clase (revisión en xhigh, 1)', () => {
+  // Una clase de hoy que ya terminó: el estudio todavía la puede cancelar (hasta que acaba el día).
+  let hoy: string;
+  let faltaHoy: string;
+  beforeEach(async () => {
+    hoy = await makeClass(db, studio, '2026-11-26', '08:00');
+    faltaHoy = (await book(db, SISTEMA, { studentId: ana, classId: hoy }, DIO)).bookingId;
+    await db.update(booking).set({ status: 'falta' }).where(eq(booking.id, faltaHoy));
+  });
+  it('devolver y luego cancelar la clase: saldo sin doble +1', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const antes = await balanceOf(db, pkg); // 10: perdió dos
+    await devolverClase(db, recepcion, { studentId: ana, bookingId: faltaHoy, motivo: 'se_enfermo' }, NOW);
+    await cancelClass(db, SISTEMA, { classId: hoy }, NOW);
+    expect(await balanceOf(db, pkg)).toBe(antes + 1);
+    expect(await db.select().from(creditMovement).where(and(eq(creditMovement.bookingId, faltaHoy), eq(creditMovement.reason, 'clase_cancelada')))).toEqual([]);
+    const [b] = await db.select().from(booking).where(eq(booking.id, faltaHoy));
+    expect(b.status).toBe('cancelada');
+    expect(await invariantesReservas(db, ana, NOW)).toEqual([]);
+  });
+  it('lo mismo con una que canceló tarde', async () => {
+    await db.update(booking).set({ status: 'cancelada_tarde' }).where(eq(booking.id, faltaHoy));
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const antes = await balanceOf(db, pkg);
+    await devolverClase(db, recepcion, { studentId: ana, bookingId: faltaHoy, motivo: 'otro' }, NOW);
+    await cancelClass(db, SISTEMA, { classId: hoy }, NOW);
+    expect(await balanceOf(db, pkg)).toBe(antes + 1);
+    expect(await invariantesReservas(db, ana, NOW)).toEqual([]);
+  });
+  it('sin devolución, cancelar la clase le regresa la que faltó como siempre', async () => {
+    const antes = await balanceOf(db, pkg);
+    await cancelClass(db, SISTEMA, { classId: hoy }, NOW);
+    expect(await balanceOf(db, pkg)).toBe(antes + 1);
+    expect(await invariantesReservas(db, ana, NOW)).toEqual([]);
+  });
+});
 ```
 
 (`makeStudent(db, 'Ana')` deja `lastName` vacío: la bitácora dice solo «Ana».)
@@ -1852,25 +1954,27 @@ describe('devolverle una clase', () => {
 Run: `P test tests/equipo-saldo.test.ts`
 Expected: FAIL.
 
-- [ ] **Step 3: La invariante 3 cuenta devoluciones y ajustes (C10).** En `tests/helpers/invariantes-reservas.ts`, la invariante 3 supone saldo = clases − gastadas; con devolver y ajustar ya no es cierto. Sumar `inArray` al import de `drizzle-orm` y, después de `const sums = …`:
+- [ ] **Step 3: La invariante 3 cuenta devoluciones y ajustes (C10).** En `tests/helpers/invariantes-reservas.ts`, la invariante 3 supone saldo = clases − gastadas; con devolver y ajustar ya no es cierto. Una devolución (y el `ajuste` que la deshace, que lleva la misma reserva: tarea 9) cuenta solo si su reserva sigue gastada (`falta` o `cancelada_tarde`): si el estudio canceló después la clase, la reserva ya no es gastada y la devolución ocupa el lugar del +1 de `clase_cancelada` (revisión en xhigh, 1). Así, un +1 doble sale como error. Sumar `inArray` al import de `drizzle-orm` y, después de `const sums = …`:
 
 ```ts
-  // Devolver y ajustar (panel de Alumnas) mueven el saldo sin reserva de por medio: cuentan aparte.
-  const extras = await db
-    .select({ packageId: creditMovement.packageId, total: sql<number>`coalesce(sum(${creditMovement.delta}), 0)::int` })
+  // Devolver y ajustar (panel de Alumnas) mueven el saldo sin reserva gastada de por medio: cuentan aparte. Los que van
+  // con una reserva cuentan solo mientras esa reserva siga gastada (falta o cancelada tarde).
+  const extrasMov = await db
+    .select({ packageId: creditMovement.packageId, delta: creditMovement.delta, bookingStatus: booking.status })
     .from(creditMovement)
-    .where(and(eq(creditMovement.studentId, studentId), inArray(creditMovement.reason, ['devolucion', 'ajuste'])))
-    .groupBy(creditMovement.packageId);
+    .leftJoin(booking, eq(booking.id, creditMovement.bookingId))
+    .where(and(eq(creditMovement.studentId, studentId), inArray(creditMovement.reason, ['devolucion', 'ajuste'])));
+  const cuentaExtra = (m: (typeof extrasMov)[number]) => m.bookingStatus === null || m.bookingStatus === 'falta' || m.bookingStatus === 'cancelada_tarde';
 ```
 
 y, en el `else` de clases, cambiar la comparación por:
 
 ```ts
-      const extra = extras.find((s) => s.packageId === p.id)?.total ?? 0;
+      const extra = extrasMov.filter((m) => m.packageId === p.id && cuentaExtra(m)).reduce((t, m) => t + m.delta, 0);
       if (p.balance !== p.classes - gastadas + extra) out.push(`3: el saldo de ${corto(p.id)} es ${p.balance} y debería ser ${p.classes} - ${gastadas} + ${extra}`);
 ```
 
-Correr `P test tests/casos-fable*.test.ts tests/booking*.test.ts`: siguen en verde (sin devoluciones ni ajustes, `extra` es 0).
+(Si `booking` no está en el import de `@/db/schema` del archivo, sumarlo.) Correr `P test tests/casos-fable*.test.ts tests/booking*.test.ts`: siguen en verde (sin devoluciones ni ajustes, `extra` es 0).
 
 La invariante 5 (un paquete vence a lo más a su vigencia más sus pausas) tampoco vale cuando el equipo alarga el vencimiento a propósito (devolver con el paquete vencido, ajustar la fecha): no se cambia; las pruebas de esas acciones la filtran (`!x.startsWith('5:')`) y, si los casos de Fable o las de Postgres mezclan estas acciones, hacen lo mismo.
 
@@ -2030,6 +2134,41 @@ export async function devolverClase(
   - Prueba en `tests/alumna-movimientos.test.ts` (copiar cómo arma sus casos): con un paquete de 12, una falta y la devolución con el paquete vencido (`devolverClase` con `dias: 15`), los renglones de ese paquete traen «El estudio te regresó una clase» y «Se cerraron las clases que no usaste» (con su −11), y **ninguno** «El estudio ajustó tus clases». Si deshace (tarea 9), el +11 de «Se deshizo» sale como ajuste de siempre.
   - Agregar `src/lib/booking/notas.ts`, `src/lib/alumna/movimientos.ts` y `tests/alumna-movimientos.test.ts` a los archivos de esta tarea.
 
+- [ ] **Step 5c: Cancelar la clase no regresa otra vez una clase ya devuelta (revisión en xhigh, 1).** `cancelClassInTx` le suma +1 a cada reserva en `falta` o `cancelada_tarde` (una clase que ya terminó se cancela hasta que acaba ese día). Si esa reserva ya tiene una devolución en pie, el +1 ya se le dio: la reserva pasa a `cancelada` igual (y el aviso sale igual), pero sin otro movimiento. En `src/lib/booking/class-cancel.ts`, sumar `isNull` al import de `drizzle-orm` y `packageAdjustment` al de `@/db/schema`. Justo después del `for (const studentId of alumnas) await lockStudentRow(tx, studentId);` (después, no antes: deshacer una devolución bloquea a la alumna, así que leerlas con ella ya bloqueada ve la devolución deshecha o la deshace después y choca con la reserva ya `cancelada`, tarea 9):
+
+```ts
+  // Las que el equipo ya le devolvió (devolver, panel de Alumnas) ya le regresaron la clase: no se suma otra vez (revisión
+  // en xhigh del plan de Alumnas, 1). Solo pueden estar en falta o cancelada tarde (corregir la lista no pasa a tomada una
+  // devuelta).
+  const perdidas = [...rows, ...tarde].filter((b) => b.status === 'falta' || b.status === 'cancelada_tarde').map((b) => b.id);
+  const devueltas = new Set(
+    perdidas.length === 0
+      ? []
+      : (
+          await tx
+            .select({ bookingId: packageAdjustment.bookingId })
+            .from(packageAdjustment)
+            .where(and(inArray(packageAdjustment.bookingId, perdidas), eq(packageAdjustment.kind, 'devolver'), isNull(packageAdjustment.undoneAt)))
+        ).map((d) => d.bookingId),
+  );
+```
+
+y, en los dos `for` (el de `rows` y el de `tarde`), cambiar el `await addMovement(…, delta: 1, reason: 'clase_cancelada', …)` por la misma llamada dentro de `if (!devueltas.has(b.id))`. En el de `rows`:
+
+```ts
+    if (!devueltas.has(b.id)) {
+      await addMovement(tx, actor, { pkg: await packageOf(tx, b.packageId), studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
+    }
+```
+
+y en el de `tarde`:
+
+```ts
+    if (!devueltas.has(b.id)) await addMovement(tx, actor, { pkg, studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
+```
+
+Correr `P test tests/booking-class-cancel*.test.ts tests/casos-fable*.test.ts` (o lo que dé `ls tests | grep -i cancel`): siguen en verde.
+
 - [ ] **Step 6: Correr las pruebas**
 
 Run: `P test tests/equipo-saldo.test.ts tests/booking-attendance.test.ts tests/alumna-movimientos.test.ts tests/casos-fable*.test.ts`
@@ -2039,7 +2178,7 @@ Expected: PASS.
 
 ```bash
 P exec tsc --noEmit; P lint
-git add src/lib/equipo/saldo.ts src/lib/booking/notas.ts src/lib/booking/attendance.ts src/lib/alumna/movimientos.ts tests/helpers/invariantes-reservas.ts tests/equipo-saldo.test.ts tests/alumna-movimientos.test.ts
+git add src/lib/equipo/saldo.ts src/lib/booking/notas.ts src/lib/booking/attendance.ts src/lib/booking/class-cancel.ts src/lib/alumna/movimientos.ts tests/helpers/invariantes-reservas.ts tests/equipo-saldo.test.ts tests/alumna-movimientos.test.ts
 git commit -m "Panel: devolverle una clase perdida con su motivo, y con el paquete vencido darle días con esa sola clase (solo Gerencia)"
 ```
 
@@ -2052,7 +2191,7 @@ git commit -m "Panel: devolverle una clase perdida con su motivo, y con el paque
 
 Un paquete que espera en fila no se ajusta: sus fechas las pone la fila (decidido por el usuario el 2026-12-07, pregunta 8). El vencimiento nuevo no puede quedar antes de una clase en pie de ese paquete (C6). Si el ajuste hace que la fila se mueva (por ejemplo, dejarle 0 hace empezar hoy al de la fila), queda anotado (`filaMovida`) y ese cambio ya no se deshace (C7, tarea 9).
 
-- [ ] **Step 1: Sumar la prueba que falla** (en `tests/equipo-saldo.test.ts`; importar `ajustarPaquete`)
+- [ ] **Step 1: Sumar la prueba que falla** (en `tests/equipo-saldo.test.ts`; importar `ajustarPaquete`, `QUEDAN_MAX`, `QUEDAN_FUERA` y `FECHA_NO_EXISTE`)
 
 ```ts
 describe('ajustar lo suyo', () => {
@@ -2109,6 +2248,16 @@ describe('ajustar lo suyo', () => {
     await expect(ajustarPaquete(db, gerencia, { studentId: bea, packageId: ili, quedan: 3, motivo: 'otro' }, NOW)).rejects.toThrow('Su paquete es ilimitado: no lleva cuenta de clases.');
     await expect(ajustarPaquete(db, gerencia, { studentId: bea, packageId: pkg, quedan: 3, motivo: 'otro' }, NOW)).rejects.toThrow('No encontramos ese paquete.');
   });
+  it('el servicio no deja un número negativo, con decimales o de más, ni una fecha que no existe (revisión en xhigh, 4)', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const antes = await balanceOf(db, pkg);
+    for (const quedan of [-3, 2.5, QUEDAN_MAX + 1]) {
+      await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan, motivo: 'otro' }, NOW)).rejects.toMatchObject({ message: QUEDAN_FUERA, field: 'quedan' });
+    }
+    await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, vence: '2026-02-30', motivo: 'otro' }, NOW)).rejects.toMatchObject({ message: FECHA_NO_EXISTE, field: 'vence' });
+    expect(await balanceOf(db, pkg)).toBe(antes);
+    expect(await db.select().from(packageAdjustment)).toEqual([]);
+  });
 });
 ```
 
@@ -2117,11 +2266,13 @@ describe('ajustar lo suyo', () => {
 Run: `P test tests/equipo-saldo.test.ts`
 Expected: FAIL (`ajustarPaquete` no existe).
 
-- [ ] **Step 3: `ajustarPaquete`** (en `saldo.ts`). Imports que se suman: `desc` e `inArray` a los de `drizzle-orm`; `classSession` a los de `@/db/schema`; `HOLDING` a los de `@/lib/booking/core`; `dayMonth` a los de `@/lib/booking/time`.
+- [ ] **Step 3: `ajustarPaquete`** (en `saldo.ts`). Imports que se suman: `desc` e `inArray` a los de `drizzle-orm`; `classSession` a los de `@/db/schema`; `HOLDING` a los de `@/lib/booking/core`; `dayMonth` e `isRealDate` a los de `@/lib/booking/time`.
 
 ```ts
 /** Lo más que se le puede dejar al ajustar (decisión 10). */
 export const QUEDAN_MAX = 200;
+export const QUEDAN_FUERA = `Las clases van de 0 a ${QUEDAN_MAX}.`;
+export const FECHA_NO_EXISTE = 'Esa fecha no existe.';
 
 /** La última clase en pie (reservada, tomada o falta) de ese paquete, o null. El vencimiento no puede quedar antes (invariante 1). */
 async function ultimaClaseDe(tx: Tx, packageId: string): Promise<string | null> {
@@ -2150,6 +2301,10 @@ export async function ajustarPaquete(
   const actor = puede(e, 'saldo.ajustar');
   if (!isStudentId(input.studentId)) throw new UserFacingError(NO_ALUMNA);
   if (!isUuid(input.packageId)) throw new UserFacingError('No encontramos ese paquete.');
+  // El esquema de la acción ya lo revisa; el servicio también, por si lo llaman sin pasar por él (como `venderEnTx`;
+  // revisión en xhigh, 4): un −3 o un 2.5 no llegan a `addMovement`, ni un «2026-02-30» a `expires_on`.
+  if (input.quedan !== undefined && (!Number.isInteger(input.quedan) || input.quedan < 0 || input.quedan > QUEDAN_MAX)) throw new UserFacingError(QUEDAN_FUERA, 'quedan');
+  if (input.vence !== undefined && !isRealDate(input.vence)) throw new UserFacingError(FECHA_NO_EXISTE, 'vence');
   const today = studioDate(now);
   return inBookingTx(db, async (tx) => {
     await bloquear(tx, input.studentId);
@@ -2211,7 +2366,7 @@ git commit -m "Panel: ajustar las clases que le quedan y el día en que vence, s
 
 Deshacer dura 15 minutos y solo si nada cambió después (decidido por el usuario el 2026-12-07, pregunta 4). «Nada cambió» se mide sin relojes (los movimientos toman la hora de la base y los cambios la del servicio): el cambio es el último sin deshacer del paquete por `orden` (B5); el paquete tiene los mismos movimientos que justo después del cambio (`movimientosDespues`: si ella reservó, canceló o hubo otro movimiento, ya no, B6); el vencimiento sigue igual; ninguna clase en pie del paquete queda después del vencimiento de antes (B6); y la fila no se movió con el cambio (C7). Deshacer una devolución se escribe como `ajuste` («El estudio ajustó tus clases»), no como `devolucion`, para que la alumna no lea que le regresaron una clase junto a un −1 (C9).
 
-- [ ] **Step 1: Sumar la prueba que falla** (importar `deshacerCambio`, `DESHACER_MINUTOS`, `CAMBIO_DESPUES`, `FILA_MOVIDA`)
+- [ ] **Step 1: Sumar la prueba que falla** (importar `deshacerCambio`, `DESHACER_MINUTOS`, `CAMBIO_DESPUES`, `FILA_MOVIDA`, `CLASE_CANCELADA`)
 
 ```ts
 describe('deshacer', () => {
@@ -2279,10 +2434,33 @@ describe('deshacer', () => {
     const aj = await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 0, motivo: 'correccion' }, NOW);
     await expect(deshacerCambio(db, gerencia, { studentId: ana, adjustmentId: aj.adjustmentId }, NOW)).rejects.toThrow(FILA_MOVIDA);
   });
+  it('revisión en xhigh, 1: devolvió y el estudio canceló la clase: ya no se deshace', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const hoy = await makeClass(db, studio, '2026-11-26', '08:00');
+    const faltaHoy = (await book(db, SISTEMA, { studentId: ana, classId: hoy }, DIO)).bookingId;
+    await db.update(booking).set({ status: 'falta' }).where(eq(booking.id, faltaHoy));
+    const { adjustmentId } = await devolverClase(db, recepcion, { studentId: ana, bookingId: faltaHoy, motivo: 'otro' }, NOW);
+    await cancelClass(db, SISTEMA, { classId: hoy }, NOW);
+    const saldo = await balanceOf(db, pkg);
+    await expect(deshacerCambio(db, recepcion, { studentId: ana, adjustmentId }, NOW)).rejects.toThrow(CLASE_CANCELADA);
+    expect(await balanceOf(db, pkg)).toBe(saldo);
+  });
+  it('revisión en xhigh, 1: deshizo la devolución y luego se canceló la clase: la clase regresa una sola vez', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const hoy = await makeClass(db, studio, '2026-11-26', '08:00');
+    const faltaHoy = (await book(db, SISTEMA, { studentId: ana, classId: hoy }, DIO)).bookingId;
+    await db.update(booking).set({ status: 'falta' }).where(eq(booking.id, faltaHoy));
+    const antes = await balanceOf(db, pkg);
+    const { adjustmentId } = await devolverClase(db, recepcion, { studentId: ana, bookingId: faltaHoy, motivo: 'otro' }, NOW);
+    await deshacerCambio(db, recepcion, { studentId: ana, adjustmentId }, NOW);
+    await cancelClass(db, SISTEMA, { classId: hoy }, NOW);
+    expect(await balanceOf(db, pkg)).toBe(antes + 1);
+    expect(await invariantesReservas(db, ana, NOW)).toEqual([]);
+  });
 });
 ```
 
-(Sumar `alumna` al import de `./helpers/booking`.)
+(Sumar `alumna` al import de `./helpers/booking`; `cancelClass` ya está importado desde la tarea 7.)
 
 - [ ] **Step 2: Correrla y ver que falla**
 
@@ -2296,6 +2474,7 @@ Expected: FAIL.
 export const DESHACER_MINUTOS = 15;
 export const CAMBIO_DESPUES = 'Su paquete cambió después (reservó, canceló o hubo otro cambio): ya no se puede deshacer.';
 export const FILA_MOVIDA = 'Ese cambio movió el paquete que esperaba en fila: ya no se puede deshacer.';
+export const CLASE_CANCELADA = 'El estudio canceló esa clase después: ya no se puede deshacer.';
 
 /**
  * ¿Se puede deshacer este cambio? null si sí; si no, el porqué. Lo usan `deshacerCambio` y la ficha (tarea 12), para no
@@ -2311,6 +2490,13 @@ export async function porQueNoSeDeshace(
   if (a.undoneAt) return 'Eso ya se deshizo.';
   if (now.getTime() - a.createdAt.getTime() > DESHACER_MINUTOS * 60_000) return 'Ya pasó mucho tiempo para deshacerlo.';
   if (a.filaMovida) return FILA_MOVIDA;
+  // La reserva devuelta tiene que seguir perdida: si el estudio canceló la clase, la devolución ya hace las veces de su
+  // +1 (tarea 7, Step 5c) y deshacerla le quitaría la clase (revisión en xhigh, 1). Cancelar la clase bloquea a la alumna
+  // antes de tocar la reserva, igual que aquí: o esto ve la reserva ya cancelada, o la cancelación ve la devolución deshecha.
+  if (a.kind === 'devolver' && a.bookingId) {
+    const [b] = await tx.select({ status: booking.status }).from(booking).where(eq(booking.id, a.bookingId));
+    if (!b || (b.status !== 'falta' && b.status !== 'cancelada_tarde')) return CLASE_CANCELADA;
+  }
   const [ultimo] = await tx
     .select({ id: packageAdjustment.id })
     .from(packageAdjustment)
@@ -2346,7 +2532,10 @@ export async function deshacerCambio(db: Db, e: Equipo, input: { studentId: stri
     const no = await porQueNoSeDeshace(tx, a, pkg, now);
     if (no) throw new UserFacingError(no);
     // C9: todo como «ajuste»: la alumna lee «El estudio ajustó tus clases», no que le regresaron una.
-    if (a.classesDelta !== 0) await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: -a.classesDelta, reason: 'ajuste', note: 'Se deshizo' });
+    // El −1 de una devolución deshecha lleva su reserva: la invariante 3 lo cuenta junto con la devolución (tarea 7, Step 3).
+    if (a.classesDelta !== 0) {
+      await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: -a.classesDelta, reason: 'ajuste', note: 'Se deshizo', ...(a.bookingId ? { bookingId: a.bookingId } : {}) });
+    }
     if (a.vencidasQuitadas > 0) await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: a.vencidasQuitadas, reason: 'ajuste', note: 'Se deshizo' });
     if (a.expiresBefore !== pkg.expiresOn) await tx.update(studentPackage).set({ expiresOn: a.expiresBefore }).where(eq(studentPackage.id, pkg.id));
     await tx.update(packageAdjustment).set({ undoneAt: now, undoneBy: e.id }).where(eq(packageAdjustment.id, a.id));
@@ -3666,12 +3855,13 @@ import { booking, classSession, packageSale, student, studentPackage } from '@/d
 import { markAttendance } from '@/lib/booking/attendance';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
+import { cancelClass } from '@/lib/booking/class-cancel';
 import { balanceOf } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { CorreoExisteError, darDeAlta, datosSchema } from '@/lib/equipo/alumna-datos';
 import { recibirAlumna } from '@/lib/equipo/llegada';
-import { CAMBIO_DESPUES, ajustarPaquete, deshacerCambio, devolverClase } from '@/lib/equipo/saldo';
+import { CAMBIO_DESPUES, CLASE_CANCELADA, ajustarPaquete, deshacerCambio, devolverClase } from '@/lib/equipo/saldo';
 import { venderPaquete } from '@/lib/equipo/ventas';
 import { CONCURRENT_CHANGE } from '@/lib/errors';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
@@ -3833,6 +4023,32 @@ describe('Alumnas del panel con Postgres real', () => {
     expect(await ctx.db.select().from(packageSale).where(eq(packageSale.studentId, s.id))).toHaveLength(1);
     expect(await ctx.db.select().from(studentPackage).where(eq(studentPackage.studentId, s.id))).toHaveLength(2); // el de 12 y el vendido
   });
+
+  it('8. deshacer una devolución contra cancelar esa clase, en los dos órdenes: la clase regresa una sola vez (revisión en xhigh, 1)', async () => {
+    // Devolver y cancelar la clase bloquean la clase: no se enciman. Deshacer bloquea solo a la alumna, y cancelar la clase
+    // también la bloquea antes de leer las devoluciones: se forman detrás de ella.
+    for (const [primero, date] of [
+      ['deshacer', '2026-11-27'],
+      ['cancelar', '2026-11-28'],
+    ] as const) {
+      const s = await withPackage(`Cancelada ${primero}`);
+      const { cls, b } = await faltaEn(s.id, date, '18:00');
+      const luego = at(date, '19:30'); // ya terminó, el mismo día: todavía se cancela
+      const antes = await balanceOf(ctx.db, s.pkg); // 11
+      const { adjustmentId } = await devolverClase(ctx.db, recepcion, { studentId: s.id, bookingId: b, motivo: 'otro' }, luego);
+      const deshacer = () => deshacerCambio(ctx.newDb(), recepcion, { studentId: s.id, adjustmentId }, luego);
+      const cancelar = () => cancelClass(ctx.newDb(), SISTEMA, { classId: cls }, luego);
+      const r = await overlap<unknown>(holdStudent(s.id), primero === 'deshacer' ? [deshacer, cancelar] : [cancelar, deshacer], { inOrder: true });
+      if (primero === 'deshacer') {
+        expect(r.map((x) => x.status), primero).toEqual(['fulfilled', 'fulfilled']); // deshecha, y la cancelación le regresa la clase
+      } else {
+        expect(r.map((x) => x.status), primero).toEqual(['fulfilled', 'rejected']);
+        expect(motivo(r[1])).toBe(CLASE_CANCELADA);
+      }
+      expect(await balanceOf(ctx.db, s.pkg), primero).toBe(antes + 1);
+      expect(await invariantesReservas(ctx.db, s.id, luego), primero).toEqual([]);
+    }
+  });
 });
 ```
 
@@ -3966,3 +4182,10 @@ Revisión: `luma\research\revisiones\plan-panel-alumnas-2026-12-07.md`. Respuest
 
 
 **Respuestas del usuario a las dos dudas de la corrección (2026-12-07):** (1) el `altaId` repetido solo cuenta como el mismo envío si el correo coincide; si no, `ALTA_REPETIDA` y no se devuelve nada de la otra alumna (tarea 4, con su prueba). (2) Las clases sin usar del paquete vencido salen en «Tus movimientos» con un renglón propio: «Se cerraron las clases que no usaste · Tu paquete ya había vencido» (tarea 7, Step 5b, con su prueba; la nota vive en `src/lib/booking/notas.ts`).
+
+### Revisión corta en xhigh
+
+- 1 (bloquea): devolver y luego cancelar la clase ya no regresa la clase dos veces. `cancelClassInTx` no suma +1 a una reserva con devolución en pie y lee las devoluciones ya con la alumna bloqueada (tarea 7, Step 5c, con `class-cancel.ts` en sus archivos). `porQueNoSeDeshace` dice `CLASE_CANCELADA` si la reserva ya no está en falta ni cancelada tarde (tarea 9). El −1 que deshace una devolución lleva su reserva. La invariante 3 cuenta esos movimientos solo si la reserva sigue gastada (tarea 7, Step 3). Pruebas en PGlite (tareas 7 y 9) y caso 8 en Postgres real: deshacer contra cancelar la clase, en los dos órdenes (tarea 15).
+- 2 (bloquea): un `ventaId` repetido devuelve la venta de antes solo si coinciden la alumna (o el correo, en un alta), el paquete, la cortesía y cada pago (forma y monto). Si algo no coincide, sale `VENTA_REPETIDA` y no se enseña nada de la otra venta. `ventaHecha` y `unaSolaVez` reciben `VentaEsperada` (tareas 5 y 6). Pruebas: con otro paquete, con otros pagos, con otra alumna y con otro correo.
+- 3 (conviene): `package_sale.sold_by` queda como texto sin llave foránea, como `credit_movement.actor_id`. Con `set null`, borrar a alguien del equipo chocaba con el disparador de solo agregar. Tarea 2, con su prueba que borra a quien vendió.
+- 4 (conviene): `ajustarPaquete` revisa también en el servicio que `quedan` sea un entero de 0 a `QUEDAN_MAX` (`QUEDAN_FUERA`) y que `vence` sea una fecha real con `isRealDate` (`FECHA_NO_EXISTE`). Tarea 8, con su prueba de −3, 2.5, 201 y 30 de febrero.
