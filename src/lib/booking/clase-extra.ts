@@ -11,7 +11,9 @@ import { isUuid } from '@/lib/validation';
 import { HORA, UNA_POR_HORA, YA_HAY_OTRA, candadoDelDia, seEncima } from './class-move';
 import { coachShortName } from './coach-name';
 import { actorId, assertStudio, inBookingTx, lockClass, pgConstraint, type ClassRow, type StudioActor } from './core';
+import { reservaCerrada } from './decide';
 import { cabeEnAtencion } from './huecos';
+import { getBookingRules, type BookingRules } from './rules';
 import { dayMonth, isRealDate, studioInstant, timeLabel, weekdayOf } from './time';
 
 /*
@@ -26,6 +28,12 @@ import { dayMonth, isRealDate, studioInstant, timeLabel, weekdayOf } from './tim
 const MIN = 60_000;
 export const DURACION_MIN = 30;
 export const DURACION_MAX = 120;
+/**
+ * «A esa hora ya no se puede reservar: las reservas cierran 60 minutos antes de la clase.» Una clase abierta dentro de
+ * `cierraMinutos` nacería cerrada para todas, también para el equipo (`reservaCerrada`; decisión del usuario, 2026-12-08).
+ */
+export const yaNoSeReserva = (rules: Pick<BookingRules, 'cierraMinutos'>) =>
+  `A esa hora ya no se puede reservar: las reservas cierran ${rules.cierraMinutos} ${rules.cierraMinutos === 1 ? 'minuto' : 'minutos'} antes de la clase.`;
 const ES_DEL_HORARIO = 'Esa clase es del horario de siempre: no se puede deshacer. Si hace falta, cancélala.';
 const YA_RESERVADA = 'Alguien ya la reservó: ya no se puede deshacer. Si hace falta, cancélala.';
 const YA_EN_ESPERA = 'Alguien ya se anotó en su lista de espera: ya no se puede deshacer. Si hace falta, cancélala.';
@@ -59,8 +67,8 @@ const hora = (t: string) => timeLabel(t === '24:00' ? '00:00' : t);
 const abreEnTexto = (atencion: readonly TurnoAtencion[]) => atencion.map(([a, b]) => `de ${hora(a)} a ${hora(b)}`).join(' y ');
 
 /**
- * Abre una clase `extra` en ese día y hora, con esa coach. La hora tiene que caber en el horario de atención de ese día y
- * no encimarse con otra clase en pie; la coach, ser instructora y no dar otra clase a esa hora. La duración, la más común
+ * Abre una clase `extra` en ese día y hora, con esa coach. La hora tiene que poderse reservar aún (`cierraMinutos`),
+ * caber en el horario de atención de ese día y no encimarse con otra clase en pie; la coach, ser instructora y no dar otra clase a esa hora. La duración, la más común
  * del horario (`loadEstudio`) o la que se mande (30 a 120). Solo hasta el último día armado (`armadoHasta`). Si las alumnas
  * ya ven ese día, se reserva desde ese momento (las reservas solo miran la clase y el día). A la coach no se le avisa aquí:
  * `created_at` es `now` y el reloj le avisa a los 5 minutos (`avisarExtras`); si quien abre es la cuenta de esa misma coach,
@@ -88,6 +96,9 @@ export async function abrirClase(
       await candadoDelDia(tx, input.date);
       const hasta = await armadoHasta(tx);
       if (hasta === null || input.date > hasta) throw new UserFacingError(aunSinClases(hasta));
+      // Solo una hora que aún se puede reservar (como los huecos de la semana, `semanaParaEquipo`).
+      const rules = await getBookingRules(tx);
+      if (reservaCerrada(inicio, now, rules)) throw new UserFacingError(yaNoSeReserva(rules));
       const duracion = pedida ?? (await loadEstudio(tx, now)).minutos;
       const atencion = (await horarioDeAtencion(tx))[weekdayOf(input.date)];
       if (atencion.length === 0) throw new UserFacingError('Ese día el estudio está cerrado.');

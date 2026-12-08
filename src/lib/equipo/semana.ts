@@ -7,7 +7,7 @@ import { shownName } from '@/lib/audit';
 import type { CancelOrigen } from '@/lib/booking/class-cancel';
 import { armadoHasta, horarioDeAtencion } from '@/lib/booking/clase-extra';
 import type { ClassRow } from '@/lib/booking/core';
-import { HOLDING } from '@/lib/booking/decide';
+import { HOLDING, reservaCerrada } from '@/lib/booking/decide';
 import { diasAbiertos, veLaAlumna } from '@/lib/booking/dias-abiertos';
 import { horasPara } from '@/lib/booking/horario-version';
 import { huecosDelDia } from '@/lib/booking/huecos';
@@ -54,13 +54,17 @@ export type DiaDeLaSemana = {
   abierto: boolean;
   /** Si aún no lo ven: el día en que se abre solo («Se abre el …»). */
   abreEl: string | null;
-  /** Lo ven porque Gerencia lo abrió antes («Abrir ya»). */
+  /**
+   * Lo ven antes de su día: lo abrió alguien del equipo («Abrir ya») o el servidor lo dejó abierto al bajar `abreDias`
+   * (`dia_abierto` sin `por`). La pantalla que ofrezca «Deshacer» o diga quién lo abrió necesitará `por` o `lote`.
+   */
   abiertoAntes: boolean;
   /** Las clases que esta persona puede ver, por hora (también las canceladas). */
   clases: ClaseDeLaSemana[];
   /**
-   * Solo con `clases.abrir` (si no, la llave no viene): las horas en punto en que cabe abrir una clase (lectura 3), de
-   * ahora en adelante. Vacío si el día ya pasó, si está más allá del último día armado o si el estudio cierra.
+   * Solo con `clases.abrir` (si no, la llave no viene): las horas en punto en que cabe abrir una clase (lectura 3) y que
+   * aún se pueden reservar (empiezan después de ahora más `cierraMinutos`, como lo pide `abrirClase`; decisión del
+   * usuario, 2026-12-08). Vacío si el día ya pasó, si está más allá del último día armado o si el estudio cierra.
    */
   huecos?: string[];
 };
@@ -69,7 +73,11 @@ export type SemanaEquipo = {
   lunes: string;
   /** El último día que las alumnas ven solas: hoy + `abreDias` («Las alumnas ven hasta el …»). */
   vistaHasta: string;
-  /** De lunes a sábado; el domingo solo si tiene alguna clase o si el horario de siempre de ese domingo trae horas. */
+  /**
+   * De lunes a sábado; el domingo solo si tiene alguna clase (de cualquier coach, también cancelada), si el horario de
+   * siempre de ese domingo trae horas o, para quien abre clases, si ese domingo el estudio atiende (decisión del usuario,
+   * 2026-12-08: así puede abrir una clase suelta en domingo sin horario de siempre).
+   */
   dias: DiaDeLaSemana[];
 };
 
@@ -96,39 +104,46 @@ export async function semanaParaEquipo(
     .from(classSession)
     .where(and(gte(classSession.localDate, lunes), lte(classSession.localDate, domingo)))
     .orderBy(asc(classSession.startsAt));
-  const conDomingo = filas.some((c) => c.localDate === domingo) || ((await horasPara(db, domingo, domingo)).get(domingo)?.length ?? 0) > 0;
+  const conHuecos = e.permissions.has('clases.abrir');
+  const atencion = conHuecos ? await horarioDeAtencion(db) : null;
+  const conDomingo =
+    filas.some((c) => c.localDate === domingo) ||
+    (atencion !== null && atencion[weekdayOf(domingo)].length > 0) ||
+    ((await horasPara(db, domingo, domingo)).get(domingo)?.length ?? 0) > 0;
   const fechas = Array.from({ length: conDomingo ? 7 : 6 }, (_, i) => addDays(lunes, i));
   const visibles = filas.filter((c) => acceso(e, c, now, rules).ver);
   const ids = visibles.map((c) => c.id);
   const coaches = new Map((await coachViews(db, visibles.map((c) => c.coachId), opts.storage)).map((c) => [c.id, c]));
-  const reservas =
+  const reservas: { classId: string; reformerId: string }[] =
     ids.length > 0
       ? await db
           .select({ classId: booking.classId, reformerId: booking.reformerId })
           .from(booking)
           .where(and(inArray(booking.classId, ids), inArray(booking.status, HOLDING)))
       : [];
+  const reservasDe = Map.groupBy(reservas, (r) => r.classId);
   const enUso = new Set((await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true))).map((r) => r.id));
   // Quién canceló, con el nombre como lo ve el estudio (`shownName`: el de Soporte no sale).
   const porIds = [...new Set(visibles.map((c) => c.cancelledBy).filter((id): id is string => id !== null))];
   const nombres = new Map(
     porIds.length > 0 ? (await db.select({ id: user.id, name: shownName }).from(user).where(inArray(user.id, porIds))).map((u) => [u.id, u.name]) : [],
   );
-  const conHuecos = e.permissions.has('clases.abrir');
-  const atencion = conHuecos ? await horarioDeAtencion(db) : null;
   const minutos = conHuecos ? (await loadEstudio(db, now)).minutos : 0;
   // Lo que el reloj ya creó (`reservas.clases_hasta`, revisión del plan P1-I2): más allá, las horas de siempre aún no tienen
   // sus clases y no serían huecos de verdad. Sin nada creado (`null`), ningún día tiene huecos.
   const hasta = conHuecos ? await armadoHasta(db) : null;
 
   const clase = (c: ClassRow): ClaseDeLaSemana => {
-    const suyas = reservas.filter((r) => r.classId === c.id);
+    const suyas = reservasDe.get(c.id) ?? [];
+    const coach = coaches.get(c.coachId);
+    // La ficha no se borra (llave `restrict`; se quita con `removedAt`): si faltara, que el error diga cuál.
+    if (!coach) throw new Error(`La clase ${c.id} apunta a una ficha de coach que no existe (${c.coachId}).`);
     const fueraDeUso = new Set(suyas.map((r) => r.reformerId).filter((id) => !enUso.has(id)));
     return {
       id: c.id,
       time: studioTime(c.startsAt),
       durationMinutes: c.durationMinutes,
-      coach: coaches.get(c.coachId)!,
+      coach,
       ocupados: suyas.length,
       cupo: enUso.size + fueraDeUso.size,
       status: c.status as ClaseDeLaSemana['status'],
@@ -137,7 +152,7 @@ export async function semanaParaEquipo(
       ajustada: c.ajustadaAt !== null,
       cancelada:
         c.status === 'cancelada'
-          ? { origen: (c.cancelOrigen ?? 'clase') as CancelOrigen, por: c.cancelledBy ? (nombres.get(c.cancelledBy) ?? null) : null }
+          ? { origen: c.cancelOrigen ?? 'clase', por: c.cancelledBy ? (nombres.get(c.cancelledBy) ?? null) : null }
           : null,
     };
   };
@@ -154,12 +169,14 @@ export async function semanaParaEquipo(
       clases: visibles.filter((c) => c.localDate === fecha).map(clase),
     };
     if (atencion) {
-      // Un solo salón: las clases en pie de todas las coaches ocupan su hora, aunque esta persona no las vea.
+      // Un solo salón: las clases en pie de todas las coaches ocupan su hora, aunque esta persona no las vea. Solo se miran
+      // las de ese día: una clase de la víspera que cruzara la medianoche no tapa la primera hora (solo pasaría con un
+      // horario de atención que abre a las 00:00); `abrirClase` sí la ve con `seEncima` y lo rechaza.
       const enPie = filas.filter((c) => c.localDate === fecha && c.status === 'programada');
       dia.huecos =
         pasado || hasta === null || fecha > hasta
           ? []
-          : huecosDelDia(atencion[weekdayOf(fecha)], enPie, fecha, minutos).filter((t) => studioInstant(fecha, t).getTime() > now.getTime());
+          : huecosDelDia(atencion[weekdayOf(fecha)], enPie, fecha, minutos).filter((t) => !reservaCerrada(studioInstant(fecha, t), now, rules));
     }
     return dia;
   });

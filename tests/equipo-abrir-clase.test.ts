@@ -7,6 +7,7 @@ import { cancelBooking } from '@/lib/booking/cancel';
 import { closeDay } from '@/lib/booking/class-cancel';
 import { abrirClase, deshacerClaseExtra } from '@/lib/booking/clase-extra';
 import { grantPackage } from '@/lib/booking/packages';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import * as abrir from '@/lib/equipo/abrir';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import { avisarExtras } from '@/lib/equipo/avisos-coach';
@@ -130,6 +131,20 @@ describe('abrir una clase', () => {
     // El último día armado sí se puede.
     await expect(pide('2026-12-09', '08:00')).resolves.toMatchObject({ classId: expect.any(String) });
     expect((await db.select().from(classSession)).length).toBe(1);
+  });
+
+  it('una hora que ya no se puede reservar (dentro de cierraMinutos), no: nacería cerrada (decisión del usuario, 2026-12-08)', async () => {
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 60 } });
+    const pide = (time: string, now: Date) => abrirClaseEquipo(db, gerencia, { date: '2026-11-25', time, coachId: studio.coachId }, now);
+    const cerrada = 'A esa hora ya no se puede reservar: las reservas cierran 60 minutos antes de la clase.';
+    await expect(pide('17:00', at('2026-11-25', '16:30'))).rejects.toThrow(cerrada);
+    await expect(pide('17:00', at('2026-11-25', '16:00'))).rejects.toThrow(cerrada); // justo en el corte ya cierra
+    expect(await db.select().from(classSession)).toHaveLength(0);
+    // Un minuto antes del corte sí, y nace reservable.
+    await expect(pide('17:00', at('2026-11-25', '15:59'))).resolves.toMatchObject({ classId: expect.any(String) });
+    // Con un minuto, en singular.
+    await db.update(setting).set({ value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 1 } }).where(eq(setting.key, BOOKING_RULES_KEY));
+    await expect(pide('19:00', at('2026-11-25', '18:59'))).rejects.toThrow('las reservas cierran 1 minuto antes de la clase.');
   });
 
   it('el último día armado es lo que el reloj ya creó, no hoy + horizonteDias (revisión del plan, P1-I2)', async () => {

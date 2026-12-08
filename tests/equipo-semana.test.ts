@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { classSession, reformer, scheduleSlot, scheduleVersion, setting, teamMember } from '@/db/schema';
 import { cancelClass } from '@/lib/booking/class-cancel';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { abrirClaseEquipo, abrirDiaEquipo } from '@/lib/equipo/abrir';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import { cerrarDia, moverClase } from '@/lib/equipo/clases';
@@ -161,6 +162,30 @@ describe('la semana para Gerencia', () => {
   });
 });
 
+describe('los huecos', () => {
+  it('de hoy, solo los que aún se pueden reservar: después de ahora más cierraMinutos (decisión del usuario, 2026-12-08)', async () => {
+    const mie = async (now: Date) => (await semanaParaEquipo(db, gerencia, LUNES, now, { storage })).dias[2].huecos;
+    expect(await mie(at('2026-11-25', '16:30'))).toEqual(['17:00', '18:00', '19:00', '20:00', '21:00']);
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 60 } });
+    expect(await mie(at('2026-11-25', '16:30'))).toEqual(['18:00', '19:00', '20:00', '21:00']);
+    // Justo en el corte ya cierra (como `reservaCerrada`); un minuto antes, no.
+    expect(await mie(at('2026-11-25', '16:00'))).toEqual(['18:00', '19:00', '20:00', '21:00']);
+    expect(await mie(at('2026-11-25', '15:59'))).toEqual(['17:00', '18:00', '19:00', '20:00', '21:00']);
+    // Los días que siguen no cambian.
+    expect((await semanaParaEquipo(db, gerencia, LUNES, at('2026-11-25', '16:30'), { storage })).dias[3].huecos).toEqual(TODOS);
+  });
+
+  it('una clase a las 19:30 tapa dos horas, y quien abre con «Ver sus clases» cuenta también las que no ve', async () => {
+    const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
+    await db.insert(classSession).values({ localDate: '2026-11-25', startsAt: at('2026-11-25', '19:30'), durationMinutes: 50, coachId: ross.id });
+    expect((await semanaParaEquipo(db, gerencia, LUNES, NOW, { storage })).dias[2].huecos).toEqual(['17:00', '18:00', '21:00']);
+    const gaby = await makeEquipo(db, 'coach', { coachId: studio.coachId, permissions: ['clases.ver_propias', 'clases.abrir'] });
+    const mie = (await semanaParaEquipo(db, gaby, LUNES, NOW, { storage })).dias[2];
+    expect(mie.clases).toEqual([]);
+    expect(mie.huecos).toEqual(['17:00', '18:00', '21:00']);
+  });
+});
+
 describe('el domingo', () => {
   it('sale si ese domingo tiene alguna clase', async () => {
     expect((await semanaParaEquipo(db, gerencia, LUNES, NOW, { storage })).dias).toHaveLength(6);
@@ -169,6 +194,15 @@ describe('el domingo', () => {
     expect(s.dias).toHaveLength(7);
     expect(s.dias[6]).toMatchObject({ fecha: '2026-11-29', huecos: [] }); // el estudio cierra en domingo
     expect(s.dias[6].clases).toHaveLength(1);
+  });
+
+  it('a quien abre clases le sale si ese domingo el estudio atiende, aunque no tenga clases ni horario de siempre', async () => {
+    await db.update(setting).set({ value: { renglones: rowsFromWeek([...ATENCION.slice(0, 6), [['09:00', '13:00']]] as Semana) } }).where(eq(setting.key, 'horario'));
+    const s = await semanaParaEquipo(db, gerencia, LUNES, NOW, { storage });
+    expect(s.dias).toHaveLength(7);
+    expect(s.dias[6]).toMatchObject({ fecha: '2026-11-29', clases: [], huecos: ['09:00', '10:00', '11:00', '12:00'] });
+    // A los demás, como siempre: sin clases ni horario de siempre, no sale.
+    expect((await semanaParaEquipo(db, await makeEquipo(db, 'recepcion'), LUNES, NOW, { storage })).dias).toHaveLength(6);
   });
 
   it('sale si el horario de siempre que le toca a ese domingo trae horas', async () => {
@@ -201,6 +235,40 @@ describe('quién ve qué', () => {
     expect(s.dias.every((d) => !('huecos' in d))).toBe(true);
     const sinVer = await makeEquipo(db, 'coach', { permissions: ['clases.nota'] });
     await expect(semanaParaEquipo(db, sinVer, LUNES, NOW, { storage })).rejects.toThrow(SIN_PERMISO);
+  });
+
+  it('a la coach con «Ver sus clases» le sale el domingo de otra coach, vacío (dice que hay clases, no cuáles)', async () => {
+    const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
+    await db.insert(classSession).values({ localDate: '2026-11-29', startsAt: at('2026-11-29', '10:00'), durationMinutes: 50, coachId: ross.id });
+    const gaby = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const s = await semanaParaEquipo(db, gaby, LUNES, NOW, { storage });
+    expect(s.dias).toHaveLength(7);
+    expect(s.dias[6]).toMatchObject({ fecha: '2026-11-29', clases: [] });
+  });
+
+  it('ni nombres ni ids de las alumnas ni de sus reservas', async () => {
+    const mie18 = await makeClass(db, studio, '2026-11-25', '18:00');
+    const llenas = await fillClass(db, mie18, NOW);
+    const texto = JSON.stringify(await semanaParaEquipo(db, gerencia, LUNES, NOW, { storage }));
+    for (const f of llenas) {
+      expect(texto).not.toContain(f.studentId);
+      expect(texto).not.toContain(f.bookingId);
+    }
+  });
+
+  it('una semana que cruza el año: fechas, cuándo se abre cada día y el domingo del 3 de enero', async () => {
+    await makeClass(db, studio, '2027-01-03', '10:00');
+    const s = await semanaParaEquipo(db, gerencia, '2026-12-28', NOW, { storage });
+    expect(s.dias.map((d) => [d.fecha, d.abreEl, d.huecos?.length])).toEqual([
+      ['2026-12-28', '2026-12-21', 0],
+      ['2026-12-29', '2026-12-22', 0],
+      ['2026-12-30', '2026-12-23', 0],
+      ['2026-12-31', '2026-12-24', 0],
+      ['2027-01-01', '2026-12-25', 0],
+      ['2027-01-02', '2026-12-26', 0],
+      ['2027-01-03', '2026-12-27', 0],
+    ]);
+    expect(s.dias[6].clases).toHaveLength(1);
   });
 
   it('una semana que no empieza en lunes o una fecha que no existe', async () => {
