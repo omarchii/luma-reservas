@@ -1,6 +1,6 @@
 # Panel de reservas, parte 1: Clases, Alumnas y Ajustes
 
-Fecha: 2026-12-07. Estado: diseño aprobado por el usuario en cinco partes; **corregida el 2026-12-08 con el bloque 5 (3a, parte 1); la corrección, aprobada por el usuario el mismo día; corregida otra vez el 2026-12-08 con el bloque 6 (3a, parte 2) y tres respuestas del usuario; esa corrección, aprobada por el usuario el mismo día**, en la sesión de la ola 2d («Olas para terminar el 2», `HOJA-DE-RUTA.md`). Es la parte 1 de la spec del panel del equipo (la «2B» que anuncia la spec 2A). La parte 2 (el Inicio, bloque 4) se escribe en la ola 3c.
+Fecha: 2026-12-07. Estado: diseño aprobado por el usuario en cinco partes; **corregida el 2026-12-08 con el bloque 5 (3a, parte 1); la corrección, aprobada por el usuario el mismo día; corregida otra vez el 2026-12-08 con el bloque 6 (3a, parte 2) y tres respuestas del usuario; esa corrección, aprobada por el usuario el mismo día; corregida el 2026-12-08 con lo que quedaba por decidir del bloque 6, cerrado por el usuario (D-55 y D-56)**, en la sesión de la ola 2d («Olas para terminar el 2», `HOJA-DE-RUTA.md`). Es la parte 1 de la spec del panel del equipo (la «2B» que anuncia la spec 2A). La parte 2 (el Inicio, bloque 4) se escribe en la ola 3c.
 
 Esta spec viste el panel que ya está en producción con la línea cerrada (D-29 y D-30) y le suma los bloques 1 (Clases, pasar lista y lo que se hace con una clase), 2 (Alumnas) y 3 (ajustes de reservas). Dice, por pantalla, qué muestra, quién la ve y con qué permiso, sus estados, cómo es en celular y en computadora, qué acción del servidor usa y dónde está su dibujo. Lo que no tiene servidor queda marcado para la **ola 2b**; lo que no tenía dibujo se marcó «**espera dibujo (3a)**», y desde el 2026-12-08 (bloques 5 y 6) ya está todo dibujado. No trae planes ni código.
 
@@ -17,11 +17,13 @@ Esta spec viste el panel que ya está en producción con la línea cerrada (D-29
 | 2 · Alumnas | XwEGCvcY1WZ1AVyAaYnVpo, `1796622673-7ac2`, 18 páginas | `ELECCIONES-P2.md` | D-36 a D-38 | §15 |
 | 3 · Ajustes | GQPPWAzEGDTf7ZDKz6tcJk, `1796678813-14b7`, 18 páginas | `ELECCIONES-P3.md` | D-39 a D-41 | §16 |
 | 5 · Lo de producción y el armazón (3a, parte 1) | TYTzfMrd… (slug `d6f24c3a-d7c9-41b6-8036-89965b7d434a`), `1796715215-9296`, 37 pantallas | `ELECCIONES-P5.md` | D-45 a D-49 | §19 |
-| 6 · Lo que faltó de los bloques 1 a 3 y dos pantallas de la alumna (3a, parte 2) | 8vEHMpZp… (slug `401e9366-a180-47e7-9c49-41822a00f314`), `1796752230-ce94`, 14 pantallas | `ELECCIONES-P6.md` | D-50 a D-54 | §20 |
+| 6 · Lo que faltó de los bloques 1 a 3 y dos pantallas de la alumna (3a, parte 2) | 8vEHMpZp… (slug `401e9366-a180-47e7-9c49-41822a00f314`), `1796752230-ce94`, 14 pantallas | `ELECCIONES-P6.md` | D-50 a D-54; lo que quedaba por decidir, D-55 y D-56 (sin dibujo) | §20 y §22 |
 
   El bloque 5 se cita por el **nombre de la pantalla** (el `id` de `grupos` en `fuente\p5-linea-conf.js`, por ejemplo `persona`), no por número de página; cada una va en celular y en computadora salvo donde se dice. Se arma con `node herramientas\arma.cjs p5`. Con él se corrigió esta spec el 2026-12-08: el encabezado, la tabla de arriba, las decisiones del usuario (el buscador), y las secciones 2, 3, 4, 5, 6.1, 9, 14, 16 y Fuentes.
 
   El bloque 6 se cita igual, por el **tipo de pantalla** (`pago6`, `vender6`, `regresa6`, `abrir6`, `sem6`, `dias6`, `cal6` y `textos6`, de `grupos` en `fuente\p6-linea-conf.js`); cada una va en celular y en computadora, salvo `sem6` (solo computadora) y `dias6` (solo celular). Se arma con `node herramientas\arma.cjs p6`; sus valores, en `fuente\p6-linea.css`. Con él (y las respuestas del usuario de abajo) se corrigió esta spec el 2026-12-08: el encabezado, la tabla de arriba, las decisiones del usuario y las secciones 1, 2, 3, 6, 8, 9, 10, 11, 13, 14, 16 y Fuentes.
+
+  Lo que quedaba por decidir del bloque 6 lo cerró el usuario el mismo día, **sin dibujo** (se programa con lo ya dibujado y Fable lo revisa al comparar): D-55 y D-56, `ELECCIONES-P6.md` («Lo que quedaba por decidir, cerrado por el usuario») y `PENDIENTES-FABLE.md` §22. Con eso se corrigió otra vez el 2026-12-08: el encabezado, la tabla de arriba, las decisiones del usuario (la 9 y las 17 a 21) y las secciones 1, 2, 3, 4, 6.2, 11, 12, 13, 14, 16 y Fuentes.
 
   Los pendientes de Fable están en `research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md`. En las tablas de abajo, «p5» es la página 5 del artifact de ese bloque, en el orden de `grupos`; las páginas van en pares celular y computadora.
 - **El servidor que ya existe:** el del panel (plan `docs/superpowers/plans/2026-12-06-panel-servidor.md`, migración 0021, unido a `reservas-2` en `bcb7d6c`) y el de Alumnas (ola 1c, rama `reservas-panel-alumnas`, plan `docs/superpowers/plans/2026-12-07-panel-alumnas-servidor.md` en esa rama, migración 0022; en construcción al escribir esto).
@@ -49,11 +51,11 @@ En las partes del diseño el usuario aprobó además, sin objetar, lo que Claude
 
 | # | Pregunta | Decidió |
 |---|---|---|
-| 9 | Cuántos días pasados se cargan en Clases de celular | **7**, y solo en el panel: la app de la alumna no enseña días pasados (sección 6.2, «Los días en celular»). |
+| 9 | Cuántos días pasados se cargan en Clases de celular | **30** (cambiado el mismo día por D-55, decisión 19; era 7), y solo en el panel: la app de la alumna no enseña días pasados (sección 6.2, «Los días en celular»). |
 | 10 | De dónde sale «Llegaron N» en un día pasado (y «llegaron X de Y · N faltaron» en la semana pasada) | De **todas las reservas de la clase menos las faltas**: las que el reloj cerró como clase tomada, marcadas «Llegó» o sin marcar. Las canceladas, a tiempo o tarde, no cuentan (una cancelada tarde también se usa del paquete, pero no llegó). |
 | 11 | Aceptar los textos tras un cambio de fondo, cuando el plan de la venta de la 2b (su regla 9) dice que la alumna no acepta nada | **Se queda la pantalla del bloque 6** (D-53). Cambia la regla 9 y la tarea 3 del plan de la venta (sección 11, «Lo que el bloque 6 le cambia a la 2b»). |
 
-Del cierre del bloque 6 (D-50) viene además la regla que cambia «hueco»: el horario de siempre es una ayuda, no un límite; una clase se abre a cualquier hora en punto (sección 6.2, «Abrir una clase», y lectura 3).
+Del cierre del bloque 6 (D-50) viene además la regla que cambia «hueco»: el horario de siempre es una ayuda, no un límite; una clase se abre a cualquier hora en punto (sección 6.2, «Agregar una clase», y lectura 3).
 
 ## Decisiones del usuario (2026-12-08, al sumar «Agregar un puesto»)
 
@@ -67,13 +69,27 @@ Antes de dibujar (2026-12-07; LEEME de `panel-reservas-2026-12-05`, «Agregar un
 | 15 | Por dónde se entra a «Agregar un puesto» y a «con qué empieza» un puesto | **Lo dibuja Fable antes** (sección 14, punto 9); el plan de Ajustes deja esas entradas para el final. |
 | 16 | El Inicio de alguien de un puesto nuevo | **Se suma el dibujo `iniciop` a la spec parte 2**, con la regla de «Poco texto» (su sección 5). |
 
+## Decisiones del usuario (2026-12-08, lo que quedaba por decidir del bloque 6)
+
+Cerrado por el usuario después del cierre del bloque 6 (D-55 y D-56; `PENDIENTES-FABLE.md` §22). Sin dibujo: se programa con lo ya dibujado.
+
+| # | Pregunta | Decidió |
+|---|---|---|
+| 17 | Crear una clase extra («Abrir una clase») se parece a «Abrir la clase» (ver la lista de la que sigue, bloque 1) | **Se llama «Agregar una clase»** y el botón de su hoja, «Agregar clase» (D-55). «Abrir la clase» se queda. Los nombres internos (`clases.abrir`, `abrirClase`, `abrir6`) no cambian (sección 6.2, «Agregar una clase»). |
+| 18 | «Quién la da» en computadora: si lleva sol y luna, como en celular | **Como está:** con nombres, sin sol ni luna; el sol, la luna y «Libre» son solo de celular (D-55). |
+| 19 | Cuántos días hacia atrás se recorren en Clases de celular (el dibujo llegaba al día 1 del mes) | **30**, cualquier día del mes; lo más viejo se ve en computadora, semana por semana (D-55). Cambia la decisión 9. |
+| 20 | Dónde va «dónde estás» en computadora | **En toda pantalla que no se abre desde el menú** («Alumnas › Sofía», «Clases › Martes 8 AM»); las del menú no lo llevan (D-55; cambia D-41, que lo ponía solo en Ajustes). Sección 4. |
+| 21 | Si «la ✕ regresa siempre de donde venía» (D-56, de la alumna) vale también en el panel | **Sí** (contestado al corregir esta spec): regresa a la pantalla de donde venía; si se llegó directo (liga, aviso de la campana, dirección escrita) y no hay pantalla anterior en el panel, a su pantalla madre. Sección 4: un aviso de la campana se toca con el panel abierto, así que lo que abre regresa a Avisos; directo es una notificación del teléfono o un correo. |
+
+Cerrado por lo ya decidido, sin preguntar (D-55): sin el renglón «Se abre con 5 lugares; se reserva cuando se abra ese día.» (sección 3); el pago repartido se queda como se descubre, tocando otra forma (D-51), y se mira en la prueba a mano; «Marcar como contactada» no va en el 2; las hijas de celular van sin campana (sección 4, ya así).
+
 ## 1. Alcance
 
 **Entra:**
 
 - El armazón vestido (sección 4).
 - Qué cambia en lo que ya está en producción (sección 5).
-- Bloque 1, Clases: el día, la semana, una clase, pasar lista, la nota de la clase, la alumna desde la clase, reservar, cambiar y cancelar por ella, y lo de Gerencia: cancelar, mover, cambiar de coach, cerrar un día, volver a abrirlo, abrir una clase y abrir días antes; en celular, los días que ya pasaron y los que las alumnas aún no ven; en computadora, las semanas pasadas (sección 6).
+- Bloque 1, Clases: el día, la semana, una clase, pasar lista, la nota de la clase, la alumna desde la clase, reservar, cambiar y cancelar por ella, y lo de Gerencia: cancelar, mover, cambiar de coach, cerrar un día, volver a abrirlo, agregar una clase y abrir días antes; en celular, los días que ya pasaron y los que las alumnas aún no ven; en computadora, las semanas pasadas (sección 6).
 - Bloque 2, Alumnas: la lista, la ficha, el alta, corregir sus datos, la nota, vender con «¿Cómo paga?», devolver una clase, ajustar, deshacer, «Llegó sin reserva» y «Cambiarla de clase» (secciones 7 y 8).
 - Bloque 3, Ajustes: la lista, el horario de siempre, los reformers, los paquetes, las políticas, los textos legales, el ícono y Permisos (sección 9).
 - Lo que esos ajustes le cambian a la app de la alumna, con sus dos pantallas del bloque 6: Reservar con más de 7 días y aceptar los textos (sección 10).
@@ -105,10 +121,11 @@ Reglas para que los tres no se pisen:
 
 Se escribe en `HOJA-DE-RUTA.md` al aprobarse la spec:
 
-- **La 2b crece.** Además del servidor de ajustes (horario de siempre, reformers, paquetes, políticas, textos legales, ícono), trae: leer la semana; abrir una clase; abrir días antes y que se abran solos; volver a abrir un día; guardar quién canceló una clase y cómo se cerró un día; la lectura de la alumna desde la clase; el horario de siempre con su fecha de inicio (pide migración); cancelar tarde y devolver en un paso; los 6 permisos nuevos con su reparto; el aviso de regla en un texto legal; y lo que la app de la alumna necesita por esos ajustes. Todo en la sección 11.
+- **La 2b crece.** Además del servidor de ajustes (horario de siempre, reformers, paquetes, políticas, textos legales, ícono), trae: leer la semana; agregar una clase; abrir días antes y que se abran solos; volver a abrir un día; guardar quién canceló una clase y cómo se cerró un día; la lectura de la alumna desde la clase; el horario de siempre con su fecha de inicio (pide migración); cancelar tarde y devolver en un paso; los 6 permisos nuevos con su reparto; el aviso de regla en un texto legal; y lo que la app de la alumna necesita por esos ajustes. Todo en la sección 11.
 - **La 3a creció** con la lista de la sección 14 y **cerró el 2026-12-08** (bloques 5 y 6). Solo espera dibujo lo sumado después: por dónde se entra a «Agregar un puesto» (sección 14, punto 9), que no detiene a ningún plan.
 - **«Agregar un puesto» va en el plan de Ajustes** (decidido por el usuario el 2026-12-08): los puestos pasan de fijos a datos (migración), así que ese plan se escribe y se revisa en xhigh. Ajusta encima lo que deje la 2b para los tres puestos fijos (`regresarAPuesto`, tarea 5 del plan de la venta) sin cambiar ese plan, y pide un cambio al plan del Inicio (spec parte 2, decisión 16).
 - **La 2b, ya aprobada y en ejecución, cambia por el bloque 6** (2026-12-08): abrir una clase a cualquier hora en punto, las faltas de cada clase en la semana, los días de celular y aceptar los textos. Qué tareas de sus dos planes cambian: sección 11, «Lo que el bloque 6 le cambia a la 2b» (y la nota al final de `luma\research\revisiones\plan-panel-ajustes-2026-12-07-ESTADO.md`, para esa sesión).
+- **D-55 le cambia a la 2b textos que ya escribió** (2026-12-08): «Agregar una clase» en el nombre del permiso, en el error de carrera y en la spec 2A. Sin servidor nuevo. Sección 11, «Lo que D-55 le cambia a la 2b» (y la misma nota del ESTADO).
 - **La ola 3c** escribe los tres planes de arriba más la spec, parte 2.
 - **La 4a espera además** a la 3d, paso 3, unida, y a la 3a cerrada. Dentro de la 4a, Alumnas y Ajustes esperan a las piezas comunes unidas.
 - **La 3d:** su paso 3 pone lo del armazón que ya estaba dibujado. Lo que esperaba a la 3a ya está dibujado en el bloque 5 (sección 4): «Más», el menú de computadora que se cierra con un botón (ya no hay menú angosto entre 1024 y 1199), la barra «Buscar o ir a…», la campanita, la tarjeta de «Ver como» y la página «sin acceso»; lo pone en su paso 5.
@@ -140,11 +157,11 @@ Se escribe en `HOJA-DE-RUTA.md` al aprobarse la spec:
   | Dónde | Renglón | ¿Se queda? | Por qué |
   |---|---|---|---|
   | La nota de la clase | «No escribas datos de salud aquí» | Sí | Evita un error con datos de salud |
-  | Abrir una clase | «Es solo esta vez; el horario fijo va en Ajustes.» | Sí (`abrir6`) | Evita creer que cambió el horario de siempre |
-  | Abrir una clase, en un día que las alumnas aún no ven | «Se abre con 5 lugares; se reserva cuando se abra ese día.» | Sí (`abrir6`) | Avisa que todavía no se puede reservar |
-  | Abrir una clase, en un día que ya ven | «Se abre con 5 lugares y ya se puede reservar» | **No** (nota del usuario) | Se ve en la clase al abrirla |
-  | Abrir una clase, bajo el título | «Una clase extra, a la hora que elijas» | Solo en computadora | En celular, sin renglón bajo el título (nota del usuario) |
-  | Abrir una clase, con «Otra hora» abierta | «Las tachadas ya tienen clase.» (hoy, «…ya pasaron o ya tienen clase.»; «ya pasaron» incluye las que ya cerraron su reserva: si la comprobación visual lo ve confuso, «Las tachadas ya no se pueden reservar o ya tienen clase.»), y antes, si no quedan horas de siempre libres, «Las horas de siempre ya tienen clase este día.» | Sí (`abrir6`) | Dice por qué no se puede elegir una hora |
+  | Agregar una clase | «Es solo esta vez; el horario fijo va en Ajustes.» | Sí (`abrir6`) | Evita creer que cambió el horario de siempre |
+  | Agregar una clase, en un día que las alumnas aún no ven | «Se abre con 5 lugares; se reserva cuando se abra ese día.» | **No** (D-55; cambiado el 2026-12-08) | El día ya lo dice: en celular, «Sin abrir» en línea fina; en computadora, «Se abre el jueves 17». El usuario quitó sus dos iguales en el bloque 6 |
+  | Agregar una clase, en un día que ya ven | «Se abre con 5 lugares y ya se puede reservar» | **No** (nota del usuario) | Se ve en la clase al agregarla |
+  | Agregar una clase, bajo el título | «Una clase extra, a la hora que elijas» | Solo en computadora | En celular, sin renglón bajo el título (nota del usuario) |
+  | Agregar una clase, con «Otra hora» abierta | «Las tachadas ya tienen clase.» (hoy, «…ya pasaron o ya tienen clase.»; «ya pasaron» incluye las que ya cerraron su reserva: si la comprobación visual lo ve confuso, «Las tachadas ya no se pueden reservar o ya tienen clase.»), y antes, si no quedan horas de siempre libres, «Las horas de siempre ya tienen clase este día.» | Sí (`abrir6`) | Dice por qué no se puede elegir una hora |
   | Cancelar la reserva de una alumna | «Su lugar pasa a …, primera en espera.» y «Le avisamos a … en su app y por correo.» | Sí | Les llega a otras personas |
   | Cancelar tarde, bajo el título | «Su clase empieza en 8 minutos. Tú decides qué pasa con ella.» | Solo en computadora (D-52) | En celular se quitó |
   | Cancelar tarde, si se abrió a tiempo | «Ya es tarde: si la cancelas, la clase sí se usa de su paquete.» | Sí | Cuesta una clase |
@@ -155,7 +172,7 @@ Se escribe en `HOJA-DE-RUTA.md` al aprobarse la spec:
   | Aceptar los textos, «¿Salir por ahora?» | «Para seguir usando tu app necesitamos que los aceptes.», «Tus clases reservadas siguen en pie.» y «Al volver a entrar te los enseñamos otra vez.» | Sí (`textos6`) | Salir cierra su sesión |
   | Un día que las alumnas aún no ven | «Las alumnas lo ven desde…» | **No** (nota del usuario) | La línea fina y «Sin abrir» ya lo dicen |
   | La semana en computadora, un día que las alumnas aún no ven | «Se abre el jueves 17» (con «Abrir ya» al lado, para Gerencia) | Solo en computadora (lo trae el dibujo del bloque 1; interpretación de Claude con la regla) | Da la fecha en que se abre, que la línea fina no dice; en celular se quitó |
-  | Un día que ya pasó | «Este día ya pasó.» | Sí (`dias6`) | Dice por qué no hay «Abrir una clase» ni «Cerrar este día» |
+  | Un día que ya pasó | «Este día ya pasó.» | Sí (`dias6`) | Dice por qué no hay «Agregar una clase» ni «Cerrar este día» |
   | Un día que ya ven, que no es hoy | «Las listas se abren el día de la clase.» | Sí (`dias6`) | Evita buscar cómo pasar lista |
   | «¿Cómo paga?» con una forma | «Recibe los $… en efectivo.», «Cóbrale los $… en la terminal.» o «Revisa que ya te llegaron los $….»; sin forma, «Tú le cobras; aquí queda anotado cómo pagó.» | Sí | Es dinero |
   | Cortesía | «Queda anotado que fue cortesía y que la diste tú.» | Sí | Es dinero |
@@ -209,6 +226,7 @@ Lo construye la **3d (base compartida, paso 3; lo del bloque 5, en su paso 5)**.
 
 - **Pantallas principales:** «LÜMA» y la campana arriba (72 de alto).
 - **Pantallas secundarias** (las que se cierran con la ✕): «LÜMA» a la izquierda y la ✕ a la derecha, en el lugar de la campana, **sin campana** (D-45, que corrige el «sin LÜMA» de D-41; dibujo: bloque 5, `ficha` y `avisos` en celular).
+- **La ✕ regresa siempre a la pantalla de donde venía** (D-56; que vale también en el panel lo decidió el usuario el 2026-12-08, decisión 21): la ficha de Sofía abierta desde una clase regresa a esa clase; desde Alumnas, a Alumnas; Avisos regresa a la pantalla donde se tocó la campana, y lo que se abre desde un aviso, a Avisos. Regresa como en el historial: la pantalla vuelve como estaba (el día y el lugar donde iba), sin la hoja que estuviera abierta. Si se llegó directo (una liga, una notificación del teléfono, un correo o una dirección escrita) y no hay pantalla anterior **del panel**, va a su **pantalla madre**: la del paso anterior en «dónde estás» (abajo; la ficha de una alumna, a Alumnas; una clase, a Clases en ese día; una pantalla de Ajustes, a Ajustes); la de Avisos, al Inicio. Es la misma pantalla anterior que usa regresar deslizando. Las ✕ de lo que flota encima (hojas, cuadros) solo lo cierran. En computadora las pantallas no llevan ✕: llevan «dónde estás».
 - **Barra flotante** en forma de pastilla, que se esconde al bajar y vuelve al subir:
   - Gerencia y Recepción: Inicio, Clases, Alumnas, Más. Caja entra entre Alumnas y Más cuando exista.
   - Coach: Inicio, Mis clases, Mi perfil, Cuenta. «Cuenta» toma el lugar de «Más» (cambia `dockItems`).
@@ -230,7 +248,13 @@ Lo construye la **3d (base compartida, paso 3; lo del bloque 5, en su paso 5)**.
 - **La barra «Buscar o ir a…»** (D-45 y D-46; bloque 5, `buscador-pc`): chica (mide lo que su texto, unos 220), con borde fino y sin sombra, y su atajo «Ctrl K» pegado al texto, en arena. Va arriba y al centro, en el renglón de la campana, en todo el panel; 108 de aire hasta el contenido (eran 84). Abre el buscador como está construido. En celular no hay.
 - **La campana** en su propio renglón, arriba del título, en todo el panel; Alumnas la gana (D-41). En computadora, Avisos se despliega bajo la campana (sección 5).
 - **La campanita** (D-48; bloque 5, `campana`), en celular y computadora: sin avisos sin leer no se mueve nunca. Con avisos sin leer se mece solo en dos momentos: al entrar al panel, una vez por sesión (no por pantalla), y cuando sube la cuenta de sin leer con el panel abierto, en la pantalla donde esté; ahí el número da un brinquito. No se mueve al pasar de una pantalla a otra, al regresar ni al abrir algo encima.
-- **«Dónde estás»** (Ajustes › la pantalla) arriba del título, **solo en las pantallas de Ajustes**. Clases y Alumnas son principales y no lo llevan.
+- **«Dónde estás»** arriba del título, **en toda pantalla que no se abre desde el menú** (D-55, decisión 20; cambia D-41, que lo ponía solo en Ajustes). Las del menú (Inicio, Clases con su día y su semana, Mis clases, Alumnas con su lista, Mi perfil, Ajustes y Cuenta) no lo llevan. Lo llevan, por ejemplo:
+  - una clase abierta: «Clases › Martes 8 AM» (o «Mis clases › …» para la coach);
+  - la ficha de una alumna: «Alumnas › Sofía»;
+  - las de Ajustes: «Ajustes › Paquetes»; las más hondas, con todos sus pasos («Ajustes › Permisos › Paola»).
+  - Lo que flota encima (hojas, cuadros, Avisos bajo la campana) no cuenta como pantalla y no lo cambia.
+  - Cada paso, menos el último, lleva a esa pantalla; el último es donde estás. Siempre termina en la pantalla actual. Su forma es la del bloque 3 (p17 y p18).
+  - **Con columna derecha** (la clase junto al día, la ficha junto a la lista): el título de la pantalla no cambia («Clases», «Alumnas»); «dónde estás» sale arriba de él solo mientras hay una clase o una ficha abierta, y tocar su primer paso la cierra y deja el día o la lista. La dirección es la que ya tiene cada una (Clases con `&clase=`, sección 6.2; la ficha, como esté construida). Lectura de Claude (lectura 9).
 - **Columna derecha** cuando la pantalla la usa (la clase junto al día, la ficha junto a la lista).
 - Las hojas se vuelven cuadro centrado.
 
@@ -296,7 +320,7 @@ Permisos por puesto, como quedaron dibujados (ELECCIONES-P1, «Quién puede qué
 - **Pasar lista:** solo la coach de la clase. Gerencia corrige; Recepción solo ve.
 - **Salud:** la coach de la clase y Gerencia; Recepción nunca. El contacto de emergencia va con la salud.
 - **Reservar o cancelar por una alumna:** Gerencia y Recepción.
-- **Cancelar, mover, cambiar de coach, cerrar, volver a abrir, abrir una clase y abrir días antes:** solo Gerencia.
+- **Cancelar, mover, cambiar de coach, cerrar, volver a abrir, agregar una clase y abrir días antes:** solo Gerencia.
 - **La coach** solo ve las clases que da ella.
 
 **Las direcciones de Clases** (contrato con el Inicio, decisión del usuario del 2026-12-07; parte 2, sección 10): Clases acepta `?dia=AAAA-MM-DD` (una fecha inválida abre hoy) y `&clase=<id>` (abre esa clase si la persona la ve; si no, solo el día). Las arma una sola función del Inicio (`hrefDeClase`, `hrefDelDia`) y se guardan en los avisos de la campana de la coach, así que **no se cambian**: el plan de Hoy y Clases las respeta y las prueba (una dirección del Inicio abre esa clase; una clase que no ve abre el día; una fecha inválida, hoy).
@@ -309,21 +333,21 @@ Permisos por puesto, como quedaron dibujados (ELECCIONES-P1, «Quién puede qué
   - La nota del equipo bajo la hora.
   - Una clase cancelada se queda tachada, con «Cancelada» y la foto en gris; al tocarla dice quién la canceló.
   - Un día cerrado completo queda vacío con «Volver a abrir el día». Si se cerró solo la mañana o la tarde, un renglón lo dice y deja volver a abrirla.
-  - **Gerencia ve siempre «Abrir una clase»** (D-50; bloque 6, `abrir6`) en cualquier día que no haya pasado, también hoy y en uno sin clases: en computadora es la **última ficha de la rejilla** del día; en celular va **al final del día, junto a «Cerrar este día»**. En un día que ya pasó no salen ninguno de los dos. Abre el cuadro «Abrir una clase» (abajo).
+  - **Gerencia ve siempre «Agregar una clase»** (D-50 y D-55; bloque 6, `abrir6`) en cualquier día que no haya pasado, también hoy y en uno sin clases: en computadora es la **última ficha de la rejilla** del día; en celular va **al final del día, junto a «Cerrar este día»**. En un día que ya pasó no salen ninguno de los dos. Abre el cuadro «Agregar una clase» (abajo).
   - En computadora, «Día | Semana» va en su renglón bajo el título.
 - **Quién:**
   - Gerencia y Recepción: `clases.ver_todas`.
   - La coach: «Mis clases», `clases.ver_propias`, solo las suyas.
-- **Vacío** (`abrir6`, el domingo): «No hay clases este día» («No hubo clases este día» en uno que ya pasó; a la coach, «No das clases este día» o «No diste clases este día»), con «Elige otro día arriba.» o, en un día que el estudio no atiende (horario de atención de Estudio), «El domingo el estudio descansa.» con el nombre de ese día. Gerencia tiene ahí mismo «Abrir una clase», salvo en un día que ya pasó.
+- **Vacío** (`abrir6`, el domingo): «No hay clases este día» («No hubo clases este día» en uno que ya pasó; a la coach, «No das clases este día» o «No diste clases este día»), con «Elige otro día arriba.» o, en un día que el estudio no atiende (horario de atención de Estudio), «El domingo el estudio descansa.» con el nombre de ese día. Gerencia tiene ahí mismo «Agregar una clase», salvo en un día que ya pasó.
 - **A 1024:** la foto de la coach se acomoda a su columna. Hoy se sale (`d-ft`, pendientes de Fable §15); se arregla con la regla §6, sin dibujo nuevo.
 - **Servidor:** `diaAction(date)`. Volver a abrir: **2b**. Hoy no se guardan en la clase quién la canceló ni si un cierre fue del día, de la mañana o de la tarde (`closeDay` solo escribe en la bitácora): guardarlo va en la **2b**.
 
 **Los días en celular** (bloque 6, `dias6`; D-50)
 
 - **Se recorren con el dedo** hacia los dos lados, con el día elegido a la vista y medio día anterior asomado. Ya no hay pantalla aparte «Lo que viene».
-  - **Hacia atrás, 7 días** (decisión 9). Solo en el panel: la app de la alumna no enseña días pasados.
+  - **Hacia atrás, 30 días** (decisiones 9 y 19; D-55, cambiado el 2026-12-08: eran 7, y el dibujo llegaba al día 1 del mes), aunque caigan en el mes anterior: el mes de arriba cambia al pasar a él. Lo más viejo se ve en computadora, semana por semana («Semanas pasadas», abajo). Solo en el panel: la app de la alumna no enseña días pasados.
   - **Hacia adelante, hasta el último día ya armado** (lo que el reloj creó: hoy + `abreDias` + 7, sección 11).
-- **Un día que ya pasó:** su botón va apagado. Cada clase dice «Llegaron N» («Llegó 1»): **las reservas de la clase menos las faltas** (decisión 10), en el lugar de «N de 5». Abajo, «Este día ya pasó.». No hay «Abrir una clase» ni «Cerrar este día». Una clase pasada se abre como dice «Una clase y pasar lista» (su lista y, con `lista.corregir`, corregirla); el dibujo no lo enseña.
+- **Un día que ya pasó:** su botón va apagado. Cada clase dice «Llegaron N» («Llegó 1»): **las reservas de la clase menos las faltas** (decisión 10), en el lugar de «N de 5». Abajo, «Este día ya pasó.». No hay «Agregar una clase» ni «Cerrar este día». Una clase pasada se abre como dice «Una clase y pasar lista» (su lista y, con `lista.corregir`, corregirla); el dibujo no lo enseña.
 - **Un día que las alumnas aún no ven:** su botón va en línea fina y cada clase dice «Sin abrir», sin renglón «Las alumnas lo ven desde…» (nota del usuario).
   - Gerencia tiene **«Abrir ya»** en el renglón del primer turno del día (junto a «Mañana», o a «Tarde» si no hay mañana). Pide `clases.abrir`.
   - «Abrir ya» pregunta antes, en una hoja: «¿Abrir ya el jueves 17?»; bajo el título, si hay días antes sin abrir, «También se abre el miércoles 16, que va antes.»; el boleto dice «Se abren hoy» y los días; los renglones «Las alumnas van a poder reservar desde ahora.» y «Ya abierto, no se puede volver a cerrar.»; los botones «Sí, abrir ya» y «No, todavía no». Si falla, solo el error: «No se pudo abrir. Revisa tu internet y vuelve a intentar.». Al abrir: «Listo. Las alumnas ya pueden reservar hasta el jueves 17.», sin «Deshacer».
@@ -332,19 +356,20 @@ Permisos por puesto, como quedaron dibujados (ELECCIONES-P1, «Quién puede qué
 - **Quién:** todo el que ve Clases; la coach, solo sus clases (en un día pasado sin las suyas, «No diste clases este día»). «Abrir ya», solo con `clases.abrir`.
 - **Servidor:** cada día, `diaAction(date)`, que ya trae las reservas tomadas y con falta («Llegaron» se cuenta de ahí). Qué días ven las alumnas y hasta dónde está armado: la lectura de la semana de la 2b (`vistaHasta` y cada día) o una corta; lo decide el plan de Hoy y Clases. «Abrir ya»: abrir días antes, de la **2b**.
 
-**Abrir una clase** (bloque 6, `abrir6`; D-50; solo Gerencia)
+**Agregar una clase** (bloque 6, `abrir6`; D-50 y D-55; solo Gerencia)
 
-- **Se entra** desde «Abrir una clase» del día (celular y computadora) y desde un hueco de la semana (computadora), que llega con esa hora ya elegida.
+- **El nombre** (D-55, decisión 17): «Agregar una clase», para no confundirla con «Abrir la clase» (ver la lista de la que sigue, bloque 1), que se queda. El dibujo dice «Abrir una clase»: manda este nombre. Los nombres internos (`clases.abrir`, `abrirClase`, `abrir6`) no cambian; «Abrir ya» y «Volver a abrir el día» tampoco (abren días, no crean clases).
+- **Se entra** desde «Agregar una clase» del día (celular y computadora) y desde un hueco de la semana (computadora), que llega con esa hora ya elegida.
 - **El horario de siempre es una ayuda, no un límite:** se abre a **cualquier hora en punto, de 6:00 AM a 9:00 PM**.
   - **A qué hora:** primero, las **horas de siempre** de ese día (lectura 3) que están libres, cada una con «De siempre» y la primera ya elegida; «**Otra hora**» abre las demás. Si no queda ninguna de siempre libre, salen las demás de una vez.
   - **Tachadas** (no se eligen): las que ya tienen clase o se encimarían con una (hay un solo salón; una cancelada deja su hora libre) y, hoy, las que ya no se pueden reservar (antes de ahora + `cierraMinutos`; decisión del usuario del 2026-12-08 en la 2b). Las horas van al centro.
-  - **Quién la da:** las coaches con su foto; viene elegida la del turno de esa hora ese día. En computadora, con su nombre y «Da la mañana», «Da la tarde» o «Libre» (de ese día). En celular, la foto sin nombre, con un sol si da la mañana ese día, una luna si da la tarde y «Libre» las demás; el título dice «Quién la da · Cami» con la elegida.
+  - **Quién la da:** las coaches con su foto; viene elegida la del turno de esa hora ese día. En computadora, con su nombre y «Da la mañana», «Da la tarde» o «Libre» (de ese día), sin sol ni luna (se queda así, D-55, decisión 18). En celular, la foto sin nombre, con un sol si da la mañana ese día, una luna si da la tarde y «Libre» las demás; el título dice «Quién la da · Cami» con la elegida.
   - **El boleto** de arriba dice el día y la hora elegida («Elige la hora» sin ella).
-- **Textos:** bajo el título, solo en computadora, «Una clase extra, a la hora que elijas». Los renglones, los de la tabla de la sección 3 («Es solo esta vez; el horario fijo va en Ajustes.» y, en un día que las alumnas aún no ven, «Se abre con 5 lugares; se reserva cuando se abra ese día.», con el cupo de los reformers en uso). Sin «Se abre con 5 lugares y ya se puede reservar».
-- **Botones:** en computadora, «Abrir la clase con Cami» y «Mejor no». En celular, «Mejor no», chico, a la izquierda de «Abrir clase», en un renglón. Sin hora, el botón dice «Elige la hora» y va apagado.
-- **Errores** (van solos, sección 3): «No se pudo abrir la clase. Vuelve a intentar.»; si mientras tanto alguien abrió una clase a esa hora, «Alguien acaba de abrir una clase a las 8:00 PM. Elige otra hora.» y esa hora queda tachada; y los del servidor (la hora ya no se puede reservar, la coach ya da otra clase a esa hora).
+- **Textos:** bajo el título, solo en computadora, «Una clase extra, a la hora que elijas». Los renglones, los de la tabla de la sección 3: «Es solo esta vez; el horario fijo va en Ajustes.» y, con «Otra hora» abierta, el de las tachadas. Sin «Se abre con 5 lugares; se reserva cuando se abra ese día.» (D-55; el día ya dice «Sin abrir») ni «Se abre con 5 lugares y ya se puede reservar».
+- **Botones:** en computadora, «Agregar la clase con Cami» y «Mejor no». En celular, «Mejor no», chico, a la izquierda de «Agregar clase», en un renglón (D-55; el dibujo dice «Abrir la clase con Cami» y «Abrir clase»). Sin hora, el botón dice «Elige la hora» y va apagado.
+- **Errores** (van solos, sección 3): «No se pudo agregar la clase. Vuelve a intentar.»; si mientras tanto alguien agregó una clase a esa hora, «Alguien acaba de agregar una clase a las 8:00 PM. Elige otra hora.» y esa hora queda tachada; y los del servidor (la hora ya no se puede reservar, la coach ya da otra clase a esa hora).
 - **Listo:** «Listo. Ya hay clase el viernes 11 a las 8:00 PM con Cami.» («hoy» si es hoy), con «Deshacer» mientras nadie la haya reservado (sección 11).
-- **Permiso:** `clases.abrir`. **Servidor:** abrir una clase, de la **2b** (sección 11, con lo que le cambia el bloque 6).
+- **Permiso:** `clases.abrir`. **Servidor:** agregar una clase, de la **2b** (sección 11, con lo que le cambian el bloque 6 y D-55).
 
 **Una clase y pasar lista** (celular p2; computadora p3, columna derecha)
 
@@ -365,17 +390,17 @@ Permisos por puesto, como quedaron dibujados (ELECCIONES-P1, «Quién puede qué
   - Cada clase con su hora y cinco círculos, o los que den los reformers en uso. Las clases seguidas de una misma coach van bajo su foto.
   - Los días que las alumnas aún no ven van en línea fina, sin relleno, y dicen «Se abre el jueves 17» (tabla de la sección 3).
 - **Solo Gerencia:**
-  - **Huecos** (lectura 3): las horas de siempre de ese día que no tienen clase. Tocar uno abre «Abrir una clase» (arriba) con esa hora elegida; ahí «Otra hora» deja elegir cualquier hora en punto de 6:00 AM a 9:00 PM.
+  - **Huecos** (lectura 3): las horas de siempre de ese día que no tienen clase. Tocar uno abre «Agregar una clase» (arriba) con esa hora elegida; ahí «Otra hora» deja elegir cualquier hora en punto de 6:00 AM a 9:00 PM.
   - «**Abrir ya**», en un día que las alumnas aún no ven: sin «Deshacer».
   - «**Abrir ya toda la semana**»: con «Deshacer» (sección 11).
 - **Quién:** quien ve clases; la coach, solo las suyas. Recepción y la coach no ven los huecos. Abrir pide `clases.abrir`.
 - **Semanas pasadas** (bloque 6, `sem6`; D-50):
   - Las flechas de la foto van hacia atrás, semana por semana, sin límite; «Volver a esta semana» regresa de un toque.
   - La foto dice qué semana es («La semana pasada», «Hace dos semanas») y «N clases · llegaron X de Y · N faltaron» (a la coach, «Diste N clases · …»): Y son las reservas y X, las reservas menos las faltas (decisión 10).
-  - Los círculos de cada clase enseñan quién llegó y quién faltó (el que faltó, en aro tierra con cruz), con una leyenda arriba; cada día dice «N llegaron · N faltaron» («llegó» y «faltó» en singular; «· N faltaron» solo si alguna faltó). Sin huecos ni «Abrir».
+  - Los círculos de cada clase enseñan quién llegó y quién faltó (el que faltó, en aro tierra con cruz), con una leyenda arriba; cada día dice «N llegaron · N faltaron» («llegó» y «faltó» en singular; «· N faltaron» solo si alguna faltó). Sin huecos, ni «Agregar una clase», ni «Abrir ya».
   - Con menos de 860 de ancho útil (a 1024 con el menú abierto), se quita la foto de la coach y la hora va arriba de sus círculos.
-- **En celular** no hay semana: los días se recorren (arriba, «Los días en celular»); Gerencia abre una clase desde el día y «Abrir ya» desde un día que las alumnas aún no ven.
-- **Servidor:** **2b** (leer la semana, con las faltas de cada clase que ya pasó; abrir una clase; abrir días).
+- **En celular** no hay semana: los días se recorren (arriba, «Los días en celular»); Gerencia agrega una clase desde el día y «Abrir ya» desde un día que las alumnas aún no ven.
+- **Servidor:** **2b** (leer la semana, con las faltas de cada clase que ya pasó; agregar una clase; abrir días).
 
 **La alumna desde la clase y cancelar su reserva** (celular p5; computadora p6, cuadro en la columna de la clase)
 
@@ -686,12 +711,12 @@ Dibujo: bloque 3, GQPPWA…; la lista de Ajustes con «Tu página», Permisos y 
     - «Su puesto» pide cambiar el puesto y dejarle los permisos de ese puesto en un paso: `updateMemberAction` más «Regresar a lo de su puesto» (`regresarAPuesto`, tarea 5 del plan de la 2b, ajustes de venta), o una acción que haga las dos. Lo decide el plan de Ajustes. Con cualquier puesto que exista, también los agregados («Los puestos son datos», abajo).
     - **Siempre queda quien maneje las cuentas.** «Su puesto», por cualquier camino, cuida lo mismo que `regresarAPuesto` y `setPermission` (`src/lib/permissions/service.ts`), dentro de la misma transacción y con el mismo candado (`lockAccountAdmin`): a quien actúa no se le quita `cuentas.gestionar` («No puedes quitarte este permiso. Pídeselo a otra persona que maneje las cuentas.»), y siempre queda al menos una cuenta activa, que no sea Soporte, con `cuentas.gestionar` («Tiene que quedar al menos una persona que pueda manejar las cuentas.»). Si no, la hoja no guarda nada y el error va solo (sección 3). En «con qué empieza» Gerencia, `cuentas.gestionar` no lleva candado (lo decidió el usuario el 2026-12-08): lo cuidan estas dos reglas.
     - Cancelar la invitación es desactivar la cuenta: `setActiveAction`, que ya borra los enlaces mandados (`deleteResetTokens`). Después esa persona sale como «Desactivada», su correo sigue ocupado y volver a activarla no le manda nada. Cómo se le invita otra vez lo resuelve el plan de Ajustes; si pide una acción nueva, va ahí.
-- **Agregar persona** (bloque 5, `invitar`; D-47): su propia página (migas Permisos), a la que se llega desde Permisos y desde «Invitarla» en la ficha de Equipo. Arriba dice «Le llega un correo con un enlace para elegir su contraseña. Tú no necesitas saberla». El formulario, con un ícono en cada campo: nombre, correo, «¿Qué va a hacer en el panel?» (el puesto en tarjetas con ícono: Coach, Recepción, Gerencia y una por cada puesto agregado; cómo se ven cuatro o más, sección 14, punto 9) y «¿Cuál es su ficha en el equipo?», para cualquier puesto (decisión 12). «Al empezar va a poder»: los seis grupos de permisos con cuántos trae ese puesto, que cambia al tocar otro; en computadora, a la derecha y fijo; en celular, debajo de las tarjetas. Abajo, «Mandar invitación». Servidor: `createMemberAction`.
+- **Agregar persona** (bloque 5, `invitar`; D-47): su propia página (migas Ajustes › Permisos › Agregar persona), a la que se llega desde Permisos y desde «Invitarla» en la ficha de Equipo. Arriba dice «Le llega un correo con un enlace para elegir su contraseña. Tú no necesitas saberla». El formulario, con un ícono en cada campo: nombre, correo, «¿Qué va a hacer en el panel?» (el puesto en tarjetas con ícono: Coach, Recepción, Gerencia y una por cada puesto agregado; cómo se ven cuatro o más, sección 14, punto 9) y «¿Cuál es su ficha en el equipo?», para cualquier puesto (decisión 12). «Al empezar va a poder»: los seis grupos de permisos con cuántos trae ese puesto, que cambia al tocar otro; en computadora, a la derecha y fijo; en celular, debajo de las tarjetas. Abajo, «Mandar invitación». Servidor: `createMemberAction`.
 - **Los puestos son datos: «Agregar un puesto»** (bloque 5, `puesto` e `iniciop`; artifact TYTzfMrd…, versión 1796715215-9296; sumado el 2026-12-08 con las decisiones 12 a 16 y las respuestas de antes de dibujar). Va en el **plan de Ajustes**, escrito y revisado en **xhigh** (migración).
   - **Qué es:** un puesto es un nombre y los permisos con los que empieza quien se invite a él. Los tres de siempre (Gerencia, Recepción, Coach) siguen y no se renombran ni se quitan. Gerencia puede agregar otros de cero (el ejemplo es «Redes»), cambiar con qué empieza cualquiera (también los tres), y renombrar y quitar uno agregado.
   - **Quién:** con `cuentas.gestionar` (en el dibujo, solo Gerencia). Sin él, la página es «sin acceso».
   - **Cómo se entra:** espera dibujo (sección 14, punto 9). El plan de Ajustes programa la página y deja las entradas para el final.
-  - **La página del puesto** (`puesto`; migas Ajustes › Permisos):
+  - **La página del puesto** (`puesto`; migas Ajustes › Permisos › el nombre del puesto):
     - **Puesto nuevo:** «¿Cómo se llama el puesto?» (hasta 24 letras; «Por ejemplo: Redes») y los seis grupos con sus permisos, todos apagados. En computadora, los grupos a la izquierda, cada uno con «N de M», y los permisos del grupo elegido a la derecha; en celular, los grupos en desplegables. Abajo, «Va a ver N partes del panel» y cuáles (las del menú, que se arma por permisos: Inicio, Clases o Mis clases, Alumnas, Mi perfil, Ajustes y Cuenta; aquí sí cuentan Inicio y Cuenta, como en `partesDe`); sin nada prendido, «Todavía no puede hacer nada».
     - **El botón:** «Crear el puesto»; apagado, «Ponle nombre primero» o «Prende algo primero» (un puesto empieza con al menos un permiso). Guardando, «Guardando…».
     - **Errores** (van solos, sección 3): «Ya hay un puesto que se llama así. Ponle otro nombre.», en el campo, y «No se pudo guardar». Como es una página y no una hoja, «No se pudo guardar» sale arriba del botón, en el lugar de «Vale para quien invites después…» (en un puesto nuevo, que no lo trae, en ese mismo lugar); se quedan lo escrito y lo prendido.
@@ -776,7 +801,7 @@ Los nombres son sugeridos; el plan de la 2b los fija. Todo con `runEquipoAction`
 |---|---|
 | **Leer la semana** | De lunes a sábado, las seis tarjetas del dibujo; si algún día el horario trae domingo, se decide con su dibujo. Cada clase con hora, coach, ocupados y cupo, y si está cancelada. Cada día dice si las alumnas ya lo ven y, si no, cuándo se abre. Para Gerencia, los huecos (las horas de siempre de ese día sin clase; lectura 3). En una clase que ya pasó, además cuántas faltaron (bloque 6, `sem6`; las que llegaron son las reservas menos las faltas). Cualquier semana, también las pasadas. La coach recibe solo sus clases. |
 | **Cómo se arma la semana** | Lo que ven las alumnas no cambia de definición: de hoy a hoy + `abreDias` (con 7, de martes 1 a martes 8; spec 2A, decidido el 2026-12-01), más los días que Gerencia abra antes. Cada día, al empezar el día en la hora del estudio, la ventana avanza uno. El reloj crea las clases hasta hoy + `abreDias` + 7 (con 7, 15 días; la spec 2A decía 14), para que Gerencia vea la semana que sigue antes de que se abra; `abreDias` acepta hasta 60 y el reloj lo sigue. El equipo sí puede reservarle a una alumna en una clase ya creada aunque ella aún no vea ese día (decidido por el usuario el 2026-12-07, respuesta 6 a la revisión de la 2b; tarea 3 del plan de la semana). Al bajar `abreDias`, los días ya abiertos y sus reservas se quedan: solo se deja de abrir hasta alcanzar el número nuevo. |
-| **Abrir una clase** (`clases.abrir`) | **A cualquier hora en punto de 6:00 AM a 9:00 PM** (D-50; cambiado el 2026-12-08: ya no se limita al horario de atención), con la hora y la coach que elige Gerencia. No se puede donde ya hay clase o se encimaría con una (un solo salón) ni, hoy, a una hora que ya no se puede reservar. Si otra persona abrió una a esa hora en medio, el error dice «Alguien acaba de abrir una clase a las …. Elige otra hora.». Para el cuadro, cada día da sus horas de siempre libres (lectura 3), las horas ocupadas y quién da la mañana y la tarde (el sol y la luna). El cupo sale de los reformers en uso. Es solo esa vez y no toca el horario de siempre. Si el día ya está abierto, se puede reservar desde ese momento. «Deshacer» mientras nadie la haya reservado. |
+| **Agregar una clase** (`clases.abrir`; D-55: en pantalla ya no se dice «abrir») | **A cualquier hora en punto de 6:00 AM a 9:00 PM** (D-50; cambiado el 2026-12-08: ya no se limita al horario de atención), con la hora y la coach que elige Gerencia. No se puede donde ya hay clase o se encimaría con una (un solo salón) ni, hoy, a una hora que ya no se puede reservar. Si otra persona agregó una a esa hora en medio, el error dice «Alguien acaba de agregar una clase a las …. Elige otra hora.». Para el cuadro, cada día da sus horas de siempre libres (lectura 3), las horas ocupadas y quién da la mañana y la tarde (el sol y la luna). El cupo sale de los reformers en uso. Es solo esa vez y no toca el horario de siempre. Si el día ya está abierto, se puede reservar desde ese momento. «Deshacer» mientras nadie la haya reservado. |
 | **Abrir días antes** (`clases.abrir`) | «Abrir ya» abre ese día y los anteriores que falten, sin «Deshacer». «Abrir ya toda la semana» abre los días de esa semana; su «Deshacer» cierra de nuevo los que nadie ha reservado, y los que ya tienen reservas se quedan abiertos. |
 | **Volver a abrir un día, la mañana o la tarde** (`clases.abrir`) | Las clases cerradas que aún no empiezan vuelven a estar abiertas, vacías. No se reserva a nadie ni se avisa a nadie. La bitácora guarda las dos cosas. |
 | **Cancelar tarde y regresar la clase** (`reservas.alumnas` + `clases.devolver`) | En un solo paso: cancela como `cancelarPorAlumnaAction` con `expected: 'tarde'` y deja la devolución como `devolverClaseAction`, con su motivo. Si algo falla, no pasa nada. El lugar pasa a la lista de espera y el aviso a la alumna es el de siempre al cancelar. No aplica al Ilimitado. |
@@ -795,11 +820,11 @@ Los nombres son sugeridos; el plan de la 2b los fija. Todo con `runEquipoAction`
 
 ### Lo que el bloque 6 le cambia a la 2b (2026-12-08)
 
-Los dos planes de la 2b ya estaban aprobados y en ejecución (`2026-12-07-panel-ajustes-semana.md`, en `reservas-panel-ajustes`, y `2026-12-07-panel-ajustes-venta.md`, en `reservas-panel-ajustes-venta`). Esta spec no los toca: la sesión de la 2b los ajusta con el usuario. Lo que cambia, por tarea:
+Los dos planes de la 2b ya estaban aprobados y en ejecución (`2026-12-07-panel-ajustes-semana.md`, en `reservas-panel-ajustes`, y `2026-12-07-panel-ajustes-venta.md`, en `reservas-panel-ajustes-venta`). Esta spec no los toca: la sesión de la 2b los ajusta con el usuario. Lo que cambia, por tarea (los estados son los de cuando se escribió esta tabla; los de hoy, en la tabla de D-55, abajo, y en el ESTADO de la 2b):
 
 | Plan y tarea | Estado al 2026-12-08 | Qué cambia |
 |---|---|---|
-| Semana, **tarea 6** (abrir una clase; `huecos.ts`, `clase-extra.ts`) | Hecha (`34c445f`, arreglos en `76ec0e6` y en la 1.8) | `abrirClase` ya no pide que la hora quepa en el horario de atención (`cabeEnAtencion`): acepta cualquier hora en punto de 06:00 a 21:00 (la última clase empieza a las 9:00 PM). Sigue sin encimarse, con la coach libre, hoy solo si aún se puede reservar y hasta lo armado. `huecosDelDia` pasa a dar las horas de siempre de ese día sin clase (lectura 3), no las del horario de atención. Error de carrera: «Alguien acaba de abrir una clase a las …. Elige otra hora.». Se quita el rechazo «Ese día el estudio está cerrado.» y su prueba del domingo: Gerencia abre una clase también el día que el estudio no atiende. Cambian con ello la regla 7 del encabezado del plan y la firma de `huecosDelDia` (ya no recibe el horario de atención). |
+| Semana, **tarea 6** (abrir una clase; `huecos.ts`, `clase-extra.ts`) | Hecha (`34c445f`, arreglos en `76ec0e6` y en la 1.8) | `abrirClase` ya no pide que la hora quepa en el horario de atención (`cabeEnAtencion`): acepta cualquier hora en punto de 06:00 a 21:00 (la última clase empieza a las 9:00 PM). Sigue sin encimarse, con la coach libre, hoy solo si aún se puede reservar y hasta lo armado. `huecosDelDia` pasa a dar las horas de siempre de ese día sin clase (lectura 3), no las del horario de atención. Error de carrera: «Alguien acaba de abrir una clase a las …. Elige otra hora.» (con D-55, «agregar»; abajo). Se quita el rechazo «Ese día el estudio está cerrado.» y su prueba del domingo: Gerencia abre una clase también el día que el estudio no atiende. Cambian con ello la regla 7 del encabezado del plan y la firma de `huecosDelDia` (ya no recibe el horario de atención). |
 | Semana, **tarea 8** (leer la semana; `semana.ts`) | Hecha y traída (`ac2a93e`) | `huecos` con la definición nueva. Cada clase que ya pasó suma cuántas faltaron (`attendance`/`status` falta), para «llegaron X de Y · N faltaron». Lo que pide el cuadro de abrir: las horas de siempre de cada día (para «De siempre») y quién da la mañana y la tarde; si no sale de aquí, una lectura corta para el día (también la usa celular, que no tiene semana). La regla del domingo (decisión (2) de la sesión 5 de la 2b) no cambia. |
 | Semana, **tarea 15** (acciones de Clases y Ajustes) | Sin hacer | La acción de abrir una clase con la regla nueva y su error amable; si hace falta, la lectura corta del día. |
 | Semana, **tarea 16** (Postgres: lo que se encima) | Sin hacer | Las pruebas de abrir una clase ya no usan el horario de atención como límite: a las 6:00 AM y a las 9:00 PM se abre; a las 5:00 AM, a las 10:00 PM y a una hora no en punto, no. |
@@ -810,13 +835,27 @@ Los dos planes de la 2b ya estaban aprobados y en ejecución (`2026-12-07-panel-
 
 Lo demás del bloque 6 no pide servidor nuevo: «Llegaron N» se cuenta con `diaAction`; los días que ya ven y lo armado salen de la tarea 3 y la 8; «Abrir ya» es la tarea 7; cancelar tarde y regresar es la tarea 9; vender dentro de reservar usa `recibirAlumnaAction` de la 1c; el pago repartido, `venderPaqueteAction`, que ya acepta de una a tres formas.
 
+### Lo que D-55 le cambia a la 2b (2026-12-08)
+
+Solo textos que se ven: crear una clase extra se llama «Agregar una clase» (decisión 17). No cambian las claves, los nombres internos ni las reglas. Esta spec no toca los planes; la sesión de la 2b los ajusta. Estado al 2026-12-08 según `luma\research\revisiones\plan-panel-ajustes-2026-12-07-ESTADO.md`:
+
+| Plan y tarea | Estado | Qué cambia |
+|---|---|---|
+| Semana, **tarea 1** (los seis permisos) | Hecha | El nombre de `clases.abrir` en `catalog.ts` y en `groups.ts`: «Agregar una clase o abrir un día antes» (era «Abrir una clase o un día antes»); su descripción larga empieza «Agrega una clase fuera del horario de siempre…»; en `describe.ts`, «agregar una clase o abrir un día antes» y la forma corta de la lista de Usuarios, «agregar clases y abrir días» (era «abrir clases y días»). Y las pruebas que citan el nombre (`permissions-ajustes.test.ts`, también la de la forma corta, y, de la 6b, el título de una prueba en `equipo-cuadro-abrir.test.ts`). |
+| Semana, **tarea 6** (agregar una clase en un hueco) | Hecha | La frase que se guarda al agregarla (`abrir.ts`, «Abrió una clase extra el …»), que sale en el Inicio en «Lo último que pasó», pasa a «Agregó una clase extra el … con …»; su prueba en `equipo-abrir-clase.test.ts`. |
+| Semana, **tarea 6b** (a cualquier hora en punto) | Hecha y traída | `alguienAbrio` (`clase-extra.ts`) dice «Alguien acaba de agregar una clase a las 8:00 PM. Elige otra hora.»; sus pruebas, igual (`equipo-abrir-clase.test.ts`). El nombre de la función puede quedarse. |
+| Semana, **tarea 15** (acciones de Clases y Ajustes) | Hecha y traída | La prueba que espera el error de carrera (`equipo-acciones-ajustes.test.ts`) pasa al texto nuevo. |
+| Semana, **tarea 17** (la spec 2A) | Hecha y traída (falta su batería) | En la spec 2A, «Abrir una clase aparte (extra)» y su error pasan a «Agregar una clase aparte (extra)» y «Alguien acaba de agregar una clase a las …». El resto de la spec 2A puede decir «abrir una clase» donde habla del servidor, pero lo que se cita como texto de pantalla va con «agregar». |
+
+Las pantallas (el botón del día, la hoja y sus errores, sección 6.2) son del plan de Hoy y Clases, que aún no se escribe. Los 30 días hacia atrás de celular no piden servidor nuevo: cada día se lee con `diaAction`. «Dónde estás» y la ✕ son del armazón (la 3d, sección 4).
+
 ## 12. Permisos
 
 Los 6 nuevos, aprobados por el usuario el 2026-12-07 (pasan a la memoria `luma-permisos`):
 
 | Clave | Texto en Permisos | Gerencia | Recepción | Coach |
 |---|---|---|---|---|
-| `clases.abrir` | Abrir una clase o un día antes | sí | no | no |
+| `clases.abrir` | Agregar una clase o abrir un día antes (D-55; era «Abrir una clase o un día antes») | sí | no | no |
 | `ajustes.ver` | Ver paquetes y políticas | sí | sí | no |
 | `horario.editar` | Cambiar el horario y los reformers | sí | no | no |
 | `paquetes.editar` | Cambiar los paquetes | sí | no | no |
@@ -847,12 +886,13 @@ En la spec 2A se anota una línea en «El reloj» que remite aquí. El resto lo 
 
 - **«Crea las clases de los próximos 14 días»** pasa a «hasta hoy + `abreDias` + 7». Lo que ve la alumna no cambia de definición (de hoy a hoy + `abreDias`). Lo nuevo:
   - Gerencia puede abrir días antes.
-  - Gerencia puede abrir una clase extra, a cualquier hora en punto de 6:00 AM a 9:00 PM (D-50).
+  - Gerencia puede agregar una clase extra, a cualquier hora en punto de 6:00 AM a 9:00 PM (D-50); en pantalla se llama «Agregar una clase» (D-55).
 - **El calendario de Reservar** se recorre deslizando si hay más de 7 días abiertos (D-53).
 - **Textos legales:** la spec decía «sin volver a pedirlos». Ahora, un cambio de fondo en Términos o en el Aviso de privacidad pide aceptarlos otra vez al entrar, con la pantalla de la sección 10 (D-53; decisión 11).
 - **El horario de la web** sale del horario de siempre.
 - **El cupo** sale de los reformers en uso, y se puede agregar uno.
 - **Regresar deslizando** (D-41): va con «Correcciones de diseño en lo ya construido».
+- **La ✕ regresa siempre a la pantalla de donde venía** (D-56; cambia D-32, que la mandaba a su página madre): desde Tus avisos, «Qué te avisamos» regresa a Tus avisos; desde Cuenta, a Cuenta. Si llega directo (liga, correo o aviso) y no hay pantalla anterior en la app, a su página madre: es lectura de Claude en D-56 y **para la alumna falta validarla** (en el panel la decidió el usuario, decisión 21). El código va con la sección J de `research\diseno-ui-ux\alumna-compartidas-2026-12-01\CORRECCIONES-CODIGO.md`, no aquí; la línea en la spec 2A la escribe quien la corrija después.
 
 ## 14. Dibujo que falta (para la 3a)
 
@@ -872,6 +912,7 @@ Lo que la spec decide sin dibujo:
 
 - **La campana arriba y la marca escondida** en las secundarias de los bloques 1 y 2: D-41. **Corregido por D-45:** en las secundarias de celular van «LÜMA» a la izquierda y la ✕ a la derecha, sin campana (sección 4); vale también para los bloques 1 a 4, aunque sus dibujos no lo traigan.
 - **La pista en vez de pastillas sueltas** en los bloques 1 a 4: D-49 (sección 3); sus dibujos no se vuelven a hacer.
+- **Lo que quedaba por decidir del bloque 6** (D-55 y D-56, decisiones 17 a 21): sin dibujo; se programa con lo ya dibujado y Fable lo revisa al comparar (`PENDIENTES-FABLE.md` §22). Los dibujos dicen «Abrir una clase», «Abrir la clase con Cami» y «Abrir clase» (también el permiso en Permisos, bloque 5), llegan en celular al día 1 del mes y llevan «dónde estás» solo en Ajustes: **manda esta spec** (secciones 4, 6.2 y 12). La spec parte 2 (sección 7, los avisos a la coach) dice «Abrir una clase»: se lee «Agregar una clase».
 - **Las dos hojas de buscar,** iguales y altas.
 - **«Reservarle»** abre reservar con ella ya elegida.
 - **La foto de la coach a 1024:** la regla §6.
@@ -894,7 +935,7 @@ Las dos ramas escriben al final de esa sección: al unir la segunda, se conserva
 
 1. **«3c».** Siempre «ola 3c» (planes) o «Caja (paquete 3c)».
 2. **Las piezas comunes y los botones de Alumnas.** El plan de Hoy y Clases deja los lugares; el de Alumnas solo los enciende. Si al planear resulta más simple que Alumnas espere a Hoy y Clases completo, se dice en el plan y se avisa al usuario.
-3. **«Hueco»** (cambiado el 2026-12-08 por D-50). Una **hora de siempre** de ese día sin clase en pie (una cancelada deja su hora libre). Las **horas de siempre** de un día son las que el horario de siempre trae ese día de la semana; si ese día no trae ninguna (el domingo), las de toda la semana. Antes era «una hora del horario de atención (Estudio) sin clase»: el horario de atención ya no limita a qué hora se abre una clase (sección 6.2, «Abrir una clase»; se abre a cualquier hora en punto de 6:00 AM a 9:00 PM); solo decide si el domingo sale en la semana (decisión de la 2b) y el «descansa» del día vacío.
+3. **«Hueco»** (cambiado el 2026-12-08 por D-50). Una **hora de siempre** de ese día sin clase en pie (una cancelada deja su hora libre). Las **horas de siempre** de un día son las que el horario de siempre trae ese día de la semana; si ese día no trae ninguna (el domingo), las de toda la semana. Antes era «una hora del horario de atención (Estudio) sin clase»: el horario de atención ya no limita a qué hora se abre una clase (sección 6.2, «Agregar una clase»; se abre a cualquier hora en punto de 6:00 AM a 9:00 PM); solo decide si el domingo sale en la semana (decisión de la 2b) y el «descansa» del día vacío.
 4. **«Se abre solo».** Al empezar el día en la hora del estudio (`America/Cancun`), con el reloj.
 5. **Volver a abrir.** Abre lo que estaba cerrado por un cierre de día; una clase cancelada sola no se reabre (se abre otra en su hueco).
 6. **Las páginas de los dibujos** se cuentan en el orden de `grupos` de `fuente\pN-linea-conf.js`. Si el artifact vivo numera distinto, manda el nombre de la página. El bloque 5 se cita solo por el nombre (`id`) de su pantalla.
@@ -902,7 +943,7 @@ Las dos ramas escriben al final de esa sección: al unir la segunda, se conserva
 8. **Reglas que puso Claude** al escribir y al corregir con la revisión. No vienen de un dibujo ni de una respuesta del usuario; el plan de la 2b las confirma con el usuario antes de programarlas:
    - «Abrir ya» un día abre también los días anteriores que falten.
    - El «Deshacer» de abrir toda la semana deja abiertos los días que ya tienen reservas.
-   - Abrir una clase se deshace mientras nadie la haya reservado.
+   - Agregar una clase se deshace mientras nadie la haya reservado.
    - El horizonte del reloj (hoy + `abreDias` + 7); bajar `abreDias` no cierra días ya abiertos.
    - Cómo un horario nuevo trata las clases ya creadas (sección 11) y que lo ajustado a mano gana.
    - Qué pasa con las reservas y las ofertas de un reformer que sale de uso.
@@ -919,13 +960,19 @@ Las dos ramas escriben al final de esa sección: al unir la segunda, se conserva
      - **«Su puesto» no deja sin quien maneje las cuentas**: las reglas y los errores de `regresarAPuesto` y `setPermission` (sección 9, «Su puesto»).
      - **La lectura de producción** antes de la migración la corre o la aprueba el usuario, y no se despliega sin su OK si hay cuentas sin uno de los tres puestos (sección 9, su servidor).
    - Otras de la misma revisión: Soporte fuera de «sin puesto, sin permisos» y siempre con `duena`; las llaves foráneas (`RESTRICT` en las cuentas, `CASCADE` en las plantillas); los casos de dos personas a la vez y sus textos («Ese puesto ya no existe. Elige otro.», «Ese puesto ya no existe.», «No se pudo quitar…»); «Dale un puesto primero.» al cambiar un permiso de una cuenta sin puesto; dónde sale «No se pudo guardar» en la página del puesto; que cambiar el nombre prenda «Guardar» y su «Listo» («Listo. Guardamos «Contenido».»); los plurales de la hoja de quitar y «Ver a quiénes», que llevan, como «Ver a Sofi» en el dibujo, a Permisos con ese puesto en el filtro; «Todas» y «Coaches» como nombres que no se pueden usar; la clave generada y el nombre para comparar con índice único; el reparto de `clases.nota_todas` como función propia; quitar «A quien invites aquí empieza con lo que elegiste para el puesto.» (tabla de la sección 3); y `cuentas.gestionar` sin candado en «con qué empieza» Gerencia, que el usuario confirmó el 2026-12-08. El usuario aceptó estos textos el mismo día.
+9. **Lecturas de Claude al aplicar D-55 y D-56** (2026-12-08). No las dijo el usuario; la comprobación visual o la sesión que las programe las confirma con él:
+   - **El botón de computadora** de la hoja dice «Agregar la clase con Cami»: D-55 solo nombró el de celular («Agregar clase»), y «Abrir la clase con Cami» chocaba con «Abrir la clase». Los errores y el «Listo» siguen el nombre: «No se pudo agregar la clase.», «Alguien acaba de agregar una clase a las …».
+   - **El nombre del permiso** `clases.abrir` pasa a «Agregar una clase o abrir un día antes» (sección 12), para que Permisos diga lo mismo que la pantalla.
+   - **«Dónde estás» con columna derecha:** en computadora la clase se abre junto al día y la ficha junto a la lista. Con una clase o una ficha abierta, llevan «Clases › Martes 8 AM» y «Alumnas › Sofía» (los ejemplos de D-55); Clases o Alumnas solas, no. El título no cambia, tocar el primer paso cierra la columna y la dirección es la que ya tiene cada una (sección 4). Lo que flota encima (hojas, cuadros, Avisos) no lo cambia.
+   - **La ✕, en lo que D-56 no dice** (que vaya a la pantalla madre si se llegó directo ya lo decidió el usuario, decisión 21): la pantalla madre es la del paso anterior en «dónde estás» y la de Avisos es el Inicio; lo que se abre desde un aviso regresa a Avisos; la pantalla vuelve como estaba, sin la hoja abierta; «pantalla anterior» es una del panel, la misma que usa regresar deslizando (sección 4).
+   - **Los 30 días** se cuentan desde hoy, sin contar hoy (de hoy menos 30 a ayer). Cómo se cargan (cada día con `diaAction` al llegar a él, o de a varios) lo decide el plan de Hoy y Clases.
 
 ## Fuentes
 
 - `HOJA-DE-RUTA.md`, «Olas para terminar el 2»; `RUTA-EJECUCION-2.md`.
 - `research\diseno-ui-ux\panel-reservas-2026-12-05\`: `ELECCION-LINEA.md`, `ELECCIONES-P1.md`, `ELECCIONES-P2.md`, `ELECCIONES-P3.md`, `ELECCIONES-P5.md`, `ELECCIONES-P6.md`, `LEEME.md`, `fuente\`.
-- `research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md`, §13, §15, §16, §17, §19 y §20.
-- `DESIGN_DECISIONS.md`, D-29 a D-41 y D-45 a D-54; `DESIGN_RULES.md` §6 («Poco texto en pantalla» y «Cuando algo falla, el error va solo») y §11.
+- `research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md`, §13, §15, §16, §17, §19, §20 y §22.
+- `DESIGN_DECISIONS.md`, D-29 a D-41 y D-45 a D-56; `DESIGN_RULES.md` §6 («Poco texto en pantalla» y «Cuando algo falla, el error va solo») y §11.
 - Planes de la 2b: `2026-12-07-panel-ajustes-semana.md` (rama `reservas-panel-ajustes`) y `2026-12-07-panel-ajustes-venta.md` (rama `reservas-panel-ajustes-venta`).
 - `research\revisiones\decisiones-base-compartida-2026-12-07.md`.
 - `PAQUETES-3-4-5.md` (sub-proyecto 3).
