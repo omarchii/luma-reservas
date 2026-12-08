@@ -147,6 +147,16 @@ describe('abrir una clase', () => {
     await expect(pide('19:00', at('2026-11-25', '18:59'))).rejects.toThrow('las reservas cierran 1 minuto antes de la clase.');
   });
 
+  it('«hoy» es el día de Cancún: a las 19:30 del miércoles (ya jueves en UTC) se abre lo de hoy que sigue reservable', async () => {
+    const noche = at('2026-11-25', '19:30'); // 00:30 UTC del 26
+    const pide = (time: string) => abrirClaseEquipo(db, gerencia, { date: '2026-11-25', time, coachId: studio.coachId }, noche);
+    await expect(pide('19:00')).rejects.toThrow('Esa hora ya pasó.');
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 60 } });
+    await expect(pide('20:00')).rejects.toThrow('A esa hora ya no se puede reservar: las reservas cierran 60 minutos antes de la clase.');
+    await expect(pide('21:00')).resolves.toMatchObject({ classId: expect.any(String) });
+    expect(await db.select().from(classSession)).toHaveLength(1);
+  });
+
   it('el último día armado es lo que el reloj ya creó, no hoy + horizonteDias (revisión del plan, P1-I2)', async () => {
     const pide = (date: string) => abrirClaseEquipo(db, gerencia, { date, time: '08:30', coachId: studio.coachId }, NOW);
     // El reloj solo llegó al 5 dic: el 7 aún no tiene la clase de siempre de las 9:00, y una extra a las 8:30 se le

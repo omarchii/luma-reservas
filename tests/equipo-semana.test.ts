@@ -175,6 +175,17 @@ describe('los huecos', () => {
     expect((await semanaParaEquipo(db, gerencia, LUNES, at('2026-11-25', '16:30'), { storage })).dias[3].huecos).toEqual(TODOS);
   });
 
+  it('«hoy» es el día de Cancún: a las 19:30 del miércoles (ya jueves en UTC) los huecos de hoy son los de después de ahora', async () => {
+    const noche = at('2026-11-25', '19:30'); // 00:30 UTC del 26: en UTC ya sería jueves
+    const dias = (await semanaParaEquipo(db, gerencia, LUNES, noche, { storage })).dias;
+    expect(dias[2].huecos).toEqual(['20:00', '21:00']); // con la fecha de UTC el miércoles sería «pasado» y saldría sin huecos
+    expect(dias[3].huecos).toEqual(TODOS); // el jueves aún no es hoy: sale completo
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 60 } });
+    const cierra = (await semanaParaEquipo(db, gerencia, LUNES, noche, { storage })).dias;
+    expect(cierra[2].huecos).toEqual(['21:00']); // las 20:00 ya cierran (19:30 + 60 min)
+    expect(cierra[3].huecos).toEqual(TODOS);
+  });
+
   it('una clase a las 19:30 tapa dos horas, y quien abre con «Ver sus clases» cuenta también las que no ve', async () => {
     const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
     await db.insert(classSession).values({ localDate: '2026-11-25', startsAt: at('2026-11-25', '19:30'), durationMinutes: 50, coachId: ross.id });
