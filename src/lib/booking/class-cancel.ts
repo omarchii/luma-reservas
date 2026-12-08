@@ -1,8 +1,9 @@
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { booking, classSession, packageAdjustment, waitlistEntry } from '@/db/schema';
+import { avisarCoach } from '@/lib/equipo/avisos-coach';
 import { UserFacingError } from '@/lib/errors';
-import { SIN_MARCA, addMovement, assertStudio, classLabel, inBookingTx, lockClass, lockClasses, lockStudentRow, notifyStudent, packageOf, type ClassRow, type StudioActor } from './core';
+import { SIN_MARCA, actorId, addMovement, assertStudio, classLabel, inBookingTx, lockClass, lockClasses, lockStudentRow, notifyStudent, packageOf, type ClassRow, type StudioActor } from './core';
 import { quitarMetasQueYaNoTiene } from './attendance';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
@@ -123,6 +124,8 @@ export async function cancelClassInTx(tx: Tx, actor: StudioActor, cls: ClassRow,
     .update(waitlistEntry)
     .set({ status: 'vencida', updatedAt: now })
     .where(and(eq(waitlistEntry.classId, cls.id), inArray(waitlistEntry.status, ['esperando', 'ofrecida'])));
+  // A la coach de la clase, en la campana (spec del panel, parte 2, sección 7); `closeDay` pasa por aquí con cada clase.
+  await avisarCoach(tx, { tipo: 'cancelada', cls }, actorId(actor));
   return { returned: rows.length + tarde.length };
 }
 

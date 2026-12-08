@@ -1,10 +1,11 @@
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { booking, classSession, teamMember, waitlistEntry } from '@/db/schema';
+import { avisarCoach } from '@/lib/equipo/avisos-coach';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { coachShortName } from './coach-name';
-import { SIN_MARCA, assertStudio, classLabel, inBookingTx, lockClass, notifyStudent, pgConstraint, type ClassRow, type StudioActor } from './core';
+import { SIN_MARCA, actorId, assertStudio, classLabel, inBookingTx, lockClass, notifyStudent, pgConstraint, type ClassRow, type StudioActor } from './core';
 import { notices } from './notices';
 import { expireDueOffers } from './offers';
 import { getBookingRules } from './rules';
@@ -124,6 +125,8 @@ async function moverEnTx(
     for (const w of fila) await notifyStudent(tx, w.studentId, notices.esperaMovida(w.id, cls.id, label, now), { horaReal: true });
     // Si se movió más tarde y la reserva vuelve a estar abierta, los lugares libres los ofrece la vuelta del reloj
     // (`ofrecerLugaresLibres`), como siempre.
+    // A la coach, en la campana (spec del panel, parte 2, sección 7): «de antes» es la hora que tenía hasta ahora.
+    await avisarCoach(tx, { tipo: 'movida', cls: { ...cls, startsAt: to }, antes: cls.startsAt }, actorId(actor));
     await alGuardar?.(tx, cls);
     return { notified: rows.length + fila.length };
   });
@@ -188,6 +191,9 @@ export async function changeClassCoach(
       for (const b of rows) await notifyStudent(tx, b.studentId, notices.coachCambiada(b.id, label, now));
       notified = rows.length;
     }
+    // A la de antes y a la nueva, en la campana (spec del panel, parte 2, sección 7); también ya empezada: la suplente
+    // tiene que saber que la clase es suya.
+    await avisarCoach(tx, { tipo: 'coach', cls: { ...cls, coachId: coach.id }, coachAntes: cls.coachId, nombreNueva: coachShortName(coach.name) }, actorId(actor));
     await alGuardar?.(tx, cls);
     return { notified };
   });
