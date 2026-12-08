@@ -232,12 +232,17 @@ for (const [proyecto, ancho] of ANCHOS) {
         await salir.first().click();
         await expect(salir).toHaveCount(n - 1);
       }
+      // El anuncio de las salidas de antes: la última tiene que poner uno nuevo (otro nodo en la región viva, que el lector
+      // vuelve a leer), no dejar el mismo texto de antes.
+      const anuncio = page.getByRole('status').filter({ hasText: 'Saliste de la lista.' }).locator('span');
+      const anuncioAntes = (await anuncio.elementHandle())!;
       await salir.first().focus();
       await page.keyboard.press('Enter');
       await expect(salir).toHaveCount(0);
       await expect(page.getByRole('heading', { name: 'Lista de espera' })).toHaveCount(0);
       await expect(page.locator('#mis-clases-t')).toBeFocused();
-      await expect(page.getByRole('status').filter({ hasText: 'Saliste de la lista.' })).toHaveCount(1);
+      await expect.poll(() => anuncioAntes.evaluate((n) => n.isConnected), { message: 'la última salida pone un anuncio nuevo' }).toBe(false);
+      await expect(anuncio).toHaveCount(1);
     });
   });
 

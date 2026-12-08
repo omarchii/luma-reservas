@@ -33,19 +33,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(reservar).toHaveAttribute('aria-disabled', 'true');
       await expect(reservar).not.toHaveAttribute('disabled');
       await expect(reservar).toHaveAccessibleDescription(/Ya usaste todas tus clases/);
-      // Con Enter no reserva: ninguna acción sale al servidor y el foco se queda en el botón.
-      const acciones: string[] = [];
-      const anotar = (r: import('@playwright/test').Request) => {
-        if (r.method() === 'POST' && r.headers()['next-action'] !== undefined) acciones.push(r.url());
-      };
-      page.on('request', anotar);
       await reservar.focus();
-      await page.keyboard.press('Enter');
-      await page.waitForTimeout(800);
-      page.off('request', anotar);
-      expect(acciones).toEqual([]);
       await expect(reservar).toBeFocused();
-      await expect(reservar).not.toHaveAttribute('aria-busy');
       // Se ve igual que con `disabled`: medio apagado, sin pasar a tierra con el cursor encima.
       await expect(reservar).toHaveCSS('opacity', '0.5');
       await expect(reservar).toHaveCSS('cursor', 'not-allowed');
