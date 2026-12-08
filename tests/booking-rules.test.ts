@@ -27,6 +27,7 @@ describe('reglas de reservas', () => {
       saludDiasAtras: 2,
       sinVenirDias: 30,
       nuevaDias: 30,
+      valeDesde: {},
     });
   });
 

@@ -20,7 +20,7 @@ import {
   type BookingActor,
   type ClassRow,
 } from './core';
-import { cancelKind, faltanMenos, fueraDelPaquete, movidaDespues, pickPackage, type PackageView } from './decide';
+import { cancelKind, cancelarHorasEn, faltanMenos, fueraDelPaquete, movidaDespues, pickPackage, type PackageView } from './decide';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { closeOwnEntries, expireDueOffers, offerFreePlaces, reformerForStudent, retryOffers, settleDueOffers } from './offers';
@@ -86,7 +86,7 @@ export async function moveBooking(
       // (decisión del usuario del 2026-12-08). Antes que la regla de horas: ese es el porqué.
       if (old.attendance === 'llego' && !movida) throw new UserFacingError(YA_LLEGASTE_CAMBIAR);
       if (kind !== 'a_tiempo') {
-        throw new UserFacingError(`${faltanMenos(rules.cancelarHoras)} para tu clase, así que ya no se puede cambiar.`);
+        throw new UserFacingError(`${faltanMenos(cancelarHorasEn(rules, now))} para tu clase, así que ya no se puede cambiar.`);
       }
       // El equipo la cambia también a un día que ella todavía no ve (regla 6 del 2026-12-07); ella, solo a uno que ve.
       assertBookable(to, now, rules, await diasAbiertos(tx, to.localDate), { equipo: actor.kind === 'equipo' });

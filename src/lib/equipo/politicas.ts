@@ -1,21 +1,27 @@
+import { and, eq, gt, gte, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
+import { booking, classSession } from '@/db/schema';
 import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
 import { logAudit } from '@/lib/audit';
 import { inBookingTx } from '@/lib/booking/core';
 import { META_MAX, bookingRulesSchema, getBookingRules, guardarReglasTx, type BookingRules } from '@/lib/booking/rules';
+import { addDays, dayMonth, isRealDate, studioDate, studioInstant } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { enTextos, type EnTexto } from '@/lib/legal/reglas-en-textos';
 import { getLegalTexts } from '@/lib/legal/texts';
 import { joinEs } from '@/lib/text';
 import { parseInput } from '@/lib/validation';
 import { SIN_PERMISO, puede, type Equipo } from './acceso';
+import { cuantasUsanLaApp } from './alcance';
 
 /*
  * Ajustes › Políticas (dibujo del bloque 3, p9 y p10; plan de la 2b, rama 2, decisión 4). Las reglas de
  * `bookingRulesSchema` menos `abreDias` (va en el horario). El tipo y los límites salen del esquema; aquí solo el
  * grupo, el título y la unidad. Cada regla trae su marca (el valor que se leyó): dos personas chocan solo si tocan la
- * misma. Recepción lee (`ajustes.ver`); cambiar pide `politicas.editar`.
+ * misma. Recepción lee (`ajustes.ver`); cambiar pide `politicas.editar`. Subir «Cancela sin perder su clase» pide desde
+ * cuándo vale (decisión 12, tarea 2b): hasta ese día vale la de antes para todas. `valeDesde` no es una regla: guarda ese
+ * cambio.
  */
 
 export const ABRE_DIAS_EN_HORARIO = 'Cuántos días ven las alumnas se cambia en «El horario de siempre».';
@@ -89,20 +95,54 @@ export const GRUPOS_POLITICAS: readonly Grupo[] = [
   },
 ];
 
+/** Un cambio que todavía no llega: las horas nuevas y el día de Cancún desde cuyas 00:00 valen. */
+export type Programado = { valor: number; desde: string };
 export type ReglaAjuste =
-  | { clave: string; titulo: string; tipo: 'numero'; unidad: Unidad; min: number; max: number; valor: number; marca: string }
+  | {
+      clave: string;
+      titulo: string;
+      tipo: 'numero';
+      unidad: Unidad;
+      min: number;
+      max: number;
+      /** Lo que vale hoy. */
+      valor: number;
+      marca: string;
+      /** Subirla pide «¿Desde cuándo vale?» (`REGLAS_CON_FECHA`). */
+      conFecha: boolean;
+      /** El cambio que viene, si hay uno. */
+      programado: Programado | null;
+    }
   | { clave: string; titulo: string; tipo: 'interruptor'; valor: boolean; marca: string }
   | { clave: string; titulo: string; tipo: 'metas'; valor: number[]; marca: string };
 export type LecturaPoliticas = { grupos: { id: string; titulo: string; reglas: ReglaAjuste[] }[]; puedeCambiar: boolean };
 export type ReglaCambiada = {
   regla: ReglaAjuste;
-  /** Lo que tenía antes (para el «Deshacer» de un interruptor y para la hoja). */
+  /** Lo que valía (para el «Deshacer» de un interruptor y para la hoja). En una regla con fecha, lo que valía hoy. */
   antes: unknown;
-  /** false si se mandó el mismo valor que ya tenía: no se escribió nada. */
+  /** false si ya estaba así: no se escribió nada. */
   cambio: boolean;
-  /** Lo que los textos legales siguen diciendo con otro número (decisión 5): la hoja avisa con un botón a esa sección. */
+  /**
+   * Lo que los textos legales siguen diciendo con otro número (decisión 5), contra lo último decidido: la hoja avisa con
+   * un botón a esa sección de Ajustes › Textos.
+   */
   enTextos: EnTexto[];
+  /** Cambió una regla de `REGLAS_CON_FECHA`: la hoja ofrece «Avisar a las alumnas» (`avisarCambioRegla`). */
+  avisable: boolean;
 };
+/** Lo que enseña la ventana «¿Desde cuándo vale?» antes de guardar. */
+export type VistaPrevia = {
+  /** Reservas de pie a las que el cambio les quita tiempo para cancelar sin costo. */
+  reservas: number;
+  /** De cuántas alumnas son. */
+  alumnas: number;
+  /** A cuántas les llegaría el aviso en la campana (las que usan la app). */
+  avisarA: number;
+  /** El primer y el último día que se pueden elegir. */
+  desdeMin: string;
+  desdeMax: string;
+};
+export type CambioRegla = { clave: string; valor: unknown; marca: string; desde?: string };
 
 type Forma = { tipo: 'numero'; min: number; max: number } | { tipo: 'interruptor' } | { tipo: 'metas' };
 
@@ -121,29 +161,91 @@ function formaDe(clave: string): Forma | null {
 
 const valorEn = (reglas: BookingRules, clave: string): unknown => (reglas as Record<string, unknown>)[clave];
 
-function reglaDe(d: Definicion, f: Forma, reglas: BookingRules): ReglaAjuste {
+/**
+ * Las reglas que se suben «desde una fecha» (decisión 12): subirlas le quita a lo ya reservado tiempo para cancelar
+ * sin perder la clase. Hoy solo una; si se suma otra, `valeDesde` (rules.ts) y `estadoDe` se hacen por clave.
+ */
+export const REGLAS_CON_FECHA: readonly string[] = ['cancelarHoras'];
+/** Hasta cuántos días adelante se elige «desde». */
+export const DESDE_MAX_DIAS = 90;
+export const FALTA_DESDE = 'Elige desde cuándo vale.';
+export const BAJAR_VALE_HOY = 'Bajar las horas vale desde hoy.';
+export const desdeFuera = (hoy: string) => `Elige un día de hoy al ${dayMonth(addDays(hoy, DESDE_MAX_DIAS))}.`;
+const conFecha = (clave: string) => REGLAS_CON_FECHA.includes(clave);
+const HORA = 3_600_000;
+
+type Estado = { valor: number; programado: Programado | null };
+
+/** «Cancela sin perder su clase» como la ve la hoja: lo que vale hoy y el cambio que viene, si hay uno. */
+function estadoDe(reglas: BookingRules, hoy: string): Estado {
+  const c = reglas.valeDesde.cancelarHoras;
+  if (c && hoy < c.dia) return { valor: c.antes, programado: { valor: reglas.cancelarHoras, desde: c.dia } };
+  return { valor: reglas.cancelarHoras, programado: null };
+}
+
+/** Sin cambio que venga, la marca es la del número (como las demás reglas); con uno, la de los dos. */
+const marcaEstado = (s: Estado) => marcaDe(s.programado ? s : s.valor);
+
+/**
+ * Cómo queda con lo que se mandó, o el mensaje si no se puede. Bajarla o dejarla igual vale ya (nadie pierde nada) y
+ * quita el cambio que viniera («Quitar el cambio» es mandar lo de hoy). Subirla pide el día: hoy vale ya; otro día
+ * queda programada y hasta entonces vale lo de hoy. Uno solo que venga: el nuevo reemplaza al otro.
+ */
+function destinoDe(s: Estado, valor: number, desde: string | undefined, hoy: string): Estado | string {
+  if (valor <= s.valor) {
+    if (valor < s.valor && desde !== undefined && desde !== hoy) return BAJAR_VALE_HOY;
+    return { valor, programado: null };
+  }
+  if (desde === undefined) return FALTA_DESDE;
+  if (desde === hoy) return { valor, programado: null };
+  return { valor: s.valor, programado: { valor, desde } };
+}
+
+/** Lo que se escribe: arriba, lo último decidido; en `valeDesde`, lo de hoy y el día del cambio, o nada si ya vale. */
+function conCambio(actuales: BookingRules, s: Estado): Partial<BookingRules> {
+  const valeDesde: BookingRules['valeDesde'] = { ...actuales.valeDesde };
+  delete valeDesde.cancelarHoras;
+  if (s.programado) valeDesde.cancelarHoras = { dia: s.programado.desde, antes: s.valor };
+  return { cancelarHoras: s.programado?.valor ?? s.valor, valeDesde };
+}
+
+/** El día que llegó: que exista, que la regla lleve fecha y que vaya de hoy a hoy + `DESDE_MAX_DIAS`. */
+function desdeValido(clave: string, desde: string, hoy: string): void {
+  if (!conFecha(clave) || !isRealDate(desde)) throw new UserFacingError(REVISA, 'desde');
+  if (desde < hoy || desde > addDays(hoy, DESDE_MAX_DIAS)) throw new UserFacingError(desdeFuera(hoy), 'desde');
+}
+
+function reglaDe(d: Definicion, f: Forma, reglas: BookingRules, hoy: string): ReglaAjuste {
+  if (f.tipo === 'numero') {
+    const base = { clave: d.clave, titulo: d.titulo, tipo: 'numero' as const, unidad: d.unidad ?? 'minutos', min: f.min, max: f.max };
+    if (!conFecha(d.clave)) {
+      const valor = valorEn(reglas, d.clave) as number;
+      return { ...base, valor, marca: marcaDe(valor), conFecha: false, programado: null };
+    }
+    const s = estadoDe(reglas, hoy);
+    return { ...base, valor: s.valor, marca: marcaEstado(s), conFecha: true, programado: s.programado };
+  }
   const valor = valorEn(reglas, d.clave);
   const marca = marcaDe(valor);
-  if (f.tipo === 'numero') return { clave: d.clave, titulo: d.titulo, tipo: 'numero', unidad: d.unidad ?? 'minutos', min: f.min, max: f.max, valor: valor as number, marca };
   if (f.tipo === 'interruptor') return { clave: d.clave, titulo: d.titulo, tipo: 'interruptor', valor: valor as boolean, marca };
   return { clave: d.clave, titulo: d.titulo, tipo: 'metas', valor: valor as number[], marca };
 }
 
-function gruposDe(reglas: BookingRules): LecturaPoliticas['grupos'] {
+function gruposDe(reglas: BookingRules, hoy: string): LecturaPoliticas['grupos'] {
   return GRUPOS_POLITICAS.map((g) => ({
     id: g.id,
     titulo: g.titulo,
     reglas: g.reglas.flatMap((d) => {
       const f = formaDe(d.clave);
-      return f ? [reglaDe(d, f, reglas)] : [];
+      return f ? [reglaDe(d, f, reglas, hoy)] : [];
     }),
   })).filter((g) => g.reglas.length > 0);
 }
 
-/** Gerencia y Recepción (`ajustes.ver`), o quien las cambia. */
-export async function leerPoliticas(db: DbOrTx, e: Equipo): Promise<LecturaPoliticas> {
+/** Gerencia y Recepción (`ajustes.ver`), o quien las cambia. `now`: lo que vale hoy y lo que viene. */
+export async function leerPoliticas(db: DbOrTx, e: Equipo, now: Date): Promise<LecturaPoliticas> {
   if (!e.permissions.has('ajustes.ver') && !e.permissions.has('politicas.editar')) throw new UserFacingError(SIN_PERMISO);
-  return { grupos: gruposDe(await getBookingRules(db)), puedeCambiar: e.permissions.has('politicas.editar') };
+  return { grupos: gruposDe(await getBookingRules(db), studioDate(now)), puedeCambiar: e.permissions.has('politicas.editar') };
 }
 
 /** El valor que llegó, revisado contra su tipo y sus límites, con el mensaje de la hoja. */
@@ -176,14 +278,27 @@ function resumen(d: Definicion, f: Forma, antes: unknown, despues: unknown): str
   return `Cambió «${d.titulo}»: de ${antes} a ${cuanto(despues as number, d.unidad ?? 'minutos')}`;
 }
 
+/** La bitácora de una regla con fecha: «…: de 6 a 24 horas, desde el 12 dic» o «Quitó el cambio de «…» del 12 dic: sigue en 6 horas». */
+function resumenConFecha(d: Definicion, antes: Estado, despues: Estado): string {
+  const u = d.unidad ?? 'minutos';
+  if (despues.programado) return `Cambió «${d.titulo}»: de ${antes.valor} a ${cuanto(despues.programado.valor, u)}, desde el ${dayMonth(despues.programado.desde)}`;
+  if (antes.programado && despues.valor === antes.valor) return `Quitó el cambio de «${d.titulo}» del ${dayMonth(antes.programado.desde)}: sigue en ${cuanto(despues.valor, u)}`;
+  return `Cambió «${d.titulo}»: de ${antes.valor} a ${cuanto(despues.valor, u)}`;
+}
+
 const cambioReglaSchema = z.object({
   clave: z.string({ error: REVISA }).min(1, REVISA).max(60, REVISA),
   valor: z.unknown(),
   marca: z.string({ error: REVISA }).min(1, REVISA).max(200, REVISA),
+  /** El día de Cancún desde el que vale: solo las de `REGLAS_CON_FECHA`, al subirlas. Sin él, vale ya. */
+  desde: z.string({ error: REVISA }).max(10, REVISA).optional(),
 });
 
-/** Cambia una regla. La marca es la de esa regla: otra regla cambiada mientras tanto no choca. */
-export async function cambiarRegla(db: Db, e: Equipo, raw: { clave: string; valor: unknown; marca: string }, now: Date): Promise<ReglaCambiada> {
+/**
+ * Cambia una regla. La marca es la de esa regla: otra regla cambiada mientras tanto no choca. En una regla con fecha,
+ * primero si ya está así, luego la marca (un choque trae lo de ahora) y al final lo que falte del día.
+ */
+export async function cambiarRegla(db: Db, e: Equipo, raw: CambioRegla, now: Date): Promise<ReglaCambiada> {
   puede(e, 'politicas.editar');
   const input = parseInput(cambioReglaSchema, raw);
   if (input.clave === 'abreDias') throw new UserFacingError(ABRE_DIAS_EN_HORARIO, 'clave');
@@ -191,23 +306,82 @@ export async function cambiarRegla(db: Db, e: Equipo, raw: { clave: string; valo
   const f = d ? formaDe(d.clave) : null;
   if (!d || !f) throw new UserFacingError(REVISA, 'clave');
   const valor = valorValido(d, f, input.valor);
+  const hoy = studioDate(now);
+  if (input.desde !== undefined) desdeValido(d.clave, input.desde, hoy);
+  const fecha = conFecha(d.clave);
   const r = await inBookingTx(db, async (tx) => {
     const g = await guardarReglasTx(tx, e.id, now, (actuales) => {
+      if (fecha) {
+        const antes = estadoDe(actuales, hoy);
+        const destino = destinoDe(antes, valor as number, input.desde, hoy);
+        if (typeof destino !== 'string' && marcaEstado(destino) === marcaEstado(antes)) return null;
+        if (marcaEstado(antes) !== input.marca) throw new CambioMientrasError(reglaDe(d, f, actuales, hoy));
+        if (typeof destino === 'string') throw new UserFacingError(destino, 'desde');
+        return conCambio(actuales, destino);
+      }
       const actual = valorEn(actuales, d.clave);
       // Primero si ya está así (como `guardarAbreDias`): quien lo dejó como lo quería no choca aunque su marca sea vieja.
       if (marcaDe(actual) === marcaDe(valor)) return null;
-      if (marcaDe(actual) !== input.marca) throw new CambioMientrasError(reglaDe(d, f, actuales));
+      if (marcaDe(actual) !== input.marca) throw new CambioMientrasError(reglaDe(d, f, actuales, hoy));
       const parte: Record<string, unknown> = { [d.clave]: valor };
       return parte as Partial<BookingRules>;
     });
     if (g.cambio) {
       await logAudit(tx, {
         actorId: e.id, action: 'politica.cambiar', entity: 'politica', entityId: d.clave,
-        summary: resumen(d, f, valorEn(g.antes, d.clave), valorEn(g.despues, d.clave)),
+        summary: fecha ? resumenConFecha(d, estadoDe(g.antes, hoy), estadoDe(g.despues, hoy)) : resumen(d, f, valorEn(g.antes, d.clave), valorEn(g.despues, d.clave)),
       });
     }
     return g;
   });
-  const despues = valorEn(r.despues, d.clave);
-  return { regla: reglaDe(d, f, r.despues), antes: valorEn(r.antes, d.clave), cambio: r.cambio, enTextos: enTextos(await getLegalTexts(db), d.clave, despues) };
+  return {
+    regla: reglaDe(d, f, r.despues, hoy),
+    antes: fecha ? estadoDe(r.antes, hoy).valor : valorEn(r.antes, d.clave),
+    cambio: r.cambio,
+    enTextos: enTextos(await getLegalTexts(db), d.clave, valorEn(r.despues, d.clave)),
+    avisable: r.cambio && fecha,
+  };
+}
+
+const vistaPreviaSchema = z.object({
+  clave: z.string({ error: REVISA }).min(1, REVISA).max(60, REVISA),
+  valor: z.unknown(),
+  desde: z.string({ error: REVISA }).max(10, REVISA).optional(),
+});
+
+/**
+ * Lo que enseña la ventana «¿Desde cuándo vale?» antes de guardar (decisión 12). Pierde tiempo para cancelar sin costo
+ * la reserva de pie cuyo límite con las horas de hoy cae desde que vale el cambio: la clase empieza desde el cambio
+ * (hoy, desde ya; otro día, desde sus 00:00) más las horas de hoy. La clase que el estudio movió después de que reservó
+ * no cuenta: se cancela sin costo hasta que empieza. Bajar la regla no le quita nada a nadie: 0 y 0.
+ */
+export async function vistaPreviaRegla(db: DbOrTx, e: Equipo, raw: { clave: string; valor: unknown; desde?: string }, now: Date): Promise<VistaPrevia> {
+  puede(e, 'politicas.editar');
+  const input = parseInput(vistaPreviaSchema, raw);
+  const d = DEFINICIONES.get(input.clave);
+  const f = d ? formaDe(d.clave) : null;
+  if (!d || !f || !conFecha(d.clave)) throw new UserFacingError(REVISA, 'clave');
+  const valor = valorValido(d, f, input.valor) as number;
+  const hoy = studioDate(now);
+  const desde = input.desde ?? hoy;
+  desdeValido(d.clave, desde, hoy);
+  const vigente = estadoDe(await getBookingRules(db), hoy).valor;
+  const base = { avisarA: await cuantasUsanLaApp(db), desdeMin: hoy, desdeMax: addDays(hoy, DESDE_MAX_DIAS) };
+  if (valor <= vigente) return { reservas: 0, alumnas: 0, ...base };
+  const empieza = desde === hoy ? now.getTime() : studioInstant(desde, '00:00').getTime();
+  const corte = new Date(empieza + vigente * HORA);
+  const [c] = await db
+    .select({ reservas: sql<number>`count(*)::int`, alumnas: sql<number>`count(distinct ${booking.studentId})::int` })
+    .from(booking)
+    .innerJoin(classSession, eq(classSession.id, booking.classId))
+    .where(
+      and(
+        eq(booking.status, 'reservada'),
+        eq(classSession.status, 'programada'),
+        gt(classSession.startsAt, now),
+        gte(classSession.startsAt, corte),
+        or(isNull(classSession.movedAt), gte(booking.createdAt, classSession.movedAt)),
+      ),
+    );
+  return { reservas: c.reservas, alumnas: c.alumnas, ...base };
 }

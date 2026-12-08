@@ -40,19 +40,19 @@ beforeEach(async () => {
 });
 
 const regla = (l: LecturaPoliticas, clave: string) => l.grupos.flatMap((x) => x.reglas).find((r) => r.clave === clave)!;
-const marca = async (clave: string) => regla(await leerPoliticas(db, g), clave).marca;
+const marca = async (clave: string) => regla(await leerPoliticas(db, g, NOW), clave).marca;
 const fila = async () => (await db.select().from(setting).where(eq(setting.key, BOOKING_RULES_KEY)))[0];
 const bitacora = async () => (await db.select().from(auditLog).where(eq(auditLog.entity, 'politica')).orderBy(asc(auditLog.createdAt))).map((a) => a.summary);
 
 describe('leer las políticas', () => {
   it('por grupos, como el dibujo, sin abreDias; cada regla con su tipo y sus límites del esquema; Recepción lee; la coach no', async () => {
-    const l = await leerPoliticas(db, g);
+    const l = await leerPoliticas(db, g, NOW);
     expect(l.puedeCambiar).toBe(true);
     const conSeguimiento = 'sinVenirDias' in bookingRulesSchema.shape;
     expect(l.grupos.map((x) => x.id)).toEqual(['reservar', 'cancelar', 'espera', 'ilimitado', 'pausas', 'avisos', 'camino', 'equipo', ...(conSeguimiento ? ['seguimiento'] : [])]);
     // Toda regla del esquema sale en un grupo, menos la de los días que ven las alumnas (va en el horario).
     const todas = l.grupos.flatMap((x) => x.reglas);
-    expect(todas.map((r) => r.clave).sort()).toEqual(Object.keys(bookingRulesSchema.shape).filter((k) => k !== 'abreDias').sort());
+    expect(todas.map((r) => r.clave).sort()).toEqual(Object.keys(bookingRulesSchema.shape).filter((k) => k !== 'abreDias' && k !== 'valeDesde').sort());
     expect(todas).toHaveLength(conSeguimiento ? 18 : 16);
     expect(regla(l, 'cancelarHoras')).toMatchObject({ titulo: 'Cancela sin perder su clase', tipo: 'numero', unidad: 'horas', min: 0, max: 72, valor: 6 });
     expect(regla(l, 'cierraMinutos')).toMatchObject({ tipo: 'numero', unidad: 'minutos', min: 0, max: 240, valor: 0 });
@@ -63,16 +63,16 @@ describe('leer las políticas', () => {
     expect(regla(l, 'metas')).toMatchObject({ tipo: 'metas', valor: [1, 10, 25, 50, 75, 100] });
     // Cada número dice su unidad.
     for (const r of todas) if (r.tipo === 'numero') expect(['minutos', 'horas', 'días', 'clases']).toContain(r.unidad);
-    const r = await leerPoliticas(db, await makeEquipo(db, 'recepcion'));
+    const r = await leerPoliticas(db, await makeEquipo(db, 'recepcion'), NOW);
     expect(r.puedeCambiar).toBe(false);
     expect(r.grupos).toEqual(l.grupos);
-    await expect(leerPoliticas(db, await makeEquipo(db, 'coach'))).rejects.toThrow(SIN_PERMISO);
+    await expect(leerPoliticas(db, await makeEquipo(db, 'coach'), NOW)).rejects.toThrow(SIN_PERMISO);
   });
 });
 
 describe('cambiar un número', () => {
   it('se guarda, sube la versión, queda en la bitácora y dice qué textos legales lo mencionan con otro número', async () => {
-    const r = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 8, marca: await marca('cancelarHoras') }, NOW);
+    const r = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 8, marca: await marca('cancelarHoras'), desde: '2026-12-08' }, NOW);
     expect(r).toMatchObject({ regla: { clave: 'cancelarHoras', valor: 8 }, antes: 6, cambio: true });
     expect(r.enTextos).toEqual([
       { documento: 'terminos', seccion: 'Política de Cancelación', dice: 'hasta 6 horas antes' },
@@ -119,8 +119,8 @@ describe('cambiar un número', () => {
   });
 
   it('la marca: quien la tenía abierta choca y recibe lo nuevo; otra regla no choca; el mismo valor no escribe', async () => {
-    const l = await leerPoliticas(db, g);
-    await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 8, marca: regla(l, 'cancelarHoras').marca }, NOW);
+    const l = await leerPoliticas(db, g, NOW);
+    await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 8, marca: regla(l, 'cancelarHoras').marca, desde: '2026-12-08' }, NOW);
     await expect(cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 10, marca: regla(l, 'cancelarHoras').marca }, NOW)).rejects.toMatchObject({
       code: 'conflict', message: MIENTRAS_LO_VEIAS, actual: { clave: 'cancelarHoras', valor: 8 },
     });
@@ -190,7 +190,7 @@ describe('el guardado de las reglas', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
       await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cancelarHoras: 'x', pausaDiasMax: 30 } });
-      const l = await leerPoliticas(db, g);
+      const l = await leerPoliticas(db, g, NOW);
       expect(regla(l, 'cancelarHoras').valor).toBe(6);
       expect(regla(l, 'pausaDiasMax').valor).toBe(30);
       expect(log).toHaveBeenCalled();

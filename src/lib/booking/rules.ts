@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { DbOrTx, Tx } from '@/db';
 import { setting } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
+import { isRealDate, studioDate } from './time';
 
 /** El tope de una meta de Tu camino: más ya no es una meta que se alcance. */
 export const META_MAX = 10000;
@@ -66,6 +67,15 @@ export const bookingRulesSchema = z.object({
   sinVenirDias: int(7, 180, 30),
   /** «Nuevas» y «Solo su muestra» en Alumnas y en el Inicio: días que una alumna cuenta como nueva (parte 2, sección 4). */
   nuevaDias: int(1, 90, 30),
+  /**
+   * Un cambio de regla que vale desde un día (tarea 2b de venta; decisión del usuario del 2026-12-08). Hoy solo
+   * «Cancela sin perder su clase»: `cancelarHoras` ya trae las horas nuevas, y aquí quedan las de antes (`antes`) y el
+   * día de Cancún desde cuyas 00:00 valen las nuevas (`dia`). Antes de ese día valen las de antes, para todas. Se lee
+   * por la fecha (`cancelarHorasEn`, decide.ts): nada corre a medianoche. `guardarReglasTx` quita el que ya llegó.
+   */
+  valeDesde: z
+    .object({ cancelarHoras: z.object({ dia: z.string().refine(isRealDate), antes: z.number().int().min(0).max(72) }).optional() })
+    .default(() => ({})),
 });
 
 export type BookingRules = z.output<typeof bookingRulesSchema>;
@@ -112,11 +122,23 @@ export async function getBookingRules(db: DbOrTx): Promise<BookingRules> {
 }
 
 /**
+ * Lo guardado sin el cambio programado que ya llegó (su día es hoy o ya pasó): desde ese día, la regla de arriba es la
+ * que vale para todas. Solo en memoria; se escribe con el siguiente cambio (sin cambio no se escribe nada).
+ */
+function sinLoQueYaVale(reglas: BookingRules, hoy: string): BookingRules {
+  const c = reglas.valeDesde.cancelarHoras;
+  if (!c || c.dia > hoy) return reglas;
+  const valeDesde = { ...reglas.valeDesde };
+  delete valeDesde.cancelarHoras;
+  return { ...reglas, valeDesde };
+}
+
+/**
  * El único que escribe `reglasReservas` (Políticas y «cuántos días ven» del horario). Pone la fila si no hay, la
  * bloquea hasta el fin de la transacción (cada guardado escribe el objeto entero: sin el candado, dos a la vez se
  * borrarían su cambio), le pasa a `cambiar` lo guardado y escribe lo que devuelve sobre eso, validado todo junto.
  * `cambiar` revisa la marca (puede lanzar) y devuelve null si no hay nada que cambiar. Lo roto de la fila se arregla
- * con el valor de arranque que ya se estaba usando.
+ * con el valor de arranque que ya se estaba usando. Un cambio programado que ya llegó se quita (`sinLoQueYaVale`).
  */
 export async function guardarReglasTx(
   tx: Tx,
@@ -126,7 +148,7 @@ export async function guardarReglasTx(
 ): Promise<{ antes: BookingRules; despues: BookingRules; cambio: boolean }> {
   await tx.insert(setting).values({ key: BOOKING_RULES_KEY, value: DEFAULT_BOOKING_RULES }).onConflictDoNothing({ target: setting.key });
   const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, BOOKING_RULES_KEY)).for('update');
-  const antes = reglasDe(row.value);
+  const antes = sinLoQueYaVale(reglasDe(row.value), studioDate(now));
   const parte = await cambiar(structuredClone(antes));
   // Sin fila y sin cambio, la fila queda puesta con las de arranque (el insert de arriba) aunque diga `cambio: false`.
   // No importa: son los mismos valores que ya se leían sin fila, y así el candado siempre tiene qué bloquear.

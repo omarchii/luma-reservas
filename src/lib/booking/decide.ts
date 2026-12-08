@@ -1,5 +1,5 @@
 import type { BookingRules } from './rules';
-import { addDays, daysBetween, studioDate } from './time';
+import { addDays, daysBetween, studioDate, studioInstant } from './time';
 
 /** Estados de una reserva que ocupan su reformer. */
 export const HOLDING = ['reservada', 'tomada', 'falta'];
@@ -421,17 +421,55 @@ export function bookingWindow(startsAt: Date, now: Date, rules: Pick<BookingRule
   return veLaAlumna(studioDate(startsAt), studioDate(now), rules, abiertos) ? 'abierta' : 'aun_no';
 }
 
+type ConFecha = Pick<BookingRules, 'cancelarHoras' | 'valeDesde'>;
+
+/**
+ * Las horas de «cancela sin perder su clase» que valen en un momento (tarea 2b de venta). Con un cambio programado
+ * (`valeDesde.cancelarHoras`), antes de su día valen las de antes; desde las 00:00 de Cancún de ese día, las nuevas.
+ */
+export function cancelarHorasEn(rules: ConFecha, momento: Date): number {
+  const c = rules.valeDesde.cancelarHoras;
+  return c && studioDate(momento) < c.dia ? c.antes : rules.cancelarHoras;
+}
+
+/**
+ * Hasta qué instante (incluido) cancelar regresa la clase, con la regla de cada momento (lo mismo que `cancelKind`).
+ * Sin cambio programado, N horas antes. Con uno: si el límite con las horas nuevas cae desde el día del cambio, ese; si
+ * no, el de las horas de antes, y nunca después de las 23:59:59.999 del día anterior (a las 00:00 valen las nuevas y
+ * con ellas ya es tarde).
+ */
+export function limiteSinCosto(startsAt: Date, rules: ConFecha): Date {
+  const nueva = startsAt.getTime() - rules.cancelarHoras * HOUR;
+  const c = rules.valeDesde.cancelarHoras;
+  if (!c) return new Date(nueva);
+  const cambio = studioInstant(c.dia, '00:00').getTime();
+  if (nueva >= cambio) return new Date(nueva);
+  return new Date(Math.min(startsAt.getTime() - c.antes * HOUR, cambio - 1));
+}
+
+/**
+ * Las horas que dice la nota de una clase («Cancela sin costo hasta N horas antes»): las de antes si su límite con
+ * ellas cae antes del cambio; si no, las nuevas. En el borde (una clase de la mañana del día del cambio) dice las
+ * nuevas: menos tiempo del que tiene, nunca más.
+ */
+export function cancelarHorasDeLaClase(startsAt: Date, rules: ConFecha): number {
+  const c = rules.valeDesde.cancelarHoras;
+  if (!c) return rules.cancelarHoras;
+  return startsAt.getTime() - c.antes * HOUR < studioInstant(c.dia, '00:00').getTime() ? c.antes : rules.cancelarHoras;
+}
+
 export type CancelKind = 'a_tiempo' | 'tarde' | 'ya_empezo';
 
 /**
- * Regla 4: a tiempo hasta N horas antes (incluida esa hora exacta); después, tarde. Si el estudio movió la clase después
- * de que reservó, siempre a tiempo hasta que empieza (2026-11-25, «mover una clase»).
+ * Regla 4: a tiempo hasta N horas antes (incluida esa hora exacta); después, tarde. N es la que vale en `now`
+ * (`cancelarHorasEn`: un cambio programado vale desde las 00:00 de su día). Si el estudio movió la clase después de que
+ * reservó, siempre a tiempo hasta que empieza (2026-11-25, «mover una clase»).
  */
-export function cancelKind(startsAt: Date, now: Date, rules: Pick<BookingRules, 'cancelarHoras'>, movidaDespues = false): CancelKind {
+export function cancelKind(startsAt: Date, now: Date, rules: ConFecha, movidaDespues = false): CancelKind {
   const left = startsAt.getTime() - now.getTime();
   if (left <= 0) return 'ya_empezo';
   if (movidaDespues) return 'a_tiempo';
-  return left >= rules.cancelarHoras * HOUR ? 'a_tiempo' : 'tarde';
+  return left >= cancelarHorasEn(rules, now) * HOUR ? 'a_tiempo' : 'tarde';
 }
 
 /** El estudio movió la clase después de que se hizo esta reserva: la puede cancelar o cambiar sin costo (`cancelKind`). */

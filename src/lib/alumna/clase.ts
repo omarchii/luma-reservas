@@ -3,7 +3,7 @@ import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer } from '@/db/schema';
 import { assertBookable } from '@/lib/booking/book';
 import { HOLDING, loadPackages, reformerUse, takenReformers, usedThatDay } from '@/lib/booking/core';
-import { bookingWindow, coversDate, pickPackage, suggestReformer, usesDay, type PackageView } from '@/lib/booking/decide';
+import { bookingWindow, cancelarHorasDeLaClase, coversDate, pickPackage, suggestReformer, usesDay, type PackageView } from '@/lib/booking/decide';
 import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime, timeLabel, weekdayOf } from '@/lib/booking/time';
@@ -297,6 +297,8 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
     const horas = (enPie: boolean) => rows.filter((r) => HOLDING.includes(r.status) === enPie).map((r) => studioTime(r.startsAt));
     credit = creditFor(pkgs, cls.localDate, used, rules, today, { mismoDia: horas(true), canceladasTarde: horas(false) });
   }
+  // La nota de esta clase dice las horas que valen el día que se le acaba el tiempo (tarea 2b de venta).
+  const reglasDeLaClase = { ...rules, cancelarHoras: cancelarHorasDeLaClase(cls.startsAt, rules) };
   return {
     id: cls.id,
     date: cls.localDate,
@@ -311,7 +313,7 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
     seats,
     suggestedId: seats.find((s) => s.number === suggested)?.id ?? null,
     credit,
-    nota: notaClase(rules),
-    notaLineas: (({ llega, cancela }) => [llega, cancela] as [string, string])(notaPartes(rules)),
+    nota: notaClase(reglasDeLaClase),
+    notaLineas: (({ llega, cancela }) => [llega, cancela] as [string, string])(notaPartes(reglasDeLaClase)),
   };
 }

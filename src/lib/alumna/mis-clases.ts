@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer, studentPackage, teamMember } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
-import { cancelKind, esperaEnFila, haySiguiente, movidaDespues, paqueteActual, paquetesVigentes } from '@/lib/booking/decide';
+import { cancelKind, esperaEnFila, haySiguiente, limiteSinCosto, movidaDespues, paqueteActual, paquetesVigentes } from '@/lib/booking/decide';
 import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, daysBetween, studioDate, studioTime } from '@/lib/booking/time';
@@ -10,8 +10,6 @@ import { loadCamino, type Camino } from './camino';
 import { loadPausas, type Pausa } from './congelar';
 import { loadFilas, type MiFila } from './espera';
 import { errorSummary } from './safe-log';
-
-const HOUR = 3_600_000;
 
 /** Una clase reservada que todavía no termina (lectura 3). */
 export type MiClase = {
@@ -150,7 +148,7 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
       ...r,
       time: studioTime(r.startsAt),
       ilimitado: pkgs.find((p) => p.id === packageId)?.classes === null,
-      cambiaHasta: movida ? r.startsAt : new Date(r.startsAt.getTime() - rules.cancelarHoras * HOUR),
+      cambiaHasta: movida ? r.startsAt : limiteSinCosto(r.startsAt, rules),
       llego: attendance === 'llego',
       puede: {
         cambiarLugar: k !== 'ya_empezo',

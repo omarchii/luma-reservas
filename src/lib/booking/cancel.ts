@@ -20,7 +20,7 @@ import {
   type BookingActor,
   type ClassRow,
 } from './core';
-import { cancelKind, faltanMenos, movidaDespues } from './decide';
+import { cancelKind, cancelarHorasEn, faltanMenos, movidaDespues } from './decide';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { expireDueOffers, offerFreePlaces, retryOffers, settleDueOffers } from './offers';
@@ -103,7 +103,7 @@ export async function cancelBookingTx(
   if (kind === 'ya_empezo') throw new UserFacingError('Esta clase ya empezó.');
   // Antes de preguntar «ya es tarde»: marcada como que llegó, no se cancela ni a tiempo ni tarde (`alumnaDeLaClase` no lo ofrece).
   if (b.attendance === 'llego') throw new UserFacingError(YA_LLEGASTE);
-  if (expected === 'a_tiempo' && kind === 'tarde') throw new CancelChangedError(rules.cancelarHoras);
+  if (expected === 'a_tiempo' && kind === 'tarde') throw new CancelChangedError(cancelarHorasEn(rules, now));
   await tx
     .update(booking)
     .set({ status: kind === 'a_tiempo' ? 'cancelada' : 'cancelada_tarde', cancelledAt: now, updatedAt: now, ...SIN_MARCA })
