@@ -35,7 +35,10 @@ export type AlumnaDeLaClase = {
   /** La nota del equipo sobre ella (D-36, 4), como en la lista. */
   notaAlumna: string | null;
   puede: {
-    /** Con «Reservar por una alumna», la reserva en pie y la clase sin empezar: «a tiempo» o «tarde» con la regla de `cancelBooking`. */
+    /**
+     * Con «Reservar por una alumna», la reserva en pie, sin marcar como que llegó y la clase sin empezar: «a tiempo» o
+     * «tarde» con la regla de `cancelBooking`.
+     */
     cancelar: 'a_tiempo' | 'tarde' | null;
     /**
      * «Cancelar tarde y regresar» (tarea 9): ya es tarde, tiene «Devolver una clase», su paquete no es Ilimitado y, si
@@ -82,8 +85,10 @@ export async function alumnaDeLaClase(db: DbOrTx, e: Equipo, input: { classId: s
   const vencido = r.p.expiresOn < studioDate(now);
   // La misma regla que `cancelBooking` (también la de «el estudio la movió después de que reservó»): la pantalla pregunta
   // con este texto y el servicio lo vuelve a revisar con candado.
+  // Marcada como que llegó (la lista abre antes de la hora), ya no se cancela: `cancelBookingTx` la rechaza (2026-12-08).
   const kind = cancelKind(c.startsAt, now, rules, movidaDespues(c, r.b));
-  const cancelar = has('reservas.alumnas') && c.status === 'programada' && r.b.status === 'reservada' && kind !== 'ya_empezo' ? kind : null;
+  const enPie = c.status === 'programada' && r.b.status === 'reservada' && r.b.attendance !== 'llego';
+  const cancelar = has('reservas.alumnas') && enPie && kind !== 'ya_empezo' ? kind : null;
   return {
     reserva: { id: r.b.id, status: r.b.status as AlumnaDeLaClase['reserva']['status'], reformer: r.rf },
     alumna: { id: r.s.id, name: r.s.name, lastName: r.s.lastName, image: r.s.image },

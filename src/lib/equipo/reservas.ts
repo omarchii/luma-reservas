@@ -82,7 +82,10 @@ const NO_ALUMNA = 'No encontramos a esa alumna.';
  * Los servicios le hablan a la alumna («No te quedan clases…»); al equipo se le habla de ella. Se cambia solo el texto
  * y el error sigue siendo del mismo tipo (`NoCreditError` sigue diciendo a la pantalla que ofrezca paquetes).
  */
+/** Al equipo, si la reserva ya está marcada como que llegó (`YA_LLEGASTE` de `cancelBookingTx`; decisión del 2026-12-08). */
+export const YA_LLEGO = 'Ya está marcada como que llegó: esa clase ya no se puede cancelar.';
 const PARA_EQUIPO: [RegExp, string][] = [
+  [/^Ya te marcaron como que llegaste: esta clase ya no se puede cancelar\.$/, YA_LLEGO],
   [/^No encontramos tu cuenta\.$/, NO_ALUMNA],
   [/^Ya tienes lugar en esta clase\.$/, 'Ya tiene lugar en esta clase.'],
   [/^No te quedan clases para este día\.$/, 'No le quedan clases para este día.'],

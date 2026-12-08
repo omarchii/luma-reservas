@@ -28,6 +28,11 @@ import { getBookingRules, type BookingRules } from './rules';
 import { studioDate } from './time';
 
 const NOT_FOUND = 'No encontramos esa reserva.';
+/**
+ * La lista ya la marcó como que llegó (antes de la hora, la reserva sigue `reservada`): ya no se cancela, ni ella ni el
+ * equipo (decisión del usuario del 2026-12-08: si no toma la clase, no la recupera). Al equipo le llega `YA_LLEGO`.
+ */
+export const YA_LLEGASTE = 'Ya te marcaron como que llegaste: esta clase ya no se puede cancelar.';
 
 /**
  * Se le preguntó con «a tiempo» y, mientras leía la ventana, se hizo tarde. No se cancela: perdería la clase
@@ -96,6 +101,8 @@ export async function cancelBookingTx(
   if (b.classId !== cls.id) throw new UserFacingError(NOT_FOUND);
   const kind = cancelKind(cls.startsAt, now, rules, movidaDespues(cls, b));
   if (kind === 'ya_empezo') throw new UserFacingError('Esta clase ya empezó.');
+  // Antes de preguntar «ya es tarde»: marcada como que llegó, no se cancela ni a tiempo ni tarde (`alumnaDeLaClase` no lo ofrece).
+  if (b.attendance === 'llego') throw new UserFacingError(YA_LLEGASTE);
   if (expected === 'a_tiempo' && kind === 'tarde') throw new CancelChangedError(rules.cancelarHoras);
   await tx
     .update(booking)
