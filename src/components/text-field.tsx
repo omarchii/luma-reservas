@@ -2,6 +2,7 @@
 
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { describedBy } from '@/lib/aria-campo';
 
 type Props = {
   id: string;
@@ -22,7 +23,7 @@ type Props = {
 
 /** Campo sin contador, para lo que no se ve en la web o no tiene límite de diseño. */
 export function TextField({ id, label, value, onChange, type = 'text', inputMode, hint, error, readOnly, maxLength = 300, busy, onBlur, autoComplete = 'off' }: Props) {
-  const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined;
+  const ids = describedBy(hint && `${id}-hint`, error && `${id}-error`);
   return (
     <div className="flex flex-col gap-2">
       <Label htmlFor={id}>{label}</Label>
@@ -43,7 +44,7 @@ export function TextField({ id, label, value, onChange, type = 'text', inputMode
         onBlur={onBlur}
         aria-invalid={error ? true : undefined}
         aria-busy={busy || undefined}
-        aria-describedby={describedBy}
+        aria-describedby={ids}
         className="read-only:bg-muted"
       />
       {error && (

@@ -7,6 +7,7 @@ import { Bandera, CountryList } from '@/components/alumna/country-list';
 import { AFieldError, ALabel } from '@/components/alumna/field';
 import { useDesktop } from '@/components/alumna/use-desktop';
 import { usePhoneInput } from '@/components/use-phone-input';
+import { describedBy } from '@/lib/aria-campo';
 import { callingCode, splitPhone, type CountryCode } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 
@@ -97,7 +98,7 @@ export function APhoneField({ id, label, icon, value, onChange, error, country: 
           value={shown}
           onChange={type}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${id}-error` : undefined}
+          aria-describedby={describedBy(error && `${id}-error`)}
           className="min-w-0 flex-1 rounded-r-full bg-transparent px-3.5 text-base text-ink tabular-nums outline-none"
         />
       </div>

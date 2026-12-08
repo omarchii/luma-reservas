@@ -4,6 +4,7 @@ import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import { Label } from '@/components/ui/label';
 import { usePhoneInput } from '@/components/use-phone-input';
+import { describedBy } from '@/lib/aria-campo';
 import { callingCode, sharesCode, splitPhone, type CountryCode } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 
@@ -28,7 +29,7 @@ export function PhoneField({ id, label, value, onChange, hint, error, readOnly, 
   const [prefer, setPrefer] = useState<CountryCode>(() => splitPhone(value).country);
   const { country, shown, options, onClient, input, type, pick } = usePhoneInput({ value, onChange, prefer, setPrefer });
 
-  const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined;
+  const ids = describedBy(hint && `${id}-hint`, error && `${id}-error`);
   return (
     <div className="flex flex-col gap-2">
       <Label htmlFor={id}>{label}</Label>
@@ -82,7 +83,7 @@ export function PhoneField({ id, label, value, onChange, hint, error, readOnly, 
           onBlur={onBlur}
           aria-invalid={error ? true : undefined}
           aria-busy={busy || undefined}
-          aria-describedby={describedBy}
+          aria-describedby={ids}
           className="min-w-0 flex-1 bg-transparent px-3.5 text-base tabular-nums outline-none"
         />
       </div>
