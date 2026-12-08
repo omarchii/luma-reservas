@@ -24,7 +24,7 @@ export async function leerSemanaCoach(db: DbOrTx, e: Equipo, now: Date): Promise
         .where(and(eq(classSession.coachId, e.coachId), eq(classSession.status, 'programada'), gte(classSession.localDate, dias[0]), lte(classSession.localDate, dias[6])))
     : [];
   return dias.map((dia) => {
-    const del = rows.filter((r) => r.localDate === dia).map((r) => studioTime(r.startsAt));
-    return { dia, hoy: dia === hoy, manana: del.filter(deManana).length, tarde: del.filter((t) => !deManana(t)).length };
+    const horas = rows.filter((r) => r.localDate === dia).map((r) => studioTime(r.startsAt));
+    return { dia, hoy: dia === hoy, manana: horas.filter(deManana).length, tarde: horas.filter((t) => !deManana(t)).length };
   });
 }
