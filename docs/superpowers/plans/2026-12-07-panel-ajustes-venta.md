@@ -20,7 +20,7 @@
 |---|---|---|
 | Paquetes | Leer (Recepción también), crear, cambiar y dejar de vender o volver a vender, sin borrar; lo comprado no cambia; el recomendado y la clase muestra (que no puede ser la recomendada, y se da una vez por persona: por cuenta y por celular) | 1 |
 | Políticas | Leer (Recepción también) por grupos; cambiar un número; un interruptor con «Deshacer»; qué regla sale en qué sección de un texto legal; y la vigencia de un paquete que dicen los Términos | 2 |
-| Textos legales | Leer y guardar por documento y por secciones; «Solo corregí algo» o «Es un cambio de fondo»; el de fondo sube la versión y avisa a cada alumna en la campana; Términos y Privacidad salen en la web | 3 |
+| Textos legales | Leer y guardar por documento y por secciones; «Solo corregí algo» o «Es un cambio de fondo»; el de fondo sube la versión; Términos y Privacidad los acepta la alumna al entrar (bloque 6) y el permiso de salud avisa en la campana; Términos y Privacidad salen en la web | 3 y 7 |
 | Ícono | Cuatro opciones (la Ü sobre tierra, marfil, arena o carbón); el manifiesto y los avisos de la alumna usan el elegido | 4 |
 | Regresar a lo de su puesto | De una vez, con «Deshacer» | 5 |
 | La web | El endpoint da el horario de siempre como lo ve la app (los próximos 7 días), los paquetes a la venta y los Términos y la Privacidad, al momento; al guardar se reconstruye; el día en que la primera fecha de un cambio guardado del horario entra a esos 7 días, también | 6 |
@@ -40,7 +40,7 @@
 5. **El aviso de regla en un texto legal** (decisión 8 del usuario en la spec): un mapa fijo en el código, `REGLAS_EN_TEXTOS`, de qué regla aparece en qué sección de qué documento y cómo lo dice («hasta 6 horas antes»). Al guardar una de esas reglas, la respuesta trae `enTextos: { documento, seccion, dice }[]` para que la hoja avise con un botón a esa sección. El texto no cambia solo. Hoy el mapa trae `cancelarHoras` («hasta 6 horas antes», «menos de 6 horas») y `llegaMinutosAntes` («10 minutos antes»), solo en Términos, y busca en todo el documento.
    - **La vigencia de los paquetes** (decidido por el usuario el 2026-12-07, «8c: Sí»): al cambiar la vigencia de un paquete, `cambiarPaquete` devuelve también `enTextos` (el mismo `EnTexto[]`) con lo que los Términos siguen diciendo con la vigencia **de antes**: en cada párrafo o punto que habla de «vigencia», los «N días» con N igual a la de antes («de 30 días», «de 45 días»). Lo hace `vigenciaEnTextos(textos, antes, despues)` (tarea 2, paso 4d), con el mismo botón a la sección. Crear un paquete, dejar de venderlo o cambiarle otra cosa no avisa: no hay una vigencia de antes que el texto diga. No mira el nombre del paquete: si dos paquetes tienen la misma vigencia, el aviso sale aunque el renglón hable del otro (mejor de más que de menos; lo decide quien lo lee).
    - **La web** (decidido por el usuario el 2026-12-07, «8b: A»): `terminos.astro` y `privacidad.astro` dejan de ser páginas fijas y pintan los textos del sistema (`textos` del endpoint, al momento, como `clases` y `paquetes`; el permiso de salud no va). Guardar Términos o Privacidad, «Solo corregí algo» o «Es un cambio de fondo», pide reconstruirla (tareas 6, 7 y 8b).
-6. **Textos legales** (regla 9, contestada: **la alumna no tiene que aceptar nada; solo le sale un aviso en la campana**): se guardan por documento (`terminos`, `privacidad`, `permisoSalud`) con su marca. «Solo corregí algo»: cambia el texto y la fecha de actualizado, no la versión, sin aviso. «Es un cambio de fondo»: además sube la versión (`version` de Términos y Privacidad, o la del permiso de salud) y deja **un aviso nuevo, `textos_cambiaron`, solo en la campana** (sin push ni correo) a cada alumna con cuenta, con liga al texto. Una por versión (`dedupeKey`). El permiso de salud dice que es provisional (falta un abogado): el texto lo trae, no el servidor. Términos y Privacidad salen también en la web: guardarlos (de las dos formas) la reconstruye (decisión 9).
+6. **Textos legales** (**cambió con el bloque 6**: Términos y Privacidad se aceptan al entrar y ya no avisan en la campana; ver «Cambios del bloque 6» y la tarea 3. Antes: regla 9, contestada: **la alumna no tiene que aceptar nada; solo le sale un aviso en la campana**): se guardan por documento (`terminos`, `privacidad`, `permisoSalud`) con su marca. «Solo corregí algo»: cambia el texto y la fecha de actualizado, no la versión, sin aviso. «Es un cambio de fondo»: además sube la versión (`version` de Términos y Privacidad, o la del permiso de salud) y deja **un aviso nuevo, `textos_cambiaron`, solo en la campana** (sin push ni correo) a cada alumna con cuenta, con liga al texto. Una por versión (`dedupeKey`). El permiso de salud dice que es provisional (falta un abogado): el texto lo trae, no el servidor. Términos y Privacidad salen también en la web: guardarlos (de las dos formas) la reconstruye (decisión 9).
    - **Cómo** (tarea 3): la versión de fondo es el día de Cancún; Términos y Privacidad comparten la suya y el permiso de salud tiene la propia; dos cambios de fondo el mismo día dan un solo aviso. El de Términos o Privacidad va a las alumnas activas que aceptaron los términos; el de salud, a quien dio el permiso y no lo retiró. Se escribe con una sola consulta, ya marcado como entregado (correo y celular `no_aplica`). Ícono: la campana.
 7. **Ícono:** `iconoApp` ∈ `tierra` (el de hoy), `marfil`, `arena`, `carbon`. Los PNG de las cuatro se generan una vez con `scripts/hacer-iconos.ts` y van al repo; el manifiesto de la alumna (`src/app/alumna/manifest.webmanifest/route.ts`) y el ícono de sus avisos (`src/lib/alumna/service-worker.ts`) leen el elegido. **Quien ya la instaló:** en iPhone el ícono de la pantalla de inicio no cambia sin volver a instalarla; en Android, Chrome lo actualiza solo con el tiempo (puede tardar días). La tarea lo comprueba en la documentación vigente y lo anota en la spec 2A (lo pide la spec: «Al construir: confirmar…»). El ícono del iPhone (`apple-icon`) también sigue al elegido, por una ruta nueva (`src/app/alumna/icono-apple/route.ts`, con su renglón en `host.ts`); los archivos de las otras tres terminan en `-marfil`, `-arena` y `-carbon`.
 8. **«Regresar a lo de su puesto»** (sección 9 de la spec: si de una vez pide una acción nueva, va en la 2b): acción nueva con `cuentas.gestionar` que deja a la persona con lo de la plantilla guardada de su puesto, en una transacción, y devuelve lo que tenía para su «Deshacer» (otra acción que lo regresa, con la marca de lo que quedó). Respeta las reglas de hoy: nadie se quita a sí mismo «Decidir quién entra al panel», Soporte no se toca, lo de salud no va a Soporte. Vive en `src/lib/permissions/puesto.ts`; bitácora `permiso.puesto` y `permiso.puesto_deshacer`.
@@ -75,7 +75,7 @@ Los de la rama 1 (`marcaDe`, `MIENTRAS_LO_VEIAS`, `CambioMientrasError`, `Action
 | `leerPoliticas(db, e)`, `cambiarRegla(db, e, { clave, valor, marca }, now): Promise<ReglaCambiada>`, `ABRE_DIAS_EN_HORARIO` | `src/lib/equipo/politicas.ts` (nuevo, tarea 2) | |
 | `textosDe(value)` | `src/lib/legal/texts.ts` (cambia, tarea 3) | |
 | `leerTextos(db, e)`, `guardarTexto(db, e, GuardarTexto, now): Promise<TextoGuardado>`, `DOCUMENTOS` | `src/lib/equipo/textos.ts` (nuevo, tarea 3) | |
-| `notices.textosCambiaron`, tipo `textos_cambiaron` | `src/lib/booking/notices.ts`, `src/lib/avisos/canales.ts`, `src/lib/avisos/bandeja-vista.ts` (tarea 3) | Solo en la campana |
+| `notices.textosCambiaron`, tipo `textos_cambiaron` | `src/lib/booking/notices.ts`, `src/lib/avisos/canales.ts`, `src/lib/avisos/bandeja-vista.ts` (tarea 3) | Solo en la campana; con el bloque 6, solo del permiso de salud |
 | `ICONOS_APP`, `IconoApp`, `ICONO_APP_KEY`, `archivosIcono`, `leerIconoApp`, `iconoParaServir` | `src/lib/ajustes/icono.ts` (nuevo, tarea 4) | |
 | `leerIcono(db, e)`, `guardarIcono(db, e, { icono, marca }, now)` | `src/lib/equipo/icono.ts` (nuevo, tarea 4) | |
 | `regresarAPuesto(db, actor, { userId }): Promise<Regreso>`, `restaurarPermisos(db, actor, { userId, permisos, marca })`, `SIN_PUESTO` | `src/lib/permissions/puesto.ts` (nuevo, tarea 5) | «Regresar a lo de su puesto» y su «Deshacer» |
@@ -83,6 +83,46 @@ Los de la rama 1 (`marcaDe`, `MIENTRAS_LO_VEIAS`, `CambioMientrasError`, `Action
 | `pedirReconstruccion(db, now, publisher?)`, `reconstruirWebSiToca(db, now, publisher?)`, `REINTENTO_MS` | `src/lib/publish/reconstruir.ts` (nuevo, tarea 6) | `pedirReconstruccion` nunca lanza |
 | `conLaWeb(r, toca?)` | `src/app/panel/ajustes/actions.ts` (tarea 7) | Pide la reconstrucción después de responder (si salió bien y `toca(r.data)`, cuando la trae) |
 | `BloqueLegal`, `DocumentoLegal`; `TEXTOS_DE_RESPALDO`, `documentoDeLaWeb(s, documento)`, `fechaLegal(dia)`, `etiquetaDe(texto)`, `conMarca(texto)`, `piezasDe(bloques)`, `Pieza`; `TextoLegal.astro` | en el repo de la web: `src/data/sistema.ts`, `src/data/textos-legales.ts` (nuevo), `src/components/ui/TextoLegal.astro` (nuevo) (tarea 8b) | Términos y Privacidad en la web |
+
+
+## Cambios del bloque 6 (2026-12-08)
+
+La spec del panel, parte 1, se corrigió con el bloque 6 del diseño (D-50) y el usuario la aprobó el 2026-12-08 (rama `reservas-panel-spec`: sección 11, «Lo que el bloque 6 le cambia a la 2b», y la pantalla `textos6`). **Manda sobre lo que este plan decía antes.** Lo que cambia:
+
+- **Decisión 6 y regla 9: la alumna sí acepta otra vez.** La spec lo dice como la decisión 11: Términos y Privacidad se aceptan en una pantalla al entrar. Antes decía «la alumna no tiene que aceptar nada; solo le sale un aviso en la campana». Ahora:
+  - Un cambio de fondo de **Términos o Privacidad** guarda qué partes cambiaron (los títulos de sus secciones, o «Introducción») y desde cuándo vale.
+  - La alumna que ya los había aceptado lo acepta en una pantalla al entrar: una tarjeta por texto, con los nombres de las partes que cambiaron, «Vale desde…» y el texto para leerlo; «Acepto», o «Acepto los dos» si cambiaron los dos. «Ahora no» cierra su sesión, y sus clases reservadas siguen en pie. Mientras no acepte, la app solo le enseña esa pantalla: las páginas la llevan ahí y sus acciones dicen «Primero acepta los textos que cambiaron.».
+  - **Ya no hay aviso en la campana** para Términos ni Privacidad.
+  - El **permiso de salud** sigue como estaba: «Es un cambio de fondo» sube su versión y deja `textos_cambiaron` solo en la campana, a quien lo dio y no lo retiró, sin nada que aceptar.
+  - Lo demás de la decisión 6 se queda: guardar por documento con su marca, «Solo corregí algo» sin aviso ni versión, y la web reconstruida.
+- **Cómo se guarda, sin migración:**
+  - Términos y Privacidad siguen compartiendo su versión (`version` del ajuste `textosLegales`). La alumna guarda la que aceptó en `student.terms_version` y cuándo en `student.terms_accepted_at`; aceptar escribe los dos (el «cuál y cuándo» que pide la spec).
+  - Un solo botón acepta todo lo pendiente, así que nunca queda uno aceptado y el otro no.
+  - El ajuste suma, en el mismo JSON y con valor por defecto para lo ya guardado:
+    - `fondos`: cada cambio de fondo con su documento, su versión, desde cuándo y sus partes;
+    - `bases`: el contenido de cada documento en su último cambio de fondo, contra el que se cuentan las partes.
+  - **Versión de fondo:** el día de Cancún, como antes, pero cada cambio de fondo de Términos o Privacidad tiene la suya. Si ya hubo uno ese día, `AAAA-MM-DD.2`, `.3`…; si no, quien aceptó el primero de la mañana no vería el de la tarde. El permiso de salud sigue con una por día.
+- **Qué cambia en las tareas:**
+
+| Tarea | Qué hace ahora | Depende de | Archivos que suma o cambia |
+|---|---|---|---|
+| 3 | **Se reescribe** («Tarea 3 (con el bloque 6)»), partiendo de lo hecho sin commit en `.worktrees\r-pa-7` (rama `t-2-3`) y diciendo qué se queda | 1, 2 y la rama 1 (la marca) | suma `src/lib/legal/fondos.ts`, `src/lib/alumna/textos-pendientes.ts`, y cambia `student.ts`, `session.ts`, `action.ts` de la alumna y `(app)/layout.tsx`; pruebas `tests/legal-fondos.test.ts`, `tests/alumna-textos-pendientes.test.ts`, un caso en `tests/alumna-session.test.ts` |
+| 7 | Suma las dos acciones de la alumna (leer lo pendiente y aceptar) | 3 | `src/app/alumna/_acciones/textos.ts`, `tests/alumna-textos-acciones.test.ts` |
+| 9 | Los casos de textos en Postgres cambian (sin avisos; dos versiones el mismo día; uno nuevo: aceptar mientras se guarda un cambio de fondo); la spec 2A dice que se acepta al entrar; se quita su punto 9 (la spec del panel ya está al día) | todas | los mismos |
+
+  Las tareas 6 y 8b no cambian: la web pinta Términos y Privacidad igual, y `textosDeLaWeb` ya elige campo por campo (`terminos` y `privacidad`), así que `fondos` y `bases` no salen.
+- **La pantalla `/textos`** de la alumna (dibujo `textos6`) no es de este plan: la hace el plan de las pantallas. Este plan deja su servidor, las acciones y el desvío. Tiene que llegar **antes o junto con** la pantalla de Ajustes › Textos: si no, un cambio de fondo mandaría a las alumnas a una página que no existe.
+
+**Nombres nuevos o cambiados** (sustituyen a los de la tabla de arriba donde choquen):
+
+| Nombre | Dónde | Qué es |
+|---|---|---|
+| `fondoSchema`, `Fondo`, `MAX_FONDOS`, `partesQueCambiaron(base, nuevo)`, `siguienteVersion(actual, hoy)`, `fondosTras(fondos, aceptada, vigente)` | `src/lib/legal/fondos.ts` (nuevo, tarea 3) | Puras |
+| `LegalTexts.fondos`, `LegalTexts.bases` | `src/lib/legal/texts.ts` (tarea 3) | Con `.default` |
+| `notices.textosCambiaron(version)` | `src/lib/booking/notices.ts` (tarea 3) | Solo el permiso de salud |
+| `TEXTOS_PATH`, `MIENTRAS_LO_LEIAS`, `hayTextosPendientes(db, aceptada)`, `textosPendientes(db, studentId): Promise<Pendientes>`, `aceptarTextos(db, studentId, { version, documentos }, now)` | `src/lib/alumna/textos-pendientes.ts` (nuevo, tarea 3) | |
+| `Alumna.textosPendientes`; `runAlumnaAction(…, { allowTextosPendientes })` | `src/lib/alumna/student.ts`, `src/lib/alumna/action.ts` (tarea 3) | |
+| `textosPendientesAction()`, `aceptarTextosAction(input)` | `src/app/alumna/_acciones/textos.ts` (nuevo, tarea 7) | |
 
 
 ## Tareas
@@ -1778,576 +1818,490 @@ git commit -m "Panel, Ajustes: políticas por grupos con su marca por regla, un 
 
 ---
 
-### Tarea 3: Textos legales (leer y guardar por documento; «Solo corregí algo» o «Es un cambio de fondo»)
+### Tarea 3 (con el bloque 6): Textos legales (leer y guardar por documento; «Solo corregí algo» o «Es un cambio de fondo»; la alumna acepta al entrar)
 
-Ajustes › Textos legales (dibujo del bloque 3, p11 y p12; decisión 6, regla 9 contestada: **la alumna no tiene que aceptar nada; solo le sale un aviso en la campana**). Se guarda por documento (`terminos`, `privacidad`, `permisoSalud`), entero (intro y secciones, o el texto del permiso), con su **marca**: la del contenido de ese documento. Así, cambiar la Privacidad no choca con quien tiene abiertos los Términos.
+Bloque 6 (D-50; spec del panel, sección 11, «Lo que el bloque 6 le cambia a la 2b», y la pantalla `textos6`). Cambia la decisión 6: un cambio de fondo de Términos o Privacidad **ya no deja aviso en la campana**; la alumna **lo acepta en una pantalla al entrar** («Acepto» o «Acepto los dos»), que le dice qué partes cambiaron y desde cuándo valen. El permiso de salud sigue como estaba: su aviso en la campana y nada que aceptar.
 
-**La web** (decisión 9; el usuario, 2026-12-07, «8b: A»): Términos y Privacidad salen también en `luma\web` (tareas 6 y 8b). Este servicio no la toca: guardar uno de los dos, de cualquiera de las dos formas, pide reconstruirla desde su acción (tarea 7, `conLaWeb`), solo si `cambio` es true. El permiso de salud no va a la web.
+**Se parte de lo hecho en `.worktrees\r-pa-7`** (rama `t-2-3`, desde `83933e9`, **sin commit**: la 2.3 se detuvo ahí el 2026-12-08). No borrar ese worktree hasta cerrar esta tarea; si ya no está, el código de partida es el de la tarea 3 anterior de este plan (en el historial de git del plan, el commit antes de «Plan de venta: los cambios del bloque 6»). Se ejecuta en `r-pa-7` mismo, o se copian sus archivos a un worktree nuevo desde la punta de la rama de venta. **Se queda tal cual de r-pa-7:**
 
-**Los dos tipos de guardado:**
+- `textosDe` en `src/lib/legal/texts.ts`;
+- en `src/lib/equipo/textos.ts`: `DOCUMENTOS`, `TITULO_DOCUMENTO`, `CON_ARTICULO`, los tipos `TextoAjuste` y `LecturaTextos`, `contenidoDe`, `ajusteDe`, `leerTextos`, `guardarTextoSchema`, `mensajeDe`, `tieneNulo`, `entrada`; en `guardarTexto`, la fila por defecto, el `for update`, la marca con `CambioMientrasError` y «Solo corregí algo»;
+- `canales.ts` (`{ email: 'no', app: false, type: null }`) y `bandeja-vista.ts` (`'campana'`) con sus pruebas;
+- de `tests/equipo-textos.test.ts`: leer, «solo corregí algo», el permiso de salud, la marca, lo que no se guarda y los permisos.
 
-- **«Solo corregí algo» (`correccion`):** cambia el texto y su «Última actualización» (`actualizado` = el día de Cancún). No cambia la versión ni avisa a nadie. El permiso de salud no tiene fecha: solo cambia su texto.
-- **«Es un cambio de fondo» (`fondo`):** además sube la versión:
-  - la de Términos y Privacidad (`version`, la misma para los dos, la que guarda `student.terms_version`);
-  - o la del permiso de salud (`permisoSalud.version`, la que guarda `student_health.consent_version`).
+**Cambia:** el aviso `textos_cambiaron` queda solo para el permiso de salud; un cambio de fondo de Términos o Privacidad guarda qué partes cambiaron y desde cuándo; se suma lo de la alumna (qué tiene pendiente, aceptarlo y que la app solo le enseñe esa pantalla mientras tanto).
 
-**La versión nueva es el día de Cancún** («2026-12-08»). Es fácil de leer en la bitácora y en la base, y no choca con las de arranque («2026-12»). Dos cambios de fondo del mismo documento el mismo día dejan la misma versión y un solo aviso. Es lo que pide el encargo: uno solo aunque se guarde dos veces la misma versión.
+**Sin migración.** Términos y Privacidad comparten su versión (`version` del ajuste `textosLegales`; la alumna guarda la que aceptó en `student.terms_version`). Aceptar escribe `terms_version` (la versión vigente) y `terms_accepted_at` (cuándo): eso es el «cuál y cuándo». Un solo botón acepta todo lo pendiente («Acepto» o «Acepto los dos»), así que nunca queda uno aceptado y el otro no. El historial de cambios de fondo y su base van en el mismo JSON del ajuste.
 
-**El aviso.** Un aviso nuevo, `textos_cambiaron`, va solo a la campana: sin correo ni celular (`CHANNELS`, como `meta`). Tiene liga al texto y dice «No tienes que hacer nada.». Le llega a cada alumna con cuenta que ya había dado lo que cambió:
-
-- **Términos y Privacidad:** activa y con los términos aceptados. Quien aún no termina «¿Cómo te llamas?» los aceptará ya cambiados.
-- **Permiso de salud:** activa y con el permiso dado y no retirado.
-
-Se mete a todas en **una sola consulta** (`insert … select … on conflict do nothing`, con la `dedupeKey` `textos:<documento>:<versión>`). Entra **ya entregado** (`delivered_at`, `email_result` y `push_result` en `no_aplica`): así cientos de avisos no pasan por la vuelta de envíos (`entrega.ts` toma 50 por vuelta) para nada. Por eso `deliverableUntil` (`src/lib/avisos/vigencia.ts`) no cambia: nunca lo ve, y si lo viera, su caso por omisión (24 horas) sirve. El ícono de la bandeja es la campana (`ICONOS`); uno propio espera dibujo.
-
-**Nada que aceptar.** `isProfileComplete` revisa solo `termsAcceptedAt`, y nada lee `consent_version` fuera de `saveHealth`, que lo vuelve a fechar cuando ella guarda Tu salud. Lo comprueban las pruebas.
+**Depende de:** tareas 1 y 2 y la rama 1 (la marca, `src/lib/ajustes/marca.ts`). **La necesitan:** 6, 7, 8b y 9.
 
 **Files:**
-- Modify: `src/lib/legal/texts.ts` (`textosDe`)
-- Modify: `src/lib/booking/notices.ts` (`textos_cambiaron` en `NoticeKind`; `notices.textosCambiaron`)
-- Modify: `src/lib/avisos/canales.ts` (`CHANNELS.textos_cambiaron`), `src/lib/avisos/bandeja-vista.ts` (`ICONOS.textos_cambiaron`)
-- Create: `src/lib/equipo/textos.ts`
-- Test: `tests/equipo-textos.test.ts` (nuevo); `tests/avisos-canales.test.ts` y `tests/avisos-bandeja-vista.test.ts` (suman el tipo nuevo); `tests/legal-texts.test.ts` no cambia y debe seguir en verde
+- Modify: `src/lib/legal/texts.ts` (`textosDe`, de r-pa-7; `fondos` y `bases` en `legalTextsSchema`)
+- Create: `src/lib/legal/fondos.ts` (`partesQueCambiaron`, `siguienteVersion`, `fondosTras`, `Fondo`)
+- Modify: `src/lib/booking/notices.ts` (`textos_cambiaron` en `NoticeKind`; `notices.textosCambiaron(version)`, solo del permiso de salud)
+- Modify: `src/lib/avisos/canales.ts`, `src/lib/avisos/bandeja-vista.ts` (de r-pa-7)
+- Create: `src/lib/equipo/textos.ts` (de r-pa-7, con los cambios del paso 3d)
+- Create: `src/lib/alumna/textos-pendientes.ts` (`TEXTOS_PATH`, `hayTextosPendientes`, `textosPendientes`, `aceptarTextos`)
+- Modify: `src/lib/alumna/student.ts` (`Alumna.textosPendientes`), `src/lib/alumna/session.ts` (`requireAlumna`), `src/lib/alumna/action.ts` (`allowTextosPendientes`), `src/app/alumna/(app)/layout.tsx` (a `/textos`)
+- Test: `tests/legal-fondos.test.ts` (nuevo), `tests/equipo-textos.test.ts` (de r-pa-7, con los cambios del paso 1b), `tests/alumna-textos-pendientes.test.ts` (nuevo), `tests/alumna-session.test.ts` (un caso), `tests/avisos-canales.test.ts` y `tests/avisos-bandeja-vista.test.ts` (de r-pa-7); `tests/legal-texts.test.ts` no cambia y debe seguir en verde
 
-- [ ] **Paso 1: Escribir las pruebas que fallan**
+- [ ] **Paso 1a: las pruebas puras** (`tests/legal-fondos.test.ts`, nuevo)
 
 ```ts
-// tests/equipo-textos.test.ts
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { describe, expect, it } from 'vitest';
+import { fondosTras, partesQueCambiaron, siguienteVersion, type Fondo } from '@/lib/legal/fondos';
+
+const doc = (secciones: [string, string][]) => ({ intro: 'Hola.', secciones: secciones.map(([titulo, texto]) => ({ titulo, bloques: [{ tipo: 'parrafo' as const, texto }] })) });
+
+describe('partesQueCambiaron', () => {
+  it('las secciones que cambiaron o son nuevas, en el orden del texto nuevo; después, las que se quitaron', () => {
+    const base = doc([['Reservas', 'a'], ['Cancelaciones', 'b'], ['Pagos', 'c']]);
+    expect(partesQueCambiaron(base, doc([['Reservas', 'a'], ['Cancelaciones', 'B'], ['Pagos', 'c']]))).toEqual(['Cancelaciones']);
+    expect(partesQueCambiaron(base, doc([['Paquetes', 'p'], ['Reservas', 'a'], ['Pagos', 'C']]))).toEqual(['Paquetes', 'Pagos', 'Cancelaciones']);
+    expect(partesQueCambiaron(base, base)).toEqual([]);
+  });
+  it('la introducción cuenta como una parte: «Introducción»', () => {
+    expect(partesQueCambiaron(doc([['Reservas', 'a']]), { ...doc([['Reservas', 'a']]), intro: 'Otra.' })).toEqual(['Introducción']);
+  });
+});
+
+describe('siguienteVersion', () => {
+  it('el día de Cancún; otro cambio de fondo el mismo día, con .2, .3…', () => {
+    expect(siguienteVersion('2026-12', '2026-12-08')).toBe('2026-12-08');
+    expect(siguienteVersion('2026-12-08', '2026-12-08')).toBe('2026-12-08.2');
+    expect(siguienteVersion('2026-12-08.2', '2026-12-08')).toBe('2026-12-08.3');
+    expect(siguienteVersion('2026-12-08.3', '2026-12-09')).toBe('2026-12-09');
+  });
+});
+
+describe('fondosTras', () => {
+  const f = (documento: Fondo['documento'], version: string): Fondo => ({ documento, version, desde: version.slice(0, 10), cambiaron: ['X'] });
+  const lista = [f('terminos', '2026-12-08'), f('privacidad', '2026-12-08.2'), f('terminos', '2026-12-09')];
+  it('los que vinieron después de la versión que aceptó; con la vigente, ninguno; con una que no está (la de arranque), todos', () => {
+    expect(fondosTras(lista, '2026-12-08', '2026-12-09')).toEqual(lista.slice(1));
+    expect(fondosTras(lista, '2026-12-09', '2026-12-09')).toEqual([]);
+    expect(fondosTras(lista, '2026-12', '2026-12-09')).toEqual(lista);
+    expect(fondosTras([], '2026-12', '2026-12-09')).toEqual([]);
+  });
+});
+```
+
+- [ ] **Paso 1b: `tests/equipo-textos.test.ts`.** Se copia el de r-pa-7 y cambia así:
+  - imports: `TERMS_URL` y `PRIVACY_URL` ya no se usan; sumar `import { textosPendientes } from '@/lib/alumna/textos-pendientes';`.
+  - el `describe('es un cambio de fondo')`: sus dos primeros casos se cambian por estos tres (el del permiso de salud se queda igual):
+
+```ts
+  it('Términos: sube la versión que comparten con la Privacidad, guarda qué partes cambiaron y desde cuándo, y no avisa en la campana', async () => {
+    const ana = await alumna('Ana');
+    const t = await terminos();
+    const secciones = t.secciones.map((s, i) => (i === 1 ? { ...s, bloques: [{ tipo: 'parrafo' as const, texto: 'Ahora se cancela hasta 8 horas antes.' }] } : s));
+    const r = await guardarTexto(db, g, { documento: 'terminos', contenido: { intro: t.intro, secciones }, tipo: 'fondo', marca: t.marca }, NOW);
+    expect(r).toMatchObject({ cambio: true, avisadas: 0, texto: { version: '2026-12-08', actualizado: '2026-12-08' } });
+    const guardados = await getLegalTexts(db);
+    expect(guardados.version).toBe('2026-12-08');
+    expect(guardados.privacidad.actualizado).toBe('2026-12-05');
+    expect(guardados.permisoSalud.version).toBe(HEALTH_CONSENT_VERSION);
+    expect(guardados.fondos).toEqual([{ documento: 'terminos', version: '2026-12-08', desde: '2026-12-08', cambiaron: [t.secciones[1].titulo] }]);
+    expect((await privacidad()).version).toBe('2026-12-08');
+    // Nada en la campana: lo acepta al entrar.
+    expect(await avisos()).toEqual([]);
+    const p = await textosPendientes(db, ana);
+    expect(p).toMatchObject({ version: '2026-12-08', pendientes: [{ documento: 'terminos', titulo: 'Términos y condiciones', desde: '2026-12-08', partes: [t.secciones[1].titulo] }] });
+    expect(p.pendientes[0].texto.secciones[1].bloques).toEqual([{ tipo: 'parrafo', texto: 'Ahora se cancela hasta 8 horas antes.' }]);
+    // Sigue con «¿Cómo te llamas?» completo: la pantalla de aceptar es aparte.
+    const [s] = await db.select().from(student).where(eq(student.id, ana));
+    expect(isProfileComplete(s)).toBe(true);
+    expect(await bitacora()).toEqual([`Cambió de fondo los Términos y condiciones (versión 2026-12-08): ${t.secciones[1].titulo}. Las alumnas lo aceptan al entrar.`]);
+  });
+
+  it('dos cambios de fondo el mismo día: dos versiones, y quien aceptó la primera ve solo lo de la segunda; la Privacidad va aparte', async () => {
+    const ana = await alumna('Ana');
+    const t1 = await terminos();
+    await guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t1), intro: 'Uno.' }, tipo: 'fondo', marca: t1.marca }, NOW);
+    await db.update(student).set({ termsVersion: '2026-12-08', termsAcceptedAt: NOW }).where(eq(student.id, ana));
+    const p = await privacidad();
+    const rp = await guardarTexto(db, g, { documento: 'privacidad', contenido: { ...contenido(p), intro: 'Privacidad nueva.' }, tipo: 'fondo', marca: p.marca }, at('2026-12-08', '18:00'));
+    expect(rp.texto.version).toBe('2026-12-08.2');
+    expect((await textosPendientes(db, ana)).pendientes.map((x) => [x.documento, x.partes])).toEqual([['privacidad', ['Introducción']]]);
+    // Quien no ha aceptado ninguna de las dos (la de arranque): las dos, Términos primero.
+    const bea = await alumna('Bea');
+    expect((await textosPendientes(db, bea)).pendientes.map((x) => x.documento)).toEqual(['terminos', 'privacidad']);
+    // Dos de fondo del mismo documento: una sola tarjeta, con las partes juntas y la fecha del último.
+    const t2 = await terminos();
+    await guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t2), secciones: [{ ...t2.secciones[0], titulo: 'Reservas y llegadas' }, ...t2.secciones.slice(1)] }, tipo: 'fondo', marca: t2.marca }, at('2026-12-09', '10:00'));
+    expect((await textosPendientes(db, bea)).pendientes).toMatchObject([
+      { documento: 'terminos', desde: '2026-12-09', partes: ['Introducción', 'Reservas y llegadas', t2.secciones[0].titulo] },
+      { documento: 'privacidad', desde: '2026-12-08' },
+    ]);
+    expect(await avisos()).toEqual([]);
+  });
+
+  it('las partes se cuentan desde el último cambio de fondo, con lo corregido en medio', async () => {
+    const t = await terminos();
+    await guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t), intro: 'Corregida.' }, tipo: 'correccion', marca: t.marca }, NOW);
+    const t2 = await terminos();
+    const r = await guardarTexto(db, g, { documento: 'terminos', contenido: contenido(t2), tipo: 'fondo', marca: t2.marca }, NOW);
+    expect(r).toMatchObject({ cambio: true, texto: { version: '2026-12-08' } });
+    expect((await getLegalTexts(db)).fondos).toMatchObject([{ cambiaron: ['Introducción'] }]);
+  });
+```
+
+  - el caso de la marca: la línea del tercer «de fondo» con el mismo texto (`cambio: false, avisadas: 0`) se queda (el último cambio de fondo de ese documento ya es de hoy). Donde dice `versión ` en el `stringMatching`, igual.
+  - el caso «la bitácora habla en tercera persona» espera `[\`Cambió de fondo los Términos y condiciones (versión 2026-12-08): Introducción. Las alumnas lo aceptan al entrar.\`]` (el contenido cambia solo la introducción).
+
+- [ ] **Paso 1c: lo de la alumna** (`tests/alumna-textos-pendientes.test.ts`, nuevo)
+
+```ts
+import { eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, setting, student, studentHealth, studentNotification } from '@/db/schema';
-import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
-import { HEALTH_CONSENT_VERSION, PRIVACY_URL, TERMS_URL, TERMS_VERSION } from '@/lib/alumna/legal';
-import { isProfileComplete } from '@/lib/alumna/profile';
-import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
-import * as textos from '@/lib/equipo/textos';
-import type { LecturaTextos, TextoAjuste } from '@/lib/equipo/textos';
-import { LEGAL_TEXTS_KEY, getLegalTexts } from '@/lib/legal/texts';
+import { student } from '@/db/schema';
+import { TERMS_VERSION } from '@/lib/alumna/legal';
+import { loadAlumna } from '@/lib/alumna/student';
+import { aceptarTextos, hayTextosPendientes, textosPendientes, MIENTRAS_LO_LEIAS } from '@/lib/alumna/textos-pendientes';
+import type { Equipo } from '@/lib/equipo/acceso';
+import { guardarTexto, leerTextos } from '@/lib/equipo/textos';
 import { at, makeStudent } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 import { makeEquipo } from './helpers/equipo';
 
-/** Al equipo no se le habla como a la alumna: ningún texto que le llegue dice «tu», «tus», «tienes» ni «te». */
-const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
-const mensajes: string[] = [];
-const red =
-  <A extends unknown[], R>(fn: (...a: A) => Promise<R>) =>
-  async (...a: A): Promise<R> => {
-    try {
-      return await fn(...a);
-    } catch (err) {
-      if (err instanceof Error && err.message !== SIN_PERMISO) mensajes.push(err.message);
-      throw err;
-    }
-  };
-const leerTextos = red(textos.leerTextos);
-const guardarTexto = red(textos.guardarTexto);
-afterEach(() => {
-  for (const m of mensajes.splice(0)) expect(m).not.toMatch(A_LA_ALUMNA);
-});
-
-let db: Db;
-let g: Equipo;
 const ANTES = at('2026-12-01', '10:00');
 const NOW = at('2026-12-08', '10:00');
+let db: Db;
+let g: Equipo;
 beforeEach(async () => {
   db = await createTestDb();
   g = await makeEquipo(db, 'duena');
 });
 
-/** Una alumna con «¿Cómo te llamas?» completo y los términos aceptados (o no), activa (o no), con el permiso de salud (o no). */
-async function alumna(nombre: string, o: { acepto?: boolean; activa?: boolean; salud?: 'dio' | 'retiro' } = {}) {
+async function alumna(nombre: string, acepto = true) {
   const id = await makeStudent(db, nombre);
   await db
     .update(student)
-    .set({
-      lastName: 'Prueba', phone: '+529981234567', birthDate: '1995-04-02', active: o.activa ?? true,
-      ...(o.acepto === false ? {} : { termsAcceptedAt: ANTES, termsVersion: TERMS_VERSION }),
-    })
+    .set({ lastName: 'Prueba', phone: '+529981234567', birthDate: '1995-04-02', ...(acepto ? { termsAcceptedAt: ANTES, termsVersion: TERMS_VERSION } : {}) })
     .where(eq(student.id, id));
-  if (o.salud) {
-    await db.insert(studentHealth).values({ studentId: id, consentAt: ANTES, consentVersion: HEALTH_CONSENT_VERSION, consentWithdrawnAt: o.salud === 'retiro' ? ANTES : null });
-  }
   return id;
 }
-const doc = (l: LecturaTextos, d: TextoAjuste['documento']) => l.documentos.find((x) => x.documento === d)!;
-type Doc = Extract<TextoAjuste, { documento: 'terminos' | 'privacidad' }>;
-const terminos = async () => doc(await leerTextos(db, g), 'terminos') as Doc;
-const privacidad = async () => doc(await leerTextos(db, g), 'privacidad') as Doc;
-const permiso = async () => doc(await leerTextos(db, g), 'permisoSalud') as Extract<TextoAjuste, { documento: 'permisoSalud' }>;
-const contenido = (d: Doc) => ({ intro: d.intro, secciones: d.secciones });
-const avisos = async (studentId?: string) =>
-  (await db.select().from(studentNotification).where(and(eq(studentNotification.kind, 'textos_cambiaron'), studentId ? eq(studentNotification.studentId, studentId) : undefined)).orderBy(asc(studentNotification.createdAt)));
-const bitacora = async () => (await db.select().from(auditLog).where(eq(auditLog.entity, 'textos')).orderBy(asc(auditLog.createdAt))).map((a) => a.summary);
+async function fondo(documento: 'terminos' | 'privacidad', intro: string, now = NOW) {
+  const d = (await leerTextos(db, g)).documentos.find((x) => x.documento === documento)! as Extract<Awaited<ReturnType<typeof leerTextos>>['documentos'][number], { documento: 'terminos' | 'privacidad' }>;
+  return guardarTexto(db, g, { documento, contenido: { intro, secciones: d.secciones }, tipo: 'fondo', marca: d.marca }, now);
+}
 
-describe('leer los textos legales', () => {
-  it('Gerencia lee los tres, cada uno con su versión y su marca; Recepción y la coach no', async () => {
-    const l = await leerTextos(db, g);
-    expect(l.documentos.map((d) => [d.documento, d.titulo, d.version])).toEqual([
-      ['terminos', 'Términos y condiciones', TERMS_VERSION],
-      ['privacidad', 'Aviso de privacidad', TERMS_VERSION],
-      ['permisoSalud', 'Permiso de salud', HEALTH_CONSENT_VERSION],
-    ]);
-    expect(doc(l, 'terminos')).toMatchObject({ actualizado: '2026-10-31', secciones: expect.arrayContaining([expect.objectContaining({ titulo: 'Política de Cancelación' })]) });
-    expect(new Set(l.documentos.map((d) => d.marca)).size).toBe(3);
-    for (const rol of ['recepcion', 'coach'] as const) await expect(leerTextos(db, await makeEquipo(db, rol))).rejects.toThrow(SIN_PERMISO);
-  });
-});
-
-describe('solo corregí algo', () => {
-  it('cambia el texto y su fecha, no la versión; no avisa a nadie', async () => {
+describe('lo que la alumna tiene que aceptar (bloque 6, textos6)', () => {
+  it('sin cambios de fondo, nada; después de uno, la app lo sabe al cargarla', async () => {
     const ana = await alumna('Ana');
-    const t = await terminos();
-    const r = await guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t), intro: 'Bienvenida a LÜMA Pilates.' }, tipo: 'correccion', marca: t.marca }, NOW);
-    expect(r).toMatchObject({ cambio: true, avisadas: 0, texto: { documento: 'terminos', intro: 'Bienvenida a LÜMA Pilates.', actualizado: '2026-12-08', version: TERMS_VERSION } });
-    const guardados = await getLegalTexts(db);
-    expect(guardados.terminos.intro).toBe('Bienvenida a LÜMA Pilates.');
-    expect(guardados.version).toBe(TERMS_VERSION);
-    expect(guardados.privacidad.actualizado).toBe('2026-12-05');
-    expect(await avisos()).toEqual([]);
-    const [s] = await db.select().from(student).where(eq(student.id, ana));
-    expect(isProfileComplete(s)).toBe(true);
-    // El permiso de salud: solo su texto.
-    const p = await permiso();
-    const rp = await guardarTexto(db, g, { documento: 'permisoSalud', contenido: { texto: 'Acepto que LÜMA guarde estos datos para cuidar mi clase.' }, tipo: 'correccion', marca: p.marca }, NOW);
-    expect(rp.texto).toMatchObject({ texto: 'Acepto que LÜMA guarde estos datos para cuidar mi clase.', version: HEALTH_CONSENT_VERSION });
-    expect(await bitacora()).toEqual(['Corrigió los Términos y condiciones', 'Corrigió el permiso de salud']);
+    expect(await textosPendientes(db, ana)).toEqual({ version: TERMS_VERSION, pendientes: [] });
+    expect((await loadAlumna(db, ana))!.textosPendientes).toBe(false);
+    await fondo('terminos', 'Nueva.');
+    expect((await loadAlumna(db, ana))!.textosPendientes).toBe(true);
+    expect(await hayTextosPendientes(db, TERMS_VERSION)).toBe(true);
+    expect(await hayTextosPendientes(db, '2026-12-08')).toBe(false);
   });
-});
 
-describe('es un cambio de fondo', () => {
-  it('Términos: sube la versión que comparten con la Privacidad y avisa en la campana a quien los aceptó, sin pedirle nada', async () => {
+  it('quien aún no acepta nada (le falta «¿Cómo te llamas?») no tiene pendientes: Tus datos se lo pide', async () => {
+    const eli = await alumna('Eli', false);
+    await fondo('terminos', 'Nueva.');
+    expect((await textosPendientes(db, eli)).pendientes).toEqual([]);
+    expect((await loadAlumna(db, eli))!.textosPendientes).toBe(false);
+  });
+
+  it('«Acepto los dos»: guarda la versión vigente y cuándo; ya no tiene pendientes', async () => {
     const ana = await alumna('Ana');
-    const bea = await alumna('Bea', { salud: 'dio' });
-    const cris = await alumna('Cris', { acepto: false });
-    const dani = await alumna('Dani', { activa: false });
-    const t = await terminos();
-    const r = await guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t), intro: 'Cambió la política de cancelación.' }, tipo: 'fondo', marca: t.marca }, NOW);
-    expect(r).toMatchObject({ cambio: true, avisadas: 2, texto: { version: '2026-12-08', actualizado: '2026-12-08' } });
-    const guardados = await getLegalTexts(db);
-    expect(guardados.version).toBe('2026-12-08');
-    expect(guardados.privacidad.actualizado).toBe('2026-12-05');
-    expect(guardados.permisoSalud.version).toBe(HEALTH_CONSENT_VERSION);
-    expect((await privacidad()).version).toBe('2026-12-08');
-    const [a] = await avisos(ana);
-    expect(a).toMatchObject({
-      kind: 'textos_cambiaron', title: 'Actualizamos los Términos y condiciones', body: 'Léelos cuando quieras. No tienes que hacer nada.', href: TERMS_URL,
-      dedupeKey: 'textos:terminos:2026-12-08', readAt: null, emailResult: 'no_aplica', pushResult: 'no_aplica',
-    });
-    expect(a.deliveredAt).not.toBeNull();
-    expect(await avisos(bea)).toHaveLength(1);
-    expect(await avisos(cris)).toEqual([]);
-    expect(await avisos(dani)).toEqual([]);
-    // Nada queda para la vuelta de envíos: ni correo ni celular.
-    expect(await db.select().from(studentNotification).where(isNull(studentNotification.deliveredAt))).toEqual([]);
-    // Nada que aceptar: sigue con «¿Cómo te llamas?» completo y su versión de antes.
+    await fondo('terminos', 'Uno.');
+    await fondo('privacidad', 'Dos.', at('2026-12-08', '11:00'));
+    const p = await textosPendientes(db, ana);
+    expect(p.pendientes.map((x) => x.documento)).toEqual(['terminos', 'privacidad']);
+    const cuando = at('2026-12-08', '12:00');
+    expect(await aceptarTextos(db, ana, { version: p.version, documentos: ['terminos', 'privacidad'] }, cuando)).toEqual({ aceptados: ['terminos', 'privacidad'] });
     const [s] = await db.select().from(student).where(eq(student.id, ana));
-    expect(isProfileComplete(s)).toBe(true);
+    expect(s).toMatchObject({ termsVersion: '2026-12-08.2', termsAcceptedAt: cuando });
+    expect((await textosPendientes(db, ana)).pendientes).toEqual([]);
+    // Otra vez (doble toque): nada que aceptar, no falla.
+    expect(await aceptarTextos(db, ana, { version: p.version, documentos: ['terminos', 'privacidad'] }, cuando)).toEqual({ aceptados: [] });
+  });
+
+  it('si mientras lo leía cambió algo más, no se acepta: lo vuelve a leer', async () => {
+    const ana = await alumna('Ana');
+    await fondo('terminos', 'Uno.');
+    const leyo = await textosPendientes(db, ana);
+    await fondo('privacidad', 'Dos.', at('2026-12-08', '11:00'));
+    await expect(aceptarTextos(db, ana, { version: leyo.version, documentos: ['terminos'] }, NOW)).rejects.toThrow(MIENTRAS_LO_LEIAS);
+    // Con la versión nueva pero sin la Privacidad, tampoco: acepta todo lo que ve.
+    await expect(aceptarTextos(db, ana, { version: '2026-12-08.2', documentos: ['terminos'] }, NOW)).rejects.toThrow(MIENTRAS_LO_LEIAS);
+    const [s] = await db.select().from(student).where(eq(student.id, ana));
     expect(s.termsVersion).toBe(TERMS_VERSION);
-    expect(await bitacora()).toEqual(['Cambió de fondo los Términos y condiciones (versión 2026-12-08) · se avisó a 2 alumnas']);
   });
 
-  it('un aviso por alumna y por versión: el mismo día no se repite; la Privacidad avisa aparte; otro día, otro aviso', async () => {
+  it('lo que llega mal no se guarda', async () => {
     const ana = await alumna('Ana');
-    const t1 = await terminos();
-    await guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t1), intro: 'Uno.' }, tipo: 'fondo', marca: t1.marca }, NOW);
-    const t2 = await terminos();
-    const r2 = await guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t2), intro: 'Dos.' }, tipo: 'fondo', marca: t2.marca }, at('2026-12-08', '18:00'));
-    expect(r2).toMatchObject({ cambio: true, avisadas: 0, texto: { intro: 'Dos.', version: '2026-12-08' } });
-    expect(await avisos(ana)).toHaveLength(1);
-    const p = await privacidad();
-    const rp = await guardarTexto(db, g, { documento: 'privacidad', contenido: { ...contenido(p), intro: 'Privacidad nueva.' }, tipo: 'fondo', marca: p.marca }, at('2026-12-08', '19:00'));
-    expect(rp.avisadas).toBe(1);
-    expect((await avisos(ana)).map((n) => [n.title, n.href])).toEqual([
-      ['Actualizamos los Términos y condiciones', TERMS_URL],
-      ['Actualizamos el Aviso de privacidad', PRIVACY_URL],
-    ]);
-    const t3 = await terminos();
-    const r3 = await guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t3), intro: 'Tres.' }, tipo: 'fondo', marca: t3.marca }, at('2026-12-09', '10:00'));
-    expect(r3).toMatchObject({ avisadas: 1, texto: { version: '2026-12-09' } });
-    expect((await avisos(ana)).map((n) => n.dedupeKey)).toEqual(['textos:terminos:2026-12-08', 'textos:privacidad:2026-12-08', 'textos:terminos:2026-12-09']);
-  });
-
-  it('el permiso de salud: sube solo su versión y avisa a quien lo dio y no lo retiró; su permiso sigue valiendo', async () => {
-    const ana = await alumna('Ana');
-    const bea = await alumna('Bea', { salud: 'dio' });
-    const eli = await alumna('Eli', { salud: 'retiro' });
-    const p = await permiso();
-    const r = await guardarTexto(db, g, { documento: 'permisoSalud', contenido: { texto: 'Acepto que LÜMA guarde mis datos de salud.' }, tipo: 'fondo', marca: p.marca }, NOW);
-    expect(r).toMatchObject({ avisadas: 1, texto: { version: '2026-12-08' } });
-    const guardados = await getLegalTexts(db);
-    expect(guardados.permisoSalud.version).toBe('2026-12-08');
-    expect(guardados.version).toBe(TERMS_VERSION);
-    expect(await avisos(ana)).toEqual([]);
-    expect(await avisos(eli)).toEqual([]);
-    expect(await avisos(bea)).toMatchObject([
-      { title: 'Actualizamos el permiso de tus datos de salud', body: 'Léelo en Tu salud cuando quieras. No tienes que hacer nada.', href: '/cuenta/salud', dedupeKey: 'textos:permisoSalud:2026-12-08' },
-    ]);
-    const [h] = await db.select().from(studentHealth).where(eq(studentHealth.studentId, bea));
-    expect(h).toMatchObject({ consentAt: ANTES, consentVersion: HEALTH_CONSENT_VERSION, consentWithdrawnAt: null });
-  });
-});
-
-describe('dos personas a la vez y lo que no se guarda', () => {
-  it('la marca: con la de antes choca y trae lo nuevo; otro documento no choca; el mismo texto no escribe', async () => {
-    const t = await terminos();
-    const p = await privacidad();
-    await guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t), intro: 'Primera.' }, tipo: 'correccion', marca: t.marca }, NOW);
-    await expect(guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t), intro: 'Segunda.' }, tipo: 'correccion', marca: t.marca }, NOW)).rejects.toMatchObject({
-      code: 'conflict', message: MIENTRAS_LO_VEIAS, actual: { documento: 'terminos', intro: 'Primera.' },
-    });
-    // La Privacidad, con lo que se leyó antes: es otra pieza.
-    await guardarTexto(db, g, { documento: 'privacidad', contenido: { ...contenido(p), intro: 'Otra.' }, tipo: 'correccion', marca: p.marca }, NOW);
-    const [antes] = await db.select().from(setting).where(eq(setting.key, LEGAL_TEXTS_KEY));
-    const t2 = await terminos();
-    // El mismo texto como corrección no escribe nada.
-    const igual = await guardarTexto(db, g, { documento: 'terminos', contenido: contenido(t2), tipo: 'correccion', marca: t2.marca }, NOW);
-    expect(igual).toMatchObject({ cambio: false, avisadas: 0 });
-    const [despues] = await db.select().from(setting).where(eq(setting.key, LEGAL_TEXTS_KEY));
-    expect(despues.version).toBe(antes.version);
-    expect(await bitacora()).toEqual(['Corrigió los Términos y condiciones', 'Corrigió el Aviso de privacidad']);
-    // El mismo texto «de fondo» (se guardó como corrección y era de fondo; revisión P3-M3): sube la versión una vez; otra vez el
-    // mismo día, nada.
-    expect(await guardarTexto(db, g, { documento: 'terminos', contenido: contenido(t2), tipo: 'fondo', marca: t2.marca }, NOW)).toMatchObject({ cambio: true });
-    const t3 = await terminos();
-    expect(await guardarTexto(db, g, { documento: 'terminos', contenido: contenido(t3), tipo: 'fondo', marca: t3.marca }, NOW)).toMatchObject({ cambio: false, avisadas: 0 });
-    expect(await bitacora()).toEqual([
-      'Corrigió los Términos y condiciones',
-      'Corrigió el Aviso de privacidad',
-      expect.stringMatching(/^Cambió de fondo los Términos y condiciones \(versión /),
-    ]);
-  });
-
-  it('lo vacío, lo muy largo y lo que no es un documento no se guarda, con su mensaje', async () => {
-    const t = await terminos();
-    const c = contenido(t);
-    const guardar = (cuerpo: unknown, documento: string = 'terminos', tipo: string = 'correccion') =>
-      guardarTexto(db, g, { documento, contenido: cuerpo, tipo, marca: t.marca } as never, NOW);
-    await expect(guardar({ ...c, intro: '   ' })).rejects.toMatchObject({ message: 'Escribe la introducción.', field: 'contenido.intro' });
-    await expect(guardar({ ...c, secciones: [] })).rejects.toThrow('Lleva al menos una sección.');
-    await expect(guardar({ ...c, secciones: [{ titulo: '', bloques: c.secciones[0].bloques }] })).rejects.toThrow('Cada sección lleva su título.');
-    await expect(guardar({ ...c, secciones: [{ titulo: 'Una', bloques: [] }] })).rejects.toThrow('Cada sección lleva al menos un párrafo o una lista.');
-    await expect(guardar({ ...c, secciones: [{ titulo: 'Una', bloques: [{ tipo: 'parrafo', texto: '' }] }] })).rejects.toThrow('Hay un párrafo vacío.');
-    await expect(guardar({ ...c, secciones: [{ titulo: 'Una', bloques: [{ tipo: 'lista', items: ['', 'b'] }] }] })).rejects.toThrow('Hay un punto de la lista vacío.');
-    await expect(guardar({ ...c, intro: 'x'.repeat(2001) })).rejects.toThrow('Es muy largo: van hasta 2000 letras.');
-    await expect(guardar({ ...c, intro: 'con\u0000nulo' })).rejects.toThrow('Revisa los datos.');
-    await expect(guardar({ texto: '' }, 'permisoSalud')).rejects.toMatchObject({ message: 'Escribe el texto del permiso.', field: 'contenido.texto' });
-    await expect(guardar({ texto: 'x'.repeat(601) }, 'permisoSalud')).rejects.toThrow('Es muy largo: van hasta 600 letras.');
-    await expect(guardar(c, 'otro')).rejects.toThrow('Revisa los datos.');
-    await expect(guardar(c, 'terminos', 'quizas')).rejects.toThrow('Revisa los datos.');
-    expect(await db.select().from(setting).where(eq(setting.key, LEGAL_TEXTS_KEY))).toEqual([]);
-  });
-
-  it('Recepción y la coach no guardan', async () => {
-    const t = await terminos();
-    for (const rol of ['recepcion', 'coach'] as const) {
-      await expect(guardarTexto(db, await makeEquipo(db, rol), { documento: 'terminos', contenido: contenido(t), tipo: 'fondo', marca: t.marca }, NOW)).rejects.toThrow(SIN_PERMISO);
+    await fondo('terminos', 'Uno.');
+    for (const raw of [{ version: '', documentos: ['terminos'] }, { version: '2026-12-08', documentos: [] }, { version: '2026-12-08', documentos: ['permisoSalud'] }]) {
+      await expect(aceptarTextos(db, ana, raw as never, NOW)).rejects.toThrow('Revisa los datos.');
     }
-    expect(await avisos()).toEqual([]);
-  });
-
-  it('la bitácora habla en tercera persona', async () => {
-    await alumna('Ana');
-    const t = await terminos();
-    await guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t), intro: 'Nueva.' }, tipo: 'fondo', marca: t.marca }, NOW);
-    for (const s of await bitacora()) expect(s).not.toMatch(A_LA_ALUMNA);
-    expect(await bitacora()).toEqual(['Cambió de fondo los Términos y condiciones (versión 2026-12-08) · se avisó a 1 alumna']);
   });
 });
 ```
 
-En `tests/avisos-canales.test.ts`, en el `it.each` de canales, después del renglón de `meta`:
-
-```ts
-    ['textos_cambiaron', 'no_aplica', 'no_aplica', false],
-```
-
-y en «la tabla trae todos los tipos de aviso», `'textos_cambiaron'` en el arreglo (con `lugar_cambiado`, que sumó la tarea 14 de la rama 1):
-
-```ts
-    expect(Object.keys(CHANNELS).sort()).toEqual(
-      ['clase_cancelada', 'clase_movida', 'coach_cambiada', 'espera_movida', 'lugar_cambiado', 'lugar_liberado', 'lugar_para_todas', 'meta', 'paquete_vence', 'pausa_aceptada', 'pausa_no_aceptada', 'pocas_clases', 'recordatorio', 'reserva_cambiada', 'reserva_cancelada', 'reserva_hecha', 'textos_cambiaron', 'tiempo_acabado'].sort(),
-    );
-```
-
-En `tests/avisos-bandeja-vista.test.ts`, junto a los demás `iconoDe`:
-
-```ts
-    // «Actualizamos los Términos…»: la campana, hasta que tenga dibujo propio.
-    expect(iconoDe('textos_cambiaron')).toBe('campana');
-```
+  Y en `tests/alumna-session.test.ts`, después de «mientras le falte un paso de la primera vez…», un caso igual a ese pero con la alumna completa y un cambio de fondo guardado en el ajuste (`db.update(setting).set({ value: { ...DEFAULT_LEGAL_TEXTS, version: '2026-12-08', fondos: [{ documento: 'terminos', version: '2026-12-08', desde: '2026-12-08', cambiaron: ['Introducción'] }] } })`, o el `insert` si aún no hay fila): `requireAlumna()` redirige a `/textos` (con el mismo `expectRedirect`).
 
 - [ ] **Paso 2: Correrlas y ver que fallan**
 
-Run: `P test tests/equipo-textos.test.ts tests/avisos-canales.test.ts tests/avisos-bandeja-vista.test.ts`
-Expected: FAIL (`@/lib/equipo/textos` no existe; la tabla de canales no trae `textos_cambiaron`). La del ícono pasa ya, porque la campana es la de por omisión: se deja escrita para que no cambie sin querer.
+Run: `P test tests/legal-fondos.test.ts tests/equipo-textos.test.ts tests/alumna-textos-pendientes.test.ts tests/alumna-session.test.ts`
+Expected: FAIL (`fondos.ts` y `textos-pendientes.ts` no existen; `guardarTexto` aún avisa en la campana).
 
-- [ ] **Paso 3a: `textosDe` en `src/lib/legal/texts.ts`**
-
-`getLegalTexts` se parte en dos, con el mismo comportamiento y el mismo `console.error`:
+- [ ] **Paso 3a: `src/lib/legal/fondos.ts`** (nuevo)
 
 ```ts
-/** Lo guardado en `textosLegales`, ya leído. Si no pasa el esquema, valen los de arranque (una copia). */
-export function textosDe(value: unknown): LegalTexts {
-  const parsed = legalTextsSchema.safeParse(value);
-  if (parsed.success) return parsed.data;
-  // Solo dónde falla, no el texto.
-  console.error('[textos legales] lo guardado no pasa su esquema; se usan los de arranque', parsed.error.issues.map((i) => i.path.join('.')));
-  return structuredClone(DEFAULT_LEGAL_TEXTS);
+import { z } from 'zod';
+import { marcaDe } from '@/lib/ajustes/marca';
+import type { LegalDocument } from './texts';
+
+/*
+ * Los cambios de fondo de Términos y Privacidad (bloque 6, D-50): cuál fue, desde cuándo vale y qué partes cambiaron.
+ * La alumna los acepta al entrar (`src/lib/alumna/textos-pendientes.ts`). Funciones puras.
+ */
+
+export const fondoSchema = z.object({
+  documento: z.enum(['terminos', 'privacidad']),
+  /** La versión compartida de Términos y Privacidad que dejó este cambio. */
+  version: z.string().min(1).max(40),
+  /** Desde cuándo vale (día de Cancún): «Vale desde el 8 de diciembre». */
+  desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  /** Los títulos de las partes que cambiaron («Introducción» si fue la introducción). */
+  cambiaron: z.array(z.string().max(120)).max(31),
+});
+export type Fondo = z.output<typeof fondoSchema>;
+
+/** Cuántos cambios de fondo se guardan: al pasar, se quitan los más viejos. */
+export const MAX_FONDOS = 100;
+export const INTRODUCCION = 'Introducción';
+
+type Contenido = Pick<LegalDocument, 'intro' | 'secciones'>;
+
+/**
+ * Las partes que cambiaron de `base` a `nuevo`: «Introducción» si cambió; las secciones nuevas o con otro contenido, en
+ * el orden de `nuevo` (por su título); y al final las de `base` que ya no están.
+ */
+export function partesQueCambiaron(base: Contenido, nuevo: Contenido): string[] {
+  const antes = new Map(base.secciones.map((s) => [s.titulo, marcaDe(s.bloques)]));
+  const ahora = new Set(nuevo.secciones.map((s) => s.titulo));
+  const partes = base.intro === nuevo.intro ? [] : [INTRODUCCION];
+  for (const s of nuevo.secciones) if (antes.get(s.titulo) !== marcaDe(s.bloques)) partes.push(s.titulo);
+  for (const s of base.secciones) if (!ahora.has(s.titulo)) partes.push(s.titulo);
+  return [...new Set(partes)];
 }
 
-/** Los vigentes. Sin fila, o con una que no pasa el esquema, valen los de arranque (una copia). */
-export async function getLegalTexts(db: DbOrTx): Promise<LegalTexts> {
-  const [row] = await db.select({ value: setting.value }).from(setting).where(eq(setting.key, LEGAL_TEXTS_KEY));
-  if (!row) return structuredClone(DEFAULT_LEGAL_TEXTS);
-  return textosDe(row.value);
+/** La versión de un cambio de fondo: el día de Cancún; si ya hubo uno ese día, `hoy.2`, `hoy.3`… (cada uno se acepta). */
+export function siguienteVersion(actual: string, hoy: string): string {
+  if (actual === hoy) return `${hoy}.2`;
+  if (actual.startsWith(`${hoy}.`)) return `${hoy}.${Number(actual.slice(hoy.length + 1)) + 1}`;
+  return hoy;
+}
+
+/**
+ * Los cambios de fondo que vinieron después de la versión que aceptó (`aceptada`). Con la vigente, ninguno; con una que
+ * no está en la lista (la de arranque, o una ya quitada por vieja), todos los que hay.
+ */
+export function fondosTras(fondos: readonly Fondo[], aceptada: string, vigente: string): Fondo[] {
+  if (aceptada === vigente) return [];
+  const i = fondos.findIndex((f) => f.version === aceptada);
+  return fondos.slice(i + 1);
 }
 ```
 
-- [ ] **Paso 3b: el aviso nuevo**
-
-En `src/lib/booking/notices.ts`, el import de arriba suma las ligas:
+- [ ] **Paso 3b: `src/lib/legal/texts.ts`.** De r-pa-7, `textosDe`. Y en `legalTextsSchema`, después de `permisoSalud` (con `.default`, para que lo guardado antes siga pasando el esquema):
 
 ```ts
-import { PRIVACY_URL, TERMS_URL } from '@/lib/alumna/legal';
-import { addDays, dayMonth, laHora, studioTime, weekdayOf } from './time';
-```
-
-`NoticeKind` suma, al final de la unión (después de lo que haya sumado la rama 1):
-
-```ts
-  | 'textos_cambiaron';
-```
-
-y `notices` suma, después de `meta`:
-
-```ts
+  /** Los cambios de fondo de Términos y Privacidad, del más viejo al más nuevo (bloque 6). Hasta `MAX_FONDOS`. */
+  fondos: z.array(fondoSchema).max(MAX_FONDOS).default([]),
   /**
-   * Un cambio de fondo en un texto legal (Ajustes › Textos legales, plan de la 2b, rama 2, decisión 6). Solo la campana:
-   * no tiene que aceptar nada. Uno por documento y versión.
+   * El contenido de cada documento en su último cambio de fondo (o antes de su primer guardado): contra esto se cuentan
+   * las partes que cambiaron. No sale de Ajustes ni de la web.
    */
-  textosCambiaron: (documento: 'terminos' | 'privacidad' | 'permisoSalud', version: string): Notice => ({
+  bases: z
+    .object({ terminos: legalDocumentSchema.pick({ intro: true, secciones: true }).optional(), privacidad: legalDocumentSchema.pick({ intro: true, secciones: true }).optional() })
+    .default({}),
+```
+
+con `import { MAX_FONDOS, fondoSchema } from './fondos';`. (`fondos.ts` importa de `texts.ts` solo un tipo: no hay ciclo al correr.) `tests/legal-texts.test.ts` sigue en verde: los de arranque salen con `fondos: []` y `bases: {}`, y lo compara con `DEFAULT_LEGAL_TEXTS`, que ya los trae.
+
+- [ ] **Paso 3c: el aviso, solo del permiso de salud.** En `src/lib/booking/notices.ts`, `textos_cambiaron` en `NoticeKind` (de r-pa-7) y `textosCambiaron` queda:
+
+```ts
+  /** Cambió de fondo el permiso de salud (Ajustes › Textos legales). Solo en la campana; no tiene que aceptar nada. */
+  textosCambiaron: (version: string): Notice => ({
     kind: 'textos_cambiaron',
-    title:
-      documento === 'terminos'
-        ? 'Actualizamos los Términos y condiciones'
-        : documento === 'privacidad'
-          ? 'Actualizamos el Aviso de privacidad'
-          : 'Actualizamos el permiso de tus datos de salud',
-    body:
-      documento === 'terminos'
-        ? 'Léelos cuando quieras. No tienes que hacer nada.'
-        : documento === 'privacidad'
-          ? 'Léelo cuando quieras. No tienes que hacer nada.'
-          : 'Léelo en Tu salud cuando quieras. No tienes que hacer nada.',
-    href: documento === 'terminos' ? TERMS_URL : documento === 'privacidad' ? PRIVACY_URL : '/cuenta/salud',
-    dedupeKey: `textos:${documento}:${version}`,
+    title: 'Actualizamos el permiso de tus datos de salud',
+    body: 'Léelo en Tu salud cuando quieras. No tienes que hacer nada.',
+    href: '/cuenta/salud',
+    dedupeKey: `textos:permisoSalud:${version}`,
   }),
 ```
 
-En `src/lib/avisos/canales.ts`, en `CHANNELS`, después de `meta`:
+Términos y Privacidad ya no tienen aviso: lo suyo es la pantalla de aceptar. `canales.ts` y `bandeja-vista.ts`, como en r-pa-7.
+
+- [ ] **Paso 3d: `src/lib/equipo/textos.ts`.** El de r-pa-7, con estos cambios:
+  - el comentario de arriba: «…«Es un cambio de fondo» además sube la versión. En Términos y Privacidad guarda qué partes cambiaron y desde cuándo, y la alumna lo acepta al entrar (bloque 6, `src/lib/alumna/textos-pendientes.ts`); en el permiso de salud, deja `textos_cambiaron` en la campana de quien lo dio. Leer y guardar piden `textos.editar`.»;
+  - import `import { INTRODUCCION, MAX_FONDOS, partesQueCambiaron, siguienteVersion } from '@/lib/legal/fondos';` (`INTRODUCCION` solo si se usa);
+  - `TextoGuardado.avisadas`: «A cuántas alumnas les llegó el aviso en la campana (solo un cambio de fondo del permiso de salud; 0 si ya lo tenían de hoy). Términos y Privacidad: siempre 0.»;
+  - `avisarEnLaCampana(tx, version, now)` queda solo para el permiso de salud: `const n = notices.textosCambiaron(version);` y `quienes` es siempre el `exists (… student_health …)`;
+  - en `guardarTexto`, desde `const hoy` hasta antes de `const ok` queda:
 
 ```ts
-  // Solo la campana: entra ya entregado (src/lib/equipo/textos.ts).
-  textos_cambiaron: { email: 'no', app: false, type: null },
-```
-
-En `src/lib/avisos/bandeja-vista.ts`, en `ICONOS`, después de `meta`:
-
-```ts
-  // La campana, hasta que tenga dibujo propio.
-  textos_cambiaron: 'campana',
-```
-
-- [ ] **Paso 3c: `src/lib/equipo/textos.ts`**
-
-```ts
-// src/lib/equipo/textos.ts
-import { eq, sql } from 'drizzle-orm';
-import { z } from 'zod';
-import type { Db, DbOrTx, Tx } from '@/db';
-import { setting } from '@/db/schema';
-import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
-import { logAudit } from '@/lib/audit';
-import { inBookingTx } from '@/lib/booking/core';
-import { notices } from '@/lib/booking/notices';
-import { studioDate } from '@/lib/booking/time';
-import { UserFacingError } from '@/lib/errors';
-import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY, getLegalTexts, legalDocumentSchema, legalTextsSchema, textosDe, type LegalDocument, type LegalTexts } from '@/lib/legal/texts';
-import { puede, type Equipo } from './acceso';
-
-/*
- * Ajustes › Textos legales (dibujo del bloque 3, p11 y p12; plan de la 2b, rama 2, decisión 6). Se guarda por documento
- * con su marca (la de su contenido). «Solo corregí algo» cambia el texto y su fecha; «Es un cambio de fondo» además sube
- * la versión (el día de Cancún) y deja `textos_cambiaron` en la campana de quien ya lo había dado. La alumna no tiene
- * que aceptar nada (regla 9). Leer y guardar piden `textos.editar`.
- */
-
-export const DOCUMENTOS = ['terminos', 'privacidad', 'permisoSalud'] as const;
-export type Documento = (typeof DOCUMENTOS)[number];
-export const TITULO_DOCUMENTO: Readonly<Record<Documento, string>> = { terminos: 'Términos y condiciones', privacidad: 'Aviso de privacidad', permisoSalud: 'Permiso de salud' };
-const CON_ARTICULO: Readonly<Record<Documento, string>> = { terminos: 'los Términos y condiciones', privacidad: 'el Aviso de privacidad', permisoSalud: 'el permiso de salud' };
-const REVISA = 'Revisa los datos.';
-
-export type TextoAjuste =
-  | { documento: 'terminos' | 'privacidad'; titulo: string; version: string; actualizado: string; intro: string; secciones: LegalDocument['secciones']; marca: string }
-  | { documento: 'permisoSalud'; titulo: string; version: string; texto: string; marca: string };
-export type LecturaTextos = { documentos: TextoAjuste[] };
-export type TextoGuardado = {
-  texto: TextoAjuste;
-  /** false: llegó el mismo texto que ya tenía; no se escribió nada. */
-  cambio: boolean;
-  /** A cuántas alumnas les llegó el aviso (solo un cambio de fondo; 0 si ya lo tenían de hoy). */
-  avisadas: number;
-};
-
-/** Lo que cuenta la marca y lo que compara «¿cambió algo?»: el contenido, sin fecha ni versión. */
-const contenidoDe = (t: LegalTexts, d: Documento) => (d === 'permisoSalud' ? { texto: t.permisoSalud.texto } : { intro: t[d].intro, secciones: t[d].secciones });
-
-function ajusteDe(t: LegalTexts, d: Documento): TextoAjuste {
-  const marca = marcaDe(contenidoDe(t, d));
-  if (d === 'permisoSalud') return { documento: d, titulo: TITULO_DOCUMENTO[d], version: t.permisoSalud.version, texto: t.permisoSalud.texto, marca };
-  return { documento: d, titulo: TITULO_DOCUMENTO[d], version: t.version, actualizado: t[d].actualizado, intro: t[d].intro, secciones: t[d].secciones, marca };
-}
-
-export async function leerTextos(db: DbOrTx, e: Equipo): Promise<LecturaTextos> {
-  puede(e, 'textos.editar');
-  const t = await getLegalTexts(db);
-  return { documentos: DOCUMENTOS.map((d) => ajusteDe(t, d)) };
-}
-
-const comun = { tipo: z.enum(['correccion', 'fondo']), marca: z.string().min(1).max(200) };
-const documentoSinFecha = legalDocumentSchema.omit({ actualizado: true });
-export const guardarTextoSchema = z.discriminatedUnion('documento', [
-  z.object({ documento: z.literal('terminos'), contenido: documentoSinFecha, ...comun }),
-  z.object({ documento: z.literal('privacidad'), contenido: documentoSinFecha, ...comun }),
-  z.object({ documento: z.literal('permisoSalud'), contenido: legalTextsSchema.shape.permisoSalud.pick({ texto: true }), ...comun }),
-]);
-export type GuardarTexto = z.input<typeof guardarTextoSchema>;
-
-/** Los esquemas de `texts.ts` no traen mensajes: aquí, el de la hoja según dónde falla. */
-function mensajeDe(p: z.core.$ZodIssue): string {
-  const camino = p.path.map(String);
-  const ultimo = camino.at(-1);
-  if (p.code === 'too_small' && p.origin === 'string') {
-    if (ultimo === 'intro') return 'Escribe la introducción.';
-    if (ultimo === 'titulo') return 'Cada sección lleva su título.';
-    if (camino.includes('items')) return 'Hay un punto de la lista vacío.';
-    if (camino.join('.') === 'contenido.texto') return 'Escribe el texto del permiso.';
-    if (ultimo === 'texto') return 'Hay un párrafo vacío.';
-  }
-  if (p.code === 'too_big' && p.origin === 'string') return `Es muy largo: van hasta ${p.maximum} letras.`;
-  if (p.code === 'too_small' && p.origin === 'array') {
-    if (ultimo === 'secciones') return 'Lleva al menos una sección.';
-    if (ultimo === 'bloques') return 'Cada sección lleva al menos un párrafo o una lista.';
-    if (ultimo === 'items') return 'Cada lista lleva al menos un punto.';
-  }
-  if (p.code === 'too_big' && p.origin === 'array') {
-    if (ultimo === 'secciones') return 'Van hasta 30 secciones.';
-    if (ultimo === 'bloques') return 'Una sección lleva hasta 20 párrafos o listas.';
-    if (ultimo === 'items') return 'Una lista lleva hasta 30 puntos.';
-  }
-  return REVISA;
-}
-
-/** Postgres no guarda el carácter nulo en un jsonb: saldría «Algo salió mal» en vez de «Revisa los datos.». */
-const tieneNulo = (v: unknown): boolean =>
-  typeof v === 'string' ? v.includes('\u0000') : Array.isArray(v) ? v.some(tieneNulo) : v !== null && typeof v === 'object' ? Object.values(v).some(tieneNulo) : false;
-
-function entrada(raw: unknown): z.output<typeof guardarTextoSchema> {
-  const r = guardarTextoSchema.safeParse(raw);
-  if (!r.success) {
-    const p = r.error.issues[0];
-    throw new UserFacingError(p ? mensajeDe(p) : REVISA, p && p.path.length ? p.path.map(String).join('.') : undefined);
-  }
-  if (tieneNulo(r.data.contenido)) throw new UserFacingError(REVISA, 'contenido');
-  return r.data;
-}
-
-/**
- * El aviso en la campana, a todas las que ya lo habían dado, en una sola consulta: Términos y Privacidad, a las activas
- * con los términos aceptados; el permiso de salud, a las activas con el permiso dado y sin retirar. Entra ya entregado
- * (sin correo ni celular): la vuelta de envíos no lo toca. Devuelve a cuántas les llegó (0 si ya lo tenían).
- */
-async function avisarEnLaCampana(tx: Tx, documento: Documento, version: string, now: Date): Promise<number> {
-  const n = notices.textosCambiaron(documento, version);
-  const quienes =
-    documento === 'permisoSalud'
-      ? sql`exists (select 1 from student_health h where h.student_id = s.id and h.consent_at is not null and h.consent_withdrawn_at is null)`
-      : sql`s.terms_accepted_at is not null`;
-  const hora = now.toISOString();
-  const r = await tx.execute(sql`
-    insert into student_notification (student_id, kind, title, body, href, dedupe_key, created_at, delivered_at, email_result, push_result)
-    select s.id, ${n.kind}::text, ${n.title}::text, ${n.body}::text, ${n.href}::text, ${n.dedupeKey}::text, ${hora}::timestamptz, ${hora}::timestamptz, 'no_aplica', 'no_aplica'
-    from student s
-    where s.active and ${quienes}
-    on conflict (student_id, dedupe_key) do nothing
-    returning student_id`);
-  return r.rows.length;
-}
-
-/**
- * Guarda un documento. `correccion`: el texto y su fecha. `fondo`: además la versión (el día de Cancún; Términos y
- * Privacidad comparten la suya) y el aviso en la campana. El mismo contenido que ya tenía no escribe nada, salvo «de
- * fondo» con una versión que no es de hoy: se guardó como corrección y era de fondo (revisión P3-M3), y así se puede
- * subir la versión y avisar sin tocar el texto.
- */
-export async function guardarTexto(db: Db, e: Equipo, raw: GuardarTexto, now: Date): Promise<TextoGuardado> {
-  puede(e, 'textos.editar');
-  const d = entrada(raw);
-  return inBookingTx(db, async (tx) => {
-    await tx.insert(setting).values({ key: LEGAL_TEXTS_KEY, value: DEFAULT_LEGAL_TEXTS }).onConflictDoNothing({ target: setting.key });
-    const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, LEGAL_TEXTS_KEY)).for('update');
-    const antes = textosDe(row.value);
-    const marcaAntes = marcaDe(contenidoDe(antes, d.documento));
-    if (marcaAntes !== d.marca) throw new CambioMientrasError(ajusteDe(antes, d.documento));
     const hoy = studioDate(now);
     const fondo = d.tipo === 'fondo';
-    const versionAntes = d.documento === 'permisoSalud' ? antes.permisoSalud.version : antes.version;
-    if (marcaAntes === marcaDe(d.contenido) && (!fondo || versionAntes === hoy)) return { texto: ajusteDe(antes, d.documento), cambio: false, avisadas: 0 };
+    // «El mismo texto de fondo» sube la versión una vez (revisión P3-M3): si el último cambio de fondo de este documento ya
+    // es de hoy, no escribe nada.
+    const fondoDeHoy =
+      d.documento === 'permisoSalud' ? antes.permisoSalud.version === hoy : antes.fondos.findLast((f) => f.documento === d.documento)?.desde === hoy;
+    if (marcaAntes === marcaDe(d.contenido) && (!fondo || fondoDeHoy)) return { texto: ajusteDe(antes, d.documento), cambio: false, avisadas: 0 };
     const despues: LegalTexts = structuredClone(antes);
+    let partes: string[] = [];
     if (d.documento === 'permisoSalud') {
       despues.permisoSalud = { version: fondo ? hoy : antes.permisoSalud.version, texto: d.contenido.texto };
     } else {
+      // La base de las partes: lo que tenía en su último cambio de fondo; la primera vez que se guarda, lo de antes.
+      const base = antes.bases[d.documento] ?? { intro: antes[d.documento].intro, secciones: antes[d.documento].secciones };
       despues[d.documento] = { actualizado: hoy, ...d.contenido };
-      if (fondo) despues.version = hoy;
+      despues.bases[d.documento] = base;
+      if (fondo) {
+        partes = partesQueCambiaron(base, d.contenido);
+        despues.version = siguienteVersion(antes.version, hoy);
+        despues.fondos = [...antes.fondos, { documento: d.documento, version: despues.version, desde: hoy, cambiaron: partes }].slice(-MAX_FONDOS);
+        despues.bases[d.documento] = { intro: d.contenido.intro, secciones: d.contenido.secciones };
+      }
     }
-    const ok = legalTextsSchema.safeParse(despues);
-    if (!ok.success) throw new UserFacingError(REVISA);
-    await tx
-      .update(setting)
-      .set({ value: ok.data, version: sql`${setting.version} + 1`, updatedBy: e.id, updatedAt: now })
-      .where(eq(setting.key, LEGAL_TEXTS_KEY));
+```
+
+  - después del `update`, el aviso y la bitácora:
+
+```ts
     const version = d.documento === 'permisoSalud' ? ok.data.permisoSalud.version : ok.data.version;
-    const avisadas = fondo ? await avisarEnLaCampana(tx, d.documento, version, now) : 0;
-    await logAudit(tx, {
-      actorId: e.id,
-      action: fondo ? 'textos.fondo' : 'textos.corregir',
-      entity: 'textos',
-      entityId: d.documento,
-      summary: fondo
+    const avisadas = fondo && d.documento === 'permisoSalud' ? await avisarEnLaCampana(tx, version, now) : 0;
+    const resumen = !fondo
+      ? `Corrigió ${CON_ARTICULO[d.documento]}`
+      : d.documento === 'permisoSalud'
         ? `Cambió de fondo ${CON_ARTICULO[d.documento]} (versión ${version})${avisadas > 0 ? ` · se avisó a ${avisadas} ${avisadas === 1 ? 'alumna' : 'alumnas'}` : ''}`
-        : `Corrigió ${CON_ARTICULO[d.documento]}`,
-    });
+        : `Cambió de fondo ${CON_ARTICULO[d.documento]} (versión ${version})${partes.length ? `: ${partes.join(', ')}` : ''}. Las alumnas lo aceptan al entrar.`;
+    await logAudit(tx, { actorId: e.id, action: fondo ? 'textos.fondo' : 'textos.corregir', entity: 'textos', entityId: d.documento, summary: resumen.slice(0, 500) });
     return { texto: ajusteDe(ok.data, d.documento), cambio: true, avisadas };
+```
+
+  (`findLast` está en Node 22. Si `tsc` no lo conoce por el `lib` del `tsconfig`, `[...antes.fondos].reverse().find(…)`.)
+
+- [ ] **Paso 3e: `src/lib/alumna/textos-pendientes.ts`** (nuevo)
+
+```ts
+import { eq, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Db, DbOrTx } from '@/db';
+import { setting, student } from '@/db/schema';
+import { inBookingTx } from '@/lib/booking/core';
+import { UserFacingError } from '@/lib/errors';
+import { fondosTras } from '@/lib/legal/fondos';
+import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY, getLegalTexts, textosDe, type LegalDocument, type LegalTexts } from '@/lib/legal/texts';
+
+/*
+ * Lo que la alumna tiene que aceptar cuando Términos o Privacidad cambiaron de fondo (bloque 6, pantalla `textos6`; spec
+ * del panel, sección 11). Mientras tenga algo pendiente, la app solo le enseña esa pantalla (`TEXTOS_PATH`): «Acepto» o
+ * «Acepto los dos»; «Ahora no» cierra su sesión y sus clases reservadas siguen en pie. Aceptar guarda la versión vigente
+ * y cuándo (`student.terms_version`, `terms_accepted_at`). Quien aún no acepta nada (le falta «¿Cómo te llamas?») no
+ * tiene pendientes: Tus datos se los pide.
+ */
+
+export const TEXTOS_PATH = '/textos';
+export const MIENTRAS_LO_LEIAS = 'Mientras lo leías cambiamos algo más. Vuelve a leerlo.';
+const TITULO = { terminos: 'Términos y condiciones', privacidad: 'Aviso de privacidad' } as const;
+
+export type TextoPendiente = {
+  documento: 'terminos' | 'privacidad';
+  titulo: string;
+  /** Desde cuándo vale (su último cambio de fondo): «Vale desde el 8 de diciembre». */
+  desde: string;
+  /** Los nombres de las partes que cambiaron (de todos sus cambios de fondo pendientes, sin repetir). */
+  partes: string[];
+  /** El texto completo de hoy, para leerlo ahí mismo. */
+  texto: LegalDocument;
+};
+export type Pendientes = { version: string; pendientes: TextoPendiente[] };
+
+function pendientesDe(t: LegalTexts, aceptada: string | null): TextoPendiente[] {
+  if (aceptada === null) return [];
+  const tras = fondosTras(t.fondos, aceptada, t.version);
+  return (['terminos', 'privacidad'] as const).flatMap((documento) => {
+    const suyos = tras.filter((f) => f.documento === documento);
+    if (suyos.length === 0) return [];
+    return [{ documento, titulo: TITULO[documento], desde: suyos.at(-1)!.desde, partes: [...new Set(suyos.flatMap((f) => f.cambiaron))], texto: t[documento] }];
+  });
+}
+
+/** Para cada carga de la app: si la versión que aceptó no es la vigente, mira si hay algo que aceptar. */
+export async function hayTextosPendientes(db: DbOrTx, aceptada: string | null): Promise<boolean> {
+  if (aceptada === null) return false;
+  const [row] = await db.select({ version: sql<string | null>`${setting.value}->>'version'` }).from(setting).where(eq(setting.key, LEGAL_TEXTS_KEY));
+  if ((row?.version ?? DEFAULT_LEGAL_TEXTS.version) === aceptada) return false;
+  return pendientesDe(await getLegalTexts(db), aceptada).length > 0;
+}
+
+export async function textosPendientes(db: DbOrTx, studentId: string): Promise<Pendientes> {
+  const [s] = await db.select({ aceptoEn: student.termsAcceptedAt, version: student.termsVersion }).from(student).where(eq(student.id, studentId));
+  const t = await getLegalTexts(db);
+  return { version: t.version, pendientes: s?.aceptoEn ? pendientesDe(t, s.version) : [] };
+}
+
+const aceptarSchema = z.object({ version: z.string().min(1).max(40), documentos: z.array(z.enum(['terminos', 'privacidad'])).min(1).max(2) });
+
+/**
+ * «Acepto» o «Acepto los dos». Llega la versión que leyó y qué documentos vio: si mientras tanto cambió algo más, no se
+ * acepta (`MIENTRAS_LO_LEIAS`) y la pantalla vuelve a leer. Sin nada pendiente (doble toque), no hace nada.
+ */
+export async function aceptarTextos(db: Db, studentId: string, raw: unknown, now: Date): Promise<{ aceptados: ('terminos' | 'privacidad')[] }> {
+  const r = aceptarSchema.safeParse(raw);
+  if (!r.success) throw new UserFacingError('Revisa los datos.');
+  return inBookingTx(db, async (tx) => {
+    // Quien guarda un cambio de fondo bloquea la fila (`for update`): aquí se espera a que termine y se lee lo nuevo.
+    const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, LEGAL_TEXTS_KEY)).for('share');
+    const t = row ? textosDe(row.value) : DEFAULT_LEGAL_TEXTS;
+    const [s] = await tx.select({ aceptoEn: student.termsAcceptedAt, version: student.termsVersion }).from(student).where(eq(student.id, studentId)).for('update');
+    const pendientes = s?.aceptoEn ? pendientesDe(t, s.version) : [];
+    if (pendientes.length === 0) return { aceptados: [] };
+    const vio = new Set(r.data.documentos);
+    if (r.data.version !== t.version || pendientes.some((p) => !vio.has(p.documento))) throw new UserFacingError(MIENTRAS_LO_LEIAS);
+    await tx.update(student).set({ termsVersion: t.version, termsAcceptedAt: now }).where(eq(student.id, studentId));
+    return { aceptados: pendientes.map((p) => p.documento) };
   });
 }
 ```
 
-(`marcaDe`, `CambioMientrasError` y `MIENTRAS_LO_VEIAS` son de la tarea 11 de la rama 1; `new CambioMientrasError(actual)` lleva el documento como está ahora. `tx.execute` devuelve `{ rows }` en PGlite y en node-postgres.)
+  (Si `inBookingTx` toma los candados en otro orden que `guardarTexto`, aquí va el mismo: la fila del ajuste y luego la alumna. `guardarTexto` no bloquea alumnas.)
+
+- [ ] **Paso 3f: la app solo enseña la pantalla de aceptar.**
+  - `src/lib/alumna/student.ts`: `Alumna` suma `/** Términos o Privacidad cambiaron de fondo y aún no los acepta (bloque 6): la app solo le enseña \`/textos\`. */ textosPendientes: boolean;` y `loadAlumna` lo llena con `textosPendientes: row.termsAcceptedAt !== null && (await hayTextosPendientes(db, row.termsVersion)),`.
+  - `src/lib/alumna/session.ts`, `requireAlumna`: después del `redirect('/entrar')`, `if (alumna.textosPendientes) redirect(TEXTOS_PATH);`.
+  - `src/app/alumna/(app)/layout.tsx`: después del bloque de `firstTime`:
+
+```ts
+  if (alumna.textosPendientes) {
+    // Cambiaron los Términos o la Privacidad: primero los acepta, y de ahí de regreso a donde iba.
+    const volver = safeReturn((await headers()).get(ALUMNA_PATH_HEADER));
+    redirect(volver === '/' ? TEXTOS_PATH : `${TEXTOS_PATH}?volver=${encodeURIComponent(volver)}`);
+  }
+```
+
+  - `src/lib/alumna/action.ts`: `Options` suma `/** La pantalla de aceptar los textos (leerlos y aceptarlos) corre aunque tenga textos pendientes. */ allowTextosPendientes?: boolean;` y, después de la línea de `profileComplete`: `if (alumna.textosPendientes && !opts.allowTextosPendientes) return { ok: false, message: 'Primero acepta los textos que cambiaron.' };`.
+  - **La página `/textos`** (`src/app/alumna/textos/page.tsx`, fuera de `(app)` como `entrar`, para no dar vueltas con el layout) la hace el plan de las pantallas, con el dibujo `textos6`: lee con `getAlumna` (no `requireAlumna`), y «Ahora no» cierra la sesión con Better Auth desde el cliente. Esta tarea no la hace. Las rutas de la alumna ya pasan a `/alumna/...` solas: `host.ts` no cambia.
 
 - [ ] **Paso 4: Correr las pruebas**
 
-Run: `P test tests/equipo-textos.test.ts tests/avisos-canales.test.ts tests/avisos-bandeja-vista.test.ts tests/legal-texts.test.ts tests/alumna-politicas.test.ts tests/alumna-profile.test.ts`
-Expected: PASS. `legal-texts`, `alumna-politicas` y `alumna-profile` no cambian: `getLegalTexts` hace lo mismo.
+Run: `P test tests/legal-fondos.test.ts tests/equipo-textos.test.ts tests/alumna-textos-pendientes.test.ts tests/alumna-session.test.ts tests/legal-texts.test.ts tests/avisos-canales.test.ts tests/avisos-bandeja-vista.test.ts tests/alumna-profile.test.ts`
+Expected: PASS. Después, `P test` entero: si alguna prueba arma un `Alumna` a mano, suma `textosPendientes: false`.
 
 - [ ] **Paso 5: tsc, lint y commit**
 
 ```bash
 P exec tsc --noEmit; P lint
-git add src/lib/legal/texts.ts src/lib/booking/notices.ts src/lib/avisos/canales.ts src/lib/avisos/bandeja-vista.ts src/lib/equipo/textos.ts tests/equipo-textos.test.ts tests/avisos-canales.test.ts tests/avisos-bandeja-vista.test.ts
-git commit -m "Panel, Ajustes: textos legales por documento con su marca; el cambio de fondo sube la versión y deja un aviso en la campana, sin pedir aceptarlo"
+git add src/lib/legal/texts.ts src/lib/legal/fondos.ts src/lib/booking/notices.ts src/lib/avisos/canales.ts src/lib/avisos/bandeja-vista.ts src/lib/equipo/textos.ts src/lib/alumna/textos-pendientes.ts src/lib/alumna/student.ts src/lib/alumna/session.ts src/lib/alumna/action.ts "src/app/alumna/(app)/layout.tsx" tests/legal-fondos.test.ts tests/equipo-textos.test.ts tests/alumna-textos-pendientes.test.ts tests/alumna-session.test.ts tests/avisos-canales.test.ts tests/avisos-bandeja-vista.test.ts
+git commit -m "Panel: textos legales por documento; un cambio de fondo de Términos o Privacidad guarda qué partes cambiaron y la alumna lo acepta al entrar; el del permiso de salud avisa en la campana (bloque 6)"
 ```
 
 ---
@@ -3888,6 +3842,35 @@ git commit -m "Panel: la web recibe al momento el horario de siempre, los paquet
 ---
 
 ### Tarea 7: Las acciones de Ajustes de venta y de «Regresar a lo de su puesto»
+
+> **Cambio del bloque 6 (2026-12-08).** Depende de la tarea 3 con el bloque 6. Lo de abajo no cambia, salvo dos cosas:
+> - **`guardarTextoAction`:** `avisadas` sigue en la respuesta, pero en Términos y Privacidad ahora siempre es 0 (la hoja dice «Las alumnas lo aceptan al entrar», no «se avisó a N»); las pruebas de esta tarea no lo miran, así que no cambian. La web se reconstruye igual (`toca`).
+> - **Las acciones de la alumna, nuevas.** Archivos: Create `src/app/alumna/_acciones/textos.ts`; Test `tests/alumna-textos-acciones.test.ts` (nuevo). Se suman al `git add` del commit.
+>
+> ```ts
+> 'use server';
+>
+> import { db } from '@/db';
+> import type { ActionResult } from '@/lib/action-result';
+> import { runAlumnaAction } from '@/lib/alumna/action';
+> import { aceptarTextos, textosPendientes, type Pendientes } from '@/lib/alumna/textos-pendientes';
+>
+> /** La pantalla `/textos` (bloque 6, textos6): lo que cambió de fondo y aún no acepta. Corre aunque tenga textos pendientes. */
+> export async function textosPendientesAction(): Promise<ActionResult<Pendientes>> {
+>   return runAlumnaAction((a) => textosPendientes(db, a.id), { allowTextosPendientes: true });
+> }
+>
+> /** «Acepto» o «Acepto los dos»: la versión que leyó y qué documentos vio. */
+> export async function aceptarTextosAction(input: { version: string; documentos: ('terminos' | 'privacidad')[] }): Promise<ActionResult<{ aceptados: ('terminos' | 'privacidad')[] }>> {
+>   return runAlumnaAction((a) => aceptarTextos(db, a.id, input, new Date()), { allowTextosPendientes: true });
+> }
+> ```
+>
+> La prueba sigue el molde de `tests/alumna-avisos-acciones.test.ts`: `vi.mock('server-only', …)`, `vi.mock('@/lib/alumna/session', () => ({ getAlumna: async () => state.alumna }))` con `state.alumna = { id, profileComplete: true, textosPendientes: true }`, `globalThis.__lumaDb = db` y `await import('@/app/alumna/_acciones/textos')`. Casos:
+> 1. Con un cambio de fondo de Términos guardado (con `guardarTexto` y una Gerencia de `makeEquipo`), `textosPendientesAction()` da `{ ok: true, data: { version, pendientes: [{ documento: 'terminos', … }] } }`.
+> 2. `aceptarTextosAction({ version, documentos: ['terminos'] })` da `{ ok: true, data: { aceptados: ['terminos'] } }`, y la alumna queda con `termsVersion` = `version`.
+> 3. Con una versión vieja: `{ ok: false, message: 'Mientras lo leías cambiamos algo más. Vuelve a leerlo.' }`. Con `{ version: '', documentos: [] }`: `{ ok: false, message: 'Revisa los datos.' }`.
+> 4. Otra acción de la alumna con `textosPendientes: true` (por ejemplo `markAllNoticesReadAction` de `_acciones/avisos`) da `{ ok: false, message: 'Primero acepta los textos que cambiaron.' }`, y sin sesión las dos dan lo mismo que las demás acciones de la alumna.
 
 Las acciones solo traducen: sesión → `Equipo` (o `Member`) → servicio → `ActionResult`. Siguen las mismas reglas que `src/app/panel/alumnas/actions.ts`:
 
@@ -5786,6 +5769,24 @@ La última línea no debe dar nada.
 ---
 
 ### Tarea 9: Postgres real y cierre
+
+> **Cambio del bloque 6 (2026-12-08).** Depende de todas (la 3 con el bloque 6). Mismos archivos (`tests/pg/panel-ajustes-venta.pg.test.ts`, la spec 2A). Sobre lo de abajo:
+> - **El `describe('textos legales')` en Postgres:** Términos y Privacidad ya no dejan avisos (`avisosDe` sale de este bloque, y la nota de `termsAcceptedAt` cambia a «quién tiene algo pendiente: las que aceptaron los términos, `textosPendientes`»). Las alumnas del `beforeAll` aceptan con `termsVersion: TERMS_VERSION`. Los casos quedan:
+>   1. **Dos de fondo al mismo documento con la misma marca:** uno guarda y el otro choca (como antes); la versión es `HOY`, y cada alumna tiene pendiente `terminos` con las partes de la primera: `expect((await textosPendientes(ctx.db, id)).pendientes.map((p) => p.documento)).toEqual(['terminos'])`.
+>   2. **Términos y Privacidad de fondo a la vez:** las dos guardan, en fila por el `for update`. Las versiones son `${HOY}.2` y `${HOY}.3`, en el orden en que entraron; la vigente es `${HOY}.3`, `fondos` trae los tres sin repetir versión, y cada alumna tiene pendientes `['terminos', 'privacidad']`.
+>   3. **Nuevo: aceptar mientras se guarda un cambio de fondo,** en los dos órdenes con `overlap(holdTextos, [aceptar, fondo], { inOrder: true })` y al revés. `aceptar` es `aceptarTextos(ctx.newDb(), alumna, { version: leida.version, documentos: leida.pendientes.map((p) => p.documento) }, NOW)` con lo leído antes de empezar.
+>      - Si entra primero aceptar, guarda lo que leyó.
+>      - Si entra primero el fondo, aceptar espera su `for share` y falla con `MIENTRAS_LO_LEIAS`.
+>      - En los dos órdenes, al final la alumna **sigue con algo pendiente** (lo nuevo): `expect((await textosPendientes(ctx.db, alumna)).pendientes.length).toBeGreaterThan(0)`.
+>      - Nunca queda con la versión nueva sin haberla visto.
+>
+>   Imports: suman `TERMS_VERSION` (`@/lib/alumna/legal`) y `aceptarTextos`, `textosPendientes`, `MIENTRAS_LO_LEIAS` (`@/lib/alumna/textos-pendientes`). El encabezado de la tarea cuenta un caso más.
+> - **Paso 3, la spec 2A:**
+>   - **Punto 3**, el renglón de la sección 3 queda: «- Cuando cambia el texto de Términos, de Privacidad o del permiso de salud, Gerencia elige en el panel (Ajustes › Textos, 2026-12-07) «Solo corregí algo» (cambia el texto y su fecha, no la versión; no se le pide nada a nadie) o «Es un cambio de fondo» (sube la versión). **Términos y Privacidad (bloque 6, 2026-12-08):** comparten su versión. Un cambio de fondo guarda qué partes cambiaron y desde cuándo vale. La alumna que ya los había aceptado lo acepta en una pantalla al entrar («Acepto», o «Acepto los dos» si cambiaron los dos), con una tarjeta por texto, los nombres de las partes que cambiaron y «Vale desde…». Mientras no acepte, la app solo le enseña esa pantalla. «Ahora no» cierra su sesión y sus clases reservadas siguen en pie. Aceptar guarda la versión y cuándo (`terms_version`, `terms_accepted_at`). Dos cambios de fondo el mismo día son dos versiones (`AAAA-MM-DD`, luego `.2`). **El permiso de salud:** no se le vuelve a pedir. Sube su versión y le llega `textos_cambiaron` solo en la campana, a quien lo dio y no lo retiró.».
+>   - **Punto 7**, el renglón de la tabla de avisos queda: «| Cambió el permiso de salud (cambio de fondo) | no | no (solo campana) | ninguno |». Términos y Privacidad no tienen aviso: tienen su pantalla.
+>   - **Punto 8**, la duda «Cambio de fondo en los textos» queda: «- **Cambio de fondo en Términos o Privacidad:** la alumna lo acepta al entrar; mientras no, solo ve esa pantalla (bloque 6, decidido por el usuario el 2026-12-08). ¿Les avisamos también por correo cuando cambien? (hoy: no).».
+>   - **El punto 9 se quita** entero: la spec del panel, parte 1, ya se corrigió con el bloque 6 y la aprobó el usuario el 2026-12-08 (y ahí ya dice que se acepta otra vez).
+> - **El commit** no cambia: `tests/pg/panel-ajustes-venta.pg.test.ts` y la spec 2A.
 
 Lo que se encima en Ajustes de venta, con Postgres de verdad (`startRealPostgres` y `overlapTools`, como `tests/pg/panel-alumnas.pg.test.ts`). Son cinco casos:
 
