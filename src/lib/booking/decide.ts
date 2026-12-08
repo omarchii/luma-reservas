@@ -29,6 +29,8 @@ export type PackageView = {
   validityDays: number;
   /** Cuándo se le dio (milisegundos), para el desempate de la regla 1. Opcional: lo llena `loadPackages`. */
   grantedAt?: number;
+  /** Su nombre («12 clases»), para decirlo en pantalla («Después: …», el boleto con varios). Opcional: lo llena `loadPackages`. */
+  name?: string;
 };
 
 /** ¿El paquete sirve para una clase de esa fecha? Dentro de su vigencia y fuera de sus pausas. */

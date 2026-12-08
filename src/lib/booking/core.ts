@@ -146,6 +146,7 @@ export async function loadPackagesMany(db: DbOrTx, studentIds: string[]): Promis
     .select({
       studentId: studentPackage.studentId,
       id: studentPackage.id,
+      name: studentPackage.name,
       classes: studentPackage.classes,
       startsOn: studentPackage.startsOn,
       expiresOn: studentPackage.expiresOn,

@@ -1,6 +1,6 @@
 'use client';
 
-import { Clock, Info, Layers, Ticket } from 'lucide-react';
+import { Clock, Info, Layers2, Ticket } from 'lucide-react';
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { entendidoPausaAction, retirarPausaAction } from '@/app/alumna/_acciones/mis-clases';
@@ -132,7 +132,7 @@ function PausaTexto({ v }: { v: PaqueteVista }) {
 function Despues({ d }: { d: PaqueteVista['despues'][number] }) {
   return (
     <div className="flex items-start gap-3 border-t border-(--a-hair) pt-3 text-left">
-      <Layers aria-hidden className="mt-0.5 size-5 shrink-0" />
+      <Layers2 aria-hidden className="mt-0.5 size-5 shrink-0" />
       <span className="flex flex-col gap-0.5">
         <b className="font-medium">{d.titulo}</b>
         <span className="text-sm leading-[1.45] text-(--a-txt2)">{d.detalle}</span>

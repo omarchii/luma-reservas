@@ -350,6 +350,8 @@ test.describe('Congelar: paquetes en fila', () => {
     // El título y la frase van en dos piezas (`Despues` de la tarea 12; revisión B3).
     await visit(page, '/mis-clases');
     await expect(page.getByText('Después: Paquete 12 clases').filter({ visible: true }).first()).toBeVisible();
+    // E18: con el ícono de paquete de dos capas (`Layers2`), el mismo de la barra y el menú.
+    await expect(page.getByText('Después: Paquete 12 clases').filter({ visible: true }).first().locator('xpath=ancestor::div[1]/*[name()="svg"]')).toHaveClass(/(^|\s)lucide-layers-2(\s|$)/);
     await expect(page.getByText('Empieza cuando se acabe este. Sus días cuentan desde entonces.').filter({ visible: true }).first()).toBeVisible();
   });
 });
