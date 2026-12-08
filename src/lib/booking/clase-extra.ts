@@ -5,22 +5,22 @@ import { loadEstudio } from '@/lib/alumna/estudio';
 import { avisarCoach, cuentaDeCoach } from '@/lib/equipo/avisos-coach';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { closeNotifications } from '@/lib/notifications/service';
-import { readWeek, type Semana, type Turno as TurnoAtencion } from '@/lib/settings/hours';
+import { readWeek, type Semana } from '@/lib/settings/hours';
 import { readState } from '@/lib/system-state';
 import { isUuid } from '@/lib/validation';
-import { HORA, UNA_POR_HORA, YA_HAY_OTRA, candadoDelDia, seEncima } from './class-move';
+import { HORA, UNA_POR_HORA, candadoDelDia, seEncima } from './class-move';
 import { coachShortName } from './coach-name';
 import { actorId, assertStudio, inBookingTx, lockClass, pgConstraint, type ClassRow, type StudioActor } from './core';
 import { reservaCerrada } from './decide';
-import { cabeEnAtencion } from './huecos';
+import { FUERA_DE_HORA, esHoraParaAbrir } from './huecos';
 import { getBookingRules, type BookingRules } from './rules';
-import { dayMonth, isRealDate, studioInstant, timeLabel, weekdayOf } from './time';
+import { dayMonth, isRealDate, laHora, studioInstant } from './time';
 
 /*
- * Abrir una clase fuera del horario de siempre (plan de la 2b, decisión 7; spec del panel, sección 11). Queda `extra`: el
- * horario de siempre no la toca (decisión 4) y su «Deshacer» la puede borrar mientras nadie la haya reservado ni esté en su
- * lista de espera. A las alumnas no se les avisa (decisión 15). A la coach, a los 5 minutos y por el reloj (decisión 16,
- * `avisarExtras`): abrirla deja su aviso pendiente (`aviso_coach_at` nulo), salvo que la abra su misma coach; deshacerla
+ * Abrir una clase fuera del horario de siempre, a cualquier hora en punto de 6:00 AM a 9:00 PM (plan de la 2b, decisión 7
+ * con el bloque 6; spec del panel, sección 6.2). Queda `extra`: el horario de siempre no la toca (decisión 4) y su
+ * «Deshacer» la puede borrar mientras nadie la haya reservado ni esté en su lista de espera. A las alumnas no se les avisa
+ * (decisión 15). A la coach, a los 5 minutos y por el reloj (decisión 16, `avisarExtras`): abrirla deja su aviso pendiente (`aviso_coach_at` nulo), salvo que la abra su misma coach; deshacerla
  * ya avisada le dice «Se quitó la clase extra…». Candados: el del día (`candadoDelDia`, como mover y volver a abrir) y,
  * para deshacer, la clase.
  */
@@ -40,7 +40,8 @@ const YA_EN_ESPERA = 'Alguien ya se anotó en su lista de espera: ya no se puede
 
 /**
  * El horario de atención del estudio (Estudio › Horario, ajuste `horario`), por día de la semana (0 lunes … 6 domingo).
- * Un día que no se entiende o que no está, cerrado. Se lee directo de `setting`, como `getBookingRules`.
+ * Un día que no se entiende o que no está, cerrado. Se lee directo de `setting`, como `getBookingRules`. Ya no limita abrir
+ * una clase (D-50): solo decide si el domingo sale en la semana a quien abre clases (`semana.ts`).
  */
 export async function horarioDeAtencion(db: DbOrTx): Promise<Semana> {
   const [row] = await db.select({ value: setting.value }).from(setting).where(eq(setting.key, 'horario'));
@@ -62,18 +63,21 @@ export async function armadoHasta(db: DbOrTx): Promise<string | null> {
 export const aunSinClases = (hasta: string | null, que: 'Ese día' | 'Esa semana' = 'Ese día') =>
   hasta === null ? `${que} aún no tiene clases.` : `${que} aún no tiene clases: se arman hasta el ${dayMonth(hasta)}.`;
 
-/** «6:00 AM»; el cierre de medianoche («24:00») se lee «12:00 AM». */
-const hora = (t: string) => timeLabel(t === '24:00' ? '00:00' : t);
-const abreEnTexto = (atencion: readonly TurnoAtencion[]) => atencion.map(([a, b]) => `de ${hora(a)} a ${hora(b)}`).join(' y ');
+/**
+ * «Alguien acaba de abrir una clase a las 8:00 PM. Elige otra hora.» A esa hora ya hay una clase en pie que se encimaría:
+ * otra persona la abrió mientras se veía el cuadro (o llegaron juntas y el índice de una por hora frenó a una). Va con el
+ * campo `time`, para que la pantalla tache esa hora (spec del panel, sección 6.2).
+ */
+export const alguienAbrio = (time: string) => `Alguien acaba de abrir una clase a ${laHora(time)}. Elige otra hora.`;
 
 /**
- * Abre una clase `extra` en ese día y hora, con esa coach. La hora tiene que poderse reservar aún (`cierraMinutos`),
- * caber en el horario de atención de ese día y no encimarse con otra clase en pie; la coach, ser instructora y no dar otra clase a esa hora. La duración, la más común
- * del horario (`loadEstudio`) o la que se mande (30 a 120). Solo hasta el último día armado (`armadoHasta`). Si las alumnas
- * ya ven ese día, se reserva desde ese momento (las reservas solo miran la clase y el día). A la coach no se le avisa aquí:
- * `created_at` es `now` y el reloj le avisa a los 5 minutos (`avisarExtras`); si quien abre es la cuenta de esa misma coach,
- * `aviso_coach_at` ya sale puesto y nunca le llega. `alGuardar` corre al final, en la misma transacción y con la clase ya
- * creada: ahí el panel escribe la bitácora. Si falla, no se abre.
+ * Abre una clase `extra` en ese día y hora, con esa coach. La hora: en punto, de 6:00 AM a 9:00 PM (D-50; el horario de
+ * atención no cuenta), que aún se pueda reservar (`cierraMinutos`) y que no se encime con otra clase en pie; la coach,
+ * instructora y sin otra clase a esa hora. La duración, la más común del horario (`loadEstudio`) o la que se mande (30 a
+ * 120). Solo hasta el último día armado (`armadoHasta`). Si las alumnas ya ven ese día, se reserva desde ese momento. A la
+ * coach no se le avisa aquí: el reloj le avisa a los 5 minutos (`avisarExtras`); si quien abre es la cuenta de esa misma
+ * coach, `aviso_coach_at` ya sale puesto. `alGuardar` corre al final, en la misma transacción y con la clase ya creada:
+ * ahí el panel escribe la bitácora. Si falla, no se abre.
  */
 export async function abrirClase(
   db: Db,
@@ -85,6 +89,7 @@ export async function abrirClase(
   assertStudio(actor, 'No encontramos ese día.');
   if (!isRealDate(input.date)) throw new UserFacingError('Revisa la fecha.');
   if (!HORA.test(input.time)) throw new UserFacingError('Revisa la hora.');
+  if (!esHoraParaAbrir(input.time)) throw new UserFacingError(FUERA_DE_HORA, 'time');
   const pedida = input.durationMinutes;
   if (pedida !== undefined && (!Number.isInteger(pedida) || pedida < DURACION_MIN || pedida > DURACION_MAX)) {
     throw new UserFacingError(`La clase dura de ${DURACION_MIN} a ${DURACION_MAX} minutos.`, 'durationMinutes');
@@ -96,15 +101,10 @@ export async function abrirClase(
       await candadoDelDia(tx, input.date);
       const hasta = await armadoHasta(tx);
       if (hasta === null || input.date > hasta) throw new UserFacingError(aunSinClases(hasta));
-      // Solo una hora que aún se puede reservar (como los huecos de la semana, `semanaParaEquipo`).
+      // Solo una hora que aún se puede reservar (como los huecos de la semana y el cuadro de abrir).
       const rules = await getBookingRules(tx);
       if (reservaCerrada(inicio, now, rules)) throw new UserFacingError(yaNoSeReserva(rules));
       const duracion = pedida ?? (await loadEstudio(tx, now)).minutos;
-      const atencion = (await horarioDeAtencion(tx))[weekdayOf(input.date)];
-      if (atencion.length === 0) throw new UserFacingError('Ese día el estudio está cerrado.');
-      if (!cabeEnAtencion(atencion, input.time, duracion)) {
-        throw new UserFacingError(`A esa hora la clase no cabe en el horario del estudio. Ese día abre ${abreEnTexto(atencion)}.`);
-      }
       // Solo fichas de instructora que siguen en el equipo (como «Cambiar la coach de un día»).
       const [coach] = isUuid(input.coachId)
         ? await tx
@@ -115,9 +115,9 @@ export async function abrirClase(
       if (!coach) throw new UserFacingError('No encontramos a esa coach.');
       if (coach.kind !== 'instructora') throw new UserFacingError(`${coachShortName(coach.name)} no da clases: elige a una coach.`);
       const fin = new Date(inicio.getTime() + duracion * MIN);
-      // Primero lo de la coach (dice más que «ya hay otra clase» cuando la que choca es suya).
+      // Primero lo de la coach (dice más que «alguien acaba de abrir…» cuando la que choca es suya).
       if (await seEncima(tx, inicio, fin, { coachId: coach.id })) throw new UserFacingError(`${coachShortName(coach.name)} ya da otra clase a esa hora.`);
-      if (await seEncima(tx, inicio, fin)) throw new UserFacingError(YA_HAY_OTRA);
+      if (await seEncima(tx, inicio, fin)) throw new UserFacingError(alguienAbrio(input.time), 'time');
       // El aviso a la coach queda pendiente (lo manda el reloj a los 5 minutos de `createdAt`, decisión 16), salvo que la
       // abra ella misma: entonces ya lo sabe y se marca como avisada.
       const quien = actorId(actor);
@@ -130,8 +130,8 @@ export async function abrirClase(
       return { classId: cls.id };
     });
   } catch (err) {
-    // Otra cosa creó una clase a esa misma hora a la vez (el reloj, el horario): el índice de una clase por hora la frena.
-    if (isUniqueViolation(err) && pgConstraint(err) === UNA_POR_HORA) throw new UserFacingError(YA_HAY_OTRA);
+    // Otra cosa creó una clase a esa misma hora a la vez (otra persona, el reloj, el horario): el índice de una por hora la frena.
+    if (isUniqueViolation(err) && pgConstraint(err) === UNA_POR_HORA) throw new UserFacingError(alguienAbrio(input.time), 'time');
     throw err;
   }
 }

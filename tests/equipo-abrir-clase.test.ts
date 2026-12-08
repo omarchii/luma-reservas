@@ -7,6 +7,7 @@ import { cancelBooking } from '@/lib/booking/cancel';
 import { closeDay } from '@/lib/booking/class-cancel';
 import { abrirClase, deshacerClaseExtra } from '@/lib/booking/clase-extra';
 import { grantPackage } from '@/lib/booking/packages';
+import { FUERA_DE_HORA } from '@/lib/booking/huecos';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import * as abrir from '@/lib/equipo/abrir';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
@@ -105,23 +106,25 @@ describe('abrir una clase', () => {
     await expect(book(db, alumna(s), { studentId: s, classId }, NOW)).rejects.toThrow(/se abre/);
   });
 
-  it('con otra duración, de 30 a 120 minutos, y tiene que caber antes de que cierre', async () => {
-    const { classId } = await abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '20:30', coachId: studio.coachId, durationMinutes: 90 }, NOW);
+  it('con otra duración, de 30 a 120 minutos; el horario de atención ya no la limita (D-50)', async () => {
+    const { classId } = await abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '20:00', coachId: studio.coachId, durationMinutes: 90 }, NOW);
     expect((await clase(classId)).durationMinutes).toBe(90);
     for (const durationMinutes of [25, 121, 45.5]) {
       await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '08:00', coachId: studio.coachId, durationMinutes }, NOW)).rejects.toThrow('La clase dura de 30 a 120 minutos.');
     }
-    await expect(abrirClaseEquipo(db, gerencia, { date: '2026-11-28', time: '21:00', coachId: studio.coachId, durationMinutes: 90 }, NOW)).rejects.toThrow(
-      'A esa hora la clase no cabe en el horario del estudio. Ese día abre de 6:00 AM a 11:00 AM y de 5:00 PM a 10:00 PM.',
-    );
+    // A las 9:00 PM con 120 minutos acaba a las 11:00 PM, después de que el estudio cierra (10:00 PM): se abre igual.
+    await expect(abrirClaseEquipo(db, gerencia, { date: '2026-11-28', time: '21:00', coachId: studio.coachId, durationMinutes: 120 }, NOW)).resolves.toMatchObject({ classId: expect.any(String) });
   });
 
-  it('fuera del horario de atención, en domingo cerrado, en una hora que ya pasó o más allá de las clases armadas, no', async () => {
+  it('a cualquier hora en punto de 6:00 AM a 9:00 PM, también fuera del horario de atención y en domingo; a otra hora, en una que ya pasó o más allá de lo armado, no', async () => {
     const pide = (date: string, time: string) => abrirClaseEquipo(db, gerencia, { date, time, coachId: studio.coachId }, NOW);
-    const fuera = 'A esa hora la clase no cabe en el horario del estudio. Ese día abre de 6:00 AM a 11:00 AM y de 5:00 PM a 10:00 PM.';
-    await expect(pide(VIERNES, '12:00')).rejects.toThrow(fuera);
-    await expect(pide(VIERNES, '10:30')).rejects.toThrow(fuera); // acabaría a las 11:20
-    await expect(pide('2026-11-29', '18:00')).rejects.toThrow('Ese día el estudio está cerrado.');
+    // El estudio atiende de 6 a 11 y de 5 a 10: a las 12:00 también se abre (el horario de siempre es una ayuda, no un límite).
+    for (const time of ['06:00', '12:00', '21:00']) await expect(pide(VIERNES, time)).resolves.toMatchObject({ classId: expect.any(String) });
+    // El domingo el estudio no atiende: Gerencia abre igual (se quitó «Ese día el estudio está cerrado.»).
+    await expect(pide('2026-11-29', '18:00')).resolves.toMatchObject({ classId: expect.any(String) });
+    for (const time of ['05:00', '22:00', '23:00', '18:30', '10:15']) {
+      await expect(pide(VIERNES, time)).rejects.toMatchObject({ message: FUERA_DE_HORA, field: 'time' });
+    }
     await expect(pide('2026-11-25', '09:00')).rejects.toThrow('Esa hora ya pasó.');
     await expect(pide('2026-11-24', '18:00')).rejects.toThrow('Esa hora ya pasó.');
     await expect(pide('2026-12-10', '08:00')).rejects.toThrow('Ese día aún no tiene clases: se arman hasta el 9 dic.');
@@ -130,7 +133,7 @@ describe('abrir una clase', () => {
     await expect(pide(VIERNES, '24:00')).rejects.toThrow('Revisa la hora.');
     // El último día armado sí se puede.
     await expect(pide('2026-12-09', '08:00')).resolves.toMatchObject({ classId: expect.any(String) });
-    expect((await db.select().from(classSession)).length).toBe(1);
+    expect((await db.select().from(classSession)).length).toBe(5);
   });
 
   it('una hora que ya no se puede reservar (dentro de cierraMinutos), no: nacería cerrada (decisión del usuario, 2026-12-08)', async () => {
@@ -158,9 +161,9 @@ describe('abrir una clase', () => {
   });
 
   it('el último día armado es lo que el reloj ya creó, no hoy + horizonteDias (revisión del plan, P1-I2)', async () => {
-    const pide = (date: string) => abrirClaseEquipo(db, gerencia, { date, time: '08:30', coachId: studio.coachId }, NOW);
-    // El reloj solo llegó al 5 dic: el 7 aún no tiene la clase de siempre de las 9:00, y una extra a las 8:30 se le
-    // encimaría cuando el reloj la creara. No se abre, aunque hoy + `horizonteDias` llegue al 9.
+    const pide = (date: string) => abrirClaseEquipo(db, gerencia, { date, time: '09:00', coachId: studio.coachId }, NOW);
+    // El reloj solo llegó al 5 dic: el 7 aún no tiene la clase de siempre de las 9:00, y una extra a las 9:00 chocaría
+    // con ella cuando el reloj la creara. No se abre, aunque hoy + `horizonteDias` llegue al 9.
     await writeState(db, 'reservas.clases_hasta', '2026-12-05');
     await expect(pide('2026-12-07')).rejects.toThrow('Ese día aún no tiene clases: se arman hasta el 5 dic.');
     await expect(pide('2026-12-05')).resolves.toMatchObject({ classId: expect.any(String) });
@@ -173,12 +176,16 @@ describe('abrir una clase', () => {
     expect((await db.select().from(classSession)).length).toBe(2);
   });
 
-  it('no se encima con otra clase en pie, la coach no da dos a la vez y tiene que ser instructora', async () => {
-    await makeClass(db, studio, VIERNES, '18:00');
+  it('no se encima con otra clase en pie («Alguien acaba de abrir…»), la coach no da dos a la vez y tiene que ser instructora', async () => {
+    // De 5:30 a 6:20 PM (una movida, por ejemplo): tapa las 5:00 PM y las 6:00 PM.
+    await makeClass(db, studio, VIERNES, '17:30');
     const mary = await otraCoach('Mary Tere');
-    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '18:30', coachId: mary }, NOW)).rejects.toThrow('A esa hora ya hay otra clase.');
-    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '17:30', coachId: mary }, NOW)).rejects.toThrow('A esa hora ya hay otra clase.');
-    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '18:30', coachId: studio.coachId }, NOW)).rejects.toThrow('Gaby ya da otra clase a esa hora.');
+    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '18:00', coachId: mary }, NOW)).rejects.toMatchObject({
+      message: 'Alguien acaba de abrir una clase a las 6:00 PM. Elige otra hora.',
+      field: 'time',
+    });
+    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '17:00', coachId: mary }, NOW)).rejects.toThrow('Alguien acaba de abrir una clase a las 5:00 PM. Elige otra hora.');
+    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '18:00', coachId: studio.coachId }, NOW)).rejects.toThrow('Gaby ya da otra clase a esa hora.');
     const lu = await otraCoach('Lu Pérez', 'fundadora');
     await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '20:00', coachId: lu }, NOW)).rejects.toThrow('Lu Pérez no da clases: elige a una coach.');
     await db.update(teamMember).set({ removedAt: NOW }).where(eq(teamMember.id, mary));

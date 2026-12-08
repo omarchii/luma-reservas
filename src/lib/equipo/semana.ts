@@ -10,7 +10,7 @@ import type { ClassRow } from '@/lib/booking/core';
 import { HOLDING, reservaCerrada } from '@/lib/booking/decide';
 import { diasAbiertos, veLaAlumna } from '@/lib/booking/dias-abiertos';
 import { horasPara } from '@/lib/booking/horario-version';
-import { huecosDelDia } from '@/lib/booking/huecos';
+import { horasDeSiempre, huecosDelDia } from '@/lib/booking/huecos';
 import { getBookingRules } from '@/lib/booking/rules';
 import { addDays, isRealDate, studioDate, studioInstant, studioTime, weekdayOf } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -30,6 +30,12 @@ export type ClaseDeLaSemana = {
   coach: CoachView;
   /** Lugares tomados (reservas en pie, tomadas o con falta). */
   ocupados: number;
+  /**
+   * Solo en una clase que ya terminó y no se canceló: cuántas de sus reservas tienen falta (marcada en la lista o ya
+   * cerrada por el reloj). Las que llegaron son `ocupados - faltaron` (decisión 10 de la spec: las reservas menos las
+   * faltas; «llegaron X de Y · N faltaron»). `null` si aún no termina o se canceló.
+   */
+  faltaron: number | null;
   /** Los reformers en uso, más los fuera de uso que alguien tiene en esta clase (como los lugares del día). */
   cupo: number;
   status: 'programada' | 'cancelada';
@@ -62,9 +68,9 @@ export type DiaDeLaSemana = {
   /** Las clases que esta persona puede ver, por hora (también las canceladas). */
   clases: ClaseDeLaSemana[];
   /**
-   * Solo con `clases.abrir` (si no, la llave no viene): las horas en punto en que cabe abrir una clase (lectura 3) y que
-   * aún se pueden reservar (empiezan después de ahora más `cierraMinutos`, como lo pide `abrirClase`; decisión del
-   * usuario, 2026-12-08). Vacío si el día ya pasó, si está más allá del último día armado o si el estudio cierra.
+   * Solo con `clases.abrir` (si no, la llave no viene): las horas de siempre de ese día (si no trae, las de toda la
+   * semana; lectura 3, bloque 6) en que no hay clase ni se encimaría una, y que aún se pueden reservar (después de ahora
+   * más `cierraMinutos`, como lo pide `abrirClase`). Vacío si el día ya pasó o está más allá del último día armado.
    */
   huecos?: string[];
 };
@@ -105,19 +111,22 @@ export async function semanaParaEquipo(
     .where(and(gte(classSession.localDate, lunes), lte(classSession.localDate, domingo)))
     .orderBy(asc(classSession.startsAt));
   const conHuecos = e.permissions.has('clases.abrir');
+  // El horario de atención ya no limita los huecos ni abrir una clase (D-50): solo decide si el domingo sale a quien abre
+  // clases (decisión del usuario, 2026-12-08).
   const atencion = conHuecos ? await horarioDeAtencion(db) : null;
+  const siempre = await horasPara(db, lunes, domingo);
   const conDomingo =
     filas.some((c) => c.localDate === domingo) ||
     (atencion !== null && atencion[weekdayOf(domingo)].length > 0) ||
-    ((await horasPara(db, domingo, domingo)).get(domingo)?.length ?? 0) > 0;
+    (siempre.get(domingo)?.length ?? 0) > 0;
   const fechas = Array.from({ length: conDomingo ? 7 : 6 }, (_, i) => addDays(lunes, i));
   const visibles = filas.filter((c) => acceso(e, c, now, rules).ver);
   const ids = visibles.map((c) => c.id);
   const coaches = new Map((await coachViews(db, visibles.map((c) => c.coachId), opts.storage)).map((c) => [c.id, c]));
-  const reservas: { classId: string; reformerId: string }[] =
+  const reservas: { classId: string; reformerId: string; status: string; attendance: string | null }[] =
     ids.length > 0
       ? await db
-          .select({ classId: booking.classId, reformerId: booking.reformerId })
+          .select({ classId: booking.classId, reformerId: booking.reformerId, status: booking.status, attendance: booking.attendance })
           .from(booking)
           .where(and(inArray(booking.classId, ids), inArray(booking.status, HOLDING)))
       : [];
@@ -145,6 +154,7 @@ export async function semanaParaEquipo(
       durationMinutes: c.durationMinutes,
       coach,
       ocupados: suyas.length,
+      faltaron: c.status === 'programada' && termino(c, now) ? suyas.filter((r) => r.status === 'falta' || r.attendance === 'falta').length : null,
       cupo: enUso.size + fueraDeUso.size,
       status: c.status as ClaseDeLaSemana['status'],
       terminada: termino(c, now),
@@ -168,15 +178,14 @@ export async function semanaParaEquipo(
       abiertoAntes: !pasado && fecha > vistaHasta && abiertos.has(fecha),
       clases: visibles.filter((c) => c.localDate === fecha).map(clase),
     };
-    if (atencion) {
+    if (conHuecos) {
       // Un solo salón: las clases en pie de todas las coaches ocupan su hora, aunque esta persona no las vea. Solo se miran
-      // las de ese día: una clase de la víspera que cruzara la medianoche no tapa la primera hora (solo pasaría con un
-      // horario de atención que abre a las 00:00); `abrirClase` sí la ve con `seEncima` y lo rechaza.
+      // las de ese día: las horas para abrir van de 6:00 AM a 9:00 PM, así que una de la víspera no las alcanza.
       const enPie = filas.filter((c) => c.localDate === fecha && c.status === 'programada');
       dia.huecos =
         pasado || hasta === null || fecha > hasta
           ? []
-          : huecosDelDia(atencion[weekdayOf(fecha)], enPie, fecha, minutos).filter((t) => !reservaCerrada(studioInstant(fecha, t), now, rules));
+          : huecosDelDia(horasDeSiempre(siempre, fecha), enPie, fecha, minutos).filter((t) => !reservaCerrada(studioInstant(fecha, t), now, rules));
     }
     return dia;
   });
