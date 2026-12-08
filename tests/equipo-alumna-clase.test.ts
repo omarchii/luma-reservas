@@ -9,7 +9,7 @@ import { grantPackage } from '@/lib/booking/packages';
 import { NO_ENCONTRADA, SIN_PERMISO } from '@/lib/equipo/acceso';
 import * as alumnaClase from '@/lib/equipo/alumna-clase';
 import { pasarLista } from '@/lib/equipo/lista';
-import { NO_SE_CANCELO, YA_LLEGO, cancelarPorAlumna, cancelarTardeYRegresar } from '@/lib/equipo/reservas';
+import { NO_SE_CANCELO, YA_LLEGO, cambiarPorAlumna, cancelarPorAlumna, cancelarTardeYRegresar } from '@/lib/equipo/reservas';
 import { ILIMITADO } from '@/lib/equipo/saldo';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
@@ -178,6 +178,9 @@ describe('la alumna desde la clase', () => {
     await expect(cancelarPorAlumna(db, duena, { studentId: ana, bookingId: reserva, expected: 'tarde' }, ahora)).rejects.toThrow(YA_LLEGO);
     await expect(cancelarTardeYRegresar(db, duena, { studentId: ana, bookingId: reserva, motivo: 'cortesia' }, ahora)).rejects.toThrow(YA_LLEGO);
     expect(YA_LLEGO).not.toMatch(A_LA_ALUMNA);
+    // Tampoco se cambia de clase por ella (el estudio no movió esta): mismo texto.
+    const otra = await makeClass(db, studio, '2026-11-26', '08:00');
+    await expect(cambiarPorAlumna(db, duena, { studentId: ana, bookingId: reserva, toClassId: otra }, ahora)).rejects.toThrow(YA_LLEGO);
     expect(await estadoDe(reserva)).toBe('reservada');
     expect((await db.select({ a: booking.attendance }).from(booking).where(eq(booking.id, reserva)))[0].a).toBe('llego');
   });

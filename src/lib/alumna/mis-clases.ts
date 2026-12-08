@@ -34,8 +34,8 @@ export type MiClase = {
   cambiaHasta: Date;
   /**
    * Lo que puede hacer a la hora de leerla. Al confirmar, el servidor lo revisa otra vez. Marcada como que llegó, ya no
-   * cancela (`cancelBookingTx`, decisión del 2026-12-08); cambiar de clase sigue su regla (solo a tiempo: con la hora de
-   * siempre, solo si el estudio movió la clase).
+   * cancela (`cancelBookingTx`) y solo cambia de clase si el estudio movió esa clase después de que reservó
+   * (`moveBooking`; decisión del 2026-12-08).
    */
   puede: { cambiarLugar: boolean; cambiarClase: boolean; cancelar: 'a_tiempo' | 'tarde' | null };
 };
@@ -149,7 +149,11 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
       time: studioTime(r.startsAt),
       ilimitado: pkgs.find((p) => p.id === packageId)?.classes === null,
       cambiaHasta: movida ? r.startsAt : new Date(r.startsAt.getTime() - rules.cancelarHoras * HOUR),
-      puede: { cambiarLugar: k !== 'ya_empezo', cambiarClase: k === 'a_tiempo', cancelar: k === 'ya_empezo' || attendance === 'llego' ? null : k },
+      puede: {
+        cambiarLugar: k !== 'ya_empezo',
+        cambiarClase: k === 'a_tiempo' && (attendance !== 'llego' || movida),
+        cancelar: k === 'ya_empezo' || attendance === 'llego' ? null : k,
+      },
     };
   });
 

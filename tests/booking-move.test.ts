@@ -1,10 +1,11 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, creditMovement, reformer, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
+import { booking, classSession, creditMovement, reformer, setting, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { loadCambio } from '@/lib/alumna/cambiar-clase';
-import { cancelBooking } from '@/lib/booking/cancel';
+import { YA_LLEGASTE, cancelBooking } from '@/lib/booking/cancel';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { ClassFullError, PlaceTakenError, balanceOf } from '@/lib/booking/core';
 import { moveBooking } from '@/lib/booking/move';
 import { markAttendance } from '@/lib/booking/attendance';
@@ -73,15 +74,32 @@ describe('cambiar de clase', () => {
 
   it('marcada como que llegó: no se cambia, salvo que el estudio haya movido esa clase después de que reservó (decisión del 2026-12-08)', async () => {
     const equipo = { kind: 'equipo', id: (await makeMember(db, { role: 'coach', permissions: [] })).id } as const;
-    // Sin mover la clase: la lista abre 30 minutos antes y para entonces ya es tarde (6 horas): no se cambia.
+    // Sin mover la clase no se cambia, con el mismo texto que cancelar.
     await markAttendance(db, equipo, { bookingId: reserva, mark: 'llego' }, at('2026-11-25', '17:40'));
-    await expect(moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, toClassId: to }, at('2026-11-25', '17:45'))).rejects.toThrow(
-      'Faltan menos de 6 horas para tu clase, así que ya no se puede cambiar.',
-    );
+    await expect(moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, toClassId: to }, at('2026-11-25', '17:45'))).rejects.toThrow(YA_LLEGASTE);
+    expect(await statusOf(reserva)).toBe('reservada');
     // El estudio la mueve (eso borra la lista); se vuelve a marcar a la hora nueva y sí se puede cambiar, sin costo.
     await moveClass(db, SISTEMA, { classId: from, time: '19:00' }, at('2026-11-25', '17:50'));
     await markAttendance(db, equipo, { bookingId: reserva, mark: 'llego' }, at('2026-11-25', '18:40'));
     expect((await db.select({ a: booking.attendance }).from(booking).where(eq(booking.id, reserva)))[0].a).toBe('llego');
+    const r = await moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, toClassId: to }, at('2026-11-25', '18:45'));
+    expect(await statusOf(reserva)).toBe('cancelada');
+    expect(await statusOf(r.bookingId)).toBe('reservada');
+    expect(await balanceOf(db, pkg)).toBe(11);
+  });
+
+  it('marcada como que llegó, aunque todavía sea a tiempo (cancelar sin costo hasta que empiece): sin mover la clase no se cambia; movida, sí', async () => {
+    await db
+      .insert(setting)
+      .values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cancelarHoras: 0 } })
+      .onConflictDoUpdate({ target: setting.key, set: { value: { ...DEFAULT_BOOKING_RULES, cancelarHoras: 0 } } });
+    const equipo = { kind: 'equipo', id: (await makeMember(db, { role: 'coach', permissions: [] })).id } as const;
+    await markAttendance(db, equipo, { bookingId: reserva, mark: 'llego' }, at('2026-11-25', '17:40'));
+    await expect(moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, toClassId: to }, at('2026-11-25', '17:45'))).rejects.toThrow(YA_LLEGASTE);
+    expect(await statusOf(reserva)).toBe('reservada');
+    // Desmarcada, a tiempo, sí se cambiaría; pero marcada y con la clase movida por el estudio también se puede.
+    await moveClass(db, SISTEMA, { classId: from, time: '19:00' }, at('2026-11-25', '17:50'));
+    await markAttendance(db, equipo, { bookingId: reserva, mark: 'llego' }, at('2026-11-25', '18:40'));
     const r = await moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, toClassId: to }, at('2026-11-25', '18:45'));
     expect(await statusOf(reserva)).toBe('cancelada');
     expect(await statusOf(r.bookingId)).toBe('reservada');

@@ -3,6 +3,7 @@ import type { Db, Tx } from '@/db';
 import { booking } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { assertBookable, assertNotBooked, insertBooking, type BookResult } from './book';
+import { YA_LLEGASTE } from './cancel';
 import { diasAbiertos } from './dias-abiertos';
 import {
   SIN_MARCA,
@@ -73,8 +74,12 @@ export async function moveBooking(
       await expireDueOffers(tx, to, rules, now);
       await lockStudent(tx, input.studentId);
       const old = await lockOwnBooking(tx, input.bookingId, input.studentId);
-      const kind = cancelKind(from.startsAt, now, rules, movidaDespues(from, old));
+      const movida = movidaDespues(from, old);
+      const kind = cancelKind(from.startsAt, now, rules, movida);
       if (kind === 'ya_empezo') throw new UserFacingError('Esta clase ya empezó.');
+      // Marcada como que llegó, solo se cambia si el estudio movió esa clase después de que reservó; si no, ni a tiempo
+      // (decisión del usuario del 2026-12-08, el mismo texto que cancelar).
+      if (old.attendance === 'llego' && !movida) throw new UserFacingError(YA_LLEGASTE);
       if (kind !== 'a_tiempo') {
         throw new UserFacingError(`${faltanMenos(rules.cancelarHoras)} para tu clase, así que ya no se puede cambiar.`);
       }
