@@ -1,6 +1,6 @@
 import { and, count, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
-import { booking, classSession, creditMovement, packageAdjustment, studentPackage, type AdjustReason } from '@/db/schema';
+import { auditLog, booking, classSession, creditMovement, packageAdjustment, studentPackage, type AdjustReason } from '@/db/schema';
 import { clasesQuedan } from '@/lib/alumna/saldo';
 import { logAudit } from '@/lib/audit';
 import { HOLDING, addMovement, balanceOf, inBookingTx, loadPackages, lockClass, lockStudent } from '@/lib/booking/core';
@@ -32,6 +32,8 @@ export type MotivoDevolver = (typeof MOTIVOS_DEVOLVER)[number];
 export type DiasVencido = (typeof DIAS_VENCIDO)[number];
 
 const NO_CLASE = 'No encontramos esa clase.';
+/** El Ilimitado no lleva cuenta de clases (lo dicen también «Cancelar tarde y regresar» y su prueba). */
+export const ILIMITADO = 'Su paquete es ilimitado: no hay clase que devolver.';
 
 /** La alumna bloqueada, con el texto para el equipo. */
 async function bloquear(tx: Tx, studentId: string) {
@@ -106,7 +108,7 @@ export async function devolverEnTx(
     .where(and(eq(packageAdjustment.bookingId, b.id), eq(packageAdjustment.kind, 'devolver'), isNull(packageAdjustment.undoneAt)));
   if (ya) throw new UserFacingError('Esa clase ya se le devolvió.');
   const [pkg] = await tx.select().from(studentPackage).where(eq(studentPackage.id, b.packageId));
-  if (pkg.classes === null) throw new UserFacingError('Su paquete es ilimitado: no hay clase que devolver.');
+  if (pkg.classes === null) throw new UserFacingError(ILIMITADO);
   const vencido = pkg.expiresOn < today;
   let expiresAfter = pkg.expiresOn;
   let vencidasQuitadas = 0;
@@ -213,6 +215,10 @@ export const DESHACER_MINUTOS = 15;
 export const CAMBIO_DESPUES = 'Su paquete cambió después (reservó, canceló o hubo otro cambio): ya no se puede deshacer.';
 export const FILA_MOVIDA = 'Ese cambio movió el paquete que esperaba en fila: ya no se puede deshacer.';
 export const CLASE_CANCELADA = 'El estudio canceló esa clase después: ya no se puede deshacer.';
+/** «Cancelar tarde y regresar» no tiene «Deshacer» (P2-M3): deshacer solo la devolución le quitaría la clase. */
+export const SIN_DESHACER_REGRESO = 'Esa clase se le regresó al cancelar su reserva: eso no se deshace.';
+/** La acción de bitácora de «Cancelar tarde y regresar» (`cancelarTardeYRegresar`). */
+export const CANCELAR_REGRESAR = 'reserva.cancelar_regresar';
 const NO_CAMBIO = 'No encontramos ese cambio.';
 
 /**
@@ -227,6 +233,17 @@ export async function porQueNoSeDeshace(
   now: Date,
 ): Promise<string | null> {
   if (a.undoneAt) return 'Eso ya se deshizo.';
+  // La devolución de «Cancelar tarde y regresar» es un `devolver` como cualquiera, pero no se deshace (P2-M3; revisión de
+  // calidad de la tarea 9, M1). Se reconoce por su renglón en la bitácora, escrito en la misma transacción: una reserva se
+  // cancela una sola vez, así que ese renglón solo puede ser de esta devolución.
+  if (a.kind === 'devolver' && a.bookingId) {
+    const [r] = await tx
+      .select({ id: auditLog.id })
+      .from(auditLog)
+      .where(and(eq(auditLog.action, CANCELAR_REGRESAR), eq(auditLog.entity, 'reserva'), eq(auditLog.entityId, a.bookingId)))
+      .limit(1);
+    if (r) return SIN_DESHACER_REGRESO;
+  }
   if (now.getTime() - a.createdAt.getTime() > DESHACER_MINUTOS * 60_000) return 'Ya pasó mucho tiempo para deshacerlo.';
   if (a.filaMovida) return FILA_MOVIDA;
   // La reserva devuelta tiene que seguir perdida: si el estudio canceló la clase, la devolución ya hace las veces de su

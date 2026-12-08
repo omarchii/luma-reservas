@@ -4,11 +4,14 @@ import type { Db } from '@/db';
 import { auditLog, booking, creditMovement, packageAdjustment, student, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { moveClass } from '@/lib/booking/class-move';
-import { balanceOf } from '@/lib/booking/core';
+import { cancelBooking, cancelBookingTx } from '@/lib/booking/cancel';
+import { balanceOf, inBookingTx } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
+import { getBookingRules } from '@/lib/booking/rules';
 import { joinWaitlist } from '@/lib/booking/waitlist';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
 import * as reservas from '@/lib/equipo/reservas';
+import { ILIMITADO, SIN_DESHACER_REGRESO, deshacerCambio, devolverClase } from '@/lib/equipo/saldo';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
@@ -128,9 +131,7 @@ describe('cancelar tarde y regresar la clase', () => {
     const bea = await makeStudent(db, 'Bea');
     await grantPackage(db, SISTEMA, { studentId: bea, typeKey: 'ilimitado' }, NOW);
     const suya = (await book(db, alumna(bea), { studentId: bea, classId: cls }, NOW)).bookingId;
-    await expect(cancelarTardeYRegresar(db, await makeEquipo(db, 'recepcion'), { studentId: bea, bookingId: suya, motivo: 'cortesia' }, TARDE)).rejects.toThrow(
-      'Su paquete es ilimitado: no hay clase que devolver.',
-    );
+    await expect(cancelarTardeYRegresar(db, await makeEquipo(db, 'recepcion'), { studentId: bea, bookingId: suya, motivo: 'cortesia' }, TARDE)).rejects.toThrow(ILIMITADO);
     expect((await reservaDe(suya)).status).toBe('reservada');
   });
 
@@ -177,12 +178,15 @@ describe('cancelar tarde y regresar la clase', () => {
     // En la práctica no pasa (una reserva en pie cae dentro de su vigencia); se fuerza para ver que se porta igual.
     await db.update(studentPackage).set({ expiresOn: '2026-11-24' }).where(eq(studentPackage.id, pkg));
     await expect(cancelarTardeYRegresar(db, await makeEquipo(db, 'recepcion'), { studentId: ana, bookingId: reserva, motivo: 'error_nuestro' }, TARDE)).rejects.toThrow(
-      'Su paquete ya venció. Pídele a Gerencia que se la devuelva.',
+      // La cancelación tampoco se guardó, y el texto lo dice (revisión de calidad, M3).
+      `Su paquete ya venció. Pídele a Gerencia que se la devuelva. ${reservas.NO_SE_CANCELO}`,
     );
     expect((await reservaDe(reserva)).status).toBe('reservada');
     expect(await avisos(ana, 'reserva_cancelada')).toEqual([]);
     const gerencia = await makeEquipo(db, 'duena');
-    await expect(cancelarTardeYRegresar(db, gerencia, { studentId: ana, bookingId: reserva, motivo: 'error_nuestro' }, TARDE)).rejects.toMatchObject({ field: 'dias' });
+    await expect(cancelarTardeYRegresar(db, gerencia, { studentId: ana, bookingId: reserva, motivo: 'error_nuestro' }, TARDE)).rejects.toMatchObject({
+      field: 'dias', message: `Su paquete ya venció: elige cuántos días darle. ${reservas.NO_SE_CANCELO}`,
+    });
     expect((await reservaDe(reserva)).status).toBe('reservada');
     const r = await cancelarTardeYRegresar(db, gerencia, { studentId: ana, bookingId: reserva, motivo: 'error_nuestro', dias: 7 }, TARDE);
     expect(r).toMatchObject({ kind: 'tarde', quedan: 1, vence: '2026-12-02' });
@@ -193,5 +197,72 @@ describe('cancelar tarde y regresar la clase', () => {
     );
     // La 5 (vence a lo más su vigencia y sus pausas) no vale cuando el equipo le da días a propósito (como en equipo-saldo).
     expect((await invariantesReservas(db, ana, TARDE)).filter((x) => !x.startsWith('5:'))).toEqual([]);
+  });
+
+  // Revisión de calidad de la tarea 9 (p1-t9-calidad.md).
+
+  it('sin «Deshacer»: el servidor no deshace esa devolución aunque le llegue su id (M1)', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    await cancelarTardeYRegresar(db, recepcion, { studentId: ana, bookingId: reserva, motivo: 'se_enfermo' }, TARDE);
+    const [aj] = await db.select().from(packageAdjustment);
+    const UN_MINUTO = new Date(TARDE.getTime() + 60_000);
+    await expect(deshacerCambio(db, recepcion, { studentId: ana, adjustmentId: aj.id }, UN_MINUTO)).rejects.toThrow(SIN_DESHACER_REGRESO);
+    await expect(deshacerCambio(db, await makeEquipo(db, 'duena'), { studentId: ana, adjustmentId: aj.id }, UN_MINUTO)).rejects.toThrow(SIN_DESHACER_REGRESO);
+    expect(await balanceOf(db, pkg)).toBe(12);
+    expect(await movimientos(reserva)).toEqual(['cancelacion_tarde:0', 'devolucion:1', 'reserva:-1']);
+    expect((await db.select().from(packageAdjustment))[0].undoneAt).toBeNull();
+    expect(await invariantesReservas(db, ana, UN_MINUTO)).toEqual([]);
+  });
+
+  it('si ella ya la canceló tarde, se le dice al equipo que use «Devolver una clase»; esa devolución sí se deshace (M4 y M1)', async () => {
+    await cancelBooking(db, alumna(ana), { studentId: ana, bookingId: reserva, expected: 'tarde' }, TARDE);
+    const recepcion = await makeEquipo(db, 'recepcion');
+    await expect(cancelarTardeYRegresar(db, recepcion, { studentId: ana, bookingId: reserva, motivo: 'otro' }, TARDE)).rejects.toThrow(reservas.YA_CANCELADA_TARDE);
+    expect(await balanceOf(db, pkg)).toBe(11);
+    expect(await db.select().from(packageAdjustment)).toEqual([]);
+    // La de siempre no tiene renglón de «Cancelar tarde y regresar»: su «Deshacer» sigue.
+    const UN_MINUTO = new Date(TARDE.getTime() + 60_000);
+    const d = await devolverClase(db, recepcion, { studentId: ana, bookingId: reserva, motivo: 'otro' }, UN_MINUTO);
+    expect(await balanceOf(db, pkg)).toBe(12);
+    await deshacerCambio(db, recepcion, { studentId: ana, adjustmentId: d.adjustmentId }, UN_MINUTO);
+    expect(await balanceOf(db, pkg)).toBe(11);
+    expect(await invariantesReservas(db, ana, UN_MINUTO)).toEqual([]);
+  });
+
+  it('con la clase ya empezada no cancela ni devuelve (M5a)', async () => {
+    const empezada = at('2026-11-25', '08:10');
+    await expect(cancelarTardeYRegresar(db, await makeEquipo(db, 'recepcion'), { studentId: ana, bookingId: reserva, motivo: 'otro' }, empezada)).rejects.toThrow(
+      'Esta clase ya empezó.',
+    );
+    expect((await reservaDe(reserva)).status).toBe('reservada');
+    expect(await balanceOf(db, pkg)).toBe(11);
+    expect(await db.select().from(packageAdjustment)).toEqual([]);
+  });
+
+  it('una coach con los dos permisos, en una clase que no es suya y sin «Ver todas»: no la encuentra (M5b)', async () => {
+    const coach = await makeEquipo(db, 'coach', { permissions: ['clases.ver_propias', 'reservas.alumnas', 'clases.devolver'] });
+    await expect(cancelarTardeYRegresar(db, coach, { studentId: ana, bookingId: reserva, motivo: 'otro' }, TARDE)).rejects.toThrow('No encontramos esa clase.');
+    expect((await reservaDe(reserva)).status).toBe('reservada');
+    expect(await balanceOf(db, pkg)).toBe(11);
+  });
+
+  it('la reserva de otra alumna no se toca (M5c)', async () => {
+    const bea = await makeStudent(db, 'Bea');
+    const suPkg = await grantPackage(db, SISTEMA, { studentId: bea, typeKey: '12' }, NOW);
+    const suya = (await book(db, alumna(bea), { studentId: bea, classId: cls }, NOW)).bookingId;
+    await expect(cancelarTardeYRegresar(db, await makeEquipo(db, 'recepcion'), { studentId: ana, bookingId: suya, motivo: 'otro' }, TARDE)).rejects.toThrow(
+      'No encontramos esa reserva.',
+    );
+    expect((await reservaDe(suya)).status).toBe('reservada');
+    expect(await balanceOf(db, suPkg)).toBe(11);
+  });
+
+  it('cancelBookingTx no cancela una reserva con la clase de otra (M2)', async () => {
+    const otra = await makeClass(db, studio, '2026-11-26', '08:00');
+    await expect(
+      inBookingTx(db, async (tx) => cancelBookingTx(tx, alumna(ana), { studentId: ana, bookingId: reserva, classId: otra }, TARDE, await getBookingRules(tx))),
+    ).rejects.toThrow('No encontramos esa reserva.');
+    expect((await reservaDe(reserva)).status).toBe('reservada');
+    expect(await balanceOf(db, pkg)).toBe(11);
   });
 });

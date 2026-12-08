@@ -1,18 +1,18 @@
-import { and, asc, eq, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
-import { booking, classSession, student, studentPackage } from '@/db/schema';
+import { booking, classSession, packageAdjustment, student, studentPackage } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { CancelChangedError, cancelBooking, cancelBookingTx } from '@/lib/booking/cancel';
 import { moveBooking } from '@/lib/booking/move';
 import { logAudit } from '@/lib/audit';
 import { inBookingTx, type ClassRow } from '@/lib/booking/core';
 import { settleDueOffers } from '@/lib/booking/offers';
-import { getBookingRules } from '@/lib/booking/rules';
+import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { dayLabelShort, studioTime, timeLabel } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { isStudentId, isUuid } from '@/lib/validation';
 import { NO_ENCONTRADA, acceso, puede as puedeCon, type Equipo } from './acceso';
-import { MOTIVO_TEXTO, devolverEnTx, type DiasVencido, type MotivoDevolver } from './saldo';
+import { CANCELAR_REGRESAR, ILIMITADO, MOTIVO_TEXTO, devolverEnTx, type DiasVencido, type MotivoDevolver } from './saldo';
 
 /**
  * «Reservar por una alumna» (`reservas.alumnas`). El equipo reserva, cambia y cancela con las mismas reglas que la
@@ -117,8 +117,8 @@ export async function nombreDe(tx: Tx, studentId: string) {
 }
 
 /** Con las clases ya bloqueadas se vuelve a ver que las siga viendo (pudo cambiar la coach entre la lectura y el candado). */
-async function sigueViendo(tx: Tx, e: Equipo, now: Date, clases: ClassRow[]) {
-  const rules = await getBookingRules(tx);
+async function sigueViendo(tx: Tx, e: Equipo, now: Date, clases: ClassRow[], reglas?: BookingRules) {
+  const rules = reglas ?? (await getBookingRules(tx));
   for (const c of clases) if (!acceso(e, c, now, rules).ver) throw new UserFacingError(NO_ENCONTRADA);
 }
 
@@ -175,7 +175,11 @@ export async function cancelarPorAlumna(db: Db, e: Equipo, input: { studentId: s
   });
 }
 
-const ILIMITADO = 'Su paquete es ilimitado: no hay clase que devolver.';
+/** Al equipo, cuando la reserva ya estaba cancelada tarde (por ella o por otra persona) y sin devolución (revisión de calidad de la tarea 9, M4). */
+export const YA_CANCELADA_TARDE = 'Esa reserva ya se canceló tarde y la clase no se le regresó. Para regresársela, usa «Devolver una clase» en su ficha.';
+/** Se agrega a un error de la devolución: la cancelación tampoco se guardó (revisión de calidad de la tarea 9, M3). */
+export const NO_SE_CANCELO = 'No se canceló su reserva.';
+const YA_CANCELADA = 'Esta reserva ya está cancelada.';
 
 /**
  * «Se le regresa» al cancelar tarde por una alumna (decisión 3 del usuario en la spec del panel; decisión 10 del plan de
@@ -188,7 +192,7 @@ const ILIMITADO = 'Su paquete es ilimitado: no hay clase que devolver.';
  * El lugar pasa a la lista de espera como en cualquier cancelación. A la alumna le llega «El estudio canceló tu reserva»
  * con «La clase regresó a tu paquete.». En la bitácora, un solo renglón (`reserva.cancelar_regresar`), sin su nombre ni salud.
  * Sin «Deshacer»: el de «Devolver una clase» solo quitaría la devolución y la cancelación tarde se quedaría (ella perdería
- * la clase). Por eso el resultado no trae `adjustmentId`.
+ * la clase). Por eso el resultado no trae `adjustmentId` y `porQueNoSeDeshace` la rechaza (`SIN_DESHACER_REGRESO`).
  */
 export async function cancelarTardeYRegresar(
   db: Db,
@@ -203,26 +207,48 @@ export async function cancelarTardeYRegresar(
     if (!classId) throw new UserFacingError('No encontramos esa reserva.');
     await laVe(db, e, classId, now);
     await settleDueOffers(db, classId, now);
-    return inBookingTx(db, async (tx) => {
-      // El Ilimitado no tiene clase que devolver: no se cancela nada (el tipo del paquete no cambia, se lee sin candado).
-      const [p] = await tx
-        .select({ classes: studentPackage.classes })
-        .from(booking)
-        .innerJoin(studentPackage, eq(studentPackage.id, booking.packageId))
-        .where(eq(booking.id, input.bookingId));
-      if (p?.classes === null) throw new UserFacingError(ILIMITADO);
-      const r = await cancelBookingTx(tx, actor, { studentId: input.studentId, bookingId: input.bookingId, classId }, now, await getBookingRules(tx), { regresa: true });
-      await sigueViendo(tx, e, now, [r.cls]);
-      const cual = `una reserva del ${cuando(r.cls)}`;
-      if (r.kind === 'a_tiempo') {
-        await anotar(tx, e, 'reserva.cancelar_regresar', r.bookingId, `Canceló a tiempo ${cual} (ya no era tarde: la clase regresó sola)`);
-        return { kind: 'a_tiempo' as const };
+    try {
+      return await inBookingTx(db, async (tx) => {
+        // El Ilimitado no tiene clase que devolver: no se cancela nada (el tipo del paquete no cambia, se lee sin candado).
+        const [p] = await tx
+          .select({ classes: studentPackage.classes })
+          .from(booking)
+          .innerJoin(studentPackage, eq(studentPackage.id, booking.packageId))
+          .where(eq(booking.id, input.bookingId));
+        if (p?.classes === null) throw new UserFacingError(ILIMITADO);
+        const rules = await getBookingRules(tx);
+        const r = await cancelBookingTx(tx, actor, { studentId: input.studentId, bookingId: input.bookingId, classId }, now, rules, { regresa: true });
+        await sigueViendo(tx, e, now, [r.cls], rules);
+        const cual = `una reserva del ${cuando(r.cls)}`;
+        if (r.kind === 'a_tiempo') {
+          await anotar(tx, e, CANCELAR_REGRESAR, r.bookingId, `Canceló a tiempo ${cual} (ya no era tarde: la clase regresó sola)`);
+          return { kind: 'a_tiempo' as const };
+        }
+        let d: Awaited<ReturnType<typeof devolverEnTx>>;
+        try {
+          d = await devolverEnTx(tx, e, input, now);
+        } catch (err) {
+          // Si la devolución no se puede, la cancelación tampoco se guarda: el texto lo dice (paquete vencido, días).
+          if (err instanceof UserFacingError) err.message = `${err.message} ${NO_SE_CANCELO}`;
+          throw err;
+        }
+        const dias = d.vencido ? ` con ${input.dias} días` : '';
+        await anotar(tx, e, CANCELAR_REGRESAR, r.bookingId, `Canceló tarde ${cual} y regresó la clase a su paquete${dias} · ${MOTIVO_TEXTO[input.motivo]}`);
+        // Sin «Deshacer» (revisión del plan, P2-M3): no se devuelve el id de la devolución, y `porQueNoSeDeshace` la rechaza.
+        return { kind: 'tarde' as const, quedan: d.quedan, vence: d.vence };
+      });
+    } catch (err) {
+      // Si ya estaba cancelada tarde (ella canceló desde su app un momento antes) y sin devolución, se le dice al equipo
+      // cómo regresársela. Ya fuera de la transacción: se lee lo que quedó.
+      if (err instanceof UserFacingError && err.message === YA_CANCELADA) {
+        const [b] = await db.select({ status: booking.status }).from(booking).where(eq(booking.id, input.bookingId));
+        const [dev] = await db
+          .select({ id: packageAdjustment.id })
+          .from(packageAdjustment)
+          .where(and(eq(packageAdjustment.bookingId, input.bookingId), eq(packageAdjustment.kind, 'devolver'), isNull(packageAdjustment.undoneAt)));
+        if (b?.status === 'cancelada_tarde' && !dev) err.message = YA_CANCELADA_TARDE;
       }
-      const d = await devolverEnTx(tx, e, input, now);
-      const dias = d.vencido ? ` con ${input.dias} días` : '';
-      await anotar(tx, e, 'reserva.cancelar_regresar', r.bookingId, `Canceló tarde ${cual} y regresó la clase a su paquete${dias} · ${MOTIVO_TEXTO[input.motivo]}`);
-      // Sin «Deshacer» (revisión del plan, P2-M3): no se devuelve el id de la devolución.
-      return { kind: 'tarde' as const, quedan: d.quedan, vence: d.vence };
-    });
+      throw err;
+    }
   });
 }

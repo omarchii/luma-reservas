@@ -92,6 +92,8 @@ export async function cancelBookingTx(
   await expireDueOffers(tx, cls, rules, now);
   await lockStudent(tx, input.studentId);
   const b = await lockOwnBooking(tx, input.bookingId, input.studentId);
+  // La regla de horas y el lugar que se ofrece son de la clase bloqueada: la reserva tiene que ser de esa clase.
+  if (b.classId !== cls.id) throw new UserFacingError(NOT_FOUND);
   const kind = cancelKind(cls.startsAt, now, rules, movidaDespues(cls, b));
   if (kind === 'ya_empezo') throw new UserFacingError('Esta clase ya empezó.');
   if (expected === 'a_tiempo' && kind === 'tarde') throw new CancelChangedError(rules.cancelarHoras);
