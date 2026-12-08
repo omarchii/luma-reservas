@@ -1,8 +1,9 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
-import { booking, classSession, waitlistEntry } from '@/db/schema';
+import { booking, classSession, packageAdjustment, waitlistEntry } from '@/db/schema';
+import { avisarCoach } from '@/lib/equipo/avisos-coach';
 import { UserFacingError } from '@/lib/errors';
-import { SIN_MARCA, addMovement, assertStudio, classLabel, inBookingTx, lockClass, lockClasses, lockStudentRow, notifyStudent, packageOf, type ClassRow, type StudioActor } from './core';
+import { SIN_MARCA, actorId, addMovement, assertStudio, classLabel, inBookingTx, lockClass, lockClasses, lockStudentRow, notifyStudent, packageOf, type ClassRow, type StudioActor } from './core';
 import { quitarMetasQueYaNoTiene } from './attendance';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
@@ -75,9 +76,25 @@ export async function cancelClassInTx(tx: Tx, actor: StudioActor, cls: ClassRow,
   // toda la clase, y su fila queda al día si la vuelven a activar.
   const alumnas = [...new Set([...rows, ...tarde].map((b) => b.studentId))].sort();
   for (const studentId of alumnas) await lockStudentRow(tx, studentId);
+  // Las que el equipo ya le devolvió (devolver, panel de Alumnas) ya le regresaron la clase: no se suma otra vez (revisión
+  // en xhigh del plan de Alumnas, 1). Solo pueden estar en falta o cancelada tarde (corregir la lista no pasa a tomada una
+  // devuelta).
+  const perdidas = [...rows, ...tarde].filter((b) => b.status === 'falta' || b.status === 'cancelada_tarde').map((b) => b.id);
+  const devueltas = new Set(
+    perdidas.length === 0
+      ? []
+      : (
+          await tx
+            .select({ bookingId: packageAdjustment.bookingId })
+            .from(packageAdjustment)
+            .where(and(inArray(packageAdjustment.bookingId, perdidas), eq(packageAdjustment.kind, 'devolver'), isNull(packageAdjustment.undoneAt)))
+        ).map((d) => d.bookingId),
+  );
   for (const b of rows) {
     await tx.update(booking).set({ status: 'cancelada', cancelledAt: now, updatedAt: now, ...SIN_MARCA }).where(eq(booking.id, b.id));
-    await addMovement(tx, actor, { pkg: await packageOf(tx, b.packageId), studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
+    if (!devueltas.has(b.id)) {
+      await addMovement(tx, actor, { pkg: await packageOf(tx, b.packageId), studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
+    }
     await notifyStudent(tx, b.studentId, notices.claseCancelada(b.id, label));
   }
   // Un solo aviso por alumna en esta clase: si tenía una en pie, el de siempre; si no, uno de «cancelaste tarde» aunque
@@ -87,7 +104,7 @@ export async function cancelClassInTx(tx: Tx, actor: StudioActor, cls: ClassRow,
   for (const b of tarde) {
     await tx.update(booking).set({ status: 'cancelada', updatedAt: now, ...SIN_MARCA }).where(eq(booking.id, b.id));
     const pkg = await packageOf(tx, b.packageId);
-    await addMovement(tx, actor, { pkg, studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
+    if (!devueltas.has(b.id)) await addMovement(tx, actor, { pkg, studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
     // Con Ilimitado y el ajuste apagado, cancelar tarde no le gastó el día: no hay nada que decirle. Si volvió a
     // reservar esta misma clase, ya le llegó el aviso de siempre: uno solo (revisión del 2026-12-05, decidido por el
     // usuario); lo de la cancelada tarde se le regresa igual, sin otro aviso.
@@ -107,6 +124,8 @@ export async function cancelClassInTx(tx: Tx, actor: StudioActor, cls: ClassRow,
     .update(waitlistEntry)
     .set({ status: 'vencida', updatedAt: now })
     .where(and(eq(waitlistEntry.classId, cls.id), inArray(waitlistEntry.status, ['esperando', 'ofrecida'])));
+  // A la coach de la clase, en la campana (spec del panel, parte 2, sección 7); `closeDay` pasa por aquí con cada clase.
+  await avisarCoach(tx, { tipo: 'cancelada', cls }, actorId(actor));
   return { returned: rows.length + tarde.length };
 }
 

@@ -9,6 +9,7 @@ export type StateKey =
   | 'github.token_aviso' // fecha ISO del último correo de "tu token vence pronto"
   | 'permisos.roles_iniciados' // roles cuya plantilla ya se llenó una vez (string[])
   | 'permisos.reparto.reservas-panel' // cuándo se repartieron los permisos del panel de reservas a las cuentas que ya existían
+  | 'permisos.reparto.alumnas-panel' // cuándo se repartieron los permisos de Alumnas del panel a las cuentas que ya existían
   | 'reservas.reloj' // fecha ISO del último paso del reloj de reservas
   | 'reservas.clases_hasta'; // hasta qué día (de Cancún) ya se crearon las clases desde el horario semanal
 

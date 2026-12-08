@@ -1,6 +1,6 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
-import { booking, studentNotification } from '@/db/schema';
+import { booking, packageAdjustment, studentNotification } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { inBookingTx, lockClass, lockStudentRow, notifyStudent, type ClassRow } from './core';
@@ -82,6 +82,15 @@ export async function markAttendance(
     const attendance = input.mark === 'sin_marcar' ? null : input.mark;
     const cerrada = cls.closedAt !== null;
     const status = cerrada ? (attendance === 'falta' ? 'falta' : 'tomada') : b.status;
+    // Si el equipo ya le devolvió esta clase (devolver, panel de Alumnas), no puede quedar además como tomada: primero se
+    // deshace la devolución. La devolución bloquea esta misma clase, así que las dos no se cruzan.
+    if (b.status !== 'tomada' && status === 'tomada') {
+      const [devuelta] = await tx
+        .select({ id: packageAdjustment.id })
+        .from(packageAdjustment)
+        .where(and(eq(packageAdjustment.bookingId, b.id), eq(packageAdjustment.kind, 'devolver'), isNull(packageAdjustment.undoneAt)));
+      if (devuelta) throw new UserFacingError('Esa clase ya se le devolvió.');
+    }
     if (b.attendance === attendance && b.status === status) return { status, attendance, cerrada, cambio: false };
     await tx
       .update(booking)

@@ -1,4 +1,4 @@
-import { and, eq, gt, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, sql } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { booking, classSession, creditMovement, freezeRequest, studentPackage, waitlistEntry } from '@/db/schema';
 import { HOLDING, loadPackages } from '@/lib/booking/core';
@@ -53,6 +53,14 @@ export async function invariantesReservas(db: Db, studentId: string, now: Date):
     .from(creditMovement)
     .where(eq(creditMovement.studentId, studentId))
     .groupBy(creditMovement.packageId);
+  // Devolver y ajustar (panel de Alumnas) mueven el saldo sin reserva gastada de por medio: cuentan aparte. Los que van
+  // con una reserva cuentan solo mientras esa reserva siga gastada (falta o cancelada tarde).
+  const extrasMov = await db
+    .select({ packageId: creditMovement.packageId, delta: creditMovement.delta, bookingStatus: booking.status })
+    .from(creditMovement)
+    .leftJoin(booking, eq(booking.id, creditMovement.bookingId))
+    .where(and(eq(creditMovement.studentId, studentId), inArray(creditMovement.reason, ['devolucion', 'ajuste'])));
+  const cuentaExtra = (m: (typeof extrasMov)[number]) => m.bookingStatus === null || m.bookingStatus === 'falta' || m.bookingStatus === 'cancelada_tarde';
   for (const p of pkgs) {
     const suma = sums.find((s) => s.packageId === p.id)?.total ?? 0;
     if (suma !== p.balance) out.push(`3: el saldo de ${corto(p.id)} (${p.balance}) no es la suma de sus movimientos (${suma})`);
@@ -60,7 +68,8 @@ export async function invariantesReservas(db: Db, studentId: string, now: Date):
       if (p.balance !== 0) out.push(`3: el Ilimitado ${corto(p.id)} suma ${p.balance}`);
     } else {
       const gastadas = bks.filter((b) => b.packageId === p.id && [...HOLDING, 'cancelada_tarde'].includes(b.status)).length;
-      if (p.balance !== p.classes - gastadas) out.push(`3: el saldo de ${corto(p.id)} es ${p.balance} y debería ser ${p.classes} - ${gastadas}`);
+      const extra = extrasMov.filter((m) => m.packageId === p.id && cuentaExtra(m)).reduce((t, m) => t + m.delta, 0);
+      if (p.balance !== p.classes - gastadas + extra) out.push(`3: el saldo de ${corto(p.id)} es ${p.balance} y debería ser ${p.classes} - ${gastadas} + ${extra}`);
       if (p.balance < 0) out.push(`3: el saldo de ${corto(p.id)} es negativo`);
     }
   }

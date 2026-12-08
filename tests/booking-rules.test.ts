@@ -25,6 +25,8 @@ describe('reglas de reservas', () => {
       llegaMinutosAntes: 10,
       listaAbreMinutos: 30,
       saludDiasAtras: 2,
+      sinVenirDias: 30,
+      nuevaDias: 30,
     });
   });
 

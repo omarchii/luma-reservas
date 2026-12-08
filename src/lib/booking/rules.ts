@@ -58,6 +58,10 @@ export const bookingRulesSchema = z.object({
    * 2026-12-06). «Ver lo de salud en todas las clases» no tiene ventana.
    */
   saludDiasAtras: int(0, 30, 2),
+  /** «Sin venir» en Alumnas y en el Inicio: días sin clase (spec del panel, parte 2, sección 4). */
+  sinVenirDias: int(7, 180, 30),
+  /** «Nuevas» y «Solo su muestra» en Alumnas y en el Inicio: días que una alumna cuenta como nueva (parte 2, sección 4). */
+  nuevaDias: int(1, 90, 30),
 });
 
 export type BookingRules = z.output<typeof bookingRulesSchema>;

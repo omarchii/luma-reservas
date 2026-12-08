@@ -1,4 +1,4 @@
-import { and, asc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, or, sql, type SQL } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, student } from '@/db/schema';
 import { book } from '@/lib/booking/book';
@@ -40,14 +40,21 @@ async function claseDeLaReserva(db: DbOrTx, studentId: string, bookingId: string
 // Con mayúsculas: con la configuración «C» de la base, `lower()` no baja «Á» (2.ª revisión).
 const CON = 'áéíóúüñàèìòùÁÉÍÓÚÜÑÀÈÌÒÙ';
 const SIN = 'aeiouunaeiouaeiouunaeiou';
-const plano = (v: SQL) => sql`translate(lower(${v}), ${CON}, ${SIN})`;
-const planoJs = (v: string) => [...v.toLowerCase()].map((ch) => (CON.includes(ch) ? SIN[CON.indexOf(ch)] : ch)).join('');
+export const plano = (v: SQL) => sql`translate(lower(${v}), ${CON}, ${SIN})`;
+export const planoJs = (v: string) => [...v.toLowerCase()].map((ch) => (CON.includes(ch) ? SIN[CON.indexOf(ch)] : ch)).join('');
+
+/**
+ * Los dígitos con que se busca por teléfono, o '' si el texto no parece teléfono. El teléfono se guarda con espacios y
+ * lada («+52 998 214 5530»): se comparan solo sus dígitos. Con una letra o una «@» es un nombre o un correo
+ * («ana2024@…»), y sus dígitos no deben traer a quien los tenga en el teléfono.
+ */
+export const digitosDeTelefono = (q: string) => (/[\p{L}@]/u.test(q) ? '' : q.replace(/\D/g, ''));
 
 const LIMITE = 20;
 
 /**
- * Alumnas activas cuyo nombre, apellido o correo contiene el texto (sin acentos ni mayúsculas). Hasta 20. Solo nombre,
- * apellido, correo y teléfono: nada de salud ni de su cuenta.
+ * Alumnas activas cuyo nombre, apellido o correo contiene el texto (sin acentos ni mayúsculas), o cuyo teléfono trae
+ * los dígitos del texto (si trae 3 o más y ni letras ni «@»). Hasta 20. Solo nombre, apellido, correo y teléfono: nada de salud ni de su cuenta.
  */
 export async function buscarAlumnas(db: DbOrTx, e: Equipo, q: string) {
   puede(e);
@@ -55,15 +62,13 @@ export async function buscarAlumnas(db: DbOrTx, e: Equipo, q: string) {
   if (t.length < 2) return [];
   // `%`, `_` y `\` se buscan tal cual (en Postgres `\` es el escape de `like` por omisión).
   const like = `%${t.replace(/[%_\\]/g, '\\$&')}%`;
+  const porTexto = sql`${plano(sql`${student.name} || ' ' || ${student.lastName} || ' ' || ${student.email}`)} like ${like}`;
+  const digitos = digitosDeTelefono(q);
+  const porTelefono = digitos.length >= 3 ? sql`regexp_replace(coalesce(${student.phone}, ''), '[^0-9]', '', 'g') like ${`%${digitos}%`}` : null;
   return db
     .select({ id: student.id, name: student.name, lastName: student.lastName, email: student.email, phone: student.phone })
     .from(student)
-    .where(
-      and(
-        eq(student.active, true),
-        sql`${plano(sql`${student.name} || ' ' || ${student.lastName} || ' ' || ${student.email}`)} like ${like}`,
-      ),
-    )
+    .where(and(eq(student.active, true), porTelefono ? or(porTexto, porTelefono) : porTexto))
     .orderBy(asc(student.name), asc(student.lastName), asc(student.id))
     .limit(LIMITE);
 }
@@ -100,10 +105,10 @@ export function paraEquipo(message: string): string {
  */
 
 /** «mié 25 nov · 8:00 AM»: la clase en un renglón de la bitácora. */
-const cuando = (c: Pick<ClassRow, 'localDate' | 'startsAt'>) => `${dayLabelShort(c.localDate).toLowerCase()} · ${timeLabel(studioTime(c.startsAt))}`;
+export const cuando = (c: Pick<ClassRow, 'localDate' | 'startsAt'>) => `${dayLabelShort(c.localDate).toLowerCase()} · ${timeLabel(studioTime(c.startsAt))}`;
 
 /** Nombre y apellido de la alumna, para la bitácora. */
-async function nombreDe(tx: Tx, studentId: string) {
+export async function nombreDe(tx: Tx, studentId: string) {
   const [s] = await tx.select({ name: student.name, lastName: student.lastName }).from(student).where(eq(student.id, studentId));
   return `${s?.name ?? ''} ${s?.lastName ?? ''}`.trim() || 'una alumna';
 }
