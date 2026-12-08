@@ -246,6 +246,7 @@ const POR_ANCHO_2D = ['misclases', 'cambia', 'ocupa', 'cambiasigue', 'meta-segui
 /** Una sola, para los dos anchos. */
 const UNA_2D: string[] = [
   'cambiafuera',
+  'llego',
   'camino',
   'meta-afuera-compu',
   'congela-pausa',

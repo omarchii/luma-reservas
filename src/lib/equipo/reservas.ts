@@ -84,8 +84,11 @@ const NO_ALUMNA = 'No encontramos a esa alumna.';
  */
 /** Al equipo, si la reserva ya está marcada como que llegó (`YA_LLEGASTE` de `cancelBookingTx`; decisión del 2026-12-08). */
 export const YA_LLEGO = 'Ya está marcada como que llegó: esa clase ya no se puede cancelar.';
+/** Al equipo, al cambiarla de clase ya marcada como que llegó, sin que el estudio moviera esa clase (`YA_LLEGASTE_CAMBIAR`). */
+export const YA_LLEGO_CAMBIAR = 'Ya está marcada como que llegó: esa clase ya no se puede cambiar.';
 const PARA_EQUIPO: [RegExp, string][] = [
   [/^Ya te marcaron como que llegaste: esta clase ya no se puede cancelar\.$/, YA_LLEGO],
+  [/^Ya te marcaron como que llegaste: esta clase ya no se puede cambiar\.$/, YA_LLEGO_CAMBIAR],
   [/^No encontramos tu cuenta\.$/, NO_ALUMNA],
   [/^Ya tienes lugar en esta clase\.$/, 'Ya tiene lugar en esta clase.'],
   [/^No te quedan clases para este día\.$/, 'No le quedan clases para este día.'],

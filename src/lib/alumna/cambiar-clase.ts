@@ -6,7 +6,7 @@ import { ClassFullError, PlaceTakenError, loadPackages, usedThatDay } from '@/li
 import { cancelKind, faltanMenos, fueraDelPaquete, movidaDespues } from '@/lib/booking/decide';
 import { diasAbiertos, diasQueVe } from '@/lib/booking/dias-abiertos';
 import { fechasEnFila, paquetesAlSoltar } from '@/lib/booking/fila';
-import { moveBooking, type MoveResult } from '@/lib/booking/move';
+import { YA_LLEGASTE_CAMBIAR, moveBooking, type MoveResult } from '@/lib/booking/move';
 import { getBookingRules } from '@/lib/booking/rules';
 import { studioDate, studioTime } from '@/lib/booking/time';
 import { isUuid, parseInput } from '@/lib/validation';
@@ -38,6 +38,7 @@ export async function loadCambio(db: DbOrTx, studentId: string, bookingId: strin
       reformer: reformer.number,
       packageId: booking.packageId,
       bookedAt: booking.createdAt,
+      attendance: booking.attendance,
     })
     .from(booking)
     .innerJoin(classSession, eq(classSession.id, booking.classId))
@@ -47,9 +48,13 @@ export async function loadCambio(db: DbOrTx, studentId: string, bookingId: strin
   const rules = await getBookingRules(db);
   const desde = { classId: row.classId, date: row.date, time: studioTime(row.startsAt), reformer: row.reformer };
   // Lo mismo que `moveBooking`: si el estudio la movió después de que reservó, se cambia sin costo hasta que empieza.
-  const kind = cancelKind(row.startsAt, now, rules, movidaDespues(row, { createdAt: row.bookedAt }));
-  if (kind !== 'a_tiempo') {
-    const cerrado = kind === 'ya_empezo' ? 'Esta clase ya empezó.' : `${faltanMenos(rules.cancelarHoras)} para tu clase, así que ya no se puede cambiar.`;
+  const movida = movidaDespues(row, { createdAt: row.bookedAt });
+  const kind = cancelKind(row.startsAt, now, rules, movida);
+  // Marcada como que llegó y sin clase movida por el estudio, tampoco (2026-12-08); como allá, ese porqué va antes que las horas.
+  const llego = row.attendance === 'llego' && !movida;
+  if (kind !== 'a_tiempo' || llego) {
+    const cerrado =
+      kind === 'ya_empezo' ? 'Esta clase ya empezó.' : llego ? YA_LLEGASTE_CAMBIAR : `${faltanMenos(rules.cancelarHoras)} para tu clase, así que ya no se puede cambiar.`;
     return { bookingId, desde, cerrado, fechas: [], fuera: {}, fueraOtra: '' };
   }
   const packages = await loadPackages(db, studentId);

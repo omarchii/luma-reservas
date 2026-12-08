@@ -32,6 +32,8 @@ export type MiClase = {
   ilimitado: boolean;
   /** Hasta qué instante cancelar regresa la clase y se puede cambiar de clase (reglas 4 y 5). */
   cambiaHasta: Date;
+  /** La lista ya la marcó como que llegó (antes de la hora sigue «reservada»): «Tu clase» dice ese porqué (`notaTuClase`). */
+  llego: boolean;
   /**
    * Lo que puede hacer a la hora de leerla. Al confirmar, el servidor lo revisa otra vez. Marcada como que llegó, ya no
    * cancela (`cancelBookingTx`) y solo cambia de clase si el estudio movió esa clase después de que reservó
@@ -149,6 +151,7 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
       time: studioTime(r.startsAt),
       ilimitado: pkgs.find((p) => p.id === packageId)?.classes === null,
       cambiaHasta: movida ? r.startsAt : new Date(r.startsAt.getTime() - rules.cancelarHoras * HOUR),
+      llego: attendance === 'llego',
       puede: {
         cambiarLugar: k !== 'ya_empezo',
         cambiarClase: k === 'a_tiempo' && (attendance !== 'llego' || movida),

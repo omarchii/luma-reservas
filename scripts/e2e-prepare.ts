@@ -361,6 +361,24 @@ async function main() {
         datos2d.cambia = { ...cambia, casiLlena, fuera: { reserva: fueraReserva.bookingId, tarde: fueraTarde.bookingId, clase: await claseN(fechas[5], 2) } };
       }
 
+      // Ya marcada como que llegó (decisión del usuario del 2026-12-08). `llego` (los dos anchos, solo mira): paquete de 12
+      // y una clase en unas 3 horas, en su propia hora (minuto 37), con la marca escrita directo en la base (como la deja la
+      // lista antes de la hora: sigue `reservada`). Mis clases no le ofrece «Cancelar» ni «Cambiar a otra clase».
+      {
+        const { booking } = await import('../src/db/schema');
+        const llego = await nueva2d('llego@prueba.mx', 'Lucía');
+        await grantPackage(db, sistema, { studentId: llego, typeKey: '12' }, ahora);
+        const inicioLlego = new Date(ahora.getTime() + 3 * 3_600_000);
+        inicioLlego.setUTCMinutes(37, 0, 0);
+        const [claseLlego] = await db
+          .insert(classSession)
+          .values({ localDate: studioDate(inicioLlego), startsAt: inicioLlego, durationMinutes: 50, coachId: coaches2d[0].id })
+          .returning({ id: classSession.id });
+        const r = await book(db, alumnaDe(llego), { studentId: llego, classId: claseLlego.id }, ahora);
+        await db.update(booking).set({ attendance: 'llego', attendanceAt: ahora }).where(eq(booking.id, r.bookingId));
+        datos2d.llego = { reserva: r.bookingId };
+      }
+
       // Tu camino y la meta lograda (tarea 15). Una clase tomada es una clase ya pasada (cerrada) con su reserva `tomada`;
       // la meta por celebrar, el aviso `meta:<n>` que deja el reloj al cerrar la clase (notices.meta). Las clases pasadas
       // se comparten: lunes y miércoles a las 7:00 PM con una coach y sábados a las 9:00 AM con la otra, como el dibujo;

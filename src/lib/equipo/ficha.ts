@@ -123,9 +123,14 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
     devuelta: devueltas.has(r.b.id),
     paqueteVencido: paqueteVencido(r),
     puedeDevolver: puedeDevolverla(r),
-    // C14: la misma regla de horas que `moveBooking`: si la rechazaría, la ficha no la ofrece.
+    // C14: la misma regla que `moveBooking` (las horas y, marcada como que llegó, solo con la clase movida por el estudio,
+    // 2026-12-08): si la rechazaría, la ficha no la ofrece.
     puedeCambiar:
-      has('reservas.alumnas') && r.b.status === 'reservada' && r.c.status === 'programada' && cancelKind(r.c.startsAt, now, rules, movidaDespues(r.c, r.b)) === 'a_tiempo',
+      has('reservas.alumnas') &&
+      r.b.status === 'reservada' &&
+      r.c.status === 'programada' &&
+      cancelKind(r.c.startsAt, now, rules, movidaDespues(r.c, r.b)) === 'a_tiempo' &&
+      (r.b.attendance !== 'llego' || movidaDespues(r.c, r.b)),
   });
   const proximas = proximasRows.map(aClase);
   const pasadas = pasadasRows.map(aClase);

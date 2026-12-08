@@ -4,10 +4,10 @@ import type { Db } from '@/db';
 import { booking, classSession, creditMovement, reformer, setting, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { loadCambio } from '@/lib/alumna/cambiar-clase';
-import { YA_LLEGASTE, cancelBooking } from '@/lib/booking/cancel';
+import { cancelBooking } from '@/lib/booking/cancel';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { ClassFullError, PlaceTakenError, balanceOf } from '@/lib/booking/core';
-import { moveBooking } from '@/lib/booking/move';
+import { YA_LLEGASTE_CAMBIAR, moveBooking } from '@/lib/booking/move';
 import { markAttendance } from '@/lib/booking/attendance';
 import { moveClass } from '@/lib/booking/class-move';
 import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
@@ -74,9 +74,9 @@ describe('cambiar de clase', () => {
 
   it('marcada como que llegó: no se cambia, salvo que el estudio haya movido esa clase después de que reservó (decisión del 2026-12-08)', async () => {
     const equipo = { kind: 'equipo', id: (await makeMember(db, { role: 'coach', permissions: [] })).id } as const;
-    // Sin mover la clase no se cambia, con el mismo texto que cancelar.
+    // Sin mover la clase no se cambia: «ya llegaste», con su texto de cambiar.
     await markAttendance(db, equipo, { bookingId: reserva, mark: 'llego' }, at('2026-11-25', '17:40'));
-    await expect(moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, toClassId: to }, at('2026-11-25', '17:45'))).rejects.toThrow(YA_LLEGASTE);
+    await expect(moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, toClassId: to }, at('2026-11-25', '17:45'))).rejects.toThrow(YA_LLEGASTE_CAMBIAR);
     expect(await statusOf(reserva)).toBe('reservada');
     // El estudio la mueve (eso borra la lista); se vuelve a marcar a la hora nueva y sí se puede cambiar, sin costo.
     await moveClass(db, SISTEMA, { classId: from, time: '19:00' }, at('2026-11-25', '17:50'));
@@ -95,7 +95,7 @@ describe('cambiar de clase', () => {
       .onConflictDoUpdate({ target: setting.key, set: { value: { ...DEFAULT_BOOKING_RULES, cancelarHoras: 0 } } });
     const equipo = { kind: 'equipo', id: (await makeMember(db, { role: 'coach', permissions: [] })).id } as const;
     await markAttendance(db, equipo, { bookingId: reserva, mark: 'llego' }, at('2026-11-25', '17:40'));
-    await expect(moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, toClassId: to }, at('2026-11-25', '17:45'))).rejects.toThrow(YA_LLEGASTE);
+    await expect(moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, toClassId: to }, at('2026-11-25', '17:45'))).rejects.toThrow(YA_LLEGASTE_CAMBIAR);
     expect(await statusOf(reserva)).toBe('reservada');
     // Desmarcada, a tiempo, sí se cambiaría; pero marcada y con la clase movida por el estudio también se puede.
     await moveClass(db, SISTEMA, { classId: from, time: '19:00' }, at('2026-11-25', '17:50'));

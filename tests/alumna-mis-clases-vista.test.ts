@@ -15,6 +15,7 @@ import {
   lugarFalla,
   lugarGanado,
   notaCambia,
+  notaTuClase,
   paquetesVista,
   pausaAQuitar,
   quitarPausaDe,
@@ -73,6 +74,15 @@ describe('la pastilla de cada clase', () => {
     expect([hastaAntes(6), hastaAntes(1), hastaAntes(0)]).toEqual(['hasta 6 horas antes', 'hasta 1 hora antes', 'hasta que empiece']);
     expect(lugarGanado(5, 3)).toBe('Alguien acaba de tomar el lugar 5. Sigues en el 3; puedes elegir otro.');
     expect(lugarFalla(3)).toBe('No pudimos cambiar tu lugar. Sigues en el 3. Inténtalo de nuevo.');
+  });
+
+  it('la nota de «Tu clase»: a tiempo no lleva; tarde, las horas; marcada como que llegó, ese porqué (no las horas, 2026-12-08)', () => {
+    const p = (cambiarClase: boolean, cancelar: 'a_tiempo' | 'tarde' | null) => ({ cambiarLugar: true, cambiarClase, cancelar });
+    expect(notaTuClase({ llego: false, puede: p(true, 'a_tiempo') }, 6)).toBeNull();
+    expect(notaTuClase({ llego: false, puede: p(false, 'tarde') }, 6)).toBe(tuClaseTarde(6));
+    expect(notaTuClase({ llego: true, puede: p(false, null) }, 0)).toBe('Ya te marcaron como que llegaste: esta clase ya no se puede cancelar ni cambiar a otra, pero sí de lugar.');
+    // El estudio movió la clase: se cambia, pero no se cancela.
+    expect(notaTuClase({ llego: true, puede: p(true, null) }, 6)).toBe('Ya te marcaron como que llegaste: esta clase ya no se puede cancelar.');
   });
 });
 

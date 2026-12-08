@@ -156,8 +156,12 @@ describe('Mis clases', () => {
     const bookingId = (await book(db, alumna(sofia), { studentId: sofia, classId: hoy }, NOW)).bookingId;
     const equipo = { kind: 'equipo', id: (await makeMember(db, { role: 'coach', permissions: [] })).id } as const;
     const en = async (time: string) => (await loadMisClases(db, sofia, at('2026-11-23', time))).proximas[0].puede;
+    const llego = async (time: string) => (await loadMisClases(db, sofia, at('2026-11-23', time))).proximas[0].llego;
+    expect(await llego('17:39')).toBe(false);
     await markAttendance(db, equipo, { bookingId, mark: 'llego' }, at('2026-11-23', '17:40'));
     expect(await en('17:45')).toEqual({ cambiarLugar: true, cambiarClase: false, cancelar: null });
+    // `llego`: «Tu clase» dice por qué ya no se cancela (no las horas).
+    expect(await llego('17:45')).toBe(true);
     // Desmarcada, vuelve a ofrecerse (y es tarde).
     await markAttendance(db, equipo, { bookingId, mark: 'sin_marcar' }, at('2026-11-23', '17:46'));
     expect(await en('17:47')).toEqual({ cambiarLugar: true, cambiarClase: false, cancelar: 'tarde' });

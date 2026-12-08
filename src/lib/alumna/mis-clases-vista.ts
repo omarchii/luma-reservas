@@ -37,6 +37,18 @@ export function claseEstado(c: Pick<MiClase, 'puede'>, cancelarHoras: number): {
 
 /** H8: la nota de «Tu clase» cuando ya es tarde. */
 export const tuClaseTarde = (cancelarHoras: number) => `${faltanMenos(cancelarHoras)}. Ya no se puede cambiar a otra clase, pero sí de lugar.`;
+/**
+ * La nota de «Tu clase»: marcada como que llegó, ese porqué (no las horas; decisión del 2026-12-08: ya no se cancela y
+ * solo se cambia si el estudio movió la clase); si no, la de tarde cuando ya no se cambia de clase; a tiempo, ninguna.
+ */
+export function notaTuClase(c: Pick<MiClase, 'llego' | 'puede'>, cancelarHoras: number): string | null {
+  if (c.llego) {
+    return c.puede.cambiarClase
+      ? 'Ya te marcaron como que llegaste: esta clase ya no se puede cancelar.'
+      : 'Ya te marcaron como que llegaste: esta clase ya no se puede cancelar ni cambiar a otra, pero sí de lugar.';
+  }
+  return c.puede.cambiarClase ? null : tuClaseTarde(cancelarHoras);
+}
 /** La nota de abajo de la columna en computadora (`NOTAS_PC`). */
 export const notaCambia = (cancelarHoras: number) => `Cambia o cancela sin costo ${hastaAntes(cancelarHoras)}.`;
 /** H8: le ganaron el lugar que pidió. */

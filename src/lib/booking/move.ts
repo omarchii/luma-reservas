@@ -3,7 +3,6 @@ import type { Db, Tx } from '@/db';
 import { booking } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { assertBookable, assertNotBooked, insertBooking, type BookResult } from './book';
-import { YA_LLEGASTE } from './cancel';
 import { diasAbiertos } from './dias-abiertos';
 import {
   SIN_MARCA,
@@ -44,6 +43,12 @@ function paqueteDelCambio(nuevo: Pick<PackageView, 'id' | 'startsOn'>, oldId: st
 }
 
 /**
+ * Marcada como que llegó y sin que el estudio haya movido la clase: ya no se cambia (decisión del usuario del 2026-12-08).
+ * Al equipo le llega `YA_LLEGO_CAMBIAR`; `loadCambio` y la ficha no lo ofrecen.
+ */
+export const YA_LLEGASTE_CAMBIAR = 'Ya te marcaron como que llegaste: esta clase ya no se puede cambiar.';
+
+/**
  * Cambiar una reserva a otra clase (regla 5, cambiada el 2026-12-04), en un solo paso: o se sueltan y se toman las dos,
  * o ninguna. Solo si para la clase que deja faltan al menos las horas de cancelar. Es cancelar a tiempo y reservar:
  * la vieja regresa a su paquete y la nueva se toma del paquete que toque, como al reservar (regla 1), el de la fila
@@ -78,8 +83,8 @@ export async function moveBooking(
       const kind = cancelKind(from.startsAt, now, rules, movida);
       if (kind === 'ya_empezo') throw new UserFacingError('Esta clase ya empezó.');
       // Marcada como que llegó, solo se cambia si el estudio movió esa clase después de que reservó; si no, ni a tiempo
-      // (decisión del usuario del 2026-12-08, el mismo texto que cancelar).
-      if (old.attendance === 'llego' && !movida) throw new UserFacingError(YA_LLEGASTE);
+      // (decisión del usuario del 2026-12-08). Antes que la regla de horas: ese es el porqué.
+      if (old.attendance === 'llego' && !movida) throw new UserFacingError(YA_LLEGASTE_CAMBIAR);
       if (kind !== 'a_tiempo') {
         throw new UserFacingError(`${faltanMenos(rules.cancelarHoras)} para tu clase, así que ya no se puede cambiar.`);
       }
