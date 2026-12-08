@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { Db } from '@/db';
 import { student, studentSession } from '@/db/schema';
 import { ALUMNA_AUTH_PATH, SESSION_DAYS, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
+import { MUESTRA_YA_USADA, MuestraOtraCuentaError, muestraOtraCuenta } from '@/lib/booking/muestra';
 import { UserFacingError } from '@/lib/errors';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { createTestDb } from './helpers/db';
@@ -237,6 +238,14 @@ describe('las acciones de la alumna', () => {
     await enter();
     expect(await saveProfileAction({ ...DATOS, phone: '998 21' })).toEqual({ ok: false, message: 'Revisa tu celular: le faltan o le sobran números.', field: 'phone' });
     expect(await runAlumnaAction(async () => { throw new UserFacingError('Ya no hay lugar.', 'lugar'); }, { allowIncomplete: true })).toEqual({ ok: false, message: 'Ya no hay lugar.', field: 'lugar' });
+  });
+
+  it('la muestra ya tomada con otra cuenta de su celular: a ella no le llega el nombre de esa cuenta', async () => {
+    await enter();
+    const otra = new MuestraOtraCuentaError({ id: 'x', nombre: 'Ana López' });
+    // Aunque alguien le hubiera cambiado el texto, a la alumna le sale el suyo.
+    otra.message = muestraOtraCuenta('Ana López');
+    expect(await runAlumnaAction(async () => { throw otra; }, { allowIncomplete: true })).toEqual({ ok: false, message: MUESTRA_YA_USADA });
   });
 
   it('si la base falla al guardar sus datos, al registro no llega nada de lo que escribió', async () => {

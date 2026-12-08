@@ -8,7 +8,7 @@ import { loadPlans, trialPrice } from '@/lib/alumna/precios';
 import { SEED_PACKAGE_TYPES } from '@/lib/booking/seed-data';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import * as paquetes from '@/lib/equipo/paquetes';
-import { MUESTRA_NO_RECOMENDADA, MUESTRA_UNA_CLASE, NOMBRE_REPETIDO, NO_PAQUETE, SIN_PRECIO, type LecturaPaquetes, type PaqueteAjuste } from '@/lib/equipo/paquetes';
+import { MUESTRA_NO_RECOMENDADA, MUESTRA_UNA_CLASE, NOMBRE_REPETIDO, NOMBRE_REPETIDO_FUERA, NO_PAQUETE, SIN_PRECIO, type LecturaPaquetes, type PaqueteAjuste } from '@/lib/equipo/paquetes';
 import { PAQUETE_CAMBIO, PRECIO_CAMBIO, venderPaquete, type PaqueteAVender } from '@/lib/equipo/ventas';
 import { at, makeStudent, makeStudio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
@@ -114,6 +114,32 @@ describe('crear un paquete', () => {
     expect(await db.select().from(packageType)).toHaveLength(5);
   });
 
+  it('el nombre no se repite aunque cambien los acentos (compuestos o no), las mayúsculas o los espacios; se guarda ya junto', async () => {
+    const clasica = 'Cl\u00e1sica'; // «á» de un solo carácter
+    const otraClasica = 'Cla\u0301sica'; // «a» más el acento suelto: se ve igual
+    expect(otraClasica).not.toBe(clasica);
+    const l = await crearPaquete(db, g, { ...NUEVO, nombre: clasica }, NOW);
+    await expect(crearPaquete(db, g, { ...NUEVO, nombre: otraClasica }, NOW)).rejects.toMatchObject({ message: NOMBRE_REPETIDO, field: 'nombre' });
+    await expect(crearPaquete(db, g, { ...NUEVO, nombre: 'CL\u00c1SICA' }, NOW)).rejects.toMatchObject({ message: NOMBRE_REPETIDO, field: 'nombre' });
+    await expect(crearPaquete(db, g, { ...NUEVO, nombre: 'CLA\u0301SICA' }, NOW)).rejects.toMatchObject({ message: NOMBRE_REPETIDO, field: 'nombre' });
+    await expect(cambiarPaquete(db, g, { ...hoja(de(l, '12 clases')), nombre: otraClasica }, NOW)).rejects.toMatchObject({ message: NOMBRE_REPETIDO, field: 'nombre' });
+    // Guardado en su forma de un solo carácter y con los espacios juntos.
+    const l2 = await crearPaquete(db, g, { ...NUEVO, nombre: ' Man\u0303ana   fit ' }, NOW);
+    expect(l2.paquetes.find((p) => p.id === l2.id)!.nombre).toBe('Ma\u00f1ana fit');
+    await expect(crearPaquete(db, g, { ...NUEVO, nombre: 'ma\u00f1ana  FIT' }, NOW)).rejects.toMatchObject({ message: NOMBRE_REPETIDO, field: 'nombre' });
+    // El suyo, con otras mayúsculas o en la otra forma del acento, sí.
+    const mia = l.paquetes.find((p) => p.id === l.id)!;
+    expect(de(await cambiarPaquete(db, g, { ...hoja(mia), nombre: 'CLA\u0301SICA' }, NOW), 'CL\u00c1SICA').id).toBe(mia.id);
+  });
+
+  it('si el del mismo nombre ya no se vende, lo dice', async () => {
+    const l = await leerPaquetes(db, g, NOW);
+    const tres = de(l, '3 clases');
+    await ponerALaVenta(db, g, { id: tres.id, aLaVenta: false, marca: tres.marca }, NOW);
+    expect(NOMBRE_REPETIDO_FUERA).toBe('Ya hay un paquete con ese nombre (no se está vendiendo).');
+    await expect(crearPaquete(db, g, { ...NUEVO, nombre: '3 Clases' }, NOW)).rejects.toMatchObject({ message: NOMBRE_REPETIDO_FUERA, field: 'nombre' });
+  });
+
   it('Recepción y la coach no crean, no cambian y no dejan de vender', async () => {
     const p = de(await leerPaquetes(db, g, NOW), '12 clases');
     for (const rol of ['recepcion', 'coach'] as const) {
@@ -159,6 +185,18 @@ describe('cambiar un paquete', () => {
     expect(await conVio({ clases: 10, vigenciaDias: 30 }, efectivo)).toMatchObject({ classes: 10, totalCents: 210000 });
     // Sin `vio` (la pantalla de la 1c todavía no lo manda) solo cuenta el precio, como hoy.
     expect(await vender(r, await makeStudent(db, 'Bea'), '12', 210000)).toMatchObject({ classes: 10 });
+  });
+
+  it('el renglón de apoyo que no llega se queda como estaba; vacío, se borra', async () => {
+    const l = await crearPaquete(db, g, { ...NUEVO, subtitulo: 'Solo este mes' }, NOW);
+    const promo = l.paquetes.find((p) => p.id === l.id)!;
+    const { subtitulo, ...sinSubtitulo } = hoja(promo);
+    expect(subtitulo).toBe('Solo este mes');
+    const l2 = await cambiarPaquete(db, g, { ...sinSubtitulo, precioCents: 110000 }, NOW);
+    expect(de(l2, 'Promo')).toMatchObject({ subtitulo: 'Solo este mes', precioCents: 110000 });
+    const l3 = await cambiarPaquete(db, g, { ...hoja(de(l2, 'Promo')), subtitulo: '' }, NOW);
+    expect(de(l3, 'Promo').subtitulo).toBe('');
+    expect(await bitacora('paquete.cambiar')).toEqual(['Cambió Promo: el precio de $1,000 a $1,100', 'Cambió Promo: el renglón de apoyo']);
   });
 
   it('uno solo recomendado: marcar otro le quita la marca al de antes (y le cambia la marca); quitarla deja ninguno', async () => {

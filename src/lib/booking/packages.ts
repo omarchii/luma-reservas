@@ -4,7 +4,7 @@ import { packageType, studentPackage } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { addMovement, assertStudio, inBookingTx, loadPackages, lockStudent, type StudioActor } from './core';
 import { acomodarFila, ultimoDeLaFila } from './fila';
-import { muestraConMismoCelular, muestraOtraCuenta } from './muestra';
+import { MuestraOtraCuentaError, muestraConMismoCelular } from './muestra';
 import { addDays, studioDate } from './time';
 
 /**
@@ -32,10 +32,10 @@ export async function grantPackageTx(
       .where(and(eq(studentPackage.studentId, input.studentId), eq(studentPackage.typeId, type.id)))
       .limit(1);
     if (before.length > 0) throw new UserFacingError('La clase muestra es una sola vez.');
-    // Y una vez por persona: tampoco si otra cuenta con su mismo celular ya la tomó (el usuario, 2026-12-08). El mensaje es
-    // para el equipo (trae el nombre de esa cuenta); la alumna no llega aquí: `hasTakenClass` ya no le ofrece la muestra.
+    // Y una vez por persona: tampoco si otra cuenta con su mismo celular ya la tomó (el usuario, 2026-12-08). Su propia
+    // clase, con un texto que no nombra a nadie: quien la atrapa decide qué enseñar (el equipo, el nombre de esa cuenta).
     const otra = await muestraConMismoCelular(tx, input.studentId);
-    if (otra) throw new UserFacingError(muestraOtraCuenta(otra.nombre));
+    if (otra) throw new MuestraOtraCuentaError(otra);
   }
   // Regla 1: si ya tiene uno vigente con clases (o un Ilimitado), este espera en fila detrás del último. Con una fecha
   // fija (`startsOn`: el script y las pruebas) no entra en fila: quien lo da ya decidió sus fechas. La clase muestra

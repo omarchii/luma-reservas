@@ -18,13 +18,16 @@ import { SIN_PERMISO, puede, type Equipo } from './acceso';
  * de vender (`visible`) y se vuelve a vender. Cambiarlo no toca lo ya comprado: `student_package` copia nombre, clases y
  * vigencia, y `package_sale` guarda su precio; quien estaba cobrando con el precio de antes recibe `PRECIO_CAMBIO`
  * (`venderEnTx`). Uno solo es el recomendado, y nunca la muestra. La clase muestra es fija: se cambia su precio, su
- * nombre, su vigencia y si se vende, pero no cuál es (la «una vez por alumna» de `grantPackageTx` se revisa por tipo). Dos personas a la vez:
- * cada paquete trae su marca. Recepción lee (`ajustes.ver`); cambiar pide `paquetes.editar`.
+ * nombre, su vigencia y si se vende, pero no cuál es (la «una vez por persona», por cuenta y por celular, de
+ * `grantPackageTx` y `muestra.ts` se revisa por tipo). Dos personas a la vez: cada paquete trae su marca. Recepción lee
+ * (`ajustes.ver`); cambiar pide `paquetes.editar`.
  */
 
 export const NO_PAQUETE = 'Ese paquete ya no existe.';
 export const SIN_PRECIO = 'Un paquete no cuesta $0: para darlo sin cobrar, se da como cortesía.';
 export const NOMBRE_REPETIDO = 'Ya hay un paquete con ese nombre.';
+/** El que se llama igual existe pero no se vende: no se ve en la venta, y sin esto no se entendería el choque. */
+export const NOMBRE_REPETIDO_FUERA = 'Ya hay un paquete con ese nombre (no se está vendiendo).';
 export const MUESTRA_UNA_CLASE = 'La clase muestra es de una clase.';
 /** La muestra no puede ser la recomendada; cualquier otro paquete sí (el usuario, 2026-12-07). */
 export const MUESTRA_NO_RECOMENDADA = 'La clase muestra no puede ser la recomendada.';
@@ -38,10 +41,25 @@ const PRECIO_MAX = 9_999_900;
 /** Sin caracteres de control: Postgres no acepta el nulo y saldría «Algo salió mal» en vez de «Revisa los datos.». */
 const sinControl = (v: string) => !/\p{Cc}/u.test(v);
 const marcaSchema = z.string({ error: REVISA }).min(1, REVISA).max(200, REVISA);
+/** Un nombre como se guarda: el acento en un solo carácter (NFC) y los espacios juntos. */
+const nombreGuardado = (v: string) => v.normalize('NFC').replace(/\s+/g, ' ').trim();
+/**
+ * Con qué se comparan dos nombres para «no se repite» (revisión de calidad, M-3): una sola regla, en JS, sin depender del
+ * `lower()` de Postgres (con el locale C no baja la «Á»). «Clásica» con el acento compuesto o suelto, en mayúsculas o con
+ * espacios de más, es el mismo nombre.
+ */
+const claveNombre = (v: string) => nombreGuardado(v).toLocaleLowerCase('es');
+const SIN_NOMBRE = 'Escribe el nombre del paquete.';
+const subtituloSchema = z.string({ error: REVISA }).trim().max(80, 'El renglón de apoyo va hasta 80 letras.').refine(sinControl, REVISA);
 
 export const datosPaqueteSchema = z.object({
-  nombre: z.string({ error: 'Escribe el nombre del paquete.' }).trim().min(1, 'Escribe el nombre del paquete.').max(40, 'El nombre va hasta 40 letras.').refine(sinControl, REVISA),
-  subtitulo: z.string({ error: REVISA }).trim().max(80, 'El renglón de apoyo va hasta 80 letras.').refine(sinControl, REVISA).default(''),
+  // Los caracteres de control se revisan antes de juntar los espacios (que convertiría un salto de renglón en espacio).
+  nombre: z
+    .string({ error: SIN_NOMBRE })
+    .refine(sinControl, REVISA)
+    .transform(nombreGuardado)
+    .pipe(z.string().min(1, SIN_NOMBRE).max(40, 'El nombre va hasta 40 letras.')),
+  subtitulo: subtituloSchema.default(''),
   precioCents: z.number({ error: 'Escribe el precio.' }).int(EN_PESOS).min(1, SIN_PRECIO).max(PRECIO_MAX, 'El precio va de $1 a $99,999.').refine((c) => c % 100 === 0, EN_PESOS),
   /** null = Ilimitado. */
   clases: z.number({ error: CLASES }).int(CLASES).min(1, CLASES).max(200, CLASES).nullable(),
@@ -52,6 +70,8 @@ export const cambioPaqueteSchema = datosPaqueteSchema.extend({
   // Al cambiar, `recomendado` es obligatorio (revisión P3-M4): sin él, el `default(false)` de crear le quitaría la marca sin
   // que nadie lo pidiera.
   recomendado: z.boolean({ error: REVISA }),
+  // Sin `default('')`: el que no llega se queda como estaba (revisión de calidad, M-2); vacío sí lo borra.
+  subtitulo: subtituloSchema.optional(),
   id: z.guid({ error: NO_PAQUETE }),
   marca: marcaSchema,
   /** Su lugar en la lista (1 = el primero; más allá del último, al final). Sin él, se queda donde está. */
@@ -70,7 +90,7 @@ export type PaqueteAjuste = {
   clases: number | null;
   vigenciaDias: number;
   recomendado: boolean;
-  /** La clase muestra: una vez por alumna. Fija: el panel no la pone ni la quita. */
+  /** La clase muestra: una vez por persona, por cuenta y por celular (`muestra.ts`). Fija: el panel no la pone ni la quita. */
   muestra: boolean;
   /** Se vende en la app, en la web y en recepción. */
   aLaVenta: boolean;
@@ -117,13 +137,11 @@ export async function leerPaquetes(db: DbOrTx, e: Equipo, now: Date): Promise<Le
 /** Todo lo que cambia paquetes pasa por aquí primero: así «uno solo recomendado» y el orden no se cruzan entre dos. */
 const candado = (tx: Tx) => tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:paquetes'))`);
 
+/** Con el candado tomado: se leen todos los nombres (son pocos) y se comparan con `claveNombre`. */
 async function nombreLibre(tx: Tx, nombre: string, salvo: string | null) {
-  const [otro] = await tx
-    .select({ id: packageType.id })
-    .from(packageType)
-    .where(and(sql`lower(${packageType.name}) = lower(${nombre})`, salvo ? ne(packageType.id, salvo) : undefined))
-    .limit(1);
-  if (otro) throw new UserFacingError(NOMBRE_REPETIDO, 'nombre');
+  const filas = await tx.select({ id: packageType.id, name: packageType.name, visible: packageType.visible }).from(packageType);
+  const otro = filas.find((f) => f.id !== salvo && claveNombre(f.name) === claveNombre(nombre));
+  if (otro) throw new UserFacingError(otro.visible ? NOMBRE_REPETIDO : NOMBRE_REPETIDO_FUERA, 'nombre');
 }
 
 /** Le quita la marca de recomendado a todos (menos a `salvo`). */
@@ -211,13 +229,14 @@ export async function cambiarPaquete(db: Db, e: Equipo, raw: z.input<typeof camb
     const t = await paraCambiar(tx, d.id, d.marca, now);
     if (t.isTrial && d.clases !== 1) throw new UserFacingError(MUESTRA_UNA_CLASE, 'clases');
     if (t.isTrial && d.recomendado) throw new UserFacingError(MUESTRA_NO_RECOMENDADA, 'recomendado');
-    if (d.nombre.toLowerCase() !== t.name.toLowerCase()) await nombreLibre(tx, d.nombre, t.id);
-    const cambios = queCambio(t, d);
+    await nombreLibre(tx, d.nombre, t.id);
+    const datos: DatosPaquete = { ...d, subtitulo: d.subtitulo ?? t.subtitle };
+    const cambios = queCambio(t, datos);
     if (cambios.length > 0) {
       if (d.recomendado && !t.recommended) await quitarRecomendado(tx, t.id, now);
       await tx
         .update(packageType)
-        .set({ name: d.nombre, subtitle: d.subtitulo, priceCents: d.precioCents, classes: d.clases, validityDays: d.vigenciaDias, recommended: d.recomendado, updatedAt: now })
+        .set({ name: datos.nombre, subtitle: datos.subtitulo, priceCents: datos.precioCents, classes: d.clases, validityDays: d.vigenciaDias, recommended: d.recomendado, updatedAt: now })
         .where(eq(packageType.id, t.id));
     }
     if (d.orden !== undefined && (await reordenar(tx, t.id, d.orden))) cambios.push('su lugar en la lista');

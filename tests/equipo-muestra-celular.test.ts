@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { packageSale, student, studentPackage } from '@/db/schema';
 import { hasTakenClass } from '@/lib/alumna/precios';
-import { muestraOtraCuenta } from '@/lib/booking/muestra';
+import { MUESTRA_YA_USADA, MuestraOtraCuentaError, muestraOtraCuenta } from '@/lib/booking/muestra';
 import { grantPackage } from '@/lib/booking/packages';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import { datosSchema } from '@/lib/equipo/alumna-datos';
@@ -71,7 +71,8 @@ describe('la clase muestra, una vez por persona (también por celular)', () => {
     const bea = await alumnaCon('Bea', 'Ruiz', '529982145530');
     await expect(darMuestra(bea)).rejects.toThrow(OTRA_CUENTA);
     await expect(darMuestra(bea, true)).rejects.toThrow(OTRA_CUENTA);
-    await expect(grantPackage(db, SISTEMA, { studentId: bea, typeKey: 'muestra' }, NOW)).rejects.toThrow(OTRA_CUENTA);
+    // Fuera del panel (el sistema; el cobro en línea del 3), el error no trae el nombre de la otra cuenta.
+    await expect(grantPackage(db, SISTEMA, { studentId: bea, typeKey: 'muestra' }, NOW)).rejects.toThrow(MUESTRA_YA_USADA);
     expect(await db.select().from(studentPackage).where(eq(studentPackage.studentId, bea))).toEqual([]);
     expect(await db.select().from(packageSale)).toHaveLength(1);
     await expect(
@@ -120,6 +121,21 @@ describe('la clase muestra, una vez por persona (también por celular)', () => {
     expect((await lista(bea)).filter((p) => !p.isTrial).map((p) => [p.key, p.yaLaTomo, p.conOtraCuenta])).toEqual([['12', false, null], ['3', false, null], ['ilimitado', false, null]]);
     await db.update(student).set({ active: false }).where(eq(student.id, ana));
     expect(await deLaMuestra(bea)).toMatchObject({ yaLaTomo: true, conOtraCuenta: 'Ana López' });
+  });
+
+  it('el error es de su propia clase: trae la otra cuenta para quien la necesite, pero su texto no nombra a nadie', async () => {
+    const ana = await alumnaCon('Ana', 'López', ANA_CEL);
+    await darMuestra(ana);
+    const bea = await alumnaCon('Bea', 'Ruiz', '529982145530');
+    const err = await grantPackage(db, SISTEMA, { studentId: bea, typeKey: 'muestra' }, NOW).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MuestraOtraCuentaError);
+    expect((err as MuestraOtraCuentaError).otra).toEqual({ id: ana, nombre: 'Ana López' });
+    expect((err as Error).message).toBe(MUESTRA_YA_USADA);
+    expect((err as Error).message).not.toMatch(/Ana|López/);
+    // Al equipo, en cambio, sí le dice quién: la venta lo cambia por el texto de siempre, ya sin la clase propia.
+    const delPanel = await darMuestra(bea).catch((e: unknown) => e);
+    expect(delPanel).not.toBeInstanceOf(MuestraOtraCuentaError);
+    expect((delPanel as Error).message).toBe(OTRA_CUENTA);
   });
 
   it('la app no le ofrece «¿Primera vez?» si su celular ya la tomó con otra cuenta (sin el nombre de esa cuenta)', async () => {

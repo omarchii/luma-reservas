@@ -193,7 +193,7 @@ export const packageType = pgTable('package_type', {
   /** Número de clases; vacío = ilimitado. */
   classes: integer('classes'),
   validityDays: integer('validity_days').notNull(),
-  /** La clase muestra: una sola vez por alumna. */
+  /** La clase muestra: una sola vez por persona, por cuenta y por celular (`lib/booking/muestra.ts`). */
   isTrial: boolean('is_trial').notNull().default(false),
   recommended: boolean('recommended').notNull().default(false),
   sortOrder: integer('sort_order').notNull(),

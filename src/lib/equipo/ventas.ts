@@ -6,6 +6,7 @@ import { PAY_METHODS, booking, packageSale, packageSalePayment, packageType, stu
 import { formatMXN } from '@/lib/alumna/precios';
 import { logAudit } from '@/lib/audit';
 import { inBookingTx } from '@/lib/booking/core';
+import { MuestraOtraCuentaError, muestraOtraCuenta } from '@/lib/booking/muestra';
 import { grantPackageTx } from '@/lib/booking/packages';
 import { UserFacingError } from '@/lib/errors';
 import { isStudentId, isUuid } from '@/lib/validation';
@@ -38,12 +39,12 @@ export const pagoSchema = z.discriminatedUnion('cortesia', [
   z.object({ cortesia: z.literal(true) }),
 ]);
 export type Pago = z.output<typeof pagoSchema>;
-// Sin el carácter nulo, como `texto` de `sesion.ts` (no se importa de ahí: trae la sesión de Next): Postgres no lo acepta y
-// saldría «Algo salió mal» en vez de «Revisa los datos.».
 /** Lo que la hoja enseñó del paquete (`paquetesParaVender` de la ficha ya lo trae). Opcional: la pantalla de la 1c aún no lo manda. */
 const vioSchema = z.object({ clases: z.number().int().min(1).max(200).nullable(), vigenciaDias: z.number().int().min(1).max(365) });
 export const paqueteSchema = z.object({
   ventaId: z.guid(),
+  // Sin el carácter nulo, como `texto` de `sesion.ts` (no se importa de ahí: trae la sesión de Next): Postgres no lo
+  // acepta y saldría «Algo salió mal» en vez de «Revisa los datos.».
   typeKey: z.string().min(1).max(40).refine((v) => !v.includes('\u0000')),
   vio: vioSchema.optional(),
   pago: pagoSchema,
@@ -144,7 +145,10 @@ export async function venderEnTx(tx: Tx, e: Equipo, input: { studentId: string }
     if (pagos.some((p) => !Number.isInteger(p.amountCents) || p.amountCents <= 0)) throw new UserFacingError(PAGOS_NO_SUMAN);
     if (pagos.reduce((s, p) => s + p.amountCents, 0) !== type.priceCents) throw new UserFacingError(PAGOS_NO_SUMAN);
   }
-  const pkg = await grantPackageTx(tx, actor, { studentId: input.studentId, typeKey: input.typeKey }, now);
+  const pkg = await grantPackageTx(tx, actor, { studentId: input.studentId, typeKey: input.typeKey }, now).catch((err: unknown) => {
+    // Al equipo sí se le dice con qué cuenta la tomó (lo mismo que enseña la ficha); el error propio lleva el texto de la alumna.
+    throw err instanceof MuestraOtraCuentaError ? new UserFacingError(muestraOtraCuenta(err.otra.nombre)) : err;
+  });
   // `grantPackageTx` vuelve a leer el paquete ya con la alumna bloqueada: si entre las dos lecturas cambió su precio o se
   // ocultó, no se cobra distinto de lo que se revisó; la transacción entera se deshace.
   if (!pkg.visible) throw new UserFacingError('Ese paquete ya no se vende.');
