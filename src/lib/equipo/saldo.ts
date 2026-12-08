@@ -26,6 +26,16 @@ export const MOTIVOS_AJUSTAR = ['salud_viaje', 'correccion', 'cortesia', 'otro']
 export const MOTIVO_TEXTO: Record<AdjustReason, string> = {
   se_enfermo: 'Se enfermó', error_nuestro: 'Error nuestro', cortesia: 'Cortesía', otro: 'Otro', salud_viaje: 'Salud o viaje', correccion: 'Corrección',
 };
+/**
+ * La bitácora de devolver y ajustar (`devolverClase`, `ajustarPaquete`) sin el motivo: «Le regresó a Ana una clase · Se
+ * enfermó» → «Le regresó a Ana una clase». Los dos textos terminan en « · » y su `MOTIVO_TEXTO`: solo se corta si lo que
+ * sigue al último « · » es uno de ellos. Lo usa «Lo último» del Inicio (el motivo puede hablar de su salud); la ficha y
+ * «Actividad» lo enseñan completo.
+ */
+export function sinElMotivo(summary: string): string {
+  const corte = summary.lastIndexOf(' · ');
+  return corte !== -1 && Object.values(MOTIVO_TEXTO).includes(summary.slice(corte + 3)) ? summary.slice(0, corte) : summary;
+}
 /** Días que se le dan con el paquete vencido (D-37, 3). */
 export const DIAS_VENCIDO = [7, 15, 30] as const;
 
