@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 const css = readFileSync(join(__dirname, '..', 'src', 'app', 'globals.css'), 'utf8');
 const token = (name: string) => css.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1].trim();
+const alumna = readFileSync(join(__dirname, '..', 'src', 'app', 'alumna', 'alumna.css'), 'utf8');
+const enAlumna = (name: string) => alumna.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1].trim();
 
 describe('tokens LÜMA de la P3', () => {
   it('trae la paleta de la marca', () => {
@@ -40,22 +42,18 @@ describe('tokens LÜMA de la P3', () => {
 
 describe('la animación a-late de la alumna, una sola', () => {
   // Las capturas no la ven (es infinita y la red congela las animaciones): esta prueba es la que la cuida.
-  const alumnaCss = readFileSync(join(__dirname, '..', 'src', 'app', 'alumna', 'alumna.css'), 'utf8');
   it('está una sola vez, de 0.45 a 1', () => {
-    const late = [...alumnaCss.matchAll(/@keyframes a-late\s*\{\s*from\s*\{\s*opacity:\s*([\d.]+);\s*\}\s*to\s*\{\s*opacity:\s*([\d.]+);\s*\}\s*\}/g)];
-    expect(alumnaCss.match(/@keyframes a-late\b/g)).toHaveLength(1);
+    const late = [...alumna.matchAll(/@keyframes a-late\s*\{\s*from\s*\{\s*opacity:\s*([\d.]+);\s*\}\s*to\s*\{\s*opacity:\s*([\d.]+);\s*\}\s*\}/g)];
+    expect(alumna.match(/@keyframes a-late\b/g)).toHaveLength(1);
     expect(late).toHaveLength(1);
     expect(late[0].slice(1, 3)).toEqual(['0.45', '1']);
   });
   it('los esqueletos de carga la siguen usando', () => {
     const datos = readFileSync(join(__dirname, '..', 'src', 'components', 'alumna', 'cuenta', 'esqueleto-datos.tsx'), 'utf8');
     expect(datos).toContain('animate-[a-late_1.2s_ease-in-out_infinite_alternate]');
-    expect(alumnaCss).toMatch(/\.a-sk\s*\{[^}]*animation:\s*a-late 1\.2s ease-in-out infinite alternate;/);
+    expect(alumna).toMatch(/\.a-sk\s*\{[^}]*animation:\s*a-late 1\.2s ease-in-out infinite alternate;/);
   });
 });
-
-const alumna = readFileSync(join(__dirname, '..', 'src', 'app', 'alumna', 'alumna.css'), 'utf8');
-const enAlumna = (name: string) => alumna.match(new RegExp(`--${name}:\s*([^;]+);`))?.[1].trim();
 
 describe('capas: lo de la alumna vive en globals.css', () => {
   const capas: [string, string, string][] = [
