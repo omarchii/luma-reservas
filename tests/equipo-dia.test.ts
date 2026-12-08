@@ -66,6 +66,17 @@ describe('el día para el equipo', () => {
     const [o] = await diaParaEquipo(db, gerencia, '2026-11-25', NOW, { storage });
     expect(o.lugares[0].reserva!.marcas).toEqual({ sinClases: false, venceEseDia: false });
   });
+
+  it('con `sinMarcas` (el Inicio) no hay marcas, aunque esta clase le gaste la última', async () => {
+    const ana = await makeStudent(db, 'Ana');
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'muestra' }, at('2026-10-26', '10:00'));
+    await book(db, alumna(ana), { studentId: ana, classId: nueve }, at('2026-11-24', '10:00'));
+    const gerencia = await makeEquipo(db, 'duena');
+    const suya = async (opts: { sinMarcas?: boolean }) =>
+      (await diaParaEquipo(db, gerencia, '2026-11-25', NOW, opts))[1].lugares.find((l) => l.reserva?.alumna.id === ana)!.reserva!;
+    expect((await suya({})).marcas.sinClases).toBe(true);
+    expect((await suya({ sinMarcas: true })).marcas).toEqual({ sinClases: false, venceEseDia: false });
+  });
 });
 
 describe('una clase para el equipo', () => {
