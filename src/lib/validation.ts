@@ -22,3 +22,9 @@ export const isUuid = (v: unknown): v is string => uuidSchema.safeParse(v).succe
  */
 export const STUDENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 export const isStudentId = (v: unknown): v is string => typeof v === 'string' && STUDENT_ID.test(v);
+
+/** Lo que se escribe pero no se ve: caracteres de control (C0, DEL, C1) y espacios de ancho cero (ZWSP, ZWNJ, ZWJ, WJ, BOM). */
+const INVISIBLES = /[\p{Cc}\u200B-\u200D\u2060\uFEFF]/gu;
+
+/** ¿El texto queda vacío sin espacios ni invisibles? Así una nota de puro ancho cero cuenta como vacía, igual que una de espacios. */
+export const sinTextoVisible = (v: string): boolean => v.replace(INVISIBLES, '').trim() === '';

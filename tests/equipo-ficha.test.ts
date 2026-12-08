@@ -9,6 +9,7 @@ import { addDays } from '@/lib/booking/time';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
 import { PASADAS_MAX, fichaAlumna } from '@/lib/equipo/ficha';
 import { guardarNotaAlumna } from '@/lib/equipo/nota-alumna';
+import { ajustarPaquete } from '@/lib/equipo/saldo';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -115,6 +116,17 @@ describe('la ficha', () => {
     await grantPackage(db, SISTEMA, { studentId: dani, typeKey: 'muestra' }, NOW);
     const d = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), dani, NOW);
     expect(d.paquetesParaVender.map((p) => [p.key, p.yaLaTomo])).toEqual([['muestra', true], ['12', false], ['3', false], ['ilimitado', false]]);
+  });
+  it('«en fila» es lo mismo que para ajustar (`enFila`): uno dado con su fecha de inicio no espera en fila y sale aparte', async () => {
+    const fijo = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3', startsOn: '2026-12-10' }, NOW);
+    const fila = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, NOW);
+    const f = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, NOW);
+    expect(f.enFila.map((p) => p.id)).toEqual([fila]);
+    expect(f.porEmpezar.map((p) => p.id)).toEqual([fijo]);
+    expect(f.porEmpezar[0]).toMatchObject({ name: '3 clases', classes: 3, startsOn: '2026-12-10' });
+    const gerencia = await makeEquipo(db, 'duena');
+    await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: fila, quedan: 1, motivo: 'otro' }, NOW)).rejects.toThrow('Ese paquete todavía espera en fila');
+    await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: fijo, quedan: 1, motivo: 'otro' }, NOW)).resolves.toBeDefined();
   });
   it('la coach no entra; una dada de baja o que no existe: «No encontramos a esa alumna.»', async () => {
     await expect(fichaAlumna(db, await makeEquipo(db, 'coach'), ana, NOW)).rejects.toThrow(SIN_PERMISO);
