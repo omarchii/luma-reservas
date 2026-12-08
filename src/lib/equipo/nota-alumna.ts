@@ -3,7 +3,7 @@ import type { Db } from '@/db';
 import { student, studentNote } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { UserFacingError } from '@/lib/errors';
-import { isStudentId } from '@/lib/validation';
+import { isStudentId, sinTextoVisible } from '@/lib/validation';
 import { puede, type Equipo } from './acceso';
 import { NO_ALUMNA } from './alumna-datos';
 
@@ -17,7 +17,8 @@ export const NOTA_ALUMNA_MAX = 280;
 export async function guardarNotaAlumna(db: Db, e: Equipo, input: { studentId: string; text: string }, now: Date) {
   puede(e, 'alumnas.nota');
   if (!isStudentId(input.studentId)) throw new UserFacingError(NO_ALUMNA);
-  const text = input.text.trim();
+  // Solo espacios o invisibles (ancho cero, control) es una nota vacía: se borra.
+  const text = sinTextoVisible(input.text) ? '' : input.text.trim();
   if ([...text].length > NOTA_ALUMNA_MAX) throw new UserFacingError(`Es muy larga. Usa hasta ${NOTA_ALUMNA_MAX} letras.`, 'text');
   return db.transaction(async (tx) => {
     const [s] = await tx.select({ name: student.name, lastName: student.lastName }).from(student).where(eq(student.id, input.studentId)).for('no key update');
