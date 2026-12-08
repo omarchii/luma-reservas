@@ -20,6 +20,10 @@ test.describe('App instalable', () => {
       expect(img.status, icon.src).toBe(200);
       expect(img.type, icon.src).toContain('image/png');
     }
+    // El del iPhone (apple-touch-icon): por la dirección de la alumna, el ícono elegido en Ajustes.
+    const apple = await pedir(page, '/apple-icon.png');
+    expect(apple.status).toBe(200);
+    expect(apple.type).toContain('image/png');
   });
 
   test('el service worker se registra', async ({ page }) => {
