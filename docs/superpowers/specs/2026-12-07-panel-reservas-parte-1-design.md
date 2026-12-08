@@ -50,7 +50,7 @@ En las partes del diseño el usuario aprobó además, sin objetar, lo que Claude
 | # | Pregunta | Decidió |
 |---|---|---|
 | 9 | Cuántos días pasados se cargan en Clases de celular | **7**, y solo en el panel: la app de la alumna no enseña días pasados (sección 6.2, «Los días en celular»). |
-| 10 | De dónde sale «Llegaron N» en un día pasado (y «llegaron X de Y · N faltaron» en la semana pasada) | De **todas las reservas de la clase menos las faltas**: las que el reloj cerró como clase tomada, marcadas «Llegó» o sin marcar. Es lo que se descontó del paquete. |
+| 10 | De dónde sale «Llegaron N» en un día pasado (y «llegaron X de Y · N faltaron» en la semana pasada) | De **todas las reservas de la clase menos las faltas**: las que el reloj cerró como clase tomada, marcadas «Llegó» o sin marcar. Las canceladas, a tiempo o tarde, no cuentan (una cancelada tarde también se usa del paquete, pero no llegó). |
 | 11 | Aceptar los textos tras un cambio de fondo, cuando el plan de la venta de la 2b (su regla 9) dice que la alumna no acepta nada | **Se queda la pantalla del bloque 6** (D-53). Cambia la regla 9 y la tarea 3 del plan de la venta (sección 11, «Lo que el bloque 6 le cambia a la 2b»). |
 
 Del cierre del bloque 6 (D-50) viene además la regla que cambia «hueco»: el horario de siempre es una ayuda, no un límite; una clase se abre a cualquier hora en punto (sección 6.2, «Abrir una clase», y lectura 3).
@@ -141,6 +141,7 @@ Se escribe en `HOJA-DE-RUTA.md` al aprobarse la spec:
   | Reservar a una alumna sin clases | «Véndele un paquete aquí mismo y queda reservada.» | Sí (`vender6`, lo trae el dibujo cerrado) | Dice que vender no la saca de reservar |
   | Aceptar los textos, «¿Salir por ahora?» | «Para seguir usando tu app necesitamos que los aceptes.», «Tus clases reservadas siguen en pie.» y «Al volver a entrar te los enseñamos otra vez.» | Sí (`textos6`) | Salir cierra su sesión |
   | Un día que las alumnas aún no ven | «Las alumnas lo ven desde…» | **No** (nota del usuario) | La línea fina y «Sin abrir» ya lo dicen |
+  | La semana en computadora, un día que las alumnas aún no ven | «Se abre el jueves 17» (con «Abrir ya» al lado, para Gerencia) | Solo en computadora (lo trae el dibujo del bloque 1; interpretación de Claude con la regla) | Da la fecha en que se abre, que la línea fina no dice; en celular se quitó |
   | Un día que ya pasó | «Este día ya pasó.» | Sí (`dias6`) | Dice por qué no hay «Abrir una clase» ni «Cerrar este día» |
   | Un día que ya ven, que no es hoy | «Las listas se abren el día de la clase.» | Sí (`dias6`) | Evita buscar cómo pasar lista |
   | «¿Cómo paga?» con una forma | «Recibe los $… en efectivo.», «Cóbrale los $… en la terminal.» o «Revisa que ya te llegaron los $….»; sin forma, «Tú le cobras; aquí queda anotado cómo pagó.» | Sí | Es dinero |
@@ -340,7 +341,7 @@ Permisos por puesto, como quedaron dibujados (ELECCIONES-P1, «Quién puede qué
 - **Qué muestra:**
   - Seis tarjetas, una por día, con la foto del estudio y el resumen de la semana arriba. Hoy va en arena.
   - Cada clase con su hora y cinco círculos, o los que den los reformers en uso. Las clases seguidas de una misma coach van bajo su foto.
-  - Los días que las alumnas aún no ven van en línea fina, sin relleno, y dicen cuándo se abren.
+  - Los días que las alumnas aún no ven van en línea fina, sin relleno, y dicen «Se abre el jueves 17» (tabla de la sección 3).
 - **Solo Gerencia:**
   - **Huecos** (lectura 3): las horas de siempre de ese día que no tienen clase. Tocar uno abre «Abrir una clase» (arriba) con esa hora elegida; ahí «Otra hora» deja elegir cualquier hora en punto de 6:00 AM a 9:00 PM.
   - «**Abrir ya**», en un día que las alumnas aún no ven: sin «Deshacer».
@@ -349,7 +350,7 @@ Permisos por puesto, como quedaron dibujados (ELECCIONES-P1, «Quién puede qué
 - **Semanas pasadas** (bloque 6, `sem6`; D-50):
   - Las flechas de la foto van hacia atrás, semana por semana, sin límite; «Volver a esta semana» regresa de un toque.
   - La foto dice qué semana es («La semana pasada», «Hace dos semanas») y «N clases · llegaron X de Y · N faltaron» (a la coach, «Diste N clases · …»): Y son las reservas y X, las reservas menos las faltas (decisión 10).
-  - Los círculos de cada clase enseñan quién llegó y quién faltó (el que faltó, en aro tierra con cruz), con una leyenda arriba; cada día dice «N llegaron · N faltaron». Sin huecos ni «Abrir».
+  - Los círculos de cada clase enseñan quién llegó y quién faltó (el que faltó, en aro tierra con cruz), con una leyenda arriba; cada día dice «N llegaron · N faltaron» («llegó» y «faltó» en singular; «· N faltaron» solo si alguna faltó). Sin huecos ni «Abrir».
   - Con menos de 860 de ancho útil (a 1024 con el menú abierto), se quita la foto de la coach y la hora va arriba de sus círculos.
 - **En celular** no hay semana: los días se recorren (arriba, «Los días en celular»); Gerencia abre una clase desde el día y «Abrir ya» desde un día que las alumnas aún no ven.
 - **Servidor:** **2b** (leer la semana, con las faltas de cada clase que ya pasó; abrir una clase; abrir días).
@@ -386,7 +387,7 @@ Permisos por puesto, como quedaron dibujados (ELECCIONES-P1, «Quién puede qué
   - Sigue en la misma hoja, en **tres pasos con tres puntitos**: qué paquete («¿Con qué entra Regina?»), en qué lugar («¿En qué lugar?») y cómo paga («¿Cómo paga Regina?», el de la sección 8, con el pago repartido). Cada paso tiene «Regresar». Es el orden de «Llegó sin reserva» (D-38).
   - El botón final nombra las dos cosas: «Ya pagó $…: vender y reservar» (con cortesía, «Es cortesía: vender y reservar»). Nada se guarda hasta ese botón, y se guardan las dos cosas o ninguna.
   - Si falla, solo el error: «No se pudo vender ni reservar. Revisa tu internet y vuelve a intentar.». Al terminar: «Listo. Regina tiene un paquete de 8 clases y quedó en el lugar 4 de las 10:00 AM.», sin «Deshacer» (vender no lo tiene).
-  - Servidor: `recibirAlumnaAction` sin `llegada` (la 1c: vende y reserva en un solo paso, en la ventana de siempre; si algo falla, no queda nada). Permisos: `reservas.alumnas` y `paquetes.vender`.
+  - Servidor: `recibirAlumnaAction` con `llegada: false` (la 1c: vende y reserva en un solo paso, en la ventana de siempre y sin exigir que la clase sea de hoy; si algo falla, no queda nada). Permisos: `reservas.alumnas` y `paquetes.vender` (o `paquetes.cortesia` si es cortesía).
 - **«Es una alumna nueva»:** lleva al alta (sección 7).
 - **Desde «Reservarle» de la ficha:** abre esta misma hoja con ella ya elegida.
 - **Permiso:** `reservas.alumnas`.
@@ -807,7 +808,7 @@ Las dos ramas escriben al final de esa sección: al unir la segunda, se conserva
 
 1. **«3c».** Siempre «ola 3c» (planes) o «Caja (paquete 3c)».
 2. **Las piezas comunes y los botones de Alumnas.** El plan de Hoy y Clases deja los lugares; el de Alumnas solo los enciende. Si al planear resulta más simple que Alumnas espere a Hoy y Clases completo, se dice en el plan y se avisa al usuario.
-3. **«Hueco»** (cambiado el 2026-12-08 por D-50). Una **hora de siempre** de ese día en que ese día no hay clase. Las **horas de siempre** de un día son las que el horario de siempre trae ese día de la semana; si ese día no trae ninguna (el domingo), las de toda la semana. Antes era «una hora del horario de atención (Estudio) sin clase»: el horario de atención ya no limita a qué hora se abre una clase (sección 6.2, «Abrir una clase»; se abre a cualquier hora en punto de 6:00 AM a 9:00 PM); solo decide si el domingo sale en la semana (decisión de la 2b) y el «descansa» del día vacío.
+3. **«Hueco»** (cambiado el 2026-12-08 por D-50). Una **hora de siempre** de ese día sin clase en pie (una cancelada deja su hora libre). Las **horas de siempre** de un día son las que el horario de siempre trae ese día de la semana; si ese día no trae ninguna (el domingo), las de toda la semana. Antes era «una hora del horario de atención (Estudio) sin clase»: el horario de atención ya no limita a qué hora se abre una clase (sección 6.2, «Abrir una clase»; se abre a cualquier hora en punto de 6:00 AM a 9:00 PM); solo decide si el domingo sale en la semana (decisión de la 2b) y el «descansa» del día vacío.
 4. **«Se abre solo».** Al empezar el día en la hora del estudio (`America/Cancun`), con el reloj.
 5. **Volver a abrir.** Abre lo que estaba cerrado por un cierre de día; una clase cancelada sola no se reabre (se abre otra en su hueco).
 6. **Las páginas de los dibujos** se cuentan en el orden de `grupos` de `fuente\pN-linea-conf.js`. Si el artifact vivo numera distinto, manda el nombre de la página. El bloque 5 se cita solo por el nombre (`id`) de su pantalla.
@@ -822,7 +823,7 @@ Las dos ramas escriben al final de esa sección: al unir la segunda, se conserva
    - Qué ve la alumna mientras no acepta un texto de fondo.
    - Cómo se corrige en el 2 una venta equivocada (sección 8).
    - Dos personas que cambian lo mismo en Ajustes.
-   - Del bloque 6 (2026-12-08): el rango de «Otra hora», de 6:00 AM a 9:00 PM (lo propuso Claude al dibujar y el usuario no lo objetó; es fijo, no un ajuste: si las dueñas piden otro, va a Políticas); las horas de siempre de un día sin horario son las de toda la semana (lectura 3); los textos de las clases pasadas y de los días que aún no ven en celular aplican el «Sin abrir» y «Llegaron» del dibujo a todo Clases; el permiso de salud no entra a la pantalla de aceptar los textos y Términos y Privacidad ya no llevan aviso en la campana (sección 11); quitar «Después puedes afinar sus permisos…» de Agregar persona (sección 3).
+   - Del bloque 6 (2026-12-08): el rango de «Otra hora», de 6:00 AM a 9:00 PM (lo propuso Claude al dibujar y el usuario no lo objetó; es fijo, no un ajuste: si las dueñas piden otro, va a Políticas); las horas de siempre de un día sin horario son las de toda la semana (lectura 3); los textos de las clases pasadas y de los días que aún no ven en celular aplican el «Sin abrir» y «Llegaron» del dibujo a todo Clases; el permiso de salud no entra a la pantalla de aceptar los textos y Términos y Privacidad ya no llevan aviso en la campana (sección 11); quitar «Después puedes afinar sus permisos…» de Agregar persona (sección 3); en la semana pasada, las flechas van hacia atrás sin límite (el dibujo para en «Hace dos semanas»); en celular, «Abrir ya» va junto a «Tarde» si el día no tiene mañana; «Volver a hoy» junto al mes vale para todo Clases de celular (`ELECCIONES-P6.md` la anota como interpretación); en la semana de computadora se queda «Se abre el …» de un día que las alumnas aún no ven (tabla de la sección 3).
    - Cómo se acomodan «Sin puesto» y Soporte en la tabla con filtro de Permisos, que el dibujo final no trae (sección 9): un puesto más en la tabla y en el filtro, solo cuando existe; a la cuenta sin puesto se le da uno con «Su puesto»; Soporte ve su propia cuenta como «tu propia cuenta».
 
 ## Fuentes
