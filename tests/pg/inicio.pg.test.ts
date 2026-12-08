@@ -2,15 +2,23 @@ import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Tx } from '@/db';
 import { auditLog, studentNotification, teamMember } from '@/db/schema';
+import { book } from '@/lib/booking/book';
+import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
+import { moveBooking } from '@/lib/booking/move';
+import { grantPackage } from '@/lib/booking/packages';
 import { candadoAviso, yaSeEntero } from '@/lib/equipo/inicio/no-se-entero';
-import { SISTEMA, at, fillClass, makeClass, makeStudio, type Studio } from '../helpers/booking';
+import { leerUltimo } from '@/lib/equipo/inicio/ultimo';
+import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
 import { makeEquipo } from '../helpers/equipo';
 import { startRealPostgres } from './helpers';
 import { overlapTools } from './overlap';
 
-/* Tarea 9 del Inicio con Postgres real: «Ya se enteró» tocado por dos personas a la vez deja un solo renglón. */
+/*
+ * Tarea 9 del Inicio con Postgres real: «Ya se enteró» tocado por dos personas a la vez deja un solo renglón. Y el SQL de
+ * «Lo último» (el `exists` y el `not exists` por `(created_at, id)`), que en las demás pruebas solo corre en PGlite.
+ */
 
 let ctx: Awaited<ReturnType<typeof startRealPostgres>>;
 let studio: Studio;
@@ -75,5 +83,25 @@ describe('«Ya se enteró», con Postgres real', () => {
     const r = await overlap(holdAviso(avisoId), [() => yaSeEntero(ctx.db, a, { avisoId }, NOW), () => yaSeEntero(ctx.newDb(), b, { avisoId }, NOW)]);
     expect(r.map((x) => (x.status === 'fulfilled' ? x.value.hecho : x.reason)).sort()).toEqual([false, true]);
     expect(await ctx.db.select().from(auditLog).where(and(eq(auditLog.action, 'aviso.enterada'), eq(auditLog.entityId, avisoId)))).toHaveLength(1);
+  });
+});
+
+describe('«Lo último», con Postgres real', () => {
+  it('sale lo que reservó y canceló la alumna; la reserva que nace de un cambio de clase no sale como «reservó»', async () => {
+    // Todo a las 10:3x, después de las marcas de bitácora de arriba (a las 10:00): los cuatro renglones son de ella.
+    const id = await makeStudent(ctx.db, 'Ximena');
+    await grantPackage(ctx.db, SISTEMA, { studentId: id, typeKey: '12' }, at('2026-12-01', '07:00'));
+    const seis = await book(ctx.db, alumna(id), { studentId: id, classId: await makeClass(ctx.db, studio, '2026-12-11', '18:00') }, at('2026-12-09', '10:30'));
+    const ocho = await book(ctx.db, alumna(id), { studentId: id, classId: await makeClass(ctx.db, studio, '2026-12-11', '08:00') }, at('2026-12-09', '10:31'));
+    await moveBooking(ctx.db, alumna(id), { studentId: id, bookingId: ocho.bookingId, toClassId: await makeClass(ctx.db, studio, '2026-12-11', '09:00') }, at('2026-12-09', '10:32'));
+    await cancelBooking(ctx.db, alumna(id), { studentId: id, bookingId: seis.bookingId }, at('2026-12-09', '10:33'));
+    const r = await leerUltimo(ctx.db, await makeEquipo(ctx.db, 'duena'), at('2026-12-09', '10:40'));
+    // La de las 9:00 nació del cambio: no sale como «reservó». La de las 8:00 sí la reservó ella, y el cambio no la
+    // vuelve «canceló».
+    expect(r.filter((x) => x.quien === 'Ximena').map((x) => x.texto)).toEqual([
+      'canceló a tiempo la de las 6:00 PM',
+      'reservó la clase de las 8:00 AM',
+      'reservó la clase de las 6:00 PM',
+    ]);
   });
 });
