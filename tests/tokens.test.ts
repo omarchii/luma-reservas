@@ -53,3 +53,43 @@ describe('la animación a-late de la alumna, una sola', () => {
     expect(alumnaCss).toMatch(/\.a-sk\s*\{[^}]*animation:\s*a-late 1\.2s ease-in-out infinite alternate;/);
   });
 });
+
+const alumna = readFileSync(join(__dirname, '..', 'src', 'app', 'alumna', 'alumna.css'), 'utf8');
+const enAlumna = (name: string) => alumna.match(new RegExp(`--${name}:\s*([^;]+);`))?.[1].trim();
+
+describe('capas: lo de la alumna vive en globals.css', () => {
+  const capas: [string, string, string][] = [
+    ['a-card', 'paper', '#ffffff'],
+    ['a-sand', 'sand', '#e3dbc9'],
+    ['a-txt2', 'ink-soft', 'rgb(44 44 44 / 0.75)'],
+    ['a-field', 'edge', 'rgb(44 44 44 / 0.55)'],
+    ['a-hair', 'hair', 'rgb(44 44 44 / 0.1)'],
+    ['a-veil', 'veil', 'rgb(44 44 44 / 0.45)'],
+    ['a-copo', 'copo', '#557a96'],
+    ['a-card-shadow', 'sh-card', '0 4px 24px rgb(178 102 90 / 0.06)'],
+    ['a-win', 'sh-win', '0 24px 80px rgb(44 44 44 / 0.22)'],
+    ['a-up', 'sh-up', '0 -8px 40px rgb(44 44 44 / 0.18)'],
+    ['a-ease', 'e-glide', 'cubic-bezier(0.16, 1, 0.3, 1)'],
+  ];
+  it.each(capas)('--%s es un alias de --%s, con el mismo valor de antes', (viejo, nuevo, valor) => {
+    expect(token(nuevo)).toBe(valor);
+    expect(enAlumna(viejo)).toBe(`var(--${nuevo})`);
+  });
+  it('el radio de tarjeta en rem, para la letra grande del panel', () => {
+    expect(token('r-card')).toBe('1.5rem');
+    expect(css).toMatch(/--radius-card:\s*var\(--r-card\)/);
+  });
+  it('el rojo de lo que no tiene vuelta, sin tocar --err', () => {
+    expect(token('irreversible')).toBe('#a23b2d');
+    expect(token('err')).toBe('#a3362a');
+  });
+  it('las dos curvas siguen, cada una con su valor', () => {
+    expect(token('e-out')).toBe('cubic-bezier(0.22, 1, 0.36, 1)');
+    expect(css).toMatch(/--ease-glide:\s*var\(--e-glide\)/);
+  });
+  it('una curva con nombre común: en el panel vale la suya y en la alumna la suya (decisión del 2026-12-07)', () => {
+    expect(token('e-ui')).toBe('var(--e-out)');
+    expect(enAlumna('e-ui')).toBe('var(--e-glide)');
+    expect(css).toMatch(/--ease-ui:\s*var\(--e-ui\)/);
+  });
+});

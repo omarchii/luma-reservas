@@ -22,6 +22,20 @@
   --e-in: cubic-bezier(0.55, 0, 0.8, 0.3);
   --e-spring: linear(0, 0.006, 0.025 2.8%, 0.101 6.1%, 0.539 18.9%, 0.721 25.3%, 0.849 31.5%, 0.937 38.1%, 0.968 41.8%, 0.991 45.7%, 1.006 50.1%, 1.015 55%, 1.017 63.9%, 1.001 85.9%, 1);
   --t-press: 110ms; --t-fast: 180ms; --t-base: 280ms; --t-sheet: 520ms; --t-slow: 800ms;
+  /*
+   * La ropa de la alumna (y, desde D-29, la del panel), con nombres neutros. alumna.css la toma por alias (--a-*).
+   * Inventario de la base compartida (2026-12-06) y decisiones del usuario (2026-12-07).
+   */
+  --paper: #ffffff; --sand: #e3dbc9; --ink-soft: rgb(44 44 44 / 0.75);
+  --edge: rgb(44 44 44 / 0.55); --hair: rgb(44 44 44 / 0.1); --veil: rgb(44 44 44 / 0.45); --copo: #557a96;
+  --sh-card: 0 4px 24px rgb(178 102 90 / 0.06); --sh-win: 0 24px 80px rgb(44 44 44 / 0.22); --sh-up: 0 -8px 40px rgb(44 44 44 / 0.18);
+  --e-glide: cubic-bezier(0.16, 1, 0.3, 1);
+  /* La curva con nombre común: aquí, la del panel; alumna.css la cambia por la suya. En el paso 3, el panel pasa a --e-glide. */
+  --e-ui: var(--e-out);
+  /* El radio de las tarjetas de la línea. En rem: el panel respeta la letra grande; la alumna sigue en px. */
+  --r-card: 1.5rem;
+  /* El rojo de lo que no tiene vuelta (ELECCION-LINEA.md). Todavía sin uso: --err sigue siendo el de hoy. */
+  --irreversible: #a23b2d;
 
   /* Nombres que usan los componentes de shadcn, apuntando a los tokens de arriba. */
   --background: var(--bg); --foreground: var(--ink);
@@ -43,6 +57,8 @@
   --color-ok: var(--ok); --color-ok-soft: var(--ok-soft); --color-warn: var(--warn); --color-warn-soft: var(--warn-soft);
   --color-err: var(--err); --color-err-soft: var(--err-soft); --color-err-ink: var(--err-ink);
   --color-dock: var(--dock); --color-on-dock: var(--on-dock); --color-rose: var(--rose); --color-sage: var(--sage);
+  --color-paper: var(--paper); --color-sand: var(--sand); --color-ink-soft: var(--ink-soft); --color-edge: var(--edge);
+  --color-hair: var(--hair); --color-veil: var(--veil); --color-copo: var(--copo); --color-irreversible: var(--irreversible);
   --font-heading: var(--font-young-serif);
   --font-sans: var(--font-outfit);
   --font-photo: var(--font-fraunces), Georgia, serif;
@@ -59,6 +75,9 @@
   /* Radios de la P3 a propósito: rounded-lg y rounded-xl ahora siguen --r-l (22px) y --r-xl (28px). rounded-2xl es igual a xl a propósito; 3xl y 4xl escalan desde él. */
   --radius-2xl: var(--r-xl); --radius-3xl: calc(var(--r-xl) * 1.2); --radius-4xl: calc(var(--r-xl) * 1.4);
   --shadow-soft: var(--shadow); --shadow-lift: var(--shadow-lg);
+  --shadow-card: var(--sh-card); --shadow-win: var(--sh-win); --shadow-up: var(--sh-up);
+  --radius-card: var(--r-card);
+  --ease-glide: var(--e-glide); --ease-ui: var(--e-ui);
   --ease-out-soft: var(--e-out); --ease-in-soft: var(--e-in); --ease-spring: var(--e-spring);
 }
 
