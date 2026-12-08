@@ -1,6 +1,6 @@
 # Panel de reservas, parte 1: Clases, Alumnas y Ajustes
 
-Fecha: 2026-12-07. Estado: diseño aprobado por el usuario en cinco partes, en la sesión de la ola 2d («Olas para terminar el 2», `HOJA-DE-RUTA.md`). Es la parte 1 de la spec del panel del equipo (la «2B» que anuncia la spec 2A). La parte 2 (el Inicio, bloque 4) se escribe en la ola 3c.
+Fecha: 2026-12-07. Estado: diseño aprobado por el usuario en cinco partes; **corregida el 2026-12-08 con el bloque 5 (3a, parte 1), y esa corrección espera su visto bueno**, en la sesión de la ola 2d («Olas para terminar el 2», `HOJA-DE-RUTA.md`). Es la parte 1 de la spec del panel del equipo (la «2B» que anuncia la spec 2A). La parte 2 (el Inicio, bloque 4) se escribe en la ola 3c.
 
 Esta spec viste el panel que ya está en producción con la línea cerrada (D-29 y D-30) y le suma los bloques 1 (Clases, pasar lista y lo que se hace con una clase), 2 (Alumnas) y 3 (ajustes de reservas). Dice, por pantalla, qué muestra, quién la ve y con qué permiso, sus estados, cómo es en celular y en computadora, qué acción del servidor usa y dónde está su dibujo. Lo que no tiene servidor queda marcado para la **ola 2b**; lo que no tiene dibujo, «**espera dibujo (3a)**». No trae planes ni código.
 
@@ -16,6 +16,9 @@ Esta spec viste el panel que ya está en producción con la línea cerrada (D-29
 | 1 · Clases | SM8i1FUjMk5kcii9cskXKk, `1796587441-0109`, 16 páginas | `ELECCIONES-P1.md` | D-33 a D-35 | §13 |
 | 2 · Alumnas | XwEGCvcY1WZ1AVyAaYnVpo, `1796622673-7ac2`, 18 páginas | `ELECCIONES-P2.md` | D-36 a D-38 | §15 |
 | 3 · Ajustes | GQPPWAzEGDTf7ZDKz6tcJk, `1796678813-14b7`, 18 páginas | `ELECCIONES-P3.md` | D-39 a D-41 | §16 |
+| 5 · Lo de producción y el armazón (3a, parte 1) | TYTzfMrd… (slug `d6f24c3a-d7c9-41b6-8036-89965b7d434a`), `1796715215-9296`, 37 pantallas | `ELECCIONES-P5.md` | D-45 a D-49 | §19 |
+
+  El bloque 5 se cita por el **nombre de la pantalla** (el `id` de `grupos` en `fuente\p5-linea-conf.js`, por ejemplo `persona`), no por número de página; cada una va en celular y en computadora salvo donde se dice. Se arma con `node herramientas\arma.cjs p5`. Con él se corrigió esta spec el 2026-12-08: el encabezado, la tabla de arriba, las decisiones del usuario (el buscador), y las secciones 2, 3, 4, 5, 6.1, 9, 14, 16 y Fuentes.
 
   Los pendientes de Fable están en `research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md`. En las tablas de abajo, «p5» es la página 5 del artifact de ese bloque, en el orden de `grupos`; las páginas van en pares celular y computadora.
 - **El servidor que ya existe:** el del panel (plan `docs/superpowers/plans/2026-12-06-panel-servidor.md`, migración 0021, unido a `reservas-2` en `bcb7d6c`) y el de Alumnas (ola 1c, rama `reservas-panel-alumnas`, plan `docs/superpowers/plans/2026-12-07-panel-alumnas-servidor.md` en esa rama, migración 0022; en construcción al escribir esto).
@@ -37,7 +40,7 @@ Esta spec viste el panel que ya está en producción con la línea cerrada (D-29
 | 7 | Las piezas comunes | Son las primeras tareas del plan de Hoy y Clases y se unen al pasar su revisión. Ajustes arranca a la vez; Alumnas, cuando las piezas estén unidas. **Corregido en la revisión de la spec:** Ajustes también usa dos piezas comunes, así que arranca cuando estén unidas, igual que Alumnas (sección 2). |
 | 8 | Los textos legales con números de las políticas | Al guardar una regla que sale en un texto, la hoja lo avisa con un botón a esa sección. El texto no cambia solo. |
 
-En las partes del diseño el usuario aprobó además, sin objetar, lo que Claude propuso: volver a abrir un día abre las clases vacías y pide `clases.abrir`; contestar una pausa va a la parte 2; Estudio, Equipo y Galería entran a Ajustes en un grupo «Tu página»; «Publicar» se queda para «Tu página»; el buscador de arriba sale del armazón; dos personas que cambian lo mismo en Ajustes no se pisan.
+En las partes del diseño el usuario aprobó además, sin objetar, lo que Claude propuso: volver a abrir un día abre las clases vacías y pide `clases.abrir`; contestar una pausa va a la parte 2; Estudio, Equipo y Galería entran a Ajustes en un grupo «Tu página»; «Publicar» se queda para «Tu página»; el buscador de arriba sale del armazón (**corregido en el bloque 5:** vuelve en computadora, D-45; sección 5); dos personas que cambian lo mismo en Ajustes no se pisan.
 
 ## 1. Alcance
 
@@ -81,7 +84,7 @@ Se escribe en `HOJA-DE-RUTA.md` al aprobarse la spec:
 - **La 3a crece** con la lista de la sección 14.
 - **La ola 3c** escribe los tres planes de arriba más la spec, parte 2.
 - **La 4a espera además** a la 3d, paso 3, unida, y a la 3a cerrada. Dentro de la 4a, Alumnas y Ajustes esperan a las piezas comunes unidas.
-- **La 3d:** su paso 3 pone lo del armazón que ya está dibujado. Lo que espera a la 3a («Más», el menú entre 1024 y 1199, la franja de «Ver como») lo pone en su paso 5.
+- **La 3d:** su paso 3 pone lo del armazón que ya estaba dibujado. Lo que esperaba a la 3a ya está dibujado en el bloque 5 (sección 4): «Más», el menú de computadora que se cierra con un botón (ya no hay menú angosto entre 1024 y 1199), la barra «Buscar o ir a…», la campanita, la tarjeta de «Ver como» y la página «sin acceso»; lo pone en su paso 5.
 - **El Inicio** (parte 2) se planea en la ola 3c y entra al paquete «Ajustes e Inicio» de la 4a, como dice la HOJA.
 - **S1 no cambia:** se cumple con esta spec aprobada y los servidores de Alumnas (1c) y de ajustes (2b) unidos.
 
@@ -92,11 +95,17 @@ Se escribe en `HOJA-DE-RUTA.md` al aprobarse la spec:
   - **Error al cargar:** el texto y «Intentar de nuevo», como en el dibujo. Con error, el aviso toma el lugar de los renglones chicos para que la hoja no crezca (bloque 1).
   - **Vacío:** el texto de cada pantalla (abajo).
   - Los textos de vacío y de error son los del dibujo. Los que esta spec cita y el dibujo no trae son una propuesta, que la comprobación visual confirma o cambia.
-  - **Sin permiso:** la entrada no aparece. Si se llega por la dirección, sale la página «sin acceso» que el panel ya tiene.
-  - **«Ver como»:** se ve lo que vería esa persona y nada se guarda. El servidor nunca escribe en ese modo (`runEquipoAction`); la pantalla sigue lo que ya hace el panel ahí.
+  - **Sin permiso:** la entrada no aparece. Si se llega por la dirección, sale la página «sin acceso», la misma en todo el panel, con el arco y el candado (bloque 5, `sinacc`).
+  - **«Ver como»:** se ve lo que vería esa persona y nada se guarda. El servidor nunca escribe en ese modo (`runEquipoAction`); la pantalla sigue lo que ya hace el panel ahí. El aviso de que estás viendo como otra persona va en una tarjeta que flota abajo (bloque 5, `vercomo`).
 - **Errores al hacer algo:** salen con el texto del servidor (`UserFacingError`), dentro de la hoja, sin cerrarla y sin perder lo escrito.
 - **«Listo» con «Deshacer»:** tarjeta blanca abajo (pieza común). Su tiempo lo fija la base compartida. Lleva «Deshacer» solo donde esta spec lo dice.
-- **Hojas:** en celular suben desde abajo; en computadora son un cuadro centrado. Forma de D-33: círculo con ícono, título centrado, el boleto de la clase, números grandes, renglones chicos de una línea, pastillas centradas y nada de listas de texto.
+- **Hojas:** en celular suben desde abajo; en computadora son un cuadro centrado. Forma de D-33: círculo con ícono, título centrado, el boleto de la clase, números grandes, renglones chicos de una línea, pastillas centradas y nada de listas de texto. Si las pastillas son para elegir entre pocas opciones (el motivo, por ejemplo), van en la pista (abajo).
+- **Elegir entre pocas opciones: la pista** (D-49; dibujo en el bloque 5, `galeria`, `cuenta` y `persona` en celular). Una pista blanca con línea fina, de orillas redondas; la opción elegida va en una pastilla arena con la letra carbón; las demás, sin fondo. Cada palabra va al centro de su parte. Reemplaza a las pastillas sueltas con la elegida en carbón (`b1-seg`) **en todo el panel**:
+  - Clases: la hora; «Solo esta clase / Toda la tarde»; «Todo el día / La mañana / La tarde».
+  - La ficha de la alumna: sus tres pestañas, el motivo, los días y el día al reservar.
+  - El horario de siempre, Permisos, Cuenta (el tamaño de la letra), Galería y la cuenta de una persona en celular.
+  - **No parte en dos renglones:** si no cabe, va a todo lo ancho o con menos palabras; si aun así no cabe (más de cuatro o cinco opciones), esa elección no es de pista y se resuelve al programar esa pantalla.
+  - Los dibujos de los bloques 1 a 4 siguen con pastillas sueltas y no se vuelven a dibujar: **manda esta regla**.
 - **Palabras:**
   - «Cambiar de coach», «¿Quién da la clase?»: neutras, no «la coach».
   - Sin subrayados fijos en computadora: sale al pasar el mouse.
@@ -104,20 +113,28 @@ Se escribe en `HOJA-DE-RUTA.md` al aprobarse la spec:
 - **Responsivo:** cada pantalla se revisa a 390, 1024, 1280 y 1440. Si algo no cabe, se quita primero lo secundario (`DESIGN_RULES.md` §6). Container queries donde la pieza vive en columnas de ancho distinto.
 - **Regresar deslizando:** en celular, de izquierda a derecha, si hay pantalla anterior. Lo pone el armazón.
 - **Movimiento:** sobrio, con la curva única `--e-ui`, y apagado con movimiento reducido.
+- **Efectos** (D-47; regla «Efectos donde quepan» de `DESIGN_RULES.md` §6), con Motion:
+  - Cada pantalla entra al llegar a la vista.
+  - Al tocar, solo se mueve lo que cambió: el interruptor corre, la opción elegida da un brinquito, la cuenta que cambió se nota, lo que se abre entra, el aviso baja y el error se mece una vez. Basta animar al cambiar el estado (`layout` y `AnimatePresence`); «marcar lo que cambió» es solo del prototipo.
+  - La hoja y su velo suben al abrirse, no con cada toque de adentro.
+  - Al apretar, la pieza se hunde un poco.
+  - Solo `transform` y `opacity`, 250 ms o menos; con movimiento reducido no hay nada.
+- **Al pasar el ratón** (D-46 y D-47): un renglón que se toca se pinta apenas y su flecha avanza (`b5v-hv-fondo`); la foto se acerca y la tarjeta sube. En todo el panel.
+- **Tarjetas en dos columnas** (D-46): cada columna se apila por su lado, sin huecos aunque la tarjeta de junto sea más alta (`cols5`). Vale para Ajustes y para cualquier rejilla de tarjetas de distinto alto.
 
 ## 4. El armazón
 
-Lo construye la **3d (base compartida, paso 3)**. Dibujo: la línea (DzSWGJ… v5) y, para la campana y «dónde estás», el bloque 3 (p2, p17 y p18).
+Lo construye la **3d (base compartida, paso 3; lo del bloque 5, en su paso 5)**. Dibujo: la línea (DzSWGJ… v5); para la campana y «dónde estás», el bloque 3 (p2, p17 y p18); y para «LÜMA» en las secundarias, «Más», el menú que se cierra, la barra de buscar, la campanita, «Ver como» y «sin acceso», el bloque 5 (TYTzfMrd…, `1796715215-9296`; D-45 a D-48).
 
 **Celular:**
 
 - **Pantallas principales:** «LÜMA» y la campana arriba (72 de alto).
-- **Pantallas secundarias** (las que se cierran con la ✕): la ✕ en su renglón, en el lugar de la campana, y sin «LÜMA» (D-41).
+- **Pantallas secundarias** (las que se cierran con la ✕): «LÜMA» a la izquierda y la ✕ a la derecha, en el lugar de la campana, **sin campana** (D-45, que corrige el «sin LÜMA» de D-41; dibujo: bloque 5, `ficha` y `avisos` en celular).
 - **Barra flotante** en forma de pastilla, que se esconde al bajar y vuelve al subir:
   - Gerencia y Recepción: Inicio, Clases, Alumnas, Más. Caja entra entre Alumnas y Más cuando exista.
   - Coach: Inicio, Mis clases, Mi perfil, Cuenta. «Cuenta» toma el lugar de «Más» (cambia `dockItems`).
   - La barra se arma por permisos, no por puesto: el último lugar es «Más» cuando a la persona le queda algo fuera de la barra (por ejemplo, Ajustes); si no, «Cuenta». Así una coach con un permiso de Ajustes de más tiene por dónde entrar.
-- **«Más»:** Ajustes, Cuenta, Ver mi página y Cerrar sesión. Reportes entra cuando exista. **Espera dibujo (3a).**
+- **«Más»** (bloque 5, `mas-cel`, solo celular): una hoja que sube, como la de hoy, con tu cuenta arriba (lleva a Cuenta) y, abajo, lo que no cabe en la barra (Ajustes; Reportes entra cuando exista), «Ver mi página» y «Cerrar sesión». La coach no tiene «Más»: sus cuatro partes caben en la barra; cierra sesión desde Cuenta y ve su página desde Mi perfil (salvo la regla de arriba, si le queda algo fuera de la barra).
 - **Regresar deslizando.**
 
 **Computadora:**
@@ -126,11 +143,20 @@ Lo construye la **3d (base compartida, paso 3)**. Dibujo: la línea (DzSWGJ… v
   - Gerencia: Inicio, Clases, Alumnas, Ajustes, Cuenta. Caja y Reportes entran en su lugar dibujado cuando existan.
   - Recepción: Inicio, Clases, Alumnas, Ajustes, Cuenta.
   - Coach: Inicio, Mis clases, Mi perfil, Cuenta.
-  - Entre 1024 y 1199 el menú es más angosto; su ancho lo decide la 3a (la base recomienda 76).
-- **La campana** en su propio renglón, arriba del título, en todo el panel; Alumnas la gana (D-41).
+- **El menú nace completo (232) en cualquier ancho, también a 1024** (D-46; bloque 5, `angosto-pc`). Junto a «LÜMA» va un botón chico (32, con zona de toque de 44), con el ícono de panel, que lo cierra a íconos con su nombre abajo (96) y lo vuelve a abrir; la pantalla se recorre, el menú no flota encima. Va en todas las pantallas de computadora. Cerrado o abierto es una preferencia de la persona: se queda como lo dejó al cambiar de pantalla.
+  - **Ya no hay menú que se achique solo** entre 1024 y 1199.
+  - Con el menú abierto, a 1024 el contenido pierde 136: **cada pantalla del panel se revisa a 1024 con el menú abierto** y, si algo no cabe, se quita primero lo secundario (`DESIGN_RULES.md` §6).
+- **La barra «Buscar o ir a…»** (D-45 y D-46; bloque 5, `buscador-pc`): chica (mide lo que su texto, unos 220), con borde fino y sin sombra, y su atajo «Ctrl K» pegado al texto, en arena. Va arriba y al centro, en el renglón de la campana, en todo el panel; 108 de aire hasta el contenido (eran 84). Abre el buscador como está construido. En celular no hay.
+- **La campana** en su propio renglón, arriba del título, en todo el panel; Alumnas la gana (D-41). En computadora, Avisos se despliega bajo la campana (sección 5).
+- **La campanita** (D-48; bloque 5, `campana`), en celular y computadora: sin avisos sin leer no se mueve nunca. Con avisos sin leer se mece solo en dos momentos: al entrar al panel, una vez por sesión (no por pantalla), y cuando sube la cuenta de sin leer con el panel abierto, en la pantalla donde esté; ahí el número da un brinquito. No se mueve al pasar de una pantalla a otra, al regresar ni al abrir algo encima.
 - **«Dónde estás»** (Ajustes › la pantalla) arriba del título, **solo en las pantallas de Ajustes**. Clases y Alumnas son principales y no lo llevan.
 - **Columna derecha** cuando la pantalla la usa (la clase junto al día, la ficha junto a la lista).
 - Las hojas se vuelven cuadro centrado.
+
+**En los dos:**
+
+- **«Ver como»** (bloque 5, `vercomo`): el aviso de que se está viendo el panel de otra persona va en una tarjeta que flota abajo. Nada se guarda (sección 3).
+- **«Sin acceso»** (bloque 5, `sinacc`): una sola página para todo el panel, con el arco y el candado.
 
 **Registros:**
 
@@ -149,21 +175,23 @@ Lo construye la **3d (base compartida, paso 3)**. Dibujo: la línea (DzSWGJ… v
 
 ## 5. Lo que ya está en producción
 
-Todo **espera dibujo (3a)**. Mientras, cada pantalla funciona como hoy, con la ropa nueva que le ponga la base (pasos 4 y 5).
+Todo está dibujado en el **bloque 5** (artifact TYTzfMrd…, versión `1796715215-9296`; `ELECCIONES-P5.md` y D-45 a D-49); entre paréntesis, el nombre de su pantalla. Las construye la 3d en su paso 5 (`HOJA-DE-RUTA.md`, fila 3d: «pantallas de producción»), salvo Permisos con las cuentas, que es del plan de Ajustes (sección 2). Mientras se construye, cada pantalla funciona como hoy, con la ropa nueva que le ponga la base (pasos 4 y 5).
 
 | Hoy | Pasa a | Servidor |
 |---|---|---|
-| Estudio | Ajustes, grupo «Tu página». Se queda solo con el horario de atención: el horario de clases de la web sale del horario de siempre (bloque 3) | El endpoint de la web lee el horario de siempre: **2b** |
-| Equipo, Galería | Ajustes, grupo «Tu página» | Sin cambio |
-| Publicar | Se queda para «Tu página», con su lista de cambios, su historial y su deshacer. Lo del bloque 3 que se ve en la web (horario, paquetes) sale **al guardar**, en la app y en la web a la vez, sin pasar por aquí. Mientras se dibuja, es un renglón de «Tu página» | Sin cambio; la salida al guardar: **2b** |
-| Usuarios | Ajustes › Permisos (sección 9). Sale del menú. «Ver el panel como…» de cada persona se queda en su pantalla. Soporte y las cuentas sin puesto se quedan como hoy; su lugar en Permisos lo dibuja la 3a | Las acciones de `src/app/panel/usuarios/actions.ts` |
+| Estudio | Ajustes, grupo «Tu página» (`estudio`). Por tarjetas, cada una con «Cambiar» (se edita en lo que se abre encima). Se queda con contacto, dirección, redes y el horario de atención; el horario de clases de la web sale del horario de siempre (bloque 3). En computadora, a la derecha, «Así se ve en tu página» trae solo lo que sale de aquí (WhatsApp, correo, horario e Instagram) y dice que el teléfono y la dirección salen en Contacto (D-47). **«Enlace para reservar» se quita** (respuesta del usuario, LEEME del panel, «Bloque 5… antes de dibujar», punto 6): «Reserva tu clase» de la web lleva a la app | El endpoint de la web lee el horario de siempre: **2b**. «Enlace para reservar» (`enlaceReservas`) hoy lo usan el encabezado y los botones de reservar de la web y lleva a Acuity; la web lo exige (`sistema-check.mjs`). Pasarlo a la app va con la salida de Acuity (**3g**): hasta entonces el campo se queda. **Ningún plan lo trae todavía** |
+| Equipo | Ajustes, grupo «Tu página» (`equipo` y `ficha`). Equipo, como está construida: «Por revisar» (lo que propone una coach) arriba, en un renglón chico; el orden se cambia arrastrando de los puntitos en computadora y con «Cambiar el orden» en celular. La ficha de alguien: en celular, «LÜMA» y la ✕; en computadora, a la derecha, su tarjeta como sale en tu página, con la foto grande; abajo, si no tiene cuenta, el renglón «No entra al panel» con «Invitarla», que abre «Agregar persona» (sección 9) | Sin cambio |
+| Galería | Ajustes, grupo «Tu página» (`galeria`), como está construida, con «Acomodar» y **sin texto por foto**. Las páginas (Inicio, Clases, Nosotras, Contacto) en la pista; el plano trae las fotos de verdad y la elegida va con marco tierra (D-47) | Sin cambio |
+| Publicar | Se queda para «Tu página» (`publicar`): la lista de cambios, cada uno con «Regresar», y lo que se ha publicado (en computadora, el historial a la derecha). En Ajustes, su renglón lleva cuántos cambios esperan; en el Inicio, «Te esperan» lo dice (parte 2). Al guardar en Estudio, Equipo o Galería, el «Listo» dice «Sale en tu página cuando publiques» y trae «Publicar». Lo del bloque 3 que se ve en la web (horario, paquetes) sale **al guardar**, en la app y en la web a la vez, sin pasar por aquí | Sin cambio; la salida al guardar: **2b** |
+| Usuarios | Ajustes › Permisos (sección 9: `perm`, `persona` e `invitar`). Sale del menú. «Ver el panel como…» de cada persona se queda en su cuenta. Las cuentas sin puesto (hoy «Sin rol») y Soporte, como dice la sección 9. **Cambio contra hoy:** `listMembers`, el buscador y `getMember` dejan fuera a la cuenta de Soporte, también para la propia Soporte | Las acciones de `src/app/panel/usuarios/actions.ts`. «Su puesto» y que Soporte se vea a sí misma: sección 9; lo nuevo va en el plan de Ajustes, sin migración |
 | Configuración (la de la línea de noviembre; en producción no hay pantalla con ese nombre) | Es Ajustes | — |
 | Entrar, Olvidé mi contraseña, Poner contraseña, Confirmar correo | Ya dibujados en la línea (D-30). Los viste la base en su paso 4 | Sin cambio |
-| Mi perfil | Barra y menú de la coach | Sin cambio |
-| Avisos | La campana | Sin cambio |
-| Mi cuenta | Cuenta | Sin cambio |
-| Buscador de arriba (cuentas y equipo) | Sale del armazón: a las alumnas se las busca en Alumnas y al equipo en Permisos. Si vuelve, lo decide la 3a | — |
-| «Ver como» | Igual. Su franja la decide la 3a | Sin cambio |
+| Mi perfil | Barra y menú de la coach (`miperfil`). La coach propone su foto y su texto; Gerencia lo revisa en Equipo; sale cuando se publica la página. En computadora, a la derecha, su tarjeta como en tu página | Sin cambio |
+| Avisos | La campana (`avisos`). En celular, una pantalla con «LÜMA» y su ✕; en computadora, se despliegan bajo la campana. Los avisos dibujados son de ejemplo | Sin cambio |
+| Mi cuenta | Cuenta (`cuenta`), de todos, en dos tarjetas: «Tus datos» y «El panel» (lado a lado en computadora). El tamaño de la letra va en la pista y cambia la pantalla al tocarlo | Sin cambio |
+| Buscador de arriba (cuentas y equipo) | **Vuelve** en computadora (D-45 y D-46; `buscador-pc`): la barra «Buscar o ir a…» de la sección 4 lo abre, o «Ctrl K»; el cuadro, como está construido, salvo que sus destinos siguen al menú: Permisos en vez de Usuarios. En celular no hay | Sin cambio |
+| «Ver como» | Igual; el aviso, en una tarjeta que flota abajo (`vercomo`, sección 4) | Sin cambio |
+| La página «sin acceso» | La misma en todo el panel, con el arco y el candado (`sinacc`) | Sin cambio |
 
 ## 6. Hoy y Clases (primer plan)
 
@@ -178,6 +206,7 @@ Todo **espera dibujo (3a)**. Mientras, cada pantalla funciona como hoy, con la r
 | La alumna desde la clase | La hoja de una alumna con su paquete, con los lugares listos para «Su ficha» y «Cambiarla» (los enciende el plan de Alumnas) | Clases | bloque 1, p5 y p6 |
 | Reservar por una alumna | La hoja de reservar, con los lugares listos para «Vender paquete» y «Es una alumna nueva» | Clases y «Reservarle» de la ficha | bloque 1, p7 y p8 |
 | «Listo» con «Deshacer» | Tarjeta blanca abajo | Todo el panel | línea, v5 |
+| La pista | Elegir entre pocas opciones (sección 3, D-49). Reemplaza a `b1-seg` | Clases, la ficha de la alumna, el horario de siempre, Permisos, Cuenta, Galería y la cuenta de una persona | bloque 5, `galeria`, `cuenta` y `persona` (celular); valores en `fuente\p5-v2.css`: la pista, `b5x-ps` (hacia el renglón 166), con los colores elegidos (al revés), `b5y-inv` (hacia el 300); el arena de fondo de `b5x-ps` es el que no se eligió |
 
 ### 6.2 Las pantallas
 
@@ -439,21 +468,22 @@ En el 2 el panel **registra** lo que se cobra en mostrador; **no cobra**. Lo que
 
 ## 9. Ajustes (tercer plan)
 
-Dibujo: bloque 3, GQPPWA…. Servidor: **2b**, salvo Permisos (las acciones de Usuarios). Sus pantallas llevan «dónde estás» en computadora (Ajustes › …). Solo Gerencia cambia. Recepción ve Paquetes y Políticas, sin botones para cambiar nada. La coach no entra.
+Dibujo: bloque 3, GQPPWA…; la lista de Ajustes con «Tu página», Permisos y las cuentas, bloque 5 (TYTzfMrd…, `1796715215-9296`). Servidor: **2b**, salvo Permisos (las acciones de Usuarios). Sus pantallas llevan «dónde estás» en computadora (Ajustes › …). Solo Gerencia cambia. Recepción ve Paquetes y Políticas, sin botones para cambiar nada. La coach no entra.
 
 **Estados de todas:**
 
 - Error al guardar: se queda lo escrito, con «No se pudo guardar. Revisa tu internet y vuelve a intentar.» (el texto del dibujo).
 - **Dos personas cambian lo mismo:** la segunda recibe «Alguien cambió esto mientras lo veías.» con lo nuevo a la vista, en vez de borrar el cambio de la otra sin saberlo. El servidor (2b) compara contra lo que se leyó.
 
-**La lista de Ajustes** (celular p1, se entra por «Más»; computadora p2, por el menú)
+**La lista de Ajustes** (bloque 3, celular p1, se entra por «Más»; computadora p2, por el menú; con «Tu página», bloque 5, `ajustes`)
 
+- **Forma** (bloque 5): un grupo por tarjeta, una debajo de otra en celular; en computadora, en dos columnas que se apilan cada una por su lado (sección 3). Al pasar el ratón, el renglón se pinta y la flecha avanza.
 - **Grupos:**
   - Las clases: El horario de siempre, Los reformers.
   - Lo que vendes: Paquetes.
   - Las reglas: Políticas, Textos legales.
   - La app y el equipo: Ícono de la app, Permisos.
-  - **Tu página:** Estudio, Equipo, Galería, Publicar. Es nuevo y **espera dibujo (3a)**.
+  - **Tu página:** Estudio, Equipo, Galería, Publicar (bloque 5, `ajustes`; sus pantallas, en la sección 5). «Publicar» lleva cuántos cambios esperan. Recepción, con lo de su puesto, no ve «Tu página».
 - Cada renglón sale según su permiso.
 - **Vacío:** no hay; quien no tiene ningún renglón no ve Ajustes.
 
@@ -503,22 +533,34 @@ Dibujo: bloque 3, GQPPWA…. Servidor: **2b**, salvo Permisos (las acciones de U
 - **Al construir:** confirmar si quien ya instaló la app ve el ícono nuevo sin volver a instalarla.
 - **Permiso:** `textos.editar`.
 
-**Permisos** (p15 y p16; absorbe Usuarios)
+**Permisos** (bloque 3, p15 y p16; con las cuentas, bloque 5, `perm`; absorbe Usuarios)
 
-- **Qué muestra:**
-  - Primero el puesto (Gerencia, Recepción, Coaches) y luego la persona. Cada persona nace con lo de su puesto.
-  - Se le prende o apaga lo que haga falta. Lo distinto de su puesto queda marcado.
-  - «Regresar a lo de su puesto», con «Deshacer».
-  - 6 grupos y 35 permisos (sección 12).
-  - En computadora, la lista de grupos a la izquierda y uno abierto a la derecha.
-  - Gerencia no se puede quitar a sí misma «Decidir quién entra al panel».
-- **Lo de cuentas**, en la pantalla de cada persona:
-  - Invitar a alguien nuevo.
-  - Reenviar la invitación.
-  - Cambiar su correo.
-  - Ligarla a su ficha del equipo.
-  - Desactivarla.
-  - **Espera dibujo (3a).**
+- **Qué muestra** (bloque 5: «como está construida», con las notas del usuario; `fuente\p5-v2.js`, `permH`):
+  - «Quién entra al panel», **sin buscador**. En un renglón, el botón de filtro por puesto (el de Alumnas, D-43: Todas, Gerencia, Recepción, Coaches, cada uno con cuántas personas) y «Agregar persona». En computadora, la frase va pegada al título y el filtro abre ahí mismo; en celular abre una hoja.
+  - **Computadora:** una tabla con Persona, Puesto, Qué puede cambiar, Entró por última vez y Estado. A 1024, con el menú abierto, ya no enseña «Qué puede cambiar» (D-46).
+  - **Celular:** una lista con su foto, su nombre, su correo y su estado.
+  - El estado va con ícono y palabra: activa, «Invitación enviada» o «Desactivada».
+  - Al tocar a alguien se abre su cuenta (abajo). Los permisos de cada persona ya no se cambian en la lista: se cambian en su cuenta.
+  - Cada persona nace con lo de su puesto. 6 grupos y 35 permisos (sección 12).
+  - **«Sin puesto» y Soporte** no están en el dibujo final: son respuestas del usuario antes de dibujar (LEEME, «Bloque 5… antes de dibujar», puntos 4 y 5) y se leen sobre la tabla con filtro (lectura 8 de la sección 16):
+    - Una cuenta sin puesto sale con el puesto «Sin puesto», y el filtro trae esa opción solo si existe alguna. Su cuenta dice que no puede hacer nada en el panel hasta que se le dé un puesto, con «Su puesto».
+    - **Soporte:** el estudio nunca lo ve. Solo cuando quien mira es Soporte sale su propia cuenta, con el puesto «Soporte» (y esa opción en el filtro). **Es un cambio contra hoy** (sección 5, renglón de Usuarios).
+- **La cuenta de una persona** (bloque 5, `persona`; D-48), al tocarla:
+  - **En computadora**, una página completa, con migas Ajustes › Permisos › su nombre. Arriba, «Su cuenta», en una tarjeta con sus acciones en un renglón y, en la orilla, cuándo entró por última vez (o cuándo se mandó la invitación). Debajo, «Lo que puede hacer · N permisos», con los seis grupos a la vista en tres columnas (dos a 1024).
+  - **En celular**, una hoja con dos pestañas en la pista, «Su cuenta» y «Permisos · N»; los grupos, en desplegables.
+  - **Sus permisos:** se prende o apaga cada uno y cambia la cuenta de su grupo. Lo distinto de su puesto queda marcado («Distinto de Recepción»). Arriba, «Empezó con lo de su puesto · N cambios» y, si hay cambios, «Regresar a lo de su puesto», con «Deshacer». Gerencia no se puede quitar a sí misma «Decidir quién entra al panel» (va con candado: «No te lo puedes quitar a ti»). Con la cuenta desactivada: «No puede entrar. Sus permisos se quedan guardados por si vuelve».
+  - **Sus acciones, según su estado:**
+    - Activa: «Su nombre y su correo» (una hoja con los dos; si cambia el correo, le llega uno para confirmarlo), «Su puesto», «Ver el panel como…» (solo mira, nada se guarda), «Su ficha del equipo» (ligarla) y «Desactivar su cuenta» («Deja de entrar; lo que hizo se queda»; primero pregunta y dice que se puede activar de nuevo).
+    - **Invitación enviada:** volver a mandar la invitación, «Su nombre y su correo», «Su puesto» y cancelar la invitación (primero pregunta: «El enlace que le mandamos deja de servir», «Sí, cancelarla»).
+    - **Cuenta desactivada:** volver a activarla («Entra con su misma contraseña»).
+    - **Tu propia cuenta:** «Es tu cuenta. Tu nombre, tu correo y tu contraseña se cambian en Cuenta», con «Ir a Cuenta».
+    - Y los de toda hoja: guardando y «No se pudo guardar».
+  - **«Su puesto»** (nuevo contra hoy): una hoja con los tres puestos, cada uno con lo que hace, y el de hoy marcado. Dice «Sus permisos pasan a ser los de ese puesto. Los que le habías cambiado a mano se pierden» y el botón «Pasarla a Recepción». Hoy cambiar el puesto (`updateMember`) solo cambia la etiqueta y no toca los permisos.
+  - **Servidor:**
+    - «Su puesto» pide cambiar el puesto y dejarle los permisos de ese puesto en un paso: `updateMemberAction` más «Regresar a lo de su puesto» (`regresarAPuesto`, tarea 5 del plan de la 2b, ajustes de venta), o una acción que haga las dos. Lo decide el plan de Ajustes.
+    - Cancelar la invitación es desactivar la cuenta: `setActiveAction`, que ya borra los enlaces mandados (`deleteResetTokens`). Después esa persona sale como «Desactivada», su correo sigue ocupado y volver a activarla no le manda nada. Cómo se le invita otra vez lo resuelve el plan de Ajustes; si pide una acción nueva, va ahí.
+- **Agregar persona** (bloque 5, `invitar`; D-47): su propia página (migas Permisos), a la que se llega desde Permisos y desde «Invitarla» en la ficha de Equipo. Arriba dice «Le llega un correo con un enlace para elegir su contraseña. Tú no necesitas saberla». El formulario, con un ícono en cada campo: nombre, correo, «¿Qué va a hacer en el panel?» (el puesto en tres tarjetas con ícono: Coach, Recepción, Gerencia) y «¿Cuál es su ficha en el equipo?». «Al empezar va a poder»: los seis grupos de permisos con cuántos trae ese puesto, que cambia al tocar otro, y «Después puedes afinar sus permisos uno por uno desde su cuenta»; en computadora, a la derecha y fijo; en celular, debajo de las tarjetas. Abajo, «Mandar invitación». Servidor: `createMemberAction`.
+- **«Agregar un puesto» y el Inicio de un puesto nuevo** (bloque 5, `puesto` e `iniciop`): están dibujados, pero **no entran en esta spec todavía**: ni esta spec ni los planes del servidor los traen (en el código los puestos son tres y fijos, `ROLE_KEYS`, y ninguna pantalla cambia con qué nace un puesto). **Pendiente del usuario:** en qué plan van; lleva migración (los puestos pasan a ser datos), así que su plan va en xhigh. Hasta que se decida, Permisos no enseña «Agregar un puesto» ni deja cambiar con qué nace un puesto.
 - **Permiso:** `cuentas.gestionar`.
 - **Servidor:** las acciones de Usuarios que ya existen (`createMemberAction`, `resendInviteAction`, `changeEmailAction`, `linkTeamMemberAction`, `setActiveAction`, `setPermissionAction`, `updateMemberAction`), con las plantillas de puesto que ya existen («Volver a lo normal» es «Regresar a lo de su puesto»). Si «Regresar a lo de su puesto» de una vez pide una acción nueva, va en la 2b.
 
@@ -597,20 +639,21 @@ En la spec 2A se anota una línea en «El reloj» que remite aquí. El resto lo 
 
 ## 14. Dibujo que falta (para la 3a)
 
-Se suma a la lista de la 3a (lo de producción de la sección 5). Está anotado en la sección 17 de `PENDIENTES-FABLE.md` (2026-12-07).
+Se sumó a la lista de la 3a (lo de producción de la sección 5). Está anotado en la sección 17 de `PENDIENTES-FABLE.md` (2026-12-07). **La parte 1 de la 3a (bloque 5) cerró el 2026-12-08 con los puntos 6 y 7 y lo de producción; quedan para su parte 2 (bloque 6) los puntos 1 a 5 y 8.**
 
 1. «¿Cómo paga?» con varias formas: cómo se reparte el monto.
 2. Abrir una clase y abrir días antes desde el celular; el botón «Abrir una clase» de Clases del día con el cuadro nuevo.
 3. Semanas pasadas en la semana.
 4. El renglón de motivos al elegir «Se le regresa» al cancelar tarde.
 5. «Darle un paquete» en la hoja de reservar, que pasa a «Vender paquete» con su paso de pago.
-6. La lista de Ajustes con el grupo «Tu página» y lo que queda de «Publicar».
-7. Lo de cuentas en Permisos: invitar, reenviar, cambiar el correo, ligar a su ficha y desactivar.
+6. ~~La lista de Ajustes con el grupo «Tu página» y lo que queda de «Publicar».~~ **Dibujado:** bloque 5, `ajustes` y `publicar` (sección 9).
+7. ~~Lo de cuentas en Permisos: invitar, reenviar, cambiar el correo, ligar a su ficha y desactivar.~~ **Dibujado:** bloque 5, `perm`, `persona` e `invitar` (sección 9).
 8. En la app de la alumna: el calendario que se recorre deslizando y aceptar los textos tras un cambio de fondo.
 
 Lo que la spec decide sin dibujo:
 
-- **La campana arriba y la marca escondida** en las secundarias de los bloques 1 y 2: D-41.
+- **La campana arriba y la marca escondida** en las secundarias de los bloques 1 y 2: D-41. **Corregido por D-45:** en las secundarias de celular van «LÜMA» a la izquierda y la ✕ a la derecha, sin campana (sección 4); vale también para los bloques 1 a 4, aunque sus dibujos no lo traigan.
+- **La pista en vez de pastillas sueltas** en los bloques 1 a 4: D-49 (sección 3); sus dibujos no se vuelven a hacer.
 - **Las dos hojas de buscar,** iguales y altas.
 - **«Reservarle»** abre reservar con ella ya elegida.
 - **La foto de la coach a 1024:** la regla §6.
@@ -636,8 +679,8 @@ Las dos ramas escriben al final de esa sección: al unir la segunda, se conserva
 3. **«Hueco».** Una hora del horario de atención (Estudio) en que ese día no hay clase.
 4. **«Se abre solo».** Al empezar el día en la hora del estudio (`America/Cancun`), con el reloj.
 5. **Volver a abrir.** Abre lo que estaba cerrado por un cierre de día; una clase cancelada sola no se reabre (se abre otra en su hueco).
-6. **Las páginas de los dibujos** se cuentan en el orden de `grupos` de `fuente\pN-linea-conf.js`. Si el artifact vivo numera distinto, manda el nombre de la página.
-7. **Cuando cambie lo de producción** con el dibujo de la 3a, esa sesión corrige la sección 5 de esta spec si hace falta.
+6. **Las páginas de los dibujos** se cuentan en el orden de `grupos` de `fuente\pN-linea-conf.js`. Si el artifact vivo numera distinto, manda el nombre de la página. El bloque 5 se cita solo por el nombre (`id`) de su pantalla.
+7. **Cuando cambie lo de producción** con el dibujo de la 3a, esa sesión corrige la sección 5 de esta spec si hace falta. **Hecho el 2026-12-08** con la lista de `ELECCIONES-P5.md`, «Lo que cambia en la spec del panel, parte 1» (secciones 3, 4, 5, 6.1, 9 y 14). La parte 2 de la 3a (bloque 6) corrige lo suyo al cerrar.
 8. **Reglas que puso Claude** al escribir y al corregir con la revisión. No vienen de un dibujo ni de una respuesta del usuario; el plan de la 2b las confirma con el usuario antes de programarlas:
    - «Abrir ya» un día abre también los días anteriores que falten.
    - El «Deshacer» de abrir toda la semana deja abiertos los días que ya tienen reservas.
@@ -648,13 +691,14 @@ Las dos ramas escriben al final de esa sección: al unir la segunda, se conserva
    - Qué ve la alumna mientras no acepta un texto de fondo.
    - Cómo se corrige en el 2 una venta equivocada (sección 8).
    - Dos personas que cambian lo mismo en Ajustes.
+   - Cómo se acomodan «Sin puesto» y Soporte en la tabla con filtro de Permisos, que el dibujo final no trae (sección 9): un puesto más en la tabla y en el filtro, solo cuando existe; a la cuenta sin puesto se le da uno con «Su puesto»; Soporte ve su propia cuenta como «tu propia cuenta».
 
 ## Fuentes
 
 - `HOJA-DE-RUTA.md`, «Olas para terminar el 2»; `RUTA-EJECUCION-2.md`.
-- `research\diseno-ui-ux\panel-reservas-2026-12-05\`: `ELECCION-LINEA.md`, `ELECCIONES-P1.md`, `ELECCIONES-P2.md`, `ELECCIONES-P3.md`, `LEEME.md`, `fuente\`.
-- `research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md`, §13, §15 y §16.
-- `DESIGN_DECISIONS.md`, D-29 a D-41; `DESIGN_RULES.md` §6 y §11.
+- `research\diseno-ui-ux\panel-reservas-2026-12-05\`: `ELECCION-LINEA.md`, `ELECCIONES-P1.md`, `ELECCIONES-P2.md`, `ELECCIONES-P3.md`, `ELECCIONES-P5.md`, `LEEME.md`, `fuente\`.
+- `research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md`, §13, §15, §16, §17 y §19.
+- `DESIGN_DECISIONS.md`, D-29 a D-41 y D-45 a D-49; `DESIGN_RULES.md` §6 y §11.
 - `research\revisiones\decisiones-base-compartida-2026-12-07.md`.
 - `PAQUETES-3-4-5.md` (sub-proyecto 3).
 - Planes: `2026-12-06-panel-servidor.md` (unido), `2026-12-07-panel-alumnas-servidor.md` (rama `reservas-panel-alumnas`), `2026-12-07-base-compartida-pasos-1-2.md` (rama `reservas-base`).
