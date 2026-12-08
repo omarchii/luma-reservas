@@ -117,6 +117,25 @@ describe('la lectura', () => {
     expect(r.map((x) => x.texto)).toContain('canceló a tiempo la de las 6:00 PM');
   });
 
+  it('lo de la alumna sale aunque el equipo haya reservado y cancelado mucho después (el filtro va antes del tope)', async () => {
+    // Antes se tomaban 20 reservas y 20 cancelaciones y luego se veía quién las hizo: 25 del equipo más nuevas las
+    // llenaban y lo de la alumna quedaba fuera.
+    await sofiaReserva('18:00');
+    const t = await sofiaReserva('19:00');
+    await cancelBooking(db, alumna(t.id), { studentId: t.id, bookingId: t.bookingId }, at('2026-12-09', '09:56'));
+    const equipo = { kind: 'equipo', id: (await makeEquipo(db, 'recepcion')).id } as const;
+    for (let i = 0; i < 25; i++) {
+      const otra = await makeStudent(db, `Otra${i}`);
+      await grantPackage(db, SISTEMA, { studentId: otra, typeKey: '12' }, at('2026-12-01', '07:00'));
+      const cls = await makeClass(db, studio, '2026-12-10', `${String(6 + (i % 14)).padStart(2, '0')}:${i < 14 ? '00' : '30'}`);
+      const b = await book(db, equipo, { studentId: otra, classId: cls }, at('2026-12-09', '09:57'));
+      await cancelBooking(db, equipo, { studentId: otra, bookingId: b.bookingId }, at('2026-12-09', '09:58'));
+    }
+    const r = await leerUltimo(db, await makeEquipo(db, 'duena'), NOW);
+    // Las dos reservas son de las 9:55 (mismo minuto: el orden entre ellas lo da el id), por eso se ordena.
+    expect(r.filter((x) => x.quien === 'Sofía').map((x) => x.texto).sort()).toEqual(['canceló a tiempo la de las 7:00 PM', 'reservó la clase de las 6:00 PM', 'reservó la clase de las 7:00 PM']);
+  });
+
   it('cancelar a tiempo y tarde', async () => {
     const s = await sofiaReserva('18:00');
     await cancelBooking(db, alumna(s.id), { studentId: s.id, bookingId: s.bookingId }, at('2026-12-09', '09:57'));

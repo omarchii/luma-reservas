@@ -6,9 +6,9 @@ import { coachShortName } from '@/lib/booking/coach-name';
 import { laHora, studioTime } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
-import { SIN_PERMISO, type Equipo } from '../acceso';
+import { PUEDEN_AVISAR, SIN_PERMISO, type Equipo } from '../acceso';
 import { TIPOS_AVISO_CLASE, refDeLaClave, type TipoAvisoClase } from '../entrega';
-import { PUEDEN_AVISAR, sinEnterarse } from './te-esperan';
+import { sinEnterarse } from './te-esperan';
 
 /** El candado de «Ya se enteró» para un aviso. En minúsculas: un uuid en mayúsculas es el mismo aviso. */
 export const candadoAviso = (avisoId: string) => `luma:aviso.enterada:${avisoId.toLowerCase()}`;

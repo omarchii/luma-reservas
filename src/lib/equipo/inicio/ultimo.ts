@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
+import { aliasedTable, and, desc, eq, exists, inArray, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, creditMovement, student, user } from '@/db/schema';
 import { activityText, groupActivity } from '@/lib/activity';
@@ -87,33 +87,53 @@ export async function leerUltimo(db: DbOrTx, e: Equipo, now: Date): Promise<Reng
     //    reservó, si el primer movimiento de la reserva es una `reserva` suya (la de un cambio de clase empieza con
     //    `cambio`); canceló, si su movimiento `cancelacion` o `cancelacion_tarde` fue suyo. Así quedan fuera el equipo,
     //    Soporte, el sistema, las pausas y los cambios.
+    //    El filtro va en la consulta (`exists`), antes del tope: si se filtrara después, 20 reservas o cancelaciones
+    //    más nuevas del equipo dejaban fuera lo de la alumna. Postgres vuelve los `exists` un semi-join (y el `not
+    //    exists`, un anti-join): no recorre `credit_movement` una vez por reserva.
     //    Dos consultas: con una sola ordenada por `cancelledAt desc`, los vacíos van primero y llenan el tope.
     const cols = { id: booking.id, status: booking.status, createdAt: booking.createdAt, cancelledAt: booking.cancelledAt, name: student.name, startsAt: classSession.startsAt };
     const base = () => db.select(cols).from(booking).innerJoin(student, eq(student.id, booking.studentId)).innerJoin(classSession, eq(classSession.id, booking.classId));
-    const nuevas = await base().where(eq(classSession.status, 'programada')).orderBy(desc(booking.createdAt), desc(booking.id)).limit(20);
+    const m = aliasedTable(creditMovement, 'm');
+    const antes = aliasedTable(creditMovement, 'antes');
+    // Reservó ella: su primer movimiento es una `reserva` suya. El `id` (uuid al azar) solo hace el orden estable: no
+    // dice cuál se creó primero. Hoy no importa: el movimiento que abre una reserva va en su propia transacción, antes
+    // que cualquier otro de ella, y `created_at` (la hora de la base) ya los separa; dos con la misma hora solo salen en
+    // una misma transacción (la fila: `pausa` y `reserva`), y esos nunca son el primero.
+    const reservoElla = exists(
+      db
+        .select({ uno: sql`1` })
+        .from(m)
+        .where(
+          and(
+            eq(m.bookingId, booking.id),
+            eq(m.reason, 'reserva'),
+            eq(m.actorKind, 'alumna'),
+            notExists(
+              db
+                .select({ uno: sql`1` })
+                .from(antes)
+                .where(and(eq(antes.bookingId, m.bookingId), sql`(${antes.createdAt}, ${antes.id}) < (${m.createdAt}, ${m.id})`)),
+            ),
+          ),
+        ),
+    );
+    const canceloElla = exists(
+      db
+        .select({ uno: sql`1` })
+        .from(m)
+        .where(and(eq(m.bookingId, booking.id), inArray(m.reason, ['cancelacion', 'cancelacion_tarde']), eq(m.actorKind, 'alumna'))),
+    );
+    const nuevas = await base()
+      .where(and(eq(classSession.status, 'programada'), reservoElla))
+      .orderBy(desc(booking.createdAt), desc(booking.id))
+      .limit(20);
     const canceladas = await base()
-      .where(and(eq(classSession.status, 'programada'), isNotNull(booking.cancelledAt)))
+      .where(and(eq(classSession.status, 'programada'), isNotNull(booking.cancelledAt), canceloElla))
       .orderBy(desc(booking.cancelledAt), desc(booking.id))
       .limit(20);
-    const ids = [...new Set([...nuevas, ...canceladas].map((b) => b.id))];
-    const movs = ids.length
-      ? await db
-          .select({ bookingId: creditMovement.bookingId, reason: creditMovement.reason, actorKind: creditMovement.actorKind })
-          .from(creditMovement)
-          .where(inArray(creditMovement.bookingId, ids))
-          // El `id` (uuid al azar) solo hace el orden estable: no dice cuál se creó primero. Hoy no importa: el movimiento
-          // que abre una reserva va en su propia transacción, antes que cualquier otro de ella, y `created_at` (la hora
-          // de la base) ya los separa; dos con la misma hora solo salen en una misma transacción (la fila: `pausa` y
-          // `reserva`), y esos nunca son el primero.
-          .orderBy(asc(creditMovement.createdAt), asc(creditMovement.id))
-      : [];
-    const primero = new Map<string, { reason: string; actorKind: string }>();
-    for (const m of movs) if (m.bookingId && !primero.has(m.bookingId)) primero.set(m.bookingId, m);
-    const reservóElla = (id: string) => primero.get(id)?.reason === 'reserva' && primero.get(id)?.actorKind === 'alumna';
-    const cancelóElla = new Set(movs.filter((m) => (m.reason === 'cancelacion' || m.reason === 'cancelacion_tarde') && m.actorKind === 'alumna').map((m) => m.bookingId!));
-    for (const b of nuevas) if (reservóElla(b.id)) out.push({ id: `r:${b.id}`, quien: corto(b.name), texto: `reservó la clase de ${laHora(studioTime(b.startsAt))}`, at: b.createdAt });
+    for (const b of nuevas) out.push({ id: `r:${b.id}`, quien: corto(b.name), texto: `reservó la clase de ${laHora(studioTime(b.startsAt))}`, at: b.createdAt });
     for (const b of canceladas)
-      if (cancelóElla.has(b.id)) out.push({ id: `c:${b.id}`, quien: corto(b.name), texto: `canceló ${b.status === 'cancelada_tarde' ? 'tarde' : 'a tiempo'} la de ${laHora(studioTime(b.startsAt))}`, at: b.cancelledAt! });
+      out.push({ id: `c:${b.id}`, quien: corto(b.name), texto: `canceló ${b.status === 'cancelada_tarde' ? 'tarde' : 'a tiempo'} la de ${laHora(studioTime(b.startsAt))}`, at: b.cancelledAt! });
 
     // 3. Las listas pasadas: un renglón por clase, a la hora de su última marca (pasar lista no va a la bitácora).
     const marcas = await db

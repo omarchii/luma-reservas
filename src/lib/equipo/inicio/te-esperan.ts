@@ -1,12 +1,12 @@
 import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
-import type { DbOrTx } from '@/db';
+import type { Db, DbOrTx } from '@/db';
 import { auditLog, booking, classSession, notification, studentNotification, waitlistEntry } from '@/db/schema';
 import { ABRE_DIAS_MAX, getBookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioInstant, studioTime } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { listPendingRequests } from '@/lib/team/requests';
-import type { Equipo } from '../acceso';
+import { PUEDEN_AVISAR, type Equipo } from '../acceso';
 import { TIPOS_AVISO_CLASE, entregaDeAvisos, estadoDe, type Entrega, type TipoAvisoClase } from '../entrega';
 import { listarPausas } from '../pausas';
 import { clasesDeHoy } from './hoy';
@@ -58,9 +58,6 @@ async function pasaLista(db: DbOrTx, e: Equipo, now: Date): Promise<Tarjeta[]> {
     .filter((c) => c.status === 'programada' && c.acceso.esSuya && c.acceso.pasarLista && c.lugares.some((l) => l.reserva && l.reserva.attendance === null))
     .map((c) => ({ tipo: 'pasa_lista' as const, classId: c.id, localDate: c.localDate, time: c.time, startsAt: c.startsAt, vienen: c.ocupados }));
 }
-
-/** Quién puede avisarle a una alumna y quitar «no se ha enterado» (spec 5.2 y 9): la tarjeta, la hoja y «Ya se enteró». */
-export const PUEDEN_AVISAR = ['clases.cancelar', 'clases.mover', 'clases.coach', 'reservas.alumnas'] as const satisfies readonly PermissionKey[];
 
 /** Un aviso de clase que nadie le ha hecho llegar a la alumna: su entrega (con su teléfono), su tipo y su clase. */
 export type SinEnterarse = Entrega & { tipo: TipoAvisoClase; clase: { id: string; localDate: string; startsAt: Date } };
@@ -194,8 +191,11 @@ export const FUENTES: Fuentes = {
     (await listPendingRequests(db, e)).map((r) => ({ tipo: 'perfil' as const, id: r.id, createdAt: r.createdAt, nombre: r.name, teamMemberId: r.teamMemberId, changes: r.changes })),
 };
 
-/** «Te esperan», en orden. Cada tarjeta solo con su permiso. */
-export async function leerTeEsperan(db: DbOrTx, e: Equipo, now: Date, f: Fuentes = FUENTES): Promise<Tarjeta[]> {
+/**
+ * «Te esperan», en orden. Cada tarjeta solo con su permiso. Las lecturas van en paralelo: por eso pide el pool (`Db`) y
+ * no una transacción, que tiene una sola conexión y no admite consultas a la vez.
+ */
+export async function leerTeEsperan(db: Db, e: Equipo, now: Date, f: Fuentes = FUENTES): Promise<Tarjeta[]> {
   const partes = await Promise.all([
     pasaLista(db, e, now),
     noSeHanEnterado(db, e, now),

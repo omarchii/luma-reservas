@@ -51,6 +51,12 @@ export const termino = (c: Pick<ClaseParaAcceso, 'startsAt' | 'durationMinutes' 
   c.closedAt !== null || now.getTime() >= c.startsAt.getTime() + c.durationMinutes * MIN;
 
 /**
+ * Quién puede avisarle a una alumna de un cambio en su clase y ver cómo le llegó (spec 5.2 y 9): la entrega de la
+ * clase (`acceso.entrega`), la tarjeta «no se ha enterado» del Inicio, su hoja y «Ya se enteró». Una sola lista.
+ */
+export const PUEDEN_AVISAR = ['clases.cancelar', 'clases.mover', 'clases.coach', 'reservas.alumnas'] as const satisfies readonly PermissionKey[];
+
+/**
  * La única regla de quién puede qué en una clase (memoria luma-permisos; D-30; decisiones del 2026-12-06). La coach ve
  * y pasa lista solo en las suyas, desde `listaAbreMinutos` antes y hasta que acaba ese día; corregir una lista es solo
  * con la clase terminada. Lo de salud: «en todas» o, en las suyas, «en sus clases»; nunca por ver todas las clases. «En
@@ -91,7 +97,7 @@ export function acceso(
     mover: enPie && !empezo && has('clases.mover'),
     cambiarCoach: enPie && !acabo && has('clases.coach'),
     reservar: enPie && bookingWindow(c.startsAt, now, rules) === 'abierta' && has('reservas.alumnas'),
-    entrega: has('clases.cancelar') || has('clases.mover') || has('clases.coach') || has('reservas.alumnas'),
+    entrega: PUEDEN_AVISAR.some(has),
   };
 }
 
