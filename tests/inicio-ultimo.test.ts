@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, booking } from '@/db/schema';
+import { VER_COMO } from '@/lib/audit';
 import { markAttendance } from '@/lib/booking/attendance';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
@@ -168,6 +169,19 @@ describe('la lectura', () => {
     expect(recepcion).not.toContain('cambió el horario de atención');
     expect(recepcion).toContain('reservó la clase de las 6:00 PM');
     expect(await leerUltimo(db, await makeEquipo(db, 'coach', { coachId: studio.coachId }), NOW)).toEqual([]);
+  });
+
+  it('«Ver como» no ocupa lugar: con siete seguidos, Gerencia ve el cambio más viejo', async () => {
+    const dani = await makeMember(db, { name: 'Dani López', permissions: [] });
+    await db.insert(auditLog).values({ actorId: null, action: 'estudio.guardar', entity: 'estudio', summary: 'Cambió el horario de atención', createdAt: at('2026-12-09', '08:00') });
+    await db.insert(auditLog).values(
+      Array.from({ length: 7 }, (_, i) => [
+        { actorId: dani.id, action: VER_COMO.empieza, entity: 'user', entityId: dani.id, summary: 'Empezó a ver el panel como Gaby', createdAt: at('2026-12-09', `09:${String(10 + 2 * i)}`) },
+        { actorId: dani.id, action: VER_COMO.termina, entity: 'user', entityId: dani.id, summary: 'Dejó de ver el panel como Gaby', createdAt: at('2026-12-09', `09:${String(11 + 2 * i)}`) },
+      ]).flat(),
+    );
+    const r = await leerUltimo(db, await makeEquipo(db, 'duena'), NOW);
+    expect(r).toEqual([expect.objectContaining({ quien: 'LÜMA', texto: 'cambió el horario de atención', cuando: 'hace 2 h' })]);
   });
 
   it('Recepción ve lo de alumnas aunque haya muchos cambios más nuevos que no puede ver (el permiso va antes del tope)', async () => {

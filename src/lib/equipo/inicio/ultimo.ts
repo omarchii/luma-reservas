@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm'
 import type { DbOrTx } from '@/db';
 import { booking, classSession, creditMovement, student, user } from '@/db/schema';
 import { activityText, groupActivity } from '@/lib/activity';
-import { listRecentAudit } from '@/lib/audit';
+import { VER_COMO, listRecentAudit } from '@/lib/audit';
 import { laHora, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import type { Equipo } from '../acceso';
@@ -50,9 +50,9 @@ const sinLoPrivado = (action: string, summary: string) => {
 };
 
 /**
- * Cuántos renglones de la bitácora se piden: se enseñan cuatro, y el margen cubre lo que `groupActivity` quita o junta
- * (cada «Ver como» deja dos renglones ocultos; las repetidas seguidas se vuelven una). Lo que no se puede ver ya va
- * filtrado en la consulta, así que no gasta el tope. Una tanda de más de 12 repetidas seguidas dice «(12 veces)».
+ * Cuántos renglones de la bitácora se piden: se enseñan cuatro, y el margen cubre las repetidas seguidas que
+ * `groupActivity` vuelve una. Lo que no se puede ver y «Ver como» ya van fuera en la consulta, así que no gastan el
+ * tope. Una tanda de más de 12 repetidas seguidas dice «(12 veces)».
  */
 const TOPE_BITACORA = 12;
 
@@ -62,11 +62,12 @@ export async function leerUltimo(db: DbOrTx, e: Equipo, now: Date): Promise<Reng
   const out: Omit<Renglon, 'cuando'>[] = [];
 
   // 1. La bitácora (sin Soporte, como «Actividad»), solo las entidades con su permiso (en la consulta, antes del tope);
-  //    sin «Ver como» y juntas las repetidas. Si no puede ver ninguna, no se consulta.
+  //    sin «Ver como» (también en la consulta; `groupActivity` lo quitaría después y gastaría el tope) y juntas las
+  //    repetidas. Si no puede ver ninguna entidad, no se consulta.
   const entidades = Object.entries(PERMISO_DE_ENTIDAD)
     .filter(([, p]) => ve(p))
     .map(([entidad]) => entidad);
-  const audit = entidades.length ? await listRecentAudit(db, TOPE_BITACORA, entidades) : [];
+  const audit = entidades.length ? await listRecentAudit(db, TOPE_BITACORA, { entities: entidades, exceptActions: Object.values(VER_COMO) }) : [];
   // La frase la arma `activityText` (como «Actividad»): «Dani canceló…», «Gaby pidió…» (ya trae sujeto), «La página quedó
   // publicada» (tal cual). Si empieza con el nombre de pila, se parte en quién (en negritas) y qué; si no, quién va vacío.
   // Lo privado se corta antes de `groupActivity`, para que se junten las que solo cambian en eso.
