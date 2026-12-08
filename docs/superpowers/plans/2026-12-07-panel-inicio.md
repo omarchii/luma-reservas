@@ -2403,7 +2403,7 @@ Si `ActionResult` no tiene `ok` (`grep -n "export type ActionResult" src/lib/act
 1. Correr las capturas de la app (tarea 10, paso 6, arma el archivo): `$env:E2E_PORT='3110'; $env:CAPTURAS='1'; P exec playwright test tests/e2e/capturas-inicio.spec.ts --project=preparar --project=telefono --project=computadora` → `fidelidad/inicio/<ancho>/<estado>.png` a 390, 1024, 1280 y 1440.
 2. Ponerlas junto a la página del dibujo (390 con `inicio-cel`; 1024, 1280 y 1440 con `inicio-pc`) y mirarlas a ojo: espacios, tamaños, colores, letras, orden y qué sale y qué no.
 3. Anotar en el commit lo que no coincide y por qué (accesibilidad o lo que la spec dice distinto); todo lo demás se arregla en el código, no en la captura.
-4. A 1024 y 1440 (el dibujo es de 1280): nada cortado, encimado ni tapado; si no cabe, se quita primero lo secundario (`DESIGN_RULES.md` §6).
+4. A 1024 y 1440 (el dibujo es de 1280): nada cortado, encimado ni tapado; si no cabe, se quita primero lo secundario (`DESIGN_RULES.md` §6). **A 1024, con el menú abierto (232)**: en computadora el menú nace completo en cualquier ancho y ya no se achica solo (D-46; spec parte 1, sección 4); el contenido pierde 136.
 
 ---
 
@@ -2514,7 +2514,7 @@ Cada `SeccionX` (en `src/app/panel/inicio/secciones.tsx`, componentes de servido
 
 - [ ] **Paso 4: Saludo, cargando y error.**
 
-`src/app/panel/inicio/saludo.tsx` (servidor): la foto de portada que ya usa el Inicio de producción (la misma fuente que `Portada` en `src/app/panel/inicio/portada.tsx`: copiar de ahí cómo arma la imagen; `Portada` se borra en la tarea 16), con el saludo en `<h1>` («Buenos días, Ximena.»), la fecha arriba (`.d-et`) y la frase (`fraseSaludo`, `'cel'` y `'pc'`, una oculta en cada ancho; sin frase si `quien === 'otro'`). En computadora, la campana va en su renglón arriba de la foto: la pone el armazón de la 3d (D-41); si no, se deja anotado.
+`src/app/panel/inicio/saludo.tsx` (servidor): la foto de portada que ya usa el Inicio de producción (la misma fuente que `Portada` en `src/app/panel/inicio/portada.tsx`: copiar de ahí cómo arma la imagen; `Portada` se borra en la tarea 16), con el saludo en `<h1>` («Buenos días, Ximena.»), la fecha arriba (`.d-et`) y la frase (`fraseSaludo`, `'cel'` y `'pc'`, una oculta en cada ancho; sin frase si `quien === 'otro'`). En computadora, la campana va en su renglón arriba de la foto, con la barra «Buscar o ir a…» al centro de ese mismo renglón (D-45 y D-46) y la campanita que solo se mueve con avisos sin leer (D-48): todo lo pone el armazón de la 3d (spec parte 1, sección 4); si no, se deja anotado. El saludo no se mueve por eso: la barra va arriba, en el renglón de la campana.
 
 `error-del-dia.tsx`: el error de página del dibujo (`INI_ERR`): ícono, «No pudimos cargar tu día», «Revisa tu internet y vuelve a intentar.» e «Intentar de nuevo» (cliente: `router.refresh()`).
 
