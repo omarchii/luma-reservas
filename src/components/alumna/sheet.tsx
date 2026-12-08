@@ -112,7 +112,10 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', tall = false, finalF
   );
 }
 
-/** «Paso x de N» si lo lleva, el título en Young Serif de 28 px, el texto de abajo y la ✕ en un círculo carbón si se puede cerrar. */
+/**
+ * «Paso x de N» si lo lleva, el título en Young Serif (24 px en celular y 28 en computadora, como `.hoja-c h2` del diseño),
+ * el texto de abajo y la ✕ en un círculo carbón si se puede cerrar: 44 px en celular y 40 en computadora (`.circ`).
+ */
 export function ASheetHeader({
   step,
   title,
@@ -127,9 +130,12 @@ export function ASheetHeader({
   step?: ReactNode;
   title: ReactNode;
   lead?: ReactNode;
-  /** 24 px en celular, como las hojas del horario (Elegir lugar, «¿Te recordamos tu clase?»). */
+  /** El paso va dentro de la columna del título, junto a él (las hojas del horario: Elegir lugar, «¿Te recordamos tu clase?»). */
   compact?: boolean;
-  /** Todo al centro, con la ✕ arriba a la derecha (la clase que ya no se puede reservar). */
+  /**
+   * Todo al centro, con la ✕ arriba a la derecha (la clase que ya no se puede reservar, la lista de espera): a 20 px del
+   * borde de la hoja y con el tache de 16, como `.hoja.np-h .hoja-c>.circ` de mas-2c.css.
+   */
   center?: boolean;
   /**
    * Solo en computadora: el título al centro y la ✕ chica (36 px) en la esquina de la ventana (`.ur-cen .ur-x` de
@@ -169,7 +175,7 @@ export function ASheetHeader({
           {icon}
           <div className={cn('flex flex-col gap-2', center && 'items-center gap-1.5', centerLg && 'lg:items-center')}>
             {compact ? step : null}
-            <Dialog.Title ref={heading} tabIndex={-1} className={cn('font-heading leading-[1.1] tracking-normal text-ink outline-none', compact ? 'text-[24px] lg:text-[28px]' : 'text-[28px]')}>
+            <Dialog.Title ref={heading} tabIndex={-1} className={cn('font-heading leading-[1.1] tracking-normal text-ink outline-none', 'text-[24px] lg:text-[28px]')}>
               {title}
             </Dialog.Title>
             {lead ? <Dialog.Description className={cn('text-[17px] leading-normal text-(--a-txt2)', center && '[text-wrap:balance]')}>{lead}</Dialog.Description> : null}
@@ -180,12 +186,13 @@ export function ASheetHeader({
             aria-label={closeLabel}
             className={cn(
               CERRAR_CIRCULO,
-              'size-11 shrink-0',
-              center && 'absolute top-0 right-0',
+              'size-11 shrink-0 lg:size-10',
+              // 12 px más arriba que el renglón (que lleva esos 12 de aire): a 20 px del borde de la hoja.
+              center && 'absolute -top-3 right-0',
               centerLg && 'lg:absolute lg:top-3.5 lg:right-3.5 lg:size-9',
             )}
           >
-            <X aria-hidden className={cn('size-[18px]', centerLg && 'lg:size-4')} />
+            <X aria-hidden className={cn(center ? 'size-4' : 'size-[18px]', centerLg && 'lg:size-4')} />
           </Dialog.Close>
         ) : null}
       </div>
