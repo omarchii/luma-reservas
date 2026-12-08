@@ -32,7 +32,7 @@ if (!esBase && !existsSync(base)) {
 // De qué commit sale la corrida: se lee antes de correr, por si alguien hace commit o edita mientras tanto.
 const git = (...args) => execFileSync('git', ['-C', raiz, ...args], { encoding: 'utf8' }).trim();
 const origen = `${git('rev-parse', 'HEAD')}\n${git('status', '--porcelain') !== '' ? 'con cambios sin commit' : 'sin cambios sin commit'}\n`;
-const salida =path.join(raiz, 'test-results-hora', 'fidelidad');
+const salida = path.join(raiz, 'test-results-hora', 'fidelidad');
 const destino = esBase ? base : path.join(raiz, 'fidelidad', 'despues', cual);
 // Sin CAP_SALIDA: la red siempre deja las capturas donde las busca.
 const env = { ...process.env, CAPTURAS: '1', TRES_PUNTOS: '1' };
