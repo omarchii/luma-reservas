@@ -2,10 +2,10 @@ import { eq } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { classSession } from '@/db/schema';
 import { avisarCoach } from '@/lib/equipo/avisos-coach';
-import { UserFacingError } from '@/lib/errors';
+import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { PARTES, PARTE_NO_VALE, enLaParte, type CancelOrigen, type ParteDelDia } from './class-cancel';
-import { candadoDelDia, seEncima } from './class-move';
-import { actorId, assertStudio, inBookingTx, lockClasses, type ClassRow, type StudioActor } from './core';
+import { UNA_POR_HORA, YA_HAY_OTRA, candadoDelDia, seEncima } from './class-move';
+import { actorId, assertStudio, inBookingTx, lockClasses, pgConstraint, type ClassRow, type StudioActor } from './core';
 import { isRealDate, studioDate } from './time';
 
 /*
@@ -52,29 +52,36 @@ export async function reabrir(
   const delDia = await db.select().from(classSession).where(eq(classSession.localDate, input.date));
   const ids = delDia.filter(porAbrir).map((c) => c.id);
   if (ids.length === 0) throw new UserFacingError(NADA_QUE_ABRIR[input.parte]);
-  return inBookingTx(db, async (tx) => {
-    await candadoDelDia(tx, input.date);
-    // Se revisa otra vez con candado (pudo empezar o abrirse entre la lectura y aquí) y se abren por hora.
-    const clases = [...(await lockClasses(tx, ids)).values()].filter(porAbrir).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
-    if (clases.length === 0) throw new UserFacingError(NADA_QUE_ABRIR[input.parte]);
-    let reabiertas = 0;
-    let ocupadas = 0;
-    for (const c of clases) {
-      // Un solo salón: si otra clase en pie se encima (también una que se acaba de volver a abrir), esta se queda cerrada.
-      if (await seEncima(tx, c.startsAt, new Date(c.startsAt.getTime() + c.durationMinutes * MIN), { menos: c.id })) {
-        ocupadas++;
-        continue;
+  try {
+    return await inBookingTx(db, async (tx) => {
+      await candadoDelDia(tx, input.date);
+      // Se revisa otra vez con candado (pudo empezar o abrirse entre la lectura y aquí) y se abren por hora.
+      const clases = [...(await lockClasses(tx, ids)).values()].filter(porAbrir).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+      if (clases.length === 0) throw new UserFacingError(NADA_QUE_ABRIR[input.parte]);
+      let reabiertas = 0;
+      let ocupadas = 0;
+      for (const c of clases) {
+        // Un solo salón: si otra clase en pie se encima (también una que se acaba de volver a abrir), esta se queda cerrada.
+        if (await seEncima(tx, c.startsAt, new Date(c.startsAt.getTime() + c.durationMinutes * MIN), { menos: c.id })) {
+          ocupadas++;
+          continue;
+        }
+        await tx
+          .update(classSession)
+          .set({ status: 'programada', cancelledAt: null, cancelReason: null, cancelledBy: null, cancelOrigen: null })
+          .where(eq(classSession.id, c.id));
+        // A su coach, «Se volvió a abrir tu clase…» (a quien la vuelve a abrir, no).
+        await avisarCoach(tx, { tipo: 'reabierta', cls: c }, actorId(actor));
+        reabiertas++;
       }
-      await tx
-        .update(classSession)
-        .set({ status: 'programada', cancelledAt: null, cancelReason: null, cancelledBy: null, cancelOrigen: null })
-        .where(eq(classSession.id, c.id));
-      // A su coach, «Se volvió a abrir tu clase…» (a quien la vuelve a abrir, no).
-      await avisarCoach(tx, { tipo: 'reabierta', cls: c }, actorId(actor));
-      reabiertas++;
-    }
-    const r = { reabiertas, ocupadas };
-    await alGuardar?.(tx, r);
-    return r;
-  });
+      const r = { reabiertas, ocupadas };
+      await alGuardar?.(tx, r);
+      return r;
+    });
+  } catch (err) {
+    // Si algo que no toma el candado del día pone en pie a la vez otra clase a esa misma hora, el índice de una clase por
+    // hora lo frena y se dice como en «Mover una clase».
+    if (isUniqueViolation(err) && pgConstraint(err) === UNA_POR_HORA) throw new UserFacingError(YA_HAY_OTRA);
+    throw err;
+  }
 }

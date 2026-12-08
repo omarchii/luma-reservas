@@ -375,7 +375,7 @@ describe('cerrar un día', () => {
   it('con clases elegidas, solo esas; si una ya empezó, no cancela ninguna', async () => {
     const ocho = await makeClass(db, studio, '2026-11-26', '08:00');
     const diez = await makeClass(db, studio, '2026-11-26', '10:00');
-    await expect(closeDay(db, SISTEMA, { date: '2026-11-26', classIds: [ocho, diez] }, at('2026-11-26', '08:30'))).rejects.toThrow('Alguna de esas clases ya empezó o ya no está. Vuelve a abrir el día.');
+    await expect(closeDay(db, SISTEMA, { date: '2026-11-26', classIds: [ocho, diez] }, at('2026-11-26', '08:30'))).rejects.toThrow('Alguna de esas clases ya empezó, ya no está o no es de esa parte del día. Carga otra vez el día.');
     expect((await db.select().from(classSession).where(eq(classSession.id, diez)))[0].status).toBe('programada');
     const r = await closeDay(db, SISTEMA, { date: '2026-11-26', classIds: [diez] }, at('2026-11-26', '08:30'));
     expect(r.classes).toEqual([diez]);
@@ -394,7 +394,7 @@ describe('cerrar un día', () => {
 
   it('una clase de otro día en la lista no se cancela', async () => {
     const diez = await makeClass(db, studio, '2026-11-26', '10:00');
-    await expect(closeDay(db, SISTEMA, { date: '2026-11-26', classIds: [diez, cls] }, NOW)).rejects.toThrow('Alguna de esas clases ya empezó o ya no está.');
+    await expect(closeDay(db, SISTEMA, { date: '2026-11-26', classIds: [diez, cls] }, NOW)).rejects.toThrow('Alguna de esas clases ya empezó, ya no está o no es de esa parte del día. Carga otra vez el día.');
     expect((await db.select().from(classSession).where(eq(classSession.id, cls)))[0].status).toBe('programada');
   });
 

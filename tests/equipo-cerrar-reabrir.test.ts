@@ -2,6 +2,7 @@ import { eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, booking, classSession, notification, studentNotification, teamMember } from '@/db/schema';
+import { book } from '@/lib/booking/book';
 import { cancelClass, cancelClassInTx, closeDay } from '@/lib/booking/class-cancel';
 import { candadoDelDia, changeCoachInTx, moveClass, moveClassInTx } from '@/lib/booking/class-move';
 import { balanceOf, inBookingTx, lockClass } from '@/lib/booking/core';
@@ -9,7 +10,7 @@ import { reabrir } from '@/lib/booking/reabrir';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
 import * as clases from '@/lib/equipo/clases';
 import { createTestDb } from './helpers/db';
-import { SISTEMA, at, fillClass, makeClass, makeStudio, type Studio } from './helpers/booking';
+import { SISTEMA, alumna, at, fillClass, makeClass, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 import { invariantesReservas } from './helpers/invariantes-reservas';
 
@@ -56,6 +57,7 @@ beforeEach(async () => {
 });
 
 const clase = async (id: string) => (await db.select().from(classSession).where(eq(classSession.id, id)))[0];
+const reserva = async (id: string) => (await db.select().from(booking).where(eq(booking.id, id)))[0];
 const bitacora = async (action: string) => (await db.select().from(auditLog)).filter((a) => a.action === action);
 const otraCoach = async () =>
   (await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id }))[0].id;
@@ -92,10 +94,32 @@ describe('quién canceló y cómo se cerró', () => {
   });
 
   it('con clases elegidas, todas tienen que ser de esa parte', async () => {
-    await expect(closeDay(db, SISTEMA, { date: DIA, parte: 'manana', classIds: [ocho, seis] }, NOW)).rejects.toThrow('Alguna de esas clases ya empezó o ya no está.');
+    await expect(closeDay(db, SISTEMA, { date: DIA, parte: 'manana', classIds: [ocho, seis] }, NOW)).rejects.toThrow('Alguna de esas clases ya empezó, ya no está o no es de esa parte del día. Carga otra vez el día.');
     expect((await clase(ocho)).status).toBe('programada');
     expect((await closeDay(db, SISTEMA, { date: DIA, parte: 'manana', classIds: [diez] }, NOW)).classes).toEqual([diez]);
     expect(await clase(diez)).toMatchObject({ cancelOrigen: 'manana', cancelledBy: null });
+  });
+
+  it('el corte de las 14:00 va por la hora de inicio: una de 13:30 de 60 minutos es de la mañana y una de 14:00, de la tarde', async () => {
+    const VIERNES = '2026-11-27';
+    const unaYMedia = await makeClass(db, studio, VIERNES, '13:30');
+    await db.update(classSession).set({ durationMinutes: 60 }).where(eq(classSession.id, unaYMedia));
+    const dos = await makeClass(db, studio, VIERNES, '14:00');
+    expect((await closeDay(db, SISTEMA, { date: VIERNES, parte: 'manana' }, NOW)).classes).toEqual([unaYMedia]);
+    expect((await clase(dos)).status).toBe('programada');
+    expect((await closeDay(db, SISTEMA, { date: VIERNES, parte: 'tarde' }, NOW)).classes).toEqual([dos]);
+    expect(await clase(unaYMedia)).toMatchObject({ status: 'cancelada', cancelOrigen: 'manana' });
+    expect(await clase(dos)).toMatchObject({ status: 'cancelada', cancelOrigen: 'tarde' });
+  });
+
+  it('una clase movida de la mañana a la tarde cuenta donde quedó: la cierra «la tarde» y la vuelve a abrir «la tarde»', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    await moverClase(db, gerencia, { classId: diez, time: '16:00' }, NOW);
+    expect((await cerrarDia(db, gerencia, { date: DIA, parte: 'manana' }, NOW)).classes).toEqual([ocho]);
+    expect((await cerrarDia(db, gerencia, { date: DIA, parte: 'tarde' }, NOW)).classes).toEqual([diez, seis]);
+    expect(await clase(diez)).toMatchObject({ status: 'cancelada', cancelOrigen: 'tarde', startsAt: at(DIA, '16:00') });
+    expect(await reabrirDia(db, gerencia, { date: DIA, parte: 'tarde' }, NOW)).toEqual({ reabiertas: 2, ocupadas: 0 });
+    expect([(await clase(ocho)).status, (await clase(diez)).status, (await clase(seis)).status]).toEqual(['cancelada', 'programada', 'programada']);
   });
 
   it('mover y cambiar la coach desde Clases la marcan ajustada; desde adentro sin `manual` (el horario), no', async () => {
@@ -136,6 +160,36 @@ describe('volver a abrir el día, la mañana o la tarde', () => {
     for (const b of reservas) expect(await balanceOf(db, b.packageId)).toBe(12);
     expect(await db.select().from(studentNotification)).toHaveLength(avisos);
     expect((await bitacora('dia.reabrir'))[0]).toMatchObject({ entity: 'dia', entityId: DIA, actorId: gerencia.id, summary: 'Volvió a abrir el día 25 nov (3 clases)' });
+    for (const l of llena) expect(await invariantesReservas(db, l.studentId, NOW)).toEqual([]);
+  });
+
+  it('cerrar, volver a abrir y volver a cerrar con reservas: a nadie se le regresa la clase dos veces (saldo en 12)', async () => {
+    const llena = await fillClass(db, diez, NOW);
+    const gerencia = await makeEquipo(db, 'duena');
+    await cerrarDia(db, gerencia, { date: DIA }, NOW);
+    for (const l of llena) expect(await balanceOf(db, (await reserva(l.bookingId)).packageId)).toBe(12);
+    await reabrirDia(db, gerencia, { date: DIA, parte: 'dia' }, NOW);
+    expect((await cerrarDia(db, gerencia, { date: DIA }, NOW)).returned).toBe(0);
+    for (const l of llena) {
+      expect(await reserva(l.bookingId)).toMatchObject({ status: 'cancelada' });
+      expect(await balanceOf(db, (await reserva(l.bookingId)).packageId)).toBe(12);
+      expect(await invariantesReservas(db, l.studentId, NOW)).toEqual([]);
+    }
+  });
+
+  it('la alumna puede volver a reservar la clase que se volvió a abrir; si se cierra otra vez, se le regresa esa', async () => {
+    const llena = await fillClass(db, diez, NOW);
+    const gerencia = await makeEquipo(db, 'duena');
+    await cerrarDia(db, gerencia, { date: DIA, parte: 'manana' }, NOW);
+    await reabrirDia(db, gerencia, { date: DIA, parte: 'manana' }, NOW);
+    const ella = llena[0];
+    const otra = await book(db, alumna(ella.studentId), { studentId: ella.studentId, classId: diez }, NOW);
+    expect(otra.bookingId).not.toBe(ella.bookingId);
+    expect(await reserva(otra.bookingId)).toMatchObject({ status: 'reservada', classId: diez });
+    const paquete = (await reserva(otra.bookingId)).packageId;
+    expect(await balanceOf(db, paquete)).toBe(11);
+    expect((await cerrarDia(db, gerencia, { date: DIA, parte: 'manana' }, NOW)).returned).toBe(1);
+    expect(await balanceOf(db, paquete)).toBe(12);
     for (const l of llena) expect(await invariantesReservas(db, l.studentId, NOW)).toEqual([]);
   });
 

@@ -172,8 +172,8 @@ export async function moveClassInTx(
  * no cambia. Se puede hasta que termina (decisión del usuario, 2026-12-06; casos de Fable del panel, 5): la suplente que
  * llega con la clase empezada la gana y ve lo de salud y pasa lista; ya empezada, a las alumnas no se les avisa (ya están
  * ahí); a la coach, sí. El acceso de la coach (ver la clase, lo de salud, pasar lista) sale de `clases.coach_id` (`acceso`),
- * así que la de antes lo pierde y la nueva lo gana con el mismo cambio. La lista ya marcada se queda: la clase es a la misma hora y la nueva
- * coach puede corregirla mientras siga abierta.
+ * así que la de antes lo pierde y la nueva lo gana con el mismo cambio. La lista ya marcada se queda: la clase es a la
+ * misma hora y la nueva coach puede corregirla mientras siga abierta.
  * `alGuardar` corre al final, en la misma transacción, con la clase bloqueada tal como estaba antes del cambio (su coach
  * «de antes»): ahí el panel escribe la bitácora. Si falla, no cambia nada. Desde Clases es un ajuste a mano
  * (`manual: true`, `ajustada_at`).
@@ -195,7 +195,7 @@ export async function changeClassCoach(
 }
 
 /**
- * El cuerpo de «Cambiar la coach de un día», con la clase ya bloqueada. Lo usan `changeClassCoach` (`manual: true`) y el
+ * El cuerpo de «Cambiar la coach de una clase», con la clase ya bloqueada. Lo usan `changeClassCoach` (`manual: true`) y el
  * horario de siempre (`manual: false`: cambia la coach y conserva sus reservas, con aviso, sin marcarla ajustada). Si la
  * clase se movió antes en la misma transacción, quien llama pasa la fila ya movida (la que devuelve `moveClassInTx`): el
  * choque de la coach se busca a la hora nueva. Devuelve la clase ya cambiada.

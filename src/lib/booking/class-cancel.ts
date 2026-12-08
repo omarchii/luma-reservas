@@ -152,7 +152,7 @@ export async function cancelClassInTx(
   return { returned: rows.length + tarde.length };
 }
 
-const CLASE_YA_EMPEZO = 'Alguna de esas clases ya empezó o ya no está. Vuelve a abrir el día.';
+const CLASE_YA_EMPEZO = 'Alguna de esas clases ya empezó, ya no está o no es de esa parte del día. Carga otra vez el día.';
 const SIN_CLASES_POR_CANCELAR: Record<ParteDelDia, string> = {
   dia: 'Ese día ya no tiene clases por cancelar.',
   manana: 'La mañana de ese día ya no tiene clases por cancelar.',
