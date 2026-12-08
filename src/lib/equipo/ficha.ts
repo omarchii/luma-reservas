@@ -4,7 +4,7 @@ import { booking, classSession, packageAdjustment, packageType, student, student
 import { saldoResumen, type Saldo } from '@/lib/alumna/saldo';
 import { shownName } from '@/lib/audit';
 import { loadPackages } from '@/lib/booking/core';
-import { cancelKind, movidaDespues } from '@/lib/booking/decide';
+import { cancelKind, enFila, movidaDespues } from '@/lib/booking/decide';
 import { getBookingRules } from '@/lib/booking/rules';
 import { studioDate, studioTime } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -41,7 +41,10 @@ export type Ficha = {
    * y `quedan: null`. Vencido: sin círculos «queda» y `quedan: 0` (las que no usó ya no las puede tomar).
    */
   paquete: { id: string; name: string; classes: number | null; startsOn: string; expiresOn: string; vencido: boolean; quedan: number | null; circulos: Circulo[] } | null;
+  /** Los que esperan en fila (`enFila`, la misma regla que ajustar): no se ajustan, sus fechas las pone la fila. */
   enFila: { id: string; name: string; classes: number | null; startsOn: string; expiresOn: string }[];
+  /** Los que se dieron con su fecha de inicio y aún no empiezan: no esperan a nadie y se pueden ajustar. */
+  porEmpezar: { id: string; name: string; classes: number | null; startsOn: string; expiresOn: string }[];
   clases: { proximas: ClaseFicha[]; pasadas: ClaseFicha[] };
   /** Solo con «Ver lo de salud en todas las clases» (`salud.ver_todas`); si no, null. */
   salud: SaludParaEquipo | null;
@@ -157,10 +160,14 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
       circulos,
     };
   }
-  const enFila = pkgs
+  // «En fila» es la misma regla que para ajustar (`enFila`: espera a otro y no empieza). Uno dado con su fecha de inicio
+  // (sin `followsId`) tampoco empieza aún, pero no espera a nadie y sí se ajusta: va en `porEmpezar`.
+  const futuros = pkgs
     .filter((p) => p.startsOn > hoy)
     .sort((a, b) => a.startsOn.localeCompare(b.startsOn))
-    .map((p) => ({ id: p.id, name: nombres.get(p.id)!, classes: p.classes, startsOn: p.startsOn, expiresOn: p.expiresOn }));
+    .map((p) => ({ fila: enFila(p, hoy), p: { id: p.id, name: nombres.get(p.id)!, classes: p.classes, startsOn: p.startsOn, expiresOn: p.expiresOn } }));
+  const fila = futuros.filter((x) => x.fila).map((x) => x.p);
+  const porEmpezar = futuros.filter((x) => !x.fila).map((x) => x.p);
 
   const [nota] = await db
     .select({ texto: studentNote.text, at: studentNote.updatedAt, por: shownName })
@@ -187,7 +194,8 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
     sena: senaDe(pkgs, hoy, studioDate(s.createdAt)),
     saldo: saldoResumen(pkgs, hoy),
     paquete,
-    enFila,
+    enFila: fila,
+    porEmpezar,
     clases: { proximas, pasadas },
     salud,
     nota: nota ? { texto: nota.texto, at: nota.at, por: nota.por } : null,
