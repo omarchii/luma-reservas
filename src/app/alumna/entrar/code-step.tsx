@@ -127,9 +127,10 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
       <div className="flex flex-col gap-3">
         <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} shake={shake} errorId={error ? 'codigo-error' : undefined} />
         {error ? (
-          <p id="codigo-error" role="alert" className="flex items-center justify-center gap-2 text-center text-sm leading-[1.4] font-medium text-em">
+          <p id="codigo-error" role="alert" className="flex items-center justify-center gap-2 text-sm leading-[1.4] font-medium text-em">
             {errorOffline ? <WifiOff aria-hidden className="size-4 shrink-0" strokeWidth={1.8} /> : errorCode === 'OTP_EXPIRED' ? <Clock aria-hidden className="size-4 shrink-0" strokeWidth={1.8} /> : <Info aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />}
-            {error}
+            {/* `.cod-m>span`: a la izquierda, junto a su ícono, y partido parejo. */}
+            <span className="text-balance">{error}</span>
           </p>
         ) : null}
       </div>
