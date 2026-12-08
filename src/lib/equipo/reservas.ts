@@ -1,16 +1,18 @@
 import { and, asc, eq, or, sql, type SQL } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
-import { booking, classSession, student } from '@/db/schema';
+import { booking, classSession, student, studentPackage } from '@/db/schema';
 import { book } from '@/lib/booking/book';
-import { CancelChangedError, cancelBooking } from '@/lib/booking/cancel';
+import { CancelChangedError, cancelBooking, cancelBookingTx } from '@/lib/booking/cancel';
 import { moveBooking } from '@/lib/booking/move';
 import { logAudit } from '@/lib/audit';
-import type { ClassRow } from '@/lib/booking/core';
+import { inBookingTx, type ClassRow } from '@/lib/booking/core';
+import { settleDueOffers } from '@/lib/booking/offers';
 import { getBookingRules } from '@/lib/booking/rules';
 import { dayLabelShort, studioTime, timeLabel } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { isStudentId, isUuid } from '@/lib/validation';
 import { NO_ENCONTRADA, acceso, puede as puedeCon, type Equipo } from './acceso';
+import { MOTIVO_TEXTO, devolverEnTx, type DiasVencido, type MotivoDevolver } from './saldo';
 
 /**
  * «Reservar por una alumna» (`reservas.alumnas`). El equipo reserva, cambia y cancela con las mismas reglas que la
@@ -169,6 +171,58 @@ export async function cancelarPorAlumna(db: Db, e: Equipo, input: { studentId: s
       await sigueViendo(tx, e, now, [cls]);
       const como = kind === 'a_tiempo' ? 'a tiempo' : 'tarde';
       await anotar(tx, e, 'reserva.cancelar', bookingId, `Canceló ${como} la reserva de ${await nombreDe(tx, input.studentId)} del ${cuando(cls)}`);
+    });
+  });
+}
+
+const ILIMITADO = 'Su paquete es ilimitado: no hay clase que devolver.';
+
+/**
+ * «Se le regresa» al cancelar tarde por una alumna (decisión 3 del usuario en la spec del panel; decisión 10 del plan de
+ * la 2b). Pide «Reservar por una alumna» y «Devolver una clase». En una sola transacción cancela con la regla de siempre
+ * (`cancelBookingTx`) y, si fue tarde, le devuelve esa clase con su motivo (`devolverEnTx`, como «Devolver una clase»; con
+ * el paquete vencido, también como allí: pide «Devolver con el paquete vencido» y `dias`). Si algo falla, no pasa nada: ni
+ * la cancelación, ni la devolución, ni el aviso, ni la bitácora.
+ * Si al guardar ya no es tarde (el estudio movió la clase después de que reservó, o faltan más de las horas de cancelar),
+ * se cancela a tiempo: la clase regresa sola y no hay devolución (`kind: 'a_tiempo'`). No aplica al Ilimitado.
+ * El lugar pasa a la lista de espera como en cualquier cancelación. A la alumna le llega «El estudio canceló tu reserva»
+ * con «La clase regresó a tu paquete.». En la bitácora, un solo renglón (`reserva.cancelar_regresar`), sin su nombre ni salud.
+ * Sin «Deshacer»: el de «Devolver una clase» solo quitaría la devolución y la cancelación tarde se quedaría (ella perdería
+ * la clase). Por eso el resultado no trae `adjustmentId`.
+ */
+export async function cancelarTardeYRegresar(
+  db: Db,
+  e: Equipo,
+  input: { studentId: string; bookingId: string; motivo: MotivoDevolver; dias?: DiasVencido },
+  now: Date,
+): Promise<{ kind: 'a_tiempo' } | { kind: 'tarde'; quedan: number; vence: string }> {
+  const actor = puede(e);
+  puedeCon(e, 'clases.devolver');
+  return porElEquipo(input.studentId, async () => {
+    const classId = await claseDeLaReserva(db, input.studentId, input.bookingId);
+    if (!classId) throw new UserFacingError('No encontramos esa reserva.');
+    await laVe(db, e, classId, now);
+    await settleDueOffers(db, classId, now);
+    return inBookingTx(db, async (tx) => {
+      // El Ilimitado no tiene clase que devolver: no se cancela nada (el tipo del paquete no cambia, se lee sin candado).
+      const [p] = await tx
+        .select({ classes: studentPackage.classes })
+        .from(booking)
+        .innerJoin(studentPackage, eq(studentPackage.id, booking.packageId))
+        .where(eq(booking.id, input.bookingId));
+      if (p?.classes === null) throw new UserFacingError(ILIMITADO);
+      const r = await cancelBookingTx(tx, actor, { studentId: input.studentId, bookingId: input.bookingId, classId }, now, await getBookingRules(tx), { regresa: true });
+      await sigueViendo(tx, e, now, [r.cls]);
+      const cual = `una reserva del ${cuando(r.cls)}`;
+      if (r.kind === 'a_tiempo') {
+        await anotar(tx, e, 'reserva.cancelar_regresar', r.bookingId, `Canceló a tiempo ${cual} (ya no era tarde: la clase regresó sola)`);
+        return { kind: 'a_tiempo' as const };
+      }
+      const d = await devolverEnTx(tx, e, input, now);
+      const dias = d.vencido ? ` con ${input.dias} días` : '';
+      await anotar(tx, e, 'reserva.cancelar_regresar', r.bookingId, `Canceló tarde ${cual} y regresó la clase a su paquete${dias} · ${MOTIVO_TEXTO[input.motivo]}`);
+      // Sin «Deshacer» (revisión del plan, P2-M3): no se devuelve el id de la devolución.
+      return { kind: 'tarde' as const, quedan: d.quedan, vence: d.vence };
     });
   });
 }
