@@ -15,7 +15,7 @@ import { avisarCambioRegla, cambiarRegla, leerPoliticas, vistaPreviaRegla } from
 import { agregarReformer, cambiarReformer, leerReformers, sacarDeUso, volverAUsar } from '@/lib/equipo/reformers';
 import { entrada, id, runEquipoAction, runEquipoRead, texto } from '@/lib/equipo/sesion';
 import { DOCUMENTOS, guardarTexto, leerTextos } from '@/lib/equipo/textos';
-import { reconstruirAlGuardar } from '@/lib/publish/reconstruir';
+import { horarioSaleEnLaWeb, reconstruirAlGuardar } from '@/lib/publish/reconstruir';
 
 /*
  * Acciones del panel para Ajustes › El horario y Los reformers (sin páginas todavía). Solo traducen: sesión → `Equipo` →
@@ -64,8 +64,15 @@ export async function horarioAction() {
 export async function vistaPreviaHorarioAction(input: TurnoEntrada) {
   return runEquipoRead(async (e) => vistaPreviaHorario(db, e, entrada(turnoSchema, input), new Date()));
 }
+/**
+ * Si lo guardado empieza dentro de los próximos 7 días (lo que enseña la web), pide reconstruirla después de responder;
+ * lo que empieza después lo pide el reloj el día que entra (N-1 de la revisión de la 2.6).
+ */
 export async function guardarHorarioAction(input: TurnoEntrada & { marca: string }) {
-  return refrescar(await runEquipoAction(async (e) => guardarHorario(db, e, entrada(guardarHorarioSchema, input), new Date())));
+  return conLaWeb(
+    refrescar(await runEquipoAction(async (e) => guardarHorario(db, e, entrada(guardarHorarioSchema, input), new Date()))),
+    () => horarioSaleEnLaWeb(input.desde, new Date()),
+  );
 }
 export async function guardarAbreDiasAction(input: { abreDias: number; marca: string }) {
   return refrescar(await runEquipoAction(async (e) => guardarAbreDias(db, e, entrada(abreDiasSchema, input), new Date())));

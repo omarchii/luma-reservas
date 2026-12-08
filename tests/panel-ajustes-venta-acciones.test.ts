@@ -1,9 +1,10 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { packageType, student } from '@/db/schema';
+import { packageType, setting, student } from '@/db/schema';
 import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
-import { addDays, studioDate } from '@/lib/booking/time';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
+import { addDays, studioDate, weekdayOf } from '@/lib/booking/time';
 import { seedContent } from '@/lib/content/seed';
 import type { PaqueteAjuste } from '@/lib/equipo/paquetes';
 import { NADA_QUE_AVISAR } from '@/lib/equipo/politicas';
@@ -42,8 +43,10 @@ const {
   cambiarReglaAction,
   crearPaqueteAction,
   cuantasAceptaranAction,
+  guardarHorarioAction,
   guardarIconoAction,
   guardarTextoAction,
+  horarioAction,
   iconoAction,
   paquetesAction,
   politicasAction,
@@ -54,6 +57,7 @@ const {
 const { regresarAPuestoAction, restaurarPermisosAction } = await import('@/app/panel/usuarios/actions');
 
 let db: Db;
+let studio: Awaited<ReturnType<typeof makeStudio>>;
 const SIN_PERMISO = 'No tienes permiso para hacer esto. Pídele acceso a gerencia.';
 const BAD = { ok: false, message: 'Revisa los datos.' };
 
@@ -63,7 +67,7 @@ beforeEach(async () => {
   (globalThis as unknown as { __lumaDb?: Db }).__lumaDb = db;
   await seedContent(db);
   await ensureStartupPublication(db); // la publicación 1, lista: la que se pide reconstruir
-  await makeStudio(db); // paquetes muestra, 12, 3 e Ilimitado
+  studio = await makeStudio(db); // Gaby y los paquetes muestra, 12, 3 e Ilimitado
   state.session = null;
   state.despues = [];
 });
@@ -161,6 +165,38 @@ describe('paquetes desde el panel', () => {
     expect(await cambiarPaqueteAction(cambio(await paquete('12 clases'), { vigenciaDias: 60 }))).toMatchObject({
       ok: true, data: { enTextos: [{ documento: 'terminos', seccion: 'Paquetes', dice: 'de 30 días' }] },
     });
+  });
+});
+
+describe('el horario de siempre y la web (N-1)', () => {
+  /** Guarda la tarde de ese día de la semana desde `desde`, con la marca que enseña la pantalla. */
+  async function guardaTarde(desde: string) {
+    const weekday = weekdayOf(desde);
+    const h = await horarioAction();
+    if (!h.ok) throw new Error(h.message);
+    const t = h.data.turnos.find((x) => x.weekday === weekday && x.turno === 'tarde')!;
+    return guardarHorarioAction({ weekday, turno: 'tarde', desde, coachId: studio.coachId, horas: ['18:00'], marca: t.marca });
+  }
+
+  it('un guardado que empieza dentro de los próximos 7 días pide reconstruir la web; uno más lejos lo deja al reloj', async () => {
+    // Las alumnas ven 2 días: entre el 3.º y el 6.º se puede guardar algo que la web ya enseña.
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, abreDias: 2 } }).onConflictDoUpdate({ target: setting.key, set: { value: { ...DEFAULT_BOOKING_RULES, abreDias: 2 } } });
+    const pedidas = publicador();
+    await entra(await makeMember(db, { role: 'duena' }));
+    const hoy = studioDate(new Date());
+
+    const cerca = addDays(hoy, 4);
+    expect(await guardaTarde(cerca)).toMatchObject({ ok: true });
+    expect(state.despues).toHaveLength(1);
+    await despues();
+    expect(pedidas).toEqual([1]);
+
+    const lejos = addDays(hoy, 8); // otro día de la semana que `cerca`
+    expect(await guardaTarde(lejos)).toMatchObject({ ok: true });
+    expect(state.despues).toHaveLength(0);
+    // Un choque tampoco la pide.
+    expect(await guardarHorarioAction({ weekday: weekdayOf(cerca), turno: 'tarde', desde: cerca, coachId: studio.coachId, horas: ['19:00'], marca: 'vieja' })).toMatchObject({ ok: false, code: 'conflict' });
+    expect(state.despues).toHaveLength(0);
   });
 });
 
