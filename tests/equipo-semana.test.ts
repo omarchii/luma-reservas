@@ -1,0 +1,211 @@
+import { eq } from 'drizzle-orm';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db';
+import { classSession, reformer, scheduleSlot, scheduleVersion, setting, teamMember } from '@/db/schema';
+import { cancelClass } from '@/lib/booking/class-cancel';
+import { abrirClaseEquipo, abrirDiaEquipo } from '@/lib/equipo/abrir';
+import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
+import { cerrarDia, moverClase } from '@/lib/equipo/clases';
+import * as semana from '@/lib/equipo/semana';
+import { memoryStorage } from '@/lib/photos/storage';
+import { rowsFromWeek, type Semana, type Turno as TurnoAtencion } from '@/lib/settings/hours';
+import { writeState } from '@/lib/system-state';
+import { createTestDb, makeMember } from './helpers/db';
+import { SISTEMA, at, fillClass, makeClass, makeStudio, type Studio } from './helpers/booking';
+import { makeEquipo } from './helpers/equipo';
+
+/** Al equipo no se le habla como a la alumna: ningún texto que le llegue dice «tu», «tus», «tienes» ni «te». */
+const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
+
+// Red general: todo mensaje que sale de leer la semana en este archivo se revisa (menos el del permiso).
+const mensajes: string[] = [];
+const red =
+  <A extends unknown[], R>(fn: (...a: A) => Promise<R>) =>
+  async (...a: A): Promise<R> => {
+    try {
+      return await fn(...a);
+    } catch (err) {
+      if (err instanceof Error && err.message !== SIN_PERMISO) mensajes.push(err.message);
+      throw err;
+    }
+  };
+const semanaParaEquipo = red(semana.semanaParaEquipo);
+let revisados = 0;
+afterEach(() => {
+  for (const m of mensajes.splice(0)) {
+    revisados++;
+    expect(m).not.toMatch(A_LA_ALUMNA);
+  }
+});
+afterAll(() => expect(revisados).toBeGreaterThan(2)); // la red sí atrapó mensajes
+
+const NOW = at('2026-11-25', '10:00'); // miércoles: las alumnas ven hasta el 2 dic; el reloj ya creó las clases hasta el 9 dic
+const LUNES = '2026-11-23';
+const TURNOS: TurnoAtencion[] = [['06:00', '11:00'], ['17:00', '22:00']];
+const ATENCION: Semana = [TURNOS, TURNOS, TURNOS, TURNOS, TURNOS, TURNOS, []];
+const TODOS = ['06:00', '07:00', '08:00', '09:00', '10:00', '17:00', '18:00', '19:00', '20:00', '21:00'];
+const storage = memoryStorage();
+
+let db: Db;
+let studio: Studio;
+let gerencia: Equipo;
+beforeEach(async () => {
+  db = await createTestDb();
+  studio = await makeStudio(db);
+  await db.insert(setting).values({ key: 'horario', value: { renglones: rowsFromWeek(ATENCION) } });
+  // Lo que el reloj ya creó (hoy + `horizonteDias`): los huecos llegan hasta aquí (`armadoHasta`, tarea 6).
+  await writeState(db, 'reservas.clases_hasta', '2026-12-09');
+  gerencia = await makeEquipo(db, 'duena');
+});
+
+/**
+ * La semana del 23 nov: el lunes una que ya pasó; el miércoles una terminada y una llena; el jueves la mañana cerrada por
+ * Gerencia; el viernes una movida de 9:00 a 10:00; el sábado una extra.
+ */
+async function armar() {
+  const lun = await makeClass(db, studio, '2026-11-23', '08:00');
+  const mie8 = await makeClass(db, studio, '2026-11-25', '08:00');
+  const mie18 = await makeClass(db, studio, '2026-11-25', '18:00');
+  await fillClass(db, mie18, NOW);
+  const jue8 = await makeClass(db, studio, '2026-11-26', '08:00');
+  const jue18 = await makeClass(db, studio, '2026-11-26', '18:00');
+  await cerrarDia(db, gerencia, { date: '2026-11-26', parte: 'manana' }, NOW);
+  const vie = await makeClass(db, studio, '2026-11-27', '09:00');
+  await moverClase(db, gerencia, { classId: vie, time: '10:00' }, NOW);
+  const sab = (await abrirClaseEquipo(db, gerencia, { date: '2026-11-28', time: '18:00', coachId: studio.coachId }, NOW)).classId;
+  return { lun, mie8, mie18, jue8, jue18, vie, sab };
+}
+
+describe('la semana para Gerencia', () => {
+  it('cada día con sus clases: pasadas, terminadas, llenas, cerradas, ajustadas y extra, y sus huecos', async () => {
+    const c = await armar();
+    const s = await semanaParaEquipo(db, gerencia, LUNES, NOW, { storage });
+    expect(s.lunes).toBe(LUNES);
+    expect(s.vistaHasta).toBe('2026-12-02');
+    expect(s.dias.map((d) => d.fecha)).toEqual(['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28']);
+    const [lun, mar, mie, jue, vie, sab] = s.dias;
+    expect(lun).toMatchObject({ pasado: true, abierto: false, abreEl: null, abiertoAntes: false, huecos: [] });
+    expect(lun.clases).toMatchObject([{ id: c.lun, time: '08:00', status: 'programada', terminada: true }]);
+    expect(mar).toMatchObject({ pasado: true, clases: [], huecos: [] });
+    // Hoy: sin las horas que ya pasaron y sin la de las 18:00.
+    expect(mie).toMatchObject({ pasado: false, abierto: true, abreEl: null, abiertoAntes: false, huecos: ['17:00', '19:00', '20:00', '21:00'] });
+    expect(mie.clases).toEqual([
+      expect.objectContaining({ id: c.mie8, time: '08:00', durationMinutes: 50, terminada: true, ocupados: 0, cupo: 5, extra: false, ajustada: false, cancelada: null }),
+      expect.objectContaining({ id: c.mie18, time: '18:00', terminada: false, ocupados: 5, cupo: 5, coach: expect.objectContaining({ id: studio.coachId, name: 'Gaby' }) }),
+    ]);
+    // La mañana cerrada: la de las 8:00 dice cómo y quién, y su hora vuelve a ser un hueco.
+    expect(jue.clases).toMatchObject([
+      { id: c.jue8, status: 'cancelada', cancelada: { origen: 'manana', por: gerencia.name } },
+      { id: c.jue18, status: 'programada', cancelada: null },
+    ]);
+    expect(jue.huecos).toEqual(TODOS.filter((t) => t !== '18:00'));
+    expect(vie.clases).toMatchObject([{ id: c.vie, time: '10:00', ajustada: true, extra: false }]);
+    expect(sab.clases).toMatchObject([{ id: c.sab, time: '18:00', extra: true, ajustada: false }]);
+    // Ni nombres de alumnas ni nada suyo.
+    expect(JSON.stringify(s)).not.toMatch(/Llena/);
+  });
+
+  it('la semana que sigue: lo que ya ven, cuándo se abre lo demás y lo que se abrió antes', async () => {
+    await abrirDiaEquipo(db, gerencia, { fecha: '2026-12-04', conIntermedios: false }, NOW);
+    const s = await semanaParaEquipo(db, gerencia, '2026-11-30', NOW, { storage });
+    expect(s.dias.map((d) => [d.fecha, d.pasado, d.abierto, d.abreEl, d.abiertoAntes])).toEqual([
+      ['2026-11-30', false, true, null, false],
+      ['2026-12-01', false, true, null, false],
+      ['2026-12-02', false, true, null, false],
+      ['2026-12-03', false, false, '2026-11-26', false],
+      ['2026-12-04', false, true, null, true],
+      ['2026-12-05', false, false, '2026-11-28', false],
+    ]);
+    expect(s.dias.every((d) => d.huecos?.length === TODOS.length)).toBe(true);
+  });
+
+  it('más allá del último día armado no hay huecos', async () => {
+    const s = await semanaParaEquipo(db, gerencia, '2026-12-07', NOW, { storage });
+    expect(s.dias.map((d) => d.huecos?.length)).toEqual([10, 10, 10, 0, 0, 0]);
+    expect(s.dias[3]).toMatchObject({ fecha: '2026-12-10', abierto: false, abreEl: '2026-12-03' });
+  });
+
+  it('el último día armado es lo que el reloj ya creó, no la cuenta de hoy + horizonteDias', async () => {
+    // El reloj aún no da su vuelta del día: el 9 todavía no tiene sus clases y no enseña huecos.
+    await writeState(db, 'reservas.clases_hasta', '2026-12-08');
+    expect((await semanaParaEquipo(db, gerencia, '2026-12-07', NOW, { storage })).dias.map((d) => d.huecos?.length)).toEqual([10, 10, 0, 0, 0, 0]);
+    // Se bajó `abreDias` y el reloj ya había creado más: esos días sí enseñan sus huecos.
+    await writeState(db, 'reservas.clases_hasta', '2026-12-11');
+    expect((await semanaParaEquipo(db, gerencia, '2026-12-07', NOW, { storage })).dias.map((d) => d.huecos?.length)).toEqual([10, 10, 10, 10, 10, 0]);
+  });
+
+  it('el cupo cuenta un reformer fuera de uso solo en la clase donde alguien lo tiene', async () => {
+    const c = await armar();
+    await db.update(reformer).set({ inUse: false }).where(eq(reformer.number, 5));
+    const [, , mie] = (await semanaParaEquipo(db, gerencia, LUNES, NOW, { storage })).dias;
+    expect(mie.clases.map((x) => [x.id, x.ocupados, x.cupo])).toEqual([
+      [c.mie8, 0, 4],
+      [c.mie18, 5, 5],
+    ]);
+  });
+
+  it('quién canceló: el sistema, una cancelada de antes (sin origen) y Soporte salen sin nombre; sola es «clase»', async () => {
+    const porSistema = await makeClass(db, studio, '2026-11-27', '08:00');
+    await cancelClass(db, SISTEMA, { classId: porSistema }, NOW);
+    const deAntes = await makeClass(db, studio, '2026-11-27', '18:00');
+    await db.update(classSession).set({ status: 'cancelada', cancelledAt: NOW }).where(eq(classSession.id, deAntes));
+    const soporte = await makeMember(db, { support: true });
+    const porSoporte = await makeClass(db, studio, '2026-11-27', '20:00');
+    await cancelClass(db, { kind: 'equipo', id: soporte.id }, { classId: porSoporte }, NOW);
+    const vie = (await semanaParaEquipo(db, gerencia, LUNES, NOW, { storage })).dias[4];
+    expect(vie.clases.map((x) => x.cancelada)).toEqual([
+      { origen: 'clase', por: null },
+      { origen: 'clase', por: null },
+      { origen: 'clase', por: null },
+    ]);
+  });
+});
+
+describe('el domingo', () => {
+  it('sale si ese domingo tiene alguna clase', async () => {
+    expect((await semanaParaEquipo(db, gerencia, LUNES, NOW, { storage })).dias).toHaveLength(6);
+    await makeClass(db, studio, '2026-11-29', '10:00');
+    const s = await semanaParaEquipo(db, gerencia, LUNES, NOW, { storage });
+    expect(s.dias).toHaveLength(7);
+    expect(s.dias[6]).toMatchObject({ fecha: '2026-11-29', huecos: [] }); // el estudio cierra en domingo
+    expect(s.dias[6].clases).toHaveLength(1);
+  });
+
+  it('sale si el horario de siempre que le toca a ese domingo trae horas', async () => {
+    const [v] = await db.insert(scheduleVersion).values({ weekday: 6, turno: 'manana', desde: '2026-11-30' }).returning({ id: scheduleVersion.id });
+    await db.insert(scheduleSlot).values({ versionId: v.id, weekday: 6, startTime: '09:00', coachId: studio.coachId, durationMinutes: 50 });
+    expect((await semanaParaEquipo(db, gerencia, '2026-11-30', NOW, { storage })).dias.map((d) => d.fecha).at(-1)).toBe('2026-12-06');
+    // La versión empieza después del domingo 29: esa semana no lo trae.
+    expect((await semanaParaEquipo(db, gerencia, LUNES, NOW, { storage })).dias).toHaveLength(6);
+  });
+});
+
+describe('quién ve qué', () => {
+  it('Recepción ve todas las clases, pero sin la llave de los huecos', async () => {
+    const c = await armar();
+    const s = await semanaParaEquipo(db, await makeEquipo(db, 'recepcion'), LUNES, NOW, { storage });
+    expect(s.dias.every((d) => !('huecos' in d))).toBe(true);
+    expect(s.dias[2].clases.map((x) => x.id)).toEqual([c.mie8, c.mie18]);
+  });
+
+  it('la coach con «Ver sus clases» solo recibe las suyas; sin ver clases, nada', async () => {
+    const c = await armar();
+    const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
+    const deRoss = (
+      await db.insert(classSession).values({ localDate: '2026-11-25', startsAt: at('2026-11-25', '19:30'), durationMinutes: 50, coachId: ross.id }).returning({ id: classSession.id })
+    )[0].id;
+    expect((await semanaParaEquipo(db, gerencia, LUNES, NOW, { storage })).dias[2].clases.map((x) => x.id)).toEqual([c.mie8, c.mie18, deRoss]);
+    const gaby = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const s = await semanaParaEquipo(db, gaby, LUNES, NOW, { storage });
+    expect(s.dias[2].clases.map((x) => x.id)).toEqual([c.mie8, c.mie18]);
+    expect(s.dias.every((d) => !('huecos' in d))).toBe(true);
+    const sinVer = await makeEquipo(db, 'coach', { permissions: ['clases.nota'] });
+    await expect(semanaParaEquipo(db, sinVer, LUNES, NOW, { storage })).rejects.toThrow(SIN_PERMISO);
+  });
+
+  it('una semana que no empieza en lunes o una fecha que no existe', async () => {
+    for (const lunes of ['2026-11-24', 'semana', '2026-02-30']) {
+      await expect(semanaParaEquipo(db, gerencia, lunes, NOW, { storage })).rejects.toThrow('Revisa la semana.');
+    }
+  });
+});
