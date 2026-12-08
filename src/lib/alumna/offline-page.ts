@@ -39,7 +39,8 @@ export const OFFLINE_HTML = `<!doctype html>
   button:focus-visible { outline: 2px solid #2c2c2c; outline-offset: 3px; }
   @media (min-width: 1024px) {
     header { min-height: 80px; padding: 16px max(40px, calc((100% - 1120px) / 2)); }
-    main { padding-top: 24px; }
+    /* \`.ln.pc.e4 .e4-m\` (mas.css:79): 560 px de contenido, más los 20 de cada lado. */
+    main { max-width: 600px; padding-top: 24px; }
     h1 { font-size: 40px; }
   }
 </style>
