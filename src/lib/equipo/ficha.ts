@@ -12,7 +12,8 @@ import { isStudentId } from '@/lib/validation';
 import { puede, type Equipo } from './acceso';
 import { NO_ALUMNA } from './alumna-datos';
 import { saludDe, type SaludParaEquipo } from './dia';
-import { senaDe, type Sena } from './senas';
+import { evaluarAlumnas } from './filtros-datos';
+import type { Sena } from './senas';
 
 export type Circulo =
   | { estado: 'tomada' | 'reservada'; bookingId: string }
@@ -191,7 +192,7 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
 
   return {
     alumna: { id: s.id, name: s.name, lastName: s.lastName, email: s.email, phone: s.phone, birthDate: s.birthDate, memberSince: s.memberSince, image: s.image },
-    sena: senaDe(pkgs, hoy, studioDate(s.createdAt)),
+    sena: (await evaluarAlumnas(db, [{ id: s.id, createdAt: s.createdAt }], now)).get(s.id)!.sena,
     saldo: saldoResumen(pkgs, hoy),
     paquete,
     enFila: fila,

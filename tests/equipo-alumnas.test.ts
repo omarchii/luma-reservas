@@ -32,7 +32,7 @@ describe('Alumnas, la lista', () => {
   it('cada renglón: quedan, de, vence y su próxima clase; la seña; las cuentas por filtro', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
     const r = await listaAlumnas(db, recepcion, { filtro: 'todas', q: '' }, NOW);
-    expect(r.cuentas).toEqual({ todas: 2, sin_clases: 1, vencen_pronto: 0, en_pausa: 0, nuevas: 0 });
+    expect(r.cuentas).toEqual({ todas: 2, sin_clases: 1, vencen_pronto: 0, sin_venir: 0, solo_muestra: 0, en_pausa: 0, nuevas: 0 });
     const a = r.alumnas.find((x) => x.id === ana)!;
     expect(a).toMatchObject({ name: 'Ana', lastName: 'Pérez', phone: '+52 998 214 5530', quedan: 11, de: 12, vence: '2026-12-23', sena: null });
     expect(a.proxima).toMatchObject({ localDate: '2026-11-25', time: '08:00' });
@@ -68,6 +68,6 @@ describe('Alumnas, la lista', () => {
     const r = await listaAlumnas(db, await makeEquipo(db, 'recepcion'), { filtro: 'todas', q: '' }, NOW);
     expect(r.alumnas.find((x) => x.id === ana)).toMatchObject({ quedan: 11, de: 12, vence: '2026-12-23', sena: null });
     expect(r.alumnas.find((x) => x.id === bea)).toMatchObject({ quedan: 3, de: 3, vence: '2026-12-20', sena: null, proxima: null });
-    expect(r.cuentas).toEqual({ todas: 2, sin_clases: 0, vencen_pronto: 0, en_pausa: 0, nuevas: 0 });
+    expect(r.cuentas).toEqual({ todas: 2, sin_clases: 0, vencen_pronto: 0, sin_venir: 0, solo_muestra: 0, en_pausa: 0, nuevas: 0 });
   });
 });

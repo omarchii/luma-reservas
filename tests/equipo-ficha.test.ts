@@ -7,6 +7,7 @@ import { book } from '@/lib/booking/book';
 import { grantPackage } from '@/lib/booking/packages';
 import { addDays } from '@/lib/booking/time';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
+import { listaAlumnas } from '@/lib/equipo/alumnas';
 import { PASADAS_MAX, fichaAlumna } from '@/lib/equipo/ficha';
 import { guardarNotaAlumna } from '@/lib/equipo/nota-alumna';
 import { ajustarPaquete } from '@/lib/equipo/saldo';
@@ -37,6 +38,20 @@ beforeEach(async () => {
 });
 
 describe('la ficha', () => {
+  it('su seña es la misma que da la lista para esa alumna (una sola definición, spec del panel, parte 2, sección 4)', async () => {
+    const muestra = await makeStudent(db, 'Muestra');
+    await grantPackage(db, SISTEMA, { studentId: muestra, typeKey: 'muestra' }, DIO);
+    const c = await makeClass(db, studio, '2026-11-24', '10:00');
+    const r = await book(db, SISTEMA, { studentId: muestra, classId: c }, DIO);
+    await db.update(booking).set({ status: 'tomada' }).where(eq(booking.id, r.bookingId));
+    const e = await makeEquipo(db, 'recepcion');
+    const lista = await listaAlumnas(db, e, { filtro: 'todas', q: '' }, NOW);
+    const senaEnLista = (id: string) => lista.alumnas.find((a) => a.id === id)!.sena;
+    expect(senaEnLista(muestra)).toEqual({ tipo: 'solo_muestra' });
+    expect(senaEnLista(ana)).not.toBeNull();
+    for (const id of [ana, muestra]) expect((await fichaAlumna(db, e, id, NOW)).sena).toEqual(senaEnLista(id));
+  });
+
   it('su paquete en círculos: tomada, perdida (se toca para devolver), reservada y las que le quedan', async () => {
     const f = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, NOW);
     expect(f.paquete).toMatchObject({ name: '12 clases', classes: 12, quedan: 9, vencido: false });
