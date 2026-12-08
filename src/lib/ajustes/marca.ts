@@ -9,8 +9,12 @@ import { ConflictError } from '@/lib/errors';
 
 export const MIENTRAS_LO_VEIAS = 'Alguien cambió esto mientras lo veías.';
 
-/** El valor con las llaves en orden (y las fechas como texto ISO), para que la huella no dependa del orden. */
+/**
+ * El valor con las llaves en orden (y las fechas como texto ISO), para que la huella no dependa del orden. Un `Map` o un
+ * `Set` se volvería `{}` en el JSON (dos distintos con la misma marca): se rechaza; se manda como arreglo.
+ */
 function ordenado(v: unknown): unknown {
+  if (v instanceof Map || v instanceof Set) throw new TypeError('marcaDe: un Map o un Set no tiene marca; mándalo como arreglo.');
   if (v instanceof Date) return v.toISOString();
   if (Array.isArray(v)) return v.map(ordenado);
   if (v !== null && typeof v === 'object') {

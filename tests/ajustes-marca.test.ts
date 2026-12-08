@@ -18,6 +18,11 @@ describe('la marca de lo que se leyó', () => {
     expect(marcaDe(undefined)).toBe(marcaDe(null));
   });
 
+  it('un Map o un Set no tiene marca (en JSON serían `{}`): se manda como arreglo', () => {
+    expect(() => marcaDe(new Map([['a', 1]]))).toThrow(TypeError);
+    expect(() => marcaDe({ dias: new Set([1, 2]) })).toThrow(TypeError);
+  });
+
   it('el error del cambio mientras lo veía es un conflicto, con lo de ahora', () => {
     const err = new CambioMientrasError({ valor: 3 });
     expect(err).toBeInstanceOf(ConflictError);

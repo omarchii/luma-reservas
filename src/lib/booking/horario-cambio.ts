@@ -20,10 +20,13 @@ import { turnoDe, type Turno } from './turno';
 
 const MIN = 60_000;
 
+/** Los estados de una reserva y de una lista de espera (los `check` de `src/db/schema/booking.ts`). */
+type EstadoReserva = 'reservada' | 'cancelada' | 'cancelada_tarde' | 'tomada' | 'falta';
+type EstadoEspera = 'esperando' | 'ofrecida' | 'aceptada' | 'vencida' | 'retirada';
 /** Reservas con las que una alumna ya cuenta con la clase: en pie, tomada, perdida o cancelada tarde (cancelar la clase se la regresaría). */
-const CON_ALGO = ['reservada', 'tomada', 'falta', 'cancelada_tarde'];
+const CON_ALGO: EstadoReserva[] = ['reservada', 'tomada', 'falta', 'cancelada_tarde'];
 /** Alguien en la lista de espera de la clase. */
-const EN_ESPERA = ['esperando', 'ofrecida'];
+const EN_ESPERA: EstadoEspera[] = ['esperando', 'ofrecida'];
 
 /**
  * Lo que hace falta para saber qué días ven las alumnas (`veLaAlumna`): hoy, `abreDias` y los días abiertos antes. Se
@@ -196,17 +199,30 @@ export async function fechasPorAplicar(db: DbOrTx, desde: string, ven: LoQueVen)
   return out;
 }
 
+/** El estado de una clase (el `check` de la base solo deja estos dos): uno nuevo no se cuela sin aviso. */
+function estadoDe(c: ClassRow): ClaseDelTurno['status'] {
+  if (c.status === 'programada' || c.status === 'cancelada') return c.status;
+  throw new Error(`Estado de clase desconocido: ${c.status}`);
+}
+
 const delTurno = (c: ClassRow, conAlumnas: boolean): ClaseDelTurno => ({
   id: c.id,
   time: studioTime(c.startsAt),
   coachId: c.coachId,
   durationMinutes: c.durationMinutes,
-  status: c.status as ClaseDelTurno['status'],
+  status: estadoDe(c),
   extra: c.extra,
   ajustada: c.ajustadaAt !== null,
   conAlumnas,
-  cancelOrigen: c.cancelOrigen as CancelOrigen | null,
+  cancelOrigen: c.cancelOrigen,
 });
+
+/**
+ * El turno de una clase es el de su hora de origen: una que Gerencia movió de la mañana a la tarde sigue siendo de la
+ * mañana (`moved_from` guarda la primera hora y se vacía si regresa a ella). Así, cambiar la tarde no se queda con ella ni
+ * cambiar la mañana crea otra a su hora (revisión de la tarea 11, I1).
+ */
+export const turnoDeLaClase = (c: Pick<ClassRow, 'startsAt' | 'movedFrom'>): Turno => turnoDe(studioTime(c.movedFrom ?? c.startsAt));
 
 /** De `ids`, las clases con alumnas: alguna reserva que cuenta (`CON_ALGO`) o alguien en su lista de espera. */
 async function clasesConAlumnas(db: DbOrTx, ids: string[]): Promise<Set<string>> {
@@ -219,25 +235,27 @@ async function clasesConAlumnas(db: DbOrTx, ids: string[]): Promise<Set<string>>
   return new Set([...reservas, ...espera].map((r) => r.id));
 }
 
+/** Lo que da `planDelDia` para una fecha (lo usan la vista previa y el guardado). */
+export type PlanDelDia = { delDia: ClassRow[]; cambios: CambioDeClase[]; choque: string | null };
+
 /**
  * El plan de una fecha: las clases de ese día (todas, para revisar encimes), qué pasa con las del turno que aún no empiezan
- * (con quién tiene alumnas, leído aquí: al guardar, ya con las clases bloqueadas) y las horas nuevas que no han pasado.
- * `choque`: si el día quedaría encimado, el mensaje (el guardado no sigue; la vista previa lo enseña). No escribe nada.
+ * (por su turno de origen, `turnoDeLaClase`; con quién tiene alumnas, leído aquí: al guardar, ya con las clases
+ * bloqueadas) y las horas nuevas que no han pasado. `choque`: si el día quedaría encimado, el mensaje (el guardado no
+ * sigue; la vista previa lo enseña). No escribe nada.
+ * Con la regla del 2026-12-08 solo llegan fechas que las alumnas aún no ven (después de hoy + `abreDias`): ninguna clase
+ * ya empezó ni ninguna hora nueva ya pasó. Los dos filtros con `now` no tienen hoy un caso real; protegen si alguien la
+ * llama con otra fecha.
  */
-export async function planDelDia(
-  db: DbOrTx,
-  fecha: string,
-  turno: Turno,
-  nuevas: HoraNueva[],
-  now: Date,
-): Promise<{ delDia: ClassRow[]; cambios: CambioDeClase[]; choque: string | null }> {
+export async function planDelDia(db: DbOrTx, fecha: string, turno: Turno, nuevas: HoraNueva[], now: Date): Promise<PlanDelDia> {
   const delDia = await db.select().from(classSession).where(eq(classSession.localDate, fecha));
-  const porEmpezar = delDia.filter((c) => c.startsAt.getTime() > now.getTime() && turnoDe(studioTime(c.startsAt)) === turno);
-  const conAlumnas = await clasesConAlumnas(db, porEmpezar.map((c) => c.id));
+  // Con alumnas, todas las en pie del día: también las del otro turno, para que el encime con una de ellas la nombre.
+  const conAlumnas = await clasesConAlumnas(db, delDia.filter((c) => c.status === 'programada').map((c) => c.id));
+  const porEmpezar = delDia.filter((c) => c.startsAt.getTime() > now.getTime() && turnoDeLaClase(c) === turno);
   const existentes = porEmpezar.map((c) => delTurno(c, conAlumnas.has(c.id)));
   const porVenir = nuevas.filter((h) => studioInstant(fecha, h.time).getTime() > now.getTime());
   const cambios = compararTurno(existentes, porVenir);
-  return { delDia, cambios, choque: revisarEncimes(fecha, delDia, cambios) };
+  return { delDia, cambios, choque: revisarEncimes(fecha, delDia, cambios, conAlumnas) };
 }
 
 /**
@@ -245,7 +263,7 @@ export async function planDelDia(
  * nueva se encimaría con otra, da el mensaje (y si la otra tiene alumnas, la nombra: esa no la cambia el horario). Un
  * encime entre dos que no cambian no es de este cambio y no lo frena.
  */
-function revisarEncimes(fecha: string, delDia: ClassRow[], cambios: CambioDeClase[]): string | null {
+function revisarEncimes(fecha: string, delDia: ClassRow[], cambios: CambioDeClase[], conAlumnas: ReadonlySet<string>): string | null {
   const porClase = new Map<string, CambioDeClase>();
   for (const c of cambios) if (c.tipo !== 'crear') porClase.set(c.classId, c);
   type Tramo = { ini: number; fin: number; time: string; nuevo: boolean; conAlumnas: boolean };
@@ -260,7 +278,8 @@ function revisarEncimes(fecha: string, delDia: ClassRow[], cambios: CambioDeClas
     if (cambio?.tipo === 'cancelar') continue;
     if (cambio?.tipo === 'queda') tramos.push(tramo(cambio.nueva.time, cambio.nueva.durationMinutes, false));
     else if (cambio?.tipo === 'cambia') tramos.push(tramo(cambio.nueva.time, cambio.nueva.durationMinutes, cambio.mover || cambio.duracion));
-    else tramos.push(tramo(studioTime(c.startsAt), c.durationMinutes, false, cambio?.tipo === 'conAlumnas'));
+    // No cambia (del otro turno, hecha a mano o con alumnas): si tiene alumnas, el mensaje la nombra.
+    else tramos.push(tramo(studioTime(c.startsAt), c.durationMinutes, false, conAlumnas.has(c.id)));
   }
   for (const c of cambios) if (c.tipo === 'crear') tramos.push(tramo(c.nueva.time, c.nueva.durationMinutes, true));
   tramos.sort((a, b) => a.ini - b.ini);
