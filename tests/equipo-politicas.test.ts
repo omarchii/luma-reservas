@@ -131,6 +131,10 @@ describe('cambiar un número', () => {
     const igual = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 8, marca: await marca('cancelarHoras') }, NOW);
     expect(igual.cambio).toBe(false);
     expect((await fila()).version).toBe(antes.version);
+    // Con la marca vieja pero el valor que ya quedó, no choca: ya está como lo quería (como `guardarAbreDias`).
+    const viejaIgual = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 8, marca: regla(l, 'cancelarHoras').marca }, NOW);
+    expect(viejaIgual).toMatchObject({ cambio: false, regla: { clave: 'cancelarHoras', valor: 8 } });
+    expect((await fila()).version).toBe(antes.version);
     expect(await bitacora()).toHaveLength(2);
   });
 });
@@ -160,7 +164,13 @@ describe('interruptores y metas', () => {
     await expect(cambiarRegla(db, g, { clave: 'metas', valor: [0, 5], marca: m2 }, NOW)).rejects.toThrow('Cada meta es un número de clases, desde 1.');
     await expect(cambiarRegla(db, g, { clave: 'metas', valor: [2.5], marca: m2 }, NOW)).rejects.toThrow('Cada meta es un número de clases, desde 1.');
     await expect(cambiarRegla(db, g, { clave: 'metas', valor: 'x', marca: m2 }, NOW)).rejects.toThrow('Revisa los datos.');
+    // Cada meta tiene tope: una imposible no se guarda.
+    await expect(cambiarRegla(db, g, { clave: 'metas', valor: [1, 1e15], marca: m2 }, NOW)).rejects.toMatchObject({ message: 'Cada meta es un número de clases, desde 1.', field: 'valor' });
+    await expect(cambiarRegla(db, g, { clave: 'metas', valor: [10001], marca: m2 }, NOW)).rejects.toThrow('Cada meta es un número de clases, desde 1.');
     expect(await bitacora()).toEqual(['Cambió «Las metas que se festejan»: 1, 5 y 100']);
+    // Las 12 se cuentan sin las repetidas: 13 números con uno repetido son 12 metas.
+    const doce = await cambiarRegla(db, g, { clave: 'metas', valor: [...Array.from({ length: 11 }, (_, i) => i + 1), 10000, 10000], marca: m2 }, NOW);
+    expect(doce.regla.valor).toEqual([...Array.from({ length: 11 }, (_, i) => i + 1), 10000]);
   });
 });
 

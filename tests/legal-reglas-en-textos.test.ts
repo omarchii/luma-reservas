@@ -34,6 +34,14 @@ describe('qué regla dicen los textos legales', () => {
     expect(enTextos(corregido, 'cancelarHoras', 4)).toEqual([{ documento: 'terminos', seccion: 'Política de Cancelación', dice: 'menos de 6 horas' }]);
   });
 
+  it('renglón por renglón: el número al final de un punto y la palabra al empezar el siguiente no se juntan', () => {
+    const t = conTerminos((d) => {
+      d.secciones[6].bloques.push({ tipo: 'lista', titulo: '', items: ['Si te toca cambiar, avisa hasta', '6 horas antes, por mensaje.'] });
+      d.secciones[6].bloques.push({ tipo: 'parrafo', texto: 'Cuando haya fila, recuerda que se cancela con menos de' }, { tipo: 'parrafo', texto: '6 horas: lo decide el estudio.' });
+    });
+    expect(enTextos(t, 'cancelarHoras', 8)).toEqual(enTextos(DEFAULT_LEGAL_TEXTS, 'cancelarHoras', 8));
+  });
+
   it('las demás reglas, la vigencia de los paquetes y los valores que no son número no avisan nada', () => {
     // La vigencia no es una regla: va aparte, en `vigenciaEnTextos`.
     expect(Object.keys(REGLAS_EN_TEXTOS).sort()).toEqual(['cancelarHoras', 'llegaMinutosAntes']);
@@ -54,6 +62,25 @@ describe('la vigencia de un paquete en los Términos', () => {
   it('sin cambio, o con una vigencia de antes que el texto no dice, nada', () => {
     expect(vigenciaEnTextos(DEFAULT_LEGAL_TEXTS, 30, 30)).toEqual([]);
     expect(vigenciaEnTextos(DEFAULT_LEGAL_TEXTS, 15, 30)).toEqual([]);
+  });
+
+  it('una lista cuyo título (o el párrafo que la presenta) habla de vigencia: cuentan sus puntos', () => {
+    const t = conTerminos((d) => {
+      d.secciones[3].bloques.push({ tipo: 'lista', titulo: 'Vigencia', items: ['8 clases: 30 días', '16 clases: 45 días'] });
+      d.secciones[4].bloques.push({ tipo: 'parrafo', texto: 'La vigencia de cada paquete:' }, { tipo: 'lista', titulo: '', items: ['Ilimitado: 30 días'] });
+      // Una lista de otra cosa, o con su propio título aunque el párrafo de antes hable de vigencia, no cuenta.
+      d.secciones[5].bloques.push({ tipo: 'lista', titulo: 'Horarios de pausa', items: ['Sábado: 30 días'] });
+      d.secciones[7].bloques.push({ tipo: 'parrafo', texto: 'Sobre la vigencia:' }, { tipo: 'lista', titulo: 'Pausas', items: ['Hasta 30 días'] });
+    });
+    expect(vigenciaEnTextos(t, 30, 60)).toEqual([
+      { documento: 'terminos', seccion: 'Paquetes', dice: 'de 30 días' },
+      { documento: 'terminos', seccion: 'Salud y Seguridad', dice: '30 días' },
+      { documento: 'terminos', seccion: 'Código de Conducta', dice: '30 días' },
+    ]);
+    expect(vigenciaEnTextos(t, 45, 30)).toEqual([
+      { documento: 'terminos', seccion: 'Paquetes', dice: 'de 45 días' },
+      { documento: 'terminos', seccion: 'Salud y Seguridad', dice: '45 días' },
+    ]);
   });
 
   it('solo los renglones que hablan de vigencia; con la sección de hoy; sin acento en «dias» también', () => {

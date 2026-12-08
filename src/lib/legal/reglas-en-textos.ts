@@ -5,9 +5,9 @@ import type { LegalDocument, LegalTexts } from './texts';
  * 5). Al guardar una de estas reglas, la hoja de Políticas avisa «Los Términos dicen "6 horas"» con un botón a esa
  * sección. El texto no cambia solo: lo corrige el estudio en Textos legales.
  *
- * Se busca el número en todas las secciones del documento (el estudio les puede cambiar el nombre); `seccion` dice
- * dónde está hoy. A propósito no se buscan: «Llegadas tarde de más de 10 minutos» (la tolerancia de llegada, no es una
- * regla) ni «al menos 24 horas de anticipación» (una recomendación). «Vigencia de 30 días» y «de 45 días» (Términos ›
+ * Se busca el número en todas las secciones del documento (el estudio les puede cambiar el nombre), renglón por renglón
+ * (un número al final de un punto no se junta con la palabra del siguiente); `seccion` dice dónde está hoy. A
+ * propósito no se buscan: «Llegadas tarde de más de 10 minutos» (la tolerancia de llegada, no es una regla) ni «al menos 24 horas de anticipación» (una recomendación). «Vigencia de 30 días» y «de 45 días» (Términos ›
  * Paquetes) son la vigencia de los paquetes, que se cambia en Paquetes: la busca `vigenciaEnTextos` (decisión 5; el
  * usuario, 2026-12-07). Los números escritos con letra («seis horas») no se reconocen.
  */
@@ -32,19 +32,18 @@ function renglonesDe(s: Seccion): string[] {
   return s.bloques.flatMap((b) => (b.tipo === 'parrafo' ? [b.texto] : b.tipo === 'lista' ? [b.titulo, ...b.items] : []));
 }
 
-/** Todo lo que se lee de una sección, junto. */
-const textoDe = (s: Seccion): string => renglonesDe(s).join('\n');
-
 /** Dónde dicen los textos esta regla con un número distinto de `valor`. Vacío si no la dicen o si ya dicen ese. */
 export function enTextos(textos: LegalTexts, clave: string, valor: unknown): EnTexto[] {
   if (typeof valor !== 'number' || !Object.hasOwn(REGLAS_EN_TEXTOS, clave)) return [];
   const out: EnTexto[] = [];
   for (const lugar of REGLAS_EN_TEXTOS[clave]) {
     for (const s of textos[lugar.documento].secciones) {
-      for (const m of textoDe(s).matchAll(lugar.patron)) {
-        if (Number(m[1]) === valor) continue;
-        if (out.some((x) => x.documento === lugar.documento && x.seccion === s.titulo && x.dice === m[0])) continue;
-        out.push({ documento: lugar.documento, seccion: s.titulo, dice: m[0] });
+      for (const renglon of renglonesDe(s)) {
+        for (const m of renglon.matchAll(lugar.patron)) {
+          if (Number(m[1]) === valor) continue;
+          if (out.some((x) => x.documento === lugar.documento && x.seccion === s.titulo && x.dice === m[0])) continue;
+          out.push({ documento: lugar.documento, seccion: s.titulo, dice: m[0] });
+        }
       }
     }
   }
@@ -57,17 +56,37 @@ const DE_VIGENCIA = /\bvigencias?\b/i;
 const N_DIAS = /\b(?:de\s+)?(\d+)\s+d[ií]as\b/gi;
 
 /**
+ * Los renglones de una sección que hablan de vigencia: los que dicen «vigencia» y todos los puntos de una lista que la
+ * presenta como tal, por su título («Vigencia» › «8 clases: 30 días») o, si la lista no tiene título, por el párrafo
+ * justo antes que la introduce con dos puntos («La vigencia de cada paquete:»).
+ */
+function renglonesDeVigencia(s: Seccion): string[] {
+  const out: string[] = [];
+  s.bloques.forEach((b, i) => {
+    if (b.tipo === 'parrafo') {
+      if (DE_VIGENCIA.test(b.texto)) out.push(b.texto);
+      return;
+    }
+    if (b.tipo !== 'lista') return;
+    const previo = s.bloques[i - 1];
+    const presenta = b.titulo || (previo?.tipo === 'parrafo' && previo.texto.trim().endsWith(':') ? previo.texto : '');
+    const toda = DE_VIGENCIA.test(presenta);
+    for (const r of [b.titulo, ...b.items]) if (toda || DE_VIGENCIA.test(r)) out.push(r);
+  });
+  return out;
+}
+
+/**
  * Dónde dicen los Términos la vigencia `antes` de un paquete que pasa a `despues` (decisión 5; el usuario, 2026-12-07,
- * «8c: Sí»): en cada párrafo, título de lista o punto que habla de «vigencia», los «N días» con N = `antes`. Vacío si
- * no cambió o si no la dicen. No mira el nombre del paquete (el estudio lo puede escribir de otra forma): si otro paquete
+ * «8c: Sí»): en cada párrafo, título de lista o punto que habla de «vigencia» (o punto de una lista que la presenta),
+ * los «N días» con N = `antes`. Vacío si no cambió o si no la dicen. No mira el nombre del paquete (el estudio lo puede escribir de otra forma): si otro paquete
  * tiene la misma vigencia, avisa igual, y lo decide quien lo lee.
  */
 export function vigenciaEnTextos(textos: LegalTexts, antes: number, despues: number): EnTexto[] {
   if (antes === despues) return [];
   const out: EnTexto[] = [];
   for (const s of textos.terminos.secciones) {
-    for (const renglon of renglonesDe(s)) {
-      if (!DE_VIGENCIA.test(renglon)) continue;
+    for (const renglon of renglonesDeVigencia(s)) {
       for (const m of renglon.matchAll(N_DIAS)) {
         if (Number(m[1]) !== antes) continue;
         if (out.some((x) => x.seccion === s.titulo && x.dice === m[0])) continue;

@@ -4,6 +4,9 @@ import type { DbOrTx, Tx } from '@/db';
 import { setting } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 
+/** El tope de una meta de Tu camino: más ya no es una meta que se alcance. */
+export const META_MAX = 10000;
+
 const int = (min: number, max: number, start: number) => z.number().int().min(min).max(max).default(start);
 
 /**
@@ -43,11 +46,11 @@ export const bookingRulesSchema = z.object({
   venceAvisoDias: int(1, 30, 5),
   /** «Te quedan pocas clases» sale al llegar a este saldo. */
   pocasClases: int(1, 10, 2),
-  /** Metas de Tu camino. Se guardan de menor a mayor y sin repetir. */
+  /** Metas de Tu camino, de 1 a 12 sin contar las repetidas, cada una hasta META_MAX. Se guardan de menor a mayor y sin repetir. */
   metas: z
-    .array(z.number().int().positive())
+    .array(z.number().int().positive().max(META_MAX))
     .min(1)
-    .max(12)
+    .refine((m) => new Set(m).size <= 12)
     .transform((m) => [...new Set(m)].sort((a, b) => a - b))
     .default(() => [1, 10, 25, 50, 75, 100]),
   /** «Llega N minutos antes». */
@@ -125,6 +128,8 @@ export async function guardarReglasTx(
   const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, BOOKING_RULES_KEY)).for('update');
   const antes = reglasDe(row.value);
   const parte = await cambiar(structuredClone(antes));
+  // Sin fila y sin cambio, la fila queda puesta con las de arranque (el insert de arriba) aunque diga `cambio: false`.
+  // No importa: son los mismos valores que ya se leían sin fila, y así el candado siempre tiene qué bloquear.
   if (!parte) return { antes, despues: antes, cambio: false };
   const r = bookingRulesSchema.safeParse({ ...antes, ...parte });
   if (!r.success) throw new UserFacingError('Revisa los datos.');

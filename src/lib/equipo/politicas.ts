@@ -3,7 +3,7 @@ import type { Db, DbOrTx } from '@/db';
 import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
 import { logAudit } from '@/lib/audit';
 import { inBookingTx } from '@/lib/booking/core';
-import { bookingRulesSchema, getBookingRules, guardarReglasTx, type BookingRules } from '@/lib/booking/rules';
+import { META_MAX, bookingRulesSchema, getBookingRules, guardarReglasTx, type BookingRules } from '@/lib/booking/rules';
 import { UserFacingError } from '@/lib/errors';
 import { enTextos, type EnTexto } from '@/lib/legal/reglas-en-textos';
 import { getLegalTexts } from '@/lib/legal/texts';
@@ -158,10 +158,12 @@ function valorValido(d: Definicion, f: Forma, valor: unknown): number | boolean 
     return valor;
   }
   if (!Array.isArray(valor)) throw new UserFacingError(REVISA, 'valor');
-  // De 1 a 12: lo mismo que pide el esquema (`metas`, en rules.ts), con su mensaje.
-  if (valor.length < 1 || valor.length > 12) throw new UserFacingError(METAS, 'valor');
-  if (!valor.every((m) => typeof m === 'number' && Number.isInteger(m) && m >= 1)) throw new UserFacingError(UNA_META, 'valor');
-  return [...new Set(valor as number[])].sort((a, b) => a - b);
+  // Lo mismo que pide el esquema (`metas`, en rules.ts), con sus mensajes: cada una de 1 a META_MAX, y de 1 a 12 sin
+  // contar las repetidas.
+  if (!valor.every((m) => typeof m === 'number' && Number.isInteger(m) && m >= 1 && m <= META_MAX)) throw new UserFacingError(UNA_META, 'valor');
+  const metas = [...new Set(valor as number[])].sort((a, b) => a - b);
+  if (metas.length < 1 || metas.length > 12) throw new UserFacingError(METAS, 'valor');
+  return metas;
 }
 
 const SINGULAR: Record<Unidad, string> = { minutos: 'minuto', horas: 'hora', días: 'día', clases: 'clase' };
@@ -192,8 +194,9 @@ export async function cambiarRegla(db: Db, e: Equipo, raw: { clave: string; valo
   const r = await inBookingTx(db, async (tx) => {
     const g = await guardarReglasTx(tx, e.id, now, (actuales) => {
       const actual = valorEn(actuales, d.clave);
-      if (marcaDe(actual) !== input.marca) throw new CambioMientrasError(reglaDe(d, f, actuales));
+      // Primero si ya está así (como `guardarAbreDias`): quien lo dejó como lo quería no choca aunque su marca sea vieja.
       if (marcaDe(actual) === marcaDe(valor)) return null;
+      if (marcaDe(actual) !== input.marca) throw new CambioMientrasError(reglaDe(d, f, actuales));
       const parte: Record<string, unknown> = { [d.clave]: valor };
       return parte as Partial<BookingRules>;
     });
