@@ -473,6 +473,28 @@ describe('guardar el horario de un turno', () => {
     expect(await tarde('2026-12-21')).toEqual(['18:00 cancelada horario', '18:00 Ross', '19:00 cancelada horario', '19:00 Ross', '20:00 cancelada horario']);
   });
 
+  it('la tarde que se volvió a abrir y luego se quitó no queda cerrada al ponerla otra vez', async () => {
+    // Re-revisión de la tarea 12, R1, con los pasos de la pantalla: «Todo el día», «Volver a abrir la tarde», un horario que
+    // quita la tarde y otro que la vuelve a poner. La mañana sigue cerrada, pero la tarde se abrió después del cierre.
+    const min = (n: number) => new Date(LUNES.getTime() + n * 60_000);
+    await cerrarDia(db, gerencia, { date: '2026-12-21', parte: 'dia', reason: 'Posada' }, LUNES);
+    await reabrirDia(db, gerencia, { date: '2026-12-21', parte: 'tarde' }, min(1));
+    await guardar(lunesTarde('2026-12-21', null, []), min(2));
+    const r = await guardar(lunesTarde('2026-12-21', s.ross, ['18:00', '19:00']), min(3));
+    expect(r.cambios).toEqual({ mover: 0, coach: 0, cancelar: 0, crear: 2 });
+    expect(await tarde('2026-12-21')).toEqual(['18:00 cancelada horario', '18:00 Ross', '19:00 cancelada horario', '19:00 Ross', '20:00 cancelada horario']);
+  });
+
+  it('la tarde que solo tenía una extra y se volvió a abrir no queda cerrada', async () => {
+    await guardar(lunesTarde('2026-12-21', null, []));
+    await db.insert(classSession).values({ localDate: '2026-12-21', startsAt: at('2026-12-21', '17:00'), durationMinutes: 50, coachId: s.studio.coachId, extra: true });
+    await cerrarDia(db, gerencia, { date: '2026-12-21', parte: 'dia' }, LUNES);
+    await reabrirDia(db, gerencia, { date: '2026-12-21', parte: 'tarde' }, LUNES);
+    const r = await guardar(lunesTarde('2026-12-21', s.ross, ['18:00', '19:00']));
+    expect(r.cambios).toEqual({ mover: 0, coach: 0, cancelar: 0, crear: 2 });
+    expect(await tarde('2026-12-21')).toEqual(['17:00 Gaby', '18:00 cancelada horario', '18:00 Ross', '19:00 cancelada horario', '19:00 Ross', '20:00 cancelada horario']);
+  });
+
   it('un cierre de la mañana no cierra la tarde sin clases: sus horas nuevas nacen en pie', async () => {
     await guardar(lunesTarde('2026-12-21', null, []));
     await cerrarDia(db, gerencia, { date: '2026-12-21', parte: 'manana' }, LUNES);

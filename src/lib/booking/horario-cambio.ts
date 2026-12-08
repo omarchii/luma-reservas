@@ -277,7 +277,8 @@ async function clasesConAlumnas(db: DbOrTx, ids: string[]): Promise<Set<string>>
  * Un turno sin ninguna clase del horario en pie ni cerrada, en un día cuyo otro turno se cerró con «Cerrar este día» todo
  * el día (`dia`, y ninguna del horario en pie), también está cerrado: sus horas nuevas nacen cerradas con ese cierre
  * (revisión de calidad de la tarea 12, M3 (a); por ejemplo, la tarde que se agrega a un feriado ya cerrado). Solo `dia`:
- * un cierre de la mañana no cierra la tarde.
+ * un cierre de la mañana no cierra la tarde. No si el turno se abrió después del cierre: alguna en pie, también una extra,
+ * o alguna cancelada después del cierre (re-revisión, R1).
  */
 export type TurnoCerrado = { cierre: ClassRow; quedan: { classId: string; slotId: string | null }[]; viejas: string[]; crear: HoraNueva[] };
 
@@ -312,6 +313,11 @@ function turnoCerrado(porEmpezar: ClassRow[], nuevas: HoraNueva[], delOtroTurno:
     const diaCerrado = delOtroTurno.filter((c) => c.status === 'cancelada' && c.cancelOrigen === 'dia');
     if (diaCerrado.length === 0 || delOtroTurno.some(enPieDelHorario)) return null;
     cierre = laPrimera(diaCerrado);
+    // Re-revisión de la tarea 12, R1: el turno se abrió después del cierre si tiene alguna en pie (también una extra) o
+    // alguna cancelada después del cierre (estuvo en pie después de cerrar; por ejemplo, «Volver a abrir la tarde» y luego
+    // un horario que la quita). Entonces no está cerrado.
+    const cerroEn = cierre.cancelledAt?.getTime() ?? 0;
+    if (porEmpezar.some((c) => c.status === 'programada' || (c.cancelledAt !== null && c.cancelledAt.getTime() > cerroEn))) return null;
   }
   const delHorario = porCierre.filter((c) => !c.extra && c.ajustadaAt === null);
   // Lo hecho a mano ocupa su hora: las extra, las ajustadas y las canceladas a mano (no las canceladas por un horario).
