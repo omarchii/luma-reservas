@@ -904,12 +904,9 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
    * volver a abrir) va primero, el horario ya lo ve: la hora nueva nace cerrada (o se agrega al turno abierto). Si el
    * horario va primero, quien cierra o vuelve a abrir tendría que ver también la hora que se acaba de crear.
    *
-   * ERROR DE VERDAD (encontrado aquí; no se arregla en esta tarea): `closeDay` (class-cancel.ts, «Cerrar este día» sin
-   * elegir clases) y `reabrir` (reabrir.ts) leen los ids de las clases del día FUERA de la transacción y antes del candado
-   * del día; luego solo bloquean y tocan esos ids. Si el horario crea una clase ese día entre la lectura y su transacción,
-   * el cierre deja la nueva en pie en la parte cerrada (24b) y volver a abrir deja la nueva cerrada (25b). Arreglo (de la
-   * tarea 5; M7 de la revisión de calidad de la tarea 12): tomar `candadoDelDia` y volver a leer los ids dentro de la
-   * transacción. Al arreglarlo, quitar `.fails` de 24b y 25b.
+   * 24b y 25b encontraron un error: `closeDay` («Cerrar este día» sin elegir clases) y `reabrir` leían los ids del día
+   * fuera de la transacción y antes del candado del día, y la hora que el horario creaba a la vez se quedaba en pie en lo
+   * cerrado o cerrada al volver a abrir. Ahora los dos toman `candadoDelDia` y leen las clases del día con él.
    */
   const horarioContraElDia = async (
     accion: 'cerrar' | 'reabrir',
@@ -941,13 +938,13 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
   it('24a. cerrar la mañana y, a la vez, guardar el horario que le agrega una hora (cerrar primero): la hora nueva nace cerrada (tarea 12, M7)', () =>
     horarioContraElDia('cerrar', 'dia', { fecha: '2026-12-05', weekday: 5, turno: 'manana', hora: '08:00', nuevas: ['08:00', '09:00'] }));
 
-  it.fails('24b. ERROR DE VERDAD: guardar el horario que agrega una hora y, a la vez, cerrar esa tarde (guardar primero): la hora nueva se queda en pie (tarea 12, M7)', () =>
+  it('24b. guardar el horario que agrega una hora y, a la vez, cerrar esa tarde (guardar primero): la hora nueva también se cierra (tarea 12, M7)', () =>
     horarioContraElDia('cerrar', 'guardar', { fecha: '2026-12-02', weekday: 2, turno: 'tarde', hora: '18:00', nuevas: ['18:00', '19:00'] }));
 
   it('25a. volver a abrir la mañana cerrada y, a la vez, guardar el horario que le agrega una hora (volver a abrir primero): queda abierta con el horario nuevo (tarea 12)', () =>
     horarioContraElDia('reabrir', 'dia', { fecha: '2026-12-06', weekday: 6, turno: 'manana', hora: '08:00', nuevas: ['08:00', '09:00'] }));
 
-  it.fails('25b. ERROR DE VERDAD: guardar el horario que agrega una hora a la tarde cerrada y, a la vez, volver a abrirla (guardar primero): la hora nueva se queda cerrada (tarea 12)', () =>
+  it('25b. guardar el horario que agrega una hora a la tarde cerrada y, a la vez, volver a abrirla (guardar primero): la hora nueva también se abre (tarea 12)', () =>
     horarioContraElDia('reabrir', 'guardar', { fecha: '2026-12-06', weekday: 6, turno: 'tarde', hora: '18:00', nuevas: ['18:00', '19:00'] }));
 
   it('26. guardar el horario mientras el reloj avisa de una extra de ese día, en los dos órdenes: la extra no se toca y su aviso sale una vez (tarea 12)', async () => {

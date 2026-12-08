@@ -1,11 +1,11 @@
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { classSession } from '@/db/schema';
 import { avisarCoach } from '@/lib/equipo/avisos-coach';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { PARTES, PARTE_NO_VALE, enLaParte, type CancelOrigen, type ParteDelDia } from './class-cancel';
 import { UNA_POR_HORA, YA_HAY_OTRA, candadoDelDia, seEncima } from './class-move';
-import { actorId, assertStudio, inBookingTx, lockClasses, pgConstraint, type ClassRow, type StudioActor } from './core';
+import { actorId, assertStudio, inBookingTx, pgConstraint, type ClassRow, type StudioActor } from './core';
 import { isRealDate, studioDate } from './time';
 
 /*
@@ -16,7 +16,8 @@ import { isRealDate, studioDate } from './time';
  * se les avisa (decisión 15). A la coach de cada clase que vuelve, sí, al momento y en la campana (decisión 16; spec del
  * panel, parte 2, sección 7), salvo que sea ella quien la vuelve a abrir. Si a esa hora ya hay otra clase en pie (una
  * extra en su hueco), esa no se abre y se cuenta aparte.
- * Candados: el del día (como mover y abrir una clase), luego las clases por id. El aviso no toma candados.
+ * Candados: el del día (como mover y abrir una clase), luego las clases del día por id, leídas ya con él. El aviso no toma
+ * candados.
  */
 
 const MIN = 60_000;
@@ -49,14 +50,15 @@ export async function reabrir(
     c.startsAt.getTime() > now.getTime() &&
     ABRE[input.parte].includes(c.cancelOrigen as CancelOrigen) &&
     enLaParte(input.parte, c.startsAt);
-  const delDia = await db.select().from(classSession).where(eq(classSession.localDate, input.date));
-  const ids = delDia.filter(porAbrir).map((c) => c.id);
-  if (ids.length === 0) throw new UserFacingError(NADA_QUE_ABRIR[input.parte]);
   try {
     return await inBookingTx(db, async (tx) => {
       await candadoDelDia(tx, input.date);
-      // Se revisa otra vez con candado (pudo empezar o abrirse entre la lectura y aquí) y se abren por hora.
-      const clases = [...(await lockClasses(tx, ids)).values()].filter(porAbrir).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+      // Las del día se leen y se bloquean aquí, ya con el candado (en orden de id, como `lockClasses`, en una sola
+      // consulta): una que otra operación cerró o creó cerrada ese día antes del candado (el horario de siempre en un
+      // turno cerrado) también vuelve; antes se leían fuera y esa se quedaba cerrada (encontrado con Postgres real, caso
+      // 25 de la tarea 16 del plan del panel). Se abren por hora.
+      const delDia = await tx.select().from(classSession).where(eq(classSession.localDate, input.date)).orderBy(asc(classSession.id)).for('no key update');
+      const clases = delDia.filter(porAbrir).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
       if (clases.length === 0) throw new UserFacingError(NADA_QUE_ABRIR[input.parte]);
       let reabiertas = 0;
       let ocupadas = 0;

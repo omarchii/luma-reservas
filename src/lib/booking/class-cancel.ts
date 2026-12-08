@@ -3,6 +3,7 @@ import type { Db, Tx } from '@/db';
 import { booking, classSession, packageAdjustment, waitlistEntry } from '@/db/schema';
 import { avisarCoach } from '@/lib/equipo/avisos-coach';
 import { UserFacingError } from '@/lib/errors';
+import { candadoDelDia } from './class-move';
 import { SIN_MARCA, actorId, addMovement, assertStudio, classLabel, inBookingTx, lockClass, lockClasses, lockStudentRow, notifyStudent, packageOf, type ClassRow, type StudioActor } from './core';
 import { quitarMetasQueYaNoTiene } from './attendance';
 import { acomodarFila } from './fila';
@@ -160,17 +161,12 @@ const SIN_CLASES_POR_CANCELAR: Record<ParteDelDia, string> = {
 };
 
 /**
- * Bloquea, en orden de id (como `lockClasses`), las de esas clases que aún existen; las que ya no están se saltan. Lo usa
- * cerrar todo el día: entre su lectura (fuera de la transacción) y el candado, una clase extra se pudo deshacer (borrar).
+ * Bloquea todas las clases de ese día, en orden de id (como `lockClasses`), en una sola consulta: una clase extra que se
+ * deshace (se borra) a la vez se salta. Quien llama ya tiene el candado del día, así que ninguna se crea ni vuelve a ponerse
+ * en pie mientras.
  */
-async function lockLasQueSiguen(tx: Tx, classIds: string[]): Promise<Map<string, ClassRow>> {
-  const rows = await tx
-    .select()
-    .from(classSession)
-    .where(inArray(classSession.id, [...new Set(classIds)]))
-    .orderBy(asc(classSession.id))
-    .for('no key update');
-  return new Map(rows.map((r) => [r.id, r]));
+async function lockElDia(tx: Tx, date: string): Promise<ClassRow[]> {
+  return tx.select().from(classSession).where(eq(classSession.localDate, date)).orderBy(asc(classSession.id)).for('no key update');
 }
 
 /**
@@ -182,6 +178,10 @@ async function lockLasQueSiguen(tx: Tx, classIds: string[]): Promise<Map<string,
  * ser de esa parte. Sin `parte`, todo el día.
  * Si una clase falla, no se cancela ninguna (todo va en la misma transacción). `alGuardar` corre al final, en esa misma
  * transacción y con las clases bloqueadas: ahí el panel escribe la bitácora.
+ * Candados: el del día (como mover, abrir una clase, volver a abrir y el horario de siempre) y, con él, se leen y se
+ * bloquean las clases del día; luego las alumnas. Así una clase que otra operación crea ese día a la vez (el horario de
+ * siempre) o ya está y se cierra, o se crea después y ve el día cerrado (encontrado con Postgres real, casos 24 de la
+ * tarea 16 del plan del panel; M7 de la revisión de la tarea 12).
  */
 export async function closeDay(
   db: Db,
@@ -208,11 +208,20 @@ export async function closeDay(
   if (input.classIds && ids.some((id) => !porCancelar.has(id))) throw new UserFacingError(CLASE_YA_EMPEZO);
   if (ids.length === 0) throw new UserFacingError(SIN_CLASES_POR_CANCELAR[parte]);
   return inBookingTx(db, async (tx) => {
+    await candadoDelDia(tx, input.date);
     // Las clases primero y en orden (como toda operación de reservas); luego se revisa otra vez, ya bloqueadas, por si
     // otra operación la canceló o la movió (también de la mañana a la tarde) entre la lectura de arriba y aquí.
-    // Todo el día (sin elegir): una que ya no existe (se deshizo una clase extra entre la lectura y aquí) se salta y se
-    // cierran las demás. Una elegida que ya no está sí lo frena (`lockClasses`): la pantalla tiene que cargar otra vez.
-    const classes = input.classIds ? await lockClasses(tx, ids) : await lockLasQueSiguen(tx, ids);
+    // Todo el día (sin elegir): se vuelven a leer aquí, con el candado del día, y se cierran las que ahora se pueden: una
+    // que se deshizo a la vez ya no sale, y una que otra operación creó antes del candado (el horario de siempre) sí. Si
+    // una de las leídas arriba ya no se puede (otra la canceló o la movió a otra parte), lo frena como antes: la pantalla
+    // tiene que cargar otra vez. Una elegida que ya no está también lo frena (`lockClasses`).
+    let classes: Map<string, ClassRow>;
+    if (input.classIds) classes = await lockClasses(tx, ids);
+    else {
+      const delDiaAhora = new Map((await lockElDia(tx, input.date)).map((c) => [c.id, c] as const));
+      if (ids.some((id) => delDiaAhora.has(id) && !sePuede(delDiaAhora.get(id)!))) throw new UserFacingError(CLASE_YA_EMPEZO);
+      classes = new Map([...delDiaAhora].filter(([, c]) => sePuede(c)));
+    }
     if (classes.size === 0) throw new UserFacingError(SIN_CLASES_POR_CANCELAR[parte]);
     const bloqueadas = [...classes.keys()];
     for (const c of classes.values()) {
