@@ -2,14 +2,15 @@
 
 import { ArrowLeftRight, Users } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAvisoAlVolver } from '@/components/alumna/aviso-al-volver';
 import { AvisoListo, type Aviso } from '@/components/alumna/aviso-listo';
 import { CampanaPc } from '@/components/alumna/avisos/campana';
 import { aButton } from '@/components/alumna/button';
 import { CabeceraCel } from '@/components/alumna/cabecera-cel';
 import { ET } from '@/components/alumna/et';
-import { ListaEsperaCelular, ListaEsperaComputadora, OfertasMisClases } from '@/components/alumna/espera/mis-clases';
+import { ListaEsperaCelular, ListaEsperaComputadora, OfertasMisClases, enfocarTrasSalir } from '@/components/alumna/espera/mis-clases';
+import { SALISTE } from '@/lib/alumna/espera-textos';
 import { AppColumns } from '@/components/alumna/shell';
 import type { CoachView } from '@/lib/alumna/horario';
 import type { MiClase, MisClases } from '@/lib/alumna/mis-clases';
@@ -42,6 +43,21 @@ type Props = {
 export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar }: Props) {
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const avisar = (texto: string, arriba = false) => setAviso((a) => ({ texto, arriba, n: (a?.n ?? 0) + 1 }));
+  // A6: salió bien de la lista de espera. Se anuncia «Saliste de la lista.» (solo el lector) y el foco va al título de la
+  // lista o de la página. La página nueva puede llegar justo antes o justo después: se enfoca al anunciar y otra vez si
+  // la lista cambia en el segundo siguiente (si el renglón que se fue era el último, el título de la lista ya no existe).
+  const [salida, setSalida] = useState(0);
+  const enfocar = useRef(false);
+  const salio = () => {
+    enfocar.current = true;
+    setSalida((n) => n + 1);
+  };
+  useEffect(() => {
+    if (!enfocar.current) return;
+    enfocarTrasSalir();
+    const t = setTimeout(() => (enfocar.current = false), 1000);
+    return () => clearTimeout(t);
+  }, [salida, mis.espera]);
   /** Lo de las tarjetas del paquete: `null` al empezar «Retirar solicitud» o «Entendido» quita el aviso de antes. */
   const avisarTarjeta = (texto: string | null) => (texto === null ? setAviso(null) : avisar(texto));
   // Al abrir una hoja (Tu clase, Cancelar o Quitar la pausa) se quita el «listo» de antes, como en Mis datos del 2f
@@ -106,7 +122,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
         <header className="contents lg:flex lg:items-end lg:justify-between lg:gap-4">
           <div className="contents lg:flex lg:flex-col lg:gap-2">
             <p className={cn(ET, 'hidden lg:block')}>Tus reservas y tu paquete</p>
-            <h1 className="sr-only font-heading text-[40px] leading-[1.1] tracking-[-0.025em] lg:not-sr-only">Mis clases</h1>
+            <h1 id="mis-clases-t" tabIndex={-1} className="sr-only font-heading outline-none text-[40px] leading-[1.1] tracking-[-0.025em] lg:not-sr-only">Mis clases</h1>
           </div>
           {/* «Reservar otra clase» y la campana al final (`ponCamp` del diseño), 16 px entre los dos. Solo en computadora:
               en celular este `header` no ocupa lugar. */}
@@ -121,7 +137,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
         </header>
 
         {/* 2e-espera: su lugar liberado, arriba de todo (antes de «Tu próxima clase» o de los boletos, G14). */}
-        <OfertasMisClases filas={mis.espera} coachDe={coachDe} today={today} ahora={mis.ahora} onAviso={(t) => avisar(t)} />
+        <OfertasMisClases filas={mis.espera} coachDe={coachDe} today={today} ahora={mis.ahora} onAviso={(t) => avisar(t)} onSalio={salio} />
 
         {/* Celular (`.mis-g`): 16 px entre tarjetas. */}
         <div className="flex flex-col gap-4 lg:hidden">
@@ -131,7 +147,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
           ))}
           {resto.length > 0 ? <DespuesCelular clases={resto} coachDe={coachDe} today={today} /> : null}
           {/* 2e-espera: «Lista de espera», en su propio bloque. «Después» cuenta solo sus reservas. */}
-          <ListaEsperaCelular filas={mis.espera} coachDe={coachDe} today={today} onAviso={(t) => avisar(t)} />
+          <ListaEsperaCelular filas={mis.espera} coachDe={coachDe} today={today} onAviso={(t) => avisar(t)} onSalio={salio} />
           {camino}
         </div>
 
@@ -147,7 +163,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
             <SinClases v={sin} />
           )}
           {/* 2e-espera: «Lista de espera», debajo de los boletos. */}
-          <ListaEsperaComputadora filas={mis.espera} coachDe={coachDe} today={today} onAviso={(t) => avisar(t)} />
+          <ListaEsperaComputadora filas={mis.espera} coachDe={coachDe} today={today} onAviso={(t) => avisar(t)} onSalio={salio} />
           {camino}
         </div>
       </AppColumns>
@@ -168,6 +184,9 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
         />
       ) : null}
       <AvisoListo aviso={aviso} onClose={() => setAviso(null)} />
+      <p role="status" className="sr-only">
+        {salida > 0 ? <span key={salida}>{SALISTE}</span> : null}
+      </p>
     </>
   );
 }
