@@ -15,6 +15,9 @@ describe('las reglas nuevas', () => {
     expect(bookingRulesSchema.safeParse({ sinVenirDias: 181 }).success).toBe(false);
     expect(bookingRulesSchema.safeParse({ nuevaDias: 0 }).success).toBe(false);
     expect(bookingRulesSchema.safeParse({ nuevaDias: 91 }).success).toBe(false);
+    for (const v of [{ sinVenirDias: 7 }, { sinVenirDias: 180 }, { nuevaDias: 1 }, { nuevaDias: 90 }]) {
+      expect(bookingRulesSchema.safeParse(v)).toMatchObject({ success: true, data: v });
+    }
   });
 });
 
@@ -67,6 +70,7 @@ describe('los siete filtros', () => {
     const muestra = d({ pkgs: [p({ classes: 1, balance: 0 })], muestraTomada: '2026-11-20', otroPaquete: false });
     expect(filtrosDe(muestra, HOY, R)).toEqual(expect.arrayContaining(['solo_muestra', 'sin_clases']));
     expect(filtrosDe({ ...muestra, otroPaquete: true }, HOY, R)).not.toContain('solo_muestra');
+    expect(filtrosDe({ ...muestra, muestraTomada: '2026-11-07' }, HOY, R)).toContain('solo_muestra'); // 30 días: justo entra
     expect(filtrosDe({ ...muestra, muestraTomada: '2026-11-06' }, HOY, R)).not.toContain('solo_muestra'); // 31 días
     expect(filtrosDe({ ...muestra, muestraTomada: null }, HOY, R)).not.toContain('solo_muestra');
   });
