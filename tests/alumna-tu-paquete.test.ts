@@ -339,7 +339,7 @@ describe('tu paquete, desde la base', () => {
     await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId: doce, fromDate: '2026-12-08', toDate: '2026-12-15', reason: 'viaje' }, at(HOY, '09:30'));
     const { t, vista: v } = await loadTuPaquete(db, sofia, at(HOY, '10:00'));
     expect(t.kind).toBe('varios');
-    expect(v.estado).toEqual({ texto: 'En revisión', detalle: '12 clases', href: '/mis-clases' });
+    expect(v.estado).toEqual({ texto: 'En revisión', detalle: 'Paquete 12 clases', href: '/mis-clases' });
   });
 
   it('un segundo paquete espera en fila: el boleto enseña el primero y «Después: …»', async () => {

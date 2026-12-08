@@ -294,7 +294,12 @@ export function cambioErrorTexto(desde: string): string {
 
 /** Mis clases (H4): el paquete que espera en fila. «12 clases» se dice «Paquete 12 clases», como en el dibujo. */
 export function filaTexto(name: string): { titulo: string; detalle: string } {
-  return { titulo: `Después: ${/^\d/.test(name) ? `Paquete ${name}` : name}`, detalle: 'Empieza cuando se acabe este. Sus días cuentan desde entonces.' };
+  return { titulo: `Después: ${nombrePaquete(name)}`, detalle: 'Empieza cuando se acabe este. Sus días cuentan desde entonces.' };
+}
+
+/** El nombre de un paquete dicho solo: «12 clases» es «Paquete 12 clases» («Después: …» y el boleto con varios, E5). */
+export function nombrePaquete(name: string): string {
+  return /^\d/.test(name) ? `Paquete ${name}` : name;
 }
 
 /** Mis clases (H4): con `MiPaquete.porVencer`. */

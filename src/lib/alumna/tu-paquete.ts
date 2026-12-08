@@ -7,7 +7,7 @@ import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, dayMonth, daysBetween, studioDate } from '@/lib/booking/time';
 import { loadPausas, type Pausa } from './congelar';
 import { MESES, weekdayDateLabel } from './fechas';
-import { filaTexto, pausaAceptadaTexto } from './mis-clases-textos';
+import { filaTexto, nombrePaquete, pausaAceptadaTexto } from './mis-clases-textos';
 import { finDePausa } from './pausa';
 
 /*
@@ -252,7 +252,7 @@ export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
       // Con todos los que corren en pausa manda el día en que vuelve a poder usar uno (M2, 2026-12-05): el nombre va solo
       // si ese día es el de su pausa (si otro empieza antes, la fecha no es la suya y se dice como antes).
       const conEstado = t.paquetes.filter((p) => p.pausa || p.revision);
-      const suyo = conEstado.length === 1 ? estadoTexto(conEstado[0], conEstado[0].nombre) : null;
+      const suyo = conEstado.length === 1 ? estadoTexto(conEstado[0], conEstado[0].nombre && nombrePaquete(conEstado[0].nombre)) : null;
       const estado = sigue
         ? suyo?.texto === `En pausa · sigue el ${sigue}`
           ? suyo
