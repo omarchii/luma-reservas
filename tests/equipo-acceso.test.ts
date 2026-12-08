@@ -65,12 +65,12 @@ describe('acceso a una clase', () => {
     });
   });
 
-  it('mover y reservar valen hasta que empieza, como en los servicios; reservar, solo con la ventana abierta (casos de Fable del panel, 6)', () => {
+  it('mover y reservar valen hasta que empieza, como en los servicios; reservar, hasta que se cierra la reserva, también en días que las alumnas aún no ven', () => {
     // A media clase: cancelar sí (el estudio la puede cancelar ya empezada), mover y reservar no.
     expect(acceso(GERENCIA, cls, at('2026-12-09', '08:10'), RULES)).toMatchObject({ cancelar: true, mover: false, reservar: false });
     expect(acceso(GERENCIA, cls, at('2026-12-09', '07:59'), RULES)).toMatchObject({ mover: true, reservar: true });
-    // Se reserva desde `abreDias` antes (7): a 10 días todavía no; a 7, sí. Mover sí se puede.
-    expect(acceso(GERENCIA, cls, at('2026-11-29', '10:00'), RULES)).toMatchObject({ mover: true, reservar: false });
+    // El equipo reserva también un día que las alumnas todavía no ven (regla 6 del usuario, 2026-12-07): a 10 días, sí.
+    expect(acceso(GERENCIA, cls, at('2026-11-29', '10:00'), RULES)).toMatchObject({ mover: true, reservar: true });
     expect(acceso(GERENCIA, cls, at('2026-12-02', '10:00'), RULES).reservar).toBe(true);
     // Con `cierraMinutos`, la reserva se cierra antes de que empiece.
     const cierra = { ...RULES, cierraMinutos: 60 };

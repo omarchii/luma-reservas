@@ -4,10 +4,11 @@ import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, creditMovement, reformer } from '@/db/schema';
 import { ClassFullError, PlaceTakenError, loadPackages, usedThatDay } from '@/lib/booking/core';
 import { cancelKind, faltanMenos, fueraDelPaquete, movidaDespues } from '@/lib/booking/decide';
+import { diasAbiertos, diasQueVe } from '@/lib/booking/dias-abiertos';
 import { fechasEnFila, paquetesAlSoltar } from '@/lib/booking/fila';
 import { moveBooking, type MoveResult } from '@/lib/booking/move';
 import { getBookingRules } from '@/lib/booking/rules';
-import { addDays, studioDate, studioTime } from '@/lib/booking/time';
+import { studioDate, studioTime } from '@/lib/booking/time';
 import { isUuid, parseInput } from '@/lib/validation';
 
 /** Lo que necesita el horario con «Elige tu nueva clase» encima. */
@@ -17,7 +18,7 @@ export type Cambio = {
   desde: { classId: string; date: string; time: string; reformer: number };
   /** Si ya no se puede cambiar, por qué (regla 5). */
   cerrado: string | null;
-  /** Las fechas del horario (de hoy a hoy + `abreDias`) en que una clase se puede tomar de alguno de sus paquetes (regla 5). */
+  /** Las fechas que ve en el horario (de hoy a hoy + `abreDias`, más los días abiertos antes) en que una clase se puede tomar de alguno de sus paquetes (regla 5). */
   fechas: string[];
   /** Las fechas del horario que no le sirven, con el texto que se le enseña al tocarlas (H10). Vacío si `cerrado`. */
   fuera: Record<string, string>;
@@ -57,8 +58,8 @@ export async function loadCambio(db: DbOrTx, studentId: string, bookingId: strin
   const sueltos = paquetesAlSoltar(packages, { packageId: row.packageId, date: row.date }, today, await fechasEnFila(db, studentId, packages, today));
   const fechas: string[] = [];
   const fuera: Record<string, string> = {};
-  for (let i = 0; i <= rules.abreDias; i++) {
-    const date = addDays(today, i);
+  // Los días que ve en el horario: de hoy a hoy + `abreDias`, más los que el equipo abrió antes (plan de la 2b, tarea 3).
+  for (const date of diasQueVe(today, rules, await diasAbiertos(db, today))) {
     const motivo = fueraDelPaquete(sueltos, date, await usedThatDay(db, studentId, date, rules, bookingId), rules, today);
     if (motivo === null) fechas.push(date);
     else fuera[date] = motivo;

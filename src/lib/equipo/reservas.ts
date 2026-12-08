@@ -14,9 +14,10 @@ import { NO_ENCONTRADA, acceso, puede as puedeCon, type Equipo } from './acceso'
 
 /**
  * «Reservar por una alumna» (`reservas.alumnas`). El equipo reserva, cambia y cancela con las mismas reglas que la
- * alumna (tope, saldo, Ilimitado, fila, horas para cancelar): los servicios de `booking/` son los mismos y el
- * movimiento queda a nombre de quien lo hizo (`actorKind: 'equipo'`). Solo en las clases que ve (`acceso().ver`): una
- * coach con este permiso y sin «Ver todas las clases» reserva, cambia y cancela solo en las suyas.
+ * alumna (tope, saldo, Ilimitado, fila, horas para cancelar), salvo una: también reserva o la cambia a una clase de un día
+ * que ella todavía no ve (regla 6 del usuario, 2026-12-07). Los servicios de `booking/` son los mismos y el movimiento queda
+ * a nombre de quien lo hizo (`actorKind: 'equipo'`). Solo en las clases que ve (`acceso().ver`): una coach con este permiso
+ * y sin «Ver todas las clases» reserva, cambia y cancela solo en las suyas.
  */
 const puede = (e: Equipo) => puedeCon(e, 'reservas.alumnas');
 

@@ -4,6 +4,7 @@ import { booking, classSession, reformer } from '@/db/schema';
 import { assertBookable } from '@/lib/booking/book';
 import { HOLDING, loadPackages, reformerUse, takenReformers, usedThatDay } from '@/lib/booking/core';
 import { bookingWindow, coversDate, pickPackage, suggestReformer, usesDay, type PackageView } from '@/lib/booking/decide';
+import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime, timeLabel, weekdayOf } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -256,21 +257,25 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
     .innerJoin(reformer, eq(reformer.id, booking.reformerId))
     .where(and(eq(booking.classId, cls.id), eq(booking.studentId, studentId), inArray(booking.status, HOLDING)));
 
+  // Con los días que el equipo abrió antes (D-35).
+  const abiertos = await diasAbiertos(db, cls.localDate);
+  const ventana = bookingWindow(cls.startsAt, now, rules, abiertos);
   let closed: string | null = null;
   try {
-    assertBookable(cls, now, rules);
+    assertBookable(cls, now, rules, abiertos);
   } catch (err) {
     if (!(err instanceof UserFacingError)) throw err;
     closed = err.message;
   }
+  // El equipo pudo reservarle un día que ella todavía no ve (regla 6 del 2026-12-07): lo que cuenta es que ya es suya.
+  if (mine && cls.status === 'programada' && ventana === 'aun_no') closed = 'Ya tienes lugar en esta clase.';
   if (!closed && mine) closed = 'Ya tienes lugar en esta clase.';
   // El 2e cambia esto por «Esta clase está llena» con la lista de espera.
   if (!closed && free.length === 0) closed = 'Esta clase está llena.';
   // La razón sale de los hechos, en el mismo orden que `closed` (no de su texto: el 2e-espera puede cambiar la frase de la llena).
   let razon: Razon | null = null;
-  const ventana = bookingWindow(cls.startsAt, now, rules);
   if (cls.status !== 'programada') razon = 'quito';
-  else if (ventana === 'aun_no') razon = 'abre';
+  else if (ventana === 'aun_no' && !mine) razon = 'abre';
   else if (ventana === 'cerrada') razon = now.getTime() >= cls.startsAt.getTime() ? 'empezo' : 'cerro';
   else if (mine) razon = 'mia';
   else if (free.length === 0) razon = 'llena';

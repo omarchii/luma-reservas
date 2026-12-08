@@ -3,6 +3,7 @@ import type { Db, Tx } from '@/db';
 import { booking } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { assertBookable, assertNotBooked, insertBooking, type BookResult } from './book';
+import { diasAbiertos } from './dias-abiertos';
 import {
   SIN_MARCA,
   addMovement,
@@ -77,7 +78,8 @@ export async function moveBooking(
       if (kind !== 'a_tiempo') {
         throw new UserFacingError(`${faltanMenos(rules.cancelarHoras)} para tu clase, así que ya no se puede cambiar.`);
       }
-      assertBookable(to, now, rules);
+      // El equipo la cambia también a un día que ella todavía no ve (regla 6 del 2026-12-07); ella, solo a uno que ve.
+      assertBookable(to, now, rules, await diasAbiertos(tx, to.localDate), { equipo: actor.kind === 'equipo' });
       await assertNotBooked(tx, input.studentId, to.id);
       const chosen = await reformerForStudent(tx, to.id, input.studentId, input.reformerId, now);
       // Regla 5: la vieja regresa a su paquete y la fila se acomoda, como al cancelar a tiempo.

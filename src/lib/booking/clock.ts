@@ -5,6 +5,7 @@ import { readState, writeState } from '@/lib/system-state';
 import { balanceOf, classLabel, inBookingTx, loadPackages, lockClass, lockStudent, notifyStudent, reformerNumber, takenReformers } from './core';
 import { revisarMetas } from './attendance';
 import { bookingWindow, haySiguiente, type PackageView } from './decide';
+import { diasAbiertos } from './dias-abiertos';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { expireDueOffers, ofrecerLugaresLibres } from './offers';
@@ -95,13 +96,15 @@ export async function expireOffers(db: Db, now: Date): Promise<number> {
  */
 export async function offerFreePlacesTick(db: Db, now: Date): Promise<number> {
   const rules = await getBookingRules(db);
+  // Solo días que ve la alumna, con los abiertos antes. Adentro, `ofrecerLugaresLibres` lo vuelve a ver con la clase bloqueada.
+  const abiertos = await diasAbiertos(db, studioDate(now));
   const waiting = (
     await db
       .selectDistinct({ classId: waitlistEntry.classId, startsAt: classSession.startsAt })
       .from(waitlistEntry)
       .innerJoin(classSession, eq(classSession.id, waitlistEntry.classId))
       .where(and(eq(waitlistEntry.status, 'esperando'), eq(classSession.status, 'programada'), gt(classSession.startsAt, now)))
-  ).filter((w) => bookingWindow(w.startsAt, now, rules) === 'abierta');
+  ).filter((w) => bookingWindow(w.startsAt, now, rules, abiertos) === 'abierta');
   if (waiting.length === 0) return 0;
   // Una sola lectura de lo ocupado para todas (con las ofertas en pie, como `freeReformers`).
   const enUso = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true));

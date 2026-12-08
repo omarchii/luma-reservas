@@ -1,7 +1,7 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { teamMember } from '@/db/schema';
-import { bookingWindow } from '@/lib/booking/decide';
+import { reservaCerrada } from '@/lib/booking/decide';
 import type { BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -69,7 +69,8 @@ export function acceso(
   const enPie = c.status === 'programada';
   const acabo = termino(c, now);
   // Lo que aplican los servicios (casos de Fable del panel, 6): mover y reservar, hasta que empieza (`moveClass`,
-  // `assertBookable`); reservar, además, con la ventana abierta (`abreDias` antes, hasta `cierraMinutos` antes).
+  // `assertBookable`); reservar, además, hasta `cierraMinutos` antes. El equipo reserva también en un día que las alumnas
+  // todavía no ven (regla 6 del usuario, 2026-12-07): `abreDias` no cuenta aquí.
   const empezo = now.getTime() >= c.startsAt.getTime();
   const abre = c.startsAt.getTime() - rules.listaAbreMinutos * MIN;
   return {
@@ -90,7 +91,7 @@ export function acceso(
     cancelar: enPie && (!acabo || studioDate(now) === c.localDate) && has('clases.cancelar'),
     mover: enPie && !empezo && has('clases.mover'),
     cambiarCoach: enPie && !acabo && has('clases.coach'),
-    reservar: enPie && bookingWindow(c.startsAt, now, rules) === 'abierta' && has('reservas.alumnas'),
+    reservar: enPie && !reservaCerrada(c.startsAt, now, rules) && has('reservas.alumnas'),
     entrega: has('clases.cancelar') || has('clases.mover') || has('clases.coach') || has('reservas.alumnas'),
   };
 }

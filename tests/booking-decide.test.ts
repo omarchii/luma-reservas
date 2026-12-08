@@ -124,18 +124,20 @@ describe('la fila como la ve la alumna (`esperaEnFila`, casos de Fable del 2d)',
 
 describe('cuándo se puede reservar (regla 3)', () => {
   const clase = studioInstant('2026-12-02', '07:00');
+  // Sin días abiertos antes (con ellos: `tests/dias-abiertos.test.ts`).
+  const NINGUNO: ReadonlySet<string> = new Set();
   it('se abre 7 días de calendario antes', () => {
-    expect(bookingWindow(clase, studioInstant('2026-11-24', '23:59'), R)).toBe('aun_no');
-    expect(bookingWindow(clase, studioInstant('2026-11-25', '00:00'), R)).toBe('abierta');
+    expect(bookingWindow(clase, studioInstant('2026-11-24', '23:59'), R, NINGUNO)).toBe('aun_no');
+    expect(bookingWindow(clase, studioInstant('2026-11-25', '00:00'), R, NINGUNO)).toBe('abierta');
   });
   it('se cierra al empezar', () => {
-    expect(bookingWindow(clase, studioInstant('2026-12-02', '06:59'), R)).toBe('abierta');
-    expect(bookingWindow(clase, studioInstant('2026-12-02', '07:00'), R)).toBe('cerrada');
+    expect(bookingWindow(clase, studioInstant('2026-12-02', '06:59'), R, NINGUNO)).toBe('abierta');
+    expect(bookingWindow(clase, studioInstant('2026-12-02', '07:00'), R, NINGUNO)).toBe('cerrada');
   });
   it('con minutos de cierre, se cierra antes', () => {
     const r = { ...R, cierraMinutos: 30 };
-    expect(bookingWindow(clase, studioInstant('2026-12-02', '06:29'), r)).toBe('abierta');
-    expect(bookingWindow(clase, studioInstant('2026-12-02', '06:30'), r)).toBe('cerrada');
+    expect(bookingWindow(clase, studioInstant('2026-12-02', '06:29'), r, NINGUNO)).toBe('abierta');
+    expect(bookingWindow(clase, studioInstant('2026-12-02', '06:30'), r, NINGUNO)).toBe('cerrada');
   });
 });
 

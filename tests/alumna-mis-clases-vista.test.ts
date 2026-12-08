@@ -257,6 +257,16 @@ describe('sin clases reservadas', () => {
     expect(vacio({ ...mis({}), reglas: { abreDias: 7 } }, HOY).accion).toEqual({ label: 'Ver el horario', href: '/' });
   });
 
+  it('en pausa, con un día abierto antes de cuando vuelve: «Ver el horario» abre en ese día (plan de la 2b, tarea 3)', () => {
+    const conAbiertos = (abiertos: string[]) => ({ ...mis({ paquetes: [paq({ pausa: enPausa })] }), reglas: { abreDias: 5 }, abiertos });
+    // Vuelve el 6 y se abre solo hasta el 5: el 8, abierto antes, ya lo ve.
+    expect(reservaFuera(conAbiertos(['2026-12-08']), HOY)).toBe(false);
+    expect(vacio(conAbiertos(['2026-12-08']), HOY).accion).toEqual({ label: 'Ver el horario', href: '/?dia=2026-12-08' });
+    // Uno abierto antes de que vuelva no le sirve: sin botón, como antes.
+    expect(reservaFuera(conAbiertos(['2026-12-04']), HOY)).toBe(true);
+    expect(vacio(conAbiertos(['2026-12-04']), HOY).accion).toBeNull();
+  });
+
   it('una pausa aceptada que todavía no empieza no cuenta como «en pausa»', () => {
     expect(enPausaHoy([paq({ pausa: { ...enPausa, from: '2026-12-08', to: '2026-12-15' } })], HOY)).toBe(false);
     expect(enPausaHoy([paq({ pausa: enPausa })], HOY)).toBe(true);

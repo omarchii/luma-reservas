@@ -250,26 +250,37 @@ const desdeTexto = (date: string, today: string) => `${date === addDays(today, 1
 const VER_PAQUETES = { label: 'Ver paquetes', href: '/paquetes' };
 const VER_HORARIO = { label: 'Ver el horario', href: '/' };
 
-type ConReglas = Pick<MisClases, 'sinPaquete' | 'vencio' | 'paquetes'> & { reglas?: Pick<MisClases['reglas'], 'abreDias'> };
+type ConReglas = Pick<MisClases, 'sinPaquete' | 'vencio' | 'paquetes'> & { reglas?: Pick<MisClases['reglas'], 'abreDias'>; abiertos?: readonly string[] };
 
 /**
- * En pausa, el día «desde» (`reservaDesde`) cae más allá de los días abiertos del horario (hoy + `abreDias`): todavía no
- * hay nada que pueda reservar, así que ni «Ver el horario» ni «Reservar otra clase» (decidido por el usuario el
- * 2026-12-05, I2 opción a). Sin las reglas (`abreDias`), no se sabe: false.
+ * El primer día que ya ve en el horario desde `desde`: el mismo si cae en hoy + `abreDias`; si no, el primero de los que el
+ * equipo abrió antes (D-35) que no es anterior. null si no ve ninguno o no hay reglas.
  */
-export function reservaFuera(mis: ConReglas, today: string): boolean {
-  const desde = reservaDesde(mis.paquetes, today);
+function primerDiaQueVe(mis: ConReglas, desde: string, today: string): string | null {
   const abreDias = mis.reglas?.abreDias;
-  return !!desde && abreDias !== undefined && desde > addDays(today, abreDias);
+  if (abreDias === undefined) return null;
+  if (desde <= addDays(today, abreDias)) return desde;
+  return [...(mis.abiertos ?? [])].sort().find((d) => d >= desde) ?? null;
 }
 
 /**
- * «Ver el horario» en pausa: abre en el día «desde» si ya está entre los días abiertos del horario (hoy + `abreDias`;
- * revisión del 2026-12-05, M1); si cae más lejos, sin botón (`reservaFuera`).
+ * En pausa, el día «desde» (`reservaDesde`) cae más allá de los días que ve en el horario (hoy + `abreDias` y los abiertos
+ * antes): todavía no hay nada que pueda reservar, así que ni «Ver el horario» ni «Reservar otra clase» (decidido por el
+ * usuario el 2026-12-05, I2 opción a). Sin las reglas (`abreDias`), no se sabe: false.
+ */
+export function reservaFuera(mis: ConReglas, today: string): boolean {
+  const desde = reservaDesde(mis.paquetes, today);
+  return !!desde && mis.reglas?.abreDias !== undefined && primerDiaQueVe(mis, desde, today) === null;
+}
+
+/**
+ * «Ver el horario» en pausa: abre en el primer día que ya ve desde «desde» (revisión del 2026-12-05, M1; con los abiertos
+ * antes, plan de la 2b); si no ve ninguno, sin botón (`reservaFuera`).
  */
 function horarioDesde(mis: ConReglas, desde: string, today: string) {
   if (reservaFuera(mis, today)) return null;
-  return mis.reglas?.abreDias !== undefined ? { ...VER_HORARIO, href: `/?dia=${desde}` } : VER_HORARIO;
+  const dia = primerDiaQueVe(mis, desde, today);
+  return dia ? { ...VER_HORARIO, href: `/?dia=${dia}` } : VER_HORARIO;
 }
 
 /**

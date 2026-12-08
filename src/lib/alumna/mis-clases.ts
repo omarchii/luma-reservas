@@ -3,8 +3,9 @@ import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer, studentPackage, teamMember } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
 import { cancelKind, esperaEnFila, haySiguiente, movidaDespues, paqueteActual, paquetesVigentes } from '@/lib/booking/decide';
+import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
-import { daysBetween, studioDate, studioTime } from '@/lib/booking/time';
+import { addDays, daysBetween, studioDate, studioTime } from '@/lib/booking/time';
 import { loadCamino, type Camino } from './camino';
 import { loadPausas, type Pausa } from './congelar';
 import { loadFilas, type MiFila } from './espera';
@@ -88,6 +89,11 @@ export type MisClases = {
    * los días abiertos del horario («Ver el horario» en pausa, `vacio`).
    */
   reglas: Pick<BookingRules, 'cancelarHoras' | 'ilimitadoTardeGastaDia' | 'venceAvisoDias' | 'ilimitadoPorDia' | 'abreDias'>;
+  /**
+   * Los días que el equipo abrió antes y pasan de hoy + `abreDias` (D-35), en orden: ya los ve en el horario («Ver el
+   * horario» en pausa, `vacio`).
+   */
+  abiertos: string[];
   camino: Pick<Camino, 'tomadas' | 'desde' | 'ultima' | 'metas' | 'siguiente' | 'faltan' | 'reservadasSemana'>;
 };
 
@@ -198,6 +204,7 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
     sinPaquete,
     vencio,
     reglas: { cancelarHoras: rules.cancelarHoras, ilimitadoTardeGastaDia: rules.ilimitadoTardeGastaDia, venceAvisoDias: rules.venceAvisoDias, ilimitadoPorDia: rules.ilimitadoPorDia, abreDias: rules.abreDias },
+    abiertos: [...(await diasAbiertos(db, addDays(today, rules.abreDias + 1)))].sort(),
     camino: { tomadas, desde, ultima, metas, siguiente, faltan, reservadasSemana },
   };
 }

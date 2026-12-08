@@ -398,10 +398,27 @@ export function topeFila(
 
 export type BookingWindow ='abierta' | 'aun_no' | 'cerrada';
 
-/** Regla 3: se abre N días de calendario antes y se cierra M minutos antes de empezar. */
-export function bookingWindow(startsAt: Date, now: Date, rules: Pick<BookingRules, 'abreDias' | 'cierraMinutos'>): BookingWindow {
-  if (now.getTime() >= startsAt.getTime() - rules.cierraMinutos * MIN) return 'cerrada';
-  return daysBetween(studioDate(now), studioDate(startsAt)) <= rules.abreDias ? 'abierta' : 'aun_no';
+/** La reserva ya se cerró: empezó la clase o faltan menos de `cierraMinutos` (regla 3). Vale para la alumna y el equipo. */
+export function reservaCerrada(startsAt: Date, now: Date, rules: Pick<BookingRules, 'cierraMinutos'>): boolean {
+  return now.getTime() >= startsAt.getTime() - rules.cierraMinutos * MIN;
+}
+
+/**
+ * La alumna ve ese día (de Cancún) en el horario y lo puede reservar: de hoy a hoy + `abreDias` días de calendario, más
+ * los días que el equipo abrió antes (`abiertos`, de `diasAbiertos`; D-35), aunque queden días sin abrir en medio. Vive
+ * aquí, y `dias-abiertos.ts` la vuelve a exportar, porque este módulo llega a pantallas de la alumna y no lee la base.
+ */
+export function veLaAlumna(fecha: string, today: string, rules: Pick<BookingRules, 'abreDias'>, abiertos: ReadonlySet<string>): boolean {
+  return daysBetween(today, fecha) <= rules.abreDias || abiertos.has(fecha);
+}
+
+/**
+ * Regla 3, como la ve la alumna: se abre cuando ve ese día (`veLaAlumna`) y se cierra `cierraMinutos` antes de empezar.
+ * El equipo reserva también en `aun_no` (`assertBookable` con `equipo`); lo cerrado está cerrado para todos.
+ */
+export function bookingWindow(startsAt: Date, now: Date, rules: Pick<BookingRules, 'abreDias' | 'cierraMinutos'>, abiertos: ReadonlySet<string>): BookingWindow {
+  if (reservaCerrada(startsAt, now, rules)) return 'cerrada';
+  return veLaAlumna(studioDate(startsAt), studioDate(now), rules, abiertos) ? 'abierta' : 'aun_no';
 }
 
 export type CancelKind = 'a_tiempo' | 'tarde' | 'ya_empezo';
