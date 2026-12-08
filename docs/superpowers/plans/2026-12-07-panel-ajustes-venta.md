@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Dejar listo en el servidor, sin pantallas, el resto de la sección 11 de la spec del panel (parte 1): paquetes (crear, cambiar, dejar de vender), políticas (números e interruptores con «Deshacer», y el aviso cuando una regla sale en un texto legal), textos legales («Solo corregí algo» o «Es un cambio de fondo», con aviso a las alumnas en la campana), el ícono de la app, la lectura de Recepción, «Regresar a lo de su puesto» de una vez, y la web: el endpoint da el horario de siempre y los paquetes, se reconstruye al guardar, y el repo de la web los lee.
+**Goal:** Dejar listo en el servidor, sin pantallas, el resto de la sección 11 de la spec del panel (parte 1): paquetes (crear, cambiar, dejar de vender), políticas (números e interruptores con «Deshacer», y el aviso cuando una regla sale en un texto legal), textos legales («Solo corregí algo» o «Es un cambio de fondo», con aviso a las alumnas en la campana), el ícono de la app, la lectura de Recepción, «Regresar a lo de su puesto» de una vez, y la web: el endpoint da el horario de siempre, los paquetes y los Términos y la Privacidad, se reconstruye al guardar, y el repo de la web los lee.
 
 **Architecture:** Igual que la rama 1 (`2026-12-07-panel-ajustes-semana.md`), sobre la que se construye: servicios en `src/lib/equipo/` (y `src/lib/booking/` donde toque reglas o paquetes), `puede` por permiso, bitácora en la misma transacción, la **marca** por pieza de `src/lib/ajustes/marca.ts`, y las acciones en `src/app/panel/ajustes/actions.ts` (ya creado en la rama 1). Los ajustes viven en `setting` (`reglasReservas`, `textosLegales` y uno nuevo, `iconoApp`) y en `package_type`: **sin migración**.
 
-**Tech Stack:** Next.js 16, Drizzle (PGlite y Postgres real), zod 4, Vitest; Astro 7 en el repo de la web (tarea 8). Sin dependencias nuevas.
+**Tech Stack:** Next.js 16, Drizzle (PGlite y Postgres real), zod 4, Vitest; Astro 7 en el repo de la web (tareas 8 y 8b). Sin dependencias nuevas.
 
 **Escrito el 2026-12-07.** Rama `reservas-panel-ajustes-venta`, que sale de `reservas-panel-ajustes` **ya terminada y revisada** (rama 1), en el mismo worktree `luma\.worktrees\r-panel-ajustes` (`git switch -c reservas-panel-ajustes-venta`). Puerto de navegador: `E2E_PORT=3107`. Se une a `reservas-2` después de la rama 1. **S1 se cumple al unir las dos.**
 
@@ -18,14 +18,15 @@
 
 | Pieza | Qué decide el servidor | Tarea |
 |---|---|---|
-| Paquetes | Leer (Recepción también), crear, cambiar y dejar de vender o volver a vender, sin borrar; lo comprado no cambia; el recomendado y la clase muestra | 1 |
-| Políticas | Leer (Recepción también) por grupos; cambiar un número; un interruptor con «Deshacer»; qué regla sale en qué sección de un texto legal | 2 |
-| Textos legales | Leer y guardar por documento y por secciones; «Solo corregí algo» o «Es un cambio de fondo»; el de fondo sube la versión y avisa a cada alumna en la campana | 3 |
+| Paquetes | Leer (Recepción también), crear, cambiar y dejar de vender o volver a vender, sin borrar; lo comprado no cambia; el recomendado y la clase muestra (que no puede ser la recomendada) | 1 |
+| Políticas | Leer (Recepción también) por grupos; cambiar un número; un interruptor con «Deshacer»; qué regla sale en qué sección de un texto legal; y la vigencia de un paquete que dicen los Términos | 2 |
+| Textos legales | Leer y guardar por documento y por secciones; «Solo corregí algo» o «Es un cambio de fondo»; el de fondo sube la versión y avisa a cada alumna en la campana; Términos y Privacidad salen en la web | 3 |
 | Ícono | Cuatro opciones (la Ü sobre tierra, marfil, arena o carbón); el manifiesto y los avisos de la alumna usan el elegido | 4 |
 | Regresar a lo de su puesto | De una vez, con «Deshacer» | 5 |
-| La web | El endpoint da el horario de siempre (vigente hoy) y los paquetes a la venta, al momento; al guardar se reconstruye; el día que empieza un cambio guardado del horario, también | 6 |
-| Acciones | Suma a `src/app/panel/ajustes/actions.ts` | 7 |
+| La web | El endpoint da el horario de siempre (vigente hoy), los paquetes a la venta y los Términos y la Privacidad, al momento; al guardar se reconstruye; el día que empieza un cambio guardado del horario, también | 6 |
+| Acciones | Suma a `src/app/panel/ajustes/actions.ts`; guardar un paquete, el horario o un texto de la web pide reconstruirla | 7 |
 | El repo de la web | Lee horario de clases y paquetes del endpoint; nada más cambia de tamaño | 8 |
+| El repo de la web: Términos y Privacidad | `terminos.astro` y `privacidad.astro` pintan los textos del sistema, del mismo tamaño que hoy | 8b |
 | Postgres real y cierre | Lo que se encima; spec 2A, dudas, batería, navegador | 9 |
 
 **No entra:** las pantallas (plan de Ajustes de la ola 3c); cobrar en línea (3); corregir una venta (regla 10: hasta Caja).
@@ -34,19 +35,22 @@
 
 1. **Sin migración.** Paquetes en `package_type` (ya tiene todo: `visible` es «a la venta»); reglas en `setting` `reglasReservas`; textos en `setting` `textosLegales`; ícono en `setting` `iconoApp` (nuevo, fuera de `SETTING_SCHEMAS`, como las reglas).
 2. **Un paquete no cuesta $0** (nota de la 1c): el precio va de $1 a $99,999 **en pesos enteros** (se guarda en centavos, múltiplo de 100). Un paquete gratis se da como cortesía. Lo mismo al crearlo.
-3. **Paquetes:** nombre (1 a 40, **único** sin contar mayúsculas), subtítulo (0 a 80), precio, clases (1 a 200, o Ilimitado), vigencia en días (1 a 365), recomendado, orden. **Uno solo recomendado**: marcar uno quita la marca al que la tenía, en la misma transacción (candado `luma:paquetes`). **La clase muestra es fija** (cambió al escribir la tarea 1; **espera el OK del usuario**): el panel cambia su precio, nombre, vigencia y si se vende, pero no cuál paquete es la muestra, y crear nunca crea otra. Es de una clase (`MUESTRA_UNA_CLASE`). Por qué: «una vez por alumna» se revisa **por tipo** (`grantPackageTx`), y `hasTakenClass` y la ficha leen la marca de hoy del tipo; si la marca pasara a otro paquete, quien ya tomó la muestra podría tomar la nueva y la app le volvería a ofrecer «¿Primera vez?». El dibujo tampoco trae ese interruptor. Vender o no va en `ponerALaVenta`; mover el orden no cambia la marca de un paquete. Cambiar clases, vigencia o precio **no toca lo ya comprado** (`student_package` copia lo suyo; la venta guarda su precio); quien estaba vendiendo con el precio de antes recibe el aviso de precio cambiado que ya existe (1c). La llave interna de uno nuevo la pone el servidor (`randomUUID()`). No se borra ninguno; «dejar de vender» lo esconde en la app y en la web, y se puede volver a vender. Al guardar se reconstruye la web (la pide la acción, decisión 9).
+3. **Paquetes:** nombre (1 a 40, **único** sin contar mayúsculas), subtítulo (0 a 80), precio, clases (1 a 200, o Ilimitado), vigencia en días (1 a 365), recomendado, orden. **Uno solo recomendado**: marcar uno quita la marca al que la tenía, en la misma transacción (candado `luma:paquetes`). **La clase muestra es fija** (confirmado por el usuario el 2026-12-07): el panel cambia su precio, nombre, vigencia y si se vende, pero no cuál paquete es la muestra, y crear nunca crea otra. Es de una clase (`MUESTRA_UNA_CLASE`). **La muestra no puede ser la recomendada; cualquier otro paquete sí** (lo elige Gerencia; el usuario, 2026-12-07): marcarla da `MUESTRA_NO_RECOMENDADA` («La clase muestra no puede ser la recomendada.», campo `recomendado`). La carga (`seed-data.ts`) y el estudio de prueba (`makeStudio`) la dejan sin la marca, y ninguna pantalla de hoy la pone, así que no hay datos que arreglar. Por qué: «una vez por alumna» se revisa **por tipo** (`grantPackageTx`), y `hasTakenClass` y la ficha leen la marca de hoy del tipo; si la marca pasara a otro paquete, quien ya tomó la muestra podría tomar la nueva y la app le volvería a ofrecer «¿Primera vez?». El dibujo tampoco trae ese interruptor. Vender o no va en `ponerALaVenta`; mover el orden no cambia la marca de un paquete. Cambiar clases, vigencia o precio **no toca lo ya comprado** (`student_package` copia lo suyo; la venta guarda su precio); quien estaba vendiendo con el precio de antes recibe el aviso de precio cambiado que ya existe (1c). La llave interna de uno nuevo la pone el servidor (`randomUUID()`). No se borra ninguno; «dejar de vender» lo esconde en la app y en la web, y se puede volver a vender. Al guardar se reconstruye la web (la pide la acción, decisión 9).
 4. **Políticas:** todas las reglas de `bookingRulesSchema` **menos `abreDias`** (vive en el horario, rama 1). `sinVenirDias` y `nuevaDias` ya están (tarea 1 del plan del Inicio, unida a `reservas-2` en `a9d648c` y traída a esta rama en `1c70878`): entran con sus límites (7 a 180 y 1 a 90). Todo cambio a la fila de reglas pasa por `guardarReglasTx(tx, por, now, cambiar)` (nuevo en `rules.ts`, con `reglasDe`): bloquea la fila (`for update`), valida y sube `version`. `guardarAbreDias` de la rama 1 pasa a usarlo en la tarea 2 solo si no bloquea la fila; si ya la bloquea, se queda como está. Los grupos, como el dibujo (p9). Un número se guarda con su marca (el valor que se leyó). Un interruptor cambia al instante; su «Deshacer» es volverlo a cambiar con la marca nueva. `metas` se guarda como lista.
-5. **El aviso de regla en un texto legal** (decisión 8 del usuario en la spec): un mapa fijo en el código, `REGLAS_EN_TEXTOS`, de qué regla aparece en qué sección de qué documento y cómo lo dice («hasta 6 horas antes»). Al guardar una de esas reglas, la respuesta trae `enTextos: { documento, seccion, dice }[]` para que la hoja avise con un botón a esa sección. El texto no cambia solo. Hoy el mapa trae `cancelarHoras` («hasta 6 horas antes», «menos de 6 horas») y `llegaMinutosAntes` («10 minutos antes»), solo en Términos, y busca en todo el documento. La vigencia de los paquetes («30 días», «45 días») **queda fuera**: avisar o no al guardar un paquete es pregunta para el usuario.
-   - **Ojo, la web:** `web/src/pages/terminos.astro` y `privacidad.astro` son páginas fijas con «6 horas» escrito a mano; no leen los textos del sistema. Si entran o no a la 2b es pregunta para el usuario.
-6. **Textos legales** (regla 9, contestada: **la alumna no tiene que aceptar nada; solo le sale un aviso en la campana**): se guardan por documento (`terminos`, `privacidad`, `permisoSalud`) con su marca. «Solo corregí algo»: cambia el texto y la fecha de actualizado, no la versión, sin aviso. «Es un cambio de fondo»: además sube la versión (`version` de Términos y Privacidad, o la del permiso de salud) y deja **un aviso nuevo, `textos_cambiaron`, solo en la campana** (sin push ni correo) a cada alumna con cuenta, con liga al texto. Una por versión (`dedupeKey`). El permiso de salud dice que es provisional (falta un abogado): el texto lo trae, no el servidor.
+5. **El aviso de regla en un texto legal** (decisión 8 del usuario en la spec): un mapa fijo en el código, `REGLAS_EN_TEXTOS`, de qué regla aparece en qué sección de qué documento y cómo lo dice («hasta 6 horas antes»). Al guardar una de esas reglas, la respuesta trae `enTextos: { documento, seccion, dice }[]` para que la hoja avise con un botón a esa sección. El texto no cambia solo. Hoy el mapa trae `cancelarHoras` («hasta 6 horas antes», «menos de 6 horas») y `llegaMinutosAntes` («10 minutos antes»), solo en Términos, y busca en todo el documento.
+   - **La vigencia de los paquetes** (decidido por el usuario el 2026-12-07, «8c: Sí»): al cambiar la vigencia de un paquete, `cambiarPaquete` devuelve también `enTextos` (el mismo `EnTexto[]`) con lo que los Términos siguen diciendo con la vigencia **de antes**: en cada párrafo o punto que habla de «vigencia», los «N días» con N igual a la de antes («de 30 días», «de 45 días»). Lo hace `vigenciaEnTextos(textos, antes, despues)` (tarea 2, paso 4d), con el mismo botón a la sección. Crear un paquete, dejar de venderlo o cambiarle otra cosa no avisa: no hay una vigencia de antes que el texto diga. No mira el nombre del paquete: si dos paquetes tienen la misma vigencia, el aviso sale aunque el renglón hable del otro (mejor de más que de menos; lo decide quien lo lee).
+   - **La web** (decidido por el usuario el 2026-12-07, «8b: A»): `terminos.astro` y `privacidad.astro` dejan de ser páginas fijas y pintan los textos del sistema (`textos` del endpoint, al momento, como `clases` y `paquetes`; el permiso de salud no va). Guardar Términos o Privacidad, «Solo corregí algo» o «Es un cambio de fondo», pide reconstruirla (tareas 6, 7 y 8b).
+6. **Textos legales** (regla 9, contestada: **la alumna no tiene que aceptar nada; solo le sale un aviso en la campana**): se guardan por documento (`terminos`, `privacidad`, `permisoSalud`) con su marca. «Solo corregí algo»: cambia el texto y la fecha de actualizado, no la versión, sin aviso. «Es un cambio de fondo»: además sube la versión (`version` de Términos y Privacidad, o la del permiso de salud) y deja **un aviso nuevo, `textos_cambiaron`, solo en la campana** (sin push ni correo) a cada alumna con cuenta, con liga al texto. Una por versión (`dedupeKey`). El permiso de salud dice que es provisional (falta un abogado): el texto lo trae, no el servidor. Términos y Privacidad salen también en la web: guardarlos (de las dos formas) la reconstruye (decisión 9).
    - **Cómo** (tarea 3): la versión de fondo es el día de Cancún; Términos y Privacidad comparten la suya y el permiso de salud tiene la propia; dos cambios de fondo el mismo día dan un solo aviso. El de Términos o Privacidad va a las alumnas activas que aceptaron los términos; el de salud, a quien dio el permiso y no lo retiró. Se escribe con una sola consulta, ya marcado como entregado (correo y celular `no_aplica`). Ícono: la campana.
 7. **Ícono:** `iconoApp` ∈ `tierra` (el de hoy), `marfil`, `arena`, `carbon`. Los PNG de las cuatro se generan una vez con `scripts/hacer-iconos.ts` y van al repo; el manifiesto de la alumna (`src/app/alumna/manifest.webmanifest/route.ts`) y el ícono de sus avisos (`src/lib/alumna/service-worker.ts`) leen el elegido. **Quien ya la instaló:** en iPhone el ícono de la pantalla de inicio no cambia sin volver a instalarla; en Android, Chrome lo actualiza solo con el tiempo (puede tardar días). La tarea lo comprueba en la documentación vigente y lo anota en la spec 2A (lo pide la spec: «Al construir: confirmar…»). El ícono del iPhone (`apple-icon`) también sigue al elegido, por una ruta nueva (`src/app/alumna/icono-apple/route.ts`, con su renglón en `host.ts`); los archivos de las otras tres terminan en `-marfil`, `-arena` y `-carbon`.
 8. **«Regresar a lo de su puesto»** (sección 9 de la spec: si de una vez pide una acción nueva, va en la 2b): acción nueva con `cuentas.gestionar` que deja a la persona con lo de la plantilla guardada de su puesto, en una transacción, y devuelve lo que tenía para su «Deshacer» (otra acción que lo regresa, con la marca de lo que quedó). Respeta las reglas de hoy: nadie se quita a sí mismo «Decidir quién entra al panel», Soporte no se toca, lo de salud no va a Soporte. Vive en `src/lib/permissions/puesto.ts`; bitácora `permiso.puesto` y `permiso.puesto_deshacer`.
-9. **La web** (decidido por el usuario el 2026-12-07: los dos lados): `/api/public/site` suma `clases` (el horario de siempre vigente hoy: por día y turno, horas y nombre de la coach) y `paquetes` (los que están a la venta, en su orden, con lo que la web enseña). Estos dos **se leen al momento**, fuera de la foto de la publicación: así salen al guardar sin pasar por «Publicar», y lo demás sigue esperando a «Publicar». Al guardar un paquete o un turno del horario se pide la reconstrucción a GitHub con la publicación vigente (`Publisher.dispatch`), sin crear publicación nueva; si falla, se guarda igual y se anota (como hoy). El reloj pide una reconstrucción el día en que empieza un cambio del horario guardado antes (clave nueva de `system_state`). Estudio conserva solo el horario de atención.
-   - **La piden las acciones, no los servicios:** `conLaWeb` (en `src/app/panel/ajustes/actions.ts`) deja `pedirReconstruccion` para después de responder (`after` de `next/server`) cuando el guardado salió bien. La usan las 3 acciones que guardan paquetes y el `guardarHorarioAction` de la rama 1. La pantalla no espera a GitHub y un fallo no deshace lo guardado.
-   - **Tarea 6:** `src/lib/publish/al-momento.ts` (`clasesDeLaWeb`, `paquetesDeLaWeb`) y `src/lib/publish/reconstruir.ts` (`pedirReconstruccion`, `reconstruirWebSiToca`); claves `web.horario_revisado` y `web.reconstruir_pendiente` en `StateKey`; un paso `web` en el reloj (`web: 0` en los `toEqual` de `tests/booking-clock.test.ts`); `publicSiteFor` con `now` opcional. Clases y paquetes van fuera de la foto de la publicación (`SITE_FORMAT` 1). Si hay una publicación «publicando», no se reconstruye: queda pendiente y el reloj lo vuelve a intentar cada 5 minutos.
+9. **La web** (decidido por el usuario el 2026-12-07: los dos lados; los textos legales, «8b: A»): `/api/public/site` suma `clases` (el horario de siempre vigente hoy: por día y turno, horas y nombre de la coach), `paquetes` (los que están a la venta, en su orden, con lo que la web enseña) y `textos` (Términos y Privacidad como los guarda Ajustes › Textos legales: fecha, intro y secciones; **sin el permiso de salud**). Estos tres **se leen al momento**, fuera de la foto de la publicación: así salen al guardar sin pasar por «Publicar», y lo demás sigue esperando a «Publicar». Al guardar un paquete, un turno del horario o un texto de Términos o Privacidad (las dos formas) se pide la reconstrucción a GitHub con la publicación vigente (`Publisher.dispatch`), sin crear publicación nueva; si falla, se guarda igual y se anota (como hoy). El reloj pide una reconstrucción el día en que empieza un cambio del horario guardado antes (clave nueva de `system_state`). Estudio conserva solo el horario de atención.
+   - **La piden las acciones, no los servicios:** `conLaWeb(r, toca?)` (en `src/app/panel/ajustes/actions.ts`) deja `pedirReconstruccion` para después de responder (`after` de `next/server`) cuando el guardado salió bien (y, si trae `toca`, cuando `toca(r.data)` da true). La usan las 3 acciones que guardan paquetes, el `guardarHorarioAction` de la rama 1 y `guardarTextoAction`, esta solo si cambió algo de Términos o Privacidad (`cambio` y no `permisoSalud`). La pantalla no espera a GitHub y un fallo no deshace lo guardado.
+   - **Tarea 6:** `src/lib/publish/al-momento.ts` (`clasesDeLaWeb`, `paquetesDeLaWeb`, `textosDeLaWeb`) y `src/lib/publish/reconstruir.ts` (`pedirReconstruccion`, `reconstruirWebSiToca`); claves `web.horario_revisado` y `web.reconstruir_pendiente` en `StateKey`; un paso `web` en el reloj (`web: 0` en los `toEqual` de `tests/booking-clock.test.ts`); `publicSiteFor` con `now` opcional. Clases, paquetes y textos van fuera de la foto de la publicación (`SITE_FORMAT` 1). Si hay una publicación «publicando», no se reconstruye: queda pendiente y el reloj lo vuelve a intentar cada 5 minutos.
+   - **Si el sistema no contesta al armar la web** (lo que ya hace `loadSistema` de la web, y vale igual para los tres): en un build de publicación (el de «Publicar» y el de una reconstrucción, los dos con `?publicacion=N`) el build falla a propósito y la página publicada se queda como estaba; en un build de código usa la copia `src/data/sistema.json`, que no trae `clases`, `paquetes` ni `textos`, y cada página pone lo suyo de respaldo (`content.ts`, el horario de atención, los textos de arranque). Si los manda mal formados, la revisión (`sistema-check.mjs`) los rechaza y pasa lo mismo.
    - **Riesgos aceptados** (revisión P3-M1 y P3-M2): sin un candado común con «Publicar», en una ventana de uno o dos segundos una reconstrucción puede reemplazar en la fila de GitHub a una publicación que esperaba turno; esa sale fallida y se vuelve a publicar, sin perder nada. Si GitHub falla siempre (token vencido), el reintento cada 5 minutos no tiene fin y solo deja un `console.error`; el panel no lo enseña. Si el usuario prefiere cerrarlos: un candado de aviso `luma:publicacion.github` en `pedirReconstruccion` y en `startPublication`, y anotar el error una vez por hora.
 10. **El repo de la web** (tarea 8): en su propia rama (`web-horario-paquetes`), sin subir; la web toma horario de clases y paquetes del endpoint en vez de `content.ts`. Se compara antes y después a 1920, 1440, 1024 y 390: **nada cambia de tamaño** (memoria `luma-ajustes-panel`: «¿seguro que no cambiaste nada más?»); si los datos del sistema difieren de lo que hoy dice la web (nombres, precios), se le enseña al usuario antes de seguir. Lo que sí cambia a la vista, y se le enseña antes del commit: «Horarios» enseña las horas de clase en vez del horario de atención; los planes se emparejan por clave; el subtítulo de la muestra puede cambiar.
+   - **Términos y Privacidad** (tarea 8b, misma rama; «8b: A»): las dos páginas pintan `textos` del endpoint con un solo componente, `TextoLegal.astro`, con el marcado y las clases de hoy. El texto del sistema es **texto llano** (párrafos, listas con título o sin él, y el bloque de contacto; sin markdown ni HTML) y Astro lo escribe escapado: nunca `set:html`. Lo que hoy tenía forma propia sale de reglas fijas: un párrafo «Algo: …» va en la caja de aviso (hoy «Cancelaciones sin cargo»), las listas con título van en cajas de dos en dos (hoy «Qué Traer a Clase»), lo de antes de los dos puntos de un punto va en negritas (la regla de la app, `etiquetaDe`) y «LÜMA Pilates» de la intro también. Si el sistema no los manda, los textos de arranque copiados en la web. Las capturas de las dos páginas a los cuatro anchos se comparan como las de Clases, con su texto; lo que cambia (unas negritas, un punto) o lo que difiera del sistema de verdad se le enseña al usuario antes del commit.
 11. **Permisos:** leer paquetes y políticas, `ajustes.ver` o el de cambiarlos; cambiar, `paquetes.editar` y `politicas.editar`; textos e ícono, `textos.editar` (leer también). Recepción no ve botones (la pantalla); el servidor responde «sin permiso» a todo cambio.
 
 ## Reglas para todas las tareas
@@ -54,9 +58,9 @@
 Las de la rama 1 (pnpm `P`, carpeta, commits sin la palabra, nada se sube ni se une sin OK, tercera persona al equipo y la red `A_LA_ALUMNA`, orden de candados, modelos), más:
 
 - **Rama:** `reservas-panel-ajustes-venta`. Antes de la tarea 1: la rama 1 terminada y revisada; `git switch -c reservas-panel-ajustes-venta` desde ella.
-- **Repo de la web:** `C:\Users\OMARCHI\Documents\Developer\luma\web` es de otra carpeta y otro repo: la tarea 8 abre su worktree `luma\.worktrees\w-horario-paquetes` (`git -C …\luma\web worktree add ..\.worktrees\w-horario-paquetes -b web-horario-paquetes main`) y no toca la carpeta `web`. Para correrla: `npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm dev`.
+- **Repo de la web:** `C:\Users\OMARCHI\Documents\Developer\luma\web` es de otra carpeta y otro repo: la tarea 8 abre su worktree (la 8b sigue en él) `luma\.worktrees\w-horario-paquetes` (`git -C …\luma\web worktree add ..\.worktrees\w-horario-paquetes -b web-horario-paquetes main`) y no toca la carpeta `web`. Para correrla: `npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm dev`.
 - **Pruebas con publicación:** las que leen `/api/public/site` necesitan la publicación 1: `ensureStartupPublication(db)` después de `seedContent`.
-- **La tarea 7** solo toca archivos de acciones; usa el `refrescar` de la rama 1 y el `actual` de `toActionError` (rama 1, tarea 11).
+- **La tarea 7** solo toca archivos de acciones; usa el `refrescar` de la rama 1 y el `actual` de `toActionError` (rama 1, tarea 15).
 
 ## Nombres comunes (todas las tareas los usan igual)
 
@@ -64,9 +68,9 @@ Los de la rama 1 (`marcaDe`, `MIENTRAS_LO_VEIAS`, `CambioMientrasError`, `Action
 
 | Nombre | Dónde | Qué es |
 |---|---|---|
-| `leerPaquetes(db, e, now)`, `crearPaquete`, `cambiarPaquete`, `ponerALaVenta(db, e, { id, aLaVenta, marca }, now)`; `PaqueteAjuste`, `LecturaPaquetes`, `PaquetesGuardados`; `NO_PAQUETE`, `SIN_PRECIO`, `NOMBRE_REPETIDO`, `MUESTRA_UNA_CLASE` | `src/lib/equipo/paquetes.ts` (nuevo, tarea 1) | Paquetes; los que guardan devuelven la lista entera y el `id` |
+| `leerPaquetes(db, e, now)`, `crearPaquete`, `cambiarPaquete(…): Promise<PaqueteCambiado>`, `ponerALaVenta(db, e, { id, aLaVenta, marca }, now)`; `PaqueteAjuste`, `LecturaPaquetes`, `PaquetesGuardados`, `PaqueteCambiado` (tarea 2: `PaquetesGuardados & { enTextos: EnTexto[] }`); `NO_PAQUETE`, `SIN_PRECIO`, `NOMBRE_REPETIDO`, `MUESTRA_UNA_CLASE`, `MUESTRA_NO_RECOMENDADA` | `src/lib/equipo/paquetes.ts` (nuevo, tarea 1; `cambiarPaquete` suma `enTextos` en la tarea 2) | Paquetes; los que guardan devuelven la lista entera y el `id` |
 | `reglasDe(value)`, `guardarReglasTx(tx, por, now, cambiar): Promise<{ antes; despues; cambio }>` | `src/lib/booking/rules.ts` (cambia, tarea 2) | Toda escritura de la fila de reglas |
-| `REGLAS_EN_TEXTOS`, `enTextos(textos, clave, valor): EnTexto[]` | `src/lib/legal/reglas-en-textos.ts` (nuevo, tarea 2) | Qué regla sale en qué sección de un texto legal |
+| `REGLAS_EN_TEXTOS`, `enTextos(textos, clave, valor): EnTexto[]`, `vigenciaEnTextos(textos, antes, despues): EnTexto[]` | `src/lib/legal/reglas-en-textos.ts` (nuevo, tarea 2) | Qué regla, o qué vigencia de un paquete, sale en qué sección de un texto legal |
 | `leerPoliticas(db, e)`, `cambiarRegla(db, e, { clave, valor, marca }, now): Promise<ReglaCambiada>`, `ABRE_DIAS_EN_HORARIO` | `src/lib/equipo/politicas.ts` (nuevo, tarea 2) | |
 | `textosDe(value)` | `src/lib/legal/texts.ts` (cambia, tarea 3) | |
 | `leerTextos(db, e)`, `guardarTexto(db, e, GuardarTexto, now): Promise<TextoGuardado>`, `DOCUMENTOS` | `src/lib/equipo/textos.ts` (nuevo, tarea 3) | |
@@ -74,9 +78,10 @@ Los de la rama 1 (`marcaDe`, `MIENTRAS_LO_VEIAS`, `CambioMientrasError`, `Action
 | `ICONOS_APP`, `IconoApp`, `ICONO_APP_KEY`, `archivosIcono`, `leerIconoApp`, `iconoParaServir` | `src/lib/ajustes/icono.ts` (nuevo, tarea 4) | |
 | `leerIcono(db, e)`, `guardarIcono(db, e, { icono, marca }, now)` | `src/lib/equipo/icono.ts` (nuevo, tarea 4) | |
 | `regresarAPuesto(db, actor, { userId }): Promise<Regreso>`, `restaurarPermisos(db, actor, { userId, permisos, marca })`, `SIN_PUESTO` | `src/lib/permissions/puesto.ts` (nuevo, tarea 5) | «Regresar a lo de su puesto» y su «Deshacer» |
-| `clasesDeLaWeb(db, hoy)`, `paquetesDeLaWeb(db)`, `ClaseWeb`, `PaqueteWeb` | `src/lib/publish/al-momento.ts` (nuevo, tarea 6) | Lo que la web lee al momento |
+| `clasesDeLaWeb(db, hoy)`, `paquetesDeLaWeb(db)`, `textosDeLaWeb(db)`, `ClaseWeb`, `PaqueteWeb`, `TextosWeb` | `src/lib/publish/al-momento.ts` (nuevo, tarea 6) | Lo que la web lee al momento |
 | `pedirReconstruccion(db, now, publisher?)`, `reconstruirWebSiToca(db, now, publisher?)`, `REINTENTO_MS` | `src/lib/publish/reconstruir.ts` (nuevo, tarea 6) | `pedirReconstruccion` nunca lanza |
-| `conLaWeb(r)` | `src/app/panel/ajustes/actions.ts` (tarea 7) | Pide la reconstrucción después de responder |
+| `conLaWeb(r, toca?)` | `src/app/panel/ajustes/actions.ts` (tarea 7) | Pide la reconstrucción después de responder (si salió bien y `toca(r.data)`, cuando la trae) |
+| `BloqueLegal`, `DocumentoLegal`; `TEXTOS_DE_RESPALDO`, `documentoDeLaWeb(s, documento)`, `fechaLegal(dia)`, `etiquetaDe(texto)`, `conMarca(texto)`, `piezasDe(bloques)`, `Pieza`; `TextoLegal.astro` | en el repo de la web: `src/data/sistema.ts`, `src/data/textos-legales.ts` (nuevo), `src/components/ui/TextoLegal.astro` (nuevo) (tarea 8b) | Términos y Privacidad en la web |
 
 
 ## Tareas
@@ -85,9 +90,9 @@ Los de la rama 1 (`marcaDe`, `MIENTRAS_LO_VEIAS`, `CambioMientrasError`, `Action
 
 Ajustes › Paquetes (dibujo del bloque 3, p7 y p8; decisión 3). Gerencia crea un paquete, le cambia nombre, renglón de apoyo, precio, clases, vigencia, si es el recomendado y su lugar en la lista, y lo deja de vender o lo vuelve a vender; nada se borra. Recepción lo lee sin cambiar nada. Cada paquete trae su **marca** (rama 1, `marcaDe`): si otra persona lo cambió mientras se veía, el guardado choca con `CambioMientrasError` y trae lo nuevo en `actual`.
 
-Lo que ya compraron no cambia: `student_package` copia nombre, clases y vigencia al darlo (`grantPackageTx`) y `package_sale` guarda su precio. Si alguien estaba cobrando con el precio de antes, `venderEnTx` ya contesta `PRECIO_CAMBIO` (1c). **Pero solo mira el precio** (revisión P3-I1): con esta tarea, Gerencia puede cambiar las clases o la vigencia sin tocar el precio, y una venta abierta en recepción cobraría «12 clases · 30 días» y daría 10 clases. El paso 4b hace que la venta (y la cortesía) mande también lo que enseñó, `vio: { clases, vigenciaDias }`, opcional para no romper la pantalla de la 1c, y que `venderEnTx` lo compare antes y después de `grantPackageTx`, como el precio. **Espera el OK del usuario** (toca la venta de la 1c).
+Lo que ya compraron no cambia: `student_package` copia nombre, clases y vigencia al darlo (`grantPackageTx`) y `package_sale` guarda su precio. Si alguien estaba cobrando con el precio de antes, `venderEnTx` ya contesta `PRECIO_CAMBIO` (1c). **Pero solo mira el precio** (revisión P3-I1): con esta tarea, Gerencia puede cambiar las clases o la vigencia sin tocar el precio, y una venta abierta en recepción cobraría «12 clases · 30 días» y daría 10 clases. El paso 4b hace que la venta (y la cortesía) mande también lo que enseñó, `vio: { clases, vigenciaDias }`, opcional para no romper la pantalla de la 1c, y que `venderEnTx` lo compare antes y después de `grantPackageTx`, como el precio. **Aprobado por el usuario el 2026-12-07** (toca la venta de la 1c).
 
-**Uno solo recomendado:** marcar uno le quita la marca al que la tenía, en la misma transacción y con un candado de aviso (`luma:paquetes`) para que dos personas no dejen dos. **La clase muestra es fija** (cambio a la decisión 3, ver abajo): el panel cambia su precio, nombre, vigencia y si se vende, pero no cuál paquete es la muestra, y crear nunca crea otra. Así queda una sola. **Vender o no** va en una sola función, `ponerALaVenta(db, e, { id, aLaVenta, marca }, now)`.
+**Uno solo recomendado:** marcar uno le quita la marca al que la tenía, en la misma transacción y con un candado de aviso (`luma:paquetes`) para que dos personas no dejen dos. **La clase muestra es fija** (decisión 3, confirmada por el usuario el 2026-12-07; ver abajo): el panel cambia su precio, nombre, vigencia y si se vende, pero no cuál paquete es la muestra, y crear nunca crea otra. Así queda una sola. **Y no puede ser la recomendada** (el usuario, 2026-12-07): cualquier otro paquete sí, el que elija Gerencia; marcar la muestra da `MUESTRA_NO_RECOMENDADA` y no cambia nada. La carga (`src/lib/booking/seed-data.ts:27`, `recommended: false`) y `makeStudio` la dejan sin la marca, la carga no pisa lo que ya hay (`onConflictDoNothing`) y ninguna pantalla de hoy la pone: no hay datos que arreglar. Si alguna base la tuviera marcada a mano, guardar la muestra con la marca puesta choca con ese mismo error (quitarla sí se puede), y marcar otro se la quita, como a cualquiera. **Vender o no** va en una sola función, `ponerALaVenta(db, e, { id, aLaVenta, marca }, now)`.
 
 Por qué la muestra no se mueve: `grantPackageTx` revisa «una vez por alumna» **por tipo** (`src/lib/booking/packages.ts:27-33`), y `hasTakenClass` (`src/lib/alumna/precios.ts:121-127`) y la ficha (`tomoMuestra`, `src/lib/equipo/ficha.ts:181-190`) leen la marca **de hoy** del tipo. Si la marca pasara a otro paquete, quien tomó la muestra de antes podría tomar la nueva, y la app le volvería a ofrecer «¿Primera vez?». El dibujo tampoco trae interruptor de muestra: solo «Es el recomendado» y «Se vende»; la hoja de la muestra dice «Es la clase muestra · …».
 
@@ -110,7 +115,7 @@ grep -rn "packageType\.key\|typeKey\|isTrial\|recommended\|packageType\.visible\
 Expected (lo que se encontró al escribir este plan; si sale algo más, revisarlo antes de seguir):
 - **`package_type.key`:** `grantPackageTx` (`src/lib/booking/packages.ts:25`), `venderEnTx` y `ventaHecha` (`src/lib/equipo/ventas.ts:83` y `:123`), la ficha (`paquetesParaVender[].key`, `src/lib/equipo/ficha.ts:213`), `llegada.ts:90`, la carga (`src/lib/booking/seed.ts:44`, por llave) y los scripts (`scripts/e2e-prepare.ts`, `reservas-*.ts`) con las llaves de la carga. **Nada decide por el texto de la llave:** `'muestra'` e `'ilimitado'` solo salen en `seed-data.ts` y en los scripts; el Ilimitado se reconoce por `classes === null` (`saldo.ts`, `hecha.ts`, `escribenos.ts`, `alumnas.ts` hablan de `saldo.kind`) y la muestra por `isTrial`. Una llave nueva (`randomUUID()`, 36 letras) cabe en `paqueteSchema.typeKey` de la venta (hasta 40).
 - **`isTrial`:** `grantPackageTx` (una vez por alumna, por tipo), `hasTakenClass`, `trialPrice` y `loadPlans` (`precios.ts`), la ficha (`tomoMuestra`, `yaLaTomo`), el historial (`historial.ts:50`) y `loQueSeLleva`. Por eso la muestra no se mueve.
-- **`recommended`:** `planFrom` y las pantallas de la alumna (`elige.tsx:17` empieza en el recomendado; sin ninguno, en el primero; `precios.tsx`, `planes-lista.tsx` pintan el sello), la ficha. Ninguno supone que haya exactamente uno.
+- **`recommended`:** `planFrom` y las pantallas de la alumna (`elige.tsx:17` empieza en el recomendado; sin ninguno, en el primero; `precios.tsx`, `planes-lista.tsx` pintan el sello), la ficha. Ninguno supone que haya exactamente uno. La carga (`seed-data.ts`) solo marca `'12'`; la muestra va con `recommended: false`, y ningún script la cambia.
 - **`visible`:** `loadPlans`, `trialPrice`, la ficha, `venderEnTx` (antes y después de bloquear a la alumna). Dejar de vender saca al paquete de todos.
 
 - [ ] **Paso 2: Escribir la prueba que falla**
@@ -124,9 +129,10 @@ import type { Db } from '@/db';
 import { auditLog, packageSale, packageType, studentPackage } from '@/db/schema';
 import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { loadPlans, trialPrice } from '@/lib/alumna/precios';
+import { SEED_PACKAGE_TYPES } from '@/lib/booking/seed-data';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import * as paquetes from '@/lib/equipo/paquetes';
-import { MUESTRA_UNA_CLASE, NOMBRE_REPETIDO, NO_PAQUETE, SIN_PRECIO, type LecturaPaquetes, type PaqueteAjuste } from '@/lib/equipo/paquetes';
+import { MUESTRA_NO_RECOMENDADA, MUESTRA_UNA_CLASE, NOMBRE_REPETIDO, NO_PAQUETE, SIN_PRECIO, type LecturaPaquetes, type PaqueteAjuste } from '@/lib/equipo/paquetes';
 import { PAQUETE_CAMBIO, PRECIO_CAMBIO, venderPaquete, type PaqueteAVender } from '@/lib/equipo/ventas';
 import { at, makeStudent, makeStudio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
@@ -314,6 +320,26 @@ describe('cambiar un paquete', () => {
     expect(await trialPrice(db)).toBeNull();
   });
 
+  it('la clase muestra no puede ser la recomendada; cualquier otro paquete sí', async () => {
+    const l = await leerPaquetes(db, g, NOW);
+    const m = de(l, 'Clase muestra');
+    await expect(cambiarPaquete(db, g, { ...hoja(m), recomendado: true }, NOW)).rejects.toMatchObject({ message: MUESTRA_NO_RECOMENDADA, field: 'recomendado' });
+    // No cambió nada: el de 12 sigue siendo el recomendado y la muestra, igual.
+    const l1 = await leerPaquetes(db, g, NOW);
+    expect(l1.paquetes.filter((p) => p.recomendado).map((p) => p.nombre)).toEqual(['12 clases']);
+    expect(de(l1, 'Clase muestra')).toEqual(m);
+    // Tampoco con otro cambio en el mismo guardado.
+    await expect(cambiarPaquete(db, g, { ...hoja(m), precioCents: 20000, recomendado: true }, NOW)).rejects.toThrow(MUESTRA_NO_RECOMENDADA);
+    // Cualquier otro sí: el Ilimitado, y después el de 3 clases.
+    const l2 = await cambiarPaquete(db, g, { ...hoja(de(l1, 'Ilimitado')), recomendado: true }, NOW);
+    expect(l2.paquetes.filter((p) => p.recomendado).map((p) => p.nombre)).toEqual(['Ilimitado']);
+    const l3 = await cambiarPaquete(db, g, { ...hoja(de(l2, '3 clases')), recomendado: true }, NOW);
+    expect(l3.paquetes.filter((p) => p.recomendado).map((p) => p.nombre)).toEqual(['3 clases']);
+    // La carga del estudio no deja la muestra recomendada.
+    expect(SEED_PACKAGE_TYPES.filter((t) => t.isTrial && t.recommended)).toEqual([]);
+    expect(MUESTRA_NO_RECOMENDADA).not.toMatch(A_LA_ALUMNA);
+  });
+
   it('su lugar en la lista: no cuenta en la marca; la marca de lo demás sí choca y trae lo nuevo', async () => {
     const p = de(await leerPaquetes(db, g, NOW), 'Ilimitado');
     const l1 = await cambiarPaquete(db, g, { ...hoja(p), orden: 1 }, NOW);
@@ -387,8 +413,8 @@ import { SIN_PERMISO, puede, type Equipo } from './acceso';
  * Ajustes › Paquetes (dibujo del bloque 3, p7 y p8; plan de la 2b, rama 2, decisión 3). Un paquete no se borra: se deja
  * de vender (`visible`) y se vuelve a vender. Cambiarlo no toca lo ya comprado: `student_package` copia nombre, clases y
  * vigencia, y `package_sale` guarda su precio; quien estaba cobrando con el precio de antes recibe `PRECIO_CAMBIO`
- * (`venderEnTx`). Uno solo es el recomendado. La clase muestra es fija: se cambia su precio, su nombre, su vigencia y si
- * se vende, pero no cuál es (la «una vez por alumna» de `grantPackageTx` se revisa por tipo). Dos personas a la vez:
+ * (`venderEnTx`). Uno solo es el recomendado, y nunca la muestra. La clase muestra es fija: se cambia su precio, su
+ * nombre, su vigencia y si se vende, pero no cuál es (la «una vez por alumna» de `grantPackageTx` se revisa por tipo). Dos personas a la vez:
  * cada paquete trae su marca. Recepción lee (`ajustes.ver`); cambiar pide `paquetes.editar`.
  */
 
@@ -396,6 +422,8 @@ export const NO_PAQUETE = 'Ese paquete ya no existe.';
 export const SIN_PRECIO = 'Un paquete no cuesta $0: para darlo sin cobrar, se da como cortesía.';
 export const NOMBRE_REPETIDO = 'Ya hay un paquete con ese nombre.';
 export const MUESTRA_UNA_CLASE = 'La clase muestra es de una clase.';
+/** La muestra no puede ser la recomendada; cualquier otro paquete sí (el usuario, 2026-12-07). */
+export const MUESTRA_NO_RECOMENDADA = 'La clase muestra no puede ser la recomendada.';
 const REVISA = 'Revisa los datos.';
 const EN_PESOS = 'El precio va en pesos, sin centavos.';
 const CLASES = 'Van de 1 a 200 clases.';
@@ -578,6 +606,7 @@ export async function cambiarPaquete(db: Db, e: Equipo, raw: z.input<typeof camb
     await candado(tx);
     const t = await paraCambiar(tx, d.id, d.marca, now);
     if (t.isTrial && d.clases !== 1) throw new UserFacingError(MUESTRA_UNA_CLASE, 'clases');
+    if (t.isTrial && d.recomendado) throw new UserFacingError(MUESTRA_NO_RECOMENDADA, 'recomendado');
     if (d.nombre.toLowerCase() !== t.name.toLowerCase()) await nombreLibre(tx, d.nombre, t.id);
     const cambios = queCambio(t, d);
     if (cambios.length > 0) {
@@ -618,7 +647,7 @@ export async function ponerALaVenta(db: Db, e: Equipo, raw: z.input<typeof venta
 
 (`CambioMientrasError` y `marcaDe` son de la tarea 11 de la rama 1; aquí se usa `new CambioMientrasError(actual)`, con lo nuevo de ese paquete. `MIENTRAS_LO_VEIAS` es su mensaje.)
 
-- [ ] **Paso 4b: La venta compara también las clases y la vigencia que enseñó** (revisión P3-I1; **solo con el OK del usuario**: toca la venta de la 1c; si dice que no, se borra la prueba nueva del paso 2 y se anota el riesgo en la spec 2A, tarea 9)
+- [ ] **Paso 4b: La venta compara también las clases y la vigencia que enseñó** (revisión P3-I1; toca la venta de la 1c: **aprobado por el usuario el 2026-12-07**)
 
   - `src/lib/booking/packages.ts`: `grantPackageTx` devuelve también `validityDays: type.validityDays` (su tipo de regreso suma `validityDays: number`). Nada más cambia.
   - `src/lib/equipo/ventas.ts`:
@@ -661,12 +690,12 @@ Expected: PASS. Las de venta, ficha, llegada y precios no cambian: `vio` es opci
 ```bash
 P exec tsc --noEmit; P lint
 git add src/lib/equipo/paquetes.ts src/lib/equipo/ventas.ts src/lib/booking/packages.ts tests/equipo-paquetes.test.ts
-git commit -m "Panel, Ajustes: paquetes (leer, crear, cambiar y dejar de vender o volver a vender) con su marca; uno solo recomendado, la muestra fija y lo comprado sin tocar"
+git commit -m "Panel, Ajustes: paquetes (leer, crear, cambiar y dejar de vender o volver a vender) con su marca; uno solo recomendado y nunca la muestra, la muestra fija, lo comprado sin tocar y la venta que compara clases y vigencia"
 ```
 
 ---
 
-### Tarea 2: Políticas (leer por grupos, cambiar una regla y qué texto legal la dice)
+### Tarea 2: Políticas (leer por grupos, cambiar una regla y qué texto legal la dice; y la vigencia de un paquete en los Términos)
 
 Ajustes › Políticas (dibujo del bloque 3, p9 y p10; decisiones 4 y 5). Todas las reglas de `bookingRulesSchema` menos `abreDias`, que se cambia en el horario (rama 1, tarea 13), por grupos como el dibujo. Cada regla trae su **marca**, que es el valor que se leyó (`marcaDe(valor)`). Así dos personas chocan solo si tocan la misma regla: un número se guarda desde su hoja, y un interruptor se cambia al momento, con un «Deshacer» que lo vuelve a cambiar con la marca nueva. `metas` se guarda como lista, de menor a mayor y sin repetir; eso lo hace el `transform` del esquema.
 
@@ -694,13 +723,24 @@ Se busca en todas las secciones del documento, porque el estudio puede cambiarle
 
 - «Llegadas tarde de más de 10 minutos»: es la tolerancia de llegada, no una regla.
 - «al menos 24 horas de anticipación»: es una recomendación.
-- «vigencia de 30 días» y «de 45 días» (Términos › Paquetes): es la vigencia de los paquetes, no una regla. Va en «Cambios al armazón».
+- «vigencia de 30 días» y «de 45 días» (Términos › Paquetes): es la vigencia de los paquetes, no una regla. Va aparte, abajo.
+
+**La vigencia de un paquete en los Términos** (decisión 5; el usuario, 2026-12-07, «8c: Sí»). Al cambiar la vigencia de un paquete, `cambiarPaquete` (tarea 1) devuelve también `enTextos`, con el mismo `EnTexto` y para el mismo botón. La regla, en `vigenciaEnTextos(textos, antes, despues)`:
+
+- solo si la vigencia cambió (`antes !== despues`);
+- se lee cada párrafo, título de lista y punto **por separado**, y solo los que dicen «vigencia» (o «vigencias»);
+- en esos, cada «N días» (con «de» delante si lo trae: «de 30 días», «de 45 días») con **N igual a la vigencia de antes** se avisa, con la sección donde está hoy;
+- no mira el nombre del paquete (el estudio puede escribirlo de otra forma): si otro paquete tiene la misma vigencia, el aviso sale igual, y lo decide quien lo lee;
+- crear un paquete, dejar de venderlo o cambiarle otra cosa no avisa: no hay una vigencia de antes que el texto diga.
+
+Como `vigenciaEnTextos` vive aquí, esta tarea suma `enTextos` a `cambiarPaquete` (paso 4d) con su prueba en `tests/equipo-paquetes.test.ts`.
 
 **Files:**
 - Modify: `src/lib/booking/rules.ts` (`reglasDe`, `guardarReglasTx`)
-- Create: `src/lib/legal/reglas-en-textos.ts`
+- Create: `src/lib/legal/reglas-en-textos.ts` (`REGLAS_EN_TEXTOS`, `enTextos`, `vigenciaEnTextos`)
 - Create: `src/lib/equipo/politicas.ts`
-- Test: `tests/legal-reglas-en-textos.test.ts` (nuevo), `tests/equipo-politicas.test.ts` (nuevo); `tests/booking-rules.test.ts` no cambia y debe seguir en verde
+- Modify: `src/lib/equipo/paquetes.ts` (de la tarea 1: `cambiarPaquete` devuelve `PaqueteCambiado`, con `enTextos`)
+- Test: `tests/legal-reglas-en-textos.test.ts` (nuevo), `tests/equipo-politicas.test.ts` (nuevo), `tests/equipo-paquetes.test.ts` (de la tarea 1: un caso más); `tests/booking-rules.test.ts` no cambia y debe seguir en verde
 
 - [ ] **Paso 1: Ver si la rama 1 ya dejó un guardado de las reglas**
 
@@ -723,7 +763,7 @@ Expected, y qué hacer según lo que salga:
 ```ts
 // tests/legal-reglas-en-textos.test.ts
 import { describe, expect, it } from 'vitest';
-import { REGLAS_EN_TEXTOS, enTextos } from '@/lib/legal/reglas-en-textos';
+import { REGLAS_EN_TEXTOS, enTextos, vigenciaEnTextos } from '@/lib/legal/reglas-en-textos';
 import { DEFAULT_LEGAL_TEXTS, type LegalTexts } from '@/lib/legal/texts';
 
 const conTerminos = (cambiar: (t: LegalTexts['terminos']) => void): LegalTexts => {
@@ -759,6 +799,7 @@ describe('qué regla dicen los textos legales', () => {
   });
 
   it('las demás reglas, la vigencia de los paquetes y los valores que no son número no avisan nada', () => {
+    // La vigencia no es una regla: va aparte, en `vigenciaEnTextos`.
     expect(Object.keys(REGLAS_EN_TEXTOS).sort()).toEqual(['cancelarHoras', 'llegaMinutosAntes']);
     expect(enTextos(DEFAULT_LEGAL_TEXTS, 'pausaDiasMax', 20)).toEqual([]);
     expect(enTextos(DEFAULT_LEGAL_TEXTS, 'esperaSinTurnos', true)).toEqual([]);
@@ -766,7 +807,66 @@ describe('qué regla dicen los textos legales', () => {
     expect(enTextos(DEFAULT_LEGAL_TEXTS, 'constructor', 8)).toEqual([]);
   });
 });
+
+describe('la vigencia de un paquete en los Términos', () => {
+  it('cambiar la vigencia avisa los «N días» de antes que dice un renglón de vigencia', () => {
+    // «Los paquetes de 8 clases, 12 clases e Ilimitado tienen una vigencia de 30 días; el de 16 clases, de 45 días…»
+    expect(vigenciaEnTextos(DEFAULT_LEGAL_TEXTS, 30, 60)).toEqual([{ documento: 'terminos', seccion: 'Paquetes', dice: 'de 30 días' }]);
+    expect(vigenciaEnTextos(DEFAULT_LEGAL_TEXTS, 45, 30)).toEqual([{ documento: 'terminos', seccion: 'Paquetes', dice: 'de 45 días' }]);
+  });
+
+  it('sin cambio, o con una vigencia de antes que el texto no dice, nada', () => {
+    expect(vigenciaEnTextos(DEFAULT_LEGAL_TEXTS, 30, 30)).toEqual([]);
+    expect(vigenciaEnTextos(DEFAULT_LEGAL_TEXTS, 15, 30)).toEqual([]);
+  });
+
+  it('solo los renglones que hablan de vigencia; con la sección de hoy; sin acento en «dias» también', () => {
+    const t = conTerminos((d) => {
+      d.secciones[2].titulo = 'Tus paquetes';
+      // Otro renglón con «30 días» que no habla de la vigencia: no cuenta.
+      d.secciones[0].bloques.push({ tipo: 'parrafo', texto: 'Puedes pausar tu paquete hasta 30 días.' });
+      d.secciones[6].bloques.push({ tipo: 'lista', titulo: '', items: ['La clase muestra tiene vigencia de 30 dias'] });
+    });
+    expect(vigenciaEnTextos(t, 30, 15)).toEqual([
+      { documento: 'terminos', seccion: 'Tus paquetes', dice: 'de 30 días' },
+      { documento: 'terminos', seccion: 'Fotografías y Videos', dice: 'de 30 dias' },
+    ]);
+  });
+});
 ```
+
+Al final de `tests/equipo-paquetes.test.ts` (de la tarea 1; usa sus `de`, `hoja`, `NUEVO`, `g` y `NOW`):
+
+```ts
+describe('la vigencia en los Términos', () => {
+  it('cambiar la vigencia trae dónde los Términos dicen la de antes; lo demás no avisa', async () => {
+    const l = await leerPaquetes(db, g, NOW);
+    // El de 12 clases pasa de 30 a 60 días: los Términos dicen «de 30 días» en Paquetes (no cambian solos).
+    const l1 = await cambiarPaquete(db, g, { ...hoja(de(l, '12 clases')), vigenciaDias: 60 }, NOW);
+    expect(l1.enTextos).toEqual([{ documento: 'terminos', seccion: 'Paquetes', dice: 'de 30 días' }]);
+    expect(de(l1, '12 clases').vigenciaDias).toBe(60);
+    // De 60 a 90: los Términos no dicen 60.
+    expect((await cambiarPaquete(db, g, { ...hoja(de(l1, '12 clases')), vigenciaDias: 90 }, NOW)).enTextos).toEqual([]);
+    // Cambiar otra cosa, crear o dejar de vender no avisan.
+    expect((await cambiarPaquete(db, g, { ...hoja(de(l1, '3 clases')), precioCents: 65000 }, NOW)).enTextos).toEqual([]);
+    expect(await crearPaquete(db, g, NUEVO, NOW)).not.toHaveProperty('enTextos');
+    const tres = de(await leerPaquetes(db, g, NOW), '3 clases');
+    expect(await ponerALaVenta(db, g, { id: tres.id, aLaVenta: false, marca: tres.marca }, NOW)).not.toHaveProperty('enTextos');
+  });
+
+  it('lo que dicen los Términos guardados, no los de arranque', async () => {
+    const t = structuredClone(DEFAULT_LEGAL_TEXTS);
+    t.terminos.secciones[2].bloques = [{ tipo: 'parrafo', texto: 'Todos los paquetes tienen una vigencia de 45 días.' }];
+    await db.insert(setting).values({ key: LEGAL_TEXTS_KEY, value: t }).onConflictDoUpdate({ target: setting.key, set: { value: t } });
+    const doce = de(await leerPaquetes(db, g, NOW), '12 clases');
+    expect((await cambiarPaquete(db, g, { ...hoja(doce), vigenciaDias: 45 }, NOW)).enTextos).toEqual([]);
+    const otra = de(await leerPaquetes(db, g, NOW), '12 clases');
+    expect((await cambiarPaquete(db, g, { ...hoja(otra), vigenciaDias: 60 }, NOW)).enTextos).toEqual([{ documento: 'terminos', seccion: 'Paquetes', dice: 'de 45 días' }]);
+  });
+});
+```
+
+y a sus imports, en su lugar: `setting` en el de `@/db/schema` (queda `auditLog, packageSale, packageType, setting, studentPackage`) e `import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } from '@/lib/legal/texts';` después del de `@/lib/equipo/ventas`.
 
 ```ts
 // tests/equipo-politicas.test.ts
@@ -969,8 +1069,8 @@ describe('el guardado de las reglas', () => {
 
 - [ ] **Paso 3: Correrlas y ver que fallan**
 
-Run: `P test tests/legal-reglas-en-textos.test.ts tests/equipo-politicas.test.ts`
-Expected: FAIL (`@/lib/legal/reglas-en-textos` y `@/lib/equipo/politicas` no existen; `guardarReglasTx` no está en `rules.ts`).
+Run: `P test tests/legal-reglas-en-textos.test.ts tests/equipo-politicas.test.ts tests/equipo-paquetes.test.ts`
+Expected: FAIL (`@/lib/legal/reglas-en-textos` y `@/lib/equipo/politicas` no existen; `guardarReglasTx` no está en `rules.ts`; en `equipo-paquetes`, solo los dos casos nuevos: `enTextos` llega `undefined`).
 
 - [ ] **Paso 4a: `reglasDe` y `guardarReglasTx` en `src/lib/booking/rules.ts`**
 
@@ -1060,9 +1160,9 @@ import type { LegalDocument, LegalTexts } from './texts';
  *
  * Se busca el número en todas las secciones del documento (el estudio les puede cambiar el nombre); `seccion` dice
  * dónde está hoy. A propósito no se buscan: «Llegadas tarde de más de 10 minutos» (la tolerancia de llegada, no es una
- * regla), «al menos 24 horas de anticipación» (una recomendación) ni «vigencia de 30 días» y «de 45 días» (Términos ›
- * Paquetes: la vigencia de los paquetes, que se cambia en Paquetes). Los números escritos con letra («seis horas») no
- * se reconocen.
+ * regla) ni «al menos 24 horas de anticipación» (una recomendación). «Vigencia de 30 días» y «de 45 días» (Términos ›
+ * Paquetes) son la vigencia de los paquetes, que se cambia en Paquetes: la busca `vigenciaEnTextos` (decisión 5; el
+ * usuario, 2026-12-07). Los números escritos con letra («seis horas») no se reconocen.
  */
 
 export type DocumentoConReglas = 'terminos' | 'privacidad';
@@ -1078,12 +1178,15 @@ export const REGLAS_EN_TEXTOS: Readonly<Record<string, readonly LugarDeRegla[]>>
   llegaMinutosAntes: [{ documento: 'terminos', seccion: 'Reservaciones', patron: /\bllega\s+(\d+)\s+minutos?\s+antes\b/gi }],
 };
 
-/** Todo lo que se lee de una sección: párrafos, el título de cada lista y sus puntos. */
-function textoDe(s: LegalDocument['secciones'][number]): string {
-  return s.bloques
-    .map((b) => (b.tipo === 'parrafo' ? b.texto : b.tipo === 'lista' ? [b.titulo, ...b.items].join('\n') : ''))
-    .join('\n');
+type Seccion = LegalDocument['secciones'][number];
+
+/** Lo que se lee de una sección, renglón por renglón: cada párrafo, el título de cada lista y cada punto. */
+function renglonesDe(s: Seccion): string[] {
+  return s.bloques.flatMap((b) => (b.tipo === 'parrafo' ? [b.texto] : b.tipo === 'lista' ? [b.titulo, ...b.items] : []));
 }
+
+/** Todo lo que se lee de una sección, junto. */
+const textoDe = (s: Seccion): string => renglonesDe(s).join('\n');
 
 /** Dónde dicen los textos esta regla con un número distinto de `valor`. Vacío si no la dicen o si ya dicen ese. */
 export function enTextos(textos: LegalTexts, clave: string, valor: unknown): EnTexto[] {
@@ -1100,7 +1203,74 @@ export function enTextos(textos: LegalTexts, clave: string, valor: unknown): EnT
   }
   return out;
 }
+
+/** Un renglón que habla de la vigencia de los paquetes. */
+const DE_VIGENCIA = /\bvigencias?\b/i;
+/** «de 30 días», «45 días», «de 30 dias». */
+const N_DIAS = /\b(?:de\s+)?(\d+)\s+d[ií]as\b/gi;
+
+/**
+ * Dónde dicen los Términos la vigencia `antes` de un paquete que pasa a `despues` (decisión 5; el usuario, 2026-12-07,
+ * «8c: Sí»): en cada párrafo, título de lista o punto que habla de «vigencia», los «N días» con N = `antes`. Vacío si
+ * no cambió o si no la dicen. No mira el nombre del paquete (el estudio lo puede escribir de otra forma): si otro paquete
+ * tiene la misma vigencia, avisa igual, y lo decide quien lo lee.
+ */
+export function vigenciaEnTextos(textos: LegalTexts, antes: number, despues: number): EnTexto[] {
+  if (antes === despues) return [];
+  const out: EnTexto[] = [];
+  for (const s of textos.terminos.secciones) {
+    for (const renglon of renglonesDe(s)) {
+      if (!DE_VIGENCIA.test(renglon)) continue;
+      for (const m of renglon.matchAll(N_DIAS)) {
+        if (Number(m[1]) !== antes) continue;
+        if (out.some((x) => x.seccion === s.titulo && x.dice === m[0])) continue;
+        out.push({ documento: 'terminos', seccion: s.titulo, dice: m[0] });
+      }
+    }
+  }
+  return out;
+}
 ```
+
+- [ ] **Paso 4d: `cambiarPaquete` trae la vigencia que dicen los Términos** (en `src/lib/equipo/paquetes.ts`, de la tarea 1)
+
+Sumar a los imports:
+
+```ts
+import { vigenciaEnTextos, type EnTexto } from '@/lib/legal/reglas-en-textos';
+import { getLegalTexts } from '@/lib/legal/texts';
+```
+
+Después de `export type PaquetesGuardados = …`:
+
+```ts
+/**
+ * Lo que devuelve `cambiarPaquete`: además, si cambió la vigencia, dónde los Términos siguen diciendo la de antes
+ * (`vigenciaEnTextos`), para que la hoja avise con un botón a esa sección. El texto no cambia solo.
+ */
+export type PaqueteCambiado = PaquetesGuardados & { enTextos: EnTexto[] };
+```
+
+Y `cambiarPaquete` queda así (lo de dentro de la transacción no cambia; ahora devuelve la vigencia que tenía):
+
+```ts
+/**
+ * Cambia lo de la hoja y, si viene `orden`, su lugar. Lo ya comprado no cambia. Sin nada distinto, no escribe nada. Si
+ * cambió la vigencia, trae dónde los Términos dicen la de antes.
+ */
+export async function cambiarPaquete(db: Db, e: Equipo, raw: z.input<typeof cambioPaqueteSchema>, now: Date): Promise<PaqueteCambiado> {
+  puede(e, 'paquetes.editar');
+  const d = parseInput(cambioPaqueteSchema, raw);
+  const vigenciaAntes = await inBookingTx(db, async (tx) => {
+    // … todo igual que en la tarea 1, desde `await candado(tx);` hasta el `logAudit` …
+    return t.validityDays;
+  });
+  const enTextos = vigenciaAntes !== d.vigenciaDias ? vigenciaEnTextos(await getLegalTexts(db), vigenciaAntes, d.vigenciaDias) : [];
+  return { id: d.id, ...(await lectura(db, e, now)), enTextos };
+}
+```
+
+Los Términos se leen después de guardar y fuera de la transacción: es un aviso, no bloquea nada ni se encima con un guardado de textos.
 
 - [ ] **Paso 4c: `src/lib/equipo/politicas.ts`**
 
@@ -1322,8 +1492,8 @@ export async function cambiarRegla(db: Db, e: Equipo, raw: { clave: string; valo
 
 - [ ] **Paso 5: Correr las pruebas**
 
-Run: `P test tests/legal-reglas-en-textos.test.ts tests/equipo-politicas.test.ts tests/booking-rules.test.ts`
-Expected: PASS. `booking-rules.test.ts` no cambia: `getBookingRules` hace lo mismo y escribe el mismo `console.error`.
+Run: `P test tests/legal-reglas-en-textos.test.ts tests/equipo-politicas.test.ts tests/equipo-paquetes.test.ts tests/booking-rules.test.ts`
+Expected: PASS. `booking-rules.test.ts` no cambia: `getBookingRules` hace lo mismo y escribe el mismo `console.error`. Los casos de `equipo-paquetes` de la tarea 1 siguen en verde: `cambiarPaquete` solo suma `enTextos` a lo que devuelve.
 
 Si «Para seguimiento» no salió (el plan del Inicio aún no está unido), la prueba pasa con 16 reglas y se avisa al usuario.
 
@@ -1331,8 +1501,8 @@ Si «Para seguimiento» no salió (el plan del Inicio aún no está unido), la p
 
 ```bash
 P exec tsc --noEmit; P lint
-git add src/lib/booking/rules.ts src/lib/legal/reglas-en-textos.ts src/lib/equipo/politicas.ts tests/legal-reglas-en-textos.test.ts tests/equipo-politicas.test.ts
-git commit -m "Panel, Ajustes: políticas por grupos con su marca por regla, un solo guardado de las reglas con candado, y qué texto legal dice cada regla"
+git add src/lib/booking/rules.ts src/lib/legal/reglas-en-textos.ts src/lib/equipo/politicas.ts src/lib/equipo/paquetes.ts tests/legal-reglas-en-textos.test.ts tests/equipo-politicas.test.ts tests/equipo-paquetes.test.ts
+git commit -m "Panel, Ajustes: políticas por grupos con su marca por regla, un solo guardado de las reglas con candado, qué texto legal dice cada regla y la vigencia de un paquete que dicen los Términos"
 ```
 
 ---
@@ -1340,6 +1510,8 @@ git commit -m "Panel, Ajustes: políticas por grupos con su marca por regla, un 
 ### Tarea 3: Textos legales (leer y guardar por documento; «Solo corregí algo» o «Es un cambio de fondo»)
 
 Ajustes › Textos legales (dibujo del bloque 3, p11 y p12; decisión 6, regla 9 contestada: **la alumna no tiene que aceptar nada; solo le sale un aviso en la campana**). Se guarda por documento (`terminos`, `privacidad`, `permisoSalud`), entero (intro y secciones, o el texto del permiso), con su **marca**: la del contenido de ese documento. Así, cambiar la Privacidad no choca con quien tiene abiertos los Términos.
+
+**La web** (decisión 9; el usuario, 2026-12-07, «8b: A»): Términos y Privacidad salen también en `luma\web` (tareas 6 y 8b). Este servicio no la toca: guardar uno de los dos, de cualquiera de las dos formas, pide reconstruirla desde su acción (tarea 7, `conLaWeb`), solo si `cambio` es true. El permiso de salud no va a la web.
 
 **Los dos tipos de guardado:**
 
@@ -2812,12 +2984,13 @@ git commit -m "Panel: «Regresar a lo de su puesto» de una vez y su «Deshacer�
 
 ---
 
-### Tarea 6: La web: el horario de siempre y los paquetes al momento, y su reconstrucción
+### Tarea 6: La web: el horario de siempre, los paquetes y los textos legales al momento, y su reconstrucción
 
-Decisión 9 (el usuario, 2026-12-07: «los dos lados»). `/api/public/site` suma dos campos que se leen **al momento**, fuera de la foto de la publicación:
+Decisión 9 (el usuario, 2026-12-07: «los dos lados»; los textos, «8b: A»). `/api/public/site` suma tres campos que se leen **al momento**, fuera de la foto de la publicación:
 
 - **`clases`:** el horario de siempre vigente hoy, por día y turno, con sus horas, lo que duran y el nombre de la coach.
 - **`paquetes`:** los que están a la venta, en el orden de Ajustes.
+- **`textos`:** Términos y Privacidad tal como los guarda Ajustes › Textos legales (`setting` `textosLegales`, vía `getLegalTexts`: sin fila, o con una rota, los de arranque). De cada uno, `actualizado` («2026-10-31»), `intro` y `secciones` (`{ titulo, bloques }`, con bloques `parrafo`, `lista` con su `titulo` y sus `items`, o `contacto`). Es **texto llano**: sin markdown ni HTML; la web lo pinta como texto (tarea 8b). Ni la `version` ni el **permiso de salud** van: son de la app.
 
 Así salen en la web al guardarlos, sin pasar por «Publicar». Lo demás (contacto, equipo, fotos) sigue esperando a «Publicar». Estudio conserva solo el horario de atención.
 
@@ -2825,7 +2998,8 @@ Así salen en la web al guardarlos, sin pasar por «Publicar». Lo demás (conta
 
 - `src/data/sistema.ts`, `loadSistema`, pide `${SISTEMA_URL}/api/public/site`. En un build de publicación (la corrida de GitHub con la entrada `publicacion`, `.github/workflows/pages-deploy.yml`) pide `?publicacion=N` y exige que le regresen esa N.
 - `src/data/sistema-check.mjs` revisa solo los campos que conoce y deja pasar los demás. Así se sumó `fotos` sin subir el formato.
-- Por eso `SITE_FORMAT` se queda en 1: la web de hoy ignora `clases` y `paquetes` hasta que la tarea 8 los lea.
+- Por eso `SITE_FORMAT` se queda en 1: la web de hoy ignora `clases`, `paquetes` y `textos` hasta que las tareas 8 y 8b los lean.
+- **Si el sistema no contesta, o los manda mal** (ya decidido en la web, `loadSistema`, y vale igual para los tres): en un build de publicación, que es también el de una reconstrucción (`?publicacion=N`), el build falla a propósito y la página publicada se queda como estaba; en un build de código usa la copia `src/data/sistema.json`, que no los trae, y cada página pone lo suyo de respaldo.
 
 **Reconstruir sin publicar:**
 
@@ -2838,13 +3012,13 @@ Así salen en la web al guardarlos, sin pasar por «Publicar». Lo demás (conta
 
 **El reloj** tiene un paso nuevo, `web`. Una vez por día del estudio revisa si hoy empieza una versión del horario guardada antes, desde el último día que revisó (si el servidor estuvo apagado, no se pierde ninguno); si sí, pide la reconstrucción. Usa dos claves nuevas de `system_state`: `web.horario_revisado` (el último día revisado) y `web.reconstruir_pendiente` (cuándo se intentó por última vez; la fila se borra cuando sale).
 
-**Quién la pide al guardar:** las **acciones** (tarea 7), con `after()` de Next, después de que el servicio regresa: la de cada guardado de paquete y la de `guardarHorario` de la rama 1. El servicio no la llama, por dos razones: la respuesta no espera a GitHub, y las pruebas de los servicios no tocan GitHub. Por eso aquí solo se escribe la función. Que un fallo no deshace el guardado se prueba con la acción, en la tarea 7.
+**Quién la pide al guardar:** las **acciones** (tarea 7), con `after()` de Next, después de que el servicio regresa: la de cada guardado de paquete, la de `guardarHorario` de la rama 1 y la de guardar un texto cuando cambió Términos o Privacidad. El servicio no la llama, por dos razones: la respuesta no espera a GitHub, y las pruebas de los servicios no tocan GitHub. Por eso aquí solo se escribe la función. Que un fallo no deshace el guardado se prueba con la acción, en la tarea 7.
 
 **Files:**
-- Create: `src/lib/publish/al-momento.ts` (`clasesDeLaWeb`, `paquetesDeLaWeb`, `ClaseWeb`, `PaqueteWeb`)
+- Create: `src/lib/publish/al-momento.ts` (`clasesDeLaWeb`, `paquetesDeLaWeb`, `textosDeLaWeb`, `ClaseWeb`, `PaqueteWeb`, `TextosWeb`)
 - Create: `src/lib/publish/reconstruir.ts` (`pedirReconstruccion`, `reconstruirWebSiToca`, `REINTENTO_MS`, `Reconstruccion`)
 - Modify: `src/lib/publish/public.ts`:
-  - `PublicSite` suma `clases` y `paquetes`, y su comentario dice cuándo hay que subir `SITE_FORMAT`.
+  - `PublicSite` suma `clases`, `paquetes` y `textos`, y su comentario dice cuándo hay que subir `SITE_FORMAT`.
   - `publicSiteFor` recibe `now` opcional.
   - `src/app/api/public/site/route.ts` y `src/app/panel/vista-previa-prueba/page.tsx` no cambian: llaman sin `now`.
 - Modify: `src/lib/system-state.ts` (`StateKey`: `web.horario_revisado`, `web.reconstruir_pendiente`)
@@ -2852,7 +3026,7 @@ Así salen en la web al guardarlos, sin pasar por «Publicar». Lo demás (conta
 - Modify: `tests/booking-clock.test.ts`: los dos `toEqual` del resultado de `runBookingTick` («first» y «second», hoy renglones 314 y 327) suman `web: 0`. Sin eso fallan, porque el resultado trae una llave más.
 - Test: `tests/publish-web-venta.test.ts` (nuevo)
 
-No cambia `src/lib/publish/site.ts`: `clases` y `paquetes` no van en la foto (`SiteSnapshot`). Así `pendingChanges` no los cuenta como «cambios por publicar».
+No cambia `src/lib/publish/site.ts`: `clases`, `paquetes` y `textos` no van en la foto (`SiteSnapshot`). Así `pendingChanges` no los cuenta como «cambios por publicar».
 
 - [ ] **Paso 1: Escribir la prueba que falla**
 
@@ -2861,11 +3035,12 @@ No cambia `src/lib/publish/site.ts`: `clases` y `paquetes` no van en la foto (`S
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { packageType, publication, scheduleSlot, scheduleVersion, teamMember } from '@/db/schema';
+import { packageType, publication, scheduleSlot, scheduleVersion, setting, teamMember } from '@/db/schema';
 import { runBookingTick } from '@/lib/booking/clock';
 import { studioInstant } from '@/lib/booking/time';
 import type { Turno } from '@/lib/booking/turno';
 import { seedContent } from '@/lib/content/seed';
+import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } from '@/lib/legal/texts';
 import { syncCatalog } from '@/lib/permissions/service';
 import { DispatchUncertainError, type Publisher } from '@/lib/publish/providers';
 import { publicSiteFor } from '@/lib/publish/public';
@@ -2992,6 +3167,30 @@ describe('publicSiteFor: clases y paquetes', () => {
   });
 });
 
+describe('publicSiteFor: Términos y Privacidad', () => {
+  it('trae los dos textos como están, sin su versión ni el permiso de salud; sin fila, los de arranque', async () => {
+    const site = (await publicSiteFor(db, storage, 'http://x', 1, NOW))!;
+    expect(site.textos).toEqual({ terminos: DEFAULT_LEGAL_TEXTS.terminos, privacidad: DEFAULT_LEGAL_TEXTS.privacidad });
+    expect(Object.keys(site.textos.terminos).sort()).toEqual(['actualizado', 'intro', 'secciones']);
+    expect(JSON.stringify(site)).not.toContain(DEFAULT_LEGAL_TEXTS.permisoSalud.texto);
+  });
+
+  it('un texto guardado sale al momento, sin «Publicar», con su fecha', async () => {
+    const t = structuredClone(DEFAULT_LEGAL_TEXTS);
+    t.terminos.actualizado = '2026-12-09';
+    t.terminos.secciones[1].bloques[0] = { tipo: 'parrafo', texto: 'Cancelaciones sin cargo: hasta 8 horas antes del inicio de la clase.' };
+    t.privacidad.intro = 'En LÜMA Pilates cuidamos tus datos.';
+    await db.insert(setting).values({ key: LEGAL_TEXTS_KEY, value: t }).onConflictDoUpdate({ target: setting.key, set: { value: t } });
+    const site = (await publicSiteFor(db, storage, 'http://x', 1, NOW))!;
+    expect(site.textos.terminos.actualizado).toBe('2026-12-09');
+    expect(site.textos.terminos.secciones[1].bloques[0]).toEqual({ tipo: 'parrafo', texto: 'Cancelaciones sin cargo: hasta 8 horas antes del inicio de la clase.' });
+    expect(site.textos.privacidad.intro).toBe('En LÜMA Pilates cuidamos tus datos.');
+    // Sale con la misma publicación: no hizo falta otra.
+    expect(site.publicacion.numero).toBe(1);
+    expect(await db.select({ numero: publication.numero }).from(publication)).toEqual([{ numero: 1 }]);
+  });
+});
+
 describe('pedirReconstruccion', () => {
   it('pide reconstruir con la publicación vigente, sin crear otra', async () => {
     const s = simulado();
@@ -3085,6 +3284,7 @@ describe('el reloj y la web', () => {
 Notas de la prueba:
 
 - **Por qué `makeStudio`:** se usa por sus paquetes y por Gaby. `seedContent` deja la publicación 1 lista con su foto, sin paquetes ni horario. El horario se arma aquí con versiones, como lo deja la migración `0023` de la rama 1.
+- **Los textos legales:** la base de prueba no trae la fila `textosLegales` (la siembra `scripts/reservas-cargar.ts`), así que `getLegalTexts` da los de arranque; el segundo caso la escribe con `onConflictDoUpdate` por si un día la sembrara `seedContent`.
 - **Los nombres del esquema de la rama 1:** `scheduleVersion` (`weekday`, `turno`, `desde`) y `scheduleSlot.versionId`. Si la rama 1 les dio otros nombres de propiedad en Drizzle, se usan los suyos (las columnas SQL son las del armazón).
 - **`studioInstant('2026-12-14', '00:01')`:** es el lunes 14 en Cancún.
 
@@ -3114,11 +3314,12 @@ import { coachShortName } from '@/lib/booking/coach-name';
 import { horasPara, type SlotVigente } from '@/lib/booking/horario-version';
 import { addDays } from '@/lib/booking/time';
 import type { Turno } from '@/lib/booking/turno';
+import { getLegalTexts, type LegalDocument } from '@/lib/legal/texts';
 
 /*
  * Lo que la web lee al momento, fuera de la foto de la publicación (plan de la 2b, rama 2, decisión 9): el horario de
- * siempre y los paquetes a la venta. Salen en la web al guardarlos (la acción pide reconstruirla), sin pasar por
- * «Publicar»; lo demás sigue esperando a «Publicar».
+ * siempre, los paquetes a la venta y los Términos y la Privacidad. Salen en la web al guardarlos (la acción pide
+ * reconstruirla), sin pasar por «Publicar»; lo demás sigue esperando a «Publicar».
  */
 
 /**
@@ -3201,22 +3402,37 @@ export async function paquetesDeLaWeb(db: DbOrTx): Promise<PaqueteWeb[]> {
     muestra: t.isTrial,
   }));
 }
+
+/**
+ * Términos y Privacidad como los guarda el estudio (Ajustes › Textos legales): la fecha («2026-10-31»), la intro y las
+ * secciones, en texto llano (párrafos, listas con su título y el lugar del contacto). Sin la versión ni el permiso de
+ * salud: son de la app.
+ */
+export type TextosWeb = { terminos: LegalDocument; privacidad: LegalDocument };
+
+/** Los vigentes; sin fila, o con una que no pasa su esquema, los de arranque (`getLegalTexts`). */
+export async function textosDeLaWeb(db: DbOrTx): Promise<TextosWeb> {
+  const t = await getLegalTexts(db);
+  // Solo estos tres campos, aunque el documento sume otros algún día.
+  const doc = (d: LegalDocument): LegalDocument => ({ actualizado: d.actualizado, intro: d.intro, secciones: d.secciones });
+  return { terminos: doc(t.terminos), privacidad: doc(t.privacidad) };
+}
 ```
 
 - [ ] **Paso 5: `public.ts`.** Sumar a los imports:
 
 ```ts
 import { studioDate } from '@/lib/booking/time';
-import { clasesDeLaWeb, paquetesDeLaWeb, type ClaseWeb, type PaqueteWeb } from './al-momento';
+import { clasesDeLaWeb, paquetesDeLaWeb, textosDeLaWeb, type ClaseWeb, type PaqueteWeb, type TextosWeb } from './al-momento';
 ```
 
 Cambiar el comentario y el final del tipo `PublicSite`:
 
 ```ts
 /**
- * Lo que lee la web en cada build. Sumar un campo que la web de antes ignora (como `fotos`, `clases` y `paquetes`; la
- * revisión de la web, `sistema-check.mjs`, solo mira los que conoce) no la rompe; cambiar o quitar uno exige subir
- * SITE_FORMAT y avisar a la web.
+ * Lo que lee la web en cada build. Sumar un campo que la web de antes ignora (como `fotos`, `clases`, `paquetes` y
+ * `textos`; la revisión de la web, `sistema-check.mjs`, solo mira los que conoce) no la rompe; cambiar o quitar uno exige
+ * subir SITE_FORMAT y avisar a la web.
  */
 export type PublicSite = {
   formato: typeof SITE_FORMAT;
@@ -3231,6 +3447,8 @@ export type PublicSite = {
   clases: ClaseWeb[];
   /** Al momento, fuera de la foto: los paquetes a la venta. */
   paquetes: PaqueteWeb[];
+  /** Al momento, fuera de la foto: Términos y Privacidad (sin el permiso de salud). */
+  textos: TextosWeb;
 };
 ```
 
@@ -3238,8 +3456,8 @@ Y `publicSiteFor` (firma y `return`; lo de en medio no cambia):
 
 ```ts
 /**
- * La copia de la publicación `numero` (si está publicando o lista) o, sin número, la última lista; con `clases` y
- * `paquetes` leídos al momento (`now`: para saber qué horario vale hoy en Cancún).
+ * La copia de la publicación `numero` (si está publicando o lista) o, sin número, la última lista; con `clases`,
+ * `paquetes` y `textos` leídos al momento (`now`: para saber qué horario vale hoy en Cancún).
  * Las fotos salen con dirección completa: en local el almacén da "/fotos/…" y se le antepone `origin`.
  */
 export async function publicSiteFor(
@@ -3259,6 +3477,7 @@ export async function publicSiteFor(
     fotos: slots(false),
     clases: await clasesDeLaWeb(db, studioDate(now)),
     paquetes: await paquetesDeLaWeb(db),
+    textos: await textosDeLaWeb(db),
   };
 }
 ```
@@ -3382,7 +3601,7 @@ En `tests/booking-clock.test.ts`, los dos `toEqual` del resultado de `runBooking
 - [ ] **Paso 8: Correr las pruebas**
 
 Run: `P test tests/publish-web-venta.test.ts tests/booking-clock.test.ts tests/publish-public.test.ts tests/publish-route.test.ts tests/publish-service.test.ts`
-Expected: PASS. `publish-public` no cambia: sus casos miran campos sueltos, no la forma entera. `publish-route` usa una base de prueba sin horario ni paquetes: ahí `clases` y `paquetes` salen vacíos.
+Expected: PASS. `publish-public` no cambia: sus casos miran campos sueltos, no la forma entera. `publish-route` usa una base de prueba sin horario ni paquetes: ahí `clases` y `paquetes` salen vacíos, y `textos`, los de arranque.
 
 - [ ] **Paso 9: La batería, tsc, lint y commit**
 
@@ -3390,7 +3609,7 @@ Expected: PASS. `publish-public` no cambia: sus casos miran campos sueltos, no l
 P test
 P exec tsc --noEmit; P lint
 git add src/lib/publish src/lib/system-state.ts src/lib/booking/clock.ts tests/publish-web-venta.test.ts tests/booking-clock.test.ts
-git commit -m "Panel: la web recibe al momento el horario de siempre y los paquetes a la venta, y se pide reconstruirla (también el día que empieza un cambio del horario)"
+git commit -m "Panel: la web recibe al momento el horario de siempre, los paquetes a la venta y los Términos y la Privacidad, y se pide reconstruirla (también el día que empieza un cambio del horario)"
 ```
 
 ---
@@ -3406,14 +3625,14 @@ Las acciones solo traducen: sesión → `Equipo` (o `Member`) → servicio → `
 - **La entrada** se revisa con zod (`entrada`). Paquetes y textos usan los esquemas que exportan sus servicios, que traen sus propios mensajes; políticas e ícono, uno de forma aquí. Cada servicio revisa su permiso.
 - **El choque** («Alguien cambió esto mientras lo veías.») llega con `code: 'conflict'` y lo de ahora en `actual`.
 
-**La web se reconstruye desde aquí** (decisión 9, función de la tarea 6). Cada guardado de un paquete y el `guardarHorarioAction` de la rama 1 pasan su resultado por `conLaWeb`. Si salió bien, `conLaWeb` deja `pedirReconstruccion` para **después de responder** (`after` de `next/server`, que en una Server Function corre al terminar la respuesta). La pantalla no espera a GitHub, y un fallo no deshace lo guardado: `pedirReconstruccion` nunca lanza y deja pendiente lo que no salió.
+**La web se reconstruye desde aquí** (decisión 9, función de la tarea 6). Cada guardado de un paquete, el `guardarHorarioAction` de la rama 1 y `guardarTextoAction` pasan su resultado por `conLaWeb`; el de textos con una condición (`toca`): solo si se escribió algo (`cambio`) y el documento sale en la web (Términos o Privacidad, «Solo corregí algo» o «Es un cambio de fondo»; el permiso de salud no). Si salió bien (y `toca` da true), `conLaWeb` deja `pedirReconstruccion` para **después de responder** (`after` de `next/server`, que en una Server Function corre al terminar la respuesta). La pantalla no espera a GitHub, y un fallo no deshace lo guardado: `pedirReconstruccion` nunca lanza y deja pendiente lo que no salió.
 
 «Regresar a lo de su puesto» y su «Deshacer» van donde viven hoy las de Usuarios, en `src/app/panel/usuarios/actions.ts`, con `runAction` como `setPermissionAction`. Su choque trae `actual` sin tocar nada más: desde la rama 1, `toActionError` lo pasa, y `runAction` la usa.
 
 **Files:**
 - Modify: `src/app/panel/ajustes/actions.ts` (creado en la rama 1, tarea 15):
   - suma `paquetesAction`, `crearPaqueteAction`, `cambiarPaqueteAction`, `ponerALaVentaAction`, `politicasAction`, `cambiarReglaAction`, `textosAction`, `guardarTextoAction`, `iconoAction`, `guardarIconoAction` y `conLaWeb`;
-  - `guardarHorarioAction` pasa por `conLaWeb`.
+  - `guardarHorarioAction` pasa por `conLaWeb`; `guardarTextoAction`, también, con su condición.
 - Modify: `src/app/panel/usuarios/actions.ts` (suma `regresarAPuestoAction`, `restaurarPermisosAction`)
 - Test: `tests/panel-ajustes-venta-acciones.test.ts` (nuevo)
 
@@ -3430,6 +3649,7 @@ import { packageType } from '@/db/schema';
 import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { seedContent } from '@/lib/content/seed';
 import type { PaqueteAjuste } from '@/lib/equipo/paquetes';
+import type { TextoAjuste } from '@/lib/equipo/textos';
 import { loadMember, type Member } from '@/lib/member';
 import { getUserPermissions, syncCatalog } from '@/lib/permissions/service';
 import type { Publisher } from '@/lib/publish/providers';
@@ -3568,6 +3788,59 @@ describe('paquetes desde el panel', () => {
     expect(await paquetesAction()).toMatchObject({ ok: false, message: SIN_PERMISO });
     expect(await politicasAction()).toMatchObject({ ok: false, message: SIN_PERMISO });
   });
+
+  it('cambiar la vigencia trae dónde los Términos dicen la de antes', async () => {
+    publicador();
+    await entra(await makeMember(db, { role: 'duena' }));
+    expect(await cambiarPaqueteAction(cambio(await paquete('12 clases'), { vigenciaDias: 60 }))).toMatchObject({
+      ok: true, data: { enTextos: [{ documento: 'terminos', seccion: 'Paquetes', dice: 'de 30 días' }] },
+    });
+  });
+});
+
+describe('textos legales desde el panel', () => {
+  type ConSecciones = Extract<TextoAjuste, { documento: 'terminos' | 'privacidad' }>;
+  /** El documento como lo lee la hoja. */
+  async function documento(d: TextoAjuste['documento']): Promise<TextoAjuste> {
+    const r = await textosAction();
+    if (!r.ok) throw new Error(r.message);
+    return r.data.documentos.find((x) => x.documento === d)!;
+  }
+  const conSecciones = async (d: 'terminos' | 'privacidad') => (await documento(d)) as ConSecciones;
+
+  it('guardar Términos o Privacidad pide reconstruir la web, de las dos formas; el permiso de salud y guardar lo mismo, no', async () => {
+    const pedidas = publicador();
+    await entra(await makeMember(db, { role: 'duena' }));
+
+    const terminos = await conSecciones('terminos');
+    const corregido = await guardarTextoAction({
+      documento: 'terminos', tipo: 'correccion', marca: terminos.marca, contenido: { intro: `${terminos.intro} Corregido.`, secciones: terminos.secciones },
+    });
+    expect(corregido).toMatchObject({ ok: true, data: { cambio: true } });
+    expect(pedidas).toEqual([]); // después de responder
+    await despues();
+    expect(pedidas).toEqual([1]);
+
+    const privacidad = await conSecciones('privacidad');
+    expect(
+      await guardarTextoAction({ documento: 'privacidad', tipo: 'fondo', marca: privacidad.marca, contenido: { intro: `${privacidad.intro} Nuevo.`, secciones: privacidad.secciones } }),
+    ).toMatchObject({ ok: true, data: { cambio: true } });
+    await despues();
+    expect(pedidas).toEqual([1, 1]);
+
+    // El mismo texto otra vez, como corrección: no se escribe nada y la web no se toca.
+    const igual = await conSecciones('terminos');
+    expect(
+      await guardarTextoAction({ documento: 'terminos', tipo: 'correccion', marca: igual.marca, contenido: { intro: igual.intro, secciones: igual.secciones } }),
+    ).toMatchObject({ ok: true, data: { cambio: false } });
+    // El permiso de salud no sale en la web.
+    const salud = await documento('permisoSalud');
+    expect(
+      await guardarTextoAction({ documento: 'permisoSalud', tipo: 'correccion', marca: salud.marca, contenido: { texto: 'Acepto que LÜMA guarde mis datos de salud para cuidar mi clase.' } }),
+    ).toMatchObject({ ok: true, data: { cambio: true } });
+    expect(state.despues).toHaveLength(0);
+    expect(pedidas).toEqual([1, 1]);
+  });
 });
 
 describe('choques, «Ver como» y datos que no son de fiar', () => {
@@ -3685,8 +3958,8 @@ y al final del archivo:
 ```ts
 /*
  * Ajustes de venta (plan de la 2b, rama 2): paquetes, políticas, textos legales e ícono. Paquetes y textos validan con el
- * esquema de su servicio (trae sus mensajes); aquí, políticas e ícono, solo la forma. Lo que sale en la web (paquetes y
- * el horario de siempre) pide reconstruirla después de responder (`conLaWeb`).
+ * esquema de su servicio (trae sus mensajes); aquí, políticas e ícono, solo la forma. Lo que sale en la web (paquetes, el
+ * horario de siempre, Términos y Privacidad) pide reconstruirla después de responder (`conLaWeb`).
  */
 
 const marcaVista = texto.min(1).max(200);
@@ -3704,11 +3977,12 @@ const textoSchema = z.object({ documento: z.enum(DOCUMENTOS), tipo: z.enum(['cor
 const iconoSchema = z.object({ icono: z.enum(ICONOS_APP), marca: marcaVista });
 
 /**
- * Lo que sale en la web (paquetes, el horario de siempre): si se guardó, después de responder se pide reconstruirla
- * (decisión 9). `pedirReconstruccion` nunca lanza; lo que no salga queda pendiente y lo vuelve a pedir el reloj.
+ * Lo que sale en la web (paquetes, el horario de siempre, Términos y Privacidad): si se guardó, después de responder se
+ * pide reconstruirla (decisión 9). `toca`, si viene, dice si lo guardado sale en la web (un texto: solo si cambió y no es
+ * el permiso de salud). `pedirReconstruccion` nunca lanza; lo que no salga queda pendiente y lo vuelve a pedir el reloj.
  */
-const conLaWeb = <T>(r: ActionResult<T>) => {
-  if (r.ok) after(() => pedirReconstruccion(db, new Date()));
+const conLaWeb = <T>(r: ActionResult<T>, toca: (data: T) => boolean = () => true) => {
+  if (r.ok && toca(r.data)) after(() => pedirReconstruccion(db, new Date()));
   return r;
 };
 
@@ -3737,9 +4011,15 @@ export async function cambiarReglaAction(input: unknown) {
 export async function textosAction() {
   return runEquipoRead(async (e) => leerTextos(db, e));
 }
-/** `tipo`: «Solo corregí algo» (`correccion`) o «Es un cambio de fondo» (`fondo`, con aviso en la campana). */
+/**
+ * `tipo`: «Solo corregí algo» (`correccion`) o «Es un cambio de fondo» (`fondo`, con aviso en la campana). Si cambió
+ * Términos o Privacidad (de las dos formas), la web se reconstruye; el permiso de salud no sale en ella.
+ */
 export async function guardarTextoAction(input: unknown) {
-  return refrescar(await runEquipoAction(async (e) => guardarTexto(db, e, entrada(textoSchema, input) as Parameters<typeof guardarTexto>[2], new Date())));
+  return conLaWeb(
+    refrescar(await runEquipoAction(async (e) => guardarTexto(db, e, entrada(textoSchema, input) as Parameters<typeof guardarTexto>[2], new Date()))),
+    (t) => t.cambio && t.texto.documento !== 'permisoSalud',
+  );
 }
 
 export async function iconoAction() {
@@ -3802,7 +4082,7 @@ Run: `P test tests/panel-ajustes-venta-acciones.test.ts tests/write-guard.test.t
 Expected: PASS. Si la rama 1 tiene su propia prueba de las acciones de Ajustes (tarea 15), también se corre: `guardarHorarioAction` responde igual que antes.
 
 Run: `grep -c "conLaWeb(" src/app/panel/ajustes/actions.ts`
-Expected: 4. Son los tres de paquetes más `guardarHorarioAction`; la definición no cuenta porque no lleva `(` pegado al nombre.
+Expected: 5. Son los tres de paquetes, `guardarHorarioAction` y `guardarTextoAction`; la definición no cuenta porque no lleva `(` pegado al nombre.
 
 - [ ] **Paso 7: La batería, tsc, lint y commit**
 
@@ -3810,7 +4090,7 @@ Expected: 4. Son los tres de paquetes más `guardarHorarioAction`; la definició
 P test
 P exec tsc --noEmit; P lint
 git add src/app/panel/ajustes/actions.ts src/app/panel/usuarios/actions.ts tests/panel-ajustes-venta-acciones.test.ts
-git commit -m "Panel: acciones de paquetes, políticas, textos, ícono y «Regresar a lo de su puesto»; guardar un paquete o el horario pide reconstruir la web después de responder"
+git commit -m "Panel: acciones de paquetes, políticas, textos, ícono y «Regresar a lo de su puesto»; guardar un paquete, el horario, los Términos o la Privacidad pide reconstruir la web después de responder"
 ```
 
 ---
@@ -3832,6 +4112,7 @@ Con esta tarea:
 - **«Horarios»** dice las horas de clase (`clases`), juntando los días seguidos que tienen las mismas horas.
 - **Respaldo:** si el sistema no los manda (uno anterior, o la copia de hoy) o no hay ninguno, queda lo de hoy.
 - **Lo demás no cambia:** los mismos componentes, clases de CSS y lugares. La pastilla de días («Lun – Sáb») y «Clases de 50 min.» siguen saliendo del horario de atención y de `classInfo`.
+- **Términos y Privacidad** van en la tarea 8b, en esta misma rama y worktree. Aquí solo se suman a las capturas (paso 2), para que las de «antes» se tomen antes de tocar nada; esta tarea no las cambia y su comparación debe decir que no cambiaron.
 
 **Se para y se le enseña al usuario** (decisión 10) antes del commit, porque cambian textos:
 
@@ -3873,22 +4154,24 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 
-// Capturas de Clases para comparar antes y después de un cambio. Solo con CAPTURAS=<etiqueta>: guarda
-// test-results/capturas/<etiqueta>-<ancho>.png y el alto de cada parte de la página en <etiqueta>-<ancho>.json.
-// `node scripts/comparar-capturas.mjs antes despues` dice qué cambió de tamaño.
+// Capturas de Clases, Términos y Privacidad para comparar antes y después de un cambio. Solo con CAPTURAS=<etiqueta>:
+// guarda test-results/capturas/<etiqueta>-<página>-<ancho>.png y, en el .json del mismo nombre, el alto de cada parte
+// de la página, el de cada sección con título y el texto que se lee. `node scripts/comparar-capturas.mjs antes despues`
+// dice qué cambió de tamaño y qué texto cambió.
 const etiqueta = process.env.CAPTURAS;
+const PAGINAS = ['clases', 'terminos', 'privacidad'];
 const ANCHOS = [1920, 1440, 1024, 390];
 const carpeta = resolve('test-results/capturas');
 
-test.skip(!etiqueta, 'Solo con CAPTURAS=antes o CAPTURAS=despues');
+test.skip(!etiqueta, 'Solo con CAPTURAS=<etiqueta> (antes, despues o textos)');
 
-for (const ancho of ANCHOS) {
-  test(`Clases a ${ancho}`, async ({ page }) => {
+for (const pagina of PAGINAS) {
+  for (const ancho of ANCHOS) test(`${pagina} a ${ancho}`, async ({ page }) => {
     mkdirSync(carpeta, { recursive: true });
     // Con movimiento reducido las secciones que aparecen al bajar ya están visibles en la captura completa.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: ancho, height: 900 });
-    await page.goto('/clases');
+    await page.goto(`/${pagina}`);
     // Bajar toda la página para que carguen las fotos diferidas, y volver arriba.
     await page.evaluate(async () => {
       for (let y = 0; y < document.body.scrollHeight; y += 400) {
@@ -3898,17 +4181,21 @@ for (const ancho of ANCHOS) {
       window.scrollTo(0, 0);
     });
     await page.waitForLoadState('networkidle');
-    await page.screenshot({ path: resolve(carpeta, `${etiqueta}-${ancho}.png`), fullPage: true });
+    await page.screenshot({ path: resolve(carpeta, `${etiqueta}-${pagina}-${ancho}.png`), fullPage: true });
     const medidas = await page.evaluate(() => {
       const alto = (el: Element) => Math.round(el.getBoundingClientRect().height);
-      const out: Record<string, number | number[]> = { pagina: document.documentElement.scrollHeight };
+      const out: Record<string, number | number[] | string> = { pagina: document.documentElement.scrollHeight };
       document.querySelectorAll('body > header, main > *, body > footer').forEach((el, i) => {
         out[el.id || `${el.tagName.toLowerCase()}-${i}`] = alto(el);
       });
       out.tarjetas = [...document.querySelectorAll('.pricing-card')].map(alto);
+      // Cada sección con título (en Términos y Privacidad, la de `PolicySection`: el título y su contenido).
+      out.secciones = [...document.querySelectorAll('main h2')].map((h) => alto(h.parentElement?.parentElement ?? h));
+      // Lo que se lee, para ver si cambió algún texto (no cuenta como medida).
+      out.texto = (document.querySelector('main') as HTMLElement | null)?.innerText ?? '';
       return out;
     });
-    writeFileSync(resolve(carpeta, `${etiqueta}-${ancho}.json`), `${JSON.stringify(medidas, null, 2)}\n`);
+    writeFileSync(resolve(carpeta, `${etiqueta}-${pagina}-${ancho}.json`), `${JSON.stringify(medidas, null, 2)}\n`);
     expect(medidas.pagina).toBeGreaterThan(0);
   });
 }
@@ -3916,7 +4203,8 @@ for (const ancho of ANCHOS) {
 
 ```js
 // scripts/comparar-capturas.mjs
-// Compara las medidas de dos juegos de capturas (tests/capturas.e2e.ts): qué cambió de alto, por ancho.
+// Compara dos juegos de capturas (tests/capturas.e2e.ts): qué cambió de alto, por página y ancho, y qué renglones de
+// texto cambiaron (por página, a 1440).
 // Uso: node scripts/comparar-capturas.mjs antes despues
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -3927,18 +4215,36 @@ if (!a || !b) {
   process.exit(2);
 }
 const carpeta = resolve('test-results/capturas');
+const leer = (etiqueta, pagina, ancho) => JSON.parse(readFileSync(resolve(carpeta, `${etiqueta}-${pagina}-${ancho}.json`), 'utf-8'));
+const renglones = (texto) => String(texto ?? '').split('\n').map((r) => r.trim()).filter(Boolean);
 let cambios = 0;
-for (const ancho of [1920, 1440, 1024, 390]) {
-  const x = JSON.parse(readFileSync(resolve(carpeta, `${a}-${ancho}.json`), 'utf-8'));
-  const y = JSON.parse(readFileSync(resolve(carpeta, `${b}-${ancho}.json`), 'utf-8'));
-  for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) {
-    if (JSON.stringify(x[k]) !== JSON.stringify(y[k])) {
-      cambios++;
-      console.log(`${ancho} px · ${k}: ${JSON.stringify(x[k])} → ${JSON.stringify(y[k])}`);
+let textos = 0;
+for (const pagina of ['clases', 'terminos', 'privacidad']) {
+  for (const ancho of [1920, 1440, 1024, 390]) {
+    const x = leer(a, pagina, ancho);
+    const y = leer(b, pagina, ancho);
+    for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) {
+      if (k === 'texto') continue;
+      if (JSON.stringify(x[k]) !== JSON.stringify(y[k])) {
+        cambios++;
+        console.log(`${pagina} · ${ancho} px · ${k}: ${JSON.stringify(x[k])} → ${JSON.stringify(y[k])}`);
+      }
+    }
+    if (ancho !== 1440) continue;
+    const antes = renglones(x.texto);
+    const despues = renglones(y.texto);
+    for (const r of antes.filter((r) => !despues.includes(r))) {
+      textos++;
+      console.log(`${pagina} · texto · antes: ${r}`);
+    }
+    for (const r of despues.filter((r) => !antes.includes(r))) {
+      textos++;
+      console.log(`${pagina} · texto · después: ${r}`);
     }
   }
 }
 console.log(cambios === 0 ? 'Nada cambió de tamaño.' : `${cambios} medidas cambiaron.`);
+console.log(textos === 0 ? 'Ningún texto cambió.' : `${textos} renglones de texto cambiaron.`);
 ```
 
 `test-results/` ya está en `.gitignore`: las capturas no van al repo.
@@ -3955,7 +4261,7 @@ $env:CAPTURAS='antes'; PW exec playwright test tests/capturas.e2e.ts
 Remove-Item Env:CAPTURAS
 ```
 
-Expected: 4 pasan; en `test-results\capturas` quedan `antes-1920.png` … `antes-390.png` y sus `.json`.
+Expected: 12 pasan (Clases, Términos y Privacidad, a cuatro anchos); en `test-results\capturas` quedan `antes-clases-1920.png` … `antes-privacidad-390.png` y sus `.json`.
 
 - [ ] **Paso 4: Escribir las pruebas que fallan**
 
@@ -4433,7 +4739,7 @@ PW exec node scripts/comparar-capturas.mjs antes despues
 
 (`comparar-capturas.mjs` lee `test-results\capturas` de la carpeta donde corre; con `PW exec` corre en el worktree.)
 
-Solo pueden cambiar `nuestra-clase` (los renglones de «Horarios»), `precios` y `tarjetas` (el renglón de la muestra), y con eso `pagina`. Si cambia de alto cualquier otra parte (`header`, la miga, el inicio de Clases, las preguntas, `footer`), algo más se movió: se busca y se corrige antes de seguir.
+Solo pueden cambiar, en `clases`, `nuestra-clase` (los renglones de «Horarios»), `precios` y `tarjetas` (el renglón de la muestra), y con eso `pagina`; y en el texto de `clases`, los renglones de «Horarios», el de la muestra y los nombres. En `terminos` y `privacidad`, **nada** (ni medida ni texto): esta tarea no las toca. Si cambia de alto cualquier otra parte (`header`, la miga, el inicio de Clases, las preguntas, `footer`), algo más se movió: se busca y se corrige antes de seguir.
 
 **Con otro número de paquetes** (revisión P3-M5): `Precios.astro` es una cuadrícula de 3 por 2 y con el panel pueden quedar 3, 4, 5 o 7 tarjetas. Se toman también las capturas de `precios` a los cuatro anchos con 3 paquetes (los de `scripts/probar-otro-sistema.mjs`) y con 7 (sumar uno a la venta en el sistema local del paso 3 desde `crearPaquete` o con un `insert` en `package_type`, y quitarlo al terminar). Ninguna tarjeta debe quedar cortada, encimada ni sola a lo ancho de un renglón sin que se vea a propósito (CLAUDE.md: todo se adapta a su ancho). Si alguna queda mal, se le enseña al usuario en el paso 13 con dos maneras de acomodarlas y se espera su elección.
 
@@ -4441,7 +4747,7 @@ Después, con `PW build` sin `SISTEMA_URL`, se deja `dist` como lo arma la copia
 
 - [ ] **Paso 13: Parar y enseñárselo al usuario.** Antes del commit se le enseña:
 
-- **Las capturas:** `antes-*.png` y `despues-*.png` de `C:\Users\OMARCHI\Documents\Developer\luma\.worktrees\w-horario-paquetes\test-results\capturas`, en los cuatro anchos, y lo que dijo `comparar-capturas.mjs`.
+- **Las capturas:** `antes-clases-*.png` y `despues-clases-*.png` de `C:\Users\OMARCHI\Documents\Developer\luma\.worktrees\w-horario-paquetes\test-results\capturas`, en los cuatro anchos, y lo que dijo `comparar-capturas.mjs`.
 - **Los textos que cambian:**
   - **«Horarios»:** de «Lunes a Sábado · Mañana: 6:00 – 11:00 AM · Tarde: 5:00 – 10:00 PM» (horario de atención) a «Lunes a jueves · Mañana: 8:00, 9:00 y 10:00 AM · Tarde: 6:00, 7:00 y 8:00 PM», «Viernes · … · Tarde: 6:00 y 7:00 PM» y «Sábado · Mañana: 8:00, 9:00 y 10:00 AM». Son las horas de `seed-data.ts`, las que tiene el sistema.
   - **La clase muestra:** «Tu primera clase» pasa a «Tu primera clase, una sola vez» (el subtítulo del sistema). Se puede dejar como antes cambiándolo en el panel.
@@ -4454,7 +4760,7 @@ Después, con `PW build` sin `SISTEMA_URL`, se deja `dist` como lo arma la copia
 - **Las capturas con 3 y con 7 paquetes** (paso 12).
 - **Una pregunta:** el endpoint ya manda el nombre de la coach de cada turno, pero la web no lo enseña. ¿Lo quiere?
 
-Se espera su respuesta. Si pide un cambio de texto, se hace y se repite el paso 12.
+Se espera su respuesta. Si pide un cambio de texto, se hace y se repite el paso 12. (Si se prefiere una sola parada, esto se le puede enseñar junto con el paso 9 de la tarea 8b; el commit de esta tarea va antes que el de la 8b.)
 
 - [ ] **Paso 14: Commit** (en `web-horario-paquetes`, sin subir)
 
@@ -4464,7 +4770,745 @@ git -C C:\Users\OMARCHI\Documents\Developer\luma\.worktrees\w-horario-paquetes c
 git -C C:\Users\OMARCHI\Documents\Developer\luma\.worktrees\w-horario-paquetes log --format=%B -1 | Select-String -Pattern claude
 ```
 
-La última línea no debe dar nada. Se detiene el sistema local del paso 3.
+La última línea no debe dar nada. El sistema local del paso 3 se deja arriba: lo usa la tarea 8b (si se detuvo, se vuelve a levantar igual, con los mismos datos).
+
+---
+
+### Tarea 8b: La web pinta Términos y Privacidad con los textos del sistema
+
+Decisión 5 y decisión 10 («8b: A», el usuario, 2026-12-07). Hoy `src/pages/terminos.astro` y `src/pages/privacidad.astro` son páginas fijas: el texto, la fecha («31 de octubre, 2026», «5 de diciembre, 2026») y el «6 horas» van escritos a mano. Con esta tarea pintan `textos` del endpoint (tarea 6), que el estudio cambia en Ajustes › Textos legales, como Precios y «Horarios» pintan `paquetes` y `clases`. Mismo worktree y rama que la tarea 8 (`w-horario-paquetes`, `web-horario-paquetes`); `PW` y `P` como allá.
+
+**Cómo llega el texto** (el sistema, `src/lib/legal/texts.ts` y `seed.ts` de reservas): por documento, `actualizado` («2026-10-31»), `intro` y `secciones`, cada una con `titulo` y `bloques`. Un bloque es `{ tipo: 'parrafo', texto }`, `{ tipo: 'lista', titulo, items }` (`titulo` vacío si no lleva) o `{ tipo: 'contacto' }` (ahí va el contacto de «Datos del estudio»). Es **texto llano**: sin markdown ni HTML. La app de la alumna (`src/components/alumna/politicas/cuerpo.tsx`) lo pinta igual de llano y solo pone en negritas lo de antes de los dos puntos al inicio de un párrafo o de un punto (`etiquetaDe`, `src/lib/alumna/politicas.ts`: de 2 a 42 letras, sin punto antes).
+
+**Cómo se pinta, del mismo tamaño que hoy.** Un solo componente, `src/components/ui/TextoLegal.astro`, con el marcado y las clases de las dos páginas de hoy (`PolicySection` numerada, `pistachio` en Términos y `arcilla` en Privacidad; los puntos con `space-y-3` en Términos y `space-y-2` en Privacidad). Las formas propias de hoy salen de reglas fijas (`piezasDe`, `src/data/textos-legales.ts`):
+
+- **La intro**, en su caja clara, con «LÜMA Pilates» en negritas (como hoy).
+- **Un párrafo que empieza «Algo: …»** va en la caja de aviso (`bg-luma-brisa/30`), con «Algo:» arriba y el resto abajo, en chico y con la primera letra en mayúscula: hoy, «Cancelaciones sin cargo». Un párrafo sin eso, como hoy.
+- **Una lista sin título:** los puntos con su «•» en tierra; lo de antes de los dos puntos, en negritas (la regla de la app).
+- **Listas con título seguidas:** cajas claras de dos en dos (`sm:grid-cols-2`), con el título (y sus dos puntos) arriba y «✓» en cada punto: hoy, «Qué Traer a Clase». Una sola, a todo lo ancho.
+- **El contacto:** la caja de hoy («LÜMA Pilates», «Email:», «WhatsApp:», la ciudad), de `getEstudio()`.
+- **El aire:** entre una pieza y la siguiente, `mb-4` en la de arriba. Sin el plugin de tipografía (`prose` no hace nada en esta web) y con los márgenes en cero de Tailwind, da los mismos 16 px que hoy.
+- **La fecha:** «Última actualización: 31 de octubre, 2026» (`fechaLegal`, la forma de hoy).
+
+**Seguro:** todo va con `{…}` de Astro, que lo escribe escapado. Nunca `set:html` ni `innerHTML`: un «<b>» que alguien escriba en el panel se lee tal cual. La revisión de la forma (`sistema-check.mjs`) rechaza un bloque de otro `tipo`. Lo prueban `probar-otro-sistema.mjs` (manda texto con `<script>`, `&` y comillas) y `build-output.test.ts`.
+
+**Si el sistema no los manda** (uno anterior o la copia `src/data/sistema.json`): los textos de arranque, copiados del sistema en `TEXTOS_DE_RESPALDO`. **Si no contesta o los manda mal:** lo que ya hace `loadSistema` con todo lo demás (decisión 9): el build de publicación o de reconstrucción falla y la página publicada se queda como estaba; el de código usa la copia, y con ella el respaldo.
+
+**Lo que cambia a la vista** (se le enseña al usuario en el paso 9; los textos de arranque son los de las páginas de hoy, copiados el 2026-12-01 y el 2026-12-05):
+
+- **Términos:** salen en negritas «Cancelaciones con menos de 6 horas:», «No presentarse (no-show):», «Llegadas tarde de más de 10 minutos:» y «Sin contratos ni renovaciones automáticas:» (la regla de la app); la caja de «Cancelaciones sin cargo» dice «Hasta 6 horas antes del inicio de la clase.», con punto.
+- **Privacidad:** en «Tus Derechos», «Acceder», «Rectificar», «Cancelar» y «Oponerte» ya no van en negritas (el sistema guarda texto llano, sin dos puntos ahí; la app tampoco las pone).
+- Las negritas pueden mover un renglón: solo esas tres secciones (Términos 2 y 3, Privacidad 5) pueden cambiar de alto.
+
+**Files** (en el worktree de la web):
+- Modify: `src/data/sistema.ts` (tipos `BloqueLegal` y `DocumentoLegal`; `Sistema` suma `textos?`)
+- Modify: `src/data/sistema-check.mjs` (revisa `textos` si viene)
+- Create: `src/data/textos-legales.ts` (`TEXTOS_DE_RESPALDO`, `documentoDeLaWeb`, `fechaLegal`, `etiquetaDe`, `conMarca`, `piezasDe`, `Pieza`)
+- Create: `src/components/ui/TextoLegal.astro`
+- Modify: `src/pages/terminos.astro`, `src/pages/privacidad.astro`
+- Modify: `tests/build-output.test.ts` (un bloque nuevo; el contacto de las dos páginas, contra lo usado), `tests/sistema.test.ts` (casos nuevos), `scripts/probar-otro-sistema.mjs` (manda otros textos)
+- Create: `tests/textos-legales.test.ts`
+
+- [ ] **Paso 1: Escribir las pruebas que fallan**
+
+```ts
+// tests/textos-legales.test.ts
+import { describe, expect, it } from 'vitest';
+import type { DocumentoLegal } from '../src/data/sistema';
+import { TEXTOS_DE_RESPALDO, conMarca, documentoDeLaWeb, etiquetaDe, fechaLegal, piezasDe } from '../src/data/textos-legales';
+
+const doc = (intro: string): DocumentoLegal => ({ actualizado: '2026-12-09', intro, secciones: [{ titulo: 'Uno', bloques: [{ tipo: 'parrafo', texto: 'Hola.' }] }] });
+
+describe('Términos y Privacidad en la web', () => {
+  it('sin textos del sistema, los de respaldo; con ellos, los del sistema', () => {
+    expect(documentoDeLaWeb({}, 'terminos')).toBe(TEXTOS_DE_RESPALDO.terminos);
+    expect(documentoDeLaWeb({}, 'privacidad')).toBe(TEXTOS_DE_RESPALDO.privacidad);
+    const textos = { terminos: doc('T'), privacidad: doc('P') };
+    expect(documentoDeLaWeb({ textos }, 'terminos').intro).toBe('T');
+    expect(documentoDeLaWeb({ textos }, 'privacidad').intro).toBe('P');
+  });
+
+  it('el respaldo es el texto de las páginas de hoy, con su fecha', () => {
+    expect(fechaLegal(TEXTOS_DE_RESPALDO.terminos.actualizado)).toBe('31 de octubre, 2026');
+    expect(fechaLegal(TEXTOS_DE_RESPALDO.privacidad.actualizado)).toBe('5 de diciembre, 2026');
+    expect(TEXTOS_DE_RESPALDO.terminos.secciones.map((s) => s.titulo)).toEqual([
+      'Reservaciones', 'Política de Cancelación', 'Paquetes', 'Salud y Seguridad', 'Código de Conducta', 'Qué Traer a Clase', 'Fotografías y Videos', 'Modificaciones', 'Contacto',
+    ]);
+    expect(TEXTOS_DE_RESPALDO.privacidad.secciones.map((s) => s.titulo)).toEqual([
+      'Información que Recopilamos', 'Uso de la Información', 'Protección de Datos', 'Compartir Información', 'Tus Derechos', 'Cookies', 'Contacto',
+    ]);
+  });
+
+  it('la fecha como la decían las páginas', () => {
+    expect(fechaLegal('2027-01-02')).toBe('2 de enero, 2027');
+  });
+
+  it('lo de antes de los dos puntos, como en la app: de 2 a 42 letras, sin punto antes y con algo después', () => {
+    expect(etiquetaDe('Datos de contacto: nombre, correo')).toEqual({ etiqueta: 'Datos de contacto:', resto: 'nombre, correo' });
+    expect(etiquetaDe('LÜMA es un espacio seguro para todas. Esperamos que:')).toBeNull();
+    expect(etiquetaDe('Podemos recopilar los siguientes tipos de información:')).toBeNull();
+    expect(etiquetaDe('Acceder a tus datos personales')).toBeNull();
+  });
+
+  it('«LÜMA Pilates» de la intro, aparte para ir en negritas', () => {
+    expect(conMarca('Bienvenida a LÜMA Pilates. Al utilizar…')).toEqual([
+      { texto: 'Bienvenida a ', marca: false },
+      { texto: 'LÜMA Pilates', marca: true },
+      { texto: '. Al utilizar…', marca: false },
+    ]);
+    expect(conMarca('Sin la marca.')).toEqual([{ texto: 'Sin la marca.', marca: false }]);
+  });
+
+  it('las piezas de una sección: la caja de aviso, la lista con negritas, las cajas de dos en dos, el contacto; y el aire', () => {
+    const [, cancelacion, , , conducta, traer, , , contacto] = TEXTOS_DE_RESPALDO.terminos.secciones;
+    expect(piezasDe(cancelacion.bloques)).toEqual([
+      { tipo: 'aviso', etiqueta: 'Cancelaciones sin cargo:', texto: 'Hasta 6 horas antes del inicio de la clase.', ultima: false },
+      {
+        tipo: 'lista',
+        puntos: [
+          { etiqueta: 'Cancelaciones con menos de 6 horas:', texto: 'se pierde la clase del paquete' },
+          { etiqueta: 'No presentarse (no-show):', texto: 'se pierde la clase del paquete' },
+          { etiqueta: 'Llegadas tarde de más de 10 minutos:', texto: 'por seguridad, no podrás tomar la clase' },
+        ],
+        ultima: true,
+      },
+    ]);
+    expect(piezasDe(conducta.bloques).map((p) => [p.tipo, p.ultima])).toEqual([['parrafo', false], ['lista', true]]);
+    expect(piezasDe(traer.bloques)).toEqual([
+      {
+        tipo: 'cajas',
+        cajas: [
+          { titulo: 'Trae contigo:', puntos: ['Ropa cómoda y ajustada', 'Calcetines antideslizantes', 'Botella de agua', 'Toalla pequeña'].map((texto) => ({ etiqueta: null, texto })) },
+          { titulo: 'Nosotros proporcionamos:', puntos: ['Equipo Reformer', 'Props (pelotas, bandas)', 'Calcetines (en venta)', 'Agua purificada'].map((texto) => ({ etiqueta: null, texto })) },
+        ],
+        ultima: true,
+      },
+    ]);
+    expect(piezasDe(contacto.bloques)).toEqual([
+      { tipo: 'parrafo', texto: '¿Tienes preguntas sobre estos términos? Estamos aquí para ayudarte:', ultima: false },
+      { tipo: 'contacto', ultima: true },
+    ]);
+    // Una lista con título sola, a todo lo ancho (una caja); una con «:» en el título no lleva otros.
+    expect(piezasDe([{ tipo: 'lista', titulo: 'Trae:', items: ['Agua'] }])).toEqual([
+      { tipo: 'cajas', cajas: [{ titulo: 'Trae:', puntos: [{ etiqueta: null, texto: 'Agua' }] }], ultima: true },
+    ]);
+  });
+
+  it('lo que llega es texto: nada se vuelve HTML aquí (Astro lo escapa al escribirlo)', () => {
+    const [p] = piezasDe([{ tipo: 'parrafo', texto: '<script>alert(1)</script> & "comillas"' }]);
+    expect(p).toEqual({ tipo: 'parrafo', texto: '<script>alert(1)</script> & "comillas"', ultima: true });
+  });
+});
+```
+
+Al final de `tests/sistema.test.ts`:
+
+```ts
+describe('Términos y Privacidad del sistema', () => {
+  const doc = {
+    actualizado: '2026-12-09',
+    intro: 'Hola.',
+    secciones: [{ titulo: 'Uno', bloques: [{ tipo: 'parrafo', texto: 'Texto.' }, { tipo: 'lista', titulo: '', items: ['a'] }, { tipo: 'contacto' }] }],
+  };
+  const textos = { terminos: doc, privacidad: doc };
+  const conBloque = (b: unknown) => ({ ...textos, privacidad: { ...doc, secciones: [{ titulo: 'Uno', bloques: [b] }] } });
+
+  it('son opcionales; bien formados pasan', () => {
+    expect(sistemaError(copia)).toBeNull();
+    expect(sistemaError({ ...copia, textos })).toBeNull();
+  });
+
+  it('dice qué campo viene mal', () => {
+    expect(sistemaError({ ...copia, textos: [] })).toBe('textos');
+    expect(sistemaError({ ...copia, textos: { terminos: doc } })).toBe('textos.privacidad');
+    expect(sistemaError({ ...copia, textos: { ...textos, terminos: { ...doc, actualizado: '9 dic' } } })).toBe('textos.terminos.actualizado');
+    expect(sistemaError({ ...copia, textos: { ...textos, terminos: { ...doc, intro: ' ' } } })).toBe('textos.terminos.intro');
+    expect(sistemaError({ ...copia, textos: { ...textos, terminos: { ...doc, secciones: [] } } })).toBe('textos.terminos.secciones');
+    expect(sistemaError({ ...copia, textos: { ...textos, terminos: { ...doc, secciones: [{ titulo: '', bloques: doc.secciones[0].bloques }] } } })).toBe(
+      'textos.terminos.secciones[0].titulo',
+    );
+    expect(sistemaError({ ...copia, textos: conBloque({ tipo: 'parrafo', texto: ' ' }) })).toBe('textos.privacidad.secciones[0].bloques[0].texto');
+    expect(sistemaError({ ...copia, textos: conBloque({ tipo: 'lista', titulo: 3, items: ['a'] }) })).toBe('textos.privacidad.secciones[0].bloques[0].titulo');
+    expect(sistemaError({ ...copia, textos: conBloque({ tipo: 'lista', titulo: '', items: [] }) })).toBe('textos.privacidad.secciones[0].bloques[0].items');
+    // Un bloque de otro tipo (como HTML) no pasa.
+    expect(sistemaError({ ...copia, textos: conBloque({ tipo: 'html', texto: '<b>x</b>' }) })).toBe('textos.privacidad.secciones[0].bloques[0].tipo');
+  });
+});
+```
+
+- [ ] **Paso 2: Correrlas y ver que fallan**
+
+Run: `PW exec vitest run tests/textos-legales.test.ts tests/sistema.test.ts`
+Expected: FAIL: no existe `src/data/textos-legales.ts`; en `sistema.test.ts`, «dice qué campo viene mal» falla porque hoy `textos` no se revisa.
+
+- [ ] **Paso 3: Los tipos y la revisión.** En `src/data/sistema.ts`, antes de `export type Sistema` (junto a `Clase` y `Paquete` de la tarea 8):
+
+```ts
+/** Un bloque de una sección de Términos o Privacidad, como lo guarda el sistema: texto llano, sin HTML. */
+export type BloqueLegal =
+  | { tipo: 'parrafo'; texto: string }
+  | { tipo: 'lista'; titulo: string; items: string[] }
+  | { tipo: 'contacto' };
+/** Términos o Privacidad. `actualizado`: «2026-10-31». */
+export type DocumentoLegal = {
+  actualizado: string;
+  intro: string;
+  secciones: { titulo: string; bloques: BloqueLegal[] }[];
+};
+```
+
+y al final de `Sistema`, después de `paquetes?: Paquete[];`:
+
+```ts
+  /** Términos y Privacidad, leídos al momento. Un sistema anterior no los manda: la web usa los de respaldo. */
+  textos?: { terminos: DocumentoLegal; privacidad: DocumentoLegal };
+```
+
+En `src/data/sistema-check.mjs`, antes de `export function sistemaError(v, r = {})`:
+
+```js
+/**
+ * Términos o Privacidad: la fecha, la intro y las secciones con párrafos, listas y el contacto. Solo texto: un bloque de
+ * otro tipo no pasa.
+ * @param {unknown} d
+ * @param {string} at
+ * @returns {string | null}
+ */
+function documentoLegalError(d, at) {
+  if (!isObj(d)) return at;
+  if (!isStr(d.actualizado) || !/^\d{4}-\d{2}-\d{2}$/.test(d.actualizado)) return `${at}.actualizado`;
+  if (!isStr(d.intro) || !d.intro.trim()) return `${at}.intro`;
+  if (!Array.isArray(d.secciones) || d.secciones.length === 0) return `${at}.secciones`;
+  for (let i = 0; i < d.secciones.length; i++) {
+    const s = d.secciones[i];
+    const sat = `${at}.secciones[${i}]`;
+    if (!isObj(s)) return sat;
+    if (!isStr(s.titulo) || !s.titulo.trim()) return `${sat}.titulo`;
+    if (!Array.isArray(s.bloques) || s.bloques.length === 0) return `${sat}.bloques`;
+    for (let j = 0; j < s.bloques.length; j++) {
+      const b = s.bloques[j];
+      const bat = `${sat}.bloques[${j}]`;
+      if (!isObj(b)) return bat;
+      if (b.tipo === 'parrafo') {
+        if (!isStr(b.texto) || !b.texto.trim()) return `${bat}.texto`;
+      } else if (b.tipo === 'lista') {
+        if (!isStr(b.titulo)) return `${bat}.titulo`;
+        if (!Array.isArray(b.items) || b.items.length === 0 || !b.items.every((x) => isStr(x) && x.trim() !== '')) return `${bat}.items`;
+      } else if (b.tipo !== 'contacto') {
+        return `${bat}.tipo`;
+      }
+    }
+  }
+  return null;
+}
+```
+
+y en `sistemaError`, junto a lo de `clases` y `paquetes` de la tarea 8 (antes del `return null;` final):
+
+```js
+  // Términos y Privacidad: opcionales (un sistema anterior no los manda; la web usa los de respaldo).
+  if (v.textos !== undefined) {
+    if (!isObj(v.textos)) return 'textos';
+    for (const d of ['terminos', 'privacidad']) {
+      const bad = documentoLegalError(v.textos[d], `textos.${d}`);
+      if (bad) return bad;
+    }
+  }
+```
+
+- [ ] **Paso 4: `src/data/textos-legales.ts`**
+
+Los textos de respaldo son los de arranque del sistema (`LEGAL_TEXTS_START` de `luma\.worktrees\r-panel-ajustes\src\lib\legal\seed.ts`, sin `version` ni `permisoSalud`), que son los de las páginas de hoy. Al copiarlos, comparar renglón por renglón con las dos páginas de hoy (`git -C … show main:src/pages/terminos.astro`): la única diferencia esperada es la caja de «Cancelaciones sin cargo» (con punto) y las negritas de arriba.
+
+```ts
+// src/data/textos-legales.ts
+// Términos y Privacidad: el texto sale del sistema (Ajustes › Textos legales); si no lo manda, el de respaldo. Es texto
+// llano (párrafos, listas con título o sin él y el lugar del contacto): las páginas lo escriben con Astro, que lo
+// escapa. Nunca set:html.
+import type { BloqueLegal, DocumentoLegal, Sistema } from './sistema';
+
+type Documento = 'terminos' | 'privacidad';
+
+const lista = (items: string[], titulo = ''): BloqueLegal => ({ tipo: 'lista', titulo, items });
+const parrafo = (texto: string): BloqueLegal => ({ tipo: 'parrafo', texto });
+const contacto: BloqueLegal = { tipo: 'contacto' };
+
+/** Los de arranque del sistema (src/lib/legal/seed.ts de reservas), que son los de las páginas de antes. */
+export const TEXTOS_DE_RESPALDO: Record<Documento, DocumentoLegal> = {
+  terminos: {
+    actualizado: '2026-10-31',
+    intro:
+      'Bienvenida a LÜMA Pilates. Al utilizar nuestros servicios, aceptas estos términos y condiciones. Te invitamos a leerlos cuidadosamente antes de reservar tu primera clase.',
+    secciones: [
+      {
+        titulo: 'Reservaciones',
+        bloques: [
+          lista([
+            'Las reservaciones se realizan a través de nuestra plataforma en línea o por WhatsApp',
+            'Te recomendamos reservar con al menos 24 horas de anticipación',
+            'Los espacios son limitados y se asignan por orden de reservación',
+            'Por favor llega 10 minutos antes de tu clase para prepararte',
+          ]),
+        ],
+      },
+      {
+        titulo: 'Política de Cancelación',
+        bloques: [
+          parrafo('Cancelaciones sin cargo: hasta 6 horas antes del inicio de la clase.'),
+          lista([
+            'Cancelaciones con menos de 6 horas: se pierde la clase del paquete',
+            'No presentarse (no-show): se pierde la clase del paquete',
+            'Llegadas tarde de más de 10 minutos: por seguridad, no podrás tomar la clase',
+          ]),
+        ],
+      },
+      {
+        titulo: 'Paquetes',
+        bloques: [
+          lista([
+            'Los paquetes de 8 clases, 12 clases e Ilimitado tienen una vigencia de 30 días; el de 16 clases, de 45 días, a partir de la compra',
+            'Las clases no utilizadas no son reembolsables ni transferibles',
+            'Sin contratos ni renovaciones automáticas: compras un paquete nuevo solo cuando tú quieras',
+          ]),
+        ],
+      },
+      {
+        titulo: 'Salud y Seguridad',
+        bloques: [
+          lista([
+            'Antes de tu primera clase, completa nuestro cuestionario de salud',
+            'Informa a tu instructora sobre lesiones, embarazo o condiciones médicas',
+            'Consulta a tu médico antes de comenzar cualquier programa de ejercicio',
+            'LÜMA Pilates no se hace responsable por lesiones derivadas de no seguir las instrucciones',
+          ]),
+        ],
+      },
+      {
+        titulo: 'Código de Conducta',
+        bloques: [
+          parrafo('LÜMA es un espacio seguro para todas. Esperamos que:'),
+          lista(['Trates con respeto a instructoras y compañeras', 'Silencies tu celular durante las clases', 'Cuides el equipo del estudio', 'Mantengas una higiene personal adecuada']),
+        ],
+      },
+      {
+        titulo: 'Qué Traer a Clase',
+        bloques: [
+          lista(['Ropa cómoda y ajustada', 'Calcetines antideslizantes', 'Botella de agua', 'Toalla pequeña'], 'Trae contigo'),
+          lista(['Equipo Reformer', 'Props (pelotas, bandas)', 'Calcetines (en venta)', 'Agua purificada'], 'Nosotros proporcionamos'),
+        ],
+      },
+      {
+        titulo: 'Fotografías y Videos',
+        bloques: [
+          parrafo(
+            'Ocasionalmente tomamos fotografías o videos para nuestras redes sociales y materiales promocionales. Si prefieres no aparecer, por favor avísanos antes de la clase. Nunca publicaremos tu imagen sin tu consentimiento.',
+          ),
+        ],
+      },
+      {
+        titulo: 'Modificaciones',
+        bloques: [
+          parrafo(
+            'Nos reservamos el derecho de modificar estos términos en cualquier momento. Los cambios serán publicados en esta página y, si son significativos, te notificaremos por correo electrónico.',
+          ),
+        ],
+      },
+      { titulo: 'Contacto', bloques: [parrafo('¿Tienes preguntas sobre estos términos? Estamos aquí para ayudarte:'), contacto] },
+    ],
+  },
+  privacidad: {
+    actualizado: '2026-12-05',
+    intro:
+      'En LÜMA Pilates, respetamos tu privacidad y nos comprometemos a proteger tus datos personales. Esta política describe cómo recopilamos, usamos y protegemos tu información cuando visitas nuestro sitio web o utilizas nuestros servicios.',
+    secciones: [
+      {
+        titulo: 'Información que Recopilamos',
+        bloques: [
+          parrafo('Podemos recopilar los siguientes tipos de información:'),
+          lista([
+            'Datos de contacto: nombre, correo electrónico, número de teléfono',
+            'Información de reservas: clases reservadas, historial de asistencia',
+            'Datos de salud: información relevante para tu práctica de Pilates (solo con tu consentimiento)',
+            'Datos técnicos: dirección IP, tipo de navegador, páginas visitadas',
+          ]),
+        ],
+      },
+      {
+        titulo: 'Uso de la Información',
+        bloques: [
+          parrafo('Utilizamos tu información para:'),
+          lista([
+            'Gestionar tus reservas y membresías',
+            'Enviarte confirmaciones y recordatorios de clases',
+            'Personalizar tu experiencia en el estudio',
+            'Enviarte información sobre promociones y eventos (solo si lo autorizas)',
+            'Mejorar nuestros servicios y sitio web',
+          ]),
+        ],
+      },
+      {
+        titulo: 'Protección de Datos',
+        bloques: [
+          parrafo(
+            'Implementamos medidas de seguridad técnicas y organizativas para proteger tus datos personales contra acceso no autorizado, pérdida o alteración. Nuestro sitio web utiliza encriptación SSL para proteger la transmisión de datos.',
+          ),
+          parrafo(
+            'Si borras tus datos de salud, los quitamos de la app al momento y en el estudio ya nadie los ve. Pueden quedarse un tiempo en las copias de seguridad de nuestra base de datos, hasta que esas copias se renuevan solas.',
+          ),
+        ],
+      },
+      {
+        titulo: 'Compartir Información',
+        bloques: [
+          parrafo(
+            'No vendemos ni compartimos tu información personal con terceros, excepto cuando sea necesario para proporcionar nuestros servicios (por ejemplo, procesadores de pago) o cuando la ley lo requiera. Todos nuestros proveedores de servicios están obligados a mantener la confidencialidad de tus datos.',
+          ),
+        ],
+      },
+      {
+        titulo: 'Tus Derechos',
+        bloques: [
+          parrafo('De acuerdo con la Ley Federal de Protección de Datos Personales en Posesión de los Particulares (LFPDPPP), tienes derecho a:'),
+          lista([
+            'Acceder a tus datos personales',
+            'Rectificar datos inexactos o incompletos',
+            'Cancelar tus datos cuando ya no sean necesarios',
+            'Oponerte al tratamiento de tus datos para fines específicos',
+          ]),
+        ],
+      },
+      {
+        titulo: 'Cookies',
+        bloques: [
+          parrafo(
+            'Nuestro sitio web utiliza cookies para mejorar tu experiencia de navegación. Puedes configurar tu navegador para rechazar cookies, aunque esto puede afectar algunas funcionalidades del sitio.',
+          ),
+        ],
+      },
+      { titulo: 'Contacto', bloques: [parrafo('Para ejercer tus derechos ARCO o si tienes preguntas sobre esta política, contáctanos:'), contacto] },
+    ],
+  },
+};
+
+/** El documento que pinta la página: el del sistema o, si no lo manda, el de respaldo. */
+export function documentoDeLaWeb(s: Pick<Sistema, 'textos'>, documento: Documento): DocumentoLegal {
+  return s.textos?.[documento] ?? TEXTOS_DE_RESPALDO[documento];
+}
+
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** «2026-10-31» → «31 de octubre, 2026», como lo decían las páginas. */
+export function fechaLegal(dia: string): string {
+  const [a, m, d] = dia.split('-').map(Number);
+  return `${d} de ${MESES[m - 1]}, ${a}`;
+}
+
+/**
+ * Las palabras antes de los dos puntos, que van en negritas: la regla de la app (`etiquetaDe`,
+ * src/lib/alumna/politicas.ts de reservas): al inicio, de 2 a 42 letras, sin punto antes y con algo después.
+ */
+const ETIQUETA = /^([^:.]{2,42}):\s(.+)$/;
+
+export function etiquetaDe(texto: string): { etiqueta: string; resto: string } | null {
+  const m = ETIQUETA.exec(texto);
+  return m ? { etiqueta: `${m[1]}:`, resto: m[2] } : null;
+}
+
+/** La intro, partida para poner «LÜMA Pilates» en negritas, como estaban las páginas. */
+export function conMarca(texto: string): { texto: string; marca: boolean }[] {
+  return texto
+    .split(/(LÜMA Pilates)/)
+    .filter((t) => t !== '')
+    .map((t) => ({ texto: t, marca: t === 'LÜMA Pilates' }));
+}
+
+/** Un punto de una lista; `etiqueta` (con sus dos puntos) va en negritas. */
+export type Punto = { etiqueta: string | null; texto: string };
+type Forma =
+  | { tipo: 'aviso'; etiqueta: string; texto: string }
+  | { tipo: 'parrafo'; texto: string }
+  | { tipo: 'lista'; puntos: Punto[] }
+  | { tipo: 'cajas'; cajas: { titulo: string; puntos: Punto[] }[] }
+  | { tipo: 'contacto' };
+/** Lo que pinta `TextoLegal.astro` en una sección. `ultima`: la última no lleva aire abajo. */
+export type Pieza = Forma & { ultima: boolean };
+
+const punto = (t: string): Punto => {
+  const e = etiquetaDe(t);
+  return e ? { etiqueta: e.etiqueta, texto: e.resto } : { etiqueta: null, texto: t };
+};
+const conDosPuntos = (t: string) => (t.endsWith(':') ? t : `${t}:`);
+const conMayuscula = (t: string) => t.charAt(0).toLocaleUpperCase('es-MX') + t.slice(1);
+
+/**
+ * Los bloques de una sección, como se pintan (las formas que tenían las páginas fijas):
+ * - un párrafo «Algo: …» va en la caja de aviso (hoy, «Cancelaciones sin cargo»); otro párrafo, como párrafo;
+ * - una lista sin título, con sus puntos (lo de antes de los dos puntos, en negritas);
+ * - las listas con título seguidas, en cajas de dos en dos (hoy, «Qué Traer a Clase»);
+ * - el contacto, en su caja.
+ */
+export function piezasDe(bloques: BloqueLegal[]): Pieza[] {
+  const formas: Forma[] = [];
+  for (const b of bloques) {
+    if (b.tipo === 'parrafo') {
+      const e = etiquetaDe(b.texto);
+      formas.push(e ? { tipo: 'aviso', etiqueta: e.etiqueta, texto: conMayuscula(e.resto) } : { tipo: 'parrafo', texto: b.texto });
+    } else if (b.tipo === 'lista' && b.titulo.trim() !== '') {
+      const caja = { titulo: conDosPuntos(b.titulo.trim()), puntos: b.items.map(punto) };
+      const antes = formas[formas.length - 1];
+      if (antes?.tipo === 'cajas') antes.cajas.push(caja);
+      else formas.push({ tipo: 'cajas', cajas: [caja] });
+    } else if (b.tipo === 'lista') {
+      formas.push({ tipo: 'lista', puntos: b.items.map(punto) });
+    } else {
+      formas.push({ tipo: 'contacto' });
+    }
+  }
+  return formas.map((f, i) => ({ ...f, ultima: i === formas.length - 1 }));
+}
+```
+
+- [ ] **Paso 5: El componente y las dos páginas**
+
+```astro
+---
+// src/components/ui/TextoLegal.astro
+// El cuerpo de Términos y Privacidad: la intro y las secciones del texto del sistema (o el de respaldo), con el marcado y
+// las clases que tenían las páginas fijas. Todo va con {…}: Astro lo escapa; nunca set:html.
+import { getEstudio } from '../../data/estudio';
+import type { DocumentoLegal } from '../../data/sistema';
+import { conMarca, piezasDe } from '../../data/textos-legales';
+import PolicySection from './PolicySection.astro';
+
+interface Props {
+  documento: 'terminos' | 'privacidad';
+  doc: DocumentoLegal;
+}
+
+const { documento, doc } = Astro.props;
+const estudio = await getEstudio();
+// Como estaban: el color del número de cada sección y el aire entre los puntos.
+const acento = documento === 'terminos' ? 'pistachio' : 'arcilla';
+const puntos = documento === 'terminos' ? 'space-y-3 text-charcoal-70' : 'space-y-2 text-charcoal-70';
+---
+
+<!-- Intro -->
+<div class="reveal delay-300 bg-luma-luz rounded-2xl p-6 md:p-8 mb-12">
+  <p class="text-luma-charcoal leading-relaxed m-0">
+    {conMarca(doc.intro).map((p) => (p.marca ? <strong>{p.texto}</strong> : p.texto))}
+  </p>
+</div>
+
+{doc.secciones.map((s, i) => (
+  <PolicySection number={i + 1} title={s.titulo} accentColor={acento}>
+    {piezasDe(s.bloques).map((p) => {
+      const aire = p.ultima ? '' : 'mb-4';
+      if (p.tipo === 'aviso')
+        return (
+          <div class:list={['bg-luma-brisa/30 rounded-xl p-5', aire]}>
+            <p class="text-luma-charcoal font-medium mb-2">{p.etiqueta}</p>
+            <p class="text-charcoal-70 text-sm">{p.texto}</p>
+          </div>
+        );
+      if (p.tipo === 'parrafo') return <p class:list={['text-charcoal-70 leading-relaxed', aire]}>{p.texto}</p>;
+      if (p.tipo === 'lista')
+        return (
+          <ul class:list={[puntos, aire]}>
+            {p.puntos.map((x) => (
+              <li class="flex items-start gap-2">
+                <span class="text-luma-tierra mt-1">•</span>
+                <span>{x.etiqueta && <strong class="text-luma-charcoal">{x.etiqueta}</strong>}{x.etiqueta && ' '}{x.texto}</span>
+              </li>
+            ))}
+          </ul>
+        );
+      if (p.tipo === 'cajas')
+        return (
+          <div class:list={[p.cajas.length > 1 && 'grid sm:grid-cols-2 gap-4', aire]}>
+            {p.cajas.map((c) => (
+              <div class="bg-luma-luz rounded-xl p-5">
+                <p class="text-luma-charcoal font-medium mb-2">{c.titulo}</p>
+                <ul class="space-y-1 text-charcoal-70 text-sm">
+                  {c.puntos.map((x) => (
+                    <li>✓ {x.etiqueta && <strong class="text-luma-charcoal">{x.etiqueta}</strong>}{x.etiqueta && ' '}{x.texto}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        );
+      return (
+        <div class:list={['bg-luma-luz rounded-xl p-5', aire]}>
+          <p class="text-luma-charcoal mb-1"><strong>LÜMA Pilates</strong></p>
+          {estudio.email && <p class="text-charcoal-70 text-sm mb-1">Email: {estudio.email}</p>}
+          <p class="text-charcoal-70 text-sm mb-1">WhatsApp: {estudio.whatsappDisplay}</p>
+          <p class="text-charcoal-70 text-sm">{estudio.cityLine}</p>
+        </div>
+      );
+    })}
+  </PolicySection>
+))}
+```
+
+En `src/pages/terminos.astro`, el frontmatter queda:
+
+```astro
+---
+import Footer from '../components/Footer.astro';
+import Header from '../components/Header.astro';
+import Layout from '../layouts/Layout.astro';
+import Breadcrumb from '../components/ui/Breadcrumb.astro';
+import Icon from '../components/ui/Icon.astro';
+import TextoLegal from '../components/ui/TextoLegal.astro';
+import { getSistema } from '../data/sistema';
+import { documentoDeLaWeb, fechaLegal } from '../data/textos-legales';
+
+// El texto sale del sistema (Ajustes › Textos legales); si no lo manda, el de respaldo (src/data/textos-legales.ts).
+const doc = documentoDeLaWeb(await getSistema(), 'terminos');
+const lastUpdated = fechaLegal(doc.actualizado);
+
+const breadcrumbs = [
+  { name: 'Inicio', url: '/' },
+  { name: 'Términos', url: '/terminos' }
+];
+---
+```
+
+y dentro de `<div class="prose prose-lg">`, todo lo que va de `<!-- Intro -->` al cierre de la sección 9 (Contacto) se cambia por:
+
+```astro
+          <TextoLegal documento="terminos" doc={doc} />
+```
+
+`src/pages/privacidad.astro`, igual: el mismo frontmatter con `'privacidad'` y su miga (`{ name: 'Privacidad', url: '/privacidad' }`), y `<TextoLegal documento="privacidad" doc={doc} />` en lugar de la intro y las siete secciones. En las dos, lo demás no cambia: `Layout` con su título y descripción, `Header`, la miga, el hero (ícono, título y «Última actualización: {lastUpdated}»), `<div class="prose prose-lg">` (se queda aunque no haga nada, para no mover el marcado), «Volver al inicio» y `Footer`. Ya no se importan `PolicySection` ni `getEstudio` en las páginas: los usa el componente.
+
+- [ ] **Paso 6: Las pruebas del build.** En `tests/build-output.test.ts`, sumar `import { documentoDeLaWeb, fechaLegal, piezasDe } from '../src/data/textos-legales';` y, después de `const horario = usado.estudio.horario.renglones;`:
+
+```ts
+// Términos y Privacidad dicen el contacto donde su texto (del sistema o el de respaldo) trae el bloque de contacto.
+const LEGALES_CON_CONTACTO = (['privacidad', 'terminos'] as const)
+  .filter((d) => documentoDeLaWeb(usado, d).secciones.some((s) => s.bloques.some((b) => b.tipo === 'contacto')))
+  .map((d) => `${d}/index.html`);
+```
+
+En «la dirección sale por partes, la misma que se lee en Contacto» y en «Privacidad y Términos dicen el WhatsApp, no el teléfono», `for (const file of ['privacidad/index.html', 'terminos/index.html'])` pasa a `for (const file of LEGALES_CON_CONTACTO)`. Y un bloque nuevo, al final:
+
+```ts
+describe('Términos y Privacidad', () => {
+  test.each(['terminos', 'privacidad'] as const)('%s dice el texto del sistema (o el de respaldo), todo como texto', (documento) => {
+    const html = readPage(`${documento}/index.html`);
+    const leido = sinEtiquetas(html);
+    const doc = documentoDeLaWeb(usado, documento);
+    expect(showsText(leido, `Última actualización: ${fechaLegal(doc.actualizado)}`)).toBe(true);
+    expect(showsText(leido, doc.intro), doc.intro).toBe(true);
+    for (const s of doc.secciones) {
+      expect(showsText(html, s.titulo), s.titulo).toBe(true);
+      for (const p of piezasDe(s.bloques)) {
+        const textos =
+          p.tipo === 'aviso' ? [p.etiqueta, p.texto]
+          : p.tipo === 'parrafo' ? [p.texto]
+          : p.tipo === 'lista' ? p.puntos.map((x) => (x.etiqueta ? `${x.etiqueta} ${x.texto}` : x.texto))
+          : p.tipo === 'cajas' ? p.cajas.flatMap((c) => [c.titulo, ...c.puntos.map((x) => (x.etiqueta ? `${x.etiqueta} ${x.texto}` : x.texto))])
+          : [];
+        for (const t of textos) expect(showsText(leido, t), t).toBe(true);
+      }
+    }
+    // Lo que el sistema manda con «<» sale escrito, nunca como HTML.
+    const todo = [doc.intro, ...doc.secciones.flatMap((s) => [s.titulo, ...s.bloques.flatMap((b) => (b.tipo === 'parrafo' ? [b.texto] : b.tipo === 'lista' ? [b.titulo, ...b.items] : []))])];
+    for (const t of todo.filter((x) => x.includes('<'))) expect(html).not.toContain(t);
+    // El permiso de salud no es de la web.
+    expect(html).not.toContain('datos de salud para cuidar mi clase');
+  });
+});
+```
+
+En `scripts/probar-otro-sistema.mjs`, dentro de `datos`, después de `paquetes: […],` (tarea 8):
+
+```js
+  // Otros Términos y Privacidad: otras secciones, un aviso, cajas, negritas y texto con < > & " que debe salir escrito.
+  textos: {
+    terminos: {
+      actualizado: '2026-12-09',
+      intro: 'Bienvenida a LÜMA Pilates & compañía. Lee esto <b>antes</b> de reservar.',
+      secciones: [
+        {
+          titulo: 'Si cancelas',
+          bloques: [
+            { tipo: 'parrafo', texto: 'Cancelaciones sin cargo: hasta 8 horas antes de la clase.' },
+            { tipo: 'lista', titulo: '', items: ['Con menos de 8 horas: se pierde la clase', 'Sin "excepciones" <script>alert(1)</script>'] },
+          ],
+        },
+        {
+          titulo: 'Qué traer',
+          bloques: [
+            { tipo: 'lista', titulo: 'Trae', items: ['Calcetas'] },
+            { tipo: 'lista', titulo: 'Te damos:', items: ['Agua & toalla'] },
+          ],
+        },
+        { titulo: 'Contacto', bloques: [{ tipo: 'parrafo', texto: 'Escríbenos:' }, { tipo: 'contacto' }] },
+      ],
+    },
+    privacidad: {
+      actualizado: '2027-01-02',
+      intro: 'En LÜMA Pilates cuidamos tus datos.',
+      secciones: [{ titulo: 'Tus datos', bloques: [{ tipo: 'parrafo', texto: 'Solo los usamos para tus clases.' }] }],
+    },
+  },
+```
+
+(La Privacidad de prueba no trae contacto: así se prueba `LEGALES_CON_CONTACTO`.) En el comentario de arriba del archivo, sumar «otros Términos y Privacidad» a la lista de lo distinto.
+
+- [ ] **Paso 7: Correr las pruebas**
+
+Run: `PW exec vitest run tests/textos-legales.test.ts tests/sistema.test.ts`
+Expected: PASS.
+
+Run: `PW test` (build con la copia, que no trae textos, así que salen los de respaldo; todas las pruebas; y `probar-otro-sistema`, que sí los trae)
+Expected: PASS, y al final «Las pruebas pasan con otros datos del sistema.».
+
+Run: `PW lint; PW exec astro check`
+Expected: sin errores.
+
+Run: `Select-String -Path C:\Users\OMARCHI\Documents\Developer\luma\.worktrees\w-horario-paquetes\src\components\ui\TextoLegal.astro,C:\Users\OMARCHI\Documents\Developer\luma\.worktrees\w-horario-paquetes\src\pages\terminos.astro,C:\Users\OMARCHI\Documents\Developer\luma\.worktrees\w-horario-paquetes\src\pages\privacidad.astro -Pattern 'set:html|innerHTML'`
+Expected: nada.
+
+- [ ] **Paso 8: Las capturas y la comparación** (con el sistema local de la tarea 8, paso 3, arriba)
+
+```powershell
+$env:SISTEMA_URL='http://localhost:3107'; PW build
+$env:CAPTURAS='textos'; PW exec playwright test tests/capturas.e2e.ts
+Remove-Item Env:CAPTURAS; Remove-Item Env:SISTEMA_URL
+PW exec node scripts/comparar-capturas.mjs despues textos
+```
+
+Se compara contra `despues` (las de la tarea 8): así solo sale lo de esta tarea. Lo que se espera:
+
+- **`clases`:** nada (ni medida ni texto).
+- **Texto:** en `terminos`, un renglón: «Hasta 6 horas antes del inicio de la clase» pasa a «Hasta 6 horas antes del inicio de la clase.». En `privacidad`, nada. Las negritas no cambian el texto.
+- **Medidas:** como mucho, `secciones` en la 2 y la 3 de Términos y la 5 de Privacidad (y con ellas la parte de `main` que las tiene y `pagina`), y solo donde una negrita movió un renglón. Cualquier otra medida, o cualquier otro texto, es que algo más cambió: se busca y se corrige antes de seguir.
+
+Si el sistema local tuviera otros textos que los de arranque (alguien los cambió desde el panel), sale en «Texto»: se le enseña al usuario tal cual.
+
+Después, `PW build` sin `SISTEMA_URL`, como en la tarea 8. Se detiene el sistema local.
+
+- [ ] **Paso 9: Parar y enseñárselo al usuario.** Antes del commit:
+
+- **Las capturas:** `despues-terminos-*.png` y `textos-terminos-*.png`, y lo mismo de `privacidad`, en los cuatro anchos, y lo que dijo `comparar-capturas.mjs`.
+- **Lo que cambia a la vista** (la lista de arriba): las negritas nuevas en Términos, las que se van en «Tus Derechos» de Privacidad y el punto de la caja de «Cancelaciones sin cargo». Si prefiere otra cosa (por ejemplo, sin negritas en los puntos de la web), se cambia `piezasDe` y se repite el paso 8.
+- **Los textos del sistema de verdad:** las capturas usan los del sistema local, que son los de arranque. La fila de producción (`textosLegales`) se sembró con `scripts/reservas-cargar.ts` y la carga no pisa lo que ya hay (`onConflictDoNothing`): si se sembró antes del 2026-12-05, su Privacidad **no trae** el párrafo de las copias de seguridad que hoy sí dice la web, y la web lo perdería al reconstruirse. Antes de unir esta rama a `main` (fuera de este plan y con el OK del usuario), alguien abre `/cuenta/politicas?ver=privacidad` de la app de verdad (abre sin cuenta y lee la misma fila) y la compara con la página de hoy; si falta algo, se corrige en Ajustes › Textos legales («Solo corregí algo») antes de reconstruir la web. No se corre ningún script contra producción.
+- **Lo que sigue fijo:** los títulos de las páginas («Términos y Condiciones», «Política de Privacidad»), su descripción para buscadores y su ícono; la app los llama «Términos y condiciones» y «Aviso de privacidad».
+
+Se espera su respuesta.
+
+- [ ] **Paso 10: Commit** (en `web-horario-paquetes`, sin subir)
+
+```powershell
+git -C C:\Users\OMARCHI\Documents\Developer\luma\.worktrees\w-horario-paquetes add src tests scripts
+git -C C:\Users\OMARCHI\Documents\Developer\luma\.worktrees\w-horario-paquetes commit -m "Términos y Privacidad salen del sistema (con los textos de arranque si no los manda), escritos como texto y del mismo tamaño que antes"
+git -C C:\Users\OMARCHI\Documents\Developer\luma\.worktrees\w-horario-paquetes log --format=%B -1 | Select-String -Pattern claude
+```
+
+La última línea no debe dar nada.
 
 ---
 
@@ -4472,11 +5516,12 @@ La última línea no debe dar nada. Se detiene el sistema local del paso 3.
 
 ### Tarea 9: Postgres real y cierre
 
-Lo que se encima en Ajustes de venta, con Postgres de verdad (`startRealPostgres` y `overlapTools`, como `tests/pg/panel-alumnas.pg.test.ts`). Son cuatro casos:
+Lo que se encima en Ajustes de venta, con Postgres de verdad (`startRealPostgres` y `overlapTools`, como `tests/pg/panel-alumnas.pg.test.ts`). Son cinco casos:
 
 - **Dos cambios al mismo paquete con la misma marca:** el candado `luma:paquetes` los forma. El segundo ve la marca nueva y choca (`conflict`) con lo nuevo en `actual`.
 - **Recomendado en dos paquetes a la vez:** los dos guardan, porque cada uno trae su marca, y queda **uno solo** recomendado.
 - **Vender mientras cambia el precio**, en carrera libre, cuatro vueltas que alternan quién sale primero y qué precio vio la pantalla. La venta guarda **el precio que vio**, igual a su total y a lo pagado, o se rechaza con `PRECIO_CAMBIO` sin dejar nada.
+- **Vender mientras cambian las clases** (revisión P3-I1, paso 4b de la tarea 1, aprobado por el usuario el 2026-12-07), igual: la alumna recibe las clases que enseñó la hoja (`vio`) o se rechaza con `PAQUETE_CAMBIO` sin dejar nada.
 - **Dos cambios de fondo de textos a la vez:**
   - con la misma marca: uno guarda y el otro choca;
   - Términos y Privacidad juntos: los dos guardan con la misma versión (el día de Cancún).
@@ -4492,7 +5537,7 @@ Después el cierre:
 **Files:**
 - Test: `tests/pg/panel-ajustes-venta.pg.test.ts` (nuevo)
 - Modify: `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`:
-  - sección 2: «El reloj» y una subsección nueva, «La web lee el horario y los paquetes»;
+  - sección 2: «El reloj» y una subsección nueva, «La web lee el horario, los paquetes y los textos legales»;
   - sección 3: el renglón de los textos legales que hoy es el 197;
   - sección 4: Políticas;
   - sección 5: Paquetes;
@@ -4619,7 +5664,7 @@ describe('paquetes', () => {
     }
   });
 
-  // Revisión P3-I1 (solo si el usuario dio el OK al paso 4b de la tarea 1): mismo precio, otras clases.
+  // Revisión P3-I1 (paso 4b de la tarea 1, aprobado por el usuario el 2026-12-07): mismo precio, otras clases.
   it('vender mientras cambian las clases: con «vio», la alumna recibe las clases que enseñó la hoja o no se guarda nada', async () => {
     for (let i = 0; i < 4; i++) {
       const p = await paquete('3 clases');
@@ -4710,15 +5755,15 @@ N. **La web** (servidor de ajustes, 2026-12-07): el día en que empieza un cambi
 2. **Sección 2, al final** (antes de «## 3. Datos»), una subsección nueva:
 
 ```markdown
-### La web lee el horario y los paquetes (2026-12-07)
+### La web lee el horario, los paquetes y los textos legales (2026-12-07)
 
-`/api/public/site` trae, además de lo publicado, `clases` (el horario de siempre vigente hoy, por día y turno: horas, duración y la coach si su ficha sale en la página) y `paquetes` (los que se venden, en el orden de Ajustes). Esos dos se leen **al momento**, fuera de la foto de la publicación: salen en la web al guardarlos, sin «Publicar»; lo demás sigue esperando a «Publicar». Al guardar un paquete o un turno del horario se pide a GitHub reconstruir la web con la publicación vigente (sin crear otra); si falla, lo guardado se queda y el reloj lo vuelve a pedir. Con una publicación en curso no se pide (le quitaría su turno en GitHub): queda pendiente. La web (rama `web-horario-paquetes`) pinta Precios y «Horarios» con eso; si el sistema no los manda, usa lo suyo (`content.ts` y el horario de atención). `SITE_FORMAT` sigue en 1: la web ignora los campos que no conoce.
+`/api/public/site` trae, además de lo publicado, `clases` (el horario de siempre vigente hoy, por día y turno: horas, duración y la coach si su ficha sale en la página), `paquetes` (los que se venden, en el orden de Ajustes) y `textos` (Términos y Privacidad como los guarda Ajustes › Textos legales, en texto llano; sin el permiso de salud). Esos tres se leen **al momento**, fuera de la foto de la publicación: salen en la web al guardarlos, sin «Publicar»; lo demás sigue esperando a «Publicar». Al guardar un paquete, un turno del horario o un texto de Términos o Privacidad («Solo corregí algo» o «Es un cambio de fondo») se pide a GitHub reconstruir la web con la publicación vigente (sin crear otra); si falla, lo guardado se queda y el reloj lo vuelve a pedir. Con una publicación en curso no se pide (le quitaría su turno en GitHub): queda pendiente. La web (rama `web-horario-paquetes`) pinta Precios, «Horarios», Términos y Privacidad con eso, siempre como texto (nunca como HTML); si el sistema no los manda, usa lo suyo (`content.ts`, el horario de atención y los textos de arranque). Si no contesta al armar una publicación o una reconstrucción, el build falla y la página publicada se queda como estaba. `SITE_FORMAT` sigue en 1: la web ignora los campos que no conoce.
 ```
 
 3. **Sección 3, el renglón que hoy es el 197** («Cuando cambia el texto de Términos…») queda:
 
 ```markdown
-- Cuando cambia el texto de Términos, de Privacidad o del permiso de salud, **no se le vuelve a pedir** a quien ya lo aceptó: conserva la versión que aceptó (decidido por el usuario el 2026-12-01). Desde el panel (Ajustes › Textos, 2026-12-07) Gerencia elige «Solo corregí algo» (cambia el texto y su fecha, no la versión, sin aviso) o «Es un cambio de fondo» (sube la versión al día de hoy: Términos y Privacidad comparten la suya, el permiso de salud tiene la propia). Con un cambio de fondo, a cada alumna que ya lo había aceptado le llega «textos_cambiaron» **solo en la campana**, sin correo ni push, con liga al texto, una vez por documento y versión. **No tiene que aceptar nada** (regla 9 de la spec del panel). Si después guarda Tu salud, el permiso queda con la versión vigente.
+- Cuando cambia el texto de Términos, de Privacidad o del permiso de salud, **no se le vuelve a pedir** a quien ya lo aceptó: conserva la versión que aceptó (decidido por el usuario el 2026-12-01). Desde el panel (Ajustes › Textos, 2026-12-07) Gerencia elige «Solo corregí algo» (cambia el texto y su fecha, no la versión, sin aviso) o «Es un cambio de fondo» (sube la versión al día de hoy: Términos y Privacidad comparten la suya, el permiso de salud tiene la propia). Con un cambio de fondo, a cada alumna que ya lo había aceptado le llega «textos_cambiaron» **solo en la campana**, sin correo ni push, con liga al texto, una vez por documento y versión. **No tiene que aceptar nada** (regla 9 de la spec del panel). Si después guarda Tu salud, el permiso queda con la versión vigente. Términos y Privacidad salen también en la web: guardarlos, de las dos formas, la reconstruye.
 ```
 
 4. **Sección 4, al final** (antes de «## 5. Pantallas»):
@@ -4730,7 +5775,7 @@ N. **La web** (servidor de ajustes, 2026-12-07): el día en que empieza un cambi
 5. **Sección 5, al final de «### Paquetes»** (antes de «### Avisos y cuenta»):
 
 ```markdown
-**Desde el panel (Ajustes › Paquetes, 2026-12-07).** Gerencia crea, cambia (nombre, renglón de apoyo, precio de $1 a $99,999 en pesos enteros, clases, vigencia, recomendado, lugar en la lista) y deja de vender o vuelve a vender; nada se borra. Un paquete a $0 no existe: se da como cortesía. Uno solo es el recomendado. La clase muestra es fija: se cambia su precio, nombre, vigencia y si se vende, no cuál es (la «una vez por alumna» se revisa por tipo). Lo ya comprado no cambia; quien estaba cobrando con el precio de antes recibe «El precio de ese paquete cambió». Lo que deja de venderse sale de Paquetes, de recepción y de la web. Recepción los ve sin cambiarlos.
+**Desde el panel (Ajustes › Paquetes, 2026-12-07).** Gerencia crea, cambia (nombre, renglón de apoyo, precio de $1 a $99,999 en pesos enteros, clases, vigencia, recomendado, lugar en la lista) y deja de vender o vuelve a vender; nada se borra. Un paquete a $0 no existe: se da como cortesía. Uno solo es el recomendado, y nunca la clase muestra (cualquier otro sí). La clase muestra es fija: se cambia su precio, nombre, vigencia y si se vende, no cuál es (la «una vez por alumna» se revisa por tipo). Lo ya comprado no cambia; quien estaba cobrando con el precio de antes recibe «El precio de ese paquete cambió», y si cambiaron las clases o la vigencia que enseñaba su hoja, «Ese paquete cambió». Si se cambia la vigencia y los Términos dicen la de antes («vigencia de 30 días»), la respuesta lo avisa con un botón a esa sección; el texto no cambia solo. Lo que deja de venderse sale de Paquetes, de recepción y de la web. Recepción los ve sin cambiarlos.
 ```
 
 6. **Sección 6, el renglón del manifiesto** (hoy el 537). Si la tarea 4 ya lo cambió con lo que comprobó en la documentación, se deja. Si no, queda así, con lo que la tarea 4 haya comprobado sobre quien ya la instaló:
@@ -4752,7 +5797,8 @@ N. **La web** (servidor de ajustes, 2026-12-07): el día en que empieza un cambi
 - **Acuity y los precios:** mientras se venda por Acuity, el precio, las clases o la vigencia cambiados en el panel cambian la web y la app, pero no el carrito de Acuity de 8 y 12 clases. ¿Quién lo cambia allá? (hasta el 3, que cobra en la app).
 - **Si dejan de vender todos los paquetes:** la web enseña los de antes (los de su código). ¿O prefieren que Precios no salga? (hoy: los de antes).
 - **La coach de cada turno en la web:** el sistema ya la manda; ¿la web la enseña junto a las horas? (hoy: no).
-- **La clase muestra:** en el panel se cambia su precio, nombre, vigencia y si se vende, pero no cuál paquete es la muestra (decidido en el plan, 2026-12-07).
+- **La clase muestra:** en el panel se cambia su precio, nombre, vigencia y si se vende, pero no cuál paquete es la muestra, y nunca es la recomendada (confirmado por el usuario el 2026-12-07).
+- **Términos y Privacidad en la web:** salen del panel, en texto llano; lo de antes de los dos puntos de un punto va en negritas, como en la app. ¿Así? (hoy: sí; antes algunas palabras iban en negritas a mano).
 - **Cambio de fondo en los textos:** ¿avisar también por correo? (decidido por el usuario el 2026-12-07: solo en la campana; no tienen que aceptar nada).
 - **El ícono para quien ya instaló la app:** en iPhone no cambia hasta que la vuelva a agregar. ¿Se le avisa de alguna forma? (hoy: no).
 - **La pestaña del navegador:** con cualquier ícono elegido, la pestaña de la app abierta en el navegador sigue con la Ü en tierra (la comparten la app y el panel). ¿Así? (hoy: sí; revisión P3-M8).
@@ -4781,7 +5827,7 @@ git commit -m "Panel: lo de Ajustes de venta que se encima, con Postgres real; l
 git log --format=%B reservas-2..HEAD | grep -ci claude
 ```
 
-La última línea da 0. No se une ni se sube sin el OK del usuario. La rama de la web (`web-horario-paquetes`, tarea 8) se queda en su worktree, también sin subir.
+La última línea da 0. No se une ni se sube sin el OK del usuario. La rama de la web (`web-horario-paquetes`, tareas 8 y 8b) se queda en su worktree, también sin subir; antes de unirla, la revisión de los textos de producción del paso 9 de la tarea 8b.
 
 ---
 
