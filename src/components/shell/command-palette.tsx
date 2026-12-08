@@ -7,15 +7,14 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { searchPeopleAction } from '@/app/panel/buscar/actions';
 import { Spinner } from '@/components/publish/spinner';
-import { DESKTOP_MQ } from '@/lib/breakpoints';
+import { DESKTOP_MQ, isDesktop } from '@/lib/breakpoints';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { groupItems, matchItems, type SearchItem } from '@/lib/search';
 import { cn } from '@/lib/utils';
 import { NAV_ICONS } from './nav-icons';
 import { NAV_ITEMS, searchSections, searchesPeople } from './nav-items';
 
-/** El buscador es de computadora (desde 1024 px, como el menú lateral): en el teléfono no se abre (ni con el atajo) y se cierra si la ventana se achica. */
-const isDesktop = () => window.matchMedia(DESKTOP_MQ).matches;
+// El buscador es de computadora (desde 1024 px, como el menú lateral): en el teléfono no se abre (ni con el atajo) y se cierra si la ventana se achica.
 
 const noop = () => () => {};
 /** En Mac el atajo es ⌘ K. En el servidor se pinta "Ctrl K" y se corrige al hidratar. */
