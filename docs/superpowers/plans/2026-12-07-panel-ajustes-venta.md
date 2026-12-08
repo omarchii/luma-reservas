@@ -45,6 +45,7 @@
 9. **La web** (decidido por el usuario el 2026-12-07: los dos lados): `/api/public/site` suma `clases` (el horario de siempre vigente hoy: por día y turno, horas y nombre de la coach) y `paquetes` (los que están a la venta, en su orden, con lo que la web enseña). Estos dos **se leen al momento**, fuera de la foto de la publicación: así salen al guardar sin pasar por «Publicar», y lo demás sigue esperando a «Publicar». Al guardar un paquete o un turno del horario se pide la reconstrucción a GitHub con la publicación vigente (`Publisher.dispatch`), sin crear publicación nueva; si falla, se guarda igual y se anota (como hoy). El reloj pide una reconstrucción el día en que empieza un cambio del horario guardado antes (clave nueva de `system_state`). Estudio conserva solo el horario de atención.
    - **La piden las acciones, no los servicios:** `conLaWeb` (en `src/app/panel/ajustes/actions.ts`) deja `pedirReconstruccion` para después de responder (`after` de `next/server`) cuando el guardado salió bien. La usan las 3 acciones que guardan paquetes y el `guardarHorarioAction` de la rama 1. La pantalla no espera a GitHub y un fallo no deshace lo guardado.
    - **Tarea 6:** `src/lib/publish/al-momento.ts` (`clasesDeLaWeb`, `paquetesDeLaWeb`) y `src/lib/publish/reconstruir.ts` (`pedirReconstruccion`, `reconstruirWebSiToca`); claves `web.horario_revisado` y `web.reconstruir_pendiente` en `StateKey`; un paso `web` en el reloj (`web: 0` en los `toEqual` de `tests/booking-clock.test.ts`); `publicSiteFor` con `now` opcional. Clases y paquetes van fuera de la foto de la publicación (`SITE_FORMAT` 1). Si hay una publicación «publicando», no se reconstruye: queda pendiente y el reloj lo vuelve a intentar cada 5 minutos.
+   - **Riesgos aceptados** (revisión P3-M1 y P3-M2): sin un candado común con «Publicar», en una ventana de uno o dos segundos una reconstrucción puede reemplazar en la fila de GitHub a una publicación que esperaba turno; esa sale fallida y se vuelve a publicar, sin perder nada. Si GitHub falla siempre (token vencido), el reintento cada 5 minutos no tiene fin y solo deja un `console.error`; el panel no lo enseña. Si el usuario prefiere cerrarlos: un candado de aviso `luma:publicacion.github` en `pedirReconstruccion` y en `startPublication`, y anotar el error una vez por hora.
 10. **El repo de la web** (tarea 8): en su propia rama (`web-horario-paquetes`), sin subir; la web toma horario de clases y paquetes del endpoint en vez de `content.ts`. Se compara antes y después a 1920, 1440, 1024 y 390: **nada cambia de tamaño** (memoria `luma-ajustes-panel`: «¿seguro que no cambiaste nada más?»); si los datos del sistema difieren de lo que hoy dice la web (nombres, precios), se le enseña al usuario antes de seguir. Lo que sí cambia a la vista, y se le enseña antes del commit: «Horarios» enseña las horas de clase en vez del horario de atención; los planes se emparejan por clave; el subtítulo de la muestra puede cambiar.
 11. **Permisos:** leer paquetes y políticas, `ajustes.ver` o el de cambiarlos; cambiar, `paquetes.editar` y `politicas.editar`; textos e ícono, `textos.editar` (leer también). Recepción no ve botones (la pantalla); el servidor responde «sin permiso» a todo cambio.
 
@@ -84,7 +85,7 @@ Los de la rama 1 (`marcaDe`, `MIENTRAS_LO_VEIAS`, `CambioMientrasError`, `Action
 
 Ajustes › Paquetes (dibujo del bloque 3, p7 y p8; decisión 3). Gerencia crea un paquete, le cambia nombre, renglón de apoyo, precio, clases, vigencia, si es el recomendado y su lugar en la lista, y lo deja de vender o lo vuelve a vender; nada se borra. Recepción lo lee sin cambiar nada. Cada paquete trae su **marca** (rama 1, `marcaDe`): si otra persona lo cambió mientras se veía, el guardado choca con `CambioMientrasError` y trae lo nuevo en `actual`.
 
-Lo que ya compraron no cambia: `student_package` copia nombre, clases y vigencia al darlo (`grantPackageTx`) y `package_sale` guarda su precio. Si alguien estaba cobrando con el precio de antes, `venderEnTx` ya contesta `PRECIO_CAMBIO` (1c): esta tarea lo prueba, no lo toca.
+Lo que ya compraron no cambia: `student_package` copia nombre, clases y vigencia al darlo (`grantPackageTx`) y `package_sale` guarda su precio. Si alguien estaba cobrando con el precio de antes, `venderEnTx` ya contesta `PRECIO_CAMBIO` (1c). **Pero solo mira el precio** (revisión P3-I1): con esta tarea, Gerencia puede cambiar las clases o la vigencia sin tocar el precio, y una venta abierta en recepción cobraría «12 clases · 30 días» y daría 10 clases. El paso 4b hace que la venta (y la cortesía) mande también lo que enseñó, `vio: { clases, vigenciaDias }`, opcional para no romper la pantalla de la 1c, y que `venderEnTx` lo compare antes y después de `grantPackageTx`, como el precio. **Espera el OK del usuario** (toca la venta de la 1c).
 
 **Uno solo recomendado:** marcar uno le quita la marca al que la tenía, en la misma transacción y con un candado de aviso (`luma:paquetes`) para que dos personas no dejen dos. **La clase muestra es fija** (cambio a la decisión 3, ver abajo): el panel cambia su precio, nombre, vigencia y si se vende, pero no cuál paquete es la muestra, y crear nunca crea otra. Así queda una sola. **Vender o no** va en una sola función, `ponerALaVenta(db, e, { id, aLaVenta, marca }, now)`.
 
@@ -126,7 +127,7 @@ import { loadPlans, trialPrice } from '@/lib/alumna/precios';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import * as paquetes from '@/lib/equipo/paquetes';
 import { MUESTRA_UNA_CLASE, NOMBRE_REPETIDO, NO_PAQUETE, SIN_PRECIO, type LecturaPaquetes, type PaqueteAjuste } from '@/lib/equipo/paquetes';
-import { PRECIO_CAMBIO, venderPaquete } from '@/lib/equipo/ventas';
+import { PAQUETE_CAMBIO, PRECIO_CAMBIO, venderPaquete, type PaqueteAVender } from '@/lib/equipo/ventas';
 import { at, makeStudent, makeStudio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 import { makeEquipo } from './helpers/equipo';
@@ -261,6 +262,21 @@ describe('cambiar un paquete', () => {
     await expect(vender(r, bea, '12', 210000)).rejects.toThrow(PRECIO_CAMBIO);
     expect(await vender(r, bea, '12', 230000)).toMatchObject({ classes: 14, totalCents: 230000 });
     expect(await bitacora('paquete.cambiar')).toEqual(['Cambió 12 clases: el precio de $2,100 a $2,300, las clases de 12 a 14 y la vigencia de 30 a 45 días']);
+  });
+
+  it('quien vendía o regalaba lo de antes (mismas $2,100, otras clases o vigencia) recibe PAQUETE_CAMBIO; sin «vio», como en la 1c', async () => {
+    const p = de(await leerPaquetes(db, g, NOW), '12 clases');
+    await cambiarPaquete(db, g, { ...hoja(p), clases: 10 }, NOW);
+    const ana = await makeStudent(db, 'Ana');
+    const conVio = (vio: { clases: number | null; vigenciaDias: number }, pago: PaqueteAVender['pago']) =>
+      venderPaquete(db, r, { studentId: ana, ventaId: randomUUID(), typeKey: '12', vio, pago }, NOW);
+    const efectivo = { cortesia: false as const, precioVisto: 210000, pagos: [{ method: 'efectivo' as const, amountCents: 210000 }] };
+    await expect(conVio({ clases: 12, vigenciaDias: 30 }, efectivo)).rejects.toThrow(PAQUETE_CAMBIO);
+    await expect(venderPaquete(db, g, { studentId: ana, ventaId: randomUUID(), typeKey: '12', vio: { clases: 12, vigenciaDias: 30 }, pago: { cortesia: true } }, NOW)).rejects.toThrow(PAQUETE_CAMBIO);
+    expect(await db.select().from(studentPackage).where(eq(studentPackage.studentId, ana))).toEqual([]);
+    expect(await conVio({ clases: 10, vigenciaDias: 30 }, efectivo)).toMatchObject({ classes: 10, totalCents: 210000 });
+    // Sin `vio` (la pantalla de la 1c todavía no lo manda) solo cuenta el precio, como hoy.
+    expect(await vender(r, await makeStudent(db, 'Bea'), '12', 210000)).toMatchObject({ classes: 10 });
   });
 
   it('uno solo recomendado: marcar otro le quita la marca al de antes (y le cambia la marca); quitarla deja ninguno', async () => {
@@ -401,6 +417,9 @@ export const datosPaqueteSchema = z.object({
   recomendado: z.boolean({ error: REVISA }).default(false),
 });
 export const cambioPaqueteSchema = datosPaqueteSchema.extend({
+  // Al cambiar, `recomendado` es obligatorio (revisión P3-M4): sin él, el `default(false)` de crear le quitaría la marca sin
+  // que nadie lo pidiera.
+  recomendado: z.boolean({ error: REVISA }),
   id: z.guid({ error: NO_PAQUETE }),
   marca: marcaSchema,
   /** Su lugar en la lista (1 = el primero; más allá del último, al final). Sin él, se queda donde está. */
@@ -599,16 +618,49 @@ export async function ponerALaVenta(db: Db, e: Equipo, raw: z.input<typeof venta
 
 (`CambioMientrasError` y `marcaDe` son de la tarea 11 de la rama 1; aquí se usa `new CambioMientrasError(actual)`, con lo nuevo de ese paquete. `MIENTRAS_LO_VEIAS` es su mensaje.)
 
+- [ ] **Paso 4b: La venta compara también las clases y la vigencia que enseñó** (revisión P3-I1; **solo con el OK del usuario**: toca la venta de la 1c; si dice que no, se borra la prueba nueva del paso 2 y se anota el riesgo en la spec 2A, tarea 9)
+
+  - `src/lib/booking/packages.ts`: `grantPackageTx` devuelve también `validityDays: type.validityDays` (su tipo de regreso suma `validityDays: number`). Nada más cambia.
+  - `src/lib/equipo/ventas.ts`:
+
+```ts
+// Junto a PRECIO_CAMBIO:
+export const PAQUETE_CAMBIO = 'Ese paquete cambió. Revísalo antes de seguir.';
+/** Lo que la hoja enseñó del paquete (`paquetesParaVender` de la ficha ya lo trae). Opcional: la pantalla de la 1c aún no lo manda. */
+const vioSchema = z.object({ clases: z.number().int().min(1).max(200).nullable(), vigenciaDias: z.number().int().min(1).max(365) });
+export const paqueteSchema = z.object({
+  ventaId: z.guid(),
+  typeKey: z.string().min(1).max(40).refine((v) => !v.includes('\u0000')),
+  vio: vioSchema.optional(),
+  pago: pagoSchema,
+});
+```
+
+  y en `venderEnTx`, después de `if (!type || !type.visible) …` (vale para la venta y para la cortesía):
+
+```ts
+  if (input.vio && (input.vio.clases !== type.classes || input.vio.vigenciaDias !== type.validityDays)) throw new UserFacingError(PAQUETE_CAMBIO);
+```
+
+  y después de `if (pkg.priceCents !== type.priceCents) throw new UserFacingError(PRECIO_CAMBIO);`:
+
+```ts
+  // Lo mismo con las clases y la vigencia: si cambiaron entre las dos lecturas, se deshace todo (P3-I1).
+  if (pkg.classes !== type.classes || pkg.validityDays !== type.validityDays) throw new UserFacingError(PAQUETE_CAMBIO);
+```
+
+  - `grep -rn "paqueteSchema\|PaqueteAVender" src` y revisar que ninguna llamada se rompa (el campo es opcional). Las pantallas que lo manden son del plan de Alumnas (ola 3c): anotarlo en el informe de la tarea.
+
 - [ ] **Paso 5: Correr las pruebas**
 
-Run: `P test tests/equipo-paquetes.test.ts tests/equipo-ventas.test.ts tests/equipo-ficha.test.ts tests/alumna-precios.test.ts`
-Expected: PASS. Las de venta, ficha y precios no cambian: esta tarea no toca sus archivos.
+Run: `P test tests/equipo-paquetes.test.ts tests/equipo-ventas.test.ts tests/equipo-ficha.test.ts tests/alumna-precios.test.ts tests/equipo-llegada.test.ts`
+Expected: PASS. Las de venta, ficha, llegada y precios no cambian: `vio` es opcional y `grantPackageTx` solo suma un dato a lo que devuelve.
 
 - [ ] **Paso 6: tsc, lint y commit**
 
 ```bash
 P exec tsc --noEmit; P lint
-git add src/lib/equipo/paquetes.ts tests/equipo-paquetes.test.ts
+git add src/lib/equipo/paquetes.ts src/lib/equipo/ventas.ts src/lib/booking/packages.ts tests/equipo-paquetes.test.ts
 git commit -m "Panel, Ajustes: paquetes (leer, crear, cambiar y dejar de vender o volver a vender) con su marca; uno solo recomendado, la muestra fija y lo comprado sin tocar"
 ```
 
@@ -1506,11 +1558,22 @@ describe('dos personas a la vez y lo que no se guarda', () => {
     await guardarTexto(db, g, { documento: 'privacidad', contenido: { ...contenido(p), intro: 'Otra.' }, tipo: 'correccion', marca: p.marca }, NOW);
     const [antes] = await db.select().from(setting).where(eq(setting.key, LEGAL_TEXTS_KEY));
     const t2 = await terminos();
-    const igual = await guardarTexto(db, g, { documento: 'terminos', contenido: contenido(t2), tipo: 'fondo', marca: t2.marca }, NOW);
+    // El mismo texto como corrección no escribe nada.
+    const igual = await guardarTexto(db, g, { documento: 'terminos', contenido: contenido(t2), tipo: 'correccion', marca: t2.marca }, NOW);
     expect(igual).toMatchObject({ cambio: false, avisadas: 0 });
     const [despues] = await db.select().from(setting).where(eq(setting.key, LEGAL_TEXTS_KEY));
     expect(despues.version).toBe(antes.version);
     expect(await bitacora()).toEqual(['Corrigió los Términos y condiciones', 'Corrigió el Aviso de privacidad']);
+    // El mismo texto «de fondo» (se guardó como corrección y era de fondo; revisión P3-M3): sube la versión una vez; otra vez el
+    // mismo día, nada.
+    expect(await guardarTexto(db, g, { documento: 'terminos', contenido: contenido(t2), tipo: 'fondo', marca: t2.marca }, NOW)).toMatchObject({ cambio: true });
+    const t3 = await terminos();
+    expect(await guardarTexto(db, g, { documento: 'terminos', contenido: contenido(t3), tipo: 'fondo', marca: t3.marca }, NOW)).toMatchObject({ cambio: false, avisadas: 0 });
+    expect(await bitacora()).toEqual([
+      'Corrigió los Términos y condiciones',
+      'Corrigió el Aviso de privacidad',
+      expect.stringMatching(/^Cambió de fondo los Términos y condiciones \(versión /),
+    ]);
   });
 
   it('lo vacío, lo muy largo y lo que no es un documento no se guarda, con su mensaje', async () => {
@@ -1783,7 +1846,9 @@ async function avisarEnLaCampana(tx: Tx, documento: Documento, version: string, 
 
 /**
  * Guarda un documento. `correccion`: el texto y su fecha. `fondo`: además la versión (el día de Cancún; Términos y
- * Privacidad comparten la suya) y el aviso en la campana. El mismo contenido que ya tenía no escribe nada.
+ * Privacidad comparten la suya) y el aviso en la campana. El mismo contenido que ya tenía no escribe nada, salvo «de
+ * fondo» con una versión que no es de hoy: se guardó como corrección y era de fondo (revisión P3-M3), y así se puede
+ * subir la versión y avisar sin tocar el texto.
  */
 export async function guardarTexto(db: Db, e: Equipo, raw: GuardarTexto, now: Date): Promise<TextoGuardado> {
   puede(e, 'textos.editar');
@@ -1794,9 +1859,10 @@ export async function guardarTexto(db: Db, e: Equipo, raw: GuardarTexto, now: Da
     const antes = textosDe(row.value);
     const marcaAntes = marcaDe(contenidoDe(antes, d.documento));
     if (marcaAntes !== d.marca) throw new CambioMientrasError(ajusteDe(antes, d.documento));
-    if (marcaAntes === marcaDe(d.contenido)) return { texto: ajusteDe(antes, d.documento), cambio: false, avisadas: 0 };
     const hoy = studioDate(now);
     const fondo = d.tipo === 'fondo';
+    const versionAntes = d.documento === 'permisoSalud' ? antes.permisoSalud.version : antes.version;
+    if (marcaAntes === marcaDe(d.contenido) && (!fondo || versionAntes === hoy)) return { texto: ajusteDe(antes, d.documento), cambio: false, avisadas: 0 };
     const despues: LegalTexts = structuredClone(antes);
     if (d.documento === 'permisoSalud') {
       despues.permisoSalud = { version: fondo ? hoy : antes.permisoSalud.version, texto: d.contenido.texto };
@@ -3776,7 +3842,7 @@ Con esta tarea:
 Se le dicen además tres cosas que siguen fijas:
 
 - **Las preguntas frecuentes** traen precios, vigencias y reglas escritas a mano en `content.ts` (`faqsHome`, `faqsPricing`).
-- **Acuity:** mientras se venda por Acuity, cambiar un precio en el panel cambia la web pero no el carrito de Acuity.
+- **Acuity:** mientras se venda por Acuity, cambiar el precio, las clases o la vigencia en el panel cambia la web pero no el carrito de Acuity.
 - **El nombre de la coach por turno:** el endpoint ya lo manda, pero la web no lo enseña. ¿Lo quiere?
 
 Carpeta: `C:\Users\OMARCHI\Documents\Developer\luma\.worktrees\w-horario-paquetes` (rama `web-horario-paquetes`, sale de `main`). No se toca `luma\web`. Aquí **`PW`** abrevia `npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm -C C:\Users\OMARCHI\Documents\Developer\luma\.worktrees\w-horario-paquetes`, y `P` es el del repo de reservas.
@@ -4369,6 +4435,8 @@ PW exec node scripts/comparar-capturas.mjs antes despues
 
 Solo pueden cambiar `nuestra-clase` (los renglones de «Horarios»), `precios` y `tarjetas` (el renglón de la muestra), y con eso `pagina`. Si cambia de alto cualquier otra parte (`header`, la miga, el inicio de Clases, las preguntas, `footer`), algo más se movió: se busca y se corrige antes de seguir.
 
+**Con otro número de paquetes** (revisión P3-M5): `Precios.astro` es una cuadrícula de 3 por 2 y con el panel pueden quedar 3, 4, 5 o 7 tarjetas. Se toman también las capturas de `precios` a los cuatro anchos con 3 paquetes (los de `scripts/probar-otro-sistema.mjs`) y con 7 (sumar uno a la venta en el sistema local del paso 3 desde `crearPaquete` o con un `insert` en `package_type`, y quitarlo al terminar). Ninguna tarjeta debe quedar cortada, encimada ni sola a lo ancho de un renglón sin que se vea a propósito (CLAUDE.md: todo se adapta a su ancho). Si alguna queda mal, se le enseña al usuario en el paso 13 con dos maneras de acomodarlas y se espera su elección.
+
 Después, con `PW build` sin `SISTEMA_URL`, se deja `dist` como lo arma la copia: así ninguna prueba siguiente usa los datos del sistema local.
 
 - [ ] **Paso 13: Parar y enseñárselo al usuario.** Antes del commit se le enseña:
@@ -4380,8 +4448,10 @@ Después, con `PW build` sin `SISTEMA_URL`, se deja `dist` como lo arma la copia
   - **Los nombres:** «Clase muestra», «Clase suelta» y «8 clases» van en minúsculas. En la tarjeta se ven igual (CSS en mayúsculas); cambia lo que dice el lector de pantalla.
 - **Lo que sigue fijo y no sigue al sistema:**
   - Las preguntas frecuentes (`faqsHome`, `faqsPricing` de `content.ts`) dicen precios, vigencias y las reglas («6 horas», «10 minutos») escritos a mano.
-  - Mientras se venda por Acuity, un precio cambiado en el panel cambia la web, pero no el carrito de Acuity de 8 y 12 clases.
+  - Mientras se venda por Acuity, el precio, las clases o la vigencia cambiados en el panel cambian la web, pero no el carrito de Acuity de 8 y 12 clases (revisión P3-M7).
   - «Clases de 50 min.» y la pastilla de días salen de `classInfo` y del horario de atención.
+  - El renglón de apoyo de un paquete (subtítulo) solo sale en las tarjetas de una clase; en las de paquetes no (revisión P3-M6: hoy el Ilimitado trae «Una clase por día» en el sistema y la web no lo enseña). Preguntarle si lo quiere en las tarjetas; si sí, va con las capturas de los cuatro anchos.
+- **Las capturas con 3 y con 7 paquetes** (paso 12).
 - **Una pregunta:** el endpoint ya manda el nombre de la coach de cada turno, pero la web no lo enseña. ¿Lo quiere?
 
 Se espera su respuesta. Si pide un cambio de texto, se hace y se repite el paso 12.
@@ -4438,12 +4508,12 @@ import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Tx } from '@/db';
-import { packageSale, packageSalePayment, packageType, setting, student, studentNotification } from '@/db/schema';
+import { packageSale, packageSalePayment, packageType, setting, student, studentNotification, studentPackage } from '@/db/schema';
 import { CambioMientrasError } from '@/lib/ajustes/marca';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { cambiarPaquete, leerPaquetes, type PaqueteAjuste } from '@/lib/equipo/paquetes';
 import { guardarTexto, leerTextos, type TextoAjuste } from '@/lib/equipo/textos';
-import { PRECIO_CAMBIO, venderPaquete } from '@/lib/equipo/ventas';
+import { PAQUETE_CAMBIO, PRECIO_CAMBIO, venderPaquete } from '@/lib/equipo/ventas';
 import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY, getLegalTexts } from '@/lib/legal/texts';
 import { at, makeStudent, makeStudio } from '../helpers/booking';
 import { makeEquipo } from '../helpers/equipo';
@@ -4545,6 +4615,32 @@ describe('paquetes', () => {
         expect(motivo(venta)).toBe(PRECIO_CAMBIO);
         expect(filas).toHaveLength(0);
         expect(pagos).toHaveLength(0);
+      }
+    }
+  });
+
+  // Revisión P3-I1 (solo si el usuario dio el OK al paso 4b de la tarea 1): mismo precio, otras clases.
+  it('vender mientras cambian las clases: con «vio», la alumna recibe las clases que enseñó la hoja o no se guarda nada', async () => {
+    for (let i = 0; i < 4; i++) {
+      const p = await paquete('3 clases');
+      const nuevas = (p.clases ?? 0) + 1;
+      const enPantalla = i < 2 ? p.clases : nuevas;
+      const studentId = await makeStudent(ctx.db, `Clases ${i}`);
+      const ventaId = randomUUID();
+      const vio = { clases: enPantalla, vigenciaDias: p.vigenciaDias };
+      const vender = () => venderPaquete(ctx.newDb(), recepcion, { studentId, ventaId, typeKey: '3', vio, pago: efectivo(p.precioCents) }, NOW);
+      const cambiar = () => cambiarPaquete(ctx.newDb(), gerencia, cambio(p, { clases: nuevas }), NOW);
+      const ops: (() => Promise<unknown>)[] = i % 2 === 0 ? [vender, cambiar] : [cambiar, vender];
+      const r = await Promise.allSettled(ops.map((op) => op()));
+      const venta = r[ops.indexOf(vender)];
+      expect(r[ops.indexOf(cambiar)].status).toBe('fulfilled');
+      const dados = await ctx.db.select().from(studentPackage).where(eq(studentPackage.studentId, studentId));
+      if (venta.status === 'fulfilled') {
+        expect(dados.map((d) => d.classes)).toEqual([enPantalla]);
+      } else {
+        expect(motivo(venta)).toBe(PAQUETE_CAMBIO);
+        expect(dados).toEqual([]);
+        expect(await ctx.db.select().from(packageSale).where(eq(packageSale.id, ventaId))).toEqual([]);
       }
     }
   });
@@ -4653,13 +4749,16 @@ N. **La web** (servidor de ajustes, 2026-12-07): el día en que empieza un cambi
 
 ```markdown
 - **Preguntas frecuentes de la web:** dicen precios, vigencias y reglas («6 horas», «10 minutos») escritos a mano; no siguen a Ajustes. ¿Se pasan al sistema? (hoy: fijas en la web).
-- **Acuity y los precios:** mientras se venda por Acuity, un precio cambiado en el panel cambia la web y la app, pero no el carrito de Acuity de 8 y 12 clases. ¿Quién lo cambia allá? (hasta el 3, que cobra en la app).
+- **Acuity y los precios:** mientras se venda por Acuity, el precio, las clases o la vigencia cambiados en el panel cambian la web y la app, pero no el carrito de Acuity de 8 y 12 clases. ¿Quién lo cambia allá? (hasta el 3, que cobra en la app).
 - **Si dejan de vender todos los paquetes:** la web enseña los de antes (los de su código). ¿O prefieren que Precios no salga? (hoy: los de antes).
 - **La coach de cada turno en la web:** el sistema ya la manda; ¿la web la enseña junto a las horas? (hoy: no).
 - **La clase muestra:** en el panel se cambia su precio, nombre, vigencia y si se vende, pero no cuál paquete es la muestra (decidido en el plan, 2026-12-07).
 - **Cambio de fondo en los textos:** ¿avisar también por correo? (decidido por el usuario el 2026-12-07: solo en la campana; no tienen que aceptar nada).
 - **El ícono para quien ya instaló la app:** en iPhone no cambia hasta que la vuelva a agregar. ¿Se le avisa de alguna forma? (hoy: no).
+- **La pestaña del navegador:** con cualquier ícono elegido, la pestaña de la app abierta en el navegador sigue con la Ü en tierra (la comparten la app y el panel). ¿Así? (hoy: sí; revisión P3-M8).
 ```
+
+9. **La spec del panel, parte 1** (revisión P3-M9): sus secciones 10 y 11 siguen diciendo lo de antes de las respuestas 1, 6 y 9 del usuario (`luma\research\revisiones\plan-panel-ajustes-2026-12-07-respuestas.md`): «aceptar los textos otra vez», «textos de fondo pendientes», «el equipo tampoco reserva en días que ella aún no ve» y «Abrir ya» sin la pregunta de los días de en medio. Esa spec vive en otra rama (`reservas-panel-spec`) y no se toca desde aquí: se deja la nota en `luma\RUTA-EJECUCION-2.md`, junto a la de la 2b, para quien escriba el plan de Ajustes o dibuje en la 3a, y se le dice al usuario.
 
 - [ ] **Paso 4: La batería completa**
 
