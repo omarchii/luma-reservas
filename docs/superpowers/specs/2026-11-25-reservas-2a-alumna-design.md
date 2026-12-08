@@ -538,7 +538,7 @@ Cerrada el 2026-12-02 en celular y computadora (Qfe894A7… v3, grupo B; antes, 
 - En computadora nada crece con el monitor: el contenido tiene un ancho máximo y va centrado. El menú de un lado se queda fijo; desde 1024 px siempre cabe.
 - Botones y renglones que se tocan de al menos 44 px de alto, letra de lectura de 16 px o más, contraste AA. Ninguna acción depende de un enlace chico subrayado.
 - El contacto, la dirección y los textos legales salen de los ajustes; las fotos de las coaches, de su ficha.
-- Manifiesto con el ícono provisional (`scripts/hacer-iconos.ts`) hasta que elijan las dueñas. El service worker es mínimo: recibe los avisos y enseña una pantalla de «sin conexión». No guarda el horario.
+- Manifiesto con el ícono elegido en Ajustes › Ícono (la Ü sobre tierra, marfil, arena o carbón; los PNG los hace `scripts/hacer-iconos.ts`). El ícono de los avisos y el del iPhone (`/apple-icon.png` por la dirección de la alumna) también. **Quien ya la instaló** (documentación revisada el 2026-12-07): en Android, Chrome lo cambia solo, en uno o dos días, y si el dibujo cambia mucho le pregunta si lo acepta (web.dev, «How Chrome handles updates to the web app manifest»); en computadora sale «Revisar actualización de la app» en el menú; en iPhone no cambia hasta que quite la app y la vuelva a agregar (Apple no lo documenta; WebKit, reporte 216197). El de los avisos cambia en todas. El service worker es mínimo: recibe los avisos y enseña una pantalla de «sin conexión». No guarda el horario.
 
 ## 7. Avisos
 
