@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { cuentasFiltros } from '@/lib/equipo/filtros-datos';
+import { setting } from '@/db/schema';
+import { cancelClass } from '@/lib/booking/class-cancel';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
+import { listaAlumnas } from '@/lib/equipo/alumnas';
 import { leerNumeros } from '@/lib/equipo/inicio/numeros';
 import { seguimientoDe, textoDe } from '@/lib/equipo/inicio/textos';
 import { createTestDb } from './helpers/db';
-import { at, fillClass, makeClass, makeStudio } from './helpers/booking';
+import { SISTEMA, at, fillClass, makeClass, makeStudio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 
 const C = { todas: 40, sin_clases: 3, vencen_pronto: 9, sin_venir: 0, solo_muestra: 2, en_pausa: 1, nuevas: 14 };
@@ -44,10 +47,20 @@ describe('la lectura', () => {
   it('las cuentas son las de Alumnas; sin «Ver todas las clases» no salen los lugares; el número del ajuste', async () => {
     const studio = await makeStudio(db);
     await fillClass(db, await makeClass(db, studio, '2026-12-09', '09:00'), at('2026-12-08', '10:00'));
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, sinVenirDias: 45 } });
     const e = await makeEquipo(db, 'recepcion', { permissions: ['alumnas.ver'] });
     const n = await leerNumeros(db, e, NOW);
     expect(n.lugares).toBeNull();
-    expect(n.cuentas).toEqual(await cuentasFiltros(db, e, NOW));
-    expect(n.sinVenirDias).toBe(30);
+    expect(n.cuentas).toEqual((await listaAlumnas(db, e, { filtro: 'todas', q: '' }, NOW)).cuentas);
+    expect(n.sinVenirDias).toBe(45);
+  });
+  it('un día sin clases, o con todas canceladas: 0 de 0 lugares', async () => {
+    const studio = await makeStudio(db);
+    const e = await makeEquipo(db, 'recepcion', { permissions: ['clases.ver_todas'] });
+    expect((await leerNumeros(db, e, NOW)).lugares).toEqual({ tomados: 0, cupo: 0 });
+    const nueve = await makeClass(db, studio, '2026-12-09', '09:00');
+    await fillClass(db, nueve, at('2026-12-08', '10:00'));
+    await cancelClass(db, SISTEMA, { classId: nueve }, at('2026-12-08', '11:00'));
+    expect((await leerNumeros(db, e, NOW)).lugares).toEqual({ tomados: 0, cupo: 0 });
   });
 });
