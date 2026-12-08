@@ -89,6 +89,9 @@ function resumenFuera(numero: number, r: ReformerFuera): string {
   const partes = [
     r.movidas > 0 ? `${r.movidas} ${r.movidas === 1 ? 'reserva cambió' : 'reservas cambiaron'} de lugar` : '',
     r.canceladas > 0 ? `${r.canceladas} ${r.canceladas === 1 ? 'reserva se canceló' : 'reservas se cancelaron'} por falta de lugar` : '',
+    // Para entender después por qué alguien de la lista de espera cambió de lugar o volvió a esperar (revisión de calidad, M6).
+    r.ofertasMovidas > 0 ? `${r.ofertasMovidas} de la lista de espera ${r.ofertasMovidas === 1 ? 'pasó' : 'pasaron'} a otro reformer` : '',
+    r.ofertasEsperando > 0 ? `${r.ofertasEsperando} de la lista de espera ${r.ofertasEsperando === 1 ? 'volvió' : 'volvieron'} a esperar` : '',
   ].filter(Boolean);
   return `Sacó de uso el reformer ${numero}${partes.length ? ` · ${partes.join(', ')}` : ''}`;
 }

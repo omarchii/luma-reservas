@@ -28,6 +28,7 @@ async function bookingClass(db: DbOrTx, id: string | undefined) {
     .select({
       status: booking.status,
       studentId: booking.studentId,
+      reformerId: booking.reformerId,
       startsAt: classSession.startsAt,
       durationMinutes: classSession.durationMinutes,
       classStatus: classSession.status,
@@ -60,19 +61,12 @@ async function delUltimoCambioDeCoach(db: DbOrTx, n: Notice, b: { studentId: str
 }
 
 /**
- * «Cambiamos tu lugar» sale solo si es del último cambio de lugar de esa reserva: si su reformer nuevo también salió de uso,
- * el aviso de antes nombraría un número que ya no es el suyo. Se compara la hora que lleva la clave (`lugar:<reserva>:<ms>`).
+ * «Cambiamos tu lugar» sale solo si nombra el reformer que la reserva tiene ahora (el cuarto pedazo de la clave,
+ * `lugar:<reserva>:<ms>:<reformer>`): si su reformer nuevo también salió de uso, o si ella misma cambió de lugar, el aviso
+ * nombraría un número que ya no es el suyo. Se compara con la reserva y no por la hora de la clave: dos personas que sacan
+ * reformers casi a la vez pueden guardar en el orden contrario al de sus horas (revisión de calidad de la tarea 14, M1).
  */
-async function delUltimoCambioDeLugar(db: DbOrTx, n: Notice, studentId: string) {
-  const [, ref] = n.dedupeKey.split(':');
-  const cuando = horaDeLaClave(n.dedupeKey);
-  if (!Number.isFinite(cuando)) return false;
-  const suyos = await db
-    .select({ key: studentNotification.dedupeKey })
-    .from(studentNotification)
-    .where(and(eq(studentNotification.studentId, studentId), like(studentNotification.dedupeKey, `lugar:${ref}:%`)));
-  return suyos.every((x) => horaDeLaClave(x.key) <= cuando);
-}
+const delReformerDeAhora = (n: Notice, reformerId: string | null) => reformerId !== null && n.dedupeKey.split(':')[3] === reformerId;
 
 /**
  * «Reserva confirmada», «Cambiaste tu reserva» y el recordatorio dicen la hora de la clase al crearse. Si la clase se movió después, ya dirían
@@ -158,10 +152,10 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       break;
     }
     case 'lugar_cambiado': {
-      // Como «Cambió tu coach»: mientras la reserva siga en pie y la clase también, hasta que empieza (o 24 horas), y solo el
-      // del último cambio de lugar. Si después se movió la clase, sale igual: es el único aviso que le dice su reformer.
+      // Como «Cambió tu coach»: mientras la reserva siga en pie y la clase también, hasta que empieza (o 24 horas), y solo si
+      // nombra el reformer que tiene ahora. Si después se movió la clase, sale igual: es el único aviso que le dice su reformer.
       const b = await bookingClass(db, ref);
-      const sigue = b && b.status === 'reservada' && b.classStatus === 'programada' && (await delUltimoCambioDeLugar(db, n, b.studentId));
+      const sigue = b && b.status === 'reservada' && b.classStatus === 'programada' && delReformerDeAhora(n, b.reformerId);
       until = sigue ? earliest(b.startsAt, maxAge) : null;
       break;
     }

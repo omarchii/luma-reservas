@@ -50,7 +50,13 @@ export async function candadoReformers(tx: Tx): Promise<void> {
  * deshacer una extra, guardar el horario) no es una espera sino un **interbloqueo** (revisión del plan, P2-I1): este `LOCK
  * TABLE` entra (es compatible con el ROW SHARE de su `for no key update`), aquí se espera su fila y ella, al escribir, pide
  * ROW EXCLUSIVE y espera la tabla. Postgres lo detecta (`deadlock_timeout`, un segundo) y corta una de las dos con 40P01;
- * las dos van en `inBookingTx`, que la repite, así que terminan las dos (caso 7 de la tarea 16).
+ * las dos van en `inBookingTx`, que la repite, así que terminan las dos (caso 7 de la tarea 16). Lo mismo con dos pasos
+ * del reloj (revisión de calidad de la tarea 14, M2): `avisarExtras` (bloquea las extras en pie sin empezar y luego
+ * escribe su `aviso_coach_at`) y `closeFinishedClasses` (bloquea a las alumnas en `revisarMetas` y luego escribe el
+ * `closed_at` de la clase; choca si una de ellas se queda aquí sin lugar). También van en `inBookingTx`.
+ * Una oferta ya vencida que el reloj aún no pasa no aparta: si su reformer lo toma una reserva y luego ese también sale de
+ * uso antes del reloj, `expireOffer` la manda a esperar sin «Se acabó el tiempo» (G18) en vez de vencerla. Hacen falta dos
+ * salidas de uso en menos de un minuto; se deja así (revisión de calidad de la tarea 14, M3).
  */
 export async function sacarReformerEnTx(tx: Tx, actor: StudioActor, reformerId: string, now: Date): Promise<ReformerFuera> {
   const out: ReformerFuera = { movidas: 0, canceladas: 0, ofertasMovidas: 0, ofertasEsperando: 0 };
@@ -99,7 +105,7 @@ export async function sacarReformerEnTx(tx: Tx, actor: StudioActor, reformerId: 
     const otro = destino.get(b.id);
     if (otro) {
       await tx.update(booking).set({ reformerId: otro.id, updatedAt: now }).where(eq(booking.id, b.id));
-      await notifyStudent(tx, b.studentId, notices.lugarCambiado(b.id, cls.id, label, otro.number, now));
+      await notifyStudent(tx, b.studentId, notices.lugarCambiado(b.id, cls.id, label, otro, now));
       out.movidas++;
       continue;
     }

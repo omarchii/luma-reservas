@@ -119,15 +119,16 @@ export const notices = {
   }),
   /**
    * Un reformer salió de uso y su reserva pasó a otro de su clase (decisión 12 del plan de la 2b). La liga lleva a su clase,
-   * donde puede elegir otro. La clave lleva la reserva en su segundo pedazo (`vigencia.ts`) y la hora del cambio: si su
-   * reformer nuevo también sale de uso, este segundo aviso entra y el de antes ya no sale.
+   * donde puede elegir otro. La clave lleva la reserva en su segundo pedazo (`vigencia.ts`), la hora del cambio y el
+   * reformer nuevo (`lugar:<reserva>:<ms>:<reformer>`): si ese también sale de uso, el segundo aviso entra aunque sea en
+   * el mismo milisegundo, y solo sale el que nombra el reformer que la reserva tiene ahora (revisión de calidad, M1).
    */
-  lugarCambiado: (bookingId: string, classId: string, c: ClassLabel, numero: number, now: Date): Notice => ({
+  lugarCambiado: (bookingId: string, classId: string, c: ClassLabel, nuevo: { id: string; number: number }, now: Date): Notice => ({
     kind: 'lugar_cambiado',
     title: 'Cambiamos tu lugar',
-    body: `${c.when} con ${c.coach}. Ahora tienes el reformer ${numero}; si prefieres otro, puedes cambiarlo.`,
+    body: `${c.when} con ${c.coach}. Ahora tienes el reformer ${nuevo.number}; si prefieres otro, puedes cambiarlo.`,
     href: `/clase/${classId}`,
-    dedupeKey: `lugar:${bookingId}:${now.getTime()}`,
+    dedupeKey: `lugar:${bookingId}:${now.getTime()}:${nuevo.id}`,
   }),
   /** A quien espera en la fila de una clase que el estudio movió (decisión 15). */
   esperaMovida: (entryId: string, classId: string, c: ClassLabel, now: Date): Notice => ({

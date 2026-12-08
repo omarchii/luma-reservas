@@ -1,12 +1,13 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { auditLog, booking, creditMovement, reformer, studentNotification, waitlistEntry } from '@/db/schema';
+import { auditLog, booking, creditMovement, reformer, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
 import { CambioMientrasError, MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { expireOffers, offerFreePlacesTick } from '@/lib/booking/clock';
 import { balanceOf, freeReformers } from '@/lib/booking/core';
+import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
 import { NOTA_SIN_LUGAR } from '@/lib/booking/reformer-fuera';
 import { joinWaitlist } from '@/lib/booking/waitlist';
@@ -168,6 +169,8 @@ describe('sacar un reformer de uso', () => {
     expect(tipos.filter((k) => k === 'lugar_liberado')).toHaveLength(1);
     expect(tipos).not.toContain('tiempo_acabado');
     expect(tipos).not.toContain('lugar_cambiado');
+    const [log] = await logsDe('reformer.fuera');
+    expect(log.summary).toBe('Sacó de uso el reformer 2 · 1 de la lista de espera pasó a otro reformer');
   });
 
   it('sin lugar libre, la oferta vuelve a esperar con su turno y sin aviso (G18); al volver a usarlo, el reloj se lo aparta otra vez', async () => {
@@ -232,7 +235,7 @@ describe('sacar un reformer de uso', () => {
     const tipos = (await avisosDe(w.studentId)).map((n) => n.kind);
     expect(tipos).not.toContain('tiempo_acabado');
     expect(tipos).not.toContain('lugar_cambiado');
-    expect(await logsDe('reformer.fuera')).toEqual([expect.objectContaining({ summary: 'Sacó de uso el reformer 2 · 1 reserva cambió de lugar' })]);
+    expect(await logsDe('reformer.fuera')).toEqual([expect.objectContaining({ summary: 'Sacó de uso el reformer 2 · 1 reserva cambió de lugar, 1 de la lista de espera volvió a esperar' })]);
     for (const n of [1, 2, 3, 4]) expect(await invariantesReservas(db, s[n].studentId, NOW)).toEqual([]);
     expect(await invariantesReservas(db, w.studentId, NOW)).toEqual([]);
   });
@@ -246,6 +249,79 @@ describe('sacar un reformer de uso', () => {
     expect(await sacar(2)).toMatchObject({ movidas: 1, canceladas: 0, ofertasMovidas: 0, ofertasEsperando: 0 });
     expect((await reservaDe(s[2].bookingId)).reformerId).toBe(rf(5));
     expect(await filaDe(w.entryId)).toMatchObject({ status: 'ofrecida', reformerId: rf(4) });
+  });
+
+  // Bordes del camino que regresa clases (revisión de calidad de la tarea 14, I1).
+  it('la misma alumna sin lugar en dos clases llenas: dos clases de regreso, dos avisos, y su saldo y su fila cuadran', async () => {
+    const [c1, c2] = [await makeClass(db, studio, '2026-11-25', '18:00'), await makeClass(db, studio, '2026-11-26', '18:00')];
+    const ana = await makeStudent(db, 'Ana');
+    const pkg = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, DIO);
+    const suyas: string[] = [];
+    for (const c of [c1, c2]) {
+      for (const n of [1, 2, 3, 5]) await reservaEn(c, n, `Otra ${n}`);
+      suyas.push((await book(db, alumna(ana), { studentId: ana, classId: c, reformerId: rf(4) }, DIO)).bookingId);
+    }
+    expect(await balanceOf(db, pkg)).toBe(10);
+    expect(await sacar(4)).toMatchObject({ movidas: 0, canceladas: 2 });
+    expect(await balanceOf(db, pkg)).toBe(12);
+    for (const id of suyas) expect(await reservaDe(id)).toMatchObject({ status: 'cancelada', cancelledAt: NOW });
+    const movs = await db.select().from(creditMovement).where(and(eq(creditMovement.studentId, ana), eq(creditMovement.reason, 'cancelacion')));
+    expect(movs.map((m) => [m.bookingId, m.delta, m.note]).sort()).toEqual(suyas.map((id) => [id, 1, NOTA_SIN_LUGAR]).sort());
+    const avisos = (await avisosDe(ana)).filter((n) => n.kind === 'reserva_cancelada');
+    expect(avisos.map((n) => n.dedupeKey).sort()).toEqual(suyas.map((id) => `reserva-cancelada:${id}`).sort());
+    const [log] = await logsDe('reformer.fuera');
+    expect(log.summary).toBe('Sacó de uso el reformer 4 · 2 reservas se cancelaron por falta de lugar');
+    expect(await invariantesReservas(db, ana, NOW)).toEqual([]);
+  });
+
+  it('la clase que regresa a un paquete que espera en la fila lo devuelve a su lugar (regla 1), como al cancelarla ella', async () => {
+    // Como «la clase que el primero no puede tomar tras su pausa adelanta al de la fila» (booking-fila.test.ts).
+    const el20 = at('2026-12-20', '10:00');
+    const sofia = await makeStudent(db, 'Sofía');
+    const a = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: 'ilimitado' }, NOW);
+    const b = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const manana = await makeClass(db, studio, '2026-12-26', '07:00');
+    const noche = await makeClass(db, studio, '2026-12-26', '19:00');
+    expect((await book(db, alumna(sofia), { studentId: sofia, classId: manana }, el20)).packageId).toBe(b);
+    const suya = await book(db, alumna(sofia), { studentId: sofia, classId: noche, reformerId: rf(4) }, el20);
+    expect(suya.packageId).toBe(b);
+    for (const n of [1, 2, 3, 5]) {
+      const otra = await makeStudent(db, `Otra ${n}`);
+      await grantPackage(db, SISTEMA, { studentId: otra, typeKey: '12' }, el20);
+      await book(db, alumna(otra), { studentId: otra, classId: noche, reformerId: rf(n) }, el20);
+    }
+    const p = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId: a, fromDate: '2026-12-21', toDate: '2026-12-25', reason: 'viaje' }, el20);
+    await resolveFreeze(db, SISTEMA, { requestId: p.requestId, accept: true }, el20);
+    const fechasDe = async (id: string) => (await db.select({ startsOn: studentPackage.startsOn, expiresOn: studentPackage.expiresOn }).from(studentPackage).where(eq(studentPackage.id, id)))[0];
+    expect(await fechasDe(b)).toEqual({ startsOn: '2026-12-26', expiresOn: '2027-01-25' });
+    expect(await sacar(4, el20)).toMatchObject({ movidas: 0, canceladas: 1 });
+    expect(await reservaDe(suya.bookingId)).toMatchObject({ status: 'cancelada' });
+    expect(await fechasDe(b)).toEqual({ startsOn: '2026-12-29', expiresOn: '2027-01-28' });
+    expect(await balanceOf(db, b)).toBe(12); // la de la mañana pasó al Ilimitado con la pausa; la de la noche regresó
+    expect(await invariantesReservas(db, sofia, el20)).toEqual([]);
+  });
+
+  it('la clase que empieza justo a esa hora ya empezó: su reserva se queda en ese reformer y no hay aviso', async () => {
+    const justo = await makeClass(db, studio, '2026-11-23', '10:00'); // NOW
+    const ana = await reservaEn(justo, 4, 'Ana');
+    expect(await sacar(4)).toMatchObject({ movidas: 0, canceladas: 0, ofertasMovidas: 0, ofertasEsperando: 0 });
+    expect(await reservaDe(ana.bookingId)).toMatchObject({ status: 'reservada', reformerId: rf(4) });
+    expect((await avisosDe(ana.studentId)).filter((n) => n.kind === 'lugar_cambiado' || n.kind === 'reserva_cancelada')).toEqual([]);
+    expect(await balanceOf(db, ana.pkg)).toBe(11);
+  });
+
+  it('el doble envío de «Sí, sacarlo de uso»: el segundo choca y no regresa otra clase ni avisa otra vez', async () => {
+    const c = await makeClass(db, studio, '2026-11-25', '18:00');
+    const s = await llena(c);
+    const cuatro = await leido(4);
+    expect(await sacarDeUso(db, gerencia, { reformerId: cuatro.id, marca: cuatro.marca }, NOW)).toMatchObject({ canceladas: 1 });
+    const err = await sacarDeUso(db, gerencia, { reformerId: cuatro.id, marca: cuatro.marca }, NOW).catch((x: unknown) => x);
+    expect(err).toBeInstanceOf(CambioMientrasError);
+    expect(await balanceOf(db, s[4].pkg)).toBe(12);
+    expect(await db.select().from(creditMovement).where(and(eq(creditMovement.bookingId, s[4].bookingId), eq(creditMovement.reason, 'cancelacion')))).toHaveLength(1);
+    expect((await avisosDe(s[4].studentId)).filter((n) => n.kind === 'reserva_cancelada')).toHaveLength(1);
+    expect(await logsDe('reformer.fuera')).toHaveLength(1);
+    expect(await invariantesReservas(db, s[4].studentId, NOW)).toEqual([]);
   });
 
   it('no se puede sacar el último en uso; uno ya fuera de uso no se saca otra vez; uno en uso no se vuelve a poner', async () => {
