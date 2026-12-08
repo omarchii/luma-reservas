@@ -43,6 +43,7 @@ Esta spec dice, por pieza del Inicio: qué muestra, quién la ve y con qué perm
 | 10 | (Tras la revisión del plan) Cómo se sabe qué hizo la alumna en «Lo último» | **Por quién hizo el movimiento de la reserva** (`credit_movement.actor_kind`), no por la bitácora (5.8). |
 | 11 | (Tras la revisión del plan) La hora en las frases | **Completa** («a las 9:00 AM», con `laHora`), como el resto del panel; los textos de esta spec con «a las 9» se leen así. |
 | 12 | (Tras la revisión del plan) Las direcciones de Clases | **Fijas como contrato** en la parte 1, sección 6.2 (sección 10). |
+| 13 | (2026-12-08, al sumar «Agregar un puesto» a la parte 1; su decisión 16) El Inicio de alguien de un puesto nuevo (dibujo `iniciop`) | **Se suma el dibujo**, con la regla de «Poco texto»: en «Hacer algo», Galería, Equipo y Estudio cuando no sale ningún otro círculo; «Hay N cambios por publicar · Los publica Gerencia», sin botón; «Tu panel enseña lo que tu cuenta deja ver…»; y el Inicio en blanco, solo para una cuenta sin ningún permiso (5.3, «Un puesto sin clases ni alumnas»; corregido con la revisión aparte del 2026-12-08). |
 
 En las tres partes del diseño el usuario aprobó además, sin objetar, lo que Claude propuso: una lectura por pieza (cada sección carga y falla por su lado); «Hacer algo» por permiso y sin «Cobrar» hasta la Caja; la seña única de «Para celebrar hoy» en el orden cumpleaños, meta, primera clase; el orden de las señas de la lista con «Solo su muestra» primero; la hoja de «Ya se enteró» armada con piezas ya dibujadas; que la primera tarea del plan (los filtros) se una antes; y que el botón de filtros (D-43) lo construya el plan de Alumnas.
 
@@ -91,8 +92,8 @@ Vale la sección 3 de la parte 1. Además:
 - **Error:**
   - Si falla lo del día (el saludo y las clases), sale el error de página del dibujo: ícono, «No pudimos cargar tu día», «Revisa tu internet y vuelve a intentar.» e «Intentar de nuevo».
   - Si falla otra sección, solo esa sección cambia por un renglón con el texto del error y «Intentar de nuevo». Es propuesta (el dibujo no lo trae); la comprobación visual lo confirma.
-- **Una sección sin nadie no sale.** Así «Para celebrar hoy», «Para seguimiento», cada grupo de seguimiento y «Lo último». «Te esperan» sí sale vacío: «Nada te espera» y «Cuando alguien pida algo, aparece aquí.».
-- **Sin permiso:** el Inicio lo ve toda cuenta del equipo; cada pieza sale solo si la persona tiene su permiso (sección 9). Una cuenta sin permisos de reservas ve el saludo y «Nada te espera».
+- **Una sección sin nadie no sale.** Así «Para celebrar hoy», «Para seguimiento», cada grupo de seguimiento y «Lo último». «Te esperan» sí sale vacío: «Nada te espera» y «Cuando alguien pida algo, aparece aquí.», salvo en el Inicio de un puesto sin clases ni alumnas (5.3), donde sin tarjetas no se pinta.
+- **Sin permiso:** el Inicio lo ve toda cuenta del equipo; cada pieza sale solo si la persona tiene su permiso (sección 9). Una cuenta sin clases ni alumnas ve lo de 5.3, «Un puesto sin clases ni alumnas»; una sin ningún permiso, el Inicio en blanco.
 - **«Ver como»:** se ve lo que vería esa persona y nada se guarda: «Ya se enteró» y «Ya lo vi» no escriben (`runEquipoAction`).
 - **El celular va más junto** (menos aire entre secciones y cuadros); es la única pantalla así. Su encabezado mide lo mismo que en las demás para que no brinque al cambiar de pantalla.
 - **La fecha y la hora** son las del estudio (`America/Cancun`, `studioDate`).
@@ -142,7 +143,7 @@ Dibujo: bloque 4, p1 (celular) y p2 (computadora), con sus controles «Quién la
 | Gerencia y Recepción | Foto y saludo, Te esperan, Hacer algo, Para celebrar hoy, Las clases que siguen, Para seguimiento, los números | Te esperan, Para celebrar hoy, Las clases de hoy | Hacer algo, Para seguimiento, los números, Lo último |
 | Coach | Foto y saludo, Te esperan, Hacer algo, Para celebrar hoy, Tus clases de hoy, su semana | Te esperan, Para celebrar hoy, Tus clases de hoy | Hacer algo, su semana |
 
-**Qué Inicio ve cada quien:** por permiso, no por puesto. Con `clases.ver_todas`, el de Gerencia y Recepción (también Soporte, y una Gerencia que da clases, que además ve su tarjeta de pasar lista). Solo con `clases.ver_propias`, el de la coach. Sin ninguno de los dos, el saludo sin frase y lo que le den sus otros permisos.
+**Qué Inicio ve cada quien:** por permiso, no por puesto. Con `clases.ver_todas`, el de Gerencia y Recepción (también Soporte, y una Gerencia que da clases, que además ve su tarjeta de pasar lista). Solo con `clases.ver_propias`, el de la coach. Sin ninguno de los dos, el saludo sin frase y lo que le den sus otros permisos. Si tampoco tiene `alumnas.ver`, es **un puesto sin clases ni alumnas** (definido en 5.3); una cuenta «Sin puesto», que no tiene permisos, ve el Inicio en blanco (parte 1, sección 9, «Los puestos son datos»).
 
 En computadora, la campana va en su renglón, arriba de la foto, como en el resto del panel (D-41, D-42). La foto y el saludo van a todo lo ancho, arriba de las columnas.
 
@@ -166,7 +167,7 @@ En computadora, la campana va en su renglón, arriba de la foto, como en el rest
 |---|---|---|---|---|---|
 | Pausa por contestar | «Mariana pide congelar su paquete» · «Del 14 al 21 de diciembre, por viaje» | «Revisar»: contestar una pausa (sección 6) | `pausas.contestar` | Mientras la solicitud está en revisión | `pausasAction` (ya existe) |
 | Cambio de perfil de una coach | «Mary Tere propuso un cambio a su perfil» · «Foto y texto nuevos para tu página» | «Revisar»: la revisión que ya existe en producción | `perfil.aprobar` | Mientras está pendiente | `listPendingRequests` (ya existe) |
-| Cambios sin publicar | «Hay 3 cambios sin publicar en tu página» · «Estudio, Equipo o Galería» | «Revisar»: la hoja de publicar que ya existe | `web.publicar` | Mientras haya cambios sin publicar; reemplaza al aviso que hoy sale arriba del Inicio | El número de la vista de publicar (`buildPublishView`, o una versión exportada que cuente igual), **no** `pendingChanges`: así no cuenta los cambios de Soporte (regla de 1.2). La nota con candado de quien edita y no publica deja de salir en el Inicio y se queda en sus pantallas |
+| Cambios sin publicar | «Hay 3 cambios sin publicar en tu página» · «Estudio, Equipo o Galería» | «Revisar»: la hoja de publicar que ya existe | `web.publicar` | Mientras haya cambios sin publicar; reemplaza al aviso que hoy sale arriba del Inicio | El número de la vista de publicar (`buildPublishView`, o una versión exportada que cuente igual), **no** `pendingChanges`: así no cuenta los cambios de Soporte (regla de 1.2). La nota con candado de quien edita y no publica deja de salir en el Inicio y se queda en sus pantallas (salvo en el Inicio de un puesto sin clases ni alumnas, 5.3, que dice cuántos cambios esperan, sin botón). Esa lectura del número sirve también sin `web.publicar`, y entonces solo da el número |
 | No se ha enterado | «Natalia no se ha enterado de la cancelación» · «Clase de las 7 PM · llámale o escríbele» | «Llamarle»: la hoja «no se ha enterado» (sección 6) | `clases.cancelar`, `clases.mover`, `clases.coach` o `reservas.alumnas`, y ver esa clase (`acceso`) | Una por alumna y clase, con su último aviso, cuando ese aviso (`clase_cancelada`, `clase_movida`, `coach_cambiada` o `espera_movida`, este de la lista de espera) quedó en `no_le_llego`; `enviando` y `de_antes` no cuentan. Se quita con «Ya se enteró», si ella abre el aviso en su app (`readAt`) o al llegar el `startsAt` de la clase (el de ahora, ya movida) | `entregaDeAvisos` (ya existe) por cada clase con esos avisos que todavía no empieza; lectura nueva que los junta (sección 8) |
 | Pasa lista | «Pasa lista de las 9» · «Vienen 5 alumnas» | «Pasar lista»: la clase abierta en Clases | `lista.pasar`, solo en las clases que da esa persona | Desde que se abre la lista (`listaAbreMinutos` antes del inicio) hasta el fin del día, mientras le falte marcar a alguna | `diaParaEquipo` y la asistencia de cada reserva |
 | Su clase cambió (coach) | «Tu clase de las 9 pasó a las 10» · «Mañana, jueves 10» | «Ya lo vi» (neutro: la coach puede ser José): marca leído ahí mismo, sin abrir nada | La coach a la que se le avisó (sección 7) | Si la clase es de hoy o de mañana y el aviso no está leído. Una sola tarjeta por clase, con el último aviso; «Ya lo vi» marca leídos todos los de esa clase. Se quita también al leerlo en la campana o con «Marcar todas como leídas» | Avisos del equipo (`notification`) cuyo `refId` es una clase (`class_session`), sección 7 |
@@ -187,6 +188,17 @@ En computadora, la campana va en su renglón, arriba de la foto, como en el rest
 - **«Cobrar» no sale** hasta que exista la Caja (un botón sin destino no se ve, parte 1).
 - Un círculo cuyo destino todavía no está construido no sale.
 - **Sin datos propios.**
+
+**Un puesto sin clases ni alumnas** (bloque 5, `iniciop`, artifact TYTzfMrd…, versión 1796715215-9296; decisión 13). **Definición, la única** (la usan 3, 5, 5.2 y la sección 9): una cuenta con algún permiso que no tiene `clases.ver_todas`, `clases.ver_propias` ni `alumnas.ver`. No ve clases ni alumnas, así que nunca es Gerencia, Recepción ni Coach con lo de su puesto. El ejemplo es Sofi, del puesto «Redes» (ver Estudio y cambiar Equipo y Galería). En su Inicio:
+
+- **«Hacer algo»** trae los círculos de arriba que le toquen por permiso (por ejemplo, «Mi perfil» con `perfil.proponer`) y, cada uno con su permiso, «Galería» (`galeria.editar`), «Equipo» (`equipo.editar`) y «Estudio» (`estudio.editar` o `estudio.ver`), que abren esas pantallas (parte 1, sección 5). Galería, Equipo y Estudio salen solo en este Inicio: así el de Gerencia, Recepción y Coach no cambia. Sin ningún círculo, «Hacer algo» no sale.
+- **«Te esperan»** sale solo si tiene alguna tarjeta (por ejemplo, «Cambio de perfil de una coach» con `perfil.aprobar`); sin tarjetas no se pinta, ni con «Nada te espera».
+- **Los renglones de abajo** (en celular, bajo «Hacer algo»; en computadora, en la columna derecha, o a todo lo ancho si no hay «Hacer algo»):
+  - «Hay 3 cambios por publicar» · «Los publica Gerencia», sin botón. Sale a quien tiene `estudio.editar`, `equipo.editar` o `galeria.editar` sin `web.publicar`, mientras haya cambios; cuenta igual que la tarjeta de 5.2. **Solo con este renglón** va encima, en celular, el título «Tu página».
+  - «Tu panel enseña lo que tu cuenta deja ver» · «Si te falta algo para tu trabajo, pídeselo a Gerencia.». Sale siempre en este Inicio, sin título propio (en celular, va bajo el de «Tu página» si este sale). Se queda con la regla de «Poco texto»: sin él, creería que al panel le faltan partes (el usuario lo ve al revisar). Si es lo único que le sale (por ejemplo, un puesto con solo permisos de Ajustes), su Inicio es el saludo y este renglón.
+- **El saludo, sin frase** (5.1). Se quita «Aquí está lo que tu cuenta te deja hacer.», que el dibujo pone bajo el saludo en computadora: con la regla de «Poco texto», repite lo que ya se ve.
+- **El Inicio en blanco:** solo para una cuenta **sin ningún permiso**: «Sin puesto», o con todo apagado a mano. En el lugar de todo lo de abajo del saludo, «Por ahora, tu panel está en blanco» y «Tu cuenta todavía no tiene nada prendido. Pídele a Gerencia lo que necesites para tu trabajo.». Su barra: Inicio y Cuenta (parte 1, sección 4).
+- **Datos:** el número de «Cambios sin publicar» (5.2), con la misma lectura, que aquí corre sin `web.publicar`; lo demás, de sus permisos.
 
 ### 5.4 Para celebrar hoy
 
@@ -390,7 +402,8 @@ Las lecturas se llaman desde la página del Inicio (componente de servidor); el 
 | El Inicio | Toda cuenta del equipo |
 | Saludo, clases de hoy, «lugares tomados hoy» | `clases.ver_todas` (todas) o `clases.ver_propias` (las suyas) |
 | Te esperan | El de cada tarjeta (5.2) |
-| Hacer algo | El de cada círculo (5.3) |
+| Hacer algo | El de cada círculo (5.3); además, solo en un puesto sin clases ni alumnas (definido en 5.3), `galeria.editar`, `equipo.editar` y `estudio.editar` o `estudio.ver` |
+| «Hay N cambios por publicar», sin botón, y «Tu panel enseña…» (5.3) | Solo en un puesto sin clases ni alumnas (definido en 5.3). El primero, con `estudio.editar`, `equipo.editar` o `galeria.editar`, sin `web.publicar`; el segundo, siempre en ese Inicio |
 | Para celebrar hoy | `clases.ver_todas` (todas) o `clases.ver_propias` (las de sus clases) |
 | Teléfono y «Abrir su ficha» en celebrar | `alumnas.ver` (quien ya ve teléfonos) |
 | Para seguimiento, «paquetes por vencer», «alumnas nuevas» | `alumnas.ver` |
@@ -416,7 +429,7 @@ Las lecturas se llaman desde la página del Inicio (componente de servidor); el 
 
 ## 11. Dibujo
 
-**Todo lo del Inicio está dibujado** (bloque 4, p1 a p4; bloque 1, p15 y p16). Lo que la spec decide sin dibujo:
+**Todo lo del Inicio está dibujado** (bloque 4, p1 a p4; bloque 1, p15 y p16; el de un puesto sin clases ni alumnas, bloque 5, `iniciop`, sumado el 2026-12-08). Lo que la spec decide sin dibujo:
 
 - La hoja «no se ha enterado», con piezas ya dibujadas (sección 6).
 - Los dos renglones de Políticas › Para seguimiento, con la hoja de número del bloque 3.
@@ -456,6 +469,7 @@ Van a la sección 11 de la spec 2A, con lo que hace el código mientras no respo
    - En «Sin venir», que cuente desde el fin de su última pausa y que la lista de espera no sea reserva.
    - Que abrir una clase y volver a abrir un día también le avisen a la coach.
    - Que «Nuevas» cuente por `createdAt`, también las cuentas que no terminaron sus datos.
+   - Del Inicio de un puesto sin clases ni alumnas (5.3, 2026-12-08): su definición por permisos; que «Te esperan» sin tarjetas no se pinte ahí; el Inicio en blanco solo sin ningún permiso, y con permisos que no dan nada en el Inicio, solo «Tu panel enseña…»; el título «Tu página» solo con «Hay N cambios por publicar». Las que resolvió la sesión están también en la lectura 8 de la parte 1.
 
 ## Fuentes
 

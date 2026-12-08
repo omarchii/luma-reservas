@@ -710,6 +710,8 @@ Salieron del panel, parte 1 (bloques 1 y 3 y la spec `2026-12-07-panel-reservas-
 - **Reformer que sale de uso con reservas:** (dibujado: a cada alumna se le avisa para que elija otro lugar).
 - **Varios salones:** ¿hay o habrá más de un salón, cada uno con sus reformers? (no está dibujado; hoy hay uno).
 - **Textos legales con números de las reglas:** los Términos dicen «hasta 6 horas antes», «10 minutos» y «30 días» (decidido: si se cambia una de esas reglas, el panel avisa que el texto dice otra cosa; el texto lo cambia Gerencia, que decide si es un cambio de fondo).
+- **Puestos que piensan agregar** (2026-12-08, «Agregar un puesto»): ¿qué otros puestos tienen o piensan tener (por ejemplo, alguien que lleve las redes o una coach que también atiende recepción)? Sirve para ver si los permisos de hoy alcanzan (decidido: Gerencia arma un puesto de cero con nombre y permisos; a los tres de siempre no se les cambia el nombre).
+- **La nota de la clase de una coach que ve todas las clases** (2026-12-08): ¿debe poder escribirla en las clases de otras? (decidido: no; la lee en todas y la escribe en las que da; Gerencia se lo puede dar con «Escribir la nota en todas las clases»).
 
 Salieron del panel, parte 2 (el Inicio: bloque 4 y la spec `2026-12-07-panel-reservas-parte-2-design.md`, 2026-12-07); lo dibujado o decidido va entre paréntesis y se cambia si las dueñas dicen otra cosa:
 
