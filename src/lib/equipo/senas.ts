@@ -1,24 +1,56 @@
 import { saldoResumen } from '@/lib/alumna/saldo';
 import type { PackageView } from '@/lib/booking/decide';
+import type { BookingRules } from '@/lib/booking/rules';
 import { addDays, daysBetween } from '@/lib/booking/time';
 
 /*
- * La seña de una alumna en la lista y en su ficha (D-36, 1; decisión 11): una sola, la que más urge, y los filtros de
- * arriba. Funciones puras: `hoy` y `altaDia` son días de Cancún ('YYYY-MM-DD').
+ * Los siete filtros de Alumnas y la seña de cada alumna, con una sola definición que usan la lista, su botón, «Para
+ * seguimiento» y los números del Inicio (spec del panel, parte 2, sección 4). Funciones puras: `hoy` y los días son de
+ * Cancún ('YYYY-MM-DD'); los datos de cada alumna los trae `datosDeFiltros` (filtros-datos.ts) en una sola tanda.
  */
 
-export const FILTROS = ['todas', 'sin_clases', 'vencen_pronto', 'en_pausa', 'nuevas'] as const;
+export const FILTROS = ['todas', 'sin_clases', 'vencen_pronto', 'sin_venir', 'solo_muestra', 'en_pausa', 'nuevas'] as const;
 export type Filtro = (typeof FILTROS)[number];
-export type Sena = { tipo: 'sin_clases' } | { tipo: 'vence'; dias: number } | { tipo: 'en_pausa' } | { tipo: 'nueva' };
+export type FiltroReal = Exclude<Filtro, 'todas'>;
+export type Sena =
+  | { tipo: 'solo_muestra' }
+  | { tipo: 'sin_clases' }
+  | { tipo: 'vence'; dias: number }
+  | { tipo: 'sin_venir'; dias: number }
+  | { tipo: 'en_pausa' }
+  | { tipo: 'nueva' };
 
-/** «Vencen pronto»: lo último que tiene vigente vence en estos días o menos. */
-export const VENCE_PRONTO_DIAS = 5;
-/** «Nuevas»: dadas de alta en estos días o menos. */
-export const NUEVA_DIAS = 30;
+/** Los días de cada filtro salen de las reglas: `venceAvisoDias` (Vencen pronto), `sinVenirDias`, `nuevaDias` (Nuevas y Solo su muestra). */
+export type ReglasFiltros = Pick<BookingRules, 'venceAvisoDias' | 'sinVenirDias' | 'nuevaDias'>;
 
-/** El último día en que todavía tiene algo que tomar: el vencimiento más lejano de lo que le sirve (con clases o Ilimitado). */
+/** Lo que hace falta saber de una alumna para sus filtros. */
+export type DatosAlumna = {
+  pkgs: PackageView[];
+  /** El día de su alta (`student.createdAt` en día del estudio), la haya dado de alta ella o el equipo. */
+  altaDia: string;
+  /** El día de su última clase: una reserva `reservada` o `tomada` en una clase no cancelada que ya empezó. */
+  ultimaClase: string | null;
+  /** Tiene una reserva `reservada` en una clase no cancelada que todavía no empieza (la lista de espera no cuenta). */
+  reservaPorVenir: boolean;
+  /** El día de su clase muestra tomada más reciente, o null. */
+  muestraTomada: string | null;
+  /** Tiene algún paquete que no es de muestra (vendido o de cortesía, vigente o no). */
+  otroPaquete: boolean;
+};
+
+/** El orden de las señas: la primera que le toque. «Solo su muestra» antes que «Sin clases» (spec, sección 4). */
+const ORDEN_SENAS: FiltroReal[] = ['solo_muestra', 'sin_clases', 'vencen_pronto', 'sin_venir', 'en_pausa', 'nuevas'];
+
+/** `/panel/alumnas?filtro=<clave>`: una clave que no existe abre «Todas». */
+export function filtroDe(valor: string | null | undefined): Filtro {
+  return (FILTROS as readonly string[]).includes(valor ?? '') ? (valor as Filtro) : 'todas';
+}
+
+const sirve = (p: PackageView) => p.classes === null || p.balance > 0;
+
+/** El último día en que todavía tiene algo que tomar: el vencimiento más lejano de lo que le sirve, empiece hoy o después. */
 export function ultimoDia(pkgs: PackageView[], hoy: string): string | null {
-  const sirven = pkgs.filter((p) => p.expiresOn >= hoy && (p.classes === null || p.balance > 0));
+  const sirven = pkgs.filter((p) => p.expiresOn >= hoy && sirve(p));
   return sirven.length === 0 ? null : sirven.map((p) => p.expiresOn).sort().at(-1)!;
 }
 
@@ -27,28 +59,74 @@ const sinClases = (pkgs: PackageView[], hoy: string) => {
   return s.kind === 'nunca' || s.kind === 'terminado';
 };
 const enPausa = (pkgs: PackageView[], hoy: string) => pkgs.some((p) => p.pauses.some((x) => x.from <= hoy && hoy <= x.to));
-const esNueva = (altaDia: string, hoy: string) => altaDia >= addDays(hoy, -NUEVA_DIAS);
 
-export function senaDe(pkgs: PackageView[], hoy: string, altaDia: string): Sena | null {
-  if (sinClases(pkgs, hoy)) return { tipo: 'sin_clases' };
-  const ultimo = ultimoDia(pkgs, hoy);
-  if (ultimo) {
-    const dias = daysBetween(hoy, ultimo);
-    if (dias <= VENCE_PRONTO_DIAS) return { tipo: 'vence', dias };
-  }
-  if (enPausa(pkgs, hoy)) return { tipo: 'en_pausa' };
-  if (esNueva(altaDia, hoy)) return { tipo: 'nueva' };
-  return null;
+/**
+ * El inicio del paquete que usa hoy: el menor `startsOn` que ya llegó entre los que le sirven hoy. Un paquete que estuvo
+ * en fila guarda en `startsOn` el día en que de verdad empezó: `acomodarFila` se lo reescribe mientras espera
+ * (`filaFechas`, solo a los que siguen `enFila`) y deja de tocarlo al empezar.
+ */
+function inicioDeUso(pkgs: PackageView[], hoy: string): string | null {
+  const ya = pkgs.filter((p) => p.startsOn <= hoy && hoy <= p.expiresOn && sirve(p));
+  return ya.length === 0 ? null : ya.map((p) => p.startsOn).sort()[0];
 }
 
-/** En qué filtros cae (además de «todas»). */
-export function filtrosDe(pkgs: PackageView[], hoy: string, altaDia: string): Exclude<Filtro, 'todas'>[] {
-  const out: Exclude<Filtro, 'todas'>[] = [];
-  const sin = sinClases(pkgs, hoy);
+/** El último día de su última pausa aceptada que ya terminó (las de `PackageView` ya son solo las aceptadas). */
+function finDeUltimaPausa(pkgs: PackageView[], hoy: string): string | null {
+  return pkgs.flatMap((p) => p.pauses.map((x) => x.to)).filter((to) => to < hoy).sort().at(-1) ?? null;
+}
+
+/** Cuántos días lleva sin venir, o null si no cuenta para «Sin venir» (sin clases, en pausa, con reserva o sin empezar). */
+export function diasSinVenir(d: DatosAlumna, hoy: string): number | null {
+  if (sinClases(d.pkgs, hoy) || enPausa(d.pkgs, hoy) || d.reservaPorVenir) return null;
+  const inicio = inicioDeUso(d.pkgs, hoy);
+  if (inicio === null) return null;
+  const ref = [d.ultimaClase, inicio, finDeUltimaPausa(d.pkgs, hoy)].filter((x): x is string => x !== null).sort().at(-1)!;
+  return daysBetween(ref, hoy);
+}
+
+/** En qué filtros cae (además de «todas»). No se excluyen: puede estar en varios. */
+export function filtrosDe(d: DatosAlumna, hoy: string, r: ReglasFiltros): FiltroReal[] {
+  const out: FiltroReal[] = [];
+  const sin = sinClases(d.pkgs, hoy);
   if (sin) out.push('sin_clases');
-  const ultimo = ultimoDia(pkgs, hoy);
-  if (!sin && ultimo && daysBetween(hoy, ultimo) <= VENCE_PRONTO_DIAS) out.push('vencen_pronto');
-  if (enPausa(pkgs, hoy)) out.push('en_pausa');
-  if (esNueva(altaDia, hoy)) out.push('nuevas');
+  const ultimo = ultimoDia(d.pkgs, hoy);
+  if (!sin && ultimo && daysBetween(hoy, ultimo) <= r.venceAvisoDias) out.push('vencen_pronto');
+  const sv = diasSinVenir(d, hoy);
+  if (sv !== null && sv >= r.sinVenirDias) out.push('sin_venir');
+  if (d.muestraTomada !== null && !d.otroPaquete && daysBetween(d.muestraTomada, hoy) <= r.nuevaDias) out.push('solo_muestra');
+  if (enPausa(d.pkgs, hoy)) out.push('en_pausa');
+  if (d.altaDia >= addDays(hoy, -r.nuevaDias)) out.push('nuevas');
   return out;
+}
+
+/** La seña de la lista y de la ficha: la primera que le toque en `ORDEN_SENAS`. */
+export function senaDe(d: DatosAlumna, hoy: string, r: ReglasFiltros): Sena | null {
+  const en = filtrosDe(d, hoy, r);
+  const f = ORDEN_SENAS.find((x) => en.includes(x));
+  switch (f) {
+    case 'solo_muestra':
+      return { tipo: 'solo_muestra' };
+    case 'sin_clases':
+      return { tipo: 'sin_clases' };
+    case 'vencen_pronto':
+      return { tipo: 'vence', dias: daysBetween(hoy, ultimoDia(d.pkgs, hoy)!) };
+    case 'sin_venir':
+      return { tipo: 'sin_venir', dias: diasSinVenir(d, hoy)! };
+    case 'en_pausa':
+      return { tipo: 'en_pausa' };
+    case 'nuevas':
+      return { tipo: 'nueva' };
+    default:
+      return null;
+  }
+}
+
+/** Cuántas hay en cada filtro. «Todas» no es la suma: una alumna puede estar en varios. */
+export function contarFiltros(filtros: FiltroReal[][]): Record<Filtro, number> {
+  const c = Object.fromEntries(FILTROS.map((f) => [f, 0])) as Record<Filtro, number>;
+  for (const en of filtros) {
+    c.todas++;
+    for (const f of en) c[f]++;
+  }
+  return c;
 }
