@@ -14,7 +14,8 @@ export type StateKey =
   | 'reservas.reloj' // fecha ISO del último paso del reloj de reservas
   | 'reservas.clases_hasta' // hasta qué día (de Cancún) ya se crearon las clases desde el horario semanal
   | 'web.horario_revisado' // último día (de Cancún) en que el reloj revisó si un cambio del horario entraba a los próximos 7 días (para reconstruir la web)
-  | 'web.reconstruir_pendiente'; // fecha ISO del último intento de reconstruir la web que no salió (la fila se borra cuando sale)
+  | 'web.reconstruir_pendiente' // fecha ISO del último intento de reconstruir la web que no salió, o la que hace que el reloj pida al cerrar el minuto de juntar guardadas (la fila se borra cuando sale)
+  | 'web.reconstruida'; // fecha ISO del último pedido de reconstruir la web que salió (para juntar guardadas seguidas)
 
 export async function readState<T>(db: DbOrTx, key: StateKey): Promise<T | null> {
   const [row] = await db.select({ value: systemState.value }).from(systemState).where(eq(systemState.key, key));

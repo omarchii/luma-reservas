@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
 import { db } from '@/db';
 import { bool, obj, str, strOrNull } from '@/lib/action-input';
 import { runAction, type ActionResult } from '@/lib/action-result';
@@ -9,7 +10,9 @@ import { createMember, linkTeamMember, resendInvite, setMemberActive, updateMemb
 import { auth } from '@/lib/auth';
 import { sendEmail } from '@/lib/email';
 import { sendInvite } from '@/lib/invite';
+import { entrada, texto } from '@/lib/equipo/sesion';
 import type { RoleKey } from '@/lib/permissions/catalog';
+import { regresarAPuesto, restaurarPermisos, type PermisosDe, type Regreso } from '@/lib/permissions/puesto';
 import { setUserPermission } from '@/lib/permissions/service';
 
 function refresh(id?: string) {
@@ -37,6 +40,24 @@ export async function setPermissionAction(id: string, key: string, enabled: bool
   const r = await runAction(async (actor) => {
     await setUserPermission(db, actor, str(id), str(key), bool(enabled));
   });
+  if (r.ok) refresh(id);
+  return r;
+}
+
+/** El id de una persona del equipo (texto de Better Auth). */
+const idPersona = texto.min(1).max(100);
+const restaurarSchema = z.object({ permisos: z.array(texto.max(60)).max(100), marca: texto.min(1).max(200) });
+
+/** «Regresar a lo de su puesto», de una vez. Devuelve lo que tenía (`antes`) y la marca de lo que quedó, para «Deshacer». */
+export async function regresarAPuestoAction(id: string): Promise<ActionResult<Regreso>> {
+  const r = await runAction((actor) => regresarAPuesto(db, actor, { userId: entrada(idPersona, id) }));
+  if (r.ok) refresh(id);
+  return r;
+}
+
+/** Su «Deshacer»: la regresa a `permisos` si nadie le movió nada (marca); si sí, `code: 'conflict'` con lo de ahora. */
+export async function restaurarPermisosAction(id: string, input: { permisos: string[]; marca: string }): Promise<ActionResult<PermisosDe>> {
+  const r = await runAction((actor) => restaurarPermisos(db, actor, { userId: entrada(idPersona, id), ...entrada(restaurarSchema, input) }));
   if (r.ok) refresh(id);
   return r;
 }

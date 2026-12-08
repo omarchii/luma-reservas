@@ -11,7 +11,7 @@ import { syncCatalog } from '@/lib/permissions/service';
 import { DispatchUncertainError, type Publisher } from '@/lib/publish/providers';
 import { publicSiteFor } from '@/lib/publish/public';
 import { buildPublicSite } from '@/lib/publish/site';
-import { REINTENTO_MS, pedirReconstruccion, reconstruirWebSiToca } from '@/lib/publish/reconstruir';
+import { JUNTAR_MS, REINTENTO_MS, horarioSaleEnLaWeb, pedirReconstruccion, reconstruirAlGuardar, reconstruirWebSiToca } from '@/lib/publish/reconstruir';
 import { ensureStartupPublication } from '@/lib/publish/startup';
 import { getSetting, saveSetting } from '@/lib/settings/service';
 import { readState, writeState } from '@/lib/system-state';
@@ -328,5 +328,66 @@ describe('el reloj y la web', () => {
     const out = await runBookingTick(db, NOW);
     expect(out.web).toBe(1);
     expect(s.pedidas).toEqual([1]);
+  });
+});
+
+describe('al guardar: varias guardadas seguidas, una sola corrida más (M-4 de la revisión de la 2.6)', () => {
+  const en = (ms: number) => new Date(NOW.getTime() + ms);
+
+  it('la primera pide ya; las que siguen dentro de un minuto se juntan en una que el reloj pide al cerrar el minuto', async () => {
+    const s = simulado();
+    expect(await reconstruirAlGuardar(db, NOW, s.get)).toEqual({ estado: 'pedida', numero: 1 });
+    expect(await reconstruirAlGuardar(db, en(10_000), s.get)).toEqual({ estado: 'junta' });
+    expect(await reconstruirAlGuardar(db, en(40_000), s.get)).toEqual({ estado: 'junta' });
+    expect(s.pedidas).toEqual([1]);
+    // El reloj, antes de que se cumpla el minuto, todavía no; al cumplirse, una sola.
+    expect(await reconstruirWebSiToca(db, en(JUNTAR_MS - 1000), s.get)).toBe(0);
+    expect(await reconstruirWebSiToca(db, en(JUNTAR_MS), s.get)).toBe(1);
+    expect(await reconstruirWebSiToca(db, en(JUNTAR_MS + REINTENTO_MS), s.get)).toBe(0);
+    expect(s.pedidas).toEqual([1, 1]);
+    expect(await readState(db, 'web.reconstruir_pendiente')).toBeNull();
+  });
+
+  it('pasado el minuto desde la última que salió, pide ya otra vez', async () => {
+    const s = simulado();
+    await reconstruirAlGuardar(db, NOW, s.get);
+    expect(await reconstruirAlGuardar(db, en(JUNTAR_MS), s.get)).toEqual({ estado: 'pedida', numero: 1 });
+    expect(s.pedidas).toEqual([1, 1]);
+  });
+
+  it('la que pidió el reloj también cuenta: una guardada justo después se junta', async () => {
+    await turnoDesde({ weekday: 1, turno: 'tarde', desde: '2026-12-15', coachId: studio.coachId, horas: ['19:00'] });
+    const s = simulado();
+    expect(await reconstruirWebSiToca(db, NOW, s.get)).toBe(1);
+    expect(await reconstruirAlGuardar(db, en(5_000), s.get)).toEqual({ estado: 'junta' });
+    expect(s.pedidas).toEqual([1]);
+  });
+
+  it('si ya había una pendiente (GitHub falló), no le mueve la hora: el reloj la pide cuando tocaba', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const s = simulado();
+    await reconstruirAlGuardar(db, NOW, s.get);
+    await pedirReconstruccion(db, en(5_000), simulado({ falla: new Error('GitHub 502') }).get);
+    expect(await reconstruirAlGuardar(db, en(20_000), s.get)).toEqual({ estado: 'junta' });
+    expect(await readState(db, 'web.reconstruir_pendiente')).toBe(en(5_000).toISOString());
+  });
+
+  it('si no se puede leer cuándo fue la última, pide (y nunca lanza)', async () => {
+    await writeState(db, 'web.reconstruida', 'no es una fecha');
+    const s = simulado();
+    expect(await reconstruirAlGuardar(db, NOW, s.get)).toEqual({ estado: 'pedida', numero: 1 });
+    expect(await readState(db, 'web.reconstruida')).toBe(NOW.toISOString());
+  });
+});
+
+describe('el horario de siempre y la web (N-1 de la revisión de la 2.6)', () => {
+  it('un guardado del horario sale en la web si empieza a más tardar dentro de 6 días (como la ventana de la app)', () => {
+    // Miércoles 9: la web enseña del 9 al 15.
+    expect(horarioSaleEnLaWeb('2026-12-01', NOW)).toBe(true); // ya empezó (quitar o deshacer lo de hoy)
+    expect(horarioSaleEnLaWeb('2026-12-09', NOW)).toBe(true);
+    expect(horarioSaleEnLaWeb('2026-12-15', NOW)).toBe(true);
+    expect(horarioSaleEnLaWeb('2026-12-16', NOW)).toBe(false); // lo pide el reloj el día que entra
+    // Por el día de Cancún: el martes 15 a las 23:59 ya entra el 21.
+    expect(horarioSaleEnLaWeb('2026-12-21', studioInstant('2026-12-15', '23:59'))).toBe(true);
   });
 });

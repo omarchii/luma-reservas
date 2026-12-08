@@ -1,13 +1,21 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/db';
 import type { ActionResult } from '@/lib/action-result';
+import { ICONOS_APP } from '@/lib/ajustes/icono';
 import { isRealDate } from '@/lib/booking/time';
+import { cuantasAceptaran } from '@/lib/equipo/alcance';
 import { guardarAbreDias, guardarHorario, leerHorario, vistaPreviaHorario } from '@/lib/equipo/horario';
+import { guardarIcono, leerIcono } from '@/lib/equipo/icono';
+import { cambiarPaquete, cambioPaqueteSchema, crearPaquete, datosPaqueteSchema, leerPaquetes, ponerALaVenta, ventaPaqueteSchema } from '@/lib/equipo/paquetes';
+import { avisarCambioRegla, cambiarRegla, leerPoliticas, vistaPreviaRegla } from '@/lib/equipo/politicas';
 import { agregarReformer, cambiarReformer, leerReformers, sacarDeUso, volverAUsar } from '@/lib/equipo/reformers';
 import { entrada, id, runEquipoAction, runEquipoRead, texto } from '@/lib/equipo/sesion';
+import { DOCUMENTOS, guardarTexto, leerTextos } from '@/lib/equipo/textos';
+import { reconstruirAlGuardar } from '@/lib/publish/reconstruir';
 
 /*
  * Acciones del panel para Ajustes › El horario y Los reformers (sin páginas todavía). Solo traducen: sesión → `Equipo` →
@@ -78,4 +86,103 @@ export async function sacarDeUsoAction(input: { reformerId: string; marca: strin
 }
 export async function volverAUsarAction(input: { reformerId: string; marca: string }) {
   return refrescar(await runEquipoAction(async (e) => volverAUsar(db, e, entrada(reformerSchema, input), new Date())));
+}
+
+/*
+ * Ajustes de venta (plan de la 2b, rama 2): paquetes, políticas, textos legales e ícono. Paquetes y textos validan con el
+ * esquema de su servicio (trae sus mensajes); aquí, políticas e ícono, solo la forma. Lo que sale en la web (paquetes, el
+ * horario de siempre, Términos y Privacidad) pide reconstruirla después de responder (`conLaWeb`).
+ */
+
+const marcaVista = texto.min(1).max(200);
+const reglaSchema = z.object({
+  clave: texto.max(60),
+  valor: z.union([z.number(), z.boolean(), z.array(z.number()).max(50)]),
+  marca: marcaVista,
+  // «Cancela sin perder su clase» se sube desde un día (tarea 2b); el servicio revisa la fecha y da su mensaje.
+  desde: texto.max(10).optional(),
+});
+const vistaPreviaSchema = z.object({ clave: texto.max(60), valor: z.number(), desde: texto.max(10).optional() });
+const avisoReglaSchema = z.object({ clave: texto.max(60), marca: marcaVista });
+/** Sin el carácter nulo en ningún texto del documento (Postgres no lo guarda) y de un tamaño razonable. */
+const contenidoSchema = z.unknown().refine((v) => {
+  const json = JSON.stringify(v ?? null);
+  return !json.includes('\\u0000') && json.length <= 200_000;
+});
+const textoSchema = z.object({ documento: z.enum(DOCUMENTOS), tipo: z.enum(['correccion', 'fondo']), marca: marcaVista, contenido: contenidoSchema });
+const iconoSchema = z.object({ icono: z.enum(ICONOS_APP), marca: marcaVista });
+
+/**
+ * Lo que sale en la web (paquetes, el horario de siempre, Términos y Privacidad): si se guardó, después de responder se
+ * pide reconstruirla (decisión 9). `toca`, si viene, dice si lo guardado sale en la web (un texto: solo si cambió y no es
+ * el permiso de salud). `reconstruirAlGuardar` nunca lanza y junta las guardadas seguidas en una corrida (M-4 de la
+ * revisión de la 2.6); lo que no salga queda pendiente y lo vuelve a pedir el reloj.
+ */
+const conLaWeb = <T>(r: ActionResult<T>, toca: (data: T) => boolean = () => true) => {
+  if (r.ok && toca(r.data)) after(() => reconstruirAlGuardar(db, new Date()));
+  return r;
+};
+
+export async function paquetesAction() {
+  return runEquipoRead(async (e) => leerPaquetes(db, e, new Date()));
+}
+export async function crearPaqueteAction(input: unknown) {
+  return conLaWeb(refrescar(await runEquipoAction(async (e) => crearPaquete(db, e, entrada(datosPaqueteSchema, input), new Date()))));
+}
+export async function cambiarPaqueteAction(input: unknown) {
+  return conLaWeb(refrescar(await runEquipoAction(async (e) => cambiarPaquete(db, e, entrada(cambioPaqueteSchema, input), new Date()))));
+}
+/** «Se vende»: dejar de vender o volver a vender. */
+export async function ponerALaVentaAction(input: unknown) {
+  return conLaWeb(refrescar(await runEquipoAction(async (e) => ponerALaVenta(db, e, entrada(ventaPaqueteSchema, input), new Date()))));
+}
+
+export async function politicasAction() {
+  return runEquipoRead(async (e) => leerPoliticas(db, e, new Date()));
+}
+/**
+ * Un número, un interruptor (su «Deshacer» es volver a mandarlo con la marca nueva) o las metas. «Cancela sin perder su
+ * clase», al subirla, pide `desde`; mandar lo que vale hoy quita el cambio que venía («Quitar el cambio»). La respuesta
+ * trae `aviso` (`cambia` o `yaNoCambia`, y a cuántas) si la hoja ofrece «Avisar a las alumnas»; null si no.
+ */
+export async function cambiarReglaAction(input: unknown) {
+  return refrescar(await runEquipoAction(async (e) => cambiarRegla(db, e, entrada(reglaSchema, input), new Date())));
+}
+/** La ventana «¿Desde cuándo vale?»: cuántas reservas y alumnas pierden tiempo, a cuántas se les avisaría y entre qué días. */
+export async function vistaPreviaReglaAction(input: unknown) {
+  return runEquipoRead(async (e) => vistaPreviaRegla(db, e, entrada(vistaPreviaSchema, input), new Date()));
+}
+/**
+ * «Avisar a las alumnas», después de cambiar la regla: solo en la campana. No cambia nada del panel: no refresca. Se niega
+ * con `NADA_QUE_AVISAR` («No hay nada que avisar.») si lo último que se guardó no tiene aviso (la hoja solo ofrece el
+ * botón con `aviso`), y da `{ avisadas: 0 }` si ya se avisó.
+ */
+export async function avisarCambioReglaAction(input: unknown) {
+  return runEquipoAction(async (e) => avisarCambioRegla(db, e, entrada(avisoReglaSchema, input), new Date()));
+}
+/** La hoja de «Es un cambio de fondo» de Términos o Privacidad: a cuántas alumnas se les pedirá aceptarlo. */
+export async function cuantasAceptaranAction() {
+  return runEquipoRead(async (e) => cuantasAceptaran(db, e));
+}
+
+export async function textosAction() {
+  return runEquipoRead(async (e) => leerTextos(db, e));
+}
+/**
+ * `tipo`: «Solo corregí algo» (`correccion`) o «Es un cambio de fondo» (`fondo`). Uno de fondo de Términos o Privacidad
+ * lo aceptan las alumnas al entrar (`avisadas` en 0); el del permiso de salud avisa en la campana. Si cambió Términos o
+ * Privacidad (de las dos formas), la web se reconstruye; el permiso de salud no sale en ella.
+ */
+export async function guardarTextoAction(input: unknown) {
+  return conLaWeb(
+    refrescar(await runEquipoAction(async (e) => guardarTexto(db, e, entrada(textoSchema, input) as Parameters<typeof guardarTexto>[2], new Date()))),
+    (t) => t.cambio && t.texto.documento !== 'permisoSalud',
+  );
+}
+
+export async function iconoAction() {
+  return runEquipoRead(async (e) => leerIcono(db, e));
+}
+export async function guardarIconoAction(input: unknown) {
+  return refrescar(await runEquipoAction(async (e) => guardarIcono(db, e, entrada(iconoSchema, input), new Date())));
 }
