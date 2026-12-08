@@ -7,6 +7,7 @@ import {
   creditMovement,
   diaAbierto,
   notification,
+  studentNotification,
   packageAdjustment,
   reformer,
   scheduleSlot,
@@ -15,6 +16,7 @@ import {
   teamMember,
   waitlistEntry,
 } from '@/db/schema';
+import { deliverableUntil } from '@/lib/avisos/vigencia';
 import { CambioMientrasError, MIENTRAS_LO_VEIAS, marcaDe } from '@/lib/ajustes/marca';
 import { candadoDeDias } from '@/lib/booking/abrir-dias';
 import { book } from '@/lib/booking/book';
@@ -454,7 +456,8 @@ describe('la semana y Ajustes del panel con Postgres real', () => {
  * | 26 | Jueves 3 de dic en la tarde: extras de Ross a las 8 y 9 PM |
  * | 27 | La semana del 30 (el lote) y extras del martes 1 de dic a las 12 y 1 PM |
  * | 28 | La semana del 30 con `abreDias` en 9 (el 1 y el 2 ya se ven); se regresa a 7 |
- * | 29 | Al final: solo dos reformers en uso |
+ * | 29 | Jueves 26, 10 AM (llena) y tres reformers nuevos |
+ * | 30 | Al final: solo dos reformers en uso |
  */
 describe('lo que pidieron las revisiones (Postgres real)', () => {
   let ross: string;
@@ -1022,7 +1025,36 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
     await abreDiasEn(7);
   });
 
-  it('29. dos «Sacar de uso» a la vez con solo dos reformers en uso: uno sale y el otro no; nunca quedan cero (tarea 14)', async () => {
+  it('29. dos «Sacar de uso» a la vez que mueven la misma reserva: queda en el último y solo vale el aviso de ese (tarea 14, M1)', async () => {
+    // Jueves 26, 10 AM, llena con las 5 de siempre y la alumna en el nuevo A. Luego se agregan B y C (libres). Sacar A la
+    // pasa a B (el primero libre por número); sacar B, que va detrás (los dos toman `luma:reformers`), la pasa a C. Los dos
+    // avisos llevan el mismo milisegundo: su clave trae el reformer, y solo vale el del reformer en que quedó.
+    const a = await reformerNuevo('a la mitad A');
+    const cls = await makeClass(ctx.db, studio, '2026-11-26', '10:00');
+    const x = await withPackage('Dos veces movida');
+    const { bookingId } = await book(ctx.db, alumna(x.id), { studentId: x.id, classId: cls, reformerId: a.reformerId }, NOW);
+    await fillClass(ctx.db, cls, NOW);
+    const b = await reformerNuevo('a la mitad B');
+    const c = await reformerNuevo('a la mitad C');
+    const sacar = (r: { reformerId: string; marca: string }) => () => sacarDeUso(ctx.newDb(), gerencia, { reformerId: r.reformerId, marca: r.marca }, NOW);
+    const r = await overlap<unknown>(candadoReformers, [sacar(a), sacar(b)], { inOrder: true });
+    expect(r.map((z) => reason(z))).toEqual([null, null]);
+    expect(r.map((z) => valor<ReformerFuera>(z))).toMatchObject([{ movidas: 1 }, { movidas: 1 }]);
+    expect(await reservaDe(bookingId)).toMatchObject({ status: 'reservada', reformerId: c.reformerId });
+    const lugar = (await ctx.db.select().from(studentNotification).where(eq(studentNotification.studentId, x.id))).filter((n) => n.kind === 'lugar_cambiado');
+    expect(lugar.map((n) => n.dedupeKey.split(':')[3]).sort()).toEqual([b.reformerId, c.reformerId].sort());
+    const vale = async (reformerId: string) => deliverableUntil(ctx.db, lugar.find((n) => n.dedupeKey.endsWith(`:${reformerId}`))!, LUEGO);
+    expect(await vale(b.reformerId)).toBeNull();
+    expect(await vale(c.reformerId)).not.toBeNull();
+    expect(await enReformerFuera()).toEqual([]);
+    expect(await invariantesReservas(ctx.db, x.id, NOW)).toEqual([]);
+    // C queda fuera de uso, como los de los demás casos (la reserva se cancela con su clase de regreso).
+    const marcaC = (await leerReformers(ctx.db, gerencia, NOW)).reformers.find((z) => z.id === c.reformerId)!.marca;
+    await sacarDeUso(ctx.db, gerencia, { reformerId: c.reformerId, marca: marcaC }, NOW);
+    expect(await ctx.db.select().from(reformer).where(eq(reformer.inUse, true))).toHaveLength(5);
+  });
+
+  it('30. dos «Sacar de uso» a la vez con solo dos reformers en uso: uno sale y el otro no; nunca quedan cero (tarea 14)', async () => {
     // Al final: los demás salen de uso antes (ningún caso los usa después).
     const enUso = (await leerReformers(ctx.db, gerencia, NOW)).reformers.filter((x) => x.inUse);
     for (const x of enUso.slice(0, -2)) await sacarDeUso(ctx.db, gerencia, { reformerId: x.id, marca: x.marca }, NOW);
