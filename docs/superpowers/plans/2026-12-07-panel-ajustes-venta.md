@@ -18,7 +18,7 @@
 
 | Pieza | Qué decide el servidor | Tarea |
 |---|---|---|
-| Paquetes | Leer (Recepción también), crear, cambiar y dejar de vender o volver a vender, sin borrar; lo comprado no cambia; el recomendado y la clase muestra (que no puede ser la recomendada) | 1 |
+| Paquetes | Leer (Recepción también), crear, cambiar y dejar de vender o volver a vender, sin borrar; lo comprado no cambia; el recomendado y la clase muestra (que no puede ser la recomendada, y se da una vez por persona: por cuenta y por celular) | 1 |
 | Políticas | Leer (Recepción también) por grupos; cambiar un número; un interruptor con «Deshacer»; qué regla sale en qué sección de un texto legal; y la vigencia de un paquete que dicen los Términos | 2 |
 | Textos legales | Leer y guardar por documento y por secciones; «Solo corregí algo» o «Es un cambio de fondo»; el de fondo sube la versión y avisa a cada alumna en la campana; Términos y Privacidad salen en la web | 3 |
 | Ícono | Cuatro opciones (la Ü sobre tierra, marfil, arena o carbón); el manifiesto y los avisos de la alumna usan el elegido | 4 |
@@ -35,7 +35,7 @@
 
 1. **Sin migración.** Paquetes en `package_type` (ya tiene todo: `visible` es «a la venta»); reglas en `setting` `reglasReservas`; textos en `setting` `textosLegales`; ícono en `setting` `iconoApp` (nuevo, fuera de `SETTING_SCHEMAS`, como las reglas).
 2. **Un paquete no cuesta $0** (nota de la 1c): el precio va de $1 a $99,999 **en pesos enteros** (se guarda en centavos, múltiplo de 100). Un paquete gratis se da como cortesía. Lo mismo al crearlo.
-3. **Paquetes:** nombre (1 a 40, **único** sin contar mayúsculas), subtítulo (0 a 80), precio, clases (1 a 200, o Ilimitado), vigencia en días (1 a 365), recomendado, orden. **Uno solo recomendado**: marcar uno quita la marca al que la tenía, en la misma transacción (candado `luma:paquetes`). **La clase muestra es fija** (confirmado por el usuario el 2026-12-07): el panel cambia su precio, nombre, vigencia y si se vende, pero no cuál paquete es la muestra, y crear nunca crea otra. Es de una clase (`MUESTRA_UNA_CLASE`). **La muestra no puede ser la recomendada; cualquier otro paquete sí** (lo elige Gerencia; el usuario, 2026-12-07): marcarla da `MUESTRA_NO_RECOMENDADA` («La clase muestra no puede ser la recomendada.», campo `recomendado`). La carga (`seed-data.ts`) y el estudio de prueba (`makeStudio`) la dejan sin la marca, y ninguna pantalla de hoy la pone, así que no hay datos que arreglar. Por qué: «una vez por alumna» se revisa **por tipo** (`grantPackageTx`), y `hasTakenClass` y la ficha leen la marca de hoy del tipo; si la marca pasara a otro paquete, quien ya tomó la muestra podría tomar la nueva y la app le volvería a ofrecer «¿Primera vez?». El dibujo tampoco trae ese interruptor. Vender o no va en `ponerALaVenta`; mover el orden no cambia la marca de un paquete. Cambiar clases, vigencia o precio **no toca lo ya comprado** (`student_package` copia lo suyo; la venta guarda su precio); quien estaba vendiendo con el precio de antes recibe el aviso de precio cambiado que ya existe (1c). La llave interna de uno nuevo la pone el servidor (`randomUUID()`). No se borra ninguno; «dejar de vender» lo esconde en la app y en la web, y se puede volver a vender. Al guardar se reconstruye la web (la pide la acción, decisión 9).
+3. **Paquetes:** nombre (1 a 40, **único** sin contar mayúsculas), subtítulo (0 a 80), precio, clases (1 a 200, o Ilimitado), vigencia en días (1 a 365), recomendado, orden. **Uno solo recomendado**: marcar uno quita la marca al que la tenía, en la misma transacción (candado `luma:paquetes`). **La clase muestra es fija** (confirmado por el usuario el 2026-12-07): el panel cambia su precio, nombre, vigencia y si se vende, pero no cuál paquete es la muestra, y crear nunca crea otra. Es de una clase (`MUESTRA_UNA_CLASE`). **La muestra no puede ser la recomendada; cualquier otro paquete sí** (lo elige Gerencia; el usuario, 2026-12-07): marcarla da `MUESTRA_NO_RECOMENDADA` («La clase muestra no puede ser la recomendada.», campo `recomendado`). La carga (`seed-data.ts`) y el estudio de prueba (`makeStudio`) la dejan sin la marca, y ninguna pantalla de hoy la pone, así que no hay datos que arreglar. Por qué: «una vez por alumna» se revisa **por tipo** (`grantPackageTx`), y `hasTakenClass` y la ficha leen la marca de hoy del tipo; si la marca pasara a otro paquete, quien ya tomó la muestra podría tomar la nueva y la app le volvería a ofrecer «¿Primera vez?». El dibujo tampoco trae ese interruptor. **La muestra es una vez por persona: por cuenta y por celular** (decidido por el usuario el 2026-12-08; tarea 1, paso 7): al darla, vendida o de cortesía, si otra alumna con los mismos dígitos de celular ya la tuvo (aunque esté dada de baja), no se da: «Ya tomó la clase muestra con otra cuenta (mismo celular): Ana López.». Sin celular no se compara. La ficha la apaga con el nombre de esa cuenta (`conOtraCuenta`) y `hasTakenClass` deja de ofrecerle «¿Primera vez?». Sin migración ni índice. Vender o no va en `ponerALaVenta`; mover el orden no cambia la marca de un paquete. Cambiar clases, vigencia o precio **no toca lo ya comprado** (`student_package` copia lo suyo; la venta guarda su precio); quien estaba vendiendo con el precio de antes recibe el aviso de precio cambiado que ya existe (1c). La llave interna de uno nuevo la pone el servidor (`randomUUID()`). No se borra ninguno; «dejar de vender» lo esconde en la app y en la web, y se puede volver a vender. Al guardar se reconstruye la web (la pide la acción, decisión 9).
 4. **Políticas:** todas las reglas de `bookingRulesSchema` **menos `abreDias`** (vive en el horario, rama 1). `sinVenirDias` y `nuevaDias` ya están (tarea 1 del plan del Inicio, unida a `reservas-2` en `a9d648c` y traída a esta rama en `1c70878`): entran con sus límites (7 a 180 y 1 a 90). Todo cambio a la fila de reglas pasa por `guardarReglasTx(tx, por, now, cambiar)` (nuevo en `rules.ts`, con `reglasDe`): bloquea la fila (`for update`), valida y sube `version`. `guardarAbreDias` de la rama 1 pasa a usarlo en la tarea 2 solo si no bloquea la fila; si ya la bloquea, se queda como está. Los grupos, como el dibujo (p9). Un número se guarda con su marca (el valor que se leyó). Un interruptor cambia al instante; su «Deshacer» es volverlo a cambiar con la marca nueva. `metas` se guarda como lista.
 5. **El aviso de regla en un texto legal** (decisión 8 del usuario en la spec): un mapa fijo en el código, `REGLAS_EN_TEXTOS`, de qué regla aparece en qué sección de qué documento y cómo lo dice («hasta 6 horas antes»). Al guardar una de esas reglas, la respuesta trae `enTextos: { documento, seccion, dice }[]` para que la hoja avise con un botón a esa sección. El texto no cambia solo. Hoy el mapa trae `cancelarHoras` («hasta 6 horas antes», «menos de 6 horas») y `llegaMinutosAntes` («10 minutos antes»), solo en Términos, y busca en todo el documento.
    - **La vigencia de los paquetes** (decidido por el usuario el 2026-12-07, «8c: Sí»): al cambiar la vigencia de un paquete, `cambiarPaquete` devuelve también `enTextos` (el mismo `EnTexto[]`) con lo que los Términos siguen diciendo con la vigencia **de antes**: en cada párrafo o punto que habla de «vigencia», los «N días» con N igual a la de antes («de 30 días», «de 45 días»). Lo hace `vigenciaEnTextos(textos, antes, despues)` (tarea 2, paso 4d), con el mismo botón a la sección. Crear un paquete, dejar de venderlo o cambiarle otra cosa no avisa: no hay una vigencia de antes que el texto diga. No mira el nombre del paquete: si dos paquetes tienen la misma vigencia, el aviso sale aunque el renglón hable del otro (mejor de más que de menos; lo decide quien lo lee).
@@ -69,6 +69,7 @@ Los de la rama 1 (`marcaDe`, `MIENTRAS_LO_VEIAS`, `CambioMientrasError`, `Action
 | Nombre | Dónde | Qué es |
 |---|---|---|
 | `leerPaquetes(db, e, now)`, `crearPaquete`, `cambiarPaquete(…): Promise<PaqueteCambiado>`, `ponerALaVenta(db, e, { id, aLaVenta, marca }, now)`; `PaqueteAjuste`, `LecturaPaquetes`, `PaquetesGuardados`, `PaqueteCambiado` (tarea 2: `PaquetesGuardados & { enTextos: EnTexto[] }`); `NO_PAQUETE`, `SIN_PRECIO`, `NOMBRE_REPETIDO`, `MUESTRA_UNA_CLASE`, `MUESTRA_NO_RECOMENDADA` | `src/lib/equipo/paquetes.ts` (nuevo, tarea 1; `cambiarPaquete` suma `enTextos` en la tarea 2) | Paquetes; los que guardan devuelven la lista entera y el `id` |
+| `muestraConMismoCelular(db, studentId): Promise<{ id; nombre } \| null>`, `muestraOtraCuenta(nombre)`; en la ficha, `paquetesParaVender[].conOtraCuenta: string \| null` | `src/lib/booking/muestra.ts` (nuevo, tarea 1, paso 7); `src/lib/equipo/ficha.ts` (cambia) | La muestra, una vez por persona: otra cuenta con los mismos dígitos de celular que ya la tuvo; la usan `grantPackageTx`, la ficha y `hasTakenClass` |
 | `reglasDe(value)`, `guardarReglasTx(tx, por, now, cambiar): Promise<{ antes; despues; cambio }>` | `src/lib/booking/rules.ts` (cambia, tarea 2) | Toda escritura de la fila de reglas |
 | `REGLAS_EN_TEXTOS`, `enTextos(textos, clave, valor): EnTexto[]`, `vigenciaEnTextos(textos, antes, despues): EnTexto[]` | `src/lib/legal/reglas-en-textos.ts` (nuevo, tarea 2) | Qué regla, o qué vigencia de un paquete, sale en qué sección de un texto legal |
 | `leerPoliticas(db, e)`, `cambiarRegla(db, e, { clave, valor, marca }, now): Promise<ReglaCambiada>`, `ABRE_DIAS_EN_HORARIO` | `src/lib/equipo/politicas.ts` (nuevo, tarea 2) | |
@@ -100,9 +101,12 @@ El precio va de $1 a $99,999, **en pesos enteros** (múltiplo de 100 centavos): 
 
 La reconstrucción de la web al guardar no va en estos servicios: la piden sus acciones (tarea 7, `conLaWeb`, con `pedirReconstruccion` de la tarea 6).
 
+**La muestra, una vez por persona** (decidido por el usuario el 2026-12-08): tampoco se da si otra cuenta con el mismo celular ya la tomó. Va en el paso 7, con su propio commit, después de los pasos 1 a 6.
+
 **Files:**
 - Create: `src/lib/equipo/paquetes.ts`
 - Test: `tests/equipo-paquetes.test.ts` (nuevo)
+- Paso 7 (la muestra por celular): Create `src/lib/booking/muestra.ts`; Modify `src/lib/booking/packages.ts`, `src/lib/equipo/ficha.ts`, `src/lib/alumna/precios.ts`; Test `tests/equipo-muestra-celular.test.ts` (nuevo)
 
 - [ ] **Paso 1: Revisar los usos de la llave, la muestra, el recomendado y «a la venta»**
 
@@ -691,6 +695,273 @@ Expected: PASS. Las de venta, ficha, llegada y precios no cambian: `vio` es opci
 P exec tsc --noEmit; P lint
 git add src/lib/equipo/paquetes.ts src/lib/equipo/ventas.ts src/lib/booking/packages.ts tests/equipo-paquetes.test.ts
 git commit -m "Panel, Ajustes: paquetes (leer, crear, cambiar y dejar de vender o volver a vender) con su marca; uno solo recomendado y nunca la muestra, la muestra fija, lo comprado sin tocar y la venta que compara clases y vigencia"
+```
+
+- [ ] **Paso 7: La muestra, una vez por persona: tampoco con otra cuenta del mismo celular** (decidido por el usuario el 2026-12-08)
+
+Hoy «una vez» se revisa por cuenta (`grantPackageTx`, por tipo). Con otro correo u otra cuenta de Google la misma persona es otra alumna, y la ficha le vuelve a ofrecer la muestra. El celular es obligatorio para reservar y se guarda siempre igual («+52 998 214 5530», `normalizePhone`; el equipo también lo guarda así en `alumna-datos.ts`), pero no es único ni se verifica. La regla: **al dar la muestra (vendida o de cortesía), si otra alumna con los mismos dígitos de celular ya tuvo un paquete de la muestra, no se da**, con un error para el equipo: «Ya tomó la clase muestra con otra cuenta (mismo celular): Ana López.».
+
+- **Dónde:** en `grantPackageTx` (`src/lib/booking/packages.ts`), junto a la revisión por cuenta. Así cubre las cuatro entradas que dan un paquete: vender, cortesía, alta con paquete (la alumna nueva se crea en la misma transacción y su celular ya se ve) y «Llegó sin reserva» (`llegada.ts`, por `venderEnTx`), y también el cobro en línea del 3.
+- **Cómo compara:** solo los dígitos (`regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g')`, como `buscarAlumnas`), así el formato no importa. Una alumna sin celular (vacío o null) no bloquea a nadie ni la bloquean. La muestra se reconoce por `isTrial`, como la ficha y `hasTakenClass` (es fija, así que es lo mismo que por tipo).
+- **La dada de baja** (`student.active` en false: `lockStudent` ya no le da nada) **sí cuenta**: ya la tomó.
+- **El nombre:** nombre y apellido, como `nombreDe` (`src/lib/equipo/reservas.ts`) y la bitácora de la venta: `` `${name} ${lastName}`.trim() || 'una alumna' ``. No se importa `nombreDe`: el archivo nuevo lo lee también `precios.ts`, que llega a un componente de cliente (`elige.tsx`), y `reservas.ts` trae los servicios de reservar. Ese nombre es solo para el equipo: a la alumna no le llega (el cobro en línea del 3 no debe enseñar este mensaje tal cual; `hasTakenClass` ya le quita la oferta antes).
+- **La ficha:** `paquetesParaVender[]` suma `conOtraCuenta: string | null`: en la muestra, el nombre de la otra cuenta cuando la tomó con su mismo celular; null en lo demás y cuando la tomó ella. `yaLaTomo` queda en true en los dos casos, así el botón no la ofrece.
+- **La app de la alumna:** `hasTakenClass` cuenta también la muestra de otra cuenta con su mismo celular (una consulta más, solo si las dos de antes no encontraron nada; devuelve solo sí o no): no le ofrece «¿Primera vez?». Solo cuenta la muestra de la otra cuenta, no sus reservas: lo mismo que bloquea el servidor.
+- **Sin migración ni índice:** con pocas alumnas basta recorrer la tabla.
+- **Dos ventas a la vez** a dos cuentas con el mismo celular: las dos pueden pasar (cada una bloquea solo a su alumna). Casi imposible (la muestra la da el equipo, una a la vez); riesgo aceptado, anotado en la tarea 9. No se toma un candado de aviso después de bloquear a la alumna: lo prohíbe el orden de los candados (plan 1).
+- El plan 1 (`2026-12-07-panel-ajustes-semana.md`) no cambia `packages.ts`, `ficha.ts` ni `precios.ts` (solo importa `grantPackage` en sus pruebas). `packages.ts` sí lo cambia el paso 4b de esta misma tarea (`validityDays`): este paso va después.
+
+**Files:**
+- Create: `src/lib/booking/muestra.ts`
+- Modify: `src/lib/booking/packages.ts`, `src/lib/equipo/ficha.ts`, `src/lib/alumna/precios.ts`
+- Test: `tests/equipo-muestra-celular.test.ts` (nuevo)
+
+- [ ] **Paso 7a: Escribir la prueba que falla**
+
+```ts
+// tests/equipo-muestra-celular.test.ts
+import { randomUUID } from 'node:crypto';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import type { Db } from '@/db';
+import { packageSale, student, studentPackage } from '@/db/schema';
+import { hasTakenClass } from '@/lib/alumna/precios';
+import { muestraOtraCuenta } from '@/lib/booking/muestra';
+import { grantPackage } from '@/lib/booking/packages';
+import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
+import { datosSchema } from '@/lib/equipo/alumna-datos';
+import { fichaAlumna } from '@/lib/equipo/ficha';
+import * as ventas from '@/lib/equipo/ventas';
+import { SISTEMA, at, makeStudent, makeStudio } from './helpers/booking';
+import { createTestDb } from './helpers/db';
+import { makeEquipo } from './helpers/equipo';
+
+/** Al equipo no se le habla como a la alumna: ningún texto que le llegue dice «tu», «tus», «tienes» ni «te». */
+const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
+// Red general (como en `equipo-ventas.test.ts`): todo mensaje que sale de vender se revisa, salvo «No tienes permiso…».
+const mensajes: string[] = [];
+const red =
+  <A extends unknown[], R>(fn: (...a: A) => Promise<R>) =>
+  async (...a: A): Promise<R> => {
+    try {
+      return await fn(...a);
+    } catch (err) {
+      if (err instanceof Error && err.message !== SIN_PERMISO) mensajes.push(err.message);
+      throw err;
+    }
+  };
+const venderPaquete = red(ventas.venderPaquete);
+const darDeAltaConPaquete = red(ventas.darDeAltaConPaquete);
+let revisados = 0;
+afterEach(() => {
+  for (const m of mensajes.splice(0)) {
+    revisados++;
+    expect(m).not.toMatch(A_LA_ALUMNA);
+  }
+});
+afterAll(() => expect(revisados).toBeGreaterThan(0));
+
+const NOW = at('2026-12-08', '10:00');
+let db: Db;
+let g: Equipo;
+beforeEach(async () => {
+  db = await createTestDb();
+  await makeStudio(db); // muestra ($150), 12, 3 e Ilimitado
+  g = await makeEquipo(db, 'duena'); // vende, da cortesías y da de alta
+});
+
+/** Una alumna con su celular escrito tal cual en la base (el formato puede variar; sin celular, null o vacío). */
+const alumnaCon = async (name: string, lastName: string, phone: string | null) => {
+  const id = await makeStudent(db, name);
+  await db.update(student).set({ lastName, phone }).where(eq(student.id, id));
+  return id;
+};
+const darMuestra = (studentId: string, cortesia = false) =>
+  venderPaquete(
+    db, g,
+    { studentId, ventaId: randomUUID(), typeKey: 'muestra', pago: cortesia ? { cortesia: true } : { cortesia: false, precioVisto: 15000, pagos: [{ method: 'efectivo', amountCents: 15000 }] } },
+    NOW,
+  );
+const OTRA_CUENTA = muestraOtraCuenta('Ana López');
+const ANA_CEL = '+52 998 214 5530';
+
+describe('la clase muestra, una vez por persona (también por celular)', () => {
+  it('el mismo celular en otro formato no la vuelve a dar, ni vendida ni de cortesía, y no deja nada; otro paquete sí', async () => {
+    expect(OTRA_CUENTA).toBe('Ya tomó la clase muestra con otra cuenta (mismo celular): Ana López.');
+    const ana = await alumnaCon('Ana', 'López', ANA_CEL);
+    await darMuestra(ana);
+    const bea = await alumnaCon('Bea', 'Ruiz', '529982145530');
+    await expect(darMuestra(bea)).rejects.toThrow(OTRA_CUENTA);
+    await expect(darMuestra(bea, true)).rejects.toThrow(OTRA_CUENTA);
+    await expect(grantPackage(db, SISTEMA, { studentId: bea, typeKey: 'muestra' }, NOW)).rejects.toThrow(OTRA_CUENTA);
+    expect(await db.select().from(studentPackage).where(eq(studentPackage.studentId, bea))).toEqual([]);
+    expect(await db.select().from(packageSale)).toHaveLength(1);
+    await expect(
+      venderPaquete(db, g, { studentId: bea, ventaId: randomUUID(), typeKey: '3', pago: { cortesia: false, precioVisto: 60000, pagos: [{ method: 'efectivo', amountCents: 60000 }] } }, NOW),
+    ).resolves.toMatchObject({ name: '3 clases' });
+  });
+
+  it('otro celular no bloquea; sin celular no bloquea ni la bloquean; el mismo celular con otro paquete tampoco', async () => {
+    const ana = await alumnaCon('Ana', 'López', ANA_CEL);
+    await darMuestra(ana);
+    await expect(darMuestra(await alumnaCon('Cata', 'Gil', '+52 998 214 5531'))).resolves.toMatchObject({ name: 'Clase muestra' });
+    await darMuestra(await alumnaCon('Dani', 'Paz', null));
+    await expect(darMuestra(await alumnaCon('Eli', 'Sol', null))).resolves.toMatchObject({ name: 'Clase muestra' });
+    await expect(darMuestra(await alumnaCon('Fer', 'Luz', ''))).resolves.toMatchObject({ name: 'Clase muestra' });
+    // Gil compró 12 clases (no la muestra) con el mismo celular que Hugo: a Hugo sí se le da.
+    const gil = await alumnaCon('Gil', 'Mar', '+52 998 000 1111');
+    await grantPackage(db, SISTEMA, { studentId: gil, typeKey: '12' }, NOW);
+    await expect(darMuestra(await alumnaCon('Hugo', 'Mar', '+52 998 000 1111'))).resolves.toMatchObject({ name: 'Clase muestra' });
+  });
+
+  it('la dada de baja que la tomó también cuenta', async () => {
+    const ana = await alumnaCon('Ana', 'López', ANA_CEL);
+    await darMuestra(ana);
+    await db.update(student).set({ active: false }).where(eq(student.id, ana));
+    await expect(darMuestra(await alumnaCon('Bea', 'Ruiz', ANA_CEL), true)).rejects.toThrow(OTRA_CUENTA);
+  });
+
+  it('la alta con la muestra y el celular de quien ya la tomó no deja nada (ni la alumna nueva)', async () => {
+    await darMuestra(await alumnaCon('Ana', 'López', ANA_CEL));
+    const datos = datosSchema.parse({ name: 'Bea', lastName: 'Ruiz', phone: '+52 (998) 214-5530', email: 'bea@prueba.mx' });
+    await expect(darDeAltaConPaquete(db, g, { datos, paquete: { ventaId: randomUUID(), typeKey: 'muestra', pago: { cortesia: true } } }, NOW)).rejects.toThrow(OTRA_CUENTA);
+    expect(await db.select().from(student).where(eq(student.email, 'bea@prueba.mx'))).toEqual([]);
+  });
+
+  it('la ficha lo enseña antes de vender: la muestra apagada y con el nombre de la otra cuenta', async () => {
+    const ana = await alumnaCon('Ana', 'López', ANA_CEL);
+    const bea = await alumnaCon('Bea', 'Ruiz', '529982145530');
+    const cata = await alumnaCon('Cata', 'Gil', '+52 998 214 5531');
+    const lista = async (id: string) => (await fichaAlumna(db, g, id, NOW)).paquetesParaVender;
+    const deLaMuestra = async (id: string) => (await lista(id)).find((p) => p.isTrial)!;
+    expect(await deLaMuestra(bea)).toMatchObject({ yaLaTomo: false, conOtraCuenta: null });
+    await darMuestra(ana);
+    expect(await deLaMuestra(ana)).toMatchObject({ yaLaTomo: true, conOtraCuenta: null });
+    expect(await deLaMuestra(bea)).toMatchObject({ yaLaTomo: true, conOtraCuenta: 'Ana López' });
+    expect(await deLaMuestra(cata)).toMatchObject({ yaLaTomo: false, conOtraCuenta: null });
+    expect((await lista(bea)).filter((p) => !p.isTrial).map((p) => [p.key, p.yaLaTomo, p.conOtraCuenta])).toEqual([['12', false, null], ['3', false, null], ['ilimitado', false, null]]);
+    await db.update(student).set({ active: false }).where(eq(student.id, ana));
+    expect(await deLaMuestra(bea)).toMatchObject({ yaLaTomo: true, conOtraCuenta: 'Ana López' });
+  });
+
+  it('la app no le ofrece «¿Primera vez?» si su celular ya la tomó con otra cuenta (sin el nombre de esa cuenta)', async () => {
+    const ana = await alumnaCon('Ana', 'López', ANA_CEL);
+    const bea = await alumnaCon('Bea', 'Ruiz', '529982145530');
+    const cata = await alumnaCon('Cata', 'Gil', null);
+    expect(await hasTakenClass(db, bea)).toBe(false);
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'muestra' }, NOW);
+    expect(await hasTakenClass(db, bea)).toBe(true);
+    expect(await hasTakenClass(db, cata)).toBe(false);
+  });
+});
+```
+
+- [ ] **Paso 7b: Correrla y ver que falla**
+
+Run: `P test tests/equipo-muestra-celular.test.ts`
+Expected: FAIL: no existe `@/lib/booking/muestra`.
+
+- [ ] **Paso 7c: El código**
+
+  - `src/lib/booking/muestra.ts` (nuevo):
+
+```ts
+import { and, asc, eq, ne, sql } from 'drizzle-orm';
+import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import type { DbOrTx } from '@/db';
+import { packageType, student, studentPackage } from '@/db/schema';
+
+/*
+ * La clase muestra es una vez por persona (decidido por el usuario el 2026-12-08): por cuenta (`grantPackageTx`, por tipo)
+ * y por celular. Con otro correo u otra cuenta de Google la misma persona es otra alumna; el celular es obligatorio para
+ * reservar y se guarda siempre igual, pero no es único ni se verifica: se comparan solo sus dígitos, para que el formato no
+ * importe. Sin celular no se compara. Cuenta también la dada de baja (`active` en false): ya la tomó. Sin índice: con
+ * pocas alumnas basta recorrer la tabla. Lo lee también `precios.ts`, que llega a un componente de cliente: aquí solo
+ * drizzle y el esquema.
+ */
+
+/** Los dígitos de un celular, en SQL (como `buscarAlumnas`): «+52 998 214 5530» y «529982145530» dan lo mismo. */
+const digitos = (c: AnyPgColumn) => sql`regexp_replace(coalesce(${c}, ''), '[^0-9]', '', 'g')`;
+
+/** Para el equipo, al dar la muestra (vendida o de cortesía) a quien ya la tomó con otra cuenta. Nunca a la alumna: trae el nombre de otra. */
+export const muestraOtraCuenta = (nombre: string) => `Ya tomó la clase muestra con otra cuenta (mismo celular): ${nombre}.`;
+
+/**
+ * Otra cuenta con los mismos dígitos de celular que ya tuvo la clase muestra, o null. Su nombre, como lo arma `nombreDe`
+ * para el equipo (nombre y apellido). Si hay varias, la primera por nombre.
+ */
+export async function muestraConMismoCelular(db: DbOrTx, studentId: string): Promise<{ id: string; nombre: string } | null> {
+  const otra = alias(student, 'otra');
+  const [r] = await db
+    .select({ id: otra.id, name: otra.name, lastName: otra.lastName })
+    .from(student)
+    .innerJoin(otra, and(ne(otra.id, student.id), sql`${digitos(otra.phone)} = ${digitos(student.phone)}`))
+    .innerJoin(studentPackage, eq(studentPackage.studentId, otra.id))
+    .innerJoin(packageType, and(eq(packageType.id, studentPackage.typeId), eq(packageType.isTrial, true)))
+    .where(and(eq(student.id, studentId), sql`${digitos(student.phone)} <> ''`))
+    .orderBy(asc(otra.name), asc(otra.lastName), asc(otra.id))
+    .limit(1);
+  return r ? { id: r.id, nombre: `${r.name} ${r.lastName}`.trim() || 'una alumna' } : null;
+}
+```
+
+  - `src/lib/booking/packages.ts`: sumar `import { muestraConMismoCelular, muestraOtraCuenta } from './muestra';`; en `grantPackageTx`, dentro de `if (type.isTrial) { … }`, después de `if (before.length > 0) throw new UserFacingError('La clase muestra es una sola vez.');`:
+
+```ts
+    // Y una vez por persona: tampoco si otra cuenta con su mismo celular ya la tomó (el usuario, 2026-12-08). El mensaje es
+    // para el equipo (trae el nombre de esa cuenta); la alumna no llega aquí: `hasTakenClass` ya no le ofrece la muestra.
+    const otra = await muestraConMismoCelular(tx, input.studentId);
+    if (otra) throw new UserFacingError(muestraOtraCuenta(otra.nombre));
+```
+
+  y en su comentario de arriba, después de «salvo la clase muestra.», sumar: «La muestra, una vez por persona: por cuenta y por celular (`muestra.ts`).»
+
+  - `src/lib/equipo/ficha.ts`: sumar `import { muestraConMismoCelular } from '@/lib/booking/muestra';`. En `Ficha`, el comentario y el tipo de `paquetesParaVender` quedan:
+
+```ts
+  /**
+   * Lo que se le puede vender (vacío sin «Vender» ni «Cortesía»). La muestra sale apagada (`yaLaTomo`) si ya la tomó ella
+   * o otra cuenta con su mismo celular; en ese caso `conOtraCuenta` trae el nombre de esa cuenta (null en lo demás).
+   */
+  paquetesParaVender: { key: string; name: string; classes: number | null; validityDays: number; priceCents: number; isTrial: boolean; recommended: boolean; yaLaTomo: boolean; conOtraCuenta: string | null }[];
+```
+
+  después de `const tomoMuestra = …;`:
+
+```ts
+  // Por celular (2026-12-08): si otra cuenta con su mismo celular ya la tomó, también sale apagada, con el nombre de esa cuenta.
+  const otraCuenta = tipos.some((t) => t.isTrial) && !tomoMuestra ? await muestraConMismoCelular(db, studentId) : null;
+```
+
+  y en `paquetesParaVender`, en vez de `yaLaTomo: t.isTrial && tomoMuestra,`:
+
+```ts
+      yaLaTomo: t.isTrial && (tomoMuestra || otraCuenta !== null),
+      conOtraCuenta: t.isTrial && otraCuenta ? otraCuenta.nombre : null,
+```
+
+  - `src/lib/alumna/precios.ts`: sumar `import { muestraConMismoCelular } from '@/lib/booking/muestra';` (solo drizzle y el esquema, como lo que ya importa: no mete nada del servidor en `elige.tsx`). En `hasTakenClass`, el comentario dice «… o tuvo clase muestra (lectura 18), ella o otra cuenta con su mismo celular (2026-12-08).» y su `return !!t;` queda:
+
+```ts
+  if (t) return true;
+  // Otra cuenta con su mismo celular ya tuvo la muestra: tampoco se le ofrece «¿Primera vez?» (el servidor no se la daría).
+  // Solo el sí o el no: el nombre de esa cuenta no le llega.
+  return (await muestraConMismoCelular(db, studentId)) !== null;
+```
+
+- [ ] **Paso 7d: Correr las pruebas**
+
+Run: `P test tests/equipo-muestra-celular.test.ts tests/booking-packages.test.ts tests/equipo-ventas.test.ts tests/equipo-ficha.test.ts tests/alumna-precios.test.ts tests/equipo-llegada.test.ts tests/equipo-paquetes.test.ts`
+Expected: PASS. Las de antes no cambian: sus alumnas (`makeStudent`) no tienen celular, y las de la ficha comparan `[key, yaLaTomo]`.
+
+Revisar también quién le da el mismo celular a varias alumnas y después la muestra a una: `grep -rn "phone:" tests scripts | grep -v "tests/e2e/"` y `grep -n "phone" scripts/e2e-prepare.ts`. **`e2e-prepare.ts` les pone a todas `'+52 998 214 5530'`**: hoy ninguna recibe la muestra (solo `'12'` y `'8'`), así que «Aún sin paquete… sale la clase muestra» (`tests/e2e/paquetes.alumna.ts`) sigue igual. Si alguna prueba o escenario le da la muestra a una de varias alumnas con el mismo celular, se le pone a esa otro celular (no se cambia la regla).
+
+- [ ] **Paso 7e: tsc, lint y commit**
+
+```bash
+P exec tsc --noEmit; P lint
+git add src/lib/booking/muestra.ts src/lib/booking/packages.ts src/lib/equipo/ficha.ts src/lib/alumna/precios.ts tests/equipo-muestra-celular.test.ts
+git commit -m "La clase muestra, una vez por persona: tampoco con otra cuenta del mismo celular (solo dígitos; cuenta la dada de baja); la ficha la apaga con el nombre de esa cuenta y la app ya no ofrece «¿Primera vez?»"
 ```
 
 ---
@@ -5528,6 +5799,8 @@ Lo que se encima en Ajustes de venta, con Postgres de verdad (`startRealPostgres
   
   En los dos casos cada alumna recibe un aviso por documento y versión, sin repetir.
 
+**Riesgo aceptado, sin prueba** (la muestra por celular, tarea 1, paso 7; el usuario, 2026-12-08): dos ventas de la muestra a la vez a dos cuentas con el mismo celular pueden pasar las dos, porque cada una bloquea solo a su alumna y ninguna ve aún el paquete de la otra. Es casi imposible (la muestra la da el equipo, una a la vez, desde la ficha) y no se cierra: un candado de aviso por celular iría después de bloquear a la alumna, y el orden de los candados (plan 1) lo prohíbe. Si pasa, las dos quedan con su muestra y no se rompe nada más.
+
 Después el cierre:
 
 - la spec 2A (paquetes, políticas, textos sin aceptar con aviso en la campana, ícono, la web);
@@ -5775,7 +6048,7 @@ N. **La web** (servidor de ajustes, 2026-12-07): el día en que empieza un cambi
 5. **Sección 5, al final de «### Paquetes»** (antes de «### Avisos y cuenta»):
 
 ```markdown
-**Desde el panel (Ajustes › Paquetes, 2026-12-07).** Gerencia crea, cambia (nombre, renglón de apoyo, precio de $1 a $99,999 en pesos enteros, clases, vigencia, recomendado, lugar en la lista) y deja de vender o vuelve a vender; nada se borra. Un paquete a $0 no existe: se da como cortesía. Uno solo es el recomendado, y nunca la clase muestra (cualquier otro sí). La clase muestra es fija: se cambia su precio, nombre, vigencia y si se vende, no cuál es (la «una vez por alumna» se revisa por tipo). Lo ya comprado no cambia; quien estaba cobrando con el precio de antes recibe «El precio de ese paquete cambió», y si cambiaron las clases o la vigencia que enseñaba su hoja, «Ese paquete cambió». Si se cambia la vigencia y los Términos dicen la de antes («vigencia de 30 días»), la respuesta lo avisa con un botón a esa sección; el texto no cambia solo. Lo que deja de venderse sale de Paquetes, de recepción y de la web. Recepción los ve sin cambiarlos.
+**Desde el panel (Ajustes › Paquetes, 2026-12-07).** Gerencia crea, cambia (nombre, renglón de apoyo, precio de $1 a $99,999 en pesos enteros, clases, vigencia, recomendado, lugar en la lista) y deja de vender o vuelve a vender; nada se borra. Un paquete a $0 no existe: se da como cortesía. Uno solo es el recomendado, y nunca la clase muestra (cualquier otro sí). La clase muestra es fija: se cambia su precio, nombre, vigencia y si se vende, no cuál es (la «una vez por alumna» se revisa por tipo). **La muestra es una vez por persona, por cuenta y por celular** (2026-12-08): si otra cuenta con los mismos dígitos de celular ya la tuvo, aunque esté dada de baja, no se da, ni vendida ni de cortesía («Ya tomó la clase muestra con otra cuenta (mismo celular): …», con el nombre de esa cuenta, solo para el equipo); sin celular no se compara. La ficha la enseña apagada con ese nombre y la app no le ofrece «¿Primera vez?». Dos ventas a la vez a dos cuentas del mismo celular pueden pasar las dos (riesgo aceptado). Lo ya comprado no cambia; quien estaba cobrando con el precio de antes recibe «El precio de ese paquete cambió», y si cambiaron las clases o la vigencia que enseñaba su hoja, «Ese paquete cambió». Si se cambia la vigencia y los Términos dicen la de antes («vigencia de 30 días»), la respuesta lo avisa con un botón a esa sección; el texto no cambia solo. Lo que deja de venderse sale de Paquetes, de recepción y de la web. Recepción los ve sin cambiarlos.
 ```
 
 6. **Sección 6, el renglón del manifiesto** (hoy el 537). Si la tarea 4 ya lo cambió con lo que comprobó en la documentación, se deja. Si no, queda así, con lo que la tarea 4 haya comprobado sobre quien ya la instaló:
@@ -5798,6 +6071,7 @@ N. **La web** (servidor de ajustes, 2026-12-07): el día en que empieza un cambi
 - **Si dejan de vender todos los paquetes:** la web enseña los de antes (los de su código). ¿O prefieren que Precios no salga? (hoy: los de antes).
 - **La coach de cada turno en la web:** el sistema ya la manda; ¿la web la enseña junto a las horas? (hoy: no).
 - **La clase muestra:** en el panel se cambia su precio, nombre, vigencia y si se vende, pero no cuál paquete es la muestra, y nunca es la recomendada (confirmado por el usuario el 2026-12-07).
+- **La clase muestra con otra cuenta:** no se da si otra cuenta con el mismo celular ya la tomó. Dos personas que comparten celular (mamá e hija) no pueden tomarla las dos, salvo que se le cambie el celular a una en su ficha. ¿Así? (hoy: sí; decidido por el usuario el 2026-12-08).
 - **Términos y Privacidad en la web:** salen del panel, en texto llano; lo de antes de los dos puntos de un punto va en negritas, como en la app. ¿Así? (hoy: sí; antes algunas palabras iban en negritas a mano).
 - **Cambio de fondo en los textos:** ¿avisar también por correo? (decidido por el usuario el 2026-12-07: solo en la campana; no tienen que aceptar nada).
 - **El ícono para quien ya instaló la app:** en iPhone no cambia hasta que la vuelva a agregar. ¿Se le avisa de alguna forma? (hoy: no).
