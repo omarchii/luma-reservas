@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 import { NAV_ICONS } from './nav-icons';
 import { NAV_ITEMS, searchSections, searchesPeople } from './nav-items';
 
-/** El buscador es de computadora (desde 1024 px, como el menú lateral): en el teléfono no se abre (ni con el atajo) y se cierra si la ventana se achica. */
+// El buscador es de computadora (desde 1024 px, como el menú lateral): en el teléfono no se abre (ni con el atajo) y se cierra si la ventana se achica.
 
 const noop = () => () => {};
 /** En Mac el atajo es ⌘ K. En el servidor se pinta "Ctrl K" y se corrige al hidratar. */
