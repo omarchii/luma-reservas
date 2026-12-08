@@ -1,0 +1,4664 @@
+# Panel del equipo, servidor de ajustes (2b), rama 2: lo que vendes y las reglas. Plan de implementación
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Dejar listo en el servidor, sin pantallas, el resto de la sección 11 de la spec del panel (parte 1): paquetes (crear, cambiar, dejar de vender), políticas (números e interruptores con «Deshacer», y el aviso cuando una regla sale en un texto legal), textos legales («Solo corregí algo» o «Es un cambio de fondo», con aviso a las alumnas en la campana), el ícono de la app, la lectura de Recepción, «Regresar a lo de su puesto» de una vez, y la web: el endpoint da el horario de siempre y los paquetes, se reconstruye al guardar, y el repo de la web los lee.
+
+**Architecture:** Igual que la rama 1 (`2026-12-07-panel-ajustes-semana.md`), sobre la que se construye: servicios en `src/lib/equipo/` (y `src/lib/booking/` donde toque reglas o paquetes), `puede` por permiso, bitácora en la misma transacción, la **marca** por pieza de `src/lib/ajustes/marca.ts`, y las acciones en `src/app/panel/ajustes/actions.ts` (ya creado en la rama 1). Los ajustes viven en `setting` (`reglasReservas`, `textosLegales` y uno nuevo, `iconoApp`) y en `package_type`: **sin migración**.
+
+**Tech Stack:** Next.js 16, Drizzle (PGlite y Postgres real), zod 4, Vitest; Astro 7 en el repo de la web (tarea 8). Sin dependencias nuevas.
+
+**Escrito el 2026-12-07.** Rama `reservas-panel-ajustes-venta`, que sale de `reservas-panel-ajustes` **ya terminada y revisada** (rama 1), en el mismo worktree `luma\.worktrees\r-panel-ajustes` (`git switch -c reservas-panel-ajustes-venta`). Puerto de navegador: `E2E_PORT=3107`. Se une a `reservas-2` después de la rama 1. **S1 se cumple al unir las dos.**
+
+**Fuentes de lo decidido:** las mismas de la rama 1 (spec del panel, parte 1, secciones 8 a 12 y 16; respuestas del usuario en `luma\research\revisiones\plan-panel-ajustes-2026-12-07-respuestas.md`, que mandan; `ELECCIONES-P3.md`, D-39 y D-40; memoria `luma-permisos`; nota de la 1c: un paquete de $0 no se vende, solo se da como cortesía); el dibujo `luma\research\diseno-ui-ux\panel-reservas-2026-12-05\fuente\p3-linea.js` (Paquetes p7 y p8, Políticas p9 y p10, Textos p11 y p12, Ícono p13 y p14, Permisos p15 y p16).
+
+---
+
+## Qué entra y qué no
+
+| Pieza | Qué decide el servidor | Tarea |
+|---|---|---|
+| Paquetes | Leer (Recepción también), crear, cambiar y dejar de vender o volver a vender, sin borrar; lo comprado no cambia; el recomendado y la clase muestra | 1 |
+| Políticas | Leer (Recepción también) por grupos; cambiar un número; un interruptor con «Deshacer»; qué regla sale en qué sección de un texto legal | 2 |
+| Textos legales | Leer y guardar por documento y por secciones; «Solo corregí algo» o «Es un cambio de fondo»; el de fondo sube la versión y avisa a cada alumna en la campana | 3 |
+| Ícono | Cuatro opciones (la Ü sobre tierra, marfil, arena o carbón); el manifiesto y los avisos de la alumna usan el elegido | 4 |
+| Regresar a lo de su puesto | De una vez, con «Deshacer» | 5 |
+| La web | El endpoint da el horario de siempre (vigente hoy) y los paquetes a la venta, al momento; al guardar se reconstruye; el día que empieza un cambio guardado del horario, también | 6 |
+| Acciones | Suma a `src/app/panel/ajustes/actions.ts` | 7 |
+| El repo de la web | Lee horario de clases y paquetes del endpoint; nada más cambia de tamaño | 8 |
+| Postgres real y cierre | Lo que se encima; spec 2A, dudas, batería, navegador | 9 |
+
+**No entra:** las pantallas (plan de Ajustes de la ola 3c); cobrar en línea (3); corregir una venta (regla 10: hasta Caja).
+
+## Decisiones que pide este plan (para aprobar con el plan)
+
+1. **Sin migración.** Paquetes en `package_type` (ya tiene todo: `visible` es «a la venta»); reglas en `setting` `reglasReservas`; textos en `setting` `textosLegales`; ícono en `setting` `iconoApp` (nuevo, fuera de `SETTING_SCHEMAS`, como las reglas).
+2. **Un paquete no cuesta $0** (nota de la 1c): el precio va de $1 a $99,999 (en centavos, entero). Un paquete gratis se da como cortesía. Lo mismo al crearlo.
+3. **Paquetes:** nombre (1 a 40), subtítulo (0 a 80), precio, clases (1 a 200, o Ilimitado), vigencia en días (1 a 365), recomendado, clase muestra, orden. **Uno solo recomendado y una sola muestra**: marcar uno quita la marca al que la tenía, en la misma transacción. La muestra es de una clase. Cambiar clases, vigencia o precio **no toca lo ya comprado** (`student_package` copia lo suyo; la venta guarda su precio); quien estaba vendiendo con el precio de antes recibe el aviso de precio cambiado que ya existe (1c). La llave interna de uno nuevo la pone el servidor. No se borra ninguno; «dejar de vender» lo esconde en la app y en la web, y se puede volver a vender. Al guardar se reconstruye la web.
+4. **Políticas:** todas las reglas de `bookingRulesSchema` **menos `abreDias`** (vive en el horario, rama 1). Si al programar ya están unidas `sinVenirDias` y `nuevaDias` (tarea 1 del plan del Inicio), entran solas con sus límites; si no, no se esperan (se avisa al usuario). Los grupos, como el dibujo (p9). Un número se guarda con su marca (el valor que se leyó). Un interruptor cambia al instante; su «Deshacer» es volverlo a cambiar con la marca nueva. `metas` se guarda como lista.
+5. **El aviso de regla en un texto legal** (decisión 8 del usuario en la spec): un mapa fijo en el código, `REGLAS_EN_TEXTOS`, de qué regla aparece en qué sección de qué documento y cómo lo dice («hasta 6 horas antes»). Al guardar una de esas reglas, la respuesta trae `enTextos: { documento, seccion, dice }[]` para que la hoja avise con un botón a esa sección. El texto no cambia solo.
+6. **Textos legales** (regla 9, contestada: **la alumna no tiene que aceptar nada; solo le sale un aviso en la campana**): se guardan por documento (`terminos`, `privacidad`, `permisoSalud`) con su marca. «Solo corregí algo»: cambia el texto y la fecha de actualizado, no la versión, sin aviso. «Es un cambio de fondo»: además sube la versión (`version` de Términos y Privacidad, o la del permiso de salud) y deja **un aviso nuevo, `textos_cambiaron`, solo en la campana** (sin push ni correo) a cada alumna con cuenta, con liga al texto. Una por versión (`dedupeKey`). El permiso de salud dice que es provisional (falta un abogado): el texto lo trae, no el servidor.
+7. **Ícono:** `iconoApp` ∈ `tierra` (el de hoy), `marfil`, `arena`, `carbon`. Los PNG de las cuatro se generan una vez con `scripts/hacer-iconos.ts` y van al repo; el manifiesto de la alumna (`src/app/alumna/manifest.webmanifest/route.ts`) y el ícono de sus avisos (`src/lib/alumna/service-worker.ts`) leen el elegido. **Quien ya la instaló:** en iPhone el ícono de la pantalla de inicio no cambia sin volver a instalarla; en Android, Chrome lo actualiza solo con el tiempo (puede tardar días). La tarea lo comprueba en la documentación vigente y lo anota en la spec 2A (lo pide la spec: «Al construir: confirmar…»).
+8. **«Regresar a lo de su puesto»** (sección 9 de la spec: si de una vez pide una acción nueva, va en la 2b): acción nueva con `cuentas.gestionar` que deja a la persona con lo de la plantilla guardada de su puesto, en una transacción, y devuelve lo que tenía para su «Deshacer» (otra acción que lo regresa, con la marca de lo que quedó). Respeta las reglas de hoy: nadie se quita a sí mismo «Decidir quién entra al panel», Soporte no se toca, lo de salud no va a Soporte.
+9. **La web** (decidido por el usuario el 2026-12-07: los dos lados): `/api/public/site` suma `clases` (el horario de siempre vigente hoy: por día y turno, horas y nombre de la coach) y `paquetes` (los que están a la venta, en su orden, con lo que la web enseña). Estos dos **se leen al momento**, fuera de la foto de la publicación: así salen al guardar sin pasar por «Publicar», y lo demás sigue esperando a «Publicar». Al guardar un paquete o un turno del horario se pide la reconstrucción a GitHub con la publicación vigente (`Publisher.dispatch`), sin crear publicación nueva; si falla, se guarda igual y se anota (como hoy). El reloj pide una reconstrucción el día en que empieza un cambio del horario guardado antes (clave nueva de `system_state`). Estudio conserva solo el horario de atención.
+10. **El repo de la web** (tarea 8): en su propia rama (`web-horario-paquetes`), sin subir; la web toma horario de clases y paquetes del endpoint en vez de `content.ts`. Se compara antes y después a 1920, 1440, 1024 y 390: **nada cambia de tamaño** (memoria `luma-ajustes-panel`: «¿seguro que no cambiaste nada más?»); si los datos del sistema difieren de lo que hoy dice la web (nombres, precios), se le enseña al usuario antes de seguir.
+11. **Permisos:** leer paquetes y políticas, `ajustes.ver` o el de cambiarlos; cambiar, `paquetes.editar` y `politicas.editar`; textos e ícono, `textos.editar` (leer también). Recepción no ve botones (la pantalla); el servidor responde «sin permiso» a todo cambio.
+
+## Reglas para todas las tareas
+
+Las de la rama 1 (pnpm `P`, carpeta, commits sin la palabra, nada se sube ni se une sin OK, tercera persona al equipo y la red `A_LA_ALUMNA`, orden de candados, modelos), más:
+
+- **Rama:** `reservas-panel-ajustes-venta`. Antes de la tarea 1: la rama 1 terminada y revisada; `git switch -c reservas-panel-ajustes-venta` desde ella.
+- **Repo de la web:** `C:\Users\OMARCHI\Documents\Developer\luma\web` es de otra carpeta y otro repo: la tarea 8 abre su worktree `luma\.worktrees\w-horario-paquetes` (`git -C …\luma\web worktree add ..\.worktrees\w-horario-paquetes -b web-horario-paquetes main`) y no toca la carpeta `web`. Para correrla: `npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm dev`.
+
+
+## Tareas
+
+### Tarea 1: Paquetes (leer, crear, cambiar, dejar de vender y volver a vender)
+
+Ajustes › Paquetes (dibujo del bloque 3, p7 y p8; decisión 3). Gerencia crea un paquete, le cambia nombre, renglón de apoyo, precio, clases, vigencia, si es el recomendado y su lugar en la lista, y lo deja de vender o lo vuelve a vender; nada se borra. Recepción lo lee sin cambiar nada. Cada paquete trae su **marca** (rama 1, `marcaDe`): si otra persona lo cambió mientras se veía, el guardado choca con `CambioMientrasError` y trae lo nuevo en `actual`.
+
+Lo que ya compraron no cambia: `student_package` copia nombre, clases y vigencia al darlo (`grantPackageTx`) y `package_sale` guarda su precio. Si alguien estaba cobrando con el precio de antes, `venderEnTx` ya contesta `PRECIO_CAMBIO` (1c): esta tarea lo prueba, no lo toca.
+
+**Uno solo recomendado:** marcar uno le quita la marca al que la tenía, en la misma transacción y con un candado de aviso (`luma:paquetes`) para que dos personas no dejen dos. **La clase muestra es fija** (cambio a la decisión 3, ver abajo): el panel cambia su precio, nombre, vigencia y si se vende, pero no cuál paquete es la muestra, y crear nunca crea otra. Así queda una sola. **Vender o no** va en una sola función, `ponerALaVenta(db, e, { id, aLaVenta, marca }, now)`.
+
+Por qué la muestra no se mueve: `grantPackageTx` revisa «una vez por alumna» **por tipo** (`src/lib/booking/packages.ts:27-33`), y `hasTakenClass` (`src/lib/alumna/precios.ts:121-127`) y la ficha (`tomoMuestra`, `src/lib/equipo/ficha.ts:181-190`) leen la marca **de hoy** del tipo. Si la marca pasara a otro paquete, quien tomó la muestra de antes podría tomar la nueva, y la app le volvería a ofrecer «¿Primera vez?». El dibujo tampoco trae interruptor de muestra: solo «Es el recomendado» y «Se vende»; la hoja de la muestra dice «Es la clase muestra · …».
+
+El precio va de $1 a $99,999, **en pesos enteros** (múltiplo de 100 centavos): la app, la web y la venta lo enseñan sin centavos (`formatMXN`) y los pagos tienen que sumar exacto. Un paquete a $0 no existe: se da como cortesía (nota de la 1c). Dos paquetes no se llaman igual (sin importar mayúsculas): en la venta y en la bitácora se nombran por su nombre.
+
+La reconstrucción de la web al guardar no va en estos servicios: la piden sus acciones (tarea 7, `conLaWeb`, con `pedirReconstruccion` de la tarea 6).
+
+**Files:**
+- Create: `src/lib/equipo/paquetes.ts`
+- Test: `tests/equipo-paquetes.test.ts` (nuevo)
+
+- [ ] **Paso 1: Revisar los usos de la llave, la muestra, el recomendado y «a la venta»**
+
+Run:
+
+```bash
+grep -rn "packageType\.key\|typeKey\|isTrial\|recommended\|packageType\.visible\|'muestra'\|'ilimitado'" src scripts --include=*.ts --include=*.tsx | grep -v "^src/db/schema"
+```
+
+Expected (lo que se encontró al escribir este plan; si sale algo más, revisarlo antes de seguir):
+- **`package_type.key`:** `grantPackageTx` (`src/lib/booking/packages.ts:25`), `venderEnTx` y `ventaHecha` (`src/lib/equipo/ventas.ts:83` y `:123`), la ficha (`paquetesParaVender[].key`, `src/lib/equipo/ficha.ts:213`), `llegada.ts:90`, la carga (`src/lib/booking/seed.ts:44`, por llave) y los scripts (`scripts/e2e-prepare.ts`, `reservas-*.ts`) con las llaves de la carga. **Nada decide por el texto de la llave:** `'muestra'` e `'ilimitado'` solo salen en `seed-data.ts` y en los scripts; el Ilimitado se reconoce por `classes === null` (`saldo.ts`, `hecha.ts`, `escribenos.ts`, `alumnas.ts` hablan de `saldo.kind`) y la muestra por `isTrial`. Una llave nueva (`randomUUID()`, 36 letras) cabe en `paqueteSchema.typeKey` de la venta (hasta 40).
+- **`isTrial`:** `grantPackageTx` (una vez por alumna, por tipo), `hasTakenClass`, `trialPrice` y `loadPlans` (`precios.ts`), la ficha (`tomoMuestra`, `yaLaTomo`), el historial (`historial.ts:50`) y `loQueSeLleva`. Por eso la muestra no se mueve.
+- **`recommended`:** `planFrom` y las pantallas de la alumna (`elige.tsx:17` empieza en el recomendado; sin ninguno, en el primero; `precios.tsx`, `planes-lista.tsx` pintan el sello), la ficha. Ninguno supone que haya exactamente uno.
+- **`visible`:** `loadPlans`, `trialPrice`, la ficha, `venderEnTx` (antes y después de bloquear a la alumna). Dejar de vender saca al paquete de todos.
+
+- [ ] **Paso 2: Escribir la prueba que falla**
+
+```ts
+// tests/equipo-paquetes.test.ts
+import { randomUUID } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { asc, eq } from 'drizzle-orm';
+import type { Db } from '@/db';
+import { auditLog, packageSale, packageType, studentPackage } from '@/db/schema';
+import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
+import { loadPlans, trialPrice } from '@/lib/alumna/precios';
+import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
+import * as paquetes from '@/lib/equipo/paquetes';
+import { MUESTRA_UNA_CLASE, NOMBRE_REPETIDO, NO_PAQUETE, SIN_PRECIO, type LecturaPaquetes, type PaqueteAjuste } from '@/lib/equipo/paquetes';
+import { PRECIO_CAMBIO, venderPaquete } from '@/lib/equipo/ventas';
+import { at, makeStudent, makeStudio } from './helpers/booking';
+import { createTestDb } from './helpers/db';
+import { makeEquipo } from './helpers/equipo';
+
+/** Al equipo no se le habla como a la alumna: ningún texto que le llegue dice «tu», «tus», «tienes» ni «te». */
+const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
+// Red general: todo mensaje que sale de los servicios de este archivo se revisa («No tienes permiso…» queda fuera: es
+// el de siempre del panel y sale antes, del permiso).
+const mensajes: string[] = [];
+const red =
+  <A extends unknown[], R>(fn: (...a: A) => Promise<R>) =>
+  async (...a: A): Promise<R> => {
+    try {
+      return await fn(...a);
+    } catch (err) {
+      if (err instanceof Error && err.message !== SIN_PERMISO) mensajes.push(err.message);
+      throw err;
+    }
+  };
+const leerPaquetes = red(paquetes.leerPaquetes);
+const crearPaquete = red(paquetes.crearPaquete);
+const cambiarPaquete = red(paquetes.cambiarPaquete);
+const ponerALaVenta = red(paquetes.ponerALaVenta);
+afterEach(() => {
+  for (const m of mensajes.splice(0)) expect(m).not.toMatch(A_LA_ALUMNA);
+});
+
+let db: Db;
+let g: Equipo;
+let r: Equipo;
+const NOW = at('2026-12-08', '10:00');
+beforeEach(async () => {
+  db = await createTestDb();
+  // Muestra (1), 12 clases (2, el recomendado), 3 clases (3) e Ilimitado (4).
+  await makeStudio(db);
+  g = await makeEquipo(db, 'duena');
+  r = await makeEquipo(db, 'recepcion');
+});
+
+const de = (l: LecturaPaquetes, nombre: string) => l.paquetes.find((p) => p.nombre === nombre)!;
+/** Lo que manda la hoja al guardar: todo lo que enseña, con la marca que leyó. */
+const hoja = (p: PaqueteAjuste) => ({
+  id: p.id, marca: p.marca, nombre: p.nombre, subtitulo: p.subtitulo, precioCents: p.precioCents, clases: p.clases, vigenciaDias: p.vigenciaDias, recomendado: p.recomendado,
+});
+const NUEVO = { nombre: 'Promo', subtitulo: '', precioCents: 100000, clases: 5, vigenciaDias: 30, recomendado: false };
+const vender = (e: Equipo, studentId: string, typeKey: string, precio: number) =>
+  venderPaquete(db, e, { studentId, ventaId: randomUUID(), typeKey, pago: { cortesia: false, precioVisto: precio, pagos: [{ method: 'efectivo', amountCents: precio }] } }, NOW);
+// Cada guardado es su propia transacción: `created_at` (la hora de la base) las ordena.
+const bitacora = async (action: string) => (await db.select().from(auditLog).where(eq(auditLog.action, action)).orderBy(asc(auditLog.createdAt))).map((a) => a.summary);
+/** Lo que esta tarea escribe en la bitácora (la venta escribe lo suyo, con el nombre de la alumna: no es de aquí). */
+const todaLaBitacora = async () => (await db.select().from(auditLog).where(eq(auditLog.entity, 'paquete'))).map((a) => a.summary);
+
+describe('leer los paquetes', () => {
+  it('Gerencia los ve todos en su orden, con su marca y cuántas alumnas lo tienen; Recepción los ve sin cambiar; la coach no', async () => {
+    const ana = await makeStudent(db, 'Ana');
+    await vender(r, ana, '12', 210000);
+    const l = await leerPaquetes(db, g, NOW);
+    expect(l.puedeCambiar).toBe(true);
+    expect(l.paquetes.map((p) => [p.nombre, p.orden])).toEqual([['Clase muestra', 1], ['12 clases', 2], ['3 clases', 3], ['Ilimitado', 4]]);
+    expect(de(l, '12 clases')).toMatchObject({ precioCents: 210000, clases: 12, vigenciaDias: 30, recomendado: true, muestra: false, aLaVenta: true, alumnas: 1 });
+    expect(de(l, 'Clase muestra')).toMatchObject({ muestra: true, clases: 1, alumnas: 0 });
+    expect(de(l, 'Ilimitado').clases).toBeNull();
+    expect(new Set(l.paquetes.map((p) => p.marca)).size).toBe(4);
+    const lr = await leerPaquetes(db, r, NOW);
+    expect(lr.puedeCambiar).toBe(false);
+    expect(lr.paquetes).toEqual(l.paquetes);
+    await expect(leerPaquetes(db, await makeEquipo(db, 'coach'), NOW)).rejects.toThrow(SIN_PERMISO);
+  });
+});
+
+describe('crear un paquete', () => {
+  it('se vende al momento, al final de la lista, con la llave que pone el servidor', async () => {
+    const l = await crearPaquete(db, g, { nombre: ' 10 clases ', subtitulo: 'Solo este mes', precioCents: 180000, clases: 10, vigenciaDias: 45, recomendado: false }, NOW);
+    expect(l.paquetes.find((p) => p.id === l.id)).toMatchObject({
+      nombre: '10 clases', subtitulo: 'Solo este mes', precioCents: 180000, clases: 10, vigenciaDias: 45, recomendado: false, muestra: false, aLaVenta: true, orden: 5, alumnas: 0,
+    });
+    expect((await loadPlans(db, { trial: true })).map((p) => p.name)).toContain('10 clases');
+    const [t] = await db.select().from(packageType).where(eq(packageType.id, l.id));
+    expect(t.key.length).toBeGreaterThan(0);
+    expect(t.key.length).toBeLessThanOrEqual(40);
+    // Se vende con su llave, como los de la carga.
+    const ana = await makeStudent(db, 'Ana');
+    expect(await vender(r, ana, t.key, 180000)).toMatchObject({ name: '10 clases', classes: 10, totalCents: 180000 });
+    expect(await bitacora('paquete.crear')).toEqual(['Creó el paquete 10 clases · $1,800']);
+  });
+
+  it('no cuesta $0 (se da como cortesía), va en pesos enteros y dentro de sus límites; el nombre no se repite; Ilimitado va sin clases', async () => {
+    await expect(crearPaquete(db, g, { ...NUEVO, precioCents: 0 }, NOW)).rejects.toMatchObject({ message: SIN_PRECIO, field: 'precioCents' });
+    await expect(crearPaquete(db, g, { ...NUEVO, precioCents: 100050 }, NOW)).rejects.toThrow('El precio va en pesos, sin centavos.');
+    await expect(crearPaquete(db, g, { ...NUEVO, precioCents: 10_000_000 }, NOW)).rejects.toThrow('El precio va de $1 a $99,999.');
+    await expect(crearPaquete(db, g, { ...NUEVO, clases: 0 }, NOW)).rejects.toMatchObject({ field: 'clases' });
+    await expect(crearPaquete(db, g, { ...NUEVO, clases: 201 }, NOW)).rejects.toMatchObject({ field: 'clases' });
+    await expect(crearPaquete(db, g, { ...NUEVO, vigenciaDias: 0 }, NOW)).rejects.toMatchObject({ field: 'vigenciaDias' });
+    await expect(crearPaquete(db, g, { ...NUEVO, vigenciaDias: 366 }, NOW)).rejects.toMatchObject({ field: 'vigenciaDias' });
+    await expect(crearPaquete(db, g, { ...NUEVO, nombre: '   ' }, NOW)).rejects.toMatchObject({ message: 'Escribe el nombre del paquete.', field: 'nombre' });
+    await expect(crearPaquete(db, g, { ...NUEVO, nombre: 'x'.repeat(41) }, NOW)).rejects.toMatchObject({ field: 'nombre' });
+    await expect(crearPaquete(db, g, { ...NUEVO, subtitulo: 'x'.repeat(81) }, NOW)).rejects.toMatchObject({ field: 'subtitulo' });
+    await expect(crearPaquete(db, g, { ...NUEVO, nombre: '12 CLASES' }, NOW)).rejects.toMatchObject({ message: NOMBRE_REPETIDO, field: 'nombre' });
+    await expect(crearPaquete(db, g, { ...NUEVO, nombre: 'Pro\u0000mo' }, NOW)).rejects.toThrow('Revisa los datos.');
+    const l = await crearPaquete(db, g, { ...NUEVO, precioCents: 100, clases: null }, NOW);
+    expect(l.paquetes.find((p) => p.id === l.id)).toMatchObject({ precioCents: 100, clases: null });
+    expect(await db.select().from(packageType)).toHaveLength(5);
+  });
+
+  it('Recepción y la coach no crean, no cambian y no dejan de vender', async () => {
+    const p = de(await leerPaquetes(db, g, NOW), '12 clases');
+    for (const rol of ['recepcion', 'coach'] as const) {
+      const e = await makeEquipo(db, rol);
+      await expect(crearPaquete(db, e, NUEVO, NOW)).rejects.toThrow(SIN_PERMISO);
+      await expect(cambiarPaquete(db, e, { ...hoja(p), precioCents: 100 }, NOW)).rejects.toThrow(SIN_PERMISO);
+      await expect(ponerALaVenta(db, e, { id: p.id, aLaVenta: false, marca: p.marca }, NOW)).rejects.toThrow(SIN_PERMISO);
+    }
+    expect(de(await leerPaquetes(db, g, NOW), '12 clases')).toEqual(p);
+  });
+});
+
+describe('cambiar un paquete', () => {
+  it('precio, clases y vigencia no tocan lo ya comprado; quien cobraba con el precio de antes recibe el aviso', async () => {
+    const ana = await makeStudent(db, 'Ana');
+    const venta = await vender(r, ana, '12', 210000);
+    const [antes] = await db.select().from(studentPackage).where(eq(studentPackage.id, venta.packageId));
+    const p = de(await leerPaquetes(db, g, NOW), '12 clases');
+    const l = await cambiarPaquete(db, g, { ...hoja(p), precioCents: 230000, clases: 14, vigenciaDias: 45 }, NOW);
+    expect(de(l, '12 clases')).toMatchObject({ precioCents: 230000, clases: 14, vigenciaDias: 45, alumnas: 1 });
+    // Lo de Ana sigue igual: su paquete y su venta.
+    const [despues] = await db.select().from(studentPackage).where(eq(studentPackage.id, venta.packageId));
+    expect(despues).toEqual(antes);
+    const [s] = await db.select().from(packageSale).where(eq(packageSale.id, venta.ventaId));
+    expect(s).toMatchObject({ totalCents: 210000, listPriceCents: 210000 });
+    // Recepción tenía abierta «Vender paquete» con $2,100: el aviso de precio cambiado de la 1c.
+    const bea = await makeStudent(db, 'Bea');
+    await expect(vender(r, bea, '12', 210000)).rejects.toThrow(PRECIO_CAMBIO);
+    expect(await vender(r, bea, '12', 230000)).toMatchObject({ classes: 14, totalCents: 230000 });
+    expect(await bitacora('paquete.cambiar')).toEqual(['Cambió 12 clases: el precio de $2,100 a $2,300, las clases de 12 a 14 y la vigencia de 30 a 45 días']);
+  });
+
+  it('uno solo recomendado: marcar otro le quita la marca al de antes (y le cambia la marca); quitarla deja ninguno', async () => {
+    const l0 = await leerPaquetes(db, g, NOW);
+    const doce = de(l0, '12 clases');
+    const l1 = await cambiarPaquete(db, g, { ...hoja(de(l0, '3 clases')), recomendado: true }, NOW);
+    expect(l1.paquetes.filter((p) => p.recomendado).map((p) => p.nombre)).toEqual(['3 clases']);
+    expect(de(l1, '12 clases').marca).not.toBe(doce.marca);
+    // Quien tenía abierto el de 12 clases, choca: ya no es el recomendado.
+    await expect(cambiarPaquete(db, g, { ...hoja(doce), precioCents: 220000 }, NOW)).rejects.toMatchObject({
+      code: 'conflict', message: MIENTRAS_LO_VEIAS, actual: { id: doce.id, recomendado: false, precioCents: 210000 },
+    });
+    // Uno nuevo y recomendado también se la quita.
+    const l2 = await crearPaquete(db, g, { ...NUEVO, recomendado: true }, NOW);
+    expect(l2.paquetes.filter((p) => p.recomendado).map((p) => p.nombre)).toEqual(['Promo']);
+    const l3 = await cambiarPaquete(db, g, { ...hoja(de(l2, 'Promo')), recomendado: false }, NOW);
+    expect(l3.paquetes.filter((p) => p.recomendado)).toEqual([]);
+    expect((await loadPlans(db, { trial: true })).filter((p) => p.recommended)).toEqual([]);
+    expect(await bitacora('paquete.cambiar')).toEqual(['Cambió 3 clases: ahora es el recomendado', 'Cambió Promo: ya no es el recomendado']);
+  });
+
+  it('una sola muestra: crear no hace otra y cambiar no la quita; la muestra es de una clase; dejar de venderla la quita de la app', async () => {
+    // Un campo `muestra` que llegara de más no cuenta.
+    const conMuestra = { ...NUEVO, muestra: true };
+    const l = await crearPaquete(db, g, conMuestra, NOW);
+    expect(l.paquetes.filter((p) => p.muestra).map((p) => p.nombre)).toEqual(['Clase muestra']);
+    const m = de(l, 'Clase muestra');
+    await expect(cambiarPaquete(db, g, { ...hoja(m), clases: 2 }, NOW)).rejects.toMatchObject({ message: MUESTRA_UNA_CLASE, field: 'clases' });
+    await expect(cambiarPaquete(db, g, { ...hoja(m), clases: null }, NOW)).rejects.toMatchObject({ message: MUESTRA_UNA_CLASE, field: 'clases' });
+    const sinMuestra = { ...hoja(m), precioCents: 10000, muestra: false };
+    const l2 = await cambiarPaquete(db, g, sinMuestra, NOW);
+    expect(de(l2, 'Clase muestra')).toMatchObject({ muestra: true, precioCents: 10000 });
+    expect(await trialPrice(db)).toBe('$100');
+    await ponerALaVenta(db, g, { id: m.id, aLaVenta: false, marca: de(l2, 'Clase muestra').marca }, NOW);
+    expect(await trialPrice(db)).toBeNull();
+  });
+
+  it('su lugar en la lista: no cuenta en la marca; la marca de lo demás sí choca y trae lo nuevo', async () => {
+    const p = de(await leerPaquetes(db, g, NOW), 'Ilimitado');
+    const l1 = await cambiarPaquete(db, g, { ...hoja(p), orden: 1 }, NOW);
+    expect(l1.paquetes.map((x) => x.nombre)).toEqual(['Ilimitado', 'Clase muestra', '12 clases', '3 clases']);
+    expect((await loadPlans(db, { trial: true })).map((x) => x.name)).toEqual(['Ilimitado', 'Clase muestra', '12 clases', '3 clases']);
+    expect(de(l1, 'Ilimitado').marca).toBe(p.marca);
+    const l2 = await cambiarPaquete(db, g, { ...hoja(p), precioCents: 350000 }, NOW);
+    expect(de(l2, 'Ilimitado')).toMatchObject({ precioCents: 350000, orden: 1 });
+    await expect(cambiarPaquete(db, g, { ...hoja(p), precioCents: 360000 }, NOW)).rejects.toMatchObject({ code: 'conflict', actual: { id: p.id, precioCents: 350000 } });
+    // Un lugar más allá del último lo deja al final.
+    const l3 = await cambiarPaquete(db, g, { ...hoja(de(l2, 'Ilimitado')), orden: 99 }, NOW);
+    expect(l3.paquetes.map((x) => x.nombre)).toEqual(['Clase muestra', '12 clases', '3 clases', 'Ilimitado']);
+    expect(await bitacora('paquete.cambiar')).toEqual(['Cambió Ilimitado: su lugar en la lista', 'Cambió Ilimitado: el precio de $3,400 a $3,500', 'Cambió Ilimitado: su lugar en la lista']);
+  });
+
+  it('guardar sin cambiar nada no escribe nada; un paquete que no existe', async () => {
+    const p = de(await leerPaquetes(db, g, NOW), '3 clases');
+    const l = await cambiarPaquete(db, g, hoja(p), NOW);
+    expect(de(l, '3 clases')).toEqual(p);
+    expect(await todaLaBitacora()).toEqual([]);
+    await expect(cambiarPaquete(db, g, { ...hoja(p), id: randomUUID() }, NOW)).rejects.toThrow(NO_PAQUETE);
+    await expect(ponerALaVenta(db, g, { id: 'no-es-un-id', aLaVenta: false, marca: p.marca }, NOW)).rejects.toThrow(NO_PAQUETE);
+  });
+});
+
+describe('dejar de vender y volver a vender', () => {
+  it('lo saca de la app y de la venta, sin borrarlo; con la marca de antes choca; se vuelve a vender', async () => {
+    const ana = await makeStudent(db, 'Ana');
+    const p = de(await leerPaquetes(db, g, NOW), '3 clases');
+    const l = await ponerALaVenta(db, g, { id: p.id, aLaVenta: false, marca: p.marca }, NOW);
+    expect(de(l, '3 clases').aLaVenta).toBe(false);
+    expect((await loadPlans(db, { trial: true })).map((x) => x.name)).not.toContain('3 clases');
+    await expect(vender(r, ana, '3', 60000)).rejects.toThrow('Ese paquete ya no se vende.');
+    await expect(ponerALaVenta(db, g, { id: p.id, aLaVenta: true, marca: p.marca }, NOW)).rejects.toMatchObject({ code: 'conflict', actual: { id: p.id, aLaVenta: false } });
+    const l2 = await ponerALaVenta(db, g, { id: p.id, aLaVenta: true, marca: de(l, '3 clases').marca }, NOW);
+    expect(de(l2, '3 clases').aLaVenta).toBe(true);
+    expect((await loadPlans(db, { trial: true })).map((x) => x.name)).toContain('3 clases');
+    expect(await db.select().from(packageType)).toHaveLength(4);
+    expect(await bitacora('paquete.fuera_de_venta')).toEqual(['Dejó de vender 3 clases']);
+    expect(await bitacora('paquete.a_la_venta')).toEqual(['Volvió a vender 3 clases']);
+    for (const s of await todaLaBitacora()) expect(s).not.toMatch(A_LA_ALUMNA);
+  });
+});
+```
+
+- [ ] **Paso 3: Correrla y ver que falla**
+
+Run: `P test tests/equipo-paquetes.test.ts`
+Expected: FAIL (`@/lib/equipo/paquetes` no existe).
+
+- [ ] **Paso 4: `paquetes.ts`**
+
+```ts
+// src/lib/equipo/paquetes.ts
+import { randomUUID } from 'node:crypto';
+import { and, asc, eq, gte, ne, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Db, DbOrTx, Tx } from '@/db';
+import { packageType, studentPackage } from '@/db/schema';
+import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
+import { formatMXN } from '@/lib/alumna/precios';
+import { logAudit } from '@/lib/audit';
+import { inBookingTx } from '@/lib/booking/core';
+import { studioDate } from '@/lib/booking/time';
+import { UserFacingError } from '@/lib/errors';
+import { joinEs } from '@/lib/text';
+import { parseInput } from '@/lib/validation';
+import { SIN_PERMISO, puede, type Equipo } from './acceso';
+
+/*
+ * Ajustes › Paquetes (dibujo del bloque 3, p7 y p8; plan de la 2b, rama 2, decisión 3). Un paquete no se borra: se deja
+ * de vender (`visible`) y se vuelve a vender. Cambiarlo no toca lo ya comprado: `student_package` copia nombre, clases y
+ * vigencia, y `package_sale` guarda su precio; quien estaba cobrando con el precio de antes recibe `PRECIO_CAMBIO`
+ * (`venderEnTx`). Uno solo es el recomendado. La clase muestra es fija: se cambia su precio, su nombre, su vigencia y si
+ * se vende, pero no cuál es (la «una vez por alumna» de `grantPackageTx` se revisa por tipo). Dos personas a la vez:
+ * cada paquete trae su marca. Recepción lee (`ajustes.ver`); cambiar pide `paquetes.editar`.
+ */
+
+export const NO_PAQUETE = 'Ese paquete ya no existe.';
+export const SIN_PRECIO = 'Un paquete no cuesta $0: para darlo sin cobrar, se da como cortesía.';
+export const NOMBRE_REPETIDO = 'Ya hay un paquete con ese nombre.';
+export const MUESTRA_UNA_CLASE = 'La clase muestra es de una clase.';
+const REVISA = 'Revisa los datos.';
+const EN_PESOS = 'El precio va en pesos, sin centavos.';
+const CLASES = 'Van de 1 a 200 clases.';
+const VIGENCIA = 'La vigencia va de 1 a 365 días.';
+/** $99,999, en centavos. */
+const PRECIO_MAX = 9_999_900;
+
+/** Sin caracteres de control: Postgres no acepta el nulo y saldría «Algo salió mal» en vez de «Revisa los datos.». */
+const sinControl = (v: string) => !/\p{Cc}/u.test(v);
+const marcaSchema = z.string({ error: REVISA }).min(1, REVISA).max(200, REVISA);
+
+export const datosPaqueteSchema = z.object({
+  nombre: z.string({ error: 'Escribe el nombre del paquete.' }).trim().min(1, 'Escribe el nombre del paquete.').max(40, 'El nombre va hasta 40 letras.').refine(sinControl, REVISA),
+  subtitulo: z.string({ error: REVISA }).trim().max(80, 'El renglón de apoyo va hasta 80 letras.').refine(sinControl, REVISA).default(''),
+  precioCents: z.number({ error: 'Escribe el precio.' }).int(EN_PESOS).min(1, SIN_PRECIO).max(PRECIO_MAX, 'El precio va de $1 a $99,999.').refine((c) => c % 100 === 0, EN_PESOS),
+  /** null = Ilimitado. */
+  clases: z.number({ error: CLASES }).int(CLASES).min(1, CLASES).max(200, CLASES).nullable(),
+  vigenciaDias: z.number({ error: VIGENCIA }).int(VIGENCIA).min(1, VIGENCIA).max(365, VIGENCIA),
+  recomendado: z.boolean({ error: REVISA }).default(false),
+});
+export const cambioPaqueteSchema = datosPaqueteSchema.extend({
+  id: z.guid({ error: NO_PAQUETE }),
+  marca: marcaSchema,
+  /** Su lugar en la lista (1 = el primero; más allá del último, al final). Sin él, se queda donde está. */
+  orden: z.number({ error: REVISA }).int(REVISA).min(1, REVISA).max(1000, REVISA).optional(),
+});
+export const ventaPaqueteSchema = z.object({ id: z.guid({ error: NO_PAQUETE }), aLaVenta: z.boolean({ error: REVISA }), marca: marcaSchema });
+type DatosPaquete = z.output<typeof datosPaqueteSchema>;
+
+export type PaqueteAjuste = {
+  id: string;
+  nombre: string;
+  /** El renglón de apoyo («Solo este mes»); vacío si no trae. */
+  subtitulo: string;
+  precioCents: number;
+  /** null = Ilimitado. */
+  clases: number | null;
+  vigenciaDias: number;
+  recomendado: boolean;
+  /** La clase muestra: una vez por alumna. Fija: el panel no la pone ni la quita. */
+  muestra: boolean;
+  /** Se vende en la app, en la web y en recepción. */
+  aLaVenta: boolean;
+  /** Su lugar en la lista, desde 1. */
+  orden: number;
+  /** Alumnas con un paquete de este tipo que aún no vence (el dibujo: «14 alumnas lo tienen hoy; lo suyo no cambia»). */
+  alumnas: number;
+  marca: string;
+};
+export type LecturaPaquetes = { paquetes: PaqueteAjuste[]; puedeCambiar: boolean };
+/** Lo que devuelve un guardado: la lista ya cambiada (con las marcas nuevas de todos) y el paquete que se tocó. */
+export type PaquetesGuardados = LecturaPaquetes & { id: string };
+
+type FilaPaquete = typeof packageType.$inferSelect;
+
+/** Lo que cuenta la marca: lo que cambia la hoja. El lugar en la lista no (moverlo no le pisa el guardado a nadie). */
+const pieza = (t: FilaPaquete) => ({
+  nombre: t.name, subtitulo: t.subtitle, precioCents: t.priceCents, clases: t.classes, vigenciaDias: t.validityDays, recomendado: t.recommended, aLaVenta: t.visible,
+});
+const ORDEN = [asc(packageType.sortOrder), asc(packageType.createdAt), asc(packageType.id)] as const;
+
+async function paquetesDe(db: DbOrTx, now: Date): Promise<PaqueteAjuste[]> {
+  const filas = await db.select().from(packageType).orderBy(...ORDEN);
+  const tienen = await db
+    .select({ typeId: studentPackage.typeId, n: sql<number>`count(distinct ${studentPackage.studentId})::int` })
+    .from(studentPackage)
+    .where(gte(studentPackage.expiresOn, studioDate(now)))
+    .groupBy(studentPackage.typeId);
+  const cuantas = new Map(tienen.map((x) => [x.typeId, Number(x.n)]));
+  return filas.map((t, i) => ({ id: t.id, ...pieza(t), muestra: t.isTrial, orden: i + 1, alumnas: cuantas.get(t.id) ?? 0, marca: marcaDe(pieza(t)) }));
+}
+
+const lectura = async (db: DbOrTx, e: Equipo, now: Date): Promise<LecturaPaquetes> => ({
+  paquetes: await paquetesDe(db, now),
+  puedeCambiar: e.permissions.has('paquetes.editar'),
+});
+
+/** Gerencia y Recepción (`ajustes.ver`), o quien los cambia. */
+export async function leerPaquetes(db: DbOrTx, e: Equipo, now: Date): Promise<LecturaPaquetes> {
+  if (!e.permissions.has('ajustes.ver') && !e.permissions.has('paquetes.editar')) throw new UserFacingError(SIN_PERMISO);
+  return lectura(db, e, now);
+}
+
+/** Todo lo que cambia paquetes pasa por aquí primero: así «uno solo recomendado» y el orden no se cruzan entre dos. */
+const candado = (tx: Tx) => tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:paquetes'))`);
+
+async function nombreLibre(tx: Tx, nombre: string, salvo: string | null) {
+  const [otro] = await tx
+    .select({ id: packageType.id })
+    .from(packageType)
+    .where(and(sql`lower(${packageType.name}) = lower(${nombre})`, salvo ? ne(packageType.id, salvo) : undefined))
+    .limit(1);
+  if (otro) throw new UserFacingError(NOMBRE_REPETIDO, 'nombre');
+}
+
+/** Le quita la marca de recomendado a todos (menos a `salvo`). */
+const quitarRecomendado = (tx: Tx, salvo: string | null, now: Date) =>
+  tx.update(packageType).set({ recommended: false, updatedAt: now }).where(and(eq(packageType.recommended, true), salvo ? ne(packageType.id, salvo) : undefined));
+
+/** El paquete con el candado ya tomado, y que la marca sea la que se leyó. */
+async function paraCambiar(tx: Tx, id: string, marca: string, now: Date): Promise<FilaPaquete> {
+  const [t] = await tx.select().from(packageType).where(eq(packageType.id, id));
+  if (!t) throw new UserFacingError(NO_PAQUETE);
+  if (marcaDe(pieza(t)) !== marca) throw new CambioMientrasError((await paquetesDe(tx, now)).find((p) => p.id === id));
+  return t;
+}
+
+/** Lo pone en el lugar `orden` (desde 1) y renumera la lista 1, 2, 3…; false si ya estaba ahí. */
+async function reordenar(tx: Tx, id: string, orden: number): Promise<boolean> {
+  const filas = await tx.select({ id: packageType.id, sortOrder: packageType.sortOrder }).from(packageType).orderBy(...ORDEN);
+  const desde = filas.findIndex((f) => f.id === id);
+  const hasta = Math.min(orden, filas.length) - 1;
+  if (desde === hasta) return false;
+  const lista = filas.filter((f) => f.id !== id);
+  lista.splice(hasta, 0, filas[desde]);
+  for (const [i, f] of lista.entries()) {
+    if (f.sortOrder !== i + 1) await tx.update(packageType).set({ sortOrder: i + 1 }).where(eq(packageType.id, f.id));
+  }
+  return true;
+}
+
+const clasesTexto = (c: number | null) => (c === null ? 'Ilimitado' : String(c));
+
+/** Lo que cambió, como lo dice la bitácora: «el precio de $2,100 a $2,300». */
+function queCambio(t: FilaPaquete, d: DatosPaquete): string[] {
+  const out: string[] = [];
+  if (d.nombre !== t.name) out.push(`el nombre (antes, ${t.name})`);
+  if (d.subtitulo !== t.subtitle) out.push('el renglón de apoyo');
+  if (d.precioCents !== t.priceCents) out.push(`el precio de ${formatMXN(t.priceCents)} a ${formatMXN(d.precioCents)}`);
+  if (d.clases !== t.classes) out.push(`las clases de ${clasesTexto(t.classes)} a ${clasesTexto(d.clases)}`);
+  if (d.vigenciaDias !== t.validityDays) out.push(`la vigencia de ${t.validityDays} a ${d.vigenciaDias} días`);
+  if (d.recomendado !== t.recommended) out.push(d.recomendado ? 'ahora es el recomendado' : 'ya no es el recomendado');
+  return out;
+}
+
+/** Paquete nuevo: se vende al guardarlo, va al final de la lista y nunca es la muestra. */
+export async function crearPaquete(db: Db, e: Equipo, raw: z.input<typeof datosPaqueteSchema>, now: Date): Promise<PaquetesGuardados> {
+  puede(e, 'paquetes.editar');
+  const d = parseInput(datosPaqueteSchema, raw);
+  const id = await inBookingTx(db, async (tx) => {
+    await candado(tx);
+    await nombreLibre(tx, d.nombre, null);
+    if (d.recomendado) await quitarRecomendado(tx, null, now);
+    const [{ ultimo }] = await tx.select({ ultimo: sql<number | null>`max(${packageType.sortOrder})` }).from(packageType);
+    const [t] = await tx
+      .insert(packageType)
+      .values({
+        // La llave interna la pone el servidor (decisión 3): la usan la venta y la carga, nunca la pantalla.
+        key: randomUUID(),
+        name: d.nombre,
+        subtitle: d.subtitulo,
+        priceCents: d.precioCents,
+        classes: d.clases,
+        validityDays: d.vigenciaDias,
+        recommended: d.recomendado,
+        isTrial: false,
+        visible: true,
+        sortOrder: Number(ultimo ?? 0) + 1,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning({ id: packageType.id });
+    await logAudit(tx, {
+      actorId: e.id, action: 'paquete.crear', entity: 'paquete', entityId: t.id,
+      summary: `Creó el paquete ${d.nombre} · ${formatMXN(d.precioCents)}${d.recomendado ? ' · el recomendado' : ''}`,
+    });
+    return t.id;
+  });
+  return { id, ...(await lectura(db, e, now)) };
+}
+
+/** Cambia lo de la hoja y, si viene `orden`, su lugar. Lo ya comprado no cambia. Sin nada distinto, no escribe nada. */
+export async function cambiarPaquete(db: Db, e: Equipo, raw: z.input<typeof cambioPaqueteSchema>, now: Date): Promise<PaquetesGuardados> {
+  puede(e, 'paquetes.editar');
+  const d = parseInput(cambioPaqueteSchema, raw);
+  await inBookingTx(db, async (tx) => {
+    await candado(tx);
+    const t = await paraCambiar(tx, d.id, d.marca, now);
+    if (t.isTrial && d.clases !== 1) throw new UserFacingError(MUESTRA_UNA_CLASE, 'clases');
+    if (d.nombre.toLowerCase() !== t.name.toLowerCase()) await nombreLibre(tx, d.nombre, t.id);
+    const cambios = queCambio(t, d);
+    if (cambios.length > 0) {
+      if (d.recomendado && !t.recommended) await quitarRecomendado(tx, t.id, now);
+      await tx
+        .update(packageType)
+        .set({ name: d.nombre, subtitle: d.subtitulo, priceCents: d.precioCents, classes: d.clases, validityDays: d.vigenciaDias, recommended: d.recomendado, updatedAt: now })
+        .where(eq(packageType.id, t.id));
+    }
+    if (d.orden !== undefined && (await reordenar(tx, t.id, d.orden))) cambios.push('su lugar en la lista');
+    if (cambios.length > 0) {
+      await logAudit(tx, { actorId: e.id, action: 'paquete.cambiar', entity: 'paquete', entityId: t.id, summary: `Cambió ${d.nombre}: ${joinEs(cambios)}` });
+    }
+  });
+  return { id: d.id, ...(await lectura(db, e, now)) };
+}
+
+/**
+ * Dejar de vender (lo esconde en la app, en la web y en recepción; quien ya lo tiene lo sigue usando hasta que venza) o
+ * volver a vender. Una sola función: es el interruptor «Se vende» de la hoja.
+ */
+export async function ponerALaVenta(db: Db, e: Equipo, raw: z.input<typeof ventaPaqueteSchema>, now: Date): Promise<PaquetesGuardados> {
+  puede(e, 'paquetes.editar');
+  const d = parseInput(ventaPaqueteSchema, raw);
+  await inBookingTx(db, async (tx) => {
+    await candado(tx);
+    const t = await paraCambiar(tx, d.id, d.marca, now);
+    if (t.visible === d.aLaVenta) return;
+    await tx.update(packageType).set({ visible: d.aLaVenta, updatedAt: now }).where(eq(packageType.id, t.id));
+    await logAudit(tx, {
+      actorId: e.id, action: d.aLaVenta ? 'paquete.a_la_venta' : 'paquete.fuera_de_venta', entity: 'paquete', entityId: t.id,
+      summary: d.aLaVenta ? `Volvió a vender ${t.name}` : `Dejó de vender ${t.name}`,
+    });
+  });
+  return { id: d.id, ...(await lectura(db, e, now)) };
+}
+```
+
+(`CambioMientrasError` y `marcaDe` son de la tarea 11 de la rama 1; aquí se usa `new CambioMientrasError(actual)`, con lo nuevo de ese paquete. `MIENTRAS_LO_VEIAS` es su mensaje.)
+
+- [ ] **Paso 5: Correr las pruebas**
+
+Run: `P test tests/equipo-paquetes.test.ts tests/equipo-ventas.test.ts tests/equipo-ficha.test.ts tests/alumna-precios.test.ts`
+Expected: PASS. Las de venta, ficha y precios no cambian: esta tarea no toca sus archivos.
+
+- [ ] **Paso 6: tsc, lint y commit**
+
+```bash
+P exec tsc --noEmit; P lint
+git add src/lib/equipo/paquetes.ts tests/equipo-paquetes.test.ts
+git commit -m "Panel, Ajustes: paquetes (leer, crear, cambiar y dejar de vender o volver a vender) con su marca; uno solo recomendado, la muestra fija y lo comprado sin tocar"
+```
+
+---
+
+### Tarea 2: Políticas (leer por grupos, cambiar una regla y qué texto legal la dice)
+
+Ajustes › Políticas (dibujo del bloque 3, p9 y p10; decisiones 4 y 5). Todas las reglas de `bookingRulesSchema` menos `abreDias`, que se cambia en el horario (rama 1, tarea 13), por grupos como el dibujo. Cada regla trae su **marca**, que es el valor que se leyó (`marcaDe(valor)`). Así dos personas chocan solo si tocan la misma regla: un número se guarda desde su hoja, y un interruptor se cambia al momento, con un «Deshacer» que lo vuelve a cambiar con la marca nueva. `metas` se guarda como lista, de menor a mayor y sin repetir; eso lo hace el `transform` del esquema.
+
+El tipo y los límites de cada regla salen del esquema (`unwrap()` de su `default`, `minValue` y `maxValue`), no de una copia. Por eso, el día que el plan del Inicio sume `sinVenirDias` y `nuevaDias`, salen solas en «Para seguimiento» con sus límites. Si al programar todavía no están unidas, ese grupo no sale y no se espera: se avisa al usuario. Una prueba exige que **toda** regla del esquema, menos `abreDias`, salga en un grupo. Así, una regla nueva sin lugar en la pantalla rompe la batería.
+
+**Quién guarda `reglasReservas`.** Hoy nadie la escribe; solo `seedBookingRules` la siembra. Esta tarea suma a `src/lib/booking/rules.ts` un guardado común, `guardarReglasTx(tx, por, now, cambiar)`, que funciona así:
+
+1. pone la fila si no existe (`onConflictDoNothing`);
+2. la bloquea `for update`;
+3. lee lo guardado campo por campo (`reglasDe`, el mismo arreglo de `getBookingRules`, que se separa como función);
+4. llama a `cambiar` con eso;
+5. valida todo junto con `bookingRulesSchema`;
+6. escribe con `version` + 1, `updatedBy` y `updatedAt`.
+
+El bloqueo importa: cada guardado escribe el objeto entero, y sin él, `guardarAbreDias` (rama 1) y `cambiarRegla` a la vez se borrarían el cambio la una a la otra. Lo que estaba roto en la fila se arregla al guardar, con el valor de arranque que ya se estaba usando.
+
+**El aviso de regla en un texto legal** (decisión 5). `REGLAS_EN_TEXTOS` en `src/lib/legal/reglas-en-textos.ts` dice qué regla aparece en qué documento, en qué sección suele estar y cómo lo dice. Hoy son dos reglas, solo en los Términos:
+
+- `cancelarHoras`: «hasta 6 horas antes» y «menos de 6 horas», en «Política de Cancelación».
+- `llegaMinutosAntes`: «llega 10 minutos antes», en «Reservaciones».
+
+Al guardar, la respuesta trae `enTextos: { documento, seccion, dice }[]` con lo que el texto **sigue diciendo con otro número**. La hoja avisa con un botón a esa sección. El texto no cambia solo.
+
+Se busca en todas las secciones del documento, porque el estudio puede cambiarles el nombre. Lo que no se busca a propósito:
+
+- «Llegadas tarde de más de 10 minutos»: es la tolerancia de llegada, no una regla.
+- «al menos 24 horas de anticipación»: es una recomendación.
+- «vigencia de 30 días» y «de 45 días» (Términos › Paquetes): es la vigencia de los paquetes, no una regla. Va en «Cambios al armazón».
+
+**Files:**
+- Modify: `src/lib/booking/rules.ts` (`reglasDe`, `guardarReglasTx`)
+- Create: `src/lib/legal/reglas-en-textos.ts`
+- Create: `src/lib/equipo/politicas.ts`
+- Test: `tests/legal-reglas-en-textos.test.ts` (nuevo), `tests/equipo-politicas.test.ts` (nuevo); `tests/booking-rules.test.ts` no cambia y debe seguir en verde
+
+- [ ] **Paso 1: Ver si la rama 1 ya dejó un guardado de las reglas**
+
+Run:
+
+```bash
+grep -n "BOOKING_RULES_KEY\|guardarReglasTx\|reglasDe" src/lib/booking/rules.ts src/lib/equipo/horario.ts
+```
+
+Expected, y qué hacer según lo que salga:
+
+- **Solo salen las líneas de hoy** (`rules.ts`, `BOOKING_RULES_KEY`): se sigue con el paso 4 tal cual.
+- **La tarea 13 de la rama 1 ya dejó `guardarReglasTx` con esta firma** (`tx, por, now, cambiar`, que devuelve `{ antes, despues, cambio }`): se usa la suya, se salta el paso 4a y se dice en el informe de la tarea.
+- **`guardarAbreDias` escribe `reglasReservas` por su cuenta:**
+  - Si lee la fila sin `for('update')` en la misma transacción, se cambia para que use `guardarReglasTx` (su marca se revisa dentro de `cambiar`), y se corren sus pruebas (`P test tests/equipo-horario.test.ts`).
+  - Si ya la bloquea, se deja como está.
+
+- [ ] **Paso 2: Escribir las pruebas que fallan**
+
+```ts
+// tests/legal-reglas-en-textos.test.ts
+import { describe, expect, it } from 'vitest';
+import { REGLAS_EN_TEXTOS, enTextos } from '@/lib/legal/reglas-en-textos';
+import { DEFAULT_LEGAL_TEXTS, type LegalTexts } from '@/lib/legal/texts';
+
+const conTerminos = (cambiar: (t: LegalTexts['terminos']) => void): LegalTexts => {
+  const t = structuredClone(DEFAULT_LEGAL_TEXTS);
+  cambiar(t.terminos);
+  return t;
+};
+
+describe('qué regla dicen los textos legales', () => {
+  it('cancelar: los Términos dicen «hasta 6 horas antes» y «menos de 6 horas»; con 8 se avisan las dos', () => {
+    expect(enTextos(DEFAULT_LEGAL_TEXTS, 'cancelarHoras', 8)).toEqual([
+      { documento: 'terminos', seccion: 'Política de Cancelación', dice: 'hasta 6 horas antes' },
+      { documento: 'terminos', seccion: 'Política de Cancelación', dice: 'menos de 6 horas' },
+    ]);
+    // Con el mismo número que ya dicen, no hay nada que avisar.
+    expect(enTextos(DEFAULT_LEGAL_TEXTS, 'cancelarHoras', 6)).toEqual([]);
+  });
+
+  it('llegar: «llega 10 minutos antes» en Reservaciones; «Llegadas tarde de más de 10 minutos» no es esta regla', () => {
+    expect(enTextos(DEFAULT_LEGAL_TEXTS, 'llegaMinutosAntes', 15)).toEqual([{ documento: 'terminos', seccion: 'Reservaciones', dice: 'llega 10 minutos antes' }]);
+  });
+
+  it('busca en todo el documento: si el estudio cambió el nombre de la sección, la avisa con el nombre nuevo', () => {
+    const t = conTerminos((d) => {
+      d.secciones[1].titulo = 'Si cancelas';
+    });
+    expect(enTextos(t, 'cancelarHoras', 4).map((x) => x.seccion)).toEqual(['Si cancelas', 'Si cancelas']);
+    // Lo que el estudio ya corrigió a 4 deja de avisarse.
+    const corregido = conTerminos((d) => {
+      d.secciones[1].bloques[0] = { tipo: 'parrafo', texto: 'Cancelaciones sin cargo: hasta 4 horas antes del inicio de la clase.' };
+    });
+    expect(enTextos(corregido, 'cancelarHoras', 4)).toEqual([{ documento: 'terminos', seccion: 'Política de Cancelación', dice: 'menos de 6 horas' }]);
+  });
+
+  it('las demás reglas, la vigencia de los paquetes y los valores que no son número no avisan nada', () => {
+    expect(Object.keys(REGLAS_EN_TEXTOS).sort()).toEqual(['cancelarHoras', 'llegaMinutosAntes']);
+    expect(enTextos(DEFAULT_LEGAL_TEXTS, 'pausaDiasMax', 20)).toEqual([]);
+    expect(enTextos(DEFAULT_LEGAL_TEXTS, 'esperaSinTurnos', true)).toEqual([]);
+    expect(enTextos(DEFAULT_LEGAL_TEXTS, 'cancelarHoras', '8')).toEqual([]);
+    expect(enTextos(DEFAULT_LEGAL_TEXTS, 'constructor', 8)).toEqual([]);
+  });
+});
+```
+
+```ts
+// tests/equipo-politicas.test.ts
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { asc, eq } from 'drizzle-orm';
+import type { Db } from '@/db';
+import { auditLog, setting } from '@/db/schema';
+import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
+import { inBookingTx } from '@/lib/booking/core';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES, bookingRulesSchema, getBookingRules, guardarReglasTx } from '@/lib/booking/rules';
+import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
+import * as politicas from '@/lib/equipo/politicas';
+import { ABRE_DIAS_EN_HORARIO, type LecturaPoliticas } from '@/lib/equipo/politicas';
+import { at } from './helpers/booking';
+import { createTestDb } from './helpers/db';
+import { makeEquipo } from './helpers/equipo';
+
+/** Al equipo no se le habla como a la alumna: ningún texto que le llegue dice «tu», «tus», «tienes» ni «te». */
+const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
+const mensajes: string[] = [];
+const red =
+  <A extends unknown[], R>(fn: (...a: A) => Promise<R>) =>
+  async (...a: A): Promise<R> => {
+    try {
+      return await fn(...a);
+    } catch (err) {
+      if (err instanceof Error && err.message !== SIN_PERMISO) mensajes.push(err.message);
+      throw err;
+    }
+  };
+const leerPoliticas = red(politicas.leerPoliticas);
+const cambiarRegla = red(politicas.cambiarRegla);
+afterEach(() => {
+  for (const m of mensajes.splice(0)) expect(m).not.toMatch(A_LA_ALUMNA);
+});
+
+let db: Db;
+let g: Equipo;
+const NOW = at('2026-12-08', '10:00');
+beforeEach(async () => {
+  db = await createTestDb();
+  g = await makeEquipo(db, 'duena');
+});
+
+const regla = (l: LecturaPoliticas, clave: string) => l.grupos.flatMap((x) => x.reglas).find((r) => r.clave === clave)!;
+const marca = async (clave: string) => regla(await leerPoliticas(db, g), clave).marca;
+const fila = async () => (await db.select().from(setting).where(eq(setting.key, BOOKING_RULES_KEY)))[0];
+const bitacora = async () => (await db.select().from(auditLog).where(eq(auditLog.entity, 'politica')).orderBy(asc(auditLog.createdAt))).map((a) => a.summary);
+
+describe('leer las políticas', () => {
+  it('por grupos, como el dibujo, sin abreDias; cada regla con su tipo y sus límites del esquema; Recepción lee; la coach no', async () => {
+    const l = await leerPoliticas(db, g);
+    expect(l.puedeCambiar).toBe(true);
+    const conSeguimiento = 'sinVenirDias' in bookingRulesSchema.shape;
+    expect(l.grupos.map((x) => x.id)).toEqual(['reservar', 'cancelar', 'espera', 'ilimitado', 'pausas', 'avisos', 'camino', 'equipo', ...(conSeguimiento ? ['seguimiento'] : [])]);
+    // Toda regla del esquema sale en un grupo, menos la de los días que ven las alumnas (va en el horario).
+    const todas = l.grupos.flatMap((x) => x.reglas);
+    expect(todas.map((r) => r.clave).sort()).toEqual(Object.keys(bookingRulesSchema.shape).filter((k) => k !== 'abreDias').sort());
+    expect(todas).toHaveLength(conSeguimiento ? 18 : 16);
+    expect(regla(l, 'cancelarHoras')).toMatchObject({ titulo: 'Cancela sin perder su clase', tipo: 'numero', unidad: 'horas', min: 0, max: 72, valor: 6 });
+    expect(regla(l, 'cierraMinutos')).toMatchObject({ tipo: 'numero', unidad: 'minutos', min: 0, max: 240, valor: 0 });
+    expect(regla(l, 'ilimitadoPorDia')).toMatchObject({ tipo: 'numero', unidad: 'clases', min: 1, max: 5, valor: 1 });
+    expect(regla(l, 'pausaDiasMax')).toMatchObject({ tipo: 'numero', unidad: 'días', min: 1, max: 90, valor: 15 });
+    expect(regla(l, 'esperaSinTurnos')).toMatchObject({ tipo: 'interruptor', valor: false });
+    expect(regla(l, 'ilimitadoTardeGastaDia')).toMatchObject({ tipo: 'interruptor', valor: true });
+    expect(regla(l, 'metas')).toMatchObject({ tipo: 'metas', valor: [1, 10, 25, 50, 75, 100] });
+    // Cada número dice su unidad.
+    for (const r of todas) if (r.tipo === 'numero') expect(['minutos', 'horas', 'días', 'clases']).toContain(r.unidad);
+    const r = await leerPoliticas(db, await makeEquipo(db, 'recepcion'));
+    expect(r.puedeCambiar).toBe(false);
+    expect(r.grupos).toEqual(l.grupos);
+    await expect(leerPoliticas(db, await makeEquipo(db, 'coach'))).rejects.toThrow(SIN_PERMISO);
+  });
+});
+
+describe('cambiar un número', () => {
+  it('se guarda, sube la versión, queda en la bitácora y dice qué textos legales lo mencionan con otro número', async () => {
+    const r = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 8, marca: await marca('cancelarHoras') }, NOW);
+    expect(r).toMatchObject({ regla: { clave: 'cancelarHoras', valor: 8 }, antes: 6, cambio: true });
+    expect(r.enTextos).toEqual([
+      { documento: 'terminos', seccion: 'Política de Cancelación', dice: 'hasta 6 horas antes' },
+      { documento: 'terminos', seccion: 'Política de Cancelación', dice: 'menos de 6 horas' },
+    ]);
+    expect((await getBookingRules(db)).cancelarHoras).toBe(8);
+    const f1 = await fila();
+    expect(f1.updatedBy).toBe(g.id);
+    const l = await cambiarRegla(db, g, { clave: 'llegaMinutosAntes', valor: 15, marca: await marca('llegaMinutosAntes') }, NOW);
+    expect(l.enTextos).toEqual([{ documento: 'terminos', seccion: 'Reservaciones', dice: 'llega 10 minutos antes' }]);
+    expect((await fila()).version).toBe(f1.version + 1);
+    const p = await cambiarRegla(db, g, { clave: 'pocasClases', valor: 1, marca: await marca('pocasClases') }, NOW);
+    expect(p.enTextos).toEqual([]);
+    expect(await bitacora()).toEqual([
+      'Cambió «Cancela sin perder su clase»: de 6 a 8 horas',
+      'Cambió «Le pedimos llegar»: de 10 a 15 minutos',
+      'Cambió «Avisarle que le quedan pocas»: de 2 a 1 clase',
+    ]);
+    for (const s of await bitacora()) expect(s).not.toMatch(A_LA_ALUMNA);
+  });
+
+  it('fuera de sus límites, con decimales o sin número no se guarda; abreDias se cambia en el horario; una regla que no existe', async () => {
+    const m = await marca('cancelarHoras');
+    await expect(cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 73, marca: m }, NOW)).rejects.toMatchObject({ message: 'Va de 0 a 72 horas.', field: 'valor' });
+    await expect(cambiarRegla(db, g, { clave: 'cancelarHoras', valor: -1, marca: m }, NOW)).rejects.toThrow('Va de 0 a 72 horas.');
+    await expect(cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 6.5, marca: m }, NOW)).rejects.toThrow('Va de 0 a 72 horas.');
+    await expect(cambiarRegla(db, g, { clave: 'esperaMinutosOferta', valor: 4, marca: await marca('esperaMinutosOferta') }, NOW)).rejects.toThrow('Va de 5 a 240 minutos.');
+    await expect(cambiarRegla(db, g, { clave: 'cancelarHoras', valor: '8', marca: m }, NOW)).rejects.toMatchObject({ message: 'Revisa los datos.', field: 'valor' });
+    await expect(cambiarRegla(db, g, { clave: 'cancelarHoras', valor: undefined, marca: m }, NOW)).rejects.toThrow('Revisa los datos.');
+    await expect(cambiarRegla(db, g, { clave: 'cancelarHoras', valor: Number.NaN, marca: m }, NOW)).rejects.toThrow('Revisa los datos.');
+    await expect(cambiarRegla(db, g, { clave: 'abreDias', valor: 10, marca: m }, NOW)).rejects.toMatchObject({ message: ABRE_DIAS_EN_HORARIO, field: 'clave' });
+    await expect(cambiarRegla(db, g, { clave: 'noExiste', valor: 1, marca: m }, NOW)).rejects.toThrow('Revisa los datos.');
+    await expect(cambiarRegla(db, g, { clave: 'constructor', valor: 1, marca: m }, NOW)).rejects.toThrow('Revisa los datos.');
+    // Nada llegó a la base: ni la fila se creó.
+    expect(await fila()).toBeUndefined();
+  });
+
+  it('Recepción y la coach no cambian nada', async () => {
+    const m = await marca('cancelarHoras');
+    for (const rol of ['recepcion', 'coach'] as const) {
+      await expect(cambiarRegla(db, await makeEquipo(db, rol), { clave: 'cancelarHoras', valor: 8, marca: m }, NOW)).rejects.toThrow(SIN_PERMISO);
+    }
+    expect((await getBookingRules(db)).cancelarHoras).toBe(6);
+  });
+
+  it('la marca: quien la tenía abierta choca y recibe lo nuevo; otra regla no choca; el mismo valor no escribe', async () => {
+    const l = await leerPoliticas(db, g);
+    await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 8, marca: regla(l, 'cancelarHoras').marca }, NOW);
+    await expect(cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 10, marca: regla(l, 'cancelarHoras').marca }, NOW)).rejects.toMatchObject({
+      code: 'conflict', message: MIENTRAS_LO_VEIAS, actual: { clave: 'cancelarHoras', valor: 8 },
+    });
+    // Otra regla, con lo que se leyó antes: es otra pieza, no choca.
+    await cambiarRegla(db, g, { clave: 'pausaDiasMax', valor: 20, marca: regla(l, 'pausaDiasMax').marca }, NOW);
+    expect(await getBookingRules(db)).toMatchObject({ cancelarHoras: 8, pausaDiasMax: 20 });
+    const antes = await fila();
+    const igual = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 8, marca: await marca('cancelarHoras') }, NOW);
+    expect(igual.cambio).toBe(false);
+    expect((await fila()).version).toBe(antes.version);
+    expect(await bitacora()).toHaveLength(2);
+  });
+});
+
+describe('interruptores y metas', () => {
+  it('un interruptor cambia al momento; su «Deshacer» es volverlo a cambiar con la marca nueva', async () => {
+    const m0 = await marca('esperaSinTurnos');
+    const r1 = await cambiarRegla(db, g, { clave: 'esperaSinTurnos', valor: true, marca: m0 }, NOW);
+    expect(r1).toMatchObject({ regla: { tipo: 'interruptor', valor: true }, antes: false, enTextos: [] });
+    expect((await getBookingRules(db)).esperaSinTurnos).toBe(true);
+    // «Deshacer» con la marca de antes choca: ya cambió.
+    await expect(cambiarRegla(db, g, { clave: 'esperaSinTurnos', valor: false, marca: m0 }, NOW)).rejects.toMatchObject({ code: 'conflict' });
+    const r2 = await cambiarRegla(db, g, { clave: 'esperaSinTurnos', valor: false, marca: r1.regla.marca }, NOW);
+    expect(r2.regla.valor).toBe(false);
+    await expect(cambiarRegla(db, g, { clave: 'esperaSinTurnos', valor: 'true', marca: r2.regla.marca }, NOW)).rejects.toThrow('Revisa los datos.');
+    expect(await bitacora()).toEqual(['Encendió «Sin turnos: es de quien lo tome»', 'Apagó «Sin turnos: es de quien lo tome»']);
+  });
+
+  it('las metas se guardan como lista, de menor a mayor y sin repetir; de 1 a 12, cada una desde 1', async () => {
+    const m = await marca('metas');
+    const r = await cambiarRegla(db, g, { clave: 'metas', valor: [100, 5, 1, 5], marca: m }, NOW);
+    expect(r.regla).toMatchObject({ tipo: 'metas', valor: [1, 5, 100] });
+    expect((await getBookingRules(db)).metas).toEqual([1, 5, 100]);
+    const m2 = r.regla.marca;
+    await expect(cambiarRegla(db, g, { clave: 'metas', valor: [], marca: m2 }, NOW)).rejects.toMatchObject({ message: 'Elige de 1 a 12 metas.', field: 'valor' });
+    await expect(cambiarRegla(db, g, { clave: 'metas', valor: Array.from({ length: 13 }, (_, i) => i + 1), marca: m2 }, NOW)).rejects.toThrow('Elige de 1 a 12 metas.');
+    await expect(cambiarRegla(db, g, { clave: 'metas', valor: [0, 5], marca: m2 }, NOW)).rejects.toThrow('Cada meta es un número de clases, desde 1.');
+    await expect(cambiarRegla(db, g, { clave: 'metas', valor: [2.5], marca: m2 }, NOW)).rejects.toThrow('Cada meta es un número de clases, desde 1.');
+    await expect(cambiarRegla(db, g, { clave: 'metas', valor: 'x', marca: m2 }, NOW)).rejects.toThrow('Revisa los datos.');
+    expect(await bitacora()).toEqual(['Cambió «Las metas que se festejan»: 1, 5 y 100']);
+  });
+});
+
+describe('el guardado de las reglas', () => {
+  it('sin fila, la primera vez la crea con las de arranque y lo cambiado; sin cambio no escribe; lo que no pasa el esquema no se guarda', async () => {
+    const r = await inBookingTx(db, (tx) => guardarReglasTx(tx, g.id, NOW, () => ({ cancelarHoras: 9 })));
+    expect(r.cambio).toBe(true);
+    expect((await fila()).value).toEqual({ ...DEFAULT_BOOKING_RULES, cancelarHoras: 9 });
+    const v = (await fila()).version;
+    expect((await inBookingTx(db, (tx) => guardarReglasTx(tx, g.id, NOW, () => null))).cambio).toBe(false);
+    expect((await fila()).version).toBe(v);
+    await expect(inBookingTx(db, (tx) => guardarReglasTx(tx, g.id, NOW, () => ({ cancelarHoras: 999 })))).rejects.toThrow('Revisa los datos.');
+    expect((await getBookingRules(db)).cancelarHoras).toBe(9);
+  });
+
+  it('una fila con un campo roto: se lee con su valor de arranque (y se anota) y se arregla al guardar otra regla', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cancelarHoras: 'x', pausaDiasMax: 30 } });
+      const l = await leerPoliticas(db, g);
+      expect(regla(l, 'cancelarHoras').valor).toBe(6);
+      expect(regla(l, 'pausaDiasMax').valor).toBe(30);
+      expect(log).toHaveBeenCalled();
+      await cambiarRegla(db, g, { clave: 'pocasClases', valor: 3, marca: regla(l, 'pocasClases').marca }, NOW);
+      const guardado = (await fila()).value;
+      expect(bookingRulesSchema.safeParse(guardado).success).toBe(true);
+      expect(guardado).toMatchObject({ cancelarHoras: 6, pausaDiasMax: 30, pocasClases: 3 });
+    } finally {
+      log.mockRestore();
+    }
+  });
+});
+```
+
+- [ ] **Paso 3: Correrlas y ver que fallan**
+
+Run: `P test tests/legal-reglas-en-textos.test.ts tests/equipo-politicas.test.ts`
+Expected: FAIL (`@/lib/legal/reglas-en-textos` y `@/lib/equipo/politicas` no existen; `guardarReglasTx` no está en `rules.ts`).
+
+- [ ] **Paso 4a: `reglasDe` y `guardarReglasTx` en `src/lib/booking/rules.ts`**
+
+Los imports del principio quedan así:
+
+```ts
+import { eq, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import type { DbOrTx, Tx } from '@/db';
+import { setting } from '@/db/schema';
+import { UserFacingError } from '@/lib/errors';
+```
+
+`getBookingRules` se parte en dos (mismo comportamiento y mismo `console.error`), y se suma el guardado:
+
+```ts
+/**
+ * Lo guardado en `reglasReservas`, ya leído. Si un campo no pasa el esquema, solo ese toma su valor de arranque y los
+ * demás se quedan como los dejó el estudio (casos de Fable del panel, 21: una ventana de salud en 0 no se abre a 2
+ * porque otra regla venga rota). Lo guardado que ni siquiera es un objeto: todas las de arranque.
+ */
+export function reglasDe(value: unknown): BookingRules {
+  const parsed = bookingRulesSchema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  const guardado = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  const out: Record<string, unknown> = {};
+  const malos: string[] = [];
+  for (const [k, campo] of Object.entries(bookingRulesSchema.shape)) {
+    const r = campo.safeParse(guardado[k]);
+    if (r.success) out[k] = r.data;
+    else {
+      malos.push(k);
+      out[k] = structuredClone(DEFAULT_BOOKING_RULES[k as keyof BookingRules]);
+    }
+  }
+  console.error('[reservas] reglas guardadas que no pasan su esquema; esas toman su valor de arranque', malos.length > 0 ? malos : 'no es un objeto');
+  return out as BookingRules;
+}
+
+/** Las reglas vigentes. Sin fila, valen las de arranque (una copia). */
+export async function getBookingRules(db: DbOrTx): Promise<BookingRules> {
+  const [row] = await db.select({ value: setting.value }).from(setting).where(eq(setting.key, BOOKING_RULES_KEY));
+  if (!row) return structuredClone(DEFAULT_BOOKING_RULES);
+  return reglasDe(row.value);
+}
+
+/**
+ * El único que escribe `reglasReservas` (Políticas y «cuántos días ven» del horario). Pone la fila si no hay, la
+ * bloquea hasta el fin de la transacción (cada guardado escribe el objeto entero: sin el candado, dos a la vez se
+ * borrarían su cambio), le pasa a `cambiar` lo guardado y escribe lo que devuelve sobre eso, validado todo junto.
+ * `cambiar` revisa la marca (puede lanzar) y devuelve null si no hay nada que cambiar. Lo roto de la fila se arregla
+ * con el valor de arranque que ya se estaba usando.
+ */
+export async function guardarReglasTx(
+  tx: Tx,
+  por: string | null,
+  now: Date,
+  cambiar: (antes: BookingRules) => Partial<BookingRules> | null | Promise<Partial<BookingRules> | null>,
+): Promise<{ antes: BookingRules; despues: BookingRules; cambio: boolean }> {
+  await tx.insert(setting).values({ key: BOOKING_RULES_KEY, value: DEFAULT_BOOKING_RULES }).onConflictDoNothing({ target: setting.key });
+  const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, BOOKING_RULES_KEY)).for('update');
+  const antes = reglasDe(row.value);
+  const parte = await cambiar(structuredClone(antes));
+  if (!parte) return { antes, despues: antes, cambio: false };
+  const r = bookingRulesSchema.safeParse({ ...antes, ...parte });
+  if (!r.success) throw new UserFacingError('Revisa los datos.');
+  await tx
+    .update(setting)
+    .set({ value: r.data, version: sql`${setting.version} + 1`, updatedBy: por, updatedAt: now })
+    .where(eq(setting.key, BOOKING_RULES_KEY));
+  return { antes, despues: r.data, cambio: true };
+}
+```
+
+(`DbOrTx` sigue importado: lo usan `getBookingRules` y `seedBookingRules`.)
+
+- [ ] **Paso 4b: `src/lib/legal/reglas-en-textos.ts`**
+
+```ts
+// src/lib/legal/reglas-en-textos.ts
+import type { LegalDocument, LegalTexts } from './texts';
+
+/*
+ * Qué regla de reservas dicen los textos legales (decisión 8 del usuario en la spec; plan de la 2b, rama 2, decisión
+ * 5). Al guardar una de estas reglas, la hoja de Políticas avisa «Los Términos dicen "6 horas"» con un botón a esa
+ * sección. El texto no cambia solo: lo corrige el estudio en Textos legales.
+ *
+ * Se busca el número en todas las secciones del documento (el estudio les puede cambiar el nombre); `seccion` dice
+ * dónde está hoy. A propósito no se buscan: «Llegadas tarde de más de 10 minutos» (la tolerancia de llegada, no es una
+ * regla), «al menos 24 horas de anticipación» (una recomendación) ni «vigencia de 30 días» y «de 45 días» (Términos ›
+ * Paquetes: la vigencia de los paquetes, que se cambia en Paquetes). Los números escritos con letra («seis horas») no
+ * se reconocen.
+ */
+
+export type DocumentoConReglas = 'terminos' | 'privacidad';
+export type LugarDeRegla = { documento: DocumentoConReglas; seccion: string; patron: RegExp };
+/** Lo que el texto sigue diciendo con otro número. `dice` es el pedazo tal cual: «hasta 6 horas antes». */
+export type EnTexto = { documento: DocumentoConReglas; seccion: string; dice: string };
+
+export const REGLAS_EN_TEXTOS: Readonly<Record<string, readonly LugarDeRegla[]>> = {
+  cancelarHoras: [
+    { documento: 'terminos', seccion: 'Política de Cancelación', patron: /\bhasta\s+(\d+)\s+horas?\s+antes\b/gi },
+    { documento: 'terminos', seccion: 'Política de Cancelación', patron: /\bmenos\s+de\s+(\d+)\s+horas?\b/gi },
+  ],
+  llegaMinutosAntes: [{ documento: 'terminos', seccion: 'Reservaciones', patron: /\bllega\s+(\d+)\s+minutos?\s+antes\b/gi }],
+};
+
+/** Todo lo que se lee de una sección: párrafos, el título de cada lista y sus puntos. */
+function textoDe(s: LegalDocument['secciones'][number]): string {
+  return s.bloques
+    .map((b) => (b.tipo === 'parrafo' ? b.texto : b.tipo === 'lista' ? [b.titulo, ...b.items].join('\n') : ''))
+    .join('\n');
+}
+
+/** Dónde dicen los textos esta regla con un número distinto de `valor`. Vacío si no la dicen o si ya dicen ese. */
+export function enTextos(textos: LegalTexts, clave: string, valor: unknown): EnTexto[] {
+  if (typeof valor !== 'number' || !Object.hasOwn(REGLAS_EN_TEXTOS, clave)) return [];
+  const out: EnTexto[] = [];
+  for (const lugar of REGLAS_EN_TEXTOS[clave]) {
+    for (const s of textos[lugar.documento].secciones) {
+      for (const m of textoDe(s).matchAll(lugar.patron)) {
+        if (Number(m[1]) === valor) continue;
+        if (out.some((x) => x.documento === lugar.documento && x.seccion === s.titulo && x.dice === m[0])) continue;
+        out.push({ documento: lugar.documento, seccion: s.titulo, dice: m[0] });
+      }
+    }
+  }
+  return out;
+}
+```
+
+- [ ] **Paso 4c: `src/lib/equipo/politicas.ts`**
+
+```ts
+// src/lib/equipo/politicas.ts
+import { z } from 'zod';
+import type { Db, DbOrTx } from '@/db';
+import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
+import { logAudit } from '@/lib/audit';
+import { inBookingTx } from '@/lib/booking/core';
+import { bookingRulesSchema, getBookingRules, guardarReglasTx, type BookingRules } from '@/lib/booking/rules';
+import { UserFacingError } from '@/lib/errors';
+import { enTextos, type EnTexto } from '@/lib/legal/reglas-en-textos';
+import { getLegalTexts } from '@/lib/legal/texts';
+import { joinEs } from '@/lib/text';
+import { parseInput } from '@/lib/validation';
+import { SIN_PERMISO, puede, type Equipo } from './acceso';
+
+/*
+ * Ajustes › Políticas (dibujo del bloque 3, p9 y p10; plan de la 2b, rama 2, decisión 4). Las reglas de
+ * `bookingRulesSchema` menos `abreDias` (va en el horario). El tipo y los límites salen del esquema; aquí solo el
+ * grupo, el título y la unidad. Cada regla trae su marca (el valor que se leyó): dos personas chocan solo si tocan la
+ * misma. Recepción lee (`ajustes.ver`); cambiar pide `politicas.editar`.
+ */
+
+export const ABRE_DIAS_EN_HORARIO = 'Cuántos días ven las alumnas se cambia en «El horario de siempre».';
+const REVISA = 'Revisa los datos.';
+const METAS = 'Elige de 1 a 12 metas.';
+const UNA_META = 'Cada meta es un número de clases, desde 1.';
+
+export type Unidad = 'minutos' | 'horas' | 'días' | 'clases';
+type Definicion = { clave: string; titulo: string; unidad?: Unidad };
+type Grupo = { id: string; titulo: string; reglas: readonly Definicion[] };
+
+/**
+ * Los grupos, en el orden del dibujo (p9). Una regla que el esquema aún no trae no sale, y un grupo sin reglas
+ * tampoco («Para seguimiento» llega con `sinVenirDias` y `nuevaDias`, del plan del Inicio). Una regla nueva del
+ * esquema va aquí, en su grupo, con su título (la prueba lo exige).
+ */
+export const GRUPOS_POLITICAS: readonly Grupo[] = [
+  {
+    id: 'reservar',
+    titulo: 'Reservar',
+    reglas: [
+      { clave: 'cierraMinutos', titulo: 'Se puede reservar', unidad: 'minutos' },
+      { clave: 'llegaMinutosAntes', titulo: 'Le pedimos llegar', unidad: 'minutos' },
+    ],
+  },
+  { id: 'cancelar', titulo: 'Cancelar', reglas: [{ clave: 'cancelarHoras', titulo: 'Cancela sin perder su clase', unidad: 'horas' }] },
+  {
+    id: 'espera',
+    titulo: 'Lista de espera',
+    reglas: [
+      { clave: 'esperaMinutosOferta', titulo: 'Tiempo para tomar un lugar', unidad: 'minutos' },
+      { clave: 'esperaDejaDeOfrecerMinutos', titulo: 'El lugar va por turnos', unidad: 'minutos' },
+      { clave: 'esperaSinTurnos', titulo: 'Sin turnos: es de quien lo tome' },
+      { clave: 'esperaEnsenaLugar', titulo: 'Enseñarle su lugar en la fila' },
+    ],
+  },
+  {
+    id: 'ilimitado',
+    titulo: 'Ilimitado',
+    reglas: [
+      { clave: 'ilimitadoPorDia', titulo: 'Clases por día', unidad: 'clases' },
+      { clave: 'ilimitadoTardeGastaDia', titulo: 'Cancelar tarde gasta su día' },
+    ],
+  },
+  { id: 'pausas', titulo: 'Pausas', reglas: [{ clave: 'pausaDiasMax', titulo: 'Días de pausa por paquete', unidad: 'días' }] },
+  {
+    id: 'avisos',
+    titulo: 'Avisos a la alumna',
+    reglas: [
+      { clave: 'recordatorioHoras', titulo: 'Recordarle su clase', unidad: 'horas' },
+      { clave: 'venceAvisoDias', titulo: 'Avisarle que su paquete vence', unidad: 'días' },
+      { clave: 'pocasClases', titulo: 'Avisarle que le quedan pocas', unidad: 'clases' },
+    ],
+  },
+  { id: 'camino', titulo: 'Tu camino', reglas: [{ clave: 'metas', titulo: 'Las metas que se festejan' }] },
+  {
+    id: 'equipo',
+    titulo: 'El equipo',
+    reglas: [
+      { clave: 'listaAbreMinutos', titulo: 'Se puede pasar lista', unidad: 'minutos' },
+      { clave: 'saludDiasAtras', titulo: 'Quien da la clase ve lo de salud', unidad: 'días' },
+    ],
+  },
+  {
+    id: 'seguimiento',
+    titulo: 'Para seguimiento',
+    reglas: [
+      { clave: 'sinVenirDias', titulo: 'Sin venir', unidad: 'días' },
+      { clave: 'nuevaDias', titulo: 'Nuevas', unidad: 'días' },
+    ],
+  },
+];
+
+export type ReglaAjuste =
+  | { clave: string; titulo: string; tipo: 'numero'; unidad: Unidad; min: number; max: number; valor: number; marca: string }
+  | { clave: string; titulo: string; tipo: 'interruptor'; valor: boolean; marca: string }
+  | { clave: string; titulo: string; tipo: 'metas'; valor: number[]; marca: string };
+export type LecturaPoliticas = { grupos: { id: string; titulo: string; reglas: ReglaAjuste[] }[]; puedeCambiar: boolean };
+export type ReglaCambiada = {
+  regla: ReglaAjuste;
+  /** Lo que tenía antes (para el «Deshacer» de un interruptor y para la hoja). */
+  antes: unknown;
+  /** false si se mandó el mismo valor que ya tenía: no se escribió nada. */
+  cambio: boolean;
+  /** Lo que los textos legales siguen diciendo con otro número (decisión 5): la hoja avisa con un botón a esa sección. */
+  enTextos: EnTexto[];
+};
+
+type Forma = { tipo: 'numero'; min: number; max: number } | { tipo: 'interruptor' } | { tipo: 'metas' };
+
+const CAMPOS = bookingRulesSchema.shape as unknown as Record<string, z.ZodDefault<z.ZodType>>;
+const DEFINICIONES = new Map(GRUPOS_POLITICAS.flatMap((g) => g.reglas.map((d) => [d.clave, d] as const)));
+
+/** El tipo y los límites, del esquema. null: no es una regla de Políticas (o el esquema aún no la trae). */
+function formaDe(clave: string): Forma | null {
+  if (clave === 'abreDias' || !Object.hasOwn(CAMPOS, clave)) return null;
+  if (clave === 'metas') return { tipo: 'metas' };
+  const dentro = CAMPOS[clave].unwrap();
+  if (dentro instanceof z.ZodNumber) return { tipo: 'numero', min: dentro.minValue ?? 0, max: dentro.maxValue ?? 0 };
+  if (dentro instanceof z.ZodBoolean) return { tipo: 'interruptor' };
+  return null;
+}
+
+const valorEn = (reglas: BookingRules, clave: string): unknown => (reglas as Record<string, unknown>)[clave];
+
+function reglaDe(d: Definicion, f: Forma, reglas: BookingRules): ReglaAjuste {
+  const valor = valorEn(reglas, d.clave);
+  const marca = marcaDe(valor);
+  if (f.tipo === 'numero') return { clave: d.clave, titulo: d.titulo, tipo: 'numero', unidad: d.unidad ?? 'minutos', min: f.min, max: f.max, valor: valor as number, marca };
+  if (f.tipo === 'interruptor') return { clave: d.clave, titulo: d.titulo, tipo: 'interruptor', valor: valor as boolean, marca };
+  return { clave: d.clave, titulo: d.titulo, tipo: 'metas', valor: valor as number[], marca };
+}
+
+function gruposDe(reglas: BookingRules): LecturaPoliticas['grupos'] {
+  return GRUPOS_POLITICAS.map((g) => ({
+    id: g.id,
+    titulo: g.titulo,
+    reglas: g.reglas.flatMap((d) => {
+      const f = formaDe(d.clave);
+      return f ? [reglaDe(d, f, reglas)] : [];
+    }),
+  })).filter((g) => g.reglas.length > 0);
+}
+
+/** Gerencia y Recepción (`ajustes.ver`), o quien las cambia. */
+export async function leerPoliticas(db: DbOrTx, e: Equipo): Promise<LecturaPoliticas> {
+  if (!e.permissions.has('ajustes.ver') && !e.permissions.has('politicas.editar')) throw new UserFacingError(SIN_PERMISO);
+  return { grupos: gruposDe(await getBookingRules(db)), puedeCambiar: e.permissions.has('politicas.editar') };
+}
+
+/** El valor que llegó, revisado contra su tipo y sus límites, con el mensaje de la hoja. */
+function valorValido(d: Definicion, f: Forma, valor: unknown): number | boolean | number[] {
+  if (f.tipo === 'interruptor') {
+    if (typeof valor !== 'boolean') throw new UserFacingError(REVISA, 'valor');
+    return valor;
+  }
+  if (f.tipo === 'numero') {
+    if (typeof valor !== 'number' || !Number.isFinite(valor)) throw new UserFacingError(REVISA, 'valor');
+    if (!Number.isInteger(valor) || valor < f.min || valor > f.max) throw new UserFacingError(`Va de ${f.min} a ${f.max} ${d.unidad ?? 'minutos'}.`, 'valor');
+    return valor;
+  }
+  if (!Array.isArray(valor)) throw new UserFacingError(REVISA, 'valor');
+  // De 1 a 12: lo mismo que pide el esquema (`metas`, en rules.ts), con su mensaje.
+  if (valor.length < 1 || valor.length > 12) throw new UserFacingError(METAS, 'valor');
+  if (!valor.every((m) => typeof m === 'number' && Number.isInteger(m) && m >= 1)) throw new UserFacingError(UNA_META, 'valor');
+  return [...new Set(valor as number[])].sort((a, b) => a - b);
+}
+
+const SINGULAR: Record<Unidad, string> = { minutos: 'minuto', horas: 'hora', días: 'día', clases: 'clase' };
+const cuanto = (n: number, u: Unidad) => `${n} ${n === 1 ? SINGULAR[u] : u}`;
+
+/** La bitácora, en tercera persona: «Cambió «Cancela sin perder su clase»: de 6 a 8 horas». */
+function resumen(d: Definicion, f: Forma, antes: unknown, despues: unknown): string {
+  if (f.tipo === 'interruptor') return `${despues ? 'Encendió' : 'Apagó'} «${d.titulo}»`;
+  if (f.tipo === 'metas') return `Cambió «${d.titulo}»: ${joinEs((despues as number[]).map(String))}`;
+  return `Cambió «${d.titulo}»: de ${antes} a ${cuanto(despues as number, d.unidad ?? 'minutos')}`;
+}
+
+const cambioReglaSchema = z.object({
+  clave: z.string({ error: REVISA }).min(1, REVISA).max(60, REVISA),
+  valor: z.unknown(),
+  marca: z.string({ error: REVISA }).min(1, REVISA).max(200, REVISA),
+});
+
+/** Cambia una regla. La marca es la de esa regla: otra regla cambiada mientras tanto no choca. */
+export async function cambiarRegla(db: Db, e: Equipo, raw: { clave: string; valor: unknown; marca: string }, now: Date): Promise<ReglaCambiada> {
+  puede(e, 'politicas.editar');
+  const input = parseInput(cambioReglaSchema, raw);
+  if (input.clave === 'abreDias') throw new UserFacingError(ABRE_DIAS_EN_HORARIO, 'clave');
+  const d = DEFINICIONES.get(input.clave);
+  const f = d ? formaDe(d.clave) : null;
+  if (!d || !f) throw new UserFacingError(REVISA, 'clave');
+  const valor = valorValido(d, f, input.valor);
+  const r = await inBookingTx(db, async (tx) => {
+    const g = await guardarReglasTx(tx, e.id, now, (actuales) => {
+      const actual = valorEn(actuales, d.clave);
+      if (marcaDe(actual) !== input.marca) throw new CambioMientrasError(reglaDe(d, f, actuales));
+      if (marcaDe(actual) === marcaDe(valor)) return null;
+      const parte: Record<string, unknown> = { [d.clave]: valor };
+      return parte as Partial<BookingRules>;
+    });
+    if (g.cambio) {
+      await logAudit(tx, {
+        actorId: e.id, action: 'politica.cambiar', entity: 'politica', entityId: d.clave,
+        summary: resumen(d, f, valorEn(g.antes, d.clave), valorEn(g.despues, d.clave)),
+      });
+    }
+    return g;
+  });
+  const despues = valorEn(r.despues, d.clave);
+  return { regla: reglaDe(d, f, r.despues), antes: valorEn(r.antes, d.clave), cambio: r.cambio, enTextos: enTextos(await getLegalTexts(db), d.clave, despues) };
+}
+```
+
+(`marcaDe`, `CambioMientrasError` y `MIENTRAS_LO_VEIAS` son de la tarea 11 de la rama 1; aquí `new CambioMientrasError(actual)` lleva la regla con su valor y su marca de ahora.)
+
+- [ ] **Paso 5: Correr las pruebas**
+
+Run: `P test tests/legal-reglas-en-textos.test.ts tests/equipo-politicas.test.ts tests/booking-rules.test.ts`
+Expected: PASS. `booking-rules.test.ts` no cambia: `getBookingRules` hace lo mismo y escribe el mismo `console.error`.
+
+Si «Para seguimiento» no salió (el plan del Inicio aún no está unido), la prueba pasa con 16 reglas y se avisa al usuario.
+
+- [ ] **Paso 6: tsc, lint y commit**
+
+```bash
+P exec tsc --noEmit; P lint
+git add src/lib/booking/rules.ts src/lib/legal/reglas-en-textos.ts src/lib/equipo/politicas.ts tests/legal-reglas-en-textos.test.ts tests/equipo-politicas.test.ts
+git commit -m "Panel, Ajustes: políticas por grupos con su marca por regla, un solo guardado de las reglas con candado, y qué texto legal dice cada regla"
+```
+
+---
+
+### Tarea 3: Textos legales (leer y guardar por documento; «Solo corregí algo» o «Es un cambio de fondo»)
+
+Ajustes › Textos legales (dibujo del bloque 3, p11 y p12; decisión 6, regla 9 contestada: **la alumna no tiene que aceptar nada; solo le sale un aviso en la campana**). Se guarda por documento (`terminos`, `privacidad`, `permisoSalud`), entero (intro y secciones, o el texto del permiso), con su **marca**: la del contenido de ese documento. Así, cambiar la Privacidad no choca con quien tiene abiertos los Términos.
+
+**Los dos tipos de guardado:**
+
+- **«Solo corregí algo» (`correccion`):** cambia el texto y su «Última actualización» (`actualizado` = el día de Cancún). No cambia la versión ni avisa a nadie. El permiso de salud no tiene fecha: solo cambia su texto.
+- **«Es un cambio de fondo» (`fondo`):** además sube la versión:
+  - la de Términos y Privacidad (`version`, la misma para los dos, la que guarda `student.terms_version`);
+  - o la del permiso de salud (`permisoSalud.version`, la que guarda `student_health.consent_version`).
+
+**La versión nueva es el día de Cancún** («2026-12-08»). Es fácil de leer en la bitácora y en la base, y no choca con las de arranque («2026-12»). Dos cambios de fondo del mismo documento el mismo día dejan la misma versión y un solo aviso. Es lo que pide el encargo: uno solo aunque se guarde dos veces la misma versión.
+
+**El aviso.** Un aviso nuevo, `textos_cambiaron`, va solo a la campana: sin correo ni celular (`CHANNELS`, como `meta`). Tiene liga al texto y dice «No tienes que hacer nada.». Le llega a cada alumna con cuenta que ya había dado lo que cambió:
+
+- **Términos y Privacidad:** activa y con los términos aceptados. Quien aún no termina «¿Cómo te llamas?» los aceptará ya cambiados.
+- **Permiso de salud:** activa y con el permiso dado y no retirado.
+
+Se mete a todas en **una sola consulta** (`insert … select … on conflict do nothing`, con la `dedupeKey` `textos:<documento>:<versión>`). Entra **ya entregado** (`delivered_at`, `email_result` y `push_result` en `no_aplica`): así cientos de avisos no pasan por la vuelta de envíos (`entrega.ts` toma 50 por vuelta) para nada. Por eso `deliverableUntil` (`src/lib/avisos/vigencia.ts`) no cambia: nunca lo ve, y si lo viera, su caso por omisión (24 horas) sirve. El ícono de la bandeja es la campana (`ICONOS`); uno propio espera dibujo.
+
+**Nada que aceptar.** `isProfileComplete` revisa solo `termsAcceptedAt`, y nada lee `consent_version` fuera de `saveHealth`, que lo vuelve a fechar cuando ella guarda Tu salud. Lo comprueban las pruebas.
+
+**Files:**
+- Modify: `src/lib/legal/texts.ts` (`textosDe`)
+- Modify: `src/lib/booking/notices.ts` (`textos_cambiaron` en `NoticeKind`; `notices.textosCambiaron`)
+- Modify: `src/lib/avisos/canales.ts` (`CHANNELS.textos_cambiaron`), `src/lib/avisos/bandeja-vista.ts` (`ICONOS.textos_cambiaron`)
+- Create: `src/lib/equipo/textos.ts`
+- Test: `tests/equipo-textos.test.ts` (nuevo); `tests/avisos-canales.test.ts` y `tests/avisos-bandeja-vista.test.ts` (suman el tipo nuevo); `tests/legal-texts.test.ts` no cambia y debe seguir en verde
+
+- [ ] **Paso 1: Escribir las pruebas que fallan**
+
+```ts
+// tests/equipo-textos.test.ts
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { and, asc, eq, isNull } from 'drizzle-orm';
+import type { Db } from '@/db';
+import { auditLog, setting, student, studentHealth, studentNotification } from '@/db/schema';
+import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
+import { HEALTH_CONSENT_VERSION, PRIVACY_URL, TERMS_URL, TERMS_VERSION } from '@/lib/alumna/legal';
+import { isProfileComplete } from '@/lib/alumna/profile';
+import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
+import * as textos from '@/lib/equipo/textos';
+import type { LecturaTextos, TextoAjuste } from '@/lib/equipo/textos';
+import { LEGAL_TEXTS_KEY, getLegalTexts } from '@/lib/legal/texts';
+import { at, makeStudent } from './helpers/booking';
+import { createTestDb } from './helpers/db';
+import { makeEquipo } from './helpers/equipo';
+
+/** Al equipo no se le habla como a la alumna: ningún texto que le llegue dice «tu», «tus», «tienes» ni «te». */
+const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
+const mensajes: string[] = [];
+const red =
+  <A extends unknown[], R>(fn: (...a: A) => Promise<R>) =>
+  async (...a: A): Promise<R> => {
+    try {
+      return await fn(...a);
+    } catch (err) {
+      if (err instanceof Error && err.message !== SIN_PERMISO) mensajes.push(err.message);
+      throw err;
+    }
+  };
+const leerTextos = red(textos.leerTextos);
+const guardarTexto = red(textos.guardarTexto);
+afterEach(() => {
+  for (const m of mensajes.splice(0)) expect(m).not.toMatch(A_LA_ALUMNA);
+});
+
+let db: Db;
+let g: Equipo;
+const ANTES = at('2026-12-01', '10:00');
+const NOW = at('2026-12-08', '10:00');
+beforeEach(async () => {
+  db = await createTestDb();
+  g = await makeEquipo(db, 'duena');
+});
+
+/** Una alumna con «¿Cómo te llamas?» completo y los términos aceptados (o no), activa (o no), con el permiso de salud (o no). */
+async function alumna(nombre: string, o: { acepto?: boolean; activa?: boolean; salud?: 'dio' | 'retiro' } = {}) {
+  const id = await makeStudent(db, nombre);
+  await db
+    .update(student)
+    .set({
+      lastName: 'Prueba', phone: '+529981234567', birthDate: '1995-04-02', active: o.activa ?? true,
+      ...(o.acepto === false ? {} : { termsAcceptedAt: ANTES, termsVersion: TERMS_VERSION }),
+    })
+    .where(eq(student.id, id));
+  if (o.salud) {
+    await db.insert(studentHealth).values({ studentId: id, consentAt: ANTES, consentVersion: HEALTH_CONSENT_VERSION, consentWithdrawnAt: o.salud === 'retiro' ? ANTES : null });
+  }
+  return id;
+}
+const doc = (l: LecturaTextos, d: TextoAjuste['documento']) => l.documentos.find((x) => x.documento === d)!;
+type Doc = Extract<TextoAjuste, { documento: 'terminos' | 'privacidad' }>;
+const terminos = async () => doc(await leerTextos(db, g), 'terminos') as Doc;
+const privacidad = async () => doc(await leerTextos(db, g), 'privacidad') as Doc;
+const permiso = async () => doc(await leerTextos(db, g), 'permisoSalud') as Extract<TextoAjuste, { documento: 'permisoSalud' }>;
+const contenido = (d: Doc) => ({ intro: d.intro, secciones: d.secciones });
+const avisos = async (studentId?: string) =>
+  (await db.select().from(studentNotification).where(and(eq(studentNotification.kind, 'textos_cambiaron'), studentId ? eq(studentNotification.studentId, studentId) : undefined)).orderBy(asc(studentNotification.createdAt)));
+const bitacora = async () => (await db.select().from(auditLog).where(eq(auditLog.entity, 'textos')).orderBy(asc(auditLog.createdAt))).map((a) => a.summary);
+
+describe('leer los textos legales', () => {
+  it('Gerencia lee los tres, cada uno con su versión y su marca; Recepción y la coach no', async () => {
+    const l = await leerTextos(db, g);
+    expect(l.documentos.map((d) => [d.documento, d.titulo, d.version])).toEqual([
+      ['terminos', 'Términos y condiciones', TERMS_VERSION],
+      ['privacidad', 'Aviso de privacidad', TERMS_VERSION],
+      ['permisoSalud', 'Permiso de salud', HEALTH_CONSENT_VERSION],
+    ]);
+    expect(doc(l, 'terminos')).toMatchObject({ actualizado: '2026-10-31', secciones: expect.arrayContaining([expect.objectContaining({ titulo: 'Política de Cancelación' })]) });
+    expect(new Set(l.documentos.map((d) => d.marca)).size).toBe(3);
+    for (const rol of ['recepcion', 'coach'] as const) await expect(leerTextos(db, await makeEquipo(db, rol))).rejects.toThrow(SIN_PERMISO);
+  });
+});
+
+describe('solo corregí algo', () => {
+  it('cambia el texto y su fecha, no la versión; no avisa a nadie', async () => {
+    const ana = await alumna('Ana');
+    const t = await terminos();
+    const r = await guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t), intro: 'Bienvenida a LÜMA Pilates.' }, tipo: 'correccion', marca: t.marca }, NOW);
+    expect(r).toMatchObject({ cambio: true, avisadas: 0, texto: { documento: 'terminos', intro: 'Bienvenida a LÜMA Pilates.', actualizado: '2026-12-08', version: TERMS_VERSION } });
+    const guardados = await getLegalTexts(db);
+    expect(guardados.terminos.intro).toBe('Bienvenida a LÜMA Pilates.');
+    expect(guardados.version).toBe(TERMS_VERSION);
+    expect(guardados.privacidad.actualizado).toBe('2026-12-05');
+    expect(await avisos()).toEqual([]);
+    const [s] = await db.select().from(student).where(eq(student.id, ana));
+    expect(isProfileComplete(s)).toBe(true);
+    // El permiso de salud: solo su texto.
+    const p = await permiso();
+    const rp = await guardarTexto(db, g, { documento: 'permisoSalud', contenido: { texto: 'Acepto que LÜMA guarde estos datos para cuidar mi clase.' }, tipo: 'correccion', marca: p.marca }, NOW);
+    expect(rp.texto).toMatchObject({ texto: 'Acepto que LÜMA guarde estos datos para cuidar mi clase.', version: HEALTH_CONSENT_VERSION });
+    expect(await bitacora()).toEqual(['Corrigió los Términos y condiciones', 'Corrigió el permiso de salud']);
+  });
+});
+
+describe('es un cambio de fondo', () => {
+  it('Términos: sube la versión que comparten con la Privacidad y avisa en la campana a quien los aceptó, sin pedirle nada', async () => {
+    const ana = await alumna('Ana');
+    const bea = await alumna('Bea', { salud: 'dio' });
+    const cris = await alumna('Cris', { acepto: false });
+    const dani = await alumna('Dani', { activa: false });
+    const t = await terminos();
+    const r = await guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t), intro: 'Cambió la política de cancelación.' }, tipo: 'fondo', marca: t.marca }, NOW);
+    expect(r).toMatchObject({ cambio: true, avisadas: 2, texto: { version: '2026-12-08', actualizado: '2026-12-08' } });
+    const guardados = await getLegalTexts(db);
+    expect(guardados.version).toBe('2026-12-08');
+    expect(guardados.privacidad.actualizado).toBe('2026-12-05');
+    expect(guardados.permisoSalud.version).toBe(HEALTH_CONSENT_VERSION);
+    expect((await privacidad()).version).toBe('2026-12-08');
+    const [a] = await avisos(ana);
+    expect(a).toMatchObject({
+      kind: 'textos_cambiaron', title: 'Actualizamos los Términos y condiciones', body: 'Léelos cuando quieras. No tienes que hacer nada.', href: TERMS_URL,
+      dedupeKey: 'textos:terminos:2026-12-08', readAt: null, emailResult: 'no_aplica', pushResult: 'no_aplica',
+    });
+    expect(a.deliveredAt).not.toBeNull();
+    expect(await avisos(bea)).toHaveLength(1);
+    expect(await avisos(cris)).toEqual([]);
+    expect(await avisos(dani)).toEqual([]);
+    // Nada queda para la vuelta de envíos: ni correo ni celular.
+    expect(await db.select().from(studentNotification).where(isNull(studentNotification.deliveredAt))).toEqual([]);
+    // Nada que aceptar: sigue con «¿Cómo te llamas?» completo y su versión de antes.
+    const [s] = await db.select().from(student).where(eq(student.id, ana));
+    expect(isProfileComplete(s)).toBe(true);
+    expect(s.termsVersion).toBe(TERMS_VERSION);
+    expect(await bitacora()).toEqual(['Cambió de fondo los Términos y condiciones (versión 2026-12-08) · se avisó a 2 alumnas']);
+  });
+
+  it('un aviso por alumna y por versión: el mismo día no se repite; la Privacidad avisa aparte; otro día, otro aviso', async () => {
+    const ana = await alumna('Ana');
+    const t1 = await terminos();
+    await guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t1), intro: 'Uno.' }, tipo: 'fondo', marca: t1.marca }, NOW);
+    const t2 = await terminos();
+    const r2 = await guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t2), intro: 'Dos.' }, tipo: 'fondo', marca: t2.marca }, at('2026-12-08', '18:00'));
+    expect(r2).toMatchObject({ cambio: true, avisadas: 0, texto: { intro: 'Dos.', version: '2026-12-08' } });
+    expect(await avisos(ana)).toHaveLength(1);
+    const p = await privacidad();
+    const rp = await guardarTexto(db, g, { documento: 'privacidad', contenido: { ...contenido(p), intro: 'Privacidad nueva.' }, tipo: 'fondo', marca: p.marca }, at('2026-12-08', '19:00'));
+    expect(rp.avisadas).toBe(1);
+    expect((await avisos(ana)).map((n) => [n.title, n.href])).toEqual([
+      ['Actualizamos los Términos y condiciones', TERMS_URL],
+      ['Actualizamos el Aviso de privacidad', PRIVACY_URL],
+    ]);
+    const t3 = await terminos();
+    const r3 = await guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t3), intro: 'Tres.' }, tipo: 'fondo', marca: t3.marca }, at('2026-12-09', '10:00'));
+    expect(r3).toMatchObject({ avisadas: 1, texto: { version: '2026-12-09' } });
+    expect((await avisos(ana)).map((n) => n.dedupeKey)).toEqual(['textos:terminos:2026-12-08', 'textos:privacidad:2026-12-08', 'textos:terminos:2026-12-09']);
+  });
+
+  it('el permiso de salud: sube solo su versión y avisa a quien lo dio y no lo retiró; su permiso sigue valiendo', async () => {
+    const ana = await alumna('Ana');
+    const bea = await alumna('Bea', { salud: 'dio' });
+    const eli = await alumna('Eli', { salud: 'retiro' });
+    const p = await permiso();
+    const r = await guardarTexto(db, g, { documento: 'permisoSalud', contenido: { texto: 'Acepto que LÜMA guarde mis datos de salud.' }, tipo: 'fondo', marca: p.marca }, NOW);
+    expect(r).toMatchObject({ avisadas: 1, texto: { version: '2026-12-08' } });
+    const guardados = await getLegalTexts(db);
+    expect(guardados.permisoSalud.version).toBe('2026-12-08');
+    expect(guardados.version).toBe(TERMS_VERSION);
+    expect(await avisos(ana)).toEqual([]);
+    expect(await avisos(eli)).toEqual([]);
+    expect(await avisos(bea)).toMatchObject([
+      { title: 'Actualizamos el permiso de tus datos de salud', body: 'Léelo en Tu salud cuando quieras. No tienes que hacer nada.', href: '/cuenta/salud', dedupeKey: 'textos:permisoSalud:2026-12-08' },
+    ]);
+    const [h] = await db.select().from(studentHealth).where(eq(studentHealth.studentId, bea));
+    expect(h).toMatchObject({ consentAt: ANTES, consentVersion: HEALTH_CONSENT_VERSION, consentWithdrawnAt: null });
+  });
+});
+
+describe('dos personas a la vez y lo que no se guarda', () => {
+  it('la marca: con la de antes choca y trae lo nuevo; otro documento no choca; el mismo texto no escribe', async () => {
+    const t = await terminos();
+    const p = await privacidad();
+    await guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t), intro: 'Primera.' }, tipo: 'correccion', marca: t.marca }, NOW);
+    await expect(guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t), intro: 'Segunda.' }, tipo: 'correccion', marca: t.marca }, NOW)).rejects.toMatchObject({
+      code: 'conflict', message: MIENTRAS_LO_VEIAS, actual: { documento: 'terminos', intro: 'Primera.' },
+    });
+    // La Privacidad, con lo que se leyó antes: es otra pieza.
+    await guardarTexto(db, g, { documento: 'privacidad', contenido: { ...contenido(p), intro: 'Otra.' }, tipo: 'correccion', marca: p.marca }, NOW);
+    const [antes] = await db.select().from(setting).where(eq(setting.key, LEGAL_TEXTS_KEY));
+    const t2 = await terminos();
+    const igual = await guardarTexto(db, g, { documento: 'terminos', contenido: contenido(t2), tipo: 'fondo', marca: t2.marca }, NOW);
+    expect(igual).toMatchObject({ cambio: false, avisadas: 0 });
+    const [despues] = await db.select().from(setting).where(eq(setting.key, LEGAL_TEXTS_KEY));
+    expect(despues.version).toBe(antes.version);
+    expect(await bitacora()).toEqual(['Corrigió los Términos y condiciones', 'Corrigió el Aviso de privacidad']);
+  });
+
+  it('lo vacío, lo muy largo y lo que no es un documento no se guarda, con su mensaje', async () => {
+    const t = await terminos();
+    const c = contenido(t);
+    const guardar = (cuerpo: unknown, documento: string = 'terminos', tipo: string = 'correccion') =>
+      guardarTexto(db, g, { documento, contenido: cuerpo, tipo, marca: t.marca } as never, NOW);
+    await expect(guardar({ ...c, intro: '   ' })).rejects.toMatchObject({ message: 'Escribe la introducción.', field: 'contenido.intro' });
+    await expect(guardar({ ...c, secciones: [] })).rejects.toThrow('Lleva al menos una sección.');
+    await expect(guardar({ ...c, secciones: [{ titulo: '', bloques: c.secciones[0].bloques }] })).rejects.toThrow('Cada sección lleva su título.');
+    await expect(guardar({ ...c, secciones: [{ titulo: 'Una', bloques: [] }] })).rejects.toThrow('Cada sección lleva al menos un párrafo o una lista.');
+    await expect(guardar({ ...c, secciones: [{ titulo: 'Una', bloques: [{ tipo: 'parrafo', texto: '' }] }] })).rejects.toThrow('Hay un párrafo vacío.');
+    await expect(guardar({ ...c, secciones: [{ titulo: 'Una', bloques: [{ tipo: 'lista', items: ['', 'b'] }] }] })).rejects.toThrow('Hay un punto de la lista vacío.');
+    await expect(guardar({ ...c, intro: 'x'.repeat(2001) })).rejects.toThrow('Es muy largo: van hasta 2000 letras.');
+    await expect(guardar({ ...c, intro: 'con\u0000nulo' })).rejects.toThrow('Revisa los datos.');
+    await expect(guardar({ texto: '' }, 'permisoSalud')).rejects.toMatchObject({ message: 'Escribe el texto del permiso.', field: 'contenido.texto' });
+    await expect(guardar({ texto: 'x'.repeat(601) }, 'permisoSalud')).rejects.toThrow('Es muy largo: van hasta 600 letras.');
+    await expect(guardar(c, 'otro')).rejects.toThrow('Revisa los datos.');
+    await expect(guardar(c, 'terminos', 'quizas')).rejects.toThrow('Revisa los datos.');
+    expect(await db.select().from(setting).where(eq(setting.key, LEGAL_TEXTS_KEY))).toEqual([]);
+  });
+
+  it('Recepción y la coach no guardan', async () => {
+    const t = await terminos();
+    for (const rol of ['recepcion', 'coach'] as const) {
+      await expect(guardarTexto(db, await makeEquipo(db, rol), { documento: 'terminos', contenido: contenido(t), tipo: 'fondo', marca: t.marca }, NOW)).rejects.toThrow(SIN_PERMISO);
+    }
+    expect(await avisos()).toEqual([]);
+  });
+
+  it('la bitácora habla en tercera persona', async () => {
+    await alumna('Ana');
+    const t = await terminos();
+    await guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t), intro: 'Nueva.' }, tipo: 'fondo', marca: t.marca }, NOW);
+    for (const s of await bitacora()) expect(s).not.toMatch(A_LA_ALUMNA);
+    expect(await bitacora()).toEqual(['Cambió de fondo los Términos y condiciones (versión 2026-12-08) · se avisó a 1 alumna']);
+  });
+});
+```
+
+En `tests/avisos-canales.test.ts`, en el `it.each` de canales, después del renglón de `meta`:
+
+```ts
+    ['textos_cambiaron', 'no_aplica', 'no_aplica', false],
+```
+
+y en «la tabla trae todos los tipos de aviso», `'textos_cambiaron'` en el arreglo (con `lugar_cambiado`, que sumó la tarea 14 de la rama 1):
+
+```ts
+    expect(Object.keys(CHANNELS).sort()).toEqual(
+      ['clase_cancelada', 'clase_movida', 'coach_cambiada', 'espera_movida', 'lugar_cambiado', 'lugar_liberado', 'lugar_para_todas', 'meta', 'paquete_vence', 'pausa_aceptada', 'pausa_no_aceptada', 'pocas_clases', 'recordatorio', 'reserva_cambiada', 'reserva_cancelada', 'reserva_hecha', 'textos_cambiaron', 'tiempo_acabado'].sort(),
+    );
+```
+
+En `tests/avisos-bandeja-vista.test.ts`, junto a los demás `iconoDe`:
+
+```ts
+    // «Actualizamos los Términos…»: la campana, hasta que tenga dibujo propio.
+    expect(iconoDe('textos_cambiaron')).toBe('campana');
+```
+
+- [ ] **Paso 2: Correrlas y ver que fallan**
+
+Run: `P test tests/equipo-textos.test.ts tests/avisos-canales.test.ts tests/avisos-bandeja-vista.test.ts`
+Expected: FAIL (`@/lib/equipo/textos` no existe; la tabla de canales no trae `textos_cambiaron`). La del ícono pasa ya, porque la campana es la de por omisión: se deja escrita para que no cambie sin querer.
+
+- [ ] **Paso 3a: `textosDe` en `src/lib/legal/texts.ts`**
+
+`getLegalTexts` se parte en dos, con el mismo comportamiento y el mismo `console.error`:
+
+```ts
+/** Lo guardado en `textosLegales`, ya leído. Si no pasa el esquema, valen los de arranque (una copia). */
+export function textosDe(value: unknown): LegalTexts {
+  const parsed = legalTextsSchema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  // Solo dónde falla, no el texto.
+  console.error('[textos legales] lo guardado no pasa su esquema; se usan los de arranque', parsed.error.issues.map((i) => i.path.join('.')));
+  return structuredClone(DEFAULT_LEGAL_TEXTS);
+}
+
+/** Los vigentes. Sin fila, o con una que no pasa el esquema, valen los de arranque (una copia). */
+export async function getLegalTexts(db: DbOrTx): Promise<LegalTexts> {
+  const [row] = await db.select({ value: setting.value }).from(setting).where(eq(setting.key, LEGAL_TEXTS_KEY));
+  if (!row) return structuredClone(DEFAULT_LEGAL_TEXTS);
+  return textosDe(row.value);
+}
+```
+
+- [ ] **Paso 3b: el aviso nuevo**
+
+En `src/lib/booking/notices.ts`, el import de arriba suma las ligas:
+
+```ts
+import { PRIVACY_URL, TERMS_URL } from '@/lib/alumna/legal';
+import { addDays, dayMonth, laHora, studioTime, weekdayOf } from './time';
+```
+
+`NoticeKind` suma, al final de la unión (después de lo que haya sumado la rama 1):
+
+```ts
+  | 'textos_cambiaron';
+```
+
+y `notices` suma, después de `meta`:
+
+```ts
+  /**
+   * Un cambio de fondo en un texto legal (Ajustes › Textos legales, plan de la 2b, rama 2, decisión 6). Solo la campana:
+   * no tiene que aceptar nada. Uno por documento y versión.
+   */
+  textosCambiaron: (documento: 'terminos' | 'privacidad' | 'permisoSalud', version: string): Notice => ({
+    kind: 'textos_cambiaron',
+    title:
+      documento === 'terminos'
+        ? 'Actualizamos los Términos y condiciones'
+        : documento === 'privacidad'
+          ? 'Actualizamos el Aviso de privacidad'
+          : 'Actualizamos el permiso de tus datos de salud',
+    body:
+      documento === 'terminos'
+        ? 'Léelos cuando quieras. No tienes que hacer nada.'
+        : documento === 'privacidad'
+          ? 'Léelo cuando quieras. No tienes que hacer nada.'
+          : 'Léelo en Tu salud cuando quieras. No tienes que hacer nada.',
+    href: documento === 'terminos' ? TERMS_URL : documento === 'privacidad' ? PRIVACY_URL : '/cuenta/salud',
+    dedupeKey: `textos:${documento}:${version}`,
+  }),
+```
+
+En `src/lib/avisos/canales.ts`, en `CHANNELS`, después de `meta`:
+
+```ts
+  // Solo la campana: entra ya entregado (src/lib/equipo/textos.ts).
+  textos_cambiaron: { email: 'no', app: false, type: null },
+```
+
+En `src/lib/avisos/bandeja-vista.ts`, en `ICONOS`, después de `meta`:
+
+```ts
+  // La campana, hasta que tenga dibujo propio.
+  textos_cambiaron: 'campana',
+```
+
+- [ ] **Paso 3c: `src/lib/equipo/textos.ts`**
+
+```ts
+// src/lib/equipo/textos.ts
+import { eq, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Db, DbOrTx, Tx } from '@/db';
+import { setting } from '@/db/schema';
+import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
+import { logAudit } from '@/lib/audit';
+import { inBookingTx } from '@/lib/booking/core';
+import { notices } from '@/lib/booking/notices';
+import { studioDate } from '@/lib/booking/time';
+import { UserFacingError } from '@/lib/errors';
+import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY, getLegalTexts, legalDocumentSchema, legalTextsSchema, textosDe, type LegalDocument, type LegalTexts } from '@/lib/legal/texts';
+import { puede, type Equipo } from './acceso';
+
+/*
+ * Ajustes › Textos legales (dibujo del bloque 3, p11 y p12; plan de la 2b, rama 2, decisión 6). Se guarda por documento
+ * con su marca (la de su contenido). «Solo corregí algo» cambia el texto y su fecha; «Es un cambio de fondo» además sube
+ * la versión (el día de Cancún) y deja `textos_cambiaron` en la campana de quien ya lo había dado. La alumna no tiene
+ * que aceptar nada (regla 9). Leer y guardar piden `textos.editar`.
+ */
+
+export const DOCUMENTOS = ['terminos', 'privacidad', 'permisoSalud'] as const;
+export type Documento = (typeof DOCUMENTOS)[number];
+export const TITULO_DOCUMENTO: Readonly<Record<Documento, string>> = { terminos: 'Términos y condiciones', privacidad: 'Aviso de privacidad', permisoSalud: 'Permiso de salud' };
+const CON_ARTICULO: Readonly<Record<Documento, string>> = { terminos: 'los Términos y condiciones', privacidad: 'el Aviso de privacidad', permisoSalud: 'el permiso de salud' };
+const REVISA = 'Revisa los datos.';
+
+export type TextoAjuste =
+  | { documento: 'terminos' | 'privacidad'; titulo: string; version: string; actualizado: string; intro: string; secciones: LegalDocument['secciones']; marca: string }
+  | { documento: 'permisoSalud'; titulo: string; version: string; texto: string; marca: string };
+export type LecturaTextos = { documentos: TextoAjuste[] };
+export type TextoGuardado = {
+  texto: TextoAjuste;
+  /** false: llegó el mismo texto que ya tenía; no se escribió nada. */
+  cambio: boolean;
+  /** A cuántas alumnas les llegó el aviso (solo un cambio de fondo; 0 si ya lo tenían de hoy). */
+  avisadas: number;
+};
+
+/** Lo que cuenta la marca y lo que compara «¿cambió algo?»: el contenido, sin fecha ni versión. */
+const contenidoDe = (t: LegalTexts, d: Documento) => (d === 'permisoSalud' ? { texto: t.permisoSalud.texto } : { intro: t[d].intro, secciones: t[d].secciones });
+
+function ajusteDe(t: LegalTexts, d: Documento): TextoAjuste {
+  const marca = marcaDe(contenidoDe(t, d));
+  if (d === 'permisoSalud') return { documento: d, titulo: TITULO_DOCUMENTO[d], version: t.permisoSalud.version, texto: t.permisoSalud.texto, marca };
+  return { documento: d, titulo: TITULO_DOCUMENTO[d], version: t.version, actualizado: t[d].actualizado, intro: t[d].intro, secciones: t[d].secciones, marca };
+}
+
+export async function leerTextos(db: DbOrTx, e: Equipo): Promise<LecturaTextos> {
+  puede(e, 'textos.editar');
+  const t = await getLegalTexts(db);
+  return { documentos: DOCUMENTOS.map((d) => ajusteDe(t, d)) };
+}
+
+const comun = { tipo: z.enum(['correccion', 'fondo']), marca: z.string().min(1).max(200) };
+const documentoSinFecha = legalDocumentSchema.omit({ actualizado: true });
+export const guardarTextoSchema = z.discriminatedUnion('documento', [
+  z.object({ documento: z.literal('terminos'), contenido: documentoSinFecha, ...comun }),
+  z.object({ documento: z.literal('privacidad'), contenido: documentoSinFecha, ...comun }),
+  z.object({ documento: z.literal('permisoSalud'), contenido: legalTextsSchema.shape.permisoSalud.pick({ texto: true }), ...comun }),
+]);
+export type GuardarTexto = z.input<typeof guardarTextoSchema>;
+
+/** Los esquemas de `texts.ts` no traen mensajes: aquí, el de la hoja según dónde falla. */
+function mensajeDe(p: z.core.$ZodIssue): string {
+  const camino = p.path.map(String);
+  const ultimo = camino.at(-1);
+  if (p.code === 'too_small' && p.origin === 'string') {
+    if (ultimo === 'intro') return 'Escribe la introducción.';
+    if (ultimo === 'titulo') return 'Cada sección lleva su título.';
+    if (camino.includes('items')) return 'Hay un punto de la lista vacío.';
+    if (camino.join('.') === 'contenido.texto') return 'Escribe el texto del permiso.';
+    if (ultimo === 'texto') return 'Hay un párrafo vacío.';
+  }
+  if (p.code === 'too_big' && p.origin === 'string') return `Es muy largo: van hasta ${p.maximum} letras.`;
+  if (p.code === 'too_small' && p.origin === 'array') {
+    if (ultimo === 'secciones') return 'Lleva al menos una sección.';
+    if (ultimo === 'bloques') return 'Cada sección lleva al menos un párrafo o una lista.';
+    if (ultimo === 'items') return 'Cada lista lleva al menos un punto.';
+  }
+  if (p.code === 'too_big' && p.origin === 'array') {
+    if (ultimo === 'secciones') return 'Van hasta 30 secciones.';
+    if (ultimo === 'bloques') return 'Una sección lleva hasta 20 párrafos o listas.';
+    if (ultimo === 'items') return 'Una lista lleva hasta 30 puntos.';
+  }
+  return REVISA;
+}
+
+/** Postgres no guarda el carácter nulo en un jsonb: saldría «Algo salió mal» en vez de «Revisa los datos.». */
+const tieneNulo = (v: unknown): boolean =>
+  typeof v === 'string' ? v.includes('\u0000') : Array.isArray(v) ? v.some(tieneNulo) : v !== null && typeof v === 'object' ? Object.values(v).some(tieneNulo) : false;
+
+function entrada(raw: unknown): z.output<typeof guardarTextoSchema> {
+  const r = guardarTextoSchema.safeParse(raw);
+  if (!r.success) {
+    const p = r.error.issues[0];
+    throw new UserFacingError(p ? mensajeDe(p) : REVISA, p && p.path.length ? p.path.map(String).join('.') : undefined);
+  }
+  if (tieneNulo(r.data.contenido)) throw new UserFacingError(REVISA, 'contenido');
+  return r.data;
+}
+
+/**
+ * El aviso en la campana, a todas las que ya lo habían dado, en una sola consulta: Términos y Privacidad, a las activas
+ * con los términos aceptados; el permiso de salud, a las activas con el permiso dado y sin retirar. Entra ya entregado
+ * (sin correo ni celular): la vuelta de envíos no lo toca. Devuelve a cuántas les llegó (0 si ya lo tenían).
+ */
+async function avisarEnLaCampana(tx: Tx, documento: Documento, version: string, now: Date): Promise<number> {
+  const n = notices.textosCambiaron(documento, version);
+  const quienes =
+    documento === 'permisoSalud'
+      ? sql`exists (select 1 from student_health h where h.student_id = s.id and h.consent_at is not null and h.consent_withdrawn_at is null)`
+      : sql`s.terms_accepted_at is not null`;
+  const hora = now.toISOString();
+  const r = await tx.execute(sql`
+    insert into student_notification (student_id, kind, title, body, href, dedupe_key, created_at, delivered_at, email_result, push_result)
+    select s.id, ${n.kind}::text, ${n.title}::text, ${n.body}::text, ${n.href}::text, ${n.dedupeKey}::text, ${hora}::timestamptz, ${hora}::timestamptz, 'no_aplica', 'no_aplica'
+    from student s
+    where s.active and ${quienes}
+    on conflict (student_id, dedupe_key) do nothing
+    returning student_id`);
+  return r.rows.length;
+}
+
+/**
+ * Guarda un documento. `correccion`: el texto y su fecha. `fondo`: además la versión (el día de Cancún; Términos y
+ * Privacidad comparten la suya) y el aviso en la campana. El mismo contenido que ya tenía no escribe nada.
+ */
+export async function guardarTexto(db: Db, e: Equipo, raw: GuardarTexto, now: Date): Promise<TextoGuardado> {
+  puede(e, 'textos.editar');
+  const d = entrada(raw);
+  return inBookingTx(db, async (tx) => {
+    await tx.insert(setting).values({ key: LEGAL_TEXTS_KEY, value: DEFAULT_LEGAL_TEXTS }).onConflictDoNothing({ target: setting.key });
+    const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, LEGAL_TEXTS_KEY)).for('update');
+    const antes = textosDe(row.value);
+    const marcaAntes = marcaDe(contenidoDe(antes, d.documento));
+    if (marcaAntes !== d.marca) throw new CambioMientrasError(ajusteDe(antes, d.documento));
+    if (marcaAntes === marcaDe(d.contenido)) return { texto: ajusteDe(antes, d.documento), cambio: false, avisadas: 0 };
+    const hoy = studioDate(now);
+    const fondo = d.tipo === 'fondo';
+    const despues: LegalTexts = structuredClone(antes);
+    if (d.documento === 'permisoSalud') {
+      despues.permisoSalud = { version: fondo ? hoy : antes.permisoSalud.version, texto: d.contenido.texto };
+    } else {
+      despues[d.documento] = { actualizado: hoy, ...d.contenido };
+      if (fondo) despues.version = hoy;
+    }
+    const ok = legalTextsSchema.safeParse(despues);
+    if (!ok.success) throw new UserFacingError(REVISA);
+    await tx
+      .update(setting)
+      .set({ value: ok.data, version: sql`${setting.version} + 1`, updatedBy: e.id, updatedAt: now })
+      .where(eq(setting.key, LEGAL_TEXTS_KEY));
+    const version = d.documento === 'permisoSalud' ? ok.data.permisoSalud.version : ok.data.version;
+    const avisadas = fondo ? await avisarEnLaCampana(tx, d.documento, version, now) : 0;
+    await logAudit(tx, {
+      actorId: e.id,
+      action: fondo ? 'textos.fondo' : 'textos.corregir',
+      entity: 'textos',
+      entityId: d.documento,
+      summary: fondo
+        ? `Cambió de fondo ${CON_ARTICULO[d.documento]} (versión ${version})${avisadas > 0 ? ` · se avisó a ${avisadas} ${avisadas === 1 ? 'alumna' : 'alumnas'}` : ''}`
+        : `Corrigió ${CON_ARTICULO[d.documento]}`,
+    });
+    return { texto: ajusteDe(ok.data, d.documento), cambio: true, avisadas };
+  });
+}
+```
+
+(`marcaDe`, `CambioMientrasError` y `MIENTRAS_LO_VEIAS` son de la tarea 11 de la rama 1; `new CambioMientrasError(actual)` lleva el documento como está ahora. `tx.execute` devuelve `{ rows }` en PGlite y en node-postgres.)
+
+- [ ] **Paso 4: Correr las pruebas**
+
+Run: `P test tests/equipo-textos.test.ts tests/avisos-canales.test.ts tests/avisos-bandeja-vista.test.ts tests/legal-texts.test.ts tests/alumna-politicas.test.ts tests/alumna-profile.test.ts`
+Expected: PASS. `legal-texts`, `alumna-politicas` y `alumna-profile` no cambian: `getLegalTexts` hace lo mismo.
+
+- [ ] **Paso 5: tsc, lint y commit**
+
+```bash
+P exec tsc --noEmit; P lint
+git add src/lib/legal/texts.ts src/lib/booking/notices.ts src/lib/avisos/canales.ts src/lib/avisos/bandeja-vista.ts src/lib/equipo/textos.ts tests/equipo-textos.test.ts tests/avisos-canales.test.ts tests/avisos-bandeja-vista.test.ts
+git commit -m "Panel, Ajustes: textos legales por documento con su marca; el cambio de fondo sube la versión y deja un aviso en la campana, sin pedir aceptarlo"
+```
+
+---
+
+### Tarea 4: Ícono de la app (cuatro opciones; el manifiesto, los avisos y el ícono del iPhone usan el elegido)
+
+Ajustes › Ícono de la app (dibujo del bloque 3, p13 y p14; decisión 7). El ajuste nuevo `iconoApp` vive en `setting`, fuera de `SETTING_SCHEMAS`, como las reglas. Puede ser `tierra` (el de hoy), `marfil`, `arena` o `carbon`, y trae su **marca**. Leer y guardar piden `textos.editar`. Los colores salen del dibujo (`fuente\p3-linea.css`):
+
+| Opción | Fondo | La Ü |
+|---|---|---|
+| `tierra` | `#9c5449` | `#fffdf8` |
+| `marfil` | `#f9f3e8` | `#9c5449` |
+| `arena` | `#d6ccb6` | `#2c2c2c` |
+| `carbon` | `#2c2c2c` | `#f9f3e8` |
+
+**Los archivos.** Los PNG de las cuatro se generan una vez con `scripts/hacer-iconos.ts` y van al repo (`public/reservas/`).
+
+- **Tierra** conserva sus nombres de hoy (`icono-192.png`, `icono-512.png` e `icono-maskable-512.png`) y suma `icono-apple.png` (180 px).
+- **Las otras tres** llevan su nombre al final: `icono-192-marfil.png`, …, `icono-apple-carbon.png`.
+
+Cada opción tiene direcciones propias porque Chrome trata la dirección de un ícono como inmutable: un ícono nuevo necesita una dirección nueva (ver abajo).
+
+**Qué lee el elegido:**
+
+- **El manifiesto de la alumna** (`src/app/alumna/manifest.webmanifest/route.ts`): hoy es una constante. Pasa a leer el ajuste en cada petición (`force-dynamic`). Su `Cache-Control` sigue en una hora, porque Chrome lo revisa a lo más una vez al día.
+- **El service worker** (`src/app/alumna/sw.js/route.ts`, `no-cache`): el ícono de sus avisos. Al cambiar el ícono cambian los bytes del worker; el navegador instala el nuevo y `skipWaiting` lo pone al momento.
+- **El ícono del iPhone:** `src/app/apple-icon.png` es de la raíz, así que Next pone `<link rel="apple-touch-icon" href="/apple-icon.png?…">` también en las páginas de la alumna.
+  - Por su dirección, `src/proxy.ts` (con `routeFor`) trae ahora `/apple-icon.png` de una ruta nueva, `src/app/alumna/icono-apple/route.ts`, que entrega el PNG elegido.
+  - La carpeta no se llama `apple-icon.png` para que Next no la tome por su archivo de metadatos.
+  - Por la dirección del panel, `/apple-icon.png` sigue siendo el del panel.
+
+Si el ajuste no se puede leer, todos dan el de tierra.
+
+**Quien ya instaló la app** (revisado el 2026-12-07 en la documentación vigente):
+
+- **Android (Chrome):** al abrir la app, si pasaron 24 horas desde la última revisión, Chrome vuelve a leer el manifiesto. Si cambió un ícono, rehace la app instalada cuando todas sus ventanas están cerradas y el teléfono está cargando y en WiFi, «en uno o dos días». Si cambió más del 10 % de los píxeles del ícono, Chrome le pregunta a la persona si acepta el cambio. Desde 2026 ya no pide que la dirección del ícono cambie para notarlo, pero sigue tratando las direcciones como inmutables: por eso cada opción tiene las suyas. Fuentes: web.dev, «How Chrome handles updates to the web app manifest» (https://web.dev/articles/manifest-updates), y Chrome for Developers, «Improvements to web app updates» (https://developer.chrome.com/blog/improvements-to-web-app-updates, 21 de enero de 2026).
+- **Computadora (Chrome 144 y después):** sale «Revisar actualización de la app» en el menú de los tres puntos; la persona puede ignorarlo.
+- **iPhone:** Apple no lo documenta. El reporte abierto de WebKit (https://bugs.webkit.org/show_bug.cgi?id=216197) dice que el ícono de la pantalla de inicio **no cambia**: hay que quitar la app y volverla a agregar.
+- **El ícono de los avisos** sí cambia en todas: el navegador lo pide cada vez que enseña un aviso (https://notifications.spec.whatwg.org/), y el worker nuevo ya trae el elegido.
+- **MDN** no dice nada de esto.
+
+Esto se anota en la spec 2A (paso 6), y la pantalla de Ícono lo debe decir (plan de Ajustes de la ola 3c).
+
+**Files:**
+- Create: `src/lib/ajustes/icono.ts` (`ICONOS_APP`, `IconoApp`, `ICONO_APP_KEY`, `ICONO_DE_INICIO`, `NOMBRE_ICONO`, `esIconoApp`, `archivosIcono`, `iconoParaServir`)
+- Create: `src/lib/equipo/icono.ts` (`leerIcono`, `guardarIcono`)
+- Create: `src/lib/alumna/manifiesto.ts` (`manifiestoAlumna`)
+- Modify: `src/app/alumna/manifest.webmanifest/route.ts`, `src/lib/alumna/service-worker.ts` (`serviceWorker(icono)`), `src/app/alumna/sw.js/route.ts`
+- Create: `src/app/alumna/icono-apple/route.ts`
+- Modify: `src/lib/alumna/host.ts` (`/apple-icon.png` por la dirección de la alumna)
+- Modify: `scripts/hacer-iconos.ts`; Create (generados): `public/reservas/icono-apple.png` y los 12 de `marfil`, `arena` y `carbon`
+- Modify: `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md` (el renglón del manifiesto)
+- Test: `tests/ajustes-icono.test.ts` (nuevo), `tests/alumna-host.test.ts`, `tests/e2e/instalable.alumna.ts`; `tests/alumna-sw.test.ts` no cambia y debe seguir en verde
+
+- [ ] **Paso 1: Generar los PNG**
+
+`scripts/hacer-iconos.ts` queda así (lo del panel sigue en tierra y no cambia):
+
+```ts
+/**
+ * Íconos a partir del dibujo elegido («La diéresis en tierra», ícono B). Se corre a mano cuando cambie:
+ *   pnpm exec tsx scripts/hacer-iconos.ts
+ * - icon.svg y favicon.ico (pestaña del panel, 16 a 48 px): la Ü gruesa, en tierra, que se lee en chico.
+ * - apple-icon.png (180 px, el del panel): la Ü del logo en tierra, a sangre, porque iOS redondea las esquinas.
+ * - public/reservas/: los de la app de las alumnas en las cuatro opciones de Ajustes › Ícono (src/lib/ajustes/icono.ts):
+ *   icono-192, icono-512, icono-maskable-512 e icono-apple (180), con «-marfil», «-arena» o «-carbon» al final; tierra,
+ *   sin nada (sus nombres de siempre: quien ya instaló la app los tiene guardados).
+ */
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import sharp from 'sharp';
+
+const TIERRA = '#9c5449';
+const MARFIL = '#fffdf8';
+/** Fondo y Ü de cada opción (dibujo del bloque 3, p13; fuente\p3-linea.css). */
+const OPCIONES = {
+  tierra: { fondo: TIERRA, u: MARFIL },
+  marfil: { fondo: '#f9f3e8', u: '#9c5449' },
+  arena: { fondo: '#d6ccb6', u: '#2c2c2c' },
+  carbon: { fondo: '#2c2c2c', u: '#f9f3e8' },
+} as const;
+
+const svg = (radius: number, inside: string, fondo: string = TIERRA) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="${radius}" fill="${fondo}"/>${inside}</svg>\n`;
+
+const thick = `<path d="M160 226v80a96 96 0 0 0 192 0v-80" fill="none" stroke="${MARFIL}" stroke-width="54" stroke-linecap="round"/><circle cx="198" cy="118" r="35" fill="${MARFIL}"/><circle cx="314" cy="118" r="35" fill="${MARFIL}"/>`;
+// El trazo de la Ü del logo, centrado con 116 de margen (ver scripts/icono-u.txt).
+const trazo = readFileSync(new URL('./icono-u.txt', import.meta.url), 'utf8').trim();
+const letter = (color: string = MARFIL) => `<g fill="${color}">${trazo}</g>`;
+
+const app = (name: string) => new URL(`../src/app/${name}`, import.meta.url);
+const reservas = (name: string) => new URL(`../public/reservas/${name}`, import.meta.url);
+
+/** ICO con una imagen PNG por tamaño. */
+function ico(images: { size: number; png: Buffer }[]) {
+  const head = Buffer.alloc(6 + 16 * images.length);
+  head.writeUInt16LE(1, 2);
+  head.writeUInt16LE(images.length, 4);
+  let offset = head.length;
+  images.forEach(({ size, png }, i) => {
+    const o = 6 + 16 * i;
+    head.writeUInt8(size, o);
+    head.writeUInt8(size, o + 1);
+    head.writeUInt16LE(1, o + 4);
+    head.writeUInt16LE(32, o + 6);
+    head.writeUInt32LE(png.length, o + 8);
+    head.writeUInt32LE(offset, o + 12);
+    offset += png.length;
+  });
+  return Buffer.concat([head, ...images.map((i) => i.png)]);
+}
+
+async function main() {
+  const tab = svg(112, thick);
+  writeFileSync(app('icon.svg'), tab);
+  const sizes = [16, 32, 48];
+  writeFileSync(app('favicon.ico'), ico(await Promise.all(sizes.map(async (size) => ({ size, png: await sharp(Buffer.from(tab), { density: 300 }).resize(size, size).png().toBuffer() })))));
+  writeFileSync(app('apple-icon.png'), await sharp(Buffer.from(svg(0, letter())), { density: 150 }).resize(180, 180).png().toBuffer());
+
+  // La app de las alumnas (src/app/alumna/manifest.webmanifest y su apple-icon): la Ü del logo, a sangre.
+  mkdirSync(reservas(''), { recursive: true });
+  for (const [nombre, { fondo, u }] of Object.entries(OPCIONES)) {
+    const fin = nombre === 'tierra' ? '' : `-${nombre}`;
+    const full = Buffer.from(svg(0, letter(u), fondo));
+    for (const size of [192, 512]) {
+      writeFileSync(reservas(`icono-${size}${fin}.png`), await sharp(full, { density: 300 }).resize(size, size).png().toBuffer());
+    }
+    // «maskable»: Android la recorta en círculo o en gota, así que la Ü va más chica (al 75 %) y al centro.
+    const masked = Buffer.from(svg(0, `<g transform="translate(64 64) scale(0.75)">${letter(u)}</g>`, fondo));
+    writeFileSync(reservas(`icono-maskable-512${fin}.png`), await sharp(masked, { density: 300 }).resize(512, 512).png().toBuffer());
+    // El del iPhone (apple-touch-icon), como el del panel: 180 px.
+    writeFileSync(reservas(`icono-apple${fin}.png`), await sharp(full, { density: 150 }).resize(180, 180).png().toBuffer());
+  }
+}
+void main();
+```
+
+Run:
+
+```bash
+P exec tsx scripts/hacer-iconos.ts
+git status --short src/app public/reservas
+```
+
+Expected: 13 archivos nuevos (`??`):
+
+- `icono-apple.png`;
+- de cada una de `marfil`, `arena` y `carbon`: `icono-192-…`, `icono-512-…`, `icono-maskable-512-…` e `icono-apple-…`.
+
+Los de tierra y los del panel (`icon.svg`, `favicon.ico`, `apple-icon.png` y los tres `icono-*.png` de hoy) no deben salir como cambiados. Si salen con `M` (otra versión de sharp da otros bytes del mismo dibujo), se regresan: `git checkout -- <esos archivos>`. Quien ya instaló la app los tiene guardados con esos bytes.
+
+Abrir los 16 PNG de `public/reservas/` y compararlos con la p13 del dibujo (`node herramientas\arma.cjs` en la carpeta del panel). La Ü no debe quedar cortada en el maskable.
+
+- [ ] **Paso 2: Escribir las pruebas que fallan**
+
+```ts
+// tests/ajustes-icono.test.ts
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
+import type { Db } from '@/db';
+import { auditLog, setting } from '@/db/schema';
+import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
+import { ICONOS_APP, ICONO_APP_KEY, archivosIcono, iconoParaServir } from '@/lib/ajustes/icono';
+import { manifiestoAlumna } from '@/lib/alumna/manifiesto';
+import { SERVICE_WORKER, serviceWorker } from '@/lib/alumna/service-worker';
+import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
+import * as icono from '@/lib/equipo/icono';
+import { at } from './helpers/booking';
+import { createTestDb } from './helpers/db';
+import { makeEquipo } from './helpers/equipo';
+
+/** Al equipo no se le habla como a la alumna: ningún texto que le llegue dice «tu», «tus», «tienes» ni «te». */
+const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
+const mensajes: string[] = [];
+const red =
+  <A extends unknown[], R>(fn: (...a: A) => Promise<R>) =>
+  async (...a: A): Promise<R> => {
+    try {
+      return await fn(...a);
+    } catch (err) {
+      if (err instanceof Error && err.message !== SIN_PERMISO) mensajes.push(err.message);
+      throw err;
+    }
+  };
+const leerIcono = red(icono.leerIcono);
+const guardarIcono = red(icono.guardarIcono);
+afterEach(() => {
+  for (const m of mensajes.splice(0)) expect(m).not.toMatch(A_LA_ALUMNA);
+});
+
+let db: Db;
+let g: Equipo;
+const NOW = at('2026-12-08', '10:00');
+beforeEach(async () => {
+  db = await createTestDb();
+  g = await makeEquipo(db, 'duena');
+});
+
+/** Ancho y alto de un PNG: los lee del encabezado IHDR (bytes 16 a 23). */
+const medidas = (src: string) => {
+  const png = readFileSync(path.join(process.cwd(), 'public', src));
+  return [png.readUInt32BE(16), png.readUInt32BE(20)];
+};
+
+describe('los archivos de cada opción', () => {
+  it('tierra conserva sus nombres de siempre; las otras llevan el suyo; todos existen con su tamaño', () => {
+    expect(ICONOS_APP).toEqual(['tierra', 'marfil', 'arena', 'carbon']);
+    expect(archivosIcono('tierra')).toEqual({ i192: '/reservas/icono-192.png', i512: '/reservas/icono-512.png', maskable: '/reservas/icono-maskable-512.png', apple: '/reservas/icono-apple.png' });
+    expect(archivosIcono('carbon').maskable).toBe('/reservas/icono-maskable-512-carbon.png');
+    for (const i of ICONOS_APP) {
+      const a = archivosIcono(i);
+      expect(medidas(a.i192), a.i192).toEqual([192, 192]);
+      expect(medidas(a.i512), a.i512).toEqual([512, 512]);
+      expect(medidas(a.maskable), a.maskable).toEqual([512, 512]);
+      expect(medidas(a.apple), a.apple).toEqual([180, 180]);
+    }
+  });
+});
+
+describe('leer y guardar el ícono', () => {
+  it('sin guardar, el de tierra; Gerencia elige otro y el manifiesto y los avisos usan el elegido', async () => {
+    const l = await leerIcono(db, g);
+    expect(l.icono).toBe('tierra');
+    expect(l.opciones.map((o) => [o.icono, o.nombre])).toEqual([
+      ['tierra', 'la Ü sobre tierra'], ['marfil', 'la Ü sobre marfil'], ['arena', 'la Ü sobre arena'], ['carbon', 'la Ü sobre carbón'],
+    ]);
+    expect(manifiestoAlumna(await iconoParaServir(db)).icons.map((i) => i.src)).toEqual(['/reservas/icono-192.png', '/reservas/icono-512.png', '/reservas/icono-maskable-512.png']);
+    const r = await guardarIcono(db, g, { icono: 'marfil', marca: l.marca }, NOW);
+    expect(r).toMatchObject({ icono: 'marfil', cambio: true });
+    expect(await iconoParaServir(db)).toBe('marfil');
+    const m = manifiestoAlumna(await iconoParaServir(db));
+    expect(m.icons).toEqual([
+      { src: '/reservas/icono-192-marfil.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/reservas/icono-512-marfil.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/reservas/icono-maskable-512-marfil.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ]);
+    // Lo demás del manifiesto no cambia.
+    expect(m).toMatchObject({ id: '/', name: 'LÜMA Pilates', short_name: 'LÜMA', start_url: '/', scope: '/', display: 'standalone', background_color: '#f9f3e8', theme_color: '#f9f3e8' });
+    expect(serviceWorker('marfil')).toContain("const ICON = '/reservas/icono-192-marfil.png';");
+    expect(SERVICE_WORKER).toBe(serviceWorker('tierra'));
+    const bitacora = (await db.select().from(auditLog).where(eq(auditLog.entity, 'icono'))).map((a) => a.summary);
+    expect(bitacora).toEqual(['Cambió el ícono de la app: la Ü sobre marfil']);
+    expect(bitacora[0]).not.toMatch(A_LA_ALUMNA);
+  });
+
+  it('solo una de las cuatro; la marca de antes choca y trae lo nuevo; el mismo no escribe', async () => {
+    const l = await leerIcono(db, g);
+    await expect(guardarIcono(db, g, { icono: 'rojo' as never, marca: l.marca }, NOW)).rejects.toMatchObject({ message: 'Revisa los datos.', field: 'icono' });
+    await expect(guardarIcono(db, g, { icono: 'Marfil' as never, marca: l.marca }, NOW)).rejects.toThrow('Revisa los datos.');
+    expect(await db.select().from(setting).where(eq(setting.key, ICONO_APP_KEY))).toEqual([]);
+    await guardarIcono(db, g, { icono: 'arena', marca: l.marca }, NOW);
+    await expect(guardarIcono(db, g, { icono: 'carbon', marca: l.marca }, NOW)).rejects.toMatchObject({ code: 'conflict', message: MIENTRAS_LO_VEIAS, actual: { icono: 'arena' } });
+    const l2 = await leerIcono(db, g);
+    const [antes] = await db.select().from(setting).where(eq(setting.key, ICONO_APP_KEY));
+    expect(await guardarIcono(db, g, { icono: 'arena', marca: l2.marca }, NOW)).toMatchObject({ icono: 'arena', cambio: false });
+    const [despues] = await db.select().from(setting).where(eq(setting.key, ICONO_APP_KEY));
+    expect(despues.version).toBe(antes.version);
+    expect(await db.select().from(auditLog).where(eq(auditLog.entity, 'icono'))).toHaveLength(1);
+  });
+
+  it('Recepción y la coach no lo leen ni lo cambian', async () => {
+    const l = await leerIcono(db, g);
+    for (const rol of ['recepcion', 'coach'] as const) {
+      const e = await makeEquipo(db, rol);
+      await expect(leerIcono(db, e)).rejects.toThrow(SIN_PERMISO);
+      await expect(guardarIcono(db, e, { icono: 'marfil', marca: l.marca }, NOW)).rejects.toThrow(SIN_PERMISO);
+    }
+  });
+
+  it('lo guardado que no es una de las cuatro se sirve como tierra (y se anota)', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      await db.insert(setting).values({ key: ICONO_APP_KEY, value: 'rojo' });
+      expect(await iconoParaServir(db)).toBe('tierra');
+      expect((await leerIcono(db, g)).icono).toBe('tierra');
+      expect(log).toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+    }
+  });
+});
+```
+
+En `tests/alumna-host.test.ts`:
+
+- en «qué se sirve por la dirección de la alumna», la lista de `%s muestra %s` suma `['/apple-icon.png', '/alumna/icono-apple'],`;
+- en «qué se sirve por la dirección del panel», la lista de `%s pasa igual` suma `'/apple-icon.png'`, con este comentario arriba: «/apple-icon.png pasa: es el del panel (src/app/apple-icon.png)».
+
+En `tests/e2e/instalable.alumna.ts`, en la prueba del manifiesto, después del `for` de los íconos:
+
+```ts
+    // El del iPhone (apple-touch-icon): por la dirección de la alumna, el ícono elegido en Ajustes.
+    const apple = await pedir(page, '/apple-icon.png');
+    expect(apple.status).toBe(200);
+    expect(apple.type).toContain('image/png');
+```
+
+- [ ] **Paso 3: Correrlas y ver que fallan**
+
+Run: `P test tests/ajustes-icono.test.ts tests/alumna-host.test.ts`
+Expected: FAIL (`@/lib/ajustes/icono`, `@/lib/equipo/icono` y `@/lib/alumna/manifiesto` no existen; `/apple-icon.png` pasa igual por la dirección de la alumna).
+
+- [ ] **Paso 4: Implementación**
+
+```ts
+// src/lib/ajustes/icono.ts
+import { eq } from 'drizzle-orm';
+import type { DbOrTx } from '@/db';
+import { setting } from '@/db/schema';
+
+/*
+ * El ícono de la app de las alumnas (Ajustes › Ícono, dibujo del bloque 3, p13 y p14; plan de la 2b, rama 2,
+ * decisión 7): la Ü sobre una de cuatro. Los PNG los hace scripts/hacer-iconos.ts y viven en public/reservas/. Cada
+ * opción tiene direcciones propias: Chrome trata la dirección de un ícono como inmutable.
+ */
+
+export const ICONOS_APP = ['tierra', 'marfil', 'arena', 'carbon'] as const;
+export type IconoApp = (typeof ICONOS_APP)[number];
+export const ICONO_APP_KEY = 'iconoApp';
+export const ICONO_DE_INICIO: IconoApp = 'tierra';
+export const NOMBRE_ICONO: Readonly<Record<IconoApp, string>> = {
+  tierra: 'la Ü sobre tierra',
+  marfil: 'la Ü sobre marfil',
+  arena: 'la Ü sobre arena',
+  carbon: 'la Ü sobre carbón',
+};
+
+export const esIconoApp = (v: unknown): v is IconoApp => typeof v === 'string' && (ICONOS_APP as readonly string[]).includes(v);
+
+/** Las direcciones de los PNG de una opción. Tierra, las de siempre (quien ya instaló la app las tiene guardadas). */
+export function archivosIcono(icono: IconoApp) {
+  const fin = icono === 'tierra' ? '' : `-${icono}`;
+  return {
+    i192: `/reservas/icono-192${fin}.png`,
+    i512: `/reservas/icono-512${fin}.png`,
+    maskable: `/reservas/icono-maskable-512${fin}.png`,
+    apple: `/reservas/icono-apple${fin}.png`,
+  };
+}
+
+/** El elegido. Sin fila, tierra; lo guardado que no es una de las cuatro, tierra (y se anota). */
+export async function leerIconoApp(db: DbOrTx): Promise<IconoApp> {
+  const [row] = await db.select({ value: setting.value }).from(setting).where(eq(setting.key, ICONO_APP_KEY));
+  if (!row) return ICONO_DE_INICIO;
+  if (esIconoApp(row.value)) return row.value;
+  console.error('[ícono] lo guardado no es una de las cuatro opciones; va el de tierra');
+  return ICONO_DE_INICIO;
+}
+
+/** Para el manifiesto, el service worker y el ícono del iPhone: si la base no responde, el de tierra, no un error. */
+export async function iconoParaServir(db: DbOrTx): Promise<IconoApp> {
+  try {
+    return await leerIconoApp(db);
+  } catch (err) {
+    console.error('[ícono] no se pudo leer el elegido; va el de tierra', err);
+    return ICONO_DE_INICIO;
+  }
+}
+```
+
+```ts
+// src/lib/equipo/icono.ts
+import { eq, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Db, DbOrTx } from '@/db';
+import { setting } from '@/db/schema';
+import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
+import { ICONOS_APP, ICONO_APP_KEY, ICONO_DE_INICIO, NOMBRE_ICONO, archivosIcono, esIconoApp, leerIconoApp, type IconoApp } from '@/lib/ajustes/icono';
+import { logAudit } from '@/lib/audit';
+import { inBookingTx } from '@/lib/booking/core';
+import { parseInput } from '@/lib/validation';
+import { puede, type Equipo } from './acceso';
+
+/* Ajustes › Ícono de la app. Leer y guardar piden `textos.editar` (decisión 11). */
+
+const REVISA = 'Revisa los datos.';
+export type LecturaIcono = { icono: IconoApp; opciones: { icono: IconoApp; nombre: string; vista: string }[]; marca: string };
+export type IconoGuardado = LecturaIcono & { cambio: boolean };
+
+const lecturaDe = (icono: IconoApp): LecturaIcono => ({
+  icono,
+  opciones: ICONOS_APP.map((i) => ({ icono: i, nombre: NOMBRE_ICONO[i], vista: archivosIcono(i).i192 })),
+  marca: marcaDe(icono),
+});
+
+export async function leerIcono(db: DbOrTx, e: Equipo): Promise<LecturaIcono> {
+  puede(e, 'textos.editar');
+  return lecturaDe(await leerIconoApp(db));
+}
+
+const guardarIconoSchema = z.object({
+  icono: z.enum(ICONOS_APP, { error: REVISA }),
+  marca: z.string({ error: REVISA }).min(1, REVISA).max(200, REVISA),
+});
+
+export async function guardarIcono(db: Db, e: Equipo, raw: { icono: IconoApp; marca: string }, now: Date): Promise<IconoGuardado> {
+  puede(e, 'textos.editar');
+  const d = parseInput(guardarIconoSchema, raw);
+  return inBookingTx(db, async (tx) => {
+    await tx.insert(setting).values({ key: ICONO_APP_KEY, value: ICONO_DE_INICIO }).onConflictDoNothing({ target: setting.key });
+    const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, ICONO_APP_KEY)).for('update');
+    const antes = esIconoApp(row.value) ? row.value : ICONO_DE_INICIO;
+    if (marcaDe(antes) !== d.marca) throw new CambioMientrasError(lecturaDe(antes));
+    if (antes === d.icono) return { ...lecturaDe(antes), cambio: false };
+    await tx.update(setting).set({ value: d.icono, version: sql`${setting.version} + 1`, updatedBy: e.id, updatedAt: now }).where(eq(setting.key, ICONO_APP_KEY));
+    await logAudit(tx, { actorId: e.id, action: 'icono.cambiar', entity: 'icono', entityId: d.icono, summary: `Cambió el ícono de la app: ${NOMBRE_ICONO[d.icono]}` });
+    return { ...lecturaDe(d.icono), cambio: true };
+  });
+}
+```
+
+```ts
+// src/lib/alumna/manifiesto.ts
+import { archivosIcono, type IconoApp } from '@/lib/ajustes/icono';
+
+/** El manifiesto de la app instalable, con el ícono elegido en Ajustes. Lo sirve src/app/alumna/manifest.webmanifest. */
+export function manifiestoAlumna(icono: IconoApp) {
+  const a = archivosIcono(icono);
+  return {
+    name: 'LÜMA Pilates',
+    short_name: 'LÜMA',
+    description: 'Reserva tus clases de Pilates Reformer en LÜMA, Cancún.',
+    lang: 'es-MX',
+    id: '/',
+    start_url: '/',
+    scope: '/',
+    display: 'standalone',
+    background_color: '#f9f3e8',
+    theme_color: '#f9f3e8',
+    icons: [
+      { src: a.i192, sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: a.i512, sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: a.maskable, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  };
+}
+```
+
+`src/app/alumna/manifest.webmanifest/route.ts` queda así:
+
+```ts
+// El manifiesto de la app instalable. Solo por la dirección de la alumna: src/proxy.ts lo trae aquí desde
+// /manifest.webmanifest. Por la del panel, esa dirección da el del panel (src/app/manifest.ts).
+// Lleva el ícono elegido en Ajustes › Ícono: se lee en cada petición. Una hora de caché basta: Chrome revisa el
+// manifiesto de una app instalada a lo más una vez al día.
+import { db } from '@/db';
+import { iconoParaServir } from '@/lib/ajustes/icono';
+import { manifiestoAlumna } from '@/lib/alumna/manifiesto';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET() {
+  return new Response(JSON.stringify(manifiestoAlumna(await iconoParaServir(db))), {
+    headers: { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+  });
+}
+```
+
+En `src/lib/alumna/service-worker.ts`:
+
+- el import de arriba suma `import { archivosIcono, ICONO_DE_INICIO, type IconoApp } from '@/lib/ajustes/icono';`;
+- `export const SERVICE_WORKER = \`` pasa a ser `export const serviceWorker = (icono: IconoApp) => \``;
+- el renglón `const ICON = '/reservas/icono-192.png';` pasa a ser `const ICON = '${archivosIcono(icono).i192}';`;
+- después del cierre del template (`` `; ``), se suma:
+
+```ts
+
+/** El de tierra: el de siempre, para las pruebas y por si la base no responde. */
+export const SERVICE_WORKER = serviceWorker(ICONO_DE_INICIO);
+```
+
+Y el comentario de arriba del archivo suma: «El ícono de los avisos es el elegido en Ajustes › Ícono: al cambiarlo, cambian los bytes del worker y el navegador instala el nuevo.»
+
+`src/app/alumna/sw.js/route.ts` queda así:
+
+```ts
+// El service worker de la app de las alumnas: «Sin conexión» y los avisos de la app (src/lib/alumna/service-worker.ts).
+// Solo por la dirección de la alumna: src/proxy.ts lo trae aquí desde /sw.js. Lleva el ícono elegido en Ajustes.
+import { db } from '@/db';
+import { iconoParaServir } from '@/lib/ajustes/icono';
+import { serviceWorker } from '@/lib/alumna/service-worker';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET() {
+  // no-cache: el navegador revisa en cada visita si cambió.
+  return new Response(serviceWorker(await iconoParaServir(db)), { headers: { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-cache' } });
+}
+```
+
+```ts
+// src/app/alumna/icono-apple/route.ts
+// El ícono del iPhone (apple-touch-icon) de la app de las alumnas. Next pone /apple-icon.png (src/app/apple-icon.png,
+// el del panel) en todas las páginas; por la dirección de la alumna, src/proxy.ts lo trae aquí y sale el elegido en
+// Ajustes › Ícono. La carpeta no se llama «apple-icon.png» para que Next no la tome por su archivo de metadatos.
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { db } from '@/db';
+import { archivosIcono, iconoParaServir } from '@/lib/ajustes/icono';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET() {
+  const png = await readFile(path.join(process.cwd(), 'public', archivosIcono(await iconoParaServir(db)).apple));
+  // no-cache: el iPhone lo pide al agregar la app a la pantalla de inicio; que tome el elegido de ese momento.
+  return new Response(new Uint8Array(png), { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-cache' } });
+}
+```
+
+En `src/lib/alumna/host.ts`, después de `ALUMNA_ONLY_FILES`:
+
+```ts
+/**
+ * Los archivos que por la dirección de la alumna salen de otra ruta: /apple-icon.png (el ícono del iPhone que Next
+ * pone en todas las páginas) da el elegido en Ajustes › Ícono. Por la del panel, el del panel.
+ */
+const ALUMNA_OTRA_RUTA = new Map([['/apple-icon.png', '/alumna/icono-apple']]);
+```
+
+y en `routeFor`, antes del renglón `if (ALUMNA_FILES.has(path)) …`:
+
+```ts
+  const otra = ALUMNA_OTRA_RUTA.get(path);
+  if (otra) return { kind: 'rewrite', to: otra };
+```
+
+- [ ] **Paso 5: Correr las pruebas**
+
+Run: `P test tests/ajustes-icono.test.ts tests/alumna-host.test.ts tests/alumna-sw.test.ts tests/alumna-proxy.test.ts`
+Expected: PASS. `alumna-sw` no cambia: `SERVICE_WORKER` es el de tierra, con el mismo ícono `'/reservas/icono-192.png'`.
+
+Luego el navegador (con su `E2E_PORT` de la ruta): `P test:e2e tests/e2e/instalable.alumna.ts`
+Expected: PASS, con `/apple-icon.png` en 200 e `image/png` por la dirección de la alumna.
+
+- [ ] **Paso 6: Anotarlo en la spec 2A**
+
+En `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`, el renglón «Manifiesto con el ícono provisional (`scripts/hacer-iconos.ts`) hasta que elijan las dueñas.» pasa a ser:
+
+```markdown
+- Manifiesto con el ícono elegido en Ajustes › Ícono (la Ü sobre tierra, marfil, arena o carbón; los PNG los hace `scripts/hacer-iconos.ts`). El ícono de los avisos y el del iPhone (`/apple-icon.png` por la dirección de la alumna) también. **Quien ya la instaló** (documentación revisada el 2026-12-07): en Android, Chrome lo cambia solo, en uno o dos días, y si el dibujo cambia mucho le pregunta si lo acepta (web.dev, «How Chrome handles updates to the web app manifest»); en computadora sale «Revisar actualización de la app» en el menú; en iPhone no cambia hasta que quite la app y la vuelva a agregar (Apple no lo documenta; WebKit, reporte 216197). El de los avisos cambia en todas. El service worker es mínimo: recibe los avisos y enseña una pantalla de «sin conexión». No guarda el horario.
+```
+
+- [ ] **Paso 7: tsc, lint y commit**
+
+```bash
+P exec tsc --noEmit; P lint
+git add scripts/hacer-iconos.ts public/reservas src/lib/ajustes/icono.ts src/lib/equipo/icono.ts src/lib/alumna/manifiesto.ts src/app/alumna/manifest.webmanifest/route.ts src/lib/alumna/service-worker.ts src/app/alumna/sw.js/route.ts src/app/alumna/icono-apple/route.ts src/lib/alumna/host.ts docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md tests/ajustes-icono.test.ts tests/alumna-host.test.ts tests/e2e/instalable.alumna.ts
+git status --short
+git commit -m "Panel, Ajustes: el ícono de la app en cuatro opciones; el manifiesto, los avisos y el ícono del iPhone usan el elegido"
+```
+
+(`git status --short` antes del commit: nada de `src/app/icon.svg`, `favicon.ico`, `apple-icon.png` ni los tres `icono-*.png` de tierra debe ir como cambiado.)
+
+---
+
+### Tarea 5: «Regresar a lo de su puesto» de una vez, con su «Deshacer»
+
+Hoy «Volver a lo normal de…» (`src/app/panel/usuarios/[id]/permissions-card.tsx`, renglones 114 a 160) lo arma el navegador. Calcula lo que sobra y lo que falta contra la plantilla guardada (`extrasForRole` y `missingForRole` de `src/lib/permissions/describe.ts`, renglones 110 a 125). Después llama a `setPermissionAction` una vez por permiso, cada una en su transacción. Si una falla a la mitad, la persona queda a medias, y el «Deshacer» repite el mismo camino al revés. La sección 9 de la spec del panel pide «Regresar a lo de su puesto» de una vez, con «Deshacer» (decisión 8).
+
+Esta tarea pone las dos piezas en el servidor, cada una en una sola transacción:
+
+- `regresarAPuesto` deja a la persona con la plantilla **guardada** de su puesto (`getRoleTemplate`, no la de fábrica). Devuelve lo que tenía.
+- `restaurarPermisos` es su «Deshacer»: la regresa a lo de antes, con la **marca** de lo que quedó (decisión 13 de la rama 1, por pieza). Si alguien le movió un permiso entre tanto, es «Alguien cambió esto mientras lo veías.» con lo de ahora en `actual`.
+
+Las dos cuidan las mismas reglas que hoy cuida `setUserPermission` (`src/lib/permissions/service.ts`, renglones 108 a 150):
+
+- **Su propio «Manejar las cuentas del equipo»:** nadie se lo quita a sí misma. Se queda sin avisar, como el interruptor con candado de la pantalla, que lo deja fuera de `toRemove`.
+- **El último que maneja cuentas:** siempre queda alguien activo, que no sea Soporte, que maneje las cuentas.
+- **Soporte:** la cuenta de Soporte no existe para el estudio: «No encontramos a esa persona.». Así lo de salud nunca le llega por aquí (`permisosDeSoporte` lo deja fuera, en `src/lib/permissions/reparto.ts`).
+- **«Aprobar cambios de perfil»:** si se le quita, se cierran sus avisos de solicitudes (`closeApprovalNotifications`).
+
+El candado es el de hoy: `lockAccountAdmin`, y luego `assertActorStillCan`.
+
+La pantalla (el botón y el aviso «Listo. {Nombre} volvió a lo de {puesto}.») es del plan de Ajustes. Aquí solo el servidor. La acción va en la tarea 7.
+
+**Files:**
+- Create: `src/lib/permissions/puesto.ts` (`regresarAPuesto`, `restaurarPermisos`, `PermisosDe`, `Regreso`, `SIN_PUESTO`)
+- Test: `tests/permisos-puesto.test.ts` (nuevo)
+
+Sin cambios en `service.ts`: se usan sus piezas exportadas (`assertCan`, `lockAccountAdmin`, `assertActorStillCan`, `getUserPermissions`, `countActiveHolders`, `getRoleTemplate`). Tampoco cambia `permissions-card.tsx`: la cambia el plan de pantallas.
+
+- [ ] **Paso 1: Escribir la prueba que falla**
+
+```ts
+// tests/permisos-puesto.test.ts
+import { eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db';
+import { auditLog, notification, roleTemplate, user } from '@/db/schema';
+import { CambioMientrasError, MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
+import type { PermissionKey, RoleKey } from '@/lib/permissions/catalog';
+import { SIN_PUESTO, regresarAPuesto, restaurarPermisos } from '@/lib/permissions/puesto';
+import { getUserPermissions, setUserPermission, syncCatalog } from '@/lib/permissions/service';
+import { createTestDb, makeMember } from './helpers/db';
+
+// Al equipo se le habla de las alumnas, nunca de «tú».
+const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
+const SIN_PERMISO = 'No tienes permiso para hacer esto. Pídele acceso a gerencia.';
+const NO_ESTA = 'No encontramos a esa persona.';
+const ULTIMA = 'Tiene que quedar al menos una persona que pueda manejar las cuentas.';
+
+let db: Db;
+beforeEach(async () => {
+  db = await createTestDb();
+  await syncCatalog(db);
+});
+
+const permisosDe = async (id: string) => [...(await getUserPermissions(db, id))].sort();
+/** Cambia la plantilla guardada de un puesto (lo que hace Gerencia en Permisos): manda sobre la de fábrica. */
+async function plantilla(role: RoleKey, keys: PermissionKey[]) {
+  await db.delete(roleTemplate).where(eq(roleTemplate.role, role));
+  if (keys.length) await db.insert(roleTemplate).values(keys.map((permissionKey) => ({ role, permissionKey })));
+}
+async function mensaje(p: Promise<unknown>) {
+  try {
+    await p;
+  } catch (e) {
+    return (e as Error).message;
+  }
+  return 'no falló';
+}
+
+describe('regresarAPuesto', () => {
+  it('deja a la persona con la plantilla guardada de su puesto, de una vez, y devuelve lo que tenía', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    const vero = await makeMember(db, { name: 'Vero', role: 'recepcion', permissions: ['clases.ver_todas', 'web.publicar', 'saldo.ajustar'] });
+    await plantilla('recepcion', ['clases.ver_todas', 'alumnas.ver']);
+
+    const r = await regresarAPuesto(db, gerencia, { userId: vero.id });
+    expect(r).toMatchObject({ nombre: 'Vero', puesto: 'Recepción', cambios: 3 });
+    // En el orden del catálogo.
+    expect(r.antes.permisos).toEqual(['web.publicar', 'clases.ver_todas', 'saldo.ajustar']);
+    expect(r.ahora.permisos).toEqual(['clases.ver_todas', 'alumnas.ver']);
+    expect(r.ahora.marca).not.toBe(r.antes.marca);
+    expect(await permisosDe(vero.id)).toEqual(['alumnas.ver', 'clases.ver_todas']);
+
+    const bitacora = await db.select().from(auditLog);
+    expect(bitacora).toHaveLength(1);
+    expect(bitacora[0]).toMatchObject({ actorId: gerencia.id, action: 'permiso.puesto', entity: 'user', entityId: vero.id, summary: 'Regresó a Vero a lo de Recepción' });
+  });
+
+  it('si ya está como su puesto no cambia nada ni deja bitácora; dos veces seguidas da lo mismo', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    const vero = await makeMember(db, { name: 'Vero', role: 'recepcion', permissions: ['web.publicar'] });
+    await plantilla('recepcion', ['clases.ver_todas']);
+    await regresarAPuesto(db, gerencia, { userId: vero.id });
+    const otra = await regresarAPuesto(db, gerencia, { userId: vero.id });
+    expect(otra.cambios).toBe(0);
+    expect(otra.antes).toEqual(otra.ahora);
+    expect(await db.select().from(auditLog)).toHaveLength(1);
+  });
+
+  it('a sí misma no se quita «Manejar las cuentas del equipo»: se queda sin avisar', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    await plantilla('duena', ['estudio.ver']);
+    const r = await regresarAPuesto(db, gerencia, { userId: gerencia.id });
+    expect(r.ahora.permisos).toEqual(['estudio.ver', 'cuentas.gestionar']);
+    expect(await permisosDe(gerencia.id)).toEqual(['cuentas.gestionar', 'estudio.ver']);
+  });
+
+  it('siempre queda alguien activo que maneja las cuentas (Soporte no cuenta)', async () => {
+    const soporte = await makeMember(db, { name: 'Soporte', support: true });
+    const ana = await makeMember(db, { name: 'Ana', role: 'duena' });
+    const antes = await permisosDe(ana.id);
+    await plantilla('duena', ['estudio.ver']);
+    expect(await mensaje(regresarAPuesto(db, soporte, { userId: ana.id }))).toBe(ULTIMA);
+    expect(await permisosDe(ana.id)).toEqual(antes);
+    expect(await db.select().from(auditLog)).toHaveLength(0);
+  });
+
+  it('a la cuenta de Soporte no la toca (ni le llega lo de salud), ni a quien no existe', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    const soporte = await makeMember(db, { name: 'Soporte', support: true, permissions: ['estudio.ver'] });
+    expect(await mensaje(regresarAPuesto(db, gerencia, { userId: soporte.id }))).toBe(NO_ESTA);
+    expect(await mensaje(regresarAPuesto(db, gerencia, { userId: 'no-existe' }))).toBe(NO_ESTA);
+    expect(await permisosDe(soporte.id)).toEqual(['estudio.ver']);
+  });
+
+  it('sin puesto no hay a dónde regresar', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    const sinPuesto = await makeMember(db, { role: 'recepcion', permissions: ['web.publicar'] });
+    await db.update(user).set({ role: null }).where(eq(user.id, sinPuesto.id));
+    expect(await mensaje(regresarAPuesto(db, gerencia, { userId: sinPuesto.id }))).toBe(SIN_PUESTO);
+    expect(await permisosDe(sinPuesto.id)).toEqual(['web.publicar']);
+  });
+
+  it('pide «Manejar las cuentas del equipo», también si se lo quitaron después de entrar', async () => {
+    const recepcion = await makeMember(db, { role: 'recepcion' });
+    const vero = await makeMember(db, { role: 'recepcion', permissions: ['web.publicar'] });
+    expect(await mensaje(regresarAPuesto(db, recepcion, { userId: vero.id }))).toBe(SIN_PERMISO);
+    const gerencia = await makeMember(db, { role: 'duena' });
+    const otra = await makeMember(db, { role: 'duena' });
+    await setUserPermission(db, otra, gerencia.id, 'cuentas.gestionar', false);
+    // Su sesión todavía dice que puede; la base, no.
+    expect(await mensaje(regresarAPuesto(db, gerencia, { userId: vero.id }))).toBe(SIN_PERMISO);
+    expect(await permisosDe(vero.id)).toEqual(['web.publicar']);
+  });
+
+  it('quitarle «Aprobar cambios de perfil» cierra sus avisos de solicitudes', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    const mary = await makeMember(db, { name: 'Mary', role: 'recepcion', permissions: ['perfil.aprobar'] });
+    await db.insert(notification).values({ userId: mary.id, message: 'Gaby pidió cambiar la presentación', href: '/panel/equipo/solicitudes/abc' });
+    await regresarAPuesto(db, gerencia, { userId: mary.id });
+    const [n] = await db.select().from(notification).where(eq(notification.userId, mary.id));
+    expect(n.readAt).not.toBeNull();
+  });
+});
+
+describe('restaurarPermisos («Deshacer»)', () => {
+  it('la regresa a lo que tenía, con la marca de lo que quedó', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    const vero = await makeMember(db, { name: 'Vero', role: 'recepcion', permissions: ['clases.ver_todas', 'web.publicar'] });
+    await plantilla('recepcion', ['clases.ver_todas', 'alumnas.ver']);
+    const r = await regresarAPuesto(db, gerencia, { userId: vero.id });
+
+    const ahora = await restaurarPermisos(db, gerencia, { userId: vero.id, permisos: r.antes.permisos, marca: r.ahora.marca });
+    expect(ahora).toEqual(r.antes);
+    expect(await permisosDe(vero.id)).toEqual(['clases.ver_todas', 'web.publicar']);
+    const [, deshacer] = await db.select().from(auditLog).orderBy(auditLog.createdAt);
+    expect(deshacer).toMatchObject({ action: 'permiso.puesto_deshacer', entityId: vero.id, summary: 'Deshizo el regreso de Vero a lo de su puesto' });
+  });
+
+  it('si alguien le movió un permiso entre tanto: «Alguien cambió esto mientras lo veías.» con lo de ahora', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    const vero = await makeMember(db, { role: 'recepcion', permissions: ['web.publicar'] });
+    await plantilla('recepcion', ['clases.ver_todas']);
+    const r = await regresarAPuesto(db, gerencia, { userId: vero.id });
+    await setUserPermission(db, gerencia, vero.id, 'alumnas.ver', true);
+
+    const err = await restaurarPermisos(db, gerencia, { userId: vero.id, permisos: r.antes.permisos, marca: r.ahora.marca }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(CambioMientrasError);
+    expect(err).toMatchObject({ code: 'conflict', message: MIENTRAS_LO_VEIAS });
+    expect((err as CambioMientrasError).actual).toMatchObject({ permisos: ['clases.ver_todas', 'alumnas.ver'] });
+    expect(await permisosDe(vero.id)).toEqual(['alumnas.ver', 'clases.ver_todas']);
+  });
+
+  it('cuida las mismas reglas: su propio permiso de cuentas, el último que maneja cuentas, Soporte y permisos que no existen', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    const marcaDeGerencia = (await regresarAPuesto(db, gerencia, { userId: gerencia.id })).ahora.marca;
+    // A sí misma: «Manejar las cuentas» se queda.
+    const propia = await restaurarPermisos(db, gerencia, { userId: gerencia.id, permisos: ['estudio.ver'], marca: marcaDeGerencia });
+    expect(propia.permisos).toEqual(['estudio.ver', 'cuentas.gestionar']);
+
+    const soporte = await makeMember(db, { name: 'Soporte', support: true });
+    expect(await mensaje(restaurarPermisos(db, gerencia, { userId: soporte.id, permisos: [], marca: 'x' }))).toBe(NO_ESTA);
+    expect(await mensaje(restaurarPermisos(db, gerencia, { userId: gerencia.id, permisos: ['no.existe'], marca: propia.marca }))).toBe('Ese permiso no existe.');
+
+    // Soporte quitándole las cuentas a la única persona que las maneja.
+    await db.update(user).set({ active: false }).where(eq(user.id, gerencia.id));
+    const ana = await makeMember(db, { name: 'Ana', role: 'duena' });
+    const deAna = (await regresarAPuesto(db, soporte, { userId: ana.id })).ahora.marca;
+    expect(await mensaje(restaurarPermisos(db, soporte, { userId: ana.id, permisos: ['estudio.ver'], marca: deAna }))).toBe(ULTIMA);
+  });
+
+  it('pide «Manejar las cuentas del equipo»', async () => {
+    const recepcion = await makeMember(db, { role: 'recepcion' });
+    expect(await mensaje(restaurarPermisos(db, recepcion, { userId: recepcion.id, permisos: [], marca: 'x' }))).toBe(SIN_PERMISO);
+  });
+});
+
+it('sus mensajes hablan de la persona, no a ella', () => {
+  for (const m of [SIN_PUESTO, NO_ESTA, ULTIMA, 'Ese permiso no existe.']) expect(m).not.toMatch(A_LA_ALUMNA);
+});
+```
+
+Notas de la prueba:
+
+- **`syncCatalog` primero:** llena las plantillas de fábrica la primera vez, así que `getRoleTemplate` ya trae algo aunque no se llame a `plantilla`.
+- **El orden del catálogo:** `web.publicar` va antes que `clases.ver_todas`, y `saldo.ajustar` va al final. Los seis permisos de la rama 1 no cambian ese orden entre ellos.
+- **Gerencia desactivada en el caso de las reglas:** se desactiva para que Ana sea la única activa que maneja las cuentas.
+
+- [ ] **Paso 2: Correrla y ver que falla**
+
+Run: `P test tests/permisos-puesto.test.ts`
+Expected: FAIL con «Cannot find module '@/lib/permissions/puesto'».
+
+- [ ] **Paso 3: Escribir `puesto.ts`**
+
+```ts
+// src/lib/permissions/puesto.ts
+import { and, eq, inArray } from 'drizzle-orm';
+import type { DbOrTx } from '@/db';
+import { user, userPermission } from '@/db/schema';
+import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
+import { logAudit } from '@/lib/audit';
+import { UserFacingError } from '@/lib/errors';
+import { closeApprovalNotifications } from '@/lib/notifications/service';
+import { ROLE_LABELS, isPermissionKey, sortByCatalog, toRoleKey, type PermissionKey } from './catalog';
+import { assertActorStillCan, assertCan, countActiveHolders, getRoleTemplate, getUserPermissions, lockAccountAdmin, type Actor } from './service';
+
+/*
+ * «Regresar a lo de su puesto» (sección 9 de la spec del panel; decisión 8 de la rama 2) y su «Deshacer», cada uno en
+ * una sola transacción. Antes la pantalla mandaba un permiso por vez y un fallo a la mitad dejaba a la persona a medias.
+ * Cuida lo mismo que `setUserPermission`: nadie se quita a sí misma «Manejar las cuentas del equipo» (se queda sin
+ * avisar, como el interruptor con candado de la pantalla); siempre queda alguien activo, que no sea Soporte, que maneje
+ * las cuentas; la cuenta de Soporte no existe para el estudio (así lo de salud nunca le llega por aquí); y quitar
+ * «Aprobar cambios de perfil» cierra sus avisos de solicitudes.
+ */
+
+export const SIN_PUESTO = 'Todavía no tiene puesto. Elige uno.';
+const NO_ESTA = 'No encontramos a esa persona.';
+const ULTIMA = 'Tiene que quedar al menos una persona que pueda manejar las cuentas.';
+
+/** Lo que tiene una persona, en el orden del catálogo, con su marca (la que manda «Deshacer»). */
+export type PermisosDe = { permisos: PermissionKey[]; marca: string };
+/** `antes.permisos` es lo que manda «Deshacer»; `ahora.marca`, su marca. `puesto`: «Gerencia», «Recepción» o «Coach». */
+export type Regreso = { nombre: string; puesto: string; antes: PermisosDe; ahora: PermisosDe; cambios: number };
+
+function vista(permisos: Iterable<PermissionKey>): PermisosDe {
+  const ordenados = sortByCatalog(permisos);
+  return { permisos: ordenados, marca: marcaDe(ordenados) };
+}
+
+type Persona = { id: string; name: string; role: string | null; active: boolean };
+
+async function persona(tx: DbOrTx, userId: string): Promise<Persona> {
+  const [p] = await tx
+    .select({ id: user.id, name: user.name, role: user.role, active: user.active, support: user.support })
+    .from(user)
+    .where(eq(user.id, userId));
+  if (!p || p.support) throw new UserFacingError(NO_ESTA);
+  return p;
+}
+
+/** Deja a `p` con `quiere` (más «Manejar las cuentas» si es quien actúa y ya lo tiene). Dentro de la transacción. */
+async function dejarCon(tx: DbOrTx, actor: Actor, p: Persona, quiere: Set<PermissionKey>) {
+  const tiene = await getUserPermissions(tx, p.id);
+  if (p.id === actor.id && tiene.has('cuentas.gestionar')) quiere.add('cuentas.gestionar');
+  const quitar = [...tiene].filter((k) => !quiere.has(k));
+  const dar = [...quiere].filter((k) => !tiene.has(k));
+  if (quitar.includes('cuentas.gestionar') && p.active && (await countActiveHolders(tx, 'cuentas.gestionar', p.id)) === 0) {
+    throw new UserFacingError(ULTIMA);
+  }
+  if (quitar.length > 0) {
+    await tx.delete(userPermission).where(and(eq(userPermission.userId, p.id), inArray(userPermission.permissionKey, quitar)));
+  }
+  if (dar.length > 0) {
+    await tx.insert(userPermission).values(dar.map((permissionKey) => ({ userId: p.id, permissionKey }))).onConflictDoNothing();
+  }
+  if (quitar.includes('perfil.aprobar')) await closeApprovalNotifications(tx, p.id);
+  return { antes: vista(tiene), ahora: vista(quiere), cambios: quitar.length + dar.length };
+}
+
+/** La deja con la plantilla guardada de su puesto. Sin cambios, no deja bitácora. */
+export async function regresarAPuesto(db: DbOrTx, actor: Actor, input: { userId: string }): Promise<Regreso> {
+  assertCan(actor, 'cuentas.gestionar');
+  return db.transaction(async (tx) => {
+    await lockAccountAdmin(tx);
+    await assertActorStillCan(tx, actor, 'cuentas.gestionar');
+    const p = await persona(tx, input.userId);
+    const role = toRoleKey(p.role);
+    if (!role) throw new UserFacingError(SIN_PUESTO);
+    const r = await dejarCon(tx, actor, p, new Set(await getRoleTemplate(tx, role)));
+    if (r.cambios > 0) {
+      await logAudit(tx, { actorId: actor.id, action: 'permiso.puesto', entity: 'user', entityId: p.id, summary: `Regresó a ${p.name} a lo de ${ROLE_LABELS[role]}` });
+    }
+    return { nombre: p.name, puesto: ROLE_LABELS[role], ...r };
+  });
+}
+
+/**
+ * «Deshacer»: la deja con `permisos` (lo que tenía). `marca` es la de lo que quedó al regresarla: si no coincide con lo
+ * de este momento, `CambioMientrasError` con lo de ahora (`PermisosDe`) y no se toca nada.
+ */
+export async function restaurarPermisos(db: DbOrTx, actor: Actor, input: { userId: string; permisos: string[]; marca: string }): Promise<PermisosDe> {
+  assertCan(actor, 'cuentas.gestionar');
+  const permisos = input.permisos.map((k) => {
+    if (!isPermissionKey(k)) throw new UserFacingError('Ese permiso no existe.');
+    return k;
+  });
+  return db.transaction(async (tx) => {
+    await lockAccountAdmin(tx);
+    await assertActorStillCan(tx, actor, 'cuentas.gestionar');
+    const p = await persona(tx, input.userId);
+    const actual = vista(await getUserPermissions(tx, p.id));
+    if (actual.marca !== input.marca) throw new CambioMientrasError(actual);
+    const r = await dejarCon(tx, actor, p, new Set(permisos));
+    if (r.cambios > 0) {
+      await logAudit(tx, { actorId: actor.id, action: 'permiso.puesto_deshacer', entity: 'user', entityId: p.id, summary: `Deshizo el regreso de ${p.name} a lo de su puesto` });
+    }
+    return r.ahora;
+  });
+}
+```
+
+- **Sin regla de «activa»:** hoy el servidor deja cambiar permisos a una persona desactivada. La pantalla solo enseña el botón si está activa (`active` en `permissions-card.tsx`, renglón 191), y así se queda.
+- **`new CambioMientrasError(actual)`:** es la forma que deja la tarea 11 de la rama 1, la misma que usa su tarea 14.
+
+- [ ] **Paso 4: Correr las pruebas**
+
+Run: `P test tests/permisos-puesto.test.ts tests/permissions.test.ts`
+Expected: PASS. `permissions.test.ts` no cambia: `setUserPermission` sigue igual.
+
+- [ ] **Paso 5: La batería, tsc, lint y commit**
+
+```bash
+P test
+P exec tsc --noEmit; P lint
+git add src/lib/permissions/puesto.ts tests/permisos-puesto.test.ts
+git commit -m "Panel: «Regresar a lo de su puesto» de una vez y su «Deshacer», con las reglas de las cuentas de hoy"
+```
+
+---
+
+---
+
+### Tarea 6: La web: el horario de siempre y los paquetes al momento, y su reconstrucción
+
+Decisión 9 (el usuario, 2026-12-07: «los dos lados»). `/api/public/site` suma dos campos que se leen **al momento**, fuera de la foto de la publicación:
+
+- **`clases`:** el horario de siempre vigente hoy, por día y turno, con sus horas, lo que duran y el nombre de la coach.
+- **`paquetes`:** los que están a la venta, en el orden de Ajustes.
+
+Así salen en la web al guardarlos, sin pasar por «Publicar». Lo demás (contacto, equipo, fotos) sigue esperando a «Publicar». Estudio conserva solo el horario de atención.
+
+**Cómo baja la web el endpoint (revisado en `luma\web`):**
+
+- `src/data/sistema.ts`, `loadSistema`, pide `${SISTEMA_URL}/api/public/site`. En un build de publicación (la corrida de GitHub con la entrada `publicacion`, `.github/workflows/pages-deploy.yml`) pide `?publicacion=N` y exige que le regresen esa N.
+- `src/data/sistema-check.mjs` revisa solo los campos que conoce y deja pasar los demás. Así se sumó `fotos` sin subir el formato.
+- Por eso `SITE_FORMAT` se queda en 1: la web de hoy ignora `clases` y `paquetes` hasta que la tarea 8 los lea.
+
+**Reconstruir sin publicar:**
+
+- **Cómo:** `pedirReconstruccion` toma `getPublisher()` y manda `dispatch(N)` con la **última publicación lista** (`lastDone`). La corrida de la web vuelve a pedir `?publicacion=N`. Esa N sigue siendo la vigente, así que trae la misma foto y lo nuevo al momento. No se crea publicación.
+- **Sin publicación lista todavía:** no hay qué reconstruir. La primera publicación ya los lleva.
+- **Con una publicación en curso:** no se pide. En GitHub, el workflow usa `concurrency` sin cancelar la que corre, y una corrida nueva **reemplaza a la que espera turno**: esa publicación se quedaría sin terminar. Queda pendiente.
+- **Si GitHub falla:** no se deshace nada (lo guardado ya está guardado), se anota en el registro y queda pendiente.
+- **Si no se sabe si GitHub la aceptó** (`DispatchUncertainError`): cuenta como pedida.
+- **Lo pendiente:** el reloj lo vuelve a pedir cada `REINTENTO_MS` (5 minutos) hasta que sale.
+
+**El reloj** tiene un paso nuevo, `web`. Una vez por día del estudio revisa si hoy empieza una versión del horario guardada antes, desde el último día que revisó (si el servidor estuvo apagado, no se pierde ninguno); si sí, pide la reconstrucción. Usa dos claves nuevas de `system_state`: `web.horario_revisado` (el último día revisado) y `web.reconstruir_pendiente` (cuándo se intentó por última vez; la fila se borra cuando sale).
+
+**Quién la pide al guardar:** las **acciones** (tarea 7), con `after()` de Next, después de que el servicio regresa: la de cada guardado de paquete y la de `guardarHorario` de la rama 1. El servicio no la llama, por dos razones: la respuesta no espera a GitHub, y las pruebas de los servicios no tocan GitHub. Por eso aquí solo se escribe la función. Que un fallo no deshace el guardado se prueba con la acción, en la tarea 7.
+
+**Files:**
+- Create: `src/lib/publish/al-momento.ts` (`clasesDeLaWeb`, `paquetesDeLaWeb`, `ClaseWeb`, `PaqueteWeb`)
+- Create: `src/lib/publish/reconstruir.ts` (`pedirReconstruccion`, `reconstruirWebSiToca`, `REINTENTO_MS`, `Reconstruccion`)
+- Modify: `src/lib/publish/public.ts`:
+  - `PublicSite` suma `clases` y `paquetes`, y su comentario dice cuándo hay que subir `SITE_FORMAT`.
+  - `publicSiteFor` recibe `now` opcional.
+  - `src/app/api/public/site/route.ts` y `src/app/panel/vista-previa-prueba/page.tsx` no cambian: llaman sin `now`.
+- Modify: `src/lib/system-state.ts` (`StateKey`: `web.horario_revisado`, `web.reconstruir_pendiente`)
+- Modify: `src/lib/booking/clock.ts` (paso `web` al final de `runBookingTick`)
+- Modify: `tests/booking-clock.test.ts`: los dos `toEqual` del resultado de `runBookingTick` («first» y «second», hoy renglones 314 y 327) suman `web: 0`. Sin eso fallan, porque el resultado trae una llave más.
+- Test: `tests/publish-web-venta.test.ts` (nuevo)
+
+No cambia `src/lib/publish/site.ts`: `clases` y `paquetes` no van en la foto (`SiteSnapshot`). Así `pendingChanges` no los cuenta como «cambios por publicar».
+
+- [ ] **Paso 1: Escribir la prueba que falla**
+
+```ts
+// tests/publish-web-venta.test.ts
+import { eq } from 'drizzle-orm';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Db } from '@/db';
+import { packageType, publication, scheduleSlot, scheduleVersion, teamMember } from '@/db/schema';
+import { runBookingTick } from '@/lib/booking/clock';
+import { studioInstant } from '@/lib/booking/time';
+import type { Turno } from '@/lib/booking/turno';
+import { seedContent } from '@/lib/content/seed';
+import { syncCatalog } from '@/lib/permissions/service';
+import { DispatchUncertainError, type Publisher } from '@/lib/publish/providers';
+import { publicSiteFor } from '@/lib/publish/public';
+import { REINTENTO_MS, pedirReconstruccion, reconstruirWebSiToca } from '@/lib/publish/reconstruir';
+import { ensureStartupPublication } from '@/lib/publish/startup';
+import { getSetting, saveSetting } from '@/lib/settings/service';
+import { readState } from '@/lib/system-state';
+import { makeStudio, type Studio } from './helpers/booking';
+import { createTestDb, makeMember } from './helpers/db';
+
+let db: Db;
+let studio: Studio;
+let valeria: string;
+const storage = { url: (k: string) => `/fotos/${k}` };
+// Miércoles 9 de diciembre de 2026, al mediodía de Cancún. El lunes que sigue es el 14.
+const NOW = studioInstant('2026-12-09', '12:00');
+
+/** Una versión de un turno desde una fecha, como la deja `guardarHorario` (rama 1): sus horas, todas con la misma coach. */
+async function turnoDesde(v: { weekday: number; turno: Turno; desde: string; coachId: string; horas: string[]; minutos?: number }) {
+  const [ver] = await db.insert(scheduleVersion).values({ weekday: v.weekday, turno: v.turno, desde: v.desde }).returning({ id: scheduleVersion.id });
+  if (v.horas.length > 0) {
+    await db.insert(scheduleSlot).values(v.horas.map((startTime) => ({ versionId: ver.id, weekday: v.weekday, startTime, coachId: v.coachId, durationMinutes: v.minutos ?? 50 })));
+  }
+  return ver.id;
+}
+
+/** Un `Publisher` de prueba que anota lo que se le pidió. `falla`: lo que lanza `dispatch`. */
+function simulado(opts: { falla?: Error } = {}) {
+  const pedidas: number[] = [];
+  const p: Publisher = {
+    dispatch: async (numero) => {
+      if (opts.falla) throw opts.falla;
+      pedidas.push(numero);
+      return { runId: null };
+    },
+    check: async () => ({ state: 'running' }),
+    tokenExpiration: async () => null,
+  };
+  return { p, pedidas, get: () => p };
+}
+
+beforeEach(async () => {
+  db = await createTestDb();
+  await syncCatalog(db);
+  await seedContent(db);
+  await ensureStartupPublication(db); // la publicación 1, lista (la de arranque)
+  studio = await makeStudio(db); // Gaby y los paquetes muestra, 12, 3 e Ilimitado
+  [{ id: valeria }] = await db.insert(teamMember).values({ name: 'Valeria de Santiago Ruiz', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
+  await turnoDesde({ weekday: 0, turno: 'manana', desde: '2000-01-01', coachId: studio.coachId, horas: ['08:00', '09:00', '10:00'] });
+  await turnoDesde({ weekday: 0, turno: 'tarde', desde: '2000-01-01', coachId: studio.coachId, horas: ['19:00', '18:00'] });
+  await turnoDesde({ weekday: 2, turno: 'manana', desde: '2000-01-01', coachId: valeria, horas: ['08:00'], minutos: 55 });
+});
+afterEach(() => {
+  delete (globalThis as { __lumaPublisher?: Publisher }).__lumaPublisher;
+  vi.restoreAllMocks();
+});
+
+const turno = (site: Awaited<ReturnType<typeof publicSiteFor>>, dia: number, t: Turno) => site!.clases.find((c) => c.dia === dia && c.turno === t);
+
+describe('publicSiteFor: clases y paquetes', () => {
+  it('trae el horario de siempre de hoy por día y turno, y los paquetes a la venta en su orden', async () => {
+    const site = (await publicSiteFor(db, storage, 'http://x', null, NOW))!;
+    expect(site.clases).toEqual([
+      { dia: 0, turno: 'manana', horas: ['08:00', '09:00', '10:00'], minutos: 50, coach: 'Gaby' },
+      { dia: 0, turno: 'tarde', horas: ['18:00', '19:00'], minutos: 50, coach: 'Gaby' },
+      // Con tres palabras o más, su nombre de todos los días (`coachShortName`).
+      { dia: 2, turno: 'manana', horas: ['08:00'], minutos: 55, coach: 'Valeria' },
+    ]);
+    expect(site.paquetes.map((p) => p.clave)).toEqual(['muestra', '12', '3', 'ilimitado']);
+    expect(site.paquetes[0]).toEqual({ clave: 'muestra', nombre: 'Clase muestra', subtitulo: '', precioCentavos: 15000, clases: 1, vigenciaDias: 30, recomendado: false, muestra: true });
+    expect(site.paquetes[1]).toMatchObject({ clave: '12', recomendado: true, clases: 12, muestra: false });
+    expect(site.paquetes[3]).toMatchObject({ clave: 'ilimitado', clases: null });
+    // El build de la web pide su publicación por número: salen igual.
+    const delBuild = (await publicSiteFor(db, storage, 'http://x', 1, NOW))!;
+    expect(delBuild.clases).toEqual(site.clases);
+    expect(delBuild.paquetes).toEqual(site.paquetes);
+  });
+
+  it('lo de la foto espera a «Publicar»; el horario y los paquetes salen al momento', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    const rec = (await getSetting(db, 'contacto'))!;
+    await saveSetting(db, gerencia, 'contacto', { ...rec.value, telefono: '+52 998 000 0000' }, { expectedVersion: rec.version });
+    await db.update(packageType).set({ priceCents: 230000 }).where(eq(packageType.key, '12'));
+    await turnoDesde({ weekday: 2, turno: 'tarde', desde: '2026-12-09', coachId: studio.coachId, horas: ['19:00'] });
+
+    const site = (await publicSiteFor(db, storage, 'http://x', 1, NOW))!;
+    expect(site.estudio.contacto.telefono).toBe('+52 998 407 8307');
+    expect(site.paquetes.find((p) => p.clave === '12')!.precioCentavos).toBe(230000);
+    expect(turno(site, 2, 'tarde')!.horas).toEqual(['19:00']);
+  });
+
+  it('un cambio guardado para más adelante no sale hasta su día; una versión sin horas quita el turno', async () => {
+    await turnoDesde({ weekday: 0, turno: 'manana', desde: '2026-12-14', coachId: valeria, horas: ['09:00', '10:00'] });
+    await turnoDesde({ weekday: 0, turno: 'tarde', desde: '2026-12-14', coachId: studio.coachId, horas: [] });
+
+    for (const antes of [NOW, studioInstant('2026-12-13', '23:59')]) {
+      const site = await publicSiteFor(db, storage, 'http://x', null, antes);
+      expect(turno(site, 0, 'manana')).toMatchObject({ horas: ['08:00', '09:00', '10:00'], coach: 'Gaby' });
+      expect(turno(site, 0, 'tarde')).toBeDefined();
+    }
+    const lunes = await publicSiteFor(db, storage, 'http://x', null, studioInstant('2026-12-14', '00:01'));
+    expect(turno(lunes, 0, 'manana')).toMatchObject({ horas: ['09:00', '10:00'], coach: 'Valeria' });
+    expect(turno(lunes, 0, 'tarde')).toBeUndefined();
+    // El miércoles sigue con lo suyo.
+    expect(turno(lunes, 2, 'manana')!.horas).toEqual(['08:00']);
+  });
+
+  it('un paquete que dejó de venderse no sale; una coach cuya ficha no sale en la página no se nombra', async () => {
+    await db.update(packageType).set({ visible: false }).where(eq(packageType.key, '3'));
+    await db.update(teamMember).set({ visible: false }).where(eq(teamMember.id, studio.coachId));
+    await db.update(teamMember).set({ removedAt: new Date() }).where(eq(teamMember.id, valeria));
+    const site = (await publicSiteFor(db, storage, 'http://x', null, NOW))!;
+    expect(site.paquetes.map((p) => p.clave)).toEqual(['muestra', '12', 'ilimitado']);
+    expect(site.clases.map((c) => c.coach)).toEqual([null, null, null]);
+    // Las horas sí salen: la clase se da aunque no se diga quién.
+    expect(turno(site, 0, 'manana')!.horas).toEqual(['08:00', '09:00', '10:00']);
+  });
+
+  it('si el turno lo dan dos coaches, no se nombra a ninguna', async () => {
+    const ver = await turnoDesde({ weekday: 3, turno: 'tarde', desde: '2000-01-01', coachId: studio.coachId, horas: ['18:00'] });
+    await db.insert(scheduleSlot).values({ versionId: ver, weekday: 3, startTime: '19:00', coachId: valeria, durationMinutes: 50 });
+    const site = await publicSiteFor(db, storage, 'http://x', null, NOW);
+    expect(turno(site, 3, 'tarde')).toEqual({ dia: 3, turno: 'tarde', horas: ['18:00', '19:00'], minutos: 50, coach: null });
+  });
+});
+
+describe('pedirReconstruccion', () => {
+  it('pide reconstruir con la publicación vigente, sin crear otra', async () => {
+    const s = simulado();
+    expect(await pedirReconstruccion(db, NOW, s.get)).toEqual({ estado: 'pedida', numero: 1 });
+    expect(s.pedidas).toEqual([1]);
+    expect(await db.select({ numero: publication.numero }).from(publication)).toEqual([{ numero: 1 }]);
+    expect(await readState(db, 'web.reconstruir_pendiente')).toBeNull();
+  });
+
+  it('si GitHub falla, no lanza: se anota y queda pendiente', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await pedirReconstruccion(db, NOW, simulado({ falla: new Error('GitHub 502') }).get)).toEqual({ estado: 'fallo' });
+    expect(await readState(db, 'web.reconstruir_pendiente')).toBe(NOW.toISOString());
+    expect(log).toHaveBeenCalled();
+  });
+
+  it('si no se puede armar quién publica (falta configuración), tampoco lanza', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const sinConfig = () => {
+      throw new Error('Falta PUBLISH_PROVIDER en producción');
+    };
+    expect(await pedirReconstruccion(db, NOW, sinConfig)).toEqual({ estado: 'fallo' });
+    expect(await readState(db, 'web.reconstruir_pendiente')).toBe(NOW.toISOString());
+  });
+
+  it('si no se sabe si GitHub la aceptó, cuenta como pedida', async () => {
+    const s = simulado({ falla: new DispatchUncertainError('sin respuesta a tiempo') });
+    expect(await pedirReconstruccion(db, NOW, s.get)).toEqual({ estado: 'pedida', numero: 1 });
+    expect(await readState(db, 'web.reconstruir_pendiente')).toBeNull();
+  });
+
+  it('sin publicación lista todavía no pide nada', async () => {
+    await db.delete(publication);
+    const s = simulado();
+    expect(await pedirReconstruccion(db, NOW, s.get)).toEqual({ estado: 'sin_publicacion' });
+    expect(s.pedidas).toEqual([]);
+  });
+
+  it('con una publicación en curso no pide (le quitaría su turno en GitHub): queda pendiente', async () => {
+    const [lista] = await db.select().from(publication);
+    await db.insert(publication).values({ status: 'publicando', snapshot: lista.snapshot });
+    const s = simulado();
+    expect(await pedirReconstruccion(db, NOW, s.get)).toEqual({ estado: 'pendiente' });
+    expect(s.pedidas).toEqual([]);
+    expect(await readState(db, 'web.reconstruir_pendiente')).toBe(NOW.toISOString());
+  });
+});
+
+describe('el reloj y la web', () => {
+  it('el día que empieza un cambio guardado antes, pide reconstruir una sola vez', async () => {
+    await turnoDesde({ weekday: 0, turno: 'manana', desde: '2026-12-14', coachId: valeria, horas: ['09:00'] });
+    const s = simulado();
+    expect(await reconstruirWebSiToca(db, NOW, s.get)).toBe(0);
+    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-13', '08:00'), s.get)).toBe(0);
+    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-14', '00:01'), s.get)).toBe(1);
+    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-14', '00:02'), s.get)).toBe(0);
+    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-15', '00:01'), s.get)).toBe(0);
+    expect(s.pedidas).toEqual([1]);
+    expect(await readState(db, 'web.horario_revisado')).toBe('2026-12-15');
+  });
+
+  it('si el servidor estuvo apagado ese día, la pide al volver', async () => {
+    await turnoDesde({ weekday: 0, turno: 'manana', desde: '2026-12-14', coachId: valeria, horas: ['09:00'] });
+    const s = simulado();
+    await reconstruirWebSiToca(db, studioInstant('2026-12-13', '08:00'), s.get);
+    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-16', '08:00'), s.get)).toBe(1);
+  });
+
+  it('una reconstrucción pendiente se vuelve a pedir cada cinco minutos, hasta que sale', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await pedirReconstruccion(db, NOW, simulado({ falla: new Error('GitHub 502') }).get);
+    const bien = simulado();
+    expect(await reconstruirWebSiToca(db, new Date(NOW.getTime() + REINTENTO_MS - 1000), bien.get)).toBe(0);
+    expect(await reconstruirWebSiToca(db, new Date(NOW.getTime() + REINTENTO_MS), bien.get)).toBe(1);
+    expect(await readState(db, 'web.reconstruir_pendiente')).toBeNull();
+    expect(await reconstruirWebSiToca(db, new Date(NOW.getTime() + 2 * REINTENTO_MS), bien.get)).toBe(0);
+    expect(bien.pedidas).toEqual([1]);
+  });
+
+  it('runBookingTick trae el paso «web» y usa getPublisher', async () => {
+    const s = simulado();
+    (globalThis as { __lumaPublisher?: Publisher }).__lumaPublisher = s.p;
+    await turnoDesde({ weekday: 2, turno: 'tarde', desde: '2026-12-09', coachId: studio.coachId, horas: ['19:00'] });
+    const out = await runBookingTick(db, NOW);
+    expect(out.web).toBe(1);
+    expect(s.pedidas).toEqual([1]);
+  });
+});
+```
+
+Notas de la prueba:
+
+- **Por qué `makeStudio`:** se usa por sus paquetes y por Gaby. `seedContent` deja la publicación 1 lista con su foto, sin paquetes ni horario. El horario se arma aquí con versiones, como lo deja la migración `0023` de la rama 1.
+- **Los nombres del esquema de la rama 1:** `scheduleVersion` (`weekday`, `turno`, `desde`) y `scheduleSlot.versionId`. Si la rama 1 les dio otros nombres de propiedad en Drizzle, se usan los suyos (las columnas SQL son las del armazón).
+- **`studioInstant('2026-12-14', '00:01')`:** es el lunes 14 en Cancún.
+
+- [ ] **Paso 2: Correrla y ver que falla**
+
+Run: `P test tests/publish-web-venta.test.ts`
+Expected: FAIL con «Cannot find module '@/lib/publish/reconstruir'».
+
+- [ ] **Paso 3: Las claves nuevas.** En `src/lib/system-state.ts`, sumar a `StateKey` después de `'reservas.clases_hasta'` (moviendo el `;` al último renglón):
+
+```ts
+  | 'reservas.clases_hasta' // hasta qué día (de Cancún) ya se crearon las clases desde el horario semanal
+  | 'web.horario_revisado' // último día (de Cancún) en que el reloj revisó si empezaba un cambio del horario (para reconstruir la web)
+  | 'web.reconstruir_pendiente'; // fecha ISO del último intento de reconstruir la web que no salió (la fila se borra cuando sale)
+```
+
+(Si la rama 1 ya sumó otras después de `'reservas.clases_hasta'`, como `'permisos.reparto.ajustes-panel'`, estas dos van al final.)
+
+- [ ] **Paso 4: `al-momento.ts`**
+
+```ts
+// src/lib/publish/al-momento.ts
+import { asc, eq, inArray } from 'drizzle-orm';
+import type { DbOrTx } from '@/db';
+import { packageType, teamMember } from '@/db/schema';
+import { coachShortName } from '@/lib/booking/coach-name';
+import { horasPara, type SlotVigente } from '@/lib/booking/horario-version';
+import { addDays } from '@/lib/booking/time';
+import type { Turno } from '@/lib/booking/turno';
+
+/*
+ * Lo que la web lee al momento, fuera de la foto de la publicación (plan de la 2b, rama 2, decisión 9): el horario de
+ * siempre y los paquetes a la venta. Salen en la web al guardarlos (la acción pide reconstruirla), sin pasar por
+ * «Publicar»; lo demás sigue esperando a «Publicar».
+ */
+
+/**
+ * Un turno del horario de siempre vigente hoy. `dia`: 0 lunes … 6 domingo. `horas`: «08:00», en orden. `minutos`: lo que
+ * dura la mayoría de sus clases. `coach`: su nombre de todos los días; null si su ficha no sale en la página (escondida o
+ * quitada del equipo) o si el turno lo dan dos coaches.
+ */
+export type ClaseWeb = { dia: number; turno: Turno; horas: string[]; minutos: number; coach: string | null };
+/** Un paquete a la venta, en el orden de Ajustes. `clases` null = Ilimitado. `muestra`: la clase muestra. */
+export type PaqueteWeb = {
+  clave: string;
+  nombre: string;
+  subtitulo: string;
+  precioCentavos: number;
+  clases: number | null;
+  vigenciaDias: number;
+  recomendado: boolean;
+  muestra: boolean;
+};
+
+/** El valor que más se repite; si empatan, el menor. */
+function masComun(xs: number[]): number {
+  const veces = new Map<number, number>();
+  for (const x of xs) veces.set(x, (veces.get(x) ?? 0) + 1);
+  return [...veces].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+}
+
+const ordenTurno = (t: Turno) => (t === 'manana' ? 0 : 1);
+
+/** `hoy`: la fecha de Cancún. */
+export async function clasesDeLaWeb(db: DbOrTx, hoy: string): Promise<ClaseWeb[]> {
+  // La última fecha de cada día de la semana hasta hoy: la versión que le toca es la que vale hoy. Un cambio vale desde
+  // una fecha de su mismo día de la semana, así que ninguno empieza entre esa fecha y hoy.
+  const porFecha = await horasPara(db, addDays(hoy, -6), hoy);
+  const turnos = new Map<string, { dia: number; turno: Turno; slots: SlotVigente[] }>();
+  for (const slots of porFecha.values()) {
+    for (const s of slots) {
+      const k = `${s.weekday}-${s.turno}`;
+      const t = turnos.get(k) ?? { dia: s.weekday, turno: s.turno, slots: [] };
+      t.slots.push(s);
+      turnos.set(k, t);
+    }
+  }
+  const ids = [...new Set([...turnos.values()].flatMap((t) => t.slots.map((s) => s.coachId)))];
+  const fichas =
+    ids.length > 0
+      ? await db
+          .select({ id: teamMember.id, name: teamMember.name, visible: teamMember.visible, removedAt: teamMember.removedAt })
+          .from(teamMember)
+          .where(inArray(teamMember.id, ids))
+      : [];
+  // Solo se nombra a quien sale en la página (Equipo).
+  const nombres = new Map(fichas.filter((f) => f.visible && !f.removedAt).map((f) => [f.id, coachShortName(f.name)]));
+  return [...turnos.values()]
+    .sort((a, b) => a.dia - b.dia || ordenTurno(a.turno) - ordenTurno(b.turno))
+    .map(({ dia, turno, slots }) => ({
+      dia,
+      turno,
+      horas: slots.map((s) => s.startTime).sort(),
+      minutos: masComun(slots.map((s) => s.durationMinutes)),
+      coach: new Set(slots.map((s) => s.coachId)).size === 1 ? (nombres.get(slots[0].coachId) ?? null) : null,
+    }));
+}
+
+/** Los que se venden (`visible`), en el orden de la lista de Ajustes (el mismo de `leerPaquetes`). */
+export async function paquetesDeLaWeb(db: DbOrTx): Promise<PaqueteWeb[]> {
+  const filas = await db
+    .select()
+    .from(packageType)
+    .where(eq(packageType.visible, true))
+    .orderBy(asc(packageType.sortOrder), asc(packageType.createdAt), asc(packageType.id));
+  return filas.map((t) => ({
+    clave: t.key,
+    nombre: t.name,
+    subtitulo: t.subtitle,
+    precioCentavos: t.priceCents,
+    clases: t.classes,
+    vigenciaDias: t.validityDays,
+    recomendado: t.recommended,
+    muestra: t.isTrial,
+  }));
+}
+```
+
+- [ ] **Paso 5: `public.ts`.** Sumar a los imports:
+
+```ts
+import { studioDate } from '@/lib/booking/time';
+import { clasesDeLaWeb, paquetesDeLaWeb, type ClaseWeb, type PaqueteWeb } from './al-momento';
+```
+
+Cambiar el comentario y el final del tipo `PublicSite`:
+
+```ts
+/**
+ * Lo que lee la web en cada build. Sumar un campo que la web de antes ignora (como `fotos`, `clases` y `paquetes`; la
+ * revisión de la web, `sistema-check.mjs`, solo mira los que conoce) no la rompe; cambiar o quitar uno exige subir
+ * SITE_FORMAT y avisar a la web.
+ */
+export type PublicSite = {
+  formato: typeof SITE_FORMAT;
+  publicacion: { numero: number; fecha: string };
+  estudio: Pick<SiteSnapshot['estudio'], PublicKey>;
+  equipo: { name: string; role: string; certification: string; bio: string; kind: TeamKind; photo: PublicPhoto | null }[];
+  /** Siempre las 3 de la galería de Inicio. */
+  galeria: { slot: number; alt: string; photo: PublicPhoto | null }[];
+  /** Los demás lugares con foto. Sin foto, la web pone la suya. */
+  fotos: { slot: number; alt: string; photo: PublicPhoto | null }[];
+  /** Al momento, fuera de la foto: el horario de siempre vigente hoy. */
+  clases: ClaseWeb[];
+  /** Al momento, fuera de la foto: los paquetes a la venta. */
+  paquetes: PaqueteWeb[];
+};
+```
+
+Y `publicSiteFor` (firma y `return`; lo de en medio no cambia):
+
+```ts
+/**
+ * La copia de la publicación `numero` (si está publicando o lista) o, sin número, la última lista; con `clases` y
+ * `paquetes` leídos al momento (`now`: para saber qué horario vale hoy en Cancún).
+ * Las fotos salen con dirección completa: en local el almacén da "/fotos/…" y se le antepone `origin`.
+ */
+export async function publicSiteFor(
+  db: DbOrTx,
+  storage: Pick<PhotoStorage, 'url'>,
+  origin: string,
+  numero: number | null,
+  now: Date = new Date(),
+): Promise<PublicSite | null> {
+  // … igual que hoy hasta `const slots = …` …
+  return {
+    formato: s.formato,
+    publicacion: { numero: row.numero, fecha: (row.finishedAt ?? row.startedAt).toISOString() },
+    estudio: Object.fromEntries(PUBLIC_SETTING_KEYS.map((k) => [k, s.estudio[k]])) as PublicSite['estudio'],
+    equipo: s.equipo.map((m) => ({ name: m.name, role: m.role, certification: m.certification, bio: m.bio, kind: m.kind, photo: photo(m.photo) })),
+    galeria: slots(true),
+    fotos: slots(false),
+    clases: await clasesDeLaWeb(db, studioDate(now)),
+    paquetes: await paquetesDeLaWeb(db),
+  };
+}
+```
+
+- [ ] **Paso 6: `reconstruir.ts`**
+
+```ts
+// src/lib/publish/reconstruir.ts
+import { and, eq, gt, lte } from 'drizzle-orm';
+import type { Db } from '@/db';
+import { scheduleVersion, systemState } from '@/db/schema';
+import { addDays, studioDate } from '@/lib/booking/time';
+import { readState, writeState, type StateKey } from '@/lib/system-state';
+import { DispatchUncertainError, getPublisher, type Publisher } from './providers';
+import { lastDone, refreshPublication, running } from './service';
+
+/*
+ * Reconstruir la web sin publicar (plan de la 2b, rama 2, decisión 9): al guardar un paquete o un turno del horario, y
+ * el día en que empieza un cambio del horario guardado antes. Se pide con la publicación vigente: la web vuelve a pedir
+ * `?publicacion=N`, recibe la misma foto y `clases` y `paquetes` al momento. No se crea publicación.
+ */
+
+/** Cada cuánto el reloj vuelve a pedir una reconstrucción que quedó pendiente. */
+export const REINTENTO_MS = 5 * 60_000;
+
+export type Reconstruccion = { estado: 'pedida'; numero: number } | { estado: 'sin_publicacion' } | { estado: 'pendiente' } | { estado: 'fallo' };
+
+const PENDIENTE: StateKey = 'web.reconstruir_pendiente';
+const REVISADO: StateKey = 'web.horario_revisado';
+
+const quedaPendiente = (db: Db, now: Date) => writeState(db, PENDIENTE, now.toISOString());
+// `system_state.value` no acepta null: lo que ya salió se borra.
+const yaNoPendiente = (db: Db) => db.delete(systemState).where(eq(systemState.key, PENDIENTE));
+
+/**
+ * Pide a GitHub reconstruir la web. **Nunca lanza**: lo que se guardó ya se guardó.
+ * - Sin publicación lista todavía: no hay qué reconstruir (la primera publicación ya los lleva).
+ * - Con una publicación en curso: no se pide. En GitHub, la corrida nueva reemplazaría a la que espera turno y esa
+ *   publicación se quedaría sin terminar. Queda pendiente: el reloj la pide cuando termine.
+ * - Si GitHub falla (o falta la configuración): se anota en el registro y queda pendiente.
+ * `publisher` es una función para que un error al armarlo (`publisherFromEnv`) también caiga aquí.
+ */
+export async function pedirReconstruccion(db: Db, now: Date, publisher: () => Publisher = getPublisher): Promise<Reconstruccion> {
+  try {
+    const p = publisher();
+    // Una publicación que ya terminó en GitHub pero nadie ha visto el panel se pone al día primero (como al publicar).
+    await refreshPublication(db, p).catch((err: unknown) => console.error('[web] no se pudo revisar la publicación en curso', err));
+    if (await running(db)) {
+      await quedaPendiente(db, now);
+      return { estado: 'pendiente' };
+    }
+    const vigente = await lastDone(db);
+    if (!vigente) {
+      await yaNoPendiente(db);
+      return { estado: 'sin_publicacion' };
+    }
+    try {
+      await p.dispatch(vigente.numero);
+    } catch (err) {
+      // GitHub pudo haberla aceptado: se da por pedida.
+      if (!(err instanceof DispatchUncertainError)) throw err;
+    }
+    await yaNoPendiente(db);
+    return { estado: 'pedida', numero: vigente.numero };
+  } catch (err) {
+    console.error('[web] no se pudo pedir que se reconstruya la página', err);
+    try {
+      await quedaPendiente(db, now);
+    } catch (e) {
+      console.error('[web] tampoco se pudo anotar como pendiente', e);
+    }
+    return { estado: 'fallo' };
+  }
+}
+
+/**
+ * Paso del reloj. Una vez por día de Cancún revisa si empieza hoy una versión del horario (desde el último día revisado,
+ * o ayer la primera vez: si el servidor estuvo apagado, no se pierde ninguno) y, si sí, pide reconstruir. Si quedó una
+ * pendiente, la vuelve a pedir cada `REINTENTO_MS`. Devuelve 1 si la pidió.
+ */
+export async function reconstruirWebSiToca(db: Db, now: Date, publisher: () => Publisher = getPublisher): Promise<number> {
+  const hoy = studioDate(now);
+  const revisado = await readState<string>(db, REVISADO);
+  let toca = false;
+  if (revisado !== hoy) {
+    const [empieza] = await db
+      .select({ id: scheduleVersion.id })
+      .from(scheduleVersion)
+      .where(and(gt(scheduleVersion.desde, revisado ?? addDays(hoy, -1)), lte(scheduleVersion.desde, hoy)))
+      .limit(1);
+    toca = empieza !== undefined;
+    await writeState(db, REVISADO, hoy);
+  }
+  if (!toca) {
+    const intento = await readState<string>(db, PENDIENTE);
+    toca = intento !== null && now.getTime() - new Date(intento).getTime() >= REINTENTO_MS;
+  }
+  if (!toca) return 0;
+  return (await pedirReconstruccion(db, now, publisher)).estado === 'pedida' ? 1 : 0;
+}
+```
+
+- **`refreshPublication(db, p)` sin `now`:** usa la hora de la base, como `src/app/panel/layout.tsx`. No se mezcla con el `now` del reloj (`publish/service.ts` lo pide).
+- **`scheduleVersion.desde`:** es `date` y Drizzle la da como texto `YYYY-MM-DD`, así que se compara con `hoy` tal cual.
+
+- [ ] **Paso 7: El paso del reloj.** En `src/lib/booking/clock.ts`, sumar el import:
+
+```ts
+import { reconstruirWebSiToca } from '@/lib/publish/reconstruir';
+```
+
+y en `runBookingTick`, después de `['pausas', () => acomodarTrasPausas(db, now)],`:
+
+```ts
+    // El día que empieza un cambio del horario, la web lo enseña; y lo que no salió al guardar, se vuelve a pedir.
+    ['web', () => reconstruirWebSiToca(db, now)],
+```
+
+En `tests/booking-clock.test.ts`, los dos `toEqual` del resultado de `runBookingTick` terminan en `…, pausas: 0, web: 0 })`. En esas pruebas no hay versión que empiece ni nada pendiente, así que el paso no llega a `getPublisher` (y sin publicación tampoco pediría nada).
+
+- [ ] **Paso 8: Correr las pruebas**
+
+Run: `P test tests/publish-web-venta.test.ts tests/booking-clock.test.ts tests/publish-public.test.ts tests/publish-route.test.ts tests/publish-service.test.ts`
+Expected: PASS. `publish-public` no cambia: sus casos miran campos sueltos, no la forma entera. `publish-route` usa una base de prueba sin horario ni paquetes: ahí `clases` y `paquetes` salen vacíos.
+
+- [ ] **Paso 9: La batería, tsc, lint y commit**
+
+```bash
+P test
+P exec tsc --noEmit; P lint
+git add src/lib/publish src/lib/system-state.ts src/lib/booking/clock.ts tests/publish-web-venta.test.ts tests/booking-clock.test.ts
+git commit -m "Panel: la web recibe al momento el horario de siempre y los paquetes a la venta, y se pide reconstruirla (también el día que empieza un cambio del horario)"
+```
+
+---
+
+---
+
+### Tarea 7: Las acciones de Ajustes de venta y de «Regresar a lo de su puesto»
+
+Las acciones solo traducen: sesión → `Equipo` (o `Member`) → servicio → `ActionResult`. Siguen las mismas reglas que `src/app/panel/alumnas/actions.ts`:
+
+- **Leer** usa a la persona que se ve («Ver como», `runEquipoRead`).
+- **Guardar** usa la cuenta real (`runEquipoAction`). En «Ver como» no guarda nada.
+- **La entrada** se revisa con zod (`entrada`). Paquetes y textos usan los esquemas que exportan sus servicios, que traen sus propios mensajes; políticas e ícono, uno de forma aquí. Cada servicio revisa su permiso.
+- **El choque** («Alguien cambió esto mientras lo veías.») llega con `code: 'conflict'` y lo de ahora en `actual`.
+
+**La web se reconstruye desde aquí** (decisión 9, función de la tarea 6). Cada guardado de un paquete y el `guardarHorarioAction` de la rama 1 pasan su resultado por `conLaWeb`. Si salió bien, `conLaWeb` deja `pedirReconstruccion` para **después de responder** (`after` de `next/server`, que en una Server Function corre al terminar la respuesta). La pantalla no espera a GitHub, y un fallo no deshace lo guardado: `pedirReconstruccion` nunca lanza y deja pendiente lo que no salió.
+
+«Regresar a lo de su puesto» y su «Deshacer» van donde viven hoy las de Usuarios, en `src/app/panel/usuarios/actions.ts`, con `runAction` como `setPermissionAction`. Su choque trae `actual` sin tocar nada más: desde la rama 1, `toActionError` lo pasa, y `runAction` la usa.
+
+**Files:**
+- Modify: `src/app/panel/ajustes/actions.ts` (creado en la rama 1, tarea 15):
+  - suma `paquetesAction`, `crearPaqueteAction`, `cambiarPaqueteAction`, `ponerALaVentaAction`, `politicasAction`, `cambiarReglaAction`, `textosAction`, `guardarTextoAction`, `iconoAction`, `guardarIconoAction` y `conLaWeb`;
+  - `guardarHorarioAction` pasa por `conLaWeb`.
+- Modify: `src/app/panel/usuarios/actions.ts` (suma `regresarAPuestoAction`, `restaurarPermisosAction`)
+- Test: `tests/panel-ajustes-venta-acciones.test.ts` (nuevo)
+
+Antes de escribir: leer `node_modules/next/dist/docs/01-app/03-api-reference/04-functions/after.md`, como pide `AGENTS.md` para todo lo de Next.
+
+- [ ] **Paso 1: Escribir la prueba que falla**
+
+```ts
+// tests/panel-ajustes-venta-acciones.test.ts
+import { eq } from 'drizzle-orm';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Db } from '@/db';
+import { packageType } from '@/db/schema';
+import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
+import { seedContent } from '@/lib/content/seed';
+import type { PaqueteAjuste } from '@/lib/equipo/paquetes';
+import { loadMember, type Member } from '@/lib/member';
+import { getUserPermissions, syncCatalog } from '@/lib/permissions/service';
+import type { Publisher } from '@/lib/publish/providers';
+import { ensureStartupPublication } from '@/lib/publish/startup';
+import { readState } from '@/lib/system-state';
+import { VIEW_AS_BLOCKED, type PanelSession } from '@/lib/view-as';
+import { makeStudio } from './helpers/booking';
+import { createTestDb, makeMember } from './helpers/db';
+
+// Al equipo se le habla de las alumnas, nunca de «tú».
+const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
+
+// Las acciones leen la sesión de Next y dejan trabajo para después de responder (`after`): aquí se reemplazan.
+const state = vi.hoisted(() => ({ session: null as (PanelSession & { sessionId: string }) | null, despues: [] as (() => unknown)[] }));
+vi.mock('@/lib/session', () => ({
+  requirePanelSession: async () => state.session,
+  getPanelSession: async () => state.session,
+  requireMember: async () => state.session && (state.session.viewed ?? state.session.real),
+}));
+vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
+vi.mock('next/server', async (orig) => ({
+  ...(await orig<typeof import('next/server')>()),
+  after: (fn: () => unknown) => {
+    state.despues.push(fn);
+  },
+}));
+
+const {
+  cambiarPaqueteAction,
+  cambiarReglaAction,
+  crearPaqueteAction,
+  guardarIconoAction,
+  guardarTextoAction,
+  iconoAction,
+  paquetesAction,
+  politicasAction,
+  ponerALaVentaAction,
+  textosAction,
+} = await import('@/app/panel/ajustes/actions');
+const { regresarAPuestoAction, restaurarPermisosAction } = await import('@/app/panel/usuarios/actions');
+
+let db: Db;
+const SIN_PERMISO = 'No tienes permiso para hacer esto. Pídele acceso a gerencia.';
+const BAD = { ok: false, message: 'Revisa los datos.' };
+
+beforeEach(async () => {
+  db = await createTestDb();
+  await syncCatalog(db);
+  (globalThis as unknown as { __lumaDb?: Db }).__lumaDb = db;
+  await seedContent(db);
+  await ensureStartupPublication(db); // la publicación 1, lista: la que se pide reconstruir
+  await makeStudio(db); // paquetes muestra, 12, 3 e Ilimitado
+  state.session = null;
+  state.despues = [];
+});
+afterEach(() => {
+  delete (globalThis as { __lumaPublisher?: Publisher }).__lumaPublisher;
+  vi.restoreAllMocks();
+});
+
+const miembro = async (id: string) => (await loadMember(db, id)) as Member;
+const entra = async (real: { id: string }, viewed?: { id: string }) => {
+  state.session = { real: await miembro(real.id), viewed: viewed ? await miembro(viewed.id) : null, viewAsEnded: false, sessionId: 's' };
+};
+/** Quien publica, de prueba (lo toma `getPublisher`); anota los números que se le piden. */
+function publicador(opts: { falla?: boolean } = {}) {
+  const pedidas: number[] = [];
+  (globalThis as { __lumaPublisher?: Publisher }).__lumaPublisher = {
+    dispatch: async (numero) => {
+      if (opts.falla) throw new Error('GitHub 502');
+      pedidas.push(numero);
+      return { runId: null };
+    },
+    check: async () => ({ state: 'running' }),
+    tokenExpiration: async () => null,
+  };
+  return pedidas;
+}
+/** Corre lo que las acciones dejaron para después de responder. */
+async function despues() {
+  for (const fn of state.despues.splice(0)) await fn();
+}
+async function paquete(nombre: string): Promise<PaqueteAjuste> {
+  const r = await paquetesAction();
+  if (!r.ok) throw new Error(r.message);
+  return r.data.paquetes.find((p) => p.nombre === nombre)!;
+}
+/** Lo que manda la hoja: todo el paquete con su marca, y lo que cambia. */
+const cambio = (p: PaqueteAjuste, over: Record<string, unknown> = {}) => ({
+  id: p.id, marca: p.marca, nombre: p.nombre, subtitulo: p.subtitulo, precioCents: p.precioCents, clases: p.clases, vigenciaDias: p.vigenciaDias, recomendado: p.recomendado, ...over,
+});
+
+describe('paquetes desde el panel', () => {
+  it('Gerencia crea, cambia y deja de vender; cada guardado pide reconstruir la web, después de responder', async () => {
+    const pedidas = publicador();
+    await entra(await makeMember(db, { role: 'duena' }));
+
+    expect(await crearPaqueteAction({ nombre: '20 clases', subtitulo: '', precioCents: 320000, clases: 20, vigenciaDias: 60, recomendado: false })).toMatchObject({ ok: true });
+    expect(pedidas).toEqual([]); // todavía no: va después de responder
+    await despues();
+    expect(pedidas).toEqual([1]); // la publicación vigente, sin crear otra
+
+    expect(await cambiarPaqueteAction(cambio(await paquete('3 clases'), { precioCents: 65000 }))).toMatchObject({ ok: true });
+    const tres = await paquete('3 clases');
+    expect(tres.precioCents).toBe(65000);
+    expect(await ponerALaVentaAction({ id: tres.id, aLaVenta: false, marca: tres.marca })).toMatchObject({ ok: true });
+    await despues();
+    expect(pedidas).toEqual([1, 1, 1]);
+    expect((await paquete('3 clases')).aLaVenta).toBe(false);
+  });
+
+  it('si GitHub falla, lo guardado se queda y la reconstrucción queda pendiente para el reloj', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    publicador({ falla: true });
+    await entra(await makeMember(db, { role: 'duena' }));
+    expect(await cambiarPaqueteAction(cambio(await paquete('3 clases'), { precioCents: 65000 }))).toMatchObject({ ok: true });
+    await despues(); // no lanza
+    const [fila] = await db.select({ p: packageType.priceCents }).from(packageType).where(eq(packageType.key, '3'));
+    expect(fila.p).toBe(65000);
+    expect(await readState(db, 'web.reconstruir_pendiente')).not.toBeNull();
+  });
+
+  it('Recepción lee paquetes y políticas pero no cambia nada; la coach no lee', async () => {
+    publicador();
+    const recepcion = await makeMember(db, { role: 'recepcion' });
+    await entra(recepcion);
+    const r = await paquetesAction();
+    expect(r.ok && r.data.paquetes.map((p) => p.nombre)).toEqual(['Clase muestra', '12 clases', '3 clases', 'Ilimitado']);
+    expect(r.ok && r.data.puedeCambiar).toBe(false);
+    expect(await politicasAction()).toMatchObject({ ok: true, data: { puedeCambiar: false } });
+    expect(await cambiarPaqueteAction(cambio(await paquete('3 clases'), { precioCents: 65000 }))).toMatchObject({ ok: false, message: SIN_PERMISO });
+    expect(await textosAction()).toMatchObject({ ok: false, message: SIN_PERMISO });
+    expect(state.despues).toHaveLength(0);
+
+    await entra(await makeMember(db, { role: 'coach' }));
+    expect(await paquetesAction()).toMatchObject({ ok: false, message: SIN_PERMISO });
+    expect(await politicasAction()).toMatchObject({ ok: false, message: SIN_PERMISO });
+  });
+});
+
+describe('choques, «Ver como» y datos que no son de fiar', () => {
+  it('el choque trae lo de ahora en `actual`, en paquetes, políticas, textos e ícono; y no pide reconstruir', async () => {
+    publicador();
+    await entra(await makeMember(db, { role: 'duena' }));
+    const tres = await paquete('3 clases');
+    expect(await cambiarPaqueteAction(cambio(tres, { precioCents: 65000, marca: 'vieja' }))).toMatchObject({
+      ok: false, code: 'conflict', message: MIENTRAS_LO_VEIAS, actual: { id: tres.id, precioCents: 60000 },
+    });
+    expect(state.despues).toHaveLength(0);
+
+    const pol = await politicasAction();
+    if (!pol.ok) throw new Error(pol.message);
+    const regla = pol.data.grupos.flatMap((g) => g.reglas).find((x) => x.tipo === 'numero')!;
+    expect(await cambiarReglaAction({ clave: regla.clave, valor: regla.valor, marca: 'vieja' })).toMatchObject({
+      ok: false, code: 'conflict', message: MIENTRAS_LO_VEIAS, actual: { clave: regla.clave, marca: regla.marca },
+    });
+
+    const tex = await textosAction();
+    if (!tex.ok) throw new Error(tex.message);
+    const terminos = tex.data.documentos.find((d) => d.documento === 'terminos')!;
+    if (terminos.documento !== 'terminos') throw new Error('terminos');
+    expect(
+      await guardarTextoAction({ documento: 'terminos', tipo: 'correccion', marca: 'vieja', contenido: { intro: `${terminos.intro} Corregido.`, secciones: terminos.secciones } }),
+    ).toMatchObject({ ok: false, code: 'conflict', message: MIENTRAS_LO_VEIAS, actual: { documento: 'terminos', marca: terminos.marca } });
+
+    const ico = await iconoAction();
+    if (!ico.ok) throw new Error(ico.message);
+    expect(await guardarIconoAction({ icono: 'marfil', marca: 'vieja' })).toMatchObject({ ok: false, code: 'conflict', actual: { icono: ico.data.icono, marca: ico.data.marca } });
+    expect(await guardarIconoAction({ icono: 'marfil', marca: ico.data.marca })).toMatchObject({ ok: true });
+  });
+
+  it('en «Ver como» no se guarda nada (y no se pide reconstruir)', async () => {
+    publicador();
+    const gerencia = await makeMember(db, { role: 'duena' });
+    await entra(gerencia, await makeMember(db, { role: 'recepcion' }));
+    expect(await crearPaqueteAction({ nombre: '20 clases', subtitulo: '', precioCents: 320000, clases: 20, vigenciaDias: 60, recomendado: false })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
+    expect(await cambiarReglaAction({ clave: 'cancelarHoras', valor: 8, marca: 'x' })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
+    expect(await guardarIconoAction({ icono: 'marfil', marca: 'x' })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
+    expect(await regresarAPuestoAction(gerencia.id)).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
+    expect(state.despues).toHaveLength(0);
+    expect((await db.select().from(packageType)).map((p) => p.name)).not.toContain('20 clases');
+  });
+
+  it('datos que no son de fiar: «Revisa los datos.»', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    await entra(gerencia);
+    const tres = await paquete('3 clases');
+    expect(await crearPaqueteAction(null as never)).toEqual(BAD);
+    expect(await ponerALaVentaAction({ id: tres.id, aLaVenta: 'si', marca: tres.marca } as never)).toEqual(BAD);
+    expect(await cambiarReglaAction({ clave: 5, valor: 8, marca: 'x' } as never)).toEqual(BAD);
+    expect(await cambiarReglaAction({ clave: 'cancelarHoras', valor: { a: 1 }, marca: 'x' } as never)).toEqual(BAD);
+    expect(await guardarTextoAction({ documento: 'otro', tipo: 'fondo', marca: 'x', contenido: {} } as never)).toEqual(BAD);
+    expect(await guardarTextoAction({ documento: 'permisoSalud', tipo: 'fondo', marca: 'x', contenido: { texto: 'a\u0000b' } })).toEqual(BAD);
+    expect(await guardarIconoAction({ icono: 'rojo', marca: 'x' } as never)).toEqual(BAD);
+    expect(await regresarAPuestoAction(5 as never)).toEqual(BAD);
+    expect(await restaurarPermisosAction(gerencia.id, { permisos: 'todos', marca: 'x' } as never)).toEqual(BAD);
+    expect(state.despues).toHaveLength(0);
+  });
+});
+
+describe('«Regresar a lo de su puesto» desde Usuarios', () => {
+  it('regresa, choca con la marca vieja trayendo lo de ahora, y deshace con la buena; no toca la web', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    const vero = await makeMember(db, { name: 'Vero', role: 'recepcion', permissions: ['web.publicar'] });
+    await entra(gerencia);
+    const r = await regresarAPuestoAction(vero.id);
+    expect(r).toMatchObject({ ok: true, data: { nombre: 'Vero', puesto: 'Recepción', antes: { permisos: ['web.publicar'] } } });
+    if (!r.ok) return;
+    expect(await restaurarPermisosAction(vero.id, { permisos: r.data.antes.permisos, marca: 'vieja' })).toMatchObject({
+      ok: false, code: 'conflict', message: MIENTRAS_LO_VEIAS, actual: { permisos: r.data.ahora.permisos },
+    });
+    expect(await restaurarPermisosAction(vero.id, { permisos: r.data.antes.permisos, marca: r.data.ahora.marca })).toMatchObject({ ok: true, data: { permisos: ['web.publicar'] } });
+    expect([...(await getUserPermissions(db, vero.id))]).toEqual(['web.publicar']);
+    expect(state.despues).toHaveLength(0);
+  });
+
+  it('sin «Manejar las cuentas del equipo», no', async () => {
+    const recepcion = await makeMember(db, { role: 'recepcion' });
+    await entra(recepcion);
+    expect(await regresarAPuestoAction(recepcion.id)).toMatchObject({ ok: false, message: SIN_PERMISO });
+  });
+});
+
+it('el aviso del choque habla de la persona, no a ella', () => {
+  expect(MIENTRAS_LO_VEIAS).not.toMatch(A_LA_ALUMNA);
+});
+```
+
+Notas de la prueba:
+
+- **`cancelarHoras`:** es una regla numérica de `bookingRulesSchema`. Si su nombre real es otro, se usa el de la primera regla de `GRUPOS_POLITICAS` de la tarea 2. En «Ver como» el servicio no llega a leerla, y en «datos que no son de fiar» la forma falla antes.
+- **El texto con `\u0000`:** lo frena el esquema de forma de la acción, antes de llegar al servicio.
+
+- [ ] **Paso 2: Correrla y ver que falla**
+
+Run: `P test tests/panel-ajustes-venta-acciones.test.ts`
+Expected: FAIL: `paquetesAction` y las demás no existen en `@/app/panel/ajustes/actions`, ni `regresarAPuestoAction` en Usuarios.
+
+- [ ] **Paso 3: Las acciones de Ajustes.** En `src/app/panel/ajustes/actions.ts`, sumar a los imports (los que ya estén, como `revalidatePath`, `z`, `db`, `ActionResult`, `entrada`, `runEquipoAction`, `runEquipoRead` y `texto`, no se repiten):
+
+```ts
+import { after } from 'next/server';
+import { ICONOS_APP } from '@/lib/ajustes/icono';
+import { guardarIcono, leerIcono } from '@/lib/equipo/icono';
+import { cambiarPaquete, cambioPaqueteSchema, crearPaquete, datosPaqueteSchema, leerPaquetes, ponerALaVenta, ventaPaqueteSchema } from '@/lib/equipo/paquetes';
+import { cambiarRegla, leerPoliticas } from '@/lib/equipo/politicas';
+import { DOCUMENTOS, guardarTexto, leerTextos } from '@/lib/equipo/textos';
+import { pedirReconstruccion } from '@/lib/publish/reconstruir';
+```
+
+y al final del archivo:
+
+```ts
+/*
+ * Ajustes de venta (plan de la 2b, rama 2): paquetes, políticas, textos legales e ícono. Paquetes y textos validan con el
+ * esquema de su servicio (trae sus mensajes); aquí, políticas e ícono, solo la forma. Lo que sale en la web (paquetes y
+ * el horario de siempre) pide reconstruirla después de responder (`conLaWeb`).
+ */
+
+const marcaVista = texto.min(1).max(200);
+const reglaSchema = z.object({
+  clave: texto.max(60),
+  valor: z.union([z.number(), z.boolean(), z.array(z.number()).max(50)]),
+  marca: marcaVista,
+});
+/** Sin el carácter nulo en ningún texto del documento (Postgres no lo guarda) y de un tamaño razonable. */
+const contenidoSchema = z.unknown().refine((v) => {
+  const json = JSON.stringify(v ?? null);
+  return !json.includes('\\u0000') && json.length <= 200_000;
+});
+const textoSchema = z.object({ documento: z.enum(DOCUMENTOS), tipo: z.enum(['correccion', 'fondo']), marca: marcaVista, contenido: contenidoSchema });
+const iconoSchema = z.object({ icono: z.enum(ICONOS_APP), marca: marcaVista });
+
+/**
+ * Lo que sale en la web (paquetes, el horario de siempre): si se guardó, después de responder se pide reconstruirla
+ * (decisión 9). `pedirReconstruccion` nunca lanza; lo que no salga queda pendiente y lo vuelve a pedir el reloj.
+ */
+const conLaWeb = <T>(r: ActionResult<T>) => {
+  if (r.ok) after(() => pedirReconstruccion(db, new Date()));
+  return r;
+};
+
+export async function paquetesAction() {
+  return runEquipoRead(async (e) => leerPaquetes(db, e, new Date()));
+}
+export async function crearPaqueteAction(input: unknown) {
+  return conLaWeb(refrescar(await runEquipoAction(async (e) => crearPaquete(db, e, entrada(datosPaqueteSchema, input), new Date()))));
+}
+export async function cambiarPaqueteAction(input: unknown) {
+  return conLaWeb(refrescar(await runEquipoAction(async (e) => cambiarPaquete(db, e, entrada(cambioPaqueteSchema, input), new Date()))));
+}
+/** «Se vende»: dejar de vender o volver a vender. */
+export async function ponerALaVentaAction(input: unknown) {
+  return conLaWeb(refrescar(await runEquipoAction(async (e) => ponerALaVenta(db, e, entrada(ventaPaqueteSchema, input), new Date()))));
+}
+
+export async function politicasAction() {
+  return runEquipoRead(async (e) => leerPoliticas(db, e));
+}
+/** Un número, un interruptor (su «Deshacer» es volver a mandarlo con la marca nueva) o las metas. */
+export async function cambiarReglaAction(input: unknown) {
+  return refrescar(await runEquipoAction(async (e) => cambiarRegla(db, e, entrada(reglaSchema, input), new Date())));
+}
+
+export async function textosAction() {
+  return runEquipoRead(async (e) => leerTextos(db, e));
+}
+/** `tipo`: «Solo corregí algo» (`correccion`) o «Es un cambio de fondo» (`fondo`, con aviso en la campana). */
+export async function guardarTextoAction(input: unknown) {
+  return refrescar(await runEquipoAction(async (e) => guardarTexto(db, e, entrada(textoSchema, input) as Parameters<typeof guardarTexto>[2], new Date())));
+}
+
+export async function iconoAction() {
+  return runEquipoRead(async (e) => leerIcono(db, e));
+}
+export async function guardarIconoAction(input: unknown) {
+  return refrescar(await runEquipoAction(async (e) => guardarIcono(db, e, entrada(iconoSchema, input), new Date())));
+}
+```
+
+`refrescar` es el de la tarea 15 de la rama 1, en este mismo archivo (`revalidatePath('/panel', 'layout')` si salió bien). No se repite.
+
+En `guardarHorarioAction` (rama 1, tarea 15), lo que hoy devuelve pasa por `conLaWeb`. Si hoy es `return refrescar(await runEquipoAction(…));`, queda `return conLaWeb(refrescar(await runEquipoAction(…)));`. Es el único cambio a esa acción.
+
+- **El `as Parameters<…>` de `guardarTexto`:** la acción revisa solo la forma de fuera, y `guardarTexto` revisa `contenido` con sus propios mensajes por campo (tarea 3, `mensajeDe`). Por eso no se usa aquí su `guardarTextoSchema`, que los volvería «Revisa los datos.».
+- **El doble `parseInput` de paquetes no cambia nada:** `entrada` ya da sus mensajes (los esquemas los traen, y `entrada` los conserva con su campo), y el servicio los vuelve a revisar sobre lo ya limpio.
+
+- [ ] **Paso 4: Comprobar que `runAction` también lleva `actual`.**
+
+Run: `grep -n "CambioMientrasError" src/lib/action-result.ts`
+Expected: lo encuentra. La tarea 15 de la rama 1 hizo que `toActionError` pase `actual` cuando el error es un `CambioMientrasError`. `runAction` usa la misma `toActionError`, así que el choque de Usuarios lo trae sin cambiar nada.
+
+Si no lo encuentra, la rama 1 no está unida: se para y se avisa. No se rehace aquí.
+
+- [ ] **Paso 5: Las acciones de Usuarios.** En `src/app/panel/usuarios/actions.ts`, sumar a los imports:
+
+```ts
+import { z } from 'zod';
+import { entrada, texto } from '@/lib/equipo/sesion';
+import { regresarAPuesto, restaurarPermisos, type PermisosDe, type Regreso } from '@/lib/permissions/puesto';
+```
+
+y después de `setPermissionAction`:
+
+```ts
+/** El id de una persona del equipo (texto de Better Auth). */
+const idPersona = texto.min(1).max(100);
+const restaurarSchema = z.object({ permisos: z.array(texto.max(60)).max(100), marca: texto.min(1).max(200) });
+
+/** «Regresar a lo de su puesto», de una vez. Devuelve lo que tenía (`antes`) y la marca de lo que quedó, para «Deshacer». */
+export async function regresarAPuestoAction(id: string): Promise<ActionResult<Regreso>> {
+  const r = await runAction((actor) => regresarAPuesto(db, actor, { userId: entrada(idPersona, id) }));
+  if (r.ok) refresh(id);
+  return r;
+}
+
+/** Su «Deshacer»: la regresa a `permisos` si nadie le movió nada (marca); si sí, `code: 'conflict'` con lo de ahora. */
+export async function restaurarPermisosAction(id: string, input: { permisos: string[]; marca: string }): Promise<ActionResult<PermisosDe>> {
+  const r = await runAction((actor) => restaurarPermisos(db, actor, { userId: entrada(idPersona, id), ...entrada(restaurarSchema, input) }));
+  if (r.ok) refresh(id);
+  return r;
+}
+```
+
+`tests/write-guard.test.ts` no cambia: los dos archivos guardan solo por `runAction` y `runEquipoAction`.
+
+- [ ] **Paso 6: Correr las pruebas**
+
+Run: `P test tests/panel-ajustes-venta-acciones.test.ts tests/write-guard.test.ts tests/action-result-keys.test.ts tests/equipo-acciones.test.ts`
+Expected: PASS. Si la rama 1 tiene su propia prueba de las acciones de Ajustes (tarea 15), también se corre: `guardarHorarioAction` responde igual que antes.
+
+Run: `grep -c "conLaWeb(" src/app/panel/ajustes/actions.ts`
+Expected: 4. Son los tres de paquetes más `guardarHorarioAction`; la definición no cuenta porque no lleva `(` pegado al nombre.
+
+- [ ] **Paso 7: La batería, tsc, lint y commit**
+
+```bash
+P test
+P exec tsc --noEmit; P lint
+git add src/app/panel/ajustes/actions.ts src/app/panel/usuarios/actions.ts tests/panel-ajustes-venta-acciones.test.ts
+git commit -m "Panel: acciones de paquetes, políticas, textos, ícono y «Regresar a lo de su puesto»; guardar un paquete o el horario pide reconstruir la web después de responder"
+```
+
+---
+
+---
+
+### Tarea 8: El repo de la web lee el horario de clases y los paquetes del sistema
+
+Decisión 10. Hoy la web arma dos cosas sin el sistema:
+
+- **Precios** (`src/components/clases/Precios.astro`) pinta las seis tarjetas de `pricingPlans` de `src/config/content.ts`, con precios fijos, y cada tarjeta lleva su liga: carrito de Acuity (8 y 12), página de reservas (muestra, 16 e Ilimitado) o la cita de Acuity (suelta).
+- **«Horarios»**, en Nuestra clase (`src/components/clases/NuestraClase.astro`), no dice las horas de clase: enseña el **horario de atención** del sistema (`estudio.horario`, «Lunes a Sábado · Mañana: 6:00 – 11:00 AM · Tarde: 5:00 – 10:00 PM»).
+
+Cómo baja los datos: `src/data/sistema.ts` (`getSistema`, `loadSistema`) pide `/api/public/site` una vez por build. En un build de publicación pide `?publicacion=N`. Si el sistema no contesta, en un build de código usa la copia `src/data/sistema.json`. La revisión de la forma está en `src/data/sistema-check.mjs`.
+
+Con esta tarea:
+
+- **Precios** toma los paquetes del sistema (`paquetes`, tarea 6). La liga de cada tarjeta sale de la tarjeta de `content.ts` con la misma **clave**. Un paquete nuevo del panel lleva a la página de reservas.
+- **«Horarios»** dice las horas de clase (`clases`), juntando los días seguidos que tienen las mismas horas.
+- **Respaldo:** si el sistema no los manda (uno anterior, o la copia de hoy) o no hay ninguno, queda lo de hoy.
+- **Lo demás no cambia:** los mismos componentes, clases de CSS y lugares. La pastilla de días («Lun – Sáb») y «Clases de 50 min.» siguen saliendo del horario de atención y de `classInfo`.
+
+**Se para y se le enseña al usuario** (decisión 10) antes del commit, porque cambian textos:
+
+- **«Horarios»:** pasa del horario de atención a las horas de clase.
+- **La clase muestra:** su renglón dice «Tu primera clase, una sola vez» en vez de «Tu primera clase».
+- **Los nombres:** «Clase muestra», «8 clases»… van en minúsculas en el sistema. Se ven igual (la tarjeta los pone en mayúsculas con CSS), pero cambia el texto del lector de pantalla.
+
+Se le dicen además tres cosas que siguen fijas:
+
+- **Las preguntas frecuentes** traen precios, vigencias y reglas escritas a mano en `content.ts` (`faqsHome`, `faqsPricing`).
+- **Acuity:** mientras se venda por Acuity, cambiar un precio en el panel cambia la web pero no el carrito de Acuity.
+- **El nombre de la coach por turno:** el endpoint ya lo manda, pero la web no lo enseña. ¿Lo quiere?
+
+Carpeta: `C:\Users\OMARCHI\Documents\Developer\luma\.worktrees\w-horario-paquetes` (rama `web-horario-paquetes`, sale de `main`). No se toca `luma\web`. Aquí **`PW`** abrevia `npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm -C C:\Users\OMARCHI\Documents\Developer\luma\.worktrees\w-horario-paquetes`, y `P` es el del repo de reservas.
+
+**Files** (en el worktree de la web):
+- Modify: `src/data/sistema.ts` (tipos `Clase` y `Paquete`; `Sistema` suma `clases?` y `paquetes?`)
+- Modify: `src/data/sistema-check.mjs` (revisa `clases` y `paquetes` si vienen)
+- Modify: `src/config/content.ts` (`clave` en cada tarjeta de `pricingPlans`)
+- Create: `src/data/precios.ts` (`PlanWeb`, `PLANES_DE_RESPALDO`, `planesDeLaWeb`)
+- Create: `src/data/clases.ts` (`listaDeHoras`, `renglonesDeClases`)
+- Modify: `src/components/clases/Precios.astro`, `src/components/clases/NuestraClase.astro`
+- Modify: `tests/build-output.test.ts` («Clases e Inicio dicen los días y horas…»), `tests/smoke.test.ts` (precios y ligas de Acuity, contra lo usado), `tests/sistema.test.ts` (casos nuevos), `scripts/probar-otro-sistema.mjs` (manda otro horario de clases y otros paquetes)
+- Create: `tests/precios.test.ts`, `tests/clases.test.ts`, `tests/capturas.e2e.ts`, `scripts/comparar-capturas.mjs`
+
+- [ ] **Paso 1: El worktree y sus paquetes**
+
+```powershell
+git -C C:\Users\OMARCHI\Documents\Developer\luma\web worktree add ..\.worktrees\w-horario-paquetes -b web-horario-paquetes main
+npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm -C C:\Users\OMARCHI\Documents\Developer\luma\.worktrees\w-horario-paquetes install
+PW exec playwright install chromium
+```
+
+- [ ] **Paso 2: Las capturas y su comparación** (antes de tocar las páginas)
+
+```ts
+// tests/capturas.e2e.ts
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { expect, test } from '@playwright/test';
+
+// Capturas de Clases para comparar antes y después de un cambio. Solo con CAPTURAS=<etiqueta>: guarda
+// test-results/capturas/<etiqueta>-<ancho>.png y el alto de cada parte de la página en <etiqueta>-<ancho>.json.
+// `node scripts/comparar-capturas.mjs antes despues` dice qué cambió de tamaño.
+const etiqueta = process.env.CAPTURAS;
+const ANCHOS = [1920, 1440, 1024, 390];
+const carpeta = resolve('test-results/capturas');
+
+test.skip(!etiqueta, 'Solo con CAPTURAS=antes o CAPTURAS=despues');
+
+for (const ancho of ANCHOS) {
+  test(`Clases a ${ancho}`, async ({ page }) => {
+    mkdirSync(carpeta, { recursive: true });
+    // Con movimiento reducido las secciones que aparecen al bajar ya están visibles en la captura completa.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: ancho, height: 900 });
+    await page.goto('/clases');
+    // Bajar toda la página para que carguen las fotos diferidas, y volver arriba.
+    await page.evaluate(async () => {
+      for (let y = 0; y < document.body.scrollHeight; y += 400) {
+        window.scrollTo(0, y);
+        await new Promise((r) => setTimeout(r, 30));
+      }
+      window.scrollTo(0, 0);
+    });
+    await page.waitForLoadState('networkidle');
+    await page.screenshot({ path: resolve(carpeta, `${etiqueta}-${ancho}.png`), fullPage: true });
+    const medidas = await page.evaluate(() => {
+      const alto = (el: Element) => Math.round(el.getBoundingClientRect().height);
+      const out: Record<string, number | number[]> = { pagina: document.documentElement.scrollHeight };
+      document.querySelectorAll('body > header, main > *, body > footer').forEach((el, i) => {
+        out[el.id || `${el.tagName.toLowerCase()}-${i}`] = alto(el);
+      });
+      out.tarjetas = [...document.querySelectorAll('.pricing-card')].map(alto);
+      return out;
+    });
+    writeFileSync(resolve(carpeta, `${etiqueta}-${ancho}.json`), `${JSON.stringify(medidas, null, 2)}\n`);
+    expect(medidas.pagina).toBeGreaterThan(0);
+  });
+}
+```
+
+```js
+// scripts/comparar-capturas.mjs
+// Compara las medidas de dos juegos de capturas (tests/capturas.e2e.ts): qué cambió de alto, por ancho.
+// Uso: node scripts/comparar-capturas.mjs antes despues
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const [a, b] = process.argv.slice(2);
+if (!a || !b) {
+  console.error('Uso: node scripts/comparar-capturas.mjs <antes> <después>');
+  process.exit(2);
+}
+const carpeta = resolve('test-results/capturas');
+let cambios = 0;
+for (const ancho of [1920, 1440, 1024, 390]) {
+  const x = JSON.parse(readFileSync(resolve(carpeta, `${a}-${ancho}.json`), 'utf-8'));
+  const y = JSON.parse(readFileSync(resolve(carpeta, `${b}-${ancho}.json`), 'utf-8'));
+  for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) {
+    if (JSON.stringify(x[k]) !== JSON.stringify(y[k])) {
+      cambios++;
+      console.log(`${ancho} px · ${k}: ${JSON.stringify(x[k])} → ${JSON.stringify(y[k])}`);
+    }
+  }
+}
+console.log(cambios === 0 ? 'Nada cambió de tamaño.' : `${cambios} medidas cambiaron.`);
+```
+
+`test-results/` ya está en `.gitignore`: las capturas no van al repo.
+
+- [ ] **Paso 3: Las capturas de antes, con el sistema local.** Las dos tandas usan los mismos datos del sistema: así lo único distinto es el código.
+
+1. Revisar que el puerto 4173 esté libre (`Get-NetTCPConnection -LocalPort 4173` sin resultado). `playwright.config.ts` usa `reuseExistingServer`, y con el puerto ocupado capturaría otra web.
+2. Levantar el sistema de esta rama, en segundo plano: `$env:E2E_PORT='3107'; npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm -C C:\Users\OMARCHI\Documents\Developer\luma\.worktrees\r-panel-ajustes e2e:server`. Siembra los paquetes y el horario de `seed-data.ts`, que son los que lleva el sistema de verdad (`scripts/reservas-cargar.ts`).
+3. Capturar:
+
+```powershell
+$env:SISTEMA_URL='http://localhost:3107'; PW build
+$env:CAPTURAS='antes'; PW exec playwright test tests/capturas.e2e.ts
+Remove-Item Env:CAPTURAS
+```
+
+Expected: 4 pasan; en `test-results\capturas` quedan `antes-1920.png` … `antes-390.png` y sus `.json`.
+
+- [ ] **Paso 4: Escribir las pruebas que fallan**
+
+```ts
+// tests/precios.test.ts
+import { describe, expect, it } from 'vitest';
+import { PLANES_DE_RESPALDO, planesDeLaWeb } from '../src/data/precios';
+import type { Paquete } from '../src/data/sistema';
+
+const paquete = (over: Partial<Paquete> = {}): Paquete => ({
+  clave: '12', nombre: '12 clases', subtitulo: '', precioCentavos: 210000, clases: 12, vigenciaDias: 30, recomendado: true, muestra: false, ...over,
+});
+
+describe('las tarjetas de Precios', () => {
+  it('sin paquetes del sistema (o ninguno a la venta) son las de content.ts, con sus ligas de hoy', () => {
+    expect(planesDeLaWeb({})).toBe(PLANES_DE_RESPALDO);
+    expect(planesDeLaWeb({ paquetes: [] })).toBe(PLANES_DE_RESPALDO);
+    expect(PLANES_DE_RESPALDO.map((p) => [p.clave, p.price, p.packageId, p.useBookingLink])).toEqual([
+      ['muestra', 150, null, true],
+      ['suelta', 200, null, false],
+      ['8', 1450, '2167286', false],
+      ['12', 2100, '2167675', false],
+      ['16', 2650, null, true],
+      ['ilimitado', 3400, null, true],
+    ]);
+  });
+
+  it('con paquetes del sistema: en su orden, precio en pesos, y la liga de la tarjeta con su misma clave', () => {
+    const nuevo = '3f2a9c4e-1b7d-4e8a-9c3f-2d1e0b9a8c7d';
+    const planes = planesDeLaWeb({
+      paquetes: [
+        paquete({ clave: 'muestra', nombre: 'Clase muestra', subtitulo: 'Tu primera clase, una sola vez', precioCentavos: 15000, clases: 1, recomendado: false, muestra: true }),
+        paquete(),
+        paquete({ clave: 'ilimitado', nombre: 'Ilimitado', subtitulo: 'Una clase por día', precioCentavos: 340000, clases: null, recomendado: false }),
+        paquete({ clave: nuevo, nombre: '10 clases', precioCentavos: 190000, clases: 10, vigenciaDias: 60, recomendado: false }),
+      ],
+    });
+    expect(planes).toEqual([
+      { clave: 'muestra', name: 'Clase muestra', price: 150, kind: 'session', classes: 1, subtitle: 'Tu primera clase, una sola vez', validity: null, popular: false, packageId: null, useBookingLink: true },
+      { clave: '12', name: '12 clases', price: 2100, kind: 'package', classes: 12, subtitle: null, validity: '30 días', popular: true, packageId: '2167675', useBookingLink: false },
+      { clave: 'ilimitado', name: 'Ilimitado', price: 3400, kind: 'package', classes: null, subtitle: 'Una clase por día', validity: '30 días', popular: false, packageId: null, useBookingLink: true },
+      // Uno nuevo del panel: a la página de reservas.
+      { clave: nuevo, name: '10 clases', price: 1900, kind: 'package', classes: 10, subtitle: null, validity: '60 días', popular: false, packageId: null, useBookingLink: true },
+    ]);
+  });
+});
+```
+
+```ts
+// tests/clases.test.ts
+import { describe, expect, it } from 'vitest';
+import { listaDeHoras, renglonesDeClases } from '../src/data/clases';
+import type { Clase } from '../src/data/sistema';
+
+const t = (dia: number, turno: Clase['turno'], horas: string[]): Clase => ({ dia, turno, horas, minutos: 50, coach: null });
+const MANANA = ['08:00', '09:00', '10:00'];
+
+describe('el horario de clases en palabras', () => {
+  it('las horas: una, dos o varias, con AM y PM', () => {
+    expect(listaDeHoras(['08:00'])).toBe('8:00 AM');
+    expect(listaDeHoras(['19:00', '18:00'])).toBe('6:00 y 7:00 PM');
+    expect(listaDeHoras(MANANA)).toBe('8:00, 9:00 y 10:00 AM');
+    expect(listaDeHoras(['11:00', '12:00', '13:30'])).toBe('11:00 AM, 12:00 y 1:30 PM');
+  });
+
+  it('junta los días seguidos con las mismas horas, mañana antes que tarde; los días sin clases no salen', () => {
+    const clases = [
+      ...[0, 1, 2, 3].flatMap((d) => [t(d, 'tarde', ['18:00', '19:00', '20:00']), t(d, 'manana', MANANA)]),
+      t(4, 'manana', MANANA),
+      t(4, 'tarde', ['18:00', '19:00']),
+      t(5, 'manana', MANANA),
+    ];
+    expect(renglonesDeClases(clases)).toEqual([
+      { dias: 'Lunes a jueves', horas: 'Mañana: 8:00, 9:00 y 10:00 AM · Tarde: 6:00, 7:00 y 8:00 PM' },
+      { dias: 'Viernes', horas: 'Mañana: 8:00, 9:00 y 10:00 AM · Tarde: 6:00 y 7:00 PM' },
+      { dias: 'Sábado', horas: 'Mañana: 8:00, 9:00 y 10:00 AM' },
+    ]);
+  });
+
+  it('dos días seguidos: «Lunes y martes»; con un hueco, aparte; sin clases, nada', () => {
+    expect(renglonesDeClases([t(0, 'manana', ['08:00']), t(1, 'manana', ['08:00']), t(3, 'manana', ['08:00'])])).toEqual([
+      { dias: 'Lunes y martes', horas: 'Mañana: 8:00 AM' },
+      { dias: 'Jueves', horas: 'Mañana: 8:00 AM' },
+    ]);
+    expect(renglonesDeClases([])).toEqual([]);
+  });
+});
+```
+
+Al final de `tests/sistema.test.ts`:
+
+```ts
+describe('horario de clases y paquetes del sistema', () => {
+  const clases = [{ dia: 0, turno: 'manana', horas: ['08:00', '09:00'], minutos: 50, coach: 'Gaby' }];
+  const paquetes = [
+    { clave: '12', nombre: '12 clases', subtitulo: '', precioCentavos: 210000, clases: 12, vigenciaDias: 30, recomendado: true, muestra: false },
+  ];
+
+  it('son opcionales; bien formados pasan (con coach o sin ella, con Ilimitado)', () => {
+    expect(sistemaError(copia)).toBeNull();
+    expect(sistemaError({ ...copia, clases, paquetes })).toBeNull();
+    expect(sistemaError({ ...copia, clases: [{ ...clases[0], coach: null }], paquetes: [{ ...paquetes[0], clases: null }] })).toBeNull();
+  });
+
+  it('dice qué campo viene mal', () => {
+    expect(sistemaError({ ...copia, clases: {} })).toBe('clases');
+    expect(sistemaError({ ...copia, clases: [{ ...clases[0], dia: 7 }] })).toBe('clases[0].dia');
+    expect(sistemaError({ ...copia, clases: [{ ...clases[0], turno: 'noche' }] })).toBe('clases[0].turno');
+    expect(sistemaError({ ...copia, clases: [{ ...clases[0], horas: ['8:00'] }] })).toBe('clases[0].horas');
+    expect(sistemaError({ ...copia, clases: [{ ...clases[0], minutos: 0 }] })).toBe('clases[0].minutos');
+    expect(sistemaError({ ...copia, paquetes: {} })).toBe('paquetes');
+    expect(sistemaError({ ...copia, paquetes: [{ ...paquetes[0], nombre: ' ' }] })).toBe('paquetes[0].nombre');
+    expect(sistemaError({ ...copia, paquetes: [{ ...paquetes[0], precioCentavos: 0 }] })).toBe('paquetes[0].precioCentavos');
+    expect(sistemaError({ ...copia, paquetes: [{ ...paquetes[0], clases: 0 }] })).toBe('paquetes[0].clases');
+    expect(sistemaError({ ...copia, paquetes: [{ ...paquetes[0], recomendado: 'si' }] })).toBe('paquetes[0].recomendado');
+  });
+});
+```
+
+- [ ] **Paso 5: Correrlas y ver que fallan**
+
+Run: `PW exec vitest run tests/precios.test.ts tests/clases.test.ts tests/sistema.test.ts`
+Expected: FAIL: no existen `src/data/precios.ts` ni `src/data/clases.ts`; en `sistema.test.ts`, «dice qué campo viene mal» falla porque hoy esos campos no se revisan.
+
+- [ ] **Paso 6: Los tipos y la revisión.** En `src/data/sistema.ts`, antes de `export type Sistema`:
+
+```ts
+/** Un turno del horario de clases (el de siempre, vigente el día del build). `dia`: 0 = lunes. `horas`: «08:00». */
+export type Clase = { dia: number; turno: 'manana' | 'tarde'; horas: string[]; minutos: number; coach: string | null };
+/** Un paquete a la venta, en el orden del sistema. `clases` null = ilimitado; `precioCentavos` en centavos de peso. */
+export type Paquete = {
+  clave: string;
+  nombre: string;
+  subtitulo: string;
+  precioCentavos: number;
+  clases: number | null;
+  vigenciaDias: number;
+  recomendado: boolean;
+  muestra: boolean;
+};
+```
+
+y al final de `Sistema`, después de `fotos?: Espacio[];`:
+
+```ts
+  /** El horario de clases y los paquetes, leídos al momento. Un sistema anterior no los manda: la web usa lo suyo. */
+  clases?: Clase[];
+  paquetes?: Paquete[];
+```
+
+En `src/data/sistema-check.mjs`, después de `isHttps`:
+
+```js
+const isHora = (/** @type {unknown} */ v) => isStr(v) && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+```
+
+y en `sistemaError`, justo antes del `return null;` final:
+
+```js
+  // El horario de clases y los paquetes: opcionales (un sistema anterior no los manda; la web usa lo suyo).
+  if (v.clases !== undefined) {
+    if (!Array.isArray(v.clases)) return 'clases';
+    for (let i = 0; i < v.clases.length; i++) {
+      const c = v.clases[i];
+      const at = `clases[${i}]`;
+      if (!isObj(c)) return at;
+      const dia = /** @type {number} */ (c.dia);
+      if (!Number.isInteger(dia) || dia < 0 || dia > 6) return `${at}.dia`;
+      if (c.turno !== 'manana' && c.turno !== 'tarde') return `${at}.turno`;
+      if (!Array.isArray(c.horas) || !c.horas.every(isHora)) return `${at}.horas`;
+      if (!isPosInt(c.minutos)) return `${at}.minutos`;
+      if (c.coach !== null && !isStr(c.coach)) return `${at}.coach`;
+    }
+  }
+  if (v.paquetes !== undefined) {
+    if (!Array.isArray(v.paquetes)) return 'paquetes';
+    for (let i = 0; i < v.paquetes.length; i++) {
+      const p = v.paquetes[i];
+      const at = `paquetes[${i}]`;
+      if (!isObj(p)) return at;
+      if (!isStr(p.clave) || !p.clave) return `${at}.clave`;
+      if (!isStr(p.nombre) || !p.nombre.trim()) return `${at}.nombre`;
+      if (!isStr(p.subtitulo)) return `${at}.subtitulo`;
+      if (!isPosInt(p.precioCentavos)) return `${at}.precioCentavos`;
+      if (p.clases !== null && !isPosInt(p.clases)) return `${at}.clases`;
+      if (!isPosInt(p.vigenciaDias)) return `${at}.vigenciaDias`;
+      if (typeof p.recomendado !== 'boolean') return `${at}.recomendado`;
+      if (typeof p.muestra !== 'boolean') return `${at}.muestra`;
+    }
+  }
+```
+
+- [ ] **Paso 7: La clave de cada tarjeta.** En `src/config/content.ts`, dentro de `pricingPlans`, cada tarjeta suma `clave` como primer campo (la `key` del paquete en el sistema, `seed-data.ts` de reservas). En orden: `clave: 'muestra',` (Clase Muestra), `clave: 'suelta',` (Clase Suelta), `clave: '8',`, `clave: '12',`, `clave: '16',` y `clave: 'ilimitado',`. Cambia también el comentario de arriba: `// PRICING: respaldo de Precios si el sistema no manda paquetes (src/data/precios.ts)`.
+
+- [ ] **Paso 8: `precios.ts` y `clases.ts`**
+
+```ts
+// src/data/precios.ts
+import { pricingPlans } from '../config/content';
+import type { Paquete, Sistema } from './sistema';
+
+/** Una tarjeta de Precios. */
+export type PlanWeb = {
+  /** La llave del paquete en el sistema ('muestra', 'suelta', '8'…): une la tarjeta con su liga de reservar. */
+  clave: string;
+  name: string;
+  /** En pesos. */
+  price: number;
+  /** 'session': de una clase (muestra, suelta); 'package': de varias o ilimitado. */
+  kind: 'session' | 'package';
+  classes: number | null;
+  subtitle: string | null;
+  /** «30 días»; null en las de una clase (su tarjeta no la enseña). */
+  validity: string | null;
+  popular: boolean;
+  /** Paquete de Acuity: la tarjeta lleva a su carrito. */
+  packageId: string | null;
+  /** La tarjeta lleva a la página de reservas. */
+  useBookingLink: boolean;
+};
+
+/** Las de `content.ts`: lo que enseña la web si el sistema no manda paquetes. */
+export const PLANES_DE_RESPALDO: PlanWeb[] = pricingPlans.map((p) => ({
+  clave: p.clave,
+  name: p.name,
+  price: p.price,
+  kind: p.kind,
+  classes: p.classes,
+  subtitle: p.subtitle,
+  validity: p.validity,
+  popular: p.popular,
+  packageId: p.packageId,
+  useBookingLink: 'useBookingLink' in p && p.useBookingLink === true,
+}));
+
+function deSistema(p: Paquete): PlanWeb {
+  const antes = PLANES_DE_RESPALDO.find((c) => c.clave === p.clave);
+  const unaClase = p.clases === 1;
+  return {
+    clave: p.clave,
+    name: p.nombre,
+    price: Math.round(p.precioCentavos / 100),
+    kind: unaClase ? 'session' : 'package',
+    classes: p.clases,
+    subtitle: p.subtitulo.trim() || null,
+    validity: unaClase ? null : `${p.vigenciaDias} días`,
+    popular: p.recomendado,
+    packageId: antes?.packageId ?? null,
+    useBookingLink: antes ? antes.useBookingLink : true,
+  };
+}
+
+/**
+ * Las tarjetas de Precios: los paquetes que el sistema tiene a la venta, en su orden. Sin ellos (un sistema anterior no
+ * los manda, o no hay ninguno a la venta), las de `content.ts`. La liga sale de la tarjeta de `content.ts` con la misma
+ * clave; un paquete nuevo del panel lleva a la página de reservas.
+ */
+export function planesDeLaWeb(s: Pick<Sistema, 'paquetes'>): PlanWeb[] {
+  if (!s.paquetes || s.paquetes.length === 0) return PLANES_DE_RESPALDO;
+  return s.paquetes.map(deSistema);
+}
+```
+
+```ts
+// src/data/clases.ts
+import type { Clase } from './sistema';
+
+const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+
+/** «a», «a y b», «a, b y c». */
+const unir = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`);
+
+/** «8:00, 9:00 y 10:00 AM»; si pasan del mediodía, cada parte lleva lo suyo: «11:00 AM, 12:00 y 1:30 PM». */
+export function listaDeHoras(horas: string[]): string {
+  const partes: { m: 'AM' | 'PM'; n: string[] }[] = [];
+  for (const h of [...horas].sort()) {
+    const hora = Number(h.slice(0, 2));
+    const m = hora < 12 ? 'AM' : 'PM';
+    const n = `${hora % 12 || 12}:${h.slice(3, 5)}`;
+    const ultima = partes[partes.length - 1];
+    if (ultima && ultima.m === m) ultima.n.push(n);
+    else partes.push({ m, n: [n] });
+  }
+  return partes.map((p) => `${unir(p.n)} ${p.m}`).join(', ');
+}
+
+/** «Lunes», «Lunes y martes», «Lunes a jueves». */
+function tramo(a: number, b: number): string {
+  if (a === b) return DIAS[a];
+  return `${DIAS[a]} ${b === a + 1 ? 'y' : 'a'} ${DIAS[b].toLowerCase()}`;
+}
+
+/**
+ * El horario de clases como lo enseña «Horarios» en Clases: los días seguidos con las mismas horas van en un renglón
+ * («Lunes a jueves» · «Mañana: 8:00, 9:00 y 10:00 AM · Tarde: 6:00, 7:00 y 8:00 PM»). Los días sin clases no salen.
+ */
+export function renglonesDeClases(clases: Clase[]): { dias: string; horas: string }[] {
+  const porDia = DIAS.map((_, d) => {
+    const turnos = clases
+      .filter((c) => c.dia === d && c.horas.length > 0)
+      .sort((a, b) => (a.turno === b.turno ? 0 : a.turno === 'manana' ? -1 : 1));
+    if (turnos.length === 0) return null;
+    return turnos.map((t) => `${t.turno === 'manana' ? 'Mañana' : 'Tarde'}: ${listaDeHoras(t.horas)}`).join(' · ');
+  });
+  const out: { dias: string; horas: string }[] = [];
+  let d = 0;
+  while (d < 7) {
+    const horas = porDia[d];
+    if (horas === null) {
+      d++;
+      continue;
+    }
+    let fin = d;
+    while (fin + 1 < 7 && porDia[fin + 1] === horas) fin++;
+    out.push({ dias: tramo(d, fin), horas });
+    d = fin + 1;
+  }
+  return out;
+}
+```
+
+- [ ] **Paso 9: Las dos secciones.** En `src/components/clases/Precios.astro`, el frontmatter queda:
+
+```astro
+---
+// Precios: las tarjetas de los paquetes a la venta (del sistema; si no los manda, las de content.ts)
+import { bookingTypes } from '../../config/content';
+import { getEstudio } from '../../data/estudio';
+import { type PlanWeb, planesDeLaWeb } from '../../data/precios';
+import { getSistema } from '../../data/sistema';
+import Icon from '../ui/Icon.astro';
+
+const estudio = await getEstudio();
+const planes = planesDeLaWeb(await getSistema());
+```
+
+Después, en ese mismo frontmatter, el resto queda como está con tres cambios:
+
+- **Las tres funciones** (`getSecondaryLine`, `getDetailLabel`, `getPlanUrl`) reciben `plan: PlanWeb` en vez de `typeof pricingPlans[number]`.
+- **En `getPlanUrl`:** `if ('useBookingLink' in plan && plan.useBookingLink)` pasa a `if (plan.useBookingLink)`.
+- **En el cuerpo:** `{pricingPlans.map((plan, index) => (` pasa a `{planes.map((plan, index) => (`.
+
+Nada más cambia: clases de CSS, marcado y textos fijos son los mismos.
+
+En `src/components/clases/NuestraClase.astro`, el frontmatter:
+
+```astro
+---
+import FotoLugar from '../ui/FotoLugar.astro';
+// NuestraClase - Combined class info + schedule section
+import { classInfo, studioFeatures } from '../../config/content';
+import { renglonesDeClases } from '../../data/clases';
+import { diasAbiertos, getEstudio, renglonesAbiertos, turnosConNombre } from '../../data/estudio';
+import { getSistema } from '../../data/sistema';
+import Icon from '../ui/Icon.astro';
+
+const estudio = await getEstudio();
+const dias = diasAbiertos(estudio.horario);
+// «Horarios» dice las horas de clase del sistema; sin ellas (un sistema anterior), el horario de atención, como antes.
+const deClases = renglonesDeClases((await getSistema()).clases ?? []);
+const renglones =
+  deClases.length > 0
+    ? deClases
+    : renglonesAbiertos(estudio.horario).map((r) => ({ dias: r.dias, horas: turnosConNombre(r) }));
+---
+```
+
+y el bloque «Schedule» (mismas clases de CSS):
+
+```astro
+        <!-- Schedule -->
+        {renglones.length > 0 && <div class="mb-8 text-center lg:text-left">
+          <p class="text-sm font-medium text-luma-charcoal mb-2">Horarios</p>
+          {renglones.map((r) => (
+            <div class="not-first:mt-2">
+              <p class="text-charcoal-70 text-base">{r.dias}</p>
+              <p class="text-charcoal-70 text-sm mt-1">{r.horas}</p>
+            </div>
+          ))}
+          <p class="text-xs text-charcoal-70 mt-1">
+            Clases de 50 min. Horarios sujetos a cambios.
+          </p>
+        </div>}
+```
+
+(`dias`, la pastilla, sigue igual más abajo en el archivo.)
+
+- [ ] **Paso 10: Las pruebas del build, contra lo usado.** En `tests/build-output.test.ts`, sumar `import { renglonesDeClases } from '../src/data/clases';`. El caso «Clases e Inicio dicen los días y horas del sistema, no unos fijos» empieza así (lo de `dias` que sigue no cambia):
+
+```ts
+  test('Clases e Inicio dicen los días y horas del sistema, no unos fijos', () => {
+    const clases = readPage('clases/index.html');
+    const seccion = clases.slice(clases.indexOf('id="nuestra-clase"'), clases.indexOf('<footer'));
+    // Con el horario de clases del sistema, «Horarios» dice sus horas; sin él, el horario de atención.
+    const deClases = renglonesDeClases(usado.clases ?? []);
+    const renglones =
+      deClases.length > 0
+        ? deClases
+        : renglonesAbiertos(horario).map((r) => ({ dias: r.dias, horas: turnosConNombre(r) }));
+    for (const r of renglones) {
+      expect(showsText(seccion, r.dias), r.dias).toBe(true);
+      expect(showsText(seccion, r.horas), r.horas).toBe(true);
+    }
+```
+
+En `tests/smoke.test.ts`, sumar `import { planesDeLaWeb } from '../src/data/precios';` y, después de `const usado = readUsado();`, `const planes = planesDeLaWeb(usado);`. Cambian tres casos:
+
+```ts
+  test('Clases page has current pricing', () => {
+    const html = readPage('clases/index.html');
+    for (const p of planes) {
+      expect(html).toContain(`$${p.price.toLocaleString()}`);
+      expect(showsText(html, p.name), p.name).toBe(true);
+    }
+    expect(html).not.toContain('20 Clases');
+  });
+```
+
+En «Acuity deep links», `expectedPackageLinks` y su `test.each` se cambian por un caso que lee las tarjetas. Los otros casos de ese bloque se quedan como están, menos el de la suelta y el de las seis tarjetas:
+
+```ts
+  test('los paquetes con carrito de Acuity llevan a su carrito', () => {
+    const html = readPage('clases/index.html');
+    for (const p of planes.filter((x) => x.packageId)) {
+      expect(html).toContain(`catalog.php?owner=${OWNER}&amp;action=addCart&amp;clear=1&amp;id=${p.packageId}`);
+    }
+  });
+
+  test('Clase Suelta links to Pilates Reformer appointment type', () => {
+    const html = readPage('clases/index.html');
+    if (planes.some((p) => p.kind === 'session' && !p.useBookingLink && !p.packageId))
+      expect(html).toContain(`appointmentType=${REFORMER_ID}`);
+  });
+```
+
+y en «all 6 pricing card booking links open in a new tab», el nombre pasa a `'every pricing card booking link opens in a new tab'` y `expect(cardLinks).toHaveLength(6);` a `expect(cardLinks).toHaveLength(planes.length);`.
+
+En `scripts/probar-otro-sistema.mjs`, dentro de `datos`, después de `fotos: […],`:
+
+```js
+  // Otro horario de clases (sin viernes ni sábado) y otros paquetes: uno nuevo del panel, nombres con & y comillas.
+  clases: [
+    { dia: 0, turno: 'manana', horas: ['07:00', '08:00'], minutos: 55, coach: "Ana O'Neil" },
+    { dia: 2, turno: 'manana', horas: ['07:00', '08:00'], minutos: 55, coach: null },
+    { dia: 2, turno: 'tarde', horas: ['19:30'], minutos: 55, coach: 'Bety' },
+  ],
+  paquetes: [
+    { clave: 'muestra', nombre: 'Clase "muestra"', subtitulo: 'Para conocernos & ver', precioCentavos: 18000, clases: 1, vigenciaDias: 15, recomendado: false, muestra: true },
+    { clave: '12', nombre: '12 clases', subtitulo: '', precioCentavos: 230000, clases: 12, vigenciaDias: 30, recomendado: false, muestra: false },
+    { clave: '9b0f6d2e-4c1a-4f7e-8d3b-5a6c7e8f9a0b', nombre: 'Mes & más', subtitulo: '', precioCentavos: 399900, clases: null, vigenciaDias: 30, recomendado: true, muestra: false },
+  ],
+```
+
+y en el comentario de arriba del archivo, sumar «otro horario de clases y otros paquetes» a la lista de lo distinto.
+
+- [ ] **Paso 11: Correr las pruebas**
+
+Run: `PW exec vitest run tests/precios.test.ts tests/clases.test.ts tests/sistema.test.ts`
+Expected: PASS.
+
+Run: `PW test` (build con la copia, que no trae paquetes ni horario de clases, así que queda lo de hoy; todas las pruebas; y `probar-otro-sistema`, que sí los trae)
+Expected: PASS, y al final «Las pruebas pasan con otros datos del sistema.».
+
+Run: `PW lint; PW exec astro check`
+Expected: sin errores.
+
+- [ ] **Paso 12: Las capturas de después y la comparación** (con el sistema local del paso 3 todavía arriba)
+
+```powershell
+$env:SISTEMA_URL='http://localhost:3107'; PW build
+$env:CAPTURAS='despues'; PW exec playwright test tests/capturas.e2e.ts
+Remove-Item Env:CAPTURAS; Remove-Item Env:SISTEMA_URL
+PW exec node scripts/comparar-capturas.mjs antes despues
+```
+
+(`comparar-capturas.mjs` lee `test-results\capturas` de la carpeta donde corre; con `PW exec` corre en el worktree.)
+
+Solo pueden cambiar `nuestra-clase` (los renglones de «Horarios»), `precios` y `tarjetas` (el renglón de la muestra), y con eso `pagina`. Si cambia de alto cualquier otra parte (`header`, la miga, el inicio de Clases, las preguntas, `footer`), algo más se movió: se busca y se corrige antes de seguir.
+
+Después, con `PW build` sin `SISTEMA_URL`, se deja `dist` como lo arma la copia: así ninguna prueba siguiente usa los datos del sistema local.
+
+- [ ] **Paso 13: Parar y enseñárselo al usuario.** Antes del commit se le enseña:
+
+- **Las capturas:** `antes-*.png` y `despues-*.png` de `C:\Users\OMARCHI\Documents\Developer\luma\.worktrees\w-horario-paquetes\test-results\capturas`, en los cuatro anchos, y lo que dijo `comparar-capturas.mjs`.
+- **Los textos que cambian:**
+  - **«Horarios»:** de «Lunes a Sábado · Mañana: 6:00 – 11:00 AM · Tarde: 5:00 – 10:00 PM» (horario de atención) a «Lunes a jueves · Mañana: 8:00, 9:00 y 10:00 AM · Tarde: 6:00, 7:00 y 8:00 PM», «Viernes · … · Tarde: 6:00 y 7:00 PM» y «Sábado · Mañana: 8:00, 9:00 y 10:00 AM». Son las horas de `seed-data.ts`, las que tiene el sistema.
+  - **La clase muestra:** «Tu primera clase» pasa a «Tu primera clase, una sola vez» (el subtítulo del sistema). Se puede dejar como antes cambiándolo en el panel.
+  - **Los nombres:** «Clase muestra», «Clase suelta» y «8 clases» van en minúsculas. En la tarjeta se ven igual (CSS en mayúsculas); cambia lo que dice el lector de pantalla.
+- **Lo que sigue fijo y no sigue al sistema:**
+  - Las preguntas frecuentes (`faqsHome`, `faqsPricing` de `content.ts`) dicen precios, vigencias y las reglas («6 horas», «10 minutos») escritos a mano.
+  - Mientras se venda por Acuity, un precio cambiado en el panel cambia la web, pero no el carrito de Acuity de 8 y 12 clases.
+  - «Clases de 50 min.» y la pastilla de días salen de `classInfo` y del horario de atención.
+- **Una pregunta:** el endpoint ya manda el nombre de la coach de cada turno, pero la web no lo enseña. ¿Lo quiere?
+
+Se espera su respuesta. Si pide un cambio de texto, se hace y se repite el paso 12.
+
+- [ ] **Paso 14: Commit** (en `web-horario-paquetes`, sin subir)
+
+```powershell
+git -C C:\Users\OMARCHI\Documents\Developer\luma\.worktrees\w-horario-paquetes add src tests scripts
+git -C C:\Users\OMARCHI\Documents\Developer\luma\.worktrees\w-horario-paquetes commit -m "Clases: los precios y el horario de clases salen del sistema (con lo de content.ts si no los manda), con capturas para comparar antes y después"
+git -C C:\Users\OMARCHI\Documents\Developer\luma\.worktrees\w-horario-paquetes log --format=%B -1 | Select-String -Pattern claude
+```
+
+La última línea no debe dar nada. Se detiene el sistema local del paso 3.
+
+---
+
+---
+
+### Tarea 9: Postgres real y cierre
+
+Lo que se encima en Ajustes de venta, con Postgres de verdad (`startRealPostgres` y `overlapTools`, como `tests/pg/panel-alumnas.pg.test.ts`). Son cuatro casos:
+
+- **Dos cambios al mismo paquete con la misma marca:** el candado `luma:paquetes` los forma. El segundo ve la marca nueva y choca (`conflict`) con lo nuevo en `actual`.
+- **Recomendado en dos paquetes a la vez:** los dos guardan, porque cada uno trae su marca, y queda **uno solo** recomendado.
+- **Vender mientras cambia el precio**, en carrera libre, cuatro vueltas que alternan quién sale primero y qué precio vio la pantalla. La venta guarda **el precio que vio**, igual a su total y a lo pagado, o se rechaza con `PRECIO_CAMBIO` sin dejar nada.
+- **Dos cambios de fondo de textos a la vez:**
+  - con la misma marca: uno guarda y el otro choca;
+  - Términos y Privacidad juntos: los dos guardan con la misma versión (el día de Cancún).
+  
+  En los dos casos cada alumna recibe un aviso por documento y versión, sin repetir.
+
+Después el cierre:
+
+- la spec 2A (paquetes, políticas, textos sin aceptar con aviso en la campana, ícono, la web);
+- las dudas para las dueñas en la sección 11;
+- la batería completa y el navegador.
+
+**Files:**
+- Test: `tests/pg/panel-ajustes-venta.pg.test.ts` (nuevo)
+- Modify: `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`:
+  - sección 2: «El reloj» y una subsección nueva, «La web lee el horario y los paquetes»;
+  - sección 3: el renglón de los textos legales que hoy es el 197;
+  - sección 4: Políticas;
+  - sección 5: Paquetes;
+  - sección 6: el renglón del manifiesto, hoy el 537, si la tarea 4 no lo dejó escrito;
+  - sección 7: la tabla de avisos;
+  - sección 11: el bloque «Salieron del panel, parte 1».
+
+- [ ] **Paso 1: Escribir las pruebas con Postgres real**
+
+```ts
+// tests/pg/panel-ajustes-venta.pg.test.ts
+import { randomUUID } from 'node:crypto';
+import { eq, sql } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Tx } from '@/db';
+import { packageSale, packageSalePayment, packageType, setting, student, studentNotification } from '@/db/schema';
+import { CambioMientrasError } from '@/lib/ajustes/marca';
+import type { Equipo } from '@/lib/equipo/acceso';
+import { cambiarPaquete, leerPaquetes, type PaqueteAjuste } from '@/lib/equipo/paquetes';
+import { guardarTexto, leerTextos, type TextoAjuste } from '@/lib/equipo/textos';
+import { PRECIO_CAMBIO, venderPaquete } from '@/lib/equipo/ventas';
+import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY, getLegalTexts } from '@/lib/legal/texts';
+import { at, makeStudent, makeStudio } from '../helpers/booking';
+import { makeEquipo } from '../helpers/equipo';
+import { startRealPostgres } from './helpers';
+import { overlapTools, reason } from './overlap';
+
+/*
+ * Rama 2 de la 2b con Postgres real: lo de Ajustes de venta que se encima. Cada caso dice su `hold`: otra conexión toma
+ * ese candado, las operaciones se forman detrás y, con `inOrder`, pasan en el orden del arreglo. La venta contra el
+ * cambio de precio va en carrera libre (no comparten candado: la venta lo descubre al volver a leer el precio).
+ */
+
+let ctx: Awaited<ReturnType<typeof startRealPostgres>>;
+let gerencia: Equipo;
+let recepcion: Equipo;
+// Miércoles 9 de diciembre de 2026: la versión de un cambio de fondo es ese día de Cancún.
+const NOW = at('2026-12-09', '10:00');
+const HOY = '2026-12-09';
+
+beforeAll(async () => {
+  ctx = await startRealPostgres();
+  await makeStudio(ctx.db); // paquetes muestra, 12, 3 e Ilimitado
+  gerencia = await makeEquipo(ctx.db, 'duena');
+  recepcion = await makeEquipo(ctx.db, 'recepcion');
+});
+afterAll(async () => ctx?.stop());
+
+const { overlap } = overlapTools(() => ctx);
+const motivo = (r: PromiseSettledResult<unknown>) => (reason(r) as Error | null)?.message;
+/** Todo cambio de paquetes toma primero este candado de aviso (`candado` de `paquetes.ts`). */
+const holdPaquetes = (tx: Tx) => tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:paquetes'))`);
+/** `guardarTexto` lee la fila de los textos con `for update`. */
+const holdTextos = (tx: Tx) => tx.select({ key: setting.key }).from(setting).where(eq(setting.key, LEGAL_TEXTS_KEY)).for('update');
+const efectivo = (cents: number) => ({ cortesia: false as const, precioVisto: cents, pagos: [{ method: 'efectivo' as const, amountCents: cents }] });
+
+async function paquete(nombre: string): Promise<PaqueteAjuste> {
+  return (await leerPaquetes(ctx.db, gerencia, NOW)).paquetes.find((p) => p.nombre === nombre)!;
+}
+/** Lo que manda la hoja al guardar: todo lo del paquete, con su marca, y lo que cambia. */
+const cambio = (p: PaqueteAjuste, over: { precioCents?: number; recomendado?: boolean }) => ({
+  id: p.id, marca: p.marca, nombre: p.nombre, subtitulo: p.subtitulo, precioCents: p.precioCents, clases: p.clases, vigenciaDias: p.vigenciaDias, recomendado: p.recomendado, ...over,
+});
+
+describe('paquetes', () => {
+  it('dos cambios al mismo paquete con la misma marca: uno guarda y el otro choca, con lo nuevo', async () => {
+    const p = await paquete('3 clases');
+    const r = await overlap(
+      holdPaquetes,
+      [
+        () => cambiarPaquete(ctx.newDb(), gerencia, cambio(p, { precioCents: 65000 }), NOW),
+        () => cambiarPaquete(ctx.newDb(), gerencia, cambio(p, { precioCents: 70000 }), NOW),
+      ],
+      { inOrder: true },
+    );
+    expect(r.map((x) => x.status)).toEqual(['fulfilled', 'rejected']);
+    expect(reason(r[1])).toBeInstanceOf(CambioMientrasError);
+    expect(reason(r[1])).toMatchObject({ code: 'conflict' });
+    expect(((reason(r[1]) as CambioMientrasError).actual as PaqueteAjuste).precioCents).toBe(65000);
+    expect((await paquete('3 clases')).precioCents).toBe(65000);
+  });
+
+  it('marcar recomendado en dos paquetes a la vez: los dos guardan y queda uno solo', async () => {
+    const tres = await paquete('3 clases');
+    const ilimitado = await paquete('Ilimitado');
+    const r = await overlap(holdPaquetes, [
+      () => cambiarPaquete(ctx.newDb(), gerencia, cambio(tres, { recomendado: true }), NOW),
+      () => cambiarPaquete(ctx.newDb(), gerencia, cambio(ilimitado, { recomendado: true }), NOW),
+    ]);
+    expect(r.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled']);
+    const recomendados = await ctx.db.select({ key: packageType.key }).from(packageType).where(eq(packageType.recommended, true));
+    expect(recomendados).toHaveLength(1);
+    expect(['3', 'ilimitado']).toContain(recomendados[0].key);
+  });
+
+  it('vender mientras cambia el precio: la venta guarda el precio que vio, igual a su total y a lo pagado, o no guarda nada', async () => {
+    for (let i = 0; i < 4; i++) {
+      const p = await paquete('3 clases');
+      const viejo = p.precioCents;
+      const nuevo = viejo + 5000;
+      // Dos vueltas con la pantalla en el precio de antes y dos con la que ya enseñaba el nuevo.
+      const enPantalla = i < 2 ? viejo : nuevo;
+      const studentId = await makeStudent(ctx.db, `Carrera ${i}`);
+      const ventaId = randomUUID();
+      const vender = () => venderPaquete(ctx.newDb(), recepcion, { studentId, ventaId, typeKey: '3', pago: efectivo(enPantalla) }, NOW);
+      const cambiar = () => cambiarPaquete(ctx.newDb(), gerencia, cambio(p, { precioCents: nuevo }), NOW);
+      const ops: (() => Promise<unknown>)[] = i % 2 === 0 ? [vender, cambiar] : [cambiar, vender];
+      const r = await Promise.allSettled(ops.map((op) => op()));
+      const venta = r[ops.indexOf(vender)];
+      expect(r[ops.indexOf(cambiar)].status).toBe('fulfilled');
+
+      const filas = await ctx.db.select().from(packageSale).where(eq(packageSale.id, ventaId));
+      const pagos = await ctx.db.select().from(packageSalePayment).where(eq(packageSalePayment.saleId, ventaId));
+      if (venta.status === 'fulfilled') {
+        expect(filas).toHaveLength(1);
+        expect(filas[0]).toMatchObject({ totalCents: enPantalla, listPriceCents: enPantalla, cortesia: false });
+        expect([viejo, nuevo]).toContain(filas[0].totalCents);
+        expect(pagos.reduce((s, x) => s + x.amountCents, 0)).toBe(enPantalla);
+      } else {
+        expect(motivo(venta)).toBe(PRECIO_CAMBIO);
+        expect(filas).toHaveLength(0);
+        expect(pagos).toHaveLength(0);
+      }
+    }
+  });
+});
+
+describe('textos legales', () => {
+  type ConSecciones = Extract<TextoAjuste, { documento: 'terminos' | 'privacidad' }>;
+  const documento = async (d: 'terminos' | 'privacidad') =>
+    (await leerTextos(ctx.db, gerencia)).documentos.find((x): x is ConSecciones => x.documento === d)!;
+  const fondo = (t: ConSecciones, intro: string) => () =>
+    guardarTexto(ctx.newDb(), gerencia, { documento: t.documento, tipo: 'fondo', marca: t.marca, contenido: { intro, secciones: t.secciones } }, NOW);
+  let alumnas: string[];
+
+  beforeAll(async () => {
+    await ctx.db.insert(setting).values({ key: LEGAL_TEXTS_KEY, value: DEFAULT_LEGAL_TEXTS }).onConflictDoNothing({ target: setting.key });
+    alumnas = [await makeStudent(ctx.db, 'Términos uno'), await makeStudent(ctx.db, 'Términos dos')];
+    for (const id of alumnas) await ctx.db.update(student).set({ termsAcceptedAt: NOW }).where(eq(student.id, id));
+  });
+  const avisosDe = async (id: string) =>
+    (await ctx.db.select({ key: studentNotification.dedupeKey }).from(studentNotification).where(eq(studentNotification.studentId, id)))
+      .map((n) => n.key)
+      .filter((k) => k?.startsWith('textos:'))
+      .sort();
+
+  it('dos cambios de fondo al mismo documento con la misma marca: uno guarda (versión nueva) y el otro choca', async () => {
+    const antes = (await getLegalTexts(ctx.db)).version;
+    const t = await documento('terminos');
+    const r = await overlap(holdTextos, [fondo(t, `${t.intro} Primera.`), fondo(t, `${t.intro} Segunda.`)], { inOrder: true });
+    expect(r.map((x) => x.status)).toEqual(['fulfilled', 'rejected']);
+    expect(reason(r[1])).toBeInstanceOf(CambioMientrasError);
+    const despues = await getLegalTexts(ctx.db);
+    expect(despues.version).toBe(HOY);
+    expect(despues.version).not.toBe(antes);
+    expect(despues.terminos.intro).toBe(`${t.intro} Primera.`);
+    for (const id of alumnas) expect(await avisosDe(id)).toEqual([`textos:terminos:${HOY}`]);
+  });
+
+  it('Términos y Privacidad de fondo a la vez: las dos guardan con la misma versión y cada alumna tiene un aviso por documento, sin repetir', async () => {
+    const terminos = await documento('terminos');
+    const privacidad = await documento('privacidad');
+    const r = await overlap(holdTextos, [fondo(terminos, `${terminos.intro} Otra vez.`), fondo(privacidad, `${privacidad.intro} Nueva.`)]);
+    expect(r.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled']);
+    expect((await getLegalTexts(ctx.db)).version).toBe(HOY);
+    for (const id of alumnas) expect(await avisosDe(id)).toEqual([`textos:privacidad:${HOY}`, `textos:terminos:${HOY}`]);
+  });
+});
+```
+
+Notas de la prueba:
+
+- **La venta y el cambio de precio no comparten candado.** Por eso no hay `hold` y van en carrera libre. El caso en que el cambio cae justo entre la revisión del precio y el candado de la alumna ya lo cubre `panel-alumnas.pg.test.ts` (casos 9 y 10, con `conCambioEnMedio`). Aquí el cambio pasa por `cambiarPaquete` del panel, no por un `update` suelto.
+- **`termsAcceptedAt`:** el aviso de Términos y Privacidad les llega a las alumnas activas que lo tienen (`avisarEnLaCampana`, tarea 3).
+
+- [ ] **Paso 2: Correrlas**
+
+Run: `P test:pg tests/pg/panel-ajustes-venta.pg.test.ts`
+Expected: PASS. Estas pruebas no esperan fallar: prueban lo que ya hacen las tareas 1 y 3. Si alguna falla, es un error de esas tareas, y se corrige allá (con su prueba en PGlite) antes de seguir.
+
+- [ ] **Paso 3: La spec 2A** (`docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`)
+
+1. **Sección 2, «El reloj»:** al final de su lista numerada, un paso más (con el número que siga):
+
+```markdown
+N. **La web** (servidor de ajustes, 2026-12-07): el día en que empieza un cambio del horario guardado antes, pide reconstruir la web; y cada 5 minutos vuelve a pedir una reconstrucción que no salió al guardar (GitHub falló o había una publicación en curso).
+```
+
+2. **Sección 2, al final** (antes de «## 3. Datos»), una subsección nueva:
+
+```markdown
+### La web lee el horario y los paquetes (2026-12-07)
+
+`/api/public/site` trae, además de lo publicado, `clases` (el horario de siempre vigente hoy, por día y turno: horas, duración y la coach si su ficha sale en la página) y `paquetes` (los que se venden, en el orden de Ajustes). Esos dos se leen **al momento**, fuera de la foto de la publicación: salen en la web al guardarlos, sin «Publicar»; lo demás sigue esperando a «Publicar». Al guardar un paquete o un turno del horario se pide a GitHub reconstruir la web con la publicación vigente (sin crear otra); si falla, lo guardado se queda y el reloj lo vuelve a pedir. Con una publicación en curso no se pide (le quitaría su turno en GitHub): queda pendiente. La web (rama `web-horario-paquetes`) pinta Precios y «Horarios» con eso; si el sistema no los manda, usa lo suyo (`content.ts` y el horario de atención). `SITE_FORMAT` sigue en 1: la web ignora los campos que no conoce.
+```
+
+3. **Sección 3, el renglón que hoy es el 197** («Cuando cambia el texto de Términos…») queda:
+
+```markdown
+- Cuando cambia el texto de Términos, de Privacidad o del permiso de salud, **no se le vuelve a pedir** a quien ya lo aceptó: conserva la versión que aceptó (decidido por el usuario el 2026-12-01). Desde el panel (Ajustes › Textos, 2026-12-07) Gerencia elige «Solo corregí algo» (cambia el texto y su fecha, no la versión, sin aviso) o «Es un cambio de fondo» (sube la versión al día de hoy: Términos y Privacidad comparten la suya, el permiso de salud tiene la propia). Con un cambio de fondo, a cada alumna que ya lo había aceptado le llega «textos_cambiaron» **solo en la campana**, sin correo ni push, con liga al texto, una vez por documento y versión. **No tiene que aceptar nada** (regla 9 de la spec del panel). Si después guarda Tu salud, el permiso queda con la versión vigente.
+```
+
+4. **Sección 4, al final** (antes de «## 5. Pantallas»):
+
+```markdown
+**Cambiar las reglas desde el panel (2026-12-07).** Todas las de `reglasReservas` menos `abreDias` (vive en «El horario de siempre») se cambian en Ajustes › Políticas, por grupos, cada una con su marca (si otra persona la cambió mientras se veía: «Alguien cambió esto mientras lo veías.»). Un número se guarda; un interruptor cambia al instante con «Deshacer». Si la regla sale en un texto legal («hasta 6 horas antes»), la respuesta dice en qué documento y sección, y la hoja avisa con un botón: el texto no cambia solo.
+```
+
+5. **Sección 5, al final de «### Paquetes»** (antes de «### Avisos y cuenta»):
+
+```markdown
+**Desde el panel (Ajustes › Paquetes, 2026-12-07).** Gerencia crea, cambia (nombre, renglón de apoyo, precio de $1 a $99,999 en pesos enteros, clases, vigencia, recomendado, lugar en la lista) y deja de vender o vuelve a vender; nada se borra. Un paquete a $0 no existe: se da como cortesía. Uno solo es el recomendado. La clase muestra es fija: se cambia su precio, nombre, vigencia y si se vende, no cuál es (la «una vez por alumna» se revisa por tipo). Lo ya comprado no cambia; quien estaba cobrando con el precio de antes recibe «El precio de ese paquete cambió». Lo que deja de venderse sale de Paquetes, de recepción y de la web. Recepción los ve sin cambiarlos.
+```
+
+6. **Sección 6, el renglón del manifiesto** (hoy el 537). Si la tarea 4 ya lo cambió con lo que comprobó en la documentación, se deja. Si no, queda así, con lo que la tarea 4 haya comprobado sobre quien ya la instaló:
+
+```markdown
+- Manifiesto con el ícono que elige Gerencia en Ajustes › Ícono (2026-12-07): la Ü sobre tierra (el de hoy), marfil, arena o carbón. Los PNG de las cuatro los hace `scripts/hacer-iconos.ts`; el manifiesto y el ícono de los avisos leen el elegido. **Quien ya la instaló:** en iPhone el ícono de la pantalla de inicio no cambia hasta que la vuelva a agregar; en Android, Chrome lo cambia solo con el tiempo (puede tardar días). El service worker es mínimo: recibe los avisos y enseña una pantalla de «sin conexión». No guarda el horario.
+```
+
+7. **Sección 7, la tabla de avisos:** un renglón después de «| Lograste una meta | no | no (solo campana) | ninguno |»:
+
+```markdown
+| Cambiaron los textos legales (cambio de fondo) | no | no (solo campana) | ninguno |
+```
+
+8. **Sección 11, el bloque «Salieron del panel, parte 1».** Lo abre la tarea 17 de la rama 1, justo antes de «## 12. Lecturas de esta spec». Si no está, se abre ahí con ese título y la misma nota de los bloques anteriores: lo dibujado o decidido va entre paréntesis y se cambia si las dueñas dicen otra cosa. Se suman:
+
+```markdown
+- **Preguntas frecuentes de la web:** dicen precios, vigencias y reglas («6 horas», «10 minutos») escritos a mano; no siguen a Ajustes. ¿Se pasan al sistema? (hoy: fijas en la web).
+- **Acuity y los precios:** mientras se venda por Acuity, un precio cambiado en el panel cambia la web y la app, pero no el carrito de Acuity de 8 y 12 clases. ¿Quién lo cambia allá? (hasta el 3, que cobra en la app).
+- **Si dejan de vender todos los paquetes:** la web enseña los de antes (los de su código). ¿O prefieren que Precios no salga? (hoy: los de antes).
+- **La coach de cada turno en la web:** el sistema ya la manda; ¿la web la enseña junto a las horas? (hoy: no).
+- **La clase muestra:** en el panel se cambia su precio, nombre, vigencia y si se vende, pero no cuál paquete es la muestra (decidido en el plan, 2026-12-07).
+- **Cambio de fondo en los textos:** ¿avisar también por correo? (decidido por el usuario el 2026-12-07: solo en la campana; no tienen que aceptar nada).
+- **El ícono para quien ya instaló la app:** en iPhone no cambia hasta que la vuelva a agregar. ¿Se le avisa de alguna forma? (hoy: no).
+```
+
+- [ ] **Paso 4: La batería completa**
+
+```bash
+P test
+P test:pg
+P exec tsc --noEmit; P lint
+P build
+```
+
+y en PowerShell: `$env:E2E_PORT='3107'; P test:e2e`
+
+Expected: todo en verde. Si el navegador falla por la hora o el día, se revisa con `P test:e2e:hora` (memoria «Pruebas a otra hora») antes de tocar código.
+
+- [ ] **Paso 5: Commit**
+
+```bash
+git add tests/pg/panel-ajustes-venta.pg.test.ts docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md
+git commit -m "Panel: lo de Ajustes de venta que se encima, con Postgres real; la spec 2A con paquetes, políticas, textos, ícono y la web, y las dudas para las dueñas"
+git log --format=%B reservas-2..HEAD | grep -ci claude
+```
+
+La última línea da 0. No se une ni se sube sin el OK del usuario. La rama de la web (`web-horario-paquetes`, tarea 8) se queda en su worktree, también sin subir.
+
+---
+
+---
+
