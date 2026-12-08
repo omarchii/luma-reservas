@@ -770,9 +770,10 @@ describe('dos paquetes que corren a la vez', () => {
     // Y de verdad: hoy no reserva; el 29, sí.
     expect((await loadClase(db, await clase('2026-11-25', '19:00'), sofia, EL25))?.credit).toMatchObject({ kind: 'sin', reason: 'pausa' });
     expect((await reservar('2026-11-29', EL25)).packageId).toBe(a);
-    // Si solo uno sigue en pausa (el otro la quitó), ya no.
+    // Si solo uno sigue en pausa (la del otro terminó), el número ya no se apaga, pero el renglón del estado dice la suya
+    // y nombra cuál (E5, decidido por el usuario el 2026-12-08).
     const sinPausa = await pantallas(at('2026-11-29', '10:00'));
-    expect(sinPausa.boleto).toMatchObject({ titulo: 'clases te quedan', apagado: false, estado: null });
+    expect(sinPausa.boleto).toMatchObject({ titulo: 'clases te quedan', apagado: false, estado: { texto: 'En pausa · sigue el 1 dic', detalle: '12 clases', href: '/mis-clases' } });
   });
 });
 

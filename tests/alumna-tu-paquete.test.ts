@@ -142,8 +142,48 @@ describe('tu paquete en el boleto', () => {
     expect(v).toMatchObject({ big: 19, titulo: 'clases, en pausa', sub: 'en 2 paquetes', apagado: true, resumen: 'En pausa · sigue el 3 dic' });
     expect(v.estado).toEqual({ texto: 'En pausa · sigue el 3 dic', detalle: null, href: '/mis-clases' });
     expect(v.renglones).toHaveLength(2);
-    // Solo uno en pausa: hoy reserva con el otro, nada de pausa.
-    expect(vista([a, pkg({ id: 'p2', classes: 12, balance: 12, startsOn: '2026-11-20', expiresOn: '2027-01-11' })])).toMatchObject({ titulo: 'clases te quedan', apagado: false, estado: null });
+  });
+
+  describe('dos a la vez, uno con su pausa o su solicitud: el renglón del estado lo dice como con uno y nombra cuál (E5, J3)', () => {
+    const doce = pkg({ id: 'p2', classes: 12, balance: 12, startsOn: '2026-11-20', expiresOn: '2027-01-11' });
+    const nombres: [string, string][] = [
+      ['p1', 'Paquete 8 clases'],
+      ['p2', 'Paquete 12 clases'],
+    ];
+
+    it('uno en pausa hoy: «En pausa · sigue el…» de ese, y su nombre en el segundo renglón; hoy reserva con el otro', () => {
+      const v = vista([enPausa('2026-11-28', '2026-12-04'), doce], [], nombres);
+      expect(v).toMatchObject({ big: 19, titulo: 'clases te quedan', sub: 'en 2 paquetes', apagado: false });
+      expect(v.estado).toEqual({ texto: 'En pausa · sigue el 5 dic', detalle: 'Paquete 8 clases', href: '/mis-clases' });
+    });
+
+    it('uno con su solicitud en revisión: «En revisión» y su nombre', () => {
+      const v = vista([pkg({}), doce], [['p2', revision('2026-12-08', '2026-12-15')]], nombres);
+      expect(v).toMatchObject({ titulo: 'clases te quedan', apagado: false });
+      expect(v.estado).toEqual({ texto: 'En revisión', detalle: 'Paquete 12 clases', href: '/mis-clases' });
+    });
+
+    it('uno con su pausa aceptada por empezar: el nombre se une al renglón de las fechas', () => {
+      const v = vista([enPausa('2026-12-08', '2026-12-15'), doce], [], nombres);
+      expect(v.estado).toEqual({ texto: 'Pausa aceptada', detalle: 'Paquete 8 clases · Del 8 al 15 de diciembre. Esos días no corren y no podrás reservar.', href: '/mis-clases' });
+    });
+
+    it('el único que ya corre, en pausa, y el otro empieza después: su fecha y su nombre; el número apagado como siempre', () => {
+      const luego = pkg({ id: 'p2', classes: 12, balance: 12, startsOn: '2026-12-10', expiresOn: '2027-01-11' });
+      const v = vista([enPausa('2026-11-28', '2026-12-04'), luego], [], nombres);
+      expect(v).toMatchObject({ titulo: 'clases, en pausa', apagado: true });
+      expect(v.estado).toEqual({ texto: 'En pausa · sigue el 5 dic', detalle: 'Paquete 8 clases', href: '/mis-clases' });
+    });
+
+    it('sin nombre a la mano: el estado igual, sin el segundo renglón (o solo las fechas)', () => {
+      expect(vista([pkg({}), doce], [['p2', revision('2026-12-08', '2026-12-15')]]).estado).toEqual({ texto: 'En revisión', detalle: null, href: '/mis-clases' });
+      expect(vista([enPausa('2026-12-08', '2026-12-15'), doce]).estado?.detalle).toBe('Del 8 al 15 de diciembre. Esos días no corren y no podrás reservar.');
+    });
+
+    it('«No se pudo» y «ya la usó» no cambian el boleto', () => {
+      const no: Pausa = { estado: 'no', requestId: 'r', from: '2026-12-08', to: '2026-12-15', nota: null };
+      expect(vista([pkg({}), doce], [['p2', no]], nombres).estado).toBeNull();
+    });
   });
 
   it('el de la fila que ya empezó (el de adelante se acabó) es el que usa', () => {
@@ -289,6 +329,17 @@ describe('tu paquete, desde la base', () => {
     expect(aceptada).toMatchObject({ titulo: 'clases te quedan', sub: 'de 12 · vence 7 ene', estado: { texto: 'Pausa aceptada', detalle: 'Del 8 al 15 de diciembre. Esos días no corren y no podrás reservar.' } });
     expect((await loadTuPaquete(db, sofia, at('2026-12-10', '09:00'))).vista).toMatchObject({ titulo: 'clases, en pausa', apagado: true, estado: { texto: 'En pausa · sigue el 16 dic' } });
     expect((await loadTuPaquete(db, sofia, at('2026-12-16', '09:00'))).vista).toMatchObject({ titulo: 'clases te quedan', estado: null });
+  });
+
+  it('dos a la vez y una solicitud en uno: el boleto dice «En revisión» y el nombre de ese paquete (E5)', async () => {
+    await makeStudio(db);
+    const sofia = await makeStudent(db);
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '3' }, at(HOY, '09:00'));
+    const doce = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12', startsOn: '2026-11-25' }, at(HOY, '09:00'));
+    await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId: doce, fromDate: '2026-12-08', toDate: '2026-12-15', reason: 'viaje' }, at(HOY, '09:30'));
+    const { t, vista: v } = await loadTuPaquete(db, sofia, at(HOY, '10:00'));
+    expect(t.kind).toBe('varios');
+    expect(v.estado).toEqual({ texto: 'En revisión', detalle: '12 clases', href: '/mis-clases' });
   });
 
   it('un segundo paquete espera en fila: el boleto enseña el primero y «Después: …»', async () => {
