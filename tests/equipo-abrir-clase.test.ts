@@ -197,6 +197,27 @@ describe('abrir una clase', () => {
     await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '08:00', coachId: studio.coachId }, NOW)).resolves.toMatchObject({ classId: expect.any(String) });
   });
 
+  it('con una duración más larga que la del cuadro, si solo choca por esa duración, no dice «Alguien acaba de abrir…» (revisión de la 6b)', async () => {
+    const mary = await otraCoach('Mary Tere');
+    // A las 7:00 PM ya hay una: con 50 minutos (la del cuadro) las 6:00 PM están libres; con 90, se encima.
+    await makeClass(db, studio, VIERNES, '19:00');
+    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '18:00', coachId: mary, durationMinutes: 90 }, NOW)).rejects.toMatchObject({
+      message: 'A esa hora ya hay otra clase.',
+      field: 'durationMinutes',
+    });
+    // Con la del cuadro también chocaría: entonces sí, alguien la abrió mientras se veía el cuadro.
+    await makeClass(db, studio, VIERNES, '16:30');
+    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '17:00', coachId: mary, durationMinutes: 90 }, NOW)).rejects.toMatchObject({
+      message: 'Alguien acaba de abrir una clase a las 5:00 PM. Elige otra hora.',
+      field: 'time',
+    });
+    // Más corta, no cambia: lo que choca ya estaba ahí.
+    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '19:00', coachId: mary, durationMinutes: 30 }, NOW)).rejects.toThrow(
+      'Alguien acaba de abrir una clase a las 7:00 PM. Elige otra hora.',
+    );
+    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '18:00', coachId: mary, durationMinutes: 60 }, NOW)).resolves.toMatchObject({ classId: expect.any(String) });
+  });
+
   it('si no se puede escribir la bitácora, no se abre', async () => {
     // `not valid`: la restricción no revisa los renglones que ya hubiera (como en `tests/equipo-reservas.test.ts`).
     await db.execute(sql`alter table audit_log add constraint sin_bitacora check (false) not valid`);

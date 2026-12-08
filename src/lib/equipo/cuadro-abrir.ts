@@ -34,10 +34,13 @@ export type CuadroAbrir = {
   fecha: string;
   /** Las 16 horas en punto, en orden. */
   horas: HoraParaAbrir[];
-  /** Quién da la mañana y la tarde ese día (el sol y la luna): la coach de la primera clase en pie del turno; `null`, nadie. */
+  /**
+   * Quién da la mañana y la tarde ese día (el sol y la luna): la coach de la primera clase en pie del turno, si sigue entre
+   * `coaches`; `null`, nadie.
+   */
   manana: string | null;
   tarde: string | null;
-  /** Quienes pueden darla: las instructoras que siguen en el equipo, en su orden, con su foto. */
+  /** Quienes pueden darla: las instructoras que siguen en el equipo, en su orden (y por nombre si empatan), con su foto. */
   coaches: CoachView[];
   /** Con cuántos lugares se abre: los reformers en uso («Se abre con 5 lugares…»). */
   cupo: number;
@@ -70,13 +73,17 @@ export async function cuadroAbrirClase(db: DbOrTx, e: Equipo, fecha: string, now
     deSiempre: deSiempre.has(time),
     libre: !chocaEnElDia(enPie, fecha, time, duracion) && !reservaCerrada(studioInstant(fecha, time), now, rules),
   }));
-  const daElTurno = (t: Turno) => enPie.find((c) => turnoDe(studioTime(c.startsAt)) === t)?.coachId ?? null;
   const ids = await db
     .select({ id: teamMember.id })
     .from(teamMember)
     .where(and(eq(teamMember.kind, 'instructora'), isNull(teamMember.removedAt)))
-    .orderBy(asc(teamMember.sortOrder));
+    .orderBy(asc(teamMember.sortOrder), asc(teamMember.name), asc(teamMember.id));
   const coaches = await coachViews(db, ids.map((c) => c.id), opts.storage);
+  // Una coach dada de baja o que ya no es instructora no se ofrece: la pantalla no la preselecciona (revisión de la 6b).
+  const daElTurno = (t: Turno) => {
+    const id = enPie.find((c) => turnoDe(studioTime(c.startsAt)) === t)?.coachId;
+    return id !== undefined && coaches.some((c) => c.id === id) ? id : null;
+  };
   const [{ n }] = await db.select({ n: count() }).from(reformer).where(eq(reformer.inUse, true));
   const loVen = veLaAlumna(fecha, today, rules, await diasAbiertos(db, today));
   return { fecha, horas, manana: daElTurno('manana'), tarde: daElTurno('tarde'), coaches, cupo: n, loVen, durationMinutes: duracion };

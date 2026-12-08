@@ -76,7 +76,7 @@ describe('el cuadro «Abrir una clase» de un día (bloque 6, abrir6)', () => {
     expect(libres(c)).toContain('07:00');
     expect(tachadas(c)).toContain('19:00');
     await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '07:00', coachId: studio.coachId }, NOW)).resolves.toMatchObject({ classId: expect.any(String) });
-    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '19:00', coachId: studio.coachId }, NOW)).rejects.toThrow();
+    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '19:00', coachId: studio.coachId }, NOW)).rejects.toThrow('Gaby ya da otra clase a esa hora.');
     expect(tachadas(await leer(VIERNES))).toContain('07:00');
   });
 
@@ -94,6 +94,30 @@ describe('el cuadro «Abrir una clase» de un día (bloque 6, abrir6)', () => {
     expect((await leer(VIERNES)).tarde).toBeNull();
   });
 
+  it('el corte de las 2:00 PM: una clase a la 1:00 PM es de la mañana y una a las 2:00 PM, de la tarde', async () => {
+    const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
+    await db.insert(classSession).values({ localDate: VIERNES, startsAt: at(VIERNES, '13:00'), durationMinutes: 50, coachId: ross.id });
+    await makeClass(db, studio, VIERNES, '14:00');
+    expect(await leer(VIERNES)).toMatchObject({ manana: ross.id, tarde: studio.coachId });
+  });
+
+  it('quien da el turno ya no está entre las coaches (dada de baja o ya no es instructora): nadie, para no preseleccionarla', async () => {
+    const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
+    const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 3 }).returning({ id: teamMember.id });
+    await db.insert(classSession).values({ localDate: VIERNES, startsAt: at(VIERNES, '08:00'), durationMinutes: 50, coachId: ross.id });
+    await db.insert(classSession).values({ localDate: VIERNES, startsAt: at(VIERNES, '18:00'), durationMinutes: 50, coachId: mary.id });
+    await db.update(teamMember).set({ removedAt: NOW }).where(eq(teamMember.id, ross.id));
+    await db.update(teamMember).set({ kind: 'fundadora' }).where(eq(teamMember.id, mary.id));
+    const c = await leer(VIERNES);
+    expect(c.coaches.map((x) => x.id)).toEqual([studio.coachId]);
+    expect(c).toMatchObject({ manana: null, tarde: null });
+  });
+
+  it('las coaches con el mismo orden salen siempre igual: por nombre', async () => {
+    for (const name of ['Zoe', 'Ana', 'Mia']) await db.insert(teamMember).values({ name, role: 'Instructora', kind: 'instructora', sortOrder: 2 });
+    expect((await leer(VIERNES)).coaches.map((x) => x.name)).toEqual(['Gaby', 'Ana', 'Mia', 'Zoe']);
+  });
+
   it('el domingo sin horario de siempre: «De siempre» son las de toda la semana; el cupo, los reformers en uso', async () => {
     await db.update(reformer).set({ inUse: false }).where(eq(reformer.number, 5));
     const c = await leer('2026-11-29');
@@ -105,6 +129,12 @@ describe('el cuadro «Abrir una clase» de un día (bloque 6, abrir6)', () => {
   it('hoy, tachadas también las que ya no se pueden reservar (antes de ahora + cierraMinutos)', async () => {
     await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 60 } });
     expect(libres(await leer('2026-11-25', at('2026-11-25', '17:30')))).toEqual(['19:00', '20:00', '21:00']);
+  });
+
+  it('«hoy» es el día de Cancún: a las 19:30 del miércoles (ya jueves en UTC) el miércoles aún se abre, desde las 8:00 PM', async () => {
+    const noche = at('2026-11-25', '19:30'); // 00:30 UTC del 26
+    expect(libres(await leer('2026-11-25', noche))).toEqual(['20:00', '21:00']);
+    expect(libres(await leer('2026-11-26', noche))).toEqual(HORAS_PARA_ABRIR);
   });
 
   it('si las alumnas ya ven ese día: un día que aún no ven dice que no; abierto antes, que sí', async () => {
