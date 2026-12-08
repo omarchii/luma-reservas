@@ -507,8 +507,9 @@ async function main() {
       // también mira Mis clases y un `?paquete=` que no es suyo) y `-vence` (vence en 2 o 3 días, nunca el último del mes:
       // el día siguiente se ve en el calendario de computadora y al tocarlo sale el aviso del vencimiento). `tuclase-ocupa-<ancho>`
       // toma un lugar en la última clase a tiempo de `misclases-<ancho>`: su prueba pide ese lugar en «Tu clase» (le ganan el lugar).
-      // `congela-dos` (los dos anchos, solo mira): dos paquetes que corren a la vez (el de 12 dado con fecha fija, hace 5 días:
-      // vence primero y va arriba); el «Congelar» de cada tarjeta de Mis clases abre el suyo.
+      // `congela-dos` (los dos anchos): dos paquetes que corren a la vez (el de 12 dado con fecha fija, hace 5 días: vence
+      // primero y va arriba); el «Congelar» de cada tarjeta de Mis clases abre el suyo. La prueba de E5 (paquetes.alumna.ts)
+      // pide una solicitud para el de 8 y la retira al terminar: la cuenta queda como empezó.
       {
         const { liftFreeze, requestFreeze, resolveFreeze } = await import('../src/lib/booking/freeze');
         const { diaLargo } = await import('../src/lib/alumna/calendario-pausa');

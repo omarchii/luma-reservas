@@ -113,9 +113,10 @@ test.describe('Paquetes, con dos que corren a la vez y una solicitud en uno', ()
     await page.getByRole('radio', { name: 'Viaje' }).check({ force: true });
     await dia(page, d.desde).click();
     await dia(page, d.hasta).click();
-    await page.getByRole('button', { name: 'Enviar solicitud' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Solicitud enviada.' })).toBeVisible();
+    // El `try` abre antes de mandarla: si algo falla después del clic, el `finally` la retira igual.
     try {
+      await page.getByRole('button', { name: 'Enviar solicitud' }).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Solicitud enviada.' })).toBeVisible();
       await visit(page, '/paquetes');
       const tu = tuPaquete(page);
       await expect(tu.getByText(/^en 2 paquetes$/)).toBeVisible();
@@ -125,10 +126,14 @@ test.describe('Paquetes, con dos que corren a la vez y una solicitud en uno', ()
       await expect(estado.locator('span span')).toHaveText('Paquete 8 clases');
       await revisarAccesibilidad(page);
     } finally {
-      // La cuenta queda como estaba.
+      // La cuenta queda como estaba: si la solicitud llegó a guardarse, se retira.
       await visit(page, href!);
-      await page.getByRole('button', { name: 'Retirar solicitud' }).click();
-      await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const retirar = page.getByRole('button', { name: 'Retirar solicitud' });
+      if (await retirar.isVisible()) {
+        await retirar.click();
+        await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
+      }
     }
   });
 });
