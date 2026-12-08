@@ -93,7 +93,7 @@ describe('pnpm reservas:cargar', () => {
     }
   });
 
-  it('con el horario cargado, el reloj crea las clases de 14 días', async () => {
+  it('con el horario cargado, el reloj crea las clases de hoy a hoy + abreDias + 7 (14 días)', async () => {
     await seedBooking(db);
     // Lunes 23 de noviembre, 10:00 AM: de hoy quedan las 3 de la tarde; el resto de la semana (martes a jueves 6,
     // viernes 5, sábado 3), una semana entera (32) y el lunes 7 completo (6).

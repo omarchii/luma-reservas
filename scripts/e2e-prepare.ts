@@ -75,7 +75,7 @@ async function main() {
       { id: randomUUID(), name: 'Carla', lastName: 'Rivas', email: 'carla@prueba.mx', ...datos },
     ]);
 
-    // El 2c: el horario real con sus clases (de hoy a 14 días), un paquete para Sofía y las alumnas de las pruebas de reservar.
+    // El 2c: el horario real con sus clases (de hoy a hoy + abreDias + 7, el horizonte del reloj), un paquete para Sofía y las alumnas de las pruebas de reservar.
     const { seedBooking } = await import('../src/lib/booking/seed');
     const { generateSessions } = await import('../src/lib/booking/clock');
     const { grantPackage } = await import('../src/lib/booking/packages');

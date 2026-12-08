@@ -58,7 +58,7 @@ describe('crear las clases desde el horario semanal', () => {
     ]);
   });
 
-  it('crea las de hoy a 14 días, sin las horas que ya pasaron ni las apagadas', async () => {
+  it('crea las de hoy a hoy + abreDias + 7 (14 días con la regla de arranque), sin las horas que ya pasaron ni las apagadas', async () => {
     expect(await generateSessions(db, NOW)).toBe(4);
     const rows = await db.select().from(classSession).orderBy(classSession.startsAt);
     expect(rows.map((r) => r.localDate)).toEqual(['2026-11-28', '2026-11-30', '2026-12-05', '2026-12-07']);
@@ -311,7 +311,7 @@ describe('el paso del reloj', () => {
 
     const first = await runBookingTick(db, X);
     // Los sábados 28 de noviembre y 5 de diciembre, dentro de los 14 días.
-    expect(first).toEqual({ clases: 2, ofertas: 1, lugares: 0, filas: 1, terminadas: 1, recordatorios: 1, vencimientos: 1, pausas: 0 });
+    expect(first).toEqual({ clases: 2, extras: 0, ofertas: 1, lugares: 0, filas: 1, terminadas: 1, recordatorios: 1, vencimientos: 1, pausas: 0 });
     expect(await statusOf(sofiaEntry)).toBe('vencida');
     expect(await statusOf(marianaEntry)).toBe('ofrecida');
     expect(await statusOf(anaEntry)).toBe('vencida');
@@ -324,7 +324,7 @@ describe('el paso del reloj', () => {
     });
     const before = await snapshot();
     const second = await runBookingTick(db, X);
-    expect(second).toEqual({ clases: 0, ofertas: 0, lugares: 0, filas: 0, terminadas: 0, recordatorios: 0, vencimientos: 0, pausas: 0 });
+    expect(second).toEqual({ clases: 0, extras: 0, ofertas: 0, lugares: 0, filas: 0, terminadas: 0, recordatorios: 0, vencimientos: 0, pausas: 0 });
     expect(await snapshot()).toEqual(before);
     expect(await noticesOf(sofia, 'tiempo_acabado')).toHaveLength(1);
     expect(await noticesOf(sofia, 'recordatorio')).toHaveLength(1);

@@ -1,6 +1,7 @@
-import { and, eq, isNull } from 'drizzle-orm';
-import type { DbOrTx } from '@/db';
-import { teamMember, user } from '@/db/schema';
+import { and, asc, eq, isNull, lte } from 'drizzle-orm';
+import type { Db, DbOrTx } from '@/db';
+import { classSession, teamMember, user } from '@/db/schema';
+import { inBookingTx } from '@/lib/booking/core';
 import { laHora, studioTime } from '@/lib/booking/time';
 import { notifyUsers } from '@/lib/notifications/service';
 import { hrefDeClase, hrefDelDia } from './inicio/enlaces';
@@ -68,4 +69,33 @@ export async function avisarCoach(tx: DbOrTx, c: CambioDeClase, quien: string | 
     if (!userId || userId === quien) continue;
     await notifyUsers(tx, [userId], { message: a.message, href: a.href, refId: c.cls.id, actorId: quien });
   }
+}
+
+/** Cuántos minutos espera el aviso de una clase extra (plan de la 2b, decisión 16): si se deshace antes, a su coach no le llega nada. */
+export const ESPERA_AVISO_EXTRA_MIN = 5;
+
+/**
+ * Paso del reloj, cada minuto (plan de la 2b, decisión 16): a la coach de cada clase extra abierta hace
+ * `ESPERA_AVISO_EXTRA_MIN` minutos o más (`created_at`), en pie y aún sin aviso (`aviso_coach_at` nulo), le llega «Te toca
+ * una clase nueva…» como quedó (su hora y su coach de ahora), y la clase queda marcada con `aviso_coach_at`. Si ya empezó,
+ * solo se marca. Si su coach no tiene cuenta, también se marca: no se vuelve a intentar. Las clases se bloquean por id
+ * (`for no key update` con `order by id`, como `lockClasses`) y no se toma ningún candado de aviso: lo que a la vez la
+ * deshace, la cancela o la mueve espera y la encuentra ya marcada (y avisa como a cualquier clase), o va antes y aquí ya no
+ * sale (Postgres vuelve a revisar el `where` con la fila nueva) o sale ya como quedó. Devuelve cuántas marcó.
+ */
+export async function avisarExtras(db: Db, now: Date): Promise<number> {
+  const abiertaAntesDe = new Date(now.getTime() - ESPERA_AVISO_EXTRA_MIN * 60_000);
+  return inBookingTx(db, async (tx) => {
+    const extras = await tx
+      .select()
+      .from(classSession)
+      .where(and(eq(classSession.extra, true), eq(classSession.status, 'programada'), isNull(classSession.avisoCoachAt), lte(classSession.createdAt, abiertaAntesDe)))
+      .orderBy(asc(classSession.id))
+      .for('no key update');
+    for (const cls of extras) {
+      if (now.getTime() < cls.startsAt.getTime()) await avisarCoach(tx, { tipo: 'abierta', cls }, null);
+      await tx.update(classSession).set({ avisoCoachAt: now }).where(eq(classSession.id, cls.id));
+    }
+    return extras.length;
+  });
 }

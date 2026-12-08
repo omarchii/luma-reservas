@@ -134,7 +134,7 @@ const CLASE_YA_EMPEZO = 'Alguna de esas clases ya empezó o ya no está. Vuelve 
 /**
  * Cerrar un día (D-30, «Cerrar este día»): cancela con la regla 10, en una sola transacción, las clases de ese día que
  * aún no empiezan (o las elegidas, que también deben no haber empezado). Las que ya empezaron se quedan («Se cancelan
- * las clases de hoy que aún no empiezan»). Solo días con clases ya creadas (el reloj las crea 14 días antes).
+ * las clases de hoy que aún no empiezan»). Solo días con clases ya creadas (el reloj las crea hasta hoy + abreDias + 7).
  * Si una clase falla, no se cancela ninguna (todo va en la misma transacción). `alGuardar` corre al final, en esa misma
  * transacción y con las clases bloqueadas: ahí el panel escribe la bitácora.
  */

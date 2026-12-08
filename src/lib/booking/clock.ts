@@ -1,6 +1,7 @@
 import { and, eq, gt, gte, inArray, isNull, lt, lte, not, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
-import { booking, classSession, freezeRequest, reformer, scheduleSlot, student, studentNotification, studentPackage, systemState, waitlistEntry } from '@/db/schema';
+import { booking, classSession, freezeRequest, reformer, student, studentNotification, studentPackage, systemState, waitlistEntry } from '@/db/schema';
+import { avisarExtras } from '@/lib/equipo/avisos-coach';
 import { readState, writeState } from '@/lib/system-state';
 import { balanceOf, classLabel, inBookingTx, loadPackages, lockClass, lockStudent, notifyStudent, reformerNumber, takenReformers } from './core';
 import { revisarMetas } from './attendance';
@@ -9,12 +10,18 @@ import { diasAbiertos } from './dias-abiertos';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { expireDueOffers, ofrecerLugaresLibres } from './offers';
+import { horasPara } from './horario-version';
 import { getBookingRules, type BookingRules } from './rules';
-import { addDays, studioDate, studioInstant, weekdayOf } from './time';
+import { addDays, studioDate, studioInstant } from './time';
 
 const MIN = 60_000;
-/** Hasta cuántos días adelante existen las clases. Reservar abre 7 días antes; el resto es margen para el equipo. */
-export const SESSIONS_AHEAD_DAYS = 14;
+/**
+ * Hasta cuántos días adelante existen las clases: los que ven las alumnas (`abreDias`) más una semana de margen para el
+ * equipo (abrir días antes, reservar por una alumna, armar la semana). Plan de la 2b, decisión 6; antes eran 14 fijos.
+ */
+export function horizonteDias(rules: Pick<BookingRules, 'abreDias'>): number {
+  return rules.abreDias + 7;
+}
 /** Los estados de una fila de espera que siguen abiertos. */
 const OPEN_ENTRY = ['esperando', 'ofrecida'];
 
@@ -35,34 +42,49 @@ async function eachClass(step: string, classIds: string[], fn: (classId: string)
 }
 
 /**
- * 1. Crea las clases de hoy a 14 días desde el horario semanal. Lo que ya existe no se toca:
- * una clase movida o cancelada sigue como la dejó el equipo. No crea horas que ya pasaron.
+ * 1. Crea las clases de `desde` a `hasta` (por omisión, de hoy a hoy + `horizonteDias`), cada fecha con las horas que le
+ * tocan (`horasPara`: la versión del horario de su día y su turno). Lo que ya existe no se toca: los índices únicos (hora
+ * del horario y fecha; una sola clase en pie por hora) hacen que repetirla no duplique, y una clase movida o cancelada sigue
+ * como la dejó el equipo. No crea horas que ya pasaron ni fechas antes de hoy.
  */
-export async function generateSessions(db: Db, now: Date, days = SESSIONS_AHEAD_DAYS): Promise<number> {
-  const slots = await db.select().from(scheduleSlot).where(eq(scheduleSlot.active, true));
+export async function generateSessions(db: DbOrTx, now: Date, opts: { desde?: string; hasta?: string } = {}): Promise<number> {
   const today = studioDate(now);
+  const desde = opts.desde !== undefined && opts.desde > today ? opts.desde : today;
+  const hasta = opts.hasta ?? addDays(today, horizonteDias(await getBookingRules(db)));
   const rows: (typeof classSession.$inferInsert)[] = [];
-  for (let i = 0; i <= days; i++) {
-    const date = addDays(today, i);
-    for (const s of slots) {
-      if (s.weekday !== weekdayOf(date)) continue;
-      const startsAt = studioInstant(date, s.startTime);
-      if (startsAt.getTime() > now.getTime()) rows.push({ slotId: s.id, localDate: date, startsAt, durationMinutes: s.durationMinutes, coachId: s.coachId });
+  for (const [date, horas] of await horasPara(db, desde, hasta)) {
+    for (const h of horas) {
+      const startsAt = studioInstant(date, h.startTime);
+      if (startsAt.getTime() > now.getTime()) rows.push({ slotId: h.slotId, localDate: date, startsAt, durationMinutes: h.durationMinutes, coachId: h.coachId });
     }
   }
   if (rows.length === 0) return 0;
-  // Los índices únicos (renglón y fecha; una sola clase en pie por hora) hacen que repetirla no duplique.
   const made = await db.insert(classSession).values(rows).onConflictDoNothing().returning({ id: classSession.id });
   return made.length;
 }
 
-/** El reloj corre cada minuto, pero las clases solo se crean cuando entra un día nuevo a la ventana. */
+/**
+ * El reloj corre cada minuto, pero las clases solo se crean cuando entra un día nuevo al horizonte (hoy + `horizonteDias`:
+ * subir `abreDias` lo alarga y crea las que faltan). Solo fechas que aún no había creado (`reservas.clases_hasta`, decisión
+ * 6): las ya creadas cambian solo por lo que hace el equipo y por guardar el horario, así una clase ajustada a mano con una
+ * versión vieja no se duplica cuando entra una nueva. Bajar `abreDias` no borra nada: lo creado se queda y no se crea nada
+ * hasta que el horizonte pase de lo ya creado.
+ */
 export async function generateSessionsIfDue(db: Db, now: Date): Promise<number> {
-  const until = addDays(studioDate(now), SESSIONS_AHEAD_DAYS);
-  if ((await readState<string>(db, 'reservas.clases_hasta')) === until) return 0;
-  const made = await generateSessions(db, now);
-  await writeState(db, 'reservas.clases_hasta', until);
-  return made;
+  // En una transacción con el candado del horario (el mismo que toma `guardarHorario`, tarea 12, antes que nada): así el
+  // reloj nunca crea fechas nuevas con una versión que un guardado está a punto de borrar, ni lee `clases_hasta` a medias.
+  // Con `inBookingTx` (revisión del plan, P1-M3): si choca con otra transacción, se repite en vez de perder la vuelta.
+  return inBookingTx(db, async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:horario'))`);
+    const today = studioDate(now);
+    const until = addDays(today, horizonteDias(await getBookingRules(tx)));
+    const antes = await readState<string>(tx, 'reservas.clases_hasta');
+    if (antes !== null && antes >= until) return 0;
+    const siguiente = antes !== null ? addDays(antes, 1) : today;
+    const made = await generateSessions(tx, now, { desde: siguiente > today ? siguiente : today, hasta: until });
+    await writeState(tx, 'reservas.clases_hasta', until);
+    return made;
+  });
 }
 
 /**
@@ -319,6 +341,7 @@ export async function acomodarTrasPausas(db: Db, now: Date): Promise<number> {
 export async function runBookingTick(db: Db, now: Date): Promise<Record<string, number>> {
   const steps: [string, () => Promise<number>][] = [
     ['clases', () => generateSessionsIfDue(db, now)],
+    ['extras', () => avisarExtras(db, now)],
     ['ofertas', () => expireOffers(db, now)],
     ['lugares', () => offerFreePlacesTick(db, now)],
     ['filas', () => closeWaitlists(db, now)],

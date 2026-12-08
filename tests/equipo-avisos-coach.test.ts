@@ -1,10 +1,11 @@
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { notification, studentNotification, teamMember, user } from '@/db/schema';
+import { classSession, notification, studentNotification, teamMember, user } from '@/db/schema';
 import { cancelClass, closeDay } from '@/lib/booking/class-cancel';
 import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
-import { avisosDe } from '@/lib/equipo/avisos-coach';
+import { runBookingTick } from '@/lib/booking/clock';
+import { ESPERA_AVISO_EXTRA_MIN, avisarExtras, avisosDe } from '@/lib/equipo/avisos-coach';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, at, fillClass, makeClass, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -125,5 +126,61 @@ describe('a quién le llega', () => {
     await makeClass(db, studio, '2026-12-13', '18:00');
     await expect(closeDay(db, SISTEMA, { date: '2026-12-13' }, NOW, falla)).rejects.toThrow('falla a propósito');
     expect(await avisosDeLaCoach(coach.id)).toHaveLength(0);
+  });
+});
+
+describe('el reloj: el aviso de una clase extra, a los 5 minutos (plan de la 2b, decisión 16)', () => {
+  /** Una clase extra abierta a las 7:00 del 9 (`NOW`), el jueves 10 a las 9:00, con su aviso pendiente. */
+  const extra = async (o: Partial<typeof classSession.$inferInsert> = {}) =>
+    (
+      await db
+        .insert(classSession)
+        .values({ localDate: '2026-12-10', startsAt: at('2026-12-10', '09:00'), durationMinutes: 50, coachId: studio.coachId, extra: true, createdAt: NOW, ...o })
+        .returning()
+    )[0];
+  const despues = (m: number) => new Date(NOW.getTime() + m * 60_000);
+  const marca = async (id: string) => (await db.select({ a: classSession.avisoCoachAt }).from(classSession).where(eq(classSession.id, id)))[0].a;
+
+  it('a los 4 minutos, nada; a los 5, «Te toca una clase nueva…» a su coach y la marca; la vuelta siguiente no repite', async () => {
+    expect(ESPERA_AVISO_EXTRA_MIN).toBe(5);
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const cls = await extra();
+    expect(await avisarExtras(db, despues(4))).toBe(0);
+    expect(await avisosDeLaCoach(coach.id)).toEqual([]);
+    expect(await marca(cls.id)).toBeNull();
+    expect(await avisarExtras(db, despues(5))).toBe(1);
+    expect(await avisosDeLaCoach(coach.id)).toEqual([
+      { message: 'Te toca una clase nueva: el jueves 10 a las 9:00 AM.', href: `/panel/clases?dia=2026-12-10&clase=${cls.id}`, refId: cls.id },
+    ]);
+    expect(await marca(cls.id)).toEqual(despues(5));
+    expect(await avisarExtras(db, despues(6))).toBe(0);
+    expect(await avisosDeLaCoach(coach.id)).toHaveLength(1);
+  });
+
+  it('una cancelada o una del horario de siempre, nada; una que ya empezó, solo la marca', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const cancelada = await extra({ status: 'cancelada', cancelledAt: NOW });
+    await db.insert(classSession).values({ localDate: '2026-12-10', startsAt: at('2026-12-10', '18:00'), durationMinutes: 50, coachId: studio.coachId, createdAt: NOW });
+    const empezada = await extra({ localDate: '2026-12-09', startsAt: at('2026-12-09', '07:03') });
+    expect(await avisarExtras(db, despues(5))).toBe(1);
+    expect(await avisosDeLaCoach(coach.id)).toEqual([]);
+    expect(await marca(empezada.id)).toEqual(despues(5));
+    expect(await marca(cancelada.id)).toBeNull();
+  });
+
+  it('una coach sin cuenta: solo la marca, y no se vuelve a intentar', async () => {
+    const cls = await extra();
+    expect(await avisarExtras(db, despues(5))).toBe(1);
+    expect(await db.select().from(notification)).toHaveLength(0);
+    expect(await marca(cls.id)).toEqual(despues(5));
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    expect(await avisarExtras(db, despues(10))).toBe(0);
+    expect(await avisosDeLaCoach(coach.id)).toEqual([]);
+  });
+
+  it('va en el paso del reloj de cada minuto, con la llave `extras`', async () => {
+    await extra();
+    expect((await runBookingTick(db, despues(5))).extras).toBe(1);
+    expect((await runBookingTick(db, despues(6))).extras).toBe(0);
   });
 });
