@@ -6,6 +6,8 @@ import { listRecentAudit } from '@/lib/audit';
 import { laHora, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import type { Equipo } from '../acceso';
+import { sinElMotivo } from '../saldo';
+import { sinElCobro } from '../ventas';
 
 /**
  * Qué permiso pide cada `entity` de la bitácora para salir en «Lo último» (5.8): clases y listas, `clases.ver_todas`;
@@ -38,24 +40,37 @@ export function haceCuanto(at: Date, now: Date): string {
 const corto = (n: string | null) => (n ?? 'LÜMA').trim().split(/\s+/)[0];
 
 /**
- * El dinero no entra en el Inicio (spec parte 2, «No entra»): de una venta («Le vendió 12 clases a Ana · $2,100 en
- * efectivo») sale solo lo que se llevó. `comoPago` no usa « · », así que se corta en el último.
+ * Lo que «Lo último» no enseña de la bitácora: el cobro de una venta (el dinero no entra en el Inicio, spec parte 2,
+ * «No entra») y el motivo de devolver o ajustar (puede hablar de su salud). La ficha y «Actividad» lo traen completo.
  */
-const sinDinero = (action: string, summary: string) => {
-  const corte = action === 'alumna.vender' ? summary.lastIndexOf(' · ') : -1;
-  return corte === -1 ? summary : summary.slice(0, corte);
+const sinLoPrivado = (action: string, summary: string) => {
+  if (action === 'alumna.vender') return sinElCobro(summary);
+  if (action === 'alumna.devolver' || action === 'alumna.ajustar') return sinElMotivo(summary);
+  return summary;
 };
+
+/**
+ * Cuántos renglones de la bitácora se piden: se enseñan cuatro, y el margen cubre lo que `groupActivity` quita o junta
+ * (cada «Ver como» deja dos renglones ocultos; las repetidas seguidas se vuelven una). Lo que no se puede ver ya va
+ * filtrado en la consulta, así que no gasta el tope. Una tanda de más de 12 repetidas seguidas dice «(12 veces)».
+ */
+const TOPE_BITACORA = 12;
 
 /** Los cuatro más recientes de lo que hizo el equipo, lo que hizo la alumna desde su app y las listas pasadas. */
 export async function leerUltimo(db: DbOrTx, e: Equipo, now: Date): Promise<Renglon[]> {
   const ve = (p: PermissionKey | null | undefined) => !!p && e.permissions.has(p);
   const out: Omit<Renglon, 'cuando'>[] = [];
 
-  // 1. La bitácora (sin Soporte, como «Actividad»), con el permiso de su entidad; sin «Ver como» y juntas las repetidas.
-  const audit = (await listRecentAudit(db, 40)).filter((r) => ve(PERMISO_DE_ENTIDAD[r.entity]));
+  // 1. La bitácora (sin Soporte, como «Actividad»), solo las entidades con su permiso (en la consulta, antes del tope);
+  //    sin «Ver como» y juntas las repetidas. Si no puede ver ninguna, no se consulta.
+  const entidades = Object.entries(PERMISO_DE_ENTIDAD)
+    .filter(([, p]) => ve(p))
+    .map(([entidad]) => entidad);
+  const audit = entidades.length ? await listRecentAudit(db, TOPE_BITACORA, entidades) : [];
   // La frase la arma `activityText` (como «Actividad»): «Dani canceló…», «Gaby pidió…» (ya trae sujeto), «La página quedó
   // publicada» (tal cual). Si empieza con el nombre de pila, se parte en quién (en negritas) y qué; si no, quién va vacío.
-  const filas = audit.map((r) => ({ id: r.id, action: r.action, summary: sinDinero(r.action, r.summary), actorName: r.actorName, createdAt: r.createdAt }));
+  // Lo privado se corta antes de `groupActivity`, para que se junten las que solo cambian en eso.
+  const filas = audit.map((r) => ({ id: r.id, action: r.action, summary: sinLoPrivado(r.action, r.summary), actorName: r.actorName, createdAt: r.createdAt }));
   for (const g of groupActivity(filas, now))
     for (const i of g.items) {
       const frase = activityText({ actorName: i.actorName, summary: i.summary, action: i.action });
@@ -85,6 +100,10 @@ export async function leerUltimo(db: DbOrTx, e: Equipo, now: Date): Promise<Reng
           .select({ bookingId: creditMovement.bookingId, reason: creditMovement.reason, actorKind: creditMovement.actorKind })
           .from(creditMovement)
           .where(inArray(creditMovement.bookingId, ids))
+          // El `id` (uuid al azar) solo hace el orden estable: no dice cuál se creó primero. Hoy no importa: el movimiento
+          // que abre una reserva va en su propia transacción, antes que cualquier otro de ella, y `created_at` (la hora
+          // de la base) ya los separa; dos con la misma hora solo salen en una misma transacción (la fila: `pausa` y
+          // `reserva`), y esos nunca son el primero.
           .orderBy(asc(creditMovement.createdAt), asc(creditMovement.id))
       : [];
     const primero = new Map<string, { reason: string; actorKind: string }>();
@@ -109,7 +128,10 @@ export async function leerUltimo(db: DbOrTx, e: Equipo, now: Date): Promise<Reng
     for (const m of marcas) {
       if (vistas.has(m.classId)) continue;
       vistas.add(m.classId);
-      out.push({ id: `l:${m.classId}`, quien: corto(m.quien), texto: `pasó lista de ${laHora(studioTime(m.startsAt))}`, at: m.at! });
+      const hora = laHora(studioTime(m.startsAt));
+      // Si la cuenta que marcó ya no existe (`attendance_by` queda vacío), la frase va sin quién y completa, como las de
+      // `activityText` que no llevan sujeto («Se cargó…»): no es algo que hizo LÜMA.
+      out.push({ id: `l:${m.classId}`, ...(m.quien === null ? { quien: '', texto: `Se pasó lista de ${hora}` } : { quien: corto(m.quien), texto: `pasó lista de ${hora}` }), at: m.at! });
     }
   }
   return out

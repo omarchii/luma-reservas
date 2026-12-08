@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { DbOrTx } from '@/db';
 import { auditLog, user } from '@/db/schema';
@@ -41,15 +41,19 @@ export async function logAudit(db: DbOrTx, entry: AuditEntry) {
 
 const target = alias(user, 'target');
 
-/** Los últimos cambios, del más nuevo al más viejo, con su entidad («Lo último» la usa para el permiso) y el nombre y la foto (llave) de quien los hizo. */
-export async function listRecentAudit(db: DbOrTx, limit: number) {
+/**
+ * Los últimos cambios, del más nuevo al más viejo, con su entidad y el nombre y la foto (llave) de quien los hizo. Con
+ * `entities`, solo los de esas entidades, antes del tope («Lo último» del Inicio, por permiso); sin ella, todos.
+ */
+export async function listRecentAudit(db: DbOrTx, limit: number, entities?: string[]) {
+  if (entities?.length === 0) return [];
   return db
     .select({ id: auditLog.id, action: auditLog.action, entity: auditLog.entity, entityId: auditLog.entityId, summary: auditLog.summary, createdAt: auditLog.createdAt, actorName: user.name, actorPhotoKey: personPhotoKey(auditLog.actorId) })
     .from(auditLog)
     .leftJoin(user, eq(user.id, auditLog.actorId))
     .leftJoin(target, and(eq(auditLog.entity, 'user'), eq(target.id, auditLog.entityId)))
     // Lo que hizo Soporte, o se hizo sobre su cuenta, no se muestra al estudio (queda en la base). Sin autor (null) sí sale.
-    .where(and(or(isNull(user.id), eq(user.support, false)), or(isNull(target.id), eq(target.support, false))))
+    .where(and(or(isNull(user.id), eq(user.support, false)), or(isNull(target.id), eq(target.support, false)), entities ? inArray(auditLog.entity, entities) : undefined))
     .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
     .limit(limit);
 }

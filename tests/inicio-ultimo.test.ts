@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog } from '@/db/schema';
+import { auditLog, booking } from '@/db/schema';
 import { markAttendance } from '@/lib/booking/attendance';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
@@ -167,5 +168,44 @@ describe('la lectura', () => {
     expect(recepcion).not.toContain('cambió el horario de atención');
     expect(recepcion).toContain('reservó la clase de las 6:00 PM');
     expect(await leerUltimo(db, await makeEquipo(db, 'coach', { coachId: studio.coachId }), NOW)).toEqual([]);
+  });
+
+  it('Recepción ve lo de alumnas aunque haya muchos cambios más nuevos que no puede ver (el permiso va antes del tope)', async () => {
+    await db.insert(auditLog).values({ actorId: null, action: 'alumna.alta', entity: 'alumna', summary: 'Dio de alta a Ana Pérez', createdAt: at('2026-12-09', '08:00') });
+    await db.insert(auditLog).values(
+      Array.from({ length: 41 }, (_, i) => ({ actorId: null, action: 'estudio.guardar', entity: 'estudio', summary: `Cambió el dato ${i}`, createdAt: new Date(+at('2026-12-09', '09:00') + i * 1000) })),
+    );
+    const r = await leerUltimo(db, await makeEquipo(db, 'recepcion'), NOW);
+    expect(r).toEqual([expect.objectContaining({ quien: 'LÜMA', texto: 'dio de alta a Ana Pérez', cuando: 'hace 2 h' })]);
+  });
+
+  it('las repetidas seguidas se juntan con «(N veces)»', async () => {
+    const valores = [9, 8, 7].map((m) => ({ actorId: null, action: 'estudio.guardar', entity: 'estudio', summary: 'Cambió el horario de atención', createdAt: at('2026-12-09', `09:0${m}`) }));
+    await db.insert(auditLog).values(valores);
+    const r = await leerUltimo(db, await makeEquipo(db, 'duena'), NOW);
+    expect(r).toEqual([expect.objectContaining({ quien: 'LÜMA', texto: 'cambió el horario de atención (3 veces)', cuando: 'hace 51 min' })]);
+  });
+
+  it('devolver y ajustar salen sin el motivo, y así se juntan las repetidas', async () => {
+    const dani = await makeMember(db, { name: 'Dani López', permissions: [] });
+    await db.insert(auditLog).values([
+      { actorId: dani.id, action: 'alumna.devolver', entity: 'alumna', summary: 'Le regresó a Ana una clase · Se enfermó', createdAt: at('2026-12-09', '09:50') },
+      { actorId: dani.id, action: 'alumna.devolver', entity: 'alumna', summary: 'Le regresó a Ana una clase · Salud o viaje', createdAt: at('2026-12-09', '09:40') },
+      { actorId: dani.id, action: 'alumna.ajustar', entity: 'alumna', summary: 'Ajustó el paquete de Ana: hasta el 15 ene · Salud o viaje', createdAt: at('2026-12-09', '09:30') },
+    ]);
+    const r = await leerUltimo(db, await makeEquipo(db, 'recepcion'), NOW);
+    expect(r.map((x) => `${x.quien} ${x.texto}`)).toEqual(['Dani le regresó a Ana una clase (2 veces)', 'Dani ajustó el paquete de Ana: hasta el 15 ene']);
+  });
+
+  it('una marca de una cuenta que ya no existe sale sin quién', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const id = await makeStudent(db, 'Ana');
+    await grantPackage(db, SISTEMA, { studentId: id, typeKey: '12' }, at('2026-12-01', '07:00'));
+    const { bookingId } = await book(db, alumna(id), { studentId: id, classId: await makeClass(db, studio, '2026-12-09', '08:00') }, at('2026-12-08', '10:00'));
+    await markAttendance(db, { kind: 'equipo', id: coach.id }, { bookingId, mark: 'llego' }, at('2026-12-09', '09:02'));
+    // Como deja la base `attendance_by` al borrar la cuenta (`on delete set null`).
+    await db.update(booking).set({ attendanceBy: null }).where(eq(booking.id, bookingId));
+    const r = await leerUltimo(db, await makeEquipo(db, 'duena'), NOW);
+    expect(r.find((x) => x.id.startsWith('l:'))).toMatchObject({ quien: '', texto: 'Se pasó lista de las 8:00 AM' });
   });
 });
