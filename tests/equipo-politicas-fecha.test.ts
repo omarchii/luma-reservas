@@ -1,7 +1,7 @@
 import { asc, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, classSession, setting, student } from '@/db/schema';
+import { auditLog, booking, classSession, setting, student } from '@/db/schema';
 import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { book } from '@/lib/booking/book';
 import { grantPackage } from '@/lib/booking/packages';
@@ -91,6 +91,11 @@ describe('subir «Cancela sin perder su clase» desde una fecha', () => {
     const r = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 4, marca: m }, NOW);
     expect(r).toMatchObject({ cambio: true, antes: 6, avisable: true, regla: { valor: 4, programado: null } });
     expect(await getBookingRules(db)).toMatchObject({ cancelarHoras: 4, valeDesde: {} });
+    // La bitácora dice también que el cambio que venía ya no viene.
+    expect(await bitacora()).toEqual([
+      'Cambió «Cancela sin perder su clase»: de 6 a 24 horas, desde el 12 dic',
+      'Cambió «Cancela sin perder su clase»: de 6 a 4 horas; quitó el cambio a 24 horas del 12 dic',
+    ]);
   });
 
   it('«Quitar el cambio» es mandar lo de hoy sin día; mandar lo mismo que ya viene no escribe', async () => {
@@ -151,6 +156,13 @@ describe('la vista previa de «¿Desde cuándo vale?»', () => {
       await book(db, alumna(id), { studentId: id, classId: cls }, NOW);
     }
     await db.update(classSession).set({ movedAt: at(HOY, '11:00') }).where(eq(classSession.id, movida));
+    // Una reserva que la alumna ya canceló y una clase que el estudio canceló: no pierden nada, no cuentan.
+    const yaCancelada = await makeClass(db, studio, '2026-12-14', '09:00');
+    const { bookingId: deBea } = await book(db, alumna(bea), { studentId: bea, classId: yaCancelada }, NOW);
+    await db.update(booking).set({ status: 'cancelada' }).where(eq(booking.id, deBea));
+    const delEstudio = await makeClass(db, studio, '2026-12-13', '10:00');
+    await book(db, alumna(cami), { studentId: cami, classId: delEstudio }, NOW);
+    await db.update(classSession).set({ status: 'cancelada' }).where(eq(classSession.id, delEstudio));
     const vista = (valor: number, desde?: string) => vistaPreviaRegla(db, g, { clave: 'cancelarHoras', valor, ...(desde ? { desde } : {}) }, NOW);
     expect(await vista(24, DIA)).toEqual({ reservas: 3, alumnas: 2, avisarA: 2, desdeMin: HOY, desdeMax: '2027-03-08' });
     // Desde hoy vale ya: todas las que empiezan desde las 16:00 de hoy.
@@ -158,5 +170,8 @@ describe('la vista previa de «¿Desde cuándo vale?»', () => {
     expect(await vista(4, DIA)).toMatchObject({ reservas: 0, alumnas: 0, avisarA: 2 });
     await expect(vista(24, '2027-03-09')).rejects.toThrow('Elige un día de hoy al 8 mar.');
     await expect(vistaPreviaRegla(db, g, { clave: 'pausaDiasMax', valor: 20 }, NOW)).rejects.toMatchObject({ message: 'Revisa los datos.', field: 'clave' });
+    // Con un cambio ya programado (24 desde el 12), pierde tiempo contra lo que vale hoy (6), no contra lo que viene.
+    await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: DIA }, NOW);
+    expect(await vista(30, DIA)).toEqual({ reservas: 3, alumnas: 2, avisarA: 2, desdeMin: HOY, desdeMax: '2027-03-08' });
   });
 });

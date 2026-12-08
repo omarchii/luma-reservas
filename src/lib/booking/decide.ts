@@ -12,7 +12,8 @@ export function usesDay(rules: Pick<BookingRules, 'ilimitadoTardeGastaDia'>): st
 }
 
 const MIN = 60_000;
-const HOUR = 60 * MIN;
+/** Una hora en milisegundos: la misma para decidir a tiempo o tarde y para contar quién pierde tiempo (`vistaPreviaRegla`). */
+export const HOUR = 60 * MIN;
 
 /** Un paquete como lo necesitan las decisiones: su saldo ya sumado y sus pausas aceptadas. */
 export type PackageView = {

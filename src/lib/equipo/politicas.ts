@@ -5,6 +5,7 @@ import { booking, classSession } from '@/db/schema';
 import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
 import { logAudit } from '@/lib/audit';
 import { inBookingTx } from '@/lib/booking/core';
+import { HOUR } from '@/lib/booking/decide';
 import { META_MAX, bookingRulesSchema, getBookingRules, guardarReglasTx, type BookingRules } from '@/lib/booking/rules';
 import { addDays, dayMonth, isRealDate, studioDate, studioInstant } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -172,7 +173,6 @@ export const FALTA_DESDE = 'Elige desde cuándo vale.';
 export const BAJAR_VALE_HOY = 'Bajar las horas vale desde hoy.';
 export const desdeFuera = (hoy: string) => `Elige un día de hoy al ${dayMonth(addDays(hoy, DESDE_MAX_DIAS))}.`;
 const conFecha = (clave: string) => REGLAS_CON_FECHA.includes(clave);
-const HORA = 3_600_000;
 
 type Estado = { valor: number; programado: Programado | null };
 
@@ -278,12 +278,16 @@ function resumen(d: Definicion, f: Forma, antes: unknown, despues: unknown): str
   return `Cambió «${d.titulo}»: de ${antes} a ${cuanto(despues as number, d.unidad ?? 'minutos')}`;
 }
 
-/** La bitácora de una regla con fecha: «…: de 6 a 24 horas, desde el 12 dic» o «Quitó el cambio de «…» del 12 dic: sigue en 6 horas». */
+/**
+ * La bitácora de una regla con fecha: «…: de 6 a 24 horas, desde el 12 dic», «Quitó el cambio de «…» del 12 dic: sigue
+ * en 6 horas» o, si al bajarla se quitó el que venía, «…: de 6 a 4 horas; quitó el cambio a 24 horas del 12 dic».
+ */
 function resumenConFecha(d: Definicion, antes: Estado, despues: Estado): string {
   const u = d.unidad ?? 'minutos';
   if (despues.programado) return `Cambió «${d.titulo}»: de ${antes.valor} a ${cuanto(despues.programado.valor, u)}, desde el ${dayMonth(despues.programado.desde)}`;
   if (antes.programado && despues.valor === antes.valor) return `Quitó el cambio de «${d.titulo}» del ${dayMonth(antes.programado.desde)}: sigue en ${cuanto(despues.valor, u)}`;
-  return `Cambió «${d.titulo}»: de ${antes.valor} a ${cuanto(despues.valor, u)}`;
+  const quito = antes.programado ? `; quitó el cambio a ${cuanto(antes.programado.valor, u)} del ${dayMonth(antes.programado.desde)}` : '';
+  return `Cambió «${d.titulo}»: de ${antes.valor} a ${cuanto(despues.valor, u)}${quito}`;
 }
 
 const cambioReglaSchema = z.object({
@@ -369,7 +373,7 @@ export async function vistaPreviaRegla(db: DbOrTx, e: Equipo, raw: { clave: stri
   const base = { avisarA: await cuantasUsanLaApp(db), desdeMin: hoy, desdeMax: addDays(hoy, DESDE_MAX_DIAS) };
   if (valor <= vigente) return { reservas: 0, alumnas: 0, ...base };
   const empieza = desde === hoy ? now.getTime() : studioInstant(desde, '00:00').getTime();
-  const corte = new Date(empieza + vigente * HORA);
+  const corte = new Date(empieza + vigente * HOUR);
   const [c] = await db
     .select({ reservas: sql<number>`count(*)::int`, alumnas: sql<number>`count(distinct ${booking.studentId})::int` })
     .from(booking)
