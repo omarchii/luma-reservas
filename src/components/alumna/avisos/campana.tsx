@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useAvisos } from '@/components/alumna/avisos/avisos-contexto';
 import { Bandeja } from '@/components/alumna/avisos/bandeja';
 import { CIRCULO_CAMPANA } from '@/components/alumna/cerrar-hija';
-import { useRegreso } from '@/components/alumna/rastro';
+import { useRegreso, volver } from '@/components/alumna/rastro';
 import { aTextLink } from '@/components/alumna/text-link';
 import type { BandejaVista } from '@/lib/avisos/bandeja';
 import { cuantosNuevos } from '@/lib/avisos/bandeja-vista';
@@ -76,12 +76,12 @@ const CUENTA = { href: '/cuenta', nombre: 'Cuenta' };
  * Celular, en Tus avisos: la ✕ en el lugar de la campana, con la misma regla que la de las páginas hijas (J1,
  * `useRegreso`): regresa a la pantalla de la app de donde venía y, si no la hay (llegó por correo o por un aviso del
  * celular, o recargó), a Cuenta (D10, 2026-12-08; antes Reservar), como dicen las migas de computadora. La marca de la
- * campana ya solo hace crecer la bandeja: se borra aquí, después de pintar (el `if` aguanta el doble efecto del modo
- * estricto), para que no quede para la próxima vez.
+ * campana ya solo hace crecer la bandeja (`useDesdeCampana` la lee al montar): aquí se borra después de pintar, para
+ * que no quede para la próxima vez. Con el doble efecto del modo estricto se borra dos veces, sin daño.
  */
 export function CerrarAvisos() {
   const router = useRouter();
-  const { atras } = useRegreso(CUENTA);
+  const { pasos } = useRegreso(CUENTA);
   useEffect(() => {
     marca('leer');
   }, []);
@@ -92,7 +92,7 @@ export function CerrarAvisos() {
     <button
       type="button"
       aria-label="Cerrar tus avisos"
-      onClick={() => (atras ? window.history.back() : router.replace(CUENTA.href))}
+      onClick={() => (pasos ? volver(pasos) : router.replace(CUENTA.href))}
       className={cn(REDONDA, 'hover:bg-(--a-sand)')}
     >
       <X aria-hidden className="size-4" strokeWidth={2} />

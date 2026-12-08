@@ -132,10 +132,12 @@ test.describe('las hijas de Mis clases', () => {
 // J1 y D-56 (2026-12-08): la ✕ regresa a la pantalla de la app de donde venía, y su nombre lo dice (A14). Sin pantalla
 // anterior (entró por la dirección, por liga o correo, o recargó), a la madre, reemplazando la hija.
 
+/** La ruta, lista para ir dentro de una expresión regular: cada signo especial con su barra invertida delante (`\\$&`). */
+const escapa = (ruta: string) => ruta.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 /** Cambia de pantalla dentro de la app, como una liga (para las que no tienen liga fija en la pantalla de origen). */
 const ir = async (page: Page, ruta: string) => {
   await page.evaluate((r) => (window as unknown as { next: { router: { push: (r: string) => void } } }).next.router.push(r), ruta);
-  await expect(page).toHaveURL(new RegExp(`${ruta.replace(/[/?]/g, '\$&')}$`));
+  await expect(page).toHaveURL(new RegExp(`${escapa(ruta)}$`));
 };
 /** La ✕ que se ve, por su nombre; la toca y espera la pantalla. */
 async function cerrar(page: Page, nombre: string, url: RegExp) {
@@ -162,9 +164,45 @@ test.describe('la ✕ regresa de donde venía (J1)', () => {
       await cerrar(page, 'Regresar a Escríbenos', /\/cuenta\/escribenos$/);
       await cerrar(page, 'Regresar a Cuenta', /\/cuenta$/);
     } else {
-      // Computadora: Tu salud es la ventana de Mis datos (la dirección pasa a /cuenta/datos, sin quedar detrás).
+      // Computadora: Tu salud es la ventana de Mis datos (la dirección pasa a /cuenta/datos con un reemplazo, sin quedar
+      // detrás). Cerrada la ventana, la ✕ de Mis datos regresa a Escríbenos, la pantalla de antes de Tu salud.
       await expect(page).toHaveURL(/\/cuenta\/datos$/);
+      const ventana = page.getByRole('dialog', { name: 'Tu salud' });
+      await expect(ventana).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(ventana).toHaveCount(0);
+      await cerrar(page, 'Regresar a Escríbenos', /\/cuenta\/escribenos$/);
+      await cerrar(page, 'Regresar a Cuenta', /\/cuenta$/);
     }
+  });
+
+  test('la ✕ es el atrás del navegador, y atrás y adelante no pierden de dónde venía', async ({ page }) => {
+    await visit(page, '/');
+    await ir(page, '/cuenta/escribenos');
+    // Atrás y luego adelante hasta la hija: la ✕ sigue regresando al horario.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/$/);
+    await page.goForward();
+    await expect(page).toHaveURL(/\/cuenta\/escribenos$/);
+    await cerrar(page, 'Regresar a Reservar', /\/$/);
+    // La ✕ regresó con el atrás del navegador: adelante vuelve a Escríbenos, que sigue regresando al horario.
+    await page.goForward();
+    await expect(page).toHaveURL(/\/cuenta\/escribenos$/);
+    await cerrar(page, 'Regresar a Reservar', /\/$/);
+  });
+
+  test('Términos y privacidad: cambiar de pestaña no se apila, la ✕ sale de un toque', async ({ page }) => {
+    await visit(page, '/cuenta');
+    await page.getByRole('main').getByRole('link', { name: /^Términos y privacidad/ }).filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(/\/cuenta\/politicas$/);
+    const pestanas = page.getByRole('navigation', { name: 'Términos y privacidad' });
+    await pestanas.getByRole('link', { name: 'Privacidad' }).click();
+    await expect(page).toHaveURL(/\/cuenta\/politicas\?ver=privacidad$/);
+    await pestanas.getByRole('link', { name: 'Términos' }).click();
+    await expect(page).toHaveURL(/\/cuenta\/politicas$/);
+    await pestanas.getByRole('link', { name: 'Privacidad' }).click();
+    await expect(page).toHaveURL(/\/cuenta\/politicas\?ver=privacidad$/);
+    await cerrar(page, 'Regresar a Cuenta', /\/cuenta$/);
   });
 
   test('Qué te avisamos desde Cuenta regresa a Cuenta; entrando por su dirección, también (la madre)', async ({ page }) => {
