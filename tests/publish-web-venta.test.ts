@@ -1,0 +1,247 @@
+import { eq } from 'drizzle-orm';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Db } from '@/db';
+import { packageType, publication, scheduleSlot, scheduleVersion, setting, teamMember } from '@/db/schema';
+import { runBookingTick } from '@/lib/booking/clock';
+import { studioInstant } from '@/lib/booking/time';
+import type { Turno } from '@/lib/booking/turno';
+import { seedContent } from '@/lib/content/seed';
+import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } from '@/lib/legal/texts';
+import { syncCatalog } from '@/lib/permissions/service';
+import { DispatchUncertainError, type Publisher } from '@/lib/publish/providers';
+import { publicSiteFor } from '@/lib/publish/public';
+import { REINTENTO_MS, pedirReconstruccion, reconstruirWebSiToca } from '@/lib/publish/reconstruir';
+import { ensureStartupPublication } from '@/lib/publish/startup';
+import { getSetting, saveSetting } from '@/lib/settings/service';
+import { readState } from '@/lib/system-state';
+import { makeStudio, type Studio } from './helpers/booking';
+import { createTestDb, makeMember } from './helpers/db';
+
+let db: Db;
+let studio: Studio;
+let valeria: string;
+const storage = { url: (k: string) => `/fotos/${k}` };
+// Miércoles 9 de diciembre de 2026, al mediodía de Cancún. El lunes que sigue es el 14.
+const NOW = studioInstant('2026-12-09', '12:00');
+
+/** Una versión de un turno desde una fecha, como la deja `guardarHorario` (rama 1): sus horas, todas con la misma coach. */
+async function turnoDesde(v: { weekday: number; turno: Turno; desde: string; coachId: string; horas: string[]; minutos?: number }) {
+  const [ver] = await db.insert(scheduleVersion).values({ weekday: v.weekday, turno: v.turno, desde: v.desde }).returning({ id: scheduleVersion.id });
+  if (v.horas.length > 0) {
+    await db.insert(scheduleSlot).values(v.horas.map((startTime) => ({ versionId: ver.id, weekday: v.weekday, startTime, coachId: v.coachId, durationMinutes: v.minutos ?? 50 })));
+  }
+  return ver.id;
+}
+
+/** Un `Publisher` de prueba que anota lo que se le pidió. `falla`: lo que lanza `dispatch`. */
+function simulado(opts: { falla?: Error } = {}) {
+  const pedidas: number[] = [];
+  const p: Publisher = {
+    dispatch: async (numero) => {
+      if (opts.falla) throw opts.falla;
+      pedidas.push(numero);
+      return { runId: null };
+    },
+    check: async () => ({ state: 'running' }),
+    tokenExpiration: async () => null,
+  };
+  return { p, pedidas, get: () => p };
+}
+
+beforeEach(async () => {
+  db = await createTestDb();
+  await syncCatalog(db);
+  await seedContent(db);
+  await ensureStartupPublication(db); // la publicación 1, lista (la de arranque)
+  studio = await makeStudio(db); // Gaby y los paquetes muestra, 12, 3 e Ilimitado
+  [{ id: valeria }] = await db.insert(teamMember).values({ name: 'Valeria de Santiago Ruiz', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
+  await turnoDesde({ weekday: 0, turno: 'manana', desde: '2000-01-01', coachId: studio.coachId, horas: ['08:00', '09:00', '10:00'] });
+  await turnoDesde({ weekday: 0, turno: 'tarde', desde: '2000-01-01', coachId: studio.coachId, horas: ['19:00', '18:00'] });
+  await turnoDesde({ weekday: 2, turno: 'manana', desde: '2000-01-01', coachId: valeria, horas: ['08:00'], minutos: 55 });
+});
+afterEach(() => {
+  delete (globalThis as { __lumaPublisher?: Publisher }).__lumaPublisher;
+  vi.restoreAllMocks();
+});
+
+const turno = (site: Awaited<ReturnType<typeof publicSiteFor>>, dia: number, t: Turno) => site!.clases.find((c) => c.dia === dia && c.turno === t);
+
+describe('publicSiteFor: clases y paquetes', () => {
+  it('trae el horario de siempre de hoy por día y turno, y los paquetes a la venta en su orden', async () => {
+    const site = (await publicSiteFor(db, storage, 'http://x', null, NOW))!;
+    expect(site.clases).toEqual([
+      { dia: 0, turno: 'manana', horas: ['08:00', '09:00', '10:00'], minutos: 50, coach: 'Gaby' },
+      { dia: 0, turno: 'tarde', horas: ['18:00', '19:00'], minutos: 50, coach: 'Gaby' },
+      // Con tres palabras o más, su nombre de todos los días (`coachShortName`).
+      { dia: 2, turno: 'manana', horas: ['08:00'], minutos: 55, coach: 'Valeria' },
+    ]);
+    expect(site.paquetes.map((p) => p.clave)).toEqual(['muestra', '12', '3', 'ilimitado']);
+    expect(site.paquetes[0]).toEqual({ clave: 'muestra', nombre: 'Clase muestra', subtitulo: '', precioCentavos: 15000, clases: 1, vigenciaDias: 30, recomendado: false, muestra: true });
+    expect(site.paquetes[1]).toMatchObject({ clave: '12', recomendado: true, clases: 12, muestra: false });
+    expect(site.paquetes[3]).toMatchObject({ clave: 'ilimitado', clases: null });
+    // El build de la web pide su publicación por número: salen igual.
+    const delBuild = (await publicSiteFor(db, storage, 'http://x', 1, NOW))!;
+    expect(delBuild.clases).toEqual(site.clases);
+    expect(delBuild.paquetes).toEqual(site.paquetes);
+  });
+
+  it('lo de la foto espera a «Publicar»; el horario y los paquetes salen al momento', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    const rec = (await getSetting(db, 'contacto'))!;
+    await saveSetting(db, gerencia, 'contacto', { ...rec.value, telefono: '+52 998 000 0000' }, { expectedVersion: rec.version });
+    await db.update(packageType).set({ priceCents: 230000 }).where(eq(packageType.key, '12'));
+    await turnoDesde({ weekday: 2, turno: 'tarde', desde: '2026-12-09', coachId: studio.coachId, horas: ['19:00'] });
+
+    const site = (await publicSiteFor(db, storage, 'http://x', 1, NOW))!;
+    expect(site.estudio.contacto.telefono).toBe('+52 998 407 8307');
+    expect(site.paquetes.find((p) => p.clave === '12')!.precioCentavos).toBe(230000);
+    expect(turno(site, 2, 'tarde')!.horas).toEqual(['19:00']);
+  });
+
+  it('un cambio guardado para más adelante no sale hasta su día; una versión sin horas quita el turno', async () => {
+    await turnoDesde({ weekday: 0, turno: 'manana', desde: '2026-12-14', coachId: valeria, horas: ['09:00', '10:00'] });
+    await turnoDesde({ weekday: 0, turno: 'tarde', desde: '2026-12-14', coachId: studio.coachId, horas: [] });
+
+    for (const antes of [NOW, studioInstant('2026-12-13', '23:59')]) {
+      const site = await publicSiteFor(db, storage, 'http://x', null, antes);
+      expect(turno(site, 0, 'manana')).toMatchObject({ horas: ['08:00', '09:00', '10:00'], coach: 'Gaby' });
+      expect(turno(site, 0, 'tarde')).toBeDefined();
+    }
+    const lunes = await publicSiteFor(db, storage, 'http://x', null, studioInstant('2026-12-14', '00:01'));
+    expect(turno(lunes, 0, 'manana')).toMatchObject({ horas: ['09:00', '10:00'], coach: 'Valeria' });
+    expect(turno(lunes, 0, 'tarde')).toBeUndefined();
+    // El miércoles sigue con lo suyo.
+    expect(turno(lunes, 2, 'manana')!.horas).toEqual(['08:00']);
+  });
+
+  it('un paquete que dejó de venderse no sale; una coach cuya ficha no sale en la página no se nombra', async () => {
+    await db.update(packageType).set({ visible: false }).where(eq(packageType.key, '3'));
+    await db.update(teamMember).set({ visible: false }).where(eq(teamMember.id, studio.coachId));
+    await db.update(teamMember).set({ removedAt: new Date() }).where(eq(teamMember.id, valeria));
+    const site = (await publicSiteFor(db, storage, 'http://x', null, NOW))!;
+    expect(site.paquetes.map((p) => p.clave)).toEqual(['muestra', '12', 'ilimitado']);
+    expect(site.clases.map((c) => c.coach)).toEqual([null, null, null]);
+    // Las horas sí salen: la clase se da aunque no se diga quién.
+    expect(turno(site, 0, 'manana')!.horas).toEqual(['08:00', '09:00', '10:00']);
+  });
+
+  it('si el turno lo dan dos coaches, no se nombra a ninguna', async () => {
+    const ver = await turnoDesde({ weekday: 3, turno: 'tarde', desde: '2000-01-01', coachId: studio.coachId, horas: ['18:00'] });
+    await db.insert(scheduleSlot).values({ versionId: ver, weekday: 3, startTime: '19:00', coachId: valeria, durationMinutes: 50 });
+    const site = await publicSiteFor(db, storage, 'http://x', null, NOW);
+    expect(turno(site, 3, 'tarde')).toEqual({ dia: 3, turno: 'tarde', horas: ['18:00', '19:00'], minutos: 50, coach: null });
+  });
+});
+
+describe('publicSiteFor: Términos y Privacidad', () => {
+  it('trae los dos textos como están, sin su versión ni el permiso de salud; sin fila, los de arranque', async () => {
+    const site = (await publicSiteFor(db, storage, 'http://x', 1, NOW))!;
+    expect(site.textos).toEqual({ terminos: DEFAULT_LEGAL_TEXTS.terminos, privacidad: DEFAULT_LEGAL_TEXTS.privacidad });
+    expect(Object.keys(site.textos.terminos).sort()).toEqual(['actualizado', 'intro', 'secciones']);
+    expect(JSON.stringify(site)).not.toContain(DEFAULT_LEGAL_TEXTS.permisoSalud.texto);
+  });
+
+  it('un texto guardado sale al momento, sin «Publicar», con su fecha', async () => {
+    const t = structuredClone(DEFAULT_LEGAL_TEXTS);
+    t.terminos.actualizado = '2026-12-09';
+    t.terminos.secciones[1].bloques[0] = { tipo: 'parrafo', texto: 'Cancelaciones sin cargo: hasta 8 horas antes del inicio de la clase.' };
+    t.privacidad.intro = 'En LÜMA Pilates cuidamos tus datos.';
+    await db.insert(setting).values({ key: LEGAL_TEXTS_KEY, value: t }).onConflictDoUpdate({ target: setting.key, set: { value: t } });
+    const site = (await publicSiteFor(db, storage, 'http://x', 1, NOW))!;
+    expect(site.textos.terminos.actualizado).toBe('2026-12-09');
+    expect(site.textos.terminos.secciones[1].bloques[0]).toEqual({ tipo: 'parrafo', texto: 'Cancelaciones sin cargo: hasta 8 horas antes del inicio de la clase.' });
+    expect(site.textos.privacidad.intro).toBe('En LÜMA Pilates cuidamos tus datos.');
+    // Sale con la misma publicación: no hizo falta otra.
+    expect(site.publicacion.numero).toBe(1);
+    expect(await db.select({ numero: publication.numero }).from(publication)).toEqual([{ numero: 1 }]);
+  });
+});
+
+describe('pedirReconstruccion', () => {
+  it('pide reconstruir con la publicación vigente, sin crear otra', async () => {
+    const s = simulado();
+    expect(await pedirReconstruccion(db, NOW, s.get)).toEqual({ estado: 'pedida', numero: 1 });
+    expect(s.pedidas).toEqual([1]);
+    expect(await db.select({ numero: publication.numero }).from(publication)).toEqual([{ numero: 1 }]);
+    expect(await readState(db, 'web.reconstruir_pendiente')).toBeNull();
+  });
+
+  it('si GitHub falla, no lanza: se anota y queda pendiente', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await pedirReconstruccion(db, NOW, simulado({ falla: new Error('GitHub 502') }).get)).toEqual({ estado: 'fallo' });
+    expect(await readState(db, 'web.reconstruir_pendiente')).toBe(NOW.toISOString());
+    expect(log).toHaveBeenCalled();
+  });
+
+  it('si no se puede armar quién publica (falta configuración), tampoco lanza', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const sinConfig = () => {
+      throw new Error('Falta PUBLISH_PROVIDER en producción');
+    };
+    expect(await pedirReconstruccion(db, NOW, sinConfig)).toEqual({ estado: 'fallo' });
+    expect(await readState(db, 'web.reconstruir_pendiente')).toBe(NOW.toISOString());
+  });
+
+  it('si no se sabe si GitHub la aceptó, cuenta como pedida', async () => {
+    const s = simulado({ falla: new DispatchUncertainError('sin respuesta a tiempo') });
+    expect(await pedirReconstruccion(db, NOW, s.get)).toEqual({ estado: 'pedida', numero: 1 });
+    expect(await readState(db, 'web.reconstruir_pendiente')).toBeNull();
+  });
+
+  it('sin publicación lista todavía no pide nada', async () => {
+    await db.delete(publication);
+    const s = simulado();
+    expect(await pedirReconstruccion(db, NOW, s.get)).toEqual({ estado: 'sin_publicacion' });
+    expect(s.pedidas).toEqual([]);
+  });
+
+  it('con una publicación en curso no pide (le quitaría su turno en GitHub): queda pendiente', async () => {
+    const [lista] = await db.select().from(publication);
+    await db.insert(publication).values({ status: 'publicando', snapshot: lista.snapshot });
+    const s = simulado();
+    expect(await pedirReconstruccion(db, NOW, s.get)).toEqual({ estado: 'pendiente' });
+    expect(s.pedidas).toEqual([]);
+    expect(await readState(db, 'web.reconstruir_pendiente')).toBe(NOW.toISOString());
+  });
+});
+
+describe('el reloj y la web', () => {
+  it('el día que empieza un cambio guardado antes, pide reconstruir una sola vez', async () => {
+    await turnoDesde({ weekday: 0, turno: 'manana', desde: '2026-12-14', coachId: valeria, horas: ['09:00'] });
+    const s = simulado();
+    expect(await reconstruirWebSiToca(db, NOW, s.get)).toBe(0);
+    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-13', '08:00'), s.get)).toBe(0);
+    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-14', '00:01'), s.get)).toBe(1);
+    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-14', '00:02'), s.get)).toBe(0);
+    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-15', '00:01'), s.get)).toBe(0);
+    expect(s.pedidas).toEqual([1]);
+    expect(await readState(db, 'web.horario_revisado')).toBe('2026-12-15');
+  });
+
+  it('si el servidor estuvo apagado ese día, la pide al volver', async () => {
+    await turnoDesde({ weekday: 0, turno: 'manana', desde: '2026-12-14', coachId: valeria, horas: ['09:00'] });
+    const s = simulado();
+    await reconstruirWebSiToca(db, studioInstant('2026-12-13', '08:00'), s.get);
+    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-16', '08:00'), s.get)).toBe(1);
+  });
+
+  it('una reconstrucción pendiente se vuelve a pedir cada cinco minutos, hasta que sale', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await pedirReconstruccion(db, NOW, simulado({ falla: new Error('GitHub 502') }).get);
+    const bien = simulado();
+    expect(await reconstruirWebSiToca(db, new Date(NOW.getTime() + REINTENTO_MS - 1000), bien.get)).toBe(0);
+    expect(await reconstruirWebSiToca(db, new Date(NOW.getTime() + REINTENTO_MS), bien.get)).toBe(1);
+    expect(await readState(db, 'web.reconstruir_pendiente')).toBeNull();
+    expect(await reconstruirWebSiToca(db, new Date(NOW.getTime() + 2 * REINTENTO_MS), bien.get)).toBe(0);
+    expect(bien.pedidas).toEqual([1]);
+  });
+
+  it('runBookingTick trae el paso «web» y usa getPublisher', async () => {
+    const s = simulado();
+    (globalThis as { __lumaPublisher?: Publisher }).__lumaPublisher = s.p;
+    await turnoDesde({ weekday: 2, turno: 'tarde', desde: '2026-12-09', coachId: studio.coachId, horas: ['19:00'] });
+    const out = await runBookingTick(db, NOW);
+    expect(out.web).toBe(1);
+    expect(s.pedidas).toEqual([1]);
+  });
+});
