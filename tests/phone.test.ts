@@ -96,4 +96,8 @@ describe('lo que se escribió en el teléfono', () => {
     expect(r.value).toBe(joinPhone('MX', '998 21'));
     expect(r.caretDigits).toBe(5);
   });
+  it('con el cursor en medio cuenta solo los dígitos de antes, y sin cursor, todos', () => {
+    expect(phoneTyped('998 214', 2, 'MX').caretDigits).toBe(2);
+    expect(phoneTyped('99821', null, 'MX').caretDigits).toBe(5);
+  });
 });

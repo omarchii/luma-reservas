@@ -33,7 +33,8 @@ export function usePhoneInput({ value, onChange, prefer, setPrefer }: { value: s
   function type(e: React.ChangeEvent<HTMLInputElement>) {
     const r = phoneTyped(e.target.value, e.target.selectionStart, country);
     if (r.country) setPrefer(r.country);
-    // Al pegar no se acomoda el cursor (y, como antes, no se toca lo que hubiera guardado).
+    // Al pegar no se acomoda el cursor. Con condición a propósito: si quedó un cursor pendiente de una escritura
+    // que no volvió a pintar el campo, se conserva como antes (asignar null aquí cambiaría ese caso).
     if (r.caretDigits !== null) caret.current = r.caretDigits;
     onChange(r.value);
   }
