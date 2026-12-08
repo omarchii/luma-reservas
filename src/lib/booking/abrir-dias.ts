@@ -6,7 +6,7 @@ import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { armadoHasta, aunSinClases } from './clase-extra';
 import { candadoDelDia } from './class-move';
-import { actorId, assertStudio, inBookingTx, lockClasses, type StudioActor } from './core';
+import { actorId, assertStudio, inBookingTx, type StudioActor } from './core';
 import { diasAbiertos, veLaAlumna } from './dias-abiertos';
 import { getBookingRules } from './rules';
 import { addDays, isRealDate, studioDate, weekdayOf } from './time';
@@ -18,12 +18,13 @@ import { addDays, isRealDate, studioDate, weekdayOf } from './time';
  * ha reservado ni espera lugar. Solo hasta el último día con clases armadas (lo que el reloj ya creó, `armadoHasta`). No
  * se avisa a nadie (decisión 15).
  * Candados: primero `candadoDeDias` (todo lo que anota o borra en `dia_abierto` va en fila); el «Deshacer», después, el de
- * cada día (`candadoDelDia`, en orden de fecha) y las clases de esos días (`lockClasses`), así nadie crea, mueve ni reserva
+ * cada día (`candadoDelDia`, en orden de fecha) y las clases de esos días (en orden de id), así nadie crea, mueve ni reserva
  * una clase de esos días mientras revisa.
  */
 
 export const YA_LO_VEN = 'Las alumnas ya ven ese día.';
 export const YA_SE_DESHIZO = 'Eso ya se deshizo.';
+const YA_LO_VE_LA_SEMANA = 'Las alumnas ya ven toda esa semana.';
 
 /** El candado de `dia_abierto`: va antes que el de cualquier día (`candadoDelDia`) y que cualquier fila. */
 export async function candadoDeDias(tx: Tx) {
@@ -74,6 +75,8 @@ export async function abrirDia(
     const desde = input.conIntermedios === true ? addDays(today, rules.abreDias + 1) : input.fecha;
     const faltan = fechasEntre(desde, input.fecha).filter((f) => !veLaAlumna(f, today, rules, abiertos));
     const r = { dias: await anotarDias(tx, actor, faltan, null, now) };
+    // Hoy no pasa (todo lo que escribe en `dia_abierto` toma `candadoDeDias`), pero sin días no hay nada que contar.
+    if (r.dias.length === 0) throw new UserFacingError(YA_LO_VEN);
     await alGuardar?.(tx, r);
     return r;
   });
@@ -100,12 +103,13 @@ export async function abrirSemana(
     const rules = await getBookingRules(tx);
     const abiertos = await diasAbiertos(tx, today);
     const faltan = semana.filter((f) => f >= today && !veLaAlumna(f, today, rules, abiertos));
-    if (faltan.length === 0) throw new UserFacingError('Las alumnas ya ven toda esa semana.');
+    if (faltan.length === 0) throw new UserFacingError(YA_LO_VE_LA_SEMANA);
     const hasta = await armadoHasta(tx);
     const armados = hasta === null ? [] : faltan.filter((f) => f <= hasta);
     if (armados.length === 0) throw new UserFacingError(aunSinClases(hasta, 'Esa semana'));
     const lote = randomUUID();
     const r = { lote, dias: await anotarDias(tx, actor, armados, lote, now) };
+    if (r.dias.length === 0) throw new UserFacingError(YA_LO_VE_LA_SEMANA);
     await alGuardar?.(tx, r);
     return r;
   });
@@ -135,9 +139,15 @@ export async function deshacerSemana(
     // Primero los candados y las clases; solo después se revisa y se cierra. Quien reserva bloquea la clase y luego lee
     // `diasAbiertos` (`dias-abiertos.ts`): con las clases bloqueadas aquí, una reserva o una anotación a la vez espera, y o
     // ya está (y el día se queda) o llega cuando el día ya cerró. Con el candado de cada día nadie abre ahí otra clase.
+    // Las clases se leen y se bloquean en una sola consulta, en orden de id (como `lockClasses`): una clase extra que se
+    // deshace a la vez (`deshacerClaseExtra` solo bloquea su clase) se salta en lugar de tumbar el «Deshacer».
     for (const f of fechas) await candadoDelDia(tx, f);
-    const clases = await tx.select({ id: classSession.id, localDate: classSession.localDate }).from(classSession).where(inArray(classSession.localDate, fechas));
-    await lockClasses(tx, clases.map((c) => c.id));
+    const clases = await tx
+      .select({ id: classSession.id, localDate: classSession.localDate })
+      .from(classSession)
+      .where(inArray(classSession.localDate, fechas))
+      .orderBy(asc(classSession.id))
+      .for('no key update');
     const ids = clases.map((c) => c.id);
     const conReserva = ids.length > 0 ? await tx.selectDistinct({ classId: booking.classId }).from(booking).where(inArray(booking.classId, ids)) : [];
     const conEspera = ids.length > 0 ? await tx.selectDistinct({ classId: waitlistEntry.classId }).from(waitlistEntry).where(inArray(waitlistEntry.classId, ids)) : [];

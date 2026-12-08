@@ -2,9 +2,9 @@ import type { PGlite } from '@electric-sql/pglite';
 import { asc, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { Db } from '@/db';
+import type { Db, Tx } from '@/db';
 import * as schema from '@/db/schema';
-import { auditLog, diaAbierto, systemState, waitlistEntry } from '@/db/schema';
+import { auditLog, classSession, diaAbierto, systemState, waitlistEntry } from '@/db/schema';
 import { abrirSemana, deshacerSemana } from '@/lib/booking/abrir-dias';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
@@ -115,6 +115,24 @@ describe('abrir ya un día', () => {
     expect((await abiertos()).map((d) => d.localDate)).toEqual(['2026-12-03', '2026-12-04', '2026-12-05']);
   });
 
+  it('a las 11:30 PM de Cancún (en UTC ya es otro día) cuenta el día del estudio', async () => {
+    const NOCHE = at('2026-11-25', '23:30');
+    const pide = (fecha: string) => abrirDiaEquipo(db, gerencia, { fecha, conIntermedios: false }, NOCHE);
+    await expect(pide('2026-11-24')).rejects.toThrow('Ese día ya pasó.');
+    await expect(pide('2026-11-25')).rejects.toThrow('Las alumnas ya ven ese día.');
+    await expect(pide('2026-12-02')).rejects.toThrow('Las alumnas ya ven ese día.');
+    expect(await pide('2026-12-03')).toEqual({ dias: ['2026-12-03'] });
+  });
+
+  it('la bitácora pone el mes al cerrar cada mes, también al cambiar de año', async () => {
+    const SABADO = at('2026-11-21', '10:00'); // las alumnas ven hasta el 28 nov
+    expect((await abrirDiaEquipo(db, gerencia, { fecha: '2026-12-02', conIntermedios: true }, SABADO)).dias).toEqual(['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02']);
+    await writeState(db, 'reservas.clases_hasta', '2027-01-05');
+    const MARTES = at('2026-12-22', '10:00'); // las alumnas ven hasta el 29 dic
+    expect((await abrirDiaEquipo(db, gerencia, { fecha: '2027-01-01', conIntermedios: true }, MARTES)).dias).toEqual(['2026-12-30', '2026-12-31', '2027-01-01']);
+    expect((await bitacora('dia.abrir')).map((a) => a.summary).sort()).toEqual(['Abrió antes 3 días: 30, 31 dic y 1 ene', 'Abrió antes 4 días: 29, 30 nov, 1 y 2 dic']);
+  });
+
   it('si no se puede escribir la bitácora, no se abre', async () => {
     // `not valid`: la restricción no revisa los renglones que ya hubiera (como en `tests/equipo-reservas.test.ts`).
     await db.execute(sql`alter table audit_log add constraint sin_bitacora check (false) not valid`);
@@ -182,6 +200,77 @@ describe('deshacer la semana', () => {
     expect(await deshacerSemana(db, SISTEMA, { lote: otro.lote }, NOW)).toEqual({ cerrados: ['2026-12-07', '2026-12-08', '2026-12-09'], siguenAbiertos: [] });
   });
 
+  it('deshecho días después: los que ya entraron solos a lo que ven no cuentan como cerrados ni como abiertos', async () => {
+    const { lote } = await abrirSemanaEquipo(db, gerencia, { lunes: '2026-11-30' }, NOW);
+    const s = await conPaquete();
+    await book(db, alumna(s), { studentId: s, classId: clase['2026-12-04'] }, NOW);
+    const VIERNES = at('2026-11-27', '10:00'); // las alumnas ya ven hasta el 4 dic sin el lote
+    expect(await deshacerSemanaEquipo(db, gerencia, { lote }, VIERNES)).toEqual({ cerrados: ['2026-12-05', '2026-12-06'], siguenAbiertos: [] });
+    // El 3 se borra igual (ya lo ven solos); el 4 tiene reserva: se queda, fuera del lote.
+    expect(await abiertos()).toMatchObject([{ localDate: '2026-12-04', lote: null }]);
+    expect((await bitacora('semana.abrir_deshacer'))[0].summary).toBe('Deshizo abrir antes la semana del 30 nov');
+  });
+
+  it('una clase extra que se deshace a la vez se salta y los días se cierran', async () => {
+    const { lote } = await abrirSemanaEquipo(db, gerencia, { lunes: '2026-11-30' }, NOW);
+    const extra = await makeClass(db, studio, '2026-12-04', '10:00');
+    await db.update(classSession).set({ extra: true }).where(eq(classSession.id, extra));
+    // `deshacerClaseExtra` solo bloquea su clase: puede borrarla mientras el «Deshacer» de la semana trabaja. PGlite tiene
+    // una sola conexión, así que se simula borrándola dentro de la misma transacción, junto a la primera consulta de las
+    // clases: antes, si esa consulta ya las bloquea (en Postgres, la borrada se salta al soltarse); después, si solo las
+    // lee (entonces bloquearlas una por una tumbaría todo con «Esa clase ya no está en el horario.»).
+    let borrada = false;
+    const tras = (b: object, real: Tx): unknown =>
+      new Proxy(b, {
+        get(t, p) {
+          const v: unknown = Reflect.get(t, p);
+          if (p === 'then') {
+            return (ok?: (r: unknown) => unknown, mal?: (e: unknown) => unknown) =>
+              (async () => {
+                const texto = (t as { toSQL(): { sql: string } }).toSQL().sql;
+                const toca = !borrada && /from "class_session"/.test(texto);
+                const bloquea = /for no key update/.test(texto);
+                const borrar = async () => {
+                  borrada = true;
+                  await real.delete(classSession).where(eq(classSession.id, extra));
+                };
+                if (toca && bloquea) await borrar();
+                const r: unknown = await (t as PromiseLike<unknown>);
+                if (toca && !bloquea) await borrar();
+                return r;
+              })().then(ok, mal);
+          }
+          if (typeof v !== 'function') return v;
+          return (...a: unknown[]) => {
+            const out: unknown = (v as (...x: unknown[]) => unknown).apply(t, a);
+            return out !== null && typeof out === 'object' && ('toSQL' in out || 'from' in out) ? tras(out, real) : out;
+          };
+        },
+      });
+    const enCarrera = new Proxy(db, {
+      get(t, p) {
+        const v: unknown = Reflect.get(t, p);
+        if (p !== 'transaction') return typeof v === 'function' ? (v as (...x: unknown[]) => unknown).bind(t) : v;
+        return (fn: (tx: Tx) => Promise<unknown>) =>
+          t.transaction((tx) =>
+            fn(
+              new Proxy(tx, {
+                get(tt, pp) {
+                  const vv: unknown = Reflect.get(tt, pp);
+                  if (pp === 'select') return (...a: unknown[]) => tras((vv as (...x: unknown[]) => object).apply(tt, a), tx);
+                  return typeof vv === 'function' ? (vv as (...x: unknown[]) => unknown).bind(tt) : vv;
+                },
+              }),
+            ),
+          );
+      },
+    });
+    expect(await deshacerSemanaEquipo(enCarrera, gerencia, { lote }, NOW)).toEqual({ cerrados: ['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'], siguenAbiertos: [] });
+    expect(borrada).toBe(true);
+    expect(await db.select().from(classSession).where(eq(classSession.id, extra))).toEqual([]);
+    expect(await abiertos()).toEqual([]);
+  });
+
   it('no toca los días abiertos sueltos', async () => {
     await abrirDiaEquipo(db, gerencia, { fecha: '2026-12-04', conIntermedios: false }, NOW);
     const { lote } = await abrirSemanaEquipo(db, gerencia, { lunes: '2026-11-30' }, NOW);
@@ -214,7 +303,9 @@ describe('deshacer la semana: el orden de los candados', () => {
     const cierres = donde(/^(delete from|update) "dia_abierto"/);
     expect(candadoDias).toHaveLength(1);
     expect(candadosDelDia).toHaveLength(4);
-    expect(bloqueos).toHaveLength(4); // una clase en cada uno de los 4 días del lote
+    // Una sola consulta lee y bloquea las clases (no una lectura y luego una por una): no hay hueco entre leer y bloquear.
+    expect(bloqueos).toHaveLength(1);
+    expect(donde(/from "class_session"/)).toEqual(bloqueos);
     expect(revisiones).toHaveLength(2);
     expect(cierres.length).toBeGreaterThan(0);
     expect(candadoDias[0]).toBeLessThan(Math.min(...candadosDelDia));
