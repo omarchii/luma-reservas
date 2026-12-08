@@ -4,6 +4,7 @@ import type { Db } from '@/db';
 import { classSession, reformer, setting, studentHealth, teamMember, waitlistEntry } from '@/db/schema';
 import * as healthModule from '@/lib/alumna/health';
 import { book } from '@/lib/booking/book';
+import * as coreModule from '@/lib/booking/core';
 import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
@@ -74,8 +75,12 @@ describe('el día para el equipo', () => {
     const gerencia = await makeEquipo(db, 'duena');
     const suya = async (opts: { sinMarcas?: boolean }) =>
       (await diaParaEquipo(db, gerencia, '2026-11-25', NOW, opts))[1].lugares.find((l) => l.reserva?.alumna.id === ana)!.reserva!;
+    const leePaquetes = vi.spyOn(coreModule, 'loadPackages');
     expect((await suya({})).marcas.sinClases).toBe(true);
+    expect(leePaquetes.mock.calls.length).toBeGreaterThan(0);
+    leePaquetes.mockClear();
     expect((await suya({ sinMarcas: true })).marcas).toEqual({ sinClases: false, venceEseDia: false });
+    expect(leePaquetes).not.toHaveBeenCalled();
   });
 });
 
