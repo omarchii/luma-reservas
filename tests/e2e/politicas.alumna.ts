@@ -1,14 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ALUMNA, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
-
-/** En celular abre la sección (cerrada al llegar); en computadora ya se ve, no hay nada que abrir. */
-async function abrirSeccion(page: Page, titulo: string) {
-  if (esComputadora(page)) return;
-  const boton = page.getByRole('heading', { level: 2 }).getByRole('button', { name: titulo, exact: true });
-  await expect(boton).toHaveAttribute('aria-expanded', 'false');
-  await boton.click();
-  await expect(boton).toHaveAttribute('aria-expanded', 'true');
-}
+import { abrirSeccion } from './paginas-comun';
 
 /**
  * Lo que se ve: en el DOM van las dos formas (secciones que se abren y texto corrido), una oculta por ancho. Un texto
@@ -115,41 +107,5 @@ test.describe('con cuenta', () => {
       await page.getByRole('link', { name: 'Regresar a Cuenta' }).click();
     }
     await expect(page).toHaveURL(/\/cuenta$/);
-  });
-});
-
-// Para la comprobación visual (Step 9). Solo con CAPTURAS=1; quedan en fidelidad/alumna/ (no va a git).
-test.describe('capturas', () => {
-  test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
-  // A tamaño real (390 px de ancho en celular), como las del dibujo.
-  test.use({ deviceScaleFactor: 1 });
-
-  async function foto(page: Page, nombre: string) {
-    await page.mouse.move(0, 0);
-    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
-    await page.screenshot({ path: `fidelidad/alumna/${esComputadora(page) ? 'computadora' : 'celular'}/2f-${nombre}.png`, fullPage: true });
-  }
-
-  test('sin cuenta', async ({ page }) => {
-    if (esComputadora(page)) await page.setViewportSize({ width: 1280, height: 800 });
-    await visit(page, '/cuenta/politicas');
-    await foto(page, 'terminos-sin-cuenta');
-    await abrirSeccion(page, 'Política de Cancelación');
-    await foto(page, 'terminos-abierta');
-    await visit(page, '/cuenta/politicas?ver=privacidad');
-    await foto(page, 'privacidad-sin-cuenta');
-  });
-
-  test.describe('con cuenta', () => {
-    test.use({ storageState: ALUMNA });
-    test('con cuenta', async ({ page }) => {
-      if (esComputadora(page)) await page.setViewportSize({ width: 1280, height: 800 });
-      await visit(page, '/cuenta/politicas');
-      await foto(page, 'terminos-con-cuenta');
-      await abrirSeccion(page, 'Política de Cancelación');
-      await foto(page, 'terminos-abierta-con-cuenta');
-      await visit(page, '/cuenta/politicas?ver=privacidad');
-      await foto(page, 'privacidad-con-cuenta');
-    });
   });
 });
