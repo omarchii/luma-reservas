@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { user, userPermission } from '@/db/schema';
 import { DEFAULT_ROLE_TEMPLATES, PERMISSION_CATALOG, type PermissionKey } from '@/lib/permissions/catalog';
 import { describePermissions, shortPermissions } from '@/lib/permissions/describe';
@@ -69,6 +69,9 @@ describe('permisos de la semana y de Ajustes', () => {
   it('en palabras: «ver paquetes y políticas» sobra si también puede cambiar los dos', () => {
     expect(describePermissions('Vero', ['ajustes.ver'])).toBe('Vero puede ver los paquetes y las políticas. Nada más.');
     expect(describePermissions('Vero', ['ajustes.ver', 'paquetes.editar', 'politicas.editar'])).toBe('Vero puede cambiar los paquetes y cambiar las políticas. Nada más.');
+    // Con solo una de las dos ediciones, el «ver» sigue: las políticas (o los paquetes) solo los ve.
+    expect(describePermissions('Vero', ['ajustes.ver', 'paquetes.editar'])).toBe('Vero puede ver los paquetes y las políticas y cambiar los paquetes. Nada más.');
+    expect(describePermissions('Vero', ['ajustes.ver', 'politicas.editar'])).toBe('Vero puede ver los paquetes y las políticas y cambiar las políticas. Nada más.');
     expect(shortPermissions(['ajustes.ver', 'paquetes.editar', 'politicas.editar'])).toBe('Los paquetes y las políticas');
     expect(shortPermissions(['clases.abrir', 'horario.editar'])).toBe('Abrir clases y días y el horario y los reformers');
     // La plantilla de Gerencia sigue siendo «todo».
@@ -84,13 +87,28 @@ describe('permisos de la semana y de Ajustes', () => {
     const s = await makeMember(db, { role: 'duena', permissions: [], support: true });
     const de = async (id: string) =>
       (await db.select({ k: userPermission.permissionKey }).from(userPermission).where(eq(userPermission.userId, id))).map((x) => x.k).sort();
+    // El total que devuelve el reparto cuenta todas las cuentas de la base: aquí solo están estas cuatro.
+    expect((await db.select({ id: user.id }).from(user)).map((u) => u.id).sort()).toEqual([g.id, r.id, c.id, s.id].sort());
     expect(await repartirPermisosNuevos(db, LOTE_AJUSTES)).toBe(6 + 1 + 0 + 6);
     expect(await de(g.id)).toEqual([...NUEVOS].sort());
     expect(await de(r.id)).toEqual(['ajustes.ver']);
     expect(await de(c.id)).toEqual([]);
     expect(await de(s.id)).toEqual([...NUEVOS].sort());
     expect(await repartirPermisosNuevos(db, LOTE_AJUSTES)).toBe(0);
-    // Filtra por las cuatro cuentas creadas: no depende de que createTestDb no siembre ninguna.
-    expect(await db.select({ id: user.id }).from(user).where(inArray(user.id, [g.id, r.id, c.id, s.id]))).toHaveLength(4);
+  });
+
+  it('una vez repartido, si a alguien se le quita un permiso del lote, volver a correrlo no se lo regresa', async () => {
+    const db = await createTestDb();
+    await syncCatalog(db);
+    const g = await makeMember(db, { role: 'duena', permissions: [] });
+    const r = await makeMember(db, { role: 'recepcion', permissions: [] });
+    const de = async (id: string) =>
+      (await db.select({ k: userPermission.permissionKey }).from(userPermission).where(eq(userPermission.userId, id))).map((x) => x.k).sort();
+    await repartirPermisosNuevos(db, LOTE_AJUSTES);
+    await db.delete(userPermission).where(and(eq(userPermission.userId, g.id), eq(userPermission.permissionKey, 'horario.editar')));
+    await db.delete(userPermission).where(eq(userPermission.userId, r.id));
+    expect(await repartirPermisosNuevos(db, LOTE_AJUSTES)).toBe(0);
+    expect(await de(g.id)).toEqual(NUEVOS.filter((k) => k !== 'horario.editar').sort());
+    expect(await de(r.id)).toEqual([]);
   });
 });
