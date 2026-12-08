@@ -4,6 +4,7 @@ import { AvisosProvider } from '@/components/alumna/avisos/avisos-contexto';
 import { PushSync } from '@/components/alumna/avisos/push-sync';
 import { MetaLograda } from '@/components/alumna/camino/meta-lograda';
 import { OfertaAviso } from '@/components/alumna/espera/oferta-aviso';
+import { RastroAlumna } from '@/components/alumna/rastro';
 import { RefreshAlumnaSession } from '@/components/alumna/refresh-session';
 import { SaldoCard } from '@/components/alumna/saldo-card';
 import { AlumnaShell } from '@/components/alumna/shell';
@@ -55,6 +56,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <>
       {/* Renueva la cookie de 90 días una vez por carga (getAlumna no puede: corre en el servidor sin escribir cookies). */}
       <RefreshAlumnaSession />
+      {/* De dónde venía: la ✕ de las páginas hijas regresa ahí (J1). */}
+      <RastroAlumna />
       {/* Pone al día este aparato para los avisos de la app y el número del ícono (2e). */}
       <PushSync publicKey={pushPublicKey()} unread={unread} />
       <AvisosProvider unread={unread}>
