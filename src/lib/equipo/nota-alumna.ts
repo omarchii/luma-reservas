@@ -28,7 +28,9 @@ export async function guardarNotaAlumna(db: Db, e: Equipo, input: { studentId: s
         .values({ studentId: input.studentId, text, updatedAt: now, updatedBy: e.id })
         .onConflictDoUpdate({ target: studentNote.studentId, set: { text, updatedAt: now, updatedBy: e.id } });
     } else {
-      await tx.delete(studentNote).where(eq(studentNote.studentId, input.studentId));
+      const borradas = await tx.delete(studentNote).where(eq(studentNote.studentId, input.studentId)).returning({ id: studentNote.studentId });
+      // Sin nota que borrar no hay nada que contar: la bitácora no dice «Borró la nota».
+      if (borradas.length === 0) return { text: null };
     }
     await logAudit(tx, {
       actorId: e.id, action: 'alumna.nota', entity: 'alumna', entityId: input.studentId,
