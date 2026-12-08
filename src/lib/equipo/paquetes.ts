@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, gte, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx, Tx } from '@/db';
-import { packageType, studentPackage } from '@/db/schema';
+import { creditMovement, packageType, student, studentPackage } from '@/db/schema';
 import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
 import { formatMXN } from '@/lib/alumna/precios';
 import { logAudit } from '@/lib/audit';
@@ -96,7 +96,10 @@ export type PaqueteAjuste = {
   aLaVenta: boolean;
   /** Su lugar en la lista, desde 1. */
   orden: number;
-  /** Alumnas con un paquete de este tipo que aún no vence (el dibujo: «14 alumnas lo tienen hoy; lo suyo no cambia»). */
+  /**
+   * Alumnas que lo usan hoy (el dibujo: «14 alumnas lo tienen hoy; lo suyo no cambia»): activas, con un paquete de este tipo que
+   * no vence y con clases por usar (el Ilimitado no tiene saldo: cuenta si no vence). Una alumna con dos iguales cuenta una vez.
+   */
   alumnas: number;
   marca: string;
 };
@@ -117,7 +120,15 @@ async function paquetesDe(db: DbOrTx, now: Date): Promise<PaqueteAjuste[]> {
   const tienen = await db
     .select({ typeId: studentPackage.typeId, n: sql<number>`count(distinct ${studentPackage.studentId})::int` })
     .from(studentPackage)
-    .where(gte(studentPackage.expiresOn, studioDate(now)))
+    .innerJoin(student, eq(student.id, studentPackage.studentId))
+    // El saldo es la suma de sus movimientos, como en `loadPackagesMany`. Uno en fila que aún no empieza ya es suyo y cuenta.
+    .where(
+      and(
+        eq(student.active, true),
+        gte(studentPackage.expiresOn, studioDate(now)),
+        or(isNull(studentPackage.classes), sql`(select coalesce(sum(${creditMovement.delta}), 0) from ${creditMovement} where ${creditMovement.packageId} = ${studentPackage.id}) > 0`),
+      ),
+    )
     .groupBy(studentPackage.typeId);
   const cuantas = new Map(tienen.map((x) => [x.typeId, Number(x.n)]));
   return filas.map((t, i) => ({ id: t.id, ...pieza(t), muestra: t.isTrial, orden: i + 1, alumnas: cuantas.get(t.id) ?? 0, marca: marcaDe(pieza(t)) }));

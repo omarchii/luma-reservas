@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { asc, eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { auditLog, packageSale, packageType, studentPackage } from '@/db/schema';
+import { auditLog, creditMovement, packageSale, packageType, student, studentPackage } from '@/db/schema';
 import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { loadPlans, trialPrice } from '@/lib/alumna/precios';
 import { SEED_PACKAGE_TYPES } from '@/lib/booking/seed-data';
@@ -295,5 +295,40 @@ describe('dejar de vender y volver a vender', () => {
     expect(await bitacora('paquete.fuera_de_venta')).toEqual(['Dejó de vender 3 clases']);
     expect(await bitacora('paquete.a_la_venta')).toEqual(['Volvió a vender 3 clases']);
     for (const s of await todaLaBitacora()) expect(s).not.toMatch(A_LA_ALUMNA);
+  });
+});
+
+describe('cuántas alumnas lo tienen hoy (solo las que lo usan)', () => {
+  const cuantas = async (nombre: string) => de(await leerPaquetes(db, g, NOW), nombre).alumnas;
+  it('sin clases por usar no cuenta; con clases sí; una alumna con dos paquetes iguales cuenta una vez', async () => {
+    const ana = await makeStudent(db, 'Ana');
+    await vender(r, ana, '12', 210000);
+    expect(await cuantas('12 clases')).toBe(1);
+    const [pk] = await db.select().from(studentPackage).where(eq(studentPackage.studentId, ana));
+    const saldo = (await db.select().from(creditMovement).where(eq(creditMovement.packageId, pk.id))).reduce((n, m) => n + m.delta, 0);
+    await db.insert(creditMovement).values({ packageId: pk.id, studentId: ana, delta: -saldo, reason: 'ajuste', actorKind: 'sistema', note: 'las gastó todas' });
+    expect(await cuantas('12 clases')).toBe(0);
+    await vender(r, ana, '12', 210000);
+    await vender(r, ana, '12', 210000);
+    expect(await cuantas('12 clases')).toBe(1);
+  });
+  it('la alumna dada de baja no cuenta', async () => {
+    const ana = await makeStudent(db, 'Ana');
+    await vender(r, ana, '12', 210000);
+    await db.update(student).set({ active: false }).where(eq(student.id, ana));
+    expect(await cuantas('12 clases')).toBe(0);
+  });
+  it('el paquete vencido no cuenta', async () => {
+    const ana = await makeStudent(db, 'Ana');
+    await vender(r, ana, '12', 210000);
+    await db.update(studentPackage).set({ startsOn: '2026-10-01', expiresOn: '2026-12-07' }).where(eq(studentPackage.studentId, ana));
+    expect(await cuantas('12 clases')).toBe(0);
+  });
+  it('el Ilimitado vigente cuenta aunque no tenga saldo de clases; vencido, no', async () => {
+    const ana = await makeStudent(db, 'Ana');
+    await vender(r, ana, 'ilimitado', 340000);
+    expect(await cuantas('Ilimitado')).toBe(1);
+    await db.update(studentPackage).set({ startsOn: '2026-10-01', expiresOn: '2026-12-07' }).where(eq(studentPackage.studentId, ana));
+    expect(await cuantas('Ilimitado')).toBe(0);
   });
 });
