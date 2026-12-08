@@ -32,7 +32,6 @@ import {
   segundosRestantes,
 } from '@/lib/alumna/espera-textos';
 import { timeLabel } from '@/lib/booking/time';
-import { cn } from '@/lib/utils';
 import { Frases, SinClaseLinea, SinClaseRenglon, TituloE } from './piezas';
 import { Reloj } from './reloj';
 
@@ -260,24 +259,26 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
         </span>
       </div>
       {/* `.ur-d`: en celular a todo el ancho; en computadora, al centro como grupo (`.ur-cen .ur-d`). */}
-      {/* Con «Ya tomaste» se quitan el plazo y qué clase usa: hablan de tomarlo, y ya lo tomó (D-56, sin reloj). */}
-      <ul className={cn('flex w-full max-w-full flex-col gap-2 text-left lg:mx-auto lg:w-fit', yaTomado && 'hidden')}>
-        <li className="flex items-start gap-2.5 text-sm leading-[1.4] text-(--a-txt2)">
-          <Clock aria-hidden className="mt-px size-[18px] shrink-0 text-ink" strokeWidth={1.6} />
-          <span>
-            Te lo guardamos hasta {laOLasEtiqueta(o.oferta.hasta)} <b className="font-medium text-ink">{o.oferta.hasta}</b>
-          </span>
-        </li>
-        {o.oferta.sinClase ? (
-          // G17: sin clase para ese día, la frase del motivo en tierra y «Ver paquetes».
-          <SinClaseLinea como="li" id={sinId} usa={o.oferta.usa} paquetes={o.oferta.paquetes} onVerPaquetes={onSale} />
-        ) : (
+      {/* Con «Ya tomaste» no va: el plazo y qué clase usa hablan de tomarlo, y ya lo tomó (D-56, sin reloj). */}
+      {yaTomado ? null : (
+        <ul className="flex w-full max-w-full flex-col gap-2 text-left lg:mx-auto lg:w-fit">
           <li className="flex items-start gap-2.5 text-sm leading-[1.4] text-(--a-txt2)">
-            <Ticket aria-hidden className="mt-px size-[18px] shrink-0 text-ink" strokeWidth={1.6} />
-            <span>{o.oferta.usa}</span>
+            <Clock aria-hidden className="mt-px size-[18px] shrink-0 text-ink" strokeWidth={1.6} />
+            <span>
+              Te lo guardamos hasta {laOLasEtiqueta(o.oferta.hasta)} <b className="font-medium text-ink">{o.oferta.hasta}</b>
+            </span>
           </li>
-        )}
-      </ul>
+          {o.oferta.sinClase ? (
+            // G17: sin clase para ese día, la frase del motivo en tierra y «Ver paquetes».
+            <SinClaseLinea como="li" id={sinId} usa={o.oferta.usa} paquetes={o.oferta.paquetes} onVerPaquetes={onSale} />
+          ) : (
+            <li className="flex items-start gap-2.5 text-sm leading-[1.4] text-(--a-txt2)">
+              <Ticket aria-hidden className="mt-px size-[18px] shrink-0 text-ink" strokeWidth={1.6} />
+              <span>{o.oferta.usa}</span>
+            </li>
+          )}
+        </ul>
+      )}
       <div className="flex w-full flex-col gap-2">
         {yaTomado ? (
           // D-56 (J2): ya no queda nada que decidir; un solo botón a Mis clases. La ✕ («Cerrar») también la quita.
