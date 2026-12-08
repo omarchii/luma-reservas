@@ -41,8 +41,8 @@ describe('la lectura', () => {
     expect(g.lugares).toEqual({ tomados: 5, cupo: 5 });
     expect(g.cuentas?.todas).toBe(5);
     const r = await leerNumeros(db, await makeEquipo(db, 'recepcion', { permissions: ['clases.ver_todas'] }), NOW);
-    expect(r).toMatchObject({ cuentas: null, lugares: { tomados: 5 } });
-    expect(await leerNumeros(db, await makeEquipo(db, 'coach', { coachId: studio.coachId }), NOW)).toMatchObject({ lugares: null, cuentas: null });
+    expect(r).toMatchObject({ cuentas: null, sinVenirDias: null, lugares: { tomados: 5 } });
+    expect(await leerNumeros(db, await makeEquipo(db, 'coach', { coachId: studio.coachId }), NOW)).toMatchObject({ lugares: null, cuentas: null, sinVenirDias: null });
   });
   it('las cuentas son las de Alumnas; sin «Ver todas las clases» no salen los lugares; el número del ajuste', async () => {
     const studio = await makeStudio(db);
