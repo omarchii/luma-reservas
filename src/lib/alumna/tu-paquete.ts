@@ -1,6 +1,4 @@
-import { inArray } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { studentPackage } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
 import { esperaEnFila, haySiguiente, type PackageView } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
@@ -72,13 +70,15 @@ export function tuPaquete(pkgs: PackageView[], pausas: Map<string, Pausa>, today
   const vivos = pkgs.filter((p) => conClases(p) && !espera(p)).sort(porVencer);
   if (vivos.length === 0) return { kind: 'terminado' };
   const quedan = (p: PackageView) => (p.classes === null ? null : p.balance);
-  const despues = fila[0] ? (nombres.get(fila[0].id) ?? null) : null;
+  // El nombre de cada paquete viene con él (`loadPackages`); `nombres` lo cambia (las pruebas).
+  const nombre = (p: PackageView) => nombres.get(p.id) ?? p.name ?? null;
+  const despues = fila[0] ? nombre(fila[0]) : null;
   if (vivos.length > 1) {
     return {
       kind: 'varios',
       quedan: vivos.reduce((n, p) => n + (p.classes === null ? 0 : p.balance), 0),
       ilimitado: vivos.some((p) => p.classes === null),
-      paquetes: vivos.map((p) => ({ quedan: quedan(p), de: p.classes, vence: p.expiresOn, ...estadoPausa(p, pausas, today), nombre: nombres.get(p.id) ?? null })),
+      paquetes: vivos.map((p) => ({ quedan: quedan(p), de: p.classes, vence: p.expiresOn, ...estadoPausa(p, pausas, today), nombre: nombre(p) })),
       fila: fila.map((x) => ({ quedan: quedan(x) })),
       despues,
       sigue: sigueTodos(vivos, today),
@@ -252,9 +252,10 @@ export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
       // Con todos los que corren en pausa manda el día en que vuelve a poder usar uno (M2, 2026-12-05): el nombre va solo
       // si ese día es el de su pausa (si otro empieza antes, la fecha no es la suya y se dice como antes).
       const conEstado = t.paquetes.filter((p) => p.pausa || p.revision);
-      const suyo = conEstado.length === 1 ? estadoTexto(conEstado[0], conEstado[0].nombre && nombrePaquete(conEstado[0].nombre)) : null;
-      const estado = sigue
-        ? suyo?.texto === `En pausa · sigue el ${sigue}`
+      const uno = conEstado.length === 1 ? conEstado[0] : null;
+      const suyo = uno ? estadoTexto(uno, uno.nombre && nombrePaquete(uno.nombre)) : null;
+      const estado = t.sigue
+        ? uno?.pausa?.ya && addDays(uno.pausa.to, 1) === t.sigue
           ? suyo
           : { texto: `En pausa · sigue el ${sigue}`, detalle: null, href: '/mis-clases' as const }
         : suyo;
@@ -379,14 +380,7 @@ export function saldoCardTexto(v: TuPaqueteVista, sinPaquete: boolean): SaldoCar
 export async function loadTuPaquete(db: DbOrTx, studentId: string, now: Date): Promise<{ t: TuPaquete; vista: TuPaqueteVista; rules: BookingRules }> {
   const today = studioDate(now);
   const [pkgs, pausas, rules] = await Promise.all([loadPackages(db, studentId), loadPausas(db, studentId, now), getBookingRules(db)]);
-  // Los nombres: de los que esperan en fila, para «Después: …» (decisión 7), y con varios a la vez, el del que tiene su
-  // pausa o su solicitud (E5). Con uno solo no hacen falta.
-  const ids = pkgs.length > 1 ? pkgs.map((p) => p.id) : [];
-  const nombres = new Map(
-    ids.length === 0
-      ? []
-      : (await db.select({ id: studentPackage.id, name: studentPackage.name }).from(studentPackage).where(inArray(studentPackage.id, ids))).map((r) => [r.id, r.name] as const),
-  );
-  const t = tuPaquete(pkgs, pausas, today, rules, nombres);
+  // Los nombres («Después: …» y el boleto con varios, E5) vienen con cada paquete (`loadPackages`): sin otra consulta.
+  const t = tuPaquete(pkgs, pausas, today, rules);
   return { t, vista: tuPaqueteVista(t, today), rules };
 }
