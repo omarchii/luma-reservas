@@ -135,7 +135,7 @@ async function moverEnTx(
 /**
  * Cambiar la coach de una sola clase (panel, tarea 11). Avisa a quien tiene lugar («Cambió tu coach»); el horario semanal
  * no cambia. Se puede hasta que termina (decisión del usuario, 2026-12-06; casos de Fable del panel, 5): la suplente que
- * llega con la clase empezada la gana y ve lo de salud y pasa lista; ya empezada no se avisa (las alumnas ya están ahí). El acceso de la coach (ver la clase, lo de salud, pasar lista) sale de `clases.coach_id` (`acceso`), así que
+ * llega con la clase empezada la gana y ve lo de salud y pasa lista; ya empezada, a las alumnas no se les avisa (ya están ahí); a la coach, sí. El acceso de la coach (ver la clase, lo de salud, pasar lista) sale de `clases.coach_id` (`acceso`), así que
  * la de antes lo pierde y la nueva lo gana con el mismo cambio. La lista ya marcada se queda: la clase es a la misma hora
  * y la nueva coach puede corregirla mientras siga abierta.
  * `alGuardar` corre al final, en la misma transacción, con la clase bloqueada tal como estaba antes del cambio (su coach
@@ -180,7 +180,7 @@ export async function changeClassCoach(
       );
     if (choca) throw new UserFacingError(`${coachShortName(coach.name)} ya da otra clase a esa hora.`);
     await tx.update(classSession).set({ coachId: coach.id }).where(eq(classSession.id, cls.id));
-    // Ya empezada, no se avisa: las alumnas ya están en el salón con la suplente.
+    // Ya empezada, a las alumnas no se les avisa: ya están en el salón con la suplente.
     let notified = 0;
     if (!empezo) {
       const label = await classLabel(tx, { ...cls, coachId: coach.id });
@@ -191,8 +191,8 @@ export async function changeClassCoach(
       for (const b of rows) await notifyStudent(tx, b.studentId, notices.coachCambiada(b.id, label, now));
       notified = rows.length;
     }
-    // A la de antes y a la nueva, en la campana (spec del panel, parte 2, sección 7); también ya empezada: la suplente
-    // tiene que saber que la clase es suya.
+    // A la de antes y a la nueva, en la campana (spec del panel, parte 2, sección 7). A la coach sí, también ya empezada:
+    // la suplente tiene que saber que la clase es suya.
     await avisarCoach(tx, { tipo: 'coach', cls: { ...cls, coachId: coach.id }, coachAntes: cls.coachId, nombreNueva: coachShortName(coach.name) }, actorId(actor));
     await alGuardar?.(tx, cls);
     return { notified };

@@ -1,12 +1,12 @@
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { notification, teamMember } from '@/db/schema';
+import { notification, studentNotification, teamMember, user } from '@/db/schema';
 import { cancelClass, closeDay } from '@/lib/booking/class-cancel';
 import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
 import { avisosDe } from '@/lib/equipo/avisos-coach';
 import { createTestDb } from './helpers/db';
-import { SISTEMA, at, makeClass, makeStudio, type Studio } from './helpers/booking';
+import { SISTEMA, at, fillClass, makeClass, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 
 let db: Db;
@@ -68,6 +68,36 @@ describe('a quién le llega', () => {
     expect((await avisosDeLaCoach(nueva.id)).map((x) => x.message)).toEqual(['Te toca la clase de las 9:00 AM del jueves 10.']);
   });
 
+  it('cambiar la coach con la clase ya empezada: a las dos coaches sí, a las alumnas no', async () => {
+    const antes = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    const nueva = await makeEquipo(db, 'coach', { coachId: ross.id });
+    const cls = await makeClass(db, studio, '2026-12-10', '09:00');
+    await fillClass(db, cls, NOW);
+    const r = await changeClassCoach(db, SISTEMA, { classId: cls, coachId: ross.id }, at('2026-12-10', '09:10'));
+    expect(r).toEqual({ notified: 0 });
+    expect((await db.select().from(studentNotification)).filter((n) => n.kind === 'coach_cambiada')).toHaveLength(0);
+    expect((await avisosDeLaCoach(antes.id)).map((x) => x.message)).toEqual(['Ya no das la clase de las 9:00 AM del jueves 10: la da Ross.']);
+    expect((await avisosDeLaCoach(nueva.id)).map((x) => x.message)).toEqual(['Te toca la clase de las 9:00 AM del jueves 10.']);
+  });
+
+  it('si la nueva cambia la coach ella misma, a la de antes le llega y a ella no', async () => {
+    const antes = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    const nueva = await makeEquipo(db, 'coach', { coachId: ross.id });
+    const cls = await makeClass(db, studio, '2026-12-10', '09:00');
+    await changeClassCoach(db, { kind: 'equipo', id: nueva.id }, { classId: cls, coachId: ross.id }, NOW);
+    expect((await avisosDeLaCoach(antes.id)).map((x) => x.message)).toEqual(['Ya no das la clase de las 9:00 AM del jueves 10: la da Ross.']);
+    expect(await avisosDeLaCoach(nueva.id)).toHaveLength(0);
+  });
+
+  it('una cuenta desactivada no recibe avisos', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await db.update(user).set({ active: false }).where(eq(user.id, coach.id));
+    await cancelClass(db, SISTEMA, { classId: await makeClass(db, studio, '2026-12-10', '09:00') }, NOW);
+    expect(await avisosDeLaCoach(coach.id)).toHaveLength(0);
+  });
+
   it('una coach sin cuenta, o quitada del equipo: nadie recibe nada', async () => {
     const cls = await makeClass(db, studio, '2026-12-10', '09:00');
     await cancelClass(db, SISTEMA, { classId: cls }, NOW);
@@ -79,7 +109,7 @@ describe('a quién le llega', () => {
   });
 
   it('si el cambio falla, el aviso no queda (va en la misma transacción)', async () => {
-    // `alGuardar` corre al final, dentro de la transacción y después de `avisarCoach`: si lanza, se deshace todo.
+    // El aviso va en la misma transacción que el cambio: si `alGuardar` (que corre dentro de ella) lanza, no queda nada.
     // (Una hora inválida como '25:00' no sirve: `moveClass` la rechaza antes de abrir la transacción.)
     const falla = async () => { throw new Error('falla a propósito'); };
     const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
@@ -91,6 +121,9 @@ describe('a quién le llega', () => {
     await expect(moveClass(db, SISTEMA, { classId: c2, time: '10:00' }, NOW, falla)).rejects.toThrow('falla a propósito');
     const c3 = await makeClass(db, studio, '2026-12-12', '09:00');
     await expect(changeClassCoach(db, SISTEMA, { classId: c3, coachId: otra }, NOW, falla)).rejects.toThrow('falla a propósito');
+    await makeClass(db, studio, '2026-12-13', '09:00');
+    await makeClass(db, studio, '2026-12-13', '18:00');
+    await expect(closeDay(db, SISTEMA, { date: '2026-12-13' }, NOW, falla)).rejects.toThrow('falla a propósito');
     expect(await avisosDeLaCoach(coach.id)).toHaveLength(0);
   });
 });
