@@ -8,6 +8,7 @@
 :root {
   --frame: #efe7d6; --bg: #f9f3e8; --surface: #fffdf8; --sunk: #f3ecdd; --tint: #f0ead8;
   --line: rgba(44, 44, 44, 0.13); --field: #7a705f;
+  --line-ring: 0 0 0 1px var(--line);
   --ink: #2c2c2c; --muted-ink: #5b524a;
   --primary-ink: #2c2c2c; --on-primary: #f9f3e8; --primary-hover: #9c5449;
   --accent-ink: #7f4238; --accent-soft: #f4e3da; --em: #9c5449; --em-photo: #b2665a;
@@ -76,6 +77,7 @@
   --radius-2xl: var(--r-xl); --radius-3xl: calc(var(--r-xl) * 1.2); --radius-4xl: calc(var(--r-xl) * 1.4);
   --shadow-soft: var(--shadow); --shadow-lift: var(--shadow-lg);
   --shadow-card: var(--sh-card); --shadow-win: var(--sh-win); --shadow-up: var(--sh-up);
+  --shadow-line-ring: var(--line-ring);
   --radius-card: var(--r-card);
   --ease-glide: var(--e-glide); --ease-ui: var(--e-ui);
   --ease-out-soft: var(--e-out); --ease-in-soft: var(--e-in); --ease-spring: var(--e-spring);

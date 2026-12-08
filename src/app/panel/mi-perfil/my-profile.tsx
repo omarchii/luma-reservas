@@ -281,7 +281,7 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
         }
       />
 
-      <section aria-label="Tu propuesta" className="flex flex-col gap-4 rounded-[var(--r-l)] bg-surface p-5 shadow-[0_0_0_1px_var(--line)] lg:p-6">
+      <section aria-label="Tu propuesta" className="flex flex-col gap-4 rounded-[var(--r-l)] bg-surface p-5 shadow-line-ring lg:p-6">
         <ProposalSteps stage={stage} reviewers={profile.reviewers} />
         <span role="status" className="sr-only">
           {statusText}
@@ -311,7 +311,7 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-8">
         <form ref={formRef} onSubmit={bar.onSubmit} noValidate className="flex min-w-0 flex-col gap-6">
-          <section aria-labelledby="perfil-foto-title" className="rounded-[var(--r-l)] bg-surface p-5 shadow-[0_0_0_1px_var(--line)] lg:p-6">
+          <section aria-labelledby="perfil-foto-title" className="rounded-[var(--r-l)] bg-surface p-5 shadow-line-ring lg:p-6">
             <h2 id="perfil-foto-title" className="mb-3.5 text-[22px]">
               Tu foto
             </h2>
@@ -340,7 +340,7 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
             )}
           </section>
 
-          <section aria-labelledby="perfil-texto-title" className="flex flex-col gap-5 rounded-[var(--r-l)] bg-surface p-5 shadow-[0_0_0_1px_var(--line)] lg:p-6">
+          <section aria-labelledby="perfil-texto-title" className="flex flex-col gap-5 rounded-[var(--r-l)] bg-surface p-5 shadow-line-ring lg:p-6">
             <h2 id="perfil-texto-title" className="text-[22px]">
               Lo que dice tu tarjeta
             </h2>

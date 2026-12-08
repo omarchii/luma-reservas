@@ -381,7 +381,7 @@ function Tile({ def, photo, on, dirty, noAlt, flashKey, className, onSelect }: {
       className={cn(
         'group relative block w-full min-w-0 overflow-hidden bg-tint text-left outline-none',
         !def.square && 'rounded-[16px]',
-        'shadow-[0_0_0_1px_var(--line)] transition-[box-shadow] duration-(--t-fast) motion-reduce:transition-none',
+        'shadow-line-ring transition-[box-shadow] duration-(--t-fast) motion-reduce:transition-none',
         'focus-visible:ring-2 focus-visible:ring-[var(--em)] focus-visible:ring-offset-2 focus-visible:ring-offset-background',
         on && 'z-1 shadow-[0_0_0_3px_var(--em)]',
         className,

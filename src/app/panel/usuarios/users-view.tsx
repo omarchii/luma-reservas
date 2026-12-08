@@ -100,7 +100,7 @@ export function UsersView({ rows, newMember }: { rows: UserRow[]; newMember: New
         </label>
       </div>
 
-      <section aria-label="Personas" className="rounded-lg bg-surface px-4 py-1 shadow-[0_0_0_1px_var(--line)] lg:px-2.5 lg:pt-1.5 lg:pb-2.5">
+      <section aria-label="Personas" className="rounded-lg bg-surface px-4 py-1 shadow-line-ring lg:px-2.5 lg:pt-1.5 lg:pb-2.5">
         <p role="status" className="sr-only">
           {query || filter ? (shown.length === 1 ? '1 persona' : `${shown.length} personas`) : ''}
         </p>

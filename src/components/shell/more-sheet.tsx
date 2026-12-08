@@ -61,7 +61,7 @@ export function MoreSheet({
             <ChevronRight className="size-5 shrink-0 text-muted-ink" aria-hidden />
           </Link>
         )}
-        <ul className="flex flex-col gap-1 rounded-[var(--r-l)] bg-surface p-1.5 shadow-[0_0_0_1px_var(--line)]">
+        <ul className="flex flex-col gap-1 rounded-[var(--r-l)] bg-surface p-1.5 shadow-line-ring">
           {rest.map((item) => {
             const Icon = NAV_ICONS[item.icon];
             const active = isActive(pathname, item.href);

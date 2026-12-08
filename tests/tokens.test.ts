@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -89,5 +89,20 @@ describe('capas: lo de la alumna vive en globals.css', () => {
     expect(token('e-ui')).toBe('var(--e-out)');
     expect(enAlumna('e-ui')).toBe('var(--e-glide)');
     expect(css).toMatch(/--ease-ui:\s*var\(--e-ui\)/);
+  });
+});
+
+describe('el borde-anillo del panel', () => {
+  it('es un token con nombre', () => {
+    expect(token('line-ring')).toBe('0 0 0 1px var(--line)');
+    expect(css).toMatch(/--shadow-line-ring:\s*var\(--line-ring\)/);
+  });
+  it('nadie escribe el borde-anillo a mano', () => {
+    const raiz = join(__dirname, '..', 'src');
+    const sueltos = (readdirSync(raiz, { recursive: true }) as string[])
+      .filter((f) => /\.(tsx?|css)$/.test(f))
+      .filter((f) => readFileSync(join(raiz, f), 'utf8').includes('shadow-[0_0_0_1px_var(--line)]'));
+    // CARD del Inicio convive con una mezcla que debe ganarle (ver el plan): se viste en el paso 4.
+    expect(sueltos.map((f) => f.replaceAll('\\', '/'))).toEqual(['app/panel/inicio/estilos.ts']);
   });
 });
