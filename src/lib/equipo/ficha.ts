@@ -4,6 +4,7 @@ import { booking, classSession, packageAdjustment, packageType, student, student
 import { saldoResumen, type Saldo } from '@/lib/alumna/saldo';
 import { shownName } from '@/lib/audit';
 import { loadPackages } from '@/lib/booking/core';
+import { muestraConMismoCelular } from '@/lib/booking/muestra';
 import { cancelKind, enFila, movidaDespues } from '@/lib/booking/decide';
 import { getBookingRules } from '@/lib/booking/rules';
 import { studioDate, studioTime } from '@/lib/booking/time';
@@ -51,8 +52,11 @@ export type Ficha = {
   salud: SaludParaEquipo | null;
   nota: { texto: string; at: Date; por: string | null } | null;
   puede: { reservar: boolean; vender: boolean; cortesia: boolean; ajustar: boolean; devolver: boolean; devolverVencido: boolean; nota: boolean; datos: boolean };
-  /** Lo que se le puede vender (vacío sin «Vender» ni «Cortesía»). La muestra sale apagada si ya la tomó. */
-  paquetesParaVender: { key: string; name: string; classes: number | null; validityDays: number; priceCents: number; isTrial: boolean; recommended: boolean; yaLaTomo: boolean }[];
+  /**
+   * Lo que se le puede vender (vacío sin «Vender» ni «Cortesía»). La muestra sale apagada (`yaLaTomo`) si ya la tomó ella
+   * o otra cuenta con su mismo celular; en ese caso `conOtraCuenta` trae el nombre de esa cuenta (null en lo demás).
+   */
+  paquetesParaVender: { key: string; name: string; classes: number | null; validityDays: number; priceCents: number; isTrial: boolean; recommended: boolean; yaLaTomo: boolean; conOtraCuenta: string | null }[];
 };
 
 /** Cuántas clases pasadas trae «Sus clases» (las demás, en «Lo que ha pasado»). */
@@ -194,6 +198,8 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
         .where(and(eq(studentPackage.studentId, studentId), eq(packageType.isTrial, true)))
         .limit(1)
     ).length > 0;
+  // Por celular (2026-12-08): si otra cuenta con su mismo celular ya la tomó, también sale apagada, con el nombre de esa cuenta.
+  const otraCuenta = tipos.some((t) => t.isTrial) && !tomoMuestra ? await muestraConMismoCelular(db, studentId) : null;
 
   return {
     alumna: { id: s.id, name: s.name, lastName: s.lastName, email: s.email, phone: s.phone, birthDate: s.birthDate, memberSince: s.memberSince, image: s.image },
@@ -223,7 +229,8 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
       priceCents: t.priceCents,
       isTrial: t.isTrial,
       recommended: t.recommended,
-      yaLaTomo: t.isTrial && tomoMuestra,
+      yaLaTomo: t.isTrial && (tomoMuestra || otraCuenta !== null),
+      conOtraCuenta: t.isTrial && otraCuenta ? otraCuenta.nombre : null,
     })),
   };
 }

@@ -4,13 +4,14 @@ import { packageType, studentPackage } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { addMovement, assertStudio, inBookingTx, loadPackages, lockStudent, type StudioActor } from './core';
 import { acomodarFila, ultimoDeLaFila } from './fila';
+import { muestraConMismoCelular, muestraOtraCuenta } from './muestra';
 import { addDays, studioDate } from './time';
 
 /**
  * Le da un paquete a una alumna. En el 2a lo usan el script y las pruebas; recepción (2B) y el pago (3) llamarán a esta misma.
  * Empieza hoy (o en `startsOn`) y vence a los días de su vigencia: del 23 de noviembre, 30 días, al 23 de diciembre.
  * Si ya tiene un paquete vigente con clases (o un Ilimitado), espera en fila detrás del último (regla 1), salvo la clase
- * muestra.
+ * muestra. La muestra, una vez por persona: por cuenta y por celular (`muestra.ts`).
  * Solo el equipo o el sistema: una alumna nunca se da un paquete.
  * Dentro de una transacción ya abierta (la alumna se bloquea aquí); devuelve el paquete y su tipo. `grantPackage` abre la suya.
  */
@@ -31,6 +32,10 @@ export async function grantPackageTx(
       .where(and(eq(studentPackage.studentId, input.studentId), eq(studentPackage.typeId, type.id)))
       .limit(1);
     if (before.length > 0) throw new UserFacingError('La clase muestra es una sola vez.');
+    // Y una vez por persona: tampoco si otra cuenta con su mismo celular ya la tomó (el usuario, 2026-12-08). El mensaje es
+    // para el equipo (trae el nombre de esa cuenta); la alumna no llega aquí: `hasTakenClass` ya no le ofrece la muestra.
+    const otra = await muestraConMismoCelular(tx, input.studentId);
+    if (otra) throw new UserFacingError(muestraOtraCuenta(otra.nombre));
   }
   // Regla 1: si ya tiene uno vigente con clases (o un Ilimitado), este espera en fila detrás del último. Con una fecha
   // fija (`startsOn`: el script y las pruebas) no entra en fila: quien lo da ya decidió sus fechas. La clase muestra
