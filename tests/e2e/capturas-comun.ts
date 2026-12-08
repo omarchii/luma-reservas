@@ -157,8 +157,31 @@ async function sinAnimacionesTerminadas(page: Page) {
   }, ESCALA);
 }
 
+/**
+ * Con CAP_COMPU_ANCHO (por ejemplo 1024), las capturas de computadora se sacan a ese ancho y la página vuelve después a
+ * su ancho de siempre: sirve para revisar los anchos de DESIGN_RULES §11 sin repetir cada prueba. Sin la variable no cambia nada.
+ */
+async function alAnchoPedido(page: Page, path: string) {
+  const ancho = Number(process.env.CAP_COMPU_ANCHO);
+  const vista = page.viewportSize();
+  if (!ancho || !vista || !path.includes('/computadora/') || vista.width === ancho) return async () => undefined;
+  await page.setViewportSize({ width: ancho, height: vista.height });
+  return async () => {
+    if (!page.isClosed()) await page.setViewportSize(vista);
+  };
+}
+
 /** La captura de siempre, sin reloj y sin animaciones: lo que la red compara. `fullPage` como la pida cada prueba. */
 export async function fotoFija(page: Page, path: string, opciones: { fullPage?: boolean } = {}) {
+  const regresar = await alAnchoPedido(page, path);
+  try {
+    await fotoFijaAlAncho(page, path, opciones);
+  } finally {
+    await regresar().catch(() => undefined);
+  }
+}
+
+async function fotoFijaAlAncho(page: Page, path: string, opciones: { fullPage?: boolean }) {
   await quieta(page);
   await sinReloj(page, { vigilar: true });
   try {
