@@ -1,13 +1,16 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { student, studentHealth, studentNote, studentPackage, teamMember } from '@/db/schema';
+import { booking, student, studentHealth, studentNote, studentPackage, teamMember } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { moveClass } from '@/lib/booking/class-move';
 import { grantPackage } from '@/lib/booking/packages';
 import { NO_ENCONTRADA, SIN_PERMISO } from '@/lib/equipo/acceso';
 import * as alumnaClase from '@/lib/equipo/alumna-clase';
+import { pasarLista } from '@/lib/equipo/lista';
+import { NO_SE_CANCELO, cancelarPorAlumna, cancelarTardeYRegresar } from '@/lib/equipo/reservas';
+import { ILIMITADO } from '@/lib/equipo/saldo';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -61,6 +64,8 @@ beforeEach(async () => {
   numero = r.reformerNumber;
 });
 
+const estadoDe = async (id: string) => (await db.select({ status: booking.status }).from(booking).where(eq(booking.id, id)))[0].status;
+
 const SALUD = { lesion: 'Rodilla', embarazo: false, emergencia: { nombre: 'Luis', telefono: '998 000 0000' } };
 
 describe('la alumna desde la clase', () => {
@@ -105,37 +110,72 @@ describe('la alumna desde la clase', () => {
     expect(r.puede).toEqual({ cancelar: null, regresar: false, ficha: false });
   });
 
-  it('ya tarde: cancelar es «tarde» y, con «Devolver una clase», también puede regresarla', async () => {
-    const recepcion = await alumnaDeLaClase(db, await makeEquipo(db, 'recepcion'), { classId: cls, bookingId: reserva }, TARDE);
-    expect(recepcion.puede).toEqual({ cancelar: 'tarde', regresar: true, ficha: true });
+  it('ya tarde: cancelar es «tarde» y, con «Devolver una clase», también puede regresarla (y el servicio lo acepta igual)', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    expect((await alumnaDeLaClase(db, recepcion, { classId: cls, bookingId: reserva }, TARDE)).puede).toEqual({ cancelar: 'tarde', regresar: true, ficha: true });
     const sinDevolver = await makeEquipo(db, 'recepcion', { permissions: ['clases.ver_todas', 'reservas.alumnas', 'alumnas.ver'] });
     expect((await alumnaDeLaClase(db, sinDevolver, { classId: cls, bookingId: reserva }, TARDE)).puede).toEqual({ cancelar: 'tarde', regresar: false, ficha: true });
+    // Lo que dijo la hoja es lo que hace el servidor: sin «Devolver una clase», no; con él, sí.
+    await expect(cancelarTardeYRegresar(db, sinDevolver, { studentId: ana, bookingId: reserva, motivo: 'cortesia' }, TARDE)).rejects.toThrow(SIN_PERMISO);
+    expect(await estadoDe(reserva)).toBe('reservada');
+    expect(await cancelarTardeYRegresar(db, recepcion, { studentId: ana, bookingId: reserva, motivo: 'cortesia' }, TARDE)).toMatchObject({ kind: 'tarde' });
   });
 
   it('con el paquete vencido, regresarla pide también «Devolver con el paquete vencido» (como cancelarTardeYRegresar)', async () => {
+    // Estado forzado: en la práctica no pasa (una reserva en pie cae dentro de su vigencia; `ajustarPaquete` lo impide).
+    // Comprueba la defensa, igual que la prueba de `devolverEnTx` en equipo-cancelar-regresar.
     await db.update(studentPackage).set({ expiresOn: '2026-11-24' }).where(eq(studentPackage.studentId, ana));
     const recepcion = await alumnaDeLaClase(db, await makeEquipo(db, 'recepcion'), { classId: cls, bookingId: reserva }, TARDE);
     expect(recepcion.paquete).toMatchObject({ expiresOn: '2026-11-24', vencido: true });
     expect(recepcion.puede).toEqual({ cancelar: 'tarde', regresar: false, ficha: true });
-    const gerencia = await alumnaDeLaClase(db, await makeEquipo(db, 'duena'), { classId: cls, bookingId: reserva }, TARDE);
+    const duena = await makeEquipo(db, 'duena');
+    const gerencia = await alumnaDeLaClase(db, duena, { classId: cls, bookingId: reserva }, TARDE);
     expect(gerencia.puede).toEqual({ cancelar: 'tarde', regresar: true, ficha: true });
+    // El servidor, igual: Recepción no (y no se cancela nada); Gerencia, con días, sí.
+    await expect(cancelarTardeYRegresar(db, await makeEquipo(db, 'recepcion'), { studentId: ana, bookingId: reserva, motivo: 'error_nuestro' }, TARDE)).rejects.toThrow(
+      `Su paquete ya venció. Pídele a Gerencia que se la devuelva. ${NO_SE_CANCELO}`,
+    );
+    expect(await estadoDe(reserva)).toBe('reservada');
+    expect(await cancelarTardeYRegresar(db, duena, { studentId: ana, bookingId: reserva, motivo: 'error_nuestro', dias: 7 }, TARDE)).toMatchObject({ kind: 'tarde' });
   });
 
   it('si el estudio movió la clase después de que reservó, cancelar sigue siendo a tiempo', async () => {
     await moveClass(db, SISTEMA, { classId: cls, time: '09:00' }, at('2026-11-24', '10:00'));
-    const r = await alumnaDeLaClase(db, await makeEquipo(db, 'recepcion'), { classId: cls, bookingId: reserva }, at('2026-11-25', '06:30'));
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const r = await alumnaDeLaClase(db, recepcion, { classId: cls, bookingId: reserva }, at('2026-11-25', '06:30'));
     expect(r.puede).toEqual({ cancelar: 'a_tiempo', regresar: false, ficha: true });
+    // El servidor la cancela como la hoja dijo: a tiempo.
+    await cancelarPorAlumna(db, recepcion, { studentId: ana, bookingId: reserva, expected: 'a_tiempo' }, at('2026-11-25', '06:30'));
+    expect(await estadoDe(reserva)).toBe('cancelada');
   });
 
   it('con Ilimitado no hay cuántas le quedan ni se le regresa', async () => {
     const bea = await makeStudent(db, 'Bea');
     await grantPackage(db, SISTEMA, { studentId: bea, typeKey: 'ilimitado' }, NOW);
     const suya = (await book(db, alumna(bea), { studentId: bea, classId: cls }, NOW)).bookingId;
-    const r = await alumnaDeLaClase(db, await makeEquipo(db, 'recepcion'), { classId: cls, bookingId: suya }, TARDE);
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const r = await alumnaDeLaClase(db, recepcion, { classId: cls, bookingId: suya }, TARDE);
     expect(r.paquete).toEqual({ name: 'Ilimitado', classes: null, quedan: null, expiresOn: '2026-12-23', vencido: false });
     expect(r.puede).toEqual({ cancelar: 'tarde', regresar: false, ficha: true });
     expect(r.salud).toBeNull();
     expect(r.notaAlumna).toBeNull();
+    // El servidor, igual: regresarla no (Ilimitado); cancelarla tarde, sí.
+    await expect(cancelarTardeYRegresar(db, recepcion, { studentId: bea, bookingId: suya, motivo: 'cortesia' }, TARDE)).rejects.toThrow(ILIMITADO);
+    await cancelarPorAlumna(db, recepcion, { studentId: bea, bookingId: suya, expected: 'tarde' }, TARDE);
+    expect(await estadoDe(suya)).toBe('cancelada_tarde');
+  });
+
+  it('marcada como que llegó antes de la hora (la lista abre antes): sigue «reservada» y la hoja dice lo mismo que el servidor', async () => {
+    // `markAttendance` solo la pasa a «tomada» cuando el reloj cierra la clase: antes de la hora no hay una «tomada».
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await pasarLista(db, coach, { bookingId: reserva, mark: 'llego' }, at('2026-11-25', '07:45'));
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const r = await alumnaDeLaClase(db, recepcion, { classId: cls, bookingId: reserva }, at('2026-11-25', '07:50'));
+    expect(r.reserva.status).toBe('reservada');
+    expect(r.puede).toEqual({ cancelar: 'tarde', regresar: true, ficha: true });
+    // El servidor, igual: la cancela tarde.
+    await cancelarPorAlumna(db, recepcion, { studentId: ana, bookingId: reserva, expected: 'tarde' }, at('2026-11-25', '07:50'));
+    expect(await estadoDe(reserva)).toBe('cancelada_tarde');
   });
 
   it('ya empezada, no se cancela desde aquí', async () => {

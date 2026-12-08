@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer, student, studentNote, studentPackage } from '@/db/schema';
 import { balanceOf } from '@/lib/booking/core';
@@ -25,7 +25,10 @@ export type AlumnaDeLaClase = {
   alumna: { id: string; name: string; lastName: string; image: string | null };
   /** Solo con «Ver alumnas» (`alumnas.ver`); si no, null. */
   telefono: string | null;
-  /** El paquete de esta reserva. `quedan`: las que no ha usado de ese paquete; null en el Ilimitado. */
+  /**
+   * El paquete de esta reserva. `quedan`: las que no ha usado de ese paquete; null en el Ilimitado. Con el paquete
+   * vencido (`vencido`), `quedan` cuenta clases que ya no sirven: si se le regresa una, `devolverEnTx` le deja solo esa.
+   */
   paquete: { name: string; classes: number | null; quedan: number | null; expiresOn: string; vencido: boolean };
   /** Con `acceso().salud` y solo si queda algo que enseñar (`saludDe`); si no, null. */
   salud: SaludParaEquipo | null;
@@ -53,10 +56,13 @@ export async function alumnaDeLaClase(db: DbOrTx, e: Equipo, input: { classId: s
   const a = acceso(e, c, now, rules);
   if (!a.ver) throw new UserFacingError(NO_ENCONTRADA);
   if (!isUuid(input.bookingId)) throw new UserFacingError(NO_RESERVA);
+  const has = (k: PermissionKey) => e.permissions.has(k);
   const [r] = await db
     .select({
       b: booking,
-      s: { id: student.id, name: student.name, lastName: student.lastName, image: student.image, phone: student.phone },
+      s: { id: student.id, name: student.name, lastName: student.lastName, image: student.image },
+      // Lo que no se puede ver, no se lee (como la salud): el teléfono solo sale de la base con «Ver alumnas».
+      phone: has('alumnas.ver') ? student.phone : sql<string | null>`null`,
       rf: { number: reformer.number, label: reformer.label },
       p: { id: studentPackage.id, name: studentPackage.name, classes: studentPackage.classes, expiresOn: studentPackage.expiresOn },
     })
@@ -66,10 +72,13 @@ export async function alumnaDeLaClase(db: DbOrTx, e: Equipo, input: { classId: s
     .innerJoin(studentPackage, eq(studentPackage.id, booking.packageId))
     .where(and(eq(booking.id, input.bookingId), eq(booking.classId, c.id), inArray(booking.status, HOLDING)));
   if (!r) throw new UserFacingError(NO_RESERVA);
-  const has = (k: PermissionKey) => e.permissions.has(k);
-  const [nota] = await db.select({ text: studentNote.text }).from(studentNote).where(eq(studentNote.studentId, r.s.id));
-  const salud = a.salud ? ((await saludDe(db, [r.s.id])).get(r.s.id) ?? null) : null;
   const ilimitado = r.p.classes === null;
+  // La nota, la salud y el saldo no dependen entre sí.
+  const [[nota], salud, quedan] = await Promise.all([
+    db.select({ text: studentNote.text }).from(studentNote).where(eq(studentNote.studentId, r.s.id)),
+    a.salud ? saludDe(db, [r.s.id]).then((m) => m.get(r.s.id) ?? null) : null,
+    ilimitado ? null : balanceOf(db, r.p.id),
+  ]);
   const vencido = r.p.expiresOn < studioDate(now);
   // La misma regla que `cancelBooking` (también la de «el estudio la movió después de que reservó»): la pantalla pregunta
   // con este texto y el servicio lo vuelve a revisar con candado.
@@ -78,11 +87,11 @@ export async function alumnaDeLaClase(db: DbOrTx, e: Equipo, input: { classId: s
   return {
     reserva: { id: r.b.id, status: r.b.status as AlumnaDeLaClase['reserva']['status'], reformer: r.rf },
     alumna: { id: r.s.id, name: r.s.name, lastName: r.s.lastName, image: r.s.image },
-    telefono: has('alumnas.ver') ? r.s.phone : null,
+    telefono: r.phone,
     paquete: {
       name: r.p.name,
       classes: r.p.classes,
-      quedan: ilimitado ? null : await balanceOf(db, r.p.id),
+      quedan,
       expiresOn: r.p.expiresOn,
       vencido,
     },
