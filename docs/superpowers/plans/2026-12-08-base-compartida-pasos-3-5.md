@@ -28,8 +28,43 @@ Del usuario, al escribirlo (2026-12-08):
 2. **Las direcciones no cambian:** `/panel/estudio`, `/panel/equipo`, `/panel/galeria`, `/panel/publicar`, `/panel/usuarios` siguen igual; el registro de Ajustes las agrupa y «dónde estás» dice «Ajustes › Estudio». En pantalla, Usuarios se llama «Permisos».
 3. **El menú cerrado o abierto se guarda en una cookie** (`luma_menu`, por aparato, como `luma_letra`); sin migración.
 4. **Entrar sin la barra de «Hoy»** en el paso 4: se visten Entrar, Olvidé, Poner contraseña y Confirmar correo con la línea y la foto; la barra de «Hoy» queda pendiente (anotar en `PENDIENTES-FABLE.md`/estado) para cuando exista el horario de siempre (2b).
+5. **Respuestas a las dudas** (`luma\research\revisiones\base-compartida-3d-dudas.md`, 2026-12-08, sesión 2; mandan sobre cualquier otra cosa de este plan). Todas como se recomendó salvo la 17 y la 20; las 8 técnicas, aprobadas. Lo que cambia cada una:
+   - **1.** Lo que llega o se va entero dura lo del dibujo (la hoja 0,5 s, la barra del celular que se esconde 0,36 s, la campanita 0,7 s); lo que responde a un toque, 250 ms o menos. Es excepción escrita en `DESIGN_RULES.md` §6, «Movimiento».
+   - **2.** «Ajustes» no lleva número en el menú; el número va dentro, en el renglón de Equipo («1 cambio por revisar»), y en Avisos.
+   - **3.** En computadora, «Ver mi página» y «Cerrar sesión» no van en el menú: quedan en Ajustes (cabecera de «Tu página»), en «Más» del celular y en Cuenta.
+   - **4.** La pastilla «Publicar» sale de arriba desde ya: en computadora en la 3.5, en celular en la 3.6. A Publicar se llega por el renglón de Ajustes con su número, por el «Listo… Publicar» y por el Inicio; el panel lateral de Publicar se sigue abriendo desde el Inicio en computadora (lo monta `PublishReview`, 3.5).
+   - **5.** «Ctrl K» con el beige claro del dibujo (`--hueso`, `#ece5d6`), no con la arena.
+   - **6.** Se guarda con un botón al final de la pantalla (apagado con «Cambia algo primero», sin «Descartar») en Estudio, la ficha, Mi perfil y Cuenta; si sales con cambios sin guardar, pregunta, **una sola pregunta**: la hoja «¿Salir sin guardar?» de `PreguntaAlSalir`, igual por un enlace que por la ✕ o el gesto de regresar (`useRegresar` llama `pedirSalir`; el botón Atrás del navegador no pregunta y cerrar la pestaña deja el aviso del navegador). La 4.8 crea `BotonGuardar` y `PreguntaAlSalir` (`src/components/kit/guardar.tsx`); cada pantalla del paso 5 los estrena y, mientras tanto, la barra de hoy solo cambia de ropa; el paso 5 la borra cuando queda sin usos.
+   - **7.** «Quitar del equipo» pregunta antes en una hoja; después sale «Listo» con la liga a Publicar.
+   - **8.** Las solicitudes de cambio de una coach: la pantalla de hoy con la ropa nueva (si se quiere en hoja, se dibuja aparte con Fable).
+   - **9.** «Invitar al panel» desde la ficha llega con el nombre ya escrito.
+   - **10.** Horario de atención: en la pantalla, el resumen como el dibujo; «Cambiar» abre la ventana de hoy, día por día.
+   - **11.** Cada publicación dice «· N cambios», como el dibujo (se cuenta en el servidor; cambio chico).
+   - **12.** «Acomodar» una foto, en computadora, en la columna derecha.
+   - **13.** El aviso «Listo» va arriba y baja al aparecer (en computadora al centro, y mientras está esconde la barra de buscar).
+   - **14.** Los avisos de estado con ícono en tierra y letra en carbón o gris; el verde y el café se quitan en el paso 6; el rojo, solo para lo que no tiene vuelta.
+   - **15.** Textos de Entrar y «Olvidé» como el dibujo, también el de la cuenta desactivada («Pídele a Gerencia que la active de nuevo»); «Te lo mandamos» no nombra el correo.
+   - **16.** Avisos sin el filtro «Todos / Sin leer» ni botón por aviso: se toca el renglón, el punto tierra marca lo no leído y queda «Marcar todos como leídos».
+   - **17. (distinta de lo recomendado)** Avisos con el tiempo en cada uno y sin títulos de día: del día, «Hace N min» / «Hace N h»; del día anterior, «Ayer»; más viejos, la fecha corta («Lun 7 dic»).
+   - **18.** Mi perfil de la coach conserva «Ver mi tarjeta», corregir mientras Gerencia revisa, «Corregir y mandar otra vez» y «Hoy / Como quedaría» (en pista), y suma «Ver mi página» abajo.
+   - **19.** Cuenta: «Cambiar» el nombre abre una hoja «Cambiar tu nombre», como la de la contraseña.
+   - **20. (distinta de lo recomendado)** Cambiar la contraseña con los tres campos del dibujo: «La de hoy», «La nueva», «La nueva, otra vez».
+   - **21.** Cuenta: «Quitar» la foto, como liga junto a «Cambiar».
+   - **22.** Cuenta de Gerencia: el correo sin «Cambiar», con el renglón «Para cambiarlo, pídeselo a Soporte».
+   - **23.** Cuando «Ver como» termina solo: la misma tarjeta de abajo con «"Ver como" terminó» y «Volver a mi panel».
+   - **24.** «Tu página» va primero en Ajustes y también en el buscador.
+   - **25.** Mi perfil conserva, con la ropa nueva, el renglón de qué cambio se mandó y en qué quedó.
+   - **Además:** «Ver cómo se ve» de Estudio queda solo en computadora, como el dibujo (la 5.3 lo quita del celular).
+   - **Técnica 1.** «Más» aún no sale con nadie (Clases y Alumnas sin pantalla): se compara a mano con el dibujo y se revisa cuando la 2b prenda Clases (anotado en la ruta).
+   - **Técnica 2.** Avisos en computadora sin «dónde estás» mientras siga siendo página; en el paso 5 pasa a la hoja de la campana.
+   - **Técnica 3.** Regresar deslizando: empieza a menos de 24 px de la orilla, recorre 72 px y se mueve el doble de lado que de alto; se ajusta tras probarlo en un iPhone y un Android.
+   - **Técnica 4.** Entre el paso 3 y el 4, «dónde estás» y el título chico se repiten en Estudio, Equipo y las demás; lo arregla el paso 4.
+   - **Técnica 5.** La captura del dibujo de Entrar (`libre-d`) se mira abierta en el navegador; no se le suma captura automática.
+   - **Técnica 6.** Poner contraseña y Confirmar correo (sin dibujo): mismo armazón y piezas que Entrar, avisos al centro (D-30) y sus textos de hoy.
+   - **Técnica 7.** La tarjeta del Inicio solo pierde el `#fffdf8` y su anillo pasa a pieza con nombre; lo demás, hasta el Inicio dibujado.
+   - **Técnica 8.** **Una sola curva, la de la alumna** (`cubic-bezier(0.16, 1, 0.3, 1)`, `--e-glide`): en CSS, `--e-ui` (Tailwind `ease-ui`); en código (Motion o `el.animate`), `CURVA_UI` (arreglo) y `CURVA_UI_CSS` (texto) de `src/lib/curva.ts`, que crea la 3.1 con su prueba. Ningún efecto escribe una curva a mano; la del dibujo (`[0.22, 1, 0.36, 1]`, `--cv`) no se usa.
 
-Ya decididas (no se preguntan): D-29, D-30, D-45 a D-49, D-54 (poco texto, el error va solo), **D-55** («dónde estás» en computadora en toda pantalla que no se abre desde el menú), **D-56** y `DESIGN_RULES.md` §6 («la ✕ regresa de donde venía», también en el panel), la regla «Regresar con un gesto» y las de `luma\research\revisiones\decisiones-base-compartida-2026-12-07.md`: el panel conserva la letra grande (tokens nuevos en `rem`); una sola curva, `--e-ui`, que en el panel pasa a la de la alumna en el paso 3; `text-muted-ink` se arregla en el paso 3; estados `ok`/`warn`/`err` en letra o ícono, nunca en cajas, el rojo `#a23b2d` solo para lo que no tiene vuelta; aro de foco tierra; el panel solo con `#9c5449`; `--on-hi` a marfil y los fondos `#fffdf8` a blanco; la arena solo para lo elegido, lo activo y lo ocupado; los campos en blanco con contorno.
+Ya decididas (no se preguntan): D-29, D-30, D-45 a D-49, D-54 (poco texto, el error va solo), **D-55** («dónde estás» en computadora en toda pantalla que no se abre desde el menú), **D-56** y `DESIGN_RULES.md` §6 («la ✕ regresa de donde venía», también en el panel), la regla «Regresar con un gesto» y las de `luma\research\revisiones\decisiones-base-compartida-2026-12-07.md`: el panel conserva la letra grande (tokens nuevos en `rem`); una sola curva, `--e-ui` (en código, `CURVA_UI` / `CURVA_UI_CSS`; técnica 8), que en el panel pasa a la de la alumna en el paso 3; `text-muted-ink` se arregla en el paso 3; estados `ok`/`warn`/`err` en letra o ícono, nunca en cajas, el rojo `#a23b2d` solo para lo que no tiene vuelta; aro de foco tierra; el panel solo con `#9c5449`; `--on-hi` a marfil y los fondos `#fffdf8` a blanco; la arena solo para lo elegido, lo activo y lo ocupado; los campos en blanco con contorno.
 
 **Fuera de este plan, con motivo:** la barra de la alumna que se esconde al bajar y el regresar deslizando de la alumna (pregunta 12 y regla del 2026-12-07): el gancho queda común y listo, pero la alumna lo adopta en C8/3b, que es la sesión que cambia la alumna (si lo pone la 3d, cambia la red de la alumna y choca con la 3b). Las copias de «ruta o hija» y de `describedBy` dentro de `src/lib/alumna` y `src/components/alumna`, por la misma razón. Temporizador común de los avisos (paso 6). Unir piezas repetidas del kit y de la alumna (pasos 6 y 7, ola 4b).
 
@@ -52,13 +87,15 @@ Al juntar las cuatro partes (2026-12-08) se comprobaron contra el detalle de cad
   - `esDelMenu(pathname)`, `parteDe(pathname)` (la parte encendida; en un renglón de Ajustes, Ajustes), `iconoDeRuta(href)`.
   - `searchSections` y `searchesPeople` los deja la 3.2 y **los borra la 5.21** (los reemplazan `destinosDeBusqueda` y `buscaPersonas`).
 - `src/lib/panel/donde-estas.ts` (3.4): `type Miga = { etiqueta; href? }`, `NOMBRES_DE_HIJAS` (los que antes eran `CHILD_LABELS`), `migasDe(pathname, nombre?)` (`[]` para las del menú; D-55) y `madreDe(pathname)` (D-56). Usa `bajoRuta` de la 2c.
-- `src/lib/panel/regresar.ts` (3.4): la pila de rutas en `sessionStorage` (`PILA_KEY = 'luma_pila'`, `PILA_MAX`, `leerPila`, `iniciarPila`, `apilar`, `hayAnterior`). `src/components/shell/use-regresar.ts`: `usePilaDeRutas()` (el armazón alimenta la pila) y `useRegresar()` (la ✕: `router.back()` si hay pantalla anterior en el panel; si no, `router.push(madreDe(pathname))`).
+- `src/lib/panel/regresar.ts` (3.4): la pila de rutas en `sessionStorage` (`PILA_KEY = 'luma_pila'`, `PILA_MAX`, `leerPila`, `iniciarPila`, `apilar`, `hayAnterior`). `src/components/shell/use-regresar.ts`: `usePilaDeRutas()` (el armazón alimenta la pila) y `useRegresar()` (la ✕ y el gesto: `router.back()` si hay pantalla anterior en el panel; si no, `router.push(madreDe(pathname))`; desde la 4.8, antes de salir pide `pedirSalir`, y con cambios sin guardar pregunta con la hoja de `PreguntaAlSalir`).
 - `src/lib/use-esconder-al-bajar.ts` (3.4): `useEsconderAlBajar({ umbral?, activo? }): boolean` (`true` = escondida), con `escondidaTras` y `UMBRAL_BAJAR`; con menos movimiento no se esconde. Común: la alumna lo podrá usar en C8.
 - `src/lib/use-regresar-deslizando.ts` (3.4): `useRegresarDeslizando(alRegresar, { activo })`, con `esDeslizarParaRegresar`, `ORILLA` (24) y `DISTANCIA`; no se activa con una hoja abierta ni dentro de `[data-desliza]`.
 - `src/lib/panel/menu-cookie.ts` (3.5): `MENU_COOKIE = 'luma_menu'`, `menuCerradoDe(valor)`, `cookieDelMenu(cerrado)`; la lee `src/app/panel/layout.tsx`.
 - `--menu-w` (3.5): en el `style` de la raíz del armazón (`div[data-shell]`), `14.5rem` abierto y `6rem` cerrado (en rem, como la columna del menú: con la letra grande o más grande la columna crece y `--menu-w` con ella); la barra de guardar del paso 4 se centra con él, con respaldo `var(--menu-w,14.5rem)` (no `232px`).
 - `src/components/kit/renglon-liga.tsx` (3.3): `RenglonLiga({ href, icono?, titulo, detalle?, numero?, ariaLabel?, className? })`, el renglón que se toca y se pinta (Ajustes; la ficha en la 5.5). Las dos columnas sin huecos no son pieza: Ajustes usa columnas de CSS.
-- Tokens (3.1), **alias** de los neutros que ya existen (el valor vive una vez): `--surface: var(--paper)`, `--line: var(--hair)`, `--line-2: var(--edge)` (`--color-line-2`), `--arena: var(--sand)` (`bg-arena`), `--muted-ink: var(--ink-soft)` con `--color-muted-ink` (no se crea `--t2`), `--card-shadow: var(--sh-card)` (`shadow-card` ya existía), `--on-hi: var(--bg)` (marfil), `--e-ui` del panel = `var(--e-glide)`; y en `@theme inline`, `--color-line` y `--color-hi` (al juntar: `border-line` y `text-hi` hoy no pintan). Nuevos con valor: `--hueso: #ece5d6` (`bg-hueso`; **solo aquí**: el 4.3 y la 5.1 ya no lo crean) y la animación `@keyframes luma-entra` (sube 8 px). Los nombres de la 2c siguen: `shadow-line-ring`, `bg-scrim`, `isDesktop`, `prefersReducedMotion`, `useDesktop`, `describedBy`, `bajoRuta`, `CERRAR_CIRCULO`. `text-irreversible` (`#a23b2d`) ya existe hoy (`globals.css:40,64`).
+- Tokens (3.1), **alias** de los neutros que ya existen (el valor vive una vez): `--surface: var(--paper)`, `--line: var(--hair)`, `--line-2: var(--edge)` (`--color-line-2`), `--arena: var(--sand)` (`bg-arena`), `--muted-ink: var(--ink-soft)` con `--color-muted-ink` (no se crea `--t2`), `--card-shadow: var(--sh-card)` (`shadow-card` ya existía), `--on-hi: var(--bg)` (marfil), `--e-ui` del panel = `var(--e-glide)` (Tailwind `ease-ui`); y en `@theme inline`, `--color-line` y `--color-hi` (al juntar: `border-line` y `text-hi` hoy no pintan). Nuevos con valor: `--hueso: #ece5d6` (`bg-hueso`; **solo aquí**: el 4.3 y la 5.1 ya no lo crean) y la animación `@keyframes luma-entra` (sube 8 px). Los nombres de la 2c siguen: `shadow-line-ring`, `bg-scrim`, `isDesktop`, `prefersReducedMotion`, `useDesktop`, `describedBy`, `bajoRuta`, `CERRAR_CIRCULO`. `text-irreversible` (`#a23b2d`) ya existe hoy (`globals.css:40,64`).
+- `src/lib/curva.ts` (3.1; técnica 8): `CURVA_UI = [0.16, 1, 0.3, 1] as const` (la de la alumna, `--e-glide`) y `CURVA_UI_CSS = 'cubic-bezier(0.16, 1, 0.3, 1)'`. **La única curva de los efectos del panel:** en clases, `ease-(--e-ui)` / `ease-ui`; en `@keyframes` y `animation`, `var(--e-ui)`; en Motion (`animate`, `transition.ease`), `CURVA_UI`; en `el.animate`, `CURVA_UI_CSS`. Ninguna tarea escribe `cubic-bezier(…)` ni un arreglo de curva a mano; `tests/tokens.test.ts` comprueba que `CURVA_UI` y `--e-glide` digan lo mismo.
+- `PublishReview` (3.5, en `components/publish/publish-header.tsx`; respuesta 4): monta solo el panel lateral de Publicar (`PublishDrawer`), que abren el Inicio y las solicitudes con `openReview`. `PublishPill` y `PillBody` se borran en la 3.6; `pillText` se queda.
 
 **Paso 4: kit**
 
@@ -67,6 +104,7 @@ Al juntar las cuatro partes (2026-12-08) se comprobaron contra el detalle de cad
 - `buttonVariants` (4.4): variante nueva `icono`; tamaño `icon` = 44; `link` es la liga de texto (`.c-tx`).
 - `globals.css` (4.3): `.rise` = `luma-entra` (de la 3.1) en .25 s con `--i` × 50 ms (`@keyframes luma-rise` se borra); `.mece` (`luma-mece`). `.luma-skel` y `luma-shimmer` **se quedan** (los usa la 5.19); `.shake` se va.
 - `src/components/kit/arco.tsx` (4.6): `Arco({ icon?, enTarjeta?, className? })`, el arco con su ícono; lo usan `EmptyState` (4.6), Galería (5.6) y Publicar al día (5.7). `EmptyState` (4.6) es el vacío con el arco; la 5.14 le suma `enTarjeta` y `sinArco`.
+- `src/components/kit/guardar.tsx` (4.8; respuesta 6): `BotonGuardar({ cambios, guardando, apagado?, texto?, textoGuardando?, sinCambios?, form?, className? })`, `PreguntaAlSalir({ cambios, form? })`, `textoGuardar(…)`, `destinoAlSalir(clic, enlace, aqui): string | null`, `enfocarElError()`, `CAMBIA_ALGO_PRIMERO`, `GUARDAR_ATTR` (`data-guardar`), y **una sola pregunta al salir**: `registrarSalida(pregunta: (salir: () => void) => void): () => void` (lo llama `PreguntaAlSalir` mientras hay cambios) y `pedirSalir(salir: () => void): boolean` (lo llama `useRegresar`: con cambios abre la misma hoja «¿Salir sin guardar?» que un enlace y da `true`; sin cambios, `false` y se sale). La 4.8 también suma `pedirSalir` a `useRegresar` (3.4); la 5.17 le quita la rama de la barra. En el panel no hay `window.confirm`.
 - `src/components/auth-layout.tsx` (4.9): `AUTH_FORMA`, `AUTH_CAMPO`, `AUTH_BOTON`, `AUTH_LIGA`; `AuthHeading` con `centered`.
 
 **Paso 5: pantallas**
@@ -76,9 +114,9 @@ Al juntar las cuatro partes (2026-12-08) se comprobaron contra el detalle de cad
 - 5.12 y 5.13: `mecidaDe`, `esPrimeraVez`, `olvidarCampana`, `almacenDeSesion`, `CLAVE_CAMPANA` (`lib/panel/campanita.ts`); `useCampanita`, `EVENTO_CAMPANA`, `CAMPANA`, `nombreCampana`, `useCampanaQueSeMece`.
 - 5.14: `NoAccess({ icono?, titulo?, texto?, ir? })` sobre `EmptyState`.
 - 5.15: `MasContenido`; `MoreSheet` conserva la firma de la 3.2 (`{ open, onOpenChange, items, pathname, person }`).
-- 5.16: `diasDeAvisos`, `hayNuevos`, `DiaDeAvisos`, `AvisoFila` (`lib/panel/avisos-fila.ts`), `AvisosLista`, `MarkAllReadButton({ titleId, alTerminar })`.
+- 5.16: `cuandoAviso(at, ahora)` («Hace N min», «Ayer», «Lun 7 dic»; respuesta 17), `avisosDe(items, ahora, urlDeFoto)`, `hayNuevos`, `AvisoFila` (con `cuando`, sin títulos de día; `lib/panel/avisos-fila.ts`), `AvisosLista({ avisos, alAbrir })`, `MarkAllReadButton({ titleId, alTerminar })`.
 - 5.19: `avisosDeLaCampanaAction`, `AvisosDesplegable`; `NotificationBell({ count, modo })`.
-- 5.21: `destinosDeBusqueda(perms)` y `buscaPersonas(perms)` (`lib/panel/buscador-destinos.ts`); el buscador pone «Tu página» al final, como su dibujo (`BU5`).
+- 5.21: `destinosDeBusqueda(perms)` y `buscaPersonas(perms)` (`lib/panel/buscador-destinos.ts`); el buscador pone «Tu página» **primero**, como Ajustes (respuesta 24; su dibujo, `BU5`, la ponía al final).
 
 ## Tareas, dependencias y archivos
 
@@ -86,45 +124,45 @@ Rutas relativas a `src/` y `tests/` del worktree. «Paso N unido» = todas sus t
 
 | Tarea | Qué | Depende de | Archivos que toca |
 |---|---|---|---|
-| **3.1** | Tokens de la línea (alias, `--hueso`, `luma-entra`, `--on-hi`, curva) | — | `src/app/globals.css`, `tests/tokens.test.ts` |
+| **3.1** | Tokens de la línea (alias, `--hueso`, `luma-entra`, `--on-hi`, curva) y la curva en código (`CURVA_UI`) | — | `src/app/globals.css`, `tests/tokens.test.ts`, crea `src/lib/curva.ts` |
 | **3.2** | Partes del menú y de la barra por permisos; el registro de Ajustes; Usuarios sale del menú; sin números en el menú | — | crea `src/lib/panel/ajustes-registro.ts`, `tests/ajustes-registro.test.ts`; reescribe `src/components/shell/{nav-items.ts,nav-icons.ts,dock.tsx,more-sheet.tsx,phone-bottom.tsx}`, `tests/nav.test.ts`; toca `src/components/shell/{side-nav,shell,breadcrumbs,command-palette}.tsx`, `src/app/panel/layout.tsx`, `tests/rutas.test.ts`, `tests/e2e/capturas-panel.spec.ts` |
 | **3.3** | La página de Ajustes y `RenglonLiga` | 3.2 | `src/lib/panel/ajustes-registro.ts` (`avisoDeRenglon`), `tests/ajustes-registro.test.ts`, crea `src/app/panel/ajustes/{page,ajustes-lista}.tsx`, `src/components/kit/renglon-liga.tsx`; `tests/e2e/capturas-panel.spec.ts` |
 | **3.4** | «Dónde estás» (D-55), la pila y la ✕ (D-56), esconder al bajar y regresar deslizando (lógica y ganchos) | 3.2, 3.3 | crea `src/lib/panel/{donde-estas,regresar}.ts`, `src/components/shell/use-regresar.ts`, `src/lib/use-esconder-al-bajar.ts`, `src/lib/use-regresar-deslizando.ts`, `tests/{donde-estas,regresar}.test.ts`; toca `src/components/shell/breadcrumbs.tsx` |
-| **3.5** | Armazón de computadora: menú 232/96 con la cookie y `--menu-w`, sin marco beige, la campana y «Buscar o ir a…», 108 de aire, migas | 3.1, 3.2, 3.4 | crea `src/lib/panel/menu-cookie.ts`, `tests/menu-cookie.test.ts`; reescribe `src/components/shell/{side-nav,shell}.tsx`; toca `top-bars.tsx`, `command-palette.tsx` (solo el botón), `src/app/panel/layout.tsx`, `tests/e2e/capturas-panel.spec.ts` |
-| **3.6** | Armazón de celular: cabecera de 72, barra flotante blanca que se esconde al bajar, regresar deslizando | 3.1, 3.2, 3.4, 3.5 (mismo `shell.tsx`) | reescribe `src/components/shell/dock.tsx`; toca `top-bars.tsx`, `breadcrumbs.tsx`, `shell.tsx`, `src/app/globals.css` (`--bottom-h`) |
+| **3.5** | Armazón de computadora: menú 232/96 con la cookie y `--menu-w`, sin marco beige, la campana y «Buscar o ir a…» (sin la pastilla de Publicar), 108 de aire, migas | 3.1, 3.2, 3.4 | crea `src/lib/panel/menu-cookie.ts`, `tests/menu-cookie.test.ts`; reescribe `src/components/shell/{side-nav,shell}.tsx`; toca `top-bars.tsx`, `command-palette.tsx` (solo el botón), `src/components/publish/publish-header.tsx` (`PublishReview`), `src/app/panel/layout.tsx`, `tests/e2e/capturas-panel.spec.ts` |
+| **3.6** | Armazón de celular: cabecera de 72 (sin la pastilla de Publicar), barra flotante blanca que se esconde al bajar, regresar deslizando | 3.1, 3.2, 3.4, 3.5 (mismo `shell.tsx`) | reescribe `src/components/shell/dock.tsx`; toca `top-bars.tsx`, `breadcrumbs.tsx`, `shell.tsx`, `src/components/publish/publish-header.tsx` (borra `PublishPill`), `src/app/globals.css` (`--bottom-h`) |
 | **3.7** | Pruebas de navegador y red del paso 3 | 3.3, 3.5, 3.6 | crea `tests/e2e/armazon.spec.ts`; toca `tests/e2e/{contenido,inicio,cuenta,arrastre,usuarios,publicar}.spec.ts`, `tableta.tableta.ts`, `solicitudes.flujo.ts` |
 | **4.1** | La tarjeta y `cn` con mezclas de sombras | paso 3 unido | `src/lib/utils.ts`, `tests/utils.test.ts`, `src/components/ui/card.tsx`, `src/app/panel/inicio/estilos.ts`, `tests/tokens.test.ts` |
-| **4.2** | La pista (D-49) en sus 7 usos y en los filtros de Avisos | paso 3 unido | crea `src/components/kit/{pista.tsx,pista-estilos.ts}`, `tests/pista.test.tsx`; toca `cuenta/text-size-picker.tsx`, `equipo/add-member-sheet.tsx`, `equipo/solicitudes/[id]/review-parts.tsx`, `galeria/gallery-editor.tsx`, `mi-perfil/card-preview.tsx`, `usuarios/users-view.tsx`, `usuarios/[id]/permissions-card.tsx`, `avisos/filter-chips.tsx`; borra `kit/segmented.tsx`, `kit/segmented-styles.ts` |
-| **4.3** | Efectos comunes: `.rise` sobre `luma-entra` y `.mece` | paso 3 unido | `src/app/globals.css`, `tests/efectos.test.ts` |
+| **4.2** | La pista (D-49) en sus 7 usos y en los filtros de Avisos | paso 3 unido | `src/components/kit/pista.tsx`, `src/components/kit/pista-estilos.ts`, `tests/pista.test.tsx`, `src/app/panel/cuenta/text-size-picker.tsx`, `src/app/panel/equipo/add-member-sheet.tsx`, `src/app/panel/equipo/solicitudes/[id]/review-parts.tsx`, `src/app/panel/galeria/gallery-editor.tsx`, `src/app/panel/mi-perfil/card-preview.tsx`, `src/app/panel/usuarios/users-view.tsx`, `src/app/panel/usuarios/[id]/permissions-card.tsx`, `src/app/panel/avisos/filter-chips.tsx`; borra `src/components/kit/segmented.tsx` y `segmented-styles.ts` |
+| **4.3** | Efectos comunes en `globals.css` | paso 3 unido | `src/app/globals.css`, `tests/efectos.test.ts` |
 | **4.4** | Botones | paso 3 unido | `src/components/ui/button.tsx`, `tests/boton.test.ts` |
-| **4.5** | Campos, lista, interruptor y casilla | 4.3 (`.mece`) | `src/components/ui/{input,textarea,switch,checkbox,label}.tsx`, `src/components/kit/{select-class.ts,field-message.tsx}`, `src/components/{password-input,phone-field}.tsx` |
-| **4.6** | Estados sin cajas, vacíos con `Arco`, avatares | 4.3 (`.mece`) | `src/components/kit/{notice,seal,empty-state,avatar}.tsx`, crea `src/components/kit/arco.tsx`, `src/components/ui/badge.tsx`, `src/components/shell/person-avatar.tsx` |
-| **4.7** | La hoja y el cuadro | 4.1, 4.4 | `src/components/kit/{sheet,confirm-dialog}.tsx` |
-| **4.8** | El aviso «Listo» con «Deshacer» y la barra de guardar (con `--menu-w`) | 4.4 | `src/components/ui/sonner.tsx`, `src/components/kit/save-bar.tsx` |
-| **4.9** | Entrar, Olvidé, Poner contraseña y Confirmar correo (sin la barra de «Hoy») | 4.4, 4.5, 4.6 | `src/components/auth-layout.tsx`, `src/app/{entrar,olvide-mi-contrasena,poner-contrasena,confirmar-correo}/*`, `tests/e2e/usuarios.spec.ts` |
-| **4.10** | Limpieza | 4.1 a 4.9 | `tests/panel-limpieza.test.ts`, `usuarios/[id]/{email-editor,member-editor}.tsx`, `inicio/portada.tsx`, `kit/photo-hero.tsx` |
+| **4.5** | Campos, lista, interruptor y casilla | 4.3 (`.mece`) | `src/components/ui/input.tsx`, `textarea.tsx`, `switch.tsx`, `checkbox.tsx`, `label.tsx`, `src/components/kit/select-class.ts`, `field-message.tsx`, `limit-ring.tsx`, `src/components/password-input.tsx`, `src/components/phone-field.tsx` |
+| **4.6** | Estados sin cajas, vacíos y avatares | 4.3 (`.mece`) | `src/components/kit/notice.tsx`, `seal.tsx`, `empty-state.tsx`, `avatar.tsx`, `arco.tsx` (nuevo), `src/components/ui/badge.tsx`, `src/components/shell/person-avatar.tsx` |
+| **4.7** | La hoja y el cuadro | 4.1 (`cn`), 4.4 (`icono`) | `src/components/kit/sheet.tsx`, `src/components/kit/confirm-dialog.tsx`, `src/app/panel/estudio/hours-dialog.tsx` |
+| **4.8** | El aviso «Listo» arriba con «Deshacer», `BotonGuardar` y `PreguntaAlSalir` (una sola pregunta al salir: enlace, ✕ y gesto), y la barra de hoy con ropa nueva | 4.3 (`globals.css`), 4.4; 3.4 (`useRegresar`) | `src/components/ui/sonner.tsx`, `src/app/globals.css`, crea `src/components/kit/guardar.tsx` y `tests/guardar.test.tsx`, `src/components/kit/save-bar.tsx`, `src/components/shell/use-regresar.ts` (`pedirSalir`) |
+| **4.9** | Entrar, Olvidé, Poner contraseña y Confirmar correo (sin la barra de «Hoy») | 4.4, 4.5, 4.6 | `src/components/auth-layout.tsx`, `src/app/entrar/page.tsx`, `sign-in-form.tsx`, `src/app/olvide-mi-contrasena/page.tsx`, `src/app/poner-contrasena/expired-link.tsx`, `set-password-form.tsx`, `src/app/confirmar-correo/page.tsx`, `confirm-email-form.tsx`, `tests/e2e/usuarios.spec.ts` |
+| **4.10** | Limpieza: lo que queda de `bg-tint`/`bg-sunk` y `#fffdf8`, las dos copias de `describedBy` | 4.1 a 4.9 | `tests/panel-limpieza.test.ts`, `src/app/panel/usuarios/[id]/email-editor.tsx`, `src/app/panel/usuarios/[id]/member-editor.tsx`, `src/app/panel/inicio/portada.tsx`, `src/components/kit/photo-hero.tsx` |
 | **4.11** | Captura nueva (la hoja), red del panel y de la alumna | 4.1 a 4.10 | `tests/e2e/capturas-panel.spec.ts` |
-| **5.1** | Piezas que faltan (`ConLado`, `Entra`, `eyebrowPhoneOnly`, `Sheet` con `icon`) y el «Listo» con «Publicar» | paso 4 unido | crea `components/publish/{listo-publicar,use-listo-publicar}.ts`, `kit/{con-lado,entra}.tsx`, `tests/listo-publicar.test.ts`; toca `kit/page-head.tsx`, `kit/sheet.tsx`, `publish/unpublished-note.tsx` |
-| **5.2** | Permisos: moverlo y vestirlo; «Agregar persona» con la ficha preelegida | 5.1 | `app/panel/usuarios/{users-view,[id]/member-editor,nueva/page,nueva/new-member-form}.tsx`, crea `lib/accounts/ficha-inicial.ts`, `tests/ficha-inicial.test.ts`; `tests/donde-estas.test.ts` |
-| **5.3** | Estudio | 5.1 | `app/panel/estudio/*`, crea `estudio/estudio-vista.ts`, `tests/estudio-vista.test.ts`, `components/web-preview/footer.tsx`; toca `web-preview/contact.tsx`, `tests/studio-form-utils.test.ts` |
-| **5.4** | Equipo y las solicitudes | 5.1 | `app/panel/equipo/{page,team-list,team-aside,add-member-sheet}.tsx`, `equipo/solicitudes/[id]/*` |
-| **5.5** | La ficha y «Agregar al equipo» (con `RenglonLiga`) | 5.1, 5.2 | `app/panel/equipo/{team-member-form.tsx,[id]/page.tsx,nueva/page.tsx}`, crea `lib/team/cuenta-ficha.ts`, `lib/hooks/use-versioned-form.ts` y su prueba, `tests/cuenta-ficha.test.ts` |
-| **5.6** | Galería | 5.1 | `app/panel/galeria/{page,gallery-editor}.tsx`, `components/photo-picker.tsx` |
-| **5.7** | Publicar | 5.1 | `components/publish/{publish-review,change-list,history-list,publish-states}.tsx`, crea `lib/publish/area.ts`, `tests/publish-area.test.ts` |
+| **5.1** | Piezas que faltan y el «Listo» con «Publicar» | 4.x unido | crea `src/components/kit/{con-lado,entra}.tsx`, `src/components/publish/{listo-publicar,use-listo-publicar}.ts`, `tests/listo-publicar.test.ts`; toca `src/components/kit/page-head.tsx`, `src/components/kit/sheet.tsx` (`icon`), `src/components/publish/unpublished-note.tsx` |
+| **5.2** | Permisos: moverlo y vestirlo; «Agregar persona» con la ficha preelegida | 5.1 | `usuarios/*`, `lib/accounts/ficha-inicial.ts`, 2 pruebas (`tests/ficha-inicial.test.ts` nueva y casos en `tests/donde-estas.test.ts`; `lib/panel/donde-estas.ts` solo si esos casos fallan) |
+| **5.3** | Estudio (`estudio`) | 5.1; 4.8 (`BotonGuardar`, `PreguntaAlSalir`) | `estudio/*`, `web-preview/footer.tsx`, `web-preview/contact.tsx`, 2 pruebas |
+| **5.4** | Equipo (`equipo`) y las solicitudes | 5.1 | `equipo/{page,team-list,team-aside,add-member-sheet}.tsx`, `equipo/solicitudes/[id]/*` |
+| **5.5** | La ficha (`ficha`) y «Agregar al equipo» | 5.1; 4.8 (`BotonGuardar`, `PreguntaAlSalir`); 5.2 (para que «Invitar al panel» llegue con la ficha elegida y el nombre escrito) | `equipo/{team-member-form.tsx,[id]/page.tsx,nueva/page.tsx}`, `lib/team/cuenta-ficha.ts`, `lib/hooks/use-versioned-form.ts`, 2 pruebas |
+| **5.6** | Galería (`galeria`) | 5.1 | `galeria/*`, `components/photo-picker.tsx` |
+| **5.7** | Publicar (`publicar`), con «· N cambios» en lo publicado | 5.1 | `components/publish/{publish-review,change-list,history-list,publish-states}.tsx`, `lib/publish/{area,history,view-types,messages}.ts`, `app/panel/publicar/actions.ts`, 2 pruebas |
 | **5.8** | Pruebas de navegador, capturas nuevas y red **de lo que cambian 5.1 a 5.7** | 5.2 a 5.7; 5.10 (al juntar: también toca `capturas-panel.spec.ts`). Va **antes** de la tanda D | `tests/e2e/{contenido,publicar,usuarios,accesibilidad,capturas-panel,publicar-coach,acomodar-ciclo,arrastre}.spec.ts`, `tests/e2e/helpers.ts`, `src/lib/messages.ts` |
 | (5.9) | No hay: hueco de numeración entre las dos mitades (no falta contenido) | — | — |
-| **5.10** | Capturas nuevas de la segunda mitad en la red | paso 4 unido | `tests/e2e/capturas-panel.spec.ts` |
-| **5.11** | `RenglonDato`, `RENGLONES`, `TITULO_TARJETA`, `LIGA` | paso 4 unido | crea `kit/renglon-dato.tsx`, `tests/renglon-dato.test.tsx` |
-| **5.12** | La campanita: cuándo se mece (lógica) | — | crea `lib/panel/campanita.ts`, `tests/campanita.test.ts` |
-| **5.13** | La campana con su ropa y la campanita en el armazón | 5.12, 3.5, 3.6 | crea `shell/use-campanita.ts`; toca `shell/notification-bell.tsx`, `shell/shell.tsx`, `lib/hooks/use-sign-out.ts` |
-| **5.14** | «Sin acceso» con el arco y el candado, sobre `EmptyState` | paso 4 unido (`EmptyState`, `Arco`) | `kit/empty-state.tsx` (`enTarjeta`, `sinArco`), `shell/no-access.tsx`, `tests/sin-acceso.test.tsx` |
-| **5.15** | «Más» del celular | 5.11, 3.6 | `shell/more-sheet.tsx`, `tests/mas.test.tsx` |
-| **5.16** | Avisos, la pantalla | 5.11, 5.14 | crea `lib/panel/avisos-fila.ts`, `tests/avisos-fila.test.ts`, `app/panel/avisos/avisos-lista.tsx`; toca `avisos/{page,mark-all-read-button}.tsx`; borra `avisos/filter-chips.tsx` |
-| **5.17** | «Ver como»: tarjeta que flota abajo | 5.11, 5.13 (mismo `shell.tsx`) | crea `shell/ver-como-tarjeta.tsx`; toca `shell/shell.tsx` |
-| **5.18** | Cuenta: «Tus datos» y «El panel» | 5.11, 5.12; 5.6 (las dos tocan `photo-picker.tsx`) | `src/app/panel/cuenta/{page,account-photo,name-form,password-form,text-size-picker,request-email-toggle,sessions-card}.tsx`, `src/components/photo-picker.tsx`, `src/components/kit/confirm-dialog.tsx` (`cancelLabel`) |
-| **5.19** | Avisos se despliega bajo la campana (computadora) | 5.13, 5.14, 5.16 | `app/panel/avisos/actions.ts`, crea `shell/avisos-desplegable.tsx`; toca `shell/notification-bell.tsx`, `shell/top-bars.tsx` |
-| **5.20** | Mi perfil de la coach (y «Mi perfil es de las coaches») | 5.1 (`ConLado`), 5.11, 5.14 | `app/panel/mi-perfil/{page,my-profile,adjust-notice,card-preview}.tsx`, `kit/proposal-steps.tsx` |
-| **5.21** | El buscador: destinos que siguen al menú; salen `searchSections` y `searchesPeople` | 3.2, 3.3, 3.5 | crea `lib/panel/buscador-destinos.ts`, `tests/buscador-destinos.test.ts`; toca `shell/command-palette.tsx`, `shell/nav-items.ts`, `tests/nav.test.ts`, `app/panel/buscar/actions.ts` |
+| **5.10** | Capturas nuevas de esta mitad en la red | pasos 3 y 4 unidos; antes de la 5.8 (las dos tocan `capturas-panel.spec.ts`: tanda A) | `tests/e2e/capturas-panel.spec.ts` |
+| **5.11** | Pieza `RenglonDato` (+ `RENGLONES`, `TITULO_TARJETA`, `LIGA`) | paso 4 | `src/components/kit/renglon-dato.tsx`, `tests/renglon-dato.test.tsx` |
+| **5.12** | La campanita: cuándo se mece (lógica) | — | `src/lib/panel/campanita.ts`, `tests/campanita.test.ts` |
+| **5.13** | La campana con su ropa y la campanita en el armazón | 5.12, 3.5, 3.6 | `src/components/shell/use-campanita.ts`, `src/components/shell/notification-bell.tsx`, `src/components/shell/shell.tsx`, `src/lib/hooks/use-sign-out.ts` |
+| **5.14** | «Sin acceso»: una sola página con el arco y el candado | paso 4 (`EmptyState` y `Arco` de la 4.6) | `src/components/kit/empty-state.tsx` (dos props), `src/components/shell/no-access.tsx`, `tests/sin-acceso.test.tsx` |
+| **5.15** | «Más» del celular | 5.11, 3.6 | `src/components/shell/more-sheet.tsx`, `tests/mas.test.tsx` |
+| **5.16** | Avisos, la pantalla (celular y entrada directa en computadora) | 5.11, 5.14 | `src/lib/panel/avisos-fila.ts`, `tests/avisos-fila.test.ts`, `src/app/panel/avisos/avisos-lista.tsx`, `src/app/panel/avisos/page.tsx`, `src/app/panel/avisos/mark-all-read-button.tsx`, borrar `src/app/panel/avisos/filter-chips.tsx` |
+| **5.17** | «Ver como»: tarjeta que flota abajo; **borra la barra de guardar** | 5.11, 5.13 (mismo `shell.tsx`), 5.20 (la última que deja `useSaveBar`; antes 5.3, 5.5 y 5.6) | `src/components/shell/ver-como-tarjeta.tsx`, `src/components/shell/shell.tsx`, `src/components/shell/phone-bottom.tsx`, `src/components/shell/use-regresar.ts` (sale la rama de la barra; la pregunta ya es `pedirSalir` de la 4.8), `src/lib/hooks/use-unsaved-guard.ts` (comentario), borra `src/components/kit/save-bar.tsx` y `src/components/shell/save-bar-context.tsx`; `src/app/globals.css` y `src/components/ui/sonner.tsx` solo si aún nombran `--savebar-h` |
+| **5.18** | Cuenta: «Tus datos» y «El panel» | 5.11, 5.12; 5.6 (las dos tocan `photo-picker.tsx`); 4.8 (`BotonGuardar`, `PreguntaAlSalir`) | `src/app/panel/cuenta/{page,account-photo,name-form,password-form,text-size-picker,request-email-toggle,sessions-card}.tsx`, `src/components/photo-picker.tsx`, `src/components/kit/confirm-dialog.tsx` (`cancelLabel`), `src/lib/password-rules.ts` y `tests/password-rules.test.ts` (los tres campos de la contraseña) |
+| **5.19** | Avisos se despliega bajo la campana (computadora) | 5.13, 5.14, 5.16 | `src/app/panel/avisos/actions.ts`, `src/components/shell/avisos-desplegable.tsx`, `src/components/shell/notification-bell.tsx`, `src/components/shell/top-bars.tsx` |
+| **5.20** | Mi perfil de la coach (y «Mi perfil es de las coaches») | 5.1 (`ConLado`), 5.11, 5.14, 4.8 (`BotonGuardar`, `PreguntaAlSalir`) | `src/app/panel/mi-perfil/{page,my-profile,adjust-notice,card-preview}.tsx`, `src/components/kit/proposal-steps.tsx` |
+| **5.21** | El buscador: destinos que siguen al menú | 3.2, 3.3, 3.5 | `src/lib/panel/buscador-destinos.ts`, `tests/buscador-destinos.test.ts`, `src/components/shell/command-palette.tsx`, `src/components/shell/nav-items.ts` y `tests/nav.test.ts` (salen `searchSections` y `searchesPeople`), `src/app/panel/buscar/actions.ts` (comentario) |
 | **5.22** | Pruebas de navegador y red de esta mitad | todas, y la 5.8 (tocan `contenido`, `publicar` y `usuarios.spec.ts`: van en fila) | `tests/e2e/{avisos,cuenta,foto-cuenta,contenido,publicar,usuarios,inicio,accesibilidad}.spec.ts` (de `accesibilidad`, solo el `?ver=sin-leer`), `tests/e2e/solicitudes.flujo.ts` |
 
 ## Tandas
@@ -132,7 +170,7 @@ Rutas relativas a `src/` y `tests/` del worktree. «Paso N unido» = todas sus t
 Dentro de una tanda, hasta 3 agentes de código a la vez, una tarea cada uno, sin tocar el mismo archivo, cada una con su revisión aparte (la revisión de una corre mientras se programa la siguiente). La comprobación visual, el navegador y la red de cada tarea van **siempre en fila** (un puerto, un contenedor y una base por worktree), aunque el código se haya escrito a la vez.
 
 - **Paso 3:** A 3.1 y 3.2 (después, la red de la 3.1) · B 3.3 · C 3.4 · D 3.5 · E 3.6 · F 3.7 (navegador). Después: comparación de Fable (medium) del armazón contra el dibujo y sus arreglos; marcar la fila 3d; **pedir OK para unir a `reservas-2`** (destraba la 4a).
-- **Paso 4:** A 4.1, 4.2 y 4.3 · B 4.4, 4.5 y 4.6 (4.5 y 4.6 esperan a la 4.3) · C 4.7, 4.8 y 4.9 (la barra de guardar de la 4.8 espera su duda) · D 4.10 · E 4.11 (navegador y red). Después: comparación de Fable de las piezas y de Entrar; base nueva de la red solo con el OK del usuario; anotar que la barra de «Hoy» de Entrar queda para la 2b.
+- **Paso 4:** A 4.1, 4.2 y 4.3 · B 4.4, 4.5 y 4.6 (4.5 y 4.6 esperan a la 4.3) · C 4.7, 4.8 y 4.9 (la 4.8 crea `BotonGuardar` y `PreguntaAlSalir`, que estrena cada pantalla del paso 5, y hace que la ✕ y el gesto pregunten con esa misma hoja (`pedirSalir` en `use-regresar.ts`, que no toca otra de la tanda); la barra de hoy solo se viste mientras tanto y la borra el paso 5) · D 4.10 · E 4.11 (navegador y red). Después: comparación de Fable de las piezas y de Entrar; base nueva de la red solo con el OK del usuario; anotar que la barra de «Hoy» de Entrar queda para la 2b.
 - **Paso 5 (las dos mitades en una sola lista, al juntar):**
   - A: 5.1, 5.10 y 5.11 (5.11 va aquí, antes de las pantallas de la primera mitad, para que puedan usar `RenglonDato`).
   - B: 5.2, 5.3 y 5.6.
@@ -186,6 +224,7 @@ Dentro de una tanda, hasta 3 agentes de código a la vez, una tarea cada uno, si
 5. **Los números del menú se quitan en la 3.2** (`badges`, `badgeText`, `pending` del layout): Equipo ya no está en el menú; su «por revisar» va al renglón de Ajustes (3.3). `NavBadge` se queda (lo usa `avisos/filter-chips.tsx`).
 6. **Archivos que se mueven de tarea:** `more-sheet.tsx` y `phone-bottom.tsx` se cambian en la 3.2 (qué lleva «Más»), la 3.6 no los toca; `globals.css` también en la 3.6 (`--bottom-h`); `capturas-panel.spec.ts` se toca donde se rompe o se necesita para la comprobación (3.2, 3.3, 3.5, 3.6) y la 3.7 corre la red.
 7. **La red:** una al cerrar la tanda A (3.1 + 3.2, para aislar los tokens) y la de cierre en la 3.7. En 3.3, 3.5 y 3.6 la comprobación visual se hace con capturas locales (`CAPTURAS=1`), sin base nueva.
+8. **Respuestas a las dudas** (cabecera, «Decisiones que manda este plan», punto 5), lo que toca a este paso: la 3.1 crea `src/lib/curva.ts` con `CURVA_UI` y `CURVA_UI_CSS` (técnica 8) y la 3.5 la usa al recorrer el contenido; la pastilla de Publicar sale de arriba en la 3.5 (computadora) y la 3.6 (celular), y el panel lateral de Publicar queda montado por `PublishReview` (4); la barra del celular se esconde en 0,36 s (1, excepción de `DESIGN_RULES.md` §6) y lo que responde a un toque va en 250 ms o menos; sin número en «Ajustes» del menú, el de Equipo dentro de Ajustes (2); el menú de computadora sin «Ver mi página» ni «Cerrar sesión» (3); «Ctrl K» en `--hueso` (5); «Más» aún no sale con nadie (técnica 1); la captura de `libre-d` se mira en el navegador (técnica 5); el gesto con 24 / 72 / el doble de lado (técnica 3).
 
 #### Mapa de archivos
 
@@ -226,6 +265,7 @@ Esperado: `fidelidad/dibujo-3d/*.png` y `fidelidad/app-3d/<ancho>/<nombre>.png`.
 **Files:**
 - Modify: `src/app/globals.css:9,10,13,16,35-36` (`:root`), `:64` (`@theme inline`), después de `:237` (animación)
 - Modify: `tests/tokens.test.ts:16,32-36,92-96` y un `describe` nuevo al final
+- Create: `src/lib/curva.ts` (la curva única en código; técnica 8)
 
 La alumna no cambia: `alumna.css` toma `--paper`, `--sand`, `--ink-soft`, `--edge`, `--hair`, `--veil`, `--copo`, `--sh-*` y `--e-glide` (renglones 9-25), que **no** cambian de valor; `--e-ui` ya lo fija en `--e-glide` (renglón 25). Ni `src/components/alumna` ni `src/app/alumna` usan `--surface`, `--line`, `--muted-ink`, `--on-hi`, `bg-surface`, `text-muted-*`, `border-border`, `bg-card` ni `shadow-line-ring` (revisado con grep; los `border` sueltos llevan siempre su color). La prueba nueva lo deja vigilado.
 
@@ -258,7 +298,13 @@ Renglones 92-96 (`it('una curva con nombre común…`) pasan a:
     expect(enAlumna('e-ui')).toBe('var(--e-glide)');
     expect(css).toMatch(/--ease-ui:\s*var\(--e-ui\)/);
   });
+  it('la curva en código (Motion, el.animate) es la misma del token (técnica 8)', () => {
+    expect(token('e-glide')).toBe(CURVA_UI_CSS);
+    expect(CURVA_UI_CSS).toBe(`cubic-bezier(${CURVA_UI.join(', ')})`);
+  });
 ```
+
+Y arriba, con los demás imports: `import { CURVA_UI, CURVA_UI_CSS } from '@/lib/curva';`.
 
 Al final del archivo:
 
@@ -306,7 +352,19 @@ describe('la línea en el panel (paso 3; libre-linea.css:6-20)', () => {
 });
 ```
 
-- [ ] **Paso 2: Correr y ver que fallan.** `pnpm test tests/tokens.test.ts` → FAIL en `surface`, `muted-ink`, `e-ui`, `line`, `arena`, `hueso`, `card-shadow`, `on-hi`, `luma-entra`. Pasa «la alumna no lee…» (ya hoy).
+- [ ] **Paso 2: Correr y ver que fallan.** `pnpm test tests/tokens.test.ts` → FAIL: no encuentra `@/lib/curva` (el archivo no existe aún); al crearlo vacío, FAIL en `surface`, `muted-ink`, `e-ui`, `line`, `arena`, `hueso`, `card-shadow`, `on-hi`, `luma-entra` y la curva en código. Pasa «la alumna no lee…» (ya hoy).
+
+- [ ] **Paso 2b: Crear `src/lib/curva.ts`** (técnica 8 de las dudas: una sola curva, la de la alumna):
+
+```ts
+/**
+ * La curva de todos los efectos del panel y de la alumna (--e-glide en globals.css; --e-ui la nombra, `ease-ui` en
+ * Tailwind). En clases y CSS se usa el token; aquí, para lo que se anima desde código: Motion (`ease: CURVA_UI`)
+ * y `el.animate` (`easing: CURVA_UI_CSS`). No se escribe otra curva a mano (la del dibujo, --cv, no se usa).
+ */
+export const CURVA_UI = [0.16, 1, 0.3, 1] as const;
+export const CURVA_UI_CSS = 'cubic-bezier(0.16, 1, 0.3, 1)';
+```
 
 - [ ] **Paso 3: Cambiar `globals.css`.** Renglón 9: `--surface: #fffdf8;` → `--surface: var(--paper);`. Renglón 10: `--line: rgba(44, 44, 44, 0.13);` → `--line: var(--hair);`. Renglón 13: `--muted-ink: #5b524a;` → `--muted-ink: var(--ink-soft);`. Renglón 16: `--on-hi: #fffdf8;` → `--on-hi: var(--bg);`. Renglones 35-36 pasan a:
 
@@ -342,8 +400,8 @@ Después del renglón 237 (`.luma-skel …`):
 - [ ] **Paso 5: Commit.**
 
 ```bash
-git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base add src/app/globals.css tests/tokens.test.ts
-git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Base compartida, paso 3: tokens de la línea en el panel (blanco, línea fina, arena, letra secundaria que sí pinta, curva común y entrada)"
+git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base add src/app/globals.css src/lib/curva.ts tests/tokens.test.ts
+git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Base compartida, paso 3: tokens de la línea en el panel (blanco, línea fina, arena, letra secundaria que sí pinta, curva común también en código y entrada)"
 ```
 
 - [ ] **Paso 6 (al cerrar la tanda A, con la 3.2 en commit): red.** `pnpm red panel` y luego `pnpm red alumna`, en fila. Esperado: **alumna 0 cambios** (si cambia algo, parar: un token que lee la alumna se movió). Panel: cambian **todas** las capturas, a los cuatro anchos, por la 3.1:
@@ -921,7 +979,7 @@ export function Dock({ permissions, person, away = false }: { permissions: Reado
 }
 ```
 
-`more-sheet.tsx` completo (qué lleva «Más»: `D/fuente/p5-v2.js:17-23`, `mash5`: tu cuenta arriba; abajo lo que no cupo, «Ver mi página» y «Cerrar sesión»; sin el renglón de apoyo de cada parte, D-54 — ver «Dudas», 4):
+`more-sheet.tsx` completo (qué lleva «Más»: `D/fuente/p5-v2.js:17-23`, `mash5`: tu cuenta arriba; abajo lo que no cupo, «Ver mi página» y «Cerrar sesión»; sin el renglón de apoyo de cada parte, tampoco el de Ajustes, D-54 — ya decidido, «Sin descripciones en "Más"» de las dudas):
 
 ```tsx
 'use client';
@@ -1077,7 +1135,7 @@ Capturas que cambian por la 3.2 (se ven en la red del paso 6 de la 3.1): en comp
 
 Las dos columnas sin huecos no son pieza aparte: Ajustes las hace con columnas de CSS (`[columns:2_18.75rem]` y `break-inside-avoid`) y nadie más las usa (al juntar se quitó `DosColumnas` del contrato del paso 4).
 
-Del dibujo (bloque 5, `ajustes`; `D/fuente/p5-v2.js:65-83`, `p5-v2.css:23-30,86-87`, `p3-linea.css:41-52`, `libre-d.css:4,32-33,55-57`): eyebrow «El estudio» y título «Ajustes»; una tarjeta por grupo con su nombre arriba; renglones con ícono, nombre y flecha; en computadora dos columnas que se acomodan cada una por su lado; al pasar el ratón el renglón se pinta (marfil, 3 px arriba y abajo, 12 de lado) y la flecha avanza 4 px y se pone carbón; «Ver mi página» como liga en la cabecera de «Tu página»; Publicar con su número en serif tierra. Sin renglón de apoyo (D-54; «Dudas», 3): solo dice algo el renglón que tiene algo pendiente.
+Del dibujo (bloque 5, `ajustes`; `D/fuente/p5-v2.js:65-83`, `p5-v2.css:23-30,86-87`, `p3-linea.css:41-52`, `libre-d.css:4,32-33,55-57`): eyebrow «El estudio» y título «Ajustes»; una tarjeta por grupo con su nombre arriba; renglones con ícono, nombre y flecha; en computadora dos columnas que se acomodan cada una por su lado; al pasar el ratón el renglón se pinta (marfil, 3 px arriba y abajo, 12 de lado) y la flecha avanza 4 px y se pone carbón; «Ver mi página» como liga en la cabecera de «Tu página»; Publicar con su número en serif tierra. Sin renglón de apoyo (D-54; ya decidido en las dudas): solo dice algo el renglón que tiene algo pendiente. El número de solicitudes por revisar vive aquí, en el renglón de Equipo, y no en «Ajustes» del menú (respuesta 2).
 
 - [ ] **Paso 1: Prueba que falla.** Sumar `avisoDeRenglon` al import del renglón 2 de `tests/ajustes-registro.test.ts` y, al final:
 
@@ -1755,7 +1813,7 @@ git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base add src/lib/p
 git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Base compartida, paso 3: dónde estás fuera del menú, la pila de rutas para la ✕ y los ganchos de la barra y del gesto"
 ```
 
-Capturas: en computadora, las hijas (`estudio`, `equipo`, `galeria`, `publicar`, `usuarios` y sus fichas) dicen «AJUSTES › ESTUDIO…» en letra chica donde estaban las migas (en la barra de arriba; la 3.5 las baja sobre el título). En celular, `BackLink` dice «‹ Ajustes» en Estudio, Galería, Publicar y Usuarios (antes, la marca).
+Capturas: en computadora, las hijas (`estudio`, `equipo`, `galeria`, `publicar`, `usuarios` y sus fichas) dicen «AJUSTES › ESTUDIO…» en letra chica donde estaban las migas (en la barra de arriba; la 3.5 las baja sobre el título). En celular, `BackLink` dice «‹ Ajustes» en Estudio, Galería, Publicar y Usuarios (antes, la marca). Entre el paso 3 y el 4, «dónde estás» y el título chico de cada pantalla se repiten en Estudio, Equipo y las demás: se acepta así y lo arregla el paso 4 (técnica 4 de las dudas); no se corrige aquí.
 
 ---
 
@@ -1766,7 +1824,9 @@ Capturas: en computadora, las hijas (`estudio`, `equipo`, `galeria`, `publicar`,
 **Files:**
 - Create: `src/lib/panel/menu-cookie.ts`, `tests/menu-cookie.test.ts`
 - Modify (reescribir): `src/components/shell/side-nav.tsx`, `src/components/shell/shell.tsx`
-- Modify: `src/components/shell/top-bars.tsx:6,10-28`, `src/components/shell/command-palette.tsx:218-226` (solo el botón), `src/app/panel/layout.tsx` (import y render), `tests/e2e/capturas-panel.spec.ts` (`ajustes-menu-cerrado`)
+- Modify: `src/components/shell/top-bars.tsx:5,6,10-28`, `src/components/shell/command-palette.tsx:218-226` (solo el botón), `src/components/publish/publish-header.tsx` (suma `PublishReview`), `src/app/panel/layout.tsx` (import y render), `tests/e2e/capturas-panel.spec.ts` (`ajustes-menu-cerrado`)
+
+Respuestas de las dudas que mandan aquí: sin la pastilla de Publicar arriba (4), sin «Ver mi página» ni «Cerrar sesión» en el menú (3), «Ctrl K» en `--hueso` (5) y la curva de `src/lib/curva.ts` (técnica 8).
 
 Del dibujo (bloque 5, `angosto-pc` y todas las de computadora; spec §4; D-46): menú de 232 con línea fina a la derecha (`libre-d.css:48`: padding 36 16 24, gap 32); arriba «LÜMA» de 26 (`libre-d.css:49`; 18 con el menú cerrado) y el botón de 32 (44 al tocar) con el ícono de panel (`p5-v2.css:63-73`); renglones de 48, píldora, letra 16 secundaria, ícono 22, encendido en arena y carbón 600 (`libre-d.css:41-46`); abajo, tras la línea, Ajustes y Cuenta; al fondo quien tiene la sesión (`libre-c.css:65-69`). Cerrado: 96, renglones en columna de 62 con letra 12 (`p5-linea.css:159-167`). Arriba del contenido, el buscador de 46 al centro y la campana a la derecha, a 24 del borde; 108 hasta el contenido (`p5-v2.css:6,80-84`; `p3-linea.css:7-9`). Sin marco beige ni hoja redondeada (D-29). Al cerrar o abrir, el contenido se recorre 18 px y aparece en 250 ms (`p5-v2.css:271-273`).
 
@@ -1925,12 +1985,27 @@ function Grupo({ partes, activa, cerrado }: { partes: ParteDef[]; activa: Parte 
 }
 ```
 
-- [ ] **Paso 6: `top-bars.tsx`, la barra de computadora.** Renglón 6 → `import { BackLink } from './breadcrumbs';`. Renglones 10-28 (`DesktopTopBar`) pasan a:
+- [ ] **Paso 5b: `PublishReview` en `publish-header.tsx`** (respuesta 4: la pastilla sale de arriba, pero el panel lateral de Publicar lo siguen abriendo el Inicio, `inicio/portada.tsx:108`, y las solicitudes, `equipo/solicitudes/[id]/answered.tsx:126`, con `openReview`; hoy lo monta la pastilla). Después de `PublishPill` (la 3.6 la borra), sumar:
 
 ```tsx
 /**
- * Arriba del contenido en computadora (D-46; p5-v2.css:6,80-84): el buscador al centro y, a la derecha, la pastilla de
- * Publicar y la campana, a 24 px del borde de arriba. «Dónde estás» ya no va aquí: va sobre el título (Shell).
+ * El panel lateral de Publicar en computadora, sin la pastilla (respuesta 4 de las dudas de la 3d): lo abren el Inicio
+ * y las solicitudes con `openReview`. En «Ver como» no se abre. Quien no publica no lo tiene.
+ */
+export function PublishReview() {
+  const { view, reviewOpen, openReview, closeReview } = usePublish();
+  if (!view.canPublish) return null;
+  return <PublishDrawer open={reviewOpen && !view.readOnly} onOpenChange={(o) => (o ? openReview() : closeReview())} />;
+}
+```
+
+- [ ] **Paso 6: `top-bars.tsx`, la barra de computadora.** Renglón 5 → `import { PublishPill, PublishReview } from '@/components/publish/publish-header';` (`PublishPill` lo usa aún el celular hasta la 3.6). Renglón 6 → `import { BackLink } from './breadcrumbs';`. Renglones 10-28 (`DesktopTopBar`) pasan a:
+
+```tsx
+/**
+ * Arriba del contenido en computadora (D-46; p5-v2.css:6,80-84): el buscador al centro y, a la derecha, la campana,
+ * a 24 px del borde de arriba. Sin la pastilla de Publicar (respuesta 4): a Publicar se llega por Ajustes, el «Listo» y
+ * el Inicio; aquí solo se monta su panel lateral. «Dónde estás» ya no va aquí: va sobre el título (Shell).
  * El buscador se monta solo aquí: su atajo (Ctrl K / ⌘ K) vale en todo el panel, una vez.
  */
 export function DesktopTopBar({ unreadCount, permissions }: { unreadCount: number; permissions: ReadonlySet<PermissionKey> }) {
@@ -1939,9 +2014,9 @@ export function DesktopTopBar({ unreadCount, permissions }: { unreadCount: numbe
       <span aria-hidden />
       <CommandPalette permissions={permissions} />
       <div className="flex items-center gap-2.5 justify-self-end">
-        <PublishPill variant="desktop" />
         <NotificationBell count={unreadCount} />
       </div>
+      <PublishReview />
     </div>
   );
 }
@@ -1972,6 +2047,7 @@ import { stopViewAsAction } from '@/app/panel/ver-como/actions';
 import { SaveBar, SaveBarGuard } from '@/components/kit/save-bar';
 import { PublishFloat, useFloatCard } from '@/components/publish/publish-float';
 import { prefersReducedMotion } from '@/lib/breakpoints';
+import { CURVA_UI_CSS } from '@/lib/curva';
 import { cookieDelMenu } from '@/lib/panel/menu-cookie';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
@@ -2026,9 +2102,8 @@ function ShellFrame({
     if (!prefersReducedMotion()) {
       contenido.current?.animate([{ transform: `translateX(${nuevo ? 18 : -18}px)`, opacity: 0.3 }, { transform: 'none', opacity: 1 }], {
         duration: 250,
-        // La curva común se lee del token (--e-ui = --e-glide desde la 3.1), no se escribe a mano. Si la técnica «Nueva»
-        // de base-compartida-3d-dudas.md deja una constante única para los efectos, se usa esa en su lugar.
-        easing: getComputedStyle(document.documentElement).getPropertyValue('--e-ui').trim() || 'ease-out',
+        // La curva única (técnica 8): la de la alumna, la misma de --e-ui, desde src/lib/curva.ts; no se escribe a mano.
+        easing: CURVA_UI_CSS,
       });
     }
   };
@@ -2123,16 +2198,16 @@ function ShellFrame({
 
 - [ ] **Paso 11: Comprobar.** `pnpm exec tsc --noEmit -p .`, `pnpm lint`, `pnpm test`, `pnpm build` → en verde.
 
-- [ ] **Paso 12: Comprobación visual** (sección de arriba): dibujo `angosto-pc,p.angosto.que=cerrado@1100x800#angosto-cerrado angosto-pc@1100x800#angosto-abierto ajustes-pc ajustes-pc@1024x800#ajustes-1024`, y la línea con `node D/herramientas/arma.cjs libre-d` y `capta-p5` no aplica a ella: se abre `D/libre-d-pantallas.html` en el navegador de Playwright a 1280 y a 1024 con la herramienta de capturas (`node D/herramientas/capta-p5.cjs` no la conoce; ver «Dudas», 12). App a 1024, 1280 y 1440, con el menú abierto y cerrado (`ajustes`, `ajustes-menu-cerrado`, `inicio`, `estudio`). Se mide: 232 y 96 de ancho, la línea fina, el botón de 32 con 44 al tocar, renglones de 48 y de 62, la arena del encendido, 108 del borde de arriba al título, el buscador de 46 al centro y la campana a 40 del borde derecho; «AJUSTES › ESTUDIO» sobre el título de Estudio. Se prueba a mano: cerrar el menú, ir a otra pantalla y recargar (sigue cerrado); el contenido se recorre al alternar; con movimiento reducido, sin recorrido.
+- [ ] **Paso 12: Comprobación visual** (sección de arriba): dibujo `angosto-pc,p.angosto.que=cerrado@1100x800#angosto-cerrado angosto-pc@1100x800#angosto-abierto ajustes-pc ajustes-pc@1024x800#ajustes-1024`, y la línea con `node D/herramientas/arma.cjs libre-d` y `capta-p5` no aplica a ella: se abre `D/libre-d-pantallas.html` en el navegador de Playwright a 1280 y a 1024 con la herramienta de capturas (`node D/herramientas/capta-p5.cjs` no la conoce; decidido, técnica 5: se mira abierta, sin sumarle captura automática). App a 1024, 1280 y 1440, con el menú abierto y cerrado (`ajustes`, `ajustes-menu-cerrado`, `inicio`, `estudio`). Se mide: 232 y 96 de ancho, la línea fina, el botón de 32 con 44 al tocar, renglones de 48 y de 62, la arena del encendido, 108 del borde de arriba al título, el buscador de 46 al centro y la campana a 40 del borde derecho; «AJUSTES › ESTUDIO» sobre el título de Estudio. Se prueba a mano: cerrar el menú, ir a otra pantalla y recargar (sigue cerrado); el contenido se recorre al alternar; con movimiento reducido, sin recorrido. Arriba no hay pastilla de Publicar, y con cambios sin publicar «Revisar y publicar» del Inicio sigue abriendo el panel lateral (`PublishReview`).
 
 - [ ] **Paso 13: Commit.**
 
 ```bash
-git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base add src/lib/panel/menu-cookie.ts tests/menu-cookie.test.ts src/components/shell/side-nav.tsx src/components/shell/shell.tsx src/components/shell/top-bars.tsx src/components/shell/command-palette.tsx src/app/panel/layout.tsx tests/e2e/capturas-panel.spec.ts
+git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base add src/lib/panel/menu-cookie.ts tests/menu-cookie.test.ts src/components/shell/side-nav.tsx src/components/shell/shell.tsx src/components/shell/top-bars.tsx src/components/shell/command-palette.tsx src/components/publish/publish-header.tsx src/app/panel/layout.tsx tests/e2e/capturas-panel.spec.ts
 git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Base compartida, paso 3: el armazón de computadora sin marco, con el menú que se cierra a íconos y el buscador y la campana arriba"
 ```
 
-Capturas: **todas** las de computadora (1024, 1280, 1440): sin marco beige ni hoja, menú de 232 con línea, sin «Panel del equipo» ni «Ver mi página», tu cuenta como liga al fondo, el contenido 108 abajo, el buscador nuevo («Buscar o ir a…» también a 1024) y «dónde estás» sobre el título. `ajustes-menu-cerrado` es nueva. El teléfono no cambia.
+Capturas: **todas** las de computadora (1024, 1280, 1440): sin marco beige ni hoja, menú de 232 con línea, sin «Panel del equipo» ni «Ver mi página», tu cuenta como liga al fondo, el contenido 108 abajo, el buscador nuevo («Buscar o ir a…» también a 1024), sin la pastilla de Publicar (respuesta 4; solo la campana a la derecha) y «dónde estás» sobre el título. `ajustes-menu-cerrado` es nueva. El teléfono no cambia.
 
 ---
 
@@ -2142,7 +2217,9 @@ Capturas: **todas** las de computadora (1024, 1280, 1440): sin marco beige ni ho
 
 **Files:**
 - Modify (reescribir): `src/components/shell/dock.tsx`
-- Modify: `src/components/shell/top-bars.tsx` (imports y `PhoneHeader`), `src/components/shell/breadcrumbs.tsx` (quitar `BackLink` y `ChevronLeft`), `src/components/shell/shell.tsx` (imports, ganchos y `<main>`), `src/app/globals.css:109,115` (`--bottom-h`)
+- Modify: `src/components/shell/top-bars.tsx` (imports y `PhoneHeader`), `src/components/shell/breadcrumbs.tsx` (quitar `BackLink` y `ChevronLeft`), `src/components/shell/shell.tsx` (imports, ganchos y `<main>`), `src/components/publish/publish-header.tsx` (borrar `PublishPill` y `PillBody`), `src/app/globals.css:109,115` (`--bottom-h`)
+
+Respuestas de las dudas que mandan aquí: la pastilla de Publicar sale también de la cabecera del celular (4; a Publicar se llega por Ajustes, el «Listo» y el Inicio); la barra se esconde en 0,36 s, que es la excepción de lo que se va entero (1, `DESIGN_RULES.md` §6, «Movimiento»), y lo que responde a un toque va en 250 ms o menos; el gesto con 24 / 72 / el doble de lado (técnica 3); «Más» aún no sale con nadie (técnica 1).
 
 Del dibujo (bloque 5, `mas-cel` y todas las de celular; spec §4; D-45, D-56): cabecera de 72 con padding 12 24 (`libre-d.css:28`); en las del menú «LÜMA» y la campana; en las hijas «LÜMA» y en el lugar de la campana una ✕ de 44 en blanco con sombra (`libre-c.css:26`, `libre-d.js:487-490`), sin campana; la ✕ regresa a donde venías o a la madre. Barra flotante de píldora: 12 de los lados y de abajo, 68 de alto, padding 6, blanca al 86 % con desenfoque 14 y la sombra de `libre-d.css:34`; renglón 12/500 secundario y encendido en arena, carbón 600 (`:36-37`); se esconde al bajar con `translateY(calc(100% + 28px))` en .36 s y vuelve con el foco (`:258-261`). Deslizar desde la orilla regresa en las hijas.
 
@@ -2164,7 +2241,7 @@ import { barraDe, parteDe, partesDe } from './nav-items';
 import type { SidePerson } from './side-nav';
 
 const ITEM =
-  'relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-xs leading-none font-medium text-muted-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-[background-color,color,scale] motion-safe:duration-300 motion-safe:active:scale-[.93]';
+  'relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-xs leading-none font-medium text-muted-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-[background-color,color,scale] motion-safe:duration-250 motion-safe:ease-(--e-ui) motion-safe:active:scale-[.93]'; // un toque: 250 ms o menos (DESIGN_RULES §6)
 const ON = 'bg-arena font-semibold text-ink';
 
 /**
@@ -2181,6 +2258,8 @@ export function Dock({ permissions, person, away = false }: { permissions: Reado
 
   return (
     <>
+      {/* Se esconde en .36 s (libre-d.css:258-261): lo que se va entero dura lo del dibujo, excepción escrita en
+          DESIGN_RULES §6, «Movimiento» (respuesta 1 de las dudas de la 3d). */}
       <nav
         aria-label="Secciones"
         aria-hidden={away || undefined}
@@ -2236,7 +2315,7 @@ import { X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { PermissionKey } from '@/lib/permissions/catalog';
-import { PublishPill } from '@/components/publish/publish-header';
+import { PublishReview } from '@/components/publish/publish-header';
 import { CommandPalette } from './command-palette';
 import { esDelMenu } from './nav-items';
 import { NotificationBell } from './notification-bell';
@@ -2247,7 +2326,8 @@ y `PhoneHeader` (desde `/** Celular:` hasta el final del archivo) pasa a:
 
 ```tsx
 /**
- * Celular (D-45; libre-d.css:28): en las pantallas del menú, «LÜMA», la pastilla de Publicar y la campana. En las hijas,
+ * Celular (D-45; libre-d.css:28): en las pantallas del menú, «LÜMA» y la campana (sin la pastilla de Publicar, respuesta 4:
+ * se llega por Ajustes, el «Listo» y el Inicio). En las hijas,
  * «LÜMA» y una ✕ en el lugar de la campana: regresa a donde venías o, si entraste directo, a la madre (D-56).
  */
 export function PhoneHeader({ unreadCount }: { unreadCount: number }) {
@@ -2260,7 +2340,7 @@ export function PhoneHeader({ unreadCount }: { unreadCount: number }) {
         {hija ? (
           <span className={marca}>LÜMA</span>
         ) : (
-          // La marca no crece con la letra grande (no es texto para leer): así caben Publicar y la campana a 360 px.
+          // La marca no crece con la letra grande (no es texto para leer): la campana cabe a 360 px con cualquier letra.
           <Link href="/panel" aria-label="LÜMA, ir a Inicio" className={`inline-flex min-h-11 items-center rounded-md ${marca} focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink`}>
             LÜMA
           </Link>
@@ -2276,15 +2356,16 @@ export function PhoneHeader({ unreadCount }: { unreadCount: number }) {
           <X className="size-[1.375rem]" strokeWidth={1.8} aria-hidden />
         </button>
       ) : (
-        <>
-          <PublishPill variant="phone" />
-          <NotificationBell count={unreadCount} />
-        </>
+        <NotificationBell count={unreadCount} />
       )}
     </header>
   );
 }
 ```
+
+`DesktopTopBar` (de la 3.5) se queda igual; el import de `PublishPill` sale porque ya nadie la usa.
+
+- [ ] **Paso 3b: Borrar la pastilla.** En `src/components/publish/publish-header.tsx`, borrar `PublishPill`, `PillBody`, `PILL`, `ACTION`, `PUBLISH_HREF` y los imports que queden sin uso (`Check`, `Link`, `usePathname`, `pillText`, `VIEW_AS_NO_PUBLISH`, `cn`); se queda solo `PublishReview` (3.5) con `PublishDrawer` y `usePublish`. `pillText` sigue en `lib/publish/messages.ts` (lo prueba `tests/save-bar.test.ts`). `grep -rn "PublishPill\|PillBody" src tests` → nada. (Si el archivo queda tan corto que su nombre confunde, se deja así: renombrarlo toca más archivos de los que vale.)
 
 - [ ] **Paso 4: `breadcrumbs.tsx` sin `BackLink`.** Borrar la función `BackLink` (la del final) y, en el renglón del import de lucide, quitar `ChevronLeft` (si no queda nada de lucide, borrar el renglón). `grep -rn "BackLink" src` → nada.
 
@@ -2302,16 +2383,16 @@ y en `<main>`, la clase `'flex-1 px-4 pt-6 outline-none lg:px-10 lg:pt-[2.375rem
 
 - [ ] **Paso 6: Comprobar.** `pnpm exec tsc --noEmit -p .`, `pnpm lint`, `pnpm test`, `pnpm build` → en verde.
 
-- [ ] **Paso 7: Comprobación visual** (sección de arriba): dibujo `ajustes-cel estudio-cel mas-cel,p.mas.rol=ger` (los valores válidos son `ger` y `rec`, `p5-linea.js:343`) (y `inicio-cel` de `libre-d` como línea); app a 390 y 768 (`inicio`, `ajustes`, `estudio`, `mi-perfil` de la coach). Se mide: cabecera de 72, «LÜMA» de 24, ✕ de 44 blanca con sombra, la barra de 68 a 12 de los lados y de abajo, ítems de 12 px con el encendido en arena. «Más»: hoy nadie lo tiene (duda 1); para ver la hoja, en local, se pone `existe: true` a Clases y Alumnas **sin commit**, se saca `mas-cel` a 390 contra la app con «Más» abierto y se regresa el archivo (`git -C … checkout src/components/shell/nav-items.ts`). A mano en el emulador de Chrome (Pixel 7): bajar esconde la barra, subir la regresa, Tab la regresa; abrir Estudio desde Ajustes y tocar la ✕ (vuelve a Ajustes); abrir `/panel/estudio` en pestaña nueva y tocar la ✕ (va a Ajustes); deslizar desde la orilla en Estudio regresa; con la hoja «Ver cómo se ve» abierta, no. Con movimiento reducido la barra no se esconde. **En un iPhone y un Android de verdad** (DESIGN_RULES §6): el gesto no regresa dos veces (Safari tiene el suyo); se anota el resultado en la revisión.
+- [ ] **Paso 7: Comprobación visual** (sección de arriba): dibujo `ajustes-cel estudio-cel mas-cel,p.mas.rol=ger` (los valores válidos son `ger` y `rec`, `p5-linea.js:343`) (y `inicio-cel` de `libre-d` como línea); app a 390 y 768 (`inicio`, `ajustes`, `estudio`, `mi-perfil` de la coach). Se mide: cabecera de 72, «LÜMA» de 24, ✕ de 44 blanca con sombra, la barra de 68 a 12 de los lados y de abajo, ítems de 12 px con el encendido en arena. «Más»: hoy nadie lo tiene (decidido, técnica 1: se compara a mano y se revisa cuando la 2b prenda Clases); para ver la hoja, en local, se pone `existe: true` a Clases y Alumnas **sin commit**, se saca `mas-cel` a 390 contra la app con «Más» abierto y se regresa el archivo (`git -C … checkout src/components/shell/nav-items.ts`). A mano en el emulador de Chrome (Pixel 7): bajar esconde la barra, subir la regresa, Tab la regresa; abrir Estudio desde Ajustes y tocar la ✕ (vuelve a Ajustes); abrir `/panel/estudio` en pestaña nueva y tocar la ✕ (va a Ajustes); deslizar desde la orilla en Estudio regresa; con la hoja «Ver cómo se ve» abierta, no. Con movimiento reducido la barra no se esconde. La barra tarda .36 s en irse (excepción de lo que se va entero) y los ítems responden al toque en 250 ms o menos. En la cabecera no hay pastilla de Publicar; con cambios sin publicar, el renglón Publicar de Ajustes trae su número. **En un iPhone y un Android de verdad** (DESIGN_RULES §6): el gesto no regresa dos veces (Safari tiene el suyo); se anota el resultado en la revisión.
 
 - [ ] **Paso 8: Commit.**
 
 ```bash
-git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base add src/components/shell/dock.tsx src/components/shell/top-bars.tsx src/components/shell/breadcrumbs.tsx src/components/shell/shell.tsx src/app/globals.css
-git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Base compartida, paso 3: el armazón de celular con la ✕ que regresa, la barra que se esconde al bajar y regresar deslizando"
+git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base add src/components/shell/dock.tsx src/components/shell/top-bars.tsx src/components/shell/breadcrumbs.tsx src/components/shell/shell.tsx src/components/publish/publish-header.tsx src/app/globals.css
+git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Base compartida, paso 3: el armazón de celular con la ✕ que regresa, sin la pastilla de Publicar, la barra que se esconde al bajar y regresar deslizando"
 ```
 
-Capturas: **todas** las de teléfono (390) y tableta: cabecera de 72 sin línea de abajo, la barra blanca translúcida de 68 con el encendido en arena (antes carbón, con degradado), contenido con 24 de lado; en las hijas la ✕ en vez de la campana y sin la pastilla de Publicar. Computadora no cambia.
+Capturas: **todas** las de teléfono (390) y tableta: cabecera de 72 sin línea de abajo, la barra blanca translúcida de 68 con el encendido en arena (antes carbón, con degradado), contenido con 24 de lado; la pastilla de Publicar ya no sale en ninguna (respuesta 4); en las hijas la ✕ en vez de la campana. Computadora no cambia.
 
 ---
 
@@ -2321,7 +2402,7 @@ Capturas: **todas** las de teléfono (390) y tableta: cabecera de 72 sin línea 
 
 **Files:**
 - Create: `tests/e2e/armazon.spec.ts`
-- Modify: `tests/e2e/contenido.spec.ts:715-718,757-775`, `tests/e2e/inicio.spec.ts:46-98`, `tests/e2e/cuenta.spec.ts:44`, `tests/e2e/tableta.tableta.ts:8-15`, `tests/e2e/arrastre.spec.ts:25-45`, `tests/e2e/solicitudes.flujo.ts:62,137`, `tests/e2e/usuarios.spec.ts:110-112`, `tests/e2e/publicar.spec.ts:119-131`
+- Modify: `tests/e2e/contenido.spec.ts:715-718,757-775`, `tests/e2e/inicio.spec.ts:46-98`, `tests/e2e/cuenta.spec.ts:44`, `tests/e2e/tableta.tableta.ts:8-22`, `tests/e2e/arrastre.spec.ts:25-45`, `tests/e2e/solicitudes.flujo.ts:62,137`, `tests/e2e/usuarios.spec.ts:110-112`, `tests/e2e/publicar.spec.ts:12-13,89-99,119-131` (sin la pastilla de Publicar, respuesta 4)
 
 Regla: se cambian los selectores que rompe el armazón y se conservan los nombres accesibles donde se puede («Menú principal», «Secciones», «Barra de arriba», «Más», «${nombre}, tu cuenta», «Avisos…»).
 
@@ -2409,12 +2490,15 @@ test.describe('sin renglones de Ajustes', () => {
   - `contenido.spec.ts:715-718` (Ver como): en el menú se buscaba «Usuarios»; ahora `page.getByRole('navigation', { name: 'Menú principal' }).getByRole('link', { name: 'Ajustes' })`. `:757-775` (la coach): la barra es `['Inicio', 'Mi perfil', 'Cuenta']` y no hay «Más»: `await expect(page.getByRole('navigation', { name: 'Secciones' }).getByRole('link')).toHaveText(['Inicio', 'Mi perfil', 'Cuenta']);` y `await expect(page.getByRole('button', { name: 'Más' })).toHaveCount(0);`; en computadora, el menú `toHaveText(['Inicio', 'Mi perfil', 'Cuenta'])`.
   - `inicio.spec.ts:46-98`: «Panel del equipo» y «Ver mi página» ya no están en el menú (se quitan esas dos expectativas; «Ver mi página» se busca en `/panel/ajustes`: `page.getByRole('link', { name: /Ver mi página/ })`); en el teléfono, Gerencia y la coach no tienen «Más» (`toHaveCount(0)`), y la barra de Gerencia es `['Inicio', 'Ajustes', 'Cuenta']`; el botón `/, tu cuenta$/` pasa a `page.getByRole('link', { name: /, tu cuenta$/ })` y se espera `toHaveURL(/\/panel\/cuenta$/)` al tocarlo (ya no abre un menú con «Mi cuenta» y «Cerrar sesión»).
   - `cuenta.spec.ts:44`: `getByRole('button', { name: \`${name}, tu cuenta\` })` → `getByRole('link', { name: \`${name}, tu cuenta\` })`.
-  - `tableta.tableta.ts:8-15`: en la barra ya no hay «Más» ni «Mi cuenta»: `await page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Cuenta' }).click();` y `toHaveURL(/\/panel\/cuenta$/)`. `:17-22` sigue.
+  - `tableta.tableta.ts:8-15`: en la barra ya no hay «Más» ni «Mi cuenta»: `await page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Cuenta' }).click();` y `toHaveURL(/\/panel\/cuenta$/)`. `:17-22` («la pastilla de arriba lleva a la página»): ya no hay pastilla (respuesta 4); el nombre pasa a `'Publicar: el renglón de Ajustes lleva a la página, no al panel lateral'` y la prueba a `await visit(page, '/panel/ajustes'); await page.getByRole('main').locator('a[href="/panel/publicar"]').click();` con los mismos dos `expect`.
   - `arrastre.spec.ts:25-45`: la hoja que se arrastraba era «Más»; ahora la de Estudio: `await visit(page, '/panel/estudio'); await page.getByRole('button', { name: 'Ver cómo se ve' }).click(); const hoja = page.getByRole('dialog', { name: 'Así se ve en tu página' });` y el mismo arrastre sobre `hoja`.
   - `solicitudes.flujo.ts:62` y `:137`: el número ya no está en el menú en «Equipo»; ahora (la página de la dueña se llama `duena` en ese archivo, 59-62 y 132-137) `await visit(duena, '/panel/ajustes'); await expect(duena.getByRole('link', { name: /^Equipo/ })).toContainText('1 cambio por revisar');` (y en `:137`, ya revisado, `not.toContainText('por revisar')`).
   - `usuarios.spec.ts:112` (prueba «con una coach», «no entra a Usuarios», 102-114): la coach no tiene Ajustes (`DEFAULT_ROLE_TEMPLATES.coach`), así que no se toca nada; solo el renglón 112 pasa a `await expect(menu.getByRole('link', { name: 'Ajustes' })).toHaveCount(0);`. Lo demás se queda, también el título «Esta parte la lleva gerencia».
   - `contenido.spec.ts:869` y `:873` («Barra de guardar, con la dueña», solo computadora): desde la 3.2 Equipo no está en el menú y Estudio no tiene otra liga a Equipo, así que los dos clics pasan a `page.getByRole('navigation', { name: 'Menú principal' }).getByRole('link', { name: 'Ajustes' }).click()`, y el `toHaveURL` del final (874) a `toHaveURL(/\/panel\/ajustes$/)`.
-  - `publicar.spec.ts:119-131`: la pastilla del teléfono ya no está en las hijas; después de `cambiarTelefono` (termina en `/panel/estudio`) se hace `await visit(page, '/panel');` antes de buscar la pastilla en el `banner`.
+  - `publicar.spec.ts` (respuesta 4: la pastilla de Publicar sale de arriba en computadora y en celular):
+    - `:12-13`: el comentario y `PILL` se borran.
+    - `:89-99` («en computadora, la cabecera abre el panel lateral») pasa a «en computadora, arriba ya no hay Publicar; el panel lateral se abre desde el Inicio»: después de `cambiarTelefono`, `await visit(page, '/panel');`, `await expect(page.getByRole('region', { name: 'Barra de arriba' }).getByRole('button', { name: /^Publicar/ })).toHaveCount(0);`, luego `const abrir = page.getByRole('region', { name: 'Tu página tiene cambios esperando.' }).getByRole('button', { name: 'Revisar y publicar' }); await abrir.click();` y lo mismo de antes (título «Vas a publicar…», el renglón, «Cerrar»), con el foco de vuelta en `abrir` (`toBeFocused()`).
+    - `:119-131` («en el teléfono, Publicar está arriba, junto a la campanita») pasa a «en el teléfono, a Publicar se llega por Ajustes»: después de `cambiarTelefono`, la barra flotante sigue sin Publicar (el mismo `toHaveCount(0)`); `await visit(page, '/panel'); await expect(page.getByRole('banner').getByRole('link', { name: /^Publicar/ })).toHaveCount(0);`; luego `await visit(page, '/panel/ajustes'); const fila = page.getByRole('link', { name: /^Publicar, \d+ por publicar$/ }); await expect(fila).toBeVisible(); await fila.click();` y los mismos `toHaveURL(/\/panel\/publicar$/)` y `renglon(page)`.
 
 - [ ] **Paso 4: Correr en fila.** Un archivo a la vez, con `E2E_PORT=3109 pnpm test:e2e <archivo>`: `contenido`, `inicio`, `cuenta`, `arrastre`, `usuarios`, `publicar`, `avisos`; luego `E2E_PORT=3109 pnpm test:e2e --project=tableta` y `E2E_PORT=3109 pnpm test:e2e --project=solicitudes`. Esperado: todo en verde. Al final, una vuelta completa: `E2E_PORT=3109 pnpm test:e2e` → sin fallos (los proyectos de la alumna incluidos).
 
@@ -2442,8 +2526,8 @@ Después: comparación de Fable (medium) con `ajustes`, `angosto-pc`, `mas-cel` 
 | 3.2 | menú de computadora y barra del teléfono en todas; migas de Usuarios | partes por permisos; Usuarios → Permisos en Ajustes; sin «Más» hoy; `armazon-mas` se va |
 | 3.3 | `ajustes` (nueva) | — |
 | 3.4 | hijas de Ajustes | «AJUSTES › …» en computadora; «‹ Ajustes» en el teléfono hasta la 3.6 |
-| 3.5 | todas las de computadora; `ajustes-menu-cerrado` (nueva) | sin marco ni hoja, menú de 232, buscador nuevo, 108 arriba, migas sobre el título |
-| 3.6 | todas las de teléfono y tableta | cabecera de 72, ✕ en hijas, barra blanca de 68 con arena, 24 de lado |
+| 3.5 | todas las de computadora; `ajustes-menu-cerrado` (nueva) | sin marco ni hoja, menú de 232, buscador nuevo, sin la pastilla de Publicar, 108 arriba, migas sobre el título |
+| 3.6 | todas las de teléfono y tableta | cabecera de 72 sin la pastilla de Publicar, ✕ en hijas, barra blanca de 68 con arena, 24 de lado |
 | 3.7 | ninguna nueva | corre la red y pide el OK |
 
 ---
@@ -2468,13 +2552,20 @@ Después: comparación de Fable (medium) con `ajustes`, `angosto-pc`, `mas-cel` 
 
 #### Lo que esta parte decide (dentro de lo que ya mandan D-29, D-49 y las decisiones de la base)
 
-1. **La pista se llama `Pista`** y tiene las mismas props que `Segmented` (radiogroup, flechas, `busyValue`, `selectOnFocus`): los 7 usos solo cambian el nombre. Los filtros de Avisos (enlaces, no radios) usan las mismas clases (`pista-estilos.ts`). El dibujo `avisos` no trae filtro: queda como pista mientras se decide (duda 16 de la lista junta, `research/revisiones/base-compartida-3d-dudas.md`; desde aquí, «duda N» es de esa lista). `segmented.tsx` y `segmented-styles.ts` se borran.
+1. **La pista se llama `Pista`** y tiene las mismas props que `Segmented` (radiogroup, flechas, `busyValue`, `selectOnFocus`): los 7 usos solo cambian el nombre. Los filtros de Avisos (enlaces, no radios) usan las mismas clases (`pista-estilos.ts`). El dibujo `avisos` no trae filtro y se quita (duda 16 de la lista junta, `research/revisiones/base-compartida-3d-dudas.md`; desde aquí, «duda N» es de esa lista): lo quita el paso 5 (5.16); hasta entonces solo cambia de ropa aquí. `segmented.tsx` y `segmented-styles.ts` se borran.
 2. **El brinquito de la elegida** es el del dibujo (`b5x-pop`: de `scale(.9)` y opacidad .4 a su tamaño en .22 s, `F/p5-v2.css:226, 258`), hecho con Motion (`AnimatePresence` + `motion.span`), solo cuando cambia la elegida, nada al cargar y nada con menos movimiento (ya decidida: «El brinquito de la opción elegida en la pista», D-47).
 3. **Los botones conservan sus nombres de variante** (`default`, `secondary`, `outline`, `tint`, `ghost`, `destructive`, `link`) para no tocar 42 archivos; `secondary`, `outline` y `tint` se ven igual (el secundario del dibujo). Se suma `icono` (el círculo blanco de 44). Quitar los nombres sobrantes es del paso 6 (decisión 16).
-4. **Estados:** en letra o ícono, nunca en cajas. El dibujo pone **todos los íconos en tierra** (`c-err`, `c-aldia`, `b1-pie`); el error en tierra; el rojo `#a23b2d` solo en el botón de lo que no tiene vuelta (duda 14, sobre verde y café: la 4.6 aplica la recomendación y la espera; ver «Tandas»).
+4. **Estados:** en letra o ícono, nunca en cajas. El dibujo pone **todos los íconos en tierra** (`c-err`, `c-aldia`, `b1-pie`); el error en tierra; el rojo `#a23b2d` solo en el botón de lo que no tiene vuelta. Decidido (duda 14): `ok` y `warn` sin verde ni café, con ícono en tierra y letra en carbón o gris (4.6); los tokens verde y café se borran en el paso 6.
 5. **Efectos comunes:** la entrada de pantalla y «el error se mece una vez» van en CSS (`.rise` con los valores de `b5x-entra`, sobre la animación `luma-entra` que creó la 3.1; `.mece` con los de `b5x-mece`), porque las usan piezas de servidor (Notice) y 40 pantallas que ya llevan `.rise`. Motion solo donde cambia un estado (la pista). `.shake` y `luma-shake` se quitan (el temblor de Entrar pasa a `.mece` en su aviso). **`.luma-skel` y `luma-shimmer` se quedan** (al juntar: el desplegable de Avisos de la 5.19 los usa para «cargando»). **Tailwind 4 mueve con las propiedades `scale` y `translate`, no con `transform`:** una `transition-[transform,…]` no anima `active:scale-…` ni `translate-…`; cada transición de este paso nombra lo que de verdad cambia (`scale` en botones y pista, `translate` en hoja, interruptor y barra).
 6. **El renglón que se pinta (`RenglonLiga`) lo crea el paso 3** (tarea 3.3, porque Ajustes lo necesita antes). Esta parte no lo toca; la ficha (5.5) lo reusa. Las dos columnas sin huecos no son pieza: Ajustes las hace con columnas de CSS. Su contrato está abajo.
 7. **Inicio:** solo lo mecánico (la `CARD` con el anillo con nombre y los `#fffdf8`). Su tinte, su sombra y su tarjeta los decide su propio diseño (técnica de la lista junta, «La tarjeta del Inicio»). **Una excepción, porque es pieza del kit:** el vacío «Nada por revisar» (`inicio/por-revisar.tsx`, `EmptyState` de nivel 3) toma en la 4.6 el arco y el título nuevos; su relleno no cambia (lo fija su `className`, `pt-2 pb-1`).
+8. **Respuestas a las dudas que mandan aquí** (cabecera, «Decisiones que manda este plan», punto 5):
+   - **Duda 1:** la hoja sube en 0,5 s, como el dibujo (lo que llega entero; excepción escrita en `DESIGN_RULES.md` §6, «Movimiento»); lo que responde a un toque, 250 ms o menos (4.7).
+   - **Duda 6:** se guarda con un botón al final de la pantalla, apagado con «Cambia algo primero» hasta que cambias algo y sin «Descartar»; si sales con cambios sin guardar, pregunta, siempre con la misma hoja «¿Salir sin guardar?» (un enlace, la ✕ y el gesto de regresar; la ✕ y el gesto llegan por `pedirSalir`, sin `window.confirm`). La 4.8 crea la pieza (`kit/guardar.tsx`: `BotonGuardar` y `PreguntaAlSalir`) y no la pone en ninguna pantalla: la estrena cada pantalla del paso 5 al dejar `useSaveBar`. Mientras tanto la barra de guardar de hoy solo cambia de ropa (4.8, paso 4); la borra el paso 5 cuando ya nadie la usa.
+   - **Duda 13:** el aviso «Listo» va arriba y baja al aparecer; en computadora al centro, y mientras está se esconde el buscador (4.8).
+   - **Duda 14:** estados con ícono en tierra y letra en carbón o gris, sin verde ni café; el rojo solo para lo que no tiene vuelta (4.6).
+   - **Duda 15:** textos de Entrar y «Olvidé» como el dibujo, también el de la cuenta desactivada («Esta cuenta ya no tiene acceso al panel. Pídele a Gerencia que la active de nuevo.», `F/libre-d.js:108`); «Te lo mandamos» no nombra el correo (4.9).
+   - **Técnicas 6, 7 y 8:** Poner contraseña y Confirmar correo con el armazón de Entrar (4.9); la tarjeta del Inicio solo pierde el `#fffdf8` y su anillo pasa a pieza con nombre (4.1, 4.10); una sola curva, la de la alumna: `ease-ui` / `var(--e-ui)` en clases y CSS, `CURVA_UI` de `src/lib/curva.ts` (la crea la 3.1) en Motion. Ningún efecto de este paso escribe una curva a mano.
 
 #### Nombres compartidos que agrega esta parte
 
@@ -2484,6 +2575,7 @@ Después: comparación de Fable (medium) con `ajustes`, `angosto-pc`, `mas-cel` 
 - `buttonVariants`: variante nueva `icono`; tamaño `icon` = 44 (`size-11`).
 - `globals.css`: `.rise` con los valores de `b5x-entra` (usa `luma-entra` de la 3.1; `@keyframes luma-rise` se borra); `.mece` (`@keyframes luma-mece`). `--hueso`/`bg-hueso` y `--on-hi` en marfil **no** son de aquí: los pone la 3.1.
 - `src/components/kit/arco.tsx`: `Arco({ icon, enTarjeta?, className? })`, el arco con su ícono (al juntar: lo crea 4.6 para `EmptyState`; lo usan Publicar y Galería en la 5a).
+- `src/components/kit/guardar.tsx` (4.8; duda 6; lo usan Estudio, la ficha, Mi perfil y Cuenta en el paso 5): `BotonGuardar({ cambios, guardando, apagado?, texto?, textoGuardando?, sinCambios?, form?, className? })` (el `submit` al final de la pantalla, al centro; apagado con «Cambia algo primero» sin cambios), `PreguntaAlSalir({ cambios, form? })` (con cambios, un enlace del panel, la ✕ y el gesto preguntan con la misma hoja «¿Salir sin guardar?»; cerrar la pestaña avisa; Ctrl S / ⌘ S envía `form`), `registrarSalida(pregunta): () => void` y `pedirSalir(salir): boolean` (la ✕ y el gesto de `useRegresar` piden salir por aquí; sin `window.confirm`), `textoGuardar(…)`, `destinoAlSalir(clic, enlace, aqui): string | null`, `enfocarElError()` (tras un guardado fallido: primer campo con `aria-invalid`, si no `data-savebar-focus`, si no el botón), `CAMBIA_ALGO_PRIMERO`, `GUARDAR_ATTR` (`data-guardar`).
 - `src/components/auth-layout.tsx`: `AUTH_FORMA`, `AUTH_CAMPO`, `AUTH_BOTON`, `AUTH_LIGA`; `AuthHeading` con `centered`.
 - **Lo pone el paso 3 (tarea 3.5):** `--menu-w` en la raíz del armazón (`style` del `div[data-shell]`) con el ancho del menú de computadora, en rem como su columna: `14.5rem` abierto, `6rem` cerrado. La barra de guardar se centra con él (`var(--menu-w, 14.5rem)`).
 
@@ -2509,7 +2601,10 @@ Al juntar se comprobó contra `paso-3.md` y manda la forma del paso 3:
 | `src/components/ui/{input,textarea,switch,checkbox,label}.tsx`, `src/components/kit/{select-class.ts,field-message.tsx,limit-ring.tsx}`, `src/components/{password-input,phone-field}.tsx` | 4.5 | Campos |
 | `src/components/kit/{notice,seal,empty-state,avatar}.tsx`, `src/components/kit/arco.tsx` (nuevo), `src/components/ui/badge.tsx`, `src/components/shell/person-avatar.tsx` | 4.6 | Estados, el arco y avatares |
 | `src/components/kit/{sheet,confirm-dialog}.tsx`, `src/app/panel/estudio/hours-dialog.tsx` | 4.7 | Hoja y cuadro (y la ventana del horario, que traía su propio centrado) |
-| `src/components/ui/sonner.tsx`, `src/components/kit/save-bar.tsx` | 4.8 | Aviso «Listo» y barra de guardar |
+| `src/components/ui/sonner.tsx`, `src/app/globals.css` | 4.8 | Aviso «Listo» arriba (y el buscador escondido mientras está) |
+| `src/components/kit/guardar.tsx` (nuevo), `tests/guardar.test.tsx` (nuevo) | 4.8 | Guardar al final de la pantalla y la pregunta al salir |
+| `src/components/kit/save-bar.tsx` | 4.8 | La barra de hoy, solo con ropa nueva hasta que el paso 5 la deje sin usos |
+| `src/components/shell/use-regresar.ts` (de la 3.4) | 4.8 | La ✕ y el gesto piden salir con `pedirSalir`: la misma hoja que un enlace |
 | `src/components/auth-layout.tsx`, `src/app/{entrar,olvide-mi-contrasena,poner-contrasena,confirmar-correo}/*`, `tests/e2e/usuarios.spec.ts` | 4.9 | Entrar y sus tres |
 | `tests/panel-limpieza.test.ts`, `src/app/panel/usuarios/[id]/{email-editor,member-editor}.tsx`, `src/app/panel/inicio/portada.tsx`, `src/components/kit/photo-hero.tsx` | 4.10 | Limpieza |
 | `tests/e2e/capturas-panel.spec.ts` | 4.11 | Captura nueva y red |
@@ -2527,7 +2622,7 @@ Al juntar se comprobó contra `paso-3.md` y manda la forma del paso 3:
 | **4.5** | Campos, lista, interruptor y casilla | 4.3 (`.mece`) | `src/components/ui/input.tsx`, `textarea.tsx`, `switch.tsx`, `checkbox.tsx`, `label.tsx`, `src/components/kit/select-class.ts`, `field-message.tsx`, `limit-ring.tsx`, `src/components/password-input.tsx`, `src/components/phone-field.tsx` |
 | **4.6** | Estados sin cajas, vacíos y avatares | 4.3 (`.mece`) | `src/components/kit/notice.tsx`, `seal.tsx`, `empty-state.tsx`, `avatar.tsx`, `arco.tsx` (nuevo), `src/components/ui/badge.tsx`, `src/components/shell/person-avatar.tsx` |
 | **4.7** | La hoja y el cuadro | 4.1 (`cn`), 4.4 (`icono`) | `src/components/kit/sheet.tsx`, `src/components/kit/confirm-dialog.tsx`, `src/app/panel/estudio/hours-dialog.tsx` |
-| **4.8** | El aviso «Listo» con «Deshacer» y la barra de guardar | 4.4 | `src/components/ui/sonner.tsx`, `src/components/kit/save-bar.tsx` |
+| **4.8** | El aviso «Listo» arriba con «Deshacer», `BotonGuardar` y `PreguntaAlSalir` (una sola pregunta al salir: enlace, ✕ y gesto), y la barra de hoy con ropa nueva | 4.3 (`globals.css`), 4.4; 3.4 (`useRegresar`) | `src/components/ui/sonner.tsx`, `src/app/globals.css`, crea `src/components/kit/guardar.tsx` y `tests/guardar.test.tsx`, `src/components/kit/save-bar.tsx`, `src/components/shell/use-regresar.ts` (`pedirSalir`) |
 | **4.9** | Entrar, Olvidé, Poner contraseña y Confirmar correo (sin la barra de «Hoy») | 4.4, 4.5, 4.6 | `src/components/auth-layout.tsx`, `src/app/entrar/page.tsx`, `sign-in-form.tsx`, `src/app/olvide-mi-contrasena/page.tsx`, `src/app/poner-contrasena/expired-link.tsx`, `set-password-form.tsx`, `src/app/confirmar-correo/page.tsx`, `confirm-email-form.tsx`, `tests/e2e/usuarios.spec.ts` |
 | **4.10** | Limpieza: lo que queda de `bg-tint`/`bg-sunk` y `#fffdf8`, las dos copias de `describedBy` | 4.1 a 4.9 | `tests/panel-limpieza.test.ts`, `src/app/panel/usuarios/[id]/email-editor.tsx`, `src/app/panel/usuarios/[id]/member-editor.tsx`, `src/app/panel/inicio/portada.tsx`, `src/components/kit/photo-hero.tsx` |
 | **4.11** | Captura nueva (la hoja), red del panel y de la alumna | 4.1 a 4.10 | `tests/e2e/capturas-panel.spec.ts` |
@@ -2537,8 +2632,8 @@ Al juntar se comprobó contra `paso-3.md` y manda la forma del paso 3:
 Hasta 3 agentes de código a la vez, una tarea cada uno, cada una con su revisión aparte. **La comprobación visual y `pnpm red` de cada tarea van en fila** (un servidor y un contenedor por worktree): el agente termina código, Vitest, `tsc` y `lint`; la sesión corre la parte de navegador de cada tarea, una tras otra, al cerrarla.
 
 - **Tanda A:** 4.1, 4.2 y 4.3 (no comparten archivo).
-- **Tanda B:** 4.4, 4.5 y 4.6 (4.5 y 4.6 esperan a que 4.3 esté hecha; 4.4 puede adelantarse a la tanda A si hay un hueco). **También depende de una duda abierta:** la 4.6 aplica la recomendación de la duda 14 (avisos de estado todo en tierra: `ok` y `warn` neutros en `notice.tsx` y `badge.tsx`).
-- **Tanda C:** 4.7, 4.8 y 4.9. La parte de la barra de guardar de 4.8 espera la respuesta a la duda 6 de la lista junta (botón en la pantalla o barra de guardar); si no ha llegado, 4.8 hace solo el aviso y la barra se hace al llegar. **También dependen de dudas abiertas:** la 4.7, de la duda 1 (la hoja sube en .5 s); la 4.8, de la duda 13 (el aviso «Listo» abajo o arriba: `position`); la 4.9, de la duda 15 (los textos de Entrar y Olvidé).
+- **Tanda B:** 4.4, 4.5 y 4.6 (4.5 y 4.6 esperan a que 4.3 esté hecha; 4.4 puede adelantarse a la tanda A si hay un hueco). La 4.6 deja `ok` y `warn` sin verde ni café en `notice.tsx` y `badge.tsx` (duda 14).
+- **Tanda C:** 4.7, 4.8 y 4.9 (no comparten archivo; la 4.8 toca `globals.css`, que la 4.3 ya cerró en la tanda A). La hoja de la 4.7 sube en 0,5 s (duda 1). La 4.8 pone el aviso arriba (duda 13), crea `BotonGuardar` y `PreguntaAlSalir` (duda 6), suma `pedirSalir` a `use-regresar.ts` (la ✕ y el gesto preguntan con la misma hoja; ni la 4.7 ni la 4.9 tocan ese archivo) y viste la barra de hoy; `PreguntaAlSalir` usa `ConfirmDialog` sin tocar su archivo, así que su comprobación visual va después de la de la 4.7. La 4.9 lleva los textos del dibujo (duda 15).
 - **Tanda D:** 4.10.
 - **Tanda E:** 4.11 (navegador y red, en fila).
 - **Después:** comparación de Fable (medium) de las piezas y de Entrar contra el dibujo, y sus arreglos; enseñar al usuario las capturas que cambian; **la base nueva de la red solo con su OK** (`pnpm red panel --base --forzar`). La sesión principal anota en `PENDIENTES-FABLE.md` y en el estado que la barra de «Hoy» de Entrar queda pendiente hasta el horario de siempre (2b), decisión del usuario del 2026-12-08.
@@ -2777,6 +2872,7 @@ export const PISTA_ELEGIDA_LIGA = 'bg-arena text-ink';
 
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useRef } from 'react';
+import { CURVA_UI } from '@/lib/curva';
 import { cn } from '@/lib/utils';
 import { PISTA, PISTA_ELEGIDA, PISTA_OPCION, PISTA_OPCION_OFF, PISTA_OPCION_ON } from './pista-estilos';
 
@@ -2791,8 +2887,8 @@ export function moverEn(tecla: string, i: number, ultimo: number): number | null
   return null;
 }
 
-/** El brinquito de la elegida (b5x-pop, p5-v2.css:226 y 258): de .9 y opacidad .4 a su tamaño, en .22 s con la curva de la línea. */
-const BRINCO = { initial: { opacity: 0.4, scale: 0.9 }, animate: { opacity: 1, scale: 1 }, transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] as const } };
+/** El brinquito de la elegida (b5x-pop, p5-v2.css:226 y 258): de .9 y opacidad .4 a su tamaño, en .22 s con la curva única (técnica 8). */
+const BRINCO = { initial: { opacity: 0.4, scale: 0.9 }, animate: { opacity: 1, scale: 1 }, transition: { duration: 0.22, ease: CURVA_UI } };
 
 /**
  * Elegir entre pocas opciones (D-49): una pista blanca con línea fina; la elegida en una pastilla arena con la letra
@@ -2966,7 +3062,7 @@ git -C $R commit -m "Base compartida, paso 4: la pista (D-49) en lugar del selec
 - Modify: `src/app/globals.css`
 - Create: `tests/efectos.test.ts`
 
-Valores: entrada `b5x-entra`: de opacidad 0 y 8 px abajo, .25 s con la curva de la línea, 50 ms entre piezas (`F/p5-v2.css:224, 239-244`); el error se mece una vez: `b5x-mece` .25 s `ease-out`, -5 px al 30 % y 4 px al 65 % (`:231, 252`).
+Valores: entrada `b5x-entra`: de opacidad 0 y 8 px abajo, .25 s con la curva de la línea, 50 ms entre piezas (`F/p5-v2.css:224, 239-244`); el error se mece una vez: `b5x-mece` .25 s, -5 px al 30 % y 4 px al 65 % (`:231, 252`), con la curva única `var(--e-ui)` en vez del `ease-out` del dibujo (técnica 8: ningún efecto lleva otra curva).
 
 **Al juntar:** la animación de la entrada es una sola, `luma-entra`, que creó la 3.1 con los mismos 8 px: `.rise` la usa y `@keyframes luma-rise` se borra. `--hueso`/`bg-hueso` y `--on-hi` en marfil ya los puso la 3.1 (no se repiten aquí). `.luma-skel` y `luma-shimmer` se quedan: los usa el desplegable de Avisos (5.19).
 
@@ -2988,7 +3084,7 @@ describe('efectos comunes del panel (paso 4)', () => {
   it('el error se mece una vez', () => {
     // [\s\S]*? y no [^}]*: el 0%, 100% de antes del 30% ya cierra su propia llave.
     expect(css).toMatch(/@keyframes luma-mece\s*\{[\s\S]*?30%\s*\{\s*transform:\s*translateX\(-0\.3125rem\);/);
-    expect(css).toMatch(/\.mece\s*\{\s*animation:\s*luma-mece 0\.25s ease-out;\s*\}/);
+    expect(css).toMatch(/\.mece\s*\{\s*animation:\s*luma-mece 0\.25s var\(--e-ui\);\s*\}/);
   });
   it('con menos movimiento nada se mece', () => {
     expect(menosMovimiento).toMatch(/\.mece\s*\{\s*animation:\s*none;\s*\}/);
@@ -3016,7 +3112,7 @@ describe('efectos comunes del panel (paso 4)', () => {
 ```css
 /* El error se mece una vez (b5x-mece, p5-v2.css:231 y 252): lo lleva el aviso de error al aparecer. */
 @keyframes luma-mece { 0%, 100% { transform: translateX(0); } 30% { transform: translateX(-0.3125rem); } 65% { transform: translateX(0.25rem); } }
-.mece { animation: luma-mece 0.25s ease-out; }
+.mece { animation: luma-mece 0.25s var(--e-ui); }
 ```
 
   - `@keyframes luma-shimmer` y `.luma-skel { … }` se quedan como están (al juntar: los usa el desplegable de Avisos, 5.19).
@@ -3421,7 +3517,7 @@ git -C $R commit -m "Base compartida, paso 4: los estados en letra e ícono, sin
 - Modify: `src/components/kit/confirm-dialog.tsx`
 - Modify: `src/app/panel/estudio/hours-dialog.tsx` (su `className` traía su propio centrado y entrada, que con la hoja nueva la descompone; está en producción)
 
-Valores (D-29 (5); spec parte 1, sección 3, «Hojas»): celular, hoja que sube desde abajo, marfil, radio `24 24 0 0`, sombra `0 -10px 40px rgba(44,44,44,.12)`, 94 % de alto como máximo, relleno `12 24 28`, título 24/1.15, manija 40×4 en `--ln2` al .5; sube de 48 px abajo y opacidad 0 en .5 s (`F/libre-d.css:240-249`); computadora, cuadro al centro de 460, radio 24, relleno `32 32 28`, 86 % de alto, sombra `0 24px 60px -20px rgba(44,44,44,.3)`, aparece en opacidad .25 s (`:612, 546`); el velo aparece igual, sin desenfoque (`F/libre-c.css:81`, `F/libre-d.css:534`); la hoja y el velo suben al abrirse, no con cada toque (`F/p5-v2.css:246-247`); el botón de cerrar es el de ícono (`F/libre-c.css:26`). La pregunta de confirmar: en celular hoja, en computadora cuadro, título al centro, botones uno sobre otro de 230 al centro en celular y en un renglón al centro en computadora (`F/libre-d.css:608-614`). Los cuadros más anchos del dibujo (500, 540, 600, 660, 880: `F/p1-linea.css:21, 228`; `F/p3-linea.css:185-186`; `F/p5-linea.css:27`; `F/p2-linea.css:182`) los pide cada pantalla con `className` (`lg:w-[…]`) en el paso 5. La forma de D-33 (ícono en su círculo, título al centro, boleto) la pone el plan del panel sobre esta hoja (spec parte 1, 6.1).
+Valores (D-29 (5); spec parte 1, sección 3, «Hojas»): celular, hoja que sube desde abajo, marfil, radio `24 24 0 0`, sombra `0 -10px 40px rgba(44,44,44,.12)`, 94 % de alto como máximo, relleno `12 24 28`, título 24/1.15, manija 40×4 en `--ln2` al .5; sube de 48 px abajo y opacidad 0 en .5 s con la curva única `ease-ui` (`F/libre-d.css:240-249`; duda 1: lo que llega entero dura lo del dibujo, excepción de `DESIGN_RULES.md` §6, «Movimiento»); computadora, cuadro al centro de 460, radio 24, relleno `32 32 28`, 86 % de alto, sombra `0 24px 60px -20px rgba(44,44,44,.3)`, aparece en opacidad .25 s (`:612, 546`); el velo aparece igual, sin desenfoque (`F/libre-c.css:81`, `F/libre-d.css:534`); la hoja y el velo suben al abrirse, no con cada toque (`F/p5-v2.css:246-247`); el botón de cerrar es el de ícono (`F/libre-c.css:26`). La pregunta de confirmar: en celular hoja, en computadora cuadro, título al centro, botones uno sobre otro de 230 al centro en celular y en un renglón al centro en computadora (`F/libre-d.css:608-614`). Los cuadros más anchos del dibujo (500, 540, 600, 660, 880: `F/p1-linea.css:21, 228`; `F/p3-linea.css:185-186`; `F/p5-linea.css:27`; `F/p2-linea.css:182`) los pide cada pantalla con `className` (`lg:w-[…]`) en el paso 5. La forma de D-33 (ícono en su círculo, título al centro, boleto) la pone el plan del panel sobre esta hoja (spec parte 1, 6.1).
 
 - [ ] **Paso 1: la hoja.** `src/components/kit/sheet.tsx`: suma `import { buttonVariants } from '@/components/ui/button';`, cambia el comentario de `Sheet` y el JSX desde `<Dialog.Backdrop` hasta el cierre de `</Dialog.Popup>`:
 
@@ -3534,28 +3630,38 @@ git -C $R commit -m "Base compartida, paso 4: lo que se abre encima sube como ho
 
 ---
 
-##### Tarea 4.8: El aviso «Listo» con «Deshacer» y la barra de guardar
+##### Tarea 4.8: El aviso «Listo» arriba, guardar al final de la pantalla y la barra de hoy con ropa nueva
 
-**Depende de:** 4.4. **La parte de la barra de guardar espera la respuesta a la duda 6 de la lista junta** (abajo va el código de la recomendación). **El lugar del aviso (`position`) aplica la opción b) de la duda 13** (abajo, como la spec; el dibujo y la recomendación lo ponen arriba): si contesta a), cambia `position` a `top-center` y el `offset` de abajo por uno de arriba.
+**Depende de:** 4.3 (`globals.css` ya cerrado), 4.4 (`Button` con `loading`), 3.4 (`useRegresar` en `shell/use-regresar.ts`, que esta tarea toca; ninguna otra tarea del paso 4 lo toca). `PreguntaAlSalir` usa `ConfirmDialog` sin tocar su archivo (lo viste la 4.7, en la misma tanda).
+
+**Lo decidido** (cabecera, punto 5): el aviso va **arriba** y baja al aparecer; en computadora al centro, y mientras está se esconde el buscador (duda 13). Se guarda con un **botón al final de la pantalla**, apagado con «Cambia algo primero» hasta que cambias algo, sin «Descartar», y **si sales con cambios sin guardar, pregunta** (duda 6), **siempre con la misma hoja** «¿Salir sin guardar?»: por un enlace del panel, por la ✕ y por el gesto de regresar (los dos de `useRegresar`, que piden salir con `pedirSalir`; nada de `window.confirm` en el panel). Solo el botón Atrás del navegador sale sin preguntar; cerrar o recargar la pestaña deja el aviso del navegador. Esta tarea crea esa pieza y **no la pone en ninguna pantalla**: cada pantalla del paso 5 que hoy usa `useSaveBar` (Estudio `studio-settings.tsx`, la ficha `team-member-form.tsx`, Galería `gallery-editor.tsx` —que pasa a guardar al elegir—, Mi perfil `my-profile.tsx`) la cambia por `BotonGuardar` + `PreguntaAlSalir`, y Cuenta la estrena. Mientras llega el paso 5, la barra de hoy solo cambia de ropa (paso 4 de esta tarea). **La borra el paso 5**, en la tarea que deja sin usos `useSaveBar`: `kit/save-bar.tsx`, `shell/save-bar-context.tsx`, `<SaveBarProvider>`, `<SaveBar />` y `<SaveBarGuard />` de `shell/shell.tsx`, el `dirty` de la barra en `shell.tsx` y `phone-bottom.tsx`, `--savebar-h` y la ayuda de `tests/e2e/contenido.spec.ts:18`; `tests/save-bar.test.ts` se queda (prueba `link-guard.ts`, que `PreguntaAlSalir` sigue usando).
 
 **Files:**
 - Modify: `src/components/ui/sonner.tsx`
-- Modify: `src/components/kit/save-bar.tsx`
+- Modify: `src/app/globals.css` (esconder el buscador mientras está el aviso, en computadora)
+- Create: `src/components/kit/guardar.tsx`
+- Create: `tests/guardar.test.tsx`
+- Modify: `src/components/kit/save-bar.tsx` (solo ropa)
+- Modify: `src/components/shell/use-regresar.ts` (la ✕ y el gesto piden salir con `pedirSalir`)
 
-Valores: el aviso es una tarjeta blanca de 56 de alto como mínimo, relleno `8 16`, radio 20, sombra `0 0 0 1px var(--ln), 0 14px 30px -14px rgba(70,48,24,.35)`, 15/1.35, ícono en tierra, 10 de separación; en computadora al centro, de 600 como máximo (`F/p1-linea.css:23-27`); «Deshacer» es un botón de texto (`c-tx`, `F/libre-c.css:23`). Abajo, como dice la spec (sección 3, «"Listo" con "Deshacer"»; duda 13). El temporizador no cambia (paso 6). **El ancho:** el dibujo lo hace del ancho de su texto (`width:max-content`, `:27`), pero sonner fija uno solo para todos los avisos (`--width`); con 600 al centro de la pantalla, a 1024 con el menú abierto taparía 20 px del menú (`<Toaster>` está en `src/app/layout.tsx`, fuera de `div[data-shell]`, así que no puede leer `--menu-w`). Por eso, en computadora, el aviso no pasa del ancho de la pantalla menos dos menús abiertos (`100vw - 2 × 14.5rem - 2rem`): sigue al centro de la pantalla y nunca llega al menú. (Queda centrado en la pantalla y la barra de guardar en el contenido: no se alinean entre sí, pero no salen a la vez en el mismo sitio.)
+Valores: el aviso es una tarjeta blanca de 56 de alto como mínimo, relleno `8 16`, radio 20, sombra `0 0 0 1px var(--ln), 0 14px 30px -14px rgba(70,48,24,.35)`, 15/1.35, ícono en tierra, 10 de separación; en computadora al centro, de 600 como máximo (`F/p1-linea.css:23-27`); «Deshacer» es un botón de texto (`c-tx`, `F/libre-c.css:23`). **Arriba, como el dibujo** (duda 13; la spec decía abajo y se corrige con ella): en celular de orilla a orilla con 16 a cada lado y 14 arriba (`F/p1-linea.css:23`); en computadora al centro y 20 arriba (`:27`). **Baja al aparecer:** de opacidad 0 y 14 px más arriba, en .25 s (`b5x-baja`/`b5x-bajac`, `F/p5-v2.css:229-230, 249-250`) con la curva única (`var(--e-ui)`, técnica 8, no la `--cv` del dibujo); su ícono hace un pop al llegar (`d-pop` .25 s con .15 s de espera, `F/p5-v2.css:251`; aquí con `luma-pop`, que ya existe en `globals.css`). **En computadora, mientras está, el buscador se esconde** (`.pn.pc:has(.b1-toast) .b5-bus{visibility:hidden}`, `F/p5-linea.css:24`): `<Toaster>` vive fuera del armazón, así que la regla va en `globals.css` con `:has` y toma el botón del buscador por su `aria-keyshortcuts` (`command-palette.tsx`, que no se toca). El temporizador no cambia (paso 6). **El ancho:** el dibujo lo hace del ancho de su texto (`width:max-content`, `:27`), pero sonner fija uno solo para todos los avisos (`--width`); con 600 al centro de la pantalla, a 1024 con el menú abierto taparía 20 px del menú (`<Toaster>` está en `src/app/layout.tsx`, fuera de `div[data-shell]`, así que no puede leer `--menu-w`). Por eso, en computadora, el aviso no pasa del ancho de la pantalla menos dos menús abiertos (`100vw - 2 × 14.5rem - 2rem`): sigue al centro de la pantalla y nunca llega al menú. Arriba ya no hace falta esquivar la barra del celular, la tarjeta de Publicar ni la barra de guardar: se quitan los `offset` de abajo (`--bottom-h`, `--float-h`, `--savebar-h`, `--sticky-h`).
 
-- [ ] **Paso 1: el aviso.** `src/components/ui/sonner.tsx`: el comentario de arriba, `position`, `className`, `style` y `toastOptions` (lo demás igual):
+- [ ] **Paso 1: el aviso.** `src/components/ui/sonner.tsx`: el comentario de arriba, `position`, `offset` y `mobileOffset` (cambian), `className`, `style` y `toastOptions` (lo demás igual):
 
 ```tsx
 /**
- * «Listo» con «Deshacer» (spec del panel, parte 1, sección 3): una tarjeta blanca abajo, con el ícono en tierra y
- * «Deshacer» como botón de texto (b1-toast, p1-linea.css:23-27). Éxito y error se ven igual de tarjeta: el ícono y
- * el texto dicen qué pasó (sin cajas de color). En computadora va al centro, sin llegar al menú abierto (14.5rem).
+ * «Listo» con «Deshacer» (b1-toast, p1-linea.css:23-27): una tarjeta blanca ARRIBA que baja al llegar (b5x-baja,
+ * p5-v2.css:229-230, .25 s con la curva única), con el ícono en tierra y «Deshacer» como botón de texto. Éxito y error
+ * se ven igual de tarjeta: el ícono y el texto dicen qué pasó (sin cajas de color). En celular, de orilla a orilla; en
+ * computadora al centro, sin llegar al menú abierto (14.5rem), y mientras está se esconde el buscador (globals.css).
  */
 ```
 
 ```tsx
-        position="bottom-center"
+        position="top-center"
+        // Arriba: 14 en celular con 16 a los lados (p1-linea.css:23); 20 en computadora (:27).
+        offset={{ top: "1.25rem" }}
+        mobileOffset={{ top: "0.875rem", left: "1rem", right: "1rem" }}
         // sonner pone su --width en línea: se le pasa --aviso-w, que cambia con el ancho. En computadora, la pantalla
         // menos dos menús abiertos (14.5rem cada uno) y 2rem de aire: centrado en la pantalla, nunca tapa el menú.
         className="toaster group [--aviso-w:min(37.5rem,calc(100vw_-_2rem))] lg:[--aviso-w:min(37.5rem,calc(100vw_-_31rem))]"
@@ -3575,7 +3681,13 @@ Valores: el aviso es una tarjeta blanca de 56 de alto como mínimo, relleno `8 1
           closeButtonAriaLabel: "Cerrar aviso",
           classNames: {
             toast:
-              "cn-toast !min-h-14 !gap-2.5 !px-4 !py-2 !text-[0.9375rem] !leading-[1.35] !shadow-[0_0_0_1px_var(--line),0_14px_30px_-14px_rgba(70,48,24,.35)] [&_[data-icon]]:!text-em",
+              "cn-toast !min-h-14 !gap-2.5 !px-4 !py-2 !text-[0.9375rem] !leading-[1.35] !shadow-[0_0_0_1px_var(--line),0_14px_30px_-14px_rgba(70,48,24,.35)] [&_[data-icon]]:!text-em" +
+              // Baja al llegar (b5x-baja): sonner lo trae de -100 % en 400 ms; aquí de 14 px arriba en .25 s con la curva única.
+              // Sus estilos no van en capa y ganan a las utilidades: por eso el «!». Al arrastrarlo (data-swiping) sonner
+              // quita la transición: no se le pisa.
+              " data-[mounted=false]:![--y:translateY(-0.875rem)] data-[swiping=false]:![transition:transform_.25s_var(--e-ui),opacity_.25s_var(--e-ui),height_.25s_var(--e-ui),box-shadow_.2s] motion-reduce:!transition-none" +
+              // El ícono hace un pop al llegar (d-pop, p5-v2.css:251).
+              " motion-safe:[&_[data-icon]]:animate-[luma-pop_.25s_.15s_var(--e-ui)_backwards]",
             success: "!bg-surface !text-ink !border-transparent",
             info: "!bg-surface !text-ink !border-transparent",
             warning: "!bg-surface !text-ink !border-transparent",
@@ -3587,7 +3699,265 @@ Valores: el aviso es una tarjeta blanca de 56 de alto como mínimo, relleno `8 1
         }}
 ```
 
-- [ ] **Paso 2: la barra de guardar** (cuando el usuario conteste la duda 6 de la lista junta; si no se hace aquí, la 4.10 deja `save-bar.tsx` en `FFFDF8_PENDIENTE`). `src/components/kit/save-bar.tsx`: el comentario (cambia «P3 `.savebar`» y «centrada en la hoja» por lo de abajo) y las clases del `return`:
+- [ ] **Paso 2: el buscador se esconde mientras está el aviso** (computadora; `F/p5-linea.css:24`). En `src/app/globals.css`, junto a los demás efectos del panel (fuera de `@layer`, como las reglas de la 4.3):
+
+```css
+/* Mientras está el aviso «Listo» (arriba, al centro) el buscador de la barra de arriba se esconde (p5-linea.css:24).
+   <Toaster> vive fuera del armazón: se mira desde body. El botón del buscador se toma por su atajo (command-palette.tsx). */
+@media (width >= 64rem) {
+  body:has([data-sonner-toast]:not([data-removed='true'])) [aria-keyshortcuts~='Control+K'] { visibility: hidden; }
+}
+```
+
+- [ ] **Paso 3: la prueba de guardar primero.** `tests/guardar.test.tsx` (nuevo):
+
+```tsx
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import { BotonGuardar, CAMBIA_ALGO_PRIMERO, destinoAlSalir, pedirSalir, registrarSalida, textoGuardar } from '@/components/kit/guardar';
+
+const AQUI = 'http://localhost:3000/panel/estudio';
+const clic = (o: Partial<Parameters<typeof destinoAlSalir>[0]> = {}) => ({ button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, defaultPrevented: false, ...o });
+const enlace = (href: string) => ({ href: new URL(href, AQUI).href, target: null, download: false });
+
+describe('lo que dice el botón de guardar', () => {
+  it('sin cambios pide cambiar algo; con cambios guarda; guardando espera', () => {
+    expect(textoGuardar({ cambios: false, guardando: false })).toBe(CAMBIA_ALGO_PRIMERO);
+    expect(CAMBIA_ALGO_PRIMERO).toBe('Cambia algo primero');
+    expect(textoGuardar({ cambios: true, guardando: false })).toBe('Guardar');
+    expect(textoGuardar({ cambios: true, guardando: true })).toBe('Guardando…');
+    // Mi perfil «manda» en vez de guardar (p5-linea.js:236).
+    expect(textoGuardar({ cambios: true, guardando: false, texto: 'Mandar a revisión', textoGuardando: 'Mandando…' })).toBe('Mandar a revisión');
+    expect(textoGuardar({ cambios: true, guardando: true, texto: 'Mandar a revisión', textoGuardando: 'Mandando…' })).toBe('Mandando…');
+  });
+
+  it('es el submit de la pantalla, apagado sin cambios y sin «Descartar»', () => {
+    const sin = renderToStaticMarkup(<BotonGuardar cambios={false} guardando={false} />);
+    expect(sin).toContain('type="submit"');
+    expect(sin).toContain('disabled');
+    expect(sin).toContain('data-guardar');
+    expect(sin).toContain(CAMBIA_ALGO_PRIMERO);
+    expect(sin).not.toContain('Descartar');
+    const con = renderToStaticMarkup(<BotonGuardar cambios guardando={false} />);
+    expect(con).not.toMatch(/\sdisabled(=""|\s|>)/);
+    expect(renderToStaticMarkup(<BotonGuardar cambios guardando={false} apagado />)).toContain('disabled');
+  });
+});
+
+describe('salir con cambios sin guardar', () => {
+  it('un enlace a otra pantalla del panel pregunta y da a dónde ir', () => {
+    expect(destinoAlSalir(clic(), enlace('/panel/equipo'), AQUI)).toBe('/panel/equipo');
+    expect(destinoAlSalir(clic(), enlace('/panel/estudio?x=1'), AQUI)).toBe('/panel/estudio?x=1');
+  });
+
+  it('lo que no cambia de pantalla o abre otra pestaña no pregunta', () => {
+    expect(destinoAlSalir(clic(), enlace('/panel/estudio#contacto'), AQUI)).toBeNull();
+    expect(destinoAlSalir(clic(), enlace('https://lumapilates.mx'), AQUI)).toBeNull();
+    expect(destinoAlSalir(clic({ ctrlKey: true }), enlace('/panel/equipo'), AQUI)).toBeNull();
+  });
+});
+
+describe('la ✕ y el gesto de regresar piden salir (la misma hoja que un enlace)', () => {
+  it('sin cambios registrados no pregunta: quien llama sale', () => {
+    const salir = vi.fn();
+    expect(pedirSalir(salir)).toBe(false);
+    expect(salir).not.toHaveBeenCalled();
+  });
+
+  it('con cambios abre la pregunta de la pantalla y sale solo si confirman', () => {
+    const pregunta = vi.fn();
+    const quitar = registrarSalida(pregunta);
+    const salir = vi.fn();
+    expect(pedirSalir(salir)).toBe(true);
+    expect(pregunta).toHaveBeenCalledWith(salir);
+    expect(salir).not.toHaveBeenCalled(); // corre cuando tocan «Salir sin guardar»
+    quitar();
+    expect(pedirSalir(vi.fn())).toBe(false);
+  });
+
+  it('quitar una pregunta vieja no quita la de la pantalla nueva', () => {
+    const quitarVieja = registrarSalida(vi.fn());
+    const nueva = vi.fn();
+    const quitarNueva = registrarSalida(nueva);
+    quitarVieja();
+    expect(pedirSalir(vi.fn())).toBe(true);
+    expect(nueva).toHaveBeenCalledOnce();
+    quitarNueva();
+  });
+});
+```
+
+`pnpm test tests/guardar.test.tsx` → FAIL (no existe `@/components/kit/guardar`).
+
+- [ ] **Paso 4: la pieza de guardar.** `src/components/kit/guardar.tsx` (nuevo). El botón es el principal de la línea (`b1bt('pri', …)`, `F/p5-linea.js:173, 236`; `F/p3-linea.js:276`), al centro y al final de la pantalla; no lleva «Descartar». La pregunta usa la de la 4.7 (`ConfirmDialog`: hoja en celular, cuadro en computadora); `tone="default"`, porque no es de lo que no tiene vuelta en el sentido del rojo (quitar a alguien, desactivar).
+
+```tsx
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { ConfirmDialog } from '@/components/kit/confirm-dialog';
+import { blocksNavigation, isSaveShortcut } from '@/components/shell/link-guard';
+import { Button } from '@/components/ui/button';
+import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
+import { cn } from '@/lib/utils';
+
+export const CAMBIA_ALGO_PRIMERO = 'Cambia algo primero';
+/** Marca del botón de guardar: ahí va el foco si un guardado falla sin campo marcado. */
+export const GUARDAR_ATTR = 'data-guardar';
+
+type Textos = { texto?: string; textoGuardando?: string; sinCambios?: string };
+
+/** Lo que dice el botón: guardando, con cambios o sin cambios. */
+export function textoGuardar({ cambios, guardando, texto = 'Guardar', textoGuardando = 'Guardando…', sinCambios = CAMBIA_ALGO_PRIMERO }: { cambios: boolean; guardando: boolean } & Textos): string {
+  if (guardando) return textoGuardando;
+  return cambios ? texto : sinCambios;
+}
+
+/**
+ * Guardar al final de la pantalla (duda 6; dibujo del bloque 5: Estudio, la ficha, Mi perfil y Cuenta): al centro, el
+ * principal de la línea; apagado con «Cambia algo primero» mientras no hay cambios; sin «Descartar». Es el `submit`
+ * del formulario de la pantalla (así pasan `required` y los límites de LimitedField); `form` es el id del formulario
+ * si el botón queda fuera de él. `apagado`: otra razón para no guardar todavía (por ejemplo, un interruptor guardando).
+ */
+export function BotonGuardar({ cambios, guardando, apagado = false, form, className, ...textos }: { cambios: boolean; guardando: boolean; apagado?: boolean; form?: string; className?: string } & Textos) {
+  return (
+    <div className={cn('flex justify-center', className)}>
+      <Button type="submit" form={form} disabled={!cambios || apagado} loading={guardando} data-guardar="">
+        {textoGuardar({ cambios, guardando, ...textos })}
+      </Button>
+    </div>
+  );
+}
+
+/** Después de un guardado que falló: el foco al primer campo marcado; si no hay, a un aviso que pide decidir algo (`data-savebar-focus`, el de cambio ajeno); si tampoco, al botón de guardar. */
+export function enfocarElError() {
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>('main [aria-invalid="true"]') ?? document.querySelector<HTMLElement>('main [data-savebar-focus]') ?? document.querySelector<HTMLElement>(`[${GUARDAR_ATTR}]`);
+      el?.focus();
+    }),
+  );
+}
+
+/** ¿Este clic sale de la pantalla con cambios sin guardar? Da la dirección a la que iba (ruta, búsqueda y #), o null si no hay que preguntar. Sin navegador: se prueba. */
+export function destinoAlSalir(clic: Parameters<typeof blocksNavigation>[0], enlace: Parameters<typeof blocksNavigation>[1], aqui: string): string | null {
+  if (!blocksNavigation(clic, enlace, aqui)) return null;
+  const a = new URL(enlace.href, aqui);
+  return a.pathname + a.search + a.hash;
+}
+
+type Pregunta = (salir: () => void) => void;
+/** La pregunta de la pantalla que hoy tiene cambios sin guardar (una a la vez; la registra su `PreguntaAlSalir`). */
+let pregunta: Pregunta | null = null;
+
+/** Lo llama `PreguntaAlSalir` mientras hay cambios. Devuelve con qué quitarla; quitar una vieja no quita la de otra pantalla. */
+export function registrarSalida(p: Pregunta): () => void {
+  pregunta = p;
+  return () => {
+    if (pregunta === p) pregunta = null;
+  };
+}
+
+/**
+ * La ✕ y el gesto de regresar (`useRegresar`, 3.4) salen por aquí: con cambios sin guardar, abre la misma hoja
+ * «¿Salir sin guardar?» que un enlace y da `true` (`salir` corre solo si confirman); sin cambios da `false` y quien
+ * llama sale. Sin navegador: se prueba.
+ */
+export function pedirSalir(salir: () => void): boolean {
+  if (!pregunta) return false;
+  pregunta(salir);
+  return true;
+}
+
+/**
+ * Con cambios sin guardar, salir pregunta (duda 6), siempre con la misma hoja «¿Salir sin guardar?»: un enlace del panel,
+ * la ✕ y el gesto de regresar (por `pedirSalir`); cerrar o recargar la pestaña, el aviso del navegador; Ctrl S / ⌘ S
+ * envía `form` (no con un diálogo abierto ni mientras se compone un acento). Una por pantalla, junto a su formulario (si
+ * hay dos, como en Cuenta, sus `cambios` no van prendidos a la vez). Límite: el botón Atrás del navegador y lo que navega
+ * desde código sin pasar por `useRegresar` (el buscador) no preguntan.
+ */
+export function PreguntaAlSalir({ cambios, form }: { cambios: boolean; form?: React.RefObject<HTMLFormElement | null> }) {
+  const router = useRouter();
+  // Lo que se hace si dicen «Salir sin guardar»: ir al enlace, o lo que pidió la ✕ o el gesto.
+  const [salida, setSalida] = useState<(() => void) | null>(null);
+  useUnsavedGuard(cambios, { links: false });
+
+  useEffect(() => {
+    if (!cambios) return;
+    const quitar = registrarSalida((salir) => setSalida(() => salir));
+    const alTocar = (e: MouseEvent) => {
+      const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
+      if (!(a instanceof HTMLAnchorElement)) return;
+      const ir = destinoAlSalir(e, { href: a.href, target: a.getAttribute('target'), download: a.hasAttribute('download') }, window.location.href);
+      if (ir === null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setSalida(() => () => router.push(ir));
+    };
+    const alTeclear = (e: KeyboardEvent) => {
+      const dialogo = !!document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]');
+      if (!isSaveShortcut(e, dialogo)) return;
+      e.preventDefault();
+      form?.current?.requestSubmit();
+    };
+    document.addEventListener('click', alTocar, true);
+    window.addEventListener('keydown', alTeclear);
+    return () => {
+      quitar();
+      document.removeEventListener('click', alTocar, true);
+      window.removeEventListener('keydown', alTeclear);
+    };
+  }, [cambios, form, router]);
+
+  return (
+    <ConfirmDialog
+      open={salida !== null}
+      tone="default"
+      title="¿Salir sin guardar?"
+      body="Se pierde lo que cambiaste."
+      confirmLabel="Salir sin guardar"
+      onCancel={() => setSalida(null)}
+      onConfirm={() => {
+        const s = salida;
+        setSalida(null);
+        s?.();
+      }}
+    />
+  );
+}
+```
+
+  Cómo la usa una pantalla del paso 5 (en lugar de `useSaveBar`): el formulario con `ref={formRef}` y `onSubmit` propio que guarda (si falla, `enfocarElError()`; si sale bien, su «Listo»); al final, `<BotonGuardar cambios={dirty} guardando={saving} />`; y una vez, `<PreguntaAlSalir cambios={dirty} form={formRef} />`. Si `Button` no pasa `data-*` a su elemento (pasa `...props` a Base UI: sí los pasa), la prueba lo dice.
+
+  `pnpm test tests/guardar.test.tsx` → PASS.
+
+- [ ] **Paso 4b: la ✕ y el gesto preguntan con la misma hoja.** `src/components/shell/use-regresar.ts` (de la 3.4): `useRegresar` pide salir con `pedirSalir` antes de irse. Mientras viva la barra de hoy, su rama (`bump`) se queda para las pantallas que aún la usan; la quita la 5.17. Import nuevo `import { pedirSalir } from '@/components/kit/guardar';` y el gancho queda:
+
+```ts
+/** La ✕ y el gesto: con cambios sin guardar, preguntan (la barra de hoy avisa; con `PreguntaAlSalir`, su hoja «¿Salir sin guardar?»); si no, a la pantalla anterior o a la madre. */
+export function useRegresar() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { state, bump } = useSaveBarSlot();
+  const sucio = !!state?.dirty;
+  return useCallback(() => {
+    if (sucio) {
+      bump();
+      return;
+    }
+    const salir = () => {
+      if (hayAnterior(leer())) router.back();
+      else router.push(madreDe(pathname));
+    };
+    if (!pedirSalir(salir)) salir();
+  }, [sucio, bump, router, pathname]);
+}
+```
+
+  Ninguna pantalla monta aún `PreguntaAlSalir`: hasta el paso 5 la ✕ se porta igual que hoy (lo cubre `tests/guardar.test.tsx`, la red no cambia).
+
+- [ ] **Paso 5: la barra de hoy, solo con ropa nueva** (duda 6: deja de usarse en el paso 5; mientras, no desentona). `src/components/kit/save-bar.tsx`: el comentario (cambia «P3 `.savebar`» y «centrada en la hoja» por lo de abajo) y las clases del `return`:
 
 ```tsx
 /**
@@ -3623,15 +3993,15 @@ Valores: el aviso es una tarjeta blanca de 56 de alto como mínimo, relleno `8 1
 
   Y en `BTN`, `motion-safe:active:scale-[.97]` → `motion-safe:active:scale-[.975]`, y `motion-safe:transition-[background-color,transform]` → `motion-safe:transition-[background-color,color,scale]` (Tailwind 4 hunde con `scale`, no con `transform`; «Descartar» ahora cambia de letra al pasar el ratón).
 
-- [ ] **Paso 3: comprobaciones.** `pnpm exec tsc --noEmit -p .`, `pnpm lint`, `pnpm test` (`tests/save-bar.test.ts` prueba la lógica de enlaces y la pastilla: no cambia). En fila: `pnpm test:e2e -- contenido.spec.ts cuenta.spec.ts` (usan la barra y los avisos por texto y rol).
+- [ ] **Paso 6: comprobaciones.** `pnpm exec tsc --noEmit -p .`, `pnpm lint`, `pnpm test` (`tests/guardar.test.tsx` nueva; `tests/save-bar.test.ts` prueba `link-guard.ts` y la pastilla: no cambia). En fila: `pnpm test:e2e -- contenido.spec.ts cuenta.spec.ts` (usan la barra y los avisos por texto y rol; el aviso arriba no cambia su rol ni su texto).
 
-- [ ] **Paso 4: comprobación visual (en fila).** Dibujo: `capta-p5.cjs <carpeta> ficha-cel,p.ficha.paso=listo ficha-pc,p.ficha.paso=listo`. App, en el servidor de pruebas: Mi cuenta → apagar «avisos por correo» (sale «… Deshacer»), a 390, 768, 1024 con el menú abierto y 1280: tarjeta blanca abajo, al centro en computadora, ícono tierra donde lo hay; a 1024 con el menú abierto el aviso no lo toca (empieza a la derecha de los 232 px del menú); a 768, encima de la barra de secciones; cambiar algo en Estudio (sale la barra de guardar: blanca, con «Guardar cambios» carbón, centrada a la derecha del menú abierto y del cerrado). `pnpm red panel` (no capturan el aviso ni la barra: nada debe cambiar por esta tarea) y `pnpm red alumna` (**0 cambios**: la alumna usa su propio aviso).
+- [ ] **Paso 7: comprobación visual (en fila, después de la de la 4.7).** Dibujo: `capta-p5.cjs <carpeta> ficha-cel,p.ficha.paso=listo ficha-pc,p.ficha.paso=listo` (y `ficha-pc,p.ficha.paso=cambiada` para el botón de guardar). App, en el servidor de pruebas: Mi cuenta → apagar «avisos por correo» (sale «… Deshacer»), a 390, 768, 1024 con el menú abierto y 1280: tarjeta blanca **arriba** que baja al llegar, de orilla a orilla en celular (16 a los lados, 14 arriba), al centro y a 20 de arriba en computadora, ícono tierra con su pop; a 1024 con el menú abierto el aviso no lo toca; en computadora, mientras está, el buscador no se ve y vuelve al irse el aviso; con menos movimiento, aparece sin bajar. Cambiar algo en Estudio (sale la barra de hoy: blanca, con «Guardar cambios» carbón, centrada a la derecha del menú abierto y del cerrado). `BotonGuardar` y `PreguntaAlSalir` no tienen pantalla todavía: los mira la comprobación visual de cada pantalla del paso 5 que los estrena. `pnpm red panel` (no capturan el aviso ni la barra: nada debe cambiar por esta tarea) y `pnpm red alumna` (**0 cambios**: la alumna usa su propio aviso).
 
-- [ ] **Paso 5: commit.**
+- [ ] **Paso 8: commit.**
 
 ```bash
-git -C $R add src/components/ui/sonner.tsx src/components/kit/save-bar.tsx
-git -C $R commit -m "Base compartida, paso 4: el aviso «Listo» con «Deshacer» y la barra de guardar en tarjeta blanca abajo, sin carbón de fondo"
+git -C $R add src/components/ui/sonner.tsx src/app/globals.css src/components/kit/guardar.tsx tests/guardar.test.tsx src/components/kit/save-bar.tsx src/components/shell/use-regresar.ts
+git -C $R commit -m "Base compartida, paso 4: el aviso «Listo» arriba y baja, guardar al final de la pantalla con la pregunta al salir, y la barra de hoy en tarjeta blanca"
 ```
 
 ---
@@ -3642,7 +4012,7 @@ git -C $R commit -m "Base compartida, paso 4: el aviso «Listo» con «Deshacer�
 
 **Files:** los de la tabla.
 
-Dibujo: `login-cel` y `login-pc` de `libre-d` (`F/libre-d.js:97-124`), **sin la barra de «Hoy»** (decisión del usuario; queda pendiente). D-30 (1) y `D/ELECCION-LINEA.md`, «Entrar». Valores: celular, relleno `16 22 28`, la foto crece hasta llenar con 96 de mínimo y radio 24, «LÜMA» 38 al centro y «Panel del equipo» 12/600 con .2em en mayúsculas en su renglón, `26 0 30` de margen (`F/libre-c.css:101-105`, `F/libre-d.css:416-421`); computadora, formulario a la izquierda en 540 con `0 96 24` de relleno y 34 de separación, centrado de arriba abajo; foto a la derecha con margen `20 20 20 0` y radio 28 (`F/libre-c.css:137-139`); «LÜMA» 26 y «Panel del equipo» 13 en letra secundaria, en un renglón (`:103-105`); formulario: 14 de separación, título 30/1.15, línea 15 secundaria de 360 como máximo y 6 más arriba (`:106-108`); en celular título y línea al centro (`F/libre-d.css:421`); en «¿Olvidaste…?» y «Te lo mandamos» al centro también en computadora (`:607`); el botón al centro, 190 de ancho mínimo y 18 de aire arriba (`F/libre-c.css:120`, `F/libre-d.css:66, 256`); la liga al centro, 6 más arriba (`F/libre-c.css:122`). Textos del dibujo para títulos, líneas, botones y ligas; los mensajes de error y el cuerpo de «Te lo mandamos» se quedan como están (duda 15: la tarea espera su respuesta; si es la recomendación, el de la cuenta desactivada pasa al texto del dibujo). Poner contraseña y Confirmar correo no tienen dibujo: llevan el mismo armazón y las mismas piezas, y sus avisos al centro, como manda D-30 (1) (técnica de la lista junta, «Poner contraseña y Confirmar correo»).
+Dibujo: `login-cel` y `login-pc` de `libre-d` (`F/libre-d.js:97-124`), **sin la barra de «Hoy»** (decisión del usuario; queda pendiente). D-30 (1) y `D/ELECCION-LINEA.md`, «Entrar». Valores: celular, relleno `16 22 28`, la foto crece hasta llenar con 96 de mínimo y radio 24, «LÜMA» 38 al centro y «Panel del equipo» 12/600 con .2em en mayúsculas en su renglón, `26 0 30` de margen (`F/libre-c.css:101-105`, `F/libre-d.css:416-421`); computadora, formulario a la izquierda en 540 con `0 96 24` de relleno y 34 de separación, centrado de arriba abajo; foto a la derecha con margen `20 20 20 0` y radio 28 (`F/libre-c.css:137-139`); «LÜMA» 26 y «Panel del equipo» 13 en letra secundaria, en un renglón (`:103-105`); formulario: 14 de separación, título 30/1.15, línea 15 secundaria de 360 como máximo y 6 más arriba (`:106-108`); en celular título y línea al centro (`F/libre-d.css:421`); en «¿Olvidaste…?» y «Te lo mandamos» al centro también en computadora (`:607`); el botón al centro, 190 de ancho mínimo y 18 de aire arriba (`F/libre-c.css:120`, `F/libre-d.css:66, 256`); la liga al centro, 6 más arriba (`F/libre-c.css:122`). Textos del dibujo para títulos, líneas, botones y ligas, y también el de la cuenta desactivada: «Esta cuenta ya no tiene acceso al panel. Pídele a Gerencia que la active de nuevo.» (`F/libre-d.js:108`; duda 15). Los demás mensajes de error se quedan como están. «Te lo mandamos» **no nombra el correo** (duda 15, por seguridad: el dibujo dice «Revisa ana@…», que confirma que ese correo tiene cuenta): «Si ese correo tiene cuenta en el panel, en unos minutos te llega un enlace para poner tu contraseña nueva. Sirve durante …». Poner contraseña y Confirmar correo no tienen dibujo: llevan el mismo armazón y las mismas piezas, y sus avisos al centro, como manda D-30 (1) (técnica de la lista junta, «Poner contraseña y Confirmar correo»).
 
 - [ ] **Paso 1: el armazón.** `src/components/auth-layout.tsx` completo:
 
@@ -3758,6 +4128,7 @@ export function AuthHeading({
 - [ ] **Paso 3: el formulario de Entrar.** `src/app/entrar/sign-in-form.tsx`:
   - Borra `shakeKey`/`setShakeKey`, el `useEffect` del temblor (renglones 51-61), `formRef` y la llamada `setShakeKey((k) => k + 1);` (el aviso de error se vuelve a montar en cada intento, porque `onSubmit` hace `setAlert(null)` antes, y al montarse se mece: `.mece` de `Notice`).
   - Imports: suma `import { buttonVariants } from '@/components/ui/button';` junto a `Button`, y `import { AUTH_BOTON, AUTH_CAMPO, AUTH_FORMA, AUTH_LIGA } from '@/components/auth-layout';`.
+  - La cuenta desactivada con el texto del dibujo (duda 15; `F/libre-d.js:108`), renglón 17: `const DISABLED = 'Esta cuenta ya no tiene acceso al panel. Pídele a Gerencia que la active de nuevo.';` (ninguna prueba busca el texto de hoy: `grep -rn "Habla con gerencia" src tests` solo lo halla aquí).
   - El `return` completo:
 
 ```tsx
@@ -3847,8 +4218,9 @@ export function AuthHeading({
             focusable
             lead={
               <>
-                Si <b className="font-medium [overflow-wrap:anywhere] text-ink">{sentTo}</b> tiene cuenta en el panel, en unos minutos le
-                llega un enlace para elegir una contraseña nueva. El enlace sirve durante {resetLinkDurationText()}.
+                {/* Sin el correo (duda 15): no confirma si tiene cuenta. sentTo solo dice que ya se mandó. */}
+                Si ese correo tiene cuenta en el panel, en unos minutos te llega un enlace para poner tu contraseña nueva. Sirve durante{' '}
+                {resetLinkDurationText()}.
               </>
             }
           />
@@ -4007,7 +4379,7 @@ export function AuthHeading({
         </div>
 ```
 
-- [ ] **Paso 8: las pruebas que buscan los textos viejos.** `tests/e2e/usuarios.spec.ts`: renglón 141, `'Olvidé mi contraseña'` → `'¿Olvidaste tu contraseña?'`; renglones 145 y 148, `'Mandarme el enlace'` → `'Mandar el enlace'`; renglón 150, `'Revisa tu correo'` → `'Te lo mandamos'`. El renglón 151 («Si nadie@prueba.mx tiene cuenta en el panel») no cambia: el cuerpo se quedó.
+- [ ] **Paso 8: las pruebas que buscan los textos viejos.** `tests/e2e/usuarios.spec.ts`: renglón 141, `'Olvidé mi contraseña'` → `'¿Olvidaste tu contraseña?'`; renglones 145 y 148, `'Mandarme el enlace'` → `'Mandar el enlace'`; renglón 150, `'Revisa tu correo'` → `'Te lo mandamos'`. Renglón 151: `'Si nadie@prueba.mx tiene cuenta en el panel'` → `'Si ese correo tiene cuenta en el panel'`, y se suma `await expect(page.getByText('nadie@prueba.mx')).toHaveCount(0);` (duda 15: «Te lo mandamos» no nombra el correo).
 
 - [ ] **Paso 9: comprobaciones.** `pnpm exec tsc --noEmit -p .`, `pnpm lint`, `pnpm test`, `pnpm build`. `grep -rn "shake\|PhotoHero" $R/src/app/entrar $R/src/components/auth-layout.tsx` → nada. En fila: `pnpm test:e2e -- usuarios.spec.ts accesibilidad.spec.ts` (PASS; si axe marca el contraste del texto de ejemplo, súbelo de `placeholder:opacity-80` a `placeholder:opacity-100` en `ui/input.tsx` y avísalo en la revisión) y `pnpm test:e2e -- --project=preparar` (entra con «Entrar»: PASS).
 
@@ -4082,8 +4454,7 @@ const TINTE_PENDIENTE = [
 const FFFDF8_PENDIENTE = [
   'app/panel/estudio/hours-dialog.tsx',
   'app/panel/galeria/gallery-editor.tsx',
-  // Solo si la barra de guardar de la 4.8 todavía espera la duda 6 (save-bar.tsx:73, 93 y 105); si ya se vistió, se borra este renglón.
-  'components/kit/save-bar.tsx',
+  // components/kit/save-bar.tsx no va: la 4.8 la vistió de blanco (sin #fffdf8) y el paso 5 la borra.
 ];
 
 describe('limpieza del kit del panel (base compartida, paso 4)', () => {
@@ -4099,7 +4470,7 @@ describe('limpieza del kit del panel (base compartida, paso 4)', () => {
 });
 ```
 
-- [ ] **Paso 2: que falle.** `pnpm test tests/panel-limpieza.test.ts` → FAIL: `#fffdf8` en `app/panel/inicio/portada.tsx` y `components/kit/photo-hero.tsx`; `describedBy` a mano en `email-editor.tsx` y `member-editor.tsx`. (Si la barra de guardar ya se vistió en la 4.8, quita antes `components/kit/save-bar.tsx` de `FFFDF8_PENDIENTE`: ya no lleva `#fffdf8`.) Si la primera falla con otro archivo de `components/kit` o `components/ui`, una tarea de este paso dejó un `bg-tint` sin quitar: quítalo con la regla de la decisión 8 (blanco con línea fina, o arena si es lo elegido). Si falla con un archivo que creó el paso 3 (`app/panel/ajustes/*`, `components/shell/*`), avísalo en la revisión: no se suma a la lista sin decidirlo.
+- [ ] **Paso 2: que falle.** `pnpm test tests/panel-limpieza.test.ts` → FAIL: `#fffdf8` en `app/panel/inicio/portada.tsx` y `components/kit/photo-hero.tsx`; `describedBy` a mano en `email-editor.tsx` y `member-editor.tsx`. (Si falla con `components/kit/save-bar.tsx`, a la 4.8 se le quedó un `#fffdf8`: se arregla allá, no se suma a la lista.) Si la primera falla con otro archivo de `components/kit` o `components/ui`, una tarea de este paso dejó un `bg-tint` sin quitar: quítalo con la regla de la decisión 8 (blanco con línea fina, o arena si es lo elegido). Si falla con un archivo que creó el paso 3 (`app/panel/ajustes/*`, `components/shell/*`), avísalo en la revisión: no se suma a la lista sin decidirlo.
 
 - [ ] **Paso 3: `describedBy`.** En `email-editor.tsx` suma `import { describedBy } from '@/lib/aria-campo';` y el renglón 94 queda `aria-describedby={describedBy('new-email-hint', error && 'new-email-error')}`. En `member-editor.tsx`, el mismo import y el renglón 472: `aria-describedby={describedBy('team-member-hint', withdrawsRequest && 'team-member-warning', teamError && 'team-member-error')}`. (Mismo orden de lectura; las dos llevan siempre su pista, así que nunca queda vacío.)
 
@@ -4185,7 +4556,7 @@ git -C $R commit -m "Base compartida, paso 4: la red del panel captura la hoja (
 
 #### Autorrevisión
 
-- **Cobertura del encargo:** pista (4.2), botones (4.4), tarjeta y `Card` y la `CARD` del Inicio con el validador de `cn` (4.1), hoja y cuadro y `confirm-dialog` (4.7), campos, lista, interruptor y casilla con el error en tierra (4.5), estados en `notice`, `pill`/`badge`, `seal` (4.6), aviso «Listo» y barra de guardar (4.8, la barra con duda), efectos comunes: entrada y mece (4.3), renglón que se pinta y dos columnas (contrato: los crea el paso 3), Entrar y sus tres sin la barra de «Hoy» (4.9), limpieza de `.luma-skel`/`luma-shimmer` (4.3), `describedBy` (4.10), `bg-tint`/`bg-sunk` (4.1, 4.4, 4.5, 4.6, 4.9 y la lista de 4.10), `#fffdf8` (4.3, 4.8, 4.9, 4.10). La alumna no se toca: `pnpm red alumna` en 4.1, 4.3, 4.8 y 4.11.
+- **Cobertura del encargo:** pista (4.2), botones (4.4), tarjeta y `Card` y la `CARD` del Inicio con el validador de `cn` (4.1), hoja y cuadro y `confirm-dialog` (4.7), campos, lista, interruptor y casilla con el error en tierra (4.5), estados en `notice`, `pill`/`badge`, `seal` (4.6), aviso «Listo» arriba, `BotonGuardar` y `PreguntaAlSalir`, y la barra de hoy con ropa nueva hasta que el paso 5 la borre (4.8), efectos comunes: entrada y mece (4.3), renglón que se pinta y dos columnas (contrato: los crea el paso 3), Entrar y sus tres sin la barra de «Hoy» (4.9), limpieza de `.luma-skel`/`luma-shimmer` (4.3), `describedBy` (4.10), `bg-tint`/`bg-sunk` (4.1, 4.4, 4.5, 4.6, 4.9 y la lista de 4.10), `#fffdf8` (4.3, 4.8, 4.9, 4.10). La alumna no se toca: `pnpm red alumna` en 4.1, 4.3, 4.8 y 4.11.
 - **Nombres:** `Pista`/`PistaOpcion`/`moverEn` (4.2) los usan la prueba y los 7 usos; `PISTA_*` en `pista-estilos.ts` los usan `pista.tsx` y `filter-chips.tsx`; `AUTH_*` y `centered` los define el paso 1 de 4.9 y los usan sus pasos 2 a 7; `.mece` lo define 4.3 y lo usan 4.5 (`FieldMessage`) y 4.6 (`Notice`); `bg-hueso` lo define la 3.1 (al juntar; antes 4.3) y lo usan 4.5 (teléfono) y 4.9 (la foto); `icono` lo define 4.4 y lo usa 4.7; `Arco` lo define 4.6 (al juntar) y lo usan `EmptyState`, 5.6 y 5.7.
 
 ---
@@ -4230,20 +4601,21 @@ node C:/Users/OMARCHI/Documents/Developer/luma/research/diseno-ui-ux/panel-reser
 - Dibujo del bloque 5, cerrado (`ELECCIONES-P5.md`, tabla de los renglones 16-20): **Estudio, la ficha y Publicar son la propuesta** (`p5-linea.js`: `estudio5` 110-122, `ficha5` 166-182, `publicar5` 212-224; Estudio con la vista previa de `p5-v2.js` `web5` 115-123); **Equipo y Galería, como están construidas** con sus notas (`p5-v2.js`: `equipoH` 128-159, `galeriaH` 168-195). Permisos: solo moverlo y vestirlo (decisión del usuario); su rediseño (`perm`, `persona`, `invitar`, puestos) es del plan de Ajustes.
 - D-45 a D-49, D-54 (poco texto; el error va solo), D-55, D-56 y `DESIGN_RULES.md` §6 («Efectos donde quepan», «Todo se adapta al espacio que tiene»).
 
-##### Decisiones de esta parte (de la spec y el dibujo; lo que no dicen va a «Dudas»)
+##### Decisiones de esta parte (de la spec, el dibujo y las respuestas del usuario a la lista junta, `research/revisiones/base-compartida-3d-dudas.md`, 2026-12-08)
 
-1. **Estudio por tarjetas, cada una con «Cambiar»** que abre una hoja con solo sus datos y «Guardar» / «No, dejarlo así». Sin barra de guardar. Las tarjetas: Contacto, Dirección, Horario de atención y Redes (`p5-linea.js:95-99`). El horario de atención sigue abriendo la ventana de hoy (`hours-dialog.tsx`; duda 6).
-2. **«Enlace para reservar» sale de la pantalla** (spec §5 y `p5-linea.js:4`), pero **el dato se queda** en la base con su valor de hoy, sin tocarlo, porque la web lo exige hasta la 3g (spec §5, columna «Servidor»). Nadie lo borra ni lo cambia (duda 1).
+1. **Estudio por tarjetas, cada una con «Cambiar»** que abre una hoja con solo sus datos y «Guardar» / «No, dejarlo así». Sin barra de guardar. Las tarjetas: Contacto, Dirección, Horario de atención y Redes (`p5-linea.js:95-99`). En la hoja, «Guardar» va al final y apagado con «Cambia algo primero» mientras no cambie nada; sin «Descartar» (lista junta, duda 6). El horario de atención enseña en la tarjeta el resumen como el dibujo (un renglón por grupo de días, «Lunes a sábado … · Domingo cerrado») y su «Cambiar» abre la ventana de hoy, día por día (`hours-dialog.tsx`; lista junta, duda 10: así se puede seguir poniendo otro horario el sábado).
+2. **«Enlace para reservar» sale de la pantalla** (spec §5 y `p5-linea.js:4`), pero **el dato se queda** en la base con su valor de hoy, sin tocarlo, porque la web lo exige hasta la 3g (spec §5, columna «Servidor»). Nadie lo borra ni lo cambia (ya decidido, lista junta, «Ya decididas»; si ese dato quedara mal, Publicar se detendría sin pantalla para arreglarlo: lo vigila Soporte hasta la 3g).
 3. **«Así se ve en tu página», solo en computadora y solo el pie que sale de Estudio**: «Escríbenos» (WhatsApp), el correo, «Horarios» y «Síguenos» (D-47; `p5-v2.js:115-123`; `web\src\components\Footer.astro` @ `3412a51`). Debajo, un renglón: «El teléfono y la dirección salen en tu página de Contacto.» (lo pide la spec).
 4. **El «Listo» de lo que sale en la página** (Estudio, Equipo, ficha, Galería): «Listo. … Sale en tu página cuando publiques.» con el botón «Publicar» (spec §5; `p5-linea.js:69`). A quien no puede publicar no le sale el botón (spec §3, «Sin permiso: la entrada no aparece») y el texto dice «Gerencia lo revisa y lo publica en tu página.» (el que ya usa el panel, `savedWaitText`).
 5. **Equipo como está construida**: «Por revisar» en un renglón chico arriba; en computadora se arrastra de los puntitos (fuera las flechas), el nombre y la flecha abren la ficha; en celular «Cambiar el orden» y «Agregar al equipo» lado a lado (`ELECCIONES-P5.md:60,73,120`).
-6. **La ficha**: la propuesta. Foto, «Lo que dice su tarjeta», «Se muestra en tu página» y el renglón de su cuenta: si entra al panel, «Entra al panel como {puesto}» lleva a su cuenta en Permisos; si no, «No entra al panel» con «Invitar al panel», que abre el «Agregar persona» de hoy (`/panel/usuarios/nueva`) **con su ficha ya elegida**. El «Agregar persona» nuevo (`invitar`) es del plan de Ajustes; cuando exista, «Invitar al panel» se cambia a él. «Guardar» va en la pantalla (duda 2) y «Quitar del equipo» pregunta en una hoja (duda 3), con «Sí, quitar del equipo» / «No, dejar así». Palabras que sirven para hombre y mujer (hay coaches hombres; ya decidido, `base-compartida-3d-dudas.md`, «Ya decididas»): nada de «Invitarla», «quitarla» ni «dejarla».
-7. **Galería como está construida, con «Acomodar» y sin texto por foto** (`galeria.txt = no`, `ELECCIONES-P5.md:135`): las páginas en la pista; el plano con las fotos de verdad y la elegida con marco tierra; al elegir o acomodar una foto **se guarda al momento** y sale el «Listo» con «Publicar» (estados `subiendo` → `listo` y `acomodar` → `acomodada` del dibujo). La descripción guardada de cada lugar no se toca (duda 7). «Acomodar» sigue en su hoja de hoy (duda 9).
-8. **Publicar**: la propuesta. «N cambios por publicar», cada uno con «Regresar», que pregunta en una hoja; el botón «Publicar N cambios»; a la derecha en computadora (abajo en celular), «Lo que se ha publicado». Sin la nota de «Describir la foto» (la galería ya no tiene descripción).
+6. **La ficha**: la propuesta. Foto, «Lo que dice su tarjeta», «Se muestra en tu página» y el renglón de su cuenta: si entra al panel, «Entra al panel como {puesto}» lleva a su cuenta en Permisos; si no, «No entra al panel» con «Invitar al panel», que abre el «Agregar persona» de hoy (`/panel/usuarios/nueva`) **con su ficha ya elegida y su nombre ya escrito** (lista junta, duda 9). El «Agregar persona» nuevo (`invitar`) es del plan de Ajustes; cuando exista, «Invitar al panel» se cambia a él. «Guardar» va al final de la pantalla, apagado con «Cambia algo primero» mientras no cambie nada, sin «Descartar» y, si sales con cambios sin guardar, te pregunta (lista junta, duda 6). «Quitar del equipo» pregunta en una hoja, con «Sí, quitar del equipo» / «No»; después, el «Listo» con «Publicar» (lista junta, duda 7). Palabras que sirven para hombre y mujer (hay coaches hombres; ya decidido, `base-compartida-3d-dudas.md`, «Ya decididas»): nada de «Invitarla», «quitarla» ni «dejarla».
+7. **Galería como está construida, con «Acomodar» y sin texto por foto** (`galeria.txt = no`, `ELECCIONES-P5.md:135`): las páginas en la pista; el plano con las fotos de verdad y la elegida con marco tierra; al elegir o acomodar una foto **se guarda al momento** y sale el «Listo» con «Publicar» (estados `subiendo` → `listo` y `acomodar` → `acomodada` del dibujo). La descripción guardada de cada lugar no se toca (ya decidido, lista junta, «Ya decididas»). «Acomodar», en computadora con la columna, se pinta en la columna derecha, donde ya está la foto elegida (`p5-v2.js:183-186`; lista junta, duda 12); sin columna (celular), en la hoja de hoy encima de la de la foto.
+8. **Publicar**: la propuesta. «N cambios por publicar», cada uno con «Regresar», que pregunta en una hoja; el botón «Publicar N cambios»; a la derecha en computadora (abajo en celular), «Lo que se ha publicado», cada publicación con «· N cambios» como el dibujo (lista junta, duda 11): el número se cuenta en el servidor al leer, comparando su copia con la de la publicación lista anterior, **sin migración** (5.7). Sin la nota de «Describir la foto» (la galería ya no tiene descripción).
 9. **Permisos**: el nombre en pantalla pasa a «Permisos» (el antetítulo, la hoja y la cuenta de una persona); «dónde estás» lo da el registro de Ajustes (3.3/3.4). Las direcciones no cambian (`/panel/usuarios`).
 10. **«Dónde estás», la ✕ y «LÜMA» en las hijas los pone el armazón** (3.4 a 3.6). Estas pantallas solo ponen su título; en celular, el antetítulo «Ajustes» (o «Permisos» en la cuenta de una persona) que en computadora ocupan las migas (`p3-linea.js:40-43`).
-11. **Solicitudes** (`/panel/equipo/solicitudes/[id]`): el dibujo revisa una propuesta en una hoja encima de Equipo y solo trae un cambio de texto; la pantalla de hoy revisa varias partes y la foto. Se queda la pantalla de hoy con la piel del kit (la pista en sus partes ya la pone el paso 4) y se anota (duda 4).
-12. **Efectos** (D-47, «Efectos donde quepan»): cada pantalla entra al llegar (sube 8 px y aparece, 0,22-0,25 s, `p5-v2.css:224-244`); al apretar, la pieza se hunde (0,98; íconos 0,94; `p5-v2.css:276-278`); al pasar el ratón, la foto del plano se acerca a 1,05 (`p5-v2.css:281-282`) y el renglón que se toca se pinta (pieza del kit); la hoja sube con su velo (pieza del kit); el error se mece una vez (pieza del kit). Solo `transform` y `opacity`; con movimiento reducido, nada.
+11. **Solicitudes** (`/panel/equipo/solicitudes/[id]`): el dibujo revisa una propuesta en una hoja encima de Equipo y solo trae un cambio de texto; la pantalla de hoy revisa varias partes y la foto. Se queda la pantalla de hoy con la ropa nueva (la piel del kit; la pista en sus partes ya la pone el paso 4) (lista junta, duda 8). Si el usuario la quiere en hoja, se dibuja antes con Fable, con foto y varias partes.
+12. **Efectos** (D-47, «Efectos donde quepan»): cada pantalla entra al llegar (sube 8 px y aparece, 0,22-0,25 s, `p5-v2.css:224-244`); al apretar, la pieza se hunde (0,98; íconos 0,94; `p5-v2.css:276-278`); al pasar el ratón, la foto del plano se acerca a 1,05 (`p5-v2.css:281-282`) y el renglón que se toca se pinta (pieza del kit); la hoja sube con su velo (pieza del kit); el error se mece una vez (pieza del kit). Solo `transform` y `opacity`; con movimiento reducido, nada. **Una sola curva, la de la alumna** (técnica 8 de la lista junta): en clases, `ease-ui` (`--e-ui`); en código (Motion), `CURVA_UI` de `src/lib/curva.ts`. Ninguna tarea de esta parte escribe una curva a mano.
+13. **Estados y errores en tierra** (lista junta, duda 14; `c-err`, `libre-c.css:118`, pinta en `--ti`): el error de guardar, de quitar, de una foto o de publicar va con la pieza `Notice tone="err"` de la 4.6 (ícono y letra en tierra, se mece una vez) dentro de su región `role="alert"`, nunca en `text-err`; lo que salió bien y lo que espera, con ícono tierra. El rojo (`text-irreversible`) queda solo en el botón de lo que no tiene vuelta («Quitar del equipo»).
 
 #### Piezas del kit que usa esta parte
 
@@ -4253,7 +4625,9 @@ node C:/Users/OMARCHI/Documents/Developer/luma/research/diseno-ui-ux/panel-reser
 | La tarjeta `Card` | `src/components/ui/card.tsx` | paso 4 (blanca, radio 24, `shadow-card`) |
 | La hoja `Sheet` (sube en celular, cuadro al centro en computadora, círculo con ícono, D-33) | `src/components/kit/sheet.tsx` | paso 4 (4.7). El paso 4 no le da `icon` (al juntar: no existe hoy en `sheet.tsx` ni lo pone 4.7); **la suma la 5.1, paso 5** (el círculo con ícono de D-33) |
 | `Button`, `Switch`, campos (`TextField`, `PhoneField`, `LimitedField`, `SELECT_CLASS`) | `src/components/ui/*`, `src/components/*` | paso 4 |
-| El aviso «Listo» (tarjeta blanca abajo; `toast` de sonner con `action`) | `src/components/ui/sonner.tsx` | paso 4 |
+| El aviso «Listo» (tarjeta blanca arriba, baja al aparecer; `toast` de sonner con `action`) | `src/components/ui/sonner.tsx` | paso 4 (4.8) |
+| Guardar al final de la pantalla y la pregunta al salir: `BotonGuardar({ cambios, guardando, apagado?, texto?, textoGuardando?, sinCambios?, form?, className? })`, `PreguntaAlSalir({ cambios, form? })` (en `BotonGuardar`, `form` es el `id` del formulario, para un botón fuera de él; en `PreguntaAlSalir`, su `ref`, para Ctrl S), `enfocarElError()` | `src/components/kit/guardar.tsx` | 4.8 (duda 6); lo usan Estudio (5.3) y la ficha y «Agregar al equipo» (5.5) en lugar de `useSaveBar` y `useUnsavedGuard`. Galería guarda al elegir y no la usa. `save-bar.tsx` no se borra en esta parte: lo borra la última tarea de la segunda mitad que deje sin usos `useSaveBar` |
+| El aviso dentro de la pantalla, `Notice` (`tone="err"` para los errores, en tierra) | `src/components/kit/notice.tsx` | 4.6 (duda 14) |
 | El renglón que se toca y se pinta al pasar el ratón, `RenglonLiga` | `src/components/kit/renglon-liga.tsx` | 3.3 (al juntar); se usa en la ficha para «Entra al panel como…» (5.5) |
 | El arco con su ícono, `Arco` (`icon`, `enTarjeta`) | `src/components/kit/arco.tsx` | 4.6 (al juntar; antes lo creaba la 5.1) |
 | `RenglonDato` (renglón con círculo de ícono, etiqueta, título, apoyo y acción), `RENGLONES`, `TITULO_TARJETA`, `LIGA` | `src/components/kit/renglon-dato.tsx` | 5.11 (al juntar: va en la tanda A del paso 5, antes de estas pantallas). Donde esta parte arma a mano el mismo renglón con círculo (`DatoFila` en 5.3, `IconoCirculo`/`CuentaFila` en 5.5, los renglones de Publicar en 5.7, la nota de 5.1) o el título de tarjeta (`text-xs … tracking-[.2em] … uppercase`), quien programa usa estas piezas si dan lo mismo que el dibujo; si no, deja la suya y lo anota en su informe (se unen en el paso 6) |
@@ -4282,9 +4656,10 @@ node C:/Users/OMARCHI/Documents/Developer/luma/research/diseno-ui-ux/panel-reser
 | `src/app/panel/equipo/{team-member-form.tsx,[id]/page.tsx,nueva/page.tsx}` | La ficha y «Agregar al equipo» | 5.5 |
 | `src/lib/team/cuenta-ficha.ts` (nuevo), `tests/cuenta-ficha.test.ts` (nuevo) | El renglón de su cuenta (puro) | 5.5 |
 | `src/lib/hooks/use-versioned-form.ts`, `tests/use-versioned-form.test.ts` | `message: null` = sin aviso (el «Listo» lo pone la ficha) | 5.5 |
-| `src/app/panel/galeria/{page.tsx,gallery-editor.tsx}`, `src/components/photo-picker.tsx` | Galería | 5.6 |
+| `src/app/panel/galeria/{page.tsx,gallery-editor.tsx}`, `src/components/photo-picker.tsx` (`changeText`; `enLinea` y `onRecortando` para «Acomodar» en la columna) | Galería | 5.6 |
 | `src/components/publish/{publish-review.tsx,change-list.tsx,history-list.tsx,publish-states.tsx}` | Publicar | 5.7 |
 | `src/lib/publish/area.ts` (nuevo), `tests/publish-area.test.ts` (nuevo) | De qué parte es cada cambio | 5.7 |
+| `src/lib/publish/{history.ts,view-types.ts,messages.ts}`, `src/app/panel/publicar/actions.ts`, `tests/publish-history.test.ts` | «· N cambios» de cada publicación, contado al leer (sin migración) | 5.7 |
 | `tests/e2e/{contenido,publicar,usuarios,accesibilidad,capturas-panel,publicar-coach,acomodar-ciclo,arrastre}.spec.ts`, `tests/e2e/helpers.ts`, `src/lib/messages.ts` | Pruebas de navegador, capturas y red de lo que cambian 5.1 a 5.7 | 5.8 |
 
 #### Tareas
@@ -4292,12 +4667,12 @@ node C:/Users/OMARCHI/Documents/Developer/luma/research/diseno-ui-ux/panel-reser
 | Tarea | Qué | Depende de | Archivos |
 |---|---|---|---|
 | **5.1** | Piezas que faltan y el «Listo» con «Publicar» | 4.x unido | ver tabla de arriba |
-| **5.2** | Permisos: moverlo y vestirlo; «Agregar persona» con la ficha preelegida | 5.1 | `usuarios/*`, `lib/accounts/ficha-inicial.ts`, 2 pruebas |
-| **5.3** | Estudio (`estudio`) | 5.1 | `estudio/*`, `web-preview/footer.tsx`, `web-preview/contact.tsx`, 2 pruebas |
+| **5.2** | Permisos: moverlo y vestirlo; «Agregar persona» con la ficha preelegida | 5.1 | `usuarios/*`, `lib/accounts/ficha-inicial.ts`, 2 pruebas (`tests/ficha-inicial.test.ts` nueva y casos en `tests/donde-estas.test.ts`; `lib/panel/donde-estas.ts` solo si esos casos fallan) |
+| **5.3** | Estudio (`estudio`) | 5.1; 4.8 (`BotonGuardar`, `PreguntaAlSalir`) | `estudio/*`, `web-preview/footer.tsx`, `web-preview/contact.tsx`, 2 pruebas |
 | **5.4** | Equipo (`equipo`) y las solicitudes | 5.1 | `equipo/{page,team-list,team-aside,add-member-sheet}.tsx`, `equipo/solicitudes/[id]/*` |
-| **5.5** | La ficha (`ficha`) y «Agregar al equipo» | 5.1; 5.2 (para que «Invitar al panel» llegue con la ficha elegida) | `equipo/{team-member-form.tsx,[id]/page.tsx,nueva/page.tsx}`, `lib/team/cuenta-ficha.ts`, `lib/hooks/use-versioned-form.ts`, 2 pruebas |
+| **5.5** | La ficha (`ficha`) y «Agregar al equipo» | 5.1; 4.8 (`BotonGuardar`, `PreguntaAlSalir`); 5.2 (para que «Invitar al panel» llegue con la ficha elegida y el nombre escrito) | `equipo/{team-member-form.tsx,[id]/page.tsx,nueva/page.tsx}`, `lib/team/cuenta-ficha.ts`, `lib/hooks/use-versioned-form.ts`, 2 pruebas |
 | **5.6** | Galería (`galeria`) | 5.1 | `galeria/*`, `components/photo-picker.tsx` |
-| **5.7** | Publicar (`publicar`) | 5.1 | `components/publish/{publish-review,change-list,history-list,publish-states}.tsx`, `lib/publish/area.ts`, 1 prueba |
+| **5.7** | Publicar (`publicar`), con «· N cambios» en lo publicado | 5.1 | `components/publish/{publish-review,change-list,history-list,publish-states}.tsx`, `lib/publish/{area,history,view-types,messages}.ts`, `app/panel/publicar/actions.ts`, 2 pruebas |
 | **5.8** | Pruebas de navegador, capturas nuevas y red **de lo que cambian 5.1 a 5.7** | 5.2 a 5.7; 5.10 (al juntar: también toca `capturas-panel.spec.ts`). Va **antes** de la tanda D | `tests/e2e/{contenido,publicar,usuarios,accesibilidad,capturas-panel,publicar-coach,acomodar-ciclo,arrastre}.spec.ts`, `tests/e2e/helpers.ts`, `src/lib/messages.ts` |
 
 **Qué pruebas de navegador cubre cada una** (para que la 5.8 y la 5.22 no se pisen):
@@ -4314,7 +4689,7 @@ Hasta 3 agentes de código a la vez, una tarea cada uno, sin tocar el mismo arch
 
 - **Tanda A:** 5.1 (las demás de esta mitad la usan); junto a ella van 5.10 y 5.11 de la 5b, que no tocan sus archivos.
 - **Tanda B:** 5.2, 5.3 y 5.6 (usuarios / estudio + web-preview / galería + photo-picker: sin archivos en común).
-- **Tanda C:** 5.4, 5.5 y 5.7 (equipo lista + solicitudes / la ficha / publish: sin archivos en común; 5.4 y 5.5 están en la misma carpeta pero no comparten archivo).
+- **Tanda C:** 5.4, 5.5 y 5.7 (equipo lista + solicitudes / la ficha / publish, con `lib/publish/{history,view-types,messages}.ts` y `publicar/actions.ts` para el «· N cambios»: sin archivos en común; 5.4 y 5.5 están en la misma carpeta pero no comparten archivo). La 5.6 de la tanda B toca `photo-picker.tsx` (`changeText`, `enLinea`), que la ficha de la 5.5 usa sin cambiarlo.
 - **Tanda C2: 5.8** (navegador, en fila) va justo después de la C y **antes de unir la D**; la 5.22 va al final, después de la G. Las dos tocan `contenido`, `publicar` y `usuarios.spec.ts`, cada una lo suyo (lista en «Tareas»).
 - Después: la comparación de Fable (medium) de las seis pantallas contra el dibujo, sus arreglos, y seguir con lo que diga el plan.
 
@@ -4603,14 +4978,16 @@ const opciones = [
   { id: '7d2f5a1e-0000-4000-8000-000000000002', name: 'Vero' },
 ];
 
+const nada = { teamMemberId: '', nombre: '' };
+
 describe('fichaInicial', () => {
-  it('elige la ficha que viene en la dirección si se puede ligar', () => {
-    expect(fichaInicial('7d2f5a1e-0000-4000-8000-000000000002', opciones)).toBe('7d2f5a1e-0000-4000-8000-000000000002');
+  it('elige la ficha que viene en la dirección si se puede ligar, con su nombre ya escrito', () => {
+    expect(fichaInicial('7d2f5a1e-0000-4000-8000-000000000002', opciones)).toEqual({ teamMemberId: '7d2f5a1e-0000-4000-8000-000000000002', nombre: 'Vero' });
   });
-  it('sin ficha, con una que ya tiene cuenta o con algo raro, no elige ninguna', () => {
-    expect(fichaInicial(undefined, opciones)).toBe('');
-    expect(fichaInicial('7d2f5a1e-0000-4000-8000-000000000009', opciones)).toBe('');
-    expect(fichaInicial(['a', 'b'], opciones)).toBe('');
+  it('sin ficha, con una que ya tiene cuenta o con algo raro, no elige ninguna ni escribe nombre', () => {
+    expect(fichaInicial(undefined, opciones)).toEqual(nada);
+    expect(fichaInicial('7d2f5a1e-0000-4000-8000-000000000009', opciones)).toEqual(nada);
+    expect(fichaInicial(['a', 'b'], opciones)).toEqual(nada);
   });
 });
 ```
@@ -4620,16 +4997,19 @@ describe('fichaInicial', () => {
 - [ ] **Paso 3: el código** (`src/lib/accounts/ficha-inicial.ts`)
 
 ```ts
-/** «Invitar al panel» desde la ficha del equipo llega con `?ficha=<id>`: se elige sola si esa ficha todavía no tiene cuenta. */
-export function fichaInicial(param: string | string[] | undefined, opciones: readonly { id: string }[]): string {
-  if (typeof param !== 'string') return '';
-  return opciones.some((o) => o.id === param) ? param : '';
+/**
+ * «Invitar al panel» desde la ficha del equipo llega con `?ficha=<id>`: se elige sola si esa ficha todavía no tiene
+ * cuenta, y su nombre llega ya escrito (lista junta, duda 9). Si no, nada elegido y el nombre vacío.
+ */
+export function fichaInicial(param: string | string[] | undefined, opciones: readonly { id: string; name: string }[]): { teamMemberId: string; nombre: string } {
+  const o = typeof param === 'string' ? opciones.find((x) => x.id === param) : undefined;
+  return o ? { teamMemberId: o.id, nombre: o.name } : { teamMemberId: '', nombre: '' };
 }
 ```
 
 - [ ] **Paso 4:** `P test tests/ficha-inicial.test.ts` → PASS.
 
-- [ ] **Paso 5: la ficha llega elegida.** En `new-member-form.tsx`: `export type NewMemberData = { templates: …; teamOptions: TeamOption[]; initialTeamMemberId?: string };`, recibir `initialTeamMemberId` en `NewMemberForm` y cambiar `useState('')` del `teamMemberId` por `useState(initialTeamMemberId ?? '')`. Si llega una ficha, el puesto por omisión debe tener ficha: dejar `useState<RoleKey>('coach')` (Coach está en `ROLES_WITH_CARD`). En `nueva/page.tsx`:
+- [ ] **Paso 5: la ficha llega elegida y el nombre escrito.** En `new-member-form.tsx`: `export type NewMemberData = { templates: …; teamOptions: TeamOption[]; inicial?: { teamMemberId: string; nombre: string } };`, recibir `inicial` en `NewMemberForm` y cambiar `useState('')` del `teamMemberId` por `useState(inicial?.teamMemberId ?? '')` y el del `name` por `useState(inicial?.nombre ?? '')`. Lo que llegó escrito no cuenta como cambio: `dirty` pasa a `!pending && (name.trim() !== (inicial?.nombre ?? '') || email.trim() !== '')` (si no, salir sin tocar nada preguntaría). Si llega una ficha, el puesto por omisión debe tener ficha: dejar `useState<RoleKey>('coach')` (Coach está en `ROLES_WITH_CARD`). En `nueva/page.tsx`:
 
 ```tsx
 export default async function NuevaPersonaPage({ searchParams }: { searchParams: Promise<{ ficha?: string | string[] }> }) {
@@ -4640,7 +5020,7 @@ export default async function NuevaPersonaPage({ searchParams }: { searchParams:
     <div className="mx-auto flex max-w-xl flex-col gap-6">
       <PageHead eyebrow="Permisos" eyebrowPhoneOnly title="Agregar" highlight="persona" />
       <section className="rounded-card bg-surface p-5 shadow-card md:p-6">
-        <NewMemberPage templates={templates} teamOptions={teamOptions} initialTeamMemberId={fichaInicial(ficha, teamOptions)} />
+        <NewMemberPage templates={templates} teamOptions={teamOptions} inicial={fichaInicial(ficha, teamOptions)} />
       </section>
     </div>
   );
@@ -4945,6 +5325,8 @@ import { useRef, useState } from 'react';
 import { ConflictNotice } from '@/components/conflict-notice';
 import { ConLado } from '@/components/kit/con-lado';
 import { Entra } from '@/components/kit/entra';
+import { BotonGuardar, PreguntaAlSalir } from '@/components/kit/guardar';
+import { Notice } from '@/components/kit/notice';
 import { PageHead } from '@/components/kit/page-head';
 import { Sheet } from '@/components/kit/sheet';
 import { LimitedField, isFormOverLimit } from '@/components/limited-field';
@@ -4996,7 +5378,8 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
     }
     // Sin la barra de guardar (que hoy lleva el foco, save-bar-context.tsx:52-58), el foco va al primer campo que hay
     // que corregir (tras pintar, para que ya traiga `aria-invalid`). Con choque no hay campo marcado y `ConflictNotice` se
-    // enfoca solo; no se lee `f.conflict` aquí, que después del `await` sería el valor de antes.
+    // enfoca solo; no se lee `f.conflict` aquí, que después del `await` sería el valor de antes. (No `enfocarElError` de la
+    // 4.8: sin campo marcado iría al botón y le quitaría el foco a `ConflictNotice`.)
     requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
   }
 
@@ -5082,9 +5465,9 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
         icon={abierta ? <abierta.icono className="size-6" /> : null}
         footer={
           <>
-            <Button type="submit" form="estudio-hoja" loading={f.saving}>
-              {f.saving ? 'Guardando…' : 'Guardar'}
-            </Button>
+            {/* La pieza de la 4.8 (duda 6): apagado con «Cambia algo primero» mientras la hoja no cambie nada; sin «Descartar».
+                Al cerrar una hoja sus grupos vuelven a lo guardado (`revert`), así que `f.dirty` es lo de la hoja abierta. */}
+            <BotonGuardar cambios={f.dirty} guardando={f.saving} form="estudio-hoja" />
             {!f.saving && (
               <Button type="button" variant="secondary" onClick={cerrar}>
                 No, dejarlo así
@@ -5139,13 +5522,15 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
             <ConflictNotice key={f.conflict.n} primary busy={f.saving} onReload={() => void f.loadLatest()} onForce={() => void guardar(true)} />
           ) : (
             f.barError && (
-              <p role="alert" className="font-medium text-err">
-                {f.barError}
-              </p>
+              <div role="alert">
+                <Notice tone="err">{f.barError}</Notice>
+              </div>
             )
           )}
         </form>
       </Sheet>
+      {/* Con la hoja abierta y cambios sin guardar, salir de Estudio pregunta (4.8; duda 6); cerrar la hoja no pregunta: «No, dejarlo así» es la respuesta. */}
+      <PreguntaAlSalir cambios={f.dirty} form={formRef} />
     </div>
   );
 }
@@ -5176,7 +5561,7 @@ function DatoFila({ icono, etiqueta, valor }: { icono: IconoDato; etiqueta: stri
 }
 ```
 
-Notas para quien programa: **se va el botón «Ver cómo se ve» del celular** (`studio-settings.tsx:93`) con su hoja: la vista previa es solo de computadora (decisión 3). Lo usan dos pruebas de navegador que no son de esta tarea: la captura de la hoja a 390 de la 4.11 (`capturas-panel.spec.ts`) y `arrastre.spec.ts` (de la 3.7). Las cambia la 5.8 a la hoja de una tarjeta («Cambiar contacto» → `dialog 'Contacto'`); hasta la 5.8, esas dos fallan a propósito. El aviso «Solo puedes ver estos datos…» de hoy se va (sin permiso de editar no hay «Cambiar»: se ve en la pantalla, D-54). `estudio.ver` sin `estudio.editar` sigue viendo las tarjetas. La prop `icon` de `Sheet` la pone la 5.1 (paso 5). Para que Instagram destelle en la vista previa como lo demás, en `use-studio-form.ts` sumar a `FLASH_FIELD` (`:19-22`, hoy solo `contacto` y `direccion`) `redes: (f) => f` (`WebPie` ya acepta `'instagram'`).
+Notas para quien programa: **se va el botón «Ver cómo se ve» del celular** (`studio-settings.tsx:93`) con su hoja: la vista previa es solo de computadora, como el dibujo (decisión 3; confirmado por el usuario en la lista junta). **Se va `useSaveBar`** (`studio-settings.tsx:13,43`) con su «Descartar»: guardar es `BotonGuardar` en la hoja y salir con cambios pregunta con `PreguntaAlSalir` (4.8; duda 6); `discard` del gancho queda sin uso en la pantalla (se puede quitar si nada más lo usa). Lo usan dos pruebas de navegador que no son de esta tarea: la captura de la hoja a 390 de la 4.11 (`capturas-panel.spec.ts`) y `arrastre.spec.ts` (de la 3.7). Las cambia la 5.8 a la hoja de una tarjeta («Cambiar contacto» → `dialog 'Contacto'`); hasta la 5.8, esas dos fallan a propósito. El aviso «Solo puedes ver estos datos…» de hoy se va (sin permiso de editar no hay «Cambiar»: se ve en la pantalla, D-54). `estudio.ver` sin `estudio.editar` sigue viendo las tarjetas. La prop `icon` de `Sheet` la pone la 5.1 (paso 5). Para que Instagram destelle en la vista previa como lo demás, en `use-studio-form.ts` sumar a `FLASH_FIELD` (`:19-22`, hoy solo `contacto` y `direccion`) `redes: (f) => f` (`WebPie` ya acepta `'instagram'`).
 
 - [ ] **Paso 8:** `P exec tsc --noEmit -p .` · `P lint` · `P test` → sin errores.
 
@@ -5275,7 +5660,7 @@ actions={
 
 - [ ] **Paso 6: la hoja de agregar** (`add-member-sheet.tsx`): su `eyebrow` (si dice «Tu página» o «Equipo») se queda «Equipo» (es el antetítulo de la hoja, no el de la página). Al agregar, el aviso de hoy (`add-member-sheet.tsx:69`, `toast.success(\`Listo, agregaste a ${name}…\`)`) pasa al «Listo» con «Publicar» (decisión 4; spec §5, «Al guardar en Estudio, Equipo o Galería…»): `const listo = useListoPublicar();` y `listo(\`Listo. Agregaste a ${name}.\`)`. La hoja ya es la del kit.
 
-- [ ] **Paso 7: las solicitudes.** `solicitudes/[id]/page.tsx`: la cabeza con `eyebrow="Ajustes" eyebrowPhoneOnly` donde hoy hay antetítulo (decisión 10: en celular el antetítulo de las hijas es siempre «Ajustes», `p3-linea.js:42`) (en computadora las migas dicen «Ajustes › Equipo › Solicitud»). El resto con la piel del kit (pista de sus partes ya del paso 4). **No se rediseña** (decisión 11; duda 4).
+- [ ] **Paso 7: las solicitudes.** `solicitudes/[id]/page.tsx`: la cabeza con `eyebrow="Ajustes" eyebrowPhoneOnly` donde hoy hay antetítulo (decisión 10: en celular el antetítulo de las hijas es siempre «Ajustes», `p3-linea.js:42`) (en computadora las migas dicen «Ajustes › Equipo › Solicitud»). El resto con la piel del kit (pista de sus partes ya del paso 4). **No se rediseña**: la pantalla de hoy con la ropa nueva (decisión 11; lista junta, duda 8).
 
 - [ ] **Paso 8:** `P exec tsc --noEmit -p .` · `P lint` · `P test` → sin errores.
 
@@ -5432,16 +5817,13 @@ export function cuentaDeFicha({ cuenta, fichaId, puedeCuentas }: { cuenta: { id:
             <ConflictNotice key={conflict} busy={saving} onReload={() => void form.loadLatest()} onForce={() => (isFormOverLimit(formRef.current) ? formRef.current!.requestSubmit() : void form.save(true))} />
           ) : (
             barError && (
-              <p role="alert" className="text-center font-medium text-err">
-                {barError}
-              </p>
+              <div role="alert" className="flex justify-center">
+                <Notice tone="err">{barError}</Notice>
+              </div>
             )
           )}
-          <div className="flex justify-center">
-            <Button type="submit" disabled={!dirty || pendingVisible !== null} loading={saving}>
-              {saving ? 'Guardando…' : dirty ? 'Guardar' : 'Cambia algo primero'}
-            </Button>
-          </div>
+          {/* La pieza de la 4.8 (duda 6): al final, al centro, apagada con «Cambia algo primero» sin cambios; sin «Descartar». */}
+          <BotonGuardar cambios={dirty} guardando={saving} apagado={pendingVisible !== null} />
           <Button
             type="button"
             variant="ghost"
@@ -5461,11 +5843,13 @@ export function cuentaDeFicha({ cuenta, fichaId, puedeCuentas }: { cuenta: { id:
         </form>
       </ConLado>
       <QuitarHoja open={quitando} name={saved.name} busy={removing} error={removeError} onYes={() => void removeFromTeam()} onNo={() => setQuitando(false)} />
+      {/* Con cambios sin guardar, salir pregunta (4.8; duda 6). Ctrl S / ⌘ S guarda. */}
+      <PreguntaAlSalir cambios={dirty} form={formRef} />
     </div>
   );
 ```
 
-Con estas piezas locales en el mismo archivo (al juntar: suma `import { RenglonLiga } from '@/components/kit/renglon-liga';` y quita `ChevronRight` del import si queda sin uso):
+Con estas piezas locales en el mismo archivo (al juntar: suma `import { RenglonLiga } from '@/components/kit/renglon-liga';` y `import { Notice } from '@/components/kit/notice';`, y quita `ChevronRight` del import si queda sin uso):
 
 ```tsx
 /** Ícono en círculo (dibujo `d-ci`, libre-d.css:20: 40, marfil, línea fina). */
@@ -5523,16 +5907,16 @@ function QuitarHoja({ open, name, busy, error, onYes, onNo }: { open: boolean; n
           </Button>
           {!busy && (
             <Button variant="secondary" onClick={onNo}>
-              No, dejar así
+              No
             </Button>
           )}
         </>
       }
     >
       {error ? (
-        <p role="alert" className="font-medium text-err">
-          {error}
-        </p>
+        <div role="alert">
+          <Notice tone="err">{error}</Notice>
+        </div>
       ) : (
         <div className="flex flex-col gap-2 text-[0.875rem] text-muted-ink">
           <p className="flex items-center gap-2">
@@ -5550,26 +5934,29 @@ function QuitarHoja({ open, name, busy, error, onYes, onNo }: { open: boolean; n
 
 `text-irreversible` es el rojo `#a23b2d` de lo que no tiene vuelta (decisiones de la base). Existe hoy (`--irreversible` y `--color-irreversible` en `globals.css:40,64`): no hace falta crearla.
 
-- [ ] **Paso 7: «Guardar» en la pantalla, sin barra** (duda 2: si el usuario prefiere la barra, este paso se salta y el botón de arriba no se pinta). Quitar `useSaveBar` del `Ficha` y poner en su lugar:
+- [ ] **Paso 7: «Guardar» al final de la pantalla, sin barra** (lista junta, duda 6). La pieza es la de la 4.8 (`src/components/kit/guardar.tsx`): `BotonGuardar` (al centro, apagado con «Cambia algo primero» sin cambios) y `PreguntaAlSalir` (con cambios, salir por un enlace del panel pregunta «¿Salir sin guardar?», cerrar la pestaña avisa y Ctrl S / ⌘ S guarda); ya van en el `return` del paso 6. Quitar `useSaveBar` del `Ficha` (y su `import`) y poner en su lugar:
 
 ```ts
-  useUnsavedGuard(dirty);
   const listo = useListoPublicar();
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!dirty || saving || pendingVisible !== null) return;
     savedOk.current = false;
-    await form.save();
+    // Sin la barra, que llevaba el foco al error: al primer campo marcado, tras pintar. Con choque no hay campo marcado y
+    // `ConflictNotice` se enfoca solo (por eso no `enfocarElError` de la 4.8, que iría al botón).
+    if (!(await form.save())?.ok) requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
   }
 ```
 
-y en `save` de `useVersionedForm` cambiar `message: SAVED_FOR_PUBLISH` por `message: null` y llamar `listo('Listo.')` justo antes del `return { ok: true, … }`. El gancho hoy saca su propio aviso aunque `message` falte (`use-versioned-form.ts:143`: `toast.success(r.data.message ?? DEFAULT_SAVED_MESSAGE)`), así que se cambia: en `src/lib/hooks/use-versioned-form.ts`, `SaveDone` pasa a `message?: string | null` (documentarlo: «`null`: sin aviso; quien guarda pone el suyo») y el renglón 143 a `if (r.data.message !== null) toast.success(r.data.message ?? DEFAULT_SAVED_MESSAGE);`. En `tests/use-versioned-form.test.ts`, un caso nuevo: con `message: null` no se llama a `toast.success` (con `message` sin poner, sí, con `DEFAULT_SAVED_MESSAGE`). Solo `team-member-form.tsx` usa el gancho (`use-studio-form.ts` importa de ahí solo `jsonSame`): no cambia nada más. Correr `P test tests/use-versioned-form.test.ts`. Se va el «Descartar» con su «Deshacer» (el dibujo no lo trae); salir con cambios pregunta (`useUnsavedGuard`).
+(importar `BotonGuardar` y `PreguntaAlSalir` de `@/components/kit/guardar`; si `form.save()` no devuelve `{ ok }`, se lee el resultado como lo lea el gancho hoy.)
+
+y en `save` de `useVersionedForm` cambiar `message: SAVED_FOR_PUBLISH` por `message: null` y llamar `listo('Listo.')` justo antes del `return { ok: true, … }`. El gancho hoy saca su propio aviso aunque `message` falte (`use-versioned-form.ts:143`: `toast.success(r.data.message ?? DEFAULT_SAVED_MESSAGE)`), así que se cambia: en `src/lib/hooks/use-versioned-form.ts`, `SaveDone` pasa a `message?: string | null` (documentarlo: «`null`: sin aviso; quien guarda pone el suyo») y el renglón 143 a `if (r.data.message !== null) toast.success(r.data.message ?? DEFAULT_SAVED_MESSAGE);`. En `tests/use-versioned-form.test.ts`, un caso nuevo: con `message: null` no se llama a `toast.success` (con `message` sin poner, sí, con `DEFAULT_SAVED_MESSAGE`). Solo `team-member-form.tsx` usa el gancho (`use-studio-form.ts` importa de ahí solo `jsonSame`): no cambia nada más. Correr `P test tests/use-versioned-form.test.ts`. Se va el «Descartar» con su «Deshacer» (el dibujo no lo trae; duda 6); salir con cambios pregunta (`PreguntaAlSalir`). Con esto la ficha ya no usa `useSaveBar`.
 
 - [ ] **Paso 8: quitar pregunta antes.** `removeFromTeam` deja de quitar al momento con «Deshacer»: con la hoja abierta llama a `removeTeamMemberAction` como hoy; si sale bien, `setQuitando(false)`, `router.push('/panel/equipo')` y `listo(\`Listo. Quitaste a ${name} del equipo.\`)`; si no, `setRemoveError(r.message)` (o `NETWORK_ERROR`) y la hoja se queda abierta. Estados nuevos: `const [quitando, setQuitando] = useState(false); const [removeError, setRemoveError] = useState<string | null>(null);` (se limpia al abrir). `restoreTeamMemberAction` deja de usarse aquí (la acción se queda: la usa «Regresar» de Publicar si aplica; no se borra).
 
 - [ ] **Paso 9: limpiar lo que el dibujo quita.** Fuera: el botón «Ver su tarjeta» y su hoja en celular (el dibujo de celular no trae vista previa), el aviso «Oculta de tu página» (lo dice el interruptor, D-54), el párrafo «Ligada a la cuenta de…» / «Sin cuenta ligada… Usuarios» (lo dice `CuentaFila`), `VisibilityPill`. En `CardFields`, la etiqueta «Bio» pasa a «Presentación» (`p5-linea.js:175`).
 
-- [ ] **Paso 10: «Agregar al equipo».** `NewMember`: la misma forma (tarjeta de la foto, tarjeta «Lo que dice su tarjeta», a la derecha su tarjeta con `ConLado`); el botón al centro dice «Ponle nombre primero» (apagado) mientras `values.name.trim() === ''` y «Agregar al equipo» con nombre (`p5-linea.js:173`). `nueva/page.tsx`: `PageHead eyebrow="Ajustes" eyebrowPhoneOnly title="Agregar al" highlight="equipo"` sin `description` (D-54; «Ajustes» por la decisión 10). Al agregar, el aviso de hoy (`team-member-form.tsx:153`, `message: \`Listo, agregaste a …\``) pasa al «Listo» con «Publicar» (decisión 4): en el `save` de `NewMember`, `listo(\`Listo. Agregaste a ${v.name.trim()}.\`)` antes del `return`, con `message: null` (sin el aviso por omisión: lo del paso 7).
+- [ ] **Paso 10: «Agregar al equipo».** `NewMember`: la misma forma (tarjeta de la foto, tarjeta «Lo que dice su tarjeta», a la derecha su tarjeta con `ConLado`); el botón al centro dice «Ponle nombre primero» (apagado) mientras `values.name.trim() === ''` y «Agregar al equipo» con nombre (`p5-linea.js:173`): la misma pieza, `<BotonGuardar cambios={values.name.trim() !== ''} guardando={saving} texto="Agregar al equipo" textoGuardando="Agregando…" sinCambios="Ponle nombre primero" />`, y `<PreguntaAlSalir cambios={<lo que hoy marca como escrito>} form={formRef} />` (el `ref` de su formulario) en lugar de la barra o del `useUnsavedGuard` de hoy (duda 6). `nueva/page.tsx`: `PageHead eyebrow="Ajustes" eyebrowPhoneOnly title="Agregar al" highlight="equipo"` sin `description` (D-54; «Ajustes» por la decisión 10). Al agregar, el aviso de hoy (`team-member-form.tsx:153`, `message: \`Listo, agregaste a …\``) pasa al «Listo» con «Publicar» (decisión 4): en el `save` de `NewMember`, `listo(\`Listo. Agregaste a ${v.name.trim()}.\`)` antes del `return`, con `message: null` (sin el aviso por omisión: lo del paso 7).
 
 - [ ] **Paso 11:** `P exec tsc --noEmit -p .` · `P lint` · `P test` → sin errores.
 
@@ -5603,11 +5990,30 @@ git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Ba
 **Depende de:** 5.1.
 
 **Files:**
-- Modify: `src/app/panel/galeria/page.tsx`, `src/app/panel/galeria/gallery-editor.tsx` (el componente principal, `Tile` y, en `PageMap`, sus cortes `lg:` pasan a los del plano; `Lines` se queda), `src/components/photo-picker.tsx` (prop `changeText`)
+- Modify: `src/app/panel/galeria/page.tsx`, `src/app/panel/galeria/gallery-editor.tsx` (el componente principal, `Tile` y, en `PageMap`, sus cortes `lg:` pasan a los del plano; `Lines` se queda), `src/components/photo-picker.tsx` (props `changeText`, `enLinea` y `onRecortando`)
 
 **Dibujo:** `p5-v2.js:168-195`; valores: plano `p5-linea.css:363` (16 de relleno, radio 24, hueso, 10 entre fotos), cada foto `p5-v2.css:151-162` (radio 16, rectas las de lado a lado), la elegida `p5-v2.css:154-155` (anillo tierra de 3 por dentro), su nombre `p5-v2.css:156-157` (12, 500, pastilla clara, solo la elegida o al pasar el ratón), la foto grande `p5-linea.css:119-121` (230 en celular, 280 en computadora, radio 16), la pista arriba `p5-v2.css:171-173` (`Pista`).
 
 - [ ] **Paso 1: el botón «Elegir otra foto».** En `photo-picker.tsx`, sumar a `Props` `changeText?: string` («Lo que dice el botón cuando ya hay foto (por omisión, "Cambiar foto")») y en `:284` usar `{currentUrl ? (changeText ?? 'Cambiar foto') : chooseText}`.
+
+- [ ] **Paso 1b: «Acomodar» en la columna** (lista junta, duda 12; dibujo `p5-v2.js:183-186`, estado `acomodar`). En `photo-picker.tsx`, sumar a `Props`:
+  - `enLinea?: boolean` («El recortador se pinta aquí mismo, en lugar de los botones, y no en una hoja: Galería en computadora, con la columna. Por omisión, en la hoja de hoy»);
+  - `onRecortando?: (abierto: boolean) => void` («Avisa cuando el recortador se abre o se cierra, para que quien lo usa cambie lo de alrededor»).
+
+  Lo de adentro de la hoja de hoy (`:319-416`, el `div role="group"` con el recortador, la barra de acercar, las flechas, «Volver a como estaba» y el error) pasa a una función local `recortador()`, su pie (`:309-316`, «Cancelar» y «Usar así»), a `pie()`, y su `description` (`:300-306`), a una constante `descripcion`; la hoja los usa igual que hoy (importar `Move` de `lucide-react`). Con `enLinea` y `source` puesto, el `return` pinta, en lugar del renglón de los botones y la ayuda (`:278-291`) y sin la `Sheet`:
+
+```tsx
+<div className="rise flex flex-col gap-4">
+  {recortador()}
+  {/* Sin hoja no hay `description`: va como renglón de apoyo, como el `b1-pie` del dibujo (ícono tierra, 14). */}
+  <p className="flex items-start gap-2 text-[0.875rem] text-muted-ink">
+    <Move aria-hidden className="mt-0.5 size-4 shrink-0 text-em" /> {descripcion}
+  </p>
+  <div className="flex flex-col gap-2">{pie()}</div>
+</div>
+```
+
+  Y en ese modo el pie dice lo del dibujo cuando se acomoda la que ya está: «Guardar» (`Acomodando…` mientras sube) y «Dejarla como estaba» (el `close` de hoy); con una foto nueva se queda «Usar así» / «Cancelar». Al abrirse, el foco va al `div role="group"` del recortador (`tabIndex={-1}`), como hoy lo pone la hoja; al cerrarse, a `returnFocus` (el botón «Acomodar» o el de elegir). `useEffect(() => { onRecortando?.(!!source); return () => onRecortando?.(false); }, [source])` (la limpieza cubre que se desmonte a medio acomodar: cambiar de foto, o pasar de la columna a la hoja al cerrar el menú o cambiar la letra; lo que se estaba acomodando se pierde sin guardar, como hoy al cerrar la hoja). Sin `enLinea`, nada cambia (la ficha, Mi perfil y el celular siguen con la hoja). Los valores del recortador no cambian (no se rediseña por dentro); el ancho lo da la columna de 404.
 
 - [ ] **Paso 2: la página.** `page.tsx`: `PageHead eyebrow="Ajustes" eyebrowPhoneOnly title="Tu" highlight="galería"` sin `description` (D-54); quitar `suggestion` y `FALLBACK_SUGGESTION` (ya no hay sugerencia de descripción).
 
@@ -5650,12 +6056,16 @@ git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Ba
 - [ ] **Paso 4: lo de la foto elegida.** Un componente `Detalle` (en el mismo archivo) que se usa en la columna de la derecha (cuando la hay) y en una hoja (cuando no). Radio de la foto grande: 16 (`p5-v2.css:151`) = `rounded-[1rem]`; **no** `rounded-2xl`, que aquí mide 28 px (`globals.css:79`):
 
 ```tsx
-function Detalle({ def, st, busy, error, choque, onPhoto, onReload, onForce }: {
+function Detalle({ def, st, busy, error, choque, enLinea, recortando, onRecortando, onPhoto, onReload, onForce }: {
   def: Slot; st: SlotState; busy: boolean; error: string | null; choque: boolean;
+  /** En la columna: «Acomodar» se pinta aquí (duda 12). En la hoja, `false`. */
+  enLinea: boolean; recortando: boolean; onRecortando: (abierto: boolean) => void;
   onPhoto: (p: UploadedPhoto, how: PhotoChange) => void; onReload: () => void; onForce: () => void;
 }) {
   return (
     <div className="flex flex-col gap-3.5">
+      {/* Mientras se acomoda en la columna, el recortador toma el lugar de la foto grande y del renglón de apoyo (dibujo, estado `acomodar`). */}
+      {!(enLinea && recortando) && <>
       <span aria-hidden className={cn('block h-[14.375rem] overflow-hidden bg-arena lg:h-[17.5rem]', !def.square && 'rounded-[1rem]')}>
         {st.photo.url && <img src={st.photo.url} alt="" style={{ objectPosition: focusPosition(st.photo.focus) }} className="size-full object-cover" />}
       </span>
@@ -5663,13 +6073,14 @@ function Detalle({ def, st, busy, error, choque, onPhoto, onReload, onForce }: {
       {choque ? (
         <ConflictNotice busy={busy} onReload={onReload} onForce={onForce} />
       ) : error ? (
-        <p role="alert" className="font-medium text-err">{error}</p>
+        <div role="alert"><Notice tone="err">{error}</Notice></div>
       ) : (
         <p className="flex items-center gap-2 text-[0.875rem] text-muted-ink">
           <ImageIcon aria-hidden className="size-4 shrink-0 text-em" />
           De {def.minWidth.toLocaleString('es-MX')} puntos de ancho o más. JPG, PNG o WebP.
         </p>
       )}
+      </>}
       <PhotoPicker
         purpose={def.purpose}
         aspect={def.aspect}
@@ -5685,6 +6096,8 @@ function Detalle({ def, st, busy, error, choque, onPhoto, onReload, onForce }: {
         sheetEyebrow={def.label}
         recropLabel={`Acomodar ${def.label}`}
         recropAfter
+        enLinea={enLinea}
+        onRecortando={onRecortando}
         onUploaded={onPhoto}
       />
     </div>
@@ -5698,8 +6111,11 @@ function Detalle({ def, st, busy, error, choque, onPhoto, onReload, onForce }: {
 
 ```tsx
   const def = selected === null ? null : slots.find((s) => s.slot === selected)!;
-  const detalle = def && (
+  // En la columna, «Acomodar» se pinta ahí mismo y cambia el antetítulo (duda 12); en la hoja, abre la de PhotoPicker encima.
+  const [recortando, setRecortando] = useState(false);
+  const detalle = (enLinea: boolean) => def && (
     <Detalle def={def} st={state[def.slot]} busy={saving === def.slot} error={error?.slot === def.slot ? error.message : null} choque={choque?.slot === def.slot}
+      enLinea={enLinea} recortando={recortando} onRecortando={setRecortando}
       onPhoto={(p, how) => { remember(p.id, { large: p.large, original: p.original, crop: p.crop }); void guardarFoto(def.slot, p.id, { url: p.url, focus: p.focus }, how); }}
       onReload={() => void loadLatest()} onForce={() => choque && void guardarFoto(choque.slot, choque.photoId, choque.photo, choque.how, true)} />
   );
@@ -5712,10 +6128,10 @@ function Detalle({ def, st, busy, error, choque, onPhoto, onReload, onForce }: {
         def ? (
           <>
             <div>
-              <p className="font-sans text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase">La foto de</p>
+              <p className="font-sans text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase">{recortando ? 'Acomodar la foto de' : 'La foto de'}</p>
               <h2 ref={editorRef} tabIndex={-1} className="text-[1.625rem] leading-[1.15] outline-none">{def.label}</h2>
             </div>
-            <SiHayLado hay>{detalle}</SiHayLado>
+            <SiHayLado hay>{detalle(true)}</SiHayLado>
           </>
         ) : (
           <div className="flex flex-col items-center py-14 text-center">
@@ -5734,24 +6150,25 @@ function Detalle({ def, st, busy, error, choque, onPhoto, onReload, onForce }: {
       <SiHayLado hay={false}>
         <Sheet open={!!def} onOpenChange={(o) => !o && setSelected(null)} eyebrow={def ? `En la página de ${pageLabel(def.page)}` : undefined} title={def?.label ?? ''} icon={<ImageIcon className="size-6" />}
           footer={<Button variant="ghost" onClick={() => setSelected(null)}>Cerrar</Button>}>
-          {detalle}
+          {detalle(false)}
         </Sheet>
       </SiHayLado>
     </ConLado>
   );
 ```
 
-`page` es un estado nuevo (`useState<GalleryPage>(slots[0].page)`): hoy la página sale de la foto elegida, y ahora puede no haber elegida. `Pista`, `Arco`, `ConLado` y `SiHayLado` (`@/components/kit/con-lado`), `Sheet`, `ImageIcon` (`Image` de lucide, importado como `ImageIcon`); `useDesktop` ya no se importa aquí. Con una foto elegida, si el contenedor cambia de ancho (abrir o cerrar el menú, cambiar la letra), la foto sigue elegida y pasa de la columna a la hoja o al revés.
+`page` es un estado nuevo (`useState<GalleryPage>(slots[0].page)`): hoy la página sale de la foto elegida, y ahora puede no haber elegida. `Pista`, `Arco`, `Notice` (`@/components/kit/notice`), `ConLado` y `SiHayLado` (`@/components/kit/con-lado`), `Sheet`, `ImageIcon` (`Image` de lucide, importado como `ImageIcon`); `useDesktop` ya no se importa aquí. Con una foto elegida, si el contenedor cambia de ancho (abrir o cerrar el menú, cambiar la letra), la foto sigue elegida y pasa de la columna a la hoja o al revés.
 
 El plano se acomoda por **su** ancho, no por el de la ventana: con la columna a 1024 mide lo de un celular y va como en celular (`p5-v2.css:165`: las fotos a lo ancho, el texto a todo lo ancho). En `PageMap`, cada `lg:` (`gallery-editor.tsx:422`, `:448`, `:471`: `lg:grid-cols-2`, `lg:items-center`, `lg:max-w-[240px]`, `lg:max-w-[260px]`) pasa a `@min-[22rem]/plano:` (dos columnas cuando el plano mide 352 px o más: 1024 con el menú cerrado sí, 1024 con el menú abierto no). `Lines` no cambia.
 
-- [ ] **Paso 6: cada foto del plano.** `Tile` sin `dirty` ni `noAlt`; su `aria-label` es `def.label` y `aria-pressed={on}`; con foto, radio 16 (`p5-v2.css:151`: `rounded-[1rem]`, como hoy `rounded-[16px]`; **no** `rounded-2xl`, que aquí mide 28 px) salvo `def.square`; la elegida con el anillo tierra por dentro: `after:absolute after:inset-0 after:rounded-[inherit] after:shadow-[inset_0_0_0_3px_var(--em)] after:opacity-0 after:transition-opacity after:duration-200 motion-reduce:after:transition-none` y `on && 'after:opacity-100'` (en lugar de `shadow-[0_0_0_3px_var(--em)]`); su nombre, una pastilla abajo a la izquierda, visible solo elegida, al pasar el ratón en computadora o con foco: `<small className="absolute bottom-2 left-2 z-1 max-w-[calc(100%-1rem)] truncate rounded-full bg-[rgba(255,253,248,.94)] px-2.5 py-1 text-xs font-medium text-ink opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none" data-on={on || undefined}>{def.label}</small>` con `data-[on]:opacity-100`; la foto se acerca a 1,05 al pasar el ratón (`group-hover:scale-[1.05]`, 0,25 s; hoy 1,03 y 0,8 s). Sin foto, se queda la caja punteada de hoy. Al apretar, `active:scale-[.98]`. **La transición:** en Tailwind 4, `scale-*` y `translate-*` mueven las propiedades `scale` y `translate`, no `transform`: una `transition-[transform]` no las anima. Usar `transition-transform` (que en Tailwind 4 cubre `transform, translate, scale, rotate`, como hoy en `gallery-editor.tsx:391`) o `transition-[scale]`, con `duration-250 motion-reduce:transition-none`; lo mismo para el `active:scale-[.98]` del botón.
+- [ ] **Paso 6: cada foto del plano.** `Tile` sin `dirty` ni `noAlt`; su `aria-label` es `def.label` y `aria-pressed={on}`; con foto, radio 16 (`p5-v2.css:151`: `rounded-[1rem]`, como hoy `rounded-[16px]`; **no** `rounded-2xl`, que aquí mide 28 px) salvo `def.square`; la elegida con el anillo tierra por dentro: `after:absolute after:inset-0 after:rounded-[inherit] after:shadow-[inset_0_0_0_3px_var(--em)] after:opacity-0 after:transition-opacity after:duration-200 after:ease-ui motion-reduce:after:transition-none` y `on && 'after:opacity-100'` (en lugar de `shadow-[0_0_0_3px_var(--em)]`); su nombre, una pastilla abajo a la izquierda, visible solo elegida, al pasar el ratón en computadora o con foco: `<small className="absolute bottom-2 left-2 z-1 max-w-[calc(100%-1rem)] truncate rounded-full bg-[rgba(255,253,248,.94)] px-2.5 py-1 text-xs font-medium text-ink opacity-0 transition-opacity ease-ui group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none" data-on={on || undefined}>{def.label}</small>` con `data-[on]:opacity-100`; la foto se acerca a 1,05 al pasar el ratón (`group-hover:scale-[1.05]`, 0,25 s; hoy 1,03 y 0,8 s). Sin foto, se queda la caja punteada de hoy. Al apretar, `active:scale-[.98]`. **La transición:** en Tailwind 4, `scale-*` y `translate-*` mueven las propiedades `scale` y `translate`, no `transform`: una `transition-[transform]` no las anima. Usar `transition-transform` (que en Tailwind 4 cubre `transform, translate, scale, rotate`, como hoy en `gallery-editor.tsx:391`) o `transition-[scale]`, con `duration-250 ease-ui motion-reduce:transition-none` (la curva de la alumna, decisión 12); lo mismo para el `active:scale-[.98]` del botón.
 
 - [ ] **Paso 7:** `P exec tsc --noEmit -p .` · `P lint` · `P test` → sin errores (si `tests/gallery.test.ts` probaba algo de la descripción en la pantalla, ajustarlo; el servidor no cambia).
 
-- [ ] **Paso 8: comprobación visual (en fila).** Dibujo: `DIB galeria-cel galeria-pc galeria-cel,p.galeria.paso=elegida#galeria-cel-hoja galeria-pc,p.galeria.paso=elegida#galeria-pc-elegida galeria-pc,p.galeria.paso=error#galeria-pc-error galeria-pc,p.galeria.paso=listo#galeria-pc-listo`. App: `P red panel` (`galeria.png`) y 768. La pista no parte en dos renglones a 390 (D-49): si no cabe, va a todo lo ancho con menos relleno (`p5-v2.css:173`). Además, con el servidor de pruebas (como el punto 3 de «Cómo se cierra cada tarea de pantalla»; estas piden tocar una foto, así que se hacen en el navegador y se guardan en `fidelidad/5a/`; las automáticas las suma la 5.8 —captura `galeria-elegida` y la prueba de 1024—):
+- [ ] **Paso 8: comprobación visual (en fila).** Dibujo: `DIB galeria-cel galeria-pc galeria-cel,p.galeria.paso=elegida#galeria-cel-hoja galeria-pc,p.galeria.paso=elegida#galeria-pc-elegida galeria-pc,p.galeria.paso=error#galeria-pc-error galeria-pc,p.galeria.paso=listo#galeria-pc-listo galeria-pc,p.galeria.paso=acomodar#galeria-pc-acomodar`. App: `P red panel` (`galeria.png`) y 768. La pista no parte en dos renglones a 390 (D-49): si no cabe, va a todo lo ancho con menos relleno (`p5-v2.css:173`). Además, con el servidor de pruebas (como el punto 3 de «Cómo se cierra cada tarea de pantalla»; estas piden tocar una foto, así que se hacen en el navegador y se guardan en `fidelidad/5a/`; las automáticas las suma la 5.8 —captura `galeria-elegida` y la prueba de 1024—):
   - **1024 con el menú abierto y una foto elegida** (`galeria-1024-elegida`): la columna se queda con la foto y su «Elegir otra foto»; el plano va como en celular (fotos a lo ancho) y la pista a todo lo ancho. Se mira junto a `galeria-pc,p.galeria.paso=elegida` del dibujo.
   - **1024 y 1280 con la letra «más grande»** (`data-letra="mas-grande"` en `html`, o elegida en Mi cuenta), con una foto elegida: a 1024 no cabe la columna y la foto se abre en la hoja; a 1280, en la columna. En ningún ancho tocar una foto deja de abrir algo.
+  - **1280 y 1024 con el menú abierto, «Acomodar» en la columna** (`galeria-pc-acomodar`): el antetítulo dice «Acomodar la foto de», el recortador toma el lugar de la foto grande, el renglón de apoyo y los botones; «Guardar» la guarda y sale el «Listo. Acomodaste la foto de «…».» con «Publicar»; «Dejarla como estaba» regresa a la foto con el foco en «Acomodar». Nada se corta en los 404 de la columna. Se mira junto a `galeria-pc-acomodar` del dibujo.
   - **768** con una foto elegida (la columna o la hoja, según quepa) y con el error.
   - **390, hoja sobre hoja:** con la hoja de la foto abierta, «Acomodar» abre la hoja de `PhotoPicker` (`photo-picker.tsx:299`) encima. Revisar: el foco entra a la de arriba y al cerrarla vuelve a «Acomodar»; arrastrar la foto mueve el recorte y no la hoja de abajo; Escape cierra solo la de arriba; el velo no se oscurece doble.
 
@@ -5761,10 +6178,11 @@ El plano se acomoda por **su** ancho, no por el de la ventana: con la columna a 
   |---|---|---|
   | «Las fotos de tu página, acomodadas como se ven. Las del equipo se cambian en Equipo.» | No (interpretación de Claude) | La primera parte se ve; la segunda no evita perder nada |
   | «Toca una foto para cambiarla.» (bajo el plano) | No | La columna de la derecha ya dice «Toca una foto» (y en celular se descubre al tocar) |
-  | «Se recorta sola a su marco, al centro. Con «Acomodar» eliges qué parte se ve.» | No (interpretación de Claude; el usuario lo preguntó en la vuelta 3) | Se descubre con «Acomodar» |
+  | «Se recorta sola a su marco, al centro. Con «Acomodar» eliges qué parte se ve.» | No (ya decidido, lista junta, «Ya decididas») | Se descubre con «Acomodar»; si el usuario lo quiere de vuelta, se pone |
+  | La ayuda del recortador en la columna («Muévela, acércala o aléjala dentro de su marco.», la `description` de hoy) | Sí | El dibujo trae la suya (`b1-pie`); dice cómo se usa, también con el teclado |
   | «De 1,200 puntos de ancho o más. JPG, PNG o WebP.» | Sí | Evita subir una foto que se rechaza |
 
-  **Efectos:** las fotos del plano entran una tras otra (`p5-v2.css:239-244`, con `Entra` en cada renglón del plano); la elegida enciende su anillo (0,2 s); al pasar el ratón la foto se acerca; al apretar se hunde; la foto grande aparece al cambiar (`p5-v2.css:266`: aparecer, 0,25 s); la hoja sube en celular.
+  **Efectos:** las fotos del plano entran una tras otra (`p5-v2.css:239-244`, con `Entra` en cada renglón del plano); la elegida enciende su anillo (0,2 s); al pasar el ratón la foto se acerca; al apretar se hunde; la foto grande aparece al cambiar (`p5-v2.css:266`: aparecer, 0,25 s); el recortador entra en la columna al tocar «Acomodar» (la clase `rise` del 4.3); la hoja sube en celular.
 
 - [ ] **Paso 9: commit**
 
@@ -5782,6 +6200,7 @@ git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Ba
 **Files:**
 - Create: `src/lib/publish/area.ts`, `tests/publish-area.test.ts`
 - Modify: `src/components/publish/publish-review.tsx`, `src/components/publish/change-list.tsx`, `src/components/publish/history-list.tsx`, `src/components/publish/publish-states.tsx`
+- Modify (servidor, sin migración; lista junta, duda 11): `src/lib/publish/history.ts` (cuenta los cambios de cada publicación), `src/lib/publish/view-types.ts` (`PublicationRow.cambios`), `src/lib/publish/messages.ts` (`publicationCountText`), `src/app/panel/publicar/actions.ts` (`historyAction` pasa `cambios`), `tests/publish-history.test.ts`
 
 **Dibujo:** `p5-linea.js:211-224`; valores: renglón `libre-d.css:93-100` (64 alto, 14 de separación, línea fina, 16/14), el botón `p5-linea.css:126-127` (al centro, 18 arriba y 12 abajo, al menos 230 de ancho), la tarjeta al día `p5-linea.css:123-125` (36 20 de relleno, título 24, texto 15), el arco `p5-linea.css:14-17`, la liga de abajo `p5-linea.css:60`.
 
@@ -5872,14 +6291,17 @@ El regreso y su «Deshacer» son los de hoy (`publish-provider.tsx:239-264`); el
       </h2>
       <ChangeList changes={view.changes} busy={busy || view.readOnly} canRevert={!running} onAsk={setPreguntar} />
       {/* El error va solo (D-54): en lugar del renglón de apoyo. */}
+      {/* En tierra, con la pieza de la 4.6 (decisión 13). */}
       {invalid.length > 0 ? (
-        <p role="status" className="mt-3 font-medium text-err">
-          {invalidSettingsMessage(invalid)} <Link href="/panel/estudio" className="underline">Revisar Estudio</Link>
-        </p>
+        <div role="status" className="mt-3">
+          <Notice tone="err">
+            {invalidSettingsMessage(invalid)} <Link href="/panel/estudio" className="underline">Revisar Estudio</Link>
+          </Notice>
+        </div>
       ) : fallo ? (
-        <p role="alert" ref={failHeading} tabIndex={-1} className="mt-3 font-medium text-err outline-none">
-          No se pudo publicar. Tus cambios siguen guardados: vuelve a intentar.
-        </p>
+        <div role="alert" ref={failHeading} tabIndex={-1} className="mt-3 outline-none">
+          <Notice tone="err">No se pudo publicar. Tus cambios siguen guardados: vuelve a intentar.</Notice>
+        </div>
       ) : null}
       <div className="mt-[1.125rem] mb-3 flex justify-center">
         <Button className="min-w-[14.375rem]" disabled={disabled || !!running} loading={busy || !!running} onClick={() => void publish()}>
@@ -5922,16 +6344,106 @@ El regreso y su «Deshacer» son los de hoy (`publish-provider.tsx:239-264`); el
   );
 ```
 
-Se van: la nota de «Describir la foto» (`missing`), la tarjeta «Listo para salir» (`SummaryCard`), el botón pegado abajo (`useStickyHeight`, `stickyBar`), `Failed` y `Publishing` con sus pasos (`PublishSteps`): el dibujo los cambia por el botón «Publicando…» y el error en una frase. `failHeading` toma el foco una vez por falla con el `claimFailure` de hoy. `steps.ts` y su prueba se quedan (sin uso en pantalla; se limpian en el paso 6 de la base, «unir piezas»).
+Se van: la nota de «Describir la foto» (`missing`), la tarjeta «Listo para salir» (`SummaryCard`), el botón pegado abajo (`useStickyHeight`, `stickyBar`), `Failed` y `Publishing` con sus pasos (`PublishSteps`): el dibujo los cambia por el botón «Publicando…» y el error en una frase. `failHeading` toma el foco una vez por falla con el `claimFailure` de hoy (su `useRef` pasa a `HTMLDivElement`; importar `Notice` de `@/components/kit/notice`). `steps.ts` y su prueba se quedan (sin uso en pantalla; se limpian en el paso 6 de la base, «unir piezas»).
+
+- [ ] **Paso 7b: cuántos cambios llevó cada publicación (servidor, sin migración).** El dibujo pone «Publicación 6 · 25 de noviembre · 4 cambios» (`p5-linea.js:211-216`; lista junta, duda 11). Ese número no se guarda (`publication` tiene `snapshot`, `status`, `requestedBy` y fechas; `src/db/schema/publish.ts`), pero cada publicación guarda la copia completa de lo que salió: se cuenta **al leer**, comparando su copia con la de la publicación **lista** anterior con el mismo `diffSite` que arma «cambios por publicar». Sin columna ni tabla nueva. Una que falló cuenta lo que intentó publicar y no mueve la base (la siguiente se compara con la última lista). El arranque no lleva número. Cuenta también lo que cambió Soporte (la bitácora, `service.ts:132-138`, no lo cuenta a quien no es Soporte): es lo que de verdad salió; se dice en la revisión de la tarea.
+
+  1. La prueba que falla, en `tests/publish-history.test.ts` (arriba, `import { diffSite } from '@/lib/publish/diff';`, `import { contarCambios } from '@/lib/publish/history';` y las fábricas `foto`, `persona` y `base()` copiadas de `tests/publish-diff.test.ts:6-24`):
+
+```ts
+describe('contarCambios', () => {
+  it('cada publicación contra la lista anterior; la que falló no mueve la base; el arranque sin número', () => {
+    const a = base();
+    const b = structuredClone(a);
+    b.equipo[0].bio = 'Otra presentación';
+    const c = structuredClone(b);
+    c.equipo[1].bio = 'Otra más';
+    c.equipo[2].bio = 'Y otra';
+    const n = contarCambios(
+      [
+        { numero: 4, status: 'lista', snapshot: c, startup: false },
+        { numero: 3, status: 'fallo', snapshot: c, startup: false },
+        { numero: 2, status: 'lista', snapshot: b, startup: false },
+        { numero: 1, status: 'lista', snapshot: a, startup: true },
+      ],
+      null,
+    );
+    expect(diffSite(a, b).length).toBeGreaterThan(0);
+    expect(n.get(1)).toBeNull();
+    expect(n.get(2)).toBe(diffSite(a, b).length);
+    expect(n.get(3)).toBe(diffSite(b, c).length);
+    expect(n.get(4)).toBe(diffSite(b, c).length);
+  });
+  it('la más vieja de la lista se compara con la lista de antes (base); sin copia que comparar, sin número', () => {
+    const a = base();
+    const b = structuredClone(a);
+    b.equipo[0].bio = 'Otra presentación';
+    expect(contarCambios([{ numero: 9, status: 'lista', snapshot: b, startup: false }], a).get(9)).toBe(diffSite(a, b).length);
+    expect(contarCambios([{ numero: 7, status: 'lista', snapshot: {}, startup: false }], a).get(7)).toBeNull();
+    expect(contarCambios([{ numero: 8, status: 'lista', snapshot: b, startup: false }], null).get(8)).toBeNull();
+  });
+});
+```
+
+  2. `P test tests/publish-history.test.ts` → FAIL (`contarCambios` no existe).
+  3. En `src/lib/publish/history.ts` (suma `and`, `lt` al `import` de `drizzle-orm`, `import { diffSite } from './diff';` e `import type { SiteSnapshot } from './site';`):
+
+```ts
+/** ¿Se puede comparar? Las copias de las pruebas viejas (`{}`) no traen equipo ni galería y `diffSite` se rompería. */
+const esCopia = (s: unknown): s is SiteSnapshot => !!s && Array.isArray((s as SiteSnapshot).equipo) && Array.isArray((s as SiteSnapshot).galeria);
+
+/**
+ * «· N cambios» de cada publicación (dibujo, p5-linea.js:211-216), contado al leer y sin columna nueva: su copia contra la
+ * de la publicación lista anterior. `filas`, de la más nueva a la más vieja; `base`, la copia lista de antes de la más vieja.
+ * El arranque, o sin copia que comparar, da null (la pantalla no pone número).
+ */
+export function contarCambios(filas: { numero: number; status: string; snapshot: unknown; startup: boolean }[], base: unknown): Map<number, number | null> {
+  const out = new Map<number, number | null>();
+  let antes = base;
+  for (const f of [...filas].reverse()) {
+    out.set(f.numero, f.startup || !esCopia(antes) || !esCopia(f.snapshot) ? null : diffSite(antes, f.snapshot).length);
+    if (f.status === 'lista') antes = f.snapshot;
+  }
+  return out;
+}
+```
+
+  y `listPublications` suma `snapshot: publication.snapshot` a su `select`, busca la base (una consulta más) y devuelve `cambios` sin la copia:
+
+```ts
+  const filas = rows.map(({ requestedBy, ...r }) => ({ ...r, byName: r.byName ?? null, startup: requestedBy === null }));
+  const vieja = filas.at(-1)?.numero;
+  const [antes] =
+    vieja === undefined
+      ? []
+      : await db.select({ snapshot: publication.snapshot }).from(publication).where(and(eq(publication.status, 'lista'), lt(publication.numero, vieja))).orderBy(desc(publication.numero)).limit(1);
+  const cambios = contarCambios(filas, antes?.snapshot ?? null);
+  return filas.map(({ snapshot: _copia, ...r }) => ({ ...r, cambios: cambios.get(r.numero) ?? null }));
+```
+
+  (Son 8 copias como máximo, `HISTORY_SIZE`, y solo se leen al abrir Publicar.) En `view-types.ts`, `PublicationRow` suma `cambios: number | null`; en `actions.ts`, `historyAction` pasa `cambios: r.cambios`. En `src/lib/publish/messages.ts`, junto a `publicationByText`:
+
+```ts
+/** El final del renglón de una publicación: «4 cambios» (dibujo); el arranque y la que está saliendo lo dicen con palabras. */
+export function publicationCountText(r: { startup: boolean; status: string; cambios: number | null }): string | null {
+  if (r.startup) return 'Publicación de arranque';
+  if (r.status === 'publicando') return 'Publicando…';
+  if (r.cambios === null) return null;
+  return r.cambios === 1 ? '1 cambio' : `${r.cambios} cambios`;
+}
+```
+
+  y su caso en `tests/publish-history.test.ts` (`'4 cambios'`, `'1 cambio'`, arranque, publicando y `null`).
+  4. `P test tests/publish-history.test.ts` → PASS (las pruebas de hoy siguen: no miran `cambios`).
 
 - [ ] **Paso 8: al día y recién publicado.** En `publish-states.tsx`:
   - `UpToDate`: tarjeta `rise flex flex-col items-center gap-1.5 rounded-card bg-surface px-5 py-9 text-center shadow-card` con `<Arco enTarjeta icon={<Check />} />`, `<h2 ref={ref} tabIndex={-1} className="text-2xl leading-tight outline-none">Tu página está al día</h2>`, si hay `view.lastDone` `<p className="mb-2.5 text-[0.9375rem] text-muted-ink">Última publicación: {view.lastDone.when}.</p>` y «Ver mi página» como botón secundario con `Globe` (enlace a `SITE_URL`, se abre en otra pestaña). Sin el texto «No hay cambios por publicar…» (D-54) y sin `HistoryList` adentro (ya va a la derecha).
   - `Done`: la misma tarjeta con «Ya va en camino» y «Tarda un par de minutos en verse en lumapilates.mx.»; el título toma el foco al llegar (como hoy); se queda el botón de `onBack` que ya tenía (lo usa el panel lateral).
-  - `history-list.tsx`: tarjeta `rounded-card bg-surface p-5 shadow-card`, título «Lo que se ha publicado» con letra de antetítulo, y cada publicación un renglón como los de los cambios: ícono en círculo por cómo terminó (`Check` lista, `CircleAlert` falló, `Loader2` girando publicando; su texto en `sr-only`), `<b>Publicación {r.numero}</b>` y `<em>{capital(r.when)} · {publicationByText(r)}</em>` (el dibujo dice cuántos cambios; ese número no viene en la fila: duda 8). Quitar `mx-auto max-w-[640px]`.
+  - `history-list.tsx`: tarjeta `rounded-card bg-surface p-5 shadow-card`, título «Lo que se ha publicado» con letra de antetítulo, y cada publicación un renglón como los de los cambios: ícono en círculo por cómo terminó (`Check` lista, `CircleAlert` falló, `Loader2` girando publicando; los tres en tierra, `text-em`, sin verde ni café ni rojo: decisión 13; su texto en `sr-only`), `<b>Publicación {r.numero}</b>` y `<em>{[capital(r.when), publicationCountText(r)].filter(Boolean).join(' · ')}</em>` («Hoy, 8:55 AM · 3 cambios», como el dibujo; el número lo da el paso 7b). Quitar `mx-auto max-w-[640px]` y el `import` de `publicationByText` si queda sin uso en el archivo (la función se queda: la usa su prueba).
 
 - [ ] **Paso 9:** `P exec tsc --noEmit -p .` · `P lint` · `P test` → sin errores (si `tests/publish-*.test.ts` importaba algo que se fue de la pantalla, ajustarlo; la lógica de `follow.ts` y del proveedor no cambia).
 
-- [ ] **Paso 10: comprobación visual (en fila).** Dibujo: `DIB publicar-cel publicar-pc publicar-cel,p.publicar.paso=regresar#publicar-cel-regresar publicar-pc,p.publicar.paso=publicando#publicar-pc-publicando publicar-pc,p.publicar.paso=error#publicar-pc-error publicar-pc,p.publicar.paso=listo#publicar-pc-listo publicar-pc,p.publicar.paso=aldia#publicar-pc-aldia`. App: `P red panel` (`publicar.png`) y 768; abrir también el panel lateral desde el Inicio en computadora (si 3.5 lo dejó) y ver que en 480 va en una columna.
+- [ ] **Paso 10: comprobación visual (en fila).** Dibujo: `DIB publicar-cel publicar-pc publicar-cel,p.publicar.paso=regresar#publicar-cel-regresar publicar-pc,p.publicar.paso=publicando#publicar-pc-publicando publicar-pc,p.publicar.paso=error#publicar-pc-error publicar-pc,p.publicar.paso=listo#publicar-pc-listo publicar-pc,p.publicar.paso=aldia#publicar-pc-aldia`. App: `P red panel` (`publicar.png`) y 768; abrir también el panel lateral de revisar desde el Inicio en computadora (lo monta la 3.5 con `PublishReview`) y ver que en 480 va en una columna.
 
   **Conteo D-54:**
 
@@ -5949,8 +6461,8 @@ Se van: la nota de «Describir la foto» (`missing`), la tarjeta «Listo para sa
 - [ ] **Paso 11: commit**
 
 ```bash
-git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base add src/lib/publish/area.ts tests/publish-area.test.ts src/components/publish
-git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Base compartida 5.7: Publicar con la lista de cambios, Regresar que pregunta y lo publicado a la derecha"
+git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base add src/lib/publish/area.ts tests/publish-area.test.ts src/components/publish src/lib/publish/history.ts src/lib/publish/view-types.ts src/lib/publish/messages.ts src/app/panel/publicar/actions.ts tests/publish-history.test.ts
+git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Base compartida 5.7: Publicar con la lista de cambios, Regresar que pregunta y lo publicado a la derecha con cuántos cambios llevó cada una"
 ```
 
 ---
@@ -5977,14 +6489,15 @@ Expected: fallan las de Estudio, Equipo (flechas en computadora), la ficha (barr
 | `getByRole('complementary', { name: 'Vista previa' })` con `+52 998 000 3333` | el pie no enseña el número: comprobar el valor en la tarjeta «Contacto» (renglón WhatsApp) |
 | «Enlace para reservar» | ya no está en la pantalla: la prueba que lo cambiaba se quita |
 | Equipo en computadora: `button 'Subir a …'` / `'Bajar a …'` | asa con el teclado: `getByRole('button', { name: 'Mover a Ximena' }).focus()`, `Space`, `ArrowDown`, `Space` |
-| ficha: barra «Guardar cambios» / «Descartar» / «Deshacer» | botón «Guardar» en la pantalla; la prueba de «Descartar y Deshacer» de la ficha se quita |
-| ficha: «Quitar del equipo» + «Deshacer» | «Quitar del equipo» → hoja «¿Quitar a … del equipo?» → «Sí, quitar del equipo» → en `/panel/equipo` sin esa persona y el «Listo» |
+| ficha: barra «Guardar cambios» / «Descartar» / «Deshacer» | botón «Guardar» al final de la pantalla (`BotonGuardar`); la prueba de «Descartar y Deshacer» de la ficha se quita |
+| ficha: «Quitar del equipo» + «Deshacer» | «Quitar del equipo» → hoja «¿Quitar a … del equipo?» → «Sí, quitar del equipo» → en `/panel/equipo` sin esa persona y el «Listo» con «Publicar» |
 | ficha en celular: «Ver su tarjeta» y su hoja (`contenido.spec.ts:302-305`) | se quita: el dibujo de celular no trae vista previa (5.5, paso 9) |
 | `getByLabel('Bio', { exact: true })` (`contenido.spec.ts:311`, `:331`, `:660`, `:889`) | `getByLabel('Presentación', { exact: true })` |
 | `getByText('Oculta de tu página.')` (`:342`, `:350`) | se quita: lo dice el interruptor (D-54); comprobar que el interruptor de mostrarla en la página quedó apagado (`not.toBeChecked()`, con el nombre que le dé la 5.5) |
 | `toHaveAccessibleDescription('Guarda o descarta tus cambios para quitarla del equipo.')` (`:427`) | `toHaveAccessibleDescription('Guarda tus cambios antes de quitar del equipo.')` |
 | ordenar en celular: `button 'Mover a Ximena'` visible (`:465`) | en celular ya no hay asa (5.4, como el dibujo): con «Cambiar el orden», las flechas `button 'Subir a …'` / `'Bajar a …'`; el asa solo en computadora |
 | «Acomodar la foto» (`:472+`) en el proyecto `telefono` | antes de «Acomodar», tocar la foto para abrir su hoja (`getByRole('dialog', { name: … })`) y buscar «Acomodar …» dentro; la de `PhotoPicker` abre encima |
+| «Acomodar la foto» de Galería en `computadora` (`dialog 'Acomodar la foto'`) | en la columna, sin hoja (5.6, paso 1b): `getByRole('complementary', { name: 'La foto elegida' }).getByRole('group', { name: 'Acomodar la foto: …' })`, «Guardar» → «Listo. Acomodaste la foto de «…».»; «Dejarla como estaba» regresa a la foto. La ficha sigue con la hoja |
 | `publicar-coach.spec.ts`: importa `ensureGalleryDescribed` (`:6`); `region 'Contacto'` + «Guardar cambios» + `SAVED_FOR_PUBLISH` (`:19-22`); `heading 'Publicando tu página…'` (`:27`, `:41`); `heading PUBLISH_DONE` (`:45`) | sin `ensureGalleryDescribed`; «Cambiar contacto» → hoja → «Guardar» → `Listo. ${SALE_AL_PUBLICAR}`; botón «Publicando…»; `heading 'Ya va en camino'` |
 | `acomodar-ciclo.spec.ts`: la barra de la ficha (`:32-33`, «Guardar cambios» y `SAVED_FOR_PUBLISH`) y el quitar sin pregunta (`:45-46`) | el botón «Guardar» de la pantalla y `Listo. ${SALE_AL_PUBLICAR}`; «Quitar del equipo» → «Sí, quitar del equipo» |
 | `arrastre.spec.ts` y la captura de la hoja a 390 de la 4.11 (`capturas-panel.spec.ts`): `button 'Ver cómo se ve'` de Estudio | `button 'Cambiar contacto'` → `dialog 'Contacto'` (la hoja que se arrastra y se fotografía es la de la tarjeta) |
@@ -6035,13 +6548,17 @@ Pruebas nuevas, una por cosa nueva:
 - Estudio: si guardar falla por un dato, el foco queda en ese campo de la hoja.
 - Galería (solo computadora; cambia datos comunes): elegir una foto guarda al momento y el «Listo» lleva a Publicar con «Publicar».
 - Galería a 1024 con el menú abierto (`page.setViewportSize({ width: 1024, height: 900 })`): tocar una foto la abre en la columna (`complementary 'La foto elegida'` con «Elegir otra foto»); con `data-letra="mas-grande"` en `html`, la misma foto se abre en la hoja (`dialog`). En ningún caso tocar una foto deja de abrir algo.
-- La ficha: «Invitar al panel» abre «Agregar persona» con su ficha elegida (`getByLabel(/ficha/i)` tiene su nombre).
+- La ficha: «Invitar al panel» abre «Agregar persona» con su ficha elegida (`getByLabel(/ficha/i)` tiene su nombre) y su nombre ya escrito (`getByLabel('Nombre')` lo tiene); salir de ahí sin tocar nada no pregunta.
+- La ficha: al llegar, el botón dice «Cambia algo primero» y está apagado; al cambiar la presentación dice «Guardar»; con un cambio sin guardar, tocar «Equipo» en las migas pregunta «¿Salir sin guardar?» (de la 4.8); a 390, la ✕ abre esa misma hoja (`getByRole('alertdialog' o 'dialog', { name: '¿Salir sin guardar?' })`, como la monte `ConfirmDialog`) y el navegador no saca su cuadro (`page.on('dialog')` no se llama).
+- La ficha: «Quitar del equipo» → «No» no quita (la persona sigue en Equipo).
+- Galería (solo computadora): «Acomodar» se pinta en la columna (fila de arriba) y «Dejarla como estaba» deja la foto como estaba, con el foco en «Acomodar».
+- Publicar: después de publicar, el renglón nuevo de «Lo que se ha publicado» termina en «· N cambios» (`/· \d+ cambios?$/`).
 - Agregar al equipo (hoja de computadora y pantalla de celular): sale el «Listo. Agregaste a … Sale en tu página cuando publiques.» con «Publicar».
 - Publicar: «No, dejarlo» no regresa nada.
 
 - [ ] **Paso 3: el mensaje viejo.** `grep -rn "SAVED_FOR_PUBLISH" src tests`. Si solo queda en `save-bar-context.tsx` (por omisión de la barra), se queda; si ya no lo usa nadie, se borra de `src/lib/messages.ts`.
 
-- [ ] **Paso 4: capturas nuevas.** En `capturas-panel.spec.ts`, en el recorrido de la dueña, sumar los estados nuevos (una función `abrir` cada uno): `estudio-hoja` (tocar «Cambiar contacto»), `galeria-elegida` (tocar la primera foto), `publicar-regresar` (si hay cambios, tocar el primer «Regresar»; si no, se salta), `equipo-ficha-quitar` (en la ficha, «Quitar del equipo»; cerrar con «No, dejar así» después de la foto). `galeria-elegida` sale a los cuatro anchos: a 1024 es la de la columna con el menú abierto (el caso que antes no abría nada).
+- [ ] **Paso 4: capturas nuevas.** En `capturas-panel.spec.ts`, en el recorrido de la dueña, sumar los estados nuevos (una función `abrir` cada uno): `estudio-hoja` (tocar «Cambiar contacto»), `galeria-elegida` (tocar la primera foto), `galeria-acomodar` (solo 1024 y 1280 y 1440, donde hay columna: tocar la primera foto y «Acomodar»), `publicar-regresar` (si hay cambios, tocar el primer «Regresar»; si no, se salta), `equipo-ficha-quitar` (en la ficha, «Quitar del equipo»; cerrar con «No» después de la foto). `galeria-elegida` sale a los cuatro anchos: a 1024 es la de la columna con el menú abierto (el caso que antes no abría nada).
 
 - [ ] **Paso 5: correr todo.**
 
@@ -6062,7 +6579,6 @@ git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Ba
 #### Diferencias con el dibujo que quedan anotadas (no son dudas)
 
 - **Estudio:** sin «Ir al horario de siempre» (`p5-linea.js:119`): la pantalla no existe todavía (2b); se pone cuando exista, desde el registro de Ajustes. Sin la marca «Por publicar» en el dato que cambió (`por5`, solo en el estado `listo` del dibujo): el «Listo» y el número del renglón Publicar en Ajustes ya lo dicen.
-- **Galería:** «Acomodar» abre la hoja de hoy (cuadro al centro en computadora) en vez de pintarse en la columna derecha (`p5-v2.js:183-186`; duda 9).
 - **Equipo:** «Agregar al equipo» en computadora sigue abriendo la hoja de hoy (como está construida); en celular, su pantalla.
 - **Permisos:** el filtro, «Agregar persona» al lado, los puestos y la cuenta de una persona nueva son del plan de Ajustes. El buscador que dice «Usuarios» es de la 5b. Los textos «pídele a gerencia que la ligue desde Usuarios» de `mi-perfil/page.tsx:20` e `inicio/mi-perfil.tsx:67` son de la 5b (Mi perfil): avisarle.
 - **Galería, a 1024 con la letra «grande» o «más grande»:** la columna no cabe y la foto se abre en la hoja (el dibujo solo enseña la letra normal, donde la columna se queda).
@@ -6090,7 +6606,7 @@ git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Ba
 #### Antes de empezar
 
 - Esta mitad empieza con los pasos 3 y 4 unidos en `reservas-base`. **Al juntar** las dos mitades del paso 5 quedaron en una sola lista de tandas (la del plan): la primera mitad es 5.1 a 5.8 (no hay 5.9: hueco de numeración). Lo que comparten: `tests/e2e/capturas-panel.spec.ts` (5.10 y 5.8: la 5.10 va en la tanda A y la 5.8 al final), `contenido`, `publicar` y `usuarios.spec.ts` (5.8 y 5.22: la 5.22 va después de la 5.8), `src/components/photo-picker.tsx` (5.6 y 5.18: la 5.18 después) y las piezas `ConLado` y `Entra` de la 5.1 (5.20 depende de la 5.1).
-- **Las dudas del final se contestan antes de las tareas que las nombran** (5.15, 5.16, 5.18, 5.20, 5.21). Cada tarea está escrita con la recomendación; si el usuario elige otra cosa, se ajusta esa tarea antes de mandarla.
+- **Las dudas ya están contestadas** (lista junta, 2026-12-08, sesión 2) y aplicadas en cada tarea: 1 (la campanita se mece 0,7 s), 5 («Ctrl K» en `--hueso`), 6 (guardar con `BotonGuardar` al final; la 5.17 borra la barra), 16 y 17 (Avisos sin filtro ni títulos de día, cada uno con su tiempo), 18 a 25 (Mi perfil, Cuenta con la contraseña en tres campos, «Ver como» que termina solo, «Tu página» primero en el buscador) y las técnicas 1, 2, 3 y 8 (una sola curva, `CURVA_UI`).
 - Comandos: `PNPM` quiere decir `npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm --dir C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base`. Rutas absolutas, **sin `cd`**. Navegador, red y Postgres siempre en fila (`E2E_PORT=3109`, Docker Desktop encendido para la red).
 - Commits en español, **sin coautor y sin nombrar al asistente** en el mensaje.
 
@@ -6143,10 +6659,10 @@ Las pruebas de navegador que rompen por la tarea se anotan y se arreglan todas j
 | **5.14** | «Sin acceso»: una sola página con el arco y el candado | paso 4 (`EmptyState` y `Arco` de la 4.6) | `src/components/kit/empty-state.tsx` (dos props), `src/components/shell/no-access.tsx`, `tests/sin-acceso.test.tsx` |
 | **5.15** | «Más» del celular | 5.11, 3.6 | `src/components/shell/more-sheet.tsx`, `tests/mas.test.tsx` |
 | **5.16** | Avisos, la pantalla (celular y entrada directa en computadora) | 5.11, 5.14 | `src/lib/panel/avisos-fila.ts`, `tests/avisos-fila.test.ts`, `src/app/panel/avisos/avisos-lista.tsx`, `src/app/panel/avisos/page.tsx`, `src/app/panel/avisos/mark-all-read-button.tsx`, borrar `src/app/panel/avisos/filter-chips.tsx` |
-| **5.17** | «Ver como»: tarjeta que flota abajo | 5.11, 5.13 (mismo `shell.tsx`) | `src/components/shell/ver-como-tarjeta.tsx`, `src/components/shell/shell.tsx` |
-| **5.18** | Cuenta: «Tus datos» y «El panel» | 5.11, 5.12; 5.6 (las dos tocan `photo-picker.tsx`) | `src/app/panel/cuenta/{page,account-photo,name-form,password-form,text-size-picker,request-email-toggle,sessions-card}.tsx`, `src/components/photo-picker.tsx`, `src/components/kit/confirm-dialog.tsx` (`cancelLabel`) |
+| **5.17** | «Ver como»: tarjeta que flota abajo; **borra la barra de guardar** | 5.11, 5.13 (mismo `shell.tsx`), 5.20 (la última que deja `useSaveBar`; antes 5.3, 5.5 y 5.6) | `src/components/shell/ver-como-tarjeta.tsx`, `src/components/shell/shell.tsx`, `src/components/shell/phone-bottom.tsx`, `src/components/shell/use-regresar.ts` (sale la rama de la barra; la pregunta ya es `pedirSalir` de la 4.8), `src/lib/hooks/use-unsaved-guard.ts` (comentario), borra `src/components/kit/save-bar.tsx` y `src/components/shell/save-bar-context.tsx`; `src/app/globals.css` y `src/components/ui/sonner.tsx` solo si aún nombran `--savebar-h` |
+| **5.18** | Cuenta: «Tus datos» y «El panel» | 5.11, 5.12; 5.6 (las dos tocan `photo-picker.tsx`); 4.8 (`BotonGuardar`, `PreguntaAlSalir`) | `src/app/panel/cuenta/{page,account-photo,name-form,password-form,text-size-picker,request-email-toggle,sessions-card}.tsx`, `src/components/photo-picker.tsx`, `src/components/kit/confirm-dialog.tsx` (`cancelLabel`), `src/lib/password-rules.ts` y `tests/password-rules.test.ts` (los tres campos de la contraseña) |
 | **5.19** | Avisos se despliega bajo la campana (computadora) | 5.13, 5.14, 5.16 | `src/app/panel/avisos/actions.ts`, `src/components/shell/avisos-desplegable.tsx`, `src/components/shell/notification-bell.tsx`, `src/components/shell/top-bars.tsx` |
-| **5.20** | Mi perfil de la coach (y «Mi perfil es de las coaches») | 5.1 (`ConLado`), 5.11, 5.14 | `src/app/panel/mi-perfil/{page,my-profile,adjust-notice,card-preview}.tsx`, `src/components/kit/proposal-steps.tsx` |
+| **5.20** | Mi perfil de la coach (y «Mi perfil es de las coaches») | 5.1 (`ConLado`), 5.11, 5.14, 4.8 (`BotonGuardar`, `PreguntaAlSalir`) | `src/app/panel/mi-perfil/{page,my-profile,adjust-notice,card-preview}.tsx`, `src/components/kit/proposal-steps.tsx` |
 | **5.21** | El buscador: destinos que siguen al menú | 3.2, 3.3, 3.5 | `src/lib/panel/buscador-destinos.ts`, `tests/buscador-destinos.test.ts`, `src/components/shell/command-palette.tsx`, `src/components/shell/nav-items.ts` y `tests/nav.test.ts` (salen `searchSections` y `searchesPeople`), `src/app/panel/buscar/actions.ts` (comentario) |
 | **5.22** | Pruebas de navegador y red de esta mitad | todas, y la 5.8 (tocan `contenido`, `publicar` y `usuarios.spec.ts`: van en fila) | `tests/e2e/{avisos,cuenta,foto-cuenta,contenido,publicar,usuarios,inicio,accesibilidad}.spec.ts` (de `accesibilidad`, solo el `?ver=sin-leer`), `tests/e2e/solicitudes.flujo.ts` |
 
@@ -6158,11 +6674,12 @@ Al juntar, las tandas del paso 5 son una sola lista para las dos mitades (manda 
 
 - **Tanda A:** 5.1 (5a), 5.10, 5.11.
 - **Tandas B y C:** las de la 5a (5.2, 5.3, 5.6 · 5.4, 5.5, 5.7).
+- **Tanda C2:** 5.8 (5a) sola, en fila (navegador), **antes de unir nada de la D**: cierra en verde lo que rompen 5.1 a 5.7.
 - **Tanda D:** 5.12, 5.14, 5.21.
 - **Tanda E:** 5.13 (`shell.tsx`, `notification-bell.tsx`), 5.16, 5.20.
-- **Tanda F:** 5.15, 5.17 (`shell.tsx`, después de 5.13), 5.18 (`photo-picker.tsx`, después de 5.6).
+- **Tanda F:** 5.15, 5.17 (`shell.tsx`, después de 5.13; borra la barra de guardar, después de 5.20), 5.18 (`photo-picker.tsx`, después de 5.6).
 - **Tanda G:** 5.19 (`notification-bell.tsx`, después de 5.13; usa lo de 5.16).
-- **Tanda H:** 5.8 (5a) y después 5.22 (navegador y red, en fila).
+- **Tanda H:** 5.22 (navegador y red, en fila): arregla lo que rompen D a G (la 5.8 ya cerró lo de A a C).
 
 Después: comparación de Fable (medium) de las ocho pantallas contra el dibujo y sus arreglos; marcar en la ruta lo que toque; pedir el OK para la base nueva de la red del panel.
 
@@ -6515,7 +7032,7 @@ git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Pa
 
 Hay dos campanas montadas (computadora y celular; una escondida con CSS). Si cada una decidiera sola, la primera dejaría la marca y la otra no se movería. Por eso decide **el armazón** (dueño del número) y avisa a las dos con un evento de la ventana; cada campana se mece si se ve.
 
-Valores: `.c-ib` 44, blanca, sombra de tarjeta, al pasar el ratón en computadora el ícono en tierra (`libre-c.css:26-27`); número `.c-camp b` 18 de alto y mínimo, `0 4`, radio 9, tierra, blanco, 12, arriba a la derecha a −2 (`libre-c.css:28`); ícono 22, trazo 1.8 (`libre-linea.css:29`); se mece `d-camp` (0 → 14° → −10° → 6° → 0, `.7s`, desde `50% 10%`, `libre-d.css:547`), al entrar con `.7s` de espera (`p5-v2.css:327`), al llegar sin espera (`:328`); el número `b5y-num` 1 → 1.35 → 1, `.25s` con `.12s` de espera (`p5-v2.css:325, 329`); al apretar, `.94` (`p5-v2.css:277`).
+Valores: `.c-ib` 44, blanca, sombra de tarjeta, al pasar el ratón en computadora el ícono en tierra (`libre-c.css:26-27`). **Tiempos del dibujo** (lista junta, duda 1: la campanita se mece 0,7 s, la excepción para lo que llega entero ya escrita en `DESIGN_RULES.md` §6; lo que responde a un toque sigue en un cuarto de segundo o menos) y **la curva de la alumna** (técnica 8: `CURVA_UI` de `src/lib/curva.ts`, no la `--cv` del dibujo). Número `.c-camp b` 18 de alto y mínimo, `0 4`, radio 9, tierra, blanco, 12, arriba a la derecha a −2 (`libre-c.css:28`); ícono 22, trazo 1.8 (`libre-linea.css:29`); se mece `d-camp` (0 → 14° → −10° → 6° → 0, `.7s`, desde `50% 10%`, `libre-d.css:547`), al entrar con `.7s` de espera (`p5-v2.css:327`), al llegar sin espera (`:328`); el número `b5y-num` 1 → 1.35 → 1, `.25s` con `.12s` de espera (`p5-v2.css:325, 329`); al apretar, `.94` (`p5-v2.css:277`).
 
 - [ ] **Step 1: El gancho del armazón**
 
@@ -6565,11 +7082,9 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import { prefersReducedMotion } from '@/lib/breakpoints';
+import { CURVA_UI } from '@/lib/curva';
 import type { Mecida } from '@/lib/panel/campanita';
 import { EVENTO_CAMPANA } from './use-campanita';
-
-/** La curva única (`--e-ui`, la `--cv` del dibujo). */
-const CURVA = [0.22, 1, 0.36, 1] as const;
 
 /** `.c-ib.c-camp` (libre-c.css:26-28): 44, blanca con la sombra de tarjeta; al apretar se hunde. */
 export const CAMPANA =
@@ -6601,8 +7116,9 @@ export function useCampanaQueSeMece(count: number) {
       const el = icono.current;
       // Sin número no se mueve; escondida (la campana del otro tamaño) tampoco.
       if (!el || !numero.current || prefersReducedMotion() || el.getClientRects().length === 0) return;
-      animate(el, { rotate: [0, 14, -10, 6, 0] }, { duration: 0.7, delay: tipo === 'entra' ? 0.7 : 0, ease: CURVA });
-      if (tipo === 'llega') animate(numero.current, { scale: [1, 1.35, 1] }, { duration: 0.25, delay: 0.12, ease: CURVA });
+      // 0,7 s, como el dibujo: la campanita es de lo que llega entero, la excepción de DESIGN_RULES §6 (lista junta, duda 1).
+      animate(el, { rotate: [0, 14, -10, 6, 0] }, { duration: 0.7, delay: tipo === 'entra' ? 0.7 : 0, ease: CURVA_UI });
+      if (tipo === 'llega') animate(numero.current, { scale: [1, 1.35, 1] }, { duration: 0.25, delay: 0.12, ease: CURVA_UI });
     };
     window.addEventListener(EVENTO_CAMPANA, alMecer);
     return () => window.removeEventListener(EVENTO_CAMPANA, alMecer);
@@ -6791,7 +7307,7 @@ git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Pa
 
 Dibujo `mas-cel` (`fuente\p5-v2.js:16-22`): hoja que sube, «Más» con su ✕, tu cuenta arriba (foto 48, nombre, «Gerencia · Tu cuenta», flecha) y una tarjeta con lo que no cabe en la barra, «Ver mi página» (con `lumapilates.mx` y la flecha de afuera) y «Cerrar sesión». Valores: `.b5v-mas` gap 12, 22 abajo; título 28 (`p5-v2.css:8-10`); `.b5v-mas-yo` 64 de alto, `4 8 4 4`, radio 18, foto 48 (`:11-13`); flecha de afuera girada −45° (`:14`); la tarjeta `.d-tj.b3-tj` `8 20` (`p3-linea.css:41`) con renglones `.b3-r` (5.11). La hoja y su ✕ son de la pieza `Sheet` del kit; si la hoja del kit no pone el título a 28 (`1.75rem`), se anota para la tarea del kit, no se cambia aquí.
 
-**Hoy nadie ve «Más»:** con Clases y Alumnas sin pantalla (`existe: false`), Gerencia y la coach tienen tres partes y les caben en la barra (`barraDe`, 3.2). La pieza se prueba con Vitest y su CV queda para cuando la 2b prenda Clases (duda 12).
+**Hoy nadie ve «Más»:** con Clases y Alumnas sin pantalla (`existe: false`), Gerencia y la coach tienen tres partes y les caben en la barra (`barraDe`, 3.2). La pieza se prueba con Vitest, se compara a mano con el dibujo y su CV con la red queda para cuando la 2b prenda Clases (técnica 1 de la lista junta, aprobada; anotado en la ruta).
 
 - [ ] **Step 1: La prueba que falla**
 
@@ -6946,7 +7462,7 @@ export function MoreSheet({
 }
 ```
 
-La pista de Ajustes en «Más» («Tu página, las clases y los permisos» en el dibujo) no se pone: duda 11.
+La pista de Ajustes en «Más» («Tu página, las clases y los permisos» en el dibujo) no se pone: ya decidido en la lista junta (sin descripciones en «Más», D-54 y `DESIGN_RULES.md` §6).
 
 - [ ] **Step 4: Correr la prueba y ver que pasa**
 
@@ -6980,16 +7496,16 @@ git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Pa
 
 Dibujo `avisos` en celular (`fuente\p5-linea.js:247-266`): pantalla hija («LÜMA» y ✕, los pone 3.6 porque `/panel/avisos` no es del menú), «Para ti» / «Avisos», «Marcar todos como leídos» a la derecha, una tarjeta con los avisos: círculo o foto, el aviso (600 si no se ha leído), cuándo, y el punto tierra de sin leer. Vacío: arco con campana, «Todo en calma», «Cuando haya algo para ti, te avisamos aquí y en la campana.». En computadora, si se llega por la dirección (un aviso, una liga), la misma pantalla con la tarjeta de 680 (`f === 'pagina'`, `p5-linea.js:264`; `.b5-avp`, `p5-linea.css:141`); lo normal en computadora es el desplegable (5.19). Valores: `.d-pe` 64 de alto, `10 0`, gap 14, título 16/500, cuándo 14 `--t2`, línea entre dos (`libre-d.css:95-99`); no leído 600 (`p5-linea.css:137`); punto 9, tierra (`:138`); «Marcar todos» a la derecha, `-8 0` (`:139`); la tarjeta `8` arriba y abajo (`:140`); al apretar, `.99` (`p5-v2.css:278`).
 
-Con las dudas 1 y 2 en su recomendación: sin el filtro «Todos / Sin leer» y sin el botón de cada aviso (el renglón entero lo abre); los avisos siguen agrupados por día, con la hora.
+Decidido (lista junta, dudas 16 y 17): sin el filtro «Todos / Sin leer» y sin el botón de cada aviso (el renglón entero lo abre; el punto tierra dice cuáles faltan por leer; queda «Marcar todos como leídos»). **Sin títulos de día**, como el dibujo: cada aviso lleva su tiempo (`cuandoAviso`): del día, «Hace N min» / «Hace N h» (nunca menos de «Hace 1 min»); del día anterior, «Ayer»; más viejos, la fecha corta («Lun 7 dic»; de otro año, «Dom 7 dic 2025»). «Ayer» se cuenta por **día de Cancún** (`studioDate`), no por 24 h: un aviso de las 23:50 visto a las 00:10 dice «Ayer», y uno de hace 35 h que cayó ayer también. Para la red: `tests/e2e/capturas-comun.ts:32, 50` ya fija «Hace/hace N min|h» (`/\b([Hh]ace) \d+ (?:segundos?|minutos?|min|horas?|h)\b/g` → «Hace 1 min»), así que los avisos que siembra la corrida salen iguales en cada vuelta; «Ayer» y la fecha corta no dependen del tiempo corrido (la red corre a `RED_HORA`). En computadora, cuando se llega a la página por la dirección, va sin «dónde estás» (técnica 2 de la lista junta: lo normal ahí es el desplegable de la 5.19, donde D-55 no aplica). No hace falta tocar `capturas-comun.ts`: la sesión lo confirma con `grep -n "Hace" C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/tests/e2e/capturas-comun.ts` antes de la CV.
 
 - [ ] **Step 1: La prueba que falla**
 
 ```ts
 import { describe, expect, it } from 'vitest';
-import { diasDeAvisos, hayNuevos } from '@/lib/panel/avisos-fila';
+import { avisosDe, cuandoAviso, hayNuevos } from '@/lib/panel/avisos-fila';
 import type { NotificationView } from '@/lib/notifications/service';
 
-const ahora = new Date('2026-12-09T17:00:00Z'); // 12:00 en Cancún
+const ahora = new Date('2026-12-09T17:00:00Z'); // miércoles 9, 12:00 en Cancún (UTC−5)
 const aviso = (id: string, creado: string, leido: boolean, actor: NotificationView['actor'] = null): NotificationView => ({
   id,
   message: `Aviso ${id}`,
@@ -6999,27 +7515,50 @@ const aviso = (id: string, creado: string, leido: boolean, actor: NotificationVi
   actor,
 });
 
-describe('diasDeAvisos', () => {
-  const dias = diasDeAvisos(
-    [aviso('a', '2026-12-09T15:42:00Z', false, { name: 'Gaby', photoKey: 'f/gaby.webp' }), aviso('b', '2026-12-09T14:05:00Z', true), aviso('c', '2026-12-08T23:05:00Z', false)],
+describe('cuandoAviso', () => {
+  const c = (creado: string, ya = ahora) => cuandoAviso(new Date(creado), ya);
+
+  it('del día: «Hace N min» y «Hace N h», nunca menos de un minuto', () => {
+    expect(c('2026-12-09T16:40:00Z')).toBe('Hace 20 min');
+    expect(c('2026-12-09T16:59:40Z')).toBe('Hace 1 min');
+    expect(c('2026-12-09T17:00:30Z')).toBe('Hace 1 min'); // reloj del servidor un poco adelantado
+    expect(c('2026-12-09T16:00:00Z')).toBe('Hace 1 h');
+    expect(c('2026-12-09T14:05:00Z')).toBe('Hace 2 h');
+    expect(c('2026-12-09T05:10:00Z')).toBe('Hace 11 h'); // 00:10 en Cancún: sigue siendo hoy
+  });
+
+  it('«Ayer» por el día de Cancún, no por 24 h', () => {
+    expect(c('2026-12-09T04:50:00Z')).toBe('Ayer'); // 23:50 del martes en Cancún (ya miércoles en UTC)
+    expect(c('2026-12-09T04:50:00Z', new Date('2026-12-09T05:10:00Z'))).toBe('Ayer'); // hace 20 min, pero antes de medianoche
+    expect(c('2026-12-08T06:00:00Z')).toBe('Ayer'); // hace 35 h, el martes a la 1:00
+  });
+
+  it('más viejos: la fecha corta; de otro año, con el año', () => {
+    expect(c('2026-12-08T04:30:00Z')).toBe('Lun 7 dic'); // 23:30 del lunes en Cancún
+    expect(c('2026-12-02T15:00:00Z')).toBe('Mié 2 dic');
+    expect(c('2025-12-07T15:00:00Z')).toBe('Dom 7 dic 2025');
+  });
+});
+
+describe('avisosDe', () => {
+  const avisos = avisosDe(
+    [aviso('a', '2026-12-09T16:40:00Z', false, { name: 'Gaby', photoKey: 'f/gaby.webp' }), aviso('b', '2026-12-09T14:05:00Z', true), aviso('c', '2026-12-08T23:05:00Z', false)],
     ahora,
     (k) => `https://fotos.test/${k}`,
   );
 
-  it('agrupa por día, con la hora de Cancún', () => {
-    expect(dias.map((d) => d.dia)).toEqual(['Hoy', 'Ayer']);
-    expect(dias[0].avisos.map((a) => a.hora)).toEqual(['10:42', '09:05']);
-    expect(dias[1].avisos[0].hora).toBe('18:05');
+  it('una sola lista, en el orden que llega, cada uno con su tiempo', () => {
+    expect(avisos.map((a) => a.cuando)).toEqual(['Hace 20 min', 'Hace 2 h', 'Ayer']);
   });
 
   it('cada aviso dice si está sin leer y trae la foto de quien lo originó', () => {
-    expect(dias[0].avisos[0]).toEqual({ id: 'a', mensaje: 'Aviso a', hora: '10:42', sinLeer: true, quien: { nombre: 'Gaby', foto: 'https://fotos.test/f/gaby.webp' } });
-    expect(dias[0].avisos[1]).toMatchObject({ sinLeer: false, quien: null });
+    expect(avisos[0]).toEqual({ id: 'a', mensaje: 'Aviso a', cuando: 'Hace 20 min', sinLeer: true, quien: { nombre: 'Gaby', foto: 'https://fotos.test/f/gaby.webp' } });
+    expect(avisos[1]).toMatchObject({ sinLeer: false, quien: null });
   });
 
   it('sabe si queda alguno sin leer', () => {
-    expect(hayNuevos(dias)).toBe(true);
-    expect(hayNuevos(diasDeAvisos([aviso('b', '2026-12-09T14:05:00Z', true)], ahora, (k) => k))).toBe(false);
+    expect(hayNuevos(avisos)).toBe(true);
+    expect(hayNuevos(avisosDe([aviso('b', '2026-12-09T14:05:00Z', true)], ahora, (k) => k))).toBe(false);
     expect(hayNuevos([])).toBe(false);
   });
 });
@@ -7033,70 +7572,70 @@ Expected: FAIL, «Failed to resolve import "@/lib/panel/avisos-fila"».
 - [ ] **Step 3: Las filas**
 
 ```ts
-import { groupByDay, timeLabel } from '@/lib/notifications/group';
+import { dayLabelShort, daysBetween, studioDate } from '@/lib/booking/time';
 import type { NotificationView } from '@/lib/notifications/service';
 
 /** Un aviso, ya listo para pintarse en el navegador (se puede mandar desde una acción: sin fechas). */
-export type AvisoFila = { id: string; mensaje: string; hora: string; sinLeer: boolean; quien: { nombre: string; foto: string | null } | null };
-export type DiaDeAvisos = { dia: string; avisos: AvisoFila[] };
+export type AvisoFila = { id: string; mensaje: string; cuando: string; sinLeer: boolean; quien: { nombre: string; foto: string | null } | null };
 
-/** Los avisos (del más nuevo al más viejo) por día: «Hoy», «Ayer» o «lunes 7 de diciembre», cada uno con su hora. */
-export function diasDeAvisos(items: NotificationView[], ahora: Date, urlDeFoto: (key: string) => string): DiaDeAvisos[] {
-  return groupByDay(items, ahora).map((d) => ({
-    dia: d.label,
-    avisos: d.items.map((n) => ({
-      id: n.id,
-      mensaje: n.message,
-      hora: timeLabel(n.createdAt),
-      sinLeer: !n.readAt,
-      quien: n.actor ? { nombre: n.actor.name, foto: n.actor.photoKey ? urlDeFoto(n.actor.photoKey) : null } : null,
-    })),
+/**
+ * Cuándo llegó un aviso (lista junta, duda 17): del día, «Hace 20 min» / «Hace 3 h» (nunca menos de un minuto: así no
+ * hay un «Ahora» que la red no sepa fijar); del día anterior, «Ayer»; más viejo, «Lun 7 dic» («Dom 7 dic 2025» si es
+ * de otro año). Hoy y ayer son días de Cancún (`studioDate`), no 24 h: a las 00:10, lo de las 23:50 ya es «Ayer».
+ */
+export function cuandoAviso(at: Date, ahora: Date): string {
+  const dia = studioDate(at);
+  const hoy = studioDate(ahora);
+  const dias = daysBetween(dia, hoy);
+  if (dias <= 0) {
+    const min = Math.max(1, Math.floor((ahora.getTime() - at.getTime()) / 60_000));
+    return min < 60 ? `Hace ${min} min` : `Hace ${Math.floor(min / 60)} h`;
+  }
+  if (dias === 1) return 'Ayer';
+  const corto = dayLabelShort(dia);
+  return dia.slice(0, 4) === hoy.slice(0, 4) ? corto : `${corto} ${dia.slice(0, 4)}`;
+}
+
+/** Los avisos en una sola lista (del más nuevo al más viejo, como llegan), sin títulos de día: cada uno con su tiempo. */
+export function avisosDe(items: NotificationView[], ahora: Date, urlDeFoto: (key: string) => string): AvisoFila[] {
+  return items.map((n) => ({
+    id: n.id,
+    mensaje: n.message,
+    cuando: cuandoAviso(n.createdAt, ahora),
+    sinLeer: !n.readAt,
+    quien: n.actor ? { nombre: n.actor.name, foto: n.actor.photoKey ? urlDeFoto(n.actor.photoKey) : null } : null,
   }));
 }
 
-export const hayNuevos = (dias: DiaDeAvisos[]) => dias.some((d) => d.avisos.some((a) => a.sinLeer));
+export const hayNuevos = (avisos: AvisoFila[]) => avisos.some((a) => a.sinLeer);
 ```
+
+`groupByDay` y `timeLabel` de `src/lib/notifications/group.ts` se quedan (los usan `tests/notifications-group.test.ts` y, hasta esta tarea, la pantalla vieja): al terminar, `grep -rn "groupByDay" C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src`; si ya nadie la usa, se anota en el informe para el paso 6 (no se borra aquí).
 
 - [ ] **Step 4: Correrla y ver que pasa**
 
 Run: `PNPM exec vitest run tests/avisos-fila.test.ts`
-Expected: PASS (3).
+Expected: PASS (6).
 
 - [ ] **Step 5: La lista** (la usan la pantalla y el desplegable de 5.19; sin `'use client'`: sirve en los dos lados)
 
 ```tsx
 import { Bell } from 'lucide-react';
-import { useId } from 'react';
 import { openNotificationAction } from '@/app/panel/avisos/actions';
 import { Avatar } from '@/components/kit/avatar';
-import { TITULO_TARJETA } from '@/components/kit/renglon-dato';
-import type { DiaDeAvisos } from '@/lib/panel/avisos-fila';
+import type { AvisoFila } from '@/lib/panel/avisos-fila';
 import { cn } from '@/lib/utils';
 
 /**
- * Los avisos por día (bloque 5, `avisos`): cada uno es un botón que lo abre (lo marca leído y lleva a lo que avisa; en
- * «Ver como» solo lleva). Sin leer: la letra a 600, «Sin leer:» para el lector y el punto tierra. `alAbrir`: el
- * desplegable de 5.19 se cierra al tocar un aviso, también si lleva a la misma pantalla (ahí no cambia la ruta).
+ * Los avisos en una sola lista, sin títulos de día (bloque 5, `avisos`; lista junta, duda 17): cada uno es un botón que
+ * lo abre (lo marca leído y lleva a lo que avisa; en «Ver como» solo lleva) y dice cuándo llegó («Hace 20 min», «Ayer»,
+ * «Lun 7 dic»). Sin leer: la letra a 600, «Sin leer:» para el lector y el punto tierra. `alAbrir`: el desplegable de
+ * 5.19 se cierra al tocar un aviso, también si lleva a la misma pantalla (ahí no cambia la ruta).
  */
-export function AvisosLista({ dias, nivelDia = 'h2', alAbrir }: { dias: DiaDeAvisos[]; nivelDia?: 'h2' | 'h3'; alAbrir?: () => void }) {
+export function AvisosLista({ avisos, alAbrir }: { avisos: AvisoFila[]; alAbrir?: () => void }) {
   return (
-    <div className="flex flex-col">
-      {dias.map((d) => (
-        <Dia key={d.avisos[0].id} dia={d} nivel={nivelDia} alAbrir={alAbrir} />
-      ))}
-    </div>
-  );
-}
-
-function Dia({ dia, nivel: Nivel, alAbrir }: { dia: DiaDeAvisos; nivel: 'h2' | 'h3'; alAbrir?: () => void }) {
-  const id = useId();
-  return (
-    <section aria-labelledby={id}>
-      <Nivel id={id} className={TITULO_TARJETA}>
-        {dia.dia}
-      </Nivel>
       <ul className="flex flex-col [&>li+li]:border-t">
-        {dia.avisos.map((a) => (
+        {avisos.map((a) => (
           <li key={a.id}>
             {/* React manda la acción en el `submit`; cerrar el desplegable ahí no la detiene. */}
             <form action={openNotificationAction.bind(null, a.id)} onSubmit={alAbrir}>
@@ -7116,7 +7655,7 @@ function Dia({ dia, nivel: Nivel, alAbrir }: { dia: DiaDeAvisos; nivel: 'h2' | '
                     {a.sinLeer && <span className="sr-only">Sin leer: </span>}
                     {a.mensaje}
                   </span>
-                  <span className="text-sm text-muted-ink">{a.hora}</span>
+                  <span className="text-sm text-muted-ink">{a.cuando}</span>
                 </span>
                 {a.sinLeer && <span aria-hidden className="size-[0.5625rem] flex-none rounded-full bg-em" />}
               </button>
@@ -7124,7 +7663,6 @@ function Dia({ dia, nivel: Nivel, alAbrir }: { dia: DiaDeAvisos; nivel: 'h2' | '
           </li>
         ))}
       </ul>
-    </section>
   );
 }
 ```
@@ -7176,7 +7714,7 @@ import { PageHead } from '@/components/kit/page-head';
 import { Card } from '@/components/ui/card';
 import { db } from '@/db';
 import { listNotifications } from '@/lib/notifications/service';
-import { diasDeAvisos, hayNuevos } from '@/lib/panel/avisos-fila';
+import { avisosDe, hayNuevos } from '@/lib/panel/avisos-fila';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { requirePanelSession } from '@/lib/session';
 import { AvisosLista } from './avisos-lista';
@@ -7192,13 +7730,13 @@ export default async function AvisosPage() {
   const { real, viewed, viewAsEnded } = await requirePanelSession(); // cada página verifica; el layout no basta
   const member = viewed ?? real; // en "Ver como", los avisos de la persona vista, solo para mirar
   const storage = getPhotoStorage();
-  const dias = diasDeAvisos(await listNotifications(db, member.id, 50), new Date(), (k) => storage.url(k));
-  const marcar = !viewed && !viewAsEnded && hayNuevos(dias);
+  const avisos = avisosDe(await listNotifications(db, member.id, 50), new Date(), (k) => storage.url(k));
+  const marcar = !viewed && !viewAsEnded && hayNuevos(avisos);
 
   return (
     <div className="mx-auto flex w-full max-w-[42.5rem] flex-col gap-4">
       <PageHead id={TITLE_ID} eyebrow="Para ti" title="Avisos" className="rise" />
-      {dias.length === 0 ? (
+      {avisos.length === 0 ? (
         <Card className="rise gap-0 p-0" style={{ '--i': 1 } as React.CSSProperties}>
           <EmptyState enTarjeta className="py-16" icon={<Bell />} title="Todo en calma">
             <p>Cuando haya algo para ti, te avisamos aquí y en la campana.</p>
@@ -7220,7 +7758,7 @@ export default async function AvisosPage() {
                 <MarkAllReadButton titleId={TITLE_ID} />
               </div>
             )}
-            <AvisosLista dias={dias} />
+            <AvisosLista avisos={avisos} />
           </Card>
         </>
       )}
@@ -7233,9 +7771,9 @@ export default async function AvisosPage() {
 
 - [ ] **Step 9: Tipos, estilo y Vitest.** `PNPM exec tsc --noEmit -p .`, `PNPM lint`, `PNPM test`.
 
-- [ ] **Step 10: CV.** Dibujo: `avisos-cel,p.avisos.rol=ger#avisos-cel avisos-cel,p.avisos.rol=ger,p.avisos.que=vacio#avisos-vacio avisos-cel,p.avisos.rol=coach,p.avisos.que=leidos#avisos-leidos`. App: `avisos` (dueña, vacío) a 390, 1024, 1280 y 1440, y a mano con la coach de prueba (dos sin leer) a 390 y 1280. Texto de apoyo: ninguno; el de vacío es el del dibujo (spec §3). Efectos: la pantalla entra (`rise`), cada aviso se hunde al apretar, «Marcar todos» se aclara al apretar.
+- [ ] **Step 10: CV.** Dibujo: `avisos-cel,p.avisos.rol=ger#avisos-cel avisos-cel,p.avisos.rol=ger,p.avisos.que=vacio#avisos-vacio avisos-cel,p.avisos.rol=coach,p.avisos.que=leidos#avisos-leidos`. App: `avisos` (dueña, vacío) a 390, 1024, 1280 y 1440, y a mano con la coach de prueba (dos sin leer) a 390 y 1280: sin títulos de día, cada aviso con «Hace N min» bajo el texto, como el dibujo. Texto de apoyo: ninguno; el de vacío es el del dibujo (spec §3). Efectos: la pantalla entra (`rise`), cada aviso se hunde al apretar, «Marcar todos» se aclara al apretar.
 
-Pruebas de navegador que rompen (5.22): `avisos.spec.ts:20-69` (enlace de la campana, «Todo en calma.», «Volver al inicio», el filtro, «Marcar todo como leído», «No tienes avisos sin leer»), `solicitudes.flujo.ts:66-69` (el botón «Revisar» de cada aviso) y `accesibilidad.spec.ts:10, 57-59` (abren `/panel/avisos?ver=sin-leer`: sin el filtro, el parámetro ya no hace nada y repiten la de `/panel/avisos`).
+Pruebas de navegador que rompen (5.22): `avisos.spec.ts:20-69` (enlace de la campana, «Todo en calma.», «Volver al inicio», el filtro, «Marcar todo como leído», «No tienes avisos sin leer»; ahí mismo se suma que el aviso recién llegado dice «Hace N min» y que no hay título «Hoy»), `solicitudes.flujo.ts:66-69` (el botón «Revisar» de cada aviso) y `accesibilidad.spec.ts:10, 57-59` (abren `/panel/avisos?ver=sin-leer`: sin el filtro, el parámetro ya no hace nada y repiten la de `/panel/avisos`).
 
 Pendiente anotado (no es función que se pierda): el dibujo trae Avisos «cargando» y «no se pudieron cargar» en celular (`p5-linea.js:253-254`). El panel no tiene `loading.tsx` ni `error.tsx` (hoy tampoco); queda para el paso 6, para todo el panel, y se anota en el informe de la tarea. La CV no los mira.
 
@@ -7243,7 +7781,7 @@ Pendiente anotado (no es función que se pierda): el dibujo trae Avisos «cargan
 
 ```bash
 git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base add -A src/lib/panel/avisos-fila.ts tests/avisos-fila.test.ts src/app/panel/avisos
-git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Panel: Avisos con la ropa del bloque 5, sin filtro y con «Todo en calma» en el arco"
+git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Panel: Avisos con la ropa del bloque 5, sin filtro ni títulos de día, cada aviso con su tiempo y «Todo en calma» en el arco"
 ```
 
 ---
@@ -7253,8 +7791,12 @@ git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Pa
 **Files:**
 - Create: `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/components/shell/ver-como-tarjeta.tsx`
 - Modify: `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/components/shell/shell.tsx`
+- Modify: `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/components/shell/phone-bottom.tsx`, `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/components/shell/use-regresar.ts`, `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/lib/hooks/use-unsaved-guard.ts` (comentario) y, si aún nombran `--savebar-h`, `src/app/globals.css` y `src/components/ui/sonner.tsx` (Step 2b)
+- Delete: `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/components/kit/save-bar.tsx`, `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/components/shell/save-bar-context.tsx` (Step 2b)
 
-Dibujo `vercomo` (`fuente\p5-linea.js:292-299`, forma `flota`): «Viendo como **Dani**» con el ojo en tierra y «Volver a mi panel» (liga en tierra). Valores: `.b5-vcf` gap 10, 14/1.3, ojo tierra, nombre 600, liga tierra de 40 (`p5-linea.css:172-176`); celular: 16 a los lados, 92 abajo (encima de la barra), mínimo 56, `6 16`, radio 20, blanca, sombra `0 0 0 1px --ln, 0 14px 30px -14px rgba(70,48,24,.35)` (`:182`); computadora: al centro, 24 abajo, lo que mide su texto, gap 14 (`:183`). Nada se guarda en ese modo: el servidor ya no escribe (`runEquipoAction`); aquí solo cambia el aviso. Se queda `role="region"` con nombre «Ver como» para el lector y las pruebas.
+**Esta tarea borra la barra de guardar** (duda 6): va después de la 5.20, la última que deja de usar `useSaveBar` (Estudio, la ficha y Galería la dejan en 5.3, 5.5 y 5.6, tandas B y C), y de la 5.13 (`shell.tsx`, tanda E). La tarjeta ya no lee `useSaveBarSlot()`: no hay barra que esquivar.
+
+Dibujo `vercomo` (`fuente\p5-linea.js:292-299`, forma `flota`): «Viendo como **Dani**» con el ojo en tierra y «Volver a mi panel» (liga en tierra). Valores: `.b5-vcf` gap 10, 14/1.3, ojo tierra, nombre 600, liga tierra de 40 (`p5-linea.css:172-176`); celular: 16 a los lados, 92 abajo (encima de la barra), mínimo 56, `6 16`, radio 20, blanca, sombra `0 0 0 1px --ln, 0 14px 30px -14px rgba(70,48,24,.35)` (`:182`); computadora: al centro, 24 abajo, lo que mide su texto, gap 14 (`:183`). Nada se guarda en ese modo: el servidor ya no escribe (`runEquipoAction`); aquí solo cambia el aviso. Se queda `role="region"` con nombre «Ver como» para el lector y las pruebas. Cuando «Ver como» termina solo (no está dibujado; lista junta, duda 23): la misma tarjeta, con «"Ver como" terminó» y el mismo «Volver a mi panel». La entrada usa la curva de la alumna (`CURVA_UI`, técnica 8), no la `--cv` del dibujo.
 
 - [ ] **Step 1: La tarjeta**
 
@@ -7265,16 +7807,16 @@ import { Eye } from 'lucide-react';
 import { MotionConfig, motion } from 'motion/react';
 import { stopViewAsAction } from '@/app/panel/ver-como/actions';
 import { LIGA } from '@/components/kit/renglon-dato';
+import { CURVA_UI } from '@/lib/curva';
 import { cn } from '@/lib/utils';
-import { useSaveBarSlot } from './save-bar-context';
 
 /**
  * «Ver como» (bloque 5, `vercomo`): una tarjeta que flota abajo, en vez de la franja de arriba. En el celular va encima
- * de la barra (y de la tarjeta de Publicar, `--float-h`); en computadora, al centro, y sube si sale la barra de guardar.
- * Entra subiendo 8 (`b5x-entra`, p5-v2.css:224), sin movimiento si se pidió menos.
+ * de la barra (y de la tarjeta de Publicar, `--float-h`); en computadora, al centro. Ya no hay barra de guardar que
+ * esquivar (duda 6: se guarda con el botón al final de cada pantalla). Entra subiendo 8 (`b5x-entra`, p5-v2.css:224),
+ * sin movimiento si se pidió menos.
  */
 export function VerComoTarjeta({ viewAs }: { viewAs: { name: string } | { ended: true } }) {
-  const conBarra = !!useSaveBarSlot().state?.dirty;
   return (
     <MotionConfig reducedMotion="user">
       <motion.div
@@ -7282,11 +7824,10 @@ export function VerComoTarjeta({ viewAs }: { viewAs: { name: string } | { ended:
         aria-label="Ver como"
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: 0.25, ease: CURVA_UI }}
         className={cn(
           'fixed inset-x-4 bottom-[calc(5.75rem+var(--float-h,0px))] z-40 flex min-h-14 items-center gap-2.5 rounded-[1.25rem] bg-surface px-4 py-1.5 text-sm leading-[1.3] text-ink shadow-[0_0_0_1px_var(--line),0_14px_30px_-14px_rgba(70,48,24,.35)]',
           'lg:right-auto lg:bottom-6 lg:left-1/2 lg:w-max lg:-translate-x-1/2 lg:gap-3.5',
-          conBarra && 'lg:bottom-28',
         )}
       >
         <Eye aria-hidden className="size-[1.375rem] flex-none text-em" />
@@ -7313,20 +7854,30 @@ export function VerComoTarjeta({ viewAs }: { viewAs: { name: string } | { ended:
 - [ ] **Step 2: Quitar la franja del armazón.** En `shell.tsx`:
   - Borrar todo el bloque `{viewAs && ( <div role="region" aria-label="Ver como" …> … </div> )}` (hoy renglones 70-88; buscarlo con `grep -n 'aria-label="Ver como"'`).
   - Borrar los imports que solo usaba la franja: `Eye` de `lucide-react` y `stopViewAsAction`.
-  - Agregar `import { VerComoTarjeta } from './ver-como-tarjeta';` y, justo después de `<SaveBarGuard />`: `{viewAs && <VerComoTarjeta viewAs={viewAs} />}`.
-  - Para que la tarjeta no tape el final de la pantalla, en el `className` de `<main>` sumar al final de su `cn(…)`: `viewAs && cn('pb-[calc(var(--bottom-h)+var(--float-h,0px)+6.5rem)]', dirty ? 'lg:pb-48' : 'lg:pb-28')`. Con cambios sin guardar, la tarjeta sube a `lg:bottom-28` (112) y mide 56 o más: `lg:pb-28` pisaría el `lg:pb-32` de `dirty` y la tarjeta taparía el final; `lg:pb-48` (192) le deja su lugar. En el celular ya suma `--float-h`, igual que la tarjeta.
+  - Agregar `import { VerComoTarjeta } from './ver-como-tarjeta';` y ponerla donde estaban `<SaveBar />` y `<SaveBarGuard />` (los borra el Step 2b): `{viewAs && <VerComoTarjeta viewAs={viewAs} />}`.
+  - Para que la tarjeta no tape el final de la pantalla, en el `className` de `<main>` sumar al final de su `cn(…)`: `viewAs && 'pb-[calc(var(--bottom-h)+var(--float-h,0px)+6.5rem)] lg:pb-28'` (la tarjeta mide 56 o más y va a 24 del borde; en el celular ya suma `--float-h`, igual que la tarjeta).
+
+- [ ] **Step 2b: Borrar la barra de guardar** (duda 6; desde la 5.20 ya nadie usa `useSaveBar`: Estudio, la ficha y Galería la dejaron en 5.3, 5.5 y 5.6, y Mi perfil en 5.20). Primero `grep -rn "useSaveBar\b\|useSaveBar(" C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src`: **nada** (si sale algo, se detiene y se avisa: falta una pantalla). Después:
+  - `git rm src/components/kit/save-bar.tsx src/components/shell/save-bar-context.tsx`.
+  - `shell.tsx`: fuera `import { SaveBar, SaveBarGuard } …`, `import { SaveBarProvider, useSaveBarSlot } …`, el envoltorio `<SaveBarProvider>…</SaveBarProvider>` (queda su hijo), `const dirty = !!useSaveBarSlot().state?.dirty;`, `<SaveBar />`, `<SaveBarGuard />` y el `dirty && 'lg:pb-32'` de `<main>` (con `grep -n "dirty" …/shell.tsx`, que no quede ninguno de la barra).
+  - `phone-bottom.tsx`: sin `useSaveBarSlot` ni `dirty`; queda `return <Dock {...props} />;` y el comentario sin la barra de guardar («Lo que va abajo en el celular, en el espacio que reserva `--bottom-h`: la barra de partes.»). Si `Dock` ya no recibe `away` de nadie más, se deja la prop (la usa esconder al bajar, 3.4); si solo la usaba la barra, se anota en el informe para el paso 6.
+  - `use-regresar.ts` (3.4; la 4.8 le sumó `pedirSalir`): sale la rama de la barra. Fuera `import { useSaveBarSlot } …`, `const { state, bump } = useSaveBarSlot();`, `const sucio = …` y el `if (sucio) { bump(); return; }`; la lista de dependencias queda `[router, pathname]`. La ✕ y el gesto siguen preguntando solo con `pedirSalir`, es decir, con la misma hoja «¿Salir sin guardar?» de `PreguntaAlSalir` que abre un enlace (respuesta 6: una sola pregunta; nada de `window.confirm` ni `UNSAVED_LEAVE` aquí). El comentario del gancho: «La ✕ y el gesto: con cambios sin guardar, la hoja «¿Salir sin guardar?» de `PreguntaAlSalir`; si no, a la pantalla anterior o a la madre.»
+  - `--savebar-h`: `grep -rn "savebar-h" …/src`; si queda en `globals.css` o en `sonner.tsx` (la 4.8 quitó los `offset` de abajo), se borra. `data-savebar-focus` (`conflict-notice.tsx`) se queda: lo lee `enfocarElError` de la 4.8.
+  - `src/lib/hooks/use-unsaved-guard.ts`: el comentario de `links: false` deja de nombrar `useSaveBar` («lo usa `PreguntaAlSalir`, que pregunta con su propia hoja, también por la ✕ y el gesto»).
+  - `tests/save-bar.test.ts` se queda (prueba `link-guard.ts`, que sigue usando `PreguntaAlSalir`). La ayuda de `tests/e2e/contenido.spec.ts:18` la corrige la 5.22 (va en fila después de la 5.8, que también toca ese archivo).
+  - `grep -rn "save-bar\|SaveBar\|useSaveBarSlot" C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src`: nada.
 
 - [ ] **Step 3: Tipos, estilo y Vitest.** `PNPM exec tsc --noEmit -p .`, `PNPM lint`, `PNPM test`.
 
-- [ ] **Step 4: CV.** Dibujo: `vercomo-cel vercomo-pc vercomo-pc@1024x768#vercomo-1024`. App: `ver-como` (390, 1024, 1280, 1440). A mano con `PNPM dev`: en «Ver como», Mi perfil de la coach con un cambio sin guardar en computadora: la tarjeta sube sobre la barra de guardar y no se tapan; en el celular, con la tarjeta de Publicar, una sobre otra sin encimarse. Texto de apoyo: ninguno («Viendo como …» es el aviso mismo). Efectos: la tarjeta entra subiendo; la liga se aclara al apretar.
+- [ ] **Step 4: CV.** Dibujo: `vercomo-cel vercomo-pc vercomo-pc@1024x768#vercomo-1024`. App: `ver-como` (390, 1024, 1280, 1440). A mano con `PNPM dev`: en «Ver como», Mi perfil de la coach en computadora: la tarjeta no tapa «Cambia algo primero» al final (el `lg:pb-28`); en el celular, con la tarjeta de Publicar, una sobre otra sin encimarse. Sin barra: en Mi perfil (sesión de la coach), cambiar un texto y tocar un enlace del menú abre «¿Salir sin guardar?»; en la ficha de una coach a 390, cambiar la presentación y tocar la ✕ (o regresar deslizando) abre **la misma hoja**, no el cuadro del navegador, y «Salir sin guardar» regresa; la barra de abajo del celular ya no se esconde al escribir. Texto de apoyo: ninguno («Viendo como …» es el aviso mismo). Efectos: la tarjeta entra subiendo; la liga se aclara al apretar.
 
 Pruebas de navegador que rompen (5.22): `contenido.spec.ts:712-713, 737` y `cuenta.spec.ts:102-110` (el texto de la franja y «Salir de esta vista»), e `inicio.spec.ts:14` («Salir de esta vista» dentro de la región «Ver como»).
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base add src/components/shell/ver-como-tarjeta.tsx src/components/shell/shell.tsx
-git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Panel: «Ver como» en una tarjeta que flota abajo, con «Volver a mi panel»"
+git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base add -A src/components/shell src/components/kit/save-bar.tsx src/lib/hooks/use-unsaved-guard.ts src/app/globals.css src/components/ui/sonner.tsx
+git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Panel: «Ver como» en una tarjeta que flota abajo, con «Volver a mi panel»; fuera la barra de guardar, que ya nadie usa"
 ```
 
 ---
@@ -7343,10 +7894,12 @@ git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Pa
 - Modify: `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/app/panel/cuenta/sessions-card.tsx` (todo)
 - Modify: `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/components/photo-picker.tsx` (prop `compact`)
 - Modify: `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/components/kit/confirm-dialog.tsx` (prop `cancelLabel`)
+- Modify: `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/lib/password-rules.ts` (`revisarCambioDeContrasena` y sus textos)
+- Test: `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/tests/password-rules.test.ts` (los tres campos)
 
 Dibujo `cuenta` (`fuente\p5-v2.js:85-111`, forma `dos`): «Gerencia» / «Cuenta»; tarjeta «Tus datos»: Tu foto («Solo la ve tu equipo en el panel», «Cambiar»), Nombre («Cambiar»), Correo (sin «Cambiar» si no es suyo: candado y «Para cambiarlo, pídeselo a Gerencia»), Contraseña («La cambiaste …», «Cambiar» abre la hoja «Cambiar tu contraseña»); tarjeta «El panel»: «Tamaño de la letra» / «Solo para ti» con la pista debajo (cambia la letra al tocar), «Avisarme por correo» / «Cuando una coach propone un cambio» con su interruptor (quien revisa solicitudes), y abajo, tras una línea, «Cerrar sesión» y «Cerrar en todos mis dispositivos» (hoja «¿Cerrar en todos tus dispositivos?»). Lado a lado en computadora. Valores: tarjetas `.b3-aj` dos columnas, gap 20, arriba (`p3-linea.css:75`); `.d-tj.b3-tj` `8 20` / `10 24` (`:41-42`); la pista a todo lo ancho, `0 0 8`, también en computadora y sin sangría (es pista, `pista5()` en `p5-v2.js:167`: `p5-v2.css:174-176`, `.pn.pc .b5v-lt .b1-seg.b5x-ps{padding:4px}`, pisa los 52 de `:56`); la sesión: línea arriba, 16 arriba, 6 de margen, gap `6 20` (`p5-v2.css:21`); el candado y su texto 13 en tierra (`p3-linea.css:49`).
 
-Con las dudas 7 a 10 en su recomendación: el nombre en una hoja «Cambiar tu nombre»; la contraseña con los dos campos de hoy; «Quitar» la foto se queda; el correo de Gerencia lo cambia Soporte.
+Decidido (lista junta): **19**, el nombre en una hoja «Cambiar tu nombre», igual a la de la contraseña; **20 (distinta de lo recomendado)**, la contraseña con **los tres campos del dibujo**, «La de hoy», «La nueva» y «La nueva, otra vez» (`p5-v2.js:102`): la tercera tiene que ser igual a la segunda y, si no, el error sale en ese campo (D-54: el error toma el lugar del texto de apoyo); **21**, «Quitar» la foto como liga junto a «Cambiar»; **22**, el correo de Gerencia sin «Cambiar», con «Para cambiarlo, pídeselo a Soporte»; **6**, en las dos hojas el botón de guardar va al final, sin «Descartar» (la hoja trae «No, dejarlo así» / «No, dejarla así», como el dibujo) y, con algo escrito sin guardar, salir de la pantalla pregunta (`PreguntaAlSalir` de la 4.8). En el nombre, el botón es `BotonGuardar` (apagado con «Cambia algo primero» mientras el nombre es el mismo); en la contraseña, «Guardar contraseña» va siempre prendido, como el dibujo, y lo que falta lo dice cada campo al tocarlo.
 
 - [ ] **Step 1: El selector de foto en chico.** En `src/components/photo-picker.tsx`:
   - En `type Props`, agregar: `/** En un renglón: solo la liga «Cambiar», sin la foto, el nombre ni la frase de abajo. */ compact?: boolean;` y sumarlo a la desestructuración de `PhotoPicker`.
@@ -7402,7 +7955,39 @@ Con las dudas 7 a 10 en su recomendación: el nombre en una hoja «Cambiar tu no
 ```
 
 - [ ] **Step 3: El nombre en su hoja.** En `name-form.tsx`:
-  - `NameForm` recibe además `onSaved?: (name: string) => void` y, en `if (r.ok) { … }`, después de `toast.success(…)`, llama `onSaved?.(r.data);`.
+  - `NameForm` recibe además `onSaved?: (name: string) => void` y `onCancel?: () => void`; en `if (r.ok) { … }`, después de `toast.success(…)`, llama `onSaved?.(r.data);`. Suma `const formRef = useRef<HTMLFormElement>(null);` (import `useRef`).
+  - Su `return`, como la hoja de la contraseña (duda 19) y con la pieza de guardar (duda 6; imports `BotonGuardar, PreguntaAlSalir` de `@/components/kit/guardar`):
+
+```tsx
+  return (
+    <form ref={formRef} onSubmit={onSubmit} noValidate aria-label="Cambiar tu nombre" className="flex flex-col gap-4">
+      <LimitedField
+        id="c-n"
+        label="Nombre"
+        value={name}
+        onChange={(v) => {
+          setName(v);
+          setError(undefined);
+        }}
+        quiet
+        max={60}
+        overMessage="Tu nombre puede tener hasta 60 letras."
+        error={error}
+        busy={pending}
+        required
+      />
+      <div className="flex flex-wrap gap-2.5">
+        {/* `contents`: el botón se acomoda en la fila de la hoja, no al centro de la pantalla. */}
+        <BotonGuardar cambios={changed} guardando={pending} texto="Guardar nombre" className="contents" />
+        <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
+          No, dejarlo así
+        </Button>
+      </div>
+      <PreguntaAlSalir cambios={changed} form={formRef} />
+    </form>
+  );
+```
+
   - Agregar al final del archivo (con los imports `UserRound` de `lucide-react`, `Sheet` de `@/components/kit/sheet` y `LIGA, RenglonDato` de `@/components/kit/renglon-dato`):
 
 ```tsx
@@ -7432,6 +8017,7 @@ export function NombreRenglon({ initial, readOnly }: { initial: string; readOnly
               setNombre(n);
               setAbierta(false);
             }}
+            onCancel={() => setAbierta(false)}
           />
         </Sheet>
       )}
@@ -7440,18 +8026,75 @@ export function NombreRenglon({ initial, readOnly }: { initial: string; readOnly
 }
 ```
 
-- [ ] **Step 4: La contraseña en su hoja.** En `password-form.tsx`:
-  - Imports: entran `Sheet` (`@/components/kit/sheet`) y `LIGA, RenglonDato` (`@/components/kit/renglon-dato`); `Lock` se queda.
+- [ ] **Step 4a: Qué falta al cambiar la contraseña (lógica, con su prueba).** Los tres campos del dibujo (duda 20). En `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/tests/password-rules.test.ts`, sumar (con `revisarCambioDeContrasena`, `CONTRASENA_DE_HOY_FALTA`, `CONTRASENA_OTRA_VEZ_FALTA`, `CONTRASENA_NO_COINCIDE`, `PASSWORD_MISSING_RULE` y `PASSWORD_TOO_LONG` en el import de `@/lib/password-rules`):
+
+```ts
+describe('revisarCambioDeContrasena (Cuenta, tres campos)', () => {
+  const r = (deHoy: string, nueva: string, otraVez: string) => revisarCambioDeContrasena({ deHoy, nueva, otraVez });
+
+  it('con las tres bien, nada que decir', () => {
+    expect(r('prueba-e2e-123', 'otra-clave-456', 'otra-clave-456')).toEqual({});
+  });
+  it('la de hoy vacía se dice en su campo', () => {
+    expect(r('', 'otra-clave-456', 'otra-clave-456')).toEqual({ deHoy: CONTRASENA_DE_HOY_FALTA });
+  });
+  it('la nueva corta o larga se dice en la nueva; la tercera espera a que la nueva sirva', () => {
+    expect(r('x', 'corta', 'otra')).toEqual({ nueva: PASSWORD_MISSING_RULE });
+    expect(r('x', 'a'.repeat(129), 'a'.repeat(129))).toEqual({ nueva: PASSWORD_TOO_LONG });
+  });
+  it('la tercera: vacía o distinta de la nueva, el error va en ella', () => {
+    expect(r('x', 'otra-clave-456', '')).toEqual({ otraVez: CONTRASENA_OTRA_VEZ_FALTA });
+    expect(r('x', 'otra-clave-456', 'otra-clave-457')).toEqual({ otraVez: CONTRASENA_NO_COINCIDE });
+  });
+  it('varios a la vez: cada uno en su campo', () => {
+    expect(r('', 'otra-clave-456', 'otra')).toEqual({ deHoy: CONTRASENA_DE_HOY_FALTA, otraVez: CONTRASENA_NO_COINCIDE });
+  });
+});
+```
+
+  Correr `PNPM exec vitest run tests/password-rules.test.ts` → FAIL (no existe `revisarCambioDeContrasena`). En `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/lib/password-rules.ts`, al final:
+
+```ts
+/** Cuenta › Cambiar tu contraseña: lo que se dice bajo cada campo (duda 20; el de la de hoy mal, `p5-v2.js:102`). */
+export const CONTRASENA_DE_HOY_FALTA = 'Escribe tu contraseña de hoy.';
+export const CONTRASENA_DE_HOY_MAL = 'La contraseña de hoy no es esa. Revísala y vuelve a intentar.';
+export const CONTRASENA_OTRA_VEZ_FALTA = 'Escribe la nueva otra vez.';
+export const CONTRASENA_NO_COINCIDE = 'No es igual a la nueva. Revísala.';
+
+export type CambioDeContrasena = { deHoy: string; nueva: string; otraVez: string };
+
+/**
+ * Cuenta › Cambiar tu contraseña (los tres campos del dibujo): lo que falta, campo por campo, sin preguntarle al
+ * servidor. La tercera se revisa solo cuando la nueva ya sirve: un error a la vez en ese par.
+ */
+export function revisarCambioDeContrasena({ deHoy, nueva, otraVez }: CambioDeContrasena): Partial<Record<keyof CambioDeContrasena, string>> {
+  const e: Partial<Record<keyof CambioDeContrasena, string>> = {};
+  if (!deHoy) e.deHoy = CONTRASENA_DE_HOY_FALTA;
+  if (!passwordRules(nueva).ok) e.nueva = PASSWORD_MISSING_RULE;
+  else if (nueva.length > PASSWORD_MAX_LENGTH) e.nueva = PASSWORD_TOO_LONG;
+  else if (!otraVez) e.otraVez = CONTRASENA_OTRA_VEZ_FALTA;
+  else if (otraVez !== nueva) e.otraVez = CONTRASENA_NO_COINCIDE;
+  return e;
+}
+```
+
+  Correr otra vez → PASS (los 2 de antes y 5 nuevos).
+
+- [ ] **Step 4: La contraseña en su hoja, con tres campos.** En `password-form.tsx`:
+  - Imports: entran `Sheet` (`@/components/kit/sheet`), `PreguntaAlSalir` (`@/components/kit/guardar`), `LIGA, RenglonDato` (`@/components/kit/renglon-dato`) y, de `@/lib/password-rules`, `PASSWORD_RULE`, `PASSWORD_MISSING_RULE`, `PASSWORD_TOO_LONG`, `PASSWORD_MAX_LENGTH`, `CONTRASENA_DE_HOY_MAL` y `revisarCambioDeContrasena` (sale `passwordRules`); `Lock` se queda. Salen `MISSING_CURRENT` y `WRONG_CURRENT` (los reemplazan las constantes de 4a).
+  - Estado: `type Errors = { deHoy?: string; nueva?: string; otraVez?: string };`; `current`/`next` pasan a `deHoy`/`nueva` y se suma `const [otraVez, setOtraVez] = useState('');` con su `otraVezRef`. `close()` limpia también `otraVez`. `const escrito = deHoy !== '' || nueva !== '' || otraVez !== '';` (para `PreguntaAlSalir`) y `const formRef = useRef<HTMLFormElement>(null);`.
+  - `fail(e)`: el foco va al primer campo con error, en orden (`deHoy`, `nueva`, `otraVez`).
+  - En `onSubmit`, la revisión de antes se cambia por `const found = revisarCambioDeContrasena({ deHoy, nueva, otraVez }); if (Object.keys(found).length) return fail(found);`; a `changePassword` van `currentPassword: deHoy, newPassword: nueva`; las respuestas del servidor quedan como hoy con los campos nuevos: `PASSWORD_TOO_SHORT` → `{ nueva: PASSWORD_MISSING_RULE }`; `PASSWORD_TOO_LONG` → `nueva.length > PASSWORD_MAX_LENGTH ? { nueva: PASSWORD_TOO_LONG } : { deHoy: CONTRASENA_DE_HOY_MAL }`; `INVALID_PASSWORD` → `{ deHoy: CONTRASENA_DE_HOY_MAL }`.
   - El efecto del foco queda solo para abrir (la hoja regresa el foco con `finalFocus`):
 
 ```ts
   useEffect(() => {
-    if (open) currentRef.current?.focus();
+    if (open) deHoyRef.current?.focus();
   }, [open]);
 ```
 
-    y se borra `wasOpen`.
-  - Reemplazar el bloque `if (!open) { return (…); }` y el `return (<form …>…</form>);` del final por un solo `return`, dejando el `<form>` igual por dentro salvo el botón de salir:
+    y se borra `wasOpen` (`currentRef` y `nextRef` pasan a `deHoyRef` y `nuevaRef`).
+  - Reemplazar el bloque `if (!open) { return (…); }` y el `return (<form …>…</form>);` del final por un solo `return`. Los tres campos van en `flex flex-col gap-2.5` (`.b3-fo`, `p3-linea.css:174`); cada uno es el campo de la 4.5 (etiqueta 13/500, 6 de separación, 52 de alto, `F/libre-c.css:111-117`) con su `FieldMessage` debajo, que sale solo con error y en ese caso es lo único bajo el campo (D-54). «La nueva» lleva la regla como texto de ejemplo dentro del campo, como el dibujo (`placeholder`, `p5-v2.js:102`; el texto es `PASSWORD_RULE`, el mismo de Poner contraseña), y ya no el renglón de ayuda debajo:
 
 ```tsx
   return (
@@ -7467,9 +8110,64 @@ export function NombreRenglon({ initial, readOnly }: { initial: string; readOnly
         }
       />
       <Sheet open={open} onOpenChange={(o) => (o ? setOpen(true) : !pending && close())} title="Cambiar tu contraseña" finalFocus={openRef}>
-        <form onSubmit={onSubmit} noValidate aria-label="Cambiar contraseña" className="flex flex-col gap-4">
-          {/* …los dos campos y sus mensajes, como estaban… */}
+        <form ref={formRef} onSubmit={onSubmit} noValidate aria-label="Cambiar contraseña" className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2.5">
+            <Campo id="p1" etiqueta="La de hoy" error={errors.deHoy}>
+              <PasswordInput
+                ref={deHoyRef}
+                id="p1"
+                showLabel="Mostrar la de hoy"
+                name="current-password"
+                autoComplete="current-password"
+                value={deHoy}
+                onChange={(e) => {
+                  setDeHoy(e.target.value);
+                  setErrors((x) => ({ ...x, deHoy: undefined }));
+                }}
+                aria-invalid={errors.deHoy ? true : undefined}
+                aria-describedby={errors.deHoy ? 'm-p1' : undefined}
+                required
+              />
+            </Campo>
+            <Campo id="p2" etiqueta="La nueva" error={errors.nueva}>
+              <PasswordInput
+                ref={nuevaRef}
+                id="p2"
+                showLabel="Mostrar la nueva"
+                name="new-password"
+                autoComplete="new-password"
+                placeholder={PASSWORD_RULE}
+                value={nueva}
+                onChange={(e) => {
+                  setNueva(e.target.value);
+                  // Si la tercera ya decía que no coincide, puede que ahora sí: se revisa al guardar otra vez.
+                  setErrors((x) => ({ ...x, nueva: undefined, otraVez: undefined }));
+                }}
+                aria-invalid={errors.nueva ? true : undefined}
+                aria-describedby={errors.nueva ? 'm-p2' : undefined}
+                required
+              />
+            </Campo>
+            <Campo id="p3" etiqueta="La nueva, otra vez" error={errors.otraVez}>
+              <PasswordInput
+                ref={otraVezRef}
+                id="p3"
+                showLabel="Mostrar la nueva, otra vez"
+                name="new-password-again"
+                autoComplete="new-password"
+                value={otraVez}
+                onChange={(e) => {
+                  setOtraVez(e.target.value);
+                  setErrors((x) => ({ ...x, otraVez: undefined }));
+                }}
+                aria-invalid={errors.otraVez ? true : undefined}
+                aria-describedby={errors.otraVez ? 'm-p3' : undefined}
+                required
+              />
+            </Campo>
+          </div>
           <div className="flex flex-wrap gap-2.5">
+            {/* Siempre prendido, como el dibujo: lo que falte lo dice cada campo al tocarlo. */}
             <Button type="submit" loading={pending}>
               Guardar contraseña
             </Button>
@@ -7477,13 +8175,29 @@ export function NombreRenglon({ initial, readOnly }: { initial: string; readOnly
               No, dejarla así
             </Button>
           </div>
+          <PreguntaAlSalir cambios={open && escrito} form={formRef} />
         </form>
       </Sheet>
     </>
   );
 ```
 
-    (El comentario `{/* …los dos campos… */}` no va en el código: ahí quedan, sin cambio, los dos `<div className="flex flex-col gap-1.5">` de «Contraseña de ahora» y «Contraseña nueva» que hoy están entre `<form>` y los botones.)
+    y, al final del archivo, la envoltura de cada campo (la etiqueta arriba y el error abajo; el campo lo viste la 4.5):
+
+```tsx
+/** Un campo de la hoja: etiqueta, el campo y, solo con error, su mensaje (`m-<id>`), que es lo único debajo (D-54). */
+function Campo({ id, etiqueta, error, children }: { id: string; etiqueta: string; error?: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{etiqueta}</Label>
+      {children}
+      <FieldMessage id={`m-${id}`}>{error}</FieldMessage>
+    </div>
+  );
+}
+```
+
+    (Si la 4.5 dejó una pieza de campo con etiqueta y mensaje, se usa esa en lugar de `Campo`: `grep -rn "FieldMessage" C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/components/kit`.)
 
 - [ ] **Step 5: La letra en un renglón con la pista.** En `text-size-picker.tsx`, reemplazar el `return (…)` por (la pieza `Pista` ya la puso el paso 4 en lugar de `Segmented`; si el import todavía dice `Segmented`, se cambia aquí a `Pista` de `@/components/kit/pista`):
 
@@ -7681,7 +8395,7 @@ export default async function CuentaPage() {
 
 - [ ] **Step 9: Tipos, estilo y Vitest.** `PNPM exec tsc --noEmit -p .`, `PNPM lint`, `PNPM test` (si `tests/account-*.test.ts` miran estos componentes, se ajustan a los textos nuevos).
 
-- [ ] **Step 10: CV.** Dibujo: `cuenta-cel,p.cuenta.rol=ger#cuenta-cel cuenta-pc,p.cuenta.rol=ger#cuenta-pc cuenta-pc@1024x768,p.cuenta.rol=ger#cuenta-1024 cuenta-cel,p.cuenta.rol=coach#cuenta-coach cuenta-cel,p.cuenta.rol=ger,p.cuenta.paso=pass#cuenta-pass cuenta-cel,p.cuenta.rol=ger,p.cuenta.paso=todos#cuenta-todos`. App: `cuenta` (dueña) y `coach-cuenta`, a 390, 1024, 1280 y 1440 (a 1024 con el menú abierto las dos tarjetas caben lado a lado sin partir «Cerrar en todos mis dispositivos»; si no, «Cerrar sesión» y la liga van una bajo otra, que ya lo permite `flex-wrap`). A mano: «Grande» en la pista cambia la letra de la pantalla al tocarla; las dos hojas suben (celular) y salen al centro (computadora). Texto de apoyo (5): «Solo la ve tu equipo en el panel» (evita creer que sale en la web), «Para cambiarlo, pídeselo a …» (dice por qué no hay «Cambiar»), «La cambiaste el …» (estado), «Solo para ti» (evita creer que cambia para todo el equipo), «Cuando una coach propone un cambio» (dice qué avisa el interruptor). Salen: «Se queda así cada vez que entres…», «Para que no se quede esperando.», «Entraste … desde este teléfono…» y «Si no subes una, se usa la de tu ficha». Efectos: entran las dos tarjetas, la pista da su brinquito, el interruptor corre, las hojas suben, las ligas se aclaran al apretar.
+- [ ] **Step 10: CV.** Dibujo: `cuenta-cel,p.cuenta.rol=ger#cuenta-cel cuenta-pc,p.cuenta.rol=ger#cuenta-pc cuenta-pc@1024x768,p.cuenta.rol=ger#cuenta-1024 cuenta-cel,p.cuenta.rol=coach#cuenta-coach cuenta-cel,p.cuenta.rol=ger,p.cuenta.paso=pass#cuenta-pass cuenta-cel,p.cuenta.rol=ger,p.cuenta.paso=error#cuenta-pass-error cuenta-cel,p.cuenta.rol=ger,p.cuenta.paso=todos#cuenta-todos`. A mano, la hoja de la contraseña con los tres campos («La de hoy», «La nueva» con la regla de ejemplo dentro, «La nueva, otra vez») a 10 entre sí; con la tercera distinta, «No es igual a la nueva. Revísala.» bajo la tercera, su línea en tierra y el foco en ella; con la de hoy mal, el error bajo la primera. La hoja «Cambiar tu nombre» igual a la de la contraseña, con «Cambia algo primero» apagado hasta cambiar el nombre; con algo escrito en una hoja, recargar la pestaña pregunta. App: `cuenta` (dueña) y `coach-cuenta`, a 390, 1024, 1280 y 1440 (a 1024 con el menú abierto las dos tarjetas caben lado a lado sin partir «Cerrar en todos mis dispositivos»; si no, «Cerrar sesión» y la liga van una bajo otra, que ya lo permite `flex-wrap`). A mano: «Grande» en la pista cambia la letra de la pantalla al tocarla; las dos hojas suben (celular) y salen al centro (computadora). Texto de apoyo (5): «Solo la ve tu equipo en el panel» (evita creer que sale en la web), «Para cambiarlo, pídeselo a …» (dice por qué no hay «Cambiar»), «La cambiaste el …» (estado), «Solo para ti» (evita creer que cambia para todo el equipo), «Cuando una coach propone un cambio» (dice qué avisa el interruptor). Salen: «Se queda así cada vez que entres…», «Para que no se quede esperando.», «Entraste … desde este teléfono…», «Si no subes una, se usa la de tu ficha» y el renglón «Al menos 8 letras, números o signos.» bajo la contraseña nueva (pasa a texto de ejemplo dentro del campo, como el dibujo). Efectos: entran las dos tarjetas, la pista da su brinquito, el interruptor corre, las hojas suben, las ligas se aclaran al apretar.
 
 Pruebas de navegador que rompen (5.22): casi todo `cuenta.spec.ts`, el bloque «Mi cuenta» de `avisos.spec.ts` (ver la tabla de 5.22) y `foto-cuenta.spec.ts:11, 12, 15, 21, 26, 28` (la frase de la foto, la cabecera con foto, «Cambiar foto», «Subir foto» y «Quitar foto»).
 
@@ -7690,8 +8404,8 @@ Pendiente anotado (no es función que se pierda): el dibujo trae Cuenta «cargan
 - [ ] **Step 11: Commit**
 
 ```bash
-git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base add src/app/panel/cuenta src/components/photo-picker.tsx src/components/kit/confirm-dialog.tsx
-git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Panel: Cuenta en dos tarjetas, «Tus datos» y «El panel», con la letra en la pista"
+git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base add src/app/panel/cuenta src/components/photo-picker.tsx src/components/kit/confirm-dialog.tsx src/lib/password-rules.ts tests/password-rules.test.ts
+git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Panel: Cuenta en dos tarjetas, «Tus datos» y «El panel», con la letra en la pista, el nombre en su hoja y la contraseña con tres campos"
 ```
 
 ---
@@ -7704,21 +8418,21 @@ git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Pa
 - Modify: `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/components/shell/notification-bell.tsx`
 - Modify: `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/components/shell/top-bars.tsx` (la campana de computadora)
 
-Dibujo `avisos` en computadora (`fuente\p5-linea.js:265`, forma `lista`): bajo la campana, un cuadro blanco de 400 con «Avisos», «Marcar todos como leídos» y su ✕; adentro la misma lista. Valores: `.b5-pop` 400, alto máximo `100% − 100`, `8 20 10`, radio 24, sombra `0 0 0 1px --ln, 0 24px 60px -20px rgba(44,44,44,.3)` (`p5-linea.css:144`); cabecera 56, gap 10, título 22 (`:145-146`); la ✕ de 40 con borde interior (`:147`); vacío `36 8` (`:150`); baja `b5x-baja` −14 y aparece en `.22s` (`p5-v2.css:229, 253`). Cargando: un renglón de 18 al 70 % y dos de 44 (`p5-linea.js:253`). Error: «No se pudieron cargar» / «Revisa tu internet y vuelve a intentar.» / «Intentar de nuevo» (`:254`). En el celular la campana sigue llevando a la pantalla (5.16).
+Dibujo `avisos` en computadora (`fuente\p5-linea.js:265`, forma `lista`): bajo la campana, un cuadro blanco de 400 con «Avisos», «Marcar todos como leídos» y su ✕; adentro la misma lista. Como la pantalla (5.16, dudas 16 y 17): sin títulos de día y cada aviso con su tiempo. Valores: `.b5-pop` 400, alto máximo `100% − 100`, `8 20 10`, radio 24, sombra `0 0 0 1px --ln, 0 24px 60px -20px rgba(44,44,44,.3)` (`p5-linea.css:144`); cabecera 56, gap 10, título 22 (`:145-146`); la ✕ de 40 con borde interior (`:147`); vacío `36 8` (`:150`); baja `b5x-baja` −14 y aparece en `.22s` (`p5-v2.css:229, 253`). Cargando: un renglón de 18 al 70 % y dos de 44 (`p5-linea.js:253`). Error: «No se pudieron cargar» / «Revisa tu internet y vuelve a intentar.» / «Intentar de nuevo» (`:254`). En el celular la campana sigue llevando a la pantalla (5.16).
 
 La acción nueva solo **lee** (los mismos avisos que la pantalla): no hay migración ni cambio de reglas.
 
-- [ ] **Step 1: La acción de lectura.** En `src/app/panel/avisos/actions.ts`, agregar los imports `import { toActionError, type ActionResult } from '@/lib/action-result';`, `import { listNotifications } from '@/lib/notifications/service';` (junto a los de ese módulo), `import { diasDeAvisos, hayNuevos, type DiaDeAvisos } from '@/lib/panel/avisos-fila';` y `import { getPhotoStorage } from '@/lib/photos/storage';`, y al final:
+- [ ] **Step 1: La acción de lectura.** En `src/app/panel/avisos/actions.ts`, agregar los imports `import { toActionError, type ActionResult } from '@/lib/action-result';`, `import { listNotifications } from '@/lib/notifications/service';` (junto a los de ese módulo), `import { avisosDe, hayNuevos, type AvisoFila } from '@/lib/panel/avisos-fila';` y `import { getPhotoStorage } from '@/lib/photos/storage';`, y al final:
 
 ```ts
 /** Lo que enseña el desplegable de la campana (computadora): los mismos avisos que la pantalla. Solo lee. */
-export async function avisosDeLaCampanaAction(): Promise<ActionResult<{ dias: DiaDeAvisos[]; puedeMarcar: boolean }>> {
+export async function avisosDeLaCampanaAction(): Promise<ActionResult<{ avisos: AvisoFila[]; puedeMarcar: boolean }>> {
   const { real, viewed, viewAsEnded } = await requirePanelSession();
   const member = viewed ?? real;
   try {
     const storage = getPhotoStorage();
-    const dias = diasDeAvisos(await listNotifications(db, member.id, 50), new Date(), (k) => storage.url(k));
-    return { ok: true, data: { dias, puedeMarcar: !viewed && !viewAsEnded && hayNuevos(dias) } };
+    const avisos = avisosDe(await listNotifications(db, member.id, 50), new Date(), (k) => storage.url(k));
+    return { ok: true, data: { avisos, puedeMarcar: !viewed && !viewAsEnded && hayNuevos(avisos) } };
   } catch (err) {
     return toActionError(err);
   }
@@ -7739,9 +8453,9 @@ import { AvisosLista } from '@/app/panel/avisos/avisos-lista';
 import { MarkAllReadButton } from '@/app/panel/avisos/mark-all-read-button';
 import { EmptyState } from '@/components/kit/empty-state';
 import { buttonVariants } from '@/components/ui/button';
-import type { DiaDeAvisos } from '@/lib/panel/avisos-fila';
+import type { AvisoFila } from '@/lib/panel/avisos-fila';
 
-type Estado = { que: 'cargando' } | { que: 'error' } | { que: 'listo'; dias: DiaDeAvisos[]; puedeMarcar: boolean };
+type Estado = { que: 'cargando' } | { que: 'error' } | { que: 'listo'; avisos: AvisoFila[]; puedeMarcar: boolean };
 
 /**
  * Avisos en computadora (bloque 5, `avisos`): se despliegan bajo la campana. Se piden al abrir; al tocar un aviso se
@@ -7813,12 +8527,12 @@ export function AvisosDesplegable({ etiqueta, className, children }: { etiqueta:
               >
                 <p>Revisa tu internet y vuelve a intentar.</p>
               </EmptyState>
-            ) : estado.dias.length === 0 ? (
+            ) : estado.avisos.length === 0 ? (
               <EmptyState enTarjeta className="px-2 py-9" icon={<Bell />} title="Todo en calma">
                 <p>Cuando haya algo para ti, te avisamos aquí y en la campana.</p>
               </EmptyState>
             ) : (
-              <AvisosLista dias={estado.dias} nivelDia="h3" alAbrir={() => setAbierto(false)} />
+              <AvisosLista avisos={estado.avisos} alAbrir={() => setAbierto(false)} />
             )}
           </Popover.Popup>
         </Popover.Positioner>
@@ -7874,16 +8588,18 @@ git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Pa
 
 **Files:**
 - Modify: `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/app/panel/mi-perfil/page.tsx` (todo)
-- Modify: `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/app/panel/mi-perfil/my-profile.tsx` (imports y el `return`)
+- Modify: `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/app/panel/mi-perfil/my-profile.tsx` (imports, sin `useSaveBar` ni `discard`, `onSubmit` y el `return`)
 - Modify: `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/app/panel/mi-perfil/adjust-notice.tsx` (todo)
 - Modify: `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/app/panel/mi-perfil/card-preview.tsx` (la nota)
 - Modify: `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/components/kit/proposal-steps.tsx` (tamaño `fila`)
 
 Dibujo `miperfil` (`fuente\p5-linea.js:228-245`): «Mi perfil» / «Así te ven en LÜMA»; los tres pasos en fila (`.b5-ps`); si hay algo en camino, una tarjeta con un renglón («Gerencia lo está revisando» / «Lo mandaste hoy. Te avisamos en la campana.» / «Cancelarlo»; «Gerencia aceptó tus cambios» / «Salen en la página cuando la publique.»; «Gerencia no aceptó el cambio» / ««…» Puedes proponerlo otra vez.»); la foto en arco con «Elegir foto» y «De pie o de medio cuerpo, con buena luz.»; «Lo que dice tu tarjeta» con «Sales como **José, Instructor**. Tu nombre y lo que eres en LÜMA los cambia Gerencia.», Certificación y Presentación; en celular «Ver mi página» abajo; en computadora, a la derecha, «Tu tarjeta» y «Ver mi página». Para Gerencia: arco con persona, «Mi perfil es de las coaches», «La ficha de cada quien la cambias tú, en Equipo.», «Ir a Equipo» (`:230`). Valores: `.b5-ps` gap 6; cada paso al centro, 13/1.2 `--t2`, en computadora en fila, 14, gap 10; el de ahora carbón 600 con el círculo carbón y el ícono marfil (`p5-linea.css:130-134`); foto `.d-ft.xl` 96 × 124 en arco (`libre-d.css:310`, la del selector es 104: se queda la pieza); `.b5-fo` gap 18 (`p5-linea.css:90-93`); `.b5-fm` gap 12 (`:94`); `.b5-nt` 14 `--t2`, negritas 600 carbón (`:57-58`); `.b5-vpc` al centro (`:60`); columna derecha 404 con línea fina (`libre-d.css:52-54`).
 
-Con las dudas 3 a 6 en su recomendación: se queda la barra de guardar, «Ver mi tarjeta» en el celular, corregir mientras está en revisión, «Corregir y mandar otra vez» y el selector «Hoy / Como quedaría».
-
-**Espera la duda 25** (qué cambio se mandó y en qué quedó). Hoy la pantalla dice cuál: «Pediste cambiar {open.changes} ({open.when})» (`my-profile.tsx:293`), «A tu cambio de {adjust.changes} ({adjust.when})» (`adjust-notice.tsx:20-29`) y «Aprobaron tu cambio de {approved.changes}» (`my-profile.tsx:305`). Este Step 4 y el Step 2 están escritos sin él. Si se contesta «dejarlo» (la recomendación), cambian tres textos de apoyo, sin pieza nueva: en `estado` (Step 4), `Lo mandaste … · {open.changes}`; en `AdjustNotice` (Step 2), «A tu cambio de {adjust.changes}. «…» Puedes proponerlo otra vez.»; en el renglón de aceptado, el apoyo lleva `{approved.changes}` antes de «Salen en la página…». Con eso, en 5.22 Step 5 las búsquedas de «Pediste cambiar…» de `solicitudes.flujo.ts` pasan a buscar `changes` en su renglón en vez de borrarse.
+Decidido (lista junta):
+- **Duda 6, guardar:** sin barra. «Mandar a revisión» (o «Mandar corrección» si ya hay una en revisión) es `BotonGuardar` de la 4.8 (`@/components/kit/guardar`) al final del formulario, al centro, apagado con «Cambia algo primero» mientras no hay cambios, como el dibujo (`p5-linea.js:236`); sin «Descartar» (y sin su «Deshacer»); si sale con cambios sin mandar, `PreguntaAlSalir` pregunta. Con el texto pasado de largo, el botón sigue prendido: al tocarlo, el campo dice el error y toma el foco (como hoy; D-54, el error va solo).
+- **Duda 18:** se quedan «Ver mi tarjeta» en el celular, corregir mientras Gerencia revisa (el botón dice «Cambia algo primero» hasta que corrige algo; el dibujo lo quitaba), «Corregir y mandar otra vez» y «Hoy / Como quedaría» en pista; se suma «Ver mi página» abajo.
+- **Duda 25:** se queda el renglón que dice qué cambio mandó y en qué quedó, con la ropa nueva, con las palabras de hoy y sin pieza nueva: en revisión, «Pediste cambiar {open.changes} ({open.when}). Te avisamos en la campana.»; no aceptado, «A tu cambio de {adjust.changes} ({adjust.when}). «…» Puedes proponerlo otra vez.»; aceptado, «Tu cambio de {approved.changes} sale en la página cuando la publique.». Por eso en 5.22 las búsquedas de «Pediste cambiar…» de `solicitudes.flujo.ts:50, :57, :160, :220` no cambian.
+- **La barra de guardar se queda sin usos con esta tarea** (Estudio, la ficha y Galería la dejaron en 5.3, 5.5 y 5.6). No se borra aquí: la 5.13, en la misma tanda, toca `shell.tsx`; la borra la 5.17 (tanda F), que ya toca `shell.tsx` después de las dos.
 
 - [ ] **Step 1: Los pasos en fila.** En `proposal-steps.tsx`: el tipo de `size` pasa a `'md' | 'sm' | 'fila'`; la primera línea de `ProposalSteps` es `if (size === 'fila') return <PasosEnFila stage={stage} className={className} />;`; y al final del archivo:
 
@@ -7946,13 +8662,17 @@ import type { ProfileData } from './profile-data';
 
 type Adjust = NonNullable<ProfileData['last']>;
 
-/** Gerencia no aceptó el cambio: quién, su mensaje y «Corregir y mandar otra vez» (bloque 5, `miperfil`, «noacepto»). */
+/**
+ * Gerencia no aceptó el cambio: quién, a qué cambio (duda 25: se queda), su mensaje y «Corregir y mandar otra vez»
+ * (bloque 5, `miperfil`, «noacepto»).
+ */
 export function AdjustNotice({ adjust, disabled, onCorrect }: { adjust: Adjust; disabled: boolean; onCorrect: () => void }) {
+  const aCual = `A tu cambio de ${adjust.changes} (${adjust.when}).`;
   return (
     <RenglonDato
       icono={<MessageCircle />}
       titulo={`${adjust.reviewer?.name ?? 'Gerencia'} no aceptó el cambio`}
-      apoyo={adjust.reason ? <>«{adjust.reason}» Puedes proponerlo otra vez.</> : 'Puedes proponerlo otra vez.'}
+      apoyo={adjust.reason ? <>{aCual} «{adjust.reason}» Puedes proponerlo otra vez.</> : `${aCual} Puedes proponerlo otra vez.`}
       abajo={
         <button type="button" className={LIGA} onClick={onCorrect} disabled={disabled}>
           Corregir y mandar otra vez
@@ -7975,7 +8695,19 @@ export function AdjustNotice({ adjust, disabled, onCorrect }: { adjust: Adjust; 
 ```
 
 - [ ] **Step 4: La pantalla de la coach.** En `my-profile.tsx`:
-  - Imports: salen `Undo2`, `Notice`; entran `CircleCheck`, `Globe` (`lucide-react`), `Card` (`@/components/ui/card`), `ConLado` (`@/components/kit/con-lado`, de la 5.1), `LIGA, RenglonDato, TITULO_TARJETA` (`@/components/kit/renglon-dato`), `SITE_URL` (`@/lib/site-url`) y `cn` (`@/lib/utils`).
+  - Imports: salen `Undo2`, `Notice`, `useSaveBar` (`@/components/shell/save-bar-context`) y, si ya nadie los usa en el archivo, `showUndo`; entran `CircleCheck`, `Globe` (`lucide-react`), `Card` (`@/components/ui/card`), `ConLado` (`@/components/kit/con-lado`, de la 5.1), `BotonGuardar, PreguntaAlSalir, enfocarElError` (`@/components/kit/guardar`, de la 4.8), `LIGA, RenglonDato, TITULO_TARJETA` (`@/components/kit/renglon-dato`), `SITE_URL` (`@/lib/site-url`) y `cn` (`@/lib/utils`).
+  - **Guardar sin barra (duda 6).** Se borran `discard()`, el `discardUndo` con `dropDiscardUndo()` (y sus llamadas en `update` y `send`) y todo `const bar = useSaveBar({…})`. En su lugar:
+
+```tsx
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!dirty || busy !== null) return;
+    // Si no se mandó, el foco va al campo con el error (o al botón): `send` ya pidió el del campo si lo dijo el servidor.
+    if (!(await send())) enfocarElError();
+  }
+```
+
+    (`send` no cambia salvo por quitar `dropDiscardUndo()`. Con el texto pasado de largo el botón sigue prendido y el servidor devuelve el error del campo, como hoy: `contenido.spec.ts:778-800` lo prueba.)
   - Arriba del archivo, junto a las constantes:
 
 ```tsx
@@ -7998,8 +8730,8 @@ function VerMiPagina() {
     <RenglonDato
       icono={<Clock />}
       titulo="Gerencia lo está revisando"
-      // `formatWhen` da «hoy, 10:42», «ayer, 18:05» o «3 dic, 10:42»: a la fecha le falta el «el».
-      apoyo={`Lo mandaste ${/^(hoy|ayer)/.test(open.when) ? '' : 'el '}${open.when}. Te avisamos en la campana.`}
+      // Qué cambio mandó y cuándo (duda 25: se queda, con las palabras de hoy). `formatWhen`: «hoy, 10:42», «3 dic, 10:42».
+      apoyo={`Pediste cambiar ${open.changes} (${open.when}). Te avisamos en la campana.`}
       accion={
         <button type="button" className={LIGA} onClick={() => void withdraw()} disabled={busy !== null} aria-busy={busy === 'retirar' || undefined}>
           {busy === 'retirar' ? 'Cancelando…' : 'Cancelarlo'}
@@ -8009,7 +8741,7 @@ function VerMiPagina() {
   ) : adjust ? (
     <AdjustNotice adjust={adjust} disabled={busy !== null} onCorrect={correct} />
   ) : approved ? (
-    <RenglonDato icono={<CircleCheck />} titulo="Gerencia aceptó tus cambios" apoyo="Salen en la página cuando la publique." />
+    <RenglonDato icono={<CircleCheck />} titulo="Gerencia aceptó tus cambios" apoyo={`Tu cambio de ${approved.changes} sale en la página cuando la publique.`} />
   ) : null;
 
   return (
@@ -8054,7 +8786,7 @@ function VerMiPagina() {
             {estado && <Card className="gap-0 px-5 py-2 lg:px-6 lg:py-2.5">{estado}</Card>}
           </section>
 
-          <form ref={formRef} onSubmit={bar.onSubmit} noValidate className="flex min-w-0 flex-col gap-4">
+          <form ref={formRef} onSubmit={(e) => void onSubmit(e)} noValidate className="flex min-w-0 flex-col gap-4">
             <Card className="rise gap-2 p-5 lg:p-6" style={{ '--i': 2 } as React.CSSProperties}>
               <div id="perfil-photo">
                 <PhotoPicker
@@ -8116,7 +8848,24 @@ function VerMiPagina() {
                 overMessage="No cabe en la tarjeta. Quítale unas palabras para poder mandarla."
               />
             </Card>
+
+            {/* Lo que antes decía la barra cuando falla sin campo (sin internet, por ejemplo). Con error en un campo, va solo
+                ese (D-54). */}
+            {formError && Object.keys(errors).length === 0 && (
+              <p role="alert" className="text-center font-medium text-em">
+                {formError}
+              </p>
+            )}
+            {/* Al final, al centro (duda 6; `p5-linea.js:236`): apagado con «Cambia algo primero» sin cambios. */}
+            <BotonGuardar
+              cambios={dirty}
+              guardando={busy === 'enviar'}
+              apagado={busy === 'retirar'}
+              texto={open ? 'Mandar corrección' : 'Mandar a revisión'}
+              textoGuardando="Mandando…"
+            />
           </form>
+          <PreguntaAlSalir cambios={dirty} form={formRef} />
 
           <div className="flex justify-center @min-[56rem]:hidden">
             <VerMiPagina />
@@ -8176,9 +8925,9 @@ export default async function MiPerfilPage() {
 
 - [ ] **Step 6: Tipos, estilo y Vitest.** `PNPM exec tsc --noEmit -p .`, `PNPM lint`, `PNPM test`. `grep -rn "size=\"sm\"" C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src --include=*.tsx | grep ProposalSteps`: el Inicio sigue con `sm` (no cambia).
 
-- [ ] **Step 7: CV.** Dibujo: `miperfil-cel,p.miperfil.rol=coach#miperfil-cel miperfil-pc,p.miperfil.rol=coach#miperfil-pc miperfil-pc@1024x768,p.miperfil.rol=coach#miperfil-1024 miperfil-cel,p.miperfil.rol=coach,p.miperfil.paso=espera#miperfil-espera miperfil-cel,p.miperfil.rol=coach,p.miperfil.paso=aceptada#miperfil-aceptada miperfil-cel,p.miperfil.rol=coach,p.miperfil.paso=noacepto#miperfil-noacepto miperfil-pc,p.miperfil.rol=ger#miperfil-ger`. App: `coach-mi-perfil` y `mi-perfil` (dueña: «Mi perfil es de las coaches») a 390, 1024, 1280 y 1440; a 1024, con el menú abierto y cerrado, la columna de 404 no sale (el contenido mide menos de 56rem), «Ver mi tarjeta» arriba y «Ver mi página» abajo sí, y el formulario va a todo lo ancho sin cortar; a 1280 y 1440 sale la columna y esos dos se esconden. Es comprobación: la regla ya la pone `ConLado`. Texto de apoyo (4): «Sales como … los cambia Gerencia.» (evita intentar cambiar el nombre aquí), «De pie o de medio cuerpo, con buena luz.» (evita una foto que no aceptan), «Lo mandaste …» (dice dónde llega la respuesta), «Salen en la página cuando la publique.» (evita creer que ya salió). Salen: la frase bajo el título, las dos de ayuda de los campos y «Mientras tanto, en la página sigue tu perfil de siempre…». Efectos: entra por partes (`rise`), el paso de ahora cambia de color, la foto se acerca al pasar el ratón (pieza del selector), los botones se hunden, la barra de guardar sube.
+- [ ] **Step 7: CV.** Dibujo: `miperfil-cel,p.miperfil.rol=coach#miperfil-cel miperfil-pc,p.miperfil.rol=coach#miperfil-pc miperfil-pc@1024x768,p.miperfil.rol=coach#miperfil-1024 miperfil-cel,p.miperfil.rol=coach,p.miperfil.paso=espera#miperfil-espera miperfil-cel,p.miperfil.rol=coach,p.miperfil.paso=aceptada#miperfil-aceptada miperfil-cel,p.miperfil.rol=coach,p.miperfil.paso=noacepto#miperfil-noacepto miperfil-pc,p.miperfil.rol=ger#miperfil-ger`. App: `coach-mi-perfil` y `mi-perfil` (dueña: «Mi perfil es de las coaches») a 390, 1024, 1280 y 1440; a 1024, con el menú abierto y cerrado, la columna de 404 no sale (el contenido mide menos de 56rem), «Ver mi tarjeta» arriba y «Ver mi página» abajo sí, y el formulario va a todo lo ancho sin cortar; a 1280 y 1440 sale la columna y esos dos se esconden. Es comprobación: la regla ya la pone `ConLado`. Texto de apoyo (4): «Sales como … los cambia Gerencia.» (evita intentar cambiar el nombre aquí), «De pie o de medio cuerpo, con buena luz.» (evita una foto que no aceptan), «Pediste cambiar … Te avisamos en la campana.» (qué mandó, duda 25, y dónde llega la respuesta), «Tu cambio de … sale en la página cuando la publique.» (evita creer que ya salió), «A tu cambio de …» (a qué dijeron que no). Salen: la frase bajo el título, las dos de ayuda de los campos, «Mientras tanto, en la página sigue tu perfil de siempre…» y los textos de la barra («Cambios sin mandar», «Tu texto no cabe todavía»: lo dice el campo). Al final, al centro, «Cambia algo primero» apagado; al escribir, «Mandar a revisión» (o «Mandar corrección»); salir por una liga con cambios pregunta «¿Salir sin guardar?». Efectos: entra por partes (`rise`), el paso de ahora cambia de color, la foto se acerca al pasar el ratón (pieza del selector), los botones se hunden, el botón de mandar se prende al cambiar algo.
 
-Pruebas de navegador que rompen (5.22): `solicitudes.flujo.ts` (los textos de Mi perfil; entre ellos `:50, :57, :160, :220`, «Pediste cambiar…», que con esta tarea sale), `contenido.spec.ts:721-728` si busca textos que cambian.
+Pruebas de navegador que rompen (5.22): `solicitudes.flujo.ts` (los textos de Mi perfil; `:50, :57, :160, :220`, «Pediste cambiar…», **no** rompen: el texto se queda, duda 25; `:235`, sin cambios ya no hay «Mandar a revisión» que contar: queda «Cambia algo primero» apagado), `contenido.spec.ts:721-728` si busca textos que cambian, `:787` y `:797-799` («Tu texto no cabe todavía» y «Descartar» en Mi perfil), `:834` (sin cambios, «Cambia algo primero» apagado) y la prueba «en Mi perfil, Deshacer devuelve lo escrito con la barra de mandar» (`:932-955`: sin «Descartar», se borra).
 
 - [ ] **Step 8: Commit**
 
@@ -8197,11 +8946,11 @@ git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Pa
 - Modify: `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/components/shell/command-palette.tsx`
 - Modify: `C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base/src/components/shell/nav-items.ts` y `tests/nav.test.ts` (salen `searchSections` y `searchesPeople`, al juntar), `src/app/panel/buscar/actions.ts` (comentario)
 
-Spec §4 y §5: el cuadro como está construido, salvo que sus destinos siguen al menú: **Permisos en vez de Usuarios**. El orden y lo que dice a la derecha cada destino salen del dibujo (`BU5`, `fuente\p5-linea.js:302-305`): primero las partes del menú (Inicio, Clases o Mis clases, Alumnas…), luego los renglones de Ajustes por grupo («Ajustes · …» o «Tu página · …»), luego Mi perfil, Avisos y Cuenta. **«Ajustes» no está en `BU5`**: se deja como destino porque es una parte del menú y la spec §5 dice que los destinos siguen al menú; va con las partes del menú, sin frase a la derecha (no hay pista del dibujo). La barra «Buscar o ir a…» la hizo 3.5.
+Spec §4 y §5: el cuadro como está construido, salvo que sus destinos siguen al menú: **Permisos en vez de Usuarios**. Lo que dice a la derecha cada destino sale del dibujo (`BU5`, `fuente\p5-linea.js:302-305`), y el orden también salvo «Tu página»: primero las partes del menú (Inicio, Clases o Mis clases, Alumnas…), luego los renglones de Ajustes por grupo en el orden de la página de Ajustes («Tu página · …» primero, luego «Ajustes · …»), luego Mi perfil, Avisos y Cuenta. **«Ajustes» no está en `BU5`**: se deja como destino porque es una parte del menú y la spec §5 dice que los destinos siguen al menú; va con las partes del menú, sin frase a la derecha (no hay pista del dibujo). La barra «Buscar o ir a…» la hizo 3.5.
 
-**Espera la duda 24** (el orden de «Tu página»). Está escrita con el orden del dibujo del buscador («Tu página» al final). Si se contesta con la recomendación (el mismo orden que Ajustes, «Tu página» primero), cambian dos cosas: en el Step 3 se borra el `.sort(…)` y su comentario (queda `gruposPara(perms).flatMap(…)`, en el orden de `GRUPOS_AJUSTES`), y en el Step 1 la lista esperada de Gerencia pasa a `['Inicio', 'Ajustes', 'Estudio', 'Equipo', 'Galería', 'Publicar', 'Permisos', 'Avisos', 'Cuenta']`; la nota del Step 4 se borra.
+Decidido (lista junta, duda 24): **«Tu página» va primero también en el buscador**, en el mismo orden que la página de Ajustes (`GRUPOS_AJUSTES`, 3.2), no al final como el dibujo del buscador (`BU5`). Y (duda 5) «Ctrl K» con el beige claro del dibujo, `--hueso` `#ece5d6`, no con la arena (la arena es solo para lo elegido, lo activo y lo ocupado).
 
-- [ ] **Step 0: La barra de 3.5.** Mirar el botón del buscador en `command-palette.tsx` contra `p5-v2.css:80-84`: 46 de alto, `0 10 0 16`, gap 10, borde interior `--ln` y `--ln2` al pasar el ratón, sin sombra, el texto en carbón, «Ctrl K» a 16 del texto con `6 9`, radio 8 y fondo `--hueso #ece5d6`. Si algo no coincide, se corrige solo ese `className` en esta tarea (y la duda 14 dice el color).
+- [ ] **Step 0: La barra de 3.5.** Mirar el botón del buscador en `command-palette.tsx` contra `p5-v2.css:80-84`: 46 de alto, `0 10 0 16`, gap 10, borde interior `--ln` y `--ln2` al pasar el ratón, sin sombra, el texto en carbón, «Ctrl K» a 16 del texto con `6 9`, radio 8 y fondo `--hueso #ece5d6` (`bg-hueso` o `bg-(--hueso)`, el token de la 3.1; duda 5). Si algo no coincide, se corrige solo ese `className` en esta tarea.
 
 - [ ] **Step 1: La prueba que falla**
 
@@ -8217,7 +8966,8 @@ describe('destinos del buscador', () => {
   it('Gerencia: lo del menú, los renglones de Ajustes por grupo (Permisos, no Usuarios), Avisos y Cuenta', () => {
     const d = destinosDeBusqueda(gerencia);
     // Clases y Alumnas entran cuando tengan pantalla (`existe`): entonces esta lista las suma después de Inicio.
-    expect(d.map((x) => x.label)).toEqual(['Inicio', 'Ajustes', 'Permisos', 'Estudio', 'Equipo', 'Galería', 'Publicar', 'Avisos', 'Cuenta']);
+    // «Tu página» primero, como la página de Ajustes (duda 24).
+    expect(d.map((x) => x.label)).toEqual(['Inicio', 'Ajustes', 'Estudio', 'Equipo', 'Galería', 'Publicar', 'Permisos', 'Avisos', 'Cuenta']);
     expect(d.find((x) => x.label === 'Permisos')).toEqual({ kind: 'seccion', label: 'Permisos', href: '/panel/usuarios', hint: 'Ajustes · quién entra y qué puede hacer' });
     expect(d.find((x) => x.label === 'Estudio')?.hint).toBe('Tu página · contacto, dirección y redes');
     expect(d.some((x) => x.label === 'Usuarios')).toBe(false);
@@ -8286,10 +9036,8 @@ export function destinosDeBusqueda(perms: ReadonlySet<PermissionKey>): SearchIte
   const de = (href: string) => partes.filter((p) => p.href === href).map((p) => seccion(p.etiqueta, p.href));
   return [
     ...partes.filter((p) => p.href !== MI_PERFIL && p.href !== CUENTA).map((p) => seccion(p.etiqueta, p.href)),
-    // El buscador del dibujo pone «Tu página» al final (BU5); la página de Ajustes, arriba (GRUPOS_AJUSTES, 3.2).
-    ...[...gruposPara(perms)]
-      .sort((a, b) => Number(a.grupo === 'Tu página') - Number(b.grupo === 'Tu página'))
-      .flatMap((g) => g.renglones.map((r) => seccion(r.etiqueta, r.href, g.grupo))),
+    // En el orden de la página de Ajustes (GRUPOS_AJUSTES, 3.2): «Tu página» primero (duda 24).
+    ...gruposPara(perms).flatMap((g) => g.renglones.map((r) => seccion(r.etiqueta, r.href, g.grupo))),
     ...de(MI_PERFIL),
     seccion('Avisos', '/panel/avisos'),
     ...de(CUENTA),
@@ -8305,7 +9053,7 @@ export function buscaPersonas(perms: ReadonlySet<PermissionKey>) {
 - [ ] **Step 4: Correrla y ver que pasa**
 
 Run: `PNPM exec vitest run tests/buscador-destinos.test.ts`
-Expected: PASS (3). Al juntar: `GRUPOS_AJUSTES` (3.2) pone «Tu página» primero, como la página de Ajustes del dibujo (`p5-v2.js:76`); el buscador del dibujo (`BU5`, `p5-linea.js:302-305`) la pone al final, y por eso `destinosDeBusqueda` la manda al final (el `sort` es estable: lo demás queda en el orden del registro).
+Expected: PASS (3).
 
 - [ ] **Step 5: El buscador los usa.** En `command-palette.tsx`:
   - Imports: del `import { iconoDeRuta, searchSections, searchesPeople } from './nav-items';` que dejó la 3.2 salen `searchSections, searchesPeople` (queda `import { iconoDeRuta } from './nav-items';`); entra `import { buscaPersonas, destinosDeBusqueda } from '@/lib/panel/buscador-destinos';`.
@@ -8315,7 +9063,7 @@ Expected: PASS (3). Al juntar: `GRUPOS_AJUSTES` (3.2) pone «Tu página» primer
 
 - [ ] **Step 6: Tipos, estilo y Vitest.** `PNPM exec tsc --noEmit -p .`, `PNPM lint`, `PNPM test`.
 
-- [ ] **Step 7: CV.** Dibujo: `buscador-pc,p.buscador.rol=ger#buscador-ger buscador-pc,p.buscador.rol=coach#buscador-coach` (el cuadro es «como está construido»: se mira que la barra y los destinos coincidan). App: `armazon-buscador` a 1024, 1280 y 1440: «Permisos» con «Ajustes · quién entra y qué puede hacer»; no sale «Usuarios». Texto de apoyo: las pistas de la derecha son del dibujo. Efectos: los del cuadro como está (baja y aparece); el atajo sube 1 al pasar el ratón por la barra (`p5-v2.css:286`).
+- [ ] **Step 7: CV.** Dibujo: `buscador-pc,p.buscador.rol=ger#buscador-ger buscador-pc,p.buscador.rol=coach#buscador-coach` (el cuadro es «como está construido»: se mira que la barra y los destinos coincidan). App: `armazon-buscador` a 1024, 1280 y 1440: los de «Tu página» antes que «Permisos» (duda 24), «Permisos» con «Ajustes · quién entra y qué puede hacer»; no sale «Usuarios»; «Ctrl K» sobre `#ece5d6` (duda 5). Texto de apoyo: las pistas de la derecha son del dibujo. Efectos: los del cuadro como está (baja y aparece); el atajo sube 1 al pasar el ratón por la barra (`p5-v2.css:286`).
 
 Pruebas de navegador: `contenido.spec.ts:851-855` no cambia (`combobox "Buscar"` sigue; el botón lo dejó 3.5).
 
@@ -8411,6 +9159,10 @@ Una sola tarea porque varias tareas rompen el mismo archivo. Va sola y en fila (
     const sinLeer = page.getByRole('main').getByRole('button', { name: /^Sin leer: / });
     await expect(bell('Avisos, 2 sin leer')).toBeVisible();
     await expect(sinLeer).toHaveCount(2);
+    // Sin títulos de día (lista junta, duda 17): cada aviso dice cuándo llegó. `e2e-prepare.ts:51-52` los siembra al
+    // arrancar la corrida, así que dicen «Hace N min» o «Hace N h» («Ayer» solo si la corrida cruzó la medianoche).
+    await expect(page.getByRole('main').getByRole('heading', { name: 'Hoy', exact: true })).toHaveCount(0);
+    await expect(sinLeer.first()).toContainText(/(Hace \d+ (min|h)|Ayer)$/);
 
     // Este aviso lleva a la misma pantalla: el número igual se actualiza.
     await page.getByRole('button', { name: /Revisa tu horario de la semana/ }).click();
@@ -8437,7 +9189,13 @@ Una sola tarea porque varias tareas rompen el mismo archivo. Va sola y en fila (
 | `getByRole('button', { name: 'Cancelar' })` (en la contraseña) | `getByRole('button', { name: 'No, dejarla así' })` |
 | `getByText(/^La cambiaste por última vez el /)` | `getByText(/^La cambiaste el /)` |
 | `getByText('Aún no la has cambiado desde que entraste por primera vez.')` | `getByText('Aún no la has cambiado', { exact: true })` |
-| antes de `getByLabel('Nombre', { exact: true })` | primero `await page.getByRole('button', { name: 'Cambiar tu nombre' }).click();` (la hoja «Cambiar tu nombre») |
+| antes de `getByLabel('Nombre', { exact: true })` | primero `await page.getByRole('button', { name: 'Cambiar tu nombre' }).click();` (la hoja «Cambiar tu nombre»; las dos veces que se cambia el nombre, porque al guardar la hoja se cierra) |
+| `getByRole('button', { name: 'Guardar nombre' })).toBeDisabled()` (`cuenta.spec.ts:23`) | con la hoja abierta, `getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled()` (duda 6: `BotonGuardar`), y se cierra con `'No, dejarlo así'` |
+| `changePassword` (`:8-15`): `'Contraseña de ahora'` y `'Contraseña nueva'` | `'La de hoy'` y `'La nueva'`, y se llena también `'La nueva, otra vez'` (duda 20). La ayuda recibe un cuarto parámetro `otraVez = next` para poder probar que no coinciden |
+| `getByLabel('Contraseña de ahora', …)).toBeFocused()` (`:30`, `:60`) | `getByLabel('La de hoy', { exact: true })` |
+| `getByText('Al menos 8 letras, números o signos.', { exact: true })` (`:31`) | `getByLabel('La nueva', { exact: true })).toHaveAttribute('placeholder', 'Al menos 8 letras, números o signos')` (la regla pasa a texto de ejemplo, como el dibujo) |
+| `'Esa no es tu contraseña de ahora.'` (`:59`, `:70`) | `'La contraseña de hoy no es esa. Revísala y vuelve a intentar.'` |
+| (nuevo, después del caso de la de hoy mal) | `changePassword(page, PASSWORD, OTHER, 'otra-clave-e2e-457')` → `form.getByText('No es igual a la nueva. Revísala.')` visible, `form.getByLabel('La nueva, otra vez', { exact: true })` con el foco, y se cierra con `'No, dejarla así'` (la contraseña no cambió) |
 | `getByText('Con este correo entras. Para cambiarlo, contacta a Soporte.')` | `getByText('Para cambiarlo, pídeselo a Soporte', { exact: true })` |
 | `getByText(/^Entraste (hoy\|ayer\|el)/)` | se borra la línea |
 | `getByRole('alertdialog', { name: '¿Cerrar tu sesión en todos lados?' })` | `getByRole('alertdialog', { name: '¿Cerrar en todos tus dispositivos?' })` |
@@ -8448,7 +9206,7 @@ Una sola tarea porque varias tareas rompen el mismo archivo. Va sola y en fila (
 | `getByRole('heading', { name: 'Cómo se ve el panel' })` | `getByRole('heading', { name: 'El panel' })` |
 | `banner.getByRole('button', { name: 'Salir de esta vista' })` | `banner.getByRole('button', { name: 'Volver a mi panel' })` |
 
-  `getByRole('heading', { name: 'Tus datos' })`, `radiogroup 'Tamaño de la letra'`, `'Guardar nombre'`, `'Guardar contraseña'`, `'Contraseña de ahora'`, `'Contraseña nueva'` y `main … 'Cerrar sesión'` no cambian. Si alguna prueba busca «Quitar foto», pasa a `'Quitar'`.
+  `getByRole('heading', { name: 'Tus datos' })`, `radiogroup 'Tamaño de la letra'`, `'Guardar nombre'` (con cambios), `'Guardar contraseña'` y `main … 'Cerrar sesión'` no cambian. Si alguna prueba busca «Quitar foto», pasa a `'Quitar'`. `usuarios.spec.ts:138` (`getByLabel('Contraseña nueva')` en Poner contraseña) no es de Cuenta: no cambia.
 
   `foto-cuenta.spec.ts` (la 5.18 deja la foto en un renglón; `section = getByRole('group', { name: 'Tu foto' })` y `uploadPhoto(section, …)` siguen sirviendo: el `PhotoPicker` en chico conserva su grupo y su `input`):
 
@@ -8476,7 +9234,13 @@ Una sola tarea porque varias tareas rompen el mismo archivo. Va sola y en fila (
 | `'Ximena te pidió un ajuste.'` | `'Ximena no aceptó el cambio'` |
 | `getByText('Ajuste pedido', { exact: true })` | se borra |
 | `'Aprobaron tu cambio de …'` (el de Mi perfil) | `'Gerencia aceptó tus cambios'` |
-| `solicitudes.flujo.ts:50, :57, :160, :220`: `getByText('Pediste cambiar …', { exact: false })` | `getByText('Gerencia lo está revisando', { exact: true })` (el de `:57`, tras corregir, también; el de `:220` tras «Deshacer»). **Espera la duda 25:** si se contesta «dejarlo», estas cuatro buscan el cambio en el apoyo del renglón (`getByText(/la presentación$/)`, `/la presentación y la certificación$/`, `/la foto$/`) en vez de pasar a «Gerencia lo está revisando». |
+| `solicitudes.flujo.ts:50, :57, :160, :220`: `getByText('Pediste cambiar …', { exact: false })` | **igual**: el renglón conserva «Pediste cambiar {cambios} ({cuándo}). Te avisamos en la campana.» (duda 25) |
+| `solicitudes.flujo.ts:235`: `getByRole('button', { name: 'Mandar a revisión' })).toHaveCount(0)` | `getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled()` (duda 6: sin cambios, el botón está apagado, no se esconde) |
+| `contenido.spec.ts:787`: `getByText('Tu texto no cabe todavía')` | se borra (era de la barra; lo dice el campo con «Te pasaste por 3», que ya se busca en `:785`) |
+| `contenido.spec.ts:796-799`: «Descartar la deja como estaba» | se borran los cuatro renglones (sin «Descartar», duda 6); en su lugar, `await expect(page.getByRole('button', { name: 'Mandar a revisión' })).toBeEnabled();` (con cambios, el botón se queda prendido) |
+| `contenido.spec.ts:834`: `getByRole('button', { name: 'Mandar a revisión' })).toHaveCount(0)` | `getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled()` |
+| `contenido.spec.ts:932-955`: la prueba «en Mi perfil, Deshacer devuelve lo escrito con la barra de mandar» | se borra con su `describe('con la coach')` (sin «Descartar» no hay qué deshacer). Si la 5.8 ya borró el `describe('Descartar y Deshacer')` entero, nada que hacer aquí |
+| `contenido.spec.ts:18`: la ayuda de la barra («Una barra por pantalla (save-bar.tsx): "Guardar cambios" y "Descartar".») | sin barra (la borra la 5.17): si la 5.8 no la cambió ya, el comentario y la ayuda pasan a buscar el botón al final (`BotonGuardar`, `[data-guardar]`) o se borran si ya nadie la llama (`grep -n` de su nombre en el archivo) |
 
   **La campana en `solicitudes.flujo.ts`** (corre a 1280, `playwright.config.ts:36`: ahí la campana despliega, 5.19):
   - `:18`: `const bell = (p: Page, name: string) => p.getByLabel(name, { exact: true }).locator('visible=true');` (ya no es `link`). Con eso pasan `:26, :61, :66, :112, :136, :141, :211, :228`.
@@ -8489,7 +9253,7 @@ Una sola tarea porque varias tareas rompen el mismo archivo. Va sola y en fila (
   await avisos.getByRole('button', { name: /Gaby corrigió su solicitud: ahora pide cambiar la presentación y la certificación/ }).click();
 ```
 
-    (el comentario de `:70-72` sobre la espera larga se queda, con lo que sigue. Escrito con la duda 16 en su recomendación; si se queda el botón de cada aviso, se toca `avisos.getByRole('button', { name: 'Revisar', exact: true })` dentro del desplegable.)
+    (el comentario de `:70-72` sobre la espera larga se queda, con lo que sigue. Sin botón «Revisar» por aviso: duda 16, el renglón entero lo abre. El nombre del botón termina con el tiempo del aviso, «Hace N min», duda 17: por eso la búsqueda es con expresión y sin `$`.)
 
   `'Corregir y mandar otra vez'`, `'Retiraste tu propuesta. Tu perfil queda como estaba.'`, `'Así te ven en LÜMA'`, `'Ver mi tarjeta'`, `'Dejar mi foto actual'` y `list 'Cómo llega tu cambio a la página'` no cambian.
 
@@ -8519,9 +9283,9 @@ git -C C:/Users/OMARCHI/Documents/Developer/luma/.worktrees/r-base commit -m "Pr
 
 - Cada pieza pedida tiene tarea: Mi perfil (5.20), Avisos en celular (5.16) y en computadora (5.19), Cuenta (5.18), el buscador (5.21; la barra es de 3.5 y aquí se comprueba), «Más» (5.15), la campanita (5.12 y 5.13), «Ver como» (5.17), «sin acceso» (5.14).
 - Lógica con prueba que falla primero: la campanita («una vez por sesión», «cuando sube la cuenta», recargar, cerrar sesión), las filas de los avisos, los destinos del buscador; las piezas (`RenglonDato`, `EmptyState` con `enTarjeta`/`sinArco`, `MasContenido`) con `renderToStaticMarkup`.
-- Nombres que cruzan tareas: `RenglonDato`, `RENGLONES`, `TITULO_TARJETA`, `LIGA` (5.11); `mecidaDe`, `esPrimeraVez`, `olvidarCampana`, `almacenDeSesion`, `CLAVE_CAMPANA` (5.12); `EVENTO_CAMPANA`, `useCampanita`, `CAMPANA`, `nombreCampana`, `useCampanaQueSeMece` (5.13, usados en 5.19); `EmptyState` con `enTarjeta` y `sinArco` (4.6 + 5.14), `NoAccess({ icono, titulo, texto, ir })` (5.14, usados en 5.16, 5.19 y 5.20); `diasDeAvisos`, `hayNuevos`, `DiaDeAvisos`, `AvisosLista({ dias, nivelDia, alAbrir })`, `MarkAllReadButton({ titleId, alTerminar })` (5.16, usados en 5.19); `useCampanita(cuenta, quien)` (5.13); `ConfirmDialog` con `cancelLabel` y `PhotoPicker` con `compact` (5.18).
+- Nombres que cruzan tareas: `RenglonDato`, `RENGLONES`, `TITULO_TARJETA`, `LIGA` (5.11); `mecidaDe`, `esPrimeraVez`, `olvidarCampana`, `almacenDeSesion`, `CLAVE_CAMPANA` (5.12); `EVENTO_CAMPANA`, `useCampanita`, `CAMPANA`, `nombreCampana`, `useCampanaQueSeMece` (5.13, usados en 5.19); `EmptyState` con `enTarjeta` y `sinArco` (4.6 + 5.14), `NoAccess({ icono, titulo, texto, ir })` (5.14, usados en 5.16, 5.19 y 5.20); `cuandoAviso`, `avisosDe`, `hayNuevos`, `AvisoFila`, `AvisosLista({ avisos, alAbrir })`, `MarkAllReadButton({ titleId, alTerminar })` (5.16, usados en 5.19); `useCampanita(cuenta, quien)` (5.13); `ConfirmDialog` con `cancelLabel`, `PhotoPicker` con `compact` y `revisarCambioDeContrasena` (5.18). De otras partes: `BotonGuardar`, `PreguntaAlSalir` y `enfocarElError` (4.8, en 5.18 y 5.20), `pedirSalir` (4.8, ya en `useRegresar`; la 5.17 solo quita la rama de la barra) y `CURVA_UI` (3.1, en 5.13 y 5.17). La barra de guardar (`SaveBar`, `useSaveBar`, `useSaveBarSlot`) la borra la 5.17.
 - Fuera de esta mitad: el rediseño de Permisos, la cuenta de una persona y los puestos (plan de Ajustes); la barra «Buscar o ir a…» (3.5); qué partes van en la barra y en «Más» (3.2 y 3.6).
 
 ---
 
-Dudas: research\revisiones\base-compartida-3d-dudas.md en luma-docs; se aplican al plan al contestarlas.
+Dudas: research\revisiones\base-compartida-3d-dudas.md en luma-docs; contestadas y aplicadas a esta mitad el 2026-12-08.
