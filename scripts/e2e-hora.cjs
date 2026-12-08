@@ -43,7 +43,7 @@ const run = docker([
   'run', '--rm', '--init', '--ipc=host',
   '--name', `luma-e2e-hora-${carpeta}-${Date.now()}`,
   // Las capturas (pnpm red): `-e NOMBRE` sin valor copia el del anfitrión, si lo tiene; si no, adentro no existe.
-  '-e', 'CAPTURAS', '-e', 'TRES_PUNTOS', '-e', 'CAP_SALIDA', '-e', 'CAP_COMPU_ANCHO',
+  '-e', 'CAPTURAS', '-e', 'TRES_PUNTOS', '-e', 'CAP_SALIDA', '-e', 'CAP_COMPU_ANCHO', '-e', 'CAP_CEL_ANCHO',
   // El código, de solo lectura; los resultados salen a test-results-hora/.
   '-v', `${raiz}:/src:ro`,
   '-v', `${salida}:/salida`,
