@@ -125,6 +125,27 @@ test.describe('Entrar', () => {
     await expect(page.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
   });
 
+  test('tras un código equivocado el cursor se queda en el cuadro, con los números seleccionados', async ({ page }) => {
+    await visit(page, '/entrar');
+    await pedirCodigo(page, correoDe(page, 'equivocado-foco'));
+    // La carrera de antes (C8): el foco se pedía en un requestAnimationFrame que a veces llegaba con el cuadro aún
+    // deshabilitado. Aquí ese frame llega siempre antes de que React pinte: si alguien vuelve a pedirlo así, la prueba falla.
+    await page.evaluate(() => {
+      const raf = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (cb) => {
+        if (!String(cb).includes('codigo')) return raf(cb);
+        queueMicrotask(() => cb(performance.now()));
+        return 0;
+      };
+    });
+    await escribirCodigo(page, '000000');
+    await expect(page.getByRole('alert').filter({ hasText: 'Mmm, ese código no coincide.' })).toBeVisible();
+    // Sin tocar nada: el foco ya está en el cuadro y al escribir el primer número reemplaza los seis.
+    const cuadro = page.locator('#codigo');
+    await expect(cuadro).toBeFocused();
+    expect(await cuadro.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([0, 6]);
+  });
+
   test('Tus datos no se puede cerrar; «Usar otro correo» la saca de esa cuenta', async ({ page }) => {
     const hoja = await cuentaNueva(page, 'otro-correo');
     await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);

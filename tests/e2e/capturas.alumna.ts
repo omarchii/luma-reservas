@@ -35,15 +35,8 @@ test('la primera vez', async ({ page }) => {
   await foto(page, '3-codigo');
   await escribirCodigo(page, '000000');
   await expect(page.getByRole('alert').filter({ hasText: 'Mmm, ese código no coincide.' })).toBeVisible();
-  // El foco, como lo deja la app después del error (code-step.tsx: el cuadro con foco y los números seleccionados). La app lo
-  // pide en un requestAnimationFrame que a veces llega cuando el cuadro sigue deshabilitado y no se queda: aquí se deja fijo.
-  const cuadro = page.locator('#codigo');
-  await expect(cuadro).toBeEnabled();
-  await cuadro.evaluate((el: HTMLInputElement) => {
-    el.blur();
-    el.focus();
-    el.select();
-  });
+  // La app deja el cuadro con foco y los números seleccionados (code-step.tsx); se espera a que el foco llegue.
+  await expect(page.locator('#codigo')).toBeFocused();
   await foto(page, '3-codigo-equivocado');
 
   await escribirCodigo(page);

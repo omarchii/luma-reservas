@@ -55,6 +55,17 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
     wasDead.current = dead;
   }, [dead]);
 
+  // Tras un código equivocado, el foco vuelve al cuadro con los números seleccionados: al escribir, el primero los
+  // reemplaza. Va en un efecto (corre después del render en el que `busy` vuelve a false): antes el cuadro sigue
+  // deshabilitado y el foco no se queda.
+  const [refocus, setRefocus] = useState(0);
+  useEffect(() => {
+    if (refocus === 0) return;
+    const el = document.getElementById('codigo') as HTMLInputElement | null;
+    el?.focus();
+    el?.select();
+  }, [refocus]);
+
   async function check(value: string) {
     setResendFailed(false);
     setBusy(true);
@@ -74,12 +85,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
         return;
       }
       setShake((n) => n + 1);
-      // Los números se quedan a la vista y seleccionados: al escribir, el primero los reemplaza.
-      requestAnimationFrame(() => {
-        const el = document.getElementById('codigo') as HTMLInputElement | null;
-        el?.focus();
-        el?.select();
-      });
+      setRefocus((n) => n + 1);
       return;
     }
     // Sigue «Entrando…» hasta que la hoja cambie de paso o la página se vaya.
