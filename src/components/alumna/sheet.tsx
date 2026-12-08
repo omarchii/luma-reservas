@@ -3,6 +3,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, type ComponentProps, type ReactNode, type RefObject } from 'react';
+import { CERRAR_CIRCULO } from '@/components/alumna/cerrar-circulo';
 import { useSheetDrag } from '@/components/kit/use-sheet-drag';
 import { cn } from '@/lib/utils';
 
@@ -178,7 +179,8 @@ export function ASheetHeader({
           <Dialog.Close
             aria-label={closeLabel}
             className={cn(
-              'grid size-11 shrink-0 place-items-center rounded-full bg-ink text-background outline-none transition-colors duration-300 hover:bg-em focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
+              CERRAR_CIRCULO,
+              'size-11 shrink-0',
               center && 'absolute top-0 right-0',
               centerLg && 'lg:absolute lg:top-3.5 lg:right-3.5 lg:size-9',
             )}
