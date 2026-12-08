@@ -715,6 +715,8 @@ Salieron del panel, parte 2 (el Inicio: bloque 4 y la spec `2026-12-07-panel-res
 
 - **Metas que se celebran en el Inicio:** ¿cuáles? (dibujada «su clase 25»; mientras: las de Tu camino, 10, 25, 50, 75 y 100, más la primera clase; se cambian en Políticas › Tu camino).
 - **Sin venir:** ¿cuántos días sin venir cuentan? (dibujado: 30, sin clase y sin reserva, sin contar a las que están en pausa; decidido: solo las que tienen paquete vigente; se cambia en Políticas › Para seguimiento).
+- **Sin venir, con una pausa que todavía no empieza:** si la alumna ya tiene aceptada una pausa para más adelante, ¿sale en «Sin venir» mientras llega? (mientras: sí; la pausa la saca de «Sin venir» solo mientras dura y, al terminar, los días se cuentan desde su fin. Salió de la revisión de la tarea 1 del plan del Inicio, 2026-12-07).
+- **Sin venir, con dos paquetes a la vez:** si se le da un paquete con su fecha de inicio mientras todavía le sirve otro (sin esperar en fila), los días sin venir cuentan desde el inicio del más viejo, así que puede salir en «Sin venir» aunque acabe de recibir el nuevo. ¿Debe contar desde el más nuevo? (mientras: desde el más viejo; es un caso raro. Salió de la misma revisión).
 - **Felicitar por WhatsApp a quien cumple y no viene:** ¿desde el teléfono del estudio o desde el de cada quien? (dibujado: un botón de llamar y uno de WhatsApp, que abren el aparato de quien los toca).
 - **«Ya se enteró»:** ¿debe pedir cómo se le avisó a la alumna (llamada o WhatsApp)? (decidido: no lo pide; queda en la bitácora quién y cuándo).
 - **Cumpleaños a la vista del equipo:** el Inicio enseña quién cumple hoy, sin edad ni año. ¿Les parece bien, o hay que decirlo en el aviso de privacidad? (mientras: se enseña así).
