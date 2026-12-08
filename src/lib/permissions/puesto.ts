@@ -31,6 +31,15 @@ function vista(permisos: Iterable<PermissionKey>): PermisosDe {
   return { permisos: ordenados, marca: marcaDe(ordenados) };
 }
 
+/**
+ * El rastro de la bitácora (en `fields`, que no sale en la frase): qué se quitó y qué se dio, con sus claves y en el
+ * orden del catálogo, por ejemplo `['quitó:web.publicar', 'dio:alumnas.ver']`. La frase dice «Regresó a…» o «Deshizo…»;
+ * esto dice qué cambió, también lo de salud que dé un «Deshacer» (acepta cualquier lista).
+ */
+function rastro(quitar: PermissionKey[], dar: PermissionKey[]): string[] {
+  return [...sortByCatalog(quitar).map((k) => `quitó:${k}`), ...sortByCatalog(dar).map((k) => `dio:${k}`)];
+}
+
 type Persona = { id: string; name: string; role: string | null; active: boolean };
 
 async function persona(tx: DbOrTx, userId: string): Promise<Persona> {
@@ -62,7 +71,7 @@ async function dejarCon(tx: DbOrTx, actor: Actor, p: Persona, quiere: Set<Permis
       .onConflictDoNothing();
   }
   if (quitar.includes('perfil.aprobar')) await closeApprovalNotifications(tx, p.id);
-  return { antes: vista(tiene), ahora: vista(quiere), cambios: quitar.length + dar.length };
+  return { antes: vista(tiene), ahora: vista(quiere), cambios: quitar.length + dar.length, rastro: rastro(quitar, dar) };
 }
 
 /** La deja con la plantilla guardada de su puesto. Sin cambios, no deja bitácora. */
@@ -74,9 +83,9 @@ export async function regresarAPuesto(db: DbOrTx, actor: Actor, input: { userId:
     const p = await persona(tx, input.userId);
     const role = toRoleKey(p.role);
     if (!role) throw new UserFacingError(SIN_PUESTO);
-    const r = await dejarCon(tx, actor, p, new Set(await getRoleTemplate(tx, role)));
+    const { rastro: fields, ...r } = await dejarCon(tx, actor, p, new Set(await getRoleTemplate(tx, role)));
     if (r.cambios > 0) {
-      await logAudit(tx, { actorId: actor.id, action: 'permiso.puesto', entity: 'user', entityId: p.id, summary: `Regresó a ${p.name} a lo de ${ROLE_LABELS[role]}` });
+      await logAudit(tx, { actorId: actor.id, action: 'permiso.puesto', entity: 'user', entityId: p.id, summary: `Regresó a ${p.name} a lo de ${ROLE_LABELS[role]}`, fields });
     }
     return { nombre: p.name, puesto: ROLE_LABELS[role], ...r };
   });
@@ -100,7 +109,7 @@ export async function restaurarPermisos(db: DbOrTx, actor: Actor, input: { userI
     if (actual.marca !== input.marca) throw new CambioMientrasError(actual);
     const r = await dejarCon(tx, actor, p, new Set(permisos));
     if (r.cambios > 0) {
-      await logAudit(tx, { actorId: actor.id, action: 'permiso.puesto_deshacer', entity: 'user', entityId: p.id, summary: `Deshizo el regreso de ${p.name} a lo de su puesto` });
+      await logAudit(tx, { actorId: actor.id, action: 'permiso.puesto_deshacer', entity: 'user', entityId: p.id, summary: `Deshizo el regreso de ${p.name} a lo de su puesto`, fields: r.rastro });
     }
     return r.ahora;
   });

@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, notification, roleTemplate, user } from '@/db/schema';
-import { CambioMientrasError, MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
+import { CambioMientrasError, MIENTRAS_LO_VEIAS, marcaDe } from '@/lib/ajustes/marca';
 import type { PermissionKey, RoleKey } from '@/lib/permissions/catalog';
 import { SIN_PUESTO, regresarAPuesto, restaurarPermisos } from '@/lib/permissions/puesto';
 import { getUserPermissions, setUserPermission, syncCatalog } from '@/lib/permissions/service';
@@ -53,6 +53,8 @@ describe('regresarAPuesto', () => {
     const bitacora = await db.select().from(auditLog);
     expect(bitacora).toHaveLength(1);
     expect(bitacora[0]).toMatchObject({ actorId: gerencia.id, action: 'permiso.puesto', entity: 'user', entityId: vero.id, summary: 'Regresó a Vero a lo de Recepción' });
+    // El rastro de qué se quitó y qué se dio, con sus claves, en el orden del catálogo (no sale en la frase).
+    expect(bitacora[0].fields).toEqual(['quitó:web.publicar', 'quitó:saldo.ajustar', 'dio:alumnas.ver']);
   });
 
   it('si ya está como su puesto no cambia nada ni deja bitácora; dos veces seguidas da lo mismo', async () => {
@@ -115,10 +117,16 @@ describe('regresarAPuesto', () => {
   it('quitarle «Aprobar cambios de perfil» cierra sus avisos de solicitudes', async () => {
     const gerencia = await makeMember(db, { role: 'duena' });
     const mary = await makeMember(db, { name: 'Mary', role: 'recepcion', permissions: ['perfil.aprobar'] });
-    await db.insert(notification).values({ userId: mary.id, message: 'Gaby pidió cambiar la presentación', href: '/panel/equipo/solicitudes/abc' });
+    await plantilla('recepcion', []);
+    await db.insert(notification).values([
+      { userId: mary.id, message: 'Gaby pidió cambiar la presentación', href: '/panel/equipo/solicitudes/abc' },
+      { userId: mary.id, message: 'Otro aviso', href: '/panel/clases' },
+    ]);
     await regresarAPuesto(db, gerencia, { userId: mary.id });
-    const [n] = await db.select().from(notification).where(eq(notification.userId, mary.id));
-    expect(n.readAt).not.toBeNull();
+    const avisos = await db.select().from(notification).where(eq(notification.userId, mary.id));
+    expect(avisos.find((n) => n.href === '/panel/equipo/solicitudes/abc')?.readAt).not.toBeNull();
+    // Los que no son de solicitudes siguen sin leer.
+    expect(avisos.find((n) => n.href === '/panel/clases')?.readAt).toBeNull();
   });
 });
 
@@ -134,6 +142,40 @@ describe('restaurarPermisos («Deshacer»)', () => {
     expect(await permisosDe(vero.id)).toEqual(['clases.ver_todas', 'web.publicar']);
     const [, deshacer] = await db.select().from(auditLog).orderBy(auditLog.createdAt);
     expect(deshacer).toMatchObject({ action: 'permiso.puesto_deshacer', entityId: vero.id, summary: 'Deshizo el regreso de Vero a lo de su puesto' });
+    expect(deshacer.fields).toEqual(['quitó:alumnas.ver', 'dio:web.publicar']);
+  });
+
+  it('lo que da «Deshacer», como «Ver lo de salud en todas las clases», queda en el rastro', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    const vero = await makeMember(db, { name: 'Vero', role: 'recepcion', permissions: ['clases.ver_todas', 'salud.ver_todas'] });
+    await plantilla('recepcion', ['clases.ver_todas']);
+    const r = await regresarAPuesto(db, gerencia, { userId: vero.id });
+    // «Deshacer» acepta cualquier lista: lo que dé tiene que quedar dicho.
+    await restaurarPermisos(db, gerencia, { userId: vero.id, permisos: ['clases.ver_todas', 'salud.ver_todas', 'saldo.ajustar'], marca: r.ahora.marca });
+    const [regreso, deshacer] = await db.select().from(auditLog).orderBy(auditLog.createdAt);
+    expect(regreso.fields).toEqual(['quitó:salud.ver_todas']);
+    expect(deshacer).toMatchObject({ action: 'permiso.puesto_deshacer', fields: ['dio:salud.ver_todas', 'dio:saldo.ajustar'] });
+  });
+
+  it('un «Deshacer» sin cambios no deja bitácora', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    const vero = await makeMember(db, { role: 'recepcion', permissions: ['web.publicar'] });
+    await plantilla('recepcion', ['clases.ver_todas']);
+    await regresarAPuesto(db, gerencia, { userId: vero.id });
+    const otra = await regresarAPuesto(db, gerencia, { userId: vero.id });
+    expect(otra.antes).toEqual(otra.ahora);
+    const ahora = await restaurarPermisos(db, gerencia, { userId: vero.id, permisos: otra.antes.permisos, marca: otra.ahora.marca });
+    expect(ahora).toEqual(otra.ahora);
+    expect(await db.select().from(auditLog)).toHaveLength(1);
+  });
+
+  it('a la cuenta de Soporte no le da lo de salud, ni con la marca buena', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    const soporte = await makeMember(db, { name: 'Soporte', support: true, permissions: ['estudio.ver'] });
+    const suMarca = marcaDe(['estudio.ver']);
+    expect(await mensaje(restaurarPermisos(db, gerencia, { userId: soporte.id, permisos: ['estudio.ver', 'salud.ver_todas'], marca: suMarca }))).toBe(NO_ESTA);
+    expect(await permisosDe(soporte.id)).toEqual(['estudio.ver']);
+    expect(await db.select().from(auditLog)).toHaveLength(0);
   });
 
   it('si alguien le movió un permiso entre tanto: «Alguien cambió esto mientras lo veías.» con lo de ahora', async () => {
@@ -152,6 +194,8 @@ describe('restaurarPermisos («Deshacer»)', () => {
 
   it('cuida las mismas reglas: su propio permiso de cuentas, el último que maneja cuentas, Soporte y permisos que no existen', async () => {
     const gerencia = await makeMember(db, { role: 'duena' });
+    // No depende de la plantilla de fábrica de Gerencia.
+    await plantilla('duena', ['estudio.ver', 'cuentas.gestionar']);
     const marcaDeGerencia = (await regresarAPuesto(db, gerencia, { userId: gerencia.id })).ahora.marca;
     // A sí misma: «Manejar las cuentas» se queda.
     const propia = await restaurarPermisos(db, gerencia, { userId: gerencia.id, permisos: ['estudio.ver'], marca: marcaDeGerencia });
