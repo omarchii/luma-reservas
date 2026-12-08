@@ -875,8 +875,31 @@ En `alumna.css:28-33`, con la barra, `--a-bottom` y `--bottom-h` valen lo mismo 
 
 ### Tarea 12: cierre
 
-- [ ] **Paso 1: todo en verde.** `P exec tsc --noEmit`, `P lint` (0 errores), `P test`, `P build`.
-- [ ] **Paso 2: el navegador completo.** `E2E_PORT=3109 P test:e2e`. Esperado: sin fallos nuevos. Si sale `reservar.alumna.ts:42` en `alumna-telefono` un lunes, es la falla conocida (1a, `RUTA-EJECUCION-2.md`); si 1a ya se unió y se trajo `reservas-2`, no debe salir.
-- [ ] **Paso 3: la red completa, una última vez.** Panel y alumna contra `fidelidad/base`. Esperado: todas iguales.
-- [ ] **Paso 4: autorrevisión** con superpowers:requesting-code-review en agente aparte (Opus, high), contra este plan y las decisiones del 2026-12-07.
-- [ ] **Paso 5: anotar.** En `luma\RUTA-EJECUCION-2.md` y en la fila 2c de `luma\HOJA-DE-RUTA.md` («Olas para terminar el 2»): hecho, con la fecha y el último commit, sin unir. **No unir ni subir sin el OK del usuario.** Al unirse, se abre la 3b (C8 revisa a la alumna ya con los tokens nuevos) y la 3d (paso 3).
+- [x] **Paso 1: todo en verde.** `P exec tsc --noEmit`, `P lint` (0 errores), `P test`, `P build`.
+- [x] **Paso 2: el navegador completo.** `E2E_PORT=3109 P test:e2e`. Esperado: sin fallos nuevos. Si sale `reservar.alumna.ts:42` en `alumna-telefono` un lunes, es la falla conocida (1a, `RUTA-EJECUCION-2.md`); si 1a ya se unió y se trajo `reservas-2`, no debe salir.
+- [x] **Paso 3: la red completa, una última vez.** Panel y alumna contra `fidelidad/base`. Esperado: todas iguales.
+- [x] **Paso 4: autorrevisión** con superpowers:requesting-code-review en agente aparte (Opus, high), contra este plan y las decisiones del 2026-12-07.
+- [x] **Paso 5: anotar.** En `luma\RUTA-EJECUCION-2.md` y en la fila 2c de `luma\HOJA-DE-RUTA.md` («Olas para terminar el 2»): hecho, con la fecha y el último commit, sin unir. **No unir ni subir sin el OK del usuario.** Al unirse, se abre la 3b (C8 revisa a la alumna ya con los tokens nuevos) y la 3d (paso 3).
+
+#### Cierre de la tarea 12 (2026-12-08, sobre `a663c91`)
+
+- **Paso 1:** tsc 0; lint 0 errores (30 avisos, los de siempre); Vitest 3036 pasan (219 archivos, 2 fallos esperados, 10 por hacer); build bien.
+- **Paso 2:** navegador completo con `E2E_PORT=3109`, un martes: 520 pasan, 383 se saltan y ninguna falla.
+- **Paso 3:** red del panel 72 de 72 iguales. Red de la alumna 512 de 515: salen distintas `computadora/2f-salud-falta`, `-guardando` y `-sin-internet`, con 2057 píxeles cada una. Es el borde del cuadro «Cuéntanos cuál» de Tu salud, que en la ventana aparece 1 px más abajo, mientras la letra queda en su lugar. Con el mismo commit, la corrida anterior dio 515 de 515, así que no sale del código: se vuelve a comprobar en la red de después de traer `reservas-2`.
+- **Paso 4:** autorrevisión aparte (Opus, high) de `7bb02ec..a663c91`. Salió **aprobada con menores**, sin nada crítico ni importante. Sus menores quedan abajo.
+- **Paso 5:** anotado aquí. Marcar la 2c en `HOJA-DE-RUTA.md` y la nota de `RUTA-EJECUCION-2.md` le toca a la sesión principal. **Nada se une ni se sube sin el OK del usuario.**
+
+**Lo que esta sesión no cerró** (para el usuario o para el paso que se indica):
+
+- **Foco de `src/app/alumna/entrar/code-step.tsx:78-82`.** Queda fuera del plan (es de accesibilidad y de la app). Pide el foco dentro de un `requestAnimationFrame`, que a veces llega cuando el cuadro sigue deshabilitado. Así, tras un código equivocado, la alumna puede quedarse sin foco. La foto pone el foco a la fuerza (`capturas.alumna.ts:38-47`). Falta que el usuario diga dónde entra.
+- **Foto inestable de la oferta** (`2e-oferta-*`, 1879 px, el texto «1 h 30 min» del aro). No salió en las últimas corridas ni en esta. No tiene causa encontrada y no está en `capturas-inestables.txt`.
+- **`.luma-skel` y `@keyframes luma-shimmer`** (`globals.css:237-238` y la regla de «menos movimiento» de la 248) se quedan como CSS que nadie usa. Se quitan o se usan en el paso 3.
+- **La prueba «nadie escribe el velo a mano»** (`tests/tokens.test.ts:115`) busca una sola grafía, `bg-[rgba(24,18,12,.44)]`. Se le escapan las demás formas de escribir el mismo velo (con espacios, con `0.44`, en `style` o en hexadecimal).
+- **Copias de la regla «ruta o hija»**, para el paso 3: `conBarra` en `src/lib/alumna/menu.ts:45-46`, `under` en `src/lib/alumna/host.ts:60`, `src/lib/alumna/safe-return.ts:26` y `src/components/shell/breadcrumbs.tsx:49` (solo hijas: `p !== h && bajoRuta(p, h)`). Podrían usar `bajoRuta`.
+- **`sinReloj`** (`tests/e2e/capturas-comun.ts:34`) reescribe todas las horas, fechas y duraciones de la página, y pierde la mayúscula de «Hace». **Hay que limitarla antes de los pasos 3 a 5** a lo que depende del tiempo corrido.
+- **Menores de la autorrevisión:**
+  - (a) `cn` (`src/lib/utils.ts:5`): `tailwind-merge` lee las mezclas entre corchetes que empiezan con `var(` (`shadow-[var(--shadow),…]`) como color de sombra. Junto a `shadow-line-ring`, ganaría el anillo y la tarjeta perdería su sombra. Hoy ningún uso la pisa. En el paso 4, sumar un validador de sombra para las mezclas con coma, con su caso en `tests/utils.test.ts`.
+  - (b) `pausa-form.tsx:207` y `camino-linea.tsx:35` siguen escribiendo `64rem` a mano, a propósito. Se decidió en la revisión de la tarea 4, aunque sus pasos 6 y 7 pedían cambiarlas. No es un olvido.
+  - (c) `scripts/red.cjs:35` dice `const salida =path.join(…)`, sin el espacio. Es solo formato.
+  - (d) El orden de «Ver movimientos» en `scripts/e2e-prepare.ts:94-102` supone que la base y el script leen el mismo reloj. Se cumple con PGlite y en el contenedor; con un Postgres de otro reloj podría fallar.
+- Menor de antes, sin hacer: `detener` de `capturas-2e-avisos.alumna.ts:297-304` se usa una sola vez. Falta una prueba de Vitest que revise que `alumna.css` tiene una sola `@keyframes a-late` (de 0.45 a 1) y que `esqueleto-datos.tsx` la usa, porque ninguna foto la muestra.
