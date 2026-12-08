@@ -6,6 +6,7 @@ import { HOLDING, takenReformers } from '@/lib/booking/core';
 import { bookingWindow } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime, weekdayOf } from '@/lib/booking/time';
+import { turnoDe, type Turno } from '@/lib/booking/turno';
 import { DIAS, DOW, MESES, rangeLabel, weekTitle } from '@/lib/alumna/fechas';
 import { photoViews } from '@/lib/photos/service';
 import { getPhotoStorage, type PhotoStorage } from '@/lib/photos/storage';
@@ -28,7 +29,7 @@ export type ClassView = {
   /** Hora de Cancún: "08:00". */
   time: string;
   coachId: string;
-  turno: 'manana' | 'tarde';
+  turno: Turno;
   free: number;
   state: ClassState;
   /** Su reformer, si la clase es suya. */
@@ -128,8 +129,6 @@ export async function coachViews(db: DbOrTx, ids: string[], storage: Pick<PhotoS
   return unique.map((id) => byId.get(id)).filter((c): c is CoachView => !!c);
 }
 
-const turnoOf = (time: string): ClassView['turno'] => (Number(time.slice(0, 2)) < 14 ? 'manana' : 'tarde');
-
 /**
  * El horario de hoy a hoy + abreDias: todo lo que ya se puede reservar (lectura 1; la misma cuenta que `bookingWindow`).
  * Con `studentId`, sus clases salen como suyas.
@@ -183,7 +182,7 @@ export async function loadHorario(db: DbOrTx, studentId: string | null, now: Dat
     const state = classState({ startsAt: r.startsAt, free, mine: own }, now, rules);
     // Ya empezada, la fila ya no sirve aunque el reloj aún no la cierre. Con la reserva cerrada sí: una oferta en pie se toma.
     const enLista = state === 'paso' ? null : (lista.get(r.id) ?? null);
-    const view: ClassView = { id: r.id, date: r.localDate, time, coachId: r.coachId, turno: turnoOf(time), free, state, myReformer: own, lista: enLista, label: stateLabel({ state, free, myReformer: own }) };
+    const view: ClassView = { id: r.id, date: r.localDate, time, coachId: r.coachId, turno: turnoDe(time), free, state, myReformer: own, lista: enLista, label: stateLabel({ state, free, myReformer: own }) };
     let day = days.at(-1);
     if (!day || day.date !== r.localDate) {
       day = { ...dayParts(r.localDate, today), classes: [], mine: false };

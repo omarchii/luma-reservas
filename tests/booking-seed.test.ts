@@ -1,11 +1,12 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { classSession, packageType, reformer, scheduleSlot, setting } from '@/db/schema';
+import { classSession, packageType, reformer, scheduleSlot, scheduleVersion, setting } from '@/db/schema';
 import { generateSessions } from '@/lib/booking/clock';
 import { BOOKING_RULES_KEY } from '@/lib/booking/rules';
 import { SEED_PACKAGE_TYPES, SEED_SCHEDULE } from '@/lib/booking/seed-data';
 import { seedBooking } from '@/lib/booking/seed';
+import { DESDE_SIEMPRE, turnoDe } from '@/lib/booking/turno';
 import { seedContent } from '@/lib/content/seed';
 import { SEED_TEAM } from '@/lib/content/seed-data';
 import { syncCatalog } from '@/lib/permissions/service';
@@ -76,6 +77,20 @@ describe('pnpm reservas:cargar', () => {
     expect((await db.select().from(packageType).where(eq(packageType.key, '12')))[0].priceCents).toBe(220000);
     expect((await db.select().from(reformer).where(eq(reformer.number, 5)))[0].inUse).toBe(false);
     expect(await db.select().from(scheduleSlot)).toHaveLength(31);
+  });
+
+  it('el horario de arranque queda en versiones «desde siempre», una por día y turno', async () => {
+    await seedBooking(db);
+    const versiones = await db.select().from(scheduleVersion);
+    // Lunes a viernes, mañana y tarde (10), y el sábado solo la mañana.
+    expect(versiones).toHaveLength(11);
+    expect(versiones.every((v) => v.desde === DESDE_SIEMPRE && v.createdBy === null)).toBe(true);
+    const horas = await db.select({ weekday: scheduleSlot.weekday, startTime: scheduleSlot.startTime, versionId: scheduleSlot.versionId }).from(scheduleSlot);
+    expect(horas).toHaveLength(32);
+    for (const h of horas) {
+      const v = versiones.find((x) => x.id === h.versionId)!;
+      expect([v.weekday, v.turno], `${h.weekday} ${h.startTime}`).toEqual([h.weekday, turnoDe(h.startTime)]);
+    }
   });
 
   it('con el horario cargado, el reloj crea las clases de 14 días', async () => {

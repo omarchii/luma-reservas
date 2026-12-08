@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, scheduleSlot, setting, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
+import { booking, classSession, setting, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import {
@@ -25,7 +25,7 @@ import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES, type BookingRules } from '@/l
 import { studioInstant } from '@/lib/booking/time';
 import { joinWaitlist } from '@/lib/booking/waitlist';
 import { createTestDb } from './helpers/db';
-import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
+import { SISTEMA, alumna, at, fillClass, makeClass, makeSlots, makeStudent, makeStudio, type Studio } from './helpers/booking';
 
 let db: Db;
 let studio: Studio;
@@ -51,7 +51,7 @@ beforeEach(async () => {
 
 describe('crear las clases desde el horario semanal', () => {
   beforeEach(async () => {
-    await db.insert(scheduleSlot).values([
+    await makeSlots(db, [
       { weekday: 0, startTime: '07:00', coachId: studio.coachId }, // lunes
       { weekday: 5, startTime: '18:00', coachId: studio.coachId }, // sábado
       { weekday: 2, startTime: '09:00', coachId: studio.coachId, active: false }, // miércoles, apagada
@@ -287,7 +287,7 @@ describe('el paso del reloj', () => {
 
   it('con todo a la vez, la segunda vuelta a la misma hora no hace nada', async () => {
     const X = at('2026-11-25', '18:50');
-    await db.insert(scheduleSlot).values({ weekday: 5, startTime: '09:00', coachId: studio.coachId }); // sábado
+    await makeSlots(db, [{ weekday: 5, startTime: '09:00', coachId: studio.coachId }]); // sábado
     // Una oferta que se acaba a las 6:50 PM, en la clase del jueves.
     const jueves = await makeClass(db, studio, '2026-11-26', '18:00');
     const llenaJ = await fillClass(db, jueves, NOW);

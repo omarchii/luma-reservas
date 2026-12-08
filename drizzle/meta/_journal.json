@@ -162,6 +162,13 @@
       "when": 1796677142905,
       "tag": "0022_panel-alumnas",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796713307205,
+      "tag": "0023_panel-ajustes",
+      "breakpoints": true
     }
   ]
 }
