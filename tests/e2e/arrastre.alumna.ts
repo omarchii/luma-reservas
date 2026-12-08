@@ -6,6 +6,8 @@ import { ALUMNA, visit } from './alumna-helpers';
  * sin transición y movida esos mismos píxeles.
  */
 async function arrastrar(page: Page, hoja: Locator, dy: number) {
+  // La hoja todavía entra (520 ms desde abajo): se toma la manija cuando ya llegó a su lugar.
+  await expect(hoja).toHaveCSS('translate', 'none');
   const manija = hoja.locator('div[aria-hidden].cursor-grab').first();
   const caja = (await manija.boundingBox())!;
   const x = caja.x + caja.width / 2;
