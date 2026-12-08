@@ -56,7 +56,11 @@ export type ClaseEquipo = {
   acceso: Acceso;
 };
 
-type Opts = { storage?: Pick<PhotoStorage, 'url'> };
+type Opts = {
+  storage?: Pick<PhotoStorage, 'url'>;
+  /** Sin las marcas de saldo: no lee paquetes (el Inicio no las enseña). */
+  sinMarcas?: boolean;
+};
 type ClassRow = typeof classSession.$inferSelect;
 
 async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle: boolean, opts: Opts): Promise<ClaseEquipo[]> {
@@ -86,10 +90,12 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
   const reformers = await db.select().from(reformer).orderBy(asc(reformer.number));
   // Las marcas solo en clases que no han terminado (decisión del usuario, 2026-12-06; casos de Fable del panel, 7): en
   // una pasada el saldo sería el de hoy y nadie puede hacer nada con él. Así tampoco se leen sus paquetes.
-  const conMarcas = reservas.filter((r) => {
-    const c = visibles.find((x) => x.c.id === r.b.classId)!.c;
-    return r.b.status === 'reservada' && !termino(c, now);
-  });
+  const conMarcas = opts.sinMarcas
+    ? []
+    : reservas.filter((r) => {
+        const c = visibles.find((x) => x.c.id === r.b.classId)!.c;
+        return r.b.status === 'reservada' && !termino(c, now);
+      });
   const alumnasConMarcas = [...new Set(conMarcas.map((r) => r.s.id))];
   // Paquetes por alumna (una lectura por alumna, no por reserva); la marca «sin clases», con el día de cada clase.
   const paquetes = new Map<string, Awaited<ReturnType<typeof loadPackages>>>();
@@ -137,7 +143,7 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
               status: r.b.status as ReservaEquipo['status'],
               attendance: r.b.attendance as ReservaEquipo['attendance'],
               marcas:
-                r.b.status === 'reservada' && !termino(c, now)
+                !opts.sinMarcas && r.b.status === 'reservada' && !termino(c, now)
                   ? { sinClases: sinClases(r.s.id, c), venceEseDia: venceEseDia(r.s.id, r.b.packageId, c.localDate) }
                   : { sinClases: false, venceEseDia: false },
               salud: a.salud && conSalud.has(c.id) ? (salud.get(r.s.id) ?? null) : null,

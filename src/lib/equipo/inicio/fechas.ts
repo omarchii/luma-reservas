@@ -7,6 +7,9 @@ const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', '
 /** '2026-12-10' → 'jueves 10'. */
 export const diaConNumero = (date: string) => `${DIAS[weekdayOf(date)]} ${Number(date.slice(8, 10))}`;
 
+/** '2026-12-10' → 'jueves'. */
+export const nombreDelDia = (date: string) => DIAS[weekdayOf(date)];
+
 /** '2026-12-09' → 'miércoles 9 de diciembre'. */
 export const fechaLarga = (date: string) => `${diaConNumero(date)} de ${MESES[Number(date.slice(5, 7)) - 1]}`;
 

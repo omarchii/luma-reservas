@@ -6,7 +6,7 @@ import { auditLog, creditMovement, packageSale, packageSalePayment, packageType,
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
 import { datosSchema } from '@/lib/equipo/alumna-datos';
 import * as ventas from '@/lib/equipo/ventas';
-import { PAGOS_NO_SUMAN, PAGOS_REPETIDOS, PRECIO_CAMBIO, VENTA_REPETIDA, pagoSchema } from '@/lib/equipo/ventas';
+import { PAGOS_NO_SUMAN, PAGOS_REPETIDOS, PRECIO_CAMBIO, VENTA_REPETIDA, pagoSchema, sinElCobro } from '@/lib/equipo/ventas';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, at, makeStudent, makeStudio } from './helpers/booking';
 import { grantPackage } from '@/lib/booking/packages';
@@ -63,6 +63,19 @@ describe('vender un paquete', () => {
     expect(await db.select().from(packageSalePayment)).toMatchObject([{ saleId: ventaId, method: 'efectivo', amountCents: 210000, createdAt: NOW }]);
     const [a] = await db.select().from(auditLog);
     expect(a).toMatchObject({ action: 'alumna.vender', entity: 'alumna', entityId: ana, summary: 'Le vendió 12 clases a Ana Pérez · $2,100 en efectivo' });
+    // «Lo último» del Inicio lo enseña sin el cobro (el dinero no entra en el Inicio).
+    expect(sinElCobro(a.summary)).toBe('Le vendió 12 clases a Ana Pérez');
+  });
+  it('sinElCobro: el pago mixto se va entero; una cortesía y un nombre con « · » no se cortan', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    await db.update(packageType).set({ name: 'Muestra · verano' }).where(eq(packageType.key, 'muestra'));
+    const pagos = { cortesia: false as const, precioVisto: 15000, pagos: [{ method: 'efectivo' as const, amountCents: 5000 }, { method: 'tarjeta' as const, amountCents: 10000 }] };
+    await venderPaquete(db, gerencia, { studentId: ana, ventaId: randomUUID(), typeKey: 'muestra', pago: pagos }, NOW);
+    const bea = await makeStudent(db, 'Bea');
+    await venderPaquete(db, gerencia, { studentId: bea, ventaId: randomUUID(), typeKey: 'muestra', pago: { cortesia: true } }, NOW);
+    const textos = (await db.select().from(auditLog)).map((x) => x.summary).sort();
+    expect(textos).toEqual(['Le dio Muestra · verano de cortesía a Bea', 'Le vendió Muestra · verano a Ana Pérez · $150: $50 en efectivo y $100 con tarjeta']);
+    expect(textos.map(sinElCobro)).toEqual(['Le dio Muestra · verano de cortesía a Bea', 'Le vendió Muestra · verano a Ana Pérez']);
   });
   it('pago mixto: efectivo y tarjeta, una línea por forma', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
