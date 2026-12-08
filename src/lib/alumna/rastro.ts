@@ -18,6 +18,13 @@ export const pantalla = (ruta: string) => ruta.split(/[?#]/)[0] || '/';
 const misma = (a: string, b: string) => pantalla(a) === pantalla(b);
 const sinAncla = (ruta: string) => ruta.split('#')[0];
 
+/**
+ * Lo más que guarda la pila: Chrome y Firefox guardan 50 entradas por pestaña, y de más abajo ya no hay a dónde
+ * regresar. La ✕ solo mira la cima.
+ */
+export const TOPE = 50;
+const recorta = (pila: readonly string[]) => (pila.length > TOPE ? pila.slice(-TOPE) : pila);
+
 /** Una visita nueva (primera carga, recarga, o una vuelta que no se sabe de dónde viene): sin nada detrás. */
 export const empezar = (ruta: string): Rastro => ({ pila: [ruta], adelante: [] });
 
@@ -29,28 +36,29 @@ export const empezar = (ruta: string): Rastro => ({ pila: [ruta], adelante: [] }
  */
 export function mover(r: Rastro, ruta: string, como: 'push' | 'replace'): Rastro {
   const n = r.pila.length;
-  if (como === 'push') return { pila: [...r.pila, ruta], adelante: [] };
+  if (como === 'push') return { pila: recorta([...r.pila, ruta]), adelante: [] };
   if (n && r.pila[n - 1] === ruta) return r;
   return { pila: [...r.pila.slice(0, -1), ruta], adelante: r.adelante };
 }
 
 /**
- * Atrás o adelante del navegador (`popstate`), que llega a `ruta`. `salto`, si se sabe: lo pidió la ✕ con
- * `history.go(-n)`. Si no, se busca un paso atrás y luego uno adelante; un ancla nueva del navegador (`#`, en la misma
- * dirección) es una entrada más. Si nada coincide (un salto de varios desde el menú del navegador, o hacia algo de antes
- * de recargar), no se sabe qué queda detrás y la visita empieza de nuevo: la ✕ irá a la madre.
+ * Atrás o adelante del navegador (`popstate`), que llega a `ruta`. `pedidos`, si se sabe: los pasos atrás que pidió la
+ * ✕ con `history.go(-pedidos)` (la ✕ solo va hacia atrás). Si no, se busca un paso atrás y luego uno adelante; un ancla
+ * nueva del navegador (`#`, en la misma dirección) es una entrada más. Si nada coincide (un salto de varios desde el
+ * menú del navegador, o hacia algo de antes de recargar), no se sabe qué queda detrás y la visita empieza de nuevo: la ✕
+ * irá a la madre.
  */
-export function alPop(r: Rastro, ruta: string, salto = 0): Rastro {
+export function alPop(r: Rastro, ruta: string, pedidos = 0): Rastro {
   const { pila, adelante } = r;
   const n = pila.length;
   const m = adelante.length;
   const atras = (k: number): Rastro => ({ pila: pila.slice(0, n - k), adelante: [...adelante, ...pila.slice(n - k).reverse()] });
-  const alFrente = (k: number): Rastro => ({ pila: [...pila, ...adelante.slice(m - k).reverse()], adelante: adelante.slice(0, m - k) });
+  // Adelante del navegador, un paso: devuelve a la pila la última que quitó atrás (punto 2 de la revisión).
+  const alFrente = (): Rastro => ({ pila: recorta([...pila, adelante[m - 1]]), adelante: adelante.slice(0, -1) });
   const llega = (x: Rastro) => x.pila[x.pila.length - 1] === ruta;
-  if (salto < 0 && -salto < n && llega(atras(-salto))) return atras(-salto);
-  if (salto > 0 && salto <= m && llega(alFrente(salto))) return alFrente(salto);
+  if (pedidos > 0 && pedidos < n && llega(atras(pedidos))) return atras(pedidos);
   if (n >= 2 && pila[n - 2] === ruta) return atras(1);
-  if (m && adelante[m - 1] === ruta) return alFrente(1);
+  if (m && adelante[m - 1] === ruta) return alFrente();
   if (n && pila[n - 1] !== ruta && sinAncla(pila[n - 1]) === sinAncla(ruta)) return mover(r, ruta, 'push');
   return empezar(ruta);
 }

@@ -26,8 +26,16 @@ const poner = (nuevo: Rastro) => {
 /** La dirección completa, como la guarda cada entrada del historial. */
 const rutaDe = (url: URL | Location) => url.pathname + url.search + url.hash;
 
-/** Cuántos pasos pidió la ✕ (`volver`), para que el `popstate` que sigue sepa a dónde llegó. */
+/**
+ * Cuántos pasos atrás pidió la ✕ (`volver`), para que el `popstate` que sigue sepa a dónde llegó. Mientras no llega,
+ * es también el candado de la ✕: un segundo toque no pide otro salto. `soltar` lo abre si el `popstate` nunca llega.
+ */
 let salto = 0;
+let soltar: ReturnType<typeof setTimeout> | undefined;
+const abrir = () => {
+  salto = 0;
+  clearTimeout(soltar);
+};
 
 /**
  * Next cambia de pantalla con `history.pushState` o `replaceState` (y lo mismo el índice de Términos con su ancla), y
@@ -49,15 +57,23 @@ function escuchar() {
     };
   }
   window.addEventListener('popstate', () => {
-    const pedido = salto;
-    salto = 0;
-    poner(alPop(rastro, rutaDe(window.location), pedido));
+    const pedidos = salto;
+    abrir();
+    poner(alPop(rastro, rutaDe(window.location), pedidos));
   });
 }
 
-/** Regresa `pasos` pantallas con el atrás del navegador (deja el historial como estaba, con su scroll y su adelante). */
-export function volver(pasos: number) {
-  salto = -pasos;
+/**
+ * Regresa `pasos` pantallas con el atrás del navegador (deja el historial como estaba, con su scroll y su adelante), si
+ * la pila sigue en la pantalla de la ✕ (`desde`). Un segundo toque seguido no hace nada (punto 1 de la segunda revisión
+ * de la tanda 1): antes del `popstate`, por el candado; después, mientras la ✕ vieja sigue en pantalla, porque la pila
+ * ya está en otra. Sin eso, un doble toque regresaba dos pantallas o sacaba de la app.
+ */
+export function volver(pasos: number, desde: string | null) {
+  const n = rastro.pila.length;
+  if (salto || !pasos || !desde || !n || pantalla(rastro.pila[n - 1]) !== pantalla(desde)) return;
+  salto = pasos;
+  soltar = setTimeout(abrir, 1000);
   window.history.go(-pasos);
 }
 
@@ -83,13 +99,13 @@ const sinPila: string[] = [];
 
 /**
  * A dónde regresa la ✕ de esta pantalla: la anterior de la app o, si no la hay, la madre. En el servidor y al hidratar,
- * siempre la madre (la liga sin JS). `pasos`: con más de 0 se regresa con `volver(pasos)`, para no apilar otra vez la
- * anterior.
+ * siempre la madre (la liga sin JS). `pasos`: con más de 0 se regresa con `volver(pasos, desde)`, para no apilar otra
+ * vez la anterior; `desde`, la pantalla de la ✕.
  */
 export function useRegreso(madre: { href: string; nombre: string }) {
   const actual = usePathname();
   const pila = useSyncExternalStore(suscribir, () => rastro.pila, () => sinPila);
-  return regreso(anterior(pila, actual), madre);
+  return { ...regreso(anterior(pila, actual), madre), desde: actual };
 }
 
 /**
@@ -98,7 +114,7 @@ export function useRegreso(madre: { href: string; nombre: string }) {
  * va a la madre reemplazando la hija: la ✕ es una vuelta atrás, y la madre no debe creer que venía de la hija.
  */
 export function LigaRegreso({ madre, className, children }: { madre: { href: string; nombre: string }; className?: string; children: React.ReactNode }) {
-  const { href, etiqueta, pasos } = useRegreso(madre);
+  const { href, etiqueta, pasos, desde } = useRegreso(madre);
   return (
     <Link
       href={href}
@@ -108,7 +124,7 @@ export function LigaRegreso({ madre, className, children }: { madre: { href: str
       onClick={(e) => {
         if (!pasos || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
-        volver(pasos);
+        volver(pasos, desde);
       }}
     >
       {children}

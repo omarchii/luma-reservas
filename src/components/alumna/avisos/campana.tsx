@@ -27,7 +27,8 @@ const nombre = (n: number) => (n ? `Tus avisos, ${cuantosNuevos(n)}` : 'Tus avis
 const DESDE_CAMPANA = 'luma-avisos-desde-campana';
 
 /**
- * `sessionStorage` puede fallar (Safari privado viejo, almacenamiento bloqueado): entonces Tus avisos no crece. `ver` la mira sin borrarla; `leer` la borra.
+ * `sessionStorage` puede fallar (Safari privado viejo, almacenamiento bloqueado): entonces Tus avisos no crece. `ver`
+ * la mira sin borrarla; `leer` la borra.
  */
 function marca(accion: 'poner' | 'ver' | 'leer'): boolean {
   try {
@@ -81,7 +82,7 @@ const CUENTA = { href: '/cuenta', nombre: 'Cuenta' };
  */
 export function CerrarAvisos() {
   const router = useRouter();
-  const { pasos } = useRegreso(CUENTA);
+  const { pasos, desde } = useRegreso(CUENTA);
   useEffect(() => {
     marca('leer');
   }, []);
@@ -92,7 +93,7 @@ export function CerrarAvisos() {
     <button
       type="button"
       aria-label="Cerrar tus avisos"
-      onClick={() => (pasos ? volver(pasos) : router.replace(CUENTA.href))}
+      onClick={() => (pasos ? volver(pasos, desde) : router.replace(CUENTA.href))}
       className={cn(REDONDA, 'hover:bg-(--a-sand)')}
     >
       <X aria-hidden className="size-4" strokeWidth={2} />

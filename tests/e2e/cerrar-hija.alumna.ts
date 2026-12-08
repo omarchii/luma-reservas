@@ -191,6 +191,27 @@ test.describe('la ✕ regresa de donde venía (J1)', () => {
     await cerrar(page, 'Regresar a Reservar', /\/$/);
   });
 
+  test('dos toques seguidos en la ✕ regresan una sola pantalla y no sacan de la app', async ({ page }) => {
+    const dobleToque = async () => {
+      await expect(page).toHaveURL(/\/cuenta\/escribenos$/);
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+      await page.getByRole('link', { name: 'Regresar a Cuenta', exact: true }).filter({ visible: true }).dblclick();
+      await expect(page).toHaveURL(/\/cuenta$/);
+      // Que no siga de largo: un rato después sigue en Cuenta.
+      await page.waitForTimeout(800);
+      await expect(page).toHaveURL(/\/cuenta$/);
+    };
+    // Reservar → Cuenta → Escríbenos: queda en Cuenta, no en Reservar.
+    await visit(page, '/');
+    await ir(page, '/cuenta');
+    await ir(page, '/cuenta/escribenos');
+    await dobleToque();
+    // Entró directo a Cuenta: Escríbenos es la segunda pantalla, y dos toques no la sacan de la app.
+    await visit(page, '/cuenta');
+    await page.getByRole('link', { name: /^Escríbenos Te contestamos por WhatsApp/ }).filter({ visible: true }).click();
+    await dobleToque();
+  });
+
   test('Términos y privacidad: cambiar de pestaña no se apila, la ✕ sale de un toque', async ({ page }) => {
     await visit(page, '/cuenta');
     await page.getByRole('main').getByRole('link', { name: /^Términos y privacidad/ }).filter({ visible: true }).first().click();
