@@ -3,6 +3,7 @@ import type { DbOrTx } from '@/db';
 import { student } from '@/db/schema';
 import { firstTimeStep, type FirstTimeStep } from '@/lib/alumna/first-time';
 import { isProfileComplete } from '@/lib/alumna/profile';
+import { hayTextosPendientes } from '@/lib/alumna/textos-pendientes';
 
 export type Alumna = {
   id: string;
@@ -20,6 +21,8 @@ export type Alumna = {
   profileComplete: boolean;
   /** El paso de la primera vez que le falta (Tus datos, Conócete…); null si ya terminó. */
   firstTime: FirstTimeStep | null;
+  /** Términos o Privacidad cambiaron de fondo y aún no los acepta (bloque 6): la app solo le enseña `/textos`. */
+  textosPendientes: boolean;
 };
 
 /**
@@ -40,5 +43,6 @@ export async function loadAlumna(db: DbOrTx, id: string): Promise<Alumna | null>
     healthAskedAt: row.healthAskedAt,
     profileComplete: isProfileComplete(row),
     firstTime: firstTimeStep({ profileComplete: isProfileComplete(row), healthAskedAt: row.healthAskedAt }),
+    textosPendientes: row.termsAcceptedAt !== null && (await hayTextosPendientes(db, row.termsVersion)),
   };
 }

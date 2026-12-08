@@ -38,6 +38,8 @@ export const CHANNELS: Readonly<Record<NoticeKind, ChannelRow>> = Object.freeze(
   paquete_vence: { email: 'respaldo', app: true, type: 'paquete' },
   pocas_clases: { email: 'respaldo', app: true, type: 'paquete' },
   meta: { email: 'no', app: false, type: null },
+  // Solo la campana: entra ya entregado (src/lib/equipo/textos.ts).
+  textos_cambiaron: { email: 'no', app: false, type: null },
 });
 
 /** Qué toca en un canal: mandarlo, está apagado (canal o tipo) o ese aviso no va por ahí. */

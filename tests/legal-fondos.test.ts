@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { fondosTras, partesQueCambiaron, siguienteVersion, type Fondo } from '@/lib/legal/fondos';
+
+const doc = (secciones: [string, string][]) => ({ intro: 'Hola.', secciones: secciones.map(([titulo, texto]) => ({ titulo, bloques: [{ tipo: 'parrafo' as const, texto }] })) });
+
+describe('partesQueCambiaron', () => {
+  // Las secciones que se quitaron no cuentan (decidido por el usuario el 2026-12-08): la tarjeta nombra solo lo que la
+  // alumna puede leer en el texto nuevo.
+  it('las secciones que cambiaron o son nuevas, en el orden del texto nuevo; las que se quitaron no cuentan', () => {
+    const base = doc([['Reservas', 'a'], ['Cancelaciones', 'b'], ['Pagos', 'c']]);
+    expect(partesQueCambiaron(base, doc([['Reservas', 'a'], ['Cancelaciones', 'B'], ['Pagos', 'c']]))).toEqual(['Cancelaciones']);
+    expect(partesQueCambiaron(base, doc([['Paquetes', 'p'], ['Reservas', 'a'], ['Pagos', 'C']]))).toEqual(['Paquetes', 'Pagos']);
+    expect(partesQueCambiaron(base, base)).toEqual([]);
+  });
+  it('si solo se quitaron secciones, no hay partes', () => {
+    const base = doc([['Reservas', 'a'], ['Cancelaciones', 'b'], ['Pagos', 'c']]);
+    expect(partesQueCambiaron(base, doc([['Reservas', 'a'], ['Pagos', 'c']]))).toEqual([]);
+  });
+  it('la introducción cuenta como una parte: «Introducción»', () => {
+    expect(partesQueCambiaron(doc([['Reservas', 'a']]), { ...doc([['Reservas', 'a']]), intro: 'Otra.' })).toEqual(['Introducción']);
+  });
+});
+
+describe('siguienteVersion', () => {
+  it('el día de Cancún; otro cambio de fondo el mismo día, con .2, .3…', () => {
+    expect(siguienteVersion('2026-12', '2026-12-08')).toBe('2026-12-08');
+    expect(siguienteVersion('2026-12-08', '2026-12-08')).toBe('2026-12-08.2');
+    expect(siguienteVersion('2026-12-08.2', '2026-12-08')).toBe('2026-12-08.3');
+    expect(siguienteVersion('2026-12-08.3', '2026-12-09')).toBe('2026-12-09');
+  });
+});
+
+describe('fondosTras', () => {
+  const f = (documento: Fondo['documento'], version: string): Fondo => ({ documento, version, desde: version.slice(0, 10), cambiaron: ['X'] });
+  const lista = [f('terminos', '2026-12-08'), f('privacidad', '2026-12-08.2'), f('terminos', '2026-12-09')];
+  it('los que vinieron después de la versión que aceptó; con la vigente, ninguno; con una que no está (la de arranque), todos', () => {
+    expect(fondosTras(lista, '2026-12-08', '2026-12-09')).toEqual(lista.slice(1));
+    expect(fondosTras(lista, '2026-12-09', '2026-12-09')).toEqual([]);
+    expect(fondosTras(lista, '2026-12', '2026-12-09')).toEqual(lista);
+    expect(fondosTras([], '2026-12', '2026-12-09')).toEqual([]);
+  });
+  it('si la que aceptó ya salió del tope (MAX_FONDOS), le tocan todos los que quedan: de más, nunca de menos de lo guardado', () => {
+    // La lista guardada ya no trae el de 2026-12-08 (el más viejo se quitó al pasar el tope).
+    expect(fondosTras(lista.slice(1), '2026-12-08', '2026-12-09')).toEqual(lista.slice(1));
+  });
+});

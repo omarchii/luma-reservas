@@ -17,7 +17,8 @@ export type NoticeKind =
   | 'pausa_no_aceptada'
   | 'paquete_vence'
   | 'pocas_clases'
-  | 'meta';
+  | 'meta'
+  | 'textos_cambiaron';
 
 /** Un aviso listo para la bandeja. `dedupeKey` impide que el mismo aviso entre dos veces. */
 export type Notice = { kind: NoticeKind; title: string; body: string; href: string; dedupeKey: string };
@@ -229,5 +230,13 @@ export const notices = {
     body: next ? `La que sigue: ${next}` : '',
     href: '/mis-clases/camino',
     dedupeKey: `meta:${n}`,
+  }),
+  /** Cambió de fondo el permiso de salud (Ajustes › Textos legales). Solo en la campana; no tiene que aceptar nada. */
+  textosCambiaron: (version: string): Notice => ({
+    kind: 'textos_cambiaron',
+    title: 'Actualizamos el permiso de tus datos de salud',
+    body: 'Léelo en Tu salud cuando quieras. No tienes que hacer nada.',
+    href: '/cuenta/salud',
+    dedupeKey: `textos:permisoSalud:${version}`,
   }),
 };

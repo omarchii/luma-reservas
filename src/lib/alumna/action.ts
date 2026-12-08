@@ -18,6 +18,8 @@ type Options = {
    * el código de Postgres, nunca lo escrito. Un error de Drizzle trae en su mensaje (y en su pila) los valores de la consulta.
    */
   sensitive?: boolean;
+  /** La pantalla de aceptar los textos (leerlos y aceptarlos) corre aunque tenga textos pendientes. */
+  allowTextosPendientes?: boolean;
 };
 
 /**
@@ -28,6 +30,7 @@ export async function runAlumnaAction<T>(fn: (alumna: Alumna) => Promise<T>, opt
   const alumna = await getAlumna();
   if (!alumna) return { ok: false, message: SESSION_CLOSED };
   if (!alumna.profileComplete && !opts.allowIncomplete) return { ok: false, message: 'Primero completa tus datos.' };
+  if (alumna.textosPendientes && !opts.allowTextosPendientes) return { ok: false, message: 'Primero acepta los textos que cambiaron.' };
   try {
     return { ok: true, data: await fn(alumna) };
   } catch (err) {

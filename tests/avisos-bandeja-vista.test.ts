@@ -32,6 +32,8 @@ describe('el ícono de cada aviso', () => {
     expect(iconoDe('paquete_vence')).toBe('capas');
     expect(iconoDe('pocas_clases')).toBe('capas');
     expect(iconoDe('meta')).toBe('estrella');
+    // «Actualizamos el permiso de tus datos de salud»: la campana, hasta que tenga dibujo propio.
+    expect(iconoDe('textos_cambiaron')).toBe('campana');
     expect(iconoDe('otro')).toBe('campana');
   });
 });

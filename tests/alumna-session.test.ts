@@ -3,9 +3,10 @@ import { eq, sql } from 'drizzle-orm';
 import { notFound, redirect, unstable_rethrow } from 'next/navigation';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { student, studentSession } from '@/db/schema';
+import { setting, student, studentSession } from '@/db/schema';
 import { ALUMNA_AUTH_PATH, SESSION_DAYS, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
 import { MUESTRA_YA_USADA, MuestraOtraCuentaError, muestraOtraCuenta } from '@/lib/booking/muestra';
+import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } from '@/lib/legal/texts';
 import { UserFacingError } from '@/lib/errors';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { createTestDb } from './helpers/db';
@@ -127,6 +128,18 @@ describe('la alumna de la sesión', () => {
     await expectRedirect(requireAlumna(), '/entrar'); // falta Conócete
     await db.update(student).set({ healthAskedAt: new Date() });
     expect(await requireAlumna()).toMatchObject({ name: 'Sofía', firstTime: null });
+  });
+
+  it('con Términos o Privacidad cambiados de fondo y sin aceptar, las pantallas con cuenta la mandan a aceptarlos (bloque 6)', async () => {
+    await enter();
+    expect(await saveProfileAction(DATOS)).toEqual({ ok: true, data: undefined });
+    await db.update(student).set({ healthAskedAt: new Date() });
+    expect(await requireAlumna()).toMatchObject({ firstTime: null, textosPendientes: false });
+    const value = { ...DEFAULT_LEGAL_TEXTS, version: '2026-12-08', fondos: [{ documento: 'terminos', version: '2026-12-08', desde: '2026-12-08', cambiaron: ['Introducción'] }] };
+    await db.insert(setting).values({ key: LEGAL_TEXTS_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value } });
+    await expectRedirect(requireAlumna(), '/textos');
+    expect(await runAlumnaAction(async () => 'hecho')).toEqual({ ok: false, message: 'Primero acepta los textos que cambiaron.' });
+    expect(await runAlumnaAction(async () => 'hecho', { allowTextosPendientes: true })).toEqual({ ok: true, data: 'hecho' });
   });
 });
 
