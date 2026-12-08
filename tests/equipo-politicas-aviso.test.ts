@@ -1,8 +1,9 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, student, studentNotification } from '@/db/schema';
 import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
+import { logAudit } from '@/lib/audit';
 import { avisoReglaDe, notices } from '@/lib/booking/notices';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import { NADA_QUE_AVISAR, avisarCambioRegla, cambiarRegla, leerPoliticas } from '@/lib/equipo/politicas';
@@ -212,5 +213,27 @@ describe('avisar a las alumnas', () => {
       'Ahora cancelas sin costo hasta 6 horas antes de tu clase.',
       'Ahora cancelas sin costo hasta 6 horas antes de tu clase.',
     ]);
+  });
+});
+
+describe('la bitácora de cambiar y avisar', () => {
+  /*
+   * `avisoQueToca` decide por la última entrada `politica.cambiar` o `politica.avisar`. Las dos se escriben con la fila de
+   * reglas bloqueada y con `horaReal` (`clock_timestamp()`), así que su orden es el del candado y no el del inicio de su
+   * transacción (re-revisión de la 2b-B, R-1). La carrera en sí (un cambio que empezó antes y tomó el candado después de
+   * un aviso) no se reproduce en PGlite, que corre una transacción a la vez: va a la tarea 9, con Postgres real. Aquí, que
+   * `horaReal` escribe la hora de la base al escribir.
+   */
+  it('con horaReal, la entrada lleva la hora de la base al escribirla, no la del inicio de la transacción', async () => {
+    const db = await createTestDb();
+    await db.transaction(async (tx) => {
+      await logAudit(tx, { actorId: null, action: 'prueba.inicio', entity: 'prueba', summary: 'al empezar' });
+      await tx.execute(sql`select pg_sleep(0.05)`);
+      await logAudit(tx, { actorId: null, action: 'prueba.real', entity: 'prueba', summary: 'después', horaReal: true });
+      await logAudit(tx, { actorId: null, action: 'prueba.sin', entity: 'prueba', summary: 'después, sin hora real' });
+    });
+    const hora = async (action: string) => (await db.select().from(auditLog).where(eq(auditLog.action, action)))[0].createdAt.getTime();
+    expect(await hora('prueba.sin')).toBe(await hora('prueba.inicio'));
+    expect((await hora('prueba.real')) - (await hora('prueba.inicio'))).toBeGreaterThanOrEqual(40);
   });
 });

@@ -81,8 +81,8 @@ Los de la rama 1 (`marcaDe`, `MIENTRAS_LO_VEIAS`, `CambioMientrasError`, `Action
 | `leerPoliticas(db, e, now)` (tarea 2b suma `now`), `cambiarRegla(db, e, { clave, valor, marca, desde? }, now): Promise<ReglaCambiada>`, `ABRE_DIAS_EN_HORARIO` | `src/lib/equipo/politicas.ts` (nuevo, tarea 2; cambia en la 2b) | |
 | `BookingRules.valeDesde` (`{ cancelarHoras?: { dia, antes } }`, con `.default`) | `src/lib/booking/rules.ts` (tarea 2b) | El cambio que viene; `guardarReglasTx` quita el que ya llegó |
 | `cancelarHorasEn(rules, momento)`, `limiteSinCosto(startsAt, rules)`, `cancelarHorasDeLaClase(startsAt, rules)`; `cancelKind` pide `valeDesde` | `src/lib/booking/decide.ts` (tarea 2b) | La regla de cada momento |
-| `REGLAS_CON_FECHA`, `DESDE_MAX_DIAS`, `FALTA_DESDE`, `BAJAR_VALE_HOY`, `desdeFuera(hoy)`, `Programado`, `CambioRegla`, `VistaPrevia`, `vistaPreviaRegla(db, e, { clave, valor, desde? }, now)`; la regla numérica suma `conFecha` y `programado`; `ReglaCambiada.avisable` | `src/lib/equipo/politicas.ts` (tarea 2b, parte A) | |
-| `avisarCambioRegla(db, e, { clave, marca }, now): Promise<{ avisadas }>`; `notices.cancelarCambia(version, horas, programado)`, tipo `regla_cambia` | `politicas.ts`, `src/lib/booking/notices.ts`, `src/lib/avisos/canales.ts` (tarea 2b, parte B) | Solo en la campana |
+| `REGLAS_CON_FECHA`, `DESDE_MAX_DIAS`, `FALTA_DESDE`, `BAJAR_VALE_HOY`, `desdeFuera(hoy)`, `Programado`, `CambioRegla`, `VistaPrevia`, `vistaPreviaRegla(db, e, { clave, valor, desde? }, now)`; la regla numérica suma `conFecha` y `programado`; `ReglaCambiada.aviso` (`AvisoDeLaHoja \| null`: `{ tipo: 'cambia' \| 'yaNoCambia'; alumnas }`; revisión de la parte B) | `src/lib/equipo/politicas.ts` (tarea 2b, parte A) | |
+| `avisarCambioRegla(db, e, { clave, marca }, now): Promise<{ avisadas }>` (se niega con `NADA_QUE_AVISAR`), `AvisoDeLaHoja`; `notices.cancelarCambia(version, horas, programado)`, `notices.cancelarYaNoCambia(version, horas)`, `avisoReglaDe(clave)`, tipo `regla_cambia` | `politicas.ts`, `src/lib/booking/notices.ts`, `src/lib/avisos/canales.ts` (tarea 2b, parte B) | Solo en la campana |
 | `usanLaApp`, `cuantasUsanLaApp(db)`, `cuantasAceptaran(db, e)` | `src/lib/equipo/alcance.ts` (nuevo, tarea 2b) | Activas y con los términos aceptados |
 | `vistaPreviaReglaAction`, `avisarCambioReglaAction`, `cuantasAceptaranAction` | `src/app/panel/ajustes/actions.ts` (tarea 7) | |
 | `textosDe(value)` | `src/lib/legal/texts.ts` (cambia, tarea 3) | |
@@ -1885,7 +1885,7 @@ git commit -m "Panel, Ajustes: políticas por grupos con su marca por regla, un 
    - No cuentan la clase cancelada ni la que el estudio movió después de que reservó.
    - Bajar: 0 y 0.
 5. **El aviso** (parte B): `regla_cambia`, solo en la campana (sin correo ni push), ya entregado. Va a las alumnas que usan la app (activas y con Términos y Privacidad aceptados; la regla vale para toda cancelación que venga). Una vez por versión de las reglas, y solo si Gerencia lo pide al guardar. Con fecha: «Cambia cuándo puedes cancelar sin costo» y «Desde el 12 dic, cancelas sin costo hasta 24 horas antes de tu clase. Antes de esa fecha, sigue siendo hasta 6 horas antes.». Si vale ya: «Cambió cuándo puedes cancelar sin costo» y «Ahora cancelas sin costo hasta 24 horas antes de tu clase.». Liga a Mis clases.
-6. **Abrir los Términos:** no hace falta nada nuevo. `ReglaCambiada.enTextos` ya trae `{ documento, seccion, dice }` contra lo último decidido; la pantalla abre Ajustes › Textos en ese documento y esa sección. Suma `avisable` para el botón «Avisar a las alumnas».
+6. **Abrir los Términos:** no hace falta nada nuevo. `ReglaCambiada.enTextos` ya trae `{ documento, seccion, dice }` contra lo último decidido; la pantalla abre Ajustes › Textos en ese documento y esa sección. Suma `aviso` para el botón «Avisar a las alumnas»: `{ tipo: 'cambia' | 'yaNoCambia'; alumnas } | null`, qué aviso sale y a cuántas; null, no se ofrece (revisión de la parte B: un «Quitar el cambio» solo se avisa si ya se les había avisado que venía).
 7. **A cuántas se les pedirá aceptar** un cambio de fondo de Términos o Privacidad: `cuantasAceptaran` en su propio archivo (`alcance.ts`). No toca la tarea 3: es la misma cuenta de quien tiene `terms_accepted_at` y entra (activa).
 
 **Files (parte A):**
@@ -2121,7 +2121,7 @@ const version = async () => (await db.select().from(setting).where(eq(setting.ke
 describe('subir «Cancela sin perder su clase» desde una fecha', () => {
   it('queda programada: hasta ese día vale lo de hoy; la lectura trae lo que viene; la bitácora dice desde cuándo', async () => {
     const r = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: DIA }, NOW);
-    expect(r).toMatchObject({ cambio: true, antes: 6, avisable: true, regla: { valor: 6, conFecha: true, programado: { valor: 24, desde: DIA } } });
+    expect(r).toMatchObject({ cambio: true, antes: 6, aviso: { tipo: 'cambia', alumnas: 0 }, regla: { valor: 6, conFecha: true, programado: { valor: 24, desde: DIA } } });
     expect(r.enTextos.map((t) => t.dice)).toEqual(['hasta 6 horas antes', 'menos de 6 horas']);
     expect(await getBookingRules(db)).toMatchObject({ cancelarHoras: 24, valeDesde: { cancelarHoras: { dia: DIA, antes: 6 } } });
     expect(await leer()).toMatchObject({ valor: 6, programado: { valor: 24, desde: DIA } });
@@ -2137,7 +2137,7 @@ describe('subir «Cancela sin perder su clase» desde una fecha', () => {
     expect(numeros.every((r) => r.programado === null)).toBe(true);
     const pausa = numeros.find((r) => r.clave === 'pausaDiasMax')!;
     await expect(cambiarRegla(db, g, { clave: 'pausaDiasMax', valor: 20, marca: pausa.marca, desde: DIA }, NOW)).rejects.toMatchObject({ message: 'Revisa los datos.', field: 'desde' });
-    expect(await cambiarRegla(db, g, { clave: 'pausaDiasMax', valor: 20, marca: pausa.marca }, NOW)).toMatchObject({ cambio: true, avisable: false });
+    expect(await cambiarRegla(db, g, { clave: 'pausaDiasMax', valor: 20, marca: pausa.marca }, NOW)).toMatchObject({ cambio: true, aviso: null });
   });
 
   it('desde hoy vale ya; sin día, o con un día fuera de rango, no se guarda', async () => {
@@ -2157,7 +2157,7 @@ describe('subir «Cancela sin perder su clase» desde una fecha', () => {
     const m = (await leer()).marca;
     await expect(cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 4, marca: m, desde: DIA }, NOW)).rejects.toMatchObject({ message: BAJAR_VALE_HOY, field: 'desde' });
     const r = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 4, marca: m }, NOW);
-    expect(r).toMatchObject({ cambio: true, antes: 6, avisable: true, regla: { valor: 4, programado: null } });
+    expect(r).toMatchObject({ cambio: true, antes: 6, aviso: { tipo: 'cambia', alumnas: 0 }, regla: { valor: 4, programado: null } });
     expect(await getBookingRules(db)).toMatchObject({ cancelarHoras: 4, valeDesde: {} });
   });
 
@@ -2165,7 +2165,7 @@ describe('subir «Cancela sin perder su clase» desde una fecha', () => {
     await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: DIA }, NOW);
     const v = await version();
     // Lo mismo que ya viene, aunque con una marca vieja: ya está así.
-    expect(await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: 'vieja', desde: DIA }, NOW)).toMatchObject({ cambio: false, avisable: false });
+    expect(await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: 'vieja', desde: DIA }, NOW)).toMatchObject({ cambio: false, aviso: null });
     expect(await version()).toBe(v);
     // Otro día lo reemplaza; luego se quita.
     await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: '2026-12-15' }, NOW);
@@ -2525,8 +2525,11 @@ export type ReglaCambiada = {
    * un botón a esa sección de Ajustes › Textos.
    */
   enTextos: EnTexto[];
-  /** Cambió una regla de `REGLAS_CON_FECHA`: la hoja ofrece «Avisar a las alumnas» (`avisarCambioRegla`). */
-  avisable: boolean;
+  /**
+   * Cambió una regla de `REGLAS_CON_FECHA`: la hoja ofrece «Avisar a las alumnas» (`avisarCambioRegla`) y dice cuál sale
+   * y a cuántas; null: no se ofrece. Lo decide `avisoQueToca` (parte B, revisión de calidad).
+   */
+  aviso: AvisoDeLaHoja | null;
 };
 /** Lo que enseña la ventana «¿Desde cuándo vale?» antes de guardar. */
 export type VistaPrevia = {
@@ -2706,7 +2709,7 @@ export async function cambiarRegla(db: Db, e: Equipo, raw: CambioRegla, now: Dat
     antes: fecha ? estadoDe(r.antes, hoy).valor : valorEn(r.antes, d.clave),
     cambio: r.cambio,
     enTextos: enTextos(await getLegalTexts(db), d.clave, valorEn(r.despues, d.clave)),
-    avisable: r.cambio && fecha,
+    aviso: r.aviso, // `avisoQueToca`, en la transacción del cambio (parte B, revisión de calidad)
   };
 }
 ```
@@ -2838,7 +2841,7 @@ describe('avisar a las alumnas', () => {
 
   it('a las que usan la app, solo en la campana y ya entregado; una vez por versión; queda en la bitácora', async () => {
     const r = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: DIA }, NOW);
-    expect(r.avisable).toBe(true);
+    expect(r.aviso).toEqual({ tipo: 'cambia', alumnas: 2 });
     expect(await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: r.regla.marca }, NOW)).toEqual({ avisadas: 2 });
     const avisos = await db.select().from(studentNotification).where(eq(studentNotification.kind, 'regla_cambia'));
     expect(avisos.map((a) => a.studentId).sort()).toEqual([...usan].sort());
@@ -5016,7 +5019,11 @@ git commit -m "Panel: la web recibe al momento el horario de siempre, los paquet
 > export async function vistaPreviaReglaAction(input: unknown) {
 >   return runEquipoRead(async (e) => vistaPreviaRegla(db, e, entrada(vistaPreviaSchema, input), new Date()));
 > }
-> /** «Avisar a las alumnas», después de cambiar la regla: solo en la campana. No cambia nada del panel: no refresca. */
+> /**
+>  * «Avisar a las alumnas», después de cambiar la regla: solo en la campana. No cambia nada del panel: no refresca. Se niega
+>  * con `NADA_QUE_AVISAR` («No hay nada que avisar.») si lo último que se guardó no tiene aviso (la hoja solo ofrece el
+>  * botón con `aviso`), y da `{ avisadas: 0 }` si ya se avisó.
+>  */
 > export async function avisarCambioReglaAction(input: unknown) {
 >   return runEquipoAction(async (e) => avisarCambioRegla(db, e, entrada(avisoReglaSchema, input), new Date()));
 > }
@@ -5045,8 +5052,13 @@ git commit -m "Panel: la web recibe al momento el horario de siempre, los paquet
 >     expect(await cambiarReglaAction({ clave: 'cancelarHoras', valor: 24, marca: regla.marca })).toMatchObject({ ok: false, message: 'Elige desde cuándo vale.' });
 >     const r = await cambiarReglaAction({ clave: 'cancelarHoras', valor: 24, marca: regla.marca, desde });
 >     if (!r.ok) throw new Error(r.message);
->     expect(r.data).toMatchObject({ cambio: true, avisable: true, regla: { valor: 6, programado: { valor: 24, desde } } });
+>     expect(r.data).toMatchObject({ cambio: true, aviso: { tipo: 'cambia', alumnas: 1 }, regla: { valor: 6, programado: { valor: 24, desde } } });
 >     expect(await avisarCambioReglaAction({ clave: 'cancelarHoras', marca: r.data.regla.marca })).toEqual({ ok: true, data: { avisadas: 1 } });
+>     // Quitar el cambio ya avisado ofrece «Ya no cambia» (sin aviso previo, `aviso: null` y la acción enseña `NADA_QUE_AVISAR`).
+>     const q = await cambiarReglaAction({ clave: 'cancelarHoras', valor: 6, marca: r.data.regla.marca });
+>     if (!q.ok) throw new Error(q.message);
+>     expect(q.data.aviso).toEqual({ tipo: 'yaNoCambia', alumnas: 1 });
+>     expect(await avisarCambioReglaAction({ clave: 'cancelarHoras', marca: q.data.regla.marca })).toEqual({ ok: true, data: { avisadas: 1 } });
 >     expect(await cuantasAceptaranAction()).toEqual({ ok: true, data: { alumnas: 1 } });
 >     await entra(await makeMember(db, { role: 'recepcion' }));
 >     expect(await cuantasAceptaranAction()).toMatchObject({ ok: false, message: SIN_PERMISO });

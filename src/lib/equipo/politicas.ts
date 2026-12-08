@@ -361,6 +361,8 @@ export async function cambiarRegla(db: Db, e: Equipo, raw: CambioRegla, now: Dat
         actorId: e.id, action: 'politica.cambiar', entity: 'politica', entityId: d.clave,
         summary: fecha ? resumenConFecha(d, estadoDe(g.antes, hoy), estadoDe(g.despues, hoy)) : resumen(d, f, valorEn(g.antes, d.clave), valorEn(g.despues, d.clave)),
         ...(quitado ? { fields: [QUITO_EL_CAMBIO] } : {}),
+        // Con la hora real: `avisoQueToca` ordena por ella, y así el orden es el del candado (re-revisión, R-1).
+        horaReal: true,
       });
       if (fecha) {
         // La misma decisión que tomará «Avisar a las alumnas», con la fila aún bloqueada.
@@ -416,7 +418,8 @@ type Toca = { toca: 'nada' } | { toca: 'ya' } | { toca: 'aviso'; tipo: AvisoDeLa
 
 /**
  * Qué aviso toca por lo último que se guardó de la regla. Lo dice la bitácora, sin migración: su último «cambiar» o
- * «avisar» (los dos se escriben en la transacción de su cambio, con la fila de reglas bloqueada).
+ * «avisar» (los dos se escriben en la transacción de su cambio, con la fila de reglas bloqueada y con `horaReal`: su
+ * orden es el del candado, aunque un cambio haya empezado antes que un aviso que tomó el candado primero).
  * - Sin cambios guardados: `nada`. Si lo último fue avisar: `ya` (otra regla guardada entre los dos no lo repite).
  * - Si se quitó un cambio que se les había avisado (`yaNoLlega`): «Ya no cambia», a las que tenían ese aviso y siguen
  *   usando la app. Un «Quitar el cambio» del que no sabían: `nada`.
@@ -540,6 +543,7 @@ export async function avisarCambioRegla(db: Db, e: Equipo, raw: { clave: string;
     if (avisadas > 0) {
       await logAudit(tx, {
         actorId: e.id, action: 'politica.avisar', entity: 'politica', entityId: d.clave,
+        horaReal: true,
         summary: `Avisó en la campana a ${avisadas} ${avisadas === 1 ? 'alumna' : 'alumnas'}${t.tipo === 'yaNoCambia' ? ' que ya no cambia' : ':'} «${d.titulo}»`,
       });
     }
