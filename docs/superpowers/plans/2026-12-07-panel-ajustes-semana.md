@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js 16 (acciones de servidor), Drizzle (PGlite en pruebas, Postgres real en `test:pg`), zod 4, Vitest. Sin dependencias nuevas. **Una migración** (`0023_panel-ajustes`, tarea 2), aprobada en idea por el usuario el 2026-12-07 antes de escribirla.
 
-**Escrito el 2026-12-07** en la rama `reservas-panel-ajustes` (worktree `luma\.worktrees\r-panel-ajustes`), salida de `reservas-2` en `ab1e519`; el 2026-12-07 trajo `reservas-2` en `a9d648c` (`1c70878`: la tarea 1 del plan del Inicio, con `sinVenirDias` y `nuevaDias` en las reglas, sin migración). Puerto de navegador: `E2E_PORT=3107`. **Es la rama 1 de 2** (decidido por el usuario el 2026-12-07: el plan de la 2b pasaba de 18 tareas). La rama 2 (`2026-12-07-panel-ajustes-venta.md`: paquetes, políticas, textos legales con su aviso, ícono, «Regresar a lo de su puesto», la web) sale de esta ya terminada, en este mismo worktree, sin migración. **S1 se cumple al unir las dos** (y con la 1c ya unida).
+**Escrito el 2026-12-07** en la rama `reservas-panel-ajustes` (worktree `luma\.worktrees\r-panel-ajustes`), salida de `reservas-2` en `ab1e519`; el 2026-12-07 trajo `reservas-2` en `a9d648c` (`1c70878`: la tarea 1 del plan del Inicio, con `sinVenirDias` y `nuevaDias` en las reglas, sin migración) y, en la sesión 3 del mismo día, en `7bb02ec` (`35c1207`: la tarea 2 del plan del Inicio, `avisarCoach` dentro de cancelar, mover y cambiar la coach). **Corregido el 2026-12-07 (sesión 3)** con los tres informes de revisión y las respuestas del usuario: lo que se cambió por cada hallazgo está en `luma\research\revisiones\plan-panel-ajustes-2026-12-07-revision.md`. Puerto de navegador: `E2E_PORT=3107`. **Es la rama 1 de 2** (decidido por el usuario el 2026-12-07: el plan de la 2b pasaba de 18 tareas). La rama 2 (`2026-12-07-panel-ajustes-venta.md`: paquetes, políticas, textos legales con su aviso, ícono, «Regresar a lo de su puesto», la web) sale de esta ya terminada, en este mismo worktree, sin migración. **S1 se cumple al unir las dos** (y con la 1c ya unida).
 
 **Fuentes de lo decidido:** spec del panel, parte 1 (`reservas-panel-spec`, `docs/superpowers/specs/2026-12-07-panel-reservas-parte-1-design.md`, secciones 9 a 12 y 16); las respuestas del usuario a las reglas que puso Claude (`luma\research\revisiones\plan-panel-ajustes-2026-12-07-respuestas.md`, **mandan sobre la spec**); `ELECCIONES-P3.md`, D-35 y D-39 a D-41; memorias `luma-permisos` y `luma-horario-real`; el dibujo del bloque 3 (`luma\research\diseno-ui-ux\panel-reservas-2026-12-05\fuente\p3-linea.js`).
 
@@ -21,9 +21,9 @@
 | Permisos | Los 6 nuevos, sus textos, su grupo y sus plantillas; repartidos una vez a las cuentas que ya existen | 1 |
 | Migración | Versiones del horario por turno; extra, ajustada, quién canceló y cómo en cada clase; días abiertos antes | 2 |
 | Días abiertos | Lo que ve la alumna = de hoy a hoy + `abreDias`, más los días abiertos antes; el equipo reserva también en días que ella aún no ve | 3 |
-| El reloj | Crea hasta hoy + `abreDias` + 7, cada fecha con la versión del horario que le toca, y solo fechas nuevas | 4 |
-| Quién canceló y volver a abrir | Cada cancelación guarda quién y cómo (sola, día, mañana, tarde, horario); volver a abrir el día, la mañana o la tarde | 5 |
-| Abrir una clase | En un hueco, con hora y coach; «Deshacer» mientras nadie la reserve | 6 |
+| El reloj | Crea hasta hoy + `abreDias` + 7, cada fecha con la versión del horario que le toca, y solo fechas nuevas; avisa a la coach de cada clase extra a los 5 minutos de abierta | 4 |
+| Quién canceló y volver a abrir | Cada cancelación guarda quién y cómo (sola, día, mañana, tarde, horario); volver a abrir el día, la mañana o la tarde; la coach se entera en la campana | 5 |
+| Abrir una clase | En un hueco, con hora y coach, solo en días ya armados; «Deshacer» mientras nadie la reserve; la coach se entera a los 5 minutos (y, si se quita después, de que se quitó) | 6 |
 | Abrir días antes | Un día (con o sin los de en medio, lo elige quien abre) o toda la semana, con su «Deshacer» | 7 |
 | Leer la semana | Lunes a sábado (domingo si trae), cada clase con lo suyo, qué días ya ven las alumnas y cuándo se abren, los huecos para quien abre clases | 8 |
 | Cancelar tarde y regresar | Cancelar como tarde y devolver la clase en una sola transacción, con motivo | 9 |
@@ -45,7 +45,7 @@
 1. **Migración `0023_panel-ajustes`** (tarea 2), aprobada en idea por el usuario el 2026-12-07:
    - `schedule_version` (nueva): una versión de **un turno** (día de la semana y `manana` o `tarde`) desde una fecha: `id`, `weekday` (0 lunes a 6 domingo), `turno` (`manana` | `tarde`), `desde` (date), `created_by` (usuario, nulo si fue la carga), `created_at`; única por `(weekday, turno, desde)`. El turno se cambia completo (como en el dibujo: «Quitar este turno desde el…»); una versión sin horas quita el turno.
    - `schedule_slot.version_id` (nueva, no nula, borra en cascada): las horas de hoy pasan a una versión «desde siempre» (`2000-01-01`) de su día y su turno. El índice único pasa de `(weekday, start_time)` a `(version_id, start_time)`.
-   - `class_session`: `extra` (bool, falso; abierta por Gerencia en un hueco), `ajustada_at` (Gerencia la movió o le cambió la coach desde Clases; las ya movidas toman su `moved_at`), `cancelled_by` (usuario), `cancel_origen` (`clase` | `dia` | `manana` | `tarde` | `horario`; nulo en las canceladas de antes, que cuentan como canceladas a mano).
+   - `class_session`: `extra` (bool, falso; abierta por Gerencia en un hueco), `ajustada_at` (Gerencia la movió o le cambió la coach desde Clases; las ya movidas toman su `moved_at`), `cancelled_by` (usuario), `cancel_origen` (`clase` | `dia` | `manana` | `tarde` | `horario`; nulo en las canceladas de antes, que cuentan como canceladas a mano) y `aviso_coach_at` (cuándo se le avisó a la coach que se abrió esta clase extra, o que no hacía falta; nulo en una extra = aviso pendiente; decisión 16).
    - `dia_abierto` (nueva): `local_date` (llave), `lote` (uuid nulo: los días de un mismo «Abrir ya toda la semana», para su «Deshacer»), `por` (usuario, nulo al bajar `abreDias`), `created_at`. Sin índice en `lote`.
    - `schedule_slot` conserva `weekday` y `active`. El `check` de `cancel_origen` solo revisa los valores (no lo cruza con `status`).
    - Los cambios de coach de antes de la 0023 no quedan con `ajustada_at` (no hay fecha que lo diga); solo las movidas, con su `moved_at`.
@@ -53,25 +53,31 @@
 2. **Mañana y tarde** se parten a las 14:00 (como `turnoOf` de `src/lib/alumna/horario.ts:131`, que pasa a `src/lib/booking/turno.ts` y se usa en todo).
 3. **Un cambio al horario es de un turno** y vale desde una fecha de ese mismo día de la semana (el dibujo ofrece las tres que siguen; el servidor acepta cualquiera de hoy a un año). Guardar desde D borra las versiones de ese turno con `desde ≥ D` (lo que se veía al editar ya las traía) y crea la nueva.
 4. **Lo que el horario nuevo hace con las clases ya creadas** (regla 7, contestada con el ejemplo del lunes en la tarde): en cada fecha desde D (hoy en adelante, solo clases que no han empezado) se comparan las clases del turno con las horas nuevas:
-   - **No se tocan** (lo hecho a mano gana): las extra, las ajustadas (`ajustada_at`) y las canceladas que no fueron por horario (`cancel_origen` distinto de `horario`, o nulo). Ocupan su hora: una hora nueva igual a la suya no crea otra clase; una ajustada o cancelada a mano también puede quedarse con una hora nueva distinta al emparejar en orden (abajo). Una extra solo se empareja con su misma hora.
+   - **No se tocan** (lo hecho a mano gana): las extra, las ajustadas (`ajustada_at`) y las canceladas que no fueron por horario (`cancel_origen` distinto de `horario`, o nulo). Ocupan su hora: una hora nueva igual a la suya no crea otra clase. **Una extra o una cancelada a mano solo se empareja con su misma hora** (P2-I3, decidido por el usuario el 2026-12-07). Una ajustada en pie, además, puede quedarse con una hora nueva distinta al emparejar en orden (abajo): la ocupa y no se mueve.
    - Las canceladas por un horario anterior no cuentan (como si no estuvieran).
-   - Las demás se emparejan: primero misma hora con misma hora; lo que sobra, en orden (la primera con la primera). Emparejada con otra hora: **se mueve** con sus reservas y aviso (como «Mover una clase», sin marcarla ajustada). Con otra coach: **cambia la coach**, conserva sus reservas, con aviso. La duración nueva se pone sin aviso. Sin pareja: **se cancela** (como «Cancelar una clase»: se regresa la clase, con aviso; `cancel_origen = 'horario'`). Hora nueva sin pareja: **crea su clase** (si no ha pasado).
+   - Las demás se emparejan: primero misma hora con misma hora; lo que sobra **en pie** (las del horario y las ajustadas juntas, por hora y luego id), en orden con las horas nuevas sin pareja (la primera con la primera; así no se cruzan). Emparejada con otra hora: **se mueve** con sus reservas y aviso (como «Mover una clase», sin marcarla ajustada). Con otra coach: **cambia la coach**, conserva sus reservas, con aviso. **La duración nueva avisa solo a las alumnas con reserva en esa clase** (P2-M5, decidido por el usuario: `notices.claseTermina`, del tipo `clase_movida`; si además se mueve, un solo aviso que dice las dos cosas). A la coach no se le avisa del cambio de duración. Sin pareja: **se cancela** (como «Cancelar una clase»: se regresa la clase, con aviso; `cancel_origen = 'horario'`). Hora nueva sin pareja: **crea su clase** (si no ha pasado).
    - Si la fecha cae más allá de lo creado (`reservas.clases_hasta`; si esa clave no existe, nada está creado), solo se guarda (el reloj la arma después).
-   - Guardar **siempre** crea una versión nueva, aunque traiga las mismas horas; `leerHorario` no enseña como cambio una versión igual a la anterior.
+   - Si no cambia nada y no hay versiones después de esa fecha, responde «Así ya está el horario desde esa fecha.» y no guarda (P2-M2). Si hay versiones después, guardar crea una versión nueva aunque traiga las mismas horas; `leerHorario` no enseña como cambio una versión igual a la anterior.
 5. **Días que ven las alumnas** (D-35 y reglas 1, 2, 4, 5, 6): ven de hoy a hoy + `abreDias` más los días de `dia_abierto` desde hoy. «Abrir ya» un día pregunta (en la pantalla) si abre también los de en medio: el servidor recibe `conIntermedios`. Sin «Deshacer». «Abrir ya toda la semana» abre de lunes a domingo lo que falte, con un `lote`; su «Deshacer» cierra los de ese lote sin reservas ni lista de espera, y los demás se quedan. Al bajar `abreDias`, los días que se dejarían de ver se anotan en `dia_abierto` (sin `por`), y los que ya estaban anotados por una semana pierden su `lote` (su «Deshacer» ya no los cierra). **El equipo puede reservarle a una alumna en una clase ya creada aunque ella aún no vea ese día** (regla 6, cambió la spec); lo cerrado sigue cerrado.
    - **Cómo lo lleva el código** (tarea 3): `bookingWindow(startsAt, now, rules, abiertos)` y `assertBookable(cls, now, rules, abiertos, opts: { llegada?, equipo? })` reciben los días abiertos; `book.ts` y `move.ts` pasan `equipo` cuando reserva o mueve el equipo; `joinWaitlist` no (la lista de espera usa la ventana de la alumna). `acceso().reservar` ya no mira `abreDias` (la prueba que hoy espera `false` pasa a `true`). `Horario.abiertos` y `MisClases.abiertos` (los días abiertos después de `hasta`) llegan a la app; `semanas()` los recibe opcionales. `loadClase` en un día que ella aún no ve, con una reserva que le hizo el equipo: razón `'mia'`.
    - **Deshacer la semana** (tarea 7): un día con cualquier reserva (en cualquier estado) o alguien en su lista de espera se queda abierto y sale del lote; `cerrados` y `siguenAbiertos` solo cuentan días más allá de hoy + `abreDias`. Sin nada que abrir, «Abrir ya toda la semana» responde error (no un lote vacío).
-6. **El reloj** crea hasta hoy + `abreDias` + 7 y **solo fechas que aún no había creado** (`reservas.clases_hasta`): las fechas ya creadas solo cambian por las acciones del equipo y por guardar el horario. Así una clase ajustada a mano de una versión vieja no se duplica. `generateSessionsIfDue` corre en una transacción con el candado `luma:horario` (el mismo que guardar el horario) antes de crear fechas, y `generateSessions(db: DbOrTx, now, opts?)` sirve dentro de una transacción (tarea 12). `seedBooking` carga el horario si `schedule_version` está vacía; `scripts/reservas-cargar.ts` llena el horizonte solo si `seedBooking` acaba de cargar, y si no, llama a `generateSessionsIfDue`. `loadEstudio(db, now)` toma solo las horas vigentes de hoy a hoy + 6 (`horasPara`).
-7. **Abrir una clase** (extra): en una hora que cabe en el horario de atención de ese día (Estudio, `horario`) y no se encima con otra clase en pie; la coach debe ser instructora y no dar otra clase a esa hora. Duración: la más común del horario (`loadEstudio().minutos`), o la que se mande (30 a 120). Si el día ya lo ven las alumnas, se reserva desde ese momento. «Deshacer» la borra si nadie la ha reservado (ninguna reserva en ningún estado) ni está en lista de espera. Solo se abre hasta hoy + `horizonteDias`; un día sin renglón en el horario de atención está cerrado todo el día. Va con el candado de su día (`candadoDelDia`, como mover y volver a abrir).
+6. **El reloj** crea hasta hoy + `abreDias` + 7 y **solo fechas que aún no había creado** (`reservas.clases_hasta`): las fechas ya creadas solo cambian por las acciones del equipo y por guardar el horario. Así una clase ajustada a mano de una versión vieja no se duplica. `generateSessionsIfDue` corre en `inBookingTx` (reintenta si choca; P1-M3) con el candado `luma:horario` (el mismo que guardar el horario) antes de crear fechas, y `generateSessions(db: DbOrTx, now, opts?)` sirve dentro de una transacción (tarea 12). `seedBooking` carga el horario si `schedule_version` está vacía; `scripts/reservas-cargar.ts` llena el horizonte solo si `seedBooking` acaba de cargar, y si no, llama a `generateSessionsIfDue`. `loadEstudio(db, now)` toma solo las horas vigentes de hoy a hoy + 6 (`horasPara`); todas las llamadas le pasan su `now` (P1-M1, P2-M1). Cada vuelta del reloj manda también los avisos pendientes de las clases extra (`avisarExtras`, llave `extras` en su resultado; decisión 16).
+7. **Abrir una clase** (extra): en una hora que cabe en el horario de atención de ese día (Estudio, `horario`) y no se encima con otra clase en pie; la coach debe ser instructora y no dar otra clase a esa hora. Duración: la más común del horario (`loadEstudio().minutos`), o la que se mande (30 a 120). Si el día ya lo ven las alumnas, se reserva desde ese momento. «Deshacer» la borra si nadie la ha reservado (ninguna reserva en ningún estado) ni está en lista de espera. Solo se abre en días ya armados por el reloj (`armadoHasta(db)`: `reservas.clases_hasta`, leído dentro de la transacción; sin esa clave, nada; P1-I2), porque ahí sus clases ya existen y `seEncima` las ve; un día sin renglón en el horario de atención está cerrado todo el día. Va con el candado de su día (`candadoDelDia`, como mover y volver a abrir). A su coach se le avisa a los 5 minutos (decisión 16).
 8. **Volver a abrir** (lectura 5): solo las canceladas por un cierre (`cancel_origen` `dia`, `manana` o `tarde`) que aún no empiezan, del día y la parte pedidos (`dia` abre las tres; `manana` abre las de la mañana de un cierre del día o de la mañana; igual la tarde). Quedan vacías, sin avisos a las alumnas (la coach, ver la decisión 16). Si a esa hora ya hay otra clase en pie, esa no se abre y se cuenta aparte (`ocupadas`). Pide solo `clases.abrir`. Si no se volvió a abrir nada, no escribe bitácora.
 9. **«Cerrar el día» guarda su parte:** `closeDay` y `cerrarDia` reciben `parte` (`dia` por omisión, `manana`, `tarde`) para `cancel_origen`, y con `manana` o `tarde` **cancelan solo las clases de esa parte** (corte de las 14:00). `cerrarDiaAction` acepta `parte` (tarea 15).
-10. **Cancelar tarde y regresar** (decisión 3 del usuario en la spec): pide `reservas.alumnas` y `clases.devolver`. En una transacción: cancela como tarde y devuelve con su motivo (`se_enfermo`, `error_nuestro`, `cortesia`, `otro`). El aviso a la alumna es «El estudio canceló tu reserva» con el texto de la clase que regresó («La clase regresó a tu paquete.»), no el de «sí se usó». Si al guardar ya no es tarde (por ejemplo, el estudio movió la clase), se cancela a tiempo y no hay devolución: el resultado dice `kind: 'a_tiempo'`; si sí era tarde, `{ kind: 'tarde', adjustmentId, quedan, vence }`. No aplica al Ilimitado. Con el paquete vencido, como `devolverClase`, y acepta `dias?` como ella (lo pasa la acción). Una sola entrada de bitácora (`reserva.cancelar_regresar`), sin el nombre de la alumna: `devolverEnTx` no escribe la suya.
+10. **Cancelar tarde y regresar** (decisión 3 del usuario en la spec): pide `reservas.alumnas` y `clases.devolver`. En una transacción: cancela como tarde y devuelve con su motivo (`se_enfermo`, `error_nuestro`, `cortesia`, `otro`). El aviso a la alumna es «El estudio canceló tu reserva» con el texto de la clase que regresó («La clase regresó a tu paquete.»), no el de «sí se usó». Si al guardar ya no es tarde (por ejemplo, el estudio movió la clase), se cancela a tiempo y no hay devolución: el resultado dice `kind: 'a_tiempo'`; si sí era tarde, `{ kind: 'tarde', quedan, vence }`. **Sin «Deshacer»** (P2-M3): el de Alumnas solo quitaría la devolución y la cancelación tarde se quedaría, así que no se devuelve `adjustmentId`. No aplica al Ilimitado. Con el paquete vencido, como `devolverClase`, y acepta `dias?` como ella (lo pasa la acción). Una sola entrada de bitácora (`reserva.cancelar_regresar`), sin el nombre de la alumna: `devolverEnTx` no escribe la suya.
 11. **La alumna desde la clase:** quien ve la clase ve su paquete; el teléfono, solo con `alumnas.ver` (Gerencia y Recepción; la coach no); la salud, con la misma regla que la lista de la clase (`acceso().salud`); la nota del equipo, como en la lista.
-12. **Reformers** (regla 8): sacar uno de uso vale para las clases que aún no empiezan. Cada reserva en él pasa al primer reformer libre de su clase (por número) y se le avisa con un tipo nuevo, `lugar_cambiado` («Cambiamos tu lugar», con liga a su clase para elegir otro). Sin lugar libre: se cancela, se le regresa la clase y se le avisa con «El estudio canceló tu reserva» (texto propio, mismo tipo `reserva_cancelada`). Una oferta de la lista que apartaba ese reformer pasa a otro libre o, sin lugar, vuelve a esperar sin aviso (como G18 en `expireOffer`). Agregar uno: el número que sigue, en uso; las listas de espera lo toman con el siguiente paso del reloj. Volver a usar uno: solo lo marca. Su nombre (`label`) es obligatorio, de hasta 40 letras. Al agregar se manda el número que se vio como siguiente; si ya no es, `CambioMientrasError`. Los candados, en «Reglas para todas las tareas».
-13. **Dos personas a la vez** (regla 11, por pieza): cada lectura de Ajustes trae una `marca` por pieza (un turno del horario, `abreDias`, cada reformer); cada guardado la manda. Si no coincide con la de ese momento: `code: 'conflict'`, «Alguien cambió esto mientras lo veías.» y lo nuevo en `actual`. Para eso el error de `ActionResult` suma `actual?: unknown` y `toActionError` lo pasa cuando le llega un `CambioMientrasError` (tarea 11). En los reformers, `actual` es siempre la `ReformersVista` completa.
+12. **Reformers** (regla 8): sacar uno de uso vale para las clases que aún no empiezan. Cada reserva en él pasa al primer reformer libre de su clase (por número) y se le avisa con un tipo nuevo, `lugar_cambiado` («Cambiamos tu lugar», con liga a su clase para elegir otro). Sin lugar libre: se cancela, se le regresa la clase y se le avisa con «El estudio canceló tu reserva» (texto propio, mismo tipo `reserva_cancelada`). Una oferta de la lista que apartaba ese reformer pasa a otro libre o, sin lugar, vuelve a esperar sin aviso (como G18 en `expireOffer`). **La reserva confirmada va antes que la lista** (P2-I2, decidido por el usuario el 2026-12-07): el lugar de cada reserva se busca primero entre los reformers sin reserva ni oferta en pie; si no hay, en el primero sin reserva (`takenReformers` con `soloReservas`), y la oferta en pie que lo apartaba cede el lugar (pasa a otro libre o vuelve a esperar sin aviso). Una reserva solo se cancela si todos los reformers en uso tienen reserva. Agregar uno: el número que sigue, en uso; las listas de espera lo toman con el siguiente paso del reloj. Volver a usar uno: solo lo marca. Su nombre (`label`) es obligatorio, de hasta 40 letras. Al agregar se manda el número que se vio como siguiente; si ya no es, `CambioMientrasError`. Los candados, en «Reglas para todas las tareas».
+13. **Dos personas a la vez** (regla 11, por pieza): cada lectura de Ajustes trae una `marca` por pieza (un turno del horario, `abreDias`, cada reformer); cada guardado la manda. Si no coincide con la de ese momento: `code: 'conflict'`, «Alguien cambió esto mientras lo veías.» y lo nuevo en `actual`. Para eso el error de `ActionResult` suma `actual?: unknown` y `toActionError` lo pasa cuando le llega un `CambioMientrasError` (el error es de la tarea 11; `actual` en `ActionResult` y `toActionError` llega en la tarea 15). En los reformers, `actual` es siempre la `ReformersVista` completa.
 14. **Los 6 permisos** (sección 12 de la spec): `clases.abrir` entra al grupo «Clases» que ya existe; los otros 5 a un grupo nuevo «Ajustes» de `groups.ts`. Reacomodar los grupos a los 6 de la pantalla Permisos (Salud aparte, Tu página) es del plan de Ajustes (pantallas), no de aquí. Leer la semana pide ver clases; los huecos y lo que se abre, `clases.abrir`; leer y cambiar el horario, `abreDias` y los reformers, `horario.editar`. En la descripción de los permisos de una persona (`describe.ts`), «Ver Ajustes» (`ajustes.ver`) no se lista si ya tiene `paquetes.editar` y `politicas.editar`.
 15. **Sin avisos nuevos a las alumnas** al abrir días o clases extra ni al volver a abrir (no lo pide el dibujo). Va a la sección 11 de la spec 2A como duda. Lo de la coach es la decisión 16.
-16. **Avisarle a la coach** (spec parte 2, sección 7, aprobada el 2026-12-07; plan del Inicio, tarea 2, **sin hacer al escribir esto**). Esa tarea crea `avisarCoach(tx, cambio, quien)` (`src/lib/equipo/avisos-coach.ts`) y la llama dentro de `cancelClassInTx`, `moveClass` y `changeClassCoach`; la 2b debe llamarla con `{ tipo: 'abierta' }` al abrir una clase con coach (tarea 6) y con `{ tipo: 'reabierta' }` por cada clase que vuelve a abrir (tarea 5). Las dos ramas tocan `class-cancel.ts` y `class-move.ts`, así que **la que se una segunda se adapta**: si al llegar a la tarea 5 la tarea 2 del Inicio ya está en `reservas-2`, se trae `reservas-2` antes de empezar, `moveClassInTx`, `changeCoachInTx` y `cancelClassInTx` conservan su llamada a `avisarCoach`, y las tareas 5 y 6 suman `reabierta` y `abierta` con su prueba; si no está, esta rama no las llama y la tarea 2 del Inicio las pone sobre las funciones nuevas (avisarle a esa sesión). Por estar dentro de esas funciones, también avisa lo que haga el horario de siempre (tarea 12). **Espera el OK del usuario.**
+16. **Avisarle a la coach** (spec parte 2, sección 7; respuestas del usuario del 2026-12-07). La tarea 2 del plan del Inicio ya está en `reservas-2` (`7bb02ec`, traída a esta rama en `35c1207`, con el OK del usuario): `avisarCoach(tx, cambio, quien)` (`src/lib/equipo/avisos-coach.ts`) va dentro de `cancelClassInTx`, `moveClass` y `changeClassCoach`. Esta rama la conserva al pasar esas funciones a `moveClassInTx`, `changeCoachInTx` y `cancelClassInTx` (tarea 5; por estar ahí, también avisa lo que hagan el horario de siempre, tarea 12, y sacar un reformer, tarea 14), y suma:
+   - **Volver a abrir** (tarea 5): `reabierta` por cada clase que vuelve, al momento.
+   - **Abrir una clase extra** (tareas 2, 4 y 6; decidido por el usuario): **no se avisa al abrir**. El reloj manda «Te toca una clase nueva…» a los 5 minutos (`avisarExtras`, `ESPERA_AVISO_EXTRA_MIN = 5`, marca `class_session.aviso_coach_at`); si la clase ya empezó o la coach no tiene cuenta, solo la marca. Si quien abre es la cuenta de esa misma coach, la marca se pone al abrir y no le llega nada (`cuentaDeCoach`).
+   - **Deshacer una extra** (tarea 6): antes del aviso, nada; después, el tipo nuevo `quitada`: «Se quitó la clase extra del <día> a <hora>.», con liga al día.
+   - **Mientras el aviso de una extra está pendiente**, `avisarCoach` calla `cancelada`, `movida`, `coach` y `reabierta` de esa clase: a los 5 minutos el reloj anuncia cómo quedó.
+   - A quien hace el cambio nunca se le avisa; una cuenta desactivada tampoco recibe.
+   - **Para el plan del Inicio:** tras deshacer una extra ya avisada, «Te esperan» puede tener el aviso viejo «Te toca una clase nueva» con el `refId` de una clase borrada; debe tolerarlo.
 
 ## Reglas para todas las tareas
 
@@ -84,7 +90,7 @@
 - **Pruebas por tarea:** las suyas (`P test tests/<archivo>.test.ts`), `P exec tsc --noEmit` y `P lint`. Postgres real: `P test:pg`. Navegador (solo en la tarea 17): `$env:E2E_PORT='3107'; P test:e2e`.
 - **Al equipo se le habla de ella:** ningún texto que salga de los servicios del equipo dice «tu», «tus», «tienes» ni «te» (`const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;` en cada archivo de prueba nuevo, como `tests/equipo-reservas.test.ts:18`). Los avisos a la alumna sí le hablan de tú.
 - **Salud y notas:** nada de `student_health` ni el texto de una nota va a `console.*`, a `logAudit` ni a un mensaje de error.
-- **Orden de los candados** (uno solo para todo el plan; las tareas 4, 5, 6, 7, 12, 13, 14 y 16 lo respetan): `luma:horario` → `candadoDeDias` (`luma:dias-abiertos`) → `candadoDelDia` de cada fecha, en orden de fecha (`luma:clases.mover:<fecha>`) → clases por id (`lockClasses`) → alumnas por id (`lockStudentRow`). Ninguna transacción toma un candado de aviso después de bloquear una fila (por ejemplo, `moveClassInTx` no toma otro después de `lockClass`). Los reformers van aparte: `candadoReformers` (`luma:reformers`) y luego `LOCK TABLE class_session IN SHARE ROW EXCLUSIVE MODE` (nadie crea, vuelve a abrir ni mueve clases mientras), luego las clases en pie sin empezar por id, las alumnas y la fila del reformer (tarea 14). Todo lo que escribe va en `inBookingTx`.
+- **Orden de los candados** (uno solo para todo el plan; las tareas 4, 5, 6, 7, 12, 13, 14 y 16 lo respetan): `luma:horario` → `candadoDeDias` (`luma:dias-abiertos`) → `candadoDelDia` de cada fecha, en orden de fecha (`luma:clases.mover:<fecha>`) → clases por id (`lockClasses`) → alumnas por id (`lockStudentRow`). Ninguna transacción toma un candado de aviso después de bloquear una fila (por ejemplo, `moveClassInTx` no toma otro después de `lockClass`). Los reformers van aparte: `candadoReformers` (`luma:reformers`) y luego `LOCK TABLE class_session IN SHARE ROW EXCLUSIVE MODE` (nadie crea, vuelve a abrir ni mueve clases mientras; con quien ya bloqueó una clase en pie y la va a escribir, como mover, cambiar la coach, cancelar, cerrar un día, deshacer una extra o guardar el horario, no es una espera sino un **interbloqueo**: Postgres aborta una con 40P01 e `inBookingTx` la reintenta; lo prueba el caso 7 de la tarea 16, P2-I1), luego las clases en pie sin empezar por id, las alumnas y la fila del reformer (tarea 14). Todo lo que escribe va en `inBookingTx`.
 - **Modelo:** cada tarea con Opus en high; revisión de cada tarea en agente aparte (Opus, high: primero contra el plan y luego la calidad). Al final, revisión de la rama y casos para romper de Fable en xhigh (migración), en agente aparte.
 
 ## Nombres comunes (todas las tareas los usan igual)
@@ -101,29 +107,31 @@
 | `makeSlots(db, horas[])` | `tests/helpers/booking.ts` (tarea 3) | Ayudante de prueba; lo usan las tareas 4, 11 y 12 |
 | `horizonteDias(rules: Pick<BookingRules,'abreDias'>): number` | `src/lib/booking/clock.ts` (tarea 4) | `rules.abreDias + 7`; reemplaza a `SESSIONS_AHEAD_DAYS` |
 | `generateSessions(db: DbOrTx, now, opts?)` | `src/lib/booking/clock.ts` (cambia, tarea 4) | Sirve dentro de una transacción (tarea 12) |
-| `loadEstudio(db, now)` | `src/lib/alumna/estudio.ts` (cambia, tarea 4) | Solo las horas vigentes de hoy a hoy + 6 (`horasPara`); la tarea 6 lo llama con `tx` |
+| `loadEstudio(db, now)` | `src/lib/alumna/estudio.ts` (cambia, tarea 4) | Solo las horas vigentes de hoy a hoy + 6 (`horasPara`); siempre con su `now` (en la tarea 6, `loadEstudio(tx, now)`) |
 | `horasPara(db: DbOrTx, desde: string, hasta: string): Promise<Map<string, SlotVigente[]>>` | `src/lib/booking/horario-version.ts` (nuevo, tarea 4) | Por fecha, las horas que le tocan (la versión de su día y turno con el `desde` más alto que no pasa de la fecha). `SlotVigente = { slotId, versionId, weekday, turno, startTime, coachId, durationMinutes }` |
 | `cancelClassInTx(tx, actor, cls, reason, now, origen: CancelOrigen)` | `src/lib/booking/class-cancel.ts` (cambia, tarea 5) | Guarda `cancelled_by` (si el actor es del equipo) y `cancel_origen` |
 | `alGuardar?: (tx, r) => Promise<void>` | último parámetro, opcional, de `reabrir`, `abrirClase`, `deshacerClaseExtra`, `abrirDia`, `abrirSemana` y `deshacerSemana` (tareas 5 a 7) | Corre al final, dentro de la transacción: ahí la capa del equipo escribe su bitácora. `deshacerSemana` recibe también `lunes` |
 | `reabrir(db, actor, { date, parte: 'dia' \| 'manana' \| 'tarde' }, now, alGuardar?): Promise<{ reabiertas: number; ocupadas: number }>` | `src/lib/booking/reabrir.ts` (nuevo, tarea 5) | Volver a abrir |
 | `moveClassInTx(tx, actor, cls, time, now, opts: { manual: boolean })`, `changeCoachInTx(tx, actor, cls, coachId, now, opts: { manual: boolean })`, ambas `Promise<{ notified; cls }>` | `src/lib/booking/class-move.ts` (cambian, tarea 5) | Lo que hoy hacen `moveClass` y `changeClassCoach` dentro de la transacción; `manual` pone `ajustada_at`. No toman candados de aviso: quien las llama ya tomó el del día |
 | `candadoDelDia(tx, date)`, `seEncima(db, inicio, fin, { menos?, coachId? })`, `HORA`, `YA_HAY_OTRA`, `UNA_POR_HORA` | `src/lib/booking/class-move.ts` (exporta, tarea 5) | Candado `luma:clases.mover:<fecha>`; si una clase en pie se encima |
-| `abrirClase(db, actor, { date, time, coachId, durationMinutes? }, now, alGuardar?): Promise<{ classId: string }>`, `deshacerClaseExtra(db, actor, { classId }, now, alGuardar?): Promise<void>` | `src/lib/booking/clase-extra.ts` (nuevo, tarea 6) | Exporta también `horarioDeAtencion(db)`, `ultimoDiaArmado(today, rules)`, `aunSinClases(hasta)`, `DURACION_MIN`, `DURACION_MAX` |
+| `abrirClase(db, actor, { date, time, coachId, durationMinutes? }, now, alGuardar?): Promise<{ classId: string }>`, `deshacerClaseExtra(db, actor, { classId }, now, alGuardar?): Promise<void>` | `src/lib/booking/clase-extra.ts` (nuevo, tarea 6) | Exporta también `horarioDeAtencion(db)`, `armadoHasta(db): Promise<string \| null>` (lee `reservas.clases_hasta`; nulo = nada armado), `aunSinClases(hasta, que?: 'Ese día' \| 'Esa semana')`, `DURACION_MIN`, `DURACION_MAX` |
 | `huecosDelDia(atencion: readonly TurnoAtencion[], clases: { startsAt, durationMinutes }[], date, duracion): string[]`, `cabeEnAtencion` | `src/lib/booking/huecos.ts` (nuevo, tarea 6) | Horas en punto del horario de atención en que cabe una clase sin encimarse. `TurnoAtencion` es el `Turno` de `hours.ts`, renombrado para no chocar con el de `turno.ts` |
 | `abrirDia(db, actor, { fecha, conIntermedios }, now, alGuardar?): Promise<{ dias: string[] }>`, `abrirSemana(db, actor, { lunes }, now, alGuardar?): Promise<{ lote: string; dias: string[] }>` (sin nada que abrir, error), `deshacerSemana(db, actor, { lote, lunes }, now, alGuardar?): Promise<{ cerrados: string[]; siguenAbiertos: string[] }>` | `src/lib/booking/abrir-dias.ts` (nuevo, tarea 7) | Exporta también `candadoDeDias(tx)` (`luma:dias-abiertos`), `YA_LO_VEN`, `YA_SE_DESHIZO` |
 | `semanaParaEquipo(db, e, lunes, now, opts?: { storage? }): Promise<SemanaEquipo>`, `SemanaEquipo = { lunes, vistaHasta, dias }` | `src/lib/equipo/semana.ts` (nuevo, tarea 8) | `cancelada.por` sale de `shownName` (nulo si fue el sistema o Soporte); `cancelOrigen` nulo se lee `'clase'`; sin permiso, `SIN_PERMISO`; `huecos` vacío en días pasados o fuera del horizonte |
 | `cancelBookingTx(tx, actor, input /* con classId */, now, rules, opts?: { regresa?: boolean }): Promise<{ cls; bookingId; kind }>` | `src/lib/booking/cancel.ts` (cambia, tarea 9) | El cuerpo de `cancelBooking` dentro de la transacción; `classOfBooking` va antes y `settleDueOffers` después, fuera de ella |
 | `devolverEnTx(tx, e, input /* con dias? */, now)` | `src/lib/equipo/saldo.ts` (cambia, tarea 9) | El cuerpo de `devolverClase` dentro de la transacción; no escribe bitácora y devuelve `vencido` |
-| `cancelarTardeYRegresar(db, e, { studentId, bookingId, motivo, dias? }, now): Promise<{ kind: 'a_tiempo' } \| { kind: 'tarde'; adjustmentId; quedan; vence }>` | `src/lib/equipo/reservas.ts` (cambia, tarea 9) | Su acción acepta `dias?`, como `devolverClase` |
+| `cancelarTardeYRegresar(db, e, { studentId, bookingId, motivo, dias? }, now): Promise<{ kind: 'a_tiempo' } \| { kind: 'tarde'; quedan; vence }>` | `src/lib/equipo/reservas.ts` (cambia, tarea 9) | Su acción acepta `dias?`, como `devolverClase`. Sin «Deshacer» (decisión 10) |
 | `alumnaDeLaClase(db, e, { classId, bookingId }, now)`, `AlumnaDeLaClase`, `NO_RESERVA` | `src/lib/equipo/alumna-clase.ts` (nuevo, tarea 10) | |
 | `marcaDe(valor: unknown): string`, `MIENTRAS_LO_VEIAS`, `CambioMientrasError` | `src/lib/ajustes/marca.ts` (nuevo, tarea 11) | La rama 2 los usa igual |
-| `ActionResult` (error con `actual?: unknown`), `toActionError` | `src/lib/action-result.ts` (cambian, tarea 11) | `toActionError` pasa `actual` cuando le llega un `CambioMientrasError` |
-| `compararTurno(existentes: ClaseDelTurno[], nuevas: HoraNueva[]): CambioDeClase[]` | `src/lib/booking/horario-cambio.ts` (nuevo, tarea 11; función pura) | Decisión 4. `HoraNueva` trae `slotId`; `CambioDeClase` es `mano`, `queda`, `cambia`, `cancelar` o `crear`. Exporta también `ResumenCambio`, `resumirCambios`, `sumarResumen`, `clasesQueAvisan`, `fechasPorAplicar`, `planDelDia`, `bloquearFechas` |
+| `ActionResult` (error con `actual?: unknown`), `toActionError` | `src/lib/action-result.ts` (cambian, tarea 15) | `toActionError` pasa `actual` cuando le llega un `CambioMientrasError` |
+| `compararTurno(existentes: ClaseDelTurno[], nuevas: HoraNueva[]): CambioDeClase[]` | `src/lib/booking/horario-cambio.ts` (nuevo, tarea 11; función pura) | Decisión 4 (una extra o una cancelada a mano, solo con su misma hora; lo que sobra en pie, en orden; `clasesQueAvisan` cuenta también el cambio de duración). `HoraNueva` trae `slotId`; `CambioDeClase` es `mano`, `queda`, `cambia`, `cancelar` o `crear`. Exporta también `ResumenCambio`, `resumirCambios`, `sumarResumen`, `clasesQueAvisan`, `fechasPorAplicar`, `planDelDia`, `bloquearFechas` |
 | `leerHorario(db, e, now, opts?: { storage? })`, `vistaPreviaHorario(db, e, EntradaHorario, now)`, `guardarHorario(db, e, EntradaHorario & { marca }, now): Promise<{ turno; cambios; soloSeGuarda }>` | `src/lib/equipo/horario.ts` (nuevo, tareas 11 y 12) | Exporta también `versionesDe`, `turnoHorario`, `revisarEntrada`, `nuevasDe`, `DIAS`. Ayudante de prueba: `tests/helpers/horario.ts` |
 | `aplicarTurno(tx, actor, { weekday, turno, desde }, now)` | `src/lib/booking/horario-cambio.ts` (tarea 12) | |
 | `guardarAbreDias(db, e, { abreDias, marca }, now): Promise<{ abreDias: { valor; hasta; marca }; anotados: string[] }>` | `src/lib/equipo/horario.ts` (tarea 13) | Toma `candadoDeDias` primero. La rama 2 (tarea 2) puede pasarlo a `guardarReglasTx` |
-| `leerReformers(db, e, now): Promise<ReformersVista>`, `ReformersVista = { reformers: { id, number, label, inUse, reservas, marca }[]; enUso; siguiente }`, `agregarReformer(db, e, { label, numero }, now)`, `cambiarReformer`, `sacarDeUso` y `volverAUsar` (con `{ reformerId, marca }`) | `src/lib/equipo/reformers.ts` (nuevo, tarea 14) | Sobre `sacarReformerEnTx` de `src/lib/booking/reformer-fuera.ts` (nuevo), que exporta también `candadoReformers(tx)`, `NOTA_SIN_LUGAR` y `ReformerFuera = { movidas, canceladas, ofertasMovidas, ofertasEsperando }` |
-| `notices.lugarCambiado(bookingId, classId, c, numero, now)`, `notices.reservaSinLugar(bookingId, c, ilimitado)` | `src/lib/booking/notices.ts` (tarea 14) | Tipo nuevo `lugar_cambiado` (canales, ícono y vigencia; clave `lugar:<reserva>:<ms>`); `reservaSinLugar` usa `reserva_cancelada` |
+| `leerReformers(db, e, now): Promise<ReformersVista>`, `ReformersVista = { reformers: { id, number, label, inUse, reservas, marca }[]; enUso; siguiente }`, `agregarReformer(db, e, { label, numero }, now)`, `cambiarReformer`, `sacarDeUso` y `volverAUsar` (con `{ reformerId, marca }`) | `src/lib/equipo/reformers.ts` (nuevo, tarea 14) | Sobre `sacarReformerEnTx` de `src/lib/booking/reformer-fuera.ts` (nuevo), que exporta también `candadoReformers(tx)`, `NOTA_SIN_LUGAR` y `ReformerFuera = { movidas, canceladas, ofertasMovidas, ofertasEsperando }`; `takenReformers` (`core.ts`) suma la opción `soloReservas` (decisión 12) |
+| `notices.lugarCambiado(bookingId, classId, c, numero, now)`, `notices.reservaSinLugar(bookingId, c, ilimitado)` | `src/lib/booking/notices.ts` (tarea 14) | Tipo nuevo `lugar_cambiado` (canales, ícono y vigencia; clave `lugar:<reserva>:<ms>`); `reservaSinLugar` usa `reserva_cancelada`. Tarea 12: `notices.claseTermina` (tipo `clase_movida`: cambió la hora de término) y `movidaKey`, la clave que comparte con el aviso de mover |
+| `avisarCoach(tx, cambio, quien)` con el tipo nuevo `quitada`; `cuentaDeCoach(db, coachId)`, `avisarExtras(db, now): Promise<number>`, `ESPERA_AVISO_EXTRA_MIN = 5` | `src/lib/equipo/avisos-coach.ts` (de la tarea 2 del Inicio; cambia en las tareas 4 y 6) | Decisión 16. `avisarExtras` es un paso del reloj (llave `extras`); `avisarCoach` calla los avisos de una extra con el suyo pendiente |
+| `class_session.aviso_coach_at` (`avisoCoachAt`) | migración 0023 (tarea 2) | En una extra, nulo = el aviso a la coach aún no sale |
 | `LOTE_AJUSTES` | `src/lib/permissions/reparto.ts` (tarea 1) | Clave `permisos.reparto.ajustes-panel` |
 
 **Bitácora** (`logAudit`, entidad entre paréntesis): `clase.abrir` y `clase.abrir_deshacer` (clase), `dia.abrir`, `semana.abrir`, `semana.abrir_deshacer` y `dia.reabrir` (dia), `reserva.cancelar_regresar` (reserva), `horario.guardar` y `horario.dias` (horario), `reformer.agregar`, `reformer.cambiar`, `reformer.fuera` y `reformer.en_uso` (reformer). Resúmenes en tercera persona, sin nombres de alumnas ni salud.
@@ -417,7 +425,7 @@ git commit -m "Panel: los seis permisos de la semana y de Ajustes, sus grupos y 
 Es la única migración del plan (decisión 1). Trae cuatro cosas:
 - `schedule_version`: una versión de un turno (día de la semana y `manana` o `tarde`) que vale desde una fecha. Las horas de hoy pasan a una versión «desde siempre» (`2000-01-01`) de su día y su turno, con el corte de las 14:00 (decisión 2).
 - `schedule_slot.version_id`, no nulo, que borra en cascada. El índice único pasa de `(weekday, start_time)` a `(version_id, start_time)`: la misma hora puede estar en dos versiones.
-- En `class_session`: `extra`, `ajustada_at`, `cancelled_by` y `cancel_origen`. Las clases ya movidas toman su `moved_at` como `ajustada_at`.
+- En `class_session`: `extra`, `ajustada_at`, `cancelled_by`, `cancel_origen` y `aviso_coach_at`. Las clases ya movidas toman su `moved_at` como `ajustada_at`. `aviso_coach_at` (decisión 16, con lo que decidió el usuario el 2026-12-07 a la revisión del plan) dice cuándo se le avisó a la coach que se abrió esa clase extra, o que no hacía falta (ya empezada, sin cuenta, o la abrió ella misma); nula mientras el aviso está pendiente. El reloj solo la mira en las clases `extra` (tarea 4), así que las de antes quedan en nulo sin que cuente.
 - `dia_abierto`: los días que el equipo abrió antes.
 
 No borra ni cambia clases, reservas, paquetes ni precios. El paso de datos va escrito a mano al final del SQL que genera Drizzle, como el relleno de `0020_reservas-2d-fila.sql`. El corte de las 14:00 deja de vivir en `src/lib/alumna/horario.ts` (`turnoOf`) y pasa a `src/lib/booking/turno.ts` para que todo lo use igual. `seedBooking` y las pruebas que insertan horas cargan cada hora en su versión.
@@ -432,7 +440,7 @@ No borra ni cambia clases, reservas, paquetes ni precios. El paso de datos va es
   - `diaAbierto` nueva, después de `classSession`
   - El índice `src/db/schema/index.ts` ya exporta todo `./booking`, así que no cambia.
 - Modify: `src/lib/booking/seed.ts`. Cada hora de arranque va en su versión «desde siempre». El horario se carga solo si no hay ninguna versión.
-- Modify: `src/lib/alumna/horario.ts`. El renglón 31 queda `turno: Turno`, se borra `turnoOf` (renglón 131) y el renglón 187 usa `turnoDe`.
+- Modify: `src/lib/alumna/horario.ts`. El renglón 31 queda `turno: Turno`, se borra `turnoOf` (renglón 131) y el renglón 186 usa `turnoDe`.
 - Modify: `tests/helpers/booking.ts`. Se suma `makeSlots`: horas con su versión, para esta tarea y las 4, 11 y 12.
 - Modify: `tests/booking-clock.test.ts`. Los renglones 54 a 58 y 290 insertaban en `schedule_slot` sin versión y ahora usan `makeSlots`. `scheduleSlot` sale del import del renglón 4.
 - Modify: `tests/booking-seed.test.ts`. Un caso nuevo con las 11 versiones de arranque.
@@ -451,7 +459,7 @@ Lo pidió el usuario: antes de tocar el esquema se le avisa otra vez. Mensaje (e
 > Voy a generar la migración `0023_panel-ajustes` (la única del plan de la 2b, decisión 1):
 > - `schedule_version` (nueva): cada día y turno del horario con la fecha desde la que vale. Las horas de hoy quedan en una versión «desde siempre» de su día y su turno, con el corte a las 2 PM.
 > - `schedule_slot.version_id` (no nula). La misma hora puede estar en dos versiones, pero no dos veces en una.
-> - En `class_session`: `extra`, `ajustada_at` (las ya movidas toman su `moved_at`), `cancelled_by` y `cancel_origen`.
+> - En `class_session`: `extra`, `ajustada_at` (las ya movidas toman su `moved_at`), `cancelled_by`, `cancel_origen` y `aviso_coach_at` (cuándo se le avisó a la coach de una clase extra; el aviso sale a los 5 minutos).
 > - `dia_abierto` (nueva).
 >
 > No borra ni cambia clases, reservas, paquetes ni precios. ¿Le sigo?
@@ -587,7 +595,7 @@ describe('la migración panel-ajustes con datos de antes', () => {
     expect(de('movida').ajustadaAt).toEqual(de('movida').movedAt);
     expect(de('quieta').ajustadaAt).toBeNull();
     expect(de('cancelada')).toMatchObject({ status: 'cancelada', ajustadaAt: null });
-    for (const c of clases) expect(c).toMatchObject({ extra: false, cancelledBy: null, cancelOrigen: null });
+    for (const c of clases) expect(c).toMatchObject({ extra: false, cancelledBy: null, cancelOrigen: null, avisoCoachAt: null });
     // Las clases siguen con su hora de horario.
     expect(de('quieta').slotId).toBe(ids.lunes9);
   });
@@ -618,7 +626,7 @@ describe('las tablas nuevas', () => {
     expect(await t.select().from(diaAbierto)).toMatchObject([{ localDate: '2026-12-03', lote: null, por: null }]);
     const id = await makeClass(t, studio, '2026-12-03', '08:00');
     const [nueva] = await t.select().from(classSession).where(eq(classSession.id, id));
-    expect(nueva).toMatchObject({ extra: false, ajustadaAt: null, cancelledBy: null, cancelOrigen: null });
+    expect(nueva).toMatchObject({ extra: false, ajustadaAt: null, cancelledBy: null, cancelOrigen: null, avisoCoachAt: null });
     for (const origen of ['clase', 'dia', 'manana', 'tarde', 'horario'] as const) {
       await t.update(classSession).set({ cancelOrigen: origen }).where(eq(classSession.id, id));
     }
@@ -763,6 +771,13 @@ En `classSession`, después de `movedFrom: ts('moved_from'),` (renglón 108):
      * horario (`horario`). Nulo en las canceladas de antes, que cuentan como canceladas a mano.
      */
     cancelOrigen: text('cancel_origen', { enum: ['clase', 'dia', 'manana', 'tarde', 'horario'] }),
+    /**
+     * Solo en las `extra`: cuándo se le avisó a su coach que se abrió («Te toca una clase nueva», a los 5 minutos y por el
+     * reloj), o que no hacía falta (ya empezada, su coach sin cuenta, o la abrió ella misma). Nula = aviso pendiente:
+     * mientras tanto, cancelarla, moverla o cambiarle la coach no le avisa, y deshacerla no le dice nada (plan de la 2b,
+     * decisión 16). Sin default: las clases de antes de la 0023 quedan en nulo y, como no son extra, no cuentan.
+     */
+    avisoCoachAt: ts('aviso_coach_at'),
 ```
 
 y en sus restricciones, después de `class_session_staff_note_check`:
@@ -793,11 +808,12 @@ Run: `P db:generate --name panel-ajustes`
 Expected: `drizzle/0023_panel-ajustes.sql`, `drizzle/meta/0023_snapshot.json` y el renglón 23 de `_journal.json`, sin preguntas de renombres porque no se quita ninguna tabla ni columna. El SQL debe traer solo esto, en el orden que lo ponga Drizzle:
 - `CREATE TABLE "schedule_version"` (con sus dos `CHECK`) y `CREATE TABLE "dia_abierto"`.
 - `DROP INDEX "schedule_slot_day_time_idx";`
-- Cinco `ADD COLUMN`:
+- Seis `ADD COLUMN`:
   - `"extra" boolean DEFAULT false NOT NULL`
   - `"ajustada_at" timestamp with time zone`
   - `"cancelled_by" text`
   - `"cancel_origen" text`
+  - `"aviso_coach_at" timestamp with time zone` (sin default ni `NOT NULL`)
   - `ALTER TABLE "schedule_slot" ADD COLUMN "version_id" uuid NOT NULL;`
 - Cuatro llaves:
   - `schedule_slot_version_id_schedule_version_id_fk` (`ON DELETE cascade`)
@@ -898,7 +914,7 @@ export async function seedBooking(db: Db): Promise<{ rules: boolean; reformers: 
   - Sumar el import `import { turnoDe, type Turno } from '@/lib/booking/turno';` junto a los de `@/lib/booking/…`.
   - En `ClassView` (renglón 31), `turno: 'manana' | 'tarde';` pasa a `turno: Turno;`.
   - Borrar el renglón 131 (`const turnoOf = …`).
-  - En el renglón 187, cambiar `turno: turnoOf(time)` por `turno: turnoDe(time)`.
+  - En el renglón 186, cambiar `turno: turnoOf(time)` por `turno: turnoDe(time)`.
 
 - [ ] **Paso 10: Las horas en las pruebas.** En `tests/helpers/booking.ts`, los imports de arriba quedan:
 
@@ -1696,18 +1712,23 @@ El horizonte deja de ser 14 días fijos. Ahora es `horizonteDias` = `abreDias` +
 
 `loadEstudio` (la duración más común, que la tarea 6 usa para una clase extra) pasa a contar solo las horas que valen esa semana, no las de versiones viejas o futuras.
 
+**El aviso de una clase extra** (decisión 16, con lo que decidió el usuario el 2026-12-07 a la revisión del plan): al abrir una clase extra (tarea 6) a su coach no se le avisa en ese momento, sino a los 5 minutos, desde el reloj: si Gerencia la deshace antes, no le llega nada. Este paso nuevo del reloj, `avisarExtras`, toma las clases `extra` en pie con `aviso_coach_at` nulo (tarea 2) abiertas hace 5 minutos o más (`created_at`), le manda a su coach «Te toca una clase nueva…» con la hora y la coach que tengan entonces (`avisarCoach`, tipo `abierta`) y las marca. Corre en cada vuelta del reloj, con la llave `extras` en el resultado de `runBookingTick`.
+
 **Files:**
 - Create: `src/lib/booking/horario-version.ts` (`SlotVigente`, `horasPara`)
 - Modify: `src/lib/booking/clock.ts`:
   - renglones 3 y 12, los imports
   - renglones 15 y 16: `SESSIONS_AHEAD_DAYS` se va y entra `horizonteDias`
   - renglones 36 a 65: `generateSessions` y `generateSessionsIfDue`
+  - `runBookingTick` (renglones 316 a 337): el paso `extras`
+- Modify: `src/lib/equipo/avisos-coach.ts` (`ESPERA_AVISO_EXTRA_MIN`, `avisarExtras`)
 - Modify: `src/lib/alumna/estudio.ts` (`loadEstudio(db, now = new Date())`, con `horasPara`) y su llamada en `src/app/alumna/(app)/vitrina-horario.tsx` (renglón 17).
 - Modify: `scripts/reservas-cargar.ts`. Con un horario recién cargado crea todo el horizonte; si ya había horario, solo las fechas nuevas, como el reloj. El texto ya no dice «14 días».
 - Modify: el comentario de `scripts/e2e-prepare.ts` (renglón 78). La llamada `generateSessions(db, ahora)` no cambia y crea hasta hoy + `abreDias` + 7.
-- Modify: el comentario de `src/lib/booking/class-cancel.ts` (renglón 134), que decía «el reloj las crea 14 días antes».
-- Modify: los títulos de `tests/booking-clock.test.ts` (renglón 61) y `tests/booking-seed.test.ts` (renglón 81), que decían «14 días». Sus cuentas no cambian: con `abreDias` 7 el horizonte sigue siendo 14. Con solo fechas nuevas, la secuencia de `generateSessionsIfDue` (renglones 76 a 83: 4, 0, 0, 2) también da lo mismo.
+- Modify: el comentario de `closeDay` en `src/lib/booking/class-cancel.ts` (renglón 137), que decía «el reloj las crea 14 días antes».
+- Modify: los títulos de `tests/booking-clock.test.ts` (renglón 61) y `tests/booking-seed.test.ts` (renglón 81), que decían «14 días». Sus cuentas no cambian: con `abreDias` 7 el horizonte sigue siendo 14. Con solo fechas nuevas, la secuencia de `generateSessionsIfDue` (renglones 76 a 83: 4, 0, 0, 2) también da lo mismo. En «con todo a la vez…», los dos `toEqual` del resultado de `runBookingTick` (renglones 314 y 327) suman `extras: 0`.
 - Modify: `tests/alumna-estudio.test.ts`, un caso nuevo.
+- Modify: `tests/equipo-avisos-coach.test.ts` (plan del Inicio, tarea 2): las pruebas de `avisarExtras`.
 - Test: `tests/booking-horario-version.test.ts` (nuevo)
 
 - [ ] **Paso 1: Escribir las pruebas que fallan**
@@ -1882,10 +1903,73 @@ En `tests/alumna-estudio.test.ts`:
   });
 ```
 
+En `tests/equipo-avisos-coach.test.ts` (plan del Inicio, tarea 2):
+- El import del esquema queda `import { classSession, notification, studentNotification, teamMember, user } from '@/db/schema';`.
+- El de `avisos-coach` queda `import { ESPERA_AVISO_EXTRA_MIN, avisarExtras, avisosDe } from '@/lib/equipo/avisos-coach';`, y se suma `import { runBookingTick } from '@/lib/booking/clock';`.
+- Al final del archivo (las clases extra se insertan directo, con `extra: true` y `createdAt`: abrirlas desde el panel es de la tarea 6):
+
+```ts
+describe('el reloj: el aviso de una clase extra, a los 5 minutos (plan de la 2b, decisión 16)', () => {
+  /** Una clase extra abierta a las 7:00 del 9 (`NOW`), el jueves 10 a las 9:00, con su aviso pendiente. */
+  const extra = async (o: Partial<typeof classSession.$inferInsert> = {}) =>
+    (
+      await db
+        .insert(classSession)
+        .values({ localDate: '2026-12-10', startsAt: at('2026-12-10', '09:00'), durationMinutes: 50, coachId: studio.coachId, extra: true, createdAt: NOW, ...o })
+        .returning()
+    )[0];
+  const despues = (m: number) => new Date(NOW.getTime() + m * 60_000);
+  const marca = async (id: string) => (await db.select({ a: classSession.avisoCoachAt }).from(classSession).where(eq(classSession.id, id)))[0].a;
+
+  it('a los 4 minutos, nada; a los 5, «Te toca una clase nueva…» a su coach y la marca; la vuelta siguiente no repite', async () => {
+    expect(ESPERA_AVISO_EXTRA_MIN).toBe(5);
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const cls = await extra();
+    expect(await avisarExtras(db, despues(4))).toBe(0);
+    expect(await avisosDeLaCoach(coach.id)).toEqual([]);
+    expect(await marca(cls.id)).toBeNull();
+    expect(await avisarExtras(db, despues(5))).toBe(1);
+    expect(await avisosDeLaCoach(coach.id)).toEqual([
+      { message: 'Te toca una clase nueva: el jueves 10 a las 9:00 AM.', href: `/panel/clases?dia=2026-12-10&clase=${cls.id}`, refId: cls.id },
+    ]);
+    expect(await marca(cls.id)).toEqual(despues(5));
+    expect(await avisarExtras(db, despues(6))).toBe(0);
+    expect(await avisosDeLaCoach(coach.id)).toHaveLength(1);
+  });
+
+  it('una cancelada o una del horario de siempre, nada; una que ya empezó, solo la marca', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const cancelada = await extra({ status: 'cancelada', cancelledAt: NOW });
+    await db.insert(classSession).values({ localDate: '2026-12-10', startsAt: at('2026-12-10', '18:00'), durationMinutes: 50, coachId: studio.coachId, createdAt: NOW });
+    const empezada = await extra({ localDate: '2026-12-09', startsAt: at('2026-12-09', '07:03') });
+    expect(await avisarExtras(db, despues(5))).toBe(1);
+    expect(await avisosDeLaCoach(coach.id)).toEqual([]);
+    expect(await marca(empezada.id)).toEqual(despues(5));
+    expect(await marca(cancelada.id)).toBeNull();
+  });
+
+  it('una coach sin cuenta: solo la marca, y no se vuelve a intentar', async () => {
+    const cls = await extra();
+    expect(await avisarExtras(db, despues(5))).toBe(1);
+    expect(await db.select().from(notification)).toHaveLength(0);
+    expect(await marca(cls.id)).toEqual(despues(5));
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    expect(await avisarExtras(db, despues(10))).toBe(0);
+    expect(await avisosDeLaCoach(coach.id)).toEqual([]);
+  });
+
+  it('va en el paso del reloj de cada minuto, con la llave `extras`', async () => {
+    await extra();
+    expect((await runBookingTick(db, despues(5))).extras).toBe(1);
+    expect((await runBookingTick(db, despues(6))).extras).toBe(0);
+  });
+});
+```
+
 - [ ] **Paso 2: Correrlas y ver que fallan**
 
-Run: `P test tests/booking-horario-version.test.ts tests/alumna-estudio.test.ts`
-Expected: FAIL. No existe `@/lib/booking/horario-version`. `horizonteDias` no está en `clock.ts`. `loadEstudio` cuenta también la versión del 7 y da 60 para la semana del 30.
+Run: `P test tests/booking-horario-version.test.ts tests/alumna-estudio.test.ts tests/equipo-avisos-coach.test.ts`
+Expected: FAIL. No existe `@/lib/booking/horario-version`. `horizonteDias` no está en `clock.ts`. `loadEstudio` cuenta también la versión del 7 y da 60 para la semana del 30. `avisarExtras` y `ESPERA_AVISO_EXTRA_MIN` no se exportan de `avisos-coach.ts`.
 
 - [ ] **Paso 3: Las horas de cada fecha.** Crear `src/lib/booking/horario-version.ts`:
 
@@ -1952,8 +2036,8 @@ export async function horasPara(db: DbOrTx, desde: string, hasta: string): Promi
 - [ ] **Paso 4: El reloj.** En `src/lib/booking/clock.ts`:
 - El renglón 3 queda `import { booking, classSession, freezeRequest, reformer, student, studentNotification, studentPackage, systemState, waitlistEntry } from '@/db/schema';`. `scheduleSlot` ya no se usa aquí.
 - El renglón 12 queda `import { addDays, studioDate, studioInstant } from './time';`. `weekdayOf` ya no se usa aquí.
-- Se suma `import { horasPara } from './horario-version';`.
-- El candado `luma:horario` de abajo usa `sql`, que ya viene en el renglón 1 (`from 'drizzle-orm'`): no se suma nada.
+- Se suma `import { horasPara } from './horario-version';` y, después del de `@/db/schema`, `import { avisarExtras } from '@/lib/equipo/avisos-coach';` (como ya hacen `class-move.ts` y `class-cancel.ts`; `avisos-coach.ts` no importa nada del reloj).
+- El candado `luma:horario` de abajo usa `sql`, que ya viene en el renglón 1 (`from 'drizzle-orm'`), y `inBookingTx`, que ya viene en el de `./core`: no se suma nada.
 - Los renglones 15 y 16 (`SESSIONS_AHEAD_DAYS`) se reemplazan por:
 
 ```ts
@@ -2001,7 +2085,8 @@ export async function generateSessions(db: DbOrTx, now: Date, opts: { desde?: st
 export async function generateSessionsIfDue(db: Db, now: Date): Promise<number> {
   // En una transacción con el candado del horario (el mismo que toma `guardarHorario`, tarea 12, antes que nada): así el
   // reloj nunca crea fechas nuevas con una versión que un guardado está a punto de borrar, ni lee `clases_hasta` a medias.
-  return db.transaction(async (tx) => {
+  // Con `inBookingTx` (revisión del plan, P1-M3): si choca con otra transacción, se repite en vez de perder la vuelta.
+  return inBookingTx(db, async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:horario'))`);
     const today = studioDate(now);
     const until = addDays(today, horizonteDias(await getBookingRules(tx)));
@@ -2011,6 +2096,48 @@ export async function generateSessionsIfDue(db: Db, now: Date): Promise<number> 
     const made = await generateSessions(tx, now, { desde: siguiente > today ? siguiente : today, hasta: until });
     await writeState(tx, 'reservas.clases_hasta', until);
     return made;
+  });
+}
+```
+
+- En `runBookingTick`, después del paso `['clases', () => generateSessionsIfDue(db, now)],`:
+
+```ts
+    ['extras', () => avisarExtras(db, now)],
+```
+
+En `src/lib/equipo/avisos-coach.ts` (del plan del Inicio, tarea 2):
+- El renglón 1 queda `import { and, asc, eq, isNull, lte } from 'drizzle-orm';`, el 2 `import type { Db, DbOrTx } from '@/db';` y el 3 `import { classSession, teamMember, user } from '@/db/schema';`.
+- Se suma, antes del de `@/lib/booking/time`, `import { inBookingTx } from '@/lib/booking/core';` (`core.ts` no importa nada de los avisos: no hay ciclo).
+- Al final del archivo:
+
+```ts
+/** Cuántos minutos espera el aviso de una clase extra (plan de la 2b, decisión 16): si se deshace antes, a su coach no le llega nada. */
+export const ESPERA_AVISO_EXTRA_MIN = 5;
+
+/**
+ * Paso del reloj, cada minuto (plan de la 2b, decisión 16): a la coach de cada clase extra abierta hace
+ * `ESPERA_AVISO_EXTRA_MIN` minutos o más (`created_at`), en pie y aún sin aviso (`aviso_coach_at` nulo), le llega «Te toca
+ * una clase nueva…» como quedó (su hora y su coach de ahora), y la clase queda marcada con `aviso_coach_at`. Si ya empezó,
+ * solo se marca. Si su coach no tiene cuenta, también se marca: no se vuelve a intentar. Las clases se bloquean por id
+ * (`for no key update` con `order by id`, como `lockClasses`) y no se toma ningún candado de aviso: lo que a la vez la
+ * deshace, la cancela o la mueve espera y la encuentra ya marcada (y avisa como a cualquier clase), o va antes y aquí ya no
+ * sale (Postgres vuelve a revisar el `where` con la fila nueva) o sale ya como quedó. Devuelve cuántas marcó.
+ */
+export async function avisarExtras(db: Db, now: Date): Promise<number> {
+  const abiertaAntesDe = new Date(now.getTime() - ESPERA_AVISO_EXTRA_MIN * 60_000);
+  return inBookingTx(db, async (tx) => {
+    const extras = await tx
+      .select()
+      .from(classSession)
+      .where(and(eq(classSession.extra, true), eq(classSession.status, 'programada'), isNull(classSession.avisoCoachAt), lte(classSession.createdAt, abiertaAntesDe)))
+      .orderBy(asc(classSession.id))
+      .for('no key update');
+    for (const cls of extras) {
+      if (now.getTime() < cls.startsAt.getTime()) await avisarCoach(tx, { tipo: 'abierta', cls }, null);
+      await tx.update(classSession).set({ avisoCoachAt: now }).where(eq(classSession.id, cls.id));
+    }
+    return extras.length;
   });
 }
 ```
@@ -2091,22 +2218,32 @@ En `scripts/e2e-prepare.ts`, el renglón 78 queda:
     // El 2c: el horario real con sus clases (de hoy a hoy + abreDias + 7, el horizonte del reloj), un paquete para Sofía y las alumnas de las pruebas de reservar.
 ```
 
-En `src/lib/booking/class-cancel.ts`, renglón 134, `(el reloj las crea 14 días antes).` queda `(el reloj las crea hasta hoy + abreDias + 7).`.
+En `src/lib/booking/class-cancel.ts`, en el comentario de `closeDay` (renglón 137), `(el reloj las crea 14 días antes).` queda `(el reloj las crea hasta hoy + abreDias + 7).`.
 
-En `tests/booking-clock.test.ts`, el título del renglón 61 queda `'crea las de hoy a hoy + abreDias + 7 (14 días con la regla de arranque), sin las horas que ya pasaron ni las apagadas'`. En `tests/booking-seed.test.ts`, el del renglón 81 queda `'con el horario cargado, el reloj crea las clases de hoy a hoy + abreDias + 7 (14 días)'`.
+En `tests/booking-clock.test.ts`, el título del renglón 61 queda `'crea las de hoy a hoy + abreDias + 7 (14 días con la regla de arranque), sin las horas que ya pasaron ni las apagadas'`. En «con todo a la vez…», los dos `toEqual` del resultado de `runBookingTick` suman la llave nueva después de `clases` (no hay clases extra):
+
+```ts
+    expect(first).toEqual({ clases: 2, extras: 0, ofertas: 1, lugares: 0, filas: 1, terminadas: 1, recordatorios: 1, vencimientos: 1, pausas: 0 });
+```
+
+```ts
+    expect(second).toEqual({ clases: 0, extras: 0, ofertas: 0, lugares: 0, filas: 0, terminadas: 0, recordatorios: 0, vencimientos: 0, pausas: 0 });
+```
+
+En `tests/booking-seed.test.ts`, el del renglón 81 queda `'con el horario cargado, el reloj crea las clases de hoy a hoy + abreDias + 7 (14 días)'`.
 
 - [ ] **Paso 7: Correr las pruebas**
 
-Run: `P test tests/booking-horario-version.test.ts tests/booking-clock.test.ts tests/booking-seed.test.ts tests/alumna-estudio.test.ts tests/dias-abiertos.test.ts tests/alumna-horario.test.ts`
-Expected: PASS. En `booking-clock`, «el reloj solo la corre cuando falta un día por crear» sigue dando 4, 0, 0 y 2. El lunes 30 ya no repasa del 30 al 8, solo crea del 9 al 14, y el sábado 12 y el lunes 14 son las dos. «con todo a la vez…» sigue dando `clases: 2`.
+Run: `P test tests/booking-horario-version.test.ts tests/booking-clock.test.ts tests/booking-seed.test.ts tests/alumna-estudio.test.ts tests/dias-abiertos.test.ts tests/alumna-horario.test.ts tests/equipo-avisos-coach.test.ts`
+Expected: PASS. En `booking-clock`, «el reloj solo la corre cuando falta un día por crear» sigue dando 4, 0, 0 y 2. El lunes 30 ya no repasa del 30 al 8, solo crea del 9 al 14, y el sábado 12 y el lunes 14 son las dos. «con todo a la vez…» sigue dando `clases: 2`, ahora con `extras: 0`.
 
 - [ ] **Paso 8: La batería, tsc, lint y commit**
 
 ```bash
 P test
 P exec tsc --noEmit; P lint
-git add src/lib/booking/horario-version.ts src/lib/booking/clock.ts src/lib/booking/class-cancel.ts src/lib/alumna/estudio.ts "src/app/alumna/(app)/vitrina-horario.tsx" scripts/reservas-cargar.ts scripts/e2e-prepare.ts tests/booking-horario-version.test.ts tests/booking-clock.test.ts tests/booking-seed.test.ts tests/alumna-estudio.test.ts
-git commit -m "Panel: el reloj crea cada fecha con su versión del horario, hasta hoy + abreDias + 7 y solo fechas nuevas"
+git add src/lib/booking/horario-version.ts src/lib/booking/clock.ts src/lib/booking/class-cancel.ts src/lib/equipo/avisos-coach.ts src/lib/alumna/estudio.ts "src/app/alumna/(app)/vitrina-horario.tsx" scripts/reservas-cargar.ts scripts/e2e-prepare.ts tests/booking-horario-version.test.ts tests/booking-clock.test.ts tests/booking-seed.test.ts tests/alumna-estudio.test.ts tests/equipo-avisos-coach.test.ts
+git commit -m "Panel: el reloj crea cada fecha con su versión del horario, hasta hoy + abreDias + 7 y solo fechas nuevas, y a los 5 minutos le avisa a la coach de una clase extra"
 ```
 
 ---
@@ -2115,18 +2252,25 @@ git commit -m "Panel: el reloj crea cada fecha con su versión del horario, hast
 
 ### Tarea 5: Quién canceló, cómo se cerró y volver a abrir
 
-Cada cancelación guarda en la clase quién la hizo (`cancelled_by`, nulo si fue el sistema) y cómo (`cancel_origen`): «Cancelar una clase» guarda `clase`; «Cerrar este día» guarda la parte que se cerró (`dia`, `manana` o `tarde`; decisión 9). Con `manana` o `tarde`, `closeDay` cancela solo las clases de esa parte (corte de las 14:00, `turnoDe`), como la hoja del dibujo («Todo el día», «La mañana», «La tarde»). Mover una clase o cambiarle la coach desde Clases la marca `ajustada_at` (decisión 4: lo hecho a mano gana sobre un horario nuevo); para que el horario (tarea 12) haga lo mismo sin marcarla, el cuerpo de las dos sale a `moveClassInTx` y `changeCoachInTx` con `opts.manual`. «Volver a abrir» (decisión 8, lectura 5) deja en pie, vacías y sin avisos, las clases cerradas por un cierre que aún no empiezan, del día y la parte pedidos.
+Cada cancelación guarda en la clase quién la hizo (`cancelled_by`, nulo si fue el sistema) y cómo (`cancel_origen`): «Cancelar una clase» guarda `clase`; «Cerrar este día» guarda la parte que se cerró (`dia`, `manana` o `tarde`; decisión 9). Con `manana` o `tarde`, `closeDay` cancela solo las clases de esa parte (corte de las 14:00, `turnoDe`), como la hoja del dibujo («Todo el día», «La mañana», «La tarde»). Mover una clase o cambiarle la coach desde Clases la marca `ajustada_at` (decisión 4: lo hecho a mano gana sobre un horario nuevo); para que el horario (tarea 12) haga lo mismo sin marcarla, el cuerpo de las dos sale a `moveClassInTx` y `changeCoachInTx` con `opts.manual`. «Volver a abrir» (decisión 8, lectura 5) deja en pie y vacías las clases cerradas por un cierre que aún no empiezan, del día y la parte pedidos: sin avisos a las alumnas (decisión 15) y, a la coach de cada una, «Se volvió a abrir tu clase…» al momento (decisión 16).
+
+**Los avisos a la coach** (decisión 16; revisión del plan, P1-B1): esta rama ya trae la tarea 2 del plan del Inicio (unida a `reservas-2` en `7bb02ec` con el OK del usuario y traída aquí en `35c1207`): `avisarCoach(tx, cambio, quien)` en `src/lib/equipo/avisos-coach.ts`, llamada dentro de `cancelClassInTx`, de `moverEnTx` (aviso `movida`) y de `changeClassCoach` (aviso `coach`), con sus pruebas en `tests/equipo-avisos-coach.test.ts`. Esta tarea reescribe `class-move.ts` completo: los dos avisos pasan tal cual a `moveClassInTx` y `changeCoachInTx` (así también avisa el horario de siempre, tarea 12), `class-cancel.ts` conserva el suyo y `reabrir` suma `reabierta`.
 
 Usa de la tarea 2 las columnas `classSession.cancelledBy`, `classSession.cancelOrigen` y `classSession.ajustadaAt`, y `turnoDe` de `src/lib/booking/turno.ts`. Si la tarea 2 les dio otro nombre en TypeScript, se usa el suyo.
 
 **Files:**
-- Modify: `src/lib/booking/class-move.ts` (completo, Paso 3: `candadoDelDia`, `seEncima`, `moveClassInTx`, `changeCoachInTx`; exporta `HORA`, `YA_HAY_OTRA` y `UNA_POR_HORA`, que usa la tarea 6)
-- Modify: `src/lib/booking/class-cancel.ts` (`CancelOrigen`, `ParteDelDia`, `PARTES`, `enLaParte`; `cancelClassInTx` con `origen` en :50; `cancelClass` en :39; `closeDay` con `parte` en :129-181)
-- Create: `src/lib/booking/reabrir.ts`
+- Modify: `src/lib/booking/class-move.ts` (completo, Paso 3: `candadoDelDia`, `seEncima`, `moveClassInTx`, `changeCoachInTx`, con los avisos a la coach; exporta `HORA`, `YA_HAY_OTRA` y `UNA_POR_HORA`, que usa la tarea 6)
+- Modify: `src/lib/booking/class-cancel.ts` (`CancelOrigen`, `ParteDelDia`, `PARTES`, `enLaParte`; `cancelClassInTx` con `origen` en :51; `cancelClass` en :40; `closeDay` con `parte` en :132-184)
+- Create: `src/lib/booking/reabrir.ts` (con el aviso `reabierta`)
 - Modify: `src/lib/equipo/clases.ts` (`cerrarDia` con `parte` en :86-97; `reabrirDia` nuevo)
-- Test: `tests/equipo-cerrar-reabrir.test.ts` (nuevo)
+- Test: `tests/equipo-cerrar-reabrir.test.ts` (nuevo); `tests/equipo-avisos-coach.test.ts` (sin cambios: la red de los avisos)
 
 Nada más llama a `cancelClassInTx` (`grep -rn "cancelClassInTx" src scripts tests` solo da `class-cancel.ts`): el `origen` obligatorio no rompe otras llamadas. `moveClass`, `changeClassCoach`, `closeDay` y `cerrarDia` no cambian por fuera (el `parte` es opcional), así que `src/app/panel/clases/actions.ts` sigue igual hasta la tarea 15.
+
+- [ ] **Paso 0: Comprobar que la rama trae los avisos a la coach**
+
+Run: `git -C C:\Users\OMARCHI\Documents\Developer\luma\.worktrees\r-panel-ajustes merge-base --is-ancestor 905b7e7 HEAD; echo $?`
+Expected: `0` (la tarea 2 del Inicio, `dd29601` y `905b7e7`, traída en `35c1207`). Si da `1`, no se sigue y se le avisa al usuario: sin esa tarea no existe `src/lib/equipo/avisos-coach.ts` y los pasos 3 a 5 no compilan.
 
 - [ ] **Paso 1: Escribir la prueba que falla**
 
@@ -2135,7 +2279,7 @@ Nada más llama a `cancelClassInTx` (`grep -rn "cancelClassInTx" src scripts tes
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, booking, classSession, studentNotification, teamMember } from '@/db/schema';
+import { auditLog, booking, classSession, notification, studentNotification, teamMember } from '@/db/schema';
 import { cancelClass, cancelClassInTx, closeDay } from '@/lib/booking/class-cancel';
 import { candadoDelDia, changeCoachInTx, moveClass, moveClassInTx } from '@/lib/booking/class-move';
 import { balanceOf, inBookingTx, lockClass } from '@/lib/booking/core';
@@ -2193,6 +2337,9 @@ const clase = async (id: string) => (await db.select().from(classSession).where(
 const bitacora = async (action: string) => (await db.select().from(auditLog)).filter((a) => a.action === action);
 const otraCoach = async () =>
   (await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id }))[0].id;
+/** Los avisos de la campana del panel de esa cuenta (los de la coach, `avisarCoach`). */
+const campana = async (userId: string) =>
+  db.select({ message: notification.message, href: notification.href }).from(notification).where(eq(notification.userId, userId));
 
 describe('quién canceló y cómo se cerró', () => {
   it('cancelar sola guarda «clase» y quién; si fue el sistema, a nadie', async () => {
@@ -2327,9 +2474,29 @@ describe('volver a abrir el día, la mañana o la tarde', () => {
   it('si no se puede escribir la bitácora, no se abre nada', async () => {
     const gerencia = await makeEquipo(db, 'duena');
     await cerrarDia(db, gerencia, { date: DIA }, NOW);
-    await db.execute(sql`alter table audit_log add constraint sin_bitacora check (false)`);
+    // `cerrarDia` ya escribió su renglón `dia.cerrar`: sin `not valid`, Postgres revisaría ese renglón y el `alter` mismo
+    // fallaría (revisión del plan, P1-I1; como en `tests/equipo-reservas.test.ts`).
+    await db.execute(sql`alter table audit_log add constraint sin_bitacora check (false) not valid`);
     await expect(clases.reabrirDia(db, gerencia, { date: DIA, parte: 'dia' }, NOW)).rejects.toThrow();
     expect((await clase(ocho)).status).toBe('cancelada');
+  });
+
+  it('a la coach de cada clase que vuelve le llega «Se volvió a abrir tu clase…», al momento (decisión 16)', async () => {
+    const gaby = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const gerencia = await makeEquipo(db, 'duena');
+    await cerrarDia(db, gerencia, { date: DIA, parte: 'tarde' }, NOW);
+    await reabrirDia(db, gerencia, { date: DIA, parte: 'tarde' }, NOW);
+    expect(await campana(gaby.id)).toEqual([
+      { message: 'Se canceló tu clase de las 6:00 PM del miércoles 25.', href: `/panel/clases?dia=${DIA}&clase=${seis}` },
+      { message: 'Se volvió a abrir tu clase de las 6:00 PM del miércoles 25.', href: `/panel/clases?dia=${DIA}&clase=${seis}` },
+    ]);
+  });
+
+  it('si la vuelve a abrir la misma coach (una de Gerencia que también da clases), a ella no le llega nada', async () => {
+    const ella = await makeEquipo(db, 'duena', { coachId: studio.coachId });
+    await cerrarDia(db, ella, { date: DIA }, NOW);
+    expect(await reabrirDia(db, ella, { date: DIA, parte: 'dia' }, NOW)).toEqual({ reabiertas: 3, ocupadas: 0 });
+    expect(await campana(ella.id)).toEqual([]);
   });
 
   it('sin permiso, Recepción y la coach no; y las fechas que no sirven', async () => {
@@ -2350,17 +2517,18 @@ describe('volver a abrir el día, la mañana o la tarde', () => {
 Run: `P test tests/equipo-cerrar-reabrir.test.ts`
 Expected: FAIL (`@/lib/booking/reabrir` no existe; `candadoDelDia`, `moveClassInTx` y `changeCoachInTx` no se exportan).
 
-- [ ] **Paso 3: `class-move.ts`.** Reemplazar el archivo completo. Lo de `moverEnTx` pasa a `moveClassInTx` (con la clase ya bloqueada) y el de `changeClassCoach` a `changeCoachInTx`; las dos búsquedas de choques pasan a `seEncima`, y el candado del día a `candadoDelDia`, con la misma llave de hoy (`luma:clases.mover:<fecha>`). Por fuera, `moveClass` y `changeClassCoach` hacen lo mismo que hoy, con `manual: true`.
+- [ ] **Paso 3: `class-move.ts`.** Reemplazar el archivo completo. Lo de `moverEnTx` pasa a `moveClassInTx` (con la clase ya bloqueada) y el de `changeClassCoach` a `changeCoachInTx`; las dos búsquedas de choques pasan a `seEncima`, y el candado del día a `candadoDelDia`, con la misma llave de hoy (`luma:clases.mover:<fecha>`). Por fuera, `moveClass` y `changeClassCoach` hacen lo mismo que hoy, con `manual: true`. Los avisos a la coach de la tarea 2 del Inicio (el import de `avisarCoach`, `actorId` en el de `./core`, el aviso `movida` y el aviso `coach`) pasan tal cual a `moveClassInTx` y `changeCoachInTx`, después de guardar la hora o la coach nueva: así también avisa el horario de siempre (`manual: false`, tarea 12), como pide la spec del panel, parte 2, sección 7. Antes de reemplazarlo, `git diff dd29601~1 905b7e7 -- src/lib/booking/class-move.ts` enseña qué trajo esa tarea: nada de eso puede faltar abajo.
 
 ```ts
 // src/lib/booking/class-move.ts
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, teamMember, waitlistEntry } from '@/db/schema';
+import { avisarCoach } from '@/lib/equipo/avisos-coach';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { coachShortName } from './coach-name';
-import { SIN_MARCA, assertStudio, classLabel, inBookingTx, lockClass, notifyStudent, pgConstraint, type ClassRow, type StudioActor } from './core';
+import { SIN_MARCA, actorId, assertStudio, classLabel, inBookingTx, lockClass, notifyStudent, pgConstraint, type ClassRow, type StudioActor } from './core';
 import { notices } from './notices';
 import { expireDueOffers } from './offers';
 import { getBookingRules } from './rules';
@@ -2516,15 +2684,18 @@ export async function moveClassInTx(
   for (const w of fila) await notifyStudent(tx, w.studentId, notices.esperaMovida(w.id, cls.id, label, now), { horaReal: true });
   // Si se movió más tarde y la reserva vuelve a estar abierta, los lugares libres los ofrece la vuelta del reloj
   // (`ofrecerLugaresLibres`), como siempre.
+  // A la coach, en la campana (spec del panel, parte 2, sección 7): «de antes» es la hora que tenía hasta ahora. También
+  // cuando la mueve el horario de siempre (`manual: false`).
+  await avisarCoach(tx, { tipo: 'movida', cls: { ...cls, startsAt: to }, antes: cls.startsAt }, actorId(actor));
   return { notified: rows.length + fila.length, cls: movida };
 }
 
 /**
  * Cambiar la coach de una sola clase (panel, tarea 11). Avisa a quien tiene lugar («Cambió tu coach»); el horario semanal
  * no cambia. Se puede hasta que termina (decisión del usuario, 2026-12-06; casos de Fable del panel, 5): la suplente que
- * llega con la clase empezada la gana y ve lo de salud y pasa lista; ya empezada no se avisa (las alumnas ya están ahí). El
- * acceso de la coach (ver la clase, lo de salud, pasar lista) sale de `clases.coach_id` (`acceso`), así que la de antes lo
- * pierde y la nueva lo gana con el mismo cambio. La lista ya marcada se queda: la clase es a la misma hora y la nueva
+ * llega con la clase empezada la gana y ve lo de salud y pasa lista; ya empezada, a las alumnas no se les avisa (ya están
+ * ahí); a la coach, sí. El acceso de la coach (ver la clase, lo de salud, pasar lista) sale de `clases.coach_id` (`acceso`),
+ * así que la de antes lo pierde y la nueva lo gana con el mismo cambio. La lista ya marcada se queda: la clase es a la misma hora y la nueva
  * coach puede corregirla mientras siga abierta.
  * `alGuardar` corre al final, en la misma transacción, con la clase bloqueada tal como estaba antes del cambio (su coach
  * «de antes»): ahí el panel escribe la bitácora. Si falla, no cambia nada. Desde Clases es un ajuste a mano
@@ -2582,7 +2753,7 @@ export async function changeCoachInTx(
     .set({ coachId: coach.id, ...(opts.manual ? { ajustadaAt: now } : {}) })
     .where(eq(classSession.id, cls.id))
     .returning();
-  // Ya empezada, no se avisa: las alumnas ya están en el salón con la suplente.
+  // Ya empezada, a las alumnas no se les avisa: ya están en el salón con la suplente.
   let notified = 0;
   if (!empezo) {
     const label = await classLabel(tx, { ...cls, coachId: coach.id });
@@ -2593,14 +2764,16 @@ export async function changeCoachInTx(
     for (const b of rows) await notifyStudent(tx, b.studentId, notices.coachCambiada(b.id, label, now));
     notified = rows.length;
   }
+  // A la de antes y a la nueva, en la campana (spec del panel, parte 2, sección 7). A la coach sí, también ya empezada:
+  // la suplente tiene que saber que la clase es suya. También cuando la cambia el horario de siempre (`manual: false`).
+  await avisarCoach(tx, { tipo: 'coach', cls: { ...cls, coachId: coach.id }, coachAntes: cls.coachId, nombreNueva: coachShortName(coach.name) }, actorId(actor));
   return { notified, cls: cambiada };
 }
 ```
 
-- [ ] **Paso 4: `class-cancel.ts`.** En los imports, sumar `actorId` al de `./core` y la línea de `turnoDe`:
+- [ ] **Paso 4: `class-cancel.ts`.** El import de `./core` ya trae `actorId` (lo sumó la tarea 2 del Inicio, con el de `avisarCoach`): no se toca, porque repetirlo hace fallar a `tsc`. En los imports solo se suma, después del de `./time`:
 
 ```ts
-import { SIN_MARCA, actorId, addMovement, assertStudio, classLabel, inBookingTx, lockClass, lockClasses, lockStudentRow, notifyStudent, packageOf, type ClassRow, type StudioActor } from './core';
 import { turnoDe } from './turno';
 ```
 
@@ -2621,13 +2794,13 @@ export const enLaParte = (parte: ParteDelDia, startsAt: Date) => parte === 'dia'
 export const PARTE_NO_VALE = 'Revisa qué parte del día.';
 ```
 
-En `cancelClass` (:39), la llamada pasa a:
+En `cancelClass`, la llamada `const r = await cancelClassInTx(tx, actor, cls, input.reason, now);` pasa a:
 
 ```ts
     const r = await cancelClassInTx(tx, actor, cls, input.reason, now, 'clase');
 ```
 
-En `cancelClassInTx` (:45-54), el comentario, la firma y el primer `update` pasan a:
+En `cancelClassInTx`, el comentario, la firma y el primer `update` (del comentario que empieza «El cuerpo de `cancelClass` (regla 10)» hasta el primer `.where(eq(classSession.id, cls.id));`) pasan a:
 
 ```ts
 /**
@@ -2651,7 +2824,7 @@ export async function cancelClassInTx(
     .where(eq(classSession.id, cls.id));
 ```
 
-(el resto del cuerpo, igual). Reemplazar desde `const CLASE_YA_EMPEZO` (:129) hasta el final del archivo por:
+(el resto del cuerpo, igual; el aviso a la coach del final, `await avisarCoach(tx, { tipo: 'cancelada', cls }, actorId(actor));`, se queda donde está). Reemplazar desde el renglón `const CLASE_YA_EMPEZO = 'Alguna de esas clases ya empezó o ya no está. Vuelve a abrir el día.';` hasta el final del archivo por:
 
 ```ts
 const CLASE_YA_EMPEZO = 'Alguna de esas clases ya empezó o ya no está. Vuelve a abrir el día.';
@@ -2727,19 +2900,22 @@ export async function closeDay(
 import { eq } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { classSession } from '@/db/schema';
+import { avisarCoach } from '@/lib/equipo/avisos-coach';
 import { UserFacingError } from '@/lib/errors';
 import { PARTES, PARTE_NO_VALE, enLaParte, type CancelOrigen, type ParteDelDia } from './class-cancel';
 import { candadoDelDia, seEncima } from './class-move';
-import { assertStudio, inBookingTx, lockClasses, type ClassRow, type StudioActor } from './core';
+import { actorId, assertStudio, inBookingTx, lockClasses, type ClassRow, type StudioActor } from './core';
 import { isRealDate, studioDate } from './time';
 
 /*
  * Volver a abrir un día, su mañana o su tarde (spec del panel, sección 11 y lectura 5; plan de la 2b, decisión 8). Solo lo
  * que se cerró con «Cerrar este día» (`cancel_origen` `dia`, `manana` o `tarde`) y aún no empieza: una clase cancelada
  * sola, o por un horario nuevo, no se reabre (se abre otra en su hueco). Quedan en pie y vacías: sus reservas siguen
- * canceladas (a cada alumna ya se le regresó la clase y se le avisó), su lista de espera sigue cerrada y no se avisa a
- * nadie. Si a esa hora ya hay otra clase en pie (una extra en su hueco), esa no se abre y se cuenta aparte.
- * Candados: el del día (como mover y abrir una clase), luego las clases por id.
+ * canceladas (a cada alumna ya se le regresó la clase y se le avisó), su lista de espera sigue cerrada y a las alumnas no
+ * se les avisa (decisión 15). A la coach de cada clase que vuelve, sí, al momento y en la campana (decisión 16; spec del
+ * panel, parte 2, sección 7), salvo que sea ella quien la vuelve a abrir. Si a esa hora ya hay otra clase en pie (una
+ * extra en su hueco), esa no se abre y se cuenta aparte.
+ * Candados: el del día (como mover y abrir una clase), luego las clases por id. El aviso no toma candados.
  */
 
 const MIN = 60_000;
@@ -2792,6 +2968,8 @@ export async function reabrir(
         .update(classSession)
         .set({ status: 'programada', cancelledAt: null, cancelReason: null, cancelledBy: null, cancelOrigen: null })
         .where(eq(classSession.id, c.id));
+      // A su coach, «Se volvió a abrir tu clase…» (a quien la vuelve a abrir, no).
+      await avisarCoach(tx, { tipo: 'reabierta', cls: c }, actorId(actor));
       reabiertas++;
     }
     const r = { reabiertas, ocupadas };
@@ -2840,7 +3018,8 @@ export async function cerrarDia(db: Db, e: Equipo, input: { date: string; classI
 
 /**
  * «Volver a abrir» el día, la mañana o la tarde (spec del panel, lectura 5; plan de la 2b, decisión 8), con «Abrir una
- * clase o un día antes». Solo lo cerrado con «Cerrar este día» que aún no empieza; quedan vacías y sin avisos. La bitácora
+ * clase o un día antes». Solo lo cerrado con «Cerrar este día» que aún no empieza; quedan vacías, sin avisos a las alumnas
+ * (a la coach de cada una, sí: `reabrir`). La bitácora
  * dice cuántas se abrieron y cuántas no (a esa hora ya hay otra clase), en la misma transacción; si no se abrió ninguna,
  * no hay nada que anotar.
  */
@@ -2862,8 +3041,8 @@ export async function reabrirDia(db: Db, e: Equipo, input: { date: string; parte
 
 - [ ] **Paso 7: Correr las pruebas**
 
-Run: `P test tests/equipo-cerrar-reabrir.test.ts tests/booking-class-cancel tests/booking-class-move tests/equipo-clases tests/equipo-acciones tests/equipo-entrega tests/equipo-dia tests/avisos-vigencia tests/casos-fable`
-Expected: PASS. Las de antes no cambian: sin `parte`, cerrar es todo el día con los mismos textos («Cerró el día 25 nov (2 clases)», «Ese día ya no tiene clases por cancelar.»), y mover y cambiar la coach dicen lo mismo.
+Run: `P test tests/equipo-cerrar-reabrir.test.ts tests/equipo-avisos-coach.test.ts tests/booking-class-cancel tests/booking-class-move tests/equipo-clases tests/equipo-acciones tests/equipo-entrega tests/equipo-dia tests/avisos-vigencia tests/casos-fable`
+Expected: PASS. Las de antes no cambian: sin `parte`, cerrar es todo el día con los mismos textos («Cerró el día 25 nov (2 clases)», «Ese día ya no tiene clases por cancelar.»), y mover y cambiar la coach dicen lo mismo. `equipo-avisos-coach` (plan del Inicio, tarea 2) es la red de los avisos a la coach: si el paso 3 perdió el de mover o el de cambiar la coach, falla aquí y no hasta la batería de la tarea 17.
 
 Run: `P test:pg tests/pg/panel.pg.test.ts tests/pg/booking.pg.test.ts`
 Expected: PASS (mover, cambiar la coach, cancelar y cerrar a la vez siguen igual: el candado del día es el mismo y los choques se buscan igual).
@@ -2880,16 +3059,23 @@ git commit -m "Panel: cada clase cancelada guarda quién y cómo (sola, el día,
 
 ### Tarea 6: Abrir una clase en un hueco y deshacerla
 
-Gerencia abre una clase fuera del horario de siempre (decisión 7; el botón de cada hueco y la hoja «Abrir una clase» del dibujo del bloque 1). Un hueco es una hora del horario de atención del estudio (Estudio, ajuste `horario`) en la que no hay clase (lectura 3). La clase nueva se marca `extra`. Así el horario de siempre no la toca (decisión 4) y su «Deshacer» la puede borrar. Si las alumnas ya ven ese día, se reserva desde ese momento. Si no, cuando el día se abra (tarea 7 o el paso de los días). Solo se abre hasta el último día con clases armadas (hoy + `horizonteDias`, tarea 4): más allá, el reloj aún no crea las clases de siempre y podría chocar con ellas. No se avisa a nadie (decisión 15).
+Gerencia abre una clase fuera del horario de siempre (decisión 7; el botón de cada hueco y la hoja «Abrir una clase» del dibujo del bloque 1). Un hueco es una hora del horario de atención del estudio (Estudio, ajuste `horario`) en la que no hay clase (lectura 3). La clase nueva se marca `extra`. Así el horario de siempre no la toca (decisión 4) y su «Deshacer» la puede borrar. Si las alumnas ya ven ese día, se reserva desde ese momento. Si no, cuando el día se abra (tarea 7 o el paso de los días). Solo se abre hasta el último día con clases armadas: `armadoHasta` lee, dentro de la transacción, lo que el reloj ya creó (`reservas.clases_hasta`; revisión del plan, P1-I2). No sirve la cuenta de hoy + `horizonteDias`: al empezar el día o al subir `abreDias` se adelanta al reloj, y una extra a las 8:30 quedaría encimada con la de las 9:00 que el reloj crea un minuto después (`onConflictDoNothing` solo frena dos a la misma hora); al bajar `abreDias` se queda corta. El reloj escribe las clases y `clases_hasta` en la misma transacción: hasta esa fecha, las clases de siempre ya están y `seEncima` las ve. Sin nada creado (`null`), no se abre nada.
 
-`huecosDelDia` es pura. La tarea 8 la usa para pintar los huecos de la semana y esta tarea, para revisar la hora. Usa `candadoDelDia`, `seEncima`, `HORA`, `YA_HAY_OTRA` y `UNA_POR_HORA` de la tarea 5, `horizonteDias` de la tarea 4 y la columna `classSession.extra` de la tarea 2.
+**Avisos** (decisiones 15 y 16, con lo que decidió el usuario el 2026-12-07 a la revisión del plan): a las alumnas no se les avisa. A la coach, **no al momento**: el reloj le manda «Te toca una clase nueva…» a los 5 minutos de abierta (`avisarExtras`, tarea 4), ya con cómo quedó. Así, si Gerencia se equivoca y la deshace enseguida, a la coach no le llega nada. Para eso:
+- `abrirClase` no llama a `avisarCoach`. Guarda `created_at = now` (de eso cuentan los 5 minutos) y `aviso_coach_at` nulo (pendiente), o `now` si quien abre es la cuenta de esa misma coach (`cuentaDeCoach`): ella ya lo sabe y nunca le llega «Te toca una clase nueva».
+- `deshacerClaseExtra`: si la coach ya recibió el aviso (`aviso_coach_at` no nulo), antes de borrarla le llega «Se quitó la clase extra del viernes 27 a las 8:00 PM.», con liga al día (la clase ya no existe). Si aún no, nada.
+- En `avisarCoach`: mientras el aviso de una extra no sale (`extra` y `aviso_coach_at` nulo), cancelarla, moverla, cambiarle la coach o volver a abrirla no le avisa a nadie: a los 5 minutos el reloj anuncia cómo quedó (si sigue en pie) a la coach que tenga entonces.
+
+`huecosDelDia` es pura. La tarea 8 la usa para pintar los huecos de la semana y esta tarea, para revisar la hora. Usa `candadoDelDia`, `seEncima`, `HORA`, `YA_HAY_OTRA` y `UNA_POR_HORA` de la tarea 5, las columnas `classSession.extra` y `classSession.avisoCoachAt` de la tarea 2, `avisarExtras` de la tarea 4 (en las pruebas) y `avisarCoach` de `src/lib/equipo/avisos-coach.ts` (plan del Inicio, tarea 2, ya en esta rama).
 
 **Files:**
 - Create: `src/lib/booking/huecos.ts`
 - Create: `src/lib/booking/clase-extra.ts`
 - Create: `src/lib/equipo/abrir.ts`
+- Modify: `src/lib/equipo/avisos-coach.ts` (`cuentaDeCoach` exportada; tipo `quitada`; nada mientras el aviso de una extra no sale)
 - Test: `tests/booking-huecos.test.ts` (nuevo, función pura)
 - Test: `tests/equipo-abrir-clase.test.ts` (nuevo)
+- Test: `tests/equipo-avisos-coach.test.ts` (la frase de `quitada`)
 
 - [ ] **Paso 1: Escribir las pruebas que fallan**
 
@@ -2944,15 +3130,17 @@ describe('cabeEnAtencion', () => {
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, classSession, setting, teamMember, waitlistEntry } from '@/db/schema';
+import { auditLog, classSession, notification, setting, teamMember, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { abrirClase } from '@/lib/booking/clase-extra';
 import { grantPackage } from '@/lib/booking/packages';
 import * as abrir from '@/lib/equipo/abrir';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
-import { cancelarClase } from '@/lib/equipo/clases';
+import { avisarExtras } from '@/lib/equipo/avisos-coach';
+import { cambiarCoach, cancelarClase, moverClase } from '@/lib/equipo/clases';
 import { rowsFromWeek, type Semana, type Turno as TurnoAtencion } from '@/lib/settings/hours';
+import { writeState } from '@/lib/system-state';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -2983,11 +3171,12 @@ afterEach(() => {
 });
 afterAll(() => expect(revisados).toBeGreaterThan(3)); // la red sí atrapó mensajes
 
-const NOW = at('2026-11-25', '10:00'); // miércoles: las alumnas ven hasta el 2 dic; las clases se arman hasta el 9 dic
+const NOW = at('2026-11-25', '10:00'); // miércoles: las alumnas ven hasta el 2 dic; el reloj ya creó las clases hasta el 9 dic
 const VIERNES = '2026-11-27';
 /** El horario de atención (Estudio): de lunes a sábado de 6 a 11 y de 5 a 10; el domingo, cerrado. */
 const TURNOS: TurnoAtencion[] = [['06:00', '11:00'], ['17:00', '22:00']];
 const ATENCION: Semana = [TURNOS, TURNOS, TURNOS, TURNOS, TURNOS, TURNOS, []];
+const minutosDespues = (m: number) => new Date(NOW.getTime() + m * 60_000);
 
 let db: Db;
 let studio: Studio;
@@ -2996,6 +3185,8 @@ beforeEach(async () => {
   db = await createTestDb();
   studio = await makeStudio(db);
   await db.insert(setting).values({ key: 'horario', value: { renglones: rowsFromWeek(ATENCION) } });
+  // Lo que el reloj ya creó (hoy + `horizonteDias`): se abre hasta aquí (`armadoHasta`).
+  await writeState(db, 'reservas.clases_hasta', '2026-12-09');
   gerencia = await makeEquipo(db, 'duena');
 });
 
@@ -3021,6 +3212,9 @@ describe('abrir una clase', () => {
       extra: true,
       slotId: null,
       ajustadaAt: null,
+      // El aviso a la coach queda pendiente: lo manda el reloj a los 5 minutos de `createdAt` (decisión 16).
+      createdAt: NOW,
+      avisoCoachAt: null,
     });
     const s = await conPaquete();
     await expect(book(db, alumna(s), { studentId: s, classId }, NOW)).resolves.toMatchObject({ bookingId: expect.any(String) });
@@ -3066,6 +3260,22 @@ describe('abrir una clase', () => {
     expect((await db.select().from(classSession)).length).toBe(1);
   });
 
+  it('el último día armado es lo que el reloj ya creó, no hoy + horizonteDias (revisión del plan, P1-I2)', async () => {
+    const pide = (date: string) => abrirClaseEquipo(db, gerencia, { date, time: '08:30', coachId: studio.coachId }, NOW);
+    // El reloj solo llegó al 5 dic: el 7 aún no tiene la clase de siempre de las 9:00, y una extra a las 8:30 se le
+    // encimaría cuando el reloj la creara. No se abre, aunque hoy + `horizonteDias` llegue al 9.
+    await writeState(db, 'reservas.clases_hasta', '2026-12-05');
+    await expect(pide('2026-12-07')).rejects.toThrow('Ese día aún no tiene clases: se arman hasta el 5 dic.');
+    await expect(pide('2026-12-05')).resolves.toMatchObject({ classId: expect.any(String) });
+    // Se bajó `abreDias` y el reloj ya había creado hasta el 11: ahí sí se abre (la cuenta diría hasta el 9).
+    await writeState(db, 'reservas.clases_hasta', '2026-12-11');
+    await expect(pide('2026-12-11')).resolves.toMatchObject({ classId: expect.any(String) });
+    // Sin nada creado (el reloj nunca corrió), no se abre nada.
+    await db.execute(sql`delete from system_state where key = 'reservas.clases_hasta'`);
+    await expect(pide('2026-12-04')).rejects.toThrow('Ese día aún no tiene clases.');
+    expect((await db.select().from(classSession)).length).toBe(2);
+  });
+
   it('no se encima con otra clase en pie, la coach no da dos a la vez y tiene que ser instructora', async () => {
     await makeClass(db, studio, VIERNES, '18:00');
     const mary = await otraCoach('Mary Tere');
@@ -3084,9 +3294,82 @@ describe('abrir una clase', () => {
   });
 
   it('si no se puede escribir la bitácora, no se abre', async () => {
-    await db.execute(sql`alter table audit_log add constraint sin_bitacora check (false)`);
+    // `not valid`: la restricción no revisa los renglones que ya hubiera (como en `tests/equipo-reservas.test.ts`).
+    await db.execute(sql`alter table audit_log add constraint sin_bitacora check (false) not valid`);
     await expect(abrir.abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '20:00', coachId: studio.coachId }, NOW)).rejects.toThrow();
     expect(await db.select().from(classSession)).toEqual([]);
+  });
+});
+
+describe('el aviso a la coach (decisión 16: a los 5 minutos, por el reloj)', () => {
+  const avisosDe = async (userId: string) =>
+    db.select({ message: notification.message, href: notification.href }).from(notification).where(eq(notification.userId, userId));
+  const mensajesDe = async (userId: string) => (await avisosDe(userId)).map((n) => n.message);
+  const TE_TOCA = 'Te toca una clase nueva: el viernes 27 a las 8:00 PM.';
+
+  it('abrir no le avisa al momento; el reloj, a los 5 minutos, una sola vez', async () => {
+    const gaby = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const { classId } = await abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '20:00', coachId: studio.coachId }, NOW);
+    expect(await mensajesDe(gaby.id)).toEqual([]);
+    expect(await avisarExtras(db, minutosDespues(4))).toBe(0);
+    expect(await avisarExtras(db, minutosDespues(5))).toBe(1);
+    expect(await avisosDe(gaby.id)).toEqual([{ message: TE_TOCA, href: `/panel/clases?dia=${VIERNES}&clase=${classId}` }]);
+    expect(await avisarExtras(db, minutosDespues(6))).toBe(0);
+    expect(await mensajesDe(gaby.id)).toEqual([TE_TOCA]);
+  });
+
+  it('deshacerla antes del aviso: no le llega nada, ni después', async () => {
+    const gaby = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const { classId } = await abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '20:00', coachId: studio.coachId }, NOW);
+    await deshacerClaseExtraEquipo(db, gerencia, { classId }, minutosDespues(2));
+    expect(await avisarExtras(db, minutosDespues(5))).toBe(0);
+    expect(await mensajesDe(gaby.id)).toEqual([]);
+  });
+
+  it('deshacerla después del aviso: «Se quitó la clase extra…», con liga al día (la clase ya no existe)', async () => {
+    const gaby = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const { classId } = await abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '20:00', coachId: studio.coachId }, NOW);
+    await avisarExtras(db, minutosDespues(5));
+    await deshacerClaseExtraEquipo(db, gerencia, { classId }, minutosDespues(10));
+    expect(await avisosDe(gaby.id)).toEqual([
+      { message: TE_TOCA, href: `/panel/clases?dia=${VIERNES}&clase=${classId}` },
+      { message: 'Se quitó la clase extra del viernes 27 a las 8:00 PM.', href: `/panel/clases?dia=${VIERNES}` },
+    ]);
+  });
+
+  it('cancelarla mientras el aviso no sale: no le avisa, y el reloj ya no la anuncia', async () => {
+    const gaby = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const { classId } = await abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '20:00', coachId: studio.coachId }, NOW);
+    await cancelarClase(db, gerencia, { classId }, minutosDespues(1));
+    expect(await avisarExtras(db, minutosDespues(5))).toBe(0);
+    expect(await mensajesDe(gaby.id)).toEqual([]);
+  });
+
+  it('moverla o cambiarle la coach mientras el aviso no sale: nadie recibe nada; a los 5 minutos, la coach nueva, con la hora nueva', async () => {
+    const gaby = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const fichaDeRoss = await otraCoach('Ross');
+    const ross = await makeEquipo(db, 'coach', { coachId: fichaDeRoss });
+    const { classId } = await abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '20:00', coachId: studio.coachId }, NOW);
+    await moverClase(db, gerencia, { classId, time: '21:00' }, minutosDespues(1));
+    await cambiarCoach(db, gerencia, { classId, coachId: fichaDeRoss }, minutosDespues(2));
+    expect(await mensajesDe(gaby.id)).toEqual([]);
+    expect(await mensajesDe(ross.id)).toEqual([]);
+    expect(await avisarExtras(db, minutosDespues(5))).toBe(1);
+    expect(await mensajesDe(ross.id)).toEqual(['Te toca una clase nueva: el viernes 27 a las 9:00 PM.']);
+    expect(await mensajesDe(gaby.id)).toEqual([]);
+    // Ya avisada, mover le avisa como a cualquier clase.
+    await moverClase(db, gerencia, { classId, time: '20:00' }, minutosDespues(7));
+    expect(await mensajesDe(ross.id)).toEqual(['Te toca una clase nueva: el viernes 27 a las 9:00 PM.', 'Tu clase de las 9:00 PM del viernes 27 pasó a las 8:00 PM.']);
+  });
+
+  it('si quien abre es la cuenta de esa misma coach, el reloj no le avisa; si ella misma la deshace, tampoco', async () => {
+    // Una de Gerencia que también da clases.
+    const ella = await makeEquipo(db, 'duena', { coachId: studio.coachId });
+    const { classId } = await abrirClaseEquipo(db, ella, { date: VIERNES, time: '20:00', coachId: studio.coachId }, NOW);
+    expect((await db.select().from(classSession).where(eq(classSession.id, classId)))[0].avisoCoachAt).toEqual(NOW);
+    expect(await avisarExtras(db, minutosDespues(5))).toBe(0);
+    await deshacerClaseExtraEquipo(db, ella, { classId }, minutosDespues(10));
+    expect(await mensajesDe(ella.id)).toEqual([]);
   });
 });
 
@@ -3147,11 +3430,40 @@ describe('quién puede', () => {
 });
 ```
 
+En `tests/equipo-avisos-coach.test.ts` (plan del Inicio, tarea 2):
+- El import de `avisos-coach` (con lo que sumó la tarea 4) queda `import { ESPERA_AVISO_EXTRA_MIN, avisarCoach, avisarExtras, avisosDe, type CambioDeClase } from '@/lib/equipo/avisos-coach';`.
+- En «las frases», después del renglón de `reabierta`:
+
+```ts
+    // Decisión 16 del plan de la 2b: deshacer una clase extra ya avisada. Lleva al día: la clase ya no existe.
+    expect(avisosDe({ tipo: 'quitada', cls })).toEqual([{ para: 'actual', message: 'Se quitó la clase extra del jueves 10 a las 9:00 AM.', href: '/panel/clases?dia=2026-12-10' }]);
+```
+
+- Al final de «a quién le llega»:
+
+```ts
+  it('una clase extra cuyo «Te toca una clase nueva» aún no sale: cancelar, mover, cambiar la coach o volver a abrir no avisa (plan de la 2b, decisión 16)', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const id = await makeClass(db, studio, '2026-12-10', '09:00');
+    const cls = { id, localDate: '2026-12-10', startsAt: at('2026-12-10', '09:00'), coachId: studio.coachId, extra: true, avisoCoachAt: null };
+    const cambios: CambioDeClase[] = [
+      { tipo: 'cancelada', cls },
+      { tipo: 'movida', cls, antes: at('2026-12-10', '08:00') },
+      { tipo: 'coach', cls, coachAntes: studio.coachId, nombreNueva: 'Gaby' },
+      { tipo: 'reabierta', cls },
+    ];
+    for (const c of cambios) await avisarCoach(db, c, null);
+    expect(await avisosDeLaCoach(coach.id)).toEqual([]);
+    // Ya avisada (o abierta por ella misma), como cualquier clase.
+    await avisarCoach(db, { tipo: 'cancelada', cls: { ...cls, avisoCoachAt: NOW } }, null);
+    expect((await avisosDeLaCoach(coach.id)).map((x) => x.message)).toEqual(['Se canceló tu clase de las 9:00 AM del jueves 10.']);
+  });
+```
 
 - [ ] **Paso 2: Correrlas y ver que fallan**
 
-Run: `P test tests/booking-huecos.test.ts tests/equipo-abrir-clase.test.ts`
-Expected: FAIL (no existen `@/lib/booking/huecos`, `@/lib/booking/clase-extra` ni `@/lib/equipo/abrir`).
+Run: `P test tests/booking-huecos.test.ts tests/equipo-abrir-clase.test.ts tests/equipo-avisos-coach.test.ts`
+Expected: FAIL (no existen `@/lib/booking/huecos`, `@/lib/booking/clase-extra` ni `@/lib/equipo/abrir`; `avisosDe` no conoce `quitada` y `avisarCoach` avisa aunque el aviso de la extra no haya salido).
 
 - [ ] **Paso 3: `huecos.ts`**
 
@@ -3206,22 +3518,24 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, setting, teamMember, waitlistEntry } from '@/db/schema';
 import { loadEstudio } from '@/lib/alumna/estudio';
+import { avisarCoach, cuentaDeCoach } from '@/lib/equipo/avisos-coach';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { readWeek, type Semana, type Turno as TurnoAtencion } from '@/lib/settings/hours';
+import { readState } from '@/lib/system-state';
 import { isUuid } from '@/lib/validation';
 import { HORA, UNA_POR_HORA, YA_HAY_OTRA, candadoDelDia, seEncima } from './class-move';
-import { horizonteDias } from './clock';
 import { coachShortName } from './coach-name';
-import { assertStudio, inBookingTx, lockClass, pgConstraint, type ClassRow, type StudioActor } from './core';
+import { actorId, assertStudio, inBookingTx, lockClass, pgConstraint, type ClassRow, type StudioActor } from './core';
 import { cabeEnAtencion } from './huecos';
-import { getBookingRules, type BookingRules } from './rules';
-import { addDays, dayMonth, isRealDate, studioDate, studioInstant, timeLabel, weekdayOf } from './time';
+import { dayMonth, isRealDate, studioInstant, timeLabel, weekdayOf } from './time';
 
 /*
  * Abrir una clase fuera del horario de siempre (plan de la 2b, decisión 7; spec del panel, sección 11). Queda `extra`: el
  * horario de siempre no la toca (decisión 4) y su «Deshacer» la puede borrar mientras nadie la haya reservado ni esté en su
- * lista de espera. No se avisa a nadie (decisión 15). Candados: el del día (`candadoDelDia`, como mover y volver a abrir)
- * y, para deshacer, la clase.
+ * lista de espera. A las alumnas no se les avisa (decisión 15). A la coach, a los 5 minutos y por el reloj (decisión 16,
+ * `avisarExtras`): abrirla deja su aviso pendiente (`aviso_coach_at` nulo), salvo que la abra su misma coach; deshacerla
+ * ya avisada le dice «Se quitó la clase extra…». Candados: el del día (`candadoDelDia`, como mover y volver a abrir) y,
+ * para deshacer, la clase.
  */
 
 const MIN = 60_000;
@@ -3241,9 +3555,19 @@ export async function horarioDeAtencion(db: DbOrTx): Promise<Semana> {
   return readWeek(renglones).week;
 }
 
-/** El último día con clases armadas: el reloj las crea hasta hoy + `horizonteDias` (tarea 4). */
-export const ultimoDiaArmado = (today: string, rules: Pick<BookingRules, 'abreDias'>) => addDays(today, horizonteDias(rules));
-export const aunSinClases = (hasta: string) => `Ese día aún no tiene clases: se arman hasta el ${dayMonth(hasta)}.`;
+/**
+ * El último día con clases armadas: lo que el reloj ya creó (`reservas.clases_hasta`, tarea 4), no la cuenta de hoy +
+ * `horizonteDias`, que se le adelanta al empezar el día o al subir `abreDias` y se queda corta al bajarlo (revisión del plan,
+ * P1-I2). `null`: el reloj nunca ha creado nada. Se lee dentro de la transacción de quien abre: el reloj escribe las clases
+ * y esta fecha en la misma transacción, así que hasta aquí las clases de siempre ya están y `seEncima` las ve.
+ */
+export async function armadoHasta(db: DbOrTx): Promise<string | null> {
+  return readState<string>(db, 'reservas.clases_hasta');
+}
+
+/** «Ese día aún no tiene clases: se arman hasta el 9 dic.»; sin nada armado, sin la fecha. */
+export const aunSinClases = (hasta: string | null, que: 'Ese día' | 'Esa semana' = 'Ese día') =>
+  hasta === null ? `${que} aún no tiene clases.` : `${que} aún no tiene clases: se arman hasta el ${dayMonth(hasta)}.`;
 
 /** «6:00 AM»; el cierre de medianoche («24:00») se lee «12:00 AM». */
 const hora = (t: string) => timeLabel(t === '24:00' ? '00:00' : t);
@@ -3252,9 +3576,11 @@ const abreEnTexto = (atencion: readonly TurnoAtencion[]) => atencion.map(([a, b]
 /**
  * Abre una clase `extra` en ese día y hora, con esa coach. La hora tiene que caber en el horario de atención de ese día y
  * no encimarse con otra clase en pie; la coach, ser instructora y no dar otra clase a esa hora. La duración, la más común
- * del horario (`loadEstudio`) o la que se mande (30 a 120). Solo hasta el último día armado. Si las alumnas ya ven ese día,
- * se reserva desde ese momento (las reservas solo miran la clase y el día). `alGuardar` corre al final, en la misma
- * transacción y con la clase ya creada: ahí el panel escribe la bitácora. Si falla, no se abre.
+ * del horario (`loadEstudio`) o la que se mande (30 a 120). Solo hasta el último día armado (`armadoHasta`). Si las alumnas
+ * ya ven ese día, se reserva desde ese momento (las reservas solo miran la clase y el día). A la coach no se le avisa aquí:
+ * `created_at` es `now` y el reloj le avisa a los 5 minutos (`avisarExtras`); si quien abre es la cuenta de esa misma coach,
+ * `aviso_coach_at` ya sale puesto y nunca le llega. `alGuardar` corre al final, en la misma transacción y con la clase ya
+ * creada: ahí el panel escribe la bitácora. Si falla, no se abre.
  */
 export async function abrirClase(
   db: Db,
@@ -3275,10 +3601,9 @@ export async function abrirClase(
   try {
     return await inBookingTx(db, async (tx) => {
       await candadoDelDia(tx, input.date);
-      const rules = await getBookingRules(tx);
-      const hasta = ultimoDiaArmado(studioDate(now), rules);
-      if (input.date > hasta) throw new UserFacingError(aunSinClases(hasta));
-      const duracion = pedida ?? (await loadEstudio(tx)).minutos;
+      const hasta = await armadoHasta(tx);
+      if (hasta === null || input.date > hasta) throw new UserFacingError(aunSinClases(hasta));
+      const duracion = pedida ?? (await loadEstudio(tx, now)).minutos;
       const atencion = (await horarioDeAtencion(tx))[weekdayOf(input.date)];
       if (atencion.length === 0) throw new UserFacingError('Ese día el estudio está cerrado.');
       if (!cabeEnAtencion(atencion, input.time, duracion)) {
@@ -3297,9 +3622,13 @@ export async function abrirClase(
       // Primero lo de la coach (dice más que «ya hay otra clase» cuando la que choca es suya).
       if (await seEncima(tx, inicio, fin, { coachId: coach.id })) throw new UserFacingError(`${coachShortName(coach.name)} ya da otra clase a esa hora.`);
       if (await seEncima(tx, inicio, fin)) throw new UserFacingError(YA_HAY_OTRA);
+      // El aviso a la coach queda pendiente (lo manda el reloj a los 5 minutos de `createdAt`, decisión 16), salvo que la
+      // abra ella misma: entonces ya lo sabe y se marca como avisada.
+      const quien = actorId(actor);
+      const laAbreSuCoach = quien !== null && quien === (await cuentaDeCoach(tx, coach.id));
       const [cls] = await tx
         .insert(classSession)
-        .values({ localDate: input.date, startsAt: inicio, durationMinutes: duracion, coachId: coach.id, extra: true })
+        .values({ localDate: input.date, startsAt: inicio, durationMinutes: duracion, coachId: coach.id, extra: true, createdAt: now, avisoCoachAt: laAbreSuCoach ? now : null })
         .returning();
       await alGuardar?.(tx, cls);
       return { classId: cls.id };
@@ -3314,8 +3643,10 @@ export async function abrirClase(
 /**
  * «Deshacer» una clase extra: la borra si aún no empieza y si nadie la ha reservado (ninguna reserva, en ningún estado:
  * una cancelada también deja historia en el paquete) ni se ha anotado en su lista de espera. Si no, se cancela como
- * cualquier otra. Con la clase bloqueada, una reserva a la vez espera y, al soltarse, ya no la encuentra. `alGuardar`
- * corre al final, en la misma transacción, con la clase como estaba: ahí el panel escribe la bitácora.
+ * cualquier otra. Con la clase bloqueada, una reserva a la vez espera y, al soltarse, ya no la encuentra; el reloj también
+ * (`avisarExtras`): o ya le avisó a la coach (y aquí le llega «Se quitó la clase extra…») o al soltarse ya no la encuentra
+ * (y no le llega nada). `alGuardar` corre al final, en la misma transacción, con la clase como estaba: ahí el panel escribe
+ * la bitácora.
  */
 export async function deshacerClaseExtra(
   db: Db,
@@ -3334,13 +3665,66 @@ export async function deshacerClaseExtra(
     if (reserva) throw new UserFacingError(YA_RESERVADA);
     const [espera] = await tx.select({ id: waitlistEntry.id }).from(waitlistEntry).where(eq(waitlistEntry.classId, cls.id)).limit(1);
     if (espera) throw new UserFacingError(YA_EN_ESPERA);
+    // Si la coach ya recibió «Te toca una clase nueva», se le dice que se quitó (con liga al día: la clase ya no existe).
+    // Si su aviso seguía pendiente, no se entera de nada (decisión 16).
+    if (cls.avisoCoachAt !== null) await avisarCoach(tx, { tipo: 'quitada', cls }, actorId(actor));
     await tx.delete(classSession).where(eq(classSession.id, cls.id));
     await alGuardar?.(tx, cls);
   });
 }
 ```
 
-- [ ] **Paso 5: `src/lib/equipo/abrir.ts`**
+- [ ] **Paso 5: `src/lib/equipo/avisos-coach.ts`** (el archivo del plan del Inicio, tarea 2, con `avisarExtras` de la tarea 4):
+
+1. `type Clase` queda (las dos llaves nuevas son opcionales: las pruebas de las frases no las mandan; las filas de `class_session` sí las traen):
+
+```ts
+/** `extra` y `avisoCoachAt` vienen con la fila de la clase: una extra con `avisoCoachAt` nulo aún no se le anuncia a su coach. */
+type Clase = { id: string; localDate: string; startsAt: Date; coachId: string; extra?: boolean; avisoCoachAt?: Date | null };
+```
+
+2. En `CambioDeClase`, después de `| { tipo: 'reabierta'; cls: Clase }`, sumar (y quitar el `;` del renglón de `reabierta`):
+
+```ts
+  /** Se deshizo una clase extra que la coach ya conocía (plan de la 2b, decisión 16): la clase ya no existe. */
+  | { tipo: 'quitada'; cls: Clase };
+```
+
+3. En `avisosDe`, el comentario queda `/** Las frases y a dónde llevan. Pura. «Ya no das la clase» y «Se quitó la clase extra» llevan al día: esa clase ya no es suya, o ya no existe. */` y, después del `case 'reabierta'`:
+
+```ts
+    case 'quitada':
+      return [{ para: 'actual', message: `Se quitó la clase extra del ${dia} a ${h}.`, href: hrefDelDia(c.cls.localDate) }];
+```
+
+4. `cuentaDe` se exporta con otro nombre (la usa `abrirClase` para saber si quien abre es la misma coach). Su renglón `async function cuentaDe(db: DbOrTx, coachId: string): Promise<string | null> {` queda `export async function cuentaDeCoach(db: DbOrTx, coachId: string): Promise<string | null> {`, y en `avisarCoach`, `await cuentaDe(tx, coachId)` queda `await cuentaDeCoach(tx, coachId)`.
+
+5. `avisarCoach`, con su comentario, queda:
+
+```ts
+/** Una clase extra cuyo «Te toca una clase nueva» aún no sale (plan de la 2b, decisión 16): su coach todavía no sabe de ella. */
+const avisoPendiente = (cls: Clase) => cls.extra === true && !cls.avisoCoachAt;
+
+/**
+ * Le avisa a la coach de la clase (y, al cambiarla, a la de antes). Sin cuenta, no se avisa a nadie; a quien hizo el
+ * cambio, tampoco (lectura 8 de la spec). `quien` es el id de la cuenta que hizo el cambio, o null si fue el sistema.
+ * Mientras el aviso de una clase extra no sale, cancelarla, moverla, cambiarle la coach o volver a abrirla no le avisa a
+ * nadie: a los 5 minutos el reloj (`avisarExtras`) le anuncia cómo quedó a la coach que tenga entonces, si sigue en pie.
+ */
+export async function avisarCoach(tx: DbOrTx, c: CambioDeClase, quien: string | null): Promise<void> {
+  if (c.tipo !== 'abierta' && c.tipo !== 'quitada' && avisoPendiente(c.cls)) return;
+  for (const a of avisosDe(c)) {
+    const coachId = a.para === 'antes' && c.tipo === 'coach' ? c.coachAntes : c.cls.coachId;
+    const userId = await cuentaDeCoach(tx, coachId);
+    if (!userId || userId === quien) continue;
+    await notifyUsers(tx, [userId], { message: a.message, href: a.href, refId: c.cls.id, actorId: quien });
+  }
+}
+```
+
+`moveClassInTx`, `changeCoachInTx` y `cancelClassInTx` le pasan la fila de la clase (`ClassRow`, con `extra` y `avisoCoachAt`), y `reabrir` también: no cambian.
+
+- [ ] **Paso 6: `src/lib/equipo/abrir.ts`**
 
 ```ts
 // src/lib/equipo/abrir.ts
@@ -3384,17 +3768,17 @@ export async function deshacerClaseExtraEquipo(db: Db, e: Equipo, input: { class
 }
 ```
 
-- [ ] **Paso 6: Correr las pruebas**
+- [ ] **Paso 7: Correr las pruebas**
 
-Run: `P test tests/booking-huecos.test.ts tests/equipo-abrir-clase.test.ts tests/equipo-cerrar-reabrir.test.ts tests/booking-class-move tests/equipo-clases`
-Expected: PASS.
+Run: `P test tests/booking-huecos.test.ts tests/equipo-abrir-clase.test.ts tests/equipo-avisos-coach.test.ts tests/equipo-cerrar-reabrir.test.ts tests/booking-class-move tests/equipo-clases tests/booking-clock.test.ts`
+Expected: PASS. `equipo-avisos-coach` (del plan del Inicio) es la red de los avisos de cancelar, mover y cambiar la coach: con la regla del aviso pendiente, una clase que no es extra sigue avisando igual.
 
-- [ ] **Paso 7: tsc, lint y commit**
+- [ ] **Paso 8: tsc, lint y commit**
 
 ```bash
 P exec tsc --noEmit; P lint
-git add src/lib/booking/huecos.ts src/lib/booking/clase-extra.ts src/lib/equipo/abrir.ts tests/booking-huecos.test.ts tests/equipo-abrir-clase.test.ts
-git commit -m "Panel: abrir una clase extra en un hueco del horario de atención (sin encimarse, con una coach libre) y deshacerla si nadie la ha reservado ni espera"
+git add src/lib/booking/huecos.ts src/lib/booking/clase-extra.ts src/lib/equipo/abrir.ts src/lib/equipo/avisos-coach.ts tests/booking-huecos.test.ts tests/equipo-abrir-clase.test.ts tests/equipo-avisos-coach.test.ts
+git commit -m "Panel: abrir una clase extra en un hueco del horario de atención (sin encimarse, con una coach libre) y deshacerla si nadie la ha reservado ni espera; a la coach se le avisa a los 5 minutos y, si ya sabía, que se quitó"
 ```
 
 ---
@@ -3403,7 +3787,7 @@ git commit -m "Panel: abrir una clase extra en un hueco del horario de atención
 
 «Abrir ya» un día (D-35, regla 1 cambiada: pregunta si abre también los de en medio; se puede saltear) y «Abrir ya toda la semana» con su «Deshacer» (decisión 5; tarjeta «Se abre el …» y renglón «Las alumnas ven hasta el …» del dibujo del bloque 1). Abrir un día es anotarlo en `dia_abierto` (tarea 2): `diasAbiertos` y `veLaAlumna` (tarea 3) ya lo cuentan para la alumna, para `bookingWindow` y para el reloj. Abrir un día no tiene «Deshacer». La semana se abre con un `lote`, y su «Deshacer» cierra los días de ese lote en los que nadie ha reservado ni espera lugar. Los demás se quedan abiertos.
 
-Solo se abre hasta el último día con clases armadas (`ultimoDiaArmado`, tarea 6): más allá, no hay clases que reservar. Las clases de esos días ya existen (el reloj las crea hasta hoy + `horizonteDias`), así que abrir un día no crea clases. No se avisa a nadie (decisión 15).
+Solo se abre hasta el último día con clases armadas (`armadoHasta`, tarea 6): lo que el reloj ya creó, `reservas.clases_hasta`, leído dentro de la transacción (revisión del plan, P1-I2: no la cuenta de hoy + `horizonteDias`, que se adelanta al reloj al empezar el día o al subir `abreDias`, y se queda corta al bajarlo). Más allá, no hay clases que reservar; sin nada creado, no se abre nada. Hasta esa fecha las clases ya existen (el reloj escribe las clases y `clases_hasta` en la misma transacción), así que abrir un día no crea clases. No se avisa a nadie (decisión 15).
 
 **Files:**
 - Create: `src/lib/booking/abrir-dias.ts`
@@ -3419,13 +3803,14 @@ Usa la tabla `diaAbierto` (`localDate`, `lote`, `por`, `createdAt`) de la tarea 
 import { asc, eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, diaAbierto, waitlistEntry } from '@/db/schema';
+import { auditLog, diaAbierto, systemState, waitlistEntry } from '@/db/schema';
 import { abrirSemana, deshacerSemana } from '@/lib/booking/abrir-dias';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { grantPackage } from '@/lib/booking/packages';
 import * as abrir from '@/lib/equipo/abrir';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
+import { writeState } from '@/lib/system-state';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -3457,7 +3842,7 @@ afterEach(() => {
 });
 afterAll(() => expect(revisados).toBeGreaterThan(3)); // la red sí atrapó mensajes
 
-const NOW = at('2026-11-25', '10:00'); // miércoles: las alumnas ven hasta el 2 dic; las clases se arman hasta el 9 dic
+const NOW = at('2026-11-25', '10:00'); // miércoles: las alumnas ven hasta el 2 dic; el reloj ya creó las clases hasta el 9 dic
 let db: Db;
 let studio: Studio;
 let gerencia: Equipo;
@@ -3468,6 +3853,8 @@ beforeEach(async () => {
   studio = await makeStudio(db);
   gerencia = await makeEquipo(db, 'duena');
   for (const d of ['2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06']) clase[d] = await makeClass(db, studio, d, '08:00');
+  // Lo que el reloj ya creó (hoy + `horizonteDias`): se abre hasta aquí (`armadoHasta`, tarea 6).
+  await writeState(db, 'reservas.clases_hasta', '2026-12-09');
 });
 
 const abiertos = async () => db.select().from(diaAbierto).orderBy(asc(diaAbierto.localDate));
@@ -3490,7 +3877,7 @@ describe('abrir ya un día', () => {
 
   it('con los de en medio: desde el día después del último que ya ven, sin repetir los ya abiertos', async () => {
     expect(await abrirDiaEquipo(db, gerencia, { fecha: '2026-12-05', conIntermedios: true }, NOW)).toEqual({ dias: ['2026-12-03', '2026-12-04', '2026-12-05'] });
-    expect((await bitacora('dia.abrir'))[0].summary).toBe('Abrió antes 3 días, del 3 dic al 5 dic');
+    expect((await bitacora('dia.abrir'))[0].summary).toBe('Abrió antes 3 días: 3, 4 y 5 dic');
     expect(await abrirDiaEquipo(db, gerencia, { fecha: '2026-12-07', conIntermedios: true }, NOW)).toEqual({ dias: ['2026-12-06', '2026-12-07'] });
     expect((await abiertos()).map((d) => d.localDate)).toEqual(['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07']);
   });
@@ -3498,6 +3885,8 @@ describe('abrir ya un día', () => {
   it('salteado: abre uno suelto y luego otro con los de en medio, que se salta el ya abierto', async () => {
     await abrirDiaEquipo(db, gerencia, { fecha: '2026-12-04', conIntermedios: false }, NOW);
     expect(await abrirDiaEquipo(db, gerencia, { fecha: '2026-12-06', conIntermedios: true }, NOW)).toEqual({ dias: ['2026-12-03', '2026-12-05', '2026-12-06'] });
+    // La bitácora dice los días que abrió, no un rango que pasaría por el 4 (revisión del plan, P1-M4).
+    expect((await bitacora('dia.abrir')).map((a) => a.summary)).toEqual(['Abrió antes el día 4 dic', 'Abrió antes 3 días: 3, 5 y 6 dic']);
   });
 
   it('un día que ya ven, uno que ya pasó, uno sin clases armadas o una fecha que no existe, no', async () => {
@@ -3512,8 +3901,22 @@ describe('abrir ya un día', () => {
     expect((await abiertos()).map((d) => d.localDate)).toEqual(['2026-12-09']);
   });
 
+  it('el último día armado es lo que el reloj ya creó, no hoy + horizonteDias (revisión del plan, P1-I2)', async () => {
+    // El reloj solo llegó al 5 dic (por ejemplo, aún no da su vuelta tras subir `abreDias`): el 7 no se abre aunque hoy +
+    // `horizonteDias` llegue al 9.
+    await writeState(db, 'reservas.clases_hasta', '2026-12-05');
+    await expect(abrirDiaEquipo(db, gerencia, { fecha: '2026-12-07', conIntermedios: false }, NOW)).rejects.toThrow('Ese día aún no tiene clases: se arman hasta el 5 dic.');
+    expect((await abrirSemanaEquipo(db, gerencia, { lunes: '2026-11-30' }, NOW)).dias).toEqual(['2026-12-03', '2026-12-04', '2026-12-05']);
+    await expect(abrirSemanaEquipo(db, gerencia, { lunes: '2026-12-07' }, NOW)).rejects.toThrow('Esa semana aún no tiene clases: se arman hasta el 5 dic.');
+    // Sin nada creado (el reloj nunca corrió), no se abre nada.
+    await db.delete(systemState).where(eq(systemState.key, 'reservas.clases_hasta'));
+    await expect(abrirDiaEquipo(db, gerencia, { fecha: '2026-12-06', conIntermedios: false }, NOW)).rejects.toThrow('Ese día aún no tiene clases.');
+    expect((await abiertos()).map((d) => d.localDate)).toEqual(['2026-12-03', '2026-12-04', '2026-12-05']);
+  });
+
   it('si no se puede escribir la bitácora, no se abre', async () => {
-    await db.execute(sql`alter table audit_log add constraint sin_bitacora check (false)`);
+    // `not valid`: la restricción no revisa los renglones que ya hubiera (como en `tests/equipo-reservas.test.ts`).
+    await db.execute(sql`alter table audit_log add constraint sin_bitacora check (false) not valid`);
     await expect(abrir.abrirDiaEquipo(db, gerencia, { fecha: '2026-12-04', conIntermedios: false }, NOW)).rejects.toThrow();
     expect(await abiertos()).toEqual([]);
   });
@@ -3622,18 +4025,19 @@ import type { Db, Tx } from '@/db';
 import { booking, classSession, diaAbierto, waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
-import { aunSinClases, ultimoDiaArmado } from './clase-extra';
+import { armadoHasta, aunSinClases } from './clase-extra';
 import { candadoDelDia } from './class-move';
 import { actorId, assertStudio, inBookingTx, lockClasses, type StudioActor } from './core';
 import { diasAbiertos, veLaAlumna } from './dias-abiertos';
 import { getBookingRules } from './rules';
-import { addDays, dayMonth, isRealDate, studioDate, weekdayOf } from './time';
+import { addDays, isRealDate, studioDate, weekdayOf } from './time';
 
 /*
  * Abrir días antes (D-35; plan de la 2b, decisión 5): las alumnas ven de hoy a hoy + `abreDias` y, además, los días de
  * `dia_abierto` (`veLaAlumna`). «Abrir ya» un día lo anota (con los de en medio, si se pide) y no tiene «Deshacer». «Abrir
  * ya toda la semana» anota lo que falte de lunes a domingo con un `lote`; su «Deshacer» cierra los de ese lote donde nadie
- * ha reservado ni espera lugar. Solo hasta el último día con clases armadas. No se avisa a nadie (decisión 15).
+ * ha reservado ni espera lugar. Solo hasta el último día con clases armadas (lo que el reloj ya creó, `armadoHasta`). No
+ * se avisa a nadie (decisión 15).
  * Candados: primero `candadoDeDias` (todo lo que anota o borra en `dia_abierto` va en fila); el «Deshacer», después, el de
  * cada día (`candadoDelDia`, en orden de fecha) y las clases de esos días (`lockClasses`), así nadie crea, mueve ni reserva
  * una clase de esos días mientras revisa.
@@ -3686,8 +4090,8 @@ export async function abrirDia(
     const rules = await getBookingRules(tx);
     const abiertos = await diasAbiertos(tx, today);
     if (veLaAlumna(input.fecha, today, rules, abiertos)) throw new UserFacingError(YA_LO_VEN);
-    const hasta = ultimoDiaArmado(today, rules);
-    if (input.fecha > hasta) throw new UserFacingError(aunSinClases(hasta));
+    const hasta = await armadoHasta(tx);
+    if (hasta === null || input.fecha > hasta) throw new UserFacingError(aunSinClases(hasta));
     const desde = input.conIntermedios === true ? addDays(today, rules.abreDias + 1) : input.fecha;
     const faltan = fechasEntre(desde, input.fecha).filter((f) => !veLaAlumna(f, today, rules, abiertos));
     const r = { dias: await anotarDias(tx, actor, faltan, null, now) };
@@ -3718,9 +4122,9 @@ export async function abrirSemana(
     const abiertos = await diasAbiertos(tx, today);
     const faltan = semana.filter((f) => f >= today && !veLaAlumna(f, today, rules, abiertos));
     if (faltan.length === 0) throw new UserFacingError('Las alumnas ya ven toda esa semana.');
-    const hasta = ultimoDiaArmado(today, rules);
-    const armados = faltan.filter((f) => f <= hasta);
-    if (armados.length === 0) throw new UserFacingError(`Esa semana aún no tiene clases: se arman hasta el ${dayMonth(hasta)}.`);
+    const hasta = await armadoHasta(tx);
+    const armados = hasta === null ? [] : faltan.filter((f) => f <= hasta);
+    if (armados.length === 0) throw new UserFacingError(aunSinClases(hasta, 'Esa semana'));
     const lote = randomUUID();
     const r = { lote, dias: await anotarDias(tx, actor, armados, lote, now) };
     await alGuardar?.(tx, r);
@@ -3794,6 +4198,19 @@ Y al final del archivo:
 ```ts
 const nDias = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`;
 
+/**
+ * Los días, en orden y con el mes solo al cerrar cada mes: «3, 5 y 6 dic»; «30 nov, 1 y 2 dic». Uno por uno, no un rango:
+ * con uno ya abierto en medio, «del 3 al 6» diría que también abrió el 4 (revisión del plan, P1-M4).
+ */
+function listaDeDias(fechas: string[]): string {
+  const partes = fechas.map((f, i) => {
+    const [dia, mes] = dayMonth(f).split(' ');
+    const siguiente = fechas[i + 1];
+    return siguiente !== undefined && dayMonth(siguiente).split(' ')[1] === mes ? dia : `${dia} ${mes}`;
+  });
+  return partes.length === 1 ? partes[0] : `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`;
+}
+
 /** «Abrir ya» un día, con o sin los de en medio (D-35, regla 1). Sin «Deshacer». */
 export async function abrirDiaEquipo(db: Db, e: Equipo, input: { fecha: string; conIntermedios: boolean }, now: Date) {
   const actor = puede(e, 'clases.abrir');
@@ -3803,10 +4220,7 @@ export async function abrirDiaEquipo(db: Db, e: Equipo, input: { fecha: string; 
       action: 'dia.abrir',
       entity: 'dia',
       entityId: input.fecha,
-      summary:
-        r.dias.length === 1
-          ? `Abrió antes el día ${dayMonth(r.dias[0])}`
-          : `Abrió antes ${nDias(r.dias.length)}, del ${dayMonth(r.dias[0])} al ${dayMonth(r.dias[r.dias.length - 1])}`,
+      summary: r.dias.length === 1 ? `Abrió antes el día ${dayMonth(r.dias[0])}` : `Abrió antes ${nDias(r.dias.length)}: ${listaDeDias(r.dias)}`,
     }),
   );
 }
@@ -3874,7 +4288,7 @@ Sin alumnas ni salud: la semana no lee reservas más que para contarlas.
 - Create: `src/lib/equipo/semana.ts`
 - Test: `tests/equipo-semana.test.ts` (nuevo)
 
-Usa `diasAbiertos` y `veLaAlumna` (tarea 3), `horasPara` (tarea 4), las columnas `extra`, `ajustadaAt`, `cancelledBy` y `cancelOrigen` (tarea 2), `CancelOrigen` (tarea 5) y `huecosDelDia`, `horarioDeAtencion` y `ultimoDiaArmado` (tarea 6).
+Usa `diasAbiertos` y `veLaAlumna` (tarea 3), `horasPara` (tarea 4), las columnas `extra`, `ajustadaAt`, `cancelledBy` y `cancelOrigen` (tarea 2), `CancelOrigen` (tarea 5) y `huecosDelDia`, `horarioDeAtencion` y `armadoHasta` (tarea 6: lo que el reloj ya creó, `reservas.clases_hasta`; más allá no hay huecos, y sin nada creado, ninguno).
 
 - [ ] **Paso 1: Escribir la prueba que falla**
 
@@ -3891,6 +4305,7 @@ import { cerrarDia, moverClase } from '@/lib/equipo/clases';
 import * as semana from '@/lib/equipo/semana';
 import { memoryStorage } from '@/lib/photos/storage';
 import { rowsFromWeek, type Semana, type Turno as TurnoAtencion } from '@/lib/settings/hours';
+import { writeState } from '@/lib/system-state';
 import { createTestDb, makeMember } from './helpers/db';
 import { SISTEMA, at, fillClass, makeClass, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -3920,7 +4335,7 @@ afterEach(() => {
 });
 afterAll(() => expect(revisados).toBeGreaterThan(2)); // la red sí atrapó mensajes
 
-const NOW = at('2026-11-25', '10:00'); // miércoles: las alumnas ven hasta el 2 dic; las clases se arman hasta el 9 dic
+const NOW = at('2026-11-25', '10:00'); // miércoles: las alumnas ven hasta el 2 dic; el reloj ya creó las clases hasta el 9 dic
 const LUNES = '2026-11-23';
 const TURNOS: TurnoAtencion[] = [['06:00', '11:00'], ['17:00', '22:00']];
 const ATENCION: Semana = [TURNOS, TURNOS, TURNOS, TURNOS, TURNOS, TURNOS, []];
@@ -3934,6 +4349,8 @@ beforeEach(async () => {
   db = await createTestDb();
   studio = await makeStudio(db);
   await db.insert(setting).values({ key: 'horario', value: { renglones: rowsFromWeek(ATENCION) } });
+  // Lo que el reloj ya creó (hoy + `horizonteDias`): los huecos llegan hasta aquí (`armadoHasta`, tarea 6).
+  await writeState(db, 'reservas.clases_hasta', '2026-12-09');
   gerencia = await makeEquipo(db, 'duena');
 });
 
@@ -4002,6 +4419,15 @@ describe('la semana para Gerencia', () => {
     const s = await semanaParaEquipo(db, gerencia, '2026-12-07', NOW, { storage });
     expect(s.dias.map((d) => d.huecos?.length)).toEqual([10, 10, 10, 0, 0, 0]);
     expect(s.dias[3]).toMatchObject({ fecha: '2026-12-10', abierto: false, abreEl: '2026-12-03' });
+  });
+
+  it('el último día armado es lo que el reloj ya creó, no la cuenta de hoy + horizonteDias', async () => {
+    // El reloj aún no da su vuelta del día: el 9 todavía no tiene sus clases y no enseña huecos.
+    await writeState(db, 'reservas.clases_hasta', '2026-12-08');
+    expect((await semanaParaEquipo(db, gerencia, '2026-12-07', NOW, { storage })).dias.map((d) => d.huecos?.length)).toEqual([10, 10, 0, 0, 0, 0]);
+    // Se bajó `abreDias` y el reloj ya había creado más: esos días sí enseñan sus huecos.
+    await writeState(db, 'reservas.clases_hasta', '2026-12-11');
+    expect((await semanaParaEquipo(db, gerencia, '2026-12-07', NOW, { storage })).dias.map((d) => d.huecos?.length)).toEqual([10, 10, 10, 10, 10, 0]);
   });
 
   it('el cupo cuenta un reformer fuera de uso solo en la clase donde alguien lo tiene', async () => {
@@ -4097,7 +4523,7 @@ import { loadEstudio } from '@/lib/alumna/estudio';
 import { coachViews, type CoachView } from '@/lib/alumna/horario';
 import { shownName } from '@/lib/audit';
 import type { CancelOrigen } from '@/lib/booking/class-cancel';
-import { horarioDeAtencion, ultimoDiaArmado } from '@/lib/booking/clase-extra';
+import { armadoHasta, horarioDeAtencion } from '@/lib/booking/clase-extra';
 import type { ClassRow } from '@/lib/booking/core';
 import { HOLDING } from '@/lib/booking/decide';
 import { diasAbiertos, veLaAlumna } from '@/lib/booking/dias-abiertos';
@@ -4208,8 +4634,10 @@ export async function semanaParaEquipo(
   );
   const conHuecos = e.permissions.has('clases.abrir');
   const atencion = conHuecos ? await horarioDeAtencion(db) : null;
-  const minutos = conHuecos ? (await loadEstudio(db)).minutos : 0;
-  const armadoHasta = ultimoDiaArmado(today, rules);
+  const minutos = conHuecos ? (await loadEstudio(db, now)).minutos : 0;
+  // Lo que el reloj ya creó (`reservas.clases_hasta`, revisión del plan P1-I2): más allá, las horas de siempre aún no tienen
+  // sus clases y no serían huecos de verdad. Sin nada creado (`null`), ningún día tiene huecos.
+  const hasta = conHuecos ? await armadoHasta(db) : null;
 
   const clase = (c: ClassRow): ClaseDeLaSemana => {
     const suyas = reservas.filter((r) => r.classId === c.id);
@@ -4247,7 +4675,7 @@ export async function semanaParaEquipo(
       // Un solo salón: las clases en pie de todas las coaches ocupan su hora, aunque esta persona no las vea.
       const enPie = filas.filter((c) => c.localDate === fecha && c.status === 'programada');
       dia.huecos =
-        pasado || fecha > armadoHasta
+        pasado || hasta === null || fecha > hasta
           ? []
           : huecosDelDia(atencion[weekdayOf(fecha)], enPie, fecha, minutos).filter((t) => studioInstant(fecha, t).getTime() > now.getTime());
     }
@@ -4278,7 +4706,8 @@ git commit -m "Panel: la semana de Clases para el equipo (días que ven las alum
 
 Lo que decide esta tarea (además de la decisión 10):
 
-- **Ya no es tarde al guardar** (el estudio movió la clase después de que reservó, o faltan más de `cancelarHoras`): se cancela a tiempo, la clase regresa sola y no hay devolución; el resultado es `{ kind: 'a_tiempo' }`.
+- **Ya no es tarde al guardar** (el estudio movió la clase después de que reservó, o faltan más de `cancelarHoras`): se cancela a tiempo, la clase regresa sola y no hay devolución; el resultado es `{ kind: 'a_tiempo' }`. Si fue tarde: `{ kind: 'tarde'; quedan; vence }`.
+- **Sin «Deshacer»** (revisión del plan, P2-M3; decidido el 2026-12-07): el resultado no trae `adjustmentId` y el aviso «Listo» no ofrece deshacer. El «Deshacer» de «Devolver una clase» (`deshacerAjuste`) solo quitaría la devolución: la cancelación tarde se quedaría y ella terminaría perdiendo la clase, justo lo contrario de lo que se quiso. Si el equipo se equivocó, vuelve a reservarla por ella.
 - **El aviso** es «El estudio canceló tu reserva» con «La clase regresó a tu paquete.» (`opts.regresa`), no el de «sí se usó».
 - **Ilimitado:** no aplica («Su paquete es ilimitado: no hay clase que devolver.»), ni tarde ni a tiempo, y no se cancela nada.
 - **Paquete vencido:** en la práctica no pasa (una reserva en pie cae dentro de la vigencia de su paquete; lo dice la spec), pero si pasa se porta como `devolverClase`: Recepción no puede; Gerencia, con `dias`. Por eso la entrada lleva `dias?` opcional (cambio al armazón).
@@ -4367,15 +4796,16 @@ describe('cancelar tarde y regresar la clase', () => {
   it('Recepción, ya tarde: cancela tarde, le regresa la clase con su motivo y queda un solo renglón en la bitácora', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
     const r = await cancelarTardeYRegresar(db, recepcion, { studentId: ana, bookingId: reserva, motivo: 'se_enfermo' }, TARDE);
-    expect(r).toMatchObject({ kind: 'tarde', quedan: 12, vence: '2026-12-23' });
+    // Sin «Deshacer»: el resultado no trae el id de la devolución (revisión del plan, P2-M3).
+    expect(r).toEqual({ kind: 'tarde', quedan: 12, vence: '2026-12-23' });
     expect((await reservaDe(reserva)).status).toBe('cancelada_tarde');
     expect(await balanceOf(db, pkg)).toBe(12);
     expect(await movimientos(reserva)).toEqual(['cancelacion_tarde:0', 'devolucion:1', 'reserva:-1']);
-    // La devolución queda como cualquier «Devolver una clase»: con su porqué, para la ficha y para deshacerla.
+    // La devolución queda como cualquier «Devolver una clase»: con su porqué, para la ficha.
     const ajustes = await db.select().from(packageAdjustment);
     expect(ajustes).toHaveLength(1);
     expect(ajustes[0]).toMatchObject({
-      id: r.kind === 'tarde' ? r.adjustmentId : '', kind: 'devolver', reason: 'se_enfermo', bookingId: reserva, classesDelta: 1, vencidasQuitadas: 0, createdBy: recepcion.id,
+      kind: 'devolver', reason: 'se_enfermo', bookingId: reserva, classesDelta: 1, vencidasQuitadas: 0, createdBy: recepcion.id,
     });
     expect(await db.select().from(auditLog)).toEqual([
       expect.objectContaining({
@@ -4395,7 +4825,8 @@ describe('cancelar tarde y regresar la clase', () => {
   });
 
   it('todo o nada: si no se puede escribir la bitácora, no se cancela, no se devuelve y no se avisa', async () => {
-    await db.execute(sql`alter table audit_log add constraint sin_bitacora check (false)`);
+    // `not valid`: el `check` no revisa los renglones que ya están (si el armado ya escribió en la bitácora, el `alter` fallaría).
+    await db.execute(sql`alter table audit_log add constraint sin_bitacora check (false) not valid`);
     await expect(
       reservas.cancelarTardeYRegresar(db, await makeEquipo(db, 'recepcion'), { studentId: ana, bookingId: reserva, motivo: 'otro' }, TARDE),
     ).rejects.toThrow();
@@ -4703,13 +5134,15 @@ const ILIMITADO = 'Su paquete es ilimitado: no hay clase que devolver.';
  * se cancela a tiempo: la clase regresa sola y no hay devolución (`kind: 'a_tiempo'`). No aplica al Ilimitado.
  * El lugar pasa a la lista de espera como en cualquier cancelación. A la alumna le llega «El estudio canceló tu reserva»
  * con «La clase regresó a tu paquete.». En la bitácora, un solo renglón (`reserva.cancelar_regresar`), sin su nombre ni salud.
+ * Sin «Deshacer»: el de «Devolver una clase» solo quitaría la devolución y la cancelación tarde se quedaría (ella perdería
+ * la clase). Por eso el resultado no trae `adjustmentId`.
  */
 export async function cancelarTardeYRegresar(
   db: Db,
   e: Equipo,
   input: { studentId: string; bookingId: string; motivo: MotivoDevolver; dias?: DiasVencido },
   now: Date,
-): Promise<{ kind: 'a_tiempo' } | { kind: 'tarde'; adjustmentId: string; quedan: number; vence: string }> {
+): Promise<{ kind: 'a_tiempo' } | { kind: 'tarde'; quedan: number; vence: string }> {
   const actor = puede(e);
   puedeCon(e, 'clases.devolver');
   return porElEquipo(input.studentId, async () => {
@@ -4735,7 +5168,8 @@ export async function cancelarTardeYRegresar(
       const d = await devolverEnTx(tx, e, input, now);
       const dias = d.vencido ? ` con ${input.dias} días` : '';
       await anotar(tx, e, 'reserva.cancelar_regresar', r.bookingId, `Canceló tarde ${cual} y regresó la clase a su paquete${dias} · ${MOTIVO_TEXTO[input.motivo]}`);
-      return { kind: 'tarde' as const, adjustmentId: d.adjustmentId, quedan: d.quedan, vence: d.vence };
+      // Sin «Deshacer» (revisión del plan, P2-M3): no se devuelve el id de la devolución.
+      return { kind: 'tarde' as const, quedan: d.quedan, vence: d.vence };
     });
   });
 }
@@ -5063,15 +5497,15 @@ git commit -m "Panel: la alumna desde la clase, con su paquete, su teléfono y s
 Tres piezas que usa todo lo que se guarda en Ajustes y, en especial, el horario de siempre:
 
 1. **La marca** (decisión 13): cada pieza que se lee para editar trae una huella de su valor (`marcaDe`: sha-256 del JSON con las llaves en orden). Al guardar, quien guarda manda la marca de lo que vio; si ya no es la de ahora, no se guarda: `CambioMientrasError` (`code: 'conflict'`, «Alguien cambió esto mientras lo veías.») con lo de ahora en `actual`, para que la pantalla lo enseñe sin recargar. La rama 2 la usa igual (paquetes, políticas).
-2. **`compararTurno`** (decisión 4, función pura): con las clases ya creadas de un turno en una fecha y las horas nuevas, dice qué pasa con cada una: no se toca (lo hecho a mano), se queda, cambia (hora, coach o duración), se cancela o se crea.
-3. **Leer el horario y la vista previa** (`src/lib/equipo/horario.ts`, permiso `horario.editar`): `leerHorario` da por día y turno lo vigente hoy, los cambios guardados para después y su marca; las fechas que ofrece el dibujo para «desde el…» (las tres que siguen de ese día, como `function fechas` de `p3-linea.js`), si las alumnas ya ven cada una, las coaches que pueden dar clase y `abreDias` con su marca. `vistaPreviaHorario` dice, sin escribir nada, cuántas clases se moverían, cambiarían de coach, se cancelarían y se crearían, cuántas alumnas con reserva se enterarían y si cae en días que las alumnas ya ven.
+2. **`compararTurno`** (decisión 4, función pura): con las clases ya creadas de un turno en una fecha y las horas nuevas, dice qué pasa con cada una: no se toca (lo hecho a mano), se queda, cambia (hora, coach o duración), se cancela o se crea. Con las respuestas del usuario del 2026-12-07 a la revisión del plan: una extra o una cancelada a mano solo se empareja con su misma hora (P2-I3); lo que sobra en pie (las del horario y las ajustadas, juntas, por hora) se empareja en orden con las horas nuevas sin pareja, así nada se cruza (corregido el 2026-12-07: poner las ajustadas al final hacía que una del horario pasara a una hora más temprana que una ajustada y se le encimara); y la duración nueva avisa a quien tiene reserva, aunque no cuenta en el resumen (P2-M5).
+3. **Leer el horario y la vista previa** (`src/lib/equipo/horario.ts`, permiso `horario.editar`): `leerHorario` da por día y turno lo vigente hoy, los cambios guardados para después y su marca; las fechas que ofrece el dibujo para «desde el…» (las tres que siguen de ese día, como `function fechas` de `p3-linea.js`), si las alumnas ya ven cada una, las coaches que pueden dar clase y `abreDias` con su marca. `vistaPreviaHorario` dice, sin escribir nada, cuántas clases se moverían, cambiarían de coach, se cancelarían y se crearían, cuántas alumnas con reserva se enterarían (también de una duración nueva) y si cae en días que las alumnas ya ven.
 
 Lo que decide esta tarea:
 
 - **Qué fechas toca un cambio:** las de ese día de la semana desde `desde` (y desde hoy) hasta lo ya creado (`reservas.clases_hasta`, decisión 6). Lo de más allá solo se guarda (`soloSeGuarda`): el reloj lo arma con la versión nueva. Sin `clases_hasta` (el reloj nunca corrió), solo se guarda.
 - **Qué clases cuentan:** las del turno en esa fecha que aún no empiezan (el turno sale de su hora de ahora, con `turnoDe`). Las horas nuevas que ya pasaron (hoy) no se emparejan ni se crean.
 - **Encimes:** antes de tocar nada se revisa cómo quedaría el día entero (las clases del otro turno y las ya empezadas incluidas). Si una clase movida, alargada o nueva se encimaría con otra, no se guarda: «El lun 14 dic quedarían encimadas la clase de las 4:30 PM y la de las 5:00 PM. Mueve o cancela una antes de guardar.». La vista previa da el mismo error.
-- **Validación** (mensajes claros, con su campo): el día (0 lunes a 6 domingo), el turno, la fecha (real, de ese día de la semana, de hoy a un año), las horas (formato, sin repetir, del turno: la mañana antes de las 2:00 PM y la tarde desde las 2:00 PM, sin pasar de la medianoche y sin encimarse entre ellas), la duración (30 a 120 minutos; si no viene, la más común del horario, `loadEstudio().minutos`) y la coach (con horas es obligatoria y tiene que ser instructora en el equipo; sin horas, se quita el turno y la coach no importa).
+- **Validación** (mensajes claros, con su campo): el día (0 lunes a 6 domingo), el turno, la fecha (real, de ese día de la semana, de hoy a un año), las horas (formato, sin repetir, del turno: la mañana antes de las 2:00 PM y la tarde desde las 2:00 PM, sin pasar de la medianoche y sin encimarse entre ellas), la duración (30 a 120 minutos; si no viene, la más común del horario de esta semana, `loadEstudio(db, now).minutos`, tarea 4) y la coach (con horas es obligatoria y tiene que ser instructora en el equipo; sin horas, se quita el turno y la coach no importa).
 - **Las coaches** para elegir: las fichas de instructora que siguen en el equipo, en su orden (las fundadoras no dan clases, como en `changeClassCoach`).
 - **La marca de un turno** es la de todas sus versiones (fecha y horas): no cambia sola cuando pasa el día y cambia con cualquier guardado del turno. Los cambios que se enseñan son los que difieren de la versión anterior (una versión igual a la de antes no se enseña como cambio; la tarea 12 explica por qué existe).
 
@@ -5181,7 +5615,7 @@ Expected: PASS.
 ```ts
 // tests/booking-horario-cambio.test.ts
 import { describe, expect, it } from 'vitest';
-import { compararTurno, resumirCambios, type CambioDeClase, type ClaseDelTurno, type HoraNueva } from '@/lib/booking/horario-cambio';
+import { clasesQueAvisan, compararTurno, resumirCambios, type CambioDeClase, type ClaseDelTurno, type HoraNueva } from '@/lib/booking/horario-cambio';
 
 /** Una clase del turno: por omisión de José, de 50 minutos, en pie y del horario (ni extra ni ajustada). */
 const clase = (time: string, o: Partial<ClaseDelTurno> = {}): ClaseDelTurno => ({
@@ -5221,10 +5655,12 @@ describe('compararTurno (decisión 4)', () => {
     expect(resumirCambios(cambios)).toEqual({ mover: 0, coach: 0, cancelar: 0, crear: 0 });
   });
 
-  it('la duración nueva se pone sin contar como cambio que avisa', () => {
+  it('la duración nueva no cuenta en el resumen, pero sus alumnas reciben aviso', () => {
+    // Decidido por el usuario el 2026-12-07 (revisión del plan, P2-M5).
     const cambios = compararTurno([clase('18:00')], [hora('18:00', 'jose', 45)]);
     expect(ver(cambios)).toEqual(['cambia c18:00 a 18:00 jose 45 duracion']);
     expect(resumirCambios(cambios)).toEqual({ mover: 0, coach: 0, cancelar: 0, crear: 0 });
+    expect(clasesQueAvisan(cambios)).toEqual(['c18:00']);
   });
 
   it('primero misma hora con misma hora; lo que sobra, en orden (la primera con la primera)', () => {
@@ -5267,6 +5703,31 @@ describe('compararTurno (decisión 4)', () => {
     ]);
     expect(ver(compararTurno([clase('18:00', { status: 'cancelada', cancelOrigen: null })], [hora('18:00')]))).toEqual(['mano c18:00 ocupa 18:00']);
     expect(ver(compararTurno([clase('18:00', { status: 'cancelada', cancelOrigen: 'tarde' })], [hora('18:00')]))).toEqual(['mano c18:00 ocupa 18:00']);
+  });
+
+  it('una cancelada a mano solo ocupa su misma hora: no le quita la hora a una clase con reservas', () => {
+    // Revisión del plan, P2-I3 (decidido por el usuario el 2026-12-07). La de las 6 la canceló el equipo y la de las 7 tiene
+    // reservas; el horario nuevo es solo 8 PM: la de las 7 pasa a las 8 con sus reservas y nada se cancela (antes, la
+    // cancelada se quedaba con las 8 y la de las 7 se cancelaba).
+    const cambios = compararTurno([clase('18:00', { status: 'cancelada', cancelOrigen: 'clase' }), clase('19:00')], [hora('20:00')]);
+    expect(ver(cambios)).toEqual(['cambia c19:00 a 20:00 jose 50 mover', 'mano c18:00']);
+    expect(resumirCambios(cambios)).toEqual({ mover: 1, coach: 0, cancelar: 0, crear: 0 });
+    // Sola, una cancelada a mano de otra hora no aparta nada: la hora nueva crea su clase.
+    expect(ver(compararTurno([clase('18:00', { status: 'cancelada', cancelOrigen: null })], [hora('20:00')]))).toEqual(['crear 20:00 jose', 'mano c18:00']);
+  });
+
+  it('lo que sobra en pie (del horario y ajustadas, juntas) va en orden de hora: no se cruzan', () => {
+    // Corregido el 2026-12-07: con las ajustadas al final, la de las 7:30 se iba a las 6:00 y quedaba encimada con la
+    // ajustada de las 6:30. En orden, la ajustada se queda en su hora y ocupa las 6:00; la de las 7:30 pasa a las 8:00.
+    const cambios = compararTurno([clase('18:30', { ajustada: true }), clase('19:30')], [hora('18:00'), hora('20:00')]);
+    expect(ver(cambios)).toEqual(['cambia c19:30 a 20:00 jose 50 mover', 'mano c18:30 ocupa 18:00']);
+    expect(resumirCambios(cambios)).toEqual({ mover: 1, coach: 0, cancelar: 0, crear: 0 });
+    // Con una sola hora nueva, la primera en orden (la ajustada) la ocupa sin moverse y la del horario que sobra se cancela.
+    expect(ver(compararTurno([clase('18:30', { ajustada: true }), clase('19:00')], [hora('20:00')]))).toEqual(['cancelar c19:00', 'mano c18:30 ocupa 20:00']);
+    expect(ver(compararTurno([clase('18:30', { ajustada: true }), clase('19:00')], [hora('20:00'), hora('21:00')]))).toEqual([
+      'cambia c19:00 a 21:00 jose 50 mover',
+      'mano c18:30 ocupa 20:00',
+    ]);
   });
 
   it('las canceladas por un horario anterior no cuentan', () => {
@@ -5341,7 +5802,7 @@ export type HoraNueva = { slotId: string | null; time: string; coachId: string; 
  *   queda con ella (esa hora no crea otra clase).
  * - `queda`: emparejada con una hora igual (misma hora, coach y duración).
  * - `cambia`: emparejada con otra hora (`mover`, se mueve con sus reservas y aviso), otra coach (`coach`, con aviso) u
- *   otra duración (`duracion`, sin aviso).
+ *   otra duración (`duracion`, con aviso, decidido por el usuario el 2026-12-07; no cuenta en `ResumenCambio`).
  * - `cancelar`: del horario y sin pareja; se cancela como «Cancelar una clase» (`cancel_origen = 'horario'`).
  * - `crear`: hora nueva sin pareja; crea su clase.
  */
@@ -5359,9 +5820,15 @@ export type ResumenCambio = { mover: number; coach: number; cancelar: number; cr
  * Compara las clases ya creadas de un turno en una fecha con las horas nuevas (decisión 4):
  * 1. Las canceladas por un horario anterior no cuentan.
  * 2. Misma hora con misma hora (si a esa hora hay una en pie y una cancelada a mano, la en pie primero; la otra no se toca).
- * 3. Lo que sobra, en orden: la primera con la primera. Una extra solo se empareja con su misma hora (paso 2); una ajustada
- *    o cancelada a mano sí puede quedarse aquí con una hora distinta (sin tocarse).
+ * 3. Lo que sobra en pie (las del horario y las ajustadas, juntas, por hora e id) se empareja en orden con las horas
+ *    nuevas sin pareja (la primera con la primera): así se conserva el orden y nada se cruza. La del horario se mueve; la
+ *    ajustada se queda en su hora y no se toca, pero ocupa esa hora nueva (ya no crea otra clase). Una extra o una
+ *    cancelada a mano no entra aquí: solo se empareja con su misma hora (paso 2) y, si no, se queda como está sin apartar
+ *    ninguna hora (revisión del plan, P2-I3, decidido por el usuario el 2026-12-07: antes una cancelada a mano podía
+ *    quedarse con la hora a la que tenía que pasar una clase con reservas, y esa clase se cancelaba).
  * 4. Sin pareja: la del horario se cancela; la hecha a mano se queda. Hora nueva sin pareja: se crea.
+ * Una ajustada se queda en su hora aunque ocupe otra, y una extra no se mueve: una del horario que se mueve puede quedar
+ * encimada con alguna de ellas. Eso lo frena `revisarEncimes` antes de guardar (con su mensaje), como cualquier otro encime.
  */
 export function compararTurno(existentes: ClaseDelTurno[], nuevas: HoraNueva[]): CambioDeClase[] {
   const out: CambioDeClase[] = [];
@@ -5390,12 +5857,13 @@ export function compararTurno(existentes: ClaseDelTurno[], nuevas: HoraNueva[]):
     for (const c of ahi.slice(1)) out.push({ tipo: 'mano', classId: c.id, ocupa: null });
   }
   const quedan = cuentan.filter((c) => !usadas.has(c.id)).sort((a, b) => a.time.localeCompare(b.time) || a.id.localeCompare(b.id));
+  // Una extra o una cancelada a mano solo se empareja con su misma hora (paso 2): aquí se queda como está y no aparta nada.
+  const fijas = quedan.filter((c) => c.extra || c.status === 'cancelada');
+  // Paso 3: las en pie que sobran (del horario y ajustadas, juntas y por hora), en orden con las horas sin pareja. Juntas
+  // y no las ajustadas al final: así una del horario nunca pasa antes que una ajustada más temprana y no se cruzan.
+  const enPie = quedan.filter((c) => !c.extra && c.status === 'programada');
   let i = 0;
-  for (const c of quedan) {
-    if (c.extra) {
-      out.push({ tipo: 'mano', classId: c.id, ocupa: null });
-      continue;
-    }
+  for (const c of enPie) {
     const h = sinPareja[i];
     if (h) {
       out.push(emparejar(c, h));
@@ -5404,6 +5872,7 @@ export function compararTurno(existentes: ClaseDelTurno[], nuevas: HoraNueva[]):
       out.push(aMano(c) ? { tipo: 'mano', classId: c.id, ocupa: null } : { tipo: 'cancelar', classId: c.id });
     }
   }
+  for (const c of fijas) out.push({ tipo: 'mano', classId: c.id, ocupa: null });
   for (const h of sinPareja.slice(i)) out.push({ tipo: 'crear', nueva: h });
   return out;
 }
@@ -5424,9 +5893,9 @@ export function sumarResumen(a: ResumenCambio, b: ResumenCambio): ResumenCambio 
   return { mover: a.mover + b.mover, coach: a.coach + b.coach, cancelar: a.cancelar + b.cancelar, crear: a.crear + b.crear };
 }
 
-/** Las clases cuyas alumnas reciben aviso: las que se mueven, cambian de coach o se cancelan. */
+/** Las clases cuyas alumnas reciben aviso: las que se mueven, cambian de coach o de duración, o se cancelan. */
 export function clasesQueAvisan(cambios: CambioDeClase[]): string[] {
-  return cambios.flatMap((c) => ((c.tipo === 'cambia' && (c.mover || c.coach)) || c.tipo === 'cancelar' ? [c.classId] : []));
+  return cambios.flatMap((c) => ((c.tipo === 'cambia' && (c.mover || c.coach || c.duracion)) || c.tipo === 'cancelar' ? [c.classId] : []));
 }
 
 /**
@@ -5733,6 +6202,14 @@ describe('vista previa del horario', () => {
     });
   });
 
+  it('cambiar solo la duración no cuenta en el resumen, pero dice a cuántas alumnas les llega aviso y si ya lo ven', async () => {
+    // Decidido por el usuario el 2026-12-07 (revisión del plan, P2-M5): la duración nueva le avisa a quien tiene reserva.
+    await conReservas();
+    expect(await vistaPreviaHorario(db, gerencia, { ...ejemplo('2026-12-14'), coachId: s.jose, horas: ['18:00', '19:00', '20:00'], durationMinutes: 60 }, LUNES)).toEqual({
+      mover: 0, coach: 0, cancelar: 0, crear: 0, alumnas: 2, enDiasQueVen: true, soloSeGuarda: false,
+    });
+  });
+
   it('hoy cuenta lo que aún no empieza', async () => {
     // Lunes 7 a las 6:30 PM: la de las 6 ya empezó y no se toca; las de las 7 y 8 sí, y los lunes 14 y 21 completos.
     expect(await vistaPreviaHorario(db, gerencia, ejemplo('2026-12-07'), at('2026-12-07', '18:30'))).toMatchObject({ coach: 6, cancelar: 2, crear: 0 });
@@ -5926,7 +6403,8 @@ export async function revisarEntrada(db: DbOrTx, input: EntradaHorario, now: Dat
       'horas',
     );
   }
-  const durationMinutes = input.durationMinutes ?? (await loadEstudio(db)).minutos;
+  // La más común de las horas que valen esta semana (tarea 4: `loadEstudio(db, now)`), no la de versiones viejas o futuras.
+  const durationMinutes = input.durationMinutes ?? (await loadEstudio(db, now)).minutos;
   if (!Number.isInteger(durationMinutes) || durationMinutes < 30 || durationMinutes > 120) throw new UserFacingError('La clase dura de 30 a 120 minutos.', 'durationMinutes');
   let coach: Revisada['coach'] = null;
   if (horas.length > 0) {
@@ -5954,9 +6432,9 @@ export async function revisarEntrada(db: DbOrTx, input: EntradaHorario, now: Dat
 export const nuevasDe = (v: Revisada): HoraNueva[] => v.horas.map((time) => ({ slotId: null, time, coachId: v.coach!.id, durationMinutes: v.durationMinutes }));
 
 export type VistaPrevia = ResumenCambio & {
-  /** Cuántas alumnas con reserva se enterarían (de una clase que se mueve, cambia de coach o se cancela). */
+  /** Cuántas alumnas con reserva se enterarían (de una clase que se mueve, cambia de coach, cambia de duración o se cancela). */
   alumnas: number;
-  /** Si algún cambio cae en un día que las alumnas ya ven. */
+  /** Si algún cambio (también solo de duración) cae en un día que las alumnas ya ven. */
   enDiasQueVen: boolean;
   /** Ninguna fecha creada: solo se guarda y el reloj lo arma después. */
   soloSeGuarda: boolean;
@@ -5977,7 +6455,9 @@ export async function vistaPreviaHorario(db: DbOrTx, e: Equipo, input: EntradaHo
     const { cambios } = await planDelDia(db, fecha, v.turno, v.coach ? nuevasDe(v) : [], now);
     const r = resumirCambios(cambios);
     total = sumarResumen(total, r);
-    if (r.mover + r.coach + r.cancelar + r.crear > 0 && veLaAlumna(fecha, today, rules, abiertos)) enDiasQueVen = true;
+    // La duración nueva no cuenta en el resumen, pero sí cambia lo que ven las alumnas (y les avisa).
+    const algo = r.mover + r.coach + r.cancelar + r.crear > 0 || cambios.some((c) => c.tipo === 'cambia' && c.duracion);
+    if (algo && veLaAlumna(fecha, today, rules, abiertos)) enDiasQueVen = true;
     avisan.push(...clasesQueAvisan(cambios));
   }
   const alumnas =
@@ -6007,7 +6487,7 @@ git commit -m "Panel: la marca de lo que se edita y el horario por turnos (leer,
 
 ### Tarea 12: Guardar el horario de un turno y aplicarlo a las clases ya creadas
 
-`guardarHorario` guarda una versión de un turno desde una fecha (decisión 3: borra las de ese turno con `desde ≥ D` y crea la nueva) y `aplicarTurno` la aplica a las clases ya creadas con las reglas de `compararTurno` (decisión 4, tarea 11): cancela (como «Cancelar una clase», `cancel_origen = 'horario'`, regresa la clase a cada alumna, con aviso), cambia la coach (con aviso, conserva las reservas), mueve (como «Mover una clase», con sus reservas y aviso, sin marcarla ajustada), pone la duración nueva (sin aviso) y crea las horas nuevas. Lo hecho a mano y lo ya empezado no se toca; lo que cae más allá de lo creado solo se guarda.
+`guardarHorario` guarda una versión de un turno desde una fecha (decisión 3: borra las de ese turno con `desde ≥ D` y crea la nueva) y `aplicarTurno` la aplica a las clases ya creadas con las reglas de `compararTurno` (decisión 4, tarea 11): cancela (como «Cancelar una clase», `cancel_origen = 'horario'`, regresa la clase a cada alumna, con aviso), cambia la coach (con aviso, conserva las reservas), mueve (como «Mover una clase», con sus reservas y aviso, sin marcarla ajustada), pone la duración nueva (con aviso a quien tiene reserva; decidido por el usuario el 2026-12-07) y crea las horas nuevas. Lo hecho a mano y lo ya empezado no se toca; lo que cae más allá de lo creado solo se guarda.
 
 Lo que decide esta tarea:
 
@@ -6015,13 +6495,17 @@ Lo que decide esta tarea:
 - **Siempre una versión nueva**, aunque sea igual a la de antes (por ejemplo, volver al horario de siempre después de quitar un turno): sus renglones (`schedule_slot`) son nuevos y ninguna clase los tiene, así que el índice de un renglón por fecha (`class_session_slot_date_idx`) nunca choca con una clase cancelada por un horario anterior que se quedó con el renglón viejo. La lectura (tarea 11) no enseña como cambio una versión igual a la anterior.
 - **Candados, en el orden de siempre:** `luma:horario` (un cambio de horario a la vez); el del día de cada fecha que toca (`luma:clases.mover:<fecha>`, el de «Mover una clase», en orden de fecha); todas las clases de esas fechas (por id); sus alumnas (por id). Se toman **antes** de borrar versiones: borrar una versión vacía el renglón (`slot_id`) de sus clases, y eso las bloquea; así nunca se bloquea una clase antes que un candado de día. `aplicarTurno` los vuelve a pedir (no cambia nada: ya los tiene).
 - **Orden dentro de cada fecha:** cancelar, cambiar coach, acortar, mover de una en una en un orden en que ninguna choque con otra en pie (si no hay orden posible: «El lun 14 dic no se pudieron acomodar las clases. Mueve una a mano y vuelve a guardar.»), poner la duración y el renglón nuevos, y crear. Los encimes del resultado ya los frenó `planDelDia`.
+- **Aviso de la duración nueva** (revisión del plan, P2-M5; decidido por el usuario el 2026-12-07): a cada alumna con reserva en pie en una clase que se queda y cambia de duración le llega «Tu clase termina a otra hora» («Lun 14 dic · 7:00 PM con José: ahora termina a las 8:00 PM.»). Si además se mueve, un solo aviso: «Tu clase cambió de hora» con la hora de término («Ahora es el … y termina a las 6:30 PM; antes era a las 6:00 PM. Si no te queda, cancélala sin costo.»). Es del mismo tipo (`clase_movida`): sin tipo, canal ni ícono nuevos. Solo la duración no cambia `moved_at`: no abre la cancelación sin costo. A la coach no se le avisa la duración (no está entre los avisos de la coach de la spec del panel).
+- **Avisos a la coach:** cancelar, mover y cambiar la coach (`cancelClassInTx`, `moveClassInTx`, `changeCoachInTx`) ya le avisan a la coach en la campana del panel (`avisarCoach`, tabla `notification`), también cuando lo hace el horario; no a quien guardó ni a una coach sin cuenta. Esta tarea no los cambia; la prueba de la campana lo deja escrito.
 - **Bitácora:** `horario.guardar` (entidad `horario`, id `<día>-<turno>`), en tercera persona y sin alumnas: «Cambió el lunes en la tarde desde el lun 14 dic: Andy, 7:00 PM y 8:00 PM» o «Quitó las clases del lunes en la tarde desde el lun 14 dic». En la misma transacción: si falla, no se guarda nada.
 - **Resultado:** `{ turno: TurnoHorario, cambios: ResumenCambio, soloSeGuarda }` (el turno como queda, con su marca nueva).
 
 **Files:**
-- Modify: `src/lib/booking/horario-cambio.ts` (imports; `bloquearFechas` y `aplicarTurno` al final)
+- Modify: `src/lib/booking/notices.ts` (`movidaKey`; `notices.claseTermina`)
+- Modify: `src/lib/avisos/vigencia.ts` (`sinMoverDespues`; «Tu clase termina a otra hora» en `deliverableUntil`)
+- Modify: `src/lib/booking/horario-cambio.ts` (imports; `bloquearFechas` y `aplicarTurno` al final, con `avisarDuracion`)
 - Modify: `src/lib/equipo/horario.ts` (imports; `guardarHorario` al final)
-- Test: `tests/equipo-horario-guardar.test.ts` (nuevo)
+- Test: `tests/equipo-horario-guardar.test.ts` (nuevo), `tests/avisos-vigencia.test.ts` (dos casos)
 
 Usa de la tarea 4 `horasPara(db, desde, hasta)` (por fecha, las horas de la versión que le toca, con `turno` y `slotId`) y de la tarea 5 `cancelClassInTx(tx, actor, cls, reason, now, origen)`, `moveClassInTx(tx, actor, cls, time, now, { manual })` y `changeCoachInTx(tx, actor, cls, coachId, now, { manual })`; de la tarea 5 también que «Cambiar coach» y «Cancelar» del panel marcan `ajustada_at` y `cancel_origen = 'clase'`.
 
@@ -6032,7 +6516,7 @@ Usa de la tarea 4 `horasPara(db, desde, hasta)` (por fecha, las horas de la vers
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { and, count, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { auditLog, classSession, scheduleSlot, scheduleVersion, studentNotification } from '@/db/schema';
+import { auditLog, classSession, notification, scheduleSlot, scheduleVersion, studentNotification } from '@/db/schema';
 import { CambioMientrasError, MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { book } from '@/lib/booking/book';
 import { generateSessionsIfDue } from '@/lib/booking/clock';
@@ -6098,7 +6582,8 @@ const H = (time: string, coachId: string, durationMinutes = 50) => ({ time, coac
 const lunesTarde = (desde: string, coachId: string | null, horas: string[]) => ({ weekday: 0, turno: 'tarde' as const, desde, coachId, horas });
 /** La marca del lunes en la tarde, como la leería la pantalla a esa hora. */
 const marca = async (now = LUNES) => (await horario.leerHorario(db, gerencia, now, { storage })).turnos.find((t) => t.weekday === 0 && t.turno === 'tarde')!.marca;
-const guardar = async (input: ReturnType<typeof lunesTarde>, now = LUNES) => guardarHorario(db, gerencia, { ...input, marca: await marca(now) }, now);
+const guardar = async (input: ReturnType<typeof lunesTarde> & { durationMinutes?: number }, now = LUNES) =>
+  guardarHorario(db, gerencia, { ...input, marca: await marca(now) }, now);
 /** Las clases de la tarde de esa fecha, en orden («18:00 José», «18:00 cancelada horario»). */
 async function tarde(fecha: string) {
   const nombres = new Map([[s.jose, 'José'], [s.andy, 'Andy'], [s.ross, 'Ross'], [s.studio.coachId, 'Gaby']]);
@@ -6243,7 +6728,8 @@ describe('guardar el horario de un turno', () => {
   it('todo o nada: si no se puede escribir la bitácora, no cambia ninguna clase ni la versión', async () => {
     const m = await marca();
     const antes = await versiones();
-    await db.execute(sql`alter table audit_log add constraint sin_bitacora check (false)`);
+    // `not valid`: el `check` no revisa los renglones que ya están (el armado de la prueba puede haber escrito en la bitácora).
+    await db.execute(sql`alter table audit_log add constraint sin_bitacora check (false) not valid`);
     await expect(horario.guardarHorario(db, gerencia, { ...lunesTarde('2026-12-14', s.andy, ['19:00', '20:00']), marca: m }, LUNES)).rejects.toThrow();
     expect(await versiones()).toBe(antes);
     expect(await tarde('2026-12-14')).toEqual(['18:00 José', '19:00 José', '20:00 José']);
@@ -6257,15 +6743,157 @@ describe('guardar el horario de un turno', () => {
       await expect(guardarHorario(db, await makeEquipo(db, rol), { ...lunesTarde('2026-12-14', s.andy, ['19:00']), marca: await marca() }, LUNES)).rejects.toThrow(SIN_PERMISO);
     }
   });
+
+  it('la duración nueva avisa a cada alumna con reserva; si además se mueve, en un solo aviso', async () => {
+    // Decidido por el usuario el 2026-12-07 (revisión del plan, P2-M5). Todo pasa a 60 minutos y la de las 6 PM a las
+    // 5:30 PM (de 5:30 a 6:30 no choca con la de las 7). La duración no cuenta en el resumen; mover, sí.
+    const r = await guardar({ ...lunesTarde('2026-12-14', s.jose, ['17:30', '19:00', '20:00']), durationMinutes: 60 });
+    expect(r.cambios).toEqual({ mover: 2, coach: 0, cancelar: 0, crear: 0 });
+    for (const f of ['2026-12-14', '2026-12-21']) expect(await tarde(f)).toEqual(['17:30 José', '19:00 José', '20:00 José']);
+    for (const h of ['17:30', '19:00', '20:00']) expect((await claseEn(db, '2026-12-14', h)).durationMinutes).toBe(60);
+    const textos = async (id: string) =>
+      db
+        .select({ title: studentNotification.title, body: studentNotification.body })
+        .from(studentNotification)
+        .where(and(eq(studentNotification.studentId, id), eq(studentNotification.kind, 'clase_movida')));
+    // A Ana se le movió y se le alargó: un solo aviso, con la hora nueva y la de término.
+    expect(await textos(ana)).toEqual([
+      {
+        title: 'Tu clase cambió de hora',
+        body: 'Ahora es el Lun 14 dic · 5:30 PM con José y termina a las 6:30 PM; antes era a las 6:00 PM. Si no te queda, cancélala sin costo.',
+      },
+    ]);
+    // A Bea solo se le alargó.
+    expect(await textos(bea)).toEqual([{ title: 'Tu clase termina a otra hora', body: 'Lun 14 dic · 7:00 PM con José: ahora termina a las 8:00 PM.' }]);
+    for (const id of [ana, bea]) expect(await invariantesReservas(db, id, LUNES)).toEqual([]);
+  });
+
+  it('una cancelada a mano no se queda con otra hora: la que tiene reservas se mueve a la hora nueva y no se cancela', async () => {
+    // Revisión del plan, P2-I3 (decidido por el usuario el 2026-12-07). Miércoles 9: la de las 6 PM la canceló el equipo
+    // y Carla tiene lugar en la de las 7 PM. El horario nuevo del miércoles en la tarde es solo 8 PM.
+    const carla = await makeStudent(db, 'Carla');
+    await grantPackage(db, SISTEMA, { studentId: carla, typeKey: '12' }, LUNES);
+    await book(db, alumna(carla), { studentId: carla, classId: (await claseEn(db, '2026-12-09', '19:00')).id }, LUNES);
+    await cancelarClase(db, gerencia, { classId: (await claseEn(db, '2026-12-09', '18:00')).id }, LUNES);
+    const m = (await horario.leerHorario(db, gerencia, LUNES, { storage })).turnos.find((t) => t.weekday === 2 && t.turno === 'tarde')!.marca;
+    const r = await guardarHorario(db, gerencia, { weekday: 2, turno: 'tarde', desde: '2026-12-09', coachId: s.jose, horas: ['20:00'], marca: m }, LUNES);
+    // El 9: la de las 7 pasa a las 8 con Carla; la cancelada a mano se queda como está. El 16: la de las 6 pasa a las 8 y
+    // la de las 7 se cancela.
+    expect(r.cambios).toEqual({ mover: 2, coach: 0, cancelar: 1, crear: 0 });
+    expect(await tarde('2026-12-09')).toEqual(['18:00 cancelada clase', '20:00 José']);
+    expect(await tarde('2026-12-16')).toEqual(['19:00 cancelada horario', '20:00 José']);
+    expect(await avisos(carla)).toEqual(['clase_movida']);
+    expect(await invariantesReservas(db, carla, LUNES)).toEqual([]);
+  });
+
+  it('a la coach con cuenta en el panel le llega a la campana lo que el horario le cancela, le quita o le da', async () => {
+    // `cancelClassInTx`, `moveClassInTx` y `changeCoachInTx` ya avisan a la coach (`avisarCoach`, tabla `notification`);
+    // las coaches de `semanaDePrueba` no tienen cuenta, así que en las demás pruebas no les llega nada.
+    const jose = await makeEquipo(db, 'coach', { coachId: s.jose });
+    const andy = await makeEquipo(db, 'coach', { coachId: s.andy });
+    await guardar(lunesTarde('2026-12-14', s.andy, ['19:00', '20:00']));
+    const campana = async (id: string) => (await db.select({ message: notification.message }).from(notification).where(eq(notification.userId, id))).map((n) => n.message).sort();
+    // José: las dos de las 6 PM que se cancelan y las cuatro que ya no da. Andy: las cuatro que le tocan. A quien guardó, nada.
+    expect(await campana(jose.id)).toHaveLength(6);
+    const deAndy = await campana(andy.id);
+    expect(deAndy).toHaveLength(4);
+    expect(deAndy[0]).toMatch(/^Te toca la clase de las 7:00 PM del /);
+    expect(await campana(gerencia.id)).toEqual([]);
+  });
 });
 ```
 
-- [ ] **Paso 2: Correrla y ver que falla**
+Y en `tests/avisos-vigencia.test.ts`, al final del archivo:
 
-Run: `P test tests/equipo-horario-guardar.test.ts`
-Expected: FAIL (`horario.guardarHorario` no existe: «is not a function»).
+```ts
+describe('la duración nueva de una clase (horario de siempre, plan de la 2b, tarea 12)', () => {
+  it('«Tu clase termina a otra hora» sirve hasta la clase; si después se movió la clase, ya no', async () => {
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    const { bookingId } = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    const label = { when: 'Lun 23 nov · 6:00 PM', time: '6:00 PM', coach: 'Gaby' };
+    const n = notices.claseTermina(bookingId, label, '19:00', NOW);
+    expect(n).toMatchObject({ kind: 'clase_movida', title: 'Tu clase termina a otra hora', body: 'Lun 23 nov · 6:00 PM con Gaby: ahora termina a las 7:00 PM.' });
+    expect(await deliverableUntil(db, aviso(n.kind, n.dedupeKey), NOW)).toEqual(at('2026-11-23', '18:00'));
+    await moveClass(db, SISTEMA, { classId: cls, time: '19:00' }, at('2026-11-23', '10:05'));
+    expect(await deliverableUntil(db, aviso(n.kind, n.dedupeKey), at('2026-11-23', '10:10'))).toBeNull();
+  });
 
-- [ ] **Paso 3: `bloquearFechas` y `aplicarTurno`.** En `src/lib/booking/horario-cambio.ts`, cambiar el bloque de imports entero por:
+  it('si además se mueve, es «Tu clase cambió de hora» con la hora de término y la clave de `claseMovida`', () => {
+    const label = { when: 'Lun 23 nov · 5:30 PM', time: '5:30 PM', coach: 'Gaby' };
+    expect(notices.claseTermina('b1', label, '18:30', NOW, '18:00')).toEqual({
+      kind: 'clase_movida',
+      title: 'Tu clase cambió de hora',
+      body: 'Ahora es el Lun 23 nov · 5:30 PM con Gaby y termina a las 6:30 PM; antes era a las 6:00 PM. Si no te queda, cancélala sin costo.',
+      href: '/mis-clases',
+      dedupeKey: notices.claseMovida('b1', label, '18:00', NOW).dedupeKey,
+    });
+  });
+});
+```
+
+- [ ] **Paso 2: Correrlas y ver que fallan**
+
+Run: `P test tests/equipo-horario-guardar.test.ts tests/avisos-vigencia.test.ts`
+Expected: FAIL (`horario.guardarHorario` no existe: «is not a function»; `notices.claseTermina` tampoco: «is not a function»).
+
+- [ ] **Paso 3: el aviso de la duración, `bloquearFechas` y `aplicarTurno`.**
+
+Primero el aviso (decidido por el usuario el 2026-12-07, revisión del plan P2-M5). Es del mismo tipo que «Tu clase cambió de hora» (`clase_movida`): mismos canales, mismo ícono y la misma lista de «¿Le llegó?» de la clase (`entrega.ts` enseña el último de ese tipo de cada alumna), así que no hay tipo nuevo. En `src/lib/booking/notices.ts`, después de `tiempoKey`:
+
+```ts
+/** La clave de «Tu clase cambió de hora»: la reserva y la hora del cambio (`entrega.ts`, `vigencia.ts`). */
+export const movidaKey = (bookingId: string, now: Date) => `movida:${bookingId}:${now.getTime()}`;
+```
+
+en `notices.claseMovida`, cambiar el renglón de su clave (``dedupeKey: `movida:${bookingId}:${now.getTime()}`,``) por `dedupeKey: movidaKey(bookingId, now),`, y sumar después de `claseMovida`:
+
+```ts
+  /**
+   * El horario de siempre cambió la duración de su clase (plan de la 2b, tarea 12; decidido por el usuario el
+   * 2026-12-07). `fin` es la hora de término nueva, «19:50». Si además la movió (`antes`, la hora de antes, «18:00»), es
+   * «Tu clase cambió de hora» con la hora de término y la clave de `claseMovida`: un solo aviso. Si no, «Tu clase termina
+   * a otra hora», del mismo tipo y con su propia clave (`duracion:<reserva>:<ms>`): no dice que puede cancelar sin costo,
+   * porque la hora no cambió.
+   */
+  claseTermina: (bookingId: string, c: ClassLabel, fin: string, now: Date, antes?: string): Notice =>
+    antes
+      ? {
+          kind: 'clase_movida',
+          title: 'Tu clase cambió de hora',
+          body: `Ahora es el ${c.when} con ${c.coach} y termina a ${laHora(fin)}; antes era a ${laHora(antes)}. Si no te queda, cancélala sin costo.`,
+          href: '/mis-clases',
+          dedupeKey: movidaKey(bookingId, now),
+        }
+      : {
+          kind: 'clase_movida',
+          title: 'Tu clase termina a otra hora',
+          body: `${c.when} con ${c.coach}: ahora termina a ${laHora(fin)}.`,
+          href: '/mis-clases',
+          dedupeKey: `duracion:${bookingId}:${now.getTime()}`,
+        },
+```
+
+En `src/lib/avisos/vigencia.ts`, después de `horaDeLaClave`:
+
+```ts
+/**
+ * «Tu clase termina a otra hora» (`duracion:<reserva>:<ms>`) sale si la clase no se movió después: si se movió, ya le
+ * llegó «Tu clase cambió de hora» y este diría una hora vieja.
+ */
+const sinMoverDespues = (n: Notice, movedAt: Date | null) => movedAt === null || movedAt.getTime() <= horaDeLaClave(n.dedupeKey);
+```
+
+y en el `case 'clase_movida'` de `deliverableUntil`, cambiar el renglón de `vigente` por:
+
+```ts
+      const vigente =
+        b &&
+        b.status === 'reservada' &&
+        b.classStatus === 'programada' &&
+        (n.kind !== 'clase_movida' || (n.dedupeKey.startsWith('duracion:') ? sinMoverDespues(n, b.movedAt) : delUltimoMovimiento(n, b.movedAt)));
+```
+
+Después, en `src/lib/booking/horario-cambio.ts`, cambiar el bloque de imports entero por:
 
 ```ts
 import { and, eq, inArray, sql } from 'drizzle-orm';
@@ -6275,8 +6903,9 @@ import { UserFacingError } from '@/lib/errors';
 import { readState } from '@/lib/system-state';
 import { cancelClassInTx, type CancelOrigen } from './class-cancel';
 import { changeCoachInTx, moveClassInTx } from './class-move';
-import { lockClasses, lockStudentRow, type ClassRow, type StudioActor } from './core';
+import { classLabel, lockClasses, lockStudentRow, notifyStudent, type ClassRow, type StudioActor } from './core';
 import { horasPara } from './horario-version';
+import { notices } from './notices';
 import { addDays, dayLabelShort, laHora, studioDate, studioInstant, studioTime } from './time';
 import { turnoDe, type Turno } from './turno';
 ```
@@ -6329,9 +6958,32 @@ export async function aplicarTurno(tx: Tx, actor: StudioActor, input: { weekday:
 
 const filaDe = async (tx: Tx, id: string): Promise<ClassRow> => (await tx.select().from(classSession).where(eq(classSession.id, id)))[0];
 
+/** A qué hora termina una clase que empieza a `time` y dura `minutos` («19:50»). */
+const terminaA = (fecha: string, time: string, minutos: number) => studioTime(new Date(studioInstant(fecha, time).getTime() + minutos * MIN));
+
+/**
+ * El aviso de la duración nueva a cada alumna con reserva en pie en esa clase (decidido por el usuario el 2026-12-07). Si
+ * la clase también se mueve, es «Tu clase cambió de hora» con la hora de término (misma clave que el de `moveClassInTx`,
+ * que ya no entra); si no, «Tu clase termina a otra hora». Con la coach que tiene en ese momento (el paso 2 ya la cambió).
+ */
+async function avisarDuracion(tx: Tx, fecha: string, c: Extract<CambioDeClase, { tipo: 'cambia' }>, now: Date): Promise<void> {
+  const cls = await filaDe(tx, c.classId);
+  const reservas = await tx
+    .select({ id: booking.id, studentId: booking.studentId })
+    .from(booking)
+    .where(and(eq(booking.classId, cls.id), eq(booking.status, 'reservada')));
+  if (reservas.length === 0) return;
+  const label = await classLabel(tx, { localDate: fecha, startsAt: studioInstant(fecha, c.nueva.time), coachId: cls.coachId });
+  const fin = terminaA(fecha, c.nueva.time, c.nueva.durationMinutes);
+  const antes = c.mover ? studioTime(cls.startsAt) : undefined;
+  for (const b of reservas) await notifyStudent(tx, b.studentId, notices.claseTermina(b.id, label, fin, now, antes), { horaReal: true });
+}
+
 /**
  * Los cambios de una fecha, ya revisados (sin encimes al final). Orden: cancelar, cambiar coach, acortar, mover de una en
- * una sin chocar, duración y renglón nuevos, crear. Cada paso con su aviso de siempre; nada queda marcado como ajustado.
+ * una sin chocar, duración y renglón nuevos, crear. Cada paso con su aviso de siempre, y la duración nueva con el suyo
+ * (junto con el de mover si la clase también se mueve); nada queda marcado como ajustado. Cancelar, mover y cambiar la
+ * coach también le avisan a la coach en la campana del panel (`avisarCoach`, dentro de cada `*InTx`).
  */
 async function aplicarDia(tx: Tx, actor: StudioActor, fecha: string, cambios: CambioDeClase[], now: Date) {
   const cambian = cambios.filter((c): c is Extract<CambioDeClase, { tipo: 'cambia' }> => c.tipo === 'cambia');
@@ -6361,13 +7013,18 @@ async function aplicarDia(tx: Tx, actor: StudioActor, fecha: string, cambios: Ca
     const i = porMover.findIndex(cabe);
     if (i < 0) throw new UserFacingError(`El ${dayLabelShort(fecha).toLowerCase()} no se pudieron acomodar las clases. Mueve una a mano y vuelve a guardar.`);
     const [c] = porMover.splice(i, 1);
+    // Si además cambia la duración, el aviso de mover ya dice a qué hora termina: se pone antes, con la misma clave, y el
+    // de `moveClassInTx` ya no entra (`notifyStudent` no repite una clave). Un solo aviso por alumna.
+    if (c.duracion) await avisarDuracion(tx, fecha, c, now);
     await moveClassInTx(tx, actor, await filaDe(tx, c.classId), c.nueva.time, now, { manual: false });
   }
-  // 5. La duración nueva (sin aviso) y el renglón de la versión nueva.
+  // 5. La duración nueva y el renglón de la versión nueva. A quien tiene reserva en una que cambia de duración sin
+  //    moverse le llega «Tu clase termina a otra hora» (decidido por el usuario el 2026-12-07).
   for (const c of cambios) {
     if (c.tipo === 'queda' || c.tipo === 'cambia') {
       await tx.update(classSession).set({ durationMinutes: c.nueva.durationMinutes, slotId: c.nueva.slotId }).where(eq(classSession.id, c.classId));
     }
+    if (c.tipo === 'cambia' && c.duracion && !c.mover) await avisarDuracion(tx, fecha, c, now);
   }
   // 6. Las horas nuevas sin pareja, cada una con su renglón.
   const crear = cambios.filter((c): c is Extract<CambioDeClase, { tipo: 'crear' }> => c.tipo === 'crear');
@@ -6485,20 +7142,20 @@ export async function guardarHorario(
 
 - [ ] **Paso 5: Correr las pruebas**
 
-Run: `P test tests/equipo-horario-guardar.test.ts tests/equipo-horario.test.ts tests/booking-horario-cambio.test.ts`
+Run: `P test tests/equipo-horario-guardar.test.ts tests/equipo-horario.test.ts tests/booking-horario-cambio.test.ts tests/avisos-vigencia.test.ts`
 Expected: PASS.
 
-- [ ] **Paso 6: Batería completa** (toca cancelar, mover y cambiar coach por dentro)
+- [ ] **Paso 6: Batería completa** (toca cancelar, mover y cambiar coach por dentro, y la clave de «Tu clase cambió de hora»)
 
 Run: `P test`
-Expected: PASS.
+Expected: PASS. Mover, cambiar la coach y cancelar ya le avisan a la coach en la campana del panel (`avisarCoach`, tabla `notification`), también cuando lo hace el horario. Ninguna prueba de esta tarea cuenta esa tabla salvo la de la campana: las coaches de `semanaDePrueba` no tienen cuenta, así que no reciben nada. Si una prueba de otro archivo cuenta los renglones de `notification` y ahora sale con más, se revisa que sean los de la coach (no se cambia la cuenta a ciegas).
 
 - [ ] **Paso 7: tsc, lint y commit**
 
 ```bash
 P exec tsc --noEmit; P lint
-git add src/lib/booking/horario-cambio.ts src/lib/equipo/horario.ts tests/equipo-horario-guardar.test.ts
-git commit -m "Panel: guardar el horario de un turno desde una fecha y aplicarlo a las clases ya creadas, con sus avisos"
+git add src/lib/booking/notices.ts src/lib/avisos/vigencia.ts src/lib/booking/horario-cambio.ts src/lib/equipo/horario.ts tests/equipo-horario-guardar.test.ts tests/avisos-vigencia.test.ts
+git commit -m "Panel: guardar el horario de un turno desde una fecha y aplicarlo a las clases ya creadas, con sus avisos (también el de la duración nueva)"
 ```
 
 ---
@@ -6651,7 +7308,8 @@ describe('cuántos días ven las alumnas', () => {
   });
 
   it('todo o nada: si no se puede escribir la bitácora, no cambia el número ni se anotan días', async () => {
-    await db.execute(sql`alter table audit_log add constraint sin_bitacora check (false)`);
+    // `not valid`: el `check` no revisa los renglones que ya están (si alguno ya escribió en la bitácora, el `alter` fallaría).
+    await db.execute(sql`alter table audit_log add constraint sin_bitacora check (false) not valid`);
     await expect(horario.guardarAbreDias(db, gerencia, { abreDias: 3, marca: marcaDe(7) }, LUNES)).rejects.toThrow();
     expect((await getBookingRules(db)).abreDias).toBe(7);
     expect(await db.select().from(diaAbierto)).toEqual([]);
@@ -6746,17 +7404,18 @@ git commit -m "Panel: cuántos días ven las alumnas desde el horario; bajarlo d
 
 ### Tarea 14: Los reformers
 
-Agregar uno, decir dónde está, sacarlo de uso y volverlo a usar (decisión 12; spec del panel, secciones 9 y 11; dibujo `reformersP` de `fuente\p3-linea.js`). Sacar uno vale para las clases en pie que aún no empiezan: cada reserva en él pasa al primer reformer libre de su clase (por número) con el aviso nuevo `lugar_cambiado`; sin lugar, se cancela, se le regresa la clase y se le avisa con «El estudio canceló tu reserva»; una oferta en pie que lo apartaba pasa a otro libre o vuelve a esperar sin aviso (G18). Cada reformer es una pieza con su marca (decisión 13).
+Agregar uno, decir dónde está, sacarlo de uso y volverlo a usar (decisión 12; spec del panel, secciones 9 y 11; dibujo `reformersP` de `fuente\p3-linea.js`). Sacar uno vale para las clases en pie que aún no empiezan: cada reserva en él pasa al primer reformer libre de su clase (por número) con el aviso nuevo `lugar_cambiado`; si no hay libre, toma el que apartaba una oferta en pie (la reserva va antes que la lista de espera); solo si todos los demás tienen reserva, se cancela, se le regresa la clase y se le avisa con «El estudio canceló tu reserva». Una oferta en pie que lo apartaba, o que apartaba el lugar que tomó una reserva, pasa a otro libre o vuelve a esperar sin aviso (G18). Sacarlo no mueve, cancela ni cambia ninguna clase: no le avisa a ninguna coach. Cada reformer es una pieza con su marca (decisión 13).
 
-Tres decisiones de detalle de esta tarea (van en «Cambios al armazón» de la respuesta):
+Tres decisiones de detalle de esta tarea (van en «Cambios al armazón» de la respuesta; la segunda la decidió el usuario el 2026-12-07):
 
-- **Nadie queda en un reformer guardado, tampoco en una clase nueva.** Además del orden del armazón (`luma:reformers`, luego todas las clases en pie que no han empezado por id, luego alumnas), `sacarReformerEnTx` toma la tabla `class_session` en modo `SHARE ROW EXCLUSIVE` justo después del candado de aviso: mientras se saca (milisegundos), ninguna clase se crea, se vuelve a abrir, se mueve ni se borra (choca con `insert`, `update` y `delete`; no con leer ni con bloquear una fila, así que reservar no espera por ella). Sin esto, una clase creada o vuelta a abrir mientras (abrir una clase, guardar el horario, volver a abrir, el reloj) podía recibir una reserva en ese reformer que no estaba en la lista. Si una operación del equipo ya bloqueó la fila de una clase por venir y todavía no la escribe, las dos se esperan: Postgres corta una y `inBookingTx` la repite.
-- **Una oferta ya vencida no aparta** al buscar el lugar de una reserva (`takenReformers` con `now`): la reserva va antes que la fila. Una oferta vencida que apartaba el reformer que sale se queda como está y la vence el reloj por el camino de siempre (`expireOffer`, G18). Solo se mueven las ofertas en pie.
+- **Nadie queda en un reformer guardado, tampoco en una clase nueva.** Además del orden del armazón (`luma:reformers`, luego todas las clases en pie que no han empezado por id, luego alumnas), `sacarReformerEnTx` toma la tabla `class_session` en modo `SHARE ROW EXCLUSIVE` justo después del candado de aviso: mientras se saca (milisegundos), ninguna clase se crea, se vuelve a abrir, se mueve, se cancela ni se borra (choca con `insert`, `update` y `delete`; no con leer ni con bloquear una fila, así que reservar, que bloquea la clase pero no la escribe, no choca así). Sin esto, una clase creada o vuelta a abrir mientras (abrir una clase, guardar el horario, volver a abrir, el reloj) podía recibir una reserva en ese reformer que no estaba en la lista. **Con quien ya bloqueó una clase en pie sin empezar y la va a escribir** (mover, cambiar la coach, cancelar, cerrar un día, deshacer una extra, guardar el horario) **no es una espera sino un interbloqueo** (revisión del plan, P2-I1): el `LOCK TABLE` entra (es compatible con su `for no key update`), sacar espera esa fila y la otra, al escribir, espera la tabla. Postgres corta una de las dos con 40P01 y, como las dos van en `inBookingTx`, se repite y terminan las dos. Es el arreglo mínimo y se queda así; lo prueba el caso 7 de la tarea 16 (en los dos órdenes).
+- **La reserva va antes que la lista de espera** (decidido por el usuario el 2026-12-07, revisión del plan P2-I2). El lugar de cada reserva se busca en dos pasos: primero el primer reformer que nadie tiene, ni reserva ni oferta en pie (`takenReformers` con `now`: una oferta ya vencida no aparta); si no hay, el primero que no tiene reserva, contando **solo las reservas** (`takenReformers` con la opción nueva `soloReservas`, que se suma en `core.ts`): lo apartaba una oferta en pie, y esa oferta le cede el lugar por el mismo camino que las ofertas del reformer que sale (pasa a otro libre o vuelve a esperar con su turno, sin aviso, G18). Solo si todos los demás tienen reserva, la reserva se cancela. Se busca primero uno del todo libre para no mover una oferta sin necesidad. Una oferta vencida que apartaba el reformer que sale (o el que toma una reserva) se queda como está y la vence el reloj por el camino de siempre (`expireOffer`, G18). Solo se mueven las ofertas en pie.
 - **`notices.lugarCambiado` lleva `now`** (`lugarCambiado(bookingId, classId, c, numero, now)`): su clave es `lugar:<reserva>:<ms>`, para que, si el reformer nuevo también sale de uso, el segundo aviso entre a la bandeja (con la clave sin hora no entraría). Y **`notices.reservaSinLugar` lleva `ilimitado`** (`reservaSinLugar(bookingId, c, ilimitado)`): con Ilimitado no hay clase que regresar, se le dice lo de su día, como `reservaCancelada`.
 
 `agregarReformer` recibe `numero`, el que enseñó la hoja («Agregar el reformer 6»): si ya no es el que sigue, es «Alguien cambió esto mientras lo veías.» con la lista nueva (así el doble clic tampoco agrega dos). `actual`, en todo choque de reformers, es la lista entera (`ReformersVista`), para que la pantalla la vuelva a pintar.
 
 **Files:**
+- Modify: `src/lib/booking/core.ts` (`takenReformers` suma la opción `soloReservas`)
 - Create: `src/lib/booking/reformer-fuera.ts` (`candadoReformers`, `sacarReformerEnTx`, `ReformerFuera`, `NOTA_SIN_LUGAR`)
 - Create: `src/lib/equipo/reformers.ts` (`leerReformers`, `agregarReformer`, `cambiarReformer`, `sacarDeUso`, `volverAUsar`, sus tipos y textos)
 - Modify: `src/lib/booking/notices.ts` (`lugar_cambiado` en `NoticeKind`; `notices.lugarCambiado` y `notices.reservaSinLugar`)
@@ -6981,6 +7640,42 @@ describe('sacar un reformer de uso', () => {
     for (const n of [1, 2, 3, 4, 5]) expect(await invariantesReservas(db, s[n].studentId, NOW)).toEqual([]);
   });
 
+  it('la reserva le gana el lugar a una oferta en pie: sin otro libre, la oferta se lo cede y vuelve a esperar sin aviso; nadie se cancela', async () => {
+    // Decidido por el usuario el 2026-12-07 (revisión del plan, P2-I2): la reserva confirmada va antes que la lista de espera.
+    const c = await makeClass(db, studio, '2026-11-25', '18:00');
+    const s = await llena(c);
+    const w = await enEspera(c, 'Wendy');
+    await soltar(s[5]); // a Wendy se le aparta el 5 hasta las 10:30: a las 10:00 sigue en pie
+    expect(await filaDe(w.entryId)).toMatchObject({ status: 'ofrecida', reformerId: rf(5) });
+    expect(await sacar(2)).toMatchObject({ movidas: 1, canceladas: 0, ofertasMovidas: 0, ofertasEsperando: 1 });
+    expect(await reservaDe(s[2].bookingId)).toMatchObject({ status: 'reservada', reformerId: rf(5) });
+    for (const n of [1, 3, 4]) expect((await reservaDe(s[n].bookingId)).status).toBe('reservada');
+    const [aviso] = (await avisosDe(s[2].studentId)).filter((n) => n.kind === 'lugar_cambiado');
+    expect(aviso.body).toMatch(/reformer 5\b/);
+    expect((await avisosDe(s[2].studentId)).filter((n) => n.kind === 'reserva_cancelada')).toEqual([]);
+    // La oferta cedió el lugar: vuelve a esperar con su turno, sin «Se acabó el tiempo» ni otro aviso (G18).
+    const fila = await filaDe(w.entryId);
+    expect(fila).toMatchObject({ status: 'esperando', reformerId: null, offerExpiresAt: null });
+    expect(fila.offeredAt).not.toBeNull();
+    const tipos = (await avisosDe(w.studentId)).map((n) => n.kind);
+    expect(tipos).not.toContain('tiempo_acabado');
+    expect(tipos).not.toContain('lugar_cambiado');
+    expect(await logsDe('reformer.fuera')).toEqual([expect.objectContaining({ summary: 'Sacó de uso el reformer 2 · 1 reserva cambió de lugar' })]);
+    for (const n of [1, 2, 3, 4]) expect(await invariantesReservas(db, s[n].studentId, NOW)).toEqual([]);
+    expect(await invariantesReservas(db, w.studentId, NOW)).toEqual([]);
+  });
+
+  it('con un reformer que nadie tiene, la reserva va ahí y la oferta en pie se queda con el suyo', async () => {
+    const c = await makeClass(db, studio, '2026-11-25', '18:00');
+    const s = await llena(c);
+    const w = await enEspera(c, 'Wendy');
+    await soltar(s[4]); // a Wendy se le aparta el 4
+    await soltar(s[5]); // nadie más espera: el 5 queda libre
+    expect(await sacar(2)).toMatchObject({ movidas: 1, canceladas: 0, ofertasMovidas: 0, ofertasEsperando: 0 });
+    expect((await reservaDe(s[2].bookingId)).reformerId).toBe(rf(5));
+    expect(await filaDe(w.entryId)).toMatchObject({ status: 'ofrecida', reformerId: rf(4) });
+  });
+
   it('no se puede sacar el último en uso; uno ya fuera de uso no se saca otra vez; uno en uso no se vuelve a poner', async () => {
     for (const n of [1, 2, 3, 4]) await sacar(n);
     await expect(sacar(5)).rejects.toThrow(reformers.ULTIMO_EN_USO);
@@ -7198,7 +7893,50 @@ y en el `switch` de `deliverableUntil`, antes de `case 'clase_cancelada':`:
     }
 ```
 
-- [ ] **Paso 4: `reformer-fuera.ts`**
+- [ ] **Paso 4: `takenReformers` con `soloReservas`, y `reformer-fuera.ts`**
+
+En `src/lib/booking/core.ts`, `takenReformers` (renglones 224 a 250, con su comentario) queda así (suma la opción `soloReservas`; sin ella cuenta exactamente lo mismo que hoy):
+
+```ts
+/**
+ * Los reformers ocupados de cada clase: los de sus reservas en pie y los apartados por una oferta.
+ * Es la única cuenta de lugares del sistema: la usan reservar (`freeReformers`), el horario y Elegir lugar (2c).
+ * Con `now`, una oferta vencida ya no aparta (para lo que solo lee y no puede vencerla); sin `now`, cuenta toda oferta
+ * en pie (las operaciones vencen antes las suyas con `expireDueOffers`). Una oferta sin hora de vencimiento sigue
+ * apartando también con `now`, porque `expireDueOffers` nunca la vence. El 3 suma aquí el lugar apartado mientras
+ * paga (regla 14 de la spec).
+ * Con `soloReservas`, solo los de sus reservas en pie, sin las ofertas: sacar un reformer de uso lo usa para que una
+ * reserva le gane el lugar a una oferta de la lista de espera (plan de la 2b, tarea 14; decidido por el usuario el
+ * 2026-12-07). Nadie más lo pide: para reservar, una oferta sí aparta.
+ *
+ * Caso pasajero, a propósito: con `now`, el horario deja de contar una oferta recién vencida y enseña ese lugar libre.
+ * Pero si en esa clase hay alguien «esperando», `book` vence la oferta y le pasa el lugar a la siguiente de la fila
+ * (`offerFreePlaces`), así que contesta `ClassFullError`. Dura hasta que pasa el reloj (cada minuto); en pantalla lo
+ * cubre la lectura 10 del plan del 2c.
+ */
+export async function takenReformers(
+  db: DbOrTx,
+  classIds: string[],
+  opts: { now?: Date; soloReservas?: boolean } = {},
+): Promise<Map<string, Set<string>>> {
+  const out = new Map(classIds.map((id) => [id, new Set<string>()]));
+  if (classIds.length === 0) return out;
+  const booked = await db
+    .select({ classId: booking.classId, reformerId: booking.reformerId })
+    .from(booking)
+    .where(and(inArray(booking.classId, classIds), inArray(booking.status, HOLDING)));
+  const held = opts.soloReservas
+    ? []
+    : await db
+        .select({ classId: waitlistEntry.classId, reformerId: waitlistEntry.reformerId })
+        .from(waitlistEntry)
+        .where(and(inArray(waitlistEntry.classId, classIds), eq(waitlistEntry.status, 'ofrecida'), opts.now ? or(isNull(waitlistEntry.offerExpiresAt), gt(waitlistEntry.offerExpiresAt, opts.now)) : undefined));
+  for (const r of [...booked, ...held]) if (r.reformerId) out.get(r.classId)?.add(r.reformerId);
+  return out;
+}
+```
+
+Y el archivo nuevo:
 
 ```ts
 // src/lib/booking/reformer-fuera.ts
@@ -7216,9 +7954,9 @@ export type ReformerFuera = {
   movidas: number;
   /** Reservas canceladas porque su clase ya no tenía otro libre (se les regresó la clase, con aviso). */
   canceladas: number;
-  /** Ofertas en pie de la lista de espera que pasaron a otro reformer libre (sin aviso). */
+  /** Ofertas en pie de la lista de espera (en este reformer, o en el que tomó una reserva) que pasaron a otro libre (sin aviso). */
   ofertasMovidas: number;
-  /** Ofertas en pie que, sin otro libre, volvieron a esperar con su turno (sin aviso, G18). */
+  /** Ofertas en pie (en este reformer, o en el que tomó una reserva) que, sin otro libre, volvieron a esperar con su turno (sin aviso, G18). */
   ofertasEsperando: number;
 };
 
@@ -7233,20 +7971,28 @@ export async function candadoReformers(tx: Tx): Promise<void> {
 /**
  * Sacar un reformer de uso (decisión 12 del plan de la 2b; regla 8 del usuario). Vale para las clases en pie que aún no
  * empiezan; las que ya empezaron siguen como estaban. Cada reserva en él pasa al primer reformer en uso que nadie tiene en
- * su clase (por número) y se le avisa («Cambiamos tu lugar»). Si su clase no tiene otro libre, se cancela como si el estudio
- * la cancelara a tiempo: se le regresa la clase (en el Ilimitado, el movimiento queda en 0), se le acomoda la fila (regla 1)
- * y se le avisa («El estudio canceló tu reserva»). La reserva va antes que la fila: una oferta ya vencida no aparta su
- * lugar (`takenReformers` con `now`). Después, cada oferta en pie que apartaba este reformer pasa a otro libre (sin aviso:
- * el suyo no dice número) o, sin lugar, vuelve a esperar con su turno y sin aviso, como en `expireOffer` (G18). Una oferta
- * ya vencida en él no se toca: el reloj la vence por el camino de siempre (`expireOffer` ya sabe de reformers fuera de uso).
- * Quien llama revisa antes que esté en uso y que no sea el último; todo va en su transacción.
+ * su clase (por número; una oferta ya vencida no lo aparta, `takenReformers` con `now`) y se le avisa («Cambiamos tu
+ * lugar»). La reserva va antes que la lista de espera (decidido por el usuario el 2026-12-07, revisión del plan P2-I2): si
+ * no hay ninguno libre, toma el primero que no tiene reserva (`takenReformers` con `soloReservas`), que apartaba una oferta
+ * en pie, y esa oferta le cede el lugar. Solo si todos los demás tienen reserva, la suya se cancela como si el estudio la
+ * cancelara a tiempo: se le regresa la clase (en el Ilimitado, el movimiento queda en 0), se le acomoda la fila (regla 1) y
+ * se le avisa («El estudio canceló tu reserva»). Después, cada oferta en pie que apartaba este reformer, o el lugar que tomó
+ * una reserva, pasa a otro libre (sin aviso: el suyo no dice número) o, sin lugar, vuelve a esperar con su turno y sin
+ * aviso, como en `expireOffer` (G18). Una oferta ya vencida no se toca: el reloj la vence por el camino de siempre
+ * (`expireOffer` ya sabe de reformers fuera de uso). Quien llama revisa antes que esté en uso y que no sea el último; todo
+ * va en su transacción. No mueve, cancela ni cambia ninguna clase, así que no le avisa a ninguna coach.
  * Candados: `luma:reformers` (quien llama ya lo tiene: se vuelve a pedir y pasa); la tabla `class_session` en modo
- * `SHARE ROW EXCLUSIVE`, para que mientras tanto ninguna clase se cree, se vuelva a abrir, se mueva ni se borre (choca con
- * insert, update y delete; no con leer ni con bloquear una fila, así que reservar no la espera): así la lista de abajo son
- * todas las clases donde alguien podría tener este reformer; luego esas clases, por id (Postgres las bloquea en el orden
- * del ORDER BY, como `lockClasses`); luego las alumnas a las que se les cancela, por id; al final la fila del reformer.
- * Quien reservaba a la vez en una de esas clases ya guardó (y su reserva se mueve aquí) o espera a que esto termine y ya
- * no lo ve en uso.
+ * `SHARE ROW EXCLUSIVE`, para que mientras tanto ninguna clase se cree, se vuelva a abrir, se mueva, se cancele ni se borre
+ * (choca con insert, update y delete; no con leer ni con bloquear una fila): así la lista de abajo son todas las clases
+ * donde alguien podría tener este reformer; luego esas clases, por id (Postgres las bloquea en el orden del ORDER BY, como
+ * `lockClasses`); luego las alumnas a las que se les cancela, por id; al final la fila del reformer. Quien reservaba a la
+ * vez en una de esas clases (reservar bloquea la clase pero no la escribe) ya guardó (y su reserva se mueve aquí) o espera
+ * a que esto termine y ya no lo ve en uso. Quien crea una clase o vuelve a abrir una cancelada solo espera la tabla.
+ * Con quien ya bloqueó una clase en pie sin empezar y la va a escribir (mover, cambiar la coach, cancelar, cerrar un día,
+ * deshacer una extra, guardar el horario) no es una espera sino un **interbloqueo** (revisión del plan, P2-I1): este `LOCK
+ * TABLE` entra (es compatible con el ROW SHARE de su `for no key update`), aquí se espera su fila y ella, al escribir, pide
+ * ROW EXCLUSIVE y espera la tabla. Postgres lo detecta (`deadlock_timeout`, un segundo) y corta una de las dos con 40P01;
+ * las dos van en `inBookingTx`, que la repite, así que terminan las dos (caso 7 de la tarea 16).
  */
 export async function sacarReformerEnTx(tx: Tx, actor: StudioActor, reformerId: string, now: Date): Promise<ReformerFuera> {
   const out: ReformerFuera = { movidas: 0, canceladas: 0, ofertasMovidas: 0, ofertasEsperando: 0 };
@@ -7268,17 +8014,23 @@ export async function sacarReformerEnTx(tx: Tx, actor: StudioActor, reformerId: 
           .from(booking)
           .where(and(inArray(booking.classId, ids), eq(booking.reformerId, reformerId), eq(booking.status, 'reservada')))
           .for('no key update');
-  // A dónde va cada una: el primer reformer en uso (sin este) que nadie tiene en su clase. En una clase hay a lo más una
-  // reserva en este reformer (índice `booking_class_reformer_idx`), así que dos reservas nunca piden el mismo lugar.
+  // A dónde va cada una (la reserva va antes que la lista de espera; decidido por el usuario el 2026-12-07): el primer
+  // reformer en uso (sin este) que nadie tiene en su clase, ni una reserva ni una oferta en pie (`apartados`; una oferta ya
+  // vencida no aparta); si no hay, el primero que no tiene reserva (`reservados`, solo reservas): lo apartaba una oferta en
+  // pie, que le cede el lugar (abajo). Si tampoco hay, ninguno: se cancela. En una clase hay a lo más una reserva en este
+  // reformer (índice `booking_class_reformer_idx`), así que dos reservas nunca piden el mismo lugar.
   const enUso = (await tx.select({ id: reformer.id, number: reformer.number }).from(reformer).where(eq(reformer.inUse, true)).orderBy(asc(reformer.number))).filter(
     (r) => r.id !== reformerId,
   );
-  const ocupados = await takenReformers(
-    tx,
-    reservas.map((b) => b.classId),
-    { now },
+  const suyas = reservas.map((b) => b.classId);
+  const apartados = await takenReformers(tx, suyas, { now });
+  const reservados = await takenReformers(tx, suyas, { soloReservas: true });
+  const destino = new Map(
+    reservas.map((b) => [
+      b.id,
+      enUso.find((r) => !apartados.get(b.classId)!.has(r.id)) ?? enUso.find((r) => !reservados.get(b.classId)!.has(r.id)) ?? null,
+    ]),
   );
-  const destino = new Map(reservas.map((b) => [b.id, enUso.find((r) => !ocupados.get(b.classId)!.has(r.id)) ?? null]));
   // Las alumnas a las que se les cancela, bloqueadas antes de tocar nada suyo (por id, como `cancelClassInTx`).
   const sinLugar = [...new Set(reservas.filter((b) => destino.get(b.id) === null).map((b) => b.studentId))].sort();
   for (const studentId of sinLugar) await lockStudentRow(tx, studentId);
@@ -7302,20 +8054,33 @@ export async function sacarReformerEnTx(tx: Tx, actor: StudioActor, reformerId: 
   // Regla 1: a quien se le regresó una clase se le acomoda la fila (ya bloqueada arriba).
   const today = studioDate(now);
   for (const studentId of sinLugar) await acomodarFila(tx, studentId, today);
+  // Las ofertas en pie que se mueven: las que apartaban este reformer y las que apartaban el lugar que tomó una reserva
+  // (`cedidos`, «clase:reformer»: le ceden el lugar). En una clase hay a lo más una oferta por reformer, así que ninguna se
+  // repite. Por la hora en que se ofrecieron: si dos de una misma clase buscan lugar, la primera elige primero.
+  const cedidos = new Set(
+    reservas.flatMap((b) => {
+      const d = destino.get(b.id);
+      return d ? [`${b.classId}:${d.id}`] : [];
+    }),
+  );
+  const tomados = [...new Set([...destino.values()].flatMap((d) => (d ? [d.id] : [])))];
   const ofertas =
     ids.length === 0
       ? []
-      : await tx
-          .select({ id: waitlistEntry.id, classId: waitlistEntry.classId })
-          .from(waitlistEntry)
-          .where(
-            and(
-              inArray(waitlistEntry.classId, ids),
-              eq(waitlistEntry.reformerId, reformerId),
-              eq(waitlistEntry.status, 'ofrecida'),
-              or(isNull(waitlistEntry.offerExpiresAt), gt(waitlistEntry.offerExpiresAt, now)),
-            ),
-          );
+      : (
+          await tx
+            .select({ id: waitlistEntry.id, classId: waitlistEntry.classId, reformerId: waitlistEntry.reformerId })
+            .from(waitlistEntry)
+            .where(
+              and(
+                inArray(waitlistEntry.classId, ids),
+                inArray(waitlistEntry.reformerId, [reformerId, ...tomados]),
+                eq(waitlistEntry.status, 'ofrecida'),
+                or(isNull(waitlistEntry.offerExpiresAt), gt(waitlistEntry.offerExpiresAt, now)),
+              ),
+            )
+            .orderBy(asc(waitlistEntry.offeredAt), asc(waitlistEntry.id))
+        ).filter((o) => o.reformerId === reformerId || cedidos.has(`${o.classId}:${o.reformerId}`));
   for (const o of ofertas) {
     // `freeReformers` cuenta toda oferta en pie (también las vencidas): así dos ofertas nunca apartan el mismo reformer
     // (índice `waitlist_class_reformer_idx`).
@@ -7508,14 +8273,14 @@ Run: `P test tests/equipo-reformers.test.ts tests/avisos-vigencia.test.ts tests/
 Expected: PASS.
 
 Run: `P test`
-Expected: PASS (la batería completa: el tipo nuevo de aviso no cambia ningún otro; si alguna prueba enumera los tipos de aviso o los íconos con `toEqual`, se le suma `lugar_cambiado` con un comentario «reformers, 2026-12-07»).
+Expected: PASS (la batería completa: el tipo nuevo de aviso no cambia ningún otro; si alguna prueba enumera los tipos de aviso o los íconos con `toEqual`, se le suma `lugar_cambiado` con un comentario «reformers, 2026-12-07». `takenReformers` sin `soloReservas` cuenta igual que antes, así que reservar, el horario y Elegir lugar no cambian).
 
 - [ ] **Paso 7: tsc, lint y commit**
 
 ```bash
 P exec tsc --noEmit; P lint
-git add src/lib/booking/reformer-fuera.ts src/lib/equipo/reformers.ts src/lib/booking/notices.ts src/lib/avisos/canales.ts src/lib/avisos/bandeja-vista.ts src/lib/avisos/vigencia.ts tests/equipo-reformers.test.ts tests/avisos-vigencia.test.ts tests/avisos-canales.test.ts tests/avisos-bandeja-vista.test.ts
-git commit -m "Panel: los reformers (agregar, dónde está, sacar de uso con sus reservas y ofertas, volver a usar) y el aviso «Cambiamos tu lugar»"
+git add src/lib/booking/core.ts src/lib/booking/reformer-fuera.ts src/lib/equipo/reformers.ts src/lib/booking/notices.ts src/lib/avisos/canales.ts src/lib/avisos/bandeja-vista.ts src/lib/avisos/vigencia.ts tests/equipo-reformers.test.ts tests/avisos-vigencia.test.ts tests/avisos-canales.test.ts tests/avisos-bandeja-vista.test.ts
+git commit -m "Panel: los reformers (agregar, dónde está, sacar de uso con sus reservas y ofertas, la reserva antes que la lista de espera, volver a usar) y el aviso «Cambiamos tu lugar»"
 ```
 
 ---
@@ -7528,7 +8293,7 @@ Las acciones que usarán las pantallas de la ola 3c. Solo traducen, como las de 
 
 El choque de marca (decisión 13) llega con `code: 'conflict'`, «Alguien cambió esto mientras lo veías.» y lo nuevo en `actual`: `ActionResult` suma `actual?: unknown` a su rama de error y `toActionError` (que usan `runEquipoAction` y `runEquipoRead`) lo pasa cuando el error es `CambioMientrasError`. Los demás choques no lo traen.
 
-Lo que esta tarea da por hecho de las anteriores (sus firmas en el armazón y en el encargo): `semanaParaEquipo(db, e, lunes, now)`; en `src/lib/equipo/abrir.ts`, `abrirClaseEquipo(db, e, { date, time, coachId, durationMinutes? }, now)`, `deshacerClaseExtraEquipo(db, e, { classId }, now)`, `abrirDiaEquipo(db, e, { fecha, conIntermedios }, now)`, `abrirSemanaEquipo(db, e, { lunes }, now)` y `deshacerSemanaEquipo(db, e, { lote }, now)` (las de `src/lib/booking/` con `e` en lugar del actor, y lo mismo que devuelven); `reabrirDia(db, e, { date, parte }, now)` y `cerrarDia` con `parte` en `src/lib/equipo/clases.ts`; `cancelarTardeYRegresar(db, e, { studentId, bookingId, motivo, dias? }, now)` con `motivo` de `MOTIVOS_DEVOLVER`, `dias` de `DIAS_VENCIDO` (como `devolverClase`) y un resultado con `kind`; `alumnaDeLaClase(db, e, { classId, bookingId }, now)`; en `src/lib/equipo/horario.ts`, `leerHorario(db, e, now)` y `vistaPreviaHorario(db, e, input: EntradaHorario, now)` de la tarea 11 (`EntradaHorario = { weekday, turno, desde, coachId: string | null, horas, durationMinutes? }`, nulo al quitar el turno), `guardarHorario(db, e, EntradaHorario & { marca }, now)` y `guardarAbreDias(db, e, { abreDias, marca }, now)`; toda `marca` es texto (`marcaDe`; la de `abreDias` viene en `leerHorario(...).abreDias.marca`). Si alguna quedó distinta en su tarea, aquí se ajusta la llamada a la suya y el esquema a su tipo, sin cambiar lo que prueba esta tarea.
+Lo que esta tarea da por hecho de las anteriores (sus firmas en el armazón y en el encargo): `semanaParaEquipo(db, e, lunes, now)`; en `src/lib/equipo/abrir.ts`, `abrirClaseEquipo(db, e, { date, time, coachId, durationMinutes? }, now)`, `deshacerClaseExtraEquipo(db, e, { classId }, now)`, `abrirDiaEquipo(db, e, { fecha, conIntermedios }, now)`, `abrirSemanaEquipo(db, e, { lunes }, now)` y `deshacerSemanaEquipo(db, e, { lote }, now)` (las de `src/lib/booking/` con `e` en lugar del actor, y lo mismo que devuelven); `reabrirDia(db, e, { date, parte }, now)` y `cerrarDia` con `parte` en `src/lib/equipo/clases.ts`; `cancelarTardeYRegresar(db, e, { studentId, bookingId, motivo, dias? }, now)` con `motivo` de `MOTIVOS_DEVOLVER`, `dias` de `DIAS_VENCIDO` (como `devolverClase`) y un resultado con `kind` (si fue tarde, también `quedan` y `vence`; sin `adjustmentId`: no ofrece «Deshacer»); abrir un día o una clase solo hasta lo que el reloj ya armó (`armadoHasta(db)`, que lee `reservas.clases_hasta`; tarea 6); `alumnaDeLaClase(db, e, { classId, bookingId }, now)`; en `src/lib/equipo/horario.ts`, `leerHorario(db, e, now)` y `vistaPreviaHorario(db, e, input: EntradaHorario, now)` de la tarea 11 (`EntradaHorario = { weekday, turno, desde, coachId: string | null, horas, durationMinutes? }`, nulo al quitar el turno), `guardarHorario(db, e, EntradaHorario & { marca }, now)` y `guardarAbreDias(db, e, { abreDias, marca }, now)`; toda `marca` es texto (`marcaDe`; la de `abreDias` viene en `leerHorario(...).abreDias.marca`). Si alguna quedó distinta en su tarea, aquí se ajusta la llamada a la suya y el esquema a su tipo, sin cambiar lo que prueba esta tarea.
 
 **Files:**
 - Modify: `src/lib/action-result.ts` (`actual?: unknown` en la rama de error de `ActionResult`; `toActionError` lo pasa)
@@ -7582,6 +8347,7 @@ import { addDays, studioDate, studioTime } from '@/lib/booking/time';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
 import { loadMember, type Member } from '@/lib/member';
 import { syncCatalog } from '@/lib/permissions/service';
+import { writeState } from '@/lib/system-state';
 import { VIEW_AS_BLOCKED, type PanelSession } from '@/lib/view-as';
 import { SISTEMA, alumna, fillClass, makeClass, makeStudent, makeStudio, type Filled, type Studio } from './helpers/booking';
 import { createTestDb, makeMember } from './helpers/db';
@@ -7659,6 +8425,9 @@ beforeEach(async () => {
   await syncCatalog(db);
   (globalThis as unknown as { __lumaDb?: Db }).__lumaDb = db;
   studio = await makeStudio(db);
+  // Lo que el reloj ya armó (decisión 6): abrir un día o una clase solo llega hasta ahí (`armadoHasta`, tarea 6). Sin esto,
+  // no hay nada armado y «Abrir ya» no abre nada.
+  await writeState(db, 'reservas.clases_hasta', addDays(HOY, 14));
   cls = await makeClass(db, studio, DIA, '18:00');
   llena = await fillClass(db, cls, new Date());
   state.session = null;
@@ -7776,7 +8545,10 @@ describe('acciones de la semana y de Ajustes', () => {
     const { bookingId } = await book(db, alumna(sofia), { studentId: sofia, classId: c }, new Date());
     await entra(await makeMember(db, { role: 'recepcion' }));
     expect(await alumnaDeLaClaseAction({ classId: c, bookingId })).toMatchObject({ ok: true });
-    expect(await cancelarTardeYRegresarAction({ studentId: sofia, bookingId, motivo: 'se_enfermo' })).toMatchObject({ ok: true, data: { kind: 'tarde' } });
+    const regreso = await cancelarTardeYRegresarAction({ studentId: sofia, bookingId, motivo: 'se_enfermo' });
+    expect(regreso).toMatchObject({ ok: true, data: { kind: 'tarde' } });
+    // Sin «Deshacer» (tarea 9): no trae el id de la devolución.
+    expect(Object.keys(datos(regreso)).sort()).toEqual(['kind', 'quedan', 'vence']);
     expect(state.revalidados).toEqual([['/panel', 'layout']]);
   });
 
@@ -7965,7 +8737,10 @@ export async function deshacerSemanaAction(input: { lote: string }) {
 export async function reabrirAction(input: { date: string; parte: 'dia' | 'manana' | 'tarde' }) {
   return refrescar(await runEquipoAction(async (e) => reabrirDia(db, e, entrada(reabrirSchema, input), new Date())));
 }
-/** Cancelar como tarde y regresar la clase, con su motivo, en un solo paso. Si ya no era tarde, `kind: 'a_tiempo'`. */
+/**
+ * Cancelar como tarde y regresar la clase, con su motivo, en un solo paso. Si ya no era tarde, `kind: 'a_tiempo'`. No trae
+ * con qué deshacer (sin «Deshacer», tarea 9): `{ kind: 'tarde', quedan, vence }`.
+ */
 export async function cancelarTardeYRegresarAction(input: { studentId: string; bookingId: string; motivo: (typeof MOTIVOS_DEVOLVER)[number]; dias?: number }) {
   return refrescar(await runEquipoAction(async (e) => cancelarTardeYRegresar(db, e, entrada(cancelarTardeYRegresarSchema, input), new Date())));
 }
@@ -8080,7 +8855,7 @@ git commit -m "Panel: acciones de la semana (abrir, volver a abrir, cancelar tar
 
 ### Tarea 16: Postgres real: lo que se encima
 
-Lo que puede pasar a la vez, con un Postgres de verdad (`startRealPostgres`) y `overlapTools`: otra conexión toma un candado (`hold`), las operaciones se forman detrás y, con `inOrder`, Postgres las deja pasar en el orden del arreglo. Cada operación va en su propia conexión (`ctx.newDb()`), como dos personas. La base es una sola para todo el archivo, así que cada caso usa sus propios días, turnos, reformers y alumnas (abajo, el reparto). No cambia código de `src/`: si un caso falla, el arreglo va en la tarea dueña del servicio y se vuelve a correr aquí. El caso 1 toma, como `hold`, el candado de aviso `luma:horario` (el primero que toma `guardarHorario`, tarea 12; si su tarea lo escribió con otra clave, `holdHorario` usa la suya). El caso 3 anota `reservas.clases_hasta` (tarea 4): sin ella, guardar el horario solo guarda y no toca clases (`fechasPorAplicar`, tarea 11).
+Lo que puede pasar a la vez, con un Postgres de verdad (`startRealPostgres`) y `overlapTools`: otra conexión toma un candado (`hold`), las operaciones se forman detrás y, con `inOrder`, Postgres las deja pasar en el orden del arreglo. Cada operación va en su propia conexión (`ctx.newDb()`), como dos personas. La base es una sola para todo el archivo, así que cada caso usa sus propios días, turnos, reformers y alumnas (abajo, el reparto). No cambia código de `src/`: si un caso falla, el arreglo va en la tarea dueña del servicio y se vuelve a correr aquí. Los casos 1 y 8 toman, como `hold`, el candado de aviso `luma:horario` (el primero que toman `guardarHorario`, tarea 12, y el reloj, tarea 4; si su tarea lo escribió con otra clave, `holdHorario` usa la suya). `beforeAll` anota `reservas.clases_hasta` (tarea 4): sin ella, guardar el horario solo guarda y no toca clases (`fechasPorAplicar`, tarea 11) y no hay días ni clases que abrir (`armadoHasta`, tarea 6); los casos 3, 8 y 9 la vuelven a anotar.
 
 Los casos (del encargo):
 
@@ -8090,8 +8865,11 @@ Los casos (del encargo):
 4. Dos `abrirClase` a la misma hora: se abre una sola.
 5. «Deshacer» de la semana mientras alguien reserva ese día, en los dos órdenes: o queda abierto con su reserva o cerrado sin ella.
 6. `cancelarTardeYRegresar` dos veces a la vez: una sola devolución.
+7. Sacar un reformer de uso mientras el equipo mueve o cancela una clase con una reserva en él, en los dos órdenes (revisión del plan, P2-I1): la otra parte ya bloqueó la clase y la va a escribir, así que en un orden es un interbloqueo (Postgres corta una con 40P01 e `inBookingTx` la repite). Las dos terminan bien, nadie queda en un reformer fuera de uso y se cumple `invariantesReservas`.
+8. El reloj (`generateSessionsIfDue`) y `guardarHorario` con `luma:horario` tomado, en los dos órdenes, sobre una fecha que el reloj crea en ese momento (P2-M4): una sola clase por hora y la fecha nueva sale con la versión que ganó.
+9. `cancelarClase` y `guardarHorario` sobre la misma clase, en los dos órdenes (P2-M4): la cancelada a mano no se toca.
 
-El reparto de la base (NOW es el lunes 23 de noviembre a las 10:00: las alumnas ven hasta el lunes 30 y las clases se arman hasta el lunes 7 de diciembre):
+El reparto de la base (NOW es el lunes 23 de noviembre a las 10:00: las alumnas ven hasta el lunes 30 y las clases se arman hasta el lunes 7 de diciembre, `reservas.clases_hasta`, que `beforeAll` anota):
 
 | Caso | Días y piezas |
 |---|---|
@@ -8101,6 +8879,9 @@ El reparto de la base (NOW es el lunes 23 de noviembre a las 10:00: las alumnas 
 | 4 | Jueves 26, 7 AM; una segunda coach |
 | 5 | La semana del 30 (clase del miércoles 2 de diciembre, 6 PM) y la del 7 (clase del lunes 7, 9 AM: es mañana, el caso 3 solo toca la tarde) |
 | 6 | Lunes 23, 12 PM (mañana: en dos horas ya es tarde) |
+| 7 | Viernes 27: 6 y 7 AM (se mueven a las 8 y 9) y 6 y 7 PM (se cancelan); cuatro reformers nuevos, los que siguen (quedan fuera de uso) |
+| 8 | El turno del martes en la tarde (el reloj crea el martes 8 de diciembre, a las 6:00 AM del 24) y el del miércoles en la tarde (el miércoles 9, a las 6:00 AM del 25); de paso, el 8 también sale la hora del martes en la mañana del caso 1 |
+| 9 | Sábado 28 y jueves 26 en la tarde, cada uno con su turno nuevo (y la hora que ese horario crea el 5 y el 3 de diciembre); el caso 4 solo usa la mañana del jueves |
 
 **Files:**
 - Test: `tests/pg/panel-ajustes.pg.test.ts` (nuevo)
@@ -8112,16 +8893,18 @@ El reparto de la base (NOW es el lunes 23 de noviembre a las 10:00: las alumnas 
 import { and, eq, gt, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Tx } from '@/db';
-import { booking, classSession, creditMovement, packageAdjustment, reformer, setting, teamMember } from '@/db/schema';
+import { booking, classSession, creditMovement, packageAdjustment, reformer, scheduleSlot, scheduleVersion, setting, teamMember } from '@/db/schema';
 import { CambioMientrasError, MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { book } from '@/lib/booking/book';
 import { YA_HAY_OTRA, candadoDelDia } from '@/lib/booking/class-move';
+import { generateSessionsIfDue } from '@/lib/booking/clock';
 import { PlaceTakenError, balanceOf } from '@/lib/booking/core';
 import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { grantPackage } from '@/lib/booking/packages';
 import type { ReformerFuera } from '@/lib/booking/reformer-fuera';
 import { abrirClaseEquipo, abrirSemanaEquipo, deshacerSemanaEquipo } from '@/lib/equipo/abrir';
 import type { Equipo } from '@/lib/equipo/acceso';
+import { cancelarClase, moverClase } from '@/lib/equipo/clases';
 import { agregarReformer, leerReformers, sacarDeUso } from '@/lib/equipo/reformers';
 import { cancelarTardeYRegresar } from '@/lib/equipo/reservas';
 import { UserFacingError } from '@/lib/errors';
@@ -8159,6 +8942,10 @@ beforeAll(async () => {
   gerencia = await makeEquipo(ctx.db, 'duena');
   recepcion = await makeEquipo(ctx.db, 'recepcion');
   await ctx.db.insert(setting).values({ key: 'horario', value: { renglones: rowsFromWeek(ATENCION) } });
+  // Lo que el reloj ya armó (decisión 6): abrir una clase o un día solo llega hasta ahí (`armadoHasta`, tarea 6), y guardar
+  // el horario solo toca hasta ahí (por eso el caso 1, de paso, crea la clase del martes 1 de diciembre en la mañana). Los
+  // casos 3, 8 y 9 lo vuelven a escribir para no depender del orden.
+  await writeState(ctx.db, 'reservas.clases_hasta', '2026-12-07');
 });
 afterAll(async () => ctx?.stop());
 
@@ -8340,6 +9127,129 @@ describe('la semana y Ajustes del panel con Postgres real', () => {
     expect(movs.map((m) => m.reason).sort()).toEqual(['cancelacion_tarde', 'devolucion', 'reserva']);
     expect(await invariantesReservas(ctx.db, s.id, NOW)).toEqual([]);
   });
+
+  it('7. sacar un reformer de uso mientras el equipo mueve o cancela una clase con una reserva en él, en los dos órdenes: las dos terminan y nadie queda en el reformer fuera de uso', async () => {
+    // Mover y cancelar bloquean la clase y después la escriben. Si ya la tenían bloqueada cuando sacar toma la tabla de
+    // clases (`SHARE ROW EXCLUSIVE`), sacar espera esa clase y ellas esperan la tabla: es un interbloqueo, Postgres corta una
+    // (40P01) e `inBookingTx` la repite (tarea 14). En el otro orden, sacar termina primero y la otra después, sin repetir.
+    // Todo el viernes 27: cada vuelta con su clase, su alumna y un reformer nuevo (el que sigue), que queda fuera de uso.
+    const casos = [
+      ['mover', 'otra', '06:00', '08:00'],
+      ['mover', 'sacar', '07:00', '09:00'],
+      ['cancelar', 'otra', '18:00', null],
+      ['cancelar', 'sacar', '19:00', null],
+    ] as const;
+    for (const [que, primero, time, nuevaHora] of casos) {
+      const nombre = `${que}, primero ${primero}`;
+      const cls = await makeClass(ctx.db, studio, '2026-11-27', time);
+      const v = await leerReformers(ctx.db, gerencia, NOW);
+      const nuevo = await agregarReformer(ctx.db, gerencia, { label: `junto a la ventana ${v.siguiente}`, numero: v.siguiente }, NOW);
+      const s = await withPackage(`Choque ${nombre}`);
+      const { bookingId } = await book(ctx.db, alumna(s.id), { studentId: s.id, classId: cls, reformerId: nuevo.reformerId }, NOW);
+      const sacar = () => sacarDeUso(ctx.newDb(), gerencia, { reformerId: nuevo.reformerId, marca: nuevo.marca }, NOW);
+      const otra = () =>
+        nuevaHora ? moverClase(ctx.newDb(), gerencia, { classId: cls, time: nuevaHora }, NOW) : cancelarClase(ctx.newDb(), gerencia, { classId: cls }, NOW);
+      // Las dos esperan la clase (la tiene otra conexión); con `inOrder`, la primera del arreglo la toma primero.
+      const r = await overlap<unknown>(holdClass(cls), primero === 'otra' ? [otra, sacar] : [sacar, otra], { inOrder: true });
+      expect(r.map((x) => reason(x)), nombre).toEqual([null, null]);
+      expect((await ctx.db.select().from(reformer).where(eq(reformer.id, nuevo.reformerId)))[0].inUse, nombre).toBe(false);
+      expect(await enReformerFuera(), nombre).toEqual([]);
+      const [suya] = await ctx.db.select().from(booking).where(eq(booking.id, bookingId));
+      const [clase] = await ctx.db.select().from(classSession).where(eq(classSession.id, cls));
+      if (nuevaHora) {
+        // Movida con su reserva, que ya no está en el reformer que salió.
+        expect(clase.status, nombre).toBe('programada');
+        expect(studioTime(clase.startsAt), nombre).toBe(nuevaHora);
+        expect(suya.status, nombre).toBe('reservada');
+        expect(suya.reformerId, nombre).not.toBe(nuevo.reformerId);
+      } else {
+        // Cancelada a mano, con la clase de regreso en su paquete una sola vez.
+        expect(clase, nombre).toMatchObject({ status: 'cancelada', cancelOrigen: 'clase' });
+        expect(suya.status, nombre).not.toBe('reservada');
+        expect(await balanceOf(ctx.db, s.pkg), nombre).toBe(12);
+      }
+      expect(await invariantesReservas(ctx.db, s.id, NOW), nombre).toEqual([]);
+    }
+    expect(await ctx.db.select().from(reformer).where(eq(reformer.inUse, true))).toHaveLength(5);
+  });
+
+  it('8. el reloj crea una fecha nueva mientras se guarda el horario de ese turno, en los dos órdenes: una sola clase por hora, con la versión que ganó', async () => {
+    // Los dos toman `luma:horario` antes que nada (decisión 6; tareas 4 y 12) y leen `reservas.clases_hasta` ya con él. Cada
+    // vuelta, un turno de la tarde con su versión de antes (6 PM con Gaby) y la fecha que el reloj crea a esa hora: el martes
+    // 8 de diciembre a las 6:00 AM del martes 24, y el miércoles 9 a las 6:00 AM del miércoles 25.
+    await writeState(ctx.db, 'reservas.clases_hasta', '2026-12-07');
+    for (const [primero, weekday, desde, fecha, now] of [
+      ['reloj', 1, '2026-11-24', '2026-12-08', at('2026-11-24', '06:00')],
+      ['guardar', 2, '2026-11-25', '2026-12-09', at('2026-11-25', '06:00')],
+    ] as const) {
+      const [antes] = await ctx.db.insert(scheduleVersion).values({ weekday, turno: 'tarde', desde }).returning({ id: scheduleVersion.id });
+      await ctx.db.insert(scheduleSlot).values({ versionId: antes.id, weekday, startTime: '18:00', coachId: studio.coachId, durationMinutes: 50 });
+      const marca = await marcaDel(weekday, 'tarde');
+      const reloj = () => generateSessionsIfDue(ctx.newDb(), now);
+      const guardar = () =>
+        guardarHorario(ctx.newDb(), gerencia, { weekday, turno: 'tarde', desde: fecha, coachId: studio.coachId, horas: ['19:00'], durationMinutes: 50, marca }, now);
+      const r = await overlap<unknown>(holdHorario, primero === 'reloj' ? [reloj, guardar] : [guardar, reloj], { inOrder: true });
+      const [rReloj, rGuardar] = primero === 'reloj' ? r : [r[1], r[0]];
+      expect(reason(rReloj), primero).toBeNull();
+      expect(reason(rGuardar), primero).toBeNull();
+      // Si el reloj llegó primero, creó la de las 6 con la versión de antes y el guardado la movió a las 7; si no, el guardado
+      // solo guardó (la fecha aún no estaba creada) y el reloj la creó con la versión nueva.
+      expect(valor<{ cambios: unknown; soloSeGuarda: boolean }>(rGuardar), primero).toMatchObject(
+        primero === 'reloj' ? { cambios: { mover: 1, coach: 0, cancelar: 0, crear: 0 }, soloSeGuarda: false } : { soloSeGuarda: true },
+      );
+      const tarde = (await ctx.db.select().from(classSession).where(eq(classSession.localDate, fecha))).filter((c) => studioTime(c.startsAt) >= '14:00');
+      const enPie = tarde.filter((c) => c.status === 'programada');
+      expect(enPie.map((c) => studioTime(c.startsAt)), primero).toEqual(['19:00']);
+      const [nueva] = await ctx.db
+        .select({ id: scheduleSlot.id })
+        .from(scheduleSlot)
+        .innerJoin(scheduleVersion, eq(scheduleVersion.id, scheduleSlot.versionId))
+        .where(and(eq(scheduleVersion.weekday, weekday), eq(scheduleVersion.turno, 'tarde'), eq(scheduleVersion.desde, fecha)));
+      expect(enPie[0].slotId, primero).toBe(nueva.id);
+    }
+  });
+
+  it('9. cancelar una clase a mano mientras se guarda el horario de su turno, en los dos órdenes: la cancelada a mano no se toca', async () => {
+    // Los dos bloquean la clase: uno espera al otro. Sábado 28 y jueves 26 en la tarde (días que las alumnas ya ven): una
+    // clase de las 6 PM con una reserva; el horario nuevo de ese turno, desde ese día, es 7 PM (la semana siguiente, el 5 y
+    // el 3 de diciembre, no tiene clases en la tarde: ahí solo se crea la de las 7). La clase del caso 4 es de la mañana.
+    await writeState(ctx.db, 'reservas.clases_hasta', '2026-12-07');
+    for (const [primero, weekday, fecha] of [
+      ['cancelar', 5, '2026-11-28'],
+      ['guardar', 3, '2026-11-26'],
+    ] as const) {
+      const cls = await makeClass(ctx.db, studio, fecha, '18:00');
+      const s = await withPackage(`Cancelar y horario, primero ${primero}`);
+      await book(ctx.db, alumna(s.id), { studentId: s.id, classId: cls }, NOW);
+      const marca = await marcaDel(weekday, 'tarde');
+      const cancelar = () => cancelarClase(ctx.newDb(), gerencia, { classId: cls }, NOW);
+      const guardar = () =>
+        guardarHorario(ctx.newDb(), gerencia, { weekday, turno: 'tarde', desde: fecha, coachId: studio.coachId, horas: ['19:00'], durationMinutes: 50, marca }, NOW);
+      const r = await overlap<unknown>(holdClass(cls), primero === 'cancelar' ? [cancelar, guardar] : [guardar, cancelar], { inOrder: true });
+      const [rCancelar, rGuardar] = primero === 'cancelar' ? r : [r[1], r[0]];
+      expect(reason(rCancelar), primero).toBeNull();
+      expect(reason(rGuardar), primero).toBeNull();
+      const [clase] = await ctx.db.select().from(classSession).where(eq(classSession.id, cls));
+      expect(clase, primero).toMatchObject({ status: 'cancelada', cancelOrigen: 'clase', cancelledBy: gerencia.id });
+      const enPie = (await ctx.db.select().from(classSession).where(and(eq(classSession.localDate, fecha), eq(classSession.status, 'programada')))).map((c) =>
+        studioTime(c.startsAt),
+      );
+      if (primero === 'cancelar') {
+        // Ya cancelada a mano: el horario no la toca (sigue a las 6, cancelada) ni se queda con las 7; la hora nueva crea su
+        // clase (decisión 4 con la respuesta del usuario a P2-I3).
+        expect(valor<{ cambios: unknown }>(rGuardar).cambios).toEqual({ mover: 0, coach: 0, cancelar: 0, crear: 2 });
+        expect(studioTime(clase.startsAt)).toBe('18:00');
+        expect(enPie).toEqual(['19:00']);
+      } else {
+        // El horario la movió a las 7 con su reserva; después se canceló a mano, ya a las 7. No quedó otra a esa hora.
+        expect(valor<{ cambios: unknown }>(rGuardar).cambios).toEqual({ mover: 1, coach: 0, cancelar: 0, crear: 1 });
+        expect(studioTime(clase.startsAt)).toBe('19:00');
+        expect(enPie).toEqual([]);
+      }
+      expect(await balanceOf(ctx.db, s.pkg), primero).toBe(12);
+      expect(await invariantesReservas(ctx.db, s.id, NOW), primero).toEqual([]);
+    }
+  });
 });
 ```
 
@@ -8349,14 +9259,14 @@ Run: `P test:pg tests/pg/panel-ajustes.pg.test.ts`
 Expected: PASS. Si un caso falla, no se cambia la prueba para que pase: se busca el candado que falta o está en otro orden en el servicio (tareas 6, 7, 9, 12 o 14), se arregla ahí con su prueba, y se vuelve a correr.
 
 Run: `P test:pg`
-Expected: PASS (los demás archivos de Postgres real siguen igual: el candado de la tabla de clases al sacar un reformer solo choca con quien crea o cambia una clase en ese momento).
+Expected: PASS (los demás archivos de Postgres real siguen igual). El candado de la tabla de clases al sacar un reformer choca con quien crea, vuelve a abrir, mueve, cancela o borra una clase en ese momento. Con quien ya bloqueó una clase en pie y la va a escribir (mover, cambiar la coach, cancelar, cerrar un día, deshacer una extra, guardar el horario) no es una espera sino un **interbloqueo**: Postgres corta una de las dos con 40P01 e `inBookingTx` la repite (caso 7). Si el caso 7 sale con «rejected» y el mensaje de `CONCURRENT_CHANGE`, la que se repite volvió a chocar tres veces: se revisa en la tarea 14 que `sacarDeUso` y la otra vayan las dos en `inBookingTx`.
 
 - [ ] **Paso 3: tsc, lint y commit**
 
 ```bash
 P exec tsc --noEmit; P lint
 git add tests/pg/panel-ajustes.pg.test.ts
-git commit -m "Panel: pruebas con Postgres real de lo que se encima en la semana y en Ajustes (horario, reformers, abrir una clase, deshacer la semana, cancelar tarde y regresar)"
+git commit -m "Panel: pruebas con Postgres real de lo que se encima en la semana y en Ajustes (horario con el reloj y con cancelar, reformers con reservar, mover y cancelar, abrir una clase, deshacer la semana, cancelar tarde y regresar)"
 ```
 
 ---
@@ -8424,6 +9334,7 @@ sumar:
 
 ```markdown
 | Cambiamos tu lugar (un reformer salió de uso; 2026-12-07) | solo si no le llegó a la app | sí | solo los de canal |
+| Tu clase termina a otra hora (el horario cambió la duración de su clase; si también la movió, va en «Tu clase cambió de hora»; 2026-12-07) | sí | sí | solo los de canal |
 ```
 
 - [ ] **Paso 5: Las reglas del servidor (sección 8).** Inmediatamente antes del título `## 9. Pruebas`, sumar esta subsección (con un renglón en blanco antes y después):
@@ -8431,22 +9342,23 @@ sumar:
 ```markdown
 ### La semana y Ajustes en el panel (2026-12-07)
 
-Reglas del servidor de la semana de Clases y de Ajustes › El horario y Los reformers (plan `2026-12-07-panel-ajustes-semana.md`, decisiones 2 a 15). Las dudas que dejan están en la sección 11.
+Reglas del servidor de la semana de Clases y de Ajustes › El horario y Los reformers (plan `2026-12-07-panel-ajustes-semana.md`, decisiones 2 a 16, con las respuestas del usuario del 2026-12-07 a su revisión). Las dudas que dejan están en la sección 11.
 
 - **Mañana y tarde** se parten a las 2:00 PM, en todo: el horario, cerrar y volver a abrir.
 - **Días que ven las alumnas** (D-35): de hoy a hoy + `abreDias` (7), más los días que el estudio abrió antes. Gerencia abre un día con «Abrir ya» y elige si abre también los de en medio; no tiene «Deshacer». «Abrir ya toda la semana» abre de lunes a domingo lo que falte; su «Deshacer» cierra los días que abrió que todavía no tienen reservas ni lista de espera, y los demás se quedan abiertos. Solo se abre un día que ya tiene sus clases creadas. Al bajar `abreDias`, los días que se dejarían de ver se quedan abiertos; subirlo no anota nada (el reloj alarga lo creado).
 - **Hasta dónde hay clases:** el reloj crea hasta hoy + `abreDias` + 7, y solo fechas nuevas (sección 2). El equipo ve y trabaja esas clases aunque las alumnas todavía no las vean, y puede reservar ahí por una alumna (regla 3).
 - **El horario por turno y con fecha:** cada cambio es de un turno (un día de la semana, mañana o tarde) y vale desde una fecha de ese mismo día de la semana (la pantalla ofrece las tres que siguen; el servidor acepta de hoy a un año). Guardar desde una fecha reemplaza los cambios ya guardados de ese turno para esa fecha o después. Un turno sin horas se quita desde esa fecha. Antes de guardar, la pantalla enseña cuántas clases se mueven, cambian de coach, se cancelan y se crean, y a cuántas alumnas con reserva toca.
-- **Lo que el horario nuevo hace con las clases ya creadas** (de esa fecha en adelante y solo las que no han empezado): lo hecho a mano gana. No se tocan las clases abiertas aparte, las que el equipo movió o les cambió la coach desde Clases, ni las canceladas a mano o al cerrar el día: ocupan su hora. Las demás se emparejan con las horas nuevas: misma hora con misma hora, y lo que sobra en orden (la primera con la primera). Emparejada con otra hora, la clase se mueve con sus reservas y su aviso; con otra coach, cambia la coach y conserva sus reservas, con su aviso; la duración nueva se pone sin aviso. Sin pareja, se cancela como «Cancelar una clase» (la clase regresa a su paquete, con aviso). Una hora nueva sin clase crea la suya, si no ha pasado. Una fecha que el reloj todavía no crea solo se guarda: el reloj la arma después con la versión nueva.
+- **Lo que el horario nuevo hace con las clases ya creadas** (de esa fecha en adelante y solo las que no han empezado): lo hecho a mano gana. No se tocan las clases abiertas aparte, las que el equipo movió o les cambió la coach desde Clases, ni las canceladas a mano o al cerrar el día. Las demás se emparejan con las horas nuevas: primero misma hora con misma hora; lo que sobra en pie, en orden de hora (la primera con la primera), las del horario junto con las que el equipo movió o les cambió la coach, así nada se cruza (estas últimas se quedan como están, pero la hora con la que se emparejan ya no crea otra clase). Una clase abierta aparte o cancelada a mano solo ocupa su misma hora (una hora nueva igual no crea otra clase) y nunca se queda con una distinta (cambió el 2026-12-07: así una cancelada a mano no le quita la hora a una clase con reservas, que se movería). Emparejada con otra hora, la clase se mueve con sus reservas y su aviso; con otra coach, cambia la coach y conserva sus reservas, con su aviso; con otra duración, a cada alumna con reserva en esa clase le llega «Tu clase termina a otra hora» (si además se mueve, le llega un solo aviso, «Tu clase cambió de hora», con la hora nueva y la de término; decidido el 2026-12-07). Sin pareja, se cancela como «Cancelar una clase» (la clase regresa a su paquete, con aviso). Una hora nueva sin clase crea la suya, si no ha pasado. Una fecha que el reloj todavía no crea solo se guarda: el reloj la arma después con la versión nueva.
 - **Cuántos días ven** (`abreDias`, de 1 a 60) se cambia junto al horario.
 - **Dos personas a la vez:** cada pieza de Ajustes (un turno del horario, `abreDias`, cada reformer) se guarda con lo que se leyó. Si alguien la cambió mientras, no se guarda: sale «Alguien cambió esto mientras lo veías.» y la pantalla enseña lo nuevo.
 - **Abrir una clase aparte (extra):** Gerencia la abre en un hueco del día, a una hora que cabe en el horario de atención del estudio (Datos del estudio) y que no se encima con otra clase en pie, con una coach que no da otra clase a esa hora. Dura lo más común del horario, o lo que se elija (de 30 a 120 minutos). Si el día ya lo ven las alumnas, se reserva desde ese momento. «Deshacer» la borra mientras nadie la haya reservado (ni siquiera una reserva ya cancelada) ni haya nadie en su lista de espera.
 - **Volver a abrir:** lo que se canceló al cerrar el día, la mañana o la tarde, y que aún no empieza, se vuelve a abrir por parte (el día abre las tres). Las clases quedan vacías: las reservas canceladas no vuelven y no se avisa a nadie. Si a esa hora ya hay otra clase en pie, esa no se abre. Las canceladas una por una o por el horario no se vuelven a abrir así. Cada cancelación guarda quién la hizo y cómo fue.
-- **Reformers:** agregar uno le da el número que sigue, en uso desde que se guarda: cada clase gana un lugar y su lista de espera lo toma con el siguiente paso del reloj (regla 7). Sacar uno de uso vale para las clases que no han empezado: cada reserva en él pasa al primer reformer libre de su clase (por número) y le llega «Cambiamos tu lugar», con liga a su clase para elegir otro; si su clase ya no tiene otro libre, se cancela, la clase regresa a su paquete (con Ilimitado, el día queda libre) y le llega «El estudio canceló tu reserva». La reserva va antes que la lista de espera: un lugar apartado por una oferta que ya venció es para ella. Una oferta en pie que apartaba ese reformer pasa a otro libre sin aviso; sin lugar, vuelve a esperar con su turno y sin aviso (regla 7). No se puede sacar el último en uso. Volver a usar uno solo lo marca. Dónde está («junto a la entrada») se escribe siempre, hasta 40 letras: es lo que lee la alumna al elegir su lugar.
-- **Cancelar tarde y regresar** (quien reserva por las alumnas y puede devolver clases): en un solo paso, cancela como tarde y le regresa la clase con su motivo. A la alumna le llega «El estudio canceló tu reserva» con «La clase regresó a tu paquete.». Si al guardar ya no era tarde (por ejemplo, el estudio movió la clase), se cancela a tiempo y no hay devolución. No aplica al Ilimitado.
+- **Reformers:** agregar uno le da el número que sigue, en uso desde que se guarda: cada clase gana un lugar y su lista de espera lo toma con el siguiente paso del reloj (regla 7). Sacar uno de uso vale para las clases que no han empezado: cada reserva en él pasa al primer reformer libre de su clase (por número; una oferta que ya venció no lo aparta) y le llega «Cambiamos tu lugar», con liga a su clase para elegir otro. **La reserva va antes que la lista de espera** (decidido el 2026-12-07): si no hay ninguno libre, toma el primero que apartaba una oferta en pie, y esa oferta le cede el lugar: pasa a otro libre o, sin lugar, vuelve a esperar con su turno y sin aviso (regla 7). Solo si todos los demás reformers de su clase tienen reserva, la suya se cancela, la clase regresa a su paquete (con Ilimitado, el día queda libre) y le llega «El estudio canceló tu reserva». Una oferta en pie que apartaba ese reformer pasa a otro libre sin aviso; sin lugar, vuelve a esperar con su turno y sin aviso (regla 7). No se puede sacar el último en uso. Volver a usar uno solo lo marca. Dónde está («junto a la entrada») se escribe siempre, hasta 40 letras: es lo que lee la alumna al elegir su lugar.
+- **Cancelar tarde y regresar** (quien reserva por las alumnas y puede devolver clases): en un solo paso, cancela como tarde y le regresa la clase con su motivo. A la alumna le llega «El estudio canceló tu reserva» con «La clase regresó a tu paquete.». Si al guardar ya no era tarde (por ejemplo, el estudio movió la clase), se cancela a tiempo y no hay devolución. No aplica al Ilimitado. No tiene «Deshacer»: el de Alumnas solo quitaría la devolución y la cancelación tarde se quedaría, así que ella terminaría perdiendo la clase.
 - **La alumna desde la clase:** quien ve la clase ve su paquete; su teléfono, Gerencia y Recepción (la coach no); su salud, con la misma regla que la lista de la clase.
 - **Permisos nuevos** (sección 12 de la spec del panel): «Abrir clases y días» (`clases.abrir`) en Clases; en Ajustes, `ajustes.ver`, `horario.editar`, `paquetes.editar`, `politicas.editar` y `textos.editar`. El horario, `abreDias` y los reformers piden `horario.editar`. Gerencia trae los seis, Recepción solo `ajustes.ver` y la coach ninguno.
-- **Sin avisos nuevos** al abrir días o clases aparte ni al volver a abrir: lo ven en el horario (duda en la sección 11).
+- **Sin avisos nuevos a las alumnas** al abrir días o clases aparte ni al volver a abrir: lo ven en el horario (duda en la sección 11).
+- **Avisos a la coach** (en la campana del panel; spec del panel, parte 2, sección 7; 2026-12-07): cancelar, mover o cambiar la coach de una clase (también cuando lo hace el horario de siempre) y volver a abrir le avisan al momento. Abrir una clase aparte le avisa a los 5 minutos, por el reloj («Te toca una clase nueva…», ya con cómo quedó): si se deshace antes, no le llega nada; si se deshace después, le llega «Se quitó la clase extra…». Mientras ese aviso no sale, mover, cambiar la coach o cancelar esa clase aparte no le avisa. A quien hizo el cambio no se le avisa, y una coach sin cuenta en el panel no recibe nada.
 ```
 
 - [ ] **Paso 6: Las dudas (sección 11).** Inmediatamente antes del título `## 12. Lecturas de esta spec`, después del renglón `- **«Nuevas» y «Vencen pronto»:** ¿cuántos días cuentan? (decidido: 30 y 5).`, sumar (con un renglón en blanco antes y después):
