@@ -1,0 +1,184 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
+import type { Db } from '@/db';
+import { student, studentHealth } from '@/db/schema';
+import { loadMember, type Member } from '@/lib/member';
+import { syncCatalog } from '@/lib/permissions/service';
+import { VIEW_AS_BLOCKED, type PanelSession } from '@/lib/view-as';
+import { makeStudent, makeStudio } from './helpers/booking';
+import { createTestDb, makeMember } from './helpers/db';
+
+// Las acciones leen la sesión de Next: aquí se reemplaza por una de prueba. Los correos no salen.
+const state = vi.hoisted(() => ({ session: null as (PanelSession & { sessionId: string }) | null }));
+vi.mock('@/lib/session', () => ({
+  requirePanelSession: async () => state.session,
+  getPanelSession: async () => state.session,
+  requireMember: async () => state.session && (state.session.viewed ?? state.session.real),
+}));
+vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
+vi.mock('@/lib/email', async (orig) => ({ ...(await orig<typeof import('@/lib/email')>()), sendEmail: vi.fn(async () => {}) }));
+
+const A = await import('@/app/panel/alumnas/actions');
+const BAD = { ok: false, message: 'Revisa los datos.' };
+const efectivo = (cents: number) => ({ cortesia: false, precioVisto: cents, pagos: [{ method: 'efectivo', amountCents: cents }] });
+let db: Db;
+let ana: string;
+beforeEach(async () => {
+  db = await createTestDb();
+  await syncCatalog(db);
+  (globalThis as unknown as { __lumaDb?: Db }).__lumaDb = db;
+  await makeStudio(db);
+  ana = await makeStudent(db, 'Ana');
+  await db.insert(studentHealth).values({
+    studentId: ana,
+    hasInjury: true,
+    injury: 'Rodilla',
+    pregnant: false,
+    emergencyName: 'Luis',
+    emergencyPhone: '998 000 0000',
+    consentAt: new Date(),
+    consentVersion: '1',
+  });
+  state.session = null;
+});
+const miembro = async (id: string) => (await loadMember(db, id)) as Member;
+const entra = async (real: { id: string }, viewed?: { id: string }) => {
+  state.session = { real: await miembro(real.id), viewed: viewed ? await miembro(viewed.id) : null, viewAsEnded: false, sessionId: 's' };
+};
+
+describe('acciones de Alumnas', () => {
+  it('alta: el doble envío devuelve la misma; el correo repetido llega con su campo y su código; la ficha se busca por correo', async () => {
+    await entra(await makeMember(db, { role: 'recepcion' }));
+    const datos = { name: 'Lucía', lastName: 'Gómez', phone: '9982145530', email: 'lucia@correo.mx' };
+    const altaId = crypto.randomUUID();
+    const r = await A.darDeAltaAction({ altaId, datos });
+    expect(r.ok).toBe(true);
+    expect(await A.darDeAltaAction({ altaId, datos })).toEqual(r);
+    expect(await A.darDeAltaAction({ altaId: crypto.randomUUID(), datos })).toEqual({
+      ok: false,
+      message: 'Ese correo ya es de otra alumna.',
+      field: 'email',
+      code: 'correo_existe',
+    });
+    expect(await A.alumnaPorCorreoAction('LUCIA@correo.mx')).toMatchObject({ ok: true, data: { name: 'Lucía' } });
+    expect(await A.darDeAltaAction({ altaId: crypto.randomUUID(), datos: { ...datos, phone: '12' } })).toMatchObject({
+      ok: false,
+      field: 'datos.phone',
+      message: 'Revisa el celular: le faltan o le sobran números.',
+    });
+    expect(await A.darDeAltaAction({ datos })).toEqual(BAD); // sin `altaId`
+  });
+
+  it('alta con paquete: vende en la misma vuelta y el doble envío devuelve la misma venta', async () => {
+    await entra(await makeMember(db, { role: 'recepcion' }));
+    const input = {
+      altaId: crypto.randomUUID(),
+      datos: { name: 'Sofía', lastName: 'Paz', phone: '9981112233', email: 'sofia@correo.mx' },
+      paquete: { ventaId: crypto.randomUUID(), typeKey: '12', pago: efectivo(210000) },
+    };
+    const r = await A.darDeAltaAction(input);
+    expect(r).toMatchObject({ ok: true, data: { totalCents: 210000 } });
+    expect(await A.darDeAltaAction(input)).toEqual(r);
+  });
+
+  it('llegó sin reserva: el celular mal escrito de una alumna nueva llega a su campo (C12)', async () => {
+    await entra(await makeMember(db, { role: 'recepcion' }));
+    const nueva = { tipo: 'nueva', datos: { name: 'Lucía', lastName: 'Gómez', phone: '12', email: 'lucia@correo.mx' } };
+    const r = await A.recibirAlumnaAction({
+      classId: crypto.randomUUID(),
+      alumna: nueva,
+      paquete: { ventaId: crypto.randomUUID(), typeKey: '12', pago: efectivo(210000) },
+      llegada: true,
+    });
+    expect(r).toMatchObject({ ok: false, field: 'alumna.datos.phone', message: 'Revisa el celular: le faltan o le sobran números.' });
+    expect(await A.recibirAlumnaAction({ classId: crypto.randomUUID(), alumna: { tipo: 'otra' }, llegada: true })).toEqual(BAD);
+    expect(await A.recibirAlumnaAction({ classId: crypto.randomUUID(), alumna: { tipo: 'existe', studentId: ana } })).toEqual(BAD); // sin `llegada`
+  });
+
+  it('datos que no son de fiar: «Revisa los datos.»', async () => {
+    await entra(await makeMember(db, { role: 'duena' }));
+    expect(await A.fichaAlumnaAction(5 as never)).toEqual(BAD);
+    expect(await A.historialAlumnaAction('../x' as never)).toEqual(BAD);
+    expect(await A.listaAlumnasAction({ filtro: 'raras', q: '' } as never)).toEqual(BAD);
+    expect(await A.alumnaPorCorreoAction({ email: 'a@b.mx' } as never)).toEqual(BAD);
+    expect(await A.devolverClaseAction({ studentId: ana, bookingId: 'x', motivo: 'se_enfermo' })).toEqual(BAD);
+    expect(await A.devolverClaseAction({ studentId: ana, bookingId: crypto.randomUUID(), motivo: 'porque' } as never)).toEqual(BAD);
+    expect(await A.devolverClaseAction({ studentId: ana, bookingId: crypto.randomUUID(), motivo: 'se_enfermo', dias: 10 })).toEqual(BAD);
+    expect(await A.ajustarPaqueteAction({ studentId: ana, packageId: crypto.randomUUID(), quedan: 201, motivo: 'otro' })).toEqual(BAD);
+    expect(await A.ajustarPaqueteAction({ studentId: ana, packageId: crypto.randomUUID(), vence: '2026-02-30', motivo: 'otro' })).toEqual(BAD);
+    expect(await A.deshacerCambioAction({ studentId: ana, adjustmentId: 'x' })).toEqual(BAD);
+    expect(await A.guardarNotaAlumnaAction({ studentId: ana, text: 'a\u0000b' })).toEqual(BAD);
+    expect(await A.corregirDatosAction({ studentId: 'no es id', name: 'Ana' })).toEqual(BAD);
+    const ventaId = crypto.randomUUID();
+    expect(
+      await A.venderPaqueteAction({ studentId: ana, ventaId, typeKey: '12', pago: { cortesia: false, precioVisto: 1, pagos: [{ method: 'cheque', amountCents: 1 }] } }),
+    ).toMatchObject({ ok: false, message: 'Elige cómo paga.' });
+    expect(await A.venderPaqueteAction({ studentId: ana, ventaId, typeKey: '12', pago: { cortesia: false, precioVisto: 1, pagos: [] } })).toMatchObject({
+      ok: false,
+      message: 'Elige cómo paga.',
+    });
+    expect(
+      await A.venderPaqueteAction({
+        studentId: ana,
+        ventaId,
+        typeKey: '12',
+        pago: {
+          cortesia: false,
+          precioVisto: 2,
+          pagos: [
+            { method: 'efectivo', amountCents: 1 },
+            { method: 'efectivo', amountCents: 1 },
+          ],
+        },
+      }),
+    ).toMatchObject({ ok: false, message: 'Cada forma de pago va una sola vez.' });
+    expect(await A.venderPaqueteAction({ studentId: ana, ventaId: 'x', typeKey: '12', pago: efectivo(210000) })).toEqual(BAD);
+  });
+
+  it('sin permiso no guarda ni lee (la coach no ve alumnas)', async () => {
+    await entra(await makeMember(db, { role: 'coach' }));
+    const f = await A.fichaAlumnaAction(ana);
+    expect(f.ok).toBe(false);
+    const v = await A.venderPaqueteAction({ studentId: ana, ventaId: crypto.randomUUID(), typeKey: '12', pago: efectivo(210000) });
+    expect(v.ok).toBe(false);
+  });
+
+  it('en «Ver como» no guarda; lo de salud en la ficha solo si la cuenta real lo puede ver', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    const recepcion = await makeMember(db, { role: 'recepcion' });
+    await entra(gerencia, recepcion);
+    expect(await A.guardarNotaAlumnaAction({ studentId: ana, text: 'hola' })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
+    const f = await A.fichaAlumnaAction(ana);
+    expect(f.ok && f.data.salud).toBeNull(); // la persona vista (Recepción) no ve salud
+    await entra(gerencia);
+    const g = await A.fichaAlumnaAction(ana);
+    expect(g.ok && g.data.salud).toMatchObject({ lesion: 'Rodilla' });
+  });
+
+  it('corregir datos, vender, la nota, la lista y lo que ha pasado, de punta a punta', async () => {
+    await entra(await makeMember(db, { role: 'recepcion' }));
+    expect(await A.corregirDatosAction({ studentId: ana, lastName: 'Ruiz' })).toEqual({ ok: true, data: undefined });
+    expect((await db.select().from(student).where(eq(student.id, ana)))[0].lastName).toBe('Ruiz');
+    const venta = { studentId: ana, ventaId: crypto.randomUUID(), typeKey: '12', pago: efectivo(210000) };
+    const r = await A.venderPaqueteAction(venta);
+    expect(r).toMatchObject({ ok: true, data: { totalCents: 210000, pagos: [{ method: 'efectivo', amountCents: 210000 }] } });
+    expect(await A.venderPaqueteAction(venta)).toEqual(r); // doble clic: la misma venta
+    const mixto = {
+      cortesia: false,
+      precioVisto: 60000,
+      pagos: [
+        { method: 'efectivo', amountCents: 10000 },
+        { method: 'transferencia', amountCents: 50000 },
+      ],
+    };
+    expect(await A.venderPaqueteAction({ studentId: ana, ventaId: crypto.randomUUID(), typeKey: '3', pago: mixto })).toMatchObject({
+      ok: true,
+      data: { totalCents: 60000 },
+    });
+    expect(await A.guardarNotaAlumnaAction({ studentId: ana, text: 'Prefiere el reformer 3' })).toMatchObject({ ok: true });
+    const lista = await A.listaAlumnasAction({ filtro: 'todas', q: 'Ana' });
+    expect(lista.ok && lista.data.alumnas.length).toBeGreaterThan(0);
+    const h = await A.historialAlumnaAction(ana);
+    expect(h.ok && h.data.length).toBeGreaterThan(0);
+  });
+});
