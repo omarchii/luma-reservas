@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ANCHOS, casos, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, esComputadora, visit } from './alumna-helpers';
+import { fotoFija, fotoFijaDe } from './capturas-comun';
 
 // Capturas de las pantallas del 2e-espera, para compararlas con el dibujo (Ph2sLS… v4, `node herramientas\ver.cjs e1`).
 // Solo con CAPTURAS=1. Quedan en fidelidad/alumna/ (no va a git). En computadora, a 1280 de ancho, como el dibujo.
@@ -10,6 +11,10 @@ import { ANCHOS, casos, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFER
 // la sesión del navegador de la prueba). Al pasar a la semana se guarda la vista de la alumna
 // (`saveScheduleViewAction`): cada prueba regresa a «Ver el día» al final, para que Elena y Olga abran por día en las
 // pruebas de la tarea 13. Así puede ir antes o después de las demás.
+// Cada captura sale con fotoFija (capturas-comun.ts), como la red de la base compartida (pnpm red alumna): sin animaciones
+// y sin reloj. Las horas, las fechas, «hace N min», las cuentas regresivas (también su aro) y el saludo se escriben fijos en
+// la imagen («12:00», «7 de diciembre», «1 h 30 min»):
+// al compararla con el dibujo, esas letras no son las de la app.
 test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
 // El servidor de desarrollo compila cada pantalla la primera vez que se abre.
 test.setTimeout(120_000);
@@ -20,11 +25,11 @@ async function foto(page: Page, nombre: string) {
   await page.waitForTimeout(1500);
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => undefined))));
   const ancho = esComputadora(page) ? 'computadora' : 'celular';
-  await page.screenshot({ path: `fidelidad/alumna/${ancho}/2e-${nombre}.png` });
+  await fotoFija(page, `fidelidad/alumna/${ancho}/2e-${nombre}.png`);
   // Y bajada hasta el final, como «-abajo» en el dibujo: la barra de abajo es fija y en una sola captura larga tapa.
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await page.waitForTimeout(400);
-  await page.screenshot({ path: `fidelidad/alumna/${ancho}/2e-${nombre}-abajo.png` });
+  await fotoFija(page, `fidelidad/alumna/${ancho}/2e-${nombre}-abajo.png`);
   await page.evaluate(() => window.scrollTo(0, 0));
 }
 
@@ -58,7 +63,7 @@ async function fotoAlPasar(page: Page, nombre: RegExp, archivo: string) {
   const celda = page.getByRole('main').getByRole('link', { name: nombre }).filter({ visible: true }).first();
   await celda.hover();
   await page.waitForTimeout(600);
-  await page.getByRole('region', { name: 'Las clases de la semana' }).screenshot({ path: `fidelidad/alumna/computadora/2e-${archivo}.png` });
+  await fotoFijaDe(page.getByRole('region', { name: 'Las clases de la semana' }), `fidelidad/alumna/computadora/2e-${archivo}.png`);
   await page.mouse.move(0, 0);
 }
 
@@ -73,11 +78,11 @@ async function fotoClase(page: Page, nombre: string) {
   await page.mouse.move(0, 0);
   await page.waitForTimeout(1500);
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => undefined))));
-  await page.screenshot({ path: `fidelidad/alumna/celular/2e-${nombre}.png` });
+  await fotoFija(page, `fidelidad/alumna/celular/2e-${nombre}.png`);
   if (await hoja.evaluate((e) => e.scrollHeight > e.clientHeight + 2)) {
     await hoja.evaluate((e) => e.scrollTo(0, e.scrollHeight));
     await page.waitForTimeout(400);
-    await page.screenshot({ path: `fidelidad/alumna/celular/2e-${nombre}-abajo.png` });
+    await fotoFija(page, `fidelidad/alumna/celular/2e-${nombre}-abajo.png`);
     await hoja.evaluate((e) => e.scrollTo(0, 0));
   }
 }
@@ -90,11 +95,11 @@ async function fotoVentana(page: Page, nombre: string) {
   await page.waitForTimeout(1500);
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => undefined))));
   const ancho = esComputadora(page) ? 'computadora' : 'celular';
-  await page.screenshot({ path: `fidelidad/alumna/${ancho}/2e-${nombre}.png` });
+  await fotoFija(page, `fidelidad/alumna/${ancho}/2e-${nombre}.png`);
   if (await ventana.evaluate((e) => e.scrollHeight > e.clientHeight + 2)) {
     await ventana.evaluate((e) => e.scrollTo(0, e.scrollHeight));
     await page.waitForTimeout(400);
-    await page.screenshot({ path: `fidelidad/alumna/${ancho}/2e-${nombre}-abajo.png` });
+    await fotoFija(page, `fidelidad/alumna/${ancho}/2e-${nombre}-abajo.png`);
     await ventana.evaluate((e) => e.scrollTo(0, 0));
   }
 }

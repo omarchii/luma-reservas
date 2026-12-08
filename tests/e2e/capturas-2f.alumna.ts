@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ALUMNA, CODIGO, alumnaLista, correoDe, esComputadora, visit } from './alumna-helpers';
+import { fotoFija } from './capturas-comun';
 
 // Capturas de Mis datos, cambiar el correo y Tu salud (2f), para compararlas con el dibujo (`_local-2f-pantallas.html`, grupos A, B y C):
 // a 390 px y a 1280 px, con la letra a tamaño real (deviceScaleFactor 1), como saca las del dibujo `ver-2f.cjs`.
@@ -7,6 +8,10 @@ import { ALUMNA, CODIGO, alumnaLista, correoDe, esComputadora, visit } from './a
 //
 // `... playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora capturas-2f`
 // Lo que cambia datos lo hace una alumna nueva por ancho (`capturas`): Sofía solo se mira (y pide un código que no confirma).
+// Cada captura sale con fotoFija (capturas-comun.ts), como la red de la base compartida (pnpm red alumna): sin animaciones
+// y sin reloj. Las horas, las fechas, «hace N min», las cuentas regresivas (también su aro) y el saludo se escriben fijos en
+// la imagen («12:00», «7 de diciembre», «1 h 30 min»):
+// al compararla con el dibujo, esas letras no son las de la app.
 test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
 // El servidor de desarrollo compila cada pantalla la primera vez que se abre.
 test.setTimeout(180_000);
@@ -25,11 +30,11 @@ async function foto(page: Page, nombre: string, abajo = false) {
   await page.waitForTimeout(1200);
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => undefined))));
   const ancho = esComputadora(page) ? 'computadora' : 'celular';
-  await page.screenshot({ path: `fidelidad/alumna/${ancho}/2f-${nombre}.png` });
+  await fotoFija(page, `fidelidad/alumna/${ancho}/2f-${nombre}.png`);
   if (abajo) {
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `fidelidad/alumna/${ancho}/2f-${nombre}-abajo.png` });
+    await fotoFija(page, `fidelidad/alumna/${ancho}/2f-${nombre}-abajo.png`);
     await page.evaluate(() => window.scrollTo(0, 0));
   }
   const hoja = page.getByRole('dialog');

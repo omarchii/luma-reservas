@@ -91,9 +91,15 @@ async function main() {
     const paqueteSofia = await grantPackage(db, sistema, { studentId: sofia.id, typeKey: '12' }, ahora);
     // Tres ajustes que suman y restan una clase (su saldo no cambia): con la alta y su reserva son ocho movimientos, más de
     // cinco, así «Ver movimientos» siempre trae «Ver los 8 movimientos» y paquetes.alumna.ts prueba la lista completa sola.
-    for (const delta of [1, -1, 1, -1, 1, -1]) {
-      await db.insert(creditMovement).values({ packageId: paqueteSofia, studentId: sofia.id, delta, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba: un ajuste que no cambia su saldo' });
+    // Cada uno con su hora (1 ms entre uno y otro, después del alta y antes de la reserva): seguidos caían en el mismo
+    // milisegundo y la lista los desempataba por id, al azar, y las capturas de «Ver movimientos» cambiaban de una corrida a
+    // otra (pnpm red alumna). La base (PGlite) y este script leen el mismo reloj.
+    const ajustesDesde = Date.now() + 1;
+    for (const [i, delta] of [1, -1, 1, -1, 1, -1].entries()) {
+      await db.insert(creditMovement).values({ packageId: paqueteSofia, studentId: sofia.id, delta, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba: un ajuste que no cambia su saldo', createdAt: new Date(ajustesDesde + i) });
     }
+    // La reserva, ya después del último ajuste.
+    while (Date.now() <= ajustesDesde + 10) await new Promise((listo) => setTimeout(listo, 5));
     // Sofía ya tiene una reserva (la última clase de la semana): así tiene «Tu próxima clase» y sus reservas no son la primera.
     const [ultima] = await db.select({ id: classSession.id }).from(classSession).where(lte(classSession.localDate, addDays(hoy, 6))).orderBy(desc(classSession.startsAt)).limit(1);
     await book(db, { kind: 'alumna', id: sofia.id }, { studentId: sofia.id, classId: ultima.id }, ahora);
