@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { countryOptions, displayPhone, filterCountries, FIRST_COUNT, formatNational, joinPhone, normalizePhone, sharesCode, splitPhone } from '@/lib/phone';
+import { caretPosition, phoneTyped } from '@/lib/phone-caret';
 
 describe('teléfono', () => {
   it('separa lo guardado, con o sin +', () => {
@@ -70,5 +71,33 @@ describe('cómo se muestra un teléfono guardado', () => {
 
   it('lo que no tiene dígitos se deja tal cual', () => {
     expect(displayPhone('')).toBe('');
+  });
+});
+
+describe('el cursor del teléfono', () => {
+  it('queda después del mismo número de dígitos, aunque se agreguen espacios', () => {
+    expect(caretPosition('998 214 5530', 3)).toBe(3);
+    expect(caretPosition('998 214 5530', 4)).toBe(5);
+    expect(caretPosition('998 214 5530', 10)).toBe(12);
+    expect(caretPosition('998', 0)).toBe(0);
+  });
+});
+
+describe('lo que se escribió en el teléfono', () => {
+  it('pegar el número completo cambia el país', () => {
+    const r = phoneTyped('+1 415 555 0100', 15, 'MX');
+    expect(r.country).toBe('US');
+    expect(r.value).toBe(joinPhone('US', '4155550100'));
+    expect(r.caretDigits).toBeNull();
+  });
+  it('escribir guarda los dígitos antes del cursor', () => {
+    const r = phoneTyped('998 21', 6, 'MX');
+    expect(r.country).toBeUndefined();
+    expect(r.value).toBe(joinPhone('MX', '998 21'));
+    expect(r.caretDigits).toBe(5);
+  });
+  it('con el cursor en medio cuenta solo los dígitos de antes, y sin cursor, todos', () => {
+    expect(phoneTyped('998 214', 2, 'MX').caretDigits).toBe(2);
+    expect(phoneTyped('99821', null, 'MX').caretDigits).toBe(5);
   });
 });
