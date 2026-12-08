@@ -6,6 +6,9 @@ const css = readFileSync(join(__dirname, '..', 'src', 'app', 'globals.css'), 'ut
 const token = (name: string) => css.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1].trim();
 const alumna = readFileSync(join(__dirname, '..', 'src', 'app', 'alumna', 'alumna.css'), 'utf8');
 const enAlumna = (name: string) => alumna.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1].trim();
+/* Las clases de ejemplo van con ‹ › en vez de corchetes (también en los comentarios): Tailwind lee tests/ y,
+   escritas como clase, las metería al CSS de producción como reglas que nadie usa. */
+const clase = (s: string) => s.replaceAll('‹', '[').replaceAll('›', ']');
 
 describe('tokens LÜMA de la P3', () => {
   it('trae la paleta de la marca', () => {
@@ -50,8 +53,9 @@ describe('la animación a-late de la alumna, una sola', () => {
   });
   it('los esqueletos de carga la siguen usando', () => {
     const datos = readFileSync(join(__dirname, '..', 'src', 'components', 'alumna', 'cuenta', 'esqueleto-datos.tsx'), 'utf8');
-    expect(datos).toContain('animate-[a-late_1.2s_ease-in-out_infinite_alternate]');
-    expect(alumna).toMatch(/\.a-sk\s*\{[^}]*animation:\s*a-late 1\.2s ease-in-out infinite alternate;/);
+    expect(datos).toContain(clase('animate-‹a-late_1.2s_ease-in-out_infinite_alternate›'));
+    // «ease-in.out»: escrito entero, Tailwind leería la clase ease-in-out.
+    expect(alumna).toMatch(/\.a-sk\s*\{[^}]*animation:\s*a-late 1\.2s ease-in.out infinite alternate;/);
   });
 });
 
@@ -92,18 +96,60 @@ describe('capas: lo de la alumna vive en globals.css', () => {
   });
 });
 
+/** Los archivos de src (.ts, .tsx, .css) que escriben a mano lo que ya es un token. */
+const aMano = (patron: RegExp) => {
+  const raiz = join(__dirname, '..', 'src');
+  return (readdirSync(raiz, { recursive: true }) as string[])
+    .filter((f) => /\.(tsx?|css)$/.test(f))
+    .filter((f) => patron.test(readFileSync(join(raiz, f), 'utf8')))
+    .map((f) => f.replaceAll('\\', '/'));
+};
+
+/* El anillo solo, no en mezcla ni por dentro (inset): con o sin px en los ceros, en clase de sombra (no inset-,
+   drop- ni text-shadow), en propiedad suelta, en CSS (con !important o sin ; al final) o en un style, con la clave
+   entre comillas o asignada. Las mezclas (`shadow-‹var(--shadow),0_0_0_1px_var(--line)›`) no cuentan. */
+const ANILLO_A_MANO =
+  /(?:(?<![\w-])shadow-\[|\[box-shadow:)0(?:px)?_0(?:px)?_0(?:px)?_1px_var\(--line\)\]|box-?[sS]hadow['"]?\s*[:=]\s*['"`]?0(?:px)?\s+0(?:px)?\s+0(?:px)?\s+1px\s+var\(--line\)\s*(?:!important\s*)?['"`;}]/;
+/* El velo, con coma, espacio, guion bajo o barra, con o sin cero antes del punto o en porcentaje, con color: o con
+   el modificador /44, en hexadecimal, y en un style con la clave entre comillas; no otro velo (.28). */
+const VELO_A_MANO =
+  /(?:bg-\[(?:color:)?|background(?:-?color)?['"]?\s*[:=]\s*['"`]?)(?:rgba?\(\s*24[\s,_]+18[\s,_]+12(?:[\s,_/]+(?:0?\.44|44%)\s*\)|\s*\)\]\/44\b)|#18120c70\b)/i;
+
 describe('el borde-anillo del panel', () => {
-  it('es un token con nombre', () => {
-    expect(token('line-ring')).toBe('0 0 0 1px var(--line)');
-    expect(css).toMatch(/--shadow-line-ring:\s*var\(--line-ring\)/);
+  it('es un token con nombre, escrito igual que la forma suelta', () => {
+    // Igual que shadow-‹0_0_0_1px_var(--line)›: Tailwind le pone --tw-shadow-color y lee --line donde se usa,
+    // así que un shadow-<color> o un --line redefinido en una parte de la página tiñen el anillo.
+    expect(css).toMatch(/--shadow-line-ring:\s*0 0 0 1px var\(--line\);/);
+    expect(css).not.toMatch(/--line-ring:/);
+  });
+  it('la búsqueda del anillo a mano lo encuentra escrito de varias maneras', () => {
+    for (const s of [
+      'shadow-‹0_0_0_1px_var(--line)›',
+      'lg:shadow-‹0px_0px_0px_1px_var(--line)›',
+      '‹box-shadow:0_0_0_1px_var(--line)›',
+      "style={{ boxShadow: '0 0 0 1px var(--line)' }}",
+      'box-shadow: 0 0 0 1px var(--line);',
+      'hover:!shadow-‹0_0_0_1px_var(--line)›',
+      '.x { box-shadow: 0 0 0 1px var(--line) !important; }',
+      '.x{box-shadow:0 0 0 1px var(--line)}',
+      "{ 'box-shadow': '0 0 0 1px var(--line)' }",
+      "el.style.boxShadow = '0 0 0 1px var(--line)'",
+    ]) expect(clase(s)).toMatch(ANILLO_A_MANO);
+    for (const s of [
+      'shadow-line-ring',
+      'shadow-‹var(--shadow),0_0_0_1px_var(--line)›',
+      'shadow-‹0_0_0_1px_var(--line),0_12px_32px_-12px_rgb(0_0_0/.2)›',
+      'shadow-‹inset_0_0_0_1px_var(--line)›',
+      '--shadow-line-ring: 0 0 0 1px var(--line);',
+      'inset-shadow-‹0_0_0_1px_var(--line)›',
+      'drop-shadow-‹0_0_0_1px_var(--line)›',
+      'text-shadow-‹0_0_0_1px_var(--line)›',
+      'box-shadow: 0 0 0 1px var(--line), 0 2px 4px var(--line);',
+    ]) expect(clase(s)).not.toMatch(ANILLO_A_MANO);
   });
   it('nadie escribe el borde-anillo a mano', () => {
-    const raiz = join(__dirname, '..', 'src');
-    const sueltos = (readdirSync(raiz, { recursive: true }) as string[])
-      .filter((f) => /\.(tsx?|css)$/.test(f))
-      .filter((f) => readFileSync(join(raiz, f), 'utf8').includes('shadow-[0_0_0_1px_var(--line)]'));
     // CARD del Inicio convive con una mezcla que debe ganarle (ver el plan): se viste en el paso 4.
-    expect(sueltos.map((f) => f.replaceAll('\\', '/'))).toEqual(['app/panel/inicio/estilos.ts']);
+    expect(aMano(ANILLO_A_MANO)).toEqual(['app/panel/inicio/estilos.ts']);
   });
 });
 
@@ -112,11 +158,25 @@ describe('el velo del panel', () => {
     expect(token('scrim')).toBe('rgba(24, 18, 12, 0.44)');
     expect(css).toMatch(/--color-scrim:\s*var\(--scrim\)/);
   });
+  it('la búsqueda del velo a mano lo encuentra escrito de varias maneras', () => {
+    for (const s of [
+      'bg-‹rgba(24,18,12,.44)›',
+      'bg-‹rgba(24,18,12,0.44)›',
+      'bg-‹rgb(24_18_12/0.44)›',
+      'bg-‹rgb(24_18_12_/_.44)›',
+      "style={{ background: 'rgba(24, 18, 12, 0.44)' }}",
+      "backgroundColor: 'rgba(24, 18, 12, .44)'",
+      'bg-‹rgb(24_18_12/44%)›',
+      'bg-‹rgba(24,18,12,44%)›',
+      'bg-‹color:rgba(24,18,12,.44)›',
+      'bg-‹rgb(24,18,12)›/44',
+      "{ 'background-color': 'rgba(24, 18, 12, 0.44)' }",
+      'bg-‹#18120C70›',
+    ]) expect(clase(s)).toMatch(VELO_A_MANO);
+    for (const s of ['bg-scrim', 'bg-‹rgba(24,18,12,.28)›', 'bg-‹rgb(24,18,12)›/28', 'bg-‹rgba(24,18,12,.445)›', '--scrim: rgba(24, 18, 12, 0.44);'])
+      expect(clase(s)).not.toMatch(VELO_A_MANO);
+  });
   it('nadie escribe el velo a mano', () => {
-    const raiz = join(__dirname, '..', 'src');
-    const sueltos = (readdirSync(raiz, { recursive: true }) as string[])
-      .filter((f) => /\.(tsx?|css)$/.test(f))
-      .filter((f) => readFileSync(join(raiz, f), 'utf8').includes('bg-[rgba(24,18,12,.44)]'));
-    expect(sueltos).toEqual([]);
+    expect(aMano(VELO_A_MANO)).toEqual([]);
   });
 });
