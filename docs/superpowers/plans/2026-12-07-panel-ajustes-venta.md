@@ -20,6 +20,7 @@
 |---|---|---|
 | Paquetes | Leer (Recepción también), crear, cambiar y dejar de vender o volver a vender, sin borrar; lo comprado no cambia; el recomendado y la clase muestra (que no puede ser la recomendada, y se da una vez por persona: por cuenta y por celular) | 1 |
 | Políticas | Leer (Recepción también) por grupos; cambiar un número; un interruptor con «Deshacer»; qué regla sale en qué sección de un texto legal; y la vigencia de un paquete que dicen los Términos | 2 |
+| Una regla desde una fecha | «Cancela sin perder su clase» se sube desde un día (hasta entonces vale la de antes para todas); cada cancelación usa la regla de su momento; la ventana dice a cuántas reservas y alumnas les quita tiempo; el aviso en la campana si Gerencia lo pide; a cuántas se les pedirá aceptar un cambio de fondo | 2b |
 | Textos legales | Leer y guardar por documento y por secciones; «Solo corregí algo» o «Es un cambio de fondo»; el de fondo sube la versión; Términos y Privacidad los acepta la alumna al entrar (bloque 6) y el permiso de salud avisa en la campana; Términos y Privacidad salen en la web | 3 y 7 |
 | Ícono | Cuatro opciones (la Ü sobre tierra, marfil, arena o carbón); el manifiesto y los avisos de la alumna usan el elegido | 4 |
 | Regresar a lo de su puesto | De una vez, con «Deshacer» | 5 |
@@ -52,6 +53,11 @@
 10. **El repo de la web** (tarea 8): en su propia rama (`web-horario-paquetes`), sin subir; la web toma horario de clases y paquetes del endpoint en vez de `content.ts`. Se compara antes y después a 1920, 1440, 1024 y 390: **nada cambia de tamaño** (memoria `luma-ajustes-panel`: «¿seguro que no cambiaste nada más?»); si los datos del sistema difieren de lo que hoy dice la web (nombres, precios), se le enseña al usuario antes de seguir. Lo que sí cambia a la vista, y se le enseña antes del commit: «Horarios» enseña las horas de clase en vez del horario de atención; los planes se emparejan por clave; el subtítulo de la muestra puede cambiar.
    - **Términos y Privacidad** (tarea 8b, misma rama; «8b: A»): las dos páginas pintan `textos` del endpoint con un solo componente, `TextoLegal.astro`, con el marcado y las clases de hoy. El texto del sistema es **texto llano** (párrafos, listas con título o sin él, y el bloque de contacto; sin markdown ni HTML) y Astro lo escribe escapado: nunca `set:html`. Lo que hoy tenía forma propia sale de reglas fijas: un párrafo «Algo: …» va en la caja de aviso (hoy «Cancelaciones sin cargo»), las listas con título van en cajas de dos en dos (hoy «Qué Traer a Clase»), lo de antes de los dos puntos de un punto va en negritas (la regla de la app, `etiquetaDe`) y «LÜMA Pilates» de la intro también. Si el sistema no los manda, los textos de arranque copiados en la web. Las capturas de las dos páginas a los cuatro anchos se comparan como las de Clases, con su texto; lo que cambia (unas negritas, un punto) o lo que difiera del sistema de verdad se le enseña al usuario antes del commit.
 11. **Permisos:** leer paquetes y políticas, `ajustes.ver` o el de cambiarlos; cambiar, `paquetes.editar` y `politicas.editar`; textos e ícono, `textos.editar` (leer también). Recepción no ve botones (la pantalla); el servidor responde «sin permiso» a todo cambio.
+12. **Una regla de Políticas que vale desde una fecha** (decidido por el usuario el 2026-12-08, I-2 de `luma\research\revisiones\2b-ejecucion\p2-t2-calidad.md`; tarea 2b). Cambiar la regla abre «¿Desde cuándo vale?» (hoy o un día). Hasta ese día vale la regla de antes para todas. Al guardar se ofrece avisar a las alumnas en la campana y abrir los Términos para corregirlos. Sin migración. Lo que decide este plan:
+    - **Solo `cancelarHoras` lleva fecha, y solo al subirla.** Subirla le quita a lo ya reservado tiempo para cancelar sin perder la clase (dinero). Bajarla vale ya: nadie pierde nada. Las demás reglas valen al guardar (el porqué, regla por regla, en la tarea 2b).
+    - **Dónde:** `valeDesde.cancelarHoras = { dia, antes }` dentro de `reglasReservas`; `cancelarHoras` trae lo último decidido. Se lee por la fecha de Cancún (`cancelarHorasEn`): nada corre a medianoche. Uno solo que venga; mandar lo de hoy lo quita. El día va de hoy a hoy + 90.
+    - **Quién la lee:** toda cancelación y todo cambio de clase usa la regla de su momento. Mis clases (`cambiaHasta`) y la nota de cada clase dicen la de su límite. Las notas generales dicen la nueva: menos tiempo del que tiene, nunca más.
+    - **El aviso:** `regla_cambia`, solo en la campana, a las alumnas que usan la app (activas y con los términos aceptados), una vez por versión de las reglas.
 
 ## Reglas para todas las tareas
 
@@ -72,7 +78,13 @@ Los de la rama 1 (`marcaDe`, `MIENTRAS_LO_VEIAS`, `CambioMientrasError`, `Action
 | `muestraConMismoCelular(db, studentId): Promise<{ id; nombre } \| null>`, `muestraOtraCuenta(nombre)`; en la ficha, `paquetesParaVender[].conOtraCuenta: string \| null` | `src/lib/booking/muestra.ts` (nuevo, tarea 1, paso 7); `src/lib/equipo/ficha.ts` (cambia) | La muestra, una vez por persona: otra cuenta con los mismos dígitos de celular que ya la tuvo; la usan `grantPackageTx`, la ficha y `hasTakenClass` |
 | `reglasDe(value)`, `guardarReglasTx(tx, por, now, cambiar): Promise<{ antes; despues; cambio }>` | `src/lib/booking/rules.ts` (cambia, tarea 2) | Toda escritura de la fila de reglas |
 | `REGLAS_EN_TEXTOS`, `enTextos(textos, clave, valor): EnTexto[]`, `vigenciaEnTextos(textos, antes, despues): EnTexto[]` | `src/lib/legal/reglas-en-textos.ts` (nuevo, tarea 2) | Qué regla, o qué vigencia de un paquete, sale en qué sección de un texto legal |
-| `leerPoliticas(db, e)`, `cambiarRegla(db, e, { clave, valor, marca }, now): Promise<ReglaCambiada>`, `ABRE_DIAS_EN_HORARIO` | `src/lib/equipo/politicas.ts` (nuevo, tarea 2) | |
+| `leerPoliticas(db, e, now)` (tarea 2b suma `now`), `cambiarRegla(db, e, { clave, valor, marca, desde? }, now): Promise<ReglaCambiada>`, `ABRE_DIAS_EN_HORARIO` | `src/lib/equipo/politicas.ts` (nuevo, tarea 2; cambia en la 2b) | |
+| `BookingRules.valeDesde` (`{ cancelarHoras?: { dia, antes } }`, con `.default`) | `src/lib/booking/rules.ts` (tarea 2b) | El cambio que viene; `guardarReglasTx` quita el que ya llegó |
+| `cancelarHorasEn(rules, momento)`, `limiteSinCosto(startsAt, rules)`, `cancelarHorasDeLaClase(startsAt, rules)`; `cancelKind` pide `valeDesde` | `src/lib/booking/decide.ts` (tarea 2b) | La regla de cada momento |
+| `REGLAS_CON_FECHA`, `DESDE_MAX_DIAS`, `FALTA_DESDE`, `BAJAR_VALE_HOY`, `desdeFuera(hoy)`, `Programado`, `CambioRegla`, `VistaPrevia`, `vistaPreviaRegla(db, e, { clave, valor, desde? }, now)`; la regla numérica suma `conFecha` y `programado`; `ReglaCambiada.avisable` | `src/lib/equipo/politicas.ts` (tarea 2b, parte A) | |
+| `avisarCambioRegla(db, e, { clave, marca }, now): Promise<{ avisadas }>`; `notices.cancelarCambia(version, horas, programado)`, tipo `regla_cambia` | `politicas.ts`, `src/lib/booking/notices.ts`, `src/lib/avisos/canales.ts` (tarea 2b, parte B) | Solo en la campana |
+| `usanLaApp`, `cuantasUsanLaApp(db)`, `cuantasAceptaran(db, e)` | `src/lib/equipo/alcance.ts` (nuevo, tarea 2b) | Activas y con los términos aceptados |
+| `vistaPreviaReglaAction`, `avisarCambioReglaAction`, `cuantasAceptaranAction` | `src/app/panel/ajustes/actions.ts` (tarea 7) | |
 | `textosDe(value)` | `src/lib/legal/texts.ts` (cambia, tarea 3) | |
 | `leerTextos(db, e)`, `guardarTexto(db, e, GuardarTexto, now): Promise<TextoGuardado>`, `DOCUMENTOS` | `src/lib/equipo/textos.ts` (nuevo, tarea 3) | |
 | `notices.textosCambiaron`, tipo `textos_cambiaron` | `src/lib/booking/notices.ts`, `src/lib/avisos/canales.ts`, `src/lib/avisos/bandeja-vista.ts` (tarea 3) | Solo en la campana; con el bloque 6, solo del permiso de salud |
@@ -123,6 +135,23 @@ La spec del panel, parte 1, se corrigió con el bloque 6 del diseño (D-50) y el
 | `TEXTOS_PATH`, `MIENTRAS_LO_LEIAS`, `hayTextosPendientes(db, aceptada)`, `textosPendientes(db, studentId): Promise<Pendientes>`, `aceptarTextos(db, studentId, { version, documentos }, now)` | `src/lib/alumna/textos-pendientes.ts` (nuevo, tarea 3) | |
 | `Alumna.textosPendientes`; `runAlumnaAction(…, { allowTextosPendientes })` | `src/lib/alumna/student.ts`, `src/lib/alumna/action.ts` (tarea 3) | |
 | `textosPendientesAction()`, `aceptarTextosAction(input)` | `src/app/alumna/_acciones/textos.ts` (nuevo, tarea 7) | |
+
+## Cambios de la tarea 2b (2026-12-08)
+
+El usuario decidió que «Cancela sin perder su clase» vale desde una fecha (decisión 12). Es la tarea 2b, en dos partes; sus nombres están en «Nombres comunes». Lo que cambia en las tareas:
+
+| Tarea | Qué hace ahora | Depende de | Archivos que suma o cambia |
+|---|---|---|---|
+| 2b, parte A | La regla con fecha, quién la lee, la ventana «¿Desde cuándo vale?» y a cuántas se les pedirá aceptar | 2 | `rules.ts`, `decide.ts`, `cancel.ts`, `move.ts`, `cambiar-clase.ts`, `mis-clases.ts`, `clase.ts`, `hecha.ts`, `equipo/politicas.ts`, `equipo/alcance.ts` (nuevo); pruebas nuevas `booking-regla-fecha`, `equipo-politicas-fecha`, `equipo-alcance`; cambian `booking-rules` y `equipo-politicas` |
+| 2b, parte B | El aviso `regla_cambia` en la campana | 2b-A y 3 | `notices.ts`, `canales.ts`, `equipo/politicas.ts`; `avisos-canales.test.ts`, `equipo-politicas-aviso.test.ts` (nuevo) |
+| 7 | `politicasAction` con `now`; `desde` en `reglaSchema`; tres acciones nuevas; el caso de choque manda otro valor | 2b | los mismos |
+| 9 | Un `describe` de la regla con fecha en Postgres; la spec 2A, secciones 4, 7 y 11 | todas | los mismos |
+
+**Tandas** (las del ESTADO, renglón 57): la 2.2 ya está hecha, así que la **parte A** toma su lugar en la tanda F: **2.3 ∥ 2b-A ∥ 2.8**. No comparte archivos con la 2.3 ni con la 2.8. La **parte B** va en fila después de la 2.3 (que va después de la 1.14) y antes de rebasar sobre el plan 1. Las dos, antes de la 2.7 y la 2.9. La sesión que siga pone este cambio en la línea de las tandas del ESTADO; este plan no la toca.
+
+**Al juntar con otras ramas:**
+- **Rama 1:** `guardarAbreDias` escribe `{ ...guardado, abreDias }` y conserva `valeDesde`. Si al rebasar pasa a `guardarReglasTx`, también. `equipo/alumna-clase.ts` llama a `cancelKind` con las reglas enteras: queda con la regla del momento sin cambio. `cancel.ts` y `decide.ts` pueden chocar en texto con la 1.9 y la 1.10 (cancelar tarde y regresar): se resuelve a mano, sin cambiar la lógica.
+- **`reservas-2` (Inicio, tareas 3 a 9):** al traerla, `grep -rn "cancelarHoras\|cancelKind" src` en lo que trae. Toda decisión de a tiempo o tarde pasa por `cancelKind`, y todo «hasta N horas» de una clase por `limiteSinCosto` o `cancelarHorasDeLaClase`.
 
 
 ## Tareas
@@ -1814,6 +1843,1135 @@ Si «Para seguimiento» no salió (el plan del Inicio aún no está unido), la p
 P exec tsc --noEmit; P lint
 git add src/lib/booking/rules.ts src/lib/legal/reglas-en-textos.ts src/lib/equipo/politicas.ts src/lib/equipo/paquetes.ts tests/legal-reglas-en-textos.test.ts tests/equipo-politicas.test.ts tests/equipo-paquetes.test.ts
 git commit -m "Panel, Ajustes: políticas por grupos con su marca por regla, un solo guardado de las reglas con candado, qué texto legal dice cada regla y la vigencia de un paquete que dicen los Términos"
+```
+
+---
+
+### Tarea 2b: Una regla que vale desde una fecha
+
+> **Decisión del usuario (2026-12-08)**, I-2 de `luma\research\revisiones\2b-ejecucion\p2-t2-calidad.md` (decisión 12): cambiar la regla abre «¿Desde cuándo vale?» (hoy o un día). Hasta ese día vale la regla de antes para todas. Al guardar se ofrece avisar a las alumnas en la campana y abrir los Términos para corregirlos. Sin migración.
+
+**Depende de:** la tarea 2 (hecha: `guardarReglasTx`, `cambiarRegla`, `enTextos`). La **parte B** depende además de la tarea 3 (con el bloque 6), que va después de la 1.14.
+
+**Choques con la tarea 3:** la **parte A** no toca ningún archivo de la 3 (`texts.ts`, `fondos.ts`, `textos-pendientes.ts`, `student.ts`, `session.ts`, `action.ts`, `(app)/layout.tsx`, `equipo/textos.ts`, `canales.ts`, `bandeja-vista.ts`, `notices.ts`): corre a la vez que la 3. La **parte B** toca `src/lib/booking/notices.ts`, `src/lib/avisos/canales.ts` y `tests/avisos-canales.test.ts`, que también toca la 3 (y antes la 1.14): **va después de la 3**, en fila. `bandeja-vista.ts` no cambia: un tipo que no conoce lleva la campana.
+
+**Sin migración (revisado):** `student_notification.kind` es `text` sin lista ni `check` (`src/db/schema/booking.ts:394`). Un tipo nuevo de aviso no pide migración. El cambio programado va en el mismo JSON de `reglasReservas`.
+
+**No es de aquí:** la ventana «¿Desde cuándo vale?» y la hoja al guardar («Avisar a las alumnas», «Corregir los Términos») las dibuja y construye el plan de las pantallas de Ajustes. Aquí va lo que leen y lo que guardan. Las acciones van en la tarea 7 y los casos con Postgres real en la 9.
+
+**Lo que decide la tarea:**
+
+1. **Qué reglas llevan fecha: solo `cancelarHoras`, y solo al subirla** (`REGLAS_CON_FECHA`). Subirla le quita a una reserva ya hecha tiempo para cancelar sin perder su clase: es dinero. **Bajarla vale ya:** nadie pierde nada, y con fecha la ventana se partiría (una clase podría ser «tarde» de noche y «a tiempo» al día siguiente). Las demás valen al guardar:
+   - `cierraMinutos` solo pesa en reservas nuevas;
+   - lista de espera, avisos, metas, equipo y seguimiento no tocan paquetes;
+   - `llegaMinutosAntes` es una recomendación;
+   - `ilimitadoPorDia` no quita lo ya reservado;
+   - `ilimitadoTardeGastaDia` no descuenta clases y tiene «Deshacer»;
+   - `pausaDiasMax`: una pausa ya aceptada no cambia (duda para el usuario).
+2. **Dónde se guarda:** `valeDesde.cancelarHoras = { dia, antes }`, en el mismo `reglasReservas` (`bookingRulesSchema`, con `.default`; zod quita las llaves que no conoce, así que tiene que ir en el esquema). Arriba, `cancelarHoras` trae siempre lo último decidido; `antes` vale hasta las 00:00 de Cancún de `dia`.
+   - **Se lee por la fecha, no por un reloj** (`cancelarHorasEn`): nada corre a medianoche y el cambio es exacto a las 00:00.
+   - `guardarReglasTx` quita el que ya llegó (`dia <= hoy`) al leer; sin cambiar su firma.
+   - **Uno solo que venga por regla:** otro cambio lo reemplaza, y `antes` es siempre lo que vale en ese momento. Mandar el valor de hoy sin día lo quita («Quitar el cambio»).
+   - El día va de hoy a hoy + 90 (`DESDE_MAX_DIAS`).
+3. **Quién la lee:** todo lo que decide usa la regla del momento de cancelar o cambiar:
+   - `cancelKind` (con él, la ficha del panel y la reserva desde el panel);
+   - el mensaje de `CancelChangedError` y el «ya no se puede cambiar» de mover y de cambiar de clase;
+   - en Mis clases, `cambiaHasta` (`limiteSinCosto`) y `puede`;
+   - la nota de cada clase (Elegir lugar y la reserva hecha) dice las horas de su límite (`cancelarHorasDeLaClase`).
+   - **Las notas generales dicen lo nuevo desde que se guarda:** «Cambia o cancela sin costo…» de Mis clases, Paquetes, Precios y Escríbenos. Le dicen menos tiempo del que tiene, nunca más, y el aviso explica el antes y el después. Los textos de «tarde» de Mis clases («Faltan menos de N horas») usan ese número también: siguen siendo ciertos, porque si es tarde con las de antes también faltan menos de las nuevas. No cambian de forma (`MisClases.reglas` sigue igual).
+4. **Qué lee la ventana** (`vistaPreviaRegla`): cuántas reservas de pie pierden tiempo y de cuántas alumnas, a cuántas les llegaría el aviso y entre qué días se elige.
+   - Pierde tiempo la reserva cuyo límite con las horas de hoy cae desde que vale el cambio: la clase empieza desde `cambio + horas de hoy` (hoy: desde ya; otro día: desde sus 00:00).
+   - No cuentan la clase cancelada ni la que el estudio movió después de que reservó.
+   - Bajar: 0 y 0.
+5. **El aviso** (parte B): `regla_cambia`, solo en la campana (sin correo ni push), ya entregado. Va a las alumnas que usan la app (activas y con Términos y Privacidad aceptados; la regla vale para toda cancelación que venga). Una vez por versión de las reglas, y solo si Gerencia lo pide al guardar. Con fecha: «Cambia cuándo puedes cancelar sin costo» y «Desde el 12 dic, cancelas sin costo hasta 24 horas antes de tu clase. Antes de esa fecha, sigue siendo hasta 6 horas antes.». Si vale ya: «Cambió cuándo puedes cancelar sin costo» y «Ahora cancelas sin costo hasta 24 horas antes de tu clase.». Liga a Mis clases.
+6. **Abrir los Términos:** no hace falta nada nuevo. `ReglaCambiada.enTextos` ya trae `{ documento, seccion, dice }` contra lo último decidido; la pantalla abre Ajustes › Textos en ese documento y esa sección. Suma `avisable` para el botón «Avisar a las alumnas».
+7. **A cuántas se les pedirá aceptar** un cambio de fondo de Términos o Privacidad: `cuantasAceptaran` en su propio archivo (`alcance.ts`). No toca la tarea 3: es la misma cuenta de quien tiene `terms_accepted_at` y entra (activa).
+
+**Files (parte A):**
+- Modify: `src/lib/booking/rules.ts` (`valeDesde` en el esquema; `guardarReglasTx` quita el cambio que ya llegó)
+- Modify: `src/lib/booking/decide.ts` (`cancelarHorasEn`, `limiteSinCosto`, `cancelarHorasDeLaClase`; `cancelKind` usa la del momento)
+- Modify: `src/lib/booking/cancel.ts:99`, `src/lib/booking/move.ts:79`, `src/lib/alumna/cambiar-clase.ts:52` (el mensaje dice las horas del momento)
+- Modify: `src/lib/alumna/mis-clases.ts:14,146` (`cambiaHasta`)
+- Modify: `src/lib/alumna/clase.ts:314-315`, `src/lib/alumna/hecha.ts:65` (la nota de la clase)
+- Modify: `src/lib/equipo/politicas.ts` (`leerPoliticas` con `now`; `cambiarRegla` con `desde`; `vistaPreviaRegla`)
+- Create: `src/lib/equipo/alcance.ts` (`usanLaApp`, `cuantasUsanLaApp`, `cuantasAceptaran`)
+- Test: `tests/booking-regla-fecha.test.ts` (nuevo), `tests/equipo-politicas-fecha.test.ts` (nuevo), `tests/equipo-alcance.test.ts` (nuevo)
+- Modify: `tests/booking-rules.test.ts` (las de arranque traen `valeDesde: {}`), `tests/equipo-politicas.test.ts` (`now` al leer; `desde` al subir)
+
+**Files (parte B, después de la tarea 3):**
+- Modify: `src/lib/booking/notices.ts` (`regla_cambia`; `notices.cancelarCambia`)
+- Modify: `src/lib/avisos/canales.ts` (su renglón)
+- Modify: `src/lib/equipo/politicas.ts` (`avisarCambioRegla`)
+- Test: `tests/equipo-politicas-aviso.test.ts` (nuevo); Modify: `tests/avisos-canales.test.ts`
+
+#### Parte A: la regla con fecha, quién la lee y la ventana
+
+- [ ] **Paso 1: Las pruebas que fallan**
+
+```ts
+// tests/booking-regla-fecha.test.ts
+import { eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db';
+import { booking, setting } from '@/db/schema';
+import { loadCambio } from '@/lib/alumna/cambiar-clase';
+import { loadClase } from '@/lib/alumna/clase';
+import { loadHecha } from '@/lib/alumna/hecha';
+import { loadMisClases } from '@/lib/alumna/mis-clases';
+import { book } from '@/lib/booking/book';
+import { cancelBooking } from '@/lib/booking/cancel';
+import { balanceOf, inBookingTx } from '@/lib/booking/core';
+import { cancelKind, cancelarHorasDeLaClase, cancelarHorasEn, limiteSinCosto } from '@/lib/booking/decide';
+import { moveBooking } from '@/lib/booking/move';
+import { grantPackage } from '@/lib/booking/packages';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES, bookingRulesSchema, getBookingRules, guardarReglasTx, type BookingRules } from '@/lib/booking/rules';
+import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
+import { createTestDb } from './helpers/db';
+
+/*
+ * Una regla que vale desde una fecha (tarea 2b de venta): «Cancela sin perder su clase» sube de 6 a 24 horas desde el
+ * jueves 26 de noviembre de 2026. Antes de ese día valen 6 para todas; desde sus 00:00 de Cancún, 24.
+ */
+const DIA = '2026-11-26';
+const CAMBIO = at(DIA, '00:00');
+const R: BookingRules = { ...structuredClone(DEFAULT_BOOKING_RULES), cancelarHoras: 24, valeDesde: { cancelarHoras: { dia: DIA, antes: 6 } } };
+const NOW = at('2026-11-23', '10:00');
+
+describe('la regla de cada momento', () => {
+  it('antes del día valen las de antes; desde sus 00:00, las nuevas; sin cambio, la de siempre', () => {
+    expect(cancelarHorasEn(R, at('2026-11-25', '23:59'))).toBe(6);
+    expect(cancelarHorasEn(R, new Date(CAMBIO.getTime() - 1))).toBe(6);
+    expect(cancelarHorasEn(R, CAMBIO)).toBe(24);
+    expect(cancelarHorasEn(R, at('2026-12-01', '10:00'))).toBe(24);
+    expect(cancelarHorasEn(DEFAULT_BOOKING_RULES, NOW)).toBe(6);
+  });
+
+  it('cancelKind usa la del momento de cancelar, también en el borde de la medianoche', () => {
+    // Jueves 26 a las 10:00: con las de antes, a tiempo hasta las 04:00 del 26; con las nuevas, solo hasta el 25 a las 10:00.
+    const clase = at(DIA, '10:00');
+    expect(cancelKind(clase, at('2026-11-25', '12:00'), R)).toBe('a_tiempo');
+    expect(cancelKind(clase, new Date(CAMBIO.getTime() - 1), R)).toBe('a_tiempo');
+    expect(cancelKind(clase, CAMBIO, R)).toBe('tarde');
+    // Miércoles 25 a las 18:00: todo su tiempo cae antes del cambio.
+    expect(cancelKind(at('2026-11-25', '18:00'), at('2026-11-25', '12:00'), R)).toBe('a_tiempo');
+    expect(cancelKind(at('2026-11-25', '18:00'), at('2026-11-25', '12:01'), R)).toBe('tarde');
+    // Sábado 28 a las 18:00: con las nuevas.
+    expect(cancelKind(at('2026-11-28', '18:00'), at('2026-11-27', '18:00'), R)).toBe('a_tiempo');
+    expect(cancelKind(at('2026-11-28', '18:00'), at('2026-11-27', '18:01'), R)).toBe('tarde');
+    // Movida después de que reservó: a tiempo hasta que empieza.
+    expect(cancelKind(clase, CAMBIO, R, true)).toBe('a_tiempo');
+  });
+
+  it('el límite sin costo es el último instante a tiempo; la nota dice las horas de su límite', () => {
+    expect(limiteSinCosto(at('2026-11-25', '18:00'), R)).toEqual(at('2026-11-25', '12:00'));
+    expect(limiteSinCosto(at('2026-11-28', '18:00'), R)).toEqual(at('2026-11-27', '18:00'));
+    expect(limiteSinCosto(at(DIA, '10:00'), R)).toEqual(new Date(CAMBIO.getTime() - 1));
+    expect(limiteSinCosto(at('2026-11-25', '18:00'), DEFAULT_BOOKING_RULES)).toEqual(at('2026-11-25', '12:00'));
+    // Para cualquier clase: en su límite, a tiempo; un milisegundo después, tarde.
+    for (const c of [at('2026-11-25', '18:00'), at(DIA, '03:00'), at(DIA, '10:00'), at('2026-11-27', '00:00'), at('2026-11-27', '05:59'), at('2026-11-28', '18:00')]) {
+      const l = limiteSinCosto(c, R);
+      expect(cancelKind(c, l, R)).toBe('a_tiempo');
+      expect(cancelKind(c, new Date(l.getTime() + 1), R)).toBe('tarde');
+    }
+    expect(cancelarHorasDeLaClase(at('2026-11-25', '18:00'), R)).toBe(6);
+    // En el borde dice las nuevas: menos tiempo del que tiene, nunca más.
+    expect(cancelarHorasDeLaClase(at(DIA, '10:00'), R)).toBe(24);
+    expect(cancelarHorasDeLaClase(at('2026-11-28', '18:00'), R)).toBe(24);
+    expect(cancelarHorasDeLaClase(at('2026-11-28', '18:00'), DEFAULT_BOOKING_RULES)).toBe(6);
+  });
+});
+
+describe('dónde se guarda', () => {
+  it('en el mismo ajuste, vacío de arranque; un día que no existe o unas horas fuera de rango no pasan', () => {
+    expect(DEFAULT_BOOKING_RULES.valeDesde).toEqual({});
+    expect(bookingRulesSchema.parse({ cancelarHoras: 24, valeDesde: { cancelarHoras: { dia: DIA, antes: 6 } } }).valeDesde).toEqual({ cancelarHoras: { dia: DIA, antes: 6 } });
+    expect(bookingRulesSchema.safeParse({ valeDesde: { cancelarHoras: { dia: '2026-02-30', antes: 6 } } }).success).toBe(false);
+    expect(bookingRulesSchema.safeParse({ valeDesde: { cancelarHoras: { dia: DIA, antes: 73 } } }).success).toBe(false);
+  });
+
+  it('al guardar otra regla, el cambio que ya llegó se quita y el que viene se queda', async () => {
+    const db = await createTestDb();
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: R });
+    await inBookingTx(db, (tx) => guardarReglasTx(tx, null, at('2026-11-25', '23:00'), () => ({ pocasClases: 3 })));
+    expect((await getBookingRules(db)).valeDesde).toEqual({ cancelarHoras: { dia: DIA, antes: 6 } });
+    const r = await inBookingTx(db, (tx) => guardarReglasTx(tx, null, CAMBIO, () => ({ pocasClases: 4 })));
+    expect(r.antes.valeDesde).toEqual({});
+    expect(await getBookingRules(db)).toMatchObject({ cancelarHoras: 24, pocasClases: 4, valeDesde: {} });
+  });
+});
+
+describe('lo que cobra cancelar y lo que lee la alumna', () => {
+  let db: Db;
+  let studio: Studio;
+  let sofia: string;
+  let pkg: string;
+  const reservar = async (date: string, time: string) => {
+    const cls = await makeClass(db, studio, date, time);
+    const { bookingId } = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    return { cls, bookingId };
+  };
+  const estado = async (id: string) => (await db.select({ s: booking.status }).from(booking).where(eq(booking.id, id)))[0].s;
+  const cancelar = (bookingId: string, expected: 'a_tiempo' | 'tarde', now: Date) => cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId, expected }, now);
+
+  beforeEach(async () => {
+    db = await createTestDb();
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: R });
+    studio = await makeStudio(db);
+    sofia = await makeStudent(db);
+    pkg = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+  });
+
+  it('en el último instante antes del cambio, a tiempo; a las 00:00 ya es tarde y, si la pantalla decía a tiempo, avisa sin cancelar', async () => {
+    const a = await reservar(DIA, '10:00');
+    const b = await reservar(DIA, '11:00');
+    expect(await cancelar(a.bookingId, 'a_tiempo', new Date(CAMBIO.getTime() - 1))).toEqual({ kind: 'a_tiempo' });
+    expect(await estado(a.bookingId)).toBe('cancelada');
+    await expect(cancelar(b.bookingId, 'a_tiempo', CAMBIO)).rejects.toThrow('Ya faltan menos de 24 horas para tu clase, así que si la cancelas sí se usa de tu paquete.');
+    expect(await estado(b.bookingId)).toBe('reservada');
+    expect(await cancelar(b.bookingId, 'tarde', CAMBIO)).toEqual({ kind: 'tarde' });
+    expect(await estado(b.bookingId)).toBe('cancelada_tarde');
+    expect(await balanceOf(db, pkg)).toBe(11);
+  });
+
+  it('antes del cambio, los mensajes dicen las horas de ese momento (6), no las que vienen', async () => {
+    const c = await reservar('2026-11-25', '18:00');
+    const otra = await makeClass(db, studio, '2026-11-28', '18:00');
+    const cuando = at('2026-11-25', '13:00');
+    await expect(cancelar(c.bookingId, 'a_tiempo', cuando)).rejects.toThrow('Ya faltan menos de 6 horas para tu clase, así que si la cancelas sí se usa de tu paquete.');
+    await expect(moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: c.bookingId, toClassId: otra }, cuando)).rejects.toThrow(
+      'Faltan menos de 6 horas para tu clase, así que ya no se puede cambiar.',
+    );
+    expect((await loadCambio(db, sofia, c.bookingId, cuando))?.cerrado).toBe('Faltan menos de 6 horas para tu clase, así que ya no se puede cambiar.');
+  });
+
+  it('Mis clases dice hasta cuándo con la regla de cada momento; la nota de cada clase, las horas de su límite', async () => {
+    const antes = await reservar('2026-11-25', '18:00');
+    const borde = await reservar(DIA, '10:00');
+    const despues = await reservar('2026-11-28', '18:00');
+    const mis = await loadMisClases(db, sofia, NOW);
+    const hasta = (cls: string) => mis.proximas.find((p) => p.classId === cls)?.cambiaHasta;
+    expect(hasta(antes.cls)).toEqual(at('2026-11-25', '12:00'));
+    expect(hasta(borde.cls)).toEqual(new Date(CAMBIO.getTime() - 1));
+    expect(hasta(despues.cls)).toEqual(at('2026-11-27', '18:00'));
+    // La nota general dice lo nuevo: menos tiempo del que tiene hoy, nunca más.
+    expect(mis.reglas.cancelarHoras).toBe(24);
+    expect((await loadClase(db, antes.cls, sofia, NOW))?.nota).toContain('Cancela sin costo hasta 6 horas antes.');
+    expect((await loadClase(db, despues.cls, sofia, NOW))?.nota).toContain('Cancela sin costo hasta 24 horas antes.');
+    expect((await loadHecha(db, antes.cls, sofia, NOW))?.notas).toContain('Cancela sin costo hasta 6 horas antes.');
+    expect((await loadHecha(db, despues.cls, sofia, NOW))?.notas).toContain('Cancela sin costo hasta 24 horas antes.');
+  });
+});
+```
+
+```ts
+// tests/equipo-politicas-fecha.test.ts
+import { asc, eq } from 'drizzle-orm';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db';
+import { auditLog, classSession, setting, student } from '@/db/schema';
+import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
+import { book } from '@/lib/booking/book';
+import { grantPackage } from '@/lib/booking/packages';
+import { BOOKING_RULES_KEY, getBookingRules } from '@/lib/booking/rules';
+import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
+import * as politicas from '@/lib/equipo/politicas';
+import { BAJAR_VALE_HOY, FALTA_DESDE, type LecturaPoliticas, type ReglaAjuste } from '@/lib/equipo/politicas';
+import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio } from './helpers/booking';
+import { createTestDb } from './helpers/db';
+import { makeEquipo } from './helpers/equipo';
+
+/** Al equipo no se le habla como a la alumna (la misma red de `equipo-politicas.test.ts`). */
+const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
+const mensajes: string[] = [];
+const red =
+  <A extends unknown[], R>(fn: (...a: A) => Promise<R>) =>
+  async (...a: A): Promise<R> => {
+    try {
+      return await fn(...a);
+    } catch (err) {
+      if (err instanceof Error && err.message !== SIN_PERMISO) mensajes.push(err.message);
+      throw err;
+    }
+  };
+const leerPoliticas = red(politicas.leerPoliticas);
+const cambiarRegla = red(politicas.cambiarRegla);
+const vistaPreviaRegla = red(politicas.vistaPreviaRegla);
+afterEach(() => {
+  for (const m of mensajes.splice(0)) expect(m).not.toMatch(A_LA_ALUMNA);
+});
+
+type Numero = Extract<ReglaAjuste, { tipo: 'numero' }>;
+let db: Db;
+let g: Equipo;
+// Martes 8 de diciembre de 2026, 10:00 de Cancún. El cambio, desde el sábado 12.
+const NOW = at('2026-12-08', '10:00');
+const HOY = '2026-12-08';
+const DIA = '2026-12-12';
+beforeEach(async () => {
+  db = await createTestDb();
+  g = await makeEquipo(db, 'duena');
+});
+
+const cancelar = (l: LecturaPoliticas) => l.grupos.flatMap((x) => x.reglas).find((r) => r.clave === 'cancelarHoras') as Numero;
+const leer = async (now = NOW) => cancelar(await leerPoliticas(db, g, now));
+const bitacora = async () => (await db.select().from(auditLog).where(eq(auditLog.entity, 'politica')).orderBy(asc(auditLog.createdAt))).map((a) => a.summary);
+const version = async () => (await db.select().from(setting).where(eq(setting.key, BOOKING_RULES_KEY)))[0].version;
+
+describe('subir «Cancela sin perder su clase» desde una fecha', () => {
+  it('queda programada: hasta ese día vale lo de hoy; la lectura trae lo que viene; la bitácora dice desde cuándo', async () => {
+    const r = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: DIA }, NOW);
+    expect(r).toMatchObject({ cambio: true, antes: 6, avisable: true, regla: { valor: 6, conFecha: true, programado: { valor: 24, desde: DIA } } });
+    expect(r.enTextos.map((t) => t.dice)).toEqual(['hasta 6 horas antes', 'menos de 6 horas']);
+    expect(await getBookingRules(db)).toMatchObject({ cancelarHoras: 24, valeDesde: { cancelarHoras: { dia: DIA, antes: 6 } } });
+    expect(await leer()).toMatchObject({ valor: 6, programado: { valor: 24, desde: DIA } });
+    // El día del cambio ya vale, sin que nada corra a medianoche.
+    expect(await leer(at(DIA, '00:00'))).toMatchObject({ valor: 24, programado: null });
+    expect(await bitacora()).toEqual(['Cambió «Cancela sin perder su clase»: de 6 a 24 horas, desde el 12 dic']);
+  });
+
+  it('las demás reglas no llevan fecha: valen al guardar', async () => {
+    const l = await leerPoliticas(db, g, NOW);
+    const numeros = l.grupos.flatMap((x) => x.reglas).filter((r): r is Numero => r.tipo === 'numero');
+    expect(numeros.filter((r) => r.conFecha).map((r) => r.clave)).toEqual(['cancelarHoras']);
+    expect(numeros.every((r) => r.programado === null)).toBe(true);
+    const pausa = numeros.find((r) => r.clave === 'pausaDiasMax')!;
+    await expect(cambiarRegla(db, g, { clave: 'pausaDiasMax', valor: 20, marca: pausa.marca, desde: DIA }, NOW)).rejects.toMatchObject({ message: 'Revisa los datos.', field: 'desde' });
+    expect(await cambiarRegla(db, g, { clave: 'pausaDiasMax', valor: 20, marca: pausa.marca }, NOW)).toMatchObject({ cambio: true, avisable: false });
+  });
+
+  it('desde hoy vale ya; sin día, o con un día fuera de rango, no se guarda', async () => {
+    const m = (await leer()).marca;
+    await expect(cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: m }, NOW)).rejects.toMatchObject({ message: FALTA_DESDE, field: 'desde' });
+    await expect(cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: m, desde: '2026-12-07' }, NOW)).rejects.toMatchObject({ message: 'Elige un día de hoy al 8 mar.', field: 'desde' });
+    await expect(cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: m, desde: '2027-03-09' }, NOW)).rejects.toThrow('Elige un día de hoy al 8 mar.');
+    await expect(cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: m, desde: '2026-02-30' }, NOW)).rejects.toMatchObject({ message: 'Revisa los datos.', field: 'desde' });
+    expect((await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: m, desde: '2027-03-08' }, NOW)).regla).toMatchObject({ programado: { desde: '2027-03-08' } });
+    const r = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: HOY }, NOW);
+    expect(r).toMatchObject({ cambio: true, antes: 6, regla: { valor: 24, programado: null } });
+    expect((await getBookingRules(db)).valeDesde).toEqual({});
+  });
+
+  it('bajarla vale ya y quita lo que venía; con un día que no es hoy, no', async () => {
+    await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: DIA }, NOW);
+    const m = (await leer()).marca;
+    await expect(cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 4, marca: m, desde: DIA }, NOW)).rejects.toMatchObject({ message: BAJAR_VALE_HOY, field: 'desde' });
+    const r = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 4, marca: m }, NOW);
+    expect(r).toMatchObject({ cambio: true, antes: 6, avisable: true, regla: { valor: 4, programado: null } });
+    expect(await getBookingRules(db)).toMatchObject({ cancelarHoras: 4, valeDesde: {} });
+  });
+
+  it('«Quitar el cambio» es mandar lo de hoy sin día; mandar lo mismo que ya viene no escribe', async () => {
+    await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: DIA }, NOW);
+    const v = await version();
+    // Lo mismo que ya viene, aunque con una marca vieja: ya está así.
+    expect(await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: 'vieja', desde: DIA }, NOW)).toMatchObject({ cambio: false, avisable: false });
+    expect(await version()).toBe(v);
+    // Otro día lo reemplaza; luego se quita.
+    await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: '2026-12-15' }, NOW);
+    const r = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 6, marca: (await leer()).marca }, NOW);
+    expect(r).toMatchObject({ cambio: true, antes: 6, regla: { valor: 6, programado: null }, enTextos: [] });
+    expect(await getBookingRules(db)).toMatchObject({ cancelarHoras: 6, valeDesde: {} });
+    expect(await bitacora()).toEqual([
+      'Cambió «Cancela sin perder su clase»: de 6 a 24 horas, desde el 12 dic',
+      'Cambió «Cancela sin perder su clase»: de 6 a 24 horas, desde el 15 dic',
+      'Quitó el cambio de «Cancela sin perder su clase» del 15 dic: sigue en 6 horas',
+    ]);
+  });
+
+  it('la marca: quien vio la regla antes de que se programara choca y recibe lo de ahora, antes que «Elige desde cuándo vale.»', async () => {
+    const vio = (await leer()).marca;
+    await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: vio, desde: DIA }, NOW);
+    await expect(cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 12, marca: vio, desde: '2026-12-10' }, NOW)).rejects.toMatchObject({
+      code: 'conflict', message: MIENTRAS_LO_VEIAS, actual: { clave: 'cancelarHoras', valor: 6, programado: { valor: 24, desde: DIA } },
+    });
+    await expect(cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 12, marca: vio }, NOW)).rejects.toMatchObject({ code: 'conflict' });
+    // Quitar el cambio con la marca de antes también choca: no es lo que hay.
+    await expect(cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 6, marca: vio }, NOW)).rejects.toMatchObject({ code: 'conflict' });
+  });
+
+  it('Recepción lee lo que viene; no ve la vista previa', async () => {
+    await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: DIA }, NOW);
+    const r = await makeEquipo(db, 'recepcion');
+    expect(cancelar(await leerPoliticas(db, r, NOW))).toMatchObject({ valor: 6, programado: { valor: 24, desde: DIA } });
+    await expect(vistaPreviaRegla(db, r, { clave: 'cancelarHoras', valor: 24, desde: DIA }, NOW)).rejects.toThrow(SIN_PERMISO);
+  });
+});
+
+describe('la vista previa de «¿Desde cuándo vale?»', () => {
+  it('cuenta las reservas de pie que pierden tiempo y de cuántas alumnas; bajar no le quita a nadie', async () => {
+    const studio = await makeStudio(db);
+    const alumnaCon = async (nombre: string, usaLaApp: boolean) => {
+      const id = await makeStudent(db, nombre);
+      if (usaLaApp) await db.update(student).set({ termsAcceptedAt: NOW }).where(eq(student.id, id));
+      await grantPackage(db, SISTEMA, { studentId: id, typeKey: '12' }, NOW);
+      return id;
+    };
+    const ana = await alumnaCon('Ana', true);
+    const bea = await alumnaCon('Bea', true);
+    const cami = await alumnaCon('Cami', false);
+    const seis = await makeClass(db, studio, DIA, '06:00'); // su límite con 6 horas cae justo a las 00:00 del cambio: pierde
+    const cinco = await makeClass(db, studio, DIA, '05:00'); // el suyo, el 11 a las 23:00: no pierde
+    const antes = await makeClass(db, studio, '2026-12-10', '18:00'); // antes del cambio
+    const despues = await makeClass(db, studio, '2026-12-13', '09:00');
+    const movida = await makeClass(db, studio, '2026-12-13', '08:00'); // el estudio la mueve después: sin costo hasta que empieza
+    for (const [id, cls] of [[ana, seis], [bea, seis], [ana, despues], [cami, cinco], [bea, antes], [bea, movida]]) {
+      await book(db, alumna(id), { studentId: id, classId: cls }, NOW);
+    }
+    await db.update(classSession).set({ movedAt: at(HOY, '11:00') }).where(eq(classSession.id, movida));
+    const vista = (valor: number, desde?: string) => vistaPreviaRegla(db, g, { clave: 'cancelarHoras', valor, ...(desde ? { desde } : {}) }, NOW);
+    expect(await vista(24, DIA)).toEqual({ reservas: 3, alumnas: 2, avisarA: 2, desdeMin: HOY, desdeMax: '2027-03-08' });
+    // Desde hoy vale ya: todas las que empiezan desde las 16:00 de hoy.
+    expect(await vista(24)).toMatchObject({ reservas: 5, alumnas: 3 });
+    expect(await vista(4, DIA)).toMatchObject({ reservas: 0, alumnas: 0, avisarA: 2 });
+    await expect(vista(24, '2027-03-09')).rejects.toThrow('Elige un día de hoy al 8 mar.');
+    await expect(vistaPreviaRegla(db, g, { clave: 'pausaDiasMax', valor: 20 }, NOW)).rejects.toMatchObject({ message: 'Revisa los datos.', field: 'clave' });
+  });
+});
+```
+
+```ts
+// tests/equipo-alcance.test.ts
+import { eq } from 'drizzle-orm';
+import { describe, expect, it } from 'vitest';
+import { student } from '@/db/schema';
+import { SIN_PERMISO } from '@/lib/equipo/acceso';
+import { cuantasAceptaran, cuantasUsanLaApp } from '@/lib/equipo/alcance';
+import { at, makeStudent } from './helpers/booking';
+import { createTestDb } from './helpers/db';
+import { makeEquipo } from './helpers/equipo';
+
+describe('a cuántas alumnas les llega lo que cambia', () => {
+  it('las activas que ya aceptaron Términos y Privacidad; la hoja de textos la lee quien los guarda', async () => {
+    const db = await createTestDb();
+    const acepto = async (nombre: string, active = true) => {
+      const id = await makeStudent(db, nombre);
+      await db.update(student).set({ termsAcceptedAt: at('2026-12-01', '10:00'), active }).where(eq(student.id, id));
+    };
+    await acepto('Ana');
+    await acepto('Bea');
+    await acepto('Cami', false); // desactivada: no entra
+    await makeStudent(db, 'Dani'); // aún no acepta: se los pide «¿Cómo te llamas?»
+    expect(await cuantasUsanLaApp(db)).toBe(2);
+    expect(await cuantasAceptaran(db, await makeEquipo(db, 'duena'))).toEqual({ alumnas: 2 });
+    await expect(cuantasAceptaran(db, await makeEquipo(db, 'recepcion'))).rejects.toThrow(SIN_PERMISO);
+  });
+});
+```
+
+Y en las pruebas que ya están:
+- `tests/booking-rules.test.ts`, en el `toEqual` de las de arranque (renglón 10), después de `nuevaDias: 30,`: `valeDesde: {},`.
+- `tests/equipo-politicas.test.ts`:
+  - `leerPoliticas` pide `now`: `sed -i -E "s/leerPoliticas\(db, (g|await makeEquipo\(db, '[a-z]+'\))\)/leerPoliticas(db, \1, NOW)/g" tests/equipo-politicas.test.ts` (son 6; `grep -c "leerPoliticas(db, .*NOW)" tests/equipo-politicas.test.ts` da 6);
+  - renglón 55: `.filter((k) => k !== 'abreDias' && k !== 'valeDesde')` (`valeDesde` no es una regla);
+  - renglones 74 y 123: suben `cancelarHoras` de 6 a 8, así que llevan `desde: '2026-12-08'` (hoy: vale ya). La bitácora sigue diciendo «de 6 a 8 horas». El caso del renglón 124 (10 con la marca vieja) sigue chocando: la marca se revisa antes que el día.
+
+- [ ] **Paso 2: Correrlas para ver que fallan**
+
+Run: `P test tests/booking-regla-fecha.test.ts tests/equipo-politicas-fecha.test.ts tests/equipo-alcance.test.ts tests/booking-rules.test.ts tests/equipo-politicas.test.ts`
+Expected: FAIL. `cancelarHorasEn`, `limiteSinCosto`, `cancelarHorasDeLaClase`, `vistaPreviaRegla`, `FALTA_DESDE` y `@/lib/equipo/alcance` no existen; las de arranque no traen `valeDesde`.
+
+- [ ] **Paso 3: `src/lib/booking/rules.ts`**
+
+Import nuevo (`time.ts` no importa nada de reservas: no hay ciclo):
+
+```ts
+import { isRealDate, studioDate } from './time';
+```
+
+En `bookingRulesSchema`, después de `nuevaDias`:
+
+```ts
+  /**
+   * Un cambio de regla que vale desde un día (tarea 2b de venta; decisión del usuario del 2026-12-08). Hoy solo
+   * «Cancela sin perder su clase»: `cancelarHoras` ya trae las horas nuevas, y aquí quedan las de antes (`antes`) y el
+   * día de Cancún desde cuyas 00:00 valen las nuevas (`dia`). Antes de ese día valen las de antes, para todas. Se lee
+   * por la fecha (`cancelarHorasEn`, decide.ts): nada corre a medianoche. `guardarReglasTx` quita el que ya llegó.
+   */
+  valeDesde: z
+    .object({ cancelarHoras: z.object({ dia: z.string().refine(isRealDate), antes: z.number().int().min(0).max(72) }).optional() })
+    .default(() => ({})),
+```
+
+Antes de `guardarReglasTx`:
+
+```ts
+/**
+ * Lo guardado sin el cambio programado que ya llegó (su día es hoy o ya pasó): desde ese día, la regla de arriba es la
+ * que vale para todas. Solo en memoria; se escribe con el siguiente cambio (sin cambio no se escribe nada).
+ */
+function sinLoQueYaVale(reglas: BookingRules, hoy: string): BookingRules {
+  const c = reglas.valeDesde.cancelarHoras;
+  if (!c || c.dia > hoy) return reglas;
+  const valeDesde = { ...reglas.valeDesde };
+  delete valeDesde.cancelarHoras;
+  return { ...reglas, valeDesde };
+}
+```
+
+y en `guardarReglasTx`, `const antes = reglasDe(row.value);` queda:
+
+```ts
+  const antes = sinLoQueYaVale(reglasDe(row.value), studioDate(now));
+```
+
+Al final de su comentario: «Un cambio programado que ya llegó se quita (`sinLoQueYaVale`).». La firma no cambia. `reglasDe` no cambia: un `valeDesde` roto toma `{}` (vale lo nuevo: menos tiempo, nunca más).
+
+- [ ] **Paso 4: `src/lib/booking/decide.ts`**
+
+El import de `./time` suma `studioInstant`:
+
+```ts
+import { addDays, daysBetween, studioDate, studioInstant } from './time';
+```
+
+Justo antes de `export type CancelKind`:
+
+```ts
+type ConFecha = Pick<BookingRules, 'cancelarHoras' | 'valeDesde'>;
+
+/**
+ * Las horas de «cancela sin perder su clase» que valen en un momento (tarea 2b de venta). Con un cambio programado
+ * (`valeDesde.cancelarHoras`), antes de su día valen las de antes; desde las 00:00 de Cancún de ese día, las nuevas.
+ */
+export function cancelarHorasEn(rules: ConFecha, momento: Date): number {
+  const c = rules.valeDesde.cancelarHoras;
+  return c && studioDate(momento) < c.dia ? c.antes : rules.cancelarHoras;
+}
+
+/**
+ * Hasta qué instante (incluido) cancelar regresa la clase, con la regla de cada momento (lo mismo que `cancelKind`).
+ * Sin cambio programado, N horas antes. Con uno: si el límite con las horas nuevas cae desde el día del cambio, ese; si
+ * no, el de las horas de antes, y nunca después de las 23:59:59.999 del día anterior (a las 00:00 valen las nuevas y
+ * con ellas ya es tarde).
+ */
+export function limiteSinCosto(startsAt: Date, rules: ConFecha): Date {
+  const nueva = startsAt.getTime() - rules.cancelarHoras * HOUR;
+  const c = rules.valeDesde.cancelarHoras;
+  if (!c) return new Date(nueva);
+  const cambio = studioInstant(c.dia, '00:00').getTime();
+  if (nueva >= cambio) return new Date(nueva);
+  return new Date(Math.min(startsAt.getTime() - c.antes * HOUR, cambio - 1));
+}
+
+/**
+ * Las horas que dice la nota de una clase («Cancela sin costo hasta N horas antes»): las de antes si su límite con
+ * ellas cae antes del cambio; si no, las nuevas. En el borde (una clase de la mañana del día del cambio) dice las
+ * nuevas: menos tiempo del que tiene, nunca más.
+ */
+export function cancelarHorasDeLaClase(startsAt: Date, rules: ConFecha): number {
+  const c = rules.valeDesde.cancelarHoras;
+  if (!c) return rules.cancelarHoras;
+  return startsAt.getTime() - c.antes * HOUR < studioInstant(c.dia, '00:00').getTime() ? c.antes : rules.cancelarHoras;
+}
+```
+
+`cancelKind` queda:
+
+```ts
+/**
+ * Regla 4: a tiempo hasta N horas antes (incluida esa hora exacta); después, tarde. N es la que vale en `now`
+ * (`cancelarHorasEn`: un cambio programado vale desde las 00:00 de su día). Si el estudio movió la clase después de que
+ * reservó, siempre a tiempo hasta que empieza (2026-11-25, «mover una clase»).
+ */
+export function cancelKind(startsAt: Date, now: Date, rules: ConFecha, movidaDespues = false): CancelKind {
+  const left = startsAt.getTime() - now.getTime();
+  if (left <= 0) return 'ya_empezo';
+  if (movidaDespues) return 'a_tiempo';
+  return left >= cancelarHorasEn(rules, now) * HOUR ? 'a_tiempo' : 'tarde';
+}
+```
+
+Todas las llamadas a `cancelKind` (`cancel.ts`, `move.ts`, `cambiar-clase.ts`, `mis-clases.ts`, `ficha.ts`; en la rama 1 también `equipo/alumna-clase.ts`) le pasan las reglas enteras de `getBookingRules`: compilan sin cambio, y la ficha y la reserva desde el panel quedan con la regla del momento. `tests/booking-decide.test.ts` usa `DEFAULT_BOOKING_RULES`, que ya trae `valeDesde`.
+
+- [ ] **Paso 5: Los que leen la regla**
+
+- `src/lib/booking/cancel.ts`: el import de `./decide` suma `cancelarHorasEn`, y el renglón 99 queda:
+
+```ts
+  if (expected === 'a_tiempo' && kind === 'tarde') throw new CancelChangedError(cancelarHorasEn(rules, now));
+```
+
+- `src/lib/booking/move.ts`: el import de `./decide` suma `cancelarHorasEn`, y el renglón 79 queda:
+
+```ts
+        throw new UserFacingError(`${faltanMenos(cancelarHorasEn(rules, now))} para tu clase, así que ya no se puede cambiar.`);
+```
+
+- `src/lib/alumna/cambiar-clase.ts`: el import de `@/lib/booking/decide` suma `cancelarHorasEn`, y el renglón 52 queda:
+
+```ts
+    const cerrado = kind === 'ya_empezo' ? 'Esta clase ya empezó.' : `${faltanMenos(cancelarHorasEn(rules, now))} para tu clase, así que ya no se puede cambiar.`;
+```
+
+- `src/lib/alumna/mis-clases.ts`: el import de `@/lib/booking/decide` suma `limiteSinCosto`; se borra `const HOUR = 3_600_000;` (renglón 14; solo lo usaba `cambiaHasta`), y `cambiaHasta` queda:
+
+```ts
+      cambiaHasta: movida ? r.startsAt : limiteSinCosto(r.startsAt, rules),
+```
+
+  `reglas` (renglón 206) no cambia: la nota general dice lo último decidido (decisión 12).
+
+- `src/lib/alumna/clase.ts`: el import de `@/lib/booking/decide` suma `cancelarHorasDeLaClase`. Antes del `return {` que arma la clase (renglón 300):
+
+```ts
+  // La nota de esta clase dice las horas que valen el día que se le acaba el tiempo (tarea 2b de venta).
+  const reglasDeLaClase = { ...rules, cancelarHoras: cancelarHorasDeLaClase(cls.startsAt, rules) };
+```
+
+  y los renglones 314 y 315 quedan:
+
+```ts
+    nota: notaClase(reglasDeLaClase),
+    notaLineas: (({ llega, cancela }) => [llega, cancela] as [string, string])(notaPartes(reglasDeLaClase)),
+```
+
+- `src/lib/alumna/hecha.ts`: import `import { cancelarHorasDeLaClase } from '@/lib/booking/decide';`, y el renglón 65 queda:
+
+```ts
+  const { llega, cancela } = notaPartes({ ...rules, cancelarHoras: cancelarHorasDeLaClase(row.startsAt, rules) });
+```
+
+- [ ] **Paso 6: `src/lib/equipo/alcance.ts`**
+
+```ts
+import { count, sql } from 'drizzle-orm';
+import type { DbOrTx } from '@/db';
+import { student } from '@/db/schema';
+import { puede, type Equipo } from './acceso';
+
+/**
+ * Las alumnas que usan la app: activas y con Términos y Privacidad aceptados (ya pasaron «¿Cómo te llamas?»). Les llega
+ * el aviso de una regla que cambia (tarea 2b) y son las que vuelven a aceptar un cambio de fondo de Términos o
+ * Privacidad (bloque 6: `textosPendientes` pide `terms_accepted_at`, y una cuenta desactivada no entra).
+ */
+export const usanLaApp = sql`${student.active} and ${student.termsAcceptedAt} is not null`;
+
+/** Cuántas usan la app. */
+export async function cuantasUsanLaApp(db: DbOrTx): Promise<number> {
+  const [r] = await db.select({ n: count() }).from(student).where(usanLaApp);
+  return r.n;
+}
+
+/**
+ * La hoja de «Es un cambio de fondo» de Términos o Privacidad (Ajustes › Textos): «Se les pedirá aceptarlo a N
+ * alumnas.». La lee quien guarda los textos. Es solo una cuenta: no toca los textos (tarea 3).
+ */
+export async function cuantasAceptaran(db: DbOrTx, e: Equipo): Promise<{ alumnas: number }> {
+  puede(e, 'textos.editar');
+  return { alumnas: await cuantasUsanLaApp(db) };
+}
+```
+
+- [ ] **Paso 7: `src/lib/equipo/politicas.ts`**
+
+Lo que no se nombra aquí no cambia (`GRUPOS_POLITICAS`, `Unidad`, `Definicion`, `Grupo`, `Forma`, `CAMPOS`, `DEFINICIONES`, `formaDe`, `valorEn`, `valorValido`, `SINGULAR`, `cuanto`, `resumen`). `formaDe('valeDesde')` ya da null (no es número ni interruptor), así que no sale en ningún grupo ni se cambia por aquí.
+
+Los imports quedan:
+
+```ts
+import { and, eq, gt, gte, isNull, or, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Db, DbOrTx } from '@/db';
+import { booking, classSession } from '@/db/schema';
+import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
+import { logAudit } from '@/lib/audit';
+import { inBookingTx } from '@/lib/booking/core';
+import { META_MAX, bookingRulesSchema, getBookingRules, guardarReglasTx, type BookingRules } from '@/lib/booking/rules';
+import { addDays, dayMonth, isRealDate, studioDate, studioInstant } from '@/lib/booking/time';
+import { UserFacingError } from '@/lib/errors';
+import { enTextos, type EnTexto } from '@/lib/legal/reglas-en-textos';
+import { getLegalTexts } from '@/lib/legal/texts';
+import { joinEs } from '@/lib/text';
+import { parseInput } from '@/lib/validation';
+import { SIN_PERMISO, puede, type Equipo } from './acceso';
+import { cuantasUsanLaApp } from './alcance';
+```
+
+El comentario de arriba suma al final: «Subir «Cancela sin perder su clase» pide desde cuándo vale (decisión 12, tarea 2b): hasta ese día vale la de antes para todas. `valeDesde` no es una regla: guarda ese cambio.».
+
+Los tipos, desde `export type ReglaAjuste` hasta el final de `ReglaCambiada`, quedan:
+
+```ts
+/** Un cambio que todavía no llega: las horas nuevas y el día de Cancún desde cuyas 00:00 valen. */
+export type Programado = { valor: number; desde: string };
+export type ReglaAjuste =
+  | {
+      clave: string;
+      titulo: string;
+      tipo: 'numero';
+      unidad: Unidad;
+      min: number;
+      max: number;
+      /** Lo que vale hoy. */
+      valor: number;
+      marca: string;
+      /** Subirla pide «¿Desde cuándo vale?» (`REGLAS_CON_FECHA`). */
+      conFecha: boolean;
+      /** El cambio que viene, si hay uno. */
+      programado: Programado | null;
+    }
+  | { clave: string; titulo: string; tipo: 'interruptor'; valor: boolean; marca: string }
+  | { clave: string; titulo: string; tipo: 'metas'; valor: number[]; marca: string };
+export type LecturaPoliticas = { grupos: { id: string; titulo: string; reglas: ReglaAjuste[] }[]; puedeCambiar: boolean };
+export type ReglaCambiada = {
+  regla: ReglaAjuste;
+  /** Lo que valía (para el «Deshacer» de un interruptor y para la hoja). En una regla con fecha, lo que valía hoy. */
+  antes: unknown;
+  /** false si ya estaba así: no se escribió nada. */
+  cambio: boolean;
+  /**
+   * Lo que los textos legales siguen diciendo con otro número (decisión 5), contra lo último decidido: la hoja avisa con
+   * un botón a esa sección de Ajustes › Textos.
+   */
+  enTextos: EnTexto[];
+  /** Cambió una regla de `REGLAS_CON_FECHA`: la hoja ofrece «Avisar a las alumnas» (`avisarCambioRegla`). */
+  avisable: boolean;
+};
+/** Lo que enseña la ventana «¿Desde cuándo vale?» antes de guardar. */
+export type VistaPrevia = {
+  /** Reservas de pie a las que el cambio les quita tiempo para cancelar sin costo. */
+  reservas: number;
+  /** De cuántas alumnas son. */
+  alumnas: number;
+  /** A cuántas les llegaría el aviso en la campana (las que usan la app). */
+  avisarA: number;
+  /** El primer y el último día que se pueden elegir. */
+  desdeMin: string;
+  desdeMax: string;
+};
+export type CambioRegla = { clave: string; valor: unknown; marca: string; desde?: string };
+```
+
+Después de `const valorEn = …`:
+
+```ts
+/**
+ * Las reglas que se suben «desde una fecha» (decisión 12): subirlas le quita a lo ya reservado tiempo para cancelar
+ * sin perder la clase. Hoy solo una; si se suma otra, `valeDesde` (rules.ts) y `estadoDe` se hacen por clave.
+ */
+export const REGLAS_CON_FECHA: readonly string[] = ['cancelarHoras'];
+/** Hasta cuántos días adelante se elige «desde». */
+export const DESDE_MAX_DIAS = 90;
+export const FALTA_DESDE = 'Elige desde cuándo vale.';
+export const BAJAR_VALE_HOY = 'Bajar las horas vale desde hoy.';
+export const desdeFuera = (hoy: string) => `Elige un día de hoy al ${dayMonth(addDays(hoy, DESDE_MAX_DIAS))}.`;
+const conFecha = (clave: string) => REGLAS_CON_FECHA.includes(clave);
+const HORA = 3_600_000;
+
+type Estado = { valor: number; programado: Programado | null };
+
+/** «Cancela sin perder su clase» como la ve la hoja: lo que vale hoy y el cambio que viene, si hay uno. */
+function estadoDe(reglas: BookingRules, hoy: string): Estado {
+  const c = reglas.valeDesde.cancelarHoras;
+  if (c && hoy < c.dia) return { valor: c.antes, programado: { valor: reglas.cancelarHoras, desde: c.dia } };
+  return { valor: reglas.cancelarHoras, programado: null };
+}
+
+/** Sin cambio que venga, la marca es la del número (como las demás reglas); con uno, la de los dos. */
+const marcaEstado = (s: Estado) => marcaDe(s.programado ? s : s.valor);
+
+/**
+ * Cómo queda con lo que se mandó, o el mensaje si no se puede. Bajarla o dejarla igual vale ya (nadie pierde nada) y
+ * quita el cambio que viniera («Quitar el cambio» es mandar lo de hoy). Subirla pide el día: hoy vale ya; otro día
+ * queda programada y hasta entonces vale lo de hoy. Uno solo que venga: el nuevo reemplaza al otro.
+ */
+function destinoDe(s: Estado, valor: number, desde: string | undefined, hoy: string): Estado | string {
+  if (valor <= s.valor) {
+    if (valor < s.valor && desde !== undefined && desde !== hoy) return BAJAR_VALE_HOY;
+    return { valor, programado: null };
+  }
+  if (desde === undefined) return FALTA_DESDE;
+  if (desde === hoy) return { valor, programado: null };
+  return { valor: s.valor, programado: { valor, desde } };
+}
+
+/** Lo que se escribe: arriba, lo último decidido; en `valeDesde`, lo de hoy y el día del cambio, o nada si ya vale. */
+function conCambio(actuales: BookingRules, s: Estado): Partial<BookingRules> {
+  const valeDesde: BookingRules['valeDesde'] = { ...actuales.valeDesde };
+  delete valeDesde.cancelarHoras;
+  if (s.programado) valeDesde.cancelarHoras = { dia: s.programado.desde, antes: s.valor };
+  return { cancelarHoras: s.programado?.valor ?? s.valor, valeDesde };
+}
+
+/** El día que llegó: que exista, que la regla lleve fecha y que vaya de hoy a hoy + `DESDE_MAX_DIAS`. */
+function desdeValido(clave: string, desde: string, hoy: string): void {
+  if (!conFecha(clave) || !isRealDate(desde)) throw new UserFacingError(REVISA, 'desde');
+  if (desde < hoy || desde > addDays(hoy, DESDE_MAX_DIAS)) throw new UserFacingError(desdeFuera(hoy), 'desde');
+}
+```
+
+`reglaDe`, `gruposDe` y `leerPoliticas` quedan:
+
+```ts
+function reglaDe(d: Definicion, f: Forma, reglas: BookingRules, hoy: string): ReglaAjuste {
+  if (f.tipo === 'numero') {
+    const base = { clave: d.clave, titulo: d.titulo, tipo: 'numero' as const, unidad: d.unidad ?? 'minutos', min: f.min, max: f.max };
+    if (!conFecha(d.clave)) {
+      const valor = valorEn(reglas, d.clave) as number;
+      return { ...base, valor, marca: marcaDe(valor), conFecha: false, programado: null };
+    }
+    const s = estadoDe(reglas, hoy);
+    return { ...base, valor: s.valor, marca: marcaEstado(s), conFecha: true, programado: s.programado };
+  }
+  const valor = valorEn(reglas, d.clave);
+  const marca = marcaDe(valor);
+  if (f.tipo === 'interruptor') return { clave: d.clave, titulo: d.titulo, tipo: 'interruptor', valor: valor as boolean, marca };
+  return { clave: d.clave, titulo: d.titulo, tipo: 'metas', valor: valor as number[], marca };
+}
+
+function gruposDe(reglas: BookingRules, hoy: string): LecturaPoliticas['grupos'] {
+  return GRUPOS_POLITICAS.map((g) => ({
+    id: g.id,
+    titulo: g.titulo,
+    reglas: g.reglas.flatMap((d) => {
+      const f = formaDe(d.clave);
+      return f ? [reglaDe(d, f, reglas, hoy)] : [];
+    }),
+  })).filter((g) => g.reglas.length > 0);
+}
+
+/** Gerencia y Recepción (`ajustes.ver`), o quien las cambia. `now`: lo que vale hoy y lo que viene. */
+export async function leerPoliticas(db: DbOrTx, e: Equipo, now: Date): Promise<LecturaPoliticas> {
+  if (!e.permissions.has('ajustes.ver') && !e.permissions.has('politicas.editar')) throw new UserFacingError(SIN_PERMISO);
+  return { grupos: gruposDe(await getBookingRules(db), studioDate(now)), puedeCambiar: e.permissions.has('politicas.editar') };
+}
+```
+
+Después de `resumen`:
+
+```ts
+/** La bitácora de una regla con fecha: «…: de 6 a 24 horas, desde el 12 dic» o «Quitó el cambio de «…» del 12 dic: sigue en 6 horas». */
+function resumenConFecha(d: Definicion, antes: Estado, despues: Estado): string {
+  const u = d.unidad ?? 'minutos';
+  if (despues.programado) return `Cambió «${d.titulo}»: de ${antes.valor} a ${cuanto(despues.programado.valor, u)}, desde el ${dayMonth(despues.programado.desde)}`;
+  if (antes.programado && despues.valor === antes.valor) return `Quitó el cambio de «${d.titulo}» del ${dayMonth(antes.programado.desde)}: sigue en ${cuanto(despues.valor, u)}`;
+  return `Cambió «${d.titulo}»: de ${antes.valor} a ${cuanto(despues.valor, u)}`;
+}
+```
+
+`cambioReglaSchema` y `cambiarRegla` quedan:
+
+```ts
+const cambioReglaSchema = z.object({
+  clave: z.string({ error: REVISA }).min(1, REVISA).max(60, REVISA),
+  valor: z.unknown(),
+  marca: z.string({ error: REVISA }).min(1, REVISA).max(200, REVISA),
+  /** El día de Cancún desde el que vale: solo las de `REGLAS_CON_FECHA`, al subirlas. Sin él, vale ya. */
+  desde: z.string({ error: REVISA }).max(10, REVISA).optional(),
+});
+
+/**
+ * Cambia una regla. La marca es la de esa regla: otra regla cambiada mientras tanto no choca. En una regla con fecha,
+ * primero si ya está así, luego la marca (un choque trae lo de ahora) y al final lo que falte del día.
+ */
+export async function cambiarRegla(db: Db, e: Equipo, raw: CambioRegla, now: Date): Promise<ReglaCambiada> {
+  puede(e, 'politicas.editar');
+  const input = parseInput(cambioReglaSchema, raw);
+  if (input.clave === 'abreDias') throw new UserFacingError(ABRE_DIAS_EN_HORARIO, 'clave');
+  const d = DEFINICIONES.get(input.clave);
+  const f = d ? formaDe(d.clave) : null;
+  if (!d || !f) throw new UserFacingError(REVISA, 'clave');
+  const valor = valorValido(d, f, input.valor);
+  const hoy = studioDate(now);
+  if (input.desde !== undefined) desdeValido(d.clave, input.desde, hoy);
+  const fecha = conFecha(d.clave);
+  const r = await inBookingTx(db, async (tx) => {
+    const g = await guardarReglasTx(tx, e.id, now, (actuales) => {
+      if (fecha) {
+        const antes = estadoDe(actuales, hoy);
+        const destino = destinoDe(antes, valor as number, input.desde, hoy);
+        if (typeof destino !== 'string' && marcaEstado(destino) === marcaEstado(antes)) return null;
+        if (marcaEstado(antes) !== input.marca) throw new CambioMientrasError(reglaDe(d, f, actuales, hoy));
+        if (typeof destino === 'string') throw new UserFacingError(destino, 'desde');
+        return conCambio(actuales, destino);
+      }
+      const actual = valorEn(actuales, d.clave);
+      // Primero si ya está así (como `guardarAbreDias`): quien lo dejó como lo quería no choca aunque su marca sea vieja.
+      if (marcaDe(actual) === marcaDe(valor)) return null;
+      if (marcaDe(actual) !== input.marca) throw new CambioMientrasError(reglaDe(d, f, actuales, hoy));
+      const parte: Record<string, unknown> = { [d.clave]: valor };
+      return parte as Partial<BookingRules>;
+    });
+    if (g.cambio) {
+      await logAudit(tx, {
+        actorId: e.id, action: 'politica.cambiar', entity: 'politica', entityId: d.clave,
+        summary: fecha ? resumenConFecha(d, estadoDe(g.antes, hoy), estadoDe(g.despues, hoy)) : resumen(d, f, valorEn(g.antes, d.clave), valorEn(g.despues, d.clave)),
+      });
+    }
+    return g;
+  });
+  return {
+    regla: reglaDe(d, f, r.despues, hoy),
+    antes: fecha ? estadoDe(r.antes, hoy).valor : valorEn(r.antes, d.clave),
+    cambio: r.cambio,
+    enTextos: enTextos(await getLegalTexts(db), d.clave, valorEn(r.despues, d.clave)),
+    avisable: r.cambio && fecha,
+  };
+}
+```
+
+(`g.antes` llega sin el cambio que ya llegó, `guardarReglasTx`; `estadoDe` sobre lo guardado y sobre lo que queda da la bitácora sin variables que se llenen dentro del callback.)
+
+Al final del archivo:
+
+```ts
+const vistaPreviaSchema = z.object({
+  clave: z.string({ error: REVISA }).min(1, REVISA).max(60, REVISA),
+  valor: z.unknown(),
+  desde: z.string({ error: REVISA }).max(10, REVISA).optional(),
+});
+
+/**
+ * Lo que enseña la ventana «¿Desde cuándo vale?» antes de guardar (decisión 12). Pierde tiempo para cancelar sin costo
+ * la reserva de pie cuyo límite con las horas de hoy cae desde que vale el cambio: la clase empieza desde el cambio
+ * (hoy, desde ya; otro día, desde sus 00:00) más las horas de hoy. La clase que el estudio movió después de que reservó
+ * no cuenta: se cancela sin costo hasta que empieza. Bajar la regla no le quita nada a nadie: 0 y 0.
+ */
+export async function vistaPreviaRegla(db: DbOrTx, e: Equipo, raw: { clave: string; valor: unknown; desde?: string }, now: Date): Promise<VistaPrevia> {
+  puede(e, 'politicas.editar');
+  const input = parseInput(vistaPreviaSchema, raw);
+  const d = DEFINICIONES.get(input.clave);
+  const f = d ? formaDe(d.clave) : null;
+  if (!d || !f || !conFecha(d.clave)) throw new UserFacingError(REVISA, 'clave');
+  const valor = valorValido(d, f, input.valor) as number;
+  const hoy = studioDate(now);
+  const desde = input.desde ?? hoy;
+  desdeValido(d.clave, desde, hoy);
+  const vigente = estadoDe(await getBookingRules(db), hoy).valor;
+  const base = { avisarA: await cuantasUsanLaApp(db), desdeMin: hoy, desdeMax: addDays(hoy, DESDE_MAX_DIAS) };
+  if (valor <= vigente) return { reservas: 0, alumnas: 0, ...base };
+  const empieza = desde === hoy ? now.getTime() : studioInstant(desde, '00:00').getTime();
+  const corte = new Date(empieza + vigente * HORA);
+  const [c] = await db
+    .select({ reservas: sql<number>`count(*)::int`, alumnas: sql<number>`count(distinct ${booking.studentId})::int` })
+    .from(booking)
+    .innerJoin(classSession, eq(classSession.id, booking.classId))
+    .where(
+      and(
+        eq(booking.status, 'reservada'),
+        eq(classSession.status, 'programada'),
+        gt(classSession.startsAt, now),
+        gte(classSession.startsAt, corte),
+        or(isNull(classSession.movedAt), gte(booking.createdAt, classSession.movedAt)),
+      ),
+    );
+  return { reservas: c.reservas, alumnas: c.alumnas, ...base };
+}
+```
+
+- [ ] **Paso 8: Correr las pruebas**
+
+Run: `P test tests/booking-regla-fecha.test.ts tests/equipo-politicas-fecha.test.ts tests/equipo-alcance.test.ts tests/booking-rules.test.ts tests/equipo-politicas.test.ts tests/booking-decide.test.ts tests/booking-cancel.test.ts tests/alumna-mis-clases.test.ts tests/alumna-clase.test.ts tests/alumna-movimientos.test.ts tests/casos-fable-2d-pantallas.test.ts`
+Expected: PASS. Sin cambio programado todo da lo mismo que antes (`cancelarHorasEn` da `cancelarHoras`, `limiteSinCosto` da N horas antes).
+
+Run: `grep -rn "rules\.cancelarHoras" src`
+Expected: solo `decide.ts` (dentro de las tres funciones nuevas), `clase.ts` (`notaPartes`, que ya recibe las horas de la clase), `mis-clases.ts` (`reglas`, la nota general) y las notas generales (`vitrina-horario.tsx`, `bueno-saber.tsx`, `escribenos.ts`). Ninguno en `cancel.ts`, `move.ts` ni `cambiar-clase.ts`.
+
+Run: `grep -n "HOUR" src/lib/alumna/mis-clases.ts`
+Expected: nada.
+
+- [ ] **Paso 9: La batería, tsc, lint y commit**
+
+```bash
+P test
+P exec tsc --noEmit; P lint
+git add src/lib/booking/rules.ts src/lib/booking/decide.ts src/lib/booking/cancel.ts src/lib/booking/move.ts src/lib/alumna/cambiar-clase.ts src/lib/alumna/mis-clases.ts src/lib/alumna/clase.ts src/lib/alumna/hecha.ts src/lib/equipo/politicas.ts src/lib/equipo/alcance.ts tests/booking-regla-fecha.test.ts tests/equipo-politicas-fecha.test.ts tests/equipo-alcance.test.ts tests/booking-rules.test.ts tests/equipo-politicas.test.ts
+git commit -m "Panel, Ajustes: «Cancela sin perder su clase» se sube desde una fecha (hasta ese día vale la de antes para todas), la vista previa de a quién le quita tiempo y a cuántas alumnas se les pedirá aceptar un cambio de fondo"
+```
+
+Expected: la batería en verde. Si algo de la rama 1 o de `reservas-2` ya está en la rama y decide a tiempo o tarde por su cuenta (sin `cancelKind`), se pasa a `cancelKind` o a `cancelarHorasEn` en este mismo commit y se dice en el informe.
+
+#### Parte B: el aviso en la campana (después de la tarea 3)
+
+- [ ] **Paso 10: Las pruebas que fallan**
+
+```ts
+// tests/equipo-politicas-aviso.test.ts
+import { eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db';
+import { auditLog, student, studentNotification } from '@/db/schema';
+import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
+import { notices } from '@/lib/booking/notices';
+import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
+import { avisarCambioRegla, cambiarRegla, leerPoliticas } from '@/lib/equipo/politicas';
+import { at, makeStudent } from './helpers/booking';
+import { createTestDb } from './helpers/db';
+import { makeEquipo } from './helpers/equipo';
+
+const NOW = at('2026-12-08', '10:00');
+const DIA = '2026-12-12';
+
+describe('el aviso de cuándo cancelar sin costo', () => {
+  it('con fecha dice desde cuándo y lo de antes; si ya vale, lo de ahora; con 0, hasta que empiece', () => {
+    expect(notices.cancelarCambia(5, 24, { desde: DIA, antes: 6 })).toEqual({
+      kind: 'regla_cambia',
+      title: 'Cambia cuándo puedes cancelar sin costo',
+      body: 'Desde el 12 dic, cancelas sin costo hasta 24 horas antes de tu clase. Antes de esa fecha, sigue siendo hasta 6 horas antes.',
+      href: '/mis-clases',
+      dedupeKey: 'regla:cancelarHoras:5',
+    });
+    expect(notices.cancelarCambia(6, 1, null)).toMatchObject({ title: 'Cambió cuándo puedes cancelar sin costo', body: 'Ahora cancelas sin costo hasta 1 hora antes de tu clase.' });
+    expect(notices.cancelarCambia(7, 0, null).body).toBe('Ahora cancelas sin costo hasta que empiece tu clase.');
+    expect(notices.cancelarCambia(8, 2, { desde: DIA, antes: 0 }).body).toBe('Desde el 12 dic, cancelas sin costo hasta 2 horas antes de tu clase. Antes de esa fecha, sigue siendo hasta que empiece.');
+  });
+});
+
+describe('avisar a las alumnas', () => {
+  let db: Db;
+  let g: Equipo;
+  let usan: string[];
+  const leer = async () => (await leerPoliticas(db, g, NOW)).grupos.flatMap((x) => x.reglas).find((r) => r.clave === 'cancelarHoras')!;
+  beforeEach(async () => {
+    db = await createTestDb();
+    g = await makeEquipo(db, 'duena');
+    const alumnaCon = async (nombre: string, termsAcceptedAt: Date | null, active = true) => {
+      const id = await makeStudent(db, nombre);
+      await db.update(student).set({ termsAcceptedAt, active }).where(eq(student.id, id));
+      return id;
+    };
+    usan = [await alumnaCon('Ana', NOW), await alumnaCon('Bea', NOW)];
+    await alumnaCon('Cami', NOW, false); // desactivada
+    await alumnaCon('Dani', null); // aún no acepta los términos
+  });
+
+  it('a las que usan la app, solo en la campana y ya entregado; una vez por versión; queda en la bitácora', async () => {
+    const r = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: DIA }, NOW);
+    expect(r.avisable).toBe(true);
+    expect(await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: r.regla.marca }, NOW)).toEqual({ avisadas: 2 });
+    const avisos = await db.select().from(studentNotification).where(eq(studentNotification.kind, 'regla_cambia'));
+    expect(avisos.map((a) => a.studentId).sort()).toEqual([...usan].sort());
+    for (const a of avisos) {
+      expect(a).toMatchObject({ title: 'Cambia cuándo puedes cancelar sin costo', href: '/mis-clases', emailResult: 'no_aplica', pushResult: 'no_aplica' });
+      expect(a.deliveredAt).not.toBeNull();
+    }
+    // Otra vez, sin cambiar nada: ya lo tienen.
+    expect(await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: r.regla.marca }, NOW)).toEqual({ avisadas: 0 });
+    const bitacora = (await db.select().from(auditLog).where(eq(auditLog.action, 'politica.avisar'))).map((a) => a.summary);
+    expect(bitacora).toEqual(['Avisó en la campana a 2 alumnas: «Cancela sin perder su clase»']);
+  });
+
+  it('con una marca que ya no es, choca; Recepción no avisa; una regla sin fecha no se avisa', async () => {
+    await expect(avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: 'vieja' }, NOW)).rejects.toMatchObject({ code: 'conflict', message: MIENTRAS_LO_VEIAS });
+    const m = (await leer()).marca;
+    await expect(avisarCambioRegla(db, await makeEquipo(db, 'recepcion'), { clave: 'cancelarHoras', marca: m }, NOW)).rejects.toThrow(SIN_PERMISO);
+    await expect(avisarCambioRegla(db, g, { clave: 'pausaDiasMax', marca: m }, NOW)).rejects.toMatchObject({ message: 'Revisa los datos.', field: 'clave' });
+    expect(await db.select().from(studentNotification)).toHaveLength(0);
+  });
+});
+```
+
+En `tests/avisos-canales.test.ts` (como lo deja la tarea 3): al `it.each`, `['regla_cambia', 'no_aplica', 'no_aplica', false],`, y a la lista de «la tabla trae todos los tipos de aviso», `'regla_cambia'`.
+
+- [ ] **Paso 11: Correrlas para ver que fallan**
+
+Run: `P test tests/equipo-politicas-aviso.test.ts tests/avisos-canales.test.ts`
+Expected: FAIL: `notices.cancelarCambia` y `avisarCambioRegla` no existen; `CHANNELS` no trae `regla_cambia`.
+
+- [ ] **Paso 12: El tipo de aviso**
+
+- `src/lib/booking/notices.ts`: `NoticeKind` termina en `| 'meta' | 'textos_cambiaron' | 'regla_cambia';`. Antes de `export const notices`:
+
+```ts
+const horasAntes = (h: number) => `${h} ${h === 1 ? 'hora' : 'horas'} antes`;
+/** «hasta 24 horas antes de tu clase», o «hasta que empiece tu clase» con 0. */
+const hastaTuClase = (h: number) => (h === 0 ? 'hasta que empiece tu clase' : `hasta ${horasAntes(h)} de tu clase`);
+/** «hasta 6 horas antes», o «hasta que empiece» con 0. */
+const hastaAntes = (h: number) => (h === 0 ? 'hasta que empiece' : `hasta ${horasAntes(h)}`);
+```
+
+  y, después de `textosCambiaron`:
+
+```ts
+  /**
+   * Cambió «Cancela sin perder su clase» (Ajustes › Políticas; tarea 2b de venta). Solo en la campana, si Gerencia lo
+   * pide al guardar. Con un cambio que viene, desde cuándo y lo de antes; si ya vale, lo de ahora. Uno por versión de
+   * las reglas.
+   */
+  cancelarCambia: (version: number, horas: number, programado: { desde: string; antes: number } | null): Notice => ({
+    kind: 'regla_cambia',
+    title: programado ? 'Cambia cuándo puedes cancelar sin costo' : 'Cambió cuándo puedes cancelar sin costo',
+    body: programado
+      ? `Desde el ${dayMonth(programado.desde)}, cancelas sin costo ${hastaTuClase(horas)}. Antes de esa fecha, sigue siendo ${hastaAntes(programado.antes)}.`
+      : `Ahora cancelas sin costo ${hastaTuClase(horas)}.`,
+    href: '/mis-clases',
+    dedupeKey: `regla:cancelarHoras:${version}`,
+  }),
+```
+
+- `src/lib/avisos/canales.ts`, después de `textos_cambiaron`:
+
+```ts
+  // Solo la campana, si Gerencia lo pide al cambiar la regla: entra ya entregado (src/lib/equipo/politicas.ts).
+  regla_cambia: { email: 'no', app: false, type: null },
+```
+
+Run: `grep -rn "'textos_cambiaron'" src tests`
+Expected: `notices.ts`, `canales.ts`, `avisos-canales.test.ts` y lo de la tarea 3. Si sale otra lista con todos los tipos, ahí también va `'regla_cambia'`. `bandeja-vista.ts` no cambia: el ícono de un tipo sin renglón es la campana.
+
+- [ ] **Paso 13: `avisarCambioRegla` en `src/lib/equipo/politicas.ts`**
+
+Los imports suman: `setting, student` a los de `@/db/schema`; `BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES, reglasDe` a los de `@/lib/booking/rules`; `import { notices } from '@/lib/booking/notices';`; y `usanLaApp` a los de `./alcance`. Al final del archivo:
+
+```ts
+const avisoReglaSchema = z.object({
+  clave: z.string({ error: REVISA }).min(1, REVISA).max(60, REVISA),
+  marca: z.string({ error: REVISA }).min(1, REVISA).max(200, REVISA),
+});
+
+/**
+ * «Avisar a las alumnas» después de cambiar una regla con fecha (decisión 12): `regla_cambia`, solo en la campana y ya
+ * entregado, a las que usan la app (`usanLaApp`), una vez por versión de las reglas. La marca es la que devolvió el
+ * cambio: se avisa de lo que Gerencia vio, con la fila bloqueada como al guardar. Devuelve a cuántas les llegó (0 si ya
+ * lo tenían).
+ */
+export async function avisarCambioRegla(db: Db, e: Equipo, raw: { clave: string; marca: string }, now: Date): Promise<{ avisadas: number }> {
+  puede(e, 'politicas.editar');
+  const input = parseInput(avisoReglaSchema, raw);
+  const d = DEFINICIONES.get(input.clave);
+  const f = d ? formaDe(d.clave) : null;
+  if (!d || !f || !conFecha(d.clave)) throw new UserFacingError(REVISA, 'clave');
+  const hoy = studioDate(now);
+  return inBookingTx(db, async (tx) => {
+    const [row] = await tx.select({ value: setting.value, version: setting.version }).from(setting).where(eq(setting.key, BOOKING_RULES_KEY)).for('update');
+    const reglas = row ? reglasDe(row.value) : structuredClone(DEFAULT_BOOKING_RULES);
+    const s = estadoDe(reglas, hoy);
+    if (marcaEstado(s) !== input.marca) throw new CambioMientrasError(reglaDe(d, f, reglas, hoy));
+    const n = notices.cancelarCambia(row?.version ?? 0, s.programado?.valor ?? s.valor, s.programado ? { desde: s.programado.desde, antes: s.valor } : null);
+    const hora = now.toISOString();
+    const r = await tx.execute(sql`
+      insert into student_notification (student_id, kind, title, body, href, dedupe_key, created_at, delivered_at, email_result, push_result)
+      select ${student.id}, ${n.kind}::text, ${n.title}::text, ${n.body}::text, ${n.href}::text, ${n.dedupeKey}::text, ${hora}::timestamptz, ${hora}::timestamptz, 'no_aplica', 'no_aplica'
+      from ${student}
+      where ${usanLaApp}
+      on conflict (student_id, dedupe_key) do nothing
+      returning student_id`);
+    const avisadas = r.rows.length;
+    if (avisadas > 0) {
+      await logAudit(tx, {
+        actorId: e.id, action: 'politica.avisar', entity: 'politica', entityId: d.clave,
+        summary: `Avisó en la campana a ${avisadas} ${avisadas === 1 ? 'alumna' : 'alumnas'}: «${d.titulo}»`,
+      });
+    }
+    return { avisadas };
+  });
+}
+```
+
+(La misma forma de escribir en bloque que `avisarEnLaCampana` de la tarea 3.)
+
+- [ ] **Paso 14: Correr las pruebas**
+
+Run: `P test tests/equipo-politicas-aviso.test.ts tests/avisos-canales.test.ts tests/equipo-politicas-fecha.test.ts tests/equipo-politicas.test.ts`
+Expected: PASS.
+
+- [ ] **Paso 15: La batería, tsc, lint y commit**
+
+```bash
+P test
+P exec tsc --noEmit; P lint
+git add src/lib/booking/notices.ts src/lib/avisos/canales.ts src/lib/equipo/politicas.ts tests/avisos-canales.test.ts tests/equipo-politicas-aviso.test.ts
+git commit -m "Panel, Ajustes: avisar en la campana a las alumnas que cambió cuándo cancelar sin costo"
 ```
 
 ---
@@ -3843,6 +5001,61 @@ git commit -m "Panel: la web recibe al momento el horario de siempre, los paquet
 
 ### Tarea 7: Las acciones de Ajustes de venta y de «Regresar a lo de su puesto»
 
+> **Cambio de la tarea 2b (2026-12-08).** Depende también de la 2b (las dos partes). Sobre lo de abajo:
+> - **`politicasAction`:** `leerPoliticas(db, e, new Date())`.
+> - **`reglaSchema`** suma `desde: texto.max(10).optional(),`. Sin él, zod lo quita y subir «Cancela sin perder su clase» nunca llevaría día.
+> - **El caso «el choque trae lo de ahora…»** manda `valor: regla.valor`, el mismo que ya tiene. Desde la tarea 2, «ya está así» se revisa antes que la marca y eso responde `ok` en vez de chocar. Queda `valor: (regla.valor as number) + 1` (la primera regla numérica es `cierraMinutos`, en 0).
+> - **Tres acciones nuevas,** junto a `cambiarReglaAction`. Los imports suman `avisarCambioRegla, vistaPreviaRegla` a los de `@/lib/equipo/politicas` e `import { cuantasAceptaran } from '@/lib/equipo/alcance';`.
+>
+> ```ts
+> const vistaPreviaSchema = z.object({ clave: texto.max(60), valor: z.number(), desde: texto.max(10).optional() });
+> const avisoReglaSchema = z.object({ clave: texto.max(60), marca: marcaVista });
+>
+> /** La ventana «¿Desde cuándo vale?»: cuántas reservas y alumnas pierden tiempo, a cuántas se les avisaría y entre qué días. */
+> export async function vistaPreviaReglaAction(input: unknown) {
+>   return runEquipoRead(async (e) => vistaPreviaRegla(db, e, entrada(vistaPreviaSchema, input), new Date()));
+> }
+> /** «Avisar a las alumnas», después de cambiar la regla: solo en la campana. No cambia nada del panel: no refresca. */
+> export async function avisarCambioReglaAction(input: unknown) {
+>   return runEquipoAction(async (e) => avisarCambioRegla(db, e, entrada(avisoReglaSchema, input), new Date()));
+> }
+> /** La hoja de «Es un cambio de fondo» de Términos o Privacidad: a cuántas alumnas se les pedirá aceptarlo. */
+> export async function cuantasAceptaranAction() {
+>   return runEquipoRead(async (e) => cuantasAceptaran(db, e));
+> }
+> ```
+>
+> - **Pruebas** en `tests/panel-ajustes-venta-acciones.test.ts`. Las tres acciones van al `await import` de arriba. Los imports suman `student` de `@/db/schema`, `eq` de `drizzle-orm`, `makeStudent` de `./helpers/booking` y `addDays, studioDate` de `@/lib/booking/time` (los que falten). Al `describe` de «Ver como»: `expect(await avisarCambioReglaAction({ clave: 'cancelarHoras', marca: 'x' })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });`. Al de «datos que no son de fiar»: `expect(await vistaPreviaReglaAction({ clave: 'cancelarHoras', valor: '24' } as never)).toEqual(BAD);` y `expect(await avisarCambioReglaAction({ clave: 'cancelarHoras' } as never)).toEqual(BAD);`. Y un caso nuevo:
+>
+> ```ts
+> describe('una regla desde una fecha (tarea 2b)', () => {
+>   it('la ventana, subir con día, avisar en la campana y a cuántas se les pedirá aceptar; Recepción no', async () => {
+>     await entra(await makeMember(db, { role: 'duena' }));
+>     const hoy = studioDate(new Date());
+>     const desde = addDays(hoy, 4);
+>     const ana = await makeStudent(db, 'Ana');
+>     await db.update(student).set({ termsAcceptedAt: new Date() }).where(eq(student.id, ana));
+>     expect(await vistaPreviaReglaAction({ clave: 'cancelarHoras', valor: 24, desde })).toEqual({
+>       ok: true, data: { reservas: 0, alumnas: 0, avisarA: 1, desdeMin: hoy, desdeMax: addDays(hoy, 90) },
+>     });
+>     const pol = await politicasAction();
+>     if (!pol.ok) throw new Error(pol.message);
+>     const regla = pol.data.grupos.flatMap((x) => x.reglas).find((x) => x.clave === 'cancelarHoras')!;
+>     expect(await cambiarReglaAction({ clave: 'cancelarHoras', valor: 24, marca: regla.marca })).toMatchObject({ ok: false, message: 'Elige desde cuándo vale.' });
+>     const r = await cambiarReglaAction({ clave: 'cancelarHoras', valor: 24, marca: regla.marca, desde });
+>     if (!r.ok) throw new Error(r.message);
+>     expect(r.data).toMatchObject({ cambio: true, avisable: true, regla: { valor: 6, programado: { valor: 24, desde } } });
+>     expect(await avisarCambioReglaAction({ clave: 'cancelarHoras', marca: r.data.regla.marca })).toEqual({ ok: true, data: { avisadas: 1 } });
+>     expect(await cuantasAceptaranAction()).toEqual({ ok: true, data: { alumnas: 1 } });
+>     await entra(await makeMember(db, { role: 'recepcion' }));
+>     expect(await cuantasAceptaranAction()).toMatchObject({ ok: false, message: SIN_PERMISO });
+>     expect(await vistaPreviaReglaAction({ clave: 'cancelarHoras', valor: 24, desde })).toMatchObject({ ok: false, message: SIN_PERMISO });
+>   });
+> });
+> ```
+>
+> - **El commit** no cambia de archivos. `conLaWeb(` sigue en 5: estas acciones no tocan la web.
+
 > **Cambio del bloque 6 (2026-12-08).** Depende de la tarea 3 con el bloque 6. Lo de abajo no cambia, salvo dos cosas:
 > - **`guardarTextoAction`:** `avisadas` sigue en la respuesta, pero en Términos y Privacidad ahora siempre es 0 (la hoja dice «Las alumnas lo aceptan al entrar», no «se avisó a N»); las pruebas de esta tarea no lo miran, así que no cambian. La web se reconstruye igual (`toca`).
 > - **Las acciones de la alumna, nuevas.** Archivos: Create `src/app/alumna/_acciones/textos.ts`; Test `tests/alumna-textos-acciones.test.ts` (nuevo). Se suman al `git add` del commit.
@@ -5769,6 +6982,130 @@ La última línea no debe dar nada.
 ---
 
 ### Tarea 9: Postgres real y cierre
+
+> **Cambio de la tarea 2b (2026-12-08).** Depende también de la 2b, y la rama 1 ya está debajo (se rebasa antes de la 7). Sobre lo de abajo:
+> - **Un `describe` nuevo en `tests/pg/panel-ajustes-venta.pg.test.ts`**, con cuatro casos. Los imports suman:
+>   - `booking` de `@/db/schema`;
+>   - `BOOKING_RULES_KEY, getBookingRules, seedBookingRules` de `@/lib/booking/rules`;
+>   - `cambiarRegla, leerPoliticas, vistaPreviaRegla` de `@/lib/equipo/politicas`;
+>   - `CancelChangedError, cancelBooking` de `@/lib/booking/cancel`, `book` de `@/lib/booking/book`, `grantPackage` de `@/lib/booking/packages`;
+>   - `marcaDe` de `@/lib/ajustes/marca` y `guardarAbreDias` de `@/lib/equipo/horario`;
+>   - `SISTEMA, alumna, makeClass, type Studio` a los de `../helpers/booking`, y `holdClass` a los de `./overlap`.
+>
+>   Además: `const { overlap, lockWaiters } = overlapTools(() => ctx);`, `let studio: Studio;` y, en el `beforeAll`, `studio = await makeStudio(ctx.db);`.
+>
+> ```ts
+> describe('una regla desde una fecha (tarea 2b)', () => {
+>   // Sábado 12 de diciembre: «Cancela sin perder su clase» sube de 6 a 24 horas desde sus 00:00 de Cancún.
+>   const DIA = '2026-12-12';
+>   const CAMBIO = at(DIA, '00:00');
+>   /** `guardarReglasTx` y `guardarAbreDias` bloquean la fila de las reglas con `for update`. */
+>   const holdReglas = (tx: Tx) => tx.select({ key: setting.key }).from(setting).where(eq(setting.key, BOOKING_RULES_KEY)).for('update');
+>   /** La base es la misma para todo el archivo: cada caso empieza con las reglas de arranque. */
+>   const deArranque = async () => {
+>     await ctx.db.delete(setting).where(eq(setting.key, BOOKING_RULES_KEY));
+>     await seedBookingRules(ctx.db);
+>   };
+>   afterAll(deArranque);
+>   const marcaDeLa = async (clave: string) => (await leerPoliticas(ctx.db, gerencia, NOW)).grupos.flatMap((x) => x.reglas).find((r) => r.clave === clave)!.marca;
+>   /** Una alumna nueva con su paquete y una reserva en una clase nueva. */
+>   const reservaNueva = async (date: string, time: string) => {
+>     const id = await makeStudent(ctx.db, `Fecha ${randomUUID().slice(0, 8)}`);
+>     await grantPackage(ctx.db, SISTEMA, { studentId: id, typeKey: '12' }, NOW);
+>     const cls = await makeClass(ctx.db, studio, date, time);
+>     const { bookingId } = await book(ctx.db, alumna(id), { studentId: id, classId: cls }, NOW);
+>     return { id, cls, bookingId };
+>   };
+>   const estado = async (bookingId: string) => (await ctx.db.select({ s: booking.status }).from(booking).where(eq(booking.id, bookingId)))[0].s;
+>   const cancelar = (r: { id: string; bookingId: string }, expected: 'a_tiempo' | 'tarde', now: Date, db = ctx.db) =>
+>     cancelBooking(db, alumna(r.id), { studentId: r.id, bookingId: r.bookingId, expected }, now);
+>
+>   it('dos cambios con la misma marca: el primero queda programado; el segundo choca y recibe lo que quedó', async () => {
+>     await deArranque();
+>     const vio = await marcaDeLa('cancelarHoras');
+>     const r = await overlap<unknown>(
+>       holdReglas,
+>       [
+>         () => cambiarRegla(ctx.newDb(), gerencia, { clave: 'cancelarHoras', valor: 24, marca: vio, desde: DIA }, NOW),
+>         () => cambiarRegla(ctx.newDb(), gerencia, { clave: 'cancelarHoras', valor: 12, marca: vio, desde: '2026-12-15' }, NOW),
+>       ],
+>       { inOrder: true },
+>     );
+>     expect(r[0].status).toBe('fulfilled');
+>     expect(reason(r[1])).toMatchObject({ code: 'conflict', actual: { clave: 'cancelarHoras', valor: 6, programado: { valor: 24, desde: DIA } } });
+>     expect(await getBookingRules(ctx.db)).toMatchObject({ cancelarHoras: 24, valeDesde: { cancelarHoras: { dia: DIA, antes: 6 } } });
+>   });
+>
+>   it.each(['fecha', 'otras'] as const)('el cambio con fecha, otra regla y los días que ven, a la vez (entra primero %s): todo queda', async (primero) => {
+>     await deArranque();
+>     const mc = await marcaDeLa('cancelarHoras');
+>     const mp = await marcaDeLa('pausaDiasMax');
+>     const fecha = () => cambiarRegla(ctx.newDb(), gerencia, { clave: 'cancelarHoras', valor: 24, marca: mc, desde: DIA }, NOW);
+>     const pausa = () => cambiarRegla(ctx.newDb(), gerencia, { clave: 'pausaDiasMax', valor: 20, marca: mp }, NOW);
+>     const dias = () => guardarAbreDias(ctx.newDb(), gerencia, { abreDias: 10, marca: marcaDe(7) }, NOW);
+>     const r = await overlap<unknown>(holdReglas, primero === 'fecha' ? [fecha, pausa, dias] : [dias, pausa, fecha], { inOrder: true });
+>     expect(r.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled']);
+>     expect(await getBookingRules(ctx.db)).toMatchObject({ cancelarHoras: 24, pausaDiasMax: 20, abreDias: 10, valeDesde: { cancelarHoras: { dia: DIA, antes: 6 } } });
+>   });
+>
+>   it('justo en el cambio de día de Cancún: la ventana cuenta la clase de las 06:00 y no la de las 05:59; cancelar a las 23:59:59.999 es a tiempo y a las 00:00 ya no', async () => {
+>     await deArranque();
+>     const vista = () => vistaPreviaRegla(ctx.db, gerencia, { clave: 'cancelarHoras', valor: 24, desde: DIA }, NOW);
+>     const antes = await vista();
+>     const seis = await reservaNueva(DIA, '06:00'); // su límite con 6 horas cae justo a las 00:00 del cambio: pierde tiempo
+>     await reservaNueva(DIA, '05:59'); // el suyo, a las 23:59 del día anterior: no
+>     expect(await vista()).toMatchObject({ reservas: antes.reservas + 1, alumnas: antes.alumnas + 1 });
+>     await cambiarRegla(ctx.db, gerencia, { clave: 'cancelarHoras', valor: 24, marca: await marcaDeLa('cancelarHoras'), desde: DIA }, NOW);
+>     const diez = await reservaNueva(DIA, '10:00');
+>     expect(await cancelar(seis, 'a_tiempo', new Date(CAMBIO.getTime() - 1))).toEqual({ kind: 'a_tiempo' });
+>     expect(await estado(seis.bookingId)).toBe('cancelada');
+>     await expect(cancelar(diez, 'a_tiempo', CAMBIO)).rejects.toBeInstanceOf(CancelChangedError);
+>     expect(await estado(diez.bookingId)).toBe('reservada');
+>     expect(await cancelar(diez, 'tarde', CAMBIO)).toEqual({ kind: 'tarde' });
+>     expect(await estado(diez.bookingId)).toBe('cancelada_tarde');
+>   });
+>
+>   it('una cancelación que ya leyó la regla espera la clase mientras la regla sube «desde hoy»: decide entera con la que leyó', async () => {
+>     await deArranque();
+>     // Mañana a las 18:00; se cancela a las 08:00 (faltan 10 horas): a tiempo con 6, tarde con 24.
+>     const r = await reservaNueva('2026-12-10', '18:00');
+>     const cuando = at('2026-12-10', '08:00');
+>     const vio = await marcaDeLa('cancelarHoras');
+>     // A mano y no con `overlap`: el cambio de regla no espera la clase, y `overlap` pide que todas esperen un candado.
+>     let soltar!: () => void;
+>     const puerta = new Promise<void>((ok) => (soltar = ok));
+>     let tomada!: () => void;
+>     const tomando = new Promise<void>((ok) => (tomada = ok));
+>     const dueno = ctx.newDb().transaction(async (tx) => {
+>       await holdClass(r.cls)(tx);
+>       tomada();
+>       await puerta;
+>     });
+>     await tomando;
+>     const cancelacion = cancelar(r, 'a_tiempo', cuando, ctx.newDb()).then(
+>       (v) => ({ ok: true as const, v }),
+>       (err: unknown) => ({ ok: false as const, err }),
+>     );
+>     await lockWaiters(1); // ya leyó las reglas (6 horas) y espera el candado de la clase
+>     await cambiarRegla(ctx.newDb(), gerencia, { clave: 'cancelarHoras', valor: 24, marca: vio, desde: HOY }, NOW);
+>     soltar();
+>     await dueno;
+>     expect(await cancelacion).toEqual({ ok: true, v: { kind: 'a_tiempo' } });
+>     expect(await estado(r.bookingId)).toBe('cancelada');
+>     // Otra igual, después del cambio: ya es tarde y, con «a tiempo» en pantalla, avisa sin cancelar.
+>     const otra = await reservaNueva('2026-12-10', '18:00');
+>     await expect(cancelar(otra, 'a_tiempo', cuando)).rejects.toBeInstanceOf(CancelChangedError);
+>     expect(await estado(otra.bookingId)).toBe('reservada');
+>   });
+> });
+> ```
+>
+>   La cancelación lee las reglas al empezar su transacción y luego bloquea la clase (`cancelBooking`): por eso el último caso es fijo. Lo que se prueba es que decide con una sola regla, entera, y que la plata cuadra con lo que dice.
+> - **Paso 3, la spec 2A**, suma tres puntos:
+>   - **Sección 4 (Políticas)**, un párrafo: «**Una regla que vale desde una fecha** (decidido por el usuario el 2026-12-08). Subir «Cancela sin perder su clase» le quita tiempo a lo ya reservado, así que Gerencia elige desde cuándo vale: hoy u otro día, hasta 90 días adelante. Hasta ese día vale la de antes para todas; desde sus 00:00 de Cancún, la nueva. Cada cancelación y cada cambio de clase usan la regla del momento en que se hacen. Bajarla vale ya (nadie pierde nada) y quita un cambio que viniera. Antes de guardar, la ventana dice cuántas reservas de pie y de cuántas alumnas pierden tiempo. Al guardar, ofrece avisar a las alumnas en la campana y abrir los Términos en la parte que lo dice. En Mis clases, «hasta cuándo» y la nota de cada clase siguen la regla de su momento; las notas generales dicen la nueva desde que se guarda. Las demás reglas valen al guardar. Se guarda en el mismo ajuste (`valeDesde`), sin migración.».
+>   - **Sección 7**, un renglón en la tabla de avisos: «| Cambió cuándo cancelar sin costo (solo si Gerencia lo pide al guardar) | no | no (solo campana) | ninguno |». Va a las alumnas activas que aceptaron los términos, una vez por cambio.
+>   - **Sección 11**, dos dudas para las dueñas: «- **Avisar un cambio de reglas:** hoy, solo en la campana y solo si Gerencia lo pide al guardar. ¿También por correo?» y «- **Días de pausa:** bajar los días de pausa por paquete vale al guardar (una pausa ya aceptada no cambia). ¿Quieren elegir desde cuándo, como al cancelar?».
+> - **El commit** no cambia de archivos.
 
 > **Cambio del bloque 6 (2026-12-08).** Depende de todas (la 3 con el bloque 6). Mismos archivos (`tests/pg/panel-ajustes-venta.pg.test.ts`, la spec 2A). Sobre lo de abajo:
 > - **El `describe('textos legales')` en Postgres:** Términos y Privacidad ya no dejan avisos (`avisosDe` sale de este bloque, y la nota de `termsAcceptedAt` cambia a «quién tiene algo pendiente: las que aceptaron los términos, `textosPendientes`»). Las alumnas del `beforeAll` aceptan con `termsVersion: TERMS_VERSION`. Los casos quedan:
