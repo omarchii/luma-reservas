@@ -13,7 +13,8 @@ import { diaConNumero } from './inicio/fechas';
  * dentro de la transacción del cambio: si el cambio no se guarda, el aviso tampoco.
  */
 
-type Clase = { id: string; localDate: string; startsAt: Date; coachId: string };
+/** `extra` y `avisoCoachAt` vienen con la fila de la clase: una extra con `avisoCoachAt` nulo aún no se le anuncia a su coach. */
+type Clase = { id: string; localDate: string; startsAt: Date; coachId: string; extra?: boolean; avisoCoachAt?: Date | null };
 export type CambioDeClase =
   | { tipo: 'cancelada'; cls: Clase }
   /** `cls` ya con su hora nueva; `antes`, la de antes. */
@@ -21,12 +22,14 @@ export type CambioDeClase =
   /** `cls` ya con la coach nueva; `coachAntes`, la de antes; `nombreNueva`, el nombre de la nueva. */
   | { tipo: 'coach'; cls: Clase; coachAntes: string; nombreNueva: string }
   | { tipo: 'abierta'; cls: Clase }
-  | { tipo: 'reabierta'; cls: Clase };
+  | { tipo: 'reabierta'; cls: Clase }
+  /** Se deshizo una clase extra que la coach ya conocía (plan de la 2b, decisión 16): la clase ya no existe. */
+  | { tipo: 'quitada'; cls: Clase };
 type Aviso = { para: 'actual' | 'antes'; message: string; href: string };
 
 const de = (d: Date) => `de ${laHora(studioTime(d))}`;
 
-/** Las frases y a dónde llevan. Pura. «Ya no das la clase» lleva al día: esa clase ya no es suya y no la puede abrir. */
+/** Las frases y a dónde llevan. Pura. «Ya no das la clase» y «Se quitó la clase extra» llevan al día: esa clase ya no es suya, o ya no existe. */
 export function avisosDe(c: CambioDeClase): Aviso[] {
   const dia = diaConNumero(c.cls.localDate);
   const h = laHora(studioTime(c.cls.startsAt));
@@ -45,11 +48,13 @@ export function avisosDe(c: CambioDeClase): Aviso[] {
       return [{ para: 'actual', message: `Te toca una clase nueva: el ${dia} a ${h}.`, href: aLaClase }];
     case 'reabierta':
       return [{ para: 'actual', message: `Se volvió a abrir tu clase ${de(c.cls.startsAt)} del ${dia}.`, href: aLaClase }];
+    case 'quitada':
+      return [{ para: 'actual', message: `Se quitó la clase extra del ${dia} a ${h}.`, href: hrefDelDia(c.cls.localDate) }];
   }
 }
 
 /** La cuenta activa del panel ligada a esa ficha del equipo, si sigue en el equipo. Una cuenta desactivada no recibe avisos. */
-async function cuentaDe(db: DbOrTx, coachId: string): Promise<string | null> {
+export async function cuentaDeCoach(db: DbOrTx, coachId: string): Promise<string | null> {
   const [m] = await db
     .select({ userId: teamMember.userId })
     .from(teamMember)
@@ -58,14 +63,20 @@ async function cuentaDe(db: DbOrTx, coachId: string): Promise<string | null> {
   return m?.userId ?? null;
 }
 
+/** Una clase extra cuyo «Te toca una clase nueva» aún no sale (plan de la 2b, decisión 16): su coach todavía no sabe de ella. */
+const avisoPendiente = (cls: Clase) => cls.extra === true && !cls.avisoCoachAt;
+
 /**
  * Le avisa a la coach de la clase (y, al cambiarla, a la de antes). Sin cuenta, no se avisa a nadie; a quien hizo el
  * cambio, tampoco (lectura 8 de la spec). `quien` es el id de la cuenta que hizo el cambio, o null si fue el sistema.
+ * Mientras el aviso de una clase extra no sale, cancelarla, moverla, cambiarle la coach o volver a abrirla no le avisa a
+ * nadie: a los 5 minutos el reloj (`avisarExtras`) le anuncia cómo quedó a la coach que tenga entonces, si sigue en pie.
  */
 export async function avisarCoach(tx: DbOrTx, c: CambioDeClase, quien: string | null): Promise<void> {
+  if (c.tipo !== 'abierta' && c.tipo !== 'quitada' && avisoPendiente(c.cls)) return;
   for (const a of avisosDe(c)) {
     const coachId = a.para === 'antes' && c.tipo === 'coach' ? c.coachAntes : c.cls.coachId;
-    const userId = await cuentaDe(tx, coachId);
+    const userId = await cuentaDeCoach(tx, coachId);
     if (!userId || userId === quien) continue;
     await notifyUsers(tx, [userId], { message: a.message, href: a.href, refId: c.cls.id, actorId: quien });
   }

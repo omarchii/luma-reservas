@@ -5,7 +5,7 @@ import { classSession, notification, studentNotification, teamMember, user } fro
 import { cancelClass, closeDay } from '@/lib/booking/class-cancel';
 import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
 import { runBookingTick } from '@/lib/booking/clock';
-import { ESPERA_AVISO_EXTRA_MIN, avisarExtras, avisosDe } from '@/lib/equipo/avisos-coach';
+import { ESPERA_AVISO_EXTRA_MIN, avisarCoach, avisarExtras, avisosDe, type CambioDeClase } from '@/lib/equipo/avisos-coach';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, at, fillClass, makeClass, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -31,6 +31,8 @@ describe('las frases', () => {
     ]);
     expect(avisosDe({ tipo: 'abierta', cls })[0].message).toBe('Te toca una clase nueva: el jueves 10 a las 9:00 AM.');
     expect(avisosDe({ tipo: 'reabierta', cls })[0].message).toBe('Se volvió a abrir tu clase de las 9:00 AM del jueves 10.');
+    // Decisión 16 del plan de la 2b: deshacer una clase extra ya avisada. Lleva al día: la clase ya no existe.
+    expect(avisosDe({ tipo: 'quitada', cls })).toEqual([{ para: 'actual', message: 'Se quitó la clase extra del jueves 10 a las 9:00 AM.', href: '/panel/clases?dia=2026-12-10' }]);
   });
 });
 
@@ -126,6 +128,23 @@ describe('a quién le llega', () => {
     await makeClass(db, studio, '2026-12-13', '18:00');
     await expect(closeDay(db, SISTEMA, { date: '2026-12-13' }, NOW, falla)).rejects.toThrow('falla a propósito');
     expect(await avisosDeLaCoach(coach.id)).toHaveLength(0);
+  });
+
+  it('una clase extra cuyo «Te toca una clase nueva» aún no sale: cancelar, mover, cambiar la coach o volver a abrir no avisa (plan de la 2b, decisión 16)', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const id = await makeClass(db, studio, '2026-12-10', '09:00');
+    const cls = { id, localDate: '2026-12-10', startsAt: at('2026-12-10', '09:00'), coachId: studio.coachId, extra: true, avisoCoachAt: null };
+    const cambios: CambioDeClase[] = [
+      { tipo: 'cancelada', cls },
+      { tipo: 'movida', cls, antes: at('2026-12-10', '08:00') },
+      { tipo: 'coach', cls, coachAntes: studio.coachId, nombreNueva: 'Gaby' },
+      { tipo: 'reabierta', cls },
+    ];
+    for (const c of cambios) await avisarCoach(db, c, null);
+    expect(await avisosDeLaCoach(coach.id)).toEqual([]);
+    // Ya avisada (o abierta por ella misma), como cualquier clase.
+    await avisarCoach(db, { tipo: 'cancelada', cls: { ...cls, avisoCoachAt: NOW } }, null);
+    expect((await avisosDeLaCoach(coach.id)).map((x) => x.message)).toEqual(['Se canceló tu clase de las 9:00 AM del jueves 10.']);
   });
 });
 
