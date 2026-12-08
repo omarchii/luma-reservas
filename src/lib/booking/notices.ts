@@ -11,6 +11,7 @@ export type NoticeKind =
   | 'reserva_cancelada'
   | 'clase_movida'
   | 'coach_cambiada'
+  | 'lugar_cambiado'
   | 'espera_movida'
   | 'pausa_aceptada'
   | 'pausa_no_aceptada'
@@ -116,6 +117,18 @@ export const notices = {
     href: '/mis-clases',
     dedupeKey: `coach:${bookingId}:${now.getTime()}`,
   }),
+  /**
+   * Un reformer salió de uso y su reserva pasó a otro de su clase (decisión 12 del plan de la 2b). La liga lleva a su clase,
+   * donde puede elegir otro. La clave lleva la reserva en su segundo pedazo (`vigencia.ts`) y la hora del cambio: si su
+   * reformer nuevo también sale de uso, este segundo aviso entra y el de antes ya no sale.
+   */
+  lugarCambiado: (bookingId: string, classId: string, c: ClassLabel, numero: number, now: Date): Notice => ({
+    kind: 'lugar_cambiado',
+    title: 'Cambiamos tu lugar',
+    body: `${c.when} con ${c.coach}. Ahora tienes el reformer ${numero}; si prefieres otro, puedes cambiarlo.`,
+    href: `/clase/${classId}`,
+    dedupeKey: `lugar:${bookingId}:${now.getTime()}`,
+  }),
   /** A quien espera en la fila de una clase que el estudio movió (decisión 15). */
   esperaMovida: (entryId: string, classId: string, c: ClassLabel, now: Date): Notice => ({
     kind: 'espera_movida',
@@ -150,6 +163,20 @@ export const notices = {
           : tardeGasta
             ? 'Ya era tarde para cancelarla, así que cuenta como tu clase de ese día.'
             : 'Puedes reservar otra clase ese día.'
+    }`,
+    href: '/mis-clases',
+    dedupeKey: `reserva-cancelada:${bookingId}`,
+  }),
+  /**
+   * Un reformer salió de uso y su clase ya no tenía otro libre: se canceló su reserva y se le regresó la clase (decisión 12
+   * del plan de la 2b). El tipo, el título, el destino y la clave de «El estudio canceló tu reserva» (`reservaCancelada`):
+   * sale por los mismos canales y hasta la misma hora. Con Ilimitado no hay clase que regresar: se le dice lo de su día.
+   */
+  reservaSinLugar: (bookingId: string, c: ClassLabel, ilimitado: boolean): Notice => ({
+    kind: 'reserva_cancelada',
+    title: 'El estudio canceló tu reserva',
+    body: `${c.when} con ${c.coach}. Uno de los reformers dejó de usarse y ya no quedó lugar para ti en esa clase. ${
+      ilimitado ? 'Puedes reservar otra clase ese día.' : 'La clase regresó a tu paquete.'
     }`,
     href: '/mis-clases',
     dedupeKey: `reserva-cancelada:${bookingId}`,

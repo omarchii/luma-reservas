@@ -22,6 +22,7 @@ describe('el ícono de cada aviso', () => {
     expect(iconoDe('recordatorio')).toBe('reloj');
     expect(iconoDe('lugar_liberado')).toBe('boleto');
     expect(iconoDe('lugar_para_todas')).toBe('boleto');
+    expect(iconoDe('lugar_cambiado')).toBe('boleto');
     expect(iconoDe('tiempo_acabado')).toBe('reloj');
     expect(iconoDe('clase_cancelada')).toBe('cal');
     expect(iconoDe('reserva_hecha')).toBe('check');

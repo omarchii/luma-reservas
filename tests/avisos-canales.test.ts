@@ -15,6 +15,7 @@ describe('por dónde sale cada aviso (spec, sección 7, y lectura 18)', () => {
     ['tiempo_acabado', 'no_aplica', 'enviar', false],
     ['clase_cancelada', 'enviar', 'enviar', false],
     ['reserva_cancelada', 'enviar', 'enviar', false],
+    ['lugar_cambiado', 'enviar', 'enviar', true],
     ['pausa_aceptada', 'enviar', 'enviar', false],
     ['pausa_no_aceptada', 'enviar', 'enviar', false],
     ['paquete_vence', 'enviar', 'enviar', true],
@@ -26,7 +27,7 @@ describe('por dónde sale cada aviso (spec, sección 7, y lectura 18)', () => {
 
   it('la tabla trae todos los tipos de aviso', () => {
     expect(Object.keys(CHANNELS).sort()).toEqual(
-      ['clase_cancelada', 'clase_movida', 'coach_cambiada', 'espera_movida', 'lugar_liberado', 'lugar_para_todas', 'meta', 'paquete_vence', 'pausa_aceptada', 'pausa_no_aceptada', 'pocas_clases', 'recordatorio', 'reserva_cambiada', 'reserva_cancelada', 'reserva_hecha', 'tiempo_acabado'].sort(),
+      ['clase_cancelada', 'clase_movida', 'coach_cambiada', 'espera_movida', 'lugar_cambiado', 'lugar_liberado', 'lugar_para_todas', 'meta', 'paquete_vence', 'pausa_aceptada', 'pausa_no_aceptada', 'pocas_clases', 'recordatorio', 'reserva_cambiada', 'reserva_cancelada', 'reserva_hecha', 'tiempo_acabado'].sort(),
     );
   });
 

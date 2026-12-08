@@ -60,6 +60,21 @@ async function delUltimoCambioDeCoach(db: DbOrTx, n: Notice, b: { studentId: str
 }
 
 /**
+ * «Cambiamos tu lugar» sale solo si es del último cambio de lugar de esa reserva: si su reformer nuevo también salió de uso,
+ * el aviso de antes nombraría un número que ya no es el suyo. Se compara la hora que lleva la clave (`lugar:<reserva>:<ms>`).
+ */
+async function delUltimoCambioDeLugar(db: DbOrTx, n: Notice, studentId: string) {
+  const [, ref] = n.dedupeKey.split(':');
+  const cuando = horaDeLaClave(n.dedupeKey);
+  if (!Number.isFinite(cuando)) return false;
+  const suyos = await db
+    .select({ key: studentNotification.dedupeKey })
+    .from(studentNotification)
+    .where(and(eq(studentNotification.studentId, studentId), like(studentNotification.dedupeKey, `lugar:${ref}:%`)));
+  return suyos.every((x) => horaDeLaClave(x.key) <= cuando);
+}
+
+/**
  * «Reserva confirmada», «Cambiaste tu reserva» y el recordatorio dicen la hora de la clase al crearse. Si la clase se movió después, ya dirían
  * la de antes: no salen (le llega «Tu clase cambió de hora», que va a toda reserva en pie al moverla). Sus claves no
  * llevan hora; se compara con la de «Tu clase cambió de hora» de esa reserva por `created_at`, las dos de la base.
@@ -139,6 +154,14 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
         vigente &&
         (n.kind !== 'coach_cambiada' || (await delUltimoCambioDeCoach(db, n, b))) &&
         ((n.kind !== 'reserva_hecha' && n.kind !== 'reserva_cambiada') || !(await movidaDespues(db, n, b.studentId)));
+      until = sigue ? earliest(b.startsAt, maxAge) : null;
+      break;
+    }
+    case 'lugar_cambiado': {
+      // Como «Cambió tu coach»: mientras la reserva siga en pie y la clase también, hasta que empieza (o 24 horas), y solo el
+      // del último cambio de lugar. Si después se movió la clase, sale igual: es el único aviso que le dice su reformer.
+      const b = await bookingClass(db, ref);
+      const sigue = b && b.status === 'reservada' && b.classStatus === 'programada' && (await delUltimoCambioDeLugar(db, n, b.studentId));
       until = sigue ? earliest(b.startsAt, maxAge) : null;
       break;
     }
