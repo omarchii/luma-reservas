@@ -189,6 +189,8 @@ Permisos por puesto, como quedaron dibujados (ELECCIONES-P1, «Quién puede qué
 - **Cancelar, mover, cambiar de coach, cerrar, volver a abrir, abrir una clase y abrir días antes:** solo Gerencia.
 - **La coach** solo ve las clases que da ella.
 
+**Las direcciones de Clases** (contrato con el Inicio, decisión del usuario del 2026-12-07; parte 2, sección 10): Clases acepta `?dia=AAAA-MM-DD` (una fecha inválida abre hoy) y `&clase=<id>` (abre esa clase si la persona la ve; si no, solo el día). Las arma una sola función del Inicio (`hrefDeClase`, `hrefDelDia`) y se guardan en los avisos de la campana de la coach, así que **no se cambian**: el plan de Hoy y Clases las respeta y las prueba (una dirección del Inicio abre esa clase; una clase que no ve abre el día; una fecha inválida, hoy).
+
 **El día** (celular p1; computadora p3, con el día a la izquierda y la clase a la derecha)
 
 - **Qué muestra:**

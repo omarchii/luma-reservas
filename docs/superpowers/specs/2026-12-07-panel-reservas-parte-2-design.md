@@ -39,6 +39,10 @@ Esta spec dice, por pieza del Inicio: qué muestra, quién la ve y con qué perm
 | 6 | Cómo se entera la coach de que le movieron, cancelaron o quitaron una clase | **Campana y «Te esperan».** Aviso en la campana y, si la clase es de hoy o mañana, tarjeta en su «Te esperan» con «Enterada» (en la revisión pasó a «Ya lo vi», neutro). También a la coach nueva («Te toca»). |
 | 7 | Los «cambios sin publicar en tu página», que hoy salen arriba del Inicio | **Tarjeta en «Te esperan»** para quien puede publicar, con «Revisar». |
 | 8 | Cómo se quita «Natalia no se ha enterado» | **Botón «Ya se enteró» y sola.** «Ya se enteró» la quita para todo el equipo y queda en la bitácora; también se quita si ella abre el aviso en su app o si ya pasó la hora de la clase. |
+| 9 | (Tras la revisión del plan) La semana de la coach | **De lunes a domingo, con HOY**, como el dibujo y la 2b (5.9). |
+| 10 | (Tras la revisión del plan) Cómo se sabe qué hizo la alumna en «Lo último» | **Por quién hizo el movimiento de la reserva** (`credit_movement.actor_kind`), no por la bitácora (5.8). |
+| 11 | (Tras la revisión del plan) La hora en las frases | **Completa** («a las 9:00 AM», con `laHora`), como el resto del panel; los textos de esta spec con «a las 9» se leen así. |
+| 12 | (Tras la revisión del plan) Las direcciones de Clases | **Fijas como contrato** en la parte 1, sección 6.2 (sección 10). |
 
 En las tres partes del diseño el usuario aprobó además, sin objetar, lo que Claude propuso: una lectura por pieza (cada sección carga y falla por su lado); «Hacer algo» por permiso y sin «Cobrar» hasta la Caja; la seña única de «Para celebrar hoy» en el orden cumpleaños, meta, primera clase; el orden de las señas de la lista con «Solo su muestra» primero; la hoja de «Ya se enteró» armada con piezas ya dibujadas; que la primera tarea del plan (los filtros) se una antes; y que el botón de filtros (D-43) lo construya el plan de Alumnas.
 
@@ -66,7 +70,7 @@ En las tres partes del diseño el usuario aprobó además, sin objetar, lo que C
 | Parte del plan | Qué trae | Espera a |
 |---|---|---|
 | **Tarea 1: los filtros** | Los dos ajustes nuevos, los dos filtros nuevos, los días desde las reglas, el orden de las señas y la cuenta por filtro (sección 4). **Se une a `reservas-2` en cuanto pasa su revisión**, como las piezas comunes de la parte 1, para que el plan de Alumnas construya el botón de filtros encima. | La 1c unida (es su código) |
-| **Lecturas y acciones** | Cada pieza del Inicio, «Ya se enteró», «Ya lo vi» y los avisos a la coach (secciones 5 a 8). | La tarea 1; para la semana de la coach, la lectura de la semana de la **2b** |
+| **Lecturas y acciones** | Cada pieza del Inicio, «Ya se enteró», «Ya lo vi» y los avisos a la coach (secciones 5 a 8). | La tarea 1 |
 | **Pantallas** | El Inicio en celular y en computadora, y sus hojas. | Las piezas comunes del plan de Hoy y Clases unidas (hoja D-33, boleto, «Listo», cargando con forma) y el armazón de la 3d, paso 3 |
 
 Reglas para no pisar a los demás planes:
@@ -247,7 +251,8 @@ En computadora, la campana va en su renglón, arriba de la foto, como en el rest
 
 - **Qué muestra:** los cuatro más recientes, con quién, qué y hace cuánto («hace 5 min», «hace 1 h», o la hora si fue antes de hoy):
   - Lo que hizo el equipo: la bitácora (`audit_log`), como el «Actividad» de producción. Ejemplo: «Dani le dio 12 clases a Paula».
-  - Lo que hizo la alumna desde su app: reservó o canceló («Sofía reservó la clase de las 9», «Regina canceló a tiempo la de las 6 PM»). `booking` no guarda quién lo hizo, así que cuenta como de la alumna solo la reserva o cancelación que **no tiene ningún renglón en la bitácora** con su `entityId` (`reserva.reservar`, `reserva.cambiar`, `reserva.cancelar`, también los de Soporte) **y cuya clase no está cancelada**. Así no salen como suyas las que canceló el estudio al cancelar una clase, cerrar un día o sacar un reformer.
+  - Lo que hizo la alumna desde su app: reservó o canceló («Sofía reservó la clase de las 9:00 AM», «Regina canceló a tiempo la de las 6:00 PM»). `booking` no guarda quién lo hizo; lo dicen sus movimientos de clases (`credit_movement.actor_kind`, que escriben reservar, cancelar, cambiar, cancelar una clase y las pausas): **reservó** si el primer movimiento de la reserva lo hizo ella, y **canceló** si su movimiento de cancelación (`cancelacion` o `cancelacion_tarde`) lo hizo ella; además, la clase no está cancelada. Así no salen como suyas las que hizo el equipo o Soporte por ella, las que canceló el estudio al cancelar una clase o cerrar un día, las de una pausa aceptada ni las de un cambio de clase (cambio del 2026-12-07, tras la revisión del plan: la regla de antes, «sin renglón en la bitácora», enseñaba como suyas las de un cambio hecho por el equipo y las de una pausa).
+  - Las frases de la bitácora con su sujeto, como «Actividad» (`activityText`): «Dani canceló…», «Gaby pidió…», «La página quedó publicada».
   - Como hoy hace «Actividad» (`groupActivity`): fuera las entradas de «Ver como» y juntas las repetidas.
   - Las listas pasadas: un renglón por clase, a la hora de su última marca («José pasó lista de las 8»). Pasar lista no va a la bitácora (decisión del servidor del panel); este renglón sale de la asistencia.
 - **Quién:** Gerencia y Recepción; cada renglón solo a quien puede ver esa parte. El plan arma la tabla de cada `entity` de la bitácora con su permiso, de esta regla:
@@ -262,10 +267,10 @@ En computadora, la campana va en su renglón, arriba de la foto, como en el rest
 
 ### 5.9 La semana de la coach
 
-- **Qué muestra:** sus clases de los próximos siete días, como en la línea (artifact DzSWGJ… v5, Inicio de la coach) y p1 y p2 con «Quién la ve: Coach».
+- **Qué muestra:** su semana de calendario, **de lunes a domingo**, con los días que ya pasaron y HOY marcado, como el dibujo (p1 y p2 con «Quién la ve: Coach»; `fuente/libre-d.js`, `semanaCoach`): «Tu semana · N clases», siete píldoras con el número de clases de cada día y la frase «Das clase el lunes en la mañana y …» (mañana, antes de las 14:00). Sin las canceladas. Decidido por el usuario el 2026-12-07, tras la revisión del plan (antes decía «los próximos siete días», que no era el dibujo ni la semana de la 2b).
 - **Quién:** `clases.ver_propias`.
 - **Vacío:** «No tienes clases esta semana.» (propuesta).
-- **Datos:** la lectura de la semana que trae la **2b** (parte 1, sección 11), con solo sus clases.
+- **Datos:** una sola consulta propia, solo sus clases, sin esperar a la **2b**. Si la 2b ya está unida y su lectura de la semana da lo mismo, se usa la suya.
 
 ### 5.10 Lo que se va del Inicio de producción
 
@@ -364,7 +369,7 @@ Caso 11 de los casos de Fable del servidor del panel, decidido aquí.
 | Para celebrar hoy | Las alumnas, su seña, su clase de hoy (o ninguna) y, si se puede, su teléfono (5.4) |
 | Seguimiento y números | `cuentasFiltros` y los lugares de hoy (5.6 y 5.7) |
 | Lo último | Los cuatro renglones de 5.8 |
-| Semana de la coach | Sus clases de siete días, con la lectura de la 2b (5.9) |
+| Semana de la coach | Sus clases de lunes a domingo, por día y por turno, con una consulta propia (5.9) |
 | No se ha enterado (una) | La alumna, su clase, lo que pasó y su teléfono, para la hoja (sección 6) |
 
 **Acciones nuevas**, en `src/app/panel/inicio/actions.ts`, con `runEquipoAction` (en «Ver como» no escriben):
@@ -397,6 +402,8 @@ Las lecturas se llaman desde la página del Inicio (componente de servidor); el 
 ## 10. Lo que cambia en la parte 1 y en la spec 2A
 
 **Parte 1** (misma rama):
+
+- **Sección 6.2, Clases:** las direcciones que usa el Inicio quedan fijas como contrato (decisión del usuario, 2026-12-07): `/panel/clases?dia=AAAA-MM-DD&clase=<id>` y `/panel/clases?dia=AAAA-MM-DD`. Se guardan en los avisos de la campana de la coach (sección 7), así que cambiarlas después pediría migrar datos.
 
 - **Sección 7, la lista de Alumnas:** los filtros son los siete de la sección 4 de esta spec, en un botón (D-43), y el vacío de un filtro es «Nadie por aquí». La sección 7 remite aquí.
 - **Sección 9, Políticas:** suma el grupo «Para seguimiento» (dos reglas, 18 en total) y la línea en «Avisarle que su paquete vence».

@@ -30,7 +30,11 @@
 
 Puerto de navegador: **`E2E_PORT=3110`** (3105 a 3109 ya los usan otras sesiones; avisar al tomarlo).
 
-**Un cambio a la spec, para que lo apruebe el usuario:** la semana de la coach (5.9) se lee con `diaParaEquipo` día por día (siete lecturas, solo sus clases) en lugar de esperar la lectura de la semana de la 2b. Da lo mismo a la vista y quita la espera de las lecturas a la 2b. Si la 2b ya está unida al llegar a la tarea 8, se usa su lectura si devuelve lo mismo (la tarea lo dice).
+**Cambios a la spec que el usuario aprobó el 2026-12-07** (tras la revisión aparte, `luma\research\revisiones\plan-panel-inicio-2026-12-07.md`; la spec ya los dice):
+- **La semana de la coach (5.9)** es la semana de calendario, de lunes a domingo, con HOY marcado y los días pasados, como el dibujo (`libre-d.js`, `semanaCoach`) y como la lectura de la semana de la 2b. Se lee con **una sola consulta propia** (`leerSemanaCoach`, tarea 8), sin esperar a la 2b y sin `diaParaEquipo`. Si la 2b ya está unida al llegar a la tarea 8 y su lectura da lo mismo (número por día y turno), `leerSemanaCoach` la llama.
+- **«Lo último» (5.8):** lo que hizo la alumna se sabe por quién hizo el movimiento de la reserva (`credit_movement.actor_kind = 'alumna'`), no por la falta de renglón en la bitácora (tarea 7).
+- **Las direcciones de Clases** (`?dia=` y `&clase=`) quedan fijas como contrato en la spec parte 1 (sección de Clases): se guardan en los avisos de la campana desde la tarea 2.
+- **La hora completa** en las frases («a las 9:00 AM», con `laHora`), como el resto del panel, en lugar del «a las 9» del dibujo.
 
 ## Reglas para todas las tareas
 
@@ -42,7 +46,8 @@ Puerto de navegador: **`E2E_PORT=3110`** (3105 a 3109 ya los usan otras sesiones
 - **Pruebas por tarea:** las suyas (`P test tests/<archivo>.test.ts`), `P exec tsc --noEmit` y `P lint`. Postgres real: `P test:pg`. Navegador: `$env:E2E_PORT='3110'; P test:e2e <archivo>`.
 - **Salud:** nada de `student_health` en el Inicio. Nada de salud a `console.*`, a la bitácora ni a un error.
 - **«Ver como»:** las lecturas usan `runEquipoRead` (ve lo que vería esa persona); las acciones, `runEquipoAction` (no escriben en ese modo).
-- **Pantallas (desde la tarea 10):** cada tarea trae su **comprobación visual antes de su revisión**: captura de la app a 390, 1024, 1280 y 1440 junto a su página del dibujo, y los valores (espacios, tamaños, colores, letras) se toman del CSS del prototipo, no de este plan; las tablas de valores de abajo son la guía y, si no coinciden con el CSS, manda el CSS. Las pruebas en verde no bastan. Si la base compartida (2c) ya dejó un token con el mismo valor (`--radio`, `--tj-sombra`, la tierra, el marfil), se usa el token.
+- **Pantallas (desde la tarea 10):** cada tarea trae su **comprobación visual antes de su revisión**: captura de la app a 390, 1024, 1280 y 1440 junto a su página del dibujo, y los valores (espacios, tamaños, colores, letras) se toman del CSS del prototipo, no de este plan; las tablas de valores de abajo son la guía y, si no coinciden con el CSS, manda el CSS. Las pruebas en verde no bastan. Si la base compartida (2c) ya dejó un token con el mismo valor (`--radio`, `--tj-sombra`, la tierra, el marfil), se usa el token. **Antes de tomar un valor, mirar en `fuente\p4-linea-conf.js` (`base.cel.p.inicio`, y `base.pc` si la trae) qué variante está elegida** (el celular del Inicio es `foto:'baja', letra:'centro', esp:'centrochico'`): el CSS trae varias y solo vale la elegida.
+- **Capturas a 390:** el proyecto `telefono` de Playwright es un Pixel 7 (412 de ancho); `capturas-inicio.spec.ts` fija `viewport` a 390×844 para esa captura (como `anchosDe` de la 2c, si ya está unida).
 - **Modelo:** todas las tareas con Opus en high. Revisión de cada tarea en agente aparte con Opus en high. Fable compara el paquete al unirse (ola 4a).
 
 ## Antes de empezar
@@ -76,7 +81,12 @@ Puerto de navegador: **`E2E_PORT=3110`** (3105 a 3109 ya los usan otras sesiones
 | `logAudit`, `listRecentAudit` | `src/lib/audit.ts` | `grep -n "^export" src/lib/audit.ts` |
 | `groupActivity`, `ActivityRow` | `src/lib/activity.ts` | `grep -n "^export" src/lib/activity.ts` |
 | `listPendingRequests` | `src/lib/team/requests.ts` | `grep -n "export async function listPendingRequests" src/lib/team/requests.ts` |
-| `getPublishView` (`count`) | `src/lib/publish/service.ts`, `src/lib/photos/storage.ts` | `grep -n "getPublishView" src/lib/publish/service.ts` |
+| `usePublish` (`view.count`, del lado del cliente; el layout ya arma la vista) | `src/components/publish/publish-provider.tsx` | `grep -n "export function usePublish" src/components/publish/publish-provider.tsx` |
+| `activityText`, `timeLabel` (se mudan a `src/lib/activity.ts` en la tarea 7) | `src/app/panel/inicio/actividad-texto.ts` | `grep -n "^export" src/app/panel/inicio/actividad-texto.ts` |
+| `greetingFor` | `src/lib/greeting.ts` | `grep -n "^export" src/lib/greeting.ts` |
+| `isUuid` | `src/lib/validation.ts` | `grep -n "isUuid" src/lib/validation.ts` |
+| `creditMovement` (`actorKind`, `reason`, `bookingId`) | `src/db/schema/booking.ts` | `grep -n "actorKind" src/db/schema/booking.ts` |
+| `coachShortName` | `src/lib/booking/coach-name.ts` | `grep -n "export function coachShortName" src/lib/booking/coach-name.ts` |
 | `digitosDeTelefono` | `src/lib/equipo/reservas.ts` | `grep -n "digitosDeTelefono" src/lib/equipo/reservas.ts` |
 | Ayudantes de prueba | `tests/helpers/booking.ts`, `tests/helpers/db.ts`, `tests/helpers/equipo.ts`, `tests/pg/helpers.ts` | `grep -n "^export" tests/helpers/*.ts tests/pg/helpers.ts` |
 
@@ -90,7 +100,7 @@ Puerto de navegador: **`E2E_PORT=3110`** (3105 a 3109 ya los usan otras sesiones
 | `src/lib/equipo/senas.ts` (cambia) | Los siete filtros, sus días desde las reglas, el orden de las señas, `filtroDe`. Puras. |
 | `src/lib/equipo/filtros-datos.ts` (nuevo) | `datosDeFiltros` (una tanda de consultas para todas), `evaluarAlumnas`, `cuentasFiltros`. |
 | `src/lib/equipo/alumnas.ts`, `ficha.ts` (cambian) | Leen los filtros y la seña de `filtros-datos.ts`. |
-| `src/lib/equipo/inicio/fechas.ts` (nuevo) | Días y meses en palabras, la fecha larga, el momento del día. Puras. |
+| `src/lib/equipo/inicio/fechas.ts` (nuevo) | Días y meses en palabras y la fecha larga. Puras. El momento del día es `greetingFor` (`src/lib/greeting.ts`), que ya existe. |
 | `src/lib/equipo/inicio/enlaces.ts` (nuevo) | A dónde lleva una clase, un día y un filtro. Puras. |
 | `src/lib/equipo/avisos-coach.ts` (nuevo) | `avisosDe` (pura) y `avisarCoach`. |
 | `src/lib/booking/class-cancel.ts`, `class-move.ts` (cambian) | Llaman a `avisarCoach` dentro de su transacción. |
@@ -101,14 +111,16 @@ Puerto de navegador: **`E2E_PORT=3110`** (3105 a 3109 ya los usan otras sesiones
 | `src/lib/equipo/inicio/celebrar.ts` | Para celebrar hoy (5.4). |
 | `src/lib/equipo/inicio/numeros.ts` | Para seguimiento y los números (5.6 y 5.7). |
 | `src/lib/equipo/inicio/ultimo.ts` | Lo último (5.8). |
-| `src/lib/equipo/inicio/semana.ts` | La semana de la coach (5.9). |
+| `src/lib/activity.ts` (cambia) | Recibe `activityText` y `timeLabel` de `src/app/panel/inicio/actividad-texto.ts` (tarea 7), que se borra en la tarea 16. |
+| `src/lib/equipo/inicio/semana.ts` | La semana de la coach (5.9): lunes a domingo, una sola consulta. |
+| `src/app/panel/inicio/datos.ts` (nuevo) | Las lecturas que comparten varias piezas en una misma petición (`cache` de React): el día de hoy y los números. |
 | `src/lib/equipo/inicio/no-se-entero.ts` | La hoja «no se ha enterado», «Ya se enteró» y «Ya lo vi» (sección 6). |
 | `src/app/panel/inicio/actions.ts` (nuevo) | `yaSeEnteroAction`, `enteradaAction`, `noSeEnteroAction`, `inicioSeccionAction`. |
 | `src/app/panel/page.tsx` (cambia) | El Inicio nuevo. |
 | `src/app/panel/inicio/*.tsx` (nuevos) | Cada pieza y cada hoja. Los de producción que se van se borran en la tarea 16. |
 | `tests/equipo-*.test.ts`, `tests/inicio-*.test.ts`, `tests/pg/inicio.pg.test.ts`, `tests/e2e/inicio.spec.ts`, `tests/e2e/capturas-inicio.spec.ts` | Sus pruebas. |
 
-**Un acuerdo con el plan de Hoy y Clases:** el Inicio lleva a una clase con `/panel/clases?dia=<YYYY-MM-DD>&clase=<id>` y a un día con `/panel/clases?dia=<YYYY-MM-DD>`, desde una sola función (`hrefDeClase`, `hrefDelDia`, tarea 2). Si ese plan elige otra forma, se cambia solo `enlaces.ts`.
+**Un contrato con el plan de Hoy y Clases** (aprobado por el usuario el 2026-12-07; está en la spec parte 1, sección de Clases): el Inicio lleva a una clase con `/panel/clases?dia=<YYYY-MM-DD>&clase=<id>` y a un día con `/panel/clases?dia=<YYYY-MM-DD>`, desde una sola función (`hrefDeClase`, `hrefDelDia`, tarea 2). Clases abre esa clase si la ve; si no, solo el día; con una fecha inválida, hoy. **No se cambia después:** los avisos de la campana guardan esa dirección en `notification.href` desde la tarea 2, y cambiarla pediría migrar datos. El plan de Hoy y Clases la prueba.
 
 ---
 
@@ -121,7 +133,7 @@ Spec, sección 4. **Al pasar su revisión se pide al usuario el OK para unirla a
 - Modify: `src/lib/equipo/senas.ts` (completo)
 - Create: `src/lib/equipo/filtros-datos.ts`
 - Modify: `src/lib/equipo/alumnas.ts:36-90`, `src/lib/equipo/ficha.ts` (la llamada a `senaDe`)
-- Test: `tests/equipo-senas.test.ts` (se reescribe), `tests/equipo-filtros.test.ts` (nuevo), `tests/equipo-alumnas.test.ts` (ajuste)
+- Test: `tests/equipo-senas.test.ts` (se reescribe), `tests/equipo-filtros.test.ts` (nuevo), `tests/equipo-alumnas.test.ts`, `tests/booking-rules.test.ts` y `tests/equipo-ficha.test.ts` (ajuste)
 
 - [ ] **Paso 1: Las dos reglas.** En `src/lib/booking/rules.ts`, después de `saludDiasAtras`:
 
@@ -133,6 +145,8 @@ Spec, sección 4. **Al pasar su revisión se pide al usuario el OK para unirla a
 ```
 
 Lo ya guardado sin estos campos los toma con su `.default()` (comentario de `bookingRulesSchema`); por eso no hay migración.
+
+En la misma pasada, sumar `sinVenirDias: 30, nuevaDias: 30` al objeto que compara `tests/booking-rules.test.ts:10` con `toEqual` (espera exactamente los campos de hoy y se rompería con los dos nuevos).
 
 - [ ] **Paso 2: La prueba de las reglas.** En `tests/equipo-senas.test.ts`, al principio de un `describe('las reglas nuevas')`:
 
@@ -440,7 +454,8 @@ describe('la cuenta por filtro', () => {
     const e = await makeEquipo(db, 'duena');
     const cuentas = await cuentasFiltros(db, e, NOW);
     expect(cuentas).toEqual((await listaAlumnas(db, e, { filtro: 'todas', q: '' }, NOW)).cuentas);
-    expect(cuentas).toMatchObject({ todas: 2, solo_muestra: 1, sin_venir: 0, nuevas: 0 });
+    // «Muestra» se dio de alta el 20 de noviembre, a 17 días: con nuevaDias 30 ya cuenta como nueva.
+    expect(cuentas).toMatchObject({ todas: 2, solo_muestra: 1, sin_venir: 0, nuevas: 1 });
     // «Vieja» tomó su clase el 1 de noviembre con un paquete de 30 días que vence el 1 de diciembre: ya no le sirve.
     await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, nuevaDias: 90 } }).onConflictDoUpdate({ target: setting.key, set: { value: { ...DEFAULT_BOOKING_RULES, nuevaDias: 90 } } });
     expect(await cuentasFiltros(db, e, NOW)).toMatchObject({ nuevas: 2 });
@@ -619,14 +634,14 @@ sena: (await evaluarAlumnas(db, [{ id: s.id, createdAt: s.createdAt }], now)).ge
 
 `src/app/panel/alumnas/actions.ts` no cambia: su `z.enum(FILTROS)` ya toma los siete.
 
-- [ ] **Paso 11: Correr.** `P test tests/equipo-senas.test.ts tests/equipo-filtros.test.ts tests/equipo-alumnas.test.ts tests/equipo-acciones-alumnas.test.ts` → PASAN. Si una prueba de `equipo-alumnas` contaba cinco cuentas, se ajusta a siete. `P exec tsc --noEmit` y `P lint` limpios.
+- [ ] **Paso 11: Correr.** `P test tests/equipo-senas.test.ts tests/equipo-filtros.test.ts tests/equipo-alumnas.test.ts tests/equipo-acciones-alumnas.test.ts tests/booking-rules.test.ts tests/equipo-ficha.test.ts` → PASAN. Si una prueba de `equipo-alumnas` contaba cinco cuentas, se ajusta a siete. Si una de `equipo-ficha` esperaba otra seña (ahora puede salir `sin_venir` o `solo_muestra`), se ajusta a la regla de la sección 4 y se dice en el commit. `P exec tsc --noEmit` y `P lint` limpios.
 
 - [ ] **Paso 12: Postgres real.** Sumar a `tests/pg/` (en el archivo de Alumnas de la 1c, o uno nuevo `tests/pg/filtros.pg.test.ts` con el encabezado de `tests/pg/booking.pg.test.ts`) un caso: con 3 alumnas como las del paso 7, `cuentasFiltros` da lo mismo que en PGlite (`max` sobre `date` y `selectDistinct` se comportan igual). `P test:pg` → PASA.
 
 - [ ] **Paso 13: Commit.**
 
 ```bash
-git add src/lib/booking/rules.ts src/lib/equipo/senas.ts src/lib/equipo/filtros-datos.ts src/lib/equipo/alumnas.ts src/lib/equipo/ficha.ts tests/equipo-senas.test.ts tests/equipo-filtros.test.ts tests/equipo-alumnas.test.ts tests/pg
+git add src/lib/booking/rules.ts src/lib/equipo/senas.ts src/lib/equipo/filtros-datos.ts src/lib/equipo/alumnas.ts src/lib/equipo/ficha.ts tests/equipo-senas.test.ts tests/equipo-filtros.test.ts tests/equipo-alumnas.test.ts tests/booking-rules.test.ts tests/equipo-ficha.test.ts tests/pg
 git commit -m "Panel: los siete filtros de Alumnas con una sola definición (Sin venir y Solo su muestra, días desde las reglas, orden de las señas y la cuenta por filtro)"
 ```
 
@@ -647,20 +662,13 @@ Spec, sección 7. Es la única tarea que toca código de Clases; no cambia lo qu
 
 ```ts
 import { describe, expect, it } from 'vitest';
-import { diaConNumero, fechaLarga, momentoDelDia } from '@/lib/equipo/inicio/fechas';
+import { diaConNumero, fechaLarga } from '@/lib/equipo/inicio/fechas';
 import { hrefDeClase, hrefDeFiltro, hrefDelDia } from '@/lib/equipo/inicio/enlaces';
 
 describe('fechas del Inicio', () => {
   it('el día con su número y la fecha larga', () => {
     expect(diaConNumero('2026-12-10')).toBe('jueves 10');
     expect(fechaLarga('2026-12-09')).toBe('miércoles 9 de diciembre');
-  });
-  it('buenos días hasta las 12, buenas tardes hasta las 19, buenas noches después', () => {
-    expect(momentoDelDia('06:00')).toBe('Buenos días');
-    expect(momentoDelDia('11:59')).toBe('Buenos días');
-    expect(momentoDelDia('12:00')).toBe('Buenas tardes');
-    expect(momentoDelDia('18:59')).toBe('Buenas tardes');
-    expect(momentoDelDia('19:00')).toBe('Buenas noches');
   });
 });
 
@@ -691,11 +699,8 @@ export const diaConNumero = (date: string) => `${DIAS[weekdayOf(date)]} ${Number
 /** '2026-12-09' → 'miércoles 9 de diciembre'. */
 export const fechaLarga = (date: string) => `${diaConNumero(date)} de ${MESES[Number(date.slice(5, 7)) - 1]}`;
 
-/** El saludo según la hora del estudio ('HH:MM'): hasta las 12, hasta las 19 y después (lectura 8 de la spec). */
-export function momentoDelDia(hhmm: string): 'Buenos días' | 'Buenas tardes' | 'Buenas noches' {
-  const h = Number(hhmm.slice(0, 2));
-  return h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
-}
+// El saludo según la hora del estudio (hasta las 12, hasta las 19 y después) ya existe: `greetingFor(now)` en
+// `src/lib/greeting.ts`, con su prueba en `tests/greeting.test.ts`. No se repite aquí.
 ```
 
 ```ts
@@ -795,16 +800,25 @@ describe('a quién le llega', () => {
     expect(await db.select().from(notification).where(and(eq(notification.userId, coach.id)))).toHaveLength(0);
   });
 
-  it('si el cambio falla, el aviso no queda', async () => {
+  it('si el cambio falla, el aviso no queda (va en la misma transacción)', async () => {
+    // `alGuardar` corre al final, dentro de la transacción y después de `avisarCoach`: si lanza, se deshace todo.
+    // (Una hora inválida como '25:00' no sirve: `moveClass` la rechaza antes de abrir la transacción.)
+    const falla = async () => { throw new Error('falla a propósito'); };
     const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
-    const cls = await makeClass(db, studio, '2026-12-10', '09:00');
-    await expect(moveClass(db, SISTEMA, { classId: cls, time: '25:00' }, NOW)).rejects.toThrow();
+    const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    const otra = ross.id;
+    const c1 = await makeClass(db, studio, '2026-12-10', '09:00');
+    await expect(cancelClass(db, SISTEMA, { classId: c1 }, NOW, falla)).rejects.toThrow('falla a propósito');
+    const c2 = await makeClass(db, studio, '2026-12-11', '09:00');
+    await expect(moveClass(db, SISTEMA, { classId: c2, time: '10:00' }, NOW, falla)).rejects.toThrow('falla a propósito');
+    const c3 = await makeClass(db, studio, '2026-12-12', '09:00');
+    await expect(changeClassCoach(db, SISTEMA, { classId: c3, coachId: otra }, NOW, falla)).rejects.toThrow('falla a propósito');
     expect(await avisosDeLaCoach(coach.id)).toHaveLength(0);
   });
 });
 ```
 
-Revisar antes las firmas reales de `cancelClass`, `closeDay`, `moveClass` y `changeClassCoach` (`grep -n "^export async function" src/lib/booking/class-cancel.ts src/lib/booking/class-move.ts`) y el valor de `kind` de `teamMember` (`'instructora'`); si `moveClass` acepta `'25:00'` como hora, usar una hora que choque con otra clase para el último caso.
+Revisar antes las firmas reales de `cancelClass`, `closeDay`, `moveClass` y `changeClassCoach` (`grep -n "^export async function" src/lib/booking/class-cancel.ts src/lib/booking/class-move.ts`) y el valor de `kind` de `teamMember` (`'instructora'`).
 
 - [ ] **Paso 6: Correr y ver que falla.** `P test tests/equipo-avisos-coach.test.ts` → FALLA (`avisos-coach` no existe).
 
@@ -813,7 +827,7 @@ Revisar antes las firmas reales de `cancelClass`, `closeDay`, `moveClass` y `cha
 ```ts
 import { and, eq, isNull } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { teamMember } from '@/db/schema';
+import { teamMember, user } from '@/db/schema';
 import { laHora, studioTime } from '@/lib/booking/time';
 import { notifyUsers } from '@/lib/notifications/service';
 import { hrefDeClase, hrefDelDia } from './inicio/enlaces';
@@ -860,16 +874,14 @@ export function avisosDe(c: CambioDeClase): Aviso[] {
   }
 }
 
-/** La cuenta del panel ligada a esa ficha del equipo, si sigue en el equipo. */
+/** La cuenta activa del panel ligada a esa ficha del equipo, si sigue en el equipo. Una cuenta desactivada no recibe avisos. */
 async function cuentaDe(db: DbOrTx, coachId: string): Promise<string | null> {
-  const [m] = await db.select({ userId: teamMember.userId }).from(teamMember).where(and(eq(teamMember.id, coachId), isNull(teamMember.removedAt)));
+  const [m] = await db
+    .select({ userId: teamMember.userId })
+    .from(teamMember)
+    .innerJoin(user, eq(user.id, teamMember.userId))
+    .where(and(eq(teamMember.id, coachId), isNull(teamMember.removedAt), eq(user.active, true)));
   return m?.userId ?? null;
-}
-
-/** El nombre de una ficha del equipo (para «la da Ross»). */
-export async function nombreDeCoach(db: DbOrTx, coachId: string): Promise<string> {
-  const [m] = await db.select({ name: teamMember.name }).from(teamMember).where(eq(teamMember.id, coachId));
-  return m?.name ?? '';
 }
 
 /**
@@ -889,8 +901,8 @@ export async function avisarCoach(tx: DbOrTx, c: CambioDeClase, quien: string | 
 - [ ] **Paso 8: Llamarla desde los servicios.** Leer antes cada función (unos 40 renglones) para ubicar el punto exacto:
   - `cancelClassInTx` (`src/lib/booking/class-cancel.ts`): justo antes de su `return { returned: … }`: `await avisarCoach(tx, { tipo: 'cancelada', cls }, actorId(actor));`. `closeDay` la llama por cada clase, así que no se toca.
   - `moveClass` (`class-move.ts`): dentro de `inBookingTx`, después del `update` de `class_session` y antes de `alGuardar`: `await avisarCoach(tx, { tipo: 'movida', cls: { ...cls, startsAt: <la hora nueva que se guardó> }, antes: cls.startsAt }, actorId(actor));`, donde `cls` es la fila leída antes del cambio. Si la función ya calcula la hora nueva en una variable (por ejemplo con `studioInstant(cls.localDate, input.time)`), se usa esa.
-  - `changeClassCoach` (`class-move.ts`): dentro de `inBookingTx`, después del `update`: `await avisarCoach(tx, { tipo: 'coach', cls: { ...cls, coachId: input.coachId }, coachAntes: cls.coachId, nombreNueva: await nombreDeCoach(tx, input.coachId) }, actorId(actor));`. Si la coach no cambió (misma ficha), no se llama.
-  - `import { actorId } from './core'` (si no está) y `import { avisarCoach, nombreDeCoach } from '@/lib/equipo/avisos-coach'`. Si esto crea un ciclo de importación (`lib/equipo` importa de `lib/booking`), mover `avisos-coach.ts` a `src/lib/booking/avisos-coach.ts` con los mismos nombres y ajustar las pruebas.
+  - `changeClassCoach` (`class-move.ts`): dentro de `inBookingTx`, después del `update`: `await avisarCoach(tx, { tipo: 'coach', cls: { ...cls, coachId: input.coachId }, coachAntes: cls.coachId, nombreNueva: coachShortName(coach.name) }, actorId(actor));`, con el `coach` que la función ya leyó para validar la ficha (`import { coachShortName } from './coach-name'`); el aviso dice «la da Ross», no el nombre completo. Si la coach no cambió (misma ficha), la función ya lanza «Ya es su coach.» antes.
+  - `import { actorId } from './core'` (si no está) y `import { avisarCoach } from '@/lib/equipo/avisos-coach'`. Si esto crea un ciclo de importación (`lib/equipo` importa de `lib/booking`), mover `avisos-coach.ts` a `src/lib/booking/avisos-coach.ts` con los mismos nombres y ajustar las pruebas.
   - `abierta` y `reabierta` no se llaman aquí: la 2b llama a `avisarCoach` desde abrir una clase y volver a abrir un día (spec, sección 7). Anotarlo en el plan de la 2b si ya existe.
 
 - [ ] **Paso 9: Correr.** `P test tests/equipo-avisos-coach.test.ts tests/inicio-fechas.test.ts tests/booking-class-cancel.test.ts tests/equipo-clases.test.ts tests/equipo-entrega.test.ts` → PASAN. Si una prueba de antes contaba las filas de `notification`, se ajusta y se dice por qué. `P exec tsc --noEmit`, `P lint`.
@@ -906,11 +918,50 @@ git commit -m "Panel: avisarle a la coach cuando le cancelan, mueven o cambian u
 
 ### Tarea 3: Foto y saludo
 
-Spec, 5.1.
+Spec, 5.1. Esta tarea también deja **una sola lectura del día de hoy por petición**: el saludo, «Pasa lista», los números y las clases piden las clases de hoy, y cada lectura de `diaParaEquipo` lee además los paquetes alumna por alumna para sus marcas, que el Inicio no enseña (revisión aparte, I10).
 
 **Files:**
+- Modify: `src/lib/equipo/dia.ts` (la opción `sinMarcas`)
+- Create: `src/lib/equipo/inicio/hoy.ts` (`unaVez`, `clasesDeHoy`)
 - Create: `src/lib/equipo/inicio/saludo.ts`
-- Test: `tests/inicio-saludo.test.ts`
+- Test: `tests/equipo-dia.test.ts` (un caso), `tests/inicio-saludo.test.ts`
+
+- [ ] **Paso 0a: `diaParaEquipo` sin marcas.** En `src/lib/equipo/dia.ts`:
+  - `type Opts = { storage?: Pick<PhotoStorage, 'url'>; /** Sin las marcas de saldo: no lee paquetes (el Inicio no las enseña). */ sinMarcas?: boolean };`
+  - En `armar`, `const conMarcas = opts.sinMarcas ? [] : reservas.filter((r) => { … });` (con eso `alumnasConMarcas` queda vacío y no se leen paquetes ni `enPie`).
+  - En el armado de `reserva.marcas`, la condición pasa a `!opts.sinMarcas && r.b.status === 'reservada' && !termino(c, now)`.
+  - Prueba en `tests/equipo-dia.test.ts`: con una alumna reservada a la que su clase de hoy le gasta la última, `diaParaEquipo(db, e, hoy, now)` da `marcas.sinClases: true` y con `{ sinMarcas: true }` da `{ sinClases: false, venceEseDia: false }` (copiar los datos del caso que ya prueba «sin clases» en ese archivo). `P test tests/equipo-dia.test.ts` → PASA.
+
+- [ ] **Paso 0b: Una vez por petición.** Crear `src/lib/equipo/inicio/hoy.ts`:
+
+```ts
+import { cache } from 'react';
+import type { DbOrTx } from '@/db';
+import { studioDate } from '@/lib/booking/time';
+import type { Equipo } from '../acceso';
+import { diaParaEquipo, type ClaseEquipo } from '../dia';
+
+/**
+ * Lo que varias piezas del Inicio leen igual se lee una sola vez por petición. `cache` de React da el mismo `Map` en
+ * toda la petición (cada pieza en su `Suspense` incluida); fuera de una petición (las pruebas) da uno nuevo cada vez,
+ * así que no guarda nada. «Intentar de nuevo» es otra petición: vuelve a leer.
+ */
+const cajas = cache(() => new Map<string, Promise<unknown>>());
+
+export function unaVez<T>(clave: string, leer: () => Promise<T>): Promise<T> {
+  const m = cajas();
+  if (!m.has(clave)) m.set(clave, leer());
+  return m.get(clave) as Promise<T>;
+}
+
+/** Las clases de hoy que esta persona puede ver, sin marcas. */
+export function clasesDeHoy(db: DbOrTx, e: Equipo, now: Date): Promise<ClaseEquipo[]> {
+  const hoy = studioDate(now);
+  return unaVez(`dia:${e.id}:${hoy}`, () => diaParaEquipo(db, e, hoy, now, { sinMarcas: true }));
+}
+```
+
+Toda lectura del Inicio que pida las clases de hoy usa `clasesDeHoy(db, e, now)`, no `diaParaEquipo` (el saludo, «Pasa lista» de la tarea 4, los números de la tarea 6, las clases de la tarea 9 y de la página).
 
 - [ ] **Paso 1: Prueba.**
 
@@ -977,16 +1028,19 @@ it('resumenDelDia es pura', () => {
 
 ```ts
 import type { DbOrTx } from '@/db';
-import { laHora, studioDate, studioTime } from '@/lib/booking/time';
+import { greetingFor } from '@/lib/greeting';
+import { laHora, studioDate } from '@/lib/booking/time';
 import type { Equipo } from '../acceso';
-import { diaParaEquipo, type ClaseEquipo } from '../dia';
-import { fechaLarga, momentoDelDia } from './fechas';
+import type { ClaseEquipo } from '../dia';
+import { fechaLarga } from './fechas';
+import { clasesDeHoy } from './hoy';
 
 export type ResumenDia = { clases: number; tomados: number; cupo: number; sigue: { time: string; coach: string; llena: boolean } | null };
 export type Saludo = {
   nombre: string;
   fecha: string;
-  momento: ReturnType<typeof momentoDelDia>;
+  /** «Buenos días», «Buenas tardes» o «Buenas noches» (`greetingFor`). */
+  momento: string;
   /** 'estudio' con «Ver todas las clases», 'coach' con solo las suyas, 'otro' sin ninguno (saludo sin frase). */
   quien: 'estudio' | 'coach' | 'otro';
   dia: ResumenDia | null;
@@ -1000,7 +1054,7 @@ export function resumenDelDia(clases: ClaseEquipo[], now: Date): ResumenDia {
     clases: vivas.length,
     tomados: vivas.reduce((n, c) => n + c.ocupados, 0),
     cupo: vivas.reduce((n, c) => n + c.lugares.length, 0),
-    sigue: s ? { time: s.time, coach: s.coach.name, llena: s.ocupados >= s.lugares.length } : null,
+    sigue: s ? { time: s.time, coach: s.coach.short, llena: s.ocupados >= s.lugares.length } : null,
   };
 }
 
@@ -1019,19 +1073,19 @@ export function fraseSaludo(d: ResumenDia, quien: 'estudio' | 'coach', ancho: 'c
 /** El saludo: todo el equipo; la coach cuenta solo sus clases. */
 export async function leerSaludo(db: DbOrTx, e: Equipo, now: Date): Promise<Saludo> {
   const hoy = studioDate(now);
-  const base = { nombre: e.name.trim().split(/\s+/)[0] ?? '', fecha: fechaLarga(hoy), momento: momentoDelDia(studioTime(now)) };
+  const base = { nombre: e.name.trim().split(/\s+/)[0] ?? '', fecha: fechaLarga(hoy), momento: greetingFor(now) };
   const todas = e.permissions.has('clases.ver_todas');
   if (!todas && !e.permissions.has('clases.ver_propias')) return { ...base, quien: 'otro', dia: null };
-  const clases = (await diaParaEquipo(db, e, hoy, now)).filter((c) => todas || c.coach.id === e.coachId);
+  const clases = (await clasesDeHoy(db, e, now)).filter((c) => todas || c.coach.id === e.coachId);
   return { ...base, quien: todas ? 'estudio' : 'coach', dia: resumenDelDia(clases, now) };
 }
 ```
 
-Confirmar que `CoachView` trae `id` y `name` y que `lugares` son los reformers en uso de la clase (`grep -n "lugares" src/lib/equipo/dia.ts`); si el cupo se guarda aparte, usarlo.
+`CoachView` trae `short` («Mary Tere», el nombre corto que dice el dibujo; `src/lib/alumna/horario.ts:23`). Confirmar que `lugares` son los reformers en uso de la clase (`grep -n "lugares" src/lib/equipo/dia.ts`); si el cupo se guarda aparte, usarlo.
 
-- [ ] **Paso 4: Correr.** `P test tests/inicio-saludo.test.ts` → PASA; `tsc`, `lint`.
+- [ ] **Paso 4: Correr.** `P test tests/inicio-saludo.test.ts tests/equipo-dia.test.ts tests/greeting.test.ts` → PASAN; `tsc`, `lint`.
 
-- [ ] **Paso 5: Commit.** `git add src/lib/equipo/inicio/saludo.ts tests/inicio-saludo.test.ts` · `git commit -m "Inicio: la lectura del saludo (clases, lugares y la que sigue)"`
+- [ ] **Paso 5: Commit.** `git add src/lib/equipo/dia.ts src/lib/equipo/inicio/hoy.ts src/lib/equipo/inicio/saludo.ts tests/equipo-dia.test.ts tests/inicio-saludo.test.ts` · `git commit -m "Inicio: la lectura del saludo (clases, lugares y la que sigue) y el día de hoy una sola vez por petición, sin marcas"`
 
 ---
 
@@ -1059,7 +1113,7 @@ y en el `.map` final: `({ alumna: s, estado: estadoDe(n), correo: n.emailResult,
 - [ ] **Paso 2: Prueba de la lectura y el orden.** Crear `tests/inicio-te-esperan.test.ts`:
 
 ```ts
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, freezeRequest, notification, studentNotification } from '@/db/schema';
@@ -1081,7 +1135,7 @@ const tipos = (t: Tarjeta[]) => t.map((x) => x.tipo);
 
 describe('el orden', () => {
   it('primero las de clase por su hora; luego las demás, de la más vieja a la más nueva', () => {
-    const t = (o: Partial<Tarjeta> & { tipo: Tarjeta['tipo'] }) => o as Tarjeta;
+    const t = (o: Partial<Tarjeta> & { tipo: Tarjeta['tipo'] }) => o as unknown as Tarjeta;
     const r = ordenarTarjetas([
       t({ tipo: 'publicar', cuantos: 3, createdAt: null }),
       t({ tipo: 'pausa', createdAt: at('2026-12-08', '10:00') }),
@@ -1119,6 +1173,21 @@ describe('quién ve cada tarjeta', () => {
     expect(tipos(await leerTeEsperan(db, rec, NOW))).not.toContain('no_se_entero');
   });
 
+  it('no se ha enterado: cuenta su último aviso; si el último sí le llegó, no hay tarjeta', async () => {
+    const cls = await makeClass(db, studio, '2026-12-09', '19:00');
+    const llena = await fillClass(db, cls, at('2026-12-08', '10:00'));
+    const s = llena[0].studentId;
+    await moveClass(db, SISTEMA, { classId: cls, time: '20:00' }, at('2026-12-08', '12:00'));
+    await db.update(studentNotification).set({ deliveredAt: NOW, emailResult: 'apagado', pushResult: 'apagado' })
+      .where(and(eq(studentNotification.studentId, s), eq(studentNotification.kind, 'clase_movida')));
+    const rec = await makeEquipo(db, 'recepcion');
+    expect(tipos(await leerTeEsperan(db, rec, NOW))).toContain('no_se_entero'); // el movida es el último y no le llegó
+    await cancelClass(db, SISTEMA, { classId: cls }, at('2026-12-09', '07:00'));
+    await db.update(studentNotification).set({ deliveredAt: NOW, emailResult: 'enviado' })
+      .where(and(eq(studentNotification.studentId, s), eq(studentNotification.kind, 'clase_cancelada')));
+    expect((await leerTeEsperan(db, rec, NOW)).filter((x) => x.tipo === 'no_se_entero' && x.alumna.id === s)).toHaveLength(0);
+  });
+
   it('su clase cambió: a la coach, si es de hoy o mañana y no lo ha leído; una por clase', async () => {
     const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
     const cls = await makeClass(db, studio, '2026-12-10', '09:00');
@@ -1152,14 +1221,13 @@ describe('quién ve cada tarjeta', () => {
 import { and, desc, eq, gt, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { auditLog, booking, classSession, notification, studentNotification, waitlistEntry } from '@/db/schema';
-import { addDays, studioDate } from '@/lib/booking/time';
-import { getPublishView } from '@/lib/publish/service';
-import { getPhotoStorage } from '@/lib/photos/storage';
+import { addDays, studioDate, studioInstant, studioTime } from '@/lib/booking/time';
+import { UserFacingError } from '@/lib/errors';
 import { listPendingRequests } from '@/lib/team/requests';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import type { Equipo } from '../acceso';
-import { diaParaEquipo } from '../dia';
-import { TIPOS_AVISO_CLASE, entregaDeAvisos, type TipoAvisoClase } from '../entrega';
+import { TIPOS_AVISO_CLASE, entregaDeAvisos, type Entrega, type TipoAvisoClase } from '../entrega';
+import { clasesDeHoy } from './hoy';
 import { listarPausas } from '../pausas';
 
 export type Tarjeta =
@@ -1168,6 +1236,7 @@ export type Tarjeta =
   | { tipo: 'su_clase'; classId: string; localDate: string; startsAt: Date; message: string; notificationIds: string[] }
   | { tipo: 'pausa'; id: string; createdAt: Date; alumna: { name: string; lastName: string }; desde: string; hasta: string; reason: string }
   | { tipo: 'perfil'; id: string; createdAt: Date; nombre: string; teamMemberId: string }
+  /** No sale del servidor: la arma la vista de «Te esperan» con `usePublish().view.count` (tarea 11) y la pega al final. */
   | { tipo: 'publicar'; cuantos: number; createdAt: null };
 
 const DE_CLASE = ['pasa_lista', 'no_se_entero', 'su_clase'] as const;
@@ -1191,51 +1260,64 @@ const actorDe = (e: Equipo) => ({ id: e.id, name: e.name, permissions: new Set(e
 /** «Pasa lista»: las clases de hoy que da esta persona, con la lista abierta y alguna sin marcar. */
 async function pasaLista(db: DbOrTx, e: Equipo, now: Date): Promise<Tarjeta[]> {
   if (!e.permissions.has('lista.pasar')) return [];
-  const clases = await diaParaEquipo(db, e, studioDate(now), now);
+  const clases = await clasesDeHoy(db, e, now);
   return clases
     .filter((c) => c.status === 'programada' && c.acceso.esSuya && c.acceso.pasarLista && c.lugares.some((l) => l.reserva && l.reserva.attendance === null))
     .map((c) => ({ tipo: 'pasa_lista' as const, classId: c.id, localDate: c.localDate, time: c.time, startsAt: c.startsAt, vienen: c.ocupados }));
 }
 
 /**
- * «No se ha enterado»: avisos de clase (cancelada, movida, cambio de coach, cambio de hora en la fila) que quedaron en
- * «no le llegó», que ella no ha abierto, de clases que todavía no empiezan y sin «Ya se enteró» en la bitácora. Una por
- * alumna y clase, con su último aviso. Usa `entregaDeAvisos` por clase (que decide el estado y quién puede verlo).
+ * «No se ha enterado»: una por alumna y clase, con su **último** aviso de clase (cancelada, movida, cambio de coach,
+ * cambio de hora en la fila), cuando ese último quedó en «no le llegó», ella no lo ha abierto, la clase todavía no
+ * empieza y no hay «Ya se enteró» en la bitácora (spec 5.2). Primero se elige el último y luego se mira su estado: si el
+ * último sí le llegó, no hay tarjeta aunque uno de antes no le haya llegado. Usa `entregaDeAvisos` por clase (que decide
+ * el estado y quién puede verlo).
  */
 export async function noSeHanEnterado(db: DbOrTx, e: Equipo, now: Date) {
   if (!tiene(e, 'clases.cancelar', 'clases.mover', 'clases.coach', 'reservas.alumnas')) return [];
+  // El segundo pedazo de la clave del aviso es la reserva o la fila (`refDeLaClave` en `entrega.ts`; esta es su copia en
+  // SQL: si cambia una, cambia la otra).
   const ref = sql<string>`split_part(${studentNotification.dedupeKey}, ':', 2)`;
+  // Tope: una clase se abre con días de anticipación; un aviso de hace más de 60 días no puede ser de una clase que no
+  // ha empezado. Así la lectura no crece con la historia.
+  const desde = studioInstant(addDays(studioDate(now), -60), '00:00');
   const candidatos = await db
     .selectDistinct({ classId: classSession.id, tipo: studentNotification.kind, localDate: classSession.localDate, startsAt: classSession.startsAt })
     .from(studentNotification)
     .leftJoin(booking, sql`${booking.id}::text = ${ref}`)
     .leftJoin(waitlistEntry, sql`${waitlistEntry.id}::text = ${ref}`)
     .innerJoin(classSession, sql`${classSession.id} = coalesce(${booking.classId}, ${waitlistEntry.classId})`)
-    .where(and(inArray(studentNotification.kind, [...TIPOS_AVISO_CLASE]), isNotNull(studentNotification.deliveredAt), isNull(studentNotification.readAt), gt(classSession.startsAt, now)));
-  const ya = new Set(
-    (await db.select({ id: auditLog.entityId }).from(auditLog).where(and(eq(auditLog.action, 'aviso.enterada'), eq(auditLog.entity, 'student_notification')))).map((x) => x.id),
-  );
-  const porAlumnaYClase = new Map<string, Extract<Tarjeta, { tipo: 'no_se_entero' }> & { avisoAt: Date }>();
+    .where(and(inArray(studentNotification.kind, [...TIPOS_AVISO_CLASE]), isNotNull(studentNotification.deliveredAt), gt(studentNotification.createdAt, desde), gt(classSession.startsAt, now)));
+  type Ultimo = Entrega & { tipo: TipoAvisoClase; cls: (typeof candidatos)[number] };
+  const ultimo = new Map<string, Ultimo>();
   for (const c of candidatos) {
-    let entregas;
+    let entregas: Entrega[];
     try {
       entregas = await entregaDeAvisos(db, e, { classId: c.classId, tipo: c.tipo as TipoAvisoClase }, now);
-    } catch {
-      continue; // no ve esa clase o no puede: no es para esta persona
+    } catch (err) {
+      if (err instanceof UserFacingError) continue; // no ve esa clase o no puede: no es para esta persona
+      throw err;
     }
     for (const x of entregas) {
-      if (x.estado !== 'no_le_llego' || x.leido || ya.has(x.avisoId)) continue;
       const k = `${x.alumna.id}:${c.classId}`;
-      const antes = porAlumnaYClase.get(k);
-      if (antes && antes.avisoAt >= x.avisoAt) continue;
-      porAlumnaYClase.set(k, {
-        tipo: 'no_se_entero', avisoId: x.avisoId, avisoAt: x.avisoAt, que: c.tipo as TipoAvisoClase, startsAt: c.startsAt,
-        alumna: { id: x.alumna.id, name: x.alumna.name, lastName: x.alumna.lastName },
-        clase: { id: c.classId, localDate: c.localDate, time: studioTimeDe(c.startsAt) },
-      });
+      const a = ultimo.get(k);
+      if (!a || a.avisoAt < x.avisoAt) ultimo.set(k, { ...x, tipo: c.tipo as TipoAvisoClase, cls: c });
     }
   }
-  return [...porAlumnaYClase.values()].map(({ avisoAt: _, ...t }) => t);
+  const pendientes = [...ultimo.values()].filter((x) => x.estado === 'no_le_llego' && !x.leido);
+  const ids = pendientes.map((x) => x.avisoId);
+  const ya = new Set(
+    ids.length
+      ? (await db.select({ id: auditLog.entityId }).from(auditLog).where(and(eq(auditLog.action, 'aviso.enterada'), eq(auditLog.entity, 'student_notification'), inArray(auditLog.entityId, ids)))).map((x) => x.id)
+      : [],
+  );
+  return pendientes
+    .filter((x) => !ya.has(x.avisoId))
+    .map((x): Extract<Tarjeta, { tipo: 'no_se_entero' }> => ({
+      tipo: 'no_se_entero', avisoId: x.avisoId, que: x.tipo, startsAt: x.cls.startsAt,
+      alumna: { id: x.alumna.id, name: x.alumna.name, lastName: x.alumna.lastName },
+      clase: { id: x.cls.classId, localDate: x.cls.localDate, time: studioTime(x.cls.startsAt) },
+    }));
 }
 
 /** «Su clase cambió»: avisos propios sin leer cuya clase (por su fecha) es de hoy o de mañana. Una por clase, con el último. */
@@ -1256,22 +1338,20 @@ async function suClase(db: DbOrTx, e: Equipo, now: Date): Promise<Tarjeta[]> {
   return [...porClase.values()];
 }
 
-/** Lo que lee cada tarjeta que no es de clase. Se puede reemplazar en las pruebas. */
+/**
+ * Lo que lee cada tarjeta que no es de clase. Se puede reemplazar en las pruebas. «Cambios sin publicar» no está aquí:
+ * el layout del panel ya arma la vista de publicar en cada página (`PublishProvider`), y leerla otra vez duplicaría ese
+ * cálculo; la tarjeta la pone la vista con `usePublish()` (tarea 11).
+ */
 export type Fuentes = {
   pausas: (db: DbOrTx, e: Equipo, now: Date) => Promise<Tarjeta[]>;
   perfiles: (db: DbOrTx, e: Equipo) => Promise<Tarjeta[]>;
-  publicar: (db: DbOrTx, e: Equipo) => Promise<Tarjeta[]>;
 };
 export const FUENTES: Fuentes = {
   pausas: async (db, e, now) =>
     (await listarPausas(db, e, now)).map((p) => ({ tipo: 'pausa' as const, id: p.id, createdAt: p.createdAt, alumna: { name: p.student.name, lastName: p.student.lastName }, desde: p.from, hasta: p.to, reason: p.reason })),
   perfiles: async (db, e) =>
-    (await listPendingRequests(db, actorDe(e))).map((r) => ({ tipo: 'perfil' as const, id: r.id, createdAt: r.updatedAt, nombre: r.name, teamMemberId: r.teamMemberId })),
-  // El número de la vista de publicar (no `pendingChanges`): así no cuenta los cambios de Soporte (regla de 1.2).
-  publicar: async (db, e) => {
-    const v = await getPublishView(db, actorDe(e), getPhotoStorage(), { readOnly: true });
-    return v.count > 0 ? [{ tipo: 'publicar' as const, cuantos: v.count, createdAt: null }] : [];
-  },
+    (await listPendingRequests(db, actorDe(e))).map((r) => ({ tipo: 'perfil' as const, id: r.id, createdAt: r.createdAt, nombre: r.name, teamMemberId: r.teamMemberId })),
 };
 
 /** «Te esperan», en orden. Cada tarjeta solo con su permiso. */
@@ -1282,29 +1362,28 @@ export async function leerTeEsperan(db: DbOrTx, e: Equipo, now: Date, f: Fuentes
     ...(await suClase(db, e, now)),
     ...(e.permissions.has('pausas.contestar') ? await f.pausas(db, e, now) : []),
     ...(e.permissions.has('perfil.aprobar') ? await f.perfiles(db, e) : []),
-    ...(e.permissions.has('web.publicar') ? await f.publicar(db, e) : []),
   ];
   return ordenarTarjetas(t);
 }
 ```
 
-Con `import { studioTime } from '@/lib/booking/time'` y `const studioTimeDe = studioTime;` (o usar `studioTime` directo). Revisar antes: la firma de `getPublishView` (`grep -n "getPublishView" src/lib/publish/service.ts`) y que su `count` es el número del botón «Publicar»; el nombre real de la tabla de la fila de espera (`waitlistEntry`, como en `entrega.ts`); y que el `Actor` de `listPendingRequests` acepta `actorDe(e)`. El `innerJoin` con `coalesce` lleva el `= ` sobre `uuid`: si Postgres se queja del tipo, comparar como texto en los dos lados.
+**`listPendingRequests` trae `createdAt`** (la spec 5.2 ordena los cambios de perfil por cuándo se pidieron, no por la última edición): en `src/lib/team/requests.ts`, `PendingRequest` suma `createdAt: Date` y el `.map` de `listPendingRequests` suma `createdAt: r.createdAt` (la columna ya existe; sin migración). Revisar antes: el nombre real de la tabla de la fila de espera (`waitlistEntry`, como en `entrega.ts`); y que el `Actor` de `listPendingRequests` acepta `actorDe(e)`. El `innerJoin` con `coalesce` lleva el `= ` sobre `uuid`: si Postgres se queja del tipo, comparar como texto en los dos lados.
 
 - [ ] **Paso 5: Correr.** `P test tests/inicio-te-esperan.test.ts tests/equipo-entrega.test.ts` → PASAN.
 
-- [ ] **Paso 6: Perfiles y publicar con su permiso.** Sumar a la prueba:
+- [ ] **Paso 6: Perfiles con su permiso.** Sumar a la prueba («Cambios sin publicar» se prueba en el navegador, tarea 11):
 
 ```ts
-it('cambios de perfil y sin publicar: solo con su permiso', async () => {
-  const f = { pausas: async () => [], perfiles: async () => [{ tipo: 'perfil', id: 'r', createdAt: NOW, nombre: 'Mary Tere', teamMemberId: 't' }] as Tarjeta[], publicar: async () => [{ tipo: 'publicar', cuantos: 3, createdAt: null }] as Tarjeta[] };
-  expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'duena'), NOW, f))).toEqual(['perfil', 'publicar']);
+it('cambios de perfil: solo con su permiso; «publicar» no sale del servidor', async () => {
+  const f = { pausas: async () => [], perfiles: async () => [{ tipo: 'perfil', id: 'r', createdAt: NOW, nombre: 'Mary Tere', teamMemberId: 't' }] as Tarjeta[] };
+  expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'duena'), NOW, f))).toEqual(['perfil']);
   expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'recepcion'), NOW, f))).toEqual([]);
 });
 ```
 
 `P test tests/inicio-te-esperan.test.ts` → PASA. `tsc`, `lint`.
 
-- [ ] **Paso 7: Commit.** `git add src/lib/equipo/entrega.ts src/lib/equipo/inicio/te-esperan.ts tests/inicio-te-esperan.test.ts tests/equipo-entrega.test.ts` · `git commit -m "Inicio: la lectura de «Te esperan» (pasa lista, no se ha enterado, su clase cambió, pausas, perfiles y publicar) y su orden"`
+- [ ] **Paso 7: Commit.** `git add src/lib/equipo/entrega.ts src/lib/team/requests.ts src/lib/equipo/inicio/te-esperan.ts tests/inicio-te-esperan.test.ts tests/equipo-entrega.test.ts` · `git commit -m "Inicio: la lectura de «Te esperan» (pasa lista, no se ha enterado con su último aviso, su clase cambió, pausas y perfiles) y su orden"`
 
 ---
 
@@ -1401,8 +1480,21 @@ describe('la lectura', () => {
     }
     expect((await leerCelebrar(db, await makeEquipo(db, 'duena'), NOW))[0]).toMatchObject({ sena: 'meta', numero: 10 });
   });
+
+  it('el corte de «hoy» es la medianoche de Cancún, no la de UTC (las clases de las 19:00 y las 20:00 cuentan)', async () => {
+    // Con el corte en UTC (23:59 Z = 18:59 de Cancún) la de las 19:00 quedaba fuera de las previas.
+    const id = await conClaseHoy('Noche', '20:00');
+    const [pkg] = await db.select({ packageId: booking.packageId }).from(booking).where(eq(booking.studentId, id));
+    const siete = await makeClass(db, studio, studioDate(NOW), '19:00');
+    await db.insert(booking).values({ studentId: id, classId: siete, reformerId: studio.reformers[1].id, packageId: pkg.packageId, status: 'reservada' });
+    const r = (await leerCelebrar(db, await makeEquipo(db, 'duena'), NOW)).find((x) => x.alumna.id === id);
+    // Dos clases hoy, ninguna antes: la de las 19:00 es su primera; si sale con el número de la de las 20:00, es 2.
+    expect(r).toMatchObject({ sena: 'primera' });
+  });
 });
 ```
+
+En la prueba del corte, si `Celebrar` nombra distinto la alumna (`alumna.id`) o la seña de la primera clase, se ajusta a lo que devuelve; lo que importa es que la de las 19:00 cuente como su primera clase de hoy. Si `conClaseHoy` toma la clase de las 20:00 como «su clase», la de las 19:00 hace que su número sea 1 (primera) y no 2.
 
 Si `booking` pide más columnas al insertar a mano (la de `reformerNumber` u otra), copiarlas de lo que inserta `book`; o reservar con `book` en fechas pasadas y pasar a `tomada` con `update`, como en la tarea 1.
 
@@ -1411,11 +1503,11 @@ Si `booking` pide más columnas al insertar a mano (la de `reformerNumber` u otr
 - [ ] **Paso 3: `celebrar.ts`.**
 
 ```ts
-import { and, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, lt, or } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, student } from '@/db/schema';
 import { getBookingRules } from '@/lib/booking/rules';
-import { studioDate, studioTime } from '@/lib/booking/time';
+import { addDays, studioDate, studioInstant, studioTime } from '@/lib/booking/time';
 import type { Equipo } from '../acceso';
 
 export type SenaCelebrar = 'cumple' | 'meta' | 'primera';
@@ -1488,7 +1580,7 @@ export async function leerCelebrar(db: DbOrTx, e: Equipo, now: Date): Promise<Ce
         .select({ studentId: booking.studentId, startsAt: classSession.startsAt, status: booking.status, localDate: classSession.localDate })
         .from(booking)
         .innerJoin(classSession, eq(classSession.id, booking.classId))
-        .where(and(inArray(booking.studentId, ids), lt(classSession.startsAt, sql`${new Date(`${hoy}T23:59:59Z`)}`), or(eq(booking.status, 'tomada'), and(eq(booking.status, 'reservada'), eq(classSession.localDate, hoy), eq(classSession.status, 'programada')))))
+        .where(and(inArray(booking.studentId, ids), lt(classSession.startsAt, studioInstant(addDays(hoy, 1), '00:00')), or(eq(booking.status, 'tomada'), and(eq(booking.status, 'reservada'), eq(classSession.localDate, hoy), eq(classSession.status, 'programada')))))
     : [];
   const datos = await db
     .select({ id: student.id, name: student.name, lastName: student.lastName, image: student.image, phone: student.phone })
@@ -1594,10 +1686,9 @@ describe('la lectura', () => {
 ```ts
 import type { DbOrTx } from '@/db';
 import { getBookingRules } from '@/lib/booking/rules';
-import { studioDate } from '@/lib/booking/time';
 import type { Equipo } from '../acceso';
-import { diaParaEquipo } from '../dia';
 import { cuentasFiltros } from '../filtros-datos';
+import { clasesDeHoy } from './hoy';
 import type { Filtro } from '../senas';
 import { resumenDelDia } from './saludo';
 
@@ -1632,7 +1723,7 @@ export function textoDe(clave: Grupo | 'nuevas', n: number, sinVenirDias: number
 
 /** Para seguimiento y los números, cada parte con su permiso. La coach no ve números (5.7). */
 export async function leerNumeros(db: DbOrTx, e: Equipo, now: Date): Promise<Numeros> {
-  const lugares = e.permissions.has('clases.ver_todas') ? resumenDelDia(await diaParaEquipo(db, e, studioDate(now), now), now) : null;
+  const lugares = e.permissions.has('clases.ver_todas') ? resumenDelDia(await clasesDeHoy(db, e, now), now) : null;
   const cuentas = e.permissions.has('alumnas.ver') ? await cuentasFiltros(db, e, now) : null;
   return { lugares: lugares && { tomados: lugares.tomados, cupo: lugares.cupo }, cuentas, sinVenirDias: (await getBookingRules(db)).sinVenirDias };
 }
@@ -1650,10 +1741,13 @@ Spec, 5.8 (computadora).
 
 **Files:**
 - Modify: `src/lib/audit.ts` (`listRecentAudit` devuelve también `entity` y `entityId`)
+- Modify: `src/lib/activity.ts` (recibe `activityText` y `timeLabel`), `src/app/panel/inicio/actividad-texto.ts` (queda solo reexportando, hasta que la tarea 16 lo borre), `tests/inicio-actividad.test.ts` (su import)
 - Create: `src/lib/equipo/inicio/ultimo.ts`
 - Test: `tests/inicio-ultimo.test.ts`
 
 - [ ] **Paso 1: `listRecentAudit` con su entidad.** En el `select` de `listRecentAudit` sumar `entity: auditLog.entity, entityId: auditLog.entityId`. Es solo agregar campos; quien la usa hoy no cambia. `P test tests/audit*.test.ts tests/activity*.test.ts` → pasan.
+
+- [ ] **Paso 1b: Las frases de la bitácora, a `src/lib/activity.ts`.** La bitácora guarda el verbo con mayúscula y sin sujeto («Canceló la clase…»), y algunas frases ya traen sujeto (`perfil.solicitar`, `web.publicada`). Quien las vuelve frase es `activityText` (`src/app/panel/inicio/actividad-texto.ts`), que la tarea 16 borra con lo demás de producción. Moverla: pasar `activityText`, `timeLabel` y sus constantes (`TIME`, `WITH_SUBJECT`, `AS_IS`, `NOT_A_VERB`) a `src/lib/activity.ts`; dejar en `actividad-texto.ts` solo `export { activityText, timeLabel } from '@/lib/activity';` (lo usa `actividad.tsx` hasta la tarea 16); en `tests/inicio-actividad.test.ts` cambiar el import a `@/lib/activity`. `P test tests/inicio-actividad.test.ts tests/activity*.test.ts` → pasan.
 
 - [ ] **Paso 2: Prueba.**
 
@@ -1710,41 +1804,66 @@ describe('la lectura', () => {
     expect(r[0]).toMatchObject({ quien: 'Sofía', texto: 'reservó la clase de las 6:00 PM', cuando: 'hace 5 min' });
   });
   it('lo que hizo el equipo por ella no sale como suyo; una clase cancelada por el estudio, tampoco', async () => {
-    const s = await sofiaReserva('18:00');
-    await db.insert(auditLog).values({ actorId: null, action: 'reserva.reservar', entity: 'reserva', entityId: s.bookingId, summary: 'Reservó a Sofía' });
-    const otra = await sofiaReserva('19:00');
+    // Quién lo hizo sale de `credit_movement.actor_kind`, no de la bitácora (cambio aprobado por el usuario el 2026-12-07).
+    const equipo = { kind: 'equipo', id: (await makeEquipo(db, 'recepcion')).id } as const;
+    const id = await makeStudent(db, 'Sofía');
+    await grantPackage(db, SISTEMA, { studentId: id, typeKey: '12' }, at('2026-12-01', '07:00'));
+    const r1 = await book(db, equipo, { studentId: id, classId: await makeClass(db, studio, '2026-12-09', '18:00') }, at('2026-12-09', '09:55'));
+    await cancelBooking(db, equipo, { studentId: id, bookingId: r1.bookingId }, at('2026-12-09', '09:56'));
+    const otra = await sofiaReserva('19:00'); // ella reservó, pero el estudio canceló la clase
     await cancelClass(db, SISTEMA, { classId: otra.cls }, at('2026-12-09', '09:58'));
     const r = await leerUltimo(db, await makeEquipo(db, 'duena'), NOW);
     expect(r.filter((x) => x.quien === 'Sofía')).toEqual([]);
   });
+  it('las cancelaciones salen aunque haya más de 20 reservas en pie', async () => {
+    // Con una sola consulta ordenada por `cancelledAt desc`, las 25 sin cancelar van primero y llenan el tope de 20.
+    const id = await makeStudent(db, 'Sofía');
+    await grantPackage(db, SISTEMA, { studentId: id, typeKey: '12' }, at('2026-12-01', '07:00'));
+    const r0 = await book(db, alumna(id), { studentId: id, classId: await makeClass(db, studio, '2026-12-09', '18:00') }, at('2026-12-09', '09:30'));
+    for (let i = 0; i < 25; i++) {
+      const otra = await makeStudent(db, `Otra${i}`);
+      await grantPackage(db, SISTEMA, { studentId: otra, typeKey: '12' }, at('2026-12-01', '07:00'));
+      const cls = await makeClass(db, studio, '2026-12-10', `${String(6 + (i % 14)).padStart(2, '0')}:${i < 14 ? '00' : '30'}`);
+      await book(db, alumna(otra), { studentId: otra, classId: cls }, at('2026-12-09', '09:40'));
+    }
+    await cancelBooking(db, alumna(id), { studentId: id, bookingId: r0.bookingId }, at('2026-12-09', '09:50'));
+    const r = await leerUltimo(db, await makeEquipo(db, 'duena'), at('2026-12-09', '09:52'));
+    expect(r.map((x) => x.texto)).toContain('canceló a tiempo la de las 6:00 PM');
+  });
   it('cancelar a tiempo y tarde', async () => {
     const s = await sofiaReserva('18:00');
-    await cancelBooking(db, alumna(s.id), { bookingId: s.bookingId }, at('2026-12-09', '09:57'));
+    await cancelBooking(db, alumna(s.id), { studentId: s.id, bookingId: s.bookingId }, at('2026-12-09', '09:57'));
     expect((await leerUltimo(db, await makeEquipo(db, 'duena'), NOW))[0].texto).toBe('canceló a tiempo la de las 6:00 PM');
     void booking;
     void eq;
   });
+  it('las frases de la bitácora con su sujeto, sin repetirlo', async () => {
+    await db.insert(auditLog).values({ actorId: null, action: 'web.publicada', entity: 'publicacion', summary: 'La página quedó publicada', createdAt: at('2026-12-09', '09:50') });
+    const r = await leerUltimo(db, await makeEquipo(db, 'duena'), NOW);
+    expect(r.find((x) => x.texto === 'La página quedó publicada')).toMatchObject({ quien: '' });
+  });
   it('cada renglón solo a quien puede ver esa parte; la coach no ve nada', async () => {
     await db.insert(auditLog).values({ actorId: null, action: 'estudio.guardar', entity: 'estudio', summary: 'Cambió el horario de atención', createdAt: at('2026-12-09', '09:50') });
     await sofiaReserva('18:00');
-    expect((await leerUltimo(db, await makeEquipo(db, 'duena'), NOW)).map((x) => x.texto)).toContain('Cambió el horario de atención');
-    expect((await leerUltimo(db, await makeEquipo(db, 'recepcion'), NOW)).map((x) => x.texto)).not.toContain('Cambió el horario de atención');
+    // Sin cuenta: «LÜMA cambió el horario de atención» (activityText), partido en quién y qué.
+    expect((await leerUltimo(db, await makeEquipo(db, 'duena'), NOW)).find((x) => x.texto === 'cambió el horario de atención')).toMatchObject({ quien: 'LÜMA' });
+    expect((await leerUltimo(db, await makeEquipo(db, 'recepcion'), NOW)).map((x) => x.texto)).not.toContain('cambió el horario de atención');
     expect(await leerUltimo(db, await makeEquipo(db, 'coach', { coachId: studio.coachId }), NOW)).toEqual([]);
   });
 });
 ```
 
-Revisar la firma real de `cancelBooking` (`grep -n "export async function cancelBooking" src/lib/booking/cancel.ts`) y ajustar la llamada. La última prueba de «pasó lista» se suma así: marcar con `markAttendance` (o `pasarLista`) a las 9:02 una reserva de una clase de las 8 dada por la coach con cuenta, y esperar `{ quien: <nombre corto de la coach>, texto: 'pasó lista de las 8:00 AM' }`.
+`cancelBooking` pide `studentId` en `input` (`src/lib/booking/cancel.ts:58`). La última prueba de «pasó lista» se suma así: marcar con `markAttendance` (o `pasarLista`) a las 9:02 una reserva de una clase de las 8 dada por la coach con cuenta, y esperar `{ quien: <nombre corto de la coach>, texto: 'pasó lista de las 8:00 AM' }`; y otra marcada por una cuenta de Soporte (`user.support = true`), que no sale. Si `tests/equipo-pausas.test.ts` trae cómo aceptar una pausa, sumar ese caso a la segunda prueba: las reservas que la pausa cancela no salen como «Sofía canceló».
 
 - [ ] **Paso 3: Correr y ver que falla.** `P test tests/inicio-ultimo.test.ts` → FALLA.
 
 - [ ] **Paso 4: `ultimo.ts`.**
 
 ```ts
-import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { auditLog, booking, classSession, student, user } from '@/db/schema';
-import { groupActivity } from '@/lib/activity';
+import { booking, classSession, creditMovement, student, user } from '@/db/schema';
+import { activityText, groupActivity } from '@/lib/activity';
 import { listRecentAudit } from '@/lib/audit';
 import { laHora, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
 import type { PermissionKey } from '@/lib/permissions/catalog';
@@ -1787,22 +1906,41 @@ export async function leerUltimo(db: DbOrTx, e: Equipo, now: Date): Promise<Reng
 
   // 1. La bitácora (sin Soporte, como «Actividad»), con el permiso de su entidad; sin «Ver como» y juntas las repetidas.
   const audit = (await listRecentAudit(db, 40)).filter((r) => ve(PERMISO_DE_ENTIDAD[r.entity]));
+  // La frase la arma `activityText` (como «Actividad»): «Dani canceló…», «Gaby pidió…» (ya trae sujeto), «La página quedó
+  // publicada» (tal cual). Si empieza con el nombre de pila, se parte en quién (en negritas) y qué; si no, quién va vacío.
   for (const g of groupActivity(audit.map((r) => ({ id: r.id, action: r.action, summary: r.summary, actorName: r.actorName, createdAt: r.createdAt })), now))
-    for (const i of g.items) out.push({ id: `a:${i.id}`, quien: corto(i.actorName), texto: i.times > 1 ? `${i.summary} (${i.times} veces)` : i.summary, at: i.createdAt });
+    for (const i of g.items) {
+      const frase = activityText({ actorName: i.actorName, summary: i.summary, action: i.action });
+      const primero = corto(i.actorName);
+      const conNombre = frase.startsWith(`${primero} `);
+      const texto = conNombre ? frase.slice(primero.length + 1) : frase;
+      out.push({ id: `a:${i.id}`, quien: conNombre ? primero : '', texto: i.times > 1 ? `${texto} (${i.times} veces)` : texto, at: i.createdAt });
+    }
 
   if (ve('clases.ver_todas')) {
-    // 2. Lo que hizo la alumna: reservas y cancelaciones sin renglón en la bitácora y en clases no canceladas.
-    const cols = { id: booking.id, status: booking.status, createdAt: booking.createdAt, cancelledAt: booking.cancelledAt, name: student.name, startsAt: classSession.startsAt, claseStatus: classSession.status };
-    const desde = (orden: typeof booking.createdAt) =>
-      db.select(cols).from(booking).innerJoin(student, eq(student.id, booking.studentId)).innerJoin(classSession, eq(classSession.id, booking.classId)).where(eq(classSession.status, 'programada')).orderBy(desc(orden)).limit(20);
-    const [nuevas, canceladas] = [await desde(booking.createdAt), (await desde(booking.cancelledAt)).filter((b) => b.cancelledAt)];
+    // 2. Lo que hizo la alumna, en clases no canceladas. Quién lo hizo sale de sus movimientos de clases
+    //    (`credit_movement.actor_kind`, que escriben reservar, cancelar, cambiar, cancelar una clase y las pausas):
+    //    reservó, si el primer movimiento de la reserva fue suyo; canceló, si su movimiento `cancelacion` o
+    //    `cancelacion_tarde` fue suyo. Así quedan fuera el equipo, Soporte, el sistema, las pausas y los cambios.
+    //    Dos consultas: con una sola ordenada por `cancelledAt desc`, los vacíos van primero y llenan el tope.
+    const cols = { id: booking.id, status: booking.status, createdAt: booking.createdAt, cancelledAt: booking.cancelledAt, name: student.name, startsAt: classSession.startsAt };
+    const base = () => db.select(cols).from(booking).innerJoin(student, eq(student.id, booking.studentId)).innerJoin(classSession, eq(classSession.id, booking.classId));
+    const nuevas = await base().where(eq(classSession.status, 'programada')).orderBy(desc(booking.createdAt)).limit(20);
+    const canceladas = await base().where(and(eq(classSession.status, 'programada'), isNotNull(booking.cancelledAt))).orderBy(desc(booking.cancelledAt)).limit(20);
     const ids = [...new Set([...nuevas, ...canceladas].map((b) => b.id))];
-    const delEquipo = new Set(
-      ids.length ? (await db.select({ id: auditLog.entityId }).from(auditLog).where(and(eq(auditLog.entity, 'reserva'), inArray(auditLog.entityId, ids)))).map((x) => x.id) : [],
-    );
-    for (const b of nuevas) if (!delEquipo.has(b.id)) out.push({ id: `r:${b.id}`, quien: corto(b.name), texto: `reservó la clase de ${laHora(studioTime(b.startsAt))}`, at: b.createdAt });
+    const movs = ids.length
+      ? await db
+          .select({ bookingId: creditMovement.bookingId, reason: creditMovement.reason, actorKind: creditMovement.actorKind })
+          .from(creditMovement)
+          .where(inArray(creditMovement.bookingId, ids))
+          .orderBy(asc(creditMovement.createdAt))
+      : [];
+    const primero = new Map<string, string>();
+    for (const m of movs) if (m.bookingId && !primero.has(m.bookingId)) primero.set(m.bookingId, m.actorKind);
+    const cancelóElla = new Set(movs.filter((m) => (m.reason === 'cancelacion' || m.reason === 'cancelacion_tarde') && m.actorKind === 'alumna').map((m) => m.bookingId!));
+    for (const b of nuevas) if (primero.get(b.id) === 'alumna') out.push({ id: `r:${b.id}`, quien: corto(b.name), texto: `reservó la clase de ${laHora(studioTime(b.startsAt))}`, at: b.createdAt });
     for (const b of canceladas)
-      if (!delEquipo.has(b.id)) out.push({ id: `c:${b.id}`, quien: corto(b.name), texto: `canceló ${b.status === 'cancelada_tarde' ? 'tarde' : 'a tiempo'} la de ${laHora(studioTime(b.startsAt))}`, at: b.cancelledAt! });
+      if (cancelóElla.has(b.id)) out.push({ id: `c:${b.id}`, quien: corto(b.name), texto: `canceló ${b.status === 'cancelada_tarde' ? 'tarde' : 'a tiempo'} la de ${laHora(studioTime(b.startsAt))}`, at: b.cancelledAt! });
 
     // 3. Las listas pasadas: un renglón por clase, a la hora de su última marca (pasar lista no va a la bitácora).
     const marcas = await db
@@ -1810,7 +1948,8 @@ export async function leerUltimo(db: DbOrTx, e: Equipo, now: Date): Promise<Reng
       .from(booking)
       .innerJoin(classSession, eq(classSession.id, booking.classId))
       .leftJoin(user, eq(user.id, booking.attendanceBy))
-      .where(isNotNull(booking.attendanceAt))
+      // Lo que hace Soporte no sale (5.8).
+      .where(and(isNotNull(booking.attendanceAt), or(isNull(user.id), eq(user.support, false))))
       .orderBy(desc(booking.attendanceAt))
       .limit(60);
     const vistas = new Set<string>();
@@ -1831,27 +1970,30 @@ La entidad de una lista corregida es `clase` (`lista.corregir`): sale por la bit
 
 - [ ] **Paso 5: Correr.** `P test tests/inicio-ultimo.test.ts` → PASA. `tsc`, `lint`.
 
-- [ ] **Paso 6: Commit.** `git add src/lib/audit.ts src/lib/equipo/inicio/ultimo.ts tests/inicio-ultimo.test.ts` · `git commit -m "Inicio: la lectura de «Lo último» (bitácora con permiso por parte, lo que hizo la alumna y las listas pasadas)"`
+- [ ] **Paso 6: Commit.** `git add src/lib/audit.ts src/lib/activity.ts src/app/panel/inicio/actividad-texto.ts src/lib/equipo/inicio/ultimo.ts tests/inicio-ultimo.test.ts tests/inicio-actividad.test.ts` · `git commit -m "Inicio: la lectura de «Lo último» (bitácora con su frase y permiso por parte, lo que hizo la alumna según quién movió la reserva y las listas pasadas)"`
 
 ---
 
 ### Tarea 8: La semana de la coach
 
-Spec, 5.9, con el cambio de arriba («Un cambio a la spec»): siete lecturas de `diaParaEquipo`.
+Spec, 5.9, como la aprobó el usuario el 2026-12-07: la **semana de calendario, de lunes a domingo**, con HOY marcado y los días que ya pasaron, como el dibujo (`fuente\libre-d.js`, `semanaCoach`: «Tu semana · N clases», siete píldoras con el número de clases del día y la frase «Das clase el lunes en la mañana y …»). Una sola consulta propia, sin `diaParaEquipo` y sin esperar a la 2b.
 
 **Files:**
+- Modify: `src/lib/equipo/inicio/fechas.ts` (`nombreDelDia`)
 - Create: `src/lib/equipo/inicio/semana.ts`
 - Test: `tests/inicio-semana.test.ts`
 
-- [ ] **Paso 1: Si la 2b ya está unida**, revisar su lectura de la semana (`grep -rn "export async function" src/lib/equipo/semana*.ts`). Si devuelve por día las clases con hora, ocupados y cupo, y respeta `clases.ver_propias`, `leerSemanaCoach` la llama y adapta su forma; la prueba de abajo no cambia.
+- [ ] **Paso 1: Si la 2b ya está unida**, revisar su lectura de la semana (`grep -rn "export async function" src/lib/equipo/semana*.ts`). Si da, de lunes a domingo, las clases de una coach con su hora y respeta `clases.ver_propias`, `leerSemanaCoach` la llama y arma de ahí su forma (número de mañana y de tarde por día); la prueba de abajo no cambia.
 
 - [ ] **Paso 2: Prueba.**
 
 ```ts
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
+import { classSession, teamMember } from '@/db/schema';
 import { cancelClass } from '@/lib/booking/class-cancel';
-import { leerSemanaCoach } from '@/lib/equipo/inicio/semana';
+import { fraseSemana, leerSemanaCoach } from '@/lib/equipo/inicio/semana';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, at, makeClass, makeStudio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -1861,51 +2003,87 @@ describe('la semana de la coach', () => {
   beforeEach(async () => {
     db = await createTestDb();
   });
-  it('sus clases de hoy y los seis días que siguen, sin canceladas; sin «ver sus clases», null', async () => {
+  it('de lunes a domingo con HOY, mañana y tarde por día, sin canceladas ni las de otra coach; sin «ver sus clases», null', async () => {
     const studio = await makeStudio(db);
     const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await makeClass(db, studio, '2026-12-07', '09:00'); // lunes, ya pasó: cuenta
     await makeClass(db, studio, '2026-12-09', '09:00');
-    await makeClass(db, studio, '2026-12-15', '18:00');
-    await makeClass(db, studio, '2026-12-16', '09:00'); // el octavo día: fuera
+    await makeClass(db, studio, '2026-12-09', '18:00');
+    await makeClass(db, studio, '2026-12-13', '19:00'); // domingo
+    await makeClass(db, studio, '2026-12-14', '09:00'); // el lunes que sigue: fuera
     await cancelClass(db, SISTEMA, { classId: await makeClass(db, studio, '2026-12-10', '09:00') }, at('2026-12-08', '10:00'));
-    const s = await leerSemanaCoach(db, coach, at('2026-12-09', '07:00'));
-    expect(s?.map((d) => [d.dia, d.clases.map((c) => c.time)])).toEqual([
-      ['2026-12-09', ['09:00']], ['2026-12-10', []], ['2026-12-11', []], ['2026-12-12', []], ['2026-12-13', []], ['2026-12-14', []], ['2026-12-15', ['18:00']],
+    const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    const deRoss = await makeClass(db, studio, '2026-12-11', '09:00');
+    await db.update(classSession).set({ coachId: ross.id }).where(eq(classSession.id, deRoss));
+    const s = await leerSemanaCoach(db, coach, at('2026-12-09', '07:00')); // miércoles
+    expect(s?.map((d) => [d.dia, d.hoy, d.manana, d.tarde])).toEqual([
+      ['2026-12-07', false, 1, 0], ['2026-12-08', false, 0, 0], ['2026-12-09', true, 1, 1], ['2026-12-10', false, 0, 0],
+      ['2026-12-11', false, 0, 0], ['2026-12-12', false, 0, 0], ['2026-12-13', false, 0, 1],
     ]);
+    expect(fraseSemana(s!)).toBe('Das clase el lunes en la mañana, el miércoles en la mañana y en la tarde y el domingo en la tarde.');
     expect(await leerSemanaCoach(db, await makeEquipo(db, 'recepcion'), at('2026-12-09', '07:00'))).toBeNull();
+  });
+  it('sin clases en la semana, sin frase', () => {
+    expect(fraseSemana([{ dia: '2026-12-07', hoy: true, manana: 0, tarde: 0 }])).toBeNull();
   });
 });
 ```
 
-- [ ] **Paso 3: Correr y ver que falla**, luego **`semana.ts`**:
+Si `makeEquipo(db, 'recepcion')` trae `clases.ver_propias` en su plantilla, usar una persona con `permissions: ['clases.ver_todas']` para el caso de null.
+
+- [ ] **Paso 3: Correr y ver que falla**, luego **`nombreDelDia`** en `src/lib/equipo/inicio/fechas.ts` (junto a `diaConNumero`): `export const nombreDelDia = (date: string) => DIAS[weekdayOf(date)];` y **`semana.ts`**:
 
 ```ts
+import { and, eq, gte, lte } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { addDays, studioDate } from '@/lib/booking/time';
+import { classSession } from '@/db/schema';
+import { addDays, studioDate, studioTime, weekdayOf } from '@/lib/booking/time';
 import type { Equipo } from '../acceso';
-import { diaParaEquipo } from '../dia';
+import { nombreDelDia } from './fechas';
 
-export type DiaCoach = { dia: string; clases: { id: string; localDate: string; time: string; ocupados: number; cupo: number }[] };
+/** Un día de la semana de la coach: cuántas clases da en la mañana y en la tarde. */
+export type DiaCoach = { dia: string; hoy: boolean; manana: number; tarde: number };
 
-/** Sus clases de los próximos siete días (hoy incluido), solo con `clases.ver_propias`. null sin ese permiso. */
+/** El corte de mañana y tarde es el de la app de la alumna (`turnoOf`, `src/lib/alumna/horario.ts`): antes de las 14:00. */
+const deManana = (hhmm: string) => Number(hhmm.slice(0, 2)) < 14;
+
+/**
+ * Su semana de calendario, de lunes a domingo (con los días que ya pasaron), solo con `clases.ver_propias`; null sin
+ * ese permiso. Solo sus clases y sin las canceladas. Una sola consulta.
+ */
 export async function leerSemanaCoach(db: DbOrTx, e: Equipo, now: Date): Promise<DiaCoach[] | null> {
   if (!e.permissions.has('clases.ver_propias')) return null;
   const hoy = studioDate(now);
-  const out: DiaCoach[] = [];
-  for (let i = 0; i < 7; i++) {
-    const dia = addDays(hoy, i);
-    const clases = (await diaParaEquipo(db, e, dia, now)).filter((c) => c.status === 'programada' && c.coach.id === e.coachId);
-    out.push({ dia, clases: clases.map((c) => ({ id: c.id, localDate: c.localDate, time: c.time, ocupados: c.ocupados, cupo: c.lugares.length })) });
-  }
-  return out;
+  const lunes = addDays(hoy, -weekdayOf(hoy));
+  const dias = Array.from({ length: 7 }, (_, i) => addDays(lunes, i));
+  const rows = e.coachId
+    ? await db
+        .select({ localDate: classSession.localDate, startsAt: classSession.startsAt })
+        .from(classSession)
+        .where(and(eq(classSession.coachId, e.coachId), eq(classSession.status, 'programada'), gte(classSession.localDate, dias[0]), lte(classSession.localDate, dias[6])))
+    : [];
+  return dias.map((dia) => {
+    const del = rows.filter((r) => r.localDate === dia).map((r) => studioTime(r.startsAt));
+    return { dia, hoy: dia === hoy, manana: del.filter(deManana).length, tarde: del.filter((t) => !deManana(t)).length };
+  });
+}
+
+const junta = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`);
+
+/** «Das clase el lunes en la mañana y el jueves en la tarde.», como el dibujo. Sin clases, null (sale el vacío). */
+export function fraseSemana(dias: DiaCoach[]): string | null {
+  const partes = dias
+    .filter((d) => d.manana || d.tarde)
+    .map((d) => `el ${nombreDelDia(d.dia)} en la ${d.manana && d.tarde ? 'mañana y en la tarde' : d.manana ? 'mañana' : 'tarde'}`);
+  return partes.length ? `Das clase ${junta(partes)}.` : null;
 }
 ```
 
-Si `diaParaEquipo` no deja ver a la coach los días después de `abreDias`, la semana enseña lo que ella puede ver; anotarlo.
+El título es «Tu semana · N clases», con N la suma de mañana y tarde de los siete días; sin ninguna, el vacío de la spec («No tienes clases esta semana.», propuesta).
 
-- [ ] **Paso 4: Correr.** `P test tests/inicio-semana.test.ts` → PASA. `tsc`, `lint`.
+- [ ] **Paso 4: Correr.** `P test tests/inicio-semana.test.ts tests/inicio-fechas.test.ts` → PASAN. `tsc`, `lint`.
 
-- [ ] **Paso 5: Commit.** `git add src/lib/equipo/inicio/semana.ts tests/inicio-semana.test.ts` · `git commit -m "Inicio: la semana de la coach"`
+- [ ] **Paso 5: Commit.** `git add src/lib/equipo/inicio/fechas.ts src/lib/equipo/inicio/semana.ts tests/inicio-semana.test.ts` · `git commit -m "Inicio: la semana de la coach (de lunes a domingo, una sola consulta)"`
 
 ---
 
@@ -1943,7 +2121,8 @@ beforeEach(async () => {
   llena = await fillClass(db, cls, at('2026-12-08', '10:00'));
   await cancelClass(db, SISTEMA, { classId: cls }, at('2026-12-09', '09:00'));
   await db.update(studentNotification).set({ deliveredAt: NOW, emailResult: 'apagado', pushResult: 'apagado' }).where(eq(studentNotification.studentId, llena[0].studentId));
-  [{ id: avisoId }] = await db.select({ id: studentNotification.id }).from(studentNotification).where(eq(studentNotification.studentId, llena[0].studentId));
+  // Solo el de «se canceló»: `book` también le dejó el de «reserva hecha».
+  [{ id: avisoId }] = await db.select({ id: studentNotification.id }).from(studentNotification).where(and(eq(studentNotification.studentId, llena[0].studentId), eq(studentNotification.kind, 'clase_cancelada')));
 });
 
 describe('la hoja', () => {
@@ -1993,11 +2172,12 @@ describe('«Ya lo vi»', () => {
 ```ts
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
-import { auditLog, booking, classSession, notification, student, studentNotification, waitlistEntry } from '@/db/schema';
+import { auditLog, booking, classSession, notification, student, studentNotification, teamMember, waitlistEntry } from '@/db/schema';
+import { coachShortName } from '@/lib/booking/coach-name';
 import { logAudit } from '@/lib/audit';
 import { laHora, studioTime } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
-import { isUuid } from '@/lib/ids';
+import { isUuid } from '@/lib/validation';
 import { SIN_PERMISO, type Equipo } from '../acceso';
 import { TIPOS_AVISO_CLASE, entregaDeAvisos, refDeLaClave, type TipoAvisoClase } from '../entrega';
 
@@ -2028,14 +2208,17 @@ async function una(db: DbOrTx, e: Equipo, avisoId: string, now: Date): Promise<N
   if (ya) return null;
   const x = (await entregaDeAvisos(db, e, { classId, tipo: n.kind as TipoAvisoClase }, now)).find((y) => y.avisoId === avisoId);
   if (!x || x.estado !== 'no_le_llego' || x.leido) return null;
-  const [coach] = await db.execute<{ name: string }>(sql`select name from team_member where id = ${c.coachId}`).then((r) => ('rows' in r ? r.rows : r) as { name: string }[]);
+  const [coach] = await db.select({ name: teamMember.name }).from(teamMember).where(eq(teamMember.id, c.coachId));
   return {
     avisoId, que: n.kind as TipoAvisoClase, alumna: x.alumna,
-    clase: { id: c.id, localDate: c.localDate, time: studioTime(c.startsAt), startsAt: c.startsAt, coach: coach?.name ?? '', movidaDe: c.movedFrom ? studioTime(c.movedFrom) : null },
+    clase: { id: c.id, localDate: c.localDate, time: studioTime(c.startsAt), startsAt: c.startsAt, coach: coach ? coachShortName(coach.name) : '', movidaDe: c.movedFrom ? studioTime(c.movedFrom) : null },
   };
 }
 
-/** La hoja «no se ha enterado». Lanza «No encontramos esa clase.» si ya no aplica (la pantalla cierra la hoja). */
+/**
+ * La hoja «no se ha enterado». Si ya no aplica, lanza «Ya no hace falta avisarle.»: la pantalla cierra la hoja, enseña
+ * ese texto y quita la tarjeta (spec, sección 6).
+ */
 export async function leerNoSeEntero(db: DbOrTx, e: Equipo, input: { avisoId: string }, now: Date): Promise<NoSeEntero> {
   const r = await una(db, e, input.avisoId, now);
   if (!r) throw new UserFacingError('Ya no hace falta avisarle.');
@@ -2048,6 +2231,7 @@ export async function leerNoSeEntero(db: DbOrTx, e: Equipo, input: { avisoId: st
  * queda un renglón. Si ya no aplica, no hace nada.
  */
 export async function yaSeEntero(db: Db, e: Equipo, input: { avisoId: string }, now: Date): Promise<{ hecho: boolean }> {
+  if (!isUuid(input.avisoId)) return { hecho: false }; // antes del candado: basura no toma candados
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`aviso.enterada:${input.avisoId}`}))`);
     const r = await una(tx, e, input.avisoId, now);
@@ -2070,7 +2254,7 @@ export async function enterada(db: DbOrTx, e: Equipo, input: { avisoId: string }
 }
 ```
 
-Revisar los nombres: `isUuid` (`grep -rn "export function isUuid\|export const isUuid" src/lib`), `UserFacingError` (`src/lib/errors.ts`), `classSession.movedFrom`, y sacar el nombre de la coach con `teamMember` de Drizzle (`db.select({ name: teamMember.name }).from(teamMember).where(eq(teamMember.id, c.coachId))`) en vez del `execute` de arriba si queda más claro: es lo mismo. `student` se importa solo si se usa.
+Revisar los nombres: `UserFacingError` (`src/lib/errors.ts`), `classSession.movedFrom`; importar `teamMember` de `@/db/schema` y `coachShortName` de `@/lib/booking/coach-name` (la hoja dice «Mary Tere», no el nombre completo). `student` se importa solo si se usa.
 
 - [ ] **Paso 4: Correr.** `P test tests/inicio-no-se-entero.test.ts` → PASA.
 
@@ -2085,9 +2269,8 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { db } from '@/db';
 import type { ActionResult } from '@/lib/action-result';
-import { studioDate } from '@/lib/booking/time';
-import { diaParaEquipo } from '@/lib/equipo/dia';
 import { leerCelebrar } from '@/lib/equipo/inicio/celebrar';
+import { clasesDeHoy } from '@/lib/equipo/inicio/hoy';
 import { enterada, leerNoSeEntero, yaSeEntero } from '@/lib/equipo/inicio/no-se-entero';
 import { leerNumeros } from '@/lib/equipo/inicio/numeros';
 import { leerSemanaCoach } from '@/lib/equipo/inicio/semana';
@@ -2102,7 +2285,8 @@ import { entrada, id, runEquipoAction, runEquipoRead } from '@/lib/equipo/sesion
 
 const avisoSchema = z.object({ avisoId: id });
 const refrescar = <T,>(r: ActionResult<T>) => {
-  if (r.ok) revalidatePath('/panel');
+  // 'layout': el número de la campana sale de `countUnread` en `src/app/panel/layout.tsx`; con solo la página no baja.
+  if (r.ok) revalidatePath('/panel', 'layout');
   return r;
 };
 
@@ -2128,7 +2312,7 @@ export async function inicioSeccionAction(seccion: string) {
       case 'celebrar':
         return leerCelebrar(db, e, now);
       case 'clases':
-        return diaParaEquipo(db, e, studioDate(now), now);
+        return clasesDeHoy(db, e, now);
       case 'numeros':
         return leerNumeros(db, e, now);
       case 'ultimo':
@@ -2179,16 +2363,19 @@ Spec, 3 y 5.1. **Dibujo:** bloque 4, p1 (`inicio-cel`) y p2 (`inicio-pc`), contr
 **Files:**
 - Modify: `src/app/panel/page.tsx` (completo)
 - Create: `src/app/panel/inicio/seccion.tsx` (cliente: error de sección e «Intentar de nuevo»), `src/app/panel/inicio/saludo.tsx`, `src/app/panel/inicio/error-del-dia.tsx`, `src/app/panel/inicio/formas.tsx`
-- Create: `tests/e2e/inicio.spec.ts`, `tests/e2e/capturas-inicio.spec.ts`
-- Modify: `scripts/e2e-prepare.ts` (los datos del Inicio)
+- Modify: `tests/e2e/inicio.spec.ts` (ya existe: prueba el Inicio de producción; **se reemplaza** entero)
+- Create: `tests/e2e/capturas-inicio.spec.ts`
+- Modify: `scripts/e2e-prepare.ts` (los datos del Inicio), `tests/e2e/preparar.setup.ts` (la sesión de `coach-inicio@prueba.mx`), `tests/e2e/helpers.ts` (`COACH_INICIO`)
 
-- [ ] **Paso 1: Los datos de prueba.** En `scripts/e2e-prepare.ts`, sumar (con las funciones que ese archivo ya usa para crear alumnas, paquetes y reservas) lo que hace falta para ver cada pieza con datos: hoy, una alumna que cumple años y viene (con celular), otra que cumple y no viene (con celular), una en su primera clase, una cuya clase de hoy es su número 10; una pausa en revisión; una clase de esta noche cancelada con un aviso en «no le llegó» (entregado, correo y app `apagado`); para la coach de `coach@prueba.mx`, una clase de mañana movida (aviso en su campana sin leer) y una clase suya de hoy con la lista abierta y sin marcar; dos alumnas con paquete por vencer en 3 días y una muestra tomada sin paquete. Todo con fechas relativas a hoy (como el resto del archivo), para que pase a cualquier hora con `test:e2e:hora`.
+- [ ] **Paso 1: Los datos de prueba.** En `scripts/e2e-prepare.ts`, sumar (con las funciones que ese archivo ya usa para crear alumnas, paquetes y reservas) lo que hace falta para ver cada pieza con datos: hoy, una alumna que cumple años y viene (con celular), otra que cumple y no viene (con celular), una en su primera clase, una cuya clase de hoy es su número 10; una pausa en revisión; una clase de esta noche cancelada con un aviso en «no le llegó» (entregado, correo y app `apagado`); para la coach del Inicio, una clase de mañana movida (aviso en su campana sin leer) y una clase suya de hoy con la lista abierta y sin marcar; dos alumnas con paquete por vencer en 3 días y una muestra tomada sin paquete. Todo con fechas relativas a hoy (como el resto del archivo), para que pase a cualquier hora con `test:e2e:hora`.
 
-- [ ] **Paso 2: La prueba de navegador (falla).** Crear `tests/e2e/inicio.spec.ts`:
+**No tocar a `coach@prueba.mx`:** `tests/e2e/avisos.spec.ts:42` espera «Avisos, 2 sin leer» para esa cuenta (ligada a la ficha de Gaby, `scripts/e2e-prepare.ts:66`), y con la tarea 2 cualquier clase suya cancelada o movida le suma un aviso. Lo de la coach del Inicio va en **otra cuenta de coach**, `coach-inicio@prueba.mx` (plantilla `coach`, ligada a otra ficha de instructora), con su `storageState` en `preparar.setup.ts` y `COACH_INICIO` en `helpers.ts`. La clase cancelada de esta noche es de una coach **sin cuenta**. Así `coach@prueba.mx` sigue con sus 2 avisos. Las pruebas que gastan estado («Ya lo vi», «Ya se enteró») corren solo en el proyecto `computadora` (como `avisos.spec.ts`), porque los dos proyectos corren en paralelo sobre la misma base.
+
+- [ ] **Paso 2: La prueba de navegador (falla).** **Reemplazar** `tests/e2e/inicio.spec.ts` (hoy prueba el Inicio de producción, 101 renglones). Su caso de la coach («Mi perfil… Cómo llega tu cambio») se pasa a la prueba de `/panel/mi-perfil` si esa pantalla lo sigue enseñando, o se quita; se dice en el commit. Queda así:
 
 ```ts
 import { expect, test } from '@playwright/test';
-import { COACH, DUENA, visit } from './helpers';
+import { COACH_INICIO, DUENA, visit } from './helpers';
 
 test.describe('Gerencia', () => {
   test.use({ storageState: DUENA });
@@ -2201,7 +2388,7 @@ test.describe('Gerencia', () => {
 });
 
 test.describe('Coach', () => {
-  test.use({ storageState: COACH });
+  test.use({ storageState: COACH_INICIO });
   test('sin números ni seguimiento', async ({ page }) => {
     await visit(page, '/panel');
     await expect(page.getByRole('heading', { name: /^Para seguimiento/ })).toHaveCount(0);
@@ -2210,7 +2397,7 @@ test.describe('Coach', () => {
 });
 ```
 
-Si `helpers` no exporta `DUENA`, `COACH` y `visit`, tomarlos de donde los importa `tests/e2e/capturas-panel.spec.ts`. `$env:E2E_PORT='3110'; P test:e2e tests/e2e/inicio.spec.ts` → FALLA (el Inicio de producción no tiene ese saludo).
+Si `helpers` no exporta `DUENA` y `visit`, tomarlos de donde los importa `tests/e2e/capturas-panel.spec.ts`. `$env:E2E_PORT='3110'; P test:e2e tests/e2e/inicio.spec.ts` → FALLA (el Inicio de producción no tiene ese saludo).
 
 - [ ] **Paso 3: La página.** Leer antes en `node_modules/next/dist/docs/01-app/` lo de `Suspense` y streaming. `src/app/panel/page.tsx`:
 
@@ -2243,6 +2430,7 @@ export default async function InicioPage() {
     <div className="flex flex-col gap-[var(--ini-gap)] [--ini-gap:16px] lg:[--ini-gap:24px]">
       <Saludo saludo={saludo} />
       <div className="flex flex-col gap-[var(--ini-gap)] lg:grid lg:grid-cols-[minmax(0,1fr)_372px] lg:items-start lg:gap-6">
+        {/* Orden de lectura: el DOM sigue las dos columnas de computadora; en celular `order` cambia la vista (abajo). */}
         <div className="contents lg:flex lg:flex-col lg:gap-6">
           <Pieza orden="order-1"><SeccionTeEsperan /></Pieza>
           <Pieza orden="order-3"><SeccionCelebrar /></Pieza>
@@ -2269,7 +2457,9 @@ function Pieza({ orden, soloPc, children }: { orden: string; soloPc?: boolean; c
 }
 ```
 
-Cada `SeccionX` (en `src/app/panel/inicio/secciones.tsx`, componentes de servidor que se llenan en las tareas 11 a 14) hace `const r = await runEquipoRead((e) => leerX(db, e, new Date()))`; con error devuelve `<ErrorDeSeccion seccion="x" titulo="…" />`; vacía devuelve `null` (salvo «Te esperan», que enseña su vacío). En esta tarea, cada una devuelve `null` salvo el saludo. El orden de celular es el de la spec (5, tabla «El orden»); el de la coach en celular pone su semana después de sus clases (`order-5`). Si el ancho de «computadora» del panel no es `lg` (1024), usar el corte que use el armazón (`grep -rn "lg:\|min-width: 1024" src/components/shell/shell.tsx`).
+**Orden de lectura en celular (revisión aparte, M9):** con `display: contents` y `order`, el lector de pantalla y el tabulador siguen el DOM (columna izquierda y luego derecha), no el orden a la vista del celular. Se deja así a propósito: cada pieza es una sección independiente con su título, así que el orden no cambia el sentido (WCAG 1.3.2), y ponerla en una rejilla de dos columnas con el DOM en orden de celular amarraría la altura de las filas de las dos columnas (huecos bajo la pieza más corta). En la comprobación visual de la tarea 16 se recorre el Inicio de celular con el tabulador; si resulta confuso, se le pregunta al usuario antes de cambiarlo.
+
+Cada `SeccionX` (en `src/app/panel/inicio/secciones.tsx`, componentes de servidor que se llenan en las tareas 11 a 14) hace `const r = await runEquipoRead((e) => leerX(db, e, new Date()))`; «Para seguimiento» y «Cómo va el estudio» leen lo mismo: piden `unaVez('numeros:' + e.id, () => leerNumeros(db, e, now))` (de `@/lib/equipo/inicio/hoy`), para que `cuentasFiltros` corra una vez por petición; con error devuelve `<ErrorDeSeccion seccion="x" titulo="…" />`; vacía devuelve `null` (salvo «Te esperan», que enseña su vacío). En esta tarea, cada una devuelve `null` salvo el saludo. El orden de celular es el de la spec (5, tabla «El orden»); el de la coach en celular pone su semana después de sus clases (`order-5`). Si el ancho de «computadora» del panel no es `lg` (1024), usar el corte que use el armazón (`grep -rn "lg:\|min-width: 1024" src/components/shell/shell.tsx`).
 
 - [ ] **Paso 4: Saludo, cargando y error.**
 
@@ -2309,7 +2499,7 @@ export function ErrorDeSeccion({ seccion, titulo, mensaje }: { seccion: Seccion;
             empezar(async () => {
               const r = await inicioSeccionAction(seccion);
               if (r.ok) setDatos(r.data);
-              else setError(r.error);
+              else setError(r.message);
             })
           }
         >
@@ -2321,16 +2511,17 @@ export function ErrorDeSeccion({ seccion, titulo, mensaje }: { seccion: Seccion;
 }
 ```
 
-`vistas.ts` (cliente) junta, por sección, el componente que dibuja sus datos (`VISTAS = { 'te-esperan': TeEsperan, … }`); cada tarea siguiente suma el suyo. Ajustar `r.error` al nombre del campo de error de `ActionResult`.
+`vistas.ts` (cliente) junta, por sección, el componente que dibuja sus datos (`VISTAS = { 'te-esperan': TeEsperan, … }`); cada tarea siguiente suma el suyo. El error de `ActionResult` viene en `r.message` (`src/lib/action-result.ts:8`).
 
 Valores (de `libre-d.css`; confirmar en el CSS):
 
 | Pieza | Celular | Computadora |
 |---|---|---|
-| Foto (`.d-ban`) | `min-height:208px; padding:20px`; fondo con la foto `center 40%/cover`; letra marfil `#f9f3e8`; letras al centro (`esp: centrochico`) | `min-height:184px; padding:28px 32px`; letras a la izquierda |
+| Foto (`.d-ban`) | Variante elegida `foto:'baja', letra:'centro'` (`p4-linea-conf.js:20`): `.d-ban.f-baja{min-height:132px}` (`libre-d.css:423`) y `.d-ban.ce` (`:551-552`): letras al centro y velo `rgba(44,44,44,.46)`; foto `center 40%/cover`; letra marfil `#f9f3e8` | Sin modificador (el dibujo de computadora usa la foto `media`): `min-height:184px; padding:28px 32px` (`:78`); letras a la izquierda |
 | Saludo (`.d-ban h1`) | Young Serif 28px, `line-height:1.1` | 40px |
 | Fecha (`.d-et`) | 12px, 600, `letter-spacing:.2em`, mayúsculas, `line-height:1.5` | igual |
-| Entre secciones | más junto que en las demás pantallas (ver `.pn.cel` en `libre-d.css`) | `gap:24px`; columnas `minmax(0,1fr) 372px` (`.d-2c`) |
+| Entre secciones | `.d-cu{gap:16px}` (`libre-d.css:30`) | `gap:24px`; columnas `minmax(0,1fr) 372px` (`.d-2c`) |
+| Tarjeta de sección (`.d-tj`) | `padding:20px` (`:5`) | `padding:24px` (`:63`) |
 | Cargando (`.c-hueso`, `.c-car`) | hueso con radio 8px y su animación (apagada con movimiento reducido); «Cargando tu día…» 13px `--t2` | igual |
 
 - [ ] **Paso 5: Correr.** `$env:E2E_PORT='3110'; P test:e2e tests/e2e/inicio.spec.ts` → PASA. `tsc`, `lint`, `P test`.
@@ -2339,7 +2530,7 @@ Valores (de `libre-d.css`; confirmar en el CSS):
 
 - [ ] **Paso 7: Comprobación visual** (arriba): saludo, foto, fecha, frase y error de página contra `inicio-cel` e `inicio-pc` en «Un día normal», «Cargando» y «No se pudo cargar», como Gerencia y como Coach.
 
-- [ ] **Paso 8: Commit y revisión.** `git add src/app/panel/page.tsx src/app/panel/loading.tsx src/app/panel/inicio tests/e2e/inicio.spec.ts tests/e2e/capturas-inicio.spec.ts scripts/e2e-prepare.ts` · `git commit -m "Inicio: la página nueva (una lectura por pieza), la foto con el saludo, cargando y el error del día"`. Revisión en agente aparte (Opus, high) con las capturas.
+- [ ] **Paso 8: Commit y revisión.** `git add src/app/panel/page.tsx src/app/panel/loading.tsx src/app/panel/inicio tests/e2e/inicio.spec.ts tests/e2e/capturas-inicio.spec.ts scripts/e2e-prepare.ts tests/e2e/preparar.setup.ts tests/e2e/helpers.ts` · `git commit -m "Inicio: la página nueva (una lectura por pieza), la foto con el saludo, cargando y el error del día"`. Revisión en agente aparte (Opus, high) con las capturas.
 
 ---
 
@@ -2351,16 +2542,17 @@ Spec, 5.2 y 5.3. **Dibujo:** p1 y p2, control «Te esperan» («Con cosas pendie
 - Create: `src/app/panel/inicio/te-esperan.tsx` (cliente, por el deslizar de celular y «Ya lo vi»), `src/app/panel/inicio/hacer-algo.tsx`
 - Modify: `src/app/panel/inicio/secciones.tsx`, `vistas.ts`, `tests/e2e/inicio.spec.ts`, `tests/e2e/capturas-inicio.spec.ts`
 
-- [ ] **Paso 1: Prueba de navegador (falla).** En `tests/e2e/inicio.spec.ts`: Gerencia ve «Pausa por contestar» con «Revisar» y la tarjeta de «no se ha enterado» con «Llamarle»; la coach ve «Pasa lista de las …» con «Pasar lista» y «Tu clase de las … pasó a las …» con «Ya lo vi»; al tocar «Ya lo vi» la tarjeta se va y el número de la campana baja uno. Hacer algo: Gerencia ve «Reservar», «Nueva alumna» y «Cancelar clase» (no «Cobrar»); la coach, «Pasar lista», «Mi semana» y «Mi perfil».
+- [ ] **Paso 1: Prueba de navegador (falla).** En `tests/e2e/inicio.spec.ts`: Gerencia ve «Pausa por contestar» con «Revisar» y la tarjeta de «no se ha enterado» con «Llamarle»; la coach ve «Pasa lista de las …» con «Pasar lista» y «Tu clase de las … pasó a las …» con «Ya lo vi»; al tocar «Ya lo vi» la tarjeta se va y el número de la campana baja uno (esta prueba gasta el aviso: solo en el proyecto `computadora`, con `COACH_INICIO`). Gerencia con un cambio sin publicar ve «Hay N cambios sin publicar en tu página» al final de las tarjetas. Hacer algo: Gerencia ve «Reservar», «Nueva alumna» y «Cancelar clase» (no «Cobrar»); la coach, «Pasar lista», «Mi semana» y «Mi perfil».
 
-- [ ] **Paso 2: «Te esperan».** `SeccionTeEsperan` lee `leerTeEsperan`; la vista dibuja:
+- [ ] **Paso 2: «Te esperan».** `SeccionTeEsperan` lee `leerTeEsperan` y le pasa a la vista (cliente) si la persona tiene `web.publicar`. La vista suma al final la tarjeta «Cambios sin publicar» (`{ tipo: 'publicar', cuantos, createdAt: null }`) con `usePublish().view.count` (`src/components/publish/publish-provider.tsx`; el layout ya arma esa vista y se pone al día sola al publicar), solo si tiene `web.publicar` y `count > 0`; va al final porque no guarda fecha (decisión 7). Con ella, «Te esperan» deja de estar vacío. La vista dibuja:
   - El título «Te esperan» (en celular con «· N»).
   - Cada tarjeta: ícono en círculo (`.d-ci`), qué es (negrita), un renglón y su botón. Textos de la spec 5.2:
     - Pausa: «Mariana pide congelar su paquete» · «Del 14 al 21 de diciembre, por viaje», con el texto del motivo que ya usa la lista de pausas (`grep -rn "viaje" src/lib/alumna src/lib/booking | Select-String "reason|motivo"`).
     - Perfil: «Mary Tere propuso un cambio a su perfil» · «Foto y texto nuevos para tu página».
     - Publicar: «Hay 3 cambios sin publicar en tu página» · «Estudio, Equipo o Galería».
-    - No se ha enterado: «Natalia no se ha enterado de la cancelación» · «Clase de las 7 PM · llámale o escríbele».
-    - Pasa lista: «Pasa lista de las 9» · «Vienen 5 alumnas».
+    - No se ha enterado: «Natalia no se ha enterado de la cancelación» · «Clase de las 7:00 PM · llámale o escríbele».
+    - Pasa lista: «Pasa lista de las 9:00 AM» · «Vienen 5 alumnas».
+    - Las horas van completas con `laHora` («las 9:00 AM»), como el resto del panel, y no «las 9» como el dibujo (aprobado por el usuario el 2026-12-07).
     - Su clase: el `message` del aviso y «Hoy» o «Mañana, jueves 10».
   - Los botones y a dónde llevan:
     - «Revisar» de la pausa abre la hoja de contestar (tarea 15).
@@ -2370,12 +2562,12 @@ Spec, 5.2 y 5.3. **Dibujo:** p1 y p2, control «Te esperan» («Con cosas pendie
     - «Pasar lista» lleva a `hrefDeClase`.
     - «Ya lo vi» llama a `enteradaAction` con el primer id, sale el «Listo» de siempre y la tarjeta se va.
   - El vacío: «Nada te espera» y «Cuando alguien pida algo, aparece aquí.» (`nada()`, `.d-nada` con su arco `.d-arco`).
-  - Celular: tarjetas que se deslizan de lado, con el ícono, el texto y el botón al centro (`.d-car`, `.d-pc`). Computadora: en lista, dentro de una tarjeta (`.d-tj` con renglones `.d-pe`).
+  - Celular: tarjetas que se deslizan de lado, con el ícono, el texto y el botón al centro, en la variante elegida `esp:'centrochico'` (`p4-linea-conf.js:20`; `libre-d.js:189-190`): `.d-pc.d-pcc.d-pcm`, **sin el renglón de abajo** (`em`); con una sola tarjeta, a todo el ancho (`.d-car.uno`). Computadora: en lista, dentro de una tarjeta (`.d-tj` con renglones `.d-pe`), con su renglón.
 
 | Pieza | Valores (`libre-d.css`) |
 |---|---|
 | Tira de celular (`.d-car`) | `display:flex; gap:12px; margin:0 -24px; padding:4px 24px 10px`; `scroll-snap` |
-| Tarjeta de celular (`.d-pc`) | `flex:none; width:256px; padding:16px; border-radius:var(--radio); background:var(--tj)` y su sombra; `.d-pc b` 17px 500 |
+| Tarjeta de celular (`.d-pc.d-pcc.d-pcm`) | Base `.d-pc`: `flex:none; border-radius:var(--radio); background:var(--tj)` y su sombra. Variante elegida (`libre-d.css:554-557`): `.d-pcc{align-items:center;text-align:center}`, `.d-pcm{width:188px;padding:14px}`, `.d-pcm b{font-size:15px;flex:1}`, sin `em`; `.d-car.uno .d-pcm{width:100%}` |
 | Tarjeta de computadora (`.d-tj`) | `background:var(--tj); box-shadow:var(--tj-sombra); border-radius:var(--radio); padding:24px` (`.pn.pc`) |
 | Renglón (`.d-pe`) | `display:flex; gap:14px; min-height:64px; padding:10px 0`; `b` 16px 500; `em` 14px `--t2` |
 | Ícono (`.d-ci`) | círculo de 40px, fondo `--fondo`, borde interior 1px `--ln` |
@@ -2390,7 +2582,7 @@ Spec, 5.2 y 5.3. **Dibujo:** p1 y p2, control «Te esperan» («Con cosas pendie
 | Nueva alumna | `alumnas.alta` | El alta del plan de Alumnas |
 | Cancelar clase | `clases.cancelar` | `hrefDelDia(hoy)` |
 | Vender paquete (si no tiene `clases.cancelar`) | `paquetes.vender` | Vender, del plan de Alumnas |
-| Pasar lista | `lista.pasar` | `hrefDeClase` de su clase que sigue (de `diaParaEquipo`); sin clase hoy, no sale |
+| Pasar lista | `lista.pasar` | `hrefDeClase` de su clase que sigue (de `clasesDeHoy`); sin clase hoy, no sale |
 | Mi semana | `clases.ver_propias` | `/panel/clases` (Mis clases) |
 | Mi perfil | `perfil.proponer` | `/panel/mi-perfil` |
 
@@ -2418,9 +2610,10 @@ Spec, 5.4 y sección 6 («Una alumna, para celebrar»). **Dibujo:** p1 y p2 (con
 
 | Pieza | Valores (`p4-linea.css`) |
 |---|---|
-| Tira (`.b4-cas`) | `display:flex; gap:4px; margin:0 -24px; padding:2px 20px 4px`; en celular se desliza de lado |
+| Tira (`.b4-cas`) | Celular: `display:flex; gap:4px; margin:0 -24px; padding:2px 20px 4px`; se desliza de lado. Computadora (`.pn.pc .b4-cas`): `flex-wrap:wrap; gap:8px 10px; margin:16px 0 -4px; padding:0`; no se desliza |
 | Una alumna (`.b4-ca`) | `width:84px` en celular, `96px` en computadora; `min-height:118px`; centrado |
-| Círculo (`.b4-ca-c .c-av`) | 60px; inicial 21px 500 |
+| Círculo (`.b4-ca-c .c-av`) | 60px; inicial 21px 500. Celular: fondo `--tj` con sombra; computadora: fondo `--fondo` con borde interior (`p4-linea.css:8,13-15`) |
+| Seña (`.b4-ca-c` su marca) | círculo de 27px abajo a la derecha del círculo (`p4-linea.css:9`) |
 | Nombre (`.b4-ca b`) | 14px 500 |
 | Cuándo (`.b4-ca em`) | 12.5px, `--t2` |
 
@@ -2440,11 +2633,20 @@ Spec, 5.5 y 5.9. **Dibujo:** p1 y p2 (Gerencia y Coach).
 - Create: `src/app/panel/inicio/clases-hoy.tsx`, `src/app/panel/inicio/semana-coach.tsx`
 - Modify: `secciones.tsx`, `vistas.ts`, pruebas de navegador y capturas
 
-- [ ] **Paso 1: Prueba de navegador (falla).** En celular, Gerencia ve «Las clases que siguen» con las de hoy que no han terminado y «Ver todo el día»; en computadora, «Las clases de hoy» con todas y «Ver la semana». La coach ve «Tus clases de hoy» solo con las suyas y su semana.
+- [ ] **Paso 1: Prueba de navegador (falla).** En celular, Gerencia ve «Las clases que siguen» con las de hoy que no han terminado y «Ver todo el día»; en computadora, «Las clases de hoy» con todas y «Ver la semana». La coach (`COACH_INICIO`) ve «Tus clases de hoy» solo con las suyas y «Tu semana · N clases» con siete días y HOY marcado.
 
-- [ ] **Paso 2: Las clases.** La lectura es `diaParaEquipo` de hoy (para la coach, solo las suyas). Tarjetas como en Clases: se usa la tarjeta de clase de las piezas comunes de Hoy y Clases si existe; si no, la del dibujo (`.d-ccs`: `flex-direction:column; gap:10px`; cada `.d-cc`) con hora en Young Serif, la coach con su foto y la figura de lugares (pieza común). Tocar una lleva a `hrefDeClase`. Vacío: «Hoy no hay clases.»; en celular, con todas terminadas, «Ya terminaron las clases de hoy.». Computadora: dentro de una tarjeta (`.d-tj.d-lst`) y «Ver la semana» lleva a `/panel/clases`.
+- [ ] **Paso 2: Las clases.** La lectura es `clasesDeHoy` (tarea 3; para la coach, solo las suyas). Tarjetas como en Clases: se usa la tarjeta de clase de las piezas comunes de Hoy y Clases si existe; si no, la del dibujo (`.d-ccs`: `flex-direction:column; gap:10px`; cada `.d-cc`) con hora en Young Serif, la coach con su foto y la figura de lugares (pieza común). Tocar una lleva a `hrefDeClase`. Vacío: «Hoy no hay clases.»; en celular, con todas terminadas, «Ya terminaron las clases de hoy.». Computadora: dentro de una tarjeta (`.d-tj.d-lst`) y «Ver la semana» lleva a `/panel/clases`.
 
-- [ ] **Paso 3: La semana de la coach.** `leerSemanaCoach`: una tira con los siete días (`.d-tira`, `.d-dias`) y sus clases; vacío «No tienes clases esta semana.». Copiar los valores de `.d-tira`, `.d-dias`, `.d-sig`, `.d-sgc` y `.d-sig-t` de `libre-d.css` (`.d-sig`: `display:flex; gap:14px; padding:18px; border-radius:var(--radio); background:var(--arena)`; en computadora `padding:20px 24px; background:var(--tj)`).
+- [ ] **Paso 3: La semana de la coach.** Como el dibujo (`libre-d.js`, `semanaCoach`): título «Tu semana · N clases» (N, la suma de la semana), siete píldoras de lunes a domingo, cada una con el día abreviado arriba («LUN», o «HOY» en la de hoy) y el número de clases del día abajo («–» sin clases), y la frase `fraseSemana` abajo («Das clase el lunes en la mañana y …»). La rejilla lleva `role="img"` y `aria-label="Tus clases de la semana"` como el dibujo, y la frase dice lo mismo en texto. Sin clases en la semana, el vacío «No tienes clases esta semana.» (propuesta). En celular el título va arriba como sección (`sec`) y la rejilla en una tarjeta (`.d-tj`); en computadora el título va dentro de la tarjeta (`h2.d-h2`). **No** son `.d-tira` ni `.d-sig` (esas son «Las clases de hoy» y la clase que sigue). Valores (`libre-d.css:471-479`):
+
+| Pieza | Valores |
+|---|---|
+| Rejilla (`.d-sem`) | `display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px`; en computadora `margin-top:16px` |
+| Píldora (`.d-sem span`) | `flex-direction:column; align-items:center; justify-content:center; gap:4px; height:68px; border-radius:999px; background:var(--fondo); box-shadow:inset 0 0 0 1px var(--ln)` |
+| Día (`.d-sem em`) | 12px, 600, `--t2`, sin cursiva |
+| Número (`.d-sem b`) | Young Serif 20px, 400, `line-height:1`; sin clases (`.no b`) en `--t2` |
+| Hoy (`.d-sem span.on`) | fondo `--ca`, letra `#f9f3e8`, sin borde |
+| Frase (`.d-sem-p`) | 15px, `--t2`, `line-height:1.45`, `margin-top:12px` |
 
 - [ ] **Paso 4: Correr, capturas y comprobación visual.** Gerencia y Coach, con clases, sin clases y con todas terminadas (con `test:e2e:hora` a las 21:00 si hace falta).
 
@@ -2466,7 +2668,7 @@ Spec, 5.6, 5.7 y 5.8. **Dibujo:** p1 y p2 (control «A quién dar seguimiento»)
 
 - [ ] **Paso 3: Los números** (título «Cómo va el estudio»): «22 de 30 · lugares tomados hoy» (a `hrefDelDia(hoy)`), «9 · paquetes por vencer» (a `hrefDeFiltro('vencen_pronto')`) y «14 · alumnas nuevas» (a `hrefDeFiltro('nuevas')`); cada uno solo con su permiso; un número en 0 sí sale. Sin líneas; al presionar, su cuadro se pone gris (`:active` con el fondo del dibujo). Valores: `.d-nums` (`grid 1fr 1fr; gap:18px 16px`; `b` 28px 400; `em` 14px). Son tres en vez de los cuatro dibujados: el mismo cuadro, sin el de dinero.
 
-- [ ] **Paso 4: Lo último** (solo computadora; ya va con `hidden lg:block`): cuatro renglones con `<b>{quien}</b> {texto}` y `cuando` a la derecha. Valores: `.d-ul p` (`padding:11px 0`; 15px; `line-height:1.35`) y el resto de `.d-ul` en `libre-d.css`. Sin nada, no sale.
+- [ ] **Paso 4: Lo último** (solo computadora; ya va con `hidden lg:block`): cuatro renglones con `<b>{quien}</b> {texto}` (sin `<b>` cuando `quien` viene vacío: la frase ya trae su sujeto, como «La página quedó publicada») y `cuando` a la derecha. Valores: `.d-ul p` (`padding:11px 0`; 15px; `line-height:1.35`) y el resto de `.d-ul` en `libre-d.css`. Sin nada, no sale.
 
 - [ ] **Paso 5: Correr, capturas y comprobación visual.** Gerencia y Recepción, con y sin alumnas para seguimiento.
 
@@ -2482,9 +2684,9 @@ Spec, sección 6. **Dibujo:** «no se ha enterado» sin página propia (se arma 
 - Create: `src/app/panel/inicio/hoja-no-se-entero.tsx`, `src/app/panel/inicio/hoja-pausa.tsx`
 - Modify: `te-esperan.tsx`, pruebas de navegador y capturas
 
-- [ ] **Paso 1: Prueba de navegador (falla).** Recepción toca «Llamarle»: sale la hoja «Natalia no se ha enterado» con el boleto («Se canceló · Hoy · 7:00 PM · con …»), su teléfono con llamar y WhatsApp, «No le llegó el aviso por correo ni a su app.», «Ya se enteró» y «Cerrar». Con «Ya se enteró» sale «Listo» (sin «Deshacer») y la tarjeta se va; al volver a cargar, sigue sin salir. Recepción toca «Revisar» de la pausa: se ve de qué día a qué día, lo que escribió y qué cambia; «Aceptar la pausa» la acepta, sale «Listo» con el texto del dibujo y la tarjeta se va. En «Ver como», «Ya se enteró» no quita nada.
+- [ ] **Paso 1: Prueba de navegador (falla).** Recepción toca «Llamarle»: sale la hoja «Natalia no se ha enterado» con el boleto («Se canceló · Hoy · 7:00 PM · con …»), su teléfono con llamar y WhatsApp, «No le llegó el aviso por correo ni a su app.», «Ya se enteró» y «Cerrar». Con «Ya se enteró» sale «Listo» (sin «Deshacer») y la tarjeta se va; al volver a cargar, sigue sin salir (gasta el aviso: solo en el proyecto `computadora`). Recepción toca «Revisar» de la pausa: se ve de qué día a qué día, lo que escribió y qué cambia; «Aceptar la pausa» la acepta, sale «Listo» con el texto del dibujo y la tarjeta se va. En «Ver como», «Ya se enteró» no quita nada.
 
-- [ ] **Paso 2: «no se ha enterado».** Al abrir, pide `noSeEnteroAction({ avisoId })` (si da error, cierra la hoja y sale el texto). `HojaD33` con el ícono de teléfono y el título; el boleto en blanco con lo que pasó («Se canceló» con la hora tachada como en el boleto de p9 y p10, o «Pasó de las 7 a las 8» si se movió, con `movidaDe`); el bloque del teléfono igual al de la hoja de cumpleaños (tarea 12: hacerlo una sola pieza y usarla en las dos); el renglón; «Ya se enteró» (principal, `yaSeEnteroAction`) y «Cerrar». Si la acción devuelve `hecho: false`, la tarjeta se va igual y no se dice nada más.
+- [ ] **Paso 2: «no se ha enterado».** Al abrir, pide `noSeEnteroAction({ avisoId })`. Si da error (el aviso ya no aplica), cierra la hoja, sale «Ya no hace falta avisarle.» en el aviso de abajo de siempre y la tarjeta se va igual (spec, sección 6). `HojaD33` con el ícono de teléfono y el título; el boleto en blanco con lo que pasó («Se canceló» con la hora tachada como en el boleto de p9 y p10, o «Pasó de las 7:00 PM a las 8:00 PM» si se movió, con `movidaDe` y `laHora`); el bloque del teléfono igual al de la hoja de cumpleaños (tarea 12: hacerlo una sola pieza y usarla en las dos); el renglón; «Ya se enteró» (principal, `yaSeEnteroAction`) y «Cerrar». Si la acción devuelve `hecho: false`, la tarjeta se va igual y no se dice nada más.
 
 - [ ] **Paso 3: Contestar una pausa.** Si el plan de Hoy y Clases ya construyó la hoja de contestar una pausa (bloque 1, p15 y p16), se usa esa. Si no, se construye aquí con `contestarPausaAction` y los datos de `pausasAction` (ya existen), con su forma: de qué día a qué día, lo que escribió, en números qué cambia (`FreezeForTeam`: `dias`, `diasQuedan`, las reservas que regresan), «Aceptar la pausa» y «No se puede» con la nota para la alumna (máx. `NOTA_PAUSA_MAX`). Lo que va dentro, en blanco (D-44, p21 y p22).
 
@@ -2499,14 +2701,16 @@ Spec, sección 6. **Dibujo:** «no se ha enterado» sin página propia (se arma 
 Spec, 5.10.
 
 **Files:**
-- Delete: lo de `src/app/panel/inicio/` que ya no use nadie (`portada.tsx`, `por-revisar.tsx`, `secciones.tsx` de producción, `atajos.tsx`, `actividad.tsx`, `actividad-texto.ts`, `mi-perfil.tsx`, `cambios-area.tsx`, `estilos.ts`), cada uno solo si `grep -rn "<nombre>" src` no da más usos
+- Delete: lo de `src/app/panel/inicio/` que ya no use nadie (`portada.tsx`, `por-revisar.tsx`, `secciones.tsx` de producción, `atajos.tsx`, `actividad.tsx`, `mi-perfil.tsx`, `cambios-area.tsx`, `estilos.ts`, y `actividad-texto.ts`, que desde la tarea 7 solo reexporta lo que ya vive en `src/lib/activity.ts`), cada uno solo si `grep -rn "<nombre>" src tests` no da más usos (las pruebas también cuentan)
 - Modify: `tests/e2e/capturas-panel.spec.ts` (el Inicio de la red), las pruebas que miraban el Inicio de antes
 
-- [ ] **Paso 1: Que nada se quede sin lugar.** Comprobar en la app que Estudio, Equipo y Galería se abren desde Ajustes › «Tu página» (3d), que la revisión de perfiles se abre desde «Te esperan» y que la coach llega a Mi perfil desde la barra y desde «Hacer algo». Si algo no tiene otra entrada, no se borra y se avisa.
+- [ ] **Paso 1: Que nada se quede sin lugar.** Comprobar en la app que Estudio, Equipo y Galería se abren desde Ajustes › «Tu página» (3d), que la revisión de perfiles se abre desde «Te esperan», que la coach llega a Mi perfil desde la barra y desde «Hacer algo», y que «Ver mi página» (el botón de la portada de producción, `portada.tsx`) tiene otro lugar (la hoja de publicar o Ajustes › «Tu página»; la spec 5.10 no lo dice). Si algo no tiene otra entrada, no se borra y se avisa.
 
-- [ ] **Paso 2: Borrar.** Por cada archivo de la lista, `grep -rn` su nombre; si no hay otro uso, borrarlo. `secciones.tsx` de producción choca de nombre con el nuevo `secciones.tsx` de la tarea 10: si la tarea 10 ya lo reemplazó, aquí no hay nada que hacer; si se llamó distinto, se renombra. «La nota con candado de quien edita y no publica» deja de salir en el Inicio y se queda en sus pantallas.
+- [ ] **Paso 2: Borrar.** Por cada archivo de la lista, `grep -rn <nombre> src tests`; si no hay otro uso, borrarlo. `secciones.tsx` de producción choca de nombre con el nuevo `secciones.tsx` de la tarea 10: si la tarea 10 ya lo reemplazó, aquí no hay nada que hacer; si se llamó distinto, se renombra. «La nota con candado de quien edita y no publica» deja de salir en el Inicio y se queda en sus pantallas.
 
 - [ ] **Paso 3: Las pruebas de antes.** `P test:e2e` completo; las pruebas que buscaban «Por revisar», los atajos o «Actividad» en el Inicio se pasan al Inicio nuevo («Te esperan», «Hacer algo», «Lo último») o se quitan si ya lo cubre `inicio.spec.ts`; decirlo en el commit.
+
+- [ ] **Paso 3b: El orden de lectura en celular.** Recorrer el Inicio de celular (390) con el tabulador y con el lector de pantalla del navegador, como Gerencia y como Coach (ver «Orden de lectura en celular» en la tarea 10). Si el orden resulta confuso, preguntarle al usuario antes de cambiarlo.
 
 - [ ] **Paso 4: La red.** En la red de la base compartida (`pnpm red panel`), las capturas del Inicio cambian a propósito. Correr `P red panel`; deben cambiar solo las del Inicio. **Pedir al usuario el OK** para poner las nuevas como base (`P red panel --base`, solo las del Inicio si la herramienta lo permite; si no, todas, comprobando antes que las demás no cambiaron).
 
@@ -2539,8 +2743,8 @@ Spec, 5.10.
 | 5.5 Las clases | 13 |
 | 5.6 Para seguimiento | 6, 14 |
 | 5.7 Los números (sin dinero; un número sin permiso no sale; en 0 sí sale) | 6, 14 |
-| 5.8 Lo último (bitácora con permiso por entidad, sin Soporte ni «Ver como», lo de la alumna sin renglón y sin clase cancelada, listas pasadas, solo computadora) | 7, 14 |
-| 5.9 La semana de la coach | 8 (con el cambio dicho arriba), 13 |
+| 5.8 Lo último (bitácora con permiso por entidad y su frase, sin Soporte ni «Ver como», lo de la alumna por quién movió la reserva y sin clase cancelada, listas pasadas sin Soporte, solo computadora) | 7, 14 |
+| 5.9 La semana de la coach (lunes a domingo, con HOY y la frase) | 8, 13 |
 | 5.10 Lo que se va de producción | 16 |
 | 6, las hojas (celebrar, no se ha enterado, contestar una pausa, perfiles y publicar, «Ya lo vi») | 9, 11, 12, 15 |
 | 7, avisarle a la coach (cancelar, cerrar un día, mover, cambiar la coach; no a quien lo hizo; sin cuenta, a nadie; en la transacción; `abierta` y `reabierta` para la 2b) | 2 |
@@ -2548,12 +2752,16 @@ Spec, 5.10.
 | 9, ningún permiso nuevo | Todas: solo se leen permisos que ya existen (los de la 1c incluidos) |
 | 12, las dudas para las dueñas | Ya están en la sección 11 de la spec 2A; el código hace lo de «mientras» |
 
-**Lo que este plan decide y la spec no dice** (para la revisión y el OK del usuario):
+**Lo que este plan decide y la spec no dice**, con lo que dijo la revisión aparte (`luma\research\revisiones\plan-panel-inicio-2026-12-07.md`) y lo que decidió el usuario el 2026-12-07:
 
-1. La semana de la coach con `diaParaEquipo` día por día, sin esperar a la 2b.
-2. Las direcciones de Clases (`?dia=` y `&clase=`) en una sola función, a confirmar con el plan de Hoy y Clases.
-3. «Te esperan» encuentra los avisos de «no se ha enterado» por la clave del aviso (`dedupeKey`, su segundo pedazo es la reserva o la fila) y luego pregunta a `entregaDeAvisos` por clase; `Entrega` suma `avisoId`, `avisoAt` y `leido`.
-4. «Ya se enteró» usa un candado por aviso (`pg_advisory_xact_lock`) para que dos a la vez dejen un solo renglón.
-5. En «Lo último», la entidad `reserva` (lo que el equipo reserva por una alumna) pide `clases.ver_todas`; `student_notification` («Ya se enteró») también.
-6. La frase lleva la hora completa («a las 9:00 AM») con `laHora`, como el resto del panel, en lugar del «a las 9» del dibujo.
-7. «Cambios sin publicar» va al final de las que no tienen clase (no guarda fecha).
+1. **La semana de la coach:** sin esperar a la 2b, pero con **una sola consulta propia** (no `diaParaEquipo` siete veces) y de **lunes a domingo** con HOY, como el dibujo y la 2b. *Decidido por el usuario; la spec 5.9 ya lo dice.*
+2. **Las direcciones de Clases** (`?dia=` y `&clase=`) en una sola función, **fijas como contrato** en la spec parte 1 (sección de Clases), porque se guardan en los avisos de la campana. *Decidido por el usuario.*
+3. «Te esperan» encuentra los avisos de «no se ha enterado» por la clave del aviso (`dedupeKey`, su segundo pedazo es la reserva o la fila) y luego pregunta a `entregaDeAvisos` por clase; `Entrega` suma `avisoId`, `avisoAt` y `leido`. Primero elige el último aviso y luego mira su estado; las lecturas llevan tope. *Aceptada por la revisión.*
+4. «Ya se enteró» usa un candado por aviso (`pg_advisory_xact_lock`; `audit_log` no tiene índice único y ponerle uno pediría migración), con el id validado antes de tomarlo. *Aceptada por la revisión.*
+5. En «Lo último», la entidad `reserva` y `student_notification` piden `clases.ver_todas`. *Aceptada por la revisión.*
+6. La frase lleva la hora completa («a las 9:00 AM») con `laHora`, como el resto del panel, en lugar del «a las 9» del dibujo. *Decidido por el usuario.*
+7. «Cambios sin publicar» va al final de las tarjetas (no guarda fecha); la arma la vista con `usePublish()`. *Aceptada por la revisión.*
+8. **«Lo último»:** lo de la alumna se sabe por quién hizo el movimiento de la reserva (`credit_movement.actor_kind`), no por la falta de renglón en la bitácora. *Decidido por el usuario; la spec 5.8 ya lo dice.*
+9. **El orden de lectura en celular** sigue el DOM de las dos columnas; se revisa con el tabulador en la tarea 16 (revisión, M9). *Queda así salvo que la revisión visual diga otra cosa.*
+
+**La revisión aparte (2026-12-07, Opus high):** 2 bloqueantes, 14 importantes y 16 menores, todos corregidos en este plan salvo M9 (punto 9 de arriba, con su motivo). Lo que cambió: «Lo último» con dos consultas (las cancelaciones ya salen), con quién movió la reserva y con las frases de `activityText` (que se muda a `src/lib/activity.ts`); la semana de la coach; los datos del navegador en otra cuenta de coach; las pruebas que esperaban mal (`nuevas`, el aviso de la alumna, la transacción del aviso a la coach); la campana que baja (`revalidatePath('/panel', 'layout')`); «Cambios sin publicar» en el cliente; el corte de hoy con la hora de Cancún; el día de hoy una sola vez por petición y sin marcas; `booking-rules.test.ts` y `equipo-ficha.test.ts`; los valores de CSS de la variante elegida; «no se ha enterado» con su último aviso; y los menores (Soporte fuera de «pasó lista», nombres que no compilaban, nombre corto de la coach, `greetingFor`, errores que no se tragan, topes, `createdAt` de los perfiles, la computadora de «Celebrar», cuentas desactivadas sin avisos, «Ver mi página», capturas a 390, el texto de la hoja que ya no aplica).
