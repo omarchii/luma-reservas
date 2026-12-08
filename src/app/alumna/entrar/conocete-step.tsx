@@ -54,7 +54,8 @@ export function ConoceteStep({ step, next, consentText, onDone }: StepScreenProp
       <ASheetHeader step={<AStepHeader n={step.n} of={step.of} name={step.name} />} title="Cuéntale a tu coach cómo llegas." />
       <ConoceteForm formId="conocete" consentText={consentText} error={busy === null ? error : null} onSubmit={save} />
       <ASheetFooter>
-        <div className="flex flex-col gap-2">
+        {/* A todo el ancho de la hoja, como el dibujo: el pie centra lo que lleva y sin esto el botón mide lo que su palabra. */}
+        <div className="flex w-full flex-col gap-2">
           <AButton type="submit" form="conocete" block loading={busy === 'guardar'} disabled={busy === 'saltar'} failed={offline === 'guardar'} aria-describedby={offline === 'guardar' ? 'conocete-falla' : undefined}>
             {next.startsWith('/clase/') ? 'Guardar y elegir mi lugar' : 'Guardar'}
           </AButton>
