@@ -197,13 +197,17 @@ describe('acciones de la semana y de Ajustes', () => {
     // Cerrar la mañana y la tarde por separado (la pantalla manda sus clases y la parte) y volver a abrir cada una.
     const manana = await makeClass(db, studio, DIA, '09:00');
     expect(await cerrarDiaAction({ date: DIA, classIds: [manana], parte: 'manana' })).toMatchObject({ ok: true });
+    // La parte llega al servicio: queda en `cancel_origen` (sin ella, sería 'dia').
+    expect(await claseRow(manana)).toMatchObject({ status: 'cancelada', cancelOrigen: 'manana' });
     expect(await cerrarDiaAction({ date: DIA, classIds: [cls], parte: 'tarde' })).toMatchObject({ ok: true });
+    expect(await claseRow(cls)).toMatchObject({ status: 'cancelada', cancelOrigen: 'tarde' });
     expect(await reabrirAction({ date: DIA, parte: 'tarde' })).toEqual({ ok: true, data: { reabiertas: 1, ocupadas: 0 } });
     expect((await claseRow(cls)).status).toBe('programada');
     expect((await claseRow(manana)).status).toBe('cancelada');
     expect(await reabrirAction({ date: DIA, parte: 'manana' })).toEqual({ ok: true, data: { reabiertas: 1, ocupadas: 0 } });
     expect((await claseRow(manana)).status).toBe('programada');
-    expect(state.revalidados.length).toBeGreaterThanOrEqual(5);
+    // Abrir el día, cerrar dos veces y volver a abrir dos: cinco guardados, cada uno refresca el panel (la semana no).
+    expect(state.revalidados).toEqual(Array.from({ length: 5 }, () => ['/panel', 'layout']));
   });
 
   it('cancelar tarde y regresar llega con su motivo; la alumna desde la clase se lee', async () => {
