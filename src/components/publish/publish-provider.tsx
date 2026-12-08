@@ -43,7 +43,6 @@ export function usePublish() {
   return ctx;
 }
 
-
 /**
  * Único dueño del estado de la publicación en el navegador (como useUnreadCount con los avisos).
  * Consulta /api/publicacion al cambiar de página, al volver a la pestaña y, mientras se publica, cada 5 s.
