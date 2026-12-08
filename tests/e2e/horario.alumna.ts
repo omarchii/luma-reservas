@@ -92,7 +92,13 @@ test.describe('El horario con cuenta', () => {
     // Su propia clase («Tu lugar») sale aunque sea de otra coach (lectura 30): solo esas pueden ser ajenas.
     const suyas = page.getByRole('main').getByText(/^Tu lugar/).filter({ visible: true });
     expect(await ajenas.count()).toBeLessThanOrEqual(await suyas.count());
-    if ((await tarjetas.count()) === 0) await expect(page.getByText(`${nombre} no da clase este día.`)).toBeVisible();
+    // Sin tarjetas: o no da clase ese día, o ya pasaron todas las suyas y su turno es un renglón (tarea 23; pasa en la noche,
+    // cuando la última clase de hoy ya empezó y la coach del menú es la de hoy).
+    if ((await tarjetas.count()) === 0) {
+      const noDa = page.getByText(`${nombre} no da clase este día.`);
+      const yaPasaron = page.getByRole('main').getByText(/^Las clases de la (mañana|tarde) ya pasaron\.$/).filter({ visible: true });
+      await expect(noDa.or(yaPasaron).first()).toBeVisible();
+    }
     await page.getByRole('button', { name: 'Ver todas' }).filter({ visible: true }).first().click();
     await expect(page).not.toHaveURL(/coach=/);
     await expect(page.getByRole('button', { name: 'Elegir coach' })).toBeVisible();
