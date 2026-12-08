@@ -1,10 +1,16 @@
-import { and, asc, eq, isNull } from 'drizzle-orm';
-import type { DbOrTx } from '@/db';
+import { and, asc, eq, gte, isNull, sql } from 'drizzle-orm';
+import type { Db, DbOrTx } from '@/db';
 import { scheduleSlot, scheduleVersion, teamMember } from '@/db/schema';
-import { marcaDe } from '@/lib/ajustes/marca';
+import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
 import { loadEstudio } from '@/lib/alumna/estudio';
 import { coachViews, type CoachView } from '@/lib/alumna/horario';
+import { logAudit } from '@/lib/audit';
+import { candadoDeDias } from '@/lib/booking/abrir-dias';
+import { coachShortName } from '@/lib/booking/coach-name';
+import { inBookingTx, pgConstraint } from '@/lib/booking/core';
 import {
+  aplicarTurno,
+  bloquearFechas,
   fechasPorAplicar,
   fechasSinVer,
   loQueVen,
@@ -16,12 +22,13 @@ import {
   type LoQueVen,
   type ResumenCambio,
 } from '@/lib/booking/horario-cambio';
-import { HORA } from '@/lib/booking/class-move';
-import { addDays, dayLabelShort, isRealDate, laHora, studioTime, weekdayOf } from '@/lib/booking/time';
+import { HORA, UNA_POR_HORA, YA_HAY_OTRA } from '@/lib/booking/class-move';
+import { addDays, dayLabelShort, isRealDate, laHora, studioDate, studioTime, timeLabel, weekdayOf } from '@/lib/booking/time';
 import { TURNOS, turnoDe, type Turno } from '@/lib/booking/turno';
-import { UserFacingError } from '@/lib/errors';
+import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { minutesOf } from '@/lib/settings/hours';
+import { joinEs } from '@/lib/text';
 import { isUuid } from '@/lib/validation';
 import { puede, type Equipo } from './acceso';
 
@@ -202,7 +209,7 @@ async function revisarOtroTurno(db: DbOrTx, weekday: number, turno: Turno, desde
       const o = v.horas.find((x) => minutesOf(x.time) < fin && ini < minutesOf(x.time) + x.durationMinutes);
       if (!o) continue;
       const cuando = v.desde > desde ? ` desde el ${dayLabelShort(v.desde).toLowerCase()}` : '';
-      throw new UserFacingError(`La clase de ${laHora(h)} se encimaría con la de ${laHora(o.time)} de la ${otro === 'manana' ? 'mañana' : 'tarde'}${cuando}.`, 'horas');
+      throw new UserFacingError(`La clase de ${laHora(h)} se encimaría con la de ${laHora(o.time)} del turno de la ${otro === 'manana' ? 'mañana' : 'tarde'}${cuando}.`, 'horas');
     }
   }
 }
@@ -227,7 +234,8 @@ export type VistaPrevia = ResumenCambio & {
 
 /**
  * Lo que haría guardar este cambio a las clases ya creadas que las alumnas aún no ven, sin escribir nada. Da los mismos
- * errores de la entrada que guardar (también «Las alumnas ya ven ese día…»); un encime no es error aquí: sale en `choque`.
+ * errores de la entrada que guardar (también «Las alumnas ya ven ese día…» y el encime con las horas del otro turno, que
+ * es error del campo `horas`, `revisarOtroTurno`); un encime con las clases ya creadas no es error aquí: sale en `choque`.
  */
 export async function vistaPreviaHorario(db: DbOrTx, e: Equipo, input: EntradaHorario, now: Date): Promise<VistaPrevia> {
   puede(e, 'horario.editar');
@@ -249,4 +257,73 @@ export async function vistaPreviaHorario(db: DbOrTx, e: Equipo, input: EntradaHo
   }
   seQuedan.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.time.localeCompare(b.time));
   return { ...total, desde: v.desde, seQuedan, choque, soloSeGuarda: fechas.length === 0 };
+}
+
+const enElTurno = (turno: Turno) => (turno === 'manana' ? 'en la mañana' : 'en la tarde');
+
+/**
+ * Guarda un turno desde una fecha que las alumnas aún no ven y lo aplica a las clases ya creadas que aún no ven
+ * (decisiones 3 y 4, con la regla del usuario del 2026-12-08). Con la marca de lo que se vio (si cambió:
+ * `CambioMientrasError` con el turno de ahora). Borra las versiones de ese turno con `desde ≥ desde`, crea la nueva
+ * (siempre, aunque sea igual a la anterior: sus renglones son nuevos y ninguna clase los tiene) y la aplica
+ * (`aplicarTurno`). Candados: `luma:horario` (antes de `revisarEntrada`: lo que revisa del otro turno no cambia mientras),
+ * `candadoDeDias` (con él se lee lo que ven las alumnas y se revisa la fecha: «Abrir ya» no se cuela), los días,
+ * las clases y las alumnas, todos antes de borrar versiones (borrar vacía el renglón de sus clases). La bitácora va en la
+ * misma transacción: si falla, no se guarda nada.
+ */
+export async function guardarHorario(
+  db: Db,
+  e: Equipo,
+  input: EntradaHorario & { marca: string },
+  now: Date,
+): Promise<{ turno: TurnoHorario; cambios: ResumenCambio; soloSeGuarda: boolean }> {
+  const actor = puede(e, 'horario.editar');
+  const today = studioDate(now);
+  try {
+    return await inBookingTx(db, async (tx) => {
+      // Un cambio de horario a la vez; el reloj también lo pide antes de crear fechas nuevas.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:horario'))`);
+      // Luego el de los días abiertos (regla de candados): con él, lo que ven las alumnas no cambia hasta guardar.
+      await candadoDeDias(tx);
+      const ven = await loQueVen(tx, now);
+      const v = await revisarEntrada(tx, input, now, ven);
+      const donde = { weekday: v.weekday, turno: v.turno };
+      const antes = await versionesDe(tx, donde);
+      const actual = turnoHorario(v.weekday, v.turno, antes, today);
+      if (input.marca !== actual.marca) throw new CambioMientrasError(actual);
+      const horas: HoraDelTurno[] = v.coach ? v.horas.map((time) => ({ time, coachId: v.coach.id, durationMinutes: v.durationMinutes })) : [];
+      const enD = antes.filter((x) => x.desde <= v.desde).at(-1);
+      if (!antes.some((x) => x.desde > v.desde) && marcaDe(enD?.horas ?? []) === marcaDe(horas)) throw new UserFacingError('Así ya está el horario desde esa fecha.');
+      const fechas = await fechasPorAplicar(tx, v.desde, ven);
+      await bloquearFechas(tx, fechas);
+      await tx
+        .delete(scheduleVersion)
+        .where(and(eq(scheduleVersion.weekday, v.weekday), eq(scheduleVersion.turno, v.turno), gte(scheduleVersion.desde, v.desde)));
+      const [nueva] = await tx
+        .insert(scheduleVersion)
+        .values({ weekday: v.weekday, turno: v.turno, desde: v.desde, createdBy: e.id, createdAt: now })
+        .returning({ id: scheduleVersion.id });
+      if (horas.length > 0) {
+        await tx
+          .insert(scheduleSlot)
+          .values(horas.map((h) => ({ versionId: nueva.id, weekday: v.weekday, startTime: h.time, coachId: h.coachId, durationMinutes: h.durationMinutes })));
+      }
+      const cambios = await aplicarTurno(tx, actor, { weekday: v.weekday, turno: v.turno, desde: v.desde }, now, ven);
+      const desde = `desde el ${dayLabelShort(v.desde).toLowerCase()}`;
+      await logAudit(tx, {
+        actorId: e.id,
+        action: 'horario.guardar',
+        entity: 'horario',
+        entityId: `${v.weekday}-${v.turno}`,
+        summary: v.coach
+          ? `Cambió el ${DIAS[v.weekday]} ${enElTurno(v.turno)} ${desde}: ${coachShortName(v.coach.name)}, ${joinEs(v.horas.map(timeLabel))}`
+          : `Quitó las clases del ${DIAS[v.weekday]} ${enElTurno(v.turno)} ${desde}`,
+      });
+      return { turno: turnoHorario(v.weekday, v.turno, await versionesDe(tx, donde), today), cambios, soloSeGuarda: fechas.length === 0 };
+    });
+  } catch (err) {
+    // Otra clase puesta en pie a esa hora a la vez (el índice de una clase en pie por hora), como en «Mover una clase».
+    if (isUniqueViolation(err) && pgConstraint(err) === UNA_POR_HORA) throw new UserFacingError(YA_HAY_OTRA);
+    throw err;
+  }
 }

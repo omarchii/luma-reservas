@@ -281,7 +281,7 @@ describe('vista previa del horario', () => {
     it('con la versión que vale en esa fecha, también cuando solo se guarda', async () => {
       await version(db, { weekday: 0, turno: 'manana', desde: '2026-12-21', horas: ['08:00', '13:30'], coachId: s.ross });
       await expect(vistaPreviaHorario(db, gerencia, tarde('2026-12-28', ['14:00', '19:00']), LUNES)).rejects.toMatchObject({
-        message: 'La clase de las 2:00 PM se encimaría con la de la 1:30 PM de la mañana.',
+        message: 'La clase de las 2:00 PM se encimaría con la de la 1:30 PM del turno de la mañana.',
         field: 'horas',
       });
     });
@@ -289,7 +289,7 @@ describe('vista previa del horario', () => {
     it('con un cambio del otro turno guardado para después, dice desde cuándo', async () => {
       await version(db, { weekday: 0, turno: 'manana', desde: '2027-01-04', horas: ['08:00', '13:30'], coachId: s.ross });
       await expect(vistaPreviaHorario(db, gerencia, tarde('2026-12-28', ['14:00', '19:00']), LUNES)).rejects.toMatchObject({
-        message: 'La clase de las 2:00 PM se encimaría con la de la 1:30 PM de la mañana desde el lun 4 ene.',
+        message: 'La clase de las 2:00 PM se encimaría con la de la 1:30 PM del turno de la mañana desde el lun 4 ene.',
         field: 'horas',
       });
     });
@@ -304,7 +304,7 @@ describe('vista previa del horario', () => {
       });
       await expect(
         vistaPreviaHorario(db, gerencia, { weekday: 0, turno: 'manana', desde: '2026-12-28', coachId: s.ross, horas: ['13:30'], durationMinutes: 60 }, LUNES),
-      ).rejects.toMatchObject({ message: 'La clase de la 1:30 PM se encimaría con la de las 2:20 PM de la tarde.', field: 'horas' });
+      ).rejects.toMatchObject({ message: 'La clase de la 1:30 PM se encimaría con la de las 2:20 PM del turno de la tarde.', field: 'horas' });
     });
 
     it('en una fecha ya creada, una clase de la mañana con alumnas que no es del horario: el choque la nombra', async () => {
