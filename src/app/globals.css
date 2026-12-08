@@ -9,6 +9,8 @@
   --frame: #efe7d6; --bg: #f9f3e8; --surface: #fffdf8; --sunk: #f3ecdd; --tint: #f0ead8;
   --line: rgba(44, 44, 44, 0.13); --field: #7a705f;
   --line-ring: 0 0 0 1px var(--line);
+  /* El velo detrás de las hojas y ventanas del panel; el de la alumna es --veil. */
+  --scrim: rgba(24, 18, 12, 0.44);
   --ink: #2c2c2c; --muted-ink: #5b524a;
   --primary-ink: #2c2c2c; --on-primary: #f9f3e8; --primary-hover: #9c5449;
   --accent-ink: #7f4238; --accent-soft: #f4e3da; --em: #9c5449; --em-photo: #b2665a;
@@ -59,6 +61,7 @@
   --color-err: var(--err); --color-err-soft: var(--err-soft); --color-err-ink: var(--err-ink);
   --color-dock: var(--dock); --color-on-dock: var(--on-dock); --color-rose: var(--rose); --color-sage: var(--sage);
   --color-paper: var(--paper); --color-sand: var(--sand); --color-ink-soft: var(--ink-soft); --color-edge: var(--edge);
+  --color-scrim: var(--scrim);
   --color-hair: var(--hair); --color-veil: var(--veil); --color-copo: var(--copo); --color-irreversible: var(--irreversible);
   --font-heading: var(--font-young-serif);
   --font-sans: var(--font-outfit);

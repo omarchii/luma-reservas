@@ -106,3 +106,17 @@ describe('el borde-anillo del panel', () => {
     expect(sueltos.map((f) => f.replaceAll('\\', '/'))).toEqual(['app/panel/inicio/estilos.ts']);
   });
 });
+
+describe('el velo del panel', () => {
+  it('el velo del panel es un token', () => {
+    expect(token('scrim')).toBe('rgba(24, 18, 12, 0.44)');
+    expect(css).toMatch(/--color-scrim:\s*var\(--scrim\)/);
+  });
+  it('nadie escribe el velo a mano', () => {
+    const raiz = join(__dirname, '..', 'src');
+    const sueltos = (readdirSync(raiz, { recursive: true }) as string[])
+      .filter((f) => /\.(tsx?|css)$/.test(f))
+      .filter((f) => readFileSync(join(raiz, f), 'utf8').includes('bg-[rgba(24,18,12,.44)]'));
+    expect(sueltos).toEqual([]);
+  });
+});
