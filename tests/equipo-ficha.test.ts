@@ -1,12 +1,13 @@
 // tests/equipo-ficha.test.ts
 import { beforeEach, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { booking, student, studentHealth } from '@/db/schema';
+import { booking, packageType, student, studentHealth } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { grantPackage } from '@/lib/booking/packages';
+import { addDays } from '@/lib/booking/time';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
-import { fichaAlumna } from '@/lib/equipo/ficha';
+import { PASADAS_MAX, fichaAlumna } from '@/lib/equipo/ficha';
 import { guardarNotaAlumna } from '@/lib/equipo/nota-alumna';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
@@ -39,7 +40,7 @@ describe('la ficha', () => {
     const f = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, NOW);
     expect(f.paquete).toMatchObject({ name: '12 clases', classes: 12, quedan: 9, vencido: false });
     expect(f.paquete!.circulos.map((c) => c.estado)).toEqual(['tomada', 'perdida', 'reservada', ...Array(9).fill('queda')]);
-    // C15: el círculo de la perdida trae su `puedeDevolver`, aunque la clase quede fuera de las 20 pasadas.
+    // C15: el círculo de la perdida trae su `puedeDevolver` (también cuando la clase queda fuera de las 20 pasadas: abajo).
     expect(f.paquete!.circulos[1]).toEqual({ estado: 'perdida', bookingId: perdida, puedeDevolver: true });
     expect(f.clases.proximas.map((c) => c.bookingId)).toEqual([reservada]);
     expect(f.clases.pasadas.map((c) => [c.bookingId, c.puedeDevolver])).toEqual([[perdida, true], [tomada, false]]);
@@ -70,6 +71,50 @@ describe('la ficha', () => {
     const f = await fichaAlumna(db, gerencia, ana, NOW);
     expect(f.salud).toMatchObject({ lesion: 'Rodilla', emergencia: { nombre: 'Luis' } });
     expect(f.nota).toMatchObject({ texto: 'Hombro', por: gerencia.name });
+  });
+  it('con el paquete vencido, devolver pide «Devolver con el paquete vencido»: Recepción no, Gerencia sí (como devolverClase)', async () => {
+    const tarde = at('2027-01-05', '10:00');
+    const r = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, tarde);
+    const enR = r.clases.pasadas.find((c) => c.bookingId === perdida)!;
+    expect(enR).toMatchObject({ paqueteVencido: true, puedeDevolver: false });
+    expect(r.paquete!.circulos[1]).toEqual({ estado: 'perdida', bookingId: perdida, puedeDevolver: false });
+    const g = await fichaAlumna(db, await makeEquipo(db, 'duena'), ana, tarde);
+    expect(g.clases.pasadas.find((c) => c.bookingId === perdida)).toMatchObject({ paqueteVencido: true, puedeDevolver: true });
+    expect(g.paquete!.circulos[1]).toEqual({ estado: 'perdida', bookingId: perdida, puedeDevolver: true });
+    // Vigente: no hace falta el permiso del vencido.
+    const v = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, NOW);
+    expect(v.clases.pasadas.find((c) => c.bookingId === perdida)).toMatchObject({ paqueteVencido: false, puedeDevolver: true });
+  });
+  it('más de 20 pasadas: «Sus clases» corta en PASADAS_MAX (las más recientes) y el círculo de la perdida vieja sigue ahí', async () => {
+    await db.insert(packageType).values({ key: 'treinta', name: '30 clases', priceCents: 400000, classes: 30, validityDays: 60, sortOrder: 5 });
+    const cata = await makeStudent(db, 'Cata');
+    await grantPackage(db, SISTEMA, { studentId: cata, typeKey: 'treinta' }, at('2026-12-01', '10:00'));
+    const ids: string[] = [];
+    for (let i = 0; i < 22; i++) {
+      const dia = addDays('2026-12-02', i);
+      const cls = await makeClass(db, studio, dia, '08:00');
+      ids.push((await book(db, SISTEMA, { studentId: cata, classId: cls }, at(addDays(dia, -1), '10:00'))).bookingId);
+    }
+    await db.update(booking).set({ status: 'tomada' }).where(inArray(booking.id, ids.slice(1)));
+    await db.update(booking).set({ status: 'falta' }).where(eq(booking.id, ids[0]));
+    const f = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), cata, at('2026-12-28', '10:00'));
+    expect(f.clases.proximas).toEqual([]);
+    expect(f.clases.pasadas.map((c) => c.bookingId)).toEqual(ids.slice(-PASADAS_MAX).reverse());
+    expect(f.paquete!.circulos.filter((c) => c.estado !== 'queda')).toHaveLength(22);
+    expect(f.paquete!.circulos[0]).toEqual({ estado: 'perdida', bookingId: ids[0], puedeDevolver: true });
+    expect(f.paquete!.quedan).toBe(8);
+  });
+  it('el paquete que espera en fila sale aparte; la muestra ya tomada sale apagada', async () => {
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, NOW);
+    const f = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, NOW);
+    expect(f.enFila).toHaveLength(1);
+    expect(f.enFila[0]).toMatchObject({ name: '3 clases', classes: 3 });
+    expect(f.enFila[0].startsOn > '2026-11-26').toBe(true);
+    expect(f.paquete!.name).toBe('12 clases');
+    const dani = await makeStudent(db, 'Dani');
+    await grantPackage(db, SISTEMA, { studentId: dani, typeKey: 'muestra' }, NOW);
+    const d = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), dani, NOW);
+    expect(d.paquetesParaVender.map((p) => [p.key, p.yaLaTomo])).toEqual([['muestra', true], ['12', false], ['3', false], ['ilimitado', false]]);
   });
   it('la coach no entra; una dada de baja o que no existe: «No encontramos a esa alumna.»', async () => {
     await expect(fichaAlumna(db, await makeEquipo(db, 'coach'), ana, NOW)).rejects.toThrow(SIN_PERMISO);

@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, not, sql, type SQL } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, packageAdjustment, packageType, student, studentNote, studentPackage, teamMember, user } from '@/db/schema';
 import { saldoResumen, type Saldo } from '@/lib/alumna/saldo';
@@ -9,7 +9,7 @@ import { getBookingRules } from '@/lib/booking/rules';
 import { studioDate, studioTime } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { isStudentId } from '@/lib/validation';
-import { puede, termino, type Equipo } from './acceso';
+import { puede, type Equipo } from './acceso';
 import { NO_ALUMNA } from './alumna-datos';
 import { saludDe, type SaludParaEquipo } from './dia';
 import { senaDe, type Sena } from './senas';
@@ -27,6 +27,8 @@ export type ClaseFicha = {
   coach: string;
   status: 'reservada' | 'tomada' | 'falta' | 'cancelada_tarde';
   devuelta: boolean;
+  /** Su paquete ya venció (`expiresOn` antes de hoy): devolverla pide además «Devolver con el paquete vencido». */
+  paqueteVencido: boolean;
   puedeDevolver: boolean;
   puedeCambiar: boolean;
 };
@@ -74,13 +76,20 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
     [...empezados].sort((a, b) => (b.grantedAt ?? 0) - (a.grantedAt ?? 0))[0] ??
     null;
 
-  const reservas = await db
-    .select({ b: booking, c: classSession, coach: teamMember.name })
-    .from(booking)
-    .innerJoin(classSession, eq(classSession.id, booking.classId))
-    .innerJoin(teamMember, eq(teamMember.id, classSession.coachId))
-    .where(and(eq(booking.studentId, studentId), inArray(booking.status, ['reservada', 'tomada', 'falta', 'cancelada_tarde'])))
-    .orderBy(asc(classSession.startsAt));
+  // Tres lecturas con tope: las próximas (todas), las últimas PASADAS_MAX pasadas y las del paquete que usa (sus círculos).
+  const EN_SU_CUENTA = ['reservada', 'tomada', 'falta', 'cancelada_tarde'];
+  const noTermina = sql`${classSession.startsAt} + make_interval(mins => ${classSession.durationMinutes}) > ${now.toISOString()}::timestamptz`;
+  const esProximaSql = and(eq(booking.status, 'reservada'), isNull(classSession.closedAt), noTermina);
+  const leer = (donde: SQL | undefined) =>
+    db
+      .select({ b: booking, c: classSession, coach: teamMember.name })
+      .from(booking)
+      .innerJoin(classSession, eq(classSession.id, booking.classId))
+      .innerJoin(teamMember, eq(teamMember.id, classSession.coachId))
+      .where(and(eq(booking.studentId, studentId), inArray(booking.status, EN_SU_CUENTA), donde));
+  const proximasRows = await leer(esProximaSql).orderBy(asc(classSession.startsAt), asc(booking.id));
+  const pasadasRows = await leer(not(esProximaSql!)).orderBy(desc(classSession.startsAt), desc(booking.id)).limit(PASADAS_MAX);
+  const suyasRows = enUso && enUso.classes !== null ? await leer(eq(booking.packageId, enUso.id)).orderBy(asc(classSession.startsAt), asc(booking.id)) : [];
   const devueltas = new Set(
     (
       await db
@@ -89,10 +98,17 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
         .where(and(eq(packageAdjustment.studentId, studentId), eq(packageAdjustment.kind, 'devolver'), isNull(packageAdjustment.undoneAt)))
     ).map((x) => x.id),
   );
-  type Fila = (typeof reservas)[number];
+  type Fila = (typeof pasadasRows)[number];
   const clasesDe = new Map(pkgs.map((p) => [p.id, p.classes]));
+  const venceDe = new Map(pkgs.map((p) => [p.id, p.expiresOn]));
+  // Vencido = su `expiresOn` antes de hoy (día de Cancún), la misma regla con la que `devolverClase` pide el permiso del vencido.
+  const paqueteVencido = (r: Fila) => (venceDe.get(r.b.packageId) ?? hoy) < hoy;
   const puedeDevolverla = (r: Fila) =>
-    has('clases.devolver') && perdida(r.b.status) && !devueltas.has(r.b.id) && r.b.packageId !== null && clasesDe.get(r.b.packageId) != null;
+    has('clases.devolver') &&
+    perdida(r.b.status) &&
+    !devueltas.has(r.b.id) &&
+    clasesDe.get(r.b.packageId) != null &&
+    (!paqueteVencido(r) || has('clases.devolver_vencido'));
   const aClase = (r: Fila): ClaseFicha => ({
     bookingId: r.b.id,
     classId: r.c.id,
@@ -101,22 +117,18 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
     coach: r.coach,
     status: r.b.status as ClaseFicha['status'],
     devuelta: devueltas.has(r.b.id),
+    paqueteVencido: paqueteVencido(r),
     puedeDevolver: puedeDevolverla(r),
     // C14: la misma regla de horas que `moveBooking`: si la rechazaría, la ficha no la ofrece.
     puedeCambiar:
       has('reservas.alumnas') && r.b.status === 'reservada' && r.c.status === 'programada' && cancelKind(r.c.startsAt, now, rules, movidaDespues(r.c, r.b)) === 'a_tiempo',
   });
-  const esProxima = (r: Fila) => r.b.status === 'reservada' && !termino(r.c, now);
-  const proximas = reservas.filter(esProxima).map(aClase);
-  const pasadas = reservas
-    .filter((r) => !esProxima(r))
-    .reverse()
-    .slice(0, PASADAS_MAX)
-    .map(aClase);
+  const proximas = proximasRows.map(aClase);
+  const pasadas = pasadasRows.map(aClase);
 
   let paquete: Ficha['paquete'] = null;
   if (enUso) {
-    const suyas = reservas.filter((r) => r.b.packageId === enUso.id);
+    const suyas = suyasRows;
     const vencido = enUso.expiresOn < hoy;
     // C15: vencido, las que no usó ya no «le quedan»; el Ilimitado guarda 0 en sus movimientos: no cuenta clases.
     const quedan = enUso.classes === null ? null : vencido ? 0 : Math.max(enUso.balance, 0);
