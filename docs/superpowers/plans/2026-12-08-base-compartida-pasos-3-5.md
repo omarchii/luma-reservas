@@ -9097,6 +9097,8 @@ Si al correr sale una falla de un renglón que no está aquí ni en la 5.8, se m
 
 Una sola tarea porque varias tareas rompen el mismo archivo. Va sola y en fila (navegador).
 
+- **Suma (respuesta del usuario, 2026-12-08):** la prueba del buscador que pregunta antes de salir que pide la 5.21 (en `tests/e2e/contenido.spec.ts`, junto a las de Estudio): cambiar el teléfono, abrir el buscador, elegir «Galería» → sale «¿Salir sin guardar?»; «Salir sin guardar» lleva a Galería y cancelar se queda en Estudio con el cambio.
+
 - [ ] **Step 1: Avisos, con la dueña** (`avisos.spec.ts:13-31`). La prueba queda:
 
 ```ts
