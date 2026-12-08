@@ -19,7 +19,7 @@ export async function grantPackageTx(
   actor: StudioActor,
   input: { studentId: string; typeKey: string; startsOn?: string },
   now: Date,
-): Promise<{ id: string; name: string; classes: number | null; priceCents: number; isTrial: boolean; visible: boolean }> {
+): Promise<{ id: string; name: string; classes: number | null; validityDays: number; priceCents: number; isTrial: boolean; visible: boolean }> {
   assertStudio(actor, 'Ese paquete no existe.');
   await lockStudent(tx, input.studentId);
   const [type] = await tx.select().from(packageType).where(eq(packageType.key, input.typeKey));
@@ -56,7 +56,7 @@ export async function grantPackageTx(
     .returning({ id: studentPackage.id, classes: studentPackage.classes });
   await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: type.classes ?? 0, reason: 'alta' });
   if (leader) await acomodarFila(tx, input.studentId, today);
-  return { id: pkg.id, name: type.name, classes: type.classes, priceCents: type.priceCents, isTrial: type.isTrial, visible: type.visible };
+  return { id: pkg.id, name: type.name, classes: type.classes, validityDays: type.validityDays, priceCents: type.priceCents, isTrial: type.isTrial, visible: type.visible };
 }
 
 /** Lo mismo que `grantPackageTx`, en su propia transacción. Devuelve el id del paquete. */
