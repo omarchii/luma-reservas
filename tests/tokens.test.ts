@@ -37,3 +37,19 @@ describe('tokens LÜMA de la P3', () => {
     expect(token('font-photo')).toContain('--font-fraunces');
   });
 });
+
+describe('la animación a-late de la alumna, una sola', () => {
+  // Las capturas no la ven (es infinita y la red congela las animaciones): esta prueba es la que la cuida.
+  const alumnaCss = readFileSync(join(__dirname, '..', 'src', 'app', 'alumna', 'alumna.css'), 'utf8');
+  it('está una sola vez, de 0.45 a 1', () => {
+    const late = [...alumnaCss.matchAll(/@keyframes a-late\s*\{\s*from\s*\{\s*opacity:\s*([\d.]+);\s*\}\s*to\s*\{\s*opacity:\s*([\d.]+);\s*\}\s*\}/g)];
+    expect(alumnaCss.match(/@keyframes a-late\b/g)).toHaveLength(1);
+    expect(late).toHaveLength(1);
+    expect(late[0].slice(1, 3)).toEqual(['0.45', '1']);
+  });
+  it('los esqueletos de carga la siguen usando', () => {
+    const datos = readFileSync(join(__dirname, '..', 'src', 'components', 'alumna', 'cuenta', 'esqueleto-datos.tsx'), 'utf8');
+    expect(datos).toContain('animate-[a-late_1.2s_ease-in-out_infinite_alternate]');
+    expect(alumnaCss).toMatch(/\.a-sk\s*\{[^}]*animation:\s*a-late 1\.2s ease-in-out infinite alternate;/);
+  });
+});

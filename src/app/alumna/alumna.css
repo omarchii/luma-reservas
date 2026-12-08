@@ -455,14 +455,6 @@
   background: rgb(44 44 44 / 0.09);
   animation: a-late 1.2s ease-in-out infinite alternate;
 }
-@keyframes a-late {
-  from {
-    opacity: 0.45;
-  }
-  to {
-    opacity: 1;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .a-sk {
     animation: none;
