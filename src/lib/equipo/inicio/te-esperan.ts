@@ -1,0 +1,151 @@
+import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import type { DbOrTx } from '@/db';
+import { auditLog, booking, classSession, notification, studentNotification, waitlistEntry } from '@/db/schema';
+import { addDays, studioDate, studioInstant, studioTime } from '@/lib/booking/time';
+import { UserFacingError } from '@/lib/errors';
+import type { PermissionKey } from '@/lib/permissions/catalog';
+import { listPendingRequests } from '@/lib/team/requests';
+import type { Equipo } from '../acceso';
+import { TIPOS_AVISO_CLASE, entregaDeAvisos, type Entrega, type TipoAvisoClase } from '../entrega';
+import { listarPausas } from '../pausas';
+import { clasesDeHoy } from './hoy';
+
+/** «Te esperan» del Inicio (spec del panel, parte 2, sección 5.2): una tarjeta por cosa que pide respuesta. */
+export type Tarjeta =
+  | { tipo: 'pasa_lista'; classId: string; localDate: string; time: string; startsAt: Date; vienen: number }
+  | { tipo: 'no_se_entero'; avisoId: string; que: TipoAvisoClase; startsAt: Date; alumna: { id: string; name: string; lastName: string }; clase: { id: string; localDate: string; time: string } }
+  | { tipo: 'su_clase'; classId: string; localDate: string; startsAt: Date; message: string; notificationIds: string[] }
+  | { tipo: 'pausa'; id: string; createdAt: Date; alumna: { name: string; lastName: string }; desde: string; hasta: string; reason: string }
+  | { tipo: 'perfil'; id: string; createdAt: Date; nombre: string; teamMemberId: string }
+  /** No sale del servidor: la arma la vista de «Te esperan» con `usePublish().view.count` (tarea 11) y la pega al final. */
+  | { tipo: 'publicar'; cuantos: number; createdAt: null };
+
+const DE_CLASE = ['pasa_lista', 'no_se_entero', 'su_clase'] as const;
+const conClase = (t: Tarjeta): t is Extract<Tarjeta, { startsAt: Date }> => (DE_CLASE as readonly string[]).includes(t.tipo);
+
+/**
+ * Primero las que tienen clase, por la hora de su clase (con la misma hora: pasa lista, no se ha enterado, su clase
+ * cambió); luego pausas, cambios de perfil y cambios sin publicar, de la más vieja a la más nueva (lectura 8 de la spec).
+ * «Cambios sin publicar» no guarda fecha y va al final.
+ */
+export function ordenarTarjetas(t: Tarjeta[]): Tarjeta[] {
+  const clase = t.filter(conClase).sort((a, b) => +a.startsAt - +b.startsAt || DE_CLASE.indexOf(a.tipo) - DE_CLASE.indexOf(b.tipo));
+  const resto = t.filter((x) => !conClase(x)) as Exclude<Tarjeta, { startsAt: Date }>[];
+  resto.sort((a, b) => (a.createdAt === null ? 1 : b.createdAt === null ? -1 : +a.createdAt - +b.createdAt));
+  return [...clase, ...resto];
+}
+
+const tiene = (e: Equipo, ...p: PermissionKey[]) => p.some((x) => e.permissions.has(x));
+
+/** «Pasa lista»: las clases de hoy que da esta persona, con la lista abierta y alguna sin marcar. */
+async function pasaLista(db: DbOrTx, e: Equipo, now: Date): Promise<Tarjeta[]> {
+  if (!e.permissions.has('lista.pasar')) return [];
+  const clases = await clasesDeHoy(db, e, now);
+  return clases
+    .filter((c) => c.status === 'programada' && c.acceso.esSuya && c.acceso.pasarLista && c.lugares.some((l) => l.reserva && l.reserva.attendance === null))
+    .map((c) => ({ tipo: 'pasa_lista' as const, classId: c.id, localDate: c.localDate, time: c.time, startsAt: c.startsAt, vienen: c.ocupados }));
+}
+
+/**
+ * «No se ha enterado»: una por alumna y clase, con su **último** aviso de clase (cancelada, movida, cambio de coach,
+ * cambio de hora en la fila), cuando ese último quedó en «no le llegó», ella no lo ha abierto, la clase todavía no
+ * empieza y no hay «Ya se enteró» en la bitácora (spec 5.2). Primero se elige el último y luego se mira su estado: si el
+ * último sí le llegó, no hay tarjeta aunque uno de antes no le haya llegado. Usa `entregaDeAvisos` por clase (que decide
+ * el estado y quién puede verlo).
+ */
+export async function noSeHanEnterado(db: DbOrTx, e: Equipo, now: Date) {
+  if (!tiene(e, 'clases.cancelar', 'clases.mover', 'clases.coach', 'reservas.alumnas')) return [];
+  // El segundo pedazo de la clave del aviso es la reserva o la fila (`refDeLaClave` en `entrega.ts`; esta es su copia en
+  // SQL: si cambia una, cambia la otra).
+  const ref = sql<string>`split_part(${studentNotification.dedupeKey}, ':', 2)`;
+  // Tope: una clase se abre con días de anticipación; un aviso de hace más de 60 días no puede ser de una clase que no
+  // ha empezado. Así la lectura no crece con la historia.
+  const desde = studioInstant(addDays(studioDate(now), -60), '00:00');
+  const candidatos = await db
+    .selectDistinct({ classId: classSession.id, tipo: studentNotification.kind, localDate: classSession.localDate, startsAt: classSession.startsAt })
+    .from(studentNotification)
+    .leftJoin(booking, sql`${booking.id}::text = ${ref}`)
+    .leftJoin(waitlistEntry, sql`${waitlistEntry.id}::text = ${ref}`)
+    .innerJoin(classSession, sql`${classSession.id} = coalesce(${booking.classId}, ${waitlistEntry.classId})`)
+    // Sin pedir `deliveredAt`: un aviso más nuevo que sigue `enviando` también es candidato, para que el «último» sea
+    // él y no uno viejo que no le llegó (spec 5.2: `enviando` no cuenta; segunda revisión, N8). El estado se filtra
+    // después, sobre el último, y el tope de 60 días acota la lectura.
+    .where(and(inArray(studentNotification.kind, [...TIPOS_AVISO_CLASE]), gt(studentNotification.createdAt, desde), gt(classSession.startsAt, now)));
+  type Ultimo = Entrega & { tipo: TipoAvisoClase; cls: (typeof candidatos)[number] };
+  const ultimo = new Map<string, Ultimo>();
+  for (const c of candidatos) {
+    let entregas: Entrega[];
+    try {
+      entregas = await entregaDeAvisos(db, e, { classId: c.classId, tipo: c.tipo as TipoAvisoClase }, now);
+    } catch (err) {
+      if (err instanceof UserFacingError) continue; // no ve esa clase o no puede: no es para esta persona
+      throw err;
+    }
+    for (const x of entregas) {
+      const k = `${x.alumna.id}:${c.classId}`;
+      const a = ultimo.get(k);
+      if (!a || a.avisoAt < x.avisoAt) ultimo.set(k, { ...x, tipo: c.tipo as TipoAvisoClase, cls: c });
+    }
+  }
+  const pendientes = [...ultimo.values()].filter((x) => x.estado === 'no_le_llego' && !x.leido);
+  const ids = pendientes.map((x) => x.avisoId);
+  const ya = new Set(
+    ids.length
+      ? (await db.select({ id: auditLog.entityId }).from(auditLog).where(and(eq(auditLog.action, 'aviso.enterada'), eq(auditLog.entity, 'student_notification'), inArray(auditLog.entityId, ids)))).map((x) => x.id)
+      : [],
+  );
+  return pendientes
+    .filter((x) => !ya.has(x.avisoId))
+    .map((x): Extract<Tarjeta, { tipo: 'no_se_entero' }> => ({
+      tipo: 'no_se_entero', avisoId: x.avisoId, que: x.tipo, startsAt: x.cls.startsAt,
+      alumna: { id: x.alumna.id, name: x.alumna.name, lastName: x.alumna.lastName },
+      clase: { id: x.cls.classId, localDate: x.cls.localDate, time: studioTime(x.cls.startsAt) },
+    }));
+}
+
+/** «Su clase cambió»: avisos propios sin leer cuya clase (por su fecha) es de hoy o de mañana. Una por clase, con el último. */
+async function suClase(db: DbOrTx, e: Equipo, now: Date): Promise<Tarjeta[]> {
+  const hoy = studioDate(now);
+  const rows = await db
+    .select({ id: notification.id, message: notification.message, createdAt: notification.createdAt, classId: classSession.id, localDate: classSession.localDate, startsAt: classSession.startsAt })
+    .from(notification)
+    .innerJoin(classSession, sql`${classSession.id}::text = ${notification.refId}`)
+    .where(and(eq(notification.userId, e.id), isNull(notification.readAt), inArray(classSession.localDate, [hoy, addDays(hoy, 1)])))
+    .orderBy(desc(notification.createdAt));
+  const porClase = new Map<string, Extract<Tarjeta, { tipo: 'su_clase' }>>();
+  for (const r of rows) {
+    const t = porClase.get(r.classId);
+    if (t) t.notificationIds.push(r.id);
+    else porClase.set(r.classId, { tipo: 'su_clase', classId: r.classId, localDate: r.localDate, startsAt: r.startsAt, message: r.message, notificationIds: [r.id] });
+  }
+  return [...porClase.values()];
+}
+
+/**
+ * Lo que lee cada tarjeta que no es de clase. Se puede reemplazar en las pruebas. «Cambios sin publicar» no está aquí:
+ * el layout del panel ya arma la vista de publicar en cada página (`PublishProvider`), y leerla otra vez duplicaría ese
+ * cálculo; la tarjeta la pone la vista con `usePublish()` (tarea 11).
+ */
+export type Fuentes = {
+  pausas: (db: DbOrTx, e: Equipo, now: Date) => Promise<Tarjeta[]>;
+  perfiles: (db: DbOrTx, e: Equipo) => Promise<Tarjeta[]>;
+};
+export const FUENTES: Fuentes = {
+  pausas: async (db, e, now) =>
+    (await listarPausas(db, e, now)).map((p) => ({ tipo: 'pausa' as const, id: p.id, createdAt: p.createdAt, alumna: { name: p.student.name, lastName: p.student.lastName }, desde: p.from, hasta: p.to, reason: p.reason })),
+  // `Equipo` ya trae lo que pide el `Actor` de los permisos (id, nombre y permisos).
+  perfiles: async (db, e) =>
+    (await listPendingRequests(db, e)).map((r) => ({ tipo: 'perfil' as const, id: r.id, createdAt: r.createdAt, nombre: r.name, teamMemberId: r.teamMemberId })),
+};
+
+/** «Te esperan», en orden. Cada tarjeta solo con su permiso. */
+export async function leerTeEsperan(db: DbOrTx, e: Equipo, now: Date, f: Fuentes = FUENTES): Promise<Tarjeta[]> {
+  const t: Tarjeta[] = [
+    ...(await pasaLista(db, e, now)),
+    ...(await noSeHanEnterado(db, e, now)),
+    ...(await suClase(db, e, now)),
+    ...(e.permissions.has('pausas.contestar') ? await f.pausas(db, e, now) : []),
+    ...(e.permissions.has('perfil.aprobar') ? await f.perfiles(db, e) : []),
+  ];
+  return ordenarTarjetas(t);
+}

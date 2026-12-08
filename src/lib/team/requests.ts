@@ -259,7 +259,8 @@ export async function withdrawProfileChange(db: Db, actor: Actor) {
   });
 }
 
-export type PendingRequest = { id: string; teamMemberId: string; name: string; changes: string[]; updatedAt: Date };
+/** `createdAt`: cuándo se pidió (el orden de «Te esperan» en el Inicio); `updatedAt`, la última edición. */
+export type PendingRequest = { id: string; teamMemberId: string; name: string; changes: string[]; createdAt: Date; updatedAt: Date };
 
 export async function listPendingRequests(db: DbOrTx, actor: Actor): Promise<PendingRequest[]> {
   assertCan(actor, 'perfil.aprobar');
@@ -269,7 +270,7 @@ export async function listPendingRequests(db: DbOrTx, actor: Actor): Promise<Pen
     .innerJoin(teamMember, eq(teamMember.id, profileChangeRequest.teamMemberId))
     .where(eq(profileChangeRequest.status, 'en_revision'))
     .orderBy(asc(profileChangeRequest.createdAt));
-  return rows.map(({ r, name }) => ({ id: r.id, teamMemberId: r.teamMemberId, name, changes: requestChanges(r), updatedAt: r.updatedAt }));
+  return rows.map(({ r, name }) => ({ id: r.id, teamMemberId: r.teamMemberId, name, changes: requestChanges(r), createdAt: r.createdAt, updatedAt: r.updatedAt }));
 }
 
 export async function countPendingRequests(db: DbOrTx, actor: Actor): Promise<number> {

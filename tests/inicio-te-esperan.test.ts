@@ -1,0 +1,132 @@
+import { and, eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db';
+import { auditLog, booking, notification, studentNotification, teamMember } from '@/db/schema';
+import { cancelClass } from '@/lib/booking/class-cancel';
+import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
+import { requestFreeze } from '@/lib/booking/freeze';
+import { grantPackage } from '@/lib/booking/packages';
+import { leerTeEsperan, ordenarTarjetas, type Tarjeta } from '@/lib/equipo/inicio/te-esperan';
+import { createTestDb } from './helpers/db';
+import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
+import { makeEquipo } from './helpers/equipo';
+
+let db: Db;
+let studio: Studio;
+const NOW = at('2026-12-09', '08:40');
+beforeEach(async () => {
+  db = await createTestDb();
+  studio = await makeStudio(db);
+});
+const tipos = (t: Tarjeta[]) => t.map((x) => x.tipo);
+
+/** Una solicitud de pausa en revisión, como la crea `equipo-pausas.test.ts`. */
+async function crearPausaEnRevision(db: Db, now: Date) {
+  const sofia = await makeStudent(db);
+  const packageId = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, now);
+  return requestFreeze(db, alumna(sofia), { studentId: sofia, packageId, fromDate: '2026-12-14', toDate: '2026-12-21', reason: 'viaje' }, now);
+}
+
+describe('el orden', () => {
+  it('primero las de clase por su hora; luego las demás, de la más vieja a la más nueva', () => {
+    const t = (o: Partial<Tarjeta> & { tipo: Tarjeta['tipo'] }) => o as unknown as Tarjeta;
+    const r = ordenarTarjetas([
+      t({ tipo: 'publicar', cuantos: 3, createdAt: null }),
+      t({ tipo: 'pausa', createdAt: at('2026-12-08', '10:00') }),
+      t({ tipo: 'su_clase', startsAt: at('2026-12-10', '09:00') }),
+      t({ tipo: 'perfil', createdAt: at('2026-12-07', '10:00') }),
+      t({ tipo: 'pasa_lista', startsAt: at('2026-12-09', '09:00') }),
+      t({ tipo: 'no_se_entero', startsAt: at('2026-12-09', '19:00') }),
+    ]);
+    expect(tipos(r)).toEqual(['pasa_lista', 'no_se_entero', 'su_clase', 'perfil', 'pausa', 'publicar']);
+  });
+
+  it('con la misma hora: pasa lista, no se ha enterado, su clase cambió', () => {
+    const t = (o: Partial<Tarjeta> & { tipo: Tarjeta['tipo'] }) => o as unknown as Tarjeta;
+    const h = at('2026-12-09', '09:00');
+    const r = ordenarTarjetas([t({ tipo: 'su_clase', startsAt: h }), t({ tipo: 'no_se_entero', startsAt: h }), t({ tipo: 'pasa_lista', startsAt: h })]);
+    expect(tipos(r)).toEqual(['pasa_lista', 'no_se_entero', 'su_clase']);
+  });
+});
+
+describe('quién ve cada tarjeta', () => {
+  it('pasa lista: solo a quien da esa clase, mientras falte marcar a alguna', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const cls = await makeClass(db, studio, '2026-12-09', '09:00');
+    await fillClass(db, cls, at('2026-12-08', '10:00'));
+    expect(await leerTeEsperan(db, coach, NOW)).toEqual([expect.objectContaining({ tipo: 'pasa_lista', classId: cls, vienen: 5 })]);
+    expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'recepcion'), NOW))).not.toContain('pasa_lista');
+    await db.update(booking).set({ attendance: 'llego', attendanceAt: NOW });
+    expect(await leerTeEsperan(db, coach, NOW)).toEqual([]);
+  });
+
+  it('no se ha enterado: con su aviso en «no le llegó»; se va al abrirlo ella, con «Ya se enteró» o al llegar la hora', async () => {
+    const cls = await makeClass(db, studio, '2026-12-09', '19:00');
+    const llena = await fillClass(db, cls, at('2026-12-08', '10:00'));
+    await cancelClass(db, SISTEMA, { classId: cls }, at('2026-12-09', '07:00'));
+    await db.update(studentNotification).set({ deliveredAt: NOW, emailResult: 'apagado', pushResult: 'apagado' }).where(eq(studentNotification.studentId, llena[0].studentId));
+    const rec = await makeEquipo(db, 'recepcion');
+    const [t] = (await leerTeEsperan(db, rec, NOW)).filter((x) => x.tipo === 'no_se_entero');
+    expect(t).toMatchObject({ tipo: 'no_se_entero', que: 'clase_cancelada', alumna: { id: llena[0].studentId } });
+    // Las otras cuatro siguen `enviando`: no cuentan.
+    expect((await leerTeEsperan(db, rec, NOW)).filter((x) => x.tipo === 'no_se_entero')).toHaveLength(1);
+    expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'coach', { coachId: studio.coachId }), NOW))).not.toContain('no_se_entero');
+    expect(tipos(await leerTeEsperan(db, rec, at('2026-12-09', '19:00')))).not.toContain('no_se_entero');
+    const avisoId = (t as Extract<Tarjeta, { tipo: 'no_se_entero' }>).avisoId;
+    // Ella lo abre en su app: se va; sin abrir, vuelve.
+    await db.update(studentNotification).set({ readAt: NOW }).where(eq(studentNotification.id, avisoId));
+    expect(tipos(await leerTeEsperan(db, rec, NOW))).not.toContain('no_se_entero');
+    await db.update(studentNotification).set({ readAt: null }).where(eq(studentNotification.id, avisoId));
+    expect(tipos(await leerTeEsperan(db, rec, NOW))).toContain('no_se_entero');
+    await db.insert(auditLog).values({ actorId: rec.id, action: 'aviso.enterada', entity: 'student_notification', entityId: avisoId, summary: 'x' });
+    expect(tipos(await leerTeEsperan(db, rec, NOW))).not.toContain('no_se_entero');
+  });
+
+  it('no se ha enterado: cuenta su último aviso; si el último sí le llegó, no hay tarjeta', async () => {
+    const cls = await makeClass(db, studio, '2026-12-09', '19:00');
+    const llena = await fillClass(db, cls, at('2026-12-08', '10:00'));
+    const s = llena[0].studentId;
+    await moveClass(db, SISTEMA, { classId: cls, time: '20:00' }, at('2026-12-08', '12:00'));
+    await db.update(studentNotification).set({ deliveredAt: NOW, emailResult: 'apagado', pushResult: 'apagado' })
+      .where(and(eq(studentNotification.studentId, s), eq(studentNotification.kind, 'clase_movida')));
+    const rec = await makeEquipo(db, 'recepcion');
+    expect(tipos(await leerTeEsperan(db, rec, NOW))).toContain('no_se_entero'); // el movida es el último y no le llegó
+    // Con la reserva en pie (no cancelar: tras cancelar, el «se movió» ya no sale por ningún camino y la prueba no
+    // ejercitaría la elección del último; segunda revisión, N4). Un cambio de coach después de mover no lo reemplaza.
+    const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    await changeClassCoach(db, SISTEMA, { classId: cls, coachId: ross.id }, at('2026-12-09', '07:00'));
+    await db.update(studentNotification).set({ deliveredAt: NOW, emailResult: 'enviado' })
+      .where(and(eq(studentNotification.studentId, s), eq(studentNotification.kind, 'coach_cambiada')));
+    // Con el código de antes (cualquier aviso en «no le llegó») sale la tarjeta del «se movió»; con el último, no.
+    expect((await leerTeEsperan(db, rec, NOW)).filter((x) => x.tipo === 'no_se_entero' && x.alumna.id === s)).toHaveLength(0);
+  });
+
+  it('su clase cambió: a la coach, si es de hoy o mañana y no lo ha leído; una por clase', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const cls = await makeClass(db, studio, '2026-12-10', '09:00');
+    await moveClass(db, SISTEMA, { classId: cls, time: '10:00' }, NOW);
+    await moveClass(db, SISTEMA, { classId: cls, time: '11:00' }, NOW);
+    const r = (await leerTeEsperan(db, coach, NOW)).filter((x) => x.tipo === 'su_clase');
+    expect(r).toEqual([expect.objectContaining({ classId: cls, message: 'Tu clase de las 10:00 AM del jueves 10 pasó a las 11:00 AM.' })]);
+    expect((r[0] as Extract<Tarjeta, { tipo: 'su_clase' }>).notificationIds).toHaveLength(2);
+    expect(tipos(await leerTeEsperan(db, coach, at('2026-12-11', '06:00')))).not.toContain('su_clase'); // ya no es hoy ni mañana
+    // A otra persona del equipo no le sale el aviso de la coach.
+    expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'recepcion'), NOW))).not.toContain('su_clase');
+    await db.update(notification).set({ readAt: NOW });
+    expect(tipos(await leerTeEsperan(db, coach, NOW))).not.toContain('su_clase');
+  });
+
+  it('pausas por contestar: con «Contestar pausas»', async () => {
+    const { requestId } = await crearPausaEnRevision(db, NOW);
+    expect(await leerTeEsperan(db, await makeEquipo(db, 'recepcion'), NOW)).toEqual([
+      expect.objectContaining({ tipo: 'pausa', id: requestId, desde: '2026-12-14', hasta: '2026-12-21', reason: 'viaje' }),
+    ]);
+    expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'coach', { coachId: studio.coachId }), NOW))).not.toContain('pausa');
+  });
+
+  it('cambios de perfil: solo con su permiso; «publicar» no sale del servidor', async () => {
+    const f = { pausas: async () => [], perfiles: async () => [{ tipo: 'perfil', id: 'r', createdAt: NOW, nombre: 'Mary Tere', teamMemberId: 't' }] as Tarjeta[] };
+    expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'duena'), NOW, f))).toEqual(['perfil']);
+    expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'recepcion'), NOW, f))).toEqual([]);
+  });
+});
