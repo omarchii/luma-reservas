@@ -103,7 +103,8 @@ export function PaquetesElige({ plans }: { plans: Plan[] }) {
                 <i aria-hidden className="h-1.5 rounded-[3px] bg-ink/8">
                   <b className={cn('block h-full rounded-[3px]', x === p ? 'bg-em' : 'bg-ink/30')} style={{ width: `${((x.perClassCents! / tope) * 100).toFixed(1)}%` }} />
                 </i>
-                <span className="text-right font-heading text-[15px] tabular-nums">{x.perClassLabel}</span>
+                {/* `.num` (linea.css): el precio en carbón en todos, no solo en el elegido. */}
+                <span className="text-right font-heading text-[15px] text-ink tabular-nums">{x.perClassLabel}</span>
               </li>
             ))}
         </ul>
