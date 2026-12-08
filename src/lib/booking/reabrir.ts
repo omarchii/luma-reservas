@@ -1,0 +1,80 @@
+import { eq } from 'drizzle-orm';
+import type { Db, Tx } from '@/db';
+import { classSession } from '@/db/schema';
+import { avisarCoach } from '@/lib/equipo/avisos-coach';
+import { UserFacingError } from '@/lib/errors';
+import { PARTES, PARTE_NO_VALE, enLaParte, type CancelOrigen, type ParteDelDia } from './class-cancel';
+import { candadoDelDia, seEncima } from './class-move';
+import { actorId, assertStudio, inBookingTx, lockClasses, type ClassRow, type StudioActor } from './core';
+import { isRealDate, studioDate } from './time';
+
+/*
+ * Volver a abrir un día, su mañana o su tarde (spec del panel, sección 11 y lectura 5; plan de la 2b, decisión 8). Solo lo
+ * que se cerró con «Cerrar este día» (`cancel_origen` `dia`, `manana` o `tarde`) y aún no empieza: una clase cancelada
+ * sola, o por un horario nuevo, no se reabre (se abre otra en su hueco). Quedan en pie y vacías: sus reservas siguen
+ * canceladas (a cada alumna ya se le regresó la clase y se le avisó), su lista de espera sigue cerrada y a las alumnas no
+ * se les avisa (decisión 15). A la coach de cada clase que vuelve, sí, al momento y en la campana (decisión 16; spec del
+ * panel, parte 2, sección 7), salvo que sea ella quien la vuelve a abrir. Si a esa hora ya hay otra clase en pie (una
+ * extra en su hueco), esa no se abre y se cuenta aparte.
+ * Candados: el del día (como mover y abrir una clase), luego las clases por id. El aviso no toma candados.
+ */
+
+const MIN = 60_000;
+/** Qué cierres abre cada parte: el día, los tres; la mañana, lo de la mañana de un cierre del día o de la mañana; igual la tarde. */
+const ABRE: Record<ParteDelDia, readonly CancelOrigen[]> = { dia: ['dia', 'manana', 'tarde'], manana: ['dia', 'manana'], tarde: ['dia', 'tarde'] };
+const NADA_QUE_ABRIR: Record<ParteDelDia, string> = {
+  dia: 'Ese día no tiene clases cerradas que volver a abrir.',
+  manana: 'La mañana de ese día no tiene clases cerradas que volver a abrir.',
+  tarde: 'La tarde de ese día no tiene clases cerradas que volver a abrir.',
+};
+
+/**
+ * Vuelve a poner en pie lo cerrado de ese día y esa parte. `alGuardar` corre al final, en la misma transacción y con las
+ * clases bloqueadas: ahí el panel escribe la bitácora. Si falla, no se abre nada.
+ */
+export async function reabrir(
+  db: Db,
+  actor: StudioActor,
+  input: { date: string; parte: ParteDelDia },
+  now: Date,
+  alGuardar?: (tx: Tx, r: { reabiertas: number; ocupadas: number }) => Promise<void>,
+): Promise<{ reabiertas: number; ocupadas: number }> {
+  assertStudio(actor, 'No encontramos ese día.');
+  if (!isRealDate(input.date)) throw new UserFacingError('Revisa la fecha.');
+  if (!PARTES.includes(input.parte)) throw new UserFacingError(PARTE_NO_VALE);
+  if (input.date < studioDate(now)) throw new UserFacingError('Ese día ya pasó.');
+  const porAbrir = (c: Pick<ClassRow, 'status' | 'localDate' | 'startsAt' | 'cancelOrigen'>) =>
+    c.status === 'cancelada' &&
+    c.localDate === input.date &&
+    c.startsAt.getTime() > now.getTime() &&
+    ABRE[input.parte].includes(c.cancelOrigen as CancelOrigen) &&
+    enLaParte(input.parte, c.startsAt);
+  const delDia = await db.select().from(classSession).where(eq(classSession.localDate, input.date));
+  const ids = delDia.filter(porAbrir).map((c) => c.id);
+  if (ids.length === 0) throw new UserFacingError(NADA_QUE_ABRIR[input.parte]);
+  return inBookingTx(db, async (tx) => {
+    await candadoDelDia(tx, input.date);
+    // Se revisa otra vez con candado (pudo empezar o abrirse entre la lectura y aquí) y se abren por hora.
+    const clases = [...(await lockClasses(tx, ids)).values()].filter(porAbrir).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+    if (clases.length === 0) throw new UserFacingError(NADA_QUE_ABRIR[input.parte]);
+    let reabiertas = 0;
+    let ocupadas = 0;
+    for (const c of clases) {
+      // Un solo salón: si otra clase en pie se encima (también una que se acaba de volver a abrir), esta se queda cerrada.
+      if (await seEncima(tx, c.startsAt, new Date(c.startsAt.getTime() + c.durationMinutes * MIN), { menos: c.id })) {
+        ocupadas++;
+        continue;
+      }
+      await tx
+        .update(classSession)
+        .set({ status: 'programada', cancelledAt: null, cancelReason: null, cancelledBy: null, cancelOrigen: null })
+        .where(eq(classSession.id, c.id));
+      // A su coach, «Se volvió a abrir tu clase…» (a quien la vuelve a abrir, no).
+      await avisarCoach(tx, { tipo: 'reabierta', cls: c }, actorId(actor));
+      reabiertas++;
+    }
+    const r = { reabiertas, ocupadas };
+    await alGuardar?.(tx, r);
+    return r;
+  });
+}

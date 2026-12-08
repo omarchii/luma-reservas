@@ -13,7 +13,7 @@ import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { joinWaitlist } from '@/lib/booking/waitlist';
-import { createTestDb } from './helpers/db';
+import { createTestDb, makeMember } from './helpers/db';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 
 let db: Db;
@@ -335,10 +335,12 @@ describe('el estudio cancela una clase', () => {
 
   it('el equipo también la cancela, y una clase que no existe da un error amable', async () => {
     await expect(cancelClass(db, SISTEMA, { classId: 'no-es-una-clase' }, NOW)).rejects.toThrow('Esa clase ya no está en el horario.');
-    const r = await cancelClass(db, { kind: 'equipo', id: 'u1' }, { classId: cls }, NOW);
+    // Una cuenta de verdad: la clase guarda quién la canceló (`cancelled_by`, plan de la 2b, tarea 5).
+    const quien = await makeMember(db, { permissions: [] });
+    const r = await cancelClass(db, { kind: 'equipo', id: quien.id }, { classId: cls }, NOW);
     expect(r.returned).toBe(0);
     const [c] = await db.select().from(classSession).where(eq(classSession.id, cls));
-    expect(c).toMatchObject({ status: 'cancelada', cancelReason: null });
+    expect(c).toMatchObject({ status: 'cancelada', cancelReason: null, cancelledBy: quien.id, cancelOrigen: 'clase' });
   });
 });
 

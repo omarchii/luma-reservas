@@ -2,18 +2,23 @@ import { eq, inArray } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { classSession, teamMember } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
-import { cancelClass, closeDay } from '@/lib/booking/class-cancel';
+import { cancelClass, closeDay, type ParteDelDia } from '@/lib/booking/class-cancel';
 import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
 import { coachShortName } from '@/lib/booking/coach-name';
 import type { ClassRow } from '@/lib/booking/core';
+import { reabrir } from '@/lib/booking/reabrir';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { dayMonth, laHora } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
-import { NO_ENCONTRADA, SIN_PERMISO, acceso, type Equipo } from './acceso';
+import { NO_ENCONTRADA, SIN_PERMISO, acceso, puede, type Equipo } from './acceso';
 import { claseEnTexto } from './lista';
 
 const equipo = (e: Equipo) => ({ kind: 'equipo', id: e.id }) as const;
+
+/** «el día 25 nov», «la mañana del 25 nov», «la tarde del 25 nov»: la bitácora de cerrar y de volver a abrir. */
+const parteEnTexto = (parte: ParteDelDia, date: string) => (parte === 'dia' ? `el día ${dayMonth(date)}` : `la ${parte === 'manana' ? 'mañana' : 'tarde'} del ${dayMonth(date)}`);
+const nClases = (n: number) => `${n} ${n === 1 ? 'clase' : 'clases'}`;
 
 /**
  * La clase, si esta persona la ve y tiene el permiso de esa acción (cada acción, su permiso: decisión 9). El permiso se
@@ -80,10 +85,10 @@ export async function cambiarCoach(db: Db, e: Equipo, input: { classId: string; 
 
 /**
  * «Cerrar este día» (D-30): con el mismo permiso que cancelar una clase y, como toca las clases de todo el estudio,
- * también con «Ver todas las clases» (una coach que solo ve las suyas no cierra el día de las demás). La bitácora dice
- * cuántas cerró, en la misma transacción.
+ * también con «Ver todas las clases» (una coach que solo ve las suyas no cierra el día de las demás). Con `parte`, solo la
+ * mañana o la tarde (plan de la 2b, decisión 9). La bitácora dice qué cerró y cuántas, en la misma transacción.
  */
-export async function cerrarDia(db: Db, e: Equipo, input: { date: string; classIds?: string[]; reason?: string }, now: Date) {
+export async function cerrarDia(db: Db, e: Equipo, input: { date: string; classIds?: string[]; reason?: string; parte?: ParteDelDia }, now: Date) {
   if (!e.permissions.has('clases.cancelar') || !e.permissions.has('clases.ver_todas')) throw new UserFacingError(SIN_PERMISO);
   return closeDay(db, equipo(e), input, now, (tx, r) =>
     logAudit(tx, {
@@ -91,7 +96,28 @@ export async function cerrarDia(db: Db, e: Equipo, input: { date: string; classI
       action: 'dia.cerrar',
       entity: 'dia',
       entityId: input.date,
-      summary: `Cerró el día ${dayMonth(input.date)} (${r.classes.length} ${r.classes.length === 1 ? 'clase' : 'clases'})`,
+      summary: `Cerró ${parteEnTexto(input.parte ?? 'dia', input.date)} (${nClases(r.classes.length)})`,
     }),
   );
+}
+
+/**
+ * «Volver a abrir» el día, la mañana o la tarde (spec del panel, lectura 5; plan de la 2b, decisión 8), con «Abrir una
+ * clase o un día antes». Solo lo cerrado con «Cerrar este día» que aún no empieza; quedan vacías, sin avisos a las alumnas
+ * (a la coach de cada una, sí: `reabrir`). La bitácora dice cuántas se abrieron y cuántas no (a esa hora ya hay otra
+ * clase), en la misma transacción; si no se abrió ninguna, no hay nada que anotar.
+ */
+export async function reabrirDia(db: Db, e: Equipo, input: { date: string; parte: ParteDelDia }, now: Date) {
+  const actor = puede(e, 'clases.abrir');
+  return reabrir(db, actor, input, now, async (tx, r) => {
+    if (r.reabiertas === 0) return;
+    const no = r.ocupadas === 0 ? '' : ` · ${r.ocupadas} no ${r.ocupadas === 1 ? 'se abrió' : 'se abrieron'}: a esa hora ya hay otra clase`;
+    await logAudit(tx, {
+      actorId: e.id,
+      action: 'dia.reabrir',
+      entity: 'dia',
+      entityId: input.date,
+      summary: `Volvió a abrir ${parteEnTexto(input.parte, input.date)} (${nClases(r.reabiertas)})${no}`,
+    });
+  });
 }
