@@ -41,10 +41,10 @@ export async function logAudit(db: DbOrTx, entry: AuditEntry) {
 
 const target = alias(user, 'target');
 
-/** Los últimos cambios, del más nuevo al más viejo, con el nombre y la foto (llave) de quien los hizo. */
+/** Los últimos cambios, del más nuevo al más viejo, con su entidad («Lo último» la usa para el permiso) y el nombre y la foto (llave) de quien los hizo. */
 export async function listRecentAudit(db: DbOrTx, limit: number) {
   return db
-    .select({ id: auditLog.id, action: auditLog.action, summary: auditLog.summary, createdAt: auditLog.createdAt, actorName: user.name, actorPhotoKey: personPhotoKey(auditLog.actorId) })
+    .select({ id: auditLog.id, action: auditLog.action, entity: auditLog.entity, entityId: auditLog.entityId, summary: auditLog.summary, createdAt: auditLog.createdAt, actorName: user.name, actorPhotoKey: personPhotoKey(auditLog.actorId) })
     .from(auditLog)
     .leftJoin(user, eq(user.id, auditLog.actorId))
     .leftJoin(target, and(eq(auditLog.entity, 'user'), eq(target.id, auditLog.entityId)))

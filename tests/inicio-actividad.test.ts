@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityText, timeLabel } from '@/app/panel/inicio/actividad-texto';
+import { activityText, timeLabel } from '@/lib/activity';
 
 describe('activityText', () => {
   it('antepone el nombre de pila al verbo', () => {
