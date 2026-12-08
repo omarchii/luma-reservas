@@ -6,6 +6,7 @@ export const TURNOS = ['manana', 'tarde'] as const;
 export type Turno = (typeof TURNOS)[number];
 
 /** El turno de una hora de Cancún «HH:MM»: antes de las 14:00, la mañana. */
+// El SQL de la 0023 hace este corte comparando el texto 'HH:MM' con '14:00', igual gracias a `schedule_slot_time_check`: si uno cambia, el otro no se mueve solo.
 export function turnoDe(time: string): Turno {
   return Number(time.slice(0, 2)) < 14 ? 'manana' : 'tarde';
 }

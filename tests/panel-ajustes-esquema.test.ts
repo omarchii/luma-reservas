@@ -1,6 +1,4 @@
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { rmSync } from 'node:fs';
 import { eq, sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import type { PgliteDatabase } from 'drizzle-orm/pglite';
@@ -12,9 +10,7 @@ import { studioInstant } from '@/lib/booking/time';
 import { DESDE_SIEMPRE, turnoDe } from '@/lib/booking/turno';
 import { createTestDb } from './helpers/db';
 import { makeClass, makeStudio } from './helpers/booking';
-
-const CARPETA = path.join(process.cwd(), 'drizzle');
-type Journal = { entries: { idx: number; tag: string; when: number }[] } & Record<string, unknown>;
+import { CARPETA_MIGRACIONES as CARPETA, carpetaAntesDe } from './helpers/migraciones';
 
 /** El código de Postgres de un error (Drizzle lo envuelve en «Failed query: …»: el de Postgres viene en `cause`). */
 const codigo = (q: PromiseLike<unknown>) =>
@@ -23,23 +19,6 @@ const codigo = (q: PromiseLike<unknown>) =>
     (err: { code?: string; cause?: { code?: string } }) => err.cause?.code ?? err.code ?? null,
   );
 
-/**
- * Una carpeta con las migraciones de antes de `panel-ajustes`: la base queda como está hoy en producción. El migrador de
- * Drizzle corre todas las del `_journal.json` más nuevas que la última aplicada; con la carpeta de verdad, después, solo
- * corre esta (y las que vengan detrás).
- */
-function carpetaAntes(): string {
-  const journal = JSON.parse(readFileSync(path.join(CARPETA, 'meta', '_journal.json'), 'utf-8')) as Journal;
-  const hasta = journal.entries.findIndex((e) => e.tag.endsWith('_panel-ajustes'));
-  if (hasta < 1) throw new Error('No encontré la migración panel-ajustes en drizzle/meta/_journal.json');
-  const dir = mkdtempSync(path.join(tmpdir(), 'luma-antes-ajustes-'));
-  mkdirSync(path.join(dir, 'meta'));
-  const antes = journal.entries.slice(0, hasta);
-  writeFileSync(path.join(dir, 'meta', '_journal.json'), JSON.stringify({ ...journal, entries: antes }));
-  for (const e of antes) copyFileSync(path.join(CARPETA, `${e.tag}.sql`), path.join(dir, `${e.tag}.sql`));
-  return dir;
-}
-
 describe('la migración panel-ajustes con datos de antes', () => {
   let db: Db;
   let dir: string;
@@ -47,7 +26,7 @@ describe('la migración panel-ajustes con datos de antes', () => {
   const ids: Record<string, string> = {};
 
   beforeAll(async () => {
-    dir = carpetaAntes();
+    dir = carpetaAntesDe('panel-ajustes');
     db = createDb('pglite:memory');
     const lite = db as unknown as PgliteDatabase<typeof schema>;
     await migrate(lite, { migrationsFolder: dir });
