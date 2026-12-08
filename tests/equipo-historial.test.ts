@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { booking, creditMovement } from '@/db/schema';
+import { booking, creditMovement, packageAdjustment } from '@/db/schema';
 import { book } from '@/lib/booking/book';
-import { historialAlumna } from '@/lib/equipo/historial';
+import { HISTORIAL_MAX, historialAlumna } from '@/lib/equipo/historial';
 import { cambiarPorAlumna, cuando, reservarPorAlumna } from '@/lib/equipo/reservas';
 import { deshacerCambio, devolverClase } from '@/lib/equipo/saldo';
 import { venderPaquete } from '@/lib/equipo/ventas';
@@ -72,6 +72,53 @@ describe('lo que ha pasado', () => {
     const textos = (await historialAlumna(db, recepcion, ana, NOW)).map((x) => x.texto);
     expect(textos.filter((x) => x.startsWith('Reservó'))).toHaveLength(1);
     expect(textos).toContain('Su pausa le regresó una clase');
+  });
+  it('con más de HISTORIAL_MAX trae solo los más recientes, del más nuevo al más viejo; los empates, el que se armó después arriba; la base no lee de más', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const { packageId } = await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: efectivo(210000) }, NOW);
+    // Después de la venta (que se fecha con el reloj real), de dos en dos con la misma hora: 200 movimientos en 100 minutos.
+    const base = at('2030-01-01', '08:00').getTime();
+    const minuto = (n: number) => new Date(base + n * 60_000);
+    const movs = Array.from({ length: 200 }, (_, i) => ({ id: randomUUID(), at: minuto(Math.floor(i / 2)) }));
+    await db.insert(creditMovement).values(movs.map((x) => ({ id: x.id, packageId, studentId: ana, delta: -1, reason: 'reserva', actorKind: 'alumna', createdAt: x.at })));
+    // 70 ajustes con la misma hora, entre los movimientos: los distingue su orden (y su +N).
+    const tAjustes = new Date(base + 80.5 * 60_000);
+    const ajustes: { id: string; orden: number }[] = [];
+    for (let i = 1; i <= 70; i++) {
+      const [a] = await db
+        .insert(packageAdjustment)
+        .values({ studentId: ana, packageId, kind: 'ajustar', reason: 'correccion', classesDelta: i, expiresBefore: '2030-02-01', expiresAfter: '2030-02-01', movimientosDespues: 0, createdBy: recepcion.id, createdAt: tAjustes })
+        .returning({ id: packageAdjustment.id, orden: packageAdjustment.orden });
+      ajustes.push(a);
+    }
+    // Lo esperado: por hora; en empate, el último movimiento leído (createdAt y luego id) y el ajuste de mayor orden, arriba.
+    const esperado = [
+      ...movs.map((x) => ({ id: x.id, at: x.at.getTime(), desempate: x.id })),
+      ...ajustes.map((a) => ({ id: a.id, at: tAjustes.getTime(), desempate: String(a.orden).padStart(6, '0') })),
+    ]
+      .sort((x, y) => y.at - x.at || (y.desempate > x.desempate ? 1 : -1))
+      .slice(0, HISTORIAL_MAX);
+
+    // Cuántas filas trae cada lectura de la base (tope en SQL, no en JS).
+    const client = (db as unknown as { $client: { query: (...a: unknown[]) => Promise<{ rows: unknown[] }> } }).$client;
+    const query = client.query.bind(client);
+    const filas: { sql: string; n: number }[] = [];
+    const espia = vi.spyOn(client, 'query').mockImplementation(async (...a: unknown[]) => {
+      const r = await query(...a);
+      filas.push({ sql: String(a[0]), n: r.rows.length });
+      return r;
+    });
+    const h = await historialAlumna(db, recepcion, ana, NOW);
+    espia.mockRestore();
+
+    expect(h).toHaveLength(HISTORIAL_MAX);
+    expect(h.map((r) => r.id)).toEqual(esperado.map((x) => x.id));
+    // Arriba, los 38 movimientos de los minutos 81 a 99; luego los 22 ajustes de mayor orden, del +70 al +49.
+    expect(h.slice(0, 38).every((r) => r.texto === 'Reservó una clase')).toBe(true);
+    expect(h.slice(38).map((r) => r.texto)).toEqual(Array.from({ length: 22 }, (_, i) => `${recepcion.name} ajustó sus clases (+${70 - i}) · Corrección`));
+    const leidas = (tabla: string) => filas.filter((f) => new RegExp(`from "${tabla}"`).test(f.sql)).map((f) => f.n);
+    expect(leidas('credit_movement')).toEqual([HISTORIAL_MAX * 3]);
+    expect(leidas('package_adjustment')).toEqual([HISTORIAL_MAX]);
   });
   it('lo que hizo Soporte sale como «El estudio»; un pago mixto dice cuánto con cada forma; sin «Ver las alumnas» no se lee; dada de baja, no se encuentra', async () => {
     const soporte = await comoEquipo(db, { ...(await makeMember(db, { name: 'Dev', role: 'duena', support: true, permissions: [...DEFAULT_ROLE_TEMPLATES.duena] })), role: 'duena' });
