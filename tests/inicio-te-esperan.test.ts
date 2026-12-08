@@ -1,12 +1,14 @@
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, booking, notification, studentNotification, teamMember } from '@/db/schema';
+import { auditLog, booking, notification, profileChangeRequest, studentNotification, teamMember } from '@/db/schema';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
 import { requestFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
-import { leerTeEsperan, ordenarTarjetas, type Tarjeta } from '@/lib/equipo/inicio/te-esperan';
+import { joinWaitlist } from '@/lib/booking/waitlist';
+import { FUENTES, leerTeEsperan, ordenarTarjetas, type Tarjeta } from '@/lib/equipo/inicio/te-esperan';
+import { submitProfileChange } from '@/lib/team/requests';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -46,6 +48,16 @@ describe('el orden', () => {
     const h = at('2026-12-09', '09:00');
     const r = ordenarTarjetas([t({ tipo: 'su_clase', startsAt: h }), t({ tipo: 'no_se_entero', startsAt: h }), t({ tipo: 'pasa_lista', startsAt: h })]);
     expect(tipos(r)).toEqual(['pasa_lista', 'no_se_entero', 'su_clase']);
+  });
+
+  it('con la misma hora y el mismo tipo: por el nombre de la alumna y luego por el aviso, sin importar cómo lleguen', () => {
+    const h = at('2026-12-09', '09:00');
+    const n = (name: string, lastName: string, avisoId: string) =>
+      ({ tipo: 'no_se_entero', startsAt: h, avisoId, alumna: { id: avisoId, name, lastName } }) as unknown as Tarjeta;
+    const lista = [n('Zoe', 'Alba', 'a'), n('Ana', 'Zeta', 'b'), n('Ana', 'Alba', 'd'), n('Ana', 'Alba', 'c')];
+    const ids = (t: Tarjeta[]) => t.map((x) => (x as Extract<Tarjeta, { tipo: 'no_se_entero' }>).avisoId);
+    expect(ids(ordenarTarjetas(lista))).toEqual(['c', 'd', 'b', 'a']);
+    expect(ids(ordenarTarjetas([...lista].reverse()))).toEqual(['c', 'd', 'b', 'a']);
   });
 });
 
@@ -101,6 +113,30 @@ describe('quién ve cada tarjeta', () => {
     expect((await leerTeEsperan(db, rec, NOW)).filter((x) => x.tipo === 'no_se_entero' && x.alumna.id === s)).toHaveLength(0);
   });
 
+  it('no se ha enterado: también el aviso de la fila de espera («Cambió la hora de la clase»)', async () => {
+    const cls = await makeClass(db, studio, '2026-12-09', '19:00');
+    await fillClass(db, cls, at('2026-12-08', '10:00'));
+    const sofia = await makeStudent(db, 'Sofía');
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, at('2026-12-08', '10:00'));
+    await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, at('2026-12-08', '10:00'));
+    await moveClass(db, SISTEMA, { classId: cls, time: '20:00' }, at('2026-12-08', '12:00'));
+    await db.update(studentNotification).set({ deliveredAt: NOW, emailResult: 'apagado', pushResult: 'apagado' })
+      .where(and(eq(studentNotification.studentId, sofia), eq(studentNotification.kind, 'espera_movida')));
+    const r = (await leerTeEsperan(db, await makeEquipo(db, 'recepcion'), NOW)).filter((x) => x.tipo === 'no_se_entero');
+    expect(r).toEqual([expect.objectContaining({ que: 'espera_movida', alumna: expect.objectContaining({ id: sofia }), clase: { id: cls, localDate: '2026-12-09', time: '20:00' } })]);
+  });
+
+  it('no se ha enterado: con el permiso pero sin ver la clase (de otra coach), no le sale y no truena', async () => {
+    const cls = await makeClass(db, studio, '2026-12-09', '19:00');
+    const llena = await fillClass(db, cls, at('2026-12-08', '10:00'));
+    await cancelClass(db, SISTEMA, { classId: cls }, at('2026-12-09', '07:00'));
+    await db.update(studentNotification).set({ deliveredAt: NOW, emailResult: 'apagado', pushResult: 'apagado' }).where(eq(studentNotification.studentId, llena[0].studentId));
+    const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    const otra = await makeEquipo(db, 'coach', { coachId: ross.id, permissions: ['clases.ver_propias', 'reservas.alumnas'] });
+    expect(await leerTeEsperan(db, otra, NOW)).toEqual([]);
+    expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'recepcion'), NOW))).toContain('no_se_entero'); // el aviso sí está
+  });
+
   it('su clase cambió: a la coach, si es de hoy o mañana y no lo ha leído; una por clase', async () => {
     const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
     const cls = await makeClass(db, studio, '2026-12-10', '09:00');
@@ -124,8 +160,22 @@ describe('quién ve cada tarjeta', () => {
     expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'coach', { coachId: studio.coachId }), NOW))).not.toContain('pausa');
   });
 
+  it('cambios de perfil: con lo que cambió y la fecha en que se pidió, no la de su última corrección', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const sinCorreo = { send: async () => {}, defer: () => {} };
+    const { id } = await submitProfileChange(db, coach, { bio: 'Uno.', certification: '', photoId: null }, sinCorreo);
+    const pedida = at('2026-12-07', '10:00');
+    await db.update(profileChangeRequest).set({ createdAt: pedida, updatedAt: pedida }).where(eq(profileChangeRequest.id, id));
+    await submitProfileChange(db, coach, { bio: 'Dos.', certification: 'Pilates Reformer', photoId: null }, sinCorreo); // la corrige
+    const [r] = await db.select().from(profileChangeRequest).where(eq(profileChangeRequest.id, id));
+    expect(r.updatedAt.getTime()).toBeGreaterThan(pedida.getTime());
+    expect(await FUENTES.perfiles(db, await makeEquipo(db, 'duena'))).toEqual([
+      { tipo: 'perfil', id, createdAt: pedida, nombre: 'Gaby', teamMemberId: studio.coachId, changes: ['la presentación', 'la certificación'] },
+    ]);
+  });
+
   it('cambios de perfil: solo con su permiso; «publicar» no sale del servidor', async () => {
-    const f = { pausas: async () => [], perfiles: async () => [{ tipo: 'perfil', id: 'r', createdAt: NOW, nombre: 'Mary Tere', teamMemberId: 't' }] as Tarjeta[] };
+    const f = { pausas: async () => [], perfiles: async () => [{ tipo: 'perfil', id: 'r', createdAt: NOW, nombre: 'Mary Tere', teamMemberId: 't', changes: ['la foto'] }] as Tarjeta[] };
     expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'duena'), NOW, f))).toEqual(['perfil']);
     expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'recepcion'), NOW, f))).toEqual([]);
   });
