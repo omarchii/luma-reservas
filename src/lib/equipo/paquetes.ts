@@ -9,6 +9,8 @@ import { logAudit } from '@/lib/audit';
 import { inBookingTx } from '@/lib/booking/core';
 import { studioDate } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
+import { vigenciaEnTextos, type EnTexto } from '@/lib/legal/reglas-en-textos';
+import { getLegalTexts } from '@/lib/legal/texts';
 import { joinEs } from '@/lib/text';
 import { parseInput } from '@/lib/validation';
 import { SIN_PERMISO, puede, type Equipo } from './acceso';
@@ -106,6 +108,11 @@ export type PaqueteAjuste = {
 export type LecturaPaquetes = { paquetes: PaqueteAjuste[]; puedeCambiar: boolean };
 /** Lo que devuelve un guardado: la lista ya cambiada (con las marcas nuevas de todos) y el paquete que se tocó. */
 export type PaquetesGuardados = LecturaPaquetes & { id: string };
+/**
+ * Lo que devuelve `cambiarPaquete`: además, si cambió la vigencia, dónde los Términos siguen diciendo la de antes
+ * (`vigenciaEnTextos`), para que la hoja avise con un botón a esa sección. El texto no cambia solo.
+ */
+export type PaqueteCambiado = PaquetesGuardados & { enTextos: EnTexto[] };
 
 type FilaPaquete = typeof packageType.$inferSelect;
 
@@ -231,11 +238,14 @@ export async function crearPaquete(db: Db, e: Equipo, raw: z.input<typeof datosP
   return { id, ...(await lectura(db, e, now)) };
 }
 
-/** Cambia lo de la hoja y, si viene `orden`, su lugar. Lo ya comprado no cambia. Sin nada distinto, no escribe nada. */
-export async function cambiarPaquete(db: Db, e: Equipo, raw: z.input<typeof cambioPaqueteSchema>, now: Date): Promise<PaquetesGuardados> {
+/**
+ * Cambia lo de la hoja y, si viene `orden`, su lugar. Lo ya comprado no cambia. Sin nada distinto, no escribe nada. Si
+ * cambió la vigencia, trae dónde los Términos dicen la de antes.
+ */
+export async function cambiarPaquete(db: Db, e: Equipo, raw: z.input<typeof cambioPaqueteSchema>, now: Date): Promise<PaqueteCambiado> {
   puede(e, 'paquetes.editar');
   const d = parseInput(cambioPaqueteSchema, raw);
-  await inBookingTx(db, async (tx) => {
+  const vigenciaAntes = await inBookingTx(db, async (tx) => {
     await candado(tx);
     const t = await paraCambiar(tx, d.id, d.marca, now);
     if (t.isTrial && d.clases !== 1) throw new UserFacingError(MUESTRA_UNA_CLASE, 'clases');
@@ -254,8 +264,11 @@ export async function cambiarPaquete(db: Db, e: Equipo, raw: z.input<typeof camb
     if (cambios.length > 0) {
       await logAudit(tx, { actorId: e.id, action: 'paquete.cambiar', entity: 'paquete', entityId: t.id, summary: `Cambió ${d.nombre}: ${joinEs(cambios)}` });
     }
+    return t.validityDays;
   });
-  return { id: d.id, ...(await lectura(db, e, now)) };
+  // Los Términos se leen después de guardar y fuera de la transacción: es un aviso, no bloquea nada.
+  const enTextos = vigenciaAntes !== d.vigenciaDias ? vigenciaEnTextos(await getLegalTexts(db), vigenciaAntes, d.vigenciaDias) : [];
+  return { id: d.id, ...(await lectura(db, e, now)), enTextos };
 }
 
 /**

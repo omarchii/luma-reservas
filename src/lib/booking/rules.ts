@@ -1,7 +1,8 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import type { DbOrTx } from '@/db';
+import type { DbOrTx, Tx } from '@/db';
 import { setting } from '@/db/schema';
+import { UserFacingError } from '@/lib/errors';
 
 const int = (min: number, max: number, start: number) => z.number().int().min(min).max(max).default(start);
 
@@ -78,17 +79,14 @@ function deepFreeze<T extends object>(o: T): T {
 export const DEFAULT_BOOKING_RULES: BookingRules = deepFreeze(bookingRulesSchema.parse({}));
 
 /**
- * Las reglas vigentes. Sin fila, valen las de arranque (una copia). Si un campo guardado no pasa el esquema, solo ese
- * toma su valor de arranque y los demás se quedan como los dejó el estudio (casos de Fable del panel, 21: una ventana de
- * salud en 0 no se abre a 2 porque otra regla venga rota). Lo guardado que ni siquiera es un objeto: todas las de arranque.
+ * Lo guardado en `reglasReservas`, ya leído. Si un campo no pasa el esquema, solo ese toma su valor de arranque y los
+ * demás se quedan como los dejó el estudio (casos de Fable del panel, 21: una ventana de salud en 0 no se abre a 2
+ * porque otra regla venga rota). Lo guardado que ni siquiera es un objeto: todas las de arranque.
  */
-export async function getBookingRules(db: DbOrTx): Promise<BookingRules> {
-  const [row] = await db.select({ value: setting.value }).from(setting).where(eq(setting.key, BOOKING_RULES_KEY));
-  if (!row) return structuredClone(DEFAULT_BOOKING_RULES);
-  const parsed = bookingRulesSchema.safeParse(row.value);
+export function reglasDe(value: unknown): BookingRules {
+  const parsed = bookingRulesSchema.safeParse(value);
   if (parsed.success) return parsed.data;
-  const v = row.value;
-  const guardado = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  const guardado = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
   const out: Record<string, unknown> = {};
   const malos: string[] = [];
   for (const [k, campo] of Object.entries(bookingRulesSchema.shape)) {
@@ -101,6 +99,40 @@ export async function getBookingRules(db: DbOrTx): Promise<BookingRules> {
   }
   console.error('[reservas] reglas guardadas que no pasan su esquema; esas toman su valor de arranque', malos.length > 0 ? malos : 'no es un objeto');
   return out as BookingRules;
+}
+
+/** Las reglas vigentes. Sin fila, valen las de arranque (una copia). */
+export async function getBookingRules(db: DbOrTx): Promise<BookingRules> {
+  const [row] = await db.select({ value: setting.value }).from(setting).where(eq(setting.key, BOOKING_RULES_KEY));
+  if (!row) return structuredClone(DEFAULT_BOOKING_RULES);
+  return reglasDe(row.value);
+}
+
+/**
+ * El único que escribe `reglasReservas` (Políticas y «cuántos días ven» del horario). Pone la fila si no hay, la
+ * bloquea hasta el fin de la transacción (cada guardado escribe el objeto entero: sin el candado, dos a la vez se
+ * borrarían su cambio), le pasa a `cambiar` lo guardado y escribe lo que devuelve sobre eso, validado todo junto.
+ * `cambiar` revisa la marca (puede lanzar) y devuelve null si no hay nada que cambiar. Lo roto de la fila se arregla
+ * con el valor de arranque que ya se estaba usando.
+ */
+export async function guardarReglasTx(
+  tx: Tx,
+  por: string | null,
+  now: Date,
+  cambiar: (antes: BookingRules) => Partial<BookingRules> | null | Promise<Partial<BookingRules> | null>,
+): Promise<{ antes: BookingRules; despues: BookingRules; cambio: boolean }> {
+  await tx.insert(setting).values({ key: BOOKING_RULES_KEY, value: DEFAULT_BOOKING_RULES }).onConflictDoNothing({ target: setting.key });
+  const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, BOOKING_RULES_KEY)).for('update');
+  const antes = reglasDe(row.value);
+  const parte = await cambiar(structuredClone(antes));
+  if (!parte) return { antes, despues: antes, cambio: false };
+  const r = bookingRulesSchema.safeParse({ ...antes, ...parte });
+  if (!r.success) throw new UserFacingError('Revisa los datos.');
+  await tx
+    .update(setting)
+    .set({ value: r.data, version: sql`${setting.version} + 1`, updatedBy: por, updatedAt: now })
+    .where(eq(setting.key, BOOKING_RULES_KEY));
+  return { antes, despues: r.data, cambio: true };
 }
 
 /** Guarda las reglas de arranque si todavía no hay ninguna. Devuelve true si las puso. */

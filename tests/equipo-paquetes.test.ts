@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { asc, eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { auditLog, creditMovement, packageSale, packageType, student, studentPackage } from '@/db/schema';
+import { auditLog, creditMovement, packageSale, packageType, setting, student, studentPackage } from '@/db/schema';
 import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { loadPlans, trialPrice } from '@/lib/alumna/precios';
 import { SEED_PACKAGE_TYPES } from '@/lib/booking/seed-data';
@@ -10,6 +10,7 @@ import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import * as paquetes from '@/lib/equipo/paquetes';
 import { MUESTRA_NO_RECOMENDADA, MUESTRA_UNA_CLASE, NOMBRE_REPETIDO, NOMBRE_REPETIDO_FUERA, NO_PAQUETE, SIN_PRECIO, type LecturaPaquetes, type PaqueteAjuste } from '@/lib/equipo/paquetes';
 import { PAQUETE_CAMBIO, PRECIO_CAMBIO, venderPaquete, type PaqueteAVender } from '@/lib/equipo/ventas';
+import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } from '@/lib/legal/texts';
 import { at, makeStudent, makeStudio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 import { makeEquipo } from './helpers/equipo';
@@ -330,5 +331,32 @@ describe('cuántas alumnas lo tienen hoy (solo las que lo usan)', () => {
     expect(await cuantas('Ilimitado')).toBe(1);
     await db.update(studentPackage).set({ startsOn: '2026-10-01', expiresOn: '2026-12-07' }).where(eq(studentPackage.studentId, ana));
     expect(await cuantas('Ilimitado')).toBe(0);
+  });
+});
+
+describe('la vigencia en los Términos', () => {
+  it('cambiar la vigencia trae dónde los Términos dicen la de antes; lo demás no avisa', async () => {
+    const l = await leerPaquetes(db, g, NOW);
+    // El de 12 clases pasa de 30 a 60 días: los Términos dicen «de 30 días» en Paquetes (no cambian solos).
+    const l1 = await cambiarPaquete(db, g, { ...hoja(de(l, '12 clases')), vigenciaDias: 60 }, NOW);
+    expect(l1.enTextos).toEqual([{ documento: 'terminos', seccion: 'Paquetes', dice: 'de 30 días' }]);
+    expect(de(l1, '12 clases').vigenciaDias).toBe(60);
+    // De 60 a 90: los Términos no dicen 60.
+    expect((await cambiarPaquete(db, g, { ...hoja(de(l1, '12 clases')), vigenciaDias: 90 }, NOW)).enTextos).toEqual([]);
+    // Cambiar otra cosa, crear o dejar de vender no avisan.
+    expect((await cambiarPaquete(db, g, { ...hoja(de(l1, '3 clases')), precioCents: 65000 }, NOW)).enTextos).toEqual([]);
+    expect(await crearPaquete(db, g, NUEVO, NOW)).not.toHaveProperty('enTextos');
+    const tres = de(await leerPaquetes(db, g, NOW), '3 clases');
+    expect(await ponerALaVenta(db, g, { id: tres.id, aLaVenta: false, marca: tres.marca }, NOW)).not.toHaveProperty('enTextos');
+  });
+
+  it('lo que dicen los Términos guardados, no los de arranque', async () => {
+    const t = structuredClone(DEFAULT_LEGAL_TEXTS);
+    t.terminos.secciones[2].bloques = [{ tipo: 'parrafo', texto: 'Todos los paquetes tienen una vigencia de 45 días.' }];
+    await db.insert(setting).values({ key: LEGAL_TEXTS_KEY, value: t }).onConflictDoUpdate({ target: setting.key, set: { value: t } });
+    const doce = de(await leerPaquetes(db, g, NOW), '12 clases');
+    expect((await cambiarPaquete(db, g, { ...hoja(doce), vigenciaDias: 45 }, NOW)).enTextos).toEqual([]);
+    const otra = de(await leerPaquetes(db, g, NOW), '12 clases');
+    expect((await cambiarPaquete(db, g, { ...hoja(otra), vigenciaDias: 60 }, NOW)).enTextos).toEqual([{ documento: 'terminos', seccion: 'Paquetes', dice: 'de 45 días' }]);
   });
 });
