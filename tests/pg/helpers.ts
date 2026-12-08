@@ -39,7 +39,9 @@ const removeDir = (dir: string) => {
 export async function startRealPostgres(): Promise<RealPostgres> {
   const dir = mkdtempSync(join(tmpdir(), 'luma-pg-'));
   const port = await freePort();
-  const pg = new EmbeddedPostgres({ databaseDir: dir, user: 'luma', password: 'luma', port, persistent: false });
+  // Cada `newDb()` es otro pool y sus conexiones siguen abiertas hasta `stop()`: un archivo con muchos casos de dos personas
+  // pasa de las 100 que Postgres deja por omisión (53300, «too many clients»).
+  const pg = new EmbeddedPostgres({ databaseDir: dir, user: 'luma', password: 'luma', port, persistent: false, postgresFlags: ['-c', 'max_connections=300'] });
   const extra: Db[] = [];
   let db: Db | undefined;
   const shutdown = async () => {
