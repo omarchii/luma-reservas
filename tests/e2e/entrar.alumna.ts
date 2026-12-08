@@ -130,6 +130,8 @@ test.describe('Entrar', () => {
     await pedirCodigo(page, correoDe(page, 'equivocado-foco'));
     // La carrera de antes (C8): el foco se pedía en un requestAnimationFrame que a veces llegaba con el cuadro aún
     // deshabilitado. Aquí ese frame llega siempre antes de que React pinte: si alguien vuelve a pedirlo así, la prueba falla.
+    // Reconoce la función por el texto 'codigo' (el id del cuadro) dentro de ella: si el id pasa a una constante, esta
+    // guardia deja de vigilar sin avisar.
     await page.evaluate(() => {
       const raf = window.requestAnimationFrame.bind(window);
       window.requestAnimationFrame = (cb) => {

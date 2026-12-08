@@ -56,8 +56,8 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
   }, [dead]);
 
   // Tras un código equivocado, el foco vuelve al cuadro con los números seleccionados: al escribir, el primero los
-  // reemplaza. Va en un efecto (corre después del render en el que `busy` vuelve a false): antes el cuadro sigue
-  // deshabilitado y el foco no se queda.
+  // reemplaza. Va en un efecto (corre después del render en el que `busy` vuelve a false): en el render anterior el
+  // cuadro sigue deshabilitado y el foco no se queda.
   const [refocus, setRefocus] = useState(0);
   useEffect(() => {
     if (refocus === 0) return;
