@@ -133,6 +133,12 @@ describe('acciones de Alumnas', () => {
       }),
     ).toMatchObject({ ok: false, message: 'Cada forma de pago va una sola vez.' });
     expect(await A.venderPaqueteAction({ studentId: ana, ventaId: 'x', typeKey: '12', pago: efectivo(210000) })).toEqual(BAD);
+    // El carácter nulo en el paquete no llega a la base (saldría «Algo salió mal»), ni al vender ni en el alta ni en la llegada.
+    expect(await A.venderPaqueteAction({ studentId: ana, ventaId: crypto.randomUUID(), typeKey: '1\u00002', pago: efectivo(210000) })).toEqual(BAD);
+    const datos = { name: 'Lucía', lastName: 'Gómez', phone: '9982145530', email: 'lucia@correo.mx' };
+    expect(
+      await A.darDeAltaAction({ altaId: crypto.randomUUID(), datos, paquete: { ventaId: crypto.randomUUID(), typeKey: '\u0000', pago: efectivo(210000) } }),
+    ).toEqual(BAD);
   });
 
   it('sin permiso no guarda ni lee (la coach no ve alumnas)', async () => {

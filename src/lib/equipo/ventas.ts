@@ -38,7 +38,9 @@ export const pagoSchema = z.discriminatedUnion('cortesia', [
   z.object({ cortesia: z.literal(true) }),
 ]);
 export type Pago = z.output<typeof pagoSchema>;
-export const paqueteSchema = z.object({ ventaId: z.guid(), typeKey: z.string().min(1).max(40), pago: pagoSchema });
+// Sin el carácter nulo, como `texto` de `sesion.ts` (no se importa de ahí: trae la sesión de Next): Postgres no lo acepta y
+// saldría «Algo salió mal» en vez de «Revisa los datos.».
+export const paqueteSchema = z.object({ ventaId: z.guid(), typeKey: z.string().min(1).max(40).refine((v) => !v.includes('\u0000')), pago: pagoSchema });
 export type PaqueteAVender = z.output<typeof paqueteSchema>;
 
 export const PRECIO_CAMBIO = 'El precio de ese paquete cambió. Revísalo antes de cobrar.';
