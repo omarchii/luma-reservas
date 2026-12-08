@@ -77,7 +77,7 @@ async function main() {
 
     // El 2c: el horario real con sus clases (de hoy a hoy + abreDias + 7, el horizonte del reloj), un paquete para Sofía y las alumnas de las pruebas de reservar.
     const { seedBooking } = await import('../src/lib/booking/seed');
-    const { generateSessions } = await import('../src/lib/booking/clock');
+    const { armarHorizonte } = await import('../src/lib/booking/clock');
     const { grantPackage } = await import('../src/lib/booking/packages');
     const { book } = await import('../src/lib/booking/book');
     const { addDays, studioDate } = await import('../src/lib/booking/time');
@@ -86,7 +86,7 @@ async function main() {
     const hoy = studioDate(ahora);
     const sistema = { kind: 'sistema' } as const;
     await seedBooking(db);
-    await generateSessions(db, ahora);
+    await armarHorizonte(db, ahora);
     const [sofia] = await db.select({ id: student.id }).from(student).where(eq(student.email, 'sofia@prueba.mx'));
     const paqueteSofia = await grantPackage(db, sistema, { studentId: sofia.id, typeKey: '12' }, ahora);
     // Tres ajustes que suman y restan una clase (su saldo no cambia): con la alta y su reserva son ocho movimientos, más de

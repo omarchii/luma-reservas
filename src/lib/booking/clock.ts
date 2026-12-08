@@ -74,6 +74,10 @@ export async function generateSessionsIfDue(db: Db, now: Date): Promise<number> 
   // En una transacción con el candado del horario (el mismo que toma `guardarHorario`, tarea 12, antes que nada): así el
   // reloj nunca crea fechas nuevas con una versión que un guardado está a punto de borrar, ni lee `clases_hasta` a medias.
   // Con `inBookingTx` (revisión del plan, P1-M3): si choca con otra transacción, se repite en vez de perder la vuelta.
+  // Casi siempre no falta nada: se revisa sin candado y sin abrir la transacción; dentro se vuelve a revisar.
+  const hasta = addDays(studioDate(now), horizonteDias(await getBookingRules(db)));
+  const yaHasta = await readState<string>(db, 'reservas.clases_hasta');
+  if (yaHasta !== null && yaHasta >= hasta) return 0;
   return inBookingTx(db, async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:horario'))`);
     const today = studioDate(now);
@@ -83,6 +87,23 @@ export async function generateSessionsIfDue(db: Db, now: Date): Promise<number> 
     const siguiente = antes !== null ? addDays(antes, 1) : today;
     const made = await generateSessions(tx, now, { desde: siguiente > today ? siguiente : today, hasta: until });
     await writeState(tx, 'reservas.clases_hasta', until);
+    return made;
+  });
+}
+
+/**
+ * Arma todo el horizonte desde hoy (hoy + `horizonteDias`), aunque el reloj ya lo hubiera pasado, y deja
+ * `reservas.clases_hasta` en lo armado (nunca lo baja). Para cargar el horario (`reservas:cargar` con un horario recién
+ * cargado, `e2e-prepare`): toda fecha con clases del horario debe quedar en o antes de `clases_hasta`; si no, guardar el
+ * horario no ajusta esas clases (las cree sin armar) y el reloj, al llegar a ellas, podría crear dobles.
+ */
+export async function armarHorizonte(db: Db, now: Date): Promise<number> {
+  return inBookingTx(db, async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:horario'))`);
+    const until = addDays(studioDate(now), horizonteDias(await getBookingRules(tx)));
+    const made = await generateSessions(tx, now, { hasta: until });
+    const antes = await readState<string>(tx, 'reservas.clases_hasta');
+    if (antes === null || antes < until) await writeState(tx, 'reservas.clases_hasta', until);
     return made;
   });
 }
