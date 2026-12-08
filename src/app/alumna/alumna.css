@@ -32,7 +32,7 @@
   :root:has([data-alumna-dock]) {
     --a-bottom: calc(76px + env(safe-area-inset-bottom));
     /* Los avisos (sonner) flotan arriba de la barra: usan la misma variable que el panel. */
-    --bottom-h: calc(76px + env(safe-area-inset-bottom));
+    --bottom-h: var(--a-bottom);
   }
 }
 
