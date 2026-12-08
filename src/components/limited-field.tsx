@@ -5,6 +5,7 @@ import { LimitRing, OVER_LIMIT, limitState } from '@/components/kit/limit-ring';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { describedBy } from '@/lib/aria-campo';
 
 /**
  * ¿Hay en este formulario algún LimitedField pasado de su límite? Para guardar por otro camino que no
@@ -107,9 +108,7 @@ export function LimitedField({
     onChange(next);
   }
 
-  const describedBy = [extraDescribedBy, hint && `${id}-hint`, showCount && `${id}-count`, over && `${id}-extra`, shownError && `${id}-error`]
-    .filter(Boolean)
-    .join(' ');
+  const ids = describedBy(extraDescribedBy, hint && `${id}-hint`, showCount && `${id}-count`, over && `${id}-extra`, shownError && `${id}-error`);
   const common = {
     id,
     value,
@@ -123,7 +122,7 @@ export function LimitedField({
     // y dice "Te pasaste por N", así que el lector de pantalla debe oír lo mismo que se ve.
     'aria-invalid': shownError || over ? true : undefined,
     'aria-busy': busy || undefined,
-    'aria-describedby': describedBy || undefined,
+    'aria-describedby': ids,
   } as const;
 
   return (
