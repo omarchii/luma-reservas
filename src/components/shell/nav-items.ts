@@ -1,4 +1,5 @@
 import type { PermissionKey } from '@/lib/permissions/catalog';
+import { bajoRuta } from '@/lib/rutas';
 import type { SearchItem } from '@/lib/search';
 
 export type NavIcon = 'home' | 'users' | 'store' | 'team' | 'gallery' | 'profile' | 'publish' | 'bell' | 'account';
@@ -38,7 +39,7 @@ export const AVISOS_HREF = '/panel/avisos';
 
 /** La sección está abierta: la misma ruta o una página hija (Inicio solo en su ruta exacta). */
 export function isActive(pathname: string, href: string) {
-  return pathname === href || (href !== '/panel' && pathname.startsWith(href + '/'));
+  return bajoRuta(pathname, href, { raiz: href === '/panel' });
 }
 
 /** Lo que lee el lector de pantalla después del nombre. No repite el de la campanita ("Avisos, 2 sin leer"). */
