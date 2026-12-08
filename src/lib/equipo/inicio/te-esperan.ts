@@ -59,15 +59,25 @@ async function pasaLista(db: DbOrTx, e: Equipo, now: Date): Promise<Tarjeta[]> {
     .map((c) => ({ tipo: 'pasa_lista' as const, classId: c.id, localDate: c.localDate, time: c.time, startsAt: c.startsAt, vienen: c.ocupados }));
 }
 
+/** Quién puede avisarle a una alumna y quitar «no se ha enterado» (spec 5.2 y 9): la tarjeta, la hoja y «Ya se enteró». */
+export const PUEDEN_AVISAR = ['clases.cancelar', 'clases.mover', 'clases.coach', 'reservas.alumnas'] as const satisfies readonly PermissionKey[];
+
+/** Un aviso de clase que nadie le ha hecho llegar a la alumna: su entrega (con su teléfono), su tipo y su clase. */
+export type SinEnterarse = Entrega & { tipo: TipoAvisoClase; clase: { id: string; localDate: string; startsAt: Date } };
+
 /**
  * «No se ha enterado»: una por alumna y clase, con su **último** aviso de clase (cancelada, movida, cambio de coach,
  * cambio de hora en la fila), cuando ese último quedó en «no le llegó», ella no lo ha abierto, la clase todavía no
  * empieza y no hay «Ya se enteró» en la bitácora (spec 5.2). Primero se elige el último y luego se mira su estado: si el
  * último sí le llegó, no hay tarjeta aunque uno de antes no le haya llegado. Usa `entregaDeAvisos` por clase (que decide
  * el estado y quién puede verlo).
+ *
+ * Es la única definición: la tarjeta (`noSeHanEnterado`), la hoja y «Ya se enteró» (`no-se-entero.ts`) la usan, para
+ * que no puedan contar distinto. Con `soloClase`, solo esa clase, y un error de acceso (no ve la clase) se lanza en vez
+ * de esconderse: la hoja lo dice.
  */
-export async function noSeHanEnterado(db: DbOrTx, e: Equipo, now: Date) {
-  if (!tiene(e, 'clases.cancelar', 'clases.mover', 'clases.coach', 'reservas.alumnas')) return [];
+export async function sinEnterarse(db: DbOrTx, e: Equipo, now: Date, soloClase?: string): Promise<SinEnterarse[]> {
+  if (!tiene(e, ...PUEDEN_AVISAR)) return [];
   // El segundo pedazo de la clave del aviso es la reserva o la fila (`refDeLaClave` en `entrega.ts`; esta es su copia en
   // SQL: si cambia una, cambia la otra).
   const ref = sql<string>`split_part(${studentNotification.dedupeKey}, ':', 2)`;
@@ -86,7 +96,14 @@ export async function noSeHanEnterado(db: DbOrTx, e: Equipo, now: Date) {
     // Sin filtrar por `deliveredAt`: un aviso más nuevo que sigue `enviando` también cuenta, para que el «último» sea él y no
     // uno viejo que no le llegó (spec 5.2: `enviando` no cuenta; segunda revisión, N8). El estado se filtra después,
     // sobre el último, y el tope acota la lectura.
-    .where(and(inArray(studentNotification.kind, [...TIPOS_AVISO_CLASE]), gt(studentNotification.createdAt, desde), gt(classSession.startsAt, now)));
+    .where(
+      and(
+        inArray(studentNotification.kind, [...TIPOS_AVISO_CLASE]),
+        gt(studentNotification.createdAt, desde),
+        gt(classSession.startsAt, now),
+        soloClase ? eq(classSession.id, soloClase) : undefined,
+      ),
+    );
   // Solo se piden las clases con algún aviso sin leer que no le llegó (con `estadoDe`, la misma regla de `entrega.ts`):
   // sin uno así no puede haber tarjeta. En esas se miran los cuatro tipos, para elegir bien el último de cada alumna.
   const conPendiente = new Set(avisos.filter((n) => n.readAt === null && estadoDe(n) === 'no_le_llego').map((n) => n.classId));
@@ -99,7 +116,8 @@ export async function noSeHanEnterado(db: DbOrTx, e: Equipo, now: Date) {
       try {
         return { c, entregas: await entregaDeAvisos(db, e, { classId: c.classId, tipo: c.tipo as TipoAvisoClase }, now, rules) };
       } catch (err) {
-        if (err instanceof UserFacingError) return { c, entregas: [] }; // no ve esa clase o no puede: no es para esta persona
+        // No ve esa clase o no puede: en «Te esperan» no es para esta persona; en la hoja se dice.
+        if (err instanceof UserFacingError && !soloClase) return { c, entregas: [] };
         throw err;
       }
     }),
@@ -126,11 +144,18 @@ export async function noSeHanEnterado(db: DbOrTx, e: Equipo, now: Date) {
   );
   return pendientes
     .filter((x) => !ya.has(x.avisoId))
-    .map((x): Extract<Tarjeta, { tipo: 'no_se_entero' }> => ({
-      tipo: 'no_se_entero', avisoId: x.avisoId, que: x.tipo, startsAt: x.cls.startsAt,
+    .map(({ tipo, cls, ...x }): SinEnterarse => ({ ...x, tipo, clase: { id: cls.classId, localDate: cls.localDate, startsAt: cls.startsAt } }));
+}
+
+/** Las tarjetas «no se ha enterado» de «Te esperan» (sin el teléfono: la tarjeta no lo enseña). */
+export async function noSeHanEnterado(db: DbOrTx, e: Equipo, now: Date) {
+  return (await sinEnterarse(db, e, now)).map(
+    (x): Extract<Tarjeta, { tipo: 'no_se_entero' }> => ({
+      tipo: 'no_se_entero', avisoId: x.avisoId, que: x.tipo, startsAt: x.clase.startsAt,
       alumna: { id: x.alumna.id, name: x.alumna.name, lastName: x.alumna.lastName },
-      clase: { id: x.cls.classId, localDate: x.cls.localDate, time: studioTime(x.cls.startsAt) },
-    }));
+      clase: { id: x.clase.id, localDate: x.clase.localDate, time: studioTime(x.clase.startsAt) },
+    }),
+  );
 }
 
 /** «Su clase cambió»: avisos propios sin leer cuya clase (por su fecha) es de hoy o de mañana. Una por clase, con el último. */

@@ -1,8 +1,10 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, studentHealth, teamMember } from '@/db/schema';
+import { auditLog, booking, classSession, notification, studentHealth, studentNotification, teamMember } from '@/db/schema';
 import { book } from '@/lib/booking/book';
+import { cancelClass } from '@/lib/booking/class-cancel';
+import { moveClass } from '@/lib/booking/class-move';
 import { requestFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
 import { addDays, studioDate, studioInstant, studioTime } from '@/lib/booking/time';
@@ -39,6 +41,7 @@ const {
   reservarPorAlumnaAction,
 } = await import('@/app/panel/clases/actions');
 const { contarPausasAction, contestarPausaAction, pausasAction } = await import('@/app/panel/pausas/actions');
+const { enteradaAction, inicioSeccionAction, noSeEnteroAction, yaSeEnteroAction } = await import('@/app/panel/inicio/actions');
 const { MOTIVO_MAX, permisosParaLeer } = await import('@/lib/equipo/sesion');
 
 let db: Db;
@@ -373,5 +376,53 @@ describe('acciones de pausas', () => {
     const { requestId } = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId, fromDate: DIA, toDate: DIA, reason: 'viaje' }, new Date());
     await entra(await makeMember(db, { role: 'duena' }), await makeMember(db, { role: 'recepcion' }));
     expect(await contestarPausaAction({ requestId, accept: true })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
+  });
+});
+
+describe('acciones del Inicio', () => {
+  /** La clase cancelada con el aviso de la primera alumna en «no le llegó» (la tarjeta «no se ha enterado»). */
+  async function avisoSinLlegar() {
+    await cancelClass(db, SISTEMA, { classId: cls }, new Date());
+    await db.update(studentNotification).set({ deliveredAt: new Date(), emailResult: 'apagado', pushResult: 'apagado' }).where(eq(studentNotification.studentId, llena[0].studentId));
+    const [{ id }] = await db.select({ id: studentNotification.id }).from(studentNotification)
+      .where(and(eq(studentNotification.studentId, llena[0].studentId), eq(studentNotification.kind, 'clase_cancelada')));
+    return id;
+  }
+  const renglones = (avisoId: string) => db.select().from(auditLog).where(and(eq(auditLog.action, 'aviso.enterada'), eq(auditLog.entityId, avisoId)));
+
+  it('«Ya se enteró»: en «Ver como» no deja renglón en la bitácora; con la cuenta real, uno', async () => {
+    const avisoId = await avisoSinLlegar();
+    const gerencia = await makeMember(db, { role: 'duena' });
+    await entra(gerencia, await makeMember(db, { role: 'recepcion' }));
+    expect(await yaSeEnteroAction({ avisoId })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
+    expect(await renglones(avisoId)).toHaveLength(0);
+    // Leer la hoja sí se puede en «Ver como» (lee con los permisos de la persona vista).
+    expect(await noSeEnteroAction({ avisoId })).toMatchObject({ ok: true, data: { avisoId, alumna: { id: llena[0].studentId } } });
+    await entra(gerencia);
+    expect(await yaSeEnteroAction({ avisoId })).toEqual({ ok: true, data: { hecho: true } });
+    expect(await renglones(avisoId)).toHaveLength(1);
+    expect(await noSeEnteroAction({ avisoId })).toEqual({ ok: false, message: 'Ya no hace falta avisarle.' });
+  });
+
+  it('«Ya lo vi»: en «Ver como» no cambia `readAt`; la coach, con su cuenta, sí', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await moveClass(db, SISTEMA, { classId: cls, time: '19:30' }, new Date());
+    const [aviso] = await db.select({ id: notification.id }).from(notification).where(eq(notification.userId, coach.id));
+    const leido = async () => (await db.select({ readAt: notification.readAt }).from(notification).where(eq(notification.id, aviso.id)))[0].readAt;
+    await entra(await makeMember(db, { role: 'duena' }), coach);
+    expect(await enteradaAction({ avisoId: aviso.id })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
+    expect(await leido()).toBeNull();
+    await entra(coach);
+    expect(await enteradaAction({ avisoId: aviso.id })).toEqual({ ok: true, data: { hecho: true } });
+    expect(await leido()).not.toBeNull();
+  });
+
+  it('datos que no son de fiar: «Revisa los datos.»', async () => {
+    await entra(await makeMember(db, { role: 'duena' }));
+    expect(await yaSeEnteroAction({ avisoId: 'x' })).toEqual(BAD);
+    expect(await enteradaAction({} as never)).toEqual(BAD);
+    expect(await noSeEnteroAction({ avisoId: 1 } as never)).toEqual(BAD);
+    expect(await inicioSeccionAction('otra')).toEqual(BAD);
+    expect((await inicioSeccionAction('numeros')).ok).toBe(true);
   });
 });
