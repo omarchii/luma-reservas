@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, student } from '@/db/schema';
+import { booking, classSession, student, teamMember } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { grantPackage } from '@/lib/booking/packages';
 import { cumpleHoy, leerCelebrar, numeroDeClase, senaCelebrar } from '@/lib/equipo/inicio/celebrar';
@@ -21,6 +21,9 @@ describe('puras', () => {
     const t = (h: string, status: string, hoy = false) => ({ startsAt: new Date(`2026-12-${hoy ? '09' : '01'}T${h}:00Z`), status, deHoy: hoy });
     const previas = [t('10:00', 'tomada'), t('11:00', 'tomada'), t('13:00', 'reservada', true), t('23:00', 'tomada', true)];
     expect(numeroDeClase(previas, new Date('2026-12-09T23:00:00Z'))).toBe(4); // 2 tomadas + la de las 13 de hoy + 1; la propia no cuenta
+    // Una `reservada` de otro día (sin cerrar) y las que no se tomaron no cuentan.
+    const conOtras = [...previas, t('12:00', 'reservada'), t('14:00', 'falta'), t('15:00', 'cancelada'), t('16:00', 'cancelada_tarde')];
+    expect(numeroDeClase(conOtras, new Date('2026-12-09T23:00:00Z'))).toBe(4);
   });
   it('la seña: cumpleaños, meta, primera clase', () => {
     const metas = [1, 10, 25];
@@ -66,9 +69,16 @@ describe('la lectura', () => {
     expect(r[0].telefono).toBeNull();
   });
   it('la coach: solo las de sus clases, sin teléfonos', async () => {
-    await conClaseHoy('Sofía', '09:00');
+    const sofia = await conClaseHoy('Sofía', '09:00');
+    await db.update(student).set({ phone: '+52 998 111 2222' }).where(eq(student.id, sofia));
+    // Otra coach con su clase de hoy y una alumna en su primera clase: no es de esta coach.
+    const [otra] = await db.insert(teamMember).values({ name: 'Mary', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
+    await conClaseHoy('Paula', '10:00', await makeClass(db, { ...studio, coachId: otra.id }, '2026-12-09', '10:00'));
+    // Y una que cumple y no viene.
+    const ana = await makeStudent(db, 'Ana');
+    await db.update(student).set({ birthDate: '1990-12-09' }).where(eq(student.id, ana));
     const r = await leerCelebrar(db, await makeEquipo(db, 'coach', { coachId: studio.coachId }), NOW);
-    expect(r).toHaveLength(1);
+    expect(r.map((x) => [x.alumna.id, x.sena])).toEqual([[sofia, 'primera']]);
     expect(r[0].telefono).toBeNull();
   });
   it('la meta cuenta solo tomadas en lo pasado y no se cuenta a sí misma', async () => {
@@ -77,6 +87,11 @@ describe('la lectura', () => {
     for (let i = 1; i <= 9; i++) {
       const c = await makeClass(db, studio, `2026-11-${String(i + 10).padStart(2, '0')}`, '08:00');
       await db.insert(booking).values({ studentId: id, classId: c, reformerId: studio.reformers[0].id, packageId: pkg.packageId, status: 'tomada' });
+    }
+    // Una falta y una cancelada en lo pasado no suman: sigue siendo la clase 10.
+    for (const [dia, status] of [['2026-11-25', 'falta'], ['2026-11-26', 'cancelada']] as const) {
+      const c = await makeClass(db, studio, dia, '08:00');
+      await db.insert(booking).values({ studentId: id, classId: c, reformerId: studio.reformers[0].id, packageId: pkg.packageId, status });
     }
     expect((await leerCelebrar(db, await makeEquipo(db, 'duena'), NOW))[0]).toMatchObject({ sena: 'meta', numero: 10 });
   });

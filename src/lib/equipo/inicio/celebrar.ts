@@ -76,8 +76,7 @@ export async function leerCelebrar(db: DbOrTx, e: Equipo, now: Date): Promise<Ce
 
   // Quién cumple hoy, entre las activas (se compara en JS por el 29 de febrero).
   const cumplen = (await db.select({ id: student.id, birthDate: student.birthDate }).from(student).where(and(eq(student.active, true), isNotNull(student.birthDate))))
-    .filter((s) => cumpleHoy(String(s.birthDate), hoy))
-    .map((s) => s.id);
+    .flatMap((s) => (s.birthDate !== null && cumpleHoy(s.birthDate, hoy) ? [s.id] : []));
   const visibles = new Set([...ids, ...(todas && conFicha ? cumplen : cumplen.filter((id) => ids.includes(id)))]);
   if (visibles.size === 0) return [];
 
@@ -119,7 +118,7 @@ export async function leerCelebrar(db: DbOrTx, e: Equipo, now: Date): Promise<Ce
     if (!elegida && !(cumpleSet.has(s.id) && suyas.length === 0 && conFicha && todas)) continue;
     out.push({
       alumna: { id: s.id, name: s.name, lastName: s.lastName, image: s.image },
-      sena: elegida?.sena ?? 'cumple',
+      sena: elegida?.sena ?? 'cumple', // sin seña de clase solo llega aquí quien cumple y no viene (la condición de arriba)
       numero: elegida?.numero ?? null,
       clase: elegida ? { id: elegida.clase.classId, localDate: elegida.clase.localDate, time: studioTime(elegida.clase.startsAt), startsAt: elegida.clase.startsAt, coach: { id: elegida.clase.coachId } } : null,
       telefono: conFicha ? s.phone : null,
