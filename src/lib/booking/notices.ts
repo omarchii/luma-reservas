@@ -50,6 +50,10 @@ export type AvisoRegla = { version: number; programado: { desde: string; antes: 
 /**
  * La clave de un aviso `regla_cambia`: `regla:cancelarHoras:<versión>` y, si anunció un cambio que viene,
  * `:<día>:<horas de antes>`. Así «Quitar el cambio» sabe, sin migración, si a las alumnas se les dijo que venía.
+ * «Cambió…» (`cancelarCambia` sin cambio que venga) y «Ya no cambia…» (`cancelarYaNoCambia`) comparten la forma corta a
+ * propósito: los dos dicen «no viene nada», que es lo único que se lee de ella (`yaNoLlega`, politicas.ts), y en una
+ * versión de las reglas la decisión es siempre una sola, así que nunca chocan. Un aviso nuevo con otro sentido lleva
+ * otra forma de clave.
  */
 const reglaKey = (version: number, programado: { desde: string; antes: number } | null) =>
   `regla:cancelarHoras:${version}${programado ? `:${programado.desde}:${programado.antes}` : ''}`;

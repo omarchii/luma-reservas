@@ -5,7 +5,7 @@ import { auditLog, student, studentNotification } from '@/db/schema';
 import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { avisoReglaDe, notices } from '@/lib/booking/notices';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
-import { avisarCambioRegla, cambiarRegla, leerPoliticas } from '@/lib/equipo/politicas';
+import { NADA_QUE_AVISAR, avisarCambioRegla, cambiarRegla, leerPoliticas } from '@/lib/equipo/politicas';
 import { at, makeStudent } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 import { makeEquipo } from './helpers/equipo';
@@ -74,7 +74,7 @@ describe('avisar a las alumnas', () => {
 
   it('a las que usan la app, solo en la campana y ya entregado; una vez por versión; queda en la bitácora', async () => {
     const r = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: DIA }, NOW);
-    expect(r.avisable).toBe(true);
+    expect(r.aviso).toEqual({ tipo: 'cambia', alumnas: 2 });
     expect(await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: r.regla.marca }, NOW)).toEqual({ avisadas: 2 });
     const llegaron = await db.select().from(studentNotification).where(eq(studentNotification.kind, 'regla_cambia'));
     expect(llegaron.map((a) => a.studentId).sort()).toEqual([...usan].sort());
@@ -105,7 +105,7 @@ describe('avisar a las alumnas', () => {
     await cambiarRegla(db, g, { clave: 'pausaDiasMax', valor: 20, marca: pausa.marca }, LUEGO);
 
     const q = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 6, marca: (await leer(LUEGO)).marca }, LUEGO);
-    expect(q).toMatchObject({ cambio: true, avisable: true, regla: { valor: 6, programado: null } });
+    expect(q).toMatchObject({ cambio: true, aviso: { tipo: 'yaNoCambia', alumnas: 2 }, regla: { valor: 6, programado: null } });
     expect(await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: q.regla.marca }, LUEGO)).toEqual({ avisadas: 2 });
     const yaNo = await avisos('Ya no cambia cuándo puedes cancelar sin costo');
     expect(yaNo.map((a) => a.studentId).sort()).toEqual([...usan].sort());
@@ -123,11 +123,60 @@ describe('avisar a las alumnas', () => {
     ]);
   });
 
-  it('«Quitar el cambio» del que no se les avisó: no es avisable', async () => {
+  it('«Quitar el cambio» del que no se les avisó: no hay aviso, y el servidor se niega a mandarlo', async () => {
     const r = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: DIA }, NOW);
     const q = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 6, marca: r.regla.marca }, NOW);
-    expect(q).toMatchObject({ cambio: true, avisable: false, regla: { valor: 6, programado: null } });
+    expect(q).toMatchObject({ cambio: true, aviso: null, regla: { valor: 6, programado: null } });
+    await expect(avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: q.regla.marca }, NOW)).rejects.toMatchObject({ message: NADA_QUE_AVISAR });
     expect(await db.select().from(studentNotification)).toHaveLength(0);
+  });
+
+  it('sin ningún cambio guardado, no hay nada que avisar', async () => {
+    await expect(avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: (await leer()).marca }, NOW)).rejects.toMatchObject({ message: NADA_QUE_AVISAR });
+    expect(await db.select().from(studentNotification)).toHaveLength(0);
+  });
+
+  it('el mismo aviso no sale dos veces aunque entre los dos pedidos se guarde otra regla', async () => {
+    const r = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: DIA }, NOW);
+    expect(await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: r.regla.marca }, NOW)).toEqual({ avisadas: 2 });
+    const pausa = (await leerPoliticas(db, g, LUEGO)).grupos.flatMap((x) => x.reglas).find((x) => x.clave === 'pausaDiasMax')!;
+    await cambiarRegla(db, g, { clave: 'pausaDiasMax', valor: 20, marca: pausa.marca }, LUEGO);
+    await alumnaCon('Eli', LUEGO);
+    expect(await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: r.regla.marca }, LUEGO)).toEqual({ avisadas: 0 });
+    expect(await db.select().from(studentNotification)).toHaveLength(2);
+  });
+
+  it('avisado A, B lo reemplaza sin avisar y se quita B: «Ya no cambia», solo a las que sabían de A', async () => {
+    const a = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: DIA }, NOW);
+    await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: a.regla.marca }, NOW);
+    const eli = await alumnaCon('Eli', LUEGO);
+    const b = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 30, marca: a.regla.marca, desde: '2026-12-20' }, LUEGO);
+    expect(b.aviso).toEqual({ tipo: 'cambia', alumnas: 3 });
+    const q = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 6, marca: b.regla.marca }, LUEGO);
+    expect(q.aviso).toEqual({ tipo: 'yaNoCambia', alumnas: 2 });
+    expect(await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: q.regla.marca }, LUEGO)).toEqual({ avisadas: 2 });
+    expect((await avisos('Ya no cambia cuándo puedes cancelar sin costo')).map((x) => x.studentId).sort()).toEqual([...usan].sort());
+    expect(await db.select().from(studentNotification).where(eq(studentNotification.studentId, eli))).toHaveLength(0);
+  });
+
+  it('a la que tenía el aviso y luego se desactivó no le llega «Ya no cambia»', async () => {
+    const r = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: DIA }, NOW);
+    await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: r.regla.marca }, NOW);
+    await db.update(student).set({ active: false }).where(eq(student.id, usan[1]));
+    const q = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 6, marca: r.regla.marca }, LUEGO);
+    expect(q.aviso).toEqual({ tipo: 'yaNoCambia', alumnas: 1 });
+    expect(await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: q.regla.marca }, LUEGO)).toEqual({ avisadas: 1 });
+    expect((await avisos('Ya no cambia cuándo puedes cancelar sin costo')).map((x) => x.studentId)).toEqual([usan[0]]);
+  });
+
+  it('avisado, bajado sin avisar y vuelto a lo de antes con «vale hoy»: la hoja sabe que es «Ya no cambia» y a cuántas', async () => {
+    const r = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: DIA }, NOW);
+    await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: r.regla.marca }, NOW);
+    await alumnaCon('Eli', LUEGO);
+    const b = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 4, marca: r.regla.marca }, LUEGO);
+    const s = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 6, marca: b.regla.marca, desde: '2026-12-09' }, LUEGO);
+    expect(s.aviso).toEqual({ tipo: 'yaNoCambia', alumnas: 2 });
+    expect(await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: s.regla.marca }, LUEGO)).toEqual({ avisadas: 2 });
   });
 
   it('«Quitar el cambio» cuando lo último que se les dijo fue otra cosa: no es avisable', async () => {
@@ -136,7 +185,7 @@ describe('avisar a las alumnas', () => {
     await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: r8.regla.marca }, NOW);
     const r = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: r8.regla.marca, desde: DIA }, LUEGO);
     const q = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 8, marca: r.regla.marca }, LUEGO);
-    expect(q).toMatchObject({ cambio: true, avisable: false });
+    expect(q).toMatchObject({ cambio: true, aviso: null });
   });
 
   it('bajarla después de avisar un cambio que viene no es «Ya no cambia»: les llega lo de ahora, a todas las que usan la app', async () => {
@@ -144,7 +193,7 @@ describe('avisar a las alumnas', () => {
     await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: r.regla.marca }, NOW);
     const eli = await alumnaCon('Eli', LUEGO);
     const b = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 4, marca: r.regla.marca }, LUEGO);
-    expect(b.avisable).toBe(true);
+    expect(b.aviso).toEqual({ tipo: 'cambia', alumnas: 3 });
     expect(await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: b.regla.marca }, LUEGO)).toEqual({ avisadas: 3 });
     const ahora = await avisos('Cambió cuándo puedes cancelar sin costo');
     expect(ahora.map((a) => a.studentId).sort()).toEqual([...usan, eli].sort());
@@ -156,7 +205,7 @@ describe('avisar a las alumnas', () => {
     await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: r.regla.marca }, NOW);
     const despues = at('2026-12-13', '10:00');
     const b = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 6, marca: (await leer(despues)).marca }, despues);
-    expect(b.avisable).toBe(true);
+    expect(b.aviso).toEqual({ tipo: 'cambia', alumnas: 2 });
     expect(await avisarCambioRegla(db, g, { clave: 'cancelarHoras', marca: b.regla.marca }, despues)).toEqual({ avisadas: 2 });
     expect(await avisos('Ya no cambia cuándo puedes cancelar sin costo')).toHaveLength(0);
     expect((await avisos('Cambió cuándo puedes cancelar sin costo')).map((a) => a.body)).toEqual([

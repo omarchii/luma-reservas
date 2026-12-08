@@ -53,7 +53,7 @@ const version = async () => (await db.select().from(setting).where(eq(setting.ke
 describe('subir «Cancela sin perder su clase» desde una fecha', () => {
   it('queda programada: hasta ese día vale lo de hoy; la lectura trae lo que viene; la bitácora dice desde cuándo', async () => {
     const r = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: DIA }, NOW);
-    expect(r).toMatchObject({ cambio: true, antes: 6, avisable: true, regla: { valor: 6, conFecha: true, programado: { valor: 24, desde: DIA } } });
+    expect(r).toMatchObject({ cambio: true, antes: 6, aviso: { tipo: 'cambia', alumnas: 0 }, regla: { valor: 6, conFecha: true, programado: { valor: 24, desde: DIA } } });
     expect(r.enTextos.map((t) => t.dice)).toEqual(['hasta 6 horas antes', 'menos de 6 horas']);
     expect(await getBookingRules(db)).toMatchObject({ cancelarHoras: 24, valeDesde: { cancelarHoras: { dia: DIA, antes: 6 } } });
     expect(await leer()).toMatchObject({ valor: 6, programado: { valor: 24, desde: DIA } });
@@ -69,7 +69,7 @@ describe('subir «Cancela sin perder su clase» desde una fecha', () => {
     expect(numeros.every((r) => r.programado === null)).toBe(true);
     const pausa = numeros.find((r) => r.clave === 'pausaDiasMax')!;
     await expect(cambiarRegla(db, g, { clave: 'pausaDiasMax', valor: 20, marca: pausa.marca, desde: DIA }, NOW)).rejects.toMatchObject({ message: 'Revisa los datos.', field: 'desde' });
-    expect(await cambiarRegla(db, g, { clave: 'pausaDiasMax', valor: 20, marca: pausa.marca }, NOW)).toMatchObject({ cambio: true, avisable: false });
+    expect(await cambiarRegla(db, g, { clave: 'pausaDiasMax', valor: 20, marca: pausa.marca }, NOW)).toMatchObject({ cambio: true, aviso: null });
   });
 
   it('desde hoy vale ya; sin día, o con un día fuera de rango, no se guarda', async () => {
@@ -89,7 +89,7 @@ describe('subir «Cancela sin perder su clase» desde una fecha', () => {
     const m = (await leer()).marca;
     await expect(cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 4, marca: m, desde: DIA }, NOW)).rejects.toMatchObject({ message: BAJAR_VALE_HOY, field: 'desde' });
     const r = await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 4, marca: m }, NOW);
-    expect(r).toMatchObject({ cambio: true, antes: 6, avisable: true, regla: { valor: 4, programado: null } });
+    expect(r).toMatchObject({ cambio: true, antes: 6, aviso: { tipo: 'cambia', alumnas: 0 }, regla: { valor: 4, programado: null } });
     expect(await getBookingRules(db)).toMatchObject({ cancelarHoras: 4, valeDesde: {} });
     // La bitácora dice también que el cambio que venía ya no viene.
     expect(await bitacora()).toEqual([
@@ -102,7 +102,7 @@ describe('subir «Cancela sin perder su clase» desde una fecha', () => {
     await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: DIA }, NOW);
     const v = await version();
     // Lo mismo que ya viene, aunque con una marca vieja: ya está así.
-    expect(await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: 'vieja', desde: DIA }, NOW)).toMatchObject({ cambio: false, avisable: false });
+    expect(await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: 'vieja', desde: DIA }, NOW)).toMatchObject({ cambio: false, aviso: null });
     expect(await version()).toBe(v);
     // Otro día lo reemplaza; luego se quita.
     await cambiarRegla(db, g, { clave: 'cancelarHoras', valor: 24, marca: (await leer()).marca, desde: '2026-12-15' }, NOW);
