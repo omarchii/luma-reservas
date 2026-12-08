@@ -26,5 +26,6 @@ describe('dónde se pinta la hoja mientras se arrastra', () => {
   });
   it('si se soltó abajo, termina de bajar', () => {
     expect(sheetDragStyle({ y: 200, dragging: false, dismissed: true })).toEqual({ translate: '0 105%' });
+    expect(sheetDragStyle({ y: 0, dragging: false, dismissed: true })).toEqual({ translate: '0 105%' });
   });
 });
