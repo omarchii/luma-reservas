@@ -18,7 +18,8 @@ export type NoticeKind =
   | 'paquete_vence'
   | 'pocas_clases'
   | 'meta'
-  | 'textos_cambiaron';
+  | 'textos_cambiaron'
+  | 'regla_cambia';
 
 /** Un aviso listo para la bandeja. `dedupeKey` impide que el mismo aviso entre dos veces. */
 export type Notice = { kind: NoticeKind; title: string; body: string; href: string; dedupeKey: string };
@@ -36,6 +37,29 @@ const diaYHora = (date: string, time: string) => `${DIAS[weekdayOf(date)]} ${Num
 
 /** La clave del aviso «Se acabó el tiempo» de una fila de espera. El 2e-espera la busca para saber que se le acabó el tiempo. */
 export const tiempoKey = (entryId: string) => `tiempo:${entryId}`;
+
+const horasAntes = (h: number) => `${h} ${h === 1 ? 'hora' : 'horas'} antes`;
+/** «hasta 24 horas antes de tu clase», o «hasta que empiece tu clase» con 0. */
+const hastaTuClase = (h: number) => (h === 0 ? 'hasta que empiece tu clase' : `hasta ${horasAntes(h)} de tu clase`);
+/** «hasta 6 horas antes», o «hasta que empiece» con 0. */
+const hastaAntes = (h: number) => (h === 0 ? 'hasta que empiece' : `hasta ${horasAntes(h)}`);
+
+/** Lo que anunció un aviso `regla_cambia`, leído de su clave: la versión de las reglas y, si fue un cambio que viene, su día y lo de antes. */
+export type AvisoRegla = { version: number; programado: { desde: string; antes: number } | null };
+
+/**
+ * La clave de un aviso `regla_cambia`: `regla:cancelarHoras:<versión>` y, si anunció un cambio que viene,
+ * `:<día>:<horas de antes>`. Así «Quitar el cambio» sabe, sin migración, si a las alumnas se les dijo que venía.
+ */
+const reglaKey = (version: number, programado: { desde: string; antes: number } | null) =>
+  `regla:cancelarHoras:${version}${programado ? `:${programado.desde}:${programado.antes}` : ''}`;
+
+/** La clave de un aviso `regla_cambia`, leída (`reglaKey`); null si no es una. */
+export function avisoReglaDe(key: string): AvisoRegla | null {
+  const m = /^regla:cancelarHoras:(\d+)(?::(\d{4}-\d{2}-\d{2}):(\d+))?$/.exec(key);
+  if (!m) return null;
+  return { version: Number(m[1]), programado: m[2] ? { desde: m[2], antes: Number(m[3]) } : null };
+}
 
 export const notices = {
   reservaHecha: (bookingId: string, c: ClassLabel, reformerNumber: number): Notice => ({
@@ -238,5 +262,30 @@ export const notices = {
     body: 'Léelo en Tu salud cuando quieras. No tienes que hacer nada.',
     href: '/cuenta/salud',
     dedupeKey: `textos:permisoSalud:${version}`,
+  }),
+  /**
+   * Cambió «Cancela sin perder su clase» (Ajustes › Políticas; tarea 2b de venta). Solo en la campana, si Gerencia lo
+   * pide al guardar. Con un cambio que viene, desde cuándo y lo de antes; si ya vale, lo de ahora. Uno por versión de
+   * las reglas.
+   */
+  cancelarCambia: (version: number, horas: number, programado: { desde: string; antes: number } | null): Notice => ({
+    kind: 'regla_cambia',
+    title: programado ? 'Cambia cuándo puedes cancelar sin costo' : 'Cambió cuándo puedes cancelar sin costo',
+    body: programado
+      ? `Desde el ${dayMonth(programado.desde)}, cancelas sin costo ${hastaTuClase(horas)}. Antes de esa fecha, sigue siendo ${hastaAntes(programado.antes)}.`
+      : `Ahora cancelas sin costo ${hastaTuClase(horas)}.`,
+    href: '/mis-clases',
+    dedupeKey: reglaKey(version, programado),
+  }),
+  /**
+   * Gerencia quitó el cambio que venía («Quitar el cambio») y a ellas se les había avisado: todo sigue como estaba.
+   * Solo a las que tenían ese aviso (decisión del usuario, 2026-12-08).
+   */
+  cancelarYaNoCambia: (version: number, horas: number): Notice => ({
+    kind: 'regla_cambia',
+    title: 'Ya no cambia cuándo puedes cancelar sin costo',
+    body: `Sigues cancelando sin costo ${hastaTuClase(horas)}.`,
+    href: '/mis-clases',
+    dedupeKey: reglaKey(version, null),
   }),
 };

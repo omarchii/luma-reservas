@@ -1,12 +1,22 @@
-import { and, eq, gt, gte, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, gt, gte, isNull, like, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
-import { booking, classSession } from '@/db/schema';
+import { booking, classSession, setting, student, studentNotification } from '@/db/schema';
 import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
 import { logAudit } from '@/lib/audit';
 import { inBookingTx } from '@/lib/booking/core';
 import { HOUR } from '@/lib/booking/decide';
-import { META_MAX, bookingRulesSchema, getBookingRules, guardarReglasTx, type BookingRules } from '@/lib/booking/rules';
+import { avisoReglaDe, notices, type AvisoRegla } from '@/lib/booking/notices';
+import {
+  BOOKING_RULES_KEY,
+  DEFAULT_BOOKING_RULES,
+  META_MAX,
+  bookingRulesSchema,
+  getBookingRules,
+  guardarReglasTx,
+  reglasDe,
+  type BookingRules,
+} from '@/lib/booking/rules';
 import { addDays, dayMonth, isRealDate, studioDate, studioInstant } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { enTextos, type EnTexto } from '@/lib/legal/reglas-en-textos';
@@ -14,7 +24,7 @@ import { getLegalTexts } from '@/lib/legal/texts';
 import { joinEs } from '@/lib/text';
 import { parseInput } from '@/lib/validation';
 import { SIN_PERMISO, puede, type Equipo } from './acceso';
-import { cuantasUsanLaApp } from './alcance';
+import { cuantasUsanLaApp, usanLaApp } from './alcance';
 
 /*
  * Ajustes › Políticas (dibujo del bloque 3, p9 y p10; plan de la 2b, rama 2, decisión 4). Las reglas de
@@ -128,7 +138,10 @@ export type ReglaCambiada = {
    * un botón a esa sección de Ajustes › Textos.
    */
   enTextos: EnTexto[];
-  /** Cambió una regla de `REGLAS_CON_FECHA`: la hoja ofrece «Avisar a las alumnas» (`avisarCambioRegla`). */
+  /**
+   * Cambió una regla de `REGLAS_CON_FECHA`: la hoja ofrece «Avisar a las alumnas» (`avisarCambioRegla`). «Quitar el
+   * cambio» solo si a las alumnas se les había avisado que venía (decisión del usuario, 2026-12-08).
+   */
   avisable: boolean;
 };
 /** Lo que enseña la ventana «¿Desde cuándo vale?» antes de guardar. */
@@ -338,13 +351,48 @@ export async function cambiarRegla(db: Db, e: Equipo, raw: CambioRegla, now: Dat
     }
     return g;
   });
+  // «Quitar el cambio» se avisa solo si a las alumnas se les había dicho que venía (decisión del usuario, 2026-12-08).
+  const despues = estadoDe(r.despues, hoy);
+  const avisable = r.cambio && fecha && (!quito(estadoDe(r.antes, hoy), despues) || (await yaNoLlega(db, despues, hoy)) !== null);
   return {
     regla: reglaDe(d, f, r.despues, hoy),
     antes: fecha ? estadoDe(r.antes, hoy).valor : valorEn(r.antes, d.clave),
     cambio: r.cambio,
     enTextos: enTextos(await getLegalTexts(db), d.clave, valorEn(r.despues, d.clave)),
-    avisable: r.cambio && fecha,
+    avisable,
   };
+}
+
+/** «Quitar el cambio»: venía uno y ya no, y hoy vale lo mismo que antes. */
+const quito = (antes: Estado, despues: Estado) => antes.programado !== null && despues.programado === null && despues.valor === antes.valor;
+
+/**
+ * El último aviso de la regla que se les mandó, con versión de las reglas menor que `antesDe` (sin él, cualquiera).
+ * Las versiones solo suben, así que el de versión más alta es el último.
+ */
+async function ultimoAviso(db: DbOrTx, antesDe?: number): Promise<(AvisoRegla & { clave: string }) | null> {
+  const claves = await db
+    .selectDistinct({ clave: studentNotification.dedupeKey })
+    .from(studentNotification)
+    .where(and(eq(studentNotification.kind, 'regla_cambia'), like(studentNotification.dedupeKey, 'regla:cancelarHoras:%')));
+  let ultimo: (AvisoRegla & { clave: string }) | null = null;
+  for (const { clave } of claves) {
+    const a = avisoReglaDe(clave);
+    if (!a || (antesDe !== undefined && a.version >= antesDe)) continue;
+    if (!ultimo || a.version > ultimo.version) ultimo = { ...a, clave };
+  }
+  return ultimo;
+}
+
+/**
+ * Si lo último que se les dijo fue un cambio que viene, todavía no llega, ya no está y hoy vale lo mismo que entonces
+ * (se quitó): la clave de ese aviso, para decirles «Ya no cambia» a las que lo tienen. Si no, null. Se sabe por la
+ * clave del aviso (`avisoReglaDe`), sin migración.
+ */
+async function yaNoLlega(db: DbOrTx, s: Estado, hoy: string, antesDe?: number): Promise<string | null> {
+  if (s.programado) return null;
+  const u = await ultimoAviso(db, antesDe);
+  return u?.programado && u.programado.desde > hoy && u.programado.antes === s.valor ? u.clave : null;
 }
 
 const vistaPreviaSchema = z.object({
@@ -388,4 +436,56 @@ export async function vistaPreviaRegla(db: DbOrTx, e: Equipo, raw: { clave: stri
       ),
     );
   return { reservas: c.reservas, alumnas: c.alumnas, ...base };
+}
+
+const avisoReglaSchema = z.object({
+  clave: z.string({ error: REVISA }).min(1, REVISA).max(60, REVISA),
+  marca: z.string({ error: REVISA }).min(1, REVISA).max(200, REVISA),
+});
+
+/**
+ * «Avisar a las alumnas» después de cambiar una regla con fecha (decisión 12): `regla_cambia`, solo en la campana y ya
+ * entregado, a las que usan la app (`usanLaApp`), una vez por versión de las reglas. La marca es la que devolvió el
+ * cambio: se avisa de lo que Gerencia vio, con la fila bloqueada como al guardar. Devuelve a cuántas les llegó (0 si ya
+ * lo tenían). Si se quitó un cambio que se les había avisado (`yaNoLlega`), «Ya no cambia», solo a las que tenían ese
+ * aviso y siguen usando la app.
+ */
+export async function avisarCambioRegla(db: Db, e: Equipo, raw: { clave: string; marca: string }, now: Date): Promise<{ avisadas: number }> {
+  puede(e, 'politicas.editar');
+  const input = parseInput(avisoReglaSchema, raw);
+  const d = DEFINICIONES.get(input.clave);
+  const f = d ? formaDe(d.clave) : null;
+  if (!d || !f || !conFecha(d.clave)) throw new UserFacingError(REVISA, 'clave');
+  const hoy = studioDate(now);
+  return inBookingTx(db, async (tx) => {
+    const [row] = await tx.select({ value: setting.value, version: setting.version }).from(setting).where(eq(setting.key, BOOKING_RULES_KEY)).for('update');
+    const reglas = row ? reglasDe(row.value) : structuredClone(DEFAULT_BOOKING_RULES);
+    const s = estadoDe(reglas, hoy);
+    if (marcaEstado(s) !== input.marca) throw new CambioMientrasError(reglaDe(d, f, reglas, hoy));
+    const version = row?.version ?? 0;
+    // Solo los avisos de versiones de antes: repetirlo en la misma versión decide lo mismo.
+    const loSabian = await yaNoLlega(tx, s, hoy, version);
+    const n = loSabian
+      ? notices.cancelarYaNoCambia(version, s.valor)
+      : notices.cancelarCambia(version, s.programado?.valor ?? s.valor, s.programado ? { desde: s.programado.desde, antes: s.valor } : null);
+    const quienes = loSabian
+      ? sql`${usanLaApp} and exists (select 1 from student_notification x where x.student_id = ${student.id} and x.dedupe_key = ${loSabian})`
+      : usanLaApp;
+    const hora = now.toISOString();
+    const r = await tx.execute(sql`
+      insert into student_notification (student_id, kind, title, body, href, dedupe_key, created_at, delivered_at, email_result, push_result)
+      select ${student.id}, ${n.kind}::text, ${n.title}::text, ${n.body}::text, ${n.href}::text, ${n.dedupeKey}::text, ${hora}::timestamptz, ${hora}::timestamptz, 'no_aplica', 'no_aplica'
+      from ${student}
+      where ${quienes}
+      on conflict (student_id, dedupe_key) do nothing
+      returning student_id`);
+    const avisadas = r.rows.length;
+    if (avisadas > 0) {
+      await logAudit(tx, {
+        actorId: e.id, action: 'politica.avisar', entity: 'politica', entityId: d.clave,
+        summary: `Avisó en la campana a ${avisadas} ${avisadas === 1 ? 'alumna' : 'alumnas'}${loSabian ? ' que ya no cambia' : ':'} «${d.titulo}»`,
+      });
+    }
+    return { avisadas };
+  });
 }

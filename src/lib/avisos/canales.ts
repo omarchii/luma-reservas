@@ -40,6 +40,8 @@ export const CHANNELS: Readonly<Record<NoticeKind, ChannelRow>> = Object.freeze(
   meta: { email: 'no', app: false, type: null },
   // Solo la campana: entra ya entregado (src/lib/equipo/textos.ts).
   textos_cambiaron: { email: 'no', app: false, type: null },
+  // Solo la campana, si Gerencia lo pide al cambiar la regla: entra ya entregado (src/lib/equipo/politicas.ts).
+  regla_cambia: { email: 'no', app: false, type: null },
 });
 
 /** Qué toca en un canal: mandarlo, está apagado (canal o tipo) o ese aviso no va por ahí. */
