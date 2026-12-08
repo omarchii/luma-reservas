@@ -15,7 +15,7 @@ const PROYECTOS = {
   panel: ['--project=preparar', '--project=computadora', '--project=telefono', 'capturas-panel'],
   alumna: ['--project=alumna-preparar', '--project=alumna-telefono', '--project=alumna-computadora', 'capturas'],
 };
-if (!PROYECTOS[cual] || banderas.some((b) => b !== '--base' && b !== '--forzar') || (forzar && !esBase)) {
+if (!Object.hasOwn(PROYECTOS, cual ?? '') || banderas.some((b) => b !== '--base' && b !== '--forzar') || (forzar && !esBase)) {
   console.error('Uso: pnpm red panel|alumna [--base [--forzar]]');
   process.exit(2);
 }
@@ -25,7 +25,14 @@ if (esBase && existsSync(base) && !forzar) {
   console.error(`Ya hay una base en fidelidad/base/${cual}. Para rehacerla: pnpm red ${cual} --base --forzar`);
   process.exit(2);
 }
-const salida = path.join(raiz, 'test-results-hora', 'fidelidad');
+if (!esBase && !existsSync(base)) {
+  console.error(`No hay base en fidelidad/base/${cual}. Sácala primero: pnpm red ${cual} --base`);
+  process.exit(2);
+}
+// De qué commit sale la corrida: se lee antes de correr, por si alguien hace commit o edita mientras tanto.
+const git = (...args) => execFileSync('git', ['-C', raiz, ...args], { encoding: 'utf8' }).trim();
+const origen = `${git('rev-parse', 'HEAD')}\n${git('status', '--porcelain') !== '' ? 'con cambios sin commit' : 'sin cambios sin commit'}\n`;
+const salida =path.join(raiz, 'test-results-hora', 'fidelidad');
 const destino = esBase ? base : path.join(raiz, 'fidelidad', 'despues', cual);
 // Sin CAP_SALIDA: la red siempre deja las capturas donde las busca.
 const env = { ...process.env, CAPTURAS: '1', TRES_PUNTOS: '1' };
@@ -39,9 +46,7 @@ if (!existsSync(salida)) {
 rmSync(destino, { recursive: true, force: true });
 cpSync(salida, destino, { recursive: true });
 if (esBase) {
-  const git = (...args) => execFileSync('git', ['-C', raiz, ...args], { encoding: 'utf8' }).trim();
-  const sinCommit = git('status', '--porcelain') !== '';
-  writeFileSync(path.join(base, 'COMMIT.txt'), `${git('rev-parse', 'HEAD')}\n${sinCommit ? 'con cambios sin commit' : 'sin cambios sin commit'}\n`);
+  writeFileSync(path.join(base, 'COMMIT.txt'), origen);
   process.exit(0);
 }
 const commit = path.join(base, 'COMMIT.txt');

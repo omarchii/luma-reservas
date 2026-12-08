@@ -105,43 +105,7 @@ exit $estado
 ```
 
   Revisa en el mismo archivo que `--exclude` no deje fuera algo que las capturas necesiten, y que Ctrl+C siga deteniendo la corrida (`--init` en `docker run` lo manda a playwright).
-- [ ] **Paso 4: `pnpm red`.** Crea `scripts/red.cjs`:
-
-```js
-/* eslint-disable @typescript-eslint/no-require-imports -- script de Node suelto, sin TypeScript */
-// La red de la base compartida: pnpm red panel|alumna [--base]. Corre las capturas en el contenedor de
-// test:e2e:hora a la hora fija RED_HORA y las compara con fidelidad/base (con --base, las guarda como base).
-const { spawnSync } = require('node:child_process');
-const { cpSync, existsSync, rmSync } = require('node:fs');
-const path = require('node:path');
-
-const RED_HORA = process.env.RED_HORA ?? '2026-12-09 11:00';
-const [cual, bandera] = process.argv.slice(2);
-const PROYECTOS = {
-  panel: ['--project=preparar', '--project=computadora', '--project=telefono', 'capturas-panel'],
-  alumna: ['--project=alumna-preparar', '--project=alumna-telefono', '--project=alumna-computadora', 'capturas'],
-};
-if (!PROYECTOS[cual]) {
-  console.error('Uso: pnpm red panel|alumna [--base]');
-  process.exit(2);
-}
-const raiz = path.resolve(__dirname, '..');
-const salida = path.join(raiz, 'test-results-hora', 'fidelidad');
-const destino = path.join(raiz, 'fidelidad', bandera === '--base' ? 'base' : 'despues', cual);
-const env = { ...process.env, CAPTURAS: '1', TRES_PUNTOS: '1' };
-const corrida = spawnSync('node', [path.join(__dirname, 'e2e-hora.cjs'), RED_HORA, ...PROYECTOS[cual]], { stdio: 'inherit', env });
-if (corrida.status !== 0) process.exit(corrida.status ?? 1);
-if (!existsSync(salida)) {
-  console.error('El contenedor no dejó capturas en test-results-hora/fidelidad.');
-  process.exit(1);
-}
-rmSync(destino, { recursive: true, force: true });
-cpSync(salida, destino, { recursive: true });
-if (bandera === '--base') process.exit(0);
-const base = path.join(raiz, 'fidelidad', 'base', cual);
-const cmp = spawnSync('npx', ['tsx', path.join(__dirname, 'comparar-capturas.ts'), base, destino, path.join(raiz, 'fidelidad', 'despues-diff', cual)], { stdio: 'inherit', shell: true });
-process.exit(cmp.status ?? 1);
-```
+- [x] **Paso 4: `pnpm red`.** Hecho en `scripts/red.cjs` (commits `5213214`, `1f8776c` y el de la revisión): **el script manda, no este texto**. Uso: `pnpm red panel|alumna [--base [--forzar]]`. Una base existente no se rehace sin `--forzar`; junto a la base queda `COMMIT.txt` (commit y si había cambios sin commit, leído antes de correr); comparar sin base sale con 2 antes de lanzar nada; el comparador va siempre estricto (`TOLERANTE=0`, `MAX_PIXELES=0`), sin `shell` y sin `CAP_SALIDA`; `despues-diff/<cual>` se limpia antes de comparar.
 
   Comprueba que `CAPTURAS` y `TRES_PUNTOS` lleguen adentro del contenedor: si `e2e-hora.cjs` no pasa el entorno a `docker run`, suma `'-e', 'CAPTURAS', '-e', 'TRES_PUNTOS', '-e', 'CAP_SALIDA'` a sus argumentos (con `-e NOMBRE` sin valor, docker copia el del anfitrión) y anótalo en su comentario.
 - [ ] **Paso 5: las capturas que no se pueden fijar.** `scripts/comparar-capturas.ts` lee, si existe, `tests/e2e/capturas-inestables.txt`: un renglón por captura (`alumna/celular/2e-oferta-clase.png  # la cuenta regresiva de la oferta`), `#` para el motivo. Esas no hacen fallar la comparación: se listan aparte como «a revisar a mano». Empieza vacío.
