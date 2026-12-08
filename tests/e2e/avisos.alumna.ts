@@ -140,7 +140,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       test.use({ storageState: sesionAvisos('elegir', ancho) });
       test.beforeEach(({}, info) => test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho'));
 
-      test('«Elegir qué me avisan» lleva a elegir; la ✕ sin venir de la campana va a Reservar', async ({ page }) => {
+      test('«Elegir qué me avisan» lleva a elegir; la ✕ sin pantalla anterior va a Cuenta (D10)', async ({ page }) => {
         await visit(page, '/avisos');
         await expect(page.getByRole('link', { name: 'Elegir qué me avisan' })).toHaveAttribute('href', '/cuenta/avisos');
         // La ✕ de Tus avisos es la misma que la de las páginas hijas (D-32, punto 5): mismo lugar, tamaño, fondo y sombra.
@@ -156,7 +156,7 @@ for (const [proyecto, ancho] of ANCHOS) {
         expect(await forma(page.getByRole('link', { name: 'Regresar a Cuenta' }))).toEqual(deAvisos);
         await visit(page, '/avisos');
         await page.getByRole('button', { name: 'Cerrar tus avisos' }).click();
-        await expect(page).toHaveURL(/\/$/);
+        await expect(page).toHaveURL(/\/cuenta$/);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       });
 
