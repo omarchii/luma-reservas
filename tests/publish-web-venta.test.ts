@@ -238,6 +238,22 @@ describe('pedirReconstruccion', () => {
     expect(pedidas).toEqual([2]);
   });
 
+  it('un pendiente que se anotó mientras se pedía se queda para el reloj (revisión de calidad de la 2.7, N-A)', async () => {
+    await writeState(db, 'web.reconstruir_pendiente', '2026-12-09T17:00:00.000Z');
+    const otra = '2026-12-09T17:59:00.000Z';
+    const p: Publisher = {
+      // Una guardada que se junta escribe su pendiente justo cuando el pedido va a GitHub.
+      dispatch: async () => {
+        await writeState(db, 'web.reconstruir_pendiente', otra);
+        return { runId: null };
+      },
+      check: async () => ({ state: 'running' }),
+      tokenExpiration: async () => null,
+    };
+    expect(await pedirReconstruccion(db, NOW, () => p)).toEqual({ estado: 'pedida', numero: 1 });
+    expect(await readState(db, 'web.reconstruir_pendiente')).toBe(otra);
+  });
+
   it('con una publicación en curso no pide (le quitaría su turno en GitHub): queda pendiente', async () => {
     const [lista] = await db.select().from(publication);
     await db.insert(publication).values({ status: 'publicando', snapshot: lista.snapshot });
@@ -370,6 +386,13 @@ describe('al guardar: varias guardadas seguidas, una sola corrida más (M-4 de l
     await pedirReconstruccion(db, en(5_000), simulado({ falla: new Error('GitHub 502') }).get);
     expect(await reconstruirAlGuardar(db, en(20_000), s.get)).toEqual({ estado: 'junta' });
     expect(await readState(db, 'web.reconstruir_pendiente')).toBe(en(5_000).toISOString());
+  });
+
+  it('si la última quedó con una hora en el futuro (el reloj del servidor se atrasó), pide y la corrige', async () => {
+    await writeState(db, 'web.reconstruida', en(10 * 60_000).toISOString());
+    const s = simulado();
+    expect(await reconstruirAlGuardar(db, NOW, s.get)).toEqual({ estado: 'pedida', numero: 1 });
+    expect(await readState(db, 'web.reconstruida')).toBe(NOW.toISOString());
   });
 
   it('si no se puede leer cuándo fue la última, pide (y nunca lanza)', async () => {

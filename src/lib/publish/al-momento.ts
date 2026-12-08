@@ -68,7 +68,8 @@ export async function clasesDeLaWeb(db: DbOrTx, hoy: string, publicados: readonl
           .where(inArray(teamMember.id, ids))
       : [];
   // Solo se nombra a quien sale en la página (Equipo): está en lo publicado, con su nombre de ahí, y hoy sigue visible y
-  // en el equipo (esconderla o quitarla también la quita de aquí, sin esperar a «Publicar»).
+  // en el equipo. Esconderla o quitarla no pide reconstruir: deja de nombrarse en la siguiente reconstrucción (una
+  // guardada de paquete, texto u horario, el reloj) o al «Publicar», lo que llegue primero.
   const siguen = new Set(fichas.filter((f) => f.visible && !f.removedAt).map((f) => f.id));
   const nombres = new Map(publicados.filter((m) => siguen.has(m.id)).map((m) => [m.id, coachShortName(m.name)]));
   return [...turnos.values()]

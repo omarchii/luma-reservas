@@ -13,7 +13,7 @@ import { guardarIcono, leerIcono } from '@/lib/equipo/icono';
 import { cambiarPaquete, cambioPaqueteSchema, crearPaquete, datosPaqueteSchema, leerPaquetes, ponerALaVenta, ventaPaqueteSchema } from '@/lib/equipo/paquetes';
 import { avisarCambioRegla, cambiarRegla, leerPoliticas, vistaPreviaRegla } from '@/lib/equipo/politicas';
 import { agregarReformer, cambiarReformer, leerReformers, sacarDeUso, volverAUsar } from '@/lib/equipo/reformers';
-import { entrada, id, runEquipoAction, runEquipoRead, texto } from '@/lib/equipo/sesion';
+import { entrada, id, marca, runEquipoAction, runEquipoRead, texto } from '@/lib/equipo/sesion';
 import { DOCUMENTOS, guardarTexto, leerTextos } from '@/lib/equipo/textos';
 import { horarioSaleEnLaWeb, reconstruirAlGuardar } from '@/lib/publish/reconstruir';
 
@@ -27,7 +27,6 @@ import { horarioSaleEnLaWeb, reconstruirAlGuardar } from '@/lib/publish/reconstr
  */
 
 const fecha = z.string().refine(isRealDate);
-const marca = texto.min(1).max(200);
 const turnoSchema = z.object({
   weekday: z.number().int().min(0).max(6),
   turno: z.enum(['manana', 'tarde']),
@@ -101,23 +100,22 @@ export async function volverAUsarAction(input: { reformerId: string; marca: stri
  * horario de siempre, Términos y Privacidad) pide reconstruirla después de responder (`conLaWeb`).
  */
 
-const marcaVista = texto.min(1).max(200);
 const reglaSchema = z.object({
   clave: texto.max(60),
   valor: z.union([z.number(), z.boolean(), z.array(z.number()).max(50)]),
-  marca: marcaVista,
+  marca,
   // «Cancela sin perder su clase» se sube desde un día (tarea 2b); el servicio revisa la fecha y da su mensaje.
   desde: texto.max(10).optional(),
 });
 const vistaPreviaSchema = z.object({ clave: texto.max(60), valor: z.number(), desde: texto.max(10).optional() });
-const avisoReglaSchema = z.object({ clave: texto.max(60), marca: marcaVista });
+const avisoReglaSchema = z.object({ clave: texto.max(60), marca });
 /** Sin el carácter nulo en ningún texto del documento (Postgres no lo guarda) y de un tamaño razonable. */
 const contenidoSchema = z.unknown().refine((v) => {
   const json = JSON.stringify(v ?? null);
   return !json.includes('\\u0000') && json.length <= 200_000;
 });
-const textoSchema = z.object({ documento: z.enum(DOCUMENTOS), tipo: z.enum(['correccion', 'fondo']), marca: marcaVista, contenido: contenidoSchema });
-const iconoSchema = z.object({ icono: z.enum(ICONOS_APP), marca: marcaVista });
+const textoSchema = z.object({ documento: z.enum(DOCUMENTOS), tipo: z.enum(['correccion', 'fondo']), marca, contenido: contenidoSchema });
+const iconoSchema = z.object({ icono: z.enum(ICONOS_APP), marca });
 
 /**
  * Lo que sale en la web (paquetes, el horario de siempre, Términos y Privacidad): si se guardó, después de responder se

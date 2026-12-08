@@ -349,8 +349,19 @@ describe('choques, «Ver como» y datos que no son de fiar', () => {
     expect(await avisarCambioReglaAction({ clave: 'cancelarHoras', marca: 'x' })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
     expect(await guardarIconoAction({ icono: 'marfil', marca: 'x' })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
     expect(await regresarAPuestoAction(gerencia.id)).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
+    // Las demás que guardan, también (revisión de calidad de la 2.7, M-1): la persona vista sí lee los paquetes.
+    const tres = await paquete('3 clases');
+    for (const r of [
+      await cambiarPaqueteAction(cambio(tres, { precioCents: 65000 })),
+      await ponerALaVentaAction({ id: tres.id, aLaVenta: false, marca: tres.marca }),
+      await guardarTextoAction({ documento: 'permisoSalud', tipo: 'correccion', marca: 'x', contenido: { texto: 'Otro texto.' } }),
+      await restaurarPermisosAction(gerencia.id, { permisos: [], marca: 'x' }),
+    ]) {
+      expect(r).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
+    }
     expect(state.despues).toHaveLength(0);
     expect((await db.select().from(packageType)).map((p) => p.name)).not.toContain('20 clases');
+    expect(await paquete('3 clases')).toMatchObject({ precioCents: 60000, aLaVenta: true });
   });
 
   it('datos que no son de fiar: «Revisa los datos.»', async () => {

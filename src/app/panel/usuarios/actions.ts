@@ -10,7 +10,7 @@ import { createMember, linkTeamMember, resendInvite, setMemberActive, updateMemb
 import { auth } from '@/lib/auth';
 import { sendEmail } from '@/lib/email';
 import { sendInvite } from '@/lib/invite';
-import { entrada, texto } from '@/lib/equipo/sesion';
+import { entrada, marca, texto } from '@/lib/equipo/sesion';
 import type { RoleKey } from '@/lib/permissions/catalog';
 import { regresarAPuesto, restaurarPermisos, type PermisosDe, type Regreso } from '@/lib/permissions/puesto';
 import { setUserPermission } from '@/lib/permissions/service';
@@ -46,7 +46,7 @@ export async function setPermissionAction(id: string, key: string, enabled: bool
 
 /** El id de una persona del equipo (texto de Better Auth). */
 const idPersona = texto.min(1).max(100);
-const restaurarSchema = z.object({ permisos: z.array(texto.max(60)).max(100), marca: texto.min(1).max(200) });
+const restaurarSchema = z.object({ permisos: z.array(texto.max(60)).max(100), marca });
 
 /** «Regresar a lo de su puesto», de una vez. Devuelve lo que tenía (`antes`) y la marca de lo que quedó, para «Deshacer». */
 export async function regresarAPuestoAction(id: string): Promise<ActionResult<Regreso>> {

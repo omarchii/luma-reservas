@@ -38,6 +38,12 @@ const RECONSTRUIDA: StateKey = 'web.reconstruida';
 const quedaPendiente = (db: Db, now: Date) => writeState(db, PENDIENTE, now.toISOString());
 // `system_state.value` no acepta null: lo que ya salió se borra.
 const yaNoPendiente = (db: Db) => db.delete(systemState).where(eq(systemState.key, PENDIENTE));
+/**
+ * Después de pedir, se borra el pendiente solo si sigue siendo el que se leyó antes (revisión de calidad de la 2.7, N-A):
+ * uno que una guardada anotó mientras el pedido iba a GitHub se queda para el reloj.
+ */
+const yaSalio = (db: Db, leido: string | null) =>
+  leido === null ? undefined : db.delete(systemState).where(and(eq(systemState.key, PENDIENTE), eq(systemState.value, leido)));
 
 /**
  * Pide a GitHub reconstruir la web. **Nunca lanza**: lo que se guardó ya se guardó.
@@ -61,13 +67,14 @@ export async function pedirReconstruccion(db: Db, now: Date, publisher: () => Pu
       await yaNoPendiente(db);
       return { estado: 'sin_publicacion' };
     }
+    const leido = await readState<string>(db, PENDIENTE);
     try {
       await p.dispatch(vigente.numero);
     } catch (err) {
       // GitHub pudo haberla aceptado: se da por pedida.
       if (!(err instanceof DispatchUncertainError)) throw err;
     }
-    await yaNoPendiente(db);
+    await yaSalio(db, leido);
     await writeState(db, RECONSTRUIDA, now.toISOString());
     return { estado: 'pedida', numero: vigente.numero };
   } catch (err) {
