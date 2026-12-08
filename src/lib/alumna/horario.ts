@@ -65,7 +65,7 @@ export type Horario = {
   coaches: CoachView[];
   /** «30 nov – 5 dic» (computadora). */
   range: string;
-  /** El último día que ya se puede reservar: hoy + `abreDias` (lectura 1). */
+  /** El último día de la ventana de siempre: hoy + `abreDias` (lectura 1). Después de él, ve y reserva también los de `abiertos`. */
   hasta: string;
   abreDias: number;
   /**
@@ -97,7 +97,7 @@ export function dayParts(date: string, today: string): DayParts {
 }
 
 /** El estado de una clase en el horario (lectura 5). */
-export function classState(c: { startsAt: Date; free: number; mine: number | null }, now: Date, rules: Pick<BookingRules, 'abreDias' | 'cierraMinutos'>): ClassState {
+export function classState(c: { startsAt: Date; free: number; mine: number | null }, now: Date, rules: Pick<BookingRules, 'cierraMinutos'>): ClassState {
   if (now.getTime() >= c.startsAt.getTime()) return 'paso';
   if (c.mine !== null) return 'mia';
   if (reservaCerrada(c.startsAt, now, rules)) return 'cerrada';

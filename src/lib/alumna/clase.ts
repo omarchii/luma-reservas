@@ -267,9 +267,9 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
     if (!(err instanceof UserFacingError)) throw err;
     closed = err.message;
   }
-  // El equipo pudo reservarle un día que ella todavía no ve (regla 6 del 2026-12-07): lo que cuenta es que ya es suya.
-  if (mine && cls.status === 'programada' && ventana === 'aun_no') closed = 'Ya tienes lugar en esta clase.';
-  if (!closed && mine) closed = 'Ya tienes lugar en esta clase.';
+  // Ya es suya. También en un día que todavía no ve, si se la reservó el equipo (regla 6 del 2026-12-07): ahí manda que es
+  // suya, no que «se abre N días antes».
+  if (mine && (!closed || (cls.status === 'programada' && ventana === 'aun_no'))) closed = 'Ya tienes lugar en esta clase.';
   // El 2e cambia esto por «Esta clase está llena» con la lista de espera.
   if (!closed && free.length === 0) closed = 'Esta clase está llena.';
   // La razón sale de los hechos, en el mismo orden que `closed` (no de su texto: el 2e-espera puede cambiar la frase de la llena).

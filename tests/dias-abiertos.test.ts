@@ -5,6 +5,7 @@ import { booking, classSession, diaAbierto, reformer, waitlistEntry } from '@/db
 import { semanas } from '@/components/alumna/horario/semanas';
 import { loadCambio } from '@/lib/alumna/cambiar-clase';
 import { loadClase } from '@/lib/alumna/clase';
+import { loadEspera } from '@/lib/alumna/espera';
 import { loadHorario } from '@/lib/alumna/horario';
 import { book } from '@/lib/booking/book';
 import { offerFreePlacesTick } from '@/lib/booking/clock';
@@ -18,7 +19,7 @@ import { acceso } from '@/lib/equipo/acceso';
 import { cambiarPorAlumna, reservarPorAlumna } from '@/lib/equipo/reservas';
 import { createTestDb } from './helpers/db';
 import { makeEquipo } from './helpers/equipo';
-import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
+import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 
 // Al equipo se le habla de las alumnas, nunca de «tú».
 const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
@@ -91,6 +92,27 @@ describe('con la base', () => {
     await cambiarPorAlumna(db, await makeEquipo(db, 'recepcion'), { studentId: sofia, bookingId: reserva, toClassId: lejos }, NOW);
     const [nueva] = await db.select({ status: booking.status }).from(booking).where(and(eq(booking.studentId, sofia), eq(booking.classId, lejos)));
     expect(nueva.status).toBe('reservada');
+  });
+
+  it('la alumna se cambia a una clase de un día abierto antes', async () => {
+    const martes = await makeClass(db, studio, '2026-11-24', '18:00');
+    const abierto = await makeClass(db, studio, '2026-12-04', '08:00');
+    const reserva = (await book(db, alumna(sofia), { studentId: sofia, classId: martes }, NOW)).bookingId;
+    await abrir('2026-12-04');
+    await moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, toClassId: abierto }, NOW);
+    const [nueva] = await db.select({ status: booking.status }).from(booking).where(and(eq(booking.studentId, sofia), eq(booking.classId, abierto)));
+    expect(nueva.status).toBe('reservada');
+    const [vieja] = await db.select({ status: booking.status }).from(booking).where(eq(booking.id, reserva));
+    expect(vieja.status).toBe('cancelada');
+  });
+
+  it('la lista de espera: en una clase llena de un día abierto antes se puede anotar; si el día se cierra, ya no', async () => {
+    const lejos = await makeClass(db, studio, '2026-12-03', '08:00');
+    await abrir('2026-12-03');
+    await fillClass(db, lejos, NOW);
+    expect(await loadEspera(db, lejos, sofia, NOW, { storage })).toMatchObject({ estado: 'nada', noPuedeAnotarse: null });
+    await db.delete(diaAbierto).where(eq(diaAbierto.localDate, '2026-12-03'));
+    expect(await loadEspera(db, lejos, sofia, NOW, { storage })).toMatchObject({ estado: 'nada', noPuedeAnotarse: 'Esta clase se abre 7 días antes.' });
   });
 
   it('el equipo reserva por ella un día que ella todavía no ve; una clase cerrada o cancelada, no', async () => {
