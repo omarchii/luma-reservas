@@ -111,17 +111,18 @@ export async function sinEnterarse(db: DbOrTx, e: Equipo, now: Date, soloClase?:
   const pares = new Map<string, (typeof avisos)[number]>();
   for (const n of avisos) if (conPendiente.has(n.classId)) pares.set(`${n.classId}:${n.tipo}`, n);
   const rules = await getBookingRules(db);
-  const porPar = await Promise.all(
-    [...pares.values()].map(async (c) => {
-      try {
-        return { c, entregas: await entregaDeAvisos(db, e, { classId: c.classId, tipo: c.tipo as TipoAvisoClase }, now, rules) };
-      } catch (err) {
-        // No ve esa clase o no puede: en «Te esperan» no es para esta persona; en la hoja se dice.
-        if (err instanceof UserFacingError && !soloClase) return { c, entregas: [] };
-        throw err;
-      }
-    }),
-  );
+  // Una por una, no con `Promise.all`: «Ya se enteró» llama aquí dentro de una transacción (un solo cliente de
+  // node-postgres), y encimar consultas en un cliente es obsoleto en pg 8 y se quita en pg 9. Son pocas clases.
+  const porPar: { c: (typeof avisos)[number]; entregas: Entrega[] }[] = [];
+  for (const c of pares.values()) {
+    try {
+      porPar.push({ c, entregas: await entregaDeAvisos(db, e, { classId: c.classId, tipo: c.tipo as TipoAvisoClase }, now, rules) });
+    } catch (err) {
+      // No ve esa clase o no puede: en «Te esperan» no es para esta persona; en la hoja se dice.
+      if (err instanceof UserFacingError && !soloClase) porPar.push({ c, entregas: [] });
+      else throw err;
+    }
+  }
   type Ultimo = Entrega & { tipo: TipoAvisoClase; cls: (typeof avisos)[number] };
   // El más nuevo; con la misma hora, un orden fijo (por tipo y luego por aviso) para que no dependa de cómo llegaron.
   const masNuevo = (x: Ultimo, a: Ultimo) =>

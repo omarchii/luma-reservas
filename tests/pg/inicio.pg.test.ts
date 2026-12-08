@@ -1,9 +1,10 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Tx } from '@/db';
-import { auditLog, studentNotification } from '@/db/schema';
+import { auditLog, studentNotification, teamMember } from '@/db/schema';
 import { cancelClass } from '@/lib/booking/class-cancel';
-import { yaSeEntero } from '@/lib/equipo/inicio/no-se-entero';
+import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
+import { candadoAviso, yaSeEntero } from '@/lib/equipo/inicio/no-se-entero';
 import { SISTEMA, at, fillClass, makeClass, makeStudio, type Studio } from '../helpers/booking';
 import { makeEquipo } from '../helpers/equipo';
 import { startRealPostgres } from './helpers';
@@ -23,8 +24,8 @@ afterAll(async () => ctx?.stop());
 
 const { overlap } = overlapTools(() => ctx);
 
-/** El mismo candado que toma `yaSeEntero` (`no-se-entero.ts`): si cambia allá, cambia aquí. */
-const holdAviso = (avisoId: string) => (tx: Tx) => tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`luma:aviso.enterada:${avisoId}`}))`);
+/** El mismo candado que toma `yaSeEntero`. */
+const holdAviso = (avisoId: string) => (tx: Tx) => tx.execute(sql`select pg_advisory_xact_lock(hashtext(${candadoAviso(avisoId)}))`);
 
 /** Una clase cancelada con el aviso de una alumna en «no le llegó». Cada caso, su propia hora. */
 let hour = 17;
@@ -56,6 +57,23 @@ describe('«Ya se enteró», con Postgres real', () => {
     const b = await makeEquipo(ctx.db, 'duena');
     const r = await Promise.all([yaSeEntero(ctx.db, a, { avisoId }, NOW), yaSeEntero(ctx.newDb(), b, { avisoId }, NOW)]);
     expect(r.map((x) => x.hecho).sort()).toEqual([false, true]);
+    expect(await ctx.db.select().from(auditLog).where(and(eq(auditLog.action, 'aviso.enterada'), eq(auditLog.entityId, avisoId)))).toHaveLength(1);
+  });
+
+  it('con dos tipos de aviso en la misma clase (se movió y luego cambió de coach), dos a la vez: un solo renglón', async () => {
+    const cls = await makeClass(ctx.db, studio, '2026-12-10', '08:00');
+    const [s] = await fillClass(ctx.db, cls, at('2026-12-08', '10:00'));
+    await moveClass(ctx.db, SISTEMA, { classId: cls, time: '09:00' }, at('2026-12-08', '12:00'));
+    const [ross] = await ctx.db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    await changeClassCoach(ctx.db, SISTEMA, { classId: cls, coachId: ross.id }, at('2026-12-09', '07:00'));
+    await ctx.db.update(studentNotification).set({ deliveredAt: NOW, emailResult: 'apagado', pushResult: 'apagado' }).where(eq(studentNotification.studentId, s.studentId));
+    // El último es el del cambio de coach: es el que pide «Ya se enteró».
+    const [{ id: avisoId }] = await ctx.db.select({ id: studentNotification.id }).from(studentNotification)
+      .where(and(eq(studentNotification.studentId, s.studentId), eq(studentNotification.kind, 'coach_cambiada')));
+    const a = await makeEquipo(ctx.db, 'recepcion');
+    const b = await makeEquipo(ctx.db, 'duena');
+    const r = await overlap(holdAviso(avisoId), [() => yaSeEntero(ctx.db, a, { avisoId }, NOW), () => yaSeEntero(ctx.newDb(), b, { avisoId }, NOW)]);
+    expect(r.map((x) => (x.status === 'fulfilled' ? x.value.hecho : x.reason)).sort()).toEqual([false, true]);
     expect(await ctx.db.select().from(auditLog).where(and(eq(auditLog.action, 'aviso.enterada'), eq(auditLog.entityId, avisoId)))).toHaveLength(1);
   });
 });

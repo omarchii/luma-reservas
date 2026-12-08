@@ -4,7 +4,8 @@ import type { Db } from '@/db';
 import { auditLog, notification, studentNotification, teamMember } from '@/db/schema';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
-import { enterada, leerNoSeEntero, yaSeEntero } from '@/lib/equipo/inicio/no-se-entero';
+import { NO_ENCONTRADA } from '@/lib/equipo/acceso';
+import { candadoAviso, enterada, leerNoSeEntero, yaSeEntero } from '@/lib/equipo/inicio/no-se-entero';
 import { leerTeEsperan } from '@/lib/equipo/inicio/te-esperan';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, at, fillClass, makeClass, makeStudio, type Filled, type Studio } from './helpers/booking';
@@ -82,6 +83,30 @@ describe('«Ya se enteró»', () => {
     await expect(yaSeEntero(db, await makeEquipo(db, 'coach', { coachId: studio.coachId }), { avisoId }, NOW)).rejects.toThrow();
     expect(await yaSeEntero(db, await makeEquipo(db, 'recepcion'), { avisoId }, at('2026-12-09', '19:00'))).toEqual({ hecho: false });
     expect(await db.select().from(auditLog).where(eq(auditLog.action, 'aviso.enterada'))).toHaveLength(0);
+  });
+});
+
+describe('quien tiene el permiso pero no ve la clase (de otra coach)', () => {
+  it('la hoja dice el error, «Ya se enteró» no deja renglón y la tarjeta no sale', async () => {
+    const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    const otra = await makeEquipo(db, 'coach', { coachId: ross.id, permissions: ['clases.ver_propias', 'reservas.alumnas'] });
+    await expect(leerNoSeEntero(db, otra, { avisoId }, NOW)).rejects.toThrow(NO_ENCONTRADA);
+    await expect(yaSeEntero(db, otra, { avisoId }, NOW)).rejects.toThrow(NO_ENCONTRADA);
+    expect(await db.select().from(auditLog).where(eq(auditLog.action, 'aviso.enterada'))).toHaveLength(0);
+    expect((await leerTeEsperan(db, otra, NOW)).some((t) => t.tipo === 'no_se_entero')).toBe(false);
+  });
+});
+
+describe('el id del aviso en mayúsculas', () => {
+  it('es el mismo aviso: la hoja sale, el renglón lleva el id en minúsculas y el candado es el mismo', async () => {
+    const rec = await makeEquipo(db, 'recepcion');
+    const grande = avisoId.toUpperCase();
+    expect(candadoAviso(grande)).toBe(candadoAviso(avisoId));
+    expect(await leerNoSeEntero(db, rec, { avisoId: grande }, NOW)).toMatchObject({ avisoId });
+    expect(await yaSeEntero(db, rec, { avisoId: grande }, NOW)).toEqual({ hecho: true });
+    expect(await yaSeEntero(db, rec, { avisoId }, NOW)).toEqual({ hecho: false });
+    const renglones = await db.select().from(auditLog).where(eq(auditLog.action, 'aviso.enterada'));
+    expect(renglones.map((r) => r.entityId)).toEqual([avisoId]);
   });
 });
 

@@ -10,9 +10,15 @@ import { SIN_PERMISO, type Equipo } from '../acceso';
 import { TIPOS_AVISO_CLASE, refDeLaClave, type TipoAvisoClase } from '../entrega';
 import { PUEDEN_AVISAR, sinEnterarse } from './te-esperan';
 
+/** El candado de «Ya se enteró» para un aviso. En minúsculas: un uuid en mayúsculas es el mismo aviso. */
+export const candadoAviso = (avisoId: string) => `luma:aviso.enterada:${avisoId.toLowerCase()}`;
+
 const QUE: Record<TipoAvisoClase, string> = { clase_cancelada: 'cancelada', clase_movida: 'que se movió', coach_cambiada: 'que cambió de coach', espera_movida: 'que se movió' };
 
-/** Lo que enseña la hoja «no se ha enterado» (spec, sección 6). El teléfono, como en «a quién no le llegó» de Clases. */
+/**
+ * Lo que enseña la hoja «no se ha enterado» (spec, sección 6). El teléfono sale de `entregaDeAvisos` (`entrega.ts`), que
+ * lo da a quien ve la clase y puede cambiarla o reservar por alumnas: los permisos de la tarjeta (spec, 5.2 y 9).
+ */
 export type NoSeEntero = {
   avisoId: string;
   que: TipoAvisoClase;
@@ -35,9 +41,11 @@ async function claseDelAviso(db: DbOrTx, dedupeKey: string): Promise<string | nu
  * de `te-esperan.ts`, sobre la clase del aviso): su último aviso de esa clase, en «no le llegó», sin abrir, sin «Ya se
  * enteró» y con la clase por empezar. Así la hoja y la tarjeta no pueden contar distinto.
  */
-async function una(db: DbOrTx, e: Equipo, avisoId: string, now: Date): Promise<NoSeEntero | null> {
+async function una(db: DbOrTx, e: Equipo, id: string, now: Date): Promise<NoSeEntero | null> {
   if (!PUEDEN_AVISAR.some((p) => e.permissions.has(p))) throw new UserFacingError(SIN_PERMISO);
-  if (!isUuid(avisoId)) return null;
+  if (!isUuid(id)) return null;
+  // Como lo guarda Postgres: así se encuentra entre los de la tarjeta y el renglón de la bitácora (texto) es el mismo.
+  const avisoId = id.toLowerCase();
   const [n] = await db
     .select({ dedupeKey: studentNotification.dedupeKey })
     .from(studentNotification)
@@ -80,7 +88,7 @@ export async function yaSeEntero(db: Db, e: Equipo, input: { avisoId: string }, 
   if (!PUEDEN_AVISAR.some((p) => e.permissions.has(p))) throw new UserFacingError(SIN_PERMISO);
   if (!isUuid(input.avisoId)) return { hecho: false }; // antes del candado: basura no toma candados
   return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`luma:aviso.enterada:${input.avisoId}`}))`);
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${candadoAviso(input.avisoId)}))`);
     const r = await una(tx, e, input.avisoId, now);
     if (!r) return { hecho: false };
     await logAudit(tx, {
