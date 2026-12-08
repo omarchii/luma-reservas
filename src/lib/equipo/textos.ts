@@ -128,8 +128,10 @@ async function avisarEnLaCampana(tx: Tx, version: string, now: Date): Promise<nu
  * Guarda un documento. `correccion`: el texto y su fecha. `fondo`: además la versión. Términos y Privacidad comparten la
  * suya (el día de Cancún, o `AAAA-MM-DD.2`, `.3`… si ya hubo otro ese día) y guardan el cambio en `fondos` con sus partes;
  * el permiso de salud, la suya (una por día) y el aviso en la campana. El mismo contenido que ya tenía no escribe nada,
- * salvo «de fondo» cuando el último cambio de fondo de ese documento no es de hoy: se guardó como corrección y era de
- * fondo (revisión P3-M3), y así se puede subir la versión sin tocar el texto.
+ * salvo «de fondo» cuando hubo una corrección desde el último cambio de fondo (revisión P3-M3: se guardó como corrección
+ * y era de fondo), y así se puede subir la versión sin tocar el texto. En Términos y Privacidad, «de fondo» no escribe si
+ * el texto es igual a la base de su último cambio de fondo (o, si nunca tuvo uno, al de arranque sin tocar); en el
+ * permiso de salud, si su versión ya es de hoy.
  */
 export async function guardarTexto(db: Db, e: Equipo, raw: GuardarTexto, now: Date): Promise<TextoGuardado> {
   puede(e, 'textos.editar');
