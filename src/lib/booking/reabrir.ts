@@ -56,7 +56,8 @@ export async function reabrir(
       // Las del día se leen y se bloquean aquí, ya con el candado (en orden de id, como `lockClasses`, en una sola
       // consulta): una que otra operación cerró o creó cerrada ese día antes del candado (el horario de siempre en un
       // turno cerrado) también vuelve; antes se leían fuera y esa se quedaba cerrada (encontrado con Postgres real, caso
-      // 25 de la tarea 16 del plan del panel). Se abren por hora.
+      // 25 de la tarea 16 del plan del panel). Se abren por hora. Se bloquean todas las del día, no solo las cerradas de esa
+      // parte: más de lo justo, pero más seguro y sin cruces (revisión de calidad de la tarea 16, menor 2: se queda así).
       const delDia = await tx.select().from(classSession).where(eq(classSession.localDate, input.date)).orderBy(asc(classSession.id)).for('no key update');
       const clases = delDia.filter(porAbrir).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
       if (clases.length === 0) throw new UserFacingError(NADA_QUE_ABRIR[input.parte]);

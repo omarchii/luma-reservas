@@ -286,3 +286,53 @@ describe('volver a abrir el día, la mañana o la tarde', () => {
     expect((await clase(ocho)).status).toBe('cancelada');
   });
 });
+
+/**
+ * La conexión que, justo antes de abrir la transacción (después de lo que se lee afuera), deja que «otra persona» cambie el
+ * día: así se fija, sin carrera, que cerrar y volver a abrir leen las clases del día dentro, ya con el candado del día
+ * (tarea 16 del plan del panel, casos 24b y 25b con Postgres real).
+ */
+const conAlgoAntes = (antes: () => Promise<unknown>) => {
+  const envuelta = Object.create(db) as Db;
+  let hecho = false;
+  envuelta.transaction = (async (...args: Parameters<Db['transaction']>) => {
+    if (!hecho) {
+      hecho = true;
+      await antes();
+    }
+    return db.transaction(...args);
+  }) as Db['transaction'];
+  return envuelta;
+};
+
+describe('cerrar y volver a abrir leen las clases del día dentro de la transacción', () => {
+  it('cerrar la mañana también cierra una clase que se creó ese día después de la lectura de afuera', async () => {
+    let nueva = '';
+    const r = await closeDay(
+      conAlgoAntes(async () => (nueva = await makeClass(db, studio, DIA, '12:00'))),
+      SISTEMA,
+      { date: DIA, parte: 'manana' },
+      NOW,
+    );
+    expect(r.classes).toEqual([ocho, diez, nueva]);
+    expect(await clase(nueva)).toMatchObject({ status: 'cancelada', cancelOrigen: 'manana' });
+    expect((await clase(seis)).status).toBe('programada');
+  });
+
+  it('cerrar todo el día dice «Carga otra vez el día» si una de las que leyó ya no se puede cerrar, y no cierra nada', async () => {
+    const otra = conAlgoAntes(() => cancelClass(db, SISTEMA, { classId: diez }, NOW));
+    await expect(closeDay(otra, SISTEMA, { date: DIA }, NOW)).rejects.toThrow('Alguna de esas clases ya empezó, ya no está o no es de esa parte del día. Carga otra vez el día.');
+    expect([(await clase(ocho)).status, (await clase(seis)).status]).toEqual(['programada', 'programada']);
+  });
+
+  it('volver a abrir la mañana también abre una que se cerró con ella después de la lectura de afuera', async () => {
+    await closeDay(db, SISTEMA, { date: DIA, parte: 'manana' }, NOW);
+    let nueva = '';
+    const otra = conAlgoAntes(async () => {
+      nueva = await makeClass(db, studio, DIA, '12:00');
+      await db.update(classSession).set({ status: 'cancelada', cancelledAt: NOW, cancelOrigen: 'manana' }).where(eq(classSession.id, nueva));
+    });
+    expect(await reabrir(otra, SISTEMA, { date: DIA, parte: 'manana' }, NOW)).toEqual({ reabiertas: 3, ocupadas: 0 });
+    expect([(await clase(ocho)).status, (await clase(diez)).status, (await clase(nueva)).status]).toEqual(['programada', 'programada', 'programada']);
+  });
+});

@@ -1,5 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Tx } from '@/db';
 import { auditLog, booking, classSession, creditMovement, setting, studentNotification, teamMember } from '@/db/schema';
 import { deliverableUntil } from '@/lib/avisos/vigencia';
@@ -43,6 +43,7 @@ beforeAll(async () => {
   coach = await makeEquipo(ctx.db, 'coach', { coachId: studio.coachId });
   gerencia = await makeEquipo(ctx.db, 'duena');
 });
+afterEach(async () => ctx?.closeExtras());
 afterAll(async () => ctx?.stop());
 
 const { overlap } = overlapTools(() => ctx);

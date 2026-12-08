@@ -163,7 +163,9 @@ const SIN_CLASES_POR_CANCELAR: Record<ParteDelDia, string> = {
 /**
  * Bloquea todas las clases de ese día, en orden de id (como `lockClasses`), en una sola consulta: una clase extra que se
  * deshace (se borra) a la vez se salta. Quien llama ya tiene el candado del día, así que ninguna se crea ni vuelve a ponerse
- * en pie mientras.
+ * en pie mientras. Bloquea todas, también las canceladas, las ya empezadas y las de la otra parte: es más de lo justo (por
+ * unos milisegundos frena, por ejemplo, pasar lista en la mañana mientras se cierra la tarde), pero más seguro y sin
+ * cruces, porque todo va clase → alumnas (revisión de calidad de la tarea 16 del plan del panel, menor 2: se queda así).
  */
 async function lockElDia(tx: Tx, date: string): Promise<ClassRow[]> {
   return tx.select().from(classSession).where(eq(classSession.localDate, date)).orderBy(asc(classSession.id)).for('no key update');

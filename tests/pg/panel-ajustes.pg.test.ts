@@ -1,5 +1,5 @@
 import { and, eq, gt, inArray, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Db, Tx } from '@/db';
 import {
   booking,
@@ -78,6 +78,7 @@ beforeAll(async () => {
   // casos 3, 8 y 9 lo vuelven a escribir para no depender del orden.
   await writeState(ctx.db, 'reservas.clases_hasta', '2026-12-07');
 });
+afterEach(async () => ctx?.closeExtras());
 afterAll(async () => ctx?.stop());
 
 const { overlap } = overlapTools(() => ctx);
@@ -931,7 +932,9 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
       accion === 'cerrar' ? cerrarDia(ctx.newDb(), gerencia, { date: fecha, parte: turno }, NOW) : reabrirDia(ctx.newDb(), gerencia, { date: fecha, parte: turno }, NOW);
     const guardar = () =>
       guardarHorario(ctx.newDb(), gerencia, { weekday, turno, desde: fecha, coachId: studio.coachId, horas: [...nuevas], durationMinutes: 50, marca }, NOW);
-    // Cerrar espera la clase; volver a abrir, el candado del día. El guardado espera los dos.
+    // Al cerrar, otra conexión tiene la clase: el primero que llega toma el candado del día y espera la fila, y el segundo
+    // espera el día (con el cierre primero, el cierre espera la fila y el guardado el día; con el guardado primero, al
+    // revés). Al volver a abrir, otra conexión tiene el candado del día y los dos lo esperan.
     const hold = accion === 'cerrar' ? holdClass(cls) : (tx: Tx) => candadoDelDia(tx, fecha);
     const r = await overlap<unknown>(hold, primero === 'dia' ? [dia, guardar] : [guardar, dia], { inOrder: true });
     expect(r.map((x) => reason(x))).toEqual([null, null]);

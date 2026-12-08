@@ -58,7 +58,8 @@ export async function seEncima(db: DbOrTx, inicio: Date, fin: Date, opts: { meno
  * «de antes»): ahí el panel escribe la bitácora. Si falla, no se mueve nada.
  * Dos movimientos del mismo día van uno detrás del otro (casos de Fable del panel, 10): antes del candado de la clase se
  * toma el del día (`candadoDelDia`), siempre antes que cualquier fila, así que no cambia el orden clase → alumnas →
- * reservas ni se cruza con `closeDay` o `cancelClass` (que no lo piden). Si otra cosa crea una clase a esa misma hora a la
+ * reservas ni se cruza con `cancelClass` (que no lo pide); `closeDay` y `reabrir` también toman el del día, igual antes
+ * que cualquier fila. Si otra cosa crea una clase a esa misma hora a la
  * vez, el índice de una clase por hora lo frena y se dice igual: «A esa hora ya hay otra clase.».
  * Desde Clases es un ajuste a mano (`manual: true`): la clase queda `ajustada_at` y un horario de siempre nuevo ya no la
  * toca (plan de la 2b, decisión 4).
