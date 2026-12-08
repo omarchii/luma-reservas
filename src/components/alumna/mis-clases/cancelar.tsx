@@ -11,7 +11,7 @@ import { CERRAR_CIRCULO } from '@/components/alumna/cerrar-circulo';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { ET } from '@/components/alumna/et';
 import { ASheet, ASheetFooter } from '@/components/alumna/sheet';
-import { ATextLink } from '@/components/alumna/text-link';
+import { ATextLink, aQuieto } from '@/components/alumna/text-link';
 import type { CoachView } from '@/lib/alumna/horario';
 import type { MiClase } from '@/lib/alumna/mis-clases';
 import { cancelToast } from '@/lib/alumna/mis-clases-textos';
@@ -152,7 +152,7 @@ export function CancelarVentana({ clase: c, coach, today, tardeGasta, cancelarHo
             {cancela}
             {error}
             {/* `.btn.quieto`: sin fondo ni línea, 49 px de alto y 16 px a los lados. */}
-            <ATextLink onClick={cerrar} disabled={pending} className="border border-transparent px-4 py-[13px] text-sm leading-[21px]">
+            <ATextLink onClick={cerrar} disabled={pending} className={cn(aQuieto, 'border border-transparent px-4 py-[13px] text-sm leading-[21px]')}>
               {v.keep}
             </ATextLink>
           </>

@@ -8,7 +8,7 @@ import { markNoClassesNoticeAction } from '@/app/alumna/_acciones/horario';
 import { aButton } from '@/components/alumna/button';
 import { horarioHref, useHorarioParam } from '@/components/alumna/horario/params';
 import { AModal, AModalDescription, AModalTitle } from '@/components/alumna/modal';
-import { ATextLink } from '@/components/alumna/text-link';
+import { ATextLink, aQuieto } from '@/components/alumna/text-link';
 import { useDesktop } from '@/components/alumna/use-desktop';
 import { cn } from '@/lib/utils';
 
@@ -89,7 +89,7 @@ export function SinClasesAviso({ lead, palomitas, vencio, dia }: Props) {
           <Link href="/paquetes" className={aButton({ block: true })}>
             Ver paquetes
           </Link>
-          <ATextLink onClick={ahoraNo} className="min-h-[49px] text-sm">Ahora no</ATextLink>
+          <ATextLink onClick={ahoraNo} className={cn(aQuieto, 'min-h-[49px] text-sm')}>Ahora no</ATextLink>
         </div>
       </div>
     </AModal>

@@ -119,8 +119,25 @@ test.describe('Entrar', () => {
     await page.keyboard.type('00');
     await expect(page.getByLabel('Tu código de 6 números')).toHaveValue('00');
     await page.keyboard.type('0000');
-    await expect(page.getByRole('alert').filter({ hasText: 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Enviarme otro código' })).toBeVisible();
+    const error = page.getByRole('alert').filter({ hasText: 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?' });
+    await expect(error).toBeVisible();
+    // El mensaje va a la izquierda, junto a su ícono (8 px), y todos sus renglones empiezan en el mismo lugar (`.cod-m`).
+    const texto = await error.evaluate((p) => {
+      const icono = p.querySelector('svg')!.getBoundingClientRect();
+      const rango = document.createRange();
+      rango.setStartAfter(p.querySelector('svg')!);
+      rango.setEnd(p, p.childNodes.length);
+      const lefts = [...rango.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.left));
+      return { hueco: Math.min(...lefts) - Math.round(icono.right), lefts: new Set(lefts).size };
+    });
+    expect(texto).toEqual({ hueco: 8, lefts: 1 });
+    const otro = page.getByRole('button', { name: 'Enviarme otro código' });
+    await expect(otro).toBeVisible();
+    // Las ligas sueltas: en celular con su línea siempre (no hay cursor); en computadora se dibuja al pasar.
+    for (const liga of [otro, page.getByRole('button', { name: 'Cambiar correo' })]) {
+      const linea = await liga.evaluate((b) => getComputedStyle(b.querySelector('span')!, '::after').transform);
+      expect(linea).toBe(esComputadora(page) ? 'matrix(0, 0, 0, 1, 0, 0)' : 'matrix(1, 0, 0, 1, 0, 0)');
+    }
     await escribirCodigo(page, CODIGO);
     await expect(page.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
   });

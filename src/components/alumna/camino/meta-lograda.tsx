@@ -7,7 +7,7 @@ import { AButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
 import { AModal, AModalDescription, AModalTitle } from '@/components/alumna/modal';
 import { Papelitos } from '@/components/alumna/papelitos';
-import { aTextLink } from '@/components/alumna/text-link';
+import { aQuieto, aTextLink } from '@/components/alumna/text-link';
 import { giroMeta } from '@/lib/alumna/camino-vista';
 import type { CoachView } from '@/lib/alumna/horario';
 import type { Celebracion } from '@/lib/alumna/metas';
@@ -59,7 +59,7 @@ export function MetaLograda({ meta, coach }: { meta: Celebracion; coach: CoachVi
             Seguir
           </AButton>
           {/* `.btn.quieto`: sin fondo ni línea, 49 px de alto y 16 px a los lados. */}
-          <Link href="/mis-clases/camino" onClick={cerrar} className={cn(aTextLink, 'border border-transparent px-4 py-[13px] text-sm leading-[21px]')}>
+          <Link href="/mis-clases/camino" onClick={cerrar} className={cn(aTextLink, aQuieto, 'border border-transparent px-4 py-[13px] text-sm leading-[21px]')}>
             <span>Ver mi camino</span>
           </Link>
         </div>

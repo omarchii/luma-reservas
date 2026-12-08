@@ -20,7 +20,10 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(aviso.locator(':focus')).toHaveCount(1);
       await anotado;
       await revisarAccesibilidad(page);
-      await aviso.getByRole('button', { name: 'Ahora no' }).click();
+      // «Ahora no» es un `.btn.quieto` del dibujo: sin la línea que en celular llevan las ligas sueltas.
+      const ahoraNo = aviso.getByRole('button', { name: 'Ahora no' });
+      expect(await ahoraNo.evaluate((b) => getComputedStyle(b.querySelector('span')!, '::after').transform)).toBe('matrix(0, 0, 0, 1, 0, 0)');
+      await ahoraNo.click();
       await expect(page).toHaveURL(/\/\?dia=/);
 
       await abrirUnaClase(page);
