@@ -153,7 +153,7 @@ describe('interruptores y metas', () => {
     expect(await bitacora()).toEqual(['Encendió «Sin turnos: es de quien lo tome»', 'Apagó «Sin turnos: es de quien lo tome»']);
   });
 
-  it('las metas se guardan como lista, de menor a mayor y sin repetir; de 1 a 12, cada una desde 1', async () => {
+  it('las metas se guardan como lista, de menor a mayor y sin repetir; de 1 a 12, cada una de 1 a 10,000', async () => {
     const m = await marca('metas');
     const r = await cambiarRegla(db, g, { clave: 'metas', valor: [100, 5, 1, 5], marca: m }, NOW);
     expect(r.regla).toMatchObject({ tipo: 'metas', valor: [1, 5, 100] });
@@ -161,12 +161,12 @@ describe('interruptores y metas', () => {
     const m2 = r.regla.marca;
     await expect(cambiarRegla(db, g, { clave: 'metas', valor: [], marca: m2 }, NOW)).rejects.toMatchObject({ message: 'Elige de 1 a 12 metas.', field: 'valor' });
     await expect(cambiarRegla(db, g, { clave: 'metas', valor: Array.from({ length: 13 }, (_, i) => i + 1), marca: m2 }, NOW)).rejects.toThrow('Elige de 1 a 12 metas.');
-    await expect(cambiarRegla(db, g, { clave: 'metas', valor: [0, 5], marca: m2 }, NOW)).rejects.toThrow('Cada meta es un número de clases, desde 1.');
-    await expect(cambiarRegla(db, g, { clave: 'metas', valor: [2.5], marca: m2 }, NOW)).rejects.toThrow('Cada meta es un número de clases, desde 1.');
+    await expect(cambiarRegla(db, g, { clave: 'metas', valor: [0, 5], marca: m2 }, NOW)).rejects.toThrow('Cada meta es un número de clases, de 1 a 10,000.');
+    await expect(cambiarRegla(db, g, { clave: 'metas', valor: [2.5], marca: m2 }, NOW)).rejects.toThrow('Cada meta es un número de clases, de 1 a 10,000.');
     await expect(cambiarRegla(db, g, { clave: 'metas', valor: 'x', marca: m2 }, NOW)).rejects.toThrow('Revisa los datos.');
     // Cada meta tiene tope: una imposible no se guarda.
-    await expect(cambiarRegla(db, g, { clave: 'metas', valor: [1, 1e15], marca: m2 }, NOW)).rejects.toMatchObject({ message: 'Cada meta es un número de clases, desde 1.', field: 'valor' });
-    await expect(cambiarRegla(db, g, { clave: 'metas', valor: [10001], marca: m2 }, NOW)).rejects.toThrow('Cada meta es un número de clases, desde 1.');
+    await expect(cambiarRegla(db, g, { clave: 'metas', valor: [1, 1e15], marca: m2 }, NOW)).rejects.toMatchObject({ message: 'Cada meta es un número de clases, de 1 a 10,000.', field: 'valor' });
+    await expect(cambiarRegla(db, g, { clave: 'metas', valor: [10001], marca: m2 }, NOW)).rejects.toThrow('Cada meta es un número de clases, de 1 a 10,000.');
     expect(await bitacora()).toEqual(['Cambió «Las metas que se festejan»: 1, 5 y 100']);
     // Las 12 se cuentan sin las repetidas: 13 números con uno repetido son 12 metas.
     const doce = await cambiarRegla(db, g, { clave: 'metas', valor: [...Array.from({ length: 11 }, (_, i) => i + 1), 10000, 10000], marca: m2 }, NOW);

@@ -7,9 +7,10 @@ import type { LegalDocument, LegalTexts } from './texts';
  *
  * Se busca el número en todas las secciones del documento (el estudio les puede cambiar el nombre), renglón por renglón
  * (un número al final de un punto no se junta con la palabra del siguiente); `seccion` dice dónde está hoy. A
- * propósito no se buscan: «Llegadas tarde de más de 10 minutos» (la tolerancia de llegada, no es una regla) ni «al menos 24 horas de anticipación» (una recomendación). «Vigencia de 30 días» y «de 45 días» (Términos ›
- * Paquetes) son la vigencia de los paquetes, que se cambia en Paquetes: la busca `vigenciaEnTextos` (decisión 5; el
- * usuario, 2026-12-07). Los números escritos con letra («seis horas») no se reconocen.
+ * propósito no se buscan: «Llegadas tarde de más de 10 minutos» (la tolerancia de llegada, no es una regla) ni «al
+ * menos 24 horas de anticipación» (una recomendación). «Vigencia de 30 días» y «de 45 días» (Términos › Paquetes) son
+ * la vigencia de los paquetes, que se cambia en Paquetes: la busca `vigenciaEnTextos` (decisión 5; el usuario,
+ * 2026-12-07). Los números escritos con letra («seis horas») no se reconocen.
  */
 
 export type DocumentoConReglas = 'terminos' | 'privacidad';

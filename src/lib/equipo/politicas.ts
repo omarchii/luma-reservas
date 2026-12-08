@@ -21,7 +21,7 @@ import { SIN_PERMISO, puede, type Equipo } from './acceso';
 export const ABRE_DIAS_EN_HORARIO = 'Cuántos días ven las alumnas se cambia en «El horario de siempre».';
 const REVISA = 'Revisa los datos.';
 const METAS = 'Elige de 1 a 12 metas.';
-const UNA_META = 'Cada meta es un número de clases, desde 1.';
+const UNA_META = `Cada meta es un número de clases, de 1 a ${META_MAX.toLocaleString('es-MX')}.`;
 
 export type Unidad = 'minutos' | 'horas' | 'días' | 'clases';
 type Definicion = { clave: string; titulo: string; unidad?: Unidad };
