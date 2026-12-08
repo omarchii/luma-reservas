@@ -5,7 +5,7 @@ import { Dialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
-import { sheetDragOffset, shouldCloseOnDrag } from './sheet-drag';
+import { useSheetDrag } from './use-sheet-drag';
 
 type FocusTarget = NonNullable<Dialog.Popup.Props['finalFocus']>;
 
@@ -33,53 +33,24 @@ export type SheetProps = {
  */
 export function Sheet({ open, onOpenChange, title, eyebrow, description, children, footer, className, finalFocus, onClickCapture }: SheetProps) {
   const heading = useRef<HTMLHeadingElement>(null);
-  // Dónde se tocó la manija (null si no se está arrastrando). Va en una ref: soltar y perder la captura
-  // llegan seguidos y el segundo no debe ver un valor viejo.
-  const start = useRef<number | null>(null);
-  // y: cuánto bajó la hoja. dismissed: se soltó más abajo del límite y termina de bajar desde ahí, sin regresar.
-  const [drag, setDrag] = useState<{ y: number; dragging: boolean; dismissed: boolean } | null>(null);
+  const drag = useSheetDrag({ onDismiss: () => onOpenChange(false) });
   // Si se abre o se cierra por otro lado, el arrastre de antes ya no cuenta.
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) {
     setPrevOpen(open);
-    if (open) setDrag(null);
+    if (open) drag.clear();
   }
 
-  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!e.isPrimary || e.button !== 0) return;
-    start.current = e.clientY;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setDrag({ y: 0, dragging: true, dismissed: false });
-  };
-  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!e.isPrimary || start.current == null) return;
-    setDrag({ y: sheetDragOffset(e.clientY - start.current), dragging: true, dismissed: false });
-  };
-  const onPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!e.isPrimary || start.current == null) return;
-    const delta = e.clientY - start.current;
-    start.current = null;
-    if (e.type === 'pointerup' && shouldCloseOnDrag(delta)) {
-      setDrag({ y: sheetDragOffset(delta), dragging: false, dismissed: true });
-      onOpenChange(false);
-    } else {
-      setDrag(null);
-    }
-  };
-  const dragging = drag?.dragging ?? false;
-  // Mientras se arrastra, la hoja sigue al dedo; al soltarla abajo, termina de bajar desde donde quedó.
-  const dragStyle = drag?.dismissed ? { translate: '0 105%' } : drag?.y ? { translate: `0 ${drag.y}px` } : undefined;
-
   return (
-    <Dialog.Root open={open} onOpenChange={(next) => onOpenChange(next)} onOpenChangeComplete={(o) => { if (!o) { start.current = null; setDrag(null); } }}>
+    <Dialog.Root open={open} onOpenChange={(next) => onOpenChange(next)} onOpenChangeComplete={(o) => { if (!o) drag.reset(); }}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-[rgba(24,18,12,.44)] backdrop-blur-[3px] transition-opacity duration-(--t-base) data-starting-style:opacity-0 data-ending-style:opacity-0 motion-reduce:transition-none" />
         <Dialog.Popup
           initialFocus={heading}
           finalFocus={finalFocus}
           onClickCapture={onClickCapture}
-          data-dragging={dragging ? '' : undefined}
-          style={dragStyle}
+          data-dragging={drag.dragging ? '' : undefined}
+          style={drag.style}
           className={cn(
             'fixed inset-x-0 bottom-0 z-50 flex max-h-[calc(100dvh-28px)] flex-col rounded-t-xl bg-background text-ink shadow-lift outline-none',
             'transition-[translate] duration-(--t-sheet) ease-spring data-dragging:transition-none motion-reduce:transition-none',
@@ -93,11 +64,7 @@ export function Sheet({ open, onOpenChange, title, eyebrow, description, childre
           <div
             aria-hidden
             className="flex h-9 shrink-0 cursor-grab touch-none items-center justify-center lg:hidden"
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerEnd}
-            onPointerCancel={onPointerEnd}
-            onLostPointerCapture={onPointerEnd}
+            {...drag.handle}
           >
             <span className="h-1.5 w-10 rounded-full bg-input/60" />
           </div>
