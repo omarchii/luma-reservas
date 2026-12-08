@@ -4,12 +4,14 @@ import { pedirPausa } from '@/lib/alumna/congelar';
 import { loadMisClases, paqueteActual, paquetesVigentes } from '@/lib/alumna/mis-clases';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
+import { markAttendance } from '@/lib/booking/attendance';
 import { cancelClass } from '@/lib/booking/class-cancel';
+import { moveClass } from '@/lib/booking/class-move';
 import type { PackageView } from '@/lib/booking/decide';
 import { resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
-import { createTestDb } from './helpers/db';
+import { createTestDb, makeMember } from './helpers/db';
 
 const NOW = at('2026-11-23', '10:00');
 const p = (o: Partial<PackageView>): PackageView => ({ id: 'a', classes: 12, startsOn: '2026-11-01', expiresOn: '2026-12-15', balance: 3, pauses: [], followsId: null, validityDays: 44, ...o });
@@ -145,6 +147,22 @@ describe('Mis clases', () => {
     expect((await en('18:10')).puede).toEqual({ cambiarLugar: false, cambiarClase: false, cancelar: null });
     // Ya terminó: ya no es próxima.
     expect(await en('18:50')).toBeUndefined();
+  });
+
+  it('marcada como que llegó, ya no se le ofrece cancelar; cambiar de clase, solo si el estudio la movió (decisión del 2026-12-08)', async () => {
+    const hoy = await makeClass(db, studio, '2026-11-23', '18:00');
+    const bookingId = (await book(db, alumna(sofia), { studentId: sofia, classId: hoy }, NOW)).bookingId;
+    const equipo = { kind: 'equipo', id: (await makeMember(db, { role: 'coach', permissions: [] })).id } as const;
+    const en = async (time: string) => (await loadMisClases(db, sofia, at('2026-11-23', time))).proximas[0].puede;
+    await markAttendance(db, equipo, { bookingId, mark: 'llego' }, at('2026-11-23', '17:40'));
+    expect(await en('17:45')).toEqual({ cambiarLugar: true, cambiarClase: false, cancelar: null });
+    // Desmarcada, vuelve a ofrecerse (y es tarde).
+    await markAttendance(db, equipo, { bookingId, mark: 'sin_marcar' }, at('2026-11-23', '17:46'));
+    expect(await en('17:47')).toEqual({ cambiarLugar: true, cambiarClase: false, cancelar: 'tarde' });
+    // El estudio la mueve y se vuelve a marcar a la hora nueva: cambiar de clase sigue (sin costo), cancelar no.
+    await moveClass(db, SISTEMA, { classId: hoy, time: '19:00' }, at('2026-11-23', '17:50'));
+    await markAttendance(db, equipo, { bookingId, mark: 'llego' }, at('2026-11-23', '18:40'));
+    expect(await en('18:45')).toEqual({ cambiarLugar: true, cambiarClase: true, cancelar: null });
   });
 
   it('con una solicitud en revisión, su paquete lo dice y ya no ofrece congelar', async () => {

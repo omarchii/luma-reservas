@@ -32,7 +32,11 @@ export type MiClase = {
   ilimitado: boolean;
   /** Hasta qué instante cancelar regresa la clase y se puede cambiar de clase (reglas 4 y 5). */
   cambiaHasta: Date;
-  /** Lo que puede hacer a la hora de leerla. Al confirmar, el servidor lo revisa otra vez. */
+  /**
+   * Lo que puede hacer a la hora de leerla. Al confirmar, el servidor lo revisa otra vez. Marcada como que llegó, ya no
+   * cancela (`cancelBookingTx`, decisión del 2026-12-08); cambiar de clase sigue su regla (solo a tiempo: con la hora de
+   * siempre, solo si el estudio movió la clase).
+   */
   puede: { cambiarLugar: boolean; cambiarClase: boolean; cancelar: 'a_tiempo' | 'tarde' | null };
 };
 
@@ -109,6 +113,7 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
       bookingId: booking.id,
       packageId: booking.packageId,
       bookedAt: booking.createdAt,
+      attendance: booking.attendance,
       movedAt: classSession.movedAt,
       classId: classSession.id,
       date: classSession.localDate,
@@ -135,7 +140,7 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
     .orderBy(asc(classSession.startsAt));
 
   const pkgs = await loadPackages(db, studentId);
-  const proximas = rows.map(({ packageId, movedAt, bookedAt, ...r }): MiClase => {
+  const proximas = rows.map(({ packageId, movedAt, bookedAt, attendance, ...r }): MiClase => {
     // Lo mismo que cobra `cancelBooking`: si el estudio la movió después de que reservó, sin costo hasta que empieza.
     const movida = movidaDespues({ movedAt }, { createdAt: bookedAt });
     const k = cancelKind(r.startsAt, now, rules, movida);
@@ -144,7 +149,7 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
       time: studioTime(r.startsAt),
       ilimitado: pkgs.find((p) => p.id === packageId)?.classes === null,
       cambiaHasta: movida ? r.startsAt : new Date(r.startsAt.getTime() - rules.cancelarHoras * HOUR),
-      puede: { cambiarLugar: k !== 'ya_empezo', cambiarClase: k === 'a_tiempo', cancelar: k === 'ya_empezo' ? null : k },
+      puede: { cambiarLugar: k !== 'ya_empezo', cambiarClase: k === 'a_tiempo', cancelar: k === 'ya_empezo' || attendance === 'llego' ? null : k },
     };
   });
 

@@ -145,15 +145,18 @@ export function TuClase({ datos, today, cancelarHoras, onHecho }: { datos: TuCla
               <span>Cambiar a otra clase</span>
             </Link>
           ) : null}
-          <Link
-            href={`/mis-clases?cancelar=${c.bookingId}`}
-            replace
-            scroll={false}
-            className={cn(aTextLink, aTextLinkFija, pending && 'pointer-events-none opacity-50')}
-            {...apagada}
-          >
-            <span>Cancelar la clase</span>
-          </Link>
+          {/* Marcada como que llegó ya no se cancela (`puede.cancelar` null, decisión del 2026-12-08): sin la liga. */}
+          {c.puede.cancelar !== null ? (
+            <Link
+              href={`/mis-clases?cancelar=${c.bookingId}`}
+              replace
+              scroll={false}
+              className={cn(aTextLink, aTextLinkFija, pending && 'pointer-events-none opacity-50')}
+              {...apagada}
+            >
+              <span>Cancelar la clase</span>
+            </Link>
+          ) : null}
         </div>
       </ASheetFooter>
     </ASheet>

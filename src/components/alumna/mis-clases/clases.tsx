@@ -135,9 +135,12 @@ export function ClaseBoleto({ c, coach, today, cancelarHoras }: Props) {
             <Link href={abrir(c)} scroll={false} aria-label={`Cambiar tu clase de ${cuando}`} className={cn(aButton({ variant: 'outline', size: 'sm' }), 'px-4')}>
               Cambiar
             </Link>
-            <Link href={`/mis-clases?cancelar=${c.bookingId}`} scroll={false} aria-label={`Cancelar tu clase de ${cuando}`} className={aTextLink}>
-              <span>Cancelar</span>
-            </Link>
+            {/* Marcada como que llegó ya no se cancela (`puede.cancelar` null, decisión del 2026-12-08). */}
+            {c.puede.cancelar !== null ? (
+              <Link href={`/mis-clases?cancelar=${c.bookingId}`} scroll={false} aria-label={`Cancelar tu clase de ${cuando}`} className={aTextLink}>
+                <span>Cancelar</span>
+              </Link>
+            ) : null}
           </>
         ) : null}
       </div>
