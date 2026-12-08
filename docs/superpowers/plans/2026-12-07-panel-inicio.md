@@ -31,7 +31,7 @@
 Puerto de navegador: **`E2E_PORT=3110`** (3105 a 3109 ya los usan otras sesiones; avisar al tomarlo).
 
 **Cambios a la spec que el usuario aprobó el 2026-12-07** (tras la revisión aparte, `luma\research\revisiones\plan-panel-inicio-2026-12-07.md`; la spec ya los dice):
-- **La semana de la coach (5.9)** es la semana de calendario, de lunes a domingo, con HOY marcado y los días pasados, como el dibujo (`libre-d.js`, `semanaCoach`) y como la lectura de la semana de la 2b. Se lee con **una sola consulta propia** (`leerSemanaCoach`, tarea 8), sin esperar a la 2b y sin `diaParaEquipo`. Si la 2b ya está unida al llegar a la tarea 8 y su lectura da lo mismo (número por día y turno), `leerSemanaCoach` la llama.
+- **La semana de la coach (5.9)** es la semana de calendario, de lunes a domingo, con HOY marcado y los días pasados, como el dibujo (`libre-d.js`, `semanaCoach`): la semana de calendario de la 2b **más el domingo** (la «Leer la semana» de la 2b va de lunes a sábado, spec parte 1). Se lee con **una sola consulta propia** (`leerSemanaCoach`, tarea 8), sin esperar a la 2b y sin `diaParaEquipo`. Solo si la 2b ya está unida al llegar a la tarea 8 y su lectura trae también el domingo con el mismo dato (número por día y turno), `leerSemanaCoach` la llama (tarea 8, paso 1).
 - **«Lo último» (5.8):** lo que hizo la alumna se sabe por quién hizo el movimiento de la reserva (`credit_movement.actor_kind = 'alumna'`), no por la falta de renglón en la bitácora (tarea 7).
 - **Las direcciones de Clases** (`?dia=` y `&clase=`) quedan fijas como contrato en la spec parte 1 (sección de Clases): se guardan en los avisos de la campana desde la tarea 2.
 - **La hora completa** en las frases («a las 9:00 AM», con `laHora`), como el resto del panel, en lugar del «a las 9» del dibujo.
@@ -46,6 +46,7 @@ Puerto de navegador: **`E2E_PORT=3110`** (3105 a 3109 ya los usan otras sesiones
 - **Pruebas por tarea:** las suyas (`P test tests/<archivo>.test.ts`), `P exec tsc --noEmit` y `P lint`. Postgres real: `P test:pg`. Navegador: `$env:E2E_PORT='3110'; P test:e2e <archivo>`.
 - **Salud:** nada de `student_health` en el Inicio. Nada de salud a `console.*`, a la bitácora ni a un error.
 - **«Ver como»:** las lecturas usan `runEquipoRead` (ve lo que vería esa persona); las acciones, `runEquipoAction` (no escriben en ese modo).
+- **Lo que llega al navegador (segunda revisión, N1):** un `.tsx` de cliente (y `vistas.ts`) solo importa **tipos** (`import type`) de `src/lib/equipo/inicio/*` y de `src/lib/equipo/*`. Valores, solo de `fechas.ts`, `enlaces.ts` y `textos.ts` (frases y cuentas puras, sin lecturas) y de `@/lib/booking/time`. Los archivos que leen la base (`hoy.ts`, `numeros.ts`, `semana.ts`, …) arrastran `dia.ts` → `@/lib/alumna/horario` → `@/lib/photos/storage` (`node:fs/promises`), que Next no puede mandar al navegador; ni `tsc` ni Vitest lo ven, sale en el navegador o en `P build`.
 - **Pantallas (desde la tarea 10):** cada tarea trae su **comprobación visual antes de su revisión**: captura de la app a 390, 1024, 1280 y 1440 junto a su página del dibujo, y los valores (espacios, tamaños, colores, letras) se toman del CSS del prototipo, no de este plan; las tablas de valores de abajo son la guía y, si no coinciden con el CSS, manda el CSS. Las pruebas en verde no bastan. Si la base compartida (2c) ya dejó un token con el mismo valor (`--radio`, `--tj-sombra`, la tierra, el marfil), se usa el token. **Antes de tomar un valor, mirar en `fuente\p4-linea-conf.js` (`base.cel.p.inicio`, y `base.pc` si la trae) qué variante está elegida** (el celular del Inicio es `foto:'baja', letra:'centro', esp:'centrochico'`): el CSS trae varias y solo vale la elegida.
 - **Capturas a 390:** el proyecto `telefono` de Playwright es un Pixel 7 (412 de ancho); `capturas-inicio.spec.ts` fija `viewport` a 390×844 para esa captura (como `anchosDe` de la 2c, si ya está unida).
 - **Modelo:** todas las tareas con Opus en high. Revisión de cada tarea en agente aparte con Opus en high. Fable compara el paquete al unirse (ola 4a).
@@ -101,6 +102,7 @@ Puerto de navegador: **`E2E_PORT=3110`** (3105 a 3109 ya los usan otras sesiones
 | `src/lib/equipo/filtros-datos.ts` (nuevo) | `datosDeFiltros` (una tanda de consultas para todas), `evaluarAlumnas`, `cuentasFiltros`. |
 | `src/lib/equipo/alumnas.ts`, `ficha.ts` (cambian) | Leen los filtros y la seña de `filtros-datos.ts`. |
 | `src/lib/equipo/inicio/fechas.ts` (nuevo) | Días y meses en palabras y la fecha larga. Puras. El momento del día es `greetingFor` (`src/lib/greeting.ts`), que ya existe. |
+| `src/lib/equipo/inicio/textos.ts` (nuevo) | Frases y cuentas puras que usan las vistas de cliente: `plural` (tarea 3), `seguimientoDe` y `textoDe` (tarea 6), `fraseSemana` y `tituloSemana` (tarea 8). Sin lecturas. |
 | `src/lib/equipo/inicio/enlaces.ts` (nuevo) | A dónde lleva una clase, un día y un filtro. Puras. |
 | `src/lib/equipo/avisos-coach.ts` (nuevo) | `avisosDe` (pura) y `avisarCoach`. |
 | `src/lib/booking/class-cancel.ts`, `class-move.ts` (cambian) | Llaman a `avisarCoach` dentro de su transacción. |
@@ -113,7 +115,7 @@ Puerto de navegador: **`E2E_PORT=3110`** (3105 a 3109 ya los usan otras sesiones
 | `src/lib/equipo/inicio/ultimo.ts` | Lo último (5.8). |
 | `src/lib/activity.ts` (cambia) | Recibe `activityText` y `timeLabel` de `src/app/panel/inicio/actividad-texto.ts` (tarea 7), que se borra en la tarea 16. |
 | `src/lib/equipo/inicio/semana.ts` | La semana de la coach (5.9): lunes a domingo, una sola consulta. |
-| `src/app/panel/inicio/datos.ts` (nuevo) | Las lecturas que comparten varias piezas en una misma petición (`cache` de React): el día de hoy y los números. |
+| `src/lib/equipo/inicio/hoy.ts` (nuevo, tarea 3) | Las lecturas que comparten varias piezas en una misma petición (`unaVez`, con `cache` de React): `clasesDeHoy`, y los números desde la página (tarea 10). |
 | `src/lib/equipo/inicio/no-se-entero.ts` | La hoja «no se ha enterado», «Ya se enteró» y «Ya lo vi» (sección 6). |
 | `src/app/panel/inicio/actions.ts` (nuevo) | `yaSeEnteroAction`, `enteradaAction`, `noSeEnteroAction`, `inicioSeccionAction`. |
 | `src/app/panel/page.tsx` (cambia) | El Inicio nuevo. |
@@ -708,7 +710,8 @@ export const fechaLarga = (date: string) => `${diaConNumero(date)} de ${MESES[Nu
 import type { Filtro } from '../senas';
 
 /*
- * A dónde lleva el Inicio. Acuerdo con el plan de Hoy y Clases: si Clases lee otra forma de dirección, se cambia solo aquí.
+ * A dónde lleva el Inicio. Contrato con Clases (spec parte 1, 6.2): no se cambia; estas direcciones se guardan en
+ * `notification.href` (avisos de la coach), y cambiarlas pediría migrar datos.
  */
 export const hrefDelDia = (localDate: string) => `/panel/clases?dia=${localDate}`;
 export const hrefDeClase = (c: { id: string; localDate: string }) => `${hrefDelDia(c.localDate)}&clase=${c.id}`;
@@ -923,7 +926,7 @@ Spec, 5.1. Esta tarea también deja **una sola lectura del día de hoy por petic
 **Files:**
 - Modify: `src/lib/equipo/dia.ts` (la opción `sinMarcas`)
 - Create: `src/lib/equipo/inicio/hoy.ts` (`unaVez`, `clasesDeHoy`)
-- Create: `src/lib/equipo/inicio/saludo.ts`
+- Create: `src/lib/equipo/inicio/saludo.ts`, `src/lib/equipo/inicio/textos.ts` (empieza con `plural`; ver «Lo que llega al navegador» en las reglas)
 - Test: `tests/equipo-dia.test.ts` (un caso), `tests/inicio-saludo.test.ts`
 
 - [ ] **Paso 0a: `diaParaEquipo` sin marcas.** En `src/lib/equipo/dia.ts`:
@@ -1024,7 +1027,17 @@ it('resumenDelDia es pura', () => {
 
 - [ ] **Paso 2: Correr y ver que falla.** `P test tests/inicio-saludo.test.ts` → FALLA.
 
-- [ ] **Paso 3: `saludo.ts`.**
+- [ ] **Paso 3: `textos.ts` y `saludo.ts`.** Primero `src/lib/equipo/inicio/textos.ts` (las tareas 6 y 8 le suman lo suyo):
+
+```ts
+/*
+ * Frases y cuentas puras del Inicio. Sin lecturas de la base: las vistas de cliente (`vistas.ts`, «Intentar de nuevo»)
+ * importan de aquí, y un archivo que lee la base arrastraría `node:fs` al navegador (segunda revisión, N1).
+ */
+export const plural = (n: number, una: string, varias: string) => `${n} ${n === 1 ? una : varias}`;
+```
+
+Luego `saludo.ts` (servidor: lo dibuja `saludo.tsx`, que no es de cliente):
 
 ```ts
 import type { DbOrTx } from '@/db';
@@ -1034,6 +1047,7 @@ import type { Equipo } from '../acceso';
 import type { ClaseEquipo } from '../dia';
 import { fechaLarga } from './fechas';
 import { clasesDeHoy } from './hoy';
+import { plural } from './textos';
 
 export type ResumenDia = { clases: number; tomados: number; cupo: number; sigue: { time: string; coach: string; llena: boolean } | null };
 export type Saludo = {
@@ -1057,8 +1071,6 @@ export function resumenDelDia(clases: ClaseEquipo[], now: Date): ResumenDia {
     sigue: s ? { time: s.time, coach: s.coach.short, llena: s.ocupados >= s.lugares.length } : null,
   };
 }
-
-const plural = (n: number, una: string, varias: string) => `${n} ${n === 1 ? una : varias}`;
 
 /** La frase de la foto (5.1). Los casos sin clases, sin «Sigue…» y sin «llena» son propuesta de la spec. */
 export function fraseSaludo(d: ResumenDia, quien: 'estudio' | 'coach', ancho: 'cel' | 'pc'): string {
@@ -1085,7 +1097,7 @@ export async function leerSaludo(db: DbOrTx, e: Equipo, now: Date): Promise<Salu
 
 - [ ] **Paso 4: Correr.** `P test tests/inicio-saludo.test.ts tests/equipo-dia.test.ts tests/greeting.test.ts` → PASAN; `tsc`, `lint`.
 
-- [ ] **Paso 5: Commit.** `git add src/lib/equipo/dia.ts src/lib/equipo/inicio/hoy.ts src/lib/equipo/inicio/saludo.ts tests/equipo-dia.test.ts tests/inicio-saludo.test.ts` · `git commit -m "Inicio: la lectura del saludo (clases, lugares y la que sigue) y el día de hoy una sola vez por petición, sin marcas"`
+- [ ] **Paso 5: Commit.** `git add src/lib/equipo/dia.ts src/lib/equipo/inicio/hoy.ts src/lib/equipo/inicio/saludo.ts src/lib/equipo/inicio/textos.ts tests/equipo-dia.test.ts tests/inicio-saludo.test.ts` · `git commit -m "Inicio: la lectura del saludo (clases, lugares y la que sigue) y el día de hoy una sola vez por petición, sin marcas"`
 
 ---
 
@@ -1116,9 +1128,9 @@ y en el `.map` final: `({ alumna: s, estado: estadoDe(n), correo: n.emailResult,
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, freezeRequest, notification, studentNotification } from '@/db/schema';
+import { auditLog, freezeRequest, notification, studentNotification, teamMember } from '@/db/schema';
 import { cancelClass } from '@/lib/booking/class-cancel';
-import { moveClass } from '@/lib/booking/class-move';
+import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
 import { leerTeEsperan, ordenarTarjetas, type Tarjeta } from '@/lib/equipo/inicio/te-esperan';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, at, fillClass, makeClass, makeStudio, type Studio } from './helpers/booking';
@@ -1182,9 +1194,13 @@ describe('quién ve cada tarjeta', () => {
       .where(and(eq(studentNotification.studentId, s), eq(studentNotification.kind, 'clase_movida')));
     const rec = await makeEquipo(db, 'recepcion');
     expect(tipos(await leerTeEsperan(db, rec, NOW))).toContain('no_se_entero'); // el movida es el último y no le llegó
-    await cancelClass(db, SISTEMA, { classId: cls }, at('2026-12-09', '07:00'));
+    // Con la reserva en pie (no cancelar: tras cancelar, el «se movió» ya no sale por ningún camino y la prueba no
+    // ejercitaría la elección del último; segunda revisión, N4). Un cambio de coach después de mover no lo reemplaza.
+    const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    await changeClassCoach(db, SISTEMA, { classId: cls, coachId: ross.id }, at('2026-12-09', '07:00'));
     await db.update(studentNotification).set({ deliveredAt: NOW, emailResult: 'enviado' })
-      .where(and(eq(studentNotification.studentId, s), eq(studentNotification.kind, 'clase_cancelada')));
+      .where(and(eq(studentNotification.studentId, s), eq(studentNotification.kind, 'coach_cambiada')));
+    // Con el código de antes (cualquier aviso en «no le llegó») sale la tarjeta del «se movió»; con el último, no.
     expect((await leerTeEsperan(db, rec, NOW)).filter((x) => x.tipo === 'no_se_entero' && x.alumna.id === s)).toHaveLength(0);
   });
 
@@ -1218,7 +1234,7 @@ describe('quién ve cada tarjeta', () => {
 - [ ] **Paso 4: `te-esperan.ts`.**
 
 ```ts
-import { and, desc, eq, gt, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { auditLog, booking, classSession, notification, studentNotification, waitlistEntry } from '@/db/schema';
 import { addDays, studioDate, studioInstant, studioTime } from '@/lib/booking/time';
@@ -1287,7 +1303,10 @@ export async function noSeHanEnterado(db: DbOrTx, e: Equipo, now: Date) {
     .leftJoin(booking, sql`${booking.id}::text = ${ref}`)
     .leftJoin(waitlistEntry, sql`${waitlistEntry.id}::text = ${ref}`)
     .innerJoin(classSession, sql`${classSession.id} = coalesce(${booking.classId}, ${waitlistEntry.classId})`)
-    .where(and(inArray(studentNotification.kind, [...TIPOS_AVISO_CLASE]), isNotNull(studentNotification.deliveredAt), gt(studentNotification.createdAt, desde), gt(classSession.startsAt, now)));
+    // Sin pedir `deliveredAt`: un aviso más nuevo que sigue `enviando` también es candidato, para que el «último» sea
+    // él y no uno viejo que no le llegó (spec 5.2: `enviando` no cuenta; segunda revisión, N8). El estado se filtra
+    // después, sobre el último, y el tope de 60 días acota la lectura.
+    .where(and(inArray(studentNotification.kind, [...TIPOS_AVISO_CLASE]), gt(studentNotification.createdAt, desde), gt(classSession.startsAt, now)));
   type Ultimo = Entrega & { tipo: TipoAvisoClase; cls: (typeof candidatos)[number] };
   const ultimo = new Map<string, Ultimo>();
   for (const c of candidatos) {
@@ -1481,15 +1500,20 @@ describe('la lectura', () => {
     expect((await leerCelebrar(db, await makeEquipo(db, 'duena'), NOW))[0]).toMatchObject({ sena: 'meta', numero: 10 });
   });
 
-  it('el corte de «hoy» es la medianoche de Cancún, no la de UTC (las clases de las 19:00 y las 20:00 cuentan)', async () => {
-    // Con el corte en UTC (23:59 Z = 18:59 de Cancún) la de las 19:00 quedaba fuera de las previas.
+  it('el corte de «hoy» es la medianoche de Cancún: la de las 19:00 cuenta para la de las 20:00', async () => {
+    // Con el corte en UTC (23:59 Z = 18:59 de Cancún) la de las 19:00 quedaba fuera de las previas: la de las 20:00
+    // sería la 9 y no saldría nadie (segunda revisión, N3).
     const id = await conClaseHoy('Noche', '20:00');
     const [pkg] = await db.select({ packageId: booking.packageId }).from(booking).where(eq(booking.studentId, id));
-    const siete = await makeClass(db, studio, studioDate(NOW), '19:00');
+    for (let i = 1; i <= 8; i++) {
+      const c = await makeClass(db, studio, `2026-11-${String(i + 10).padStart(2, '0')}`, '08:00');
+      await db.insert(booking).values({ studentId: id, classId: c, reformerId: studio.reformers[0].id, packageId: pkg.packageId, status: 'tomada' });
+    }
+    const siete = await makeClass(db, studio, '2026-12-09', '19:00');
     await db.insert(booking).values({ studentId: id, classId: siete, reformerId: studio.reformers[1].id, packageId: pkg.packageId, status: 'reservada' });
-    const r = (await leerCelebrar(db, await makeEquipo(db, 'duena'), NOW)).find((x) => x.alumna.id === id);
-    // Dos clases hoy, ninguna antes: la de las 19:00 es su primera; si sale con el número de la de las 20:00, es 2.
-    expect(r).toMatchObject({ sena: 'primera' });
+    // 8 tomadas + la de las 19:00 de hoy: la de las 20:00 es la clase 10 (meta); la de las 19:00 es la 9 y no da seña.
+    expect((await leerCelebrar(db, await makeEquipo(db, 'duena'), NOW)).find((x) => x.alumna.id === id))
+      .toMatchObject({ sena: 'meta', numero: 10, clase: { time: '20:00' } });
   });
 });
 ```
@@ -1630,6 +1654,7 @@ Spec, 5.6 y 5.7. Una sola lectura (sección 8: «Seguimiento y números»).
 
 **Files:**
 - Create: `src/lib/equipo/inicio/numeros.ts`
+- Modify: `src/lib/equipo/inicio/textos.ts` (`Grupo`, `seguimientoDe`, `textoDe`: las usan las vistas de cliente de la tarea 14)
 - Test: `tests/inicio-numeros.test.ts`
 
 - [ ] **Paso 1: Prueba.**
@@ -1637,7 +1662,8 @@ Spec, 5.6 y 5.7. Una sola lectura (sección 8: «Seguimiento y números»).
 ```ts
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { leerNumeros, seguimientoDe, textoDe } from '@/lib/equipo/inicio/numeros';
+import { leerNumeros } from '@/lib/equipo/inicio/numeros';
+import { seguimientoDe, textoDe } from '@/lib/equipo/inicio/textos';
 import { createTestDb } from './helpers/db';
 import { at, fillClass, makeClass, makeStudio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -1681,24 +1707,9 @@ describe('la lectura', () => {
 
 - [ ] **Paso 2: Correr y ver que falla.** `P test tests/inicio-numeros.test.ts` → FALLA.
 
-- [ ] **Paso 3: `numeros.ts`.**
+- [ ] **Paso 3: Las puras, en `textos.ts`** (debajo de `plural`; sumar arriba `import type { Filtro } from '../senas';`):
 
 ```ts
-import type { DbOrTx } from '@/db';
-import { getBookingRules } from '@/lib/booking/rules';
-import type { Equipo } from '../acceso';
-import { cuentasFiltros } from '../filtros-datos';
-import { clasesDeHoy } from './hoy';
-import type { Filtro } from '../senas';
-import { resumenDelDia } from './saludo';
-
-export type Numeros = {
-  /** «22 de 30 lugares tomados hoy», con `clases.ver_todas`. */
-  lugares: { tomados: number; cupo: number } | null;
-  /** La cuenta de cada filtro, con `alumnas.ver` (la misma de Alumnas). */
-  cuentas: Record<Filtro, number> | null;
-  sinVenirDias: number;
-};
 export type Grupo = 'vencen_pronto' | 'sin_venir' | 'solo_muestra';
 
 /** Para seguimiento: los tres grupos en su orden, sin los que están en 0 (5.6). Cuenta alumnas, no paquetes. */
@@ -1720,6 +1731,26 @@ export function textoDe(clave: Grupo | 'nuevas', n: number, sinVenirDias: number
       return uno ? 'alumna nueva' : 'alumnas nuevas';
   }
 }
+```
+
+Y **`numeros.ts`** (lee la base: las vistas de cliente solo importan su tipo `Numeros`):
+
+```ts
+import type { DbOrTx } from '@/db';
+import { getBookingRules } from '@/lib/booking/rules';
+import type { Equipo } from '../acceso';
+import { cuentasFiltros } from '../filtros-datos';
+import { clasesDeHoy } from './hoy';
+import type { Filtro } from '../senas';
+import { resumenDelDia } from './saludo';
+
+export type Numeros = {
+  /** «22 de 30 lugares tomados hoy», con `clases.ver_todas`. */
+  lugares: { tomados: number; cupo: number } | null;
+  /** La cuenta de cada filtro, con `alumnas.ver` (la misma de Alumnas). */
+  cuentas: Record<Filtro, number> | null;
+  sinVenirDias: number;
+};
 
 /** Para seguimiento y los números, cada parte con su permiso. La coach no ve números (5.7). */
 export async function leerNumeros(db: DbOrTx, e: Equipo, now: Date): Promise<Numeros> {
@@ -1731,7 +1762,7 @@ export async function leerNumeros(db: DbOrTx, e: Equipo, now: Date): Promise<Num
 
 - [ ] **Paso 4: Correr.** `P test tests/inicio-numeros.test.ts` → PASA. `tsc`, `lint`.
 
-- [ ] **Paso 5: Commit.** `git add src/lib/equipo/inicio/numeros.ts tests/inicio-numeros.test.ts` · `git commit -m "Inicio: la lectura de «Para seguimiento» y los números, con la cuenta de los filtros"`
+- [ ] **Paso 5: Commit.** `git add src/lib/equipo/inicio/numeros.ts src/lib/equipo/inicio/textos.ts tests/inicio-numeros.test.ts` · `git commit -m "Inicio: la lectura de «Para seguimiento» y los números, con la cuenta de los filtros"`
 
 ---
 
@@ -1745,9 +1776,9 @@ Spec, 5.8 (computadora).
 - Create: `src/lib/equipo/inicio/ultimo.ts`
 - Test: `tests/inicio-ultimo.test.ts`
 
-- [ ] **Paso 1: `listRecentAudit` con su entidad.** En el `select` de `listRecentAudit` sumar `entity: auditLog.entity, entityId: auditLog.entityId`. Es solo agregar campos; quien la usa hoy no cambia. `P test tests/audit*.test.ts tests/activity*.test.ts` → pasan.
+- [ ] **Paso 1: `listRecentAudit` con su entidad.** En el `select` de `listRecentAudit` sumar `entity: auditLog.entity, entityId: auditLog.entityId`. Es solo agregar campos; quien la usa hoy no cambia. `P test tests/support.test.ts tests/account-photo.test.ts tests/activity.test.ts` (los que usan `listRecentAudit` y `groupActivity`; sin comodines, que PowerShell no expande) → pasan.
 
-- [ ] **Paso 1b: Las frases de la bitácora, a `src/lib/activity.ts`.** La bitácora guarda el verbo con mayúscula y sin sujeto («Canceló la clase…»), y algunas frases ya traen sujeto (`perfil.solicitar`, `web.publicada`). Quien las vuelve frase es `activityText` (`src/app/panel/inicio/actividad-texto.ts`), que la tarea 16 borra con lo demás de producción. Moverla: pasar `activityText`, `timeLabel` y sus constantes (`TIME`, `WITH_SUBJECT`, `AS_IS`, `NOT_A_VERB`) a `src/lib/activity.ts`; dejar en `actividad-texto.ts` solo `export { activityText, timeLabel } from '@/lib/activity';` (lo usa `actividad.tsx` hasta la tarea 16); en `tests/inicio-actividad.test.ts` cambiar el import a `@/lib/activity`. `P test tests/inicio-actividad.test.ts tests/activity*.test.ts` → pasan.
+- [ ] **Paso 1b: Las frases de la bitácora, a `src/lib/activity.ts`.** La bitácora guarda el verbo con mayúscula y sin sujeto («Canceló la clase…»), y algunas frases ya traen sujeto (`perfil.solicitar`, `web.publicada`). Quien las vuelve frase es `activityText` (`src/app/panel/inicio/actividad-texto.ts`), que la tarea 16 borra con lo demás de producción. Moverla: pasar `activityText`, `timeLabel` y sus constantes (`TIME`, `WITH_SUBJECT`, `AS_IS`, `NOT_A_VERB`) a `src/lib/activity.ts`; dejar en `actividad-texto.ts` solo `export { activityText, timeLabel } from '@/lib/activity';` (lo usa `actividad.tsx` hasta la tarea 16); en `tests/inicio-actividad.test.ts` cambiar el import a `@/lib/activity`. `P test tests/inicio-actividad.test.ts tests/activity.test.ts` → pasan.
 
 - [ ] **Paso 2: Prueba.**
 
@@ -1981,9 +2012,10 @@ Spec, 5.9, como la aprobó el usuario el 2026-12-07: la **semana de calendario, 
 **Files:**
 - Modify: `src/lib/equipo/inicio/fechas.ts` (`nombreDelDia`)
 - Create: `src/lib/equipo/inicio/semana.ts`
+- Modify: `src/lib/equipo/inicio/textos.ts` (`DiaCoach`, `fraseSemana`, `tituloSemana`: los usa la vista de cliente de la tarea 13)
 - Test: `tests/inicio-semana.test.ts`
 
-- [ ] **Paso 1: Si la 2b ya está unida**, revisar su lectura de la semana (`grep -rn "export async function" src/lib/equipo/semana*.ts`). Si da, de lunes a domingo, las clases de una coach con su hora y respeta `clases.ver_propias`, `leerSemanaCoach` la llama y arma de ahí su forma (número de mañana y de tarde por día); la prueba de abajo no cambia.
+- [ ] **Paso 1: Si la 2b ya está unida**, revisar su lectura de la semana (`grep -rn "export async function" src/lib/equipo`, la que lea la semana). La spec parte 1 la pide de lunes a sábado, así que lo normal es que no sirva y se quede la consulta propia. Solo si da, de lunes a domingo, las clases de una coach con su hora y respeta `clases.ver_propias`, `leerSemanaCoach` la llama y arma de ahí su forma (número de mañana y de tarde por día); la prueba de abajo no cambia.
 
 - [ ] **Paso 2: Prueba.**
 
@@ -1993,7 +2025,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { classSession, teamMember } from '@/db/schema';
 import { cancelClass } from '@/lib/booking/class-cancel';
-import { fraseSemana, leerSemanaCoach } from '@/lib/equipo/inicio/semana';
+import { leerSemanaCoach } from '@/lib/equipo/inicio/semana';
+import { fraseSemana, tituloSemana } from '@/lib/equipo/inicio/textos';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, at, makeClass, makeStudio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -2021,10 +2054,19 @@ describe('la semana de la coach', () => {
       ['2026-12-11', false, 0, 0], ['2026-12-12', false, 0, 0], ['2026-12-13', false, 0, 1],
     ]);
     expect(fraseSemana(s!)).toBe('Das clase el lunes en la mañana, el miércoles en la mañana y en la tarde y el domingo en la tarde.');
+    expect(tituloSemana(s!)).toBe('Tu semana · 4 clases');
     expect(await leerSemanaCoach(db, await makeEquipo(db, 'recepcion'), at('2026-12-09', '07:00'))).toBeNull();
   });
-  it('sin clases en la semana, sin frase', () => {
+  it('el domingo a las 23:30 de Cancún (ya lunes en UTC) sigue siendo su semana, con HOY en el domingo', async () => {
+    const studio = await makeStudio(db);
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const s = await leerSemanaCoach(db, coach, at('2026-12-13', '23:30'));
+    expect(s?.[0].dia).toBe('2026-12-07');
+    expect(s?.[6]).toMatchObject({ dia: '2026-12-13', hoy: true });
+  });
+  it('sin clases en la semana, sin frase; una sola clase, en singular', () => {
     expect(fraseSemana([{ dia: '2026-12-07', hoy: true, manana: 0, tarde: 0 }])).toBeNull();
+    expect(tituloSemana([{ dia: '2026-12-07', hoy: true, manana: 1, tarde: 0 }])).toBe('Tu semana · 1 clase');
   });
 });
 ```
@@ -2039,10 +2081,7 @@ import type { DbOrTx } from '@/db';
 import { classSession } from '@/db/schema';
 import { addDays, studioDate, studioTime, weekdayOf } from '@/lib/booking/time';
 import type { Equipo } from '../acceso';
-import { nombreDelDia } from './fechas';
-
-/** Un día de la semana de la coach: cuántas clases da en la mañana y en la tarde. */
-export type DiaCoach = { dia: string; hoy: boolean; manana: number; tarde: number };
+import type { DiaCoach } from './textos';
 
 /** El corte de mañana y tarde es el de la app de la alumna (`turnoOf`, `src/lib/alumna/horario.ts`): antes de las 14:00. */
 const deManana = (hhmm: string) => Number(hhmm.slice(0, 2)) < 14;
@@ -2067,6 +2106,17 @@ export async function leerSemanaCoach(db: DbOrTx, e: Equipo, now: Date): Promise
     return { dia, hoy: dia === hoy, manana: del.filter(deManana).length, tarde: del.filter((t) => !deManana(t)).length };
   });
 }
+```
+
+Y en **`textos.ts`** (sumar arriba `import { nombreDelDia } from './fechas';`; `fechas.ts` es pura):
+
+```ts
+/** Un día de la semana de la coach: cuántas clases da en la mañana y en la tarde. */
+export type DiaCoach = { dia: string; hoy: boolean; manana: number; tarde: number };
+
+/** «Tu semana · 4 clases», en singular con una (segunda revisión, N7). */
+export const tituloSemana = (dias: DiaCoach[]) =>
+  `Tu semana · ${plural(dias.reduce((n, d) => n + d.manana + d.tarde, 0), 'clase', 'clases')}`;
 
 const junta = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`);
 
@@ -2079,11 +2129,11 @@ export function fraseSemana(dias: DiaCoach[]): string | null {
 }
 ```
 
-El título es «Tu semana · N clases», con N la suma de mañana y tarde de los siete días; sin ninguna, el vacío de la spec («No tienes clases esta semana.», propuesta).
+El título es `tituloSemana` («Tu semana · N clases», con N la suma de mañana y tarde de los siete días; «1 clase» con una); sin ninguna, el vacío de la spec («No tienes clases esta semana.», propuesta).
 
 - [ ] **Paso 4: Correr.** `P test tests/inicio-semana.test.ts tests/inicio-fechas.test.ts` → PASAN. `tsc`, `lint`.
 
-- [ ] **Paso 5: Commit.** `git add src/lib/equipo/inicio/fechas.ts src/lib/equipo/inicio/semana.ts tests/inicio-semana.test.ts` · `git commit -m "Inicio: la semana de la coach (de lunes a domingo, una sola consulta)"`
+- [ ] **Paso 5: Commit.** `git add src/lib/equipo/inicio/fechas.ts src/lib/equipo/inicio/semana.ts src/lib/equipo/inicio/textos.ts tests/inicio-semana.test.ts` · `git commit -m "Inicio: la semana de la coach (de lunes a domingo, una sola consulta)"`
 
 ---
 
@@ -2313,6 +2363,7 @@ export async function inicioSeccionAction(seccion: string) {
         return leerCelebrar(db, e, now);
       case 'clases':
         return clasesDeHoy(db, e, now);
+      case 'seguimiento': // lee lo mismo que «numeros», pero se dibuja con su propia vista (segunda revisión, N5)
       case 'numeros':
         return leerNumeros(db, e, now);
       case 'ultimo':
@@ -2330,7 +2381,7 @@ Si `ActionResult` no tiene `ok` (`grep -n "export type ActionResult" src/lib/act
 
 - [ ] **Paso 7: «Ver como» no escribe.** En `tests/equipo-acciones.test.ts` (que ya prueba con la sesión simulada que `runEquipoAction` no escribe en «Ver como»), sumar el caso: con «Ver como» puesto, `yaSeEnteroAction` no deja renglón en la bitácora y `enteradaAction` no cambia `readAt`. Copiar la forma de simular la sesión del caso que ya existe.
 
-- [ ] **Paso 8: Correr todo lo del servidor.** `P test tests/inicio-*.test.ts tests/equipo-*.test.ts` → PASAN; `P test:pg`; `tsc`, `lint`.
+- [ ] **Paso 8: Correr todo lo del servidor.** `P test` completo (sin comodines: PowerShell no los expande) → PASA; `P test:pg`; `tsc`, `lint`.
 
 - [ ] **Paso 9: Commit.** `git add src/lib/equipo/inicio/no-se-entero.ts src/app/panel/inicio/actions.ts tests/inicio-no-se-entero.test.ts tests/pg/inicio.pg.test.ts tests/equipo-acciones.test.ts` · `git commit -m "Inicio: la hoja «no se ha enterado», «Ya se enteró» (bitácora, una sola vez), «Ya lo vi» y las acciones"`
 
@@ -2369,7 +2420,7 @@ Spec, 3 y 5.1. **Dibujo:** bloque 4, p1 (`inicio-cel`) y p2 (`inicio-pc`), contr
 
 - [ ] **Paso 1: Los datos de prueba.** En `scripts/e2e-prepare.ts`, sumar (con las funciones que ese archivo ya usa para crear alumnas, paquetes y reservas) lo que hace falta para ver cada pieza con datos: hoy, una alumna que cumple años y viene (con celular), otra que cumple y no viene (con celular), una en su primera clase, una cuya clase de hoy es su número 10; una pausa en revisión; una clase de esta noche cancelada con un aviso en «no le llegó» (entregado, correo y app `apagado`); para la coach del Inicio, una clase de mañana movida (aviso en su campana sin leer) y una clase suya de hoy con la lista abierta y sin marcar; dos alumnas con paquete por vencer en 3 días y una muestra tomada sin paquete. Todo con fechas relativas a hoy (como el resto del archivo), para que pase a cualquier hora con `test:e2e:hora`.
 
-**No tocar a `coach@prueba.mx`:** `tests/e2e/avisos.spec.ts:42` espera «Avisos, 2 sin leer» para esa cuenta (ligada a la ficha de Gaby, `scripts/e2e-prepare.ts:66`), y con la tarea 2 cualquier clase suya cancelada o movida le suma un aviso. Lo de la coach del Inicio va en **otra cuenta de coach**, `coach-inicio@prueba.mx` (plantilla `coach`, ligada a otra ficha de instructora), con su `storageState` en `preparar.setup.ts` y `COACH_INICIO` en `helpers.ts`. La clase cancelada de esta noche es de una coach **sin cuenta**. Así `coach@prueba.mx` sigue con sus 2 avisos. Las pruebas que gastan estado («Ya lo vi», «Ya se enteró») corren solo en el proyecto `computadora` (como `avisos.spec.ts`), porque los dos proyectos corren en paralelo sobre la misma base.
+**No tocar a `coach@prueba.mx`:** `tests/e2e/avisos.spec.ts:42` espera «Avisos, 2 sin leer» para esa cuenta (ligada a la ficha de Gaby, `scripts/e2e-prepare.ts:66`), y con la tarea 2 cualquier clase suya cancelada o movida le suma un aviso. Lo de la coach del Inicio va en **otra cuenta de coach**: `coach-inicio@prueba.mx`, nombre **«Coach Inicio»**, plantilla `coach`, con su `account` de contraseña como el bucle de cuentas que ya tiene `e2e-prepare.ts`, ligada a la ficha **«Valeria de Santiago Ruiz»** (la única de instructora que no usan otras pruebas: Gaby es de `coach@`, Vero y Mary Tere las vuelve a ligar `contenido.spec.ts` a media corrida, y Andrea y Angelia son `coaches2d`, que dan casi todas las clases de las pruebas de la alumna); su `storageState` en `preparar.setup.ts` y `COACH_INICIO` en `helpers.ts`. Se liga **antes** de `refreshStartupPublication`. El nombre no puede llevar «Coach Prueba»: `contenido.spec.ts`, `cuenta.spec.ts` y `solicitudes.flujo.ts` buscan `/Coach Prueba/` y con dos coincidencias Playwright falla en modo estricto. Sus clases de hoy y de mañana no pueden caer a la misma hora que otra clase programada (`class_session_start_idx` es único sobre `starts_at`): tomar la hora con `coachDelTurno` o una hora libre del día. Al ejecutar, comprobar con `grep -rn "Valeria" tests/e2e scripts/e2e-prepare.ts` que ninguna prueba cuente las clases, los avisos o la cuenta de esa ficha (hoy solo `contenido.spec.ts` la mueve de lugar en Equipo, que no la toca); si alguna choca, parar y avisar antes de crear otra ficha (una ficha nueva cambia la lista de Equipo que cuentan las pruebas de contenido). La clase cancelada de esta noche es de una coach **sin cuenta** (Andrea o Angelia). Así `coach@prueba.mx` sigue con sus 2 avisos. Las pruebas que gastan estado («Ya lo vi», «Ya se enteró») corren solo en el proyecto `computadora` (como `avisos.spec.ts`), porque los dos proyectos corren en paralelo sobre la misma base.
 
 - [ ] **Paso 2: La prueba de navegador (falla).** **Reemplazar** `tests/e2e/inicio.spec.ts` (hoy prueba el Inicio de producción, 101 renglones). Su caso de la coach («Mi perfil… Cómo llega tu cambio») se pasa a la prueba de `/panel/mi-perfil` si esa pantalla lo sigue enseñando, o se quita; se dice en el commit. Queda así:
 
@@ -2511,7 +2562,7 @@ export function ErrorDeSeccion({ seccion, titulo, mensaje }: { seccion: Seccion;
 }
 ```
 
-`vistas.ts` (cliente) junta, por sección, el componente que dibuja sus datos (`VISTAS = { 'te-esperan': TeEsperan, … }`); cada tarea siguiente suma el suyo. El error de `ActionResult` viene en `r.message` (`src/lib/action-result.ts:8`).
+`vistas.ts` (cliente) junta, por sección, el componente que dibuja sus datos (`VISTAS = { 'te-esperan': TeEsperan, … }`); cada tarea siguiente suma el suyo. `Seccion` es la unión de las claves de `inicioSeccionAction` (`'te-esperan' | 'celebrar' | 'clases' | 'seguimiento' | 'numeros' | 'ultimo' | 'semana'`): «Para seguimiento» y «Cómo va el estudio» leen lo mismo pero cada una tiene su clave y su vista, para que el «Intentar de nuevo» de una no dibuje la otra. Todo lo que `vistas.ts` junta llega al navegador: esas vistas siguen la regla «Lo que llega al navegador» (solo tipos de los archivos que leen la base; frases de `textos.ts`). El error de `ActionResult` viene en `r.message` (`src/lib/action-result.ts:8`).
 
 Valores (de `libre-d.css`; confirmar en el CSS):
 
@@ -2526,7 +2577,7 @@ Valores (de `libre-d.css`; confirmar en el CSS):
 
 - [ ] **Paso 5: Correr.** `$env:E2E_PORT='3110'; P test:e2e tests/e2e/inicio.spec.ts` → PASA. `tsc`, `lint`, `P test`.
 
-- [ ] **Paso 6: Las capturas.** Crear `tests/e2e/capturas-inicio.spec.ts` con la forma de `tests/e2e/capturas-panel.spec.ts` (de la 2c): `test.skip(!process.env.CAPTURAS)`, `ALTO = { 390: 844, 1024: 768, 1280: 800, 1440: 900 }`, `anchosDe(info)` (teléfono 390; computadora 1024, 1280, 1440), `fotoFija(page, \`fidelidad/inicio/${ancho}/${nombre}.png\`, { fullPage: true })`. Estados: Gerencia (`DUENA`) y Coach (`COACH`) con los datos del paso 1; Recepción si `preparar.setup.ts` tiene su sesión (si no, se suma una cuenta de Recepción ahí, con la plantilla `recepcion`); «Cargando» (con `page.route` que retrasa la página) y «No se pudo cargar» (con una variable de prueba que hace fallar la lectura del saludo, solo en `NODE_ENV=test`, o con `page.route` que corta la respuesta; anotar cuál se usó). Cada tarea de pantalla suma sus estados aquí.
+- [ ] **Paso 6: Las capturas.** Crear `tests/e2e/capturas-inicio.spec.ts` con la forma de `tests/e2e/capturas-panel.spec.ts` (de la 2c): `test.skip(!process.env.CAPTURAS)`, `ALTO = { 390: 844, 1024: 768, 1280: 800, 1440: 900 }`, `anchosDe(info)` (teléfono 390; computadora 1024, 1280, 1440), `fotoFija(page, \`fidelidad/inicio/${ancho}/${nombre}.png\`, { fullPage: true })`. Estados: Gerencia (`DUENA`) y Coach (`COACH_INICIO`, no `COACH`: los datos del paso 1 son suyos) con los datos del paso 1; Recepción si `preparar.setup.ts` tiene su sesión (si no, se suma una cuenta de Recepción ahí, con la plantilla `recepcion`); «Cargando» (con `page.route` que retrasa la página) y «No se pudo cargar» (con una variable de prueba que hace fallar la lectura del saludo, solo en `NODE_ENV=test`, o con `page.route` que corta la respuesta; anotar cuál se usó). Cada tarea de pantalla suma sus estados aquí.
 
 - [ ] **Paso 7: Comprobación visual** (arriba): saludo, foto, fecha, frase y error de página contra `inicio-cel` e `inicio-pc` en «Un día normal», «Cargando» y «No se pudo cargar», como Gerencia y como Coach.
 
@@ -2637,7 +2688,7 @@ Spec, 5.5 y 5.9. **Dibujo:** p1 y p2 (Gerencia y Coach).
 
 - [ ] **Paso 2: Las clases.** La lectura es `clasesDeHoy` (tarea 3; para la coach, solo las suyas). Tarjetas como en Clases: se usa la tarjeta de clase de las piezas comunes de Hoy y Clases si existe; si no, la del dibujo (`.d-ccs`: `flex-direction:column; gap:10px`; cada `.d-cc`) con hora en Young Serif, la coach con su foto y la figura de lugares (pieza común). Tocar una lleva a `hrefDeClase`. Vacío: «Hoy no hay clases.»; en celular, con todas terminadas, «Ya terminaron las clases de hoy.». Computadora: dentro de una tarjeta (`.d-tj.d-lst`) y «Ver la semana» lleva a `/panel/clases`.
 
-- [ ] **Paso 3: La semana de la coach.** Como el dibujo (`libre-d.js`, `semanaCoach`): título «Tu semana · N clases» (N, la suma de la semana), siete píldoras de lunes a domingo, cada una con el día abreviado arriba («LUN», o «HOY» en la de hoy) y el número de clases del día abajo («–» sin clases), y la frase `fraseSemana` abajo («Das clase el lunes en la mañana y …»). La rejilla lleva `role="img"` y `aria-label="Tus clases de la semana"` como el dibujo, y la frase dice lo mismo en texto. Sin clases en la semana, el vacío «No tienes clases esta semana.» (propuesta). En celular el título va arriba como sección (`sec`) y la rejilla en una tarjeta (`.d-tj`); en computadora el título va dentro de la tarjeta (`h2.d-h2`). **No** son `.d-tira` ni `.d-sig` (esas son «Las clases de hoy» y la clase que sigue). Valores (`libre-d.css:471-479`):
+- [ ] **Paso 3: La semana de la coach.** Como el dibujo (`libre-d.js`, `semanaCoach`): título `tituloSemana` («Tu semana · N clases», N la suma de la semana; `import { fraseSemana, tituloSemana, type DiaCoach } from '@/lib/equipo/inicio/textos'`, nunca de `semana.ts`), siete píldoras de lunes a domingo, cada una con el día abreviado arriba («LUN», o «HOY» en la de hoy) y el número de clases del día abajo («–» sin clases), y la frase `fraseSemana` abajo («Das clase el lunes en la mañana y …»). La rejilla lleva `role="img"` y `aria-label="Tus clases de la semana"` como el dibujo, y la frase dice lo mismo en texto. Sin clases en la semana, el vacío «No tienes clases esta semana.» (propuesta). En celular el título va arriba como sección (`sec`) y la rejilla en una tarjeta (`.d-tj`); en computadora el título va dentro de la tarjeta (`h2.d-h2`). **No** son `.d-tira` ni `.d-sig` (esas son «Las clases de hoy» y la clase que sigue). Valores (`libre-d.css:471-479`):
 
 | Pieza | Valores |
 |---|---|
@@ -2664,7 +2715,7 @@ Spec, 5.6, 5.7 y 5.8. **Dibujo:** p1 y p2 (control «A quién dar seguimiento»)
 
 - [ ] **Paso 1: Prueba de navegador (falla).** Gerencia: «Para seguimiento» con «2 paquetes por vencer» y «1 muestra sin paquete» (sin «Sin venir» si está en 0); tocar «paquetes por vencer» abre `/panel/alumnas?filtro=vencen_pronto` con el mismo número en el botón de filtros (si el plan de Alumnas ya lo construyó; si no, solo la dirección). «Cómo va el estudio» con «lugares tomados hoy», «paquetes por vencer» y «alumnas nuevas», sin dinero. En computadora, «Lo último» con cuatro renglones; en celular no sale.
 
-- [ ] **Paso 2: Para seguimiento** (`seguimientoDe`, `textoDe`): tres números juntos que se tocan; un grupo en 0 no sale; los tres en 0, la sección no sale. Cada uno es un enlace a `hrefDeFiltro`. Valores: `.d-nums.b4-3` (`grid-template-columns:repeat(var(--n,3),minmax(0,1fr)); gap:8px`; botones `min-height:84px`; `em` 13px), con `--n` igual a los grupos que salen. Las pausas no salen aquí.
+- [ ] **Paso 2: Para seguimiento** (`seguimientoDe`, `textoDe`, de `@/lib/equipo/inicio/textos`; de `numeros.ts`, solo `import type { Numeros }`). Su vista va en `VISTAS` con la clave `'seguimiento'` y la de los números con `'numeros'`. Tres números juntos que se tocan; un grupo en 0 no sale; los tres en 0, la sección no sale. Cada uno es un enlace a `hrefDeFiltro`. Valores: `.d-nums.b4-3` (`grid-template-columns:repeat(var(--n,3),minmax(0,1fr)); gap:8px`; botones `min-height:84px`; `em` 13px), con `--n` igual a los grupos que salen. Las pausas no salen aquí.
 
 - [ ] **Paso 3: Los números** (título «Cómo va el estudio»): «22 de 30 · lugares tomados hoy» (a `hrefDelDia(hoy)`), «9 · paquetes por vencer» (a `hrefDeFiltro('vencen_pronto')`) y «14 · alumnas nuevas» (a `hrefDeFiltro('nuevas')`); cada uno solo con su permiso; un número en 0 sí sale. Sin líneas; al presionar, su cuadro se pone gris (`:active` con el fondo del dibujo). Valores: `.d-nums` (`grid 1fr 1fr; gap:18px 16px`; `b` 28px 400; `em` 14px). Son tres en vez de los cuatro dibujados: el mismo cuadro, sin el de dinero.
 
@@ -2754,7 +2805,7 @@ Spec, 5.10.
 
 **Lo que este plan decide y la spec no dice**, con lo que dijo la revisión aparte (`luma\research\revisiones\plan-panel-inicio-2026-12-07.md`) y lo que decidió el usuario el 2026-12-07:
 
-1. **La semana de la coach:** sin esperar a la 2b, pero con **una sola consulta propia** (no `diaParaEquipo` siete veces) y de **lunes a domingo** con HOY, como el dibujo y la 2b. *Decidido por el usuario; la spec 5.9 ya lo dice.*
+1. **La semana de la coach:** sin esperar a la 2b, pero con **una sola consulta propia** (no `diaParaEquipo` siete veces) y de **lunes a domingo** con HOY, como el dibujo (la semana de la 2b más el domingo: la de la 2b va de lunes a sábado). *Decidido por el usuario; la spec 5.9 ya lo dice.*
 2. **Las direcciones de Clases** (`?dia=` y `&clase=`) en una sola función, **fijas como contrato** en la spec parte 1 (sección de Clases), porque se guardan en los avisos de la campana. *Decidido por el usuario.*
 3. «Te esperan» encuentra los avisos de «no se ha enterado» por la clave del aviso (`dedupeKey`, su segundo pedazo es la reserva o la fila) y luego pregunta a `entregaDeAvisos` por clase; `Entrega` suma `avisoId`, `avisoAt` y `leido`. Primero elige el último aviso y luego mira su estado; las lecturas llevan tope. *Aceptada por la revisión.*
 4. «Ya se enteró» usa un candado por aviso (`pg_advisory_xact_lock`; `audit_log` no tiene índice único y ponerle uno pediría migración), con el id validado antes de tomarlo. *Aceptada por la revisión.*

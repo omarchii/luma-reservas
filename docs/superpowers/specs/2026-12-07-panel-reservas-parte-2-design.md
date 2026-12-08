@@ -39,7 +39,7 @@ Esta spec dice, por pieza del Inicio: qué muestra, quién la ve y con qué perm
 | 6 | Cómo se entera la coach de que le movieron, cancelaron o quitaron una clase | **Campana y «Te esperan».** Aviso en la campana y, si la clase es de hoy o mañana, tarjeta en su «Te esperan» con «Enterada» (en la revisión pasó a «Ya lo vi», neutro). También a la coach nueva («Te toca»). |
 | 7 | Los «cambios sin publicar en tu página», que hoy salen arriba del Inicio | **Tarjeta en «Te esperan»** para quien puede publicar, con «Revisar». |
 | 8 | Cómo se quita «Natalia no se ha enterado» | **Botón «Ya se enteró» y sola.** «Ya se enteró» la quita para todo el equipo y queda en la bitácora; también se quita si ella abre el aviso en su app o si ya pasó la hora de la clase. |
-| 9 | (Tras la revisión del plan) La semana de la coach | **De lunes a domingo, con HOY**, como el dibujo y la 2b (5.9). |
+| 9 | (Tras la revisión del plan) La semana de la coach | **De lunes a domingo, con HOY**, como el dibujo: la semana de calendario de la 2b más el domingo (5.9). |
 | 10 | (Tras la revisión del plan) Cómo se sabe qué hizo la alumna en «Lo último» | **Por quién hizo el movimiento de la reserva** (`credit_movement.actor_kind`), no por la bitácora (5.8). |
 | 11 | (Tras la revisión del plan) La hora en las frases | **Completa** («a las 9:00 AM», con `laHora`), como el resto del panel; los textos de esta spec con «a las 9» se leen así. |
 | 12 | (Tras la revisión del plan) Las direcciones de Clases | **Fijas como contrato** en la parte 1, sección 6.2 (sección 10). |
@@ -267,10 +267,10 @@ En computadora, la campana va en su renglón, arriba de la foto, como en el rest
 
 ### 5.9 La semana de la coach
 
-- **Qué muestra:** su semana de calendario, **de lunes a domingo**, con los días que ya pasaron y HOY marcado, como el dibujo (p1 y p2 con «Quién la ve: Coach»; `fuente/libre-d.js`, `semanaCoach`): «Tu semana · N clases», siete píldoras con el número de clases de cada día y la frase «Das clase el lunes en la mañana y …» (mañana, antes de las 14:00). Sin las canceladas. Decidido por el usuario el 2026-12-07, tras la revisión del plan (antes decía «los próximos siete días», que no era el dibujo ni la semana de la 2b).
+- **Qué muestra:** su semana de calendario, **de lunes a domingo**, con los días que ya pasaron y HOY marcado, como el dibujo (p1 y p2 con «Quién la ve: Coach»; `fuente/libre-d.js`, `semanaCoach`): «Tu semana · N clases», siete píldoras con el número de clases de cada día y la frase «Das clase el lunes en la mañana y …» (mañana, antes de las 14:00). Sin las canceladas. Decidido por el usuario el 2026-12-07, tras la revisión del plan (antes decía «los próximos siete días», que no era el dibujo ni la semana de calendario de la 2b). La «Leer la semana» de la 2b va de lunes a sábado (spec parte 1); esta suma el domingo.
 - **Quién:** `clases.ver_propias`.
 - **Vacío:** «No tienes clases esta semana.» (propuesta).
-- **Datos:** una sola consulta propia, solo sus clases, sin esperar a la **2b**. Si la 2b ya está unida y su lectura de la semana da lo mismo, se usa la suya.
+- **Datos:** una sola consulta propia, solo sus clases, sin esperar a la **2b**. Si la 2b ya está unida y su lectura de la semana da lo mismo con el domingo incluido, se usa la suya.
 
 ### 5.10 Lo que se va del Inicio de producción
 
