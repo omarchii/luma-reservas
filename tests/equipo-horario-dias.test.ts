@@ -67,6 +67,22 @@ describe('cuántos días ven las alumnas', () => {
     expect(await delDia('2026-12-28')).toHaveLength(5);
   });
 
+  it('conserva otra regla ya cambiada y un cambio programado que todavía no llega', async () => {
+    const valeDesde = { cancelarHoras: { dia: '2026-12-20', antes: 6 } };
+    await db.update(setting).set({ value: { ...DEFAULT_BOOKING_RULES, pausaDiasMax: 20, valeDesde }, version: 3 }).where(eq(setting.key, BOOKING_RULES_KEY));
+    await guardarAbreDias(db, gerencia, { abreDias: 20, marca: marcaDe(7) }, LUNES);
+    expect(await getBookingRules(db)).toMatchObject({ abreDias: 20, pausaDiasMax: 20, valeDesde });
+  });
+
+  it('quita el cambio programado cuyo día ya pasó y deja lo demás', async () => {
+    const valeDesde = { cancelarHoras: { dia: '2026-12-01', antes: 6 } };
+    await db.update(setting).set({ value: { ...DEFAULT_BOOKING_RULES, pausaDiasMax: 20, valeDesde }, version: 3 }).where(eq(setting.key, BOOKING_RULES_KEY));
+    await guardarAbreDias(db, gerencia, { abreDias: 20, marca: marcaDe(7) }, LUNES);
+    const reglas = await getBookingRules(db);
+    expect(reglas).toMatchObject({ abreDias: 20, pausaDiasMax: 20 });
+    expect(reglas.valeDesde).toEqual({});
+  });
+
   it('bajar: anota los días que se dejarían de ver, que siguen viéndose; bajar otra vez anota solo los nuevos', async () => {
     const r = await guardarAbreDias(db, gerencia, { abreDias: 3, marca: marcaDe(7) }, LUNES);
     expect(r).toEqual({ abreDias: { valor: 3, hasta: '2026-12-10', marca: marcaDe(3) }, anotados: ['2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14'] });
