@@ -49,6 +49,14 @@ export function notaTuClase(c: Pick<MiClase, 'llego' | 'puede'>, cancelarHoras: 
   }
   return c.puede.cambiarClase ? null : tuClaseTarde(cancelarHoras);
 }
+/**
+ * La liga de «Tu próxima clase» en celular. Marcada como que llegó (`cancelar` null) no ofrece cancelar; si tampoco
+ * se cambia de clase, solo de lugar (re-revisión de la tarea 10, 2026-12-08).
+ */
+export function tocaPara(puede: MiClase['puede']): string {
+  if (puede.cancelar !== null) return 'Toca para cambiarla o cancelarla';
+  return puede.cambiarClase ? 'Toca para cambiarla' : 'Toca para cambiar de lugar';
+}
 /** La nota de abajo de la columna en computadora (`NOTAS_PC`). */
 export const notaCambia = (cancelarHoras: number) => `Cambia o cancela sin costo ${hastaAntes(cancelarHoras)}.`;
 /** H8: le ganaron el lugar que pidió. */

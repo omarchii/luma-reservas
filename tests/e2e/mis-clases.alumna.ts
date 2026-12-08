@@ -12,7 +12,7 @@ const paquete = (page: Page) => (esComputadora(page) ? page.getByRole('complemen
 /** Abre «Tu clase» de la última clase a tiempo (la alumna tiene dos a más de 6 horas). */
 async function abrirTuClase(page: Page) {
   if (esComputadora(page)) await page.getByRole('link', { name: /^Cambiar tu clase de / }).last().click();
-  else await page.getByRole('main').getByRole('link', { name: /^(Toca para cambiarla o cancelarla|.+ · \d+:\d\d [AP]M)/ }).last().click();
+  else await page.getByRole('main').getByRole('link', { name: /^(Toca para cambiar|.+ · \d+:\d\d [AP]M)/ }).last().click();
   await expect(page).toHaveURL(/\/mis-clases\?clase=/);
   const hoja = page.getByRole('dialog');
   await expect(hoja.getByText('Tu clase.')).toBeVisible();
@@ -510,6 +510,8 @@ test.describe('Ya marcada como que llegó', () => {
     await visit(page, '/mis-clases');
     await expect(page.getByRole('heading', { level: 1, name: 'Mis clases' })).toBeAttached();
     await expect(page.getByRole('link', { name: /^Cancelar tu clase de / })).toHaveCount(0);
+    // En celular, la liga de «Tu próxima clase» ya no ofrece cancelar ni cambiar de clase.
+    if (!esComputadora(page)) await expect(page.getByRole('link', { name: 'Toca para cambiar de lugar' })).toBeVisible();
     // «Tu clase»: se cambia de lugar, pero no se cancela ni se cambia de clase, y la nota dice por qué (no las horas).
     const hoja = await abrirTuClase(page);
     await expect(hoja.getByText('Ya te marcaron como que llegaste: esta clase ya no se puede cancelar ni cambiar a otra, pero sí de lugar.')).toBeVisible();
@@ -554,7 +556,7 @@ for (const [proyecto, ancho] of ANCHOS) {
 /** Abre «Tu clase» de su próxima: en computadora, «Cambiar tu clase de …» del primer boleto; en celular, la próxima en grande. */
 async function abrirLaProxima(page: Page) {
   await page
-    .getByRole('link', { name: /^Cambiar tu clase de |^Toca para cambiarla o cancelarla/ })
+    .getByRole('link', { name: /^Cambiar tu clase de |^Toca para cambiar/ })
     .filter({ visible: true })
     .first()
     .click();

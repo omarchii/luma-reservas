@@ -19,6 +19,7 @@ import {
   paquetesVista,
   pausaAQuitar,
   quitarPausaDe,
+  tocaPara,
   tuClaseTarde,
   vacio,
 } from '@/lib/alumna/mis-clases-vista';
@@ -83,6 +84,15 @@ describe('la pastilla de cada clase', () => {
     expect(notaTuClase({ llego: true, puede: p(false, null) }, 0)).toBe('Ya te marcaron como que llegaste: esta clase ya no se puede cancelar ni cambiar a otra, pero sí de lugar.');
     // El estudio movió la clase: se cambia, pero no se cancela.
     expect(notaTuClase({ llego: true, puede: p(true, null) }, 6)).toBe('Ya te marcaron como que llegaste: esta clase ya no se puede cancelar.');
+  });
+
+  it('la liga de «Tu próxima clase» en celular: marcada como que llegó, sin cancelar (re-revisión de la tarea 10)', () => {
+    const p = (cambiarClase: boolean, cancelar: 'a_tiempo' | 'tarde' | null) => ({ cambiarLugar: true, cambiarClase, cancelar });
+    expect(tocaPara(p(true, 'a_tiempo'))).toBe('Toca para cambiarla o cancelarla');
+    expect(tocaPara(p(false, 'tarde'))).toBe('Toca para cambiarla o cancelarla');
+    expect(tocaPara(p(false, null))).toBe('Toca para cambiar de lugar');
+    // El estudio movió la clase: se cambia de clase, pero no se cancela.
+    expect(tocaPara(p(true, null))).toBe('Toca para cambiarla');
   });
 });
 
