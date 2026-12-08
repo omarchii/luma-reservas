@@ -166,7 +166,8 @@ export async function fotoFija(page: Page, path: string, opciones: { fullPage?: 
     await asentada(page);
     await page.screenshot({ path, fullPage: opciones.fullPage ?? false, animations: 'disabled', caret: 'hide' });
   } finally {
-    await soltarReloj(page);
+    // Si la página ya se cerró o se fue, no hay nada que soltar: que no tape el error de la foto.
+    await soltarReloj(page).catch(() => undefined);
   }
 }
 
@@ -180,6 +181,7 @@ export async function fotoFijaDe(pedazo: Locator, path: string) {
     await asentada(page);
     await pedazo.screenshot({ path, animations: 'disabled', caret: 'hide' });
   } finally {
-    await soltarReloj(page);
+    // Si la página ya se cerró o se fue, no hay nada que soltar: que no tape el error de la foto.
+    await soltarReloj(page).catch(() => undefined);
   }
 }
