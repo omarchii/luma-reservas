@@ -142,18 +142,19 @@ export async function guardarTexto(db: Db, e: Equipo, raw: GuardarTexto, now: Da
     if (marcaAntes !== d.marca) throw new CambioMientrasError(ajusteDe(antes, d.documento));
     const hoy = studioDate(now);
     const fondo = d.tipo === 'fondo';
-    // «El mismo texto de fondo» sube la versión una vez (revisión P3-M3): si el último cambio de fondo de este documento ya
-    // es de hoy, no escribe nada.
-    const fondoDeHoy =
-      d.documento === 'permisoSalud' ? antes.permisoSalud.version === hoy : antes.fondos.findLast((f) => f.documento === d.documento)?.desde === hoy;
-    if (marcaAntes === marcaDe(d.contenido) && (!fondo || fondoDeHoy)) return { texto: ajusteDe(antes, d.documento), cambio: false, avisadas: 0 };
+    // La base de las partes (Términos y Privacidad): lo que tenía en su último cambio de fondo; si aún no tiene, lo de antes.
+    const base =
+      d.documento === 'permisoSalud' ? null : (antes.bases[d.documento] ?? { intro: antes[d.documento].intro, secciones: antes[d.documento].secciones });
+    // «El mismo texto de fondo» (revisión P3-M3): no escribe nada si ya es el de su último cambio de fondo (Términos y
+    // Privacidad; una corrección en medio sí cuenta, aunque el cambio de fondo de antes sea de hoy) o, en el permiso de
+    // salud, si su versión ya es de hoy.
+    const yaEsDeFondo = d.documento === 'permisoSalud' ? antes.permisoSalud.version === hoy : marcaDe(base) === marcaDe(d.contenido);
+    if (marcaAntes === marcaDe(d.contenido) && (!fondo || yaEsDeFondo)) return { texto: ajusteDe(antes, d.documento), cambio: false, avisadas: 0 };
     const despues: LegalTexts = structuredClone(antes);
     let partes: string[] = [];
     if (d.documento === 'permisoSalud') {
       despues.permisoSalud = { version: fondo ? hoy : antes.permisoSalud.version, texto: d.contenido.texto };
-    } else {
-      // La base de las partes: lo que tenía en su último cambio de fondo; la primera vez que se guarda, lo de antes.
-      const base = antes.bases[d.documento] ?? { intro: antes[d.documento].intro, secciones: antes[d.documento].secciones };
+    } else if (base) {
       despues[d.documento] = { actualizado: hoy, ...d.contenido };
       despues.bases[d.documento] = base;
       if (fondo) {

@@ -149,6 +149,24 @@ describe('es un cambio de fondo', () => {
     expect(await avisos()).toEqual([]);
   });
 
+  it('de fondo, corrección y otra vez de fondo con el mismo texto, el mismo día: da .2 con lo corregido (revisión de calidad)', async () => {
+    const ana = await alumna('Ana');
+    const t1 = await terminos();
+    await guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t1), intro: 'Uno.' }, tipo: 'fondo', marca: t1.marca }, NOW);
+    await db.update(student).set({ termsVersion: '2026-12-08', termsAcceptedAt: NOW }).where(eq(student.id, ana));
+    const t2 = await terminos();
+    const secciones = t2.secciones.map((s, i) => (i === 0 ? { ...s, bloques: [{ tipo: 'parrafo' as const, texto: 'Se reserva desde la app.' }] } : s));
+    await guardarTexto(db, g, { documento: 'terminos', contenido: { intro: t2.intro, secciones }, tipo: 'correccion', marca: t2.marca }, at('2026-12-08', '16:00'));
+    const t3 = await terminos();
+    const r = await guardarTexto(db, g, { documento: 'terminos', contenido: contenido(t3), tipo: 'fondo', marca: t3.marca }, at('2026-12-08', '17:00'));
+    expect(r).toMatchObject({ cambio: true, texto: { version: '2026-12-08.2' } });
+    expect((await textosPendientes(db, ana)).pendientes).toMatchObject([{ documento: 'terminos', partes: [t2.secciones[0].titulo] }]);
+    // Otra vez de fondo con el mismo texto: ya es su último cambio de fondo; no escribe nada.
+    const t4 = await terminos();
+    expect(await guardarTexto(db, g, { documento: 'terminos', contenido: contenido(t4), tipo: 'fondo', marca: t4.marca }, at('2026-12-08', '18:00'))).toMatchObject({ cambio: false });
+    expect((await getLegalTexts(db)).version).toBe('2026-12-08.2');
+  });
+
   it('las partes se cuentan desde el último cambio de fondo, con lo corregido en medio', async () => {
     const t = await terminos();
     await guardarTexto(db, g, { documento: 'terminos', contenido: { ...contenido(t), intro: 'Corregida.' }, tipo: 'correccion', marca: t.marca }, NOW);

@@ -24,15 +24,26 @@ export const INTRODUCCION = 'Introducción';
 
 type Contenido = Pick<LegalDocument, 'intro' | 'secciones'>;
 
+/** Cada sección con su llave: el título y su lugar entre las del mismo título (el esquema deja repetir títulos). */
+function porLlave(secciones: Contenido['secciones']): [string, Contenido['secciones'][number]][] {
+  const vistas = new Map<string, number>();
+  return secciones.map((s) => {
+    const n = vistas.get(s.titulo) ?? 0;
+    vistas.set(s.titulo, n + 1);
+    return [JSON.stringify([s.titulo, n]), s];
+  });
+}
+
 /**
  * Las partes que cambiaron de `base` a `nuevo`: «Introducción» si cambió, y las secciones nuevas o con otro contenido,
- * en el orden de `nuevo` (por su título). Las que se quitaron no cuentan (decidido por el usuario el 2026-12-08): la
- * tarjeta nombra solo lo que la alumna puede leer en el texto nuevo.
+ * en el orden de `nuevo` (por su título; dos con el mismo título se comparan por su lugar entre las de ese título). Las
+ * que se quitaron no cuentan (decidido por el usuario el 2026-12-08): la tarjeta nombra solo lo que la alumna puede leer
+ * en el texto nuevo.
  */
 export function partesQueCambiaron(base: Contenido, nuevo: Contenido): string[] {
-  const antes = new Map(base.secciones.map((s) => [s.titulo, marcaDe(s.bloques)]));
+  const antes = new Map(porLlave(base.secciones).map(([k, s]) => [k, marcaDe(s.bloques)]));
   const partes = base.intro === nuevo.intro ? [] : [INTRODUCCION];
-  for (const s of nuevo.secciones) if (antes.get(s.titulo) !== marcaDe(s.bloques)) partes.push(s.titulo);
+  for (const [k, s] of porLlave(nuevo.secciones)) if (antes.get(k) !== marcaDe(s.bloques)) partes.push(s.titulo);
   return [...new Set(partes)];
 }
 

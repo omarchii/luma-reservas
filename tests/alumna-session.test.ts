@@ -13,12 +13,13 @@ import { createTestDb } from './helpers/db';
 
 // La sesión es la de verdad (Better Auth sobre una base en memoria); solo se reemplazan los encabezados de Next.
 // redirect() y notFound() son los de Next: lanzan su error especial, que unstable_rethrow reconoce.
-const state = vi.hoisted(() => ({ cookie: '', action: false }));
+const state = vi.hoisted(() => ({ cookie: '', action: false, ruta: '' }));
 const emailSpy = vi.hoisted(() => vi.fn(async (msg: { to: string; text: string }) => { void msg; }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/email', () => ({ sendEmail: emailSpy }));
 vi.mock('next/headers', () => ({
-  headers: async () => new Headers({ ...(state.cookie ? { cookie: state.cookie } : {}), ...(state.action ? { 'next-action': 'abc123' } : {}) }),
+  headers: async () =>
+    new Headers({ ...(state.cookie ? { cookie: state.cookie } : {}), ...(state.action ? { 'next-action': 'abc123' } : {}), ...(state.ruta ? { 'x-alumna-ruta': state.ruta } : {}) }),
 }));
 
 /**
@@ -57,6 +58,7 @@ beforeEach(async () => {
   g.__lumaAlumnaAuth = createAlumnaAuth(db);
   state.cookie = '';
   state.action = false;
+  state.ruta = '';
 });
 
 const { alumnaSessionId, getAlumna, requireAlumna } = await import('@/lib/alumna/session');
@@ -138,6 +140,11 @@ describe('la alumna de la sesión', () => {
     const value = { ...DEFAULT_LEGAL_TEXTS, version: '2026-12-08', fondos: [{ documento: 'terminos', version: '2026-12-08', desde: '2026-12-08', cambiaron: ['Introducción'] }] };
     await db.insert(setting).values({ key: LEGAL_TEXTS_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value } });
     await expectRedirect(requireAlumna(), '/textos');
+    // Las pantallas que leen con getAlumna también: el armazón de la app la manda ahí, y de regreso a donde iba.
+    const { default: AppLayout } = await import('@/app/alumna/(app)/layout');
+    await expectRedirect(AppLayout({ children: null }), '/textos');
+    state.ruta = '/mis-clases';
+    await expectRedirect(AppLayout({ children: null }), `/textos?volver=${encodeURIComponent('/mis-clases')}`);
     expect(await runAlumnaAction(async () => 'hecho')).toEqual({ ok: false, message: 'Primero acepta los textos que cambiaron.' });
     expect(await runAlumnaAction(async () => 'hecho', { allowTextosPendientes: true })).toEqual({ ok: true, data: 'hecho' });
   });

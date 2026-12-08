@@ -4,7 +4,7 @@ import type { Db, DbOrTx } from '@/db';
 import { setting, student } from '@/db/schema';
 import { inBookingTx } from '@/lib/booking/core';
 import { UserFacingError } from '@/lib/errors';
-import { fondosTras } from '@/lib/legal/fondos';
+import { INTRODUCCION, fondosTras } from '@/lib/legal/fondos';
 import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY, getLegalTexts, textosDe, type LegalDocument, type LegalTexts } from '@/lib/legal/texts';
 
 /*
@@ -25,8 +25,9 @@ export type TextoPendiente = {
   /** Desde cuándo vale (su último cambio de fondo): «Vale desde el 8 de diciembre». */
   desde: string;
   /**
-   * Los nombres de las partes que cambiaron (de todos sus cambios de fondo pendientes, sin repetir). Puede ir vacío: un
-   * cambio de fondo que solo quitó secciones igual se acepta, y la tarjeta no lista partes.
+   * Los nombres de las partes que cambiaron (de todos sus cambios de fondo pendientes, sin repetir), solo las que siguen
+   * en el texto de hoy. Puede ir vacío: un cambio de fondo que solo quitó secciones igual se acepta, y la tarjeta no
+   * lista partes.
    */
   partes: string[];
   /** El texto completo de hoy, para leerlo ahí mismo. */
@@ -40,7 +41,10 @@ function pendientesDe(t: LegalTexts, aceptada: string | null): TextoPendiente[] 
   return (['terminos', 'privacidad'] as const).flatMap((documento) => {
     const suyos = tras.filter((f) => f.documento === documento);
     if (suyos.length === 0) return [];
-    return [{ documento, titulo: TITULO[documento], desde: suyos.at(-1)!.desde, partes: [...new Set(suyos.flatMap((f) => f.cambiaron))], texto: t[documento] }];
+    // Una parte que un cambio posterior quitó ya no se nombra: solo lo que puede leer (decisión b del 2026-12-08).
+    const hay = new Set([INTRODUCCION, ...t[documento].secciones.map((s) => s.titulo)]);
+    const partes = [...new Set(suyos.flatMap((f) => f.cambiaron))].filter((p) => hay.has(p));
+    return [{ documento, titulo: TITULO[documento], desde: suyos.at(-1)!.desde, partes, texto: t[documento] }];
   });
 }
 

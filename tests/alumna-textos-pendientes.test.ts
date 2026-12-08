@@ -101,6 +101,18 @@ describe('lo que la alumna tiene que aceptar (bloque 6, textos6)', () => {
     expect(await aceptarTextos(db, ana, { version: '2026-12-08.3', documentos: ['terminos'] }, NOW)).toEqual({ aceptados: ['terminos'] });
   });
 
+  it('la tarjeta no nombra una parte que un cambio de fondo posterior quitó', async () => {
+    const bea = await alumna('Bea');
+    const guardar = async (cambiar: (s: { titulo: string; bloques: unknown[] }[]) => unknown[], now: Date) => {
+      const d = (await leerTextos(db, g)).documentos.find((x) => x.documento === 'terminos')! as Extract<Awaited<ReturnType<typeof leerTextos>>['documentos'][number], { documento: 'terminos' | 'privacidad' }>;
+      await guardarTexto(db, g, { documento: 'terminos', contenido: { intro: d.intro, secciones: cambiar(d.secciones) }, tipo: 'fondo', marca: d.marca } as never, now);
+      return d.secciones;
+    };
+    const s = await guardar((xs) => xs.map((x, i) => (i === 0 || i === 1 ? { ...x, bloques: [{ tipo: 'parrafo', texto: `Nuevo ${i}.` }] } : x)), NOW);
+    await guardar((xs) => xs.filter((_, i) => i !== 1), at('2026-12-08', '18:00'));
+    expect((await textosPendientes(db, bea)).pendientes).toMatchObject([{ documento: 'terminos', partes: [s[0].titulo] }]);
+  });
+
   it('lo que llega mal no se guarda', async () => {
     const ana = await alumna('Ana');
     await fondo('terminos', 'Uno.');

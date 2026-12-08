@@ -16,6 +16,13 @@ describe('partesQueCambiaron', () => {
     const base = doc([['Reservas', 'a'], ['Cancelaciones', 'b'], ['Pagos', 'c']]);
     expect(partesQueCambiaron(base, doc([['Reservas', 'a'], ['Pagos', 'c']]))).toEqual([]);
   });
+  it('dos secciones con el mismo título se comparan por su lugar entre las de ese título', () => {
+    const base = doc([['Notas', 'a'], ['Pagos', 'p'], ['Notas', 'b']]);
+    expect(partesQueCambiaron(base, base)).toEqual([]);
+    expect(partesQueCambiaron(base, doc([['Notas', 'a'], ['Pagos', 'p'], ['Notas', 'B']]))).toEqual(['Notas']);
+    // Una tercera con ese título es nueva.
+    expect(partesQueCambiaron(base, doc([['Notas', 'a'], ['Pagos', 'p'], ['Notas', 'b'], ['Notas', 'c']]))).toEqual(['Notas']);
+  });
   it('la introducción cuenta como una parte: «Introducción»', () => {
     expect(partesQueCambiaron(doc([['Reservas', 'a']]), { ...doc([['Reservas', 'a']]), intro: 'Otra.' })).toEqual(['Introducción']);
   });
