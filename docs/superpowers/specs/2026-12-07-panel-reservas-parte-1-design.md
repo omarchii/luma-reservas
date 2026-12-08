@@ -296,15 +296,10 @@ Dibujo: bloque 2, XwEGCv…. Servidor: el de la ola 1c (`src/app/panel/alumnas/a
 **La lista** (celular p1; computadora p2)
 
 - **Qué muestra:** buscador, filtros y las alumnas, cada una con una sola seña (en el orden que fija el servidor).
-- **Filtros:**
-  - Todas.
-  - Sin clases: ni paquete vigente ni Ilimitado.
-  - Vencen pronto: en 5 días o menos.
-  - En pausa: una pausa aceptada cubre hoy.
-  - Nuevas: de 30 días o menos.
+- **Filtros (cambiado por la parte 2, 2026-12-07):** son siete (Todas, Sin clases, Vencen pronto, Sin venir, Solo su muestra, En pausa y Nuevas) y van en **un solo botón** (D-43; bloque 4, p5 y p6): en celular abre una hoja con los siete, en computadora se despliega debajo. Su definición, sus ajustes, el orden de las señas y la entrada ya filtrada (`?filtro=`) están en la **sección 4 de la parte 2** (`2026-12-07-panel-reservas-parte-2-design.md`); esta lista los lee de ahí y no cuenta por su lado. Este plan construye el botón y su hoja; el servidor de los dos filtros nuevos es la tarea 1 del plan del Inicio.
 - **Permiso:** `alumnas.ver` (Gerencia y Recepción).
-- **Vacío:** «Aún no hay alumnas»; por filtro, «Ninguna …» (por ejemplo, «Ninguna vence pronto»); sin resultados de búsqueda, «No encontramos a nadie con «…»».
-- **Servidor:** `listaAlumnasAction({ filtro, q })`.
+- **Vacío:** «Aún no hay alumnas»; por filtro, «Nadie por aquí» y «Ahora no hay ninguna alumna en este grupo.» (bloque 4); sin resultados de búsqueda, «No encontramos a nadie con «…»».
+- **Servidor:** `listaAlumnasAction({ filtro, q })`, con los siete filtros.
 
 **La ficha** (celular p3; computadora p4, junto a la lista)
 
@@ -487,7 +482,7 @@ Dibujo: bloque 3, GQPPWA…. Servidor: **2b**, salvo Permisos (las acciones de U
 
 **Políticas** (p9 y p10)
 
-- **Qué muestra:** 16 reglas por grupos.
+- **Qué muestra:** 16 reglas por grupos, y desde la parte 2 (sección 4) 18: un grupo nuevo, «Para seguimiento», con «Sin venir» (`sinVenirDias`) y «Nuevas» (`nuevaDias`), con la misma hoja de número que las demás; y en la hoja de «Avisarle que su paquete vence», la línea «También es cuándo sale en Vencen pronto».
 - **Los interruptores** cambian al instante, con «Deshacer».
 - **Los números** se cambian en una hoja.
 - **Si la regla aparece en un texto legal** («hasta 6 horas antes», «10 minutos», «30 días»), la hoja lo avisa al guardar («Los Términos dicen "6 horas"») con un botón a esa sección de Textos legales. El texto no cambia solo.
@@ -556,7 +551,7 @@ Los nombres son sugeridos; el plan de la 2b los fija. Todo con `runEquipoAction`
 | **Quién canceló y cómo se cerró** | Se guarda en la clase quién la canceló y si el cierre fue del día, de la mañana o de la tarde, para pintarlo y para volver a abrir. |
 | **Textos de fondo pendientes** | Mientras la alumna no acepta la versión nueva, al entrar a su app solo ve la pantalla para aceptarla. Sus reservas, lo que el equipo hace por ella y lo que la coach ve de su salud siguen igual. |
 | **Paquetes** (`paquetes.editar`) | Crear, cambiar y dejar de vender, sin borrar. Lo ya comprado guarda su precio. Al guardar se reconstruye la web. |
-| **Políticas** (`politicas.editar`) | Las 16 reglas. Los interruptores, con «Deshacer». Un mapa fijo de qué regla aparece en qué sección de los textos legales, para el aviso. |
+| **Políticas** (`politicas.editar`) | Las 16 reglas (18 con `sinVenirDias` y `nuevaDias`, que ya crea la tarea 1 del plan del Inicio; la 2b solo los deja cambiar). Los interruptores, con «Deshacer». Un mapa fijo de qué regla aparece en qué sección de los textos legales, para el aviso. |
 | **Textos legales e ícono** (`textos.editar`) | Al guardar, «Solo corregí algo» o «Es un cambio de fondo». Uno de fondo sube la versión que la alumna debe aceptar al entrar. El ícono, entre las cuatro opciones. |
 | **Ver Paquetes y Políticas** (`ajustes.ver`) | Lectura para Recepción. |
 | **Dos personas a la vez** | Cada guardado manda la marca de lo que leyó. Si cambió, contesta «Alguien cambió esto mientras lo veías.» con lo nuevo. |

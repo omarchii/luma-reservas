@@ -711,6 +711,14 @@ Salieron del panel, parte 1 (bloques 1 y 3 y la spec `2026-12-07-panel-reservas-
 - **Varios salones:** ¿hay o habrá más de un salón, cada uno con sus reformers? (no está dibujado; hoy hay uno).
 - **Textos legales con números de las reglas:** los Términos dicen «hasta 6 horas antes», «10 minutos» y «30 días» (decidido: si se cambia una de esas reglas, el panel avisa que el texto dice otra cosa; el texto lo cambia Gerencia, que decide si es un cambio de fondo).
 
+Salieron del panel, parte 2 (el Inicio: bloque 4 y la spec `2026-12-07-panel-reservas-parte-2-design.md`, 2026-12-07); lo dibujado o decidido va entre paréntesis y se cambia si las dueñas dicen otra cosa:
+
+- **Metas que se celebran en el Inicio:** ¿cuáles? (dibujada «su clase 25»; mientras: las de Tu camino, 10, 25, 50, 75 y 100, más la primera clase; se cambian en Políticas › Tu camino).
+- **Sin venir:** ¿cuántos días sin venir cuentan? (dibujado: 30, sin clase y sin reserva, sin contar a las que están en pausa; decidido: solo las que tienen paquete vigente; se cambia en Políticas › Para seguimiento).
+- **Felicitar por WhatsApp a quien cumple y no viene:** ¿desde el teléfono del estudio o desde el de cada quien? (dibujado: un botón de llamar y uno de WhatsApp, que abren el aparato de quien los toca).
+- **«Ya se enteró»:** ¿debe pedir cómo se le avisó a la alumna (llamada o WhatsApp)? (decidido: no lo pide; queda en la bitácora quién y cuándo).
+- **Cumpleaños a la vista del equipo:** el Inicio enseña quién cumple hoy, sin edad ni año. ¿Les parece bien, o hay que decirlo en el aviso de privacidad? (mientras: se enseña así).
+
 ## 12. Lecturas de esta spec
 
 Lo que no venía dicho en los acuerdos y se resolvió al escribir. Se cambia aquí si el usuario lo ve distinto.
