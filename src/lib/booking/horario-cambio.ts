@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '@/db';
 import { booking, classSession, waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
@@ -29,6 +29,8 @@ type EstadoEspera = 'esperando' | 'ofrecida' | 'aceptada' | 'vencida' | 'retirad
 const CON_ALGO: EstadoReserva[] = ['reservada', 'tomada', 'falta', 'cancelada_tarde'];
 /** Alguien en la lista de espera de la clase. */
 const EN_ESPERA: EstadoEspera[] = ['esperando', 'ofrecida'];
+/** Las clases que se cancelan al cerrar el día, su mañana o su tarde, y que «Volver a abrir» pone otra vez en pie. */
+const CIERRES: readonly CancelOrigen[] = ['dia', 'manana', 'tarde'];
 
 /**
  * Lo que hace falta para saber qué días ven las alumnas (`veLaAlumna`): hoy, `abreDias` y los días abiertos antes. Se
@@ -92,6 +94,12 @@ export type HoraNueva = { slotId: string | null; time: string; coachId: string; 
  *   (`duracion`, no cuenta en `ResumenCambio`).
  * - `cancelar`: del horario, sin alumnas y sin pareja; se cancela como «Cancelar una clase» (`cancel_origen = 'horario'`).
  * - `crear`: hora nueva sin pareja; crea su clase.
+ * - `cerrada`: del horario (ni extra ni ajustada) y cancelada con «Cerrar este día» (`dia`, `manana` o `tarde`) en un turno
+ *   que no quedó cerrado entero (revisión de calidad de la tarea 12, I1 (b)). Sigue cancelada y sin avisos; lo que cambia
+ *   es qué trae «Volver a abrir»: la clase del horario nuevo a esa hora, no la vieja. Con una hora nueva igual a su misma
+ *   hora (hora, coach y duración, `queda`), se queda con el cierre y toma el renglón nuevo. Con una hora nueva distinta a su
+ *   misma hora (`reemplaza`), pasa a cancelada por el horario y la hora nueva se crea cancelada con el mismo cierre. Sin
+ *   hora nueva a su hora (las dos nulas), pasa a cancelada por el horario. No cuenta en `ResumenCambio`.
  */
 export type CambioDeClase =
   | { tipo: 'mano'; classId: string; ocupa: HoraNueva | null }
@@ -99,7 +107,8 @@ export type CambioDeClase =
   | { tipo: 'queda'; classId: string; nueva: HoraNueva }
   | { tipo: 'cambia'; classId: string; nueva: HoraNueva; mover: boolean; coach: boolean; duracion: boolean }
   | { tipo: 'cancelar'; classId: string }
-  | { tipo: 'crear'; nueva: HoraNueva };
+  | { tipo: 'crear'; nueva: HoraNueva }
+  | { tipo: 'cerrada'; classId: string; queda: HoraNueva | null; reemplaza: HoraNueva | null };
 
 /** Cuántas clases se mueven, cambian de coach, se cancelan y se crean. Una que se mueve con otra coach cuenta en las dos. */
 export type ResumenCambio = { mover: number; coach: number; cancelar: number; crear: number };
@@ -115,6 +124,8 @@ export type ResumenCambio = { mover: number; coach: number; cancelar: number; cr
  *    queda como está sin apartar ninguna hora (revisión del plan, P2-I3, decidido por el usuario el 2026-12-07; la de
  *    alumnas, regla del usuario del 2026-12-08).
  * 4. Sin pareja: la del horario sin alumnas se cancela; las demás se quedan. Hora nueva sin pareja: se crea.
+ * Una del horario cancelada por un cierre (`cerrada`) se trata como una cancelada a mano (solo su misma hora, paso 2),
+ * pero sigue el horario nuevo: ver `CambioDeClase`.
  * Una ajustada se queda en su hora aunque ocupe otra, y una extra o una con alumnas no se mueve: una del horario que se
  * mueve, o una hora nueva, puede quedar encimada con alguna de ellas. Eso lo dice `revisarEncimes` antes de guardar (con su
  * mensaje), como cualquier otro encime.
@@ -125,7 +136,16 @@ export function compararTurno(existentes: ClaseDelTurno[], nuevas: HoraNueva[]):
   const aMano = (c: ClaseDelTurno) => c.extra || c.ajustada || c.status === 'cancelada';
   // Del horario, en pie y con alumnas: no se toca y solo ocupa su misma hora. Lo hecho a mano con alumnas sigue su regla.
   const fijaPorAlumnas = (c: ClaseDelTurno) => !aMano(c) && c.conAlumnas;
+  // Del horario y cancelada por un cierre: «Volver a abrir» tiene que traer el horario nuevo a esa hora (I1 (b)).
+  const porCierre = (c: ClaseDelTurno) => c.status === 'cancelada' && !c.extra && !c.ajustada && CIERRES.includes(c.cancelOrigen as CancelOrigen);
+  const sinHora = (c: ClaseDelTurno): CambioDeClase =>
+    porCierre(c) ? { tipo: 'cerrada', classId: c.id, queda: null, reemplaza: null } : { tipo: 'mano', classId: c.id, ocupa: null };
   const emparejar = (c: ClaseDelTurno, h: HoraNueva): CambioDeClase => {
+    // Solo llega con su misma hora (paso 2).
+    if (porCierre(c)) {
+      const igual = c.coachId === h.coachId && c.durationMinutes === h.durationMinutes;
+      return { tipo: 'cerrada', classId: c.id, queda: igual ? h : null, reemplaza: igual ? null : h };
+    }
     if (aMano(c)) return { tipo: 'mano', classId: c.id, ocupa: h };
     const mover = c.time !== h.time;
     const coach = c.coachId !== h.coachId;
@@ -145,9 +165,10 @@ export function compararTurno(existentes: ClaseDelTurno[], nuevas: HoraNueva[]):
       continue;
     }
     out.push(emparejar(ahi[0], h));
-    // A una misma hora solo puede haber una en pie (índice de la base): las demás son canceladas a mano y no se tocan.
+    // A una misma hora solo puede haber una en pie (índice de la base): las demás son canceladas a mano y no se tocan (una
+    // del horario cerrada con el día pasa a cancelada por el horario: esa hora ya la tiene otra).
     for (const c of ahi) usadas.add(c.id);
-    for (const c of ahi.slice(1)) out.push({ tipo: 'mano', classId: c.id, ocupa: null });
+    for (const c of ahi.slice(1)) out.push(sinHora(c));
   }
   const quedan = cuentan.filter((c) => !usadas.has(c.id)).sort((a, b) => a.time.localeCompare(b.time) || a.id.localeCompare(b.id));
   // Una extra, una cancelada a mano o una del horario con alumnas solo se empareja con su misma hora (paso 2): aquí se
@@ -166,7 +187,7 @@ export function compararTurno(existentes: ClaseDelTurno[], nuevas: HoraNueva[]):
       out.push(aMano(c) ? { tipo: 'mano', classId: c.id, ocupa: null } : { tipo: 'cancelar', classId: c.id });
     }
   }
-  for (const c of fijas) out.push(fijaPorAlumnas(c) ? { tipo: 'conAlumnas', classId: c.id, ocupa: null } : { tipo: 'mano', classId: c.id, ocupa: null });
+  for (const c of fijas) out.push(fijaPorAlumnas(c) ? { tipo: 'conAlumnas', classId: c.id, ocupa: null } : sinHora(c));
   for (const h of sinPareja.slice(i)) out.push({ tipo: 'crear', nueva: h });
   return out;
 }
@@ -188,17 +209,25 @@ export function sumarResumen(a: ResumenCambio, b: ResumenCambio): ResumenCambio 
 }
 
 /**
+ * Las fechas ya creadas de ese día de la semana desde `desde`: de `desde` a lo que ya creó el reloj
+ * (`reservas.clases_hasta`, decisión 6), cada 7 días, también las que las alumnas ya ven. Son las que el guardado bloquea
+ * antes de borrar versiones (borrar vacía el renglón de sus clases; revisión de calidad de la tarea 12, I2). Sin
+ * `clases_hasta`, ninguna.
+ */
+export async function fechasCreadasDesde(db: DbOrTx, desde: string): Promise<string[]> {
+  const hasta = await readState<string>(db, 'reservas.clases_hasta');
+  const out: string[] = [];
+  if (hasta) for (let f = desde; f <= hasta; f = addDays(f, 7)) out.push(f);
+  return out;
+}
+
+/**
  * Las fechas ya creadas que toca un cambio desde `desde` (una fecha de ese día de la semana que las alumnas aún no ven,
- * `revisarDesde`): de `desde` a lo que ya creó el reloj (`reservas.clases_hasta`, decisión 6), cada 7 días, **sin las que
- * las alumnas ya ven** (un día posterior abierto antes no se toca; regla del usuario del 2026-12-08). Lo de más allá solo
- * se guarda: el reloj lo arma con la versión nueva. Sin `clases_hasta`, ninguna.
+ * `revisarDesde`): las de `fechasCreadasDesde` **sin las que las alumnas ya ven** (un día posterior abierto antes no se
+ * toca; regla del usuario del 2026-12-08). Lo de más allá solo se guarda: el reloj lo arma con la versión nueva.
  */
 export async function fechasPorAplicar(db: DbOrTx, desde: string, ven: LoQueVen): Promise<string[]> {
-  const hasta = await readState<string>(db, 'reservas.clases_hasta');
-  if (!hasta) return [];
-  const out: string[] = [];
-  for (let f = desde; f <= hasta; f = addDays(f, 7)) if (!veLaAlumna(f, ven.today, ven.rules, ven.abiertos)) out.push(f);
-  return out;
+  return (await fechasCreadasDesde(db, desde)).filter((f) => !veLaAlumna(f, ven.today, ven.rules, ven.abiertos));
 }
 
 /** El estado de una clase (el `check` de la base solo deja estos dos): uno nuevo no se cuela sin aviso. */
@@ -237,9 +266,6 @@ async function clasesConAlumnas(db: DbOrTx, ids: string[]): Promise<Set<string>>
   return new Set([...reservas, ...espera].map((r) => r.id));
 }
 
-/** Las clases que se cancelan al cerrar el día, su mañana o su tarde, y que «Volver a abrir» pone otra vez en pie. */
-const CIERRES: readonly CancelOrigen[] = ['dia', 'manana', 'tarde'];
-
 /**
  * Un turno cerrado con «Cerrar este día» en una fecha que las alumnas aún no ven (ninguna clase del horario en pie y alguna
  * cancelada por el cierre). El horario nuevo no pone clases en pie ese día: lo deja cerrado, ya con las horas nuevas, para
@@ -248,6 +274,10 @@ const CIERRES: readonly CancelOrigen[] = ['dia', 'manana', 'tarde'];
  * por el horario (`viejas`: volver a abrir ya no las trae); cada hora nueva sin pareja se crea cerrada como el día
  * (`crear`, con el cierre de `cierre`). Lo hecho a mano (una extra, en pie o cerrada; una ajustada o cancelada a mano)
  * no se toca y ocupa su hora (esa hora no se crea).
+ * Un turno sin ninguna clase del horario en pie ni cerrada, en un día cuyo otro turno se cerró con «Cerrar este día» todo
+ * el día (`dia`, y ninguna del horario en pie), también está cerrado: sus horas nuevas nacen cerradas con ese cierre
+ * (revisión de calidad de la tarea 12, M3 (a); por ejemplo, la tarde que se agrega a un feriado ya cerrado). Solo `dia`:
+ * un cierre de la mañana no cierra la tarde.
  */
 export type TurnoCerrado = { cierre: ClassRow; quedan: { classId: string; slotId: string | null }[]; viejas: string[]; crear: HoraNueva[] };
 
@@ -257,10 +287,32 @@ export type TurnoCerrado = { cierre: ClassRow; quedan: { classId: string; slotId
  */
 export type PlanDelDia = { delDia: ClassRow[]; cambios: CambioDeClase[]; choque: string | null; cerrado: TurnoCerrado | null };
 
-/** Si el turno está cerrado (ver `TurnoCerrado`), qué le hace el horario nuevo; si no, nulo. */
-function turnoCerrado(porEmpezar: ClassRow[], nuevas: HoraNueva[]): TurnoCerrado | null {
+/**
+ * Si con el horario nuevo alguna hora de ese día sigue cerrada con «Cerrar este día» (el turno entero o una hora sola):
+ * volver a abrirla trae el horario nuevo. Lo usa la vista previa (`cerrados`).
+ */
+export const dejaCerrada = (plan: PlanDelDia): boolean =>
+  plan.cerrado
+    ? plan.cerrado.quedan.length + plan.cerrado.crear.length > 0
+    : plan.cambios.some((c) => c.tipo === 'cerrada' && (c.queda !== null || c.reemplaza !== null));
+
+const enPieDelHorario = (c: ClassRow) => c.status === 'programada' && !c.extra;
+const laPrimera = (xs: ClassRow[]) => [...xs].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.id.localeCompare(b.id))[0];
+
+/**
+ * Si el turno está cerrado (ver `TurnoCerrado`), qué le hace el horario nuevo; si no, nulo. `delOtroTurno`: las clases
+ * del otro turno de esa fecha que aún no empiezan.
+ */
+function turnoCerrado(porEmpezar: ClassRow[], nuevas: HoraNueva[], delOtroTurno: ClassRow[]): TurnoCerrado | null {
+  if (porEmpezar.some(enPieDelHorario)) return null;
   const porCierre = porEmpezar.filter((c) => c.status === 'cancelada' && CIERRES.includes(c.cancelOrigen as CancelOrigen));
-  if (porCierre.length === 0 || porEmpezar.some((c) => c.status === 'programada' && !c.extra)) return null;
+  let cierre: ClassRow;
+  if (porCierre.length > 0) cierre = laPrimera(porCierre);
+  else {
+    const diaCerrado = delOtroTurno.filter((c) => c.status === 'cancelada' && c.cancelOrigen === 'dia');
+    if (diaCerrado.length === 0 || delOtroTurno.some(enPieDelHorario)) return null;
+    cierre = laPrimera(diaCerrado);
+  }
   const delHorario = porCierre.filter((c) => !c.extra && c.ajustadaAt === null);
   // Lo hecho a mano ocupa su hora: las extra, las ajustadas y las canceladas a mano (no las canceladas por un horario).
   const ocupadas = new Set(
@@ -279,7 +331,6 @@ function turnoCerrado(porEmpezar: ClassRow[], nuevas: HoraNueva[]): TurnoCerrado
       quedan.push({ classId: igual.id, slotId: h.slotId });
     } else crear.push(h);
   }
-  const cierre = [...porCierre].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.id.localeCompare(b.id))[0];
   return { cierre, quedan, viejas: delHorario.filter((c) => !usadas.has(c.id)).map((c) => c.id), crear };
 }
 
@@ -296,10 +347,15 @@ export async function planDelDia(db: DbOrTx, fecha: string, turno: Turno, nuevas
   const delDia = await db.select().from(classSession).where(eq(classSession.localDate, fecha));
   // Con alumnas, todas las en pie del día: también las del otro turno, para que el encime con una de ellas la nombre.
   const conAlumnas = await clasesConAlumnas(db, delDia.filter((c) => c.status === 'programada').map((c) => c.id));
-  const porEmpezar = delDia.filter((c) => c.startsAt.getTime() > now.getTime() && turnoDeLaClase(c) === turno);
+  const sinEmpezar = delDia.filter((c) => c.startsAt.getTime() > now.getTime());
+  const porEmpezar = sinEmpezar.filter((c) => turnoDeLaClase(c) === turno);
   const existentes = porEmpezar.map((c) => delTurno(c, conAlumnas.has(c.id)));
   const porVenir = nuevas.filter((h) => studioInstant(fecha, h.time).getTime() > now.getTime());
-  const cerrado = turnoCerrado(porEmpezar, porVenir);
+  const cerrado = turnoCerrado(
+    porEmpezar,
+    porVenir,
+    sinEmpezar.filter((c) => turnoDeLaClase(c) !== turno),
+  );
   if (cerrado) return { delDia, cambios: [], choque: null, cerrado };
   const cambios = compararTurno(existentes, porVenir);
   return { delDia, cambios, choque: revisarEncimes(fecha, delDia, cambios, conAlumnas), cerrado: null };
@@ -348,19 +404,20 @@ function revisarEncimes(fecha: string, delDia: ClassRow[], cambios: CambioDeClas
 
 /**
  * Los candados de un cambio al horario, en el orden de siempre: el del día de cada fecha (`candadoDelDia`, el de «Mover
- * una clase», en orden de fecha), luego todas las clases de esas fechas (por id) y luego sus alumnas (por id, las de `CON_ALGO`). Quien
- * llama ya tiene `luma:horario` y `candadoDeDias`. Pedirlos otra vez no cambia nada. Una clase que ya no existe (una extra
- * deshecha antes de tomar el candado del día) se salta, como en `closeDay`.
+ * una clase», en orden de fecha), luego todas las clases de esas fechas (por id, en una sola consulta) y luego sus alumnas
+ * (por id, las de `CON_ALGO`). Quien llama ya tiene `luma:horario` y `candadoDeDias`. Pedirlos otra vez no cambia nada.
+ * El guardado le pasa todas las fechas ya creadas desde `desde`, también las que las alumnas ya ven
+ * (`fechasCreadasDesde`): borrar versiones vacía el renglón de sus clases, y así ninguna se bloquea después que sus
+ * alumnas ni sin el candado de su día. Una clase que ya no existe (una extra deshecha antes de tomar el candado del día)
+ * no sale en la consulta, como en `closeDay`.
  */
 export async function bloquearFechas(tx: Tx, fechas: string[]): Promise<void> {
   if (fechas.length === 0) return;
-  for (const f of [...new Set(fechas)].sort()) await candadoDelDia(tx, f);
-  const ids = (await tx.select({ id: classSession.id }).from(classSession).where(inArray(classSession.localDate, fechas))).map((c) => c.id).sort();
-  const siguen: string[] = [];
-  for (const id of ids) {
-    const [fila] = await tx.select({ id: classSession.id }).from(classSession).where(eq(classSession.id, id)).for('no key update');
-    if (fila) siguen.push(fila.id);
-  }
+  const dias = [...new Set(fechas)].sort();
+  for (const f of dias) await candadoDelDia(tx, f);
+  const siguen = (
+    await tx.select({ id: classSession.id }).from(classSession).where(inArray(classSession.localDate, dias)).orderBy(asc(classSession.id)).for('no key update')
+  ).map((c) => c.id);
   if (siguen.length === 0) return;
   const alumnas = await tx
     .selectDistinct({ id: booking.studentId })
@@ -410,15 +467,19 @@ const filaDe = async (tx: Tx, id: string): Promise<ClassRow> => (await tx.select
  * Los cambios de una fecha que las alumnas aún no ven, ya revisados (sin encimes al final). Ninguna clase que se toca tiene
  * alumnas (las que tienen son `conAlumnas` y no se tocan): no hay avisos a las alumnas. Cancelar, mover y cambiar la coach
  * sí le avisan a la coach en la campana del panel (`avisarCoach`, dentro de cada `*InTx`). Orden: cancelar, cambiar coach,
- * acortar, mover de una en una sin chocar, duración y renglón nuevos, crear. Nada queda marcado como ajustado.
+ * acortar, mover de una en una sin chocar, duración y renglón nuevos, crear, y las cerradas con el día (`cerrada`, sin
+ * avisos). Una que se mueve y cambia de coach se mueve primero sin aviso y luego cambia de coach ya a la hora nueva: a la
+ * coach de antes le llega «Ya no das la clase de [la hora que conocía]» y a la nueva «Te toca la clase de [la hora
+ * nueva]» (revisión de calidad de la tarea 12, M4; antes la nueva recibía la hora vieja y luego «pasó a»). Nada queda
+ * marcado como ajustado.
  */
 async function aplicarDia(tx: Tx, actor: StudioActor, fecha: string, cambios: CambioDeClase[], now: Date) {
   const cambian = cambios.filter((c): c is Extract<CambioDeClase, { tipo: 'cambia' }> => c.tipo === 'cambia');
   // 1. Las del horario que se quedan sin hora (sin alumnas): como «Cancelar una clase», con `cancel_origen = 'horario'`. No
   //    se borran: la app de la alumna no enseña canceladas, y así queda quién y cómo (decidido el 2026-12-08).
   for (const c of cambios) if (c.tipo === 'cancelar') await cancelClassInTx(tx, actor, await filaDe(tx, c.classId), undefined, now, 'horario');
-  // 2. Otra coach.
-  for (const c of cambian) if (c.coach) await changeCoachInTx(tx, actor, await filaDe(tx, c.classId), c.nueva.coachId, now, { manual: false });
+  // 2. Otra coach (las que también se mueven, al moverlas).
+  for (const c of cambian) if (c.coach && !c.mover) await changeCoachInTx(tx, actor, await filaDe(tx, c.classId), c.nueva.coachId, now, { manual: false });
   // 3. Las que se acortan, antes de mover: dejan lugar.
   for (const c of cambian) {
     if (c.duracion && c.nueva.durationMinutes < (await filaDe(tx, c.classId)).durationMinutes) {
@@ -441,7 +502,9 @@ async function aplicarDia(tx: Tx, actor: StudioActor, fecha: string, cambios: Ca
     const i = porMover.findIndex(cabe);
     if (i < 0) throw new UserFacingError(`El ${dayLabelShort(fecha).toLowerCase()} no se pudieron acomodar las clases. Mueve una a mano y vuelve a guardar.`);
     const [c] = porMover.splice(i, 1);
-    await moveClassInTx(tx, actor, await filaDe(tx, c.classId), c.nueva.time, now, { manual: false });
+    const antes = await filaDe(tx, c.classId);
+    const { cls: movida } = await moveClassInTx(tx, actor, antes, c.nueva.time, now, { manual: false, avisar: !c.coach });
+    if (c.coach) await changeCoachInTx(tx, actor, movida, c.nueva.coachId, now, { manual: false, antes: antes.startsAt });
   }
   // 5. La duración nueva y el renglón de la versión nueva.
   for (const c of cambios) {
@@ -456,7 +519,32 @@ async function aplicarDia(tx: Tx, actor: StudioActor, fecha: string, cambios: Ca
       crear.map((c) => ({ slotId: c.nueva.slotId, localDate: fecha, startsAt: studioInstant(fecha, c.nueva.time), durationMinutes: c.nueva.durationMinutes, coachId: c.nueva.coachId })),
     );
   }
+  // 7. Las del horario cerradas con el día (`cerrada`): siguen canceladas, sin avisos (la coach ya supo del cierre).
+  for (const c of cambios) {
+    if (c.tipo !== 'cerrada') continue;
+    if (c.queda) {
+      await tx.update(classSession).set({ slotId: c.queda.slotId }).where(eq(classSession.id, c.classId));
+      continue;
+    }
+    const vieja = await filaDe(tx, c.classId);
+    await tx.update(classSession).set({ cancelOrigen: 'horario' }).where(eq(classSession.id, c.classId));
+    if (c.reemplaza) await tx.insert(classSession).values(cerradaComo(fecha, c.reemplaza, vieja));
+  }
 }
+
+/** Una clase del horario nuevo que nace cerrada como `cierre` (quién, cuándo, cómo y su motivo). */
+const cerradaComo = (fecha: string, h: HoraNueva, cierre: ClassRow): typeof classSession.$inferInsert => ({
+  slotId: h.slotId,
+  localDate: fecha,
+  startsAt: studioInstant(fecha, h.time),
+  durationMinutes: h.durationMinutes,
+  coachId: h.coachId,
+  status: 'cancelada',
+  cancelledAt: cierre.cancelledAt,
+  cancelledBy: cierre.cancelledBy,
+  cancelReason: cierre.cancelReason,
+  cancelOrigen: cierre.cancelOrigen,
+});
 
 /**
  * Un turno cerrado (`TurnoCerrado`): todo sigue cancelado y sin avisos (nadie tiene lugar en una clase cancelada y la
@@ -466,21 +554,5 @@ async function aplicarDia(tx: Tx, actor: StudioActor, fecha: string, cambios: Ca
 async function aplicarCerrado(tx: Tx, fecha: string, plan: TurnoCerrado) {
   for (const q of plan.quedan) await tx.update(classSession).set({ slotId: q.slotId }).where(eq(classSession.id, q.classId));
   if (plan.viejas.length > 0) await tx.update(classSession).set({ cancelOrigen: 'horario' }).where(inArray(classSession.id, plan.viejas));
-  if (plan.crear.length > 0) {
-    const { cierre } = plan;
-    await tx.insert(classSession).values(
-      plan.crear.map((h) => ({
-        slotId: h.slotId,
-        localDate: fecha,
-        startsAt: studioInstant(fecha, h.time),
-        durationMinutes: h.durationMinutes,
-        coachId: h.coachId,
-        status: 'cancelada',
-        cancelledAt: cierre.cancelledAt,
-        cancelledBy: cierre.cancelledBy,
-        cancelReason: cierre.cancelReason,
-        cancelOrigen: cierre.cancelOrigen,
-      })),
-    );
-  }
+  if (plan.crear.length > 0) await tx.insert(classSession).values(plan.crear.map((h) => cerradaComo(fecha, h, plan.cierre)));
 }

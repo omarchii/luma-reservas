@@ -24,6 +24,8 @@ const ver = (cambios: CambioDeClase[]) =>
           return `cancelar ${c.classId}`;
         case 'crear':
           return `crear ${c.nueva.time} ${c.nueva.coachId}`;
+        case 'cerrada':
+          return `cerrada ${c.classId}${c.queda ? ` queda ${c.queda.time}` : ''}${c.reemplaza ? ` reemplaza ${c.reemplaza.time} ${c.reemplaza.coachId}` : ''}`;
       }
     })
     .sort();
@@ -88,7 +90,9 @@ describe('compararTurno (decisión 4)', () => {
       'mano c18:00 ocupa 18:00',
     ]);
     expect(ver(compararTurno([clase('18:00', { status: 'cancelada', cancelOrigen: null })], [hora('18:00')]))).toEqual(['mano c18:00 ocupa 18:00']);
-    expect(ver(compararTurno([clase('18:00', { status: 'cancelada', cancelOrigen: 'tarde' })], [hora('18:00')]))).toEqual(['mano c18:00 ocupa 18:00']);
+    // Una extra o una ajustada cerrada con el día también es hecha a mano (la del horario cerrada con el día, más abajo).
+    expect(ver(compararTurno([clase('18:00', { status: 'cancelada', cancelOrigen: 'tarde', extra: true })], [hora('18:00')]))).toEqual(['mano c18:00 ocupa 18:00']);
+    expect(ver(compararTurno([clase('18:00', { status: 'cancelada', cancelOrigen: 'dia', ajustada: true })], [hora('19:00')]))).toEqual(['crear 19:00 jose', 'mano c18:00']);
   });
 
   it('una cancelada a mano solo ocupa su misma hora: no le quita la hora a una clase con reservas', () => {
@@ -135,7 +139,7 @@ describe('compararTurno (decisión 4)', () => {
       [clase('18:00', { ajustada: true }), clase('19:00'), clase('20:00', { status: 'cancelada', cancelOrigen: 'dia' }), clase('21:00', { extra: true })],
       [],
     );
-    expect(ver(cambios)).toEqual(['cancelar c19:00', 'mano c18:00', 'mano c20:00', 'mano c21:00']);
+    expect(ver(cambios)).toEqual(['cancelar c19:00', 'cerrada c20:00', 'mano c18:00', 'mano c21:00']);
     expect(resumirCambios(cambios)).toEqual({ mover: 0, coach: 0, cancelar: 1, crear: 0 });
   });
 
@@ -168,5 +172,25 @@ describe('compararTurno (decisión 4)', () => {
       'queda c20:00',
     ]);
     expect(ver(compararTurno([clase('21:00', { extra: true, conAlumnas: true })], [hora('19:00')]))).toEqual(['crear 19:00 jose', 'mano c21:00']);
+  });
+
+  it('una del horario cerrada con «Cerrar este día» (el turno no quedó cerrado entero): volver a abrir trae el horario nuevo', () => {
+    // Revisión de calidad de la tarea 12, I1 (b). Igual a su hora nueva: sigue cerrada y toma el renglón nuevo.
+    expect(ver(compararTurno([clase('18:00', { status: 'cancelada', cancelOrigen: 'tarde' })], [hora('18:00')]))).toEqual(['cerrada c18:00 queda 18:00']);
+    // A su misma hora con otra coach (u otra duración): la vieja pasa a cancelada por el horario y la hora nueva nace cerrada.
+    expect(ver(compararTurno([clase('18:00', { status: 'cancelada', cancelOrigen: 'dia' }), clase('19:00')], [hora('18:00', 'andy'), hora('19:00', 'andy')]))).toEqual([
+      'cambia c19:00 a 19:00 andy 50 coach',
+      'cerrada c18:00 reemplaza 18:00 andy',
+    ]);
+    expect(ver(compararTurno([clase('18:00', { status: 'cancelada', cancelOrigen: 'manana' })], [hora('18:00', 'jose', 45)]))).toEqual(['cerrada c18:00 reemplaza 18:00 jose']);
+    // Sin hora nueva a su hora: pasa a cancelada por el horario y no aparta ninguna hora (la de las 8 se crea en pie).
+    const cambios = compararTurno([clase('18:00', { status: 'cancelada', cancelOrigen: 'dia' }), clase('19:00'), clase('20:00')], [hora('19:00', 'andy'), hora('20:00', 'andy'), hora('21:00', 'andy')]);
+    expect(ver(cambios)).toEqual(['cambia c19:00 a 19:00 andy 50 coach', 'cambia c20:00 a 20:00 andy 50 coach', 'cerrada c18:00', 'crear 21:00 andy']);
+    // Nada de esto lo verían las alumnas: no cuenta en el resumen.
+    expect(resumirCambios(cambios)).toEqual({ mover: 0, coach: 2, cancelar: 0, crear: 1 });
+    // A su hora hay una en pie (una extra abierta en su hueco): la extra ocupa la hora y la cerrada pasa al horario.
+    expect(
+      ver(compararTurno([clase('18:00', { id: 'b', status: 'cancelada', cancelOrigen: 'dia' }), clase('18:00', { id: 'a', extra: true, coachId: 'gaby' })], [hora('18:00')])),
+    ).toEqual(['cerrada b', 'mano a ocupa 18:00']);
   });
 });

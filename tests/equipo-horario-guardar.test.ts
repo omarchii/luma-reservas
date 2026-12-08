@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, count, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { auditLog, booking, classSession, diaAbierto, notification, scheduleSlot, scheduleVersion, studentNotification, waitlistEntry } from '@/db/schema';
@@ -6,6 +6,7 @@ import { CambioMientrasError, MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { loadHorario } from '@/lib/alumna/horario';
 import { book } from '@/lib/booking/book';
 import { generateSessionsIfDue } from '@/lib/booking/clock';
+import { bloquearFechas } from '@/lib/booking/horario-cambio';
 import { balanceOf, type ClassRow } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
 import { studioTime } from '@/lib/booking/time';
@@ -19,6 +20,12 @@ import { SISTEMA, alumna, at, makeStudent } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 import { LUNES, claseEn, semanaDePrueba, type Semana } from './helpers/horario';
 import { invariantesReservas } from './helpers/invariantes-reservas';
+
+// Solo para ver qué fechas bloquea el guardado (revisión de calidad de la tarea 12, I2): hace lo mismo que siempre.
+vi.mock('@/lib/booking/horario-cambio', async (importOriginal) => {
+  const m = await importOriginal<typeof import('@/lib/booking/horario-cambio')>();
+  return { ...m, bloquearFechas: vi.fn(m.bloquearFechas) };
+});
 
 /** Al equipo no se le habla como a la alumna: ningún texto que le llegue dice «tu», «tus», «tienes» ni «te». */
 const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
@@ -151,8 +158,12 @@ describe('guardar el horario de un turno', () => {
     // El reloj del lunes 14 deja creado hasta el 28; el 28 se abrió antes. Desde el 21, solo cambia el 21.
     await generateSessionsIfDue(db, at('2026-12-14', '00:10'));
     await db.insert(diaAbierto).values({ localDate: '2026-12-28', lote: null, por: gerencia.id, createdAt: LUNES });
+    vi.mocked(bloquearFechas).mockClear();
     const r = await guardar(lunesTarde('2026-12-21', s.andy, ['19:00', '20:00']));
     expect(r.cambios).toEqual({ mover: 0, coach: 2, cancelar: 1, crear: 0 });
+    // El orden de los candados (revisión de calidad de la tarea 12, I2): antes de borrar versiones se bloquean también los
+    // días que ya ven (el 28): borrar vacía el renglón de sus clases, y así ninguna se bloquea después que sus alumnas.
+    expect(vi.mocked(bloquearFechas).mock.calls[0]?.[1]).toEqual(['2026-12-21', '2026-12-28']);
     expect(await tarde('2026-12-21')).toEqual(['18:00 cancelada horario', '19:00 Andy', '20:00 Andy']);
     expect(await tarde('2026-12-28')).toEqual(comoSiempre);
   });
@@ -333,6 +344,23 @@ describe('guardar el horario de un turno', () => {
     expect(await campana(gerencia.id)).toEqual([]);
   });
 
+  it('mover y cambiar la coach de una misma clase: a cada coach un aviso, con la hora que conoce', async () => {
+    // Revisión de calidad de la tarea 12, M4: antes, Andy recibía «Te toca la clase de las 6:00 PM» (que nunca fue suya) y
+    // luego «Tu clase de las 6:00 PM pasó a 5:00 PM».
+    const jose = await makeEquipo(db, 'coach', { coachId: s.jose });
+    const andy = await makeEquipo(db, 'coach', { coachId: s.andy });
+    await guardar(lunesTarde('2026-12-21', s.andy, ['17:00', '19:00', '20:00', '21:00']));
+    const campana = async (id: string) => (await db.select({ message: notification.message }).from(notification).where(eq(notification.userId, id))).map((n) => n.message).sort();
+    const deJose = await campana(jose.id);
+    expect(deJose).toHaveLength(3);
+    expect(deJose.filter((m) => m.startsWith('Ya no das la clase de las 6:00 PM del '))).toHaveLength(1);
+    expect(deJose.filter((m) => m.includes('pasó a'))).toEqual([]);
+    const deAndy = await campana(andy.id);
+    expect(deAndy).toHaveLength(3);
+    expect(deAndy.filter((m) => m.startsWith('Te toca la clase de las 5:00 PM del '))).toHaveLength(1);
+    expect(deAndy.filter((m) => m.includes('6:00 PM'))).toEqual([]);
+  });
+
   it('después de guardar (dos veces desde la misma fecha), el reloj no crea clases dobles', async () => {
     // Revisión de la tarea 5, (b): borrar una versión deja sus clases sin renglón y el índice (renglón, fecha) ya no las
     // cuida. El reloj solo crea fechas nuevas (`clases_hasta`) y el guardado les pone el renglón nuevo.
@@ -363,7 +391,7 @@ describe('guardar el horario de un turno', () => {
     await cerrarDia(db, gerencia, { date: '2026-12-21', reason: 'Posada' }, LUNES);
     const entrada = lunesTarde('2026-12-21', s.jose, ['17:00', '19:00']);
     const vista = await horario.vistaPreviaHorario(db, gerencia, entrada, LUNES);
-    expect(vista).toMatchObject({ mover: 0, coach: 0, cancelar: 0, crear: 0, choque: null, seQuedan: [] });
+    expect(vista).toMatchObject({ mover: 0, coach: 0, cancelar: 0, crear: 0, choque: null, seQuedan: [], cerrados: ['2026-12-21'] });
     const r = await guardar(entrada);
     expect(r.cambios).toEqual({ mover: 0, coach: 0, cancelar: 0, crear: 0 });
     expect(await tarde('2026-12-21')).toEqual(['17:00 cancelada dia', '18:00 cancelada horario', '19:00 cancelada dia', '20:00 cancelada horario']);
@@ -382,5 +410,74 @@ describe('guardar el horario de un turno', () => {
     await db.insert(classSession).values({ localDate: '2026-12-21', startsAt: at('2026-12-21', '17:00'), durationMinutes: 50, coachId: s.studio.coachId, extra: true });
     await guardar(lunesTarde('2026-12-21', s.andy, ['17:00', '19:00']));
     expect(await tarde('2026-12-21')).toEqual(['17:00 Gaby', '18:00 cancelada horario', '19:00 cancelada dia', '19:00 cancelada horario', '20:00 cancelada horario']);
+  });
+
+  /** Las clases de esa fecha y esa hora, también las canceladas. */
+  const aLas = async (fecha: string, hora: string) => db.select().from(classSession).where(eq(classSession.startsAt, at(fecha, hora)));
+
+  it('una hora cerrada sola (el turno no quedó cerrado entero) sin hora nueva: volver a abrir el día no la trae', async () => {
+    // Revisión de calidad de la tarea 12, I1 (b). Se cierran solo la de las 8 AM y la de las 6 PM del 21 (origen `dia`).
+    const ids = [(await claseEn(db, '2026-12-21', '08:00')).id, (await claseEn(db, '2026-12-21', '18:00')).id];
+    await cerrarDia(db, gerencia, { date: '2026-12-21', classIds: ids, reason: 'Mantenimiento' }, LUNES);
+    const entrada = lunesTarde('2026-12-21', s.andy, ['19:00', '20:00']);
+    expect(await horario.vistaPreviaHorario(db, gerencia, entrada, LUNES)).toMatchObject({ mover: 0, coach: 2, cancelar: 0, crear: 0, cerrados: [] });
+    const r = await guardar(entrada);
+    expect(r.cambios).toEqual({ mover: 0, coach: 2, cancelar: 0, crear: 0 });
+    expect(await tarde('2026-12-21')).toEqual(['18:00 cancelada horario', '19:00 Andy', '20:00 Andy']);
+    // La de las 6 sigue cancelada como estaba (quién, cuándo y su motivo); solo su origen cambia.
+    expect(await claseEn(db, '2026-12-21', '18:00')).toMatchObject({ cancelReason: 'Mantenimiento', cancelledBy: gerencia.id });
+    expect(await avisosDeCambio()).toBe(0);
+    // Volver a abrir el día trae la de las 8 AM y no la de las 6 PM, que el horario nuevo ya no tiene.
+    expect(await reabrirDia(db, gerencia, { date: '2026-12-21', parte: 'dia' }, LUNES)).toEqual({ reabiertas: 1, ocupadas: 0 });
+    expect(await tarde('2026-12-21')).toEqual(['18:00 cancelada horario', '19:00 Andy', '20:00 Andy']);
+    expect((await claseEn(db, '2026-12-21', '08:00')).status).toBe('programada');
+  });
+
+  it('una hora cerrada sola con otra coach en el horario nuevo: sigue cerrada y volver a abrir trae a la coach nueva', async () => {
+    await cerrarDia(db, gerencia, { date: '2026-12-21', classIds: [(await claseEn(db, '2026-12-21', '18:00')).id], reason: 'Mantenimiento' }, LUNES);
+    const vieja = (await claseEn(db, '2026-12-21', '18:00')).id;
+    const entrada = lunesTarde('2026-12-21', s.andy, ['18:00', '19:00', '20:00']);
+    expect(await horario.vistaPreviaHorario(db, gerencia, entrada, LUNES)).toMatchObject({ mover: 0, coach: 2, cancelar: 0, crear: 0, cerrados: ['2026-12-21'] });
+    const r = await guardar(entrada);
+    expect(r.cambios).toEqual({ mover: 0, coach: 2, cancelar: 0, crear: 0 });
+    expect(await tarde('2026-12-21')).toEqual(['18:00 cancelada dia', '18:00 cancelada horario', '19:00 Andy', '20:00 Andy']);
+    const nueva = (await aLas('2026-12-21', '18:00')).find((c) => c.id !== vieja)!;
+    expect(nueva).toMatchObject({ status: 'cancelada', cancelOrigen: 'dia', cancelReason: 'Mantenimiento', cancelledBy: gerencia.id, coachId: s.andy, slotId: expect.any(String) });
+    expect(await avisosDeCambio()).toBe(0);
+    expect(await reabrirDia(db, gerencia, { date: '2026-12-21', parte: 'tarde' }, LUNES)).toEqual({ reabiertas: 1, ocupadas: 0 });
+    expect(await tarde('2026-12-21')).toEqual(['18:00 cancelada horario', '18:00 Andy', '19:00 Andy', '20:00 Andy']);
+  });
+
+  it('una hora cerrada sola igual a la del horario nuevo sigue cerrada y toma su renglón nuevo', async () => {
+    await cerrarDia(db, gerencia, { date: '2026-12-21', classIds: [(await claseEn(db, '2026-12-21', '18:00')).id] }, LUNES);
+    const cerrada = (await claseEn(db, '2026-12-21', '18:00')).id;
+    await guardar(lunesTarde('2026-12-21', s.jose, ['18:00', '19:00']));
+    expect(await tarde('2026-12-21')).toEqual(['18:00 cancelada dia', '19:00 José', '20:00 cancelada horario']);
+    const [v] = await db.select().from(scheduleVersion).where(and(eq(scheduleVersion.weekday, 0), eq(scheduleVersion.turno, 'tarde'), eq(scheduleVersion.desde, '2026-12-21')));
+    const renglon = (await db.select().from(scheduleSlot).where(eq(scheduleSlot.versionId, v.id))).find((x) => x.startTime === '18:00')!;
+    expect((await aLas('2026-12-21', '18:00')).map((c) => [c.id, c.slotId])).toEqual([[cerrada, renglon.id]]);
+  });
+
+  it('un día cerrado entero cuyo turno no tenía clases: las horas nuevas nacen cerradas con el día', async () => {
+    // Revisión de calidad de la tarea 12, M3 (a). La tarde del 21 se quita y luego se cierra el día (solo la mañana tenía
+    // clases). Al poner otra vez la tarde, sus horas salen cerradas con el día y volver a abrir el día las trae.
+    await guardar(lunesTarde('2026-12-21', null, []));
+    await cerrarDia(db, gerencia, { date: '2026-12-21', reason: 'Posada' }, LUNES);
+    const entrada = lunesTarde('2026-12-21', s.ross, ['18:00', '19:00']);
+    expect(await horario.vistaPreviaHorario(db, gerencia, entrada, LUNES)).toMatchObject({ mover: 0, coach: 0, cancelar: 0, crear: 0, cerrados: ['2026-12-21'] });
+    const r = await guardar(entrada);
+    expect(r.cambios).toEqual({ mover: 0, coach: 0, cancelar: 0, crear: 0 });
+    expect(await tarde('2026-12-21')).toEqual(['18:00 cancelada dia', '18:00 cancelada horario', '19:00 cancelada dia', '19:00 cancelada horario', '20:00 cancelada horario']);
+    expect((await aLas('2026-12-21', '19:00')).find((c) => c.cancelOrigen === 'dia')).toMatchObject({ cancelReason: 'Posada', coachId: s.ross });
+    expect(await reabrirDia(db, gerencia, { date: '2026-12-21', parte: 'dia' }, LUNES)).toEqual({ reabiertas: 4, ocupadas: 0 });
+    expect(await tarde('2026-12-21')).toEqual(['18:00 cancelada horario', '18:00 Ross', '19:00 cancelada horario', '19:00 Ross', '20:00 cancelada horario']);
+  });
+
+  it('un cierre de la mañana no cierra la tarde sin clases: sus horas nuevas nacen en pie', async () => {
+    await guardar(lunesTarde('2026-12-21', null, []));
+    await cerrarDia(db, gerencia, { date: '2026-12-21', parte: 'manana' }, LUNES);
+    const r = await guardar(lunesTarde('2026-12-21', s.ross, ['18:00', '19:00']));
+    expect(r.cambios).toEqual({ mover: 0, coach: 0, cancelar: 0, crear: 2 });
+    expect(await tarde('2026-12-21')).toEqual(['18:00 cancelada horario', '18:00 Ross', '19:00 cancelada horario', '19:00 Ross', '20:00 cancelada horario']);
   });
 });

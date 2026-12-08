@@ -132,7 +132,7 @@ describe('vista previa del horario', () => {
   it('el ejemplo del usuario desde el 21 (el primer lunes que las alumnas aún no ven): lo que haría, sin escribir nada', async () => {
     const antes = await cuantas();
     expect(await vistaPreviaHorario(db, gerencia, ejemplo('2026-12-21'), LUNES)).toEqual({
-      mover: 0, coach: 2, cancelar: 1, crear: 0, desde: '2026-12-21', seQuedan: [], choque: null, soloSeGuarda: false,
+      mover: 0, coach: 2, cancelar: 1, crear: 0, desde: '2026-12-21', seQuedan: [], choque: null, soloSeGuarda: false, cerrados: [],
     });
     expect(await cuantas()).toEqual(antes);
     expect((await claseEn(db, '2026-12-21', '18:00')).status).toBe('programada');
@@ -145,7 +145,7 @@ describe('vista previa del horario', () => {
     await db.insert(waitlistEntry).values({ classId: ochoPM.id, studentId: bea });
     // La de las 6 se queda sin hora nueva; la de las 8, con José (su hora nueva es con Andy). Solo la de las 7 cambia.
     expect(await vistaPreviaHorario(db, gerencia, ejemplo('2026-12-21'), LUNES)).toEqual({
-      mover: 0, coach: 1, cancelar: 0, crear: 0, desde: '2026-12-21', choque: null, soloSeGuarda: false,
+      mover: 0, coach: 1, cancelar: 0, crear: 0, desde: '2026-12-21', choque: null, soloSeGuarda: false, cerrados: [],
       seQuedan: [
         { classId: (await claseEn(db, '2026-12-21', '18:00')).id, fecha: '2026-12-21', time: '18:00' },
         { classId: ochoPM.id, fecha: '2026-12-21', time: '20:00' },
@@ -155,7 +155,7 @@ describe('vista previa del horario', () => {
 
   it('desde el 28: no hay fechas creadas que aún no vean, solo se guarda', async () => {
     expect(await vistaPreviaHorario(db, gerencia, ejemplo('2026-12-28'), LUNES)).toEqual({
-      mover: 0, coach: 0, cancelar: 0, crear: 0, desde: '2026-12-28', seQuedan: [], choque: null, soloSeGuarda: true,
+      mover: 0, coach: 0, cancelar: 0, crear: 0, desde: '2026-12-28', seQuedan: [], choque: null, soloSeGuarda: true, cerrados: [],
     });
   });
 
@@ -183,7 +183,7 @@ describe('vista previa del horario', () => {
 
   it('cambiar solo la duración no cuenta en el resumen', async () => {
     expect(await vistaPreviaHorario(db, gerencia, { ...ejemplo('2026-12-21'), coachId: s.jose, horas: ['18:00', '19:00', '20:00'], durationMinutes: 60 }, LUNES)).toEqual({
-      mover: 0, coach: 0, cancelar: 0, crear: 0, desde: '2026-12-21', seQuedan: [], choque: null, soloSeGuarda: false,
+      mover: 0, coach: 0, cancelar: 0, crear: 0, desde: '2026-12-21', seQuedan: [], choque: null, soloSeGuarda: false, cerrados: [],
     });
   });
 
@@ -235,7 +235,7 @@ describe('vista previa del horario', () => {
 
   it('sin horas se quita el turno y la coach no importa', async () => {
     expect(await vistaPreviaHorario(db, gerencia, { ...ejemplo('2026-12-21'), horas: [], coachId: null }, LUNES)).toEqual({
-      mover: 0, coach: 0, cancelar: 3, crear: 0, desde: '2026-12-21', seQuedan: [], choque: null, soloSeGuarda: false,
+      mover: 0, coach: 0, cancelar: 3, crear: 0, desde: '2026-12-21', seQuedan: [], choque: null, soloSeGuarda: false, cerrados: [],
     });
   });
 
@@ -248,7 +248,7 @@ describe('vista previa del horario', () => {
       { classId: ochoPM, studentId: await makeStudent(db, 'Caro'), status: 'retirada' },
     ]);
     expect(await vistaPreviaHorario(db, gerencia, ejemplo('2026-12-21'), LUNES)).toEqual({
-      mover: 0, coach: 2, cancelar: 1, crear: 0, desde: '2026-12-21', seQuedan: [], choque: null, soloSeGuarda: false,
+      mover: 0, coach: 2, cancelar: 1, crear: 0, desde: '2026-12-21', seQuedan: [], choque: null, soloSeGuarda: false, cerrados: [],
     });
   });
 
@@ -264,13 +264,13 @@ describe('vista previa del horario', () => {
 
     it('cambiar la tarde no se queda con ella: la hora nueva de las 5 PM sí se crea', async () => {
       expect(await vistaPreviaHorario(db, gerencia, { ...ejemplo('2026-12-21'), coachId: s.jose, horas: ['17:00', '18:00', '19:00', '20:00'] }, LUNES)).toEqual({
-        mover: 0, coach: 0, cancelar: 0, crear: 1, desde: '2026-12-21', seQuedan: [], choque: null, soloSeGuarda: false,
+        mover: 0, coach: 0, cancelar: 0, crear: 1, desde: '2026-12-21', seQuedan: [], choque: null, soloSeGuarda: false, cerrados: [],
       });
     });
 
     it('cambiar la mañana sin cambios no la crea otra vez a las 9 AM', async () => {
       expect(await vistaPreviaHorario(db, gerencia, { weekday: 0, turno: 'manana', desde: '2026-12-21', coachId: s.ross, horas: ['08:00', '09:00'] }, LUNES)).toEqual({
-        mover: 0, coach: 0, cancelar: 0, crear: 0, desde: '2026-12-21', seQuedan: [], choque: null, soloSeGuarda: false,
+        mover: 0, coach: 0, cancelar: 0, crear: 0, desde: '2026-12-21', seQuedan: [], choque: null, soloSeGuarda: false, cerrados: [],
       });
     });
   });

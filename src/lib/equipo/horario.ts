@@ -11,6 +11,8 @@ import { inBookingTx, pgConstraint } from '@/lib/booking/core';
 import {
   aplicarTurno,
   bloquearFechas,
+  dejaCerrada,
+  fechasCreadasDesde,
   fechasPorAplicar,
   fechasSinVer,
   loQueVen,
@@ -230,6 +232,12 @@ export type VistaPrevia = ResumenCambio & {
   choque: string | null;
   /** Ninguna fecha ya creada que las alumnas aún no vean: solo se guarda y el reloj lo arma después. */
   soloSeGuarda: boolean;
+  /**
+   * Las fechas (en orden) donde alguna hora del horario nuevo sigue cerrada con «Cerrar este día» (el turno entero o una
+   * hora sola, `dejaCerrada`): solo informa, no cambia los números. La pantalla puede decir «El lun 21 dic está cerrado:
+   * sigue cerrado y, si se vuelve a abrir, trae este horario.».
+   */
+  cerrados: string[];
 };
 
 /**
@@ -244,10 +252,12 @@ export async function vistaPreviaHorario(db: DbOrTx, e: Equipo, input: EntradaHo
   const fechas = await fechasPorAplicar(db, v.desde, ven);
   let total: ResumenCambio = { mover: 0, coach: 0, cancelar: 0, crear: 0 };
   const seQuedan: VistaPrevia['seQuedan'] = [];
+  const cerrados: string[] = [];
   let choque: string | null = null;
   for (const fecha of fechas) {
     const plan = await planDelDia(db, fecha, v.turno, nuevasDe(v), now);
     total = sumarResumen(total, resumirCambios(plan.cambios));
+    if (dejaCerrada(plan)) cerrados.push(fecha);
     for (const c of plan.cambios) {
       if (c.tipo !== 'conAlumnas') continue;
       const cls = plan.delDia.find((x) => x.id === c.classId)!;
@@ -256,7 +266,7 @@ export async function vistaPreviaHorario(db: DbOrTx, e: Equipo, input: EntradaHo
     if (!choque) choque = plan.choque;
   }
   seQuedan.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.time.localeCompare(b.time));
-  return { ...total, desde: v.desde, seQuedan, choque, soloSeGuarda: fechas.length === 0 };
+  return { ...total, desde: v.desde, seQuedan, choque, soloSeGuarda: fechas.length === 0, cerrados };
 }
 
 const enElTurno = (turno: Turno) => (turno === 'manana' ? 'en la mañana' : 'en la tarde');
@@ -268,8 +278,9 @@ const enElTurno = (turno: Turno) => (turno === 'manana' ? 'en la mañana' : 'en 
  * (siempre, aunque sea igual a la anterior: sus renglones son nuevos y ninguna clase los tiene) y la aplica
  * (`aplicarTurno`). Candados: `luma:horario` (antes de `revisarEntrada`: lo que revisa del otro turno no cambia mientras),
  * `candadoDeDias` (con él se lee lo que ven las alumnas y se revisa la fecha: «Abrir ya» no se cuela), los días,
- * las clases y las alumnas, todos antes de borrar versiones (borrar vacía el renglón de sus clases). La bitácora va en la
- * misma transacción: si falla, no se guarda nada.
+ * las clases y las alumnas de todas las fechas ya creadas desde `desde` (también las que ya ven: `fechasCreadasDesde`),
+ * todos antes de borrar versiones (borrar vacía el renglón de sus clases). La bitácora va en la misma transacción: si
+ * falla, no se guarda nada.
  */
 export async function guardarHorario(
   db: Db,
@@ -295,7 +306,8 @@ export async function guardarHorario(
       const enD = antes.filter((x) => x.desde <= v.desde).at(-1);
       if (!antes.some((x) => x.desde > v.desde) && marcaDe(enD?.horas ?? []) === marcaDe(horas)) throw new UserFacingError('Así ya está el horario desde esa fecha.');
       const fechas = await fechasPorAplicar(tx, v.desde, ven);
-      await bloquearFechas(tx, fechas);
+      // Todas, también las que ya ven: borrar versiones toca sus clases (revisión de calidad de la tarea 12, I2).
+      await bloquearFechas(tx, await fechasCreadasDesde(tx, v.desde));
       await tx
         .delete(scheduleVersion)
         .where(and(eq(scheduleVersion.weekday, v.weekday), eq(scheduleVersion.turno, v.turno), gte(scheduleVersion.desde, v.desde)));

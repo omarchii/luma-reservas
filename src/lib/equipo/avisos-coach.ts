@@ -22,8 +22,11 @@ export type CambioDeClase =
   | { tipo: 'cancelada'; cls: Clase }
   /** `cls` ya con su hora nueva; `antes`, la de antes. */
   | { tipo: 'movida'; cls: Clase; antes: Date }
-  /** `cls` ya con la coach nueva; `coachAntes`, la de antes; `nombreNueva`, el nombre de la nueva. */
-  | { tipo: 'coach'; cls: Clase; coachAntes: string; nombreNueva: string }
+  /**
+   * `cls` ya con la coach nueva; `coachAntes`, la de antes; `nombreNueva`, el nombre de la nueva. `antes`: si la clase se
+   * movió en el mismo cambio (el horario de siempre), la hora que conocía la coach de antes.
+   */
+  | { tipo: 'coach'; cls: Clase; coachAntes: string; nombreNueva: string; antes?: Date }
   | { tipo: 'abierta'; cls: Clase }
   | { tipo: 'reabierta'; cls: Clase }
   /** Se deshizo una clase extra que la coach ya conocía (plan de la 2b, decisión 16): la clase ya no existe. */
@@ -44,7 +47,7 @@ export function avisosDe(c: CambioDeClase): Aviso[] {
       return [{ para: 'actual', message: `Tu clase ${de(c.antes)} del ${dia} pasó a ${h}.`, href: aLaClase }];
     case 'coach':
       return [
-        { para: 'antes', message: `Ya no das la clase ${de(c.cls.startsAt)} del ${dia}: la da ${c.nombreNueva}.`, href: hrefDelDia(c.cls.localDate) },
+        { para: 'antes', message: `Ya no das la clase ${de(c.antes ?? c.cls.startsAt)} del ${dia}: la da ${c.nombreNueva}.`, href: hrefDelDia(c.cls.localDate) },
         { para: 'actual', message: `Te toca la clase ${de(c.cls.startsAt)} del ${dia}.`, href: aLaClase },
       ];
     case 'abierta':

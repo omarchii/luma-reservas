@@ -101,7 +101,7 @@ export async function moveClassInTx(
   cls: ClassRow,
   time: string,
   now: Date,
-  opts: { manual: boolean },
+  opts: { manual: boolean; avisar?: boolean },
 ): Promise<{ notified: number; cls: ClassRow }> {
   assertStudio(actor, 'No encontramos esa clase.');
   if (!HORA.test(time)) throw new UserFacingError('Revisa la hora.');
@@ -162,8 +162,9 @@ export async function moveClassInTx(
   // Si se movió más tarde y la reserva vuelve a estar abierta, los lugares libres los ofrece la vuelta del reloj
   // (`ofrecerLugaresLibres`), como siempre.
   // A la coach, en la campana (spec del panel, parte 2, sección 7): «de antes» es la hora que tenía hasta ahora. También
-  // cuando la mueve el horario de siempre (`manual: false`).
-  await avisarCoach(tx, { tipo: 'movida', cls: { ...cls, startsAt: to }, antes: cls.startsAt }, actorId(actor));
+  // cuando la mueve el horario de siempre (`manual: false`), salvo que enseguida le cambie la coach (`avisar: false`): ese
+  // aviso ya dice la hora nueva y la de antes (`changeCoachInTx` con `antes`).
+  if (opts.avisar !== false) await avisarCoach(tx, { tipo: 'movida', cls: { ...cls, startsAt: to }, antes: cls.startsAt }, actorId(actor));
   return { notified: rows.length + fila.length, cls: movida };
 }
 
@@ -198,7 +199,8 @@ export async function changeClassCoach(
  * El cuerpo de «Cambiar la coach de una clase», con la clase ya bloqueada. Lo usan `changeClassCoach` (`manual: true`) y el
  * horario de siempre (`manual: false`: cambia la coach y conserva sus reservas, con aviso, sin marcarla ajustada). Si la
  * clase se movió antes en la misma transacción, quien llama pasa la fila ya movida (la que devuelve `moveClassInTx`): el
- * choque de la coach se busca a la hora nueva. Devuelve la clase ya cambiada.
+ * choque de la coach se busca a la hora nueva; con `antes` (la hora que tenía antes de moverla), a la coach de antes se le
+ * dice esa hora («Ya no das la clase de…») y a la nueva, la hora nueva. Devuelve la clase ya cambiada.
  */
 export async function changeCoachInTx(
   tx: Tx,
@@ -206,7 +208,7 @@ export async function changeCoachInTx(
   cls: ClassRow,
   coachId: string,
   now: Date,
-  opts: { manual: boolean },
+  opts: { manual: boolean; antes?: Date },
 ): Promise<{ notified: number; cls: ClassRow }> {
   assertStudio(actor, 'No encontramos esa clase.');
   if (cls.status !== 'programada') throw new UserFacingError('Esta clase ya estaba cancelada.');
@@ -243,6 +245,10 @@ export async function changeCoachInTx(
   }
   // A la de antes y a la nueva, en la campana (spec del panel, parte 2, sección 7). A la coach sí, también ya empezada:
   // la suplente tiene que saber que la clase es suya. También cuando la cambia el horario de siempre (`manual: false`).
-  await avisarCoach(tx, { tipo: 'coach', cls: { ...cls, coachId: coach.id }, coachAntes: cls.coachId, nombreNueva: coachShortName(coach.name) }, actorId(actor));
+  await avisarCoach(
+    tx,
+    { tipo: 'coach', cls: { ...cls, coachId: coach.id }, coachAntes: cls.coachId, nombreNueva: coachShortName(coach.name), antes: opts.antes },
+    actorId(actor),
+  );
   return { notified, cls: cambiada };
 }

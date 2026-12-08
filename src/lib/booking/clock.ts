@@ -43,9 +43,12 @@ async function eachClass(step: string, classIds: string[], fn: (classId: string)
 
 /**
  * 1. Crea las clases de `desde` a `hasta` (por omisión, de hoy a hoy + `horizonteDias`), cada fecha con las horas que le
- * tocan (`horasPara`: la versión del horario de su día y su turno). Lo que ya existe no se toca: los índices únicos (hora
- * del horario y fecha; una sola clase en pie por hora) hacen que repetirla no duplique, y una clase movida o cancelada sigue
- * como la dejó el equipo. No crea horas que ya pasaron ni fechas antes de hoy.
+ * tocan (`horasPara`: la versión del horario de su día y su turno). Es para fechas aún no creadas (el reloj solo pide las
+ * posteriores a `reservas.clases_hasta`) o para una carga recién hecha (`armarHorizonte`): ahí los índices únicos (renglón
+ * del horario y fecha; una sola clase en pie por hora) hacen que repetirla no duplique. En una fecha ya creada no es
+ * seguro: después de guardar un horario, una clase cancelada por el horario, o la que quedó sin renglón al borrar su
+ * versión, ya no la cuida el índice del renglón, y repetirla podría crear otra (o volver a poner una hora cancelada a
+ * mano). No crea horas que ya pasaron ni fechas antes de hoy.
  */
 export async function generateSessions(db: DbOrTx, now: Date, opts: { desde?: string; hasta?: string } = {}): Promise<number> {
   const today = studioDate(now);
