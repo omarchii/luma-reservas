@@ -138,10 +138,13 @@ export async function lockStudent(tx: Tx, studentId: string) {
   return row;
 }
 
-/** Los paquetes de la alumna con su saldo (la suma de sus movimientos) y sus pausas aceptadas. */
-export async function loadPackages(db: DbOrTx, studentId: string): Promise<PackageView[]> {
+/** Los paquetes de varias alumnas a la vez (la lista del panel), con su saldo y sus pausas aceptadas. Tres consultas. */
+export async function loadPackagesMany(db: DbOrTx, studentIds: string[]): Promise<Map<string, PackageView[]>> {
+  const out = new Map<string, PackageView[]>(studentIds.map((id) => [id, []]));
+  if (studentIds.length === 0) return out;
   const pkgs = await db
     .select({
+      studentId: studentPackage.studentId,
       id: studentPackage.id,
       classes: studentPackage.classes,
       startsOn: studentPackage.startsOn,
@@ -151,24 +154,32 @@ export async function loadPackages(db: DbOrTx, studentId: string): Promise<Packa
       createdAt: studentPackage.createdAt,
     })
     .from(studentPackage)
-    .where(eq(studentPackage.studentId, studentId));
-  if (pkgs.length === 0) return [];
+    .where(inArray(studentPackage.studentId, studentIds));
+  if (pkgs.length === 0) return out;
   const sums = await db
     .select({ packageId: creditMovement.packageId, total: sql<number>`coalesce(sum(${creditMovement.delta}), 0)::int` })
     .from(creditMovement)
-    .where(eq(creditMovement.studentId, studentId))
+    .where(inArray(creditMovement.studentId, studentIds))
     .groupBy(creditMovement.packageId);
   const pauses = await db
     .select({ packageId: freezeRequest.packageId, from: freezeRequest.fromDate, to: freezeRequest.toDate })
     .from(freezeRequest)
-    .where(and(eq(freezeRequest.studentId, studentId), eq(freezeRequest.status, 'aceptada')));
+    .where(and(inArray(freezeRequest.studentId, studentIds), eq(freezeRequest.status, 'aceptada')));
   const balance = new Map(sums.map((s) => [s.packageId, s.total]));
-  return pkgs.map(({ createdAt, ...p }) => ({
-    ...p,
-    grantedAt: createdAt.getTime(),
-    balance: balance.get(p.id) ?? 0,
-    pauses: pauses.filter((x) => x.packageId === p.id).map(({ from, to }) => ({ from, to })),
-  }));
+  for (const { studentId, createdAt, ...p } of pkgs) {
+    out.get(studentId)!.push({
+      ...p,
+      grantedAt: createdAt.getTime(),
+      balance: balance.get(p.id) ?? 0,
+      pauses: pauses.filter((x) => x.packageId === p.id).map(({ from, to }) => ({ from, to })),
+    });
+  }
+  return out;
+}
+
+/** Los paquetes de la alumna con su saldo (la suma de sus movimientos) y sus pausas aceptadas. */
+export async function loadPackages(db: DbOrTx, studentId: string): Promise<PackageView[]> {
+  return (await loadPackagesMany(db, [studentId])).get(studentId)!;
 }
 
 /** El saldo de un paquete: la suma de sus movimientos. */

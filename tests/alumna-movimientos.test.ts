@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { creditMovement, freezeRequest } from '@/db/schema';
+import { booking, creditMovement, freezeRequest } from '@/db/schema';
 import { loadMovimientos } from '@/lib/alumna/movimientos';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
@@ -8,8 +9,10 @@ import { cancelClass } from '@/lib/booking/class-cancel';
 import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { moveBooking } from '@/lib/booking/move';
 import { grantPackage } from '@/lib/booking/packages';
+import { devolverClase } from '@/lib/equipo/saldo';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
+import { makeEquipo } from './helpers/equipo';
 
 describe('Ver movimientos', () => {
   const NOW = at('2026-11-30', '07:12');
@@ -231,6 +234,20 @@ describe('Ver movimientos', () => {
     const ajuste = g.filas.find((f) => f.icono === 'ajuste');
     expect(ajuste).toMatchObject({ titulo: 'El estudio ajustó tus clases', detalle: 'Lo hizo el estudio', delta: 2, regreso: false });
     expect(JSON.stringify(g)).not.toContain('aire acondicionado');
+  });
+
+  it('devolverle una clase con el paquete vencido: las que no usó salen como que se cerraron, no como un ajuste', async () => {
+    const p = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const falto = await reservar('2026-12-01', '08:00');
+    await db.update(booking).set({ status: 'falta' }).where(eq(booking.id, falto));
+    const LUEGO = at('2027-01-05', '10:00'); // el paquete venció el 30 dic
+    await devolverClase(db, await makeEquipo(db, 'duena'), { studentId: sofia, bookingId: falto, motivo: 'error_nuestro', dias: 15 }, LUEGO);
+    const g = (await loadMovimientos(db, sofia, LUEGO)).grupos.find((x) => x.id === p)!;
+    const filas = g.filas.map((f) => [f.titulo, f.detalle, f.delta]);
+    expect(filas).toContainEqual(['Se cerraron las clases que no usaste', 'Tu paquete ya había vencido', -11]);
+    expect(filas.map(([t]) => t)).toContain('El estudio te regresó una clase');
+    expect(filas.map(([t]) => t)).not.toContain('El estudio ajustó tus clases');
+    expect(JSON.stringify(g)).not.toContain('Error nuestro');
   });
 
   it('solo ve lo suyo', async () => {

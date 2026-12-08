@@ -572,6 +572,23 @@ El código para entrar no es un aviso: lo pide ella en ese momento y sin él no 
 - Quedan anotados para la 2B, sin crearse todavía: aceptar o rechazar pausas, devolver una clase perdida, reservar por una alumna, ajustar saldos, editar el horario, los paquetes, los reformers y las políticas, cancelar una clase, y ver alumnas y su salud.
 - **Para la 2B (2026-12-02):** por clase, un interruptor «Se puede reservar», prendido al crearla; las dueñas lo apagan y lo prenden cuando quieran. Con el interruptor apagado la clase se sigue viendo en el horario, con «Reservas cerradas». Lleva una columna nueva en `class_session` y un permiso; la 2B la crea y el horario de la alumna la lee ahí.
 
+### Alumnas en el panel (2026-12-07)
+
+Reglas del servidor del bloque 2 del panel (plan `2026-12-07-panel-alumnas-servidor.md`, decisiones 3 a 14). Las dudas que dejan están en la sección 11.
+
+- **Llegó sin reserva:** solo en una clase de hoy que el reloj no haya cerrado, desde que se puede reservar hasta que termina la clase (aunque ya esté cerrada la reserva para la alumna o haya empezado). Sin aviso a la alumna de «reserva hecha» ni de «pocas clases». Pide «Reservar por una alumna»; si es nueva, también «Dar de alta»; si compra, «Vender un paquete» (o «Cortesía»). Alta, venta y reserva se guardan juntas al último botón. No marca «Llegó»: pasar lista sigue siendo de la coach (decidido por el usuario el 2026-12-07).
+- **Alta por el equipo:** nombre, apellido, celular con lada y correo, los cuatro obligatorios (decidido por el usuario el 2026-12-07). El correo se guarda en minúsculas y sin verificar: lo verifica ella al entrar con su código. Fecha de nacimiento, términos y salud los contesta ella al entrar. Si el correo ya es de otra alumna: «Ese correo ya es de otra alumna.» y no se guarda nada; la pantalla ofrece su ficha. El doble envío no crea dos.
+- **Corregir el correo** desde el panel cambia con qué correo entra ella; al correo anterior le llega «Cambió tu correo de LÜMA», como cuando lo cambia ella. Queda en la bitácora.
+- **Deshacer una venta** no entra en el 2: es devolver dinero y va con Caja (3c). El «Listo» de vender sale sin «Deshacer» (decidido por el usuario el 2026-12-07; cambia D-38 en ese punto).
+- **Deshacer devolver o ajustar:** dentro de 15 minutos y solo si nada cambió después: es el último cambio sin deshacer del paquete, el paquete tiene los mismos movimientos y el mismo vencimiento que justo después del cambio, ninguna clase en pie queda después del vencimiento de antes, y el cambio no movió la fila (si la movió, el «Listo» no ofrece «Deshacer»). Con el mismo permiso que pidió el cambio. Escribe los movimientos contrarios como ajuste; ninguno se borra (decidido por el usuario el 2026-12-07).
+- **Devolver una clase:** solo una reserva que faltó o canceló tarde, de un paquete de clases (el Ilimitado no gasta clases), con motivo: «Se enfermó», «Error nuestro», «Cortesía» u «Otro». Con el paquete vigente no se dan días. Con el paquete vencido, 7, 15 o 30 días desde hoy, solo con «Devolver con el paquete vencido» (si no: «Su paquete ya venció. Pídele a Gerencia que se la devuelva.»), y queda exactamente con la clase devuelta: las que no usó no regresan (decidido por el usuario el 2026-12-07). Una clase devuelta no pasa a «tomada» al corregir la lista («Esa clase ya se le devolvió.»), y cancelar después la clase no se la regresa otra vez.
+- **Sin avisos nuevos a la alumna:** devolver, ajustar y vender no le mandan aviso; lo ve en Tus movimientos («El estudio te regresó una clase», «El estudio ajustó tus clases»; deshacer se lee como ajuste).
+- **Ajustar** (solo Gerencia): se escribe cuántas clases le quedan, de 0 a 200, y el día en que vence, con motivo («Salud o viaje», «Corrección», «Cortesía» u «Otro»). Un paquete en fila no se ajusta: sus fechas las acomoda la fila (decidido por el usuario el 2026-12-07). Un Ilimitado solo cambia su vencimiento. Cambiar solo el vencimiento no escribe movimiento de clases. El vencimiento no puede quedar antes del inicio ni de una clase en pie de ese paquete.
+- **Filtros y seña de la lista** (D-36; los números los decidió Claude): «Sin clases» = no le queda ninguna clase vigente ni Ilimitado; «Vencen pronto» = lo último que tiene vigente vence en 5 días o menos; «En pausa» = una pausa aceptada cubre hoy; «Nuevas» = se dio de alta hace 30 días o menos. Una sola seña, en este orden: Sin clases, Vence hoy / Vence en N días, En pausa, Nueva. Solo alumnas activas.
+- **Nota por alumna:** la escriben Gerencia y Recepción, hasta 280 letras; vacía la borra. La bitácora dice que la cambió, nunca el texto. La ven, en la lista de la clase, todos los que ven esa clase (Gerencia, Recepción y su coach); la alumna nunca.
+- **Vender:** solo paquetes visibles; el precio lo pone el servidor y, si cambió desde que la pantalla lo enseñó, «El precio de ese paquete cambió. Revísalo antes de cobrar.» y no se guarda. Cortesía, solo con su permiso: guarda $0, sin pagos y con su precio de lista. Queda quién vendió, cuánto, el precio de lista y cada pago. El doble envío no vende dos veces.
+- **Pagos mixtos:** una venta se paga con una, dos o tres formas distintas (efectivo, tarjeta, transferencia) que suman exactamente el precio; si no, «Los pagos no suman el precio del paquete.»; una forma repetida, «Cada forma de pago va una sola vez.» (decidido por el usuario el 2026-12-07). Repartir el monto en «¿Cómo paga?» espera dibujo.
+
 ## 9. Pruebas
 
 - **Reglas** (`pnpm test`): las funciones puras con sus casos borde. Justo en las 6 horas, a un minuto del inicio, un paquete que vence ese día, Ilimitado con clase ese día, una pausa que toca el vencimiento, y dos paquetes vigentes.
@@ -699,6 +716,21 @@ Decididos por el usuario al cerrar el servidor del panel (2026-12-06); se cambia
 - **Suplente:** la coach se puede cambiar hasta que termine la clase; si ya empezó, no se avisa a las alumnas.
 - **Pausas:** el texto libre del motivo solo se ve mientras la solicitud está en revisión.
 - **Lo que el equipo hace por una alumna:** reservar o cambiar le llega solo a la campana; cancelar le llega también por correo. Todo queda en la bitácora con su nombre.
+
+Salieron del bloque 2 del panel (Alumnas, 2026-12-06) y de su servidor (2026-12-07); lo dibujado o decidido va entre paréntesis y se cambia si las dueñas dicen otra cosa:
+
+- **Devolver una clase:** ¿qué cubre y con qué motivos? (dibujado: la que faltó o canceló tarde; «Se enfermó», «Error nuestro», «Cortesía», «Otro»).
+- **Paquete vencido:** ¿se puede devolver una clase de un paquete que ya venció, y cuántos días se le dan? (dibujado: sí, solo Gerencia, 7, 15 o 30 días desde hoy).
+- **Ajustar:** ¿qué puede ajustar Gerencia y hasta cuánto? (decidido: las clases que le quedan, de 0 a 200, y el día en que vence).
+- **Nota de la alumna:** ¿la coach también la escribe? (dibujado: no; la ve en su clase).
+- **Cambiarla de clase:** ¿el equipo la puede cambiar sin costo con menos de 6 horas? (hoy: no, como a la alumna).
+- **Formas de pago en mostrador:** ¿efectivo, tarjeta en la terminal y transferencia, o hay otra? (decidido por el usuario el 2026-12-07: se puede pagar una venta con varias a la vez).
+- **Cortesía:** ¿hay paquetes de cortesía y quién los da? (dibujado: solo Gerencia).
+- **Avisos a la alumna:** ¿le llega un aviso cuando el equipo le vende un paquete, le devuelve una clase o le ajusta el paquete? (decidido: no; lo ve en Tus movimientos).
+- **Deshacer una venta:** ¿quién puede anular una venta hecha por error y cómo se regresa el dinero? (decidido por el usuario el 2026-12-07: en el 2 no se deshace; va con Caja, 3c).
+- **Llegó sin reserva:** ¿hasta cuándo se puede recibir a alguien sin reserva? (decidido por el usuario el 2026-12-07: hasta que termina la clase, solo en clases de hoy que el reloj no haya cerrado, y sin aviso a la alumna).
+- **Devolver con el paquete vencido:** ¿regresan también las clases que no usó? (decidido por el usuario el 2026-12-07: no; queda exactamente con la clase devuelta y los días que se le den).
+- **«Nuevas» y «Vencen pronto»:** ¿cuántos días cuentan? (decidido: 30 y 5).
 
 ## 12. Lecturas de esta spec
 

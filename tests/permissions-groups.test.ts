@@ -17,7 +17,11 @@ describe('grupos de permisos de la pantalla de una cuenta', () => {
 
   it('«Clases y reservas» trae los doce en el orden del catálogo, con su nombre del catálogo', () => {
     const grupo = PERMISSION_GROUPS.find((g) => g.title === 'Clases y reservas')!;
-    const delCatalogo = PERMISSION_CATALOG.slice(PERMISSION_CATALOG.findIndex((p) => p.key === 'clases.ver_todas'));
+    // Hasta `clases.coach`: después vienen los nueve de Alumnas, en su propio grupo (2026-12-07).
+    const delCatalogo = PERMISSION_CATALOG.slice(
+      PERMISSION_CATALOG.findIndex((p) => p.key === 'clases.ver_todas'),
+      PERMISSION_CATALOG.findIndex((p) => p.key === 'clases.coach') + 1,
+    );
     expect(grupo.items.map((i) => i.key)).toEqual(delCatalogo.map((p) => p.key));
     expect(grupo.items.map((i) => i.label)).toEqual(delCatalogo.map((p) => p.label));
     for (const i of grupo.items) expect(i.description).not.toBe('');
