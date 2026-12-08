@@ -36,7 +36,7 @@ Esta spec dice, por pieza del Inicio: qué muestra, quién la ve y con qué perm
 | 3 | Los días de los filtros como ajuste | **«Vencen pronto» usa el ajuste del aviso** «Avisarle que su paquete vence» (`venceAvisoDias`). «Sin venir» y «Nuevas» son dos ajustes nuevos en un grupo de Políticas, «Para seguimiento». |
 | 4 | A quién cuenta «Sin venir» | **Solo a quien tiene paquete vigente** (clases o Ilimitado). Los días se cuentan desde su última clase o, si no ha venido con ese paquete, desde que empezó. |
 | 5 | Hasta cuándo cuenta «Solo su muestra» | **Los mismos días que «Nuevas»** desde su clase muestra; después sale sola. Sin ajuste propio. |
-| 6 | Cómo se entera la coach de que le movieron, cancelaron o quitaron una clase | **Campana y «Te esperan».** Aviso en la campana y, si la clase es de hoy o mañana, tarjeta en su «Te esperan» con «Enterada». También a la coach nueva («Te toca»). |
+| 6 | Cómo se entera la coach de que le movieron, cancelaron o quitaron una clase | **Campana y «Te esperan».** Aviso en la campana y, si la clase es de hoy o mañana, tarjeta en su «Te esperan» con «Enterada» (en la revisión pasó a «Ya lo vi», neutro). También a la coach nueva («Te toca»). |
 | 7 | Los «cambios sin publicar en tu página», que hoy salen arriba del Inicio | **Tarjeta en «Te esperan»** para quien puede publicar, con «Revisar». |
 | 8 | Cómo se quita «Natalia no se ha enterado» | **Botón «Ya se enteró» y sola.** «Ya se enteró» la quita para todo el equipo y queda en la bitácora; también se quita si ella abre el aviso en su app o si ya pasó la hora de la clase. |
 
@@ -66,7 +66,7 @@ En las tres partes del diseño el usuario aprobó además, sin objetar, lo que C
 | Parte del plan | Qué trae | Espera a |
 |---|---|---|
 | **Tarea 1: los filtros** | Los dos ajustes nuevos, los dos filtros nuevos, los días desde las reglas, el orden de las señas y la cuenta por filtro (sección 4). **Se une a `reservas-2` en cuanto pasa su revisión**, como las piezas comunes de la parte 1, para que el plan de Alumnas construya el botón de filtros encima. | La 1c unida (es su código) |
-| **Lecturas y acciones** | Cada pieza del Inicio, «Ya se enteró», «Enterada» y los avisos a la coach (secciones 5 a 8). | La tarea 1; para la semana de la coach, la lectura de la semana de la **2b** |
+| **Lecturas y acciones** | Cada pieza del Inicio, «Ya se enteró», «Ya lo vi» y los avisos a la coach (secciones 5 a 8). | La tarea 1; para la semana de la coach, la lectura de la semana de la **2b** |
 | **Pantallas** | El Inicio en celular y en computadora, y sus hojas. | Las piezas comunes del plan de Hoy y Clases unidas (hoja D-33, boleto, «Listo», cargando con forma) y el armazón de la 3d, paso 3 |
 
 Reglas para no pisar a los demás planes:
@@ -89,7 +89,7 @@ Vale la sección 3 de la parte 1. Además:
   - Si falla otra sección, solo esa sección cambia por un renglón con el texto del error y «Intentar de nuevo». Es propuesta (el dibujo no lo trae); la comprobación visual lo confirma.
 - **Una sección sin nadie no sale.** Así «Para celebrar hoy», «Para seguimiento», cada grupo de seguimiento y «Lo último». «Te esperan» sí sale vacío: «Nada te espera» y «Cuando alguien pida algo, aparece aquí.».
 - **Sin permiso:** el Inicio lo ve toda cuenta del equipo; cada pieza sale solo si la persona tiene su permiso (sección 9). Una cuenta sin permisos de reservas ve el saludo y «Nada te espera».
-- **«Ver como»:** se ve lo que vería esa persona y nada se guarda: «Ya se enteró» y «Enterada» no escriben (`runEquipoAction`).
+- **«Ver como»:** se ve lo que vería esa persona y nada se guarda: «Ya se enteró» y «Ya lo vi» no escriben (`runEquipoAction`).
 - **El celular va más junto** (menos aire entre secciones y cuadros); es la única pantalla así. Su encabezado mide lo mismo que en las demás para que no brinque al cambiar de pantalla.
 - **La fecha y la hora** son las del estudio (`America/Cancun`, `studioDate`).
 
@@ -101,15 +101,17 @@ Una sola función decide en qué filtros está cada alumna y cuántas hay en cad
 |---|---|---|---|
 | `todas` | Todas | Todo el estudio | Todas las activas. |
 | `sin_clases` | Sin clases | Se les acabó el paquete | No tiene ningún paquete que le sirva hoy (ninguno vigente con clases, ni Ilimitado vigente), como lo define hoy el servidor de Alumnas (`saldoResumen`, «nunca» o «terminado»). Entra también quien nunca compró. |
-| `vencen_pronto` | Vencen pronto | Les quedan N días o menos | El último día de los paquetes que le sirven (el mayor `expiresOn` de los vigentes con clases o Ilimitado) cae entre hoy y hoy + `venceAvisoDias`. |
-| `sin_venir` | Sin venir | N días o más sin clase | Tiene paquete que le sirve hoy, no está en pausa hoy, no tiene ninguna reserva por venir y, desde su **fecha de referencia**, pasaron `sinVenirDias` días o más. La fecha de referencia es la más reciente entre su última clase tomada y el `startsOn` del paquete que usa hoy (el vigente que empezó primero). |
-| `solo_muestra` | Solo su muestra | No han comprado paquete | Tiene una clase tomada con su paquete de clase muestra (tipo con `isTrial`), esa clase fue hace `nuevaDias` días o menos, y no tiene ningún otro paquete, ni vendido ni de cortesía, vigente o no. |
+| `vencen_pronto` | Vencen pronto | Les quedan N días o menos | Su último día con clases cae entre hoy y hoy + `venceAvisoDias`. Ese día es el mayor `expiresOn` de sus paquetes con clases o Ilimitado que no han vencido, **empiecen hoy o después** (como `ultimoDia` de la 1c y la app de la alumna): quien ya tiene su siguiente paquete no sale aquí. |
+| `sin_venir` | Sin venir | N días o más sin clase | No está en «Sin clases», no está en pausa hoy, no tiene ninguna reserva por venir y, desde su **fecha de referencia**, pasaron `sinVenirDias` días o más. La fecha de referencia es la más reciente de: su última clase (una reserva `reservada` o `tomada` en una clase que ya empezó y no se canceló); el inicio del paquete que usa hoy (el menor `startsOn` que ya llegó, o su inicio real si estuvo en fila); y el último día de su última pausa aceptada. Si ninguno de sus paquetes ha empezado, no entra. Estar en la lista de espera no cuenta como reserva. |
+| `solo_muestra` | Solo su muestra | No han comprado paquete | Tiene una reserva `tomada` con su paquete de clase muestra (`booking.packageId` → `student_package.typeId` → `package_type.isTrial`), esa clase fue hace `nuevaDias` días o menos, y no tiene ningún otro paquete, ni vendido ni de cortesía, vigente o no. |
 | `en_pausa` | En pausa | Con su paquete en pausa | Una pausa aceptada cubre hoy. |
 | `nuevas` | Nuevas | Llegaron hace poco | Su alta (`student.createdAt`, en día del estudio) fue hace `nuevaDias` días o menos, la haya dado de alta ella o el equipo. |
 
 - **Los números de las frases** salen del ajuste: «Les quedan 5 días o menos» dice el valor de `venceAvisoDias`; «30 días o más sin clase», el de `sinVenirDias`.
 - **Los filtros no se excluyen:** una alumna puede estar en varios. Por eso «Todas» no es la suma de los demás.
-- **Una seña por alumna en la lista**, la primera que le toque en este orden: Solo su muestra, Sin clases, Vencen pronto, Sin venir, En pausa, Nuevas. «Solo su muestra» va antes que «Sin clases» porque quien solo tiene su muestra siempre está también sin clases. Cada seña lleva su ícono del dibujo (p5 y p6).
+- **Una seña por alumna en la lista**, la primera que le toque en este orden: Solo su muestra, Sin clases, Vencen pronto, Sin venir, En pausa, Nuevas. «Solo su muestra» va antes que «Sin clases» porque quien solo tiene su muestra casi siempre está también sin clases. Cada seña lleva su ícono del dibujo (p5 y p6).
+- **Lo que recibe la función.** Hoy `filtrosDe` recibe `(paquetes, hoy, altaDia)`, y eso no alcanza para los filtros nuevos. Pasa a recibir, por alumna, además: su última clase (fecha), si tiene reserva por venir, el último día de su última pausa aceptada, el día de su clase muestra tomada (o ninguno), si tiene otro paquete que no sea muestra, y las reglas (`venceAvisoDias`, `sinVenirDias`, `nuevaDias`). Lo trae **una sola consulta para todas las alumnas**, no una por alumna. `filtrosDe` y la seña siguen siendo funciones puras, probadas sin base.
+- **«Nuevas»** cuenta por `student.createdAt` a propósito: una cuenta que no terminó sus datos también es alguien a quien llamar. La base de alumnas es la misma que usa la lista de la 1c; lo que ella deje fuera, queda fuera en todo.
 - **La cuenta por filtro** (`cuentasFiltros`) devuelve cuántas hay en cada uno sin traer la lista, para el Inicio. La lista sigue devolviendo sus `cuentas` con la búsqueda aplicada; sin búsqueda, las dos dan lo mismo, y una prueba lo comprueba.
 - **Entrar ya filtrada:** `/panel/alumnas?filtro=<clave>`. Una clave que no existe abre «Todas».
 
@@ -136,6 +138,8 @@ Dibujo: bloque 4, p1 (celular) y p2 (computadora), con sus controles «Quién la
 | Gerencia y Recepción | Foto y saludo, Te esperan, Hacer algo, Para celebrar hoy, Las clases que siguen, Para seguimiento, los números | Te esperan, Para celebrar hoy, Las clases de hoy | Hacer algo, Para seguimiento, los números, Lo último |
 | Coach | Foto y saludo, Te esperan, Hacer algo, Para celebrar hoy, Tus clases de hoy, su semana | Te esperan, Para celebrar hoy, Tus clases de hoy | Hacer algo, su semana |
 
+**Qué Inicio ve cada quien:** por permiso, no por puesto. Con `clases.ver_todas`, el de Gerencia y Recepción (también Soporte, y una Gerencia que da clases, que además ve su tarjeta de pasar lista). Solo con `clases.ver_propias`, el de la coach. Sin ninguno de los dos, el saludo sin frase y lo que le den sus otros permisos.
+
 En computadora, la campana va en su renglón, arriba de la foto, como en el resto del panel (D-41, D-42). La foto y el saludo van a todo lo ancho, arriba de las columnas.
 
 ### 5.1 Foto y saludo
@@ -146,7 +150,7 @@ En computadora, la campana va en su renglón, arriba de la foto, como en el rest
   - Frase en celular, más corta: «6 clases · van 22 de 30 lugares».
   - Sin clases hoy: «Hoy no hay clases.» Después de la última clase, la frase va sin «Sigue…». «, llena» solo si la que sigue no tiene lugares. Estos tres casos son propuesta.
 - **Quién:** todo el equipo. La coach cuenta solo sus clases.
-- **Datos:** `diaParaEquipo` (ya existe): clases del día, lugares tomados (reservas en pie) y cupo, la que sigue y su coach.
+- **Datos:** `diaParaEquipo` (ya existe): clases del día, lugares tomados (reservas en pie) y cupo, la que sigue y su coach. Las clases canceladas no cuentan en las clases, ni en los lugares, ni en «Sigue…» (tampoco en «lugares tomados hoy», 5.7).
 - **Celular:** foto baja, letras al centro. **Computadora:** foto mediana, letras a la izquierda.
 
 ### 5.2 Te esperan
@@ -158,12 +162,12 @@ En computadora, la campana va en su renglón, arriba de la foto, como en el rest
 |---|---|---|---|---|---|
 | Pausa por contestar | «Mariana pide congelar su paquete» · «Del 14 al 21 de diciembre, por viaje» | «Revisar»: contestar una pausa (sección 6) | `pausas.contestar` | Mientras la solicitud está en revisión | `pausasAction` (ya existe) |
 | Cambio de perfil de una coach | «Mary Tere propuso un cambio a su perfil» · «Foto y texto nuevos para tu página» | «Revisar»: la revisión que ya existe en producción | `perfil.aprobar` | Mientras está pendiente | `listPendingRequests` (ya existe) |
-| Cambios sin publicar | «Hay 3 cambios sin publicar en tu página» · «Estudio, Equipo o Galería» | «Revisar»: la hoja de publicar que ya existe | `web.publicar` | Mientras haya cambios sin publicar; reemplaza al aviso que hoy sale arriba del Inicio | `pendingChanges` (ya existe) |
-| No se ha enterado | «Natalia no se ha enterado de la cancelación» · «Clase de las 7 PM · llámale o escríbele» | «Llamarle»: la hoja «no se ha enterado» (sección 6) | `clases.cancelar`, `clases.mover`, `clases.coach` o `reservas.alumnas` | Una por alumna a la que el aviso de una clase cancelada o movida (o de cambio de coach) no le llegó por ningún canal. Se quita con «Ya se enteró», si ella abre el aviso en su app o al llegar la hora de inicio de la clase | `entregaDeAvisos` (ya existe) por cada clase cancelada o movida que todavía no empieza; lectura nueva que los junta (sección 8) |
+| Cambios sin publicar | «Hay 3 cambios sin publicar en tu página» · «Estudio, Equipo o Galería» | «Revisar»: la hoja de publicar que ya existe | `web.publicar` | Mientras haya cambios sin publicar; reemplaza al aviso que hoy sale arriba del Inicio | El número de la vista de publicar (`buildPublishView`, o una versión exportada que cuente igual), **no** `pendingChanges`: así no cuenta los cambios de Soporte (regla de 1.2). La nota con candado de quien edita y no publica deja de salir en el Inicio y se queda en sus pantallas |
+| No se ha enterado | «Natalia no se ha enterado de la cancelación» · «Clase de las 7 PM · llámale o escríbele» | «Llamarle»: la hoja «no se ha enterado» (sección 6) | `clases.cancelar`, `clases.mover`, `clases.coach` o `reservas.alumnas`, y ver esa clase (`acceso`) | Una por alumna y clase, con su último aviso, cuando ese aviso (`clase_cancelada`, `clase_movida`, `coach_cambiada` o `espera_movida`, este de la lista de espera) quedó en `no_le_llego`; `enviando` y `de_antes` no cuentan. Se quita con «Ya se enteró», si ella abre el aviso en su app (`readAt`) o al llegar el `startsAt` de la clase (el de ahora, ya movida) | `entregaDeAvisos` (ya existe) por cada clase con esos avisos que todavía no empieza; lectura nueva que los junta (sección 8) |
 | Pasa lista | «Pasa lista de las 9» · «Vienen 5 alumnas» | «Pasar lista»: la clase abierta en Clases | `lista.pasar`, solo en las clases que da esa persona | Desde que se abre la lista (`listaAbreMinutos` antes del inicio) hasta el fin del día, mientras le falte marcar a alguna | `diaParaEquipo` y la asistencia de cada reserva |
-| Su clase cambió (coach) | «Tu clase de las 9 pasó a las 10» · «Mañana, jueves 10» | «Enterada»: la marca leída ahí mismo, sin abrir nada | La coach a la que se le avisó (sección 7) | Si la clase es de hoy o de mañana y el aviso no está leído. Se quita con «Enterada» o al leerlo en la campana | Avisos del equipo (`notification`), sección 7 |
+| Su clase cambió (coach) | «Tu clase de las 9 pasó a las 10» · «Mañana, jueves 10» | «Ya lo vi» (neutro: la coach puede ser José): marca leído ahí mismo, sin abrir nada | La coach a la que se le avisó (sección 7) | Si la clase es de hoy o de mañana y el aviso no está leído. Una sola tarjeta por clase, con el último aviso; «Ya lo vi» marca leídos todos los de esa clase. Se quita también al leerlo en la campana o con «Marcar todas como leídas» | Avisos del equipo (`notification`) cuyo `refId` es una clase (`class_session`), sección 7 |
 
-- **Orden:** primero lo de hoy que tiene hora (pasa lista, no se ha enterado, su clase cambió), por hora; luego pausas, cambios de perfil y cambios sin publicar, del más viejo al más nuevo.
+- **Orden:** primero las que tienen clase, por el `startsAt` de su clase (pasa lista, no se ha enterado, su clase cambió); luego pausas, cambios de perfil y cambios sin publicar, del más viejo al más nuevo (`createdAt`).
 - **Vacío:** «Nada te espera» y «Cuando alguien pida algo, aparece aquí.».
 - **Corrección del dibujo de antes:** «Falta pasar lista de las 8» con la lista ya pasada (LEEME del panel) no puede salir: la tarjeta solo existe mientras falta marcar a alguna.
 - **No sale:** «Una transferencia por confirmar» (Caja). Las pausas no se repiten en «Para seguimiento».
@@ -174,8 +178,8 @@ En computadora, la campana va en su renglón, arriba de la foto, como en el rest
 - **Por permiso, no por puesto** (con los repartos de cada puesto sale lo dibujado):
   - «Reservar» con `reservas.alumnas`: abre reservar por una alumna (parte 1).
   - «Nueva alumna» con `alumnas.alta`: abre el alta (parte 1).
-  - El cuarto: «Cancelar clase» con `clases.cancelar` (abre Clases del día para elegir cuál); si no lo tiene, «Vender paquete» con `paquetes.vender` (abre vender, parte 1).
-  - Coach, con `clases.ver_propias`: «Pasar lista» (su clase que sigue en Clases), «Mi semana» (Mis clases en su semana) y «Mi perfil».
+  - El cuarto: «Cancelar clase» con `clases.cancelar` (abre Clases del día para elegir cuál); si no lo tiene, «Vender paquete» con `paquetes.vender` (abre vender, parte 1). El dibujo de Recepción dice «Dar paquete»: se cambia a propósito, porque desde la 1c es una venta (parte 1, sección 8).
+  - Coach: «Pasar lista» con `lista.pasar` (su clase que sigue en Clases), «Mi semana» con `clases.ver_propias` (Mis clases en su semana) y «Mi perfil» con `perfil.proponer`.
 - **«Cobrar» no sale** hasta que exista la Caja (un botón sin destino no se ve, parte 1).
 - Un círculo cuyo destino todavía no está construido no sale.
 - **Sin datos propios.**
@@ -188,6 +192,7 @@ En computadora, la campana va en su renglón, arriba de la foto, como en el rest
   2. **Meta:** la clase de hoy hace un número que está en `metas` (las de Tu camino, sin contar el 1). El número es cuántas clases tomadas tiene antes de esa clase, más uno.
   3. **Primera clase:** la clase de hoy es su número 1. Sale aunque las dueñas quiten el 1 de `metas`.
 - «Viene hoy» es tener una reserva en pie (reservada o tomada) en una clase de hoy que no se canceló. Si tiene dos clases hoy, cuenta la primera que dé una seña.
+- **El número de una clase de hoy** es: sus reservas `tomada` en clases que empiezan antes que esa, más sus reservas en pie de hoy que empiezan antes que esa, más uno. Así la segunda clase del día cuenta bien aunque la primera siga `reservada` hasta que se cierre, y la propia clase no se cuenta dos veces cuando ya está `tomada`. Se calcula con una consulta para todas las alumnas de hoy, con el mismo criterio que Tu camino (solo `tomada` en lo pasado).
 - **Orden:** las que vienen, por la hora de su clase; al final, las que no vienen, por nombre.
 - **Quién:**
   - Gerencia y Recepción: todas. Con `clases.ver_todas`.
@@ -242,9 +247,10 @@ En computadora, la campana va en su renglón, arriba de la foto, como en el rest
 
 - **Qué muestra:** los cuatro más recientes, con quién, qué y hace cuánto («hace 5 min», «hace 1 h», o la hora si fue antes de hoy):
   - Lo que hizo el equipo: la bitácora (`audit_log`), como el «Actividad» de producción. Ejemplo: «Dani le dio 12 clases a Paula».
-  - Lo que hizo la alumna desde su app: reservó o canceló («Sofía reservó la clase de las 9», «Regina canceló a tiempo la de las 6 PM»). Lo que el equipo hizo por ella ya está en la bitácora y no se repite.
+  - Lo que hizo la alumna desde su app: reservó o canceló («Sofía reservó la clase de las 9», «Regina canceló a tiempo la de las 6 PM»). `booking` no guarda quién lo hizo, así que cuenta como de la alumna solo la reserva o cancelación que **no tiene ningún renglón en la bitácora** con su `entityId` (`reserva.reservar`, `reserva.cambiar`, `reserva.cancelar`, también los de Soporte) **y cuya clase no está cancelada**. Así no salen como suyas las que canceló el estudio al cancelar una clase, cerrar un día o sacar un reformer.
+  - Como hoy hace «Actividad» (`groupActivity`): fuera las entradas de «Ver como» y juntas las repetidas.
   - Las listas pasadas: un renglón por clase, a la hora de su última marca («José pasó lista de las 8»). Pasar lista no va a la bitácora (decisión del servidor del panel); este renglón sale de la asistencia.
-- **Quién:** Gerencia y Recepción; cada renglón solo a quien puede ver esa parte:
+- **Quién:** Gerencia y Recepción; cada renglón solo a quien puede ver esa parte. El plan arma la tabla de cada `entity` de la bitácora con su permiso, de esta regla:
   - Lo de clases y listas: `clases.ver_todas`.
   - Lo de alumnas y paquetes: `alumnas.ver`.
   - Lo de la página (Estudio, Equipo, Galería, perfiles, publicar) y lo de cuentas: `cuentas.gestionar`, el permiso que hoy pide «Actividad» en producción. Así Recepción no ve lo de la página, como hoy.
@@ -271,7 +277,7 @@ En computadora, la campana va en su renglón, arriba de la foto, como en el rest
 | Tarjetas de Estudio, Equipo y Galería | Ajustes › «Tu página» (parte 1, sección 5) |
 | Atajos | «Hacer algo» (5.3) |
 | Actividad | «Lo último» (5.8) |
-| Mi perfil en el Inicio de la coach | «Mi perfil» en «Hacer algo» y en la barra (parte 1, sección 4) |
+| Mi perfil en el Inicio de la coach (con el estado de su cambio) | «Mi perfil» en «Hacer algo» y en la barra (parte 1, sección 4); el estado de su cambio se ve en la pantalla Mi perfil, sin tarjeta en el Inicio |
 
 ## 6. Lo que se abre desde el Inicio
 
@@ -288,7 +294,8 @@ Todas con la hoja de D-33 (hoja que sube en celular, cuadro al centro en computa
 
 - «Abrir su clase» abre esa clase en Clases.
 - «Abrir su ficha» pide `alumnas.ver`; sin él no sale.
-- El teléfono pide `alumnas.ver`. Si no tiene celular, el renglón dice «No tenemos su celular» y quedan «Abrir su ficha» y «Cerrar».
+- **El caso «no viene» solo sale con `alumnas.ver`**: sin él no hay teléfono ni ficha que enseñar, así que quien solo ve clases no ve en «Para celebrar hoy» a quien cumple y no viene.
+- El teléfono pide `alumnas.ver`. El enlace de WhatsApp se arma con `digitosDeTelefono` (el celular se guarda con lada, D-38); si no se puede armar, solo queda llamar. Si no tiene celular, el renglón dice «No tenemos su celular» y quedan «Abrir su ficha» y «Cerrar».
 - La coach no ve el caso «no viene» ni teléfonos.
 - **Datos:** los de 5.4.
 
@@ -300,7 +307,8 @@ Todas con la hoja de D-33 (hoja que sube en celular, cuadro al centro en computa
   - El renglón «No le llegó el aviso por correo ni a su app.».
 - **Botones:** «Ya se enteró» (principal) y «Cerrar».
 - **«Ya se enteró»:**
-  - Escribe en la bitácora «Dani le avisó a Natalia de la clase cancelada de las 7» y la tarjeta se quita para todo el equipo.
+  - Escribe en la bitácora «Dani le avisó a Natalia de la clase cancelada de las 7» y la tarjeta se quita para todo el equipo. **Dónde queda guardado:** solo en la bitácora (`audit_log`, acción `aviso.enterada`, `entity` `student_notification`, `entityId` el aviso). La lectura de «Te esperan» deja fuera los avisos que ya tienen ese renglón. **Nunca toca `readAt` del aviso de la alumna**: así su bandeja no cambia y «si ella lo abre» sigue funcionando.
+  - Antes de escribir comprueba, en la misma transacción: que el aviso es de un tipo de clase, que sigue en `no_le_llego`, que la persona ve esa clase y que no tiene ya su renglón (si dos personas lo tocan a la vez, queda uno).
   - Sale «Listo» sin «Deshacer».
   - Si alguien ya la había quitado, no pasa nada y la tarjeta se va igual.
 - **Quién:** los permisos de su tarjeta (5.2).
@@ -314,7 +322,7 @@ Todas con la hoja de D-33 (hoja que sube en celular, cuadro al centro en computa
 
 **Cambios de perfil y publicar:** abren lo que ya existe en producción, sin cambios aquí. Su ropa nueva es de la 3a.
 
-**«Enterada»** (tarjeta de la coach): no abre nada. Marca el aviso leído, la tarjeta se va con el «Listo» de siempre y el número de la campana baja.
+**«Ya lo vi»** (tarjeta de la coach): no abre nada. Marca el aviso leído, la tarjeta se va con el «Listo» de siempre y el número de la campana baja.
 
 ## 7. Avisarle a la coach
 
@@ -328,7 +336,9 @@ Caso 11 de los casos de Fable del servidor del panel, decidido aquí.
 - **Dónde:**
   - En la campana, siempre.
   - En su «Te esperan», si la clase (su fecha de antes) es de hoy o de mañana y no lo ha leído (5.2).
-- **Lleva a:** la clase en Clases (si se canceló, la clase cancelada).
+- **También al abrir y volver a abrir** (servicios de la 2b): «Abrir una clase» con su coach le avisa «Te toca una clase nueva: el jueves 10 a las 9»; volver a abrir un día le avisa a la coach de cada clase que vuelve («Se volvió a abrir tu clase de las 9 del jueves 10»). La 2b llama a la misma función de aviso.
+- **Dónde se pone:** en los servicios (`cancelClassInTx`, `closeDay`, `moveClass`, `changeClassCoach`), no en `src/lib/equipo/clases.ts`, para que avise cualquier camino que cancele o mueva (también el horario de siempre de la 2b).
+- **Lleva a:** la clase en Clases (si se canceló, la clase cancelada). «Ya no das la clase» lleva a Mis clases en ese día, porque esa clase ya no es suya y no la puede abrir.
 - **Datos:** la tabla de avisos del equipo (`notification`: quién, frase, destino, `refId` con la clase, leído). Sin migración.
 - **Qué no cambia:** los avisos a las alumnas siguen como están.
 
@@ -345,7 +355,7 @@ Caso 11 de los casos de Fable del servidor del panel, decidido aquí.
 | `src/lib/equipo/alumnas.ts` (1c) | La lista acepta los siete filtros y devuelve las siete cuentas. |
 | Los servicios de cancelar, cerrar un día, mover y cambiar la coach | El aviso a la coach (sección 7), en su transacción. |
 
-**Lecturas nuevas**, en `src/lib/equipo/inicio/`. Cada una es pura, recibe la persona (`Equipo`) y `now`, solo devuelve lo que esa persona puede ver y tiene sus pruebas con fechas fijas:
+**Lecturas nuevas**, en `src/lib/equipo/inicio/`. Cada una lee la base, recibe la persona (`Equipo`) y `now`, solo devuelve lo que esa persona puede ver y tiene sus pruebas con fechas fijas. Lo que decide (filtros, señas, el número de una clase, el orden de las tarjetas) va en funciones puras aparte, probadas sin base. No llaman acciones ni piden la sesión: usan las funciones de `lib` (por ejemplo `listarPausas` en lugar de `pausasAction`) adaptadas a `Equipo`:
 
 | Lectura | Devuelve |
 |---|---|
@@ -436,6 +446,9 @@ Van a la sección 11 de la spec 2A, con lo que hace el código mientras no respo
    - Las horas de «Buenos días», «Buenas tardes» y «Buenas noches».
    - Que el aviso a la coach no le llegue a quien hizo el cambio.
    - Los cuatro renglones de «Lo último» y cómo se juntan.
+   - En «Sin venir», que cuente desde el fin de su última pausa y que la lista de espera no sea reserva.
+   - Que abrir una clase y volver a abrir un día también le avisen a la coach.
+   - Que «Nuevas» cuente por `createdAt`, también las cuentas que no terminaron sus datos.
 
 ## Fuentes
 
