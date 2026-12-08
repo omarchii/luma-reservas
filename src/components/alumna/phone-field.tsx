@@ -2,16 +2,13 @@
 
 import { Popover } from '@base-ui/react/popover';
 import { ChevronDown, type LucideIcon } from 'lucide-react';
-import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
 import { Bandera, CountryList } from '@/components/alumna/country-list';
 import { AFieldError, ALabel } from '@/components/alumna/field';
 import { useDesktop } from '@/components/alumna/use-desktop';
-import { callingCode, countryOptions, digitsOf, formatNational, joinPhone, splitPhone, type CountryCode } from '@/lib/phone';
+import { usePhoneInput } from '@/components/use-phone-input';
+import { callingCode, splitPhone, type CountryCode } from '@/lib/phone';
 import { cn } from '@/lib/utils';
-
-const noop = () => () => {};
-/** Los nombres de los países los da cada navegador y no siempre son los del servidor: la lista se arma ya en la pantalla. */
-const useOnClient = () => useSyncExternalStore(noop, () => true, () => false);
 
 type Props = {
   id: string;
@@ -46,40 +43,11 @@ export function APhoneField({ id, label, icon, value, onChange, error, country: 
   const [open, setOpen] = useState(false);
   const desktop = useDesktop();
   const mobile = !!onOpenList && desktop === false;
-  const { country, national } = splitPhone(value, prefer);
-  const shown = formatNational(country, national);
-  const onClient = useOnClient();
-  const options = useMemo(() => (onClient ? countryOptions() : []), [onClient]);
+  const { country, shown, options, input, type, pick } = usePhoneInput({ value, onChange, prefer, setPrefer });
   const name = options.find((o) => o.code === country)?.name ?? country;
-  const input = useRef<HTMLInputElement>(null);
-  // Cuántos dígitos quedan antes del cursor: al acomodar los espacios, el cursor no salta al final.
-  const caret = useRef<number | null>(null);
-
-  useLayoutEffect(() => {
-    const el = input.current;
-    if (caret.current === null || !el || document.activeElement !== el) return;
-    let pos = 0;
-    for (let seen = 0; pos < shown.length && seen < caret.current; pos++) if (/\d/.test(shown[pos])) seen++;
-    caret.current = null;
-    el.setSelectionRange(pos, pos);
-  });
-
-  function type(e: React.ChangeEvent<HTMLInputElement>) {
-    const raw = e.target.value;
-    // Pegaron el número completo: la lada pasa a su lugar.
-    if (raw.trim().startsWith('+')) {
-      const pasted = splitPhone(raw, country);
-      setPrefer(pasted.country);
-      onChange(joinPhone(pasted.country, pasted.national));
-      return;
-    }
-    caret.current = digitsOf(raw.slice(0, e.target.selectionStart ?? raw.length)).length;
-    onChange(joinPhone(country, raw));
-  }
 
   function pickAndClose(next: CountryCode) {
-    setPrefer(next);
-    onChange(joinPhone(next, national));
+    pick(next);
     setOpen(false);
   }
   const triggerLabel = `País: ${name}, +${callingCode(country)}. Cambiar`;
