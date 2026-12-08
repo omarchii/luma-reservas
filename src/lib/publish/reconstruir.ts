@@ -8,7 +8,8 @@ import { lastDone, refreshPublication, running } from './service';
 
 /*
  * Reconstruir la web sin publicar (plan de la 2b, rama 2, decisión 9): al guardar un paquete, un turno del horario o un
- * texto de Términos o Privacidad, y el día en que empieza un cambio del horario guardado antes. Se pide con la publicación
+ * texto de Términos o Privacidad, y el día en que un cambio del horario guardado antes entra a los próximos 7 días (la web
+ * enseña el horario como la app de la alumna: `clasesDeLaWeb`). Se pide con la publicación
  * vigente: la web vuelve a pedir `?publicacion=N`, recibe la misma foto y `clases`, `paquetes` y `textos` al momento. No se
  * crea publicación.
  */
@@ -67,27 +68,34 @@ export async function pedirReconstruccion(db: Db, now: Date, publisher: () => Pu
 }
 
 /**
- * Paso del reloj. Una vez por día de Cancún revisa si empieza hoy una versión del horario (desde el último día revisado,
- * o ayer la primera vez: si el servidor estuvo apagado, no se pierde ninguno) y, si sí, pide reconstruir. Si quedó una
- * pendiente, la vuelve a pedir cada `REINTENTO_MS`. Devuelve 1 si la pidió.
+ * Paso del reloj. Una vez por día de Cancún revisa si una versión del horario entra hoy a los próximos 7 días, es decir,
+ * si empieza dentro de 6 (`desde` en `(revisado+6, hoy+6]`; la primera vez, desde ayer: si el servidor estuvo apagado, no
+ * se pierde ninguna), y si sí, pide reconstruir: una sola vez por cambio. Si quedó una pendiente, la vuelve a pedir cada
+ * `REINTENTO_MS`. Devuelve 1 si la pidió.
  */
 export async function reconstruirWebSiToca(db: Db, now: Date, publisher: () => Publisher = getPublisher): Promise<number> {
   const hoy = studioDate(now);
   const revisado = await readState<string>(db, REVISADO);
-  let toca = false;
   if (revisado !== hoy) {
-    const [empieza] = await db
+    const [entra] = await db
       .select({ id: scheduleVersion.id })
       .from(scheduleVersion)
-      .where(and(gt(scheduleVersion.desde, revisado ?? addDays(hoy, -1)), lte(scheduleVersion.desde, hoy)))
+      .where(and(gt(scheduleVersion.desde, addDays(revisado ?? addDays(hoy, -1), 6)), lte(scheduleVersion.desde, addDays(hoy, 6))))
       .limit(1);
-    toca = empieza !== undefined;
-    await writeState(db, REVISADO, hoy);
+    if (entra === undefined) {
+      await writeState(db, REVISADO, hoy);
+    } else {
+      // El día se da por revisado hasta que el pedido quedó hecho o anotado como pendiente: si el proceso se reinicia en
+      // medio, el siguiente paso lo vuelve a encontrar.
+      const r = await pedirReconstruccion(db, now, publisher);
+      await writeState(db, REVISADO, hoy);
+      return r.estado === 'pedida' ? 1 : 0;
+    }
   }
-  if (!toca) {
-    const intento = await readState<string>(db, PENDIENTE);
-    toca = intento !== null && now.getTime() - new Date(intento).getTime() >= REINTENTO_MS;
-  }
-  if (!toca) return 0;
+  const intento = await readState<string>(db, PENDIENTE);
+  if (intento === null) return 0;
+  const desde = new Date(intento).getTime();
+  // Una fecha ilegible no debe atorarla: se pide ya.
+  if (!Number.isNaN(desde) && now.getTime() - desde < REINTENTO_MS) return 0;
   return (await pedirReconstruccion(db, now, publisher)).estado === 'pedida' ? 1 : 0;
 }

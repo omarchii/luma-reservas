@@ -374,7 +374,8 @@ export async function runBookingTick(db: Db, now: Date): Promise<Record<string, 
     ['recordatorios', () => sendReminders(db, now)],
     ['vencimientos', () => sendExpiryNotices(db, now)],
     ['pausas', () => acomodarTrasPausas(db, now)],
-    // El día que empieza un cambio del horario, la web lo enseña; y lo que no salió al guardar, se vuelve a pedir.
+    // El día que un cambio del horario entra a los próximos 7 días, la web lo enseña; y lo que no salió al guardar, se
+    // vuelve a pedir.
     ['web', () => reconstruirWebSiToca(db, now)],
   ];
   const out: Record<string, number> = {};

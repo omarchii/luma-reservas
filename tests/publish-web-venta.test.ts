@@ -10,10 +10,11 @@ import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } from '@/lib/legal/texts';
 import { syncCatalog } from '@/lib/permissions/service';
 import { DispatchUncertainError, type Publisher } from '@/lib/publish/providers';
 import { publicSiteFor } from '@/lib/publish/public';
+import { buildPublicSite } from '@/lib/publish/site';
 import { REINTENTO_MS, pedirReconstruccion, reconstruirWebSiToca } from '@/lib/publish/reconstruir';
 import { ensureStartupPublication } from '@/lib/publish/startup';
 import { getSetting, saveSetting } from '@/lib/settings/service';
-import { readState } from '@/lib/system-state';
+import { readState, writeState } from '@/lib/system-state';
 import { makeStudio, type Studio } from './helpers/booking';
 import { createTestDb, makeMember } from './helpers/db';
 
@@ -55,6 +56,8 @@ beforeEach(async () => {
   await ensureStartupPublication(db); // la publicación 1, lista (la de arranque)
   studio = await makeStudio(db); // Gaby y los paquetes muestra, 12, 3 e Ilimitado
   [{ id: valeria }] = await db.insert(teamMember).values({ name: 'Valeria de Santiago Ruiz', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
+  // Gaby y Valeria ya salen en la página: la publicación 1 las lleva.
+  await db.update(publication).set({ snapshot: await buildPublicSite(db) }).where(eq(publication.numero, 1));
   await turnoDesde({ weekday: 0, turno: 'manana', desde: '2000-01-01', coachId: studio.coachId, horas: ['08:00', '09:00', '10:00'] });
   await turnoDesde({ weekday: 0, turno: 'tarde', desde: '2000-01-01', coachId: studio.coachId, horas: ['19:00', '18:00'] });
   await turnoDesde({ weekday: 2, turno: 'manana', desde: '2000-01-01', coachId: valeria, horas: ['08:00'], minutos: 55 });
@@ -98,20 +101,44 @@ describe('publicSiteFor: clases y paquetes', () => {
     expect(turno(site, 2, 'tarde')!.horas).toEqual(['19:00']);
   });
 
-  it('un cambio guardado para más adelante no sale hasta su día; una versión sin horas quita el turno', async () => {
-    await turnoDesde({ weekday: 0, turno: 'manana', desde: '2026-12-14', coachId: valeria, horas: ['09:00', '10:00'] });
-    await turnoDesde({ weekday: 0, turno: 'tarde', desde: '2026-12-14', coachId: studio.coachId, horas: [] });
+  it('como la app de la alumna: un cambio sale cuando su primera fecha entra a los próximos 7 días; una versión sin horas quita el turno', async () => {
+    // Desde el lunes 21: la última clase con lo de antes es el lunes 14; sale desde el martes 15.
+    await turnoDesde({ weekday: 0, turno: 'manana', desde: '2026-12-21', coachId: valeria, horas: ['09:00', '10:00'] });
+    await turnoDesde({ weekday: 0, turno: 'tarde', desde: '2026-12-21', coachId: studio.coachId, horas: [] });
 
-    for (const antes of [NOW, studioInstant('2026-12-13', '23:59')]) {
+    for (const antes of [NOW, studioInstant('2026-12-14', '23:59')]) {
       const site = await publicSiteFor(db, storage, 'http://x', null, antes);
       expect(turno(site, 0, 'manana')).toMatchObject({ horas: ['08:00', '09:00', '10:00'], coach: 'Gaby' });
       expect(turno(site, 0, 'tarde')).toBeDefined();
     }
-    const lunes = await publicSiteFor(db, storage, 'http://x', null, studioInstant('2026-12-14', '00:01'));
-    expect(turno(lunes, 0, 'manana')).toMatchObject({ horas: ['09:00', '10:00'], coach: 'Valeria' });
-    expect(turno(lunes, 0, 'tarde')).toBeUndefined();
+    const martes = await publicSiteFor(db, storage, 'http://x', null, studioInstant('2026-12-15', '00:01'));
+    expect(turno(martes, 0, 'manana')).toMatchObject({ horas: ['09:00', '10:00'], coach: 'Valeria' });
+    expect(turno(martes, 0, 'tarde')).toBeUndefined();
     // El miércoles sigue con lo suyo.
-    expect(turno(lunes, 2, 'manana')!.horas).toEqual(['08:00']);
+    expect(turno(martes, 2, 'manana')!.horas).toEqual(['08:00']);
+  });
+
+  it('el miércoles 9: un cambio que empieza hoy o dentro de 6 días ya sale; uno dentro de 7, todavía no', async () => {
+    await turnoDesde({ weekday: 2, turno: 'tarde', desde: '2026-12-09', coachId: valeria, horas: ['18:00'] }); // hoy
+    await turnoDesde({ weekday: 1, turno: 'manana', desde: '2026-12-15', coachId: valeria, horas: ['08:00'] }); // en 6 (martes)
+    await turnoDesde({ weekday: 2, turno: 'manana', desde: '2026-12-16', coachId: studio.coachId, horas: ['09:00'] }); // en 7
+    const site = await publicSiteFor(db, storage, 'http://x', null, NOW);
+    expect(turno(site, 2, 'tarde')).toMatchObject({ horas: ['18:00'], coach: 'Valeria' });
+    expect(turno(site, 1, 'manana')).toMatchObject({ horas: ['08:00'], coach: 'Valeria' });
+    // El de hoy miércoles se da con lo de siempre; el del 16, el jueves 10.
+    expect(turno(site, 2, 'manana')).toMatchObject({ horas: ['08:00'], coach: 'Valeria', minutos: 55 });
+    const jueves = await publicSiteFor(db, storage, 'http://x', null, studioInstant('2026-12-10', '00:01'));
+    expect(turno(jueves, 2, 'manana')).toMatchObject({ horas: ['09:00'], coach: 'Gaby' });
+  });
+
+  it('el nombre de la coach espera a «Publicar», como su ficha: si no está en lo publicado, no se nombra', async () => {
+    const [{ id: mariana }] = await db.insert(teamMember).values({ name: 'Mariana Pérez', role: 'Instructora', kind: 'instructora', sortOrder: 3 }).returning({ id: teamMember.id });
+    await turnoDesde({ weekday: 3, turno: 'manana', desde: '2000-01-01', coachId: mariana, horas: ['08:00'] });
+    // Un nombre cambiado sin publicar sale con el publicado.
+    await db.update(teamMember).set({ name: 'Gabriela' }).where(eq(teamMember.id, studio.coachId));
+    const site = await publicSiteFor(db, storage, 'http://x', 1, NOW);
+    expect(turno(site, 3, 'manana')).toMatchObject({ horas: ['08:00'], coach: null });
+    expect(turno(site, 0, 'manana')!.coach).toBe('Gaby');
   });
 
   it('un paquete que dejó de venderse no sale; una coach cuya ficha no sale en la página no se nombra', async () => {
@@ -195,6 +222,22 @@ describe('pedirReconstruccion', () => {
     expect(s.pedidas).toEqual([]);
   });
 
+  it('una publicación que ya terminó en GitHub se pone al día antes: se pide con su número', async () => {
+    const [lista] = await db.select().from(publication);
+    await db.insert(publication).values({ status: 'publicando', snapshot: lista.snapshot });
+    const pedidas: number[] = [];
+    const p: Publisher = {
+      dispatch: async (numero) => {
+        pedidas.push(numero);
+        return { runId: null };
+      },
+      check: async () => ({ state: 'done', ok: true, detail: 'lista' }),
+      tokenExpiration: async () => null,
+    };
+    expect(await pedirReconstruccion(db, NOW, () => p)).toEqual({ estado: 'pedida', numero: 2 });
+    expect(pedidas).toEqual([2]);
+  });
+
   it('con una publicación en curso no pide (le quitaría su turno en GitHub): queda pendiente', async () => {
     const [lista] = await db.select().from(publication);
     await db.insert(publication).values({ status: 'publicando', snapshot: lista.snapshot });
@@ -206,23 +249,64 @@ describe('pedirReconstruccion', () => {
 });
 
 describe('el reloj y la web', () => {
-  it('el día que empieza un cambio guardado antes, pide reconstruir una sola vez', async () => {
-    await turnoDesde({ weekday: 0, turno: 'manana', desde: '2026-12-14', coachId: valeria, horas: ['09:00'] });
+  it('el día que un cambio guardado antes entra a los próximos 7 días (empieza dentro de 6), pide reconstruir una sola vez', async () => {
+    await turnoDesde({ weekday: 0, turno: 'manana', desde: '2026-12-21', coachId: valeria, horas: ['09:00'] });
     const s = simulado();
     expect(await reconstruirWebSiToca(db, NOW, s.get)).toBe(0);
-    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-13', '08:00'), s.get)).toBe(0);
-    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-14', '00:01'), s.get)).toBe(1);
-    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-14', '00:02'), s.get)).toBe(0);
-    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-15', '00:01'), s.get)).toBe(0);
+    // El lunes 14 empieza dentro de 7 días: todavía no.
+    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-14', '08:00'), s.get)).toBe(0);
+    // El martes 15 empieza dentro de 6: sí.
+    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-15', '00:01'), s.get)).toBe(1);
+    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-15', '00:02'), s.get)).toBe(0);
+    // Ni después, ni el día que empieza.
+    for (const dia of ['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21']) {
+      expect(await reconstruirWebSiToca(db, studioInstant(dia, '00:01'), s.get)).toBe(0);
+    }
     expect(s.pedidas).toEqual([1]);
-    expect(await readState(db, 'web.horario_revisado')).toBe('2026-12-15');
+    expect(await readState(db, 'web.horario_revisado')).toBe('2026-12-21');
   });
 
   it('si el servidor estuvo apagado ese día, la pide al volver', async () => {
-    await turnoDesde({ weekday: 0, turno: 'manana', desde: '2026-12-14', coachId: valeria, horas: ['09:00'] });
+    await turnoDesde({ weekday: 0, turno: 'manana', desde: '2026-12-21', coachId: valeria, horas: ['09:00'] });
     const s = simulado();
-    await reconstruirWebSiToca(db, studioInstant('2026-12-13', '08:00'), s.get);
-    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-16', '08:00'), s.get)).toBe(1);
+    await reconstruirWebSiToca(db, studioInstant('2026-12-14', '08:00'), s.get);
+    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-17', '08:00'), s.get)).toBe(1);
+  });
+
+  it('el día no se da por revisado antes de pedir (si el proceso se cae en medio, el siguiente paso lo pide)', async () => {
+    await turnoDesde({ weekday: 0, turno: 'manana', desde: '2026-12-21', coachId: valeria, horas: ['09:00'] });
+    await reconstruirWebSiToca(db, studioInstant('2026-12-14', '08:00'), simulado().get);
+    let alPedir: unknown;
+    const p: Publisher = {
+      dispatch: async () => {
+        alPedir = await readState(db, 'web.horario_revisado');
+        return { runId: null };
+      },
+      check: async () => ({ state: 'running' }),
+      tokenExpiration: async () => null,
+    };
+    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-15', '00:01'), () => p)).toBe(1);
+    expect(alPedir).toBe('2026-12-14');
+    expect(await readState(db, 'web.horario_revisado')).toBe('2026-12-15');
+  });
+
+  it('si el pedido del día falla, queda pendiente y se vuelve a pedir', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await turnoDesde({ weekday: 0, turno: 'manana', desde: '2026-12-21', coachId: valeria, horas: ['09:00'] });
+    await reconstruirWebSiToca(db, studioInstant('2026-12-14', '08:00'), simulado().get);
+    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-15', '00:01'), simulado({ falla: new Error('GitHub 502') }).get)).toBe(0);
+    expect(await readState(db, 'web.horario_revisado')).toBe('2026-12-15');
+    const bien = simulado();
+    expect(await reconstruirWebSiToca(db, studioInstant('2026-12-15', '00:06'), bien.get)).toBe(1);
+    expect(bien.pedidas).toEqual([1]);
+  });
+
+  it('un pendiente con una fecha ilegible no se atora: se pide ya', async () => {
+    await writeState(db, 'web.reconstruir_pendiente', 'no es una fecha');
+    await writeState(db, 'web.horario_revisado', '2026-12-09');
+    const s = simulado();
+    expect(await reconstruirWebSiToca(db, NOW, s.get)).toBe(1);
+    expect(await readState(db, 'web.reconstruir_pendiente')).toBeNull();
   });
 
   it('una reconstrucción pendiente se vuelve a pedir cada cinco minutos, hasta que sale', async () => {
@@ -239,7 +323,8 @@ describe('el reloj y la web', () => {
   it('runBookingTick trae el paso «web» y usa getPublisher', async () => {
     const s = simulado();
     (globalThis as { __lumaPublisher?: Publisher }).__lumaPublisher = s.p;
-    await turnoDesde({ weekday: 2, turno: 'tarde', desde: '2026-12-09', coachId: studio.coachId, horas: ['19:00'] });
+    // El martes 15 es dentro de 6 días.
+    await turnoDesde({ weekday: 1, turno: 'tarde', desde: '2026-12-15', coachId: studio.coachId, horas: ['19:00'] });
     const out = await runBookingTick(db, NOW);
     expect(out.web).toBe(1);
     expect(s.pedidas).toEqual([1]);

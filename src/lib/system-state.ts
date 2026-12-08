@@ -13,7 +13,7 @@ export type StateKey =
   | 'permisos.reparto.ajustes-panel' // cuándo se repartieron los permisos de la semana y de Ajustes del panel a las cuentas que ya existían
   | 'reservas.reloj' // fecha ISO del último paso del reloj de reservas
   | 'reservas.clases_hasta' // hasta qué día (de Cancún) ya se crearon las clases desde el horario semanal
-  | 'web.horario_revisado' // último día (de Cancún) en que el reloj revisó si empezaba un cambio del horario (para reconstruir la web)
+  | 'web.horario_revisado' // último día (de Cancún) en que el reloj revisó si un cambio del horario entraba a los próximos 7 días (para reconstruir la web)
   | 'web.reconstruir_pendiente'; // fecha ISO del último intento de reconstruir la web que no salió (la fila se borra cuando sale)
 
 export async function readState<T>(db: DbOrTx, key: StateKey): Promise<T | null> {

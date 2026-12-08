@@ -32,7 +32,7 @@ export type PublicSite = {
   galeria: { slot: number; alt: string; photo: PublicPhoto | null }[];
   /** Los demás lugares con foto. Sin foto, la web pone la suya. */
   fotos: { slot: number; alt: string; photo: PublicPhoto | null }[];
-  /** Al momento, fuera de la foto: el horario de siempre vigente hoy. */
+  /** Al momento, fuera de la foto: el horario de siempre de los próximos 7 días (como en la app de la alumna). */
   clases: ClaseWeb[];
   /** Al momento, fuera de la foto: los paquetes a la venta. */
   paquetes: PaqueteWeb[];
@@ -42,8 +42,10 @@ export type PublicSite = {
 
 /**
  * La copia de la publicación `numero` (si está publicando o lista) o, sin número, la última lista; con `clases`,
- * `paquetes` y `textos` leídos al momento (`now`: para saber qué horario vale hoy en Cancún).
+ * `paquetes` y `textos` leídos al momento (`now`: para saber qué horario viene desde hoy en Cancún).
  * Las fotos salen con dirección completa: en local el almacén da "/fotos/…" y se le antepone `origin`.
+ * Si falla una de las tres lecturas al momento, falla todo (500) y con él el build, también el de «Publicar»: a propósito,
+ * mejor que la web se quede como estaba a que salga a medias.
  */
 export async function publicSiteFor(
   db: DbOrTx,
@@ -73,7 +75,7 @@ export async function publicSiteFor(
     equipo: s.equipo.map((m) => ({ name: m.name, role: m.role, certification: m.certification, bio: m.bio, kind: m.kind, photo: photo(m.photo) })),
     galeria: slots(true),
     fotos: slots(false),
-    clases: await clasesDeLaWeb(db, studioDate(now)),
+    clases: await clasesDeLaWeb(db, studioDate(now), s.equipo),
     paquetes: await paquetesDeLaWeb(db),
     textos: await textosDeLaWeb(db),
   };

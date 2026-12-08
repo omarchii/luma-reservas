@@ -14,9 +14,10 @@ import { getLegalTexts, type LegalDocument } from '@/lib/legal/texts';
  */
 
 /**
- * Un turno del horario de siempre vigente hoy. `dia`: 0 lunes … 6 domingo. `horas`: «08:00», en orden. `minutos`: lo que
- * dura la mayoría de sus clases. `coach`: su nombre de todos los días; null si su ficha no sale en la página (escondida o
- * quitada del equipo) o si el turno lo dan dos coaches.
+ * Un turno del horario de siempre como viene en los próximos 7 días (como lo ve la alumna en la app). `dia`: 0 lunes … 6
+ * domingo. `horas`: «08:00», en orden. `minutos`: lo que dura la mayoría de sus clases. `coach`: su nombre de todos los
+ * días; null si su ficha no sale en la página (no está en lo publicado, o hoy está escondida o quitada del equipo) o si el
+ * turno lo dan dos coaches.
  */
 export type ClaseWeb = { dia: number; turno: Turno; horas: string[]; minutos: number; coach: string | null };
 /** Un paquete a la venta, en el orden de Ajustes. `clases` null = Ilimitado. `muestra`: la clase muestra. */
@@ -40,11 +41,15 @@ function masComun(xs: number[]): number {
 
 const ordenTurno = (t: Turno) => (t === 'manana' ? 0 : 1);
 
-/** `hoy`: la fecha de Cancún. */
-export async function clasesDeLaWeb(db: DbOrTx, hoy: string): Promise<ClaseWeb[]> {
-  // La última fecha de cada día de la semana hasta hoy: la versión que le toca es la que vale hoy. Un cambio vale desde
-  // una fecha de su mismo día de la semana, así que ninguno empieza entre esa fecha y hoy.
-  const porFecha = await horasPara(db, addDays(hoy, -6), hoy);
+/**
+ * `hoy`: la fecha de Cancún. `publicados`: el equipo de la foto publicada (`SiteSnapshot.equipo`): la ficha de la coach
+ * espera a «Publicar», así que su nombre también.
+ */
+export async function clasesDeLaWeb(db: DbOrTx, hoy: string, publicados: readonly { id: string; name: string }[]): Promise<ClaseWeb[]> {
+  // Como la app de la alumna (decidido por el usuario el 2026-12-08): de cada día de la semana, su próxima fecha desde hoy
+  // (`[hoy, hoy+6]`), con la versión que vale esa fecha. Un cambio que empieza el lunes 21 sale desde el martes 15, el día
+  // después de la última clase con el horario de antes (el reloj pide reconstruir ese día: `reconstruirWebSiToca`).
+  const porFecha = await horasPara(db, hoy, addDays(hoy, 6));
   const turnos = new Map<string, { dia: number; turno: Turno; slots: SlotVigente[] }>();
   for (const slots of porFecha.values()) {
     for (const s of slots) {
@@ -58,12 +63,14 @@ export async function clasesDeLaWeb(db: DbOrTx, hoy: string): Promise<ClaseWeb[]
   const fichas =
     ids.length > 0
       ? await db
-          .select({ id: teamMember.id, name: teamMember.name, visible: teamMember.visible, removedAt: teamMember.removedAt })
+          .select({ id: teamMember.id, visible: teamMember.visible, removedAt: teamMember.removedAt })
           .from(teamMember)
           .where(inArray(teamMember.id, ids))
       : [];
-  // Solo se nombra a quien sale en la página (Equipo).
-  const nombres = new Map(fichas.filter((f) => f.visible && !f.removedAt).map((f) => [f.id, coachShortName(f.name)]));
+  // Solo se nombra a quien sale en la página (Equipo): está en lo publicado, con su nombre de ahí, y hoy sigue visible y
+  // en el equipo (esconderla o quitarla también la quita de aquí, sin esperar a «Publicar»).
+  const siguen = new Set(fichas.filter((f) => f.visible && !f.removedAt).map((f) => f.id));
+  const nombres = new Map(publicados.filter((m) => siguen.has(m.id)).map((m) => [m.id, coachShortName(m.name)]));
   return [...turnos.values()]
     .sort((a, b) => a.dia - b.dia || ordenTurno(a.turno) - ordenTurno(b.turno))
     .map(({ dia, turno, slots }) => ({
