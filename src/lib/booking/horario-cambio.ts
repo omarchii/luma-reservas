@@ -1,0 +1,281 @@
+import { and, eq, inArray } from 'drizzle-orm';
+import type { DbOrTx } from '@/db';
+import { booking, classSession, waitlistEntry } from '@/db/schema';
+import { UserFacingError } from '@/lib/errors';
+import { readState } from '@/lib/system-state';
+import type { CancelOrigen } from './class-cancel';
+import type { ClassRow } from './core';
+import { diasAbiertos, veLaAlumna } from './dias-abiertos';
+import { getBookingRules, type BookingRules } from './rules';
+import { addDays, dayLabelShort, laHora, studioDate, studioInstant, studioTime, weekdayOf } from './time';
+import { turnoDe, type Turno } from './turno';
+
+/*
+ * Lo que un horario nuevo le hace a las clases ya creadas (decisión 4 del plan de la 2b, con la regla del usuario del
+ * 2026-12-08: empieza en una fecha que las alumnas aún no ven y solo toca fechas que aún no ven; una clase con alumnas no
+ * se toca). Aquí, lo que comparten la lectura (`leerHorario`: las fechas que ofrece), la vista previa (`vistaPreviaHorario`,
+ * no escribe) y el guardado (`aplicarTurno`, tarea 12): qué días ven, qué fechas toca, qué clases cuentan, cómo se
+ * emparejan y si el día quedaría encimado.
+ */
+
+const MIN = 60_000;
+
+/** Reservas con las que una alumna ya cuenta con la clase: en pie, tomada, perdida o cancelada tarde (cancelar la clase se la regresaría). */
+const CON_ALGO = ['reservada', 'tomada', 'falta', 'cancelada_tarde'];
+/** Alguien en la lista de espera de la clase. */
+const EN_ESPERA = ['esperando', 'ofrecida'];
+
+/**
+ * Lo que hace falta para saber qué días ven las alumnas (`veLaAlumna`): hoy, `abreDias` y los días abiertos antes. Se
+ * calcula igual al leer, en la vista previa y al guardar (ahí, ya con `candadoDeDias`: «Abrir ya» no se cuela).
+ */
+export type LoQueVen = { today: string; rules: Pick<BookingRules, 'abreDias'>; abiertos: ReadonlySet<string> };
+
+export async function loQueVen(db: DbOrTx, now: Date): Promise<LoQueVen> {
+  const today = studioDate(now);
+  return { today, rules: await getBookingRules(db), abiertos: await diasAbiertos(db, today) };
+}
+
+/** Las `n` primeras fechas de ese día de la semana (desde mañana) que las alumnas aún no ven: las que ofrece «desde el…». */
+export function fechasSinVer(weekday: number, ven: LoQueVen, n = 3): string[] {
+  const out: string[] = [];
+  // Termina: los días abiertos antes son pocos y `abreDias` llega a 60.
+  for (let f = addDays(ven.today, (weekday - weekdayOf(ven.today) + 7) % 7 || 7); out.length < n; f = addDays(f, 7)) {
+    if (!veLaAlumna(f, ven.today, ven.rules, ven.abiertos)) out.push(f);
+  }
+  return out;
+}
+
+/**
+ * El horario nuevo empieza en una fecha que las alumnas aún no ven (regla del usuario del 2026-12-08: lo que ya ven va a
+ * pasar). Si ya la ven, el error dice la primera fecha de ese día de la semana que aún no ven.
+ */
+export function revisarDesde(desde: string, ven: LoQueVen): void {
+  if (!veLaAlumna(desde, ven.today, ven.rules, ven.abiertos)) return;
+  const primera = fechasSinVer(weekdayOf(desde), ven, 1)[0];
+  throw new UserFacingError(`Las alumnas ya ven ese día; el horario nuevo puede empezar desde el ${dayLabelShort(primera).toLowerCase()}.`, 'desde');
+}
+
+/**
+ * Una clase ya creada del turno, con lo que importa para emparejarla. `ajustada`: Gerencia la movió o le cambió la coach.
+ * `conAlumnas`: alguna reserva que cuenta (`CON_ALGO`) o alguien en su lista de espera.
+ */
+export type ClaseDelTurno = {
+  id: string;
+  time: string;
+  coachId: string;
+  durationMinutes: number;
+  status: 'programada' | 'cancelada';
+  extra: boolean;
+  ajustada: boolean;
+  conAlumnas: boolean;
+  cancelOrigen: CancelOrigen | null;
+};
+
+/** Una hora del horario nuevo. `slotId`: su renglón (null en la vista previa, que no guarda nada). */
+export type HoraNueva = { slotId: string | null; time: string; coachId: string; durationMinutes: number };
+
+/**
+ * Qué pasa con cada clase y con cada hora nueva:
+ * - `mano`: hecha a mano (extra, ajustada o cancelada que no fue por horario); no se toca. `ocupa`: la hora nueva que se
+ *   queda con ella (esa hora no crea otra clase).
+ * - `conAlumnas`: del horario, en pie y con alumnas (regla del usuario del 2026-12-08: alguien ya cuenta con ella); no se
+ *   toca y no es como el horario nuevo. `ocupa`: la hora nueva de su misma hora, si hay (esa hora no crea otra clase).
+ *   Si su hora nueva es igual (hora, coach y duración), es `queda`.
+ * - `queda`: emparejada con una hora igual (misma hora, coach y duración).
+ * - `cambia`: sin alumnas y emparejada con otra hora (`mover`, se mueve), otra coach (`coach`) u otra duración
+ *   (`duracion`, no cuenta en `ResumenCambio`).
+ * - `cancelar`: del horario, sin alumnas y sin pareja; se cancela como «Cancelar una clase» (`cancel_origen = 'horario'`).
+ * - `crear`: hora nueva sin pareja; crea su clase.
+ */
+export type CambioDeClase =
+  | { tipo: 'mano'; classId: string; ocupa: HoraNueva | null }
+  | { tipo: 'conAlumnas'; classId: string; ocupa: HoraNueva | null }
+  | { tipo: 'queda'; classId: string; nueva: HoraNueva }
+  | { tipo: 'cambia'; classId: string; nueva: HoraNueva; mover: boolean; coach: boolean; duracion: boolean }
+  | { tipo: 'cancelar'; classId: string }
+  | { tipo: 'crear'; nueva: HoraNueva };
+
+/** Cuántas clases se mueven, cambian de coach, se cancelan y se crean. Una que se mueve con otra coach cuenta en las dos. */
+export type ResumenCambio = { mover: number; coach: number; cancelar: number; crear: number };
+
+/**
+ * Compara las clases ya creadas de un turno en una fecha con las horas nuevas (decisión 4):
+ * 1. Las canceladas por un horario anterior no cuentan.
+ * 2. Misma hora con misma hora (si a esa hora hay una en pie y una cancelada a mano, la en pie primero; la otra no se toca).
+ * 3. Lo que sobra en pie (las del horario sin alumnas y las ajustadas, juntas, por hora e id) se empareja en orden con las
+ *    horas nuevas sin pareja (la primera con la primera): así se conserva el orden y nada se cruza. La del horario se
+ *    mueve; la ajustada se queda en su hora y no se toca, pero ocupa esa hora nueva (ya no crea otra clase). Una extra, una
+ *    cancelada a mano o una del horario con alumnas no entra aquí: solo se empareja con su misma hora (paso 2) y, si no, se
+ *    queda como está sin apartar ninguna hora (revisión del plan, P2-I3, decidido por el usuario el 2026-12-07; la de
+ *    alumnas, regla del usuario del 2026-12-08).
+ * 4. Sin pareja: la del horario sin alumnas se cancela; las demás se quedan. Hora nueva sin pareja: se crea.
+ * Una ajustada se queda en su hora aunque ocupe otra, y una extra o una con alumnas no se mueve: una del horario que se
+ * mueve, o una hora nueva, puede quedar encimada con alguna de ellas. Eso lo dice `revisarEncimes` antes de guardar (con su
+ * mensaje), como cualquier otro encime.
+ */
+export function compararTurno(existentes: ClaseDelTurno[], nuevas: HoraNueva[]): CambioDeClase[] {
+  const out: CambioDeClase[] = [];
+  const cuentan = existentes.filter((c) => !(c.status === 'cancelada' && c.cancelOrigen === 'horario'));
+  const aMano = (c: ClaseDelTurno) => c.extra || c.ajustada || c.status === 'cancelada';
+  // Del horario, en pie y con alumnas: no se toca y solo ocupa su misma hora. Lo hecho a mano con alumnas sigue su regla.
+  const fijaPorAlumnas = (c: ClaseDelTurno) => !aMano(c) && c.conAlumnas;
+  const emparejar = (c: ClaseDelTurno, h: HoraNueva): CambioDeClase => {
+    if (aMano(c)) return { tipo: 'mano', classId: c.id, ocupa: h };
+    const mover = c.time !== h.time;
+    const coach = c.coachId !== h.coachId;
+    const duracion = c.durationMinutes !== h.durationMinutes;
+    if (!mover && !coach && !duracion) return { tipo: 'queda', classId: c.id, nueva: h };
+    if (c.conAlumnas) return { tipo: 'conAlumnas', classId: c.id, ocupa: h };
+    return { tipo: 'cambia', classId: c.id, nueva: h, mover, coach, duracion };
+  };
+  const usadas = new Set<string>();
+  const sinPareja: HoraNueva[] = [];
+  for (const h of [...nuevas].sort((a, b) => a.time.localeCompare(b.time))) {
+    const ahi = cuentan
+      .filter((c) => c.time === h.time && !usadas.has(c.id))
+      .sort((a, b) => (a.status === b.status ? a.id.localeCompare(b.id) : a.status === 'programada' ? -1 : 1));
+    if (ahi.length === 0) {
+      sinPareja.push(h);
+      continue;
+    }
+    out.push(emparejar(ahi[0], h));
+    // A una misma hora solo puede haber una en pie (índice de la base): las demás son canceladas a mano y no se tocan.
+    for (const c of ahi) usadas.add(c.id);
+    for (const c of ahi.slice(1)) out.push({ tipo: 'mano', classId: c.id, ocupa: null });
+  }
+  const quedan = cuentan.filter((c) => !usadas.has(c.id)).sort((a, b) => a.time.localeCompare(b.time) || a.id.localeCompare(b.id));
+  // Una extra, una cancelada a mano o una del horario con alumnas solo se empareja con su misma hora (paso 2): aquí se
+  // queda como está y no aparta nada.
+  const fijas = quedan.filter((c) => c.extra || c.status === 'cancelada' || fijaPorAlumnas(c));
+  // Paso 3: las en pie que sobran (del horario sin alumnas y ajustadas, juntas y por hora), en orden con las horas sin
+  // pareja. Juntas y no las ajustadas al final: así una del horario nunca pasa antes que una ajustada más temprana.
+  const enPie = quedan.filter((c) => !c.extra && c.status === 'programada' && !fijaPorAlumnas(c));
+  let i = 0;
+  for (const c of enPie) {
+    const h = sinPareja[i];
+    if (h) {
+      out.push(emparejar(c, h));
+      i++;
+    } else {
+      out.push(aMano(c) ? { tipo: 'mano', classId: c.id, ocupa: null } : { tipo: 'cancelar', classId: c.id });
+    }
+  }
+  for (const c of fijas) out.push(fijaPorAlumnas(c) ? { tipo: 'conAlumnas', classId: c.id, ocupa: null } : { tipo: 'mano', classId: c.id, ocupa: null });
+  for (const h of sinPareja.slice(i)) out.push({ tipo: 'crear', nueva: h });
+  return out;
+}
+
+export function resumirCambios(cambios: CambioDeClase[]): ResumenCambio {
+  const r: ResumenCambio = { mover: 0, coach: 0, cancelar: 0, crear: 0 };
+  for (const c of cambios) {
+    if (c.tipo === 'cambia') {
+      if (c.mover) r.mover++;
+      if (c.coach) r.coach++;
+    } else if (c.tipo === 'cancelar') r.cancelar++;
+    else if (c.tipo === 'crear') r.crear++;
+  }
+  return r;
+}
+
+export function sumarResumen(a: ResumenCambio, b: ResumenCambio): ResumenCambio {
+  return { mover: a.mover + b.mover, coach: a.coach + b.coach, cancelar: a.cancelar + b.cancelar, crear: a.crear + b.crear };
+}
+
+/**
+ * Las fechas ya creadas que toca un cambio desde `desde` (una fecha de ese día de la semana que las alumnas aún no ven,
+ * `revisarDesde`): de `desde` a lo que ya creó el reloj (`reservas.clases_hasta`, decisión 6), cada 7 días, **sin las que
+ * las alumnas ya ven** (un día posterior abierto antes no se toca; regla del usuario del 2026-12-08). Lo de más allá solo
+ * se guarda: el reloj lo arma con la versión nueva. Sin `clases_hasta`, ninguna.
+ */
+export async function fechasPorAplicar(db: DbOrTx, desde: string, ven: LoQueVen): Promise<string[]> {
+  const hasta = await readState<string>(db, 'reservas.clases_hasta');
+  if (!hasta) return [];
+  const out: string[] = [];
+  for (let f = desde; f <= hasta; f = addDays(f, 7)) if (!veLaAlumna(f, ven.today, ven.rules, ven.abiertos)) out.push(f);
+  return out;
+}
+
+const delTurno = (c: ClassRow, conAlumnas: boolean): ClaseDelTurno => ({
+  id: c.id,
+  time: studioTime(c.startsAt),
+  coachId: c.coachId,
+  durationMinutes: c.durationMinutes,
+  status: c.status as ClaseDelTurno['status'],
+  extra: c.extra,
+  ajustada: c.ajustadaAt !== null,
+  conAlumnas,
+  cancelOrigen: c.cancelOrigen as CancelOrigen | null,
+});
+
+/** De `ids`, las clases con alumnas: alguna reserva que cuenta (`CON_ALGO`) o alguien en su lista de espera. */
+async function clasesConAlumnas(db: DbOrTx, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const reservas = await db.selectDistinct({ id: booking.classId }).from(booking).where(and(inArray(booking.classId, ids), inArray(booking.status, CON_ALGO)));
+  const espera = await db
+    .selectDistinct({ id: waitlistEntry.classId })
+    .from(waitlistEntry)
+    .where(and(inArray(waitlistEntry.classId, ids), inArray(waitlistEntry.status, EN_ESPERA)));
+  return new Set([...reservas, ...espera].map((r) => r.id));
+}
+
+/**
+ * El plan de una fecha: las clases de ese día (todas, para revisar encimes), qué pasa con las del turno que aún no empiezan
+ * (con quién tiene alumnas, leído aquí: al guardar, ya con las clases bloqueadas) y las horas nuevas que no han pasado.
+ * `choque`: si el día quedaría encimado, el mensaje (el guardado no sigue; la vista previa lo enseña). No escribe nada.
+ */
+export async function planDelDia(
+  db: DbOrTx,
+  fecha: string,
+  turno: Turno,
+  nuevas: HoraNueva[],
+  now: Date,
+): Promise<{ delDia: ClassRow[]; cambios: CambioDeClase[]; choque: string | null }> {
+  const delDia = await db.select().from(classSession).where(eq(classSession.localDate, fecha));
+  const porEmpezar = delDia.filter((c) => c.startsAt.getTime() > now.getTime() && turnoDe(studioTime(c.startsAt)) === turno);
+  const conAlumnas = await clasesConAlumnas(db, porEmpezar.map((c) => c.id));
+  const existentes = porEmpezar.map((c) => delTurno(c, conAlumnas.has(c.id)));
+  const porVenir = nuevas.filter((h) => studioInstant(fecha, h.time).getTime() > now.getTime());
+  const cambios = compararTurno(existentes, porVenir);
+  return { delDia, cambios, choque: revisarEncimes(fecha, delDia, cambios) };
+}
+
+/**
+ * Cómo quedaría el día entero (las del otro turno y las ya empezadas, como están). Si una clase movida, con otra duración o
+ * nueva se encimaría con otra, da el mensaje (y si la otra tiene alumnas, la nombra: esa no la cambia el horario). Un
+ * encime entre dos que no cambian no es de este cambio y no lo frena.
+ */
+function revisarEncimes(fecha: string, delDia: ClassRow[], cambios: CambioDeClase[]): string | null {
+  const porClase = new Map<string, CambioDeClase>();
+  for (const c of cambios) if (c.tipo !== 'crear') porClase.set(c.classId, c);
+  type Tramo = { ini: number; fin: number; time: string; nuevo: boolean; conAlumnas: boolean };
+  const tramo = (time: string, minutos: number, nuevo: boolean, conAlumnas = false): Tramo => {
+    const ini = studioInstant(fecha, time).getTime();
+    return { ini, fin: ini + minutos * MIN, time, nuevo, conAlumnas };
+  };
+  const tramos: Tramo[] = [];
+  for (const c of delDia) {
+    if (c.status !== 'programada') continue;
+    const cambio = porClase.get(c.id);
+    if (cambio?.tipo === 'cancelar') continue;
+    if (cambio?.tipo === 'queda') tramos.push(tramo(cambio.nueva.time, cambio.nueva.durationMinutes, false));
+    else if (cambio?.tipo === 'cambia') tramos.push(tramo(cambio.nueva.time, cambio.nueva.durationMinutes, cambio.mover || cambio.duracion));
+    else tramos.push(tramo(studioTime(c.startsAt), c.durationMinutes, false, cambio?.tipo === 'conAlumnas'));
+  }
+  for (const c of cambios) if (c.tipo === 'crear') tramos.push(tramo(c.nueva.time, c.nueva.durationMinutes, true));
+  tramos.sort((a, b) => a.ini - b.ini);
+  const dia = dayLabelShort(fecha).toLowerCase();
+  for (let i = 0; i < tramos.length; i++) {
+    for (let j = i + 1; j < tramos.length && tramos[j].ini < tramos[i].fin; j++) {
+      const [a, b] = [tramos[i], tramos[j]];
+      if (!a.nuevo && !b.nuevo) continue;
+      const fija = a.conAlumnas ? a : b.conAlumnas ? b : null;
+      if (fija) {
+        const otra = fija === a ? b : a;
+        return `El ${dia} la clase de ${laHora(fija.time)} ya tiene alumnas y quedaría encimada con la de ${laHora(otra.time)} del horario nuevo. Para guardar, primero hay que moverla o cancelarla desde Clases.`;
+      }
+      return `El ${dia} quedarían encimadas la clase de ${laHora(a.time)} y la de ${laHora(b.time)}. Mueve o cancela una antes de guardar.`;
+    }
+  }
+  return null;
+}
