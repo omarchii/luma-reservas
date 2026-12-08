@@ -39,6 +39,8 @@ test.describe('con cuenta', () => {
     for (const t of ['Un pago o mi paquete', 'Cambiar o cancelar una clase', 'Una lesión o embarazo', 'Otra cosa']) {
       await expect(tema(page, t)).toHaveAttribute('aria-expanded', 'false');
     }
+    // El tema del paquete con el ícono de paquete de toda la app: dos capas (`Layers2`, E18).
+    await expect(tema(page, 'Un pago o mi paquete').locator('svg').first()).toHaveClass(/(^|\s)lucide-layers-2(\s|$)/);
     await revisarAccesibilidad(page);
 
     await tema(page, 'Cambiar o cancelar una clase').click();

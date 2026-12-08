@@ -1,11 +1,15 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { ALUMNA, NUNCA, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, NUNCA, auth2d, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
 
 /**
  * Tu paquete: en celular, su sección arriba de la página; en computadora, la columna derecha. La página pinta las dos
  * versiones y esconde una con CSS: `getByRole` no ve la escondida, `getByText` sí (por eso los `filter({ visible: true })`).
  */
 const tuPaquete = (page: Page) => (esComputadora(page) ? page.getByRole('complementary', { name: 'Tu paquete' }) : page.getByRole('region', { name: 'Tu paquete' }));
+
+/** El ícono de paquete con dos capas (`Layers2` de lucide, E18); el de tres (`Layers`) lleva `lucide-layers`. */
+const DOS_CAPAS = /(^|\s)lucide-layers-2(\s|$)/;
 
 test.describe('Paquetes, con quien ya tomó clase', () => {
   test.use({ storageState: ALUMNA });
@@ -17,6 +21,8 @@ test.describe('Paquetes, con quien ya tomó clase', () => {
     await expect(tu.getByText(/^de 12 · vence \d+ \w+$/)).toBeVisible();
     await expect(tu.getByRole('link', { name: 'Ver movimientos' })).toHaveAttribute('href', '/paquetes?ver=movimientos');
     await expect(tu.getByRole('link', { name: 'Congelar' })).toHaveCount(0);
+    // E18: Paquetes, en la barra (celular) o en el menú (computadora), con el ícono de dos capas.
+    await expect(page.locator('a[href="/paquetes"]').filter({ visible: true }).filter({ hasText: 'Paquetes' }).first().locator('svg')).toHaveClass(DOS_CAPAS);
     await expect(page.getByText('Bueno saber', { exact: true }).filter({ visible: true })).toBeVisible();
     await expect(page.getByText('Si viajas', { exact: true }).filter({ visible: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /Comprar/ })).toHaveCount(0);
@@ -30,6 +36,10 @@ test.describe('Paquetes, con quien ya tomó clase', () => {
       await expect(fichas.getByRole('radio', { name: '16 clases' })).toBeChecked();
       await expect(page.getByRole('heading', { name: 'Para venir 2 o 3 veces por semana.' })).toBeVisible();
       await expect(page.getByText('Lo que te sale cada clase')).toBeVisible();
+      // E16: los precios de cada renglón en carbón (`.num` de linea.css), no solo el del elegido.
+      const precios = page.getByRole('region', { name: 'Lo que te sale cada clase' }).locator('li > span:last-child');
+      expect(await precios.count()).toBeGreaterThan(1);
+      expect(new Set(await precios.evaluateAll((xs) => xs.map((x) => getComputedStyle(x).color)))).toEqual(new Set(['rgb(44, 44, 44)']));
     } else {
       await expect(page.getByRole('heading', { name: 'Más clases' })).toBeVisible();
       await expect(page.getByText('12 clases', { exact: true }).filter({ visible: true })).toBeVisible();
@@ -44,12 +54,19 @@ test.describe('Paquetes, con quien ya tomó clase', () => {
     await expect(hoja.getByText('Tus movimientos.')).toBeVisible();
     await expect(hoja.getByText(/^Te quedan \d+ de 12 · vence \d+ \w+$/)).toBeVisible();
     await expect(hoja.getByText('Paquete de 12 clases', { exact: true })).toBeVisible();
+    // E15: el ícono de cada renglón a 20 px en su caja de 24 (`.cf-i` de mas-comp.css).
+    const primera = hoja.getByRole('listitem').first();
+    const caja = await primera.locator('span[aria-hidden]').first().boundingBox();
+    const icono = await primera.locator('svg').first().boundingBox();
+    expect([caja?.width, icono?.width, icono?.height]).toEqual([24, 20, 20]);
     // Sofía trae ocho movimientos sembrados (e2e-prepare.ts): se ven cinco y el alta, la más vieja, queda detrás de
     // «Ver los N movimientos». Al tocarlo, el botón desaparece y el foco pasa al primer renglón nuevo.
     await expect(hoja.getByText('Recibiste tu paquete de 12 clases')).toHaveCount(0);
     await hoja.getByRole('button', { name: /^Ver los \d+ movimientos$/ }).click();
     await expect(hoja.getByRole('listitem').nth(5)).toBeFocused();
     await expect(hoja.getByText('Recibiste tu paquete de 12 clases')).toBeVisible();
+    // E18: el renglón del paquete con el ícono de dos capas.
+    await expect(hoja.getByRole('listitem').filter({ hasText: 'Recibiste tu paquete de 12 clases' }).locator('svg').first()).toHaveClass(DOS_CAPAS);
     await expect(hoja.getByText('Reservaste una clase').first()).toBeVisible();
     await expect(hoja.getByText('Aquí sale cada clase que reservas o cancelas y cada paquete que recibes.')).toBeVisible();
     await revisarAccesibilidad(page);
@@ -74,5 +91,44 @@ test.describe('Paquetes, con quien nunca ha tenido paquete', () => {
       await expect(page.getByText('Clase muestra', { exact: true }).filter({ visible: true })).toBeVisible();
     }
     await revisarAccesibilidad(page);
+  });
+});
+
+/** Un día del calendario de Congelar que se ve, por cómo empieza su nombre (como en congelar.alumna.ts). */
+const dia = (page: Page, nombre: string) => page.getByRole('button', { name: new RegExp(`^${nombre}(,|$)`) }).filter({ visible: true });
+
+// E5 y J3 (decidido por el usuario el 2026-12-08): con dos que corren a la vez y una solicitud de congelar en uno, el
+// renglón del estado dice «En revisión» como con uno y, en un segundo renglón, cuál paquete. `congela-dos` (solo mira, en
+// e2e-prepare.ts) trae el de 12 arriba y el de 8 abajo, sin pausa: la prueba pide la del de 8 y al final la retira.
+test.describe('Paquetes, con dos que corren a la vez y una solicitud en uno', () => {
+  test.use({ storageState: auth2d('congela-dos') });
+
+  test('el renglón del estado dice «En revisión» y, abajo, cuál paquete; lleva a Mis clases (E5)', async ({ page }) => {
+    const d: { desde: string; hasta: string } = JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.json', 'utf8')).congelar;
+    await visit(page, '/mis-clases');
+    const href = await page.getByRole('link', { name: /^Congelar( tu paquete)?$/ }).filter({ visible: true }).nth(1).getAttribute('href');
+    expect(href).toMatch(/^\/congelar\?paquete=/);
+    await visit(page, href!);
+    await expect(page.getByText(/^Te quedan 8 clases · vence el /).filter({ visible: true })).toBeVisible();
+    await page.getByRole('radio', { name: 'Viaje' }).check({ force: true });
+    await dia(page, d.desde).click();
+    await dia(page, d.hasta).click();
+    await page.getByRole('button', { name: 'Enviar solicitud' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Solicitud enviada.' })).toBeVisible();
+    try {
+      await visit(page, '/paquetes');
+      const tu = tuPaquete(page);
+      await expect(tu.getByText(/^en 2 paquetes$/)).toBeVisible();
+      const estado = tu.locator('[data-estado]');
+      await expect(estado).toHaveAttribute('href', '/mis-clases');
+      await expect(estado).toContainText('En revisión');
+      await expect(estado.locator('span span')).toHaveText('Paquete 8 clases');
+      await revisarAccesibilidad(page);
+    } finally {
+      // La cuenta queda como estaba.
+      await visit(page, href!);
+      await page.getByRole('button', { name: 'Retirar solicitud' }).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
+    }
   });
 });
