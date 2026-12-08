@@ -13,8 +13,11 @@ import { diaConNumero } from './inicio/fechas';
  * dentro de la transacción del cambio: si el cambio no se guarda, el aviso tampoco.
  */
 
-/** `extra` y `avisoCoachAt` vienen con la fila de la clase: una extra con `avisoCoachAt` nulo aún no se le anuncia a su coach. */
-type Clase = { id: string; localDate: string; startsAt: Date; coachId: string; extra?: boolean; avisoCoachAt?: Date | null };
+/**
+ * `extra` y `avisoCoachAt` vienen con la fila de la clase: una extra con `avisoCoachAt` nulo aún no se le anuncia a su
+ * coach. Son obligatorios: quien avisa sin ellos perdería ese silencio.
+ */
+type Clase = { id: string; localDate: string; startsAt: Date; coachId: string; extra: boolean; avisoCoachAt: Date | null };
 export type CambioDeClase =
   | { tipo: 'cancelada'; cls: Clase }
   /** `cls` ya con su hora nueva; `antes`, la de antes. */
@@ -64,7 +67,7 @@ export async function cuentaDeCoach(db: DbOrTx, coachId: string): Promise<string
 }
 
 /** Una clase extra cuyo «Te toca una clase nueva» aún no sale (plan de la 2b, decisión 16): su coach todavía no sabe de ella. */
-const avisoPendiente = (cls: Clase) => cls.extra === true && !cls.avisoCoachAt;
+const avisoPendiente = (cls: Clase) => cls.extra && cls.avisoCoachAt === null;
 
 /**
  * Le avisa a la coach de la clase (y, al cambiarla, a la de antes). Sin cuenta, no se avisa a nadie; a quien hizo el

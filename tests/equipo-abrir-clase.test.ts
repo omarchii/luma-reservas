@@ -4,7 +4,8 @@ import type { Db } from '@/db';
 import { auditLog, classSession, notification, setting, teamMember, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
-import { abrirClase } from '@/lib/booking/clase-extra';
+import { closeDay } from '@/lib/booking/class-cancel';
+import { abrirClase, deshacerClaseExtra } from '@/lib/booking/clase-extra';
 import { grantPackage } from '@/lib/booking/packages';
 import * as abrir from '@/lib/equipo/abrir';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
@@ -206,6 +207,10 @@ describe('el aviso a la coach (decisión 16: a los 5 minutos, por el reloj)', ()
       { message: TE_TOCA, href: `/panel/clases?dia=${VIERNES}&clase=${classId}` },
       { message: 'Se quitó la clase extra del viernes 27 a las 8:00 PM.', href: `/panel/clases?dia=${VIERNES}` },
     ]);
+    // «Te toca una clase nueva» queda leído (lleva a una clase que ya no existe); «Se quitó…», por leer.
+    const leidos = await db.select({ message: notification.message, readAt: notification.readAt }).from(notification).where(eq(notification.userId, gaby.id));
+    expect(leidos.find((n) => n.message === TE_TOCA)?.readAt).not.toBeNull();
+    expect(leidos.find((n) => n.message !== TE_TOCA)?.readAt).toBeNull();
   });
 
   it('cancelarla mientras el aviso no sale: no le avisa, y el reloj ya no la anuncia', async () => {
@@ -273,6 +278,25 @@ describe('deshacer una clase extra', () => {
       'Alguien ya se anotó en su lista de espera: ya no se puede deshacer. Si hace falta, cancélala.',
     );
     expect(await clase(id)).toBeDefined();
+  });
+
+  it('cerrar el día mientras se deshace una extra del mismo día: se salta la que ya no está y cierra las demás', async () => {
+    const deSiempre = await makeClass(db, studio, VIERNES, '08:00');
+    const id = await abrirExtra();
+    // `closeDay` lee las clases del día antes de su transacción; justo antes de abrirla, otra persona deshace la extra.
+    const enCarrera = new Proxy(db, {
+      get(t, p) {
+        const v = Reflect.get(t, p);
+        if (p !== 'transaction') return typeof v === 'function' ? v.bind(t) : v;
+        return async (...a: Parameters<Db['transaction']>) => {
+          if ((await db.select().from(classSession).where(eq(classSession.id, id))).length) await deshacerClaseExtra(db, SISTEMA, { classId: id }, NOW);
+          return t.transaction(...a);
+        };
+      },
+    });
+    const r = await closeDay(enCarrera, SISTEMA, { date: VIERNES }, NOW);
+    expect(r.classes).toEqual([deSiempre]);
+    expect(await db.select({ id: classSession.id, status: classSession.status }).from(classSession)).toEqual([{ id: deSiempre, status: 'cancelada' }]);
   });
 
   it('una del horario de siempre, una cancelada o una que ya empezó, no', async () => {

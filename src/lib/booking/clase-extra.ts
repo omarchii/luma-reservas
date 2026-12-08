@@ -4,6 +4,7 @@ import { booking, classSession, setting, teamMember, waitlistEntry } from '@/db/
 import { loadEstudio } from '@/lib/alumna/estudio';
 import { avisarCoach, cuentaDeCoach } from '@/lib/equipo/avisos-coach';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
+import { closeNotifications } from '@/lib/notifications/service';
 import { readWeek, type Semana, type Turno as TurnoAtencion } from '@/lib/settings/hours';
 import { readState } from '@/lib/system-state';
 import { isUuid } from '@/lib/validation';
@@ -150,8 +151,12 @@ export async function deshacerClaseExtra(
     const [espera] = await tx.select({ id: waitlistEntry.id }).from(waitlistEntry).where(eq(waitlistEntry.classId, cls.id)).limit(1);
     if (espera) throw new UserFacingError(YA_EN_ESPERA);
     // Si la coach ya recibió «Te toca una clase nueva», se le dice que se quitó (con liga al día: la clase ya no existe).
-    // Si su aviso seguía pendiente, no se entera de nada (decisión 16).
-    if (cls.avisoCoachAt !== null) await avisarCoach(tx, { tipo: 'quitada', cls }, actorId(actor));
+    // Antes se cierran los avisos viejos de esa clase (llevan a una clase que ya no estará). Si su aviso seguía
+    // pendiente, no se entera de nada (decisión 16).
+    if (cls.avisoCoachAt !== null) {
+      await closeNotifications(tx, cls.id);
+      await avisarCoach(tx, { tipo: 'quitada', cls }, actorId(actor));
+    }
     await tx.delete(classSession).where(eq(classSession.id, cls.id));
     await alGuardar?.(tx, cls);
   });

@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { booking, classSession, packageAdjustment, waitlistEntry } from '@/db/schema';
 import { avisarCoach } from '@/lib/equipo/avisos-coach';
@@ -160,6 +160,20 @@ const SIN_CLASES_POR_CANCELAR: Record<ParteDelDia, string> = {
 };
 
 /**
+ * Bloquea, en orden de id (como `lockClasses`), las de esas clases que aún existen; las que ya no están se saltan. Lo usa
+ * cerrar todo el día: entre su lectura (fuera de la transacción) y el candado, una clase extra se pudo deshacer (borrar).
+ */
+async function lockLasQueSiguen(tx: Tx, classIds: string[]): Promise<Map<string, ClassRow>> {
+  const rows = await tx
+    .select()
+    .from(classSession)
+    .where(inArray(classSession.id, [...new Set(classIds)]))
+    .orderBy(asc(classSession.id))
+    .for('no key update');
+  return new Map(rows.map((r) => [r.id, r]));
+}
+
+/**
  * Cerrar un día (D-30, «Cerrar este día»): cancela con la regla 10, en una sola transacción, las clases de ese día que
  * aún no empiezan (o las elegidas, que también deben no haber empezado). Las que ya empezaron se quedan («Se cancelan
  * las clases de hoy que aún no empiezan»). Solo días con clases ya creadas.
@@ -196,7 +210,11 @@ export async function closeDay(
   return inBookingTx(db, async (tx) => {
     // Las clases primero y en orden (como toda operación de reservas); luego se revisa otra vez, ya bloqueadas, por si
     // otra operación la canceló o la movió (también de la mañana a la tarde) entre la lectura de arriba y aquí.
-    const classes = await lockClasses(tx, ids);
+    // Todo el día (sin elegir): una que ya no existe (se deshizo una clase extra entre la lectura y aquí) se salta y se
+    // cierran las demás. Una elegida que ya no está sí lo frena (`lockClasses`): la pantalla tiene que cargar otra vez.
+    const classes = input.classIds ? await lockClasses(tx, ids) : await lockLasQueSiguen(tx, ids);
+    if (classes.size === 0) throw new UserFacingError(SIN_CLASES_POR_CANCELAR[parte]);
+    const bloqueadas = [...classes.keys()];
     for (const c of classes.values()) {
       if (c.localDate !== input.date || !sePuede(c)) throw new UserFacingError(CLASE_YA_EMPEZO);
     }
@@ -205,7 +223,7 @@ export async function closeDay(
     const alumnas = await tx
       .selectDistinct({ id: booking.studentId })
       .from(booking)
-      .where(and(inArray(booking.classId, ids), inArray(booking.status, ['reservada', 'cancelada_tarde'])));
+      .where(and(inArray(booking.classId, bloqueadas), inArray(booking.status, ['reservada', 'cancelada_tarde'])));
     for (const id of alumnas.map((a) => a.id).sort()) await lockStudentRow(tx, id);
     let returned = 0;
     for (const c of classes.values()) returned += (await cancelClassInTx(tx, actor, c, input.reason, now, parte)).returned;

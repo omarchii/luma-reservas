@@ -21,7 +21,7 @@ const avisosDeLaCoach = async (userId: string) =>
   db.select({ message: notification.message, href: notification.href, refId: notification.refId }).from(notification).where(eq(notification.userId, userId));
 
 describe('las frases', () => {
-  const cls = { id: 'c1', localDate: '2026-12-10', startsAt: at('2026-12-10', '09:00'), coachId: 'x' };
+  const cls = { id: 'c1', localDate: '2026-12-10', startsAt: at('2026-12-10', '09:00'), coachId: 'x', extra: false, avisoCoachAt: null };
   it('cancelar, mover, cambiar la coach, abrir y volver a abrir', () => {
     expect(avisosDe({ tipo: 'cancelada', cls })).toEqual([{ para: 'actual', message: 'Se canceló tu clase de las 9:00 AM del jueves 10.', href: '/panel/clases?dia=2026-12-10&clase=c1' }]);
     expect(avisosDe({ tipo: 'movida', cls: { ...cls, startsAt: at('2026-12-10', '10:00') }, antes: cls.startsAt })[0].message).toBe('Tu clase de las 9:00 AM del jueves 10 pasó a las 10:00 AM.');
