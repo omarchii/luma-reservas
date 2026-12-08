@@ -1,6 +1,6 @@
 import { and, asc, eq, gte, isNull, sql } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
-import { diaAbierto, scheduleSlot, scheduleVersion, setting, teamMember } from '@/db/schema';
+import { diaAbierto, scheduleSlot, scheduleVersion, teamMember } from '@/db/schema';
 import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
 import { loadEstudio } from '@/lib/alumna/estudio';
 import { coachViews, type CoachView } from '@/lib/alumna/horario';
@@ -25,7 +25,7 @@ import {
   type ResumenCambio,
 } from '@/lib/booking/horario-cambio';
 import { HORA, UNA_POR_HORA, YA_HAY_OTRA } from '@/lib/booking/class-move';
-import { BOOKING_RULES_KEY, getBookingRules, seedBookingRules } from '@/lib/booking/rules';
+import { guardarReglasTx } from '@/lib/booking/rules';
 import { addDays, dayLabelShort, isRealDate, laHora, studioDate, studioTime, timeLabel, weekdayOf } from '@/lib/booking/time';
 import { TURNOS, turnoDe, type Turno } from '@/lib/booking/turno';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
@@ -345,7 +345,8 @@ export async function guardarHorario(
  * Cuántos días ven las alumnas (D-35; decisión 5 del plan de la 2b), de 1 a 60, con la marca de lo que se vio. Bajarlo no
  * cierra días ya abiertos: los que se dejarían de ver se anotan en `dia_abierto` sin `por` (y sin `lote`: el «Deshacer»
  * de una semana ya no los cierra). Subirlo no anota nada: el reloj crea las clases que falten. Se guarda en la fila de
- * las reglas de reservas sin tocar las demás (la fila bloqueada; `version` + 1). Igual que ahora: no cambia nada.
+ * las reglas de reservas con `guardarReglasTx` (el único que las escribe: la fila bloqueada, `version` + 1, las demás
+ * reglas y lo que viene desde una fecha sin tocar). Igual que ahora: no cambia nada.
  */
 export async function guardarAbreDias(
   db: Db,
@@ -359,22 +360,17 @@ export async function guardarAbreDias(
   const today = studioDate(now);
   const vista = (valor: number) => ({ valor, hasta: addDays(today, valor), marca: marcaDe(valor) });
   return inBookingTx(db, async (tx) => {
-    // Primero el candado de los días abiertos (va antes que cualquier candado de día y que cualquier fila), porque bajar
-    // el número escribe en `dia_abierto`, igual que abrir días y su «Deshacer».
+    // Primero el candado de los días abiertos (va antes que cualquier candado de día y que la fila de las reglas), porque
+    // bajar el número escribe en `dia_abierto`, igual que abrir días y su «Deshacer».
     await candadoDeDias(tx);
-    // Sin fila, las de arranque; luego, la fila bloqueada: dos cambios a la vez van uno detrás del otro.
-    await seedBookingRules(tx);
-    const [fila] = await tx.select().from(setting).where(eq(setting.key, BOOKING_RULES_KEY)).for('update');
-    const antes = (await getBookingRules(tx)).abreDias;
-    if (n === antes) return { abreDias: vista(antes), anotados: [] };
-    if (input.marca !== marcaDe(antes)) throw new CambioMientrasError(vista(antes));
-    // La única escritura de las reglas: lo guardado tal cual (aunque traiga una regla que no pasa su esquema: no es de
-    // aquí arreglarla), con el número nuevo. Cuando llegue `guardarReglasTx` (rama de Políticas), esto pasa a ser su llamada.
-    const guardado = fila.value !== null && typeof fila.value === 'object' && !Array.isArray(fila.value) ? (fila.value as Record<string, unknown>) : {};
-    await tx
-      .update(setting)
-      .set({ value: { ...guardado, abreDias: n }, version: fila.version + 1, updatedBy: e.id, updatedAt: now })
-      .where(eq(setting.key, BOOKING_RULES_KEY));
+    // Primero si ya está así (quien lo dejó como lo quería no choca aunque su marca sea vieja), luego la marca.
+    const g = await guardarReglasTx(tx, e.id, now, (actuales) => {
+      if (n === actuales.abreDias) return null;
+      if (input.marca !== marcaDe(actuales.abreDias)) throw new CambioMientrasError(vista(actuales.abreDias));
+      return { abreDias: n };
+    });
+    const antes = g.antes.abreDias;
+    if (!g.cambio) return { abreDias: vista(antes), anotados: [] };
     // Al bajar, los días que se dejarían de ver (de hoy + nuevo + 1 a hoy + anterior) se quedan abiertos (regla 5).
     const anotados: string[] = [];
     for (let d = n + 1; d <= antes; d++) anotados.push(addDays(today, d));
