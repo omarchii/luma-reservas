@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- script de Node suelto, sin TypeScript */
-// La red de la base compartida: pnpm red panel|alumna [--base [--forzar]] [--solo <patrón>] [--grupo <N>] | --aceptar | --repartir.
+// La red de la base compartida: pnpm red panel|alumna [--base [--forzar]] [--solo <patrón>] [--grupo <N> [--ancho <A>]] | --aceptar | --repartir.
 // Corre las capturas en el contenedor de test:e2e:hora a la hora fija RED_HORA y las compara con fidelidad/base (con
 // --base, las guarda como base). Cada lado se parte en grupos fijos (scripts/red-filas.cjs, por tiempo medido); cada
 // grupo corre en su contenedor, con su servidor y su base, todos a la misma hora. RED_FILAS (3 por omisión) dice
@@ -9,6 +9,9 @@
 // --grupo <N> (o fN): solo ese grupo del reparto, entero; como cada grupo arranca con base nueva, sus fotos salen igual
 // que en la red completa. Compara solo sus capturas con las de la base; sin base, solo las deja en
 // test-results-hora/fidelidad-<lado> (así lo usa la CI, .github/workflows/red.yml). Sale con 3 si el reparto no tiene ese grupo.
+// --ancho telefono|computadora: con --grupo y solo en la alumna, corre ese ancho del grupo (la preparación y ese proyecto).
+// RED_REPARTO=ci: el reparto de la CI (`gruposCI` de red-filas.cjs: más máquinas, alguna por ancho) en vez del de siempre;
+// RED_GRUPOS no cuenta entonces. Sin RED_REPARTO, el reparto de la computadora es el de siempre.
 // --aceptar: pasa a base lo que sacó la última corrida, sin volver a correr (con el OK del usuario).
 // --repartir: con los tiempos de la última corrida completa, sugiere minutos y repartos; no cambia nada.
 // Una base que ya existe no se rehace sin --forzar. Junto a la base queda COMMIT.txt (de qué commit salió, si había
@@ -17,10 +20,10 @@ const { execFileSync, spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
-const { LADOS, DE_CAPTURAS, repartir, argumentosDeGrupo, grupoResto, sugerirMinutos } = require('./red-filas.cjs');
+const { LADOS, DE_CAPTURAS, repartir, gruposDe, argumentosDeGrupo, grupoResto, sugerirMinutos } = require('./red-filas.cjs');
 
 const RED_HORA = process.env.RED_HORA ?? '2026-12-09 11:00';
-const USO = 'Uso: pnpm red panel|alumna [--base [--forzar]] [--solo <patrón>] [--grupo <N>] | --aceptar | --repartir';
+const USO = 'Uso: pnpm red panel|alumna [--base [--forzar]] [--solo <patrón>] [--grupo <N> [--ancho telefono|computadora]] | --aceptar | --repartir';
 const salirCon = (mensaje, codigo = 2) => {
   console.error(mensaje);
   process.exit(codigo);
@@ -28,7 +31,7 @@ const salirCon = (mensaje, codigo = 2) => {
 
 // --- Argumentos ---
 const [cual, ...resto] = process.argv.slice(2);
-const op = { base: false, forzar: false, solo: null, grupo: null, aceptar: false, repartir: false };
+const op = { base: false, forzar: false, solo: null, grupo: null, ancho: null, aceptar: false, repartir: false };
 for (let i = 0; i < resto.length; i++) {
   const b = resto[i];
   if (b === '--base') op.base = true;
@@ -37,6 +40,7 @@ for (let i = 0; i < resto.length; i++) {
   else if (b === '--repartir') op.repartir = true;
   else if (b === '--solo' && resto[i + 1] !== undefined && !resto[i + 1].startsWith('--')) op.solo = resto[++i];
   else if (b === '--grupo' && /^f?[1-9]\d*$/.test(resto[i + 1] ?? '')) op.grupo = `f${resto[++i].replace(/^f/, '')}`;
+  else if (b === '--ancho' && ['telefono', 'computadora'].includes(resto[i + 1])) op.ancho = resto[++i];
   else salirCon(USO);
 }
 const sueltas = [op.aceptar, op.repartir].filter(Boolean).length;
@@ -45,7 +49,9 @@ if (
   (op.forzar && !op.base) ||
   ((op.solo !== null || op.grupo !== null) && op.base) ||
   (sueltas > 0 && (op.base || op.solo !== null || op.grupo !== null)) ||
-  sueltas > 1
+  sueltas > 1 ||
+  // --ancho: solo la alumna, solo con --grupo y sin --solo (ni --base, --aceptar o --repartir, ya cubiertos arriba).
+  (op.ancho !== null && (op.grupo === null || op.solo !== null || !LADOS[cual].anchos))
 ) {
   salirCon(USO);
 }
@@ -117,10 +123,10 @@ if (op.aceptar) {
     const antes = fs.existsSync(commitTxt) ? fs.readFileSync(commitTxt, 'utf8') : '';
     fs.writeFileSync(
       commitTxt,
-      `${antes}aceptadas con ${[u.patron !== null ? `--solo «${u.patron}»` : '', u.grupo ? `--grupo ${u.grupo}` : ''].filter(Boolean).join(' ')} de ${u.commit} (${u.sucio ? 'con' : 'sin'} cambios sin commit), ${u.fecha}: ${u.capturas.length} capturas\n`,
+      `${antes}aceptadas con ${[u.patron !== null ? `--solo «${u.patron}»` : '', u.grupo ? `--grupo ${u.grupo}` : '', u.ancho ? `--ancho ${u.ancho}` : ''].filter(Boolean).join(' ')} de ${u.commit} (${u.sucio ? 'con' : 'sin'} cambios sin commit), ${u.fecha}: ${u.capturas.length} capturas\n`,
     );
   }
-  console.log(`Pasaron a fidelidad/base/${cual} ${u.capturas.length} capturas (corrida ${u.modo}${u.patron ? ` «${u.patron}»` : ''}${u.grupo ? ` ${u.grupo}` : ''}, ${u.fecha}).`);
+  console.log(`Pasaron a fidelidad/base/${cual} ${u.capturas.length} capturas (corrida ${u.modo}${u.patron ? ` «${u.patron}»` : ''}${u.grupo ? ` ${u.grupo}` : ''}${u.ancho ? ` ${u.ancho}` : ''}, ${u.fecha}).`);
   console.log(`COMMIT.txt:\n${fs.readFileSync(path.join(base, 'COMMIT.txt'), 'utf8').trim()}`);
   process.exit(0);
 }
@@ -135,15 +141,18 @@ const sucio = git('status', '--porcelain') !== '';
 
 // El reparto: fijo por el archivo de filas; lo que no esté en la lista va a un grupo «resto», al final.
 const lado = LADOS[cual];
+if (process.env.RED_REPARTO !== undefined && process.env.RED_REPARTO !== 'ci') salirCon(`RED_REPARTO no válido: «${process.env.RED_REPARTO}» (solo «ci»).`);
+const ci = process.env.RED_REPARTO === 'ci';
 const n = Number(process.env.RED_GRUPOS ?? lado.grupos);
-if (!Number.isInteger(n) || n < 1) salirCon(`RED_GRUPOS no válido: «${process.env.RED_GRUPOS}».`);
-const grupos = repartir(lado.piezas, n);
-const sobrantes = grupoResto(cual, fs.readdirSync(path.join(raiz, 'tests', 'e2e')));
+if (!ci && (!Number.isInteger(n) || n < 1)) salirCon(`RED_GRUPOS no válido: «${process.env.RED_GRUPOS}».`);
+const info = gruposDe(cual, { ci, n }); // { archivos, ancho }: el ancho solo lo trae un grupo de la CI partido por ancho
+const sobrantes = grupoResto(cual, fs.readdirSync(path.join(raiz, 'tests', 'e2e')), ci);
 if (sobrantes.length) {
   console.warn(`Ojo: ${sobrantes.join(', ')} no está en scripts/red-filas.cjs; corre en un grupo «resto». Dale sus minutos (pnpm red ${cual} --repartir).`);
-  grupos.push(sobrantes);
+  info.push({ archivos: sobrantes, ancho: '' });
 }
-const reparto = `${grupos.length} grupo(s): ${grupos.map((g) => g.join('+')).join(' | ')}`;
+const grupos = info.map((g) => g.archivos);
+const reparto = `${ci ? 'de la CI, ' : ''}${grupos.length} grupo(s): ${info.map((g) => g.archivos.join('+') + (g.ancho ? ` (${g.ancho})` : '')).join(' | ')}`;
 
 // Con --solo: qué archivos de capturas tienen esas pruebas (se pregunta a Playwright en esta máquina, sin servidor).
 let aCorrer = grupos.map((archivos, i) => ({ nombre: `f${i + 1}`, archivos }));
@@ -173,9 +182,12 @@ if (op.solo !== null) {
 }
 if (op.grupo !== null) {
   if (!grupos[Number(op.grupo.slice(1)) - 1]) salirCon(`El reparto de ${cual} no tiene ${op.grupo}: ${reparto}.`, 3);
+  const suyo = info[Number(op.grupo.slice(1)) - 1].ancho;
+  // Un grupo de la CI partido por ancho no se corre en el otro (ni en los dos): el trabajo de la CI y este deben coincidir.
+  if (suyo && op.ancho !== suyo) salirCon(`En el reparto de la CI, ${op.grupo} es solo del ancho ${suyo}: agrega --ancho ${suyo}.`);
   aCorrer = aCorrer.filter((g) => g.nombre === op.grupo);
   if (!aCorrer.length) salirCon(`Ninguna prueba de «${op.solo}» está en ${op.grupo}.`);
-  console.log(`› --grupo ${op.grupo}: ${aCorrer[0].archivos.join(', ')}`);
+  console.log(`› --grupo ${op.grupo}${op.ancho ? ` --ancho ${op.ancho}` : ''}: ${aCorrer[0].archivos.join(', ')}`);
 }
 const parcial = op.solo !== null || op.grupo !== null;
 
@@ -247,7 +259,7 @@ function correrGrupo(g) {
   return new Promise((resolve) => {
     const inicio = Date.now();
     const registro = fs.createWriteStream(path.join(resultados, `${g.nombre}.log`));
-    const args = [e2eHora, RED_HORA, ...argumentosDeGrupo(cual, g.archivos), ...(op.solo !== null ? ['--grep', op.solo] : []), '--reporter=list,json'];
+    const args = [e2eHora, RED_HORA, ...argumentosDeGrupo(cual, g.archivos, op.ancho), ...(op.solo !== null ? ['--grep', op.solo] : []), '--reporter=list,json'];
     const hijo = spawn(process.execPath, args, {
       stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...envBase, RED_FILA: g.nombre, RED_IMAGEN_LISTA: '1', SIN_INSTALAR: '1', PLAYWRIGHT_JSON_OUTPUT_FILE: '/salida/informe.json' },
@@ -331,7 +343,7 @@ async function main() {
     for (const f of falladas) console.log(`      ✗ ${f}`);
   }
   const pruebasOk = hechos.every((g) => g.codigo === 0);
-  const registro = { lado: cual, commit, sucio, reparto, modo: op.grupo !== null ? 'grupo' : op.solo !== null ? 'solo' : 'completa', patron: op.solo, grupo: op.grupo, fecha: new Date().toISOString(), pruebasOk, capturas: [] };
+  const registro = { lado: cual, commit, sucio, reparto, modo: op.grupo !== null ? 'grupo' : op.solo !== null ? 'solo' : 'completa', patron: op.solo, grupo: op.grupo, ancho: op.ancho, fecha: new Date().toISOString(), pruebasOk, capturas: [] };
   if (!pruebasOk) {
     for (const g of hechos.filter((x) => x.codigo !== 0)) {
       const lineas = fs.readFileSync(path.join(resultados, `${g.nombre}.log`), 'utf8').trimEnd().split('\n');

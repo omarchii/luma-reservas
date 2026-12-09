@@ -1,10 +1,14 @@
 // Las filas de la red (pnpm red): en qué grupos fijos se parte cada lado. Los minutos son los medidos (TIEMPOS.json
 // de una corrida; pnpm red <lado> --repartir los sugiere). Cambiar minutos, piezas o grupos cambia qué datos ve cada
 // foto: pide base nueva. RED_FILAS (en red.cjs) solo dice cuántos grupos corren a la vez; el reparto no cambia.
+// La CI (.github/workflows/red.yml) usa otro reparto, `gruposCI`, con más máquinas y alguna partida por ancho: no
+// toca el de la computadora (RED_REPARTO=ci en red.cjs lo pide; sin eso, nada cambia).
 const LADOS = {
   alumna: {
     grupos: 3, // medido el 2026-12-08: 35 min en fila, 12,6 con 3 (11,7 GB); con 4 no baja (el 2d solo tarda 12,6)
     proyectos: ['alumna-preparar', 'alumna-telefono', 'alumna-computadora'],
+    preparar: 'alumna-preparar',
+    anchos: { telefono: 'alumna-telefono', computadora: 'alumna-computadora' },
     piezas: [ // minutos de red-alumna-2.log (2026-12-08), los dos anchos juntos
       { nombre: 'capturas-2d.alumna.ts', minutos: 8.0 },
       { nombre: 'capturas-2e.alumna.ts', minutos: 5.1 },
@@ -14,6 +18,22 @@ const LADOS = {
       { nombre: 'capturas-tres-puntos.alumna.ts', minutos: 1.2 },
       { nombre: 'capturas-paginas.alumna.ts', minutos: 0.9 },
       { nombre: 'capturas.alumna.ts', minutos: 0.8 },
+    ],
+    // El reparto de la CI. Minutos medidos en la CI (computadora / teléfono): 2d 5,8 / 6,2; 2e 3,0 / 2,0;
+    // 2e-avisos 1,6 / 1,5; 2f 1,4 / 1,5; 2c 1,1 / 1,3; tres-puntos 1,0 / 0,1; páginas 0,4 / 0,4; capturas 0,4 / 0,4.
+    // El 2d es lo que más tarda (12 min junto) y no se parte por archivo: se parte por ancho (6,2 y 5,8). Lo demás va
+    // entero (los dos anchos juntos, que comparten lo que compila el servidor) en máquinas que no pasen de ~5,6 min,
+    // para que la más larga sea la del 2d: 5 máquinas (más una «resto» si aparece un archivo que no está aquí).
+    //   2d teléfono 6,2 · 2d computadora 5,8 · 2e 5,0 · 2e-avisos + 2c 5,5 · 2f + tres-puntos + páginas + capturas 5,6
+    // Ninguna prueba de computadora depende de lo que deje la de teléfono (cada ancho usa sus propias alumnas, o las
+    // comparten sin dejar rastro), así que partir por ancho no cambia lo que pasa; sí cambian las fotos de lo que antes
+    // mostraba lo que había hecho el otro ancho (la CI compara antes y después con este mismo reparto).
+    gruposCI: [
+      { archivos: ['capturas-2d.alumna.ts'], ancho: 'telefono' },
+      { archivos: ['capturas-2d.alumna.ts'], ancho: 'computadora' },
+      { archivos: ['capturas-2e.alumna.ts'] },
+      { archivos: ['capturas-2c.alumna.ts', 'capturas-2e-avisos.alumna.ts'] },
+      { archivos: ['capturas-2f.alumna.ts', 'capturas-paginas.alumna.ts', 'capturas-tres-puntos.alumna.ts', 'capturas.alumna.ts'] },
     ],
   },
   panel: {
@@ -38,17 +58,45 @@ function repartir(piezas, n) {
   return grupos.map((g) => g.nombres.sort((a, b) => a.localeCompare(b)));
 }
 
-/** Los argumentos de `playwright test` para un grupo de un lado. */
-function argumentosDeGrupo(lado, nombres) {
-  return [...LADOS[lado].proyectos.map((p) => `--project=${p}`), ...nombres.map(filtro)];
+/**
+ * Los grupos de un lado, `{ archivos, ancho }` (ancho '' es los dos). Con `ci` y si el lado tiene `gruposCI`, los de la
+ * CI; si no, el reparto por minutos en `n` grupos (los de siempre; `n` es lado.grupos por omisión).
+ */
+function gruposDe(lado, { ci = false, n = LADOS[lado].grupos } = {}) {
+  const l = LADOS[lado];
+  if (ci && l.gruposCI) return l.gruposCI.map((g) => ({ archivos: [...g.archivos].sort((a, b) => a.localeCompare(b)), ancho: g.ancho ?? '' }));
+  return repartir(l.piezas, n).map((archivos) => ({ archivos, ancho: '' }));
+}
+
+/** Los argumentos de `playwright test` para un grupo de un lado; con `ancho`, solo la preparación y ese ancho. */
+function argumentosDeGrupo(lado, nombres, ancho = null) {
+  const l = LADOS[lado];
+  let proyectos = l.proyectos;
+  if (ancho !== null) {
+    if (!l.anchos?.[ancho]) throw new Error(`${lado} no se parte por ancho «${ancho}»`);
+    proyectos = [l.preparar, l.anchos[ancho]];
+  }
+  return [...proyectos.map((p) => `--project=${p}`), ...nombres.map(filtro)];
 }
 
 const DE_CAPTURAS = { alumna: /^capturas.*\.alumna\.ts$/, panel: /^capturas.*\.spec\.ts$/ };
 
-/** Archivos de capturas del lado que no están en la lista (van a un grupo «resto», al final). */
-function grupoResto(lado, archivos) {
-  const conocidas = new Set(LADOS[lado].piezas.map((p) => p.nombre));
+/**
+ * Archivos de capturas del lado que no están en la lista (van a un grupo «resto», al final, en los dos anchos). Con `ci`,
+ * la lista es la de `gruposCI` (si el lado la tiene): ninguna foto se queda sin máquina.
+ */
+function grupoResto(lado, archivos, ci = false) {
+  const l = LADOS[lado];
+  const conocidas = new Set(ci && l.gruposCI ? l.gruposCI.flatMap((g) => g.archivos) : l.piezas.map((p) => p.nombre));
   return archivos.filter((a) => DE_CAPTURAS[lado].test(a) && !conocidas.has(a)).sort();
+}
+
+/** Lo que corre la CI en un lado, un trabajo por renglón: `{ lado, grupo: 'fN', ancho, archivos }`, con el «resto» al final. */
+function matrizCI(lado, archivos) {
+  const gs = gruposDe(lado, { ci: true });
+  const resto = grupoResto(lado, archivos, true);
+  if (resto.length) gs.push({ archivos: resto, ancho: '' });
+  return gs.map((g, i) => ({ lado, grupo: `f${i + 1}`, ancho: g.ancho, archivos: g.archivos }));
 }
 
 /** Minutos por archivo de capturas a partir de las duraciones de una corrida ({archivo, proyecto, ms}); sin los de preparar. */
@@ -61,4 +109,4 @@ function sugerirMinutos(lado, duraciones) {
   return Object.fromEntries(Object.entries(suma).map(([k, ms]) => [k, Math.round(ms / 6000) / 10]));
 }
 
-module.exports = { LADOS, DE_CAPTURAS, repartir, argumentosDeGrupo, grupoResto, sugerirMinutos };
+module.exports = { LADOS, DE_CAPTURAS, repartir, gruposDe, argumentosDeGrupo, grupoResto, matrizCI, sugerirMinutos };
