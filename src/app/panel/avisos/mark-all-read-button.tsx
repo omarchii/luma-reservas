@@ -1,24 +1,25 @@
 'use client';
 
-import { Check } from 'lucide-react';
 import { useTransition } from 'react';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
+import { LIGA } from '@/components/kit/renglon-dato';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { markAllReadAction } from './actions';
 
-/** Al terminar, el botón desaparece: el foco pasa al título para no perderse. */
-export function MarkAllReadButton({ titleId }: { titleId: string }) {
+/** Liga de texto (`.c-tx`). Al terminar desaparece: el foco pasa al título para no perderse. `alTerminar`: el desplegable recarga. */
+export function MarkAllReadButton({ titleId, alTerminar }: { titleId: string; alTerminar?: () => void }) {
   const [pending, startTransition] = useTransition();
   return (
-    <Button
+    <button
       type="button"
-      variant="tint"
-      loading={pending}
+      className={LIGA}
+      disabled={pending}
+      aria-busy={pending || undefined}
       onClick={() =>
         startTransition(async () => {
           try {
             await markAllReadAction();
+            alTerminar?.();
             document.getElementById(titleId)?.focus();
           } catch {
             toast.error(GENERIC_ERROR);
@@ -26,8 +27,7 @@ export function MarkAllReadButton({ titleId }: { titleId: string }) {
         })
       }
     >
-      {!pending && <Check aria-hidden />}
-      Marcar todo como leído
-    </Button>
+      {pending ? 'Marcando…' : 'Marcar todos como leídos'}
+    </button>
   );
 }
