@@ -43,8 +43,8 @@ export function LimitRing({ text, max, id, className }: { text: string; max: num
   const s = limitState(text, max);
   const at = stage(s.used, max);
   return (
-    <span className={cn('inline-flex items-center gap-2 text-base tabular-nums text-muted-foreground', s.over > 0 && 'font-semibold text-em', className)}>
-      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden className="-rotate-90">
+    <span className={cn('inline-flex items-center gap-1.5 text-[0.8125rem] leading-snug tabular-nums text-muted-ink', s.over > 0 && 'font-semibold text-em', className)}>
+      <svg viewBox="0 0 22 22" aria-hidden className="size-4 -rotate-90">
         <circle cx="11" cy="11" r={R} fill="none" stroke="var(--line)" strokeWidth="3" />
         <circle
           cx="11"
