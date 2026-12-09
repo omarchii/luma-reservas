@@ -27,5 +27,6 @@ describe('sin acceso', () => {
   it('sin arco, el ícono suelto', () => {
     const html = renderToStaticMarkup(<EmptyState sinArco icon={<svg />} title="No se pudieron cargar" />);
     expect(html).not.toContain('h-24');
+    expect(html).toMatch(/<span aria-hidden="true" class="[^"]*\[&amp;_svg\]:size-\[2\.125rem\][^"]*"><svg><\/svg><\/span>/);
   });
 });

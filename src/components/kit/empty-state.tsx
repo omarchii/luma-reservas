@@ -3,8 +3,9 @@ import { Arco } from './arco';
 
 /**
  * Vacío de la línea (c-tro y b5-arco: libre-c.css:44-48, p5-linea.css:14-17): el arco blanco con su ícono en tierra,
- * el título, una línea y, si hace falta, un botón. `level` 2 para un vacío de pantalla, 3 dentro de una tarjeta
- * (el arco va en marfil y sin sombra, para que se vea), 1 cuando el vacío es toda la pantalla y no hay otro título.
+ * el título, una línea y, si hace falta, un botón. `level` (el título) 2 para un vacío de pantalla, 3 dentro de una
+ * tarjeta, 1 cuando el vacío es toda la pantalla y no hay otro título. `enTarjeta` pone el arco en marfil y sin sombra
+ * (para que se vea sobre la tarjeta; si no se da, lo toma de `level` 3); `sinArco`, el ícono suelto de 34.
  */
 export function EmptyState({
   title,
@@ -33,7 +34,7 @@ export function EmptyState({
   return (
     <div className={cn('mx-auto flex max-w-[27.5rem] flex-col items-center gap-2 px-6 py-11 text-center', className)}>
       {sinArco ? (
-        <span aria-hidden className="text-em [&>svg]:size-[2.125rem] [&>svg]:stroke-[1.5]">
+        <span aria-hidden className="text-em [&_svg]:size-[2.125rem] [&_svg]:stroke-[1.5]">
           {icon}
         </span>
       ) : (
