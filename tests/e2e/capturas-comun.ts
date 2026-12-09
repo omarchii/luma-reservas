@@ -40,7 +40,10 @@ export async function sinReloj(page: Page, { vigilar = false } = {}) {
       [/\b\d+ h \d+ min\b/g, '1 h 30 min'],
       [/\b\d+ h\b/g, '1 h'],
       [/\b\d+ min\b/g, '30 min'],
-      [/\b\d{1,2}:\d{2}\b/g, '12:00'],
+      // «Reenviar en 0:26» (el código de Entrar y el del correo nuevo) es una cuenta regresiva, no una hora. La app lo
+      // escribe en un solo texto (code-step.tsx y hoja-correo.tsx): partido en «0:» y «26», no se podría fijar.
+      [/\bReenviar en \d+:\d{2}\b/g, 'Reenviar en 0:30'],
+      [/(?<!Reenviar en )\b\d{1,2}:\d{2}\b/g, '12:00'],
       [/\bhace \d+ (?:segundos?|minutos?|min|horas?|h|días?)\b/gi, 'hace 1 min'],
       [new RegExp(`\\b(?:${DIAS}),? \\d{1,2} de (?:${MESES})\\b`, 'gi'), 'lunes 7 de diciembre'],
       [new RegExp(`\\b\\d{1,2} (?:de )?(?:${MESES})\\.?(?: (?:de )?\\d{4})?\\b`, 'gi'), '7 de diciembre'],

@@ -245,7 +245,7 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
         <div className="flex flex-wrap items-center justify-between gap-x-3">
           {/* Con un código equivocado la cuenta atrás sigue, como en el dibujo (`mal`): pedir otro llega al terminar. */}
           {dead ? null : wait > 0 ? (
-            <span className="text-sm leading-[1.45] text-(--a-txt2)">Reenviar en 0:{String(wait).padStart(2, '0')}</span>
+            <span className="text-sm leading-[1.45] text-(--a-txt2)">{`Reenviar en 0:${String(wait).padStart(2, '0')}`}</span>
           ) : (
             <ATextLink onClick={reenviar} disabled={busy} className={cn(aTextLinkFija, resendFailed && 'text-em')} aria-describedby={resendFailed ? 'reenvio-falla' : undefined}>
               Enviarme otro código

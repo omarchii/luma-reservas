@@ -152,7 +152,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-3">
             {wait > 0 && !error ? (
-              <span className="text-sm text-(--a-txt2)">Reenviar en 0:{String(wait).padStart(2, '0')}</span>
+              <span className="text-sm text-(--a-txt2)">{`Reenviar en 0:${String(wait).padStart(2, '0')}`}</span>
             ) : (
               <ATextLink onClick={resend} disabled={busy} className={resendFailed ? 'text-em' : undefined} aria-describedby={resendFailed ? 'reenvio-falla' : undefined}>
                 Enviarme otro código
