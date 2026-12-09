@@ -98,6 +98,19 @@ test.describe('dueña', () => {
       await page.keyboard.press('Escape');
     }
   });
+
+  test('el armazón: el menú cerrado a íconos', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Solo computadora');
+    for (const ancho of anchosDe(info)) {
+      await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+      await visit(page, '/panel/ajustes');
+      await page.getByRole('button', { name: 'Cerrar el menú' }).click();
+      await expect(page.getByRole('button', { name: 'Abrir el menú' })).toHaveAttribute('aria-expanded', 'false');
+      await foto(page, ancho, 'ajustes-menu-cerrado');
+      await page.getByRole('button', { name: 'Abrir el menú' }).click();
+    }
+    await context.clearCookies({ name: 'luma_menu' });
+  });
 });
 
 test.describe('coach', () => {

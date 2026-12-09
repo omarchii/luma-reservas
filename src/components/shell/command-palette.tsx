@@ -215,13 +215,18 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
         onFocus={load}
         aria-haspopup="dialog"
         aria-keyshortcuts="Control+K Meta+K"
-        className="flex min-h-11 shrink-0 items-center gap-2.5 xl:min-w-[14.375rem] rounded-full border border-border bg-surface pr-2.5 pl-3.5 text-muted-ink hover:border-ink hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-colors motion-safe:duration-[var(--t-fast)]"
+        // .b5-bus (p5-linea.css:4; p5-v2.css:80-84): 46 de alto, mide lo que su texto, contorno fino sin sombra que se
+        // marca al pasar el ratón, letra 15; «Buscar o ir a…» en todo ancho de computadora.
+        className="group flex h-[2.875rem] shrink-0 items-center gap-2.5 rounded-full bg-surface pr-2.5 pl-4 text-[0.9375rem] text-muted-ink shadow-[inset_0_0_0_1px_var(--line)] hover:shadow-[inset_0_0_0_1px_var(--line-2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-[box-shadow,scale] motion-safe:duration-(--t-fast) motion-safe:ease-ui motion-safe:active:scale-[.98]"
       >
-        <Search className="size-4.5 shrink-0" aria-hidden />
-        {/* De 1024 a 1279 px: "Buscar". Desde 1280 px: la frase completa y el atajo. Una tableta no tiene teclado. */}
-        <span className="xl:hidden">Buscar</span>
-        <span className="hidden xl:inline">Buscar o ir a…</span>
-        <kbd aria-hidden className="ml-auto hidden rounded-[7px] bg-tint px-2 py-1 font-sans text-sm leading-none font-medium xl:inline-block">
+        {/* La lupa de 18 en letra secundaria (ic('lupa','ch'), p5-v2.js:43; libre-linea.css:30) y el texto en carbón (p5-v2.css:81). */}
+        <Search className="size-[1.125rem] shrink-0 text-muted-ink" strokeWidth={1.8} aria-hidden />
+        <span className="whitespace-nowrap text-ink">Buscar o ir a…</span>
+        {/* El atajo a 16 del texto (p5-v2.css:82), en hueso, radio 8 y 6 9 de aire (p5-v2.css:84; respuesta 5); sube 1 px al pasar el ratón (p5-v2.css:286-287). */}
+        <kbd
+          aria-hidden
+          className="ml-4 rounded-[0.5rem] bg-hueso px-[9px] py-1.5 font-sans text-xs leading-none font-medium text-ink motion-safe:transition-transform motion-safe:duration-(--t-fast) motion-safe:ease-ui motion-safe:group-hover:-translate-y-px"
+        >
           {shortcut}
         </kbd>
       </button>

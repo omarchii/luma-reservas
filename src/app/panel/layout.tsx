@@ -3,11 +3,13 @@ import { PublishProvider } from '@/components/publish/publish-provider';
 import { TextSizeAttr } from '@/components/shell/text-size-attr';
 import { Shell } from '@/components/shell/shell';
 import { eq } from 'drizzle-orm';
+import { cookies } from 'next/headers';
 import { db, type DbOrTx } from '@/db';
 import { user } from '@/db/schema';
 import { personPhotoKey } from '@/lib/accounts/photo';
 import { TEXT_SIZES, getTextSize } from '@/lib/accounts/text-size';
 import { countUnread } from '@/lib/notifications/service';
+import { MENU_COOKIE, menuCerradoDe } from '@/lib/panel/menu-cookie';
 import { ROLE_LABELS } from '@/lib/permissions/catalog';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { getPublisher } from '@/lib/publish/providers';
@@ -51,6 +53,8 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   // Guarda deliberada: solo un valor de la lista cerrada llega a la página y a la cookie.
   const letra = TEXT_SIZES.find((s) => s === textSize) ?? 'normal';
   const at = renderStamp();
+  // El menú de computadora cerrado o abierto (preferencia de este navegador): así no salta al cargar.
+  const menuCerrado = menuCerradoDe((await cookies()).get(MENU_COOKIE)?.value);
   return (
     <PublishProvider initial={publish}>
       {/* Pone data-letra y la cookie que lee el script del layout raíz al cargar (sin salto de letra). */}
@@ -59,6 +63,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
         member={{ name: member.name, permissions: [...member.permissions], role: member.role ? ROLE_LABELS[member.role] : null, photoUrl }}
         unread={{ n: unread, at }}
         viewAs={viewed ? { name: viewed.name } : viewAsEnded ? { ended: true } : null}
+        menuCerrado={menuCerrado}
       >
         {children}
         {/* Después de la página: su efecto corre cuando ya se hidrató lo de arriba. */}

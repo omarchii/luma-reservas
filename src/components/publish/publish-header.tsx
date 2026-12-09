@@ -73,6 +73,16 @@ export function PublishPill({ variant }: { variant: 'desktop' | 'phone' }) {
   );
 }
 
+/**
+ * El panel lateral de Publicar en computadora, sin la pastilla (respuesta 4 de las dudas de la 3d): lo abren el Inicio
+ * y las solicitudes con `openReview`. En «Ver como» no se abre. Quien no publica no lo tiene.
+ */
+export function PublishReview() {
+  const { view, reviewOpen, openReview, closeReview } = usePublish();
+  if (!view.canPublish) return null;
+  return <PublishDrawer open={reviewOpen && !view.readOnly} onOpenChange={(o) => (o ? openReview() : closeReview())} />;
+}
+
 function PillBody({ pill, count, compact, action }: { pill: ReturnType<typeof pillText>; count: number; compact: boolean; action: boolean }) {
   if (pill.state === 'running') {
     return (

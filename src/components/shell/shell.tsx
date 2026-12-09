@@ -1,13 +1,16 @@
 'use client';
 
 import { Eye } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { stopViewAsAction } from '@/app/panel/ver-como/actions';
 import { SaveBar, SaveBarGuard } from '@/components/kit/save-bar';
 import { PublishFloat, useFloatCard } from '@/components/publish/publish-float';
+import { prefersReducedMotion } from '@/lib/breakpoints';
+import { CURVA_UI_CSS } from '@/lib/curva';
+import { cookieDelMenu } from '@/lib/panel/menu-cookie';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
-import { CrumbsProvider } from './breadcrumbs';
+import { Breadcrumbs, CrumbsProvider } from './breadcrumbs';
 import { PhoneBottom } from './phone-bottom';
 import { SaveBarProvider, useSaveBarSlot } from './save-bar-context';
 import { SideNav, type SidePerson } from './side-nav';
@@ -26,6 +29,7 @@ function ShellFrame({
   member,
   unread,
   viewAs,
+  menuCerrado,
   children,
 }: {
   member: { name: string; permissions: PermissionKey[] } & Omit<SidePerson, 'name'>;
@@ -33,6 +37,8 @@ function ShellFrame({
   unread: UnreadStamp;
   /** "Ver como": a quién se ve, o que terminó solo (venció o ya no vale) y hay que volver a la cuenta propia. */
   viewAs: { name: string } | { ended: true } | null;
+  /** El menú de computadora cerrado a íconos (cookie `luma_menu`, la lee el layout). */
+  menuCerrado: boolean;
   children: React.ReactNode;
 }) {
   // Estable mientras no cambien los permisos: el buscador arma su lista con esto.
@@ -44,12 +50,34 @@ function ShellFrame({
   const floating = useFloatCard() !== null;
   // Con cambios sin guardar, en computadora el final de la pantalla deja lugar a la barra de guardar.
   const dirty = !!useSaveBarSlot().state?.dirty;
+  const [cerrado, setCerrado] = useState(menuCerrado);
+  const contenido = useRef<HTMLElement>(null);
+
+  const alternarMenu = () => {
+    const nuevo = !cerrado;
+    setCerrado(nuevo);
+    document.cookie = cookieDelMenu(nuevo);
+    // El contenido se recorre 18 px con el menú y aparece (b5x-der / b5x-izq, p5-v2.css:234-235,271-272). Solo <main>:
+    // un transform en la columna entera movería con ella la barra de guardar, que es fixed.
+    if (prefersReducedMotion()) return;
+    contenido.current?.animate([{ transform: `translateX(${nuevo ? 18 : -18}px)`, opacity: 0.3 }, { transform: 'none', opacity: 1 }], {
+      duration: 250,
+      // La curva única (técnica 8): la de la alumna, la misma de --e-ui, desde src/lib/curva.ts; no se escribe a mano.
+      easing: CURVA_UI_CSS,
+    });
+  };
 
   return (
     <CrumbsProvider>
-      {/* En computadora todo va sobre el marco: el menú a la izquierda y el contenido en una hoja redondeada. */}
+      {/* En computadora, sin marco ni hoja (D-29): el menú con su línea fina y el contenido sobre el mismo fondo. */}
       {/* data-shell y data-float fijan --bottom-h y --float-h (globals.css): el espacio que se deja abajo en el celular. */}
-      <div data-shell="" data-float={floating ? '' : undefined} className="min-h-dvh bg-background lg:grid lg:grid-cols-[248px_minmax(0,1fr)] lg:bg-frame">
+      {/* --menu-w: lo que mide el menú (14.5rem abierto, 6rem cerrado, en rem como su columna); la barra de guardar del paso 4 se centra con él. */}
+      <div
+        data-shell=""
+        data-float={floating ? '' : undefined}
+        style={{ '--menu-w': cerrado ? '6rem' : '14.5rem' } as React.CSSProperties}
+        className={cn('min-h-dvh bg-background lg:grid', cerrado ? 'lg:grid-cols-[6rem_minmax(0,1fr)]' : 'lg:grid-cols-[14.5rem_minmax(0,1fr)]')}
+      >
         <a
           href="#contenido"
           className="sr-only z-50 rounded-full bg-ink px-5 py-3 font-medium text-background focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
@@ -59,11 +87,11 @@ function ShellFrame({
         <p aria-live="polite" className="sr-only">
           {unreadMessage}
         </p>
-        <SideNav permissions={perms} person={person} />
+        <SideNav permissions={perms} person={person} cerrado={cerrado} alAlternar={alternarMenu} />
 
-        <div className="flex min-h-dvh min-w-0 flex-col lg:my-3 lg:mr-3 lg:min-h-[calc(100dvh-1.5rem)] lg:rounded-[var(--r-xl)] lg:bg-surface lg:shadow-[var(--shadow)]">
+        <div className="flex min-h-dvh min-w-0 flex-col">
           {viewAs && (
-            <div role="region" aria-label="Ver como" className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 bg-foreground px-4 py-3 text-background lg:rounded-t-[var(--r-xl)] lg:px-10">
+            <div role="region" aria-label="Ver como" className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 bg-foreground px-4 py-3 text-background lg:px-10">
               {'name' in viewAs ? (
                 <p className="flex items-start gap-2.5">
                   <Eye className="mt-1 size-5 shrink-0" aria-hidden />
@@ -84,7 +112,18 @@ function ShellFrame({
           <DesktopTopBar unreadCount={unreadCount} permissions={perms} />
           <PhoneHeader unreadCount={unreadCount} />
 
-          <main id="contenido" tabIndex={-1} className={cn('flex-1 px-4 pt-6 outline-none lg:px-10 lg:pb-10 lg:pt-10', dirty && 'lg:pb-32', floating ? 'pb-[calc(var(--bottom-h)+var(--float-h)+2rem)]' : 'pb-[calc(var(--bottom-h)+2rem)]')}>
+          {/* En computadora, 24 + 46 de la barra + 38 = 108 hasta «dónde estás» o el título (p5-v2.css:6). */}
+          <main
+            ref={contenido}
+            id="contenido"
+            tabIndex={-1}
+            className={cn(
+              'flex-1 px-4 pt-6 outline-none lg:px-10 lg:pt-[2.375rem] lg:pb-10',
+              dirty && 'lg:pb-32',
+              floating ? 'pb-[calc(var(--bottom-h)+var(--float-h)+2rem)]' : 'pb-[calc(var(--bottom-h)+2rem)]',
+            )}
+          >
+            <Breadcrumbs />
             {children}
           </main>
           <PublishFloat />
