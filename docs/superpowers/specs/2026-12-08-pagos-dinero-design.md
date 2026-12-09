@@ -12,7 +12,7 @@ Es la «spec 3 · dinero» de `PAQUETES-3-4-5.md` §3. Se adelanta mientras se t
 - Spec del panel, parte 1 (`reservas-panel-spec`, `2026-12-07-panel-reservas-parte-1-design.md`), §8 «El dinero»: vender, pagos mixtos, cortesía, devolver y ajustar, y «Lo que queda para el sub-proyecto 3».
 - Spec 2A (`2026-11-25-reservas-2a-alumna-design.md`): reglas 14 y 15, §3 y §11.
 - Código de `reservas-2` en `6ece967`: migración `0022_panel-alumnas.sql` (`package_sale`, `package_sale_payment`, `package_adjustment`), `src/lib/equipo/ventas.ts`, `src/db/schema/booking.ts`, `src/lib/booking/rules.ts`, `src/lib/booking/core.ts` (candados), `src/lib/booking/clock.ts` y `offers.ts` (el reloj y las ofertas), el catálogo de permisos.
-- Rama `reservas-panel-ajustes-venta` (2b, en curso): su `0023` es solo de horario; la venta suma la revisión de lo visto (`vio`: clases y vigencia), «¿Desde cuándo vale?» y la clase muestra una vez por persona (cuenta y celular). No trae tablas de dinero.
+- Rama `reservas-panel-ajustes-venta` (2b, en curso): su `0023` es solo de horario; la venta suma la revisión de lo visto (`vio`: clases y vigencia) y la clase muestra una vez por persona (cuenta y celular). No trae tablas de dinero. **Corregido el 2026-12-09:** «¿Desde cuándo vale?» no es de la venta, es de Políticas (al cambiar una regla); la venta no deja elegir desde cuándo vale el paquete, y por eso se quitó también de las secciones 3.2, 7, 11.2 y 17.
 - Memorias `luma-reglas-entrega-2` (regalo) y `luma-permisos`.
 - Revisión aparte (Opus, xhigh, 2026-12-08): `luma-docs`, `research\revisiones\spec-3-revision-2026-12-08.md`. Cada corrección cita su hallazgo (B, I o M) donde ayuda a encontrarla.
 
@@ -97,7 +97,7 @@ Los nombres de tablas y columnas van en inglés, como las del 2 (`package_sale`,
 | `name`, `classes` (vacío = ilimitado), `validity_days`, `is_trial` | Copia del tipo al venderse |
 | `list_price_cents`, `discount_cents`, `total_cents` | CHECK `0 ≤ descuento ≤ lista` y `total = lista − descuento` |
 | `cortesia` boolean | Renglón dado sin cobrar (permiso `paquetes.cortesia`). En uno de cortesía, `discount_cents` = su precio de lista; los reportes separan cortesía de descuento por esta columna (M1) |
-| `starts_choice` jsonb, puede ir vacío | Lo elegido en «¿Desde cuándo vale?» (la forma la define la 2b), para entregarlo igual cuando se pague |
+| ~~`starts_choice`~~ | **No va** (2026-12-09; es consecuencia y la confirma el plan del 3a): la venta no deja elegir desde cuándo vale. El paquete empieza según las reglas del 2 (hoy, o en la fila si ya tiene otro) al entregarse |
 | `package_id` → `student_package`, **único**, puede ir vacío | El paquete que se dio. Se llena una sola vez, al entregar |
 | `delivery_issue` texto corto, puede ir vacío | Por qué no se pudo entregar un renglón ya pagado (B5, sección 7). Se llena una sola vez |
 | `gift_card_id`, `discount_code_id` | Los suma la migración del 3e |
@@ -297,7 +297,7 @@ Si el aviso se guardara y se aplicara en una sola cuenta, un reintento después 
 **Entrega.** **La entrega nunca deshace el cobro** (B5). En la transacción del aviso, primero el pago pasa a `pagado` y la venta a `pagada`; luego se entrega renglón por renglón, con la alumna bloqueada con `lockStudentRow`, **sin exigir cuenta activa**: el paquete es suyo aunque su cuenta esté desactivada. Si un renglón no se puede entregar por una regla del 2 (la clase muestra ya tomada, por cuenta o por celular), queda sin `package_id`, con `delivery_issue`, y sale en «Por revisar» para que Gerencia la reembolse o le dé otra cosa. Solo una falla pasajera (candados, conexión) deshace todo y responde 500. **En caja es distinto:** la entrega va en la misma transacción que el cobro y, si no se puede, la venta no se hace y se dice el error, como en el 2, porque la persona está enfrente.
 
 En orden:
-1. Cada renglón `paquete`: se da el paquete con las reglas del 2 (`grantPackageTx` o su sucesora, que recibe a la alumna ya bloqueada, sección 9; con la fila y «¿Desde cuándo vale?»), a partir de **la copia del renglón**, con origen `venta`, y se liga con `package_id`. Si el tipo ya no se vende o cambió, se entrega lo que se compró.
+1. Cada renglón `paquete`: se da el paquete con las reglas del 2 (`grantPackageTx` o su sucesora, que recibe a la alumna ya bloqueada, sección 9; con la fila), a partir de **la copia del renglón**, con origen `venta`, y se liga con `package_id`. Si el tipo ya no se vende o cambió, se entrega lo que se compró.
 2. Cada renglón `regalo`: nace su `gift_card` (3e).
 3. Usos de código `apartado` → `usado` (3e). En un pago tardío, el uso que se había liberado pasa de `liberado` a `usado` aunque el código ya llegó a su tope (regla 3; M4).
 4. Folio y recibo (sección 10), si el total es mayor que cero.
@@ -436,7 +436,7 @@ Los nombres de funciones son de guía; los fija cada plan. Todas: permiso primer
 ### 11.2 3c · Caja
 
 **Cobrar y dar** (`paquetes.vender`; la cortesía, `paquetes.cortesia`):
-- Es la venta del 2 con la misma entrada: `ventaId`, paquete, pago con `precioVisto` y formas, `vio` y «¿Desde cuándo vale?».
+- Es la venta del 2 con la misma entrada: `ventaId`, paquete, pago con `precioVisto` y formas, y `vio`.
 - Escribe la venta `pagada`, su renglón, sus pagos (la forma «tarjeta» del 2 es `terminal`), un `cobro` de caja por forma, la entrega, el folio y el recibo.
 - Paquetes y clase suelta (la suelta es un paquete más). El regalo en caja llega con el 3e; los códigos, con el 3e.
 - La cortesía: renglón y venta en $0, con su precio de lista, sin pagos y sin recibo.
@@ -673,7 +673,7 @@ Cada una con su prueba en Postgres real.
   - la fila (`ultimoDeLaFila`, `filaFechas`, `enFila`, `paquetesAlSoltar`, `acomodarFila`), sección 11.2 (I17).
 - **`package_adjustment`** (devolver y ajustar) sigue igual: no mueve dinero y no entra al corte. Devolver una clase y Ajustar no aceptan un paquete anulado («Ese paquete se anuló.», texto de Fable; M8); va en la lista de lectores del plan del 3a.
 - **Un paquete de $0 no se vende,** solo se da como cortesía (regla del 2).
-- **La 2b** agrega `vio` y «¿Desde cuándo vale?» a la venta: pasan tal cual, y el segundo se guarda en `starts_choice` para el cobro en línea.
+- **La 2b** agrega `vio` a la venta: pasa tal cual (2026-12-09: sin «¿Desde cuándo vale?», que es de Políticas).
 - **Las dudas del 2 que esta spec resuelve:** «Deshacer una venta» (sección 11.2) y «Formas de pago en mostrador» (ya decidido: varias a la vez; aquí solo se suma qué terminal).
 
 ## 18. Pruebas
