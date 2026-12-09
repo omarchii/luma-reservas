@@ -29,7 +29,8 @@ export async function quieta(page: Page) {
  * que las horas de las clases, las fechas y el día de la semana ya salen iguales y se quedan como son (antes se
  * reescribían todas y la red no veía si una hora o una fecha cambiaba). Se fija solo:
  * - las cuentas regresivas y su aro (`role="timer"`, la lista de espera): avanzan con cada segundo de la corrida;
- *   también la del aviso «Se liberó tu lugar», que va como texto suelto («Te quedan 3 min para tomarlo»);
+ *   también la del aviso «Se liberó tu lugar», que va como texto suelto («Te quedan 3 min para tomarlo»), y los
+ *   segundos de «Reenviar en 0:25» (quedan en «00»);
  * - «Hace 5 min» / «hace 2 h» (avisos, «Lo último que pasó»), con su mayúscula;
  * - la hora de algo que pasó durante la corrida: «Hoy, 3:12 p. m.», «ayer, 03:12», «hoy a la 1:12 p. m.»,
  *   «Lun 7 dic, 11:02» (Mis movimientos);
@@ -80,6 +81,10 @@ export async function sinReloj(page: Page, { vigilar = false } = {}) {
           antes,
         );
         if (despues !== antes) n.nodeValue = despues;
+        // «Reenviar en 0:{segundos}» (entrar/code-step.tsx, cuenta/datos/hoja-correo.tsx): React lo deja en dos pedazos,
+        // «Reenviar en 0:» y «25», y lo de arriba no los ve juntos. Los segundos van siempre en «00».
+        const previo = n.previousSibling;
+        if (previo?.nodeType === Node.TEXT_NODE && /Reenviar en 0:$/.test(previo.nodeValue ?? '') && /^\d{2}$/.test(antes) && antes !== '00') n.nodeValue = '00';
       }
       // El aro de la cuenta regresiva (`role="timer"`, components/alumna/espera/reloj.tsx) avanza con el reloj: se dibuja
       // siempre a tres cuartos, sin su transición de 1 s (para que la foto no la tome a medias).
