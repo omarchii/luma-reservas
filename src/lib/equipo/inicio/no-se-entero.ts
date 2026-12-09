@@ -13,7 +13,14 @@ import { sinEnterarse } from './te-esperan';
 /** El candado de «Ya se enteró» para un aviso. En minúsculas: un uuid en mayúsculas es el mismo aviso. */
 export const candadoAviso = (avisoId: string) => `luma:aviso.enterada:${avisoId.toLowerCase()}`;
 
-const QUE: Record<TipoAvisoClase, string> = { clase_cancelada: 'cancelada', clase_movida: 'que se movió', coach_cambiada: 'que cambió de coach', espera_movida: 'que se movió' };
+const QUE: Record<TipoAvisoClase, string> = {
+  clase_cancelada: 'cancelada',
+  clase_movida: 'que se movió',
+  coach_cambiada: 'que cambió de coach',
+  espera_movida: 'que se movió',
+  lugar_cambiado: 'en la que cambió su reformer',
+  reserva_cancelada: 'en la que se canceló su reserva',
+};
 
 /**
  * Lo que enseña la hoja «no se ha enterado» (spec, sección 6). El teléfono sale de `entregaDeAvisos` (`entrega.ts`), que
