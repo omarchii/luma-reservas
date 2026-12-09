@@ -1,6 +1,9 @@
+import type { PGlite } from '@electric-sql/pglite';
 import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/pglite';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
+import * as schema from '@/db/schema';
 import { student } from '@/db/schema';
 import { TERMS_VERSION } from '@/lib/alumna/legal';
 import { loadAlumna } from '@/lib/alumna/student';
@@ -64,6 +67,19 @@ describe('lo que la alumna tiene que aceptar (bloque 6, textos6)', () => {
     expect((await textosPendientes(db, ana)).pendientes).toEqual([]);
     // Otra vez (doble toque): nada que aceptar, no falla.
     expect(await aceptarTextos(db, ana, { version: p.version, documentos: ['terminos', 'privacidad'] }, cuando)).toEqual({ aceptados: [] });
+  });
+
+  it('al aceptar, la alumna se bloquea con «no key update», como en el resto de la app: no frena lo que apunta a ella (menor 10)', async () => {
+    const ana = await alumna('Ana');
+    await fondo('terminos', 'Uno.');
+    const p = await textosPendientes(db, ana);
+    const consultas: string[] = [];
+    const client = (db as unknown as { $client: PGlite }).$client;
+    const conRegistro = drizzle({ client, schema, logger: { logQuery: (q) => void consultas.push(q) } }) as unknown as Db;
+    expect(await aceptarTextos(conRegistro, ana, { version: p.version, documentos: ['terminos'] }, NOW)).toEqual({ aceptados: ['terminos'] });
+    const bloqueos = consultas.filter((q) => /from "student".* for /.test(q));
+    expect(bloqueos).toHaveLength(1);
+    expect(bloqueos[0]).toMatch(/ for no key update$/);
   });
 
   it('si mientras lo leía cambió algo más, no se acepta: lo vuelve a leer', async () => {

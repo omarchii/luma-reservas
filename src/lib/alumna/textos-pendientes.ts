@@ -74,9 +74,10 @@ export async function aceptarTextos(db: Db, studentId: string, raw: unknown, now
   return inBookingTx(db, async (tx) => {
     // Quien guarda un cambio de fondo bloquea la fila (`for update`): aquí se espera a que termine y se lee lo nuevo.
     // Primero la fila del ajuste y luego la alumna; `guardarTexto` no bloquea alumnas.
+    // La alumna, en `no key update` como en `core.ts`: no frena lo que solo apunta a ella, como los avisos del reloj.
     const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, LEGAL_TEXTS_KEY)).for('share');
     const t = row ? textosDe(row.value) : DEFAULT_LEGAL_TEXTS;
-    const [s] = await tx.select({ aceptoEn: student.termsAcceptedAt, version: student.termsVersion }).from(student).where(eq(student.id, studentId)).for('update');
+    const [s] = await tx.select({ aceptoEn: student.termsAcceptedAt, version: student.termsVersion }).from(student).where(eq(student.id, studentId)).for('no key update');
     const pendientes = s?.aceptoEn ? pendientesDe(t, s.version) : [];
     if (pendientes.length === 0) return { aceptados: [] };
     const vio = new Set(r.data.documentos);
