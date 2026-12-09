@@ -200,7 +200,7 @@ export function NewMemberForm({
             key={r}
             className={cn(
               'relative flex cursor-pointer items-start gap-3.5 rounded-(--r-m) bg-surface px-4 py-3.5 shadow-[inset_0_0_0_1px_var(--field)] transition-[box-shadow,background-color] duration-(--t-fast) motion-reduce:transition-none',
-              'has-checked:bg-tint has-checked:shadow-[inset_0_0_0_2px_var(--primary)] has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-(--em)',
+              'has-checked:bg-arena has-checked:shadow-[inset_0_0_0_2px_var(--primary)] has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-(--em)',
             )}
           >
             <input

@@ -145,7 +145,7 @@ export function UsersView({ rows, newMember }: { rows: UserRow[]; newMember: New
                   key={r.id}
                   className={cn(
                     'relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 border-t border-border py-3.5 first:border-t-0',
-                    'lg:table-row lg:border-0 lg:py-0 lg:transition-colors lg:duration-(--t-fast) lg:hover:bg-tint',
+                    'lg:table-row lg:border-0 lg:py-0 lg:transition-colors lg:duration-(--t-fast) lg:hover:bg-background',
                     '[&>td]:lg:border-t [&>td]:lg:border-border [&>td]:lg:px-3.5 [&>td]:lg:py-2 [&>td]:lg:align-middle lg:first:[&>td]:border-t-0',
                     'lg:[&>td:first-child]:rounded-l-xl lg:[&>td:last-child]:rounded-r-xl',
                     r.id === justAdded && 'animate-[luma-flash_1.6s_var(--e-out)] motion-reduce:animate-none',
