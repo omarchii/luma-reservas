@@ -52,7 +52,7 @@ export function AccountPhoto({ name, own, team, readOnly = false }: { name: stri
 
   return (
     <RenglonDato
-      inicio={<Avatar name={name} src={shown} className="size-10 flex-none text-base" />}
+      inicio={<Avatar name={name} src={shown} className="size-14 flex-none text-xl" />}
       titulo="Tu foto"
       apoyo={
         fotoError ? (
