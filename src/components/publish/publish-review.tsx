@@ -39,7 +39,11 @@ export function PublishReview() {
   const intro = useRef<HTMLHeadingElement>(null);
   const upToDate = useRef<HTMLHeadingElement>(null);
   const failHeading = useRef<HTMLDivElement>(null);
-  const pendingFocus = useRef<{ gone: string; next: string | null } | null>(null);
+  // `done`: el regreso ya respondió (bien o mal), aunque la lista no haya cambiado.
+  const pendingFocus = useRef<{ gone: string; next: string | null; done: boolean } | null>(null);
+  const [settled, setSettled] = useState(0);
+  // Al confirmar «Sí, regresarlo», la hoja no devuelve el foco: lo pone el efecto de abajo.
+  const regresando = useRef(false);
   // El cambio de la pregunta se queda mientras la hoja se cierra (para que no se vacíe al irse).
   const [preguntar, setPreguntar] = useState<ChangeView | null>(null);
   const [preguntando, setPreguntando] = useState(false);
@@ -50,21 +54,36 @@ export function PublishReview() {
   useEffect(() => {
     const p = pendingFocus.current;
     if (!p) return;
+    const sigue = view.changes.some((c) => c.id === p.gone);
+    // Todavía no responde: se espera.
+    if (sigue && !p.done) return;
     pendingFocus.current = null;
-    // Sigue el renglón (no se pudo regresar): el foco se queda donde está.
-    if (view.changes.some((c) => c.id === p.gone)) return;
-    const row = p.next ? box.current?.querySelector<HTMLElement>(`[data-change-id="${CSS.escape(p.next)}"]`) : null;
+    const fila = (id: string) => box.current?.querySelector<HTMLElement>(`[data-change-id="${CSS.escape(id)}"]`) ?? null;
+    if (sigue) {
+      // No se pudo regresar: el foco vuelve a su «Regresar» (o al renglón, si ya no se regresa).
+      const row = fila(p.gone);
+      (row?.querySelector<HTMLElement>('button') ?? row)?.focus();
+      return;
+    }
+    const row = p.next ? fila(p.next) : null;
     (row ?? intro.current ?? upToDate.current)?.focus();
-  }, [view.changes]);
+  }, [view.changes, settled]);
 
+  /** Regresa el cambio y lleva el foco a donde toca. false si no hizo nada (ocupado o el cambio ya no está). */
   const onRevert = useCallback(
     (c: ChangeView) => {
       const i = view.changes.findIndex((x) => x.id === c.id);
+      if (i < 0 || busy) return false;
       const next = view.changes[i + 1] ?? view.changes[i - 1] ?? null;
-      pendingFocus.current = { gone: c.id, next: next?.id ?? null };
-      void revert(c);
+      const p = { gone: c.id, next: next?.id ?? null, done: false };
+      pendingFocus.current = p;
+      void revert(c).finally(() => {
+        p.done = true;
+        setSettled((n) => n + 1);
+      });
+      return true;
     },
-    [view.changes, revert],
+    [view.changes, revert, busy],
   );
 
   const failure = outcome?.type === 'fail' ? outcome : null;
@@ -159,14 +178,19 @@ export function PublishReview() {
       <Sheet
         open={preguntando}
         onOpenChange={setPreguntando}
+        finalFocus={() => {
+          if (!regresando.current) return true;
+          regresando.current = false;
+          return false;
+        }}
         title="¿Regresar este cambio?"
         icon={<Undo2 />}
         footer={
           <>
             <Button
               onClick={() => {
+                regresando.current = !!preguntar && onRevert(preguntar);
                 setPreguntando(false);
-                if (preguntar) onRevert(preguntar);
               }}
             >
               Sí, regresarlo

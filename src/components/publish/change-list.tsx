@@ -37,7 +37,7 @@ function ChangeRow({ c, busy, canRevert, onAsk, index }: { c: ChangeView; busy: 
         <em className="text-[0.875rem] break-words text-muted-ink not-italic">{detalleDe(c)}</em>
       </span>
       {canRevert && c.canRevert && (
-        <Button variant="link" className="shrink-0" disabled={busy} aria-label={`Regresar: ${c.summary}`} onClick={() => onAsk(c)}>
+        <Button variant="link" className="shrink-0" disabled={busy} focusableWhenDisabled aria-label={`Regresar: ${c.summary}`} onClick={() => onAsk(c)}>
           Regresar
         </Button>
       )}

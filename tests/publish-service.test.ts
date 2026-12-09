@@ -454,7 +454,7 @@ describe('publicar: quién, cuándo y qué entra', () => {
     const f = fake();
     await db.update(setting).set({ value: { telefono: '', whatsapp: 'x', correo: 'no' } }).where(eq(setting.key, 'contacto'));
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
-    await expect(startPublication(db, duena, f.publisher)).rejects.toThrow('Antes de publicar, revisa Datos del estudio: Contacto tiene un dato que no sirve.');
+    await expect(startPublication(db, duena, f.publisher)).rejects.toThrow('Antes de publicar: Contacto tiene un dato que no sirve.');
     err.mockRestore();
     expect(f.publisher.dispatch).not.toHaveBeenCalled();
     expect(await getPublishView(db, duena, storage)).toMatchObject({ running: null, invalidSettings: ['Contacto'] });
