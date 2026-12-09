@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GRUPOS_AJUSTES, RENGLONES_AJUSTES, ajusteDe, gruposPara, renglonesPara, veAjustes } from '@/lib/panel/ajustes-registro';
+import { GRUPOS_AJUSTES, RENGLONES_AJUSTES, ajusteDe, avisoDeRenglon, gruposPara, renglonesPara, veAjustes } from '@/lib/panel/ajustes-registro';
 import { DEFAULT_ROLE_TEMPLATES, type PermissionKey } from '@/lib/permissions/catalog';
 
 const de = (role: keyof typeof DEFAULT_ROLE_TEMPLATES): ReadonlySet<PermissionKey> => new Set(DEFAULT_ROLE_TEMPLATES[role]);
@@ -44,5 +44,21 @@ describe('el registro de Ajustes', () => {
     expect(ajusteDe('/panel/equipos')).toBeNull();
     expect(ajusteDe('/panel/avisos')).toBeNull();
     expect(ajusteDe('/panel/ajustes')).toBeNull();
+  });
+});
+
+describe('lo que dice un renglón de Ajustes, solo si hay algo pendiente', () => {
+  const cuentas = (porRevisar: number, porPublicar: number) => ({ porRevisar, porPublicar });
+  it('Equipo, con cambios de las coaches por revisar', () => {
+    expect(avisoDeRenglon('equipo', cuentas(1, 0))).toEqual({ texto: '1 cambio por revisar' });
+    expect(avisoDeRenglon('equipo', cuentas(3, 0))).toEqual({ texto: '3 cambios por revisar' });
+    expect(avisoDeRenglon('equipo', cuentas(0, 5))).toBeNull();
+  });
+  it('Publicar, con su número', () => {
+    expect(avisoDeRenglon('publicar', cuentas(0, 2))).toEqual({ numero: 2, etiqueta: '2 por publicar' });
+    expect(avisoDeRenglon('publicar', cuentas(4, 0))).toBeNull();
+  });
+  it('los demás no dicen nada', () => {
+    for (const c of ['estudio', 'galeria', 'permisos']) expect(avisoDeRenglon(c, cuentas(9, 9))).toBeNull();
   });
 });

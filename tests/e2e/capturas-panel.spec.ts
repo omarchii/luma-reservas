@@ -8,18 +8,18 @@ import { COACH, DUENA, visit } from './helpers';
 // en el contenedor a una hora fija y las compara con fidelidad/base/panel.
 // No corren con las demás pruebas: solo con CAPTURAS=1. Quedan en fidelidad/panel/<ancho>/ (no va a git);
 // CAP_SALIDA cambia la carpeta (por ejemplo, fidelidad/panel-antes para la línea de base).
-// Anchos de DESIGN_RULES §11: el teléfono a 390; la computadora a 1024, 1280 y 1440.
+// Anchos de DESIGN_RULES §11: el teléfono a 390; la computadora a 1024, 1280 y 1440; con CAP_768=1, también el teléfono a 768.
 test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
 // El servidor de desarrollo compila cada pantalla la primera vez que se abre.
 test.setTimeout(240_000);
 
 const SALIDA = process.env.CAP_SALIDA ?? 'fidelidad/panel';
-const ALTO = { 390: 844, 1024: 768, 1280: 800, 1440: 900 } as const;
+const ALTO = { 390: 844, 768: 1024, 1024: 768, 1280: 800, 1440: 900 } as const;
 type Ancho = keyof typeof ALTO;
 
 /** Los anchos que le tocan a este proyecto: el teléfono, 390; la computadora, los tres de escritorio. */
 function anchosDe(info: TestInfo): Ancho[] {
-  if (info.project.name === 'telefono') return [390];
+  if (info.project.name === 'telefono') return process.env.CAP_768 ? [390, 768] : [390];
   if (info.project.name === 'computadora') return [1024, 1280, 1440];
   return [];
 }
@@ -70,6 +70,7 @@ test.describe('dueña', () => {
     const ir = (ruta: string) => async () => visit(page, ruta);
     await recorrer(page, info, [
       ['inicio', ir('/panel')],
+      ['ajustes', ir('/panel/ajustes')],
       ['estudio', ir('/panel/estudio')],
       ['galeria', ir('/panel/galeria')],
       ['equipo', ir('/panel/equipo')],

@@ -51,3 +51,15 @@ export function veAjustes(perms: ReadonlySet<PermissionKey>): boolean {
 export function ajusteDe(pathname: string): RenglonAjustes | null {
   return RENGLONES_AJUSTES.find((r) => bajoRuta(pathname, r.href)) ?? null;
 }
+
+export type AvisoDeRenglon = { texto: string } | { numero: number; etiqueta: string };
+
+/**
+ * Lo único que dice un renglón además de su nombre: algo pendiente (D-54).
+ * Equipo: los cambios que mandaron las coaches. Publicar: los cambios que esperan salir, como número (p5-v2.js:81).
+ */
+export function avisoDeRenglon(clave: string, { porRevisar, porPublicar }: { porRevisar: number; porPublicar: number }): AvisoDeRenglon | null {
+  if (clave === 'equipo' && porRevisar > 0) return { texto: `${porRevisar} ${porRevisar === 1 ? 'cambio' : 'cambios'} por revisar` };
+  if (clave === 'publicar' && porPublicar > 0) return { numero: porPublicar, etiqueta: `${porPublicar} por publicar` };
+  return null;
+}
