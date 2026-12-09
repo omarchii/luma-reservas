@@ -11,7 +11,7 @@ import { TuSaludForm } from '@/components/alumna/cuenta/tu-salud';
 import { ET } from '@/components/alumna/et';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
 import { EN_WHATSAPP } from '@/components/alumna/se-abre';
-import { aTextLink, aTextLinkFija } from '@/components/alumna/text-link';
+import { aTextLink } from '@/components/alumna/text-link';
 import { useDesktop } from '@/components/alumna/use-desktop';
 import { DATOS, SALUD_TEXTOS, correoListo, type DatoId, type MisDatos, type SaludVista } from '@/lib/alumna/mis-datos';
 import { cn } from '@/lib/utils';
@@ -23,7 +23,7 @@ import { HojaDato } from './hoja-dato';
 /** `.tj`: blanca, radio 24, la sombra tierra y su línea de 1 px transparente. */
 const CARD = 'rounded-[24px] border border-transparent bg-(--a-card) shadow-(--a-card-shadow)';
 /** `.lnk` del dibujo: en celular con su línea siempre (`sub-entra`), en computadora al pasar el cursor (`sub-pasa`). */
-const LIGA = cn(aTextLink, aTextLinkFija);
+const LIGA = aTextLink;
 
 /** El correo se parte antes de la arroba (`<wbr>` de `datosArm`; «se parte antes de la arroba» en mas-2f.css). */
 function correoPartible(correo: string): ReactNode {

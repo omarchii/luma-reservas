@@ -9,7 +9,7 @@ import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { ET } from '@/components/alumna/et';
 import { A_AREA, ALabel } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
-import { ATextLink, aTextLinkFija } from '@/components/alumna/text-link';
+import { ATextLink } from '@/components/alumna/text-link';
 import { BORRADOR_PAUSA, alertaTexto, faltaTexto, recuperarBorrador, resumenPausa, tocarDia, type Alerta, type BorradorPausa, type Limites, type Resumen, type Seleccion } from '@/lib/alumna/calendario-pausa';
 import type { PaqueteCongelable } from '@/lib/alumna/congelar';
 import { MOTIVOS, OTRO_TEXTO } from '@/lib/alumna/mis-clases-textos';
@@ -243,7 +243,6 @@ export function PausaForm({
 
   const borrar = sel ? (
     <ATextLink
-      className={aTextLinkFija}
       onClick={() => {
         cambio.current = true;
         setSel(null);
