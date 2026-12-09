@@ -3,7 +3,7 @@
 import { Calendar, CircleAlert, Eye, EyeOff, Globe, Lock, TriangleAlert } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ConflictNotice } from '@/components/conflict-notice';
 import { ArchPortrait } from '@/components/kit/arch-portrait';
@@ -131,6 +131,16 @@ function CardFields({ values, errors, saving, locked, set }: FieldsProps) {
   );
 }
 
+/**
+ * El error del selector (foto muy chica, pesada, no es foto, sin internet), que va en la tarjeta en lugar del renglón de
+ * apoyo (D-54). `vez` cambia en cada error: se vuelve a anunciar aunque diga lo mismo.
+ */
+function useFotoError() {
+  const [fotoError, setFotoError] = useState<{ texto: string; vez: number } | null>(null);
+  const onError = useCallback((texto: string | null, vez: number) => setFotoError(texto ? { texto, vez } : null), []);
+  return { fotoError, onError };
+}
+
 /** El error de la foto, como el de un campo (FieldMessage), pero enfocable: ahí manda el foco el formulario (`team-photoId`). */
 function PhotoError({ message }: { message?: string }) {
   return message ? (
@@ -141,14 +151,14 @@ function PhotoError({ message }: { message?: string }) {
   ) : null;
 }
 
-/** La tarjeta de la foto (`b5-fo`, p5-linea.css:90-93): el arco a la izquierda; el botón y su renglón a la derecha. */
-function FotoCard({ photoUrl, error, children }: { photoUrl: string | null; error?: string; children: React.ReactNode }) {
+/** La tarjeta de la foto (`b5-fo`, p5-linea.css:90-93): el arco a la izquierda; el botón y su renglón (o el error, que va solo) a la derecha. */
+function FotoCard({ photoUrl, error, vez, children }: { photoUrl: string | null; error?: string; vez?: number; children: React.ReactNode }) {
   return (
     <Card className="flex-row items-center gap-[1.125rem] px-5 lg:px-6">
       <ArchPortrait src={photoUrl} alt="" className={FOTO_FICHA} />
       <div className="flex min-w-0 flex-col items-start gap-2">
         {children}
-        <PhotoError message={error} />
+        <PhotoError key={vez} message={error} />
       </div>
     </Card>
   );
@@ -200,6 +210,8 @@ function NewMember() {
     load: async () => ({ ok: true, data: null }),
   });
   const { value: values, errors, formError, saving, dirty } = form;
+  const { fotoError, onError } = useFotoError();
+  const errorFoto = fotoError?.texto ?? errors.photoId;
   // Lo escrito mientras se guarda no llegaría a su ficha: se bloquea hasta pasar a ella.
   const locked = saving;
   const conNombre = values.name.trim() !== '';
@@ -227,14 +239,15 @@ function NewMember() {
           className="flex min-w-0 flex-col gap-4"
         >
           <Entra>
-            <FotoCard photoUrl={photoUrl} error={errors.photoId}>
+            <FotoCard photoUrl={photoUrl} error={errorFoto} vez={fotoError?.vez}>
               <PhotoPicker
                 purpose="equipo"
                 aspect={3 / 4}
                 label="Foto"
                 labelHidden
                 hidePreview
-                hint={PHOTO_HINT}
+                hint={errorFoto ? '' : PHOTO_HINT}
+                onError={onError}
                 currentUrl={photoUrl}
                 disabled={locked}
                 onUploaded={(p) => {
@@ -311,6 +324,8 @@ function Ficha({ initial, existing, puedeCuentas }: { initial: TeamFormValues; e
     },
   });
   const { value: values, saved, errors, formError, conflict, saving, dirty } = form;
+  const { fotoError, onError } = useFotoError();
+  const errorFoto = fotoError?.texto ?? errors.photoId;
   const set: FieldsProps['set'] = (field, v) => form.update((cur) => ({ ...cur, [field]: v }), field);
 
   const hasFieldError = Object.keys(errors).length > 0;
@@ -398,7 +413,7 @@ function Ficha({ initial, existing, puedeCuentas }: { initial: TeamFormValues; e
     setQuitando(true);
   }
   async function removeFromTeam() {
-    if (removing || dirty) return;
+    if (removing || saving || dirty) return;
     setRemoving(true);
     setRemoveError(null);
     try {
@@ -459,15 +474,15 @@ function Ficha({ initial, existing, puedeCuentas }: { initial: TeamFormValues; e
       >
         <form ref={formRef} noValidate onSubmit={(e) => void onSubmit(e)} className="flex min-w-0 flex-col gap-4">
           <Entra>
-            <FotoCard photoUrl={photoUrl} error={errors.photoId}>
+            <FotoCard photoUrl={photoUrl} error={errorFoto} vez={fotoError?.vez}>
               <PhotoPicker
                 purpose="equipo"
                 aspect={3 / 4}
                 label="Foto"
                 labelHidden
                 hidePreview
-                hint={PHOTO_HINT}
-                chooseText={photoUrl ? 'Cambiar foto' : 'Elegir foto'}
+                hint={errorFoto ? '' : PHOTO_HINT}
+                onError={onError}
                 currentUrl={photoUrl}
                 recrop={recropOf(values.photoId, values.photoId ? sources[values.photoId] : null)}
                 sheetEyebrow={saved.name}
@@ -528,7 +543,7 @@ function Ficha({ initial, existing, puedeCuentas }: { initial: TeamFormValues; e
           )}
         </form>
       </ConLado>
-      <QuitarHoja open={quitando} name={saved.name} salia={salia} busy={removing} error={removeError} onYes={() => void removeFromTeam()} onNo={() => setQuitando(false)} />
+      <QuitarHoja open={quitando} name={saved.name} salia={salia} busy={removing} trayendo={saving} error={removeError} onYes={() => void removeFromTeam()} onNo={() => setQuitando(false)} />
       {/* Con cambios sin guardar, salir pregunta (4.8; duda 6). Ctrl S / ⌘ S guarda. */}
       <PreguntaAlSalir cambios={dirty} form={formRef} />
     </div>
@@ -565,8 +580,11 @@ function CuentaFila({ titulo, href, invitar }: CuentaFicha) {
   );
 }
 
-/** «¿Quitar a … del equipo?» (dibujo, p5-linea.js:179). Con error, el error toma el lugar de los renglones (D-54). */
-function QuitarHoja({ open, name, salia, busy, error, onYes, onNo }: { open: boolean; name: string; salia: boolean; busy: boolean; error: string | null; onYes: () => void; onNo: () => void }) {
+/**
+ * «¿Quitar a … del equipo?» (dibujo, p5-linea.js:179). Con error, el error toma el lugar de los renglones (D-54).
+ * `trayendo`: llega cómo quedó la ficha tras un choque; el «Sí» espera, para no mandar la versión vieja.
+ */
+function QuitarHoja({ open, name, salia, busy, trayendo, error, onYes, onNo }: { open: boolean; name: string; salia: boolean; busy: boolean; trayendo: boolean; error: string | null; onYes: () => void; onNo: () => void }) {
   return (
     <Sheet
       open={open}
@@ -576,7 +594,7 @@ function QuitarHoja({ open, name, salia, busy, error, onYes, onNo }: { open: boo
       icon={<TriangleAlert />}
       footer={
         <>
-          <Button onClick={onYes} loading={busy}>
+          <Button onClick={onYes} loading={busy} disabled={trayendo} focusableWhenDisabled>
             {busy ? 'Quitando…' : 'Sí, quitar del equipo'}
           </Button>
           {!busy && (

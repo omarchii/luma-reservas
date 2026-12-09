@@ -6,8 +6,8 @@ import { LIGA } from '@/components/kit/renglon-dato';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { markAllReadAction } from './actions';
 
-/** Liga de texto (`.c-tx`). Al terminar desaparece: el foco pasa al título para no perderse. `alTerminar`: el desplegable recarga. */
-export function MarkAllReadButton({ titleId, alTerminar }: { titleId: string; alTerminar?: () => void }) {
+/** Liga de texto (`.c-tx`). Al terminar desaparece: el foco pasa al título para no perderse. `alTerminar`: el desplegable los vuelve a pedir y la liga dice «Marcando…» hasta que llegan. */
+export function MarkAllReadButton({ titleId, alTerminar }: { titleId: string; alTerminar?: () => Promise<void> }) {
   const [pending, startTransition] = useTransition();
   return (
     <button
@@ -19,8 +19,8 @@ export function MarkAllReadButton({ titleId, alTerminar }: { titleId: string; al
         startTransition(async () => {
           try {
             await markAllReadAction();
-            alTerminar?.();
             document.getElementById(titleId)?.focus();
+            await alTerminar?.();
           } catch {
             toast.error(GENERIC_ERROR);
           }
