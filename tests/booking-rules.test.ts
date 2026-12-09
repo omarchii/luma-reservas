@@ -27,6 +27,7 @@ describe('reglas de reservas', () => {
       saludDiasAtras: 2,
       sinVenirDias: 30,
       nuevaDias: 30,
+      valeDesde: {},
     });
   });
 
@@ -86,6 +87,11 @@ describe('reglas de reservas', () => {
 
   it('las metas quedan de menor a mayor y sin repetir', async () => {
     expect(bookingRulesSchema.parse({ metas: [50, 1, 10, 10, 25] }).metas).toEqual([1, 10, 25, 50]);
+    // El tope de 12 se cuenta sin las repetidas, y cada meta llega hasta 10000.
+    expect(bookingRulesSchema.parse({ metas: [...Array.from({ length: 12 }, (_, i) => i + 1), 12] }).metas).toHaveLength(12);
+    expect(bookingRulesSchema.safeParse({ metas: Array.from({ length: 13 }, (_, i) => i + 1) }).success).toBe(false);
+    expect(bookingRulesSchema.parse({ metas: [10000] }).metas).toEqual([10000]);
+    expect(bookingRulesSchema.safeParse({ metas: [10001] }).success).toBe(false);
     const db = await createTestDb();
     await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { metas: [100, 20, 20, 5] } });
     expect((await getBookingRules(db)).metas).toEqual([5, 20, 100]);

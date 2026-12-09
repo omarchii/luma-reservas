@@ -64,8 +64,8 @@ export type SinEnterarse = Entrega & { tipo: TipoAvisoClase; clase: { id: string
 
 /**
  * «No se ha enterado»: una por alumna y clase, con su **último** aviso de clase (cancelada, movida, cambio de coach,
- * cambio de hora en la fila), cuando ese último quedó en «no le llegó», ella no lo ha abierto, la clase todavía no
- * empieza y no hay «Ya se enteró» en la bitácora (spec 5.2). Primero se elige el último y luego se mira su estado: si el
+ * cambio de hora en la fila, lugar cambiado o reserva cancelada por un reformer fuera de uso), cuando ese último
+ * quedó en «no le llegó», ella no lo ha abierto, la clase todavía no empieza y no hay «Ya se enteró» en la bitácora (spec 5.2). Primero se elige el último y luego se mira su estado: si el
  * último sí le llegó, no hay tarjeta aunque uno de antes no le haya llegado. Usa `entregaDeAvisos` por clase (que decide
  * el estado y quién puede verlo).
  *
@@ -102,7 +102,7 @@ export async function sinEnterarse(db: DbOrTx, e: Equipo, now: Date, soloClase?:
       ),
     );
   // Solo se piden las clases con algún aviso sin leer que no le llegó (con `estadoDe`, la misma regla de `entrega.ts`):
-  // sin uno así no puede haber tarjeta. En esas se miran los cuatro tipos, para elegir bien el último de cada alumna.
+  // sin uno así no puede haber tarjeta. En esas se miran todos los tipos, para elegir bien el último de cada alumna.
   const conPendiente = new Set(avisos.filter((n) => n.readAt === null && estadoDe(n) === 'no_le_llego').map((n) => n.classId));
   if (conPendiente.size === 0) return [];
   const pares = new Map<string, (typeof avisos)[number]>();

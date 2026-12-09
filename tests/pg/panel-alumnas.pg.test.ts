@@ -41,7 +41,7 @@ beforeAll(async () => {
 });
 afterAll(async () => ctx?.stop());
 
-const { overlap, lockWaiters } = overlapTools(() => ctx);
+const { conCambioEnMedio, overlap } = overlapTools(() => ctx);
 const motivo = (r: PromiseSettledResult<unknown>) => (reason(r) as Error | null)?.message;
 const efectivo = (cents: number) => ({ cortesia: false as const, precioVisto: cents, pagos: [{ method: 'efectivo' as const, amountCents: cents }] });
 /** Las altas no tienen fila de alumna que bloquear todavía: se bloquea la tabla para que los dos `insert` se formen. */
@@ -62,52 +62,6 @@ async function faltaEn(studentId: string, date: string, time: string) {
 
 const precioDe = async (typeKey: string) => (await ctx.db.select({ p: packageType.priceCents }).from(packageType).where(eq(packageType.key, typeKey)))[0].p;
 const ponerPrecio = (typeKey: string, cents: number) => ctx.db.update(packageType).set({ priceCents: cents }).where(eq(packageType.key, typeKey));
-
-/**
- * Como `overlap` con `inOrder`, pero con un cambio en medio: otra conexión toma el candado, `antes` se forman detrás
- * (cada una ya leyó lo que lee antes del candado), luego corre `cambio` (en su propia conexión, sin esperar), luego se
- * forman `despues`, y solo entonces se suelta el candado.
- */
-async function conCambioEnMedio<T>(
-  hold: (tx: Tx) => Promise<unknown>,
-  antes: (() => Promise<T>)[],
-  cambio: () => Promise<unknown>,
-  despues: (() => Promise<T>)[],
-): Promise<PromiseSettledResult<T>[]> {
-  let release!: () => void;
-  const gate = new Promise<void>((r) => (release = r));
-  let held!: () => void;
-  const holding = new Promise<void>((r) => (held = r));
-  const holder = ctx.newDb().transaction(async (tx) => {
-    await hold(tx);
-    held();
-    await gate;
-  });
-  await holding;
-  const runs: Promise<PromiseSettledResult<T>>[] = [];
-  const launch = (op: () => Promise<T>) =>
-    runs.push(
-      op().then(
-        (value) => ({ status: 'fulfilled', value }) as const,
-        (err: unknown) => ({ status: 'rejected', reason: err }) as const,
-      ),
-    );
-  try {
-    for (const op of antes) {
-      launch(op);
-      await lockWaiters(runs.length);
-    }
-    await cambio();
-    for (const op of despues) {
-      launch(op);
-      await lockWaiters(runs.length);
-    }
-  } finally {
-    release();
-    await holder;
-  }
-  return Promise.all(runs);
-}
 
 describe('Alumnas del panel con Postgres real', () => {
   it('1. dos devoluciones de la misma clase a la vez: una entra, la otra «Esa clase ya se le devolvió.»; el saldo sube 1', async () => {

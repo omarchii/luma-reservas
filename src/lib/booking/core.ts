@@ -228,23 +228,32 @@ export async function availablePackage(
  * en pie (las operaciones vencen antes las suyas con `expireDueOffers`). Una oferta sin hora de vencimiento sigue
  * apartando también con `now`, porque `expireDueOffers` nunca la vence. El 3 suma aquí el lugar apartado mientras
  * paga (regla 14 de la spec).
+ * Con `soloReservas`, solo los de sus reservas en pie, sin las ofertas: sacar un reformer de uso lo usa para que una
+ * reserva le gane el lugar a una oferta de la lista de espera (plan de la 2b, tarea 14; decidido por el usuario el
+ * 2026-12-07). Nadie más lo pide: para reservar, una oferta sí aparta.
  *
  * Caso pasajero, a propósito: con `now`, el horario deja de contar una oferta recién vencida y enseña ese lugar libre.
  * Pero si en esa clase hay alguien «esperando», `book` vence la oferta y le pasa el lugar a la siguiente de la fila
  * (`offerFreePlaces`), así que contesta `ClassFullError`. Dura hasta que pasa el reloj (cada minuto); en pantalla lo
  * cubre la lectura 10 del plan del 2c.
  */
-export async function takenReformers(db: DbOrTx, classIds: string[], opts: { now?: Date } = {}): Promise<Map<string, Set<string>>> {
+export async function takenReformers(
+  db: DbOrTx,
+  classIds: string[],
+  opts: { now?: Date; soloReservas?: boolean } = {},
+): Promise<Map<string, Set<string>>> {
   const out = new Map(classIds.map((id) => [id, new Set<string>()]));
   if (classIds.length === 0) return out;
   const booked = await db
     .select({ classId: booking.classId, reformerId: booking.reformerId })
     .from(booking)
     .where(and(inArray(booking.classId, classIds), inArray(booking.status, HOLDING)));
-  const held = await db
-    .select({ classId: waitlistEntry.classId, reformerId: waitlistEntry.reformerId })
-    .from(waitlistEntry)
-    .where(and(inArray(waitlistEntry.classId, classIds), eq(waitlistEntry.status, 'ofrecida'), opts.now ? or(isNull(waitlistEntry.offerExpiresAt), gt(waitlistEntry.offerExpiresAt, opts.now)) : undefined));
+  const held = opts.soloReservas
+    ? []
+    : await db
+        .select({ classId: waitlistEntry.classId, reformerId: waitlistEntry.reformerId })
+        .from(waitlistEntry)
+        .where(and(inArray(waitlistEntry.classId, classIds), eq(waitlistEntry.status, 'ofrecida'), opts.now ? or(isNull(waitlistEntry.offerExpiresAt), gt(waitlistEntry.offerExpiresAt, opts.now)) : undefined));
   for (const r of [...booked, ...held]) if (r.reformerId) out.get(r.classId)?.add(r.reformerId);
   return out;
 }

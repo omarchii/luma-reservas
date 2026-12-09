@@ -44,11 +44,23 @@ describe('githubPublisher', () => {
 
   it('encuentra la corrida por su nombre y dice cómo terminó', async () => {
     const f = vi.fn(async () => json({ workflow_runs: [run({ id: 1, display_title: 'Despliegue de main' }), run()] }));
-    expect(await githubPublisher(cfg, f).check(ref)).toEqual({ state: 'done', ok: true, runId: '99', detail: expect.stringContaining('success') });
+    expect(await githubPublisher(cfg, f).check(ref)).toEqual({ state: 'done', ok: true, runId: '99', conclusion: 'success', detail: expect.stringContaining('success') });
     const url = String((f.mock.calls[0] as unknown[])[0]);
     expect(url).toContain('/actions/workflows/pages-deploy.yml/runs?');
     expect(url).toContain('event=workflow_dispatch');
     expect(url).toContain('created=%3E%3D2026-11-18T09%3A58%3A00Z');
+  });
+
+  it('una corrida cancelada dice su conclusión (la reconstrucción la vuelve a pedir sin contarla como fallo)', async () => {
+    expect(await githubPublisher(cfg, async () => json({ workflow_runs: [run({ conclusion: 'cancelled' })] })).check(ref)).toMatchObject({ state: 'done', ok: false, conclusion: 'cancelled' });
+  });
+
+  it('con un margen propio, busca desde ahí y no toma una corrida creada antes (M-1 de la revisión del caso 7)', async () => {
+    const f = vi.fn(async () => json({ workflow_runs: [run({ created_at: '2026-11-18T09:59:00Z' })] }));
+    expect(await githubPublisher(cfg, f).check({ ...ref, margenMs: 30_000 })).toEqual({ state: 'not_found' });
+    expect(String((f.mock.calls[0] as unknown[])[0])).toContain('created=%3E%3D2026-11-18T09%3A59%3A30Z');
+    const g = async () => json({ workflow_runs: [run({ created_at: '2026-11-18T10:00:05Z' })] });
+    expect(await githubPublisher(cfg, g).check({ ...ref, margenMs: 30_000 })).toMatchObject({ state: 'done', ok: true });
   });
 
   it('en curso, fallida y no encontrada', async () => {
