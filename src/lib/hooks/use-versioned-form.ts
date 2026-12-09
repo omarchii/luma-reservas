@@ -14,7 +14,11 @@ export type Saved<T> = { value: T; version: number | null };
  * Con `leaving`, el `value` devuelto debe ser igual a lo enviado: así no quedan cambios sin guardar y el
  * aviso al salir no detiene el paso a la otra pantalla.
  */
-export type SaveDone<T> = Saved<T> & { message?: string; leaving?: boolean };
+export type SaveDone<T> = Saved<T> & {
+  /** El aviso al guardar. Sin poner: el de siempre («Listo, ya quedó.»). `null`: sin aviso; quien guarda pone el suyo (el «Listo» con «Publicar»). */
+  message?: string | null;
+  leaving?: boolean;
+};
 
 export type VersionedFormOptions<T> = {
   initial: Saved<T>;
@@ -38,7 +42,12 @@ export type VersionedFormOptions<T> = {
   canSaveUnchanged?: boolean;
 };
 
-const DEFAULT_SAVED_MESSAGE = 'Listo, ya quedó.';
+export const DEFAULT_SAVED_MESSAGE = 'Listo, ya quedó.';
+
+/** El aviso que sale al guardar bien (ver `SaveDone.message`): `null` es sin aviso. */
+export function avisoAlGuardar(message: string | null | undefined): string | null {
+  return message === null ? null : (message ?? DEFAULT_SAVED_MESSAGE);
+}
 
 export const jsonSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -140,7 +149,8 @@ export function useVersionedForm<T>(opts: VersionedFormOptions<T>) {
           setErrors({});
         }
         if (force && opts.resolvedFocusId) setFocusRequest({ id: opts.resolvedFocusId });
-        toast.success(r.data.message ?? DEFAULT_SAVED_MESSAGE);
+        const aviso = avisoAlGuardar(r.data.message);
+        if (aviso !== null) toast.success(aviso);
       } else if (r.code === 'conflict') {
         setConflict((n) => n + 1);
       } else if (r.field) {
