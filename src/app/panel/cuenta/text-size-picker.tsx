@@ -4,6 +4,7 @@ import { ALargeSmall } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { FieldMessage } from '@/components/kit/field-message';
 import { Pista } from '@/components/kit/pista';
+import { PISTA_A_LO_ANCHO } from '@/components/kit/pista-estilos';
 import { RenglonDato } from '@/components/kit/renglon-dato';
 import { TEXT_SIZES, TEXT_SIZE_LABELS, type TextSize } from '@/lib/accounts/text-size';
 import { applyTextSize } from '@/lib/accounts/text-size-cookie';
@@ -62,7 +63,7 @@ export function TextSizePicker({ initial }: { initial: TextSize }) {
         labelledBy={labelId}
         describedBy={error ? msgId : undefined}
         selectOnFocus={false}
-        className="w-full lg:flex lg:w-full"
+        className={PISTA_A_LO_ANCHO}
       />
       <FieldMessage id={msgId}>{error}</FieldMessage>
     </div>
