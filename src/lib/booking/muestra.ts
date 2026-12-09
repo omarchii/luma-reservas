@@ -22,7 +22,8 @@ const digitos = (c: AnyPgColumn) => sql`regexp_replace(coalesce(${c}, ''), '[^0-
  * la revisión de la rama de la 2b). Sin celular no hay nada que comparar ni candado. Va después de bloquear a la alumna
  * (`lockStudent`, que además impide que su celular cambie en medio) y es el último del orden: quien lo espera solo tiene
  * a su alumna (y, al llegar sin reserva, su clase, bloqueada antes), que quien lo tiene no pide; así no hay interbloqueo.
- * Su llave, `luma:muestra.celular:<dígitos>`, no choca con las de los demás candados.
+ * Su llave, `luma:muestra.celular:<dígitos>`, no choca con las de los demás candados. Sirve porque la transacción es read
+ * committed: al soltarse, la consulta de después ya ve el paquete de la otra (con repeatable read dejaría de servir).
  */
 export async function candadoCelularMuestra(tx: Tx, studentId: string): Promise<void> {
   const [r] = await tx.select({ d: digitos(student.phone) }).from(student).where(eq(student.id, studentId));

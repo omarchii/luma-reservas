@@ -9,5 +9,6 @@ export const SIN_USAR_VENCIDO = 'Clases sin usar del paquete vencido';
 /**
  * La `clase_cancelada` que le regresa la clase a quien se quedó sin lugar porque un reformer salió de uso: la clase sigue,
  * lo que canceló el estudio fue su reserva. Los dos historiales la leen para no decir que se canceló la clase entera.
+ * No cambiar el texto: está guardado en la base y los historiales lo comparan.
  */
 export const NOTA_SIN_LUGAR = 'Un reformer salió de uso y su clase se quedó sin lugar';
