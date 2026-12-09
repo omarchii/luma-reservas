@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PARTES, barraDe, esDelMenu, iconoDeRuta, menuDe, parteDe, partesDe, searchSections, searchesPeople, type ParteDef } from '@/components/shell/nav-items';
+import { PARTES, barraDe, esDelMenu, iconoDeRuta, menuDe, parteDe, partesDe, type ParteDef } from '@/components/shell/nav-items';
+import { destinosDeBusqueda } from '@/lib/panel/buscador-destinos';
 import { DEFAULT_ROLE_TEMPLATES, type PermissionKey } from '@/lib/permissions/catalog';
-import { matchItems } from '@/lib/search';
 
 const de = (role: keyof typeof DEFAULT_ROLE_TEMPLATES): ReadonlySet<PermissionKey> => new Set(DEFAULT_ROLE_TEMPLATES[role]);
 const con = (...keys: PermissionKey[]): ReadonlySet<PermissionKey> => new Set(keys);
@@ -92,21 +92,8 @@ describe('dónde está cada ruta', () => {
 });
 
 describe('el buscador', () => {
-  it('Gerencia: las partes, los renglones de Ajustes y Avisos; Permisos en vez de Usuarios', () => {
-    const s = searchSections(de('duena'));
-    expect(s.map((i) => i.label)).toEqual(['Inicio', 'Ajustes', 'Cuenta', 'Estudio', 'Equipo', 'Galería', 'Publicar', 'Permisos', 'Avisos']);
-    expect(s.find((i) => i.label === 'Permisos')?.href).toBe('/panel/usuarios');
-    expect(matchItems(s, 'permisos')[0]?.label).toBe('Permisos');
-    expect(matchItems(s, 'contraseña')[0]?.label).toBe('Cuenta');
-  });
-  it('la coach', () => {
-    expect(searchSections(de('coach')).map((i) => i.label)).toEqual(['Inicio', 'Mi perfil', 'Cuenta', 'Avisos']);
-  });
+  // Sus destinos y su orden se prueban en tests/buscador-destinos.test.ts.
   it('cada destino tiene su ícono', () => {
-    for (const i of [...searchSections(de('duena')), ...searchSections(de('coach'))]) expect(iconoDeRuta(i.href), i.href).not.toBeNull();
-  });
-  it('busca personas quien edita el equipo o maneja cuentas', () => {
-    expect(searchesPeople(de('duena'))).toBe(true);
-    expect(searchesPeople(de('coach'))).toBe(false);
+    for (const i of [...destinosDeBusqueda(de('duena')), ...destinosDeBusqueda(de('coach'))]) expect(iconoDeRuta(i.href), i.href).not.toBeNull();
   });
 });

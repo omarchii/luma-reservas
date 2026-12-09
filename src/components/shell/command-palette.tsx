@@ -6,13 +6,15 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { searchPeopleAction } from '@/app/panel/buscar/actions';
+import { pedirSalir } from '@/components/kit/guardar';
 import { Spinner } from '@/components/publish/spinner';
 import { DESKTOP_MQ, isDesktop } from '@/lib/breakpoints';
+import { buscaPersonas, destinosDeBusqueda } from '@/lib/panel/buscador-destinos';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { groupItems, matchItems, type SearchItem } from '@/lib/search';
 import { cn } from '@/lib/utils';
 import { NAV_ICONS } from './nav-icons';
-import { iconoDeRuta, searchSections, searchesPeople } from './nav-items';
+import { iconoDeRuta } from './nav-items';
 
 // El buscador es de computadora (desde 1024 px, como el menú lateral): en el teléfono no se abre (ni con el atajo) y se cierra si la ventana se achica.
 
@@ -65,8 +67,8 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const sections = useMemo(() => searchSections(permissions), [permissions]);
-  const wantsPeople = searchesPeople(permissions);
+  const sections = useMemo(() => destinosDeBusqueda(permissions), [permissions]);
+  const wantsPeople = buscaPersonas(permissions);
   const [people, setPeople] = useState<SearchItem[] | null>(null);
   const items = useMemo(() => [...sections, ...(people ?? [])], [sections, people]);
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +85,8 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
     (item: SearchItem | undefined) => {
       if (!item) return;
       setOpen(false);
-      router.push(item.href);
+      // Con cambios sin guardar, la misma hoja «¿Salir sin guardar?» que la ✕ y los enlaces; sin cambios, salta directo.
+      if (!pedirSalir(() => router.push(item.href))) router.push(item.href);
     },
     [router],
   );
