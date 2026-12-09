@@ -36,6 +36,12 @@ afterEach(() => {
 let db: Db;
 let g: Equipo;
 const NOW = at('2026-12-08', '10:00');
+/** Una base que no responde: cualquier lectura lanza. */
+const caida = {
+  select: () => {
+    throw new Error('la base no responde');
+  },
+};
 beforeEach(async () => {
   db = await createTestDb();
   g = await makeEquipo(db, 'duena');
@@ -124,16 +130,11 @@ describe('leer y guardar el ícono', () => {
     }
   });
 
-  // Revisión de la tarea 9, M-1 (punto b del M-5 de la 2.4): con la base caída, el manifiesto, el worker y el ícono del
-  // iPhone dan el de tierra en vez de un error 500.
+  // Revisión de la tarea 9, M-1 (punto b del M-5 de la 2.4): con la base caída, el worker y el ícono del iPhone dan el de
+  // tierra en vez de un error 500. El manifiesto no: da 503 (M-3 de la 2.4, abajo).
   it('si la base no responde, se sirve el de tierra (y se anota)', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
-      const caida = {
-        select: () => {
-          throw new Error('la base no responde');
-        },
-      };
       expect(await iconoParaServir(caida as never)).toBe('tierra');
       expect(log).toHaveBeenCalledWith('[ícono] no se pudo leer el elegido; va el de tierra', expect.any(Error));
     } finally {
@@ -146,12 +147,6 @@ describe('leer y guardar el ícono', () => {
 // (tierra), rehace la app instalada y le pregunta a la alumna si acepta el cambio. Con la base caída, el manifiesto no
 // llega (503, sin caché) y Chrome se queda con el que tiene. El worker y el ícono del iPhone siguen dando tierra.
 describe('la respuesta del manifiesto', () => {
-  const caida = {
-    select: () => {
-      throw new Error('la base no responde');
-    },
-  };
-
   it('con la base sana: 200, el ícono elegido y una hora de caché', async () => {
     const l = await leerIcono(db, g);
     await guardarIcono(db, g, { icono: 'carbon', marca: l.marca }, NOW);
@@ -165,7 +160,10 @@ describe('la respuesta del manifiesto', () => {
   it('sin ajuste o con lo guardado que no es una de las cuatro: 200 con tierra', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
-      expect(await (await respuestaManifiesto(db)).json()).toEqual(manifiestoAlumna('tierra'));
+      const sin = await respuestaManifiesto(db);
+      expect(sin.status).toBe(200);
+      expect(sin.headers.get('Cache-Control')).toBe('public, max-age=3600');
+      expect(await sin.json()).toEqual(manifiestoAlumna('tierra'));
       await db.insert(setting).values({ key: ICONO_APP_KEY, value: 'rojo' });
       const r = await respuestaManifiesto(db);
       expect(r.status).toBe(200);
@@ -182,7 +180,8 @@ describe('la respuesta del manifiesto', () => {
       const r = await respuestaManifiesto(caida as never);
       expect(r.status).toBe(503);
       expect(r.headers.get('Cache-Control')).toBe('no-store');
-      expect(await r.text()).not.toContain('/reservas/icono');
+      expect(r.headers.get('Content-Type')).toBeNull();
+      expect(await r.text()).toBe('');
       expect(log).toHaveBeenCalledWith(expect.stringContaining('[manifiesto]'), expect.any(Error));
     } finally {
       log.mockRestore();

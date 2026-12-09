@@ -1,5 +1,6 @@
 import type { DbOrTx } from '@/db';
 import { archivosIcono, leerIconoApp, type IconoApp } from '@/lib/ajustes/icono';
+import { NO_STORE } from '@/lib/http';
 
 /** El manifiesto de la app instalable, con el ícono elegido en Ajustes. Lo sirve src/app/alumna/manifest.webmanifest. */
 export function manifiestoAlumna(icono: IconoApp) {
@@ -35,7 +36,7 @@ export async function respuestaManifiesto(db: DbOrTx): Promise<Response> {
     icono = await leerIconoApp(db);
   } catch (err) {
     console.error('[manifiesto] la base no responde; 503 para que Chrome se quede con el que tiene', err);
-    return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    return new Response(null, { status: 503, headers: NO_STORE });
   }
   return new Response(JSON.stringify(manifiestoAlumna(icono)), {
     headers: { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },

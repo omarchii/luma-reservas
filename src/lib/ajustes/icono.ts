@@ -41,7 +41,8 @@ export async function leerIconoApp(db: DbOrTx): Promise<IconoApp> {
   return ICONO_DE_INICIO;
 }
 
-/** Para el manifiesto, el service worker y el ícono del iPhone: si la base no responde, el de tierra, no un error. */
+/** Para el service worker y el ícono del iPhone: si la base no responde, el de tierra, no un error. El manifiesto no:
+ * con la base caída da 503 (respuestaManifiesto, en src/lib/alumna/manifiesto.ts). */
 export async function iconoParaServir(db: DbOrTx): Promise<IconoApp> {
   try {
     return await leerIconoApp(db);

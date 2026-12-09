@@ -3495,7 +3495,7 @@ Cada opción tiene direcciones propias porque Chrome trata la dirección de un �
   - La carpeta no se llama `apple-icon.png` para que Next no la tome por su archivo de metadatos.
   - Por la dirección del panel, `/apple-icon.png` sigue siendo el del panel.
 
-Si el ajuste no se puede leer, todos dan el de tierra.
+Sin ajuste o con un valor que no es una de las cuatro, todos dan el de tierra. Si la base no responde, el worker y el ícono del iPhone dan el de tierra y el manifiesto da 503 sin caché, para que Chrome se quede con el que tiene (revisión de calidad de la 2.4, M-3).
 
 **Quien ya instaló la app** (revisado el 2026-12-07 en la documentación vigente):
 
@@ -3814,7 +3814,8 @@ export async function leerIconoApp(db: DbOrTx): Promise<IconoApp> {
   return ICONO_DE_INICIO;
 }
 
-/** Para el manifiesto, el service worker y el ícono del iPhone: si la base no responde, el de tierra, no un error. */
+/** Para el service worker y el ícono del iPhone: si la base no responde, el de tierra, no un error. El manifiesto no:
+ * con la base caída da 503 (respuestaManifiesto, en src/lib/alumna/manifiesto.ts). */
 export async function iconoParaServir(db: DbOrTx): Promise<IconoApp> {
   try {
     return await leerIconoApp(db);
