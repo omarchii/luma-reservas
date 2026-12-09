@@ -13,6 +13,16 @@ const datos = (): Datos => JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.
 const dia = (page: Page, nombre: string) => page.getByRole('button', { name: new RegExp(`^${nombre}(,|$)`) }).filter({ visible: true });
 const enviar = (page: Page) => page.getByRole('button', { name: 'Enviar solicitud' });
 
+/**
+ * Cuántas regiones vivas que se ven (alert, status o aria-live) dicen el texto: el lector lo lee una vez por cada una. Una
+ * escondida (`display: none`) no cuenta: su `innerText` daría todo su texto.
+ */
+const vivosCon = (page: Page, texto: string) =>
+  page.evaluate(
+    (t) => [...document.querySelectorAll<HTMLElement>('[role=alert],[role=status],[aria-live]:not([aria-live=off])')].filter((e) => e.getClientRects().length > 0 && e.innerText.includes(t)).length,
+    texto,
+  );
+
 /** La caja en la página, no en la ventana (`boundingBox`): no cambia si hubo que bajar para tocar algo. */
 async function enPagina(page: Page, l: Locator) {
   const caja = await l.boundingBox();
@@ -48,6 +58,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       await dia(page, d.tope).click({ force: true });
       const aviso = page.getByRole('alert').filter({ hasText: /^Una pausa dura 15 días como máximo\. Puedes elegir hasta el / });
       await expect(aviso).toBeVisible();
+      // A8 del C8: el lector lo dice una vez (antes, un `alert` dentro del resumen vivo lo decía dos veces).
+      expect(await vivosCon(page, 'Una pausa dura 15 días como máximo')).toBe(1);
       await expect(dia(page, d.tope)).toHaveAttribute('aria-pressed', 'false');
 
       await dia(page, d.hasta).click();
@@ -68,6 +80,43 @@ for (const [proyecto, ancho] of ANCHOS) {
 
       await page.getByRole('button', { name: 'Borrar' }).click();
       await expect(page.getByText('Elige las fechas', { exact: true })).toBeVisible();
+    });
+
+    // A7 del C8: el calendario es una rejilla (ARIA APG): un solo Tab la cruza y las flechas van de día en día.
+    test('el calendario: un solo Tab y flechas entre días', async ({ page }, info) => {
+      suAncho(info.project.name);
+      await visit(page, '/congelar');
+      const rejillas = page.getByRole('grid').filter({ visible: true });
+      await expect(rejillas.first()).toBeVisible();
+      // Un solo día entra con Tab: hoy, si aún no elige.
+      const conTab = page.locator('[role=grid] button[tabindex="0"]').filter({ visible: true });
+      await expect(conTab).toHaveCount(1);
+      await expect(conTab).toHaveAccessibleName(/, hoy(,|$)/);
+      await conTab.focus();
+      const enFoco = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.dia ?? null);
+      const hoy = (await enFoco())!;
+      const mas = (n: number) => new Date(Date.parse(`${hoy}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+      await page.keyboard.press('ArrowRight');
+      expect(await enFoco()).toBe(mas(1));
+      await page.keyboard.press('ArrowDown');
+      expect(await enFoco()).toBe(mas(8));
+      await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('ArrowLeft');
+      expect(await enFoco()).toBe(hoy);
+      // Los días que pasaron no se pueden elegir: la flecha no se mueve.
+      await page.keyboard.press('ArrowLeft');
+      expect(await enFoco()).toBe(hoy);
+      await page.keyboard.press('ArrowRight');
+      // El que tiene el foco es el único que entra con Tab; Tab sale de la rejilla y Shift+Tab regresa a él.
+      await expect(conTab).toHaveCount(1);
+      await page.keyboard.press('Tab');
+      expect(await page.evaluate(() => !!document.activeElement?.closest('[role=grid]'))).toBe(false);
+      await page.keyboard.press('Shift+Tab');
+      expect(await enFoco()).toBe(mas(1));
+      // Enter lo elige, como un toque.
+      await page.keyboard.press('Enter');
+      await expect(page.locator(`[role=grid] button[data-dia="${mas(1)}"]`).filter({ visible: true })).toHaveAttribute('aria-pressed', 'true');
+      await revisarAccesibilidad(page);
     });
 
     // D1 de la comparación del 2e-avisos: en celular la campana cambia de página. Al volver con la ✕, lo elegido sigue; al
