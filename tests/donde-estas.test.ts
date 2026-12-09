@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { madreDe, migasDe } from '@/lib/panel/donde-estas';
+import { estaEnSuCuenta, madreDe, migasDe } from '@/lib/panel/donde-estas';
+import type { PermissionKey } from '@/lib/permissions/catalog';
 
 describe('dónde estás (D-55)', () => {
   it('las pantallas del menú no llevan', () => {
@@ -29,6 +30,17 @@ describe('dónde estás (D-55)', () => {
   });
   it('Avisos no lleva (en el paso 5 se abre desde la campana)', () => {
     expect(migasDe('/panel/avisos')).toEqual([]);
+  });
+});
+
+describe('«sin acceso»: sin «dónde estás» ni ✕', () => {
+  const con = (...p: PermissionKey[]) => new Set(p);
+  it('solo en los renglones de Ajustes que no están en su cuenta, con sus hijas', () => {
+    expect(estaEnSuCuenta('/panel/estudio', con())).toBe(false);
+    expect(estaEnSuCuenta('/panel/equipo/abc', con('galeria.editar'))).toBe(false);
+    expect(estaEnSuCuenta('/panel/equipo', con('perfil.aprobar'))).toBe(true);
+    expect(estaEnSuCuenta('/panel/usuarios/u1', con('cuentas.gestionar'))).toBe(true);
+    expect(estaEnSuCuenta('/panel/avisos', con())).toBe(true);
   });
 });
 

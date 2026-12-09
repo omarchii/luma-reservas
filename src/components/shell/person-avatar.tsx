@@ -1,9 +1,9 @@
-import { ArchPortrait } from '@/components/kit/arch-portrait';
+import { Avatar } from '@/components/kit/avatar';
 import { cn } from '@/lib/utils';
 import type { SidePerson } from './side-nav';
 
 /**
- * Quién tiene la sesión: su foto en arco o, sin foto, su inicial en un círculo. Decorativo: el nombre va al lado.
+ * Quién tiene la sesión: su foto o, sin foto, su inicial, en un círculo (`.c-av`, libre-c.css:6). Decorativo: el nombre va al lado.
  * `tono="carbon"`: la sesión del menú de computadora (.c-yo .c-av), fondo carbón e inicial marfil de 15 y peso 600.
  */
 export function PersonAvatar({
@@ -15,7 +15,7 @@ export function PersonAvatar({
   className?: string;
   tono?: 'claro' | 'carbon';
 }) {
-  if (person.photoUrl) return <ArchPortrait src={person.photoUrl} alt="" size="sm" className={className} />;
+  if (person.photoUrl) return <Avatar name={person.name} src={person.photoUrl} className={cn('aspect-square h-auto', className)} />;
   return (
     <span
       aria-hidden
