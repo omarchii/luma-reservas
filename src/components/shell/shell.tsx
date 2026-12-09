@@ -1,9 +1,7 @@
 'use client';
 
-import { Eye } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
-import { stopViewAsAction } from '@/app/panel/ver-como/actions';
 import { SaveBar, SaveBarGuard } from '@/components/kit/save-bar';
 import { PublishFloat, useFloatCard } from '@/components/publish/publish-float';
 import { prefersReducedMotion } from '@/lib/breakpoints';
@@ -22,6 +20,7 @@ import { DesktopTopBar, PhoneHeader } from './top-bars';
 import { useCampanita } from './use-campanita';
 import { usePilaDeRutas, useRegresar } from './use-regresar';
 import { useUnreadCount, type UnreadStamp } from './use-unread-count';
+import { VerComoTarjeta } from './ver-como-tarjeta';
 
 export function Shell(props: React.ComponentProps<typeof ShellFrame>) {
   return (
@@ -107,25 +106,6 @@ function ShellFrame({
         <SideNav permissions={perms} person={person} cerrado={cerrado} alAlternar={alternarMenu} />
 
         <div className="flex min-h-dvh min-w-0 flex-col">
-          {viewAs && (
-            <div role="region" aria-label="Ver como" className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 bg-foreground px-4 py-3 text-background lg:px-10">
-              {'name' in viewAs ? (
-                <p className="flex items-start gap-2.5">
-                  <Eye className="mt-1 size-5 shrink-0" aria-hidden />
-                  <span>
-                    <strong className="font-semibold">Estás viendo el panel como {viewAs.name}.</strong> Solo puedes mirar; nada de lo que toques se guarda.
-                  </span>
-                </p>
-              ) : (
-                <p>&quot;Ver como&quot; terminó. Toca «Salir de esta vista» para seguir.</p>
-              )}
-              <form action={stopViewAsAction}>
-                <button type="submit" className="min-h-12 rounded-full bg-background px-5 font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background">
-                  Salir de esta vista
-                </button>
-              </form>
-            </div>
-          )}
           <DesktopTopBar ref={barraArriba} unreadCount={unreadCount} permissions={perms} />
           <PhoneHeader unreadCount={unreadCount} />
 
@@ -137,14 +117,17 @@ function ShellFrame({
             tabIndex={-1}
             className={cn(
               'flex-1 px-6 pt-1 outline-none lg:px-10 lg:pt-[2.375rem] lg:pb-10',
-              dirty && 'lg:pb-32',
               floating ? 'pb-[calc(var(--bottom-h)+var(--float-h)+2.75rem)]' : 'pb-[calc(var(--bottom-h)+2.75rem)]',
+              // «Ver como»: la tarjeta (56 o más, a 12 de la barra o a 24 del borde) no tapa el final de la pantalla.
+              viewAs && 'pb-[calc(var(--bottom-h)+var(--float-h)+7.25rem)] lg:pb-28',
+              dirty && 'lg:pb-32',
             )}
           >
             <Breadcrumbs />
             {children}
           </main>
           <PublishFloat />
+          {viewAs && <VerComoTarjeta viewAs={viewAs} />}
           <SaveBar />
           <SaveBarGuard />
 
