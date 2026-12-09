@@ -26,7 +26,7 @@ export function PasswordInput({ className, id, showLabel = 'Mostrar contraseña'
         aria-pressed={visible}
         aria-controls={id}
         onClick={() => setVisible((v) => !v)}
-        className="absolute inset-y-0 right-0 flex h-12 items-center gap-1.5 rounded-lg px-3 text-base text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="absolute inset-y-0 right-0 flex h-13 items-center gap-1.5 rounded-lg px-3 text-base text-ink hover:text-em outline-none focus-visible:ring-2 focus-visible:ring-(--em)"
       >
         <Icon aria-hidden className="size-5" />
         Mostrar
