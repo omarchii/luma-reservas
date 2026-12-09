@@ -66,7 +66,7 @@ async function como(browser: Browser, info: TestInfo, correo: string) {
 
 /** «Tu clase» de la clase `cual` (0: la próxima, que es tarde; -1: la última, a tiempo). */
 async function abrirTuClase(page: Page, cual: 0 | -1) {
-  const ligas = esComputadora(page) ? page.getByRole('link', { name: /^Cambiar tu clase de / }) : page.getByRole('main').getByRole('link', { name: /^(Toca para cambiarla o cancelarla|.+ · \d+:\d\d [AP]M)/ });
+  const ligas = esComputadora(page) ? page.getByRole('link', { name: /^Cambiar tu clase del? / }) : page.getByRole('main').getByRole('link', { name: /^(Toca para cambiarla o cancelarla|.+ · \d+:\d\d [AP]M)/ });
   await (cual === 0 ? ligas.first() : ligas.last()).click();
   await expect(page.getByRole('dialog').getByText('Tu clase.')).toBeVisible();
 }
@@ -74,7 +74,7 @@ async function abrirTuClase(page: Page, cual: 0 | -1) {
 /** Las reservas de la que es tarde (su próxima) y de la última a tiempo, de las ligas de Mis clases. */
 async function reservas(page: Page) {
   await visit(page, '/mis-clases');
-  const ligas = esComputadora(page) ? page.getByRole('link', { name: /^Cancelar tu clase de / }) : page.getByRole('main').getByRole('link', { name: /^(Toca para cambiarla o cancelarla|.+ · \d+:\d\d [AP]M)/ });
+  const ligas = esComputadora(page) ? page.getByRole('link', { name: /^Cancelar tu clase del? / }) : page.getByRole('main').getByRole('link', { name: /^(Toca para cambiarla o cancelarla|.+ · \d+:\d\d [AP]M)/ });
   const id = async (l: ReturnType<Page['getByRole']>) => {
     const u = new URL((await l.getAttribute('href'))!, 'http://x').searchParams;
     return (u.get('cancelar') ?? u.get('clase'))!;

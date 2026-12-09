@@ -221,12 +221,12 @@ test.describe('Entrar', () => {
 });
 
 test.describe('Entrar, con la cuenta en pausa', () => {
-  // A1 del C8: Google regresa con su cuenta en pausa; la liga de WhatsApp dice al lector que se abre en WhatsApp.
-  test('«Escribir por WhatsApp» dice que se abre en WhatsApp', async ({ page }) => {
+  // A1 del C8: Google regresa con su cuenta en pausa; la liga de WhatsApp dice al lector que se abre aparte (ya dice WhatsApp).
+  test('«Escribir por WhatsApp» dice que se abre aparte', async ({ page }) => {
     await visit(page, '/entrar?error=CUENTA_DESACTIVADA');
     const wa = page.getByRole('dialog').getByRole('link', { name: /^Escribir por WhatsApp/ });
     await expect(wa).toHaveAttribute('target', '_blank');
-    await expect(wa).toHaveAccessibleName('Escribir por WhatsApp (se abre en WhatsApp)');
+    await expect(wa).toHaveAccessibleName('Escribir por WhatsApp (se abre aparte)');
   });
 });
 

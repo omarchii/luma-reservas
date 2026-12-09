@@ -9,7 +9,7 @@ import type { CoachView } from '@/lib/alumna/horario';
 import type { MiClase } from '@/lib/alumna/mis-clases';
 import { claseDe, claseEstado, diaCorto, diaLargo } from '@/lib/alumna/mis-clases-vista';
 import type { vacio } from '@/lib/alumna/mis-clases-vista';
-import { laHora, timeLabel } from '@/lib/booking/time';
+import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
 
 /*
@@ -119,7 +119,8 @@ export function DespuesCelular({ clases, coachDe, today }: { clases: MiClase[]; 
  * derecha, el reformer en arena con su línea punteada.
  */
 export function ClaseBoleto({ c, coach, today, cancelarHoras }: Props) {
-  const cuando = `${diaLargo(c.date, today).toLowerCase()} a ${laHora(c.time)}`;
+  // «tu clase del jueves 10…», «… de hoy, martes 8…» (`claseDe`, igual que la próxima de celular).
+  const cuando = claseDe(c.date, today, c.time);
   return (
     <article className="grid grid-cols-[minmax(0,1fr)_auto_84px] items-center overflow-hidden rounded-[24px] border border-transparent bg-(--a-card) shadow-(--a-card-shadow)">
       <div className="flex min-w-0 items-center gap-3.5 py-3.5 pr-3 pl-[18px]">
@@ -134,10 +135,10 @@ export function ClaseBoleto({ c, coach, today, cancelarHoras }: Props) {
       <div className="flex items-center gap-3.5 pr-4">
         {c.puede.cambiarLugar ? (
           <>
-            <Link href={abrir(c)} scroll={false} aria-label={`Cambiar tu clase de ${cuando}`} className={cn(aButton({ variant: 'outline', size: 'sm' }), 'px-4')}>
+            <Link href={abrir(c)} scroll={false} aria-label={`Cambiar ${cuando}`} className={cn(aButton({ variant: 'outline', size: 'sm' }), 'px-4')}>
               Cambiar
             </Link>
-            <Link href={`/mis-clases?cancelar=${c.bookingId}`} scroll={false} aria-label={`Cancelar tu clase de ${cuando}`} className={aTextLink}>
+            <Link href={`/mis-clases?cancelar=${c.bookingId}`} scroll={false} aria-label={`Cancelar ${cuando}`} className={aTextLink}>
               <span>Cancelar</span>
             </Link>
           </>
