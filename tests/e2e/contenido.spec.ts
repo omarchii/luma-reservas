@@ -182,7 +182,8 @@ test.describe('Datos del estudio, con la dueña', () => {
     await expect(ventana(page)).toBeHidden();
     await expect(horario.getByText('Lun, Mar, Jue, Vie y Sáb')).toBeVisible();
     await expect(horario.getByText('Miércoles y Domingo')).toBeVisible();
-    await expect(horario.getByText('Cerrado').first()).toBeVisible();
+    // La vista previa de la página muestra el cambio: el miércoles y el domingo, cerrados.
+    await expect(page.getByRole('complementary', { name: 'Vista previa' }).getByText('Miércoles y Domingo: Cerrado')).toBeVisible();
 
     // De vuelta: al abrir el día otra vez toma las horas de los demás.
     await reload(page);
@@ -572,6 +573,28 @@ test.describe('Equipo: lista y orden, con la dueña', () => {
     await expect(page.getByRole('button', { name: 'Subir a Ximena', exact: true })).toBeVisible();
     // Sin asa en el celular: se mueve con las flechas.
     await expect(page.getByRole('button', { name: 'Mover a Ximena' })).toHaveCount(0);
+
+    // Las flechas guardan al momento y avisan con su Deshacer; la primera de la lista no puede subir.
+    const lista = rows(page);
+    const guardado = () => page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/panel/equipo'));
+    await expect(page.getByRole('button', { name: 'Subir a Ximena', exact: true })).toBeDisabled();
+    const baja = page.getByRole('button', { name: 'Bajar a Ximena', exact: true });
+    const bajado = guardado();
+    await baja.click();
+    await bajado;
+    await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'Moviste a Ximena al lugar 2.' })).toBeVisible();
+    await expect(lista.first()).toContainText('Valeria');
+    await expect(baja).toBeFocused();
+
+    // Quedó guardado: al recargar, Valeria va primero. Se deja como estaba subiendo a Ximena.
+    await reload(page);
+    await expect(lista.first()).toContainText('Valeria');
+    await page.getByRole('button', { name: 'Cambiar el orden' }).click();
+    const subido = guardado();
+    await page.getByRole('button', { name: 'Subir a Ximena', exact: true }).click();
+    await subido;
+    await expect(lista.first()).toContainText('Ximena');
+
     await page.getByRole('button', { name: 'Listo', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Bajar a Ximena', exact: true })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Agregar al equipo' })).toBeVisible();
@@ -839,10 +862,22 @@ test.describe('Galería, con la dueña', () => {
     await acomodar.click();
     await expect(columna.getByRole('group', { name: 'Acomodar la foto: Galería, arriba' })).toBeVisible();
     await expect(columna.getByText('Acomodar la foto de', { exact: true })).toBeVisible();
+    // Se mueve algo de verdad antes de dejarla como estaba.
+    const marco = columna.getByRole('group', { name: 'Acomodar la foto: Galería, arriba' });
+    const estiloAntes = await tile.locator('img').getAttribute('style');
+    await marco.getByRole('button', { name: 'Acercar', exact: true }).click();
+    await marco.getByRole('button', { name: 'Mover abajo' }).click();
     await columna.getByRole('button', { name: 'Dejarla como estaba' }).click();
     await expect(columna.getByRole('group', { name: /^Acomodar la foto/ })).toHaveCount(0);
     await expect(acomodar).toBeFocused();
     await expect(tile.locator('img')).toHaveAttribute('src', antes!);
+    expect(await tile.locator('img').getAttribute('style')).toBe(estiloAntes);
+
+    // Y acomodada de verdad, se guarda con su aviso.
+    await acomodar.click();
+    await columna.getByRole('group', { name: 'Acomodar la foto: Galería, arriba' }).getByRole('button', { name: 'Acercar', exact: true }).click();
+    await columna.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(page.locator('[data-sonner-toast]').filter({ hasText: `Listo. Acomodaste la foto de «Galería, arriba». ${SALE_AL_PUBLICAR}` })).toBeVisible();
   });
 
   test('a 1024 con el menú abierto, tocar una foto la abre en la columna; con la letra más grande, en una hoja', async ({ page }, info) => {
@@ -907,6 +942,8 @@ test.describe('Usuarios, con la dueña', () => {
     await page.getByRole('button', { name: 'Mandar invitación' }).click();
 
     await expect(page.getByRole('heading', { name: `Coach ${ficha}`, level: 1 })).toBeVisible();
+    const cuentaPath = new URL(page.url()).pathname;
+    expect(cuentaPath).toMatch(/^\/panel\/usuarios\/[^/]+$/);
     await expect(fichaSelect.locator('option:checked')).toHaveText(ficha);
 
     // La ficha dice con qué puesto entra y lleva a su cuenta.
@@ -914,7 +951,7 @@ test.describe('Usuarios, con la dueña', () => {
     await page.getByRole('region', { name: 'Orden en tu página' }).getByRole('link', { name: new RegExp(`^${ficha}`) }).first().click();
     const cuenta = page.getByRole('link', { name: /^Entra al panel como / });
     await expect(cuenta).toBeVisible();
-    await expect(cuenta).toHaveAttribute('href', /^\/panel\/usuarios\/[^/]+$/);
+    await expect(cuenta).toHaveAttribute('href', cuentaPath);
   });
 });
 
