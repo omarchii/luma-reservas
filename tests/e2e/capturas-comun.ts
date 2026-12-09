@@ -163,7 +163,7 @@ async function asentada(page: Page) {
  * con otro suavizado de una corrida a otra. Se quita, ya terminada, y Chromium lo vuelve a pintar a su tamaño (termina igual
  * que la página sin ella: no cambia nada a la vista; si dejara algo distinto, se queda como estaba).
  * Solo las de escala que están en `ESCALA`, por su nombre: quitar todas (también las que solo suben y aparecen, como
- * `luma-rise` en las tarjetas del panel) hacía que Chromium volviera a pintar esas tarjetas y su letra y sus esquinas salían
+ * `luma-entra` en las tarjetas del panel) hacía que Chromium volviera a pintar esas tarjetas y su letra y sus esquinas salían
  * distintas de una corrida a otra.
  */
 const ESCALA = ['a-co-m'];
