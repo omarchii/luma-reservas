@@ -241,7 +241,7 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
 
       <Dialog.Root open={open} onOpenChange={(next) => (next ? openPalette() : close())}>
         <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 z-[70] bg-scrim backdrop-blur-[3px] transition-opacity duration-(--t-base) data-starting-style:opacity-0 data-ending-style:opacity-0 motion-reduce:transition-none" />
+          <Dialog.Backdrop className="fixed inset-0 z-[70] bg-scrim transition-opacity duration-(--t-base) data-starting-style:opacity-0 data-ending-style:opacity-0 motion-reduce:transition-none" />
           <Dialog.Popup
             ref={popup}
             aria-label="Buscar o ir a"
@@ -249,7 +249,7 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
             // Al cerrar, el foco vuelve al botón de la barra de arriba (también si se abrió con el atajo); no si se cerró
             // para preguntar «¿Salir sin guardar?»: el foco es de la hoja, y ella lo devuelve al botón.
             finalFocus={() => (preguntando.current ? false : (trigger.current ?? true))}
-            className="fixed top-[12vh] left-1/2 z-[71] w-[min(600px,calc(100vw-24px))] -translate-x-1/2 overflow-hidden rounded-[var(--r-l)] bg-surface text-ink shadow-lift ring-1 ring-border outline-none transition-[translate,scale,opacity] duration-(--t-base) ease-out-soft data-starting-style:-translate-y-3 data-starting-style:scale-[.97] data-starting-style:opacity-0 data-ending-style:-translate-y-3 data-ending-style:scale-[.97] data-ending-style:opacity-0 motion-reduce:transition-none"
+            className="fixed top-[12vh] left-1/2 z-[71] w-[min(600px,calc(100vw-24px))] -translate-x-1/2 overflow-hidden rounded-[var(--r-l)] bg-background text-ink shadow-lift ring-1 ring-border outline-none transition-[translate,scale,opacity] duration-(--t-base) ease-out-soft data-starting-style:-translate-y-3 data-starting-style:scale-[.97] data-starting-style:opacity-0 data-ending-style:-translate-y-3 data-ending-style:scale-[.97] data-ending-style:opacity-0 motion-reduce:transition-none"
           >
             <div className="flex items-center gap-3 border-b border-border pr-2 pl-4.5">
               <Search className="size-5 shrink-0 text-muted-ink" aria-hidden />
@@ -273,15 +273,16 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
                 onKeyDown={onKeyDown}
                 className="h-15 min-w-0 flex-1 bg-transparent text-lg outline-none placeholder:text-muted-ink"
               />
-              <Dialog.Close aria-label="Cerrar" className="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-hueso focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
+              <Dialog.Close aria-label="Cerrar" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface shadow-card hover:bg-hueso focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
                 <X className="size-5" aria-hidden />
               </Dialog.Close>
             </div>
 
-            <div id={listId} role="listbox" aria-label="Resultados" aria-busy={waiting || undefined} className="max-h-[46vh] overflow-y-auto overscroll-contain p-2 empty:hidden">
+            <div id={listId} role="listbox" aria-label="Resultados" aria-busy={waiting || undefined} // La ventana empieza en 12vh y deja unos 40 px abajo (.b5-bq, p5-linea.css:189): caben todos los destinos.
+              className="max-h-[calc(88dvh-6.5rem)] overflow-y-auto overscroll-contain px-2 pb-2.5 empty:hidden">
               {groups.map((g) => (
                 <div key={g.kind} role="group" aria-labelledby={`${id}-${g.kind}`}>
-                  <p id={`${id}-${g.kind}`} role="presentation" className="px-3 pt-2.5 pb-1 text-[13px] leading-[1.2] font-medium tracking-[.16em] text-muted-ink uppercase">
+                  <p id={`${id}-${g.kind}`} role="presentation" className="px-3 pt-4 pb-2 text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase">
                     {g.label}
                   </p>
                   {g.items.map((item) => {
@@ -309,11 +310,11 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
                           e.preventDefault();
                           go(item);
                         }}
-                        className={cn('flex min-h-12 items-center gap-3 rounded-[12px] px-3 text-ink no-underline', selected && 'bg-arena')}
+                        className={cn('flex min-h-12 items-center gap-3 rounded-[0.875rem] px-3 text-[0.9375rem] text-ink no-underline', selected && 'bg-hueso')}
                       >
                         <Icon className="size-5 shrink-0" aria-hidden />
-                        <span className="min-w-0 truncate">{item.label}</span>
-                        {item.hint ? <span className="ml-auto min-w-0 shrink truncate pl-3 text-base text-muted-ink">{item.hint}</span> : null}
+                        <span className="min-w-0 truncate font-medium">{item.label}</span>
+                        {item.hint ? <span className="ml-auto min-w-0 shrink truncate pl-3 text-muted-ink">{item.hint}</span> : null}
                       </Link>
                     );
                   })}
