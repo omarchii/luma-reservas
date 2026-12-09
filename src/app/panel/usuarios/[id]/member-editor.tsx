@@ -506,9 +506,9 @@ export function MemberEditor({
               </div>
               <Button
                 ref={deactivateRef}
-                variant="outline"
+                variant="destructive"
                 size="sm"
-                className="shrink-0 text-err shadow-[inset_0_0_0_1.5px_var(--err)] not-disabled:hover:bg-err not-disabled:hover:text-white"
+                className="shrink-0"
                 onClick={() => {
                   deactivated.current = false;
                   setConfirming(true);
