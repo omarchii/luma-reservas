@@ -21,6 +21,7 @@ export function PageHead({
   actions,
   id,
   className,
+  eyebrowPhoneOnly,
 }: {
   eyebrow?: React.ReactNode;
   title: string;
@@ -31,16 +32,18 @@ export function PageHead({
   /** Id del h1, para mandar el foco ahí después de una acción. */
   id?: string;
   className?: string;
+  /** En computadora las migas del armazón dicen dónde estás (D-55): el antetítulo solo va en celular, como `Ajustes` arriba del título en el dibujo, p3-linea.js:42. */
+  eyebrowPhoneOnly?: boolean;
 }) {
   return (
     <header className={cn('flex flex-col gap-2.5 lg:flex-row lg:items-end lg:justify-between lg:gap-6', className)}>
       <div className="min-w-0">
         {eyebrow && (
-          <p className={cn("flex items-center gap-2.5 before:h-px before:w-7 before:bg-current before:opacity-60 before:content-['']", EYEBROW_CLASS)}>
+          <p className={cn("flex items-center gap-2.5 before:h-px before:w-7 before:bg-current before:opacity-60 before:content-['']", EYEBROW_CLASS, eyebrowPhoneOnly && 'lg:hidden')}>
             {eyebrow}
           </p>
         )}
-        <h1 id={id} tabIndex={id ? -1 : undefined} className={cn('text-[clamp(32px,6.4vw,38px)] outline-none lg:text-[44px]', eyebrow ? 'mt-2.5' : undefined)}>
+        <h1 id={id} tabIndex={id ? -1 : undefined} className={cn('text-[clamp(32px,6.4vw,38px)] outline-none lg:text-[44px]', eyebrow ? 'mt-2.5' : undefined, eyebrowPhoneOnly && 'lg:mt-0')}>
           {title}
           {highlight && (
             <>

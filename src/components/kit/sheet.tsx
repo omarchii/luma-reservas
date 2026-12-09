@@ -24,15 +24,17 @@ export type SheetProps = {
   /** A dónde va el foco al cerrar. Por omisión, a lo que abrió la hoja. */
   finalFocus?: FocusTarget;
   onClickCapture?: (e: React.MouseEvent<HTMLDivElement>) => void;
+  /** El ícono en su círculo arriba del título, D-33; con ícono el título va al centro (b1em, p1-linea.css:13-17). */
+  icon?: ReactNode;
 };
 
 /**
  * Lo que se abre encima (D-29 (5)): en el celular una hoja que sube desde abajo (libre-d.css:240-249) y se cierra con
  * la ✕ o arrastrando la manija; en computadora un cuadro de 460 al centro (libre-d.css:612). Sube una vez al abrirse,
  * no con cada toque de adentro (p5-v2.css:246-247). Con "Reducir movimiento" solo aparece.
- * La forma de D-33 (ícono en su círculo, título al centro) la pone el plan del panel encima de esta hoja.
+ * Con `icon`, la forma de D-33: el ícono en su círculo blanco arriba y el título (y su línea) al centro.
  */
-export function Sheet({ open, onOpenChange, title, eyebrow, description, children, footer, className, finalFocus, onClickCapture }: SheetProps) {
+export function Sheet({ open, onOpenChange, title, eyebrow, description, children, footer, className, finalFocus, onClickCapture, icon }: SheetProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const drag = useSheetDrag({ onDismiss: () => onOpenChange(false) });
   // Si se abre o se cierra por otro lado, el arrastre de antes ya no cuenta.
@@ -66,7 +68,15 @@ export function Sheet({ open, onOpenChange, title, eyebrow, description, childre
             <span className="h-1 w-10 rounded-full bg-(--line-2) opacity-50" />
           </div>
           <div className="flex shrink-0 items-start gap-3 px-6 pb-3 lg:px-8 lg:pt-8 lg:pb-4">
-            <div className="min-w-0 flex-1 pt-1.5">
+            {/* Con ícono, un hueco del ancho de la ✕ a la izquierda: así el centro del título es el centro de la hoja. */}
+            {icon ? <span aria-hidden className="size-11 shrink-0" /> : null}
+            <div className={cn('min-w-0 flex-1 pt-1.5', icon && 'flex flex-col items-center text-center')}>
+              {/* Círculo de 56 con ícono de 26 en tierra (trazo 1.6); 12 hasta el título (16 de la hoja menos 4). */}
+              {icon ? (
+                <span aria-hidden className="mb-3 grid size-14 place-items-center rounded-full bg-surface text-em shadow-card [&_svg]:size-[1.625rem] [&_svg]:stroke-[1.6]">
+                  {icon}
+                </span>
+              ) : null}
               {eyebrow ? <p className={cn('mb-1.5', EYEBROW_CLASS)}>{eyebrow}</p> : null}
               <Dialog.Title ref={heading} tabIndex={-1} className="font-heading text-[1.5rem] leading-[1.15] outline-none">{title}</Dialog.Title>
               {description ? <Dialog.Description className="mt-1 text-base text-muted-ink">{description}</Dialog.Description> : null}

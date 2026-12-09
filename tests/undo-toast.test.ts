@@ -12,7 +12,7 @@ vi.mock('sonner', () => ({
   ),
 }));
 
-import { UNDO_MS, pauseUndoToasts, resumeUndoToasts, showUndo } from '@/components/kit/undo-toast';
+import { UNDO_MS, pauseUndoToasts, resumeUndoToasts, showAviso, showUndo } from '@/components/kit/undo-toast';
 import { GENERIC_ERROR } from '@/lib/messages';
 
 type Opts = { duration: number; action: { label: string; onClick: () => void } };
@@ -174,5 +174,60 @@ describe('el tiempo sigue donde iba', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('showAviso (aviso con botón, p. ej. el «Listo» con «Publicar»)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+  });
+  afterEach(() => {
+    resumeUndoToasts();
+    vi.useRealTimers();
+  });
+  type SOpts = { id: string; duration: number; action: { label: string; onClick: () => void } };
+  const lastSuccess = () => success.mock.calls.at(-1) as [string, SOpts];
+
+  it('el «Listo» sale con palomita, dura 7 s y se pausa y reanuda con el foco como el de Deshacer', () => {
+    const publicar = vi.fn();
+    showAviso('Listo. Sale en tu página cuando publiques.', { label: 'Publicar', onClick: publicar }, 'listo');
+    const [msg, opts] = lastSuccess();
+    expect(msg).toBe('Listo. Sale en tu página cuando publiques.');
+    expect(opts).toMatchObject({ duration: UNDO_MS, action: { label: 'Publicar' } });
+    vi.advanceTimersByTime(3000);
+    pauseUndoToasts();
+    expect(lastSuccess()[1]).toMatchObject({ id: opts.id, duration: Infinity });
+    vi.advanceTimersByTime(20000);
+    resumeUndoToasts();
+    expect(lastSuccess()[1]).toMatchObject({ id: opts.id, duration: 4000 });
+    expect(publicar).not.toHaveBeenCalled();
+  });
+
+  it('el botón corre una sola vez aunque se toque otra vez mientras el aviso se va', () => {
+    const publicar = vi.fn();
+    showAviso('Listo.', { label: 'Publicar', onClick: publicar }, 'listo');
+    const { id, action } = lastSuccess()[1];
+    action.onClick();
+    action.onClick();
+    expect(publicar).toHaveBeenCalledOnce();
+    // Ya tocado, no revive al pausar y reanudar.
+    const n = success.mock.calls.length;
+    pauseUndoToasts();
+    resumeUndoToasts();
+    expect((success.mock.calls.slice(n) as [string, SOpts][]).some(([, o]) => o.id === id)).toBe(false);
+  });
+
+  it('sin tipo sale como el de Deshacer (sin palomita)', () => {
+    showAviso('Aviso.', { label: 'Ver', onClick: vi.fn() });
+    expect(last()).toMatchObject({ msg: 'Aviso.', opts: { duration: UNDO_MS, action: { label: 'Ver' } } });
+  });
+
+  it('Deshacer tocado dos veces deshace una sola vez', () => {
+    const undo = vi.fn(async () => ({ ok: true as const, data: undefined }));
+    showUndo('once', undo);
+    last().opts.action.onClick();
+    last().opts.action.onClick();
+    expect(undo).toHaveBeenCalledOnce();
   });
 });
