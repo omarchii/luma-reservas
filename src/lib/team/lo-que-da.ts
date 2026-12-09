@@ -1,4 +1,4 @@
-import { and, eq, gt, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { classSession, scheduleSlot, scheduleVersion } from '@/db/schema';
 import { studioDate } from '@/lib/booking/time';
@@ -9,7 +9,7 @@ import { joinEs } from '@/lib/text';
 
 /*
  * Lo que impide quitar del equipo a una coach (caso 8 de Fable de la 2b, decidido por el usuario el 2026-12-08): un turno
- * del horario de siempre que vale hoy o más adelante, o clases en pie que aún no empiezan. Primero se cambia quién las da.
+ * del horario de siempre que vale hoy o más adelante, o clases en pie que aún no terminan. Primero se cambia quién las da.
  */
 
 const PLURAL: Record<Turno, string> = { manana: 'las mañanas', tarde: 'las tardes' };
@@ -45,12 +45,18 @@ export async function turnosQueDa(db: DbOrTx, coachId: string, now: Date): Promi
   return out;
 }
 
-/** Cuántas clases en pie tiene que aún no empiezan. */
+/** Cuántas clases en pie tiene que aún no terminan (también la que está dando: sin ficha no podría pasar lista). */
 export async function clasesPorDar(db: DbOrTx, coachId: string, now: Date): Promise<number> {
   const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(classSession)
-    .where(and(eq(classSession.coachId, coachId), eq(classSession.status, 'programada'), gt(classSession.startsAt, now)));
+    .where(
+      and(
+        eq(classSession.coachId, coachId),
+        eq(classSession.status, 'programada'),
+        sql`${classSession.startsAt} + ${classSession.durationMinutes} * interval '1 minute' > ${now.toISOString()}::timestamptz`,
+      ),
+    );
   return r?.n ?? 0;
 }
 

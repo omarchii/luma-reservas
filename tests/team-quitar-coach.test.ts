@@ -75,6 +75,12 @@ describe('quitar del equipo a una coach con turno o clases', () => {
     expect(await quitada(studio.coachId)).toBe(false);
   });
 
+  it('cuenta la que ya empezó y no ha terminado: a media clase no se queda sin quien pase lista', async () => {
+    // 9:30 a 10:20; son las 10:00.
+    await makeClass(db, studio, '2026-12-07', '09:30');
+    await expect(quitar(studio.coachId)).rejects.toMatchObject({ message: 'Tiene 1 clase por dar: cámbiala de coach primero.' });
+  });
+
   it('con una sola clase lo dice en singular', async () => {
     await makeClass(db, studio, '2026-12-08', '08:00');
     await expect(quitar(studio.coachId)).rejects.toMatchObject({ message: 'Tiene 1 clase por dar: cámbiala de coach primero.' });
