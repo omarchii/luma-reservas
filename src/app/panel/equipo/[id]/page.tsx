@@ -26,13 +26,13 @@ export default async function FichaPage({ params }: { params: Promise<{ id: stri
 
   return (
     // El encabezado (con el nombre guardado) lo pone la ficha; la vuelta a Equipo, las migas del armazón.
-    <div className="mx-auto max-w-[1100px] pb-8">
+    <>
       <CrumbName name={t.name} />
       <TeamMemberForm
         initial={{ name: t.name, certification: t.certification, bio: t.bio, kind: t.kind, photoId: t.photoId }}
         existing={{ id: t.id, version: t.version, visible: t.visible, photoUrl: t.photo?.small ?? null, photoSources: t.photo ? { large: t.photo.large, original: t.photo.original, crop: t.photo.crop } : null, linkedAccount, publicada }}
         puedeCuentas={can(member, 'cuentas.gestionar')}
       />
-    </div>
+    </>
   );
 }

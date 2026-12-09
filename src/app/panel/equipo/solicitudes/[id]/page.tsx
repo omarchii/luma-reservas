@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { Avatar } from '@/components/kit/avatar';
 import { Notice } from '@/components/kit/notice';
-import { Eyebrow } from '@/components/kit/page-head';
+import { Eyebrow, TITULO_PAGINA } from '@/components/kit/page-head';
 import { CrumbName } from '@/components/shell/breadcrumbs';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
@@ -15,7 +15,8 @@ import { REVIEW_TITLE_ID } from './answer-focus';
 import { RequestReview } from './request-review';
 
 const WITHDRAWN = 'La coach retiró esta solicitud.';
-const TITLE = 'mt-2.5 text-[clamp(30px,6.4vw,38px)] outline-none lg:mt-0 lg:text-[44px]';
+/** El título, como lo pinta `PageHead` (con «Ajustes» arriba solo en celular). */
+const TITLE = `${TITULO_PAGINA} mt-1 outline-none lg:mt-0`;
 
 export default async function SolicitudPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -62,7 +63,7 @@ export default async function SolicitudPage({ params }: { params: Promise<{ id: 
   const n = changes.length;
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6 lg:gap-8">
+    <div className="@container mx-auto flex max-w-6xl flex-col gap-6 lg:gap-8">
       <CrumbName name={`Solicitud de ${m.name}`} />
       <header className="flex items-center gap-4">
         <Avatar name={m.name} src={m.photo?.small} className="size-16 text-2xl" />
