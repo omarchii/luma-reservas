@@ -844,6 +844,39 @@ async function main() {
         .limit(1);
       if (!otraDelDomingo) diasSinLugar.push(domingo);
     }
+    // Solo para las capturas (CAPTURAS=1), del repaso de fidelidad. Va al final: así las cuentas de arriba conservan su
+    // celular, y nada de esto sale en otra foto (son alumnas propias y sus clases caen en un día que todavía no se abre).
+    // - `cap2d-unapausa`: dos paquetes a la vez y solo uno en pausa desde hoy («En pausa · sigue el…» con su nombre, E5).
+    // - `cap2e-yatomado-<ancho>`: un lugar liberado, para «Ya tomaste este lugar» (D-56; capturas-2e). Como los de Inés e
+    //   Irene, en una clase propia del último día del horario de prueba, a las 23:39 y 23:43.
+    if (process.env.CAPTURAS) {
+      const { reformer } = await import('../src/db/schema');
+      const { requestFreeze, resolveFreeze } = await import('../src/lib/booking/freeze');
+      const { studioInstant } = await import('../src/lib/booking/time');
+      const sofiaPausa = otra('cap2d-unapausa@prueba.mx', 'Sofía');
+      await db.insert(student).values(sofiaPausa);
+      const enPausa = await grantPackage(db, sistema, { studentId: sofiaPausa.id, typeKey: '8', startsOn: addDays(hoy, -5) }, ahora);
+      await grantPackage(db, sistema, { studentId: sofiaPausa.id, typeKey: '12', startsOn: hoy }, ahora);
+      const pausa = await requestFreeze(db, { kind: 'alumna', id: sofiaPausa.id }, { studentId: sofiaPausa.id, packageId: enPausa, fromDate: hoy, toDate: addDays(hoy, 4), reason: 'viaje' }, ahora);
+      await resolveFreeze(db, sistema, { requestId: pausa.requestId, accept: true }, ahora);
+
+      const [{ ultimoDia }] = await db.select({ ultimoDia: classSession.localDate }).from(classSession).orderBy(desc(classSession.startsAt)).limit(1);
+      const coachId = await coachDelTurno(ultimoDia);
+      const [alto] = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true)).orderBy(desc(reformer.number)).limit(1);
+      for (const [ancho, hora] of [
+        ['cel', '23:39'],
+        ['compu', '23:43'],
+      ]) {
+        const yara = otra(`cap2e-yatomado-${ancho}@prueba.mx`, 'Yara');
+        await db.insert(student).values(yara);
+        await grantPackage(db, sistema, { studentId: yara.id, typeKey: '12' }, ahora);
+        const [c] = await db
+          .insert(classSession)
+          .values({ localDate: ultimoDia, startsAt: studioInstant(ultimoDia, hora), durationMinutes: 50, coachId })
+          .returning({ id: classSession.id });
+        await db.insert(waitlistEntry).values({ classId: c.id, studentId: yara.id, status: 'ofrecida', reformerId: alto.id, offeredAt: ahora, offerExpiresAt: new Date(ahora.getTime() + 4 * 60 * 60_000) });
+      }
+    }
     mkdirSync('tests/e2e/.auth', { recursive: true });
     writeFileSync('tests/e2e/.auth/espera.json', JSON.stringify(casos));
 

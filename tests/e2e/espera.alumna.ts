@@ -1,6 +1,5 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, casos, esComputadora, revisarAccesibilidad, sesionYa, visit } from './alumna-helpers';
-import { fotoFija } from './capturas-comun';
 
 // La lista de espera del 2e-espera (tarea 13). Elena es la de la lista; Olga, la de sus lugares liberados (sus ofertas
 // salen al abrir la app y taparían a las demás). Los datos los prepara scripts/e2e-prepare.ts; cada acción que cambia la
@@ -682,12 +681,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       const ver = ventana(page).getByRole('link', { name: 'Ver en Mis clases' });
       await expect(ver).toHaveAttribute('href', '/mis-clases');
       await expect(ver).toBeFocused();
-      // Sin dibujo (D-56): con CAPTURAS=1, su foto a 390 y a 1280 para compararla con la ventana dibujada de la oferta.
-      if (process.env.CAPTURAS) {
-        if (esComputadora(page)) await page.setViewportSize({ width: 1280, height: 900 });
-        await page.mouse.move(0, 0);
-        await fotoFija(page, `fidelidad/alumna/${esComputadora(page) ? 'computadora' : 'celular'}/2e-oferta-ya-tomado.png`);
-      }
+      // Su foto (`2e-oferta-ya-tomado`) la saca capturas-2e.alumna.ts, en la red.
       await expect(ventana(page).getByText('Lista de espera · 1 de 2')).toBeVisible();
       await expect(ventana(page).getByText(/^También se liberó tu lugar/)).toBeVisible();
       await revisarAccesibilidad(page, '[role="dialog"]');
