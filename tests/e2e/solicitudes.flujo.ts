@@ -15,12 +15,12 @@ async function open(browser: Browser, storageState: string) {
   return context.newPage();
 }
 
-const bell = (p: Page, name: string) => p.getByRole('link', { name }).locator('visible=true');
+const bell = (p: Page, name: string) => p.getByLabel(name, { exact: true }).locator('visible=true');
 
 /** Deja los avisos de esa persona en cero, así la historia no depende de lo que hicieron otras pruebas. */
 async function markAllRead(p: Page) {
   await visit(p, '/panel/avisos');
-  const button = p.getByRole('button', { name: 'Marcar todo como leído' });
+  const button = p.getByRole('button', { name: 'Marcar todos como leídos' });
   if (await button.isVisible()) {
     await button.click();
     await expect(bell(p, 'Avisos, ninguno nuevo')).toBeVisible();
@@ -46,7 +46,7 @@ test('la coach propone un cambio y lo corrige; a la dueña le llega el aviso', a
   await expect(coach.getByRole('listitem').filter({ hasText: 'Tú propones' })).toHaveAttribute('aria-current', 'step');
   await coach.getByRole('button', { name: 'Mandar a revisión' }).click();
   await expect(coach.getByText('Propuesta mandada. Te avisamos cuando la revisen.')).toBeVisible();
-  await expect(coach.getByText('Tu propuesta está en revisión.')).toBeVisible();
+  await expect(coach.getByText('Gerencia lo está revisando')).toBeVisible();
   await expect(coach.getByText('Pediste cambiar la presentación', { exact: false })).toBeVisible();
   await expect(coach.getByRole('listitem').filter({ hasText: 'Gerencia revisa' })).toHaveAttribute('aria-current', 'step');
 
@@ -65,9 +65,13 @@ test('la coach propone un cambio y lo corrige; a la dueña le llega el aviso', a
 
 test('la dueña abre el aviso, ajusta el texto, aprueba, deshace y vuelve a aprobar; la coach ve la respuesta', async () => {
   await bell(duena, 'Avisos, 1 sin leer').click();
-  // El aviso lleva la foto de quien lo originó y el botón "Revisar", que abre la misma solicitud.
-  await expect(duena.getByRole('button', { name: /Gaby corrigió su solicitud: ahora pide cambiar la presentación y la certificación/ })).toBeVisible();
-  await duena.getByRole('button', { name: 'Revisar', exact: true }).click();
+  // En computadora los avisos se despliegan bajo la campana; el aviso lleva la foto de quien lo originó y el renglón
+  // entero abre la misma solicitud (sin botón «Revisar»). Su nombre termina con cuándo llegó, por eso es con expresión.
+  const avisos = duena.getByRole('dialog', { name: 'Avisos' });
+  const aviso = avisos.getByRole('button', { name: /Gaby corrigió su solicitud: ahora pide cambiar la presentación y la certificación/ });
+  await expect(aviso).toBeVisible();
+  await expect(avisos.getByRole('button', { name: 'Revisar', exact: true })).toHaveCount(0);
+  await aviso.click();
   // El aviso redirige desde una acción del servidor, que arma ahí mismo la página de la solicitud. Ninguna
   // prueba anterior la abre: el servidor de desarrollo la compila en esa primera vez (de 4 a 8 s), más que
   // los 5 s de espera normales.
@@ -143,10 +147,10 @@ test('la dueña abre el aviso, ajusta el texto, aprueba, deshace y vuelve a apro
   await expect(bell(coach, 'Avisos, 1 sin leer')).toBeVisible();
   await expect(coach.getByText('Aprobaron tu cambio de la presentación y la certificación. Se verá en la página cuando se publique.')).toBeVisible();
   await visit(coach, '/panel/mi-perfil');
-  await expect(coach.getByText('Aprobaron tu cambio de la presentación y la certificación', { exact: false })).toBeVisible();
+  await expect(coach.getByText('Gerencia aceptó tus cambios')).toBeVisible();
   await expect(coach.getByRole('listitem').filter({ hasText: 'Sale en la página' })).toHaveAttribute('aria-current', 'step');
-  // Su tarjeta: "Como quedaría" trae lo aprobado; "Hoy en tu página", lo de antes.
-  const card = coach.getByRole('region', { name: 'Tu tarjeta', exact: true });
+  // Su tarjeta (la columna de la derecha en computadora): "Como quedaría" trae lo aprobado; "Hoy en tu página", lo de antes.
+  const card = coach.getByRole('complementary', { name: 'Tu tarjeta', exact: true });
   await expect(card).toContainText('Bio ajustada por la dueña.');
   await expect(card).toContainText('Stott Pilates Reformer');
   await card.getByRole('radio', { name: 'Hoy en tu página' }).click();
@@ -195,9 +199,8 @@ test('la dueña le pide un ajuste a una foto con un mensaje y la coach lo ve', a
   await visit(coach, '/panel/avisos');
   await expect(coach.getByText('Ximena te pidió un ajuste a tu cambio de la foto. Entra para leerlo.')).toBeVisible();
   await visit(coach, '/panel/mi-perfil');
-  await expect(coach.getByText('Ximena te pidió un ajuste.')).toBeVisible();
-  await expect(coach.getByText('Ajuste pedido', { exact: true })).toBeVisible();
-  await expect(coach.getByText('“La foto salió muy oscura, manda otra con más luz.”')).toBeVisible();
+  await expect(coach.getByText('Ximena no aceptó el cambio')).toBeVisible();
+  await expect(coach.getByText('La foto salió muy oscura, manda otra con más luz.')).toBeVisible();
   await expect(coach.getByRole('listitem').filter({ hasText: 'Gerencia revisa' })).toContainText('te pidieron un ajuste');
 });
 
@@ -207,23 +210,23 @@ test('la coach manda otra vez y retira su propuesta, con deshacer', async () => 
   await coach.getByRole('button', { name: 'Corregir y mandar otra vez' }).click();
   await expect(coach.getByLabel('Tu presentación', { exact: true })).toBeFocused();
   await coach.getByRole('button', { name: 'Mandar a revisión' }).click();
-  await expect(coach.getByText('Tu propuesta está en revisión.')).toBeVisible();
+  await expect(coach.getByText('Gerencia lo está revisando')).toBeVisible();
 
   await visit(duena, '/panel');
   await expect(bell(duena, 'Avisos, 1 sin leer')).toBeVisible();
 
   // Retirar es al momento; Deshacer vuelve a mandar la misma propuesta.
-  await coach.getByRole('button', { name: 'Retirar mi propuesta' }).click();
+  await coach.getByRole('button', { name: 'Cancelarlo' }).click();
   await expect(coach.getByText('Retiraste tu propuesta. Tu perfil queda como estaba.')).toBeVisible();
-  await expect(coach.getByText('Tu propuesta está en revisión.')).toHaveCount(0);
+  await expect(coach.getByText('Gerencia lo está revisando')).toHaveCount(0);
   await expect(coach.getByRole('heading', { name: 'Así te ven en LÜMA', level: 1 })).toBeFocused();
   await coach.getByRole('button', { name: 'Deshacer' }).click();
   await expect(coach.getByText('Listo, tu propuesta volvió a revisión.')).toBeVisible();
   await expect(coach.getByText('Pediste cambiar la foto', { exact: false })).toBeVisible();
 
   // Ahora sí la retira.
-  await coach.getByRole('button', { name: 'Retirar mi propuesta' }).click();
-  await expect(coach.getByText('Tu propuesta está en revisión.')).toHaveCount(0);
+  await coach.getByRole('button', { name: 'Cancelarlo' }).click();
+  await expect(coach.getByText('Gerencia lo está revisando')).toHaveCount(0);
 
   // Retirar cierra el aviso de la dueña y quita la solicitud de Equipo.
   await visit(duena, '/panel/equipo');
@@ -234,10 +237,10 @@ test('la coach manda otra vez y retira su propuesta, con deshacer', async () => 
 test('al cambiar la ficha de la coach se avisa que se retira su solicitud', async () => {
   // Lo retirado no se vuelve a ofrecer al recargar: el formulario parte de su perfil de ahora.
   await visit(coach, '/panel/mi-perfil');
-  await expect(coach.getByRole('button', { name: 'Mandar a revisión' })).toHaveCount(0);
+  await expect(coach.getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
   await coach.getByLabel('Tu presentación', { exact: true }).fill('Otra bio para revisar.');
   await coach.getByRole('button', { name: 'Mandar a revisión' }).click();
-  await expect(coach.getByText('Tu propuesta está en revisión.')).toBeVisible();
+  await expect(coach.getByText('Gerencia lo está revisando')).toBeVisible();
 
   await visit(duena, '/panel/usuarios');
   await duena.getByRole('link', { name: /Coach Prueba/ }).click();
