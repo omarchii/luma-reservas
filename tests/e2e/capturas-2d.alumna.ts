@@ -482,12 +482,12 @@ for (const [proyecto, ancho] of ANCHOS) {
       }
     });
 
-    // Repaso de fidelidad (C8): el boleto «Tu paquete» de Paquetes con su único paquete en pausa; y con dos a la vez y
-    // solo uno en pausa (`cap2d-unapausa`), que dice cuál (E5), en Paquetes y en Mis clases. Solo miran.
+    // Repaso de fidelidad (C8): el boleto «Tu paquete» de Paquetes con su único paquete en pausa (`cap2d-pausada`); y con
+    // dos a la vez y solo uno en pausa (`cap2d-unapausa`), que dice cuál (E5), en Paquetes y en Mis clases. Solo miran.
     test('Tu paquete en pausa, y con dos paquetes y uno solo en pausa', async ({ browser }, info) => {
       test.skip(info.project.name !== proyecto, 'Otro ancho');
       const enPausa = /^En pausa · sigue el /;
-      const una = await como(browser, info, 'cap2d-enpausa@prueba.mx');
+      const una = await como(browser, info, 'cap2d-pausada@prueba.mx');
       await visit(una, '/paquetes');
       await expect(una.getByText(enPausa).filter({ visible: true }).first()).toBeVisible();
       await foto(una, 'paquetes-enpausa');

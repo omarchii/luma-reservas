@@ -846,6 +846,8 @@ async function main() {
     }
     // Solo para las capturas (CAPTURAS=1), del repaso de fidelidad. Va al final: así las cuentas de arriba conservan su
     // celular, y nada de esto sale en otra foto (son alumnas propias y sus clases caen en un día que todavía no se abre).
+    // - `cap2d-pausada`: su único paquete, en pausa desde hoy. No es `cap2d-enpausa`: cada correo pide 5 códigos
+    //   cada 15 minutos como mucho, y ese ya entra cuatro veces en las capturas del 2d.
     // - `cap2d-unapausa`: dos paquetes a la vez y solo uno en pausa desde hoy («En pausa · sigue el…» con su nombre, E5).
     // - `cap2e-yatomado-<ancho>`: un lugar liberado, para «Ya tomaste este lugar» (D-56; capturas-2e). Como los de Inés e
     //   Irene, en una clase propia del último día del horario de prueba, a las 23:39 y 23:43.
@@ -853,12 +855,14 @@ async function main() {
       const { reformer } = await import('../src/db/schema');
       const { requestFreeze, resolveFreeze } = await import('../src/lib/booking/freeze');
       const { studioInstant } = await import('../src/lib/booking/time');
-      const sofiaPausa = otra('cap2d-unapausa@prueba.mx', 'Sofía');
-      await db.insert(student).values(sofiaPausa);
-      const enPausa = await grantPackage(db, sistema, { studentId: sofiaPausa.id, typeKey: '8', startsOn: addDays(hoy, -5) }, ahora);
-      await grantPackage(db, sistema, { studentId: sofiaPausa.id, typeKey: '12', startsOn: hoy }, ahora);
-      const pausa = await requestFreeze(db, { kind: 'alumna', id: sofiaPausa.id }, { studentId: sofiaPausa.id, packageId: enPausa, fromDate: hoy, toDate: addDays(hoy, 4), reason: 'viaje' }, ahora);
-      await resolveFreeze(db, sistema, { requestId: pausa.requestId, accept: true }, ahora);
+      for (const nombre of ['pausada', 'unapausa']) {
+        const a = otra(`cap2d-${nombre}@prueba.mx`, 'Sofía');
+        await db.insert(student).values(a);
+        const packageId = await grantPackage(db, sistema, { studentId: a.id, typeKey: '8', startsOn: addDays(hoy, -5) }, ahora);
+        if (nombre === 'unapausa') await grantPackage(db, sistema, { studentId: a.id, typeKey: '12', startsOn: hoy }, ahora);
+        const { requestId } = await requestFreeze(db, { kind: 'alumna', id: a.id }, { studentId: a.id, packageId, fromDate: hoy, toDate: addDays(hoy, 4), reason: 'viaje' }, ahora);
+        await resolveFreeze(db, sistema, { requestId, accept: true }, ahora);
+      }
 
       const [{ ultimoDia }] = await db.select({ ultimoDia: classSession.localDate }).from(classSession).orderBy(desc(classSession.startsAt)).limit(1);
       const coachId = await coachDelTurno(ultimoDia);
