@@ -27,7 +27,7 @@ async function alumna(nombre: string, acepto = true) {
   const id = await makeStudent(db, nombre);
   await db
     .update(student)
-    .set({ lastName: 'Prueba', phone: '+529981234567', birthDate: '1995-04-02', ...(acepto ? { termsAcceptedAt: ANTES, termsVersion: TERMS_VERSION } : {}) })
+    .set({ lastName: 'Prueba', phone: '+529981234567', birthDate: '1995-04-02', ...(acepto ? { termsAcceptedAt: ANTES, termsVersion: TERMS_VERSION, healthAskedAt: ANTES } : {}) })
     .where(eq(student.id, id));
   return id;
 }

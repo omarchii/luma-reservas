@@ -21,7 +21,10 @@ export type Alumna = {
   profileComplete: boolean;
   /** El paso de la primera vez que le falta (Tus datos, Conócete…); null si ya terminó. */
   firstTime: FirstTimeStep | null;
-  /** Términos o Privacidad cambiaron de fondo y aún no los acepta (bloque 6): la app solo le enseña `/textos`. */
+  /**
+   * Términos o Privacidad cambiaron de fondo y aún no los acepta (bloque 6): la app solo le enseña `/textos`. Nunca
+   * mientras le falte un paso de la primera vez.
+   */
   textosPendientes: boolean;
 };
 
@@ -32,6 +35,8 @@ export type Alumna = {
 export async function loadAlumna(db: DbOrTx, id: string): Promise<Alumna | null> {
   const [row] = await db.select().from(student).where(eq(student.id, id));
   if (!row || !row.active) return null;
+  const profileComplete = isProfileComplete(row);
+  const firstTime = firstTimeStep({ profileComplete, healthAskedAt: row.healthAskedAt });
   return {
     id: row.id,
     name: row.name,
@@ -41,8 +46,10 @@ export async function loadAlumna(db: DbOrTx, id: string): Promise<Alumna | null>
     birthDate: row.birthDate,
     memberSince: row.memberSince,
     healthAskedAt: row.healthAskedAt,
-    profileComplete: isProfileComplete(row),
-    firstTime: firstTimeStep({ profileComplete: isProfileComplete(row), healthAskedAt: row.healthAskedAt }),
-    textosPendientes: row.termsAcceptedAt !== null && (await hayTextosPendientes(db, row.termsVersion)),
+    profileComplete,
+    firstTime,
+    // Solo cuando ya terminó la primera vez (revisión del caso 6 de Fable de la 2b): si cambiaron mientras llenaba sus
+    // datos, primero termina Conócete (sus acciones no se frenan) y luego la app le pide aceptarlos.
+    textosPendientes: firstTime === null && row.termsAcceptedAt !== null && (await hayTextosPendientes(db, row.termsVersion)),
   };
 }

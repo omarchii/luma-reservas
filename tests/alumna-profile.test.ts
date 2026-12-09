@@ -114,7 +114,8 @@ describe('la versión que enseñó «¿Cómo te llamas?»', () => {
     expect(s.termsVersion).toBe(vista);
     expect(s.termsAcceptedAt?.toISOString()).toBe(NOW.toISOString());
     expect(await hayTextosPendientes(db, s.termsVersion)).toBe(true);
-    expect((await loadAlumna(db, id))!.textosPendientes).toBe(true);
+    // La app se los pide hasta que termine Conócete (tests/alumna-primera-vez-textos.test.ts).
+    expect((await loadAlumna(db, id))!.textosPendientes).toBe(false);
   });
 
   it('una versión que nunca existió no se anota: le pide volver a leer', async () => {
