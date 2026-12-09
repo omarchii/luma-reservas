@@ -248,9 +248,10 @@ html[data-letra="mas-grande"] { font-size: 125%; }
 @keyframes luma-entra { from { opacity: 0; transform: translateY(8px); } }
 
 /* Mientras está el aviso «Listo» (arriba, al centro) el buscador de la barra de arriba se esconde (p5-linea.css:24).
-   <Toaster> vive fuera del armazón: se mira desde body. El botón del buscador se toma por su atajo (command-palette.tsx). */
+   <Toaster> vive fuera del armazón: se mira desde body. El botón del buscador se toma por su atajo (command-palette.tsx).
+   Se esconde sin quitarle el foco (no visibility): sigue en el orden de Tab y, si llega ahí con el teclado, se ve. */
 @media (width >= 64rem) {
-  body:has([data-sonner-toast]:not([data-removed='true'])) [aria-keyshortcuts~='Control+K'] { visibility: hidden; }
+  body:has([data-sonner-toast]:not([data-removed='true'])) [aria-keyshortcuts~='Control+K']:not(:focus-visible) { opacity: 0; pointer-events: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

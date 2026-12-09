@@ -70,9 +70,11 @@ export function SaveBar() {
       className={cn(
         'fixed z-30 flex flex-col gap-2 overflow-hidden rounded-[1.25rem] bg-surface p-2.5 pl-4.5 text-ink shadow-[0_0_0_1px_var(--line),0_14px_30px_-14px_rgba(70,48,24,.35)] motion-safe:transition-[opacity,translate] motion-safe:duration-(--t-base)',
         // Celular: donde está la barra de secciones. Computadora: al centro del contenido, a la derecha del menú, que mide
-        // --menu-w (14.5rem abierto, 6rem cerrado; lo pone el armazón en div[data-shell]): 50vw + la mitad del menú.
+        // --menu-w (14.5rem abierto, 6rem cerrado; lo pone el armazón en div[data-shell]): de la orilla del menú a la
+        // derecha, con ancho fijo y márgenes automáticos. Sin vw: 100vw cuenta la barra de desplazamiento de Windows y la
+        // dejaba ~8 px a la derecha; left, right y el 100 % de un fixed se miden sin ella.
         'inset-x-3 bottom-(--dock-b)',
-        'lg:right-auto lg:bottom-[26px] lg:left-[calc(50vw+var(--menu-w,14.5rem)/2)] lg:w-[min(42rem,calc(100vw-var(--menu-w,14.5rem)-60px))] lg:-translate-x-1/2 lg:flex-row lg:items-center lg:pl-5.5',
+        'lg:right-0 lg:bottom-[26px] lg:left-[var(--menu-w,14.5rem)] lg:mx-auto lg:w-[min(42rem,calc(100%-var(--menu-w,14.5rem)-60px))] lg:flex-row lg:items-center lg:pl-5.5',
         error && 'text-em',
         shown ? 'opacity-100' : 'pointer-events-none opacity-0 lg:translate-y-[120px]',
       )}

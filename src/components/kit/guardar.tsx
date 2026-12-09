@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/kit/confirm-dialog';
 import { blocksNavigation, isSaveShortcut } from '@/components/shell/link-guard';
 import { Button } from '@/components/ui/button';
@@ -92,45 +92,106 @@ export function pedirSalir(salir: () => void): boolean {
   return true;
 }
 
+type Escuchable = Pick<EventTarget, 'addEventListener' | 'removeEventListener'>;
+type Atributos = Pick<Element, 'hasAttribute' | 'getAttribute'>;
+type Formulario = { elements: ArrayLike<Atributos>; requestSubmit: (boton?: HTMLElement | null) => void };
+
+/** El botón de guardar del formulario (`BotonGuardar`, marcado con `data-guardar`; `elements` también trae el que está fuera con `form=`). */
+export function botonGuardarDe(form: Pick<Formulario, 'elements'>): Atributos | null {
+  return Array.from(form.elements).find((el) => el.hasAttribute(GUARDAR_ATTR)) ?? null;
+}
+
+/** ¿Tocar ese botón guardaría ahora? Apagado (sin cambios o `apagado`) da `disabled`; guardando, `aria-disabled` y `aria-busy` (sigue enfocable). */
+export function botonGuarda(boton: Atributos): boolean {
+  return !boton.hasAttribute('disabled') && boton.getAttribute('aria-disabled') !== 'true' && boton.getAttribute('aria-busy') !== 'true';
+}
+
+/**
+ * Los escuchas de `PreguntaAlSalir` mientras hay cambios; devuelve con qué quitarlos. Aparte del componente para
+ * probarlos sin navegador. `abrir` abre la hoja con lo que se hará si dicen «Salir sin guardar»; con la hoja ya abierta
+ * (`hojaAbierta`) no se abre otra ni se cambia a dónde iba. Ctrl S sigue las reglas del botón de guardar: no guarda si
+ * está apagado o guardando, ni con la hoja u otro diálogo abiertos.
+ */
+export function escucharSalida(o: {
+  doc: Escuchable;
+  win: Escuchable;
+  aqui: () => string;
+  ir: (destino: string) => void;
+  abrir: (salir: () => void) => void;
+  hojaAbierta: () => boolean;
+  dialogoAbierto: () => boolean;
+  form?: React.RefObject<Formulario | null>;
+}): () => void {
+  const abrirUna = (salir: () => void) => {
+    if (!o.hojaAbierta()) o.abrir(salir);
+  };
+  const quitar = registrarSalida(abrirUna);
+  const alTocar = (e: MouseEvent) => {
+    const t = e.target as Partial<Element> | null;
+    const a = typeof t?.closest === 'function' ? t.closest('a[href]') : null;
+    // Solo enlaces HTML (el href de un <a> de SVG no es texto).
+    if (!a || typeof (a as HTMLAnchorElement).href !== 'string') return;
+    // Si otro escucha ya lo detuvo (otra PreguntaAlSalir), destinoAlSalir da null: una sola hoja.
+    const ir = destinoAlSalir(e, { href: (a as HTMLAnchorElement).href, target: a.getAttribute('target'), download: a.hasAttribute('download') }, o.aqui());
+    if (ir === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    abrirUna(() => o.ir(ir));
+  };
+  const alTeclear = (e: KeyboardEvent) => {
+    if (!isSaveShortcut(e, o.hojaAbierta() || o.dialogoAbierto())) return;
+    e.preventDefault();
+    const f = o.form?.current;
+    if (!f) return;
+    const boton = botonGuardarDe(f);
+    if (!boton) {
+      f.requestSubmit(); // Un formulario sin BotonGuardar: como antes.
+      return;
+    }
+    if (botonGuarda(boton)) f.requestSubmit(boton as HTMLElement);
+  };
+  o.doc.addEventListener('click', alTocar as EventListener, true);
+  o.win.addEventListener('keydown', alTeclear as EventListener);
+  return () => {
+    quitar();
+    o.doc.removeEventListener('click', alTocar as EventListener, true);
+    o.win.removeEventListener('keydown', alTeclear as EventListener);
+  };
+}
+
 /**
  * Con cambios sin guardar, salir pregunta (duda 6), siempre con la misma hoja «¿Salir sin guardar?»: un enlace del panel,
  * la ✕ y el gesto de regresar (por `pedirSalir`); cerrar o recargar la pestaña, el aviso del navegador; Ctrl S / ⌘ S
- * envía `form` (no con un diálogo abierto ni mientras se compone un acento). Una por pantalla, junto a su formulario (si
- * hay dos, como en Cuenta, sus `cambios` no van prendidos a la vez). Límite: el botón Atrás del navegador y lo que navega
- * desde código sin pasar por `useRegresar` (el buscador) no preguntan.
+ * toca el botón de guardar del formulario (no si está apagado o guardando, ni con un diálogo abierto, ni mientras se
+ * compone un acento). Una por pantalla, junto a su formulario (si hay dos, como en Cuenta, sus `cambios` no van
+ * prendidos a la vez). Límite: el botón Atrás del navegador y lo que navega desde código sin pasar por `useRegresar` (el
+ * buscador) no preguntan.
  */
 export function PreguntaAlSalir({ cambios, form }: { cambios: boolean; form?: React.RefObject<HTMLFormElement | null> }) {
   const router = useRouter();
-  // Lo que se hace si dicen «Salir sin guardar»: ir al enlace, o lo que pidió la ✕ o el gesto.
+  // Lo que se hace si dicen «Salir sin guardar»: ir al enlace, o lo que pidió la ✕ o el gesto. El ref lo sabe al
+  // instante (antes del siguiente render) para no abrir dos veces.
   const [salida, setSalida] = useState<(() => void) | null>(null);
+  const pendiente = useRef<(() => void) | null>(null);
+  const poner = useCallback((s: (() => void) | null) => {
+    pendiente.current = s;
+    setSalida(() => s);
+  }, []);
   useUnsavedGuard(cambios, { links: false });
 
   useEffect(() => {
     if (!cambios) return;
-    const quitar = registrarSalida((salir) => setSalida(() => salir));
-    const alTocar = (e: MouseEvent) => {
-      const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
-      if (!(a instanceof HTMLAnchorElement)) return;
-      const ir = destinoAlSalir(e, { href: a.href, target: a.getAttribute('target'), download: a.hasAttribute('download') }, window.location.href);
-      if (ir === null) return;
-      e.preventDefault();
-      e.stopPropagation();
-      setSalida(() => () => router.push(ir));
-    };
-    const alTeclear = (e: KeyboardEvent) => {
-      const dialogo = !!document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]');
-      if (!isSaveShortcut(e, dialogo)) return;
-      e.preventDefault();
-      form?.current?.requestSubmit();
-    };
-    document.addEventListener('click', alTocar, true);
-    window.addEventListener('keydown', alTeclear);
-    return () => {
-      quitar();
-      document.removeEventListener('click', alTocar, true);
-      window.removeEventListener('keydown', alTeclear);
-    };
-  }, [cambios, form, router]);
+    return escucharSalida({
+      doc: document,
+      win: window,
+      aqui: () => window.location.href,
+      ir: (destino) => router.push(destino),
+      abrir: poner,
+      hojaAbierta: () => pendiente.current !== null,
+      dialogoAbierto: () => !!document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]'),
+      form,
+    });
+  }, [cambios, form, router, poner]);
 
   return (
     <ConfirmDialog
@@ -139,10 +200,10 @@ export function PreguntaAlSalir({ cambios, form }: { cambios: boolean; form?: Re
       title="¿Salir sin guardar?"
       body="Se pierde lo que cambiaste."
       confirmLabel="Salir sin guardar"
-      onCancel={() => setSalida(null)}
+      onCancel={() => poner(null)}
       onConfirm={() => {
-        const s = salida;
-        setSalida(null);
+        const s = pendiente.current;
+        poner(null);
         s?.();
       }}
     />
