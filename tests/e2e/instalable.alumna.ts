@@ -20,6 +20,14 @@ test.describe('App instalable', () => {
       expect(img.status, icon.src).toBe(200);
       expect(img.type, icon.src).toContain('image/png');
     }
+    // El del iPhone (apple-touch-icon): la página lo enlaza en /apple-icon.png (Next le suma ?…), y por la dirección de la
+    // alumna esa dirección la sirve src/app/alumna/icono-apple con el ícono elegido en Ajustes y sin guardarlo en caché
+    // (la estática de Next diría otra cosa: `no-cache, no-store` aquí y `public, max-age=0, must-revalidate` en producción).
+    await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', /^\/apple-icon\.png(\?|$)/);
+    const apple = await pedir(page, '/apple-icon.png');
+    expect(apple.status).toBe(200);
+    expect(apple.type).toContain('image/png');
+    expect(apple.cache).toBe('no-cache');
   });
 
   test('el service worker se registra', async ({ page }) => {

@@ -57,7 +57,7 @@ export const teamMember = pgTable('team_member', {
   photoId: uuid('photo_id').references(() => photo.id, { onDelete: 'set null' }),
   sortOrder: integer('sort_order').notNull(),
   visible: boolean('visible').notNull().default(true),
-  /** "Quitar del equipo": deja de verse en el panel y sale de la página al publicar. No se borra. */
+  /** "Quitar del equipo": deja de verse en el panel y sale de la página al momento (pide reconstruirla). No se borra. */
   removedAt: ts('removed_at'),
   /** Cuenta de la coach que puede proponer cambios a esta ficha. */
   userId: text('user_id')

@@ -73,4 +73,14 @@ describe('la semana por páginas de 7 días desde hoy (decidido el 2026-12-04)',
     const s = semanas({ today: '2026-12-28', hasta: '2027-01-04', days: ['2026-12-28', '2027-01-04'].map(dia) });
     expect(s.map((x) => x.eyebrow)).toEqual(['Diciembre y enero', 'Enero 2027']);
   });
+
+  it('con un día abierto antes lejos, las páginas de en medio, sin ningún día que vea, no salen (plan de la 2b, tarea 3)', () => {
+    const s = semanas({ today: '2026-11-30', hasta: '2026-12-07', abiertos: ['2026-12-31'], days: ['2026-11-30', '2026-12-31'].map(dia) });
+    expect(s.map((x) => [x.nombre, x.cols[0].date, x.falta])).toEqual([
+      ['Estos 7 días', '2026-11-30', false],
+      ['Los 7 que siguen', '2026-12-07', true],
+      ['Más adelante', '2026-12-28', true],
+    ]);
+    expect(s[2].cols.map((c) => [c.day, c.fuera])).toEqual([[28, true], [29, true], [30, true], [31, false], [1, true], [2, true]]);
+  });
 });

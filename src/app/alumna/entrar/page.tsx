@@ -29,6 +29,7 @@ export default async function EntrarPage({ searchParams }: { searchParams: Promi
     ? { step: alumna.firstTime, account: { email: alumna.email, ...(alumna.lastName ? { name: alumna.name, lastName: alumna.lastName } : splitName(alumna.name)) } }
     : null;
 
+  const legales = await getLegalTexts(db);
   return (
     <EntrarFlow
       next={next}
@@ -38,7 +39,8 @@ export default async function EntrarPage({ searchParams }: { searchParams: Promi
       googleError={googleReturn(error, googleEnabled())}
       whatsapp={(await loadStudioContact(db)).whatsapp?.digits ?? null}
       start={start}
-      consentText={(await getLegalTexts(db)).permisoSalud.texto}
+      consentText={legales.permisoSalud.texto}
+      termsVersion={legales.version}
       backdrop={<VitrinaHorario />}
     />
   );

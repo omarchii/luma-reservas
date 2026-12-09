@@ -15,13 +15,14 @@ describe('grupos de permisos de la pantalla de una cuenta', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('«Clases y reservas» trae los doce en el orden del catálogo, con su nombre del catálogo', () => {
+  it('«Clases y reservas» trae los trece en el orden del catálogo, con su nombre del catálogo', () => {
     const grupo = PERMISSION_GROUPS.find((g) => g.title === 'Clases y reservas')!;
-    // Hasta `clases.coach`: después vienen los nueve de Alumnas, en su propio grupo (2026-12-07).
+    // Hasta `clases.abrir` (+1 de la 2b, 2026-12-07): después vienen los nueve de Alumnas y los cinco de Ajustes, en sus grupos.
     const delCatalogo = PERMISSION_CATALOG.slice(
       PERMISSION_CATALOG.findIndex((p) => p.key === 'clases.ver_todas'),
-      PERMISSION_CATALOG.findIndex((p) => p.key === 'clases.coach') + 1,
+      PERMISSION_CATALOG.findIndex((p) => p.key === 'clases.abrir') + 1,
     );
+    expect(delCatalogo).toHaveLength(13);
     expect(grupo.items.map((i) => i.key)).toEqual(delCatalogo.map((p) => p.key));
     expect(grupo.items.map((i) => i.label)).toEqual(delCatalogo.map((p) => p.label));
     for (const i of grupo.items) expect(i.description).not.toBe('');
