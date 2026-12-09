@@ -4,7 +4,10 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeDb, createDb, type Db } from '@/db';
 import { classSession, scheduleSlot, scheduleVersion, teamMember } from '@/db/schema';
-import { studioInstant } from '@/lib/booking/time';
+import { generateSessionsIfDue } from '@/lib/booking/clock';
+import { fechasCreadasDesde } from '@/lib/booking/horario-cambio';
+import { addDays, studioDate, studioInstant, weekdayOf } from '@/lib/booking/time';
+import { readState } from '@/lib/system-state';
 import { DESDE_SIEMPRE, turnoDe } from '@/lib/booking/turno';
 import { CARPETA_MIGRACIONES, carpetaAntesDe } from '../helpers/migraciones';
 import { startRealPostgres } from './helpers';
@@ -101,9 +104,97 @@ describe('la 0023 con Postgres real', () => {
     const db = await baseDeAntes('antes_sin_horas');
     await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
     expect(await db.select().from(scheduleVersion)).toHaveLength(0);
+    // Sin clases futuras no hay nada armado: el reloj arma desde hoy (caso 2 de Fable de la 2b).
+    expect(await readState(db, 'reservas.clases_hasta')).toBeNull();
     const col = await db.execute<{ is_nullable: string }>(
       sql`select is_nullable from information_schema.columns where table_name = 'schedule_slot' and column_name = 'version_id'`,
     );
     expect(col.rows).toEqual([{ is_nullable: 'NO' }]);
+  });
+  /*
+   * Caso 2 de Fable de la 2b. Antes de la 0023 nadie anotaba hasta dónde estaban armadas las clases
+   * (`reservas.clases_hasta`): sin ese dato, el primer paso del reloj volvía a armar desde hoy y una clase futura sin
+   * renglón del horario (cancelada o movida) revivía o tenía gemela, porque el índice del renglón y la fecha no la cuida.
+   * La 0023 anota la última fecha de Cancún que ya tiene clases.
+   */
+  it('anota hasta dónde ya hay clases: el primer paso del reloj no vuelve a armar las fechas que ya estaban', async () => {
+    const db = await baseDeAntes('antes_con_clases');
+    const [coach] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 1 }).returning({ id: teamMember.id });
+    // Todos los días: 08:00 y 19:00 en pie, 10:00 apagada.
+    const slots: Record<string, string> = {};
+    for (let w = 0; w < 7; w++) {
+      for (const [t, activa] of [['08:00', true], ['10:00', false], ['19:00', true]] as const) {
+        const r = await db.execute<{ id: string }>(sql`insert into schedule_slot (weekday, start_time, coach_id, active) values (${w}, ${t}, ${coach.id}, ${activa}) returning id`);
+        slots[`${w} ${t}`] = r.rows[0].id;
+      }
+    }
+    const now = new Date();
+    const today = studioDate(now);
+    const ultima = addDays(today, 10);
+    const cancelada = addDays(today, 2);
+    const movida = addDays(today, 3);
+    // Lo que había armado el reloj de antes: de hoy a hoy + 10, las horas en pie de cada día.
+    for (let f = today; f <= ultima; f = addDays(f, 1)) {
+      for (const t of ['08:00', '19:00']) {
+        let slot: string | null = slots[`${weekdayOf(f)} ${t}`];
+        let inicio = studioInstant(f, t);
+        let estado = 'programada';
+        let movidaAt: string | null = null;
+        let movidaDe: string | null = null;
+        // Una cancelada que ya no tiene renglón del horario.
+        if (f === cancelada && t === '08:00') [slot, estado] = [null, 'cancelada'];
+        // Una movida de las 19:00 a las 20:00, también sin renglón.
+        if (f === movida && t === '19:00') {
+          slot = null;
+          movidaDe = inicio.toISOString();
+          inicio = studioInstant(f, '20:00');
+          movidaAt = now.toISOString();
+        }
+        await db.execute(sql`
+          insert into class_session (slot_id, local_date, starts_at, duration_minutes, coach_id, status, moved_at, moved_from)
+          values (${slot}, ${f}, ${inicio.toISOString()}, 50, ${coach.id}, ${estado}, ${movidaAt}, ${movidaDe})`);
+      }
+    }
+    // Una clase vieja más allá de la última armada no existe; una de ayer no cuenta.
+    await db.execute(sql`
+      insert into class_session (slot_id, local_date, starts_at, duration_minutes, coach_id)
+      values (${slots[`${weekdayOf(addDays(today, -1))} 08:00`]}, ${addDays(today, -1)}, ${studioInstant(addDays(today, -1), '08:00').toISOString()}, 50, ${coach.id})`);
+
+    await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
+    expect(await readState(db, 'reservas.clases_hasta')).toBe(ultima);
+    // El segundo hueco del caso: guardar un horario antes del primer paso del reloj ya ve las fechas creadas (no «solo se
+    // guarda»), porque `clases_hasta` existe desde la migración.
+    expect(await fechasCreadasDesde(db, addDays(today, 1))).toEqual([addDays(today, 1), addDays(today, 8)]);
+
+    const antes = await db.select({ id: classSession.id }).from(classSession);
+    const hechas = await generateSessionsIfDue(db, now);
+    const nuevas = await db
+      .select({ localDate: classSession.localDate, startsAt: classSession.startsAt, status: classSession.status })
+      .from(classSession)
+      .where(sql`${classSession.id} not in (${sql.join(antes.map((c) => sql`${c.id}`), sql`, `)})`);
+    expect(nuevas).toHaveLength(hechas);
+    // Ninguna clase nueva en las fechas ya armadas: ni la cancelada revive ni la movida tiene gemela.
+    expect(nuevas.filter((c) => c.localDate <= ultima)).toEqual([]);
+    // Lo que falta del horizonte sí se arma, después de la última fecha.
+    expect(hechas).toBeGreaterThan(0);
+    expect(nuevas.every((c) => c.localDate > ultima && c.status === 'programada')).toBe(true);
+    const enPie = await db.execute<{ n: number }>(
+      sql`select count(*)::int as n from class_session where local_date = ${cancelada} and status = 'programada' and starts_at = ${studioInstant(cancelada, '08:00').toISOString()}`,
+    );
+    expect(enPie.rows[0].n).toBe(0);
+  });
+
+  it('no pisa un clases_hasta que ya existía', async () => {
+    const db = await baseDeAntes('antes_con_clave');
+    const [coach] = await db.insert(teamMember).values({ name: 'Cami', role: 'Instructora', kind: 'instructora', sortOrder: 1 }).returning({ id: teamMember.id });
+    const today = studioDate(new Date());
+    const fecha = addDays(today, 5);
+    await db.execute(sql`
+      insert into class_session (local_date, starts_at, duration_minutes, coach_id)
+      values (${fecha}, ${studioInstant(fecha, '08:00').toISOString()}, 50, ${coach.id})`);
+    const ya = addDays(today, 12);
+    await db.execute(sql`insert into system_state (key, value) values ('reservas.clases_hasta', ${JSON.stringify(ya)}::jsonb)`);
+    await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
+    expect(await readState(db, 'reservas.clases_hasta')).toBe(ya);
   });
 });
