@@ -106,10 +106,10 @@ test.describe('con una coach', () => {
     await page.goto('/panel/usuarios');
     await expect(page.getByRole('heading', { name: 'Esta parte la lleva gerencia' })).toBeVisible();
     if (!isMobile) {
-      // Sin permiso, Usuarios no aparece en el menú (antes salía con candado).
+      // Sin permiso, Ajustes no aparece en el menú (antes salía con candado).
       const menu = page.getByRole('navigation', { name: 'Menú principal' });
       await expect(menu.getByRole('link', { name: 'Inicio' })).toBeVisible();
-      await expect(menu.getByRole('link', { name: 'Usuarios' })).toHaveCount(0);
+      await expect(menu.getByRole('link', { name: 'Ajustes' })).toHaveCount(0);
     }
   });
 });

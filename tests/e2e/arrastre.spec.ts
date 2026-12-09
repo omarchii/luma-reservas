@@ -24,11 +24,11 @@ async function arrastrar(page: Page, hoja: Locator, dy: number) {
 test.describe('Arrastrar la hoja del panel', () => {
   test.use({ storageState: DUENA });
 
-  test('«Más»: bajarla poco la regresa; bajarla más de 120 px la cierra', async ({ page }, info) => {
+  test('«Ver cómo se ve» (Estudio): bajarla poco la regresa; bajarla más de 120 px la cierra', async ({ page }, info) => {
     test.skip(info.project.name !== 'telefono', 'Solo teléfono: en la computadora no hay manija');
-    await visit(page, '/panel');
-    const abrir = () => page.getByRole('navigation', { name: 'Secciones' }).getByRole('button', { name: /^Más/ }).click();
-    const hoja = page.getByRole('dialog', { name: 'Más' });
+    await visit(page, '/panel/estudio');
+    const abrir = () => page.getByRole('button', { name: 'Ver cómo se ve' }).click();
+    const hoja = page.getByRole('dialog', { name: 'Así se ve en tu página' });
 
     await abrir();
     await expect(hoja).toBeVisible();
