@@ -4,7 +4,8 @@ import { waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { assertBookable, assertNotBooked, insertBooking, type BookResult } from './book';
-import { bookingWindow } from './decide';
+import { reservaCerrada } from './decide';
+import { diasAbiertos } from './dias-abiertos';
 import {
   NoCreditError,
   assertActsFor,
@@ -66,7 +67,7 @@ export async function joinWaitlist(db: Db, actor: BookingActor, input: { student
     const rules = await getBookingRules(tx);
     const cls = await lockClass(tx, input.classId);
     await expireDueOffers(tx, cls, rules, now);
-    assertBookable(cls, now, rules);
+    assertBookable(cls, now, rules, await diasAbiertos(tx, cls.localDate));
     await lockStudent(tx, input.studentId);
     await assertNotBooked(tx, input.studentId, cls.id);
     const mine = await tx
@@ -136,7 +137,7 @@ export async function acceptOffer(db: Db, actor: BookingActor, input: { studentI
       }
       // La oferta nunca pasa del cierre de la reserva (`finOferta`); si el estudio subió `cierraMinutos` después de
       // ofrecerla, el cierre también la vence (ROMPE 1 de los casos de Fable, opción b).
-      const cerrada = bookingWindow(cls.startsAt, now, rules) === 'cerrada';
+      const cerrada = reservaCerrada(cls.startsAt, now, rules);
       if (now.getTime() >= entry.offerExpiresAt.getTime() || cerrada) {
         // Si su reformer salió de uso y no queda otro, no se venció: volvió a esperar con su turno (DUDA 1, G18); con la
         // reserva cerrada, siempre se vence.

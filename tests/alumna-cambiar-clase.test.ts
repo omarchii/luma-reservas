@@ -1,9 +1,13 @@
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { booking, reformer, studentPackage } from '@/db/schema';
+import { booking, reformer, setting, studentPackage } from '@/db/schema';
 import { cambiarClase, loadCambio, loadCambioHecho } from '@/lib/alumna/cambiar-clase';
+import { markAttendance } from '@/lib/booking/attendance';
 import { book } from '@/lib/booking/book';
+import { moveClass } from '@/lib/booking/class-move';
+import { YA_LLEGASTE_CAMBIAR } from '@/lib/booking/move';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { balanceOf } from '@/lib/booking/core';
@@ -11,7 +15,7 @@ import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
 import { UserFacingError } from '@/lib/errors';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
-import { createTestDb } from './helpers/db';
+import { createTestDb, makeMember } from './helpers/db';
 
 /** Lunes 23 de noviembre: el horario va del 23 al 30. */
 const NOW = at('2026-11-23', '10:00');
@@ -43,6 +47,24 @@ describe('qué fechas le sirven para cambiarse', () => {
       fuera: {},
       fueraOtra: 'Esa clase queda fuera de tu paquete. Elige otra fecha.',
     });
+  });
+
+  it('marcada como que llegó, aunque todavía sea a tiempo: cerrado con «ya llegaste», salvo que el estudio la haya movido (como `moveBooking`)', async () => {
+    const reglas = { ...DEFAULT_BOOKING_RULES, cancelarHoras: 0 };
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: reglas }).onConflictDoUpdate({ target: setting.key, set: { value: reglas } });
+    const equipo = { kind: 'equipo', id: (await makeMember(db, { role: 'coach', permissions: [] })).id } as const;
+    expect((await loadCambio(db, sofia, reserva, at('2026-11-25', '17:39')))?.cerrado).toBeNull();
+    await markAttendance(db, equipo, { bookingId: reserva, mark: 'llego' }, at('2026-11-25', '17:40'));
+    expect(await loadCambio(db, sofia, reserva, at('2026-11-25', '17:45'))).toMatchObject({ cerrado: YA_LLEGASTE_CAMBIAR, fechas: [], fuera: {}, fueraOtra: '' });
+    await moveClass(db, SISTEMA, { classId: from, time: '19:00' }, at('2026-11-25', '17:50'));
+    await markAttendance(db, equipo, { bookingId: reserva, mark: 'llego' }, at('2026-11-25', '18:40'));
+    expect((await loadCambio(db, sofia, reserva, at('2026-11-25', '18:45')))?.cerrado).toBeNull();
+  });
+
+  it('marcada como que llegó y ya tarde: el porqué es «ya llegaste», no las horas (como `moveBooking`)', async () => {
+    const equipo = { kind: 'equipo', id: (await makeMember(db, { role: 'coach', permissions: [] })).id } as const;
+    await markAttendance(db, equipo, { bookingId: reserva, mark: 'llego' }, at('2026-11-25', '17:40'));
+    expect((await loadCambio(db, sofia, reserva, at('2026-11-25', '17:45')))?.cerrado).toBe(YA_LLEGASTE_CAMBIAR);
   });
 
   it('sin los días de una pausa aceptada ni los que pasan de su vencimiento', async () => {

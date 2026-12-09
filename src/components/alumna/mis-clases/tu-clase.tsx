@@ -17,7 +17,7 @@ import type { Seat } from '@/lib/alumna/clase';
 import type { CoachView } from '@/lib/alumna/horario';
 import type { MiClase } from '@/lib/alumna/mis-clases';
 import { lugarToast } from '@/lib/alumna/mis-clases-textos';
-import { diaLargo, lugarFalla, lugarGanado, tuClaseTarde } from '@/lib/alumna/mis-clases-vista';
+import { diaLargo, lugarFalla, lugarGanado, notaTuClase } from '@/lib/alumna/mis-clases-vista';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
 import { Renglones } from './renglones';
@@ -34,6 +34,7 @@ export type TuClaseDatos = { clase: MiClase; seats: Seat[]; coach: Pick<CoachVie
 export function TuClase({ datos, today, cancelarHoras, onHecho }: { datos: TuClaseDatos; today: string; cancelarHoras: number; onHecho: (texto: string) => void }) {
   const router = useRouter();
   const { clase: c, coach, duration } = datos;
+  const nota = notaTuClase(c, cancelarHoras);
   const mine = datos.seats.find((s) => s.number === c.reformer)?.id ?? null;
   const [chosen, setChosen] = useState<string | null>(mine);
   /** El que le acaban de ganar: hasta que la página se vuelve a leer, se pinta ocupado («Ocupado»). */
@@ -123,11 +124,12 @@ export function TuClase({ datos, today, cancelarHoras, onHecho }: { datos: TuCla
           )
         }
       />
-      {c.puede.cambiarClase ? null : (
-        <ANotice icon={Clock}>
-          <Renglones texto={tuClaseTarde(cancelarHoras)} />
+      {/* Tarde, las horas; marcada como que llegó, ese porqué (`notaTuClase`, 2026-12-08). */}
+      {nota ? (
+        <ANotice icon={c.llego ? Info : Clock}>
+          <Renglones texto={nota} />
         </ANotice>
-      )}
+      ) : null}
       {/* El error del botón va a lo ancho y a la izquierda (`.campo-m`); solo Cancelar y Quitar la pausa lo centran. */}
       <ASheetFooter className="[&>[role=alert]]:self-stretch [&>[role=alert]]:text-left">
         {nuevo ? (
@@ -145,15 +147,18 @@ export function TuClase({ datos, today, cancelarHoras, onHecho }: { datos: TuCla
               <span>Cambiar a otra clase</span>
             </Link>
           ) : null}
-          <Link
-            href={`/mis-clases?cancelar=${c.bookingId}`}
-            replace
-            scroll={false}
-            className={cn(aTextLink, aTextLinkFija, pending && 'pointer-events-none opacity-50')}
-            {...apagada}
-          >
-            <span>Cancelar la clase</span>
-          </Link>
+          {/* Marcada como que llegó ya no se cancela (`puede.cancelar` null, decisión del 2026-12-08): sin la liga. */}
+          {c.puede.cancelar !== null ? (
+            <Link
+              href={`/mis-clases?cancelar=${c.bookingId}`}
+              replace
+              scroll={false}
+              className={cn(aTextLink, aTextLinkFija, pending && 'pointer-events-none opacity-50')}
+              {...apagada}
+            >
+              <span>Cancelar la clase</span>
+            </Link>
+          ) : null}
         </div>
       </ASheetFooter>
     </ASheet>

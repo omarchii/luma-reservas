@@ -8,6 +8,7 @@ import { assertPhotoExists, photoViews, type PhotoView } from '@/lib/photos/serv
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { joinEs } from '@/lib/text';
 import { isUuid, parseInput } from '@/lib/validation';
+import { revisarQueNoDeClases } from './lo-que-da';
 import { TEAM_FIELD_LABELS, teamInput, type TeamKind } from './schemas';
 import { withdrawOpenRequestForMember } from './withdraw';
 
@@ -101,11 +102,20 @@ function editSummary(before: string, after: string, changed: TeamField[]) {
 /** Con `audit: false` no se anota en la bitácora: lo hace quien llama (Regresar y Deshacer, con su propia entrada). */
 type AuditOpt = { audit?: false };
 
-export async function updateTeamMember(db: DbOrTx, actor: Actor, id: string, raw: unknown, opts: { expectedVersion: number; force?: boolean } & AuditOpt) {
+export async function updateTeamMember(
+  db: DbOrTx,
+  actor: Actor,
+  id: string,
+  raw: unknown,
+  opts: { expectedVersion: number; force?: boolean; now?: Date } & AuditOpt,
+) {
   assertCan(actor, 'equipo.editar');
   const input = parseInput(teamInput, raw);
   if (!isUuid(id)) throw new UserFacingError(TEAM_NOT_FOUND);
+  const now = opts.now ?? new Date();
   return db.transaction(async (tx) => {
+    // Si deja de ser instructora, el candado del horario antes de la ficha, como al quitarla (caso 8 de Fable de la 2b).
+    if (input.kind !== 'instructora') await tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:horario'))`);
     const [current] = await tx.select().from(teamMember).where(eq(teamMember.id, id)).for('update');
     // Una ficha quitada ya no se edita.
     if (!current || current.removedAt) throw new UserFacingError(TEAM_NOT_FOUND);
@@ -115,6 +125,8 @@ export async function updateTeamMember(db: DbOrTx, actor: Actor, id: string, raw
     if (changed.length === 0) return { version: current.version, value: input };
     if (!opts.force && current.version !== opts.expectedVersion) throw new ConflictError();
     if (input.photoId !== current.photoId) await assertPhotoExists(tx, input.photoId, 'equipo');
+    // Dejar de ser instructora es dejar de dar clases: se revisa igual que al quitarla, con el mismo error.
+    if (current.kind === 'instructora' && input.kind !== 'instructora') await revisarQueNoDeClases(tx, id, now);
 
     const version = current.version + 1;
     await tx.update(teamMember).set({ ...input, version, updatedAt: new Date() }).where(eq(teamMember.id, id));
@@ -192,16 +204,29 @@ export async function reorderTeam(db: DbOrTx, actor: Actor, orderedIds: unknown,
 
 /**
  * "Quitar del equipo": deja de verse en el panel y sale de la página cuando se publique. No se borra.
- * Cierra su solicitud abierta (con aviso a la coach) y suelta su cuenta.
+ * Cierra su solicitud abierta (con aviso a la coach) y suelta su cuenta. No se quita mientras dé un turno del horario de
+ * siempre que vale hoy o más adelante, ni mientras tenga clases en pie por dar (caso 8 de Fable de la 2b): primero se
+ * cambia quién las da. Esconderla de la web sí se puede.
  */
-export async function removeTeamMember(db: DbOrTx, actor: Actor, id: string, opts: { expectedVersion: number }): Promise<{ id: string; name: string }> {
+export async function removeTeamMember(
+  db: DbOrTx,
+  actor: Actor,
+  id: string,
+  opts: { expectedVersion: number; now?: Date },
+): Promise<{ id: string; name: string }> {
   assertCan(actor, 'equipo.editar');
   if (!isUuid(id)) throw new UserFacingError(TEAM_NOT_FOUND);
+  const now = opts.now ?? new Date();
   return db.transaction(async (tx) => {
-    // Orden de bloqueo de siempre: primero la ficha y después su solicitud.
+    // El candado del horario antes que nada (como `guardarHorario` y el reloj; los de aviso van antes de las filas): nadie
+    // le da un turno ni crea sus clases mientras se revisa.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:horario'))`);
+    // Luego la ficha y después su solicitud. Con la ficha bloqueada, quien le pasa una clase (cambiar la coach, abrir una
+    // extra, volver a abrir un día) la lee `for share` y espera: después ya la ve quitada.
     const [current] = await tx.select().from(teamMember).where(eq(teamMember.id, id)).for('update');
     if (!current || current.removedAt) throw new UserFacingError(TEAM_NOT_FOUND);
     if (current.version !== opts.expectedVersion) throw new ConflictError();
+    await revisarQueNoDeClases(tx, id, now);
     await withdrawOpenRequestForMember(tx, actor.id, { id, name: current.name }, 'ficha_quitada');
     const at = new Date();
     await tx.update(teamMember).set({ removedAt: at, userId: null, version: current.version + 1, updatedAt: at }).where(eq(teamMember.id, id));
@@ -211,10 +236,10 @@ export async function removeTeamMember(db: DbOrTx, actor: Actor, id: string, opt
 }
 
 /**
- * Deshacer de "Quitar del equipo" (y Regresar desde Publicar): la devuelve con su orden de antes, sin volver
- * a ligar la cuenta ni abrir solicitudes. Si ya estaba en el equipo, no hace nada.
+ * Deshacer de "Quitar del equipo": la devuelve con su orden de antes, sin volver a ligar la cuenta ni abrir
+ * solicitudes. Si ya estaba en el equipo, no hace nada.
  */
-export async function restoreTeamMember(db: DbOrTx, actor: Actor, id: string, opts: AuditOpt = {}): Promise<{ version: number }> {
+export async function restoreTeamMember(db: DbOrTx, actor: Actor, id: string): Promise<{ version: number }> {
   assertCan(actor, 'equipo.editar');
   if (!isUuid(id)) throw new UserFacingError(TEAM_NOT_FOUND);
   return db.transaction(async (tx) => {
@@ -233,9 +258,7 @@ export async function restoreTeamMember(db: DbOrTx, actor: Actor, id: string, op
     }
     const version = current.version + 1;
     await tx.update(teamMember).set({ removedAt: null, version, updatedAt: new Date() }).where(eq(teamMember.id, id));
-    if (opts.audit !== false) {
-      await logAudit(tx, { actorId: actor.id, action: 'equipo.devolver', entity: 'equipo', entityId: id, fields: ['visible'], summary: `Devolvió a ${current.name} al equipo` });
-    }
+    await logAudit(tx, { actorId: actor.id, action: 'equipo.devolver', entity: 'equipo', entityId: id, fields: ['visible'], summary: `Devolvió a ${current.name} al equipo` });
     return { version };
   });
 }

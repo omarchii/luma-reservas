@@ -18,6 +18,7 @@ import {
   type ClassRow,
 } from './core';
 import { bookingWindow, pocasQuedan, type PackageView } from './decide';
+import { diasAbiertos } from './dias-abiertos';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { closeOwnEntries, expireDueOffers, offerFreePlaces, reformerForStudent, retryOffers, settleDueOffers } from './offers';
@@ -27,20 +28,23 @@ import { studioDate } from './time';
 export type BookResult = { bookingId: string; reformerId: string; reformerNumber: number; packageId: string };
 
 /**
- * La clase sigue en pie y dentro de su ventana para reservar (regla 3). Con `llegada` (el equipo recibe a quien llegó sin
- * reserva, plan de Alumnas del panel, decisión 3) se puede aunque ya se haya cerrado la reserva o haya empezado, hasta que
- * termina la clase y mientras el reloj no la haya cerrado (`closedAt`): una reserva en una clase cerrada gastaría una clase
- * y nunca pasaría a `tomada` ni a `falta`. `closedAt` es opcional en el tipo porque la alumna no lo lee
- * (`CLASE_PARA_ALUMNA`); la llegada siempre pasa la fila entera de `lockClass`, que lo trae.
+ * La clase sigue en pie y dentro de su ventana para reservar (regla 3, con los días que el equipo abrió antes: `abiertos`,
+ * de `diasAbiertos`, leídos con la clase ya bloqueada). Con `equipo` (el equipo reserva o cambia por ella) vale también un
+ * día que la alumna todavía no ve (regla 6 del usuario, 2026-12-07); lo cerrado sigue cerrado. Con `llegada` (el equipo
+ * recibe a quien llegó sin reserva, plan de Alumnas del panel, decisión 3) se puede aunque ya se haya cerrado la reserva o
+ * haya empezado, hasta que termina la clase y mientras el reloj no la haya cerrado (`closedAt`): una reserva en una clase
+ * cerrada gastaría una clase y nunca pasaría a `tomada` ni a `falta`. `closedAt` es opcional en el tipo porque la alumna no
+ * lo lee (`CLASE_PARA_ALUMNA`); la llegada siempre pasa la fila entera de `lockClass`, que lo trae.
  */
 export function assertBookable(
   cls: Pick<ClassRow, 'status' | 'startsAt' | 'durationMinutes'> & Partial<Pick<ClassRow, 'closedAt'>>,
   now: Date,
   rules: BookingRules,
-  opts: { llegada?: boolean } = {},
+  abiertos: ReadonlySet<string>,
+  opts: { llegada?: boolean; equipo?: boolean } = {},
 ) {
   if (cls.status !== 'programada') throw new UserFacingError('El estudio canceló esta clase.');
-  const window = bookingWindow(cls.startsAt, now, rules);
+  const window = bookingWindow(cls.startsAt, now, rules, abiertos);
   if (window === 'cerrada') {
     if (opts.llegada) {
       if (cls.closedAt || now.getTime() >= cls.startsAt.getTime() + cls.durationMinutes * 60_000) throw new UserFacingError('Esta clase ya terminó.');
@@ -49,7 +53,7 @@ export function assertBookable(
     // Con `cierraMinutos` la reserva se cierra un rato antes de que empiece la clase.
     throw new UserFacingError(now.getTime() >= cls.startsAt.getTime() ? 'Esta clase ya empezó.' : 'Ya no se puede reservar esta clase.');
   }
-  if (window === 'aun_no') throw new UserFacingError(`Esta clase se abre ${rules.abreDias} ${rules.abreDias === 1 ? 'día' : 'días'} antes.`);
+  if (window === 'aun_no' && !opts.equipo) throw new UserFacingError(`Esta clase se abre ${rules.abreDias} ${rules.abreDias === 1 ? 'día' : 'días'} antes.`);
 }
 
 /** La alumna todavía no tiene lugar en esa clase. */
@@ -111,7 +115,8 @@ export async function bookTx(
   const cls = await lockClass(tx, input.classId);
   // Una oferta vencida no aparta su reformer, aunque el reloj todavía no haya pasado.
   await expireDueOffers(tx, cls, rules, now);
-  assertBookable(cls, now, rules, { llegada: opts.llegada });
+  // Los días abiertos, con la clase ya bloqueada (la carrera con «Deshacer» de la semana).
+  assertBookable(cls, now, rules, await diasAbiertos(tx, cls.localDate), { llegada: opts.llegada, equipo: actor.kind === 'equipo' });
   await lockStudent(tx, input.studentId);
   await assertNotBooked(tx, input.studentId, cls.id);
   const chosen = await reformerForStudent(tx, cls.id, input.studentId, input.reformerId, now);

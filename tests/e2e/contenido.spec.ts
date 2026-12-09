@@ -337,7 +337,8 @@ test.describe('Equipo, con la dueña', () => {
     const show = page.getByRole('switch', { name: 'Mostrar en tu página' });
     await expect(show).toBeChecked();
     await show.click();
-    await expect(page.getByText(`Ocultaste a ${name}. No saldrá en tu página cuando publiques.`)).toBeVisible();
+    // Nueva, sin publicar: la web no cambia (no dice «en unos minutos»).
+    await expect(page.getByText(`Ocultaste a ${name}.`, { exact: true })).toBeVisible();
     await expect(show).not.toBeChecked();
     await expect(page.getByText('Oculta de tu página.')).toBeVisible();
     card = await openCard();
@@ -434,7 +435,7 @@ test.describe('Equipo: lista y orden, con la dueña', () => {
 
     // Sin cambios, Quitar es al momento, sin preguntar.
     await quitar.click();
-    await expect(page.getByText(`Quitaste a ${name} del equipo. Sigue en tu página hasta que publiques.`, { exact: true })).toBeVisible();
+    await expect(page.getByText(`Quitaste a ${name} del equipo.`, { exact: true })).toBeVisible();
     await expect(page).toHaveURL(/\/panel\/equipo$/);
     await expect(rows(page).filter({ hasText: name })).toHaveCount(0);
 

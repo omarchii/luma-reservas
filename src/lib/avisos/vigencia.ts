@@ -28,6 +28,7 @@ async function bookingClass(db: DbOrTx, id: string | undefined) {
     .select({
       status: booking.status,
       studentId: booking.studentId,
+      reformerId: booking.reformerId,
       startsAt: classSession.startsAt,
       durationMinutes: classSession.durationMinutes,
       classStatus: classSession.status,
@@ -58,6 +59,14 @@ async function delUltimoCambioDeCoach(db: DbOrTx, n: Notice, b: { studentId: str
     .where(and(eq(studentNotification.studentId, b.studentId), like(studentNotification.dedupeKey, `coach:${ref}:%`)));
   return suyos.every((x) => horaDeLaClave(x.key) <= cuando);
 }
+
+/**
+ * «Cambiamos tu lugar» sale solo si nombra el reformer que la reserva tiene ahora (el cuarto pedazo de la clave,
+ * `lugar:<reserva>:<ms>:<reformer>`): si su reformer nuevo también salió de uso, o si ella misma cambió de lugar, el aviso
+ * nombraría un número que ya no es el suyo. Se compara con la reserva y no por la hora de la clave: dos personas que sacan
+ * reformers casi a la vez pueden guardar en el orden contrario al de sus horas (revisión de calidad de la tarea 14, M1).
+ */
+const delReformerDeAhora = (n: Notice, reformerId: string | null) => reformerId !== null && n.dedupeKey.split(':')[3] === reformerId;
 
 /**
  * «Reserva confirmada», «Cambiaste tu reserva» y el recordatorio dicen la hora de la clase al crearse. Si la clase se movió después, ya dirían
@@ -139,6 +148,14 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
         vigente &&
         (n.kind !== 'coach_cambiada' || (await delUltimoCambioDeCoach(db, n, b))) &&
         ((n.kind !== 'reserva_hecha' && n.kind !== 'reserva_cambiada') || !(await movidaDespues(db, n, b.studentId)));
+      until = sigue ? earliest(b.startsAt, maxAge) : null;
+      break;
+    }
+    case 'lugar_cambiado': {
+      // Como «Cambió tu coach»: mientras la reserva siga en pie y la clase también, hasta que empieza (o 24 horas), y solo si
+      // nombra el reformer que tiene ahora. Si después se movió la clase, sale igual: es el único aviso que le dice su reformer.
+      const b = await bookingClass(db, ref);
+      const sigue = b && b.status === 'reservada' && b.classStatus === 'programada' && delReformerDeAhora(n, b.reformerId);
       until = sigue ? earliest(b.startsAt, maxAge) : null;
       break;
     }

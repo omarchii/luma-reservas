@@ -69,6 +69,7 @@ describe('qué se sirve por la dirección de la alumna', () => {
     ['/sw.js', '/alumna/sw.js'],
     ['/alumnas', '/alumna/alumnas'],
     ['/panelx', '/alumna/panelx'],
+    ['/apple-icon.png', '/alumna/icono-apple'],
   ])('%s muestra %s', (path, to) => {
     expect(routeFor(true, path)).toEqual({ kind: 'rewrite', to });
   });
@@ -91,7 +92,8 @@ describe('qué se sirve por la dirección del panel', () => {
   });
 
   // /manifest.webmanifest pasa: es el manifiesto del panel (src/app/manifest.ts).
-  it.each(['/', '/entrar', '/api/auth/get-session', '/api/salud', '/fotos/abc-sm.webp', '/favicon.ico', '/_next/static/chunks/a.js', '/mis-clases', '/manifest.webmanifest'])('%s pasa igual', (path) => {
+  // /apple-icon.png pasa: es el del panel (src/app/apple-icon.png).
+  it.each(['/', '/entrar', '/api/auth/get-session', '/api/salud', '/fotos/abc-sm.webp', '/favicon.ico', '/_next/static/chunks/a.js', '/mis-clases', '/manifest.webmanifest', '/apple-icon.png'])('%s pasa igual', (path) => {
     expect(routeFor(false, path)).toEqual({ kind: 'pass' });
   });
 

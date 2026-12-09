@@ -61,7 +61,55 @@ export function overlapTools(getCtx: () => RealPostgres) {
     return Promise.all(runs);
   }
 
-  return { lockWaiters, overlap };
+  /**
+   * Como `overlap` con `inOrder`, pero con un cambio en medio: otra conexión toma el candado, `antes` se forman detrás
+   * (cada una ya leyó lo que lee antes del candado), luego corre `cambio` (en su propia conexión, sin esperar), luego se
+   * forman `despues`, y solo entonces se suelta el candado.
+   */
+  async function conCambioEnMedio<T>(
+    hold: (tx: Tx) => Promise<unknown>,
+    antes: (() => Promise<T>)[],
+    cambio: () => Promise<unknown>,
+    despues: (() => Promise<T>)[],
+  ): Promise<PromiseSettledResult<T>[]> {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let held!: () => void;
+    const holding = new Promise<void>((r) => (held = r));
+    const holder = getCtx()
+      .newDb()
+      .transaction(async (tx) => {
+        await hold(tx);
+        held();
+        await gate;
+      });
+    await holding;
+    const runs: Promise<PromiseSettledResult<T>>[] = [];
+    const launch = (op: () => Promise<T>) =>
+      runs.push(
+        op().then(
+          (value) => ({ status: 'fulfilled', value }) as const,
+          (err: unknown) => ({ status: 'rejected', reason: err }) as const,
+        ),
+      );
+    try {
+      for (const op of antes) {
+        launch(op);
+        await lockWaiters(runs.length);
+      }
+      await cambio();
+      for (const op of despues) {
+        launch(op);
+        await lockWaiters(runs.length);
+      }
+    } finally {
+      release();
+      await holder;
+    }
+    return Promise.all(runs);
+  }
+
+  return { conCambioEnMedio, lockWaiters, overlap };
 }
 
 export const holdClass = (classId: string) => (tx: Tx) => tx.select({ id: classSession.id }).from(classSession).where(eq(classSession.id, classId)).for('update');
