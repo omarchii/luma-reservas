@@ -4,9 +4,10 @@ import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { booking, creditMovement, packageAdjustment } from '@/db/schema';
 import { book } from '@/lib/booking/book';
+import { cancelBooking } from '@/lib/booking/cancel';
 import { NOTA_SIN_LUGAR } from '@/lib/booking/notas';
 import { HISTORIAL_MAX, historialAlumna } from '@/lib/equipo/historial';
-import { cambiarPorAlumna, cuando, reservarPorAlumna } from '@/lib/equipo/reservas';
+import { cambiarPorAlumna, cancelarTardeYRegresar, cuando, reservarPorAlumna } from '@/lib/equipo/reservas';
 import { deshacerCambio, devolverClase } from '@/lib/equipo/saldo';
 import { venderPaquete } from '@/lib/equipo/ventas';
 import { syncCatalog } from '@/lib/permissions/service';
@@ -85,6 +86,26 @@ describe('lo que ha pasado', () => {
     const [h] = await historialAlumna(db, recepcion, ana, NOW);
     const etiqueta = cuando({ localDate: '2026-11-25', startsAt: studioInstant('2026-11-25', '08:00') });
     expect(h.texto).toBe(`El estudio canceló su reserva de la clase del ${etiqueta} · un reformer salió de uso`);
+  });
+  it('canceló tarde y se le regresó la clase: el renglón de la cancelación lo dice; si se deshace, ya no (menor 2)', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: efectivo(210000) }, NOW);
+    const etiqueta = (d: string) => cuando({ localDate: d, startsAt: studioInstant(d, '08:00') });
+    // «Cancelar tarde y regresar»: la misma persona, de una vez.
+    const c1 = await makeClass(db, studio, '2026-11-25', '08:00');
+    const b1 = (await reservarPorAlumna(db, recepcion, { studentId: ana, classId: c1 }, NOW)).bookingId;
+    await cancelarTardeYRegresar(db, recepcion, { studentId: ana, bookingId: b1, motivo: 'se_enfermo' }, at('2026-11-25', '05:00'));
+    // Ella cancela tarde y luego el estudio se la devuelve (y lo deshace).
+    const c2 = await makeClass(db, studio, '2026-11-26', '08:00');
+    const b2 = (await book(db, alumna(ana), { studentId: ana, classId: c2 }, NOW)).bookingId;
+    await cancelBooking(db, alumna(ana), { studentId: ana, bookingId: b2, expected: 'tarde' }, at('2026-11-26', '05:00'));
+    const d = await devolverClase(db, recepcion, { studentId: ana, bookingId: b2, motivo: 'error_nuestro' }, at('2026-11-26', '10:00'));
+    const textos = async () => (await historialAlumna(db, recepcion, ana, at('2026-11-26', '11:00'))).map((r) => r.texto);
+    const de = async (d: string) => (await textos()).filter((t) => t.includes(`anceló tarde la clase del ${etiqueta(d)}`));
+    expect(await de('2026-11-25')).toEqual([expect.stringMatching(new RegExp(`^.+ canceló tarde la clase del ${etiqueta('2026-11-25')} · se le regresó la clase$`))]);
+    expect(await de('2026-11-26')).toEqual([`Canceló tarde la clase del ${etiqueta('2026-11-26')} · se le regresó la clase`]);
+    await deshacerCambio(db, recepcion, { studentId: ana, adjustmentId: d.adjustmentId }, at('2026-11-26', '10:05'));
+    expect(await de('2026-11-26')).toEqual([`Canceló tarde la clase del ${etiqueta('2026-11-26')}`]);
   });
   it('con más de HISTORIAL_MAX trae solo los más recientes, del más nuevo al más viejo; los empates, el que se armó después arriba; la base no lee de más', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');

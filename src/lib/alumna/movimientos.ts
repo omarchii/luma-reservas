@@ -109,6 +109,16 @@ export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date):
     return conCoach && m.coach ? `${dia} con ${coachShortName(m.coach)}` : dia;
   };
 
+  // Menor 2 de la revisión de la rama de la 2b: a una reserva cancelada tarde el estudio le puede regresar la clase
+  // (`devolucion`, que se deshace con un `ajuste` en la misma reserva). Si sigue regresada, su «Cancelaste tarde» no dice
+  // que no regresa. Si se regresó en la misma transacción («Cancelar tarde y regresar», misma hora), va en un solo renglón.
+  const regresada = new Map<string, number>();
+  for (const m of movs) if (m.bookingId && (m.reason === 'devolucion' || m.reason === 'ajuste')) regresada.set(m.bookingId, (regresada.get(m.bookingId) ?? 0) + m.delta);
+  const sigueRegresada = (bookingId: string | null) => !!bookingId && (regresada.get(bookingId) ?? 0) > 0;
+  const tardes = new Set(movs.filter((m) => m.reason === 'cancelacion_tarde').map((m) => `${m.bookingId}|${m.createdAt.getTime()}`));
+  const juntas = new Set(movs.filter((m) => m.reason === 'devolucion' && sigueRegresada(m.bookingId) && tardes.has(`${m.bookingId}|${m.createdAt.getTime()}`)).map((m) => m.id));
+  const conSuDevolucion = new Set(movs.filter((m) => juntas.has(m.id)).map((m) => `${m.bookingId}|${m.createdAt.getTime()}`));
+
   type Con = FilaMov & { at: number; packageId: string };
   const filas: Con[] = [];
   for (const m of movs) {
@@ -138,7 +148,10 @@ export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date):
         filas.push(regreso('Cancelaste a tiempo'));
         break;
       case 'cancelacion_tarde':
-        filas.push({ ...base, icono: 'tarde', titulo: 'Cancelaste tarde', detalle: `${clase(m, false)} · esa clase no regresa`, delta: null });
+        if (!sigueRegresada(m.bookingId)) filas.push({ ...base, icono: 'tarde', titulo: 'Cancelaste tarde', detalle: `${clase(m, false)} · esa clase no regresa`, delta: null });
+        // Con su devolución de la misma vez, el +1 va aquí y la devolución no sale aparte.
+        else if (conSuDevolucion.has(`${m.bookingId}|${m.createdAt.getTime()}`)) filas.push({ ...base, icono: 'tarde', titulo: 'Cancelaste tarde', detalle: `${clase(m, false)} · te la regresamos`, delta: 1, regreso: true });
+        else filas.push({ ...base, icono: 'tarde', titulo: 'Cancelaste tarde', detalle: `${clase(m, false)} · te la regresamos`, delta: null });
         break;
       case 'clase_cancelada':
         // Un reformer salió de uso y se quedó sin lugar: la clase sigue, lo que se canceló fue su reserva (I-3).
@@ -149,6 +162,7 @@ export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date):
         filas.push(regreso(m.bookingPackageId && m.bookingPackageId !== m.packageId ? 'Tu pausa pasó una clase a tu otro paquete' : 'Tu pausa regresó una clase'));
         break;
       case 'devolucion':
+        if (juntas.has(m.id)) break; // ya salió en su «Cancelaste tarde»
         filas.push({ ...base, icono: 'regreso', titulo: 'El estudio te regresó una clase', detalle: m.date ? clase(m, false) : 'Te la regresó el estudio', regreso: !il && (d ?? 0) > 0 });
         break;
       default:
