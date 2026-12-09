@@ -138,17 +138,18 @@ test.describe('sin sesión', () => {
     await expect(page.getByLabel('Contraseña nueva')).toHaveCount(0);
     await page.getByRole('link', { name: 'Pedir otro enlace' }).click();
     await expect(page).toHaveURL(/\/olvide-mi-contrasena$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Olvidé mi contraseña' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: '¿Olvidaste tu contraseña?' })).toBeVisible();
   });
 
   test('olvidé mi contraseña: confirma el envío sin decir si el correo existe', async ({ page }) => {
     await page.goto('/olvide-mi-contrasena');
-    await page.getByRole('button', { name: 'Mandarme el enlace' }).click();
+    await page.getByRole('button', { name: 'Mandar el enlace' }).click();
     await expect(page.getByText('Escribe tu correo.', { exact: true })).toBeVisible();
     await page.getByLabel('Correo').fill('nadie@prueba.mx');
-    await page.getByRole('button', { name: 'Mandarme el enlace' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Revisa tu correo' })).toBeFocused();
-    await expect(page.getByText('Si nadie@prueba.mx tiene cuenta en el panel')).toBeVisible();
+    await page.getByRole('button', { name: 'Mandar el enlace' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Te lo mandamos' })).toBeFocused();
+    await expect(page.getByText('Si ese correo tiene cuenta en el panel')).toBeVisible();
+    await expect(page.getByText('nadie@prueba.mx')).toHaveCount(0);
   });
 
   test('entrar por la pantalla: error con contraseña mala y luego acierto', async ({ page }, info) => {

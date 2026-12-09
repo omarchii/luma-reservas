@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef } from 'react';
+import { pedirSalir } from '@/components/kit/guardar';
 import { madreDe } from '@/lib/panel/donde-estas';
 import { PILA_KEY, apilar, empiezaDeCero, hayAnterior, iniciarPila, leerPila } from '@/lib/panel/regresar';
 import { useSaveBarSlot } from './save-bar-context';
@@ -37,7 +38,7 @@ export function usePilaDeRutas() {
   }, [pathname]);
 }
 
-/** La ✕ y el gesto: con cambios sin guardar, la barra de guardar avisa; si hay pantalla anterior, a ella; si no, a la madre. */
+/** La ✕ y el gesto: con cambios sin guardar, preguntan (la barra de hoy avisa; con `PreguntaAlSalir`, su hoja «¿Salir sin guardar?»); si no, a la pantalla anterior o a la madre. */
 export function useRegresar() {
   const router = useRouter();
   const pathname = usePathname();
@@ -48,7 +49,10 @@ export function useRegresar() {
       bump();
       return;
     }
-    if (hayAnterior(leer())) router.back();
-    else router.push(madreDe(pathname));
+    const salir = () => {
+      if (hayAnterior(leer())) router.back();
+      else router.push(madreDe(pathname));
+    };
+    if (!pedirSalir(salir)) salir();
   }, [sucio, bump, router, pathname]);
 }

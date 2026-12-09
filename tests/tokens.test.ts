@@ -158,8 +158,7 @@ describe('el borde-anillo del panel', () => {
     ]) expect(clase(s)).not.toMatch(ANILLO_A_MANO);
   });
   it('nadie escribe el borde-anillo a mano', () => {
-    // CARD del Inicio convive con una mezcla que debe ganarle (ver el plan): se viste en el paso 4.
-    expect(aMano(ANILLO_A_MANO)).toEqual(['app/panel/inicio/estilos.ts']);
+    expect(aMano(ANILLO_A_MANO)).toEqual([]);
   });
 });
 

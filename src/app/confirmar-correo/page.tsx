@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { Clock } from 'lucide-react';
 import Link from 'next/link';
-import { AuthHeading, AuthLayout } from '@/components/auth-layout';
+import { AUTH_BOTON, AUTH_FORMA, AuthHeading, AuthLayout } from '@/components/auth-layout';
 import { Seal } from '@/components/kit/seal';
 import { buttonVariants } from '@/components/ui/button';
 import { db } from '@/db';
@@ -22,21 +22,22 @@ export default async function ConfirmarCorreoPage({ searchParams }: { searchPara
       {change && value ? (
         <ConfirmEmailForm token={value} firstName={change.name.trim().split(/\s+/)[0] ?? ''} email={change.email} />
       ) : (
-        <>
-          <Seal tone="warn" className="mb-4.5">
+        <div className={AUTH_FORMA}>
+          <Seal className="self-center">
             <Clock />
           </Seal>
           <AuthHeading
+            centered
             title="Este enlace ya"
             highlight="no sirve"
             id="t-vencido"
             focusable
             lead={`Los enlaces duran ${resetLinkDurationText()} y se usan una sola vez. Pide en el estudio que te manden otro.`}
           />
-          <Link href="/entrar" className={buttonVariants({ size: 'lg', className: 'mt-6 w-full lg:mt-6.5' })}>
+          <Link href="/entrar" className={buttonVariants({ className: AUTH_BOTON })}>
             Ir a entrar
           </Link>
-        </>
+        </div>
       )}
     </AuthLayout>
   );

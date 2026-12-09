@@ -2,6 +2,7 @@
 
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
+import { FieldMessage } from '@/components/kit/field-message';
 import { Label } from '@/components/ui/label';
 import { usePhoneInput } from '@/components/use-phone-input';
 import { describedBy } from '@/lib/aria-campo';
@@ -31,27 +32,27 @@ export function PhoneField({ id, label, value, onChange, hint, error, readOnly, 
 
   const ids = describedBy(hint && `${id}-hint`, error && `${id}-error`);
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       {hint && (
-        <p id={`${id}-hint`} className="-mt-1 text-base text-muted-foreground">
+        <p id={`${id}-hint`} className="text-base text-muted-foreground">
           {hint}
         </p>
       )}
       <div
         className={cn(
-          'flex h-12 w-full overflow-hidden rounded-(--r-m) border-[1.5px] border-(--field) bg-surface transition-[border-color,box-shadow] duration-(--t-fast) hover:border-ink has-[input:focus-visible,select:focus-visible]:border-ink has-[input:focus-visible,select:focus-visible]:shadow-[0_0_0_3px_var(--bg),0_0_0_6px_var(--em)] motion-reduce:transition-none',
-          error && 'border-err ring-[3px] ring-err/25',
-          readOnly && 'border-border bg-sunk text-muted-foreground',
+          'flex h-13 w-full overflow-hidden rounded-[1rem] bg-surface shadow-[inset_0_0_0_1px_var(--line-2)] transition-[box-shadow] duration-200 has-[input:focus]:shadow-[inset_0_0_0_1.5px_var(--ink)] has-[input:focus-visible,select:focus-visible]:outline-2 has-[input:focus-visible,select:focus-visible]:outline-offset-2 has-[input:focus-visible,select:focus-visible]:outline-(--em) motion-reduce:transition-none',
+          error && 'shadow-[inset_0_0_0_1.5px_var(--em)] has-[input:focus]:shadow-[inset_0_0_0_1.5px_var(--em)]',
+          readOnly && 'shadow-[inset_0_0_0_1px_var(--line)] text-muted-ink',
         )}
       >
-        <div className={cn('relative flex shrink-0 items-center gap-1 border-r border-border pr-2 pl-3', !readOnly && 'bg-tint')}>
+        <div className={cn('relative flex shrink-0 items-center gap-1 border-r border-(--line) pr-2.5 pl-4 text-[0.9375rem]', !readOnly && 'bg-hueso')}>
           {sharesCode(country) && (
             <span aria-hidden className="text-sm font-medium text-muted-foreground">
               {country}
             </span>
           )}
-          <span aria-hidden className="text-[15px] tabular-nums">
+          <span aria-hidden className="tabular-nums">
             +{callingCode(country)}
           </span>
           {!readOnly && <ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />}
@@ -87,11 +88,7 @@ export function PhoneField({ id, label, value, onChange, hint, error, readOnly, 
           className="min-w-0 flex-1 bg-transparent px-3.5 text-base tabular-nums outline-none"
         />
       </div>
-      {error && (
-        <p id={`${id}-error`} className="font-medium text-err">
-          {error}
-        </p>
-      )}
+      <FieldMessage id={`${id}-error`}>{error}</FieldMessage>
     </div>
   );
 }

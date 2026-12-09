@@ -21,7 +21,7 @@ export function PersonAvatar({
       aria-hidden
       className={cn(
         'flex aspect-square shrink-0 items-center justify-center rounded-full',
-        tono === 'carbon' ? 'bg-ink text-[0.9375rem] font-semibold text-(color:--on-primary)' : 'bg-tint font-medium',
+        tono === 'carbon' ? 'bg-ink text-[0.9375rem] font-semibold text-(color:--on-primary)' : 'bg-arena font-semibold',
         className,
       )}
     >
