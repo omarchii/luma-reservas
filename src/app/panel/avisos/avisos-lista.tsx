@@ -1,9 +1,17 @@
-import { Bell } from 'lucide-react';
+import { Bell, CalendarDays, Globe, Lock, Pause, User, type LucideIcon } from 'lucide-react';
 import { openNotificationAction } from '@/app/panel/avisos/actions';
 import { Avatar } from '@/components/kit/avatar';
 import { RENGLONES } from '@/components/kit/renglon-dato';
-import type { AvisoFila } from '@/lib/panel/avisos-fila';
+import type { AvisoFila, TipoDeAviso } from '@/lib/panel/avisos-fila';
 import { cn } from '@/lib/utils';
+
+/** El ícono de cada aviso (dibujo `AV5`, p5-linea.js:247-249); con quien lo originó, va su foto o su inicial. */
+const ICONO: Record<TipoDeAviso, LucideIcon> = { persona: User, clase: CalendarDays, pausa: Pause, pagina: Globe, permiso: Lock, otro: Bell };
+
+function Icono({ tipo }: { tipo: TipoDeAviso }) {
+  const I = ICONO[tipo];
+  return <I className="size-5" />;
+}
 
 /**
  * Los avisos en una sola lista, sin títulos de día (bloque 5, `avisos`; lista junta, duda 17): cada uno es un botón que
@@ -32,7 +40,7 @@ export function AvisosLista({ avisos, alAbrir }: { avisos: AvisoFila[]; alAbrir?
                 <Avatar name={a.quien.nombre} src={a.quien.foto} className="relative size-10 flex-none" />
               ) : (
                 <span aria-hidden className="relative grid size-10 flex-none place-items-center rounded-full bg-background shadow-[inset_0_0_0_1px_var(--line)]">
-                  <Bell className="size-5" />
+                  <Icono tipo={a.tipo} />
                 </span>
               )}
               <span className="relative flex min-w-0 flex-1 flex-col leading-[1.35] [overflow-wrap:anywhere]">

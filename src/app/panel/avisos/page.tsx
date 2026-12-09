@@ -29,7 +29,7 @@ export default async function AvisosPage() {
       <PageHead id={TITLE_ID} eyebrow="Para ti" title="Avisos" className="rise" />
       {avisos.length === 0 ? (
         <Card className="rise gap-0 p-0" style={{ '--i': 1 } as React.CSSProperties}>
-          <EmptyState enTarjeta className="py-16" icon={<Bell />} title="Todo en calma">
+          <EmptyState enTarjeta className="px-11 py-16" icon={<Bell />} title="Todo en calma">
             <p>Cuando haya algo para ti, te avisamos aquí y en la campana.</p>
           </EmptyState>
         </Card>

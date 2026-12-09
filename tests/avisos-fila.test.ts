@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { avisosDe, cuandoAviso, hayNuevos } from '@/lib/panel/avisos-fila';
+import { avisosDe, cuandoAviso, hayNuevos, tipoDeAviso } from '@/lib/panel/avisos-fila';
 import type { NotificationView } from '@/lib/notifications/service';
 
 const ahora = new Date('2026-12-09T17:00:00Z'); // miércoles 9, 12:00 en Cancún (UTC−5)
@@ -37,6 +37,18 @@ describe('cuandoAviso', () => {
   });
 });
 
+describe('tipoDeAviso', () => {
+  it('sale de la pantalla a la que lleva', () => {
+    expect(tipoDeAviso('/panel/equipo/solicitudes/7')).toBe('persona');
+    expect(tipoDeAviso('/panel/mi-perfil')).toBe('persona');
+    expect(tipoDeAviso('/panel/clases?dia=2026-12-09')).toBe('clase');
+    expect(tipoDeAviso('/panel/pausas')).toBe('pausa');
+    expect(tipoDeAviso('/panel/publicar')).toBe('pagina');
+    expect(tipoDeAviso('/panel/avisos')).toBe('otro');
+    expect(tipoDeAviso('/panel')).toBe('otro');
+  });
+});
+
 describe('avisosDe', () => {
   const avisos = avisosDe(
     [aviso('a', '2026-12-09T16:40:00Z', false, { name: 'Gaby', photoKey: 'f/gaby.webp' }), aviso('b', '2026-12-09T14:05:00Z', true), aviso('c', '2026-12-08T23:05:00Z', false)],
@@ -49,7 +61,7 @@ describe('avisosDe', () => {
   });
 
   it('cada aviso dice si está sin leer y trae la foto de quien lo originó', () => {
-    expect(avisos[0]).toEqual({ id: 'a', mensaje: 'Aviso a', cuando: 'Hace 20 min', sinLeer: true, quien: { nombre: 'Gaby', foto: 'https://fotos.test/f/gaby.webp' } });
+    expect(avisos[0]).toEqual({ id: 'a', mensaje: 'Aviso a', cuando: 'Hace 20 min', sinLeer: true, tipo: 'otro', quien: { nombre: 'Gaby', foto: 'https://fotos.test/f/gaby.webp' } });
     expect(avisos[1]).toMatchObject({ sinLeer: false, quien: null });
   });
 
