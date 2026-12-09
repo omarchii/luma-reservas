@@ -277,8 +277,12 @@ async function main() {
   const pendientes = [...aCorrer];
   const hechos = [];
   console.log(`› ${cual}: ${reparto}; ${aCorrer.length} fila(s), ${tope} a la vez, a las ${RED_HORA}.`);
+  // Las primeras filas arrancan escalonadas (RED_ESCALON, 45 s): si compilan la primera pantalla a la vez, alguna pasa
+  // de los 5 s de un expect. Lo compilado se guarda por fila (e2e-hora.cjs), así que a partir de ahí ya no pesa.
+  const escalon = Number(process.env.RED_ESCALON ?? 45) * 1000;
   await Promise.all(
-    Array.from({ length: tope }, async () => {
+    Array.from({ length: tope }, async (_, i) => {
+      if (i > 0 && escalon > 0) await new Promise((r) => setTimeout(r, i * escalon));
       while (pendientes.length && !interrumpida) hechos.push(await correrGrupo(pendientes.shift()));
     }),
   );
