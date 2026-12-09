@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { ArchPortrait } from '@/components/kit/arch-portrait';
 import { Notice } from '@/components/kit/notice';
 import { Sheet } from '@/components/kit/sheet';
+import { LIGA } from '@/components/kit/renglon-dato';
 import { Button } from '@/components/ui/button';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { maxZoomFor, type Focus } from '@/lib/photos/frame';
@@ -91,6 +92,8 @@ type Props = {
   onError?: (texto: string | null, vez: number) => void;
   /** Cómo se ve el botón de elegir (por omisión, secundario). Galería lo lleva principal, como el dibujo. */
   changeVariant?: 'default' | 'secondary';
+  /** En un renglón: solo la liga «Cambiar», sin la foto, el nombre ni la frase de abajo. */
+  compact?: boolean;
 };
 
 /** ¿El recorte tiene esta forma? (±3 %, como lo revisa el servidor.) */
@@ -108,7 +111,7 @@ type Source = { file: File; url: string; recrop?: undefined } | { file?: undefin
  * La anterior se queda si algo falla. En las fotos del equipo, la franja oscura de abajo es donde la tarjeta
  * de la web pone la bio: así se ve que la cara no quede debajo.
  */
-export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. Entre más luz, mejor.', label, currentUrl, onUploaded, disabled, hidePreview, labelHidden, recrop, sheetEyebrow, recropLabel, recropAfter, chooseText = 'Elegir foto', changeText, enLinea, onRecortando, sinAvisoAlSubir, onError, changeVariant = 'secondary' }: Props) {
+export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. Entre más luz, mejor.', label, currentUrl, onUploaded, disabled, hidePreview, labelHidden, recrop, sheetEyebrow, recropLabel, recropAfter, chooseText = 'Elegir foto', changeText, enLinea, onRecortando, sinAvisoAlSubir, onError, changeVariant = 'secondary', compact }: Props) {
   const inputId = useId();
   const labelId = `${inputId}-label`;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -169,6 +172,8 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
 
   function showError(text: string) {
     setError((prev) => ({ text, n: (prev?.n ?? 0) + 1 }));
+    // En un renglón (`compact`) no hay lugar para el error debajo del botón: sin `onError` ni la hoja abierta, sale en el aviso.
+    if (compact && !onError && !source) toast.error(text);
   }
 
   function close() {
@@ -490,15 +495,21 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
             <div className="flex flex-col items-start gap-2">
               <div className="flex flex-wrap gap-2">
                 {!recropAfter && recropButton}
-                <Button ref={triggerRef} type="button" variant={changeVariant} aria-describedby={labelId} onClick={() => inputRef.current?.click()} disabled={disabled}>
-                  <ImageUp aria-hidden /> {currentUrl ? (changeText ?? 'Cambiar foto') : chooseText}
-                </Button>
+                {compact ? (
+                  <button ref={triggerRef} type="button" className={LIGA} aria-label={`Cambiar ${label.toLowerCase()}`} onClick={() => inputRef.current?.click()} disabled={disabled}>
+                    Cambiar
+                  </button>
+                ) : (
+                  <Button ref={triggerRef} type="button" variant={changeVariant} aria-describedby={labelId} onClick={() => inputRef.current?.click()} disabled={disabled}>
+                    <ImageUp aria-hidden /> {currentUrl ? (changeText ?? 'Cambiar foto') : chooseText}
+                  </Button>
+                )}
                 {recropAfter && recropButton}
               </div>
-              {hint && <p className="text-base text-muted-foreground">{hint}</p>}
+              {hint && !compact && <p className="text-base text-muted-foreground">{hint}</p>}
             </div>
           </div>
-          {!source && !onError && errorText}
+          {!source && !onError && !compact && errorText}
         </>
       )}
 
