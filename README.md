@@ -109,6 +109,23 @@ pnpm test:e2e:hora "2026-12-05 22:30" tests/e2e/horario.alumna.ts   # hora de Ca
 - Que la hora no se aleje mucho de hoy (semanas, no meses ni el pasado lejano): con el reloj corrido, la descarga de las fuentes de Google que hace `next dev` valida el certificado con esa fecha y, fuera de su vigencia, sale con la letra de reemplazo y las pruebas que miden texto pueden fallar solo aquí.
 - Las pruebas no deben suponer la hora: si algo cambia con ella, que lo lean de lo que preparó `e2e-prepare.ts` (por ejemplo `tests/e2e/fixtures/horario.json`, los días con clase) y se corran también a la hora difícil con este comando.
 
+**La red de capturas** (`pnpm red panel|alumna`) usa este contenedor a la hora fija `RED_HORA` (2026-12-09 11:00) y compara punto por punto con `fidelidad/base/<lado>`:
+
+```
+pnpm red alumna                    # corre y compara con la base
+pnpm red alumna --base [--forzar]  # saca la base (una que ya existe solo con --forzar)
+pnpm red alumna --solo "Mis clases" # solo esas pruebas (grep de Playwright) y solo sus capturas
+pnpm red alumna --aceptar          # pasa a base lo de la última corrida, sin volver a correr (con OK)
+pnpm red alumna --repartir         # sugiere minutos y repartos con los tiempos de la última corrida completa
+```
+
+- Cada lado se parte en **grupos fijos** de archivos (`scripts/red-filas.cjs`, por tiempo medido): la alumna en 3 (el 2d; 2c, 2e y capturas; avisos, 2f, páginas y tres puntos), el panel en 1. Cada grupo corre en su contenedor, con su servidor y su base, y todos empiezan a la misma hora. La alumna baja de ~35 a ~13 min.
+- `RED_FILAS` (3) dice **cuántos van a la vez**, no cómo se parte: con menos, los demás esperan turno y las fotos salen iguales. Si ya corre la red de otra carpeta, baja solo. `RED_MEMORIA` (6g; `0` lo quita) es el tope de cada contenedor: cada uno usa de 4 a 5 GB, y Docker trae 15,5 GB salvo que se suba en `.wslconfig`.
+- Cada grupo tiene su base: un archivo ya no ve lo que dejaba otro de otro grupo (lugares, contadores). **Una base sacada en fila, o con otro reparto, no sirve para comparar**: la corrida lo avisa. Mover un archivo de grupo, o cambiar los minutos, pide base nueva. Un archivo de capturas nuevo corre en un grupo «resto» hasta darle sus minutos.
+- Al final sale una tabla por grupo (minutos, estado, pruebas falladas) y, si uno falló, el final de su registro (`test-results-hora/f<n>.log`). La última corrida queda en `test-results-hora/ULTIMA-<lado>.json`, que es lo que lee `--aceptar`; este se niega si hubo pruebas falladas. Tras un `--solo` solo cambian esas capturas, y `COMMIT.txt` lo anota.
+- Con `--solo` corren esas pruebas sin las de antes de su archivo: si una depende de otra (cancelar después de reservar), puede salir distinta sola. La red completa es la que manda.
+- En Git Bash, si el patrón empieza con `/`, va `MSYS_NO_PATHCONV=1` delante. En PowerShell las variables van así: `$env:RED_FILAS=1; pnpm red alumna`.
+
 - Las de lógica copian una base ya preparada (`tests/helpers/global-setup.ts` la migra una vez por corrida) y `createTestDb` la cierra al terminar cada prueba; en un `beforeAll` va `createTestDb({ compartida: true })`.
 - **CI** (`.github/workflows/ci.yml`): Railway espera a que termine. Tarda unos 3 minutos y medio: cada máquina tarda casi 2 en prepararse, así que cada una lleva cerca de un minuto de pruebas. Corren a la vez estilo, tipos con Postgres real y build (tres máquinas); las de lógica en cuatro partes; y las de navegador en doce grupos, cada uno con su servidor y su base. Un archivo o un bloque (`test.describe`) e2e nuevo cae solo en el grupo "resto" de su tamaño; un *proyecto* nuevo de Playwright hay que agregarlo. Si un grupo crece de más, se parte en `ci.yml`. En la CI cada prueba de navegador se intenta una vez más: si pasa a la segunda queda como `flaky` en el registro, y conviene arreglarla.
 
