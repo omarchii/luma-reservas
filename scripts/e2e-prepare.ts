@@ -847,10 +847,11 @@ async function main() {
     // siempre es hoy (las clases nacen solo hacia adelante; pasada la última del día, o en domingo, empieza mañana).
     // horario.alumna.ts lo lee para saber si el primer botón es «HOY» sin depender de la hora a la que se corre.
     // `diasSinLugar`: los de la tira en que no hay nada que reservar (arriba); `abrirUnaClase` y `elegirDia` no los cuentan.
+    // `claseDeSofia`: la clase que Sofía ya tiene reservada (`ultima`, arriba), para «si ya tiene lugar» de reservar.alumna.ts.
     {
       const dias = await db.selectDistinct({ d: classSession.localDate }).from(classSession).where(and(eq(classSession.status, 'programada'), gte(classSession.localDate, hoy))).orderBy(asc(classSession.localDate));
       mkdirSync(FIXTURES, { recursive: true });
-      writeFileSync(`${FIXTURES}/horario.json`, JSON.stringify({ diasConClase: dias.map((r) => r.d), diasSinLugar }, null, 2));
+      writeFileSync(`${FIXTURES}/horario.json`, JSON.stringify({ diasConClase: dias.map((r) => r.d), diasSinLugar, claseDeSofia: ultima.id }, null, 2));
     }
 
     // Fotos para subir desde el navegador (no van a git).
