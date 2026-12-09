@@ -79,7 +79,7 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
       listo('Listo.');
       return;
     }
-    // Sin la barra de guardar (que llevaba el foco), el foco va al primer campo que hay que corregir (tras pintar, para
+    // El foco va al primer campo que hay que corregir (tras pintar, para
     // que ya traiga `aria-invalid`). Con choque no hay campo marcado y `ConflictNotice` se enfoca solo; no se lee
     // `f.conflict` aquí, que después del `await` sería el valor de antes. (No `enfocarElError` de la 4.8: sin campo
     // marcado iría al botón y le quitaría el foco a `ConflictNotice`.)

@@ -7,8 +7,8 @@ import { UNSAVED_LEAVE } from '@/lib/messages';
  * Con cambios sin guardar: avisa al cerrar la pestaña y pregunta antes de seguir un enlace de la página.
  * Límites: no atrapa el botón Atrás del navegador ni la navegación desde código (`router.push`).
  *
- * Con `links: false` solo queda el aviso al cerrar la pestaña: lo usa la barra de guardar (useSaveBar),
- * porque ahí los enlaces los detiene el armazón y la barra parpadea en vez de preguntar.
+ * Con `links: false` solo queda el aviso al cerrar la pestaña: lo usa `PreguntaAlSalir`,
+ * que pregunta con su propia hoja, también por la ✕ y el gesto.
  */
 export function useUnsavedGuard(dirty: boolean, { links = true }: { links?: boolean } = {}) {
   useEffect(() => {

@@ -47,7 +47,6 @@ const TINTE_PENDIENTE = [
 const FFFDF8_PENDIENTE = [
   'app/panel/estudio/hours-dialog.tsx',
   'app/panel/galeria/gallery-editor.tsx',
-  // components/kit/save-bar.tsx no va: la 4.8 la vistió de blanco (sin #fffdf8) y el paso 5 la borra.
 ];
 
 describe('limpieza del kit del panel (base compartida, paso 4)', () => {

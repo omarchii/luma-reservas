@@ -10,7 +10,7 @@ import { describedBy } from '@/lib/aria-campo';
 
 /**
  * ¿Hay en este formulario algún LimitedField pasado de su límite? Para guardar por otro camino que no
- * sea el envío normal (por ejemplo "Guardar de todos modos" o una barra de guardar): si da true, llama a
+ * sea el envío normal (por ejemplo "Guardar de todos modos"): si da true, llama a
  * `form.requestSubmit()` en vez de guardar, y cada campo pasado muestra su aviso y se lleva el foco.
  */
 export function isFormOverLimit(form: HTMLFormElement | null | undefined): boolean {

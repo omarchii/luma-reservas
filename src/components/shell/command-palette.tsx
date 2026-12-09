@@ -15,7 +15,6 @@ import { groupItems, matchItems, type SearchItem } from '@/lib/search';
 import { cn } from '@/lib/utils';
 import { NAV_ICONS } from './nav-icons';
 import { iconoDeRuta } from './nav-items';
-import { useSaveBarSlot } from './save-bar-context';
 
 // El buscador es de computadora (desde 1024 px, como el menú lateral): en el teléfono no se abre (ni con el atajo) y se cierra si la ventana se achica.
 
@@ -84,25 +83,16 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
   // Se cerró para preguntar «¿Salir sin guardar?»: el buscador no devuelve el foco (se lo quitaría a la hoja); la hoja lo
   // devuelve al botón de la barra al cerrarse.
   const preguntando = useRef(false);
-  // Las pantallas de hoy avisan con la barra de guardar (como la ✕ en useRegresar): parpadea y no se sale.
-  const { state: saveBar, bump } = useSaveBarSlot();
-  const sucio = !!saveBar?.dirty;
 
   const go = useCallback(
     (item: SearchItem | undefined) => {
       if (!item) return;
-      if (sucio) {
-        // Se cierra para que se vea la barra («Guarda o descarta antes de salir»); el foco vuelve al botón.
-        setOpen(false);
-        bump();
-        return;
-      }
       // Con cambios sin guardar, la misma hoja «¿Salir sin guardar?» que la ✕ y los enlaces; sin cambios, salta directo.
       preguntando.current = pedirSalir(() => router.push(item.href), trigger.current);
       setOpen(false);
       if (!preguntando.current) router.push(item.href);
     },
-    [router, sucio, bump],
+    [router],
   );
 
   /** Pide las personas. Al acercarse al botón, al abrir y con «Volver a intentar». Una sola consulta a la vez. */
