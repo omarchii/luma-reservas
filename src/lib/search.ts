@@ -46,7 +46,7 @@ function score(item: SearchItem, q: string) {
 }
 
 /**
- * Primero lo que empieza una palabra con lo escrito, luego lo que lo contiene. Máximo 8.
+ * En el orden de `score` (nombre, pista y palabras escondidas), luego por tipo y por nombre. Máximo 8.
  * Sin texto, todas las secciones que la persona puede abrir (sin tope: es su menú completo).
  */
 export function matchItems(items: SearchItem[], query: string): SearchItem[] {
