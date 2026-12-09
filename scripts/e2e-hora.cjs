@@ -74,6 +74,9 @@ const run = docker([
   // Las dependencias de Linux se guardan entre corridas, una carpeta por worktree.
   '-v', 'luma-e2e-hora-pnpm:/pnpm-store',
   '-v', `luma-e2e-hora-nm-${carpeta}:/app/node_modules`,
+  // Cada fila de la red guarda lo que compila next dev (Turbopack lo guarda en .next): desde la segunda corrida las
+  // páginas ya no se compilan en frío, que con tres servidores a la vez pasaba de los 5 s de un expect.
+  ...(/^f\d+$/.test(fila) ? ['-v', `luma-e2e-hora-next-${carpeta}-${fila}:/app/.next`] : []),
   imagen, hora, ...argumentos,
 ]);
 process.exit(run.status ?? 1);
