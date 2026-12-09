@@ -2,7 +2,7 @@
 // Si cambia (git -C ../web log -1 --format=%h -- src/components/Footer.astro), revisar esto. Colores y letra del .astro;
 // las medidas, las del pie achicado del dibujo (p5-v2.css:89-104 y 147-150: relleno 34 24 36, botones apilados y al
 // centro con 14 entre ellos y 38 debajo, 30 entre grupos, 14 bajo cada título, horario en 16).
-// Dentro de WebScope las medidas van en px (el rem del panel crece con la letra de Mi cuenta; la web no) y no se usan
+// Dentro de WebScope las medidas van en px (el rem del panel crece con la letra de Cuenta; la web no) y no se usan
 // sm:/md:/lg: (miran la ventana real): se escriben web-sm:/web-md:/web-lg: (web-scope.tsx:10-11).
 // Solo lo que sale de Estudio (D-47): sin «LÜMA», «Menú», «Ubicación» ni los derechos. Los enlaces van sin href.
 import { whatsappDisplay } from '@/lib/phone';

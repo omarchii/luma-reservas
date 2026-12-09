@@ -35,9 +35,10 @@ export function AvisosDesplegable({ etiqueta, className, children }: { etiqueta:
     if (abierto) setAbierto(false);
   }
 
-  async function cargar() {
+  /** `callado`: vuelve a pedirlos sin quitar los que se ven (tras «Marcar todos»). */
+  async function cargar({ callado = false } = {}) {
     const este = ++pedido.current;
-    setEstado({ que: 'cargando' });
+    if (!callado) setEstado({ que: 'cargando' });
     let siguiente: Estado;
     try {
       const r = await avisosDeLaCampanaAction();
@@ -69,7 +70,7 @@ export function AvisosDesplegable({ etiqueta, className, children }: { etiqueta:
               <Popover.Title id={tituloId} tabIndex={-1} className="flex-1 font-heading text-[1.375rem] outline-none">
                 Avisos
               </Popover.Title>
-              {estado.que === 'listo' && estado.puedeMarcar && <MarkAllReadButton titleId={tituloId} alTerminar={() => void cargar()} />}
+              {estado.que === 'listo' && estado.puedeMarcar && <MarkAllReadButton titleId={tituloId} alTerminar={() => cargar({ callado: true })} />}
               <Popover.Close
                 aria-label="Cerrar los avisos"
                 className="grid size-10 flex-none place-items-center rounded-full shadow-[inset_0_0_0_1px_var(--line)] outline-none hover:text-em focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ink motion-safe:transition-[color,scale] motion-safe:duration-200 motion-safe:ease-ui motion-safe:active:scale-[.94]"
@@ -77,9 +78,13 @@ export function AvisosDesplegable({ etiqueta, className, children }: { etiqueta:
                 <X aria-hidden className="size-5" />
               </Popover.Close>
             </header>
+            {/* Siempre está: así el lector anuncia «Cargando…» también al intentar de nuevo. */}
+            <span role="status" className="sr-only">
+              {estado.que === 'cargando' && 'Cargando…'}
+            </span>
             {estado.que === 'cargando' ? (
               // Con la forma de lo que viene: un renglón de 18 al 70 % y dos de 44 (p5-linea.js:253).
-              <div aria-busy="true" aria-label="Cargando" className="flex flex-col gap-2.5 pt-2.5 pb-2">
+              <div aria-hidden className="flex flex-col gap-2.5 pt-2.5">
                 <span className={`${HUESO} h-[1.125rem] w-[70%]`} />
                 <span className={`${HUESO} h-11`} />
                 <span className={`${HUESO} h-11`} />

@@ -6,13 +6,13 @@ import { logAudit } from '@/lib/audit';
 import { assertCan, type Actor } from '@/lib/permissions/service';
 import { parseInput } from '@/lib/validation';
 
-// La misma regla que el nombre en Usuarios (src/lib/accounts/service.ts, nameSchema), dicha en tú.
+// La misma regla que el nombre en Permisos (src/lib/accounts/service.ts, nameSchema), dicha en tú.
 const nameInput = z.object({
   name: z.string({ error: 'Revisa los datos.' }).trim().min(1, 'Escribe tu nombre.').max(60, 'Tu nombre puede tener hasta 60 letras.'),
 });
 
 /**
- * Mi cuenta › Guardar nombre. Solo el nombre de la cuenta (menú, Usuarios, Avisos, registro); la ficha del
+ * Cuenta › Guardar nombre. Solo el nombre de la cuenta (menú, Permisos, Avisos, registro); la ficha del
  * equipo no cambia. Compara con el nombre de la base, no con el de la sesión, por si alguien más lo cambió.
  */
 export async function setMyName(db: Db, actor: Actor, raw: unknown): Promise<string> {
@@ -32,13 +32,13 @@ export async function markPasswordChanged(db: DbOrTx, userId: string, when = new
   await db.update(user).set({ passwordChangedAt: when }).where(eq(user.id, userId));
 }
 
-/** Lo de Mi cuenta que no viene en la sesión. */
+/** Lo de Cuenta que no viene en la sesión. */
 export async function getAccountExtras(db: DbOrTx, userId: string): Promise<{ passwordChangedAt: Date | null; emailOnRequests: boolean }> {
   const [u] = await db.select({ passwordChangedAt: user.passwordChangedAt, emailOnRequests: user.emailOnRequests }).from(user).where(eq(user.id, userId));
   return u ?? { passwordChangedAt: null, emailOnRequests: true };
 }
 
-/** Mi cuenta › Avisos por correo: si le llega correo cuando una coach propone un cambio. Devuelve cómo quedó. */
+/** Cuenta › Avisos por correo: si le llega correo cuando una coach propone un cambio. Devuelve cómo quedó. */
 export async function setEmailOnRequests(db: Db, actor: Actor, on: boolean): Promise<boolean> {
   assertCan(actor, 'perfil.aprobar');
   const value = on === true;

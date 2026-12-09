@@ -90,7 +90,7 @@ export async function createTeamMember(db: Db, actor: Actor, raw: unknown) {
 
 type TeamField = keyof typeof TEAM_FIELD_LABELS;
 
-/** "Cambió la bio de Gaby" o, si cambió el nombre, "Cambió el nombre de Gaby a Gabriela y también la bio". */
+/** "Cambió la presentación de Gaby" o, si cambió el nombre, "Cambió el nombre de Gaby a Gabriela y también la presentación". */
 function editSummary(before: string, after: string, changed: TeamField[]) {
   // "Qué es en LÜMA" cambia `kind` y `role` a la vez: se anota una sola vez.
   const others = changed.filter((k) => k !== 'name' && !(k === 'role' && changed.includes('kind'))).map((k) => TEAM_FIELD_LABELS[k]);

@@ -273,7 +273,7 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
                 onKeyDown={onKeyDown}
                 className="h-15 min-w-0 flex-1 bg-transparent text-lg outline-none placeholder:text-muted-ink"
               />
-              <Dialog.Close aria-label="Cerrar" className="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
+              <Dialog.Close aria-label="Cerrar" className="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-hueso focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
                 <X className="size-5" aria-hidden />
               </Dialog.Close>
             </div>
@@ -309,7 +309,7 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
                           e.preventDefault();
                           go(item);
                         }}
-                        className={cn('flex min-h-12 items-center gap-3 rounded-[12px] px-3 text-ink no-underline', selected && 'bg-tint')}
+                        className={cn('flex min-h-12 items-center gap-3 rounded-[12px] px-3 text-ink no-underline', selected && 'bg-arena')}
                       >
                         <Icon className="size-5 shrink-0" aria-hidden />
                         <span className="min-w-0 truncate">{item.label}</span>
@@ -338,7 +338,7 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
                     input.current?.focus();
                     load();
                   }}
-                  className="min-h-11 shrink-0 rounded-full border border-ink px-5 font-medium text-ink hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                  className="min-h-11 shrink-0 rounded-full border border-ink px-5 font-medium text-ink hover:bg-hueso focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                 >
                   Volver a intentar
                 </button>

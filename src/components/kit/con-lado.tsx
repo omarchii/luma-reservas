@@ -4,7 +4,7 @@ import { createContext, useContext, useLayoutEffect, useRef, useState } from 're
 import { cn } from '@/lib/utils';
 
 /**
- * Dónde se parte en dos columnas, en rem (el rem crece con la letra de Mi cuenta, globals.css:108-109).
+ * Dónde se parte en dos columnas, en rem (el rem crece con la letra de Cuenta, globals.css:108-109).
  * `ancho`: 56rem (por omisión). `bajo`: 43rem; a 1024 con el menú abierto y letra normal el contenedor mide
  * 1024 − 232 − 80 = 712 px y la columna se queda; con «grande» o «más grande» no cabe y lo de la derecha se va.
  * Las clases van escritas enteras: Tailwind no arma nombres de clase en tiempo de ejecución.

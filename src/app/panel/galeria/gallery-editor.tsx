@@ -362,7 +362,7 @@ function Tile({ def, photo, on, flashKey, className, onSelect }: { def: Slot; ph
         <small
           aria-hidden
           data-on={on || undefined}
-          className="absolute bottom-2 left-2 z-1 max-w-[calc(100%-1rem)] translate-y-1 truncate rounded-full bg-[rgba(255,253,248,.94)] px-2.5 py-1 text-xs leading-[1.3] font-medium text-ink opacity-0 transition-[opacity,translate] duration-200 ease-ui group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100 data-[on]:translate-y-0 data-[on]:opacity-100 motion-reduce:transition-none"
+          className="absolute bottom-2 left-2 z-1 max-w-[calc(100%-1rem)] translate-y-1 truncate rounded-full bg-white/94 px-2.5 py-1 text-xs leading-[1.3] font-medium text-ink opacity-0 transition-[opacity,translate] duration-200 ease-ui group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100 data-[on]:translate-y-0 data-[on]:opacity-100 motion-reduce:transition-none"
         >
           {def.label}
         </small>

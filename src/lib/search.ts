@@ -4,7 +4,7 @@
  *
  * - seccion: un destino del menú (Inicio, Estudio, Publicar…).
  * - persona: una ficha del equipo (lo que sale en la página).
- * - cuenta: una persona que entra al panel (Usuarios). Va aparte de las fichas: la misma persona
+ * - cuenta: una persona que entra al panel (Permisos). Va aparte de las fichas: la misma persona
  *   puede tener las dos, y llevan a pantallas distintas.
  */
 export type SearchKind = 'seccion' | 'persona' | 'cuenta';

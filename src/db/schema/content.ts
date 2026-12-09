@@ -24,7 +24,7 @@ export const photo = pgTable('photo', {
   mobile: jsonb('mobile').$type<{ key: string; width: number; height: number; crop: { x: number; y: number; width: number; height: number } | null; auto: boolean }>(),
   /**
    * Las fotos de los lugares de la página van enteras: qué parte queda a la vista, en % (object-position).
-   * Vacío en las del equipo y Mi cuenta, que sí van recortadas.
+   * Vacío en las del equipo y Cuenta, que sí van recortadas.
    */
   focus: jsonb('focus').$type<{ x: number; y: number }>(),
   /** Medidas de la versión grande. */
