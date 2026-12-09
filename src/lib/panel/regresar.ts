@@ -26,3 +26,15 @@ export function apilar(pila: readonly string[], pathname: string): string[] {
 export function hayAnterior(pila: readonly string[]): boolean {
   return pila.length > 1;
 }
+
+/**
+ * ¿La pila empieza de cero en esta pantalla? Solo el primer montaje del documento hereda la pila guardada, y solo si
+ * llegó recargando o con Atrás/Adelante; un enlace, la dirección escrita, el prerender o un tipo desconocido empiezan
+ * de cero, y también los montajes siguientes del armazón (volver a entrar tras cerrar sesión). Dentro de un montaje,
+ * cambiar de pantalla apila.
+ */
+export function empiezaDeCero({ primeraDelMontaje, primeraDelDocumento, tipo }: { primeraDelMontaje: boolean; primeraDelDocumento: boolean; tipo: string | undefined }): boolean {
+  if (!primeraDelMontaje) return false;
+  if (!primeraDelDocumento) return true;
+  return tipo !== 'reload' && tipo !== 'back_forward';
+}

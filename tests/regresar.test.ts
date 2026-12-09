@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PILA_MAX, apilar, hayAnterior, iniciarPila, leerPila } from '@/lib/panel/regresar';
+import { PILA_MAX, apilar, empiezaDeCero, hayAnterior, iniciarPila, leerPila } from '@/lib/panel/regresar';
 import { escondidaTras } from '@/lib/use-esconder-al-bajar';
-import { DISTANCIA, ORILLA, esDeslizarParaRegresar } from '@/lib/use-regresar-deslizando';
+import { DISTANCIA, HOJAS, NO_EMPIEZA, ORILLA, esDeslizarParaRegresar } from '@/lib/use-regresar-deslizando';
 
 describe('la pila de rutas', () => {
   it('empieza con la pantalla en la que entras', () => {
@@ -32,6 +32,16 @@ describe('la pila de rutas', () => {
     expect(leerPila('[1,2]')).toEqual([]);
     expect(leerPila('["/panel","/panel/ajustes"]')).toEqual(['/panel', '/panel/ajustes']);
   });
+  it('solo el primer montaje del documento hereda la pila, y solo al recargar o con Atrás/Adelante', () => {
+    const primera = { primeraDelMontaje: true, primeraDelDocumento: true };
+    expect(empiezaDeCero({ ...primera, tipo: 'reload' })).toBe(false);
+    expect(empiezaDeCero({ ...primera, tipo: 'back_forward' })).toBe(false);
+    for (const tipo of ['navigate', 'prerender', undefined]) expect(empiezaDeCero({ ...primera, tipo }), String(tipo)).toBe(true);
+    // Otro montaje del armazón en el mismo documento (volver a entrar tras cerrar sesión): de cero.
+    expect(empiezaDeCero({ primeraDelMontaje: true, primeraDelDocumento: false, tipo: 'reload' })).toBe(true);
+    // Cambiar de pantalla dentro del montaje: apila.
+    expect(empiezaDeCero({ primeraDelMontaje: false, primeraDelDocumento: false, tipo: 'navigate' })).toBe(false);
+  });
 });
 
 describe('la barra se esconde al bajar', () => {
@@ -54,5 +64,9 @@ describe('deslizar para regresar (DESIGN_RULES §6)', () => {
     expect(esDeslizarParaRegresar({ x: ORILLA + 1, y: 300 }, { x: 200, y: 300 })).toBe(false);
     expect(esDeslizarParaRegresar({ x: 10, y: 300 }, { x: 10 + DISTANCIA - 1, y: 300 })).toBe(false);
     expect(esDeslizarParaRegresar({ x: 10, y: 300 }, { x: 110, y: 380 })).toBe(false);
+  });
+  it('las confirmaciones cuentan como hoja y los campos no dejan empezar', () => {
+    expect(HOJAS.split(',')).toEqual(['[role="dialog"]', '[role="alertdialog"]']);
+    for (const s of ['[data-desliza]', 'input', 'textarea', 'select', '[contenteditable]']) expect(NO_EMPIEZA, s).toContain(s);
   });
 });

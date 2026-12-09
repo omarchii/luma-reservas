@@ -25,12 +25,11 @@ export function useEsconderAlBajar({ umbral = UMBRAL_BAJAR, activo = true }: { u
   useEffect(() => {
     if (!activo || prefersReducedMotion()) return;
     let antes = window.scrollY;
-    let pendiente = false;
+    let cuadro = 0;
     const alMover = () => {
-      if (pendiente) return;
-      pendiente = true;
-      requestAnimationFrame(() => {
-        pendiente = false;
+      if (cuadro) return;
+      cuadro = requestAnimationFrame(() => {
+        cuadro = 0;
         const ahora = window.scrollY;
         if (Math.abs(ahora - antes) < umbral && ahora > 0) return;
         const desde = antes;
@@ -39,7 +38,10 @@ export function useEsconderAlBajar({ umbral = UMBRAL_BAJAR, activo = true }: { u
       });
     };
     window.addEventListener('scroll', alMover, { passive: true });
-    return () => window.removeEventListener('scroll', alMover);
+    return () => {
+      window.removeEventListener('scroll', alMover);
+      if (cuadro) cancelAnimationFrame(cuadro);
+    };
   }, [umbral, activo]);
   return activo && escondida;
 }
