@@ -36,7 +36,8 @@ function Boleto({ hecha }: { hecha: Hecha }) {
   return (
     <section aria-label="Tu boleto" className="a-sube relative flex flex-col rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow)" style={{ '--i': 1 } as CSSProperties}>
       <span aria-hidden className="a-luz" />
-      <figure className="-mx-4 -mt-4 mb-4 h-32 overflow-hidden rounded-t-[24px]">
+      {/* Desde 600 (D-58) 190 de alto: 512 × 190, la proporción de 350 × 128 del celular. */}
+      <figure className="-mx-4 -mt-4 mb-4 h-32 overflow-hidden rounded-t-[24px] min-[600px]:h-[190px]">
         <img src={FOTO.src} alt={FOTO.alt} className="size-full object-cover object-[50%_26%]" />
       </figure>
       <div className="flex items-center gap-4">
@@ -72,7 +73,8 @@ function Boleto({ hecha }: { hecha: Hecha }) {
 
 function HechaCelular({ hecha, name, device, onInstalar }: { hecha: Hecha; name: string; device: InstallDevice | null; onInstalar: () => void }) {
   return (
-    <div className="flex flex-col gap-4 px-6 pt-[calc(env(safe-area-inset-top)+24px)] pb-8 lg:hidden">
+    // Desde 600 (D-58, lo pidió el usuario) empieza a 72 de arriba: la barra de un iPhone más los 24 del dibujo.
+    <div className="flex flex-col gap-4 px-6 pt-[calc(env(safe-area-inset-top)+24px)] pb-8 min-[600px]:pt-[calc(env(safe-area-inset-top)+72px)] lg:hidden">
       <div className="a-sube flex items-center gap-3.5">
         <Sello />
         <div className="flex min-w-0 flex-col gap-1.5">
