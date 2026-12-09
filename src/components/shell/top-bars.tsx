@@ -32,7 +32,8 @@ export function DesktopTopBar({
       <span aria-hidden />
       <CommandPalette permissions={permissions} />
       <div className="flex items-center gap-2.5 justify-self-end">
-        <NotificationBell count={unreadCount} />
+        {/* En computadora los avisos se despliegan bajo la campana (5.19); en el celular, la campana lleva a la pantalla. */}
+        <NotificationBell count={unreadCount} modo="despliega" />
       </div>
       <PublishReview />
     </div>

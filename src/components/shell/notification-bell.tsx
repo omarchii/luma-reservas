@@ -8,6 +8,7 @@ import { useEffect, useRef } from 'react';
 import { prefersReducedMotion } from '@/lib/breakpoints';
 import { CURVA_UI } from '@/lib/curva';
 import type { Mecida } from '@/lib/panel/campanita';
+import { AvisosDesplegable } from './avisos-desplegable';
 import { EVENTO_CAMPANA } from './use-campanita';
 
 /** `.c-ib.c-camp` (libre-c.css:26-28): 44, blanca con la sombra de tarjeta; al pasar el ratón en computadora, el ícono en tierra; al apretar se hunde (p5-v2.css:277). */
@@ -17,12 +18,20 @@ export const CAMPANA =
 export const nombreCampana = (n: number) => (n === 0 ? 'Avisos, ninguno nuevo' : `Avisos, ${n} sin leer`);
 
 /**
- * La campana con su número de sin leer. Se mece solo cuando el armazón lo pide (`useCampanita`) y solo si tiene número
- * y se ve. Con «menos movimiento», nunca.
+ * La campana con su número de sin leer. En el celular lleva a Avisos (`enlace`); en computadora los despliega
+ * debajo (`despliega`, 5.19; ahí no marca «dónde estás», D-55). Se mece solo cuando el armazón lo pide
+ * (`useCampanita`) y solo si tiene número y se ve. Con «menos movimiento», nunca.
  */
-export function NotificationBell({ count }: { count: number }) {
+export function NotificationBell({ count, modo = 'enlace' }: { count: number; modo?: 'enlace' | 'despliega' }) {
   const here = usePathname() === '/panel/avisos';
   const contenido = useCampanaQueSeMece(count);
+  if (modo === 'despliega') {
+    return (
+      <AvisosDesplegable etiqueta={nombreCampana(count)} className={CAMPANA}>
+        {contenido}
+      </AvisosDesplegable>
+    );
+  }
   return (
     <Link href="/panel/avisos" aria-label={nombreCampana(count)} aria-current={here ? 'page' : undefined} className={CAMPANA}>
       {contenido}

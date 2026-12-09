@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 let ruta = '/panel';
 vi.mock('next/navigation', () => ({ usePathname: () => ruta }));
+// El desplegable (5.19) pide los avisos con una acción del servidor: aquí no se llama.
+vi.mock('@/app/panel/avisos/actions', () => ({ avisosDeLaCampanaAction: vi.fn(), openNotificationAction: vi.fn(), markAllReadAction: vi.fn() }));
 
 const { CAMPANA, NotificationBell, nombreCampana } = await import('@/components/shell/notification-bell');
 
@@ -33,5 +35,15 @@ describe('La campana del panel (.c-ib.c-camp)', () => {
     expect(renderToStaticMarkup(<NotificationBell count={0} />)).not.toContain('aria-current');
     ruta = '/panel/avisos';
     expect(renderToStaticMarkup(<NotificationBell count={0} />)).toContain('aria-current="page"');
+  });
+  it('en computadora (`despliega`) es un botón que abre los avisos debajo, no una liga, y no marca la página actual (D-55)', () => {
+    ruta = '/panel/avisos';
+    const html = renderToStaticMarkup(<NotificationBell count={2} modo="despliega" />);
+    expect(html).toMatch(/^<button/);
+    expect(html).not.toContain('href=');
+    expect(html).not.toContain('aria-current');
+    expect(html).toContain('aria-label="Avisos, 2 sin leer"');
+    expect(html).toContain('aria-expanded="false"');
+    for (const c of CAMPANA.split(' ')) expect(html).toContain(c);
   });
 });
