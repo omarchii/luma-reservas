@@ -184,7 +184,7 @@ export function PermissionsCard({
         {!role && <p className="text-muted-foreground">Todavía no tiene rol. Elige uno.</p>}
       </div>
 
-      <div className="mt-3 flex flex-col items-start gap-1 rounded-(--r-m) bg-tint px-4.5 py-4">
+      <div className="mt-3 flex flex-col items-start gap-1 border-y border-border py-3.5">
         <span className="text-[13px] font-medium tracking-[.16em] text-muted-foreground uppercase">En pocas palabras</span>
         {/* Sin aria-live: el aviso de abajo ya dice qué cambió. */}
         <p className="text-lg leading-snug">{describePermissions(name, perms)}</p>
@@ -212,7 +212,7 @@ export function PermissionsCard({
                       {p.label}
                     </b>
                     {role && extras.has(p.key) && (
-                      <Pill className="min-h-[22px] w-max bg-[var(--hi)] px-2.5 py-px text-[var(--on-hi)]">{`Extra para ${ROLE_NORMAL[role]}`}</Pill>
+                      <Pill tone="accent" className="min-h-[22px] w-max px-2.5 py-px">{`Extra para ${ROLE_NORMAL[role]}`}</Pill>
                     )}
                   </p>
                   <p id={`perm-${p.key}-desc`} className="text-muted-foreground">

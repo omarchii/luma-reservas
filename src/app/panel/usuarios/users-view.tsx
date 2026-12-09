@@ -61,7 +61,8 @@ export function UsersView({ rows, newMember }: { rows: UserRow[]; newMember: New
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
       <PageHead
-        eyebrow="Accesos"
+        eyebrow="Ajustes"
+        eyebrowPhoneOnly
         title="Quién entra al"
         highlight="panel"
         description={`${count} y lo que puede hacer cada una.`}
@@ -95,12 +96,12 @@ export function UsersView({ rows, newMember }: { rows: UserRow[]; newMember: New
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar por nombre o correo"
-            className="rounded-full pl-11"
+            className="h-12 rounded-full pl-11"
           />
         </label>
       </div>
 
-      <section aria-label="Personas" className="rounded-lg bg-surface px-4 py-1 shadow-line-ring lg:px-2.5 lg:pt-1.5 lg:pb-2.5">
+      <section aria-label="Personas" className="rounded-card bg-surface px-4 py-1 shadow-card lg:px-2.5 lg:pt-1.5 lg:pb-2.5">
         <p role="status" className="sr-only">
           {query || filter ? (shown.length === 1 ? '1 persona' : `${shown.length} personas`) : ''}
         </p>
@@ -160,7 +161,7 @@ export function UsersView({ rows, newMember }: { rows: UserRow[]; newMember: New
                         <span className="flex flex-wrap items-center gap-2 leading-snug font-medium">
                           {r.name}
                           {r.isSelf && <Pill className="min-h-[22px] px-2.5 py-px">Tú</Pill>}
-                          {r.id === justAdded && <Pill tone="accent" className="min-h-[22px] bg-[var(--hi)] px-2.5 py-px text-[var(--on-hi)]">Nueva</Pill>}
+                          {r.id === justAdded && <Pill tone="accent" className="min-h-[22px] px-2.5 py-px">Nueva</Pill>}
                         </span>
                         <span className="block truncate text-muted-foreground">{r.email}</span>
                       </span>
@@ -187,7 +188,7 @@ export function UsersView({ rows, newMember }: { rows: UserRow[]; newMember: New
         onOpenChange={(o) => {
           if (!sending) setAdding(o);
         }}
-        eyebrow="Usuarios"
+        eyebrow="Permisos"
         title="Agregar persona"
         footer={
           <>
