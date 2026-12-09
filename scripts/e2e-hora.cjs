@@ -19,7 +19,13 @@ const carpeta = path.basename(raiz).toLowerCase().replace(/[^a-z0-9_.-]/g, '-');
 const version = require(path.join(raiz, 'node_modules/@playwright/test/package.json')).version;
 const imagen = `luma-e2e-hora:${version}`;
 // Con RED_FILA (lo pone pnpm red: f1, f2… o «instalar»), el contenedor es una fila de la red: su salida va a
-// test-results-hora/<fila> y pnpm red ya revisó que nadie más corre y ya preparó la imagen.
+// test-results-hora/<fila> y pnpm red ya revisó que nadie más corre. Con RED_IMAGEN_LISTA=1, pnpm red ya preparó la imagen.
+const imagenLista = process.env.RED_IMAGEN_LISTA === '1';
+const memoria = process.env.RED_MEMORIA ?? '';
+if (memoria && !/^\d+(\.\d+)?[kmg]?$/i.test(memoria)) {
+  console.error(`RED_MEMORIA no válida: «${memoria}» (por ejemplo 5g).`);
+  process.exit(2);
+}
 const fila = process.env.RED_FILA ?? '';
 if (fila && !/^[a-z0-9-]+$/.test(fila)) {
   console.error(`RED_FILA no válida: «${fila}».`);
@@ -36,21 +42,28 @@ if (docker(['info'], { stdio: 'ignore' }).status !== 0) {
   process.exit(1);
 }
 // Dos a la vez de la misma carpeta compartirían node_modules y test-results-hora/ (las filas de la red las coordina pnpm red).
-const corriendo = fila ? '' : texto (['ps', '-q', '--filter', `name=luma-e2e-hora-${carpeta}-`]);
+const corriendo = fila ? '' : texto(['ps', '-q', '--filter', `name=luma-e2e-hora-${carpeta}-`]);
 if (corriendo) {
   console.error(`Ya corre una prueba a otra hora de esta carpeta (${corriendo.split('\n').join(', ')}). Espera a que termine o detenla con «docker stop <id>».`);
   process.exit(1);
 }
-if (!fila && !texto(['images', '-q', imagen])) console.log(`› Preparando la imagen ${imagen} (la primera vez baja unos 2 GB)…`);
+if (imagenLista && !texto(['images', '-q', imagen])) {
+  console.error(`No está la imagen ${imagen}: pnpm red la prepara antes de las filas.`);
+  process.exit(1);
+}
+if (!imagenLista && !texto(['images', '-q', imagen])) console.log(`› Preparando la imagen ${imagen} (la primera vez baja unos 2 GB)…`);
 // Con caché: solo tarda la primera vez o si cambia algo de scripts/e2e-hora/.
-const build = fila ? { status: 0 } : docker(['build', '-q', '--build-arg', `PLAYWRIGHT_VERSION=${version}`, '-t', imagen, path.join(__dirname, 'e2e-hora')]);
+const build = imagenLista ? { status: 0 } : docker(['build', '-q', '--build-arg', `PLAYWRIGHT_VERSION=${version}`, '-t', imagen, path.join(__dirname, 'e2e-hora')]);
 if (build.status !== 0) process.exit(build.status ?? 1);
 
 const run = docker([
   'run', '--rm', '--init', '--ipc=host',
   '--name', `luma-e2e-hora-${carpeta}-${fila ? `${fila}-` : ''}${Date.now()}`,
   // Tope de memoria por contenedor (pnpm red): si uno se pasa, cae solo ese.
-  ...(process.env.RED_MEMORIA ? ['--memory', process.env.RED_MEMORIA] : []),
+  // Sin swap: el que se pasa cae, en vez de alentar a todos.
+  ...(memoria ? ['--memory', memoria, '--memory-swap', memoria] : []),
+  // pnpm red cuenta las filas propias y las de otras carpetas por estas etiquetas, no por el nombre.
+  '--label', `luma.carpeta=${carpeta}`, ...(fila ? ['--label', `luma.fila=${fila}`] : []),
   // Las capturas (pnpm red): `-e NOMBRE` sin valor copia el del anfitrión, si lo tiene; si no, adentro no existe.
   '-e', 'CAPTURAS', '-e', 'TRES_PUNTOS', '-e', 'CAP_SALIDA',
   // Las filas de la red: instalar una vez antes, y el informe json de cada fila.
