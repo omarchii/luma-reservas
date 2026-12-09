@@ -497,6 +497,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(dos.getByText(enPausa).filter({ visible: true }).first()).toBeVisible();
       await foto(dos, 'paquetes-unapausa');
       await visit(dos, '/mis-clases');
+      await expect(dos.getByText(/^En pausa/).filter({ visible: true }).first()).toBeVisible();
       await foto(dos, 'mis-clases-unapausa');
       await dos.close();
     });
