@@ -4,15 +4,18 @@
  * No guarda el horario ni ninguna otra pantalla. Es JavaScript del navegador, en texto. Lleva dos plantillas
  * `${}`: el resumen de la página «Sin conexión» en el nombre de la caché y la dirección de su letra. Si esa página cambia, cambia este texto y
  * el navegador instala el service worker nuevo con la página nueva (a6fea72). Ninguna otra.
+ * El ícono de los avisos es el elegido en Ajustes › Ícono: al cambiarlo, cambian los bytes del worker y el navegador
+ * instala el nuevo.
  */
+import { archivosIcono, ICONO_DE_INICIO, type IconoApp } from '@/lib/ajustes/icono';
 import { OFFLINE_FONT, OFFLINE_HASH } from "@/lib/alumna/offline-page";
 
-export const SERVICE_WORKER = `
+export const serviceWorker = (icono: IconoApp) => `
 const CACHE = 'luma-sin-conexion-${OFFLINE_HASH}';
 const OFFLINE = '/sin-conexion';
 // La letra de los títulos de «Sin conexión»: se guarda junto con la página, porque sin red no se puede pedir.
 const FONT = '${OFFLINE_FONT}';
-const ICON = '/reservas/icono-192.png';
+const ICON = '${archivosIcono(icono).i192}';
 // El ícono chico de la barra de Android: la Ü sola, transparente (scripts/hacer-badge.ts). iPhone y computadora no lo usan.
 const BADGE = '/reservas/aviso-badge.png';
 
@@ -103,3 +106,6 @@ self.addEventListener('notificationclick', (event) => {
   );
 });
 `;
+
+/** El de tierra: el de siempre, para las pruebas y por si la base no responde. */
+export const SERVICE_WORKER = serviceWorker(ICONO_DE_INICIO);

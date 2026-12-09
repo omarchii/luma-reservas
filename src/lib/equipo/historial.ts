@@ -1,8 +1,9 @@
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { DbOrTx } from '@/db';
 import { auditLog, booking, classSession, creditMovement, packageAdjustment, packageSale, packageSalePayment, packageType, student, studentPackage, user } from '@/db/schema';
 import { shownName } from '@/lib/audit';
+import { NOTA_SIN_LUGAR } from '@/lib/booking/notas';
 import { dayMonth } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { isStudentId } from '@/lib/validation';
@@ -70,6 +71,20 @@ export async function historialAlumna(db: DbOrTx, e: Equipo, studentId: string, 
   const cambios = new Map<number, (typeof movs)[number][]>();
   for (const x of movs.filter((x) => x.m.reason === 'cambio')) cambios.set(x.m.createdAt.getTime(), [...(cambios.get(x.m.createdAt.getTime()) ?? []), x]);
 
+  // Las reservas canceladas tarde a las que se les regresó la clase y no se deshizo (menor 2 de la revisión de la rama
+  // de la 2b): su renglón lo dice, para que no se lea como una clase perdida. Solo las de los movimientos ya leídos.
+  const tardes = [...new Set(movs.flatMap((x) => (x.m.reason === 'cancelacion_tarde' && x.m.bookingId ? [x.m.bookingId] : [])))];
+  const regresadas = new Set(
+    tardes.length === 0
+      ? []
+      : (
+          await db
+            .select({ bookingId: packageAdjustment.bookingId })
+            .from(packageAdjustment)
+            .where(and(eq(packageAdjustment.studentId, studentId), inArray(packageAdjustment.bookingId, tardes), eq(packageAdjustment.kind, 'devolver'), isNull(packageAdjustment.undoneAt)))
+        ).flatMap((x) => (x.bookingId ? [x.bookingId] : [])),
+  );
+
   for (const { m, c, pkgName, pkgClasses, pkgTrial, por, venta } of movs) {
     if (m.reason === 'reserva' && deUnaPausa.has(`${m.bookingId}|${m.createdAt.getTime()}`)) continue;
     const equipo = m.actorKind === 'equipo';
@@ -106,10 +121,11 @@ export async function historialAlumna(db: DbOrTx, e: Equipo, studentId: string, 
         texto = equipo ? `${quien(por)} canceló a tiempo${clase}` : `Canceló a tiempo${clase}`;
         break;
       case 'cancelacion_tarde':
-        texto = equipo ? `${quien(por)} canceló tarde${clase}` : `Canceló tarde${clase}`;
+        texto = (equipo ? `${quien(por)} canceló tarde${clase}` : `Canceló tarde${clase}`) + (m.bookingId && regresadas.has(m.bookingId) ? ' · se le regresó la clase' : '');
         break;
       case 'clase_cancelada':
-        texto = `El estudio canceló${clase}`;
+        // Un reformer salió de uso y se quedó sin lugar: la clase sigue, lo que se canceló fue su reserva (I-3).
+        texto = m.note === NOTA_SIN_LUGAR ? `El estudio canceló su reserva de${clase} · un reformer salió de uso` : `El estudio canceló${clase}`;
         break;
       default:
         texto = 'Su pausa le regresó una clase';

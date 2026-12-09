@@ -3,9 +3,11 @@ import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer, teamMember, waitlistEntry } from '@/db/schema';
 import { coachFirstName, coachShortName } from '@/lib/booking/coach-name';
 import { HOLDING, takenReformers } from '@/lib/booking/core';
-import { bookingWindow } from '@/lib/booking/decide';
+import { reservaCerrada } from '@/lib/booking/decide';
+import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime, weekdayOf } from '@/lib/booking/time';
+import { turnoDe, type Turno } from '@/lib/booking/turno';
 import { DIAS, DOW, MESES, rangeLabel, weekTitle } from '@/lib/alumna/fechas';
 import { photoViews } from '@/lib/photos/service';
 import { getPhotoStorage, type PhotoStorage } from '@/lib/photos/storage';
@@ -28,7 +30,7 @@ export type ClassView = {
   /** Hora de Cancún: "08:00". */
   time: string;
   coachId: string;
-  turno: 'manana' | 'tarde';
+  turno: Turno;
   free: number;
   state: ClassState;
   /** Su reformer, si la clase es suya. */
@@ -63,9 +65,14 @@ export type Horario = {
   coaches: CoachView[];
   /** «30 nov – 5 dic» (computadora). */
   range: string;
-  /** El último día que ya se puede reservar: hoy + `abreDias` (lectura 1). */
+  /** El último día de la ventana de siempre: hoy + `abreDias` (lectura 1). Después de él, ve y reserva también los de `abiertos`. */
   hasta: string;
   abreDias: number;
+  /**
+   * Los días después de `hasta` que el equipo abrió antes (D-35), en orden: ya se ven y se reservan. Entre `hasta` y ellos
+   * puede haber días sin abrir (salteados). El calendario que se desliza con más de 7 días espera su dibujo (3a).
+   */
+  abiertos: string[];
 };
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -90,10 +97,10 @@ export function dayParts(date: string, today: string): DayParts {
 }
 
 /** El estado de una clase en el horario (lectura 5). */
-export function classState(c: { startsAt: Date; free: number; mine: number | null }, now: Date, rules: Pick<BookingRules, 'abreDias' | 'cierraMinutos'>): ClassState {
+export function classState(c: { startsAt: Date; free: number; mine: number | null }, now: Date, rules: Pick<BookingRules, 'cierraMinutos'>): ClassState {
   if (now.getTime() >= c.startsAt.getTime()) return 'paso';
   if (c.mine !== null) return 'mia';
-  if (bookingWindow(c.startsAt, now, rules) === 'cerrada') return 'cerrada';
+  if (reservaCerrada(c.startsAt, now, rules)) return 'cerrada';
   if (c.free <= 0) return 'llena';
   return c.free === 1 ? 'ultimo' : 'libre';
 }
@@ -128,22 +135,23 @@ export async function coachViews(db: DbOrTx, ids: string[], storage: Pick<PhotoS
   return unique.map((id) => byId.get(id)).filter((c): c is CoachView => !!c);
 }
 
-const turnoOf = (time: string): ClassView['turno'] => (Number(time.slice(0, 2)) < 14 ? 'manana' : 'tarde');
-
 /**
- * El horario de hoy a hoy + abreDias: todo lo que ya se puede reservar (lectura 1; la misma cuenta que `bookingWindow`).
- * Con `studentId`, sus clases salen como suyas.
+ * El horario de hoy a hoy + abreDias, más los días que el equipo abrió antes: todo lo que ya se puede reservar (lectura 1;
+ * la misma cuenta que `bookingWindow`). Con `studentId`, sus clases salen como suyas.
  */
 export async function loadHorario(db: DbOrTx, studentId: string | null, now: Date, opts: { storage?: Pick<PhotoStorage, 'url'>; rules?: BookingRules } = {}): Promise<Horario> {
   const rules = opts.rules ?? (await getBookingRules(db));
   const today = studioDate(now);
   const last = addDays(today, rules.abreDias);
+  // Los días que el equipo abrió antes (D-35; plan de la 2b, decisión 5): se ven aunque pasen de `last`, salteados o no.
+  const abiertos = [...(await diasAbiertos(db, addDays(last, 1)))].sort();
+  const enVentana = and(gte(classSession.localDate, today), lte(classSession.localDate, last));
   const rows = await db
     .select({ id: classSession.id, localDate: classSession.localDate, startsAt: classSession.startsAt, coachId: classSession.coachId })
     .from(classSession)
-    .where(and(eq(classSession.status, 'programada'), gte(classSession.localDate, today), lte(classSession.localDate, last)))
+    .where(and(eq(classSession.status, 'programada'), abiertos.length > 0 ? or(enVentana, inArray(classSession.localDate, abiertos)) : enVentana))
     .orderBy(asc(classSession.startsAt));
-  if (rows.length === 0) return { today, days: [], coaches: [], range: '', hasta: last, abreDias: rules.abreDias };
+  if (rows.length === 0) return { today, days: [], coaches: [], range: '', hasta: last, abreDias: rules.abreDias, abiertos };
 
   const ids = rows.map((r) => r.id);
   const inUse = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true));
@@ -183,7 +191,7 @@ export async function loadHorario(db: DbOrTx, studentId: string | null, now: Dat
     const state = classState({ startsAt: r.startsAt, free, mine: own }, now, rules);
     // Ya empezada, la fila ya no sirve aunque el reloj aún no la cierre. Con la reserva cerrada sí: una oferta en pie se toma.
     const enLista = state === 'paso' ? null : (lista.get(r.id) ?? null);
-    const view: ClassView = { id: r.id, date: r.localDate, time, coachId: r.coachId, turno: turnoOf(time), free, state, myReformer: own, lista: enLista, label: stateLabel({ state, free, myReformer: own }) };
+    const view: ClassView = { id: r.id, date: r.localDate, time, coachId: r.coachId, turno: turnoDe(time), free, state, myReformer: own, lista: enLista, label: stateLabel({ state, free, myReformer: own }) };
     let day = days.at(-1);
     if (!day || day.date !== r.localDate) {
       day = { ...dayParts(r.localDate, today), classes: [], mine: false };
@@ -195,5 +203,5 @@ export async function loadHorario(db: DbOrTx, studentId: string | null, now: Dat
 
   const first = days[0].date;
   const end = days.at(-1)!.date;
-  return { today, days, coaches: await coachViews(db, rows.map((r) => r.coachId), opts.storage), range: rangeLabel(first, end), hasta: last, abreDias: rules.abreDias };
+  return { today, days, coaches: await coachViews(db, rows.map((r) => r.coachId), opts.storage), range: rangeLabel(first, end), hasta: last, abreDias: rules.abreDias, abiertos };
 }

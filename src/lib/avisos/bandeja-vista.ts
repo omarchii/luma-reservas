@@ -19,6 +19,7 @@ const ICONOS: Record<string, IconoAviso> = {
   recordatorio: 'reloj',
   lugar_liberado: 'boleto',
   lugar_para_todas: 'boleto',
+  lugar_cambiado: 'boleto',
   tiempo_acabado: 'reloj',
   clase_cancelada: 'cal',
   reserva_cancelada: 'cal',
@@ -32,6 +33,8 @@ const ICONOS: Record<string, IconoAviso> = {
   paquete_vence: 'capas',
   pocas_clases: 'capas',
   meta: 'estrella',
+  // La campana, hasta que tenga dibujo propio.
+  textos_cambiaron: 'campana',
 };
 
 /** El ícono de línea de cada aviso (`avFila` con `iconF: 'punto'`). */

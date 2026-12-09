@@ -6,7 +6,7 @@ import { booking, studentNotification } from '@/db/schema';
 import { loadClase } from '@/lib/alumna/clase';
 import { loadMisClases } from '@/lib/alumna/mis-clases';
 import { markAttendance } from '@/lib/booking/attendance';
-import { cancelBooking } from '@/lib/booking/cancel';
+import { YA_LLEGASTE, cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { balanceOf } from '@/lib/booking/core';
 import { closeFinishedClasses } from '@/lib/booking/clock';
@@ -101,6 +101,15 @@ describe('pasar lista', () => {
     await markAttendance(db, equipo, { bookingId: llena[0].bookingId, mark: 'falta' }, at('2026-11-25', '07:40'));
     await cancelBooking(db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId, expected: 'tarde' }, at('2026-11-25', '07:45'));
     expect(await estado(llena[0].bookingId)).toMatchObject({ status: 'cancelada_tarde', attendance: null, attendanceAt: null, attendanceBy: null });
+  });
+
+  it('marcada como que llegó, ella tampoco la cancela desde su app (decisión del 2026-12-08); desmarcada, sí', async () => {
+    const { studentId, bookingId } = llena[0];
+    await markAttendance(db, equipo, { bookingId, mark: 'llego' }, at('2026-11-25', '07:40'));
+    await expect(cancelBooking(db, alumna(studentId), { studentId, bookingId, expected: 'tarde' }, at('2026-11-25', '07:45'))).rejects.toThrow(YA_LLEGASTE);
+    expect(await estado(bookingId)).toMatchObject({ status: 'reservada', attendance: 'llego' });
+    await markAttendance(db, equipo, { bookingId, mark: 'sin_marcar' }, at('2026-11-25', '07:46'));
+    expect(await cancelBooking(db, alumna(studentId), { studentId, bookingId, expected: 'tarde' }, at('2026-11-25', '07:47'))).toEqual({ kind: 'tarde' });
   });
 
   it('al cancelar la clase se quitan las marcas', async () => {
