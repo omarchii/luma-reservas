@@ -7,7 +7,7 @@ import { Hora } from '@/components/alumna/hora';
 import { aTextLink } from '@/components/alumna/text-link';
 import type { CoachView } from '@/lib/alumna/horario';
 import type { MiClase } from '@/lib/alumna/mis-clases';
-import { claseEstado, diaCorto, diaLargo } from '@/lib/alumna/mis-clases-vista';
+import { claseDe, claseEstado, diaCorto, diaLargo } from '@/lib/alumna/mis-clases-vista';
 import type { vacio } from '@/lib/alumna/mis-clases-vista';
 import { laHora, timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
@@ -64,7 +64,7 @@ export function ProximaCelular({ c, coach, today, cancelarHoras }: Props) {
           href={abrir(c)}
           scroll={false}
           // A9 del C8: el lector dice de cuál clase; empieza con lo que se ve.
-          aria-label={`Toca para cambiarla o cancelarla: tu clase de ${diaLargo(c.date, today).toLowerCase()} a ${laHora(c.time)}`}
+          aria-label={`Toca para cambiarla o cancelarla: ${claseDe(c.date, today, c.time)}`}
           className="flex min-h-12 items-center justify-between gap-3 border-t border-(--a-hair) pt-3 outline-none focus-visible:ring-2 focus-visible:ring-ink"
         >
           <span className="text-sm leading-[1.45] text-(--a-txt2)">Toca para cambiarla o cancelarla</span>

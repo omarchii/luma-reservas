@@ -32,7 +32,8 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(page.getByText('Tu próxima clase')).toBeVisible();
         // A9 del C8: la liga dice de cuál clase (el día y la hora), además de lo que se ve.
         await expect(page.getByRole('link', { name: /^Toca para cambiarla o cancelarla/ })).toHaveAccessibleName(
-          /^Toca para cambiarla o cancelarla: tu clase de (hoy, |mañana, )?[a-záéíóú]+ \d+ a las? \d{1,2}:\d\d [AP]M$/,
+          // «de hoy, martes 8» y «de mañana, …»; si no, «del jueves 10» (m4 de la revisión).
+          /^Toca para cambiarla o cancelarla: tu clase (de hoy, |de mañana, |del )[a-záéíóú]+ \d+ a las? \d{1,2}:\d\d [AP]M$/,
         );
       }
       await expect(paquete(page).getByText(/^(clases? te queda|una clase por día)/).first()).toBeVisible();
