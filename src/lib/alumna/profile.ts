@@ -4,7 +4,7 @@ import type { DbOrTx } from '@/db';
 import { student } from '@/db/schema';
 import { studioDate } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
-import { getLegalTexts } from '@/lib/legal/texts';
+import { DEFAULT_LEGAL_TEXTS, getLegalTexts, type LegalTexts } from '@/lib/legal/texts';
 import { normalizePhone } from '@/lib/phone';
 import { parseInput } from '@/lib/validation';
 
@@ -34,6 +34,25 @@ export const profileSchema = z.object(
 
 export type ProfileInput = z.input<typeof profileSchema>;
 
+/**
+ * La versión de Términos y Privacidad que enseñó la pantalla (caso 6 de Fable de la 2b). Va aparte de `profileSchema`
+ * para que Mis datos › «Cambiar» no la reciba. Opcional mientras haya quien no la mande: sin ella se anota la vigente.
+ */
+const versionVistaSchema = z.object({ versionVista: z.string().min(1).max(40).optional() });
+
+export const TEXTOS_CAMBIARON = 'Cambiamos los Términos o el Aviso de privacidad mientras llenabas tus datos. Vuelve a abrir la página para verlos.';
+
+/**
+ * Qué versión anota la primera aceptación: la que enseñó la pantalla. Si después hubo un cambio de fondo, queda la vieja
+ * y la app le pide aceptar la nueva (`textos-pendientes`). Una versión que nunca existió (ni la de arranque ni la de un
+ * cambio de fondo) no se anota: le pide volver a abrir la página.
+ */
+function versionAceptada(t: LegalTexts, vista: string | undefined): string {
+  if (vista === undefined || vista === t.version) return t.version;
+  if (vista === DEFAULT_LEGAL_TEXTS.version || t.fondos.some((f) => f.version === vista)) return vista;
+  throw new UserFacingError(TEXTOS_CAMBIARON);
+}
+
 function isRealDate(iso: string): boolean {
   const [y, m, d] = iso.split('-').map(Number);
   const date = new Date(Date.UTC(y, m - 1, d));
@@ -49,16 +68,21 @@ function assertBirthDate(iso: string, now: Date): void {
 
 /**
  * Guarda los datos de «¿Cómo te llamas?». La primera vez anota también que aceptó Términos y Privacidad
- * (cuándo y qué versión) y desde cuándo es alumna.
+ * (cuándo y qué versión: la que enseñó la pantalla, `versionVista`) y desde cuándo es alumna.
  */
 export async function saveProfile(db: DbOrTx, studentId: string, raw: unknown, now: Date): Promise<void> {
   const input = parseInput(profileSchema, raw);
+  // Sin campo: no es algo que ella escribió, el aviso sale arriba del botón.
+  const vista = versionVistaSchema.safeParse(raw);
+  if (!vista.success) throw new UserFacingError('Revisa los datos.');
+  const { versionVista } = vista.data;
   const today = studioDate(now);
   assertBirthDate(input.birthDate, now);
   const [current] = await db.select({ termsAcceptedAt: student.termsAcceptedAt, memberSince: student.memberSince }).from(student).where(eq(student.id, studentId));
   if (!current) throw new UserFacingError('No encontramos tu cuenta. Entra de nuevo.');
-  // Los términos se aceptan una vez, con la versión vigente de los textos legales. Cambiar un dato después no la mueve.
-  const terms = current.termsAcceptedAt ? {} : { termsAcceptedAt: now, termsVersion: (await getLegalTexts(db)).version };
+  // Los términos se aceptan una vez, con la versión que enseñó la pantalla (o la vigente si no la manda). Cambiar un dato
+  // después no la mueve.
+  const terms = current.termsAcceptedAt ? {} : { termsAcceptedAt: now, termsVersion: versionAceptada(await getLegalTexts(db), versionVista) };
   await db
     .update(student)
     .set({ ...input, ...terms, memberSince: current.memberSince ?? today, updatedAt: now })

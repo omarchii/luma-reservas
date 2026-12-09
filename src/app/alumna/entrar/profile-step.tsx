@@ -23,10 +23,10 @@ const digits = (v: string) => v.replace(/\D/g, '');
 /**
  * Tus datos (renglón 4 de computadora, `datosPaso` con lada «bandera» e íconos en la etiqueta): nombre y apellido
  * lado a lado, celular con su país y la fecha de nacimiento en tres campos. Al continuar acepta Términos y Privacidad;
- * el servidor guarda cuándo y qué versión. No se puede cerrar: quien entró con un correo que no era sale con
+ * el servidor guarda cuándo y la versión que se enseñó al cargar Entrar (`versionVista`, caso 6 de Fable de la 2b). No se puede cerrar: quien entró con un correo que no era sale con
  * «Usar otro correo» (no está dibujado; PENDIENTES-FABLE.md).
  */
-export function ProfileStep({ step, account, onDone, onLeave }: StepScreenProps) {
+export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: StepScreenProps) {
   const [name, setName] = useState(account.name);
   const [lastName, setLastName] = useState(account.lastName);
   const [phone, setPhone] = useState('');
@@ -72,7 +72,7 @@ export function ProfileStep({ step, account, onDone, onLeave }: StepScreenProps)
     const birthDate = day && month && year.length === 4 ? `${year}-${month}-${day.padStart(2, '0')}` : '';
     setBusy(true);
     setError(null);
-    const result = await saveProfileAction({ name, lastName, phone, birthDate }).catch(() => ({ ok: false as const, message: ALUMNA_NETWORK_ERROR, field: undefined, offline: true }));
+    const result = await saveProfileAction({ name, lastName, phone, birthDate, versionVista: termsVersion }).catch(() => ({ ok: false as const, message: ALUMNA_NETWORK_ERROR, field: undefined, offline: true }));
     if (!result.ok) {
       setBusy(false);
       setError({ field: result.field, message: result.message, offline: 'offline' in result });

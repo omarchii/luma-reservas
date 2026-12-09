@@ -4,10 +4,13 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { setting, student } from '@/db/schema';
 import { TERMS_VERSION } from '@/lib/alumna/legal';
-import { isProfileComplete, saveProfile, splitName, updateProfile } from '@/lib/alumna/profile';
+import { TEXTOS_CAMBIARON, isProfileComplete, saveProfile, splitName, updateProfile } from '@/lib/alumna/profile';
 import { loadAlumna } from '@/lib/alumna/student';
+import { hayTextosPendientes } from '@/lib/alumna/textos-pendientes';
+import { guardarTexto, leerTextos } from '@/lib/equipo/textos';
 import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } from '@/lib/legal/texts';
 import { createTestDb } from './helpers/db';
+import { makeEquipo } from './helpers/equipo';
 
 // 25 de noviembre, 10:30 PM en Cancún (UTC-5): en UTC ya es 26.
 const NOW = new Date('2026-11-26T03:30:00Z');
@@ -81,6 +84,53 @@ describe('guardar sus datos', () => {
     await db.insert(setting).values({ key: LEGAL_TEXTS_KEY, value: { ...DEFAULT_LEGAL_TEXTS, version: '2027-01' } });
     await saveProfile(db, id, DATOS, NOW);
     expect((await row()).termsVersion).toBe('2027-01');
+  });
+});
+
+/*
+ * Caso 6 de Fable de la 2b: la primera aceptación anota la versión que enseñó la pantalla (`versionVista`), no la vigente
+ * al guardar. Si Gerencia guardó un cambio de fondo mientras ella llenaba sus datos, queda la que leyó y la app le pide
+ * aceptar la nueva.
+ */
+describe('la versión que enseñó «¿Cómo te llamas?»', () => {
+  async function cambioDeFondo() {
+    const g = await makeEquipo(db, 'duena');
+    const d = (await leerTextos(db, g)).documentos.find((x) => x.documento === 'terminos')! as Extract<Awaited<ReturnType<typeof leerTextos>>['documentos'][number], { documento: 'terminos' | 'privacidad' }>;
+    await guardarTexto(db, g, { documento: 'terminos', contenido: { intro: 'Cambió de fondo.', secciones: d.secciones }, tipo: 'fondo', marca: d.marca }, NOW);
+  }
+
+  it('con la vigente, anota la vigente y no queda nada por aceptar', async () => {
+    await saveProfile(db, id, { ...DATOS, versionVista: TERMS_VERSION }, NOW);
+    const s = await row();
+    expect(s.termsVersion).toBe(TERMS_VERSION);
+    expect(await hayTextosPendientes(db, s.termsVersion)).toBe(false);
+  });
+
+  it('si cambió de fondo mientras llenaba sus datos, anota la que leyó y le queda la nueva por aceptar', async () => {
+    const vista = TERMS_VERSION;
+    await cambioDeFondo();
+    await saveProfile(db, id, { ...DATOS, versionVista: vista }, NOW);
+    const s = await row();
+    expect(s.termsVersion).toBe(vista);
+    expect(s.termsAcceptedAt?.toISOString()).toBe(NOW.toISOString());
+    expect(await hayTextosPendientes(db, s.termsVersion)).toBe(true);
+    expect((await loadAlumna(db, id))!.textosPendientes).toBe(true);
+  });
+
+  it('una versión que nunca existió no se anota: le pide volver a leer', async () => {
+    await expect(saveProfile(db, id, { ...DATOS, versionVista: '1999-01-01' }, NOW)).rejects.toMatchObject({ message: TEXTOS_CAMBIARON });
+    expect((await row()).termsAcceptedAt).toBeNull();
+  });
+
+  it.each([42, '', 'x'.repeat(41)])('si la versión no viene bien (%j), dice «Revisa los datos.»', async (versionVista) => {
+    await expect(saveProfile(db, id, { ...DATOS, versionVista }, NOW)).rejects.toMatchObject({ message: 'Revisa los datos.' });
+  });
+
+  it('guardar otra vez (ya aceptó) no mira la versión ni mueve la que aceptó', async () => {
+    await saveProfile(db, id, { ...DATOS, versionVista: TERMS_VERSION }, NOW);
+    await cambioDeFondo();
+    await saveProfile(db, id, { ...DATOS, versionVista: '1999-01-01' }, NOW);
+    expect((await row()).termsVersion).toBe(TERMS_VERSION);
   });
 });
 
