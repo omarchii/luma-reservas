@@ -709,7 +709,7 @@ Cada una con su prueba en Postgres real.
 
 ## 20. Dudas para las dueñas
 
-**No se decidieron aquí.** Al unir esta spec, las nuevas pasan a la sección 11 de la spec 2A, que es la lista única. Esta sesión no edita la 2A, porque la 2b la está cambiando. Las marcadas con † ya están en esa lista: al unir solo se les suma lo nuevo.
+**No se decidieron aquí.** **Ya pasaron a la sección 11 de la spec 2A** (la lista única) al unir esta spec a `reservas-2`, el 2026-12-09: las nuevas, en «Salieron de la spec 3, el dinero»; a las marcadas con † se les sumó lo nuevo donde ya estaban. Una respuesta de las dueñas se anota allá; esta tabla queda como referencia de qué frena cada una.
 
 | # | Duda | Qué frena |
 |---|---|---|
@@ -728,7 +728,7 @@ Cada una con su prueba en Postgres real.
 | 13 | **Datos del recibo:** razón social, RFC y dirección que debe llevar | Nada (ajuste) |
 | 14 | **Si va el café** (y su RFC): hueco marcado en la sección 19 | Solo el 5 |
 
-**Pendientes de pagos que esta spec deja anotados** (la memoria pedía ponerlos en la 2A; quedan aquí hasta unir): **SPEI** (duda 3), **Apple Pay en computadora** (duda 4) y **la fecha de Conekta** (duda 1).
+**Pendientes de pagos que esta spec deja anotados** (ya están en la sección 11 de la 2A desde el 2026-12-09): **SPEI** (duda 3), **Apple Pay en computadora** (duda 4) y **la fecha de Conekta** (duda 1).
 
 ## 21. Para quien escriba los planes
 

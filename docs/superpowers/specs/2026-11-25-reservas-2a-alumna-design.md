@@ -685,9 +685,9 @@ No frenan nada: cada una arranca con su valor y se cambia desde los ajustes.
 
 Salieron al cerrar el diseño (2026-12-01):
 
-- **Clase muestra:** cómo evitar que la misma persona la tome dos veces. Opciones: celular único y verificado por cuenta; la huella de tarjeta que da la pasarela; que recepción vea «ya tomó clase muestra» y las coincidencias de nombre con fecha de nacimiento. Ninguna es infalible; qué tan estricto se pone es decisión suya.
-- **Apple Pay y Google Pay:** si quieren ofrecerlos. Depende de la pasarela que elijan; en computadora Apple Pay solo sale en Safari.
-- **Regalar clases:** si quieren que se pueda regalar un paquete desde el horario (llega con la tarjeta de regalo del 3).
+- **Clase muestra:** cómo evitar que la misma persona la tome dos veces. Opciones: celular único y verificado por cuenta; la huella de tarjeta que da la pasarela; que recepción vea «ya tomó clase muestra» y las coincidencias de nombre con fecha de nacimiento. Ninguna es infalible; qué tan estricto se pone es decisión suya. (Spec 3, duda 6: de las pasarelas, solo Stripe confirmó la huella de tarjeta; la 2b ya la limita por cuenta y por celular. Frena la spec 3b.)
+- **Apple Pay y Google Pay:** si quieren ofrecerlos. Depende de la pasarela que elijan; en computadora Apple Pay solo sale en Safari. (Spec 3, duda 4: Conekta documenta, en Chrome, Edge y Firefox, pagar escaneando un código con el iPhone; Stripe pide registrar el dominio; las pruebas de carteras de Conekta solo se hacen con tarjetas reales. Frena la spec 3b.)
+- **Regalar clases:** si quieren que se pueda regalar un paquete desde el horario (llega con la tarjeta de regalo del 3). (Lo demás del regalo, en «Salieron de la spec 3», abajo.)
 
 Salieron al programar el 2a (2026-11-25). Mientras no respondan, el código hace lo que dice cada punto:
 
@@ -770,7 +770,7 @@ Salieron del bloque 2 del panel (Alumnas, 2026-12-06) y de su servidor (2026-12-
 - **Ajustar:** ¿qué puede ajustar Gerencia y hasta cuánto? (decidido: las clases que le quedan, de 0 a 200, y el día en que vence).
 - **Nota de la alumna:** ¿la coach también la escribe? (dibujado: no; la ve en su clase).
 - **Cambiarla de clase:** ¿el equipo la puede cambiar sin costo con menos de 6 horas? (hoy: no, como a la alumna).
-- **Formas de pago en mostrador:** ¿efectivo, tarjeta en la terminal y transferencia, o hay otra? (decidido por el usuario el 2026-12-07: se puede pagar una venta con varias a la vez).
+- **Formas de pago en mostrador:** ¿efectivo, tarjeta en la terminal y transferencia, o hay otra? (decidido por el usuario el 2026-12-07: se puede pagar una venta con varias a la vez). Y qué terminal usan, BBVA o Clip: solo se registra, no se conecta (spec 3, duda 12; no frena: es un ajuste).
 - **Cortesía:** ¿hay paquetes de cortesía y quién los da? (dibujado: solo Gerencia).
 - **Avisos a la alumna:** ¿le llega un aviso cuando el equipo le vende un paquete, le devuelve una clase o le ajusta el paquete? (decidido: no; lo ve en Tus movimientos).
 - **Deshacer una venta:** ¿quién puede anular una venta hecha por error y cómo se regresa el dinero? (decidido por el usuario el 2026-12-07: en el 2 no se deshace; va con Caja, 3c).
@@ -824,6 +824,20 @@ Salieron del panel, parte 2 (el Inicio: bloque 4 y la spec `2026-12-07-panel-res
 - **Felicitar por WhatsApp a quien cumple y no viene:** ¿desde el teléfono del estudio o desde el de cada quien? (dibujado: un botón de llamar y uno de WhatsApp, que abren el aparato de quien los toca).
 - **«Ya se enteró»:** ¿debe pedir cómo se le avisó a la alumna (llamada o WhatsApp)? (decidido: no lo pide; queda en la bitácora quién y cuándo).
 - **Cumpleaños a la vista del equipo:** el Inicio enseña quién cumple hoy, sin edad ni año. ¿Les parece bien, o hay que decirlo en el aviso de privacidad? (mientras: se enseña así).
+
+Salieron de la spec 3, el dinero (`2026-12-08-pagos-dinero-design.md`, sección 20; pasadas aquí al unirla, 2026-12-09). Entre paréntesis, qué frenan; las que ya estaban arriba (Apple Pay, clase muestra, regalar desde el horario y formas de pago) se completaron allí:
+
+- **Pasarela:** Conekta o Stripe, y su alta aprobada con los datos fiscales y la cuenta bancaria del estudio. **La promoción de Conekta («Arranca 2027») pide la cuenta aprobada a más tardar el 2027-01-15** (altas aprobadas desde el 2026-11-24; una vez por RFC; tiene tope de volumen mensual). (Frena el 3b, el 3f y devolver a tarjeta en el 3d.)
+- **Cobro dentro de la pantalla:** la promoción cubre Checkout, Link de pago o plugin; por API o SDK se cobra el precio normal, y los términos no nombran el Checkout embebido. Hay que preguntárselo a Conekta. Si no entra: mandarla a la página de Conekta, o precio normal. (Frena la spec 3b: la pantalla de Pago, dentro o fuera.)
+- **SPEI:** sí o no; cuánto tarda en confirmarse (ninguna pasarela lo publica) y si la transferencia aparta lugar y por cuánto. (Frena el plan del 3f.)
+- **Meses sin intereses:** en Conekta se activan con un ejecutivo, no entran en la promoción y la sobretasa la paga el estudio. (Frena la spec 3b.)
+- **IVA en el recibo:** incluido, desglosado o sin mostrar, y la tasa; con su contador (régimen, retenciones de plataformas, factura de paquetes prepagados). (No frena: arranca como ajuste en «incluido, 16 %».)
+- **Reembolsos:** si los hay (la web dice hoy que las clases no son reembolsables), en qué casos, qué pasa con las clases que quedan y si un regalo ya activado se devuelve. Quién autoriza ya está en los permisos (solo Gerencia). (Frena el plan del 3d.)
+- **Corte:** a qué hora, quién lo hace y si dejan fondo en el cajón. (No frena: el dibujo de Fable del 3d.)
+- **Regalo:** plazo para activarlo; si choca con «no transferibles»; qué pasa con el dinero si no se activa a tiempo; si quien lo compra lo puede activar para sí. (Frena el plan del 3e.)
+- **Descuentos:** cuáles darían (porcentaje o monto, a quién); si se combinan con otros; si valen para la clase muestra; si Recepción puede poner un descuento a mano en caja (hoy no: solo códigos y cortesía). (Frena el plan del 3e y el 4e.)
+- **Datos del recibo:** razón social, RFC y dirección que debe llevar. (No frena: ajuste.)
+- **Si va el café** (y su RFC): hueco marcado en la sección 19 de la spec 3. (Solo el 5.)
 
 ## 12. Lecturas de esta spec
 
