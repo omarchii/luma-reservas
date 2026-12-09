@@ -117,8 +117,8 @@ test('cambiar el correo: si otra cuenta se queda con ese correo antes de confirm
   const wa = codigo.getByRole('link', { name: 'Escríbenos' });
   await expect(wa).toHaveAttribute('href', /^https:\/\/wa\.me\/\d+\?text=Hola%2C%20soy%20Renata%20Sol%C3%ADs\.%20Quiero%20cambiar%20mi%20correo/);
   await expect(wa).toHaveAttribute('target', '_blank');
-  // A1 del C8: el lector sabe que se abre en otra pestaña.
-  await expect(wa).toHaveAccessibleName('Escríbenos (se abre en otra pestaña)');
+  // A1 del C8: el lector sabe que se abre en WhatsApp.
+  await expect(wa).toHaveAccessibleName('Escríbenos (se abre en WhatsApp)');
   // No es un código muerto: no hay que pedir otro, hay que escribir otro correo.
   await expect(codigo.getByLabel('Tu código de 6 números')).toBeEnabled();
   await expect(codigo.getByText(`Mientras, sigues entrando con ${antes}.`)).toBeVisible();

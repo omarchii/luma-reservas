@@ -10,6 +10,7 @@ import { CuentaCabeza } from '@/components/alumna/cuenta/cabeza';
 import { TuSaludForm } from '@/components/alumna/cuenta/tu-salud';
 import { ET } from '@/components/alumna/et';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
+import { EN_WHATSAPP } from '@/components/alumna/se-abre';
 import { aTextLink, aTextLinkFija } from '@/components/alumna/text-link';
 import { useDesktop } from '@/components/alumna/use-desktop';
 import { DATOS, SALUD_TEXTOS, correoListo, type DatoId, type MisDatos, type SaludVista } from '@/lib/alumna/mis-datos';
@@ -148,7 +149,7 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
           <a href={datos.waBorrarCuenta} target="_blank" rel="noreferrer" className={LIGA}>
             {/* El texto escondido va dentro del `span`: `.a-lnk > span` lo volvería parte del renglón (A1 del C8). */}
             <span>
-              Escríbenos<span className="sr-only"> (abre WhatsApp)</span>
+              Escríbenos{EN_WHATSAPP}
             </span>
           </a>
         ) : (

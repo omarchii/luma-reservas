@@ -7,6 +7,7 @@ import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { AField } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
 import { ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
+import { EN_WHATSAPP } from '@/components/alumna/se-abre';
 import { aInlineLink } from '@/components/alumna/text-link';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
 import { ACCOUNT_PAUSED, ACCOUNT_PAUSED_CODE, ALUMNA_NETWORK_ERROR, GOOGLE_FAILED, authMessage, type AuthError, type GoogleError } from '@/lib/alumna/auth-messages';
@@ -96,7 +97,7 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleE
               {' '}
               <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer" className={aInlineLink}>
                 Escribir por WhatsApp
-                <span className="sr-only"> (se abre en otra pestaña)</span>
+                {EN_WHATSAPP}
               </a>
             </>
           ) : null}

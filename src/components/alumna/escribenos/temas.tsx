@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useId, useState } from 'react';
 import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
+import { EN_WHATSAPP } from '@/components/alumna/se-abre';
 import { Whats } from '@/components/alumna/whats';
 import type { Topic, TopicId } from '@/lib/alumna/escribenos';
 import { cn } from '@/lib/utils';
@@ -121,7 +122,7 @@ function Tema({ tema, id, abierto, alternar }: { tema: Topic; id: string; abiert
                   <a href={tema.whatsappUrl} target="_blank" rel="noreferrer" className={cn(aButton({ block: true }), 'relative [&_svg]:size-4')}>
                     <Whats aria-hidden strokeWidth={2} />
                     Escribir por WhatsApp
-                    <span className="sr-only"> (se abre en otra pestaña)</span>
+                    {EN_WHATSAPP}
                   </a>
                 </div>
               ) : null}
