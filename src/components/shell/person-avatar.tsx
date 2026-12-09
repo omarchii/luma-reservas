@@ -6,7 +6,7 @@ import type { SidePerson } from './side-nav';
 export function PersonAvatar({ person, className }: { person: Pick<SidePerson, 'name' | 'photoUrl'>; className?: string }) {
   if (person.photoUrl) return <ArchPortrait src={person.photoUrl} alt="" size="sm" className={className} />;
   return (
-    <span aria-hidden className={cn('flex aspect-square shrink-0 items-center justify-center rounded-full bg-tint font-medium', className)}>
+    <span aria-hidden className={cn('flex aspect-square shrink-0 items-center justify-center rounded-full bg-arena font-semibold', className)}>
       {person.name.trim().charAt(0).toUpperCase()}
     </span>
   );
