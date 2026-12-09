@@ -247,6 +247,12 @@ html[data-letra="mas-grande"] { font-size: 125%; }
 /* La entrada de la línea (b5x-entra, p5-v2.css:224): sube 8 px y aparece. Las pantallas la usan con 250 ms y --e-ui. */
 @keyframes luma-entra { from { opacity: 0; transform: translateY(8px); } }
 
+/* Mientras está el aviso «Listo» (arriba, al centro) el buscador de la barra de arriba se esconde (p5-linea.css:24).
+   <Toaster> vive fuera del armazón: se mira desde body. El botón del buscador se toma por su atajo (command-palette.tsx). */
+@media (width >= 64rem) {
+  body:has([data-sonner-toast]:not([data-removed='true'])) [aria-keyshortcuts~='Control+K'] { visibility: hidden; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
   .luma-check path { stroke-dashoffset: 0; }

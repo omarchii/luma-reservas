@@ -5,9 +5,10 @@ import { pauseUndoToasts, resumeUndoToasts } from "@/components/kit/undo-toast"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
 /**
- * Avisos P3: superficie de carbón con texto marfil; "Deshacer" en marfil subrayado.
- * Éxito y error (classNames, no richColors) usan los tonos suaves de la marca. Contrastes: marfil/carbón ~12:1,
- * ok sobre ok-soft ~6:1, err-ink sobre err-soft ~8:1.
+ * «Listo» con «Deshacer» (b1-toast, p1-linea.css:23-27): una tarjeta blanca ARRIBA que baja al llegar (b5x-baja,
+ * p5-v2.css:229-230, .25 s con la curva única), con el ícono en tierra y «Deshacer» como botón de texto. Éxito y error
+ * se ven igual de tarjeta: el ícono y el texto dicen qué pasó (sin cajas de color). En celular, de orilla a orilla; en
+ * computadora al centro, sin llegar al menú abierto (14.5rem), y mientras está se esconde el buscador (globals.css).
  */
 // Sin props a propósito: la configuración vive aquí para que todas las pantallas muestren los mismos avisos.
 const Toaster = () => {
@@ -26,14 +27,14 @@ const Toaster = () => {
     >
       <Sonner
         theme="light"
-        position="bottom-right"
-        className="toaster group"
+        position="top-center"
+        // sonner pone su --width en línea: se le pasa --aviso-w, que cambia con el ancho. En computadora, la pantalla
+        // menos dos menús abiertos (14.5rem cada uno) y 2rem de aire: centrado en la pantalla, nunca tapa el menú.
+        className="toaster group [--aviso-w:min(37.5rem,calc(100vw_-_2rem))] lg:[--aviso-w:min(37.5rem,calc(100vw_-_31rem))]"
         containerAriaLabel="Avisos"
-        // Arriba de la barra del celular y de la tarjeta de Publicar (--bottom-h y --float-h, globals.css).
-        // También de 600 a 1023 px, donde sonner ya usa el margen de computadora pero la barra sigue ahí.
-        // En computadora, también arriba de la barra de guardar mientras se ve (--savebar-h, kit/save-bar.tsx).
-        offset={{ bottom: "calc(var(--bottom-h, 0px) + var(--float-h, 0px) + var(--savebar-h, 0px) + var(--sticky-h, 0px) + 24px)" }}
-        mobileOffset={{ bottom: "calc(var(--bottom-h, 0px) + var(--float-h, 0px) + var(--savebar-h, 0px) + var(--sticky-h, 0px) + 1.125rem)" }}
+        // Arriba: 14 en celular con 16 a los lados (p1-linea.css:23); 20 en computadora (:27).
+        offset={{ top: "1.25rem" }}
+        mobileOffset={{ top: "0.875rem", left: "1rem", right: "1rem" }}
         icons={{
           success: <CircleCheckIcon className="size-5" />,
           info: <InfoIcon className="size-5" />,
@@ -43,24 +44,31 @@ const Toaster = () => {
         }}
         style={
           {
-            "--normal-bg": "var(--ink)",
-            "--normal-text": "var(--bg)",
+            "--normal-bg": "var(--surface)",
+            "--normal-text": "var(--ink)",
             "--normal-border": "transparent",
-            "--border-radius": "20px",
-            "--width": "min(460px, calc(100vw - 24px))",
+            "--border-radius": "1.25rem",
+            "--width": "var(--aviso-w)",
           } as React.CSSProperties
         }
         toastOptions={{
           closeButtonAriaLabel: "Cerrar aviso",
           classNames: {
-            toast: "cn-toast !min-h-14 !text-base !py-2 !pr-2 !pl-4 !shadow-[0_18px_40px_-12px_rgba(0,0,0,.55)]",
-            success: "!bg-ok-soft !text-ok !border-transparent",
-            info: "!bg-ink !text-background !border-transparent",
-            warning: "!bg-ink !text-background !border-transparent",
-            error: "!bg-err-soft !text-err-ink !border-transparent",
+            toast:
+              "cn-toast !min-h-14 !gap-2.5 !px-4 !py-2 !text-[0.9375rem] !leading-[1.35] !shadow-[0_0_0_1px_var(--line),0_14px_30px_-14px_rgba(70,48,24,.35)] [&_[data-icon]]:!text-em" +
+              // Baja al llegar (b5x-baja): sonner lo trae de -100 % en 400 ms; aquí de 14 px arriba en .25 s con la curva única.
+              // Sus estilos no van en capa y ganan a las utilidades: por eso el «!». Al arrastrarlo (data-swiping) sonner
+              // quita la transición: no se le pisa.
+              " data-[mounted=false]:![--y:translateY(-0.875rem)] data-[swiping=false]:![transition:transform_.25s_var(--e-ui),opacity_.25s_var(--e-ui),height_.25s_var(--e-ui),box-shadow_.2s] motion-reduce:!transition-none" +
+              // El ícono hace un pop al llegar (d-pop, p5-v2.css:251).
+              " motion-safe:[&_[data-icon]]:animate-[luma-pop_.25s_.15s_var(--e-ui)_backwards]",
+            success: "!bg-surface !text-ink !border-transparent",
+            info: "!bg-surface !text-ink !border-transparent",
+            warning: "!bg-surface !text-ink !border-transparent",
+            error: "!bg-surface !text-em !border-transparent",
             actionButton:
-              "!h-11 !min-h-11 !px-4 !text-base !font-medium !bg-transparent !text-[var(--bg)] !underline !underline-offset-4 hover:!bg-white/15",
-            cancelButton: "!h-11 !min-h-11 !px-4 !text-base",
+              "!h-11 !min-h-11 !bg-transparent !px-2 !text-[0.875rem] !font-medium !text-ink !underline !decoration-(--line-2) !underline-offset-4 hover:!text-em",
+            cancelButton: "!h-11 !min-h-11 !px-4 !text-[0.875rem]",
           },
         }}
       />
