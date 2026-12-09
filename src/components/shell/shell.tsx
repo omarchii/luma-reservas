@@ -135,7 +135,7 @@ function ShellFrame({
             className={cn(
               'flex-1 px-6 pt-1 outline-none lg:px-10 lg:pt-[2.375rem] lg:pb-10',
               dirty && 'lg:pb-32',
-              floating ? 'pb-[calc(var(--bottom-h)+var(--float-h)+2rem)]' : 'pb-[calc(var(--bottom-h)+2rem)]',
+              floating ? 'pb-[calc(var(--bottom-h)+var(--float-h)+2.75rem)]' : 'pb-[calc(var(--bottom-h)+2.75rem)]',
             )}
           >
             <Breadcrumbs />
