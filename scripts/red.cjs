@@ -1,11 +1,14 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- script de Node suelto, sin TypeScript */
-// La red de la base compartida: pnpm red panel|alumna [--base [--forzar]] [--solo <patrón>] | --aceptar | --repartir.
+// La red de la base compartida: pnpm red panel|alumna [--base [--forzar]] [--solo <patrón>] [--grupo <N>] | --aceptar | --repartir.
 // Corre las capturas en el contenedor de test:e2e:hora a la hora fija RED_HORA y las compara con fidelidad/base (con
 // --base, las guarda como base). Cada lado se parte en grupos fijos (scripts/red-filas.cjs, por tiempo medido); cada
 // grupo corre en su contenedor, con su servidor y su base, todos a la misma hora. RED_FILAS (3 por omisión) dice
 // cuántos corren a la vez: con menos, los demás esperan turno y las fotos salen iguales. RED_GRUPOS cambia el reparto
 // (solo para medir: una base sacada con otro reparto no sirve para comparar). RED_MEMORIA es el tope de cada contenedor (6g).
 // --solo <patrón>: solo las pruebas que coinciden (grep de Playwright), solo en sus grupos, y compara solo sus capturas.
+// --grupo <N> (o fN): solo ese grupo del reparto, entero; como cada grupo arranca con base nueva, sus fotos salen igual
+// que en la red completa. Compara solo sus capturas con las de la base; sin base, solo las deja en
+// test-results-hora/fidelidad-<lado> (así lo usa la CI, .github/workflows/red.yml). Sale con 3 si el reparto no tiene ese grupo.
 // --aceptar: pasa a base lo que sacó la última corrida, sin volver a correr (con el OK del usuario).
 // --repartir: con los tiempos de la última corrida completa, sugiere minutos y repartos; no cambia nada.
 // Una base que ya existe no se rehace sin --forzar. Junto a la base queda COMMIT.txt (de qué commit salió, si había
@@ -17,7 +20,7 @@ const readline = require('node:readline');
 const { LADOS, DE_CAPTURAS, repartir, argumentosDeGrupo, grupoResto, sugerirMinutos } = require('./red-filas.cjs');
 
 const RED_HORA = process.env.RED_HORA ?? '2026-12-09 11:00';
-const USO = 'Uso: pnpm red panel|alumna [--base [--forzar]] [--solo <patrón>] | --aceptar | --repartir';
+const USO = 'Uso: pnpm red panel|alumna [--base [--forzar]] [--solo <patrón>] [--grupo <N>] | --aceptar | --repartir';
 const salirCon = (mensaje, codigo = 2) => {
   console.error(mensaje);
   process.exit(codigo);
@@ -25,7 +28,7 @@ const salirCon = (mensaje, codigo = 2) => {
 
 // --- Argumentos ---
 const [cual, ...resto] = process.argv.slice(2);
-const op = { base: false, forzar: false, solo: null, aceptar: false, repartir: false };
+const op = { base: false, forzar: false, solo: null, grupo: null, aceptar: false, repartir: false };
 for (let i = 0; i < resto.length; i++) {
   const b = resto[i];
   if (b === '--base') op.base = true;
@@ -33,14 +36,15 @@ for (let i = 0; i < resto.length; i++) {
   else if (b === '--aceptar') op.aceptar = true;
   else if (b === '--repartir') op.repartir = true;
   else if (b === '--solo' && resto[i + 1] !== undefined && !resto[i + 1].startsWith('--')) op.solo = resto[++i];
+  else if (b === '--grupo' && /^f?[1-9]\d*$/.test(resto[i + 1] ?? '')) op.grupo = `f${resto[++i].replace(/^f/, '')}`;
   else salirCon(USO);
 }
 const sueltas = [op.aceptar, op.repartir].filter(Boolean).length;
 if (
   !Object.hasOwn(LADOS, cual ?? '') ||
   (op.forzar && !op.base) ||
-  (op.solo !== null && op.base) ||
-  (sueltas > 0 && (op.base || op.solo !== null)) ||
+  ((op.solo !== null || op.grupo !== null) && op.base) ||
+  (sueltas > 0 && (op.base || op.solo !== null || op.grupo !== null)) ||
   sueltas > 1
 ) {
   salirCon(USO);
@@ -95,7 +99,7 @@ if (op.aceptar) {
   if (!fs.existsSync(ultima)) salirCon(`No hay una corrida de ${cual} que aceptar (falta ${path.relative(raiz, ultima)}).`);
   const u = JSON.parse(fs.readFileSync(ultima, 'utf8'));
   const commitBase = path.join(base, 'COMMIT.txt');
-  if (u.modo === 'solo' && fs.existsSync(commitBase) && lineaReparto(fs.readFileSync(commitBase, 'utf8')) !== `reparto: ${u.reparto}`) {
+  if (u.modo !== 'completa' && fs.existsSync(commitBase) && lineaReparto(fs.readFileSync(commitBase, 'utf8')) !== `reparto: ${u.reparto}`) {
     console.warn(`Ojo: la base salió con otro reparto (${lineaReparto(fs.readFileSync(commitBase, 'utf8')) || 'en fila, sin grupos'}) que esta corrida (${u.reparto}).`);
   }
   if (!u.pruebasOk) salirCon(`La última corrida de ${cual} tuvo pruebas falladas: no se acepta. Corre la red otra vez.`);
@@ -107,23 +111,23 @@ if (op.aceptar) {
     fs.cpSync(juntas, base, { recursive: true });
     fs.writeFileSync(path.join(base, 'COMMIT.txt'), origen);
   } else {
-    if (!fs.existsSync(base)) salirCon(`No hay base en fidelidad/base/${cual}: una corrida --solo no basta para sacarla.`);
+    if (!fs.existsSync(base)) salirCon(`No hay base en fidelidad/base/${cual}: una corrida --solo o --grupo no basta para sacarla.`);
     for (const rel of u.capturas) copiar(path.join(juntas, rel), path.join(base, rel));
     const commitTxt = path.join(base, 'COMMIT.txt');
     const antes = fs.existsSync(commitTxt) ? fs.readFileSync(commitTxt, 'utf8') : '';
     fs.writeFileSync(
       commitTxt,
-      `${antes}aceptadas con --solo «${u.patron}» de ${u.commit} (${u.sucio ? 'con' : 'sin'} cambios sin commit), ${u.fecha}: ${u.capturas.length} capturas\n`,
+      `${antes}aceptadas con ${[u.patron !== null ? `--solo «${u.patron}»` : '', u.grupo ? `--grupo ${u.grupo}` : ''].filter(Boolean).join(' ')} de ${u.commit} (${u.sucio ? 'con' : 'sin'} cambios sin commit), ${u.fecha}: ${u.capturas.length} capturas\n`,
     );
   }
-  console.log(`Pasaron a fidelidad/base/${cual} ${u.capturas.length} capturas (corrida ${u.modo}${u.patron ? ` «${u.patron}»` : ''}, ${u.fecha}).`);
+  console.log(`Pasaron a fidelidad/base/${cual} ${u.capturas.length} capturas (corrida ${u.modo}${u.patron ? ` «${u.patron}»` : ''}${u.grupo ? ` ${u.grupo}` : ''}, ${u.fecha}).`);
   console.log(`COMMIT.txt:\n${fs.readFileSync(path.join(base, 'COMMIT.txt'), 'utf8').trim()}`);
   process.exit(0);
 }
 
 // --- Una corrida ---
 if (op.base && fs.existsSync(base) && !op.forzar) salirCon(`Ya hay una base en fidelidad/base/${cual}. Para rehacerla: pnpm red ${cual} --base --forzar`);
-if (!op.base && !fs.existsSync(base)) salirCon(`No hay base en fidelidad/base/${cual}. Sácala primero: pnpm red ${cual} --base`);
+if (!op.base && op.grupo === null && !fs.existsSync(base)) salirCon(`No hay base en fidelidad/base/${cual}. Sácala primero: pnpm red ${cual} --base`);
 
 // De qué commit sale la corrida: se lee antes de correr, por si alguien hace commit o edita mientras tanto.
 const commit = git('rev-parse', 'HEAD');
@@ -167,6 +171,13 @@ if (op.solo !== null) {
   if (!aCorrer.length) salirCon(`Ninguna prueba de capturas de ${cual} coincide con «${op.solo}».`);
   console.log(`› --solo «${op.solo}»: ${archivos.join(', ')} (${aCorrer.map((g) => g.nombre).join(', ')})`);
 }
+if (op.grupo !== null) {
+  if (!grupos[Number(op.grupo.slice(1)) - 1]) salirCon(`El reparto de ${cual} no tiene ${op.grupo}: ${reparto}.`, 3);
+  aCorrer = aCorrer.filter((g) => g.nombre === op.grupo);
+  if (!aCorrer.length) salirCon(`Ninguna prueba de «${op.solo}» está en ${op.grupo}.`);
+  console.log(`› --grupo ${op.grupo}: ${aCorrer[0].archivos.join(', ')}`);
+}
+const parcial = op.solo !== null || op.grupo !== null;
 
 // --- Docker: que responda, que nadie de esta carpeta esté corriendo, la imagen, y cuántos caben a la vez ---
 const docker = (args, opciones = {}) => spawnSync('docker', args, { stdio: 'inherit', ...opciones });
@@ -320,7 +331,7 @@ async function main() {
     for (const f of falladas) console.log(`      ✗ ${f}`);
   }
   const pruebasOk = hechos.every((g) => g.codigo === 0);
-  const registro = { lado: cual, commit, sucio, reparto, modo: op.solo !== null ? 'solo' : 'completa', patron: op.solo, fecha: new Date().toISOString(), pruebasOk, capturas: [] };
+  const registro = { lado: cual, commit, sucio, reparto, modo: op.grupo !== null ? 'grupo' : op.solo !== null ? 'solo' : 'completa', patron: op.solo, grupo: op.grupo, fecha: new Date().toISOString(), pruebasOk, capturas: [] };
   if (!pruebasOk) {
     for (const g of hechos.filter((x) => x.codigo !== 0)) {
       const lineas = fs.readFileSync(path.join(resultados, `${g.nombre}.log`), 'utf8').trimEnd().split('\n');
@@ -343,7 +354,7 @@ async function main() {
   if (!deQuien.size) salirCon('Los contenedores no dejaron capturas.', 1);
   registro.capturas = [...deQuien.keys()].sort();
   fs.writeFileSync(ultima, JSON.stringify(registro, null, 2));
-  if (op.solo === null) {
+  if (!parcial) {
     fs.mkdirSync(path.dirname(tiempos), { recursive: true });
     fs.writeFileSync(tiempos, JSON.stringify(hechos.flatMap((g) => informes[g.nombre].duraciones), null, 2));
   }
@@ -367,19 +378,24 @@ async function main() {
     process.exit(0);
   }
 
+  if (!fs.existsSync(base)) {
+    // Solo con --grupo (sin --base, las demás corridas piden base antes de correr).
+    console.log(`Sin base de ${cual}: ${registro.capturas.length} capturas de ${op.grupo} en ${path.relative(raiz, juntas)}; no se compara.`);
+    process.exit(0);
+  }
   console.log(`Base de ${cual}: ${deLaBase ? deLaBase.trim().replace(/\n/g, ', ') : 'sin COMMIT.txt'}`);
   if (lineaReparto(deLaBase) !== `reparto: ${reparto}`) {
     console.warn(`Ojo: la base salió con otro reparto (${lineaReparto(deLaBase) || 'en fila, sin grupos'}). Las fotos pueden cambiar por eso, no por el código.`);
   }
 
-  if (op.solo === null) {
+  if (!parcial) {
     fs.rmSync(path.join(raiz, 'fidelidad', 'despues-diff', `${cual}-solo`), { recursive: true, force: true });
     fs.rmSync(despues, { recursive: true, force: true });
     fs.cpSync(juntas, despues, { recursive: true });
     process.exit(comparar(base, despues, path.join(raiz, 'fidelidad', 'despues-diff', cual)));
   }
 
-  // --solo: solo estas capturas, contra las de la base con el mismo nombre; las demás de despues/ no se tocan.
+  // --solo o --grupo: solo estas capturas, contra las de la base con el mismo nombre; las demás de despues/ no se tocan.
   const subBase = path.join(resultados, 'base-solo');
   for (const rel of registro.capturas) {
     if (fs.existsSync(path.join(base, rel))) copiar(path.join(base, rel), path.join(subBase, rel));
@@ -387,7 +403,7 @@ async function main() {
   }
   if (!fs.existsSync(subBase)) salirCon(`Ninguna de las ${registro.capturas.length} capturas está en la base: son nuevas.`, 1);
   const estado = comparar(subBase, juntas, path.join(raiz, 'fidelidad', 'despues-diff', `${cual}-solo`));
-  console.log(
+  if (op.solo !== null) console.log(
     `\nOjo: con --solo corrieron solo ${registro.capturas.length} capturas, sin las pruebas de antes de su archivo. Si una depende de otra (cancelar después de reservar), puede salir distinta sola; la red completa es la que manda.`,
   );
   process.exit(estado);
