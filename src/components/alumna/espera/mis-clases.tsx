@@ -11,7 +11,7 @@ import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { ET } from '@/components/alumna/et';
 import { Hora } from '@/components/alumna/hora';
 import { Spinner } from '@/components/publish/spinner';
-import { aTextLink, aTextLinkFija } from '@/components/alumna/text-link';
+import { aTextLink } from '@/components/alumna/text-link';
 import type { MiFila, Oferta } from '@/lib/alumna/espera';
 import {
   ERROR_SALIR,
@@ -139,7 +139,7 @@ function FilaEspera({ f, coach, today, pc, onAviso, onSalio }: { f: MiFila; coac
         {pc && f.lugar !== null ? <span className="mr-2 shrink-0 text-sm leading-5 whitespace-nowrap text-(--a-txt2)">Vas en el lugar {f.lugar}</span> : null}
         <LigaSalir
           pending={pending}
-          className={cn(aTextLinkFija, 'shrink-0')}
+          className="shrink-0"
           aria-label={`Salir de la lista de espera ${delDia(f.date, today)} a las ${hora}`}
           aria-describedby={error ? errorId : undefined}
           onClick={salir}

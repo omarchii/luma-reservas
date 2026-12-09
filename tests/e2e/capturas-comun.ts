@@ -157,7 +157,8 @@ async function asentada(page: Page) {
     // redondeo de antes: el borde de «Cuéntanos cuál» 1 px más arriba, el «1 h 30 min» del aro 2 px de la foto más abajo. Qué pieza
     // queda así depende de si se volvió a pintar antes o después de moverse (una transición de 200 ms que alcanzó o no,
     // el reloj que la app reescribió o no entre dos fotos), y eso cambia de una corrida a otra. Ocultar y mostrar la
-    // página, con el estilo calculado en medio, obliga a pintar todo de nuevo; no se ve ni mueve nada.
+    // página, con el estilo calculado en medio, obliga a pintar todo de nuevo; no se ve ni mueve nada. Menos lo que lleva
+    // `visible` escrito (lo abierto de un desplegable): eso no se oculta con <html> y no se vuelve a pintar aquí.
     const html = document.documentElement;
     const antesVisible = html.style.visibility;
     html.style.visibility = 'hidden';
@@ -174,14 +175,16 @@ async function asentada(page: Page) {
  * último cuadro, y Chromium sigue pintando ese pedazo a la escala que eligió a media animación: los íconos de trazo salían
  * con otro suavizado de una corrida a otra. Se quita, ya terminada, y Chromium lo vuelve a pintar a su tamaño (termina igual
  * que la página sin ella: no cambia nada a la vista; si dejara algo distinto, se queda como estaba).
- * Solo las de escala que están en `ESCALA`, por su nombre: quitar todas (también las que solo suben y aparecen, como
+ * Igual la sacudida de las casillas del código (`.a-tiembla`): la foto agarraba a veces un resto de menos de 0.01 px de su
+ * desplazamiento y el borde de las casillas salía con otro tono.
+ * Solo las que están en `SE_QUITAN`, por su nombre: quitar todas (también las que solo suben y aparecen, como
  * `luma-entra` en las tarjetas del panel) hacía que Chromium volviera a pintar esas tarjetas y su letra y sus esquinas salían
  * distintas de una corrida a otra.
  */
-const ESCALA = ['a-co-m'];
+const SE_QUITAN = ['a-co-m', 'a-tiembla'];
 
 async function sinAnimacionesTerminadas(page: Page) {
-  await page.evaluate((ESCALA) => {
+  await page.evaluate((SE_QUITAN) => {
     const valor = (el: Element, prop: string) => {
       const v = getComputedStyle(el).getPropertyValue(prop.replace(/[A-Z]/g, (l) => `-${l.toLowerCase()}`));
       return prop === 'transform' ? new DOMMatrix(v === 'none' ? undefined : v).toString() : v;
@@ -189,7 +192,7 @@ async function sinAnimacionesTerminadas(page: Page) {
     for (const a of document.getAnimations()) {
       const efecto = a.effect as KeyframeEffect | null;
       const el = efecto?.target;
-      if (a.playState !== 'finished' || !efecto || !el || !ESCALA.includes((a as CSSAnimation).animationName)) continue;
+      if (a.playState !== 'finished' || !efecto || !el || !SE_QUITAN.includes((a as CSSAnimation).animationName)) continue;
       const props = [...new Set(efecto.getKeyframes().flatMap((k) => Object.keys(k)))].filter((p) => !['offset', 'computedOffset', 'easing', 'composite'].includes(p));
       const antes = props.map((p) => valor(el, p));
       a.cancel();
@@ -198,7 +201,7 @@ async function sinAnimacionesTerminadas(page: Page) {
         a.finish();
       }
     }
-  }, ESCALA);
+  }, SE_QUITAN);
 }
 
 /**
