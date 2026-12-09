@@ -66,10 +66,15 @@ const ALUMNA_FILES = new Set(['/manifest.webmanifest', '/sw.js']);
 /** De esos, los que el panel no tiene: por su dirección dan 404. */
 const ALUMNA_ONLY_FILES = new Set(['/sw.js']);
 /**
- * Los archivos que por la dirección de la alumna salen de otra ruta: /apple-icon.png (el ícono del iPhone que Next
- * pone en todas las páginas) da el elegido en Ajustes › Ícono. Por la del panel, el del panel.
+ * Los archivos que por la dirección de la alumna salen de otra ruta: los íconos que Next pone en todas las páginas
+ * (src/app/apple-icon.png, icon.svg y favicon.ico) dan los de la opción elegida en Ajustes › Ícono
+ * (src/lib/alumna/icono-archivo.ts). Por la del panel, los del panel.
  */
-const ALUMNA_OTRA_RUTA = new Map([['/apple-icon.png', '/alumna/icono-apple']]);
+const ALUMNA_OTRA_RUTA = new Map([
+  ['/apple-icon.png', '/alumna/icono-apple'],
+  ['/icon.svg', '/alumna/icono-pestana'],
+  ['/favicon.ico', '/alumna/icono-favicon'],
+]);
 /** Termina en ".algo": un archivo de public/ o un ícono de src/app (favicon.ico, icon.svg, apple-icon.png). */
 const FILE = /\.[a-z0-9]+$/i;
 

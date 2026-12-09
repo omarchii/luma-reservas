@@ -336,6 +336,8 @@ describe('choques, «Ver como» y datos que no son de fiar', () => {
     const ico = await iconoAction();
     if (!ico.ok) throw new Error(ico.message);
     expect(await guardarIconoAction({ icono: 'marfil', marca: 'vieja' })).toMatchObject({ ok: false, code: 'conflict', actual: { icono: ico.data.icono, marca: ico.data.marca } });
+    // Arena salió de las opciones (D-59, 2026-12-09).
+    expect(await guardarIconoAction({ icono: 'arena', marca: ico.data.marca })).toMatchObject({ ok: false, message: 'Revisa los datos.' });
     expect(await guardarIconoAction({ icono: 'marfil', marca: ico.data.marca })).toMatchObject({ ok: true });
     expect(state.despues).toHaveLength(0);
   });

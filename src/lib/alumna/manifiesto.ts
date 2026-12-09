@@ -25,8 +25,8 @@ export function manifiestoAlumna(icono: IconoApp) {
 }
 
 /**
- * La respuesta del manifiesto. Sin ajuste o con un valor raro, el de tierra (leerIconoApp). Si la base no responde,
- * 503 sin caché y no el de tierra (revisión de calidad de la 2.4, M-3): con otro ícono elegido, Chrome vería un ícono
+ * La respuesta del manifiesto. Sin ajuste o con un valor raro, la de inicio (leerIconoApp). Si la base no responde,
+ * 503 sin caché y no la de inicio (revisión de calidad de la 2.4, M-3): con otro ícono elegido, Chrome vería un ícono
  * distinto, rehacería la app instalada y le preguntaría a la alumna si acepta el cambio. Un manifiesto que no llega lo
  * ignora y se queda con el que tiene. Una hora de caché basta: Chrome lo revisa a lo más una vez al día.
  */
