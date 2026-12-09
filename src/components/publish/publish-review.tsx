@@ -193,7 +193,9 @@ export function PublishReview({ cabeza }: { cabeza?: React.ReactNode }) {
         title="¿Regresar este cambio?"
         icon={<Undo2 />}
         footer={
-          <>
+          // Como en Estudio (`d-seg-b`, libre-d.css:610-614): en celular uno sobre otro al centro, de 230; en computadora en
+          // un renglón al centro, «Sí» a la derecha.
+          <div className="flex w-full flex-col items-center gap-2.5 max-lg:[&>button]:min-w-[14.375rem] lg:flex-row-reverse lg:justify-center lg:gap-3">
             <Button
               onClick={() => {
                 regresando.current = !!preguntar && onRevert(preguntar);
@@ -205,7 +207,7 @@ export function PublishReview({ cabeza }: { cabeza?: React.ReactNode }) {
             <Button variant="secondary" onClick={() => setPreguntando(false)}>
               No, dejarlo
             </Button>
-          </>
+          </div>
         }
       >
         {preguntar && (
