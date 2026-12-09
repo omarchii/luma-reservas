@@ -28,7 +28,7 @@ export default defineConfig({
     // Entra una vez como alumna y guarda la sesión (tests/e2e/alumna.setup.ts).
     { name: 'alumna-preparar', testMatch: /alumna\.setup\.ts/, use: { baseURL: ALUMNA } },
     // Entre 768 y 1023 px: armazón del celular con pantalla de tableta (iPad Mini vertical, 768×1024, en Chromium: es el único navegador instalado).
-    // Va antes de computadora: ahí se gastan los avisos de la coach, y "Sin leer" necesita verlos sin leer.
+    // Se listó antes de computadora por la prueba de «Sin leer», que ya no existe: hoy no hay razón para ese orden (se deja así).
     { name: 'tableta', use: { ...devices['iPad Mini'], defaultBrowserType: 'chromium' }, testMatch: /.*\.tableta\.ts/, dependencies: ['preparar'] },
     { name: 'computadora', use: { ...devices['Desktop Chrome'] }, testMatch: /.*\.spec\.ts/, dependencies: ['preparar'] },
     { name: 'telefono', use: { ...devices['Pixel 7'] }, testMatch: /.*\.spec\.ts/, dependencies: ['preparar'] },
