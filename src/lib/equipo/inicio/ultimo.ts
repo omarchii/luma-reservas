@@ -26,6 +26,14 @@ export const PERMISO_DE_ENTIDAD: Record<string, PermissionKey | null> = {
   publicacion: 'cuentas.gestionar',
   solicitud: 'cuentas.gestionar',
   user: 'cuentas.gestionar',
+  // Ajustes (2b, venta y semana). La spec del Inicio (5.8) no los nombra: mientras se decide, no salen en «Lo último»
+  // (las de paquetes traen el precio, y el dinero no entra en el Inicio); «Actividad» los enseña completos.
+  horario: null,
+  icono: null,
+  paquete: null,
+  politica: null,
+  reformer: null,
+  textos: null,
 };
 
 export type Renglon = { id: string; quien: string; texto: string; at: Date; cuando: string };
