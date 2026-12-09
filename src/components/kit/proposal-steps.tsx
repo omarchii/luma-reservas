@@ -34,9 +34,11 @@ export function reviewersText(names: readonly string[]) {
  * El camino de un cambio de la coach en 3 pasos (P3 09 .steps): "Tú propones", "Gerencia revisa",
  * "Sale en la página". Se marca el paso actual (con luz, quieta si se pidió reducir movimiento).
  * En el celular van uno debajo de otro con una línea; en computadora, en tres columnas.
- * `size="sm"` es la versión chica (para Inicio): en fila y sin la línea de explicación.
+ * `size="sm"` es la versión chica (para Inicio): en fila y sin la línea de explicación. `size="fila"`, la de Mi perfil
+ * (bloque 5): en fila, sin explicación, el de ahora en carbón.
  */
-export function ProposalSteps({ stage, reviewers = [], size = 'md', className }: { stage: ProposalStage; reviewers?: readonly string[]; size?: 'md' | 'sm'; className?: string }) {
+export function ProposalSteps({ stage, reviewers = [], size = 'md', className }: { stage: ProposalStage; reviewers?: readonly string[]; size?: 'md' | 'sm' | 'fila'; className?: string }) {
+  if (size === 'fila') return <PasosEnFila stage={stage} className={className} />;
   const marks = MARKS[stage];
   const steps: { icon: LucideIcon; title: string; text: string }[] = [
     { icon: Pencil, title: 'Tú propones', text: 'Cambia tu foto o tu texto.' },
@@ -77,6 +79,52 @@ export function ProposalSteps({ stage, reviewers = [], size = 'md', className }:
               {mark && <span className="sr-only"> ({SR[mark]})</span>}
             </b>
             {!sm && <span>{s.text}</span>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/**
+ * Los tres pasos en una fila (Mi perfil, bloque 5; `.b5-ps`, p5-linea.css:130-134): cada uno con su círculo y su nombre,
+ * sin la frase de abajo. El de ahora (o el que regresó a ella) va en carbón.
+ */
+function PasosEnFila({ stage, className }: { stage: ProposalStage; className?: string }) {
+  const marks = MARKS[stage];
+  const pasos: { icon: LucideIcon; title: string }[] = [
+    { icon: Pencil, title: 'Tú propones' },
+    { icon: Eye, title: 'Gerencia revisa' },
+    { icon: Globe, title: 'Sale en la página' },
+  ];
+  return (
+    <ol aria-label="Cómo llega tu cambio a la página" className={cn('flex gap-1.5', className)}>
+      {pasos.map((p, i) => {
+        const mark = marks[i];
+        const aqui = mark === 'now' || mark === 'back';
+        const Icon = p.icon;
+        return (
+          <li
+            key={p.title}
+            aria-current={aqui ? 'step' : undefined}
+            className={cn(
+              'flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center text-[0.8125rem] leading-[1.2] text-muted-ink lg:flex-row lg:justify-center lg:gap-2.5 lg:text-sm',
+              aqui && 'font-semibold text-ink',
+            )}
+          >
+            <span
+              aria-hidden
+              className={cn(
+                'grid size-10 flex-none place-items-center rounded-full transition-[background-color,color] duration-200',
+                aqui ? 'bg-ink text-background' : 'bg-background shadow-[inset_0_0_0_1px_var(--line)]',
+              )}
+            >
+              <Icon className="size-5" />
+            </span>
+            <span>
+              {p.title}
+              {mark && <span className="sr-only"> ({SR[mark]})</span>}
+            </span>
           </li>
         );
       })}
