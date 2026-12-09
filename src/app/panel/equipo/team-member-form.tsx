@@ -79,12 +79,15 @@ type FieldsProps = {
   set: <F extends keyof TeamFormValues>(field: F, v: TeamFormValues[F]) => void;
 };
 
-/** Nombre, qué es en LÜMA, certificación y presentación (`b5-fm`, p5-linea.css:94: uno debajo del otro): lo mismo al agregar y en la ficha. */
+/**
+ * Nombre, qué es en LÜMA, certificación y presentación (`b5-fm`, p5-linea.css:94: uno debajo del otro): lo mismo al agregar
+ * y en la ficha. Sin renglones de apoyo: la pista va de ejemplo dentro del campo (p5-linea.js:175).
+ */
 function CardFields({ values, errors, saving, locked, set }: FieldsProps) {
   return (
     <>
-      <LimitedField id="team-name" label="Nombre" max={TEXT_LIMITS.teamName} value={values.name} error={errors.name} busy={saving} readOnly={locked} onChange={(v) => set('name', v)} />
-      <div className="flex flex-col gap-2">
+      <LimitedField id="team-name" label="Nombre" max={TEXT_LIMITS.teamName} value={values.name} error={errors.name} busy={saving} readOnly={locked} onChange={(v) => set('name', v)} placeholder="Como le dicen en el estudio" />
+      <div className="flex flex-col gap-1.5">
         <Label htmlFor="team-kind">Qué es en LÜMA</Label>
         <select
           id="team-kind"
@@ -112,7 +115,7 @@ function CardFields({ values, errors, saving, locked, set }: FieldsProps) {
         busy={saving}
         readOnly={locked}
         onChange={(v) => set('certification', v)}
-        hint="En tu página se ve en mayúsculas, en una sola línea."
+        placeholder="Pilates Reformer"
       />
       <LimitedField
         id="team-bio"
@@ -125,7 +128,7 @@ function CardFields({ values, errors, saving, locked, set }: FieldsProps) {
         readOnly={locked}
         onChange={(v) => set('bio', v)}
         overMessage={BIO_OVER}
-        hint="Opcional. Dos o tres frases: aparecen cuando alguien toca su tarjeta."
+        placeholder="Dos o tres renglones sobre cómo da su clase"
       />
     </>
   );
@@ -151,14 +154,18 @@ function PhotoError({ message }: { message?: string }) {
   ) : null;
 }
 
-/** La tarjeta de la foto (`b5-fo`, p5-linea.css:90-93): el arco a la izquierda; el botón y su renglón (o el error, que va solo) a la derecha. */
-function FotoCard({ photoUrl, error, vez, children }: { photoUrl: string | null; error?: string; vez?: number; children: React.ReactNode }) {
+/** La tarjeta de la foto (`b5-fo`, p5-linea.css:90-93): el arco a la izquierda; el botón y su renglón (o el error, que va solo) a la derecha; sin lugar (letra grande, 360), abajo. */
+function FotoCard({ photoUrl, nombre, error, vez, children }: { photoUrl: string | null; nombre: string; error?: string; vez?: number; children: React.ReactNode }) {
   return (
-    <Card className="flex-row items-center gap-[1.125rem] px-5 lg:px-6">
-      <ArchPortrait src={photoUrl} alt="" className={FOTO_FICHA} />
-      <div className="flex min-w-0 flex-col items-start gap-2">
-        {children}
-        <PhotoError key={vez} message={error} />
+    <Card className="px-5 lg:px-6">
+      <div className="@container">
+        <div className="flex items-center gap-[1.125rem] @max-[17.5rem]:flex-col @max-[17.5rem]:items-start">
+          <ArchPortrait src={photoUrl} alt="" nombre={nombre} className={FOTO_FICHA} />
+          <div className="flex min-w-0 flex-col items-start gap-2">
+            {children}
+            <PhotoError key={vez} message={error} />
+          </div>
+        </div>
       </div>
     </Card>
   );
@@ -224,10 +231,12 @@ function NewMember() {
         enAngosto="no"
         lado={
           <LadoTarjeta>
-            <CardPreview size="desktop" visible values={values} photoUrl={photoUrl} changed={[]} flashKey={0} />
+            <CardPreview visible values={values} photoUrl={photoUrl} changed={[]} flashKey={0} />
           </LadoTarjeta>
         }
       >
+        {/* En celular, «Ajustes» arriba del título (decisión 10). Sin renglón de apoyo (D-54). */}
+        <PageHead eyebrow="Ajustes" eyebrowPhoneOnly title="Agregar al" highlight="equipo" />
         <form
           ref={formRef}
           noValidate
@@ -239,7 +248,7 @@ function NewMember() {
           className="flex min-w-0 flex-col gap-4"
         >
           <Entra>
-            <FotoCard photoUrl={photoUrl} error={errorFoto} vez={fotoError?.vez}>
+            <FotoCard photoUrl={photoUrl} nombre="" error={errorFoto} vez={fotoError?.vez}>
               <PhotoPicker
                 purpose="equipo"
                 aspect={3 / 4}
@@ -460,21 +469,21 @@ function Ficha({ initial, existing, puedeCuentas }: { initial: TeamFormValues; e
 
   const cuenta = cuentaDeFicha({ cuenta: existing.linkedAccount, fichaId: existing.id, puedeCuentas });
   return (
-    <div className="flex flex-col gap-6">
-      {/* Un nombre largo se parte; nunca se sale. */}
-      <PageHead eyebrow="Ajustes" eyebrowPhoneOnly title={saved.name} className="[overflow-wrap:anywhere]" />
+    <>
       <ConLado
         ladoLabel="Su tarjeta en tu página"
         enAngosto="no"
         lado={
           <LadoTarjeta>
-            <CardPreview size="desktop" visible={shownVisible} values={values} photoUrl={photoUrl} changed={flash.changed} flashKey={flash.key} />
+            <CardPreview visible={shownVisible} values={values} photoUrl={photoUrl} changed={flash.changed} flashKey={flash.key} />
           </LadoTarjeta>
         }
       >
+        {/* Un nombre largo se parte; nunca se sale. */}
+        <PageHead eyebrow="Ajustes" eyebrowPhoneOnly title={saved.name} className="[overflow-wrap:anywhere]" />
         <form ref={formRef} noValidate onSubmit={(e) => void onSubmit(e)} className="flex min-w-0 flex-col gap-4">
           <Entra>
-            <FotoCard photoUrl={photoUrl} error={errorFoto} vez={fotoError?.vez}>
+            <FotoCard photoUrl={photoUrl} nombre={saved.name} error={errorFoto} vez={fotoError?.vez}>
               <PhotoPicker
                 purpose="equipo"
                 aspect={3 / 4}
@@ -546,7 +555,7 @@ function Ficha({ initial, existing, puedeCuentas }: { initial: TeamFormValues; e
       <QuitarHoja open={quitando} name={saved.name} salia={salia} busy={removing} trayendo={saving} error={removeError} onYes={() => void removeFromTeam()} onNo={() => setQuitando(false)} />
       {/* Con cambios sin guardar, salir pregunta (4.8; duda 6). Ctrl S / ⌘ S guarda. */}
       <PreguntaAlSalir cambios={dirty} form={formRef} />
-    </div>
+    </>
   );
 }
 
@@ -568,14 +577,17 @@ function CuentaFila({ titulo, href, invitar }: CuentaFicha) {
   );
   if (href) return <RenglonLiga href={href} className="border-t border-line" icono={candado} titulo={titulo} />;
   return (
-    <div className="flex min-h-16 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line py-2">
-      {candado}
-      <b className="min-w-0 flex-1 text-base leading-[1.3] font-medium">{titulo}</b>
-      {invitar && (
-        <Link href={invitar} className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'ml-auto')}>
-          Invitar al panel
-        </Link>
-      )}
+    <div className="@container border-t border-line">
+      <div className="flex min-h-16 flex-wrap items-center gap-x-3 gap-y-2 py-2">
+        {candado}
+        <b className="min-w-0 flex-1 text-base leading-[1.3] font-medium">{titulo}</b>
+        {invitar && (
+          <Link href={invitar} className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'ml-auto gap-0')}>
+            {/* Angosta, el botón dice solo «Invitar» para que el título quede en un renglón; el lector lee el nombre completo. */}
+            Invitar<span className="whitespace-pre @max-[21rem]:sr-only"> al panel</span>
+          </Link>
+        )}
+      </div>
     </div>
   );
 }
@@ -626,15 +638,14 @@ function QuitarHoja({ open, name, salia, busy, trayendo, error, onYes, onNo }: {
   );
 }
 
+/** Su tarjeta como sale en la página, en la tarjeta blanca del panel y sin pie: que falta publicar lo dice el «Listo» (D-54). */
 function CardPreview({
-  size,
   visible,
   values,
   photoUrl,
   changed,
   flashKey,
 }: {
-  size: 'desktop' | 'phone';
   visible: boolean;
   values: TeamFormValues;
   photoUrl: string | null;
@@ -645,7 +656,8 @@ function CardPreview({
     <div className="relative">
       <div className={cn('transition-[filter,opacity] duration-(--t-base) motion-reduce:transition-none', !visible && 'opacity-45 grayscale')}>
         <WebTeamCard
-          size={size}
+          enTarjeta
+          caption={null}
           name={values.name}
           role={roleOfKind(values.kind)}
           certification={values.certification}
