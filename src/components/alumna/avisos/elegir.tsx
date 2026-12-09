@@ -2,7 +2,7 @@
 
 import { Bell, Info, Lock, Mail, Smartphone } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type Ref } from 'react';
 import { pushKeyAction, removeDeviceAction, saveDeviceAction, savePrefsAction } from '@/app/alumna/_acciones/avisos';
 import { browserEnv, pushState, saveAfterPermission, type PushState } from '@/components/alumna/avisos/push-cliente';
 import { ET } from '@/components/alumna/et';
@@ -39,9 +39,10 @@ const CHICO = 'text-sm leading-[1.45] text-(--a-txt2)';
  * `.sw`: 52 × 32, redondo, con contorno; la bolita de 24 a 4 px. Prendido, fondo carbón y la bolita marfil corrida 20.
  * El área de toque crece 6 px arriba y abajo. Guardando (`.sw.ocup`): deshabilitado, a .55 y con el cursor de espera.
  */
-function Interruptor({ on, label, ocupado, onChange }: { on: boolean; label: string; ocupado?: boolean; onChange: (v: boolean) => void }) {
+function Interruptor({ on, label, ocupado, onChange, ref }: { on: boolean; label: string; ocupado?: boolean; onChange: (v: boolean) => void; ref?: Ref<HTMLButtonElement> }) {
   return (
     <button
+      ref={ref}
       type="button"
       role="switch"
       aria-checked={on}
@@ -81,10 +82,10 @@ const Aqui = ({ cel, pc }: { cel: string; pc: string }) => (
   </>
 );
 
-/** `.campo-m.f2-st`: «No pudimos guardar…», en tierra y con su ícono, 12 px debajo de su tarjeta. */
+/** `.campo-m.f2-st`: «No pudimos guardar…», en tierra y con su ícono, 12 px debajo de su tarjeta. Es un error: `alert` (A11 del C8). */
 function Fallo() {
   return (
-    <p role="status" className="mx-1 mt-3 flex items-start gap-1.5 text-sm leading-[1.4] font-medium text-em">
+    <p role="alert" className="mx-1 mt-3 flex items-start gap-1.5 text-sm leading-[1.4] font-medium text-em">
       <Info aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
       No pudimos guardar el cambio. Inténtalo de nuevo.
     </p>
@@ -108,6 +109,16 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
   const id = useId();
   // Volver a leer el estado de este aparato (lo deja el efecto): después de guardarlo y cuando cambia el permiso.
   const leerRef = useRef<() => Promise<void>>(async () => undefined);
+  // A6 del C8: «Activar aquí» se va al tocarlo; el foco pasa al interruptor de «En la app» (`interruptorApp`). Si mientras
+  // se guarda el interruptor se apaga y el navegador suelta el foco, al terminar vuelve a él (`focoApp`), salvo que la
+  // alumna ya se haya ido a otra parte.
+  const interruptorApp = useRef<HTMLButtonElement>(null);
+  const [focoApp, setFocoApp] = useState(0);
+  useEffect(() => {
+    if (!focoApp) return;
+    const sinFoco = !document.activeElement || document.activeElement === document.body;
+    if (sinFoco || document.activeElement === interruptorApp.current) interruptorApp.current?.focus();
+  }, [focoApp]);
 
   // El estado de este aparato, y al día si cambia el permiso en los ajustes del navegador. `getRegistration()` y no
   // `readyRegistration()`: esa espera `serviceWorker.ready` sin tope, y si el service worker no se registró, el renglón
@@ -199,14 +210,17 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
     : fila === 'no-disponible' ? 'Este navegador no puede mostrar avisos'
     : null;
   const como = (inicio: (s: string) => string) => <Aqui cel={inicio(COMO_CEL)} pc={inicio(COMO_PC)} />;
+  // A12 del C8: en celular van bajo el h1 de la página («Qué te avisamos»); en computadora, bajo el h2 de la columna.
+  // Mismo aspecto en los dos (`font-sans` quita la letra de los títulos que `globals.css` les pone a h1 y h2).
+  const T = desktop ? 'h3' : 'h2';
 
   return (
     <>
       {/* `.cu-g`: la etiqueta y su tarjeta a 10 px; la etiqueta 4 px adentro en celular (en la columna de computadora, no). */}
       <section aria-labelledby={`${id}-por-donde`} className="flex flex-col gap-2.5">
-        <h2 id={`${id}-por-donde`} className={cn(ET, 'pl-1 font-sans lg:pl-0')}>
+        <T id={`${id}-por-donde`} className={cn(ET, 'pl-1 font-sans lg:pl-0')}>
           Por dónde
-        </h2>
+        </T>
         <ul className={TARJETA}>
           <li className={RENGLON}>
             <span className="flex min-w-0 flex-1 flex-col gap-px">
@@ -223,6 +237,7 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
               </span>
             ) : sinInterruptor ? null : (
               <Interruptor
+                ref={interruptorApp}
                 on={prefs.app}
                 label={desktop ? 'En esta computadora' : 'En la app'}
                 ocupado={guardandoApp}
@@ -237,7 +252,15 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
               <span className="min-w-0 flex-1">
                 <Aqui cel="En este celular todavía no" pc="En esta computadora todavía no" />
               </span>
-              <button type="button" onClick={() => void activarAqui()} disabled={aparato} className={cn(aTextLink, aTextLinkFija, 'shrink-0')}>
+              <button
+                type="button"
+                onClick={() => {
+                  interruptorApp.current?.focus();
+                  void activarAqui().finally(() => setFocoApp((n) => n + 1));
+                }}
+                disabled={aparato}
+                className={cn(aTextLink, aTextLinkFija, 'shrink-0')}
+              >
                 <span>Activar aquí</span>
               </button>
             </li>
@@ -290,9 +313,9 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
       </section>
 
       <section aria-labelledby={`${id}-de-que`} className="flex flex-col gap-2.5">
-        <h2 id={`${id}-de-que`} className={cn(ET, 'pl-1 font-sans lg:pl-0')}>
+        <T id={`${id}-de-que`} className={cn(ET, 'pl-1 font-sans lg:pl-0')}>
           De qué
-        </h2>
+        </T>
         <ul className={TARJETA}>
           {TEMAS.map(([k, titulo, detalle]) => (
             <li key={k} className={RENGLON}>

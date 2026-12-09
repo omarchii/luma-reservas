@@ -10,6 +10,7 @@ import { CuentaCabeza } from '@/components/alumna/cuenta/cabeza';
 import { TuSaludForm } from '@/components/alumna/cuenta/tu-salud';
 import { ET } from '@/components/alumna/et';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
+import { EN_WHATSAPP } from '@/components/alumna/se-abre';
 import { aTextLink, aTextLinkFija } from '@/components/alumna/text-link';
 import { useDesktop } from '@/components/alumna/use-desktop';
 import { DATOS, SALUD_TEXTOS, correoListo, type DatoId, type MisDatos, type SaludVista } from '@/lib/alumna/mis-datos';
@@ -133,7 +134,11 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
             abrirLaSalud();
           }}
         >
-          <span>{datos.permisoEl ? 'Actualizar' : 'Llenarlo'}</span>
+          {/* A13 del C8: a la vista, la palabra corta del dibujo; el lector oye de qué es («Llenarlo tu salud»). */}
+          <span>
+            {datos.permisoEl ? 'Actualizar' : 'Llenarlo'}
+            <span className="sr-only"> tu salud</span>
+          </span>
         </Link>
       </section>
       <CerrarTodos />
@@ -142,7 +147,10 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
         ¿Quieres borrar tu cuenta?{' '}
         {datos.waBorrarCuenta ? (
           <a href={datos.waBorrarCuenta} target="_blank" rel="noreferrer" className={LIGA}>
-            <span>Escríbenos</span>
+            {/* El texto escondido va dentro del `span`: `.a-lnk > span` lo volvería parte del renglón (A1 del C8). */}
+            <span>
+              Escríbenos{EN_WHATSAPP}
+            </span>
           </a>
         ) : (
           'Escríbenos'

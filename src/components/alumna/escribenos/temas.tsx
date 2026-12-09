@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useId, useState } from 'react';
 import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
+import { APARTE } from '@/components/alumna/se-abre';
 import { Whats } from '@/components/alumna/whats';
 import type { Topic, TopicId } from '@/lib/alumna/escribenos';
 import { cn } from '@/lib/utils';
@@ -116,9 +117,12 @@ function Tema({ tema, id, abierto, alternar }: { tema: Topic; id: string; abiert
                 // `.es-wa`: el mensaje y el botón principal, con 10 entre ellos.
                 <div className="flex flex-col gap-2.5">
                   <p className="leading-[1.45]">Tu mensaje ya va empezado: «{mensaje}»</p>
-                  <a href={tema.whatsappUrl} target="_blank" rel="noreferrer" className={cn(aButton({ block: true }), '[&_svg]:size-4')}>
+                  {/* `relative`: el texto escondido (A1 del C8) se queda dentro del botón; si no, en los temas cerrados se
+                      sale del recorte y alarga la página. */}
+                  <a href={tema.whatsappUrl} target="_blank" rel="noreferrer" className={cn(aButton({ block: true }), 'relative [&_svg]:size-4')}>
                     <Whats aria-hidden strokeWidth={2} />
                     Escribir por WhatsApp
+                    {APARTE}
                   </a>
                 </div>
               ) : null}

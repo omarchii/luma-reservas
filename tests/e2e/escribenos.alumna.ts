@@ -51,6 +51,8 @@ test.describe('con cuenta', () => {
     const wa = clase.getByRole('link', { name: 'Escribir por WhatsApp' });
     await expect(wa).toHaveAttribute('href', chatCon('%20Necesito%20ayuda%20con%20'));
     await expect(wa).toHaveAttribute('target', '_blank');
+    // A1 del C8: el lector dice que se abre aparte (ya dice WhatsApp; texto escondido, el botón se ve igual).
+    await expect(wa).toHaveAccessibleName('Escribir por WhatsApp (se abre aparte)');
     await expect(clase.getByText(/^Tu mensaje ya va empezado: «Hola, soy Sofía Martínez\. Necesito ayuda con /)).toBeVisible();
 
     // Se abre uno a la vez: abrir otro cierra el de antes.
@@ -99,14 +101,15 @@ test.describe('con cuenta', () => {
     await expect(estudio.getByRole('heading', { level: 2, name: 'Aquí estamos.' })).toBeVisible();
     // WhatsApp y teléfono pueden ser distintos: cada liga lleva el número que enseña.
     const chat = estudio.getByRole('link', { name: /^WhatsApp / });
-    const whats = await numeroDe(chat, new RegExp(`^WhatsApp ${NUMERO} Abrir el chat$`));
+    // A1 del C8: lo dicen al lector (texto escondido): WhatsApp «se abre aparte» (ya dice WhatsApp); Maps, «en otra pestaña».
+    const whats = await numeroDe(chat, new RegExp(String.raw`^WhatsApp ${NUMERO} Abrir el chat \(se abre aparte\)$`));
     await expect(chat).toHaveAttribute('href', `https://wa.me/${conLada(whats)}?text=${HOLA}%20`);
     await expect(chat).toHaveAttribute('target', '_blank');
     const tel = estudio.getByRole('link', { name: /^Teléfono / });
     const numero = await numeroDe(tel, new RegExp(`^Teléfono ${NUMERO} Llamar$`));
     await expect(tel).toHaveAttribute('href', `tel:+${conLada(numero)}`);
     // La dirección en dos renglones (calle y ciudad) y el enlace del mapa que guardó el estudio, o su búsqueda.
-    const mapa = estudio.getByRole('link', { name: /^Dónde .+ Abrir en Maps$/ });
+    const mapa = estudio.getByRole('link', { name: /^Dónde .+ Abrir en Maps \(se abre en otra pestaña\)$/ });
     await expect(mapa).toHaveAttribute('href', /^https:\/\/(maps\.app\.goo\.gl\/|www\.google\.com\/maps\/search\/)/);
     await expect(mapa).toHaveAttribute('target', '_blank');
     // El teléfono de abajo es solo de celular.

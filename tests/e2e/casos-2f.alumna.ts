@@ -66,7 +66,7 @@ async function guardarLesion(page: Page, cual: string) {
   await expect(aviso(page).filter({ hasText: GUARDADA })).toBeVisible();
 }
 
-/** Desde Mis datos, abre Tu salud con la liga de su tarjeta («Llenarlo» o «Actualizar»). */
+/** Desde Mis datos, abre Tu salud con la liga de su tarjeta («Llenarlo» o «Actualizar»; el lector oye «… tu salud»). */
 async function abrirTuSalud(page: Page) {
   await tarjetaSalud(page).getByRole('link').click();
   if (esComputadora(page)) await expect(page.getByRole('dialog', { name: 'Tu salud' })).toBeVisible();
@@ -117,6 +117,8 @@ test('cambiar el correo: si otra cuenta se queda con ese correo antes de confirm
   const wa = codigo.getByRole('link', { name: 'Escríbenos' });
   await expect(wa).toHaveAttribute('href', /^https:\/\/wa\.me\/\d+\?text=Hola%2C%20soy%20Renata%20Sol%C3%ADs\.%20Quiero%20cambiar%20mi%20correo/);
   await expect(wa).toHaveAttribute('target', '_blank');
+  // A1 del C8: el lector sabe que se abre en WhatsApp.
+  await expect(wa).toHaveAccessibleName('Escríbenos (se abre en WhatsApp)');
   // No es un código muerto: no hay que pedir otro, hay que escribir otro correo.
   await expect(codigo.getByLabel('Tu código de 6 números')).toBeEnabled();
   await expect(codigo.getByText(`Mientras, sigues entrando con ${antes}.`)).toBeVisible();
@@ -352,7 +354,7 @@ test('Tu salud: después de borrar, la lesión no regresa con «atrás», «adel
       await page.goBack();
       await expect(page).toHaveURL(/\/cuenta\/datos$/);
       await expect(tarjetaSalud(page).getByText(/^Nos diste tu permiso el/)).toBeVisible();
-      await expect(tarjetaSalud(page).getByRole('link', { name: 'Actualizar' })).toBeVisible();
+      await expect(tarjetaSalud(page).getByRole('link', { name: 'Actualizar tu salud', exact: true })).toBeVisible();
       // El aviso era de la otra página: no la sigue.
       await expect(aviso(page)).toHaveCount(0);
       await page.goForward();

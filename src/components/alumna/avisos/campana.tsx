@@ -103,7 +103,8 @@ export function CerrarAvisos() {
 
 /**
  * Computadora: al final del renglón del título; abre la bandeja sin cambiar de página (`campB` y `panelAv` del diseño,
- * `.av-panel.de-fila`). Se cierra con la ✕, con Escape (el foco vuelve a la campana) y al tocar fuera.
+ * `.av-panel.de-fila`). Se cierra con la ✕, con Escape (el foco vuelve a la campana), al tocar fuera y cuando el foco sale
+ * de la campana y su panel (con Tab; A10 del C8).
  *
  * `pagina`: en Tus avisos, la lista que enseña la página. Abrirla los dejó vistos y el servidor ya dice 0, pero mientras
  * la página diga «N nuevos» la campana conserva su punto (`avpc-a` del dibujo) y su panel enseña la misma lista. Al salir
@@ -149,7 +150,16 @@ export function CampanaPc({ className, pagina }: { className?: string; pagina?: 
   }, [abierta]);
 
   return (
-    <div ref={caja} className={cn('relative hidden lg:block', className)}>
+    <div
+      ref={caja}
+      // Con Tab, al pasar a algo de fuera se cierra. Sin a dónde (`relatedTarget` vacío: otra ventana, o se quitó lo que
+      // tenía el foco al cargar la bandeja), sigue abierta.
+      onBlur={(e) => {
+        const a = e.relatedTarget;
+        if (abierta && a && !e.currentTarget.contains(a)) setAbierta(false);
+      }}
+      className={cn('relative hidden lg:block', className)}
+    >
       <button
         ref={boton}
         type="button"

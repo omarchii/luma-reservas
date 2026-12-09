@@ -14,7 +14,7 @@ const PRONTO = { timeout: 1500 };
 
 /** Abre «Tu clase» de la primera clase que sale (`?clase=`). */
 async function abrirTuClase(page: Page) {
-  if (esComputadora(page)) await page.getByRole('link', { name: /^Cambiar tu clase de / }).first().click();
+  if (esComputadora(page)) await page.getByRole('link', { name: /^Cambiar tu clase del? / }).first().click();
   else await page.getByRole('main').locator('a[href^="/mis-clases?clase="]').filter({ visible: true }).first().click();
   await expect(page).toHaveURL(/\/mis-clases\?clase=/);
   const hoja = page.getByRole('dialog');
@@ -24,7 +24,7 @@ async function abrirTuClase(page: Page) {
 
 /** Abre «Cancelar» de la primera clase que sale (`?cancelar=`). */
 async function abrirCancelar(page: Page) {
-  if (esComputadora(page)) await page.getByRole('link', { name: /^Cancelar tu clase de / }).first().click();
+  if (esComputadora(page)) await page.getByRole('link', { name: /^Cancelar tu clase del? / }).first().click();
   else await (await abrirTuClase(page)).getByRole('link', { name: 'Cancelar la clase' }).click();
   await expect(page).toHaveURL(/\/mis-clases\?cancelar=/);
   const ventana = page.getByRole('dialog');

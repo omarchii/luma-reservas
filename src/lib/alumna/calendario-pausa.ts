@@ -117,6 +117,49 @@ export function celdasMes(m: string): { blancos: number; dias: string[] } {
   return { blancos: weekdayOf(primero), dias: Array.from({ length: n }, (_, i) => addDays(primero, i)) };
 }
 
+/** El mismo día un mes antes o después; si ese mes es más corto, su último día. */
+function otroMes(d: string, n: 1 | -1): string {
+  const [y, mo] = d.split('-').map(Number);
+  const total = y * 12 + (mo - 1) + n;
+  const m = `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
+  const ultimo = ultimoDelMes(m);
+  return `${m}-${d.slice(8)}` > ultimo ? ultimo : `${m}-${d.slice(8)}`;
+}
+
+/**
+ * La rejilla del calendario (A7 del C8; ARIA APG, Date Picker): a qué día lleva una tecla desde `d`. Las flechas, un día a
+ * los lados y una semana arriba y abajo; Inicio y Fin, el lunes y el domingo de su semana; Re Pág y Av Pág, un mes. A los
+ * días que ya pasaron no se va: Inicio y Re Pág se quedan en hoy y las flechas no se mueven (null). Otra tecla, null.
+ */
+export function diaPorTecla(d: string, tecla: string, today: string): string | null {
+  const destino: Record<string, () => string> = {
+    ArrowRight: () => addDays(d, 1),
+    ArrowLeft: () => addDays(d, -1),
+    ArrowDown: () => addDays(d, 7),
+    ArrowUp: () => addDays(d, -7),
+    Home: () => addDays(d, -weekdayOf(d)),
+    End: () => addDays(d, 6 - weekdayOf(d)),
+    PageDown: () => otroMes(d, 1),
+    PageUp: () => otroMes(d, -1),
+  };
+  const a = destino[tecla]?.();
+  if (!a) return null;
+  if (a >= today) return a;
+  return tecla === 'Home' || tecla === 'PageUp' ? today : null;
+}
+
+/**
+ * El único día de la rejilla que entra con Tab (`tabindex` itinerante): el último que tuvo el foco, si sigue y no pasó;
+ * si no, el primer día elegido; si no, hoy; y si hoy no está (otro mes), el primero que no pasó.
+ */
+export function diaConTab(dias: string[], sel: Seleccion, lim: Limites, foco: string | null): string {
+  const vale = (d: string | null | undefined): d is string => !!d && d >= lim.today && dias.includes(d);
+  if (vale(foco)) return foco;
+  if (vale(sel?.from)) return sel.from;
+  if (vale(lim.today)) return lim.today;
+  return dias.find((d) => d >= lim.today) ?? dias[0];
+}
+
 export type Resumen =
   | { paso: 'fechas' }
   | { paso: 'ultimo'; desde: string }

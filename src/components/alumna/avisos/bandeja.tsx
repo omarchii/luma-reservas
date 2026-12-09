@@ -184,11 +184,14 @@ export function Bandeja({
   const nuevos = items.filter((i) => !i.read);
   const antes = items.filter((i) => i.read);
   // Página (`.av-col`): 10 px y la etiqueta con 4 de sangría y 6 arriba. Campana (`.avp-l`): 4 px y la etiqueta con 10 arriba.
+  // A12 del C8: títulos de verdad. En la página, bajo el h1 «Tus avisos» (h2); en el panel de la campana, bajo su h2 (h3).
+  // Se ven igual: `font-sans` quita la letra de títulos que `globals.css` le pone al h2.
+  const T = corto ? 'h3' : 'h2';
   const lista = (clave: 'nuevos' | 'antes', titulo: string, grupo: BandejaItem[]) => (
     <section className={cn('flex flex-col', corto ? 'gap-1' : 'gap-2.5')} aria-labelledby={`${idBase}-${clave}`}>
-      <p id={`${idBase}-${clave}`} className={cn(ET, corto ? 'mt-2.5' : 'mt-1.5 pl-1')}>
+      <T id={`${idBase}-${clave}`} className={cn(ET, 'font-sans', corto ? 'mt-2.5' : 'mt-1.5 pl-1')}>
         {titulo}
-      </p>
+      </T>
       <ul className={cn('flex flex-col', !corto && 'rounded-[24px] bg-(--a-card) px-4 py-0.5 shadow-(--a-card-shadow)')}>
         {grupo.map((item) => (
           <Fila key={item.id} item={item} nuevo={!item.read} corto={corto} now={now} />

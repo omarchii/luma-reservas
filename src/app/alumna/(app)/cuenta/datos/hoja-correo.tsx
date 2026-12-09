@@ -11,6 +11,7 @@ import { ET } from '@/components/alumna/et';
 import { AField } from '@/components/alumna/field';
 import { CorreoEntero } from '@/components/alumna/correo-entero';
 import { ASheet, ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
+import { EN_WHATSAPP } from '@/components/alumna/se-abre';
 import { ATextLink, aTextLink, aTextLinkFija } from '@/components/alumna/text-link';
 import { ALUMNA_NETWORK_ERROR, CODE_NOT_ARRIVED, EMAIL_TAKEN, authMessage } from '@/lib/alumna/auth-messages';
 import { CORREO_INCOMPLETO, correoCompleto } from '@/lib/alumna/correo-valido';
@@ -256,7 +257,10 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
           </ATextLink>
           {tomado && waTomado ? (
             <a href={waTomado} target="_blank" rel="noreferrer" className={cn(aTextLink, aTextLinkFija)}>
-              <span>Escríbenos</span>
+              {/* El texto escondido va dentro del `span`: `.a-lnk > span` lo volvería parte del renglón (A1 del C8). */}
+              <span>
+                Escríbenos{EN_WHATSAPP}
+              </span>
             </a>
           ) : null}
         </div>
