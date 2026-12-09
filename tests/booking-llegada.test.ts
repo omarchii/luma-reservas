@@ -12,17 +12,19 @@ import { at, makeClass, makeStudent, makeStudio, SISTEMA } from './helpers/booki
 const cls = { status: 'programada', startsAt: at('2026-11-25', '08:00'), durationMinutes: 50, closedAt: null };
 // La regla de arranque cierra la reserva al empezar (`cierraMinutos: 0`); con 10, a las 7:58 ya está cerrada para la alumna.
 const CIERRA_10 = { ...DEFAULT_BOOKING_RULES, cierraMinutos: 10 };
+// Sin días abiertos antes: la clase es de hoy.
+const NINGUNO: ReadonlySet<string> = new Set();
 
 describe('la ventana de «Llegó sin reserva»', () => {
   it('sin llegada, a las 7:58 ya está cerrada; con llegada se puede hasta que termina la clase', () => {
-    expect(() => assertBookable(cls, at('2026-11-25', '07:58'), CIERRA_10)).toThrow('Ya no se puede reservar esta clase.');
-    expect(() => assertBookable(cls, at('2026-11-25', '07:58'), CIERRA_10, { llegada: true })).not.toThrow();
-    expect(() => assertBookable(cls, at('2026-11-25', '08:30'), DEFAULT_BOOKING_RULES, { llegada: true })).not.toThrow();
-    expect(() => assertBookable(cls, at('2026-11-25', '08:50'), DEFAULT_BOOKING_RULES, { llegada: true })).toThrow('Esta clase ya terminó.');
-    expect(() => assertBookable({ ...cls, status: 'cancelada' }, at('2026-11-25', '07:58'), DEFAULT_BOOKING_RULES, { llegada: true })).toThrow('El estudio canceló esta clase.');
+    expect(() => assertBookable(cls, at('2026-11-25', '07:58'), CIERRA_10, NINGUNO)).toThrow('Ya no se puede reservar esta clase.');
+    expect(() => assertBookable(cls, at('2026-11-25', '07:58'), CIERRA_10, NINGUNO, { llegada: true })).not.toThrow();
+    expect(() => assertBookable(cls, at('2026-11-25', '08:30'), DEFAULT_BOOKING_RULES, NINGUNO, { llegada: true })).not.toThrow();
+    expect(() => assertBookable(cls, at('2026-11-25', '08:50'), DEFAULT_BOOKING_RULES, NINGUNO, { llegada: true })).toThrow('Esta clase ya terminó.');
+    expect(() => assertBookable({ ...cls, status: 'cancelada' }, at('2026-11-25', '07:58'), DEFAULT_BOOKING_RULES, NINGUNO, { llegada: true })).toThrow('El estudio canceló esta clase.');
   });
   it('una clase que el reloj ya cerró no recibe a nadie, aunque falten minutos (C1)', () => {
-    expect(() => assertBookable({ ...cls, closedAt: at('2026-11-25', '08:20') }, at('2026-11-25', '08:30'), DEFAULT_BOOKING_RULES, { llegada: true })).toThrow('Esta clase ya terminó.');
+    expect(() => assertBookable({ ...cls, closedAt: at('2026-11-25', '08:20') }, at('2026-11-25', '08:30'), DEFAULT_BOOKING_RULES, NINGUNO, { llegada: true })).toThrow('Esta clase ya terminó.');
   });
 });
 

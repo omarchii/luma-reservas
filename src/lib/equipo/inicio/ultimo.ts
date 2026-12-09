@@ -12,7 +12,8 @@ import { sinElCobro } from '../ventas';
 /**
  * Qué permiso pide cada `entity` de la bitácora para salir en «Lo último» (5.8): clases y listas, `clases.ver_todas`;
  * alumnas y paquetes, `alumnas.ver`; la página y las cuentas, `cuentas.gestionar` (el de «Actividad» en producción, así
- * Recepción no ve lo de la página). Una prueba revisa que toda entidad del código esté aquí. `null`: no sale nunca.
+ * Recepción no ve lo de la página); el horario y los reformers de Ajustes, `clases.ver_todas`. Una prueba revisa que
+ * toda entidad del código esté aquí. `null`: no sale nunca.
  */
 export const PERMISO_DE_ENTIDAD: Record<string, PermissionKey | null> = {
   clase: 'clases.ver_todas',
@@ -26,6 +27,15 @@ export const PERMISO_DE_ENTIDAD: Record<string, PermissionKey | null> = {
   publicacion: 'cuentas.gestionar',
   solicitud: 'cuentas.gestionar',
   user: 'cuentas.gestionar',
+  // Ajustes (2b; decisión del usuario del 2026-12-08): el horario y los reformers salen para quien ve todas las clases
+  // (sus frases no traen dinero ni datos de una alumna); paquetes, políticas, textos e ícono no salen (los de paquetes
+  // traen el precio, y el dinero no entra en el Inicio). «Actividad» los enseña todos.
+  horario: 'clases.ver_todas',
+  reformer: 'clases.ver_todas',
+  icono: null,
+  paquete: null,
+  politica: null,
+  textos: null,
 };
 
 export type Renglon = { id: string; quien: string; texto: string; at: Date; cuando: string };

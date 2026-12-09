@@ -1,9 +1,11 @@
 import { randomInt } from 'node:crypto';
+import { and, eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { classSession, packageType, reformer, student, teamMember } from '@/db/schema';
+import { classSession, packageType, reformer, scheduleSlot, scheduleVersion, student, teamMember } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { grantPackage } from '@/lib/booking/packages';
 import { studioInstant } from '@/lib/booking/time';
+import { DESDE_SIEMPRE, turnoDe } from '@/lib/booking/turno';
 
 export const SISTEMA = { kind: 'sistema' } as const;
 export const alumna = (id: string) => ({ kind: 'alumna', id }) as const;
@@ -42,6 +44,28 @@ export async function makeStudent(db: Db, name = 'Sofía'): Promise<string> {
 export async function makeClass(db: Db, studio: Studio, date: string, time: string): Promise<string> {
   const [row] = await db.insert(classSession).values({ localDate: date, startsAt: studioInstant(date, time), durationMinutes: 50, coachId: studio.coachId }).returning({ id: classSession.id });
   return row.id;
+}
+
+/**
+ * Horas del horario de siempre, cada una en la versión de su día y su turno que vale desde `desde` («desde siempre» si no
+ * se dice). La versión se crea si falta. Devuelve los ids de las horas en el orden en que llegaron.
+ */
+export async function makeSlots(
+  db: Db,
+  horas: { weekday: number; startTime: string; coachId: string; durationMinutes?: number; active?: boolean; desde?: string }[],
+): Promise<string[]> {
+  const ids: string[] = [];
+  for (const { desde = DESDE_SIEMPRE, ...h } of horas) {
+    const turno = turnoDe(h.startTime);
+    await db.insert(scheduleVersion).values({ weekday: h.weekday, turno, desde }).onConflictDoNothing();
+    const [v] = await db
+      .select({ id: scheduleVersion.id })
+      .from(scheduleVersion)
+      .where(and(eq(scheduleVersion.weekday, h.weekday), eq(scheduleVersion.turno, turno), eq(scheduleVersion.desde, desde)));
+    const [s] = await db.insert(scheduleSlot).values({ ...h, versionId: v.id }).returning({ id: scheduleSlot.id });
+    ids.push(s.id);
+  }
+  return ids;
 }
 
 export type Filled = { studentId: string; bookingId: string; reformerId: string; reformerNumber: number };

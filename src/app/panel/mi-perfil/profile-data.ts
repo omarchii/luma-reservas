@@ -45,9 +45,10 @@ export async function loadProfileData(db: DbOrTx, actor: Actor): Promise<Profile
   const { member, open, last } = data;
   const done = await lastDone(db);
   const storage = getPhotoStorage();
-  // Lo que hoy sale en la página para su ficha (de la última publicación buena), para mostrarlo aparte.
+  // Lo que hoy sale en la página para su ficha (de la última publicación buena), para mostrarlo aparte. Oculta no sale:
+  // la web la quita al momento (decidido por el usuario el 2026-12-08).
   const snap = done?.snapshot as SiteSnapshot | undefined;
-  const pub = snap?.equipo.find((m) => m.id === member.id);
+  const pub = member.visible ? snap?.equipo.find((m) => m.id === member.id) : undefined;
   const ids = await approverIds(db, actor.id);
   const names = ids.length ? await db.select({ name: user.name }).from(user).where(inArray(user.id, ids)).orderBy(user.name) : [];
   return {

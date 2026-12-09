@@ -56,12 +56,40 @@ export const reformer = pgTable('reformer', {
   createdAt: ts('created_at').notNull().defaultNow(),
 });
 
-/** El horario semanal: de aquí salen las clases de cada fecha. */
+/**
+ * Una versión del horario de siempre: las horas de un turno (un día de la semana, mañana o tarde, corte a las 14:00) desde
+ * una fecha (plan de la 2b, decisiones 1 y 3). A cada fecha le toca, por turno, la versión de su día con el `desde` más alto
+ * que no pasa de ella (`horasPara`). Una versión sin horas quita el turno desde su fecha. Las horas de antes de la 0023
+ * quedaron en una versión «desde siempre» (`2000-01-01`). `created_by` es nulo en las de la carga y la migración.
+ */
+export const scheduleVersion = pgTable(
+  'schedule_version',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** 0 = lunes … 6 = domingo. */
+    weekday: integer('weekday').notNull(),
+    turno: text('turno', { enum: ['manana', 'tarde'] }).notNull(),
+    desde: date('desde').notNull(),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('schedule_version_turno_desde_idx').on(t.weekday, t.turno, t.desde),
+    check('schedule_version_weekday_check', sql`${t.weekday} between 0 and 6`),
+    check('schedule_version_turno_check', sql`${t.turno} in ('manana', 'tarde')`),
+  ],
+);
+
+/** Una hora del horario de siempre, dentro de la versión de su turno: de aquí salen las clases de cada fecha. */
 export const scheduleSlot = pgTable(
   'schedule_slot',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    /** 0 = lunes … 6 = domingo. */
+    /** La versión de su día y su turno. Borrar la versión borra sus horas. */
+    versionId: uuid('version_id')
+      .notNull()
+      .references(() => scheduleVersion.id, { onDelete: 'cascade' }),
+    /** 0 = lunes … 6 = domingo. El mismo de su versión. */
     weekday: integer('weekday').notNull(),
     /** Hora de Cancún, "07:00". */
     startTime: text('start_time').notNull(),
@@ -73,7 +101,8 @@ export const scheduleSlot = pgTable(
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex('schedule_slot_day_time_idx').on(t.weekday, t.startTime),
+    // La misma hora puede estar en dos versiones (antes y después de un cambio), pero no dos veces en una.
+    uniqueIndex('schedule_slot_version_time_idx').on(t.versionId, t.startTime),
     check('schedule_slot_weekday_check', sql`${t.weekday} between 0 and 6`),
     check('schedule_slot_time_check', sql`${t.startTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'`),
   ],
@@ -105,6 +134,27 @@ export const classSession = pgTable(
     /** Cuándo la movió el equipo a otra hora del mismo día, y a qué hora empezaba la primera vez. */
     movedAt: ts('moved_at'),
     movedFrom: ts('moved_from'),
+    /** La abrió Gerencia en un hueco, fuera del horario de siempre (plan de la 2b, decisión 7). */
+    extra: boolean('extra').notNull().default(false),
+    /**
+     * Cuándo la movió el equipo o le cambió la coach desde Clases (no por un cambio del horario). Un horario nuevo no la toca
+     * (decisión 4). Las movidas antes de la 0023 tomaron su `moved_at`.
+     */
+    ajustadaAt: ts('ajustada_at'),
+    /** Quién del equipo la canceló; nulo si fue el sistema o una cancelación de antes de la 0023. */
+    cancelledBy: text('cancelled_by').references(() => user.id, { onDelete: 'set null' }),
+    /**
+     * Cómo se canceló: sola (`clase`), al cerrar el día o su mañana o su tarde (`dia`, `manana`, `tarde`) o por un cambio del
+     * horario (`horario`). Nulo en las canceladas de antes, que cuentan como canceladas a mano.
+     */
+    cancelOrigen: text('cancel_origen', { enum: ['clase', 'dia', 'manana', 'tarde', 'horario'] }),
+    /**
+     * Solo en las `extra`: cuándo se le avisó a su coach que se abrió («Te toca una clase nueva», a los 5 minutos y por el
+     * reloj), o que no hacía falta (ya empezada, su coach sin cuenta, o la abrió ella misma). Nula = aviso pendiente:
+     * mientras tanto, cancelarla, moverla o cambiarle la coach no le avisa, y deshacerla no le dice nada (plan de la 2b,
+     * decisión 16). Sin default: las clases de antes de la 0023 quedan en nulo y, como no son extra, no cuentan.
+     */
+    avisoCoachAt: ts('aviso_coach_at'),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [
@@ -115,8 +165,21 @@ export const classSession = pgTable(
     index('class_session_date_idx').on(t.localDate),
     check('class_session_status_check', sql`${t.status} in ('programada', 'cancelada')`),
     check('class_session_staff_note_check', sql`${t.staffNote} is null or char_length(${t.staffNote}) between 1 and 140`),
+    check('class_session_cancel_origen_check', sql`${t.cancelOrigen} is null or ${t.cancelOrigen} in ('clase', 'dia', 'manana', 'tarde', 'horario')`),
   ],
 );
+
+/**
+ * Un día que el equipo abrió antes de que se abriera solo (D-35; plan de la 2b, decisión 5): las alumnas lo ven y reservan
+ * aunque pase de hoy + `abreDias`. `lote` junta los días de un mismo «Abrir ya toda la semana», para su «Deshacer». `por`
+ * es nulo cuando lo anotó el servidor al bajar `abreDias` (para no cerrar días que ya se veían).
+ */
+export const diaAbierto = pgTable('dia_abierto', {
+  localDate: date('local_date').primaryKey(),
+  lote: uuid('lote'),
+  por: text('por').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
 
 /** Lo que vende el estudio. */
 export const packageType = pgTable('package_type', {
@@ -130,7 +193,7 @@ export const packageType = pgTable('package_type', {
   /** Número de clases; vacío = ilimitado. */
   classes: integer('classes'),
   validityDays: integer('validity_days').notNull(),
-  /** La clase muestra: una sola vez por alumna. */
+  /** La clase muestra: una sola vez por persona, por cuenta y por celular (`lib/booking/muestra.ts`). */
   isTrial: boolean('is_trial').notNull().default(false),
   recommended: boolean('recommended').notNull().default(false),
   sortOrder: integer('sort_order').notNull(),

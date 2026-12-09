@@ -1,13 +1,14 @@
 import './_env';
 import { closeDb, db } from '../src/db';
 import { seedContent } from '../src/lib/content/seed';
-import { LOTE_ALUMNAS, LOTE_RESERVAS, repartirPermisosNuevos } from '../src/lib/permissions/reparto';
+import { LOTE_AJUSTES, LOTE_ALUMNAS, LOTE_RESERVAS, repartirPermisosNuevos } from '../src/lib/permissions/reparto';
 import { syncCatalog } from '../src/lib/permissions/service';
 
 async function main() {
   await syncCatalog(db);
   console.log('Permisos repartidos:', await repartirPermisosNuevos(db, LOTE_RESERVAS));
   console.log('Permisos de Alumnas repartidos:', await repartirPermisosNuevos(db, LOTE_ALUMNAS));
+  console.log('Permisos de Ajustes repartidos:', await repartirPermisosNuevos(db, LOTE_AJUSTES));
   await seedContent(db);
   await closeDb();
   console.log('Permisos, plantillas y datos del estudio al día.');

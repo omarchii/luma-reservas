@@ -59,6 +59,12 @@ export const LOTE_ALUMNAS: Lote = {
   ],
 };
 
+/** Los permisos de la semana y de Ajustes del panel (plan de la 2b, 2026-12-07). */
+export const LOTE_AJUSTES: Lote = {
+  key: 'permisos.reparto.ajustes-panel',
+  keys: ['clases.abrir', 'ajustes.ver', 'horario.editar', 'paquetes.editar', 'politicas.editar', 'textos.editar'],
+};
+
 /**
  * Una sola vez por lote: a cada cuenta del equipo que ya existía le da los permisos del lote que trae la plantilla
  * guardada de su rol; a Soporte, los de `permisosDeSoporte` (todos menos los de salud). No cambia ninguna plantilla ni

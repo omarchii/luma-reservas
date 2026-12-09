@@ -7,6 +7,7 @@ import { db } from '@/db';
 import { alumnaAuth } from '@/lib/alumna-auth';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { loadAlumna, type Alumna } from '@/lib/alumna/student';
+import { TEXTOS_PATH } from '@/lib/alumna/textos-pendientes';
 
 export type { Alumna };
 
@@ -42,10 +43,14 @@ export const getAlumna = cache(async (): Promise<Alumna | null> => {
   }
 });
 
-/** Para las pantallas que piden cuenta. Sin sesión, o si le falta un paso de la primera vez, va a Entrar, que abre ese paso. */
+/**
+ * Para las pantallas que piden cuenta. Sin sesión, o si le falta un paso de la primera vez, va a Entrar, que abre ese paso.
+ * Con Términos o Privacidad cambiados de fondo y sin aceptar, va a aceptarlos (bloque 6).
+ */
 export async function requireAlumna(): Promise<Alumna> {
   const alumna = await getAlumna();
   if (!alumna || alumna.firstTime) redirect('/entrar');
+  if (alumna.textosPendientes) redirect(TEXTOS_PATH);
   return alumna;
 }
 

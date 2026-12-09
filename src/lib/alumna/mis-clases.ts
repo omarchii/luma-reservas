@@ -2,15 +2,14 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer, studentPackage, teamMember } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
-import { cancelKind, esperaEnFila, haySiguiente, movidaDespues, paqueteActual, paquetesVigentes } from '@/lib/booking/decide';
+import { cancelKind, esperaEnFila, haySiguiente, limiteSinCosto, movidaDespues, paqueteActual, paquetesVigentes } from '@/lib/booking/decide';
+import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
-import { daysBetween, studioDate, studioTime } from '@/lib/booking/time';
+import { addDays, daysBetween, studioDate, studioTime } from '@/lib/booking/time';
 import { loadCamino, type Camino } from './camino';
 import { loadPausas, type Pausa } from './congelar';
 import { loadFilas, type MiFila } from './espera';
 import { errorSummary } from './safe-log';
-
-const HOUR = 3_600_000;
 
 /** Una clase reservada que todavía no termina (lectura 3). */
 export type MiClase = {
@@ -31,7 +30,13 @@ export type MiClase = {
   ilimitado: boolean;
   /** Hasta qué instante cancelar regresa la clase y se puede cambiar de clase (reglas 4 y 5). */
   cambiaHasta: Date;
-  /** Lo que puede hacer a la hora de leerla. Al confirmar, el servidor lo revisa otra vez. */
+  /** La lista ya la marcó como que llegó (antes de la hora sigue «reservada»): «Tu clase» dice ese porqué (`notaTuClase`). */
+  llego: boolean;
+  /**
+   * Lo que puede hacer a la hora de leerla. Al confirmar, el servidor lo revisa otra vez. Marcada como que llegó, ya no
+   * cancela (`cancelBookingTx`) y solo cambia de clase si el estudio movió esa clase después de que reservó
+   * (`moveBooking`; decisión del 2026-12-08).
+   */
   puede: { cambiarLugar: boolean; cambiarClase: boolean; cancelar: 'a_tiempo' | 'tarde' | null };
 };
 
@@ -88,6 +93,11 @@ export type MisClases = {
    * los días abiertos del horario («Ver el horario» en pausa, `vacio`).
    */
   reglas: Pick<BookingRules, 'cancelarHoras' | 'ilimitadoTardeGastaDia' | 'venceAvisoDias' | 'ilimitadoPorDia' | 'abreDias'>;
+  /**
+   * Los días que el equipo abrió antes y pasan de hoy + `abreDias` (D-35), en orden: ya los ve en el horario («Ver el
+   * horario» en pausa, `vacio`).
+   */
+  abiertos: string[];
   camino: Pick<Camino, 'tomadas' | 'desde' | 'ultima' | 'metas' | 'siguiente' | 'faltan' | 'reservadasSemana'>;
 };
 
@@ -103,6 +113,7 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
       bookingId: booking.id,
       packageId: booking.packageId,
       bookedAt: booking.createdAt,
+      attendance: booking.attendance,
       movedAt: classSession.movedAt,
       classId: classSession.id,
       date: classSession.localDate,
@@ -129,7 +140,7 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
     .orderBy(asc(classSession.startsAt));
 
   const pkgs = await loadPackages(db, studentId);
-  const proximas = rows.map(({ packageId, movedAt, bookedAt, ...r }): MiClase => {
+  const proximas = rows.map(({ packageId, movedAt, bookedAt, attendance, ...r }): MiClase => {
     // Lo mismo que cobra `cancelBooking`: si el estudio la movió después de que reservó, sin costo hasta que empieza.
     const movida = movidaDespues({ movedAt }, { createdAt: bookedAt });
     const k = cancelKind(r.startsAt, now, rules, movida);
@@ -137,8 +148,13 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
       ...r,
       time: studioTime(r.startsAt),
       ilimitado: pkgs.find((p) => p.id === packageId)?.classes === null,
-      cambiaHasta: movida ? r.startsAt : new Date(r.startsAt.getTime() - rules.cancelarHoras * HOUR),
-      puede: { cambiarLugar: k !== 'ya_empezo', cambiarClase: k === 'a_tiempo', cancelar: k === 'ya_empezo' ? null : k },
+      cambiaHasta: movida ? r.startsAt : limiteSinCosto(r.startsAt, rules),
+      llego: attendance === 'llego',
+      puede: {
+        cambiarLugar: k !== 'ya_empezo',
+        cambiarClase: k === 'a_tiempo' && (attendance !== 'llego' || movida),
+        cancelar: k === 'ya_empezo' || attendance === 'llego' ? null : k,
+      },
     };
   });
 
@@ -198,6 +214,7 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
     sinPaquete,
     vencio,
     reglas: { cancelarHoras: rules.cancelarHoras, ilimitadoTardeGastaDia: rules.ilimitadoTardeGastaDia, venceAvisoDias: rules.venceAvisoDias, ilimitadoPorDia: rules.ilimitadoPorDia, abreDias: rules.abreDias },
+    abiertos: [...(await diasAbiertos(db, addDays(today, rules.abreDias + 1)))].sort(),
     camino: { tomadas, desde, ultima, metas, siguiente, faltan, reservadasSemana },
   };
 }

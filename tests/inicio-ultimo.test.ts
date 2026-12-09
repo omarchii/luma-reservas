@@ -16,6 +16,7 @@ import { grantPackage } from '@/lib/booking/packages';
 import { contestarPausa } from '@/lib/equipo/pausas';
 import { venderPaquete } from '@/lib/equipo/ventas';
 import { PERMISO_DE_ENTIDAD, haceCuanto, leerUltimo } from '@/lib/equipo/inicio/ultimo';
+import { DEFAULT_ROLE_TEMPLATES } from '@/lib/permissions/catalog';
 import { createTestDb, makeMember } from './helpers/db';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -188,6 +189,26 @@ describe('la lectura', () => {
     expect(recepcion).not.toContain('cambió el horario de atención');
     expect(recepcion).toContain('reservó la clase de las 6:00 PM');
     expect(await leerUltimo(db, await makeEquipo(db, 'coach', { coachId: studio.coachId }), NOW)).toEqual([]);
+  });
+
+  it('Ajustes: el horario y los reformers salen a quien ve todas las clases; paquetes, políticas, textos e ícono, nunca', async () => {
+    // Las cuatro que no salen son las más nuevas: si salieran, taparían a las otras dos (se enseñan cuatro).
+    await db.insert(auditLog).values([
+      { actorId: null, action: 'horario.guardar', entity: 'horario', entityId: '1-manana', summary: 'Cambió el lunes en la mañana desde el lun 15 dic: Cami, 8:00 AM y 9:00 AM', createdAt: at('2026-12-09', '09:40') },
+      { actorId: null, action: 'reformer.fuera', entity: 'reformer', entityId: randomUUID(), summary: 'Sacó de uso el reformer 3 · 1 reserva cambió de lugar', createdAt: at('2026-12-09', '09:41') },
+      { actorId: null, action: 'paquete.crear', entity: 'paquete', entityId: randomUUID(), summary: 'Creó el paquete 20 clases · $3,000.00', createdAt: at('2026-12-09', '09:50') },
+      { actorId: null, action: 'politica.cambiar', entity: 'politica', entityId: 'cancelarHoras', summary: 'Cambió Cancela sin perder su clase: de 12 a 24 horas', createdAt: at('2026-12-09', '09:51') },
+      { actorId: null, action: 'textos.fondo', entity: 'textos', entityId: 'terminos', summary: 'Cambió los Términos', createdAt: at('2026-12-09', '09:52') },
+      { actorId: null, action: 'icono.cambiar', entity: 'icono', entityId: 'tierra', summary: 'Cambió el ícono de la app: Tierra', createdAt: at('2026-12-09', '09:53') },
+    ]);
+    const ajustes = ['sacó de uso el reformer 3 · 1 reserva cambió de lugar', 'cambió el lunes en la mañana desde el lun 15 dic: Cami, 8:00 AM y 9:00 AM'];
+    // Gerencia (todos los permisos): solo las dos, la más nueva primero.
+    expect((await leerUltimo(db, await makeEquipo(db, 'duena'), NOW)).map((x) => x.texto)).toEqual(ajustes);
+    // Solo con «Ver todas las clases» basta.
+    expect((await leerUltimo(db, await makeEquipo(db, 'recepcion', { permissions: ['clases.ver_todas'] }), NOW)).map((x) => x.texto)).toEqual(ajustes);
+    // Con todo menos «Ver todas las clases» (aunque pueda cambiar el horario, los paquetes y lo demás): nada.
+    const sinClases = DEFAULT_ROLE_TEMPLATES.duena.filter((p) => p !== 'clases.ver_todas');
+    expect(await leerUltimo(db, await makeEquipo(db, 'duena', { permissions: [...sinClases] }), NOW)).toEqual([]);
   });
 
   it('«Ver como» no ocupa lugar: con siete seguidos, Gerencia ve el cambio más viejo', async () => {

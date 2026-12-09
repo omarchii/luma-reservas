@@ -8,7 +8,13 @@ import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { NO_ENCONTRADA, SIN_PERMISO, acceso, type Equipo } from './acceso';
 
-export const TIPOS_AVISO_CLASE = ['clase_cancelada', 'clase_movida', 'coach_cambiada', 'espera_movida'] as const;
+/**
+ * Los avisos de una clase que el equipo sigue («A quién no le llegó el aviso», la tarjeta «no se ha enterado»). Los dos
+ * últimos los manda sacar un reformer de uso (`reformer-fuera.ts`): «Cambiamos tu lugar» y «El estudio canceló tu
+ * reserva» (menor 5 de la revisión de la rama de la 2b, decisión del usuario del 2026-12-08). Este último también sale
+ * cuando el equipo cancela una reserva desde el panel: va igual, es el mismo aviso.
+ */
+export const TIPOS_AVISO_CLASE = ['clase_cancelada', 'clase_movida', 'coach_cambiada', 'espera_movida', 'lugar_cambiado', 'reserva_cancelada'] as const;
 export type TipoAvisoClase = (typeof TIPOS_AVISO_CLASE)[number];
 export type EstadoEntrega = 'le_llego' | 'no_le_llego' | 'enviando' | 'de_antes';
 export type Entrega = {
@@ -51,7 +57,8 @@ export function estadoDe(n: { deliveredAt: Date | null; emailResult: string | nu
  * De quién es cada aviso: las reservas de la clase o, para «Cambió la hora de la clase» (`espera_movida`), sus filas de
  * espera. Si la clase se movió o cambió de coach, solo las que siguen en pie (o en la fila): a la que canceló sin costo o
  * salió de la fila después del cambio su aviso le salió vencido, y no se le tiene que avisar de otra forma (revisión de
- * la tarea 9). Cancelada la clase, todas pasan a `cancelada`.
+ * la tarea 9). Cancelada la clase, todas pasan a `cancelada`. «El estudio canceló tu reserva» es de una reserva ya
+ * cancelada: también todas. «Cambiamos tu lugar», solo las que siguen en pie (la que canceló después ya no lo necesita).
  */
 async function deQuien(db: DbOrTx, classId: string, tipo: TipoAvisoClase) {
   if (tipo === 'espera_movida') {
@@ -60,11 +67,16 @@ async function deQuien(db: DbOrTx, classId: string, tipo: TipoAvisoClase) {
       .from(waitlistEntry)
       .where(and(eq(waitlistEntry.classId, classId), inArray(waitlistEntry.status, [...EN_LA_FILA])));
   }
-  const enPie = tipo === 'clase_cancelada' ? undefined : inArray(booking.status, HOLDING);
-  return db
-    .select({ id: booking.id, studentId: booking.studentId })
+  const enPie = tipo === 'clase_cancelada' || tipo === 'reserva_cancelada' ? undefined : inArray(booking.status, HOLDING);
+  const filas = await db
+    .select({ id: booking.id, studentId: booking.studentId, status: booking.status })
     .from(booking)
     .where(and(eq(booking.classId, classId), enPie));
+  if (tipo !== 'reserva_cancelada') return filas;
+  // Quien después volvió a reservar esa misma clase ya está anotada: su «El estudio canceló tu reserva» no cuenta (H-2 de
+  // la revisión de t-rama). Con la clase cancelada no pasa: una clase cancelada no se vuelve a reservar.
+  const anotadas = new Set(filas.filter((r) => HOLDING.includes(r.status)).map((r) => r.studentId));
+  return filas.filter((r) => !anotadas.has(r.studentId));
 }
 
 /**
