@@ -1,7 +1,7 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { devices, expect, test, type Page, type TestInfo } from '@playwright/test';
 import { CLAVE_CAMPANA } from '../../src/lib/panel/campanita';
 import { fotoFija } from './capturas-comun';
-import { COACH, DUENA, visit } from './helpers';
+import { COACH, DUENA, HORIZONTAL, PHOTO_SRC, uploadPhoto, visit } from './helpers';
 
 // Capturas del panel de producción, como red de la base compartida (paso 0 del inventario,
 // research\revisiones\inventario-base-compartida-2026-12-06.md, §8): antes de tocar tokens o piezas,
@@ -120,7 +120,8 @@ test.describe('dueña', () => {
     }
   });
 
-  // 5.8: los estados nuevos de Estudio, Galería, Publicar y la ficha del equipo (cada uno abre y cierra lo suyo).
+  // 5.8: los estados nuevos de Estudio, Galería y la ficha del equipo (cada uno abre y cierra lo suyo). Los que necesitan
+  // una foto o un cambio por publicar van al final del archivo.
   test('los estados nuevos de la primera mitad del paso 5', async ({ page }, info) => {
     test.skip(!anchosDe(info).length, 'Solo teléfono y computadora');
     const equipo = await primeraFicha(page, 'equipo');
@@ -134,30 +135,12 @@ test.describe('dueña', () => {
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog')).toHaveCount(0);
 
-      // Galería: la primera foto elegida (a 1024, con el menú abierto, es la de la columna) y, donde hay columna, «Acomodar».
+      // Galería: la primera foto elegida, sin foto todavía (a 1024, con el menú abierto, es la de la columna).
       await visit(page, '/panel/galeria');
       await page.getByRole('region', { name: 'Las fotos de Inicio' }).getByRole('button').first().click();
-      await expect(page.getByRole('complementary', { name: 'La foto elegida' }).or(page.getByRole('dialog')).first()).toBeVisible();
+      // La columna siempre está («Toca una foto»): que se eligió lo dice su botón.
+      await expect(page.getByRole('button', { name: /^Elegir (otra )?foto$/ })).toBeVisible();
       await foto(page, ancho, 'galeria-elegida');
-      if (ancho !== 390) {
-        const acomodar = page.getByRole('complementary', { name: 'La foto elegida' }).getByRole('button', { name: /^Acomodar / });
-        if (await acomodar.count()) {
-          await acomodar.click();
-          await expect(page.getByRole('group', { name: /^Acomodar la foto/ })).toBeVisible();
-          await foto(page, ancho, 'galeria-acomodar');
-        }
-      }
-
-      // Publicar: «¿Regresar este cambio?», si hay cambios por publicar.
-      await visit(page, '/panel/publicar');
-      const regresar = page.getByRole('button', { name: /^Regresar: / }).first();
-      if (await regresar.count()) {
-        await regresar.click();
-        await expect(page.getByRole('dialog', { name: '¿Regresar este cambio?' })).toBeVisible();
-        await foto(page, ancho, 'publicar-regresar');
-        await page.getByRole('button', { name: 'No, dejarlo' }).click();
-        await expect(page.getByRole('dialog')).toHaveCount(0);
-      }
 
       // La ficha: «¿Quitar a … del equipo?», y se cierra con «No».
       await visit(page, equipo);
@@ -238,5 +221,79 @@ test.describe('coach', () => {
       ['coach-cuenta', async () => visit(page, '/panel/cuenta')],
       ['coach-sin-acceso', async () => visit(page, '/panel/estudio')],
     ]);
+  });
+});
+
+test.describe('coach, sus avisos', () => {
+  test.use({ storageState: COACH });
+
+  // Trae dos sin leer (e2e-prepare.ts); ver la lista no los marca.
+  test('la pantalla en el celular y el desplegable en computadora', async ({ page }, info) => {
+    test.skip(!anchosDe(info).length, 'Solo teléfono y computadora');
+    for (const ancho of anchosDe(info)) {
+      await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+      await abrirInicio(page);
+      await page.getByLabel('Avisos, 2 sin leer', { exact: true }).locator('visible=true').click();
+      const lista = info.project.name === 'telefono' ? page.getByRole('main') : page.getByRole('dialog', { name: 'Avisos' });
+      await expect(lista.getByRole('button', { name: /^Sin leer: / })).toHaveCount(2);
+      await foto(page, ancho, 'coach-avisos');
+    }
+  });
+});
+
+// Lo que necesita una foto y un cambio por publicar: lo crea la prueba y se queda en la base (también sale en la actividad
+// del Inicio). Por eso va al final del archivo y solo en `telefono`, el último proyecto, que toma también los anchos de
+// computadora en su propia ventana. Si algo falta, la prueba falla: nada se salta.
+test.describe('dueña, con cambios por publicar', () => {
+  test.use({ storageState: DUENA });
+
+  test('Publicar con cambios y Galería con una foto', async ({ page, browser, baseURL }, info) => {
+    test.skip(info.project.name !== 'telefono', 'Solo en el último proyecto: deja cambios en la base');
+    const escritorio = await browser.newContext({ ...devices['Desktop Chrome'], baseURL, locale: 'es-MX', storageState: DUENA });
+    try {
+      const compu = await escritorio.newPage();
+      const primera = (p: Page) => p.getByRole('region', { name: 'Las fotos de Inicio' }).getByRole('button').first();
+      await compu.setViewportSize({ width: 1280, height: ALTO[1280] });
+      await visit(compu, '/panel/galeria');
+      await primera(compu).click();
+      await uploadPhoto(compu.getByRole('complementary', { name: 'La foto elegida' }), HORIZONTAL);
+      await expect(compu.locator('[data-sonner-toast]').filter({ hasText: 'Cambiaste la foto' })).toBeVisible();
+      await expect(primera(compu).locator('img')).toHaveAttribute('src', PHOTO_SRC);
+      await visit(compu, '/panel/estudio');
+      await compu.getByRole('button', { name: 'Cambiar contacto' }).click();
+      const contacto = compu.getByRole('dialog', { name: 'Contacto' });
+      // Son dos cambios: el teléfono y el WhatsApp, que es el mismo número.
+      await contacto.getByLabel('Teléfono').fill('+52 998 123 4567');
+      await contacto.getByRole('button', { name: 'Guardar' }).click();
+      await expect(contacto).toBeHidden();
+
+      const ventanas: [Page, Ancho][] = [
+        ...anchosDe(info).map((a): [Page, Ancho] => [page, a]),
+        ...([1024, 1280, 1440] as const).map((a): [Page, Ancho] => [compu, a]),
+      ];
+      for (const [p, ancho] of ventanas) {
+        await p.setViewportSize({ width: ancho, height: ALTO[ancho] });
+        await visit(p, '/panel/publicar');
+        await expect(p.getByRole('heading', { level: 2, name: '3 cambios por publicar' })).toBeVisible();
+        await foto(p, ancho, 'publicar-cambios');
+        await p.getByRole('button', { name: /^Regresar: / }).first().click();
+        await expect(p.getByRole('dialog', { name: '¿Regresar este cambio?' })).toBeVisible();
+        await foto(p, ancho, 'publicar-regresar');
+
+        await visit(p, '/panel/galeria');
+        await primera(p).click();
+        await expect(p.getByRole('button', { name: 'Elegir otra foto' })).toBeVisible();
+        await foto(p, ancho, 'galeria-con-foto');
+        // En la misma pantalla solo donde hay columna; en el celular el recortador abre su hoja.
+        if (p === compu) {
+          await p.getByRole('complementary', { name: 'La foto elegida' }).getByRole('button', { name: /^Acomodar / }).click();
+          await expect(p.getByRole('group', { name: /^Acomodar la foto/ })).toBeVisible();
+          await expect(p.getByRole('button', { name: 'Guardar', exact: true })).toBeEnabled();
+          await foto(p, ancho, 'galeria-acomodar');
+        }
+      }
+    } finally {
+      await escritorio.close();
+    }
   });
 });
