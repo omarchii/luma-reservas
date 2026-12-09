@@ -149,6 +149,19 @@ test.describe('El horario sin cuenta', () => {
     await expect(page).toHaveURL(/\/entrar\?volver=%2Fclase%2F/);
     await expect(page.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
   });
+
+  // C8 (entrar-15): a 360 «LÜMA · Coach · Entrar» no cabía y «Entrar» se comía el margen. Cede lo secundario: dos de las tres caritas.
+  test('a 360 la cabecera cabe con sus 20 px a cada lado; a 390 trae sus tres caritas', async ({ page }) => {
+    test.skip(esComputadora(page), 'La cabecera de celular');
+    const caritas = page.getByRole('button', { name: 'Elegir coach' }).locator('span[aria-hidden] > *');
+    await visit(page, '/');
+    await expect(caritas.filter({ visible: true })).toHaveCount(3);
+    await page.setViewportSize({ width: 360, height: 800 });
+    const entrar = await page.getByRole('link', { name: 'Entrar', exact: true }).boundingBox();
+    expect(360 - (entrar!.x + entrar!.width)).toBeGreaterThanOrEqual(19.5);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+    await expect(caritas.filter({ visible: true })).toHaveCount(1);
+  });
 });
 
 test.describe('Una dirección con datos que no son de nadie', () => {
