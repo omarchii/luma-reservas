@@ -1,10 +1,11 @@
 'use client';
 
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crop, ImageUp, Minus, Plus, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crop, ImageUp, Minus, Move, Plus, Undo2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import Cropper, { type Area, getInitialCropFromCroppedAreaPixels, type MediaSize, type Size } from 'react-easy-crop';
 import { toast } from 'sonner';
 import { ArchPortrait } from '@/components/kit/arch-portrait';
+import { Notice } from '@/components/kit/notice';
 import { Sheet } from '@/components/kit/sheet';
 import { Button } from '@/components/ui/button';
 import { NETWORK_ERROR } from '@/lib/messages';
@@ -71,6 +72,25 @@ type Props = {
   labelHidden?: boolean;
   /** Lo que dice el botón cuando todavía no hay foto (por omisión, "Elegir foto"). */
   chooseText?: string;
+  /** Lo que dice el botón cuando ya hay foto (por omisión, "Cambiar foto"). */
+  changeText?: string;
+  /**
+   * El recortador se pinta aquí mismo, en lugar de los botones, y no en una hoja: Galería en computadora, con la
+   * columna. Por omisión, en la hoja de hoy.
+   */
+  enLinea?: boolean;
+  /** Avisa cuando el recortador se abre o se cierra, para que quien lo usa cambie lo de alrededor. */
+  onRecortando?: (abierto: boolean) => void;
+  /** Sin el aviso «Listo, la foto se subió.»: la pantalla da el suyo al guardarla (Galería guarda al elegir). */
+  sinAvisoAlSubir?: boolean;
+  /**
+   * Con él, el error de fuera del recortador (foto muy chica, archivo pesado, no es foto, sin internet) no se pinta
+   * aquí: se le pasa a la pantalla para que tome el lugar de su renglón de apoyo (D-54). `vez` cambia en cada error,
+   * para volver a anunciarlo aunque diga lo mismo. Dentro del recortador va en tierra (`Notice`) y sin la ayuda.
+   */
+  onError?: (texto: string | null, vez: number) => void;
+  /** Cómo se ve el botón de elegir (por omisión, secundario). Galería lo lleva principal, como el dibujo. */
+  changeVariant?: 'default' | 'secondary';
 };
 
 /** ¿El recorte tiene esta forma? (±3 %, como lo revisa el servidor.) */
@@ -88,7 +108,7 @@ type Source = { file: File; url: string; recrop?: undefined } | { file?: undefin
  * La anterior se queda si algo falla. En las fotos del equipo, la franja oscura de abajo es donde la tarjeta
  * de la web pone la bio: así se ve que la cara no quede debajo.
  */
-export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. Entre más luz, mejor.', label, currentUrl, onUploaded, disabled, hidePreview, labelHidden, recrop, sheetEyebrow, recropLabel, recropAfter, chooseText = 'Elegir foto' }: Props) {
+export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. Entre más luz, mejor.', label, currentUrl, onUploaded, disabled, hidePreview, labelHidden, recrop, sheetEyebrow, recropLabel, recropAfter, chooseText = 'Elegir foto', changeText, enLinea, onRecortando, sinAvisoAlSubir, onError, changeVariant = 'secondary' }: Props) {
   const inputId = useId();
   const labelId = `${inputId}-label`;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -115,6 +135,37 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
 
   // Si la pantalla se cierra a media subida, se cancela.
   useEffect(() => () => abortRef.current?.abort(), []);
+
+  // Quien lo usa cambia lo de alrededor mientras se recorta. La limpieza cubre que se desmonte a medio acomodar
+  // (cambiar de foto, o pasar de la columna a la hoja): lo que se estaba acomodando se pierde sin guardar.
+  const abierto = !!source;
+  useEffect(() => {
+    onRecortando?.(abierto);
+    return () => onRecortando?.(false);
+  }, [abierto, onRecortando]);
+
+  // El error de fuera del recortador, a la pantalla (con `onError`); con el recortador abierto, lo pinta él.
+  useEffect(() => {
+    onError?.(error && !abierto ? error.text : null, error?.n ?? 0);
+  }, [error, abierto, onError]);
+
+  // En línea no hay hoja que lleve el foco: al abrirse va al recortador; al cerrarse, al botón que lo abrió (que se
+  // vuelve a pintar al cerrarse, por eso se busca por su ref y no por el elemento guardado). Si al cerrarse el botón
+  // está apagado (la pantalla guarda la foto), espera a que se prenda.
+  const recortadorRef = useRef<HTMLDivElement>(null);
+  const abrioCon = useRef<'elegir' | 'acomodar'>('elegir');
+  const devolverFoco = useRef(false);
+  useEffect(() => {
+    if (!enLinea) return;
+    if (abierto) {
+      recortadorRef.current?.focus();
+      devolverFoco.current = true;
+      return;
+    }
+    if (!devolverFoco.current || disabled) return;
+    devolverFoco.current = false;
+    (abrioCon.current === 'acomodar' ? (recropRef.current ?? triggerRef.current) : triggerRef.current)?.focus();
+  }, [abierto, enLinea, disabled]);
 
   function showError(text: string) {
     setError((prev) => ({ text, n: (prev?.n ?? 0) + 1 }));
@@ -143,6 +194,7 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
     setArea(null);
     setMediaSize(null);
     returnFocus.current = triggerRef.current;
+    abrioCon.current = 'elegir';
     setSource({ file, url: URL.createObjectURL(file) });
   }
 
@@ -154,6 +206,7 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
     setArea(null);
     setMediaSize(null);
     returnFocus.current = recropRef.current;
+    abrioCon.current = 'acomodar';
     setSource({ url: recrop.src, recrop });
   }
 
@@ -215,7 +268,7 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
       } else {
         onUploaded(r.data, how);
         // Al acomodar, el aviso (con Deshacer) lo da la pantalla.
-        if (how === 'subida') toast.success('Listo, la foto se subió.');
+        if (how === 'subida' && !sinAvisoAlSubir) toast.success('Listo, la foto se subió.');
         close();
       }
     } catch (err) {
@@ -241,181 +294,229 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
       <Crop aria-hidden /> Acomodar
     </Button>
   );
-  const errorText = error && (
-    <p key={error.n} role="alert" className="font-medium text-err">
-      {error.text}
-    </p>
-  );
+  // Con `onError` (Galería), en tierra con su ícono (decisión 13); sin él (la ficha, Mi perfil, la cuenta), como siempre.
+  const errorText =
+    error &&
+    (onError ? (
+      <div key={error.n} role="alert">
+        <Notice tone="err">{error.text}</Notice>
+      </div>
+    ) : (
+      <p key={error.n} role="alert" className="font-medium text-err">
+        {error.text}
+      </p>
+    ));
+  const descripcion = team
+    ? 'Mueve la foto con el dedo o el cursor hasta que su cara quede en la parte clara.'
+    : frame
+      ? 'Muévela, acércala o aléjala dentro de su marco.'
+      : 'Mueve la foto con el dedo o el cursor hasta que quede como te gusta.';
+  const textoUsar = uploading ? (source?.recrop ? 'Acomodando…' : 'Subiendo foto…') : error ? 'Reintentar' : 'Usar así';
+  /** Cancelar y «Usar así». En línea, al acomodar la que ya está, dice lo del dibujo: «Guardar» y «Dejarla como estaba». */
+  const pie = () => {
+    const acomodando = enLinea && !!source?.recrop;
+    const cancelar = (
+      <Button type="button" variant="outline" onClick={close} disabled={uploading}>
+        {acomodando ? 'Dejarla como estaba' : 'Cancelar'}
+      </Button>
+    );
+    const usar = (
+      <Button type="button" onClick={upload} disabled={!area} loading={uploading}>
+        {acomodando && !uploading && !error ? 'Guardar' : textoUsar}
+      </Button>
+    );
+    return (
+      <>
+        {cancelar}
+        {usar}
+      </>
+    );
+  };
+  /** El recortador: la foto en su marco, la barra para acercar, las flechas, «Volver a como estaba» y el error. */
+  const recortador = () =>
+    source && (
+      <div
+        ref={recortadorRef}
+        tabIndex={-1}
+        role="group"
+        aria-label={`Acomodar la foto: ${label}`}
+        className="flex flex-col gap-4 outline-none"
+      >
+        {source.recrop && !source.recrop.hasOriginal && (
+          <p className="text-base text-muted-foreground">Esta foto se subió antes de poder acomodarla: puedes acercarla, pero no alejarla.</p>
+        )}
+        <div
+          className={cn('relative mx-auto w-full overflow-hidden bg-ink shadow-[var(--shadow)]', !frame?.square && 'rounded-[24px]')}
+          style={{
+            aspectRatio: aspect,
+            maxWidth: boxWidth, // respaldo para navegadores sin dvh
+            // En el celular el alto manda: así la barra, las flechas y "Usar así" se ven sin bajar.
+            width: `min(100%, ${boxWidth}px, calc(40dvh * ${aspect}))`,
+          }}
+        >
+          <Cropper
+            image={source.url}
+            // Al acomodar, abre en el recorte de ahora (si la foto lo guardó); al subir, centrada.
+            initialCroppedAreaPixels={initialArea}
+            crop={crop}
+            zoom={zoom}
+            aspect={aspect}
+            maxZoom={maxZoom}
+            objectFit="cover"
+            onCropChange={setCrop}
+            onZoomChange={setZoom}
+            // onCropAreaChange también avisa cuando el recorte cambia desde fuera (botones de flechas, barra de zoom).
+            onCropAreaChange={(_, px) => setArea(px)}
+            setMediaSize={setMediaSize}
+            onCropSizeChange={setCropSize}
+            zoomWithScroll={false}
+            keyboardStep={STEP}
+            style={{ cropAreaStyle: { border: 'none', color: 'transparent' } }}
+            // El navegador no pudo abrir el archivo (por ejemplo, un texto con nombre .jpg): no hay nada que recortar.
+            // Al acomodar, es que la foto guardada no se pudo traer.
+            mediaProps={{
+              onError: () => {
+                const recropping = !!source.recrop;
+                close();
+                showError(recropping ? RECROP_FAILED : NOT_A_PHOTO);
+              },
+            }}
+            cropperProps={{ role: 'group', 'aria-label': 'Recuadro de la foto: usa las flechas del teclado para moverla', 'aria-describedby': labelId }}
+          />
+          {team && (
+            // El degradado de abajo de la tarjeta en la web (ConoceAlEquipo.astro): ahí va la bio, encima de la foto.
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 bottom-0 flex h-[34%] items-end bg-[linear-gradient(to_top,rgba(44,44,44,.9)_0%,rgba(44,44,44,.7)_50%,transparent_100%)] px-[18px] pb-4 text-white"
+            >
+              <span className="border-b border-dashed border-white/70 pb-[3px] font-heading text-[17px] opacity-90">Aquí va su bio</span>
+            </div>
+          )}
+        </div>
+        {frame && <p className="text-center text-base text-muted-foreground">El marco cambia un poco de forma en cada pantalla: deja lo importante al centro.</p>}
+        <p aria-live="polite" className="text-center text-base text-muted-foreground empty:hidden">
+          {mediaSize ? '' : 'Cargando tu foto…'}
+        </p>
+        <div className="mx-auto flex w-full max-w-[340px] items-center gap-2">
+          <Button type="button" variant="outline" size="icon" aria-label="Alejar" aria-describedby={labelId} onClick={() => setZoom((z) => Math.max(1, +(z - 0.2).toFixed(2)))} disabled={zoom <= 1}>
+            <Minus aria-hidden />
+          </Button>
+          <input
+            id={`${inputId}-zoom`}
+            type="range"
+            min={1}
+            max={maxZoom}
+            disabled={maxZoom <= 1}
+            step={0.05}
+            value={zoom}
+            aria-label="Acercar la foto"
+            aria-describedby={labelId}
+            onChange={(e) => setZoom(Number(e.target.value))}
+            className="h-11 min-w-0 flex-1 accent-primary"
+          />
+          <Button type="button" variant="outline" size="icon" aria-label="Acercar" aria-describedby={labelId} onClick={() => setZoom((z) => Math.min(maxZoom, +(z + 0.2).toFixed(2)))} disabled={zoom >= maxZoom}>
+            <Plus aria-hidden />
+          </Button>
+        </div>
+        <div className="flex flex-wrap justify-center gap-2" aria-label="Mover la foto" role="group">
+          <Button type="button" variant="outline" size="icon" aria-label="Mover a la izquierda" aria-describedby={labelId} onClick={() => nudge(-1, 0)}>
+            <ArrowLeft aria-hidden />
+          </Button>
+          <Button type="button" variant="outline" size="icon" aria-label="Mover arriba" aria-describedby={labelId} onClick={() => nudge(0, -1)}>
+            <ArrowUp aria-hidden />
+          </Button>
+          <Button type="button" variant="outline" size="icon" aria-label="Mover abajo" aria-describedby={labelId} onClick={() => nudge(0, 1)}>
+            <ArrowDown aria-hidden />
+          </Button>
+          <Button type="button" variant="outline" size="icon" aria-label="Mover a la derecha" aria-describedby={labelId} onClick={() => nudge(1, 0)}>
+            <ArrowRight aria-hidden />
+          </Button>
+        </div>
+        <Button type="button" variant="link" className="self-center" onClick={reset} disabled={uploading}>
+          <Undo2 aria-hidden className="size-4" />
+          Volver a como estaba
+        </Button>
+        {errorText}
+      </div>
+    );
+  const enColumna = enLinea && !!source;
 
   return (
     <div className="flex flex-col gap-3" role="group" aria-labelledby={labelId}>
       <span id={labelId} className={cn('font-medium', (hidePreview || labelHidden) && 'sr-only')}>
         {label}
       </span>
-      <div className="flex flex-wrap items-center gap-4">
-        {!hidePreview &&
-          (aspect === 1 ? (
-            <div className="aspect-square w-26 shrink-0 overflow-hidden rounded-[var(--r-m)] bg-tint">
-              {currentUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={currentUrl} alt="" className="size-full object-cover" />
-              ) : (
-                <span className="grid size-full place-items-center text-base text-muted-foreground">Sin foto</span>
-              )}
-            </div>
-          ) : (
-            <ArchPortrait src={currentUrl} alt="" className="w-26" />
-          ))}
-        <div className="flex flex-col items-start gap-2">
-          <input
-            ref={inputRef}
-            id={inputId}
-            type="file"
-            accept={ACCEPTED_TYPES.join(',')}
-            className="sr-only"
-            tabIndex={-1}
-            aria-hidden
-            onChange={choose}
-            disabled={disabled}
-          />
-          <div className="flex flex-wrap gap-2">
-            {!recropAfter && recropButton}
-            <Button ref={triggerRef} type="button" variant="secondary" aria-describedby={labelId} onClick={() => inputRef.current?.click()} disabled={disabled}>
-              <ImageUp aria-hidden /> {currentUrl ? 'Cambiar foto' : chooseText}
-            </Button>
-            {recropAfter && recropButton}
-          </div>
-          <p className="text-base text-muted-foreground">{hint}</p>
-        </div>
-      </div>
-      {!source && errorText}
-
-      <Sheet
-        open={!!source}
-        onOpenChange={(open) => {
-          if (!open && !uploadingRef.current) close();
-        }}
-        title="Acomodar la foto"
-        eyebrow={sheetEyebrow}
-        description={
-          team
-            ? 'Mueve la foto con el dedo o el cursor hasta que su cara quede en la parte clara.'
-            : frame
-              ? 'Muévela, acércala o aléjala dentro de su marco.'
-              : 'Mueve la foto con el dedo o el cursor hasta que quede como te gusta.'
-        }
-        finalFocus={returnFocus}
-        footer={
-          <>
-            <Button type="button" variant="outline" onClick={close} disabled={uploading}>
-              Cancelar
-            </Button>
-            <Button type="button" onClick={upload} disabled={!area} loading={uploading}>
-              {uploading ? (source?.recrop ? 'Acomodando…' : 'Subiendo foto…') : error ? 'Reintentar' : 'Usar así'}
-            </Button>
-          </>
-        }
-      >
-        {source && (
-          <div role="group" aria-label={`Acomodar la foto: ${label}`} className="flex flex-col gap-4">
-            {source.recrop && !source.recrop.hasOriginal && (
-              <p className="text-base text-muted-foreground">Esta foto se subió antes de poder acomodarla: puedes acercarla, pero no alejarla.</p>
-            )}
-            <div
-              className={cn('relative mx-auto w-full overflow-hidden bg-ink shadow-[var(--shadow)]', !frame?.square && 'rounded-[24px]')}
-              style={{
-                aspectRatio: aspect,
-                maxWidth: boxWidth, // respaldo para navegadores sin dvh
-                // En el celular el alto manda: así la barra, las flechas y "Usar así" se ven sin bajar.
-                width: `min(100%, ${boxWidth}px, calc(40dvh * ${aspect}))`,
-              }}
-            >
-              <Cropper
-                image={source.url}
-                // Al acomodar, abre en el recorte de ahora (si la foto lo guardó); al subir, centrada.
-                initialCroppedAreaPixels={initialArea}
-                crop={crop}
-                zoom={zoom}
-                aspect={aspect}
-                maxZoom={maxZoom}
-                objectFit="cover"
-                onCropChange={setCrop}
-                onZoomChange={setZoom}
-                // onCropAreaChange también avisa cuando el recorte cambia desde fuera (botones de flechas, barra de zoom).
-                onCropAreaChange={(_, px) => setArea(px)}
-                setMediaSize={setMediaSize}
-                onCropSizeChange={setCropSize}
-                zoomWithScroll={false}
-                keyboardStep={STEP}
-                style={{ cropAreaStyle: { border: 'none', color: 'transparent' } }}
-                // El navegador no pudo abrir el archivo (por ejemplo, un texto con nombre .jpg): no hay nada que recortar.
-                // Al acomodar, es que la foto guardada no se pudo traer.
-                mediaProps={{
-                  onError: () => {
-                    const recropping = !!source.recrop;
-                    close();
-                    showError(recropping ? RECROP_FAILED : NOT_A_PHOTO);
-                  },
-                }}
-                cropperProps={{ role: 'group', 'aria-label': 'Recuadro de la foto: usa las flechas del teclado para moverla', 'aria-describedby': labelId }}
-              />
-              {team && (
-                // El degradado de abajo de la tarjeta en la web (ConoceAlEquipo.astro): ahí va la bio, encima de la foto.
-                <div
-                  aria-hidden
-                  className="pointer-events-none absolute inset-x-0 bottom-0 flex h-[34%] items-end bg-[linear-gradient(to_top,rgba(44,44,44,.9)_0%,rgba(44,44,44,.7)_50%,transparent_100%)] px-[18px] pb-4 text-white"
-                >
-                  <span className="border-b border-dashed border-white/70 pb-[3px] font-heading text-[17px] opacity-90">Aquí va su bio</span>
-                </div>
-              )}
-            </div>
-            {frame && <p className="text-center text-base text-muted-foreground">El marco cambia un poco de forma en cada pantalla: deja lo importante al centro.</p>}
-            <p aria-live="polite" className="text-center text-base text-muted-foreground empty:hidden">
-              {mediaSize ? '' : 'Cargando tu foto…'}
+      <input
+        ref={inputRef}
+        id={inputId}
+        type="file"
+        accept={ACCEPTED_TYPES.join(',')}
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden
+        onChange={choose}
+        disabled={disabled}
+      />
+      {enColumna ? (
+        // En línea no hay hoja que cierre con Escape: lo hace este bloque, también sobre sus botones (lo que se acomodaba
+        // se pierde, como al cerrar la hoja).
+        <div className="rise flex flex-col gap-4" onKeyDown={(e) => e.key === 'Escape' && !uploadingRef.current && close()}>
+          {recortador()}
+          {/* Sin hoja no hay `description`: va como renglón de apoyo, como el `b1-pie` del dibujo (ícono tierra, 14). Con error, el error va solo (D-54). */}
+          {!error && (
+            <p className="flex items-start gap-2 text-[0.875rem] text-muted-ink">
+              <Move aria-hidden className="mt-0.5 size-4 shrink-0 text-em" /> {descripcion}
             </p>
-            <div className="mx-auto flex w-full max-w-[340px] items-center gap-2">
-              <Button type="button" variant="outline" size="icon" aria-label="Alejar" aria-describedby={labelId} onClick={() => setZoom((z) => Math.max(1, +(z - 0.2).toFixed(2)))} disabled={zoom <= 1}>
-                <Minus aria-hidden />
-              </Button>
-              <input
-                id={`${inputId}-zoom`}
-                type="range"
-                min={1}
-                max={maxZoom}
-                disabled={maxZoom <= 1}
-                step={0.05}
-                value={zoom}
-                aria-label="Acercar la foto"
-                aria-describedby={labelId}
-                onChange={(e) => setZoom(Number(e.target.value))}
-                className="h-11 min-w-0 flex-1 accent-primary"
-              />
-              <Button type="button" variant="outline" size="icon" aria-label="Acercar" aria-describedby={labelId} onClick={() => setZoom((z) => Math.min(maxZoom, +(z + 0.2).toFixed(2)))} disabled={zoom >= maxZoom}>
-                <Plus aria-hidden />
-              </Button>
+          )}
+          {/* Lado a lado, el principal a la derecha (`d-seg-b` en computadora, libre-d.css:613); en el HTML, en el orden en que se ven. */}
+          <div className="flex flex-wrap justify-center gap-3">{pie()}</div>
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-4">
+            {!hidePreview &&
+              (aspect === 1 ? (
+                <div className="aspect-square w-26 shrink-0 overflow-hidden rounded-[var(--r-m)] bg-tint">
+                  {currentUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={currentUrl} alt="" className="size-full object-cover" />
+                  ) : (
+                    <span className="grid size-full place-items-center text-base text-muted-foreground">Sin foto</span>
+                  )}
+                </div>
+              ) : (
+                <ArchPortrait src={currentUrl} alt="" className="w-26" />
+              ))}
+            <div className="flex flex-col items-start gap-2">
+              <div className="flex flex-wrap gap-2">
+                {!recropAfter && recropButton}
+                <Button ref={triggerRef} type="button" variant={changeVariant} aria-describedby={labelId} onClick={() => inputRef.current?.click()} disabled={disabled}>
+                  <ImageUp aria-hidden /> {currentUrl ? (changeText ?? 'Cambiar foto') : chooseText}
+                </Button>
+                {recropAfter && recropButton}
+              </div>
+              {hint && <p className="text-base text-muted-foreground">{hint}</p>}
             </div>
-            <div className="flex flex-wrap justify-center gap-2" aria-label="Mover la foto" role="group">
-              <Button type="button" variant="outline" size="icon" aria-label="Mover a la izquierda" aria-describedby={labelId} onClick={() => nudge(-1, 0)}>
-                <ArrowLeft aria-hidden />
-              </Button>
-              <Button type="button" variant="outline" size="icon" aria-label="Mover arriba" aria-describedby={labelId} onClick={() => nudge(0, -1)}>
-                <ArrowUp aria-hidden />
-              </Button>
-              <Button type="button" variant="outline" size="icon" aria-label="Mover abajo" aria-describedby={labelId} onClick={() => nudge(0, 1)}>
-                <ArrowDown aria-hidden />
-              </Button>
-              <Button type="button" variant="outline" size="icon" aria-label="Mover a la derecha" aria-describedby={labelId} onClick={() => nudge(1, 0)}>
-                <ArrowRight aria-hidden />
-              </Button>
-            </div>
-            <Button type="button" variant="link" className="self-center" onClick={reset} disabled={uploading}>
-              <Undo2 aria-hidden className="size-4" />
-              Volver a como estaba
-            </Button>
-            {errorText}
           </div>
-        )}
-      </Sheet>
+          {!source && !onError && errorText}
+        </>
+      )}
+
+      {!enLinea && (
+        <Sheet
+          open={!!source}
+          onOpenChange={(open) => {
+            if (!open && !uploadingRef.current) close();
+          }}
+          title="Acomodar la foto"
+          eyebrow={sheetEyebrow}
+          description={descripcion}
+          finalFocus={returnFocus}
+          footer={pie()}
+        >
+          {recortador()}
+        </Sheet>
+      )}
     </div>
   );
 }

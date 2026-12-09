@@ -2,14 +2,10 @@ import { PageHead } from '@/components/kit/page-head';
 import { UnpublishedNote } from '@/components/publish/unpublished-note';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
-import { SEED_GALLERY } from '@/lib/content/seed-data';
 import { listGallery } from '@/lib/gallery/service';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { can, requireMember } from '@/lib/session';
 import { GalleryEditor } from './gallery-editor';
-
-// La sugerencia de descripción: la que tenía la web para ese espacio.
-const FALLBACK_SUGGESTION = 'Reformers frente a los arcos del estudio';
 
 export default async function GaleriaPage() {
   const member = await requireMember(); // cada página verifica; el layout no basta
@@ -17,8 +13,9 @@ export default async function GaleriaPage() {
   const slots = await listGallery(db, getPhotoStorage());
   return (
     <div className="mx-auto flex max-w-[1100px] flex-col gap-6 pb-8">
-      <PageHead eyebrow="Tu página" title="Tu" highlight="galería" description="Las fotos de tu página, acomodadas como se ven. Las del equipo se cambian en Equipo." />
-      <div className="empty:hidden">
+      <PageHead eyebrow="Ajustes" eyebrowPhoneOnly title="Tu" highlight="galería" />
+      {/* El dibujo pinta la nota dentro de `<section class="d-tj b3-tj">` (p5-cuentas.js:170): tarjeta blanca de 8 por 20 y 10 por 24 en computadora (p3-linea.css:41-42); sin nota, nada. */}
+      <div className="rounded-card bg-surface px-5 py-2 shadow-card empty:hidden lg:px-6 lg:py-2.5">
         <UnpublishedNote canEdit={can(member, 'galeria.editar')} area="galeria" />
       </div>
       <GalleryEditor
@@ -36,7 +33,6 @@ export default async function GaleriaPage() {
           photoSources: s.photo ? { large: s.photo.large, original: s.photo.original, crop: s.photo.crop } : null,
           alt: s.alt,
           version: s.version,
-          suggestion: SEED_GALLERY.find((g) => g.slot === s.slot)?.alt ?? FALLBACK_SUGGESTION,
         }))}
       />
     </div>
