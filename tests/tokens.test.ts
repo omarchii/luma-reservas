@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { CURVA_UI, CURVA_UI_CSS } from '@/lib/curva';
 
 const css = readFileSync(join(__dirname, '..', 'src', 'app', 'globals.css'), 'utf8');
 const token = (name: string) => css.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1].trim();
@@ -13,7 +14,7 @@ const clase = (s: string) => s.replaceAll('‹', '[').replaceAll('›', ']');
 describe('tokens LÜMA de la P3', () => {
   it('trae la paleta de la marca', () => {
     expect(token('bg')).toBe('#f9f3e8');
-    expect(token('surface')).toBe('#fffdf8');
+    expect(token('surface')).toBe('var(--paper)');
     expect(token('frame')).toBe('#efe7d6');
     expect(token('ink')).toBe('#2c2c2c');
     expect(token('em')).toBe('#9c5449');
@@ -30,7 +31,10 @@ describe('tokens LÜMA de la P3', () => {
     expect(css).toMatch(/\[data-letra="mas-grande"\]/);
   });
   it('el texto atenuado no se vuelve una superficie', () => {
-    expect(token('muted-ink')).toBe('#5b524a');
+    // Desde el paso 3 es la letra secundaria de la línea (--t2 del dibujo, rgba(44,44,44,.75)) y por fin genera CSS.
+    expect(token('muted-ink')).toBe('var(--ink-soft)');
+    expect(token('ink-soft')).toBe('rgb(44 44 44 / 0.75)');
+    expect(css).toMatch(/--color-muted-ink:\s*var\(--muted-ink\)/);
     expect(token('muted-foreground')).toBe('var(--muted-ink)');
     expect(token('muted')).toBe('var(--sunk)');
   });
@@ -89,10 +93,14 @@ describe('capas: lo de la alumna vive en globals.css', () => {
     expect(token('e-out')).toBe('cubic-bezier(0.22, 1, 0.36, 1)');
     expect(css).toMatch(/--ease-glide:\s*var\(--e-glide\)/);
   });
-  it('una curva con nombre común: en el panel vale la suya y en la alumna la suya (decisión del 2026-12-07)', () => {
-    expect(token('e-ui')).toBe('var(--e-out)');
+  it('una sola curva con nombre común: la de la alumna, también en el panel (paso 3)', () => {
+    expect(token('e-ui')).toBe('var(--e-glide)');
     expect(enAlumna('e-ui')).toBe('var(--e-glide)');
     expect(css).toMatch(/--ease-ui:\s*var\(--e-ui\)/);
+  });
+  it('la curva en código (Motion, el.animate) es la misma del token (técnica 8)', () => {
+    expect(token('e-glide')).toBe(CURVA_UI_CSS);
+    expect(CURVA_UI_CSS).toBe(`cubic-bezier(${CURVA_UI.join(', ')})`);
   });
 });
 
@@ -178,5 +186,47 @@ describe('el velo del panel', () => {
   });
   it('nadie escribe el velo a mano', () => {
     expect(aMano(VELO_A_MANO)).toEqual([]);
+  });
+});
+
+describe('la línea en el panel (paso 3; libre-linea.css:6-20)', () => {
+  it('tarjetas y campos en blanco, la línea fina y la marcada', () => {
+    expect(token('surface')).toBe('var(--paper)');
+    expect(token('line')).toBe('var(--hair)');
+    expect(token('line-2')).toBe('var(--edge)');
+    expect(css).toMatch(/--color-line-2:\s*var\(--line-2\)/);
+    expect(css).toMatch(/--color-line:\s*var\(--line\)/);
+    expect(css).toMatch(/--color-hi:\s*var\(--hi\)/);
+  });
+  it('la arena para lo elegido y el hueso del atajo', () => {
+    expect(token('arena')).toBe('var(--sand)');
+    expect(css).toMatch(/--color-arena:\s*var\(--arena\)/);
+    expect(token('hueso')).toBe('#ece5d6');
+    expect(css).toMatch(/--color-hueso:\s*var\(--hueso\)/);
+  });
+  it('la sombra de la tarjeta, una sola', () => {
+    expect(token('card-shadow')).toBe('var(--sh-card)');
+    expect(css).toMatch(/--shadow-card:\s*var\(--sh-card\)/);
+  });
+  it('el número sobre tierra va en marfil', () => {
+    expect(token('on-hi')).toBe('var(--bg)');
+  });
+  it('la entrada de la línea: sube 8 px y aparece (b5x-entra, p5-v2.css:224)', () => {
+    expect(css).toMatch(/@keyframes luma-entra\s*\{\s*from\s*\{\s*opacity:\s*0;\s*transform:\s*translateY\(8px\);\s*\}\s*\}/);
+  });
+  it('la alumna no lee ningún token que cambia el paso 3', () => {
+    // Fuera de estas carpetas, la alumna importa también `components/publish/spinner.tsx`, que usa `border-border`.
+    // No se suma a la lista (la prueba fallaría): las cuatro llamadas de la alumna lo pisan con `border-current/30`.
+    // Si una llamada nueva de la alumna no lo pisa, el spinner cambia con el paso 3: revisarlo a mano.
+    const cambian =
+      /var\(--(surface|line|muted-ink|muted-foreground|on-hi|card|popover|border)\)|\b(bg-surface|text-muted-ink|text-muted-foreground|border-border|bg-card|bg-popover|shadow-line-ring)\b/;
+    const raices = [join(__dirname, '..', 'src', 'components', 'alumna'), join(__dirname, '..', 'src', 'app', 'alumna')];
+    const usan = raices.flatMap((r) =>
+      (readdirSync(r, { recursive: true }) as string[])
+        .filter((f) => /\.(tsx?|css)$/.test(f))
+        .filter((f) => cambian.test(readFileSync(join(r, f), 'utf8')))
+        .map((f) => f.replaceAll('\\', '/')),
+    );
+    expect(usan).toEqual([]);
   });
 });
