@@ -4627,7 +4627,7 @@ describe('pedirReconstruccion', () => {
 });
 
 describe('el reloj y la web', () => {
-  it('el día que empieza un cambio guardado antes, pide reconstruir una sola vez', async () => {
+  it('el día que un cambio guardado antes entra a los próximos 7 días (empieza dentro de 6), pide reconstruir una sola vez', async () => {
     await turnoDesde({ weekday: 0, turno: 'manana', desde: '2026-12-14', coachId: valeria, horas: ['09:00'] });
     const s = simulado();
     expect(await reconstruirWebSiToca(db, NOW, s.get)).toBe(0);
@@ -4979,7 +4979,8 @@ import { reconstruirWebSiToca } from '@/lib/publish/reconstruir';
 y en `runBookingTick`, después de `['pausas', () => acomodarTrasPausas(db, now)],`:
 
 ```ts
-    // El día que empieza un cambio del horario, la web lo enseña; y lo que no salió al guardar, se vuelve a pedir.
+    // El día que un cambio del horario entra a los próximos 7 días, la web lo enseña; y lo que no salió al guardar, se
+    // vuelve a pedir.
     ['web', () => reconstruirWebSiToca(db, now)],
 ```
 
@@ -4996,7 +4997,7 @@ Expected: PASS. `publish-public` no cambia: sus casos miran campos sueltos, no l
 P test
 P exec tsc --noEmit; P lint
 git add src/lib/publish src/lib/system-state.ts src/lib/booking/clock.ts tests/publish-web-venta.test.ts tests/booking-clock.test.ts
-git commit -m "Panel: la web recibe al momento el horario de siempre, los paquetes a la venta y los Términos y la Privacidad, y se pide reconstruirla (también el día que empieza un cambio del horario)"
+git commit -m "Panel: la web recibe al momento el horario de siempre, los paquetes a la venta y los Términos y la Privacidad, y se pide reconstruirla (también el día que un cambio del horario entra a los próximos 7 días)"
 ```
 
 ---

@@ -123,4 +123,21 @@ describe('leer y guardar el ícono', () => {
       log.mockRestore();
     }
   });
+
+  // Revisión de la tarea 9, M-1 (punto b del M-5 de la 2.4): con la base caída, el manifiesto, el worker y el ícono del
+  // iPhone dan el de tierra en vez de un error 500.
+  it('si la base no responde, se sirve el de tierra (y se anota)', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const caida = {
+        select: () => {
+          throw new Error('la base no responde');
+        },
+      };
+      expect(await iconoParaServir(caida as never)).toBe('tierra');
+      expect(log).toHaveBeenCalledWith('[ícono] no se pudo leer el elegido; va el de tierra', expect.any(Error));
+    } finally {
+      log.mockRestore();
+    }
+  });
 });

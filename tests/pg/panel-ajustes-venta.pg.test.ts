@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db, Tx } from '@/db';
 import { booking, packageSale, packageSalePayment, packageType, setting, student, studentPackage } from '@/db/schema';
 import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
@@ -21,7 +21,7 @@ import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY, getLegalTexts } from '@/lib/legal
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
 import { makeEquipo } from '../helpers/equipo';
 import { startRealPostgres } from './helpers';
-import { holdClass, overlapTools, reason } from './overlap';
+import { holdClass, holdStudent, overlapTools, reason } from './overlap';
 
 /*
  * Tarea 9 de la rama de venta con Postgres real: lo de Ajustes de venta que se encima. Cada caso dice su `hold`: otra
@@ -47,7 +47,7 @@ beforeAll(async () => {
 afterEach(async () => ctx?.closeExtras());
 afterAll(async () => ctx?.stop());
 
-const { overlap, lockWaiters } = overlapTools(() => ctx);
+const { conCambioEnMedio, overlap, lockWaiters } = overlapTools(() => ctx);
 const motivo = (r: PromiseSettledResult<unknown>) => (reason(r) as Error | null)?.message;
 /** Todo cambio de paquetes toma primero este candado de aviso (`candado` de `paquetes.ts`). */
 const holdPaquetes = (tx: Tx) => tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:paquetes'))`);
@@ -102,7 +102,9 @@ describe('paquetes', () => {
     expect(['3', 'ilimitado']).toContain(recomendados[0].key);
   });
 
-  it('vender mientras cambia el precio: la venta guarda el precio que vio, igual a su total y a lo pagado, o no guarda nada', async () => {
+  // Las dos carreras libres prueban lo que vale en cualquier orden, no la ventana entre las dos lecturas del paquete: esa la
+  // fuerzan, con `conCambioEnMedio`, los casos 9 y 10 de `panel-alumnas.pg.test.ts` (el precio) y el de abajo (las clases).
+  it('vender y cambiar el precio en carrera libre: en cualquier orden, la venta guarda el precio que vio, igual a su total y a lo pagado, o no guarda nada', async () => {
     for (let i = 0; i < 4; i++) {
       const p = await paquete('3 clases');
       const viejo = p.precioCents;
@@ -134,7 +136,7 @@ describe('paquetes', () => {
   });
 
   // Revisión P3-I1 (paso 4b de la tarea 1, aprobado por el usuario el 2026-12-07): mismo precio, otras clases.
-  it('vender mientras cambian las clases: con «vio», la alumna recibe las clases que enseñó la hoja o no se guarda nada', async () => {
+  it('vender y cambiar las clases en carrera libre: en cualquier orden, con «vio», la alumna recibe las clases que enseñó la hoja o no se guarda nada', async () => {
     for (let i = 0; i < 4; i++) {
       const p = await paquete('3 clases');
       const nuevas = (p.clases ?? 0) + 1;
@@ -158,6 +160,22 @@ describe('paquetes', () => {
       }
     }
   });
+
+  // Revisión de calidad de la tarea 9, M-1: la venta ya revisó `vio` contra la primera lectura y espera a la alumna; las clases
+  // cambian justo entonces (`cambiarPaquete` no toma la fila de la alumna, así que corre sin esperar). La segunda lectura,
+  // ya con la alumna bloqueada, lo ve: `PAQUETE_CAMBIO` y nada guardado.
+  it('las clases cambian entre la revisión de la venta y el candado de la alumna: «Ese paquete cambió» y no se guarda nada', async () => {
+    const p = await paquete('3 clases');
+    const studentId = await makeStudent(ctx.db, 'Clases en medio');
+    const ventaId = randomUUID();
+    const vio = { clases: p.clases, vigenciaDias: p.vigenciaDias };
+    const vender = () => venderPaquete(ctx.newDb(), recepcion, { studentId, ventaId, typeKey: '3', vio, pago: efectivo(p.precioCents) }, NOW);
+    const cambiar = () => cambiarPaquete(ctx.db, gerencia, cambio(p, { clases: (p.clases ?? 0) + 1 }), NOW);
+    const [r] = await conCambioEnMedio<unknown>(holdStudent(studentId), [vender], cambiar, []);
+    expect(motivo(r)).toBe(PAQUETE_CAMBIO);
+    expect(await ctx.db.select().from(studentPackage).where(eq(studentPackage.studentId, studentId))).toEqual([]);
+    expect(await ctx.db.select().from(packageSale).where(eq(packageSale.id, ventaId))).toEqual([]);
+  });
 });
 
 /*
@@ -174,8 +192,12 @@ describe('textos legales', () => {
   let alumnas: string[];
 
   beforeAll(async () => {
-    await ctx.db.insert(setting).values({ key: LEGAL_TEXTS_KEY, value: DEFAULT_LEGAL_TEXTS }).onConflictDoNothing({ target: setting.key });
     alumnas = [await usaLaApp('Términos uno'), await usaLaApp('Términos dos')];
+  });
+  // Cada caso empieza con los textos de arranque, como `deArranque` con las reglas: no depende de lo que dejó el anterior.
+  beforeEach(async () => {
+    await ctx.db.delete(setting).where(eq(setting.key, LEGAL_TEXTS_KEY));
+    await ctx.db.insert(setting).values({ key: LEGAL_TEXTS_KEY, value: DEFAULT_LEGAL_TEXTS });
   });
 
   it('dos cambios de fondo al mismo documento con la misma marca: uno guarda (versión nueva) y el otro choca', async () => {
@@ -201,17 +223,19 @@ describe('textos legales', () => {
     const r = await overlap(holdTextos, [fondo(terminos, `${terminos.intro} Otra vez.`), fondo(privacidad, `${privacidad.intro} Nueva.`)], { inOrder: true });
     expect(r.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled']);
     const t = await getLegalTexts(ctx.db);
-    expect(t.version).toBe(`${HOY}.3`);
+    expect(t.version).toBe(`${HOY}.2`);
     expect(t.fondos.map((f) => [f.documento, f.version])).toEqual([
       ['terminos', HOY],
-      ['terminos', `${HOY}.2`],
-      ['privacidad', `${HOY}.3`],
+      ['privacidad', `${HOY}.2`],
     ]);
     for (const id of alumnas) expect(await pendientesDe(id)).toEqual(['terminos', 'privacidad']);
   });
 
   it.each(['aceptar', 'fondo'] as const)('aceptar mientras se guarda un cambio de fondo (entra primero %s): nunca queda con la versión nueva sin haberla visto', async (primero) => {
     const id = await usaLaApp(`Acepta ${primero}`);
+    // Algo pendiente que aceptar: un cambio de fondo de Privacidad antes de empezar.
+    const priv = await documento('privacidad');
+    await fondo(priv, `${priv.intro} Antes.`)();
     const leida = await textosPendientes(ctx.db, id);
     expect(leida.pendientes.length).toBeGreaterThan(0);
     const t = await documento('terminos');
@@ -360,10 +384,14 @@ describe('una regla desde una fecha (tarea 2b)', () => {
       (v) => ({ ok: true as const, v }),
       (err: unknown) => ({ ok: false as const, err }),
     );
-    await lockWaiters(1); // ya leyó las reglas (6 horas) y espera el candado de la clase
-    await cambiarRegla(ctx.newDb(), gerencia, { clave: 'cancelarHoras', valor: 24, marca: vio, desde: HOY }, NOW);
-    soltar();
-    await dueno;
+    // Si algo falla antes de soltar, la clase se suelta igual: si no, cerrar las conexiones esperaría hasta el tiempo límite.
+    try {
+      await lockWaiters(1); // ya leyó las reglas (6 horas) y espera el candado de la clase
+      await cambiarRegla(ctx.newDb(), gerencia, { clave: 'cancelarHoras', valor: 24, marca: vio, desde: HOY }, NOW);
+    } finally {
+      soltar();
+      await dueno;
+    }
     expect(await cancelacion).toEqual({ ok: true, v: { kind: 'a_tiempo' } });
     expect(await estado(r.bookingId)).toBe('cancelada');
     // Otra igual, después del cambio: ya es tarde y, con «a tiempo» en pantalla, avisa sin cancelar.
@@ -403,7 +431,8 @@ describe('avisar un cambio de regla mientras se guarda otro (tarea 2b, R-1)', ()
 
   it('un cambio que empezó antes y tomó la fila después del aviso: la hoja sí ofrece avisar lo nuevo, y avisarlo llega', async () => {
     const { n, marca } = await conUnCambio();
-    // La transacción del cambio empieza (su `now()` queda antes que la del aviso) y se detiene antes de tocar la fila.
+    // La transacción del cambio empieza y se detiene antes de tocar la fila. Ya empezó: su `now()`, que sería la hora de
+    // `politica.cambiar` sin `horaReal`, queda fijo desde el `BEGIN` y antes que la del aviso.
     let seguir!: () => void;
     const puerta = new Promise<void>((ok) => (seguir = ok));
     let empezo!: () => void;
@@ -412,20 +441,27 @@ describe('avisar un cambio de regla mientras se guarda otro (tarea 2b, R-1)', ()
     const temprano = new Proxy(real, {
       get(t, p, rcv) {
         if (p !== 'transaction') return Reflect.get(t, p, rcv);
-        return (fn: (tx: Tx) => Promise<unknown>, cfg?: unknown) =>
+        const transaction: Db['transaction'] = (fn, cfg) =>
           t.transaction(async (tx) => {
-            await tx.execute(sql`select now()`);
             empezo();
             await puerta;
             return fn(tx);
-          }, cfg as never);
+          }, cfg);
+        return transaction;
       },
-    }) as Db;
+    });
     const nuevo = cambiarRegla(temprano, gerencia, { clave: 'cancelarHoras', valor: 30, marca, desde: DIA }, NOW);
-    await empezando;
-    // El aviso del cambio anterior toma la fila primero y escribe `politica.avisar`.
-    expect(await avisarCambioRegla(ctx.newDb(), gerencia, { clave: 'cancelarHoras', marca }, NOW)).toEqual({ avisadas: n });
-    seguir();
+    // Si algo falla antes de abrir la puerta, se abre igual: la transacción del cambio no se queda colgada.
+    try {
+      await Promise.race([
+        empezando,
+        new Promise((_, no) => setTimeout(() => no(new Error('cambiarRegla ya no abre su transacción con db.transaction')), 10_000)),
+      ]);
+      // El aviso del cambio anterior toma la fila primero y escribe `politica.avisar`.
+      expect(await avisarCambioRegla(ctx.newDb(), gerencia, { clave: 'cancelarHoras', marca }, NOW)).toEqual({ avisadas: n });
+    } finally {
+      seguir();
+    }
     const g = await nuevo;
     expect(g.cambio).toBe(true);
     // Sin `horaReal`, el `politica.cambiar` quedaría con la hora en que empezó (antes del aviso) y esto sería null.
