@@ -1,6 +1,6 @@
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core';
-import type { DbOrTx } from '@/db';
+import type { DbOrTx, Tx } from '@/db';
 import { packageType, student, studentPackage } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 
@@ -15,6 +15,20 @@ import { UserFacingError } from '@/lib/errors';
 
 /** Los dígitos de un celular, en SQL (como `buscarAlumnas`): «+52 998 214 5530» y «529982145530» dan lo mismo. */
 const digitos = (c: AnyPgColumn) => sql`regexp_replace(coalesce(${c}, ''), '[^0-9]', '', 'g')`;
+
+/**
+ * El candado del celular de la alumna (`pg_advisory_xact_lock` por sus dígitos), para dar la muestra: dos cuentas con el
+ * mismo celular que la toman a la vez van una detrás de la otra, y la segunda ya ve el paquete de la primera (menor 4 de
+ * la revisión de la rama de la 2b). Sin celular no hay nada que comparar ni candado. Va después de bloquear a la alumna
+ * (`lockStudent`, que además impide que su celular cambie en medio) y es el último del orden: quien lo espera solo tiene
+ * a su alumna (y, al llegar sin reserva, su clase, bloqueada antes), que quien lo tiene no pide; así no hay interbloqueo.
+ * Su llave, `luma:muestra.celular:<dígitos>`, no choca con las de los demás candados.
+ */
+export async function candadoCelularMuestra(tx: Tx, studentId: string): Promise<void> {
+  const [r] = await tx.select({ d: digitos(student.phone) }).from(student).where(eq(student.id, studentId));
+  const d = (r?.d as string | undefined) ?? '';
+  if (d) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`luma:muestra.celular:${d}`}))`);
+}
 
 /** Para el equipo, al dar la muestra (vendida o de cortesía) a quien ya la tomó con otra cuenta. Nunca a la alumna: trae el nombre de otra. */
 export const muestraOtraCuenta = (nombre: string) => `Ya tomó la clase muestra con otra cuenta (mismo celular): ${nombre}.`;

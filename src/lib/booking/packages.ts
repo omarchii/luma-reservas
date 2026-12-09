@@ -4,7 +4,7 @@ import { packageType, studentPackage } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { addMovement, assertStudio, inBookingTx, loadPackages, lockStudent, type StudioActor } from './core';
 import { acomodarFila, ultimoDeLaFila } from './fila';
-import { MuestraOtraCuentaError, muestraConMismoCelular } from './muestra';
+import { MuestraOtraCuentaError, candadoCelularMuestra, muestraConMismoCelular } from './muestra';
 import { addDays, studioDate } from './time';
 
 /**
@@ -34,6 +34,8 @@ export async function grantPackageTx(
     if (before.length > 0) throw new UserFacingError('La clase muestra es una sola vez.');
     // Y una vez por persona: tampoco si otra cuenta con su mismo celular ya la tomó (el usuario, 2026-12-08). Su propia
     // clase, con un texto que no nombra a nadie: quien la atrapa decide qué enseñar (el equipo, el nombre de esa cuenta).
+    // Antes, el candado de su celular: si otra cuenta con el mismo la está tomando a la vez, se espera y la ve (menor 4).
+    await candadoCelularMuestra(tx, input.studentId);
     const otra = await muestraConMismoCelular(tx, input.studentId);
     if (otra) throw new MuestraOtraCuentaError(otra);
   }
