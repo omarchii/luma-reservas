@@ -1,21 +1,24 @@
 'use client';
 
-import { Clock, Eye, Undo2 } from 'lucide-react';
+import { CircleCheck, Clock, Eye, Globe } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { limitState } from '@/components/kit/limit-ring';
-import { Notice } from '@/components/kit/notice';
+import { ConLado } from '@/components/kit/con-lado';
+import { BotonGuardar, enfocarElError, PreguntaAlSalir } from '@/components/kit/guardar';
 import { PageHead } from '@/components/kit/page-head';
 import { ProposalSteps, type ProposalStage } from '@/components/kit/proposal-steps';
 import { Sheet } from '@/components/kit/sheet';
 import { dismissUndo, showUndo } from '@/components/kit/undo-toast';
 import { LimitedField } from '@/components/limited-field';
+import { LIGA, RenglonDato, TITULO_TARJETA } from '@/components/kit/renglon-dato';
 import { PhotoPicker } from '@/components/photo-picker';
-import { useSaveBar } from '@/components/shell/save-bar-context';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import type { ActionResult } from '@/lib/action-result';
 import { TEXT_LIMITS } from '@/lib/content/limits';
 import { NETWORK_ERROR } from '@/lib/messages';
+import { SITE_URL } from '@/lib/site-url';
+import { cn } from '@/lib/utils';
 import { submitProfileAction, withdrawProfileAction } from './actions';
 import { AdjustNotice } from './adjust-notice';
 import { CardPreview, sameValues as same, type Values } from './card-preview';
@@ -24,6 +27,17 @@ import type { ProfileData } from './profile-data';
 const FIELDS = ['bio', 'certification', 'photoId'] as const;
 const SEND_FAILED = 'No se pudo mandar. Lo que escribiste sigue aquí. Intenta de nuevo.';
 const UNDO_LATE = 'Ya mandaste otra propuesta; no hace falta deshacer.';
+
+/** «Ver mi página» (`.b5-vp`): la web en otra pestaña. */
+function VerMiPagina() {
+  return (
+    <a href={SITE_URL} target="_blank" rel="noopener" className={LIGA}>
+      <Globe aria-hidden className="size-[1.125rem]" />
+      Ver mi página
+      <span className="sr-only"> (se abre en otra pestaña)</span>
+    </a>
+  );
+}
 
 /** Se parte de lo que pidió (si está en revisión o le pidieron un ajuste) o, si no, de su perfil actual. */
 function startOf(p: ProfileData): Values {
@@ -51,13 +65,7 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
   };
   // El aviso de Deshacer de retirar, para quitarlo si después manda otra propuesta.
   const undoId = useRef<string | null>(null);
-  // El aviso "Descartaste tus cambios.": se quita al mandar o al escribir algo nuevo, para que su Deshacer no lo borre.
-  const discardUndo = useRef<string | null>(null);
-  function dropDiscardUndo() {
-    if (discardUndo.current) dismissUndo(discardUndo.current);
-    discardUndo.current = null;
-  }
-  // "Corregir y mandar otra vez": la barra sale aunque no cambie nada, para mandarla tal cual.
+  // "Corregir y mandar otra vez": el botón de mandar se prende aunque no cambie nada, para mandarla tal cual.
   const [resend, setResend] = useState(false);
   const [show, setShow] = useState<'hoy' | 'nueva'>('nueva');
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -82,7 +90,6 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
       : approved
         ? 'Tu cambio ya está aprobado: sale cuando gerencia publique.'
         : '';
-  const over = limitState(values.bio, TEXT_LIMITS.bio).over > 0 || limitState(values.certification, TEXT_LIMITS.certification).over > 0;
 
   // La página se volvió a cargar desde el servidor (por ejemplo, al mandar): se toma lo nuevo sin perder lo que se escribe.
   const [prevInitial, setPrevInitial] = useState(initial);
@@ -110,7 +117,6 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
   }, [focusRequest]);
 
   function update(next: Values, field: string) {
-    dropDiscardUndo();
     latest.current = next;
     setValues(next);
     setShow('nueva');
@@ -151,7 +157,6 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
           dismissUndo(undoId.current);
           undoId.current = null;
         }
-        dropDiscardUndo();
         toast.success(r.data.replaced ? 'Listo, corregiste tu propuesta. Gerencia la revisará.' : 'Propuesta mandada. Te avisamos cuando la revisen.');
         return true;
       }
@@ -169,37 +174,13 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
     }
   }
 
-  function discard() {
-    dropDiscardUndo();
-    // Lo escrito antes de descartar, para que Deshacer lo regrese tal cual.
-    const kept = { values: latest.current, resend };
-    const v = startOf(profile);
-    latest.current = v;
-    setValues(v);
-    setErrors({});
-    setFormError(null);
-    setResend(false);
-    // Deshacer devuelve lo escrito como cambio sin mandar: la barra vuelve a salir.
-    discardUndo.current = showUndo('Descartaste tus cambios.', async () => {
-      discardUndo.current = null;
-      latest.current = kept.values;
-      setValues(kept.values);
-      setResend(kept.resend);
-      setShow('nueva');
-      return { ok: true, data: undefined };
-    }, 'Listo, volvieron tus cambios.');
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    // `busyRef` y no `busy`: dos envíos seguidos (Ctrl S y clic) ven el primero aunque aún no se pinte.
+    if (!dirty || busyRef.current !== null) return;
+    // Si no se mandó, el foco va al campo con el error (o al botón): `send` ya pidió el del campo si lo dijo el servidor.
+    if (!(await send())) enfocarElError();
   }
-
-  const bar = useSaveBar({
-    dirty,
-    saving: busy === 'enviar',
-    error: formError,
-    onSave: send,
-    onDiscard: discard,
-    form: formRef,
-    savedMessage: null,
-    labels: { text: over ? 'Tu texto no cabe todavía' : 'Cambios sin mandar', save: open ? 'Mandar corrección' : 'Mandar a revisión', saving: 'Mandando…' },
-  });
 
   /**
    * Retirar es al momento, con Deshacer: vuelve a mandar la misma propuesta. La foto que propuso no se
@@ -265,65 +246,85 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
     setFocusRequest({ id: 'perfil-bio' });
   }
 
+  const estado = open ? (
+    <RenglonDato
+      icono={<Clock />}
+      titulo="Gerencia lo está revisando"
+      // Qué cambio mandó y cuándo (duda 25: se queda, con las palabras de hoy). `formatWhen`: «hoy, 10:42», «3 dic, 10:42».
+      apoyo={`Pediste cambiar ${open.changes} (${open.when}). Te avisamos en la campana.`}
+      accion={
+        <button type="button" className={LIGA} onClick={() => void withdraw()} disabled={busy !== null} aria-busy={busy === 'retirar' || undefined}>
+          {busy === 'retirar' ? 'Cancelando…' : 'Cancelarlo'}
+        </button>
+      }
+    />
+  ) : adjust ? (
+    <AdjustNotice adjust={adjust} disabled={busy !== null} onCorrect={correct} />
+  ) : approved ? (
+    <RenglonDato icono={<CircleCheck />} titulo="Gerencia aceptó tus cambios" apoyo={`Tu cambio de ${approved.changes} sale en la página cuando la publique.`} />
+  ) : null;
+
   return (
-    <div className="flex flex-col gap-6 lg:gap-8">
+    // `@container`: «Ver mi tarjeta» (en `PageHead`, fuera de `ConLado`) sigue la misma regla que la columna derecha.
+    <div className="@container flex flex-col gap-6 lg:gap-8">
       <PageHead
         id="mi-perfil-title"
         eyebrow="Mi perfil"
-        title="Así te ven en"
-        highlight="LÜMA"
-        description="Tu foto y tu texto en lumapilates.mx. Lo que cambies pasa primero por gerencia."
+        title="Así te ven en LÜMA"
+        className="rise"
         actions={
-          <Button type="button" variant="secondary" className="lg:hidden" onClick={() => setSheetOpen(true)}>
+          <Button type="button" variant="outline" className="@min-[56rem]:hidden" onClick={() => setSheetOpen(true)}>
             <Eye aria-hidden />
             Ver mi tarjeta
           </Button>
         }
       />
 
-      <section aria-label="Tu propuesta" className="flex flex-col gap-4 rounded-[var(--r-l)] bg-surface p-5 shadow-line-ring lg:p-6">
-        <ProposalSteps stage={stage} reviewers={profile.reviewers} />
-        <span role="status" className="sr-only">
-          {statusText}
-        </span>
-        <div className="empty:hidden">
-          {open && (
-            <Notice tone="ok" icon={Clock}>
-              <p>
-                <b className="font-semibold">Tu propuesta está en revisión.</b> Pediste cambiar {open.changes} ({open.when}). Te avisamos en cuanto te respondan.
-              </p>
-              <p>Mientras tanto, en la página sigue tu perfil de siempre. Si quieres, puedes corregirla abajo.</p>
-              <Button type="button" variant="outline" size="sm" className="mt-2.5" onClick={() => void withdraw()} disabled={busy !== null} aria-busy={busy === 'retirar' || undefined}>
-                <Undo2 aria-hidden />
-                {busy === 'retirar' ? 'Retirando…' : 'Retirar mi propuesta'}
-              </Button>
-            </Notice>
-          )}
-          {adjust && <AdjustNotice adjust={adjust} disabled={busy !== null} onCorrect={correct} />}
-          {approved && (
-            <Notice tone="ok">
-              <p>Aprobaron tu cambio de {approved.changes} ({approved.when}).</p>
-              <p>Se verá en tu página cuando gerencia publique. No tienes que hacer nada más.</p>
-            </Notice>
-          )}
-        </div>
-      </section>
+      {/*
+        La columna derecha es `ConLado` de la 5.1 (404 con línea fina, libre-d.css:52-54). Decide por el ancho del
+        contenido (`@min-[56rem]`), no por el de la ventana: a 1024 el contenido mide unos 712 con el menú abierto y 848
+        con el menú cerrado, los dos bajo 56rem (896), así que ahí la columna no sale y la tarjeta queda a un toque en
+        «Ver mi tarjeta» y en «Ver mi página» de abajo, que siguen la misma regla.
+      */}
+      <ConLado
+        enAngosto="no"
+        ladoLabel="Tu tarjeta"
+        lado={
+          <>
+            <CardPreview profile={profile} values={values} show={show} onShow={setShow} headingId="perfil-tarjeta-title" />
+            <div className="flex justify-center">
+              <VerMiPagina />
+            </div>
+          </>
+        }
+      >
+        <section aria-label="Tu propuesta" className="rise flex flex-col gap-4" style={{ '--i': 1 } as React.CSSProperties}>
+          <ProposalSteps stage={stage} size="fila" />
+          <span role="status" className="sr-only">
+            {statusText}
+          </span>
+          {/* La nota de lo que va en camino, en tarjeta blanca (`d-tj b3-tj b5-av1`), sin caja de color. */}
+          {estado && <Card className="gap-0 px-5 py-2 lg:px-6 lg:py-2.5">{estado}</Card>}
+        </section>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-8">
-        <form ref={formRef} onSubmit={bar.onSubmit} noValidate className="flex min-w-0 flex-col gap-6">
-          <section aria-labelledby="perfil-foto-title" className="rounded-[var(--r-l)] bg-surface p-5 shadow-line-ring lg:p-6">
-            <h2 id="perfil-foto-title" className="mb-3.5 text-[22px]">
-              Tu foto
-            </h2>
-            <div id="perfil-photo" className="flex flex-col gap-3">
-              <PhotoPicker purpose="equipo" aspect={3 / 4} label="Foto" currentUrl={values.photoUrl} disabled={busy !== null} onUploaded={(p) => setPhoto(p.id, p.url)} />
-              <p className="text-base text-muted-foreground">De pie o de medio cuerpo, con buena luz.</p>
+        <form ref={formRef} onSubmit={(e) => void onSubmit(e)} noValidate className="flex min-w-0 flex-col gap-4">
+          <Card className="rise gap-2 p-5 lg:p-6" style={{ '--i': 2 } as React.CSSProperties}>
+            <div id="perfil-photo">
+              <PhotoPicker
+                purpose="equipo"
+                aspect={3 / 4}
+                label="Tu foto"
+                labelHidden
+                hint="De pie o de medio cuerpo, con buena luz."
+                currentUrl={values.photoUrl}
+                disabled={busy !== null}
+                onUploaded={(p) => setPhoto(p.id, p.url)}
+              />
             </div>
             {values.photoId !== null && (
-              <Button
+              <button
                 type="button"
-                variant="ghost"
-                className="mt-2"
+                className={cn(LIGA, 'self-start')}
                 disabled={busy !== null}
                 onClick={() => {
                   setPhoto(null, member.photoUrl);
@@ -331,21 +332,25 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
                 }}
               >
                 Dejar mi foto actual
-              </Button>
+              </button>
             )}
             {errors.photoId && (
-              <p id="perfil-photoId" tabIndex={-1} aria-invalid="true" className="mt-2 text-err-ink outline-none">
+              <p id="perfil-photoId" tabIndex={-1} aria-invalid="true" className="text-err-ink outline-none">
                 {errors.photoId}
               </p>
             )}
-          </section>
+          </Card>
 
-          <section aria-labelledby="perfil-texto-title" className="flex flex-col gap-5 rounded-[var(--r-l)] bg-surface p-5 shadow-line-ring lg:p-6">
-            <h2 id="perfil-texto-title" className="text-[22px]">
+          <Card className="rise gap-3 p-5 lg:p-6" style={{ '--i': 3 } as React.CSSProperties}>
+            <h2 id="perfil-texto-title" className={cn(TITULO_TARJETA, 'pt-0')}>
               Lo que dice tu tarjeta
             </h2>
-            <p className="text-base text-muted-foreground">
-              Sales como <b className="font-medium text-ink">{member.name}</b>, {member.role}. Tu nombre y tu rol los cambia gerencia.
+            <p className="text-sm leading-[1.4] text-muted-ink">
+              Sales como{' '}
+              <b className="font-semibold text-ink">
+                {member.name}, {member.role}
+              </b>
+              . Tu nombre y lo que eres en LÜMA los cambia Gerencia.
             </p>
             <LimitedField
               id="perfil-certification"
@@ -355,7 +360,6 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
               error={errors.certification}
               busy={busy === 'enviar'}
               onChange={(v) => set('certification', v)}
-              hint="En la página se ve en mayúsculas, en una sola línea."
             />
             <LimitedField
               id="perfil-bio"
@@ -367,15 +371,31 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
               busy={busy === 'enviar'}
               onChange={(v) => set('bio', v)}
               overMessage="No cabe en la tarjeta. Quítale unas palabras para poder mandarla."
-              hint="Dos o tres frases, como si te presentaras con una alumna nueva."
             />
-          </section>
-        </form>
+          </Card>
 
-        <section aria-labelledby="perfil-tarjeta-title" className="hidden lg:sticky lg:top-10 lg:block">
-          <CardPreview profile={profile} values={values} show={show} onShow={setShow} headingId="perfil-tarjeta-title" />
-        </section>
-      </div>
+          {/* Lo que antes decía la barra cuando falla sin campo (sin internet, por ejemplo). Con error en un campo, va solo
+              ese (D-54). */}
+          {formError && Object.keys(errors).length === 0 && (
+            <p role="alert" className="text-center font-medium text-em">
+              {formError}
+            </p>
+          )}
+          {/* Al final, al centro (duda 6; `p5-linea.js:236`): apagado con «Cambia algo primero» sin cambios. */}
+          <BotonGuardar
+            cambios={dirty}
+            guardando={busy === 'enviar'}
+            apagado={busy === 'retirar'}
+            texto={open ? 'Mandar corrección' : 'Mandar a revisión'}
+            textoGuardando="Mandando…"
+          />
+        </form>
+        <PreguntaAlSalir cambios={dirty} form={formRef} />
+
+        <div className="flex justify-center @min-[56rem]:hidden">
+          <VerMiPagina />
+        </div>
+      </ConLado>
 
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen} title="Tu tarjeta">
         <CardPreview profile={profile} values={values} show={show} onShow={setShow} />

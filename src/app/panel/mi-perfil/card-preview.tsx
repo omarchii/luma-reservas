@@ -1,5 +1,6 @@
 'use client';
 
+import { Info } from 'lucide-react';
 import { Pill } from '@/components/kit/pill';
 import { Pista } from '@/components/kit/pista';
 import { WebTeamCard } from '@/components/web-preview/team-card';
@@ -39,34 +40,42 @@ export function CardPreview({
   const note = !today && !member.visible ? 'Hoy no sales en la página.' : !today ? `Todavía no sales en la página. ${profile.pendingTitle}:` : null;
   return (
     <div className="flex flex-col gap-3.5">
-      <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
-        {headingId ? (
-          <h2 id={headingId} className="font-sans text-sm leading-[1.2] font-medium tracking-[.16em] text-muted-foreground uppercase">
-            Tu tarjeta
-          </h2>
-        ) : (
-          <span />
-        )}
-        {compare ? (
-          <Pista
-            label="Qué versión ver"
-            value={show}
-            onChange={onShow}
-            options={[
-              { value: 'hoy', label: 'Hoy en tu página' },
-              { value: 'nueva', label: 'Como quedaría' },
-            ]}
-          />
-        ) : (
-          today && (
+      {/* El título y «En vivo» en un renglón; la pista, en el suyo (a 390 y en la columna de 404 no cabe junto al título:
+          antes bajaba sola según el ancho). */}
+      {(headingId || (!compare && today)) && (
+        <div className="flex min-h-11 items-center justify-between gap-3">
+          {headingId ? (
+            <h2 id={headingId} className="font-sans text-sm leading-[1.2] font-medium tracking-[.16em] text-muted-foreground uppercase">
+              Tu tarjeta
+            </h2>
+          ) : (
+            <span />
+          )}
+          {!compare && today && (
             <Pill tone="ok">
-              <span aria-hidden className="size-2 rounded-full bg-ok" />
+              <span aria-hidden className="size-2 rounded-full bg-current" />
               En vivo
             </Pill>
-          )
-        )}
-      </div>
-      {note && <p className="rounded-[var(--r-m)] bg-tint p-4 text-base">{note}</p>}
+          )}
+        </div>
+      )}
+      {compare && (
+        <Pista
+          label="Qué versión ver"
+          value={show}
+          onChange={onShow}
+          options={[
+            { value: 'hoy', label: 'Hoy en tu página' },
+            { value: 'nueva', label: 'Como quedaría' },
+          ]}
+        />
+      )}
+      {note && (
+        <p className="flex items-start gap-2 text-sm text-muted-ink">
+          <Info aria-hidden className="mt-0.5 size-4 flex-none" />
+          {note}
+        </p>
+      )}
       {shown && (
         <WebTeamCard
           name={shown.name}
