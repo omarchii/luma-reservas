@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { and, eq, gt, lte } from 'drizzle-orm';
-import type { Db } from '@/db';
+import type { Db, DbOrTx } from '@/db';
 import { scheduleVersion, systemState } from '@/db/schema';
 import { addDays, studioDate } from '@/lib/booking/time';
 import { readState, writeState, type StateKey } from '@/lib/system-state';
@@ -29,6 +30,18 @@ export const JUNTAR_MS = 60_000;
  * terminó y basta con preguntar una vez. Si sigue trabajando, se vuelve a preguntar en cada paso.
  */
 export const REVISAR_MS = 10 * 60_000;
+/**
+ * Si GitHub no contestó a tiempo (I-1 de la revisión del caso 7), no se sabe si la recibió: se busca su corrida por nombre
+ * a los 3 minutos. Si la recibió, la corrida sale en su lista en segundos; 3 minutos dan margen a una API lenta. Si no
+ * aparece, se vuelve a pedir, dentro del mismo tope.
+ */
+export const REVISAR_INCIERTO_MS = 3 * 60_000;
+/**
+ * Sin número de corrida, se busca por nombre entre las creadas desde 30 segundos antes del pedido (M-1 de la revisión del
+ * caso 7): la reconstrucción se llama igual que la publicación, y una corrida de un pedido anterior no debe tomarse por
+ * esta. Dos pedidos salen con al menos un minuto entre ellos (`JUNTAR_MS`) y el reloj del servidor va con NTP.
+ */
+export const MARGEN_RELOJES_MS = 30_000;
 /** Si a los 30 minutos del pedido la corrida no termina (o no se puede preguntar), cuenta como fallida, como una publicación. */
 export const REVISAR_PLAZO_MS = TOTAL_TIMEOUT_MS;
 /**
@@ -40,6 +53,8 @@ export const TOPE_REINTENTOS = 3;
 
 export type Reconstruccion =
   | { estado: 'pedida'; numero: number }
+  /** GitHub no contestó a tiempo: el reloj busca su corrida a los `REVISAR_INCIERTO_MS` y, si no está, la vuelve a pedir. */
+  | { estado: 'incierta'; numero: number }
   | { estado: 'sin_publicacion' }
   | { estado: 'pendiente' }
   | { estado: 'fallo' }
@@ -53,15 +68,23 @@ const REVISAR: StateKey = 'web.reconstruir_revisar';
 const REINTENTOS: StateKey = 'web.reconstruir_reintentos';
 const REVISADA: StateKey = 'web.reconstruccion_revisada';
 
-/** El último pedido que salió y falta revisar. `intentos`: cuántas veces se había vuelto a pedir este cambio. */
-type PorRevisar = { numero: number; pedidaEn: string; runId: string | null; intentos: number };
+/**
+ * El último pedido que salió y falta revisar. `intentos`: cuántas veces se había vuelto a pedir este cambio; `cambio`, cuál
+ * era (ver `Reintentos`). `incierto`: GitHub no contestó a tiempo, así que quizá no hay corrida.
+ */
+type PorRevisar = { numero: number; pedidaEn: string; runId: string | null; intentos: number; cambio: string | null; incierto?: true };
+/** El cambio de ahora (cada guardado o cada horario que entra a la web es uno nuevo) y cuántas veces se volvió a pedir. */
+type Reintentos = { cambio: string; intentos: number };
 /** Cómo terminó la última corrida revisada. */
 type Revisada = { ok: boolean; en: string; detalle: string };
 /** Para el aviso del panel (pantallas de Ajustes): si la última reconstrucción falló, cuándo, y si todavía se reintenta. */
 export type EstadoWeb = { estado: 'bien' } | { estado: 'fallo'; en: string; reintentando: boolean };
 
-/** Un cambio nuevo trae sus propios reintentos. */
-const cambioNuevo = (db: Db) => db.delete(systemState).where(eq(systemState.key, REINTENTOS));
+/**
+ * Un cambio nuevo trae sus propios reintentos, con su propia marca (M-2 de la revisión del caso 7): si el reloj revisa a la
+ * vez la corrida del cambio anterior, ve que la marca cambió y no le suma a este los intentos de aquel.
+ */
+const cambioNuevo = (db: Db) => writeState(db, REINTENTOS, { cambio: randomUUID(), intentos: 0 } satisfies Reintentos);
 
 const quedaPendiente = (db: Db, now: Date) => writeState(db, PENDIENTE, now.toISOString());
 // `system_state.value` no acepta null: lo que ya salió se borra.
@@ -79,8 +102,8 @@ const yaSalio = (db: Db, leido: string | null) =>
  * - Con una publicación en curso: no se pide. En GitHub, la corrida nueva reemplazaría a la que espera turno y esa
  *   publicación se quedaría sin terminar. Queda pendiente: el reloj la pide cuando termine.
  * - Si GitHub falla (o falta la configuración): se anota en el registro y queda pendiente.
- * - Si GitHub no contesta a tiempo: queda pendiente para el siguiente paso del reloj (caso 7 de Fable).
  * - Si sale: queda para que el reloj revise, a los `REVISAR_MS`, cómo terminó su corrida (`revisarReconstruccion`).
+ * - Si GitHub no contesta a tiempo: igual, pero a los `REVISAR_INCIERTO_MS` y buscándola por nombre (caso 7 de Fable).
  * `publisher` es una función para que un error al armarlo (`publisherFromEnv`) también caiga aquí.
  */
 export async function pedirReconstruccion(db: Db, now: Date, publisher: () => Publisher = getPublisher): Promise<Reconstruccion> {
@@ -98,24 +121,25 @@ export async function pedirReconstruccion(db: Db, now: Date, publisher: () => Pu
       return { estado: 'sin_publicacion' };
     }
     const leido = await readState<string>(db, PENDIENTE);
-    let runId: string | null;
+    // El cambio que lleva este pedido se lee antes de mandarlo: uno que llegue mientras va a GitHub trae su propio pedido.
+    const r = await readState<Reintentos>(db, REINTENTOS);
+    let runId: string | null = null;
+    let incierto = false;
     try {
       ({ runId } = await p.dispatch(vigente.numero));
     } catch (err) {
       if (!(err instanceof DispatchUncertainError)) throw err;
-      // GitHub no contestó a tiempo: pudo no haberla recibido (caso 7 de Fable, usuario 2026-12-08). No se da por pedida:
-      // queda pendiente con una fecha que el reloj ya cumple en su siguiente paso. Pedir dos veces es barato. Cuenta para
-      // juntar las guardadas que siguen.
-      console.error('[web] GitHub no contestó a tiempo al pedir reconstruir la página: el reloj la vuelve a pedir', err);
-      await writeState(db, PENDIENTE, new Date(now.getTime() - REINTENTO_MS).toISOString());
-      await writeState(db, RECONSTRUIDA, now.toISOString());
-      return { estado: 'pendiente' };
+      // GitHub no contestó a tiempo: pudo recibirla o no (caso 7 de Fable e I-1 de su revisión). No se vuelve a pedir a
+      // ciegas, que duplicaría corridas mientras GitHub siga lento: el reloj la busca a los `REVISAR_INCIERTO_MS` y, si no
+      // está, la vuelve a pedir dentro del tope. Cuenta para juntar las guardadas que siguen.
+      console.error('[web] GitHub no contestó a tiempo al pedir reconstruir la página: el reloj revisa si llegó', err);
+      incierto = true;
     }
     await yaSalio(db, leido);
     await writeState(db, RECONSTRUIDA, now.toISOString());
-    const intentos = (await readState<number>(db, REINTENTOS)) ?? 0;
-    await writeState(db, REVISAR, { numero: vigente.numero, pedidaEn: now.toISOString(), runId, intentos } satisfies PorRevisar);
-    return { estado: 'pedida', numero: vigente.numero };
+    const porRevisar: PorRevisar = { numero: vigente.numero, pedidaEn: now.toISOString(), runId, intentos: r?.intentos ?? 0, cambio: r?.cambio ?? null };
+    await writeState(db, REVISAR, incierto ? { ...porRevisar, incierto: true } : porRevisar);
+    return { estado: incierto ? 'incierta' : 'pedida', numero: vigente.numero };
   } catch (err) {
     console.error('[web] no se pudo pedir que se reconstruya la página', err);
     try {
@@ -178,7 +202,7 @@ export async function reconstruirWebSiToca(db: Db, now: Date, publisher: () => P
       await cambioNuevo(db);
       const r = await pedirReconstruccion(db, now, publisher);
       await writeState(db, REVISADO, hoy);
-      return r.estado === 'pedida' ? 1 : 0;
+      return salio(r);
     }
   }
   const intento = await readState<string>(db, PENDIENTE);
@@ -186,16 +210,25 @@ export async function reconstruirWebSiToca(db: Db, now: Date, publisher: () => P
   const desde = new Date(intento).getTime();
   // Una fecha ilegible no debe atorarla: se pide ya.
   if (!Number.isNaN(desde) && now.getTime() - desde < REINTENTO_MS) return 0;
-  return (await pedirReconstruccion(db, now, publisher)).estado === 'pedida' ? 1 : 0;
+  return salio(await pedirReconstruccion(db, now, publisher));
 }
 
+/** 1 si el pedido salió a GitHub (aunque no contestara a tiempo). */
+const salio = (r: Reconstruccion) => (r.estado === 'pedida' || r.estado === 'incierta' ? 1 : 0);
+
 /**
- * Paso del reloj, antes de «web» (caso 7 de Fable, usuario 2026-12-08). A los `REVISAR_MS` del último pedido que salió
- * pregunta a GitHub cómo terminó su corrida, como «Publicar» (`Publisher.check`: por su número de corrida si GitHub lo dio;
- * si no, por su nombre entre las que empezaron desde el pedido, con el margen de relojes del publicador).
+ * Paso del reloj, antes de «web» (caso 7 de Fable, usuario 2026-12-08). A los `REVISAR_MS` del último pedido que salió (a
+ * los `REVISAR_INCIERTO_MS` si GitHub no contestó) pregunta a GitHub cómo terminó su corrida, como «Publicar»
+ * (`Publisher.check`: por su número de corrida si GitHub lo dio; si no, por su nombre entre las creadas desde el pedido,
+ * `MARGEN_RELOJES_MS`).
  * - Terminó bien: nada pendiente.
+ * - Cancelada: GitHub la reemplazó por otra que llegó después (el workflow deja una sola en la fila: `concurrency` sin
+ *   `cancel-in-progress`), así que no es un fallo (M-4 de la revisión). Se vuelve a pedir, sin enseñar fallo ni gastar un
+ *   intento: pedir es barato y así la última corrida siempre lleva lo último guardado. Solo pasa si llega otra corrida.
+ * - No aparece y GitHub no había contestado: quizá nunca la recibió. Se vuelve a pedir; el panel solo lo ve al agotar el tope.
  * - Falló, no aparece, o no terminó (o no se pudo preguntar) en `REVISAR_PLAZO_MS`: queda pendiente para que el paso «web»
  *   la vuelva a pedir, hasta `TOPE_REINTENTOS` veces por cambio; después se anota en el registro y se deja.
+ * Si mientras tanto se guardó otra cosa (otro cambio), no se vuelve a pedir esta: el pedido de ese lleva todo.
  * Lo que encontró queda para el aviso del panel (`estadoWeb`). Devuelve 1 si revisó una corrida que terminó.
  */
 export async function revisarReconstruccion(db: Db, now: Date, publisher: () => Publisher = getPublisher): Promise<number> {
@@ -203,49 +236,62 @@ export async function revisarReconstruccion(db: Db, now: Date, publisher: () => 
   if (r === null) return 0;
   const pedidaEn = new Date(r.pedidaEn);
   const hace = now.getTime() - pedidaEn.getTime();
-  let detalle: string;
+  let fin: { como: 'bien' | 'cancelada' | 'no_llego' | 'fallo'; detalle: string };
   if (Number.isNaN(hace)) {
-    detalle = 'No se sabe cuándo se pidió';
+    fin = { como: 'fallo', detalle: 'No se sabe cuándo se pidió' };
   } else {
-    if (hace < REVISAR_MS) return 0;
+    if (hace < (r.incierto ? REVISAR_INCIERTO_MS : REVISAR_MS)) return 0;
     let res: RunCheck | null;
     try {
-      res = await publisher().check({ numero: r.numero, startedAt: pedidaEn, runId: r.runId }, now);
+      res = await publisher().check({ numero: r.numero, startedAt: pedidaEn, runId: r.runId, margenMs: MARGEN_RELOJES_MS }, now);
     } catch (err) {
       console.error('[web] no se pudo saber cómo terminó la reconstrucción de la página', err);
       res = null;
     }
-    if (res?.state === 'done' && res.ok) {
-      if (!(await revisado(db, r))) return 0;
-      await writeState(db, REVISADA, { ok: true, en: now.toISOString(), detalle: res.detail } satisfies Revisada);
-      await cambioNuevo(db);
-      return 1;
-    }
     if (res === null || res.state === 'running') {
       if (hace < REVISAR_PLAZO_MS) return 0;
-      detalle = res === null ? 'No se pudo saber cómo terminó en 30 minutos' : 'La corrida no terminó en 30 minutos';
+      fin = { como: 'fallo', detalle: res === null ? 'No se pudo saber cómo terminó en 30 minutos' : 'La corrida no terminó en 30 minutos' };
+    } else if (res.state === 'not_found') {
+      fin = r.incierto
+        ? { como: 'no_llego', detalle: 'GitHub no contestó y no tiene una corrida de este pedido' }
+        : { como: 'fallo', detalle: 'GitHub no tiene una corrida de este pedido' };
     } else {
-      detalle = res.state === 'done' ? res.detail : 'GitHub no tiene una corrida de este pedido';
+      fin = { como: res.ok ? 'bien' : res.conclusion === 'cancelled' ? 'cancelada' : 'fallo', detalle: res.detail };
     }
   }
-  if (!(await revisado(db, r))) return 0;
-  await writeState(db, REVISADA, { ok: false, en: now.toISOString(), detalle } satisfies Revisada);
-  if (r.intentos >= TOPE_REINTENTOS) {
-    console.error(`[web] la página no se pudo reconstruir después de ${r.intentos + 1} pedidos; se deja: ${detalle}`);
+  // Todo de una vez (M-3 de la revisión): si el proceso se cae en medio, no se pierde lo que había que volver a pedir.
+  return db.transaction(async (tx) => {
+    if (!(await revisado(tx, r))) return 0;
+    if (fin.como === 'bien') {
+      await writeState(tx, REVISADA, { ok: true, en: now.toISOString(), detalle: fin.detalle } satisfies Revisada);
+      return 1;
+    }
+    const actual = await readState<Reintentos>(tx, REINTENTOS);
+    if ((actual?.cambio ?? null) !== (r.cambio ?? null)) return 1;
+    // Con una fecha que el paso «web» ya cumple: la pide en este mismo paso del reloj.
+    const otraVez = () => writeState(tx, PENDIENTE, new Date(now.getTime() - REINTENTO_MS).toISOString());
+    if (fin.como === 'cancelada') {
+      await otraVez();
+      return 1;
+    }
+    const agotado = r.intentos >= TOPE_REINTENTOS;
+    if (fin.como === 'fallo' || agotado) await writeState(tx, REVISADA, { ok: false, en: now.toISOString(), detalle: fin.detalle } satisfies Revisada);
+    if (agotado) {
+      console.error(`[web] la página no se pudo reconstruir después de ${r.intentos + 1} pedidos; se deja: ${fin.detalle}`);
+      return 1;
+    }
+    console.error(`[web] la reconstrucción de la página no salió; se vuelve a pedir: ${fin.detalle}`);
+    await writeState(tx, REINTENTOS, { cambio: actual?.cambio ?? randomUUID(), intentos: r.intentos + 1 } satisfies Reintentos);
+    await otraVez();
     return 1;
-  }
-  console.error(`[web] la reconstrucción de la página no salió; se vuelve a pedir: ${detalle}`);
-  await writeState(db, REINTENTOS, r.intentos + 1);
-  // Con una fecha que el paso «web» ya cumple: la pide en este mismo paso del reloj.
-  await writeState(db, PENDIENTE, new Date(now.getTime() - REINTENTO_MS).toISOString());
-  return 1;
+  });
 }
 
 /**
  * Se borra lo que había que revisar solo si sigue siendo lo que se leyó: si otro pedido salió mientras se preguntaba,
  * se revisa ese (lleva todo lo guardado) y este no se vuelve a pedir.
  */
-async function revisado(db: Db, r: PorRevisar) {
+async function revisado(db: DbOrTx, r: PorRevisar) {
   const quitado = await db
     .delete(systemState)
     .where(and(eq(systemState.key, REVISAR), eq(systemState.value, r)))

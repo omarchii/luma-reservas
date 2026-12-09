@@ -16,8 +16,8 @@ export type StateKey =
   | 'web.horario_revisado' // último día (de Cancún) en que el reloj revisó si un cambio del horario entraba a los próximos 7 días (para reconstruir la web)
   | 'web.reconstruir_pendiente' // fecha ISO del último intento de reconstruir la web que no salió, o la que hace que el reloj pida al cerrar el minuto de juntar guardadas (la fila se borra cuando sale)
   | 'web.reconstruida' // fecha ISO del último pedido de reconstruir la web que salió (para juntar guardadas seguidas)
-  | 'web.reconstruir_revisar' // el último pedido de reconstruir que salió y falta revisar cómo terminó: { numero, pedidaEn, runId, intentos } (se borra al revisarlo)
-  | 'web.reconstruir_reintentos' // cuántas veces se volvió a pedir el cambio de ahora porque su corrida falló o no apareció (se borra con cada cambio nuevo)
+  | 'web.reconstruir_revisar' // el último pedido de reconstruir que salió y falta revisar cómo terminó: { numero, pedidaEn, runId, intentos, cambio, incierto? } (se borra al revisarlo)
+  | 'web.reconstruir_reintentos' // el cambio de ahora y cuántas veces se volvió a pedir porque su corrida falló o no apareció: { cambio, intentos } (cada cambio nuevo lo empieza en 0, con otra marca)
   | 'web.reconstruccion_revisada'; // cómo terminó la última corrida revisada: { ok, en, detalle } (lo lee `estadoWeb` para el aviso del panel)
 
 export async function readState<T>(db: DbOrTx, key: StateKey): Promise<T | null> {
