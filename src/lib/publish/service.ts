@@ -43,8 +43,9 @@ export async function running(db: DbOrTx): Promise<PublicationRow | undefined> {
  * (`enLaPagina`); si no, espera a «Publicar» (decidido por el usuario el 2026-12-08).
  */
 export async function estaPublicada(db: DbOrTx, teamMemberId: string): Promise<boolean> {
-  // Una tras otra, como en pendingChanges: puede venir de una transacción.
-  for (const p of [await lastDone(db), await running(db)]) {
+  // Una tras otra, como en pendingChanges: puede venir de una transacción. Primero la que corre, como pedirReconstruccion:
+  // si termina entre las dos lecturas, la segunda ya la ve como lista; al revés, no saldría en ninguna de las dos.
+  for (const p of [await running(db), await lastDone(db)]) {
     if ((p?.snapshot as SiteSnapshot | undefined)?.equipo.some((m) => m.id === teamMemberId)) return true;
   }
   return false;

@@ -53,6 +53,7 @@ beforeEach(async () => {
   state.fallaLectura = false;
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   delete (globalThis as { __lumaPublisher?: Publisher }).__lumaPublisher;
 });
 
@@ -141,13 +142,12 @@ describe('esconder, quitar y volver a enseñar a una coach', () => {
   });
 
   it('si no se puede leer lo publicado, la acción guardada no da error y pide reconstruir por si acaso (N-2 de la re-revisión)', async () => {
-    const errores = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     await entra(await makeMember(db, { role: 'duena' }));
     state.fallaLectura = true;
     expect(await setTeamVisibleAction(gaby, false)).toMatchObject({ ok: true });
     expect(state.despues).toHaveLength(1);
     expect((await db.select().from(teamMember).where(eq(teamMember.id, gaby)))[0]).toMatchObject({ visible: false });
-    errores.mockRestore();
   });
 
   it('su ficha (foto, texto) sigue esperando a «Publicar»: guardarla no pide', async () => {
