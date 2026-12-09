@@ -122,10 +122,12 @@ export async function abrirSemana(
  * ningún estado) ni se ha anotado en una lista de espera; los demás se quedan abiertos y salen del lote (otro «Deshacer»
  * ya no los toca). `cerrados` son los que las alumnas dejan de ver; `siguenAbiertos`, los que se quedan y aún no verían
  * solos. Los `cerrados` se ponen al día con el horario que vale en cada uno (`aplicarFechas`, turno por turno, con las
- * reglas de guardar el horario: lo hecho a mano no se toca y, si un día quedaría encimado, no sigue): un cambio de horario
- * guardado mientras estaban abiertos se los saltó (caso 1 de Fable de la 2b, decisión del usuario del 2026-12-08). Sin
- * cambio de por medio, sus clases quedan como estaban. `alGuardar` corre al final, en la misma transacción, con el lunes
- * de esa semana.
+ * reglas de guardar el horario: lo hecho a mano no se toca): un cambio de horario guardado mientras estaban abiertos se
+ * los saltó (caso 1 de Fable de la 2b, decisión del usuario del 2026-12-08). Sin cambio de por medio, sus clases quedan
+ * como estaban. El «Deshacer» nunca se traba (decisión del usuario del 2026-12-08): una hora nueva que se encimaría con
+ * una clase extra o movida a mano no se crea (esa clase se queda) y sale en `horasQueNoEntraron`, por fecha y hora. La
+ * pantalla puede decir «El lun 28 dic no entró la clase de las 8:30 PM del horario: se encimaba con otra. Ábrela desde
+ * Clases si hace falta.». `alGuardar` corre al final, en la misma transacción, con el lunes de esa semana.
  */
 export async function deshacerSemana(
   db: Db,
@@ -133,7 +135,7 @@ export async function deshacerSemana(
   input: { lote: string },
   now: Date,
   alGuardar?: (tx: Tx, r: { lunes: string; cerrados: string[]; siguenAbiertos: string[] }) => Promise<void>,
-): Promise<{ cerrados: string[]; siguenAbiertos: string[] }> {
+): Promise<{ cerrados: string[]; siguenAbiertos: string[]; horasQueNoEntraron: { fecha: string; hora: string }[] }> {
   assertStudio(actor, 'No encontramos esa semana.');
   if (!isUuid(input.lote)) throw new UserFacingError(YA_SE_DESHIZO);
   return inBookingTx(db, async (tx) => {
@@ -169,8 +171,10 @@ export async function deshacerSemana(
     const soloPorElLote = (f: string) => !veLaAlumna(f, today, rules, new Set());
     const r = { lunes: addDays(fechas[0], -weekdayOf(fechas[0])), cerrados: quitar.filter(soloPorElLote), siguenAbiertos: quedan.filter(soloPorElLote) };
     // Ya con los candados de esos días y sus clases tomados arriba (`aplicarFechas` los vuelve a pedir: no cambia nada).
-    for (const turno of TURNOS) await aplicarFechas(tx, actor, r.cerrados, turno, now);
+    const horasQueNoEntraron: { fecha: string; hora: string }[] = [];
+    for (const turno of TURNOS) await aplicarFechas(tx, actor, r.cerrados, turno, now, horasQueNoEntraron);
+    horasQueNoEntraron.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora));
     await alGuardar?.(tx, r);
-    return { cerrados: r.cerrados, siguenAbiertos: r.siguenAbiertos };
+    return { cerrados: r.cerrados, siguenAbiertos: r.siguenAbiertos, horasQueNoEntraron };
   });
 }

@@ -294,9 +294,10 @@ export type TurnoCerrado = { cierre: ClassRow; quedan: { classId: string; slotId
 
 /**
  * Lo que da `planDelDia` para una fecha (lo usan la vista previa y el guardado). Con el turno cerrado (`cerrado`), `cambios`
- * va vacío y `choque` en nulo: nada de lo que verían las alumnas cambia.
+ * va vacío y `choque` en nulo: nada de lo que verían las alumnas cambia. `horaQueChoca`: con `choque`, la hora nueva que
+ * se encimaría (la que el «Deshacer» de la semana deja sin crear, `aplicarFechas`).
  */
-export type PlanDelDia = { delDia: ClassRow[]; cambios: CambioDeClase[]; choque: string | null; cerrado: TurnoCerrado | null };
+export type PlanDelDia = { delDia: ClassRow[]; cambios: CambioDeClase[]; choque: string | null; horaQueChoca: string | null; cerrado: TurnoCerrado | null };
 
 /**
  * Si con el horario nuevo alguna hora de ese día sigue cerrada con «Cerrar este día» (el turno entero o una hora sola):
@@ -372,17 +373,24 @@ export async function planDelDia(db: DbOrTx, fecha: string, turno: Turno, nuevas
     porVenir,
     sinEmpezar.filter((c) => turnoDeLaClase(c) !== turno),
   );
-  if (cerrado) return { delDia, cambios: [], choque: null, cerrado };
+  if (cerrado) return { delDia, cambios: [], choque: null, horaQueChoca: null, cerrado };
   const cambios = compararTurno(existentes, porVenir);
-  return { delDia, cambios, choque: revisarEncimes(fecha, delDia, cambios, conAlumnas), cerrado: null };
+  const encime = revisarEncimes(fecha, delDia, cambios, conAlumnas);
+  return { delDia, cambios, choque: encime?.mensaje ?? null, horaQueChoca: encime?.hora ?? null, cerrado: null };
 }
 
 /**
  * Cómo quedaría el día entero (las del otro turno y las ya empezadas, como están). Si una clase movida, con otra duración o
- * nueva se encimaría con otra, da el mensaje (y si la otra tiene alumnas, la nombra: esa no la cambia el horario). Un
- * encime entre dos que no cambian no es de este cambio y no lo frena.
+ * nueva se encimaría con otra, da el mensaje (y si la otra tiene alumnas, la nombra: esa no la cambia el horario) y la hora
+ * nueva que se encima (`hora`; si las dos son nuevas, la más tarde). Un encime entre dos que no cambian no es de este
+ * cambio y no lo frena.
  */
-function revisarEncimes(fecha: string, delDia: ClassRow[], cambios: CambioDeClase[], conAlumnas: ReadonlySet<string>): string | null {
+function revisarEncimes(
+  fecha: string,
+  delDia: ClassRow[],
+  cambios: CambioDeClase[],
+  conAlumnas: ReadonlySet<string>,
+): { mensaje: string; hora: string } | null {
   const porClase = new Map<string, CambioDeClase>();
   for (const c of cambios) if (c.tipo !== 'crear') porClase.set(c.classId, c);
   type Tramo = { ini: number; fin: number; time: string; nuevo: boolean; conAlumnas: boolean };
@@ -407,12 +415,16 @@ function revisarEncimes(fecha: string, delDia: ClassRow[], cambios: CambioDeClas
     for (let j = i + 1; j < tramos.length && tramos[j].ini < tramos[i].fin; j++) {
       const [a, b] = [tramos[i], tramos[j]];
       if (!a.nuevo && !b.nuevo) continue;
+      const hora = (b.nuevo ? b : a).time;
       const fija = a.conAlumnas ? a : b.conAlumnas ? b : null;
       if (fija) {
         const otra = fija === a ? b : a;
-        return `El ${dia} la clase de ${laHora(fija.time)} ya tiene alumnas y quedaría encimada con la de ${laHora(otra.time)} del horario nuevo. Para guardar, primero hay que moverla o cancelarla desde Clases.`;
+        return {
+          mensaje: `El ${dia} la clase de ${laHora(fija.time)} ya tiene alumnas y quedaría encimada con la de ${laHora(otra.time)} del horario nuevo. Para guardar, primero hay que moverla o cancelarla desde Clases.`,
+          hora,
+        };
       }
-      return `El ${dia} quedarían encimadas la clase de ${laHora(a.time)} y la de ${laHora(b.time)}. Mueve o cancela una antes de guardar.`;
+      return { mensaje: `El ${dia} quedarían encimadas la clase de ${laHora(a.time)} y la de ${laHora(b.time)}. Mueve o cancela una antes de guardar.`, hora };
     }
   }
   return null;
@@ -463,21 +475,37 @@ export async function aplicarTurno(
  * Pone al día esas fechas (ya creadas, que las alumnas aún no ven), en ese turno, con la versión que le toca a cada una
  * (`horasPara`): lo de `aplicarTurno`, y lo que usa el «Deshacer» de la semana con los días que vuelve a cerrar (caso 1 de
  * Fable de la 2b, decisión del usuario del 2026-12-08). Mismas reglas: lo hecho a mano y lo que tiene alumnas no se toca,
- * y si un día quedaría encimado no sigue (`UserFacingError` con el `choque` de `planDelDia`). Toma los candados de
+ * y si un día quedaría encimado no sigue (`UserFacingError` con el `choque` de `planDelDia`). Con `noEntraron` (el
+ * «Deshacer», decisión del usuario del 2026-12-08: nunca se traba), en lugar de no seguir deja fuera la hora nueva que se
+ * encimaría (`horaQueChoca`; la clase con la que choca se queda), la anota ahí y vuelve a armar el día. Toma los candados de
  * `bloquearFechas` (quien llama ya tiene `candadoDeDias`; pedirlos otra vez no cambia nada). Con todo igual al horario
  * vigente no escribe nada distinto: cada clase se queda (`queda`) con su renglón.
  */
-export async function aplicarFechas(tx: Tx, actor: StudioActor, dias: string[], turno: Turno, now: Date): Promise<ResumenCambio> {
+export async function aplicarFechas(
+  tx: Tx,
+  actor: StudioActor,
+  dias: string[],
+  turno: Turno,
+  now: Date,
+  noEntraron?: { fecha: string; hora: string }[],
+): Promise<ResumenCambio> {
   let total: ResumenCambio = { mover: 0, coach: 0, cancelar: 0, crear: 0 };
   if (dias.length === 0) return total;
   const fechas = [...dias].sort();
   await bloquearFechas(tx, fechas);
   const vigentes = await horasPara(tx, fechas[0], fechas[fechas.length - 1]);
   for (const fecha of fechas) {
-    const nuevas: HoraNueva[] = (vigentes.get(fecha) ?? [])
+    let nuevas: HoraNueva[] = (vigentes.get(fecha) ?? [])
       .filter((x) => x.turno === turno)
       .map((x) => ({ slotId: x.slotId, time: x.startTime, coachId: x.coachId, durationMinutes: x.durationMinutes }));
-    const plan = await planDelDia(tx, fecha, turno, nuevas, now);
+    let plan = await planDelDia(tx, fecha, turno, nuevas, now);
+    // Termina: cada vuelta quita una hora nueva (la que choca siempre es una de ellas).
+    while (plan.choque && noEntraron && plan.horaQueChoca && nuevas.some((h) => h.time === plan.horaQueChoca)) {
+      const hora = plan.horaQueChoca;
+      noEntraron.push({ fecha, hora });
+      nuevas = nuevas.filter((h) => h.time !== hora);
+      plan = await planDelDia(tx, fecha, turno, nuevas, now);
+    }
     if (plan.choque) throw new UserFacingError(plan.choque);
     if (plan.cerrado) {
       await aplicarCerrado(tx, fecha, plan.cerrado);
