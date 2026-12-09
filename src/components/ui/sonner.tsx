@@ -58,8 +58,9 @@ const Toaster = () => {
               "cn-toast !min-h-14 !gap-2.5 !px-4 !py-2 !text-[0.9375rem] !leading-[1.35] !shadow-[0_0_0_1px_var(--line),0_14px_30px_-14px_rgba(70,48,24,.35)] [&_[data-icon]]:!text-em" +
               // Baja al llegar (b5x-baja): sonner lo trae de -100 % en 400 ms; aquí de 14 px arriba en .25 s con la curva única.
               // Sus estilos no van en capa y ganan a las utilidades: por eso el «!». Al arrastrarlo (data-swiping) sonner
-              // quita la transición: no se le pisa.
-              " data-[mounted=false]:![--y:translateY(-0.875rem)] data-[swiping=false]:![transition:transform_.25s_var(--e-ui),opacity_.25s_var(--e-ui),height_.25s_var(--e-ui),box-shadow_.2s] motion-reduce:!transition-none" +
+              // quita la transición: no se le pisa. La transición va con motion-safe: sin él, su selector pesa más que
+              // motion-reduce:!transition-none y con «Reducir movimiento» el aviso seguía bajando.
+              " data-[mounted=false]:![--y:translateY(-0.875rem)] motion-safe:data-[swiping=false]:![transition:transform_.25s_var(--e-ui),opacity_.25s_var(--e-ui),height_.25s_var(--e-ui),box-shadow_.2s] motion-reduce:!transition-none" +
               // El ícono hace un pop al llegar (d-pop, p5-v2.css:251).
               " motion-safe:[&_[data-icon]]:animate-[luma-pop_.25s_.15s_var(--e-ui)_backwards]",
             success: "!bg-surface !text-ink !border-transparent",

@@ -1,6 +1,17 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { BotonGuardar, CAMBIA_ALGO_PRIMERO, destinoAlSalir, pedirSalir, registrarSalida, textoGuardar } from '@/components/kit/guardar';
+import {
+  BotonGuardar,
+  CAMBIA_ALGO_PRIMERO,
+  GUARDAR_ATTR,
+  botonGuarda,
+  botonGuardarDe,
+  destinoAlSalir,
+  escucharSalida,
+  pedirSalir,
+  registrarSalida,
+  textoGuardar,
+} from '@/components/kit/guardar';
 
 const AQUI = 'http://localhost:3000/panel/estudio';
 const clic = (o: Partial<Parameters<typeof destinoAlSalir>[0]> = {}) => ({ button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, defaultPrevented: false, ...o });
@@ -69,5 +80,220 @@ describe('la ✕ y el gesto de regresar piden salir (la misma hoja que un enlace
     expect(pedirSalir(vi.fn())).toBe(true);
     expect(nueva).toHaveBeenCalledOnce();
     quitarNueva();
+  });
+});
+
+// Los escuchas de PreguntaAlSalir (escucharSalida), con un document y un window de mentira: el proyecto prueba en Node
+// sin DOM (las pantallas enteras van en Playwright). La hoja es `abrir`/`hojaAbierta`; «Salir sin guardar» es llamar
+// a lo que recibió `abrir`, y «Cancelar» es cerrarla sin llamarlo (así lo hace el componente).
+
+/** Un EventTarget mínimo que, como el de verdad, sigue con los demás escuchas del mismo nodo tras stopPropagation. */
+function nodo() {
+  const escuchas: { tipo: string; fn: (e: unknown) => void; captura: boolean }[] = [];
+  return {
+    escuchas,
+    addEventListener: (tipo: string, fn: unknown, captura?: unknown) => {
+      escuchas.push({ tipo, fn: fn as (e: unknown) => void, captura: !!captura });
+    },
+    removeEventListener: (tipo: string, fn: unknown, captura?: unknown) => {
+      const i = escuchas.findIndex((x) => x.tipo === tipo && x.fn === fn && x.captura === !!captura);
+      if (i >= 0) escuchas.splice(i, 1);
+    },
+    lanzar(tipo: string, e: { inmediato?: boolean; [k: string]: unknown }) {
+      for (const x of [...escuchas]) {
+        if (x.tipo !== tipo) continue;
+        x.fn(e);
+        if (e.inmediato) break;
+      }
+    },
+  };
+}
+
+function clicEnEnlace(href: string) {
+  const a = { href: new URL(href, AQUI).href, getAttribute: () => null, hasAttribute: () => false };
+  const e = {
+    target: { closest: (sel: string) => (sel === 'a[href]' ? a : null) },
+    ...clic(),
+    inmediato: false,
+    preventDefault() {
+      e.defaultPrevented = true;
+    },
+    stopPropagation: vi.fn(),
+    stopImmediatePropagation() {
+      e.inmediato = true;
+    },
+  };
+  return e;
+}
+
+const ctrlS = () => ({ key: 's', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, isComposing: false, preventDefault: vi.fn() });
+
+/** El formulario con su BotonGuardar; `requestSubmit` deja el botón guardando (aria-disabled y aria-busy), como al tocarlo. */
+function formulario(boton: Record<string, string> = {}) {
+  const attrs = new Map<string, string>([[GUARDAR_ATTR, ''], ...Object.entries(boton)]);
+  const b = { hasAttribute: (n: string) => attrs.has(n), getAttribute: (n: string) => attrs.get(n) ?? null };
+  const f = {
+    elements: [{ hasAttribute: () => false, getAttribute: () => null }, b],
+    requestSubmit: vi.fn(() => {
+      attrs.set('aria-disabled', 'true');
+      attrs.set('aria-busy', 'true');
+    }),
+  };
+  return { f, b, attrs };
+}
+
+/** Una PreguntaAlSalir con cambios: sus escuchas y su hoja. */
+function pantalla(o: { doc?: ReturnType<typeof nodo>; win?: ReturnType<typeof nodo>; form?: ReturnType<typeof formulario>['f'] } = {}) {
+  const doc = o.doc ?? nodo();
+  const win = o.win ?? nodo();
+  const ir = vi.fn();
+  let hoja: (() => void) | null = null;
+  const abrir = vi.fn((s: () => void) => {
+    hoja = s;
+  });
+  const quitar = escucharSalida({ doc, win, aqui: () => AQUI, ir, abrir, hojaAbierta: () => hoja !== null, dialogoAbierto: () => false, form: { current: o.form ?? null } });
+  return {
+    doc,
+    win,
+    ir,
+    abrir,
+    quitar,
+    abierta: () => hoja !== null,
+    salirSinGuardar: () => {
+      const s = hoja;
+      hoja = null;
+      s?.();
+    },
+    cancelar: () => {
+      hoja = null;
+    },
+  };
+}
+
+describe('PreguntaAlSalir: los escuchas de la pantalla con cambios', () => {
+  it('tocar un enlace abre UNA hoja y no navega; «Salir sin guardar» lleva al destino', () => {
+    const p = pantalla();
+    const e = clicEnEnlace('/panel/equipo');
+    p.doc.lanzar('click', e);
+    expect(e.defaultPrevented).toBe(true);
+    expect(p.abrir).toHaveBeenCalledOnce();
+    expect(p.ir).not.toHaveBeenCalled();
+    p.salirSinGuardar();
+    expect(p.ir).toHaveBeenCalledExactlyOnceWith('/panel/equipo');
+    p.quitar();
+  });
+
+  it('«Cancelar» no navega y el siguiente enlace vuelve a preguntar', () => {
+    const p = pantalla();
+    p.doc.lanzar('click', clicEnEnlace('/panel/equipo'));
+    p.cancelar();
+    expect(p.ir).not.toHaveBeenCalled();
+    p.doc.lanzar('click', clicEnEnlace('/panel/clases'));
+    expect(p.abrir).toHaveBeenCalledTimes(2);
+    p.salirSinGuardar();
+    expect(p.ir).toHaveBeenCalledExactlyOnceWith('/panel/clases');
+    p.quitar();
+  });
+
+  it('un enlace que no sale de la pantalla no pregunta', () => {
+    const p = pantalla();
+    const e = clicEnEnlace('/panel/estudio#contacto');
+    p.doc.lanzar('click', e);
+    expect(e.defaultPrevented).toBe(false);
+    expect(p.abrir).not.toHaveBeenCalled();
+    p.quitar();
+  });
+
+  it('con dos a la vez en el mismo document (Cuenta trae dos), un enlace abre una sola hoja', () => {
+    const doc = nodo();
+    const win = nodo();
+    const una = pantalla({ doc, win });
+    const otra = pantalla({ doc, win });
+    doc.lanzar('click', clicEnEnlace('/panel/equipo'));
+    expect(una.abrir.mock.calls.length + otra.abrir.mock.calls.length).toBe(1);
+    una.quitar();
+    otra.quitar();
+  });
+
+  it('con la hoja abierta, la ✕ o el gesto (pedirSalir) no la pisan: «Salir sin guardar» va a donde iba', () => {
+    const p = pantalla();
+    p.doc.lanzar('click', clicEnEnlace('/panel/equipo'));
+    const otraSalida = vi.fn();
+    expect(pedirSalir(otraSalida)).toBe(true); // hay cambios: quien llama no sale solo
+    expect(p.abrir).toHaveBeenCalledOnce();
+    p.salirSinGuardar();
+    expect(p.ir).toHaveBeenCalledExactlyOnceWith('/panel/equipo');
+    expect(otraSalida).not.toHaveBeenCalled();
+    p.quitar();
+  });
+
+  it('con la hoja abierta, otro enlace tampoco la pisa', () => {
+    const p = pantalla();
+    p.doc.lanzar('click', clicEnEnlace('/panel/equipo'));
+    p.doc.lanzar('click', clicEnEnlace('/panel/clases'));
+    expect(p.abrir).toHaveBeenCalledOnce();
+    p.salirSinGuardar();
+    expect(p.ir).toHaveBeenCalledExactlyOnceWith('/panel/equipo');
+    p.quitar();
+  });
+
+  it('al desmontar se quitan los escuchas y la pregunta', () => {
+    const p = pantalla();
+    expect(p.doc.escuchas).toHaveLength(1);
+    expect(p.win.escuchas).toHaveLength(1);
+    p.quitar();
+    expect(p.doc.escuchas).toHaveLength(0);
+    expect(p.win.escuchas).toHaveLength(0);
+    expect(pedirSalir(vi.fn())).toBe(false);
+  });
+});
+
+describe('Ctrl S sigue las reglas del botón de guardar', () => {
+  it('con el botón listo, lo toca (requestSubmit con el botón) y le quita el atajo al navegador', () => {
+    const { f, b } = formulario();
+    const p = pantalla({ form: f });
+    const e = ctrlS();
+    p.win.lanzar('keydown', e);
+    expect(e.preventDefault).toHaveBeenCalled();
+    expect(f.requestSubmit).toHaveBeenCalledExactlyOnceWith(b);
+    p.quitar();
+  });
+
+  it('dos Ctrl S seguidos guardan una vez (el segundo encuentra el botón guardando)', () => {
+    const { f } = formulario();
+    const p = pantalla({ form: f });
+    p.win.lanzar('keydown', ctrlS());
+    p.win.lanzar('keydown', ctrlS());
+    expect(f.requestSubmit).toHaveBeenCalledOnce();
+    p.quitar();
+  });
+
+  it('con el botón apagado (`apagado` o sin cambios) no guarda', () => {
+    const { f } = formulario({ disabled: '' });
+    const p = pantalla({ form: f });
+    const e = ctrlS();
+    p.win.lanzar('keydown', e);
+    expect(e.preventDefault).toHaveBeenCalled(); // tampoco descarga la página
+    expect(f.requestSubmit).not.toHaveBeenCalled();
+    p.quitar();
+  });
+
+  it('con la hoja «¿Salir sin guardar?» abierta no guarda', () => {
+    const { f } = formulario();
+    const p = pantalla({ form: f });
+    p.doc.lanzar('click', clicEnEnlace('/panel/equipo'));
+    p.win.lanzar('keydown', ctrlS());
+    expect(f.requestSubmit).not.toHaveBeenCalled();
+    p.quitar();
+  });
+
+  it('el botón de guardar: apagado o guardando no guarda', () => {
+    const b = (a: Record<string, string>) => ({ hasAttribute: (n: string) => n in a, getAttribute: (n: string) => a[n] ?? null });
+    expect(botonGuarda(b({}))).toBe(true);
+    expect(botonGuarda(b({ disabled: '' }))).toBe(false);
+    expect(botonGuarda(b({ 'aria-disabled': 'true' }))).toBe(false);
+    expect(botonGuarda(b({ 'aria-busy': 'true' }))).toBe(false);
+    expect(botonGuardarDe(formulario().f)).not.toBeNull();
+    expect(botonGuardarDe({ elements: [] })).toBeNull();
   });
 });
