@@ -9,8 +9,7 @@ import { useSignOut } from '@/lib/hooks/use-sign-out';
 import { SITE_URL } from '@/lib/site-url';
 import { cn } from '@/lib/utils';
 import { NAV_ICONS } from './nav-icons';
-import { NavBadge } from './nav-badge';
-import { badgeText, isActive, navGroups } from './nav-items';
+import { menuDe, parteDe, partesDe } from './nav-items';
 import { PersonAvatar } from './person-avatar';
 
 const MENU_ITEM =
@@ -23,9 +22,10 @@ export type SidePerson = { name: string; role: string | null; photoUrl: string |
  * Aparece desde 1024 px (lg); por debajo, el armazón del celular. Lo que la persona no puede abrir no aparece.
  * Abajo, el enlace a la página (en otra pestaña) y quién tiene la sesión: al tocarlo se elige Mi cuenta o Cerrar sesión.
  */
-export function SideNav({ permissions, badges, person }: { permissions: ReadonlySet<PermissionKey>; badges: Partial<Record<string, number>>; person: SidePerson }) {
+export function SideNav({ permissions, person }: { permissions: ReadonlySet<PermissionKey>; person: SidePerson }) {
   const pathname = usePathname();
-  const groups = navGroups(permissions);
+  const { arriba, abajo } = menuDe(partesDe(permissions));
+  const activa = parteDe(pathname);
   const { signOut, leaving } = useSignOut();
   return (
     // Un <div>: el punto de referencia para el lector de pantalla ya es el <nav> de adentro.
@@ -35,40 +35,31 @@ export function SideNav({ permissions, badges, person }: { permissions: Readonly
       </Link>
       <p className="mt-1 mb-4.5 ml-3 text-[13px] leading-[1.4] font-medium tracking-[.12em] text-muted-ink uppercase">Panel del equipo</p>
       <nav aria-label="Menú principal">
-        {groups.map((g) => (
-          <div key={g.key}>
-            {g.label && (
-              <p id={`menu-${g.key}`} className="mx-3 mt-4.5 mb-1.5 text-[13px] leading-[1.2] font-medium tracking-[.16em] text-muted-ink uppercase">
-                {g.label}
-              </p>
-            )}
-            <ul aria-labelledby={g.label ? `menu-${g.key}` : undefined} className="flex flex-col gap-1.5">
-              {g.items.map((item) => {
-                const Icon = NAV_ICONS[item.icon];
-                const active = isActive(pathname, item.href);
-                const n = badges[item.href];
+        {[arriba, abajo]
+          .filter((grupo) => grupo.length > 0)
+          .map((grupo, i) => (
+            <ul key={i} className={cn('flex flex-col gap-1.5', i > 0 && 'mt-4.5 border-t border-border pt-4.5')}>
+              {grupo.map((p) => {
+                const Icon = NAV_ICONS[p.icono];
+                const active = activa === p.parte;
                 return (
-                  <li key={item.href}>
+                  <li key={p.parte}>
                     <Link
-                      href={item.href}
+                      href={p.href}
                       aria-current={active ? 'page' : undefined}
-                      // Con número, el lector lee "Equipo, 1 por revisar": el texto completo va en el nombre.
-                      aria-label={n ? `${item.label}, ${badgeText(item, n)}` : undefined}
                       className={cn(
-                        'flex min-h-11 items-center gap-3 rounded-[var(--r-m)] px-3 font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-[background-color,transform] motion-safe:duration-[var(--t-fast)] motion-safe:active:scale-[.98]',
+                        'flex min-h-11 items-center gap-3 rounded-[var(--r-m)] px-3 font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-[background-color,scale] motion-safe:duration-[var(--t-fast)] motion-safe:active:scale-[.98]',
                         active ? 'bg-surface shadow-[0_1px_2px_rgba(0,0,0,.08)]' : 'hover:bg-ink/6',
                       )}
                     >
                       <Icon className="size-5 shrink-0" aria-hidden />
-                      <span>{item.label}</span>
-                      {n ? <NavBadge n={n} className="ml-auto" /> : null}
+                      <span>{p.etiqueta}</span>
                     </Link>
                   </li>
                 );
               })}
             </ul>
-          </div>
-        ))}
+          ))}
       </nav>
       <span className="flex-1" />
       <a

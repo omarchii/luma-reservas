@@ -8,7 +8,6 @@ import { PublishFloat, useFloatCard } from '@/components/publish/publish-float';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
 import { CrumbsProvider } from './breadcrumbs';
-import { AVISOS_HREF } from './nav-items';
 import { PhoneBottom } from './phone-bottom';
 import { SaveBarProvider, useSaveBarSlot } from './save-bar-context';
 import { SideNav, type SidePerson } from './side-nav';
@@ -25,7 +24,6 @@ export function Shell(props: React.ComponentProps<typeof ShellFrame>) {
 
 function ShellFrame({
   member,
-  badges,
   unread,
   viewAs,
   children,
@@ -33,8 +31,6 @@ function ShellFrame({
   member: { name: string; permissions: PermissionKey[] } & Omit<SidePerson, 'name'>;
   /** Avisos sin leer según el servidor y cuándo se calculó; el armazón lo mantiene al día. */
   unread: UnreadStamp;
-  /** Número junto a un destino del menú, por ejemplo solicitudes por revisar en Equipo. */
-  badges?: Partial<Record<string, number>>;
   /** "Ver como": a quién se ve, o que terminó solo (venció o ya no vale) y hay que volver a la cuenta propia. */
   viewAs: { name: string } | { ended: true } | null;
   children: React.ReactNode;
@@ -43,7 +39,6 @@ function ShellFrame({
   const permsKey = member.permissions.join();
   const perms = useMemo(() => new Set(permsKey.split(',').filter(Boolean) as PermissionKey[]), [permsKey]);
   const { count: unreadCount, message: unreadMessage } = useUnreadCount(unread);
-  const navBadges = { ...badges, [AVISOS_HREF]: unreadCount || undefined };
   const person = { name: member.name, role: member.role, photoUrl: member.photoUrl };
   // Con la tarjeta flotante del teléfono, el contenido y los avisos dejan también su espacio (--float-h).
   const floating = useFloatCard() !== null;
@@ -64,7 +59,7 @@ function ShellFrame({
         <p aria-live="polite" className="sr-only">
           {unreadMessage}
         </p>
-        <SideNav permissions={perms} badges={navBadges} person={person} />
+        <SideNav permissions={perms} person={person} />
 
         <div className="flex min-h-dvh min-w-0 flex-col lg:my-3 lg:mr-3 lg:min-h-[calc(100dvh-1.5rem)] lg:rounded-[var(--r-xl)] lg:bg-surface lg:shadow-[var(--shadow)]">
           {viewAs && (
@@ -96,7 +91,7 @@ function ShellFrame({
           <SaveBar />
           <SaveBarGuard />
 
-          <PhoneBottom permissions={perms} badges={navBadges} person={person} />
+          <PhoneBottom permissions={perms} person={person} />
         </div>
       </div>
     </CrumbsProvider>

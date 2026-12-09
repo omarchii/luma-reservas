@@ -12,7 +12,7 @@ import type { PermissionKey } from '@/lib/permissions/catalog';
 import { groupItems, matchItems, type SearchItem } from '@/lib/search';
 import { cn } from '@/lib/utils';
 import { NAV_ICONS } from './nav-icons';
-import { NAV_ITEMS, searchSections, searchesPeople } from './nav-items';
+import { iconoDeRuta, searchSections, searchesPeople } from './nav-items';
 
 // El buscador es de computadora (desde 1024 px, como el menú lateral): en el teléfono no se abre (ni con el atajo) y se cierra si la ventana se achica.
 
@@ -29,8 +29,8 @@ function useShortcutLabel() {
 function iconFor(item: SearchItem): LucideIcon {
   if (item.kind === 'persona') return UserRound;
   if (item.kind === 'cuenta') return KeyRound;
-  const nav = NAV_ITEMS.find((n) => n.href === item.href);
-  return nav ? NAV_ICONS[nav.icon] : Search;
+  const icono = iconoDeRuta(item.href);
+  return icono ? NAV_ICONS[icono] : Search;
 }
 
 /**

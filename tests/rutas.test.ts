@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { NAV_ITEMS, isActive } from '@/components/shell/nav-items';
+import { AVISOS_HREF, PARTES, isActive } from '@/components/shell/nav-items';
 import { MAIN_NAV, isCurrent } from '@/lib/alumna/menu';
+import { RENGLONES_AJUSTES } from '@/lib/panel/ajustes-registro';
 import { bajoRuta } from '@/lib/rutas';
+
+/** Todos los destinos del panel: partes, renglones de Ajustes y Avisos. */
+const PANEL = [...PARTES.map((p) => p.href), ...RENGLONES_AJUSTES.map((r) => r.href), AVISOS_HREF];
 
 describe('bajoRuta', () => {
   it('la misma ruta o una hija', () => {
@@ -31,7 +35,7 @@ function isCurrentAntes(pathname: string, item: { href: string; also?: string[] 
 }
 
 /** Rutas para probar: las de los dos menús, sus hijas, sus primas por prefijo y los casos borde. */
-const BASES = [...NAV_ITEMS.map((i) => i.href), ...MAIN_NAV.flatMap((i) => [i.href, ...(i.also ?? [])])];
+const BASES = [...PANEL, ...MAIN_NAV.flatMap((i) => [i.href, ...(i.also ?? [])])];
 const RUTAS = [
   '',
   '/',
@@ -55,7 +59,7 @@ const RUTAS = [
 
 describe('isActive (panel): lo mismo que antes', () => {
   it('para cada ruta y cada sección del menú', () => {
-    for (const href of [...new Set([...NAV_ITEMS.map((i) => i.href), '/', '/panel/'])]) {
+    for (const href of [...new Set([...PANEL, '/', '/panel/'])]) {
       for (const pathname of RUTAS) {
         expect(isActive(pathname, href), `${pathname} en ${href}`).toBe(isActiveAntes(pathname, href));
       }

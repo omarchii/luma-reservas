@@ -85,20 +85,15 @@ test.describe('dueña', () => {
     ]);
   });
 
-  test('el armazón: «Más» en el teléfono y el buscador en la computadora', async ({ page }, info) => {
-    test.skip(!anchosDe(info).length, 'Solo teléfono y computadora');
+  test('el armazón: el buscador en la computadora', async ({ page }, info) => {
+    // En el teléfono ya no hay «Más» que abrir: con Clases y Alumnas sin pantalla nadie tiene más de cuatro partes (barraDe).
+    test.skip(info.project.name !== 'computadora', 'Solo computadora');
     for (const ancho of anchosDe(info)) {
       await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
       await visit(page, '/panel');
-      if (ancho === 390) {
-        await page.getByRole('navigation', { name: 'Secciones' }).getByRole('button', { name: /^Más/ }).click();
-        await expect(page.getByRole('dialog', { name: 'Más' })).toBeVisible();
-        await foto(page, ancho, 'armazon-mas');
-      } else {
-        await page.getByRole('region', { name: 'Barra de arriba' }).getByRole('button', { name: /^Buscar/ }).click();
-        await expect(page.getByRole('dialog')).toBeVisible();
-        await foto(page, ancho, 'armazon-buscador');
-      }
+      await page.getByRole('region', { name: 'Barra de arriba' }).getByRole('button', { name: /^Buscar/ }).click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await foto(page, ancho, 'armazon-buscador');
       await page.keyboard.press('Escape');
     }
   });

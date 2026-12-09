@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createContext, use, useLayoutEffect, useState } from 'react';
-import { NAV_ITEMS } from './nav-items';
+import { RENGLONES_AJUSTES } from '@/lib/panel/ajustes-registro';
 
 /**
  * Migas de computadora: salen de la ruta (`/panel/equipo/…` → "Equipo › …").
@@ -46,12 +46,12 @@ const CHILD_LABELS: Record<string, Record<string, string>> = {
 };
 
 export function crumbsFor(pathname: string, name: string | null): { label: string; href?: string }[] {
-  const section = NAV_ITEMS.find((i) => i.href !== '/panel' && pathname.startsWith(i.href + '/'));
+  const section = RENGLONES_AJUSTES.find((r) => pathname.startsWith(r.href + '/'));
   if (!section) return [];
   const rest = pathname.slice(section.href.length + 1).split('/').filter(Boolean);
   if (rest.length === 0) return [];
   const labels = CHILD_LABELS[section.href] ?? {};
-  return [{ label: section.label, href: section.href }, { label: name ?? labels[rest[0]] ?? labels['*'] ?? section.label }];
+  return [{ label: section.etiqueta, href: section.href }, { label: name ?? labels[rest[0]] ?? labels['*'] ?? section.etiqueta }];
 }
 
 export function Breadcrumbs() {
