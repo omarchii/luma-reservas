@@ -30,9 +30,14 @@ if [ "${ESTADOS[0]}" -gt 1 ] || [ "${ESTADOS[1]}" -ne 0 ]; then
 fi
 cd /app
 
-echo "› Instalando dependencias de Linux (se guardan entre corridas)…"
-pnpm config set store-dir /pnpm-store >/dev/null
-pnpm install --frozen-lockfile --reporter=silent --config.confirmModulesPurge=false
+# Las filas de la red (pnpm red) instalan una sola vez, en un contenedor aparte (SOLO_INSTALAR=1), y luego
+# arrancan sin instalar (SIN_INSTALAR=1): comparten el volumen de node_modules y no deben instalar a la vez.
+if [ "${SIN_INSTALAR:-}" != 1 ]; then
+  echo "› Instalando dependencias de Linux (se guardan entre corridas)…"
+  pnpm config set store-dir /pnpm-store >/dev/null
+  pnpm install --frozen-lockfile --reporter=silent --config.confirmModulesPurge=false
+fi
+if [ "${SOLO_INSTALAR:-}" = 1 ]; then exit 0; fi
 
 # El desfase se calcula justo antes de arrancar, para que la corrida empiece a la hora pedida. Todos los procesos
 # (Playwright, el servidor con PGlite y Chromium) heredan el mismo: ven la misma hora y el reloj sigue corriendo.

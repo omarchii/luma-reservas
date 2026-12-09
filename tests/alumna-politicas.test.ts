@@ -63,7 +63,8 @@ describe('las palabras antes de los dos puntos (en negritas)', () => {
   });
 
   // Cinco en Términos: «Sin contratos ni renovaciones automáticas:» (Paquetes) también cumple la regla, y el dibujo (`neg()`) también la pone en negritas.
-  it('en los textos de arranque: cinco en Términos y cuatro en Privacidad', () => {
+  // Ocho en Privacidad: «Tus Derechos» lleva los nombres de los derechos ARCO con dos puntos (el usuario, 2026-12-08), para que salgan en negritas como en la web de antes.
+  it('en los textos de arranque: cinco en Términos y ocho en Privacidad', () => {
     const etiquetas = (doc: typeof DEFAULT_LEGAL_TEXTS.terminos) =>
       doc.secciones
         .flatMap((s) => s.bloques)
@@ -71,6 +72,6 @@ describe('las palabras antes de los dos puntos (en negritas)', () => {
         .map((t) => etiquetaDe(t)?.etiqueta)
         .filter(Boolean);
     expect(etiquetas(DEFAULT_LEGAL_TEXTS.terminos)).toEqual(['Cancelaciones sin cargo:', 'Cancelaciones con menos de 6 horas:', 'No presentarse (no-show):', 'Llegadas tarde de más de 10 minutos:', 'Sin contratos ni renovaciones automáticas:']);
-    expect(etiquetas(DEFAULT_LEGAL_TEXTS.privacidad)).toEqual(['Datos de contacto:', 'Información de reservas:', 'Datos de salud:', 'Datos técnicos:']);
+    expect(etiquetas(DEFAULT_LEGAL_TEXTS.privacidad)).toEqual(['Datos de contacto:', 'Información de reservas:', 'Datos de salud:', 'Datos técnicos:', 'Acceso:', 'Rectificación:', 'Cancelación:', 'Oposición:']);
   });
 });

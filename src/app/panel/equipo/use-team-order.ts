@@ -54,9 +54,11 @@ export function useTeamOrder(initial: TeamItem[]) {
   useEffect(() => {
     skippedRef.current = skipped;
   }, [skipped]);
+  // Solo cuando llega una lista nueva: al terminar de guardar, la de antes sigue aquí hasta que llega la nueva, y
+  // tomarla como la guardada hacía que Deshacer creyera que no había nada que guardar.
   useEffect(() => {
-    if (!saving) saved.current = idsOf(initial);
-  }, [initial, saving]);
+    if (jobs.current === 0) saved.current = idsOf(initial);
+  }, [initial]);
 
   function show(next: TeamItem[]) {
     latest.current = next;

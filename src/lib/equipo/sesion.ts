@@ -69,6 +69,8 @@ export const idAlumna = z.string().regex(STUDENT_ID);
  * saldría «Algo salió mal» con el texto en los parámetros de la consulta. Con él, «Revisa los datos.» sin llegar a la base.
  */
 export const texto = z.string().refine((v) => !v.includes('\u0000'));
+/** La marca de una pieza que la pantalla vio (`marcaDe`), para el choque «Alguien cambió esto mientras lo veías.». */
+export const marca = texto.min(1).max(200);
 
 /** Lo más largo del motivo al cancelar una clase o cerrar un día, como la nota de la clase (lo ve el equipo en el día). */
 export const MOTIVO_MAX = 140;

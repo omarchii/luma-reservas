@@ -17,6 +17,7 @@ import { errorSummary } from '@/lib/alumna/safe-log';
 import { safeReturn } from '@/lib/alumna/safe-return';
 import { loadSaldoCardHoy } from '@/lib/alumna/saldo-hoy';
 import { getAlumna } from '@/lib/alumna/session';
+import { TEXTOS_PATH } from '@/lib/alumna/textos-pendientes';
 import { unreadCount } from '@/lib/avisos/bandeja';
 import { pushPublicKey } from '@/lib/avisos/vapid';
 import { ofertasDeLaCarga } from './ofertas-de-la-carga';
@@ -35,6 +36,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     // Le falta un paso: a terminarlo, y de ahí de regreso a donde iba (safeReturn deja pasar solo rutas de la app).
     const volver = safeReturn((await headers()).get(ALUMNA_PATH_HEADER));
     redirect(volver === '/' ? '/entrar' : `/entrar?volver=${encodeURIComponent(volver)}`);
+  }
+  if (alumna.textosPendientes) {
+    // Cambiaron los Términos o la Privacidad: primero los acepta, y de ahí de regreso a donde iba.
+    const volver = safeReturn((await headers()).get(ALUMNA_PATH_HEADER));
+    redirect(volver === '/' ? TEXTOS_PATH : `${TEXTOS_PATH}?volver=${encodeURIComponent(volver)}`);
   }
   const now = new Date();
   const [saldo, unread, ofertas] = await Promise.all([

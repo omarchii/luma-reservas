@@ -197,7 +197,7 @@ describe('el aviso que llega (push)', () => {
     expect(sw.shown).toEqual([
       {
         title: 'Tu clase es hoy',
-        options: { body: '6:00 PM con Gaby', icon: '/reservas/icono-192.png', badge: '/reservas/aviso-badge.png', lang: 'es-MX', data: { href: '/mis-clases' }, tag: 'abc', renotify: true },
+        options: { body: '6:00 PM con Gaby', icon: '/reservas/icono-192-marfil-carbon.png', badge: '/reservas/aviso-badge.png', lang: 'es-MX', data: { href: '/mis-clases' }, tag: 'abc', renotify: true },
       },
     ]);
     expect(sw.badges).toEqual([3]);

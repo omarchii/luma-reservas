@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { DbOrTx } from '@/db';
 import { setting } from '@/db/schema';
+import { MAX_FONDOS, fondoSchema } from './fondos';
 import { LEGAL_TEXTS_START } from './seed';
 
 /*
@@ -39,6 +40,15 @@ export const legalTextsSchema = z.object({
    * texto. **Provisional: falta que lo revise un abogado** (spec, sección 11).
    */
   permisoSalud: z.object({ version: line(40), texto: line(600) }),
+  /** Los cambios de fondo de Términos y Privacidad, del más viejo al más nuevo (bloque 6). Hasta `MAX_FONDOS`. */
+  fondos: z.array(fondoSchema).max(MAX_FONDOS).default([]),
+  /**
+   * El contenido de cada documento en su último cambio de fondo (o antes de su primer guardado): contra esto se cuentan
+   * las partes que cambiaron. No sale de Ajustes ni de la web.
+   */
+  bases: z
+    .object({ terminos: legalDocumentSchema.pick({ intro: true, secciones: true }).optional(), privacidad: legalDocumentSchema.pick({ intro: true, secciones: true }).optional() })
+    .default({}),
 });
 
 export type LegalBlock = z.output<typeof legalBlockSchema>;
@@ -50,17 +60,20 @@ export const LEGAL_TEXTS_KEY = 'textosLegales';
 /** Los de arranque: los de la web y el permiso de hoy. */
 export const DEFAULT_LEGAL_TEXTS: LegalTexts = legalTextsSchema.parse(LEGAL_TEXTS_START);
 
+/** Lo guardado en `textosLegales`, ya leído. Si no pasa el esquema, valen los de arranque (una copia). */
+export function textosDe(value: unknown): LegalTexts {
+  const parsed = legalTextsSchema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  // Solo dónde falla, no el texto.
+  console.error('[textos legales] lo guardado no pasa su esquema; se usan los de arranque', parsed.error.issues.map((i) => i.path.join('.')));
+  return structuredClone(DEFAULT_LEGAL_TEXTS);
+}
+
 /** Los vigentes. Sin fila, o con una que no pasa el esquema, valen los de arranque (una copia). */
 export async function getLegalTexts(db: DbOrTx): Promise<LegalTexts> {
   const [row] = await db.select({ value: setting.value }).from(setting).where(eq(setting.key, LEGAL_TEXTS_KEY));
   if (!row) return structuredClone(DEFAULT_LEGAL_TEXTS);
-  const parsed = legalTextsSchema.safeParse(row.value);
-  if (!parsed.success) {
-    // Solo dónde falla, no el texto.
-    console.error('[textos legales] lo guardado no pasa su esquema; se usan los de arranque', parsed.error.issues.map((i) => i.path.join('.')));
-    return structuredClone(DEFAULT_LEGAL_TEXTS);
-  }
-  return parsed.data;
+  return textosDe(row.value);
 }
 
 /** Guarda los de arranque si todavía no hay. Devuelve true si los puso. */

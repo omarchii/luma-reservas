@@ -336,6 +336,31 @@ test('con el código agotado, al pedir otro el foco vuelve a las casillas', asyn
   await expect(casillas).toBeFocused();
 });
 
+// Tras un código equivocado el foco vuelve a las casillas, con los números seleccionados: al escribir, el primero los
+// reemplaza. Rompía en aparatos lentos (lo destapó la CI el 2026-12-09, foto 2f-correo-2-mal): el foco se pedía en un
+// requestAnimationFrame que a veces llegaba con las casillas aún deshabilitadas. Aquí ese frame llega siempre antes de que
+// React pinte: si alguien vuelve a pedirlo así, la prueba falla (como en Entrar, entrar.alumna.ts).
+test('cambiar el correo: tras un código equivocado el foco vuelve a las casillas, con los números seleccionados', async ({ page }) => {
+  await alumnaLista(page, 'casos-foco-mal');
+  await visit(page, '/cuenta/datos');
+  await pedirCambio(page, correoDe(page, 'casos-foco-mal-nuevo'));
+  const codigo = page.getByRole('dialog', { name: 'Escribe tu código.' });
+  await expect(codigo).toBeVisible();
+  await page.evaluate(() => {
+    const raf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (cb) => {
+      if (!String(cb).includes('codigo')) return raf(cb);
+      queueMicrotask(() => cb(performance.now()));
+      return 0;
+    };
+  });
+  const casillas = codigo.getByLabel('Tu código de 6 números');
+  await casillas.fill(String(CODIGO) === '111111' ? '222222' : '111111');
+  await expect(codigo.getByRole('alert').filter({ hasText: NO_COINCIDE })).toBeVisible();
+  await expect(casillas).toBeFocused();
+  expect(await casillas.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([0, 6]);
+});
+
 // ───────────────────────── Borrar los datos de salud ─────────────────────────
 
 // Caso 20. Lo que promete la pregunta («No se pueden recuperar»), mirado como lo vive ella: después de borrar, la
@@ -414,6 +439,27 @@ test('Tu salud: después de borrar, la lesión no regresa con «atrás», «adel
     await expect(tuSalud.getByLabel('Cuéntanos cuál')).toHaveValue('Hombro izquierdo');
     await expect(tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' })).toBeVisible();
   });
+});
+
+// En computadora, si abre Tu salud justo después de guardar, antes de que llegue lo que Mis datos vuelve a leer (en un
+// aparato lento tarda), la ventana salía con lo de antes: vacía, sin «Nos diste tu permiso» (lo destapó la CI el
+// 2026-12-09, en el caso 20 y el 21). Aquí lo leído tarda 3 s: la ventana tiene que salir con lo recién guardado.
+test('Tu salud en computadora: abierta antes de que llegue lo leído otra vez, sale con lo recién guardado', async ({ page }) => {
+  test.skip(!esComputadora(page), 'En celular Tu salud es su propia página: se lee al abrirla');
+  await alumnaLista(page, 'casos-salud-lenta');
+  const tuSalud = tuSaludDe(page);
+  await visit(page, '/cuenta/datos');
+  await abrirTuSalud(page);
+  await page.route('**/cuenta/datos*', async (route) => {
+    if (route.request().headers()['rsc']) await new Promise((ok) => setTimeout(ok, 3000));
+    await route.continue();
+  });
+  await guardarLesion(page, 'Hombro izquierdo');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await abrirTuSalud(page);
+  await expect(tuSalud.getByText(/^Nos diste tu permiso el/)).toBeVisible();
+  await expect(tuSalud.getByLabel('Cuéntanos cuál')).toHaveValue('Hombro izquierdo');
+  await expect(tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' })).toBeVisible();
 });
 
 // Caso 21. Tiene la pregunta de borrar abierta y, desde otro aparato, cierra todas sus sesiones (o la sesión venció).

@@ -7,7 +7,7 @@ import { Hora } from '@/components/alumna/hora';
 import { aTextLink } from '@/components/alumna/text-link';
 import type { CoachView } from '@/lib/alumna/horario';
 import type { MiClase } from '@/lib/alumna/mis-clases';
-import { claseDe, claseEstado, diaCorto, diaLargo } from '@/lib/alumna/mis-clases-vista';
+import { claseDe, claseEstado, diaCorto, diaLargo, tocaPara } from '@/lib/alumna/mis-clases-vista';
 import type { vacio } from '@/lib/alumna/mis-clases-vista';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
@@ -64,10 +64,10 @@ export function ProximaCelular({ c, coach, today, cancelarHoras }: Props) {
           href={abrir(c)}
           scroll={false}
           // A9 del C8: el lector dice de cuál clase; empieza con lo que se ve.
-          aria-label={`Toca para cambiarla o cancelarla: ${claseDe(c.date, today, c.time)}`}
+          aria-label={`${tocaPara(c.puede)}: ${claseDe(c.date, today, c.time)}`}
           className="flex min-h-12 items-center justify-between gap-3 border-t border-(--a-hair) pt-3 outline-none focus-visible:ring-2 focus-visible:ring-ink"
         >
-          <span className="text-sm leading-[1.45] text-(--a-txt2)">Toca para cambiarla o cancelarla</span>
+          <span className="text-sm leading-[1.45] text-(--a-txt2)">{tocaPara(c.puede)}</span>
           <Circulo />
         </Link>
       ) : null}
@@ -138,9 +138,12 @@ export function ClaseBoleto({ c, coach, today, cancelarHoras }: Props) {
             <Link href={abrir(c)} scroll={false} aria-label={`Cambiar ${cuando}`} className={cn(aButton({ variant: 'outline', size: 'sm' }), 'px-4')}>
               Cambiar
             </Link>
-            <Link href={`/mis-clases?cancelar=${c.bookingId}`} scroll={false} aria-label={`Cancelar ${cuando}`} className={aTextLink}>
-              <span>Cancelar</span>
-            </Link>
+            {/* Marcada como que llegó ya no se cancela (`puede.cancelar` null, decisión del 2026-12-08). */}
+            {c.puede.cancelar !== null ? (
+              <Link href={`/mis-clases?cancelar=${c.bookingId}`} scroll={false} aria-label={`Cancelar ${cuando}`} className={aTextLink}>
+                <span>Cancelar</span>
+              </Link>
+            ) : null}
           </>
         ) : null}
       </div>

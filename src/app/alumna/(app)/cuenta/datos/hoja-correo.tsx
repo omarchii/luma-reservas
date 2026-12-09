@@ -133,6 +133,17 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
     if (dead) document.getElementById('otro-codigo')?.focus();
   }, [dead]);
 
+  // Tras un código equivocado, el foco vuelve a las casillas con los números seleccionados: al escribir, el primero los
+  // reemplaza. Va en un efecto, que corre después del render en el que `busy` vuelve a false: antes las casillas siguen
+  // deshabilitadas y el foco no se queda (en un aparato lento pasaba; como en Entrar, `code-step.tsx`).
+  const [refocus, setRefocus] = useState(0);
+  useEffect(() => {
+    if (refocus === 0) return;
+    const el = document.getElementById('codigo') as HTMLInputElement | null;
+    el?.focus();
+    el?.select();
+  }, [refocus]);
+
   async function check(value: string) {
     setBusy(true);
     setError(null);
@@ -157,12 +168,7 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
       setDead(true);
       return;
     }
-    // Los números se quedan a la vista y seleccionados: al escribir, el primero los reemplaza.
-    requestAnimationFrame(() => {
-      const el = document.getElementById('codigo') as HTMLInputElement | null;
-      el?.focus();
-      el?.select();
-    });
+    setRefocus((n) => n + 1);
   }
 
   function type(value: string) {

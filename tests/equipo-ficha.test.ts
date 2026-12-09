@@ -2,16 +2,19 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq, inArray } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { booking, packageType, student, studentHealth } from '@/db/schema';
+import { booking, packageType, setting, student, studentHealth } from '@/db/schema';
+import { markAttendance } from '@/lib/booking/attendance';
 import { book } from '@/lib/booking/book';
+import { moveClass } from '@/lib/booking/class-move';
 import { grantPackage } from '@/lib/booking/packages';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { addDays } from '@/lib/booking/time';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
 import { listaAlumnas } from '@/lib/equipo/alumnas';
 import { PASADAS_MAX, fichaAlumna } from '@/lib/equipo/ficha';
 import { guardarNotaAlumna } from '@/lib/equipo/nota-alumna';
 import { ajustarPaquete } from '@/lib/equipo/saldo';
-import { createTestDb } from './helpers/db';
+import { createTestDb, makeMember } from './helpers/db';
 import { SISTEMA, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 
@@ -66,6 +69,21 @@ describe('la ficha', () => {
     const f = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, at('2026-11-28', '04:00')); // 4 horas antes; la regla pide 6
     expect(f.clases.proximas[0].puedeCambiar).toBe(false);
   });
+  it('marcada como que llegó, aunque todavía sea a tiempo: «Cambiarla» solo si el estudio movió esa clase (como `moveBooking`, 2026-12-08)', async () => {
+    const reglas = { ...DEFAULT_BOOKING_RULES, cancelarHoras: 0 };
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: reglas }).onConflictDoUpdate({ target: setting.key, set: { value: reglas } });
+    const [{ classId }] = await db.select({ classId: booking.classId }).from(booking).where(eq(booking.id, reservada));
+    const equipo = { kind: 'equipo', id: (await makeMember(db, { role: 'coach', permissions: [] })).id } as const;
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const cambia = async (h: string) => (await fichaAlumna(db, recepcion, ana, at('2026-11-28', h))).clases.proximas[0].puedeCambiar;
+    expect(await cambia('07:39')).toBe(true);
+    await markAttendance(db, equipo, { bookingId: reservada, mark: 'llego' }, at('2026-11-28', '07:40'));
+    expect(await cambia('07:45')).toBe(false);
+    await moveClass(db, SISTEMA, { classId, time: '09:00' }, at('2026-11-28', '07:50'));
+    await markAttendance(db, equipo, { bookingId: reservada, mark: 'llego' }, at('2026-11-28', '08:40'));
+    expect(await cambia('08:45')).toBe(true);
+  });
+
   it('C15: vencido, sin círculos «queda» y quedan 0; Ilimitado, quedan null y sin círculos', async () => {
     const v = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, at('2027-01-05', '10:00'));
     expect(v.paquete).toMatchObject({ vencido: true, quedan: 0 });

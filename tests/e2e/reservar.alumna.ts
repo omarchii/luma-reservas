@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, NUNCA, abrirUnaClase, correoDe, elegirDia, escribirCodigo, esComputadora, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, NUNCA, abrirUnaClase, claseDeSofia, correoDe, elegirDia, escribirCodigo, esComputadora, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
 
 /** Elegir lugar: la hoja en celular, la columna derecha («Tu reserva») en computadora. */
 const panel = (page: Page) => (esComputadora(page) ? page.getByRole('complementary', { name: 'Tu reserva' }) : page.getByRole('dialog'));
@@ -71,13 +71,11 @@ test.describe('Elegir lugar', () => {
   });
 
   test('si ya tiene lugar, «Ver mi reserva»', async ({ page }) => {
-    await visit(page, '/');
-    // Un día que no usan las demás pruebas de Sofía (1 y 2 reservan, 3 es «cerrar», 4 y 5 son «lugar tomado»):
-    // el 6 en celular; en computadora, el 3, que «cerrar» abre sin reservar.
-    const url = await abrirUnaClase(page, esComputadora(page) ? 3 : 6);
-    await panel(page).getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
-    await expect(page).toHaveURL(/\/hecha$/);
-    await page.goto(url);
+    // La clase que Sofía ya tiene desde la preparación (la última hasta hoy + 6). No reserva otra: los días 1 a 5 ya los
+    // usan sus demás pruebas (1 y 2 reservan, 3 es «cerrar», 4 y 5 son «lugar tomado») y de noche, pasada la última clase
+    // de hoy, la tira trae solo seis días con lugar (0 a 5): el sexto que usaba en celular solo existía de día. En el
+    // horario su clase no es liga («Tu lugar · N»): se abre por su dirección.
+    await visit(page, `/clase/${claseDeSofia()}`);
     await expect(panel(page).getByText('Ya tienes lugar en esta clase.')).toBeVisible();
     await expect(panel(page).getByRole('link', { name: 'Ver mi reserva' })).toHaveAttribute('href', '/mis-clases');
     await revisarAccesibilidad(page);

@@ -46,6 +46,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: 'clases.cancelar', label: 'Cancelar una clase o cerrar un día', description: 'A cada alumna se le regresa su clase y se le avisa. Una clase que no se dio, también ese mismo día.' },
       { key: 'clases.mover', label: 'Mover una clase', description: 'Cambiar su hora dentro del mismo día. Se les avisa a las alumnas.' },
       { key: 'clases.coach', label: 'Cambiar la coach de un día', description: 'Poner a otra coach en una clase, hasta que termina. Si no ha empezado, se les avisa a las alumnas.' },
+      { key: 'clases.abrir', label: 'Abrir una clase o un día antes', description: 'Fuera del horario de siempre.' },
     ],
   },
   {
@@ -61,6 +62,17 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: 'clases.devolver', label: 'Devolver una clase', description: 'La que perdió por faltar o cancelar tarde.' },
       { key: 'clases.devolver_vencido', label: 'Devolver con el paquete vencido', description: 'Y darle días para tomarla.' },
       { key: 'saldo.ajustar', label: 'Ajustar clases y vigencia', description: 'Cuántas le quedan y cuándo vence.' },
+    ],
+  },
+  {
+    id: 'ajustes',
+    title: 'Ajustes',
+    items: [
+      { key: 'ajustes.ver', label: 'Ver paquetes y políticas', description: 'Sin cambiarlos.' },
+      { key: 'horario.editar', label: 'Cambiar el horario y los reformers', description: 'El horario de siempre y los lugares.' },
+      { key: 'paquetes.editar', label: 'Cambiar los paquetes', description: 'Precios, vigencias y cuáles se venden.' },
+      { key: 'politicas.editar', label: 'Cambiar las políticas', description: 'Cancelar, lista de espera, pausas y avisos.' },
+      { key: 'textos.editar', label: 'Cambiar los textos y el ícono', description: 'Términos, privacidad y el ícono de la app.' },
     ],
   },
 ];

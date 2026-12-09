@@ -16,9 +16,11 @@ import {
   lugarFalla,
   lugarGanado,
   notaCambia,
+  notaTuClase,
   paquetesVista,
   pausaAQuitar,
   quitarPausaDe,
+  tocaPara,
   tuClaseTarde,
   vacio,
 } from '@/lib/alumna/mis-clases-vista';
@@ -74,6 +76,24 @@ describe('la pastilla de cada clase', () => {
     expect([hastaAntes(6), hastaAntes(1), hastaAntes(0)]).toEqual(['hasta 6 horas antes', 'hasta 1 hora antes', 'hasta que empiece']);
     expect(lugarGanado(5, 3)).toBe('Alguien acaba de tomar el lugar 5. Sigues en el 3; puedes elegir otro.');
     expect(lugarFalla(3)).toBe('No pudimos cambiar tu lugar. Sigues en el 3. Inténtalo de nuevo.');
+  });
+
+  it('la nota de «Tu clase»: a tiempo no lleva; tarde, las horas; marcada como que llegó, ese porqué (no las horas, 2026-12-08)', () => {
+    const p = (cambiarClase: boolean, cancelar: 'a_tiempo' | 'tarde' | null) => ({ cambiarLugar: true, cambiarClase, cancelar });
+    expect(notaTuClase({ llego: false, puede: p(true, 'a_tiempo') }, 6)).toBeNull();
+    expect(notaTuClase({ llego: false, puede: p(false, 'tarde') }, 6)).toBe(tuClaseTarde(6));
+    expect(notaTuClase({ llego: true, puede: p(false, null) }, 0)).toBe('Ya te marcaron como que llegaste: esta clase ya no se puede cancelar ni cambiar a otra, pero sí de lugar.');
+    // El estudio movió la clase: se cambia, pero no se cancela.
+    expect(notaTuClase({ llego: true, puede: p(true, null) }, 6)).toBe('Ya te marcaron como que llegaste: esta clase ya no se puede cancelar.');
+  });
+
+  it('la liga de «Tu próxima clase» en celular: marcada como que llegó, sin cancelar (re-revisión de la tarea 10)', () => {
+    const p = (cambiarClase: boolean, cancelar: 'a_tiempo' | 'tarde' | null) => ({ cambiarLugar: true, cambiarClase, cancelar });
+    expect(tocaPara(p(true, 'a_tiempo'))).toBe('Toca para cambiarla o cancelarla');
+    expect(tocaPara(p(false, 'tarde'))).toBe('Toca para cambiarla o cancelarla');
+    expect(tocaPara(p(false, null))).toBe('Toca para cambiar de lugar');
+    // El estudio movió la clase: se cambia de clase, pero no se cancela.
+    expect(tocaPara(p(true, null))).toBe('Toca para cambiarla');
   });
 });
 
@@ -256,6 +276,16 @@ describe('sin clases reservadas', () => {
     expect(reservaFuera(mis({ paquetes: [paq({ pausa: enPausa })] }), HOY)).toBe(false);
     // Sin pausa, siempre en hoy.
     expect(vacio({ ...mis({}), reglas: { abreDias: 7 } }, HOY).accion).toEqual({ label: 'Ver el horario', href: '/' });
+  });
+
+  it('en pausa, con un día abierto antes de cuando vuelve: «Ver el horario» abre en ese día (plan de la 2b, tarea 3)', () => {
+    const conAbiertos = (abiertos: string[]) => ({ ...mis({ paquetes: [paq({ pausa: enPausa })] }), reglas: { abreDias: 5 }, abiertos });
+    // Vuelve el 6 y se abre solo hasta el 5: el 8, abierto antes, ya lo ve.
+    expect(reservaFuera(conAbiertos(['2026-12-08']), HOY)).toBe(false);
+    expect(vacio(conAbiertos(['2026-12-08']), HOY).accion).toEqual({ label: 'Ver el horario', href: '/?dia=2026-12-08' });
+    // Uno abierto antes de que vuelva no le sirve: sin botón, como antes.
+    expect(reservaFuera(conAbiertos(['2026-12-04']), HOY)).toBe(true);
+    expect(vacio(conAbiertos(['2026-12-04']), HOY).accion).toBeNull();
   });
 
   it('una pausa aceptada que todavía no empieza no cuenta como «en pausa»', () => {

@@ -6,6 +6,7 @@ import { PAY_METHODS, booking, packageSale, packageSalePayment, packageType, stu
 import { formatMXN } from '@/lib/alumna/precios';
 import { logAudit } from '@/lib/audit';
 import { inBookingTx } from '@/lib/booking/core';
+import { MuestraOtraCuentaError, muestraOtraCuenta } from '@/lib/booking/muestra';
 import { grantPackageTx } from '@/lib/booking/packages';
 import { UserFacingError } from '@/lib/errors';
 import { isStudentId, isUuid } from '@/lib/validation';
@@ -38,12 +39,21 @@ export const pagoSchema = z.discriminatedUnion('cortesia', [
   z.object({ cortesia: z.literal(true) }),
 ]);
 export type Pago = z.output<typeof pagoSchema>;
-// Sin el carácter nulo, como `texto` de `sesion.ts` (no se importa de ahí: trae la sesión de Next): Postgres no lo acepta y
-// saldría «Algo salió mal» en vez de «Revisa los datos.».
-export const paqueteSchema = z.object({ ventaId: z.guid(), typeKey: z.string().min(1).max(40).refine((v) => !v.includes('\u0000')), pago: pagoSchema });
+/** Lo que la hoja enseñó del paquete (`paquetesParaVender` de la ficha ya lo trae). Opcional: la pantalla de la 1c aún no lo manda. */
+const vioSchema = z.object({ clases: z.number().int().min(1).max(200).nullable(), vigenciaDias: z.number().int().min(1).max(365) });
+export const paqueteSchema = z.object({
+  ventaId: z.guid(),
+  // Sin el carácter nulo, como `texto` de `sesion.ts` (no se importa de ahí: trae la sesión de Next): Postgres no lo
+  // acepta y saldría «Algo salió mal» en vez de «Revisa los datos.».
+  typeKey: z.string().min(1).max(40).refine((v) => !v.includes('\u0000')),
+  vio: vioSchema.optional(),
+  pago: pagoSchema,
+});
 export type PaqueteAVender = z.output<typeof paqueteSchema>;
 
 export const PRECIO_CAMBIO = 'El precio de ese paquete cambió. Revísalo antes de cobrar.';
+/** Las clases o la vigencia que enseñó la hoja ya no son las del paquete (Ajustes › Paquetes las cambió mientras se vendía). */
+export const PAQUETE_CAMBIO = 'Ese paquete cambió. Revísalo antes de seguir.';
 export const PAGOS_NO_SUMAN = 'Los pagos no suman el precio del paquete.';
 export const PAGOS_REPETIDOS = 'Cada forma de pago va una sola vez.';
 /** El mismo `ventaId` llegó con otra venta (otra alumna, otro paquete u otros pagos): no se guarda ni se enseña la que existe. */
@@ -132,6 +142,8 @@ export async function venderEnTx(tx: Tx, e: Equipo, input: { studentId: string }
   if (!isUuid(input.ventaId)) throw new UserFacingError('Revisa los datos.');
   const [type] = await tx.select().from(packageType).where(eq(packageType.key, input.typeKey));
   if (!type || !type.visible) throw new UserFacingError('Ese paquete ya no se vende.');
+  // Lo que enseñó la hoja (venta o cortesía): si sus clases o su vigencia ya no son esas, no se da otra cosa (P3-I1).
+  if (input.vio && (input.vio.clases !== type.classes || input.vio.vigenciaDias !== type.validityDays)) throw new UserFacingError(PAQUETE_CAMBIO);
   // En el orden de `PAY_METHODS` (el mismo de `ventaHecha`): la venta repetida se devuelve igual que la primera.
   const pagos: LineaDePago[] = pago.cortesia
     ? []
@@ -143,11 +155,16 @@ export async function venderEnTx(tx: Tx, e: Equipo, input: { studentId: string }
     if (pagos.some((p) => !Number.isInteger(p.amountCents) || p.amountCents <= 0)) throw new UserFacingError(PAGOS_NO_SUMAN);
     if (pagos.reduce((s, p) => s + p.amountCents, 0) !== type.priceCents) throw new UserFacingError(PAGOS_NO_SUMAN);
   }
-  const pkg = await grantPackageTx(tx, actor, { studentId: input.studentId, typeKey: input.typeKey }, now);
+  const pkg = await grantPackageTx(tx, actor, { studentId: input.studentId, typeKey: input.typeKey }, now).catch((err: unknown) => {
+    // Al equipo sí se le dice con qué cuenta la tomó (lo mismo que enseña la ficha); el error propio lleva el texto de la alumna.
+    throw err instanceof MuestraOtraCuentaError ? new UserFacingError(muestraOtraCuenta(err.otra.nombre)) : err;
+  });
   // `grantPackageTx` vuelve a leer el paquete ya con la alumna bloqueada: si entre las dos lecturas cambió su precio o se
   // ocultó, no se cobra distinto de lo que se revisó; la transacción entera se deshace.
   if (!pkg.visible) throw new UserFacingError('Ese paquete ya no se vende.');
   if (pkg.priceCents !== type.priceCents) throw new UserFacingError(PRECIO_CAMBIO);
+  // Lo mismo con las clases y la vigencia: si cambiaron entre las dos lecturas, se deshace todo (P3-I1).
+  if (pkg.classes !== type.classes || pkg.validityDays !== type.validityDays) throw new UserFacingError(PAQUETE_CAMBIO);
   const totalCents = pago.cortesia ? 0 : type.priceCents;
   await tx.insert(packageSale).values({
     id: input.ventaId, packageId: pkg.id, studentId: input.studentId, totalCents, listPriceCents: type.priceCents,

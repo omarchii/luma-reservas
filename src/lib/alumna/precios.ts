@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, packageType, studentPackage } from '@/db/schema';
+import { muestraConMismoCelular } from '@/lib/booking/muestra';
 
 /** Una tarjeta de precio (`tiraW` y `tarjeta` del diseño). */
 export type Plan = {
@@ -110,7 +111,10 @@ export async function trialPrice(db: DbOrTx): Promise<string | null> {
   return t ? formatMXN(t.priceCents) : null;
 }
 
-/** ¿Ya tomó clase? Si reservó alguna vez (aunque la cancelara tarde) o tuvo clase muestra (lectura 18). */
+/**
+ * ¿Ya tomó clase? Si reservó alguna vez (aunque la cancelara tarde) o tuvo clase muestra (lectura 18), ella o otra cuenta
+ * con su mismo celular (2026-12-08).
+ */
 export async function hasTakenClass(db: DbOrTx, studentId: string): Promise<boolean> {
   const [b] = await db
     .select({ id: booking.id })
@@ -124,5 +128,8 @@ export async function hasTakenClass(db: DbOrTx, studentId: string): Promise<bool
     .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
     .where(and(eq(studentPackage.studentId, studentId), eq(packageType.isTrial, true)))
     .limit(1);
-  return !!t;
+  if (t) return true;
+  // Otra cuenta con su mismo celular ya tuvo la muestra: tampoco se le ofrece «¿Primera vez?» (el servidor no se la daría).
+  // Solo el sí o el no: el nombre de esa cuenta no le llega.
+  return (await muestraConMismoCelular(db, studentId)) !== null;
 }

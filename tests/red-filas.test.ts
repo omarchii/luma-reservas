@@ -1,0 +1,160 @@
+import { spawnSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+const require = createRequire(import.meta.url);
+const { repartir, gruposDe, argumentosDeGrupo, grupoResto, matrizCI, sugerirMinutos, LADOS, DE_CAPTURAS } = require('../scripts/red-filas.cjs');
+
+const piezas = [
+  { nombre: 'a', minutos: 8 }, { nombre: 'b', minutos: 5 }, { nombre: 'c', minutos: 3 },
+  { nombre: 'd', minutos: 3 }, { nombre: 'e', minutos: 1 },
+];
+describe('repartir', () => {
+  it('la más larga al grupo más corto, siempre igual', () => {
+    expect(repartir(piezas, 3)).toEqual([['a'], ['b', 'e'], ['c', 'd']]);
+    expect(repartir(piezas, 3)).toEqual(repartir([...piezas].reverse(), 3));
+  });
+  it('con 1 grupo van todas; nunca más grupos que piezas', () => {
+    expect(repartir(piezas, 1)).toEqual([['a', 'b', 'c', 'd', 'e']]);
+    expect(repartir(piezas.slice(0, 2), 4)).toHaveLength(2);
+  });
+  it('empates por nombre', () => {
+    expect(repartir([{ nombre: 'y', minutos: 2 }, { nombre: 'x', minutos: 2 }], 2)).toEqual([['x'], ['y']]);
+  });
+});
+describe('argumentosDeGrupo', () => {
+  it('alumna: sus proyectos y un filtro exacto por archivo', () => {
+    expect(argumentosDeGrupo('alumna', ['capturas.alumna.ts', 'capturas-2c.alumna.ts'])).toEqual([
+      '--project=alumna-preparar', '--project=alumna-telefono', '--project=alumna-computadora',
+      'tests/e2e/capturas\\.alumna\\.ts$', 'tests/e2e/capturas-2c\\.alumna\\.ts$',
+    ]);
+  });
+  it('panel: sus proyectos y su archivo', () => {
+    expect(argumentosDeGrupo('panel', ['capturas-panel.spec.ts'])).toEqual([
+      '--project=preparar', '--project=computadora', '--project=telefono', 'tests/e2e/capturas-panel\\.spec\\.ts$',
+    ]);
+  });
+});
+describe('grupoResto', () => {
+  it('lo que no está en la lista', () => {
+    expect(grupoResto('alumna', ['capturas-2d.alumna.ts', 'capturas-nueva.alumna.ts', 'capturas-comun.ts'])).toEqual(['capturas-nueva.alumna.ts']);
+  });
+});
+describe('sugerirMinutos', () => {
+  it('suma por pieza y redondea a décimas', () => {
+    expect(sugerirMinutos('alumna', [
+      { archivo: 'capturas-2d.alumna.ts', proyecto: 'alumna-telefono', ms: 240000 },
+      { archivo: 'capturas-2d.alumna.ts', proyecto: 'alumna-computadora', ms: 246000 },
+      { archivo: 'alumna.setup.ts', proyecto: 'alumna-preparar', ms: 72000 },
+    ])).toEqual({ 'capturas-2d.alumna.ts': 8.1 });
+  });
+});
+it('los datos de cada lado tienen grupos válidos', () => {
+  for (const lado of Object.values(LADOS) as { grupos: number; piezas: unknown[] }[]) {
+    expect(lado.grupos).toBeGreaterThanOrEqual(1);
+    expect(lado.grupos).toBeLessThanOrEqual(lado.piezas.length);
+  }
+});
+
+// --- El reparto de la CI (.github/workflows/red.yml) y el ancho de un grupo ---
+type Trabajo = { lado: string; grupo: string; ancho: string; archivos: string[] };
+const ANCHOS_DE_LA_RED = ['telefono', 'computadora'];
+const RAIZ = fileURLToPath(new URL('..', import.meta.url));
+const archivosE2e = () => readdirSync(RAIZ + 'tests/e2e');
+const deCapturas = (lado: string) => archivosE2e().filter((a) => DE_CAPTURAS[lado].test(a));
+
+describe('el reparto local no cambia', () => {
+  it('la alumna sigue en 3 grupos, los de siempre (las bases locales dependen de esto)', () => {
+    const deSiempre = [
+      ['capturas-2d.alumna.ts'],
+      ['capturas-2c.alumna.ts', 'capturas-2e.alumna.ts', 'capturas.alumna.ts'],
+      ['capturas-2e-avisos.alumna.ts', 'capturas-2f.alumna.ts', 'capturas-paginas.alumna.ts', 'capturas-tres-puntos.alumna.ts'],
+    ];
+    expect(repartir(LADOS.alumna.piezas, LADOS.alumna.grupos)).toEqual(deSiempre);
+    expect(gruposDe('alumna').map((g: Trabajo) => g.archivos)).toEqual(deSiempre);
+    expect(gruposDe('alumna').every((g: Trabajo) => g.ancho === '')).toBe(true);
+    expect(LADOS.alumna.grupos).toBe(3);
+  });
+  it('el panel, un solo grupo', () => {
+    expect(gruposDe('panel')).toEqual([{ archivos: ['capturas-panel.spec.ts'], ancho: '' }]);
+  });
+});
+
+describe('matrizCI', () => {
+  // Cuántos trabajos sacan este archivo en este ancho: un grupo sin ancho corre los dos.
+  const cuantos = (matriz: Trabajo[], archivo: string, ancho: string) => matriz.filter((t) => t.archivos.includes(archivo) && (t.ancho === '' || t.ancho === ancho)).length;
+
+  it('cada archivo de capturas de la alumna sale exactamente una vez por ancho', () => {
+    const archivos = deCapturas('alumna');
+    expect(archivos.length).toBeGreaterThan(0);
+    const matriz: Trabajo[] = matrizCI('alumna', archivosE2e());
+    for (const archivo of archivos) for (const ancho of ANCHOS_DE_LA_RED) expect(cuantos(matriz, archivo, ancho), `${archivo} ${ancho}`).toBe(1);
+    // Y no corre nada que no exista.
+    for (const archivo of matriz.flatMap((t) => t.archivos)) expect(archivos).toContain(archivo);
+    // Un archivo no puede ir dos veces en el mismo trabajo.
+    for (const t of matriz) expect(new Set(t.archivos).size).toBe(t.archivos.length);
+  });
+  it('un archivo nuevo que no está en la lista va a un grupo «resto» en los dos anchos, una sola vez', () => {
+    const archivos = [...archivosE2e(), 'capturas-nueva.alumna.ts'];
+    const matriz: Trabajo[] = matrizCI('alumna', archivos);
+    const resto = matriz[matriz.length - 1];
+    expect(resto.archivos).toEqual(['capturas-nueva.alumna.ts']);
+    expect(resto.ancho).toBe('');
+    for (const ancho of ANCHOS_DE_LA_RED) expect(cuantos(matriz, 'capturas-nueva.alumna.ts', ancho)).toBe(1);
+    for (const archivo of deCapturas('alumna')) for (const ancho of ANCHOS_DE_LA_RED) expect(cuantos(matriz, archivo, ancho)).toBe(1);
+    expect(grupoResto('alumna', archivos, true)).toEqual(['capturas-nueva.alumna.ts']);
+  });
+  it('la CI usa 8 trabajos de la alumna o menos, también con un grupo «resto»', () => {
+    expect(matrizCI('alumna', archivosE2e()).length).toBeLessThanOrEqual(8);
+    expect(matrizCI('alumna', [...archivosE2e(), 'capturas-nueva.alumna.ts']).length).toBeLessThanOrEqual(8);
+  });
+  it('los trabajos se llaman f1, f2… sin saltos y solo parten por un ancho que existe', () => {
+    const matriz: Trabajo[] = matrizCI('alumna', archivosE2e());
+    expect(matriz.map((t) => t.grupo)).toEqual(matriz.map((_, i) => `f${i + 1}`));
+    for (const t of matriz) expect(['', ...ANCHOS_DE_LA_RED]).toContain(t.ancho);
+  });
+  it('el panel sigue en un trabajo, sin partir por ancho', () => {
+    const matriz: Trabajo[] = matrizCI('panel', archivosE2e());
+    expect(matriz).toEqual([{ lado: 'panel', grupo: 'f1', ancho: '', archivos: ['capturas-panel.spec.ts'] }]);
+  });
+  it('lo que la CI sabe de cada archivo está en la lista de piezas (los minutos de la computadora)', () => {
+    const piezas = LADOS.alumna.piezas.map((p: { nombre: string }) => p.nombre);
+    for (const g of LADOS.alumna.gruposCI) for (const a of g.archivos) expect(piezas).toContain(a);
+  });
+});
+
+describe('argumentosDeGrupo con ancho', () => {
+  it('solo la preparación y ese ancho', () => {
+    expect(argumentosDeGrupo('alumna', ['capturas-2d.alumna.ts'], 'telefono')).toEqual([
+      '--project=alumna-preparar', '--project=alumna-telefono', 'tests/e2e/capturas-2d\\.alumna\\.ts$',
+    ]);
+    expect(argumentosDeGrupo('alumna', ['capturas-2d.alumna.ts'], 'computadora')).toEqual([
+      '--project=alumna-preparar', '--project=alumna-computadora', 'tests/e2e/capturas-2d\\.alumna\\.ts$',
+    ]);
+  });
+  it('sin ancho, los tres proyectos de siempre; el panel no se parte por ancho', () => {
+    expect(argumentosDeGrupo('alumna', ['x.alumna.ts'], null)).toHaveLength(4);
+    expect(() => argumentosDeGrupo('panel', ['capturas-panel.spec.ts'], 'telefono')).toThrow();
+  });
+});
+
+describe('red.cjs rechaza --ancho donde no vale', () => {
+  // Estas salen en la lectura de los argumentos, antes de tocar Docker.
+  const correr = (...args: string[]) => spawnSync(process.execPath, ['scripts/red.cjs', ...args], { cwd: RAIZ, encoding: 'utf8' });
+  it.each([
+    ['sin --grupo', ['alumna', '--ancho', 'telefono']],
+    ['con --solo', ['alumna', '--grupo', 'f1', '--solo', 'x', '--ancho', 'telefono']],
+    ['con --base', ['alumna', '--base', '--grupo', 'f1', '--ancho', 'telefono']],
+    ['con --aceptar', ['alumna', '--aceptar', '--ancho', 'telefono']],
+    ['con --repartir', ['alumna', '--repartir', '--ancho', 'telefono']],
+    ['en el panel', ['panel', '--grupo', 'f1', '--ancho', 'telefono']],
+    ['con un ancho que no existe', ['alumna', '--grupo', 'f1', '--ancho', 'tableta']],
+    ['sin valor', ['alumna', '--grupo', 'f1', '--ancho']],
+  ])('%s', (_caso, args) => {
+    const r = correr(...args);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('Uso: pnpm red');
+  });
+});

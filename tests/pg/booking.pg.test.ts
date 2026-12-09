@@ -288,7 +288,7 @@ describe('cerrar un día, con Postgres real', () => {
       expect(await balanceOf(ctx.db, ambas.pkg)).toBe(11); // regresaron las dos; gastó la de las 8
     } else {
       // La cancelación entró primero: el cierre no hizo nada, ni en la de las 6.
-      expect((reason(r[0]) as Error).message).toBe('Alguna de esas clases ya empezó o ya no está. Vuelve a abrir el día.');
+      expect((reason(r[0]) as Error).message).toBe('Alguna de esas clases ya empezó, ya no está o no es de esa parte del día. Carga otra vez el día.');
       expect(r[1].status).toBe('fulfilled');
       expect(await estado(c1)).toBe('programada');
       expect(await balanceOf(ctx.db, ambas.pkg)).toBe(10); // regresó la de las 7; gastó la de las 8

@@ -1,7 +1,7 @@
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
 
 /** Tarjeta del mosaico de Inicio (kit .card): superficie, radio --r-l y filo de 1 px. */
-export const CARD = 'relative rounded-[var(--r-l)] bg-surface p-5 text-ink shadow-[0_0_0_1px_var(--line)] lg:p-6';
+export const CARD = 'relative rounded-[var(--r-l)] bg-surface p-5 text-ink shadow-line-ring lg:p-6';
 
 /** Tarjeta que se toca (kit a.card): sube un poco bajo el cursor y se encoge al presionar. */
 export const CARD_TAP =

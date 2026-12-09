@@ -3,7 +3,7 @@
 import { ArrowRight } from 'lucide-react';
 import { useId } from 'react';
 import { Pill } from '@/components/kit/pill';
-import { Segmented } from '@/components/kit/segmented';
+import { Pista } from '@/components/kit/pista';
 import { WebTeamCard } from '@/components/web-preview/team-card';
 import { cn } from '@/lib/utils';
 
@@ -20,7 +20,7 @@ export function CompareCards({ today, next, view, onView }: { today: Card; next:
   const id = useId();
   return (
     <section aria-label="Comparar tarjetas" className={cn(CARD, 'flex flex-col items-center gap-4')}>
-      <Segmented
+      <Pista
         className="lg:hidden"
         label="Qué versión ver"
         value={view}

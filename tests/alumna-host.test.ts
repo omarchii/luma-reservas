@@ -69,11 +69,15 @@ describe('qué se sirve por la dirección de la alumna', () => {
     ['/sw.js', '/alumna/sw.js'],
     ['/alumnas', '/alumna/alumnas'],
     ['/panelx', '/alumna/panelx'],
+    ['/apple-icon.png', '/alumna/icono-apple'],
+    // La pestaña: la de la opción elegida en Ajustes › Ícono, no la del panel.
+    ['/icon.svg', '/alumna/icono-pestana'],
+    ['/favicon.ico', '/alumna/icono-favicon'],
   ])('%s muestra %s', (path, to) => {
     expect(routeFor(true, path)).toEqual({ kind: 'rewrite', to });
   });
 
-  it.each(['/api/alumna/auth/get-session', '/api/salud', '/fotos/abc-sm.webp', '/favicon.ico', '/icon.svg', '/reservas/estudio-arcos.webp', '/entrar/logo-luma.svg', '/_next/static/chunks/a.js'])(
+  it.each(['/api/alumna/auth/get-session', '/api/salud', '/fotos/abc-sm.webp', '/reservas/pestana-ele.svg', '/reservas/estudio-arcos.webp', '/entrar/logo-luma.svg', '/_next/static/chunks/a.js'])(
     '%s pasa igual',
     (path) => {
       expect(routeFor(true, path)).toEqual({ kind: 'pass' });
@@ -91,11 +95,12 @@ describe('qué se sirve por la dirección del panel', () => {
   });
 
   // /manifest.webmanifest pasa: es el manifiesto del panel (src/app/manifest.ts).
-  it.each(['/', '/entrar', '/api/auth/get-session', '/api/salud', '/fotos/abc-sm.webp', '/favicon.ico', '/_next/static/chunks/a.js', '/mis-clases', '/manifest.webmanifest'])('%s pasa igual', (path) => {
+  // /apple-icon.png, /icon.svg y /favicon.ico pasan: son los del panel (src/app).
+  it.each(['/', '/entrar', '/api/auth/get-session', '/api/salud', '/fotos/abc-sm.webp', '/favicon.ico', '/icon.svg', '/_next/static/chunks/a.js', '/mis-clases', '/manifest.webmanifest', '/apple-icon.png'])('%s pasa igual', (path) => {
     expect(routeFor(false, path)).toEqual({ kind: 'pass' });
   });
 
-  it.each(['/alumna', '/alumna/entrar', '/alumna/manifest.webmanifest', '/api/alumna', '/api/alumna/auth/get-session', '/sw.js', '/%61lumna/entrar', '/api/%61lumna/auth/ok', '/api%2Falumna/x', '/%73w.js'])(
+  it.each(['/alumna', '/alumna/entrar', '/alumna/manifest.webmanifest', '/alumna/icono-pestana', '/api/alumna', '/api/alumna/auth/get-session', '/sw.js', '/%61lumna/entrar', '/api/%61lumna/auth/ok', '/api%2Falumna/x', '/%73w.js'])(
     '%s no existe',
     (path) => {
       expect(routeFor(false, path)).toEqual({ kind: 'not-found' });

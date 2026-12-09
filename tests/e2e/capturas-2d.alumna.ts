@@ -274,7 +274,8 @@ for (const [proyecto, ancho] of ANCHOS) {
         antes = await reservasDe(otra);
         await visit(otra, `/clase/${d.casiLlena}`);
         await (esComputadora(otra) ? otra.getByRole('complementary', { name: 'Tu reserva' }) : otra.getByRole('dialog')).getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
-        await expect(otra).toHaveURL(/\/hecha$/);
+        // La primera vez que esta máquina abre «hecha», el servidor la compila (en la CI, este ancho corre solo).
+        await expect(otra).toHaveURL(/\/hecha$/, { timeout: 45_000 });
         await boton.click();
         await expect(panel.getByRole('link', { name: 'Elegir otra clase' })).toBeVisible();
         await foto(page, 'cambiar-llena');
