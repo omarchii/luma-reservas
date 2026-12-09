@@ -92,7 +92,8 @@ export default async function InicioPage() {
 
       {nothing && <p className="text-muted-foreground">Todavía no tienes secciones. Si necesitas una, pídele acceso a gerencia.</p>}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
+      {/* `@container`: las tarjetas que no caben lado a lado se acomodan por el ancho del mosaico, no por el de la ventana. */}
+      <div className="@container grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
         {!coachOnly && (
           <>
             {canPublish && <Portada className={canReview ? 'lg:col-span-8' : 'lg:col-span-12'} />}
