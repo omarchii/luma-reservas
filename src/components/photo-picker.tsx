@@ -109,7 +109,7 @@ type Source = { file: File; url: string; recrop?: undefined } | { file?: undefin
 /**
  * Elegir foto → acomodarla en una hoja (arrastrar, barra para acercar o flechas) → "Usar así".
  * La anterior se queda si algo falla. En las fotos del equipo, la franja oscura de abajo es donde la tarjeta
- * de la web pone la bio: así se ve que la cara no quede debajo.
+ * de la web pone la presentación: así se ve que la cara no quede debajo.
  */
 export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. Entre más luz, mejor.', label, currentUrl, onUploaded, disabled, hidePreview, labelHidden, recrop, sheetEyebrow, recropLabel, recropAfter, chooseText = 'Elegir foto', changeText, enLinea, onRecortando, sinAvisoAlSubir, onError, changeVariant = 'secondary', compact }: Props) {
   const inputId = useId();
@@ -299,7 +299,7 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
       <Crop aria-hidden /> Acomodar
     </Button>
   );
-  // Con `onError` (Galería), en tierra con su ícono (decisión 13); sin él (la ficha, Mi perfil, la cuenta), como siempre.
+  // Con `onError` (Galería, la ficha, la cuenta), en tierra con su ícono (decisión 13); sin él (Mi perfil), como siempre.
   const errorText =
     error &&
     (onError ? (
@@ -389,12 +389,12 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
             cropperProps={{ role: 'group', 'aria-label': 'Recuadro de la foto: usa las flechas del teclado para moverla', 'aria-describedby': labelId }}
           />
           {team && (
-            // El degradado de abajo de la tarjeta en la web (ConoceAlEquipo.astro): ahí va la bio, encima de la foto.
+            // El degradado de abajo de la tarjeta en la web (ConoceAlEquipo.astro): ahí va la presentación, encima de la foto.
             <div
               aria-hidden
               className="pointer-events-none absolute inset-x-0 bottom-0 flex h-[34%] items-end bg-[linear-gradient(to_top,rgba(44,44,44,.9)_0%,rgba(44,44,44,.7)_50%,transparent_100%)] px-[18px] pb-4 text-white"
             >
-              <span className="border-b border-dashed border-white/70 pb-[3px] font-heading text-[17px] opacity-90">Aquí va su bio</span>
+              <span className="border-b border-dashed border-white/70 pb-[3px] font-heading text-[17px] opacity-90">Aquí va su presentación</span>
             </div>
           )}
         </div>
@@ -481,7 +481,7 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
           <div className="flex flex-wrap items-center gap-4">
             {!hidePreview &&
               (aspect === 1 ? (
-                <div className="aspect-square w-26 shrink-0 overflow-hidden rounded-[var(--r-m)] bg-tint">
+                <div className="aspect-square w-26 shrink-0 overflow-hidden rounded-[var(--r-m)] bg-arena">
                   {currentUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={currentUrl} alt="" className="size-full object-cover" />
