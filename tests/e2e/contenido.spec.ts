@@ -388,6 +388,48 @@ test.describe('Equipo: lista y orden, con la dueña', () => {
     await expect(rows(page).nth(1)).toContainText('Valeria');
   });
 
+  test('Deshacer en cuanto se guardó, con la lista nueva todavía en camino, también guarda', async ({ page }, info) => {
+    soloComputadora(info);
+    await visit(page, '/panel/equipo');
+    await expect(rows(page).first()).toContainText('Ximena');
+    // Con el servidor lento, la respuesta del guardado llega antes que la lista nueva (vienen en el mismo envío):
+    // aquí se parte justo después de la respuesta, y la lista espera hasta que se suelte.
+    await page.evaluate(() => {
+      const w = window as unknown as { soltar?: () => void };
+      const real = window.fetch;
+      window.fetch = async (...args) => {
+        const res = await real(...args);
+        if (w.soltar || args[1]?.method !== 'POST') return res;
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        const text = new TextDecoder().decode(bytes);
+        const answer = text.indexOf('\n1:{"ok":true');
+        if (answer < 0) throw new Error('La respuesta del guardado ya no viene como se esperaba: revisar esta prueba.');
+        const cut = new TextEncoder().encode(text.slice(0, text.indexOf('\n', answer + 1) + 1)).length;
+        const body = new ReadableStream<Uint8Array>({
+          start(stream) {
+            stream.enqueue(bytes.slice(0, cut));
+            w.soltar = () => {
+              stream.enqueue(bytes.slice(cut));
+              stream.close();
+            };
+          },
+        });
+        return new Response(body, { status: res.status, headers: res.headers });
+      };
+    });
+    await page.getByRole('button', { name: 'Bajar a Ximena', exact: true }).click();
+    await page.waitForFunction(() => 'soltar' in window);
+    const toast = page.locator('[data-sonner-toast]').filter({ hasText: 'Moviste a Ximena al lugar 2.' });
+    await toast.getByRole('button', { name: 'Deshacer' }).click();
+    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
+    await page.evaluate(() => (window as unknown as { soltar: () => void }).soltar());
+    await expect(rows(page).first()).toContainText('Ximena');
+
+    await reload(page);
+    await expect(rows(page).first()).toContainText('Ximena');
+    await expect(rows(page).nth(1)).toContainText('Valeria');
+  });
+
   test('Agregar al equipo se abre en una hoja y lleva a su ficha', async ({ page }, info) => {
     soloComputadora(info);
     await visit(page, '/panel/equipo');
