@@ -26,7 +26,8 @@ import { holdClass, holdStudent, overlapTools, reason } from './overlap';
 /*
  * Tarea 9 de la rama de venta con Postgres real: lo de Ajustes de venta que se encima. Cada caso dice su `hold`: otra
  * conexión toma ese candado, las operaciones se forman detrás y, con `inOrder`, pasan en el orden del arreglo. La venta
- * contra el cambio de precio va en carrera libre (no comparten candado: la venta lo descubre al volver a leer el precio).
+ * contra el cambio de precio va en carrera libre (no comparten candado: la venta lo descubre al volver a leer el precio),
+ * y un caso fuerza la ventana de las clases con `conCambioEnMedio`: cambian entre la revisión y el candado de la alumna.
  * La base es una sola para todo el archivo.
  */
 
@@ -451,15 +452,21 @@ describe('avisar un cambio de regla mientras se guarda otro (tarea 2b, R-1)', ()
       },
     });
     const nuevo = cambiarRegla(temprano, gerencia, { clave: 'cancelarHoras', valor: 30, marca, desde: DIA }, NOW);
+    // Si el caso falla antes del `await nuevo` de abajo, su rechazo no queda suelto; ese `await` sigue recibiendo el error.
+    nuevo.catch(() => undefined);
+    let limite: ReturnType<typeof setTimeout> | undefined;
     // Si algo falla antes de abrir la puerta, se abre igual: la transacción del cambio no se queda colgada.
     try {
       await Promise.race([
         empezando,
-        new Promise((_, no) => setTimeout(() => no(new Error('cambiarRegla ya no abre su transacción con db.transaction')), 10_000)),
+        new Promise((_, no) => {
+          limite = setTimeout(() => no(new Error('cambiarRegla ya no abre su transacción con db.transaction')), 10_000);
+        }),
       ]);
       // El aviso del cambio anterior toma la fila primero y escribe `politica.avisar`.
       expect(await avisarCambioRegla(ctx.newDb(), gerencia, { clave: 'cancelarHoras', marca }, NOW)).toEqual({ avisadas: n });
     } finally {
+      clearTimeout(limite);
       seguir();
     }
     const g = await nuevo;
