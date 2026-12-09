@@ -13,7 +13,18 @@ import { setMyNameAction } from './actions';
 import { guardarConTeclas } from './teclas';
 
 /** Cuenta › Tus datos › Nombre, en la hoja «Cambiar tu nombre». Cambia el nombre de la cuenta; la ficha del equipo sigue igual. */
-export function NameForm({ initial, onSaved, onCancel }: { initial: string; onSaved?: (name: string) => void; onCancel?: () => void }) {
+export function NameForm({
+  initial,
+  onSaved,
+  onCancel,
+  onPending,
+}: {
+  initial: string;
+  onSaved?: (name: string) => void;
+  onCancel?: () => void;
+  /** Avisa si está guardando: la hoja no se cierra mientras tanto (así el error, si sale, se ve). */
+  onPending?: (pending: boolean) => void;
+}) {
   const [name, setName] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const [error, setError] = useState<string | undefined>();
@@ -25,6 +36,7 @@ export function NameForm({ initial, onSaved, onCancel }: { initial: string; onSa
     e.preventDefault();
     if (pending || !changed) return;
     setPending(true);
+    onPending?.(true);
     setError(undefined);
     try {
       const r = await setMyNameAction(name);
@@ -35,11 +47,14 @@ export function NameForm({ initial, onSaved, onCancel }: { initial: string; onSa
         onSaved?.(r.data);
       } else {
         setError(r.message);
+        // La hoja vive fuera de `main` (`enfocarElError()` no la ve): el foco va directo al campo.
+        document.getElementById('c-n')?.focus();
       }
     } catch {
       toast.error(NETWORK_ERROR);
     } finally {
       setPending(false);
+      onPending?.(false);
     }
   }
 
@@ -83,6 +98,7 @@ export function NameForm({ initial, onSaved, onCancel }: { initial: string; onSa
 export function NombreRenglon({ initial, readOnly }: { initial: string; readOnly: boolean }) {
   const [nombre, setNombre] = useState(initial);
   const [abierta, setAbierta] = useState(false);
+  const [guardando, setGuardando] = useState(false);
   return (
     <>
       <RenglonDato
@@ -98,7 +114,7 @@ export function NombreRenglon({ initial, readOnly }: { initial: string; readOnly
         }
       />
       {!readOnly && (
-        <Sheet open={abierta} onOpenChange={setAbierta} title="Cambiar tu nombre">
+        <Sheet open={abierta} onOpenChange={(o) => (o || !guardando) && setAbierta(o)} title="Cambiar tu nombre">
           <NameForm
             initial={nombre}
             onSaved={(n) => {
@@ -106,6 +122,7 @@ export function NombreRenglon({ initial, readOnly }: { initial: string; readOnly
               setAbierta(false);
             }}
             onCancel={() => setAbierta(false)}
+            onPending={setGuardando}
           />
         </Sheet>
       )}
