@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { booking, creditMovement, packageAdjustment } from '@/db/schema';
 import { book } from '@/lib/booking/book';
+import { NOTA_SIN_LUGAR } from '@/lib/booking/notas';
 import { HISTORIAL_MAX, historialAlumna } from '@/lib/equipo/historial';
 import { cambiarPorAlumna, cuando, reservarPorAlumna } from '@/lib/equipo/reservas';
 import { deshacerCambio, devolverClase } from '@/lib/equipo/saldo';
@@ -72,6 +73,18 @@ describe('lo que ha pasado', () => {
     const textos = (await historialAlumna(db, recepcion, ana, NOW)).map((x) => x.texto);
     expect(textos.filter((x) => x.startsWith('Reservó'))).toHaveLength(1);
     expect(textos).toContain('Su pausa le regresó una clase');
+  });
+  it('se quedó sin lugar porque un reformer salió de uso: el estudio canceló su reserva, no ella ni la clase (I-3)', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: efectivo(210000) }, NOW);
+    const c = await makeClass(db, studio, '2026-11-25', '08:00');
+    const r = await book(db, alumna(ana), { studentId: ana, classId: c }, NOW);
+    // Lo que escribe `sacarReformerDeUso` (reformer-fuera.ts) a quien se queda sin lugar.
+    await db.update(booking).set({ status: 'cancelada', cancelledAt: NOW }).where(eq(booking.id, r.bookingId));
+    await db.insert(creditMovement).values({ packageId: r.packageId, studentId: ana, delta: 1, reason: 'clase_cancelada', bookingId: r.bookingId, note: NOTA_SIN_LUGAR, actorKind: 'equipo', actorId: recepcion.id });
+    const [h] = await historialAlumna(db, recepcion, ana, NOW);
+    const etiqueta = cuando({ localDate: '2026-11-25', startsAt: studioInstant('2026-11-25', '08:00') });
+    expect(h.texto).toBe(`El estudio canceló su reserva de la clase del ${etiqueta} · un reformer salió de uso`);
   });
   it('con más de HISTORIAL_MAX trae solo los más recientes, del más nuevo al más viejo; los empates, el que se armó después arriba; la base no lee de más', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');

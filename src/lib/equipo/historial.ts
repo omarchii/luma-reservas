@@ -3,6 +3,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { DbOrTx } from '@/db';
 import { auditLog, booking, classSession, creditMovement, packageAdjustment, packageSale, packageSalePayment, packageType, student, studentPackage, user } from '@/db/schema';
 import { shownName } from '@/lib/audit';
+import { NOTA_SIN_LUGAR } from '@/lib/booking/notas';
 import { dayMonth } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { isStudentId } from '@/lib/validation';
@@ -109,7 +110,8 @@ export async function historialAlumna(db: DbOrTx, e: Equipo, studentId: string, 
         texto = equipo ? `${quien(por)} canceló tarde${clase}` : `Canceló tarde${clase}`;
         break;
       case 'clase_cancelada':
-        texto = `El estudio canceló${clase}`;
+        // Un reformer salió de uso y se quedó sin lugar: la clase sigue, lo que se canceló fue su reserva (I-3).
+        texto = m.note === NOTA_SIN_LUGAR ? `El estudio canceló su reserva de${clase} · un reformer salió de uso` : `El estudio canceló${clase}`;
         break;
       default:
         texto = 'Su pausa le regresó una clase';

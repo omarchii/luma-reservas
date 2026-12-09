@@ -11,7 +11,9 @@ import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
 import { NOTA_SIN_LUGAR } from '@/lib/booking/reformer-fuera';
 import { joinWaitlist } from '@/lib/booking/waitlist';
+import { loadMovimientos } from '@/lib/alumna/movimientos';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
+import { historialAlumna } from '@/lib/equipo/historial';
 import * as reformers from '@/lib/equipo/reformers';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
@@ -138,15 +140,18 @@ describe('sacar un reformer de uso', () => {
     expect(await sacar(4)).toMatchObject({ movidas: 0, canceladas: 1 });
     expect(await reservaDe(s[4].bookingId)).toMatchObject({ status: 'cancelada', cancelledAt: NOW });
     expect(await balanceOf(db, s[4].pkg)).toBe(12);
-    const [mov] = await db.select().from(creditMovement).where(and(eq(creditMovement.bookingId, s[4].bookingId), eq(creditMovement.reason, 'cancelacion')));
+    const [mov] = await db.select().from(creditMovement).where(and(eq(creditMovement.bookingId, s[4].bookingId), eq(creditMovement.reason, 'clase_cancelada')));
     expect(mov).toMatchObject({ delta: 1, actorKind: 'equipo', actorId: gerencia.id, note: NOTA_SIN_LUGAR });
+    // Canceló el estudio, no ella ni la clase: así lo dicen sus movimientos y el historial del panel (I-3).
+    expect((await loadMovimientos(db, s[4].studentId, NOW)).grupos[0].filas[0].titulo).toBe('El estudio canceló tu reserva');
+    expect((await historialAlumna(db, gerencia, s[4].studentId, NOW))[0].texto).toMatch(/^El estudio canceló su reserva de la clase del .+ · un reformer salió de uso$/);
     const [aviso] = (await avisosDe(s[4].studentId)).filter((n) => n.kind === 'reserva_cancelada');
     expect(aviso).toMatchObject({ title: 'El estudio canceló tu reserva', href: '/mis-clases', dedupeKey: `reserva-cancelada:${s[4].bookingId}` });
     expect(aviso.body).toContain('ya no quedó lugar');
     expect(aviso.body).toContain('La clase regresó a tu paquete.');
     // El Ilimitado también se cancela: su movimiento queda en 0 y el aviso habla de su día.
     expect(await sacarDeUso(db, gerencia, { reformerId: tres.id, marca: tres.marca }, NOW)).toMatchObject({ movidas: 0, canceladas: 1 });
-    const [movIl] = await db.select().from(creditMovement).where(and(eq(creditMovement.bookingId, s[3].bookingId), eq(creditMovement.reason, 'cancelacion')));
+    const [movIl] = await db.select().from(creditMovement).where(and(eq(creditMovement.bookingId, s[3].bookingId), eq(creditMovement.reason, 'clase_cancelada')));
     expect(movIl.delta).toBe(0);
     const [avisoIl] = (await avisosDe(s[3].studentId)).filter((n) => n.kind === 'reserva_cancelada');
     expect(avisoIl.body).toContain('Puedes reservar otra clase ese día.');
@@ -265,7 +270,7 @@ describe('sacar un reformer de uso', () => {
     expect(await sacar(4)).toMatchObject({ movidas: 0, canceladas: 2 });
     expect(await balanceOf(db, pkg)).toBe(12);
     for (const id of suyas) expect(await reservaDe(id)).toMatchObject({ status: 'cancelada', cancelledAt: NOW });
-    const movs = await db.select().from(creditMovement).where(and(eq(creditMovement.studentId, ana), eq(creditMovement.reason, 'cancelacion')));
+    const movs = await db.select().from(creditMovement).where(and(eq(creditMovement.studentId, ana), eq(creditMovement.reason, 'clase_cancelada')));
     expect(movs.map((m) => [m.bookingId, m.delta, m.note]).sort()).toEqual(suyas.map((id) => [id, 1, NOTA_SIN_LUGAR]).sort());
     const avisos = (await avisosDe(ana)).filter((n) => n.kind === 'reserva_cancelada');
     expect(avisos.map((n) => n.dedupeKey).sort()).toEqual(suyas.map((id) => `reserva-cancelada:${id}`).sort());
@@ -318,7 +323,7 @@ describe('sacar un reformer de uso', () => {
     const err = await sacarDeUso(db, gerencia, { reformerId: cuatro.id, marca: cuatro.marca }, NOW).catch((x: unknown) => x);
     expect(err).toBeInstanceOf(CambioMientrasError);
     expect(await balanceOf(db, s[4].pkg)).toBe(12);
-    expect(await db.select().from(creditMovement).where(and(eq(creditMovement.bookingId, s[4].bookingId), eq(creditMovement.reason, 'cancelacion')))).toHaveLength(1);
+    expect(await db.select().from(creditMovement).where(and(eq(creditMovement.bookingId, s[4].bookingId), eq(creditMovement.reason, 'clase_cancelada')))).toHaveLength(1);
     expect((await avisosDe(s[4].studentId)).filter((n) => n.kind === 'reserva_cancelada')).toHaveLength(1);
     expect(await logsDe('reformer.fuera')).toHaveLength(1);
     expect(await invariantesReservas(db, s[4].studentId, NOW)).toEqual([]);

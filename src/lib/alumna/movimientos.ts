@@ -3,7 +3,7 @@ import type { DbOrTx } from '@/db';
 import { booking, classSession, creditMovement, freezeRequest, studentPackage, teamMember } from '@/db/schema';
 import { coachShortName } from '@/lib/booking/coach-name';
 import { USES_DAY, loadPackages } from '@/lib/booking/core';
-import { SIN_USAR_VENCIDO } from '@/lib/booking/notas';
+import { NOTA_SIN_LUGAR, SIN_USAR_VENCIDO } from '@/lib/booking/notas';
 import { addDays, dayLabelShort, dayMonth, studioDate, studioInstant, studioTime, timeLabel } from '@/lib/booking/time';
 import { finDePausa } from './pausa';
 
@@ -18,8 +18,8 @@ import { finDePausa } from './pausa';
  * - Aquí salen todos los renglones de cada paquete: la pantalla enseña 5 y «Ver los N movimientos» (tarea 20).
  *
  * Quién escribe cada motivo hoy: `alta` (grantPackage), `reserva` (book y aceptar la oferta de la lista de espera),
- * `cambio` (moveBooking), `cancelacion` y `cancelacion_tarde` (cancelBooking), `clase_cancelada` (cancelClass) y
- * `pausa` (resolveFreeze). `devolucion` y `ajuste` los escribirá el panel (2B).
+ * `cambio` (moveBooking), `cancelacion` y `cancelacion_tarde` (cancelBooking), `clase_cancelada` (cancelClass, y sacar
+ * un reformer de uso con la nota `NOTA_SIN_LUGAR`) y `pausa` (resolveFreeze). `devolucion` y `ajuste` los escribirá el panel (2B).
  * - La pausa que mueve la fila (tarea 29, `pasarAlDeAdelante`) pasa una reserva del de la fila al de adelante con dos:
  *   `pausa` +1 en el que la suelta y `reserva` −1 en el que la toma. Se reconocen así: el `reserva` que no es el primer
  *   movimiento de su reserva es el que la tomó («Tu pausa pasó una clase a este paquete»); el `pausa` de una reserva
@@ -141,7 +141,8 @@ export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date):
         filas.push({ ...base, icono: 'tarde', titulo: 'Cancelaste tarde', detalle: `${clase(m, false)} · esa clase no regresa`, delta: null });
         break;
       case 'clase_cancelada':
-        filas.push(regreso('El estudio canceló una clase'));
+        // Un reformer salió de uso y se quedó sin lugar: la clase sigue, lo que se canceló fue su reserva (I-3).
+        filas.push(regreso(m.note === NOTA_SIN_LUGAR ? 'El estudio canceló tu reserva' : 'El estudio canceló una clase'));
         break;
       case 'pausa':
         // La reserva ya es de otro paquete: la pausa la pasó al de adelante y aquí regresó la clase (tarea 29).

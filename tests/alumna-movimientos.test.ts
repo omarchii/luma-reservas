@@ -8,6 +8,7 @@ import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { moveBooking } from '@/lib/booking/move';
+import { NOTA_SIN_LUGAR } from '@/lib/booking/notas';
 import { grantPackage } from '@/lib/booking/packages';
 import { devolverClase } from '@/lib/equipo/saldo';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
@@ -69,6 +70,17 @@ describe('Ver movimientos', () => {
     await cancelClass(db, { kind: 'sistema' }, { classId: cls }, NOW);
     const [g] = (await loadMovimientos(db, sofia, NOW)).grupos;
     expect(g.filas[0]).toMatchObject({ titulo: 'El estudio canceló una clase', delta: 1, regreso: true, detalle: 'Mar 1 dic, 9:00 AM · regresó a tu paquete' });
+  });
+
+  it('se quedó sin lugar porque un reformer salió de uso: el estudio canceló su reserva, no ella ni la clase (I-3)', async () => {
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const b = await reservar('2026-12-01', '09:00');
+    const [r] = await db.select().from(booking).where(eq(booking.id, b));
+    // Lo que escribe `sacarReformerDeUso` (reformer-fuera.ts) a quien se queda sin lugar.
+    await db.update(booking).set({ status: 'cancelada', cancelledAt: NOW }).where(eq(booking.id, b));
+    await db.insert(creditMovement).values({ packageId: r.packageId, studentId: sofia, delta: 1, reason: 'clase_cancelada', bookingId: b, note: NOTA_SIN_LUGAR, actorKind: 'equipo' });
+    const [g] = (await loadMovimientos(db, sofia, NOW)).grupos;
+    expect(g.filas[0]).toMatchObject({ titulo: 'El estudio canceló tu reserva', delta: 1, regreso: true, detalle: 'Mar 1 dic, 9:00 AM · regresó a tu paquete' });
   });
 
   it('un Ilimitado no lleva números ni nada en tierra', async () => {

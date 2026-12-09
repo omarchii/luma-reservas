@@ -3,6 +3,7 @@ import type { Tx } from '@/db';
 import { booking, classSession, reformer, waitlistEntry } from '@/db/schema';
 import { SIN_MARCA, addMovement, classLabel, freeReformers, lockStudentRow, notifyStudent, packageOf, takenReformers, type StudioActor } from './core';
 import { acomodarFila } from './fila';
+import { NOTA_SIN_LUGAR } from './notas';
 import { notices } from './notices';
 import { studioDate } from './time';
 
@@ -18,8 +19,8 @@ export type ReformerFuera = {
   ofertasEsperando: number;
 };
 
-/** La nota del movimiento que le regresa la clase a quien se quedó sin lugar (la alumna no la ve). */
-export const NOTA_SIN_LUGAR = 'Un reformer salió de uso y su clase se quedó sin lugar';
+/** La nota del movimiento que le regresa la clase a quien se quedó sin lugar (vive en `notas.ts`: los historiales la leen). */
+export { NOTA_SIN_LUGAR };
 
 /** Todo lo que cambia los reformers va uno detrás del otro: agregar, decir dónde está, sacar de uso y volver a usar. */
 export async function candadoReformers(tx: Tx): Promise<void> {
@@ -111,7 +112,8 @@ export async function sacarReformerEnTx(tx: Tx, actor: StudioActor, reformerId: 
     }
     await tx.update(booking).set({ status: 'cancelada', cancelledAt: now, updatedAt: now, ...SIN_MARCA }).where(eq(booking.id, b.id));
     const pkg = await packageOf(tx, b.packageId);
-    await addMovement(tx, actor, { pkg, studentId: b.studentId, delta: 1, reason: 'cancelacion', bookingId: b.id, note: NOTA_SIN_LUGAR });
+    // Canceló el estudio, no ella: `clase_cancelada` con su nota, que los historiales leen como «canceló tu reserva» (I-3).
+    await addMovement(tx, actor, { pkg, studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id, note: NOTA_SIN_LUGAR });
     await notifyStudent(tx, b.studentId, notices.reservaSinLugar(b.id, label, pkg.classes === null));
     out.canceladas++;
   }
