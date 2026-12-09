@@ -236,7 +236,14 @@ function Days({ week, onChange, note, saving, error, conflict, onForce, onReload
           </div>
         );
       })}
-      <div role="alert">{error && <p className="pt-3 font-medium text-err">{error}</p>}</div>
+      {/* El error en tierra (duda 14, 4.5): la pieza del kit, que se mece una vez; nunca `text-err` junto a campos tierra. */}
+      <div role="alert">
+        {error && (
+          <Notice tone="err" className="pt-3">
+            {error}
+          </Notice>
+        )}
+      </div>
     </div>
   );
 }

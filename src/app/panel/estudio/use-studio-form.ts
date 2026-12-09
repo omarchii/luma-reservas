@@ -1,13 +1,12 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { dismissUndo, showUndo } from '@/components/kit/undo-toast';
 import { jsonSame } from '@/lib/hooks/use-versioned-form';
 import { NETWORK_ERROR, SAVE_FAILED } from '@/lib/messages';
 import { rowsFromWeek, type Semana } from '@/lib/settings/hours';
 import { SETTING_KEYS, type SettingKey, type SettingValue } from '@/lib/settings/schemas';
 import { getSettingAction, saveStudioAction } from './actions';
-import { EMPTY, changedPreviewFields, fieldId, fromInitial, groupIssues, groupOf, withDefaults, type Initial, type Values } from './studio-form-utils';
+import { EMPTY, changedPreviewFields, fieldId, fromInitial, groupIssues, groupOf, withDefaults, withSavedGroups, type Initial, type Values } from './studio-form-utils';
 
 export { fieldId, type Initial, type Values };
 
@@ -19,10 +18,10 @@ type Flash = { changed: string[]; key: number };
 const FLASH_FIELD: Partial<Record<SettingKey, (field: string) => string>> = {
   contacto: (f) => f,
   direccion: (f) => f,
+  redes: (f) => f,
 };
 
 const plural = (n: number) => (n === 1 ? 'Corrige 1 dato para guardar' : `Corrige ${n} datos para guardar`);
-const STALE_UNDO = 'Ya no se puede deshacer: los datos cambiaron después.';
 
 /**
  * Un solo formulario para todos los datos del estudio: lo guardado (con la versión de cada grupo), lo que se
@@ -30,15 +29,13 @@ const STALE_UNDO = 'Ya no se puede deshacer: los datos cambiaron después.';
  * Al guardar se mandan solo los grupos que cambiaron, juntos: o se guardan todos o ninguno.
  */
 export function useStudioForm(initial: Initial, canEdit: boolean) {
-  const [saved, setSavedState] = useState(() => fromInitial(initial));
+  const [saved, setSaved] = useState(() => fromInitial(initial));
   const [values, setValuesState] = useState(saved.values);
   // Lo último escrito, para no mandar algo viejo y para saber al volver del servidor si siguió escribiendo.
   const latest = useRef(values);
-  // Sube cada vez que cambia lo guardado (guardar, Ver lo nuevo, Descartar): un Deshacer de antes ya no aplica.
-  const generation = useRef(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
-  // Ya intentó guardar con datos por corregir: la barra y el resumen de arriba lo dicen.
+  // Ya intentó guardar con datos por corregir: el aviso de la hoja lo dice.
   const [attempted, setAttempted] = useState(false);
   // Los grupos que alguien más cambió. `n` vuelve a montar el aviso en cada choque (toma el foco y se anuncia).
   const [conflict, setConflict] = useState<{ keys: SettingKey[]; n: number } | null>(null);
@@ -49,19 +46,6 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
   const dirty = canEdit && dirtyKeys.length > 0;
   const errorCount = Object.keys(errors).length;
 
-  // El aviso "Descartaste tus cambios.": se quita al guardar o al escribir algo nuevo, para que su Deshacer no lo borre.
-  const discardUndo = useRef<string | null>(null);
-  function dropDiscardUndo() {
-    if (discardUndo.current) dismissUndo(discardUndo.current);
-    discardUndo.current = null;
-  }
-
-  function setSaved(next: typeof saved) {
-    dropDiscardUndo();
-    generation.current += 1;
-    setSavedState(next);
-  }
-
   function setValues(next: Values) {
     latest.current = next;
     setValuesState(next);
@@ -69,12 +53,6 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
 
   function bumpFlash(changed: string[]) {
     if (changed.length) setFlash((f) => ({ changed, key: f.key + 1 }));
-  }
-
-  /** Deshacer que solo vale mientras lo guardado no cambie. */
-  function undoable(message: string, undo: () => { ok: true; data: undefined } | { ok: false; message: string }, done?: string) {
-    const gen = generation.current;
-    return showUndo(message, async () => (generation.current === gen ? undo() : { ok: false, message: STALE_UNDO }), done);
   }
 
   /**
@@ -99,7 +77,6 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
   /** Cambia un campo. Si tenía error, se revisa al momento: en cuanto queda bien, el error se va. */
   function set<K extends SettingKey>(key: K, groupValue: SettingValue<K>, field: string) {
     if (!canEdit) return;
-    dropDiscardUndo();
     setValues({ ...latest.current, [key]: groupValue });
     if (errors[fieldId(key, field)]) recheck(key, field, groupValue, true);
     const f = FLASH_FIELD[key]?.(field.split('.')[0]);
@@ -121,21 +98,19 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
     setConflict(null);
   }
 
-  /** Descarta lo escrito; Deshacer lo regresa. */
-  function discard() {
-    const kept = latest.current;
-    // Lo de antes ya no aplica.
-    generation.current += 1;
-    dropDiscardUndo();
-    setValues(saved.values);
-    resetMessages();
-    bumpFlash(changedPreviewFields(kept, saved.values));
-    discardUndo.current = undoable('Descartaste tus cambios.', () => {
-      discardUndo.current = null;
-      bumpFlash(changedPreviewFields(latest.current, kept));
-      setValues(kept);
-      return { ok: true, data: undefined };
-    }, 'Listo, volvieron tus cambios.');
+  /**
+   * Cerrar una hoja sin guardar («No, dejarlo así», la ✕ o el velo): sus grupos vuelven a lo guardado, sin aviso
+   * (sin «Descartar» ni Deshacer, duda 6). Lo que la vista previa enseñaba de más destella al volver.
+   */
+  function revert(keys: readonly SettingKey[]) {
+    const before = latest.current;
+    const next = withSavedGroups(before, saved.values, keys);
+    setValues(next);
+    bumpFlash(changedPreviewFields(before, next));
+    setErrors((e) => Object.fromEntries(Object.entries(e).filter(([id]) => !keys.includes(groupOf(id)))));
+    setFormError(null);
+    setConflict(null);
+    setAttempted(false);
   }
 
   /** Guarda los grupos que cambiaron, juntos. true si quedó guardado. `force`: gana lo mío aunque alguien más haya cambiado algo. */
@@ -246,7 +221,7 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
   }
 
   /**
-   * El horario se guarda de una vez desde su ventana, aparte de la barra: lo demás que se esté escribiendo se queda
+   * El horario se guarda de una vez desde su ventana, aparte de las hojas: lo demás que se esté escribiendo se queda
    * como está. `force`: gana lo mío aunque alguien más lo haya cambiado.
    */
   async function saveHours(week: Semana, force = false): Promise<'ok' | 'conflict' | { message: string }> {
@@ -285,7 +260,7 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
     return horario.renglones;
   }
 
-  // Lo que dice la barra cuando no se pudo guardar.
+  // Lo que dice la hoja cuando no se pudo guardar.
   const barError = attempted && errorCount > 0 ? plural(errorCount) : formError;
 
   return {
@@ -299,7 +274,7 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
     flash,
     set,
     blur,
-    discard,
+    revert,
     save,
     loadLatest,
     saveHours,
