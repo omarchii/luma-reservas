@@ -152,6 +152,25 @@ describe('publicSiteFor: clases y paquetes', () => {
     expect(turno(site, 0, 'manana')!.horas).toEqual(['08:00', '09:00', '10:00']);
   });
 
+  it('esconder o quitar a una coach la saca también de Equipo al momento; volver a enseñarla la regresa con su ficha publicada (usuario, 2026-12-08)', async () => {
+    // La siembra trae su propio equipo (también una «Gaby»): se cuenta contra lo de antes.
+    const nombres = async () => (await publicSiteFor(db, storage, 'http://x', null, NOW))!.equipo.map((m) => m.name);
+    const antes = await nombres();
+    const veces = (xs: string[], n: string) => xs.filter((x) => x === n).length;
+    await db.update(teamMember).set({ visible: false }).where(eq(teamMember.id, studio.coachId));
+    await db.update(teamMember).set({ removedAt: new Date() }).where(eq(teamMember.id, valeria));
+    const sin = await nombres();
+    expect(sin).toHaveLength(antes.length - 2);
+    expect(veces(sin, 'Gaby')).toBe(veces(antes, 'Gaby') - 1);
+    expect(veces(sin, 'Valeria de Santiago Ruiz')).toBe(veces(antes, 'Valeria de Santiago Ruiz') - 1);
+    // De vuelta, con lo publicado: un nombre cambiado sin «Publicar» no sale.
+    await db.update(teamMember).set({ visible: true, name: 'Gabriela' }).where(eq(teamMember.id, studio.coachId));
+    await db.update(teamMember).set({ removedAt: null }).where(eq(teamMember.id, valeria));
+    const otraVez = await nombres();
+    expect(otraVez).toEqual(antes);
+    expect(otraVez).not.toContain('Gabriela');
+  });
+
   it('si el turno lo dan dos coaches, no se nombra a ninguna', async () => {
     const ver = await turnoDesde({ weekday: 3, turno: 'tarde', desde: '2000-01-01', coachId: studio.coachId, horas: ['18:00'] });
     await db.insert(scheduleSlot).values({ versionId: ver, weekday: 3, startTime: '19:00', coachId: valeria, durationMinutes: 50 });

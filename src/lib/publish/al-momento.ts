@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { packageType, teamMember } from '@/db/schema';
 import { coachShortName } from '@/lib/booking/coach-name';
@@ -9,8 +9,8 @@ import { getLegalTexts, type LegalDocument } from '@/lib/legal/texts';
 
 /*
  * Lo que la web lee al momento, fuera de la foto de la publicación (plan de la 2b, rama 2, decisión 9): el horario de
- * siempre, los paquetes a la venta y los Términos y la Privacidad. Salen en la web al guardarlos (la acción pide
- * reconstruirla), sin pasar por «Publicar»; lo demás sigue esperando a «Publicar».
+ * siempre, los paquetes a la venta, los Términos y la Privacidad, y quién del equipo publicado sigue visible. Salen en la
+ * web al guardarlos (la acción pide reconstruirla), sin pasar por «Publicar»; lo demás sigue esperando a «Publicar».
  */
 
 /**
@@ -42,6 +42,21 @@ function masComun(xs: number[]): number {
 const ordenTurno = (t: Turno) => (t === 'manana' ? 0 : 1);
 
 /**
+ * Del equipo de la foto publicada (`SiteSnapshot.equipo`), quienes hoy siguen visibles y en el equipo, en su orden. Su
+ * ficha espera a «Publicar»; esconderla, quitarla o volver a enseñarla sale al momento (decidido por el usuario el
+ * 2026-12-08).
+ */
+export async function enLaPagina<T extends { id: string }>(db: DbOrTx, publicados: readonly T[]): Promise<T[]> {
+  if (publicados.length === 0) return [];
+  const fichas = await db
+    .select({ id: teamMember.id })
+    .from(teamMember)
+    .where(and(inArray(teamMember.id, publicados.map((m) => m.id)), eq(teamMember.visible, true), isNull(teamMember.removedAt)));
+  const siguen = new Set(fichas.map((f) => f.id));
+  return publicados.filter((m) => siguen.has(m.id));
+}
+
+/**
  * `hoy`: la fecha de Cancún. `publicados`: el equipo de la foto publicada (`SiteSnapshot.equipo`): la ficha de la coach
  * espera a «Publicar», así que su nombre también.
  */
@@ -59,19 +74,9 @@ export async function clasesDeLaWeb(db: DbOrTx, hoy: string, publicados: readonl
       turnos.set(k, t);
     }
   }
-  const ids = [...new Set([...turnos.values()].flatMap((t) => t.slots.map((s) => s.coachId)))];
-  const fichas =
-    ids.length > 0
-      ? await db
-          .select({ id: teamMember.id, visible: teamMember.visible, removedAt: teamMember.removedAt })
-          .from(teamMember)
-          .where(inArray(teamMember.id, ids))
-      : [];
-  // Solo se nombra a quien sale en la página (Equipo): está en lo publicado, con su nombre de ahí, y hoy sigue visible y
-  // en el equipo. Esconderla o quitarla no pide reconstruir: deja de nombrarse en la siguiente reconstrucción (una
-  // guardada de paquete, texto u horario, el reloj) o al «Publicar», lo que llegue primero.
-  const siguen = new Set(fichas.filter((f) => f.visible && !f.removedAt).map((f) => f.id));
-  const nombres = new Map(publicados.filter((m) => siguen.has(m.id)).map((m) => [m.id, coachShortName(m.name)]));
+  // Solo se nombra a quien sale en la página (Equipo), con su nombre de ahí. Esconderla, quitarla o volver a enseñarla
+  // pide reconstruir la web en seguida (las acciones del equipo, con `conLaWeb`; decidido por el usuario el 2026-12-08).
+  const nombres = new Map((await enLaPagina(db, publicados)).map((m) => [m.id, coachShortName(m.name)]));
   return [...turnos.values()]
     .sort((a, b) => a.dia - b.dia || ordenTurno(a.turno) - ordenTurno(b.turno))
     .map(({ dia, turno, slots }) => ({

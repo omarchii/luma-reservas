@@ -1,7 +1,6 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { after } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/db';
 import type { ActionResult } from '@/lib/action-result';
@@ -15,7 +14,8 @@ import { avisarCambioRegla, cambiarRegla, leerPoliticas, vistaPreviaRegla } from
 import { agregarReformer, cambiarReformer, leerReformers, sacarDeUso, volverAUsar } from '@/lib/equipo/reformers';
 import { entrada, id, marca, runEquipoAction, runEquipoRead, texto } from '@/lib/equipo/sesion';
 import { DOCUMENTOS, guardarTexto, leerTextos } from '@/lib/equipo/textos';
-import { horarioSaleEnLaWeb, reconstruirAlGuardar } from '@/lib/publish/reconstruir';
+import { conLaWeb } from '@/lib/publish/con-la-web';
+import { horarioSaleEnLaWeb } from '@/lib/publish/reconstruir';
 
 /*
  * Acciones del panel para Ajustes › El horario y Los reformers (sin páginas todavía). Solo traducen: sesión → `Equipo` →
@@ -116,17 +116,6 @@ const contenidoSchema = z.unknown().refine((v) => {
 });
 const textoSchema = z.object({ documento: z.enum(DOCUMENTOS), tipo: z.enum(['correccion', 'fondo']), marca, contenido: contenidoSchema });
 const iconoSchema = z.object({ icono: z.enum(ICONOS_APP), marca });
-
-/**
- * Lo que sale en la web (paquetes, el horario de siempre, Términos y Privacidad): si se guardó, después de responder se
- * pide reconstruirla (decisión 9). `toca`, si viene, dice si lo guardado sale en la web (un texto: solo si cambió y no es
- * el permiso de salud). `reconstruirAlGuardar` nunca lanza y junta las guardadas seguidas en una corrida (M-4 de la
- * revisión de la 2.6); lo que no salga queda pendiente y lo vuelve a pedir el reloj.
- */
-const conLaWeb = <T>(r: ActionResult<T>, toca: (data: T) => boolean = () => true) => {
-  if (r.ok && toca(r.data)) after(() => reconstruirAlGuardar(db, new Date()));
-  return r;
-};
 
 export async function paquetesAction() {
   return runEquipoRead(async (e) => leerPaquetes(db, e, new Date()));
