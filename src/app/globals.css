@@ -218,9 +218,8 @@ html[data-letra="mas-grande"] { font-size: 125%; }
   .web-scope .text-charcoal-70 { color: rgb(var(--luma-charcoal-rgb) / 0.75); }
 }
 
-/* Entrada escalonada: las piezas suben 16 px, 70 ms entre una y otra (ver .rise y --i en el diseño). */
-@keyframes luma-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
-.rise { animation: luma-rise var(--t-slow) var(--e-out) both; animation-delay: calc(var(--i, 0) * 70ms); }
+/* Entrada de pantalla (b5x-entra, p5-v2.css:224 y 239-244): las piezas suben 8 px (luma-entra, 3.1) en .25 s, 50 ms entre una y otra (--i). */
+.rise { animation: luma-entra 0.25s var(--e-ui) both; animation-delay: calc(var(--i, 0) * 50ms); }
 /* La luz que late en "N cambios sin publicar". */
 @keyframes luma-glow { 0%, 100% { box-shadow: 0 0 0 0 rgb(var(--glow) / 0.55); } 50% { box-shadow: 0 0 0 8px rgb(var(--glow) / 0); } }
 .glow { animation: luma-glow 2.4s var(--e-out) infinite; }
@@ -233,11 +232,12 @@ html[data-letra="mas-grande"] { font-size: 125%; }
 @keyframes luma-draw { to { stroke-dashoffset: 0; } }
 .luma-check { animation: luma-pop var(--t-sheet) var(--e-spring); }
 .luma-check path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: luma-draw 450ms 200ms var(--e-out) forwards; }
-/* La foto que "se asienta" al entrar (login) y el temblor corto del formulario cuando algo no coincide. */
+/* La foto que "se asienta" al entrar (login). */
 @keyframes luma-settle { from { transform: scale(1.07); } to { transform: none; } }
 .settle { animation: luma-settle 1.8s var(--e-out) both; }
-@keyframes luma-shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
-.shake { animation: luma-shake 0.36s var(--e-out); }
+/* El error se mece una vez (b5x-mece, p5-v2.css:231 y 252): lo lleva el aviso de error al aparecer. */
+@keyframes luma-mece { 0%, 100% { transform: translateX(0); } 30% { transform: translateX(-0.3125rem); } 65% { transform: translateX(0.25rem); } }
+.mece { animation: luma-mece 0.25s var(--e-ui); }
 /* Barra de "publicando": no sabemos cuánto falta, así que avanza y vuelve a empezar. */
 @keyframes luma-progress { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 .luma-progress { animation: luma-progress 1.6s ease-in-out infinite; }
@@ -247,13 +247,20 @@ html[data-letra="mas-grande"] { font-size: 125%; }
 /* La entrada de la línea (b5x-entra, p5-v2.css:224): sube 8 px y aparece. Las pantallas la usan con 250 ms y --e-ui. */
 @keyframes luma-entra { from { opacity: 0; transform: translateY(8px); } }
 
+/* Mientras está el aviso «Listo» (arriba, al centro) el buscador de la barra de arriba se esconde (p5-linea.css:24).
+   <Toaster> vive fuera del armazón: se mira desde body. El botón del buscador se toma por su atajo (command-palette.tsx). */
+@media (width >= 64rem) {
+  body:has([data-sonner-toast]:not([data-removed='true'])) [aria-keyshortcuts~='Control+K'] { visibility: hidden; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
   .luma-check path { stroke-dashoffset: 0; }
   /* La barra se queda quieta y a la vista: la regla de arriba solo la acelera y brincaría. */
   .luma-progress { animation: none; transform: translateX(75%); }
   .glow { animation: none; }
-  .settle, .shake { animation: none; }
+  .settle { animation: none; }
+  .mece { animation: none; }
   /* Quieto, con el tinte parejo. */
   .luma-skel { animation: none; background: var(--tint); }
 }
