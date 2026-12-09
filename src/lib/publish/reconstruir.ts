@@ -39,7 +39,9 @@ export const REVISAR_INCIERTO_MS = 3 * 60_000;
 /**
  * Sin número de corrida, se busca por nombre entre las creadas desde 30 segundos antes del pedido (M-1 de la revisión del
  * caso 7): la reconstrucción se llama igual que la publicación, y una corrida de un pedido anterior no debe tomarse por
- * esta. Dos pedidos salen con al menos un minuto entre ellos (`JUNTAR_MS`) y el reloj del servidor va con NTP.
+ * esta. El reloj del servidor va con NTP. Dos pedidos pueden salir con menos de 30 segundos entre ellos (un guardado
+ * fuera del minuto de juntar y el paso del reloj que pide un pendiente, o la revisión que la vuelve a pedir): entonces la
+ * búsqueda puede tomar la corrida del otro, que lleva casi lo mismo; si esa falla, se vuelve a pedir igual.
  */
 export const MARGEN_RELOJES_MS = 30_000;
 /** Si a los 30 minutos del pedido la corrida no termina (o no se puede preguntar), cuenta como fallida, como una publicación. */
@@ -266,7 +268,10 @@ export async function revisarReconstruccion(db: Db, now: Date, publisher: () => 
       await writeState(tx, REVISADA, { ok: true, en: now.toISOString(), detalle: fin.detalle } satisfies Revisada);
       return 1;
     }
-    const actual = await readState<Reintentos>(tx, REINTENTOS);
+    // Con candado (R-1 de la re-revisión): un guardado que llega ahora espera a que esto termine y luego pone su marca,
+    // en vez de que esto la pise con la del cambio anterior.
+    const [fila] = await tx.select({ value: systemState.value }).from(systemState).where(eq(systemState.key, REINTENTOS)).for('update');
+    const actual = (fila?.value ?? null) as Reintentos | null;
     if ((actual?.cambio ?? null) !== (r.cambio ?? null)) return 1;
     // Con una fecha que el paso «web» ya cumple: la pide en este mismo paso del reloj.
     const otraVez = () => writeState(tx, PENDIENTE, new Date(now.getTime() - REINTENTO_MS).toISOString());
@@ -281,7 +286,17 @@ export async function revisarReconstruccion(db: Db, now: Date, publisher: () => 
       return 1;
     }
     console.error(`[web] la reconstrucción de la página no salió; se vuelve a pedir: ${fin.detalle}`);
-    await writeState(tx, REINTENTOS, { cambio: actual?.cambio ?? randomUUID(), intentos: r.intentos + 1 } satisfies Reintentos);
+    if (actual) {
+      await writeState(tx, REINTENTOS, { ...actual, intentos: r.intentos + 1 } satisfies Reintentos);
+    } else {
+      // Sin fila no hay qué apartar: si un guardado la crea en este momento, la suya se queda y este cambio no se repite.
+      const puesta = await tx
+        .insert(systemState)
+        .values({ key: REINTENTOS, value: { cambio: randomUUID(), intentos: r.intentos + 1 } satisfies Reintentos })
+        .onConflictDoNothing()
+        .returning({ key: systemState.key });
+      if (puesta.length === 0) return 1;
+    }
     await otraVez();
     return 1;
   });
