@@ -28,7 +28,13 @@ for (const [proyecto, ancho] of ANCHOS) {
       suAncho(info.project.name);
       await visit(page, '/mis-clases');
       await expect(page.getByRole('heading', { level: 1, name: 'Mis clases' })).toBeAttached();
-      if (!esComputadora(page)) await expect(page.getByText('Tu próxima clase')).toBeVisible();
+      if (!esComputadora(page)) {
+        await expect(page.getByText('Tu próxima clase')).toBeVisible();
+        // A9 del C8: la liga dice de cuál clase (el día y la hora), además de lo que se ve.
+        await expect(page.getByRole('link', { name: /^Toca para cambiarla o cancelarla/ })).toHaveAccessibleName(
+          /^Toca para cambiarla o cancelarla: tu clase de (hoy, |mañana, )?[a-záéíóú]+ \d+ a las? \d{1,2}:\d\d [AP]M$/,
+        );
+      }
       await expect(paquete(page).getByText(/^(clases? te queda|una clase por día)/).first()).toBeVisible();
       await expect(page.getByText('Faltan menos de 6 horas').filter({ visible: true }).first()).toBeVisible();
       await expect(page.getByRole('img', { name: /clases? de 100$/ }).filter({ visible: true })).toBeVisible();

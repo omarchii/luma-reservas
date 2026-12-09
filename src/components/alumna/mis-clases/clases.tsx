@@ -63,6 +63,8 @@ export function ProximaCelular({ c, coach, today, cancelarHoras }: Props) {
         <Link
           href={abrir(c)}
           scroll={false}
+          // A9 del C8: el lector dice de cuál clase; empieza con lo que se ve.
+          aria-label={`Toca para cambiarla o cancelarla: tu clase de ${diaLargo(c.date, today).toLowerCase()} a ${laHora(c.time)}`}
           className="flex min-h-12 items-center justify-between gap-3 border-t border-(--a-hair) pt-3 outline-none focus-visible:ring-2 focus-visible:ring-ink"
         >
           <span className="text-sm leading-[1.45] text-(--a-txt2)">Toca para cambiarla o cancelarla</span>
