@@ -19,6 +19,7 @@ import { PhoneBottom } from './phone-bottom';
 import { SaveBarProvider, useSaveBarSlot } from './save-bar-context';
 import { SideNav, type SidePerson } from './side-nav';
 import { DesktopTopBar, PhoneHeader } from './top-bars';
+import { useCampanita } from './use-campanita';
 import { usePilaDeRutas, useRegresar } from './use-regresar';
 import { useUnreadCount, type UnreadStamp } from './use-unread-count';
 
@@ -50,6 +51,8 @@ function ShellFrame({
   const permsKey = member.permissions.join();
   const perms = useMemo(() => new Set(permsKey.split(',').filter(Boolean) as PermissionKey[]), [permsKey]);
   const { count: unreadCount, message: unreadMessage } = useUnreadCount(unread);
+  // La campanita: al entrar al panel (una vez por sesión) y cuando sube la cuenta (D-48); no al entrar o salir de «Ver como».
+  useCampanita(unreadCount, viewAs && 'name' in viewAs ? viewAs.name : null);
   const person = { name: member.name, role: member.role, photoUrl: member.photoUrl };
   // Con la tarjeta flotante del teléfono, el contenido y los avisos dejan también su espacio (--float-h).
   const floating = useFloatCard() !== null;
