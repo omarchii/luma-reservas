@@ -23,6 +23,13 @@ const vivosCon = (page: Page, texto: string) =>
     texto,
   );
 
+/** El resumen vivo de «Tu solicitud» (`aria-live`, con «Desde el…» o «N días») está pintado: no escondido. */
+const resumenVivoSeVe = (page: Page) =>
+  page.evaluate(() => {
+    const vivo = [...document.querySelectorAll<HTMLElement>('[aria-live=polite]')].find((e) => /Ahora toca el último día|Tu paquete vencería/.test(e.textContent ?? ''));
+    return !!vivo && vivo.getClientRects().length > 0;
+  });
+
 /** La caja en la página, no en la ventana (`boundingBox`): no cambia si hubo que bajar para tocar algo. */
 async function enPagina(page: Page, l: Locator) {
   const caja = await l.boundingBox();
@@ -60,10 +67,15 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(aviso).toBeVisible();
       // A8 del C8: el lector lo dice una vez (antes, un `alert` dentro del resumen vivo lo decía dos veces).
       expect(await vivosCon(page, 'Una pausa dura 15 días como máximo')).toBe(1);
+      // M1 de la revisión: con el aviso a la vista, el resumen vivo sigue en la página (no `display: none`), así que al
+      // elegir un día válido el lector sí dice el resultado.
+      expect(await resumenVivoSeVe(page)).toBe(true);
       await expect(dia(page, d.tope)).toHaveAttribute('aria-pressed', 'false');
 
       await dia(page, d.hasta).click();
       await expect(aviso).toHaveCount(0);
+      expect(await resumenVivoSeVe(page)).toBe(true);
+      expect(await vivosCon(page, 'días')).toBe(1);
       await expect(enviar(page)).toBeEnabled();
       await expect(page.getByText('días', { exact: true }).filter({ visible: true })).toBeVisible();
       await expect(page.getByText(/regresa a tu paquete\.$/).filter({ visible: true })).toBeVisible();
@@ -106,6 +118,19 @@ for (const [proyecto, ancho] of ANCHOS) {
       // Los días que pasaron no se pueden elegir: la flecha no se mueve.
       await page.keyboard.press('ArrowLeft');
       expect(await enFoco()).toBe(hoy);
+      // m2 de la revisión: con Alt, Ctrl o Cmd la tecla es del navegador (Alt+← es atrás): la rejilla no la toma.
+      await page.evaluate(() => {
+        const w = window as unknown as { tomadas: string[] };
+        w.tomadas = [];
+        window.addEventListener('keydown', (e) => e.defaultPrevented && w.tomadas.push(e.key));
+      });
+      for (const t of ['Alt+ArrowRight', 'Control+End', 'Meta+ArrowDown']) await page.keyboard.press(t);
+      expect(await page.evaluate(() => (window as unknown as { tomadas: string[] }).tomadas)).toEqual([]);
+      expect(await enFoco()).toBe(hoy);
+      // Sin ellas, sí (y no se va la página).
+      await page.keyboard.press('ArrowRight');
+      expect(await page.evaluate(() => (window as unknown as { tomadas: string[] }).tomadas)).toEqual(['ArrowRight']);
+      await page.keyboard.press('ArrowLeft');
       await page.keyboard.press('ArrowRight');
       // El que tiene el foco es el único que entra con Tab; Tab sale de la rejilla y Shift+Tab regresa a él.
       await expect(conTab).toHaveCount(1);

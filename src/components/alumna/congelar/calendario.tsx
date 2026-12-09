@@ -124,6 +124,8 @@ export function Calendario({ ref, ...props }: Props & { ref?: Ref<HTMLDivElement
 
   /** Las teclas de la rejilla: buscan el día de destino en el mismo ancho (si no está o no se puede, no se mueve). */
   function tecla(e: KeyboardEvent<HTMLDivElement>) {
+    // Con Alt, Ctrl o Cmd la tecla es del navegador (Alt+← regresa de página): no se toca.
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     const desde = (e.target as HTMLElement).closest<HTMLElement>('[data-dia]')?.dataset.dia;
     const a = desde ? diaPorTecla(desde, e.key, props.lim.today) : null;
     if (!desde || (!a && !/^(Arrow|Home$|End$|Page)/.test(e.key))) return;

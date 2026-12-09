@@ -375,18 +375,22 @@ export function PausaForm({
         >
           <p className={cn(ET, 'hidden lg:block')}>Tu solicitud</p>
           {/* A8 del C8: solo el resumen es región viva; el aviso de celular, a su lado, es su propio `alert`. Así el lector lo
-              dice una vez. El resumen va en su propia columna con los mismos 8 (12 en computadora) entre renglones. */}
+              dice una vez. La región viva nunca se esconde (una que reaparece ya llena casi nunca se anuncia): mientras se ve
+              el aviso, solo se esconde lo de adentro. Los 8 (12 en computadora) entre renglones son de la región; la
+              tarjeta no lleva espacio propio porque el aviso y el resumen nunca se ven juntos. */}
           <div
             ref={resCel}
-            className="flex w-full flex-col gap-2 rounded-[20px] bg-(--a-card) px-4 py-3.5 text-left shadow-(--a-card-shadow) lg:gap-3 lg:rounded-none lg:bg-transparent lg:p-0 lg:shadow-none"
+            className="flex w-full flex-col rounded-[20px] bg-(--a-card) px-4 py-3.5 text-left shadow-(--a-card-shadow) lg:rounded-none lg:bg-transparent lg:p-0 lg:shadow-none"
           >
             {aviso ? (
               <div className="lg:hidden">
                 <AlertaCelular alerta texto={aviso} />
               </div>
             ) : null}
-            <div aria-live="polite" className={cn('flex flex-col gap-2 lg:gap-3', aviso && 'max-lg:hidden')}>
-              <ResumenVista res={res} />
+            <div aria-live="polite" className="flex flex-col gap-2 lg:gap-3">
+              <div className={aviso ? 'max-lg:hidden lg:contents' : 'contents'}>
+                <ResumenVista res={res} />
+              </div>
             </div>
           </div>
           {/* El error del botón va a lo ancho y a la izquierda, como el dibujo (`.campo-m`); el renglón de abajo, al centro. */}
