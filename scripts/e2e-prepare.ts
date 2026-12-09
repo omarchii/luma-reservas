@@ -149,9 +149,12 @@ async function main() {
         await db.insert(student).values({ ...a, lastName: 'Martínez' });
         await grantPackage(db, sistema, { studentId: a.id, typeKey: '8' }, ahora);
         if (reserva) await book(db, { kind: 'alumna', id: a.id }, { studentId: a.id, classId: clases[1].id }, ahora);
+        // La oferta dura 90 min desde que arranca el servidor: la red tarda de 30 a 40 min y estas fotos salen hacia el final,
+        // así que con 27 min llegaba a veces con 1 min («Te queda») o ya vencida. Sigue por debajo de 100 min, donde la
+        // cuenta pasaría a «1 h 30 min»; sinReloj la escribe fija («30 min»).
         const [entry] = await db
           .insert(waitlistEntry)
-          .values({ classId: oferta, studentId: a.id, status: 'ofrecida', offeredAt: hace(3), offerExpiresAt: new Date(ahora.getTime() + 27 * 60_000 + 30_000) })
+          .values({ classId: oferta, studentId: a.id, status: 'ofrecida', offeredAt: hace(3), offerExpiresAt: new Date(ahora.getTime() + 90 * 60_000 + 30_000) })
           .returning({ id: waitlistEntry.id });
         const n = (k: string, kind: string, title: string, body: string, min: number, read: boolean) => ({
           studentId: a.id,
