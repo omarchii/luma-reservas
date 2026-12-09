@@ -56,7 +56,7 @@ export type AvisoDeRenglon = { texto: string } | { numero: number; etiqueta: str
 
 /**
  * Lo único que dice un renglón además de su nombre: algo pendiente (D-54).
- * Equipo: los cambios que mandaron las coaches. Publicar: los cambios que esperan salir, como número (p5-v2.js:81).
+ * Equipo: los cambios que mandaron las coaches. Publicar: los cambios que esperan salir, como número (p5-v2.js:69,71).
  */
 export function avisoDeRenglon(clave: string, { porRevisar, porPublicar }: { porRevisar: number; porPublicar: number }): AvisoDeRenglon | null {
   if (clave === 'equipo' && porRevisar > 0) return { texto: `${porRevisar} ${porRevisar === 1 ? 'cambio' : 'cambios'} por revisar` };

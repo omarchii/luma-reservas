@@ -48,7 +48,7 @@ export function AjustesLista({ grupos, porRevisar }: { grupos: GrupoVisible[]; p
                   href={SITE_URL}
                   target="_blank"
                   rel="noopener"
-                  className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-ink underline decoration-line-2 underline-offset-4 hover:text-hi focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-colors motion-safe:duration-200"
+                  className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-ink underline decoration-line-2 underline-offset-4 hover:text-hi focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-colors motion-safe:duration-200 motion-safe:ease-ui"
                 >
                   {/* El globo de 18 con 6 de espacio (verPag(), p5-linea.js:76; .c-tx, libre-c.css:23,25). */}
                   <Globe className="size-[1.125rem]" strokeWidth={1.8} aria-hidden />
@@ -76,7 +76,7 @@ function Renglon({ r, aviso }: { r: RenglonAjustes; aviso: AvisoDeRenglon | null
     <li className="border-t border-border first:border-t-0">
       <RenglonLiga
         href={r.href}
-        ariaLabel={numero ? `${r.etiqueta}, ${numero.etiqueta}` : undefined}
+        ariaLabel={numero ? `${r.etiqueta}, ${numero.etiqueta}` : texto ? `${r.etiqueta}, ${texto}` : undefined}
         icono={
           // El círculo del dibujo (ren() → ci(), p3-linea.js:57 y libre-d.js:20; .d-ci, libre-d.css:20-21): 40, marfil, línea fina, ícono de 20.
           <span className="grid size-10 place-items-center rounded-full bg-background shadow-[inset_0_0_0_1px_var(--line)]">

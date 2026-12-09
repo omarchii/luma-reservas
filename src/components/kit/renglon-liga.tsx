@@ -31,13 +31,13 @@ export function RenglonLiga({
       href={href}
       aria-label={ariaLabel}
       className={cn(
-        'group relative flex min-h-16 items-center gap-3 py-2 text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-transform motion-safe:active:scale-[.98]',
+        'group relative flex min-h-16 items-center gap-3 py-2 text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-transform motion-safe:ease-ui motion-safe:active:scale-[.98]',
         className,
       )}
     >
-      {/* Se pinta al pasar el ratón (p5-v2.css:27-28): 3 px arriba y abajo, 12 de lado, radio 16. */}
+      {/* Se pinta al pasar el ratón (p5-v2.css:28-29): 3 px arriba y abajo, 12 de lado, radio 16. */}
       {/* rounded-[1rem], no rounded-2xl: en este proyecto rounded-2xl mide 28 (globals.css:79). */}
-      <span aria-hidden className="absolute -inset-x-3 inset-y-[3px] rounded-[1rem] bg-background opacity-0 group-hover:opacity-100 motion-safe:transition-opacity motion-safe:duration-250" />
+      <span aria-hidden className="absolute -inset-x-3 inset-y-[3px] rounded-[1rem] bg-background opacity-0 group-hover:opacity-100 motion-safe:transition-opacity motion-safe:duration-250 motion-safe:ease-ui" />
       {icono ? (
         <span aria-hidden className="relative flex shrink-0">
           {icono}
@@ -49,7 +49,7 @@ export function RenglonLiga({
       </span>
       {numero ? <strong className="relative font-heading text-xl font-normal text-hi">{numero}</strong> : null}
       <ChevronRight
-        className="relative size-[1.125rem] shrink-0 text-muted-ink group-hover:translate-x-1 group-hover:text-ink motion-safe:transition-[translate,color] motion-safe:duration-250"
+        className="relative size-[1.125rem] shrink-0 text-muted-ink group-hover:translate-x-1 group-hover:text-ink motion-safe:transition-[translate,color] motion-safe:duration-250 motion-safe:ease-ui"
         aria-hidden
       />
     </Link>
