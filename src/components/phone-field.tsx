@@ -35,7 +35,7 @@ export function PhoneField({ id, label, value, onChange, hint, error, readOnly, 
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       {hint && (
-        <p id={`${id}-hint`} className="-mt-1 text-base text-muted-foreground">
+        <p id={`${id}-hint`} className="text-base text-muted-foreground">
           {hint}
         </p>
       )}
