@@ -1,6 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
-import { SAVED_FOR_PUBLISH } from '../../src/lib/messages';
 
 export const DUENA = 'tests/e2e/.auth/duena.json';
 export const COACH = 'tests/e2e/.auth/coach.json';
@@ -16,17 +15,18 @@ export const CHICA = 1280;
 /** Una foto guardada en el disco de pruebas (versión chica). */
 export const PHOTO_SRC = /^\/fotos\/[0-9a-f-]{36}-sm\.webp$/;
 
-/** Elige la foto en el selector, la mueve un poco en la hoja "Acomodar la foto" y la sube. */
+/**
+ * Elige la foto en el selector, la mueve un poco en el recortador y la sube. El recortador sale en una hoja «Acomodar la
+ * foto» o, en la columna de Galería (computadora), en la misma pantalla: se busca por su grupo, que es el mismo.
+ */
 export async function uploadPhoto(scope: Page | Locator, file: string) {
   await scope.locator('input[type=file]').setInputFiles(file);
-  // La hoja se abre encima de la pantalla, fuera de `scope`.
   const page = 'goto' in scope ? scope : scope.page();
-  const sheet = page.getByRole('dialog', { name: 'Acomodar la foto' });
-  const panel = sheet.getByRole('group', { name: /^Acomodar la foto/ });
+  const panel = page.getByRole('group', { name: /^Acomodar la foto/ });
   await expect(panel).toBeVisible();
   await panel.getByLabel('Acercar la foto').fill('1.5');
   await panel.getByRole('button', { name: 'Mover abajo' }).click();
-  await sheet.getByRole('button', { name: 'Usar así' }).click();
+  await page.getByRole('button', { name: 'Usar así' }).click();
 }
 
 /** Espera a que React tome la página (lo marca HydrationMarker en el panel). Antes, lo escrito se pierde. */
@@ -69,26 +69,6 @@ export async function expectPhotoShape(page: Page, smallUrl: string | null, aspe
   expect(Math.max(small.width, small.height)).toBe(smallSide);
   expect(Math.max(large.width, large.height)).toBeGreaterThan(smallSide);
   expect(Math.max(large.width, large.height)).toBeLessThanOrEqual(2560);
-}
-
-/** Si algún espacio de la galería tiene foto sin descripción, la describe y guarda (así la publicación no lleva fotos decorativas). */
-export async function ensureGalleryDescribed(page: Page) {
-  await visit(page, '/panel/galeria');
-  // El acomodo de la web es el selector: cada foto abre su editor. Una pestaña por página.
-  let changed = false;
-  for (const pagina of ['Inicio', 'Clases', 'Nosotras', 'Contacto']) {
-    await page.getByRole('radio', { name: pagina, exact: true }).click();
-    const sin = page.getByRole('region', { name: new RegExp(`Elige una foto de ${pagina}`) }).getByRole('button', { name: /sin descripción/ });
-    while ((await sin.count()) > 0) {
-      await sin.first().click();
-      await page.getByLabel('Descripción', { exact: true }).fill('Reformers frente a la ventana del estudio');
-      changed = true;
-    }
-  }
-  if (!changed) return;
-  await page.getByRole('button', { name: 'Guardar cambios' }).click();
-  await expect(page.getByText(SAVED_FOR_PUBLISH, { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
 }
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
