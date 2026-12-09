@@ -15,7 +15,7 @@ import { PageHead } from '@/components/kit/page-head';
 import { Pill } from '@/components/kit/pill';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { DESKTOP_MQ } from '@/lib/breakpoints';
+import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
 import { AddMemberSheet } from './add-member-sheet';
 import { DesktopRequests, Film, PhoneRequests, type TeamRequest } from './team-aside';
@@ -26,6 +26,8 @@ type Dir = -1 | 1;
 const upId = (id: string) => `subir-${id}`;
 const downId = (id: string) => `bajar-${id}`;
 const LIST_LABEL = 'Orden en tu página';
+/** Los dos botones de celular: 48 de alto o más; bajo 21rem de rejilla sin íconos, y el texto se parte si aún no cabe. */
+const PHONE_BTN = 'h-auto min-h-12 min-w-0 px-2.5 py-1.5 text-center text-[0.9375rem] leading-tight whitespace-normal @max-[21rem]:[&_svg]:hidden';
 
 /**
  * Pantalla Equipo: la lista en el orden de la página (con asa, flechas y deshacer), la solicitud abierta
@@ -34,22 +36,57 @@ const LIST_LABEL = 'Orden en tu página';
  */
 export function TeamScreen({ initial, canEdit, requests, note }: { initial: Item[]; canEdit: boolean; requests: TeamRequest[] | null; note?: ReactNode }) {
   const order = useTeamOrder(initial);
-  const [ordering, setOrdering] = useState(false);
+  const [orderingOn, setOrdering] = useState(false);
   const [adding, setAdding] = useState(false);
-  // El modo "Cambiar el orden" es del celular: al pasar a computadora (girar la tableta, agrandar la
-  // ventana) se sale de él, para que no quede escondido y activo.
-  useEffect(() => {
-    const wide = window.matchMedia(DESKTOP_MQ);
-    const onChange = () => {
-      if (wide.matches) setOrdering(false);
-    };
-    wide.addEventListener('change', onChange);
-    return () => wide.removeEventListener('change', onChange);
-  }, []);
+  // El modo "Cambiar el orden" es del celular: en computadora (girar la tableta, agrandar la ventana) no cuenta,
+  // para que no quede escondido y activo sin «Listo», y se apaga para que no regrese solo al volver al celular.
+  const desktop = useDesktop();
+  const ordering = orderingOn && desktop !== true;
+  const [prevDesktop, setPrevDesktop] = useState(desktop);
+  if (desktop !== prevDesktop) {
+    setPrevDesktop(desktop);
+    if (desktop) setOrdering(false);
+  }
   const n = initial.length;
   const canOrder = canEdit && n > 1;
   const lead =
     n === 0 ? 'Las coaches y fundadoras que salen en tu página.' : n === 1 ? '1 persona en tu página.' : `${n} personas, en el orden en que salen en tu página.`;
+
+  // Lo de la izquierda: «Por revisar» chico (en angosto), la lista y su ayuda.
+  const main = (
+    <>
+      {requests && requests.length > 0 && (
+        <Entra className="@min-[56rem]:hidden">
+          <PhoneRequests requests={requests} />
+        </Entra>
+      )}
+      <Entra i={1}>
+        {n === 0 ? (
+          <Card className="p-5 lg:p-6">
+            <p className="text-muted-ink">
+              {canEdit ? 'Todavía no hay nadie en el equipo. Usa «Agregar al equipo» para empezar.' : 'Todavía no hay nadie en el equipo.'}
+            </p>
+          </Card>
+        ) : canEdit ? (
+          <SortableList order={order} ordering={ordering} />
+        ) : (
+          <ReadOnlyList items={order.items} />
+        )}
+      </Entra>
+      {canOrder && (
+        <Notice tone="info" className="max-lg:hidden">
+          Arrastra de los puntitos para cambiar el orden. Con el teclado, enfócalos, presiona espacio y mueve con ↑ o ↓. Se guarda al momento.
+        </Notice>
+      )}
+      {ordering && (
+        <Notice tone="info" className="lg:hidden">
+          Se guarda al momento. Sale en tu página cuando publiques.
+        </Notice>
+      )}
+    </>
+  );
+  // La columna solo si hay algo que poner: las solicitudes (quien las aprueba) o la tira.
+  const hayLado = requests !== null || n > 0;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -60,7 +97,8 @@ export function TeamScreen({ initial, canEdit, requests, note }: { initial: Item
           title="Tu"
           highlight="equipo"
           // En celular sin renglón bajo el título (D-54): se quita primero.
-          description={<span className="max-lg:hidden">{lead}</span>}
+          description={lead}
+          descriptionDesktopOnly
           actions={
             canEdit ? (
               <>
@@ -68,15 +106,16 @@ export function TeamScreen({ initial, canEdit, requests, note }: { initial: Item
                 <Button type="button" className="max-lg:hidden" onClick={() => setAdding(true)}>
                   <Plus className="size-4" aria-hidden /> Agregar al equipo
                 </Button>
-                {/* Celular: los dos en un renglón, esté o no ordenando (p5-v2.js:155-156, p5-v2.css:38-39). */}
-                <div className="grid w-full grid-cols-2 gap-2 lg:hidden">
+                {/* Celular: los dos en un renglón, esté o no ordenando (p5-v2.js:155-156, p5-v2.css:38-39). Sin lugar (360, o
+                    letra grande) se quitan primero los íconos y después el texto se parte (DESIGN_RULES §6). */}
+                <div className="@container grid w-full grid-cols-2 gap-2 lg:hidden">
                   {canOrder && (
-                    <Button type="button" variant="secondary" className="min-w-0 px-2.5 text-[0.9375rem] whitespace-nowrap" onClick={() => setOrdering((o) => !o)}>
+                    <Button type="button" variant="secondary" className={PHONE_BTN} onClick={() => setOrdering((o) => !o)}>
                       {ordering ? <Check className="size-4" aria-hidden /> : <Move className="size-4" aria-hidden />}
                       {ordering ? 'Listo' : 'Cambiar el orden'}
                     </Button>
                   )}
-                  <Link href="/panel/equipo/nueva" className={cn(buttonVariants(), 'min-w-0 px-2.5 text-[0.9375rem] whitespace-nowrap', !canOrder && 'col-span-2')}>
+                  <Link href="/panel/equipo/nueva" className={cn(buttonVariants(), PHONE_BTN, !canOrder && 'col-span-2')}>
                     <Plus className="size-4" aria-hidden /> Agregar al equipo
                   </Link>
                 </div>
@@ -87,52 +126,30 @@ export function TeamScreen({ initial, canEdit, requests, note }: { initial: Item
         {/* «Hay N cambios por publicar» en su tarjeta blanca (d-tj b3-tj, p3-linea.css:41-42); sin nota, nada. */}
         <Card className="gap-0 px-5 py-2 empty:hidden lg:px-6 lg:py-2.5">{note}</Card>
 
-        <ConLado
-          ladoLabel={requests?.length ? 'Solicitudes y vista previa' : 'Vista previa'}
-          lado={
-            <>
-              {requests && (
-                <Entra className="hidden @min-[56rem]:block">
-                  <DesktopRequests requests={requests} />
-                </Entra>
-              )}
-              {n > 0 && (
-                <Entra i={1}>
-                  <Film items={order.items} moves={order.moves} />
-                </Entra>
-              )}
-            </>
-          }
-        >
-          {requests && requests.length > 0 && (
-            <Entra className="@min-[56rem]:hidden">
-              <PhoneRequests requests={requests} />
-            </Entra>
-          )}
-          <Entra i={1}>
-            {n === 0 ? (
-              <Card className="p-5 lg:p-6">
-                <p className="text-muted-ink">
-                  {canEdit ? 'Todavía no hay nadie en el equipo. Usa «Agregar al equipo» para empezar.' : 'Todavía no hay nadie en el equipo.'}
-                </p>
-              </Card>
-            ) : canEdit ? (
-              <SortableList order={order} ordering={ordering} />
-            ) : (
-              <ReadOnlyList items={order.items} />
-            )}
-          </Entra>
-          {canOrder && (
-            <Notice tone="info" className="max-lg:hidden">
-              Arrastra de los puntitos para cambiar el orden. Con el teclado, enfócalos, presiona espacio y mueve con ↑ o ↓. Se guarda al momento.
-            </Notice>
-          )}
-          {ordering && (
-            <Notice tone="info" className="lg:hidden">
-              Se guarda al momento. Sale en tu página cuando publiques.
-            </Notice>
-          )}
-        </ConLado>
+        {hayLado ? (
+          <ConLado
+            ladoLabel={requests ? (n > 0 ? 'Solicitudes y vista previa' : 'Solicitudes') : 'Vista previa'}
+            lado={
+              <>
+                {requests && (
+                  <Entra className="hidden @min-[56rem]:block">
+                    <DesktopRequests requests={requests} />
+                  </Entra>
+                )}
+                {n > 0 && (
+                  <Entra i={1}>
+                    <Film items={order.items} moves={order.moves} />
+                  </Entra>
+                )}
+              </>
+            }
+          >
+            {main}
+          </ConLado>
+        ) : (
+          // Sin solicitudes que ver ni nadie en la tira: sin columna (un <aside> vacío con nombre no dice nada).
+          <div className="flex flex-col gap-4">{main}</div>
+        )}
 
         {canEdit && <AddMemberSheet open={adding} onOpenChange={setAdding} />}
       </div>

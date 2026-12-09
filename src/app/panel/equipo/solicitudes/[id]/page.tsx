@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { Avatar } from '@/components/kit/avatar';
 import { Notice } from '@/components/kit/notice';
-import { EYEBROW_CLASS } from '@/components/kit/page-head';
+import { Eyebrow } from '@/components/kit/page-head';
 import { CrumbName } from '@/components/shell/breadcrumbs';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
@@ -10,7 +10,6 @@ import { getPhotoStorage } from '@/lib/photos/storage';
 import { can, requireMember } from '@/lib/session';
 import { getRequestForReview } from '@/lib/team/requests';
 import { requestTitle } from '@/lib/text';
-import { cn } from '@/lib/utils';
 import { Answered } from './answered';
 import { REVIEW_TITLE_ID } from './answer-focus';
 import { RequestReview } from './request-review';
@@ -69,7 +68,7 @@ export default async function SolicitudPage({ params }: { params: Promise<{ id: 
         <Avatar name={m.name} src={m.photo?.small} className="size-16 text-2xl" />
         <div className="min-w-0">
           {/* En celular el antetítulo de las hijas es «Ajustes» (decisión 10, p3-linea.js:42); en computadora lo dicen las migas. */}
-          <p className={cn("flex items-center gap-2.5 before:h-px before:w-7 before:bg-current before:opacity-60 before:content-['']", EYEBROW_CLASS, 'lg:hidden')}>Ajustes</p>
+          <Eyebrow className="lg:hidden">Ajustes</Eyebrow>
           {r.status === 'en_revision' && n > 0 ? (
             <h1 id={REVIEW_TITLE_ID} tabIndex={-1} className={TITLE}>
               {m.name} propone <em className="hl">{n === 1 ? '1 cambio' : `${n} cambios`}</em>

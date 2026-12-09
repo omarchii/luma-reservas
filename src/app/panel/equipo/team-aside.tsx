@@ -90,7 +90,8 @@ export function Film({ items, moves }: { items: TeamItem[]; moves: number }) {
           <div
             tabIndex={0}
             aria-labelledby={titleId}
-            className="relative flex snap-x snap-proximity gap-2.5 overflow-x-auto rounded-[0.875rem] outline-none [scrollbar-width:none] focus-visible:ring-2 focus-visible:ring-(--em) focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            // Sin barra en celular (se desliza con el dedo, como el dibujo); en computadora una delgada, para llegar con el ratón.
+            className="relative flex snap-x snap-proximity gap-2.5 overflow-x-auto rounded-[0.875rem] outline-none [scrollbar-width:none] lg:pb-2 lg:[scrollbar-width:thin] focus-visible:ring-2 focus-visible:ring-(--em) focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             role="list"
           >
             {shown.map((i) => (
@@ -100,7 +101,11 @@ export function Film({ items, moves }: { items: TeamItem[]; moves: number }) {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {i.photoUrl && <img src={i.photoUrl} alt="" className="size-full object-cover object-top" />}
                 <span aria-hidden className="absolute inset-x-0 top-[45%] bottom-0 bg-[linear-gradient(transparent,rgba(44,44,44,.72))]" />
-                <figcaption className="absolute inset-x-0 bottom-0 truncate p-2 font-heading text-[0.875rem] leading-[1.2] text-[#fffdf8]">{i.name}</figcaption>
+                {/* Se ve el primer nombre, como el dibujo (tiraH, p5-linea.js:397); el lector lee el completo. */}
+                <figcaption className="absolute inset-x-0 bottom-0 truncate p-2 font-heading text-[0.875rem] leading-[1.2] text-[#fffdf8]">
+                  <span aria-hidden>{i.name.trim().split(/\s+/)[0]}</span>
+                  <span className="sr-only">{i.name}</span>
+                </figcaption>
               </motion.figure>
             ))}
           </div>
