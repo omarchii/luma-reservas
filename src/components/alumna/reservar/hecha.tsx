@@ -51,15 +51,18 @@ function Boleto({ hecha }: { hecha: Hecha }) {
         aria-hidden
         className="relative -mx-4 my-[18px] border-t border-dashed border-ink/30 before:absolute before:-top-2.5 before:-left-2.5 before:size-5 before:rounded-full before:bg-background after:absolute after:-top-2.5 after:-right-2.5 after:size-5 after:rounded-full after:bg-background"
       />
-      <dl className="grid grid-cols-3 gap-x-3 gap-y-3.5">
+      {/* `.kv.tres3` de linea.css: tres columnas `1fr` (no `minmax(0, 1fr)`) con 14 y 12 px. Con lo escrito en un renglón, cada
+          columna mide al menos su texto: a 360 (columnas de 84.7) «Reformer 3» (85.5) y «Te quedan» (84.9) ya no se parten,
+          y la de en medio cede (C8 horario-reservar-12). A 390 las tres siguen parejas. */}
+      <dl className="grid grid-cols-[repeat(3,1fr)] gap-x-3 gap-y-3.5">
         {[
           ['Lugar', `Reformer ${hecha.reformer}`],
           ['Dura', `${hecha.duration} min`],
           [hecha.quedan.label, hecha.quedan.value],
         ].map(([dt, dd]) => (
           <div key={dt}>
-            <dt className="text-xs leading-[18px] font-semibold tracking-[.15em] text-(--a-txt2) uppercase">{dt}</dt>
-            <dd className="mt-0.5 font-medium">{dd}</dd>
+            <dt className="text-xs leading-[18px] font-semibold tracking-[.15em] whitespace-nowrap text-(--a-txt2) uppercase">{dt}</dt>
+            <dd className="mt-0.5 font-medium whitespace-nowrap">{dd}</dd>
           </div>
         ))}
       </dl>

@@ -21,6 +21,26 @@ test.describe('Elegir lugar', () => {
     await expect(p.getByRole('button', { name: `Reformer ${n}, el tuyo` })).toBeVisible();
     await p.getByRole('button', { name: `Reservar el lugar ${n}` }).click();
     await expect(page).toHaveURL(/\/clase\/[0-9a-f-]{36}\/hecha$/);
+    // C8 (horario-reservar-12): a 360 «Reformer N» y «Te quedan» se partían en dos renglones en el pie del boleto (columnas
+    // de 84.7 px). Ahora cada columna mide al menos lo de su texto, también con «Reformer 10».
+    if (!esComputadora(page)) {
+      const pie = page.locator('dl').filter({ visible: true });
+      await expect(pie).toContainText(`Reformer ${n}`);
+      const renglones = () =>
+        pie.evaluate((dl) =>
+          [...dl.querySelectorAll('dt, dd')].filter((e) => {
+            const r = document.createRange();
+            r.selectNodeContents(e);
+            return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size > 1;
+          }).map((e) => e.textContent),
+        );
+      for (const width of [390, 360]) {
+        await page.setViewportSize({ width, height: 800 });
+        expect(await renglones(), `a ${width}`).toEqual([]);
+      }
+      await pie.locator('dd').first().evaluate((dd) => { dd.textContent = 'Reformer 10'; });
+      expect(await renglones(), 'con «Reformer 10» a 360').toEqual([]);
+    }
   });
 
   test('cerrar regresa al horario, en ese día', async ({ page }) => {
