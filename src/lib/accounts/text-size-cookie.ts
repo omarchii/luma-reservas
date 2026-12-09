@@ -12,7 +12,7 @@ export const LETRA_SCRIPT = `(function(){try{var m=document.cookie.match(/(?:^|;
 
 /**
  * Solo en el navegador: pone el tamaño en la página al momento y lo deja en la cookie para la siguiente
- * carga. Lo usa Mi cuenta para no esperar a que el servidor conteste (TextSizeAttr hace lo mismo al cargar).
+ * carga. Lo usa Cuenta para no esperar a que el servidor conteste (TextSizeAttr hace lo mismo al cargar).
  */
 export function applyTextSize(value: string) {
   if (value === 'grande' || value === 'mas-grande') document.documentElement.dataset.letra = value;

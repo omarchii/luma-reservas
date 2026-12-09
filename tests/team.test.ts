@@ -43,7 +43,7 @@ describe('equipo', () => {
   it('respeta los límites de texto en el servidor', async () => {
     const duena = await makeMember(db);
     const err = await createTeamMember(db, duena, { ...gaby, bio: 'x'.repeat(181) }).catch((e) => e);
-    expect(err.message).toBe('La bio puede tener hasta 180 letras.');
+    expect(err.message).toBe('La presentación puede tener hasta 180 letras.');
     expect(err.field).toBe('bio');
     await expect(createTeamMember(db, duena, { ...gaby, name: 'Valeria de Santiago Ruiz Pérez' })).rejects.toThrow('hasta 28 letras');
   });
@@ -58,7 +58,7 @@ describe('equipo', () => {
     const { id } = await createTeamMember(db, duena, gaby);
     const r = await updateTeamMember(db, duena, id, { ...gaby, bio: 'Nueva bio.' }, { expectedVersion: 1 });
     expect(r.version).toBe(2);
-    expect(await lastAudit()).toMatchObject({ action: 'equipo.editar', summary: 'Cambió la bio de Gaby', fields: ['bio'] });
+    expect(await lastAudit()).toMatchObject({ action: 'equipo.editar', summary: 'Cambió la presentación de Gaby', fields: ['bio'] });
     await expect(updateTeamMember(db, duena, id, { ...gaby, kind: 'fundadora' }, { expectedVersion: 1 })).rejects.toBeInstanceOf(ConflictError);
     await updateTeamMember(db, duena, id, { ...gaby, kind: 'fundadora' }, { expectedVersion: 1, force: true });
     expect((await getTeamMember(db, storage, id))?.role).toBe('Co-Fundadora');
@@ -93,9 +93,9 @@ describe('equipo', () => {
     await updateTeamMember(db, duena, id, { ...gaby, name: 'Gabriela' }, { expectedVersion: 1 });
     expect(await lastAudit()).toMatchObject({ summary: 'Cambió el nombre de Gaby a Gabriela' });
     await updateTeamMember(db, duena, id, { ...gaby, name: 'Gabs', bio: 'Otra bio.', kind: 'fundadora' }, { expectedVersion: 2 });
-    expect(await lastAudit()).toMatchObject({ summary: 'Cambió el nombre de Gabriela a Gabs y también la bio y lo que es en LÜMA' });
+    expect(await lastAudit()).toMatchObject({ summary: 'Cambió el nombre de Gabriela a Gabs y también la presentación y lo que es en LÜMA' });
     await updateTeamMember(db, duena, id, { ...gaby, name: 'Gabs', bio: 'Bio final.', kind: 'fundadora' }, { expectedVersion: 3 });
-    expect(await lastAudit()).toMatchObject({ summary: 'Cambió la bio de Gabs' });
+    expect(await lastAudit()).toMatchObject({ summary: 'Cambió la presentación de Gabs' });
   });
 
   it('la misma foto escrita en mayúsculas no cuenta como cambio', async () => {

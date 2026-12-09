@@ -103,7 +103,7 @@
   .font-photo em.hl { font-style: italic; color: var(--em-photo); }
 }
 
-/* Letra base de 16 px; cada persona elige Normal, Grande o Más grande en Mi cuenta. */
+/* Letra base de 16 px; cada persona elige Normal, Grande o Más grande en Cuenta. */
 html { font-size: 100%; }
 html[data-letra="grande"] { font-size: 112.5%; }
 html[data-letra="mas-grande"] { font-size: 125%; }

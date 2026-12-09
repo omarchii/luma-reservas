@@ -51,7 +51,7 @@ export const ROLE_ORDER: readonly RoleKey[] = ['coach', 'recepcion', 'duena'];
 /** A quién se le ofrece ligar su cuenta con su ficha en Equipo. Recepción no tiene ficha en la página. No da permisos. */
 export const ROLES_WITH_CARD: readonly RoleKey[] = ['coach', 'duena'];
 /** Para qué sirve ligarla: la foto, siempre; proponer cambios, solo las coaches. */
-export const cardHint = (role: RoleKey) => (role === 'coach' ? 'Así su foto sale sola en el panel y podrá proponer cambios a su bio y su foto.' : 'Así su foto sale sola en el panel.');
+export const cardHint = (role: RoleKey) => (role === 'coach' ? 'Así su foto sale sola en el panel y podrá proponer cambios a su presentación y su foto.' : 'Así su foto sale sola en el panel.');
 
 export function toRoleKey(value: string | null | undefined): RoleKey | null {
   return ROLE_KEYS.find((k) => k === value) ?? null;

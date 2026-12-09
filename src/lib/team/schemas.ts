@@ -8,7 +8,7 @@ export type TeamKind = (typeof TEAM_KINDS)[number];
 export const TEAM_ROLES = { instructora: 'Instructora', fundadora: 'Co-Fundadora' } as const satisfies Record<TeamKind, string>;
 export const roleOfKind = (kind: TeamKind) => TEAM_ROLES[kind];
 
-export const bioField = limitedText('bio', { label: 'La bio' });
+export const bioField = limitedText('bio', { label: 'La presentación' });
 export const certificationField = limitedText('certification', { label: 'La certificación' });
 // z.guid, como en las fotos: acepta cualquier uuid que Postgres acepte. En minúsculas, como lo devuelve
 // Postgres, para que la misma foto escrita en mayúsculas no cuente como cambio.
@@ -30,12 +30,12 @@ export const teamInput = z
 export type TeamInput = z.input<typeof teamInput>;
 export type TeamInputOutput = z.output<typeof teamInput>;
 
-/** Nombre de cada campo en la bitácora: "Cambió la bio de Gaby". `role` y `kind` cambian juntos con "Qué es en LÜMA". */
+/** Nombre de cada campo en la bitácora: "Cambió la presentación de Gaby". `role` y `kind` cambian juntos con "Qué es en LÜMA". */
 export const TEAM_FIELD_LABELS: Record<keyof z.output<typeof teamInput>, string> = {
   name: 'el nombre',
   role: 'lo que es en LÜMA',
   certification: 'la certificación',
-  bio: 'la bio',
+  bio: 'la presentación',
   kind: 'lo que es en LÜMA',
   photoId: 'la foto',
 };

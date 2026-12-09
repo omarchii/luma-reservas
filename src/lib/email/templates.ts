@@ -176,7 +176,7 @@ export function requestEmail(opts: { name: string; coach: string; changes: strin
       after: ['Puedes aprobarlo tal cual, ajustarlo o pedirle un cambio.'],
       fallbackLink: true,
       signoff: 'Nos vemos en el estudio,',
-      reason: 'Recibes este correo porque en tu cuenta de LÜMA tienes encendido "Cuando una coach propone un cambio". Lo apagas en Mi cuenta.',
+      reason: 'Recibes este correo porque en tu cuenta de LÜMA tienes encendido "Cuando una coach propone un cambio". Lo apagas en Cuenta.',
       footer: opts.footer,
       assetsBase: opts.assetsBase,
     }),
