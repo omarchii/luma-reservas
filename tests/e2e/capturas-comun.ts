@@ -56,7 +56,7 @@ export async function sinReloj(page: Page, { vigilar = false } = {}) {
         // «Reenviar en 0:{segundos}» (entrar/code-step.tsx, cuenta/datos/hoja-correo.tsx): React lo deja en dos pedazos,
         // «Reenviar en 0:» y «25», y lo de arriba no los ve juntos. Los segundos van siempre en «00».
         const previo = n.previousSibling;
-        if (previo?.nodeType === Node.TEXT_NODE && /\d:$/.test(previo.nodeValue ?? '') && /^\d{2}$/.test(antes) && antes !== '00') n.nodeValue = '00';
+        if (previo?.nodeType === Node.TEXT_NODE && /Reenviar en 0:$/.test(previo.nodeValue ?? '') && /^\d{2}$/.test(antes) && antes !== '00') n.nodeValue = '00';
       }
       // El aro de la cuenta regresiva (`role="timer"`, components/alumna/espera/reloj.tsx) avanza con el reloj: se dibuja
       // siempre a tres cuartos, sin su transición de 1 s (para que la foto no la tome a medias).

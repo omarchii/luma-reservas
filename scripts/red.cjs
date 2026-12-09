@@ -195,6 +195,14 @@ for (const n of fs.readdirSync(resultados)) {
     fs.rmSync(path.join(resultados, n), { recursive: true, force: true });
   }
 }
+/** Borra el volumen de lo compilado de una fila (se vuelve a llenar, compilando en frío, en la corrida siguiente). */
+const volumenDe = (g) => `luma-e2e-hora-next-${carpeta}-${g.nombre}`;
+const borrarVolumen = (g) => spawnSync('docker', ['volume', 'rm', '-f', volumenDe(g)], { stdio: 'ignore' }).status === 0;
+// Con --base no se confía en lo compilado antes: cada fila que va a correr empieza con su volumen limpio.
+if (op.base) {
+  for (const g of aCorrer) borrarVolumen(g);
+  console.log(`› --base: ${aCorrer.length} volumen(es) de lo compilado borrados; esta corrida compila en frío.`);
+}
 const e2eHora = path.join(__dirname, 'e2e-hora.cjs');
 // Sin CAP_SALIDA: la red siempre deja las capturas donde las busca.
 // Tope de memoria por contenedor (medido el 2026-12-08: 4,1 a 4,9 GB cada uno); RED_MEMORIA=0 lo quita.
@@ -241,7 +249,16 @@ function correrGrupo(g) {
     }
     hijo.on('close', (codigo) => {
       const minutos = (Date.now() - inicio) / 60000;
-      registro.end(() => resolve({ ...g, codigo: codigo ?? 1, minutos }));
+      registro.end(() => {
+        // Una salida 137 (sin memoria) o un error del caché de Turbopack deja lo compilado a medias: se borra el volumen
+        // de esa fila para que la corrida siguiente no arrastre el daño.
+        const cache = /turbopack.*(error|panic|corrupt|failed)/i.test(fs.readFileSync(path.join(resultados, `${g.nombre}.log`), 'utf8'));
+        if (codigo === 137 || cache) {
+          const motivo = codigo === 137 ? 'salió con 137 (sin memoria)' : 'trae un error del caché de Turbopack';
+          console.warn(`› ${g.nombre} ${motivo}: ${borrarVolumen(g) ? 'se borró' : 'no se pudo borrar'} ${volumenDe(g)} (la próxima corrida de esa fila compila en frío).`);
+        }
+        resolve({ ...g, codigo: codigo ?? 1, minutos });
+      });
     });
   });
 }
