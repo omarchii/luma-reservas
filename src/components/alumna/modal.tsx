@@ -44,9 +44,10 @@ export function AModal({ open, onClose, className, closeButton = true, closeClas
             'fixed z-50 flex flex-col overflow-y-auto overscroll-contain bg-background text-[17px] leading-normal text-ink outline-none [scrollbar-width:none]',
             'transition-[opacity,scale,translate] duration-[450ms] ease-(--a-ease) data-ending-style:scale-[.96] data-ending-style:opacity-0 data-starting-style:scale-[.96] data-starting-style:opacity-0 motion-reduce:transition-none',
             // Bajo 1024 (D-58): la de pantalla completa sigue a todo lo ancho con su contenido en la columna de 560;
-            // la chica, con tope de 512 al centro.
+            // la chica, con tope de 512 al centro. El relleno va con el 100 % de lo que la contiene, no con `100vw`: una
+            // barra de desplazamiento clásica no encoge la columna.
             full
-              ? 'inset-0 max-lg:px-[max(0px,calc((100vw-560px)/2))] lg:inset-auto lg:top-1/2 lg:max-h-[88dvh] lg:-translate-y-1/2 lg:rounded-[24px] lg:shadow-[0_16px_48px_rgb(44_44_44/0.25)] lg:data-starting-style:-translate-y-[46%]'
+              ? 'inset-0 max-lg:px-[max(0px,calc((100%-560px)/2))] lg:inset-auto lg:top-1/2 lg:max-h-[88dvh] lg:-translate-y-1/2 lg:rounded-[24px] lg:shadow-[0_16px_48px_rgb(44_44_44/0.25)] lg:data-starting-style:-translate-y-[46%]'
               : 'inset-x-6 top-1/2 max-lg:mx-auto max-lg:max-w-[512px] max-h-[88dvh] -translate-y-1/2 rounded-[24px] shadow-[0_16px_48px_rgb(44_44_44/0.25)] data-starting-style:-translate-y-[46%]',
             'lg:inset-x-auto lg:left-1/2 lg:-translate-x-1/2',
             className,

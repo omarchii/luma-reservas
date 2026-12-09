@@ -45,7 +45,15 @@ test.describe('Tableta (D-58)', () => {
       expect((await caja(botones.first())).x).toBe(8);
       // A 390 la tira sigue con 6: (350 − 40) / 6.
       expect((await caja(dias.first())).width).toBeCloseTo(310 / 6, 0);
+
+      // En computadora la columna no lleva el tope de 560.
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await expect.poll(async () => (await caja(page.locator('[data-alumna]'))).width).toBe(1280);
+      await expect(page.locator('[data-alumna]')).toHaveCSS('max-width', 'none');
     });
+
+    // Reserva hecha a 768 (72 de arriba y foto de 190) se prueba en reservar.alumna.ts: la reserva de Sofía que ya existe
+    // no tiene liga en el horario, y reservar otra aquí cambiaría lo que cuentan las demás pruebas de Sofía.
   });
 
   test('a 768 la hoja de Entrar sube de abajo con tope de 560 al centro y el código va en 376; a 390 de orilla a orilla', async ({ page }) => {

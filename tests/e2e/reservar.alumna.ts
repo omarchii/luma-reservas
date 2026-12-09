@@ -40,6 +40,17 @@ test.describe('Elegir lugar', () => {
       }
       await pie.locator('dd').first().evaluate((dd) => { dd.textContent = 'Reformer 10'; });
       expect(await renglones(), 'con «Reformer 10» a 360').toEqual([]);
+      // D-58: en tableta (desde 600) Reserva hecha empieza a 72 de arriba y su foto mide 190 de alto, con el mismo encuadre.
+      await page.setViewportSize({ width: 768, height: 1024 });
+      const titulo = page.getByRole('heading', { level: 1, name: /Te esperamos/ });
+      const arriba = () => titulo.evaluate((h) => getComputedStyle(h.closest('.a-sube')!.parentElement!).paddingTop);
+      const foto = page.getByRole('region', { name: 'Tu boleto' }).locator('figure');
+      await expect.poll(arriba).toBe('72px');
+      await expect(foto).toHaveCSS('height', '190px');
+      await expect(foto.locator('img')).toHaveCSS('object-position', '50% 26%');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect.poll(arriba).toBe('24px');
+      await expect(foto).toHaveCSS('height', '128px');
     }
   });
 
