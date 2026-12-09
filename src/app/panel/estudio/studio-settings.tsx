@@ -176,7 +176,11 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
         footer={
           // Los botones de la hoja del dibujo (d-seg-b, libre-d.css:610-614): en celular uno sobre otro, al centro, de 230
           // por lo menos, Guardar arriba; en computadora en renglón, al centro, Guardar a la derecha, 12 entre ellos.
-          <div className="flex w-full flex-col items-center gap-2.5 lg:flex-row-reverse lg:justify-center lg:gap-3">
+          // Los botones están fuera del <form>: Ctrl S con el foco en ellos también guarda.
+          <div
+            className="flex w-full flex-col items-center gap-2.5 lg:flex-row-reverse lg:justify-center lg:gap-3"
+            onKeyDown={(e) => formRef.current && guardarConTeclas(e.nativeEvent, formRef.current)}
+          >
             {/* La pieza de la 4.8 (duda 6): apagado con «Cambia algo primero» mientras la hoja no cambie nada; sin «Descartar».
                 Al cerrar una hoja sus grupos vuelven a lo guardado (`revert`), así que `f.dirty` es lo de la hoja abierta. */}
             <BotonGuardar cambios={f.dirty} guardando={f.saving} form="estudio-hoja" className="[&>button]:min-w-[14.375rem] lg:[&>button]:min-w-0" />
