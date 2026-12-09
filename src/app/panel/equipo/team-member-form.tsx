@@ -41,6 +41,8 @@ type Existing = {
   /** Las versiones de la foto guardada que usa "Acomodar". */
   photoSources: PhotoSources | null;
   linkedAccount: { name: string; email: string } | null;
+  /** Sale en la última publicación: esconderla o quitarla la saca de la página al momento, y mostrarla la regresa. */
+  publicada: boolean;
 };
 
 const EMPTY: TeamFormValues = { name: '', certification: '', bio: '', kind: 'instructora', photoId: null };
@@ -342,7 +344,18 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
       toast.error(r.message);
       return;
     }
-    visibleUndo.current = showUndo(next ? `${name} volverá a salir en tu página cuando publiques.` : `Ocultaste a ${name}. No saldrá en tu página cuando publiques.`, () => applyVisible(!next));
+    // Si está en lo publicado, la web cambia al momento (decidido por el usuario el 2026-12-08); si no, espera a «Publicar».
+    const p = existing.publicada;
+    visibleUndo.current = showUndo(
+      next
+        ? p
+          ? `${name} vuelve a salir en tu página en unos minutos.`
+          : `${name} saldrá en tu página cuando publiques.`
+        : p
+          ? `Ocultaste a ${name}. Deja de salir en tu página en unos minutos.`
+          : `Ocultaste a ${name}.`,
+      () => applyVisible(!next),
+    );
   }
 
   const shownVisible = pendingVisible ?? visible;
@@ -372,7 +385,11 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
       dropDiscardUndo();
       const { id, name } = r.data;
       router.push('/panel/equipo');
-      showUndo(`Quitaste a ${name} del equipo. Sigue en tu página hasta que publiques.`, () => restoreTeamMemberAction(id), `Listo, ${name} volvió al equipo.`);
+      showUndo(
+        existing.publicada ? `Quitaste a ${name} del equipo. Deja de salir en tu página en unos minutos.` : `Quitaste a ${name} del equipo.`,
+        () => restoreTeamMemberAction(id),
+        `Listo, ${name} volvió al equipo.`,
+      );
     } catch {
       toast.error(NETWORK_ERROR);
     } finally {
