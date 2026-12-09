@@ -122,6 +122,17 @@ describe('regresar y deshacer', () => {
     expect((await getTeamMember(db, storage, nueva))!.visible).toBe(true);
   });
 
+  it('Deshacer de «Quitar de la página» con la ficha ya quitada del equipo es un choque: no la regresa (M-4 de la revisión)', async () => {
+    const duena = await makeMember(db);
+    const { id: nueva } = await createTeamMember(db, duena, { name: 'Sofía', role: 'Instructora', certification: '', bio: '', kind: 'instructora', photoId: null });
+    const sofia = await one(`equipo:${nueva}:visible`);
+    const r = await revertChange(db, duena, storage, sofia.id, sofia.fingerprint);
+    await removeTeamMember(db, duena, nueva, { expectedVersion: (await db.select().from(teamMember).where(eq(teamMember.id, nueva)))[0].version });
+    await expect(applyUndo(db, duena, storage, r.undo)).rejects.toBeInstanceOf(ConflictError);
+    const [row] = await db.select().from(teamMember).where(eq(teamMember.id, nueva));
+    expect(row.removedAt).not.toBeNull();
+  });
+
   it('esconder, quitar o volver a enseñar a alguien de la página no deja nada que publicar: la web ya cambió al momento (usuario, 2026-12-08)', async () => {
     const duena = await makeMember(db);
     const vero = await idOf('Vero');

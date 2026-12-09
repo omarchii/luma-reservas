@@ -8,6 +8,7 @@ import { UserFacingError } from '@/lib/errors';
 import { assertCan } from '@/lib/permissions/service';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { conLaWeb } from '@/lib/publish/con-la-web';
+import { estaPublicada } from '@/lib/publish/service';
 import { approveProfileChange, rejectProfileChange, undoApproval, type ReviewOpts } from '@/lib/team/requests';
 import type { TeamInputOutput } from '@/lib/team/schemas';
 import {
@@ -51,25 +52,31 @@ export async function getTeamMemberAction(id: string): Promise<ActionResult<Team
 /*
  * Esconder, quitar o volver a enseñar a alguien cambia lo que la web enseña (su lugar en Equipo y su nombre en el horario):
  * piden reconstruirla después de responder (`conLaWeb`), como guardar un paquete (decidido por el usuario el 2026-12-08;
- * M-3 de la revisión de calidad de la 2.7). Su ficha (foto, texto) sigue esperando a «Publicar».
+ * M-3 de la revisión de calidad de la 2.7). Solo si sale en lo publicado: si no, la web no cambia (M-5 de la revisión
+ * de coach-web). Su ficha (foto, texto) sigue esperando a «Publicar».
  */
+async function conLaWebSiSale<T>(r: ActionResult<T>, id: string): Promise<ActionResult<T>> {
+  const sale = r.ok && (await estaPublicada(db, id));
+  return conLaWeb(r, () => sale);
+}
+
 export async function setTeamVisibleAction(id: string, visible: boolean): Promise<ActionResult<{ version: number }>> {
   const r = await runAction((actor) => setTeamMemberVisible(db, actor, str(id), bool(visible)));
   if (r.ok) refresh(id);
-  return conLaWeb(r);
+  return conLaWebSiSale(r, id);
 }
 
 /** "Quitar del equipo": al momento, sin diálogo; la pantalla ofrece Deshacer (restoreTeamMemberAction). */
 export async function removeTeamMemberAction(id: string, expectedVersion: number): Promise<ActionResult<{ id: string; name: string }>> {
   const r = await runAction((actor) => removeTeamMember(db, actor, str(id), { expectedVersion: int(expectedVersion) }));
   if (r.ok) refresh(r.data.id);
-  return conLaWeb(r);
+  return conLaWebSiSale(r, id);
 }
 
 export async function restoreTeamMemberAction(id: string): Promise<ActionResult<{ version: number }>> {
   const r = await runAction((actor) => restoreTeamMember(db, actor, str(id)));
   if (r.ok) refresh(id);
-  return conLaWeb(r);
+  return conLaWebSiSale(r, id);
 }
 
 /** `ids` viene del navegador: reorderTeam revisa que sea la lista completa. */

@@ -76,10 +76,10 @@ La fuente de verdad visual siguen siendo los HTML de `docs/diseno/p3/`. Si el c�
 
 ### "Quitar del equipo"
 - Botón en la ficha, solo para quien puede editar el equipo.
-- Se quita al momento, sin diálogo, con el aviso "Quitaste a … del equipo. Sigue en tu página hasta que publiques." y Deshacer durante 7 s.
+- Se quita al momento, sin diálogo, con el aviso "Quitaste a … del equipo." y Deshacer durante 7 s. Si salía en la página, el aviso suma "Deja de salir en tu página en unos minutos." (cambiado por el usuario el 2026-12-08, ver «Esconder y quitar cambian la web al momento»).
 - Columna nueva `team_member.removed_at` (migración 0010). Una ficha quitada:
   - no sale en la lista del equipo, ni en el buscador, ni en las vistas previas;
-  - sigue en la página publicada hasta la siguiente publicación, y Publicar la cuenta como un cambio con el texto que ya existe para una ficha que sale de la página ("… ya no sale en tu página"). Regresar ese cambio desde Publicar la devuelve al equipo;
+  - sale de la página al momento (se pide reconstruir la web) y no cuenta como cambio sin publicar. **Solo se deshace en los 7 s del aviso** (aceptado por el usuario el 2026-12-08): ya no hay «… ya no sale en tu página» en Publicar ni «Regresar» que la devuelva al equipo;
   - no se puede editar ni recibir solicitudes.
 - Al quitarla:
   - sus solicitudes abiertas se cierran con un aviso a la coach;
@@ -87,6 +87,10 @@ La fuente de verdad visual siguen siendo los HTML de `docs/diseno/p3/`. Si el c�
   - queda en el registro.
 - Deshacer la devuelve con su orden, pero no vuelve a ligar la cuenta ni a abrir las solicitudes. Por eso Deshacer guarda lo que había y lo repone en una sola acción, para no dejar la ficha a medias.
 - No se borra de la base. Una ficha quitada y ya publicada se queda así; borrarla de verdad no entra en este paquete.
+
+### Esconder y quitar cambian la web al momento (2026-12-08)
+- Decidido por el usuario el 2026-12-08: esconder («Mostrar en tu página» apagado), quitar del equipo o volver a enseñar a alguien que sale en la última publicación pide reconstruir la web en seguida, como guardar un paquete. La página Equipo y el horario de la web la dejan de enseñar (o la vuelven a enseñar, con su ficha publicada) en unos minutos, y no cuenta como cambio sin publicar. Su ficha (nombre, foto, texto) sigue esperando a «Publicar». A quien nunca salió no se le reconstruye nada: mostrarla espera a «Publicar» («… sale en tu página»).
+- **Esconder es para quien ya no debe salir en la página**, no para vacaciones (decidido por el usuario el 2026-12-08). Las vacaciones se manejan en el horario (la coach no da clases) y en la web sigue saliendo. Por eso se acepta este caso: si alguien publica mientras ella está escondida, la publicación nueva ya no la trae, y al volver a enseñarla espera a «Publicar» como persona nueva (el aviso lo dice: «… saldrá en tu página cuando publiques»).
 
 ### "Acomodar" (Ficha y Galería)
 - Botón en la foto: abre el recortador de hoy (`photo-picker.tsx`) con la foto ya cargada, con "Volver a como estaba", "Cancelar" y "Usar así".

@@ -30,6 +30,7 @@ import { NETWORK_ERROR, SAVED_FOR_PUBLISH } from '@/lib/messages';
 import { TEAM_KINDS, TEAM_ROLES, roleOfKind, type TeamKind } from '@/lib/team/schemas';
 import { cn } from '@/lib/utils';
 import { createTeamMemberAction, getTeamMemberAction, removeTeamMemberAction, restoreTeamMemberAction, setTeamVisibleAction, updateTeamMemberAction } from './actions';
+import { avisoMostrar, avisoQuitar } from './avisos';
 
 /** Sin `role`: sale de `kind` ("Qué es en LÜMA"), en el servidor y en la vista previa. */
 export type TeamFormValues = { name: string; certification: string; bio: string; kind: TeamKind; photoId: string | null };
@@ -344,18 +345,7 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
       toast.error(r.message);
       return;
     }
-    // Si está en lo publicado, la web cambia al momento (decidido por el usuario el 2026-12-08); si no, espera a «Publicar».
-    const p = existing.publicada;
-    visibleUndo.current = showUndo(
-      next
-        ? p
-          ? `${name} vuelve a salir en tu página en unos minutos.`
-          : `${name} saldrá en tu página cuando publiques.`
-        : p
-          ? `Ocultaste a ${name}. Deja de salir en tu página en unos minutos.`
-          : `Ocultaste a ${name}.`,
-      () => applyVisible(!next),
-    );
+    visibleUndo.current = showUndo(avisoMostrar(name, next, existing.publicada), () => applyVisible(!next));
   }
 
   const shownVisible = pendingVisible ?? visible;
@@ -385,11 +375,8 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
       dropDiscardUndo();
       const { id, name } = r.data;
       router.push('/panel/equipo');
-      showUndo(
-        existing.publicada ? `Quitaste a ${name} del equipo. Deja de salir en tu página en unos minutos.` : `Quitaste a ${name} del equipo.`,
-        () => restoreTeamMemberAction(id),
-        `Listo, ${name} volvió al equipo.`,
-      );
+      // Escondida, ya no salía: no dice que deja de salir (M-1 de la revisión de coach-web).
+      showUndo(avisoQuitar(name, existing.publicada && shownVisible), () => restoreTeamMemberAction(id), `Listo, ${name} volvió al equipo.`);
     } catch {
       toast.error(NETWORK_ERROR);
     } finally {
@@ -438,7 +425,7 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
       />
       {!shownVisible && (
         <Notice tone="info" icon={EyeOff}>
-          <b className="font-semibold">Oculta de tu página.</b> Su ficha se queda completa, pero no sale en tu página hasta que la vuelvas a mostrar.
+          <b className="font-semibold">Oculta de tu página.</b> Su ficha se queda completa, pero no sale en tu página.
         </Notice>
       )}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">

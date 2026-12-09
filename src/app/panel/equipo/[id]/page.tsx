@@ -5,8 +5,7 @@ import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
 import { user } from '@/db/schema';
 import { getPhotoStorage } from '@/lib/photos/storage';
-import { lastDone } from '@/lib/publish/service';
-import type { SiteSnapshot } from '@/lib/publish/site';
+import { estaPublicada } from '@/lib/publish/service';
 import { can, requireMember } from '@/lib/session';
 import { getTeamMember } from '@/lib/team/service';
 import { TeamMemberForm } from '../team-member-form';
@@ -19,7 +18,7 @@ export default async function FichaPage({ params }: { params: Promise<{ id: stri
   const t = await getTeamMember(db, getPhotoStorage(), id); // un id que no es uuid da null
   if (!t) notFound();
   const [account] = t.userId ? await db.select({ name: user.name, email: user.email }).from(user).where(eq(user.id, t.userId)) : [];
-  const publicada = !!((await lastDone(db))?.snapshot as SiteSnapshot | undefined)?.equipo.some((m) => m.id === t.id);
+  const publicada = await estaPublicada(db, t.id);
 
   return (
     // El encabezado (con el nombre guardado) lo pone la ficha; la vuelta a Equipo, las migas del armazón.

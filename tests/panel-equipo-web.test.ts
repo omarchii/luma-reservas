@@ -1,10 +1,12 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { teamMember } from '@/db/schema';
+import { publication, teamMember } from '@/db/schema';
 import { loadMember, type Member } from '@/lib/member';
 import { syncCatalog } from '@/lib/permissions/service';
 import type { Publisher } from '@/lib/publish/providers';
+import { estaPublicada } from '@/lib/publish/service';
+import { buildPublicSite } from '@/lib/publish/site';
 import { ensureStartupPublication } from '@/lib/publish/startup';
 import { VIEW_AS_BLOCKED, type PanelSession } from '@/lib/view-as';
 import { createTestDb, makeMember } from './helpers/db';
@@ -39,6 +41,8 @@ beforeEach(async () => {
   (globalThis as unknown as { __lumaDb?: Db }).__lumaDb = db;
   await ensureStartupPublication(db);
   [{ id: gaby }] = await db.insert(teamMember).values({ name: 'Gaby', role: 'Instructora', kind: 'instructora', sortOrder: 1 }).returning({ id: teamMember.id });
+  // Gaby ya sale en la página: la publicación 1 la lleva.
+  await db.update(publication).set({ snapshot: await buildPublicSite(db) }).where(eq(publication.numero, 1));
   state.session = null;
   state.despues = [];
 });
@@ -101,6 +105,20 @@ describe('esconder, quitar y volver a enseñar a una coach', () => {
     expect(await removeTeamMemberAction(gaby, await version())).toMatchObject({ ok: false });
     expect(state.despues).toHaveLength(0);
     expect((await db.select().from(teamMember).where(eq(teamMember.id, gaby)))[0]).toMatchObject({ visible: true, removedAt: null });
+  });
+
+  it('a quien nunca salió en la página, esconderla, mostrarla o quitarla no cambia la web: no pide (M-5 de la revisión)', async () => {
+    const [{ id: nueva }] = await db.insert(teamMember).values({ name: 'Sofía', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
+    expect(await estaPublicada(db, nueva)).toBe(false);
+    expect(await estaPublicada(db, gaby)).toBe(true);
+    expect(await estaPublicada(db, 'no-es-uuid')).toBe(false);
+    await entra(await makeMember(db, { role: 'duena' }));
+    expect(await setTeamVisibleAction(nueva, false)).toMatchObject({ ok: true });
+    expect(await setTeamVisibleAction(nueva, true)).toMatchObject({ ok: true });
+    const v = (await db.select({ v: teamMember.version }).from(teamMember).where(eq(teamMember.id, nueva)))[0].v;
+    expect(await removeTeamMemberAction(nueva, v)).toMatchObject({ ok: true });
+    expect(await restoreTeamMemberAction(nueva)).toMatchObject({ ok: true });
+    expect(state.despues).toHaveLength(0);
   });
 
   it('su ficha (foto, texto) sigue esperando a «Publicar»: guardarla no pide', async () => {

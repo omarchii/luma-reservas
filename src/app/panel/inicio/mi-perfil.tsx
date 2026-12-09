@@ -91,7 +91,8 @@ export function MiPerfilInicio({ data, index }: { data: ProfileData | null; inde
           viewport={1100}
         />
         <div className="flex flex-col items-start gap-3.5">
-          <p className={EYEBROW}>{data.publishedCard ? 'Así apareces en tu página' : 'Así saldrás en tu página'}</p>
+          {/* Escondida no sale (la web la quita al momento; revisión de coach-web, M-2). */}
+          <p className={EYEBROW}>{data.publishedCard ? 'Así apareces en tu página' : data.member.visible ? 'Así saldrás en tu página' : 'Hoy no sales en la página'}</p>
           <h2 id="perfil-t" className="text-[28px] lg:text-[32px]">
             {complete ? (
               <>

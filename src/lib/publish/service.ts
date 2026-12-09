@@ -32,6 +32,15 @@ export async function lastDone(db: DbOrTx): Promise<PublicationRow | undefined> 
   return row;
 }
 
+/**
+ * Si la ficha sale en la última publicación lista. Solo entonces esconderla, quitarla o volver a enseñarla cambia la web
+ * al momento (`enLaPagina`); si no, espera a «Publicar» (decidido por el usuario el 2026-12-08).
+ */
+export async function estaPublicada(db: DbOrTx, teamMemberId: string): Promise<boolean> {
+  const snap = (await lastDone(db))?.snapshot as SiteSnapshot | undefined;
+  return !!snap?.equipo.some((m) => m.id === teamMemberId);
+}
+
 export async function running(db: DbOrTx): Promise<PublicationRow | undefined> {
   const [row] = await db.select().from(publication).where(eq(publication.status, 'publicando')).limit(1);
   return row;
