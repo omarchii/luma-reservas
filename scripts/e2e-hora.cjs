@@ -18,7 +18,14 @@ const carpeta = path.basename(raiz).toLowerCase().replace(/[^a-z0-9_.-]/g, '-');
 // La imagen trae el Chromium de la versión de Playwright que tiene instalada el proyecto.
 const version = require(path.join(raiz, 'node_modules/@playwright/test/package.json')).version;
 const imagen = `luma-e2e-hora:${version}`;
-const salida = path.join(raiz, 'test-results-hora');
+// Con RED_FILA (lo pone pnpm red: f1, f2… o «instalar»), el contenedor es una fila de la red: su salida va a
+// test-results-hora/<fila> y pnpm red ya revisó que nadie más corre y ya preparó la imagen.
+const fila = process.env.RED_FILA ?? '';
+if (fila && !/^[a-z0-9-]+$/.test(fila)) {
+  console.error(`RED_FILA no válida: «${fila}».`);
+  process.exit(2);
+}
+const salida = path.join(raiz, 'test-results-hora', fila);
 mkdirSync(salida, { recursive: true });
 
 const docker = (args, opciones = {}) => spawnSync('docker', args, { stdio: 'inherit', ...opciones });
@@ -28,22 +35,26 @@ if (docker(['info'], { stdio: 'ignore' }).status !== 0) {
   console.error('Docker no responde: enciende Docker Desktop y vuelve a correrlo.');
   process.exit(1);
 }
-// Dos a la vez de la misma carpeta compartirían node_modules y test-results-hora/.
-const corriendo = texto(['ps', '-q', '--filter', `name=luma-e2e-hora-${carpeta}-`]);
+// Dos a la vez de la misma carpeta compartirían node_modules y test-results-hora/ (las filas de la red las coordina pnpm red).
+const corriendo = fila ? '' : texto (['ps', '-q', '--filter', `name=luma-e2e-hora-${carpeta}-`]);
 if (corriendo) {
   console.error(`Ya corre una prueba a otra hora de esta carpeta (${corriendo.split('\n').join(', ')}). Espera a que termine o detenla con «docker stop <id>».`);
   process.exit(1);
 }
-if (!texto(['images', '-q', imagen])) console.log(`› Preparando la imagen ${imagen} (la primera vez baja unos 2 GB)…`);
+if (!fila && !texto(['images', '-q', imagen])) console.log(`› Preparando la imagen ${imagen} (la primera vez baja unos 2 GB)…`);
 // Con caché: solo tarda la primera vez o si cambia algo de scripts/e2e-hora/.
-const build = docker(['build', '-q', '--build-arg', `PLAYWRIGHT_VERSION=${version}`, '-t', imagen, path.join(__dirname, 'e2e-hora')]);
+const build = fila ? { status: 0 } : docker(['build', '-q', '--build-arg', `PLAYWRIGHT_VERSION=${version}`, '-t', imagen, path.join(__dirname, 'e2e-hora')]);
 if (build.status !== 0) process.exit(build.status ?? 1);
 
 const run = docker([
   'run', '--rm', '--init', '--ipc=host',
-  '--name', `luma-e2e-hora-${carpeta}-${Date.now()}`,
+  '--name', `luma-e2e-hora-${carpeta}-${fila ? `${fila}-` : ''}${Date.now()}`,
+  // Tope de memoria por contenedor (pnpm red): si uno se pasa, cae solo ese.
+  ...(process.env.RED_MEMORIA ? ['--memory', process.env.RED_MEMORIA] : []),
   // Las capturas (pnpm red): `-e NOMBRE` sin valor copia el del anfitrión, si lo tiene; si no, adentro no existe.
   '-e', 'CAPTURAS', '-e', 'TRES_PUNTOS', '-e', 'CAP_SALIDA',
+  // Las filas de la red: instalar una vez antes, y el informe json de cada fila.
+  '-e', 'SOLO_INSTALAR', '-e', 'SIN_INSTALAR', '-e', 'PLAYWRIGHT_JSON_OUTPUT_FILE',
   // El código, de solo lectura; los resultados salen a test-results-hora/.
   '-v', `${raiz}:/src:ro`,
   '-v', `${salida}:/salida`,
