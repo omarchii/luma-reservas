@@ -17,7 +17,7 @@ const CUENTA_HREF = '/panel/cuenta';
 
 /** Lo que se toca dentro de «Más»: se hunde un poco al apretar (p5-v2.css:276). Con menos movimiento, quieto. */
 const TOQUE =
-  'group relative block rounded-[1.125rem] text-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-ui motion-safe:active:scale-[.98]';
+  'group relative block rounded-[1.125rem] text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-ui motion-safe:active:scale-[.98]';
 
 /**
  * Lo que pinta el renglón de la tarjeta, como `RenglonLiga` (p5-v2.css:28-29): al pasar el ratón, marfil; si es la
@@ -75,7 +75,7 @@ export function MasContenido({
           enCuenta ? 'bg-arena' : 'hover:bg-hueso',
         )}
       >
-        {/* En arena, la inicial va en blanco para que no se pierda. */}
+        {/* En arena, el círculo de la inicial va en blanco para que no se pierda. */}
         <PersonAvatar person={person} className={cn('w-12 flex-none text-lg', enCuenta && 'bg-surface')} />
         <span className="flex min-w-0 flex-1 flex-col gap-px">
           <span className="truncate text-base leading-[1.3] font-medium">{person.name}</span>
