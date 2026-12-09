@@ -2,7 +2,7 @@
 
 import { Check, Ticket, Users } from 'lucide-react';
 import Link from 'next/link';
-import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { vozLlena } from '@/lib/alumna/espera-textos';
 import type { ClassView, CoachView } from '@/lib/alumna/horario';
@@ -20,7 +20,7 @@ const COLS = 'grid items-center gap-1.5 [grid-template-columns:30px_repeat(var(-
  * son las palabras (variante de globals.css, por el ancho del cuadro). Lo que no cambia con el ancho (el contorno de la
  * elegida, el carbón al pasar el cursor) sigue en `lg:`.
  */
-const CELDA = '@container flex h-11 flex-col items-center justify-center gap-[3px] rounded-[12px] font-heading text-base leading-none lg:sem-pal:flex-row lg:sem-pal:gap-1.5 lg:sem-pal:font-sans lg:sem-pal:text-[13px] lg:sem-pal:whitespace-nowrap';
+const CELDA = '@container group/celda flex h-11 flex-col items-center justify-center gap-[3px] rounded-[12px] font-heading text-base leading-none lg:sem-pal:flex-row lg:sem-pal:gap-1.5 lg:sem-pal:font-sans lg:sem-pal:text-[13px] lg:sem-pal:whitespace-nowrap';
 /** Lo que solo lleva la forma del celular: el número, la raya y el punto gris. */
 const NUM = 'lg:sem-pal:hidden';
 /** Las palabras de computadora. */
@@ -57,6 +57,7 @@ function HoraCelda({ time }: { time: string }) {
  * lado, más el contorno de 1.5 px cuando la celda lo puede llevar (el de «Te espera», o el de la clase
  * elegida en la página de la clase y al cambiar de clase, en «En lista» y «Último»; «Tuya» nunca lo lleva):
  * - «Te espera»: 55.6 + 3 + 14 + 2 × (1.5 + 3) = 81.6 → 82 px. Con 7 columnas, a 1425 y 1440; con 6, a 1366 y más.
+ *   Son el piso: con letra más ancha (Linux) lo que no cabe lo esconde `useIconosQueCaben`, que mide la palabra.
  * - «En lista»: 41.4 + 6 + 14 + 2 × (1.5 + 3) = 70.4 → 71 px. Con 7, a 1366 y más; con 6, a 1280 y más (a 1100 la cuenta
  *   da 70.98, menos de 71: no sale).
  * - «Último» con su punto: 38.5 + 6 + 5 + 2 × (1.5 + 3) = 58.5 → 59 px. Con 7, a 1100, 1280 y más (no a 1024, 1200 ni
@@ -71,6 +72,48 @@ const PUNTO_ULTIMO = 'lg:sem-pal:@max-[59px]:hidden';
 const ICONO_TUYA = 'lg:sem-pal:@max-[54px]:hidden';
 /** El ícono de la celda: 16 px y trazo 1.6 con la forma del celular; 14 y trazo 2 con palabras (`mas-2e.css:56`). */
 const ICONO = 'size-4 shrink-0 lg:sem-pal:size-3.5 lg:sem-pal:stroke-2';
+
+/**
+ * Los umbrales de arriba se midieron con la letra de Windows («Te espera» mide 55.6 px; «Tuya», 27.5). En Linux Chromium
+ * redondea el avance de cada letra a píxeles enteros y la misma palabra mide más («Te espera», 61), así que a 1440 con
+ * siete columnas (celda de 83.7) el ícono de «Te espera» quedaba con 1.4 px de aire, y el de «Tuya» con 2 de 54 a 56 px.
+ * Por eso, además, la semana mide en el aparato cada celda con ícono y palabra: si no llega a palabra + separación +
+ * ícono + contorno (el de «Te espera» o el de la elegida, si lo lleva) + 3 px de aire de cada lado, la celda lleva
+ * `data-apretada` y el ícono se esconde (DESIGN_RULES §6: sin lugar se quita el ícono, la letra se queda). Solo esconde:
+ * los umbrales siguen siendo el piso, y mandan antes de que esto corra (la página que llega del servidor).
+ * Lo que se mide se marca al pintar: la palabra con `data-palabra` y el ícono (o el punto) con `data-icono`.
+ */
+const AIRE = 3;
+const SIN_LUGAR = 'lg:sem-pal:group-data-[apretada]/celda:hidden';
+function useIconosQueCaben(semana: RefObject<HTMLElement | null>) {
+  // Sin dependencias: corre tras cada vez que se pinta la semana (cambian las celdas, la elegida o su contorno).
+  useLayoutEffect(() => {
+    const sec = semana.current;
+    if (!sec) return;
+    const celdas = [...sec.querySelectorAll<HTMLElement>(':scope [data-icono]')].map((icono) => icono.parentElement!);
+    const mide = (celda: HTMLElement) => {
+      const palabra = celda.querySelector<HTMLElement>(':scope > [data-palabra]');
+      const icono = celda.querySelector<HTMLElement>(':scope > [data-icono]');
+      if (!palabra || !icono) return;
+      // Con la forma del celular la palabra no se ve y el ícono va siempre.
+      if (getComputedStyle(palabra).display === 'none') return celda.removeAttribute('data-apretada');
+      const estilo = getComputedStyle(celda);
+      const contorno = estilo.boxShadow.includes('inset') ? 1.5 : 0;
+      // El ancho del ícono es el que tiene en su estilo, también escondido (14 px; 5 el punto de «Último»).
+      const necesita = palabra.getBoundingClientRect().width + (parseFloat(estilo.columnGap) || 0) + parseFloat(getComputedStyle(icono).width) + 2 * (contorno + AIRE);
+      celda.toggleAttribute('data-apretada', celda.getBoundingClientRect().width < necesita - 0.05);
+    };
+    celdas.forEach(mide);
+    // El ancho de la celda cambia con la ventana; el de la palabra, al cargar la letra o al pasar a palabras.
+    const ro = new ResizeObserver((cambios) => new Set(cambios.map((c) => (c.target.hasAttribute('data-palabra') ? c.target.parentElement! : c.target) as HTMLElement)).forEach(mide));
+    for (const celda of celdas) {
+      ro.observe(celda);
+      const palabra = celda.querySelector(':scope > [data-palabra]');
+      if (palabra) ro.observe(palabra);
+    }
+    return () => ro.disconnect();
+  });
+}
 
 /**
  * La coach de ese turno ese día. Con dos (lectura 8): sus caritas juntas, y «Dos» en celular o sus nombres en computadora.
@@ -165,8 +208,8 @@ function Celda({
   if (c.state === 'mia') {
     return (
       <span className={cn(CELDA, 'bg-em text-background lg:sem-pal:font-medium')}>
-        <Check aria-hidden className={cn('size-4 shrink-0 lg:sem-pal:size-3.5', ICONO_TUYA)} strokeWidth={2.2} />
-        <span aria-hidden className={PAL}>
+        <Check aria-hidden data-icono className={cn('size-4 shrink-0 lg:sem-pal:size-3.5', ICONO_TUYA, SIN_LUGAR)} strokeWidth={2.2} />
+        <span aria-hidden data-palabra className={PAL}>
           Tuya
         </span>
         <span className="sr-only">{`${nombre}, ${c.label}`}</span>
@@ -198,16 +241,16 @@ function Celda({
         )}
       >
         {of ? (
-          <Ticket aria-hidden className={cn(ICONO, ICONO_TE_ESPERA)} strokeWidth={1.6} />
+          <Ticket aria-hidden data-icono className={cn(ICONO, ICONO_TE_ESPERA, SIN_LUGAR)} strokeWidth={1.6} />
         ) : en ? (
-          <Users aria-hidden className={cn(ICONO, ICONO_EN_LISTA)} strokeWidth={1.6} />
+          <Users aria-hidden data-icono className={cn(ICONO, ICONO_EN_LISTA, SIN_LUGAR)} strokeWidth={1.6} />
         ) : null}
         {of || en ? null : (
           <span aria-hidden className={NUM}>
             –
           </span>
         )}
-        <span aria-hidden className={PAL}>
+        <span aria-hidden data-palabra className={PAL}>
           {of ? 'Te espera' : en ? 'En lista' : c.label}
         </span>
       </Link>
@@ -229,8 +272,8 @@ function Celda({
         <span aria-hidden className={NUM}>
           {c.free}
         </span>
-        {c.state === 'ultimo' ? <i aria-hidden className={cn('size-[5px] shrink-0 rounded-full bg-em', PUNTO_ULTIMO)} /> : null}
-        <span aria-hidden className={PAL}>
+        {c.state === 'ultimo' ? <i aria-hidden data-icono className={cn('size-[5px] shrink-0 rounded-full bg-em', PUNTO_ULTIMO, SIN_LUGAR)} /> : null}
+        <span aria-hidden data-palabra className={PAL}>
           {c.state === 'ultimo' ? 'Último' : `${c.free} lugares`}
         </span>
       </Link>
@@ -277,6 +320,8 @@ type Props = {
 /** Una semana del cuadro (`cuadroCel` y `cuadroPc` de mas-2c.js): días arriba, la coach de cada turno y las horas a un lado. */
 export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Reservar', abreDias, lista }: Props) {
   const { cols } = semana;
+  const cuadro = useRef<HTMLElement>(null);
+  useIconosQueCaben(cuadro);
   const byId = new Map(coaches.map((c) => [c.id, c]));
   const style = { '--n': cols.length } as CSSProperties;
   const todas = cols.flatMap((c) => c.dia?.classes ?? []);
@@ -300,6 +345,7 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Re
   return (
     // D-31: el cuadro es el contenedor `sem` y lleva su número de días: con eso globals.css decide si van números o palabras.
     <section
+      ref={cuadro}
       aria-label="Las clases de la semana"
       data-dias={cols.length}
       className="@container/sem flex flex-col gap-2.5 rounded-[24px] border border-transparent bg-(--a-card) p-3 shadow-(--a-card-shadow) lg:gap-3 lg:px-4 lg:py-5"

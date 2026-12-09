@@ -1,9 +1,25 @@
 import { clsx, type ClassValue } from "clsx"
 import { extendTailwindMerge } from "tailwind-merge"
 
-/** twMerge con las sombras y radios propios de globals.css (@theme): sin esto los toma por colores y no los reemplaza. */
-/* Ojo: shadow-lift, shadow-soft y las mezclas de varias sombras entre corchetes no se fusionan con shadow-line-ring; si se juntan, en el CSS gana el anillo. (Sin escribir aquí una clase de ejemplo: Tailwind lee este archivo y una clase con «…» rompe el CSS.) */
-const twMerge = extendTailwindMerge({ extend: { theme: { shadow: ["line-ring", "card", "win", "up"], radius: ["card"] } } })
+/**
+ * ¿Es una mezcla de sombras entre corchetes (`shadow-[var(--shadow),0_0_0_1px_var(--line)]`)? tailwind-merge toma por
+ * color de sombra lo que empieza con `var(`. Una coma afuera de los paréntesis separa sombras; la de `rgba()`, no.
+ */
+export function esMezclaDeSombras(valor: string): boolean {
+  if (!valor.startsWith("[") || !valor.endsWith("]")) return false
+  let hondo = 0
+  for (const c of valor.slice(1, -1)) {
+    if (c === "(") hondo++
+    else if (c === ")") hondo--
+    else if (c === "," && hondo === 0) return true
+  }
+  return false
+}
+
+/** twMerge con las sombras y radios propios de globals.css (@theme) y las mezclas de sombras: sin esto los toma por colores y no los reemplaza. */
+const twMerge = extendTailwindMerge({
+  extend: { theme: { shadow: ["line-ring", "card", "win", "up", "soft", "lift", esMezclaDeSombras], radius: ["card"] } },
+})
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))

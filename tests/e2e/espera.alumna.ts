@@ -54,10 +54,12 @@ const ANCHOS_SEMANA = [1024, 1100, 1200, 1215, 1280, 1366, 1440];
  * Cada ícono que se ve en una celda de la semana (el de «Te espera», «En lista» y «Tuya», o el punto de «Último»): que
  * no esté aplastado ni el texto cortado, y que de la orilla de la celda a lo primero (el ícono) y de lo último (el fin del
  * texto) a la otra orilla haya al menos 3 px después del contorno, si la celda lo lleva (el de «Te espera» o el de la
- * clase elegida, 1.5 px). Devuelve lo que no cumple.
+ * clase elegida, 1.5 px). Devuelve lo que no cumple. Mide un cuadro después: el ícono de «Te espera» lo decide la
+ * página midiendo la palabra (`IconoTeEspera`, week-grid.tsx) cuando la celda cambia de ancho.
  */
 function iconosApretados(semana: Locator) {
-  return semana.evaluate((sec) => {
+  return semana.evaluate(async (sec) => {
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
     const mal: string[] = [];
     for (const ic of sec.querySelectorAll<Element>('a > svg, span > svg, a > i, span > i')) {
       if (ic.tagName === 'I' && ic.textContent) continue; // la etiqueta del día («HOY», «LUN»), no un punto
@@ -83,14 +85,16 @@ function iconosApretados(semana: Locator) {
  * Una celda a todos los anchos, de 40 a 110 px de medio en medio (se le fija el ancho): cada vez que su ícono se ve, que
  * tenga sus 3 px de aire después del contorno, y que a 110 px sí se vea. Así se prueba el umbral de cada celda también
  * con los anchos que esta semana de prueba no trae (los de seis columnas) y con el contorno de la clase elegida.
+ * Cada ancho se mira un cuadro después de ponerlo (ver `iconosApretados`).
  */
 function barrido(celda: Locator) {
-  return celda.evaluate((c: HTMLElement) => {
+  return celda.evaluate(async (c: HTMLElement) => {
     const mal: string[] = [];
     const ic = c.querySelector(':scope > svg, :scope > i')!;
     const txt = [...c.children].find((x) => x.tagName === 'SPAN' && !x.classList.contains('sr-only') && !x.classList.contains('lg:sem-pal:hidden'))!;
     for (let w = 40; w <= 110; w += 0.5) {
       c.style.width = `${w}px`;
+      await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
       const se = getComputedStyle(ic).display !== 'none';
       if (!se) {
         if (w === 110) mal.push(`«${txt.textContent}» sin ícono a 110 px`);
@@ -107,6 +111,24 @@ function barrido(celda: Locator) {
     }
     c.style.width = '';
     return mal;
+  });
+}
+
+/**
+ * Si el ícono de «Te espera» cabe en su celda según la regla (DESIGN_RULES §6): la palabra como se pinta en este aparato,
+ * más la separación, el ícono de 14 px y, de cada lado, el contorno de 1.5 y 3 px de aire. Devuelve también la cuenta.
+ */
+function teEsperaCabe(celda: Locator) {
+  return celda.evaluate(async (c) => {
+    await document.fonts.ready;
+    const palabra = [...c.children].find((x) => x.tagName === 'SPAN' && getComputedStyle(x).display !== 'none' && !x.classList.contains('sr-only'))!;
+    const r = document.createRange();
+    r.selectNodeContents(palabra);
+    const p = r.getBoundingClientRect().width;
+    const sep = parseFloat(getComputedStyle(c).columnGap) || 0;
+    const necesita = p + sep + 14 + 2 * (1.5 + 3);
+    const mide = c.getBoundingClientRect().width;
+    return { cabe: mide >= necesita - 0.05, cuenta: `palabra ${p.toFixed(1)} + ${sep} + 14 + 9 = ${necesita.toFixed(1)} px; celda ${mide.toFixed(1)}` };
   });
 }
 
@@ -255,25 +277,31 @@ for (const [proyecto, ancho] of ANCHOS) {
     });
 
     // DESIGN_RULES §6 (decisiones del 2026-12-05): en la semana de computadora el ícono de «Te espera» sale solo si cabe
-    // con 3 px de aire en la celda (umbral de 82 px). La semana de prueba trae siete columnas (scripts/e2e-prepare.ts pone
-    // una clase el domingo que viene; con CAPTURAS no), el caso más justo: la celda mide 83.7 px a 1440 y también a 1425
-    // (1440 en Windows con la barra de desplazamiento clásica), con ícono y letra; 63.1 a 1280, solo la letra, que sigue a
-    // 13 px. Con seis columnas la celda mide más (99 a 1440, 89.3 a 1366): el barrido de anchos lo cubre.
-    test('la semana de computadora: «Te espera» con su ícono a 1440 y solo la letra a 1280', async ({ page }, info) => {
+    // con 3 px de aire después del contorno. La semana de prueba trae siete columnas (scripts/e2e-prepare.ts pone una clase
+    // el domingo que viene; con CAPTURAS no), el caso más justo: la celda mide 83.7 px a 1440 y también a 1425 (1440 en
+    // Windows con la barra de desplazamiento clásica); 63.1 a 1280, solo la letra, que sigue a 13 px. Con seis columnas la
+    // celda mide más (99 a 1440, 89.3 a 1366): el barrido de anchos lo cubre. Si a 1440 cabe depende de la letra del aparato:
+    // «Te espera» mide 55.6 px en Windows (cabe, con ícono) y 61 en Linux, que redondea cada letra a píxeles enteros (no
+    // cabe: solo la letra). La prueba pide lo que diga la regla con la palabra medida ahí mismo, en los dos sentidos: con
+    // ícono si cabe y sin él si no.
+    test('la semana de computadora: «Te espera» con su ícono solo si cabe con aire (a 1440 y 1425 según la letra) y solo la letra a 1280', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto || ancho !== 'compu', 'Solo la semana de computadora');
       await visit(page, '/');
       for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
       await conLaSemana(page, async (semana) => {
         const celda = semana.locator(`a[href^="/clase/${casos(ancho).oferta}"]`);
-        await expect(celda.locator('svg')).toBeVisible();
+        await expect(celda.getByText('Te espera')).toBeVisible();
         // Las siete columnas (un día por <b> en la cabecera). Con CAPTURAS no hay clase en domingo: van seis.
         if (!process.env.CAPTURAS) {
           await expect(semana.locator('b')).toHaveCount(7);
           expect((await celda.boundingBox())!.width).toBeCloseTo(83.7, 0);
         }
-        await page.setViewportSize({ width: 1425, height: 900 });
-        await expect(celda.locator('svg')).toBeVisible();
-        test.info().annotations.push({ type: 'celda a 1425', description: `${(await celda.boundingBox())!.width.toFixed(2)} px` });
+        for (const width of [1440, 1425]) {
+          await page.setViewportSize({ width, height: 900 });
+          const { cabe, cuenta } = await teEsperaCabe(celda);
+          test.info().annotations.push({ type: `«Te espera» a ${width}`, description: cuenta });
+          await expect(celda.locator('svg'), `a ${width}: ${cuenta}`).toBeVisible({ visible: cabe });
+        }
         await page.setViewportSize({ width: 1280, height: 900 });
         await expect(celda.locator('svg')).toBeHidden();
         await expect(celda.getByText('Te espera')).toBeVisible();

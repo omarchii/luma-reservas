@@ -6,39 +6,35 @@ import { Sheet } from '@/components/kit/sheet';
 import { useSignOut } from '@/lib/hooks/use-sign-out';
 import { SITE_HOST, SITE_URL } from '@/lib/site-url';
 import { cn } from '@/lib/utils';
-import { NavBadge } from './nav-badge';
 import { NAV_ICONS } from './nav-icons';
-import { badgeText, isActive, type NavItem } from './nav-items';
+import { parteDe, type ParteDef } from './nav-items';
 import { PersonAvatar } from './person-avatar';
 import type { SidePerson } from './side-nav';
 
-const ACCOUNT_HREF = '/panel/cuenta';
-
 const ROW =
-  'flex min-h-16 items-center gap-4 rounded-[var(--r-m)] px-3 py-2.5 text-ink hover:bg-ink/6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-[background-color,transform] motion-safe:duration-(--t-fast) motion-safe:active:scale-[.98]';
+  'flex min-h-16 items-center gap-4 rounded-[var(--r-m)] px-3 py-2.5 text-ink hover:bg-ink/6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-[background-color,scale] motion-safe:duration-(--t-fast) motion-safe:active:scale-[.98]';
 
 /**
- * "Más" del celular (P3 `#mas`): las secciones que no caben en la barra, en renglones grandes.
- * Mi cuenta va arriba con la foto y el nombre de quien tiene la sesión, como en el menú de computadora.
- * Al final, "Ver mi página" abre la web en otra pestaña y "Cerrar sesión".
+ * «Más» del celular (bloque 5, `mas-cel`; p5-v2.js:17-23): lo que `barraDe` deja fuera de la barra.
+ * Tu cuenta va arriba con tu foto y tu nombre; abajo, lo demás (Ajustes; Reportes cuando exista), «Ver mi página» y «Cerrar sesión».
+ * Quien tiene cuatro partes o menos (la coach) no la tiene: cierra sesión desde Cuenta.
  */
 export function MoreSheet({
   open,
   onOpenChange,
   items,
-  badges,
   pathname,
   person,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  items: NavItem[];
-  badges: Partial<Record<string, number>>;
+  items: ParteDef[];
   pathname: string;
   person: SidePerson;
 }) {
-  const account = items.find((i) => i.href === ACCOUNT_HREF);
-  const rest = items.filter((i) => i.href !== ACCOUNT_HREF);
+  const activa = parteDe(pathname);
+  const account = items.find((i) => i.parte === 'cuenta');
+  const rest = items.filter((i) => i.parte !== 'cuenta');
   const close = () => onOpenChange(false);
   const { signOut, leaving } = useSignOut();
 
@@ -49,40 +45,29 @@ export function MoreSheet({
           <Link
             href={account.href}
             onClick={close}
-            aria-label={`${person.name}, Mi cuenta`}
-            aria-current={isActive(pathname, account.href) ? 'page' : undefined}
-            className={cn(ROW, 'mb-3', isActive(pathname, account.href) && 'bg-tint')}
+            aria-label={`${person.name}, tu cuenta`}
+            aria-current={activa === 'cuenta' ? 'page' : undefined}
+            className={cn(ROW, 'mb-3', activa === 'cuenta' && 'bg-tint')}
           >
             <PersonAvatar person={person} className="w-12 text-lg" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[1.0625rem] leading-tight font-medium">{person.name}</span>
-              <span className="block text-base text-muted-ink">{person.role ? `${person.role} · Mi cuenta` : 'Mi cuenta'}</span>
+              <span className="block text-base text-muted-ink">{person.role ? `${person.role} · Tu cuenta` : 'Tu cuenta'}</span>
             </span>
             <ChevronRight className="size-5 shrink-0 text-muted-ink" aria-hidden />
           </Link>
         )}
         <ul className="flex flex-col gap-1 rounded-[var(--r-l)] bg-surface p-1.5 shadow-line-ring">
-          {rest.map((item) => {
-            const Icon = NAV_ICONS[item.icon];
-            const active = isActive(pathname, item.href);
-            const n = badges[item.href];
+          {rest.map((p) => {
+            const Icon = NAV_ICONS[p.icono];
+            const active = activa === p.parte;
             return (
-              <li key={item.href}>
-                <Link
-                  href={item.href}
-                  onClick={close}
-                  aria-current={active ? 'page' : undefined}
-                  aria-label={n ? `${item.label}, ${badgeText(item, n)}` : undefined}
-                  className={cn(ROW, active && 'bg-tint')}
-                >
+              <li key={p.parte}>
+                <Link href={p.href} onClick={close} aria-current={active ? 'page' : undefined} className={cn(ROW, active && 'bg-tint')}>
                   <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-tint">
                     <Icon className="size-5" />
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[1.0625rem] leading-tight font-medium">{item.label}</span>
-                    {item.description && <span className="block text-base text-muted-ink">{item.description}</span>}
-                  </span>
-                  {n ? <NavBadge n={n} /> : null}
+                  <span className="min-w-0 flex-1 text-[1.0625rem] leading-tight font-medium">{p.etiqueta}</span>
                   <ChevronRight className="size-5 shrink-0 text-muted-ink" aria-hidden />
                 </Link>
               </li>

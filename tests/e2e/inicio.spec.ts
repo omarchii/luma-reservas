@@ -46,15 +46,16 @@ test.describe('Inicio (coach)', () => {
 test.describe('Armazón (dueña)', () => {
   test.use({ storageState: DUENA });
 
-  test('en computadora, el buscador va arriba y el menú lleva "Ver mi página"', async ({ page }, info) => {
+  test('en computadora, el buscador va arriba y "Ver mi página" está en Ajustes', async ({ page }, info) => {
     test.skip(info.project.name !== 'computadora', 'Solo computadora');
-    // En Avisos y no en Inicio: Inicio tiene su propio botón "Ver mi página".
     await visit(page, '/panel/avisos');
-    await expect(page.getByText('Panel del equipo', { exact: true })).toBeVisible();
     // Un solo buscador, en la barra de arriba (ya no en el menú).
     await expect(page.getByRole('button', { name: /^Buscar/ })).toHaveCount(1);
     await expect(page.getByRole('region', { name: 'Barra de arriba' }).getByRole('button', { name: /^Buscar/ })).toBeVisible();
-    const web = page.getByRole('link', { name: /^Ver mi página/ });
+    // «Ver mi página» ya no está en el menú: es un renglón de Ajustes.
+    await expect(page.getByRole('navigation', { name: 'Menú principal' }).getByRole('link', { name: /^Ver mi página/ })).toHaveCount(0);
+    await visit(page, '/panel/ajustes');
+    const web = page.getByRole('link', { name: /Ver mi página/ });
     await expect(web).toBeVisible();
     await expect(web).toHaveAttribute('href', /^https?:\/\/[^/]+/);
     await expect(web).toHaveAttribute('target', '_blank');
@@ -62,12 +63,15 @@ test.describe('Armazón (dueña)', () => {
     await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeHidden();
   });
 
-  test('en el teléfono, "Más" lleva "Ver mi página"', async ({ page }, info) => {
+  test('en el teléfono, no hay «Más»: la barra es Inicio, Ajustes y Cuenta, y «Ver mi página» está en Ajustes', async ({ page }, info) => {
     test.skip(info.project.name !== 'telefono', 'Solo teléfono');
     await visit(page, '/panel');
     await expect(page.getByRole('navigation', { name: 'Menú principal' })).toBeHidden();
-    await page.getByRole('navigation', { name: 'Secciones' }).getByRole('button', { name: /^Más/ }).click();
-    const web = page.getByRole('dialog', { name: 'Más' }).getByRole('link', { name: /^Ver mi página/ });
+    const barra = page.getByRole('navigation', { name: 'Secciones' });
+    await expect(barra.getByRole('link')).toHaveText(['Inicio', 'Ajustes', 'Cuenta']);
+    await expect(page.getByRole('button', { name: /^Más/ })).toHaveCount(0);
+    await visit(page, '/panel/ajustes');
+    const web = page.getByRole('link', { name: /Ver mi página/ });
     await expect(web).toBeVisible();
     await expect(web).toHaveAttribute('target', '_blank');
   });
@@ -76,25 +80,18 @@ test.describe('Armazón (dueña)', () => {
 test.describe('Armazón (coach)', () => {
   test.use({ storageState: COACH });
 
-  test('en el teléfono, "Más" lleva Mi cuenta y "Ver mi página"', async ({ page }, info) => {
+  test('en el teléfono, la barra lleva a Cuenta y no hay «Más»', async ({ page }, info) => {
     test.skip(info.project.name !== 'telefono', 'Solo teléfono');
     await visit(page, '/panel/avisos');
-    await page.getByRole('navigation', { name: 'Secciones' }).getByRole('button', { name: /^Más/ }).click();
-    const more = page.getByRole('dialog', { name: 'Más' });
-    await expect(more.getByRole('link', { name: /Mi cuenta$/ })).toBeVisible();
-    const web = more.getByRole('link', { name: /^Ver mi página/ });
-    await expect(web).toBeVisible();
-    await expect(web).toHaveAttribute('target', '_blank');
-    await expect(more.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Más/ })).toHaveCount(0);
+    await page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Cuenta' }).click();
+    await expect(page).toHaveURL(/\/panel\/cuenta$/);
   });
 
-  test('en la computadora, el nombre de abajo abre Mi cuenta o Cerrar sesión', async ({ page }, info) => {
+  test('en la computadora, el nombre de abajo lleva a Cuenta', async ({ page }, info) => {
     test.skip(info.project.name !== 'computadora', 'Solo computadora');
     await visit(page, '/panel/avisos');
-    await page.getByRole('button', { name: /, tu cuenta$/ }).click();
-    const menu = page.getByRole('menu');
-    await expect(menu.getByRole('menuitem')).toHaveText(['Mi cuenta', 'Cerrar sesión']);
-    await menu.getByRole('menuitem', { name: 'Mi cuenta' }).click();
+    await page.getByRole('link', { name: /, tu cuenta$/ }).click();
     await expect(page).toHaveURL(/\/panel\/cuenta$/);
     await expect(page.getByRole('menu')).toHaveCount(0);
   });

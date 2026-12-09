@@ -7,6 +7,7 @@ import { FieldMessage } from '@/components/kit/field-message';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { describedBy } from '@/lib/aria-campo';
 import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { changeEmailAction } from '../actions';
@@ -91,7 +92,7 @@ export function EmailEditor({ memberId, name }: { memberId: string; name: string
           if (error) setError(undefined);
         }}
         aria-invalid={error ? true : undefined}
-        aria-describedby={['new-email-hint', error && 'new-email-error'].filter(Boolean).join(' ')}
+        aria-describedby={describedBy('new-email-hint', error && 'new-email-error')}
       />
       <FieldMessage id="new-email-error">{error}</FieldMessage>
       <div className="flex flex-wrap gap-2">
