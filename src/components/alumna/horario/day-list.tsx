@@ -71,8 +71,9 @@ function Estado({ c, apagada, lista }: { c: ClassView; apagada: boolean; lista: 
     );
   }
   const acento = c.state === 'ultimo' || c.state === 'mia';
+  // El estado común también baja a dos renglones si no cabe: con «10:00» a 360, «Reservas cerradas» (C8, revisión de la tanda 10).
   return (
-    <span className={cn(base, gris, acento && 'font-medium text-em')}>
+    <span className={cn(base, gris, acento && 'font-medium text-em', CEDE_TEXTO)}>
       {c.state === 'mia' ? <Check aria-hidden className="size-3.5" strokeWidth={2} /> : null}
       {c.state === 'ultimo' ? <i aria-hidden className="size-2 rounded-full bg-em" /> : null}
       {c.label}
