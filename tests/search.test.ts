@@ -24,15 +24,26 @@ describe('matchItems', () => {
     expect(matchItems(many, '')).toHaveLength(10);
     expect(matchItems(many, 'seccion')).toHaveLength(8);
   });
-  it('busca también en la pista, después del nombre', () => {
+  it('busca también en la pista y en las palabras escondidas, después del nombre', () => {
     const more: SearchItem[] = [
-      { kind: 'seccion', label: 'Estudio', hint: 'Teléfono, dirección, horario y redes', href: '/panel/estudio' },
+      { kind: 'seccion', label: 'Estudio', hint: 'Tu página · contacto, dirección y redes', keywords: ['teléfono', 'horario'], href: '/panel/estudio' },
       { kind: 'seccion', label: 'Horario de clases', href: '/panel/horario' },
       { kind: 'cuenta', label: 'Ana López', hint: 'ana@prueba.mx', href: '/panel/usuarios/a' },
     ];
     expect(matchItems(more, 'horario').map((i) => i.label)).toEqual(['Horario de clases', 'Estudio']);
     expect(matchItems(more, 'ana@').map((i) => i.label)).toEqual(['Ana López']);
     expect(matchItems(more, 'direccion').map((i) => i.label)).toEqual(['Estudio']);
+    expect(matchItems(more, 'telefono').map((i) => i.label)).toEqual(['Estudio']);
+  });
+  it('las palabras escondidas van después de la pista y encuentran la frase entera', () => {
+    const more: SearchItem[] = [
+      { kind: 'seccion', label: 'Cuenta', keywords: ['cerrar sesión'], href: '/panel/cuenta' },
+      { kind: 'seccion', label: 'Galería', hint: 'Las fotos y su cerrado', href: '/panel/galeria' },
+    ];
+    expect(matchItems(more, 'cerra').map((i) => i.label)).toEqual(['Galería', 'Cuenta']);
+    expect(matchItems(more, 'cerrar sesion').map((i) => i.label)).toEqual(['Cuenta']);
+    expect(matchItems(more, 'sesión').map((i) => i.label)).toEqual(['Cuenta']);
+    expect(matchItems(more, 'esion')).toEqual([]);
   });
   it('agrupa por tipo en un orden fijo, sin mezclar', () => {
     const mixed: SearchItem[] = [

@@ -115,8 +115,9 @@ export function SaveBar() {
  * "Guarda o descarta antes de salir") y Ctrl S / ⌘ S guarda en vez de descargar la página (no con un
  * diálogo abierto ni mientras se compone un acento). Los enlaces a la misma ruta con otra `?búsqueda` también
  * cuentan como salir (ver link-guard.ts).
- * Límite: el botón Atrás del navegador y la navegación desde código (router.push, la paleta de búsqueda) no
- * se detienen; cerrar o recargar la pestaña sí avisa (beforeunload, en useSaveBar).
+ * La ✕, el gesto de regresar (useRegresar) y el buscador también: hacen `bump` y no salen.
+ * Límite: el botón Atrás del navegador y el resto de la navegación desde código (router.push) no se detienen;
+ * cerrar o recargar la pestaña sí avisa (beforeunload, en useSaveBar).
  */
 export function SaveBarGuard() {
   const { state, bump } = useSaveBarSlot();
