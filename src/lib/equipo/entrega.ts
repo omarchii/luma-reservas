@@ -68,10 +68,15 @@ async function deQuien(db: DbOrTx, classId: string, tipo: TipoAvisoClase) {
       .where(and(eq(waitlistEntry.classId, classId), inArray(waitlistEntry.status, [...EN_LA_FILA])));
   }
   const enPie = tipo === 'clase_cancelada' || tipo === 'reserva_cancelada' ? undefined : inArray(booking.status, HOLDING);
-  return db
-    .select({ id: booking.id, studentId: booking.studentId })
+  const filas = await db
+    .select({ id: booking.id, studentId: booking.studentId, status: booking.status })
     .from(booking)
     .where(and(eq(booking.classId, classId), enPie));
+  if (tipo !== 'reserva_cancelada') return filas;
+  // Quien después volvió a reservar esa misma clase ya está anotada: su «El estudio canceló tu reserva» no cuenta (H-2 de
+  // la revisión de t-rama). Con la clase cancelada no pasa: una clase cancelada no se vuelve a reservar.
+  const anotadas = new Set(filas.filter((r) => HOLDING.includes(r.status)).map((r) => r.studentId));
+  return filas.filter((r) => !anotadas.has(r.studentId));
 }
 
 /**
