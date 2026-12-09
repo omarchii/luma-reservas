@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buscaPersonas, destinosDeBusqueda } from '@/lib/panel/buscador-destinos';
+import { buscaPersonas, destinosDeBusqueda, pistaDe } from '@/lib/panel/buscador-destinos';
 import { DEFAULT_ROLE_TEMPLATES } from '@/lib/permissions/catalog';
 import { matchItems } from '@/lib/search';
 
@@ -12,7 +12,8 @@ describe('destinos del buscador', () => {
     // Clases y Alumnas entran cuando tengan pantalla (`existe`): entonces esta lista las suma después de Inicio.
     // «Tu página» primero, como la página de Ajustes (duda 24).
     expect(d.map((x) => x.label)).toEqual(['Inicio', 'Ajustes', 'Estudio', 'Equipo', 'Galería', 'Publicar', 'Permisos', 'Avisos', 'Cuenta']);
-    expect(d.find((x) => x.label === 'Permisos')).toEqual({ kind: 'seccion', label: 'Permisos', href: '/panel/usuarios', hint: 'Ajustes · quién entra y qué puede hacer' });
+    expect(d.find((x) => x.label === 'Permisos')).toMatchObject({ kind: 'seccion', label: 'Permisos', href: '/panel/usuarios', hint: 'Ajustes · quién entra y qué puede hacer' });
+    expect(d.find((x) => x.label === 'Ajustes')?.hint).toBeUndefined();
     expect(d.find((x) => x.label === 'Estudio')?.hint).toBe('Tu página · contacto, dirección y redes');
     expect(d.some((x) => x.label === 'Usuarios')).toBe(false);
   });
@@ -25,6 +26,34 @@ describe('destinos del buscador', () => {
     const d = destinosDeBusqueda(gerencia);
     expect(matchItems(d, 'permisos')[0]?.label).toBe('Permisos');
     expect(matchItems(d, 'contraseña')[0]?.label).toBe('Cuenta');
+  });
+
+  it('también por palabras que no se ven (las de las frases de antes)', () => {
+    const d = destinosDeBusqueda(gerencia);
+    const primero = (q: string) => matchItems(d, q)[0]?.label;
+    expect(primero('teléfono')).toBe('Estudio');
+    expect(primero('horario')).toBe('Estudio'); // «Cambiar horario» está en Estudio.
+    expect(primero('coach')).toBe('Equipo');
+    expect(primero('bio')).toBe('Equipo');
+    expect(primero('usuarios')).toBe('Permisos');
+    expect(primero('cerrar sesión')).toBe('Cuenta');
+    expect(primero('letra')).toBe('Cuenta');
+    // La coach no tiene Equipo: «bio» la lleva a Mi perfil.
+    expect(matchItems(destinosDeBusqueda(coach), 'bio')[0]?.label).toBe('Mi perfil');
+    // Las palabras no se ven: la frase de la derecha es la del dibujo.
+    expect(d.find((x) => x.label === 'Estudio')?.hint).toBe('Tu página · contacto, dirección y redes');
+  });
+
+  it('las tres que sugiere el buscador vacío encuentran algo a Gerencia', () => {
+    const d = destinosDeBusqueda(gerencia);
+    for (const q of ['equipo', 'horario', 'publicar']) expect(matchItems(d, q).length, q).toBeGreaterThan(0);
+  });
+
+  it('la frase va por la dirección; sin frase propia, un renglón de Ajustes sigue a su grupo', () => {
+    expect(pistaDe('/panel/estudio', 'Datos del estudio', 'Tu página')).toBe('Tu página · contacto, dirección y redes');
+    expect(pistaDe('/panel/resenas', 'Reseñas', 'Tu página')).toBe('Tu página · reseñas');
+    expect(pistaDe('/panel/paquetes', 'Paquetes', 'Lo que vendes')).toBe('Ajustes · lo que vendes');
+    expect(pistaDe('/panel/otra', 'Otra')).toBeUndefined();
   });
 
   it('busca personas solo con quien edita fichas o gestiona cuentas', () => {

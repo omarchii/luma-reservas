@@ -15,6 +15,8 @@ export type SearchItem = {
   href: string;
   /** Lo que se ve a la derecha (la descripción de la sección, el rol o el correo). También se busca en ella. */
   hint?: string;
+  /** Palabras que también lo encuentran y no se ven (por ejemplo, «teléfono» lleva a Estudio). Cuentan después de la pista. */
+  keywords?: readonly string[];
 };
 
 const KINDS: { kind: SearchKind; label: string }[] = [
@@ -31,11 +33,15 @@ export const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu,
 // Una "palabra" deja el correo entero (ana@prueba.mx) y separa por espacios, comas y demás.
 const words = (s: string) => norm(s).split(/[^\p{L}\p{N}@._+]+/u).filter(Boolean);
 
-/** 0: una palabra del nombre empieza así. 1: el nombre lo contiene. 2: una palabra de la pista empieza así. -1: no. */
+/**
+ * 0: una palabra del nombre empieza así. 1: el nombre lo contiene. 2: una palabra de la pista empieza así. 3: una palabra
+ * escondida empieza así (o la frase entera: «cerrar sesión»). -1: no.
+ */
 function score(item: SearchItem, q: string) {
   if (words(item.label).some((w) => w.startsWith(q))) return 0;
   if (norm(item.label).includes(q)) return 1;
   if (item.hint && words(item.hint).some((w) => w.startsWith(q))) return 2;
+  if (item.keywords?.some((k) => norm(k).startsWith(q) || words(k).some((w) => w.startsWith(q)))) return 3;
   return -1;
 }
 
