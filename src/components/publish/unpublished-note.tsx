@@ -1,6 +1,7 @@
 'use client';
 
 import { Globe } from 'lucide-react';
+import { PUBLISHED_BY_GERENCIA, pendingText } from '@/lib/publish/messages';
 import type { PublishView } from '@/lib/publish/view-types';
 import { usePublish } from './publish-provider';
 
@@ -21,8 +22,8 @@ export function UnpublishedNote({ canEdit, area }: { canEdit: boolean; area?: ke
         <Globe className="size-5 text-em" />
       </span>
       <span className="flex min-w-0 flex-col gap-px">
-        <b className="text-base leading-[1.3] font-medium">{count === 1 ? 'Hay 1 cambio por publicar' : `Hay ${count} cambios por publicar`}</b>
-        <span className="text-[0.875rem] leading-[1.35] text-muted-ink">Los publica Gerencia</span>
+        <b className="text-base leading-[1.3] font-medium">{pendingText(count)}</b>
+        <span className="text-[0.875rem] leading-[1.35] text-muted-ink">{PUBLISHED_BY_GERENCIA}</span>
       </span>
     </div>
   );

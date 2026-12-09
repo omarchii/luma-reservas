@@ -28,27 +28,47 @@ const CORTES = {
   },
 } as const;
 
+/** Ancho del contenido (sin relleno ni borde) con decimales; `getComputedStyle` no lo cambian las transformaciones. */
+function anchoContenido(el: HTMLElement) {
+  const s = getComputedStyle(el);
+  const w = parseFloat(s.width);
+  if (s.boxSizing !== 'border-box') return w;
+  return w - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - parseFloat(s.borderLeftWidth) - parseFloat(s.borderRightWidth);
+}
+
 type Props = {
   children: React.ReactNode;
   lado: React.ReactNode;
-  /** Nombre de la columna para el lector de pantalla. */
-  ladoLabel?: string;
-  /** Sin lugar para dos columnas: abajo (por omisión), arriba o no se muestra (lo secundario se quita primero, DESIGN_RULES §6). */
+  /** Nombre de la columna para el lector de pantalla (obligatorio: un `<aside>` sin nombre no se distingue de otro). */
+  ladoLabel: string;
+  /**
+   * Sin lugar para dos columnas: abajo (por omisión), arriba o no se muestra (lo secundario se quita primero, DESIGN_RULES §6).
+   * `arriba` la sube solo en pantalla (`order-first`): en el HTML sigue después de `children`, así que el Tab y el lector
+   * de pantalla la recorren al final (WCAG 1.3.2). Úsese solo si lo de la columna se entiende leído después.
+   */
   enAngosto?: 'abajo' | 'arriba' | 'no';
   /** Dónde se parte (ver `CORTES`). `bajo` solo donde la columna es lo principal (Galería). */
   corte?: keyof typeof CORTES;
   className?: string;
 };
 
-/** ¿Se ve la columna? `null` antes de medir (el primer pintado). */
+/** ¿Se ve la columna? `null` antes de medir: en el HTML del servidor y hasta el primer efecto. */
 const HayLado = createContext<boolean | null>(null);
 
-/** Lo de adentro de `ConLado` que no se decide con CSS (columna u hoja): el mismo corte que la rejilla. */
+/**
+ * Lo de adentro de `ConLado` que no se decide con CSS (columna u hoja): el mismo corte que la rejilla. Empieza en
+ * `null` (servidor e hidratación) y pasa a `true`/`false` al medir.
+ */
 export function useHayLado() {
   return useContext(HayLado);
 }
 
-/** Pinta `children` solo si la columna se ve (`hay`) o solo si no se ve (`hay={false}`); antes de medir, nada. */
+/**
+ * Pinta `children` solo si la columna se ve (`hay`) o solo si no se ve (`hay={false}`); antes de medir, nada.
+ * Solo para elegir entre lo que va en la columna y lo que abre una hoja (lo que el CSS no puede decidir): lo de
+ * adentro no está en el HTML del servidor y aparece al hidratar, así que lo que solo se muestra o se esconde va con
+ * clases del contenedor (`@min-[56rem]:hidden`, `hidden @min-[56rem]:block`), que ya vienen bien desde el servidor.
+ */
 export function SiHayLado({ hay, children }: { hay: boolean; children: React.ReactNode }) {
   return useHayLado() === hay ? children : null;
 }
@@ -56,7 +76,8 @@ export function SiHayLado({ hay, children }: { hay: boolean; children: React.Rea
 /**
  * La página con su columna a la derecha en computadora (dibujo `d-con`, libre-d.css:52-54: columna de 404 px,
  * línea fina a la izquierda, 32 px de aire y 18 px entre piezas). Las piezas de adentro pueden usar `@min-[56rem]:`
- * (o `@min-[43rem]:` con `corte="bajo"`) del mismo contenedor. El contenedor no lleva relleno propio: se mide su `clientWidth`.
+ * (o `@min-[43rem]:` con `corte="bajo"`) del mismo contenedor. Se mide el ancho del contenido (sin relleno ni borde, con
+ * decimales), lo mismo que mide la consulta del contenedor: `className` puede llevar relleno sin que JS y CSS decidan distinto.
  */
 export function ConLado({ children, lado, ladoLabel, enAngosto = 'abajo', corte = 'ancho', className }: Props) {
   const c = CORTES[corte];
@@ -65,12 +86,21 @@ export function ConLado({ children, lado, ladoLabel, enAngosto = 'abajo', corte 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const medir = () => setHay(el.clientWidth >= c.rem * parseFloat(getComputedStyle(document.documentElement).fontSize));
+    const limite = () => c.rem * parseFloat(getComputedStyle(document.documentElement).fontSize);
+    // Ancho del contenido como lo ve `@container` (clientWidth es entero y trae el relleno: a 895.6 px decidía distinto).
+    let ancho = anchoContenido(el);
+    const medir = () => setHay(ancho >= limite());
     medir();
-    const ro = new ResizeObserver(medir);
+    const ro = new ResizeObserver(([e]) => {
+      ancho = e ? e.contentRect.width : anchoContenido(el);
+      medir();
+    });
     ro.observe(el);
-    // Cambiar la letra mueve el corte sin cambiar el ancho: también se vuelve a medir.
-    const mo = new MutationObserver(medir);
+    // Cambiar la letra mueve el corte (y a veces el ancho): se vuelve a medir todo.
+    const mo = new MutationObserver(() => {
+      ancho = anchoContenido(el);
+      medir();
+    });
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-letra'] });
     return () => {
       ro.disconnect();
