@@ -7,8 +7,12 @@ import { Pista } from '@/components/kit/pista';
 import { WebTeamCard } from '@/components/web-preview/team-card';
 import { cn } from '@/lib/utils';
 
-export const CARD = 'rounded-[var(--r-l)] bg-surface p-5 shadow-line-ring lg:p-6';
-export const EYEBROW = 'text-[13px] leading-[1.2] font-medium tracking-[.16em] text-muted-foreground uppercase';
+/** La tarjeta del kit (d-tj, libre-d.css:5,63): blanca, radio 24, 20 de relleno y 24 en computadora. */
+export const CARD = 'rounded-card bg-surface p-5 shadow-card lg:p-6';
+/** El antetítulo de tarjeta (d-et, libre-d.css:4): 12, 600, .2em, mayúsculas, gris. */
+export const EYEBROW = 'text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase';
+/** «Antes» y «Ahora», sin caja de color (veto del 2026-11-26): línea fina; se distinguen por su título escrito. */
+const BLOQUE = 'rounded-[1rem] px-4 py-3.5 shadow-[inset_0_0_0_1px_var(--line)]';
 
 type Card = { name: string; role: string; certification: string; bio: string; photoUrl: string | null };
 
@@ -37,7 +41,7 @@ export function CompareCards({ today, next, view, onView }: { today: Card; next:
           </p>
           <WebTeamCard {...today} caption={null} showBio={false} photoAlt="" />
         </section>
-        <ArrowRight aria-hidden className="hidden size-6 text-muted-foreground lg:block" />
+        <ArrowRight aria-hidden className="hidden size-6 text-muted-ink lg:block" />
         <section aria-labelledby={`${id}-nueva`} className={cn('flex min-w-0 flex-col items-center gap-2.5', view === 'hoy' && 'max-lg:hidden')}>
           <p id={`${id}-nueva`} className={cn(EYEBROW, 'max-lg:hidden')}>
             Como quedaría
@@ -61,7 +65,7 @@ export function Field({ title, before, children }: { title: string; before: Reac
         <Pill tone="accent">Cambió</Pill>
       </div>
       <div className="grid gap-3 lg:grid-cols-2">
-        <div className="rounded-[var(--r-m)] bg-tint px-4 py-3.5">
+        <div className={BLOQUE}>
           <p className={cn(EYEBROW, 'mb-1')}>Antes</p>
           {before}
         </div>
@@ -73,7 +77,7 @@ export function Field({ title, before, children }: { title: string; before: Reac
 
 export function Now({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-[var(--r-m)] bg-ok-soft px-4 py-3.5">
+    <div className={BLOQUE}>
       <p className={cn(EYEBROW, 'mb-1')}>Ahora</p>
       {children}
     </div>
@@ -81,5 +85,5 @@ export function Now({ children }: { children: React.ReactNode }) {
 }
 
 export function Text({ value, muted }: { value: string; muted?: boolean }) {
-  return value ? <p className={cn('text-[17px] leading-normal whitespace-pre-line', muted && 'text-muted-foreground')}>{value}</p> : <p className="text-muted-foreground">(vacía)</p>;
+  return value ? <p className={cn('text-[17px] leading-normal whitespace-pre-line', muted && 'text-muted-ink')}>{value}</p> : <p className="text-muted-ink">(vacía)</p>;
 }

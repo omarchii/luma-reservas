@@ -1,5 +1,7 @@
 import { notFound } from 'next/navigation';
 import { Avatar } from '@/components/kit/avatar';
+import { Notice } from '@/components/kit/notice';
+import { Eyebrow } from '@/components/kit/page-head';
 import { CrumbName } from '@/components/shell/breadcrumbs';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
@@ -13,6 +15,7 @@ import { REVIEW_TITLE_ID } from './answer-focus';
 import { RequestReview } from './request-review';
 
 const WITHDRAWN = 'La coach retiró esta solicitud.';
+const TITLE = 'mt-2.5 text-[clamp(30px,6.4vw,38px)] outline-none lg:mt-0 lg:text-[44px]';
 
 export default async function SolicitudPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -64,14 +67,18 @@ export default async function SolicitudPage({ params }: { params: Promise<{ id: 
       <header className="flex items-center gap-4">
         <Avatar name={m.name} src={m.photo?.small} className="size-16 text-2xl" />
         <div className="min-w-0">
-          <p className="text-sm leading-[1.2] font-medium tracking-[.16em] text-muted-foreground uppercase">Solicitud · {when}</p>
+          {/* En celular el antetítulo de las hijas es «Ajustes» (decisión 10, p3-linea.js:42); en computadora lo dicen las migas. */}
+          <Eyebrow className="lg:hidden">Ajustes</Eyebrow>
           {r.status === 'en_revision' && n > 0 ? (
-            <h1 id={REVIEW_TITLE_ID} tabIndex={-1} className="mt-1.5 text-[clamp(30px,6.4vw,38px)] outline-none lg:text-[44px]">
+            <h1 id={REVIEW_TITLE_ID} tabIndex={-1} className={TITLE}>
               {m.name} propone <em className="hl">{n === 1 ? '1 cambio' : `${n} cambios`}</em>
             </h1>
           ) : (
-            <h1 id={REVIEW_TITLE_ID} tabIndex={-1} className="mt-1.5 text-[clamp(30px,6.4vw,38px)] outline-none lg:text-[44px]">{requestTitle(m.name, changes)}</h1>
+            <h1 id={REVIEW_TITLE_ID} tabIndex={-1} className={TITLE}>
+              {requestTitle(m.name, changes)}
+            </h1>
           )}
+          <p className="mt-1 text-[0.875rem] leading-normal text-muted-ink">Solicitud · {when}</p>
         </div>
       </header>
       {r.status === 'en_revision' ? (
@@ -88,7 +95,10 @@ export default async function SolicitudPage({ params }: { params: Promise<{ id: 
           cannotApprove={cannotApprove}
         />
       ) : (
-        <p className="max-w-2xl rounded-[var(--r-l)] bg-tint p-5">{WITHDRAWN}</p>
+        // Sin caja de color (veto del 2026-11-26): ícono y letra.
+        <Notice tone="info" className="max-w-2xl text-base">
+          {WITHDRAWN}
+        </Notice>
       )}
     </div>
   );
