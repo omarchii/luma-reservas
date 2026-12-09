@@ -12,17 +12,19 @@ import { cn } from '@/lib/utils';
 const CORTES = {
   ancho: {
     rem: 56,
-    rejilla: '@min-[56rem]:grid @min-[56rem]:grid-cols-[minmax(0,1fr)_25.25rem] @min-[56rem]:items-start @min-[56rem]:gap-0',
-    izquierda: '@min-[56rem]:pr-8',
-    lado: '@min-[56rem]:sticky @min-[56rem]:top-6 @min-[56rem]:border-l @min-[56rem]:border-line @min-[56rem]:pl-8',
+    rejilla: '@min-[56rem]:grid @min-[56rem]:grid-cols-[minmax(0,1fr)_25.25rem] @min-[56rem]:gap-0',
+    izquierda: '@min-[56rem]:pr-8 @min-[56rem]:[--titulo-pc:2rem]',
+    lado: '@min-[56rem]:border-l @min-[56rem]:border-line @min-[56rem]:pl-8',
+    pegado: '@min-[56rem]:sticky @min-[56rem]:top-6',
     arriba: 'order-first @min-[56rem]:order-none',
     no: 'hidden @min-[56rem]:flex',
   },
   bajo: {
     rem: 43,
-    rejilla: '@min-[43rem]:grid @min-[43rem]:grid-cols-[minmax(0,1fr)_25.25rem] @min-[43rem]:items-start @min-[43rem]:gap-0',
-    izquierda: '@min-[43rem]:pr-8',
-    lado: '@min-[43rem]:sticky @min-[43rem]:top-6 @min-[43rem]:border-l @min-[43rem]:border-line @min-[43rem]:pl-8',
+    rejilla: '@min-[43rem]:grid @min-[43rem]:grid-cols-[minmax(0,1fr)_25.25rem] @min-[43rem]:gap-0',
+    izquierda: '@min-[43rem]:pr-8 @min-[43rem]:[--titulo-pc:2rem]',
+    lado: '@min-[43rem]:border-l @min-[43rem]:border-line @min-[43rem]:pl-8',
+    pegado: '@min-[43rem]:sticky @min-[43rem]:top-6',
     arriba: 'order-first @min-[43rem]:order-none',
     no: 'hidden @min-[43rem]:flex',
   },
@@ -74,7 +76,8 @@ export function SiHayLado({ hay, children }: { hay: boolean; children: React.Rea
 }
 
 /**
- * La página con su columna a la derecha en computadora (dibujo `d-con`, libre-d.css:52-54: columna de 404 px,
+ * La página con su columna a la derecha en computadora (dibujo `d-con`, libre-d.css:52-54: columna de 404 px, que
+ * empieza a la altura del título: el `PageHead` va adentro, como primer hijo, y ahí mide 32 (`--titulo-pc`),
  * línea fina a la izquierda, 32 px de aire y 18 px entre piezas). Las piezas de adentro pueden usar `@min-[56rem]:`
  * (o `@min-[43rem]:` con `corte="bajo"`) del mismo contenedor. Se mide el ancho del contenido (sin relleno ni borde, con
  * decimales), lo mismo que mide la consulta del contenedor: `className` puede llevar relleno sin que JS y CSS decidan distinto.
@@ -112,8 +115,9 @@ export function ConLado({ children, lado, ladoLabel, enAngosto = 'abajo', corte 
       <div ref={ref} className={cn('@container', className)}>
         <div className={cn('flex flex-col gap-4', c.rejilla)}>
           <div className={cn('flex min-w-0 flex-col gap-4', c.izquierda)}>{children}</div>
-          <aside aria-label={ladoLabel} className={cn('flex min-w-0 flex-col gap-[1.125rem]', c.lado, enAngosto === 'arriba' && c.arriba, enAngosto === 'no' && c.no)}>
-            {lado}
+          <aside aria-label={ladoLabel} className={cn('flex min-w-0 flex-col', c.lado, enAngosto === 'arriba' && c.arriba, enAngosto === 'no' && c.no)}>
+            {/* La línea corre de arriba a abajo; lo que se queda a la vista es lo de adentro. */}
+            <div className={cn('flex min-w-0 flex-col gap-[1.125rem]', c.pegado)}>{lado}</div>
           </aside>
         </div>
       </div>

@@ -1,15 +1,21 @@
 import { cn } from '@/lib/utils';
 
-/** Antetítulo del kit (.eyebrow): letra chica, espaciada y en mayúsculas. PageHead le agrega la raya. */
-export const EYEBROW_CLASS = 'text-sm leading-[1.2] font-medium tracking-[.16em] text-muted-foreground uppercase';
+/** Antetítulo y etiqueta de la línea (.d-et, libre-d.css:4): 12 / 600 / .2em, en mayúsculas y sin raya. */
+export const EYEBROW_CLASS = 'font-sans text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase';
 
-/** El antetítulo con su raya, como lo pinta PageHead; también para las cabezas armadas a mano (la solicitud). */
+/** El antetítulo, como lo pinta PageHead; también para las cabezas armadas a mano (la solicitud). */
 export function Eyebrow({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <p className={cn("flex items-center gap-2.5 before:h-px before:w-7 before:bg-current before:opacity-60 before:content-['']", EYEBROW_CLASS, className)}>{children}</p>;
+  return <p className={cn(EYEBROW_CLASS, className)}>{children}</p>;
 }
 
 /**
- * Encabezado de pantalla (kit .ph): antetítulo con raya, título en serif con una sola palabra destacada,
+ * El título (libre-d.css:32-33,56-58): 27 en celular (30 en una parte de la barra), 40 en computadora y 32 dentro de
+ * `ConLado` con su columna a la vista (él pone --titulo-pc). Para las cabezas armadas a mano, la misma clase.
+ */
+export const TITULO_PAGINA = 'text-[1.6875rem] leading-[1.1] tracking-[-.025em] lg:text-[length:var(--titulo-pc,2.5rem)]';
+
+/**
+ * Encabezado de pantalla (dibujo .d-sal y .d-tit): antetítulo, título en serif con una sola palabra destacada,
  * una línea que explica y, a la derecha en computadora, los botones.
  *
  * El título se arma como `{title} {highlight}{titleEnd}`:
@@ -28,6 +34,7 @@ export function PageHead({
   className,
   eyebrowPhoneOnly,
   descriptionDesktopOnly,
+  parte,
 }: {
   eyebrow?: React.ReactNode;
   title: string;
@@ -42,6 +49,8 @@ export function PageHead({
   eyebrowPhoneOnly?: boolean;
   /** La descripción solo en computadora: en celular se quita primero (D-54), sin dejar su margen. */
   descriptionDesktopOnly?: boolean;
+  /** Una parte de la barra (Inicio), no una hija: en celular el título va a 30. */
+  parte?: boolean;
 }) {
   return (
     <header className={cn('flex flex-col gap-2.5 lg:flex-row lg:items-end lg:justify-between lg:gap-6', className)}>
@@ -49,7 +58,7 @@ export function PageHead({
         {eyebrow && (
           <Eyebrow className={cn(eyebrowPhoneOnly && 'lg:hidden')}>{eyebrow}</Eyebrow>
         )}
-        <h1 id={id} tabIndex={id ? -1 : undefined} className={cn('text-[clamp(32px,6.4vw,38px)] outline-none lg:text-[44px]', eyebrow ? 'mt-2.5' : undefined, eyebrowPhoneOnly && 'lg:mt-0')}>
+        <h1 id={id} tabIndex={id ? -1 : undefined} className={cn(TITULO_PAGINA, 'outline-none', parte && 'max-lg:text-[1.875rem]', eyebrow ? 'mt-1' : undefined, eyebrowPhoneOnly && 'lg:mt-0')}>
           {title}
           {highlight && (
             <>
@@ -59,7 +68,7 @@ export function PageHead({
           )}
           {titleEnd}
         </h1>
-        {description && <div className={cn('mt-2 max-w-[56ch] text-[17px] text-muted-foreground', descriptionDesktopOnly && 'max-lg:hidden')}>{description}</div>}
+        {description && <div className={cn('mt-2 max-w-[37.5rem] text-base leading-[1.45] text-muted-ink', descriptionDesktopOnly && 'max-lg:hidden')}>{description}</div>}
       </div>
       {actions && <div className="mt-1.5 flex max-w-full flex-wrap gap-2.5 lg:mt-0 lg:flex-none [&>*]:max-w-full [&>button]:h-auto [&>button]:min-h-12 [&>button]:whitespace-normal md:[&>button]:min-h-11">{actions}</div>}
     </header>

@@ -86,7 +86,7 @@ export default async function InicioPage() {
 
   return (
     <div className="mx-auto flex max-w-[1180px] flex-col gap-6 lg:gap-8">
-      <PageHead eyebrow={todayLabel(now)} title={`${greetingFor(now)},`} highlight={firstName} titleEnd="." className="rise" />
+      <PageHead eyebrow={todayLabel(now)} title={`${greetingFor(now)},`} highlight={firstName} titleEnd="." parte className="rise" />
 
       <UnpublishedNote canEdit={canEdit} />
 
