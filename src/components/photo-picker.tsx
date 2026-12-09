@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crop, ImageUp, Minus, Move, Plus, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crop, Minus, Move, Plus, Undo2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import Cropper, { type Area, getInitialCropFromCroppedAreaPixels, type MediaSize, type Size } from 'react-easy-crop';
 import { toast } from 'sonner';
@@ -53,8 +53,8 @@ type Props = {
    * hasta que lo que se ve mida esto de ancho. `square`: en la página va con las esquinas rectas.
    */
   frame?: { minWidth: number; square: boolean };
-  /** Lo que dice debajo de los botones. */
-  hint?: string;
+  /** Lo que dice debajo de los botones; la pantalla puede poner ahí el error que le llegó por `onError` (D-54). */
+  hint?: React.ReactNode;
   label: string;
   currentUrl: string | null;
   onUploaded: (photo: UploadedPhoto, how: PhotoChange) => void;
@@ -65,7 +65,11 @@ type Props = {
   sheetEyebrow?: string;
   /** Lo que dice el botón "Acomodar" a los lectores de pantalla, por ejemplo "Acomodar la foto 2". */
   recropLabel?: string;
-  /** "Acomodar" después de "Cambiar" (como en Galería); si no, va antes (como en la Ficha). */
+  /**
+   * Los dos botones como en Galería (`d-seg-b`, libre-d.css:610-614): en celular uno sobre otro al centro, de 230 y
+   * «Acomodar» abajo; en computadora en un renglón al centro, «Acomodar» a la izquierda. Si no, «Acomodar» va antes
+   * (como en la Ficha), pegados a la izquierda.
+   */
   recropAfter?: boolean;
   /** Sin la foto actual a un lado: solo el botón (cuando la pantalla ya la muestra en grande, como en Galería). */
   hidePreview?: boolean;
@@ -299,18 +303,12 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
       <Crop aria-hidden /> Acomodar
     </Button>
   );
-  // Con `onError` (Galería, la ficha, la cuenta), en tierra con su ícono (decisión 13); sin él (Mi perfil), como siempre.
-  const errorText =
-    error &&
-    (onError ? (
-      <div key={error.n} role="alert">
-        <Notice tone="err">{error.text}</Notice>
-      </div>
-    ) : (
-      <p key={error.n} role="alert" className="font-medium text-err">
-        {error.text}
-      </p>
-    ));
+  // En tierra con su ícono (decisión 13).
+  const errorText = error && (
+    <div key={error.n} role="alert">
+      <Notice tone="err">{error.text}</Notice>
+    </div>
+  );
   const descripcion = team
     ? 'Mueve la foto con el dedo o el cursor hasta que su cara quede en la parte clara.'
     : frame
@@ -478,7 +476,8 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-4">
+          {/* La foto y, a su derecha, el botón con su renglón (`b5-fo`, p5-linea.css:90-93: en fila, gap 18). */}
+          <div className="flex flex-wrap items-center gap-[1.125rem]">
             {!hidePreview &&
               (aspect === 1 ? (
                 <div className="aspect-square w-26 shrink-0 overflow-hidden rounded-[var(--r-m)] bg-arena">
@@ -492,8 +491,14 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
               ) : (
                 <ArchPortrait src={currentUrl} alt="" className="w-26" />
               ))}
-            <div className="flex flex-col items-start gap-2">
-              <div className="flex flex-wrap gap-2">
+            <div className={cn('flex flex-col items-start gap-2', !hidePreview && 'min-w-0 flex-1 basis-40', recropAfter && 'w-full items-stretch')}>
+              <div
+                className={
+                  recropAfter
+                    ? 'flex flex-col items-center gap-2.5 lg:flex-row-reverse lg:flex-wrap lg:justify-center lg:gap-3 max-lg:[&>button]:min-w-[14.375rem]'
+                    : 'flex flex-wrap gap-2'
+                }
+              >
                 {!recropAfter && recropButton}
                 {compact ? (
                   <button ref={triggerRef} type="button" className={LIGA} aria-label={`Cambiar ${label.toLowerCase()}`} onClick={() => inputRef.current?.click()} disabled={disabled}>
@@ -501,12 +506,12 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
                   </button>
                 ) : (
                   <Button ref={triggerRef} type="button" variant={changeVariant} aria-describedby={labelId} onClick={() => inputRef.current?.click()} disabled={disabled}>
-                    <ImageUp aria-hidden /> {currentUrl ? (changeText ?? 'Cambiar foto') : chooseText}
+                    {currentUrl ? (changeText ?? 'Cambiar foto') : chooseText}
                   </Button>
                 )}
                 {recropAfter && recropButton}
               </div>
-              {hint && !compact && <p className="text-base text-muted-foreground">{hint}</p>}
+              {hint && !compact && <div className="text-sm text-muted-ink">{hint}</div>}
             </div>
           </div>
           {!source && !onError && !compact && errorText}
