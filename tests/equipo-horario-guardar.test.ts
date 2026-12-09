@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, count, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { auditLog, booking, classSession, diaAbierto, notification, scheduleSlot, scheduleVersion, studentNotification, waitlistEntry } from '@/db/schema';
+import { auditLog, booking, classSession, diaAbierto, notification, scheduleSlot, scheduleVersion, studentNotification, teamMember, waitlistEntry } from '@/db/schema';
 import { CambioMientrasError, MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { loadHorario } from '@/lib/alumna/horario';
 import { book } from '@/lib/booking/book';
@@ -527,10 +527,14 @@ describe('un día que las alumnas ya ven porque se abrió antes (caso 1 de Fable
     const r = await guardar(lunesTarde('2026-12-21', s.andy, ['19:00', '20:00']));
     expect(r.diasQueSeQuedan).toEqual(['2026-12-28']);
     expect(await tarde('2026-12-28')).toEqual(comoSiempre);
-    expect(await abrir.deshacerSemanaEquipo(db, gerencia, { lote }, LUNES)).toEqual({ cerrados: ['2026-12-28'], siguenAbiertos: [], horasQueNoEntraron: [] });
+    expect(await abrir.deshacerSemanaEquipo(db, gerencia, { lote }, LUNES)).toEqual({ cerrados: ['2026-12-28'], siguenAbiertos: [], horasQueNoEntraron: [], diasSinPonerAlDia: [] });
     expect(await tarde('2026-12-28')).toEqual(['18:00 cancelada horario', '19:00 Andy', '20:00 Andy']);
     expect(await claseEn(db, '2026-12-28', '19:00')).toMatchObject({ ajustadaAt: null, extra: false });
     expect(await avisosDeCambio()).toBe(0);
+    // La bitácora dice qué cambió (revisión del caso 1, M1).
+    expect((await db.select().from(auditLog)).find((a) => a.action === 'semana.abrir_deshacer')?.summary).toBe(
+      'Deshizo abrir antes la semana del 28 dic; lo puso al día con el horario (2 cambian de coach y 1 se cancela)',
+    );
   });
 
   it('«Deshacer» sin cambio de horario de por medio deja las clases como estaban', async () => {
@@ -549,11 +553,30 @@ describe('un día que las alumnas ya ven porque se abrió antes (caso 1 de Fable
     // La de las 6 PM pasa a las 8:30 y la de las 8 PM se cancela.
     expect(await tarde('2026-12-21')).toEqual(['19:00 Andy', '20:00 cancelada horario', '20:30 Andy']);
     expect(await abrir.deshacerSemanaEquipo(db, gerencia, { lote }, LUNES)).toEqual({
-      cerrados: ['2026-12-28'], siguenAbiertos: [], horasQueNoEntraron: [{ fecha: '2026-12-28', hora: '20:30' }],
+      cerrados: ['2026-12-28'], siguenAbiertos: [], horasQueNoEntraron: [{ fecha: '2026-12-28', hora: '20:30' }], diasSinPonerAlDia: [],
     });
     expect(await db.select().from(diaAbierto).where(eq(diaAbierto.localDate, '2026-12-28'))).toEqual([]);
     // La de las 6 PM (que se habría movido a las 8:30) y la de las 8 PM se cancelan; la extra de las 9 PM se queda.
     expect(await tarde('2026-12-28')).toEqual(['18:00 cancelada horario', '19:00 Andy', '20:00 cancelada horario', '21:00 Ross']);
+    expect((await db.select().from(auditLog)).find((a) => a.action === 'semana.abrir_deshacer')?.summary).toBe(
+      'Deshizo abrir antes la semana del 28 dic; lo puso al día con el horario (1 cambia de coach y 2 se cancelan); no entró la clase de las 8:30 PM del lun 28 dic',
+    );
+  });
+
+  it('«Deshacer» cuando la coach del horario ya no está en el equipo: el día se cierra igual, se queda como estaba y lo dice (revisión del caso 1, H1)', async () => {
+    const { lote } = await abrir.abrirSemanaEquipo(db, gerencia, { lunes: '2026-12-28' }, LUNES);
+    await guardar(lunesTarde('2026-12-21', s.andy, ['19:00', '20:00']));
+    await db.update(teamMember).set({ removedAt: LUNES }).where(eq(teamMember.id, s.andy));
+    expect(await abrir.deshacerSemanaEquipo(db, gerencia, { lote }, LUNES)).toEqual({
+      cerrados: ['2026-12-28'], siguenAbiertos: [], horasQueNoEntraron: [], diasSinPonerAlDia: [{ fecha: '2026-12-28', motivo: 'No encontramos a esa coach.' }],
+    });
+    expect(await db.select().from(diaAbierto).where(eq(diaAbierto.localDate, '2026-12-28'))).toEqual([]);
+    // Nada de ese día cambió: ni la tarde (que falló) ni la mañana (mismo punto de guardado), y ningún aviso a medias.
+    expect(await tarde('2026-12-28')).toEqual(comoSiempre);
+    expect(await db.select().from(notification)).toEqual([]);
+    expect((await db.select().from(auditLog)).find((a) => a.action === 'semana.abrir_deshacer')?.summary).toBe(
+      'Deshizo abrir antes la semana del 28 dic; el lun 28 dic se quedó como estaba (No encontramos a esa coach.)',
+    );
   });
 
   it('guardar el horario sigue frenando ese mismo encime en un día que aún no ven', async () => {
@@ -565,7 +588,7 @@ describe('un día que las alumnas ya ven porque se abrió antes (caso 1 de Fable
     const { lote } = await abrir.abrirSemanaEquipo(db, gerencia, { lunes: '2026-12-28' }, LUNES);
     await guardar(lunesTarde('2026-12-21', s.andy, ['19:00', '20:00']));
     await reservaDelEquipo('Cata', '2026-12-28', '08:00');
-    expect(await abrir.deshacerSemanaEquipo(db, gerencia, { lote }, LUNES)).toEqual({ cerrados: [], siguenAbiertos: ['2026-12-28'], horasQueNoEntraron: [] });
+    expect(await abrir.deshacerSemanaEquipo(db, gerencia, { lote }, LUNES)).toEqual({ cerrados: [], siguenAbiertos: ['2026-12-28'], horasQueNoEntraron: [], diasSinPonerAlDia: [] });
     expect(await tarde('2026-12-28')).toEqual(comoSiempre);
   });
 });

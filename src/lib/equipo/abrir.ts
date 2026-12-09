@@ -3,9 +3,11 @@ import type { Db } from '@/db';
 import { teamMember } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { abrirDia, abrirSemana, deshacerSemana } from '@/lib/booking/abrir-dias';
+import type { PuestaAlDia, ResumenCambio } from '@/lib/booking/horario-cambio';
 import { abrirClase, deshacerClaseExtra } from '@/lib/booking/clase-extra';
 import { coachShortName } from '@/lib/booking/coach-name';
-import { dayMonth, laHora, studioTime } from '@/lib/booking/time';
+import { dayLabelShort, dayMonth, laHora, studioTime } from '@/lib/booking/time';
+import { joinEs } from '@/lib/text';
 import { puedeAbrir, type Equipo } from './acceso';
 
 /*
@@ -85,7 +87,29 @@ export async function abrirSemanaEquipo(db: Db, e: Equipo, input: { lunes: strin
   );
 }
 
-/** «Deshacer» de la semana: cierra los días donde nadie reservó ni espera; la bitácora dice cuántos se quedan. */
+const RESUMEN: [keyof ResumenCambio, string, string][] = [
+  ['mover', 'se mueve', 'se mueven'],
+  ['coach', 'cambia de coach', 'cambian de coach'],
+  ['cancelar', 'se cancela', 'se cancelan'],
+  ['crear', 'se crea', 'se crean'],
+];
+
+/**
+ * Lo que la puesta al día del «Deshacer» cambió, para la bitácora (revisión del caso 1 de Fable de la 2b, M1): esos
+ * cambios no salen en la de «Guardar el horario», que se saltó esos días. Sin nada, vacío.
+ */
+function puestaAlDiaEnBitacora(p: PuestaAlDia): string {
+  const partes = RESUMEN.filter(([k]) => p.resumen[k] > 0).map(([k, uno, varios]) => `${p.resumen[k]} ${p.resumen[k] === 1 ? uno : varios}`);
+  const dia = (f: string) => dayLabelShort(f).toLowerCase();
+  const piezas = [
+    ...(partes.length > 0 ? [`lo puso al día con el horario (${joinEs(partes)})`] : []),
+    ...p.horasQueNoEntraron.map((h) => `no entró la clase de ${laHora(h.hora)} del ${dia(h.fecha)}`),
+    ...p.diasSinPonerAlDia.map((d) => `el ${dia(d.fecha)} se quedó como estaba (${d.motivo})`),
+  ];
+  return piezas.map((x) => `; ${x}`).join('');
+}
+
+/** «Deshacer» de la semana: cierra los días donde nadie reservó ni espera; la bitácora dice cuántos se quedan y qué cambió. */
 export async function deshacerSemanaEquipo(db: Db, e: Equipo, input: { lote: string }, now: Date) {
   const actor = puedeAbrir(e);
   return deshacerSemana(db, actor, input, now, (tx, r) => {
@@ -96,7 +120,7 @@ export async function deshacerSemanaEquipo(db: Db, e: Equipo, input: { lote: str
       action: 'semana.abrir_deshacer',
       entity: 'dia',
       entityId: r.lunes,
-      summary: `Deshizo abrir antes la semana del ${dayMonth(r.lunes)}${quedan}`,
+      summary: `Deshizo abrir antes la semana del ${dayMonth(r.lunes)}${quedan}${puestaAlDiaEnBitacora(r.puestaAlDia)}`,
     });
   });
 }

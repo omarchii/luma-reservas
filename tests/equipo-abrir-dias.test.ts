@@ -175,7 +175,7 @@ describe('deshacer la semana', () => {
     const s = await conPaquete();
     await book(db, alumna(s), { studentId: s, classId: clase['2026-12-04'] }, NOW);
     await db.insert(waitlistEntry).values({ classId: clase['2026-12-05'], studentId: await makeStudent(db) });
-    expect(await deshacerSemanaEquipo(db, gerencia, { lote }, NOW)).toEqual({ cerrados: ['2026-12-03', '2026-12-06'], siguenAbiertos: ['2026-12-04', '2026-12-05'], horasQueNoEntraron: [] });
+    expect(await deshacerSemanaEquipo(db, gerencia, { lote }, NOW)).toEqual({ cerrados: ['2026-12-03', '2026-12-06'], siguenAbiertos: ['2026-12-04', '2026-12-05'], horasQueNoEntraron: [], diasSinPonerAlDia: [] });
     // Los que se quedan ya no son del lote: otro «Deshacer» no los cierra.
     expect(await abiertos()).toMatchObject([
       { localDate: '2026-12-04', lote: null },
@@ -196,10 +196,10 @@ describe('deshacer la semana', () => {
     const s = await conPaquete();
     const { bookingId } = await book(db, alumna(s), { studentId: s, classId: clase['2026-12-06'] }, NOW);
     await cancelBooking(db, alumna(s), { studentId: s, bookingId }, NOW);
-    expect(await deshacerSemanaEquipo(db, gerencia, { lote }, NOW)).toEqual({ cerrados: ['2026-12-03', '2026-12-04', '2026-12-05'], siguenAbiertos: ['2026-12-06'], horasQueNoEntraron: [] });
+    expect(await deshacerSemanaEquipo(db, gerencia, { lote }, NOW)).toEqual({ cerrados: ['2026-12-03', '2026-12-04', '2026-12-05'], siguenAbiertos: ['2026-12-06'], horasQueNoEntraron: [], diasSinPonerAlDia: [] });
     expect((await bitacora('semana.abrir_deshacer'))[0].summary).toBe('Deshizo abrir antes la semana del 30 nov (1 día sigue abierto: alguien ya reservó o espera lugar)');
     const otro = await abrirSemana(db, SISTEMA, { lunes: '2026-12-07' }, NOW);
-    expect(await deshacerSemana(db, SISTEMA, { lote: otro.lote }, NOW)).toEqual({ cerrados: ['2026-12-07', '2026-12-08', '2026-12-09'], siguenAbiertos: [], horasQueNoEntraron: [] });
+    expect(await deshacerSemana(db, SISTEMA, { lote: otro.lote }, NOW)).toEqual({ cerrados: ['2026-12-07', '2026-12-08', '2026-12-09'], siguenAbiertos: [], horasQueNoEntraron: [], diasSinPonerAlDia: [] });
   });
 
   it('deshecho días después: los que ya entraron solos a lo que ven no cuentan como cerrados ni como abiertos', async () => {
@@ -207,7 +207,7 @@ describe('deshacer la semana', () => {
     const s = await conPaquete();
     await book(db, alumna(s), { studentId: s, classId: clase['2026-12-04'] }, NOW);
     const VIERNES = at('2026-11-27', '10:00'); // las alumnas ya ven hasta el 4 dic sin el lote
-    expect(await deshacerSemanaEquipo(db, gerencia, { lote }, VIERNES)).toEqual({ cerrados: ['2026-12-05', '2026-12-06'], siguenAbiertos: [], horasQueNoEntraron: [] });
+    expect(await deshacerSemanaEquipo(db, gerencia, { lote }, VIERNES)).toEqual({ cerrados: ['2026-12-05', '2026-12-06'], siguenAbiertos: [], horasQueNoEntraron: [], diasSinPonerAlDia: [] });
     // El 3 se borra igual (ya lo ven solos); el 4 tiene reserva: se queda, fuera del lote.
     expect(await abiertos()).toMatchObject([{ localDate: '2026-12-04', lote: null }]);
     expect((await bitacora('semana.abrir_deshacer'))[0].summary).toBe('Deshizo abrir antes la semana del 30 nov');
@@ -267,7 +267,7 @@ describe('deshacer la semana', () => {
           );
       },
     });
-    expect(await deshacerSemanaEquipo(enCarrera, gerencia, { lote }, NOW)).toEqual({ cerrados: ['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'], siguenAbiertos: [], horasQueNoEntraron: [] });
+    expect(await deshacerSemanaEquipo(enCarrera, gerencia, { lote }, NOW)).toEqual({ cerrados: ['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'], siguenAbiertos: [], horasQueNoEntraron: [], diasSinPonerAlDia: [] });
     expect(borrada).toBe(true);
     expect(await db.select().from(classSession).where(eq(classSession.id, extra))).toEqual([]);
     expect(await abiertos()).toEqual([]);
@@ -276,7 +276,7 @@ describe('deshacer la semana', () => {
   it('no toca los días abiertos sueltos', async () => {
     await abrirDiaEquipo(db, gerencia, { fecha: '2026-12-04', conIntermedios: false }, NOW);
     const { lote } = await abrirSemanaEquipo(db, gerencia, { lunes: '2026-11-30' }, NOW);
-    expect(await deshacerSemanaEquipo(db, gerencia, { lote }, NOW)).toEqual({ cerrados: ['2026-12-03', '2026-12-05', '2026-12-06'], siguenAbiertos: [], horasQueNoEntraron: [] });
+    expect(await deshacerSemanaEquipo(db, gerencia, { lote }, NOW)).toEqual({ cerrados: ['2026-12-03', '2026-12-05', '2026-12-06'], siguenAbiertos: [], horasQueNoEntraron: [], diasSinPonerAlDia: [] });
     expect((await bitacora('semana.abrir_deshacer'))[0].summary).toBe('Deshizo abrir antes la semana del 30 nov');
     expect(await abiertos()).toMatchObject([{ localDate: '2026-12-04', lote: null }]);
   });
@@ -295,7 +295,7 @@ describe('deshacer la semana: el orden de los candados', () => {
     const consultas: string[] = [];
     const client = (db as unknown as { $client: PGlite }).$client;
     const conRegistro = drizzle({ client, schema, logger: { logQuery: (q, params) => void consultas.push(`${q} ${JSON.stringify(params)}`) } }) as unknown as Db;
-    expect(await deshacerSemanaEquipo(conRegistro, gerencia, { lote }, NOW)).toEqual({ cerrados: ['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'], siguenAbiertos: [], horasQueNoEntraron: [] });
+    expect(await deshacerSemanaEquipo(conRegistro, gerencia, { lote }, NOW)).toEqual({ cerrados: ['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'], siguenAbiertos: [], horasQueNoEntraron: [], diasSinPonerAlDia: [] });
 
     // Hasta el último cierre: lo de después es poner al día con el horario los días cerrados (caso 1 de Fable de la 2b),
     // que vuelve a pedir los candados de esos mismos días y ninguno más.
@@ -303,6 +303,12 @@ describe('deshacer la semana: el orden de los candados', () => {
     const donde = (re: RegExp) => consultas.flatMap((q, i) => (i <= ultimoCierre && re.test(q) ? [i] : []));
     const despues = (re: RegExp) => consultas.slice(ultimoCierre + 1).filter((q) => re.test(q));
     expect(despues(/luma:dias-abiertos/)).toEqual([]);
+    expect(despues(/luma:horario/)).toEqual([]);
+    expect(despues(/from "student"/)).toEqual([]);
+    const cerrados = ['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'];
+    const bloqueosDespues = despues(/from "class_session".* for no key update/);
+    expect(bloqueosDespues.length).toBeGreaterThan(0);
+    for (const q of bloqueosDespues) expect((JSON.parse(q.slice(q.lastIndexOf(' [') + 1)) as string[]).every((f) => cerrados.includes(f))).toBe(true);
     const paramsDe = (qs: string[]) => new Set(qs.map((q) => q.slice(q.lastIndexOf(' [') + 1)));
     const antesDelCierre = paramsDe(consultas.slice(0, ultimoCierre + 1).filter((q) => /luma:clases\.mover:/.test(q)));
     const reaplicados = paramsDe(despues(/luma:clases\.mover:/));

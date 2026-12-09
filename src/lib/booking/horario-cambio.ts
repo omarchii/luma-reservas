@@ -7,10 +7,10 @@ import { cancelClassInTx, type CancelOrigen } from './class-cancel';
 import { candadoDelDia, changeCoachInTx, moveClassInTx } from './class-move';
 import { lockStudentRow, type ClassRow, type StudioActor } from './core';
 import { diasAbiertos, veLaAlumna } from './dias-abiertos';
-import { horasPara } from './horario-version';
+import { horasPara, type SlotVigente } from './horario-version';
 import { getBookingRules, type BookingRules } from './rules';
 import { addDays, dayLabelShort, laHora, studioDate, studioInstant, studioTime, weekdayOf } from './time';
-import { turnoDe, type Turno } from './turno';
+import { TURNOS, turnoDe, type Turno } from './turno';
 
 /*
  * Lo que un horario nuevo le hace a las clases ya creadas (decisión 4 del plan de la 2b, con la regla del usuario del
@@ -433,7 +433,10 @@ function revisarEncimes(
 /**
  * Los candados de un cambio al horario, en el orden de siempre: el del día de cada fecha (`candadoDelDia`, el de «Mover
  * una clase», en orden de fecha), luego todas las clases de esas fechas (por id, en una sola consulta) y luego sus alumnas
- * (por id, las de `CON_ALGO`). Quien llama ya tiene `luma:horario` y `candadoDeDias`. Pedirlos otra vez no cambia nada.
+ * (por id, las de `CON_ALGO`). Quien llama ya tiene `candadoDeDias` (y el guardado, antes, `luma:horario`). Pedirlos otra
+ * vez no cambia nada. El «Deshacer» de la semana (`ponerAlDia`) no toma `luma:horario`: iría después de `candadoDeDias`,
+ * al revés que `guardarHorario`, y podrían trabarse. Lee el horario sin él porque quien escribe `schedule_version` o
+ * `schedule_slot` (hoy solo `guardarHorario`) toma `candadoDeDias` antes de escribir: quien escriba ahí tiene que hacerlo.
  * El guardado le pasa todas las fechas ya creadas desde `desde`, también las que las alumnas ya ven
  * (`fechasCreadasDesde`): borrar versiones vacía el renglón de sus clases, y así ninguna se bloquea después que sus
  * alumnas ni sin el candado de su día. Una clase que ya no existe (una extra deshecha antes de tomar el candado del día)
@@ -471,50 +474,107 @@ export async function aplicarTurno(
   return aplicarFechas(tx, actor, await fechasPorAplicar(tx, input.desde, ven), input.turno, now);
 }
 
+const SIN_CAMBIOS: ResumenCambio = { mover: 0, coach: 0, cancelar: 0, crear: 0 };
+
+/** Las horas del horario que valen en esa fecha y ese turno (de `horasPara`), para comparar. */
+const horasDelTurno = (vigentes: Map<string, SlotVigente[]>, fecha: string, turno: Turno): HoraNueva[] =>
+  (vigentes.get(fecha) ?? [])
+    .filter((x) => x.turno === turno)
+    .map((x) => ({ slotId: x.slotId, time: x.startTime, coachId: x.coachId, durationMinutes: x.durationMinutes }));
+
 /**
  * Pone al día esas fechas (ya creadas, que las alumnas aún no ven), en ese turno, con la versión que le toca a cada una
- * (`horasPara`): lo de `aplicarTurno`, y lo que usa el «Deshacer» de la semana con los días que vuelve a cerrar (caso 1 de
- * Fable de la 2b, decisión del usuario del 2026-12-08). Mismas reglas: lo hecho a mano y lo que tiene alumnas no se toca,
- * y si un día quedaría encimado no sigue (`UserFacingError` con el `choque` de `planDelDia`). Con `noEntraron` (el
- * «Deshacer», decisión del usuario del 2026-12-08: nunca se traba), en lugar de no seguir deja fuera la hora nueva que se
- * encimaría (`horaQueChoca`; la clase con la que choca se queda), la anota ahí y vuelve a armar el día. Toma los candados de
- * `bloquearFechas` (quien llama ya tiene `candadoDeDias`; pedirlos otra vez no cambia nada). Con todo igual al horario
- * vigente no escribe nada distinto: cada clase se queda (`queda`) con su renglón.
+ * (`horasPara`): lo de `aplicarTurno`. Lo hecho a mano y lo que tiene alumnas no se toca, y si un día quedaría encimado no
+ * sigue (`UserFacingError` con el `choque` de `planDelDia`). Toma los candados de `bloquearFechas` (quien llama ya tiene
+ * `candadoDeDias`; pedirlos otra vez no cambia nada).
  */
-export async function aplicarFechas(
-  tx: Tx,
-  actor: StudioActor,
-  dias: string[],
-  turno: Turno,
-  now: Date,
-  noEntraron?: { fecha: string; hora: string }[],
-): Promise<ResumenCambio> {
-  let total: ResumenCambio = { mover: 0, coach: 0, cancelar: 0, crear: 0 };
+export async function aplicarFechas(tx: Tx, actor: StudioActor, dias: string[], turno: Turno, now: Date): Promise<ResumenCambio> {
+  let total = SIN_CAMBIOS;
   if (dias.length === 0) return total;
   const fechas = [...dias].sort();
   await bloquearFechas(tx, fechas);
   const vigentes = await horasPara(tx, fechas[0], fechas[fechas.length - 1]);
-  for (const fecha of fechas) {
-    let nuevas: HoraNueva[] = (vigentes.get(fecha) ?? [])
-      .filter((x) => x.turno === turno)
-      .map((x) => ({ slotId: x.slotId, time: x.startTime, coachId: x.coachId, durationMinutes: x.durationMinutes }));
-    let plan = await planDelDia(tx, fecha, turno, nuevas, now);
-    // Termina: cada vuelta quita una hora nueva (la que choca siempre es una de ellas).
-    while (plan.choque && noEntraron && plan.horaQueChoca && nuevas.some((h) => h.time === plan.horaQueChoca)) {
-      const hora = plan.horaQueChoca;
-      noEntraron.push({ fecha, hora });
-      nuevas = nuevas.filter((h) => h.time !== hora);
-      plan = await planDelDia(tx, fecha, turno, nuevas, now);
-    }
-    if (plan.choque) throw new UserFacingError(plan.choque);
-    if (plan.cerrado) {
-      await aplicarCerrado(tx, fecha, plan.cerrado);
-      continue;
-    }
-    await aplicarDia(tx, actor, fecha, plan.cambios, now);
-    total = sumarResumen(total, resumirCambios(plan.cambios));
-  }
+  for (const fecha of fechas) total = sumarResumen(total, await aplicarFecha(tx, actor, fecha, turno, horasDelTurno(vigentes, fecha, turno), now));
   return total;
+}
+
+/**
+ * Un turno de una fecha. Con `noEntraron` (el «Deshacer», que nunca se traba), en lugar de no seguir por un encime deja
+ * fuera la hora nueva que se encimaría (`horaQueChoca`; la clase con la que choca se queda), la anota ahí y vuelve a armar
+ * el día. Si la que choca es una clase del horario que solo se alarga, se queda sin pareja y se cancela (revisión del caso
+ * 1, m1: raro, queda escrito). Un turno cerrado no cuenta en el resumen.
+ */
+async function aplicarFecha(
+  tx: Tx,
+  actor: StudioActor,
+  fecha: string,
+  turno: Turno,
+  horas: HoraNueva[],
+  now: Date,
+  noEntraron?: { fecha: string; hora: string }[],
+): Promise<ResumenCambio> {
+  let nuevas = horas;
+  let plan = await planDelDia(tx, fecha, turno, nuevas, now);
+  // Termina: cada vuelta quita una hora nueva (la que choca siempre es una de ellas).
+  while (plan.choque && noEntraron && plan.horaQueChoca && nuevas.some((h) => h.time === plan.horaQueChoca)) {
+    const hora = plan.horaQueChoca;
+    noEntraron.push({ fecha, hora });
+    nuevas = nuevas.filter((h) => h.time !== hora);
+    plan = await planDelDia(tx, fecha, turno, nuevas, now);
+  }
+  if (plan.choque) throw new UserFacingError(plan.choque);
+  if (plan.cerrado) {
+    await aplicarCerrado(tx, fecha, plan.cerrado);
+    return SIN_CAMBIOS;
+  }
+  await aplicarDia(tx, actor, fecha, plan.cambios, now);
+  return resumirCambios(plan.cambios);
+}
+
+/**
+ * Lo que hizo `ponerAlDia`: cuántas clases cambió (`resumen`), las horas nuevas que no se crearon porque se encimaban con
+ * una clase extra o movida a mano (esa clase se queda) y los días que se quedaron como estaban porque ponerlos al día
+ * falló (`motivo`: el mensaje del error; por ejemplo, la coach del horario ya no está en el equipo).
+ */
+export type PuestaAlDia = {
+  resumen: ResumenCambio;
+  horasQueNoEntraron: { fecha: string; hora: string }[];
+  diasSinPonerAlDia: { fecha: string; motivo: string }[];
+};
+
+/**
+ * El «Deshacer» de la semana: pone al día con el horario que vale en cada uno los días que vuelve a cerrar (mañana y
+ * tarde, con `aplicarFecha`): un cambio de horario guardado mientras estaban abiertos se los saltó (caso 1 de Fable de la
+ * 2b, decisión del usuario del 2026-12-08). Nunca se traba (decisión del usuario del 2026-12-08): una hora nueva que se
+ * encimaría no se crea (`horasQueNoEntraron`), y cada día va en su propio punto de guardado: si ponerlo al día falla con
+ * un `UserFacingError`, ese día se regresa entero (también su otro turno y los avisos a las coaches) y sale en
+ * `diasSinPonerAlDia`. Otro error sí tumba todo. Mañana y luego tarde: una hora de la mañana que chocaría con una clase de
+ * la tarde que la tarde va a mover se queda fuera (revisión del caso 1, m2; raro: los turnos se parten a las 2 PM). Con
+ * todo igual al horario vigente no escribe nada distinto: cada clase se queda (`queda`) con su renglón. Candados: los de
+ * `bloquearFechas` (ver ahí por qué sin `luma:horario`).
+ */
+export async function ponerAlDia(tx: Tx, actor: StudioActor, dias: string[], now: Date): Promise<PuestaAlDia> {
+  const out: PuestaAlDia = { resumen: SIN_CAMBIOS, horasQueNoEntraron: [], diasSinPonerAlDia: [] };
+  if (dias.length === 0) return out;
+  const fechas = [...dias].sort();
+  await bloquearFechas(tx, fechas);
+  const vigentes = await horasPara(tx, fechas[0], fechas[fechas.length - 1]);
+  for (const fecha of fechas) {
+    const noEntraron: { fecha: string; hora: string }[] = [];
+    try {
+      const resumen = await tx.transaction(async (sp) => {
+        let suma = SIN_CAMBIOS;
+        for (const turno of TURNOS) suma = sumarResumen(suma, await aplicarFecha(sp, actor, fecha, turno, horasDelTurno(vigentes, fecha, turno), now, noEntraron));
+        return suma;
+      });
+      out.resumen = sumarResumen(out.resumen, resumen);
+      out.horasQueNoEntraron.push(...noEntraron);
+    } catch (err) {
+      if (!(err instanceof UserFacingError)) throw err;
+      out.diasSinPonerAlDia.push({ fecha, motivo: err.message });
+    }
+  }
+  return out;
 }
 
 const filaDe = async (tx: Tx, id: string): Promise<ClassRow> => (await tx.select().from(classSession).where(eq(classSession.id, id)))[0];
