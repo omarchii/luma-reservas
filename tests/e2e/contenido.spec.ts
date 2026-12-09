@@ -337,7 +337,8 @@ test.describe('Equipo, con la dueña', () => {
     const show = page.getByRole('switch', { name: 'Mostrar en tu página' });
     await expect(show).toBeChecked();
     await show.click();
-    await expect(page.getByText(`Ocultaste a ${name}. No saldrá en tu página cuando publiques.`)).toBeVisible();
+    // Nueva, sin publicar: la web no cambia (no dice «en unos minutos»).
+    await expect(page.getByText(`Ocultaste a ${name}.`, { exact: true })).toBeVisible();
     await expect(show).not.toBeChecked();
     await expect(page.getByText('Oculta de tu página.')).toBeVisible();
     card = await openCard();
@@ -434,7 +435,7 @@ test.describe('Equipo: lista y orden, con la dueña', () => {
 
     // Sin cambios, Quitar es al momento, sin preguntar.
     await quitar.click();
-    await expect(page.getByText(`Quitaste a ${name} del equipo. Sigue en tu página hasta que publiques.`, { exact: true })).toBeVisible();
+    await expect(page.getByText(`Quitaste a ${name} del equipo.`, { exact: true })).toBeVisible();
     await expect(page).toHaveURL(/\/panel\/equipo$/);
     await expect(rows(page).filter({ hasText: name })).toHaveCount(0);
 
@@ -715,7 +716,7 @@ test.describe('Ver como, con la dueña', () => {
     const menu = page.getByRole('navigation', { name: 'Menú principal' });
     await expect(menu.getByRole('link', { name: 'Mi perfil' })).toBeVisible();
     // Lo que la coach no puede abrir ya no aparece en el menú.
-    await expect(menu.getByRole('link', { name: 'Usuarios' })).toHaveCount(0);
+    await expect(menu.getByRole('link', { name: 'Ajustes' })).toHaveCount(0);
 
     await menu.getByRole('link', { name: 'Mi perfil' }).click();
     await expect(page.getByRole('heading', { name: 'Así te ven en LÜMA', level: 1 })).toBeVisible();
@@ -759,16 +760,16 @@ test.describe('con la coach', () => {
   test('el menú solo le ofrece lo que puede abrir', async ({ page, isMobile }) => {
     await visit(page, '/panel');
     if (isMobile) {
-      // En el teléfono: Inicio, Mi perfil, Avisos y "Más" (con Mi cuenta). Avisos puede traer su número.
+      // En el teléfono: Inicio, Mi perfil y Cuenta; no hay «Más».
       const bar = page.getByRole('navigation', { name: 'Secciones' });
-      await expect(bar.getByRole('link')).toHaveText(['Inicio', 'Mi perfil', /^Avisos/]);
-      await expect(bar.getByRole('button', { name: /^Más/ })).toHaveCount(1);
+      await expect(bar.getByRole('link')).toHaveText(['Inicio', 'Mi perfil', 'Cuenta']);
+      await expect(page.getByRole('button', { name: 'Más' })).toHaveCount(0);
       await bar.getByRole('link', { name: 'Mi perfil' }).click();
       await expect(page.getByRole('heading', { name: 'Así te ven en LÜMA', level: 1 })).toBeVisible();
     } else {
-      // En computadora tampoco: lo que no puede abrir no aparece. Avisos puede traer su número.
+      // En computadora tampoco: lo que no puede abrir no aparece.
       const menu = page.getByRole('navigation', { name: 'Menú principal' });
-      await expect(menu.getByRole('link')).toHaveText(['Inicio', 'Mi perfil', /^Avisos/, 'Mi cuenta']);
+      await expect(menu.getByRole('link')).toHaveText(['Inicio', 'Mi perfil', 'Cuenta']);
       for (const name of ['Estudio', 'Equipo', 'Galería', 'Usuarios']) {
         await expect(menu.getByText(name, { exact: true })).toHaveCount(0);
       }
@@ -866,12 +867,12 @@ test.describe('Barra de guardar, con la dueña', () => {
     await visit(page, '/panel/estudio');
     await page.getByLabel('Teléfono').fill('+52 998 000 2222');
     await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeVisible();
-    await page.getByRole('link', { name: 'Equipo' }).first().click();
+    await page.getByRole('navigation', { name: 'Menú principal' }).getByRole('link', { name: 'Ajustes' }).click();
     await expect(page).toHaveURL(/\/panel\/estudio$/);
     await expect(page.getByText('Guarda o descarta antes de salir')).toBeVisible();
     await page.getByRole('button', { name: 'Descartar' }).click();
-    await page.getByRole('link', { name: 'Equipo' }).first().click();
-    await expect(page).toHaveURL(/\/panel\/equipo$/);
+    await page.getByRole('navigation', { name: 'Menú principal' }).getByRole('link', { name: 'Ajustes' }).click();
+    await expect(page).toHaveURL(/\/panel\/ajustes$/);
   });
 });
 

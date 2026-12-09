@@ -2,8 +2,9 @@
 
 import { Dialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
-import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
-import { sheetDragOffset, shouldCloseOnDrag } from '@/components/kit/sheet-drag';
+import { createContext, useContext, useEffect, useRef, type ComponentProps, type ReactNode, type RefObject } from 'react';
+import { CERRAR_CIRCULO } from '@/components/alumna/cerrar-circulo';
+import { useSheetDrag } from '@/components/kit/use-sheet-drag';
 import { cn } from '@/lib/utils';
 
 /**
@@ -62,33 +63,8 @@ export type ASheetProps = {
  */
 export function ASheet({ open, onClose, onEsc, size = 'sm', tall = false, finalFocus, children }: ASheetProps) {
   const heading = useRef<HTMLHeadingElement>(null);
-  // Dónde se tocó la manija (null si no se está arrastrando). En una ref: soltar y perder la captura llegan seguidos.
-  const start = useRef<number | null>(null);
-  const [drag, setDrag] = useState<{ y: number; dragging: boolean; dismissed: boolean } | null>(null);
   const closable = !!onClose;
-
-  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!closable || !e.isPrimary || e.button !== 0) return;
-    start.current = e.clientY;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setDrag({ y: 0, dragging: true, dismissed: false });
-  };
-  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!e.isPrimary || start.current == null) return;
-    setDrag({ y: sheetDragOffset(e.clientY - start.current), dragging: true, dismissed: false });
-  };
-  const onPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!e.isPrimary || start.current == null) return;
-    const delta = e.clientY - start.current;
-    start.current = null;
-    if (e.type === 'pointerup' && shouldCloseOnDrag(delta)) {
-      setDrag({ y: sheetDragOffset(delta), dragging: false, dismissed: true });
-      onClose?.();
-    } else {
-      setDrag(null);
-    }
-  };
-  const dragStyle = drag?.dismissed ? { translate: '0 105%' } : drag?.y ? { translate: `0 ${drag.y}px` } : undefined;
+  const drag = useSheetDrag({ enabled: closable, onDismiss: () => onClose?.() });
 
   return (
     <Dialog.Root
@@ -99,10 +75,7 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', tall = false, finalF
         else if (details.reason === 'escape-key') onEsc?.();
       }}
       onOpenChangeComplete={(o) => {
-        if (!o) {
-          start.current = null;
-          setDrag(null);
-        }
+        if (!o) drag.reset();
       }}
     >
       <Dialog.Portal>
@@ -110,8 +83,8 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', tall = false, finalF
         <Dialog.Popup
           initialFocus={heading}
           finalFocus={finalFocus}
-          data-dragging={drag?.dragging ? '' : undefined}
-          style={dragStyle}
+          data-dragging={drag.dragging ? '' : undefined}
+          style={drag.style}
           className={cn(
             // Celular: la hoja pegada abajo; con `tall` puede subir hasta arriba, sin pasar la zona segura.
             tall ? 'max-h-[calc(100dvh-env(safe-area-inset-top))]' : 'max-h-[94dvh]',
@@ -128,11 +101,7 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', tall = false, finalF
           <div
             aria-hidden
             className={cn('-my-1.5 flex h-4 shrink-0 touch-none items-center justify-center lg:hidden', closable && 'cursor-grab')}
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerEnd}
-            onPointerCancel={onPointerEnd}
-            onLostPointerCapture={onPointerEnd}
+            {...drag.handle}
           >
             <span className="h-1 w-10 rounded-full bg-ink/20" />
           </div>
@@ -210,7 +179,8 @@ export function ASheetHeader({
           <Dialog.Close
             aria-label={closeLabel}
             className={cn(
-              'grid size-11 shrink-0 place-items-center rounded-full bg-ink text-background outline-none transition-colors duration-300 hover:bg-em focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
+              CERRAR_CIRCULO,
+              'size-11 shrink-0',
               center && 'absolute top-0 right-0',
               centerLg && 'lg:absolute lg:top-3.5 lg:right-3.5 lg:size-9',
             )}

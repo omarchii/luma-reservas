@@ -1,0 +1,219 @@
+import type { Locator, Page } from '@playwright/test';
+
+// Lo común de las capturas (la red de la base compartida): las del panel (capturas-panel.spec.ts) y las de la alumna
+// (capturas*.alumna.ts) se toman igual, sin reloj y sin animaciones, para que dos corridas salgan iguales punto por punto.
+// `pnpm red panel|alumna` las corre en el contenedor de test:e2e:hora a una hora fija y las compara con la base.
+
+/** Espera a que carguen las fotos y a que la página deje de moverse. */
+export async function quieta(page: Page) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    // Las diferidas (loading=lazy) fuera de la vista no cargan solas: no se esperan.
+    const pendientes = [...document.images].filter((img) => !img.complete && img.loading !== 'lazy');
+    await Promise.all(
+      pendientes.map(
+        (img) =>
+          new Promise((ok) => {
+            img.addEventListener('load', ok, { once: true });
+            img.addEventListener('error', ok, { once: true });
+          }),
+      ),
+    );
+  });
+  await page.waitForTimeout(800);
+}
+
+/**
+ * Lo que cambia con el tiempo que tarda la corrida, y no con el código, escrito igual en todas las corridas (solo en la
+ * página capturada; la app no se toca). La red corre a una hora fija (RED_HORA) y el reloj sigue corriendo desde ahí, así
+ * que las horas de las clases, las fechas y el día de la semana ya salen iguales y se quedan como son (antes se
+ * reescribían todas y la red no veía si una hora o una fecha cambiaba). Se fija solo:
+ * - las cuentas regresivas y su aro (`role="timer"`, la lista de espera): avanzan con cada segundo de la corrida;
+ *   también la del aviso «Se liberó tu lugar», que va como texto suelto («Te quedan 3 min para tomarlo»), y los
+ *   segundos de «Reenviar en 0:25» (quedan en «00»);
+ * - «Hace 5 min» / «hace 2 h» (avisos, «Lo último que pasó»), con su mayúscula;
+ * - la hora de algo que pasó durante la corrida: «Hoy, 3:12 p. m.», «ayer, 03:12», «hoy a la 1:12 p. m.»,
+ *   «Lun 7 dic, 11:02» (Mis movimientos);
+ * - el saludo según la hora, por si la corrida cruza el mediodía o la tarde.
+ * Con `vigilar`, se queda vigilando hasta `soltarReloj`: lo que la app vuelva a escribir (la cuenta regresiva, cada 30 s)
+ * se fija otra vez en el acto, antes de que se pinte.
+ */
+export async function sinReloj(page: Page, { vigilar = false } = {}) {
+  await page.evaluate((vigilar) => {
+    // La hora de algo que pasó en la corrida va después de «Hoy, », «ayer, », «hoy a las » o de un día corto («Lun 7 dic, »).
+    // La hora se escribe con la misma forma que traía: «12:00» o «12:00 p. m.».
+    const HORA = String.raw`\d{1,2}:\d{2}(\s?[ap]\.\s?m\.)?`;
+    type Cambio = [RegExp, string | ((...m: string[]) => string)];
+    const hora = (sufijo?: string) => (sufijo ? '12:00 p. m.' : '12:00');
+    const cambios: Cambio[] = [
+      [new RegExp(String.raw`\b([Hh]oy|[Aa]yer), ${HORA}`, 'g'), (_t, dia, s) => `${dia}, ${hora(s)}`],
+      [new RegExp(String.raw`\b([Hh]oy|[Aa]yer) a las? ${HORA}`, 'g'), (_t, dia, s) => `${dia} a las ${hora(s)}`],
+      [new RegExp(String.raw`\b((?:Lun|Mar|Mié|Jue|Vie|Sáb|Dom) \d{1,2} [a-z]{3}), ${HORA}`, 'g'), (_t, dia, s) => `${dia}, ${hora(s)}`],
+      [/\b([Hh]ace) \d+ (?:segundos?|minutos?|min|horas?|h)\b/g, '$1 1 min'],
+      [/\bBuen(?:os días|as tardes|as noches)\b/g, 'Buenos días'],
+    ];
+    // «Lo último que pasó» (Inicio del panel): cada suceso lleva solo su hora, la del arranque de la corrida.
+    const enActividad: Cambio[] = [[new RegExp(HORA, 'g'), (_t, s) => hora(s)]];
+    // Dentro de la cuenta regresiva: «26:41», «3 h 56 min», «27 min», «45 s».
+    const enReloj: Cambio[] = [
+      [/\b\d+:\d{2}\b/g, '30:00'],
+      [/\b\d+ h(?: \d+ min)?\b/g, '1 h 30 min'],
+      [/\b\d+ (?:min|s)\b/g, '30 min'],
+    ];
+    // Fuera del reloj, la misma cuenta regresiva escrita en el texto (el aviso «Se liberó tu lugar»: «Te quedan 3 min para
+    // tomarlo»). Dentro del reloj ya la fija `enReloj`; no se aplica ahí para no cambiar la del boleto.
+    const fueraDelReloj: Cambio[] = [
+      [/\b([Tt]e queda(?:n)?) (?:\d+ h(?: \d+ min)?|\d+ (?:min|s))\b/g, '$1 30 min'],
+    ];
+    // Solo escribe lo que hay que cambiar: lo ya fijo no se toca (así el vigilante no se despierta a sí mismo sin fin).
+    const fijar = () => {
+      const recorrido = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = recorrido.nextNode(); n; n = recorrido.nextNode()) {
+        const antes = n.nodeValue ?? '';
+        const padre = n.parentElement;
+        const propios = padre?.closest('[role="timer"]')
+          ? enReloj
+          : padre?.closest('section[aria-labelledby="actividad-t"]')
+            ? [...enActividad, ...fueraDelReloj]
+            : fueraDelReloj;
+        const despues = [...propios, ...cambios].reduce(
+          (t, [re, por]) => (typeof por === 'string' ? t.replace(re, por) : t.replace(re, por)),
+          antes,
+        );
+        if (despues !== antes) n.nodeValue = despues;
+        // «Reenviar en 0:{segundos}» (entrar/code-step.tsx, cuenta/datos/hoja-correo.tsx): React lo deja en dos pedazos,
+        // «Reenviar en 0:» y «25», y lo de arriba no los ve juntos. Los segundos van siempre en «00».
+        const previo = n.previousSibling;
+        if (previo?.nodeType === Node.TEXT_NODE && /Reenviar en 0:$/.test(previo.nodeValue ?? '') && /^\d{2}$/.test(antes) && antes !== '00') n.nodeValue = '00';
+      }
+      // El aro de la cuenta regresiva (`role="timer"`, components/alumna/espera/reloj.tsx) avanza con el reloj: se dibuja
+      // siempre a tres cuartos, sin su transición de 1 s (para que la foto no la tome a medias).
+      for (const aro of document.querySelectorAll<SVGElement>('[role="timer"] circle[stroke-dasharray]')) {
+        if (aro.getAttribute('stroke-dasharray') === '216.8 289') continue;
+        aro.style.transition = 'none';
+        aro.setAttribute('stroke-dasharray', '216.8 289');
+      }
+      // Con menos de una hora, el número va solo («11») y «min» aparte.
+      for (const b of document.querySelectorAll('[role="timer"] b')) {
+        if (/^\d+$/.test(b.textContent ?? '') && b.textContent !== '30') b.textContent = '30';
+      }
+    };
+    fijar();
+    const w = window as typeof window & { __relojFijo?: MutationObserver };
+    if (vigilar && !w.__relojFijo) {
+      // El vigilante corre justo después de cada cambio de la app (una microtarea) y antes de pintar.
+      w.__relojFijo = new MutationObserver(fijar);
+      w.__relojFijo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['stroke-dasharray'] });
+    }
+  }, vigilar);
+}
+
+/** Deja de vigilar (`sinReloj(page, { vigilar: true })`): después de la foto, la app sigue como siempre. */
+export async function soltarReloj(page: Page) {
+  await page.evaluate(() => {
+    const w = window as typeof window & { __relojFijo?: MutationObserver };
+    w.__relojFijo?.disconnect();
+    delete w.__relojFijo;
+  });
+}
+
+/**
+ * «Lo último que pasó» (Inicio): los sucesos del arranque comparten la hora y salen en cualquier orden. Ya sin reloj,
+ * se ordenan por su texto (solo en la captura): la lista sigue en la red, con sus letras y sus líneas.
+ */
+export async function ultimoEnOrden(page: Page) {
+  await page.evaluate(() => {
+    for (const ul of document.querySelectorAll('section[aria-labelledby="actividad-t"] ul')) {
+      const filas = [...ul.children].sort((a, b) => (a.textContent ?? '').localeCompare(b.textContent ?? ''));
+      ul.append(...filas);
+    }
+  });
+}
+
+/**
+ * Antes de la foto: que las ventanas y hojas (`role="dialog"`) estén en su lugar final (la misma caja dos cuadros
+ * seguidos) y que Chromium termine de volver a pintar lo que cambió sinReloj (si la foto llegaba antes, en las hojas del
+ * celular salía a veces con otro suavizado).
+ */
+async function asentada(page: Page) {
+  await sinAnimacionesTerminadas(page);
+  await page.evaluate(async () => {
+    const cuadro = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    const lugares = () =>
+      [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')]
+        .map((e) => {
+          const r = e.getBoundingClientRect();
+          return `${r.x},${r.y},${r.width},${r.height}`;
+        })
+        .join('|');
+    let antes = lugares();
+    for (let i = 0; i < 30; i++) {
+      await cuadro();
+      const ahora = lugares();
+      if (ahora === antes) break;
+      antes = ahora;
+    }
+  });
+  await page.waitForTimeout(300);
+}
+
+/**
+ * Las animaciones de entrada que ya terminaron (el menú de coach, `.a-co-m`: crece de 0.9 a 1) se quedan sostenidas en su
+ * último cuadro, y Chromium sigue pintando ese pedazo a la escala que eligió a media animación: los íconos de trazo salían
+ * con otro suavizado de una corrida a otra. Se quita, ya terminada, y Chromium lo vuelve a pintar a su tamaño (termina igual
+ * que la página sin ella: no cambia nada a la vista; si dejara algo distinto, se queda como estaba).
+ * Solo las de escala que están en `ESCALA`, por su nombre: quitar todas (también las que solo suben y aparecen, como
+ * `luma-entra` en las tarjetas del panel) hacía que Chromium volviera a pintar esas tarjetas y su letra y sus esquinas salían
+ * distintas de una corrida a otra.
+ */
+const ESCALA = ['a-co-m'];
+
+async function sinAnimacionesTerminadas(page: Page) {
+  await page.evaluate((ESCALA) => {
+    const valor = (el: Element, prop: string) => {
+      const v = getComputedStyle(el).getPropertyValue(prop.replace(/[A-Z]/g, (l) => `-${l.toLowerCase()}`));
+      return prop === 'transform' ? new DOMMatrix(v === 'none' ? undefined : v).toString() : v;
+    };
+    for (const a of document.getAnimations()) {
+      const efecto = a.effect as KeyframeEffect | null;
+      const el = efecto?.target;
+      if (a.playState !== 'finished' || !efecto || !el || !ESCALA.includes((a as CSSAnimation).animationName)) continue;
+      const props = [...new Set(efecto.getKeyframes().flatMap((k) => Object.keys(k)))].filter((p) => !['offset', 'computedOffset', 'easing', 'composite'].includes(p));
+      const antes = props.map((p) => valor(el, p));
+      a.cancel();
+      if (props.some((p, i) => valor(el, p) !== antes[i])) {
+        a.play();
+        a.finish();
+      }
+    }
+  }, ESCALA);
+}
+
+/** La captura de siempre, sin reloj y sin animaciones: lo que la red compara. `fullPage` como la pida cada prueba. */
+export async function fotoFija(page: Page, path: string, opciones: { fullPage?: boolean } = {}) {
+  await quieta(page);
+  await sinReloj(page, { vigilar: true });
+  try {
+    await ultimoEnOrden(page);
+    await asentada(page);
+    await page.screenshot({ path, fullPage: opciones.fullPage ?? false, animations: 'disabled', caret: 'hide' });
+  } finally {
+    // Si la página ya se cerró o se fue, no hay nada que soltar: que no tape el error de la foto.
+    await soltarReloj(page).catch(() => undefined);
+  }
+}
+
+/** Lo mismo que `fotoFija`, de un pedazo de la página (la semana, una celda): sin reloj y sin animaciones. */
+export async function fotoFijaDe(pedazo: Locator, path: string) {
+  const page = pedazo.page();
+  await quieta(page);
+  await sinReloj(page, { vigilar: true });
+  try {
+    await ultimoEnOrden(page);
+    await asentada(page);
+    await pedazo.screenshot({ path, animations: 'disabled', caret: 'hide' });
+  } finally {
+    // Si la página ya se cerró o se fue, no hay nada que soltar: que no tape el error de la foto.
+    await soltarReloj(page).catch(() => undefined);
+  }
+}

@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { booking, classSession, reformer, student, waitlistEntry } from '@/db/schema';
+import { booking, classSession, reformer, student, studentNote, waitlistEntry } from '@/db/schema';
 import { getHealthMany } from '@/lib/alumna/health';
 import { coachViews, type CoachView } from '@/lib/alumna/horario';
 import { clasesQuedan, saldoResumen } from '@/lib/alumna/saldo';
@@ -32,6 +32,8 @@ export type ReservaEquipo = {
   marcas: { sinClases: boolean; venceEseDia: boolean };
   /** Solo en `claseParaEquipo`, solo con `acceso.salud` y solo si la alumna dio su permiso; si no, null. */
   salud: SaludParaEquipo | null;
+  /** La nota del equipo sobre ella (D-36, 4): la ve quien ve la clase. */
+  notaAlumna: string | null;
 };
 export type LugarEquipo = { reformer: { id: string; number: number; label: string }; reserva: ReservaEquipo | null; apartado: boolean };
 export type ClaseEquipo = {
@@ -54,7 +56,11 @@ export type ClaseEquipo = {
   acceso: Acceso;
 };
 
-type Opts = { storage?: Pick<PhotoStorage, 'url'> };
+type Opts = {
+  storage?: Pick<PhotoStorage, 'url'>;
+  /** Sin las marcas de saldo: no lee paquetes (el Inicio no las enseña). */
+  sinMarcas?: boolean;
+};
 type ClassRow = typeof classSession.$inferSelect;
 
 async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle: boolean, opts: Opts): Promise<ClaseEquipo[]> {
@@ -68,6 +74,13 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
     .from(booking)
     .innerJoin(student, eq(student.id, booking.studentId))
     .where(and(inArray(booking.classId, ids), inArray(booking.status, HOLDING)));
+  // La nota del equipo de cada alumna de estas clases (D-36, 4). `ids` ya son las clases, por eso este se llama `alumnasIds`.
+  const alumnasIds = [...new Set(reservas.map((r) => r.s.id))];
+  const notas = new Map(
+    alumnasIds.length > 0
+      ? (await db.select({ id: studentNote.studentId, text: studentNote.text }).from(studentNote).where(inArray(studentNote.studentId, alumnasIds))).map((n) => [n.id, n.text])
+      : [],
+  );
   // Lo apartado por una oferta, con el mismo filtro que `takenReformers` (la única cuenta de lugares) con `now`: una
   // oferta vencida que el reloj aún no barre ya no aparta.
   const ofertas = await db
@@ -77,10 +90,12 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
   const reformers = await db.select().from(reformer).orderBy(asc(reformer.number));
   // Las marcas solo en clases que no han terminado (decisión del usuario, 2026-12-06; casos de Fable del panel, 7): en
   // una pasada el saldo sería el de hoy y nadie puede hacer nada con él. Así tampoco se leen sus paquetes.
-  const conMarcas = reservas.filter((r) => {
-    const c = visibles.find((x) => x.c.id === r.b.classId)!.c;
-    return r.b.status === 'reservada' && !termino(c, now);
-  });
+  const conMarcas = opts.sinMarcas
+    ? []
+    : reservas.filter((r) => {
+        const c = visibles.find((x) => x.c.id === r.b.classId)!.c;
+        return r.b.status === 'reservada' && !termino(c, now);
+      });
   const alumnasConMarcas = [...new Set(conMarcas.map((r) => r.s.id))];
   // Paquetes por alumna (una lectura por alumna, no por reserva); la marca «sin clases», con el día de cada clase.
   const paquetes = new Map<string, Awaited<ReturnType<typeof loadPackages>>>();
@@ -128,10 +143,11 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
               status: r.b.status as ReservaEquipo['status'],
               attendance: r.b.attendance as ReservaEquipo['attendance'],
               marcas:
-                r.b.status === 'reservada' && !termino(c, now)
+                !opts.sinMarcas && r.b.status === 'reservada' && !termino(c, now)
                   ? { sinClases: sinClases(r.s.id, c), venceEseDia: venceEseDia(r.s.id, r.b.packageId, c.localDate) }
                   : { sinClases: false, venceEseDia: false },
               salud: a.salud && conSalud.has(c.id) ? (salud.get(r.s.id) ?? null) : null,
+              notaAlumna: notas.get(r.s.id) ?? null,
             }
           : null,
       };
@@ -161,7 +177,7 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
  * (`getHealth` ya los vacía si lo retiró); el contacto de emergencia, aunque lo haya retirado (decisión 7). Si no queda
  * nada que enseñar, no viene. Nada de esto va al registro, a la bitácora ni a un error.
  */
-async function saludDe(db: DbOrTx, ids: string[]): Promise<Map<string, SaludParaEquipo>> {
+export async function saludDe(db: DbOrTx, ids: string[]): Promise<Map<string, SaludParaEquipo>> {
   const out = new Map<string, SaludParaEquipo>();
   for (const [id, h] of await getHealthMany(db, ids)) {
     const conPermiso = h.consentAt !== null;

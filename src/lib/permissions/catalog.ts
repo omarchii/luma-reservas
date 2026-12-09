@@ -12,13 +12,28 @@ export const PERMISSION_CATALOG = [
   { key: 'lista.pasar', label: 'Pasar lista en sus clases', description: 'Marca quién llegó a las clases que da, ese mismo día.' },
   { key: 'lista.corregir', label: 'Corregir una lista', description: 'Cambia quién llegó en una clase que ya terminó.' },
   { key: 'salud.ver_propias', label: 'Ver lo de salud en sus clases', description: 'Lesión, embarazo y contacto de emergencia de las alumnas de las clases que da, de hoy en adelante y de los últimos días. Lesión y embarazo, solo si ellas dieron su permiso.' },
-  { key: 'salud.ver_todas', label: 'Ver lo de salud en todas las clases', description: 'Lesión, embarazo y contacto de emergencia de las alumnas de cualquier clase que vea, de cualquier fecha. Lesión y embarazo, solo si ellas dieron su permiso.' },
+  { key: 'salud.ver_todas', label: 'Ver lo de salud en todas las clases', description: 'Lesión, embarazo y contacto de emergencia de las alumnas de cualquier clase que vea, de cualquier fecha, y en la ficha de cada alumna. Lesión y embarazo, solo si ellas dieron su permiso.' },
   { key: 'clases.nota', label: 'Escribir la nota de la clase', description: 'Una nota corta para el equipo en las clases que ve; una coach la escribe solo en las clases que da. Las alumnas nunca la ven.' },
   { key: 'reservas.alumnas', label: 'Reservar por una alumna', description: 'Busca a una alumna y reserva, cambia o cancela su clase.' },
   { key: 'pausas.contestar', label: 'Contestar pausas', description: 'Acepta o no las solicitudes de pausa de las alumnas.' },
   { key: 'clases.cancelar', label: 'Cancelar una clase o cerrar un día', description: 'Cancela una clase o todas las de un día; a cada alumna se le regresa su clase y se le avisa. Una clase que no se dio, también ese mismo día.' },
   { key: 'clases.mover', label: 'Mover una clase', description: 'Cambia la hora de una clase dentro del mismo día; se les avisa a las alumnas.' },
   { key: 'clases.coach', label: 'Cambiar la coach de un día', description: 'Pone a otra coach en una clase, hasta que termina. Si no ha empezado, se les avisa a las alumnas.' },
+  { key: 'clases.abrir', label: 'Abrir una clase o un día antes', description: 'Abre una clase fuera del horario de siempre, deja reservar un día antes de que se abra solo y vuelve a abrir un día que se cerró.' },
+  { key: 'alumnas.ver', label: 'Ver las alumnas', description: 'La lista de alumnas y la ficha de cada una, con su teléfono, su paquete y lo que ha pasado.' },
+  { key: 'alumnas.alta', label: 'Dar de alta a una alumna', description: 'Registra a una alumna nueva con su nombre, celular y correo.' },
+  { key: 'alumnas.datos', label: 'Corregir los datos de una alumna', description: 'Cambia su nombre, su celular o su correo. Si cambia el correo, se le avisa al de antes.' },
+  { key: 'alumnas.nota', label: 'Escribir la nota de una alumna', description: 'Una nota para el equipo en su ficha; la ve su coach en sus clases. La alumna nunca la ve.' },
+  { key: 'paquetes.vender', label: 'Vender un paquete', description: 'Anota qué paquete se llevó y cómo pagó: efectivo, tarjeta o transferencia.' },
+  { key: 'paquetes.cortesia', label: 'Dar un paquete de cortesía', description: 'Le da un paquete sin cobrar.' },
+  { key: 'clases.devolver', label: 'Devolver una clase', description: 'Le regresa una clase que perdió por faltar o cancelar tarde, con su motivo.' },
+  { key: 'clases.devolver_vencido', label: 'Devolver con el paquete vencido', description: 'Le regresa una clase de un paquete que ya venció y le da días para tomarla.' },
+  { key: 'saldo.ajustar', label: 'Ajustar clases y vigencia', description: 'Cambia cuántas clases le quedan y el día en que vence su paquete, con su motivo.' },
+  { key: 'ajustes.ver', label: 'Ver paquetes y políticas', description: 'Ve los paquetes con sus precios y las políticas del estudio, sin cambiarlos.' },
+  { key: 'horario.editar', label: 'Cambiar el horario y los reformers', description: 'El horario de siempre de cada turno y desde cuándo vale, cuántos días antes reservan las alumnas y los reformers en uso. El horario nuevo solo llega a los días que las alumnas aún no ven.' },
+  { key: 'paquetes.editar', label: 'Cambiar los paquetes', description: 'Precios, vigencias y cuáles se venden. Lo que ya se compró conserva su precio.' },
+  { key: 'politicas.editar', label: 'Cambiar las políticas', description: 'Las reglas para cancelar, la lista de espera, las pausas y los avisos.' },
+  { key: 'textos.editar', label: 'Cambiar los textos y el ícono', description: 'Los términos, el aviso de privacidad y el ícono de la app. Si un cambio es de fondo, a las alumnas les llega un aviso.' },
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_CATALOG)[number]['key'];
@@ -56,9 +71,16 @@ export const DEFAULT_ROLE_TEMPLATES: Record<RoleKey, readonly PermissionKey[]> =
   duena: [
     'estudio.ver', 'estudio.editar', 'equipo.editar', 'perfil.aprobar', 'galeria.editar', 'cuentas.gestionar', 'web.publicar',
     'clases.ver_todas', 'lista.pasar', 'lista.corregir', 'salud.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar',
-    'clases.cancelar', 'clases.mover', 'clases.coach',
+    'clases.cancelar', 'clases.mover', 'clases.coach', 'clases.abrir',
+    'alumnas.ver', 'alumnas.alta', 'alumnas.datos', 'alumnas.nota', 'paquetes.vender', 'paquetes.cortesia',
+    'clases.devolver', 'clases.devolver_vencido', 'saldo.ajustar',
+    'ajustes.ver', 'horario.editar', 'paquetes.editar', 'politicas.editar', 'textos.editar',
   ],
-  recepcion: ['clases.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar'],
+  recepcion: [
+    'clases.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar',
+    'alumnas.ver', 'alumnas.alta', 'alumnas.datos', 'alumnas.nota', 'paquetes.vender', 'clases.devolver',
+    'ajustes.ver',
+  ],
   coach: ['perfil.proponer', 'clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota'],
 };
 

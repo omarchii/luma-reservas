@@ -4,3 +4,12 @@
  * En rem, como Tailwind: la media query usa la letra del navegador, no la que se elige en Mi cuenta.
  */
 export const DESKTOP_MQ = '(width >= 64rem)';
+
+/** «Reducir movimiento» del sistema. */
+export const REDUCED_MOTION_MQ = '(prefers-reduced-motion: reduce)';
+
+/** ¿La ventana tiene ancho de computadora ahora? Solo en el navegador. */
+export const isDesktop = () => window.matchMedia(DESKTOP_MQ).matches;
+
+/** ¿La persona pidió menos movimiento? Solo en el navegador. */
+export const prefersReducedMotion = () => window.matchMedia(REDUCED_MOTION_MQ).matches;

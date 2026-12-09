@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { type AnyPgColumn, boolean, check, date, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { type AnyPgColumn, bigint, boolean, check, date, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 import { teamMember } from './content';
 
@@ -56,12 +56,40 @@ export const reformer = pgTable('reformer', {
   createdAt: ts('created_at').notNull().defaultNow(),
 });
 
-/** El horario semanal: de aquí salen las clases de cada fecha. */
+/**
+ * Una versión del horario de siempre: las horas de un turno (un día de la semana, mañana o tarde, corte a las 14:00) desde
+ * una fecha (plan de la 2b, decisiones 1 y 3). A cada fecha le toca, por turno, la versión de su día con el `desde` más alto
+ * que no pasa de ella (`horasPara`). Una versión sin horas quita el turno desde su fecha. Las horas de antes de la 0023
+ * quedaron en una versión «desde siempre» (`2000-01-01`). `created_by` es nulo en las de la carga y la migración.
+ */
+export const scheduleVersion = pgTable(
+  'schedule_version',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** 0 = lunes … 6 = domingo. */
+    weekday: integer('weekday').notNull(),
+    turno: text('turno', { enum: ['manana', 'tarde'] }).notNull(),
+    desde: date('desde').notNull(),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('schedule_version_turno_desde_idx').on(t.weekday, t.turno, t.desde),
+    check('schedule_version_weekday_check', sql`${t.weekday} between 0 and 6`),
+    check('schedule_version_turno_check', sql`${t.turno} in ('manana', 'tarde')`),
+  ],
+);
+
+/** Una hora del horario de siempre, dentro de la versión de su turno: de aquí salen las clases de cada fecha. */
 export const scheduleSlot = pgTable(
   'schedule_slot',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    /** 0 = lunes … 6 = domingo. */
+    /** La versión de su día y su turno. Borrar la versión borra sus horas. */
+    versionId: uuid('version_id')
+      .notNull()
+      .references(() => scheduleVersion.id, { onDelete: 'cascade' }),
+    /** 0 = lunes … 6 = domingo. El mismo de su versión. */
     weekday: integer('weekday').notNull(),
     /** Hora de Cancún, "07:00". */
     startTime: text('start_time').notNull(),
@@ -73,7 +101,8 @@ export const scheduleSlot = pgTable(
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex('schedule_slot_day_time_idx').on(t.weekday, t.startTime),
+    // La misma hora puede estar en dos versiones (antes y después de un cambio), pero no dos veces en una.
+    uniqueIndex('schedule_slot_version_time_idx').on(t.versionId, t.startTime),
     check('schedule_slot_weekday_check', sql`${t.weekday} between 0 and 6`),
     check('schedule_slot_time_check', sql`${t.startTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'`),
   ],
@@ -105,6 +134,27 @@ export const classSession = pgTable(
     /** Cuándo la movió el equipo a otra hora del mismo día, y a qué hora empezaba la primera vez. */
     movedAt: ts('moved_at'),
     movedFrom: ts('moved_from'),
+    /** La abrió Gerencia en un hueco, fuera del horario de siempre (plan de la 2b, decisión 7). */
+    extra: boolean('extra').notNull().default(false),
+    /**
+     * Cuándo la movió el equipo o le cambió la coach desde Clases (no por un cambio del horario). Un horario nuevo no la toca
+     * (decisión 4). Las movidas antes de la 0023 tomaron su `moved_at`.
+     */
+    ajustadaAt: ts('ajustada_at'),
+    /** Quién del equipo la canceló; nulo si fue el sistema o una cancelación de antes de la 0023. */
+    cancelledBy: text('cancelled_by').references(() => user.id, { onDelete: 'set null' }),
+    /**
+     * Cómo se canceló: sola (`clase`), al cerrar el día o su mañana o su tarde (`dia`, `manana`, `tarde`) o por un cambio del
+     * horario (`horario`). Nulo en las canceladas de antes, que cuentan como canceladas a mano.
+     */
+    cancelOrigen: text('cancel_origen', { enum: ['clase', 'dia', 'manana', 'tarde', 'horario'] }),
+    /**
+     * Solo en las `extra`: cuándo se le avisó a su coach que se abrió («Te toca una clase nueva», a los 5 minutos y por el
+     * reloj), o que no hacía falta (ya empezada, su coach sin cuenta, o la abrió ella misma). Nula = aviso pendiente:
+     * mientras tanto, cancelarla, moverla o cambiarle la coach no le avisa, y deshacerla no le dice nada (plan de la 2b,
+     * decisión 16). Sin default: las clases de antes de la 0023 quedan en nulo y, como no son extra, no cuentan.
+     */
+    avisoCoachAt: ts('aviso_coach_at'),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [
@@ -115,8 +165,21 @@ export const classSession = pgTable(
     index('class_session_date_idx').on(t.localDate),
     check('class_session_status_check', sql`${t.status} in ('programada', 'cancelada')`),
     check('class_session_staff_note_check', sql`${t.staffNote} is null or char_length(${t.staffNote}) between 1 and 140`),
+    check('class_session_cancel_origen_check', sql`${t.cancelOrigen} is null or ${t.cancelOrigen} in ('clase', 'dia', 'manana', 'tarde', 'horario')`),
   ],
 );
+
+/**
+ * Un día que el equipo abrió antes de que se abriera solo (D-35; plan de la 2b, decisión 5): las alumnas lo ven y reservan
+ * aunque pase de hoy + `abreDias`. `lote` junta los días de un mismo «Abrir ya toda la semana», para su «Deshacer». `por`
+ * es nulo cuando lo anotó el servidor al bajar `abreDias` (para no cerrar días que ya se veían).
+ */
+export const diaAbierto = pgTable('dia_abierto', {
+  localDate: date('local_date').primaryKey(),
+  lote: uuid('lote'),
+  por: text('por').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
 
 /** Lo que vende el estudio. */
 export const packageType = pgTable('package_type', {
@@ -130,7 +193,7 @@ export const packageType = pgTable('package_type', {
   /** Número de clases; vacío = ilimitado. */
   classes: integer('classes'),
   validityDays: integer('validity_days').notNull(),
-  /** La clase muestra: una sola vez por alumna. */
+  /** La clase muestra: una sola vez por persona, por cuenta y por celular (`lib/booking/muestra.ts`). */
   isTrial: boolean('is_trial').notNull().default(false),
   recommended: boolean('recommended').notNull().default(false),
   sortOrder: integer('sort_order').notNull(),
@@ -352,5 +415,137 @@ export const studentNotification = pgTable(
     index('student_notification_pending_idx').on(t.createdAt).where(sql`${t.deliveredAt} is null`),
     check('student_notification_email_result_check', sql`${t.emailResult} in ('enviado', 'fallo', 'apagado', 'no_aplica', 'vencido', 'no_hizo_falta')`),
     check('student_notification_push_result_check', sql`${t.pushResult} in ('enviado', 'fallo', 'apagado', 'no_aplica', 'vencido', 'sin_aparato')`),
+  ],
+);
+
+/**
+ * La nota del equipo sobre una alumna (panel, D-36): la escriben Gerencia y Recepción y la ve su coach en sus clases.
+ * Tabla aparte, no columna de `student`: las lecturas de la alumna toman filas enteras de `student` y así nunca se la llevan.
+ */
+export const studentNote = pgTable(
+  'student_note',
+  {
+    studentId: text('student_id')
+      .primaryKey()
+      .references(() => student.id, { onDelete: 'cascade' }),
+    text: text('text').notNull(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+    updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
+  },
+  (t) => [check('student_note_text_check', sql`char_length(${t.text}) between 1 and 280`)],
+);
+
+/** Las formas de pago del mostrador. La cortesía no es forma de pago: es una venta a $0 sin pagos (`cortesia`). */
+export const PAY_METHODS = ['efectivo', 'tarjeta', 'transferencia'] as const;
+export type PayMethod = (typeof PAY_METHODS)[number];
+
+/**
+ * Un paquete vendido en el panel (D-38): cuánto se cobró, cuánto costaba, si fue cortesía y quién lo vendió. El equipo
+ * cobra por fuera (terminal, efectivo, transferencia); aquí queda anotado. Cómo pagó va en `package_sale_payment` (una o
+ * varias formas: decidido por el usuario el 2026-12-07, pregunta 6). El `id` lo manda la pantalla (`ventaId`): si llega dos
+ * veces, la segunda devuelve la que ya existe. Solo de agregar: un disparador impide editarla o borrarla. El recibo, el
+ * corte del día y devolver dinero son del 3c. `created_at` sin default: lo pone el servicio con su `now`.
+ */
+export const packageSale = pgTable(
+  'package_sale',
+  {
+    id: uuid('id').primaryKey(),
+    packageId: uuid('package_id')
+      .notNull()
+      .unique()
+      .references(() => studentPackage.id, { onDelete: 'restrict' }),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => student.id, { onDelete: 'restrict' }),
+    /** Lo que se cobró (la suma de sus pagos); 0 en cortesía. Que la suma cuadre lo valida el servicio, no la base. */
+    totalCents: integer('total_cents').notNull(),
+    /** El precio del paquete ese día: sirve para valorar cortesías y descuentos en el corte. */
+    listPriceCents: integer('list_price_cents').notNull(),
+    cortesia: boolean('cortesia').notNull().default(false),
+    /**
+     * Quién vendió (id de `user`). Sin llave foránea, como `credit_movement.actor_id`: con `onDelete: 'set null'` borrar a
+     * alguien del equipo haría un UPDATE que el disparador de solo agregar no deja (el repo borra cuentas del equipo).
+     */
+    soldBy: text('sold_by'),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [
+    index('package_sale_student_idx').on(t.studentId, t.createdAt),
+    index('package_sale_created_idx').on(t.createdAt),
+    check('package_sale_total_check', sql`${t.totalCents} >= 0`),
+    check('package_sale_list_price_check', sql`${t.listPriceCents} >= 0`),
+    check('package_sale_cortesia_check', sql`${t.cortesia} = (${t.totalCents} = 0)`),
+  ],
+);
+
+/** Cómo se pagó una venta: una línea por forma de pago (efectivo, tarjeta, transferencia). Solo de agregar. */
+export const packageSalePayment = pgTable(
+  'package_sale_payment',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    saleId: uuid('sale_id')
+      .notNull()
+      .references(() => packageSale.id, { onDelete: 'restrict' }),
+    method: text('method', { enum: PAY_METHODS }).notNull(),
+    amountCents: integer('amount_cents').notNull(),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [
+    // Una línea por forma de pago; sirve también de índice por venta.
+    uniqueIndex('package_sale_payment_sale_method_idx').on(t.saleId, t.method),
+    check('package_sale_payment_method_check', sql`${t.method} in ('efectivo', 'tarjeta', 'transferencia')`),
+    check('package_sale_payment_amount_check', sql`${t.amountCents} > 0`),
+  ],
+);
+
+export const ADJUST_REASONS = ['se_enfermo', 'error_nuestro', 'cortesia', 'otro', 'salud_viaje', 'correccion'] as const;
+export type AdjustReason = (typeof ADJUST_REASONS)[number];
+
+/**
+ * Devolver una clase o ajustar un paquete desde el panel (D-37), con su motivo, lo que movió y quién. Los movimientos de
+ * clases siguen en `credit_movement`; esto guarda el porqué y lo que hace falta para deshacer. No se borra: deshacer lo marca.
+ * `orden` crece siempre (identidad): el «último cambio» de un paquete se busca por él, no por la hora, que puede empatar.
+ */
+export const packageAdjustment = pgTable(
+  'package_adjustment',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orden: bigint('orden', { mode: 'number' }).notNull().generatedAlwaysAsIdentity(),
+    studentId: text('student_id')
+      .notNull()
+      .references(() => student.id, { onDelete: 'restrict' }),
+    packageId: uuid('package_id')
+      .notNull()
+      .references(() => studentPackage.id, { onDelete: 'restrict' }),
+    /** 'devolver' | 'ajustar'. */
+    kind: text('kind', { enum: ['devolver', 'ajustar'] }).notNull(),
+    /** La clase que se le devolvió (solo en 'devolver'). */
+    bookingId: uuid('booking_id').references(() => booking.id, { onDelete: 'restrict' }),
+    reason: text('reason', { enum: ADJUST_REASONS }).notNull(),
+    /** Cuántas clases movió (+1 al devolver; lo que haga falta al ajustar; 0 si solo cambió el vencimiento). */
+    classesDelta: integer('classes_delta').notNull().default(0),
+    /** Al devolver con el paquete vencido: las clases sin usar que se le quitaron antes del +1, para que quede con esa sola. */
+    vencidasQuitadas: integer('vencidas_quitadas').notNull().default(0),
+    expiresBefore: date('expires_before').notNull(),
+    expiresAfter: date('expires_after').notNull(),
+    /** Cuántos movimientos tenía el paquete justo después del cambio: si hoy tiene otro número, algo pasó y no se deshace. */
+    movimientosDespues: integer('movimientos_despues').notNull(),
+    /** Si `acomodarFila` movió otro paquete con este cambio: entonces no se ofrece deshacer (no regresaría la fila). */
+    filaMovida: boolean('fila_movida').notNull().default(false),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull(),
+    undoneAt: ts('undone_at'),
+    undoneBy: text('undone_by').references(() => user.id, { onDelete: 'set null' }),
+  },
+  (t) => [
+    index('package_adjustment_student_idx').on(t.studentId, t.createdAt),
+    index('package_adjustment_package_idx').on(t.packageId, t.createdAt),
+    index('package_adjustment_package_orden_idx').on(t.packageId, t.orden),
+    uniqueIndex('package_adjustment_devolver_idx').on(t.bookingId).where(sql`${t.kind} = 'devolver' and ${t.undoneAt} is null`),
+    check('package_adjustment_kind_check', sql`${t.kind} in ('devolver', 'ajustar')`),
+    check('package_adjustment_reason_check', sql`${t.reason} in ('se_enfermo', 'error_nuestro', 'cortesia', 'otro', 'salud_viaje', 'correccion')`),
+    check('package_adjustment_booking_check', sql`(${t.kind} = 'devolver') = (${t.bookingId} is not null)`),
+    check('package_adjustment_vencidas_check', sql`${t.vencidasQuitadas} >= 0 and (${t.kind} = 'devolver' or ${t.vencidasQuitadas} = 0)`),
+    check('package_adjustment_movimientos_check', sql`${t.movimientosDespues} >= 0`),
   ],
 );

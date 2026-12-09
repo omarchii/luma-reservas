@@ -1,11 +1,22 @@
 import { DrizzleQueryError } from 'drizzle-orm';
+import { CambioMientrasError } from '@/lib/ajustes/marca';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { CONCURRENT_CHANGE, ConflictError, UserFacingError, isConcurrencyFailure, type ErrorCode } from '@/lib/errors';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { requireMember, requirePanelSession, type Member } from '@/lib/session';
 import { assertWritable } from '@/lib/view-as';
 
-export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; message: string; field?: string; code?: ErrorCode; conflictKeys?: string[] };
+export type ActionResult<T = undefined> =
+  | { ok: true; data: T }
+  | {
+      ok: false;
+      message: string;
+      field?: string;
+      code?: ErrorCode;
+      conflictKeys?: string[];
+      /** Con «Alguien cambió esto mientras lo veías.» (plan de la 2b, decisión 13): lo que hay ahora, para volver a pintar. */
+      actual?: unknown;
+    };
 
 /**
  * Lo que se anota de un error (casos de Fable del panel, 17, y su revisión): lo de `errorSummary` (el tipo y el código
@@ -23,7 +34,15 @@ export function errorParaElRegistro(err: unknown): { error: string; sql?: string
 export function toActionError(err: unknown): Extract<ActionResult, { ok: false }> {
   if (err instanceof UserFacingError) {
     const conflict = err instanceof ConflictError;
-    return { ok: false, message: err.message, field: err.field, code: err.code, ...(conflict && err.keys ? { conflictKeys: err.keys } : {}) };
+    return {
+      ok: false,
+      message: err.message,
+      field: err.field,
+      code: err.code,
+      ...(conflict && err.keys ? { conflictKeys: err.keys } : {}),
+      // Solo el choque de marca trae lo nuevo: lo lee quien ya tiene el permiso de la pieza (el servicio lo revisó antes).
+      ...(err instanceof CambioMientrasError ? { actual: err.actual } : {}),
+    };
   }
   // Interbloqueo o choque de transacciones: no es culpa de nadie, basta con volver a intentar.
   if (isConcurrencyFailure(err)) {

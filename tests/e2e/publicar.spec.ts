@@ -9,8 +9,6 @@ import { COACH, DUENA, HORIZONTAL, ensureGalleryDescribed, reload, uploadPhoto, 
 // Sin archivo, todo sale bien. Cada prueba lo pone si lo necesita y se borra al terminar.
 const SIM = path.resolve(__dirname, '../../.publicar-simulado-e2e');
 const PUBLISH_BUTTON = /^Publicar \d+ cambios?$/;
-// La pastilla de arriba: "3 cambios sin publicar · Publicar"; su nombre empieza con Publicar.
-const PILL = /^Publicar, \d+ cambios? sin publicar$/;
 const PHONE_CHANGE = 'Cambió el teléfono del estudio';
 // La publicación del simulador dura 2 s; el panel pregunta cada 5 s cómo va.
 const PUBLISHING = { timeout: 30_000 };
@@ -86,16 +84,19 @@ test.describe('publicar (dueña)', () => {
     await expect(page.getByRole('heading', { name: PUBLISH_DONE })).toBeVisible(PUBLISHING);
   });
 
-  test('en computadora, la cabecera abre el panel lateral', async ({ page, isMobile }) => {
+  test('en computadora, arriba ya no hay Publicar; el panel lateral se abre desde el Inicio', async ({ page, isMobile }) => {
     test.skip(isMobile, 'Solo computadora');
     await cambiarTelefono(page, telefonoNuevo());
-    await page.getByRole('button', { name: PILL }).click();
+    await visit(page, '/panel');
+    await expect(page.getByRole('region', { name: 'Barra de arriba' }).getByRole('button', { name: /^Publicar/ })).toHaveCount(0);
+    const abrir = page.getByRole('region', { name: 'Tu página tiene cambios esperando.' }).getByRole('button', { name: 'Revisar y publicar' });
+    await abrir.click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('heading', { name: /^Vas a publicar/ })).toBeVisible();
     await expect(renglon(dialog)).toBeVisible();
     await dialog.getByRole('button', { name: 'Cerrar' }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.getByRole('button', { name: PILL })).toBeFocused();
+    await expect(abrir).toBeFocused();
   });
 
   test('en computadora, Inicio abre el panel y "Volver al inicio" lo cierra', async ({ page, isMobile }) => {
@@ -116,15 +117,17 @@ test.describe('publicar (dueña)', () => {
     await expect(page).toHaveURL(/\/panel$/);
   });
 
-  test('en el teléfono, Publicar está arriba, junto a la campanita', async ({ page, isMobile }) => {
+  test('en el teléfono, a Publicar se llega por Ajustes', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'Solo teléfono');
     await cambiarTelefono(page, telefonoNuevo());
-    // La barra flotante no lo lleva: es la pastilla de la cabecera.
+    // Ni la barra flotante ni la cabecera lo llevan.
     await expect(page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: /^Publicar/ })).toHaveCount(0);
-    // El lector lee el número pegado al nombre, sin espacios antes de la coma.
-    const top = page.getByRole('banner');
-    await expect(top.getByRole('link', { name: PILL })).toBeVisible();
-    await top.getByRole('link', { name: /^Publicar/ }).click();
+    await visit(page, '/panel');
+    await expect(page.getByRole('banner').getByRole('link', { name: /^Publicar/ })).toHaveCount(0);
+    await visit(page, '/panel/ajustes');
+    const fila = page.getByRole('link', { name: /^Publicar, \d+ por publicar$/ });
+    await expect(fila).toBeVisible();
+    await fila.click();
     await expect(page).toHaveURL(/\/panel\/publicar$/);
     await expect(renglon(page)).toBeVisible();
   });

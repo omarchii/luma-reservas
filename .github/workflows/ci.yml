@@ -1,14 +1,22 @@
 name: CI
 # Railway espera a que todo esto salga bien antes de publicar. Va en muchas máquinas a la vez para tardar menos:
 # cada una tarda casi 2 minutos en prepararse, así que cada grupo lleva alrededor de un minuto de pruebas.
+# Desde que el repo es público (mientras dura el sub-proyecto 2; ver HOJA-DE-RUTA.md, «Repo abierto»), corre en cada rama
+# que se sube: en público los minutos de Actions no cuentan. Si el repo vuelve a privado, regresar a `branches: [main]`
+# (cada corrida cuesta unos 200 min del cupo de 2 000 al mes).
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
     branches: [main]
 
 permissions:
   contents: read
+
+# Una subida nueva a la misma rama cancela la corrida anterior, menos en main: Railway espera a que la de main termine.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   revisar:
@@ -89,8 +97,17 @@ jobs:
             pruebas: '--project=telefono --grep "preparar|contenido\.spec\.ts (Equipo, con la dueña|Galería, con la dueña|Descartar y Deshacer|con la coach|Ficha de una coach, con la dueña|Equipo: lista y orden, con la dueña) "'
           - grupo: telefono resto
             pruebas: '--project=telefono --grep-invert "accesibilidad\.spec|publicar\.spec|publicar-coach\.spec|contenido\.spec\.ts (Equipo, con la dueña|Galería, con la dueña|Descartar y Deshacer|con la coach|Ficha de una coach, con la dueña|Equipo: lista y orden, con la dueña) "'
-          - grupo: alumnas
-            pruebas: '--project=alumna-preparar --project=alumna-telefono --project=alumna-computadora'
+          # Las alumnas, en cuatro: en un solo grupo eran 725 pruebas y pasaban de los 20 min (corrida 48254249669). Cada
+          # ancho por su lado (cada uno con sus cuentas) y, dentro, los cinco archivos más pesados (55 % del tiempo) aparte.
+          # «preparar» deja pasar alumna-preparar; un archivo nuevo cae solo en «resto».
+          - grupo: alumnas celular pesadas
+            pruebas: '--project=alumna-preparar --project=alumna-telefono --grep "preparar| (casos-2f|mis-clases|espera|reservar|congelar)\.alumna\.ts "'
+          - grupo: alumnas celular resto
+            pruebas: '--project=alumna-preparar --project=alumna-telefono --grep-invert " (casos-2f|mis-clases|espera|reservar|congelar)\.alumna\.ts "'
+          - grupo: alumnas computadora pesadas
+            pruebas: '--project=alumna-preparar --project=alumna-computadora --grep "preparar| (casos-2f|mis-clases|espera|reservar|congelar)\.alumna\.ts "'
+          - grupo: alumnas computadora resto
+            pruebas: '--project=alumna-preparar --project=alumna-computadora --grep-invert " (casos-2f|mis-clases|espera|reservar|congelar)\.alumna\.ts "'
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -101,10 +118,5 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm exec playwright test --no-deps --project=preparar ${{ matrix.pruebas }}
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: navegador ${{ matrix.grupo }}
-          path: test-results
-          retention-days: 7
-          if-no-files-found: ignore
+      # Sin subir test-results: con el repo público, las trazas y capturas de Playwright las podría bajar cualquiera.
+      # Para ver una falla, el registro de la corrida trae el error; la traza se saca corriendo la prueba aquí.

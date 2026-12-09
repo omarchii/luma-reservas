@@ -13,7 +13,7 @@ export default async function NuevaPersonaPage() {
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-6">
       <PageHead eyebrow="Usuarios" title="Agregar" highlight="persona" />
-      <section className="rounded-lg bg-surface p-5 shadow-[0_0_0_1px_var(--line)] md:p-6">
+      <section className="rounded-lg bg-surface p-5 shadow-line-ring md:p-6">
         <NewMemberPage templates={templates} teamOptions={teamOptions} />
       </section>
     </div>

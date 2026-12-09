@@ -46,7 +46,7 @@ Propuesta aprobada: https://claude.ai/artifact/LWF6DG8SqP9c7jXWveKZKx (8 pantall
 ### Regresar un cambio
 
 - Regresa ese renglón a lo que tiene la última copia `lista`, con las mismas reglas de guardado de 1B: versión esperada, aviso de choque con "Ver lo nuevo" y "Guardar lo mío", y anotación en la bitácora ("Regresó el teléfono a como está en la página").
-- Persona recién agregada (no está en la copia): su renglón dice "Quitar de la página" y la oculta. Persona oculta que sí está en la copia: vuelve a mostrarla. El orden: regresa al orden de la copia para las personas que estaban en ella.
+- Persona recién agregada (no está en la copia): su renglón dice "Quitar de la página" y la oculta. Persona oculta que sí está en la copia: vuelve a mostrarla (ya no: desde el 2026-12-08 esconderla cambia la web al momento y no es un cambio sin publicar; ver la spec de pendientes-p3, «Esconder y quitar cambian la web al momento»). El orden: regresa al orden de la copia para las personas que estaban en ella.
 - Foto: vuelve a apuntar a la foto de la copia. Por eso, ninguna foto que aparezca en una copia publicada cuenta como huérfana (anotado para la limpieza de 1D).
 - Permiso: el de editar esa parte (`estudio.editar`, `equipo.editar` o `galeria.editar`). La hoja solo la abre quien tiene `web.publicar`. "Deshacer" vuelve a poner lo que había antes de regresar, con las mismas reglas.
 - Si al regresar ya no queda ningún cambio, la hoja dice "Tu página está al día" y Publicar se apaga.

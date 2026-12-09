@@ -2,24 +2,27 @@
  * La app de la alumna con la línea de la web. Los valores son los de «como abre» en los artifacts
  * (research\diseno-ui-ux\alumna-linea-web-2026-11-28: linea.css y referencia-2b\estilos-calculados.json).
  * Marfil (--bg), carbón (--ink) y tierra (--em, #9c5449) ya están en globals.css.
+ * Los valores viven en globals.css (`--paper`, `--sand`…); aquí quedan los nombres de siempre, como alias.
  * Las variables van en :root (con :has) y no en [data-alumna]: las hojas y ventanas se pintan fuera de él.
  */
 :root:has([data-alumna]) {
-  --a-card: #ffffff;
+  --a-card: var(--paper);
   /* Arena: lo elegido en el menú y en la barra de abajo. */
-  --a-sand: #e3dbc9;
-  --a-txt2: rgb(44 44 44 / 0.75);
+  --a-sand: var(--sand);
+  --a-txt2: var(--ink-soft);
   /* El contorno de los campos. */
-  --a-field: rgb(44 44 44 / 0.55);
+  --a-field: var(--edge);
   /* La línea fina. */
-  --a-hair: rgb(44 44 44 / 0.1);
-  --a-veil: rgb(44 44 44 / 0.45);
-  --a-win: 0 24px 80px rgb(44 44 44 / 0.22);
-  --a-up: 0 -8px 40px rgb(44 44 44 / 0.18);
-  --a-card-shadow: 0 4px 24px rgb(178 102 90 / 0.06);
+  --a-hair: var(--hair);
+  --a-veil: var(--veil);
+  --a-win: var(--sh-win);
+  --a-up: var(--sh-up);
+  --a-card-shadow: var(--sh-card);
   /* El azul del copo (congelar y pausa): `--l-copo` del diseño. */
-  --a-copo: #557a96;
-  --a-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --a-copo: var(--copo);
+  --a-ease: var(--e-glide);
+  /* La curva con nombre común (--e-ui en globals.css): en la alumna, la suya. */
+  --e-ui: var(--e-glide);
   /* Lo que ocupa abajo la barra del celular (components/alumna/dock.tsx): el contenido deja ese espacio. Sin barra, 0. */
   --a-bottom: 0px;
 }
@@ -29,7 +32,7 @@
   :root:has([data-alumna-dock]) {
     --a-bottom: calc(76px + env(safe-area-inset-bottom));
     /* Los avisos (sonner) flotan arriba de la barra: usan la misma variable que el panel. */
-    --bottom-h: calc(76px + env(safe-area-inset-bottom));
+    --bottom-h: var(--a-bottom);
   }
 }
 
@@ -454,14 +457,6 @@
   flex: none;
   background: rgb(44 44 44 / 0.09);
   animation: a-late 1.2s ease-in-out infinite alternate;
-}
-@keyframes a-late {
-  from {
-    opacity: 0.45;
-  }
-  to {
-    opacity: 1;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .a-sk {

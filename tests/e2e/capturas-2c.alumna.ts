@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, NUNCA, SIN_CLASES_CEL, SIN_CLASES_COMPU, VENCIDA_COMPU, abrirUnaClase, esComputadora, visit } from './alumna-helpers';
+import { fotoFija } from './capturas-comun';
 
 // Capturas de cada pantalla del 2c, para compararlas con referencia-2c (spec, sección 9, «Fidelidad»).
 // Solo con CAPTURAS=1. Quedan en fidelidad/alumna/ (no va a git).
@@ -8,6 +9,10 @@ import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, NUNCA, SIN_CLASES_CEL, SIN_CLAS
 // con su propia base recién preparada (el servidor la prepara al arrancar). Dos cosas se gastan una vez por base, y las otras
 // pruebas también las necesitan: el aviso de «sin clases» de Lucía (sin-clases.alumna.ts) y la primera reserva de «Nueva»
 // (reservar.alumna.ts, con su pregunta de recordatorios). Si se corre junto con ellas, que sea en otra corrida.
+// Cada captura sale con fotoFija (capturas-comun.ts), como la red de la base compartida (pnpm red alumna): sin animaciones
+// y sin reloj. Las horas, las fechas, «hace N min», las cuentas regresivas (también su aro) y el saludo se escriben fijos en
+// la imagen («12:00», «7 de diciembre», «1 h 30 min»):
+// al compararla con el dibujo, esas letras no son las de la app.
 test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
 // El servidor de desarrollo compila cada pantalla la primera vez que se abre.
 test.setTimeout(120_000);
@@ -19,7 +24,7 @@ async function foto(page: Page, nombre: string) {
   await page.waitForTimeout(1500);
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => undefined))));
   const ancho = esComputadora(page) ? 'computadora' : 'celular';
-  await page.screenshot({ path: `fidelidad/alumna/${ancho}/2c-${nombre}.png` });
+  await fotoFija(page, `fidelidad/alumna/${ancho}/2c-${nombre}.png`);
   // ¿La hoja o ventana pide bajar para verla completa? Sin hoja en pantalla, evaluate esperaría hasta el límite: primero se cuenta.
   const hoja = page.getByRole('dialog');
   const baja = (await hoja.count()) ? await hoja.first().evaluate((el) => el.scrollHeight - el.clientHeight) : 0;

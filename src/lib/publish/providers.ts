@@ -4,9 +4,14 @@ import path from 'node:path';
 /** Cómo va la corrida que reconstruye la web. `startedRunningAt`: cuándo salió de la fila y empezó a trabajar. */
 export type RunCheck =
   | { state: 'running'; runId?: string; startedRunningAt?: Date }
-  | { state: 'done'; ok: boolean; runId?: string; detail: string }
+  /** `conclusion`: la de GitHub (`success`, `failure`, `cancelled`…), si se sabe. */
+  | { state: 'done'; ok: boolean; runId?: string; detail: string; conclusion?: string | null }
   | { state: 'not_found' };
-export type RunRef = { numero: number; startedAt: Date; runId: string | null };
+/**
+ * `margenMs`: sin número de corrida, se busca por nombre entre las creadas desde `startedAt − margenMs` (2 minutos si no
+ * se dice, el margen de «Publicar», que usa la hora de Postgres); una creada antes no se toma.
+ */
+export type RunRef = { numero: number; startedAt: Date; runId: string | null; margenMs?: number };
 
 /** GitHub pudo haber aceptado el aviso, pero la respuesta no llegó a tiempo: se busca la corrida por nombre. */
 export class DispatchUncertainError extends Error {
@@ -35,14 +40,14 @@ const errorBody = async (res: Response) => (await res.text()).slice(0, 500);
 /** "dueño/repo": letras, números, guion, punto y guion bajo, como los acepta GitHub. */
 export const REPO_PATTERN = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
 
-type GithubRun = { id: number; display_title: string; status: string; conclusion: string | null; html_url: string; run_started_at?: string | null };
+type GithubRun = { id: number; display_title: string; status: string; conclusion: string | null; html_url: string; run_started_at?: string | null; created_at?: string };
 
 function fromRun(run: GithubRun): RunCheck {
   const runId = String(run.id);
   // En la fila (queued) GitHub ya llena run_started_at aunque no haya empezado: solo cuenta en in_progress.
   if (run.status === 'in_progress' && run.run_started_at) return { state: 'running', runId, startedRunningAt: new Date(run.run_started_at) };
   if (run.status !== 'completed') return { state: 'running', runId };
-  return { state: 'done', ok: run.conclusion === 'success', runId, detail: `La corrida ${run.html_url} terminó con "${run.conclusion}"` };
+  return { state: 'done', ok: run.conclusion === 'success', runId, conclusion: run.conclusion, detail: `La corrida ${run.html_url} terminó con "${run.conclusion}"` };
 }
 
 const EXPIRATION_PATTERN = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})\s*(UTC|Z|[+-]\d{2}:?\d{2})$/;
@@ -132,10 +137,14 @@ export function githubPublisher(
     async check(run) {
       if (run.runId) return fromRun(await get<GithubRun>(`${api}/runs/${run.runId}`));
       // Un margen hacia atrás por si los relojes no coinciden.
-      const since = new Date(run.startedAt.getTime() - 2 * 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+      const desde = new Date(run.startedAt.getTime() - (run.margenMs ?? 2 * 60_000));
+      const since = desde.toISOString().replace(/\.\d{3}Z$/, 'Z');
       const q = new URLSearchParams({ event: 'workflow_dispatch', created: `>=${since}`, per_page: '30' });
       const data = await get<{ workflow_runs: GithubRun[] }>(`${workflow}/runs?${q}`);
-      const found = data.workflow_runs.find((r) => r.display_title === runName(run.numero));
+      // GitHub ya filtra por `created`; se revisa también aquí, por si no lo hiciera.
+      const found = data.workflow_runs.find(
+        (r) => r.display_title === runName(run.numero) && (!r.created_at || new Date(r.created_at).getTime() >= desde.getTime()),
+      );
       return found ? fromRun(found) : { state: 'not_found' };
     },
     async tokenExpiration() {

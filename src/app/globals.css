@@ -6,15 +6,17 @@
 
 /* Tokens LÜMA de la Propuesta 3 (docs/diseno/p3/_fuente/base.css, bloque LÜMA). Cambiar un color o radio es aquí. */
 :root {
-  --frame: #efe7d6; --bg: #f9f3e8; --surface: #fffdf8; --sunk: #f3ecdd; --tint: #f0ead8;
-  --line: rgba(44, 44, 44, 0.13); --field: #7a705f;
-  --ink: #2c2c2c; --muted-ink: #5b524a;
+  --frame: #efe7d6; --bg: #f9f3e8; --surface: var(--paper); --sunk: #f3ecdd; --tint: #f0ead8;
+  --line: var(--hair); --field: #7a705f;
+  /* El velo detrás de las hojas y ventanas del panel; el de la alumna es --veil. */
+  --scrim: rgba(24, 18, 12, 0.44);
+  --ink: #2c2c2c; --muted-ink: var(--ink-soft);
   --primary-ink: #2c2c2c; --on-primary: #f9f3e8; --primary-hover: #9c5449;
   --accent-ink: #7f4238; --accent-soft: #f4e3da; --em: #9c5449; --em-photo: #b2665a;
-  --hi: #9c5449; --on-hi: #fffdf8; --glow: 241 196 140;
+  --hi: #9c5449; --on-hi: var(--bg); --glow: 241 196 140;
   --rose: #d8c6ba; --sage: #d4dec2;
   --ok: #3f5a2e; --ok-soft: #e3ebd5; --warn: #5f4200; --warn-soft: #f3e8c6; --err: #a3362a; --err-soft: #f9e6e0; --err-ink: #7d241b;
-  --dock: #2c2c2c; --on-dock: #efe7d6; --dock-on: #f9f3e8; --on-dock-on: #2c2c2c;
+  --dock: #2c2c2c; --on-dock: #efe7d6;
   --shadow: 0 1px 2px rgba(70, 48, 24, 0.06), 0 14px 34px -16px rgba(70, 48, 24, 0.22);
   --shadow-lg: 0 2px 6px rgba(70, 48, 24, 0.08), 0 32px 64px -24px rgba(70, 48, 24, 0.34);
   --r-s: 10px; --r-m: 14px; --r-l: 22px; --r-xl: 28px;
@@ -22,6 +24,26 @@
   --e-in: cubic-bezier(0.55, 0, 0.8, 0.3);
   --e-spring: linear(0, 0.006, 0.025 2.8%, 0.101 6.1%, 0.539 18.9%, 0.721 25.3%, 0.849 31.5%, 0.937 38.1%, 0.968 41.8%, 0.991 45.7%, 1.006 50.1%, 1.015 55%, 1.017 63.9%, 1.001 85.9%, 1);
   --t-press: 110ms; --t-fast: 180ms; --t-base: 280ms; --t-sheet: 520ms; --t-slow: 800ms;
+  /*
+   * La ropa de la alumna (y, desde D-29, la del panel), con nombres neutros. alumna.css la toma por alias (--a-*).
+   * Inventario de la base compartida (2026-12-06) y decisiones del usuario (2026-12-07).
+   */
+  --paper: #ffffff; --sand: #e3dbc9; --ink-soft: rgb(44 44 44 / 0.75);
+  --edge: rgb(44 44 44 / 0.55); --hair: rgb(44 44 44 / 0.1); --veil: rgb(44 44 44 / 0.45); --copo: #557a96;
+  --sh-card: 0 4px 24px rgb(178 102 90 / 0.06); --sh-win: 0 24px 80px rgb(44 44 44 / 0.22); --sh-up: 0 -8px 40px rgb(44 44 44 / 0.18);
+  --e-glide: cubic-bezier(0.16, 1, 0.3, 1);
+  /* La curva con nombre común: desde el paso 3 de la base compartida, la misma en el panel y en la alumna (alumna.css la repite). */
+  --e-ui: var(--e-glide);
+  /*
+   * La línea en el panel (D-29; libre-linea.css:6-20), como alias de los neutros de arriba: el valor vive una vez.
+   * --arena: lo elegido, lo activo y lo ocupado. --line-2: el contorno de un campo o de un botón secundario.
+   * --hueso: el atajo «Ctrl K» y el botón del menú al pasar el ratón (p5-v2.css:68,84). --card-shadow: la de la tarjeta.
+   */
+  --arena: var(--sand); --line-2: var(--edge); --hueso: #ece5d6; --card-shadow: var(--sh-card);
+  /* El radio de las tarjetas de la línea. En rem: el panel respeta la letra grande; la alumna sigue en px. */
+  --r-card: 1.5rem;
+  /* El rojo de lo que no tiene vuelta (ELECCION-LINEA.md). Todavía sin uso: --err sigue siendo el de hoy. */
+  --irreversible: #a23b2d;
 
   /* Nombres que usan los componentes de shadcn, apuntando a los tokens de arriba. */
   --background: var(--bg); --foreground: var(--ink);
@@ -43,6 +65,11 @@
   --color-ok: var(--ok); --color-ok-soft: var(--ok-soft); --color-warn: var(--warn); --color-warn-soft: var(--warn-soft);
   --color-err: var(--err); --color-err-soft: var(--err-soft); --color-err-ink: var(--err-ink);
   --color-dock: var(--dock); --color-on-dock: var(--on-dock); --color-rose: var(--rose); --color-sage: var(--sage);
+  --color-paper: var(--paper); --color-sand: var(--sand); --color-ink-soft: var(--ink-soft); --color-edge: var(--edge);
+  --color-scrim: var(--scrim);
+  --color-hair: var(--hair); --color-veil: var(--veil); --color-copo: var(--copo); --color-irreversible: var(--irreversible);
+  --color-arena: var(--arena); --color-line-2: var(--line-2); --color-hueso: var(--hueso); --color-muted-ink: var(--muted-ink);
+  --color-line: var(--line); --color-hi: var(--hi);
   --font-heading: var(--font-young-serif);
   --font-sans: var(--font-outfit);
   --font-photo: var(--font-fraunces), Georgia, serif;
@@ -59,6 +86,10 @@
   /* Radios de la P3 a propósito: rounded-lg y rounded-xl ahora siguen --r-l (22px) y --r-xl (28px). rounded-2xl es igual a xl a propósito; 3xl y 4xl escalan desde él. */
   --radius-2xl: var(--r-xl); --radius-3xl: calc(var(--r-xl) * 1.2); --radius-4xl: calc(var(--r-xl) * 1.4);
   --shadow-soft: var(--shadow); --shadow-lift: var(--shadow-lg);
+  --shadow-card: var(--sh-card); --shadow-win: var(--sh-win); --shadow-up: var(--sh-up);
+  --shadow-line-ring: 0 0 0 1px var(--line);
+  --radius-card: var(--r-card);
+  --ease-glide: var(--e-glide); --ease-ui: var(--e-ui);
   --ease-out-soft: var(--e-out); --ease-in-soft: var(--e-in); --ease-spring: var(--e-spring);
 }
 
@@ -83,13 +114,14 @@ html[data-letra="mas-grande"] { font-size: 125%; }
  * --dock-b: el margen de abajo de la barra (shell/dock.tsx) y de la de guardar. En un iPhone sin botón el área
  *   segura mide 34 px, pero la rayita de inicio solo ocupa los últimos ~13: la barra baja hasta 22 px del borde
  *   (antes quedaba a 46 y el contenido se veía por debajo). Sin área segura, 12 px.
- * --bottom-h: la barra de abajo (4.125rem de alto) más --dock-b.
+ * --bottom-h: la barra de abajo (4.25rem = 68 px de alto, libre-d.css:34) más --dock-b. Atado al alto de la barra
+ *   (h-[4.25rem] en shell/dock.tsx): si cambia uno, cambia el otro (lo comprueba tests/tokens.test.ts).
  * --float-h: la tarjeta de "Publicando…" o del error, mientras se ve (data-float en el armazón).
  * En :root (con :has) y no en el armazón: el Toaster vive fuera de él, en el layout raíz.
  */
 :root { --bottom-h: 0px; --float-h: 0px; --dock-b: max(0.75rem, calc(env(safe-area-inset-bottom) - 0.75rem)); }
 @media (width < 64rem) {
-  :root:has([data-shell]) { --bottom-h: calc(4.125rem + var(--dock-b)); }
+  :root:has([data-shell]) { --bottom-h: calc(4.25rem + var(--dock-b)); }
   :root:has([data-shell][data-float]) { --float-h: 10rem; }
 }
 
@@ -186,9 +218,8 @@ html[data-letra="mas-grande"] { font-size: 125%; }
   .web-scope .text-charcoal-70 { color: rgb(var(--luma-charcoal-rgb) / 0.75); }
 }
 
-/* Entrada escalonada: las piezas suben 16 px, 70 ms entre una y otra (ver .rise y --i en el diseño). */
-@keyframes luma-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
-.rise { animation: luma-rise var(--t-slow) var(--e-out) both; animation-delay: calc(var(--i, 0) * 70ms); }
+/* Entrada de pantalla (b5x-entra, p5-v2.css:224 y 239-244): las piezas suben 8 px (luma-entra, 3.1) en .25 s, 50 ms entre una y otra (--i). */
+.rise { animation: luma-entra 0.25s var(--e-ui) both; animation-delay: calc(var(--i, 0) * 50ms); }
 /* La luz que late en "N cambios sin publicar". */
 @keyframes luma-glow { 0%, 100% { box-shadow: 0 0 0 0 rgb(var(--glow) / 0.55); } 50% { box-shadow: 0 0 0 8px rgb(var(--glow) / 0); } }
 .glow { animation: luma-glow 2.4s var(--e-out) infinite; }
@@ -201,17 +232,27 @@ html[data-letra="mas-grande"] { font-size: 125%; }
 @keyframes luma-draw { to { stroke-dashoffset: 0; } }
 .luma-check { animation: luma-pop var(--t-sheet) var(--e-spring); }
 .luma-check path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: luma-draw 450ms 200ms var(--e-out) forwards; }
-/* La foto que "se asienta" al entrar (login) y el temblor corto del formulario cuando algo no coincide. */
+/* La foto que "se asienta" al entrar (login). */
 @keyframes luma-settle { from { transform: scale(1.07); } to { transform: none; } }
 .settle { animation: luma-settle 1.8s var(--e-out) both; }
-@keyframes luma-shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
-.shake { animation: luma-shake 0.36s var(--e-out); }
+/* El error se mece una vez (b5x-mece, p5-v2.css:231 y 252): lo lleva el aviso de error al aparecer. */
+@keyframes luma-mece { 0%, 100% { transform: translateX(0); } 30% { transform: translateX(-0.3125rem); } 65% { transform: translateX(0.25rem); } }
+.mece { animation: luma-mece 0.25s var(--e-ui); }
 /* Barra de "publicando": no sabemos cuánto falta, así que avanza y vuelve a empezar. */
 @keyframes luma-progress { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 .luma-progress { animation: luma-progress 1.6s ease-in-out infinite; }
 /* Bloque "cargando" (kit .sk): un brillo que cruza el tinte. */
 @keyframes luma-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 .luma-skel { background: linear-gradient(100deg, var(--tint) 30%, var(--surface) 50%, var(--tint) 70%); background-size: 300% 100%; animation: luma-shimmer 1.6s linear infinite; }
+/* La entrada de la línea (b5x-entra, p5-v2.css:224): sube 8 px y aparece. Las pantallas la usan con 250 ms y --e-ui. */
+@keyframes luma-entra { from { opacity: 0; transform: translateY(8px); } }
+
+/* Mientras está el aviso «Listo» (arriba, al centro) el buscador de la barra de arriba se esconde (p5-linea.css:24).
+   <Toaster> vive fuera del armazón: se mira desde body. El botón del buscador se toma por su atajo (command-palette.tsx).
+   Se esconde sin quitarle el foco (no visibility): sigue en el orden de Tab y, si llega ahí con el teclado, se ve. */
+@media (width >= 64rem) {
+  body:has([data-sonner-toast]:not([data-removed='true'])) [aria-keyshortcuts~='Control+K']:not(:focus-visible) { opacity: 0; pointer-events: none; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
@@ -219,7 +260,8 @@ html[data-letra="mas-grande"] { font-size: 125%; }
   /* La barra se queda quieta y a la vista: la regla de arriba solo la acelera y brincaría. */
   .luma-progress { animation: none; transform: translateX(75%); }
   .glow { animation: none; }
-  .settle, .shake { animation: none; }
+  .settle { animation: none; }
+  .mece { animation: none; }
   /* Quieto, con el tinte parejo. */
   .luma-skel { animation: none; background: var(--tint); }
 }

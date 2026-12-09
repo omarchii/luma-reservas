@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { db } from '@/db';
 import { toActionError, type ActionResult } from '@/lib/action-result';
-import { logAudit } from '@/lib/audit';
+import { VER_COMO, logAudit } from '@/lib/audit';
 import { getPanelSession, requirePanelSession, viewAsSecret } from '@/lib/session';
 import { VIEW_AS_COOKIE, VIEW_AS_COOKIE_SECONDS, assertWritable, resolveViewAs, signViewAs } from '@/lib/view-as';
 
@@ -21,7 +21,7 @@ export async function startViewAsAction(userId: string): Promise<ActionResult<vo
   const target = typeof userId === 'string' ? await resolveViewAs(db, real, userId) : null;
   if (!target) return { ok: false, message: 'No se puede ver el panel como esta persona.' };
   // Primero la bitácora: si no se puede anotar, no empieza.
-  await logAudit(db, { actorId: real.id, action: 'cuenta.ver_como', entity: 'user', entityId: target.id, summary: `Empezó a ver el panel como ${target.name}` });
+  await logAudit(db, { actorId: real.id, action: VER_COMO.empieza, entity: 'user', entityId: target.id, summary: `Empezó a ver el panel como ${target.name}` });
   (await cookies()).set(VIEW_AS_COOKIE, signViewAs(await viewAsSecret(), sessionId, target.id), {
     httpOnly: true,
     sameSite: 'lax',
@@ -40,10 +40,10 @@ export async function stopViewAsAction() {
   if (!s.viewed) {
     // Terminó solo (venció, la persona se desactivó o se quitó el permiso): se anota sin depender de ella.
     if (s.viewAsEnded) {
-      await logAudit(db, { actorId: s.real.id, action: 'cuenta.ver_como_fin', entity: 'user', entityId: s.real.id, summary: 'Volvió a su cuenta (el modo Ver como ya había terminado)' });
+      await logAudit(db, { actorId: s.real.id, action: VER_COMO.termina, entity: 'user', entityId: s.real.id, summary: 'Volvió a su cuenta (el modo Ver como ya había terminado)' });
     }
     redirect('/panel');
   }
-  await logAudit(db, { actorId: s.real.id, action: 'cuenta.ver_como_fin', entity: 'user', entityId: s.viewed.id, summary: `Dejó de ver el panel como ${s.viewed.name}` });
+  await logAudit(db, { actorId: s.real.id, action: VER_COMO.termina, entity: 'user', entityId: s.viewed.id, summary: `Dejó de ver el panel como ${s.viewed.name}` });
   redirect(`/panel/usuarios/${encodeURIComponent(s.viewed.id)}`);
 }

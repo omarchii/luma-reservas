@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { publishAction, revertChangeAction, undoRevertAction } from '@/app/panel/publicar/actions';
-import { DESKTOP_MQ } from '@/lib/breakpoints';
+import { DESKTOP_MQ, isDesktop } from '@/lib/breakpoints';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { showUndo } from '@/components/kit/undo-toast';
 import { PUBLISH_DONE, PUBLISH_FAILED } from '@/lib/publish/messages';
@@ -42,8 +42,6 @@ export function usePublish() {
   if (!ctx) throw new Error('usePublish se usa dentro de PublishProvider');
   return ctx;
 }
-
-const isDesktop = () => window.matchMedia(DESKTOP_MQ).matches;
 
 /**
  * Único dueño del estado de la publicación en el navegador (como useUnreadCount con los avisos).

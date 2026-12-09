@@ -1,15 +1,20 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { creditMovement, freezeRequest } from '@/db/schema';
+import { booking, creditMovement, freezeRequest } from '@/db/schema';
 import { loadMovimientos } from '@/lib/alumna/movimientos';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { moveBooking } from '@/lib/booking/move';
+import { NOTA_SIN_LUGAR } from '@/lib/booking/notas';
 import { grantPackage } from '@/lib/booking/packages';
+import { cancelarTardeYRegresar } from '@/lib/equipo/reservas';
+import { deshacerCambio, devolverClase } from '@/lib/equipo/saldo';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
+import { makeEquipo } from './helpers/equipo';
 
 describe('Ver movimientos', () => {
   const NOW = at('2026-11-30', '07:12');
@@ -66,6 +71,43 @@ describe('Ver movimientos', () => {
     await cancelClass(db, { kind: 'sistema' }, { classId: cls }, NOW);
     const [g] = (await loadMovimientos(db, sofia, NOW)).grupos;
     expect(g.filas[0]).toMatchObject({ titulo: 'El estudio canceló una clase', delta: 1, regreso: true, detalle: 'Mar 1 dic, 9:00 AM · regresó a tu paquete' });
+  });
+
+  it('se quedó sin lugar porque un reformer salió de uso: el estudio canceló su reserva, no ella ni la clase (I-3)', async () => {
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const b = await reservar('2026-12-01', '09:00');
+    const [r] = await db.select().from(booking).where(eq(booking.id, b));
+    // Lo que escribe `sacarReformerDeUso` (reformer-fuera.ts) a quien se queda sin lugar.
+    await db.update(booking).set({ status: 'cancelada', cancelledAt: NOW }).where(eq(booking.id, b));
+    await db.insert(creditMovement).values({ packageId: r.packageId, studentId: sofia, delta: 1, reason: 'clase_cancelada', bookingId: b, note: NOTA_SIN_LUGAR, actorKind: 'equipo' });
+    const [g] = (await loadMovimientos(db, sofia, NOW)).grupos;
+    expect(g.filas[0]).toMatchObject({ titulo: 'El estudio canceló tu reserva', delta: 1, regreso: true, detalle: 'Mar 1 dic, 9:00 AM · regresó a tu paquete' });
+  });
+
+  it('«Cancelar tarde y regresar»: un solo renglón, que dice que se la regresamos (menor 2)', async () => {
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const b = await reservar('2026-12-02', '08:00');
+    const recepcion = await makeEquipo(db, 'recepcion');
+    expect(await cancelarTardeYRegresar(db, recepcion, { studentId: sofia, bookingId: b, motivo: 'se_enfermo' }, at('2026-12-02', '05:00'))).toMatchObject({ kind: 'tarde' });
+    const [g] = (await loadMovimientos(db, sofia, NOW)).grupos;
+    expect(g.filas.map((f) => [f.titulo, f.detalle, f.delta, f.regreso])).toEqual([
+      ['Cancelaste tarde', 'Mié 2 dic, 8:00 AM · te la regresamos', 1, true],
+      ['Reservaste una clase', 'Mié 2 dic, 8:00 AM con Gaby', -1, false],
+      ['Recibiste tu paquete de 12 clases', 'Te lo registró el estudio · vence el 30 dic', 12, false],
+    ]);
+  });
+
+  it('canceló tarde y después el estudio se la regresó: la cancelación ya no dice que no regresa; si se deshace, sí (menor 2)', async () => {
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const b = await reservar('2026-12-02', '08:00');
+    await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: b, expected: 'tarde' }, at('2026-12-02', '05:00'));
+    const gerencia = await makeEquipo(db, 'duena');
+    const d = await devolverClase(db, gerencia, { studentId: sofia, bookingId: b, motivo: 'se_enfermo' }, at('2026-12-02', '10:00'));
+    const tarde = async () => (await loadMovimientos(db, sofia, NOW)).grupos[0].filas.find((f) => f.titulo === 'Cancelaste tarde')!;
+    expect(await tarde()).toMatchObject({ detalle: 'Mié 2 dic, 8:00 AM · te la regresamos', delta: null });
+    expect((await loadMovimientos(db, sofia, NOW)).grupos[0].filas.filter((f) => f.titulo === 'El estudio te regresó una clase')).toHaveLength(1);
+    await deshacerCambio(db, gerencia, { studentId: sofia, adjustmentId: d.adjustmentId }, at('2026-12-02', '10:05'));
+    expect(await tarde()).toMatchObject({ detalle: 'Mié 2 dic, 8:00 AM · esa clase no regresa', delta: null });
   });
 
   it('un Ilimitado no lleva números ni nada en tierra', async () => {
@@ -231,6 +273,20 @@ describe('Ver movimientos', () => {
     const ajuste = g.filas.find((f) => f.icono === 'ajuste');
     expect(ajuste).toMatchObject({ titulo: 'El estudio ajustó tus clases', detalle: 'Lo hizo el estudio', delta: 2, regreso: false });
     expect(JSON.stringify(g)).not.toContain('aire acondicionado');
+  });
+
+  it('devolverle una clase con el paquete vencido: las que no usó salen como que se cerraron, no como un ajuste', async () => {
+    const p = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const falto = await reservar('2026-12-01', '08:00');
+    await db.update(booking).set({ status: 'falta' }).where(eq(booking.id, falto));
+    const LUEGO = at('2027-01-05', '10:00'); // el paquete venció el 30 dic
+    await devolverClase(db, await makeEquipo(db, 'duena'), { studentId: sofia, bookingId: falto, motivo: 'error_nuestro', dias: 15 }, LUEGO);
+    const g = (await loadMovimientos(db, sofia, LUEGO)).grupos.find((x) => x.id === p)!;
+    const filas = g.filas.map((f) => [f.titulo, f.detalle, f.delta]);
+    expect(filas).toContainEqual(['Se cerraron las clases que no usaste', 'Tu paquete ya había vencido', -11]);
+    expect(filas.map(([t]) => t)).toContain('El estudio te regresó una clase');
+    expect(filas.map(([t]) => t)).not.toContain('El estudio ajustó tus clases');
+    expect(JSON.stringify(g)).not.toContain('Error nuestro');
   });
 
   it('solo ve lo suyo', async () => {

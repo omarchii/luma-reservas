@@ -5,18 +5,17 @@ import { COACH, DUENA, revisarAccesibilidad as revisar, visit } from './helpers'
 // Solo se lee, no se guarda nada: así no cambia lo que esperan las demás pruebas.
 test.use({ storageState: DUENA });
 
-test('Inicio: barra de abajo en lugar del menú lateral, y "Más" abre Mi cuenta', async ({ page }) => {
+test('Inicio: barra de abajo en lugar del menú lateral, y la barra lleva a Cuenta', async ({ page }) => {
   await visit(page, '/panel');
   await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Menú principal' })).toBeHidden();
-  await page.getByRole('navigation', { name: 'Secciones' }).getByRole('button', { name: /^Más/ }).click();
-  const more = page.getByRole('dialog', { name: 'Más' });
-  await expect(more.getByRole('link', { name: /Mi cuenta$/ })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Cuenta' }).click();
+  await expect(page).toHaveURL(/\/panel\/cuenta$/);
 });
 
-test('Publicar: la pastilla de arriba lleva a la página, no al panel lateral', async ({ page }) => {
-  await visit(page, '/panel');
-  await page.getByRole('banner').locator('a[href="/panel/publicar"]').click();
+test('Publicar: el renglón de Ajustes lleva a la página, no al panel lateral', async ({ page }) => {
+  await visit(page, '/panel/ajustes');
+  await page.getByRole('main').locator('a[href="/panel/publicar"]').click();
   await expect(page).toHaveURL(/\/panel\/publicar$/);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
