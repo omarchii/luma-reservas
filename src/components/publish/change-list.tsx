@@ -67,7 +67,7 @@ function ChangeCard({ c, busy, canRevert, onRevert, index }: { c: ChangeView; bu
       data-change-id={c.id}
       tabIndex={-1}
       style={{ '--i': Math.min(index, 6) } as React.CSSProperties}
-      className="rise flex flex-col items-start gap-3.5 rounded-lg bg-surface p-5 shadow-[0_0_0_1px_var(--line)] outline-none focus-visible:ring-2 focus-visible:ring-(--em) md:p-6"
+      className="rise flex flex-col items-start gap-3.5 rounded-lg bg-surface p-5 shadow-line-ring outline-none focus-visible:ring-2 focus-visible:ring-(--em) md:p-6"
     >
       <div className="flex items-center gap-3.5">
         <WhoMark who={c.who} />

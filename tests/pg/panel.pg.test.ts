@@ -1,5 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Tx } from '@/db';
 import { auditLog, booking, classSession, creditMovement, setting, studentNotification, teamMember } from '@/db/schema';
 import { deliverableUntil } from '@/lib/avisos/vigencia';
@@ -43,6 +43,7 @@ beforeAll(async () => {
   coach = await makeEquipo(ctx.db, 'coach', { coachId: studio.coachId });
   gerencia = await makeEquipo(ctx.db, 'duena');
 });
+afterEach(async () => ctx?.closeExtras());
 afterAll(async () => ctx?.stop());
 
 const { overlap } = overlapTools(() => ctx);
@@ -266,7 +267,7 @@ describe('el panel con Postgres real', () => {
       sinTrabarse(r);
       expect(r.map((v) => v.status), primero).toEqual(['fulfilled', 'rejected', 'fulfilled']);
       // Quien llega segunda a la clase x ya la encuentra cancelada. Cerrar un día que ya cambió no cancela nada de ese día.
-      expect(motivo(r[1]), primero).toBe(primero === 'cerrar' ? 'Esta clase ya estaba cancelada.' : 'Alguna de esas clases ya empezó o ya no está. Vuelve a abrir el día.');
+      expect(motivo(r[1]), primero).toBe(primero === 'cerrar' ? 'Esta clase ya estaba cancelada.' : 'Alguna de esas clases ya empezó, ya no está o no es de esa parte del día. Carga otra vez el día.');
       const estados = await ctx.db.select({ id: classSession.id, status: classSession.status }).from(classSession).where(inArray(classSession.id, [x, y, z, w]));
       const de = (id: string) => estados.find((e) => e.id === id)!.status;
       expect([de(x), de(y), de(z), de(w)], primero).toEqual(['cancelada', primero === 'cerrar' ? 'cancelada' : 'programada', 'cancelada', 'cancelada']);

@@ -138,10 +138,13 @@ export async function lockStudent(tx: Tx, studentId: string) {
   return row;
 }
 
-/** Los paquetes de la alumna con su saldo (la suma de sus movimientos) y sus pausas aceptadas. */
-export async function loadPackages(db: DbOrTx, studentId: string): Promise<PackageView[]> {
+/** Los paquetes de varias alumnas a la vez (la lista del panel), con su saldo y sus pausas aceptadas. Tres consultas. */
+export async function loadPackagesMany(db: DbOrTx, studentIds: string[]): Promise<Map<string, PackageView[]>> {
+  const out = new Map<string, PackageView[]>(studentIds.map((id) => [id, []]));
+  if (studentIds.length === 0) return out;
   const pkgs = await db
     .select({
+      studentId: studentPackage.studentId,
       id: studentPackage.id,
       classes: studentPackage.classes,
       startsOn: studentPackage.startsOn,
@@ -151,24 +154,32 @@ export async function loadPackages(db: DbOrTx, studentId: string): Promise<Packa
       createdAt: studentPackage.createdAt,
     })
     .from(studentPackage)
-    .where(eq(studentPackage.studentId, studentId));
-  if (pkgs.length === 0) return [];
+    .where(inArray(studentPackage.studentId, studentIds));
+  if (pkgs.length === 0) return out;
   const sums = await db
     .select({ packageId: creditMovement.packageId, total: sql<number>`coalesce(sum(${creditMovement.delta}), 0)::int` })
     .from(creditMovement)
-    .where(eq(creditMovement.studentId, studentId))
+    .where(inArray(creditMovement.studentId, studentIds))
     .groupBy(creditMovement.packageId);
   const pauses = await db
     .select({ packageId: freezeRequest.packageId, from: freezeRequest.fromDate, to: freezeRequest.toDate })
     .from(freezeRequest)
-    .where(and(eq(freezeRequest.studentId, studentId), eq(freezeRequest.status, 'aceptada')));
+    .where(and(inArray(freezeRequest.studentId, studentIds), eq(freezeRequest.status, 'aceptada')));
   const balance = new Map(sums.map((s) => [s.packageId, s.total]));
-  return pkgs.map(({ createdAt, ...p }) => ({
-    ...p,
-    grantedAt: createdAt.getTime(),
-    balance: balance.get(p.id) ?? 0,
-    pauses: pauses.filter((x) => x.packageId === p.id).map(({ from, to }) => ({ from, to })),
-  }));
+  for (const { studentId, createdAt, ...p } of pkgs) {
+    out.get(studentId)!.push({
+      ...p,
+      grantedAt: createdAt.getTime(),
+      balance: balance.get(p.id) ?? 0,
+      pauses: pauses.filter((x) => x.packageId === p.id).map(({ from, to }) => ({ from, to })),
+    });
+  }
+  return out;
+}
+
+/** Los paquetes de la alumna con su saldo (la suma de sus movimientos) y sus pausas aceptadas. */
+export async function loadPackages(db: DbOrTx, studentId: string): Promise<PackageView[]> {
+  return (await loadPackagesMany(db, [studentId])).get(studentId)!;
 }
 
 /** El saldo de un paquete: la suma de sus movimientos. */
@@ -217,23 +228,32 @@ export async function availablePackage(
  * en pie (las operaciones vencen antes las suyas con `expireDueOffers`). Una oferta sin hora de vencimiento sigue
  * apartando también con `now`, porque `expireDueOffers` nunca la vence. El 3 suma aquí el lugar apartado mientras
  * paga (regla 14 de la spec).
+ * Con `soloReservas`, solo los de sus reservas en pie, sin las ofertas: sacar un reformer de uso lo usa para que una
+ * reserva le gane el lugar a una oferta de la lista de espera (plan de la 2b, tarea 14; decidido por el usuario el
+ * 2026-12-07). Nadie más lo pide: para reservar, una oferta sí aparta.
  *
  * Caso pasajero, a propósito: con `now`, el horario deja de contar una oferta recién vencida y enseña ese lugar libre.
  * Pero si en esa clase hay alguien «esperando», `book` vence la oferta y le pasa el lugar a la siguiente de la fila
  * (`offerFreePlaces`), así que contesta `ClassFullError`. Dura hasta que pasa el reloj (cada minuto); en pantalla lo
  * cubre la lectura 10 del plan del 2c.
  */
-export async function takenReformers(db: DbOrTx, classIds: string[], opts: { now?: Date } = {}): Promise<Map<string, Set<string>>> {
+export async function takenReformers(
+  db: DbOrTx,
+  classIds: string[],
+  opts: { now?: Date; soloReservas?: boolean } = {},
+): Promise<Map<string, Set<string>>> {
   const out = new Map(classIds.map((id) => [id, new Set<string>()]));
   if (classIds.length === 0) return out;
   const booked = await db
     .select({ classId: booking.classId, reformerId: booking.reformerId })
     .from(booking)
     .where(and(inArray(booking.classId, classIds), inArray(booking.status, HOLDING)));
-  const held = await db
-    .select({ classId: waitlistEntry.classId, reformerId: waitlistEntry.reformerId })
-    .from(waitlistEntry)
-    .where(and(inArray(waitlistEntry.classId, classIds), eq(waitlistEntry.status, 'ofrecida'), opts.now ? or(isNull(waitlistEntry.offerExpiresAt), gt(waitlistEntry.offerExpiresAt, opts.now)) : undefined));
+  const held = opts.soloReservas
+    ? []
+    : await db
+        .select({ classId: waitlistEntry.classId, reformerId: waitlistEntry.reformerId })
+        .from(waitlistEntry)
+        .where(and(inArray(waitlistEntry.classId, classIds), eq(waitlistEntry.status, 'ofrecida'), opts.now ? or(isNull(waitlistEntry.offerExpiresAt), gt(waitlistEntry.offerExpiresAt, opts.now)) : undefined));
   for (const r of [...booked, ...held]) if (r.reformerId) out.get(r.classId)?.add(r.reformerId);
   return out;
 }

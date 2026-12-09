@@ -3,6 +3,7 @@
 import { Check, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { conCorreos } from '@/components/alumna/correo-entero';
+import { prefersReducedMotion } from '@/lib/breakpoints';
 import { cn } from '@/lib/utils';
 
 /** `n` cambia con cada aviso: si sale el mismo texto dos veces, se vuelve a animar. */
@@ -55,7 +56,7 @@ function Tarjeta({ aviso, onClose, centrado }: { aviso: Aviso; onClose: () => vo
   const [saliendo, setSaliendo] = useState(false);
   const quedan = useRef(AVISO_DURA_MS);
   const irse = useEffectEvent(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) onClose();
+    if (prefersReducedMotion()) onClose();
     else setSaliendo(true);
   });
   const pausado = encima || foco;

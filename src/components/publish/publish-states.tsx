@@ -49,7 +49,7 @@ export function Done({ items, when, path, onBack }: { items: string[]; when: str
       </h2>
       <p className="max-w-[52ch] text-[17px] text-muted-foreground">Se publicó {when}. Puede tardar un minuto en verse; si no ves el cambio, vuelve a cargar tu página.</p>
       {items.length > 0 && (
-        <div className="w-full rounded-lg bg-surface px-5 py-3 text-left shadow-[0_0_0_1px_var(--line)]">
+        <div className="w-full rounded-lg bg-surface px-5 py-3 text-left shadow-line-ring">
           <p className="pt-1 pb-1 text-sm font-medium tracking-[.16em] text-muted-foreground uppercase">Ya está en vivo</p>
           <ul>
             {items.map((item, i) => (

@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { booking, classSession, student, studentNotification, teamMember } from '@/db/schema';
 import { book } from '@/lib/booking/book';
+import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
 import { entregaDeAvisos } from '@/lib/equipo/entrega';
+import { leerReformers, sacarDeUso } from '@/lib/equipo/reformers';
 import { createTestDb } from './helpers/db';
 import { grantPackage } from '@/lib/booking/packages';
 import { joinWaitlist, leaveWaitlist } from '@/lib/booking/waitlist';
@@ -157,5 +159,43 @@ describe('a quién le llegó «Cambió la hora de la clase» (la fila de espera;
     expect(await entregaDeAvisos(db, await makeEquipo(db, 'recepcion'), { classId: otra, tipo: 'espera_movida' }, at('2026-11-24', '10:10'))).toHaveLength(3);
     const suya = await makeEquipo(db, 'coach', { coachId: studio.coachId });
     await expect(entregaDeAvisos(db, suya, { classId: otra, tipo: 'espera_movida' }, at('2026-11-24', '10:10'))).rejects.toThrow('No tienes permiso');
+  });
+});
+
+describe('a quién le llegó el aviso de sacar un reformer de uso (menor 5 de la revisión de la rama de la 2b)', () => {
+  it('«El estudio canceló tu reserva» a quien se quedó sin lugar y «Cambiamos tu lugar» a quien pasó a otro', async () => {
+    const llenaOtra = await fillClass(db, await makeClass(db, studio, '2026-11-26', '19:00'), NOW);
+    const sinLugar = llenaOtra.find((x) => x.reformerNumber === 1)!.studentId;
+    const conLugar = await makeStudent(db, 'Bea');
+    await grantPackage(db, SISTEMA, { studentId: conLugar, typeKey: '12' }, NOW);
+    const c3 = await makeClass(db, studio, '2026-11-26', '09:00');
+    await book(db, alumna(conLugar), { studentId: conLugar, classId: c3, reformerId: studio.reformers[0].id }, NOW);
+    const gerencia = await makeEquipo(db, 'duena');
+    const uno = (await leerReformers(db, gerencia, NOW)).reformers.find((r) => r.number === 1)!;
+    await sacarDeUso(db, gerencia, { reformerId: uno.id, marca: uno.marca }, NOW);
+    await marcar(sinLugar, { deliveredAt: NOW, emailResult: 'apagado', pushResult: 'apagado' });
+    await marcar(conLugar, { deliveredAt: NOW, emailResult: 'enviado', pushResult: 'apagado' });
+    const claseDe = async (studentId: string) => (await db.select({ c: booking.classId }).from(booking).where(eq(booking.studentId, studentId)))[0].c;
+    const r1 = await entregaDeAvisos(db, gerencia, { classId: await claseDe(sinLugar), tipo: 'reserva_cancelada' }, NOW);
+    expect(r1.map((x) => [x.alumna.id, x.estado])).toEqual([[sinLugar, 'no_le_llego']]);
+    const r2 = await entregaDeAvisos(db, gerencia, { classId: c3, tipo: 'lugar_cambiado' }, NOW);
+    expect(r2.map((x) => [x.alumna.id, x.estado])).toEqual([[conLugar, 'le_llego']]);
+  });
+
+  it('si después volvió a reservar esa misma clase, su «El estudio canceló tu reserva» ya no cuenta (H-2 de la revisión de t-rama)', async () => {
+    const c = await makeClass(db, studio, '2026-11-26', '19:00');
+    const llenaOtra = await fillClass(db, c, NOW);
+    const sinLugar = llenaOtra.find((x) => x.reformerNumber === 1)!.studentId;
+    const gerencia = await makeEquipo(db, 'duena');
+    const uno = (await leerReformers(db, gerencia, NOW)).reformers.find((r) => r.number === 1)!;
+    await sacarDeUso(db, gerencia, { reformerId: uno.id, marca: uno.marca }, NOW);
+    await marcar(sinLugar, { deliveredAt: NOW, emailResult: 'apagado', pushResult: 'apagado' });
+    const lista = async () => (await entregaDeAvisos(db, gerencia, { classId: c, tipo: 'reserva_cancelada' }, NOW)).map((x) => x.alumna.id);
+    expect(await lista()).toEqual([sinLugar]);
+    // Otra cancela a tiempo y ella toma ese lugar: ya está anotada en la clase.
+    const otra = llenaOtra.find((x) => x.studentId !== sinLugar)!;
+    await cancelBooking(db, alumna(otra.studentId), { studentId: otra.studentId, bookingId: otra.bookingId, expected: 'a_tiempo' }, NOW);
+    await book(db, alumna(sinLugar), { studentId: sinLugar, classId: c }, NOW);
+    expect(await lista()).toEqual([]);
   });
 });

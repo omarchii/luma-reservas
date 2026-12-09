@@ -1,7 +1,9 @@
 'use client';
 
+import { FieldMessage } from '@/components/kit/field-message';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { describedBy } from '@/lib/aria-campo';
 
 type Props = {
   id: string;
@@ -22,12 +24,12 @@ type Props = {
 
 /** Campo sin contador, para lo que no se ve en la web o no tiene límite de diseño. */
 export function TextField({ id, label, value, onChange, type = 'text', inputMode, hint, error, readOnly, maxLength = 300, busy, onBlur, autoComplete = 'off' }: Props) {
-  const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined;
+  const ids = describedBy(hint && `${id}-hint`, error && `${id}-error`);
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       {hint && (
-        <p id={`${id}-hint`} className="-mt-1 text-base text-muted-foreground [overflow-wrap:anywhere]">
+        <p id={`${id}-hint`} className="text-base text-muted-foreground [overflow-wrap:anywhere]">
           {hint}
         </p>
       )}
@@ -43,14 +45,9 @@ export function TextField({ id, label, value, onChange, type = 'text', inputMode
         onBlur={onBlur}
         aria-invalid={error ? true : undefined}
         aria-busy={busy || undefined}
-        aria-describedby={describedBy}
-        className="read-only:bg-muted"
+        aria-describedby={ids}
       />
-      {error && (
-        <p id={`${id}-error`} className="font-medium text-err">
-          {error}
-        </p>
-      )}
+      <FieldMessage id={`${id}-error`}>{error}</FieldMessage>
     </div>
   );
 }

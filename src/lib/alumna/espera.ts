@@ -5,6 +5,7 @@ import { booking, classSession, reformer, studentNotification, teamMember, waitl
 import { assertBookable } from '@/lib/booking/book';
 import { NoCreditError, availablePackage, loadPackages, takenReformers, usedThatDay, type ClassRow } from '@/lib/booking/core';
 import { modoEspera, pickPackage, type PackageView } from '@/lib/booking/decide';
+import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { tiempoKey } from '@/lib/booking/notices';
 import { settleDueOffers } from '@/lib/booking/offers';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
@@ -127,9 +128,9 @@ async function fraseDePausa(db: DbOrTx, studentId: string, date: string, rules: 
   return credit.kind === 'sin' && credit.reason === 'pausa' ? credit.frase : null;
 }
 
-async function porQueNoSeAnota(db: DbOrTx, cls: Pick<ClassRow, 'id' | 'localDate' | 'status' | 'startsAt'>, studentId: string, rules: BookingRules, now: Date): Promise<string | null> {
+async function porQueNoSeAnota(db: DbOrTx, cls: Pick<ClassRow, 'id' | 'localDate' | 'status' | 'startsAt' | 'durationMinutes'>, studentId: string, rules: BookingRules, now: Date): Promise<string | null> {
   try {
-    assertBookable(cls, now, rules);
+    assertBookable(cls, now, rules, await diasAbiertos(db, cls.localDate));
   } catch (err) {
     if (err instanceof UserFacingError) return err.message;
     throw err;

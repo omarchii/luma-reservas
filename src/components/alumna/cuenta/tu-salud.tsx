@@ -9,6 +9,7 @@ import { ConoceteForm, type ConoceteData } from '@/components/alumna/conocete-fo
 import { ATextLink, aTextLinkFija } from '@/components/alumna/text-link';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
 import { SALUD_TEXTOS, type SaludVista } from '@/lib/alumna/mis-datos';
+import { prefersReducedMotion } from '@/lib/breakpoints';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { cn } from '@/lib/utils';
 
@@ -53,7 +54,7 @@ export function TuSaludForm({ salud, enVentana = false, cuerpoClassName, onGuard
     } else {
       aviso.style.scrollMarginBottom = 'calc(var(--a-bottom) + 16px)';
     }
-    const quieto = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const quieto = prefersReducedMotion();
     aviso.scrollIntoView({ block: 'nearest', behavior: quieto ? 'auto' : 'smooth' });
   }, [error, enVentana]);
 

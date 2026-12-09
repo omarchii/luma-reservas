@@ -1,14 +1,13 @@
 'use client';
 
 import { ChevronDown } from 'lucide-react';
-import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
+import { FieldMessage } from '@/components/kit/field-message';
 import { Label } from '@/components/ui/label';
-import { callingCode, countryOptions, digitsOf, formatNational, joinPhone, sharesCode, splitPhone, type CountryCode } from '@/lib/phone';
+import { usePhoneInput } from '@/components/use-phone-input';
+import { describedBy } from '@/lib/aria-campo';
+import { callingCode, sharesCode, splitPhone, type CountryCode } from '@/lib/phone';
 import { cn } from '@/lib/utils';
-
-const noop = () => () => {};
-/** Los nombres de los países los da cada navegador y no siempre son los del servidor: la lista se arma ya en la pantalla. */
-const useOnClient = () => useSyncExternalStore(noop, () => true, () => false);
 
 type Props = {
   id: string;
@@ -29,64 +28,31 @@ type Props = {
  */
 export function PhoneField({ id, label, value, onChange, hint, error, readOnly, busy, onBlur }: Props) {
   const [prefer, setPrefer] = useState<CountryCode>(() => splitPhone(value).country);
-  const { country, national } = splitPhone(value, prefer);
-  const shown = formatNational(country, national);
-  const onClient = useOnClient();
-  const options = useMemo(() => (onClient ? countryOptions() : []), [onClient]);
-  const input = useRef<HTMLInputElement>(null);
-  // Cuántos dígitos quedan antes del cursor: al acomodar los espacios, el cursor no salta al final.
-  const caret = useRef<number | null>(null);
+  const { country, shown, options, onClient, input, type, pick } = usePhoneInput({ value, onChange, prefer, setPrefer });
 
-  useLayoutEffect(() => {
-    const el = input.current;
-    if (caret.current === null || !el || document.activeElement !== el) return;
-    let pos = 0;
-    for (let seen = 0; pos < shown.length && seen < caret.current; pos++) if (/\d/.test(shown[pos])) seen++;
-    caret.current = null;
-    el.setSelectionRange(pos, pos);
-  });
-
-  function type(e: React.ChangeEvent<HTMLInputElement>) {
-    const raw = e.target.value;
-    // Pegaron el número completo: la lada pasa a su lugar.
-    if (raw.trim().startsWith('+')) {
-      const pasted = splitPhone(raw, country);
-      setPrefer(pasted.country);
-      onChange(joinPhone(pasted.country, pasted.national));
-      return;
-    }
-    caret.current = digitsOf(raw.slice(0, e.target.selectionStart ?? raw.length)).length;
-    onChange(joinPhone(country, raw));
-  }
-
-  function pick(next: CountryCode) {
-    setPrefer(next);
-    onChange(joinPhone(next, national));
-  }
-
-  const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined;
+  const ids = describedBy(hint && `${id}-hint`, error && `${id}-error`);
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       {hint && (
-        <p id={`${id}-hint`} className="-mt-1 text-base text-muted-foreground">
+        <p id={`${id}-hint`} className="text-base text-muted-foreground">
           {hint}
         </p>
       )}
       <div
         className={cn(
-          'flex h-12 w-full overflow-hidden rounded-(--r-m) border-[1.5px] border-(--field) bg-surface transition-[border-color,box-shadow] duration-(--t-fast) hover:border-ink has-[input:focus-visible,select:focus-visible]:border-ink has-[input:focus-visible,select:focus-visible]:shadow-[0_0_0_3px_var(--bg),0_0_0_6px_var(--em)] motion-reduce:transition-none',
-          error && 'border-err ring-[3px] ring-err/25',
-          readOnly && 'border-border bg-sunk text-muted-foreground',
+          'flex h-13 w-full overflow-hidden rounded-[1rem] bg-surface shadow-[inset_0_0_0_1px_var(--line-2)] transition-[box-shadow] duration-200 has-[input:focus]:shadow-[inset_0_0_0_1.5px_var(--ink)] has-[input:focus-visible,select:focus-visible]:outline-2 has-[input:focus-visible,select:focus-visible]:outline-offset-2 has-[input:focus-visible,select:focus-visible]:outline-(--em) motion-reduce:transition-none',
+          error && 'shadow-[inset_0_0_0_1.5px_var(--em)] has-[input:focus]:shadow-[inset_0_0_0_1.5px_var(--em)]',
+          readOnly && 'shadow-[inset_0_0_0_1px_var(--line)] text-muted-ink',
         )}
       >
-        <div className={cn('relative flex shrink-0 items-center gap-1 border-r border-border pr-2 pl-3', !readOnly && 'bg-tint')}>
+        <div className={cn('relative flex shrink-0 items-center gap-1 border-r border-(--line) pr-2.5 pl-4 text-[0.9375rem]', !readOnly && 'bg-hueso')}>
           {sharesCode(country) && (
             <span aria-hidden className="text-sm font-medium text-muted-foreground">
               {country}
             </span>
           )}
-          <span aria-hidden className="text-[15px] tabular-nums">
+          <span aria-hidden className="tabular-nums">
             +{callingCode(country)}
           </span>
           {!readOnly && <ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />}
@@ -118,15 +84,11 @@ export function PhoneField({ id, label, value, onChange, hint, error, readOnly, 
           onBlur={onBlur}
           aria-invalid={error ? true : undefined}
           aria-busy={busy || undefined}
-          aria-describedby={describedBy}
+          aria-describedby={ids}
           className="min-w-0 flex-1 bg-transparent px-3.5 text-base tabular-nums outline-none"
         />
       </div>
-      {error && (
-        <p id={`${id}-error`} className="font-medium text-err">
-          {error}
-        </p>
-      )}
+      <FieldMessage id={`${id}-error`}>{error}</FieldMessage>
     </div>
   );
 }

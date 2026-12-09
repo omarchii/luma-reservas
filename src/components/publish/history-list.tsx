@@ -40,7 +40,7 @@ export function HistoryList() {
 
   if (!rows || rows.length === 0) return null;
   return (
-    <section aria-labelledby="historial" className="rise mx-auto w-full max-w-[640px] rounded-lg bg-surface pb-2 shadow-[0_0_0_1px_var(--line)]" style={{ '--i': 2 } as React.CSSProperties}>
+    <section aria-labelledby="historial" className="rise mx-auto w-full max-w-[640px] rounded-lg bg-surface pb-2 shadow-line-ring" style={{ '--i': 2 } as React.CSSProperties}>
       <h2 id="historial" className="font-sans px-5 pt-5 pb-2 text-sm leading-tight font-medium tracking-[.16em] text-muted-foreground uppercase md:px-6">
         Lo que se ha publicado
       </h2>

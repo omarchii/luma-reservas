@@ -11,6 +11,11 @@ export interface RealPostgres {
   url: string;
   /** Otra conexión (otro pool): para simular dos personas a la vez. */
   newDb: () => Db;
+  /**
+   * Cierra los pools de `newDb()` (también el del `hold` de `overlap`). Cada uno se queda abierto hasta `stop()`: un archivo
+   * con muchos casos de dos personas pasa de las 100 conexiones de Postgres (53300). Se llama en un `afterEach`.
+   */
+  closeExtras: () => Promise<void>;
   stop: () => Promise<void>;
 }
 
@@ -68,6 +73,9 @@ export async function startRealPostgres(): Promise<RealPostgres> {
         const d = createDb(url);
         extra.push(d);
         return d;
+      },
+      closeExtras: async () => {
+        await Promise.allSettled(extra.splice(0).map((d) => closeDb(d)));
       },
       stop: shutdown,
     };

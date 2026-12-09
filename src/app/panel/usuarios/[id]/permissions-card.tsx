@@ -4,7 +4,7 @@ import { Undo2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Pill } from '@/components/kit/pill';
-import { Segmented } from '@/components/kit/segmented';
+import { Pista } from '@/components/kit/pista';
 import { showUndo } from '@/components/kit/undo-toast';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -170,7 +170,7 @@ export function PermissionsCard({
         <span id="role-label" className="text-[15px] font-medium">
           Su rol
         </span>
-        <Segmented
+        <Pista
           labelledBy="role-label"
           options={ROLE_ORDER.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
           value={savingRole ?? role}

@@ -1,6 +1,8 @@
 import { eq } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { reformer, scheduleSlot } from '@/db/schema';
+import { reformer } from '@/db/schema';
+import { horasPara } from '@/lib/booking/horario-version';
+import { addDays, studioDate } from '@/lib/booking/time';
 
 export type Estudio = {
   /** Lo que dura una clase, en minutos. */
@@ -9,13 +11,18 @@ export type Estudio = {
   cupo: number;
 };
 
-/** Lo que la vitrina dice del estudio (`Vitrina`, `Precios`). Sale de las horas activas y de los reformers en uso, no de constantes. */
-export async function loadEstudio(db: DbOrTx): Promise<Estudio> {
-  const [slots, reformers] = await Promise.all([
-    db.select({ minutos: scheduleSlot.durationMinutes }).from(scheduleSlot).where(eq(scheduleSlot.active, true)),
+/**
+ * Lo que la vitrina dice del estudio (`Vitrina`, `Precios`; y la duración de una clase extra, plan de la 2b). Sale de las
+ * horas del horario que valen esa semana (de hoy a hoy + 6, cada fecha con su versión: `horasPara`) y de los reformers en
+ * uso, no de constantes. La duración es la que más se repite entre las clases de esa semana.
+ */
+export async function loadEstudio(db: DbOrTx, now: Date = new Date()): Promise<Estudio> {
+  const today = studioDate(now);
+  const [horas, reformers] = await Promise.all([
+    horasPara(db, today, addDays(today, 6)),
     db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true)),
   ]);
-  return { minutos: masComun(slots.map((s) => s.minutos)) ?? 50, cupo: reformers.length };
+  return { minutos: masComun([...horas.values()].flat().map((h) => h.durationMinutes)) ?? 50, cupo: reformers.length };
 }
 
 /** La que más se repite; en empate, la menor. */

@@ -55,7 +55,7 @@ export function PhotoHero({
     <section
       aria-labelledby={id}
       className={cn(
-        'relative isolate flex min-h-[440px] items-end overflow-hidden rounded-[var(--r-xl)] bg-rose text-[#fffdf8] lg:min-h-[420px] [&_:focus-visible]:outline-[#fffdf8]',
+        'relative isolate flex min-h-[440px] items-end overflow-hidden rounded-[var(--r-xl)] bg-rose text-[#f9f3e8] lg:min-h-[420px] [&_:focus-visible]:outline-[#f9f3e8]',
         className,
       )}
     >
@@ -74,7 +74,7 @@ export function PhotoHero({
           )}
           {titleEnd}
         </Heading>
-        {children && <div className="flex max-w-[44ch] flex-col items-start gap-3 text-[rgba(255,253,248,.92)]">{children}</div>}
+        {children && <div className="flex max-w-[44ch] flex-col items-start gap-3 text-[rgba(249,243,232,.92)]">{children}</div>}
       </div>
     </section>
   );

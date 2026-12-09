@@ -1,4 +1,5 @@
 import { Info, type LucideIcon } from 'lucide-react';
+import { describedBy } from '@/lib/aria-campo';
 import { cn } from '@/lib/utils';
 
 /** El campo de la línea: pastilla blanca de 54 px con borde fino (`.inp` de linea.css). */
@@ -47,7 +48,7 @@ export function AField({ id, label, icon, error, ...input }: FieldProps) {
       <ALabel htmlFor={id} icon={icon}>
         {label}
       </ALabel>
-      <AInput id={id} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined} {...input} />
+      <AInput id={id} aria-invalid={error ? true : undefined} aria-describedby={describedBy(error && `${id}-error`)} {...input} />
       {error ? <AFieldError id={`${id}-error`}>{error}</AFieldError> : null}
     </div>
   );

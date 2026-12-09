@@ -3,6 +3,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
+import { CERRAR_CIRCULO } from '@/components/alumna/cerrar-circulo';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -53,7 +54,8 @@ export function AModal({ open, onClose, className, closeButton = true, closeClas
             <Dialog.Close
               aria-label="Cerrar"
               className={cn(
-                'absolute top-3 right-3 z-10 grid size-11 place-items-center rounded-full bg-ink text-background outline-none transition-colors duration-300 hover:bg-em focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
+                CERRAR_CIRCULO,
+                'absolute top-3 right-3 z-10 size-11',
                 closeClassName,
               )}
             >

@@ -8,12 +8,12 @@ import { ConflictNotice } from '@/components/conflict-notice';
 import { Notice } from '@/components/kit/notice';
 import { LimitedField, isFormOverLimit } from '@/components/limited-field';
 import { PhotoPicker, type PhotoSources, recropOf } from '@/components/photo-picker';
-import { Segmented } from '@/components/kit/segmented';
+import { Pista } from '@/components/kit/pista';
 import { dismissUndo, showUndo } from '@/components/kit/undo-toast';
 import { useSaveBar } from '@/components/shell/save-bar-context';
 import { Card } from '@/components/ui/card';
 import { FlashLayer } from '@/components/web-preview/web-scope';
-import { DESKTOP_MQ } from '@/lib/breakpoints';
+import { isDesktop, prefersReducedMotion } from '@/lib/breakpoints';
 import { TEXT_LIMITS } from '@/lib/content/limits';
 import { NETWORK_ERROR, SAVE_FAILED, SAVED_FOR_PUBLISH } from '@/lib/messages';
 import { GALLERY_PAGES, type GalleryPage } from '@/lib/gallery/slots';
@@ -112,10 +112,10 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
   function select(n: number) {
     setSelected(n);
     // En el celular el editor queda abajo: se lleva la vista hasta él.
-    if (typeof window !== 'undefined' && !window.matchMedia(DESKTOP_MQ).matches) {
+    if (typeof window !== 'undefined' && !isDesktop()) {
       requestAnimationFrame(() => {
         const h = editorRef.current;
-        h?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+        h?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
         // El foco va al título del editor (sin otro salto): el lector de pantalla dice qué foto se abrió.
         h?.focus({ preventScroll: true });
       });
@@ -248,7 +248,7 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <Segmented
+      <Pista
         label="Página"
         className="self-start"
         options={GALLERY_PAGES.map((p) => ({ value: p.key, label: p.label }))}
@@ -381,7 +381,7 @@ function Tile({ def, photo, on, dirty, noAlt, flashKey, className, onSelect }: {
       className={cn(
         'group relative block w-full min-w-0 overflow-hidden bg-tint text-left outline-none',
         !def.square && 'rounded-[16px]',
-        'shadow-[0_0_0_1px_var(--line)] transition-[box-shadow] duration-(--t-fast) motion-reduce:transition-none',
+        'shadow-line-ring transition-[box-shadow] duration-(--t-fast) motion-reduce:transition-none',
         'focus-visible:ring-2 focus-visible:ring-[var(--em)] focus-visible:ring-offset-2 focus-visible:ring-offset-background',
         on && 'z-1 shadow-[0_0_0_3px_var(--em)]',
         className,

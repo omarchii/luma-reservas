@@ -3,7 +3,7 @@
 import { Check } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { AuthHeading } from '@/components/auth-layout';
+import { AUTH_BOTON, AUTH_CAMPO, AUTH_FORMA, AuthHeading } from '@/components/auth-layout';
 import { FieldMessage } from '@/components/kit/field-message';
 import { Notice } from '@/components/kit/notice';
 import { PasswordInput } from '@/components/password-input';
@@ -76,7 +76,7 @@ export function SetPasswordForm({ token, firstName, email }: { token: string; fi
   }
 
   return (
-    <>
+    <div className={AUTH_FORMA}>
       <AuthHeading
         eyebrow={firstName ? `Hola, ${firstName}` : undefined}
         title="Elige tu"
@@ -88,13 +88,10 @@ export function SetPasswordForm({ token, firstName, email }: { token: string; fi
           </>
         }
       />
-      <form onSubmit={onSubmit} noValidate aria-labelledby="t-elegir" className="mt-6 flex flex-col gap-4 lg:mt-6.5 lg:gap-[18px]">
-        <div role="alert" id="form-error" className="empty:sr-only">
-          {alert && <Notice tone={alert.tone}>{alert.message}</Notice>}
-        </div>
+      <form onSubmit={onSubmit} noValidate aria-labelledby="t-elegir" className={AUTH_FORMA}>
         {/* Para que el gestor de contraseñas la guarde con su correo. */}
         <input type="email" name="username" autoComplete="username" value={email} readOnly hidden />
-        <div className="flex flex-col gap-1.5">
+        <div className={AUTH_CAMPO}>
           <Label htmlFor="password">Contraseña nueva</Label>
           <PasswordInput
             ref={inputRef}
@@ -115,22 +112,25 @@ export function SetPasswordForm({ token, firstName, email }: { token: string; fi
         <ul id="password-rules" className="-mt-1 flex flex-col gap-1.5">
           <Rule ok={rules.length}>{PASSWORD_RULE}</Rule>
         </ul>
-        <Button type="submit" size="lg" className="w-full" loading={pending}>
+        <div role="alert" id="form-error" className="empty:sr-only">
+          {alert && <Notice tone={alert.tone}>{alert.message}</Notice>}
+        </div>
+        <Button type="submit" className={AUTH_BOTON} loading={pending}>
           {pending ? 'Guardando…' : 'Guardar y entrar'}
         </Button>
       </form>
-    </>
+    </div>
   );
 }
 
 function Rule({ ok, children }: { ok: boolean; children: React.ReactNode }) {
   return (
-    <li className={cn('flex items-center gap-[9px] transition-colors duration-[var(--t-fast)]', ok ? 'text-ok' : 'text-muted-foreground')}>
+    <li className={cn('flex items-center gap-[9px] text-[0.875rem] transition-colors duration-200', ok ? 'text-ink' : 'text-muted-ink')}>
       <span
         aria-hidden
         className={cn(
-          'grid size-[22px] flex-none place-items-center rounded-full transition-[background-color,box-shadow,transform] duration-[var(--t-sheet)] ease-[var(--e-spring)] motion-reduce:transition-none',
-          ok ? 'scale-[1.08] bg-ok text-white' : 'text-transparent shadow-[inset_0_0_0_1.5px_var(--field)]',
+          'grid size-[22px] flex-none place-items-center rounded-full transition-[color,box-shadow] duration-200 motion-reduce:transition-none',
+          ok ? 'text-em shadow-[inset_0_0_0_1.5px_var(--em)]' : 'text-transparent shadow-[inset_0_0_0_1.5px_var(--line-2)]',
         )}
       >
         <Check className="size-3.5" strokeWidth={3} />

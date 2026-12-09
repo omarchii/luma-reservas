@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { ET } from '@/components/alumna/et';
+import { prefersReducedMotion } from '@/lib/breakpoints';
 import { cn } from '@/lib/utils';
 
 /** La sección cuyo título ya pasó esta altura (px desde arriba) es la que se está leyendo. */
@@ -57,7 +58,7 @@ export function IndicePoliticas({ secciones, className }: { secciones: { id: str
     e.preventDefault();
     fijado.current = id;
     setActual(id);
-    const quieto = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const quieto = prefersReducedMotion();
     destino.scrollIntoView({ behavior: quieto ? 'auto' : 'smooth', block: 'start' });
     // Solo cambia el ancla (la ruta y `?ver=` se quedan): Next lo integra sin cambiar de segmento, y aquí no sigue
     // ningún `router.refresh()` (lo que rompía Tu salud, B1 de la revisión del 2026-12-04). `replace`: «atrás» no se llena de anclas.

@@ -3,6 +3,7 @@ import type { DbOrTx } from '@/db';
 import { booking, classSession, creditMovement, freezeRequest, studentPackage, teamMember } from '@/db/schema';
 import { coachShortName } from '@/lib/booking/coach-name';
 import { USES_DAY, loadPackages } from '@/lib/booking/core';
+import { NOTA_SIN_LUGAR, SIN_USAR_VENCIDO } from '@/lib/booking/notas';
 import { addDays, dayLabelShort, dayMonth, studioDate, studioInstant, studioTime, timeLabel } from '@/lib/booking/time';
 import { finDePausa } from './pausa';
 
@@ -17,8 +18,8 @@ import { finDePausa } from './pausa';
  * - Aquí salen todos los renglones de cada paquete: la pantalla enseña 5 y «Ver los N movimientos» (tarea 20).
  *
  * Quién escribe cada motivo hoy: `alta` (grantPackage), `reserva` (book y aceptar la oferta de la lista de espera),
- * `cambio` (moveBooking), `cancelacion` y `cancelacion_tarde` (cancelBooking), `clase_cancelada` (cancelClass) y
- * `pausa` (resolveFreeze). `devolucion` y `ajuste` los escribirá el panel (2B).
+ * `cambio` (moveBooking), `cancelacion` y `cancelacion_tarde` (cancelBooking), `clase_cancelada` (cancelClass, y sacar
+ * un reformer de uso con la nota `NOTA_SIN_LUGAR`) y `pausa` (resolveFreeze). `devolucion` y `ajuste` los escribirá el panel (2B).
  * - La pausa que mueve la fila (tarea 29, `pasarAlDeAdelante`) pasa una reserva del de la fila al de adelante con dos:
  *   `pausa` +1 en el que la suelta y `reserva` −1 en el que la toma. Se reconocen así: el `reserva` que no es el primer
  *   movimiento de su reserva es el que la tomó («Tu pausa pasó una clase a este paquete»); el `pausa` de una reserva
@@ -71,6 +72,8 @@ export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date):
       packageId: creditMovement.packageId,
       delta: creditMovement.delta,
       reason: creditMovement.reason,
+      // Solo para reconocer las notas fijas (`SIN_USAR_VENCIDO`); la nota del equipo nunca se enseña.
+      note: creditMovement.note,
       bookingId: creditMovement.bookingId,
       createdAt: creditMovement.createdAt,
       status: booking.status,
@@ -106,6 +109,16 @@ export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date):
     return conCoach && m.coach ? `${dia} con ${coachShortName(m.coach)}` : dia;
   };
 
+  // Menor 2 de la revisión de la rama de la 2b: a una reserva cancelada tarde el estudio le puede regresar la clase
+  // (`devolucion`, que se deshace con un `ajuste` en la misma reserva). Si sigue regresada, su «Cancelaste tarde» no dice
+  // que no regresa. Si se regresó en la misma transacción («Cancelar tarde y regresar», misma hora), va en un solo renglón.
+  const regresada = new Map<string, number>();
+  for (const m of movs) if (m.bookingId && (m.reason === 'devolucion' || m.reason === 'ajuste')) regresada.set(m.bookingId, (regresada.get(m.bookingId) ?? 0) + m.delta);
+  const sigueRegresada = (bookingId: string | null) => !!bookingId && (regresada.get(bookingId) ?? 0) > 0;
+  const tardes = new Set(movs.filter((m) => m.reason === 'cancelacion_tarde').map((m) => `${m.bookingId}|${m.createdAt.getTime()}`));
+  const juntas = new Set(movs.filter((m) => m.reason === 'devolucion' && sigueRegresada(m.bookingId) && tardes.has(`${m.bookingId}|${m.createdAt.getTime()}`)).map((m) => m.id));
+  const conSuDevolucion = new Set(movs.filter((m) => juntas.has(m.id)).map((m) => `${m.bookingId}|${m.createdAt.getTime()}`));
+
   type Con = FilaMov & { at: number; packageId: string };
   const filas: Con[] = [];
   for (const m of movs) {
@@ -135,19 +148,29 @@ export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date):
         filas.push(regreso('Cancelaste a tiempo'));
         break;
       case 'cancelacion_tarde':
-        filas.push({ ...base, icono: 'tarde', titulo: 'Cancelaste tarde', detalle: `${clase(m, false)} · esa clase no regresa`, delta: null });
+        if (!sigueRegresada(m.bookingId)) filas.push({ ...base, icono: 'tarde', titulo: 'Cancelaste tarde', detalle: `${clase(m, false)} · esa clase no regresa`, delta: null });
+        // Con su devolución de la misma vez, el +1 va aquí y la devolución no sale aparte.
+        else if (conSuDevolucion.has(`${m.bookingId}|${m.createdAt.getTime()}`)) filas.push({ ...base, icono: 'tarde', titulo: 'Cancelaste tarde', detalle: `${clase(m, false)} · te la regresamos`, delta: 1, regreso: true });
+        else filas.push({ ...base, icono: 'tarde', titulo: 'Cancelaste tarde', detalle: `${clase(m, false)} · te la regresamos`, delta: null });
         break;
       case 'clase_cancelada':
-        filas.push(regreso('El estudio canceló una clase'));
+        // Un reformer salió de uso y se quedó sin lugar: la clase sigue, lo que se canceló fue su reserva (I-3).
+        filas.push(regreso(m.note === NOTA_SIN_LUGAR ? 'El estudio canceló tu reserva' : 'El estudio canceló una clase'));
         break;
       case 'pausa':
         // La reserva ya es de otro paquete: la pausa la pasó al de adelante y aquí regresó la clase (tarea 29).
         filas.push(regreso(m.bookingPackageId && m.bookingPackageId !== m.packageId ? 'Tu pausa pasó una clase a tu otro paquete' : 'Tu pausa regresó una clase'));
         break;
       case 'devolucion':
+        if (juntas.has(m.id)) break; // ya salió en su «Cancelaste tarde»
         filas.push({ ...base, icono: 'regreso', titulo: 'El estudio te regresó una clase', detalle: m.date ? clase(m, false) : 'Te la regresó el estudio', regreso: !il && (d ?? 0) > 0 });
         break;
       default:
+        // El equipo le devolvió una clase con el paquete vencido: las que no usó se cierran (B4). Renglón propio y amable.
+        if (m.note === SIN_USAR_VENCIDO) {
+          filas.push({ ...base, icono: 'ajuste', titulo: 'Se cerraron las clases que no usaste', detalle: 'Tu paquete ya había vencido' });
+          break;
+        }
         // `ajuste`: la nota del equipo no sale (puede ser interna). No es algo que regresó: va en carbón.
         filas.push({ ...base, icono: 'ajuste', titulo: 'El estudio ajustó tus clases', detalle: 'Lo hizo el estudio' });
     }

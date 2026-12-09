@@ -12,7 +12,7 @@ const paquete = (page: Page) => (esComputadora(page) ? page.getByRole('complemen
 /** Abre «Tu clase» de la última clase a tiempo (la alumna tiene dos a más de 6 horas). */
 async function abrirTuClase(page: Page) {
   if (esComputadora(page)) await page.getByRole('link', { name: /^Cambiar tu clase de / }).last().click();
-  else await page.getByRole('main').getByRole('link', { name: /^(Toca para cambiarla o cancelarla|.+ · \d+:\d\d [AP]M)/ }).last().click();
+  else await page.getByRole('main').getByRole('link', { name: /^(Toca para cambiar|.+ · \d+:\d\d [AP]M)/ }).last().click();
   await expect(page).toHaveURL(/\/mis-clases\?clase=/);
   const hoja = page.getByRole('dialog');
   await expect(hoja.getByText('Tu clase.')).toBeVisible();
@@ -497,6 +497,38 @@ test.describe('Cambiar a otra clase: fuera de su paquete y ya tarde', () => {
   });
 });
 
+// Ya marcada como que llegó (decisión del usuario del 2026-12-08). `llego` (los dos anchos, solo mira; scripts/e2e-prepare.ts):
+// una clase en unas 3 horas con la marca de la lista. Sin «Cancelar» ni «Cambiar a otra clase»; las direcciones de cancelar y
+// de cambiar tampoco dejan.
+const datosLlego = (): { reserva: string } => JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.json', 'utf8')).llego;
+
+test.describe('Ya marcada como que llegó', () => {
+  test.use({ storageState: auth2d('llego') });
+
+  test('sin «Cancelar» ni «Cambiar a otra clase», con su porqué; las direcciones no dejan', async ({ page }) => {
+    const { reserva } = datosLlego();
+    await visit(page, '/mis-clases');
+    await expect(page.getByRole('heading', { level: 1, name: 'Mis clases' })).toBeAttached();
+    await expect(page.getByRole('link', { name: /^Cancelar tu clase de / })).toHaveCount(0);
+    // En celular, la liga de «Tu próxima clase» ya no ofrece cancelar ni cambiar de clase.
+    if (!esComputadora(page)) await expect(page.getByRole('link', { name: 'Toca para cambiar de lugar' })).toBeVisible();
+    // «Tu clase»: se cambia de lugar, pero no se cancela ni se cambia de clase, y la nota dice por qué (no las horas).
+    const hoja = await abrirTuClase(page);
+    await expect(hoja.getByText('Ya te marcaron como que llegaste: esta clase ya no se puede cancelar ni cambiar a otra, pero sí de lugar.')).toBeVisible();
+    await expect(hoja.getByRole('link', { name: 'Cancelar la clase' })).toHaveCount(0);
+    await expect(hoja.getByRole('link', { name: 'Cambiar a otra clase' })).toHaveCount(0);
+    await revisarAccesibilidad(page);
+    // `?cancelar=` de su reserva solo enseña la pantalla.
+    await visit(page, `/mis-clases?cancelar=${reserva}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Mis clases' })).toBeAttached();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // «Cambiar a otra clase» por la dirección: «Ya no se puede cambiar», con el porqué de la marca.
+    await visit(page, `/mis-clases/cambiar/${reserva}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Ya no se puede cambiar' })).toBeVisible();
+    await expect(page.getByText('Ya te marcaron como que llegaste: esta clase ya no se puede cambiar.')).toBeVisible();
+  });
+});
+
 // Cambiar a otra clase que sale del paquete en fila (tarea 17). `cambiasigue-<ancho>`: un paquete de 8 que vence en 2 días
 // con una clase y uno de 12 en fila; la clase nueva es de cuando ya corre el de la fila.
 for (const [proyecto, ancho] of ANCHOS) {
@@ -524,7 +556,7 @@ for (const [proyecto, ancho] of ANCHOS) {
 /** Abre «Tu clase» de su próxima: en computadora, «Cambiar tu clase de …» del primer boleto; en celular, la próxima en grande. */
 async function abrirLaProxima(page: Page) {
   await page
-    .getByRole('link', { name: /^Cambiar tu clase de |^Toca para cambiarla o cancelarla/ })
+    .getByRole('link', { name: /^Cambiar tu clase de |^Toca para cambiar/ })
     .filter({ visible: true })
     .first()
     .click();

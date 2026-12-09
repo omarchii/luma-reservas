@@ -11,12 +11,15 @@ export type NoticeKind =
   | 'reserva_cancelada'
   | 'clase_movida'
   | 'coach_cambiada'
+  | 'lugar_cambiado'
   | 'espera_movida'
   | 'pausa_aceptada'
   | 'pausa_no_aceptada'
   | 'paquete_vence'
   | 'pocas_clases'
-  | 'meta';
+  | 'meta'
+  | 'textos_cambiaron'
+  | 'regla_cambia';
 
 /** Un aviso listo para la bandeja. `dedupeKey` impide que el mismo aviso entre dos veces. */
 export type Notice = { kind: NoticeKind; title: string; body: string; href: string; dedupeKey: string };
@@ -34,6 +37,33 @@ const diaYHora = (date: string, time: string) => `${DIAS[weekdayOf(date)]} ${Num
 
 /** La clave del aviso «Se acabó el tiempo» de una fila de espera. El 2e-espera la busca para saber que se le acabó el tiempo. */
 export const tiempoKey = (entryId: string) => `tiempo:${entryId}`;
+
+const horasAntes = (h: number) => `${h} ${h === 1 ? 'hora' : 'horas'} antes`;
+/** «hasta 24 horas antes de tu clase», o «hasta que empiece tu clase» con 0. */
+const hastaTuClase = (h: number) => (h === 0 ? 'hasta que empiece tu clase' : `hasta ${horasAntes(h)} de tu clase`);
+/** «hasta 6 horas antes», o «hasta que empiece» con 0. */
+const hastaAntes = (h: number) => (h === 0 ? 'hasta que empiece' : `hasta ${horasAntes(h)}`);
+
+/** Lo que anunció un aviso `regla_cambia`, leído de su clave: la versión de las reglas y, si fue un cambio que viene, su día y lo de antes. */
+export type AvisoRegla = { version: number; programado: { desde: string; antes: number } | null };
+
+/**
+ * La clave de un aviso `regla_cambia`: `regla:cancelarHoras:<versión>` y, si anunció un cambio que viene,
+ * `:<día>:<horas de antes>`. Así «Quitar el cambio» sabe, sin migración, si a las alumnas se les dijo que venía.
+ * «Cambió…» (`cancelarCambia` sin cambio que venga) y «Ya no cambia…» (`cancelarYaNoCambia`) comparten la forma corta a
+ * propósito: los dos dicen «no viene nada», que es lo único que se lee de ella (`yaNoLlega`, politicas.ts), y en una
+ * versión de las reglas la decisión es siempre una sola, así que nunca chocan. Un aviso nuevo con otro sentido lleva
+ * otra forma de clave.
+ */
+const reglaKey = (version: number, programado: { desde: string; antes: number } | null) =>
+  `regla:cancelarHoras:${version}${programado ? `:${programado.desde}:${programado.antes}` : ''}`;
+
+/** La clave de un aviso `regla_cambia`, leída (`reglaKey`); null si no es una. */
+export function avisoReglaDe(key: string): AvisoRegla | null {
+  const m = /^regla:cancelarHoras:(\d+)(?::(\d{4}-\d{2}-\d{2}):(\d+))?$/.exec(key);
+  if (!m) return null;
+  return { version: Number(m[1]), programado: m[2] ? { desde: m[2], antes: Number(m[3]) } : null };
+}
 
 export const notices = {
   reservaHecha: (bookingId: string, c: ClassLabel, reformerNumber: number): Notice => ({
@@ -116,6 +146,19 @@ export const notices = {
     href: '/mis-clases',
     dedupeKey: `coach:${bookingId}:${now.getTime()}`,
   }),
+  /**
+   * Un reformer salió de uso y su reserva pasó a otro de su clase (decisión 12 del plan de la 2b). La liga lleva a su clase,
+   * donde puede elegir otro. La clave lleva la reserva en su segundo pedazo (`vigencia.ts`), la hora del cambio y el
+   * reformer nuevo (`lugar:<reserva>:<ms>:<reformer>`): si ese también sale de uso, el segundo aviso entra aunque sea en
+   * el mismo milisegundo, y solo sale el que nombra el reformer que la reserva tiene ahora (revisión de calidad, M1).
+   */
+  lugarCambiado: (bookingId: string, classId: string, c: ClassLabel, nuevo: { id: string; number: number }, now: Date): Notice => ({
+    kind: 'lugar_cambiado',
+    title: 'Cambiamos tu lugar',
+    body: `${c.when} con ${c.coach}. Ahora tienes el reformer ${nuevo.number}; si prefieres otro, puedes cambiarlo.`,
+    href: `/clase/${classId}`,
+    dedupeKey: `lugar:${bookingId}:${now.getTime()}:${nuevo.id}`,
+  }),
   /** A quien espera en la fila de una clase que el estudio movió (decisión 15). */
   esperaMovida: (entryId: string, classId: string, c: ClassLabel, now: Date): Notice => ({
     kind: 'espera_movida',
@@ -150,6 +193,20 @@ export const notices = {
           : tardeGasta
             ? 'Ya era tarde para cancelarla, así que cuenta como tu clase de ese día.'
             : 'Puedes reservar otra clase ese día.'
+    }`,
+    href: '/mis-clases',
+    dedupeKey: `reserva-cancelada:${bookingId}`,
+  }),
+  /**
+   * Un reformer salió de uso y su clase ya no tenía otro libre: se canceló su reserva y se le regresó la clase (decisión 12
+   * del plan de la 2b). El tipo, el título, el destino y la clave de «El estudio canceló tu reserva» (`reservaCancelada`):
+   * sale por los mismos canales y hasta la misma hora. Con Ilimitado no hay clase que regresar: se le dice lo de su día.
+   */
+  reservaSinLugar: (bookingId: string, c: ClassLabel, ilimitado: boolean): Notice => ({
+    kind: 'reserva_cancelada',
+    title: 'El estudio canceló tu reserva',
+    body: `${c.when} con ${c.coach}. Uno de los reformers dejó de usarse y ya no quedó lugar para ti en esa clase. ${
+      ilimitado ? 'Puedes reservar otra clase ese día.' : 'La clase regresó a tu paquete.'
     }`,
     href: '/mis-clases',
     dedupeKey: `reserva-cancelada:${bookingId}`,
@@ -201,5 +258,38 @@ export const notices = {
     body: next ? `La que sigue: ${next}` : '',
     href: '/mis-clases/camino',
     dedupeKey: `meta:${n}`,
+  }),
+  /** Cambió de fondo el permiso de salud (Ajustes › Textos legales). Solo en la campana; no tiene que aceptar nada. */
+  textosCambiaron: (version: string): Notice => ({
+    kind: 'textos_cambiaron',
+    title: 'Actualizamos el permiso de tus datos de salud',
+    body: 'Léelo en Tu salud cuando quieras. No tienes que hacer nada.',
+    href: '/cuenta/salud',
+    dedupeKey: `textos:permisoSalud:${version}`,
+  }),
+  /**
+   * Cambió «Cancela sin perder su clase» (Ajustes › Políticas; tarea 2b de venta). Solo en la campana, si Gerencia lo
+   * pide al guardar. Con un cambio que viene, desde cuándo y lo de antes; si ya vale, lo de ahora. Uno por versión de
+   * las reglas.
+   */
+  cancelarCambia: (version: number, horas: number, programado: { desde: string; antes: number } | null): Notice => ({
+    kind: 'regla_cambia',
+    title: programado ? 'Cambia cuándo puedes cancelar sin costo' : 'Cambió cuándo puedes cancelar sin costo',
+    body: programado
+      ? `Desde el ${dayMonth(programado.desde)}, cancelas sin costo ${hastaTuClase(horas)}. Antes de esa fecha, sigue siendo ${hastaAntes(programado.antes)}.`
+      : `Ahora cancelas sin costo ${hastaTuClase(horas)}.`,
+    href: '/mis-clases',
+    dedupeKey: reglaKey(version, programado),
+  }),
+  /**
+   * Gerencia quitó el cambio que venía («Quitar el cambio») y a ellas se les había avisado: todo sigue como estaba.
+   * Solo a las que tenían ese aviso (decisión del usuario, 2026-12-08).
+   */
+  cancelarYaNoCambia: (version: number, horas: number): Notice => ({
+    kind: 'regla_cambia',
+    title: 'Ya no cambia cuándo puedes cancelar sin costo',
+    body: `Sigues cancelando sin costo ${hastaTuClase(horas)}.`,
+    href: '/mis-clases',
+    dedupeKey: reglaKey(version, null),
   }),
 };
