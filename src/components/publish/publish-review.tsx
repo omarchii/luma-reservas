@@ -147,7 +147,7 @@ export function PublishReview({ cabeza }: { cabeza?: React.ReactNode }) {
       ) : (
         !fallo &&
         invalid.length === 0 && (
-          <p className="flex items-center justify-center gap-2 text-center text-[0.875rem] text-muted-ink">
+          <p className="flex items-center justify-center gap-2 text-[0.875rem] text-muted-ink">
             <Clock aria-hidden className="size-4 shrink-0 text-em" /> Tarda un par de minutos en verse en tu página.
           </p>
         )
