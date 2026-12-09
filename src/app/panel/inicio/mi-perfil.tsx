@@ -73,7 +73,7 @@ export function MiPerfilInicio({ data, index }: { data: ProfileData | null; inde
           Tu perfil
         </h2>
         <p className="font-medium">Tu cuenta todavía no está ligada a tu ficha del equipo.</p>
-        <p className="text-muted-foreground">Pídele a gerencia que la ligue desde Usuarios. Después podrás proponer cambios a tu bio, tu certificación y tu foto.</p>
+        <p className="text-muted-foreground">Pídele a gerencia que la ligue desde Permisos. Después podrás proponer cambios a tu presentación, tu certificación y tu foto.</p>
       </section>
     );
   }
