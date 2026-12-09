@@ -1,7 +1,9 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { Mail } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { RenglonDato } from '@/components/kit/renglon-dato';
 import { showUndo } from '@/components/kit/undo-toast';
 import { Switch } from '@/components/ui/switch';
 import type { ActionResult } from '@/lib/action-result';
@@ -11,13 +13,11 @@ import { setEmailOnRequestsAction } from './actions';
 const BUSY = 'Espera un momento: todavía estamos cambiando tu aviso.';
 
 /**
- * Mi cuenta › Avisos por correo (diseño 12): se guarda al tocarlo y sale el aviso con Deshacer.
+ * Cuenta › El panel › Avisarme por correo (bloque 5), en un renglón: se guarda al tocarlo y sale el aviso con Deshacer.
  * Mientras guarda, el interruptor no se puede mover (readOnly, sin el candado de "sin permiso") para que dos
  * toques seguidos no se crucen.
  */
 export function RequestEmailToggle({ initial }: { initial: boolean }) {
-  const titleId = useId();
-  const descId = useId();
   const [on, setOn] = useState(initial);
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
@@ -51,23 +51,19 @@ export function RequestEmailToggle({ initial }: { initial: boolean }) {
   }
 
   return (
-    <div className="flex items-center justify-between gap-4 py-2">
-      <div className="min-w-0">
-        <p id={titleId} className="font-medium">
-          Cuando una coach propone un cambio
-        </p>
-        <p id={descId} className="text-muted-foreground">
-          Para que no se quede esperando.
-        </p>
-      </div>
-      <Switch
-        aria-labelledby={titleId}
-        aria-describedby={descId}
-        aria-busy={saving || undefined}
-        checked={on}
-        readOnly={saving}
-        onCheckedChange={(checked) => void toggle(checked)}
-      />
-    </div>
+    <RenglonDato
+      icono={<Mail />}
+      titulo="Avisarme por correo"
+      apoyo="Cuando una coach propone un cambio"
+      accion={
+        <Switch
+          aria-label="Avisarme por correo cuando una coach propone un cambio"
+          aria-busy={saving || undefined}
+          checked={on}
+          readOnly={saving}
+          onCheckedChange={(checked) => void toggle(checked)}
+        />
+      }
+    />
   );
 }

@@ -12,6 +12,8 @@ export type ConfirmDialogProps = {
   /** Qué pasa si confirma (las consecuencias). */
   body: ReactNode;
   confirmLabel: string;
+  /** Lo que dice el botón de no hacer nada (por omisión, «Cancelar»). */
+  cancelLabel?: string;
   /** 'danger' (por omisión) pinta la acción como peligrosa; 'default', como la acción normal. */
   tone?: 'danger' | 'default';
   onConfirm: () => void;
@@ -27,7 +29,7 @@ export type ConfirmDialogProps = {
  * que sube; en computadora un cuadro al centro (libre-d.css:608-614). Va en su propia capa, encima de las hojas.
  * Mientras confirma, los botones se quedan enfocables: el lector anuncia que está esperando.
  */
-export function ConfirmDialog({ open, title, body, confirmLabel, tone = 'danger', onConfirm, onCancel, confirming = false, finalFocus }: ConfirmDialogProps) {
+export function ConfirmDialog({ open, title, body, confirmLabel, cancelLabel = 'Cancelar', tone = 'danger', onConfirm, onCancel, confirming = false, finalFocus }: ConfirmDialogProps) {
   const cancel = useRef<HTMLButtonElement>(null);
   return (
     <AlertDialog.Root open={open} onOpenChange={(next) => { if (!next && !confirming) onCancel(); }}>
@@ -50,7 +52,7 @@ export function ConfirmDialog({ open, title, body, confirmLabel, tone = 'danger'
               el orden que se ve. Se ve igual que el dibujo: en el celular la acción arriba; en computadora, a la derecha. */}
           <div className="flex flex-col-reverse items-center gap-2.5 *:min-w-[14.375rem] lg:flex-row lg:justify-center lg:gap-3 lg:*:min-w-0">
             <Button ref={cancel} variant="secondary" onClick={onCancel} disabled={confirming} focusableWhenDisabled>
-              Cancelar
+              {cancelLabel}
             </Button>
             <Button variant={tone === 'danger' ? 'destructive' : 'default'} onClick={onConfirm} disabled={confirming} focusableWhenDisabled aria-busy={confirming || undefined}>
               {confirming ? <Spinner className="size-5 border-current/30 border-t-current" /> : null}

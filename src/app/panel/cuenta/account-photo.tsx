@@ -1,23 +1,25 @@
 'use client';
 
-import { Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
 import { Avatar } from '@/components/kit/avatar';
+import { LIGA, RenglonDato } from '@/components/kit/renglon-dato';
 import { PhotoPicker } from '@/components/photo-picker';
-import { Button } from '@/components/ui/button';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { removeMyPhotoAction, setMyPhotoAction } from './actions';
 
 /**
  * Mi cuenta › Tus datos › Tu foto. La que sube la persona para el panel (menú, Usuarios, avisos); no sale en la página.
- * `own`: la de su cuenta. `team`: la de su ficha del equipo, que se ve mientras no suba una.
+ * `own`: la de su cuenta. `team`: la de su ficha del equipo, que se ve mientras no suba una. En un renglón (`RenglonDato`).
  * En "Ver como" (`readOnly`) solo se ve.
  */
 export function AccountPhoto({ name, own, team, readOnly = false }: { name: string; own: string | null; team: string | null; readOnly?: boolean }) {
   const [ownUrl, setOwnUrl] = useState(own);
   const [pending, setPending] = useState(false);
   const shown = ownUrl ?? team;
+  // El error de la foto (muy chica, pesada, sin internet) toma el lugar del renglón de apoyo (D-54).
+  const [fotoError, setFotoError] = useState<{ texto: string; vez: number } | null>(null);
+  const onError = useCallback((texto: string | null, vez: number) => setFotoError(texto ? { texto, vez } : null), []);
 
   async function save(photoId: string) {
     setPending(true);
@@ -49,36 +51,30 @@ export function AccountPhoto({ name, own, team, readOnly = false }: { name: stri
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <span className="font-medium">Tu foto</span>
-      <div className="flex flex-wrap items-center gap-4">
-        <Avatar name={name} src={shown} className="size-24 text-3xl" />
-        {readOnly ? (
-          <p className="min-w-0 flex-1 basis-44 text-muted-foreground">En &quot;Ver como&quot; no se cambia la foto de nadie.</p>
+    <RenglonDato
+      inicio={<Avatar name={name} src={shown} className="size-10 flex-none text-base" />}
+      titulo="Tu foto"
+      apoyo={
+        fotoError ? (
+          <span key={fotoError.vez} role="alert" className="text-em">
+            {fotoError.texto}
+          </span>
         ) : (
-          <div className="flex min-w-0 flex-1 basis-44 flex-col items-start gap-1">
-            <PhotoPicker
-              purpose="cuenta"
-              aspect={1}
-              label="Tu foto"
-              chooseText="Subir foto"
-              currentUrl={ownUrl}
-              hidePreview
-              disabled={pending}
-              onUploaded={(p) => void save(p.id)}
-            />
+          'Solo la ve tu equipo en el panel'
+        )
+      }
+      accion={
+        readOnly ? undefined : (
+          <span className="flex flex-none items-center gap-4">
             {ownUrl && (
-              <Button type="button" variant="link" onClick={remove} disabled={pending}>
-                <Trash2 aria-hidden className="size-4" />
-                Quitar foto
-              </Button>
+              <button type="button" className={LIGA} aria-label="Quitar tu foto" onClick={remove} disabled={pending}>
+                Quitar
+              </button>
             )}
-          </div>
-        )}
-      </div>
-      <p className="text-base text-muted-foreground">
-        Solo la ve tu equipo en el panel.{team && ' Si no subes una, se usa la de tu ficha del equipo.'}
-      </p>
-    </div>
+            <PhotoPicker purpose="cuenta" aspect={1} label="Tu foto" labelHidden hidePreview compact currentUrl={ownUrl} disabled={pending} onError={onError} onUploaded={(p) => void save(p.id)} />
+          </span>
+        )
+      }
+    />
   );
 }
