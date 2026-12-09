@@ -185,6 +185,8 @@ Dentro de una tanda, hasta 3 agentes de código a la vez, una tarea cada uno, si
 
 ## Cómo se cierra cada tarea de pantalla (comprobación visual)
 
+> **Regla de la red (2026-12-08, manda sobre lo que diga cada tarea, aquí y en los pasos 3, 4 y 5):** `RUTA-EJECUCION-2.md`, «Cada red en su momento». `pnpm red panel` en cada tarea; `pnpm red alumna` **solo** en la tarea que toque algo compartido (`globals.css`, `components/ui`, `components/kit`, o un `lib` que use la alumna) y **siempre antes de cada unión**; el navegador completo al cerrar cada tanda y antes de cada unión. Si las tareas de una tanda van en worktrees propios, la red corre en `r-base`, en fila, después de traer cada tarea. Donde una tarea diga «`red alumna`: 0 cambios», léase «si tocó algo compartido». Si ya están unidas las herramientas de la red (3f), usar `--solo` al corregir y `--aceptar` para la base (con el OK del usuario).
+
 1. Captura de la app a 390 y a 1280 (y a 1024 con el menú abierto) junto a la de su pantalla del dibujo (`capta-p5.cjs <carpeta> <id>` para el bloque 5; `arma.cjs libre-d` para la línea). Los valores (espacios, tamaños, colores, letra, radios, sombras) se toman del CSS del prototipo (`fuente\*.css`, con archivo:renglón en la tarea), no de la descripción.
 2. Se revisan además 1440 y 768 (`DESIGN_RULES.md` §11; la captura de 768 sale con `CAP_768=1`, que suma la 3.3 a `capturas-panel.spec.ts`): sin desbordes ni cortes; si no cabe, se quita primero lo secundario.
 3. Se cuenta el texto de apoyo (D-54) y se dice qué efecto lleva cada parte que se toca o cambia (regla «Efectos donde quepan»).
