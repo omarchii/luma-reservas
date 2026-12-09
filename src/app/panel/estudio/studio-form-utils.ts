@@ -72,12 +72,13 @@ export function groupIssues<K extends SettingKey>(key: K, value: SettingValue<K>
   return { fields, general };
 }
 
-/** Los campos de la vista previa (ver WebContactField) que difieren entre `a` y `b`, para destellar solo esos. */
+/** Los campos de la vista previa (ver WebContactField y WebPieField) que difieren entre `a` y `b`, para destellar solo esos. */
 export function changedPreviewFields(a: Values, b: Values): string[] {
   const out: string[] = [];
   for (const f of ['telefono', 'whatsapp', 'correo'] as const) if (a.contacto[f] !== b.contacto[f]) out.push(f);
   for (const f of ['direccion', 'cp', 'ciudad', 'estado', 'enlaceMapa'] as const) if (a.direccion[f] !== b.direccion[f]) out.push(f);
   if (JSON.stringify(a.horario.renglones) !== JSON.stringify(b.horario.renglones)) out.push('renglones');
+  if (a.redes.instagram !== b.redes.instagram) out.push('instagram');
   return out;
 }
 

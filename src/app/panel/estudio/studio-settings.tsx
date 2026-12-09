@@ -23,6 +23,7 @@ import { digitsOf } from '@/lib/phone';
 import type { SettingKey } from '@/lib/settings/schemas';
 import { datosDe, type IconoDato, type TarjetaId } from './estudio-vista';
 import { HoursEditor } from './hours-card';
+import { guardarConTeclas } from './teclas-hoja';
 import { fieldId, useStudioForm, type Initial } from './use-studio-form';
 
 /** Las tarjetas, en el orden del dibujo (ES5, p5-linea.js:94-98), con los grupos de ajustes de cada una. «Enlace para reservar» no va: el dato se queda hasta la 3g. */
@@ -109,7 +110,8 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
   return (
     <div className="flex flex-col gap-6">
       <PageHead eyebrow="Ajustes" eyebrowPhoneOnly title="Estudio" />
-      {/* La nota de lo que espera a Gerencia va en su tarjeta blanca (5.1); sin nota, la tarjeta no se pinta. */}
+      {/* La nota de lo que espera a Gerencia va en su tarjeta blanca, como el dibujo (`d-tj b3-tj`, p3-linea.css:41-42: 8 20,
+          10 24 en computadora); sin nota, la tarjeta no se pinta. */}
       <Card className={`${TARJETA} empty:hidden`}>
         <UnpublishedNote canEdit={canEdit} area="estudio" />
       </Card>
@@ -195,6 +197,8 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
             e.preventDefault();
             void guardar();
           }}
+          // Ctrl S con la hoja abierta (PreguntaAlSalir no guarda con un diálogo abierto): las reglas de su botón.
+          onKeyDown={(e) => guardarConTeclas(e.nativeEvent, e.currentTarget)}
           className="flex flex-col gap-2.5"
         >
           {hoja?.id === 'contacto' && (

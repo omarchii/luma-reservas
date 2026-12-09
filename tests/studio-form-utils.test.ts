@@ -44,10 +44,11 @@ describe('changedPreviewFields', () => {
     const a = base();
     const b = base();
     b.contacto.telefono = '+52 998 000 0000';
-    b.redes.instagram = 'https://instagram.com/otra';
     expect(changedPreviewFields(a, b)).toEqual(['telefono']);
     b.horario.renglones[1].horas = '8AM - 1PM';
     expect(changedPreviewFields(a, b)).toEqual(['telefono', 'renglones']);
+    b.redes.instagram = 'https://instagram.com/otra';
+    expect(changedPreviewFields(a, b)).toEqual(['telefono', 'renglones', 'instagram']);
     expect(changedPreviewFields(a, base())).toEqual([]);
   });
 });

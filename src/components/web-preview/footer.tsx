@@ -55,7 +55,8 @@ export function WebPie({ contacto, horario, instagram, viewport = WEB_PHONE, cha
                 key={flashKeyOf(changed, 'correo', flashKey)}
                 className={cn('inline-flex min-h-[52px] max-w-full items-center justify-center gap-3 rounded-full border border-white/30 px-7 text-[15px] font-medium text-white', flashIf(changed, 'correo'))}
               >
-                <span className="min-w-0">
+                {/* Un correo largo sin puntos antes de la @ no tiene dónde partirse (EmailText es inline-block): se parte donde sea. */}
+                <span className="min-w-0 [overflow-wrap:anywhere]">
                   <EmailText email={contacto.correo} />
                 </span>
               </span>
