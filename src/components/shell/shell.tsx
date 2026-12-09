@@ -1,6 +1,7 @@
 'use client';
 
 import { Eye } from 'lucide-react';
+import { usePathname } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
 import { stopViewAsAction } from '@/app/panel/ver-como/actions';
 import { SaveBar, SaveBarGuard } from '@/components/kit/save-bar';
@@ -9,12 +10,16 @@ import { prefersReducedMotion } from '@/lib/breakpoints';
 import { CURVA_UI_CSS } from '@/lib/curva';
 import { cookieDelMenu } from '@/lib/panel/menu-cookie';
 import type { PermissionKey } from '@/lib/permissions/catalog';
+import { useDesktop } from '@/lib/use-desktop';
+import { useRegresarDeslizando } from '@/lib/use-regresar-deslizando';
 import { cn } from '@/lib/utils';
 import { Breadcrumbs, CrumbsProvider } from './breadcrumbs';
+import { esDelMenu } from './nav-items';
 import { PhoneBottom } from './phone-bottom';
 import { SaveBarProvider, useSaveBarSlot } from './save-bar-context';
 import { SideNav, type SidePerson } from './side-nav';
 import { DesktopTopBar, PhoneHeader } from './top-bars';
+import { usePilaDeRutas, useRegresar } from './use-regresar';
 import { useUnreadCount, type UnreadStamp } from './use-unread-count';
 
 export function Shell(props: React.ComponentProps<typeof ShellFrame>) {
@@ -52,19 +57,28 @@ function ShellFrame({
   const dirty = !!useSaveBarSlot().state?.dirty;
   const [cerrado, setCerrado] = useState(menuCerrado);
   const contenido = useRef<HTMLElement>(null);
+  const barraArriba = useRef<HTMLDivElement>(null);
+  // La ✕ y el gesto saben si hay pantalla anterior (D-56). Deslizar regresa solo en celular y en las hijas (DESIGN_RULES §6).
+  usePilaDeRutas();
+  const pathname = usePathname();
+  const regresar = useRegresar();
+  useRegresarDeslizando(regresar, { activo: useDesktop() === false && !esDelMenu(pathname) });
 
   const alternarMenu = () => {
     const nuevo = !cerrado;
     setCerrado(nuevo);
     document.cookie = cookieDelMenu(nuevo);
-    // El contenido se recorre 18 px con el menú y aparece (b5x-der / b5x-izq, p5-v2.css:234-235,271-272). Solo <main>:
-    // un transform en la columna entera movería con ella la barra de guardar, que es fixed.
+    // El contenido se recorre 18 px con el menú y aparece (b5x-der / b5x-izq, p5-v2.css:234-235,271-272), y la barra de
+    // arriba (buscador y campana) con él, para que no salte de golpe a su nuevo centro. Solo esos dos nodos: un transform
+    // en la columna entera movería con ella la barra de guardar, que es fixed.
     if (prefersReducedMotion()) return;
-    contenido.current?.animate([{ transform: `translateX(${nuevo ? 18 : -18}px)`, opacity: 0.3 }, { transform: 'none', opacity: 1 }], {
-      duration: 250,
-      // La curva única (técnica 8): la de la alumna, la misma de --e-ui, desde src/lib/curva.ts; no se escribe a mano.
-      easing: CURVA_UI_CSS,
-    });
+    for (const el of [contenido.current, barraArriba.current]) {
+      el?.animate([{ transform: `translateX(${nuevo ? 18 : -18}px)`, opacity: 0.3 }, { transform: 'none', opacity: 1 }], {
+        duration: 250,
+        // La curva única (técnica 8): la de la alumna, la misma de --e-ui, desde src/lib/curva.ts; no se escribe a mano.
+        easing: CURVA_UI_CSS,
+      });
+    }
   };
 
   return (
@@ -109,16 +123,17 @@ function ShellFrame({
               </form>
             </div>
           )}
-          <DesktopTopBar unreadCount={unreadCount} permissions={perms} />
+          <DesktopTopBar ref={barraArriba} unreadCount={unreadCount} permissions={perms} />
           <PhoneHeader unreadCount={unreadCount} />
 
-          {/* En computadora, 24 + 46 de la barra + 38 = 108 hasta «dónde estás» o el título (p5-v2.css:6). */}
+          {/* En computadora, 24 + 46 de la barra + 38 = 108 hasta «dónde estás» o el título (p5-v2.css:6).
+              En celular, 4 arriba y 24 de lado bajo la cabecera de 72 (libre-d.css:30, .d-cu). */}
           <main
             ref={contenido}
             id="contenido"
             tabIndex={-1}
             className={cn(
-              'flex-1 px-4 pt-6 outline-none lg:px-10 lg:pt-[2.375rem] lg:pb-10',
+              'flex-1 px-6 pt-1 outline-none lg:px-10 lg:pt-[2.375rem] lg:pb-10',
               dirty && 'lg:pb-32',
               floating ? 'pb-[calc(var(--bottom-h)+var(--float-h)+2rem)]' : 'pb-[calc(var(--bottom-h)+2rem)]',
             )}

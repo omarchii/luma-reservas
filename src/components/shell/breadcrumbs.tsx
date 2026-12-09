@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createContext, use, useLayoutEffect, useState } from 'react';
@@ -69,21 +69,3 @@ export function Breadcrumbs() {
   );
 }
 
-/**
- * Celular: fuera de las pantallas del menú, arriba a la izquierda va la flecha con el nombre de la madre («‹ Ajustes», «‹ Equipo»).
- * En las demás pinta `fallback` (la marca). Se queda hasta la 3.6, que pone la ✕.
- */
-export function BackLink({ fallback }: { fallback: React.ReactNode }) {
-  const madre = migasDe(usePathname()).at(-2);
-  if (!madre?.href) return fallback;
-  return (
-    <Link
-      href={madre.href}
-      aria-label={`Volver a ${madre.etiqueta}`}
-      className="-ml-2 inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-full pr-2.5 pl-1.5 font-medium hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-    >
-      <ChevronLeft className="size-6 shrink-0" aria-hidden />
-      <span className="truncate">{madre.etiqueta}</span>
-    </Link>
-  );
-}

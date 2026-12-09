@@ -114,13 +114,14 @@ html[data-letra="mas-grande"] { font-size: 125%; }
  * --dock-b: el margen de abajo de la barra (shell/dock.tsx) y de la de guardar. En un iPhone sin botón el área
  *   segura mide 34 px, pero la rayita de inicio solo ocupa los últimos ~13: la barra baja hasta 22 px del borde
  *   (antes quedaba a 46 y el contenido se veía por debajo). Sin área segura, 12 px.
- * --bottom-h: la barra de abajo (4.125rem de alto) más --dock-b.
+ * --bottom-h: la barra de abajo (4.25rem = 68 px de alto, libre-d.css:34) más --dock-b. Atado al alto de la barra
+ *   (h-[4.25rem] en shell/dock.tsx): si cambia uno, cambia el otro (lo comprueba tests/tokens.test.ts).
  * --float-h: la tarjeta de "Publicando…" o del error, mientras se ve (data-float en el armazón).
  * En :root (con :has) y no en el armazón: el Toaster vive fuera de él, en el layout raíz.
  */
 :root { --bottom-h: 0px; --float-h: 0px; --dock-b: max(0.75rem, calc(env(safe-area-inset-bottom) - 0.75rem)); }
 @media (width < 64rem) {
-  :root:has([data-shell]) { --bottom-h: calc(4.125rem + var(--dock-b)); }
+  :root:has([data-shell]) { --bottom-h: calc(4.25rem + var(--dock-b)); }
   :root:has([data-shell][data-float]) { --float-h: 10rem; }
 }
 

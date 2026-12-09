@@ -213,6 +213,17 @@ describe('la línea en el panel (paso 3; libre-linea.css:6-20)', () => {
   it('el número sobre tierra va en marfil', () => {
     expect(token('on-hi')).toBe('var(--bg)');
   });
+  it('la barra del celular mide 68 (libre-d.css:34) y --bottom-h deja ese mismo alto', () => {
+    // Atados: el alto de la barra (shell/dock.tsx) y el de --bottom-h (globals.css) son el mismo número; si cambia uno, esta prueba falla.
+    // Sin comentarios: el alto que cuenta es el de la clase, no el que nombra un comentario.
+    const dock = readFileSync(join(__dirname, '..', 'src', 'components', 'shell', 'dock.tsx'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '');
+    const altoBarra = dock.match(/\bh-\[([\d.]+rem)\]/)?.[1];
+    const altoAbajo = cssSinComentarios.match(/--bottom-h:\s*calc\(([\d.]+rem)\s*\+\s*var\(--dock-b\)\)/)?.[1];
+    expect(altoBarra).toBe('4.25rem');
+    expect(altoAbajo).toBe(altoBarra);
+  });
   it('la entrada de la línea: sube 8 px y aparece (b5x-entra, p5-v2.css:224)', () => {
     expect(css).toMatch(/@keyframes luma-entra\s*\{\s*from\s*\{\s*opacity:\s*0;\s*transform:\s*translateY\(8px\);\s*\}\s*\}/);
   });
