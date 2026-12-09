@@ -3,11 +3,11 @@ import { Pill } from './pill';
 
 export type AccountStatusKind = 'active' | 'invited' | 'off';
 
-/** Estado de una cuenta del equipo: Activa, Invitación enviada o Desactivada (con candado y solo contorno). */
+/** Estado de una cuenta del equipo: Activa, Invitación enviada o Desactivada (con candado). Letra y línea fina, como toda pastilla (4.6). */
 export function AccountStatus({ status }: { status: AccountStatusKind }) {
   if (status === 'off') {
     return (
-      <Pill className="bg-transparent shadow-[inset_0_0_0_1px_var(--field)]">
+      <Pill>
         <Lock aria-hidden />
         Desactivada
       </Pill>

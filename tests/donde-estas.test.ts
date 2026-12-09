@@ -22,6 +22,11 @@ describe('dónde estás (D-55)', () => {
   it('una hija de una parte del menú', () => {
     expect(migasDe('/panel/cuenta/clave', 'Contraseña')).toEqual([{ etiqueta: 'Cuenta', href: '/panel/cuenta' }, { etiqueta: 'Contraseña' }]);
   });
+  it('Permisos vive en Ajustes aunque su dirección siga siendo /panel/usuarios', () => {
+    expect(migasDe('/panel/usuarios').map((m) => m.etiqueta)).toEqual(['Ajustes', 'Permisos']);
+    expect(migasDe('/panel/usuarios/abc', 'Dani').map((m) => m.etiqueta)).toEqual(['Ajustes', 'Permisos', 'Dani']);
+    expect(migasDe('/panel/usuarios/nueva').map((m) => m.etiqueta)).toEqual(['Ajustes', 'Permisos', 'Agregar persona']);
+  });
   it('Avisos no lleva (en el paso 5 se abre desde la campana)', () => {
     expect(migasDe('/panel/avisos')).toEqual([]);
   });

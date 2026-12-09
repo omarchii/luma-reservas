@@ -8,6 +8,7 @@ import { ArchPortrait } from '@/components/kit/arch-portrait';
 import { Avatar } from '@/components/kit/avatar';
 import { ConfirmDialog } from '@/components/kit/confirm-dialog';
 import { FieldMessage } from '@/components/kit/field-message';
+import { Notice } from '@/components/kit/notice';
 import { PageHead } from '@/components/kit/page-head';
 import { Pill } from '@/components/kit/pill';
 import { AccountStatus } from '@/components/kit/account-status';
@@ -45,7 +46,8 @@ type TeamOption = { id: string; name: string };
 /** linked: su ficha actual; options: las fichas libres más la suya; openRequest: su ficha tiene una solicitud en revisión. */
 type TeamData = { linked: TeamOption | null; options: TeamOption[]; openRequest: boolean };
 
-const card = 'rounded-lg bg-surface p-5 shadow-line-ring md:p-6';
+// La tarjeta del kit: blanca, radio 24, sombra suave; 20 de relleno en celular y 24 en computadora (libre-d.css:5, 63).
+const card = 'rounded-card bg-surface p-5 shadow-card lg:p-6';
 
 export function MemberEditor({
   member,
@@ -323,7 +325,8 @@ export function MemberEditor({
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6.5">
       <PageHead
-        eyebrow="Usuarios"
+        eyebrow="Permisos"
+        eyebrowPhoneOnly
         title="La cuenta de"
         highlight={name0}
         actions={
@@ -338,19 +341,17 @@ export function MemberEditor({
       />
 
       {!active && (
-        <div role="status" className="flex items-start gap-3 rounded-(--r-m) bg-warn-soft px-4 py-3.5 text-warn">
-          <Lock className="mt-1 size-5 shrink-0" aria-hidden />
-          <div>
-            <p className="text-ink">
-              <b className="font-semibold">Esta cuenta está desactivada.</b> {name0} no puede entrar al panel.
-              {team.linked ? ' Su ficha en tu página sigue igual.' : ''}
-            </p>
-            {!isSelf && (
-              <Button ref={reactivateRef} size="sm" className="mt-2.5" onClick={() => void reactivate()} loading={changingActive}>
-                Volver a activar
-              </Button>
-            )}
-          </div>
+        // Sin caja de color (decisión 3): el candado en tierra y la letra; el botón debajo, alineado con el texto.
+        <div role="status" className="flex flex-col items-start gap-2.5">
+          <Notice tone="warn" icon={Lock}>
+            <b className="font-semibold text-ink">Esta cuenta está desactivada.</b> {name0} no puede entrar al panel.
+            {team.linked ? ' Su ficha en tu página sigue igual.' : ''}
+          </Notice>
+          {!isSelf && (
+            <Button ref={reactivateRef} size="sm" className="ml-7" onClick={() => void reactivate()} loading={changingActive}>
+              Volver a activar
+            </Button>
+          )}
         </div>
       )}
 
@@ -484,10 +485,9 @@ export function MemberEditor({
                 {/* Siempre presente para que el lector de pantalla anuncie el aviso cuando aparece. */}
                 <div id="team-member-warning" role="status">
                   {withdrawsRequest && (
-                    <p className="flex items-start gap-2 rounded-(--r-m) bg-warn-soft p-3 font-medium text-warn">
-                      <TriangleAlert className="mt-1 size-5 shrink-0" aria-hidden />
+                    <Notice tone="warn" icon={TriangleAlert}>
                       Si cambias su ficha, se retira la solicitud que tiene en revisión.
-                    </p>
+                    </Notice>
                   )}
                 </div>
               </div>
@@ -498,7 +498,7 @@ export function MemberEditor({
           )}
 
           {!isSelf && active && (
-            <section aria-labelledby="off-title" className="flex flex-col items-start gap-3.5 rounded-lg p-5 shadow-[inset_0_0_0_1px_var(--line)] md:p-6 lg:flex-row lg:items-center lg:justify-between">
+            <section aria-labelledby="off-title" className="flex flex-col items-start gap-3.5 rounded-card bg-surface p-5 shadow-line-ring lg:flex-row lg:items-center lg:justify-between lg:p-6">
               <div>
                 <h2 id="off-title" className="font-sans text-lg font-medium">
                   Desactivar su cuenta
