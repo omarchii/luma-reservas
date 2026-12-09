@@ -802,6 +802,29 @@ Salieron de Ajustes de venta del panel (paquetes, políticas, textos, ícono y l
 - **El ícono para quien ya instaló la app:** en iPhone no cambia hasta que la vuelva a agregar. ¿Se le avisa de alguna forma? (hoy: no).
 - **La pestaña del navegador:** con cualquier ícono elegido, la pestaña de la app abierta en el navegador sigue con la Ü en tierra (la comparten la app y el panel). ¿Así? (hoy: sí; revisión P3-M8).
 
+Salieron del panel, parte 1 (bloques 1 y 3 y la spec `2026-12-07-panel-reservas-parte-1-design.md`, 2026-12-07); lo dibujado o decidido va entre paréntesis y se cambia si las dueñas dicen otra cosa:
+
+- **Cerrar hoy:** ¿la clase que ya empezó se queda? (dibujado: sí; solo se cancelan las que no han empezado).
+- **Cerrar parte del día:** ¿se puede cerrar todo el día, solo la mañana o solo la tarde? (dibujado: las tres). ¿Les gusta el nombre «Cerrar este día»?
+- **Cancelar tarde por la alumna:** con menos de 6 horas, ¿quien cancela por ella decide si la clase se le descuenta o se le regresa? (dibujado: sí; regresarla pide un motivo y el permiso de devolver una clase).
+- **Volver a abrir un día cerrado:** (decidido: las clases vuelven vacías; a quien tenía reserva no se le vuelve a reservar, porque ya se le avisó y se le regresó su clase).
+- **Cuántos días ven las alumnas:** (dibujado: 7; se reserva de hoy a hoy + 7, la ventana avanza un día cada día y Gerencia puede abrir antes un día o toda la semana).
+- **Reformer que sale de uso con reservas:** (dibujado: a cada alumna se le avisa para que elija otro lugar).
+- **Varios salones:** ¿hay o habrá más de un salón, cada uno con sus reformers? (no está dibujado; hoy hay uno).
+- **Textos legales con números de las reglas:** los Términos dicen «hasta 6 horas antes», «10 minutos» y «30 días» (decidido: si se cambia una de esas reglas, el panel avisa que el texto dice otra cosa; el texto lo cambia Gerencia, que decide si es un cambio de fondo).
+- **Puestos que piensan agregar** (2026-12-08, «Agregar un puesto»): ¿qué otros puestos tienen o piensan tener (por ejemplo, alguien que lleve las redes o una coach que también atiende recepción)? Sirve para ver si los permisos de hoy alcanzan (decidido: Gerencia arma un puesto de cero con nombre y permisos; a los tres de siempre no se les cambia el nombre).
+- **La nota de la clase de una coach que ve todas las clases** (2026-12-08): ¿debe poder escribirla en las clases de otras? (decidido: no; la lee en todas y la escribe en las que da; Gerencia se lo puede dar con «Escribir la nota en todas las clases»).
+
+Salieron del panel, parte 2 (el Inicio: bloque 4 y la spec `2026-12-07-panel-reservas-parte-2-design.md`, 2026-12-07); lo dibujado o decidido va entre paréntesis y se cambia si las dueñas dicen otra cosa:
+
+- **Metas que se celebran en el Inicio:** ¿cuáles? (dibujada «su clase 25»; mientras: las de Tu camino, 10, 25, 50, 75 y 100, más la primera clase; se cambian en Políticas › Tu camino).
+- **Sin venir:** ¿cuántos días sin venir cuentan? (dibujado: 30, sin clase y sin reserva, sin contar a las que están en pausa; decidido: solo las que tienen paquete vigente; se cambia en Políticas › Para seguimiento).
+- **Sin venir, con una pausa que todavía no empieza:** si la alumna ya tiene aceptada una pausa para más adelante, ¿sale en «Sin venir» mientras llega? (mientras: sí; la pausa la saca de «Sin venir» solo mientras dura y, al terminar, los días se cuentan desde su fin. Salió de la revisión de la tarea 1 del plan del Inicio, 2026-12-07).
+- **Sin venir, con dos paquetes a la vez:** si se le da un paquete con su fecha de inicio mientras todavía le sirve otro (sin esperar en fila), los días sin venir cuentan desde el inicio del más viejo, así que puede salir en «Sin venir» aunque acabe de recibir el nuevo. ¿Debe contar desde el más nuevo? (mientras: desde el más viejo; es un caso raro. Salió de la misma revisión).
+- **Felicitar por WhatsApp a quien cumple y no viene:** ¿desde el teléfono del estudio o desde el de cada quien? (dibujado: un botón de llamar y uno de WhatsApp, que abren el aparato de quien los toca).
+- **«Ya se enteró»:** ¿debe pedir cómo se le avisó a la alumna (llamada o WhatsApp)? (decidido: no lo pide; queda en la bitácora quién y cuándo).
+- **Cumpleaños a la vista del equipo:** el Inicio enseña quién cumple hoy, sin edad ni año. ¿Les parece bien, o hay que decirlo en el aviso de privacidad? (mientras: se enseña así).
+
 ## 12. Lecturas de esta spec
 
 Lo que no venía dicho en los acuerdos y se resolvió al escribir. Se cambia aquí si el usuario lo ve distinto.
