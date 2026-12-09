@@ -27,6 +27,17 @@ describe('el armazón de Entrar (D-30)', () => {
     expect(html).not.toMatch(/Son las|Hoy/);
   });
 
+  it('el lector oye «LÜMA Panel del equipo», con su espacio', () => {
+    const texto = html.replace(/<[^>]+>/g, '');
+    expect(texto).toContain('LÜMA Panel del equipo');
+  });
+
+  it('en computadora el formulario se centra a lo alto sin cortar lo de arriba si no cabe', () => {
+    const main = clases(html, '<main');
+    expect(main).toContain('lg:justify-center-safe');
+    expect(main).not.toContain('lg:justify-center');
+  });
+
   it('el formulario va antes que la foto en el código, y la foto lleva su descripción', () => {
     expect(html.indexOf('<main')).toBeLessThan(html.indexOf('<img'));
     expect(html).toContain('alt="Dos alumnas en clase de reformer');

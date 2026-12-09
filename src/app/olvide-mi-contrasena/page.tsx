@@ -18,18 +18,25 @@ import { resetLinkDurationText } from '@/lib/reset-link-duration';
 type Alert = { tone: 'err' | 'warn'; message: string } | null;
 
 export default function OlvidePage() {
-  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [enviado, setEnviado] = useState(false);
   /** El último correo que mandó: si no le llegó y vuelve al formulario, ya está escrito. */
   const [ultimo, setUltimo] = useState('');
   const [alert, setAlert] = useState<Alert>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
+  /** Volvió con «No me llegó»: el foco va al correo. En la primera carga no se mueve. */
+  const volvioRef = useRef(false);
 
-  // Al mandar el enlace, el foco pasa al título "Te lo mandamos".
+  // Al mandar el enlace, el foco pasa al título "Te lo mandamos"; al volver al formulario, al correo ya escrito
+  // (el botón que tenía el foco desaparece y el foco caería en la página).
   useEffect(() => {
-    if (sentTo) document.getElementById('t-enviado')?.focus();
-  }, [sentTo]);
+    if (enviado) document.getElementById('t-enviado')?.focus();
+    else if (volvioRef.current) {
+      volvioRef.current = false;
+      emailRef.current?.focus();
+    }
+  }, [enviado]);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -54,7 +61,7 @@ export default function OlvidePage() {
       } else {
         // Siempre el mismo mensaje, exista o no el correo.
         setUltimo(email);
-        setSentTo(email);
+        setEnviado(true);
       }
       setPending(false);
     } catch {
@@ -63,7 +70,7 @@ export default function OlvidePage() {
     }
   }
 
-  if (sentTo) {
+  if (enviado) {
     return (
       <AuthLayout>
         <div className={AUTH_FORMA}>
@@ -77,7 +84,7 @@ export default function OlvidePage() {
             focusable
             lead={
               <>
-                {/* Sin el correo (duda 15): no confirma si tiene cuenta. sentTo solo dice que ya se mandó. */}
+                {/* Sin el correo (duda 15): no confirma si tiene cuenta. */}
                 Si ese correo tiene cuenta en el panel, en unos minutos te llega un enlace para poner tu contraseña nueva. Sirve durante{' '}
                 {resetLinkDurationText()}.
               </>
@@ -86,7 +93,14 @@ export default function OlvidePage() {
           <Link href="/entrar" className={buttonVariants({ className: AUTH_BOTON })}>
             Volver a entrar
           </Link>
-          <button type="button" onClick={() => setSentTo(null)} className={buttonVariants({ variant: 'link', className: AUTH_LIGA })}>
+          <button
+            type="button"
+            onClick={() => {
+              volvioRef.current = true;
+              setEnviado(false);
+            }}
+            className={buttonVariants({ variant: 'link', className: AUTH_LIGA })}
+          >
             No me llegó: mandarlo otra vez
           </button>
         </div>

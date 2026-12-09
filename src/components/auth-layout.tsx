@@ -22,9 +22,9 @@ export const AUTH_LIGA = '-mt-1.5 self-center';
 export function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col bg-background px-[1.375rem] pt-4 pb-7 lg:grid lg:h-dvh lg:grid-cols-[33.75rem_minmax(0,1fr)] lg:p-0">
-      <main className="flex flex-col lg:min-h-0 lg:justify-center lg:gap-[2.125rem] lg:overflow-y-auto lg:px-24 lg:pb-6">
+      <main className="flex flex-col lg:min-h-0 lg:justify-center-safe lg:gap-[2.125rem] lg:overflow-y-auto lg:px-24 lg:pb-6">
         <p className="rise mt-[1.625rem] mb-[1.875rem] flex flex-col items-center gap-2 lg:m-0 lg:flex-row lg:items-baseline lg:gap-2.5" style={{ '--i': 1 } as React.CSSProperties}>
-          <span className="font-heading text-[2.375rem] leading-none tracking-[.02em] lg:text-[1.625rem]">LÜMA</span>
+          <span className="font-heading text-[2.375rem] leading-none tracking-[.02em] lg:text-[1.625rem]">LÜMA</span>{' '}
           <span className="text-xs font-semibold tracking-[.2em] text-muted-ink uppercase lg:text-[0.8125rem] lg:font-normal lg:tracking-normal lg:normal-case">
             Panel del equipo
           </span>
@@ -56,7 +56,6 @@ export function AuthHeading({
   eyebrow,
   title,
   highlight,
-  titleEnd,
   lead,
   id,
   focusable,
@@ -65,7 +64,6 @@ export function AuthHeading({
   eyebrow?: React.ReactNode;
   title: string;
   highlight?: string;
-  titleEnd?: string;
   lead?: React.ReactNode;
   id?: string;
   /** El foco llega aquí al cambiar de vista (por ejemplo, al mandar el enlace). */
@@ -78,7 +76,6 @@ export function AuthHeading({
       {eyebrow && <p className={cn('text-[0.8125rem] font-medium text-em', lado)}>{eyebrow}</p>}
       <h1 id={id} tabIndex={focusable ? -1 : undefined} className={cn('font-heading text-[1.875rem] leading-[1.15] outline-none', lado)}>
         {[title, highlight].filter(Boolean).join(' ')}
-        {titleEnd}
       </h1>
       {lead && <p className={cn('-mt-1.5 max-w-[22.5rem] text-[0.9375rem] text-muted-ink', lado)}>{lead}</p>}
     </>

@@ -2,7 +2,7 @@
 
 import { Check } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AUTH_BOTON, AUTH_FORMA, AuthHeading } from '@/components/auth-layout';
 import { Notice } from '@/components/kit/notice';
 import { Seal } from '@/components/kit/seal';
@@ -14,6 +14,11 @@ export function ConfirmEmailForm({ token, firstName, email }: { token: string; f
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Al confirmar, el botón que tenía el foco desaparece: el foco pasa al título «Listo».
+  useEffect(() => {
+    if (done) document.getElementById('t-listo')?.focus();
+  }, [done]);
 
   async function confirm() {
     if (busy) return;
