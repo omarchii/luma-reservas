@@ -473,6 +473,28 @@ test.describe('Quitar la pausa: dos paquetes, cada uno con su pausa', () => {
     await expect(page.getByRole('dialog').getByText(/^Tu paquete vuelve a vencer el /)).toBeVisible();
     await revisarAccesibilidad(page);
   });
+
+  // C8 (mis-clases-6): a 360 «Tu paquete está en pausa» llegaba a 2 px de la ✕. Como el título (E8), deja 48 px por lado
+  // en celular y, si no cabe, baja a dos renglones parejos.
+  test('«¿Quitamos la pausa?» a 360 y 390: el renglón chico deja aire a la ✕', async ({ page }) => {
+    test.skip(esComputadora(page), 'La hoja de celular');
+    await visit(page, '/mis-clases');
+    await page.getByRole('link', { name: 'Quitar la pausa' }).filter({ visible: true }).nth(1).click();
+    const ventana = page.getByRole('dialog');
+    const renglon = ventana.getByText('Tu paquete está en pausa', { exact: true });
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(renglon).toBeVisible();
+      const aire = await renglon.evaluate((p) => {
+        const r = document.createRange();
+        r.selectNodeContents(p);
+        const cerrar = p.closest('[role="dialog"]')!.querySelector('button[aria-label="Cerrar"]')!.getBoundingClientRect();
+        // La última letra lleva su espacio de .2em a la derecha: no se ve, no cuenta.
+        return cerrar.left - (Math.max(...[...r.getClientRects()].map((q) => q.right)) - parseFloat(getComputedStyle(p).letterSpacing));
+      });
+      expect(aire, `a ${width}`).toBeGreaterThanOrEqual(8);
+    }
+  });
 });
 
 test.describe('Congelar: dos paquetes que corren a la vez', () => {

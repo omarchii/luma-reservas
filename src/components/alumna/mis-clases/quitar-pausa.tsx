@@ -82,10 +82,11 @@ export function QuitarPausa({ requestId, venceSiQuita, sinEmpezar, onHecho }: { 
   return (
     // Mientras la quita no se cierra (ni con Esc ni arrastrándola): sin `onClose`, la hoja no se deja cerrar.
     <ASheet open onClose={pending ? undefined : cerrar} size="ventana">
-      {/* `.hoja.d2-ca .hoja-c`: el renglón chico y el título al centro, con 40 px a los lados para la ✕. El título
-          lleva 8 más en celular (48: la ✕ de 44 y un respiro) para no tocarla a 360 y 390; el renglón chico cabe en uno con 40. */}
+      {/* `.hoja.d2-ca .hoja-c`: el renglón chico y el título al centro, con 40 px a los lados para la ✕. Los dos llevan 8 más
+          en celular (48: la ✕ de 44 y un respiro) para no tocarla a 360 y 390: «Tu paquete está en pausa» llegaba a 4 px de
+          la ✕ a 360 (C8 mis-clases-6); ahí baja a dos renglones parejos. */}
       <div className="relative flex flex-col items-center gap-2 px-10 text-center">
-        <p className={ET}>{t.eyebrow}</p>
+        <p className={cn(ET, 'px-2 text-balance lg:px-0')}>{t.eyebrow}</p>
         <Dialog.Title ref={titulo} tabIndex={-1} className="px-2 font-heading text-[24px] leading-[1.1] font-normal text-ink outline-none lg:px-0 lg:text-[28px]">
           {t.title}
         </Dialog.Title>
