@@ -32,18 +32,22 @@ export async function lastDone(db: DbOrTx): Promise<PublicationRow | undefined> 
   return row;
 }
 
-/**
- * Si la ficha sale en la última publicación lista. Solo entonces esconderla, quitarla o volver a enseñarla cambia la web
- * al momento (`enLaPagina`); si no, espera a «Publicar» (decidido por el usuario el 2026-12-08).
- */
-export async function estaPublicada(db: DbOrTx, teamMemberId: string): Promise<boolean> {
-  const snap = (await lastDone(db))?.snapshot as SiteSnapshot | undefined;
-  return !!snap?.equipo.some((m) => m.id === teamMemberId);
-}
-
 export async function running(db: DbOrTx): Promise<PublicationRow | undefined> {
   const [row] = await db.select().from(publication).where(eq(publication.status, 'publicando')).limit(1);
   return row;
+}
+
+/**
+ * Si la ficha sale en la última publicación lista o en la que está corriendo (al terminar, la web la enseña: N-1 de la
+ * re-revisión de coach-web). Solo entonces esconderla, quitarla o volver a enseñarla cambia la web al momento
+ * (`enLaPagina`); si no, espera a «Publicar» (decidido por el usuario el 2026-12-08).
+ */
+export async function estaPublicada(db: DbOrTx, teamMemberId: string): Promise<boolean> {
+  // Una tras otra, como en pendingChanges: puede venir de una transacción.
+  for (const p of [await lastDone(db), await running(db)]) {
+    if ((p?.snapshot as SiteSnapshot | undefined)?.equipo.some((m) => m.id === teamMemberId)) return true;
+  }
+  return false;
 }
 
 async function latestFinished(db: DbOrTx): Promise<PublicationRow | undefined> {

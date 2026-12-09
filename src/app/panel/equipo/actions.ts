@@ -53,10 +53,16 @@ export async function getTeamMemberAction(id: string): Promise<ActionResult<Team
  * Esconder, quitar o volver a enseñar a alguien cambia lo que la web enseña (su lugar en Equipo y su nombre en el horario):
  * piden reconstruirla después de responder (`conLaWeb`), como guardar un paquete (decidido por el usuario el 2026-12-08;
  * M-3 de la revisión de calidad de la 2.7). Solo si sale en lo publicado: si no, la web no cambia (M-5 de la revisión
- * de coach-web). Su ficha (foto, texto) sigue esperando a «Publicar».
+ * de coach-web). Su ficha (foto, texto) sigue esperando a «Publicar». Si no se puede leer lo publicado, ya se guardó:
+ * se pide de todos modos (reconstruir de más no cuesta; N-2 de la re-revisión).
  */
 async function conLaWebSiSale<T>(r: ActionResult<T>, id: string): Promise<ActionResult<T>> {
-  const sale = r.ok && (await estaPublicada(db, id));
+  const sale =
+    r.ok &&
+    (await estaPublicada(db, id).catch((err: unknown) => {
+      console.error('[equipo] no se pudo saber si sale en la página; se pide reconstruir', err);
+      return true;
+    }));
   return conLaWeb(r, () => sale);
 }
 

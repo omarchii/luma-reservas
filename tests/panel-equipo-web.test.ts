@@ -17,13 +17,18 @@ import { createTestDb, makeMember } from './helpers/db';
  * sigue esperando a «Publicar».
  */
 
-const state = vi.hoisted(() => ({ session: null as (PanelSession & { sessionId: string }) | null, despues: [] as (() => unknown)[] }));
+const state = vi.hoisted(() => ({ session: null as (PanelSession & { sessionId: string }) | null, despues: [] as (() => unknown)[], fallaLectura: false }));
 vi.mock('@/lib/session', () => ({
   requirePanelSession: async () => state.session,
   getPanelSession: async () => state.session,
   requireMember: async () => state.session && (state.session.viewed ?? state.session.real),
 }));
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
+// Para la prueba de N-2: la lectura de lo publicado puede fallar después de guardar.
+vi.mock('@/lib/publish/service', async (orig) => {
+  const m = await orig<typeof import('@/lib/publish/service')>();
+  return { ...m, estaPublicada: (...a: Parameters<typeof m.estaPublicada>) => (state.fallaLectura ? Promise.reject(new Error('sin base')) : m.estaPublicada(...a)) };
+});
 vi.mock('next/server', async (orig) => ({
   ...(await orig<typeof import('next/server')>()),
   after: (fn: () => unknown) => {
@@ -45,6 +50,7 @@ beforeEach(async () => {
   await db.update(publication).set({ snapshot: await buildPublicSite(db) }).where(eq(publication.numero, 1));
   state.session = null;
   state.despues = [];
+  state.fallaLectura = false;
 });
 afterEach(() => {
   delete (globalThis as { __lumaPublisher?: Publisher }).__lumaPublisher;
@@ -119,6 +125,29 @@ describe('esconder, quitar y volver a enseñar a una coach', () => {
     expect(await removeTeamMemberAction(nueva, v)).toMatchObject({ ok: true });
     expect(await restoreTeamMemberAction(nueva)).toMatchObject({ ok: true });
     expect(state.despues).toHaveLength(0);
+  });
+
+  it('a la nueva que va en la publicación que está corriendo, esconderla o quitarla sí pide (N-1 de la re-revisión)', async () => {
+    const [{ id: nueva }] = await db.insert(teamMember).values({ name: 'Sofía', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
+    // Se publicó con Sofía y la publicación todavía no termina: al terminar, la web la va a enseñar.
+    await db.insert(publication).values({ status: 'publicando', snapshot: await buildPublicSite(db) });
+    expect(await estaPublicada(db, nueva)).toBe(true);
+    await entra(await makeMember(db, { role: 'duena' }));
+    expect(await setTeamVisibleAction(nueva, false)).toMatchObject({ ok: true });
+    expect(state.despues).toHaveLength(1);
+    const v = (await db.select({ v: teamMember.version }).from(teamMember).where(eq(teamMember.id, nueva)))[0].v;
+    expect(await removeTeamMemberAction(nueva, v)).toMatchObject({ ok: true });
+    expect(state.despues).toHaveLength(2);
+  });
+
+  it('si no se puede leer lo publicado, la acción guardada no da error y pide reconstruir por si acaso (N-2 de la re-revisión)', async () => {
+    const errores = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await entra(await makeMember(db, { role: 'duena' }));
+    state.fallaLectura = true;
+    expect(await setTeamVisibleAction(gaby, false)).toMatchObject({ ok: true });
+    expect(state.despues).toHaveLength(1);
+    expect((await db.select().from(teamMember).where(eq(teamMember.id, gaby)))[0]).toMatchObject({ visible: false });
+    errores.mockRestore();
   });
 
   it('su ficha (foto, texto) sigue esperando a «Publicar»: guardarla no pide', async () => {

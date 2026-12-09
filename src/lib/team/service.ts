@@ -211,10 +211,10 @@ export async function removeTeamMember(db: DbOrTx, actor: Actor, id: string, opt
 }
 
 /**
- * Deshacer de "Quitar del equipo" (y Regresar desde Publicar): la devuelve con su orden de antes, sin volver
- * a ligar la cuenta ni abrir solicitudes. Si ya estaba en el equipo, no hace nada.
+ * Deshacer de "Quitar del equipo": la devuelve con su orden de antes, sin volver a ligar la cuenta ni abrir
+ * solicitudes. Si ya estaba en el equipo, no hace nada.
  */
-export async function restoreTeamMember(db: DbOrTx, actor: Actor, id: string, opts: AuditOpt = {}): Promise<{ version: number }> {
+export async function restoreTeamMember(db: DbOrTx, actor: Actor, id: string): Promise<{ version: number }> {
   assertCan(actor, 'equipo.editar');
   if (!isUuid(id)) throw new UserFacingError(TEAM_NOT_FOUND);
   return db.transaction(async (tx) => {
@@ -233,9 +233,7 @@ export async function restoreTeamMember(db: DbOrTx, actor: Actor, id: string, op
     }
     const version = current.version + 1;
     await tx.update(teamMember).set({ removedAt: null, version, updatedAt: new Date() }).where(eq(teamMember.id, id));
-    if (opts.audit !== false) {
-      await logAudit(tx, { actorId: actor.id, action: 'equipo.devolver', entity: 'equipo', entityId: id, fields: ['visible'], summary: `Devolvió a ${current.name} al equipo` });
-    }
+    await logAudit(tx, { actorId: actor.id, action: 'equipo.devolver', entity: 'equipo', entityId: id, fields: ['visible'], summary: `Devolvió a ${current.name} al equipo` });
     return { version };
   });
 }
