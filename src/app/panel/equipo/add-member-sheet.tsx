@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { FieldMessage } from '@/components/kit/field-message';
-import { Segmented } from '@/components/kit/segmented';
+import { Pista } from '@/components/kit/pista';
 import { Sheet } from '@/components/kit/sheet';
 import { LimitedField } from '@/components/limited-field';
 import { Button } from '@/components/ui/button';
@@ -117,7 +117,7 @@ export function AddMemberSheet({ open, onOpenChange }: { open: boolean; onOpenCh
           <span id="add-kind-label" className="font-medium">
             ¿Qué es en LÜMA?
           </span>
-          <Segmented labelledBy="add-kind-label" options={KIND_OPTIONS} value={values.kind} onChange={(k) => set('kind', k)} className="self-start" />
+          <Pista labelledBy="add-kind-label" options={KIND_OPTIONS} value={values.kind} onChange={(k) => set('kind', k)} className="self-start" />
         </div>
         <LimitedField
           id="add-certification"

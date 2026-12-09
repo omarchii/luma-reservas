@@ -35,7 +35,7 @@ const R = 9;
 const C = 2 * Math.PI * R;
 
 /**
- * Anillo que se llena (kit .counter .ring). Pasado el límite se pone en rojo y dice "Te pasaste por N".
+ * Anillo que se llena (kit .counter .ring). Pasado el límite se pone en tierra, como los demás errores de un campo, y dice "Te pasaste por N".
  * `id` va en el texto visible ("142 de 180"), que el campo enlaza con aria-describedby. Ese texto no es
  * una región viva: el lector de pantalla solo oye un aviso aparte al acercarse, llegar o pasarse del límite.
  */
@@ -43,7 +43,7 @@ export function LimitRing({ text, max, id, className }: { text: string; max: num
   const s = limitState(text, max);
   const at = stage(s.used, max);
   return (
-    <span className={cn('inline-flex items-center gap-2 text-base tabular-nums text-muted-foreground', s.over > 0 && 'font-semibold text-err', className)}>
+    <span className={cn('inline-flex items-center gap-2 text-base tabular-nums text-muted-foreground', s.over > 0 && 'font-semibold text-em', className)}>
       <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden className="-rotate-90">
         <circle cx="11" cy="11" r={R} fill="none" stroke="var(--line)" strokeWidth="3" />
         <circle
@@ -51,7 +51,7 @@ export function LimitRing({ text, max, id, className }: { text: string; max: num
           cy="11"
           r={R}
           fill="none"
-          stroke={s.over > 0 ? 'var(--err)' : 'var(--em)'}
+          stroke="var(--em)"
           strokeWidth="3"
           strokeDasharray={C}
           strokeDashoffset={C * (1 - s.ratio)}

@@ -59,7 +59,8 @@ test('la coach propone un cambio y lo corrige; a la dueña le llega el aviso', a
   // Corregir cierra el aviso anterior: la dueña ve uno solo, y el número en Equipo.
   await visit(duena, '/panel');
   await expect(bell(duena, 'Avisos, 1 sin leer')).toBeVisible();
-  await expect(duena.getByRole('navigation', { name: 'Menú principal' }).getByRole('link', { name: /^Equipo.*1 por revisar$/ })).toBeVisible();
+  await visit(duena, '/panel/ajustes');
+  await expect(duena.getByRole('link', { name: /^Equipo/ })).toContainText('1 cambio por revisar');
 });
 
 test('la dueña abre el aviso, ajusta el texto, aprueba, deshace y vuelve a aprobar; la coach ve la respuesta', async () => {
@@ -134,7 +135,8 @@ test('la dueña abre el aviso, ajusta el texto, aprueba, deshace y vuelve a apro
   await expect(duena).toHaveURL(/\/panel\/equipo$/);
   await expect(duena.getByText('No hay solicitudes.', { exact: false })).toBeVisible();
   await expect(bell(duena, 'Avisos, ninguno nuevo')).toBeVisible();
-  await expect(duena.getByRole('navigation', { name: 'Menú principal' }).getByRole('link', { name: 'Equipo', exact: true })).toBeVisible();
+  await visit(duena, '/panel/ajustes');
+  await expect(duena.getByRole('link', { name: /^Equipo/ })).not.toContainText('por revisar');
 
   // La respuesta le llega como aviso a la coach (sus avisos anteriores se marcaron como leídos al empezar).
   await visit(coach, '/panel/avisos');

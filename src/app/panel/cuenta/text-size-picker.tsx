@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState } from 'react';
 import { FieldMessage } from '@/components/kit/field-message';
-import { Segmented } from '@/components/kit/segmented';
+import { Pista } from '@/components/kit/pista';
 import { TEXT_SIZES, TEXT_SIZE_LABELS, type TextSize } from '@/lib/accounts/text-size';
 import { applyTextSize } from '@/lib/accounts/text-size-cookie';
 import { NETWORK_ERROR } from '@/lib/messages';
@@ -11,7 +11,7 @@ import { setTextSizeAction } from './text-size-action';
 const OPTIONS = TEXT_SIZES.map((s) => ({ value: s, label: TEXT_SIZE_LABELS[s] }));
 
 /**
- * Tamaño de letra (diseño 12, "Cómo se ve el panel"): las tres opciones en el Segmented del kit; las flechas
+ * Tamaño de letra (diseño 12, "Cómo se ve el panel"): las tres opciones en la Pista del kit; las flechas
  * solo mueven el foco (selectOnFocus={false}) porque cada elección se guarda. La letra cambia al tocar,
  * sin esperar; si no se pudo guardar, regresa a la última guardada y dice por qué. En "Ver como" no se muestra.
  */
@@ -53,7 +53,7 @@ export function TextSizePicker({ initial }: { initial: TextSize }) {
       <span id={labelId} className="font-medium">
         Tamaño de la letra
       </span>
-      <Segmented
+      <Pista
         options={OPTIONS}
         value={value}
         onChange={choose}

@@ -106,7 +106,7 @@ function DaySection({ label, items, order, canOpen }: { label: string; items: No
                   className="group flex min-h-16 w-full items-start gap-3.5 rounded-[var(--r-m)] py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--em)]"
                 >
                   {n.actor ? (
-                    <Avatar name={n.actor.name} src={n.actor.photoKey ? getPhotoStorage().url(n.actor.photoKey) : null} className="text-ink" />
+                    <Avatar name={n.actor.name} src={n.actor.photoKey ? getPhotoStorage().url(n.actor.photoKey) : null} />
                   ) : (
                     <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-full bg-tint text-ink">
                       <Bell className="size-5" />

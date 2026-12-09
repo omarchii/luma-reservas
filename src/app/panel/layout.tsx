@@ -3,17 +3,18 @@ import { PublishProvider } from '@/components/publish/publish-provider';
 import { TextSizeAttr } from '@/components/shell/text-size-attr';
 import { Shell } from '@/components/shell/shell';
 import { eq } from 'drizzle-orm';
+import { cookies } from 'next/headers';
 import { db, type DbOrTx } from '@/db';
 import { user } from '@/db/schema';
 import { personPhotoKey } from '@/lib/accounts/photo';
 import { TEXT_SIZES, getTextSize } from '@/lib/accounts/text-size';
 import { countUnread } from '@/lib/notifications/service';
+import { MENU_COOKIE, menuCerradoDe } from '@/lib/panel/menu-cookie';
 import { ROLE_LABELS } from '@/lib/permissions/catalog';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { getPublisher } from '@/lib/publish/providers';
 import { getPublishView, refreshPublication } from '@/lib/publish/service';
-import { can, requirePanelSession } from '@/lib/session';
-import { countPendingRequests } from '@/lib/team/requests';
+import { requirePanelSession } from '@/lib/session';
 
 /**
  * Hora en que el servidor calculó el número: así el armazón sabe que es nuevo aunque sea igual al anterior
@@ -33,7 +34,7 @@ async function portraitOf(db: DbOrTx, userId: string): Promise<string | null> {
 // por eso cada página también llama a requireMember(). No dependas solo de este.
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   const { real, viewed, viewAsEnded } = await requirePanelSession();
-  // En "Ver como" todo el armazón (menú, número de solicitudes y avisos) es el de la persona vista.
+  // En "Ver como" todo el armazón (menú y avisos) es el de la persona vista.
   // De la cuenta real no se pasa nada a la pantalla.
   const member = viewed ?? real;
   // Poner al día la publicación en curso no debe tumbar el panel: si falla, se reintenta en la siguiente consulta.
@@ -42,8 +43,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   } catch (err) {
     console.error('No se pudo poner al día la publicación', err);
   }
-  const [pending, unread, publish, textSize, photoUrl] = await Promise.all([
-    can(member, 'perfil.aprobar') ? countPendingRequests(db, member) : 0,
+  const [unread, publish, textSize, photoUrl] = await Promise.all([
     countUnread(db, member.id),
     getPublishView(db, member, getPhotoStorage(), { readOnly: !!viewed }),
     // La letra es de la persona real con sesión, también en "Ver como": es su pantalla, no la de la persona vista.
@@ -53,15 +53,17 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   // Guarda deliberada: solo un valor de la lista cerrada llega a la página y a la cookie.
   const letra = TEXT_SIZES.find((s) => s === textSize) ?? 'normal';
   const at = renderStamp();
+  // El menú de computadora cerrado o abierto (preferencia de este navegador): así no salta al cargar.
+  const menuCerrado = menuCerradoDe((await cookies()).get(MENU_COOKIE)?.value);
   return (
     <PublishProvider initial={publish}>
       {/* Pone data-letra y la cookie que lee el script del layout raíz al cargar (sin salto de letra). */}
       <TextSizeAttr value={letra} />
       <Shell
         member={{ name: member.name, permissions: [...member.permissions], role: member.role ? ROLE_LABELS[member.role] : null, photoUrl }}
-        badges={{ '/panel/equipo': pending }}
         unread={{ n: unread, at }}
         viewAs={viewed ? { name: viewed.name } : viewAsEnded ? { ended: true } : null}
+        menuCerrado={menuCerrado}
       >
         {children}
         {/* Después de la página: su efecto corre cuando ya se hidrató lo de arriba. */}

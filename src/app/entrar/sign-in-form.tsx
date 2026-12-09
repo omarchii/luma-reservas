@@ -3,10 +3,11 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { AUTH_BOTON, AUTH_CAMPO, AUTH_FORMA, AUTH_LIGA } from '@/components/auth-layout';
 import { FieldMessage } from '@/components/kit/field-message';
 import { Notice } from '@/components/kit/notice';
 import { PasswordInput } from '@/components/password-input';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { authClient } from '@/lib/auth-client';
@@ -14,7 +15,7 @@ import { checkEmail } from '@/lib/email-check';
 import { NETWORK_ERROR, SERVER_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
 
 const MISMATCH = 'El correo o la contraseña no coinciden. Revísalos e intenta de nuevo.';
-const DISABLED = 'Tu cuenta está desactivada. Habla con gerencia del estudio.';
+const DISABLED = 'Esta cuenta ya no tiene acceso al panel. Pídele a Gerencia que la active de nuevo.';
 /** Lo que dura el bloqueo del inicio de sesión (Better Auth: 5 intentos por minuto). */
 const BLOCK_SECONDS = 60;
 /** Cada cuánto se anuncia al lector de pantalla cuánto falta. */
@@ -29,10 +30,8 @@ export function SignInForm({ next }: { next: string }) {
   const [fields, setFields] = useState<FieldErrors>({});
   const [pending, setPending] = useState(false);
   const [left, setLeft] = useState(0); // segundos que faltan para poder intentar otra vez
-  const [shakeKey, setShakeKey] = useState(0);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
-  const formRef = useRef<HTMLFormElement>(null);
   const [wasBlocked, setWasBlocked] = useState(false);
 
   // Cuenta regresiva del bloqueo. Al llegar a cero el aviso se va solo y se puede intentar otra vez.
@@ -47,18 +46,6 @@ export function SignInForm({ next }: { next: string }) {
   // El texto cambia solo cuando cambia el tramo, así que no se anuncia cada segundo.
   const tramo = Math.ceil(left / ANNOUNCE_EVERY) * ANNOUNCE_EVERY;
   const spoken = blocked ? (tramo < BLOCK_SECONDS ? `Podrás intentar en ${tramo} segundos.` : '') : wasBlocked ? 'Ya puedes intentar de nuevo.' : '';
-
-  // El temblor corto cuando no coinciden: se quita y se vuelve a poner la clase para repetirlo.
-  useEffect(() => {
-    const el = formRef.current;
-    if (!shakeKey || !el) return;
-    el.classList.remove('shake');
-    void el.offsetWidth;
-    el.classList.add('shake');
-    const done = () => el.classList.remove('shake');
-    el.addEventListener('animationend', done, { once: true });
-    return () => el.removeEventListener('animationend', done);
-  }, [shakeKey]);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -93,8 +80,8 @@ export function SignInForm({ next }: { next: string }) {
         } else if (!error.status) {
           setAlert({ kind: 'network' });
         } else if (error.status === 401 || error.code === 'INVALID_EMAIL_OR_PASSWORD') {
+          // El aviso se vuelve a montar en cada intento (arriba se hizo setAlert(null)) y al montarse se mece (.mece de Notice).
           setAlert({ kind: 'mismatch' });
-          setShakeKey((k) => k + 1);
           passwordRef.current?.focus();
           passwordRef.current?.select();
         } else {
@@ -119,25 +106,11 @@ export function SignInForm({ next }: { next: string }) {
   const showAlert = alert !== null && (alert.kind !== 'blocked' || blocked);
   const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   return (
-    <form
-      ref={formRef}
-      onSubmit={onSubmit}
-      noValidate
-      aria-labelledby="t-entrar"
-      className="mt-6 flex flex-col gap-4 lg:mt-6.5 lg:gap-[18px]"
-    >
-      <div role="alert" id="form-error" className="empty:sr-only">
-        {alert?.kind === 'mismatch' && <Notice tone="err">{MISMATCH}</Notice>}
-        {alert?.kind === 'blocked' && blocked && <Notice tone="warn">{TOO_MANY_ATTEMPTS}</Notice>}
-        {alert?.kind === 'disabled' && <Notice tone="err">{DISABLED}</Notice>}
-        {alert?.kind === 'network' && <Notice tone="err">{NETWORK_ERROR}</Notice>}
-        {alert?.kind === 'server' && <Notice tone="err">{SERVER_ERROR}</Notice>}
-      </div>
+    <form onSubmit={onSubmit} noValidate aria-labelledby="t-entrar" className={AUTH_FORMA}>
       <p aria-live="polite" className="sr-only">
         {spoken}
       </p>
-
-      <div className="flex flex-col gap-1.5">
+      <div className={AUTH_CAMPO}>
         <Label htmlFor="email">Correo</Label>
         <Input
           ref={emailRef}
@@ -148,6 +121,7 @@ export function SignInForm({ next }: { next: string }) {
           autoComplete="email"
           autoCapitalize="none"
           spellCheck={false}
+          placeholder="tu correo"
           aria-invalid={fields.email || mismatch ? true : undefined}
           aria-describedby={fields.email ? 'email-msg' : showAlert ? 'form-error' : undefined}
           onChange={(e) => clearField('email', e.target.value)}
@@ -155,13 +129,14 @@ export function SignInForm({ next }: { next: string }) {
         />
         <FieldMessage id="email-msg">{fields.email}</FieldMessage>
       </div>
-      <div className="flex flex-col gap-1.5">
+      <div className={AUTH_CAMPO}>
         <Label htmlFor="password">Contraseña</Label>
         <PasswordInput
           ref={passwordRef}
           id="password"
           name="password"
           autoComplete="current-password"
+          placeholder="tu contraseña"
           aria-invalid={fields.password || mismatch ? true : undefined}
           aria-describedby={fields.password ? 'password-msg' : showAlert ? 'form-error' : undefined}
           onChange={(e) => clearField('password', e.target.value)}
@@ -169,23 +144,26 @@ export function SignInForm({ next }: { next: string }) {
         />
         <FieldMessage id="password-msg">{fields.password}</FieldMessage>
       </div>
-
+      {/* El error va después de la contraseña y antes del botón (c-err, libre-d.js:113). */}
+      <div role="alert" id="form-error" className="empty:sr-only">
+        {alert?.kind === 'mismatch' && <Notice tone="err">{MISMATCH}</Notice>}
+        {alert?.kind === 'blocked' && blocked && <Notice tone="warn">{TOO_MANY_ATTEMPTS}</Notice>}
+        {alert?.kind === 'disabled' && <Notice tone="err">{DISABLED}</Notice>}
+        {alert?.kind === 'network' && <Notice tone="err">{NETWORK_ERROR}</Notice>}
+        {alert?.kind === 'server' && <Notice tone="err">{SERVER_ERROR}</Notice>}
+      </div>
       <Button
         type="submit"
-        size="lg"
         loading={pending}
         disabled={blocked}
-        // Bloqueado: sigue enfocable (aria-disabled) para que el foco no se pierda, con el aspecto de deshabilitado.
+        // Bloqueado: sigue enfocable (aria-disabled) para que el foco no se pierda; se apaga a .38 como el disabled.
         focusableWhenDisabled={blocked}
-        className="w-full aria-disabled:not-aria-busy:bg-sunk aria-disabled:not-aria-busy:text-muted-foreground aria-disabled:not-aria-busy:shadow-[inset_0_0_0_1px_var(--line)] aria-disabled:not-aria-busy:hover:bg-sunk"
+        className={AUTH_BOTON}
       >
         {pending ? 'Entrando…' : blocked ? `Podrás intentar en ${clock}` : 'Entrar'}
       </Button>
-      <Link
-        href="/olvide-mi-contrasena"
-        className="inline-flex min-h-11 items-center self-center px-2.5 font-medium text-em underline decoration-1 underline-offset-4 hover:decoration-2"
-      >
-        Olvidé mi contraseña
+      <Link href="/olvide-mi-contrasena" className={buttonVariants({ variant: 'link', className: AUTH_LIGA })}>
+        ¿Olvidaste tu contraseña?
       </Link>
     </form>
   );
