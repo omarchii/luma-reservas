@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { FormError } from '@/components/form-error';
+import { TITULO_PAGINA } from '@/components/kit/page-head';
 import { Seal } from '@/components/kit/seal';
 import { usePublish } from '@/components/publish/publish-provider';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -24,8 +25,8 @@ type Props =
   | { status: 'aprobada'; id: string; card: Card; outcome: ApprovalOutcome; canPublish: boolean; undoBlocker: string | null }
   | { status: 'rechazada'; id: string; name: string; rejectReason: string | null };
 
-const TITLE = 'text-[clamp(30px,6.4vw,38px)] outline-none lg:text-[44px]';
-const LEAD = 'mx-auto max-w-[56ch] text-[17px] text-muted-foreground';
+const TITLE = `${TITULO_PAGINA} outline-none`;
+const LEAD = 'mx-auto max-w-[56ch] text-base leading-[1.45] text-muted-ink';
 
 /** Cómo se ve una solicitud ya respondida: "Aprobado" (con Deshacer) o "Mensaje mandado". También al volver a abrirla. */
 export function Answered(props: Props) {

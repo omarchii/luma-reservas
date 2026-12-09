@@ -11,9 +11,9 @@ import { SLIDE, type TeamItem } from './use-team-order';
 export type TeamRequest = { id: string; name: string; title: string; when: string; photoUrl: string | null };
 
 /** El antetítulo de tarjeta (d-et, libre-d.css:4): 12, 600, .2em, mayúsculas, gris. */
-const ET = 'text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase';
+const ET = 'font-sans text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase';
 
-/** Una solicitud en un renglón (d-pe, p5-v2.css:110-115): foto redonda de 38, frase y «Revisar» chico a la derecha. */
+/** Una solicitud en un renglón (d-pe, p5-v2.css:110-115): foto redonda de 38, la frase entera (se parte, no se corta) y «Revisar» chico a la derecha. */
 function RequestRow({ r, detail }: { r: TeamRequest; detail: string }) {
   return (
     <>
@@ -22,7 +22,7 @@ function RequestRow({ r, detail }: { r: TeamRequest; detail: string }) {
         {r.photoUrl && <img src={r.photoUrl} alt="" className="size-full object-cover object-[50%_18%]" />}
       </span>
       <span className="flex min-w-0 flex-1 flex-col leading-[1.35]">
-        <b className="truncate text-[0.9375rem] font-medium text-ink">{r.title}</b>
+        <b className="text-[0.9375rem] font-medium break-words text-ink">{r.title}</b>
         <span className="text-[0.8125rem] text-muted-ink">{detail}</span>
       </span>
       {/* Con dos solicitudes no quedan dos ligas iguales: cada «Revisar» lleva su frase. Mide 40 y toca 48 (p5-v2.css:115-116). */}
@@ -33,11 +33,11 @@ function RequestRow({ r, detail }: { r: TeamRequest; detail: string }) {
   );
 }
 
-/** Computadora (con la columna): la tarjeta «Por revisar · N» (p5-v2.js:152, p5-v2.css:109-116), o que no hay. */
+/** Computadora (con la columna): la tarjeta «Por revisar · N» (p5-v2.js:152, p5-v2.css:109-116), o que no hay (p5-linea.css:333). */
 export function DesktopRequests({ requests }: { requests: TeamRequest[] }) {
   const titleId = useId();
   return (
-    <section aria-labelledby={titleId} className="hidden flex-col gap-2.5 rounded-card bg-surface px-5 py-[1.125rem] shadow-card @min-[56rem]:flex">
+    <section aria-labelledby={titleId} className={cn('hidden flex-col rounded-card bg-surface shadow-card @min-[56rem]:flex', requests.length > 0 ? 'gap-2.5 px-5 py-[1.125rem]' : 'gap-3 p-[1.375rem]')}>
       <h2 id={titleId} className={ET}>
         {requests.length > 0 ? `Por revisar · ${requests.length}` : 'Por revisar'}
       </h2>

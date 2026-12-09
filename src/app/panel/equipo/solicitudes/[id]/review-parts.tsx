@@ -17,15 +17,18 @@ const BLOQUE = 'rounded-[1rem] px-4 py-3.5 shadow-[inset_0_0_0_1px_var(--line)]'
 type Card = { name: string; role: string; certification: string; bio: string; photoUrl: string | null };
 
 /**
- * Su tarjeta hoy y como quedaría: lado a lado en computadora; en el celular, una a la vez con el selector.
- * Cada una es una región nombrada por su antetítulo (que en el celular no se ve, pero se sigue leyendo).
+ * Su tarjeta hoy y como quedaría: lado a lado si caben (30rem de tarjeta, no de ventana: a 1024 no hay lugar junto a «Tu
+ * decisión»); si no, una a la vez con el selector.
+ * Cada una es una región nombrada por su antetítulo (que sin lugar no se ve, pero se sigue leyendo).
  */
 export function CompareCards({ today, next, view, onView }: { today: Card; next: Card; view: 'hoy' | 'nueva'; onView: (v: 'hoy' | 'nueva') => void }) {
   const id = useId();
   return (
-    <section aria-label="Comparar tarjetas" className={cn(CARD, 'flex flex-col items-center gap-4')}>
+    <section aria-label="Comparar tarjetas" className={cn(CARD, '@container/comparar flex flex-col items-center gap-4')}>
       <Pista
-        className="lg:hidden"
+        // A todo lo ancho: el relleno mínimo de cada opción es de 2 porque crecen para llenarla. Con la letra «más grande» en
+        // celular, letra de 13: así las dos caben enteras.
+        className="self-stretch *:px-0.5! @min-[30rem]/comparar:hidden! @max-[16rem]/comparar:*:text-[0.8125rem]!"
         label="Qué versión ver"
         value={view}
         onChange={onView}
@@ -34,16 +37,16 @@ export function CompareCards({ today, next, view, onView }: { today: Card; next:
           { value: 'nueva', label: 'Como quedaría' },
         ]}
       />
-      <div className="grid w-full max-w-[680px] grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center lg:gap-5">
-        <section aria-labelledby={`${id}-hoy`} className={cn('flex min-w-0 flex-col items-center gap-2.5', view === 'nueva' && 'max-lg:hidden')}>
-          <p id={`${id}-hoy`} className={cn(EYEBROW, 'max-lg:hidden')}>
+      <div className="grid w-full max-w-[680px] grid-cols-1 @min-[30rem]/comparar:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @min-[30rem]/comparar:items-center @min-[30rem]/comparar:gap-5">
+        <section aria-labelledby={`${id}-hoy`} className={cn('flex min-w-0 flex-col items-center gap-2.5', view === 'nueva' && '@max-[30rem]/comparar:hidden')}>
+          <p id={`${id}-hoy`} className={cn(EYEBROW, '@max-[30rem]/comparar:hidden')}>
             Hoy en tu página
           </p>
           <WebTeamCard {...today} caption={null} showBio={false} photoAlt="" />
         </section>
-        <ArrowRight aria-hidden className="hidden size-6 text-muted-ink lg:block" />
-        <section aria-labelledby={`${id}-nueva`} className={cn('flex min-w-0 flex-col items-center gap-2.5', view === 'hoy' && 'max-lg:hidden')}>
-          <p id={`${id}-nueva`} className={cn(EYEBROW, 'max-lg:hidden')}>
+        <ArrowRight aria-hidden className="hidden size-6 text-muted-ink @min-[30rem]/comparar:block" />
+        <section aria-labelledby={`${id}-nueva`} className={cn('flex min-w-0 flex-col items-center gap-2.5', view === 'hoy' && '@max-[30rem]/comparar:hidden')}>
+          <p id={`${id}-nueva`} className={cn(EYEBROW, '@max-[30rem]/comparar:hidden')}>
             Como quedaría
           </p>
           <WebTeamCard {...next} caption={null} showBio={false} photoAlt="" />
@@ -57,14 +60,14 @@ export function CompareCards({ today, next, view, onView }: { today: Card; next:
 export function Field({ title, before, children }: { title: string; before: React.ReactNode; children: React.ReactNode }) {
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className={CARD}>
+    <section aria-labelledby={headingId} className={cn(CARD, '@container')}>
       <div className="mb-3.5 flex min-h-8 items-center justify-between gap-3">
         <h2 id={headingId} className="text-[22px]">
           {title}
         </h2>
         <Pill tone="accent">Cambió</Pill>
       </div>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid gap-3 @min-[26rem]:grid-cols-2">
         <div className={BLOQUE}>
           <p className={cn(EYEBROW, 'mb-1')}>Antes</p>
           {before}

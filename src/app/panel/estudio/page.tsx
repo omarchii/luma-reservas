@@ -10,9 +10,5 @@ export default async function EstudioPage() {
   if (!can(member, 'estudio.ver')) return <NoAccess />;
   const all = await readAllSettings(db);
   const plain = Object.fromEntries(Object.entries(all).map(([k, v]) => [k, v ? { value: v.value, version: v.version } : null])) as Initial;
-  return (
-    <div className="mx-auto w-full max-w-[1280px]">
-      <StudioSettings initial={plain} canEdit={can(member, 'estudio.editar')} />
-    </div>
-  );
+  return <StudioSettings initial={plain} canEdit={can(member, 'estudio.editar')} />;
 }
