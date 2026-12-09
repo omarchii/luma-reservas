@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { buttonVariants } from '@/components/ui/button';
-import { LIGA, RenglonDato } from '@/components/kit/renglon-dato';
+import { LIGA, RENGLONES, RenglonDato, TITULO_TARJETA } from '@/components/kit/renglon-dato';
 
 describe('RenglonDato', () => {
   it('lleva el ícono escondido al lector, el título, su apoyo y la acción, en ese orden', () => {
@@ -20,6 +20,28 @@ describe('RenglonDato', () => {
     expect(html).not.toContain('aria-hidden');
     expect(html.indexOf('Correo')).toBeLessThan(html.indexOf('ana@prueba.mx'));
     expect(html.indexOf('ana@prueba.mx')).toBeLessThan(html.indexOf('Corregir'));
+  });
+
+  it('un correo largo en la etiqueta, el título o el apoyo se parte en vez de salirse: la columna entera lo permite', () => {
+    const html = renderToStaticMarkup(<RenglonDato etiqueta="Correo" titulo="Ana" apoyo="ana.maria.lopez@prueba.mx" />);
+    expect(html).toMatch(/<span class="[^"]*\bmin-w-0\b[^"]*\[overflow-wrap:anywhere\][^"]*"><span[^>]*>Correo/);
+  });
+
+  it('no acepta ícono y foto a la vez', () => {
+    // @ts-expect-error: icono e inicio son uno u otro.
+    const ambos = <RenglonDato icono={<svg />} inicio={<span data-foto="" />} titulo="x" />;
+    expect(ambos).toBeTruthy();
+  });
+});
+
+describe('RENGLONES y TITULO_TARJETA', () => {
+  it('sin línea bajo el título de la tarjeta, sea h2 o h3', () => {
+    expect(RENGLONES.split(' ')).toContain('[&>*+*]:border-t');
+    expect(RENGLONES.split(' ')).toContain('[&>:is(h2,h3)+*]:border-t-0');
+  });
+
+  it('el título va en Outfit aunque sea un h2 (globals.css le pone Young Serif)', () => {
+    expect(TITULO_TARJETA.split(' ')).toContain('font-sans');
   });
 });
 
@@ -42,6 +64,15 @@ describe('LIGA', () => {
     ]) {
       expect(LIGA.split(' ')).toContain(clase);
       expect(boton.split(' ')).toContain(clase);
+    }
+  });
+
+  it('se encoge si no cabe y su ícono es de 20 y no se encoge, como en Button', () => {
+    const boton = buttonVariants({ variant: 'link' }).split(' ');
+    expect(LIGA.split(' ')).not.toContain('flex-none');
+    for (const clase of ['[&_svg]:shrink-0', "[&_svg:not([class*='size-'])]:size-5"]) {
+      expect(LIGA.split(' ')).toContain(clase);
+      expect(boton).toContain(clase);
     }
   });
 });
