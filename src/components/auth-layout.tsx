@@ -1,80 +1,57 @@
-/* eslint-disable @next/next/no-img-element -- la foto y el logo ya salen recortados y comprimidos en public/entrar */
-import { Globe } from 'lucide-react';
-import { PhotoHero } from '@/components/kit/photo-hero';
-import { SITE_HOST, SITE_URL } from '@/lib/site-url';
+/* eslint-disable @next/next/no-img-element -- la foto ya sale recortada y comprimida en public/entrar */
+import { cn } from '@/lib/utils';
 
 const PHOTO = '/entrar/estudio.webp';
-/** La misma foto a 800 px, para la franja del celular. */
+/** La misma foto a 800 px, para el celular. */
 const PHOTO_PHONE = '/entrar/estudio-800.webp';
 const PHOTO_ALT = 'Dos alumnas en clase de reformer frente a los espejos de arco del estudio LÜMA';
 
+/** El formulario y sus piezas (c-fm, libre-c.css:106-122; libre-d.css:66, 256). */
+export const AUTH_FORMA = 'flex w-full flex-col items-start gap-3.5';
+export const AUTH_CAMPO = 'flex w-full flex-col gap-1.5';
+export const AUTH_BOTON = 'mt-[1.125rem] min-w-[11.875rem] self-center';
+export const AUTH_LIGA = '-mt-1.5 self-center';
+
 /**
- * Armazón de Entrar, Olvidé mi contraseña y Elegir contraseña (diseño 01-entrar).
- * Computadora: la foto del estudio en un marco redondeado a la izquierda (con la frase de la web) y el
- * formulario a la derecha. Celular: la foto es una franja arriba y el formulario sube encima como hoja.
- * El formulario va primero en el código (el lector de pantalla y el Tab llegan antes a él); la foto se
- * acomoda arriba o a la izquierda con `order-first`.
+ * Armazón de Entrar, Olvidé, Poner contraseña y Confirmar correo (D-30 (1); dibujo `login-cel` y `login-pc` de libre-d).
+ * Celular: la foto llena lo que sobra arriba, «LÜMA» al centro con «Panel del equipo» en su renglón, y el formulario.
+ * Computadora: el formulario a la izquierda (540) y la foto a la derecha. Sin la barra de «Hoy»: llega con el horario
+ * de siempre (decisión del usuario, 2026-12-08). El formulario va primero en el código (el lector y el Tab llegan
+ * antes); la foto sube en el celular con `order-first`.
  */
 export function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col bg-background lg:grid lg:h-dvh lg:grid-cols-[minmax(0,1fr)_clamp(460px,37vw,580px)] lg:p-3.5">
-      <main className="relative z-[1] -mt-7 flex flex-1 justify-center rounded-t-[var(--r-xl)] bg-background px-5 pt-6.5 pb-10 lg:m-0 lg:items-center lg:overflow-y-auto lg:rounded-none lg:p-8">
-        <div className="rise w-full max-w-[400px]" style={{ '--i': 1 } as React.CSSProperties}>
-          <img
-            src="/entrar/logo-luma.svg"
-            alt="LÜMA · Pilates, Coffee, Nutrition"
-            width={685}
-            height={298}
-            className="mb-5 -ml-0.5 h-auto w-[118px] lg:mb-10 lg:w-[164px]"
-          />
+    <div className="flex min-h-dvh flex-col bg-background px-[1.375rem] pt-4 pb-7 lg:grid lg:h-dvh lg:grid-cols-[33.75rem_minmax(0,1fr)] lg:p-0">
+      <main className="flex flex-col lg:min-h-0 lg:justify-center lg:gap-[2.125rem] lg:overflow-y-auto lg:px-24 lg:pb-6">
+        <p className="rise mt-[1.625rem] mb-[1.875rem] flex flex-col items-center gap-2 lg:m-0 lg:flex-row lg:items-baseline lg:gap-2.5" style={{ '--i': 1 } as React.CSSProperties}>
+          <span className="font-heading text-[2.375rem] leading-none tracking-[.02em] lg:text-[1.625rem]">LÜMA</span>
+          <span className="text-xs font-semibold tracking-[.2em] text-muted-ink uppercase lg:text-[0.8125rem] lg:font-normal lg:tracking-normal lg:normal-case">
+            Panel del equipo
+          </span>
+        </p>
+        <div className="rise w-full" style={{ '--i': 2 } as React.CSSProperties}>
           {children}
         </div>
       </main>
-
-      {/* Celular: franja de foto, decorativa (la misma foto lleva su descripción en computadora). */}
-      <div aria-hidden className="relative order-first h-[clamp(140px,24vh,196px)] overflow-hidden bg-rose lg:hidden">
+      <div className="relative order-first min-h-24 flex-[1_1_0] overflow-hidden rounded-[1.5rem] bg-hueso lg:order-none lg:m-5 lg:ml-0 lg:min-h-0 lg:rounded-[1.75rem]">
         <img
           src={PHOTO_PHONE}
           srcSet={`${PHOTO_PHONE} 800w, ${PHOTO} 2560w`}
-          sizes="100vw"
-          alt=""
+          sizes="(width >= 64rem) 60vw, 100vw"
+          alt={PHOTO_ALT}
           fetchPriority="high"
           decoding="async"
-          className="settle size-full object-cover object-[50%_16%]"
+          className="size-full object-cover object-[50%_38%]"
         />
-      </div>
-
-      {/* Computadora: la foto en su marco, con la frase de la web y el enlace a la página. */}
-      <div className="relative order-first hidden min-h-0 lg:block">
-        <PhotoHero
-          src={PHOTO}
-          alt={PHOTO_ALT}
-          title="Un espacio para sentir, para mover, para"
-          highlight="nutrir."
-          scrim="low"
-          id="auth-foto"
-          className="h-full min-h-0! lg:min-h-0! [&>div:last-child]:px-11 [&>div:last-child]:pb-10"
-        >
-          <p className="flex items-center gap-3 text-sm leading-none font-medium tracking-[.18em] uppercase before:h-px before:w-8 before:bg-current before:opacity-70 before:content-['']">
-            Pilates Reformer · Cancún
-          </p>
-        </PhotoHero>
-        <a
-          href={SITE_URL}
-          target="_blank"
-          rel="noopener"
-          className="absolute top-5.5 left-5.5 inline-flex min-h-11 items-center gap-2 rounded-full bg-[rgba(255,253,248,.18)] px-4 font-medium text-[#fffdf8] no-underline shadow-[inset_0_0_0_1px_rgba(255,253,248,.4)] backdrop-blur-md transition-colors duration-[var(--t-fast)] outline-none hover:bg-[rgba(255,253,248,.3)] focus-visible:ring-2 focus-visible:ring-[#fffdf8]"
-        >
-          <Globe aria-hidden className="size-4" />
-          {SITE_HOST}
-          <span className="sr-only"> (se abre en otra pestaña)</span>
-        </a>
       </div>
     </div>
   );
 }
 
-/** Título de las pantallas de entrar: antetítulo opcional, título con una palabra destacada y una línea que explica. */
+/**
+ * Título de las pantallas de entrar (c-fm h1 y c-fm-s): título y una línea. En el celular van al centro; en
+ * computadora a la izquierda, salvo `centered` (los avisos: «Te lo mandamos», el enlace vencido; libre-d.css:607).
+ */
 export function AuthHeading({
   eyebrow,
   title,
@@ -83,6 +60,7 @@ export function AuthHeading({
   lead,
   id,
   focusable,
+  centered = false,
 }: {
   eyebrow?: React.ReactNode;
   title: string;
@@ -92,21 +70,17 @@ export function AuthHeading({
   id?: string;
   /** El foco llega aquí al cambiar de vista (por ejemplo, al mandar el enlace). */
   focusable?: boolean;
+  centered?: boolean;
 }) {
+  const lado = cn('self-center text-center', !centered && 'lg:self-start lg:text-left');
   return (
     <>
-      {eyebrow && <p className="mb-2.5 text-sm leading-[1.2] font-medium tracking-[.16em] text-muted-foreground uppercase">{eyebrow}</p>}
-      <h1 id={id} tabIndex={focusable ? -1 : undefined} className="text-4xl outline-none lg:text-[46px]">
-        {title}
-        {highlight && (
-          <>
-            {' '}
-            <em className="hl">{highlight}</em>
-          </>
-        )}
+      {eyebrow && <p className={cn('text-[0.8125rem] font-medium text-em', lado)}>{eyebrow}</p>}
+      <h1 id={id} tabIndex={focusable ? -1 : undefined} className={cn('font-heading text-[1.875rem] leading-[1.15] outline-none', lado)}>
+        {[title, highlight].filter(Boolean).join(' ')}
         {titleEnd}
       </h1>
-      {lead && <p className="mt-2.5 max-w-[56ch] text-[17px] text-muted-foreground">{lead}</p>}
+      {lead && <p className={cn('-mt-1.5 max-w-[22.5rem] text-[0.9375rem] text-muted-ink', lado)}>{lead}</p>}
     </>
   );
 }
