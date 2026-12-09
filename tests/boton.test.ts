@@ -5,7 +5,18 @@ describe('los botones de la línea', () => {
   it('el principal es carbón y apagado baja a .38', () => {
     const p = buttonVariants();
     expect(p).toContain('bg-primary');
-    expect(p).toContain('opacity-38');
+    // Apagado a .38 salvo mientras carga (aria-busy), también si es enfocable (aria-disabled).
+    expect(p).toContain('disabled:not-aria-busy:opacity-38');
+    expect(p).toContain('aria-disabled:not-aria-busy:opacity-38');
+  });
+  it('el de texto, el de ícono y la liga no se apagan mientras cargan', () => {
+    for (const variant of ['ghost', 'icono', 'link'] as const) {
+      const v = buttonVariants({ variant });
+      expect(v).toContain('disabled:not-aria-busy:opacity-50');
+      expect(v).toContain('aria-disabled:not-aria-busy:opacity-50');
+      // Ningún apagado sin la excepción de «cargando».
+      expect(v.split(' ').filter((c) => c.startsWith('disabled:opacity'))).toEqual([]);
+    }
   });
   it('secundario, contorno y suave se ven igual: sin fondo y con línea marcada', () => {
     const s = buttonVariants({ variant: 'secondary' });
@@ -22,6 +33,7 @@ describe('los botones de la línea', () => {
   it('lo que no tiene vuelta va en letra roja, sin fondo', () => {
     const d = buttonVariants({ variant: 'destructive' });
     expect(d).toContain('text-irreversible');
+    expect(d).toContain('shadow-[inset_0_0_0_1px_var(--irreversible)]');
     expect(d).not.toMatch(/bg-err/);
   });
   it('el de ícono es un círculo blanco de 44 con sombra de tarjeta', () => {

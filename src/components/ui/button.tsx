@@ -22,17 +22,17 @@ const buttonVariants = cva(
         outline: SECUNDARIO,
         tint: SECUNDARIO,
         // Botón de texto sin raya: carbón, tierra bajo el cursor.
-        ghost: "bg-transparent text-ink not-disabled:not-aria-busy:hover:text-em aria-expanded:text-em disabled:opacity-50 aria-disabled:not-aria-busy:opacity-50",
+        ghost: "bg-transparent text-ink not-disabled:not-aria-busy:hover:text-em aria-expanded:text-em disabled:not-aria-busy:opacity-50 aria-disabled:not-aria-busy:opacity-50",
         // Lo que no tiene vuelta (p5-linea.css:350): letra y línea en #a23b2d, sin fondo.
         destructive:
           "bg-transparent text-irreversible shadow-[inset_0_0_0_1px_var(--irreversible)] disabled:not-aria-busy:opacity-50 aria-disabled:not-aria-busy:opacity-50",
         // De ícono (c-ib, libre-c.css:26-27; libre-d.css:254): círculo blanco con sombra de tarjeta, ícono carbón, tierra bajo el cursor.
         icono:
-          "bg-surface text-ink shadow-card not-disabled:not-aria-busy:hover:text-em active:not-aria-[haspopup]:scale-[.94] disabled:opacity-50",
+          "bg-surface text-ink shadow-card not-disabled:not-aria-busy:hover:text-em active:not-aria-[haspopup]:scale-[.94] disabled:not-aria-busy:opacity-50 aria-disabled:not-aria-busy:opacity-50",
         // Enlace (c-tx, libre-c.css:23, 25): 14/500 con raya fina; en computadora la raya sale solo al pasar el ratón (spec, sección 3,
         // «Sin subrayados fijos en computadora»). La letra lleva ! porque el tamaño (default: 15) va después de la variante y, con
         // buttonVariants sin cn (las ligas de Entrar), quedarían las dos clases y decidiría el orden del CSS.
-        link: "h-auto! min-h-11 rounded-md px-0! text-[0.875rem]! text-ink underline decoration-(--line-2) decoration-1 underline-offset-4 not-disabled:not-aria-busy:hover:text-em lg:no-underline lg:not-disabled:not-aria-busy:hover:underline active:not-aria-[haspopup]:scale-100 disabled:opacity-50",
+        link: "h-auto! min-h-11 rounded-md px-0! text-[0.875rem]! text-ink underline decoration-(--line-2) decoration-1 underline-offset-4 not-disabled:not-aria-busy:hover:text-em lg:no-underline lg:not-disabled:not-aria-busy:hover:underline active:not-aria-[haspopup]:scale-100 disabled:not-aria-busy:opacity-50 aria-disabled:not-aria-busy:opacity-50",
       },
       size: {
         default:
