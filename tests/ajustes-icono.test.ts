@@ -6,7 +6,7 @@ import type { Db } from '@/db';
 import { auditLog, setting } from '@/db/schema';
 import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { ICONOS_APP, ICONO_APP_KEY, archivosIcono, iconoParaServir } from '@/lib/ajustes/icono';
-import { manifiestoAlumna } from '@/lib/alumna/manifiesto';
+import { manifiestoAlumna, respuestaManifiesto } from '@/lib/alumna/manifiesto';
 import { SERVICE_WORKER, serviceWorker } from '@/lib/alumna/service-worker';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import * as icono from '@/lib/equipo/icono';
@@ -136,6 +136,54 @@ describe('leer y guardar el ícono', () => {
       };
       expect(await iconoParaServir(caida as never)).toBe('tierra');
       expect(log).toHaveBeenCalledWith('[ícono] no se pudo leer el elegido; va el de tierra', expect.any(Error));
+    } finally {
+      log.mockRestore();
+    }
+  });
+});
+
+// Revisión de calidad de la tarea 2.4, M-3: si Chrome revisa el manifiesto justo con la base caída y le llega otro ícono
+// (tierra), rehace la app instalada y le pregunta a la alumna si acepta el cambio. Con la base caída, el manifiesto no
+// llega (503, sin caché) y Chrome se queda con el que tiene. El worker y el ícono del iPhone siguen dando tierra.
+describe('la respuesta del manifiesto', () => {
+  const caida = {
+    select: () => {
+      throw new Error('la base no responde');
+    },
+  };
+
+  it('con la base sana: 200, el ícono elegido y una hora de caché', async () => {
+    const l = await leerIcono(db, g);
+    await guardarIcono(db, g, { icono: 'carbon', marca: l.marca }, NOW);
+    const r = await respuestaManifiesto(db);
+    expect(r.status).toBe(200);
+    expect(r.headers.get('Content-Type')).toBe('application/manifest+json; charset=utf-8');
+    expect(r.headers.get('Cache-Control')).toBe('public, max-age=3600');
+    expect(await r.json()).toEqual(manifiestoAlumna('carbon'));
+  });
+
+  it('sin ajuste o con lo guardado que no es una de las cuatro: 200 con tierra', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      expect(await (await respuestaManifiesto(db)).json()).toEqual(manifiestoAlumna('tierra'));
+      await db.insert(setting).values({ key: ICONO_APP_KEY, value: 'rojo' });
+      const r = await respuestaManifiesto(db);
+      expect(r.status).toBe(200);
+      expect(r.headers.get('Cache-Control')).toBe('public, max-age=3600');
+      expect(await r.json()).toEqual(manifiestoAlumna('tierra'));
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('si la base no responde: 503 sin caché (y se anota), no el de tierra', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const r = await respuestaManifiesto(caida as never);
+      expect(r.status).toBe(503);
+      expect(r.headers.get('Cache-Control')).toBe('no-store');
+      expect(await r.text()).not.toContain('/reservas/icono');
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('[manifiesto]'), expect.any(Error));
     } finally {
       log.mockRestore();
     }
