@@ -41,6 +41,35 @@ test.describe('Inicio (coach)', () => {
     await expect(page.getByRole('region', { name: 'Lo último que pasó' })).toHaveCount(0);
     await expect(page.getByText('Revisar y publicar')).toHaveCount(0);
   });
+
+  test('a 1024, con el menú abierto o cerrado y con la letra más grande, «Tu cambio» no tapa su tarjeta', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Solo computadora');
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await visit(page, '/panel');
+    const perfil = page.getByRole('region', { name: /^(Tu perfil está completo|A tu perfil le falta algo)\.$/ });
+    const cambio = page.getByRole('region', { name: 'Tu cambio' });
+    /** Nada de su tarjeta (el título, las pastillas, el botón) se sale de ella, y «Tu cambio» no se le encima. */
+    const cabe = async (cual: string) => {
+      // Todo en una sola medida: al cerrar el menú el contenido se recorre unos píxeles mientras aparece.
+      const { seSale, seEnciman } = await perfil.evaluate((suya, otra) => {
+        const a = suya.getBoundingClientRect();
+        const b = otra!.getBoundingClientRect();
+        const derecha = Math.max(...[...suya.querySelectorAll('*')].map((e) => e.getBoundingClientRect().right));
+        return { seSale: Math.max(0, Math.round(derecha - a.right)), seEnciman: b.left < a.right && b.top < a.bottom };
+      }, await cambio.elementHandle());
+      expect(seSale, `${cual}: cuántos px se sale de su tarjeta lo de adentro`).toBe(0);
+      expect(seEnciman, `${cual}: las dos tarjetas se enciman`).toBe(false);
+    };
+    await cabe('menú abierto');
+    await page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
+    await cabe('menú abierto, letra más grande');
+    await page.getByRole('button', { name: 'Cerrar el menú' }).click();
+    await expect(page.getByRole('button', { name: 'Abrir el menú' })).toHaveAttribute('aria-expanded', 'false');
+    await cabe('menú cerrado, letra más grande');
+    await page.evaluate(() => void delete document.documentElement.dataset.letra);
+    await cabe('menú cerrado');
+    await context.clearCookies({ name: 'luma_menu' });
+  });
 });
 
 test.describe('Armazón (dueña)', () => {

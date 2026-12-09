@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { CLAVE_CAMPANA } from '../../src/lib/panel/campanita';
 import { fotoFija } from './capturas-comun';
 import { COACH, DUENA, visit } from './helpers';
 
@@ -39,6 +40,16 @@ async function recorrer(page: Page, info: TestInfo, pasos: [string, () => Promis
   }
 }
 
+/**
+ * El Inicio, con su saludo y sin la campanita: la primera vez de la sesión se mece hasta 1.4 s después de abrir y la foto
+ * la tomaba a medias. Con su marca puesta de antes, no se mece.
+ */
+async function abrirInicio(page: Page) {
+  await page.addInitScript((clave) => sessionStorage.setItem(clave, '1'), CLAVE_CAMPANA);
+  await visit(page, '/panel');
+  await expect(page.getByRole('heading', { level: 1, name: /^Buen(os días|as tardes|as noches), / })).toBeVisible();
+}
+
 /** La primera ficha de una lista (`/panel/equipo/<id>` o `/panel/usuarios/<id>`), sin «nueva» ni solicitudes. */
 async function primeraFicha(page: Page, lista: 'equipo' | 'usuarios') {
   await visit(page, `/panel/${lista}`);
@@ -69,7 +80,7 @@ test.describe('dueña', () => {
     const usuario = await primeraFicha(page, 'usuarios');
     const ir = (ruta: string) => async () => visit(page, ruta);
     await recorrer(page, info, [
-      ['inicio', ir('/panel')],
+      ['inicio', () => abrirInicio(page)],
       ['ajustes', ir('/panel/ajustes')],
       ['estudio', ir('/panel/estudio')],
       ['galeria', ir('/panel/galeria')],
@@ -149,7 +160,7 @@ test.describe('coach', () => {
   test('Inicio y Mi perfil de la coach', async ({ page }, info) => {
     test.skip(!anchosDe(info).length, 'Solo teléfono y computadora');
     await recorrer(page, info, [
-      ['coach-inicio', async () => visit(page, '/panel')],
+      ['coach-inicio', () => abrirInicio(page)],
       ['coach-mi-perfil', async () => visit(page, '/panel/mi-perfil')],
       // 5.10: la Cuenta de la coach y una pantalla que no puede abrir («sin acceso»).
       ['coach-cuenta', async () => visit(page, '/panel/cuenta')],
