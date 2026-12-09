@@ -20,7 +20,7 @@ export default async function EntrarPage({
           <Notice tone="ok">Listo, tu contraseña quedó guardada. Ya puedes entrar.</Notice>
         </div>
       )}
-      <AuthHeading eyebrow="Panel de equipo" title="Qué gusto" highlight="verte." id="t-entrar" />
+      <AuthHeading eyebrow="Panel del equipo" title="Qué gusto" highlight="verte." id="t-entrar" />
       <SignInForm next={next} />
     </AuthLayout>
   );
