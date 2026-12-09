@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type BrowserContextOptions, type Page, type TestInfo } from '@playwright/test';
 import { ANCHOS, escribirCodigo, esComputadora, pedirCodigo, visit } from './alumna-helpers';
+import { fotoFija } from './capturas-comun';
 
 // Capturas de la campana en las cuatro pestañas y de la bandeja de computadora (2e-avisos, tarea 17), para compararlas
 // con su dibujo (`_local-r4-compartidas.html`, pantallas 3, 4 y 7, y `_local-2f-pantallas.html`, `camp-pc`), y de Tus
@@ -14,6 +15,10 @@ import { ANCHOS, escribirCodigo, esComputadora, pedirCodigo, visit } from './alu
 //
 // Se corre sola, con su propia base recién preparada (abrir la bandeja deja vistos los avisos de su alumna):
 // CAPTURAS=1 E2E_PORT=3104 pnpm exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora capturas-2e-avisos
+// Cada captura sale con fotoFija (capturas-comun.ts), como la red de la base compartida (pnpm red alumna): sin animaciones
+// y sin reloj. Las horas, las fechas, «hace N min», las cuentas regresivas (también su aro) y el saludo se escriben fijos en
+// la imagen («12:00», «7 de diciembre», «1 h 30 min»):
+// al compararla con el dibujo, esas letras no son las de la app.
 test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
 // El servidor de desarrollo compila cada pantalla la primera vez que se abre.
 test.setTimeout(240_000);
@@ -30,7 +35,7 @@ async function quieta(page: Page) {
 async function foto(page: Page, nombre: string, esperar = true, antes = '2e-avisos-') {
   if (esperar) await quieta(page);
   const ancho = esComputadora(page) ? 'computadora' : 'celular';
-  await page.screenshot({ path: `fidelidad/alumna/${ancho}/${antes}${PREFIJO}${nombre}.png` });
+  await fotoFija(page, `fidelidad/alumna/${ancho}/${antes}${PREFIJO}${nombre}.png`);
 }
 
 /** Lo de hasta abajo (la captura completa deja la barra fija a media página): para ver que no quede hueco. */
@@ -268,7 +273,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       const nombreApp = compu ? 'En esta computadora' : 'En la app';
       const toma = async (page: Page, nombre: string) => {
         await quieta(page);
-        await page.screenshot({ path: `fidelidad/alumna/${compu ? 'computadora' : 'celular'}/2e-avisos-elegir-${PREFIJO}${nombre}.png`, fullPage: !compu });
+        await fotoFija(page, `fidelidad/alumna/${compu ? 'computadora' : 'celular'}/2e-avisos-elegir-${PREFIJO}${nombre}.png`, { fullPage: !compu });
       };
 
       // Prendido en la cuenta, este aparato sin permiso: «todavía no · Activar aquí».
@@ -284,18 +289,25 @@ for (const [proyecto, ancho] of ANCHOS) {
         await visit(page, '/avisos');
         await expect(page.getByRole('switch', { name: 'Correo' })).toBeVisible();
         await toma(page, 'en-avisos');
-        await visit(page, ruta);
       }
       // Guardando: las acciones se quedan esperando (en computadora también la de la bandeja); al soltarlas, se guarda apagado.
       // Next manda las acciones de una en una: después de soltarlas ya no se detiene ninguna (la de guardar puede ir detrás).
       const detenidas: (() => void)[] = [];
       let sueltas = false;
-      await page.route('**/*', async (r) => {
-        if (!sueltas && r.request().method() === 'POST' && r.request().headers()['next-action']) {
-          await new Promise<void>((ok) => detenidas.push(ok));
-          await r.continue();
-        } else await r.fallback();
-      });
+      const detener = () =>
+        page.route('**/*', async (r) => {
+          if (!sueltas && r.request().method() === 'POST' && r.request().headers()['next-action']) {
+            await new Promise<void>((ok) => detenidas.push(ok));
+            await r.continue();
+          } else await r.fallback();
+        });
+      await detener();
+      if (compu) {
+        // Se detienen antes de abrir la página: así la bandeja siempre se queda cargando en la captura. Si se detenían
+        // después, a veces la bandeja alcanzaba a cargar y la captura salía con la lista (pnpm red alumna).
+        await visit(page, ruta);
+        await expect(page.getByRole('switch', { name: 'Correo' })).toBeVisible();
+      }
       const app = page.getByRole('switch', { name: nombreApp });
       await app.click();
       await expect(app).toHaveAttribute('aria-busy', 'true');
@@ -312,8 +324,12 @@ for (const [proyecto, ancho] of ANCHOS) {
       await app.click();
       await expect(page.getByText(/^No se prendieron porque dijiste que no/)).toBeVisible();
       await toma(page, 'dijono');
-      // No se guardó (sin internet).
+      // No se guardó (sin internet). En computadora, la bandeja de la izquierda carga sola (una acción): se espera a que llegue
+      // antes de cortar el internet; si no, unas veces sale cargando y otras con «No pudimos cargar tus avisos».
+      const bandeja = compu ? page.waitForResponse((r) => r.request().method() === 'POST' && r.request().headers()['next-action'] !== undefined) : null;
       await visit(page, ruta);
+      await bandeja;
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
       await page.context().setOffline(true);
       await page.getByRole('switch', { name: 'Correo' }).click();
       await expect(page.getByText('No pudimos guardar el cambio. Inténtalo de nuevo.')).toBeVisible();

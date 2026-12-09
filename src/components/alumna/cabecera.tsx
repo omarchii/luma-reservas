@@ -3,6 +3,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { CampanaCel } from '@/components/alumna/avisos/campana';
 import { ET } from '@/components/alumna/et';
+import { CERRAR_CIRCULO } from '@/components/alumna/cerrar-circulo';
 import { Marca } from '@/components/alumna/marca';
 import { aTextLink, aTextLinkFija } from '@/components/alumna/text-link';
 import { cn } from '@/lib/utils';
@@ -30,7 +31,7 @@ export function CabeceraCelular({ href, label }: { href: string; label: string }
       <Link
         href={href}
         aria-label={label}
-        className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-background outline-none transition-colors duration-300 hover:bg-em focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none"
+        className={cn(CERRAR_CIRCULO, 'size-10 shrink-0')}
       >
         <ChevronLeft aria-hidden className="size-4" strokeWidth={2} />
       </Link>

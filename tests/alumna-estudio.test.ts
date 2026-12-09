@@ -1,12 +1,13 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { reformer, scheduleSlot } from '@/db/schema';
+import { reformer, scheduleSlot, teamMember } from '@/db/schema';
 import { loadEstudio } from '@/lib/alumna/estudio';
 import { seedBooking } from '@/lib/booking/seed';
 import { seedContent } from '@/lib/content/seed';
 import { syncCatalog } from '@/lib/permissions/service';
 import { createTestDb } from './helpers/db';
+import { at, makeSlots } from './helpers/booking';
 
 let db: Db;
 beforeEach(async () => {
@@ -46,5 +47,18 @@ describe('lo que la vitrina dice del estudio', () => {
 
   it('sin horas activas son 50 minutos y sin reformers en uso, 0', async () => {
     expect(await loadEstudio(db)).toEqual({ minutos: 50, cupo: 0 });
+  });
+
+  it('cuenta las horas que valen esa semana, cada fecha con su versión; una que empieza después no cuenta (plan de la 2b, tarea 4)', async () => {
+    const [coach] = await db.select({ id: teamMember.id }).from(teamMember).limit(1);
+    await makeSlots(db, [
+      { weekday: 0, startTime: '08:00', coachId: coach.id },
+      { weekday: 1, startTime: '08:00', coachId: coach.id },
+      // Desde el lunes 7, la mañana del lunes dura 60 y suma una hora: la semana del 30 no lo ve; la del 7, sí.
+      { weekday: 0, startTime: '08:00', coachId: coach.id, durationMinutes: 60, desde: '2026-12-07' },
+      { weekday: 0, startTime: '09:00', coachId: coach.id, durationMinutes: 60, desde: '2026-12-07' },
+    ]);
+    expect((await loadEstudio(db, at('2026-11-30', '10:00'))).minutos).toBe(50);
+    expect((await loadEstudio(db, at('2026-12-07', '10:00'))).minutos).toBe(60);
   });
 });

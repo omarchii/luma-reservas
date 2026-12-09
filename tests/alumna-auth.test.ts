@@ -167,6 +167,17 @@ describe('entrar con un código', () => {
     const [s] = await db.select().from(student);
     expect(s).toMatchObject({ name: 'Sofía', image: null });
   });
+
+  it('una alumna que dio de alta el equipo (sin verificar) entra con su código y queda verificada', async () => {
+    const { nuevoIdAlumna } = await import('@/lib/equipo/alumna-datos');
+    const id = nuevoIdAlumna();
+    await db.insert(student).values({ id, name: 'Lucía', lastName: 'Gómez', email: 'lucia@correo.mx', phone: '+52 998 214 5530', emailVerified: false });
+    await enter('lucia@correo.mx'); // falla si no entra
+    const [s] = await db.select().from(student).where(eq(student.id, id));
+    expect(s.emailVerified).toBe(true);
+    // No se creó otra alumna con el mismo correo.
+    expect(await db.select().from(student).where(eq(student.email, 'lucia@correo.mx'))).toHaveLength(1);
+  });
 });
 
 describe('la sesión', () => {

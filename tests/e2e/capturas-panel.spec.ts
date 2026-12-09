@@ -1,0 +1,126 @@
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { fotoFija } from './capturas-comun';
+import { COACH, DUENA, visit } from './helpers';
+
+// Capturas del panel de producción, como red de la base compartida (paso 0 del inventario,
+// research\revisiones\inventario-base-compartida-2026-12-06.md, §8): antes de tocar tokens o piezas,
+// se sacan aquí y después se comparan con `pnpm capturas:comparar <antes> <después>`. `pnpm red panel [--base]` las corre
+// en el contenedor a una hora fija y las compara con fidelidad/base/panel.
+// No corren con las demás pruebas: solo con CAPTURAS=1. Quedan en fidelidad/panel/<ancho>/ (no va a git);
+// CAP_SALIDA cambia la carpeta (por ejemplo, fidelidad/panel-antes para la línea de base).
+// Anchos de DESIGN_RULES §11: el teléfono a 390; la computadora a 1024, 1280 y 1440; con CAP_768=1, también el teléfono a 768.
+test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
+// El servidor de desarrollo compila cada pantalla la primera vez que se abre.
+test.setTimeout(240_000);
+
+const SALIDA = process.env.CAP_SALIDA ?? 'fidelidad/panel';
+const ALTO = { 390: 844, 768: 1024, 1024: 768, 1280: 800, 1440: 900 } as const;
+type Ancho = keyof typeof ALTO;
+
+/** Los anchos que le tocan a este proyecto: el teléfono, 390; la computadora, los tres de escritorio. */
+function anchosDe(info: TestInfo): Ancho[] {
+  if (info.project.name === 'telefono') return process.env.CAP_768 ? [390, 768] : [390];
+  if (info.project.name === 'computadora') return [1024, 1280, 1440];
+  return [];
+}
+
+async function foto(page: Page, ancho: Ancho, nombre: string) {
+  await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`, { fullPage: true });
+}
+
+/** Cada pantalla del recorrido, a cada ancho del proyecto. `abrir` deja la pantalla lista para la foto. */
+async function recorrer(page: Page, info: TestInfo, pasos: [string, () => Promise<void>][]) {
+  for (const ancho of anchosDe(info)) {
+    await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+    for (const [nombre, abrir] of pasos) {
+      await abrir();
+      await foto(page, ancho, nombre);
+    }
+  }
+}
+
+/** La primera ficha de una lista (`/panel/equipo/<id>` o `/panel/usuarios/<id>`), sin «nueva» ni solicitudes. */
+async function primeraFicha(page: Page, lista: 'equipo' | 'usuarios') {
+  await visit(page, `/panel/${lista}`);
+  const href = await page.evaluate((base) => {
+    const re = new RegExp(`^/panel/${base}/(?!nueva$|solicitudes/)[^/?#]+$`);
+    return [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href') ?? '').find((h) => re.test(h)) ?? null;
+  }, lista);
+  expect(href, `una ficha en /panel/${lista}`).not.toBeNull();
+  return href!;
+}
+
+test.describe('sin sesión', () => {
+  test('Entrar y Olvidé mi contraseña', async ({ page }, info) => {
+    test.skip(!anchosDe(info).length, 'Solo teléfono y computadora');
+    await recorrer(page, info, [
+      ['entrar', async () => void (await page.goto('/entrar'))],
+      ['olvide-mi-contrasena', async () => void (await page.goto('/olvide-mi-contrasena'))],
+    ]);
+  });
+});
+
+test.describe('dueña', () => {
+  test.use({ storageState: DUENA });
+
+  test('las pantallas de configuración', async ({ page }, info) => {
+    test.skip(!anchosDe(info).length, 'Solo teléfono y computadora');
+    const equipo = await primeraFicha(page, 'equipo');
+    const usuario = await primeraFicha(page, 'usuarios');
+    const ir = (ruta: string) => async () => visit(page, ruta);
+    await recorrer(page, info, [
+      ['inicio', ir('/panel')],
+      ['ajustes', ir('/panel/ajustes')],
+      ['estudio', ir('/panel/estudio')],
+      ['galeria', ir('/panel/galeria')],
+      ['equipo', ir('/panel/equipo')],
+      ['equipo-ficha', ir(equipo)],
+      ['equipo-nueva', ir('/panel/equipo/nueva')],
+      ['usuarios', ir('/panel/usuarios')],
+      ['usuarios-ficha', ir(usuario)],
+      ['usuarios-nueva', ir('/panel/usuarios/nueva')],
+      ['mi-perfil', ir('/panel/mi-perfil')],
+      ['cuenta', ir('/panel/cuenta')],
+      ['avisos', ir('/panel/avisos')],
+      ['publicar', ir('/panel/publicar')],
+    ]);
+  });
+
+  test('el armazón: el buscador en la computadora', async ({ page }, info) => {
+    // En el teléfono ya no hay «Más» que abrir: con Clases y Alumnas sin pantalla nadie tiene más de cuatro partes (barraDe).
+    test.skip(info.project.name !== 'computadora', 'Solo computadora');
+    for (const ancho of anchosDe(info)) {
+      await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+      await visit(page, '/panel');
+      await page.getByRole('region', { name: 'Barra de arriba' }).getByRole('button', { name: /^Buscar/ }).click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await foto(page, ancho, 'armazon-buscador');
+      await page.keyboard.press('Escape');
+    }
+  });
+
+  test('el armazón: el menú cerrado a íconos', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Solo computadora');
+    for (const ancho of anchosDe(info)) {
+      await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+      await visit(page, '/panel/ajustes');
+      await page.getByRole('button', { name: 'Cerrar el menú' }).click();
+      await expect(page.getByRole('button', { name: 'Abrir el menú' })).toHaveAttribute('aria-expanded', 'false');
+      await foto(page, ancho, 'ajustes-menu-cerrado');
+      await page.getByRole('button', { name: 'Abrir el menú' }).click();
+    }
+    await context.clearCookies({ name: 'luma_menu' });
+  });
+});
+
+test.describe('coach', () => {
+  test.use({ storageState: COACH });
+
+  test('Inicio y Mi perfil de la coach', async ({ page }, info) => {
+    test.skip(!anchosDe(info).length, 'Solo teléfono y computadora');
+    await recorrer(page, info, [
+      ['coach-inicio', async () => visit(page, '/panel')],
+      ['coach-mi-perfil', async () => visit(page, '/panel/mi-perfil')],
+    ]);
+  });
+});

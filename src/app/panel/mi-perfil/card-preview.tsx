@@ -1,7 +1,7 @@
 'use client';
 
 import { Pill } from '@/components/kit/pill';
-import { Segmented } from '@/components/kit/segmented';
+import { Pista } from '@/components/kit/pista';
 import { WebTeamCard } from '@/components/web-preview/team-card';
 import type { ProfileData } from './profile-data';
 
@@ -30,20 +30,13 @@ export function CardPreview({
   headingId?: string;
 }) {
   const { member, publishedCard: today } = profile;
-  // La ficha se ocultó después de la última publicación: al publicar dejará de salir.
-  const hiddenSince = !!today && !member.visible;
   const next: Card | null = !member.visible ? null : { name: member.name, role: member.role, certification: values.certification, bio: values.bio, photoUrl: values.photoUrl };
   const compare = !!today && !!next && !sameCard(today, next);
   const shown = compare ? (show === 'hoy' ? today : next) : (today ?? next);
   const pending = !!profile.open || !sameValues(values, { bio: member.bio, certification: member.certification, photoId: null, photoUrl: null });
   const caption = shown === today ? 'Así sales hoy en tu página.' : pending ? 'Así quedaría si la aprueban.' : 'Así se verá cuando gerencia publique.';
-  const note = hiddenSince
-    ? 'Ocultaron tu ficha después de la última publicación. Cuando gerencia publique, ya no saldrás en la página.'
-    : !today && !member.visible
-      ? 'Hoy no sales en la página.'
-      : !today
-        ? `Todavía no sales en la página. ${profile.pendingTitle}:`
-        : null;
+  // Oculta, `today` viene vacía: la web la quitó al momento (decidido por el usuario el 2026-12-08).
+  const note = !today && !member.visible ? 'Hoy no sales en la página.' : !today ? `Todavía no sales en la página. ${profile.pendingTitle}:` : null;
   return (
     <div className="flex flex-col gap-3.5">
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
@@ -55,7 +48,7 @@ export function CardPreview({
           <span />
         )}
         {compare ? (
-          <Segmented
+          <Pista
             label="Qué versión ver"
             value={show}
             onChange={onShow}
@@ -65,8 +58,7 @@ export function CardPreview({
             ]}
           />
         ) : (
-          today &&
-          !hiddenSince && (
+          today && (
             <Pill tone="ok">
               <span aria-hidden className="size-2 rounded-full bg-ok" />
               En vivo

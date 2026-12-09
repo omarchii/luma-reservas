@@ -1,0 +1,279 @@
+name: Red
+# Las dos redes de capturas (pnpm red alumna y pnpm red panel) en cada rama que se sube: un trabajo por grupo del reparto
+# (scripts/red-filas.cjs). Cada trabajo saca su grupo dos veces en la misma máquina y a la vez, del commit de antes y del
+# nuevo, a la misma hora fija (RED_HORA de red.cjs) y con el mismo reparto, y las compara ahí mismo con
+# comparar-capturas.ts en estricto. Las bases no están en git (/fidelidad/ se ignora): por eso se sacan las dos.
+#
+# El commit de antes: en reservas-2, el que había antes de la subida; en otra rama, su punto de partida en reservas-2
+# (git merge-base). Las herramientas de la red (red.cjs, red-filas.cjs, e2e-hora.cjs y e2e-hora/) son las del commit
+# nuevo en los dos lados, para que el reparto, la hora y la imagen sean los mismos; el código y las pruebas, los de cada
+# commit.
+#
+# Qué hace fallar el trabajo (decidido el 2026-12-09; RUTA-EJECUCION-2.md, «La red y las pruebas largas»):
+# - Una prueba de la red que falla en el commit nuevo: en toda rama.
+# - Una foto que cambió, falta o sobra: solo en reservas-2. En otra rama solo avisa en el resumen, porque ahí los cambios
+#   a propósito del lado que se trabaja también salen como diferencia.
+# - Si no se pudo sacar la red del commit de antes (no se puede comparar): solo en reservas-2; en otra rama, aviso.
+#
+# El repo es público (HOJA-DE-RUTA.md, «Repo abierto»): no se suben capturas, diferencias ni trazas. El registro y el
+# resumen dicen cuántas fotos cambiaron y cuáles; para verlas, se sacan en la computadora con pnpm red.
+# Si el repo vuelve a privado, este workflow se apaga (cada corrida gasta unos 4 trabajos de 20 a 40 min).
+on:
+  push:
+    branches-ignore: [main]
+    paths-ignore: ['**/*.md', 'docs/**']
+
+permissions:
+  contents: read
+
+# Una subida nueva a la misma rama cancela la corrida anterior, menos en reservas-2: ahí cada subida se compara con la
+# suya de antes, y cancelar una dejaría sus cambios sin revisar.
+concurrency:
+  group: red-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/reservas-2' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  planear:
+    name: qué se compara
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      antes: ${{ steps.antes.outputs.antes }}
+      grupos: ${{ steps.grupos.outputs.grupos }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: El commit de antes
+        id: antes
+        env:
+          RAMA: ${{ github.ref_name }}
+          ANTES_PUSH: ${{ github.event.before }}
+        run: |
+          nuevo=$(git rev-parse HEAD)
+          if [ "$RAMA" = reservas-2 ]; then
+            antes=$ANTES_PUSH
+            # Rama recién creada (sin «antes») o subida forzada a un commit que ya no está: el padre.
+            if [ -z "$antes" ] || [ "$antes" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$antes^{commit}" 2>/dev/null; then
+              antes=$(git rev-parse HEAD~1)
+            fi
+            de="el de antes de la subida"
+          else
+            if ! antes=$(git merge-base HEAD origin/reservas-2); then
+              echo "::error::No encuentro el punto de partida de $RAMA en reservas-2."
+              exit 1
+            fi
+            de="su punto de partida en reservas-2"
+          fi
+          echo "antes=$antes" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Red de capturas: $RAMA"
+            echo
+            echo "- Commit nuevo: \`${nuevo:0:9}\` ($(git log -1 --format="%<(90,trunc)%s" "$nuevo" | sed "s/ *$//"))"
+            echo "- Commit de antes ($de): \`${antes:0:9}\` ($(git log -1 --format="%<(90,trunc)%s" "$antes" | sed "s/ *$//"))"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$antes" = "$nuevo" ]; then
+            echo "antes=" >> "$GITHUB_OUTPUT"
+            echo "- Es el mismo commit: no hay nada que comparar." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Los grupos del reparto
+        id: grupos
+        # Del commit nuevo, como los arma red.cjs: los fijos de red-filas.cjs y, si hay archivos de capturas que no están
+        # en la lista, un grupo «resto» al final.
+        run: |
+          # shellcheck disable=SC2016 # el JavaScript va entre comillas simples a propósito
+          grupos=$(node -e '
+            const fs = require("node:fs");
+            const { LADOS, repartir, grupoResto } = require("./scripts/red-filas.cjs");
+            const archivos = fs.readdirSync("tests/e2e");
+            const salida = [];
+            for (const lado of Object.keys(LADOS)) {
+              const gs = repartir(LADOS[lado].piezas, LADOS[lado].grupos);
+              const resto = grupoResto(lado, archivos);
+              if (resto.length) gs.push(resto);
+              gs.forEach((g, i) => salida.push({ lado, grupo: `f${i + 1}`, archivos: g.join(" ") }));
+            }
+            console.log(JSON.stringify(salida));
+          ')
+          echo "grupos=$grupos" >> "$GITHUB_OUTPUT"
+          # shellcheck disable=SC2016
+          echo "- Grupos: $(echo "$grupos" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).map(g=>`${g.lado} ${g.grupo} (${g.archivos})`).join(" · ")))')" >> "$GITHUB_STEP_SUMMARY"
+
+  red:
+    name: red ${{ matrix.lado }} ${{ matrix.grupo }}
+    needs: planear
+    if: needs.planear.outputs.antes != ''
+    runs-on: ubuntu-latest
+    # Medido en la tercera corrida (bc3eee1): de 8 a 15 min por máquina con una sola red; aquí van dos a la vez.
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.planear.outputs.grupos) }}
+    env:
+      LADO: ${{ matrix.lado }}
+      GRUPO: ${{ matrix.grupo }}
+      ANTES: ${{ needs.planear.outputs.antes }}
+      EN_RESERVAS_2: ${{ github.ref == 'refs/heads/reservas-2' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: nuevo
+          fetch-depth: 0
+
+      - name: El commit de antes, al lado
+        # Un worktree del mismo clon, con las herramientas de la red del commit nuevo encima.
+        run: |
+          git -C nuevo worktree add --detach "$GITHUB_WORKSPACE/antes" "$ANTES"
+          cp nuevo/scripts/red.cjs nuevo/scripts/red-filas.cjs nuevo/scripts/e2e-hora.cjs antes/scripts/
+          rm -rf antes/scripts/e2e-hora
+          cp -r nuevo/scripts/e2e-hora antes/scripts/e2e-hora
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: nuevo/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: nuevo/.node-version
+          cache: pnpm
+          cache-dependency-path: nuevo/pnpm-lock.yaml
+
+      - name: Dependencias de la máquina
+        # Solo del commit nuevo, para comparar (tsx, pngjs, pixelmatch). Las de cada red se instalan dentro de su
+        # contenedor. Al de antes le basta saber su versión de Playwright (la imagen que pide red.cjs): se toma de su
+        # lockfile y se deja solo ese package.json; node_modules no entra al contenedor.
+        run: |
+          pnpm -C nuevo install --frozen-lockfile
+          version=$(grep -m1 -oE "^  '@playwright/test@[0-9]+\.[0-9]+\.[0-9]+'" antes/pnpm-lock.yaml | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true)
+          if [ -z "$version" ]; then echo "::error::No encontré @playwright/test en el pnpm-lock.yaml de antes."; exit 1; fi
+          mkdir -p antes/node_modules/@playwright/test
+          printf '{ "name": "@playwright/test", "version": "%s" }\n' "$version" > antes/node_modules/@playwright/test/package.json
+
+      - name: Las dos redes, a la vez
+        # pnpm red <lado> --grupo <fN> en cada carpeta: sin base, solo deja las capturas en
+        # test-results-hora/fidelidad-<lado>. La de antes arranca primero; la nueva, cuando la de antes ya instaló sus
+        # dependencias y 45 s después (como RED_ESCALON: si las dos compilan la primera pantalla a la vez, alguna puede
+        # pasar de los 5 s de un expect). Cada contenedor con tope de 6 GB (red.cjs); la máquina tiene 16.
+        timeout-minutes: 50
+        run: |
+          ( while true; do free -m | awk '/^Mem:/ { print $3 }'; sleep 5; done ) > "$RUNNER_TEMP/memoria.log" &
+          muestreo=$!
+          correr() { # $1: antes|nuevo
+            local inicio=$SECONDS estado
+            set +e
+            node "$1/scripts/red.cjs" "$LADO" --grupo "$GRUPO" > "$RUNNER_TEMP/$1.log" 2>&1
+            estado=$?
+            set -e
+            echo "$estado $((SECONDS - inicio))" > "$RUNNER_TEMP/$1.fin"
+          }
+          inicio=$SECONDS
+          correr antes &
+          a=$!
+          until grep -qE "^› $LADO: " "$RUNNER_TEMP/antes.log" 2>/dev/null || ! kill -0 "$a" 2>/dev/null; do sleep 5; done
+          if kill -0 "$a" 2>/dev/null; then sleep 45; fi
+          correr nuevo &
+          n=$!
+          # El registro de las dos, con su nombre delante, mientras corren.
+          tail -n +1 -F "$RUNNER_TEMP/antes.log" 2>/dev/null | sed -u 's/^/[antes] /' &
+          ta=$!
+          tail -n +1 -F "$RUNNER_TEMP/nuevo.log" 2>/dev/null | sed -u 's/^/[nuevo] /' &
+          tn=$!
+          wait "$a" "$n" || true
+          sleep 2
+          kill "$ta" "$tn" "$muestreo" 2>/dev/null || true
+          read -r ea ta_s < "$RUNNER_TEMP/antes.fin"
+          read -r en tn_s < "$RUNNER_TEMP/nuevo.fin"
+          {
+            echo "ESTADO_ANTES=$ea"
+            echo "ESTADO_NUEVO=$en"
+            echo "T_ANTES=$ta_s"
+            echo "T_NUEVO=$tn_s"
+            echo "T_REDES=$((SECONDS - inicio))"
+            echo "PICO_MB=$(sort -n "$RUNNER_TEMP/memoria.log" | tail -1)"
+          } >> "$GITHUB_ENV"
+
+      - name: Comparar y decir qué cambió
+        if: always() && env.ESTADO_NUEVO != ''
+        run: |
+          a="$GITHUB_WORKSPACE/antes/test-results-hora/fidelidad-$LADO"
+          b="$GITHUB_WORKSPACE/nuevo/test-results-hora/fidelidad-$LADO"
+          min() { awk -v s="${1:-0}" 'BEGIN { printf "%.1f", s / 60 }'; }
+          {
+            echo "### red $LADO $GRUPO"
+            echo
+            echo "Commit de antes \`${ANTES:0:9}\`: $(min "$T_ANTES") min (salida $ESTADO_ANTES) · commit nuevo \`${GITHUB_SHA:0:9}\`: $(min "$T_NUEVO") min (salida $ESTADO_NUEVO) · las dos a la vez: $(min "$T_REDES") min · pico de memoria: ${PICO_MB:-?} MB"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          ultimas() { echo "::group::Últimas líneas de la red del commit $1"; tail -60 "$RUNNER_TEMP/$1.log"; echo "::endgroup::"; }
+
+          if [ "$ESTADO_NUEVO" != 0 ]; then
+            ultimas nuevo
+            echo "::error::La red $LADO $GRUPO del commit nuevo no terminó bien (salida $ESTADO_NUEVO): no se compara."
+            echo "**La red del commit nuevo falló** (salida $ESTADO_NUEVO); el registro trae las pruebas que fallaron." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [ "$ESTADO_ANTES" = 3 ]; then
+            # El commit de antes no tiene este grupo (es un grupo «resto» nuevo): todas sus fotos son nuevas.
+            mkdir -p "$a"
+          elif [ "$ESTADO_ANTES" != 0 ]; then
+            ultimas antes
+            mensaje="La red $LADO $GRUPO del commit de antes no terminó bien (salida $ESTADO_ANTES): no se pudo comparar."
+            echo "**No se pudo comparar:** la red del commit de antes falló (salida $ESTADO_ANTES)." >> "$GITHUB_STEP_SUMMARY"
+            if [ "$EN_RESERVAS_2" = true ]; then echo "::error::$mensaje"; exit 1; fi
+            echo "::warning::$mensaje"
+            exit 0
+          fi
+
+          if [ -z "$(find "$a" -name '*.png' -print -quit)" ]; then
+            # comparar-capturas.ts sale con 2 sin capturas de antes: aquí, todas las del commit nuevo sobran.
+            (cd "$b" && find . -name '*.png' | sed 's|^\./||' | sort | sed 's/^/  sobra     /') > "$RUNNER_TEMP/comparar.log"
+            sed -i "1i $(find "$b" -name '*.png' | wc -l) capturas nuevas: el commit de antes no tiene el grupo $GRUPO." "$RUNNER_TEMP/comparar.log"
+            estado=1
+          else
+            set +e
+            TOLERANTE=0 MAX_PIXELES=0 pnpm -C nuevo exec tsx scripts/comparar-capturas.ts "$a" "$b" "$RUNNER_TEMP/diferencias" > "$RUNNER_TEMP/comparar.log" 2>&1
+            estado=$?
+            set -e
+          fi
+          cat "$RUNNER_TEMP/comparar.log"
+          cuenta() { grep -cE "^  $1 " "$RUNNER_TEMP/comparar.log" || true; }
+          distintas=$(cuenta distinta); faltan=$(cuenta falta); sobran=$(cuenta sobra); a_mano=$(cuenta 'a mano')
+          total=$(find "$b" -name '*.png' | wc -l)
+          if [ "$estado" -gt 1 ]; then
+            echo "::error::comparar-capturas.ts salió con $estado."
+            echo "**comparar-capturas.ts salió con $estado.**" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cambiaron=$((distintas + faltan + sobran))
+          {
+            if [ "$cambiaron" = 0 ]; then
+              echo "**Sin diferencias:** $total fotos iguales punto por punto."
+            else
+              echo "**$cambiaron de $total fotos cambiaron** ($distintas distintas, $faltan faltan, $sobran nuevas):"
+              echo
+              echo '```'
+              grep -E '^  (distinta|falta|sobra) ' "$RUNNER_TEMP/comparar.log" | sed 's/^  //'
+              echo '```'
+              echo
+              echo "Para verlas: \`pnpm red $LADO --grupo $GRUPO\` en la computadora (o la red completa)."
+            fi
+            if [ "$a_mano" != 0 ]; then
+              echo
+              echo "A revisar a mano ($a_mano, en tests/e2e/capturas-inestables.txt):"
+              echo '```'
+              grep -E '^  a mano ' "$RUNNER_TEMP/comparar.log" | sed 's/^  //'
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "=== RED $LADO $GRUPO: $cambiaron de $total fotos cambiaron ($distintas distintas, $faltan faltan, $sobran nuevas; $a_mano a mano) ==="
+          if [ "$cambiaron" != 0 ]; then
+            mensaje="red $LADO $GRUPO: $cambiaron de $total fotos cambiaron (lista en el resumen)."
+            if [ "$EN_RESERVAS_2" = true ]; then echo "::error::$mensaje"; exit 1; fi
+            echo "::warning::$mensaje En esta rama solo se avisa."
+          fi

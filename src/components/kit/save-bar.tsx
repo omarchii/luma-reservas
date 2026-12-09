@@ -11,14 +11,16 @@ export const SAVE_BAR_TEXT = 'Tienes cambios sin guardar';
 export const SAVE_BAR_LEAVE = 'Guarda o descarta antes de salir';
 
 const BTN =
-  'inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-full px-5 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 aria-disabled:cursor-default aria-disabled:opacity-60 motion-safe:transition-[background-color,transform] motion-safe:duration-(--t-press) motion-safe:active:scale-[.97]';
+  'inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-full px-5 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 aria-disabled:cursor-default aria-disabled:opacity-60 motion-safe:transition-[background-color,color,scale] motion-safe:duration-(--t-press) motion-safe:active:scale-[.975]';
 
 /**
- * Barra de guardar (P3 `.savebar`): "Tienes cambios sin guardar", Descartar y Guardar cambios.
- * La pantalla la registra con useSaveBar; el armazón la pone una sola vez. En computadora flota abajo, centrada
- * en la hoja; en el celular ocupa el lugar de la barra de secciones (que se desvanece, ver PhoneBottom) en dos
- * renglones. Mientras se ve deja su alto en el :root para que nada quede debajo: --bottom-h en el celular
- * (contenido, tarjeta de Publicar y avisos) y --savebar-h en computadora (los avisos de sonner, ui/sonner.tsx).
+ * Barra de guardar: "Tienes cambios sin guardar", Descartar y Guardar cambios. Tarjeta blanca que flota abajo, con la
+ * ropa del aviso «Listo» (p1-linea.css:23): carbón solo en el botón (la línea no quiere carbón en superficies grandes).
+ * En computadora va al centro del contenido (el menú mide --menu-w, lo pone el armazón); en el celular, en el lugar de
+ * la barra de secciones (que se desvanece, ver PhoneBottom), en dos renglones. La pantalla la registra con useSaveBar;
+ * el armazón la pone una sola vez. El paso 5 la cambia por BotonGuardar y PreguntaAlSalir (kit/guardar.tsx) y la borra.
+ * Mientras se ve en el celular deja su alto en --bottom-h (:root) para que nada quede debajo (contenido y tarjeta de
+ * Publicar). En computadora no deja nada: los avisos van arriba.
  * Guardando, sus botones quedan con aria-disabled (no disabled): así el foco no se pierde.
  */
 export function SaveBar() {
@@ -32,14 +34,8 @@ export function SaveBar() {
     const root = document.documentElement;
     const wide = window.matchMedia(DESKTOP_MQ);
     const apply = () => {
-      if (!wide.matches) {
-        root.style.setProperty('--bottom-h', `calc(${el.offsetHeight}px + var(--dock-b))`);
-        root.style.removeProperty('--savebar-h');
-      } else {
-        // 26 px de su margen de abajo.
-        root.style.setProperty('--savebar-h', `${el.offsetHeight + 26}px`);
-        root.style.removeProperty('--bottom-h');
-      }
+      if (!wide.matches) root.style.setProperty('--bottom-h', `calc(${el.offsetHeight}px + var(--dock-b))`);
+      else root.style.removeProperty('--bottom-h');
     };
     apply();
     const ro = new ResizeObserver(apply);
@@ -49,7 +45,6 @@ export function SaveBar() {
       ro.disconnect();
       wide.removeEventListener('change', apply);
       root.style.removeProperty('--bottom-h');
-      root.style.removeProperty('--savebar-h');
     };
   }, [shown]);
 
@@ -66,18 +61,21 @@ export function SaveBar() {
       aria-hidden={shown ? undefined : true}
       inert={!shown}
       className={cn(
-        'fixed z-30 flex flex-col gap-2 overflow-hidden rounded-[1.625rem] p-2.5 pl-4.5 shadow-[0_18px_40px_-12px_rgba(0,0,0,.5)] motion-safe:transition-[opacity,translate,background-color] motion-safe:duration-(--t-base)',
-        // Celular: donde está la barra de secciones. Computadora: centrada en la hoja (menú de 248 px y 12 px de orilla).
+        'fixed z-30 flex flex-col gap-2 overflow-hidden rounded-[1.25rem] bg-surface p-2.5 pl-4.5 text-ink shadow-[0_0_0_1px_var(--line),0_14px_30px_-14px_rgba(70,48,24,.35)] motion-safe:transition-[opacity,translate] motion-safe:duration-(--t-base)',
+        // Celular: donde está la barra de secciones. Computadora: al centro del contenido, a la derecha del menú, que mide
+        // --menu-w (14.5rem abierto, 6rem cerrado; lo pone el armazón en div[data-shell]): de la orilla del menú a la
+        // derecha, con ancho fijo y márgenes automáticos. Sin vw: 100vw cuenta la barra de desplazamiento de Windows y la
+        // dejaba ~8 px a la derecha; left, right y el 100 % de un fixed se miden sin ella.
         'inset-x-3 bottom-(--dock-b)',
-        'lg:right-auto lg:bottom-[26px] lg:left-[calc(50vw+118px)] lg:w-[min(42rem,calc(100vw-308px))] lg:-translate-x-1/2 lg:flex-row lg:items-center lg:pl-5.5',
-        error ? 'bg-err-soft text-err-ink' : 'bg-dock text-[#fffdf8]',
+        'lg:right-0 lg:bottom-[26px] lg:left-[var(--menu-w,14.5rem)] lg:mx-auto lg:w-[min(42rem,calc(100%-var(--menu-w,14.5rem)-60px))] lg:flex-row lg:items-center lg:pl-5.5',
+        error && 'text-em',
         shown ? 'opacity-100' : 'pointer-events-none opacity-0 lg:translate-y-[120px]',
       )}
     >
       {/* El parpadeo va en una capa aparte: .flash anima el fondo y no debe borrar el de la barra. */}
       {nudge > 0 && <span key={nudge} aria-hidden className="flash pointer-events-none absolute inset-0" />}
       <p aria-live="polite" className="relative flex min-h-7 min-w-0 flex-1 items-center gap-2 leading-tight font-medium">
-        <span aria-hidden className={cn('size-[9px] shrink-0 rounded-full', error ? 'bg-err' : 'bg-[rgb(var(--glow))]')} />
+        <span aria-hidden className={cn('size-[9px] shrink-0 rounded-full', error ? 'bg-em' : 'bg-[rgb(var(--glow))]')} />
         {/* La key vuelve a montar el texto en cada salida detenida: el lector lo anuncia otra vez. */}
         <span key={nudge} className="min-w-0">
           {text}
@@ -90,7 +88,7 @@ export function SaveBar() {
             if (!state.saving) state.onDiscard();
           }}
           aria-disabled={state.saving || undefined}
-          className={cn(BTN, 'px-4', error ? 'hover:bg-err/10 focus-visible:outline-err-ink' : 'hover:bg-white/12 focus-visible:outline-[#fffdf8]')}
+          className={cn(BTN, 'px-4 hover:text-em focus-visible:outline-(--em)')}
         >
           Descartar
         </button>
@@ -102,7 +100,7 @@ export function SaveBar() {
             if (!state.saving) state.onSave();
           }}
           aria-disabled={state.saving || undefined}
-          className={cn(BTN, 'flex-1 lg:flex-none', error ? 'bg-ink text-background focus-visible:outline-err-ink' : 'bg-[var(--dock-on)] text-[var(--on-dock-on)] hover:brightness-105 focus-visible:outline-[#fffdf8]')}
+          className={cn(BTN, 'flex-1 bg-ink text-background hover:bg-em focus-visible:outline-(--em) lg:flex-none')}
         >
           {state.saving && <Spinner className="size-5 border-2" />}
           {state.saving ? (labels?.saving ?? 'Guardando…') : (labels?.save ?? 'Guardar cambios')}

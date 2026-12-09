@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { cancelarAction } from '@/app/alumna/_acciones/mis-clases';
 import { AButton } from '@/components/alumna/button';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
+import { CERRAR_CIRCULO } from '@/components/alumna/cerrar-circulo';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { ET } from '@/components/alumna/et';
 import { ASheet, ASheetFooter } from '@/components/alumna/sheet';
@@ -112,7 +113,7 @@ export function CancelarVentana({ clase: c, coach, today, tardeGasta, cancelarHo
         <Dialog.Close
           aria-label="Cerrar"
           disabled={pending}
-          className="absolute top-0 right-0 grid size-11 place-items-center rounded-full bg-ink text-background outline-none transition-colors duration-300 hover:bg-em focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50 motion-reduce:transition-none lg:size-10"
+          className={cn(CERRAR_CIRCULO, 'absolute top-0 right-0 size-11 disabled:opacity-50 lg:size-10')}
         >
           <X aria-hidden className="size-[18px]" />
         </Dialog.Close>

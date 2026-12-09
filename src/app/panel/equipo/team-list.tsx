@@ -172,7 +172,7 @@ function SortableList({ order, ordering }: { order: Order; ordering: boolean }) 
   }
 
   return (
-    <section aria-label={LIST_LABEL} className="rounded-lg bg-surface px-2 py-2 shadow-[0_0_0_1px_var(--line)] lg:px-3">
+    <section aria-label={LIST_LABEL} className="rounded-lg bg-surface px-2 py-2 shadow-line-ring lg:px-3">
       <p role="status" className="sr-only">
         {announce}
       </p>
@@ -303,7 +303,7 @@ function GoLink({ item }: { item: Item }) {
 /** Para quien solo aprueba solicitudes: ve el equipo y su orden, sin poder cambiarlo. */
 function ReadOnlyList({ items }: { items: Item[] }) {
   return (
-    <section aria-label={LIST_LABEL} className="rounded-lg bg-surface px-2 py-2 shadow-[0_0_0_1px_var(--line)] lg:px-3">
+    <section aria-label={LIST_LABEL} className="rounded-lg bg-surface px-2 py-2 shadow-line-ring lg:px-3">
       <ol className="flex flex-col">
         {items.map((item, index) => (
           <li key={item.id} className={rowClass}>

@@ -1,5 +1,6 @@
 import { Bell, Calendar, FileText, Layers, Smartphone, Ticket, User, type LucideIcon } from 'lucide-react';
 import { Whats } from '@/components/alumna/whats';
+import { bajoRuta } from '@/lib/rutas';
 
 /*
  * Lo que arma el armazón de la app de la alumna: la barra principal y el menú de la cuenta.
@@ -30,9 +31,7 @@ export const MAIN_NAV: NavItem[] = [...NAV, ACCOUNT_NAV];
 
 /** ¿Esta sección es la de la pantalla que se está viendo? */
 export function isCurrent(pathname: string, item: { href: string; also?: string[] }): boolean {
-  const under = (base: string) => pathname === base || pathname.startsWith(`${base}/`);
-  const own = item.href === '/' ? pathname === '/' : under(item.href);
-  return own || (item.also ?? []).some(under);
+  return bajoRuta(pathname, item.href, { raiz: item.href === '/' }) || (item.also ?? []).some((base) => bajoRuta(pathname, base));
 }
 
 /**

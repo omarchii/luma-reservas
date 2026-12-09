@@ -20,14 +20,19 @@ import {
   type BookingActor,
   type ClassRow,
 } from './core';
-import { cancelKind, faltanMenos, movidaDespues } from './decide';
+import { cancelKind, cancelarHorasEn, faltanMenos, movidaDespues } from './decide';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { expireDueOffers, offerFreePlaces, retryOffers, settleDueOffers } from './offers';
-import { getBookingRules } from './rules';
+import { getBookingRules, type BookingRules } from './rules';
 import { studioDate } from './time';
 
 const NOT_FOUND = 'No encontramos esa reserva.';
+/**
+ * La lista ya la marcó como que llegó (antes de la hora, la reserva sigue `reservada`): ya no se cancela, ni ella ni el
+ * equipo (decisión del usuario del 2026-12-08: si no toma la clase, no la recupera). Al equipo le llega `YA_LLEGO`.
+ */
+export const YA_LLEGASTE = 'Ya te marcaron como que llegaste: esta clase ya no se puede cancelar.';
 
 /**
  * Se le preguntó con «a tiempo» y, mientras leía la ventana, se hizo tarde. No se cancela: perdería la clase
@@ -60,41 +65,67 @@ export async function cancelBooking(
   alGuardar?: (tx: Tx, r: { cls: ClassRow; bookingId: string; kind: 'a_tiempo' | 'tarde' }) => Promise<void>,
 ): Promise<{ kind: 'a_tiempo' | 'tarde' }> {
   assertActsFor(actor, input.studentId, NOT_FOUND);
-  const expected = input.expected ?? (actor.kind === 'alumna' ? 'a_tiempo' : undefined);
   const classId = await classOfBooking(db, input.bookingId, input.studentId);
   await settleDueOffers(db, classId, now);
   return inBookingTx(db, async (tx) => {
-    const rules = await getBookingRules(tx);
-    const cls = await lockClass(tx, classId);
-    // Las ofertas que ya pasaron de su hora se vencen aquí, aunque el reloj no haya pasado.
-    await expireDueOffers(tx, cls, rules, now);
-    await lockStudent(tx, input.studentId);
-    const b = await lockOwnBooking(tx, input.bookingId, input.studentId);
-    const kind = cancelKind(cls.startsAt, now, rules, movidaDespues(cls, b));
-    if (kind === 'ya_empezo') throw new UserFacingError('Esta clase ya empezó.');
-    if (expected === 'a_tiempo' && kind === 'tarde') throw new CancelChangedError(rules.cancelarHoras);
-    await tx
-      .update(booking)
-      .set({ status: kind === 'a_tiempo' ? 'cancelada' : 'cancelada_tarde', cancelledAt: now, updatedAt: now, ...SIN_MARCA })
-      .where(eq(booking.id, b.id));
-    const pkg = await packageOf(tx, b.packageId);
-    await addMovement(tx, actor, {
-      pkg,
-      studentId: input.studentId,
-      delta: kind === 'a_tiempo' ? 1 : 0,
-      reason: kind === 'a_tiempo' ? 'cancelacion' : 'cancelacion_tarde',
-      bookingId: b.id,
-    });
-    // Regla 1: una clase que suelta el de la fila puede regresarlo a su lugar. Si ya empezó, no se mueve.
-    await acomodarFila(tx, input.studentId, studioDate(now));
-    // El lugar queda libre: si hay fila, se aparta para la primera (regla 7).
-    await offerFreePlaces(tx, cls, rules, now);
-    if (actor.kind === 'equipo') {
-      await notifyStudent(tx, input.studentId, notices.reservaCancelada(b.id, await classLabel(tx, cls), kind, pkg.classes === null, rules.ilimitadoTardeGastaDia));
-    }
-    await alGuardar?.(tx, { cls, bookingId: b.id, kind });
-    return { kind };
+    const r = await cancelBookingTx(tx, actor, { ...input, classId }, now, await getBookingRules(tx));
+    await alGuardar?.(tx, r);
+    return { kind: r.kind };
   });
+}
+
+/**
+ * El cuerpo de `cancelBooking` en una transacción ya abierta (plan de la 2b, tarea 9): bloquea la clase (`classId`, que
+ * quien llama leyó antes y sin candado con `classOfBooking`), vence sus ofertas pasadas, bloquea a la alumna y su reserva,
+ * cancela con la regla 4, acomoda la fila, ofrece el lugar y, si cancela el equipo, le avisa. Lo de `settleDueOffers` va
+ * antes, fuera de la transacción: lo hace quien llama.
+ * Con `opts.regresa`, quien llama le devuelve la clase en esta misma transacción («Cancelar tarde y regresar» del panel):
+ * el aviso dice «La clase regresó a tu paquete.» y no que sí se usó (decisión 10 del plan de la 2b).
+ */
+export async function cancelBookingTx(
+  tx: Tx,
+  actor: BookingActor,
+  input: { studentId: string; bookingId: string; classId: string; expected?: 'a_tiempo' | 'tarde' },
+  now: Date,
+  rules: BookingRules,
+  opts: { regresa?: boolean } = {},
+): Promise<{ cls: ClassRow; bookingId: string; kind: 'a_tiempo' | 'tarde' }> {
+  assertActsFor(actor, input.studentId, NOT_FOUND);
+  const expected = input.expected ?? (actor.kind === 'alumna' ? 'a_tiempo' : undefined);
+  const cls = await lockClass(tx, input.classId);
+  // Las ofertas que ya pasaron de su hora se vencen aquí, aunque el reloj no haya pasado.
+  await expireDueOffers(tx, cls, rules, now);
+  await lockStudent(tx, input.studentId);
+  const b = await lockOwnBooking(tx, input.bookingId, input.studentId);
+  // La regla de horas y el lugar que se ofrece son de la clase bloqueada: la reserva tiene que ser de esa clase.
+  if (b.classId !== cls.id) throw new UserFacingError(NOT_FOUND);
+  const kind = cancelKind(cls.startsAt, now, rules, movidaDespues(cls, b));
+  if (kind === 'ya_empezo') throw new UserFacingError('Esta clase ya empezó.');
+  // Antes de preguntar «ya es tarde»: marcada como que llegó, no se cancela ni a tiempo ni tarde (`alumnaDeLaClase` no lo ofrece).
+  if (b.attendance === 'llego') throw new UserFacingError(YA_LLEGASTE);
+  if (expected === 'a_tiempo' && kind === 'tarde') throw new CancelChangedError(cancelarHorasEn(rules, now));
+  await tx
+    .update(booking)
+    .set({ status: kind === 'a_tiempo' ? 'cancelada' : 'cancelada_tarde', cancelledAt: now, updatedAt: now, ...SIN_MARCA })
+    .where(eq(booking.id, b.id));
+  const pkg = await packageOf(tx, b.packageId);
+  await addMovement(tx, actor, {
+    pkg,
+    studentId: input.studentId,
+    delta: kind === 'a_tiempo' ? 1 : 0,
+    reason: kind === 'a_tiempo' ? 'cancelacion' : 'cancelacion_tarde',
+    bookingId: b.id,
+  });
+  // Regla 1: una clase que suelta el de la fila puede regresarlo a su lugar. Si ya empezó, no se mueve.
+  await acomodarFila(tx, input.studentId, studioDate(now));
+  // El lugar queda libre: si hay fila, se aparta para la primera (regla 7).
+  await offerFreePlaces(tx, cls, rules, now);
+  if (actor.kind === 'equipo') {
+    // Con `regresa`, la clase vuelve a su paquete en esta misma transacción: el texto es el de «a tiempo».
+    const como = opts.regresa ? 'a_tiempo' : kind;
+    await notifyStudent(tx, input.studentId, notices.reservaCancelada(b.id, await classLabel(tx, cls), como, pkg.classes === null, rules.ilimitadoTardeGastaDia));
+  }
+  return { cls, bookingId: b.id, kind };
 }
 
 /** Cambiar de reformer en la misma clase (regla 5): hasta que empiece, sin tocar el saldo. */

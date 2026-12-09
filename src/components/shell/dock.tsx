@@ -5,92 +5,80 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import type { PermissionKey } from '@/lib/permissions/catalog';
+import { useEsconderAlBajar } from '@/lib/use-esconder-al-bajar';
 import { cn } from '@/lib/utils';
 import { MoreSheet } from './more-sheet';
-import { NavBadge } from './nav-badge';
 import { NAV_ICONS } from './nav-icons';
-import { badgeText, dockItems, isActive } from './nav-items';
+import { barraDe, parteDe, partesDe } from './nav-items';
 import type { SidePerson } from './side-nav';
 
-// Todo en rem: con la letra grande (Mi cuenta) la barra crece junto con el texto.
-// Cada lugar mide 3.375rem de alto (54 px con la letra normal): un blanco cómodo para el dedo.
+// Un renglón de la barra (libre-d.css:36-37): 12/500 en letra secundaria; el encendido en arena, carbón 600.
+// Responde al toque en 250 ms o menos (DESIGN_RULES §6, «Movimiento»), con la curva única (--e-ui).
 const ITEM =
-  'relative flex min-w-0 flex-1 flex-col items-center justify-center gap-[0.1875rem] rounded-[1.25rem] text-[0.8125rem] leading-none font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dock-on)] motion-safe:transition-[background-color,color,transform] motion-safe:duration-(--t-base) motion-safe:active:scale-[.93]';
-const ON = 'bg-[var(--dock-on)] text-[var(--on-dock-on)]';
-const BADGE = 'absolute top-[0.3125rem] left-[calc(50%+0.375rem)]';
+  'relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-xs leading-none font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-[background-color,color,scale] motion-safe:duration-250 motion-safe:ease-(--e-ui) motion-safe:active:scale-[.93]';
+const ON = 'bg-arena font-semibold text-ink';
+const OFF = 'text-muted-ink hover:text-ink';
 
 /**
- * Barra flotante del celular (P3 `.dock`): una pastilla de carbón a 12 px de las orillas, sobre el área segura.
- * Lleva hasta 4 secciones y "Más", que abre una hoja con Mi cuenta, lo que no cupo y "Ver mi página".
- * La sección abierta se ve en marfil. En computadora no aparece: ahí está el menú lateral.
- * Con `away`, cede su lugar a la barra de guardar: se desvanece y no se puede tocar ni enfocar.
+ * La barra flotante del celular (bloque 5; spec §4; libre-d.css:34-37,258-261): las partes de `barraDe` (cuatro o menos,
+ * todas; si no, tres y «Más»). Se esconde al bajar y vuelve al subir o con el foco. Con `away`, cede su lugar a la barra de guardar.
+ *
+ * El alto (h-[4.25rem], 68 px) está atado a --bottom-h de globals.css, que deja ese espacio abajo: si cambia uno, cambia
+ * el otro (lo comprueba tests/tokens.test.ts).
  */
-export function Dock({ permissions, badges, person, away = false }: { permissions: ReadonlySet<PermissionKey>; badges: Partial<Record<string, number>>; person: SidePerson; away?: boolean }) {
+export function Dock({ permissions, person, away = false }: { permissions: ReadonlySet<PermissionKey>; person: SidePerson; away?: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const { main, more } = dockItems(permissions);
-  const moreActive = more.some((i) => isActive(pathname, i.href));
-  // El número de lo que está en "Más" (por ejemplo, avisos sin leer) se ve también en el botón.
-  const counted = more.filter((i) => badges[i.href]);
-  const moreCount = counted.reduce((sum, i) => sum + (badges[i.href] ?? 0), 0);
-  const moreLabel = counted.length === 1 ? `Más, ${badgeText(counted[0], moreCount)}` : moreCount ? `Más, ${moreCount} sin ver` : undefined;
+  const escondida = useEsconderAlBajar({ activo: !away && !open });
+  const { barra, mas } = barraDe(partesDe(permissions));
+  const activa = parteDe(pathname);
+  const masActiva = mas.some((p) => p.parte === activa);
 
   return (
     <>
-      {/* Debajo de la barra, el fondo del panel se desvanece hacia arriba: lo que pasa por detrás no se asoma por abajo. */}
-      <div aria-hidden className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-[calc(var(--dock-b)+2rem)] bg-linear-to-t from-background from-45% to-transparent lg:hidden" />
+      {/* Se esconde en .36 s (libre-d.css:258-261): lo que se va entero dura lo del dibujo, excepción escrita en
+          DESIGN_RULES §6, «Movimiento» (respuesta 1 de las dudas de la 3d). Con el foco adentro vuelve (:260). */}
       <nav
         aria-label="Secciones"
         aria-hidden={away || undefined}
         inert={away}
-        // Alto (4.125rem) más --dock-b es el --bottom-h del armazón (globals.css). Si cambia el alto, cambiar los dos.
         className={cn(
-          'fixed inset-x-3 bottom-(--dock-b) z-30 flex h-[4.125rem] rounded-[1.625rem] bg-dock p-1.5 text-on-dock shadow-[0_18px_40px_-12px_rgba(0,0,0,.5)] motion-safe:transition-opacity motion-safe:duration-(--t-base) lg:hidden',
+          'fixed inset-x-3 bottom-(--dock-b) z-30 flex h-[4.25rem] rounded-full bg-white/86 p-1.5 shadow-[0_0_0_1px_var(--line),0_12px_30px_-14px_rgba(70,48,24,.3)] backdrop-blur-[14px] focus-within:translate-y-0 motion-safe:transition-[translate,opacity] motion-safe:duration-[360ms] motion-safe:ease-(--e-ui) lg:hidden',
+          escondida && 'translate-y-[calc(100%+1.75rem)]',
           away && 'pointer-events-none opacity-0',
         )}
       >
         <ul className="flex w-full">
-          {main.map((item) => {
-            const Icon = NAV_ICONS[item.icon];
-            const active = isActive(pathname, item.href);
-            const n = badges[item.href];
+          {barra.map((p) => {
+            const Icon = NAV_ICONS[p.icono];
+            const active = activa === p.parte;
             return (
-              <li key={item.href} className="flex min-w-0 flex-1">
-                <Link
-                  href={item.href}
-                  aria-current={active ? 'page' : undefined}
-                  // Con número, el lector lee "Equipo, 1 por revisar": el texto completo va en el nombre.
-                  aria-label={n ? `${item.label}, ${badgeText(item, n)}` : undefined}
-                  className={cn(ITEM, active ? ON : 'hover:bg-white/8')}
-                >
-                  <Icon className="size-[1.375rem] shrink-0" aria-hidden />
-                  <span className="max-w-full px-0.5 text-center break-words">{item.label}</span>
-                  {n ? <NavBadge n={n} max={9} size="sm" className={BADGE} /> : null}
+              <li key={p.parte} className="flex min-w-0 flex-1">
+                <Link href={p.href} aria-current={active ? 'page' : undefined} className={cn(ITEM, active ? ON : OFF)}>
+                  <Icon className="size-[1.375rem] shrink-0" strokeWidth={1.8} aria-hidden />
+                  <span className="max-w-full px-0.5 text-center break-words">{p.etiqueta}</span>
                 </Link>
               </li>
             );
           })}
-          {more.length > 0 && (
+          {mas.length > 0 && (
             <li className="flex min-w-0 flex-1">
               <button
                 type="button"
                 aria-haspopup="dialog"
                 aria-expanded={open}
-                // Usuarios o Mi cuenta abiertas: "Más" se ve como la sección en la que estás. Es un botón, no la página.
-                aria-current={moreActive ? 'true' : undefined}
-                aria-label={moreLabel}
+                aria-current={masActiva ? 'true' : undefined}
                 onClick={() => setOpen(true)}
-                className={cn(ITEM, moreActive ? ON : 'hover:bg-white/8')}
+                className={cn(ITEM, masActiva ? ON : OFF)}
               >
-                <Menu className="size-[1.375rem] shrink-0" aria-hidden />
+                <Menu className="size-[1.375rem] shrink-0" strokeWidth={1.8} aria-hidden />
                 <span>Más</span>
-                {moreCount ? <NavBadge n={moreCount} max={9} size="sm" className={BADGE} /> : null}
               </button>
             </li>
           )}
         </ul>
       </nav>
-      {more.length > 0 && <MoreSheet open={open} onOpenChange={setOpen} items={more} badges={badges} pathname={pathname} person={person} />}
+      {mas.length > 0 && <MoreSheet open={open} onOpenChange={setOpen} items={mas} pathname={pathname} person={person} />}
     </>
   );
 }

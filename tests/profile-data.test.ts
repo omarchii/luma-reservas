@@ -83,13 +83,15 @@ describe('Mi perfil: lo publicado', () => {
     expect(data.pendingTitle).toBe('Al publicarse');
   });
 
-  it('avisa cuando la ficha se ocultó después de la última publicación', async () => {
+  it('oculta, ya no sale en la página al momento (usuario, 2026-12-08): no hay tarjeta de hoy; al mostrarla, vuelve la publicada', async () => {
     const duena = await makeMember(db);
     const { coach, gaby } = await coachDeGaby();
     await setTeamMemberVisible(db, duena, gaby.id, false);
     const data = (await loadProfileData(db, coach))!;
     expect(data.member.visible).toBe(false);
-    expect(data.publishedCard).not.toBeNull();
+    expect(data.publishedCard).toBeNull();
+    await setTeamMemberVisible(db, duena, gaby.id, true);
+    expect((await loadProfileData(db, coach))!.publishedCard!.name).toBe(gaby.name);
   });
 
   it('una solicitud aprobada mientras se publicaba (después de empezar) sigue sin estar en la página', async () => {

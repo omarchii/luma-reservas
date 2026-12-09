@@ -1,0 +1,4 @@
+# Capturas de la red (pnpm red) que no se pueden fijar: si salen distintas no hacen fallar la comparación y se revisan a mano.
+# Un renglón por captura, con su ruta desde fidelidad/base/<panel|alumna>, y después de `#` el motivo. Por ejemplo:
+#   alumna/celular/2e-oferta-clase.png  # la cuenta regresiva de la oferta
+# Hoy no hay ninguna: antes de sumar una, se busca la causa y se fija en la prueba.

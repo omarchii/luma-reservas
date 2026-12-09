@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type Page, type TestInfo } from '@playwright/test';
 import { ANCHOS, escribirCodigo, esComputadora, pedirCodigo, reservasDe, visit } from './alumna-helpers';
+import { fotoFija } from './capturas-comun';
 
 // Capturas de Mis clases, «Tu clase», «¿Quitamos la pausa?» (2d, tarea 12), cancelar (tarea 13) y cambiar a otra clase
 // (tarea 14; las demás pantallas
@@ -12,6 +13,10 @@ import { ANCHOS, escribirCodigo, esComputadora, pedirCodigo, reservasDe, visit }
 // CAPTURAS=1 E2E_PORT=3101 pnpm exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora capturas-2d
 // Cancelar con Ilimitado y el ajuste «cancelar tarde gasta el día» apagado, en otra corrida (el panel todavía no lo cambia):
 // CAPTURAS=1 CAPTURAS_SIN_GASTO=1 E2E_PORT=3101 pnpm exec playwright test … capturas-2d --grep=Ilimitado
+// Cada captura sale con fotoFija (capturas-comun.ts), como la red de la base compartida (pnpm red alumna): sin animaciones
+// y sin reloj. Las horas, las fechas, «hace N min», las cuentas regresivas (también su aro) y el saludo se escriben fijos en
+// la imagen («12:00», «7 de diciembre», «1 h 30 min»):
+// al compararla con el dibujo, esas letras no son las de la app.
 test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
 // El servidor de desarrollo compila cada pantalla la primera vez que se abre.
 test.setTimeout(240_000);
@@ -33,11 +38,11 @@ async function foto(page: Page, nombre: string) {
     await page.setViewportSize({ width: vista.width, height: alto });
     await page.waitForTimeout(600);
     await quieta();
-    await page.screenshot({ path: `fidelidad/alumna/${ancho}/2d-${nombre}.png` });
+    await fotoFija(page, `fidelidad/alumna/${ancho}/2d-${nombre}.png`);
     await page.setViewportSize(vista);
     return;
   }
-  await page.screenshot({ path: `fidelidad/alumna/${ancho}/2d-${nombre}.png`, fullPage: entera });
+  await fotoFija(page, `fidelidad/alumna/${ancho}/2d-${nombre}.png`, { fullPage: entera });
 }
 
 /** Una página nueva con la alumna adentro (entra con su código), al ancho del proyecto (1280 en computadora). */
@@ -243,7 +248,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       const paso1 = new URL(page.url()).pathname;
       const reserva = paso1.split('/').pop()!;
       await foto(page, 'cambiar-horario');
-      if (!esComputadora(page)) await page.screenshot({ path: 'fidelidad/alumna/celular/2d-cambiar-horario-vista.png' });
+      if (!esComputadora(page)) await fotoFija(page, 'fidelidad/alumna/celular/2d-cambiar-horario-vista.png');
       const panel = esComputadora(page) ? page.getByRole('complementary', { name: 'Tu nueva clase' }) : page.getByRole('dialog');
       const boton = panel.getByRole('button', { name: /^Cambiar a esta clase · lugar \d+$/ });
 
@@ -328,13 +333,13 @@ for (const [proyecto, ancho] of ANCHOS) {
         if (esComputadora(page)) return;
         await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
         await page.waitForTimeout(400);
-        await page.screenshot({ path: `fidelidad/alumna/celular/2d-${nombre}-abajo.png` });
+        await fotoFija(page, `fidelidad/alumna/celular/2d-${nombre}-abajo.png`);
       };
       const vista = async (nombre: string) => {
         if (esComputadora(page)) return;
         await page.evaluate(() => window.scrollTo(0, 0));
         await page.waitForTimeout(400);
-        await page.screenshot({ path: `fidelidad/alumna/celular/2d-${nombre}-vista.png` });
+        await fotoFija(page, `fidelidad/alumna/celular/2d-${nombre}-vista.png`);
       };
       await visit(page, '/congelar');
       await foto(page, 'congelar');

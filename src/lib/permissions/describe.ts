@@ -23,6 +23,21 @@ const PHRASE: Record<PermissionKey, string> = {
   'clases.cancelar': 'cancelar una clase o cerrar un día',
   'clases.mover': 'mover una clase',
   'clases.coach': 'cambiar la coach de un día',
+  'alumnas.ver': 'ver las alumnas',
+  'alumnas.alta': 'dar de alta a una alumna',
+  'alumnas.datos': 'corregir los datos de una alumna',
+  'alumnas.nota': 'escribir la nota de una alumna',
+  'paquetes.vender': 'vender un paquete',
+  'paquetes.cortesia': 'dar un paquete de cortesía',
+  'clases.devolver': 'devolver una clase',
+  'clases.devolver_vencido': 'devolver una clase con el paquete vencido',
+  'saldo.ajustar': 'ajustar clases y vigencia',
+  'clases.abrir': 'abrir una clase o un día antes',
+  'ajustes.ver': 'ver los paquetes y las políticas',
+  'horario.editar': 'cambiar el horario y los reformers',
+  'paquetes.editar': 'cambiar los paquetes',
+  'politicas.editar': 'cambiar las políticas',
+  'textos.editar': 'cambiar los textos y el ícono',
 };
 
 /** Lo mismo, corto, para la columna "Qué puede cambiar" de Usuarios. */
@@ -47,6 +62,21 @@ const SHORT: Record<PermissionKey, string> = {
   'clases.cancelar': 'cancelar clases',
   'clases.mover': 'mover clases',
   'clases.coach': 'cambiar la coach',
+  'alumnas.ver': 'las alumnas',
+  'alumnas.alta': 'dar de alta alumnas',
+  'alumnas.datos': 'datos de alumnas',
+  'alumnas.nota': 'notas de alumnas',
+  'paquetes.vender': 'vender paquetes',
+  'paquetes.cortesia': 'cortesías',
+  'clases.devolver': 'devolver clases',
+  'clases.devolver_vencido': 'devolver con el paquete vencido',
+  'saldo.ajustar': 'ajustar clases y vigencia',
+  'clases.abrir': 'abrir clases y días',
+  'ajustes.ver': 'ver paquetes y políticas',
+  'horario.editar': 'el horario y los reformers',
+  'paquetes.editar': 'los paquetes',
+  'politicas.editar': 'las políticas',
+  'textos.editar': 'los textos y el ícono',
 };
 
 /** "Sus clases" va dentro de "todas las clases": quien ve todas no necesita la versión de las suyas. */
@@ -66,7 +96,9 @@ function hasEverything(set: ReadonlySet<PermissionKey>) {
 
 /** En orden del catálogo; "ver" sobra si también puede cambiar, y "sus clases" si trae la de todas. */
 function shownKeys(set: ReadonlySet<PermissionKey>): PermissionKey[] {
-  return PERMISSION_CATALOG.map((p) => p.key).filter((k) => set.has(k) && !(k === 'estudio.ver' && set.has('estudio.editar')) && !covered(set, k));
+  const verSobra = (k: PermissionKey) =>
+    (k === 'estudio.ver' && set.has('estudio.editar')) || (k === 'ajustes.ver' && set.has('paquetes.editar') && set.has('politicas.editar'));
+  return PERMISSION_CATALOG.map((p) => p.key).filter((k) => set.has(k) && !verSobra(k) && !covered(set, k));
 }
 
 export function describePermissions(name: string, perms: Iterable<PermissionKey>): string {

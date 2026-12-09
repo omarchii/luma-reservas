@@ -9,11 +9,11 @@ import { Avatar } from '@/components/kit/avatar';
 import { EmptyState } from '@/components/kit/empty-state';
 import { PageHead } from '@/components/kit/page-head';
 import { Pill } from '@/components/kit/pill';
-import { Segmented } from '@/components/kit/segmented';
+import { Pista } from '@/components/kit/pista';
 import { Sheet } from '@/components/kit/sheet';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { DESKTOP_MQ } from '@/lib/breakpoints';
+import { isDesktop } from '@/lib/breakpoints';
 import type { RoleKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
 import { NewMemberForm, SendInviteButton, type NewMemberData } from './nueva/new-member-form';
@@ -72,7 +72,7 @@ export function UsersView({ rows, newMember }: { rows: UserRow[]; newMember: New
             onClick={(e) => {
               // En computadora se agrega en una hoja sin salir de la lista; en el celular, en su propia pantalla.
               if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-              if (window.matchMedia(DESKTOP_MQ).matches) {
+              if (isDesktop()) {
                 e.preventDefault();
                 setAdding(true);
               }
@@ -85,7 +85,7 @@ export function UsersView({ rows, newMember }: { rows: UserRow[]; newMember: New
       />
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <Segmented label="Filtrar por rol" options={FILTERS} value={filter} onChange={setFilter} className="self-start" />
+        <Pista label="Filtrar por rol" options={FILTERS} value={filter} onChange={setFilter} className="self-start" />
         <label className="relative block lg:w-[340px]">
           <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <span className="sr-only">Buscar persona</span>
@@ -100,7 +100,7 @@ export function UsersView({ rows, newMember }: { rows: UserRow[]; newMember: New
         </label>
       </div>
 
-      <section aria-label="Personas" className="rounded-lg bg-surface px-4 py-1 shadow-[0_0_0_1px_var(--line)] lg:px-2.5 lg:pt-1.5 lg:pb-2.5">
+      <section aria-label="Personas" className="rounded-lg bg-surface px-4 py-1 shadow-line-ring lg:px-2.5 lg:pt-1.5 lg:pb-2.5">
         <p role="status" className="sr-only">
           {query || filter ? (shown.length === 1 ? '1 persona' : `${shown.length} personas`) : ''}
         </p>

@@ -1,0 +1,42 @@
+import { PARTES, esDelMenu } from '@/components/shell/nav-items';
+import { bajoRuta } from '@/lib/rutas';
+import { ajusteDe } from './ajustes-registro';
+
+export type Miga = { etiqueta: string; href?: string };
+
+/** Nombre genérico de cada hija, por si la página no pone el suyo con `<CrumbName>`. */
+export const NOMBRES_DE_HIJAS: Record<string, Record<string, string>> = {
+  '/panel/equipo': { nueva: 'Agregar al equipo', solicitudes: 'Solicitud', '*': 'Ficha' },
+  '/panel/usuarios': { nueva: 'Agregar persona', '*': 'Persona' },
+};
+
+const AJUSTES: Miga = { etiqueta: 'Ajustes', href: '/panel/ajustes' };
+
+function hija(base: string, resto: string[], nombre: string | undefined, porDefecto: string): Miga {
+  const fijos = NOMBRES_DE_HIJAS[base] ?? {};
+  return { etiqueta: nombre ?? fijos[resto[0]] ?? fijos['*'] ?? porDefecto };
+}
+
+const resto = (pathname: string, base: string) => pathname.slice(base.length + 1).split('/').filter(Boolean);
+
+/**
+ * «Dónde estás» (D-55): toda pantalla que no se abre desde el menú; las de Ajustes empiezan con «Ajustes ›».
+ * `nombre` es el de lo que muestra la pantalla (la coach, la persona). Avisos y las pantallas del menú no llevan.
+ */
+export function migasDe(pathname: string, nombre?: string): Miga[] {
+  if (esDelMenu(pathname)) return [];
+  const r = ajusteDe(pathname);
+  if (r) {
+    const rs = resto(pathname, r.href);
+    if (rs.length === 0) return [AJUSTES, { etiqueta: r.etiqueta }];
+    return [AJUSTES, { etiqueta: r.etiqueta, href: r.href }, hija(r.href, rs, nombre, r.etiqueta)];
+  }
+  const p = PARTES.find((x) => x.href !== '/panel' && bajoRuta(pathname, x.href));
+  if (p) return [{ etiqueta: p.etiqueta, href: p.href }, hija(p.href, resto(pathname, p.href), nombre, p.etiqueta)];
+  return [];
+}
+
+/** La madre (D-56): a dónde va la ✕ si no hay pantalla anterior. La miga anterior o, si no hay, Inicio. */
+export function madreDe(pathname: string): string {
+  return migasDe(pathname).at(-2)?.href ?? '/panel';
+}

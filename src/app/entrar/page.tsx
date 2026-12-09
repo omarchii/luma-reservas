@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { getCurrentMember } from '@/lib/session';
 import { safeNext } from '@/lib/safe-next';
-import { AuthHeading, AuthLayout } from '@/components/auth-layout';
+import { AUTH_FORMA, AuthHeading, AuthLayout } from '@/components/auth-layout';
 import { Notice } from '@/components/kit/notice';
 import { SignInForm } from './sign-in-form';
 
@@ -15,13 +15,15 @@ export default async function EntrarPage({
   if (await getCurrentMember()) redirect(next); // ya tiene sesión: no tiene que volver a entrar
   return (
     <AuthLayout>
-      {listo === '1' && (
-        <div role="status" className="mb-6">
-          <Notice tone="ok">Listo, tu contraseña quedó guardada. Ya puedes entrar.</Notice>
-        </div>
-      )}
-      <AuthHeading eyebrow="Panel del equipo" title="Qué gusto" highlight="verte." id="t-entrar" />
-      <SignInForm next={next} />
+      <div className={AUTH_FORMA}>
+        {listo === '1' && (
+          <div role="status">
+            <Notice tone="ok">Listo, tu contraseña quedó guardada. Ya puedes entrar.</Notice>
+          </div>
+        )}
+        <AuthHeading title="Entra al panel" id="t-entrar" lead="Con tu correo y tu contraseña del equipo." />
+        <SignInForm next={next} />
+      </div>
     </AuthLayout>
   );
 }

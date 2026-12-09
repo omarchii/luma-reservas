@@ -6,7 +6,7 @@ function Textarea({ className, ...props }: React.ComponentProps<'textarea'>) {
     <textarea
       data-slot="textarea"
       className={cn(
-        'min-h-32 w-full min-w-0 resize-y rounded-[var(--r-m)] border-[1.5px] border-[var(--field)] bg-surface px-4 py-3.5 text-base leading-normal text-ink transition-[border-color,box-shadow,background-color] duration-[var(--t-fast)] outline-none placeholder:text-muted-foreground hover:border-ink focus-visible:border-ink focus-visible:shadow-[0_0_0_3px_var(--bg),0_0_0_6px_var(--em)] disabled:cursor-not-allowed disabled:border-border disabled:bg-sunk disabled:text-muted-foreground read-only:border-border read-only:bg-sunk read-only:text-muted-foreground aria-invalid:border-err aria-invalid:ring-[3px] aria-invalid:ring-err/25 aria-invalid:focus-visible:border-err aria-invalid:focus-visible:ring-0 aria-invalid:focus-visible:shadow-[0_0_0_3px_var(--bg),0_0_0_6px_var(--err)] motion-reduce:transition-none',
+        'min-h-32 w-full min-w-0 resize-y rounded-[1rem] bg-surface px-4 py-3.5 text-base leading-normal text-ink shadow-[inset_0_0_0_1px_var(--line-2)] transition-[box-shadow,opacity] duration-200 outline-none placeholder:text-muted-ink placeholder:opacity-80 focus:shadow-[inset_0_0_0_1.5px_var(--ink)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-(--em) disabled:cursor-not-allowed disabled:opacity-50 read-only:shadow-[inset_0_0_0_1px_var(--line)] read-only:text-muted-ink aria-invalid:shadow-[inset_0_0_0_1.5px_var(--em)] aria-invalid:focus:shadow-[inset_0_0_0_1.5px_var(--em)] motion-reduce:transition-none',
         className,
       )}
       {...props}
