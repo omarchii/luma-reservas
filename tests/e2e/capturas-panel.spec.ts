@@ -289,6 +289,8 @@ test.describe('dueña, con cambios por publicar', () => {
           await p.getByRole('complementary', { name: 'La foto elegida' }).getByRole('button', { name: /^Acomodar / }).click();
           await expect(p.getByRole('group', { name: /^Acomodar la foto/ })).toBeVisible();
           await expect(p.getByRole('button', { name: 'Guardar', exact: true })).toBeEnabled();
+          // El foco baja la página al recortador: la foto entera se toma desde arriba, con el menú en su lugar.
+          await p.evaluate(() => window.scrollTo(0, 0));
           await foto(p, ancho, 'galeria-acomodar');
         }
       }
