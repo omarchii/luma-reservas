@@ -146,13 +146,13 @@ test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, 
   await visit(page, '/cuenta/datos');
   const compu = esComputadora(page);
   // En computadora, la ventana sobre Mis datos; en celular, su página (también hasta abajo: no cabe en la pantalla).
-  const abrir = async (liga: 'Llenarlo' | 'Actualizar') => {
-    await page.getByRole('link', { name: liga }).click();
+  const abrir = async (liga: 'Llenar tu salud' | 'Actualizar tu salud') => {
+    await page.getByRole('link', { name: liga, exact: true }).click();
     if (compu) await expect(page.getByRole('dialog', { name: 'Tu salud' })).toBeVisible();
     else await expect(page.getByRole('heading', { level: 1, name: 'Tu salud' })).toBeVisible();
   };
   const tuSalud = compu ? page.getByRole('dialog', { name: 'Tu salud' }) : page.locator('main');
-  await abrir('Llenarlo');
+  await abrir('Llenar tu salud');
   await foto(page, 'salud-nunca', !compu);
 
   // Lo del dibujo («Con datos y permiso»): la lesión, embarazo «No» y el contacto.
@@ -183,7 +183,7 @@ test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, 
   await foto(page, 'salud-guardo');
   await page.getByRole('button', { name: 'Cerrar el aviso' }).click();
 
-  if (compu) await abrir('Actualizar');
+  if (compu) await abrir('Actualizar tu salud');
   await foto(page, 'salud-con', !compu);
 
   // C1: con el permiso ya dado y sin la casilla, el error se ve entero sobre el pie (la ventana baja hasta él).
@@ -212,7 +212,7 @@ test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, 
   await foto(page, 'salud-borro');
   await page.getByRole('button', { name: 'Cerrar el aviso' }).click();
 
-  if (compu) await abrir('Llenarlo');
+  if (compu) await abrir('Llenar tu salud');
   await expect(tuSalud.getByText(/^Borraste tus datos de salud el /)).toBeVisible();
   await foto(page, 'salud-borrada', !compu);
 });

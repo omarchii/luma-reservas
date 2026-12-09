@@ -66,7 +66,7 @@ async function guardarLesion(page: Page, cual: string) {
   await expect(aviso(page).filter({ hasText: GUARDADA })).toBeVisible();
 }
 
-/** Desde Mis datos, abre Tu salud con la liga de su tarjeta («Llenarlo» o «Actualizar»). */
+/** Desde Mis datos, abre Tu salud con la liga de su tarjeta («Llenar tu salud» o «Actualizar tu salud»). */
 async function abrirTuSalud(page: Page) {
   await tarjetaSalud(page).getByRole('link').click();
   if (esComputadora(page)) await expect(page.getByRole('dialog', { name: 'Tu salud' })).toBeVisible();
@@ -352,7 +352,7 @@ test('Tu salud: después de borrar, la lesión no regresa con «atrás», «adel
       await page.goBack();
       await expect(page).toHaveURL(/\/cuenta\/datos$/);
       await expect(tarjetaSalud(page).getByText(/^Nos diste tu permiso el/)).toBeVisible();
-      await expect(tarjetaSalud(page).getByRole('link', { name: 'Actualizar' })).toBeVisible();
+      await expect(tarjetaSalud(page).getByRole('link', { name: 'Actualizar tu salud', exact: true })).toBeVisible();
       // El aviso era de la otra página: no la sigue.
       await expect(aviso(page)).toHaveCount(0);
       await page.goForward();

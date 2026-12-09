@@ -82,7 +82,7 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
   const [saludAbierta, setSaludAbierta] = useState(hayQueAbrirSalud);
   const [ventana, setVentana] = useState(() => ({ n: 0, salud }));
   const [borrar, setBorrar] = useState(false);
-  // Ya borrado, la ventana no vuelve: el foco va a la liga de Tu salud («Llenarlo»), lo que queda a la vista.
+  // Ya borrado, la ventana no vuelve: el foco va a la liga de Tu salud («Llenar tu salud»), lo que queda a la vista.
   const ligaSalud = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
     soltarAbrirSalud();
@@ -133,7 +133,8 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
             abrirLaSalud();
           }}
         >
-          <span>{datos.permisoEl ? 'Actualizar' : 'Llenarlo'}</span>
+          {/* A13 del C8: dice de qué es la liga. */}
+          <span>{datos.permisoEl ? 'Actualizar tu salud' : 'Llenar tu salud'}</span>
         </Link>
       </section>
       <CerrarTodos />
@@ -142,7 +143,10 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
         ¿Quieres borrar tu cuenta?{' '}
         {datos.waBorrarCuenta ? (
           <a href={datos.waBorrarCuenta} target="_blank" rel="noreferrer" className={LIGA}>
-            <span>Escríbenos</span>
+            {/* El texto escondido va dentro del `span`: `.a-lnk > span` lo volvería parte del renglón (A1 del C8). */}
+            <span>
+              Escríbenos<span className="sr-only"> (abre WhatsApp)</span>
+            </span>
           </a>
         ) : (
           'Escríbenos'
