@@ -128,6 +128,7 @@ export function TeamScreen({ initial, canEdit, requests, note }: { initial: Item
 
         {hayLado ? (
           <ConLado
+            enAngosto={n > 0 ? 'abajo' : 'no'}
             ladoLabel={requests ? (n > 0 ? 'Solicitudes y vista previa' : 'Solicitudes') : 'Vista previa'}
             lado={
               <>
