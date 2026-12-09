@@ -15,6 +15,7 @@ import { groupItems, matchItems, type SearchItem } from '@/lib/search';
 import { cn } from '@/lib/utils';
 import { NAV_ICONS } from './nav-icons';
 import { iconoDeRuta } from './nav-items';
+import { useSaveBarSlot } from './save-bar-context';
 
 // El buscador es de computadora (desde 1024 px, como el menú lateral): en el teléfono no se abre (ni con el atajo) y se cierra si la ventana se achica.
 
@@ -80,15 +81,28 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
   const request = useRef(0);
   // Enter antes de que llegue la lista: lo escrito en ese momento. Se abre su primer resultado cuando llegue.
   const pendingEnter = useRef<string | null>(null);
+  // Se cerró para preguntar «¿Salir sin guardar?»: el buscador no devuelve el foco (se lo quitaría a la hoja); la hoja lo
+  // devuelve al botón de la barra al cerrarse.
+  const preguntando = useRef(false);
+  // Las pantallas de hoy avisan con la barra de guardar (como la ✕ en useRegresar): parpadea y no se sale.
+  const { state: saveBar, bump } = useSaveBarSlot();
+  const sucio = !!saveBar?.dirty;
 
   const go = useCallback(
     (item: SearchItem | undefined) => {
       if (!item) return;
-      setOpen(false);
+      if (sucio) {
+        // Se cierra para que se vea la barra («Guarda o descarta antes de salir»); el foco vuelve al botón.
+        setOpen(false);
+        bump();
+        return;
+      }
       // Con cambios sin guardar, la misma hoja «¿Salir sin guardar?» que la ✕ y los enlaces; sin cambios, salta directo.
-      if (!pedirSalir(() => router.push(item.href))) router.push(item.href);
+      preguntando.current = pedirSalir(() => router.push(item.href), trigger.current);
+      setOpen(false);
+      if (!preguntando.current) router.push(item.href);
     },
-    [router],
+    [router, sucio, bump],
   );
 
   /** Pide las personas. Al acercarse al botón, al abrir y con «Volver a intentar». Una sola consulta a la vez. */
@@ -128,6 +142,7 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
   const openPalette = useCallback(() => {
     if (!isDesktop()) return;
     pendingEnter.current = null;
+    preguntando.current = false;
     setQuery('');
     setActive(0);
     setOpen(true);
@@ -241,8 +256,9 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
             ref={popup}
             aria-label="Buscar o ir a"
             initialFocus={input}
-            // Al cerrar, el foco vuelve al botón de la barra de arriba (también si se abrió con el atajo).
-            finalFocus={trigger}
+            // Al cerrar, el foco vuelve al botón de la barra de arriba (también si se abrió con el atajo); no si se cerró
+            // para preguntar «¿Salir sin guardar?»: el foco es de la hoja, y ella lo devuelve al botón.
+            finalFocus={() => (preguntando.current ? false : (trigger.current ?? true))}
             className="fixed top-[12vh] left-1/2 z-[71] w-[min(600px,calc(100vw-24px))] -translate-x-1/2 overflow-hidden rounded-[var(--r-l)] bg-surface text-ink shadow-lift ring-1 ring-border outline-none transition-[translate,scale,opacity] duration-(--t-base) ease-out-soft data-starting-style:-translate-y-3 data-starting-style:scale-[.97] data-starting-style:opacity-0 data-ending-style:-translate-y-3 data-ending-style:scale-[.97] data-ending-style:opacity-0 motion-reduce:transition-none"
           >
             <div className="flex items-center gap-3 border-b border-border pr-2 pl-4.5">
