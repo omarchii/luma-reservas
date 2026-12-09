@@ -204,14 +204,11 @@ describe('los huecos (las horas de siempre sin clase, lectura 3)', () => {
     expect(cierra[3].huecos).toEqual(SIEMPRE);
   });
 
-  it('una clase a las 19:30 tapa dos horas, y quien abre con «Ver sus clases» cuenta también las que no ve', async () => {
+  it('una clase a las 19:30 tapa dos horas', async () => {
+    // Quien abre clases ve todas (menor 7 de la revisión de la rama de la 2b): ya no hay huecos para quien solo ve las suyas.
     const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
     await db.insert(classSession).values({ localDate: '2026-11-25', startsAt: at('2026-11-25', '19:30'), durationMinutes: 50, coachId: ross.id });
     expect((await semanaParaEquipo(db, gerencia, LUNES, NOW, { storage })).dias[2].huecos).toEqual(['18:00']);
-    const gaby = await makeEquipo(db, 'coach', { coachId: studio.coachId, permissions: ['clases.ver_propias', 'clases.abrir'] });
-    const mie = (await semanaParaEquipo(db, gaby, LUNES, NOW, { storage })).dias[2];
-    expect(mie.clases).toEqual([]);
-    expect(mie.huecos).toEqual(['18:00']);
   });
 
   it('el horario de atención ya no cuenta: un día en que el estudio no atiende enseña sus horas de siempre', async () => {
@@ -256,6 +253,13 @@ describe('quién ve qué', () => {
     const s = await semanaParaEquipo(db, await makeEquipo(db, 'recepcion'), LUNES, NOW, { storage });
     expect(s.dias.every((d) => !('huecos' in d))).toBe(true);
     expect(s.dias[2].clases.map((x) => x.id)).toEqual([c.mie8, c.mie18]);
+  });
+
+  it('con «Abrir clases y días» pero sin «Ver todas las clases», tampoco huecos: no podría abrir ahí (menor 7)', async () => {
+    await armar();
+    const e = await makeEquipo(db, 'coach', { coachId: studio.coachId, permissions: ['clases.ver_propias', 'clases.abrir'] });
+    const s = await semanaParaEquipo(db, e, LUNES, NOW, { storage });
+    expect(s.dias.every((d) => !('huecos' in d))).toBe(true);
   });
 
   it('la coach con «Ver sus clases» solo recibe las suyas; sin ver clases, nada', async () => {

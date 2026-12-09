@@ -280,6 +280,9 @@ describe('volver a abrir el día, la mañana o la tarde', () => {
     await cerrarDia(db, gerencia, { date: DIA }, NOW);
     await expect(reabrirDia(db, await makeEquipo(db, 'recepcion'), { date: DIA, parte: 'dia' }, NOW)).rejects.toThrow(SIN_PERMISO);
     await expect(reabrirDia(db, await makeEquipo(db, 'coach', { coachId: studio.coachId }), { date: DIA, parte: 'dia' }, NOW)).rejects.toThrow(SIN_PERMISO);
+    // Como «Cerrar este día»: toca las clases de todo el estudio, así que pide también «Ver todas las clases» (menor 7).
+    const sinVerTodas = await makeEquipo(db, 'coach', { coachId: studio.coachId, permissions: ['clases.ver_propias', 'clases.abrir'] });
+    await expect(reabrirDia(db, sinVerTodas, { date: DIA, parte: 'dia' }, NOW)).rejects.toThrow(SIN_PERMISO);
     await expect(reabrirDia(db, gerencia, { date: '2026-02-30', parte: 'dia' }, NOW)).rejects.toThrow('Revisa la fecha.');
     await expect(reabrirDia(db, gerencia, { date: '2026-11-22', parte: 'dia' }, NOW)).rejects.toThrow('Ese día ya pasó.');
     await expect(reabrir(db, SISTEMA, { date: DIA, parte: 'noche' as 'dia' }, NOW)).rejects.toThrow('Revisa qué parte del día.');

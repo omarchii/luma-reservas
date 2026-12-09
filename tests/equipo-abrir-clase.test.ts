@@ -375,4 +375,10 @@ describe('quién puede', () => {
     }
     expect((await db.select().from(classSession)).length).toBe(1);
   });
+
+  it('con «Abrir clases y días» pero sin «Ver todas las clases», no abre (como «Cerrar este día»; menor 7)', async () => {
+    const e = await makeEquipo(db, 'coach', { coachId: studio.coachId, permissions: ['clases.ver_propias', 'clases.abrir'] });
+    await expect(abrirClaseEquipo(db, e, { date: VIERNES, time: '08:00', coachId: studio.coachId }, NOW)).rejects.toThrow(SIN_PERMISO);
+    expect(await db.select().from(classSession)).toEqual([]);
+  });
 });

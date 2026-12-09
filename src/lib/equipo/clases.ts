@@ -105,9 +105,11 @@ export async function cerrarDia(db: Db, e: Equipo, input: { date: string; classI
  * «Volver a abrir» el día, la mañana o la tarde (spec del panel, lectura 5; plan de la 2b, decisión 8), con «Abrir una
  * clase o un día antes». Solo lo cerrado con «Cerrar este día» que aún no empieza; quedan vacías, sin avisos a las alumnas
  * (a la coach de cada una, sí: `reabrir`). La bitácora dice cuántas se abrieron y cuántas no (a esa hora ya hay otra
- * clase), en la misma transacción; si no se abrió ninguna, no hay nada que anotar.
+ * clase), en la misma transacción; si no se abrió ninguna, no hay nada que anotar. Como «Cerrar este día», pide también
+ * «Ver todas las clases» (menor 7 de la revisión de la rama de la 2b).
  */
 export async function reabrirDia(db: Db, e: Equipo, input: { date: string; parte: ParteDelDia }, now: Date) {
+  puede(e, 'clases.ver_todas');
   const actor = puede(e, 'clases.abrir');
   return reabrir(db, actor, input, now, async (tx, r) => {
     if (r.reabiertas === 0) return;

@@ -10,13 +10,18 @@ import { puede, type Equipo } from './acceso';
 
 /*
  * «Abrir una clase o un día antes» desde el panel (sección 12 de la spec; plan de la 2b, decisiones 5 y 7): todo pide
- * `clases.abrir` y deja su renglón en la bitácora, en la misma transacción. Resúmenes en tercera persona, sin alumnas.
+ * `clases.abrir` (abrir una clase, además, `clases.ver_todas`) y deja su renglón en la bitácora, en la misma transacción.
+ * Resúmenes en tercera persona, sin alumnas.
  */
 
 const cuando = (c: { localDate: string; startsAt: Date }) => `${dayMonth(c.localDate)} a ${laHora(studioTime(c.startsAt))}`;
 
-/** Abre una clase extra en un hueco (decisión 7). */
+/**
+ * Abre una clase extra en un hueco (decisión 7). Como «Cerrar este día», pide también «Ver todas las clases»: busca el
+ * hueco entre las clases de todo el estudio (menor 7 de la revisión de la rama de la 2b).
+ */
 export async function abrirClaseEquipo(db: Db, e: Equipo, input: { date: string; time: string; coachId: string; durationMinutes?: number }, now: Date) {
+  puede(e, 'clases.ver_todas');
   const actor = puede(e, 'clases.abrir');
   return abrirClase(db, actor, input, now, async (tx, cls) => {
     const [coach] = await tx.select({ name: teamMember.name }).from(teamMember).where(eq(teamMember.id, cls.coachId));

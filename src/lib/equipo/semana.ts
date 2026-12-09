@@ -89,7 +89,7 @@ export type SemanaEquipo = {
 
 /**
  * La semana que empieza ese lunes. Pide ver clases («Ver todas las clases» o «Ver sus clases»); quien solo ve las suyas
- * recibe solo esas (`acceso().ver`). Los huecos, solo con `clases.abrir`.
+ * recibe solo esas (`acceso().ver`). Los huecos, solo con `clases.abrir` y `clases.ver_todas`.
  */
 export async function semanaParaEquipo(
   db: DbOrTx,
@@ -110,7 +110,8 @@ export async function semanaParaEquipo(
     .from(classSession)
     .where(and(gte(classSession.localDate, lunes), lte(classSession.localDate, domingo)))
     .orderBy(asc(classSession.startsAt));
-  const conHuecos = e.permissions.has('clases.abrir');
+  // Con «Ver todas las clases», como `abrirClaseEquipo` (menor 7): sin él no podría abrir en el hueco.
+  const conHuecos = e.permissions.has('clases.abrir') && e.permissions.has('clases.ver_todas');
   // El horario de atención ya no limita los huecos ni abrir una clase (D-50): solo decide si el domingo sale a quien abre
   // clases (decisión del usuario, 2026-12-08).
   const atencion = conHuecos ? await horarioDeAtencion(db) : null;
