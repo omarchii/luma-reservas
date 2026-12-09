@@ -57,7 +57,7 @@ export function Sheet({ open, onOpenChange, title, eyebrow, description, childre
             'transition-[translate,opacity] duration-500 ease-ui data-dragging:transition-none motion-reduce:transition-none',
             'data-starting-style:translate-y-12 data-starting-style:opacity-0 data-ending-style:translate-y-12 data-ending-style:opacity-0',
             'lg:inset-auto lg:top-1/2 lg:left-1/2 lg:max-h-[86dvh] lg:w-[min(28.75rem,calc(100vw-2.5rem))] lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-[1.5rem] lg:shadow-[0_24px_60px_-20px_rgba(44,44,44,.3)]',
-            'lg:transition-opacity lg:duration-[250ms] lg:data-starting-style:-translate-y-1/2 lg:data-ending-style:-translate-y-1/2',
+            'lg:transition-opacity lg:duration-[250ms] lg:motion-reduce:transition-none lg:data-starting-style:-translate-y-1/2 lg:data-ending-style:-translate-y-1/2',
             className,
           )}
         >
