@@ -32,7 +32,7 @@ export function PhoneField({ id, label, value, onChange, hint, error, readOnly, 
 
   const ids = describedBy(hint && `${id}-hint`, error && `${id}-error`);
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       {hint && (
         <p id={`${id}-hint`} className="-mt-1 text-base text-muted-foreground">
@@ -52,7 +52,7 @@ export function PhoneField({ id, label, value, onChange, hint, error, readOnly, 
               {country}
             </span>
           )}
-          <span aria-hidden className="text-[15px] tabular-nums">
+          <span aria-hidden className="tabular-nums">
             +{callingCode(country)}
           </span>
           {!readOnly && <ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />}

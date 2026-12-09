@@ -126,7 +126,7 @@ export function LimitedField({
   } as const;
 
   return (
-    <div ref={wrap} className="flex flex-col gap-2">
+    <div ref={wrap} className="flex flex-col gap-1.5">
       <Label htmlFor={id} className={labelClassName}>
         {label}
       </Label>
