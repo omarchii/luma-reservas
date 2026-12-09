@@ -174,6 +174,24 @@ test.describe('la dirección /cuenta/salud en celular, con Sofía', () => {
     await expect(page.getByRole('link', { name: 'Regresar a Mis datos' })).toHaveAttribute('href', '/cuenta/datos');
     await revisarAccesibilidad(page);
   });
+
+  // C8 (cuenta-17): a 360, en dos columnas, «Laura Martínez» y «998 000 0000» se cortaban. Sin lugar, uno debajo del otro.
+  test('el contacto de emergencia: a 390 lado a lado; a 360 uno debajo del otro y lo escrito cabe entero', async ({ page }) => {
+    test.skip(esComputadora(page), 'Solo en celular');
+    await visit(page, '/cuenta/salud');
+    const nombre = page.getByLabel('Su nombre');
+    const celular = page.getByLabel('Su celular');
+    await nombre.fill('Laura Martínez');
+    await celular.fill('998 000 0000');
+    const cabe = (campo: typeof nombre) => campo.evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth);
+    expect((await nombre.boundingBox())!.y).toBe((await celular.boundingBox())!.y);
+    expect(await cabe(nombre)).toBe(true);
+    expect(await cabe(celular)).toBe(true);
+    await page.setViewportSize({ width: 360, height: 800 });
+    expect((await celular.boundingBox())!.y).toBeGreaterThan((await nombre.boundingBox())!.y);
+    expect(await cabe(nombre)).toBe(true);
+    expect(await cabe(celular)).toBe(true);
+  });
 });
 
 /**

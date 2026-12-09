@@ -273,6 +273,36 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(verlo(page)).toHaveCount(2);
     });
 
+    // C8 (espera-12, DESIGN_RULES §6): a 360 «Tu lugar te espera» se encimaba con la hora (y con «10:00 AM», más). En la
+    // tarjeta angosta cede primero el ícono y, si aún no cabe, el texto baja a dos renglones; la hora no se toca.
+    test('por día a 360: la hora y «Tu lugar te espera» no se enciman, ni con «10:00»; a 390 con su ícono', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto || ancho !== 'cel', 'La tarjeta de celular');
+      await visit(page, '/');
+      for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      const dias = page.getByRole('group', { name: 'Días' }).getByRole('button');
+      const tarjeta = page.getByRole('main').locator(`a[href^="/clase/${casos(ancho).oferta}"]`).filter({ visible: true, hasNotText: /^Verlo$/ });
+      for (let i = 0, n = await dias.count(); i < n && !(await tarjeta.count()); i++) {
+        await dias.nth(i).click();
+        await expect(dias.nth(i)).toHaveAttribute('aria-pressed', 'true');
+      }
+      const estado = tarjeta.getByText('Tu lugar te espera').filter({ visible: true });
+      /** Del final de la hora al principio de lo escrito del estado (con `Range`: la letra, no su caja). */
+      const aire = (hora?: string) =>
+        tarjeta.evaluate((a, h) => {
+          const hora = a.querySelector('span.tabular-nums')!;
+          if (h) hora.firstChild!.textContent = h;
+          const texto = [...a.querySelectorAll('span')].find((s) => s.checkVisibility() && s.textContent === 'Tu lugar te espera')!;
+          const caja = (n: Node) => { const r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()]; };
+          return Math.min(...caja(texto).map((r) => r.left)) - Math.max(...caja(hora).map((r) => r.right));
+        }, hora);
+      await expect(estado.locator('svg')).toBeVisible();
+      expect(await aire()).toBeGreaterThanOrEqual(12);
+      await page.setViewportSize({ width: 360, height: 800 });
+      await expect(estado.locator('svg')).toBeHidden();
+      expect(await aire()).toBeGreaterThanOrEqual(12);
+      expect(await aire('10')).toBeGreaterThanOrEqual(12);
+    });
+
     test('en «cambiar de clase» no hay lista de espera ni el renglón «Verlo» (aunque lo haya cerrado)', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       const { cambiar, llena, llenaDia } = casos(ancho);
