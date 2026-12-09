@@ -224,6 +224,8 @@ export async function changeCoachInTx(
         .select({ id: teamMember.id, name: teamMember.name })
         .from(teamMember)
         .where(and(eq(teamMember.id, coachId), isNull(teamMember.removedAt), eq(teamMember.kind, 'instructora')))
+        // `for share`: si alguien la está quitando del equipo, se espera y ya no se encuentra (caso 8 de Fable de la 2b).
+        .for('share')
     : [];
   if (!coach) throw new UserFacingError('No encontramos a esa coach.');
   // Una coach no da dos clases a la vez (no lo dice el plan; se valida porque cuesta una consulta).

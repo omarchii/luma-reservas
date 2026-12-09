@@ -1,0 +1,100 @@
+import { eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db';
+import { classSession, teamMember } from '@/db/schema';
+import { reabrir } from '@/lib/booking/reabrir';
+import { syncCatalog } from '@/lib/permissions/service';
+import { removeTeamMember } from '@/lib/team/service';
+import { SISTEMA, at, makeClass, makeSlots, makeStudio, type Studio } from './helpers/booking';
+import { createTestDb, makeMember } from './helpers/db';
+import { version } from './helpers/horario';
+
+/*
+ * Caso 8 de Fable de la 2b (decidido por el usuario el 2026-12-08): no se quita del equipo a una coach mientras dé un turno
+ * del horario de siempre que vale hoy o más adelante, ni mientras tenga clases en pie por dar. Esconderla de la web sí se
+ * puede. Volver a abrir un día no revive una clase de quien ya no está.
+ */
+
+// Lunes 7 de diciembre de 2026, 10:00 AM en Cancún.
+const NOW = at('2026-12-07', '10:00');
+let db: Db;
+let studio: Studio;
+let duena: Awaited<ReturnType<typeof makeMember>>;
+
+beforeEach(async () => {
+  db = await createTestDb();
+  await syncCatalog(db);
+  duena = await makeMember(db);
+  studio = await makeStudio(db);
+});
+
+const versionDe = async (id: string) => (await db.select({ v: teamMember.version }).from(teamMember).where(eq(teamMember.id, id)))[0].v;
+const quitar = async (id: string) => removeTeamMember(db, duena, id, { expectedVersion: await versionDe(id), now: NOW });
+const quitada = async (id: string) => (await db.select({ r: teamMember.removedAt }).from(teamMember).where(eq(teamMember.id, id)))[0].r !== null;
+
+describe('quitar del equipo a una coach con turno o clases', () => {
+  it('no se quita si da un turno del horario de siempre: dice cuál', async () => {
+    for (const weekday of [0, 1, 2, 3]) await version(db, { weekday, turno: 'tarde', desde: '2000-01-01', horas: ['18:00', '19:00'], coachId: studio.coachId });
+    await expect(quitar(studio.coachId)).rejects.toMatchObject({ message: 'Da las tardes de lunes a jueves: elige quién las da primero.' });
+    expect(await quitada(studio.coachId)).toBe(false);
+  });
+
+  it('nombra mañanas y tardes, y los días sueltos uno por uno', async () => {
+    await makeSlots(db, [
+      { weekday: 5, startTime: '09:00', coachId: studio.coachId },
+      { weekday: 0, startTime: '18:00', coachId: studio.coachId },
+      { weekday: 2, startTime: '18:00', coachId: studio.coachId },
+    ]);
+    await expect(quitar(studio.coachId)).rejects.toMatchObject({ message: 'Da las mañanas del sábado y las tardes del lunes y miércoles: elige quién las da primero.' });
+  });
+
+  it('cuenta un turno que da desde una fecha que viene', async () => {
+    await version(db, { weekday: 4, turno: 'manana', desde: '2026-12-18', horas: ['08:00'], coachId: studio.coachId });
+    await expect(quitar(studio.coachId)).rejects.toMatchObject({ message: 'Da las mañanas del viernes: elige quién las da primero.' });
+  });
+
+  it('no cuenta un turno que ya dejó de dar, ni una hora apagada', async () => {
+    const [otra] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
+    // El martes en la tarde lo daba ella hasta el 1 de diciembre; desde ahí, Ross.
+    await version(db, { weekday: 1, turno: 'tarde', desde: '2000-01-01', horas: ['18:00'], coachId: studio.coachId });
+    await version(db, { weekday: 1, turno: 'tarde', desde: '2026-12-01', horas: ['18:00'], coachId: otra.id });
+    await makeSlots(db, [{ weekday: 3, startTime: '09:00', coachId: studio.coachId, active: false }]);
+    await quitar(studio.coachId);
+    expect(await quitada(studio.coachId)).toBe(true);
+  });
+
+  it('no se quita si tiene clases en pie por dar: dice cuántas', async () => {
+    await makeClass(db, studio, '2026-12-08', '08:00');
+    await makeClass(db, studio, '2026-12-09', '08:00');
+    await makeClass(db, studio, '2026-12-10', '08:00');
+    // Las que ya pasaron y las canceladas no cuentan.
+    await makeClass(db, studio, '2026-12-07', '08:00');
+    const cancelada = await makeClass(db, studio, '2026-12-11', '08:00');
+    await db.update(classSession).set({ status: 'cancelada' }).where(eq(classSession.id, cancelada));
+    await expect(quitar(studio.coachId)).rejects.toMatchObject({ message: 'Tiene 3 clases por dar: cámbialas de coach primero.' });
+    expect(await quitada(studio.coachId)).toBe(false);
+  });
+
+  it('con una sola clase lo dice en singular', async () => {
+    await makeClass(db, studio, '2026-12-08', '08:00');
+    await expect(quitar(studio.coachId)).rejects.toMatchObject({ message: 'Tiene 1 clase por dar: cámbiala de coach primero.' });
+  });
+
+  it('sin turno ni clases por dar, se quita', async () => {
+    await makeClass(db, studio, '2026-12-07', '08:00');
+    expect(await quitar(studio.coachId)).toMatchObject({ id: studio.coachId, name: 'Gaby' });
+    expect(await quitada(studio.coachId)).toBe(true);
+  });
+});
+
+describe('volver a abrir un día con una clase de quien ya no está', () => {
+  it('no la revive: lo dice', async () => {
+    const id = await makeClass(db, studio, '2026-12-09', '19:00');
+    await db.update(classSession).set({ status: 'cancelada', cancelledAt: NOW, cancelOrigen: 'dia' }).where(eq(classSession.id, id));
+    await quitar(studio.coachId);
+    await expect(reabrir(db, SISTEMA, { date: '2026-12-09', parte: 'dia' }, NOW)).rejects.toMatchObject({
+      message: 'Gaby ya no está en el equipo: su clase de las 7:00 PM no se puede volver a abrir. Abre otra en ese hueco.',
+    });
+    expect((await db.select({ s: classSession.status }).from(classSession).where(eq(classSession.id, id)))[0].s).toBe('cancelada');
+  });
+});

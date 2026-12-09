@@ -77,6 +77,7 @@ La fuente de verdad visual siguen siendo los HTML de `docs/diseno/p3/`. Si el c�
 ### "Quitar del equipo"
 - Botón en la ficha, solo para quien puede editar el equipo.
 - Se quita al momento, sin diálogo, con el aviso "Quitaste a … del equipo." y Deshacer durante 7 s. Si salía en la página, el aviso suma "Deja de salir en tu página en unos minutos." (cambiado por el usuario el 2026-12-08, ver «Esconder y quitar cambian la web al momento»).
+- No se quita a una coach mientras dé un turno del horario de siempre que vale hoy o más adelante, ni mientras tenga clases en pie por dar (decidido por el usuario el 2026-12-08, caso 8 de Fable de la 2b): el error dice qué da («Da las tardes de lunes a jueves: elige quién las da primero.», «Tiene 3 clases por dar: cámbialas de coach primero.»). Esconderla de la web sí se puede. «Volver a abrir» un día no revive una clase de quien ya no está.
 - Columna nueva `team_member.removed_at` (migración 0010). Una ficha quitada:
   - no sale en la lista del equipo, ni en el buscador, ni en las vistas previas;
   - sale de la página al momento (se pide reconstruir la web) y no cuenta como cambio sin publicar. **Solo se deshace en los 7 s del aviso** (aceptado por el usuario el 2026-12-08): ya no hay «… ya no sale en tu página» en Publicar ni «Regresar» que la devuelva al equipo;

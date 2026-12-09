@@ -8,6 +8,7 @@ import { assertPhotoExists, photoViews, type PhotoView } from '@/lib/photos/serv
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { joinEs } from '@/lib/text';
 import { isUuid, parseInput } from '@/lib/validation';
+import { clasesPorDar, mensajeClases, mensajeTurnos, turnosQueDa } from './lo-que-da';
 import { TEAM_FIELD_LABELS, teamInput, type TeamKind } from './schemas';
 import { withdrawOpenRequestForMember } from './withdraw';
 
@@ -192,16 +193,32 @@ export async function reorderTeam(db: DbOrTx, actor: Actor, orderedIds: unknown,
 
 /**
  * "Quitar del equipo": deja de verse en el panel y sale de la página cuando se publique. No se borra.
- * Cierra su solicitud abierta (con aviso a la coach) y suelta su cuenta.
+ * Cierra su solicitud abierta (con aviso a la coach) y suelta su cuenta. No se quita mientras dé un turno del horario de
+ * siempre que vale hoy o más adelante, ni mientras tenga clases en pie por dar (caso 8 de Fable de la 2b): primero se
+ * cambia quién las da. Esconderla de la web sí se puede.
  */
-export async function removeTeamMember(db: DbOrTx, actor: Actor, id: string, opts: { expectedVersion: number }): Promise<{ id: string; name: string }> {
+export async function removeTeamMember(
+  db: DbOrTx,
+  actor: Actor,
+  id: string,
+  opts: { expectedVersion: number; now?: Date },
+): Promise<{ id: string; name: string }> {
   assertCan(actor, 'equipo.editar');
   if (!isUuid(id)) throw new UserFacingError(TEAM_NOT_FOUND);
+  const now = opts.now ?? new Date();
   return db.transaction(async (tx) => {
-    // Orden de bloqueo de siempre: primero la ficha y después su solicitud.
+    // El candado del horario antes que nada (como `guardarHorario` y el reloj; los de aviso van antes de las filas): nadie
+    // le da un turno ni crea sus clases mientras se revisa.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:horario'))`);
+    // Luego la ficha y después su solicitud. Con la ficha bloqueada, quien le pasa una clase (cambiar la coach, abrir una
+    // extra, volver a abrir un día) la lee `for share` y espera: después ya la ve quitada.
     const [current] = await tx.select().from(teamMember).where(eq(teamMember.id, id)).for('update');
     if (!current || current.removedAt) throw new UserFacingError(TEAM_NOT_FOUND);
     if (current.version !== opts.expectedVersion) throw new ConflictError();
+    const turnos = await turnosQueDa(tx, id, now);
+    if (turnos.length > 0) throw new UserFacingError(mensajeTurnos(turnos));
+    const clases = await clasesPorDar(tx, id, now);
+    if (clases > 0) throw new UserFacingError(mensajeClases(clases));
     await withdrawOpenRequestForMember(tx, actor.id, { id, name: current.name }, 'ficha_quitada');
     const at = new Date();
     await tx.update(teamMember).set({ removedAt: at, userId: null, version: current.version + 1, updatedAt: at }).where(eq(teamMember.id, id));

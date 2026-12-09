@@ -113,6 +113,8 @@ export async function abrirClase(
             .select({ id: teamMember.id, name: teamMember.name, kind: teamMember.kind })
             .from(teamMember)
             .where(and(eq(teamMember.id, input.coachId), isNull(teamMember.removedAt)))
+            // `for share`: si alguien la está quitando del equipo, se espera y ya no se encuentra (caso 8 de Fable de la 2b).
+            .for('share')
         : [];
       if (!coach) throw new UserFacingError('No encontramos a esa coach.');
       if (coach.kind !== 'instructora') throw new UserFacingError(`${coachShortName(coach.name)} no da clases: elige a una coach.`);

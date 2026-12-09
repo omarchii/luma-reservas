@@ -1,12 +1,13 @@
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
-import { classSession } from '@/db/schema';
+import { classSession, teamMember } from '@/db/schema';
 import { avisarCoach } from '@/lib/equipo/avisos-coach';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { PARTES, PARTE_NO_VALE, enLaParte, type CancelOrigen, type ParteDelDia } from './class-cancel';
 import { UNA_POR_HORA, YA_HAY_OTRA, candadoDelDia, seEncima } from './class-move';
 import { actorId, assertStudio, inBookingTx, pgConstraint, type ClassRow, type StudioActor } from './core';
-import { isRealDate, studioDate } from './time';
+import { coachShortName } from './coach-name';
+import { isRealDate, laHora, studioDate, studioTime } from './time';
 
 /*
  * Volver a abrir un día, su mañana o su tarde (spec del panel, sección 11 y lectura 5; plan de la 2b, decisión 8). Solo lo
@@ -16,8 +17,9 @@ import { isRealDate, studioDate } from './time';
  * se les avisa (decisión 15). A la coach de cada clase que vuelve, sí, al momento y en la campana (decisión 16; spec del
  * panel, parte 2, sección 7), salvo que sea ella quien la vuelve a abrir. Si a esa hora ya hay otra clase en pie (una
  * extra en su hueco), esa no se abre y se cuenta aparte.
- * Candados: el del día (como mover y abrir una clase), luego las clases del día por id, leídas ya con él. El aviso no toma
- * candados.
+ * Candados: el del día (como mover y abrir una clase), luego las clases del día por id, leídas ya con él, y las fichas de
+ * sus coaches `for share` (si alguien la está quitando del equipo, se espera y se ve quitada). El aviso no toma candados.
+ * Una clase de una coach que ya no está en el equipo no se vuelve a abrir (caso 8 de Fable de la 2b).
  */
 
 const MIN = 60_000;
@@ -61,6 +63,19 @@ export async function reabrir(
       const delDia = await tx.select().from(classSession).where(eq(classSession.localDate, input.date)).orderBy(asc(classSession.id)).for('no key update');
       const clases = delDia.filter(porAbrir).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
       if (clases.length === 0) throw new UserFacingError(NADA_QUE_ABRIR[input.parte]);
+      const coaches = await tx
+        .select({ id: teamMember.id, name: teamMember.name, removedAt: teamMember.removedAt })
+        .from(teamMember)
+        .where(inArray(teamMember.id, [...new Set(clases.map((c) => c.coachId))]))
+        .orderBy(asc(teamMember.id))
+        .for('share');
+      const fuera = new Map(coaches.filter((x) => x.removedAt !== null).map((x) => [x.id, x.name]));
+      const deQuienSeFue = clases.find((c) => fuera.has(c.coachId));
+      if (deQuienSeFue) {
+        throw new UserFacingError(
+          `${coachShortName(fuera.get(deQuienSeFue.coachId)!)} ya no está en el equipo: su clase de ${laHora(studioTime(deQuienSeFue.startsAt))} no se puede volver a abrir. Abre otra en ese hueco.`,
+        );
+      }
       let reabiertas = 0;
       let ocupadas = 0;
       for (const c of clases) {
