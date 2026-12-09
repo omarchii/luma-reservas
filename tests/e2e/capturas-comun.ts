@@ -27,7 +27,7 @@ export async function quieta(page: Page) {
  * Lo que cambia con el reloj y no con el código, escrito igual en todas las corridas (solo en la página
  * capturada; la app no se toca): horas («3:12 a. m.», «hoy, 03:12»), «hace 5 min», fechas, el día de la
  * semana y el saludo según la hora. Así una corrida de otro día u otra hora sale igual.
- * También las cuentas regresivas («Quedan 11 min», «3 h 51 min») y su aro: cambian según cuánto tarda la corrida en llegar.
+ * También las cuentas regresivas («Quedan 11 min», «3 h 51 min», «Reenviar en 0:25») y su aro: cambian según cuánto tarda la corrida en llegar.
  * Con `vigilar`, se queda vigilando hasta `soltarReloj`: lo que la app vuelva a escribir (la cuenta regresiva, cada 30 s)
  * se fija otra vez en el acto, antes de que se pinte.
  */
@@ -53,6 +53,10 @@ export async function sinReloj(page: Page, { vigilar = false } = {}) {
         const antes = n.nodeValue ?? '';
         const despues = cambios.reduce((t, [re, por]) => t.replace(re, por), antes);
         if (despues !== antes) n.nodeValue = despues;
+        // «Reenviar en 0:{segundos}» (entrar/code-step.tsx, cuenta/datos/hoja-correo.tsx): React lo deja en dos pedazos,
+        // «Reenviar en 0:» y «25», y lo de arriba no los ve juntos. Los segundos van siempre en «00».
+        const previo = n.previousSibling;
+        if (previo?.nodeType === Node.TEXT_NODE && /\d:$/.test(previo.nodeValue ?? '') && /^\d{2}$/.test(antes) && antes !== '00') n.nodeValue = '00';
       }
       // El aro de la cuenta regresiva (`role="timer"`, components/alumna/espera/reloj.tsx) avanza con el reloj: se dibuja
       // siempre a tres cuartos, sin su transición de 1 s (para que la foto no la tome a medias).
