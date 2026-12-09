@@ -118,7 +118,7 @@ Manda el detalle de la tarea que crea cada nombre; si al programar uno cambia, s
 - `src/components/shell/hija-abierta.tsx` (**A5**; duda 2): `HijaAbiertaProvider` (lo monta el armazón) y `useHijaAbierta(hija: { migas: Miga[]; alCerrar: () => void } | null)`: una pantalla del menú que abre una hija **dentro de sí** (la clase junto al día en Clases; la ficha junto a la lista en Alumnas) se lo dice al armazón; en computadora salen sus «dónde estás» arriba del título y tocar el primer paso llama `alCerrar`; en celular la cabecera pasa a «LÜMA» con la ✕ (sin campana) y la ✕ y el gesto de regresar llaman `alCerrar`. Lo leen `useHijaEnPantalla()` en `breadcrumbs.tsx`, `top-bars.tsx` y `use-regresar.ts`.
 - `src/lib/panel/entradas-alumnas.ts` (**A6**): `type EntradasDeAlumnas` y `ENTRADAS_ALUMNAS`, el registro de los lugares que enciende el plan de Alumnas: `suFicha: ((alumnaId: string) => string) | null` (a dónde lleva «Su ficha»), `Cambiarla: ComponentType<CambiarlaProps> | null`, `VenderYReservar: ComponentType<VenderYReservarProps> | null` (la rama de `vender6`), `AlumnaNueva: ComponentType<AlumnaNuevaProps> | null` y `LlegoSinReserva: ComponentType<LlegoSinReservaProps> | null`. Este plan los deja en `null` y define sus props; **un lugar vacío no pinta su botón**.
 - `src/components/panel/hoja-alumna-clase.tsx` (**A7**): `HojaAlumnaClase({ open, onOpenChange, clase: ClaseEquipo, reserva: ReservaEquipo, permisos: ReadonlySet<PermissionKey>, cancelar?: (ctx: CtxCancelar) => ReactNode, entradas?: EntradasDeAlumnas /* solo el muestrario */ })`; exporta también `TelefonoConLigas({ telefono, nombre })` (el teléfono con llamar y WhatsApp como una pieza; lo usan las tareas 11 y 12 del Inicio): lee `alumnaDeLaClaseAction` y enseña su paquete, su lugar, el teléfono con llamar y WhatsApp (la coach no lo ve: llega `null`), la salud si llega, «Su ficha» y «Cambiarla» desde `ENTRADAS_ALUMNAS`, y «Cancelar su reserva» si `cancelar` existe y la reserva no está marcada «Llegó». `cancelar` es el paso de cancelar que pone la B8 dentro de la misma hoja (`CtxCancelar = { alumna: AlumnaDeLaClase; volver: () => void; cerrar: () => void }`).
-- `src/components/panel/hoja-reservar.tsx` (**A8**): `HojaReservar({ open, onOpenChange, dia: string, dias?: string[], clase?: ClaseEquipo, alumna?: AlumnaEncontrada, cambiar?: { bookingId: string; studentId: string }, permisos, alTerminar?: () => void })`: buscar a la alumna (si no viene), elegir la clase del día (si no viene; con `dias`, desde la ficha, la pista del día arriba) y el lugar con `FiguraLugares`; casos «lugar ganado», «sin clases» (con `ENTRADAS_ALUMNAS.VenderYReservar` **y** `paquetes.vender` o `paquetes.cortesia`; si no, solo «Elegir a otra alumna») y «clase llena»; con `cambiar`, usa `cambiarPorAlumnaAction`. «Es una alumna nueva» sale si `ENTRADAS_ALUMNAS.AlumnaNueva` existe **y** hay `alumnas.alta`.
+- `src/components/panel/hoja-reservar.tsx` (**A8**): `HojaReservar({ open, onOpenChange, dia: string, dias?: string[], clase?: ClaseEquipo, alumna?: AlumnaEncontrada, cambiar?: { bookingId: string; studentId: string; alCambiar?: (r: CambioHecho) => void; alDejarla?: () => void }, permisos, alTerminar?: () => void })`: buscar a la alumna (si no viene), elegir la clase del día (si no viene; con `dias`, desde la ficha, la pista del día arriba) y el lugar con `FiguraLugares`; casos «lugar ganado», «sin clases» (con `ENTRADAS_ALUMNAS.VenderYReservar` **y** `paquetes.vender` o `paquetes.cortesia`; si no, solo «Elegir a otra alumna») y «clase llena»; con `cambiar`, usa `cambiarPorAlumnaAction` y los textos del bloque 2; con `cambiar.alCambiar`, al salir bien no avisa y le pasa `CambioHecho = { bookingId: string; reformerNumber: number; time: string }` (exportado) a quien la cambió; «No, dejarla donde está» llama `cambiar.alDejarla` (sin él, cierra) (cambio aceptado 25). «Es una alumna nueva» sale si `ENTRADAS_ALUMNAS.AlumnaNueva` existe **y** hay `alumnas.alta`.
 - El muestrario (duda 3), que **solo existe en pruebas** (fuera de `E2E=1` da `notFound()`): la puerta (`src/lib/panel/muestrario.ts`, `existeElMuestrario`; `src/app/panel/muestrario/layout.tsx`; `src/app/panel/muestrario/datos.ts`, `puertaDelMuestrario` y `claseDeMuestra`; `E2E: '1'` en `playwright.config.ts`) la crea **A1**; **cada pieza crea su propia página** `src/app/panel/muestrario/<pieza>/page.tsx` (`hoja-d33` A1, `boleto` A2, `lugares` A3, `buscar` A4, `hija` A5, `alumna` A7, `reservar` A8) y sus capturas `tests/e2e/capturas-piezas-<pieza>.spec.ts` (con `tests/e2e/capturas-piezas-comun.ts`, A1); **A9** hace el índice (`src/app/panel/muestrario/page.tsx`), la de las entradas de prueba (`entradas/`) y `tests/e2e/piezas.spec.ts`.
 
 **Parte B (Clases):**
@@ -160,6 +160,7 @@ Las tareas se escribieron leyendo el código y el CSS; donde no cabía lo de arr
 22. **Lo que fijó la revisión de la parte B** (2026-12-08): `ClaseEquipo` suma `ofreceLugar: boolean` (`modoEspera(c.startsAt, now, rules) === 'turnos'`, B1; lo lee `primeraEnEspera` de B8). `contexto.ts` suma `abrirClase` y `cerrarClase` (con `useRef`; `abrirClase` hace `replace` si ya hay una clase abierta) y `HojasDeClasesProvider` cuenta las aperturas (`vez`, la `key` de las siete hojas: cada apertura empieza en blanco). `sePuedeAbrir(fecha, ventana)` va en `dia.ts` (B2). B2 suma a los datos `semanaAbrir.comparte`, `pasado.semana`, `pasado.saludPasada`, `listaCerrada`, `CLASES_E2E.saludPasada`, `.coachNueva` (Yuridia, instructora sin cuenta, `visible: false`) y `.alumnas.listaCerrada`, y un séptimo día en `lejos`.
 23. **Nuevos de B7 a B12** (solo suman): `src/lib/panel/clases/textos.ts` (B7: `textoDeFallo`, `sinDetalle`, `intentar`, `yLesAvisamos`, `cuandoEsElDia`; lo usan B8, B10, B11 y B12); `src/app/panel/clases/elegir.tsx` (B7: `useRejilla`, `useBrinco`, `PastillaHora`, `FotoCoach`, `TarjetaCoach`, `Etiqueta`, `NoSeLeyo`, `columnas`; lo usan B8 y B11); `src/app/panel/clases/mensaje.tsx` (B10: `LigaMensaje`, `CampoMensaje`; lo usa B12); los puros `agregar.ts` (B7), `cancelar-reserva.ts` (B8), `cancelar-clase.ts` (B10, con `alumnasConLugar`, que usan B11 y B12), `mover.ts` (B11) y `cerrar.ts` (B12, con `parteQueSeManda`); `hoja-alumna-clase.tsx` (A7) exporta además `Circulos` (B8; un `export` y nada más); B8 toca `vista-clase.tsx` de B5 (en computadora la alumna se abre en la lista); y un servidor nuevo de B11, sin migración: `src/lib/equipo/coaches-clase.ts` (`coachesParaClase`, `CoachesDeLaClase`, `CoachParaClase`) y `coachesDeLaClaseAction(classId)` en `src/app/panel/clases/actions.ts`, porque `cuadroAbrirAction` pide `clases.abrir` y no lee días después de lo armado (si la 2b prefiere hacerlo ella, B11 solo cambia de dónde importa).
 24. **Cambios a la parte A aprobados por el usuario el 2026-12-08** (mandan sobre la parte A de `a742500`; ningún nombre cambia, solo suman): (1) `DetalleAlumnaClase` (A7) acepta `className?` y B8 le pasa la letra 14 solo en la lista (`p1-linea.css:165`); la hoja de la alumna, también la del Inicio, se queda en 15. (2) `CuerpoHojaD33` (A1) acepta `className?`; B12 lo usa para el 14 de celular. (3) `LeyendaLugares` (A3) suma «Lugar sin reservar» (`p6-linea.js:185`); B6 la usa. (4) `avisarListo` (A1) suma `hecho?: (data: T) => string` y `showUndo` (`components/kit/undo-toast.ts`) acepta `done` como función del resultado; B6 lo usa para el «Deshacer» de la semana. Por (4), A1 toca `components/kit` y corre `red alumna`.
+25. **Cambios del 2026-12-09 pedidos por el plan de Alumnas y aprobados por el usuario** (mandan sobre lo de arriba; ningún nombre de arriba cambia, solo suman): (1) **A8:** `hoja-reservar.tsx` exporta `CambioHecho = { bookingId: string; reformerNumber: number; time: string }` y `avisarHecho(r, { nombre, time, cambiar? })`; `cambiar` suma `alCambiar?: (r: CambioHecho) => void` (si viene, al salir bien A8 no avisa «Listo» y le pasa la reserva nueva a quien la cambió: el «Deshacer» de «Cambiarla», D-37) y `alDejarla?: () => void` («No, dejarla donde está» lo llama; si no viene, cierra como hoy). Con `cambiar`, los textos del bloque 2 tomados del dibujo (`cambiarP`, `p2-linea.js:334-352`): «Cambiar a Sofía de clase», «¿En qué lugar?», «Aquí está», «Es la misma clase de su paquete: no usa otra.», «No, dejarla donde está», «Pasarla al lugar N», «Cambiándola…», «Regresar» y «Listo. Sofía pasó a las 10:00 AM, lugar 4.». `reservar.ts` suma `tituloDelPaso`, `textoDelBoton`, `textoCambio` y `esSuClase`. Con esto, la tarea 12 del plan de Alumnas salta su paso 1 (sus dudas D-T12 y D-T12b quedan con A). (2) **B5:** «Reservar por una alumna», en una clase de hoy que no ha terminado (no cancelada, con `reservas.alumnas`), abre `ENTRADAS_ALUMNAS.LlegoSinReserva` si existe; si no existe, o en cualquier otra clase, el reservar de siempre. `clase.ts` (B5) suma `abreLlegoSinReserva`. (3) **A6:** el comentario de `recibirAlumnaAction` dice lo que pide su zod (`alumna: { tipo: 'existe', studentId } | { tipo: 'nueva', datos }`); antes decía «sin `tipo`».
 
 ## Archivos
 
@@ -2089,7 +2090,7 @@ Spec: 6.1 («Su ficha», «Cambiarla», «Vender paquete», «Es una alumna nuev
 
 Cada lugar es `null` aquí; el plan de Alumnas **solo cambia esta línea** por su componente o su función, sin tocar Clases. Un lugar vacío no pinta su botón: lo prueban A7 («Su ficha», «Cambiarla») y A8 («Venderle un paquete», «Es una alumna nueva»).
 
-Hay dos clases de entrada. **Contenido** (`Cambiarla`, `VenderYReservar`, `AlumnaNueva`): se pinta **dentro** de la hoja que ya está abierta (la de la alumna o la de reservar), cambia el título con `CambiaEncabezado`, pone su cuerpo con `CuerpoHojaD33` y sus botones (con «Regresar» = `volver`); al terminar avisa «Listo» y llama `cerrar`. **Hoja propia** (`LlegoSinReserva`): la abre Clases desde una clase de hoy (B5), con `open`. Las de vender usan `recibirAlumnaAction` (`src/app/panel/alumnas/actions.ts:101`) con lo que pide `Recibir` (`src/lib/equipo/llegada.ts:18`): el tipo es `{ classId: string; reformerId?: string; alumna: { studentId: string } | { nueva: DatosAlumna }; paquete?: PaqueteAVender; llegada: boolean }` (sin `tipo`; `reformerId` opcional, no `null`). `VenderYReservar` manda `{ classId: clase.id, reformerId: reformerId ?? undefined, alumna: { studentId: alumna.id }, paquete, llegada: false }`; `LlegoSinReserva`, lo mismo con `llegada: true` (y `alumna: { nueva: datos }` si es nueva). El servidor pide `reservas.alumnas`, `alumnas.alta` si es nueva y `paquetes.vender` (o `paquetes.cortesia`) si lleva paquete (`recibirAlumna`, `llegada.ts:36-38`). **Un solo `CambiaEncabezado` montado a la vez:** una entrada de contenido que usa `PasosReservar` (que pone el suyo) no pone otro.
+Hay dos clases de entrada. **Contenido** (`Cambiarla`, `VenderYReservar`, `AlumnaNueva`): se pinta **dentro** de la hoja que ya está abierta (la de la alumna o la de reservar), cambia el título con `CambiaEncabezado`, pone su cuerpo con `CuerpoHojaD33` y sus botones (con «Regresar» = `volver`); al terminar avisa «Listo» y llama `cerrar`. **Hoja propia** (`LlegoSinReserva`): la abre Clases desde una clase de hoy que no ha terminado, con el mismo botón «Reservar por una alumna» (B5, cambio aceptado 25), con `open`. Las de vender usan `recibirAlumnaAction` (`src/app/panel/alumnas/actions.ts:101`) con lo que pide su zod (`recibirSchema`, `:33-43`): `{ classId: string; reformerId?: string | null; alumna: { tipo: 'existe'; studentId: string } | { tipo: 'nueva'; datos: DatosAlumna }; paquete?: PaqueteAVender; llegada: boolean }`. El zod pasa `alumna` a la forma de `Recibir` (`src/lib/equipo/llegada.ts:18`: `{ studentId } | { nueva }`, sin `tipo`) antes de llamar a `recibirAlumna`, y un `reformerId` vacío o `null` llega como `undefined`. `VenderYReservar` manda `{ classId: clase.id, reformerId: reformerId ?? undefined, alumna: { tipo: 'existe', studentId: alumna.id }, paquete, llegada: false }`; `LlegoSinReserva`, lo mismo con `llegada: true` (y `alumna: { tipo: 'nueva', datos }` si es nueva). (Corregido el 2026-12-09, cambio aceptado 25: antes decía que iba sin `tipo`.) El servidor pide `reservas.alumnas`, `alumnas.alta` si es nueva y `paquetes.vender` (o `paquetes.cortesia`) si lleva paquete (`recibirAlumna`, `llegada.ts:36-38`). **Un solo `CambiaEncabezado` montado a la vez:** una entrada de contenido que usa `PasosReservar` (que pone el suyo) no pone otro.
 
 - [ ] **Paso 1: La prueba que falla.** `tests/entradas-alumnas.test.ts`:
 
@@ -2129,8 +2130,9 @@ import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
  * Contenido (`Cambiarla`, `VenderYReservar`, `AlumnaNueva`): va dentro de la hoja abierta (cambia su título con
  * `CambiaEncabezado`, pone su cuerpo con `CuerpoHojaD33`); «Regresar» llama `volver`; al terminar avisa «Listo» y llama
  * `cerrar`. Hoja propia (`LlegoSinReserva`): la abre Clases desde una clase de hoy.
- * Vender y reservar: `recibirAlumnaAction` (app/panel/alumnas/actions.ts) con la forma de `Recibir`
- * (lib/equipo/llegada.ts): `llegada: false` aquí, `llegada: true` en «Llegó sin reserva».
+ * Vender y reservar: `recibirAlumnaAction` (app/panel/alumnas/actions.ts) con lo que pide su zod (`recibirSchema`):
+ * `alumna: { tipo: 'existe', studentId } | { tipo: 'nueva', datos }` (el zod la pasa a la forma de `Recibir`,
+ * lib/equipo/llegada.ts); `llegada: false` aquí, `llegada: true` en «Llegó sin reserva».
  */
 
 /** «Cambiarla» desde la hoja de la alumna (bloque 1, p5 y p6): moverla a otra clase u otro lugar. */
@@ -2556,7 +2558,7 @@ Valores (del CSS; confirmar en el CSS):
 
 ### Tarea A8: Reservar por una alumna
 
-Spec: 6.1 («Reservar por una alumna») y 6.2 («Reservar por una alumna»: buscar, la clase, el lugar; lugar ganado, sin clases, clase llena; vender sin salir; «Es una alumna nueva»; cambiar con `cambiarPorAlumnaAction`). Dibujo: `reservarP` (`p1-linea.js:277-304`, p7 y p8) y la rama sin clases de `vender6` (`p6-linea.js:290-297`). De la 3d: 4.4, 4.6, 4.2 (`Pista`, el día al reservar desde la ficha). Servidor: `reservarPorAlumnaAction`, `cambiarPorAlumnaAction`, `diaAction`, `claseAction` (`src/app/panel/clases/actions.ts`); los errores salen de `book` y `paraEquipo` (`src/lib/booking/core.ts:38-58`, `src/lib/equipo/reservas.ts`). Depende de: A1, A2, A3, A4, A6.
+Spec: 6.1 («Reservar por una alumna») y 6.2 («Reservar por una alumna»: buscar, la clase, el lugar; lugar ganado, sin clases, clase llena; vender sin salir; «Es una alumna nueva»; cambiar con `cambiarPorAlumnaAction`). Dibujo: `reservarP` (`p1-linea.js:277-304`, p7 y p8), la rama sin clases de `vender6` (`p6-linea.js:290-297`) y, con `cambiar`, `cambiarP` del bloque 2 (`p2-linea.js:334-352`; cambio aceptado 25). De la 3d: 4.4, 4.6, 4.2 (`Pista`, el día al reservar desde la ficha). Servidor: `reservarPorAlumnaAction`, `cambiarPorAlumnaAction`, `diaAction`, `claseAction` (`src/app/panel/clases/actions.ts`); los errores salen de `book` y `paraEquipo` (`src/lib/booking/core.ts:38-58`, `src/lib/equipo/reservas.ts`). Depende de: A1, A2, A3, A4, A6.
 
 **Files:**
 - Create: `src/lib/panel/reservar.ts` (puro: pasos y qué dijo el servidor)
@@ -2572,20 +2574,30 @@ Spec: 6.1 («Reservar por una alumna») y 6.2 («Reservar por una alumna»: busc
 - **Clase llena:** «Esta clase ya está llena», con «Ver las clases de este día» y «Elegir a otra alumna» (sin «Anotarla en la lista de espera»: duda 6).
 - **Listo:** «Listo. Ivonne quedó en el lugar 4 de las 10:00 AM.», sin «Deshacer» (duda 8).
 
+**Cambiarla (con `cambiar` y `alumna`; cambio aceptado 25, pedido por el plan de Alumnas y aprobado el 2026-12-09).** La usa «Cambiarla» de Alumnas dentro de su hoja (`PasosReservar`): va directo a elegir la clase y llama `cambiarPorAlumnaAction`, que crea **otra** reserva. Los textos son los del bloque 2, tomados de `cambiarP` (`p2-linea.js:334-352`), no los de reservar:
+- Título: «Cambiar a Sofía de clase» al elegir la clase (`:335`) y «¿En qué lugar?» al elegir el lugar (`:347`).
+- La clase donde ya está, apagada y con «Aquí está» en lugar de los lugares (`:343`; el servidor no acepta la misma clase). La reconoce porque su reserva (`cambiar.bookingId`) está en uno de sus lugares (`esSuClase`).
+- Al elegir la clase: «Es la misma clase de su paquete: no usa otra.» y «No, dejarla donde está» (`:344`), que llama `cambiar.alDejarla`; si no viene, cierra como hoy. Con el error de la lista, el error va solo (D-54).
+- Al elegir el lugar: «Pasarla al lugar 4», «Cambiándola…» y «Regresar» a la clase (`:349`; no mientras guarda).
+- El «Listo»: «Listo. Sofía pasó a las 10:00 AM, lugar 4.» (`:339`). Con `cambiar.alCambiar`, A8 **no avisa**: le pasa `CambioHecho` (`{ bookingId, reformerNumber, time }`, con el `bookingId` **nuevo**, el de `MoveResult`) a quien la cambió, que avisa con su «Deshacer» (D-37); `alTerminar` y cerrar, como siempre.
+- Lo que el dibujo trae y aquí no: el renglón «Hoy a las 9:00 AM · lugar 1» bajo su nombre (A8 no sabe su clase de ahora si no es del día que enseña) y las horas en pastillas con «Seguir: su lugar» (aquí, como al reservar, se toca el boleto y pasa al lugar). Sin la entrada de Alumnas, «Cambiarla» no se ve en ninguna pantalla de este plan: su comprobación visual junto a `cambiar-cel` y `cambiar-pc` la hace la tarea 12 del plan de Alumnas.
+
 - [ ] **Paso 1: La prueba que falla.** `tests/hoja-reservar.test.tsx`:
 
 ```tsx
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 vi.mock('@/app/panel/clases/actions', () => ({ buscarAlumnasAction: vi.fn(), diaAction: vi.fn(), claseAction: vi.fn(), reservarPorAlumnaAction: vi.fn(), cambiarPorAlumnaAction: vi.fn() }));
+vi.mock('@/components/panel/listo', () => ({ avisarListo: vi.fn() }));
 
-import { PasoLlena, PasoSinClases, PasosReservar } from '@/components/panel/hoja-reservar';
+import { PasoLlena, PasoSinClases, PasosReservar, avisarHecho, type CambioHecho } from '@/components/panel/hoja-reservar';
+import { avisarListo } from '@/components/panel/listo';
 import { ClassFullError, NoCreditError, PlaceTakenError } from '@/lib/booking/core';
 import type { ClaseEquipo, LugarEquipo } from '@/lib/equipo/dia';
 import { paraEquipo } from '@/lib/equipo/reservas';
 import type { EntradasDeAlumnas } from '@/lib/panel/entradas-alumnas';
-import { clasesParaReservar, hayLugarLibre, pasoTrasFallo, primerPaso, queDijo, textoGanado, textoListo, textoLugares } from '@/lib/panel/reservar';
+import { clasesParaReservar, esSuClase, hayLugarLibre, pasoTrasFallo, primerPaso, queDijo, textoCambio, textoDelBoton, textoGanado, textoListo, textoLugares, tituloDelPaso } from '@/lib/panel/reservar';
 
 const coach = { id: 'c1', name: 'Camila Ruiz', short: 'Cami', first: 'Camila', photo: null };
 const libre = (n: number): LugarEquipo => ({ reformer: { id: `rf${n}`, number: n, label: '' }, reserva: null, apartado: false });
@@ -2689,6 +2701,52 @@ describe('la hoja de reservar', () => {
     expect(html).toMatch(/Esta clase ya está llena[\s\S]*Ver las clases de este día[\s\S]*Elegir a otra alumna/);
   });
 });
+
+// Cambio aceptado 25 (2026-12-09): «Cambiarla» de Alumnas usa estos pasos con `cambiar` (bloque 2, `cambiarP`, p2-linea.js:334-352).
+describe('cambiarla de clase (`cambiar`)', () => {
+  it('los textos del bloque 2, no los de reservar', () => {
+    expect(tituloDelPaso('clase', { nombre: 'Sofía' })).toBe('Cambiar a Sofía de clase');
+    expect(tituloDelPaso('lugar', { nombre: 'Sofía' })).toBe('¿En qué lugar?');
+    expect(tituloDelPaso('clase', null)).toBe('¿A qué clase?');
+    expect(tituloDelPaso('lugar', null)).toBe('Reservar por una alumna');
+    expect(textoDelBoton({ cambiar: true, guardando: false, numero: 4 })).toBe('Pasarla al lugar 4');
+    expect(textoDelBoton({ cambiar: true, guardando: true, numero: 4 })).toBe('Cambiándola…');
+    expect(textoDelBoton({ cambiar: false, guardando: false, numero: 4 })).toBe('Reservar en el lugar 4');
+    expect(textoDelBoton({ cambiar: false, guardando: true, numero: 4 })).toBe('Reservando…');
+    expect(textoDelBoton({ cambiar: true, guardando: false, numero: null })).toBe('Elige un lugar');
+    expect(textoCambio('Sofía', 4, '10:00')).toBe('Listo. Sofía pasó a las 10:00 AM, lugar 4.');
+    // La clase donde ya está (su reserva en uno de los lugares) dice «Aquí está» y no se elige.
+    expect(esSuClase(dos, 'b2')).toBe(true);
+    expect(esSuClase(dos, 'b9')).toBe(false);
+  });
+  it('al elegir la clase: «Es la misma clase de su paquete: no usa otra.» y «No, dejarla donde está»; sin `cambiar`, ninguno', () => {
+    const con = renderToStaticMarkup(<PasosReservar dia="2026-12-09" alumna={ivonne} cambiar={{ bookingId: 'b2', studentId: 's9' }} permisos={permisos} cerrar={nada} entradas={vacias} />);
+    expect(con).toContain('Es la misma clase de su paquete: no usa otra.');
+    expect(con).toContain('No, dejarla donde está');
+    const sin = renderToStaticMarkup(<PasosReservar dia="2026-12-09" alumna={ivonne} permisos={permisos} cerrar={nada} entradas={vacias} />);
+    expect(sin).not.toContain('Es la misma clase de su paquete');
+    expect(sin).not.toContain('No, dejarla donde está');
+  });
+  it('al salir bien: con `alCambiar` no avisa y le pasa la reserva nueva (el «Deshacer» de «Cambiarla»); sin él, el «Listo»', () => {
+    expectTypeOf<CambioHecho>().toEqualTypeOf<{ bookingId: string; reformerNumber: number; time: string }>();
+    expectTypeOf<NonNullable<Parameters<typeof PasosReservar>[0]['cambiar']>>().toEqualTypeOf<{
+      bookingId: string;
+      studentId: string;
+      alCambiar?: (r: CambioHecho) => void;
+      alDejarla?: () => void;
+    }>();
+    const listo = vi.mocked(avisarListo);
+    listo.mockClear();
+    const alCambiar = vi.fn();
+    avisarHecho({ bookingId: 'b-nueva', reformerNumber: 4 }, { nombre: 'Sofía', time: '10:00', cambiar: { alCambiar } });
+    expect(alCambiar).toHaveBeenCalledWith({ bookingId: 'b-nueva', reformerNumber: 4, time: '10:00' });
+    expect(listo).not.toHaveBeenCalled();
+    avisarHecho({ bookingId: 'b-nueva', reformerNumber: 4 }, { nombre: 'Sofía', time: '10:00', cambiar: {} });
+    expect(listo).toHaveBeenLastCalledWith('Listo. Sofía pasó a las 10:00 AM, lugar 4.');
+    avisarHecho({ bookingId: 'b-nueva', reformerNumber: 4 }, { nombre: 'Ivonne', time: '10:00' });
+    expect(listo).toHaveBeenLastCalledWith('Listo. Ivonne quedó en el lugar 4 de las 10:00 AM.');
+  });
+});
 ```
 
 - [ ] **Paso 2: Correrla.** `P test tests/hoja-reservar.test.tsx` → FALLA con `Failed to resolve import "@/components/panel/hoja-reservar"`.
@@ -2744,6 +2802,30 @@ export function textoLugares(c: Pick<ClaseEquipo, 'lugares'>): string {
   const n = c.lugares.filter((l) => !l.reserva && !l.apartado).length;
   return n === 0 ? 'Llena' : n === 1 ? 'Queda 1 lugar' : `Quedan ${n} lugares`;
 }
+
+/*
+ * Con `cambiar` («Cambiarla», de Alumnas; cambio aceptado 25), los textos del bloque 2 (`cambiarP`, p2-linea.js:334-352),
+ * no los de reservar.
+ */
+
+/** El título de cada paso: con `cambiar`, «Cambiar a Sofía de clase» (:335) y «¿En qué lugar?» (:347). */
+export function tituloDelPaso(paso: PasoReservar, cambiar: { nombre: string } | null): string {
+  if (cambiar) return paso === 'clase' ? `Cambiar a ${cambiar.nombre} de clase` : paso === 'lugar' ? '¿En qué lugar?' : 'Cambiarla de clase';
+  return paso === 'clase' ? '¿A qué clase?' : 'Reservar por una alumna';
+}
+
+/** El botón del lugar: con `cambiar`, «Pasarla al lugar 4» y «Cambiándola…» (:349). */
+export function textoDelBoton(p: { cambiar: boolean; guardando: boolean; numero: number | null }): string {
+  if (p.guardando) return p.cambiar ? 'Cambiándola…' : 'Reservando…';
+  if (p.numero === null) return 'Elige un lugar';
+  return p.cambiar ? `Pasarla al lugar ${p.numero}` : `Reservar en el lugar ${p.numero}`;
+}
+
+/** El «Listo» de cambiarla (:339). */
+export const textoCambio = (nombre: string, n: number, time: string) => `Listo. ${nombre} pasó a ${laHora(time)}, lugar ${n}.`;
+
+/** La clase donde ya está (su reserva ocupa uno de sus lugares): dice «Aquí está» y no se elige (:343). */
+export const esSuClase = (c: Pick<ClaseEquipo, 'lugares'>, bookingId: string) => c.lugares.some((l) => l.reserva?.id === bookingId);
 ```
 
 - [ ] **Paso 4: La hoja.** `src/components/panel/hoja-reservar.tsx`:
@@ -2768,8 +2850,11 @@ import { dayLabelShort, laHora } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { ENTRADAS_ALUMNAS, type EntradasDeAlumnas } from '@/lib/panel/entradas-alumnas';
 import { lugaresDeClase } from '@/lib/panel/lugares';
-import { clasesParaReservar, pasoTrasClase, pasoTrasFallo, primerPaso, queDijo, textoGanado, textoListo, textoLugares, type PasoReservar } from '@/lib/panel/reservar';
+import { clasesParaReservar, esSuClase, pasoTrasClase, pasoTrasFallo, primerPaso, queDijo, textoCambio, textoDelBoton, textoGanado, textoListo, textoLugares, tituloDelPaso, type PasoReservar } from '@/lib/panel/reservar';
 import type { PermissionKey } from '@/lib/permissions/catalog';
+
+/** Lo que devuelve un cambio de clase que salió bien (para el «Deshacer» de «Cambiarla», D-37). */
+export type CambioHecho = { bookingId: string; reformerNumber: number; time: string };
 
 type Comun = {
   /** El día de la clase ("2026-12-09"): de él salen las clases si no llega una. */
@@ -2778,12 +2863,22 @@ type Comun = {
   dias?: string[];
   clase?: ClaseEquipo;
   alumna?: AlumnaElegida;
-  /** Cambiarla de clase o de lugar (con `alumna`): usa `cambiarPorAlumnaAction`. */
-  cambiar?: { bookingId: string; studentId: string };
+  /**
+   * Cambiarla de clase o de lugar (con `alumna`): usa `cambiarPorAlumnaAction` y los textos del bloque 2 (cambio aceptado
+   * 25). Con `alCambiar`, al salir bien no avisa: le pasa la reserva nueva a quien la cambió. «No, dejarla donde está»
+   * llama `alDejarla`; sin él, cierra.
+   */
+  cambiar?: { bookingId: string; studentId: string; alCambiar?: (r: CambioHecho) => void; alDejarla?: () => void };
   /** Con él se decide si salen «Venderle un paquete» y «Es una alumna nueva»; la reserva la vuelve a revisar el servidor. */
   permisos: ReadonlySet<PermissionKey>;
   alTerminar?: () => void;
 };
+
+/** Al salir bien. «Cambiarla» (Alumnas) avisa ella con su «Deshacer», que necesita la reserva nueva; si no, el «Listo» de aquí. */
+export function avisarHecho(r: { bookingId: string; reformerNumber: number }, p: { nombre: string; time: string; cambiar?: { alCambiar?: (r: CambioHecho) => void } }) {
+  if (p.cambiar?.alCambiar) p.cambiar.alCambiar({ bookingId: r.bookingId, reformerNumber: r.reformerNumber, time: p.time });
+  else avisarListo(p.cambiar ? textoCambio(p.nombre, r.reformerNumber, p.time) : textoListo(p.nombre, r.reformerNumber, p.time));
+}
 
 /** La hoja de reservar por una alumna (bloque 1, p7 y p8). En celular sube; en computadora, cuadro sobre el día. */
 export function HojaReservar({ open, onOpenChange, ...p }: Comun & { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -2818,8 +2913,6 @@ export function PasosReservar({ dia, dias, clase, alumna, cambiar, permisos, cer
   const clases = useLectura(paso === 'clase' ? `${diaElegido}|${intento}` : null, () => diaAction(diaElegido));
   const puedeVender = permisos.has('paquetes.vender') || permisos.has('paquetes.cortesia');
   const puedeAlta = permisos.has('alumnas.alta');
-  const titulo = cambiar ? 'Cambiarla de clase' : 'Reservar por una alumna';
-  const tituloDe: Record<PasoReservar, string> = { buscar: titulo, clase: '¿A qué clase?', lugar: titulo, 'sin-clases': titulo, llena: titulo };
 
   const trasAlumna = (a: AlumnaElegida) => {
     setQuien(a);
@@ -2865,7 +2958,8 @@ export function PasosReservar({ dia, dias, clase, alumna, cambiar, permisos, cer
         ? await cambiarPorAlumnaAction({ studentId: cambiar.studentId, bookingId: cambiar.bookingId, toClassId: cual.id, reformerId: lugar })
         : await reservarPorAlumnaAction({ studentId: quien.id, classId: cual.id, reformerId: lugar });
       if (r.ok) {
-        avisarListo(textoListo(quien.name, numero, cual.time));
+        // Con `cambiar.alCambiar`, no avisa: le pasa la reserva nueva a quien la cambió (cambio aceptado 25).
+        avisarHecho(r.data, { nombre: quien.name, time: cual.time, cambiar });
         alTerminar?.();
         cerrar();
         return;
@@ -2886,7 +2980,7 @@ export function PasosReservar({ dia, dias, clase, alumna, cambiar, permisos, cer
 
   return (
     <>
-      <CambiaEncabezado icono={ICONO} titulo={tituloDe[paso]} alta={paso === 'buscar'} />
+      <CambiaEncabezado icono={ICONO} titulo={tituloDelPaso(paso, cambiar && quien ? { nombre: quien.name } : null)} alta={paso === 'buscar'} />
       {paso === 'buscar' ? (
         <CuerpoHojaD33 boleto={boleto} botones={null}>
           <BuscarAlumnaPaso
@@ -2895,7 +2989,11 @@ export function PasosReservar({ dia, dias, clase, alumna, cambiar, permisos, cer
           />
         </CuerpoHojaD33>
       ) : paso === 'clase' ? (
-        <CuerpoHojaD33 botones={null}>
+        <CuerpoHojaD33
+          // Con `cambiar` (p2-linea.js:344): no usa otra clase y se puede dejar donde está. Con el error de la lista, va solo (D-54).
+          apoyo={cambiar && clases?.tipo !== 'error' ? [<Pie key="paquete" icono={<Ticket />}>Es la misma clase de su paquete: no usa otra.</Pie>] : undefined}
+          botones={cambiar ? <BotonesHoja principal={<Button variant="outline" onClick={() => (cambiar.alDejarla ?? cerrar)()}>No, dejarla donde está</Button>} /> : null}
+        >
           {filaAlumna}
           {dias && dias.length > 1 ? <ElegirDia dias={dias} valor={diaElegido} alCambiar={setDia} /> : null}
           {!clases || clases.tipo === 'cargando' ? (
@@ -2909,17 +3007,23 @@ export function PasosReservar({ dia, dias, clase, alumna, cambiar, permisos, cer
             <Tropiezo icono={<CalendarPlus />} titulo="No hay clases que reservar" />
           ) : (
             <ul className="flex flex-col gap-2">
-              {clasesParaReservar(clases.datos).map((c) => (
-                <li key={c.id}>
-                  <button
-                    type="button"
-                    onClick={() => (setCual(c), setLugar(null), setError(null), setPaso(pasoTrasClase(c)))}
-                    className="w-full rounded-[1.5rem] text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-transform motion-safe:active:scale-[.98]"
-                  >
-                    <BoletoClase como="span" tamano="lista" hora={c.time} coach={c.coach} detalle={<><FiguraLugares lugares={lugaresDeClase(c)} etiqueta={`Clase de ${laHora(c.time)}`} />{textoLugares(c)}</>} />
-                  </button>
-                </li>
-              ))}
+              {clasesParaReservar(clases.datos).map((c) => {
+                // Con `cambiar`, la clase donde ya está no se elige: «Aquí está» (p2-linea.js:343), apagada como
+                // `.b2-pk[disabled]` (p2-linea.css:204-205: la hora a .45; confirmar en la comprobación visual de Alumnas, tarea 12).
+                const suya = !!cambiar && esSuClase(c, cambiar.bookingId);
+                return (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      disabled={suya}
+                      onClick={() => (setCual(c), setLugar(null), setError(null), setPaso(pasoTrasClase(c)))}
+                      className={`w-full rounded-[1.5rem] text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${suya ? 'cursor-default [&_.font-heading]:opacity-45' : 'motion-safe:transition-transform motion-safe:active:scale-[.98]'}`}
+                    >
+                      <BoletoClase como="span" tamano="lista" hora={c.time} coach={c.coach} detalle={<><FiguraLugares lugares={lugaresDeClase(c)} etiqueta={`Clase de ${laHora(c.time)}`} />{suya ? 'Aquí está' : textoLugares(c)}</>} />
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </CuerpoHojaD33>
@@ -2942,9 +3046,11 @@ export function PasosReservar({ dia, dias, clase, alumna, cambiar, permisos, cer
             <BotonesHoja
               principal={
                 <Button onClick={reservar} disabled={!lugar} loading={guardando}>
-                  {guardando ? 'Reservando…' : lugar ? `${cambiar ? 'Cambiar al' : 'Reservar en el'} lugar ${cual.lugares.find((l) => l.reformer.id === lugar)?.reformer.number}` : 'Elige un lugar'}
+                  {textoDelBoton({ cambiar: !!cambiar, guardando, numero: lugar ? (cual.lugares.find((l) => l.reformer.id === lugar)?.reformer.number ?? null) : null })}
                 </Button>
               }
+              // Con `cambiar`, «Regresar» a elegir la clase (p2-linea.js:349); no mientras guarda.
+              secundario={cambiar && !guardando ? <Button variant="outline" onClick={verClases}>Regresar</Button> : undefined}
             />
           }
         >
@@ -3050,13 +3156,13 @@ Valores (del CSS; confirmar en el CSS):
 
 Movimiento: la hoja sube una vez; los pasos cambian dentro (el título cambia en su lugar); el lugar elegido da su brinquito; el error se mece una vez; al cerrar, el paso se queda mientras baja.
 
-- [ ] **Paso 5: Correr.** `P test tests/hoja-reservar.test.tsx` → PASA (13). `P exec tsc --noEmit -p .`, `P lint`.
+- [ ] **Paso 5: Correr.** `P test tests/hoja-reservar.test.tsx` → PASA (15, con las 3 de cambiarla). `P exec tsc --noEmit -p .` (también revisa los `expectTypeOf` de `CambioHecho` y `cambiar`), `P lint`.
 
 - [ ] **Paso 6: Su página del muestrario y sus capturas** (con A1 traída). `src/app/panel/muestrario/reservar/page.tsx`: `await puertaDelMuestrario();`, `const { dia, clase, permisos } = await claseDeMuestra();` y `<MuestraReservar dia={dia} clase={clase} permisos={permisos} abierta={…} />` con `abierta` = `reservar`, `lugar` o `llena` (de `searchParams.abierta`; otro, `null`). `muestra.tsx` (cliente): el título «Reservar por una alumna»; sin `clase`, un renglón «La semilla no tiene una clase con reservas en 8 días.»; con ella, `const perms = useMemo(() => new Set(permisos as PermissionKey[]), [permisos])`, `const llena = { ...clase, lugares: clase.lugares.map((l) => (l.reserva ? l : { ...l, apartado: true })) }`, `const IVONNE = { id: 'muestra', name: 'Ivonne', lastName: 'Cruz' }` (no existe en la base: la hoja del lugar se mira, no se reserva), tres botones («Reservar por una alumna», «Reservar: el lugar», «Reservar: llena») y tres hojas: `<HojaReservar dia={dia} clase={clase} permisos={perms} …/>`, la misma con `alumna={IVONNE}` y la de `llena` con `alumna={IVONNE}`. Ninguna prueba aprieta «Reservar en el lugar …»: el muestrario no cambia la semilla. `tests/e2e/capturas-piezas-reservar.spec.ts`: `reservar` (`?abierta=reservar`, «¿Para quién?»), `reservar-lugar` (`?abierta=lugar`, tocar el `label` del primer libre; el botón encendido) y `reservar-llena` (`?abierta=llena`, «Esta clase ya está llena»).
 
 - [ ] **Paso 7: Comprobación visual, antes de su revisión** («Cómo se cierra cada tarea de pantalla», «Para las piezas»). Dibujo: `reservar-cel,p.reservar.paso=buscar#buscar-390`, `reservar-cel,p.reservar.paso=lugar#lugar-390`, `reservar-cel,p.reservar.paso=error#ganado-390`, `reservar-cel,p.reservar.paso=llena#llena-390`, `reservar-pc,p.reservar.paso=buscar#buscar-1280`, `reservar-pc,p.reservar.paso=lugar#lugar-1280`, y del bloque 6 `vender6-cel,p.vender6.paso=sincl@390x844#sincl-390` y `vender6-pc,p.vender6.paso=sincl@1280x800#sincl-1280`. Mirar: el boleto blanco (bloque 6), el renglón de la alumna con «Cambiar», los cinco lugares, el aviso a la alumna, el tropiezo, los botones (celular uno sobre otro; computadora en un renglón), el error en el lugar del apoyo. Texto de apoyo, y por qué se queda cada renglón: «Le avisamos a … en su app y por correo.» (le llega a otra persona), «Véndele un paquete aquí mismo y queda reservada.» (spec 3), «Para reservarle necesita un paquete.» (dice por qué no se puede); «No hay clases que reservar» y «llena», sin frase. Efectos: la hoja sube una vez; los pasos cambian dentro sin volver a subir; el elegido da su brinquito; el error se mece; al apretar se hunde. En el commit, lo que no coincide y por qué: los botones de «llena» (sin lista de espera, duda 6), el ícono de reservar (duda 10), el error en el lugar del apoyo (D-54), «Hace poco» (duda 4), sin «Usa 1 clase…» (duda 5), sin «Deshacer» al reservar (duda 8).
 
-- [ ] **Paso 8: Commit.** `git -C W add src/lib/panel/reservar.ts src/components/panel/hoja-reservar.tsx src/app/panel/muestrario/reservar tests/hoja-reservar.test.tsx tests/e2e/capturas-piezas-reservar.spec.ts` · `git -C W commit -m "Panel: reservar por una alumna (buscarla, la clase, el lugar; lugar ganado, sin clases y llena; vender y alumna nueva esperan a Alumnas y a su permiso)"`, con las diferencias del paso 7. Revisión en agente aparte (Opus, high), con las capturas junto al dibujo.
+- [ ] **Paso 8: Commit.** `git -C W add src/lib/panel/reservar.ts src/components/panel/hoja-reservar.tsx src/app/panel/muestrario/reservar tests/hoja-reservar.test.tsx tests/e2e/capturas-piezas-reservar.spec.ts` · `git -C W commit -m "Panel: reservar por una alumna (buscarla, la clase, el lugar; lugar ganado, sin clases y llena; vender y alumna nueva esperan a Alumnas y a su permiso; cambiarla con los textos del bloque 2, alCambiar y alDejarla)"`, con las diferencias del paso 7. Revisión en agente aparte (Opus, high), con las capturas junto al dibujo.
 
 ---
 
@@ -5833,12 +5939,14 @@ Renglones de apoyo (D-54): en la tira, ninguno (la tira es la explicación); en 
 
 ### Tarea B5: una clase y pasar lista
 
-Spec: 3 (estados de la lista; nota con «No escribas datos de salud aquí»), 4 («dónde estás»: «Clases › Martes 8 AM»), 6.2 («Una clase y pasar lista»). Dibujo: bloque 1, `clase-cel` (p2) y la columna derecha de `clases-pc` (p3); la cancelada y la nota (`p1-linea.js:105-128`). De la 3d: `ConLado` (5.1, ya puesto por B2), `Pista` (4.2), `Entra` (5.1). De la parte A: `useHijaAbierta` (A5, ya puesto por B2), `Forma` (A1). De la 2b (`7a19ac2`): `claseAction`, `pasarListaAction({ bookingId, mark })`, `guardarNotaAction({ classId, text })` (`src/app/panel/clases/actions.ts:93-98`), `Acceso` (`src/lib/equipo/acceso.ts:59-96`: pasa lista solo la coach de esa clase; corrige quien tiene `lista.corregir` con la clase terminada). De la 3d también `Sheet` (4.7, la hoja «Más de esta clase» en celular) y `.mece` (4.3). Depende de: B1 (usa `c.cancelada`) y B2 (tanda B-2, a la vez que B3 y B6; B5 no toca `vista-dia.tsx` ni `dia.ts`: lo puro de la clase va en su archivo, `clase.ts`, cambio aceptado 13).
+Spec: 3 (estados de la lista; nota con «No escribas datos de salud aquí»), 4 («dónde estás»: «Clases › Martes 8 AM»), 6.2 («Una clase y pasar lista»). Dibujo: bloque 1, `clase-cel` (p2) y la columna derecha de `clases-pc` (p3); la cancelada y la nota (`p1-linea.js:105-128`). De la 3d: `ConLado` (5.1, ya puesto por B2), `Pista` (4.2), `Entra` (5.1). De la parte A: `useHijaAbierta` (A5, ya puesto por B2), `Forma` (A1), `ENTRADAS_ALUMNAS.LlegoSinReserva` (A6; cambio aceptado 25). De la 2b (`7a19ac2`): `claseAction`, `pasarListaAction({ bookingId, mark })`, `guardarNotaAction({ classId, text })` (`src/app/panel/clases/actions.ts:93-98`), `Acceso` (`src/lib/equipo/acceso.ts:59-96`: pasa lista solo la coach de esa clase; corrige quien tiene `lista.corregir` con la clase terminada). De la 3d también `Sheet` (4.7, la hoja «Más de esta clase» en celular) y `.mece` (4.3). Depende de: B1 (usa `c.cancelada`) y B2 (tanda B-2, a la vez que B3 y B6; B5 no toca `vista-dia.tsx` ni `dia.ts`: lo puro de la clase va en su archivo, `clase.ts`, cambio aceptado 13).
 
 `alCerrar` (en `VistaClaseProps`) lo conecta B2 a `cerrarClase` del contexto (cambios aceptados 14 y 22, contrato de A5: `router.back()` si la clase se abrió desde el día en esta visita; `router.replace` al día si se llegó directo). B5 nunca cierra la clase con `ir({ dia })` ni con un `Link`: la ✕, el gesto y la miga los pone A5 con ese mismo `cerrarClase`, y si algo de esta vista cierra la clase, llama `alCerrar`.
 
+**«Llegó sin reserva» va en este mismo botón** (cambio aceptado 25, pedido por el plan de Alumnas y aprobado el 2026-12-09). No tiene botón propio: «va encima de Clases, donde está "Reservar por una alumna"» (`p2-linea-conf.js:46-48`) y es «un solo camino sin salirse de "Reservar por una alumna"» (`p2-linea.js:309`); spec, parte 1, sección 7: «hasta que termina, solo en clases de hoy». En una clase de hoy que no ha terminado, no cancelada, y con `reservas.alumnas` (`abreLlegoSinReserva`, puro, en `clase.ts`), «Reservar por una alumna» abre `ENTRADAS_ALUMNAS.LlegoSinReserva` (A6, con `LlegoSinReservaProps`: `open`, `onOpenChange`, `clase`) **si existe**; si no existe, o en cualquier otra clase, el reservar de siempre (`abrir({ tipo: 'reservar', … })`, B9). Con la entrada en `null` (Alumnas aún apagado) todo se ve y se prueba igual que antes: el botón sale con `acceso.reservar` y abre reservar. «Hoy» es `ventana.hoy` del contexto (lo da el servidor: no cambia al montarse). `recibirAlumnaAction` ya vuelve a leer el panel (`revalidatePath('/panel', 'layout')`): B5 no le pasa `alTerminar`.
+
 **Files:**
-- Create: `src/lib/panel/clases/clase.ts` (puro: `cuandoEmpieza`, `nombreCorto`, `marcaDe`, `textoDeSalud`, `largoDeNota`, `cortarNota`), `tests/clases-clase.test.ts`
+- Create: `src/lib/panel/clases/clase.ts` (puro: `cuandoEmpieza`, `nombreCorto`, `marcaDe`, `textoDeSalud`, `largoDeNota`, `cortarNota`, `abreLlegoSinReserva`), `tests/clases-clase.test.ts`
 - Modify: `src/app/panel/clases/vista-clase.tsx`
 - Create: `tests/e2e/clases-clase.spec.ts`, `tests/e2e/capturas-clases-clase.spec.ts`
 
@@ -5847,7 +5955,7 @@ Spec: 3 (estados de la lista; nota con «No escribas datos de salud aquí»), 4 
 ```ts
 import { describe, expect, it } from 'vitest';
 import { studioInstant } from '@/lib/booking/time';
-import { cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, textoDeSalud } from '@/lib/panel/clases/clase';
+import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, textoDeSalud } from '@/lib/panel/clases/clase';
 
 const a = (hora: string) => studioInstant('2026-12-09', hora);
 
@@ -5886,6 +5994,18 @@ describe('la cabecera y la lista de una clase', () => {
     expect(largoDeNota('Bien 💪')).toBe(6);
     expect(cortarNota('Bien 💪 hoy', 6)).toBe('Bien 💪');
   });
+  it('«Reservar por una alumna» abre «Llegó sin reserva» solo en una clase de hoy sin terminar, con su entrada y `reservas.alumnas` (cambio aceptado 25)', () => {
+    const hoy = '2026-12-09';
+    const puede = new Set(['reservas.alumnas'] as const);
+    const c = { localDate: hoy, terminada: false, status: 'programada' as const };
+    expect(abreLlegoSinReserva(c, hoy, puede, true)).toBe(true);
+    // Sin la entrada (Alumnas aún apagado): el reservar de siempre, igual que antes.
+    expect(abreLlegoSinReserva(c, hoy, puede, false)).toBe(false);
+    expect(abreLlegoSinReserva({ ...c, terminada: true }, hoy, puede, true)).toBe(false);
+    expect(abreLlegoSinReserva({ ...c, status: 'cancelada' }, hoy, puede, true)).toBe(false);
+    expect(abreLlegoSinReserva({ ...c, localDate: '2026-12-10' }, hoy, puede, true)).toBe(false);
+    expect(abreLlegoSinReserva(c, hoy, new Set(['clases.ver_todas'] as const), true)).toBe(false);
+  });
 });
 ```
 
@@ -5896,6 +6016,7 @@ describe('la cabecera y la lista de una clase', () => {
 ```ts
 import { turnoDe } from '@/lib/booking/turno';
 import type { ClaseEquipo, ReservaEquipo, SaludParaEquipo } from '@/lib/equipo/dia';
+import type { PermissionKey } from '@/lib/permissions/catalog';
 
 /**
  * Arriba de la hora (`d-kh-e`). Computadora (libre-d.js:469): «Empieza en 48 min» (hasta una hora antes), «Empezó hace
@@ -5935,6 +6056,20 @@ export const largoDeNota = (texto: string) => [...texto].length;
 
 /** La nota cortada a `max` letras (el campo no usa `maxLength`, que cuenta distinto). */
 export const cortarNota = (texto: string, max: number) => [...texto].slice(0, max).join('');
+
+/**
+ * «Llegó sin reserva» no tiene botón propio: va en «Reservar por una alumna» (p2-linea-conf.js:46-48, p2-linea.js:309),
+ * hasta que termina y solo en clases de hoy (spec, parte 1, sección 7), si Alumnas ya puso su entrada (`hayEntrada`).
+ * Si no, el reservar de siempre (cambio aceptado 25).
+ */
+export function abreLlegoSinReserva(
+  c: Pick<ClaseEquipo, 'localDate' | 'terminada' | 'status'>,
+  hoy: string,
+  permisos: ReadonlySet<PermissionKey>,
+  hayEntrada: boolean,
+): boolean {
+  return hayEntrada && c.status !== 'cancelada' && !c.terminada && c.localDate === hoy && permisos.has('reservas.alumnas');
+}
 ```
 
 `P test tests/clases-clase.test.ts` → PASA.
@@ -6004,6 +6139,18 @@ test.describe('Gerencia', () => {
     // No cambia ninguna marca (regla 10 de los datos): B6 compara la semana pasada contra `pasado.semana`.
     await clase(page).getByRole('button', { name: 'Listo' }).click();
     await expect(clase(page).getByRole('radio')).toHaveCount(0);
+  });
+
+  test('«Reservar por una alumna» con «Llegó sin reserva» aún vacío: igual que antes (cambio aceptado 25)', async ({ page }) => {
+    // Cuando Alumnas ponga `ENTRADAS_ALUMNAS.LlegoSinReserva`, este botón la abrirá en una clase de hoy sin terminar. Con
+    // la entrada en `null`, nada cambia: la de hoy ya empezada no lo ofrece (la reserva cerró, `acceso.reservar`) y la de
+    // otro día lo ofrece (B9 prueba la hoja que abre).
+    const d = datosClases();
+    await visit(page, enClases({ dia: d.lista.dia, clase: d.lista.id }));
+    await expect(clase(page).getByRole('heading', { level: 2 })).toHaveText(d.lista.etiqueta);
+    await expect(clase(page).getByRole('button', { name: 'Reservar por una alumna' })).toHaveCount(0);
+    await visit(page, enClases({ dia: d.reservar.dia, clase: d.reservar.libre.id }));
+    await expect(clase(page).getByRole('button', { name: 'Reservar por una alumna' })).toBeVisible();
   });
 
   test('la salud de una clase de hace más de 2 días sí la ve (`salud.ver_todas`)', async ({ page }) => {
@@ -6114,7 +6261,8 @@ import { Forma } from '@/components/panel/forma';
 import { Button } from '@/components/ui/button';
 import { timeLabel } from '@/lib/booking/time';
 import type { ClaseEquipo, ReservaEquipo } from '@/lib/equipo/dia';
-import { cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, textoDeSalud } from '@/lib/panel/clases/clase';
+import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, textoDeSalud } from '@/lib/panel/clases/clase';
+import { ENTRADAS_ALUMNAS } from '@/lib/panel/entradas-alumnas';
 import { cn } from '@/lib/utils';
 import { guardarNotaAction, pasarListaAction } from './actions';
 import { type HojaDeClases, useContextoDeClases, useHojasDeClases } from './contexto';
@@ -6140,8 +6288,9 @@ function useAhora() {
 export function VistaClase({ clase: c, error }: VistaClaseProps) {
   const ahora = useAhora();
   const { abrir } = useHojasDeClases();
-  const { permisos, yendo } = useContextoDeClases();
+  const { permisos, yendo, ventana } = useContextoDeClases();
   const [corrigiendo, setCorrigiendo] = useState(false);
+  const [llego, setLlego] = useState(false);
   if (error) return <section data-vista="clase" data-clase="" aria-label="La clase"><ErrorAlCargar que="la lista" /></section>;
   // Cargando: mientras la dirección cambia a otra clase (`yendo`, de `ir`/`abrirClase`; B3 hace lo mismo en el día).
   if (!c || yendo)
@@ -6157,6 +6306,10 @@ export function VistaClase({ clase: c, error }: VistaClaseProps) {
   const reservas = c.lugares.flatMap((l) => (l.reserva ? [{ numero: l.reformer.label, r: l.reserva }] : []));
   const a = c.acceso;
   const llena = c.ocupados >= c.lugares.length;
+  // «Llegó sin reserva» (Alumnas) va en «Reservar por una alumna» en una clase de hoy sin terminar (cambio aceptado 25).
+  // Con su entrada en `null`, el reservar de siempre.
+  const { LlegoSinReserva } = ENTRADAS_ALUMNAS;
+  const recibir = abreLlegoSinReserva(c, ventana.hoy, permisos, !!LlegoSinReserva);
   return (
     <section data-vista="clase" data-clase={c.id} aria-label="La clase" className="pb-6">
       <Entra key={c.id} className="flex flex-col gap-[18px]">
@@ -6222,11 +6375,13 @@ export function VistaClase({ clase: c, error }: VistaClaseProps) {
               <ol className="text-[15px]">{c.fila.map((f) => <li key={f.alumna.id} className="py-1">{nombreCorto(f.alumna)}</li>)}</ol>
             </section>
           )}
-          {a.reservar && (
-            <button type="button" onClick={() => abrir({ tipo: 'reservar', dia: c.localDate, clase: c })} className="flex min-h-11 items-center justify-center gap-2 text-[15px] underline-offset-4 hover:underline active:scale-[.98] transition-transform duration-150 ease-ui">
+          {(a.reservar || recibir) && (
+            <button type="button" onClick={() => (recibir ? setLlego(true) : abrir({ tipo: 'reservar', dia: c.localDate, clase: c }))} className="flex min-h-11 items-center justify-center gap-2 text-[15px] underline-offset-4 hover:underline active:scale-[.98] transition-transform duration-150 ease-ui">
               <UserPlus aria-hidden className="size-4" /> Reservar por una alumna
             </button>
           )}
+          {/* Su propia hoja (A6); montada mientras exista la entrada, para que baje con lo suyo aunque la clase termine. */}
+          {LlegoSinReserva && <LlegoSinReserva open={llego} onOpenChange={setLlego} clase={c} />}
         </>
       )}
       </Entra>
@@ -6467,7 +6622,7 @@ test.describe('una clase · coach', () => {
 
 Renglones de apoyo (D-54): «No escribas datos de salud aquí» (solo al escribir; tabla de la sección 3) y, en la cancelada, «La canceló …». No van «Nota del equipo · la dejó Dani · las alumnas no la ven» ni la hora de la cancelación (duda 21). En cada renglón solo lo que es de ella (la marca, «Es su última clase», «Su paquete vence hoy», la lesión y «Embarazo»). Efectos: la clase entra con `Entra` al abrirse (y al cambiar de clase); el campo de la nota entra al abrirse y su error se mece una vez (`.mece`); marcar cambia el color del lugar en 200 ms y se hunde al tocar; el menú de los tres puntos entra deslizando 4 px en 150 ms y su hoja de celular sube una vez; pasar el ratón pinta. A 1024 con el menú abierto la clase toma el lugar del día (pantalla hija, con «Clases › Martes 8 AM» arriba). En el commit, lo que no coincide: el nombre del botón de los tres puntos («Más opciones de la clase»; el dibujo, «Más de esta clase», lo usan ya las pruebas de B10 y B11) y «Mover la clase» (como el dibujo; duda 26, decidida).
 
-- [ ] **Paso 9: Commit.** `git add src/lib/panel/clases/clase.ts tests/clases-clase.test.ts src/app/panel/clases/vista-clase.tsx tests/e2e/clases-clase.spec.ts tests/e2e/capturas-clases-clase.spec.ts` · `git commit -m "Clases: una clase con su lista, marcar quién llegó, corregir una lista pasada, la nota del equipo, la salud según el permiso y los tres puntos de Gerencia"`.
+- [ ] **Paso 9: Commit.** `git add src/lib/panel/clases/clase.ts tests/clases-clase.test.ts src/app/panel/clases/vista-clase.tsx tests/e2e/clases-clase.spec.ts tests/e2e/capturas-clases-clase.spec.ts` · `git commit -m "Clases: una clase con su lista, marcar quién llegó, corregir una lista pasada, la nota del equipo, la salud según el permiso y los tres puntos de Gerencia; «Reservar por una alumna» deja el lugar de «Llegó sin reserva» en las clases de hoy"`.
 
 ---
 
@@ -10728,6 +10883,8 @@ Correr: `$env:E2E_PORT='3112'; P test:e2e tests/e2e/accesibilidad.spec.ts` → P
 41. **Sin otra coach libre a esa hora** (B11): «¿Quién da la clase?» no tiene qué ofrecer. B11 dice «No hay otra coach libre a esa hora.» como renglón de apoyo (sin alerta, sin meneo, sin «Intentar de nuevo») y un solo botón, «No, dejarla como está». No está en el dibujo ni en la spec. *Recomiendo* ese texto y que lo vea Fable.
 
 **Contestadas por el usuario el 2026-12-08, de la parte B:** los cuatro cambios que la parte B le pedía a la parte A, todos aceptados (cambio aceptado 24): la letra 14 de la alumna solo en la lista de computadora (no en toda la hoja), `className` en `CuerpoHojaD33`, «Lugar sin reservar» en la leyenda y `hecho` en `avisarListo`.
+
+**Cambios del 2026-12-09 pedidos por el plan de Alumnas y aprobados por el usuario** (cambio aceptado 25): (1) A8 suma `cambiar.alCambiar?: (r: CambioHecho) => void`, con `CambioHecho = { bookingId: string; reformerNumber: number; time: string }` (si viene, A8 no avisa «Listo» y le pasa la reserva nueva a quien la cambió: el «Deshacer» de «Cambiarla», D-37), y `cambiar.alDejarla?: () => void` («No, dejarla donde está»; sin él, cierra); con `cambiar`, los textos del bloque 2 tomados de `cambiarP` (`p2-linea.js:334-352`). Eran las dudas D-T12 y D-T12b de la tarea 12 del plan de Alumnas, que ya no toca `hoja-reservar.tsx`. (2) B5: en una clase de hoy que no ha terminado (no cancelada, con `reservas.alumnas`), «Reservar por una alumna» abre `ENTRADAS_ALUMNAS.LlegoSinReserva` si existe; si no, o en otra clase, el reservar de siempre (con la entrada vacía, todo igual que antes, y la prueba lo dice). (3) A6: el comentario de `recibirAlumnaAction` ya dice lo que pide su zod (`alumna: { tipo: 'existe', studentId } | { tipo: 'nueva', datos }`), no «sin `tipo`». La parte B no usa `cambiar` (B9 reserva sin él; el «No, dejarla donde está» de B11 es de mover la clase): no cambia nada más.
 
 **Pedidos a otras sesiones** (no son del usuario; se pasan al escribirse el plan):
 
