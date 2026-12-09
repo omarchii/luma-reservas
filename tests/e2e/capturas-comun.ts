@@ -100,8 +100,8 @@ export async function ultimoEnOrden(page: Page) {
 
 /**
  * Antes de la foto: que las ventanas y hojas (`role="dialog"`) estén en su lugar final (la misma caja dos cuadros
- * seguidos) y que Chromium termine de volver a pintar lo que cambió sinReloj (si la foto llegaba antes, en las hojas del
- * celular salía a veces con otro suavizado).
+ * seguidos), que Chromium termine de volver a pintar lo que cambió sinReloj (si la foto llegaba antes, en las hojas del
+ * celular salía a veces con otro suavizado) y que todo quede pintado de nuevo en su lugar final.
  */
 async function asentada(page: Page) {
   await sinAnimacionesTerminadas(page);
@@ -121,6 +121,19 @@ async function asentada(page: Page) {
       if (ahora === antes) break;
       antes = ahora;
     }
+    // Todo pintado otra vez donde está ahora. Chromium reusa lo ya pintado de lo que no cambió, y si lo que lo contiene se
+    // movió una fracción de píxel (la ventana centrada o la hoja que crece al salir un error), lo reusado se queda con el
+    // redondeo de antes: el borde de «Cuéntanos cuál» 1 px más arriba, el «1 h 30 min» del aro 2 px de la foto más abajo. Qué pieza
+    // queda así depende de si se volvió a pintar antes o después de moverse (una transición de 200 ms que alcanzó o no,
+    // el reloj que la app reescribió o no entre dos fotos), y eso cambia de una corrida a otra. Ocultar y mostrar la
+    // página, con el estilo calculado en medio, obliga a pintar todo de nuevo; no se ve ni mueve nada.
+    const html = document.documentElement;
+    const antesVisible = html.style.visibility;
+    html.style.visibility = 'hidden';
+    // Calcula el estilo (y la caja) de toda la página con la página oculta.
+    html.getBoundingClientRect();
+    html.style.visibility = antesVisible;
+    await cuadro();
   });
   await page.waitForTimeout(300);
 }
