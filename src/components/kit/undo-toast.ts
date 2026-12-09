@@ -8,13 +8,18 @@ import { GENERIC_ERROR } from '@/lib/messages';
  * Deshacer en lugar de preguntar (spec P3): el aviso dura 7 s. El tiempo se detiene mientras el aviso
  * tiene el cursor (lo hace sonner) o el foco del teclado (lo hacemos aquí: pauseUndoToasts/resumeUndoToasts).
  * Al salir el foco, el aviso sigue con lo que le quedaba, no vuelve a empezar.
+ * Lo mismo vale para cualquier aviso con un botón (`showAviso`, p. ej. el «Listo» con «Publicar»): sonner no
+ * pausa con el foco del teclado, así que todo aviso con botón pasa por aquí.
  */
 export const UNDO_MS = 7000;
 /** Lo mínimo que le queda a un aviso al salir el foco, para que no desaparezca de golpe. */
 const MIN_LEFT_MS = 1000;
 
 /** `left`: lo que le queda; `startedAt`: cuándo empezó a correr con ese `left` (sin pausa). */
-type Active = { message: string; action: { label: string; onClick: () => void }; left: number; startedAt: number };
+type Action = { label: string; onClick: () => void };
+/** `listo`: con la palomita del «Listo» (toast.success); `normal`: sin ícono, como el de Deshacer. */
+export type AvisoKind = 'normal' | 'listo';
+type Active = { message: string; action: Action; kind: AvisoKind; left: number; startedAt: number };
 const active = new Map<string, Active>();
 let seq = 0;
 let paused = false;
@@ -32,7 +37,7 @@ function focusInToaster() {
 
 function issue(id: string, a: Active, duration: number) {
   a.startedAt = Date.now();
-  toast(a.message, {
+  (a.kind === 'listo' ? toast.success : toast)(a.message, {
     id,
     duration,
     action: a.action,
@@ -41,21 +46,26 @@ function issue(id: string, a: Active, duration: number) {
   });
 }
 
-/** Muestra el aviso con Deshacer. Devuelve su id, por si hay que quitarlo antes (dismissUndo). */
-export function showUndo(message: string, undo: () => Promise<ActionResult<unknown>>, done = 'Listo, quedó como estaba.'): string {
+/**
+ * Muestra un aviso con un botón (`action`) que dura `UNDO_MS` y se pausa con el foco del teclado o el cursor.
+ * El botón corre una sola vez aunque se toque de nuevo mientras el aviso se va. Devuelve su id (dismissUndo).
+ */
+export function showAviso(message: string, action: Action, kind: AvisoKind = 'normal'): string {
   const id = `undo-${++seq}`;
+  let ran = false;
   const a: Active = {
     message,
     action: {
-      label: 'Deshacer',
+      label: action.label,
       onClick: () => {
+        if (ran) return;
+        ran = true;
         // Sonner cierra el aviso al pulsar la acción sin avisarnos: se olvida aquí para que no reviva.
         forget(id);
-        void undo()
-          .then((r) => (r.ok ? toast.success(done) : toast.error(r.message || GENERIC_ERROR)))
-          .catch(() => toast.error(GENERIC_ERROR));
+        action.onClick();
       },
     },
+    kind,
     left: UNDO_MS,
     startedAt: 0,
   };
@@ -66,7 +76,19 @@ export function showUndo(message: string, undo: () => Promise<ActionResult<unkno
   return id;
 }
 
-/** Quita un aviso de Deshacer que ya no tiene sentido (por ejemplo, porque después se mandó otra cosa). */
+/** Muestra el aviso con Deshacer. Devuelve su id, por si hay que quitarlo antes (dismissUndo). */
+export function showUndo(message: string, undo: () => Promise<ActionResult<unknown>>, done = 'Listo, quedó como estaba.'): string {
+  return showAviso(message, {
+    label: 'Deshacer',
+    onClick: () => {
+      void undo()
+        .then((r) => (r.ok ? toast.success(done) : toast.error(r.message || GENERIC_ERROR)))
+        .catch(() => toast.error(GENERIC_ERROR));
+    },
+  });
+}
+
+/** Quita un aviso (de Deshacer o con botón) que ya no tiene sentido (por ejemplo, porque después se mandó otra cosa). */
 export function dismissUndo(id: string) {
   forget(id);
   toast.dismiss(id);

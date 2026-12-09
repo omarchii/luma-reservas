@@ -33,8 +33,9 @@ export const FAIL_HINT = {
   aviso: 'Revisa que tengas internet y vuelve a intentar. Si vuelve a pasar, avísale a quien te ayuda con el panel.',
   construccion: 'Tu página no se pudo armar esta vez. Vuelve a intentar; si vuelve a pasar, avísale a quien te ayuda con el panel.',
 } as const;
-export const savedWaitText = (n: number) =>
-  n === 1 ? 'Listo. Gerencia lo revisa y lo publica en tu página.' : 'Listo. Gerencia los revisa y los publica en tu página.';
+/** El renglón de Inicio, Estudio, Equipo y Galería para quien guarda pero no publica (UnpublishedNote). */
+export const pendingText = (n: number) => (n === 1 ? 'Hay 1 cambio por publicar' : `Hay ${n} cambios por publicar`);
+export const PUBLISHED_BY_GERENCIA = 'Los publica Gerencia';
 
 /**
  * "hoy, 10:32, por Ximena" (o sin "por" si la hizo el sistema): el final de las tres frases de la última
