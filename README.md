@@ -132,6 +132,8 @@ pnpm red alumna --repartir         # sugiere minutos y repartos con los tiempos 
 
 Revisión completa antes de subir: `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm test`, `pnpm test:e2e`, `pnpm build`.
 
+**Probar y unir.** Cada commit se prueba una sola vez y es el mismo que entra: se trae `reservas-2` a la rama, se sube, se espera a CI y «Red», se lee la lista de fotos de la «Red» (en una rama sale en verde aunque haya cambios) y se une con `git merge --ff-only`. Al subir `reservas-2`, GitHub ve que ese commit ya pasó y no lo repite; con `--no-ff` nace otro commit y se prueba todo otra vez. Varias ramas listas se juntan en una sola y se prueba esa. Solo documentos: no esperan. Una prueba que a veces falla es una falla: se busca la causa, no se repite hasta que pase.
+
 ## Piezas del panel
 
 El rediseño P3 dejó la base compartida en componentes; una pantalla nueva se arma con ellos y, si necesita una pieza que se repite, la pieza va al kit, no a la pantalla.
