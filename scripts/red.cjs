@@ -4,7 +4,7 @@
 // --base, las guarda como base). Cada lado se parte en grupos fijos (scripts/red-filas.cjs, por tiempo medido); cada
 // grupo corre en su contenedor, con su servidor y su base, todos a la misma hora. RED_FILAS (3 por omisión) dice
 // cuántos corren a la vez: con menos, los demás esperan turno y las fotos salen iguales. RED_GRUPOS cambia el reparto
-// (solo para medir: una base sacada con otro reparto no sirve para comparar). RED_MEMORIA pone tope a cada contenedor.
+// (solo para medir: una base sacada con otro reparto no sirve para comparar). RED_MEMORIA es el tope de cada contenedor (6g).
 // --solo <patrón>: solo las pruebas que coinciden (grep de Playwright), solo en sus grupos, y compara solo sus capturas.
 // --aceptar: pasa a base lo que sacó la última corrida, sin volver a correr (con el OK del usuario).
 // --repartir: con los tiempos de la última corrida completa, sugiere minutos y repartos; no cambia nada.
@@ -197,7 +197,9 @@ for (const n of fs.readdirSync(resultados)) {
 }
 const e2eHora = path.join(__dirname, 'e2e-hora.cjs');
 // Sin CAP_SALIDA: la red siempre deja las capturas donde las busca.
-const envBase = { ...process.env, CAPTURAS: '1', TRES_PUNTOS: '1' };
+// Tope de memoria por contenedor (medido el 2026-12-08: 4,1 a 4,9 GB cada uno); RED_MEMORIA=0 lo quita.
+const envBase = { ...process.env, CAPTURAS: '1', TRES_PUNTOS: '1', RED_MEMORIA: process.env.RED_MEMORIA ?? '6g' };
+if (envBase.RED_MEMORIA === '0') delete envBase.RED_MEMORIA;
 delete envBase.CAP_SALIDA;
 delete envBase.SOLO_INSTALAR;
 delete envBase.SIN_INSTALAR;

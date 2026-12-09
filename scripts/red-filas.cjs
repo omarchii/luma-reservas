@@ -3,7 +3,7 @@
 // foto: pide base nueva. RED_FILAS (en red.cjs) solo dice cuántos grupos corren a la vez; el reparto no cambia.
 const LADOS = {
   alumna: {
-    grupos: 3, // se fija con la medición de la tarea 4
+    grupos: 3, // medido el 2026-12-08: 35 min en fila, 12,6 con 3 (11,7 GB); con 4 no baja (el 2d solo tarda 12,6)
     proyectos: ['alumna-preparar', 'alumna-telefono', 'alumna-computadora'],
     piezas: [ // minutos de red-alumna-2.log (2026-12-08), los dos anchos juntos
       { nombre: 'capturas-2d.alumna.ts', minutos: 8.0 },
