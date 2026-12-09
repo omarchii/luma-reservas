@@ -267,6 +267,12 @@ test.describe('dueña, con cambios por publicar', () => {
       await contacto.getByRole('button', { name: 'Guardar' }).click();
       await expect(contacto).toBeHidden();
 
+      // Al tocar algo la página a veces baja un poco y el ratón se queda sobre un botón: la foto entera se toma desde arriba,
+      // con el menú y la columna en su lugar y sin nada pintado por el ratón.
+      const quitarRaton = async (p: Page) => {
+        await p.mouse.move(1, 1);
+        await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      };
       const ventanas: [Page, Ancho][] = [
         ...anchosDe(info).map((a): [Page, Ancho] => [page, a]),
         ...([1024, 1280, 1440] as const).map((a): [Page, Ancho] => [compu, a]),
@@ -283,14 +289,14 @@ test.describe('dueña, con cambios por publicar', () => {
         await visit(p, '/panel/galeria');
         await primera(p).click();
         await expect(p.getByRole('button', { name: 'Elegir otra foto' })).toBeVisible();
+        await quitarRaton(p);
         await foto(p, ancho, 'galeria-con-foto');
         // En la misma pantalla solo donde hay columna; en el celular el recortador abre su hoja.
         if (p === compu) {
           await p.getByRole('complementary', { name: 'La foto elegida' }).getByRole('button', { name: /^Acomodar / }).click();
           await expect(p.getByRole('group', { name: /^Acomodar la foto/ })).toBeVisible();
           await expect(p.getByRole('button', { name: 'Guardar', exact: true })).toBeEnabled();
-          // El foco baja la página al recortador: la foto entera se toma desde arriba, con el menú en su lugar.
-          await p.evaluate(() => window.scrollTo(0, 0));
+          await quitarRaton(p);
           await foto(p, ancho, 'galeria-acomodar');
         }
       }
