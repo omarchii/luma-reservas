@@ -6,7 +6,7 @@ import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { Hora } from '@/components/alumna/hora';
-import { ATextLink, aTextLinkFija } from '@/components/alumna/text-link';
+import { ATextLink } from '@/components/alumna/text-link';
 import { vozLlena } from '@/lib/alumna/espera-textos';
 import type { ClassView, CoachView, DayView } from '@/lib/alumna/horario';
 import { timeLabel } from '@/lib/booking/time';
@@ -171,7 +171,7 @@ export function DayList({ day, coaches, coach, href, selectedId, verbo = 'Reserv
           <p className="text-(--a-txt2) [text-wrap:balance]">
             <b className="font-medium text-ink">{`${quien.short} no da clase este día.`}</b> Arriba se apagan los días en que no da clase.
           </p>
-          <ATextLink onClick={onVerTodas} className={aTextLinkFija + ' text-sm'}>
+          <ATextLink onClick={onVerTodas} className="text-sm">
             Ver todas
           </ATextLink>
         </div>
@@ -187,7 +187,7 @@ export function DayList({ day, coaches, coach, href, selectedId, verbo = 'Reserv
                 {t === 'manana' ? 'Mañana' : 'Tarde'}
               </p>
               {coach && i === primeroCel ? (
-                <ATextLink onClick={onVerTodas} className={aTextLinkFija + ' text-sm lg:hidden'}>
+                <ATextLink onClick={onVerTodas} className="text-sm lg:hidden">
                   Ver todas
                 </ATextLink>
               ) : null}

@@ -7,7 +7,7 @@ import { pushKeyAction, removeDeviceAction, saveDeviceAction, savePrefsAction } 
 import { browserEnv, pushState, saveAfterPermission, type PushState } from '@/components/alumna/avisos/push-cliente';
 import { ET } from '@/components/alumna/et';
 import { ANotice } from '@/components/alumna/notice';
-import { aTextLink, aTextLinkFija } from '@/components/alumna/text-link';
+import { aTextLink } from '@/components/alumna/text-link';
 import { useDesktop } from '@/components/alumna/use-desktop';
 import type { NoticePrefs } from '@/lib/avisos/canales';
 import { filaApp } from '@/lib/avisos/fila-app';
@@ -259,7 +259,7 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
                   void activarAqui().finally(() => setFocoApp((n) => n + 1));
                 }}
                 disabled={aparato}
-                className={cn(aTextLink, aTextLinkFija, 'shrink-0')}
+                className={cn(aTextLink, 'shrink-0')}
               >
                 <span>Activar aquí</span>
               </button>
@@ -285,7 +285,7 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
                 Ü
               </span>
               <span className="min-w-0 flex-1">Pon LÜMA en tu inicio para recibirlos</span>
-              <Link href="/instalar" className={cn(aTextLink, aTextLinkFija, 'shrink-0')}>
+              <Link href="/instalar" className={cn(aTextLink, 'shrink-0')}>
                 <span>Ver cómo</span>
               </Link>
             </li>

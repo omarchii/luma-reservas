@@ -7,7 +7,7 @@ import { Copo } from '@/components/alumna/copo';
 import { ET } from '@/components/alumna/et';
 import { ANotice } from '@/components/alumna/notice';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
-import { ATextLink, aTextLinkFija } from '@/components/alumna/text-link';
+import { ATextLink } from '@/components/alumna/text-link';
 import type { FilaMov, GrupoMov, IconoMov } from '@/lib/alumna/movimientos';
 import { cn } from '@/lib/utils';
 
@@ -55,7 +55,7 @@ function Lista({ filas }: { filas: FilaMov[] }) {
         ))}
       </ul>
       {filas.length > MAX && !todas ? (
-        <ATextLink onClick={() => setTodas(true)} className={cn(aTextLinkFija, 'self-start pt-1 text-sm')}>
+        <ATextLink onClick={() => setTodas(true)} className="self-start pt-1 text-sm">
           {`Ver los ${filas.length} movimientos`}
         </ATextLink>
       ) : null}

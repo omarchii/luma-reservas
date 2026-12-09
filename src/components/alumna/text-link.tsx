@@ -7,9 +7,6 @@ import { cn } from '@/lib/utils';
 export const aTextLink =
   'a-lnk inline-flex min-h-11 items-center gap-2 rounded-sm font-medium text-ink outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50';
 
-/** De antes de que toda liga suelta llevara su línea en celular: ya no cambia nada (lo hace `.a-lnk`). */
-export const aTextLinkFija = 'a-lnk-fija';
-
 /** Un `.btn.quieto` del dibujo (sin fondo ni línea) hecho con la liga: en celular se queda sin línea. Va junto a `aTextLink`. */
 export const aQuieto = 'a-quieto';
 

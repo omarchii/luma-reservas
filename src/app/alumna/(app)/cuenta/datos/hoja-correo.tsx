@@ -12,10 +12,9 @@ import { AField } from '@/components/alumna/field';
 import { CorreoEntero } from '@/components/alumna/correo-entero';
 import { ASheet, ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
 import { EN_WHATSAPP } from '@/components/alumna/se-abre';
-import { ATextLink, aTextLink, aTextLinkFija } from '@/components/alumna/text-link';
+import { ATextLink, aTextLink } from '@/components/alumna/text-link';
 import { ALUMNA_NETWORK_ERROR, CODE_NOT_ARRIVED, EMAIL_TAKEN, authMessage } from '@/lib/alumna/auth-messages';
 import { CORREO_INCOMPLETO, correoCompleto } from '@/lib/alumna/correo-valido';
-import { cn } from '@/lib/utils';
 
 /** Cuánto espera para poder pedir otro código (como Entrar). */
 const RESEND_SECONDS = 30;
@@ -248,15 +247,15 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
           {dead ? null : wait > 0 ? (
             <span className="text-sm leading-[1.45] text-(--a-txt2)">Reenviar en 0:{String(wait).padStart(2, '0')}</span>
           ) : (
-            <ATextLink onClick={reenviar} disabled={busy} className={cn(aTextLinkFija, resendFailed && 'text-em')} aria-describedby={resendFailed ? 'reenvio-falla' : undefined}>
+            <ATextLink onClick={reenviar} disabled={busy} className={resendFailed ? 'text-em' : undefined} aria-describedby={resendFailed ? 'reenvio-falla' : undefined}>
               Enviarme otro código
             </ATextLink>
           )}
-          <ATextLink onClick={onOtroCorreo} disabled={busy} className={aTextLinkFija}>
+          <ATextLink onClick={onOtroCorreo} disabled={busy}>
             Escribir otro correo
           </ATextLink>
           {tomado && waTomado ? (
-            <a href={waTomado} target="_blank" rel="noreferrer" className={cn(aTextLink, aTextLinkFija)}>
+            <a href={waTomado} target="_blank" rel="noreferrer" className={aTextLink}>
               {/* El texto escondido va dentro del `span`: `.a-lnk > span` lo volvería parte del renglón (A1 del C8). */}
               <span>
                 Escríbenos{EN_WHATSAPP}

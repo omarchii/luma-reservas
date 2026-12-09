@@ -12,7 +12,7 @@ import { ET } from '@/components/alumna/et';
 import { ANotice } from '@/components/alumna/notice';
 import { Salon } from '@/components/alumna/reservar/salon';
 import { ASheet, ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
-import { aTextLink, aTextLinkFija } from '@/components/alumna/text-link';
+import { aTextLink } from '@/components/alumna/text-link';
 import type { Seat } from '@/lib/alumna/clase';
 import type { CoachView } from '@/lib/alumna/horario';
 import type { MiClase } from '@/lib/alumna/mis-clases';
@@ -141,7 +141,7 @@ export function TuClase({ datos, today, cancelarHoras, onHecho }: { datos: TuCla
         {/* `.d2-ligas`: las dos ligas al centro, a 28 px una de otra. */}
         <div className="flex w-full flex-wrap justify-center gap-x-7">
           {c.puede.cambiarClase ? (
-            <Link href={`/mis-clases/cambiar/${c.bookingId}`} className={cn(aTextLink, aTextLinkFija, pending && 'pointer-events-none opacity-50')} {...apagada}>
+            <Link href={`/mis-clases/cambiar/${c.bookingId}`} className={cn(aTextLink, pending && 'pointer-events-none opacity-50')} {...apagada}>
               <span>Cambiar a otra clase</span>
             </Link>
           ) : null}
@@ -149,7 +149,7 @@ export function TuClase({ datos, today, cancelarHoras, onHecho }: { datos: TuCla
             href={`/mis-clases?cancelar=${c.bookingId}`}
             replace
             scroll={false}
-            className={cn(aTextLink, aTextLinkFija, pending && 'pointer-events-none opacity-50')}
+            className={cn(aTextLink, pending && 'pointer-events-none opacity-50')}
             {...apagada}
           >
             <span>Cancelar la clase</span>
