@@ -112,10 +112,12 @@ describe('la 0023 con Postgres real', () => {
     expect(col.rows).toEqual([{ is_nullable: 'NO' }]);
   });
   /*
-   * Caso 2 de Fable de la 2b. Antes de la 0023 nadie anotaba hasta dónde estaban armadas las clases
-   * (`reservas.clases_hasta`): sin ese dato, el primer paso del reloj volvía a armar desde hoy y una clase futura sin
-   * renglón del horario (cancelada o movida) revivía o tenía gemela, porque el índice del renglón y la fecha no la cuida.
-   * La 0023 anota la última fecha de Cancún que ya tiene clases.
+   * Caso 2 de Fable de la 2b, corregido en su revisión. El reloj de antes de la 2b ya anotaba hasta dónde estaban armadas
+   * las clases (`reservas.clases_hasta`): en producción la clave ya existe y la 0023 no la toca (prueba siguiente). Lo que
+   * cuida esta sentencia es una base donde el reloj nunca corrió (por ejemplo, una que solo pasó por la carga vieja del
+   * horario, que creaba clases sin anotar la clave): sin ese dato, el primer paso del reloj volvería a armar desde hoy y
+   * una clase futura sin renglón del horario (cancelada o movida) reviviría o tendría gemela, porque el índice del renglón
+   * y la fecha no la cuida. Ahí la 0023 anota la última fecha de Cancún que ya tiene clases.
    */
   it('anota hasta dónde ya hay clases: el primer paso del reloj no vuelve a armar las fechas que ya estaban', async () => {
     const db = await baseDeAntes('antes_con_clases');
@@ -184,6 +186,7 @@ describe('la 0023 con Postgres real', () => {
     expect(enPie.rows[0].n).toBe(0);
   });
 
+  // Lo de producción: el reloj de antes ya la había escrito y la 0023 la deja como está.
   it('no pisa un clases_hasta que ya existía', async () => {
     const db = await baseDeAntes('antes_con_clave');
     const [coach] = await db.insert(teamMember).values({ name: 'Cami', role: 'Instructora', kind: 'instructora', sortOrder: 1 }).returning({ id: teamMember.id });
