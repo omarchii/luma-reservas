@@ -46,3 +46,21 @@ export function almacenDeSesion(): Almacen | null {
     return null;
   }
 }
+
+/** Lo que el armazón recuerda entre cambios: la cuenta anterior y de quién es (`null` = la cuenta propia). */
+export type EstadoCampanita = { antes: number | null; quien: string | null };
+
+/**
+ * Un paso del armazón (`useCampanita`) cada vez que cambia la cuenta o la persona de «Ver como». Al entrar o salir de
+ * «Ver como» la cuenta pasa a la de otra persona sin que haya llegado nada: solo se anota. `primeraVez` deja la marca
+ * de la sesión, así que se pide solo al montar (sin `antes`); el segundo efecto del modo estricto ya no la pide.
+ */
+export function pasoCampanita(
+  estado: EstadoCampanita,
+  { cuenta, quien, primeraVez }: { cuenta: number; quien: string | null; primeraVez: () => boolean },
+): { estado: EstadoCampanita; tipo: Mecida } {
+  const siguiente = { antes: cuenta, quien };
+  if (estado.quien !== quien) return { estado: siguiente, tipo: null };
+  const primera = estado.antes === null && primeraVez();
+  return { estado: siguiente, tipo: mecidaDe({ primeraVez: primera, antes: estado.antes, ahora: cuenta }) };
+}
