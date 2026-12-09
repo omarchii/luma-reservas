@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # para ver si este commit ya pasó
 
 # Una subida nueva a la misma rama cancela la corrida anterior, menos en main: Railway espera a que la de main termine.
 concurrency:
@@ -19,8 +20,30 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # Al unir, reservas-2 avanza al mismo commit que ya se probó en la rama: repetirlo no dice nada nuevo y cuesta toda la
+  # espera. En main y en los pull requests siempre se prueba (Railway publica con la corrida de main).
+  ya-probado:
+    name: ¿ya se probó?
+    if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      corrida: ${{ steps.ver.outputs.corrida }}
+    steps:
+      - name: ¿Este commit ya pasó?
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Si la consulta falla, se prueba como siempre.
+        run: |
+          antes=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq '.workflow_runs[0].html_url // ""' || true)
+          echo "corrida=$antes" >> "$GITHUB_OUTPUT"
+          if [ -n "$antes" ]; then echo "Este mismo commit ya pasó en $antes: no se repite." >> "$GITHUB_STEP_SUMMARY"; fi
+
   revisar:
     name: revisar (${{ matrix.paso }})
+    needs: ya-probado
+    if: ${{ !cancelled() && needs.ya-probado.outputs.corrida == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -48,6 +71,8 @@ jobs:
 
   pruebas:
     name: pruebas (${{ matrix.parte }} de 4)
+    needs: ya-probado
+    if: ${{ !cancelled() && needs.ya-probado.outputs.corrida == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -66,6 +91,8 @@ jobs:
 
   navegador:
     name: navegador (${{ matrix.grupo }})
+    needs: ya-probado
+    if: ${{ !cancelled() && needs.ya-probado.outputs.corrida == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:

@@ -15,6 +15,10 @@ name: Red
 #   a propósito del lado que se trabaja también salen como diferencia.
 # - Si no se pudo sacar la red del commit de antes (no se puede comparar): solo en reservas-2; en otra rama, aviso.
 #
+# Un commit que ya pasó no se repite (decidido el 2026-12-09): al unir, reservas-2 avanza al mismo commit que se probó en
+# la rama, y la lista de fotos que cambiaron es la de esa corrida. Se lee y se aprueba ahí, antes de unir: en la rama las
+# diferencias no hacen fallar.
+#
 # El repo es público (HOJA-DE-RUTA.md, «Repo abierto»): no se suben capturas, diferencias ni trazas. El registro y el
 # resumen dicen cuántas fotos cambiaron y cuáles; para verlas, se sacan en la computadora con pnpm red.
 # Si el repo vuelve a privado, este workflow se apaga (cada corrida gasta unos 4 trabajos de 20 a 40 min).
@@ -25,6 +29,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # para ver si este commit ya pasó
 
 # Una subida nueva a la misma rama cancela la corrida anterior, menos en reservas-2: ahí cada subida se compara con la
 # suya de antes, y cancelar una dejaría sus cambios sin revisar.
@@ -42,9 +47,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      corrida: ${{ steps.ver.outputs.corrida }}
       antes: ${{ steps.antes.outputs.antes }}
       grupos: ${{ steps.grupos.outputs.grupos }}
     steps:
+      - name: ¿Este commit ya pasó?
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Si la consulta falla, se prueba como siempre.
+        run: |
+          antes=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/red.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq '.workflow_runs[0].html_url // ""' || true)
+          echo "corrida=$antes" >> "$GITHUB_OUTPUT"
+          if [ -n "$antes" ]; then echo "Este mismo commit ya pasó en $antes: no se repite." >> "$GITHUB_STEP_SUMMARY"; fi
+
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -108,7 +124,7 @@ jobs:
   red:
     name: red ${{ matrix.lado }} ${{ matrix.grupo }}
     needs: planear
-    if: needs.planear.outputs.antes != ''
+    if: needs.planear.outputs.corrida == '' && needs.planear.outputs.antes != ''
     runs-on: ubuntu-latest
     # Medido en la tercera corrida (bc3eee1): de 8 a 15 min por máquina con una sola red; aquí van dos a la vez.
     timeout-minutes: 60
