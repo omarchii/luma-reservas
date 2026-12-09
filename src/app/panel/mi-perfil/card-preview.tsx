@@ -1,7 +1,7 @@
 'use client';
 
 import { Pill } from '@/components/kit/pill';
-import { Segmented } from '@/components/kit/segmented';
+import { Pista } from '@/components/kit/pista';
 import { WebTeamCard } from '@/components/web-preview/team-card';
 import type { ProfileData } from './profile-data';
 
@@ -55,7 +55,7 @@ export function CardPreview({
           <span />
         )}
         {compare ? (
-          <Segmented
+          <Pista
             label="Qué versión ver"
             value={show}
             onChange={onShow}
