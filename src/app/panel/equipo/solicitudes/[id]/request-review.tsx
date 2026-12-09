@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { FormError } from '@/components/form-error';
 import { OVER_LIMIT, limitState } from '@/components/kit/limit-ring';
+import { Notice } from '@/components/kit/notice';
 import { LimitedField } from '@/components/limited-field';
 import { Button } from '@/components/ui/button';
 import type { ActionResult } from '@/lib/action-result';
@@ -237,10 +238,13 @@ export function RequestReview({
           </Field>
         )}
 
+        {/* Sin caja de color (veto del 2026-11-26): ícono y letra en tierra (Notice, decisión 13) y el botón para cargar lo nuevo. */}
         {conflict && (
-          <div ref={conflictRef} tabIndex={-1} role="alert" className="flex flex-col gap-3 rounded-[var(--r-l)] bg-warn-soft p-5 text-warn outline-none">
-            <p className="font-medium">{conflict}</p>
-            <p className="text-base">Carga la versión nueva para ver qué cambió. Lo que ajustaste aquí se pierde.</p>
+          <div ref={conflictRef} tabIndex={-1} role="alert" className="flex flex-col gap-3 outline-none">
+            <Notice tone="err">
+              <p>{conflict}</p>
+              <p className="font-normal text-muted-ink">Carga la versión nueva para ver qué cambió. Lo que ajustaste aquí se pierde.</p>
+            </Notice>
             <div>
               <Button type="button" variant="outline" onClick={reload} loading={reloading}>
                 {reloading ? 'Cargando…' : 'Ver la versión nueva'}
@@ -256,7 +260,7 @@ export function RequestReview({
         secciones y la tarjeta de Publicar) mientras se recorre la solicitud.
       */}
       <aside aria-label="Tu decisión" className={cn('z-20 lg:sticky lg:top-10', !isOwn && 'sticky bottom-[calc(var(--bottom-h)+var(--float-h)+0.75rem)] lg:bottom-auto')}>
-        <div className={cn('flex flex-col gap-3 rounded-[26px] bg-surface p-2.5 shadow-[var(--shadow-lg),0_0_0_1px_var(--line)] lg:rounded-[var(--r-l)] lg:p-6', isOwn && 'p-5')}>
+        <div className={cn('flex flex-col gap-3 rounded-[1.625rem] bg-surface p-2.5 shadow-[var(--shadow-lg),0_0_0_1px_var(--line)] lg:rounded-card lg:p-6 lg:shadow-card', isOwn && 'p-5')}>
           <p className={cn(EYEBROW, 'max-lg:hidden')}>Tu decisión</p>
           {isOwn ? (
             <p>Es tu propia solicitud: tiene que revisarla otra persona de gerencia.</p>
@@ -265,7 +269,7 @@ export function RequestReview({
               {cannotApprove ? (
                 <p className="px-2 pt-1 text-base lg:p-0">{cannotApprove}</p>
               ) : (
-                <p className="text-base text-muted-foreground max-lg:hidden">
+                <p className="text-[0.875rem] leading-normal text-muted-ink max-lg:hidden">
                   {editing ? 'Se aprueba con tu versión del texto y se suma a tus cambios sin publicar.' : 'Si apruebas, se suma a tus cambios sin publicar. Todavía no sale en tu página.'}
                 </p>
               )}
