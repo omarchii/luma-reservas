@@ -133,7 +133,7 @@ function make(target: ChangeTarget, summary: string, doneMessage: string, before
 
 /**
  * Lo que cambió entre la copia publicada y lo guardado hoy, en el orden de las pantallas:
- * estudio, equipo (campos, quién aparece, quién desaparece, orden) y galería.
+ * estudio, equipo (campos, quién aparece por primera vez, orden) y galería.
  */
 export function diffSite(published: SiteSnapshot, current: SiteSnapshot): SiteChange[] {
   const out: SiteChange[] = [];
@@ -194,10 +194,9 @@ export function diffSite(published: SiteSnapshot, current: SiteSnapshot): SiteCh
       );
     }
   }
-  for (const old of published.equipo) {
-    if (now.has(old.id)) continue;
-    out.push(make({ kind: 'visible', id: old.id }, `${old.name} ya no sale en tu página`, `${old.name} vuelve a salir en tu página.`, memberSide(old, 'photo'), { type: 'none' }, 'equipo.editar'));
-  }
+  // Quien está en lo publicado y hoy está escondida o quitada no es un cambio pendiente: la web la deja de enseñar al
+  // momento (`enLaPagina`) y esconderla pide reconstruirla (decidido por el usuario el 2026-12-08). Volver a enseñarla
+  // tampoco: regresa con su ficha publicada. Solo espera a «Publicar» quien nunca salió (arriba) y su ficha.
   const keptBefore = published.equipo.filter((m) => now.has(m.id));
   const keptNow = current.equipo.filter((m) => before.has(m.id));
   if (!sameJson(keptBefore.map((m) => m.id), keptNow.map((m) => m.id))) {

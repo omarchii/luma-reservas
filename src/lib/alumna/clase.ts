@@ -3,7 +3,8 @@ import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer } from '@/db/schema';
 import { assertBookable } from '@/lib/booking/book';
 import { HOLDING, loadPackages, reformerUse, takenReformers, usedThatDay } from '@/lib/booking/core';
-import { bookingWindow, coversDate, pickPackage, suggestReformer, usesDay, type PackageView } from '@/lib/booking/decide';
+import { bookingWindow, cancelarHorasDeLaClase, coversDate, pickPackage, suggestReformer, usesDay, type PackageView } from '@/lib/booking/decide';
+import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime, timeLabel, weekdayOf } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -256,21 +257,25 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
     .innerJoin(reformer, eq(reformer.id, booking.reformerId))
     .where(and(eq(booking.classId, cls.id), eq(booking.studentId, studentId), inArray(booking.status, HOLDING)));
 
+  // Con los días que el equipo abrió antes (D-35).
+  const abiertos = await diasAbiertos(db, cls.localDate);
+  const ventana = bookingWindow(cls.startsAt, now, rules, abiertos);
   let closed: string | null = null;
   try {
-    assertBookable(cls, now, rules);
+    assertBookable(cls, now, rules, abiertos);
   } catch (err) {
     if (!(err instanceof UserFacingError)) throw err;
     closed = err.message;
   }
-  if (!closed && mine) closed = 'Ya tienes lugar en esta clase.';
+  // Ya es suya. También en un día que todavía no ve, si se la reservó el equipo (regla 6 del 2026-12-07): ahí manda que es
+  // suya, no que «se abre N días antes».
+  if (mine && (!closed || (cls.status === 'programada' && ventana === 'aun_no'))) closed = 'Ya tienes lugar en esta clase.';
   // El 2e cambia esto por «Esta clase está llena» con la lista de espera.
   if (!closed && free.length === 0) closed = 'Esta clase está llena.';
   // La razón sale de los hechos, en el mismo orden que `closed` (no de su texto: el 2e-espera puede cambiar la frase de la llena).
   let razon: Razon | null = null;
-  const ventana = bookingWindow(cls.startsAt, now, rules);
   if (cls.status !== 'programada') razon = 'quito';
-  else if (ventana === 'aun_no') razon = 'abre';
+  else if (ventana === 'aun_no' && !mine) razon = 'abre';
   else if (ventana === 'cerrada') razon = now.getTime() >= cls.startsAt.getTime() ? 'empezo' : 'cerro';
   else if (mine) razon = 'mia';
   else if (free.length === 0) razon = 'llena';
@@ -292,6 +297,8 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
     const horas = (enPie: boolean) => rows.filter((r) => HOLDING.includes(r.status) === enPie).map((r) => studioTime(r.startsAt));
     credit = creditFor(pkgs, cls.localDate, used, rules, today, { mismoDia: horas(true), canceladasTarde: horas(false) });
   }
+  // La nota de esta clase dice las horas que valen el día que se le acaba el tiempo (tarea 2b de venta).
+  const reglasDeLaClase = { ...rules, cancelarHoras: cancelarHorasDeLaClase(cls.startsAt, rules) };
   return {
     id: cls.id,
     date: cls.localDate,
@@ -306,7 +313,7 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
     seats,
     suggestedId: seats.find((s) => s.number === suggested)?.id ?? null,
     credit,
-    nota: notaClase(rules),
-    notaLineas: (({ llega, cancela }) => [llega, cancela] as [string, string])(notaPartes(rules)),
+    nota: notaClase(reglasDeLaClase),
+    notaLineas: (({ llega, cancela }) => [llega, cancela] as [string, string])(notaPartes(reglasDeLaClase)),
   };
 }

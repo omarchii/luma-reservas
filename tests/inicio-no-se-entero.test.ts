@@ -7,8 +7,11 @@ import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
 import { NO_ENCONTRADA } from '@/lib/equipo/acceso';
 import { candadoAviso, enterada, leerNoSeEntero, yaSeEntero } from '@/lib/equipo/inicio/no-se-entero';
 import { leerTeEsperan } from '@/lib/equipo/inicio/te-esperan';
+import { leerReformers, sacarDeUso } from '@/lib/equipo/reformers';
+import { book } from '@/lib/booking/book';
+import { grantPackage } from '@/lib/booking/packages';
 import { createTestDb } from './helpers/db';
-import { SISTEMA, at, fillClass, makeClass, makeStudio, type Filled, type Studio } from './helpers/booking';
+import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Filled, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 
 let db: Db;
@@ -123,5 +126,35 @@ describe('«Ya lo vi»', () => {
     expect((await db.select().from(notification).where(eq(notification.userId, coach.id))).every((n) => n.readAt === null)).toBe(true);
     expect(await enterada(db, coach, { avisoId: suyos[0].id }, NOW)).toEqual({ hecho: true });
     expect((await db.select().from(notification).where(eq(notification.userId, coach.id))).every((n) => n.readAt !== null)).toBe(true);
+  });
+});
+
+describe('los avisos de sacar un reformer de uso (menor 5 de la revisión de la rama de la 2b)', () => {
+  it('«El estudio canceló tu reserva» y «Cambiamos tu lugar» que no le llegaron: tarjeta, hoja y «Ya se enteró»', async () => {
+    const llenaOtra = await fillClass(db, await makeClass(db, studio, '2026-12-10', '19:00'), at('2026-12-08', '10:00'));
+    const sinLugar = llenaOtra.find((x) => x.reformerNumber === 1)!.studentId;
+    const conLugar = await makeStudent(db, 'Bea');
+    await grantPackage(db, SISTEMA, { studentId: conLugar, typeKey: '12' }, at('2026-12-08', '10:00'));
+    const c3 = await makeClass(db, studio, '2026-12-10', '09:00');
+    await book(db, alumna(conLugar), { studentId: conLugar, classId: c3, reformerId: studio.reformers[0].id }, at('2026-12-08', '10:00'));
+    const gerencia = await makeEquipo(db, 'duena');
+    const uno = (await leerReformers(db, gerencia, NOW)).reformers.find((r) => r.number === 1)!;
+    expect(await sacarDeUso(db, gerencia, { reformerId: uno.id, marca: uno.marca }, NOW)).toMatchObject({ movidas: 1, canceladas: 1 });
+    for (const s of [sinLugar, conLugar]) await db.update(studentNotification).set({ deliveredAt: NOW, emailResult: 'apagado', pushResult: 'apagado' }).where(eq(studentNotification.studentId, s));
+
+    const rec = await makeEquipo(db, 'recepcion');
+    const tarjetas = (await leerTeEsperan(db, rec, NOW)).flatMap((x) => (x.tipo === 'no_se_entero' ? [x] : []));
+    expect(tarjetas.filter((t) => t.alumna.id === sinLugar).map((t) => t.que)).toEqual(['reserva_cancelada']);
+    expect(tarjetas.filter((t) => t.alumna.id === conLugar).map((t) => [t.que, t.clase.id])).toEqual([['lugar_cambiado', c3]]);
+
+    const cancelada = tarjetas.find((t) => t.alumna.id === sinLugar)!.avisoId;
+    const movida = tarjetas.find((t) => t.alumna.id === conLugar)!.avisoId;
+    expect(await leerNoSeEntero(db, rec, { avisoId: cancelada }, NOW)).toMatchObject({ que: 'reserva_cancelada', alumna: { id: sinLugar }, clase: { time: '19:00' } });
+    expect(await leerNoSeEntero(db, rec, { avisoId: movida }, NOW)).toMatchObject({ que: 'lugar_cambiado', alumna: { id: conLugar }, clase: { id: c3, time: '09:00' } });
+    expect(await yaSeEntero(db, rec, { avisoId: cancelada }, NOW)).toEqual({ hecho: true });
+    expect(await yaSeEntero(db, rec, { avisoId: movida }, NOW)).toEqual({ hecho: true });
+    const renglones = await db.select({ summary: auditLog.summary }).from(auditLog).where(eq(auditLog.action, 'aviso.enterada'));
+    const nombre = `Llena ${llenaOtra.findIndex((x) => x.studentId === sinLugar) + 1}`;
+    expect(renglones.map((r) => r.summary).sort()).toEqual(['Le avisó a Bea de la clase en la que cambió su reformer de las 9:00 AM', `Le avisó a ${nombre} de la clase en la que se canceló su reserva de las 7:00 PM`]);
   });
 });

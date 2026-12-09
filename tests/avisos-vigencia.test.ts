@@ -215,6 +215,48 @@ describe('la lista de espera', () => {
   });
 });
 
+describe('«Cambiamos tu lugar» (un reformer salió de uso)', () => {
+  it('sirve hasta la clase mientras la reserva siga en pie, y solo el que nombra el reformer que tiene ahora', async () => {
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    const [r2, r3] = [studio.reformers[1], studio.reformers[2]];
+    const { bookingId } = await book(db, alumna(sofia), { studentId: sofia, classId: cls, reformerId: r2.id }, NOW);
+    const label = { when: 'Lun 23 nov · 6:00 PM', time: '6:00 PM', coach: 'Gaby' };
+    const primero = notices.lugarCambiado(bookingId, cls, label, r2, at('2026-11-23', '10:00'));
+    expect(primero).toMatchObject({ kind: 'lugar_cambiado', href: `/clase/${cls}` });
+    expect(primero.body).toMatch(/reformer 2\b/);
+    await notifyStudent(db, sofia, primero);
+    expect(await deliverableUntil(db, aviso('lugar_cambiado', primero.dedupeKey), NOW)).toEqual(at('2026-11-23', '18:00'));
+    // El reformer 2 también salió de uso: el aviso de antes ya nombra otro número.
+    await db.update(booking).set({ reformerId: r3.id }).where(eq(booking.id, bookingId));
+    const segundo = notices.lugarCambiado(bookingId, cls, label, r3, at('2026-11-23', '11:00'));
+    expect(await notifyStudent(db, sofia, segundo)).toBe(true);
+    expect(await deliverableUntil(db, aviso('lugar_cambiado', primero.dedupeKey), NOW)).toBeNull();
+    expect(await deliverableUntil(db, aviso('lugar_cambiado', segundo.dedupeKey), NOW)).toEqual(at('2026-11-23', '18:00'));
+    expect(await deliverableUntil(db, aviso('lugar_cambiado', segundo.dedupeKey), at('2026-11-23', '18:00'))).toBeNull();
+    await db.update(booking).set({ status: 'cancelada' }).where(eq(booking.id, bookingId));
+    expect(await deliverableUntil(db, aviso('lugar_cambiado', segundo.dedupeKey), NOW)).toBeNull();
+  });
+
+  it('dos cambios guardados en el orden contrario a su hora, o en el mismo milisegundo: sale el que nombra su reformer de ahora (M1)', async () => {
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    const [r4, r5] = [studio.reformers[3], studio.reformers[4]];
+    const { bookingId } = await book(db, alumna(sofia), { studentId: sofia, classId: cls, reformerId: r5.id }, NOW);
+    const label = { when: 'Lun 23 nov · 6:00 PM', time: '6:00 PM', coach: 'Gaby' };
+    const mismaHora = at('2026-11-23', '10:00');
+    const viejo = notices.lugarCambiado(bookingId, cls, label, r4, mismaHora);
+    const bueno = notices.lugarCambiado(bookingId, cls, label, r5, mismaHora);
+    expect(await notifyStudent(db, sofia, viejo)).toBe(true);
+    expect(await notifyStudent(db, sofia, bueno)).toBe(true); // misma hora, otra clave
+    expect(await deliverableUntil(db, aviso('lugar_cambiado', viejo.dedupeKey), NOW)).toBeNull();
+    expect(await deliverableUntil(db, aviso('lugar_cambiado', bueno.dedupeKey), NOW)).toEqual(at('2026-11-23', '18:00'));
+    // Ella misma cambió de lugar antes de que saliera: ya no sale ninguno.
+    await db.update(booking).set({ reformerId: studio.reformers[0].id }).where(eq(booking.id, bookingId));
+    expect(await deliverableUntil(db, aviso('lugar_cambiado', bueno.dedupeKey), NOW)).toBeNull();
+    // Una clave sin reformer (no la arma nadie) no sale.
+    expect(await deliverableUntil(db, aviso('lugar_cambiado', `lugar:${bookingId}:${mismaHora.getTime()}`), NOW)).toBeNull();
+  });
+});
+
 describe('los demás', () => {
   it('sirven 24 horas desde que entraron a la bandeja', async () => {
     const created = at('2026-11-22', '12:00');

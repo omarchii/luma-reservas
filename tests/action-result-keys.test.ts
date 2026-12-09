@@ -5,6 +5,7 @@ vi.mock('@/lib/session', () => ({ requireMember: vi.fn(), requirePanelSession: v
 vi.mock('@/lib/view-as', () => ({ assertWritable: vi.fn() }));
 
 import { toActionError } from '@/lib/action-result';
+import { CambioMientrasError, MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { ConflictError, UserFacingError } from '@/lib/errors';
 
 describe('toActionError con choque de varios grupos', () => {
@@ -64,5 +65,17 @@ describe('toActionError no manda al registro los parámetros de la consulta (cas
     } finally {
       log.mockRestore();
     }
+  });
+});
+
+describe('toActionError con «Alguien cambió esto mientras lo veías.» (plan de la 2b, decisión 13)', () => {
+  it('lleva lo nuevo en `actual`, para que la pantalla vuelva a pintar la pieza', () => {
+    const r = toActionError(new CambioMientrasError({ abreDias: 9, marca: 'm2' }));
+    expect(r).toMatchObject({ ok: false, code: 'conflict', message: MIENTRAS_LO_VEIAS });
+    expect(r.actual).toEqual({ abreDias: 9, marca: 'm2' });
+  });
+  it('los demás choques y errores no lo traen', () => {
+    expect(toActionError(new ConflictError())).not.toHaveProperty('actual');
+    expect(toActionError(new UserFacingError('Revisa los datos.'))).not.toHaveProperty('actual');
   });
 });

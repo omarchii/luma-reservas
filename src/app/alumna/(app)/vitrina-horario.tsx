@@ -14,7 +14,7 @@ import { getSetting } from '@/lib/settings/service';
 export async function VitrinaHorario() {
   const now = new Date();
   const [rules, address] = await Promise.all([getBookingRules(db), getSetting(db, 'direccion').then((s) => s?.value)]);
-  const [horario, plans, trial, estudio] = await Promise.all([loadHorario(db, null, now, { rules }), loadPlans(db, { trial: true }), trialPrice(db), loadEstudio(db)]);
+  const [horario, plans, trial, estudio] = await Promise.all([loadHorario(db, null, now, { rules }), loadPlans(db, { trial: true }), trialPrice(db), loadEstudio(db, now)]);
   const ciudad = address?.ciudad?.trim() ?? '';
   const lugar = ['LÜMA Pilates', address ? cityState(address) : ''].filter(Boolean).join(' · ');
   return (

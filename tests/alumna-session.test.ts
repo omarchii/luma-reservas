@@ -3,20 +3,23 @@ import { eq, sql } from 'drizzle-orm';
 import { notFound, redirect, unstable_rethrow } from 'next/navigation';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { student, studentSession } from '@/db/schema';
+import { setting, student, studentSession } from '@/db/schema';
 import { ALUMNA_AUTH_PATH, SESSION_DAYS, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
+import { MUESTRA_YA_USADA, MuestraOtraCuentaError, muestraOtraCuenta } from '@/lib/booking/muestra';
+import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } from '@/lib/legal/texts';
 import { UserFacingError } from '@/lib/errors';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { createTestDb } from './helpers/db';
 
 // La sesión es la de verdad (Better Auth sobre una base en memoria); solo se reemplazan los encabezados de Next.
 // redirect() y notFound() son los de Next: lanzan su error especial, que unstable_rethrow reconoce.
-const state = vi.hoisted(() => ({ cookie: '', action: false }));
+const state = vi.hoisted(() => ({ cookie: '', action: false, ruta: '' }));
 const emailSpy = vi.hoisted(() => vi.fn(async (msg: { to: string; text: string }) => { void msg; }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/email', () => ({ sendEmail: emailSpy }));
 vi.mock('next/headers', () => ({
-  headers: async () => new Headers({ ...(state.cookie ? { cookie: state.cookie } : {}), ...(state.action ? { 'next-action': 'abc123' } : {}) }),
+  headers: async () =>
+    new Headers({ ...(state.cookie ? { cookie: state.cookie } : {}), ...(state.action ? { 'next-action': 'abc123' } : {}), ...(state.ruta ? { 'x-alumna-ruta': state.ruta } : {}) }),
 }));
 
 /**
@@ -55,6 +58,7 @@ beforeEach(async () => {
   g.__lumaAlumnaAuth = createAlumnaAuth(db);
   state.cookie = '';
   state.action = false;
+  state.ruta = '';
 });
 
 const { alumnaSessionId, getAlumna, requireAlumna } = await import('@/lib/alumna/session');
@@ -126,6 +130,23 @@ describe('la alumna de la sesión', () => {
     await expectRedirect(requireAlumna(), '/entrar'); // falta Conócete
     await db.update(student).set({ healthAskedAt: new Date() });
     expect(await requireAlumna()).toMatchObject({ name: 'Sofía', firstTime: null });
+  });
+
+  it('con Términos o Privacidad cambiados de fondo y sin aceptar, las pantallas con cuenta la mandan a aceptarlos (bloque 6)', async () => {
+    await enter();
+    expect(await saveProfileAction(DATOS)).toEqual({ ok: true, data: undefined });
+    await db.update(student).set({ healthAskedAt: new Date() });
+    expect(await requireAlumna()).toMatchObject({ firstTime: null, textosPendientes: false });
+    const value = { ...DEFAULT_LEGAL_TEXTS, version: '2026-12-08', fondos: [{ documento: 'terminos', version: '2026-12-08', desde: '2026-12-08', cambiaron: ['Introducción'] }] };
+    await db.insert(setting).values({ key: LEGAL_TEXTS_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value } });
+    await expectRedirect(requireAlumna(), '/textos');
+    // Las pantallas que leen con getAlumna también: el armazón de la app la manda ahí, y de regreso a donde iba.
+    const { default: AppLayout } = await import('@/app/alumna/(app)/layout');
+    await expectRedirect(AppLayout({ children: null }), '/textos');
+    state.ruta = '/mis-clases';
+    await expectRedirect(AppLayout({ children: null }), `/textos?volver=${encodeURIComponent('/mis-clases')}`);
+    expect(await runAlumnaAction(async () => 'hecho')).toEqual({ ok: false, message: 'Primero acepta los textos que cambiaron.' });
+    expect(await runAlumnaAction(async () => 'hecho', { allowTextosPendientes: true })).toEqual({ ok: true, data: 'hecho' });
   });
 });
 
@@ -237,6 +258,14 @@ describe('las acciones de la alumna', () => {
     await enter();
     expect(await saveProfileAction({ ...DATOS, phone: '998 21' })).toEqual({ ok: false, message: 'Revisa tu celular: le faltan o le sobran números.', field: 'phone' });
     expect(await runAlumnaAction(async () => { throw new UserFacingError('Ya no hay lugar.', 'lugar'); }, { allowIncomplete: true })).toEqual({ ok: false, message: 'Ya no hay lugar.', field: 'lugar' });
+  });
+
+  it('la muestra ya tomada con otra cuenta de su celular: a ella no le llega el nombre de esa cuenta', async () => {
+    await enter();
+    const otra = new MuestraOtraCuentaError({ id: 'x', nombre: 'Ana López' });
+    // Aunque alguien le hubiera cambiado el texto, a la alumna le sale el suyo.
+    otra.message = muestraOtraCuenta('Ana López');
+    expect(await runAlumnaAction(async () => { throw otra; }, { allowIncomplete: true })).toEqual({ ok: false, message: MUESTRA_YA_USADA });
   });
 
   it('si la base falla al guardar sus datos, al registro no llega nada de lo que escribió', async () => {

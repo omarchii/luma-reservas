@@ -30,12 +30,18 @@ export const CHANNELS: Readonly<Record<NoticeKind, ChannelRow>> = Object.freeze(
   reserva_cancelada: { email: 'siempre', app: true, type: null },
   clase_movida: { email: 'siempre', app: true, type: null },
   coach_cambiada: { email: 'respaldo', app: true, type: null },
+  // Un reformer salió de uso y su reserva pasó a otro (decisión 12 del plan de la 2b): como «Cambió tu coach».
+  lugar_cambiado: { email: 'respaldo', app: true, type: null },
   espera_movida: { email: 'respaldo', app: true, type: null },
   pausa_aceptada: { email: 'siempre', app: true, type: null },
   pausa_no_aceptada: { email: 'siempre', app: true, type: null },
   paquete_vence: { email: 'respaldo', app: true, type: 'paquete' },
   pocas_clases: { email: 'respaldo', app: true, type: 'paquete' },
   meta: { email: 'no', app: false, type: null },
+  // Solo la campana: entra ya entregado (src/lib/equipo/textos.ts).
+  textos_cambiaron: { email: 'no', app: false, type: null },
+  // Solo la campana, si Gerencia lo pide al cambiar la regla: entra ya entregado (src/lib/equipo/politicas.ts).
+  regla_cambia: { email: 'no', app: false, type: null },
 });
 
 /** Qué toca en un canal: mandarlo, está apagado (canal o tipo) o ese aviso no va por ahí. */
