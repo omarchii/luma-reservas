@@ -187,7 +187,7 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
    * borra al retirar (la solicitud retirada la sigue usando), así que se puede volver a mandar igual.
    */
   async function withdraw() {
-    if (!open || withdrawing.current || busy) return;
+    if (!open || withdrawing.current || busyRef.current) return;
     withdrawing.current = true;
     setBusy('retirar');
     // Lo que tenía la propuesta al retirarla (no lo que haya en el formulario después): Deshacer manda
@@ -315,7 +315,7 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
                 aspect={3 / 4}
                 label="Tu foto"
                 labelHidden
-                hint="De pie o de medio cuerpo, con buena luz."
+                hint={errors.photoId ? '' : 'De pie o de medio cuerpo, con buena luz.'}
                 currentUrl={values.photoUrl}
                 disabled={busy !== null}
                 onUploaded={(p) => setPhoto(p.id, p.url)}
