@@ -1,4 +1,4 @@
-import { Bell, CalendarDays, Globe, Lock, Pause, User, type LucideIcon } from 'lucide-react';
+import { Bell, CalendarDays, CirclePause, Globe, Lock, User, type LucideIcon } from 'lucide-react';
 import { openNotificationAction } from '@/app/panel/avisos/actions';
 import { Avatar } from '@/components/kit/avatar';
 import { RENGLONES } from '@/components/kit/renglon-dato';
@@ -6,7 +6,7 @@ import type { AvisoFila, TipoDeAviso } from '@/lib/panel/avisos-fila';
 import { cn } from '@/lib/utils';
 
 /** El ícono de cada aviso (dibujo `AV5`, p5-linea.js:247-249); con quien lo originó, va su foto o su inicial. */
-const ICONO: Record<TipoDeAviso, LucideIcon> = { persona: User, clase: CalendarDays, pausa: Pause, pagina: Globe, permiso: Lock, otro: Bell };
+const ICONO: Record<TipoDeAviso, LucideIcon> = { persona: User, clase: CalendarDays, pausa: CirclePause, pagina: Globe, permiso: Lock, otro: Bell };
 
 function Icono({ tipo }: { tipo: TipoDeAviso }) {
   const I = ICONO[tipo];
