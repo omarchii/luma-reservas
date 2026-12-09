@@ -29,7 +29,7 @@ import { PlaceTakenError, balanceOf } from '@/lib/booking/core';
 import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { grantPackage } from '@/lib/booking/packages';
 import { candadoReformers, type ReformerFuera } from '@/lib/booking/reformer-fuera';
-import { BOOKING_RULES_KEY } from '@/lib/booking/rules';
+import { BOOKING_RULES_KEY, seedBookingRules } from '@/lib/booking/rules';
 import { acceptOffer, joinWaitlist } from '@/lib/booking/waitlist';
 import { abrirClaseEquipo, abrirDiaEquipo, abrirSemanaEquipo, deshacerClaseExtraEquipo, deshacerSemanaEquipo } from '@/lib/equipo/abrir';
 import type { Equipo } from '@/lib/equipo/acceso';
@@ -225,10 +225,17 @@ describe('la semana y Ajustes del panel con Postgres real', () => {
   });
 
   it('5. «Deshacer» de la semana mientras una alumna reserva ese día, en los dos órdenes: o abierto con su reserva o cerrado sin ella', async () => {
-    for (const [primero, lunes, fecha, time] of [
-      ['deshacer', '2026-11-30', '2026-12-02', '18:00'],
-      ['reservar', '2026-12-07', '2026-12-07', '09:00'],
+    // El «Deshacer» pone al día con el horario de siempre los días que cierra (caso 1 de Fable de la 2b, decisión del
+    // usuario del 2026-12-08): una clase del horario (no extra) que el horario vigente no tiene, sin alumnas, se cancela.
+    // En producción cada clase del horario viene de su renglón; aquí `makeClass` no tiene ninguno, así que cada clase lleva
+    // el suyo (su día y su turno, desde esa fecha) y al cerrar se queda igual. Se borran al final para no tocar a los demás.
+    const versiones: string[] = [];
+    for (const [primero, lunes, fecha, time, weekday] of [
+      ['deshacer', '2026-11-30', '2026-12-02', '18:00', 2],
+      ['reservar', '2026-12-07', '2026-12-07', '09:00', 0],
     ] as const) {
+      const [slotId] = await makeSlots(ctx.db, [{ weekday, startTime: time, coachId: studio.coachId, desde: fecha }]);
+      versiones.push((await ctx.db.select({ v: scheduleSlot.versionId }).from(scheduleSlot).where(eq(scheduleSlot.id, slotId)))[0].v);
       const cls = await makeClass(ctx.db, studio, fecha, time);
       const { lote, dias } = await abrirSemanaEquipo(ctx.db, gerencia, { lunes }, NOW);
       expect(dias, primero).toContain(fecha);
@@ -244,13 +251,18 @@ describe('la semana y Ajustes del panel con Postgres real', () => {
         expect(r.map((x) => x.status)).toEqual(['fulfilled', 'rejected']);
         expect(motivo(r[1])).toBe('Esta clase se abre 7 días antes.');
         expect(abierto).toBe(false);
+        // El horario sí la tiene: poner al día la deja en pie, como estaba.
+        expect((await ctx.db.select().from(classSession).where(eq(classSession.id, cls)))[0].status).toBe('programada');
       } else {
         expect(r.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled']);
         expect(abierto).toBe(true);
-        expect(valor<{ cerrados: string[]; siguenAbiertos: string[] }>(r[1])).toEqual({ cerrados: [], siguenAbiertos: [fecha] });
+        // Desde el caso 1 también dice qué hora no entró y qué día no se puso al día: aquí no cerró ninguno, nada.
+        expect(valor(r[1])).toEqual({ cerrados: [], siguenAbiertos: [fecha], horasQueNoEntraron: [], diasSinPonerAlDia: [] });
       }
       expect(await invariantesReservas(ctx.db, s.id, NOW), primero).toEqual([]);
     }
+    // Sus versiones (y con ellas sus renglones; las clases se quedan sin renglón): los casos de después no cuentan con ellas.
+    await ctx.db.delete(scheduleVersion).where(inArray(scheduleVersion.id, versiones));
   });
 
   it('6. «Cancelar tarde y regresar» dos veces a la vez: una entra y la otra no; una sola devolución', async () => {
@@ -469,11 +481,15 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
   const holdEscribirClases = (tx: Tx) => tx.execute(sql`lock table class_session in share mode`);
   /** La fila de las reglas de reservas. */
   const holdReglas = (tx: Tx) => tx.select().from(setting).where(eq(setting.key, BOOKING_RULES_KEY)).for('update');
-  const abreDiasEn = (n: number) =>
-    ctx.db
+  // Las reglas se siembran antes (`seedBookingRules`): sin su fila, el `update` no hace nada y el caso 28, corrido solo, se
+  // quedaba con los 7 de siempre (bajar no anotaba nada y la semana se llevaba el 1 y el 2 en su lote).
+  const abreDiasEn = async (n: number) => {
+    await seedBookingRules(ctx.db);
+    return ctx.db
       .update(setting)
       .set({ value: sql`jsonb_set(${setting.value}, '{abreDias}', ${String(n)}::jsonb)` })
       .where(eq(setting.key, BOOKING_RULES_KEY));
+  };
   const claseDe = async (id: string) => (await ctx.db.select().from(classSession).where(eq(classSession.id, id)))[0];
   const reservaDe = async (id: string) => (await ctx.db.select().from(booking).where(eq(booking.id, id)))[0];
   const avisosDeRoss = () => ctx.db.select().from(notification).where(eq(notification.userId, rossEquipo.id));
