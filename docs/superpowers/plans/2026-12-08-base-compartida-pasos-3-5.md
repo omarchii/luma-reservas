@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Pruebas y uniones (2026-12-09, manda sobre lo que diga este plan, en cada tarea y al cerrar cada tanda):** la regla está en `AGENTS.md`, «Pruebas y uniones», y el detalle en la ruta, «Pruebas y uniones: las reglas». El navegador completo y las dos redes corren en GitHub; cada commit se prueba una vez y se une con `--ff-only`.
+
 **Goal:** que el panel del equipo lleve la ropa de la línea (D-29, D-30, bloque 5): el armazón completo con la página de Ajustes y su registro (paso 3), las piezas del kit con la pista (paso 4) y las pantallas que ya están en producción con la ropa del bloque 5 (paso 5).
 
 **Architecture:** se cambia la piel donde vive (tokens de `globals.css`, `components/shell`, `components/kit`, `components/ui`); las pantallas no se reescriben salvo lo que el dibujo pide. La lógica nueva (qué partes ve cada quien, el registro de Ajustes, hija o madre, a dónde regresa la ✕) va en funciones puras con su prueba de Vitest; lo que se ve se comprueba con la red del panel y con la comprobación visual contra el dibujo.
