@@ -4,7 +4,7 @@ import type { Db } from '@/db';
 import { classSession, teamMember } from '@/db/schema';
 import { reabrir } from '@/lib/booking/reabrir';
 import { syncCatalog } from '@/lib/permissions/service';
-import { removeTeamMember } from '@/lib/team/service';
+import { removeTeamMember, updateTeamMember } from '@/lib/team/service';
 import { SISTEMA, at, makeClass, makeSlots, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb, makeMember } from './helpers/db';
 import { version } from './helpers/horario';
@@ -84,6 +84,39 @@ describe('quitar del equipo a una coach con turno o clases', () => {
     await makeClass(db, studio, '2026-12-07', '08:00');
     expect(await quitar(studio.coachId)).toMatchObject({ id: studio.coachId, name: 'Gaby' });
     expect(await quitada(studio.coachId)).toBe(true);
+  });
+});
+
+/*
+ * Revisión de los casos de Fable de la 2b (caso 8): cambiar a una instructora a otro tipo de ficha es dejar de dar clases
+ * por otra puerta. Se revisa igual que quitarla, con el mismo error.
+ */
+describe('cambiar a una instructora a otro tipo de ficha', () => {
+  const comoFundadora = async (id: string) => {
+    const [r] = await db.select().from(teamMember).where(eq(teamMember.id, id));
+    return updateTeamMember(db, duena, id, { name: r.name, certification: r.certification, bio: r.bio, kind: 'fundadora', photoId: r.photoId }, { expectedVersion: r.version, now: NOW });
+  };
+  const tipo = async (id: string) => (await db.select({ k: teamMember.kind }).from(teamMember).where(eq(teamMember.id, id)))[0].k;
+
+  it('no se cambia si da un turno del horario de siempre', async () => {
+    for (const weekday of [0, 1, 2, 3]) await version(db, { weekday, turno: 'tarde', desde: '2000-01-01', horas: ['18:00'], coachId: studio.coachId });
+    await expect(comoFundadora(studio.coachId)).rejects.toMatchObject({ message: 'Da las tardes de lunes a jueves: elige quién las da primero.' });
+    expect(await tipo(studio.coachId)).toBe('instructora');
+  });
+
+  it('no se cambia si tiene clases por dar', async () => {
+    await makeClass(db, studio, '2026-12-08', '08:00');
+    await expect(comoFundadora(studio.coachId)).rejects.toMatchObject({ message: 'Tiene 1 clase por dar: cámbiala de coach primero.' });
+    expect(await tipo(studio.coachId)).toBe('instructora');
+  });
+
+  it('sin turno ni clases, se cambia; y cambiar otra cosa de una instructora con turno no se frena', async () => {
+    await comoFundadora(studio.coachId);
+    expect(await tipo(studio.coachId)).toBe('fundadora');
+    const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    await version(db, { weekday: 4, turno: 'tarde', desde: '2000-01-01', horas: ['18:00'], coachId: ross.id });
+    await updateTeamMember(db, duena, ross.id, { name: ross.name, certification: ross.certification, bio: 'Bio nueva.', kind: 'instructora', photoId: null }, { expectedVersion: ross.version, now: NOW });
+    expect((await db.select({ b: teamMember.bio }).from(teamMember).where(eq(teamMember.id, ross.id)))[0].b).toBe('Bio nueva.');
   });
 });
 

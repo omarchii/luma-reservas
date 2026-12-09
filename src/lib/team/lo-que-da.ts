@@ -4,6 +4,7 @@ import { classSession, scheduleSlot, scheduleVersion } from '@/db/schema';
 import { studioDate } from '@/lib/booking/time';
 import { TURNOS, type Turno } from '@/lib/booking/turno';
 import { DIAS } from '@/lib/equipo/horario';
+import { UserFacingError } from '@/lib/errors';
 import { joinEs } from '@/lib/text';
 
 /*
@@ -60,6 +61,17 @@ export function mensajeTurnos(turnos: { weekday: number; turno: Turno }[]): stri
     return w.length ? [`${PLURAL[turno]} ${dias(w)}`] : [];
   });
   return `Da ${joinEs(partes)}: elige quién las da primero.`;
+}
+
+/**
+ * Lo mismo para quitarla del equipo y para cambiarla a otro tipo de ficha: si da un turno o tiene clases por dar, el error
+ * dice qué. Se llama con el candado del horario ya tomado y la ficha bloqueada.
+ */
+export async function revisarQueNoDeClases(db: DbOrTx, coachId: string, now: Date): Promise<void> {
+  const turnos = await turnosQueDa(db, coachId, now);
+  if (turnos.length > 0) throw new UserFacingError(mensajeTurnos(turnos));
+  const clases = await clasesPorDar(db, coachId, now);
+  if (clases > 0) throw new UserFacingError(mensajeClases(clases));
 }
 
 /** «Tiene 3 clases por dar: cámbialas de coach primero.» */
