@@ -1,7 +1,7 @@
 'use client';
 
 import { CalendarX, Clock, ExternalLink, House, Lock, Mail, MapPin, MessageCircle, Navigation, Pencil, Phone } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { ConflictNotice } from '@/components/conflict-notice';
 import { ConLado } from '@/components/kit/con-lado';
 import { Entra } from '@/components/kit/entra';
@@ -108,13 +108,7 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
     );
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHead eyebrow="Ajustes" eyebrowPhoneOnly title="Estudio" />
-      {/* La nota de lo que espera a Gerencia va en su tarjeta blanca, como el dibujo (`d-tj b3-tj`, p3-linea.css:41-42: 8 20,
-          10 24 en computadora); sin nota, la tarjeta no se pinta. */}
-      <Card className={`${TARJETA} empty:hidden`}>
-        <UnpublishedNote canEdit={canEdit} area="estudio" />
-      </Card>
+    <>
       <ConLado
         ladoLabel="Vista previa"
         enAngosto="no"
@@ -145,14 +139,20 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
           </>
         }
       >
+        <PageHead eyebrow="Ajustes" eyebrowPhoneOnly title="Estudio" />
+        {/* La nota de lo que espera a Gerencia va en su tarjeta blanca, como el dibujo (`d-tj b3-tj`, p3-linea.css:41-42: 8 20,
+            10 24 en computadora); sin nota, la tarjeta no se pinta. */}
+        <Card className={`${TARJETA} empty:hidden`}>
+          <UnpublishedNote canEdit={canEdit} area="estudio" />
+        </Card>
         {TARJETAS.map((t, i) => {
           const datos = datosDe(t.id, v);
           return (
             <Entra key={t.id} i={i}>
               {/* `Card` es un div: sin `role` el `aria-labelledby` no le da nombre (axe lo marca) y la prueba no la encuentra como región; igual que gallery-editor.tsx. */}
               <Card role="region" aria-labelledby={`${t.id}-title`} className={TARJETA}>
-                {/* Cabeza de la tarjeta (b5-th, p5-linea.css:47; d-et 12 0 4, p3-linea.css:43): 44 de alto. */}
-                <div className="flex min-h-11 items-center justify-between gap-3 pt-3 pb-1">
+                {/* Cabeza de la tarjeta (b5-th, p5-linea.css:47): 44 de alto, sin relleno. */}
+                <div className="flex min-h-11 items-center justify-between gap-3">
                   <h2 id={`${t.id}-title`} tabIndex={-1} className="min-w-0 font-sans text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase outline-none">
                     {t.titulo}
                   </h2>
@@ -173,6 +173,8 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
         onOpenChange={(o) => !o && cerrar()}
         title={hoja?.titulo ?? ''}
         icon={hoja ? <hoja.icono className="size-6" /> : null}
+        // 600 en computadora (b3-ph, p3-linea.css:185).
+        className="lg:w-[min(37.5rem,calc(100vw-2.5rem))]"
         footer={
           // Los botones de la hoja del dibujo (d-seg-b, libre-d.css:610-614): en celular uno sobre otro, al centro, de 230
           // por lo menos, Guardar arriba; en computadora en renglón, al centro, Guardar a la derecha, 12 entre ellos.
@@ -192,7 +194,7 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
           </div>
         }
       >
-        {/* Los campos de la hoja (b3-fo, p3-linea.css:174): 10 entre uno y otro. */}
+        {/* Los campos de la hoja (b3-fo y b3-ph, p3-linea.css:174,180-181): 10 entre uno y otro, 16 en computadora. */}
         <form
           id="estudio-hoja"
           ref={formRef}
@@ -203,7 +205,7 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
           }}
           // Ctrl S con la hoja abierta (PreguntaAlSalir no guarda con un diálogo abierto): las reglas de su botón.
           onKeyDown={(e) => guardarConTeclas(e.nativeEvent, e.currentTarget)}
-          className="flex flex-col gap-2.5"
+          className="flex flex-col gap-2.5 lg:gap-4"
         >
           {hoja?.id === 'contacto' && (
             <>
@@ -273,7 +275,7 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
       </Sheet>
       {/* Con cambios sin guardar, salir de Estudio pregunta (4.8; duda 6); cerrar la hoja no pregunta: «No, dejarlo así» es la respuesta. */}
       <PreguntaAlSalir cambios={f.dirty} form={formRef} />
-    </div>
+    </>
   );
 }
 
@@ -287,20 +289,29 @@ function CambiarBoton({ titulo, onClick, ref }: { titulo: string; onClick: () =>
 }
 
 /**
- * Un dato guardado (dibujo `dt5`: ícono en círculo, etiqueta 13, valor 16; p5-linea.css:41-42, libre-d.css:20; renglón
- * b3-r de 64 con 12 entre piezas, p3-linea.css:44). La línea fina va solo entre datos (`.b3-r+.b3-r`, p3-linea.css:45),
- * no bajo la cabeza de la tarjeta.
+ * Un dato guardado (dibujo `dt5`: ícono en carbón en su círculo, etiqueta 13, valor 16; p5-linea.css:41-42,
+ * libre-d.css:20-21; renglón b3-r de 64 con 12 entre piezas, p3-linea.css:44). La línea fina va solo entre datos
+ * (`.b3-r+.b3-r`, p3-linea.css:45), no bajo la cabeza de la tarjeta. Un horario de dos turnos que no cabe en un renglón se
+ * parte entre un turno y otro, no a media hora.
  */
 function DatoFila({ icono, etiqueta, valor }: { icono: IconoDato; etiqueta: string; valor: string }) {
   const I = ICONOS[icono];
+  const partes = valor.split(' · ');
   return (
     <div className="flex min-h-16 items-center gap-3 py-2 [&+&]:border-t [&+&]:border-line">
       <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-background shadow-[inset_0_0_0_1px_var(--line)]">
-        <I className="size-5 text-em" />
+        <I className="size-5" />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-px">
         <span className="text-[0.8125rem] leading-[1.35] text-muted-ink">{etiqueta}</span>
-        <b className="text-base leading-[1.3] font-medium [overflow-wrap:anywhere]">{valor}</b>
+        <b className="text-base leading-[1.3] font-medium [overflow-wrap:anywhere]">
+          {partes.map((p, i) => (
+            <Fragment key={i}>
+              {i > 0 && ' '}
+              <span className="inline-block">{i < partes.length - 1 ? `${p} ·` : p}</span>
+            </Fragment>
+          ))}
+        </b>
       </span>
     </div>
   );
