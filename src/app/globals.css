@@ -36,9 +36,8 @@
   --e-ui: var(--e-glide);
   /*
    * La línea en el panel (D-29; libre-linea.css:6-20), como alias de los neutros de arriba: el valor vive una vez.
-   * --arena es lo elegido, lo activo y lo ocupado; --line-2, el contorno de un campo o de un botón secundario;
-   * --hueso, el atajo «Ctrl K» y el botón del menú al pasar el ratón (p5-v2.css:68,84); --card-shadow, la de la tarjeta.
-   * (Sin «:» tras los nombres en este comentario: tests/tokens.test.ts lee el primer «--nombre:» del archivo.)
+   * --arena: lo elegido, lo activo y lo ocupado. --line-2: el contorno de un campo o de un botón secundario.
+   * --hueso: el atajo «Ctrl K» y el botón del menú al pasar el ratón (p5-v2.css:68,84). --card-shadow: la de la tarjeta.
    */
   --arena: var(--sand); --line-2: var(--edge); --hueso: #ece5d6; --card-shadow: var(--sh-card);
   /* El radio de las tarjetas de la línea. En rem: el panel respeta la letra grande; la alumna sigue en px. */

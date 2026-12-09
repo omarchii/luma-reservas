@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { CURVA_UI, CURVA_UI_CSS } from '@/lib/curva';
 
 const css = readFileSync(join(__dirname, '..', 'src', 'app', 'globals.css'), 'utf8');
-const token = (name: string) => css.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1].trim();
+/* token() lee el CSS sin comentarios: un «--nombre:» escrito en un comentario no engaña a la prueba. */
+const cssSinComentarios = css.replace(/\/\*[\s\S]*?\*\//g, '');
+const token = (name: string) => cssSinComentarios.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1].trim();
 const alumna = readFileSync(join(__dirname, '..', 'src', 'app', 'alumna', 'alumna.css'), 'utf8');
 const enAlumna = (name: string) => alumna.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1].trim();
 /* Las clases de ejemplo van con ‹ › en vez de corchetes (también en los comentarios): Tailwind lee tests/ y,
