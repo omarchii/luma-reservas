@@ -48,6 +48,7 @@ export function PublishReview() {
   const [preguntar, setPreguntar] = useState<ChangeView | null>(null);
   const [preguntando, setPreguntando] = useState(false);
   const onAsk = useCallback((c: ChangeView) => {
+    regresando.current = false;
     setPreguntar(c);
     setPreguntando(true);
   }, []);
@@ -178,11 +179,8 @@ export function PublishReview() {
       <Sheet
         open={preguntando}
         onOpenChange={setPreguntando}
-        finalFocus={() => {
-          if (!regresando.current) return true;
-          regresando.current = false;
-          return false;
-        }}
+        // Solo lee la marca (Base UI puede leer finalFocus más de una vez al cerrar); se borra al abrir la hoja, en onAsk.
+        finalFocus={() => !regresando.current}
         title="¿Regresar este cambio?"
         icon={<Undo2 />}
         footer={
