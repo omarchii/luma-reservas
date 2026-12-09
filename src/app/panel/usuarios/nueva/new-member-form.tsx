@@ -194,7 +194,8 @@ export function NewMemberForm({
       </div>
 
       <fieldset className="flex min-w-0 flex-col gap-2.5">
-        <legend className="mb-2 text-[15px] font-medium">¿Qué va a hacer en el panel?</legend>
+        {/* La misma letra que `Label`: es una pregunta del mismo nivel que las demás. */}
+        <legend className="mb-2 text-[0.8125rem] leading-snug font-medium text-ink">¿Qué va a hacer en el panel?</legend>
         {ROLE_ORDER.map((r) => (
           <label
             key={r}

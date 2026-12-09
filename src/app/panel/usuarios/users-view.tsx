@@ -39,6 +39,17 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'coach', label: 'Coaches' },
 ];
 
+/** Lo secundario de la tabla sale solo si cabe en la tarjeta (DESIGN_RULES §6): primero se va «Entró por última vez» y luego «Qué puede cambiar». */
+const QUE_PUEDE = 'lg:@min-[42rem]:table-cell';
+const ULTIMA_VEZ = 'lg:@min-[56rem]:table-cell';
+const COLUMNAS: [titulo: string, desde?: string][] = [
+  ['Persona'],
+  ['Rol'],
+  ['Qué puede cambiar', `hidden ${QUE_PUEDE}`],
+  ['Entró por última vez', `hidden ${ULTIMA_VEZ}`],
+  ['Estado'],
+];
+
 /** Sin acentos ni mayúsculas, para que "maria" encuentre a "María". */
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
@@ -59,13 +70,14 @@ export function UsersView({ rows, newMember }: { rows: UserRow[]; newMember: New
   const count = rows.length === 1 ? '1 persona del equipo' : `${rows.length} personas del equipo`;
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <PageHead
         eyebrow="Ajustes"
         eyebrowPhoneOnly
         title="Quién entra al"
         highlight="panel"
         description={`${count} y lo que puede hacer cada una.`}
+        descriptionDesktopOnly
         actions={
           <Link
             href="/panel/usuarios/nueva"
@@ -101,7 +113,7 @@ export function UsersView({ rows, newMember }: { rows: UserRow[]; newMember: New
         </label>
       </div>
 
-      <section aria-label="Personas" className="rounded-card bg-surface px-4 py-1 shadow-card lg:px-2.5 lg:pt-1.5 lg:pb-2.5">
+      <section aria-label="Personas" className="@container rounded-card bg-surface px-4 py-1 shadow-card lg:px-2.5 lg:pt-1.5 lg:pb-2.5">
         <p role="status" className="sr-only">
           {query || filter ? (shown.length === 1 ? '1 persona' : `${shown.length} personas`) : ''}
         </p>
@@ -129,8 +141,8 @@ export function UsersView({ rows, newMember }: { rows: UserRow[]; newMember: New
           <table className="w-full border-collapse text-left">
             <thead className="hidden lg:table-header-group">
               <tr>
-                {['Persona', 'Rol', 'Qué puede cambiar', 'Entró por última vez', 'Estado'].map((h) => (
-                  <th key={h} scope="col" className="border-b border-border px-3.5 pt-4 pb-3 text-sm leading-none font-medium tracking-[.12em] whitespace-nowrap text-muted-foreground uppercase">
+                {COLUMNAS.map(([h, desde]) => (
+                  <th key={h} scope="col" className={cn('border-b border-border px-3.5 pt-4 pb-3 text-xs leading-none font-semibold tracking-[.2em] whitespace-nowrap text-muted-ink uppercase', desde)}>
                     {h}
                   </th>
                 ))}
@@ -168,8 +180,8 @@ export function UsersView({ rows, newMember }: { rows: UserRow[]; newMember: New
                     </Link>
                   </td>
                   <td className="hidden lg:table-cell">{r.roleLabel}</td>
-                  <td className="hidden lg:table-cell">{r.canChange}</td>
-                  <td className="hidden lg:table-cell">{r.lastSignIn}</td>
+                  <td className={cn('hidden', QUE_PUEDE)}>{r.canChange}</td>
+                  <td className={cn('hidden', ULTIMA_VEZ)}>{r.lastSignIn}</td>
                   <td className="col-start-1 pl-[58px] lg:pl-3.5">
                     <AccountStatus status={r.status} />
                   </td>
