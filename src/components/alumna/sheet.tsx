@@ -88,7 +88,8 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', tall = false, finalF
           className={cn(
             // Celular: la hoja pegada abajo; con `tall` puede subir hasta arriba, sin pasar la zona segura.
             tall ? 'max-h-[calc(100dvh-env(safe-area-inset-top))]' : 'max-h-[94dvh]',
-            'fixed inset-x-0 bottom-0 z-50 flex flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-[24px] bg-background px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] text-[17px] leading-normal text-ink shadow-(--a-up) outline-none [scrollbar-width:none]',
+            // Bajo 1024 (D-58) sigue subiendo de abajo, con tope de 560 al centro: lo mismo que la columna de la app.
+            'fixed inset-x-0 bottom-0 z-50 max-lg:mx-auto max-lg:max-w-[560px] flex flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-[24px] bg-background px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] text-[17px] leading-normal text-ink shadow-(--a-up) outline-none [scrollbar-width:none]',
             'transition-[translate,opacity] duration-500 ease-(--a-ease) data-dragging:transition-none motion-reduce:transition-none',
             'data-ending-style:translate-y-[105%] data-starting-style:translate-y-[105%]',
             // Computadora: la ventana al centro, que sube un poco al abrir.
