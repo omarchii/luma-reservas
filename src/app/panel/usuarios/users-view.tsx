@@ -97,9 +97,10 @@ export function UsersView({ rows, newMember }: { rows: UserRow[]; newMember: New
         }
       />
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      {/* Si no caben en un renglón (con la letra más grande, a 1024), la búsqueda baja en vez de cortarse. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Pista label="Filtrar por rol" options={FILTERS} value={filter} onChange={setFilter} className="self-start" />
-        <label className="relative block lg:w-[340px]">
+        <label className="relative block w-full lg:w-auto lg:max-w-[340px] lg:min-w-[17rem] lg:flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <span className="sr-only">Buscar persona</span>
           <Input
@@ -108,7 +109,7 @@ export function UsersView({ rows, newMember }: { rows: UserRow[]; newMember: New
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar por nombre o correo"
-            className="h-12 rounded-full pl-11"
+            className="h-12 rounded-full pr-3 pl-11 placeholder:text-[0.9375rem]"
           />
         </label>
       </div>
@@ -182,7 +183,7 @@ export function UsersView({ rows, newMember }: { rows: UserRow[]; newMember: New
                   <td className="hidden lg:table-cell">{r.roleLabel}</td>
                   <td className={cn('hidden', QUE_PUEDE)}>{r.canChange}</td>
                   <td className={cn('hidden', ULTIMA_VEZ)}>{r.lastSignIn}</td>
-                  <td className="col-start-1 pl-[58px] lg:pl-3.5">
+                  <td className="col-start-1 pl-[3.625rem] lg:pl-3.5">
                     <AccountStatus status={r.status} />
                   </td>
                   <td className="col-start-2 row-span-2 row-start-1 lg:w-[60px] lg:text-right">
