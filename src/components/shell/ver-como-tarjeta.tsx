@@ -25,7 +25,7 @@ export function VerComoTarjeta({ viewAs }: { viewAs: { name: string } | { ended:
         transition={{ duration: 0.25, ease: CURVA_UI }}
         className={cn(
           'fixed inset-x-4 bottom-[calc(var(--bottom-h)+0.75rem+var(--float-h))] z-40 flex min-h-14 items-center gap-2.5 rounded-[1.25rem] bg-surface px-4 py-1.5 text-sm leading-[1.3] text-ink shadow-[0_0_0_1px_var(--line),0_14px_30px_-14px_rgba(70,48,24,.35)]',
-          'lg:right-auto lg:bottom-6 lg:left-1/2 lg:w-max lg:-translate-x-1/2 lg:gap-3.5',
+          'lg:right-auto lg:bottom-6 lg:left-1/2 lg:w-max lg:max-w-[calc(100vw-3rem)] lg:-translate-x-1/2 lg:gap-3.5',
         )}
       >
         <Eye aria-hidden className="size-[1.375rem] flex-none text-em" />
