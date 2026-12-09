@@ -219,7 +219,8 @@ describe('la línea en el panel (paso 3; libre-linea.css:6-20)', () => {
     const dock = readFileSync(join(__dirname, '..', 'src', 'components', 'shell', 'dock.tsx'), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/^\s*\/\/.*$/gm, '');
-    const altoBarra = dock.match(/\bh-\[([\d.]+rem)\]/)?.[1];
+    // Solo «h-…» suelto: ni min-h ni max-h (el lookbehind no deja letra ni guion antes).
+    const altoBarra = dock.match(/(?<![\w-])h-\[([\d.]+rem)\]/)?.[1];
     const altoAbajo = cssSinComentarios.match(/--bottom-h:\s*calc\(([\d.]+rem)\s*\+\s*var\(--dock-b\)\)/)?.[1];
     expect(altoBarra).toBe('4.25rem');
     expect(altoAbajo).toBe(altoBarra);
