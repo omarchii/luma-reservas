@@ -38,7 +38,7 @@ export async function escribirCodigo(page: Page, codigo = CODIGO) {
 export async function pedir(page: Page, path: string) {
   return page.evaluate(async (url) => {
     const response = await fetch(url);
-    return { status: response.status, type: response.headers.get('content-type') ?? '', text: await response.text() };
+    return { status: response.status, type: response.headers.get('content-type') ?? '', cache: response.headers.get('cache-control'), text: await response.text() };
   }, path);
 }
 
@@ -108,14 +108,19 @@ export const ANCHOS = [
  * scripts/e2e-prepare.ts llena a propósito puede ser la única de ese día (`diasSinLugar` de horario.json), y según el día
  * de la semana cae en otro lugar de la tira (en lunes es el séptimo). Espera a que quede elegido: antes de eso la lista
  * todavía es la del día anterior, y una prueba que busca ahí su clase toca la de otro día o la ve despegarse del DOM.
+ *
+ * La tira solo llega a hoy + abreDias (7, la regla de siempre): horario.json trae también los días de después, que el
+ * reloj ya armó pero las alumnas no ven. Y hoy sale solo si todavía tiene clase: de noche, pasada la última del día, la
+ * tira trae un día con lugar menos (seis, con el domingo lleno). El botón se busca por su nombre, no por su lugar.
  */
 export async function elegirDia(page: Page, dia: number) {
   const { diasConClase, diasSinLugar } = horarioDePrueba();
   const hoy = hoyEnCancun();
-  const tira = diasConClase.filter((d) => d >= hoy);
-  const fecha = tira.filter((d) => !diasSinLugar.includes(d))[dia];
-  if (!fecha) throw new Error(`El horario de prueba no tiene ${dia + 1} días con lugar desde ${hoy}.`);
-  const boton = page.getByRole('group', { name: 'Días' }).getByRole('button').nth(tira.indexOf(fecha));
+  const hasta = masDias(hoy, ABRE_DIAS);
+  const conLugar = diasConClase.filter((d) => d >= hoy && d <= hasta && !diasSinLugar.includes(d));
+  const fecha = conLugar[dia];
+  if (!fecha) throw new Error(`La tira de ${hoy} a ${hasta} trae ${conLugar.length} días con lugar (${conLugar.join(', ')}): no hay día ${dia}.`);
+  const boton = page.getByRole('group', { name: 'Días' }).getByRole('button', { name: nombreDelDia(fecha, hoy) });
   await boton.click();
   await expect(boton).toHaveAttribute('aria-pressed', 'true');
 }
@@ -246,6 +251,7 @@ const POR_ANCHO_2D = ['misclases', 'cambia', 'ocupa', 'cambiasigue', 'meta-segui
 /** Una sola, para los dos anchos. */
 const UNA_2D: string[] = [
   'cambiafuera',
+  'llego',
   'camino',
   'meta-afuera-compu',
   'congela-pausa',
@@ -295,6 +301,29 @@ const horarioDePrueba = (): { diasConClase: string[]; diasSinLugar: string[] } =
   const h = JSON.parse(readFileSync('tests/e2e/fixtures/horario.json', 'utf8')) as { diasConClase: string[]; diasSinLugar?: string[] };
   return { diasConClase: h.diasConClase, diasSinLugar: h.diasSinLugar ?? [] };
 };
+/** La clase que Sofía ya tiene reservada desde la preparación (la última hasta hoy + 6; de horario.json). */
+export const claseDeSofia = (): string => (JSON.parse(readFileSync('tests/e2e/fixtures/horario.json', 'utf8')) as { claseDeSofia: string }).claseDeSofia;
+
+/** Cuántos días adelante ven las alumnas (`abreDias`): las pruebas de la alumna corren con la regla de siempre. */
+const ABRE_DIAS = 7;
+/** «2026-12-08» más `n` días, en el calendario (sin horas). */
+const masDias = (fecha: string, n: number) => {
+  const [y, m, d] = fecha.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+};
+const partesDelDia = (fecha: string) => {
+  const [y, m, d] = fecha.split('-').map(Number);
+  const w = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return { d, dia: ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][w], corto: ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'][w] };
+};
+/**
+ * El nombre del botón de ese día en la tira: empieza con lo que se ve («HOY 5» → «Hoy 5, sábado 5»; «DOM 6» → «Dom 6,
+ * domingo 6»: WCAG 2.5.3) y puede seguir con «, tienes clase».
+ */
+const nombreDelDia = (fecha: string, hoy: string) => {
+  const { d, dia, corto } = partesDelDia(fecha);
+  return new RegExp(`^${fecha === hoy ? 'Hoy' : corto} ${d}, ${dia} ${d}(,|$)`);
+};
 
 /** El día de hoy en Cancún, «2026-12-05»: la hora del estudio, no la de la máquina. */
 export const hoyEnCancun = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Cancun' }).format(new Date());
@@ -310,13 +339,9 @@ export function primerDiaDeLaTira(hoys: string[]): { texto: RegExp; nombre: RegE
   const formas = [...new Set(hoys)].map((hoy) => {
     const fecha = diasConClase.find((d) => d >= hoy);
     if (!fecha) throw new Error(`El horario de prueba no tiene clases desde ${hoy}.`);
-    const [y, m, d] = fecha.split('-').map(Number);
-    const w = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-    const dia = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][w];
-    const corto = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'][w];
-    // El nombre empieza con lo que se ve («HOY 5» → «Hoy 5, sábado 5»; «DOM 6» → «Dom 6, domingo 6»): WCAG 2.5.3.
-    if (fecha === hoy) return { texto: `^HOY\\s*${d}$`, nombre: `^Hoy ${d}, ${dia} ${d}(,|$)` };
-    return { texto: `^${corto.toUpperCase()}\\s*${d}$`, nombre: `^${corto} ${d}, ${dia} ${d}(,|$)` };
+    const { d, corto } = partesDelDia(fecha);
+    const texto = fecha === hoy ? `^HOY\\s*${d}$` : `^${corto.toUpperCase()}\\s*${d}$`;
+    return { texto, nombre: nombreDelDia(fecha, hoy).source };
   });
   return { texto: new RegExp(formas.map((f) => `(${f.texto})`).join('|')), nombre: new RegExp(formas.map((f) => `(${f.nombre})`).join('|')) };
 }

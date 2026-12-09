@@ -26,6 +26,11 @@ export type AuditEntry = {
   summary: string;
   /** Qué campos cambió (los mismos nombres que usa "Vas a publicar"), para decir quién cambió cada uno. */
   fields?: string[];
+  /**
+   * `created_at` con la hora de la base al escribirla (`clock_timestamp()`), no la del inicio de la transacción: para
+   * entradas que se escriben con un candado puesto y se leen por orden (como `notifyStudent` en booking/core.ts).
+   */
+  horaReal?: boolean;
 };
 
 export async function logAudit(db: DbOrTx, entry: AuditEntry) {
@@ -36,6 +41,7 @@ export async function logAudit(db: DbOrTx, entry: AuditEntry) {
     entityId: entry.entityId ?? null,
     summary: entry.summary,
     fields: entry.fields ?? null,
+    ...(entry.horaReal ? { createdAt: sql`clock_timestamp()` } : {}),
   });
 }
 

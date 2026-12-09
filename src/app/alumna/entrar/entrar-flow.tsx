@@ -24,6 +24,8 @@ export type StepScreenProps = {
   next: string;
   /** El texto del permiso de salud (Conócete). */
   consentText: string;
+  /** La versión de Términos y Privacidad que se enseñó al cargar Entrar: Tus datos la manda al aceptarlos. */
+  termsVersion: string;
   /** Terminó su paso: pregunta qué sigue. */
   onDone: () => Promise<void>;
   /** «Usar otro correo»: cierra la sesión y vuelve a Entrar. */
@@ -54,9 +56,10 @@ type Props = {
   /** El horario sin cuenta, que se ve detrás. */
   backdrop: ReactNode;
   consentText: string;
+  termsVersion: string;
 };
 
-export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad, whatsapp, start, backdrop, consentText }: Props) {
+export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad, whatsapp, start, backdrop, consentText, termsVersion }: Props) {
   // El aviso de Google solo sale al regresar de Google; al pedir un código ya no vuelve.
   const [googleError, setGoogleError] = useState(googleErrorAtLoad);
   const [view, setView] = useState<View>(start ? { kind: 'paso', step: start.step } : { kind: 'correo' });
@@ -115,7 +118,7 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
           />
         ) : null}
         {view.kind === 'codigo' ? <CodeStep email={email} onChangeEmail={() => setView({ kind: 'correo' })} onEntered={advance} /> : null}
-        {view.kind === 'paso' && screen ? <screen.Screen key={view.step.key} step={view.step} account={account} next={next} consentText={consentText} onDone={advance} onLeave={leave} /> : null}
+        {view.kind === 'paso' && screen ? <screen.Screen key={view.step.key} step={view.step} account={account} next={next} consentText={consentText} termsVersion={termsVersion} onDone={advance} onLeave={leave} /> : null}
       </ASheet>
     </>
   );

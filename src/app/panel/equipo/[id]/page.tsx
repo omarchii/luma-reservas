@@ -5,6 +5,7 @@ import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
 import { user } from '@/db/schema';
 import { getPhotoStorage } from '@/lib/photos/storage';
+import { estaPublicada } from '@/lib/publish/service';
 import { can, requireMember } from '@/lib/session';
 import { getTeamMember } from '@/lib/team/service';
 import { TeamMemberForm } from '../team-member-form';
@@ -17,6 +18,7 @@ export default async function FichaPage({ params }: { params: Promise<{ id: stri
   const t = await getTeamMember(db, getPhotoStorage(), id); // un id que no es uuid da null
   if (!t) notFound();
   const [account] = t.userId ? await db.select({ name: user.name, email: user.email }).from(user).where(eq(user.id, t.userId)) : [];
+  const publicada = await estaPublicada(db, t.id);
 
   return (
     // El encabezado (con el nombre guardado) lo pone la ficha; la vuelta a Equipo, las migas del armazón.
@@ -24,7 +26,7 @@ export default async function FichaPage({ params }: { params: Promise<{ id: stri
       <CrumbName name={t.name} />
       <TeamMemberForm
         initial={{ name: t.name, certification: t.certification, bio: t.bio, kind: t.kind, photoId: t.photoId }}
-        existing={{ id: t.id, version: t.version, visible: t.visible, photoUrl: t.photo?.small ?? null, photoSources: t.photo ? { large: t.photo.large, original: t.photo.original, crop: t.photo.crop } : null, linkedAccount: account ?? null }}
+        existing={{ id: t.id, version: t.version, visible: t.visible, photoUrl: t.photo?.small ?? null, photoSources: t.photo ? { large: t.photo.large, original: t.photo.original, crop: t.photo.crop } : null, linkedAccount: account ?? null, publicada }}
       />
     </div>
   );

@@ -1,7 +1,7 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { teamMember } from '@/db/schema';
-import { bookingWindow } from '@/lib/booking/decide';
+import { reservaCerrada } from '@/lib/booking/decide';
 import type { BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -66,7 +66,7 @@ export function acceso(
   e: Equipo,
   c: ClaseParaAcceso,
   now: Date,
-  rules: Pick<BookingRules, 'listaAbreMinutos' | 'saludDiasAtras' | 'abreDias' | 'cierraMinutos'>,
+  rules: Pick<BookingRules, 'listaAbreMinutos' | 'saludDiasAtras' | 'cierraMinutos'>,
 ): Acceso {
   const has = (k: PermissionKey) => e.permissions.has(k);
   const esSuya = e.coachId !== null && e.coachId === c.coachId;
@@ -75,7 +75,8 @@ export function acceso(
   const enPie = c.status === 'programada';
   const acabo = termino(c, now);
   // Lo que aplican los servicios (casos de Fable del panel, 6): mover y reservar, hasta que empieza (`moveClass`,
-  // `assertBookable`); reservar, además, con la ventana abierta (`abreDias` antes, hasta `cierraMinutos` antes).
+  // `assertBookable`); reservar, además, hasta `cierraMinutos` antes. El equipo reserva también en un día que las alumnas
+  // todavía no ven (regla 6 del usuario, 2026-12-07): `abreDias` no cuenta aquí.
   const empezo = now.getTime() >= c.startsAt.getTime();
   const abre = c.startsAt.getTime() - rules.listaAbreMinutos * MIN;
   return {
@@ -96,7 +97,7 @@ export function acceso(
     cancelar: enPie && (!acabo || studioDate(now) === c.localDate) && has('clases.cancelar'),
     mover: enPie && !empezo && has('clases.mover'),
     cambiarCoach: enPie && !acabo && has('clases.coach'),
-    reservar: enPie && bookingWindow(c.startsAt, now, rules) === 'abierta' && has('reservas.alumnas'),
+    reservar: enPie && !reservaCerrada(c.startsAt, now, rules) && has('reservas.alumnas'),
     entrega: PUEDEN_AVISAR.some(has),
   };
 }
@@ -108,4 +109,14 @@ export const SIN_PERMISO = 'No tienes permiso para hacer esto. Pídele acceso a 
 export function puede(e: Equipo, permiso: PermissionKey) {
   if (!e.permissions.has(permiso)) throw new UserFacingError(SIN_PERMISO);
   return { kind: 'equipo', id: e.id } as const;
+}
+
+/**
+ * Todo lo de «Abrir clases y días» (abrir una clase, su cuadro y su «Deshacer»; abrir días antes, la semana y su
+ * «Deshacer»; volver a abrir un día) toca las clases de todo el estudio: pide también «Ver todas las clases», como
+ * «Cerrar este día» (menor 7 de la revisión de la rama de la 2b y H-1 de la revisión de t-rama).
+ */
+export function puedeAbrir(e: Equipo) {
+  puede(e, 'clases.ver_todas');
+  return puede(e, 'clases.abrir');
 }

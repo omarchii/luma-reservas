@@ -8,8 +8,10 @@ import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { moveBooking } from '@/lib/booking/move';
+import { NOTA_SIN_LUGAR } from '@/lib/booking/notas';
 import { grantPackage } from '@/lib/booking/packages';
-import { devolverClase } from '@/lib/equipo/saldo';
+import { cancelarTardeYRegresar } from '@/lib/equipo/reservas';
+import { deshacerCambio, devolverClase } from '@/lib/equipo/saldo';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 import { makeEquipo } from './helpers/equipo';
@@ -69,6 +71,43 @@ describe('Ver movimientos', () => {
     await cancelClass(db, { kind: 'sistema' }, { classId: cls }, NOW);
     const [g] = (await loadMovimientos(db, sofia, NOW)).grupos;
     expect(g.filas[0]).toMatchObject({ titulo: 'El estudio canceló una clase', delta: 1, regreso: true, detalle: 'Mar 1 dic, 9:00 AM · regresó a tu paquete' });
+  });
+
+  it('se quedó sin lugar porque un reformer salió de uso: el estudio canceló su reserva, no ella ni la clase (I-3)', async () => {
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const b = await reservar('2026-12-01', '09:00');
+    const [r] = await db.select().from(booking).where(eq(booking.id, b));
+    // Lo que escribe `sacarReformerDeUso` (reformer-fuera.ts) a quien se queda sin lugar.
+    await db.update(booking).set({ status: 'cancelada', cancelledAt: NOW }).where(eq(booking.id, b));
+    await db.insert(creditMovement).values({ packageId: r.packageId, studentId: sofia, delta: 1, reason: 'clase_cancelada', bookingId: b, note: NOTA_SIN_LUGAR, actorKind: 'equipo' });
+    const [g] = (await loadMovimientos(db, sofia, NOW)).grupos;
+    expect(g.filas[0]).toMatchObject({ titulo: 'El estudio canceló tu reserva', delta: 1, regreso: true, detalle: 'Mar 1 dic, 9:00 AM · regresó a tu paquete' });
+  });
+
+  it('«Cancelar tarde y regresar»: un solo renglón, que dice que se la regresamos (menor 2)', async () => {
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const b = await reservar('2026-12-02', '08:00');
+    const recepcion = await makeEquipo(db, 'recepcion');
+    expect(await cancelarTardeYRegresar(db, recepcion, { studentId: sofia, bookingId: b, motivo: 'se_enfermo' }, at('2026-12-02', '05:00'))).toMatchObject({ kind: 'tarde' });
+    const [g] = (await loadMovimientos(db, sofia, NOW)).grupos;
+    expect(g.filas.map((f) => [f.titulo, f.detalle, f.delta, f.regreso])).toEqual([
+      ['Cancelaste tarde', 'Mié 2 dic, 8:00 AM · te la regresamos', 1, true],
+      ['Reservaste una clase', 'Mié 2 dic, 8:00 AM con Gaby', -1, false],
+      ['Recibiste tu paquete de 12 clases', 'Te lo registró el estudio · vence el 30 dic', 12, false],
+    ]);
+  });
+
+  it('canceló tarde y después el estudio se la regresó: la cancelación ya no dice que no regresa; si se deshace, sí (menor 2)', async () => {
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const b = await reservar('2026-12-02', '08:00');
+    await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: b, expected: 'tarde' }, at('2026-12-02', '05:00'));
+    const gerencia = await makeEquipo(db, 'duena');
+    const d = await devolverClase(db, gerencia, { studentId: sofia, bookingId: b, motivo: 'se_enfermo' }, at('2026-12-02', '10:00'));
+    const tarde = async () => (await loadMovimientos(db, sofia, NOW)).grupos[0].filas.find((f) => f.titulo === 'Cancelaste tarde')!;
+    expect(await tarde()).toMatchObject({ detalle: 'Mié 2 dic, 8:00 AM · te la regresamos', delta: null });
+    expect((await loadMovimientos(db, sofia, NOW)).grupos[0].filas.filter((f) => f.titulo === 'El estudio te regresó una clase')).toHaveLength(1);
+    await deshacerCambio(db, gerencia, { studentId: sofia, adjustmentId: d.adjustmentId }, at('2026-12-02', '10:05'));
+    expect(await tarde()).toMatchObject({ detalle: 'Mié 2 dic, 8:00 AM · esa clase no regresa', delta: null });
   });
 
   it('un Ilimitado no lleva números ni nada en tierra', async () => {

@@ -81,17 +81,15 @@ describe('diffSite', () => {
     expect(changes[1].doneMessage).toBe('La foto de Gaby quedó como está en tu página.');
   });
 
-  it('quien ya no sale y quien sale nueva', () => {
+  it('quien sale nueva espera a «Publicar»; quien ya no sale (escondida o quitada) no: la web la quitó al momento (usuario, 2026-12-08)', () => {
     const now = base();
     now.equipo = [now.equipo[0], now.equipo[2], persona('d', 'Sofía')];
     const changes = diffSite(base(), now);
-    expect(changes.map((c) => [c.summary, c.revertLabel])).toEqual([
-      ['Sofía sale en tu página', REMOVE_LABEL],
-      ['Vero ya no sale en tu página', REVERT_LABEL],
-    ]);
+    expect(changes.map((c) => [c.summary, c.revertLabel])).toEqual([['Sofía sale en tu página', REMOVE_LABEL]]);
     expect(changes[0].target).toEqual({ kind: 'visible', id: 'd' });
     expect(changes[0].doneMessage).toBe('Sofía ya no saldrá en tu página.');
-    expect(changes[1].doneMessage).toBe('Vero vuelve a salir en tu página.');
+    // Sola, no deja nada que publicar.
+    expect(diffSite(base(), { ...base(), equipo: [base().equipo[0], base().equipo[2]] })).toEqual([]);
   });
 
   it('el orden cuenta solo entre quienes estaban y siguen', () => {
@@ -99,10 +97,10 @@ describe('diffSite', () => {
     now.equipo = [now.equipo[2], now.equipo[1], now.equipo[0]];
     const [c] = diffSite(base(), now);
     expect(c).toMatchObject({ id: 'equipo:orden', summary: 'Cambió el orden del equipo', before: { type: 'list', items: ['Gaby', 'Vero', 'Mary Tere'] }, after: { type: 'list', items: ['Mary Tere', 'Vero', 'Gaby'] } });
-    // Ocultar a alguien no es cambiar el orden.
+    // Ocultar a alguien no es cambiar el orden (ni, desde el 2026-12-08, un cambio pendiente).
     const hidden = base();
     hidden.equipo = [hidden.equipo[0], hidden.equipo[2]];
-    expect(diffSite(base(), hidden).map((x) => x.id)).toEqual(['equipo:b:visible']);
+    expect(diffSite(base(), hidden).map((x) => x.id)).toEqual([]);
   });
 
   it('un lugar que lo publicado no conoce: sin foto no cuenta; con foto, sí, y no hay a qué regresarlo', () => {
@@ -208,10 +206,10 @@ describe('diffSite: más casos', () => {
     expect(ids).not.toContain('equipo:orden');
   });
 
-  it('ocultar a alguien y cambiar el orden a la vez', () => {
+  it('ocultar a alguien y cambiar el orden a la vez: solo el orden espera a «Publicar»', () => {
     const now = base();
     now.equipo = [now.equipo[2], now.equipo[0]];
-    expect(diffSite(base(), now).map((c) => c.id)).toEqual(['equipo:b:visible', 'equipo:orden']);
+    expect(diffSite(base(), now).map((c) => c.id)).toEqual(['equipo:orden']);
   });
 
   it('la huella de "X sale en tu página" cubre toda la ficha, no solo la foto', () => {

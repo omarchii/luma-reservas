@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { student, studentHealth } from '@/db/schema';
@@ -159,6 +159,13 @@ export async function withdrawHealth(db: DbOrTx, studentId: string, now: Date): 
     .returning({ studentId: studentHealth.studentId });
   return rows.length > 0;
 }
+
+/**
+ * Para una consulta de otro módulo (el aviso del permiso de salud, `src/lib/equipo/textos.ts`): la alumna de `studentId`
+ * dio el permiso y no lo retiró. Vive aquí para que solo este archivo toque la tabla de salud.
+ */
+export const conPermisoDeSalud = (studentId: SQL): SQL =>
+  sql`exists (select 1 from ${studentHealth} h where h.student_id = ${studentId} and h.consent_at is not null and h.consent_withdrawn_at is null)`;
 
 /** ¿Falta Conócete? Es el último paso de la primera vez (src/lib/alumna/first-time.ts mira lo mismo). */
 export const needsHealthPrompt = (alumna: { healthAskedAt: Date | null }): boolean => alumna.healthAskedAt === null;
