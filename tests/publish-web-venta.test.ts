@@ -8,10 +8,22 @@ import type { Turno } from '@/lib/booking/turno';
 import { seedContent } from '@/lib/content/seed';
 import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } from '@/lib/legal/texts';
 import { syncCatalog } from '@/lib/permissions/service';
-import { DispatchUncertainError, type Publisher } from '@/lib/publish/providers';
+import { DispatchUncertainError, type Publisher, type RunCheck, type RunRef } from '@/lib/publish/providers';
 import { publicSiteFor } from '@/lib/publish/public';
 import { buildPublicSite } from '@/lib/publish/site';
-import { JUNTAR_MS, REINTENTO_MS, horarioSaleEnLaWeb, pedirReconstruccion, reconstruirAlGuardar, reconstruirWebSiToca } from '@/lib/publish/reconstruir';
+import {
+  JUNTAR_MS,
+  REINTENTO_MS,
+  REVISAR_MS,
+  REVISAR_PLAZO_MS,
+  TOPE_REINTENTOS,
+  estadoWeb,
+  horarioSaleEnLaWeb,
+  pedirReconstruccion,
+  reconstruirAlGuardar,
+  reconstruirWebSiToca,
+  revisarReconstruccion,
+} from '@/lib/publish/reconstruir';
 import { ensureStartupPublication } from '@/lib/publish/startup';
 import { getSetting, saveSetting } from '@/lib/settings/service';
 import { readState, writeState } from '@/lib/system-state';
@@ -228,9 +240,17 @@ describe('pedirReconstruccion', () => {
     expect(await readState(db, 'web.reconstruir_pendiente')).toBe(NOW.toISOString());
   });
 
-  it('si no se sabe si GitHub la aceptó, cuenta como pedida', async () => {
+  it('si no se sabe si GitHub la aceptó, queda pendiente y el reloj la vuelve a pedir en su siguiente paso (caso 7 de Fable, usuario 2026-12-08)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const s = simulado({ falla: new DispatchUncertainError('sin respuesta a tiempo') });
-    expect(await pedirReconstruccion(db, NOW, s.get)).toEqual({ estado: 'pedida', numero: 1 });
+    expect(await pedirReconstruccion(db, NOW, s.get)).toEqual({ estado: 'pendiente' });
+    expect(await readState(db, 'web.reconstruir_pendiente')).not.toBeNull();
+    // No se revisa una corrida que quizá no existe: se vuelve a pedir.
+    expect(await readState(db, 'web.reconstruir_revisar')).toBeNull();
+    await writeState(db, 'web.horario_revisado', '2026-12-09');
+    const bien = simulado();
+    expect(await reconstruirWebSiToca(db, new Date(NOW.getTime() + 60_000), bien.get)).toBe(1);
+    expect(bien.pedidas).toEqual([1]);
     expect(await readState(db, 'web.reconstruir_pendiente')).toBeNull();
   });
 
@@ -363,6 +383,169 @@ describe('el reloj y la web', () => {
     const out = await runBookingTick(db, NOW);
     expect(out.web).toBe(1);
     expect(s.pedidas).toEqual([1]);
+  });
+});
+
+describe('unos minutos después, el reloj revisa cómo terminó la corrida (caso 7 de Fable, usuario 2026-12-08)', () => {
+  const en = (ms: number) => new Date(NOW.getTime() + ms);
+
+  /** Publicador falso: `dispatch` devuelve `r1`, `r2`… y `check` contesta lo que diga `corrida` (o lanza). */
+  function revisable(corrida: () => RunCheck | Promise<RunCheck>) {
+    const pedidas: number[] = [];
+    const revisadas: RunRef[] = [];
+    const p: Publisher = {
+      dispatch: async (numero) => {
+        pedidas.push(numero);
+        return { runId: `r${pedidas.length}` };
+      },
+      check: async (run) => {
+        revisadas.push(run);
+        return corrida();
+      },
+      tokenExpiration: async () => null,
+    };
+    return { pedidas, revisadas, get: () => p };
+  }
+  const falla: RunCheck = { state: 'done', ok: false, runId: 'r1', detail: 'terminó con "failure"' };
+  const bien: RunCheck = { state: 'done', ok: true, runId: 'r1', detail: 'terminó con "success"' };
+
+  beforeEach(async () => {
+    // El horario de hoy ya se revisó: el paso «web» solo vuelve a pedir lo pendiente.
+    await writeState(db, 'web.horario_revisado', '2026-12-09');
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  it('sin nada pedido, la web va bien y no se pregunta nada', async () => {
+    const s = revisable(() => bien);
+    expect(await revisarReconstruccion(db, NOW, s.get)).toBe(0);
+    expect(s.revisadas).toEqual([]);
+    expect(await estadoWeb(db)).toEqual({ estado: 'bien' });
+  });
+
+  it('antes de REVISAR_MS no pregunta; a los REVISAR_MS pregunta por la corrida que se pidió, con su número', async () => {
+    const s = revisable(() => bien);
+    await reconstruirAlGuardar(db, NOW, s.get);
+    expect(await revisarReconstruccion(db, en(REVISAR_MS - 1000), s.get)).toBe(0);
+    expect(s.revisadas).toEqual([]);
+    expect(await revisarReconstruccion(db, en(REVISAR_MS), s.get)).toBe(1);
+    expect(s.revisadas).toEqual([{ numero: 1, startedAt: NOW, runId: 'r1' }]);
+  });
+
+  it('si la corrida terminó bien, no queda nada pendiente y la web va bien', async () => {
+    const s = revisable(() => bien);
+    await reconstruirAlGuardar(db, NOW, s.get);
+    expect(await revisarReconstruccion(db, en(REVISAR_MS), s.get)).toBe(1);
+    expect(await readState(db, 'web.reconstruir_pendiente')).toBeNull();
+    expect(await readState(db, 'web.reconstruir_revisar')).toBeNull();
+    expect(await estadoWeb(db)).toEqual({ estado: 'bien' });
+    // Ya no se vuelve a preguntar ni a pedir.
+    expect(await revisarReconstruccion(db, en(2 * REVISAR_MS), s.get)).toBe(0);
+    expect(await reconstruirWebSiToca(db, en(2 * REVISAR_MS), s.get)).toBe(0);
+    expect(s.revisadas).toHaveLength(1);
+    expect(s.pedidas).toEqual([1]);
+  });
+
+  it('si la corrida terminó en «failure», queda pendiente, el panel lo sabe y el reloj la vuelve a pedir', async () => {
+    const s = revisable(() => falla);
+    await reconstruirAlGuardar(db, NOW, s.get);
+    expect(await revisarReconstruccion(db, en(REVISAR_MS), s.get)).toBe(1);
+    expect(await readState(db, 'web.reconstruir_pendiente')).not.toBeNull();
+    expect(await estadoWeb(db)).toEqual({ estado: 'fallo', en: en(REVISAR_MS).toISOString(), reintentando: true });
+    expect(await reconstruirWebSiToca(db, en(REVISAR_MS), s.get)).toBe(1);
+    expect(s.pedidas).toEqual([1, 1]);
+    expect(await readState(db, 'web.reconstruir_pendiente')).toBeNull();
+  });
+
+  it('si no se encuentra una corrida del pedido, queda pendiente', async () => {
+    const s = revisable(() => ({ state: 'not_found' }));
+    await reconstruirAlGuardar(db, NOW, s.get);
+    expect(await revisarReconstruccion(db, en(REVISAR_MS), s.get)).toBe(1);
+    expect(await readState(db, 'web.reconstruir_pendiente')).not.toBeNull();
+    expect(await estadoWeb(db)).toMatchObject({ estado: 'fallo', reintentando: true });
+  });
+
+  it('una corrida que sigue trabajando se espera; si no termina en REVISAR_PLAZO_MS, cuenta como fallida', async () => {
+    const s = revisable(() => ({ state: 'running', runId: 'r1' }));
+    await reconstruirAlGuardar(db, NOW, s.get);
+    expect(await revisarReconstruccion(db, en(REVISAR_MS), s.get)).toBe(0);
+    expect(await revisarReconstruccion(db, en(REVISAR_PLAZO_MS - 1000), s.get)).toBe(0);
+    expect(await readState(db, 'web.reconstruir_pendiente')).toBeNull();
+    expect(await revisarReconstruccion(db, en(REVISAR_PLAZO_MS), s.get)).toBe(1);
+    expect(await readState(db, 'web.reconstruir_pendiente')).not.toBeNull();
+  });
+
+  it('si no se puede preguntar a GitHub, lo anota y vuelve a preguntar en el siguiente paso', async () => {
+    let veces = 0;
+    const s = revisable(() => {
+      veces += 1;
+      if (veces === 1) throw new Error('GitHub 502');
+      return bien;
+    });
+    await reconstruirAlGuardar(db, NOW, s.get);
+    expect(await revisarReconstruccion(db, en(REVISAR_MS), s.get)).toBe(0);
+    expect(console.error).toHaveBeenCalled();
+    expect(await readState(db, 'web.reconstruir_revisar')).not.toBeNull();
+    expect(await revisarReconstruccion(db, en(REVISAR_MS + 60_000), s.get)).toBe(1);
+    expect(await estadoWeb(db)).toEqual({ estado: 'bien' });
+  });
+
+  it('agotado el tope de reintentos del mismo cambio, lo anota en el registro y lo deja; el panel dice que falló', async () => {
+    const s = revisable(() => falla);
+    await reconstruirAlGuardar(db, NOW, s.get);
+    let t = 0;
+    for (let i = 0; i < TOPE_REINTENTOS; i++) {
+      t += REVISAR_MS;
+      expect(await revisarReconstruccion(db, en(t), s.get)).toBe(1);
+      expect(await reconstruirWebSiToca(db, en(t), s.get)).toBe(1);
+    }
+    expect(s.pedidas).toHaveLength(TOPE_REINTENTOS + 1);
+    vi.mocked(console.error).mockClear();
+    t += REVISAR_MS;
+    expect(await revisarReconstruccion(db, en(t), s.get)).toBe(1);
+    expect(console.error).toHaveBeenCalled();
+    expect(await readState(db, 'web.reconstruir_pendiente')).toBeNull();
+    expect(await reconstruirWebSiToca(db, en(t + REINTENTO_MS), s.get)).toBe(0);
+    expect(s.pedidas).toHaveLength(TOPE_REINTENTOS + 1);
+    expect(await estadoWeb(db)).toEqual({ estado: 'fallo', en: en(t).toISOString(), reintentando: false });
+  });
+
+  it('un cambio nuevo trae sus propios reintentos', async () => {
+    const s = revisable(() => falla);
+    await reconstruirAlGuardar(db, NOW, s.get);
+    let t = 0;
+    for (let i = 0; i < TOPE_REINTENTOS; i++) {
+      t += REVISAR_MS;
+      await revisarReconstruccion(db, en(t), s.get);
+      await reconstruirWebSiToca(db, en(t), s.get);
+    }
+    // Se guarda otra cosa antes de la última revisión: su corrida tiene otra vez todos los intentos.
+    t += REVISAR_MS;
+    await reconstruirAlGuardar(db, en(t), s.get);
+    expect(await revisarReconstruccion(db, en(t + REVISAR_MS), s.get)).toBe(1);
+    expect(await readState(db, 'web.reconstruir_pendiente')).not.toBeNull();
+  });
+
+  it('si otro pedido sale mientras se pregunta por el anterior, se revisa el nuevo (no se pide de más)', async () => {
+    const s: ReturnType<typeof revisable> = revisable(async () => {
+      // Una guardada pide otra reconstrucción justo cuando se pregunta por la primera.
+      await pedirReconstruccion(db, en(REVISAR_MS), s.get);
+      return falla;
+    });
+    await reconstruirAlGuardar(db, NOW, s.get);
+    expect(await revisarReconstruccion(db, en(REVISAR_MS), s.get)).toBe(0);
+    expect(await readState(db, 'web.reconstruir_pendiente')).toBeNull();
+    expect(await readState(db, 'web.reconstruir_revisar')).toMatchObject({ runId: 'r2', pedidaEn: en(REVISAR_MS).toISOString() });
+  });
+
+  it('en el reloj: el paso «revisar_web» va antes de «web», y una corrida fallida se vuelve a pedir en el mismo paso', async () => {
+    const s = revisable(() => falla);
+    (globalThis as { __lumaPublisher?: Publisher }).__lumaPublisher = s.get();
+    await reconstruirAlGuardar(db, NOW, s.get);
+    const out = await runBookingTick(db, en(REVISAR_MS));
+    expect(out.revisar_web).toBe(1);
+    expect(out.web).toBe(1);
+    expect(Object.keys(out).indexOf('revisar_web')).toBe(Object.keys(out).indexOf('web') - 1);
+    expect(s.pedidas).toEqual([1, 1]);
   });
 });
 

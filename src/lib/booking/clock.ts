@@ -2,7 +2,7 @@ import { and, eq, gt, gte, inArray, isNull, lt, lte, not, sql, type AnyColumn, t
 import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, freezeRequest, reformer, student, studentNotification, studentPackage, systemState, waitlistEntry } from '@/db/schema';
 import { avisarExtras } from '@/lib/equipo/avisos-coach';
-import { reconstruirWebSiToca } from '@/lib/publish/reconstruir';
+import { reconstruirWebSiToca, revisarReconstruccion } from '@/lib/publish/reconstruir';
 import { readState, writeState } from '@/lib/system-state';
 import { balanceOf, classLabel, inBookingTx, loadPackages, lockClass, lockStudent, notifyStudent, reformerNumber, takenReformers } from './core';
 import { revisarMetas } from './attendance';
@@ -375,7 +375,9 @@ export async function runBookingTick(db: Db, now: Date): Promise<Record<string, 
     ['vencimientos', () => sendExpiryNotices(db, now)],
     ['pausas', () => acomodarTrasPausas(db, now)],
     // El día que un cambio del horario entra a los próximos 7 días, la web lo enseña; y lo que no salió al guardar, se
-    // vuelve a pedir.
+    // vuelve a pedir. Antes, se revisa cómo terminó la última corrida pedida: si falló, «web» la vuelve a pedir en este
+    // mismo paso (caso 7 de Fable).
+    ['revisar_web', () => revisarReconstruccion(db, now)],
     ['web', () => reconstruirWebSiToca(db, now)],
   ];
   const out: Record<string, number> = {};
