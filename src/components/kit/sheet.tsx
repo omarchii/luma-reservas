@@ -90,7 +90,7 @@ export function Sheet({ open, onOpenChange, title, eyebrow, description, childre
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-1 pb-7 lg:px-8">{children}</div>
           {footer ? (
-            <div className="flex shrink-0 gap-2.5 border-t border-border bg-background px-6 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] *:flex-1 lg:justify-end lg:px-8 lg:pt-4 lg:pb-7 lg:*:flex-none">
+            <div className="flex shrink-0 gap-2.5 border-t border-border bg-background px-6 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] *:flex-1 lg:justify-end lg:rounded-b-[1.5rem] lg:px-8 lg:pt-4 lg:pb-7 lg:*:flex-none">
               {footer}
             </div>
           ) : null}
