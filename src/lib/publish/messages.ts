@@ -44,7 +44,15 @@ export const PUBLISHED_BY_GERENCIA = 'Los publica Gerencia';
 export const whenByText = (when: string, by: string | null) => `${when}${by ? `, por ${by}` : ''}`;
 
 export const invalidSettingsMessage = (labels: string[]) =>
-  `Antes de publicar, revisa Datos del estudio: ${joinEs(labels)} ${labels.length === 1 ? 'tiene un dato' : 'tienen datos'} que no sirve${labels.length === 1 ? '' : 'n'}.`;
+  `Antes de publicar: ${joinEs(labels)} ${labels.length === 1 ? 'tiene un dato' : 'tienen datos'} que no sirve${labels.length === 1 ? '' : 'n'}.`;
+
+/** El final del renglón de una publicación: «4 cambios» (dibujo); el arranque y la que está saliendo lo dicen con palabras. */
+export function publicationCountText(r: { startup: boolean; status: string; cambios: number | null }): string | null {
+  if (r.startup) return 'Publicación de arranque';
+  if (r.status === 'publicando') return 'Publicando…';
+  if (r.cambios === null) return null;
+  return r.cambios === 1 ? '1 cambio' : `${r.cambios} cambios`;
+}
 
 /** Quién publicó, en el historial. Sin nombre visible (Soporte) firma LÜMA; el arranque lo dice tal cual. */
 export function publicationByText(r: { byName: string | null; startup: boolean; status: string }): string {
