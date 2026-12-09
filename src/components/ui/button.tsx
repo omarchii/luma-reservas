@@ -31,8 +31,9 @@ const buttonVariants = cva(
           "bg-surface text-ink shadow-card not-disabled:not-aria-busy:hover:text-em active:not-aria-[haspopup]:scale-[.94] disabled:not-aria-busy:opacity-50 aria-disabled:not-aria-busy:opacity-50",
         // Enlace (c-tx, libre-c.css:23, 25): 14/500 con raya fina; en computadora la raya sale solo al pasar el ratón (spec, sección 3,
         // «Sin subrayados fijos en computadora»). La letra lleva ! porque el tamaño (default: 15) va después de la variante y, con
-        // buttonVariants sin cn (las ligas de Entrar), quedarían las dos clases y decidiría el orden del CSS.
-        link: "h-auto! min-h-11 rounded-md px-0! text-[0.875rem]! text-ink underline decoration-(--line-2) decoration-1 underline-offset-4 not-disabled:not-aria-busy:hover:text-em lg:no-underline lg:not-disabled:not-aria-busy:hover:underline active:not-aria-[haspopup]:scale-100 disabled:not-aria-busy:opacity-50 aria-disabled:not-aria-busy:opacity-50",
+        // buttonVariants sin cn (las ligas de Entrar), quedarían las dos clases y decidiría el orden del CSS. Al apretar no se hunde:
+        // se aclara a .6 (p5-v2.css:279). Mismos valores que LIGA (kit/renglon-dato.tsx), la liga suelta: si se cambia una, la otra.
+        link: "h-auto! min-h-11 rounded-md px-0! text-[0.875rem]! text-ink underline decoration-(--line-2) decoration-1 underline-offset-4 not-disabled:not-aria-busy:hover:text-em lg:no-underline lg:not-disabled:not-aria-busy:hover:underline active:not-aria-[haspopup]:scale-100 not-disabled:not-aria-busy:active:opacity-60 disabled:not-aria-busy:opacity-50 aria-disabled:not-aria-busy:opacity-50",
       },
       size: {
         default:
