@@ -21,15 +21,15 @@ const OFF = 'text-muted-ink hover:text-ink';
 
 /**
  * La barra flotante del celular (bloque 5; spec §4; libre-d.css:34-37,258-261): las partes de `barraDe` (cuatro o menos,
- * todas; si no, tres y «Más»). Se esconde al bajar y vuelve al subir o con el foco. Con `away`, cede su lugar a la barra de guardar.
+ * todas; si no, tres y «Más»). Se esconde al bajar y vuelve al subir o con el foco.
  *
  * El alto (h-[4.25rem], 68 px) está atado a --bottom-h de globals.css, que deja ese espacio abajo: si cambia uno, cambia
  * el otro (lo comprueba tests/tokens.test.ts).
  */
-export function Dock({ permissions, person, away = false }: { permissions: ReadonlySet<PermissionKey>; person: SidePerson; away?: boolean }) {
+export function Dock({ permissions, person }: { permissions: ReadonlySet<PermissionKey>; person: SidePerson }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const escondida = useEsconderAlBajar({ activo: !away && !open });
+  const escondida = useEsconderAlBajar({ activo: !open });
   const { barra, mas } = barraDe(partesDe(permissions));
   const activa = parteDe(pathname);
   const masActiva = mas.some((p) => p.parte === activa);
@@ -40,12 +40,9 @@ export function Dock({ permissions, person, away = false }: { permissions: Reado
           DESIGN_RULES §6, «Movimiento» (respuesta 1 de las dudas de la 3d). Con el foco adentro vuelve (:260). */}
       <nav
         aria-label="Secciones"
-        aria-hidden={away || undefined}
-        inert={away}
         className={cn(
           'fixed inset-x-3 bottom-(--dock-b) z-30 flex h-[4.25rem] rounded-full bg-white/86 p-1.5 shadow-[0_0_0_1px_var(--line),0_12px_30px_-14px_rgba(70,48,24,.3)] backdrop-blur-[14px] focus-within:translate-y-0 motion-safe:transition-[translate,opacity] motion-safe:duration-[360ms] motion-safe:ease-(--e-ui) lg:hidden',
           escondida && 'translate-y-[calc(100%+1.75rem)]',
-          away && 'pointer-events-none opacity-0',
         )}
       >
         <ul className="flex w-full">

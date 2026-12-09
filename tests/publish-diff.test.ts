@@ -74,7 +74,7 @@ describe('diffSite', () => {
     now.equipo[0] = { ...now.equipo[0], photo: foto('nueva'), bio: 'Bio nueva.' };
     const changes = diffSite(base(), now);
     expect(changes.map((c) => [c.id, c.summary])).toEqual([
-      ['equipo:a:bio', 'Cambió la bio de Gaby'],
+      ['equipo:a:bio', 'Cambió la presentación de Gaby'],
       ['equipo:a:photo', 'Cambió la foto de Gaby'],
     ]);
     expect(changes[1].before).toEqual({ type: 'photo', photo: foto('f-a'), shape: 'retrato' });

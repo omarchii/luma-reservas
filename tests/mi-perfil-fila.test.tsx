@@ -4,7 +4,7 @@ import { AdjustNotice } from '@/app/panel/mi-perfil/adjust-notice';
 import type { ProfileData } from '@/app/panel/mi-perfil/profile-data';
 import { ProposalSteps } from '@/components/kit/proposal-steps';
 
-const fila = (stage: Parameters<typeof ProposalSteps>[0]['stage']) => renderToStaticMarkup(<ProposalSteps stage={stage} size="fila" />);
+const fila = (stage: Parameters<typeof ProposalSteps>[0]['stage']) => renderToStaticMarkup(<ProposalSteps stage={stage} />);
 /** El título del paso marcado como el de ahora (el `li` con aria-current). */
 const actual = (html: string) => /<li aria-current="step"[^>]*>.*?<span>([^<]+)/.exec(html)?.[1] ?? null;
 

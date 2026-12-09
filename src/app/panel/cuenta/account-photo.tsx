@@ -9,7 +9,7 @@ import { NETWORK_ERROR } from '@/lib/messages';
 import { removeMyPhotoAction, setMyPhotoAction } from './actions';
 
 /**
- * Mi cuenta › Tus datos › Tu foto. La que sube la persona para el panel (menú, Usuarios, avisos); no sale en la página.
+ * Cuenta › Tus datos › Tu foto. La que sube la persona para el panel (menú, Permisos, avisos); no sale en la página.
  * `own`: la de su cuenta. `team`: la de su ficha del equipo, que se ve mientras no suba una. En un renglón (`RenglonDato`).
  * En "Ver como" (`readOnly`) solo se ve.
  */

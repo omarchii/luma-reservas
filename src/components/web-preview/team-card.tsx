@@ -39,7 +39,7 @@ type Props = {
   small?: boolean;
 } & FlashProps<TeamCardField>;
 
-const BIO_NOTE = 'Allá la bio aparece sobre la foto al tocarla o al pasar el ratón.';
+const BIO_NOTE = 'Allá la presentación aparece sobre la foto al tocarla o al pasar el ratón.';
 
 /**
  * La tarjeta del equipo tal como se ve en lumapilates.mx (página Nosotras). En la web la bio aparece al

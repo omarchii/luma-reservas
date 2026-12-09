@@ -2,7 +2,7 @@
 
 import { Lock } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { FieldMessage } from '@/components/kit/field-message';
 import { PreguntaAlSalir } from '@/components/kit/guardar';
@@ -44,11 +44,6 @@ export function PasswordForm({ lastChanged }: { lastChanged: string | null }) {
   const openRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const escrito = deHoy !== '' || nueva !== '' || otraVez !== '';
-
-  // Al abrir, el foco va a la de hoy; al cerrar lo regresa la hoja (`finalFocus`).
-  useEffect(() => {
-    if (open) deHoyRef.current?.focus();
-  }, [open]);
 
   function close() {
     setOpen(false);
@@ -105,7 +100,7 @@ export function PasswordForm({ lastChanged }: { lastChanged: string | null }) {
           </button>
         }
       />
-      <Sheet open={open} onOpenChange={(o) => (o ? setOpen(true) : !pending && close())} title="Cambiar tu contraseña" finalFocus={openRef}>
+      <Sheet open={open} onOpenChange={(o) => (o ? setOpen(true) : !pending && close())} title="Cambiar tu contraseña" initialFocus={deHoyRef} finalFocus={openRef}>
         <form
           ref={formRef}
           onSubmit={onSubmit}

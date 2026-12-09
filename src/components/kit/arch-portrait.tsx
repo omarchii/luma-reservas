@@ -9,12 +9,12 @@ const SIZES = {
 } as const;
 
 /**
- * Retrato en arco de una coach (kit .arch), en proporción 3:4. Sin foto, el arco queda en tinte con "Sin foto".
+ * Retrato en arco de una coach (kit .arch), en proporción 3:4. Sin foto, el arco queda en arena con "Sin foto".
  * `alt` vacío ("") si el nombre ya está escrito junto al retrato.
  */
 export function ArchPortrait({ src, alt, size = 'md', className }: { src?: string | null; alt: string; size?: keyof typeof SIZES; className?: string }) {
   return (
-    <span className={cn('relative block aspect-[3/4] flex-none overflow-hidden', SIZES[size], src ? 'bg-rose' : 'bg-tint', className)}>
+    <span className={cn('relative block aspect-[3/4] flex-none overflow-hidden', SIZES[size], src ? 'bg-rose' : 'bg-arena', className)}>
       {src ? (
         <img src={src} alt={alt} loading="lazy" decoding="async" className="size-full object-cover object-[50%_18%]" />
       ) : (

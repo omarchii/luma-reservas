@@ -21,6 +21,8 @@ export type SheetProps = {
   /** Botones de abajo: se quedan fijos mientras el contenido se desplaza. */
   footer?: ReactNode;
   className?: string;
+  /** A dónde va el foco al abrir. Por omisión, al título; si abre un formulario corto, a su primer campo. */
+  initialFocus?: React.RefObject<HTMLElement | null>;
   /** A dónde va el foco al cerrar. Por omisión, a lo que abrió la hoja. */
   finalFocus?: FocusTarget;
   onClickCapture?: (e: React.MouseEvent<HTMLDivElement>) => void;
@@ -34,7 +36,7 @@ export type SheetProps = {
  * no con cada toque de adentro (p5-v2.css:246-247). Con "Reducir movimiento" solo aparece.
  * Con `icon`, la forma de D-33: el ícono en su círculo blanco arriba y el título (y su línea) al centro.
  */
-export function Sheet({ open, onOpenChange, title, eyebrow, description, children, footer, className, finalFocus, onClickCapture, icon }: SheetProps) {
+export function Sheet({ open, onOpenChange, title, eyebrow, description, children, footer, className, initialFocus, finalFocus, onClickCapture, icon }: SheetProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const drag = useSheetDrag({ onDismiss: () => onOpenChange(false) });
   // Si se abre o se cierra por otro lado, el arrastre de antes ya no cuenta.
@@ -49,7 +51,7 @@ export function Sheet({ open, onOpenChange, title, eyebrow, description, childre
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-scrim transition-opacity duration-[250ms] data-starting-style:opacity-0 data-ending-style:opacity-0 motion-reduce:transition-none" />
         <Dialog.Popup
-          initialFocus={heading}
+          initialFocus={initialFocus ?? heading}
           finalFocus={finalFocus}
           onClickCapture={onClickCapture}
           data-dragging={drag.dragging ? '' : undefined}

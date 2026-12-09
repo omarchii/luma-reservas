@@ -299,7 +299,7 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
         }
       >
         <section aria-label="Tu propuesta" className="rise flex flex-col gap-4" style={{ '--i': 1 } as React.CSSProperties}>
-          <ProposalSteps stage={stage} size="fila" />
+          <ProposalSteps stage={stage} />
           <span role="status" className="sr-only">
             {statusText}
           </span>

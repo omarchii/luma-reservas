@@ -36,7 +36,7 @@ export function timeLabel(date: Date): string {
 }
 
 /**
- * Acciones cuya frase ya trae quién lo hizo, con el nombre de su ficha ("Gaby pidió cambiar la bio"),
+ * Acciones cuya frase ya trae quién lo hizo, con el nombre de su ficha ("Gaby pidió cambiar la presentación"),
  * que puede no ser el de su cuenta ("Gaby Coach"): no se les antepone nada.
  */
 const WITH_SUBJECT = new Set(['perfil.solicitar', 'perfil.corregir']);

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { TEXT_LIMITS, letterCount, type LimitKey } from './limits';
 
 /**
- * Texto recortado con su límite. `label` va al inicio del mensaje: "La bio puede tener hasta 180 letras."
+ * Texto recortado con su límite. `label` va al inicio del mensaje: "La presentación puede tener hasta 180 letras."
  * Cuenta letras visibles (un emoji o una "ñ" valen una), igual que el contador del panel.
  */
 export function limitedText(key: LimitKey, opts: { label: string; required?: string }) {

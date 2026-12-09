@@ -72,7 +72,7 @@ export type ReviewOpts = z.infer<typeof reviewOpts>;
 
 type Row = typeof profileChangeRequest.$inferSelect;
 
-/** Frases de lo que cambia una solicitud: ["la presentación", "la foto"] (la bio se llama "Tu presentación" en Mi perfil). */
+/** Frases de lo que cambia una solicitud: ["la presentación", "la foto"]. */
 export function requestChanges(r: Pick<Row, 'bio' | 'certification' | 'photoId'>): string[] {
   return [r.bio !== null && 'la presentación', r.certification !== null && 'la certificación', r.photoId !== null && 'la foto'].filter((v): v is string => !!v);
 }
@@ -197,7 +197,7 @@ export async function submitProfileChange(db: Db, actor: Actor, raw: unknown, de
         photoId: input.photoId && input.photoId !== m.photoId ? input.photoId : null,
       };
       const changes = requestChanges(proposal);
-      if (changes.length === 0) throw new UserFacingError('No cambiaste nada todavía. Cambia tu bio, tu certificación o tu foto.');
+      if (changes.length === 0) throw new UserFacingError('No cambiaste nada todavía. Cambia tu presentación, tu certificación o tu foto.');
       await assertOwnPhoto(tx, actor, proposal.photoId);
       const approvers = await approverIds(tx, actor.id);
 
