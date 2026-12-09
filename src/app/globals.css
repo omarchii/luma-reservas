@@ -6,14 +6,14 @@
 
 /* Tokens LÜMA de la Propuesta 3 (docs/diseno/p3/_fuente/base.css, bloque LÜMA). Cambiar un color o radio es aquí. */
 :root {
-  --frame: #efe7d6; --bg: #f9f3e8; --surface: #fffdf8; --sunk: #f3ecdd; --tint: #f0ead8;
-  --line: rgba(44, 44, 44, 0.13); --field: #7a705f;
+  --frame: #efe7d6; --bg: #f9f3e8; --surface: var(--paper); --sunk: #f3ecdd; --tint: #f0ead8;
+  --line: var(--hair); --field: #7a705f;
   /* El velo detrás de las hojas y ventanas del panel; el de la alumna es --veil. */
   --scrim: rgba(24, 18, 12, 0.44);
-  --ink: #2c2c2c; --muted-ink: #5b524a;
+  --ink: #2c2c2c; --muted-ink: var(--ink-soft);
   --primary-ink: #2c2c2c; --on-primary: #f9f3e8; --primary-hover: #9c5449;
   --accent-ink: #7f4238; --accent-soft: #f4e3da; --em: #9c5449; --em-photo: #b2665a;
-  --hi: #9c5449; --on-hi: #fffdf8; --glow: 241 196 140;
+  --hi: #9c5449; --on-hi: var(--bg); --glow: 241 196 140;
   --rose: #d8c6ba; --sage: #d4dec2;
   --ok: #3f5a2e; --ok-soft: #e3ebd5; --warn: #5f4200; --warn-soft: #f3e8c6; --err: #a3362a; --err-soft: #f9e6e0; --err-ink: #7d241b;
   --dock: #2c2c2c; --on-dock: #efe7d6; --dock-on: #f9f3e8; --on-dock-on: #2c2c2c;
@@ -32,8 +32,14 @@
   --edge: rgb(44 44 44 / 0.55); --hair: rgb(44 44 44 / 0.1); --veil: rgb(44 44 44 / 0.45); --copo: #557a96;
   --sh-card: 0 4px 24px rgb(178 102 90 / 0.06); --sh-win: 0 24px 80px rgb(44 44 44 / 0.22); --sh-up: 0 -8px 40px rgb(44 44 44 / 0.18);
   --e-glide: cubic-bezier(0.16, 1, 0.3, 1);
-  /* La curva con nombre común: aquí, la del panel; alumna.css la cambia por la suya. En el paso 3, el panel pasa a --e-glide. */
-  --e-ui: var(--e-out);
+  /* La curva con nombre común: desde el paso 3 de la base compartida, la misma en el panel y en la alumna (alumna.css la repite). */
+  --e-ui: var(--e-glide);
+  /*
+   * La línea en el panel (D-29; libre-linea.css:6-20), como alias de los neutros de arriba: el valor vive una vez.
+   * --arena: lo elegido, lo activo y lo ocupado. --line-2: el contorno de un campo o de un botón secundario.
+   * --hueso: el atajo «Ctrl K» y el botón del menú al pasar el ratón (p5-v2.css:68,84). --card-shadow: la de la tarjeta.
+   */
+  --arena: var(--sand); --line-2: var(--edge); --hueso: #ece5d6; --card-shadow: var(--sh-card);
   /* El radio de las tarjetas de la línea. En rem: el panel respeta la letra grande; la alumna sigue en px. */
   --r-card: 1.5rem;
   /* El rojo de lo que no tiene vuelta (ELECCION-LINEA.md). Todavía sin uso: --err sigue siendo el de hoy. */
@@ -62,6 +68,8 @@
   --color-paper: var(--paper); --color-sand: var(--sand); --color-ink-soft: var(--ink-soft); --color-edge: var(--edge);
   --color-scrim: var(--scrim);
   --color-hair: var(--hair); --color-veil: var(--veil); --color-copo: var(--copo); --color-irreversible: var(--irreversible);
+  --color-arena: var(--arena); --color-line-2: var(--line-2); --color-hueso: var(--hueso); --color-muted-ink: var(--muted-ink);
+  --color-line: var(--line); --color-hi: var(--hi);
   --font-heading: var(--font-young-serif);
   --font-sans: var(--font-outfit);
   --font-photo: var(--font-fraunces), Georgia, serif;
@@ -235,6 +243,8 @@ html[data-letra="mas-grande"] { font-size: 125%; }
 /* Bloque "cargando" (kit .sk): un brillo que cruza el tinte. */
 @keyframes luma-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 .luma-skel { background: linear-gradient(100deg, var(--tint) 30%, var(--surface) 50%, var(--tint) 70%); background-size: 300% 100%; animation: luma-shimmer 1.6s linear infinite; }
+/* La entrada de la línea (b5x-entra, p5-v2.css:224): sube 8 px y aparece. Las pantallas la usan con 250 ms y --e-ui. */
+@keyframes luma-entra { from { opacity: 0; transform: translateY(8px); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
