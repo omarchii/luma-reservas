@@ -54,7 +54,7 @@ const pageLabel = (p: GalleryPage) => GALLERY_PAGES.find((x) => x.key === p)!.la
  * es el selector: al tocar una foto se ve en grande con «Elegir otra foto» y «Acomodar», en la columna de la derecha
  * si cabe y en una hoja si no. Elegir o acomodar una foto la guarda al momento y sale el «Listo» con «Publicar».
  */
-export function GalleryEditor({ slots }: { slots: Slot[] }) {
+export function GalleryEditor({ slots, cabeza }: { slots: Slot[]; /** El título y la nota de lo que falta publicar: van dentro de la columna izquierda. */ cabeza: React.ReactNode }) {
   const [state, setState] = useState<Record<number, SlotState>>(() =>
     Object.fromEntries(slots.map((s) => [s.slot, { saved: { photoId: s.photoId, alt: s.alt }, version: s.version, photo: { url: s.photoUrl, focus: s.focus } }])),
   );
@@ -176,7 +176,7 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
           <>
             <div>
               <p className="font-sans text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase">{recortando ? 'Acomodar la foto de' : 'La foto de'}</p>
-              <h2 className="text-[1.625rem] leading-[1.15]">{def.label}</h2>
+              <h2 className="mt-1.5 text-[1.625rem] leading-[1.15]">{def.label}</h2>
             </div>
             <SiHayLado hay>{detalle(true)}</SiHayLado>
           </>
@@ -188,12 +188,13 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
         )
       }
     >
+      {cabeza}
       {/* Angosta (< 46rem de contenedor; dibujo: d-main ≤ 820), la pista a todo lo ancho y con menos relleno (p5-v2.css:165 y 173):
-          a 1024 con la columna le quedan ~276 px y a 390 con la letra «más grande», ~330 (la 4.2 la midió en ~371 con 8 de relleno).
-          Angosta, cada opción lleva 8 de relleno como el dibujo (también a 1024, donde la pista pondría 18); si no cabe, se mide antes de bajarlo. */}
+          a 1024 con la columna le quedan 316 px, a 736 unos 276 y a 390 con la letra «más grande», 330. Ahí el relleno mínimo de cada
+          opción es de 2: como crecen para llenar la pista, donde sobra lugar se ven igual que con los 8 del dibujo, y donde no, caben. */}
       <Pista
         label="Página"
-        className="self-stretch @min-[46rem]:self-start @max-[46rem]:*:px-2!"
+        className="self-stretch @min-[46rem]:self-start @max-[46rem]:*:px-0.5!"
         options={GALLERY_PAGES.map((p) => ({ value: p.key, label: p.label }))}
         value={page}
         onChange={(p) => {
@@ -330,7 +331,8 @@ function Tile({ def, photo, on, flashKey, className, onSelect }: { def: Slot; ph
       onClick={onSelect}
       style={{ aspectRatio: def.aspect }}
       className={cn(
-        'group relative block w-full min-w-0 overflow-hidden bg-arena text-left outline-none',
+        // `container-type: size`: lo del hueco vacío se quita según lo que mide el hueco (su alto lo da `aspectRatio`).
+        'group relative block w-full min-w-0 overflow-hidden bg-arena text-left outline-none [container-type:size]',
         // Radio 16, rectas las de lado a lado (p5-v2.css:151-152); al apretar se hunde (p5-v2.css:271-272).
         !def.square && 'rounded-[1rem]',
         'transition-transform duration-[160ms] ease-ui active:scale-[.98] motion-reduce:transition-none motion-reduce:active:scale-100',
@@ -351,9 +353,10 @@ function Tile({ def, photo, on, flashKey, className, onSelect }: { def: Slot; ph
           className="absolute inset-0 size-full object-cover transition-transform duration-250 ease-ui group-hover:scale-[1.05] motion-reduce:transition-none"
         />
       ) : (
-        <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-[inherit] border-2 border-dashed border-[var(--field)] text-center">
-          <ImagePlus aria-hidden className="size-6" />
-          <b className="font-medium">{def.label}</b>
+        // En un hueco bajo (menos de 88) se quita el ícono, para que el nombre quepa entero (DESIGN_RULES §6). Letra de 14 (p5-linea.css:364).
+        <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-[inherit] border-2 border-dashed border-[var(--field)] p-1.5 text-center">
+          <ImagePlus aria-hidden className="size-6 shrink-0 [@container_(max-height:5.5rem)]:hidden" />
+          <b className="text-[0.875rem] leading-tight font-medium">{def.label}</b>
         </span>
       )}
       <FlashLayer on={!!flashKey} flashKey={flashKey ?? 0} />
@@ -382,6 +385,9 @@ function Lines() {
   );
 }
 
+/** Las fotos altas (3:4) van al centro y no llenan su columna: 70 % en angosto, 74 % con dos columnas (p5-v2.css:159,162). */
+const ALTA = 'mx-auto w-[70%] @min-[22rem]/plano:w-[74%]';
+
 /**
  * El acomodo de cada página, el mismo de la web. Se acomoda por el ancho del plano, no por el de la ventana: con la
  * columna a 1024 mide lo de un celular y va como en celular (p5-v2.css:165). Cada renglón entra uno tras otro (p5-v2.css:239-244).
@@ -396,7 +402,7 @@ function PageMap({ page, tile }: { page: GalleryPage; tile: (slot: number, class
           <Lines />
         </Entra>
         <Entra i={1} className={row}>
-          {tile(5, 'mx-auto max-w-[240px]')}
+          {tile(5, ALTA)}
           <Lines />
         </Entra>
         <Entra i={2} className="mx-auto grid w-full max-w-[560px] grid-cols-2 gap-2.5">
@@ -415,7 +421,7 @@ function PageMap({ page, tile }: { page: GalleryPage; tile: (slot: number, class
         </Entra>
         <Entra i={1}>{tile(7)}</Entra>
         <Entra i={2} className={row}>
-          {tile(8, 'mx-auto @min-[22rem]/plano:max-w-[240px]')}
+          {tile(8, ALTA)}
           <Lines />
         </Entra>
       </>
@@ -429,7 +435,8 @@ function PageMap({ page, tile }: { page: GalleryPage; tile: (slot: number, class
         <Entra i={1}>{tile(9)}</Entra>
         <Entra i={2} className={row}>
           <div className="relative pr-3 pb-6">
-            {tile(10)}
+            {/* Vacía, su nombre va arriba: la foto chica tapa la esquina de abajo. */}
+            {tile(10, '[&>span]:justify-start [&>span]:pt-4')}
             <div className="absolute right-0 bottom-0 w-[45%]">{tile(11, 'shadow-[0_0_0_4px_var(--hueso)]')}</div>
           </div>
           <Lines />
@@ -440,7 +447,7 @@ function PageMap({ page, tile }: { page: GalleryPage; tile: (slot: number, class
   return (
     <Entra i={0} className={row}>
       <Lines />
-      {tile(13, 'mx-auto @min-[22rem]/plano:max-w-[260px]')}
+      {tile(13, ALTA)}
     </Entra>
   );
 }
