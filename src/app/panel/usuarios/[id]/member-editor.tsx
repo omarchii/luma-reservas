@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { startViewAsAction } from '@/app/panel/ver-como/actions';
 import type { ActionResult } from '@/lib/action-result';
+import { describedBy } from '@/lib/aria-campo';
 import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { ROLES_WITH_CARD, ROLE_LABELS, cardHint, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
@@ -469,7 +470,7 @@ export function MemberEditor({
                     setTeamError(undefined);
                   }}
                   aria-invalid={teamError ? true : undefined}
-                  aria-describedby={['team-member-hint', withdrawsRequest && 'team-member-warning', teamError && 'team-member-error'].filter(Boolean).join(' ')}
+                  aria-describedby={describedBy('team-member-hint', withdrawsRequest && 'team-member-warning', teamError && 'team-member-error')}
                   className={SELECT_CLASS}
                 >
                   <option value="">Todavía no tiene ficha</option>
