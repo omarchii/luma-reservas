@@ -99,6 +99,36 @@ test.describe('dueña', () => {
     }
   });
 
+  // 5.10: los estados de la segunda mitad del paso 5 que no salían en la red (la campana tocada y «Ver como»).
+  test('lo de cada persona: la campana y «Ver como»', async ({ page }, info) => {
+    test.skip(!anchosDe(info).length, 'Solo teléfono y computadora');
+    for (const ancho of anchosDe(info)) {
+      await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+      await visit(page, '/panel');
+      // En computadora la campana despliega los avisos; en el teléfono lleva a Avisos.
+      await page.getByLabel(/^Avisos, /).locator('visible=true').click();
+      await expect(page.getByRole('heading', { name: 'Avisos', exact: true }).first()).toBeVisible();
+      await foto(page, ancho, 'avisos-campana');
+      await page.keyboard.press('Escape');
+    }
+    // «Ver como»: Gerencia mira el panel de la coach. El único botón de la tarjeta la regresa.
+    await visit(page, '/panel/usuarios');
+    await page.getByRole('link', { name: /Coach Prueba/ }).click();
+    await page.getByRole('button', { name: 'Ver el panel como Coach Prueba' }).click();
+    await expect(page).toHaveURL(/\/panel$/);
+    const tarjeta = page.getByRole('region', { name: 'Ver como' });
+    try {
+      for (const ancho of anchosDe(info)) {
+        await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+        await visit(page, '/panel');
+        await foto(page, ancho, 'ver-como');
+      }
+    } finally {
+      await tarjeta.getByRole('button').click();
+      await expect(tarjeta).toHaveCount(0);
+    }
+  });
+
   test('el armazón: el menú cerrado a íconos', async ({ page, context }, info) => {
     test.skip(info.project.name !== 'computadora', 'Solo computadora');
     for (const ancho of anchosDe(info)) {
@@ -121,6 +151,9 @@ test.describe('coach', () => {
     await recorrer(page, info, [
       ['coach-inicio', async () => visit(page, '/panel')],
       ['coach-mi-perfil', async () => visit(page, '/panel/mi-perfil')],
+      // 5.10: la Cuenta de la coach y una pantalla que no puede abrir («sin acceso»).
+      ['coach-cuenta', async () => visit(page, '/panel/cuenta')],
+      ['coach-sin-acceso', async () => visit(page, '/panel/estudio')],
     ]);
   });
 });
