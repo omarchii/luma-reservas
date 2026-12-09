@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 import { ImageIcon, ImagePlus } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ConflictNotice } from '@/components/conflict-notice';
 import { Arco } from '@/components/kit/arco';
@@ -87,12 +87,12 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
     const s = latest.current[n];
     const label = slots.find((x) => x.slot === n)!.label;
     setSaving(n);
-    setError(null);
+    setError((e) => (e?.slot === n ? null : e));
     try {
       const r = await saveGallerySlotAction(n, { photoId, alt: s.saved.alt }, s.version, force);
       if (r.ok) {
         patch(n, (x) => ({ ...x, saved: r.data.value, version: r.data.version, photo }));
-        setChoque(null);
+        setChoque((c) => (c?.slot === n ? null : c));
         setFlash((f) => ({ ...f, [n]: (f[n] ?? 0) + 1 }));
         listo(how === 'acomodada' ? `Listo. Acomodaste la foto de «${label}».` : `Listo. Cambiaste la foto de «${label}».`);
         return;
@@ -102,7 +102,8 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
     } catch {
       setError({ slot: n, message: NETWORK_ERROR });
     } finally {
-      setSaving(null);
+      // Solo lo de esta foto: si mientras tanto se guardaba otra, lo suyo se queda.
+      setSaving((x) => (x === n ? null : x));
     }
   }
 
@@ -124,11 +125,11 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
         photo: { url: r.data.photo?.small ?? null, focus: r.data.photo?.focus ?? null },
       }));
       setFlash((f) => ({ ...f, [n]: (f[n] ?? 0) + 1 }));
-      setChoque(null);
+      setChoque((c) => (c?.slot === n ? null : c));
     } catch {
       toast.error(NETWORK_ERROR);
     } finally {
-      setSaving(null);
+      setSaving((x) => (x === n ? null : x));
     }
   }
 
@@ -136,6 +137,8 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
     const def = slots.find((x) => x.slot === slot);
     const st = state[slot];
     if (!def || !st) return null;
+    // Al tocar una foto el foco se queda en ella (botón con aria-pressed): la columna o la hoja la muestra. Salida del
+    // plan, que ponía el foco en el título de la columna; así se sigue con Tab por el plano sin saltos.
     return <Tile key={slot} def={def} photo={st.photo} on={slot === selected} flashKey={flash[slot]} className={className} onSelect={() => setSelected(slot)} />;
   };
 
@@ -187,10 +190,10 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
     >
       {/* Angosta (< 46rem de contenedor; dibujo: d-main ≤ 820), la pista a todo lo ancho y con menos relleno (p5-v2.css:165 y 173):
           a 1024 con la columna le quedan ~276 px y a 390 con la letra «más grande», ~330 (la 4.2 la midió en ~371 con 8 de relleno).
-          Las cuatro páginas ya son una palabra: en lugar de acortarlas, cada opción pierde su relleno (crece igual al repartir lo que sobra). */}
+          Angosta, cada opción lleva 8 de relleno como el dibujo (también a 1024, donde la pista pondría 18); si no cabe, se mide antes de bajarlo. */}
       <Pista
         label="Página"
-        className="self-stretch @min-[46rem]:self-start @max-[46rem]:*:px-0.5!"
+        className="self-stretch @min-[46rem]:self-start @max-[46rem]:*:px-2!"
         options={GALLERY_PAGES.map((p) => ({ value: p.key, label: p.label }))}
         value={page}
         onChange={(p) => {
@@ -252,6 +255,9 @@ function Detalle({
   onReload: () => void;
   onForce: () => void;
 }) {
+  // El error del selector (foto muy chica, pesada, no es foto, sin internet) toma el lugar del renglón de apoyo (D-54; dibujo `chica` y `error`, p5-v2.js:180).
+  const [fotoError, setFotoError] = useState<{ texto: string; vez: number } | null>(null);
+  const onError = useCallback((texto: string | null, vez: number) => setFotoError(texto ? { texto, vez } : null), []);
   return (
     <div className="flex flex-col gap-3.5">
       {/* Mientras se acomoda en la columna, el recortador toma el lugar de la foto grande y del renglón de apoyo (dibujo, estado `acomodar`). */}
@@ -276,6 +282,10 @@ function Detalle({
             <div role="alert">
               <Notice tone="err">{error}</Notice>
             </div>
+          ) : fotoError ? (
+            <div key={fotoError.vez} role="alert">
+              <Notice tone="err">{fotoError.texto}</Notice>
+            </div>
           ) : (
             <p className="flex items-center gap-2 text-[0.875rem] text-muted-ink">
               <ImageIcon aria-hidden className="size-4 shrink-0 text-em" />
@@ -293,6 +303,7 @@ function Detalle({
         hidePreview
         hint=""
         changeText="Elegir otra foto"
+        changeVariant="default"
         currentUrl={st.photo.url}
         disabled={busy}
         recrop={recropOf(st.saved.photoId, st.saved.photoId ? sources[st.saved.photoId] : null)}
@@ -302,6 +313,7 @@ function Detalle({
         enLinea={enLinea}
         onRecortando={onRecortando}
         sinAvisoAlSubir
+        onError={onError}
         onUploaded={onPhoto}
       />
     </div>

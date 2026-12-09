@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import Cropper, { type Area, getInitialCropFromCroppedAreaPixels, type MediaSize, type Size } from 'react-easy-crop';
 import { toast } from 'sonner';
 import { ArchPortrait } from '@/components/kit/arch-portrait';
+import { Notice } from '@/components/kit/notice';
 import { Sheet } from '@/components/kit/sheet';
 import { Button } from '@/components/ui/button';
 import { NETWORK_ERROR } from '@/lib/messages';
@@ -82,6 +83,14 @@ type Props = {
   onRecortando?: (abierto: boolean) => void;
   /** Sin el aviso «Listo, la foto se subió.»: la pantalla da el suyo al guardarla (Galería guarda al elegir). */
   sinAvisoAlSubir?: boolean;
+  /**
+   * Con él, el error de fuera del recortador (foto muy chica, archivo pesado, no es foto, sin internet) no se pinta
+   * aquí: se le pasa a la pantalla para que tome el lugar de su renglón de apoyo (D-54). `vez` cambia en cada error,
+   * para volver a anunciarlo aunque diga lo mismo. Dentro del recortador va en tierra (`Notice`) y sin la ayuda.
+   */
+  onError?: (texto: string | null, vez: number) => void;
+  /** Cómo se ve el botón de elegir (por omisión, secundario). Galería lo lleva principal, como el dibujo. */
+  changeVariant?: 'default' | 'secondary';
 };
 
 /** ¿El recorte tiene esta forma? (±3 %, como lo revisa el servidor.) */
@@ -99,7 +108,7 @@ type Source = { file: File; url: string; recrop?: undefined } | { file?: undefin
  * La anterior se queda si algo falla. En las fotos del equipo, la franja oscura de abajo es donde la tarjeta
  * de la web pone la bio: así se ve que la cara no quede debajo.
  */
-export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. Entre más luz, mejor.', label, currentUrl, onUploaded, disabled, hidePreview, labelHidden, recrop, sheetEyebrow, recropLabel, recropAfter, chooseText = 'Elegir foto', changeText, enLinea, onRecortando, sinAvisoAlSubir }: Props) {
+export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. Entre más luz, mejor.', label, currentUrl, onUploaded, disabled, hidePreview, labelHidden, recrop, sheetEyebrow, recropLabel, recropAfter, chooseText = 'Elegir foto', changeText, enLinea, onRecortando, sinAvisoAlSubir, onError, changeVariant = 'secondary' }: Props) {
   const inputId = useId();
   const labelId = `${inputId}-label`;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -134,6 +143,11 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
     onRecortando?.(abierto);
     return () => onRecortando?.(false);
   }, [abierto, onRecortando]);
+
+  // El error de fuera del recortador, a la pantalla (con `onError`); con el recortador abierto, lo pinta él.
+  useEffect(() => {
+    onError?.(error && !abierto ? error.text : null, error?.n ?? 0);
+  }, [error, abierto, onError]);
 
   // En línea no hay hoja que lleve el foco: al abrirse va al recortador; al cerrarse, al botón que lo abrió (que se
   // vuelve a pintar al cerrarse, por eso se busca por su ref y no por el elemento guardado). Si al cerrarse el botón
@@ -280,11 +294,18 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
       <Crop aria-hidden /> Acomodar
     </Button>
   );
-  const errorText = error && (
-    <p key={error.n} role="alert" className="font-medium text-err">
-      {error.text}
-    </p>
-  );
+  // Con `onError` (Galería), en tierra con su ícono (decisión 13); sin él (la ficha, Mi perfil, la cuenta), como siempre.
+  const errorText =
+    error &&
+    (onError ? (
+      <div key={error.n} role="alert">
+        <Notice tone="err">{error.text}</Notice>
+      </div>
+    ) : (
+      <p key={error.n} role="alert" className="font-medium text-err">
+        {error.text}
+      </p>
+    ));
   const descripcion = team
     ? 'Mueve la foto con el dedo o el cursor hasta que su cara quede en la parte clara.'
     : frame
@@ -320,8 +341,6 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
         role="group"
         aria-label={`Acomodar la foto: ${label}`}
         className="flex flex-col gap-4 outline-none"
-        // En línea no hay hoja que cierre con Escape: lo hace el recortador (lo que se acomodaba se pierde, como al cerrar la hoja).
-        onKeyDown={enLinea ? (e) => e.key === 'Escape' && !uploadingRef.current && close() : undefined}
       >
         {source.recrop && !source.recrop.hasOriginal && (
           <p className="text-base text-muted-foreground">Esta foto se subió antes de poder acomodarla: puedes acercarla, pero no alejarla.</p>
@@ -439,12 +458,16 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
         disabled={disabled}
       />
       {enColumna ? (
-        <div className="rise flex flex-col gap-4">
+        // En línea no hay hoja que cierre con Escape: lo hace este bloque, también sobre sus botones (lo que se acomodaba
+        // se pierde, como al cerrar la hoja).
+        <div className="rise flex flex-col gap-4" onKeyDown={(e) => e.key === 'Escape' && !uploadingRef.current && close()}>
           {recortador()}
-          {/* Sin hoja no hay `description`: va como renglón de apoyo, como el `b1-pie` del dibujo (ícono tierra, 14). */}
-          <p className="flex items-start gap-2 text-[0.875rem] text-muted-ink">
-            <Move aria-hidden className="mt-0.5 size-4 shrink-0 text-em" /> {descripcion}
-          </p>
+          {/* Sin hoja no hay `description`: va como renglón de apoyo, como el `b1-pie` del dibujo (ícono tierra, 14). Con error, el error va solo (D-54). */}
+          {!error && (
+            <p className="flex items-start gap-2 text-[0.875rem] text-muted-ink">
+              <Move aria-hidden className="mt-0.5 size-4 shrink-0 text-em" /> {descripcion}
+            </p>
+          )}
           {/* Lado a lado, el principal a la derecha (`d-seg-b` en computadora, libre-d.css:613); en el HTML, en el orden en que se ven. */}
           <div className="flex flex-wrap justify-center gap-3">{pie()}</div>
         </div>
@@ -467,7 +490,7 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
             <div className="flex flex-col items-start gap-2">
               <div className="flex flex-wrap gap-2">
                 {!recropAfter && recropButton}
-                <Button ref={triggerRef} type="button" variant="secondary" aria-describedby={labelId} onClick={() => inputRef.current?.click()} disabled={disabled}>
+                <Button ref={triggerRef} type="button" variant={changeVariant} aria-describedby={labelId} onClick={() => inputRef.current?.click()} disabled={disabled}>
                   <ImageUp aria-hidden /> {currentUrl ? (changeText ?? 'Cambiar foto') : chooseText}
                 </Button>
                 {recropAfter && recropButton}
@@ -475,7 +498,7 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
               {hint && <p className="text-base text-muted-foreground">{hint}</p>}
             </div>
           </div>
-          {!source && errorText}
+          {!source && !onError && errorText}
         </>
       )}
 
