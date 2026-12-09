@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { almacenDeSesion, olvidarCampana } from '@/lib/panel/campanita';
 
 const EVERY_MINUTE = 60_000;
 
@@ -68,8 +69,10 @@ export function useUnreadCount(initial: UnreadStamp) {
         const res = await fetch('/api/avisos', { cache: 'no-store', signal: controller.signal });
         if (!alive) return;
         if (res.status === 401) {
-          // Se acabó la sesión: se deja de consultar y el servidor la manda a Entrar.
+          // Se acabó la sesión: se deja de consultar y el servidor la manda a Entrar. Se borra la marca de la
+          // campanita, como al cerrar sesión, para que se meza al volver a entrar en esta pestaña.
           ended.current = true;
+          olvidarCampana(almacenDeSesion());
           stop();
           document.removeEventListener('visibilitychange', onVisibility);
           router.refresh();
