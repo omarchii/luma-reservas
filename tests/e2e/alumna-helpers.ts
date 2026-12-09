@@ -38,7 +38,7 @@ export async function escribirCodigo(page: Page, codigo = CODIGO) {
 export async function pedir(page: Page, path: string) {
   return page.evaluate(async (url) => {
     const response = await fetch(url);
-    return { status: response.status, type: response.headers.get('content-type') ?? '', text: await response.text() };
+    return { status: response.status, type: response.headers.get('content-type') ?? '', cache: response.headers.get('cache-control'), text: await response.text() };
   }, path);
 }
 
