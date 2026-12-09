@@ -8,7 +8,7 @@ import { ConflictNotice } from '@/components/conflict-notice';
 import { Notice } from '@/components/kit/notice';
 import { LimitedField, isFormOverLimit } from '@/components/limited-field';
 import { PhotoPicker, type PhotoSources, recropOf } from '@/components/photo-picker';
-import { Segmented } from '@/components/kit/segmented';
+import { Pista } from '@/components/kit/pista';
 import { dismissUndo, showUndo } from '@/components/kit/undo-toast';
 import { useSaveBar } from '@/components/shell/save-bar-context';
 import { Card } from '@/components/ui/card';
@@ -248,7 +248,7 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <Segmented
+      <Pista
         label="Página"
         className="self-start"
         options={GALLERY_PAGES.map((p) => ({ value: p.key, label: p.label }))}

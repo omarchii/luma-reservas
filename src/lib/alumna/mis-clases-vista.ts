@@ -1,6 +1,6 @@
 import type { BookingRules } from '@/lib/booking/rules';
 import { GENERIC_ERROR, SERVER_ERROR } from '@/lib/messages';
-import { addDays, dayMonth, weekdayOf } from '@/lib/booking/time';
+import { addDays, dayMonth, laHora, weekdayOf } from '@/lib/booking/time';
 import type { Pausa } from './congelar';
 import { DIAS, DIAS_TITULO } from './fechas';
 import type { MiClase, MiPaquete, MisClases } from './mis-clases';
@@ -22,6 +22,12 @@ export function diaLargo(date: string, today: string): string {
   return `${DIAS_TITULO[weekdayOf(date)]} ${Number(date.slice(8))}`;
 }
 
+/** Para el lector, de cuál clase se habla: «tu clase de hoy, martes 8 a las 7:00 AM», «… de mañana, …» o «tu clase del jueves 10 a la 1:00 PM». */
+export function claseDe(date: string, today: string, time: string): string {
+  const dia = diaLargo(date, today).toLowerCase();
+  return `tu clase ${date === today || date === addDays(today, 1) ? 'de' : 'del'} ${dia} a ${laHora(time)}`;
+}
+
 /** «Hoy 30» o «Mié 2», como el dibujo (`dc`) y el horario del 2c (`dayParts().short`). */
 export function diaCorto(date: string, today: string): string {
   if (date === today) return `Hoy ${Number(date.slice(8))}`;
@@ -37,6 +43,26 @@ export function claseEstado(c: Pick<MiClase, 'puede'>, cancelarHoras: number): {
 
 /** H8: la nota de «Tu clase» cuando ya es tarde. */
 export const tuClaseTarde = (cancelarHoras: number) => `${faltanMenos(cancelarHoras)}. Ya no se puede cambiar a otra clase, pero sí de lugar.`;
+/**
+ * La nota de «Tu clase»: marcada como que llegó, ese porqué (no las horas; decisión del 2026-12-08: ya no se cancela y
+ * solo se cambia si el estudio movió la clase); si no, la de tarde cuando ya no se cambia de clase; a tiempo, ninguna.
+ */
+export function notaTuClase(c: Pick<MiClase, 'llego' | 'puede'>, cancelarHoras: number): string | null {
+  if (c.llego) {
+    return c.puede.cambiarClase
+      ? 'Ya te marcaron como que llegaste: esta clase ya no se puede cancelar.'
+      : 'Ya te marcaron como que llegaste: esta clase ya no se puede cancelar ni cambiar a otra, pero sí de lugar.';
+  }
+  return c.puede.cambiarClase ? null : tuClaseTarde(cancelarHoras);
+}
+/**
+ * La liga de «Tu próxima clase» en celular. Marcada como que llegó (`cancelar` null) no ofrece cancelar; si tampoco
+ * se cambia de clase, solo de lugar (re-revisión de la tarea 10, 2026-12-08).
+ */
+export function tocaPara(puede: MiClase['puede']): string {
+  if (puede.cancelar !== null) return 'Toca para cambiarla o cancelarla';
+  return puede.cambiarClase ? 'Toca para cambiarla' : 'Toca para cambiar de lugar';
+}
 /** La nota de abajo de la columna en computadora (`NOTAS_PC`). */
 export const notaCambia = (cancelarHoras: number) => `Cambia o cancela sin costo ${hastaAntes(cancelarHoras)}.`;
 /** H8: le ganaron el lugar que pidió. */
@@ -250,26 +276,37 @@ const desdeTexto = (date: string, today: string) => `${date === addDays(today, 1
 const VER_PAQUETES = { label: 'Ver paquetes', href: '/paquetes' };
 const VER_HORARIO = { label: 'Ver el horario', href: '/' };
 
-type ConReglas = Pick<MisClases, 'sinPaquete' | 'vencio' | 'paquetes'> & { reglas?: Pick<MisClases['reglas'], 'abreDias'> };
+type ConReglas = Pick<MisClases, 'sinPaquete' | 'vencio' | 'paquetes'> & { reglas?: Pick<MisClases['reglas'], 'abreDias'>; abiertos?: readonly string[] };
 
 /**
- * En pausa, el día «desde» (`reservaDesde`) cae más allá de los días abiertos del horario (hoy + `abreDias`): todavía no
- * hay nada que pueda reservar, así que ni «Ver el horario» ni «Reservar otra clase» (decidido por el usuario el
- * 2026-12-05, I2 opción a). Sin las reglas (`abreDias`), no se sabe: false.
+ * El primer día que ya ve en el horario desde `desde`: el mismo si cae en hoy + `abreDias`; si no, el primero de los que el
+ * equipo abrió antes (D-35) que no es anterior. null si no ve ninguno o no hay reglas.
  */
-export function reservaFuera(mis: ConReglas, today: string): boolean {
-  const desde = reservaDesde(mis.paquetes, today);
+function primerDiaQueVe(mis: ConReglas, desde: string, today: string): string | null {
   const abreDias = mis.reglas?.abreDias;
-  return !!desde && abreDias !== undefined && desde > addDays(today, abreDias);
+  if (abreDias === undefined) return null;
+  if (desde <= addDays(today, abreDias)) return desde;
+  return [...(mis.abiertos ?? [])].sort().find((d) => d >= desde) ?? null;
 }
 
 /**
- * «Ver el horario» en pausa: abre en el día «desde» si ya está entre los días abiertos del horario (hoy + `abreDias`;
- * revisión del 2026-12-05, M1); si cae más lejos, sin botón (`reservaFuera`).
+ * En pausa, el día «desde» (`reservaDesde`) cae más allá de los días que ve en el horario (hoy + `abreDias` y los abiertos
+ * antes): todavía no hay nada que pueda reservar, así que ni «Ver el horario» ni «Reservar otra clase» (decidido por el
+ * usuario el 2026-12-05, I2 opción a). Sin las reglas (`abreDias`), no se sabe: false.
+ */
+export function reservaFuera(mis: ConReglas, today: string): boolean {
+  const desde = reservaDesde(mis.paquetes, today);
+  return !!desde && mis.reglas?.abreDias !== undefined && primerDiaQueVe(mis, desde, today) === null;
+}
+
+/**
+ * «Ver el horario» en pausa: abre en el primer día que ya ve desde «desde» (revisión del 2026-12-05, M1; con los abiertos
+ * antes, plan de la 2b); si no ve ninguno, sin botón (`reservaFuera`).
  */
 function horarioDesde(mis: ConReglas, desde: string, today: string) {
   if (reservaFuera(mis, today)) return null;
-  return mis.reglas?.abreDias !== undefined ? { ...VER_HORARIO, href: `/?dia=${desde}` } : VER_HORARIO;
+  const dia = primerDiaQueVe(mis, desde, today);
+  return dia ? { ...VER_HORARIO, href: `/?dia=${dia}` } : VER_HORARIO;
 }
 
 /**

@@ -11,6 +11,7 @@ import { ET } from '@/components/alumna/et';
 import { AField } from '@/components/alumna/field';
 import { CorreoEntero } from '@/components/alumna/correo-entero';
 import { ASheet, ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
+import { EN_WHATSAPP } from '@/components/alumna/se-abre';
 import { ATextLink, aTextLink, aTextLinkFija } from '@/components/alumna/text-link';
 import { ALUMNA_NETWORK_ERROR, CODE_NOT_ARRIVED, EMAIL_TAKEN, authMessage } from '@/lib/alumna/auth-messages';
 import { CORREO_INCOMPLETO, correoCompleto } from '@/lib/alumna/correo-valido';
@@ -132,6 +133,17 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
     if (dead) document.getElementById('otro-codigo')?.focus();
   }, [dead]);
 
+  // Tras un código equivocado, el foco vuelve a las casillas con los números seleccionados: al escribir, el primero los
+  // reemplaza. Va en un efecto, que corre después del render en el que `busy` vuelve a false: antes las casillas siguen
+  // deshabilitadas y el foco no se queda (en un aparato lento pasaba; como en Entrar, `code-step.tsx`).
+  const [refocus, setRefocus] = useState(0);
+  useEffect(() => {
+    if (refocus === 0) return;
+    const el = document.getElementById('codigo') as HTMLInputElement | null;
+    el?.focus();
+    el?.select();
+  }, [refocus]);
+
   async function check(value: string) {
     setBusy(true);
     setError(null);
@@ -156,12 +168,7 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
       setDead(true);
       return;
     }
-    // Los números se quedan a la vista y seleccionados: al escribir, el primero los reemplaza.
-    requestAnimationFrame(() => {
-      const el = document.getElementById('codigo') as HTMLInputElement | null;
-      el?.focus();
-      el?.select();
-    });
+    setRefocus((n) => n + 1);
   }
 
   function type(value: string) {
@@ -256,7 +263,10 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
           </ATextLink>
           {tomado && waTomado ? (
             <a href={waTomado} target="_blank" rel="noreferrer" className={cn(aTextLink, aTextLinkFija)}>
-              <span>Escríbenos</span>
+              {/* El texto escondido va dentro del `span`: `.a-lnk > span` lo volvería parte del renglón (A1 del C8). */}
+              <span>
+                Escríbenos{EN_WHATSAPP}
+              </span>
             </a>
           ) : null}
         </div>

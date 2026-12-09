@@ -9,9 +9,15 @@ import { ASheetHeader } from '@/components/alumna/sheet';
 import { ATextLink } from '@/components/alumna/text-link';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
 import { authMessage, CODE_NOT_ARRIVED, type AuthError } from '@/lib/alumna/auth-messages';
+import { cn } from '@/lib/utils';
 
 /** Cuánto espera para poder pedir otro código. */
 const RESEND_SECONDS = 30;
+/**
+ * De 600 a 1023 px (D-58, tableta) las casillas y su renglón («Reenviar…» y «Cambiar correo») van en un bloque de 376
+ * al centro: casillas de 56 × 60. En celular y en la ventana de computadora, a todo lo ancho como siempre.
+ */
+const BLOQUE_CODIGO = 'w-full min-[600px]:max-lg:mx-auto min-[600px]:max-lg:max-w-[376px]';
 const offline = (): { error: AuthError } => ({ error: {} });
 
 type Props = {
@@ -124,12 +130,13 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
   return (
     <>
       <ASheetHeader title="Escribe tu código." lead={`Lo mandamos a ${email}.`} />
-      <div className="flex flex-col gap-3">
+      <div className={cn('flex flex-col gap-3', BLOQUE_CODIGO)}>
         <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} shake={shake} errorId={error ? 'codigo-error' : undefined} />
         {error ? (
-          <p id="codigo-error" role="alert" className="flex items-center justify-center gap-2 text-center text-sm leading-[1.4] font-medium text-em">
+          <p id="codigo-error" role="alert" className="flex items-center justify-center gap-2 text-sm leading-[1.4] font-medium text-em">
             {errorOffline ? <WifiOff aria-hidden className="size-4 shrink-0" strokeWidth={1.8} /> : errorCode === 'OTP_EXPIRED' ? <Clock aria-hidden className="size-4 shrink-0" strokeWidth={1.8} /> : <Info aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />}
-            {error}
+            {/* `.cod-m>span`: a la izquierda, junto a su ícono, y partido parejo. */}
+            <span className="text-balance">{error}</span>
           </p>
         ) : null}
       </div>
@@ -149,7 +156,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
           </div>
         </>
       ) : (
-        <div className="flex flex-col gap-2">
+        <div className={cn('flex flex-col gap-2', BLOQUE_CODIGO)}>
           <div className="flex items-center justify-between gap-3">
             {wait > 0 && !error ? (
               <span className="text-sm text-(--a-txt2)">{`Reenviar en 0:${String(wait).padStart(2, '0')}`}</span>
@@ -166,6 +173,11 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
         </div>
       )}
       {dead ? null : <p className="text-center text-sm leading-normal text-(--a-txt2)">{CODE_NOT_ARRIVED}</p>}
+      {/* A3 del C8: al terminar «Reenviar en 0:…» la liga aparece sola; el lector lo dice una vez. Siempre en la página
+          (vacío mientras corre la espera) para que el cambio se anuncie; escondido, no cambia cómo se ve. */}
+      <p role="status" className="sr-only">
+        {wait <= 0 && !dead ? 'Ya puedes pedir otro código.' : ''}
+      </p>
     </>
   );
 }

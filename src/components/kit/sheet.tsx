@@ -4,6 +4,7 @@ import { EYEBROW_CLASS } from './page-head';
 import { Dialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
+import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useSheetDrag } from './use-sheet-drag';
 
@@ -26,10 +27,10 @@ export type SheetProps = {
 };
 
 /**
- * Hoja para tareas cortas sin perder de vista la pantalla.
- * En computadora entra por la derecha (480 px) y deja ver lo de atrás con un velo.
- * En el celular sube desde abajo; se cierra con "Cerrar" o arrastrando la manija hacia abajo.
- * Con "Reducir movimiento" solo aparece, sin deslizarse.
+ * Lo que se abre encima (D-29 (5)): en el celular una hoja que sube desde abajo (libre-d.css:240-249) y se cierra con
+ * la ✕ o arrastrando la manija; en computadora un cuadro de 460 al centro (libre-d.css:612). Sube una vez al abrirse,
+ * no con cada toque de adentro (p5-v2.css:246-247). Con "Reducir movimiento" solo aparece.
+ * La forma de D-33 (ícono en su círculo, título al centro) la pone el plan del panel encima de esta hoja.
  */
 export function Sheet({ open, onOpenChange, title, eyebrow, description, children, footer, className, finalFocus, onClickCapture }: SheetProps) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -44,7 +45,7 @@ export function Sheet({ open, onOpenChange, title, eyebrow, description, childre
   return (
     <Dialog.Root open={open} onOpenChange={(next) => onOpenChange(next)} onOpenChangeComplete={(o) => { if (!o) drag.reset(); }}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-40 bg-scrim backdrop-blur-[3px] transition-opacity duration-(--t-base) data-starting-style:opacity-0 data-ending-style:opacity-0 motion-reduce:transition-none" />
+        <Dialog.Backdrop className="fixed inset-0 z-40 bg-scrim transition-opacity duration-[250ms] data-starting-style:opacity-0 data-ending-style:opacity-0 motion-reduce:transition-none" />
         <Dialog.Popup
           initialFocus={heading}
           finalFocus={finalFocus}
@@ -52,35 +53,32 @@ export function Sheet({ open, onOpenChange, title, eyebrow, description, childre
           data-dragging={drag.dragging ? '' : undefined}
           style={drag.style}
           className={cn(
-            'fixed inset-x-0 bottom-0 z-50 flex max-h-[calc(100dvh-28px)] flex-col rounded-t-xl bg-background text-ink shadow-lift outline-none',
-            'transition-[translate] duration-(--t-sheet) ease-spring data-dragging:transition-none motion-reduce:transition-none',
-            'data-starting-style:translate-y-[105%] data-ending-style:translate-y-[105%]',
-            'lg:inset-x-auto lg:top-2.5 lg:right-2.5 lg:bottom-2.5 lg:max-h-none lg:w-[min(480px,calc(100vw-20px))] lg:rounded-xl',
-            'lg:data-starting-style:translate-x-[calc(100%+24px)] lg:data-starting-style:translate-y-0 lg:data-ending-style:translate-x-[calc(100%+24px)] lg:data-ending-style:translate-y-0',
+            'fixed inset-x-0 bottom-0 z-50 flex max-h-[94dvh] flex-col rounded-t-[1.5rem] bg-background text-ink shadow-[0_-10px_40px_rgba(44,44,44,.12)] outline-none',
+            'transition-[translate,opacity] duration-500 ease-ui data-dragging:transition-none motion-reduce:transition-none',
+            'data-starting-style:translate-y-12 data-starting-style:opacity-0 data-ending-style:translate-y-12 data-ending-style:opacity-0',
+            'lg:inset-auto lg:top-1/2 lg:left-1/2 lg:max-h-[86dvh] lg:w-[min(28.75rem,calc(100vw-2.5rem))] lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-[1.5rem] lg:shadow-[0_24px_60px_-20px_rgba(44,44,44,.3)]',
+            'lg:transition-opacity lg:duration-[250ms] lg:motion-reduce:transition-none lg:data-starting-style:-translate-y-1/2 lg:data-ending-style:-translate-y-1/2',
             className,
           )}
         >
-          {/* Manija para arrastrar hacia abajo (solo celular). El botón "Cerrar" hace lo mismo para quien no arrastra. */}
-          <div
-            aria-hidden
-            className="flex h-9 shrink-0 cursor-grab touch-none items-center justify-center lg:hidden"
-            {...drag.handle}
-          >
-            <span className="h-1.5 w-10 rounded-full bg-input/60" />
+          {/* Manija para arrastrar hacia abajo (solo celular). La ✕ hace lo mismo para quien no arrastra. */}
+          <div aria-hidden className="flex h-7 shrink-0 cursor-grab touch-none items-center justify-center lg:hidden" {...drag.handle}>
+            <span className="h-1 w-10 rounded-full bg-(--line-2) opacity-50" />
           </div>
-          <div className="flex shrink-0 items-start gap-3 pt-1 pr-3 pb-3 pl-5 lg:pt-5 lg:pr-4 lg:pb-4 lg:pl-7">
+          <div className="flex shrink-0 items-start gap-3 px-6 pb-3 lg:px-8 lg:pt-8 lg:pb-4">
             <div className="min-w-0 flex-1 pt-1.5">
               {eyebrow ? <p className={cn('mb-1.5', EYEBROW_CLASS)}>{eyebrow}</p> : null}
-              <Dialog.Title ref={heading} tabIndex={-1} className="font-heading text-[26px] leading-tight outline-none">{title}</Dialog.Title>
-              {description ? <Dialog.Description className="mt-1 text-base text-muted-foreground">{description}</Dialog.Description> : null}
+              <Dialog.Title ref={heading} tabIndex={-1} className="font-heading text-[1.5rem] leading-[1.15] outline-none">{title}</Dialog.Title>
+              {description ? <Dialog.Description className="mt-1 text-base text-muted-ink">{description}</Dialog.Description> : null}
             </div>
-            <Dialog.Close aria-label="Cerrar" className="flex size-12 shrink-0 items-center justify-center rounded-full bg-muted hover:bg-secondary">
+            {/* Con cn: la base se hunde a .975 y el de ícono a .94; sin cn quedarían las dos y decidiría el orden del CSS. */}
+            <Dialog.Close aria-label="Cerrar" className={cn(buttonVariants({ variant: 'icono', size: 'icon' }))}>
               <X className="size-5" aria-hidden />
             </Dialog.Close>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1 pb-5 lg:px-7 lg:pb-6">{children}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-1 pb-7 lg:px-8">{children}</div>
           {footer ? (
-            <div className="flex shrink-0 gap-2.5 border-t border-border bg-background px-5 pt-3 pb-[calc(16px+env(safe-area-inset-bottom))] *:flex-1 lg:justify-end lg:px-7 lg:py-4 lg:*:flex-none">
+            <div className="flex shrink-0 gap-2.5 border-t border-border bg-background px-6 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] *:flex-1 lg:justify-end lg:px-8 lg:pt-4 lg:pb-7 lg:*:flex-none">
               {footer}
             </div>
           ) : null}

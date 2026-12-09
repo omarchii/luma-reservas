@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, NUNCA, abrirUnaClase, correoDe, elegirDia, escribirCodigo, esComputadora, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, NUNCA, abrirUnaClase, claseDeSofia, correoDe, elegirDia, escribirCodigo, esComputadora, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
 
 /** Elegir lugar: la hoja en celular, la columna derecha («Tu reserva») en computadora. */
 const panel = (page: Page) => (esComputadora(page) ? page.getByRole('complementary', { name: 'Tu reserva' }) : page.getByRole('dialog'));
@@ -21,6 +21,37 @@ test.describe('Elegir lugar', () => {
     await expect(p.getByRole('button', { name: `Reformer ${n}, el tuyo` })).toBeVisible();
     await p.getByRole('button', { name: `Reservar el lugar ${n}` }).click();
     await expect(page).toHaveURL(/\/clase\/[0-9a-f-]{36}\/hecha$/);
+    // C8 (horario-reservar-12): a 360 «Reformer N» y «Te quedan» se partían en dos renglones en el pie del boleto (columnas
+    // de 84.7 px). Ahora cada columna mide al menos lo de su texto, también con «Reformer 10».
+    if (!esComputadora(page)) {
+      const pie = page.locator('dl').filter({ visible: true });
+      await expect(pie).toContainText(`Reformer ${n}`);
+      const renglones = () =>
+        pie.evaluate((dl) =>
+          [...dl.querySelectorAll('dt, dd')].filter((e) => {
+            const r = document.createRange();
+            r.selectNodeContents(e);
+            return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size > 1;
+          }).map((e) => e.textContent),
+        );
+      for (const width of [390, 360]) {
+        await page.setViewportSize({ width, height: 800 });
+        expect(await renglones(), `a ${width}`).toEqual([]);
+      }
+      await pie.locator('dd').first().evaluate((dd) => { dd.textContent = 'Reformer 10'; });
+      expect(await renglones(), 'con «Reformer 10» a 360').toEqual([]);
+      // D-58: en tableta (desde 600) Reserva hecha empieza a 72 de arriba y su foto mide 190 de alto, con el mismo encuadre.
+      await page.setViewportSize({ width: 768, height: 1024 });
+      const titulo = page.getByRole('heading', { level: 1, name: /Te esperamos/ });
+      const arriba = () => titulo.evaluate((h) => getComputedStyle(h.closest('.a-sube')!.parentElement!).paddingTop);
+      const foto = page.getByRole('region', { name: 'Tu boleto' }).locator('figure');
+      await expect.poll(arriba).toBe('72px');
+      await expect(foto).toHaveCSS('height', '190px');
+      await expect(foto.locator('img')).toHaveCSS('object-position', '50% 26%');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect.poll(arriba).toBe('24px');
+      await expect(foto).toHaveCSS('height', '128px');
+    }
   });
 
   test('cerrar regresa al horario, en ese día', async ({ page }) => {
@@ -40,13 +71,11 @@ test.describe('Elegir lugar', () => {
   });
 
   test('si ya tiene lugar, «Ver mi reserva»', async ({ page }) => {
-    await visit(page, '/');
-    // Un día que no usan las demás pruebas de Sofía (1 y 2 reservan, 3 es «cerrar», 4 y 5 son «lugar tomado»):
-    // el 6 en celular; en computadora, el 3, que «cerrar» abre sin reservar.
-    const url = await abrirUnaClase(page, esComputadora(page) ? 3 : 6);
-    await panel(page).getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
-    await expect(page).toHaveURL(/\/hecha$/);
-    await page.goto(url);
+    // La clase que Sofía ya tiene desde la preparación (la última hasta hoy + 6). No reserva otra: los días 1 a 5 ya los
+    // usan sus demás pruebas (1 y 2 reservan, 3 es «cerrar», 4 y 5 son «lugar tomado») y de noche, pasada la última clase
+    // de hoy, la tira trae solo seis días con lugar (0 a 5): el sexto que usaba en celular solo existía de día. En el
+    // horario su clase no es liga («Tu lugar · N»): se abre por su dirección.
+    await visit(page, `/clase/${claseDeSofia()}`);
     await expect(panel(page).getByText('Ya tienes lugar en esta clase.')).toBeVisible();
     await expect(panel(page).getByRole('link', { name: 'Ver mi reserva' })).toHaveAttribute('href', '/mis-clases');
     await revisarAccesibilidad(page);

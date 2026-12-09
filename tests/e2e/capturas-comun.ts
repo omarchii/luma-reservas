@@ -24,37 +24,65 @@ export async function quieta(page: Page) {
 }
 
 /**
- * Lo que cambia con el reloj y no con el código, escrito igual en todas las corridas (solo en la página
- * capturada; la app no se toca): horas («3:12 a. m.», «hoy, 03:12»), «hace 5 min», fechas, el día de la
- * semana y el saludo según la hora. Así una corrida de otro día u otra hora sale igual.
- * También las cuentas regresivas («Quedan 11 min», «3 h 51 min») y su aro: cambian según cuánto tarda la corrida en llegar.
+ * Lo que cambia con el tiempo que tarda la corrida, y no con el código, escrito igual en todas las corridas (solo en la
+ * página capturada; la app no se toca). La red corre a una hora fija (RED_HORA) y el reloj sigue corriendo desde ahí, así
+ * que las horas de las clases, las fechas y el día de la semana ya salen iguales y se quedan como son (antes se
+ * reescribían todas y la red no veía si una hora o una fecha cambiaba). Se fija solo:
+ * - las cuentas regresivas y su aro (`role="timer"`, la lista de espera): avanzan con cada segundo de la corrida;
+ *   también la del aviso «Se liberó tu lugar», que va como texto suelto («Te quedan 3 min para tomarlo»), y los
+ *   segundos de «Reenviar en 0:25» (quedan en «00»);
+ * - «Hace 5 min» / «hace 2 h» (avisos, «Lo último que pasó»), con su mayúscula;
+ * - la hora de algo que pasó durante la corrida: «Hoy, 3:12 p. m.», «ayer, 03:12», «hoy a la 1:12 p. m.»,
+ *   «Lun 7 dic, 11:02» (Mis movimientos);
+ * - el saludo según la hora, por si la corrida cruza el mediodía o la tarde.
  * Con `vigilar`, se queda vigilando hasta `soltarReloj`: lo que la app vuelva a escribir (la cuenta regresiva, cada 30 s)
  * se fija otra vez en el acto, antes de que se pinte.
  */
 export async function sinReloj(page: Page, { vigilar = false } = {}) {
   await page.evaluate((vigilar) => {
-    const MESES = 'enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|ene|feb|mar|abr|may|jun|jul|ago|sep|sept|oct|nov|dic';
-    const DIAS = 'lunes|martes|miércoles|jueves|viernes|sábado|domingo';
-    const cambios: [RegExp, string][] = [
-      // Primero las cuentas regresivas; «hace N min» va después y queda como siempre.
-      [/\b\d+ h \d+ min\b/g, '1 h 30 min'],
-      [/\b\d+ h\b/g, '1 h'],
-      [/\b\d+ min\b/g, '30 min'],
-      // «Reenviar en 0:26» (el código de Entrar y el del correo nuevo) es una cuenta regresiva, no una hora. La app lo
-      // escribe en un solo texto (code-step.tsx y hoja-correo.tsx): partido en «0:» y «26», no se podría fijar.
-      [/\bReenviar en \d+:\d{2}\b/g, 'Reenviar en 0:30'],
-      [/(?<!Reenviar en )\b\d{1,2}:\d{2}\b/g, '12:00'],
-      [/\bhace \d+ (?:segundos?|minutos?|min|horas?|h|días?)\b/gi, 'hace 1 min'],
-      [new RegExp(`\\b(?:${DIAS}),? \\d{1,2} de (?:${MESES})\\b`, 'gi'), 'lunes 7 de diciembre'],
-      [new RegExp(`\\b\\d{1,2} (?:de )?(?:${MESES})\\.?(?: (?:de )?\\d{4})?\\b`, 'gi'), '7 de diciembre'],
+    // La hora de algo que pasó en la corrida va después de «Hoy, », «ayer, », «hoy a las » o de un día corto («Lun 7 dic, »).
+    // La hora se escribe con la misma forma que traía: «12:00» o «12:00 p. m.».
+    const HORA = String.raw`\d{1,2}:\d{2}(\s?[ap]\.\s?m\.)?`;
+    type Cambio = [RegExp, string | ((...m: string[]) => string)];
+    const hora = (sufijo?: string) => (sufijo ? '12:00 p. m.' : '12:00');
+    const cambios: Cambio[] = [
+      [new RegExp(String.raw`\b([Hh]oy|[Aa]yer), ${HORA}`, 'g'), (_t, dia, s) => `${dia}, ${hora(s)}`],
+      [new RegExp(String.raw`\b([Hh]oy|[Aa]yer) a las? ${HORA}`, 'g'), (_t, dia, s) => `${dia} a las ${hora(s)}`],
+      [new RegExp(String.raw`\b((?:Lun|Mar|Mié|Jue|Vie|Sáb|Dom) \d{1,2} [a-z]{3}), ${HORA}`, 'g'), (_t, dia, s) => `${dia}, ${hora(s)}`],
+      [/\b([Hh]ace) \d+ (?:segundos?|minutos?|min|horas?|h)\b/g, '$1 1 min'],
+      // «Reenviar en 0:26» (el código de Entrar y el del correo nuevo): la app lo escribe en un solo texto (code-step.tsx y
+      // hoja-correo.tsx); partido en «0:» y «26», no se podría fijar aquí.
+      [/\b(Reenviar en 0):\d{2}\b/g, '$1:00'],
       [/\bBuen(?:os días|as tardes|as noches)\b/g, 'Buenos días'],
+    ];
+    // «Lo último que pasó» (Inicio del panel): cada suceso lleva solo su hora, la del arranque de la corrida.
+    const enActividad: Cambio[] = [[new RegExp(HORA, 'g'), (_t, s) => hora(s)]];
+    // Dentro de la cuenta regresiva: «26:41», «3 h 56 min», «27 min», «45 s».
+    const enReloj: Cambio[] = [
+      [/\b\d+:\d{2}\b/g, '30:00'],
+      [/\b\d+ h(?: \d+ min)?\b/g, '1 h 30 min'],
+      [/\b\d+ (?:min|s)\b/g, '30 min'],
+    ];
+    // Fuera del reloj, la misma cuenta regresiva escrita en el texto (el aviso «Se liberó tu lugar»: «Te quedan 3 min para
+    // tomarlo»). Dentro del reloj ya la fija `enReloj`; no se aplica ahí para no cambiar la del boleto.
+    const fueraDelReloj: Cambio[] = [
+      [/\b([Tt]e queda(?:n)?) (?:\d+ h(?: \d+ min)?|\d+ (?:min|s))\b/g, '$1 30 min'],
     ];
     // Solo escribe lo que hay que cambiar: lo ya fijo no se toca (así el vigilante no se despierta a sí mismo sin fin).
     const fijar = () => {
       const recorrido = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       for (let n = recorrido.nextNode(); n; n = recorrido.nextNode()) {
         const antes = n.nodeValue ?? '';
-        const despues = cambios.reduce((t, [re, por]) => t.replace(re, por), antes);
+        const padre = n.parentElement;
+        const propios = padre?.closest('[role="timer"]')
+          ? enReloj
+          : padre?.closest('section[aria-labelledby="actividad-t"]')
+            ? [...enActividad, ...fueraDelReloj]
+            : fueraDelReloj;
+        const despues = [...propios, ...cambios].reduce(
+          (t, [re, por]) => (typeof por === 'string' ? t.replace(re, por) : t.replace(re, por)),
+          antes,
+        );
         if (despues !== antes) n.nodeValue = despues;
       }
       // El aro de la cuenta regresiva (`role="timer"`, components/alumna/espera/reloj.tsx) avanza con el reloj: se dibuja
@@ -147,7 +175,7 @@ async function asentada(page: Page) {
  * con otro suavizado de una corrida a otra. Se quita, ya terminada, y Chromium lo vuelve a pintar a su tamaño (termina igual
  * que la página sin ella: no cambia nada a la vista; si dejara algo distinto, se queda como estaba).
  * Solo las de escala que están en `ESCALA`, por su nombre: quitar todas (también las que solo suben y aparecen, como
- * `luma-rise` en las tarjetas del panel) hacía que Chromium volviera a pintar esas tarjetas y su letra y sus esquinas salían
+ * `luma-entra` en las tarjetas del panel) hacía que Chromium volviera a pintar esas tarjetas y su letra y sus esquinas salían
  * distintas de una corrida a otra.
  */
 const ESCALA = ['a-co-m'];

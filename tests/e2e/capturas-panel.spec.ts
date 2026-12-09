@@ -8,18 +8,18 @@ import { COACH, DUENA, visit } from './helpers';
 // en el contenedor a una hora fija y las compara con fidelidad/base/panel.
 // No corren con las demás pruebas: solo con CAPTURAS=1. Quedan en fidelidad/panel/<ancho>/ (no va a git);
 // CAP_SALIDA cambia la carpeta (por ejemplo, fidelidad/panel-antes para la línea de base).
-// Anchos de DESIGN_RULES §11: el teléfono a 390; la computadora a 1024, 1280 y 1440.
+// Anchos de DESIGN_RULES §11: el teléfono a 390; la computadora a 1024, 1280 y 1440; con CAP_768=1, también el teléfono a 768.
 test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
 // El servidor de desarrollo compila cada pantalla la primera vez que se abre.
 test.setTimeout(240_000);
 
 const SALIDA = process.env.CAP_SALIDA ?? 'fidelidad/panel';
-const ALTO = { 390: 844, 1024: 768, 1280: 800, 1440: 900 } as const;
+const ALTO = { 390: 844, 768: 1024, 1024: 768, 1280: 800, 1440: 900 } as const;
 type Ancho = keyof typeof ALTO;
 
 /** Los anchos que le tocan a este proyecto: el teléfono, 390; la computadora, los tres de escritorio. */
 function anchosDe(info: TestInfo): Ancho[] {
-  if (info.project.name === 'telefono') return [390];
+  if (info.project.name === 'telefono') return process.env.CAP_768 ? [390, 768] : [390];
   if (info.project.name === 'computadora') return [1024, 1280, 1440];
   return [];
 }
@@ -70,6 +70,7 @@ test.describe('dueña', () => {
     const ir = (ruta: string) => async () => visit(page, ruta);
     await recorrer(page, info, [
       ['inicio', ir('/panel')],
+      ['ajustes', ir('/panel/ajustes')],
       ['estudio', ir('/panel/estudio')],
       ['galeria', ir('/panel/galeria')],
       ['equipo', ir('/panel/equipo')],
@@ -85,22 +86,30 @@ test.describe('dueña', () => {
     ]);
   });
 
-  test('el armazón: «Más» en el teléfono y el buscador en la computadora', async ({ page }, info) => {
-    test.skip(!anchosDe(info).length, 'Solo teléfono y computadora');
+  test('el armazón: el buscador en la computadora', async ({ page }, info) => {
+    // En el teléfono ya no hay «Más» que abrir: con Clases y Alumnas sin pantalla nadie tiene más de cuatro partes (barraDe).
+    test.skip(info.project.name !== 'computadora', 'Solo computadora');
     for (const ancho of anchosDe(info)) {
       await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
       await visit(page, '/panel');
-      if (ancho === 390) {
-        await page.getByRole('navigation', { name: 'Secciones' }).getByRole('button', { name: /^Más/ }).click();
-        await expect(page.getByRole('dialog', { name: 'Más' })).toBeVisible();
-        await foto(page, ancho, 'armazon-mas');
-      } else {
-        await page.getByRole('region', { name: 'Barra de arriba' }).getByRole('button', { name: /^Buscar/ }).click();
-        await expect(page.getByRole('dialog')).toBeVisible();
-        await foto(page, ancho, 'armazon-buscador');
-      }
+      await page.getByRole('region', { name: 'Barra de arriba' }).getByRole('button', { name: /^Buscar/ }).click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await foto(page, ancho, 'armazon-buscador');
       await page.keyboard.press('Escape');
     }
+  });
+
+  test('el armazón: el menú cerrado a íconos', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Solo computadora');
+    for (const ancho of anchosDe(info)) {
+      await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+      await visit(page, '/panel/ajustes');
+      await page.getByRole('button', { name: 'Cerrar el menú' }).click();
+      await expect(page.getByRole('button', { name: 'Abrir el menú' })).toHaveAttribute('aria-expanded', 'false');
+      await foto(page, ancho, 'ajustes-menu-cerrado');
+      await page.getByRole('button', { name: 'Abrir el menú' }).click();
+    }
+    await context.clearCookies({ name: 'luma_menu' });
   });
 });
 

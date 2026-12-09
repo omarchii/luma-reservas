@@ -69,15 +69,20 @@ async function main() {
 
     // La app de las alumnas. Sofía ya terminó la primera vez (sus datos y Conócete): con ella entra alumna.setup.ts.
     // Carla también: es solo para la prueba de cerrar sesión (cuenta.alumna.ts), que deja su sesión sin valor.
-    const datos = { emailVerified: true, phone: '+52 998 214 5530', birthDate: '1995-03-14', termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION, memberSince: '2026-08-03', healthAskedAt: new Date() };
+    // Un celular distinto por cuenta (Sofía, la primera, con el de siempre: Mi cuenta lo enseña): la clase muestra es una vez
+    // por celular (`muestra.ts`), y si un escenario se la diera a una cuenta, con el mismo celular ninguna otra podría tenerla.
+    let cuentas = 0;
+    const celular = () => `+52 998 214 ${String(5530 + cuentas++).padStart(4, '0')}`;
+    const comun = { emailVerified: true, birthDate: '1995-03-14', termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION, memberSince: '2026-08-03', healthAskedAt: new Date() };
+    const datos = () => ({ ...comun, phone: celular() });
     await db.insert(student).values([
-      { id: randomUUID(), name: 'Sofía', lastName: 'Martínez', email: 'sofia@prueba.mx', ...datos },
-      { id: randomUUID(), name: 'Carla', lastName: 'Rivas', email: 'carla@prueba.mx', ...datos },
+      { id: randomUUID(), name: 'Sofía', lastName: 'Martínez', email: 'sofia@prueba.mx', ...datos() },
+      { id: randomUUID(), name: 'Carla', lastName: 'Rivas', email: 'carla@prueba.mx', ...datos() },
     ]);
 
-    // El 2c: el horario real con sus clases (de hoy a 14 días), un paquete para Sofía y las alumnas de las pruebas de reservar.
+    // El 2c: el horario real con sus clases (de hoy a hoy + abreDias + 7, el horizonte del reloj), un paquete para Sofía y las alumnas de las pruebas de reservar.
     const { seedBooking } = await import('../src/lib/booking/seed');
-    const { generateSessions } = await import('../src/lib/booking/clock');
+    const { armarHorizonte } = await import('../src/lib/booking/clock');
     const { grantPackage } = await import('../src/lib/booking/packages');
     const { book } = await import('../src/lib/booking/book');
     const { addDays, studioDate } = await import('../src/lib/booking/time');
@@ -86,7 +91,7 @@ async function main() {
     const hoy = studioDate(ahora);
     const sistema = { kind: 'sistema' } as const;
     await seedBooking(db);
-    await generateSessions(db, ahora);
+    await armarHorizonte(db, ahora);
     const [sofia] = await db.select({ id: student.id }).from(student).where(eq(student.email, 'sofia@prueba.mx'));
     const paqueteSofia = await grantPackage(db, sistema, { studentId: sofia.id, typeKey: '12' }, ahora);
     // Tres ajustes que suman y restan una clase (su saldo no cambia): con la alta y su reserva son ocho movimientos, más de
@@ -103,7 +108,7 @@ async function main() {
     // Sofía ya tiene una reserva (la última clase de la semana): así tiene «Tu próxima clase» y sus reservas no son la primera.
     const [ultima] = await db.select({ id: classSession.id }).from(classSession).where(lte(classSession.localDate, addDays(hoy, 6))).orderBy(desc(classSession.startsAt)).limit(1);
     await book(db, { kind: 'alumna', id: sofia.id }, { studentId: sofia.id, classId: ultima.id }, ahora);
-    const otra = (email: string, name: string) => ({ id: randomUUID(), name, lastName: 'Prueba', email, ...datos });
+    const otra = (email: string, name: string) => ({ id: randomUUID(), name, lastName: 'Prueba', email, ...datos() });
     for (const ancho of ['cel', 'compu']) {
       // Su correo no es nueva-…: ese lo usa la cuenta nueva de entrar.alumna.ts (2b), que tiene que no existir.
       const nueva = otra(`primera-${ancho}@prueba.mx`, 'Nueva');
@@ -370,6 +375,24 @@ async function main() {
         datos2d.cambia = { ...cambia, casiLlena, fuera: { reserva: fueraReserva.bookingId, tarde: fueraTarde.bookingId, clase: await claseN(fechas[5], 2) } };
       }
 
+      // Ya marcada como que llegó (decisión del usuario del 2026-12-08). `llego` (los dos anchos, solo mira): paquete de 12
+      // y una clase en unas 3 horas, en su propia hora (minuto 37), con la marca escrita directo en la base (como la deja la
+      // lista antes de la hora: sigue `reservada`). Mis clases no le ofrece «Cancelar» ni «Cambiar a otra clase».
+      {
+        const { booking } = await import('../src/db/schema');
+        const llego = await nueva2d('llego@prueba.mx', 'Lucía');
+        await grantPackage(db, sistema, { studentId: llego, typeKey: '12' }, ahora);
+        const inicioLlego = new Date(ahora.getTime() + 3 * 3_600_000);
+        inicioLlego.setUTCMinutes(37, 0, 0);
+        const [claseLlego] = await db
+          .insert(classSession)
+          .values({ localDate: studioDate(inicioLlego), startsAt: inicioLlego, durationMinutes: 50, coachId: coaches2d[0].id })
+          .returning({ id: classSession.id });
+        const r = await book(db, alumnaDe(llego), { studentId: llego, classId: claseLlego.id }, ahora);
+        await db.update(booking).set({ attendance: 'llego', attendanceAt: ahora }).where(eq(booking.id, r.bookingId));
+        datos2d.llego = { reserva: r.bookingId };
+      }
+
       // Tu camino y la meta lograda (tarea 15). Una clase tomada es una clase ya pasada (cerrada) con su reserva `tomada`;
       // la meta por celebrar, el aviso `meta:<n>` que deja el reloj al cerrar la clase (notices.meta). Las clases pasadas
       // se comparten: lunes y miércoles a las 7:00 PM con una coach y sábados a las 9:00 AM con la otra, como el dibujo;
@@ -510,8 +533,9 @@ async function main() {
       // también mira Mis clases y un `?paquete=` que no es suyo) y `-vence` (vence en 2 o 3 días, nunca el último del mes:
       // el día siguiente se ve en el calendario de computadora y al tocarlo sale el aviso del vencimiento). `tuclase-ocupa-<ancho>`
       // toma un lugar en la última clase a tiempo de `misclases-<ancho>`: su prueba pide ese lugar en «Tu clase» (le ganan el lugar).
-      // `congela-dos` (los dos anchos, solo mira): dos paquetes que corren a la vez (el de 12 dado con fecha fija, hace 5 días:
-      // vence primero y va arriba); el «Congelar» de cada tarjeta de Mis clases abre el suyo.
+      // `congela-dos` (los dos anchos): dos paquetes que corren a la vez (el de 12 dado con fecha fija, hace 5 días: vence
+      // primero y va arriba); el «Congelar» de cada tarjeta de Mis clases abre el suyo. La prueba de E5 (paquetes.alumna.ts)
+      // pide una solicitud para el de 8 y la retira al terminar: la cuenta queda como empezó.
       {
         const { liftFreeze, requestFreeze, resolveFreeze } = await import('../src/lib/booking/freeze');
         const { diaLargo } = await import('../src/lib/alumna/calendario-pausa');
@@ -827,10 +851,11 @@ async function main() {
     // siempre es hoy (las clases nacen solo hacia adelante; pasada la última del día, o en domingo, empieza mañana).
     // horario.alumna.ts lo lee para saber si el primer botón es «HOY» sin depender de la hora a la que se corre.
     // `diasSinLugar`: los de la tira en que no hay nada que reservar (arriba); `abrirUnaClase` y `elegirDia` no los cuentan.
+    // `claseDeSofia`: la clase que Sofía ya tiene reservada (`ultima`, arriba), para «si ya tiene lugar» de reservar.alumna.ts.
     {
       const dias = await db.selectDistinct({ d: classSession.localDate }).from(classSession).where(and(eq(classSession.status, 'programada'), gte(classSession.localDate, hoy))).orderBy(asc(classSession.localDate));
       mkdirSync(FIXTURES, { recursive: true });
-      writeFileSync(`${FIXTURES}/horario.json`, JSON.stringify({ diasConClase: dias.map((r) => r.d), diasSinLugar }, null, 2));
+      writeFileSync(`${FIXTURES}/horario.json`, JSON.stringify({ diasConClase: dias.map((r) => r.d), diasSinLugar, claseDeSofia: ultima.id }, null, 2));
     }
 
     // Fotos para subir desde el navegador (no van a git).

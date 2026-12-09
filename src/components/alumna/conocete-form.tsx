@@ -95,9 +95,13 @@ export function ConoceteForm({ formId, initial, error, consentText, onSubmit, cl
           </span>
           ¿A quién le avisamos en una emergencia?
         </legend>
-        <div className="grid grid-cols-2 gap-3">
-          <AField id={`${formId}-contacto`} label="Su nombre" placeholder="Nombre" autoComplete="off" maxLength={80} value={emergencyName} onChange={(e) => setEmergencyName(e.target.value)} error={errorOf('emergencyName')} />
-          <AField id={`${formId}-contacto-celular`} label="Su celular" placeholder="998 000 0000" type="tel" inputMode="tel" autoComplete="off" maxLength={40} value={emergencyPhone} onChange={(e) => setEmergencyPhone(e.target.value)} error={errorOf('emergencyPhone')} />
+        {/* `.dos` de linea.css: dos columnas con 12 px. Cada campo deja 40 px de relleno, y «Laura Martínez» o «998 000 0000»
+            piden unos 110 px de letra: con menos de 315 px para los dos (375 o menos de pantalla), uno debajo del otro (C8 cuenta-17). */}
+        <div className="@container">
+          <div className="grid grid-cols-1 gap-3 @min-[315px]:grid-cols-2">
+            <AField id={`${formId}-contacto`} label="Su nombre" placeholder="Nombre" autoComplete="off" maxLength={80} value={emergencyName} onChange={(e) => setEmergencyName(e.target.value)} error={errorOf('emergencyName')} />
+            <AField id={`${formId}-contacto-celular`} label="Su celular" placeholder="998 000 0000" type="tel" inputMode="tel" autoComplete="off" maxLength={40} value={emergencyPhone} onChange={(e) => setEmergencyPhone(e.target.value)} error={errorOf('emergencyPhone')} />
+          </div>
         </div>
       </fieldset>
       <AConsent id={`${formId}-permiso`} checked={consent} onChange={setConsent} error={errorOf('consent')}>

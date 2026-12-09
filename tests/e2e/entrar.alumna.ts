@@ -21,6 +21,9 @@ test.describe('Entrar', () => {
     await expect(pol.getByRole('heading', { level: 1, name: 'Términos y condiciones' })).toBeVisible();
     await pol.close();
     await expect(hoja.getByRole('link', { name: 'Aviso de privacidad' })).toHaveAttribute('href', '/cuenta/politicas?ver=privacidad');
+    // A1 del C8: el lector dice que se abren en otra pestaña (un texto escondido; las ligas se ven igual).
+    await expect(hoja.getByRole('link', { name: /^Términos/ })).toHaveAccessibleName('Términos (se abre en otra pestaña)');
+    await expect(hoja.getByRole('link', { name: /^Aviso de privacidad/ })).toHaveAccessibleName('Aviso de privacidad (se abre en otra pestaña)');
     await revisarAccesibilidad(page);
 
     await hoja.getByRole('button', { name: 'Cerrar' }).click();
@@ -119,10 +122,40 @@ test.describe('Entrar', () => {
     await page.keyboard.type('00');
     await expect(page.getByLabel('Tu código de 6 números')).toHaveValue('00');
     await page.keyboard.type('0000');
-    await expect(page.getByRole('alert').filter({ hasText: 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Enviarme otro código' })).toBeVisible();
+    const error = page.getByRole('alert').filter({ hasText: 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?' });
+    await expect(error).toBeVisible();
+    // El mensaje va a la izquierda, junto a su ícono (8 px), y todos sus renglones empiezan en el mismo lugar (`.cod-m`).
+    const texto = await error.evaluate((p) => {
+      const icono = p.querySelector('svg')!.getBoundingClientRect();
+      const rango = document.createRange();
+      rango.setStartAfter(p.querySelector('svg')!);
+      rango.setEnd(p, p.childNodes.length);
+      const lefts = [...rango.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.left));
+      return { hueco: Math.min(...lefts) - Math.round(icono.right), lefts: new Set(lefts).size };
+    });
+    expect(texto).toEqual({ hueco: 8, lefts: 1 });
+    const otro = page.getByRole('button', { name: 'Enviarme otro código' });
+    await expect(otro).toBeVisible();
+    // Las ligas sueltas: en celular con su línea siempre (no hay cursor); en computadora se dibuja al pasar.
+    for (const liga of [otro, page.getByRole('button', { name: 'Cambiar correo' })]) {
+      const linea = await liga.evaluate((b) => getComputedStyle(b.querySelector('span')!, '::after').transform);
+      expect(linea).toBe(esComputadora(page) ? 'matrix(0, 0, 0, 1, 0, 0)' : 'matrix(1, 0, 0, 1, 0, 0)');
+    }
     await escribirCodigo(page, CODIGO);
     await expect(page.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+  });
+
+  // A3 del C8: al acabar «Reenviar en 0:28», el lector dice una vez que ya se puede pedir otro código.
+  test('al terminar la espera, avisa que ya se puede pedir otro código', async ({ page }) => {
+    await visit(page, '/entrar');
+    await pedirCodigo(page, correoDe(page, 'reenviar-aviso'));
+    const aviso = page.getByRole('status').filter({ hasText: 'Ya puedes pedir otro código.' });
+    await expect(page.getByText(/^Reenviar en 0:\d\d$/)).toBeVisible();
+    await expect(aviso).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Enviarme otro código' })).toBeVisible({ timeout: 35_000 });
+    await expect(aviso).toHaveCount(1);
+    // Escondido: no cambia cómo se ve la hoja.
+    await expect(aviso).toHaveClass(/(^| )sr-only( |$)/);
   });
 
   test('tras un código equivocado el cursor se queda en el cuadro, con los números seleccionados', async ({ page }) => {
@@ -201,6 +234,16 @@ test.describe('Entrar', () => {
     await visit(page, '/entrar');
     await expect(page.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
     await expect(page.locator('#password')).toHaveCount(0);
+  });
+});
+
+test.describe('Entrar, con la cuenta en pausa', () => {
+  // A1 del C8: Google regresa con su cuenta en pausa; la liga de WhatsApp dice al lector que se abre aparte (ya dice WhatsApp).
+  test('«Escribir por WhatsApp» dice que se abre aparte', async ({ page }) => {
+    await visit(page, '/entrar?error=CUENTA_DESACTIVADA');
+    const wa = page.getByRole('dialog').getByRole('link', { name: /^Escribir por WhatsApp/ });
+    await expect(wa).toHaveAttribute('target', '_blank');
+    await expect(wa).toHaveAccessibleName('Escribir por WhatsApp (se abre aparte)');
   });
 });
 

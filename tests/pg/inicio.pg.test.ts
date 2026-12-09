@@ -89,6 +89,8 @@ describe('«Ya se enteró», con Postgres real', () => {
 describe('«Lo último», con Postgres real', () => {
   it('sale lo que reservó y canceló la alumna; la reserva que nace de un cambio de clase no sale como «reservó»', async () => {
     // Todo a las 10:3x, después de las marcas de bitácora de arriba (a las 10:00): los cuatro renglones son de ella.
+    // Las de la bitácora se escriben con el reloj de la base: se ponen a las 10:00 para que no dependan de cuándo corre.
+    await ctx.db.update(auditLog).set({ createdAt: NOW });
     const id = await makeStudent(ctx.db, 'Ximena');
     await grantPackage(ctx.db, SISTEMA, { studentId: id, typeKey: '12' }, at('2026-12-01', '07:00'));
     const seis = await book(ctx.db, alumna(id), { studentId: id, classId: await makeClass(ctx.db, studio, '2026-12-11', '18:00') }, at('2026-12-09', '10:30'));

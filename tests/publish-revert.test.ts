@@ -16,7 +16,7 @@ import { applyUndo, orderLike, revertChange } from '@/lib/publish/revert';
 import { getPublishView, lastDone, pendingChanges } from '@/lib/publish/service';
 import { refreshStartupPublication } from '@/lib/publish/startup';
 import { getSetting, saveSetting } from '@/lib/settings/service';
-import { createTeamMember, getTeamMember, listTeam, removeTeamMember, reorderTeam, setTeamMemberVisible, updateTeamMember } from '@/lib/team/service';
+import { createTeamMember, getTeamMember, listTeam, removeTeamMember, reorderTeam, restoreTeamMember, setTeamMemberVisible, updateTeamMember } from '@/lib/team/service';
 import { createTestDb, makeMember } from './helpers/db';
 
 // Para simular que otra persona guarda justo entre la revisión de la huella y la escritura:
@@ -111,41 +111,42 @@ describe('regresar y deshacer', () => {
     expect((await getTeamMember(db, storage, id))!.photoId).toBe(vieja.id);
   });
 
-  it('persona nueva: se quita de la página; persona oculta: vuelve a salir', async () => {
+  it('persona nueva: se quita de la página, y Deshacer la regresa', async () => {
     const duena = await makeMember(db);
     const { id: nueva } = await createTeamMember(db, duena, { name: 'Sofía', role: 'Instructora', certification: '', bio: '', kind: 'instructora', photoId: null });
-    const vero = await idOf('Vero');
-    await setTeamMemberVisible(db, duena, vero, false);
     const sofia = await one(`equipo:${nueva}:visible`);
     expect(sofia.revertLabel).toBe('Quitar de la página');
-    await revertChange(db, duena, storage, sofia.id, sofia.fingerprint);
+    const r = await revertChange(db, duena, storage, sofia.id, sofia.fingerprint);
     expect((await getTeamMember(db, storage, nueva))!.visible).toBe(false);
-    const oculta = await one(`equipo:${vero}:visible`);
-    const r = await revertChange(db, duena, storage, oculta.id, oculta.fingerprint);
-    expect((await getTeamMember(db, storage, vero))!.visible).toBe(true);
     await applyUndo(db, duena, storage, r.undo);
-    expect((await getTeamMember(db, storage, vero))!.visible).toBe(false);
+    expect((await getTeamMember(db, storage, nueva))!.visible).toBe(true);
   });
 
-  it('una ficha quitada sale como "ya no sale en tu página" y Regresar la devuelve al equipo', async () => {
+  it('Deshacer de «Quitar de la página» con la ficha ya quitada del equipo es un choque: no la regresa (M-4 de la revisión)', async () => {
+    const duena = await makeMember(db);
+    const { id: nueva } = await createTeamMember(db, duena, { name: 'Sofía', role: 'Instructora', certification: '', bio: '', kind: 'instructora', photoId: null });
+    const sofia = await one(`equipo:${nueva}:visible`);
+    const r = await revertChange(db, duena, storage, sofia.id, sofia.fingerprint);
+    await removeTeamMember(db, duena, nueva, { expectedVersion: (await db.select().from(teamMember).where(eq(teamMember.id, nueva)))[0].version });
+    await expect(applyUndo(db, duena, storage, r.undo)).rejects.toBeInstanceOf(ConflictError);
+    const [row] = await db.select().from(teamMember).where(eq(teamMember.id, nueva));
+    expect(row.removedAt).not.toBeNull();
+  });
+
+  it('esconder, quitar o volver a enseñar a alguien de la página no deja nada que publicar: la web ya cambió al momento (usuario, 2026-12-08)', async () => {
     const duena = await makeMember(db);
     const vero = await idOf('Vero');
-    const m = (await getTeamMember(db, storage, vero))!;
-    await removeTeamMember(db, duena, vero, { expectedVersion: m.version });
-    const c = await one(`equipo:${vero}:visible`);
-    expect(c.summary).toBe('Vero ya no sale en tu página');
-    // Solo ese cambio: el orden de las demás no cuenta como cambio.
-    expect((await changes()).map((x) => x.id)).toEqual([c.id]);
-    const r = await revertChange(db, duena, storage, c.id, c.fingerprint);
-    const [row] = await db.select().from(teamMember).where(eq(teamMember.id, vero));
-    expect(row.removedAt).toBeNull();
-    expect(row.visible).toBe(true);
+    const gaby = await idOf('Gaby');
+    await setTeamMemberVisible(db, duena, vero, false);
+    await removeTeamMember(db, duena, gaby, { expectedVersion: (await getTeamMember(db, storage, gaby))!.version });
     expect(await changes()).toEqual([]);
-    // Deshacer de ese Regresar solo la oculta: no la vuelve a quitar.
-    await applyUndo(db, duena, storage, r.undo);
-    const [after] = await db.select().from(teamMember).where(eq(teamMember.id, vero));
-    expect(after.removedAt).toBeNull();
-    expect(after.visible).toBe(false);
+    const view = await getPublishView(db, duena, storage);
+    expect(view.count).toBe(0);
+    expect(view.countByArea.equipo).toBe(0);
+    // Volver a enseñarlas tampoco.
+    await setTeamMemberVisible(db, duena, vero, true);
+    await restoreTeamMember(db, duena, gaby);
+    expect(await changes()).toEqual([]);
   });
 
   it('el orden vuelve al publicado', async () => {

@@ -1,38 +1,35 @@
 import type { PermissionKey } from '@/lib/permissions/catalog';
+import { RENGLONES_AJUSTES, ajusteDe, renglonesPara, veAjustes } from '@/lib/panel/ajustes-registro';
 import { bajoRuta } from '@/lib/rutas';
 import type { SearchItem } from '@/lib/search';
 
-export type NavIcon = 'home' | 'users' | 'store' | 'team' | 'gallery' | 'profile' | 'publish' | 'bell' | 'account';
+/** Un ícono por destino: partes, renglones de Ajustes y Avisos (los dibuja nav-icons.ts). */
+export type NavIcon = 'inicio' | 'clases' | 'alumnas' | 'mi-perfil' | 'ajustes' | 'cuenta' | 'estudio' | 'equipo' | 'galeria' | 'publicar' | 'permisos' | 'avisos';
 
-export type NavGroupKey = 'inicio' | 'pagina' | 'accesos' | 'para-ti';
+export type Parte = 'inicio' | 'clases' | 'alumnas' | 'mi-perfil' | 'ajustes' | 'cuenta';
 
-export type NavItem = {
+export type ParteDef = {
+  parte: Parte;
   href: string;
-  label: string;
-  /** Frase corta para la tarjeta de Inicio. */
-  description: string;
-  icon: NavIcon;
-  /** Grupo del menú lateral de computadora. */
-  group: NavGroupKey;
-  /** null = lo ve todo el equipo; si no, basta con tener uno de estos permisos. Sin permiso, no se muestra. */
-  anyOf: PermissionKey[] | null;
-  /** false = no va en el menú lateral ni en la barra del celular (Publicar vive arriba, en la cabecera). */
-  sidebar?: boolean;
-  /** Lo que lee el lector de pantalla después del número; por defecto "por revisar". */
-  badgeLabel?: string;
+  etiqueta: string;
+  icono: NavIcon;
+  /** null = todo el equipo; si no, basta con uno. Ajustes no lo usa: sale si la persona tiene algún renglón (`veAjustes`). */
+  anyOf: readonly PermissionKey[] | null;
+  /** false mientras la parte no tiene pantalla: no sale en el menú ni en la barra. */
+  existe: boolean;
 };
 
-/** Cada módulo nuevo agrega aquí su destino, su grupo y su permiso. En el celular, los que no caben van a "Más". */
-export const NAV_ITEMS: NavItem[] = [
-  { href: '/panel', label: 'Inicio', description: '', icon: 'home', group: 'inicio', anyOf: null },
-  { href: '/panel/estudio', label: 'Estudio', description: 'Teléfono, dirección, horario y redes', icon: 'store', group: 'pagina', anyOf: ['estudio.ver'] },
-  { href: '/panel/equipo', label: 'Equipo', description: 'Coaches y fundadoras que salen en tu página', icon: 'team', group: 'pagina', anyOf: ['equipo.editar', 'perfil.aprobar'] },
-  { href: '/panel/galeria', label: 'Galería', description: 'Las fotos de tu página', icon: 'gallery', group: 'pagina', anyOf: ['galeria.editar'] },
-  { href: '/panel/mi-perfil', label: 'Mi perfil', description: 'Tu bio, tu certificación y tu foto', icon: 'profile', group: 'pagina', anyOf: ['perfil.proponer'] },
-  { href: '/panel/publicar', label: 'Publicar', description: 'Revisa tus cambios y publícalos en tu página', icon: 'publish', group: 'pagina', anyOf: ['web.publicar'], sidebar: false, badgeLabel: 'sin publicar' },
-  { href: '/panel/usuarios', label: 'Usuarios', description: 'Quién entra al panel y qué puede hacer', icon: 'users', group: 'accesos', anyOf: ['cuentas.gestionar'] },
-  { href: '/panel/avisos', label: 'Avisos', description: 'Lo que pasó y te toca saber', icon: 'bell', group: 'para-ti', anyOf: null },
-  { href: '/panel/cuenta', label: 'Mi cuenta', description: 'Tu contraseña, el tamaño de la letra y cerrar sesión', icon: 'account', group: 'para-ti', anyOf: null },
+/**
+ * Las partes del panel, en el orden de `partesDe` del dibujo (p5-cuentas.js:19-26). El menú y la barra se arman por permisos,
+ * no por puesto (spec §4). Caja y Reportes entran aquí cuando existan: Caja entre Alumnas y Ajustes.
+ */
+export const PARTES: readonly ParteDef[] = [
+  { parte: 'inicio', href: '/panel', etiqueta: 'Inicio', icono: 'inicio', anyOf: null, existe: true },
+  { parte: 'clases', href: '/panel/clases', etiqueta: 'Clases', icono: 'clases', anyOf: ['clases.ver_todas', 'clases.ver_propias'], existe: false },
+  { parte: 'alumnas', href: '/panel/alumnas', etiqueta: 'Alumnas', icono: 'alumnas', anyOf: ['alumnas.ver'], existe: false },
+  { parte: 'mi-perfil', href: '/panel/mi-perfil', etiqueta: 'Mi perfil', icono: 'mi-perfil', anyOf: ['perfil.proponer'], existe: true },
+  { parte: 'ajustes', href: '/panel/ajustes', etiqueta: 'Ajustes', icono: 'ajustes', anyOf: null, existe: true },
+  { parte: 'cuenta', href: '/panel/cuenta', etiqueta: 'Cuenta', icono: 'cuenta', anyOf: null, existe: true },
 ];
 
 export const AVISOS_HREF = '/panel/avisos';
@@ -42,57 +39,74 @@ export function isActive(pathname: string, href: string) {
   return bajoRuta(pathname, href, { raiz: href === '/panel' });
 }
 
-/** Lo que lee el lector de pantalla después del nombre. No repite el de la campanita ("Avisos, 2 sin leer"). */
-export function badgeText(item: NavItem, n: number) {
-  if (item.href === AVISOS_HREF) return n === 1 ? '1 aviso sin leer' : `${n} avisos sin leer`;
-  return `${n} ${item.badgeLabel ?? 'por revisar'}`;
+function permite(p: ParteDef, perms: ReadonlySet<PermissionKey>) {
+  if (p.parte === 'ajustes') return veAjustes(perms);
+  return p.anyOf === null || p.anyOf.some((k) => perms.has(k));
 }
-
-export function isAllowed(item: NavItem, perms: ReadonlySet<PermissionKey>) {
-  return item.anyOf === null || item.anyOf.some((k) => perms.has(k));
-}
-
-const GROUPS: { key: NavGroupKey; label: string | null }[] = [
-  { key: 'inicio', label: null },
-  { key: 'pagina', label: 'Tu página' },
-  { key: 'accesos', label: 'Accesos' },
-  { key: 'para-ti', label: 'Para ti' },
-];
-
-export type NavGroup = { key: NavGroupKey; label: string | null; items: NavItem[] };
-
-/** Lo que va en el menú lateral y en la barra del celular: lo que se puede abrir, sin Publicar (vive arriba). */
-export function visibleNavItems(perms: ReadonlySet<PermissionKey>): NavItem[] {
-  return NAV_ITEMS.filter((i) => i.sidebar !== false && isAllowed(i, perms));
-}
-
-/** Menú lateral (computadora): solo lo que se puede abrir, en grupos y sin grupos vacíos. */
-export function navGroups(perms: ReadonlySet<PermissionKey>): NavGroup[] {
-  const items = visibleNavItems(perms);
-  return GROUPS.map((g) => ({ ...g, items: items.filter((i) => i.group === g.key) })).filter((g) => g.items.length > 0);
-}
-
-/** Secciones en la barra del celular; el quinto lugar siempre es "Más". */
-const DOCK_SLOTS = 4;
-const ACCOUNT_HREF = '/panel/cuenta';
-
-export type DockItems = { main: NavItem[]; more: NavItem[] };
 
 /**
- * Barra flotante del celular (P3 `.dock`): hasta 4 secciones, en el orden del menú, y "Más".
- * Mi cuenta va siempre en "Más" (el renglón con la foto de la persona), junto con lo que no cupo
- * y "Ver mi página". Por eso "Más" está siempre.
+ * Las partes que le tocan a esta persona. Clases dice «Mis clases» a quien no ve todas.
+ * `conPendientes` incluye las que todavía no tienen pantalla: solo para probar la regla completa.
  */
-export function dockItems(perms: ReadonlySet<PermissionKey>): DockItems {
-  const items = visibleNavItems(perms);
-  const others = items.filter((i) => i.href !== ACCOUNT_HREF);
-  const account = items.filter((i) => i.href === ACCOUNT_HREF);
-  return { main: others.slice(0, DOCK_SLOTS), more: [...others.slice(DOCK_SLOTS), ...account] };
+export function partesDe(perms: ReadonlySet<PermissionKey>, { conPendientes = false }: { conPendientes?: boolean } = {}): ParteDef[] {
+  return PARTES.filter((p) => (p.existe || conPendientes) && permite(p, perms)).map((p) =>
+    p.parte === 'clases' && !perms.has('clases.ver_todas') ? { ...p, etiqueta: 'Mis clases' } : p,
+  );
 }
 
-/** Las secciones que el buscador ofrece, sin preguntarle nada al servidor. */
+const LUGARES = 4;
+
+/** La barra del celular: cuatro o menos, todas; si son más, las tres primeras y «Más» con el resto (spec §4). */
+export function barraDe(partes: readonly ParteDef[]): { barra: ParteDef[]; mas: ParteDef[] } {
+  if (partes.length <= LUGARES) return { barra: [...partes], mas: [] };
+  return { barra: partes.slice(0, LUGARES - 1), mas: partes.slice(LUGARES - 1) };
+}
+
+const ABAJO: readonly Parte[] = ['ajustes', 'cuenta'];
+
+/** El menú de computadora: arriba lo del trabajo; abajo, tras la línea, Ajustes y Cuenta (p5-linea.js:36-42). */
+export function menuDe(partes: readonly ParteDef[]): { arriba: ParteDef[]; abajo: ParteDef[] } {
+  return { arriba: partes.filter((p) => !ABAJO.includes(p.parte)), abajo: partes.filter((p) => ABAJO.includes(p.parte)) };
+}
+
+/** ¿Se abre desde el menú? Esas son las madres: no llevan «dónde estás» ni ✕. */
+export function esDelMenu(pathname: string): boolean {
+  return PARTES.some((p) => p.href === pathname);
+}
+
+/** La parte encendida en el menú y en la barra: la de la ruta o, en un renglón de Ajustes y sus hijas, Ajustes. Avisos, ninguna. */
+export function parteDe(pathname: string): Parte | null {
+  const p = PARTES.find((x) => isActive(pathname, x.href));
+  if (p) return p.parte;
+  return ajusteDe(pathname) ? 'ajustes' : null;
+}
+
+/** El ícono de un destino (para el buscador). */
+export function iconoDeRuta(href: string): NavIcon | null {
+  return PARTES.find((p) => p.href === href)?.icono ?? RENGLONES_AJUSTES.find((r) => r.href === href)?.icono ?? (href === AVISOS_HREF ? 'avisos' : null);
+}
+
+/** Lo que el buscador lee a la derecha y en lo que también busca (las frases de antes, para que se encuentre igual). */
+const PISTAS: Partial<Record<string, string>> = {
+  '/panel/mi-perfil': 'Tu bio, tu certificación y tu foto',
+  '/panel/ajustes': 'Tu página, las clases y los permisos',
+  '/panel/cuenta': 'Tu contraseña, el tamaño de la letra y cerrar sesión',
+  '/panel/estudio': 'Teléfono, dirección, horario y redes',
+  '/panel/equipo': 'Coaches y fundadoras que salen en tu página',
+  '/panel/galeria': 'Las fotos de tu página',
+  '/panel/publicar': 'Revisa tus cambios y publícalos en tu página',
+  '/panel/usuarios': 'Quién entra al panel y qué puede hacer',
+  '/panel/avisos': 'Lo que pasó y te toca saber',
+};
+
+/** Las secciones que el buscador ofrece, sin preguntarle nada al servidor: las partes, los renglones de Ajustes y Avisos. */
 export function searchSections(perms: ReadonlySet<PermissionKey>): SearchItem[] {
-  return NAV_ITEMS.filter((i) => isAllowed(i, perms)).map((i) => ({ kind: 'seccion', label: i.label, href: i.href, ...(i.description ? { hint: i.description } : {}) }));
+  const destinos = [
+    ...partesDe(perms).map((p) => ({ label: p.etiqueta, href: p.href })),
+    ...renglonesPara(perms).map((r) => ({ label: r.etiqueta, href: r.href })),
+    { label: 'Avisos', href: AVISOS_HREF },
+  ];
+  return destinos.map((d) => ({ kind: 'seccion', label: d.label, href: d.href, ...(PISTAS[d.href] ? { hint: PISTAS[d.href] } : {}) }));
 }
 
 /** Además de secciones, encuentra personas: solo entonces hace falta pedir la lista. */

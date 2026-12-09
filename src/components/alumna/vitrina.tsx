@@ -25,7 +25,8 @@ function Dato({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode 
 export function Vitrina({ children, cabecera, abajo, ciudad, minutos, cupo }: { children?: ReactNode; /** En la cabecera, antes de «Entrar» (el filtro de coach en celular). */ cabecera?: ReactNode; /** Abajo, a todo lo ancho (los precios). */ abajo?: ReactNode; /** La ciudad del estudio (ajuste «direccion»). */ ciudad: string; /** Lo que dura una clase (de `loadEstudio`). */ minutos: number; /** Cuántas personas caben (los reformers en uso). Con 0 no se dice. */ cupo: number }) {
   return (
     <div className="min-h-dvh bg-background">
-      <header className="mx-auto flex w-full max-w-[1280px] items-center gap-3 px-5 pt-[calc(env(safe-area-inset-top)+12px)] pb-3 lg:min-h-20 lg:gap-8 lg:px-20 lg:py-4">
+      {/* `@container`: la pastilla «Coach» mide su lugar en este renglón (DESIGN_RULES §6, C8 entrar-15). */}
+      <header className="@container mx-auto flex w-full max-w-[1280px] items-center gap-3 px-5 pt-[calc(env(safe-area-inset-top)+12px)] pb-3 lg:min-h-20 lg:gap-8 lg:px-20 lg:py-4">
         <Marca />
         <span className="hidden text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase lg:inline">{`Pilates Reformer${ciudad ? ` · ${ciudad}` : ""}`}</span>
         <span className="flex-1" />

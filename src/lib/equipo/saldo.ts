@@ -1,6 +1,6 @@
 import { and, count, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
-import { booking, classSession, creditMovement, packageAdjustment, studentPackage, type AdjustReason } from '@/db/schema';
+import { auditLog, booking, classSession, creditMovement, packageAdjustment, studentPackage, type AdjustReason } from '@/db/schema';
 import { clasesQuedan } from '@/lib/alumna/saldo';
 import { logAudit } from '@/lib/audit';
 import { HOLDING, addMovement, balanceOf, inBookingTx, loadPackages, lockClass, lockStudent } from '@/lib/booking/core';
@@ -38,8 +38,12 @@ export function sinElMotivo(summary: string): string {
 }
 /** Días que se le dan con el paquete vencido (D-37, 3). */
 export const DIAS_VENCIDO = [7, 15, 30] as const;
+export type MotivoDevolver = (typeof MOTIVOS_DEVOLVER)[number];
+export type DiasVencido = (typeof DIAS_VENCIDO)[number];
 
 const NO_CLASE = 'No encontramos esa clase.';
+/** El Ilimitado no lleva cuenta de clases (lo dicen también «Cancelar tarde y regresar» y su prueba). */
+export const ILIMITADO = 'Su paquete es ilimitado: no hay clase que devolver.';
 
 /** La alumna bloqueada, con el texto para el equipo. */
 async function bloquear(tx: Tx, studentId: string) {
@@ -67,66 +71,81 @@ const resumen = async (tx: Tx, studentId: string, packageId: string, today: stri
  * hoy) y «Devolver con el paquete vencido»; sin ese permiso, se lo pide a Gerencia. Con el paquete vencido queda con esa
  * sola clase: antes del +1 se le quitan las que no usó (B4). Nunca sale sola: es para un error.
  * Candados: la clase de esa reserva y luego la alumna, como `markAttendance` (C8): así no se cruza con corregir la lista.
+ * El cuerpo vive en `devolverEnTx` (lo usa también `cancelarTardeYRegresar`); aquí, la transacción y la bitácora.
  */
-export async function devolverClase(
-  db: Db,
-  e: Equipo,
-  input: { studentId: string; bookingId: string; motivo: (typeof MOTIVOS_DEVOLVER)[number]; dias?: (typeof DIAS_VENCIDO)[number] },
-  now: Date,
-) {
-  const actor = puede(e, 'clases.devolver');
+export async function devolverClase(db: Db, e: Equipo, input: { studentId: string; bookingId: string; motivo: MotivoDevolver; dias?: DiasVencido }, now: Date) {
+  puede(e, 'clases.devolver');
   if (!isStudentId(input.studentId)) throw new UserFacingError(NO_ALUMNA);
   if (!isUuid(input.bookingId)) throw new UserFacingError(NO_CLASE);
-  const today = studioDate(now);
-  const [seen] = await db.select({ classId: booking.classId }).from(booking).where(and(eq(booking.id, input.bookingId), eq(booking.studentId, input.studentId)));
-  if (!seen) throw new UserFacingError(NO_CLASE);
   return inBookingTx(db, async (tx) => {
-    await lockClass(tx, seen.classId);
-    await bloquear(tx, input.studentId);
-    const [b] = await tx.select().from(booking).where(and(eq(booking.id, input.bookingId), eq(booking.studentId, input.studentId))).for('no key update');
-    if (!b || b.classId !== seen.classId) throw new UserFacingError(NO_CLASE);
-    if (b.status !== 'falta' && b.status !== 'cancelada_tarde') throw new UserFacingError('Esa clase no se perdió: no hay nada que devolver.');
-    const [ya] = await tx
-      .select({ id: packageAdjustment.id })
-      .from(packageAdjustment)
-      .where(and(eq(packageAdjustment.bookingId, b.id), eq(packageAdjustment.kind, 'devolver'), isNull(packageAdjustment.undoneAt)));
-    if (ya) throw new UserFacingError('Esa clase ya se le devolvió.');
-    const [pkg] = await tx.select().from(studentPackage).where(eq(studentPackage.id, b.packageId));
-    if (pkg.classes === null) throw new UserFacingError('Su paquete es ilimitado: no hay clase que devolver.');
-    const vencido = pkg.expiresOn < today;
-    let expiresAfter = pkg.expiresOn;
-    let vencidasQuitadas = 0;
-    if (vencido) {
-      if (!e.permissions.has('clases.devolver_vencido')) throw new UserFacingError('Su paquete ya venció. Pídele a Gerencia que se la devuelva.');
-      if (!input.dias) throw new UserFacingError('Su paquete ya venció: elige cuántos días darle.', 'dias');
-      expiresAfter = addDays(today, input.dias);
-      await tx.update(studentPackage).set({ expiresOn: expiresAfter }).where(eq(studentPackage.id, pkg.id));
-      // Las que no usó no regresan (decidido por el usuario el 2026-12-07, pregunta 5): queda exactamente con la devuelta.
-      const sinUsar = await balanceOf(tx, pkg.id);
-      if (sinUsar > 0) {
-        await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: -sinUsar, reason: 'ajuste', note: SIN_USAR_VENCIDO });
-        vencidasQuitadas = sinUsar;
-      }
-    } else if (input.dias) {
-      throw new UserFacingError('Su paquete sigue vigente: no hace falta darle días.', 'dias');
-    }
-    await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: 1, reason: 'devolucion', bookingId: b.id, note: MOTIVO_TEXTO[input.motivo] });
-    const filaMovida = (await acomodarFila(tx, input.studentId, today)) > 0;
-    const [adj] = await tx
-      .insert(packageAdjustment)
-      .values({
-        studentId: input.studentId, packageId: pkg.id, kind: 'devolver', bookingId: b.id, reason: input.motivo, classesDelta: 1, vencidasQuitadas,
-        expiresBefore: pkg.expiresOn, expiresAfter, movimientosDespues: await movimientosDe(tx, pkg.id), filaMovida, createdBy: e.id, createdAt: now,
-      })
-      .returning({ id: packageAdjustment.id });
-    const dias = vencido ? ` y ${input.dias} días` : '';
+    const r = await devolverEnTx(tx, e, input, now);
+    const dias = r.vencido ? ` y ${input.dias} días` : '';
     await logAudit(tx, {
       actorId: e.id, action: 'alumna.devolver', entity: 'alumna', entityId: input.studentId,
       summary: `Le regresó a ${await nombreDe(tx, input.studentId)} una clase${dias} · ${MOTIVO_TEXTO[input.motivo]}`,
     });
     // `puedeDeshacer`: el aviso «Listo» enseña «Deshacer» solo si es true (C7).
-    return { adjustmentId: adj.id, puedeDeshacer: !filaMovida, ...(await resumen(tx, input.studentId, pkg.id, today)) };
+    return { adjustmentId: r.adjustmentId, puedeDeshacer: r.puedeDeshacer, quedan: r.quedan, vence: r.vence };
   });
+}
+
+/**
+ * El cuerpo de `devolverClase` en una transacción ya abierta, sin la bitácora: la escribe quien llama (`devolverClase`,
+ * «Le regresó…»; `cancelarTardeYRegresar`, la suya). Pide «Devolver una clase» y, con el paquete vencido, «Devolver con el
+ * paquete vencido». Toma los candados de `devolverClase` en su orden (la clase de la reserva y luego la alumna); si quien
+ * llama ya los tiene, volver a pedirlos no cambia nada. `vencido`: se le dieron días (para el texto de la bitácora).
+ */
+export async function devolverEnTx(
+  tx: Tx,
+  e: Equipo,
+  input: { studentId: string; bookingId: string; motivo: MotivoDevolver; dias?: DiasVencido },
+  now: Date,
+): Promise<{ adjustmentId: string; puedeDeshacer: boolean; quedan: number; vence: string; vencido: boolean }> {
+  const actor = puede(e, 'clases.devolver');
+  if (!isUuid(input.bookingId)) throw new UserFacingError(NO_CLASE);
+  const today = studioDate(now);
+  // De qué clase es, sin candado, solo para saber qué clase bloquear (como `classOfBooking`); ya bloqueada, se vuelve a ver.
+  const [seen] = await tx.select({ classId: booking.classId }).from(booking).where(and(eq(booking.id, input.bookingId), eq(booking.studentId, input.studentId)));
+  if (!seen) throw new UserFacingError(NO_CLASE);
+  await lockClass(tx, seen.classId);
+  await bloquear(tx, input.studentId);
+  const [b] = await tx.select().from(booking).where(and(eq(booking.id, input.bookingId), eq(booking.studentId, input.studentId))).for('no key update');
+  if (!b || b.classId !== seen.classId) throw new UserFacingError(NO_CLASE);
+  if (b.status !== 'falta' && b.status !== 'cancelada_tarde') throw new UserFacingError('Esa clase no se perdió: no hay nada que devolver.');
+  const [ya] = await tx
+    .select({ id: packageAdjustment.id })
+    .from(packageAdjustment)
+    .where(and(eq(packageAdjustment.bookingId, b.id), eq(packageAdjustment.kind, 'devolver'), isNull(packageAdjustment.undoneAt)));
+  if (ya) throw new UserFacingError('Esa clase ya se le devolvió.');
+  const [pkg] = await tx.select().from(studentPackage).where(eq(studentPackage.id, b.packageId));
+  if (pkg.classes === null) throw new UserFacingError(ILIMITADO);
+  const vencido = pkg.expiresOn < today;
+  let expiresAfter = pkg.expiresOn;
+  let vencidasQuitadas = 0;
+  if (vencido) {
+    if (!e.permissions.has('clases.devolver_vencido')) throw new UserFacingError('Su paquete ya venció. Pídele a Gerencia que se la devuelva.');
+    if (!input.dias) throw new UserFacingError('Su paquete ya venció: elige cuántos días darle.', 'dias');
+    expiresAfter = addDays(today, input.dias);
+    await tx.update(studentPackage).set({ expiresOn: expiresAfter }).where(eq(studentPackage.id, pkg.id));
+    // Las que no usó no regresan (decidido por el usuario el 2026-12-07, pregunta 5): queda exactamente con la devuelta.
+    const sinUsar = await balanceOf(tx, pkg.id);
+    if (sinUsar > 0) {
+      await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: -sinUsar, reason: 'ajuste', note: SIN_USAR_VENCIDO });
+      vencidasQuitadas = sinUsar;
+    }
+  } else if (input.dias) {
+    throw new UserFacingError('Su paquete sigue vigente: no hace falta darle días.', 'dias');
+  }
+  await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: 1, reason: 'devolucion', bookingId: b.id, note: MOTIVO_TEXTO[input.motivo] });
+  const filaMovida = (await acomodarFila(tx, input.studentId, today)) > 0;
+  const [adj] = await tx
+    .insert(packageAdjustment)
+    .values({
+      studentId: input.studentId, packageId: pkg.id, kind: 'devolver', bookingId: b.id, reason: input.motivo, classesDelta: 1, vencidasQuitadas,
+      expiresBefore: pkg.expiresOn, expiresAfter, movimientosDespues: await movimientosDe(tx, pkg.id), filaMovida, createdBy: e.id, createdAt: now,
+    })
+    .returning({ id: packageAdjustment.id });
+  return { adjustmentId: adj.id, puedeDeshacer: !filaMovida, vencido, ...(await resumen(tx, input.studentId, pkg.id, today)) };
 }
 
 /** Lo más que se le puede dejar al ajustar (decisión 10). */
@@ -206,6 +225,10 @@ export const DESHACER_MINUTOS = 15;
 export const CAMBIO_DESPUES = 'Su paquete cambió después (reservó, canceló o hubo otro cambio): ya no se puede deshacer.';
 export const FILA_MOVIDA = 'Ese cambio movió el paquete que esperaba en fila: ya no se puede deshacer.';
 export const CLASE_CANCELADA = 'El estudio canceló esa clase después: ya no se puede deshacer.';
+/** «Cancelar tarde y regresar» no tiene «Deshacer» (P2-M3): deshacer solo la devolución le quitaría la clase. */
+export const SIN_DESHACER_REGRESO = 'Esa clase se le regresó al cancelar su reserva: eso no se deshace.';
+/** La acción de bitácora de «Cancelar tarde y regresar» (`cancelarTardeYRegresar`). */
+export const CANCELAR_REGRESAR = 'reserva.cancelar_regresar';
 const NO_CAMBIO = 'No encontramos ese cambio.';
 
 /**
@@ -220,6 +243,17 @@ export async function porQueNoSeDeshace(
   now: Date,
 ): Promise<string | null> {
   if (a.undoneAt) return 'Eso ya se deshizo.';
+  // La devolución de «Cancelar tarde y regresar» es un `devolver` como cualquiera, pero no se deshace (P2-M3; revisión de
+  // calidad de la tarea 9, M1). Se reconoce por su renglón en la bitácora, escrito en la misma transacción: una reserva se
+  // cancela una sola vez, así que ese renglón solo puede ser de esta devolución.
+  if (a.kind === 'devolver' && a.bookingId) {
+    const [r] = await tx
+      .select({ id: auditLog.id })
+      .from(auditLog)
+      .where(and(eq(auditLog.action, CANCELAR_REGRESAR), eq(auditLog.entity, 'reserva'), eq(auditLog.entityId, a.bookingId)))
+      .limit(1);
+    if (r) return SIN_DESHACER_REGRESO;
+  }
   if (now.getTime() - a.createdAt.getTime() > DESHACER_MINUTOS * 60_000) return 'Ya pasó mucho tiempo para deshacerlo.';
   if (a.filaMovida) return FILA_MOVIDA;
   // La reserva devuelta tiene que seguir perdida: si el estudio canceló la clase, la devolución ya hace las veces de su

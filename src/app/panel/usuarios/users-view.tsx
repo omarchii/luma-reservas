@@ -9,7 +9,7 @@ import { Avatar } from '@/components/kit/avatar';
 import { EmptyState } from '@/components/kit/empty-state';
 import { PageHead } from '@/components/kit/page-head';
 import { Pill } from '@/components/kit/pill';
-import { Segmented } from '@/components/kit/segmented';
+import { Pista } from '@/components/kit/pista';
 import { Sheet } from '@/components/kit/sheet';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -85,7 +85,7 @@ export function UsersView({ rows, newMember }: { rows: UserRow[]; newMember: New
       />
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <Segmented label="Filtrar por rol" options={FILTERS} value={filter} onChange={setFilter} className="self-start" />
+        <Pista label="Filtrar por rol" options={FILTERS} value={filter} onChange={setFilter} className="self-start" />
         <label className="relative block lg:w-[340px]">
           <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <span className="sr-only">Buscar persona</span>

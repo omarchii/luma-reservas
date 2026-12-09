@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import { madreDe, migasDe } from '@/lib/panel/donde-estas';
+
+describe('dónde estás (D-55)', () => {
+  it('las pantallas del menú no llevan', () => {
+    for (const r of ['/panel', '/panel/ajustes', '/panel/cuenta', '/panel/mi-perfil']) expect(migasDe(r), r).toEqual([]);
+  });
+  it('un renglón de Ajustes empieza con «Ajustes ›»', () => {
+    expect(migasDe('/panel/estudio')).toEqual([{ etiqueta: 'Ajustes', href: '/panel/ajustes' }, { etiqueta: 'Estudio' }]);
+    expect(migasDe('/panel/usuarios')).toEqual([{ etiqueta: 'Ajustes', href: '/panel/ajustes' }, { etiqueta: 'Permisos' }]);
+  });
+  it('una hija de un renglón: con su nombre o, si la página no lo pone, el genérico', () => {
+    expect(migasDe('/panel/equipo/abc', 'Vero')).toEqual([
+      { etiqueta: 'Ajustes', href: '/panel/ajustes' },
+      { etiqueta: 'Equipo', href: '/panel/equipo' },
+      { etiqueta: 'Vero' },
+    ]);
+    expect(migasDe('/panel/equipo/nueva').at(-1)).toEqual({ etiqueta: 'Agregar al equipo' });
+    expect(migasDe('/panel/equipo/solicitudes/7').at(-1)).toEqual({ etiqueta: 'Solicitud' });
+    expect(migasDe('/panel/usuarios/u1').at(-1)).toEqual({ etiqueta: 'Persona' });
+  });
+  it('una hija de una parte del menú', () => {
+    expect(migasDe('/panel/cuenta/clave', 'Contraseña')).toEqual([{ etiqueta: 'Cuenta', href: '/panel/cuenta' }, { etiqueta: 'Contraseña' }]);
+  });
+  it('Avisos no lleva (en el paso 5 se abre desde la campana)', () => {
+    expect(migasDe('/panel/avisos')).toEqual([]);
+  });
+});
+
+describe('la madre: a dónde va la ✕ sin pantalla anterior', () => {
+  it('la miga anterior o, si no hay, Inicio', () => {
+    expect(madreDe('/panel/estudio')).toBe('/panel/ajustes');
+    expect(madreDe('/panel/equipo/abc')).toBe('/panel/equipo');
+    expect(madreDe('/panel/avisos')).toBe('/panel');
+    expect(madreDe('/panel/cuenta')).toBe('/panel');
+  });
+});

@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useAvisos } from '@/components/alumna/avisos/avisos-contexto';
 import { Bandeja } from '@/components/alumna/avisos/bandeja';
 import { CIRCULO_CAMPANA } from '@/components/alumna/cerrar-hija';
+import { useRegreso, volver } from '@/components/alumna/rastro';
 import { aTextLink } from '@/components/alumna/text-link';
 import type { BandejaVista } from '@/lib/avisos/bandeja';
 import { cuantosNuevos } from '@/lib/avisos/bandeja-vista';
@@ -22,12 +23,12 @@ function Punto() {
 
 const nombre = (n: number) => (n ? `Tus avisos, ${cuantosNuevos(n)}` : 'Tus avisos');
 
-/** La ✕ de Tus avisos regresa solo si se llegó desde la campana (dentro de LÜMA); si no, a Reservar. */
+/** Si se llegó a Tus avisos tocando la campana: entonces crece desde la ✕ (`useDesdeCampana`). */
 const DESDE_CAMPANA = 'luma-avisos-desde-campana';
 
 /**
- * `sessionStorage` puede fallar (Safari privado viejo, almacenamiento bloqueado): entonces la ✕ lleva a Reservar y Tus
- * avisos no crece. `ver` la mira sin borrarla; `leer` la borra.
+ * `sessionStorage` puede fallar (Safari privado viejo, almacenamiento bloqueado): entonces Tus avisos no crece. `ver`
+ * la mira sin borrarla; `leer` la borra.
  */
 function marca(accion: 'poner' | 'ver' | 'leer'): boolean {
   try {
@@ -69,16 +70,21 @@ export function CampanaCel() {
   );
 }
 
+/** La madre de Tus avisos en celular (D10): Cuenta. */
+const CUENTA = { href: '/cuenta', nombre: 'Cuenta' };
+
 /**
- * Celular, en Tus avisos: la ✕ en el lugar de la campana, que regresa a donde estaba **dentro de LÜMA**. `history.length`
- * no sirve: cuenta lo de toda la pestaña, y si llegó desde su correo la sacaría de la app. Se lee la marca de
- * `CampanaCel` una vez y se borra (el `if` aguanta el doble efecto del modo estricto).
+ * Celular, en Tus avisos: la ✕ en el lugar de la campana, con la misma regla que la de las páginas hijas (J1,
+ * `useRegreso`): regresa a la pantalla de la app de donde venía y, si no la hay (llegó por correo o por un aviso del
+ * celular, o recargó), a Cuenta (D10, 2026-12-08; antes Reservar), como dicen las migas de computadora. La marca de la
+ * campana ya solo hace crecer la bandeja (`useDesdeCampana` la lee al montar): aquí se borra después de pintar, para
+ * que no quede para la próxima vez. Con el doble efecto del modo estricto se borra dos veces, sin daño.
  */
 export function CerrarAvisos() {
   const router = useRouter();
-  const desdeCampana = useRef(false);
+  const { pasos, desde } = useRegreso(CUENTA);
   useEffect(() => {
-    if (marca('leer')) desdeCampana.current = true;
+    marca('leer');
   }, []);
   // La misma ✕ de las páginas hijas (D-32, punto 5, recomendación de Fable del 2026-12-06): blanca de 44 con la sombra
   // de tarjeta, en el lugar de la campana, y arena al pasar el cursor. Antes, la carbón de 40 del dibujo (`circ camp-x`),
@@ -87,7 +93,7 @@ export function CerrarAvisos() {
     <button
       type="button"
       aria-label="Cerrar tus avisos"
-      onClick={() => (desdeCampana.current ? router.back() : router.push('/'))}
+      onClick={() => (pasos ? volver(pasos, desde) : router.replace(CUENTA.href))}
       className={cn(REDONDA, 'hover:bg-(--a-sand)')}
     >
       <X aria-hidden className="size-4" strokeWidth={2} />
@@ -97,7 +103,8 @@ export function CerrarAvisos() {
 
 /**
  * Computadora: al final del renglón del título; abre la bandeja sin cambiar de página (`campB` y `panelAv` del diseño,
- * `.av-panel.de-fila`). Se cierra con la ✕, con Escape (el foco vuelve a la campana) y al tocar fuera.
+ * `.av-panel.de-fila`). Se cierra con la ✕, con Escape (el foco vuelve a la campana), al tocar fuera y cuando el foco sale
+ * de la campana y su panel (con Tab; A10 del C8).
  *
  * `pagina`: en Tus avisos, la lista que enseña la página. Abrirla los dejó vistos y el servidor ya dice 0, pero mientras
  * la página diga «N nuevos» la campana conserva su punto (`avpc-a` del dibujo) y su panel enseña la misma lista. Al salir
@@ -143,7 +150,16 @@ export function CampanaPc({ className, pagina }: { className?: string; pagina?: 
   }, [abierta]);
 
   return (
-    <div ref={caja} className={cn('relative hidden lg:block', className)}>
+    <div
+      ref={caja}
+      // Con Tab, al pasar a algo de fuera se cierra. Sin a dónde (`relatedTarget` vacío: otra ventana, o se quitó lo que
+      // tenía el foco al cargar la bandeja), sigue abierta.
+      onBlur={(e) => {
+        const a = e.relatedTarget;
+        if (abierta && a && !e.currentTarget.contains(a)) setAbierta(false);
+      }}
+      className={cn('relative hidden lg:block', className)}
+    >
       <button
         ref={boton}
         type="button"

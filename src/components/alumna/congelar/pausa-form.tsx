@@ -54,10 +54,13 @@ function DosRenglones({ texto }: { texto: string }) {
   );
 }
 
-/** `.d2-al`: el aviso al tocar un día que no se puede (celular, en lugar del resumen). */
-function AlertaCelular({ texto }: { texto: string }) {
+/**
+ * `.d2-al`: el aviso al tocar un día que no se puede (celular, en lugar del resumen). `alerta`: lo anuncia él mismo; sin
+ * ella va dentro del resumen vivo, que ya lo dice (A8 del C8: un `alert` dentro de `aria-live` se leía dos veces).
+ */
+function AlertaCelular({ texto, alerta = false }: { texto: string; alerta?: boolean }) {
   return (
-    <p role="alert" className="flex items-start gap-2.5 text-left text-sm leading-[1.45] text-em">
+    <p role={alerta ? 'alert' : undefined} className="flex items-start gap-2.5 text-left text-sm leading-[1.45] text-em">
       <Info aria-hidden className="mt-0.5 size-[18px] shrink-0" />
       <span>{texto}</span>
     </p>
@@ -371,18 +374,23 @@ export function PausaForm({
           )}
         >
           <p className={cn(ET, 'hidden lg:block')}>Tu solicitud</p>
+          {/* A8 del C8: solo el resumen es región viva; el aviso de celular, a su lado, es su propio `alert`. Así el lector lo
+              dice una vez. La región viva nunca se esconde (una que reaparece ya llena casi nunca se anuncia): mientras se ve
+              el aviso, solo se esconde lo de adentro. Los 8 (12 en computadora) entre renglones son de la región; la
+              tarjeta no lleva espacio propio porque el aviso y el resumen nunca se ven juntos. */}
           <div
             ref={resCel}
-            aria-live="polite"
-            className="flex w-full flex-col gap-2 rounded-[20px] bg-(--a-card) px-4 py-3.5 text-left shadow-(--a-card-shadow) lg:gap-3 lg:rounded-none lg:bg-transparent lg:p-0 lg:shadow-none"
+            className="flex w-full flex-col rounded-[20px] bg-(--a-card) px-4 py-3.5 text-left shadow-(--a-card-shadow) lg:rounded-none lg:bg-transparent lg:p-0 lg:shadow-none"
           >
             {aviso ? (
               <div className="lg:hidden">
-                <AlertaCelular texto={aviso} />
+                <AlertaCelular alerta texto={aviso} />
               </div>
             ) : null}
-            <div className={aviso ? 'max-lg:hidden lg:contents' : 'contents'}>
-              <ResumenVista res={res} />
+            <div aria-live="polite" className="flex flex-col gap-2 lg:gap-3">
+              <div className={aviso ? 'max-lg:hidden lg:contents' : 'contents'}>
+                <ResumenVista res={res} />
+              </div>
             </div>
           </div>
           {/* El error del botón va a lo ancho y a la izquierda, como el dibujo (`.campo-m`); el renglón de abajo, al centro. */}

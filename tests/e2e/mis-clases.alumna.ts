@@ -11,8 +11,8 @@ const paquete = (page: Page) => (esComputadora(page) ? page.getByRole('complemen
 
 /** Abre «Tu clase» de la última clase a tiempo (la alumna tiene dos a más de 6 horas). */
 async function abrirTuClase(page: Page) {
-  if (esComputadora(page)) await page.getByRole('link', { name: /^Cambiar tu clase de / }).last().click();
-  else await page.getByRole('main').getByRole('link', { name: /^(Toca para cambiarla o cancelarla|.+ · \d+:\d\d [AP]M)/ }).last().click();
+  if (esComputadora(page)) await page.getByRole('link', { name: /^Cambiar tu clase del? / }).last().click();
+  else await page.getByRole('main').getByRole('link', { name: /^(Toca para cambiar|.+ · \d+:\d\d [AP]M)/ }).last().click();
   await expect(page).toHaveURL(/\/mis-clases\?clase=/);
   const hoja = page.getByRole('dialog');
   await expect(hoja.getByText('Tu clase.')).toBeVisible();
@@ -28,7 +28,19 @@ for (const [proyecto, ancho] of ANCHOS) {
       suAncho(info.project.name);
       await visit(page, '/mis-clases');
       await expect(page.getByRole('heading', { level: 1, name: 'Mis clases' })).toBeAttached();
-      if (!esComputadora(page)) await expect(page.getByText('Tu próxima clase')).toBeVisible();
+      if (!esComputadora(page)) {
+        await expect(page.getByText('Tu próxima clase')).toBeVisible();
+        // A9 del C8: la liga dice de cuál clase (el día y la hora), además de lo que se ve.
+        await expect(page.getByRole('link', { name: /^Toca para cambiarla o cancelarla/ })).toHaveAccessibleName(
+          // «de hoy, martes 8» y «de mañana, …»; si no, «del jueves 10» (m4 de la revisión).
+          /^Toca para cambiarla o cancelarla: tu clase (de hoy, |de mañana, |del )[a-záéíóú]+ \d+ a las? \d{1,2}:\d\d [AP]M$/,
+        );
+      } else {
+        // En computadora, «Cambiar» y «Cancelar» de cada boleto dicen lo mismo (`claseDe`).
+        const cuando = String.raw`tu clase (de hoy, |de mañana, |del )[a-záéíóú]+ \d+ a las? \d{1,2}:\d\d [AP]M$`;
+        await expect(page.getByRole('link', { name: /^Cambiar tu clase/ }).first()).toHaveAccessibleName(new RegExp(`^Cambiar ${cuando}`));
+        await expect(page.getByRole('link', { name: /^Cancelar tu clase/ }).first()).toHaveAccessibleName(new RegExp(`^Cancelar ${cuando}`));
+      }
       await expect(paquete(page).getByText(/^(clases? te queda|una clase por día)/).first()).toBeVisible();
       await expect(page.getByText('Faltan menos de 6 horas').filter({ visible: true }).first()).toBeVisible();
       await expect(page.getByRole('img', { name: /clases? de 100$/ }).filter({ visible: true })).toBeVisible();
@@ -118,7 +130,7 @@ for (const [proyecto, ancho] of ANCHOS) {
 
 /** Abre la ventana de la última clase a tiempo: en computadora con «Cancelar»; en celular desde «Tu clase». */
 async function abrirCancelar(page: Page) {
-  if (esComputadora(page)) await page.getByRole('link', { name: /^Cancelar tu clase de / }).last().click();
+  if (esComputadora(page)) await page.getByRole('link', { name: /^Cancelar tu clase del? / }).last().click();
   else await (await abrirTuClase(page)).getByRole('link', { name: 'Cancelar la clase' }).click();
   await expect(page).toHaveURL(/\/mis-clases\?cancelar=/);
   const ventana = page.getByRole('dialog');
@@ -131,7 +143,7 @@ const idDe = (url: string) => new URL(url, 'http://x').searchParams.get('cancela
 
 /** La reserva de su próxima clase, la de menos de 6 horas. */
 async function idDeLaTarde(page: Page) {
-  const liga = esComputadora(page) ? page.getByRole('link', { name: /^Cancelar tu clase de / }).first() : page.getByRole('link', { name: /^Toca para cambiarla o cancelarla/ });
+  const liga = esComputadora(page) ? page.getByRole('link', { name: /^Cancelar tu clase del? / }).first() : page.getByRole('link', { name: /^Toca para cambiarla o cancelarla/ });
   return idDe((await liga.getAttribute('href'))!)!;
 }
 
@@ -159,7 +171,7 @@ for (const [proyecto, ancho] of ANCHOS) {
     test('a tiempo: «Estás a tiempo», un renglón y el aviso arriba al cancelar', async ({ page, context }, info) => {
       suAncho(info.project.name);
       await visit(page, '/mis-clases');
-      const antes = esComputadora(page) ? await page.getByRole('link', { name: /^Cancelar tu clase de / }).count() : 0;
+      const antes = esComputadora(page) ? await page.getByRole('link', { name: /^Cancelar tu clase del? / }).count() : 0;
       const ventana = await abrirCancelar(page);
       await expect(ventana.getByText('Estás a tiempo')).toBeVisible();
       await expect(ventana.getByRole('heading', { name: '¿Cancelar tu clase?' })).toBeVisible();
@@ -189,14 +201,14 @@ for (const [proyecto, ancho] of ANCHOS) {
       expect((await aviso.boundingBox())!.y).toBeLessThan(200);
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(page).toHaveURL(/\/mis-clases$/);
-      if (esComputadora(page)) await expect(page.getByRole('link', { name: /^Cancelar tu clase de / })).toHaveCount(antes - 1);
+      if (esComputadora(page)) await expect(page.getByRole('link', { name: /^Cancelar tu clase del? / })).toHaveCount(antes - 1);
     });
 
     test('tarde: «¿Segura…?», el renglón en tierra y «Mejor sí voy» primero', async ({ page }, info) => {
       suAncho(info.project.name);
       await visit(page, '/mis-clases');
       if (esComputadora(page)) {
-        await page.getByRole('article').filter({ hasText: 'Faltan menos de 6 horas' }).getByRole('link', { name: /^Cancelar tu clase de / }).click();
+        await page.getByRole('article').filter({ hasText: 'Faltan menos de 6 horas' }).getByRole('link', { name: /^Cancelar tu clase del? / }).click();
       } else {
         await page.getByRole('link', { name: /^Toca para cambiarla o cancelarla/ }).click();
         await page.getByRole('dialog').getByRole('link', { name: 'Cancelar la clase' }).click();
@@ -218,7 +230,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       suAncho(info.project.name);
       await visit(page, '/mis-clases');
       const tarde = await idDeLaTarde(page);
-      const antes = esComputadora(page) ? await page.getByRole('link', { name: /^Cancelar tu clase de / }).count() : 0;
+      const antes = esComputadora(page) ? await page.getByRole('link', { name: /^Cancelar tu clase del? / }).count() : 0;
       const ventana = await abrirCancelar(page);
       await expect(ventana.getByText('Estás a tiempo')).toBeVisible();
       // Lo que se le preguntó fue «a tiempo», pero va con la clase de menos de 6 horas: el servidor contesta que ya es tarde.
@@ -237,7 +249,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await botones.nth(0).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
       // No se canceló ninguna.
-      if (esComputadora(page)) await expect(page.getByRole('link', { name: /^Cancelar tu clase de / })).toHaveCount(antes);
+      if (esComputadora(page)) await expect(page.getByRole('link', { name: /^Cancelar tu clase del? / })).toHaveCount(antes);
       else await expect(page.getByRole('link', { name: /^Toca para cambiarla o cancelarla/ })).toHaveAttribute('href', new RegExp(tarde));
     });
 
@@ -497,6 +509,38 @@ test.describe('Cambiar a otra clase: fuera de su paquete y ya tarde', () => {
   });
 });
 
+// Ya marcada como que llegó (decisión del usuario del 2026-12-08). `llego` (los dos anchos, solo mira; scripts/e2e-prepare.ts):
+// una clase en unas 3 horas con la marca de la lista. Sin «Cancelar» ni «Cambiar a otra clase»; las direcciones de cancelar y
+// de cambiar tampoco dejan.
+const datosLlego = (): { reserva: string } => JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.json', 'utf8')).llego;
+
+test.describe('Ya marcada como que llegó', () => {
+  test.use({ storageState: auth2d('llego') });
+
+  test('sin «Cancelar» ni «Cambiar a otra clase», con su porqué; las direcciones no dejan', async ({ page }) => {
+    const { reserva } = datosLlego();
+    await visit(page, '/mis-clases');
+    await expect(page.getByRole('heading', { level: 1, name: 'Mis clases' })).toBeAttached();
+    await expect(page.getByRole('link', { name: /^Cancelar tu clase del? / })).toHaveCount(0);
+    // En celular, la liga de «Tu próxima clase» ya no ofrece cancelar ni cambiar de clase.
+    if (!esComputadora(page)) await expect(page.getByRole('link', { name: 'Toca para cambiar de lugar' })).toBeVisible();
+    // «Tu clase»: se cambia de lugar, pero no se cancela ni se cambia de clase, y la nota dice por qué (no las horas).
+    const hoja = await abrirTuClase(page);
+    await expect(hoja.getByText('Ya te marcaron como que llegaste: esta clase ya no se puede cancelar ni cambiar a otra, pero sí de lugar.')).toBeVisible();
+    await expect(hoja.getByRole('link', { name: 'Cancelar la clase' })).toHaveCount(0);
+    await expect(hoja.getByRole('link', { name: 'Cambiar a otra clase' })).toHaveCount(0);
+    await revisarAccesibilidad(page);
+    // `?cancelar=` de su reserva solo enseña la pantalla.
+    await visit(page, `/mis-clases?cancelar=${reserva}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Mis clases' })).toBeAttached();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // «Cambiar a otra clase» por la dirección: «Ya no se puede cambiar», con el porqué de la marca.
+    await visit(page, `/mis-clases/cambiar/${reserva}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Ya no se puede cambiar' })).toBeVisible();
+    await expect(page.getByText('Ya te marcaron como que llegaste: esta clase ya no se puede cambiar.')).toBeVisible();
+  });
+});
+
 // Cambiar a otra clase que sale del paquete en fila (tarea 17). `cambiasigue-<ancho>`: un paquete de 8 que vence en 2 días
 // con una clase y uno de 12 en fila; la clase nueva es de cuando ya corre el de la fila.
 for (const [proyecto, ancho] of ANCHOS) {
@@ -524,7 +568,7 @@ for (const [proyecto, ancho] of ANCHOS) {
 /** Abre «Tu clase» de su próxima: en computadora, «Cambiar tu clase de …» del primer boleto; en celular, la próxima en grande. */
 async function abrirLaProxima(page: Page) {
   await page
-    .getByRole('link', { name: /^Cambiar tu clase de |^Toca para cambiarla o cancelarla/ })
+    .getByRole('link', { name: /^Cambiar tu clase del? |^Toca para cambiar/ })
     .filter({ visible: true })
     .first()
     .click();
@@ -561,7 +605,7 @@ for (const [proyecto, ancho] of ANCHOS) {
 
       // Cancelar tarde: la ventana lo dice, «Mejor sí voy» va primero y la clase no regresa.
       if (esComputadora(page)) {
-        await page.getByRole('article').filter({ hasText: 'Faltan menos de 6 horas' }).getByRole('link', { name: /^Cancelar tu clase de / }).click();
+        await page.getByRole('article').filter({ hasText: 'Faltan menos de 6 horas' }).getByRole('link', { name: /^Cancelar tu clase del? / }).click();
       } else {
         tuClase = await abrirLaProxima(page);
         await tuClase.getByRole('link', { name: 'Cancelar la clase' }).click();
@@ -577,7 +621,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page.getByText('Faltan menos de 6 horas').filter({ visible: true })).toHaveCount(0);
 
       // Cancelar a tiempo la que queda: la clase regresa (el saldo sube) y ya no tiene clases.
-      if (esComputadora(page)) await page.getByRole('link', { name: /^Cancelar tu clase de / }).click();
+      if (esComputadora(page)) await page.getByRole('link', { name: /^Cancelar tu clase del? / }).click();
       else await (await abrirLaProxima(page)).getByRole('link', { name: 'Cancelar la clase' }).click();
       const aTiempo = page.getByRole('dialog');
       await expect(aTiempo.getByRole('heading', { name: '¿Cancelar tu clase?' })).toBeVisible();

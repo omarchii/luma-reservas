@@ -3,13 +3,14 @@
 import { Cake, Heart, Mail, Smartphone, User, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { AvisoListo, type Aviso } from '@/components/alumna/aviso-listo';
 import { BorrarSalud } from '@/components/alumna/cuenta/borrar-salud';
 import { CuentaCabeza } from '@/components/alumna/cuenta/cabeza';
 import { TuSaludForm } from '@/components/alumna/cuenta/tu-salud';
 import { ET } from '@/components/alumna/et';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
+import { EN_WHATSAPP } from '@/components/alumna/se-abre';
 import { aTextLink, aTextLinkFija } from '@/components/alumna/text-link';
 import { useDesktop } from '@/components/alumna/use-desktop';
 import { DATOS, SALUD_TEXTOS, correoListo, type DatoId, type MisDatos, type SaludVista } from '@/lib/alumna/mis-datos';
@@ -87,9 +88,22 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
   useEffect(() => {
     soltarAbrirSalud();
   }, []);
+  // Al guardar o borrar su salud, Mis datos se vuelve a leer. Si abre Tu salud antes de que llegue lo leído (en un aparato
+  // lento tarda), la ventana guardaría lo de antes: tras guardar saldría vacía, y tras borrar, con lo borrado. Mientras
+  // se lee, abrir espera y la ventana sale en cuanto llega, con lo nuevo (lo destapó la CI el 2026-12-09).
+  const [leyendo, leer] = useTransition();
+  const releer = () => leer(() => router.refresh());
+  const [abrirAlLlegar, setAbrirAlLlegar] = useState(false);
+  // Ya llegó lo leído y pidió abrir mientras tanto: se abre ahora, con lo nuevo (se ajusta al pintar, sin efecto).
+  if (abrirAlLlegar && !leyendo) {
+    setAbrirAlLlegar(false);
+    setVentana((v) => ({ n: v.n + 1, salud }));
+    setSaludAbierta(true);
+  }
 
   function abrirLaSalud() {
     setAviso(null);
+    if (leyendo) return setAbrirAlLlegar(true);
     setVentana((v) => ({ n: v.n + 1, salud }));
     setSaludAbierta(true);
   }
@@ -133,7 +147,11 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
             abrirLaSalud();
           }}
         >
-          <span>{datos.permisoEl ? 'Actualizar' : 'Llenarlo'}</span>
+          {/* A13 del C8: a la vista, la palabra corta del dibujo; el lector oye de qué es («Llenarlo tu salud»). */}
+          <span>
+            {datos.permisoEl ? 'Actualizar' : 'Llenarlo'}
+            <span className="sr-only"> tu salud</span>
+          </span>
         </Link>
       </section>
       <CerrarTodos />
@@ -142,7 +160,10 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
         ¿Quieres borrar tu cuenta?{' '}
         {datos.waBorrarCuenta ? (
           <a href={datos.waBorrarCuenta} target="_blank" rel="noreferrer" className={LIGA}>
-            <span>Escríbenos</span>
+            {/* El texto escondido va dentro del `span`: `.a-lnk > span` lo volvería parte del renglón (A1 del C8). */}
+            <span>
+              Escríbenos{EN_WHATSAPP}
+            </span>
           </a>
         ) : (
           'Escríbenos'
@@ -179,7 +200,7 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
           cuerpoClassName="pt-3.5 pb-1.5"
           onGuardada={() => {
             cerrarSalud();
-            router.refresh();
+            releer();
             avisar(SALUD_TEXTOS.guardada);
           }}
           onBorrar={() => {
@@ -199,7 +220,7 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
         }}
         onBorrada={() => {
           setBorrar(false);
-          router.refresh();
+          releer();
           avisar(SALUD_TEXTOS.borrada);
         }}
       />

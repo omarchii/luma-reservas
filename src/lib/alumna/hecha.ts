@@ -1,6 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer } from '@/db/schema';
+import { cancelarHorasDeLaClase } from '@/lib/booking/decide';
 import { getBookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
 import type { PhotoStorage } from '@/lib/photos/storage';
@@ -62,7 +63,7 @@ export async function loadHecha(db: DbOrTx, classId: string, studentId: string, 
   const day = dayParts(row.localDate, today);
   const cuando = row.localDate === today ? 'hoy' : row.localDate === addDays(today, 1) ? 'mañana' : `el ${day.title.toLowerCase()}`;
   // Las mismas frases que la nota de Elegir lugar (`notaClase`), con el singular y sin ceros.
-  const { llega, cancela } = notaPartes(rules);
+  const { llega, cancela } = notaPartes({ ...rules, cancelarHoras: cancelarHorasDeLaClase(row.startsAt, rules) });
   return {
     classId,
     date: row.localDate,

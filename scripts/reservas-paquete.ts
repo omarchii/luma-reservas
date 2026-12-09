@@ -5,6 +5,7 @@ import { asc, eq } from 'drizzle-orm';
 import { closeDb, db } from '../src/db';
 import { packageType, student } from '../src/db/schema';
 import { balanceOf } from '../src/lib/booking/core';
+import { MuestraOtraCuentaError, muestraOtraCuenta } from '../src/lib/booking/muestra';
 import { grantPackage } from '../src/lib/booking/packages';
 import { isRealDate } from '../src/lib/booking/time';
 import { UserFacingError } from '../src/lib/errors';
@@ -51,6 +52,8 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(error instanceof UserFacingError ? error.message : error);
+  // Quien corre el script es del equipo: con la muestra ya tomada por otra cuenta de su celular, le dice cuál.
+  if (error instanceof MuestraOtraCuentaError) console.error(muestraOtraCuenta(error.otra.nombre));
+  else console.error(error instanceof UserFacingError ? error.message : error);
   process.exit(1);
 });

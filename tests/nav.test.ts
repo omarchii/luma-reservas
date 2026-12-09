@@ -1,64 +1,112 @@
 import { describe, expect, it } from 'vitest';
-import { NAV_ITEMS, dockItems, isAllowed, navGroups } from '@/components/shell/nav-items';
+import { PARTES, barraDe, esDelMenu, iconoDeRuta, menuDe, parteDe, partesDe, searchSections, searchesPeople, type ParteDef } from '@/components/shell/nav-items';
 import { DEFAULT_ROLE_TEMPLATES, type PermissionKey } from '@/lib/permissions/catalog';
+import { matchItems } from '@/lib/search';
 
-const perms = (role: keyof typeof DEFAULT_ROLE_TEMPLATES) => new Set(DEFAULT_ROLE_TEMPLATES[role]);
-const hrefs = (p: ReadonlySet<PermissionKey>) => navGroups(p).flatMap((g) => g.items.map((i) => i.href));
+const de = (role: keyof typeof DEFAULT_ROLE_TEMPLATES): ReadonlySet<PermissionKey> => new Set(DEFAULT_ROLE_TEMPLATES[role]);
+const con = (...keys: PermissionKey[]): ReadonlySet<PermissionKey> => new Set(keys);
+const nombres = (ps: readonly ParteDef[]) => ps.map((p) => p.etiqueta);
+const TODAS = { conPendientes: true };
+// Sofi, de un puesto agregado («Redes»): datos del estudio, equipo y galería (p5-cuentas.js:12).
+const SOFI = con('estudio.ver', 'equipo.editar', 'galeria.editar');
+const SIN_PUESTO = con();
+const COACH_CON_AJUSTES = con(...DEFAULT_ROLE_TEMPLATES.coach, 'galeria.editar');
 
-describe('menú', () => {
-  it('agrupa el menú como en P3 y oculta lo que no se puede abrir', () => {
-    const duena = new Set(['estudio.ver', 'estudio.editar', 'equipo.editar', 'perfil.aprobar', 'galeria.editar', 'cuentas.gestionar', 'web.publicar'] as const);
-    expect(navGroups(duena).map((g) => [g.label, g.items.map((i) => i.label)])).toEqual([
-      [null, ['Inicio']],
-      ['Tu página', ['Estudio', 'Equipo', 'Galería']],
-      ['Accesos', ['Usuarios']],
-      ['Para ti', ['Avisos', 'Mi cuenta']],
-    ]);
-    const coach = new Set(['perfil.proponer'] as const);
-    expect(navGroups(coach).map((g) => [g.label, g.items.map((i) => i.label)])).toEqual([
-      [null, ['Inicio']],
-      ['Tu página', ['Mi perfil']],
-      ['Para ti', ['Avisos', 'Mi cuenta']],
-    ]);
+describe('las partes del panel, por permisos (spec §4; p5-cuentas.js:19-26)', () => {
+  it('hoy: Clases y Alumnas aún no tienen pantalla y no salen', () => {
+    expect(nombres(partesDe(de('duena')))).toEqual(['Inicio', 'Ajustes', 'Cuenta']);
+    expect(nombres(partesDe(de('recepcion')))).toEqual(['Inicio', 'Cuenta']);
+    expect(nombres(partesDe(de('coach')))).toEqual(['Inicio', 'Mi perfil', 'Cuenta']);
+    expect(nombres(partesDe(SIN_PUESTO))).toEqual(['Inicio', 'Cuenta']);
+    expect(nombres(partesDe(SOFI))).toEqual(['Inicio', 'Ajustes', 'Cuenta']);
   });
-
-  it('sin ningún permiso quedan Inicio, Avisos y Mi cuenta', () => {
-    expect(hrefs(new Set())).toEqual(['/panel', '/panel/avisos', '/panel/cuenta']);
+  it('con todas las partes, en el orden del dibujo', () => {
+    expect(nombres(partesDe(de('duena'), TODAS))).toEqual(['Inicio', 'Clases', 'Alumnas', 'Ajustes', 'Cuenta']);
+    // Recepción, hoy, no tiene ningún renglón de Ajustes: Paquetes y Políticas llegan con el plan de Ajustes.
+    expect(nombres(partesDe(de('recepcion'), TODAS))).toEqual(['Inicio', 'Clases', 'Alumnas', 'Cuenta']);
+    expect(nombres(partesDe(de('coach'), TODAS))).toEqual(['Inicio', 'Mis clases', 'Mi perfil', 'Cuenta']);
+    expect(nombres(partesDe(SIN_PUESTO, TODAS))).toEqual(['Inicio', 'Cuenta']);
+    expect(nombres(partesDe(SOFI, TODAS))).toEqual(['Inicio', 'Ajustes', 'Cuenta']);
   });
-
-  it('la barra del celular lleva 4 secciones y "Más" con el resto', () => {
-    // Con las plantillas reales: si cambia lo que trae una dueña o una coach, la barra también cambia y esto avisa.
-    const d = dockItems(perms('duena'));
-    expect(d.main.map((i) => i.label)).toEqual(['Inicio', 'Estudio', 'Equipo', 'Galería']);
-    expect(d.more.map((i) => i.label)).toEqual(['Usuarios', 'Avisos', 'Mi cuenta']);
-    expect(dockItems(perms('coach')).main.map((i) => i.label)).toEqual(['Inicio', 'Mi perfil', 'Avisos']);
-    expect(dockItems(perms('coach')).more.map((i) => i.label)).toEqual(['Mi cuenta']);
+  it('«Mis clases» a quien solo ve las suyas', () => {
+    expect(nombres(partesDe(con('clases.ver_propias'), TODAS))).toContain('Mis clases');
+    expect(nombres(partesDe(con('clases.ver_propias', 'clases.ver_todas'), TODAS))).toContain('Clases');
+    expect(nombres(partesDe(con('lista.pasar'), TODAS))).not.toContain('Mis clases');
   });
-
-  it('Mi cuenta va siempre en "Más", aunque haya lugar en la barra', () => {
-    const four = new Set(['estudio.ver', 'galeria.editar'] as const);
-    expect(dockItems(four).main.map((i) => i.label)).toEqual(['Inicio', 'Estudio', 'Galería', 'Avisos']);
-    expect(dockItems(four).more.map((i) => i.label)).toEqual(['Mi cuenta']);
-    expect(dockItems(new Set()).main.map((i) => i.label)).toEqual(['Inicio', 'Avisos']);
-    expect(dockItems(new Set()).more.map((i) => i.label)).toEqual(['Mi cuenta']);
+  it('Ajustes sale con cualquier permiso de sus renglones, sin importar el puesto', () => {
+    for (const k of ['estudio.ver', 'equipo.editar', 'perfil.aprobar', 'galeria.editar', 'web.publicar', 'cuentas.gestionar'] as const) {
+      expect(nombres(partesDe(con(k))), k).toEqual(['Inicio', 'Ajustes', 'Cuenta']);
+    }
   });
-
-  it('Mi perfil solo aparece a quien puede proponer cambios', () => {
-    expect(hrefs(perms('duena'))).not.toContain('/panel/mi-perfil');
-    expect(hrefs(perms('coach'))).toContain('/panel/mi-perfil');
+  it('Usuarios y Avisos ya no son partes del menú', () => {
+    expect(PARTES.map((p) => p.href)).not.toContain('/panel/usuarios');
+    expect(PARTES.map((p) => p.href)).not.toContain('/panel/avisos');
   });
+});
 
-  it('Equipo lo abre quien edita el equipo o aprueba solicitudes', () => {
-    const equipo = NAV_ITEMS.find((i) => i.href === '/panel/equipo')!;
-    expect(isAllowed(equipo, new Set(['perfil.aprobar']))).toBe(true);
-    expect(isAllowed(equipo, new Set(['equipo.editar']))).toBe(true);
-    expect(isAllowed(equipo, perms('coach'))).toBe(false);
+describe('la barra del celular: cuatro o menos, todas; si no, tres y «Más»', () => {
+  const barra = (perms: ReadonlySet<PermissionKey>, o = TODAS) => {
+    const { barra: b, mas } = barraDe(partesDe(perms, o));
+    return [nombres(b), nombres(mas)];
+  };
+  it('como en el dibujo', () => {
+    expect(barra(de('duena'))).toEqual([['Inicio', 'Clases', 'Alumnas'], ['Ajustes', 'Cuenta']]);
+    expect(barra(de('recepcion'))).toEqual([['Inicio', 'Clases', 'Alumnas', 'Cuenta'], []]);
+    expect(barra(de('coach'))).toEqual([['Inicio', 'Mis clases', 'Mi perfil', 'Cuenta'], []]);
+    expect(barra(SOFI)).toEqual([['Inicio', 'Ajustes', 'Cuenta'], []]);
+    expect(barra(SIN_PUESTO)).toEqual([['Inicio', 'Cuenta'], []]);
+    expect(barra(COACH_CON_AJUSTES)).toEqual([['Inicio', 'Mis clases', 'Mi perfil'], ['Ajustes', 'Cuenta']]);
   });
+  it('hoy, Gerencia no tiene «Más»', () => {
+    expect(barra(de('duena'), { conPendientes: false })).toEqual([['Inicio', 'Ajustes', 'Cuenta'], []]);
+  });
+});
 
-  it('Publicar no va en el menú lateral ni en la barra del celular (vive arriba)', () => {
-    const all = new Set(NAV_ITEMS.flatMap((i) => i.anyOf ?? []));
-    expect(hrefs(perms('duena'))).not.toContain('/panel/publicar');
-    const d = dockItems(all);
-    expect([...d.main, ...d.more].map((i) => i.href)).not.toContain('/panel/publicar');
+describe('el menú de computadora: arriba el trabajo, abajo Ajustes y Cuenta', () => {
+  const menu = (perms: ReadonlySet<PermissionKey>) => {
+    const { arriba, abajo } = menuDe(partesDe(perms, TODAS));
+    return [nombres(arriba), nombres(abajo)];
+  };
+  it('como en el dibujo (p5-linea.js:36-42)', () => {
+    expect(menu(de('duena'))).toEqual([['Inicio', 'Clases', 'Alumnas'], ['Ajustes', 'Cuenta']]);
+    expect(menu(de('coach'))).toEqual([['Inicio', 'Mis clases', 'Mi perfil'], ['Cuenta']]);
+    expect(menu(SOFI)).toEqual([['Inicio'], ['Ajustes', 'Cuenta']]);
+  });
+});
+
+describe('dónde está cada ruta', () => {
+  it('la parte encendida', () => {
+    expect(parteDe('/panel')).toBe('inicio');
+    expect(parteDe('/panel/ajustes')).toBe('ajustes');
+    expect(parteDe('/panel/estudio')).toBe('ajustes');
+    expect(parteDe('/panel/usuarios/7')).toBe('ajustes');
+    expect(parteDe('/panel/cuenta')).toBe('cuenta');
+    expect(parteDe('/panel/mi-perfil')).toBe('mi-perfil');
+    expect(parteDe('/panel/avisos')).toBeNull();
+  });
+  it('las del menú son las madres; lo demás es hija', () => {
+    for (const r of ['/panel', '/panel/ajustes', '/panel/cuenta', '/panel/mi-perfil', '/panel/clases', '/panel/alumnas']) expect(esDelMenu(r), r).toBe(true);
+    for (const r of ['/panel/estudio', '/panel/avisos', '/panel/equipo/1', '/panel/usuarios', '/panel/'])
+      expect(esDelMenu(r), r).toBe(false);
+  });
+});
+
+describe('el buscador', () => {
+  it('Gerencia: las partes, los renglones de Ajustes y Avisos; Permisos en vez de Usuarios', () => {
+    const s = searchSections(de('duena'));
+    expect(s.map((i) => i.label)).toEqual(['Inicio', 'Ajustes', 'Cuenta', 'Estudio', 'Equipo', 'Galería', 'Publicar', 'Permisos', 'Avisos']);
+    expect(s.find((i) => i.label === 'Permisos')?.href).toBe('/panel/usuarios');
+    expect(matchItems(s, 'permisos')[0]?.label).toBe('Permisos');
+    expect(matchItems(s, 'contraseña')[0]?.label).toBe('Cuenta');
+  });
+  it('la coach', () => {
+    expect(searchSections(de('coach')).map((i) => i.label)).toEqual(['Inicio', 'Mi perfil', 'Cuenta', 'Avisos']);
+  });
+  it('cada destino tiene su ícono', () => {
+    for (const i of [...searchSections(de('duena')), ...searchSections(de('coach'))]) expect(iconoDeRuta(i.href), i.href).not.toBeNull();
+  });
+  it('busca personas quien edita el equipo o maneja cuentas', () => {
+    expect(searchesPeople(de('duena'))).toBe(true);
+    expect(searchesPeople(de('coach'))).toBe(false);
   });
 });

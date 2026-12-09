@@ -3,6 +3,7 @@ import type { Db, Tx } from '@/db';
 import { booking } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { assertBookable, assertNotBooked, insertBooking, type BookResult } from './book';
+import { diasAbiertos } from './dias-abiertos';
 import {
   SIN_MARCA,
   addMovement,
@@ -19,7 +20,7 @@ import {
   type BookingActor,
   type ClassRow,
 } from './core';
-import { cancelKind, faltanMenos, fueraDelPaquete, movidaDespues, pickPackage, type PackageView } from './decide';
+import { cancelKind, cancelarHorasEn, faltanMenos, fueraDelPaquete, movidaDespues, pickPackage, type PackageView } from './decide';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { closeOwnEntries, expireDueOffers, offerFreePlaces, reformerForStudent, retryOffers, settleDueOffers } from './offers';
@@ -40,6 +41,12 @@ function paqueteDelCambio(nuevo: Pick<PackageView, 'id' | 'startsOn'>, oldId: st
   if (nuevo.id === oldId) return 'mismo';
   return nuevo.startsOn > oldStartsOn ? 'siguiente' : 'otro';
 }
+
+/**
+ * Marcada como que llegó y sin que el estudio haya movido la clase: ya no se cambia (decisión del usuario del 2026-12-08).
+ * Al equipo le llega `YA_LLEGO_CAMBIAR`; `loadCambio` y la ficha no lo ofrecen.
+ */
+export const YA_LLEGASTE_CAMBIAR = 'Ya te marcaron como que llegaste: esta clase ya no se puede cambiar.';
 
 /**
  * Cambiar una reserva a otra clase (regla 5, cambiada el 2026-12-04), en un solo paso: o se sueltan y se toman las dos,
@@ -72,12 +79,17 @@ export async function moveBooking(
       await expireDueOffers(tx, to, rules, now);
       await lockStudent(tx, input.studentId);
       const old = await lockOwnBooking(tx, input.bookingId, input.studentId);
-      const kind = cancelKind(from.startsAt, now, rules, movidaDespues(from, old));
+      const movida = movidaDespues(from, old);
+      const kind = cancelKind(from.startsAt, now, rules, movida);
       if (kind === 'ya_empezo') throw new UserFacingError('Esta clase ya empezó.');
+      // Marcada como que llegó, solo se cambia si el estudio movió esa clase después de que reservó; si no, ni a tiempo
+      // (decisión del usuario del 2026-12-08). Antes que la regla de horas: ese es el porqué.
+      if (old.attendance === 'llego' && !movida) throw new UserFacingError(YA_LLEGASTE_CAMBIAR);
       if (kind !== 'a_tiempo') {
-        throw new UserFacingError(`${faltanMenos(rules.cancelarHoras)} para tu clase, así que ya no se puede cambiar.`);
+        throw new UserFacingError(`${faltanMenos(cancelarHorasEn(rules, now))} para tu clase, así que ya no se puede cambiar.`);
       }
-      assertBookable(to, now, rules);
+      // El equipo la cambia también a un día que ella todavía no ve (regla 6 del 2026-12-07); ella, solo a uno que ve.
+      assertBookable(to, now, rules, await diasAbiertos(tx, to.localDate), { equipo: actor.kind === 'equipo' });
       await assertNotBooked(tx, input.studentId, to.id);
       const chosen = await reformerForStudent(tx, to.id, input.studentId, input.reformerId, now);
       // Regla 5: la vieja regresa a su paquete y la fila se acomoda, como al cancelar a tiempo.

@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, casos, esComputadora, revisarAccesibilidad, sesionYa, visit } from './alumna-helpers';
+import { fotoFija } from './capturas-comun';
 
 // La lista de espera del 2e-espera (tarea 13). Elena es la de la lista; Olga, la de sus lugares liberados (sus ofertas
 // salen al abrir la app y taparían a las demás). Los datos los prepara scripts/e2e-prepare.ts; cada acción que cambia la
@@ -54,10 +55,12 @@ const ANCHOS_SEMANA = [1024, 1100, 1200, 1215, 1280, 1366, 1440];
  * Cada ícono que se ve en una celda de la semana (el de «Te espera», «En lista» y «Tuya», o el punto de «Último»): que
  * no esté aplastado ni el texto cortado, y que de la orilla de la celda a lo primero (el ícono) y de lo último (el fin del
  * texto) a la otra orilla haya al menos 3 px después del contorno, si la celda lo lleva (el de «Te espera» o el de la
- * clase elegida, 1.5 px). Devuelve lo que no cumple.
+ * clase elegida, 1.5 px). Devuelve lo que no cumple. Mide un cuadro después: el ícono de «Te espera» lo decide la
+ * página midiendo la palabra (`IconoTeEspera`, week-grid.tsx) cuando la celda cambia de ancho.
  */
 function iconosApretados(semana: Locator) {
-  return semana.evaluate((sec) => {
+  return semana.evaluate(async (sec) => {
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
     const mal: string[] = [];
     for (const ic of sec.querySelectorAll<Element>('a > svg, span > svg, a > i, span > i')) {
       if (ic.tagName === 'I' && ic.textContent) continue; // la etiqueta del día («HOY», «LUN»), no un punto
@@ -83,14 +86,16 @@ function iconosApretados(semana: Locator) {
  * Una celda a todos los anchos, de 40 a 110 px de medio en medio (se le fija el ancho): cada vez que su ícono se ve, que
  * tenga sus 3 px de aire después del contorno, y que a 110 px sí se vea. Así se prueba el umbral de cada celda también
  * con los anchos que esta semana de prueba no trae (los de seis columnas) y con el contorno de la clase elegida.
+ * Cada ancho se mira un cuadro después de ponerlo (ver `iconosApretados`).
  */
 function barrido(celda: Locator) {
-  return celda.evaluate((c: HTMLElement) => {
+  return celda.evaluate(async (c: HTMLElement) => {
     const mal: string[] = [];
     const ic = c.querySelector(':scope > svg, :scope > i')!;
     const txt = [...c.children].find((x) => x.tagName === 'SPAN' && !x.classList.contains('sr-only') && !x.classList.contains('lg:sem-pal:hidden'))!;
     for (let w = 40; w <= 110; w += 0.5) {
       c.style.width = `${w}px`;
+      await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
       const se = getComputedStyle(ic).display !== 'none';
       if (!se) {
         if (w === 110) mal.push(`«${txt.textContent}» sin ícono a 110 px`);
@@ -107,6 +112,24 @@ function barrido(celda: Locator) {
     }
     c.style.width = '';
     return mal;
+  });
+}
+
+/**
+ * Si el ícono de «Te espera» cabe en su celda según la regla (DESIGN_RULES §6): la palabra como se pinta en este aparato,
+ * más la separación, el ícono de 14 px y, de cada lado, el contorno de 1.5 y 3 px de aire. Devuelve también la cuenta.
+ */
+function teEsperaCabe(celda: Locator) {
+  return celda.evaluate(async (c) => {
+    await document.fonts.ready;
+    const palabra = [...c.children].find((x) => x.tagName === 'SPAN' && getComputedStyle(x).display !== 'none' && !x.classList.contains('sr-only'))!;
+    const r = document.createRange();
+    r.selectNodeContents(palabra);
+    const p = r.getBoundingClientRect().width;
+    const sep = parseFloat(getComputedStyle(c).columnGap) || 0;
+    const necesita = p + sep + 14 + 2 * (1.5 + 3);
+    const mide = c.getBoundingClientRect().width;
+    return { cabe: mide >= necesita - 0.05, cuenta: `palabra ${p.toFixed(1)} + ${sep} + 14 + 9 = ${necesita.toFixed(1)} px; celda ${mide.toFixed(1)}` };
   });
 }
 
@@ -197,16 +220,51 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page).toHaveURL(/\/hecha$/);
     });
 
-    // Va al final: «Salir» saca una fila (Elena queda en la de «anotada» y en la de «tiempo»).
-    test('Mis clases: sus filas están en «Lista de espera» y «Salir» la saca', async ({ page }, info) => {
+    // Va al final: «Salir» saca una fila y luego las demás, hasta la última (Elena se queda sin filas).
+    test('Mis clases: sus filas están en «Lista de espera» y «Salir» la saca; con la última, el foco va al título de la página', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       await visit(page, '/mis-clases');
       await expect(page.getByRole('heading', { name: 'Lista de espera' }).filter({ visible: true })).toBeVisible();
       const salir = page.getByRole('button', { name: /^Salir de la lista de espera/ }).filter({ visible: true });
       const antes = await salir.count();
       expect(antes).toBeGreaterThanOrEqual(2);
-      await salir.first().click();
+      // A6: la acción espera a que la prueba la suelte, para ver el botón mientras sale.
+      let soltar: () => void = () => undefined;
+      const puerta = new Promise<void>((r) => (soltar = r));
+      await page.route('**/*', async (route) => {
+        if (route.request().method() !== 'POST' || route.request().headers()['next-action'] === undefined) return route.fallback();
+        await puerta;
+        await route.fallback();
+      });
+      const primera = salir.first();
+      await primera.focus();
+      await page.keyboard.press('Enter');
+      // Mientras sale, es el mismo botón («Saliendo…», ocupado) y conserva el foco.
+      const saliendo = page.getByRole('button', { name: 'Saliendo…' }).filter({ visible: true });
+      await expect(saliendo).toBeFocused();
+      await expect(saliendo).toHaveAttribute('aria-busy', 'true');
+      soltar();
       await expect(salir).toHaveCount(antes - 1);
+      // Al salir bien: el foco pasa al título del bloque y el lector oye «Saliste de la lista.».
+      await expect(page.getByRole('heading', { name: 'Lista de espera' }).filter({ visible: true })).toBeFocused();
+      await expect(page.getByRole('status').filter({ hasText: 'Saliste de la lista.' })).toHaveCount(1);
+      await page.unroute('**/*');
+      // A6 con la última fila: el bloque «Lista de espera» se va y el foco pasa al título de la página («Mis clases»).
+      for (let n = await salir.count(); n > 1; n--) {
+        await salir.first().click();
+        await expect(salir).toHaveCount(n - 1);
+      }
+      // El anuncio de las salidas de antes: la última tiene que poner uno nuevo (otro nodo en la región viva, que el lector
+      // vuelve a leer), no dejar el mismo texto de antes.
+      const anuncio = page.getByRole('status').filter({ hasText: 'Saliste de la lista.' }).locator('span');
+      const anuncioAntes = (await anuncio.elementHandle())!;
+      await salir.first().focus();
+      await page.keyboard.press('Enter');
+      await expect(salir).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Lista de espera' })).toHaveCount(0);
+      await expect(page.locator('#mis-clases-t')).toBeFocused();
+      await expect.poll(() => anuncioAntes.evaluate((n) => n.isConnected), { message: 'la última salida pone un anuncio nuevo' }).toBe(false);
+      await expect(anuncio).toHaveCount(1);
     });
   });
 
@@ -237,6 +295,36 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(verlo(page)).toHaveCount(2);
     });
 
+    // C8 (espera-12, DESIGN_RULES §6): a 360 «Tu lugar te espera» se encimaba con la hora (y con «10:00 AM», más). En la
+    // tarjeta angosta cede primero el ícono y, si aún no cabe, el texto baja a dos renglones; la hora no se toca.
+    test('por día a 360: la hora y «Tu lugar te espera» no se enciman, ni con «10:00»; a 390 con su ícono', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto || ancho !== 'cel', 'La tarjeta de celular');
+      await visit(page, '/');
+      for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      const dias = page.getByRole('group', { name: 'Días' }).getByRole('button');
+      const tarjeta = page.getByRole('main').locator(`a[href^="/clase/${casos(ancho).oferta}"]`).filter({ visible: true, hasNotText: /^Verlo$/ });
+      for (let i = 0, n = await dias.count(); i < n && !(await tarjeta.count()); i++) {
+        await dias.nth(i).click();
+        await expect(dias.nth(i)).toHaveAttribute('aria-pressed', 'true');
+      }
+      const estado = tarjeta.getByText('Tu lugar te espera').filter({ visible: true });
+      /** Del final de la hora al principio de lo escrito del estado (con `Range`: la letra, no su caja). */
+      const aire = (hora?: string) =>
+        tarjeta.evaluate((a, h) => {
+          const hora = a.querySelector('span.tabular-nums')!;
+          if (h) hora.firstChild!.textContent = h;
+          const texto = [...a.querySelectorAll('span')].find((s) => s.checkVisibility() && s.textContent === 'Tu lugar te espera')!;
+          const caja = (n: Node) => { const r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()]; };
+          return Math.min(...caja(texto).map((r) => r.left)) - Math.max(...caja(hora).map((r) => r.right));
+        }, hora);
+      await expect(estado.locator('svg')).toBeVisible();
+      expect(await aire()).toBeGreaterThanOrEqual(12);
+      await page.setViewportSize({ width: 360, height: 800 });
+      await expect(estado.locator('svg')).toBeHidden();
+      expect(await aire()).toBeGreaterThanOrEqual(12);
+      expect(await aire('10')).toBeGreaterThanOrEqual(12);
+    });
+
     test('en «cambiar de clase» no hay lista de espera ni el renglón «Verlo» (aunque lo haya cerrado)', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       const { cambiar, llena, llenaDia } = casos(ancho);
@@ -255,25 +343,31 @@ for (const [proyecto, ancho] of ANCHOS) {
     });
 
     // DESIGN_RULES §6 (decisiones del 2026-12-05): en la semana de computadora el ícono de «Te espera» sale solo si cabe
-    // con 3 px de aire en la celda (umbral de 82 px). La semana de prueba trae siete columnas (scripts/e2e-prepare.ts pone
-    // una clase el domingo que viene; con CAPTURAS no), el caso más justo: la celda mide 83.7 px a 1440 y también a 1425
-    // (1440 en Windows con la barra de desplazamiento clásica), con ícono y letra; 63.1 a 1280, solo la letra, que sigue a
-    // 13 px. Con seis columnas la celda mide más (99 a 1440, 89.3 a 1366): el barrido de anchos lo cubre.
-    test('la semana de computadora: «Te espera» con su ícono a 1440 y solo la letra a 1280', async ({ page }, info) => {
+    // con 3 px de aire después del contorno. La semana de prueba trae siete columnas (scripts/e2e-prepare.ts pone una clase
+    // el domingo que viene; con CAPTURAS no), el caso más justo: la celda mide 83.7 px a 1440 y también a 1425 (1440 en
+    // Windows con la barra de desplazamiento clásica); 63.1 a 1280, solo la letra, que sigue a 13 px. Con seis columnas la
+    // celda mide más (99 a 1440, 89.3 a 1366): el barrido de anchos lo cubre. Si a 1440 cabe depende de la letra del aparato:
+    // «Te espera» mide 55.6 px en Windows (cabe, con ícono) y 61 en Linux, que redondea cada letra a píxeles enteros (no
+    // cabe: solo la letra). La prueba pide lo que diga la regla con la palabra medida ahí mismo, en los dos sentidos: con
+    // ícono si cabe y sin él si no.
+    test('la semana de computadora: «Te espera» con su ícono solo si cabe con aire (a 1440 y 1425 según la letra) y solo la letra a 1280', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto || ancho !== 'compu', 'Solo la semana de computadora');
       await visit(page, '/');
       for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
       await conLaSemana(page, async (semana) => {
         const celda = semana.locator(`a[href^="/clase/${casos(ancho).oferta}"]`);
-        await expect(celda.locator('svg')).toBeVisible();
+        await expect(celda.getByText('Te espera')).toBeVisible();
         // Las siete columnas (un día por <b> en la cabecera). Con CAPTURAS no hay clase en domingo: van seis.
         if (!process.env.CAPTURAS) {
           await expect(semana.locator('b')).toHaveCount(7);
           expect((await celda.boundingBox())!.width).toBeCloseTo(83.7, 0);
         }
-        await page.setViewportSize({ width: 1425, height: 900 });
-        await expect(celda.locator('svg')).toBeVisible();
-        test.info().annotations.push({ type: 'celda a 1425', description: `${(await celda.boundingBox())!.width.toFixed(2)} px` });
+        for (const width of [1440, 1425]) {
+          await page.setViewportSize({ width, height: 900 });
+          const { cabe, cuenta } = await teEsperaCabe(celda);
+          test.info().annotations.push({ type: `«Te espera» a ${width}`, description: cuenta });
+          await expect(celda.locator('svg'), `a ${width}: ${cuenta}`).toBeVisible({ visible: cabe });
+        }
         await page.setViewportSize({ width: 1280, height: 900 });
         await expect(celda.locator('svg')).toBeHidden();
         await expect(celda.getByText('Te espera')).toBeVisible();
@@ -439,7 +533,26 @@ for (const [proyecto, ancho] of ANCHOS) {
       const boleto = page.getByRole('article', { name: /^Se liberó tu lugar/ }).filter({ visible: true });
       const renglon = boleto.locator('p').filter({ hasText: 'Ya no te quedan clases.' });
       await expect(renglon).toBeVisible();
-      await expect(boleto.getByRole('button', { name: /^Tomar mi lugar/ })).toBeDisabled();
+      const tomarSin = boleto.getByRole('button', { name: /^Tomar mi lugar/ });
+      await expect(tomarSin).toBeDisabled();
+      // A5: apagado sin salir del orden de Tab, y nombra su porqué.
+      await expect(tomarSin).toHaveAttribute('aria-disabled', 'true');
+      await expect(tomarSin).not.toHaveAttribute('disabled');
+      await expect(tomarSin).toHaveAccessibleDescription(/Ya no te quedan clases\./);
+      // Con Enter no toma nada: ninguna acción sale al servidor y se queda en Mis clases con el foco en el botón.
+      const acciones: string[] = [];
+      const anotar = (r: import('@playwright/test').Request) => {
+        if (r.method() === 'POST' && r.headers()['next-action'] !== undefined) acciones.push(r.url());
+      };
+      page.on('request', anotar);
+      await tomarSin.focus();
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(800);
+      page.off('request', anotar);
+      expect(acciones).toEqual([]);
+      await expect(page).toHaveURL(/\/mis-clases$/);
+      await expect(tomarSin).toBeFocused();
+      await expect(tomarSin).not.toHaveAttribute('aria-busy');
       if (!esComputadora(page)) {
         await expect(renglon.getByRole('link', { name: 'Ver paquetes' })).toHaveAttribute('href', '/paquetes');
         return;
@@ -559,11 +672,24 @@ for (const [proyecto, ancho] of ANCHOS) {
       await Promise.all([respuestaDeAccion(page), ventana(page).getByRole('button', { name: 'No lo quiero' }).click()]);
       // La acción terminó (el botón ya no dice «Saliendo de la lista…») con la página nueva, que ya no trae esta oferta: la
       // ventana sigue, con el renglón, sin que la siguiente la reemplace a media lectura.
-      await expect(ventana(page).getByRole('button', { name: 'No lo quiero' })).toBeEnabled();
       await expect(ventana(page).getByRole('status').filter({ hasText: YA_TOMADO })).toBeVisible();
+      // D-56 (J2): sin reloj, sin «Tomar mi lugar» ni «No lo quiero»; un solo botón, «Ver en Mis clases», con el foco.
+      await expect(ventana(page).getByRole('timer')).toHaveCount(0);
+      await expect(ventana(page).getByText('para tomarlo')).toHaveCount(0);
+      // Sin el plazo ni qué clase usa: la lista no se pinta (no solo se esconde).
+      await expect(ventana(page).getByText(/^Te lo guardamos hasta/)).toHaveCount(0);
+      await expect(ventana(page).getByRole('button', { name: /Tomar mi lugar|No lo quiero/ })).toHaveCount(0);
+      const ver = ventana(page).getByRole('link', { name: 'Ver en Mis clases' });
+      await expect(ver).toHaveAttribute('href', '/mis-clases');
+      await expect(ver).toBeFocused();
+      // Sin dibujo (D-56): con CAPTURAS=1, su foto a 390 y a 1280 para compararla con la ventana dibujada de la oferta.
+      if (process.env.CAPTURAS) {
+        if (esComputadora(page)) await page.setViewportSize({ width: 1280, height: 900 });
+        await page.mouse.move(0, 0);
+        await fotoFija(page, `fidelidad/alumna/${esComputadora(page) ? 'computadora' : 'celular'}/2e-oferta-ya-tomado.png`);
+      }
       await expect(ventana(page).getByText('Lista de espera · 1 de 2')).toBeVisible();
       await expect(ventana(page).getByText(/^También se liberó tu lugar/)).toBeVisible();
-      await expect(ventana(page).getByRole('button', { name: 'No lo quiero' })).not.toHaveAttribute('data-failed');
       await revisarAccesibilidad(page, '[role="dialog"]');
       // D-31: con el lugar ya tomado no queda nada que decidir; la ✕ solo se llama «Cerrar».
       await expect(ventana(page).getByRole('button', { name: 'Cerrar y decidir después' })).toHaveCount(0);
@@ -598,7 +724,7 @@ for (const [proyecto, ancho] of ANCHOS) {
     test.describe.configure({ retries: 0 });
     test.use({ storageState: sesionYa('reloj', ancho) });
 
-    test('con «Ya tomaste», aunque falle «Tomar mi lugar», el reloj en cero cierra la ventana sin «Se acabó el tiempo» y el foco no se pierde', async ({ page, context }, info) => {
+    test('con «Ya tomaste», el reloj (que ya no se ve) en cero cierra la ventana sin «Se acabó el tiempo» y el foco no se pierde', async ({ page, context }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       await page.clock.install({ time: new Date() });
       await visit(page, '/');
@@ -607,13 +733,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await ventana(page).getByRole('button', { name: 'No lo quiero' }).click();
       const renglon = ventana(page).getByRole('status').filter({ hasText: YA_TOMADO });
       await expect(renglon).toBeVisible();
-      // Sin internet, «Tomar mi lugar» falla: el renglón sigue (lo guarda el aviso).
-      const ruta = '**/*';
-      await page.route(ruta, (route) => (route.request().method() === 'POST' && route.request().headers()['next-action'] !== undefined ? route.abort('internetdisconnected') : route.fallback()));
-      await ventana(page).getByRole('button', { name: 'Tomar mi lugar' }).click();
-      await expect(ventana(page).getByRole('button', { name: 'Tomar mi lugar' })).toHaveAttribute('data-failed', 'true');
-      await expect(renglon).toBeVisible();
-      await page.unroute(ruta);
+      await expect(ventana(page).getByRole('link', { name: 'Ver en Mis clases' })).toBeVisible();
       // La oferta dura 4 horas: el reloj del aparato pasa de su hora.
       await page.clock.fastForward('04:10:00');
       await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -654,6 +774,39 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(linea).toBeVisible();
       soltar();
       await expect(page).toHaveURL(/\/hecha$/);
+    });
+  });
+
+  // A6 con «No lo quiero» del boleto de Mis clases: la misma Yara de arriba, con el lugar que le queda (o el primero, si
+  // esta prueba corre sola). Sin filas que esperan, el foco va al título de la página y se anuncia «Saliste de la lista.».
+  test.describe(`Se liberó tu lugar: «No lo quiero» en Mis clases (${ancho})`, () => {
+    test.describe.configure({ retries: 0 });
+    test.use({ storageState: sesionYa('yendo', ancho) });
+
+    test('«No lo quiero» en el boleto: «Saliendo…» en el mismo botón y, al salir, el foco al título de la página', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, OTRO);
+      await visit(page, '/mis-clases');
+      const no = page.getByRole('button', { name: /^No lo quiero/ }).filter({ visible: true });
+      const antes = await no.count();
+      expect(antes).toBeGreaterThanOrEqual(1);
+      let soltar: () => void = () => undefined;
+      const puerta = new Promise<void>((r) => (soltar = r));
+      await page.route('**/*', async (route) => {
+        if (route.request().method() !== 'POST' || route.request().headers()['next-action'] === undefined) return route.fallback();
+        await puerta;
+        await route.fallback();
+      });
+      await no.first().focus();
+      await page.keyboard.press('Enter');
+      const saliendo = page.getByRole('button', { name: 'Saliendo…' }).filter({ visible: true });
+      await expect(saliendo).toBeFocused();
+      await expect(saliendo).toHaveAttribute('aria-busy', 'true');
+      soltar();
+      await expect(no).toHaveCount(antes - 1);
+      await expect(page.getByRole('heading', { name: 'Lista de espera' })).toHaveCount(0);
+      await expect(page.locator('#mis-clases-t')).toBeFocused();
+      await expect(page.getByRole('status').filter({ hasText: 'Saliste de la lista.' })).toHaveCount(1);
+      await page.unroute('**/*');
     });
   });
 }

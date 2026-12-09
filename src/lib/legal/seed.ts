@@ -146,10 +146,10 @@ export const LEGAL_TEXTS_START = {
         bloques: [
           parrafo('De acuerdo con la Ley Federal de Protección de Datos Personales en Posesión de los Particulares (LFPDPPP), tienes derecho a:'),
           lista([
-            'Acceder a tus datos personales',
-            'Rectificar datos inexactos o incompletos',
-            'Cancelar tus datos cuando ya no sean necesarios',
-            'Oponerte al tratamiento de tus datos para fines específicos',
+            'Acceso: conocer qué datos tuyos tenemos',
+            'Rectificación: corregir datos inexactos o incompletos',
+            'Cancelación: pedir que borremos tus datos cuando ya no sean necesarios',
+            'Oposición: pedir que no usemos tus datos para fines específicos',
           ]),
         ],
       },
