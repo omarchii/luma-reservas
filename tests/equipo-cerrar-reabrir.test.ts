@@ -118,7 +118,7 @@ describe('quién canceló y cómo se cerró', () => {
     expect((await cerrarDia(db, gerencia, { date: DIA, parte: 'manana' }, NOW)).classes).toEqual([ocho]);
     expect((await cerrarDia(db, gerencia, { date: DIA, parte: 'tarde' }, NOW)).classes).toEqual([diez, seis]);
     expect(await clase(diez)).toMatchObject({ status: 'cancelada', cancelOrigen: 'tarde', startsAt: at(DIA, '16:00') });
-    expect(await reabrirDia(db, gerencia, { date: DIA, parte: 'tarde' }, NOW)).toEqual({ reabiertas: 2, ocupadas: 0 });
+    expect(await reabrirDia(db, gerencia, { date: DIA, parte: 'tarde' }, NOW)).toEqual({ reabiertas: 2, ocupadas: 0, sinCoach: 0 });
     expect([(await clase(ocho)).status, (await clase(diez)).status, (await clase(seis)).status]).toEqual(['cancelada', 'programada', 'programada']);
   });
 
@@ -151,7 +151,7 @@ describe('volver a abrir el día, la mañana o la tarde', () => {
     const gerencia = await makeEquipo(db, 'duena');
     await cerrarDia(db, gerencia, { date: DIA, reason: 'Se fue la luz' }, NOW);
     const avisos = (await db.select().from(studentNotification)).length;
-    expect(await reabrirDia(db, gerencia, { date: DIA, parte: 'dia' }, NOW)).toEqual({ reabiertas: 3, ocupadas: 0 });
+    expect(await reabrirDia(db, gerencia, { date: DIA, parte: 'dia' }, NOW)).toEqual({ reabiertas: 3, ocupadas: 0, sinCoach: 0 });
     for (const id of [ocho, diez, seis]) {
       expect(await clase(id)).toMatchObject({ status: 'programada', cancelledAt: null, cancelReason: null, cancelledBy: null, cancelOrigen: null });
     }
@@ -196,14 +196,14 @@ describe('volver a abrir el día, la mañana o la tarde', () => {
   it('por parte: la mañana abre lo de la mañana de un cierre del día o de la mañana; la tarde, igual', async () => {
     const gerencia = await makeEquipo(db, 'duena');
     await cerrarDia(db, gerencia, { date: DIA }, NOW);
-    expect(await reabrirDia(db, gerencia, { date: DIA, parte: 'tarde' }, NOW)).toEqual({ reabiertas: 1, ocupadas: 0 });
+    expect(await reabrirDia(db, gerencia, { date: DIA, parte: 'tarde' }, NOW)).toEqual({ reabiertas: 1, ocupadas: 0, sinCoach: 0 });
     expect([(await clase(ocho)).status, (await clase(diez)).status, (await clase(seis)).status]).toEqual(['cancelada', 'cancelada', 'programada']);
     await expect(reabrirDia(db, gerencia, { date: DIA, parte: 'tarde' }, NOW)).rejects.toThrow('La tarde de ese día no tiene clases cerradas que volver a abrir.');
-    expect(await reabrirDia(db, gerencia, { date: DIA, parte: 'manana' }, NOW)).toEqual({ reabiertas: 2, ocupadas: 0 });
+    expect(await reabrirDia(db, gerencia, { date: DIA, parte: 'manana' }, NOW)).toEqual({ reabiertas: 2, ocupadas: 0, sinCoach: 0 });
     // Un cierre de la mañana no lo abre «la tarde»; «el día» sí.
     await cerrarDia(db, gerencia, { date: DIA, parte: 'manana' }, NOW);
     await expect(reabrirDia(db, gerencia, { date: DIA, parte: 'tarde' }, NOW)).rejects.toThrow('La tarde de ese día no tiene clases cerradas que volver a abrir.');
-    expect(await reabrirDia(db, gerencia, { date: DIA, parte: 'dia' }, NOW)).toEqual({ reabiertas: 2, ocupadas: 0 });
+    expect(await reabrirDia(db, gerencia, { date: DIA, parte: 'dia' }, NOW)).toEqual({ reabiertas: 2, ocupadas: 0, sinCoach: 0 });
     expect((await bitacora('dia.reabrir')).map((a) => a.summary).sort()).toEqual([
       'Volvió a abrir el día 25 nov (2 clases)',
       'Volvió a abrir la mañana del 25 nov (2 clases)',
@@ -216,7 +216,7 @@ describe('volver a abrir el día, la mañana o la tarde', () => {
     await cancelarClase(db, gerencia, { classId: ocho }, NOW);
     await inBookingTx(db, async (tx) => cancelClassInTx(tx, SISTEMA, await lockClass(tx, diez), undefined, NOW, 'horario'));
     await cerrarDia(db, gerencia, { date: DIA }, NOW); // solo quedaba la de las 18:00
-    expect(await reabrirDia(db, gerencia, { date: DIA, parte: 'dia' }, NOW)).toEqual({ reabiertas: 1, ocupadas: 0 });
+    expect(await reabrirDia(db, gerencia, { date: DIA, parte: 'dia' }, NOW)).toEqual({ reabiertas: 1, ocupadas: 0, sinCoach: 0 });
     expect(await clase(ocho)).toMatchObject({ status: 'cancelada', cancelOrigen: 'clase' });
     expect(await clase(diez)).toMatchObject({ status: 'cancelada', cancelOrigen: 'horario' });
     expect((await clase(seis)).status).toBe('programada');
@@ -224,7 +224,7 @@ describe('volver a abrir el día, la mañana o la tarde', () => {
     const martes = [await makeClass(db, studio, '2026-11-24', '08:00'), await makeClass(db, studio, '2026-11-24', '18:00')];
     await cerrarDia(db, gerencia, { date: '2026-11-24' }, NOW);
     const nueve = at('2026-11-24', '09:00');
-    expect(await reabrirDia(db, gerencia, { date: '2026-11-24', parte: 'dia' }, nueve)).toEqual({ reabiertas: 1, ocupadas: 0 });
+    expect(await reabrirDia(db, gerencia, { date: '2026-11-24', parte: 'dia' }, nueve)).toEqual({ reabiertas: 1, ocupadas: 0, sinCoach: 0 });
     expect((await clase(martes[0])).status).toBe('cancelada');
     expect((await clase(martes[1])).status).toBe('programada');
     await expect(reabrirDia(db, gerencia, { date: '2026-11-24', parte: 'dia' }, nueve)).rejects.toThrow('Ese día no tiene clases cerradas que volver a abrir.');
@@ -234,7 +234,7 @@ describe('volver a abrir el día, la mañana o la tarde', () => {
     const gerencia = await makeEquipo(db, 'duena');
     await cerrarDia(db, gerencia, { date: DIA }, NOW);
     await makeClass(db, studio, DIA, '18:30'); // se encima con la de las 18:00
-    expect(await reabrirDia(db, gerencia, { date: DIA, parte: 'dia' }, NOW)).toEqual({ reabiertas: 2, ocupadas: 1 });
+    expect(await reabrirDia(db, gerencia, { date: DIA, parte: 'dia' }, NOW)).toEqual({ reabiertas: 2, ocupadas: 1, sinCoach: 0 });
     expect(await clase(seis)).toMatchObject({ status: 'cancelada', cancelOrigen: 'dia' });
     expect((await bitacora('dia.reabrir'))[0].summary).toBe('Volvió a abrir el día 25 nov (2 clases) · 1 no se abrió: a esa hora ya hay otra clase');
   });
@@ -243,7 +243,7 @@ describe('volver a abrir el día, la mañana o la tarde', () => {
     const gerencia = await makeEquipo(db, 'duena');
     await cerrarDia(db, gerencia, { date: DIA, parte: 'tarde' }, NOW);
     await makeClass(db, studio, DIA, '18:00'); // otra a la misma hora (la cerrada ya no está en pie)
-    expect(await reabrirDia(db, gerencia, { date: DIA, parte: 'tarde' }, NOW)).toEqual({ reabiertas: 0, ocupadas: 1 });
+    expect(await reabrirDia(db, gerencia, { date: DIA, parte: 'tarde' }, NOW)).toEqual({ reabiertas: 0, ocupadas: 1, sinCoach: 0 });
     expect(await bitacora('dia.reabrir')).toEqual([]);
   });
 
@@ -271,7 +271,7 @@ describe('volver a abrir el día, la mañana o la tarde', () => {
   it('si la vuelve a abrir la misma coach (una de Gerencia que también da clases), a ella no le llega nada', async () => {
     const ella = await makeEquipo(db, 'duena', { coachId: studio.coachId });
     await cerrarDia(db, ella, { date: DIA }, NOW);
-    expect(await reabrirDia(db, ella, { date: DIA, parte: 'dia' }, NOW)).toEqual({ reabiertas: 3, ocupadas: 0 });
+    expect(await reabrirDia(db, ella, { date: DIA, parte: 'dia' }, NOW)).toEqual({ reabiertas: 3, ocupadas: 0, sinCoach: 0 });
     expect(await campana(ella.id)).toEqual([]);
   });
 
@@ -335,7 +335,7 @@ describe('cerrar y volver a abrir leen las clases del día dentro de la transacc
       nueva = await makeClass(db, studio, DIA, '12:00');
       await db.update(classSession).set({ status: 'cancelada', cancelledAt: NOW, cancelOrigen: 'manana' }).where(eq(classSession.id, nueva));
     });
-    expect(await reabrir(otra, SISTEMA, { date: DIA, parte: 'manana' }, NOW)).toEqual({ reabiertas: 3, ocupadas: 0 });
+    expect(await reabrir(otra, SISTEMA, { date: DIA, parte: 'manana' }, NOW)).toEqual({ reabiertas: 3, ocupadas: 0, sinCoach: 0 });
     expect([(await clase(ocho)).status, (await clase(diez)).status, (await clase(nueva)).status]).toEqual(['programada', 'programada', 'programada']);
   });
 });

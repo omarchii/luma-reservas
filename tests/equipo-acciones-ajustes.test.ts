@@ -201,10 +201,10 @@ describe('acciones de la semana y de Ajustes', () => {
     expect(await claseRow(manana)).toMatchObject({ status: 'cancelada', cancelOrigen: 'manana' });
     expect(await cerrarDiaAction({ date: DIA, classIds: [cls], parte: 'tarde' })).toMatchObject({ ok: true });
     expect(await claseRow(cls)).toMatchObject({ status: 'cancelada', cancelOrigen: 'tarde' });
-    expect(await reabrirAction({ date: DIA, parte: 'tarde' })).toEqual({ ok: true, data: { reabiertas: 1, ocupadas: 0 } });
+    expect(await reabrirAction({ date: DIA, parte: 'tarde' })).toEqual({ ok: true, data: { reabiertas: 1, ocupadas: 0, sinCoach: 0 } });
     expect((await claseRow(cls)).status).toBe('programada');
     expect((await claseRow(manana)).status).toBe('cancelada');
-    expect(await reabrirAction({ date: DIA, parte: 'manana' })).toEqual({ ok: true, data: { reabiertas: 1, ocupadas: 0 } });
+    expect(await reabrirAction({ date: DIA, parte: 'manana' })).toEqual({ ok: true, data: { reabiertas: 1, ocupadas: 0, sinCoach: 0 } });
     expect((await claseRow(manana)).status).toBe('programada');
     // Abrir el día, cerrar dos veces y volver a abrir dos: cinco guardados, cada uno refresca el panel (la semana no).
     expect(state.revalidados).toEqual(Array.from({ length: 5 }, () => ['/panel', 'layout']));

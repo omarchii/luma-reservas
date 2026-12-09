@@ -19,10 +19,13 @@ import { isRealDate, laHora, studioDate, studioTime } from './time';
  * extra en su hueco), esa no se abre y se cuenta aparte.
  * Candados: el del día (como mover y abrir una clase), luego las clases del día por id, leídas ya con él, y las fichas de
  * sus coaches `for share` (si alguien la está quitando del equipo, se espera y se ve quitada). El aviso no toma candados.
- * Una clase de una coach que ya no está en el equipo no se vuelve a abrir (caso 8 de Fable de la 2b).
+ * Una clase de una coach que ya no está en el equipo, o que ya no es instructora, no se vuelve a abrir (caso 8 de Fable de
+ * la 2b): se salta y se cuenta aparte (`sinCoach`), y las demás de esa parte sí se abren. Si solo había de esas, lo dice.
  */
 
 const MIN = 60_000;
+/** Cuántas se abrieron, cuántas no porque a esa hora ya hay otra clase y cuántas no porque su coach ya no da clases. */
+export type Reabiertas = { reabiertas: number; ocupadas: number; sinCoach: number };
 /** Qué cierres abre cada parte: el día, los tres; la mañana, lo de la mañana de un cierre del día o de la mañana; igual la tarde. */
 const ABRE: Record<ParteDelDia, readonly CancelOrigen[]> = { dia: ['dia', 'manana', 'tarde'], manana: ['dia', 'manana'], tarde: ['dia', 'tarde'] };
 const NADA_QUE_ABRIR: Record<ParteDelDia, string> = {
@@ -40,8 +43,8 @@ export async function reabrir(
   actor: StudioActor,
   input: { date: string; parte: ParteDelDia },
   now: Date,
-  alGuardar?: (tx: Tx, r: { reabiertas: number; ocupadas: number }) => Promise<void>,
-): Promise<{ reabiertas: number; ocupadas: number }> {
+  alGuardar?: (tx: Tx, r: Reabiertas) => Promise<void>,
+): Promise<Reabiertas> {
   assertStudio(actor, 'No encontramos ese día.');
   if (!isRealDate(input.date)) throw new UserFacingError('Revisa la fecha.');
   if (!PARTES.includes(input.parte)) throw new UserFacingError(PARTE_NO_VALE);
@@ -64,21 +67,24 @@ export async function reabrir(
       const clases = delDia.filter(porAbrir).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
       if (clases.length === 0) throw new UserFacingError(NADA_QUE_ABRIR[input.parte]);
       const coaches = await tx
-        .select({ id: teamMember.id, name: teamMember.name, removedAt: teamMember.removedAt })
+        .select({ id: teamMember.id, name: teamMember.name, removedAt: teamMember.removedAt, kind: teamMember.kind })
         .from(teamMember)
         .where(inArray(teamMember.id, [...new Set(clases.map((c) => c.coachId))]))
         .orderBy(asc(teamMember.id))
         .for('share');
-      const fuera = new Map(coaches.filter((x) => x.removedAt !== null).map((x) => [x.id, x.name]));
-      const deQuienSeFue = clases.find((c) => fuera.has(c.coachId));
-      if (deQuienSeFue) {
-        throw new UserFacingError(
-          `${coachShortName(fuera.get(deQuienSeFue.coachId)!)} ya no está en el equipo: su clase de ${laHora(studioTime(deQuienSeFue.startsAt))} no se puede volver a abrir. Abre otra en ese hueco.`,
-        );
+      // Quien ya no da clases: la quitaron del equipo o ya no es instructora.
+      const fuera = new Map(coaches.filter((x) => x.removedAt !== null || x.kind !== 'instructora').map((x) => [x.id, x]));
+      const sinCoach = clases.filter((c) => fuera.has(c.coachId));
+      if (sinCoach.length === clases.length) {
+        const c = sinCoach[0];
+        const coach = fuera.get(c.coachId)!;
+        const porQue = coach.removedAt !== null ? 'ya no está en el equipo' : 'ya no da clases';
+        throw new UserFacingError(`${coachShortName(coach.name)} ${porQue}: su clase de ${laHora(studioTime(c.startsAt))} no se puede volver a abrir. Abre otra en ese hueco.`);
       }
       let reabiertas = 0;
       let ocupadas = 0;
       for (const c of clases) {
+        if (fuera.has(c.coachId)) continue;
         // Un solo salón: si otra clase en pie se encima (también una que se acaba de volver a abrir), esta se queda cerrada.
         if (await seEncima(tx, c.startsAt, new Date(c.startsAt.getTime() + c.durationMinutes * MIN), { menos: c.id })) {
           ocupadas++;
@@ -92,7 +98,7 @@ export async function reabrir(
         await avisarCoach(tx, { tipo: 'reabierta', cls: c }, actorId(actor));
         reabiertas++;
       }
-      const r = { reabiertas, ocupadas };
+      const r = { reabiertas, ocupadas, sinCoach: sinCoach.length };
       await alGuardar?.(tx, r);
       return r;
     });

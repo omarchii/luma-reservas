@@ -402,7 +402,7 @@ describe('guardar el horario de un turno', () => {
     expect((await db.select().from(classSession).where(eq(classSession.localDate, '2026-12-21'))).filter((c) => studioTime(c.startsAt) < '14:00').map((c) => c.cancelOrigen)).toEqual(['dia', 'dia']);
     expect(await avisosDeCambio()).toBe(0);
     const re = await reabrirDia(db, gerencia, { date: '2026-12-21', parte: 'tarde' }, LUNES);
-    expect(re).toEqual({ reabiertas: 2, ocupadas: 0 });
+    expect(re).toEqual({ reabiertas: 2, ocupadas: 0, sinCoach: 0 });
     expect(await tarde('2026-12-21')).toEqual(['17:00 José', '18:00 cancelada horario', '19:00 José', '20:00 cancelada horario']);
   });
 
@@ -429,7 +429,7 @@ describe('guardar el horario de un turno', () => {
     expect(await claseEn(db, '2026-12-21', '18:00')).toMatchObject({ cancelReason: 'Mantenimiento', cancelledBy: gerencia.id });
     expect(await avisosDeCambio()).toBe(0);
     // Volver a abrir el día trae la de las 8 AM y no la de las 6 PM, que el horario nuevo ya no tiene.
-    expect(await reabrirDia(db, gerencia, { date: '2026-12-21', parte: 'dia' }, LUNES)).toEqual({ reabiertas: 1, ocupadas: 0 });
+    expect(await reabrirDia(db, gerencia, { date: '2026-12-21', parte: 'dia' }, LUNES)).toEqual({ reabiertas: 1, ocupadas: 0, sinCoach: 0 });
     expect(await tarde('2026-12-21')).toEqual(['18:00 cancelada horario', '19:00 Andy', '20:00 Andy']);
     expect((await claseEn(db, '2026-12-21', '08:00')).status).toBe('programada');
   });
@@ -445,7 +445,7 @@ describe('guardar el horario de un turno', () => {
     const nueva = (await aLas('2026-12-21', '18:00')).find((c) => c.id !== vieja)!;
     expect(nueva).toMatchObject({ status: 'cancelada', cancelOrigen: 'dia', cancelReason: 'Mantenimiento', cancelledBy: gerencia.id, coachId: s.andy, slotId: expect.any(String) });
     expect(await avisosDeCambio()).toBe(0);
-    expect(await reabrirDia(db, gerencia, { date: '2026-12-21', parte: 'tarde' }, LUNES)).toEqual({ reabiertas: 1, ocupadas: 0 });
+    expect(await reabrirDia(db, gerencia, { date: '2026-12-21', parte: 'tarde' }, LUNES)).toEqual({ reabiertas: 1, ocupadas: 0, sinCoach: 0 });
     expect(await tarde('2026-12-21')).toEqual(['18:00 cancelada horario', '18:00 Andy', '19:00 Andy', '20:00 Andy']);
   });
 
@@ -470,7 +470,7 @@ describe('guardar el horario de un turno', () => {
     expect(r.cambios).toEqual({ mover: 0, coach: 0, cancelar: 0, crear: 0 });
     expect(await tarde('2026-12-21')).toEqual(['18:00 cancelada dia', '18:00 cancelada horario', '19:00 cancelada dia', '19:00 cancelada horario', '20:00 cancelada horario']);
     expect((await aLas('2026-12-21', '19:00')).find((c) => c.cancelOrigen === 'dia')).toMatchObject({ cancelReason: 'Posada', coachId: s.ross });
-    expect(await reabrirDia(db, gerencia, { date: '2026-12-21', parte: 'dia' }, LUNES)).toEqual({ reabiertas: 4, ocupadas: 0 });
+    expect(await reabrirDia(db, gerencia, { date: '2026-12-21', parte: 'dia' }, LUNES)).toEqual({ reabiertas: 4, ocupadas: 0, sinCoach: 0 });
     expect(await tarde('2026-12-21')).toEqual(['18:00 cancelada horario', '18:00 Ross', '19:00 cancelada horario', '19:00 Ross', '20:00 cancelada horario']);
   });
 

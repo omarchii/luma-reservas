@@ -105,20 +105,21 @@ export async function cerrarDia(db: Db, e: Equipo, input: { date: string; classI
  * «Volver a abrir» el día, la mañana o la tarde (spec del panel, lectura 5; plan de la 2b, decisión 8), con «Abrir una
  * clase o un día antes». Solo lo cerrado con «Cerrar este día» que aún no empieza; quedan vacías, sin avisos a las alumnas
  * (a la coach de cada una, sí: `reabrir`). La bitácora dice cuántas se abrieron y cuántas no (a esa hora ya hay otra
- * clase), en la misma transacción; si no se abrió ninguna, no hay nada que anotar. Como «Cerrar este día», pide también
- * «Ver todas las clases» (menor 7 de la revisión de la rama de la 2b).
+ * clase, o su coach ya no da clases), en la misma transacción; si no se abrió ninguna, no hay nada que anotar. Como «Cerrar
+ * este día», pide también «Ver todas las clases» (menor 7 de la revisión de la rama de la 2b).
  */
 export async function reabrirDia(db: Db, e: Equipo, input: { date: string; parte: ParteDelDia }, now: Date) {
   const actor = puedeAbrir(e);
   return reabrir(db, actor, input, now, async (tx, r) => {
     if (r.reabiertas === 0) return;
     const no = r.ocupadas === 0 ? '' : ` · ${r.ocupadas} no ${r.ocupadas === 1 ? 'se abrió' : 'se abrieron'}: a esa hora ya hay otra clase`;
+    const sinCoach = r.sinCoach === 0 ? '' : ` · ${r.sinCoach} no ${r.sinCoach === 1 ? 'se abrió' : 'se abrieron'}: su coach ya no da clases`;
     await logAudit(tx, {
       actorId: e.id,
       action: 'dia.reabrir',
       entity: 'dia',
       entityId: input.date,
-      summary: `Volvió a abrir ${parteEnTexto(input.parte, input.date)} (${nClases(r.reabiertas)})${no}`,
+      summary: `Volvió a abrir ${parteEnTexto(input.parte, input.date)} (${nClases(r.reabiertas)})${no}${sinCoach}`,
     });
   });
 }

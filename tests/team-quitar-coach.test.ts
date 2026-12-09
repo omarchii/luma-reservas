@@ -121,13 +121,40 @@ describe('cambiar a una instructora a otro tipo de ficha', () => {
 });
 
 describe('volver a abrir un día con una clase de quien ya no está', () => {
-  it('no la revive: lo dice', async () => {
+  const cerradaPorElDia = async (id: string) => db.update(classSession).set({ status: 'cancelada', cancelledAt: NOW, cancelOrigen: 'dia' }).where(eq(classSession.id, id));
+  const estado = async (id: string) => (await db.select({ s: classSession.status }).from(classSession).where(eq(classSession.id, id)))[0].s;
+
+  it('si solo hay clases suyas, no revive ninguna y lo dice', async () => {
     const id = await makeClass(db, studio, '2026-12-09', '19:00');
-    await db.update(classSession).set({ status: 'cancelada', cancelledAt: NOW, cancelOrigen: 'dia' }).where(eq(classSession.id, id));
+    await cerradaPorElDia(id);
     await quitar(studio.coachId);
     await expect(reabrir(db, SISTEMA, { date: '2026-12-09', parte: 'dia' }, NOW)).rejects.toMatchObject({
       message: 'Gaby ya no está en el equipo: su clase de las 7:00 PM no se puede volver a abrir. Abre otra en ese hueco.',
     });
-    expect((await db.select({ s: classSession.status }).from(classSession).where(eq(classSession.id, id)))[0].s).toBe('cancelada');
+    expect(await estado(id)).toBe('cancelada');
+  });
+
+  it('abre las demás de esa parte y la de quien se fue se queda cerrada, contada aparte', async () => {
+    const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
+    const suya = await makeClass(db, studio, '2026-12-09', '19:00');
+    const [otra] = await db
+      .insert(classSession)
+      .values({ localDate: '2026-12-09', startsAt: at('2026-12-09', '18:00'), durationMinutes: 50, coachId: ross.id })
+      .returning({ id: classSession.id });
+    await cerradaPorElDia(suya);
+    await cerradaPorElDia(otra.id);
+    await quitar(studio.coachId);
+    expect(await reabrir(db, SISTEMA, { date: '2026-12-09', parte: 'tarde' }, NOW)).toEqual({ reabiertas: 1, ocupadas: 0, sinCoach: 1 });
+    expect(await estado(otra.id)).toBe('programada');
+    expect(await estado(suya)).toBe('cancelada');
+  });
+
+  it('una coach que pasó a otro tipo de ficha tampoco: ya no da clases', async () => {
+    const id = await makeClass(db, studio, '2026-12-09', '19:00');
+    await cerradaPorElDia(id);
+    await db.update(teamMember).set({ kind: 'fundadora' }).where(eq(teamMember.id, studio.coachId));
+    await expect(reabrir(db, SISTEMA, { date: '2026-12-09', parte: 'dia' }, NOW)).rejects.toMatchObject({
+      message: 'Gaby ya no da clases: su clase de las 7:00 PM no se puede volver a abrir. Abre otra en ese hueco.',
+    });
   });
 });
