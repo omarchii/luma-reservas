@@ -3,32 +3,22 @@ import { cn } from '@/lib/utils';
 
 /**
  * Dónde va el cambio de una coach:
- * - idle: no hay nada en camino (ningún paso marcado).
+ * - idle: no hay nada en camino.
  * - editing: está escribiendo su propuesta.
  * - review: la mandó y gerencia la revisa.
- * - adjust: gerencia le pidió un ajuste (el paso 2 regresa a ella).
+ * - adjust: gerencia no aceptó el cambio (el turno regresa a ella).
  * - approved: la aprobaron y sale cuando se publique.
  */
 export type ProposalStage = 'idle' | 'editing' | 'review' | 'adjust' | 'approved';
-type Mark = 'done' | 'now' | 'back' | null;
 
-const MARKS: Record<ProposalStage, [Mark, Mark, Mark]> = {
-  idle: [null, null, null],
-  editing: ['now', null, null],
-  review: ['done', 'now', null],
-  adjust: ['done', 'back', null],
-  approved: ['done', 'done', 'now'],
-};
-
-// Para el lector: el color y la luz no se leen.
-const SR: Record<Exclude<Mark, null>, string> = { done: 'listo', now: 'aquí vas', back: 'te pidieron un ajuste' };
+/** Se marca quién tiene el turno: ella (también sin cambios o si no se lo aceptaron), Gerencia o la página (p5-linea.js:229). */
+const TURNO: Record<ProposalStage, 0 | 1 | 2> = { idle: 0, editing: 0, adjust: 0, review: 1, approved: 2 };
 
 /**
  * El camino de un cambio de la coach: los tres pasos en una fila (Mi perfil, bloque 5; `.b5-ps`, p5-linea.css:130-134),
- * cada uno con su círculo y su nombre, sin la frase de abajo. El de ahora (o el que regresó a ella) va en carbón.
+ * cada uno con su círculo y su nombre, sin la frase de abajo. El de quien tiene el turno va en carbón.
  */
 export function ProposalSteps({ stage, className }: { stage: ProposalStage; className?: string }) {
-  const marks = MARKS[stage];
   const pasos: { icon: LucideIcon; title: string }[] = [
     { icon: Pencil, title: 'Tú propones' },
     { icon: Eye, title: 'Gerencia revisa' },
@@ -37,8 +27,7 @@ export function ProposalSteps({ stage, className }: { stage: ProposalStage; clas
   return (
     <ol aria-label="Cómo llega tu cambio a la página" className={cn('flex gap-1.5', className)}>
       {pasos.map((p, i) => {
-        const mark = marks[i];
-        const aqui = mark === 'now' || mark === 'back';
+        const aqui = i === TURNO[stage];
         const Icon = p.icon;
         return (
           <li
@@ -60,7 +49,8 @@ export function ProposalSteps({ stage, className }: { stage: ProposalStage; clas
             </span>
             <span>
               {p.title}
-              {mark && <span className="sr-only"> ({SR[mark]})</span>}
+              {/* Para el lector: el color no se lee. */}
+              {aqui && <span className="sr-only"> (aquí vas)</span>}
             </span>
           </li>
         );

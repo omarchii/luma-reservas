@@ -1,7 +1,7 @@
 'use client';
 
-import { CircleCheck, Clock, Eye, Globe } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { CircleAlert, CircleCheck, Clock, Eye, Globe } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ConLado } from '@/components/kit/con-lado';
 import { BotonGuardar, enfocarElError, PreguntaAlSalir } from '@/components/kit/guardar';
@@ -69,6 +69,10 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
   const [resend, setResend] = useState(false);
   const [show, setShow] = useState<'hoy' | 'nueva'>('nueva');
   const [sheetOpen, setSheetOpen] = useState(false);
+  // El error de la foto (muy chica, pesada, sin internet, o el del servidor) toma el lugar de su renglón de apoyo (D-54).
+  const [fotoError, setFotoError] = useState<{ texto: string; vez: number } | null>(null);
+  const onFotoError = useCallback((texto: string | null, vez: number) => setFotoError(texto ? { texto, vez } : null), []);
+  const errorFoto = fotoError?.texto ?? errors.photoId;
   // El foco va al campo con error después de que el error ya se ve en pantalla.
   const [focusRequest, setFocusRequest] = useState<{ id: string } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -265,26 +269,12 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
   ) : null;
 
   return (
-    // `@container`: «Ver mi tarjeta» (en `PageHead`, fuera de `ConLado`) sigue la misma regla que la columna derecha.
-    <div className="@container flex flex-col gap-6 lg:gap-8">
-      <PageHead
-        id="mi-perfil-title"
-        eyebrow="Mi perfil"
-        title="Así te ven en LÜMA"
-        className="rise"
-        actions={
-          <Button type="button" variant="outline" className="@min-[56rem]:hidden" onClick={() => setSheetOpen(true)}>
-            <Eye aria-hidden />
-            Ver mi tarjeta
-          </Button>
-        }
-      />
-
+    <>
       {/*
-        La columna derecha es `ConLado` de la 5.1 (404 con línea fina, libre-d.css:52-54). Decide por el ancho del
-        contenido (`@min-[56rem]`), no por el de la ventana: a 1024 el contenido mide unos 712 con el menú abierto y 848
-        con el menú cerrado, los dos bajo 56rem (896), así que ahí la columna no sale y la tarjeta queda a un toque en
-        «Ver mi tarjeta» y en «Ver mi página» de abajo, que siguen la misma regla.
+        La columna derecha es `ConLado` de la 5.1 (404 con línea fina, libre-d.css:52-54), con la cabeza de la página
+        adentro. Decide por el ancho del contenido (`@min-[56rem]`), no por el de la ventana: a 1024 el contenido mide unos
+        712 con el menú abierto y 848 con el menú cerrado, los dos bajo 56rem (896), así que ahí la columna no sale y la
+        tarjeta queda a un toque en «Ver mi tarjeta» y en «Ver mi página» de abajo, que siguen la misma regla.
       */}
       <ConLado
         enAngosto="no"
@@ -298,6 +288,18 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
           </>
         }
       >
+        <PageHead
+          id="mi-perfil-title"
+          eyebrow="Mi perfil"
+          title="Así te ven en LÜMA"
+          className="rise"
+          actions={
+            <Button type="button" variant="outline" className="@min-[56rem]:hidden" onClick={() => setSheetOpen(true)}>
+              <Eye aria-hidden />
+              Ver mi tarjeta
+            </Button>
+          }
+        />
         <section aria-label="Tu propuesta" className="rise flex flex-col gap-4" style={{ '--i': 1 } as React.CSSProperties}>
           <ProposalSteps stage={stage} />
           <span role="status" className="sr-only">
@@ -315,7 +317,19 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
                 aspect={3 / 4}
                 label="Tu foto"
                 labelHidden
-                hint={errors.photoId ? '' : 'De pie o de medio cuerpo, con buena luz.'}
+                hint={
+                  errorFoto ? (
+                    <div key={fotoError?.vez} role="alert">
+                      <p id="perfil-photoId" tabIndex={-1} aria-invalid="true" className="mece flex items-start gap-2 leading-[1.35] font-medium text-em outline-none">
+                        <CircleAlert aria-hidden className="size-5 shrink-0" />
+                        <span>{errorFoto}</span>
+                      </p>
+                    </div>
+                  ) : (
+                    'De pie o de medio cuerpo, con buena luz.'
+                  )
+                }
+                onError={onFotoError}
                 currentUrl={values.photoUrl}
                 disabled={busy !== null}
                 onUploaded={(p) => setPhoto(p.id, p.url)}
@@ -333,11 +347,6 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
               >
                 Dejar mi foto actual
               </button>
-            )}
-            {errors.photoId && (
-              <p id="perfil-photoId" tabIndex={-1} aria-invalid="true" className="text-err-ink outline-none">
-                {errors.photoId}
-              </p>
             )}
           </Card>
 
@@ -400,6 +409,6 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen} title="Tu tarjeta">
         <CardPreview profile={profile} values={values} show={show} onShow={setShow} />
       </Sheet>
-    </div>
+    </>
   );
 }

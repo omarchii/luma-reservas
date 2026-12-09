@@ -201,7 +201,9 @@ test('la dueña le pide un ajuste a una foto con un mensaje y la coach lo ve', a
   await visit(coach, '/panel/mi-perfil');
   await expect(coach.getByText('Ximena no aceptó el cambio')).toBeVisible();
   await expect(coach.getByText('La foto salió muy oscura, manda otra con más luz.')).toBeVisible();
-  await expect(coach.getByRole('listitem').filter({ hasText: 'Gerencia revisa' })).toContainText('te pidieron un ajuste');
+  // El turno regresó a ella: el paso marcado es «Tú propones», no «Gerencia revisa».
+  await expect(coach.getByRole('listitem').filter({ hasText: 'Tú propones' })).toHaveAttribute('aria-current', 'step');
+  await expect(coach.getByRole('listitem').filter({ hasText: 'Gerencia revisa' })).not.toHaveAttribute('aria-current', 'step');
 });
 
 test('la coach manda otra vez y retira su propuesta, con deshacer', async () => {

@@ -9,12 +9,12 @@ const fila = (stage: Parameters<typeof ProposalSteps>[0]['stage']) => renderToSt
 const actual = (html: string) => /<li aria-current="step"[^>]*>.*?<span>([^<]+)/.exec(html)?.[1] ?? null;
 
 describe('Mi perfil: los tres pasos en fila (bloque 5, .b5-ps)', () => {
-  it('marca el de ahora: escribiendo, en revisión, regresó a ella y aceptada', () => {
+  it('marca quién tiene el turno: ella (sin cambios, escribiendo o si no se lo aceptaron), Gerencia y la página', () => {
+    expect(actual(fila('idle'))).toBe('Tú propones');
     expect(actual(fila('editing'))).toBe('Tú propones');
     expect(actual(fila('review'))).toBe('Gerencia revisa');
-    expect(actual(fila('adjust'))).toBe('Gerencia revisa');
+    expect(actual(fila('adjust'))).toBe('Tú propones');
     expect(actual(fila('approved'))).toBe('Sale en la página');
-    expect(actual(fila('idle'))).toBeNull();
   });
 
   it('solo los nombres, sin la frase de abajo de cada paso', () => {
@@ -28,6 +28,11 @@ describe('Mi perfil: los tres pasos en fila (bloque 5, .b5-ps)', () => {
     const html = fila('review');
     expect(html.match(/font-semibold text-ink/g)).toHaveLength(1);
     expect(html.match(/bg-ink text-background/g)).toHaveLength(1);
+  });
+
+  it('al lector, «(aquí vas)» solo en el marcado', () => {
+    for (const s of ['idle', 'editing', 'review', 'adjust', 'approved'] as const) expect(fila(s).match(/\(aquí vas\)/g)).toHaveLength(1);
+    expect(fila('adjust')).toMatch(/Tú propones<span class="sr-only"> \(aquí vas\)/);
   });
 });
 
