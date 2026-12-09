@@ -256,7 +256,10 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
           </ATextLink>
           {tomado && waTomado ? (
             <a href={waTomado} target="_blank" rel="noreferrer" className={cn(aTextLink, aTextLinkFija)}>
-              <span>Escríbenos</span>
+              {/* El texto escondido va dentro del `span`: `.a-lnk > span` lo volvería parte del renglón (A1 del C8). */}
+              <span>
+                Escríbenos<span className="sr-only"> (se abre en otra pestaña)</span>
+              </span>
             </a>
           ) : null}
         </div>

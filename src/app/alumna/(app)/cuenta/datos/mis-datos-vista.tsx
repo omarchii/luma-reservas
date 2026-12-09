@@ -82,7 +82,7 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
   const [saludAbierta, setSaludAbierta] = useState(hayQueAbrirSalud);
   const [ventana, setVentana] = useState(() => ({ n: 0, salud }));
   const [borrar, setBorrar] = useState(false);
-  // Ya borrado, la ventana no vuelve: el foco va a la liga de Tu salud («Llenar tu salud»), lo que queda a la vista.
+  // Ya borrado, la ventana no vuelve: el foco va a la liga de Tu salud («Llenarlo»), lo que queda a la vista.
   const ligaSalud = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
     soltarAbrirSalud();
@@ -133,8 +133,11 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
             abrirLaSalud();
           }}
         >
-          {/* A13 del C8: dice de qué es la liga. */}
-          <span>{datos.permisoEl ? 'Actualizar tu salud' : 'Llenar tu salud'}</span>
+          {/* A13 del C8: a la vista, la palabra corta del dibujo; el lector oye de qué es («Llenarlo tu salud»). */}
+          <span>
+            {datos.permisoEl ? 'Actualizar' : 'Llenarlo'}
+            <span className="sr-only"> tu salud</span>
+          </span>
         </Link>
       </section>
       <CerrarTodos />

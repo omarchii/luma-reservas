@@ -96,6 +96,7 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleE
               {' '}
               <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer" className={aInlineLink}>
                 Escribir por WhatsApp
+                <span className="sr-only"> (se abre en otra pestaña)</span>
               </a>
             </>
           ) : null}

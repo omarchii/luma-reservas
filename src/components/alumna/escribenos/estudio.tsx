@@ -74,6 +74,8 @@ function Renglon({ href, fuera = false, icono: Icono, titulo, dato, accion }: { 
         <span className="inline-flex items-center gap-1 text-sm leading-[1.45] font-medium whitespace-nowrap text-ink transition-colors duration-300 group-hover:text-em motion-reduce:transition-none">
           {accion}
           <ArrowUpRight aria-hidden className="size-4" strokeWidth={2} />
+          {/* A1 del C8: el lector sabe que se abre en otra pestaña; no se ve. */}
+          {fuera ? <span className="sr-only"> (se abre en otra pestaña)</span> : null}
         </span>
       </a>
     </li>

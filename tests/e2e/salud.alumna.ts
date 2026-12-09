@@ -4,7 +4,9 @@ import { ALUMNA, aireDelError, aireEntre, alumnaLista, avisoArriba, esComputador
 test('Tu salud: llenarla, guardarla con su permiso y borrarla', async ({ page, context }) => {
   await alumnaLista(page, 'salud');
   await visit(page, '/cuenta/datos');
-  await page.getByRole('link', { name: 'Llenar tu salud', exact: true }).click();
+  // A13 del C8: a la vista dice «Llenarlo»; el lector oye de qué es.
+  await expect(page.getByRole('link', { name: /^Llenarlo/ })).toHaveAccessibleName('Llenarlo tu salud');
+  await page.getByRole('link', { name: 'Llenarlo tu salud', exact: true }).click();
 
   // En computadora, la ventana sobre Mis datos (sin navegar); en celular, su página.
   let tuSalud: Locator;
@@ -66,6 +68,7 @@ test('Tu salud: llenarla, guardarla con su permiso y borrarla', async ({ page, c
     if (esComputadora(page)) {
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(page.getByText(/^Nos diste tu permiso el \d+ de \w+ de \d{4}\.$/)).toBeVisible();
+      await expect(page.getByRole('link', { name: /^Actualizar/ })).toHaveAccessibleName('Actualizar tu salud');
       await page.getByRole('link', { name: 'Actualizar tu salud', exact: true }).click();
     }
     await expect(tuSalud.getByText(/^Nos diste tu permiso el \d+ de \w+ de \d{4}\.$/)).toBeVisible();
@@ -97,10 +100,10 @@ test('Tu salud: llenarla, guardarla con su permiso y borrarla', async ({ page, c
     // computadora, el título de la página en celular), no a la página entera.
     await expect
       .poll(() => page.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.textContent?.trim()}`))
-      .toBe(esComputadora(page) ? 'A Llenar tu salud' : 'H1 Tu salud');
+      .toBe(esComputadora(page) ? 'A Llenarlo tu salud' : 'H1 Tu salud');
     if (esComputadora(page)) {
       await expect(page.getByText('Aún no nos cuentas cómo llegas. Tu coach lo lee antes de tu clase.')).toBeVisible();
-      await page.getByRole('link', { name: 'Llenar tu salud', exact: true }).click();
+      await page.getByRole('link', { name: 'Llenarlo tu salud', exact: true }).click();
     }
     await expect(tuSalud.getByText(/^Borraste tus datos de salud el \d+ de \w+\. Si quieres, cuéntanos de nuevo\.$/)).toBeVisible();
     await expect(lesion.getByRole('button', { name: 'Sí' })).toHaveAttribute('aria-pressed', 'false');
@@ -182,7 +185,7 @@ test('sin la casilla, con el permiso ya dado: el error queda a la vista, sobre e
   if (esComputadora(page)) await page.setViewportSize({ width: 1280, height: 800 });
   await alumnaLista(page, 'salud-pie');
   await visit(page, '/cuenta/datos');
-  await page.getByRole('link', { name: 'Llenar tu salud', exact: true }).click();
+  await page.getByRole('link', { name: 'Llenarlo tu salud', exact: true }).click();
   const tuSalud = esComputadora(page) ? page.getByRole('dialog', { name: 'Tu salud' }) : page.locator('main');
   await tuSalud.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();
   await tuSalud.getByLabel('Cuéntanos cuál').fill('Rodilla izquierda, operada en 2024');

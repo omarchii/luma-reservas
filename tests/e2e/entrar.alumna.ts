@@ -220,6 +220,16 @@ test.describe('Entrar', () => {
   });
 });
 
+test.describe('Entrar, con la cuenta en pausa', () => {
+  // A1 del C8: Google regresa con su cuenta en pausa; la liga de WhatsApp dice al lector que se abre en otra pestaña.
+  test('«Escribir por WhatsApp» dice que se abre en otra pestaña', async ({ page }) => {
+    await visit(page, '/entrar?error=CUENTA_DESACTIVADA');
+    const wa = page.getByRole('dialog').getByRole('link', { name: /^Escribir por WhatsApp/ });
+    await expect(wa).toHaveAttribute('target', '_blank');
+    await expect(wa).toHaveAccessibleName('Escribir por WhatsApp (se abre en otra pestaña)');
+  });
+});
+
 test.describe('Entrar, dentro de Instagram', () => {
   test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 Instagram 356.0.0.24.108 (iPhone16,2; iOS 18_1; es_MX)' });
 
