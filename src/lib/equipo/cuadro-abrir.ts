@@ -13,7 +13,7 @@ import { addDays, isRealDate, studioDate, studioInstant, studioTime, weekdayOf }
 import { turnoDe, type Turno } from '@/lib/booking/turno';
 import { UserFacingError } from '@/lib/errors';
 import type { PhotoStorage } from '@/lib/photos/storage';
-import { puede, type Equipo } from './acceso';
+import { puedeAbrir, type Equipo } from './acceso';
 
 /*
  * Lo que pide el cuadro «Abrir una clase» de un día (bloque 6, `abrir6`; spec del panel, sección 6.2). Una lectura corta y
@@ -51,7 +51,7 @@ export type CuadroAbrir = {
 };
 
 export async function cuadroAbrirClase(db: DbOrTx, e: Equipo, fecha: string, now: Date, opts: { storage?: Pick<PhotoStorage, 'url'> } = {}): Promise<CuadroAbrir> {
-  puede(e, 'clases.abrir');
+  puedeAbrir(e);
   if (!isRealDate(fecha)) throw new UserFacingError('Revisa la fecha.');
   const today = studioDate(now);
   if (fecha < today) throw new UserFacingError('Este día ya pasó.');

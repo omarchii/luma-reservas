@@ -6,11 +6,11 @@ import { abrirDia, abrirSemana, deshacerSemana } from '@/lib/booking/abrir-dias'
 import { abrirClase, deshacerClaseExtra } from '@/lib/booking/clase-extra';
 import { coachShortName } from '@/lib/booking/coach-name';
 import { dayMonth, laHora, studioTime } from '@/lib/booking/time';
-import { puede, type Equipo } from './acceso';
+import { puedeAbrir, type Equipo } from './acceso';
 
 /*
  * «Abrir una clase o un día antes» desde el panel (sección 12 de la spec; plan de la 2b, decisiones 5 y 7): todo pide
- * `clases.abrir` (abrir una clase, además, `clases.ver_todas`) y deja su renglón en la bitácora, en la misma transacción.
+ * `clases.abrir` y `clases.ver_todas` (`puedeAbrir`) y deja su renglón en la bitácora, en la misma transacción.
  * Resúmenes en tercera persona, sin alumnas.
  */
 
@@ -18,11 +18,10 @@ const cuando = (c: { localDate: string; startsAt: Date }) => `${dayMonth(c.local
 
 /**
  * Abre una clase extra en un hueco (decisión 7). Como «Cerrar este día», pide también «Ver todas las clases»: busca el
- * hueco entre las clases de todo el estudio (menor 7 de la revisión de la rama de la 2b).
+ * hueco entre las clases de todo el estudio (`puedeAbrir`).
  */
 export async function abrirClaseEquipo(db: Db, e: Equipo, input: { date: string; time: string; coachId: string; durationMinutes?: number }, now: Date) {
-  puede(e, 'clases.ver_todas');
-  const actor = puede(e, 'clases.abrir');
+  const actor = puedeAbrir(e);
   return abrirClase(db, actor, input, now, async (tx, cls) => {
     const [coach] = await tx.select({ name: teamMember.name }).from(teamMember).where(eq(teamMember.id, cls.coachId));
     await logAudit(tx, {
@@ -37,7 +36,7 @@ export async function abrirClaseEquipo(db: Db, e: Equipo, input: { date: string;
 
 /** «Deshacer» una clase extra que nadie ha reservado ni espera. */
 export async function deshacerClaseExtraEquipo(db: Db, e: Equipo, input: { classId: string }, now: Date) {
-  const actor = puede(e, 'clases.abrir');
+  const actor = puedeAbrir(e);
   return deshacerClaseExtra(db, actor, input, now, (tx, cls) =>
     logAudit(tx, { actorId: e.id, action: 'clase.abrir_deshacer', entity: 'clase', entityId: cls.id, summary: `Deshizo la clase extra del ${cuando(cls)}` }),
   );
@@ -60,7 +59,7 @@ function listaDeDias(fechas: string[]): string {
 
 /** «Abrir ya» un día, con o sin los de en medio (D-35, regla 1). Sin «Deshacer». */
 export async function abrirDiaEquipo(db: Db, e: Equipo, input: { fecha: string; conIntermedios: boolean }, now: Date) {
-  const actor = puede(e, 'clases.abrir');
+  const actor = puedeAbrir(e);
   return abrirDia(db, actor, input, now, (tx, r) =>
     logAudit(tx, {
       actorId: e.id,
@@ -74,7 +73,7 @@ export async function abrirDiaEquipo(db: Db, e: Equipo, input: { fecha: string; 
 
 /** «Abrir ya toda la semana» (decisión 5): devuelve el `lote` para su «Deshacer». */
 export async function abrirSemanaEquipo(db: Db, e: Equipo, input: { lunes: string }, now: Date) {
-  const actor = puede(e, 'clases.abrir');
+  const actor = puedeAbrir(e);
   return abrirSemana(db, actor, input, now, (tx, r) =>
     logAudit(tx, {
       actorId: e.id,
@@ -88,7 +87,7 @@ export async function abrirSemanaEquipo(db: Db, e: Equipo, input: { lunes: strin
 
 /** «Deshacer» de la semana: cierra los días donde nadie reservó ni espera; la bitácora dice cuántos se quedan. */
 export async function deshacerSemanaEquipo(db: Db, e: Equipo, input: { lote: string }, now: Date) {
-  const actor = puede(e, 'clases.abrir');
+  const actor = puedeAbrir(e);
   return deshacerSemana(db, actor, input, now, (tx, r) => {
     const n = r.siguenAbiertos.length;
     const quedan = n === 0 ? '' : ` (${n} ${n === 1 ? 'día sigue abierto' : 'días siguen abiertos'}: alguien ya reservó o espera lugar)`;

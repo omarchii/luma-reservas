@@ -11,7 +11,7 @@ import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { dayMonth, laHora } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
-import { NO_ENCONTRADA, SIN_PERMISO, acceso, puede, type Equipo } from './acceso';
+import { NO_ENCONTRADA, SIN_PERMISO, acceso, puedeAbrir, type Equipo } from './acceso';
 import { claseEnTexto } from './lista';
 
 const equipo = (e: Equipo) => ({ kind: 'equipo', id: e.id }) as const;
@@ -109,8 +109,7 @@ export async function cerrarDia(db: Db, e: Equipo, input: { date: string; classI
  * «Ver todas las clases» (menor 7 de la revisión de la rama de la 2b).
  */
 export async function reabrirDia(db: Db, e: Equipo, input: { date: string; parte: ParteDelDia }, now: Date) {
-  puede(e, 'clases.ver_todas');
-  const actor = puede(e, 'clases.abrir');
+  const actor = puedeAbrir(e);
   return reabrir(db, actor, input, now, async (tx, r) => {
     if (r.reabiertas === 0) return;
     const no = r.ocupadas === 0 ? '' : ` · ${r.ocupadas} no ${r.ocupadas === 1 ? 'se abrió' : 'se abrieron'}: a esa hora ya hay otra clase`;

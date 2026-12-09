@@ -12,6 +12,7 @@ import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import * as abrir from '@/lib/equipo/abrir';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import { avisarExtras } from '@/lib/equipo/avisos-coach';
+import { cuadroAbrirClase } from '@/lib/equipo/cuadro-abrir';
 import { cambiarCoach, cancelarClase, moverClase } from '@/lib/equipo/clases';
 import { rowsFromWeek, type Semana, type Turno as TurnoAtencion } from '@/lib/settings/hours';
 import { writeState } from '@/lib/system-state';
@@ -380,5 +381,16 @@ describe('quién puede', () => {
     const e = await makeEquipo(db, 'coach', { coachId: studio.coachId, permissions: ['clases.ver_propias', 'clases.abrir'] });
     await expect(abrirClaseEquipo(db, e, { date: VIERNES, time: '08:00', coachId: studio.coachId }, NOW)).rejects.toThrow(SIN_PERMISO);
     expect(await db.select().from(classSession)).toEqual([]);
+  });
+
+  it('sin «Ver todas las clases», nada de lo que pide «Abrir clases y días»: ni el cuadro, ni deshacer, ni abrir días o la semana (H-1 de la revisión de t-rama)', async () => {
+    const id = (await abrirClase(db, SISTEMA, { date: VIERNES, time: '20:00', coachId: studio.coachId }, NOW)).classId;
+    const e = await makeEquipo(db, 'coach', { coachId: studio.coachId, permissions: ['clases.ver_propias', 'clases.abrir'] });
+    await expect(cuadroAbrirClase(db, e, VIERNES, NOW)).rejects.toThrow(SIN_PERMISO);
+    await expect(deshacerClaseExtraEquipo(db, e, { classId: id }, NOW)).rejects.toThrow(SIN_PERMISO);
+    await expect(abrir.abrirDiaEquipo(db, e, { fecha: VIERNES, conIntermedios: false }, NOW)).rejects.toThrow(SIN_PERMISO);
+    await expect(abrir.abrirSemanaEquipo(db, e, { lunes: '2026-11-30' }, NOW)).rejects.toThrow(SIN_PERMISO);
+    await expect(abrir.deshacerSemanaEquipo(db, e, { lote: '00000000-0000-4000-8000-000000000000' }, NOW)).rejects.toThrow(SIN_PERMISO);
+    expect((await db.select().from(classSession)).length).toBe(1);
   });
 });

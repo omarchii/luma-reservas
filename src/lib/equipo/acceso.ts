@@ -110,3 +110,13 @@ export function puede(e: Equipo, permiso: PermissionKey) {
   if (!e.permissions.has(permiso)) throw new UserFacingError(SIN_PERMISO);
   return { kind: 'equipo', id: e.id } as const;
 }
+
+/**
+ * Todo lo de «Abrir clases y días» (abrir una clase, su cuadro y su «Deshacer»; abrir días antes, la semana y su
+ * «Deshacer»; volver a abrir un día) toca las clases de todo el estudio: pide también «Ver todas las clases», como
+ * «Cerrar este día» (menor 7 de la revisión de la rama de la 2b y H-1 de la revisión de t-rama).
+ */
+export function puedeAbrir(e: Equipo) {
+  puede(e, 'clases.ver_todas');
+  return puede(e, 'clases.abrir');
+}

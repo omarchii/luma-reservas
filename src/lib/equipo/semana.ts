@@ -110,7 +110,7 @@ export async function semanaParaEquipo(
     .from(classSession)
     .where(and(gte(classSession.localDate, lunes), lte(classSession.localDate, domingo)))
     .orderBy(asc(classSession.startsAt));
-  // Con «Ver todas las clases», como `abrirClaseEquipo` (menor 7): sin él no podría abrir en el hueco.
+  // Con «Ver todas las clases», como `puedeAbrir` (menor 7): sin él no podría abrir en el hueco.
   const conHuecos = e.permissions.has('clases.abrir') && e.permissions.has('clases.ver_todas');
   // El horario de atención ya no limita los huecos ni abrir una clase (D-50): solo decide si el domingo sale a quien abre
   // clases (decisión del usuario, 2026-12-08).
