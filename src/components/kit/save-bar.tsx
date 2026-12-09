@@ -19,8 +19,8 @@ const BTN =
  * En computadora va al centro del contenido (el menú mide --menu-w, lo pone el armazón); en el celular, en el lugar de
  * la barra de secciones (que se desvanece, ver PhoneBottom), en dos renglones. La pantalla la registra con useSaveBar;
  * el armazón la pone una sola vez. El paso 5 la cambia por BotonGuardar y PreguntaAlSalir (kit/guardar.tsx) y la borra.
- * Mientras se ve deja su alto en el :root para que nada quede debajo: --bottom-h en el celular (contenido y tarjeta
- * de Publicar) y --savebar-h en computadora (ya nadie lo lee: los avisos van arriba; lo quita el paso 5).
+ * Mientras se ve en el celular deja su alto en --bottom-h (:root) para que nada quede debajo (contenido y tarjeta de
+ * Publicar). En computadora no deja nada: los avisos van arriba.
  * Guardando, sus botones quedan con aria-disabled (no disabled): así el foco no se pierde.
  */
 export function SaveBar() {
@@ -34,14 +34,8 @@ export function SaveBar() {
     const root = document.documentElement;
     const wide = window.matchMedia(DESKTOP_MQ);
     const apply = () => {
-      if (!wide.matches) {
-        root.style.setProperty('--bottom-h', `calc(${el.offsetHeight}px + var(--dock-b))`);
-        root.style.removeProperty('--savebar-h');
-      } else {
-        // 26 px de su margen de abajo.
-        root.style.setProperty('--savebar-h', `${el.offsetHeight + 26}px`);
-        root.style.removeProperty('--bottom-h');
-      }
+      if (!wide.matches) root.style.setProperty('--bottom-h', `calc(${el.offsetHeight}px + var(--dock-b))`);
+      else root.style.removeProperty('--bottom-h');
     };
     apply();
     const ro = new ResizeObserver(apply);
@@ -51,7 +45,6 @@ export function SaveBar() {
       ro.disconnect();
       wide.removeEventListener('change', apply);
       root.style.removeProperty('--bottom-h');
-      root.style.removeProperty('--savebar-h');
     };
   }, [shown]);
 
