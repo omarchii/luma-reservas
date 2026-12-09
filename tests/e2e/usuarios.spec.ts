@@ -65,7 +65,7 @@ test.describe('con la dueña', () => {
     await page.locator('html[data-hydrated]').waitFor({ state: 'attached' });
     const ficha = page.getByLabel('¿Cuál es su ficha en el equipo?');
     await expect(ficha).toBeVisible();
-    await expect(page.getByText('podrá proponer cambios a su bio y su foto.')).toBeVisible();
+    await expect(page.getByText('podrá proponer cambios a su presentación y su foto.')).toBeVisible();
     await page.getByRole('radio', { name: 'Gerencia', exact: true }).check();
     await expect(ficha).toBeVisible();
     await expect(page.getByText('Así su foto sale sola en el panel.', { exact: true })).toBeVisible();
@@ -104,7 +104,7 @@ test.describe('con una coach', () => {
 
   test('no entra a Usuarios', async ({ page, isMobile }) => {
     await page.goto('/panel/usuarios');
-    await expect(page.getByRole('heading', { name: 'Esta parte la lleva gerencia' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Esta parte no está en tu cuenta' })).toBeVisible();
     if (!isMobile) {
       // Sin permiso, Ajustes no aparece en el menú (antes salía con candado).
       const menu = page.getByRole('navigation', { name: 'Menú principal' });

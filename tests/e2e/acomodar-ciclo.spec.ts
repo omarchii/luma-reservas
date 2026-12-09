@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { SAVED_FOR_PUBLISH } from '../../src/lib/messages';
+import { SALE_AL_PUBLICAR } from '../../src/components/publish/listo-publicar';
 import { DUENA, uploadPhoto, VERTICAL, visit } from './helpers';
 
 // Cuando la foto tardaba en llegar, abrir "Acomodar" a veces entraba en un ciclo de React ("Maximum update depth
@@ -29,8 +29,8 @@ test.describe('Acomodar, con la foto llegando tarde', () => {
     await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
     await uploadPhoto(page, VERTICAL);
     await expect(page.getByText('Listo, la foto se subió.')).toBeVisible();
-    await page.getByRole('button', { name: 'Guardar cambios' }).click();
-    await expect(page.getByText(SAVED_FOR_PUBLISH, { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(page.getByText(`Listo. ${SALE_AL_PUBLICAR}`, { exact: true })).toBeVisible();
 
     const sheet = page.getByRole('dialog', { name: 'Acomodar la foto' });
     for (let vez = 1; vez <= 6; vez++) {
@@ -43,6 +43,7 @@ test.describe('Acomodar, con la foto llegando tarde', () => {
 
     // Se quita del equipo para no dejarla.
     await page.getByRole('button', { name: 'Quitar del equipo' }).click();
+    await page.getByRole('dialog', { name: /^¿Quitar a Ciclo\sAcomodar/ }).getByRole('button', { name: 'Sí, quitar del equipo' }).click();
     await expect(page).toHaveURL(/\/panel\/equipo$/);
   });
 });

@@ -86,6 +86,78 @@ test.describe('dueña', () => {
     ]);
   });
 
+  // 4.11: la hoja del celular y el cuadro de computadora, con su pista.
+  test('las piezas: la hoja en el celular y el cuadro en computadora, con su pista', async ({ page }, info) => {
+    test.skip(!anchosDe(info).length, 'Solo teléfono y computadora');
+    for (const ancho of anchosDe(info)) {
+      await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+      if (ancho === 390) {
+        // En el celular «Agregar al equipo» es un enlace a una página (team-list.tsx): la hoja que sí sube es la de «Cambiar contacto» de Estudio.
+        await visit(page, '/panel/estudio');
+        await page.getByRole('button', { name: 'Cambiar contacto' }).click();
+        await expect(page.getByRole('dialog', { name: 'Contacto' })).toBeVisible();
+        await foto(page, ancho, 'hoja-estudio');
+      } else {
+        // En computadora, el cuadro de 460 con su pista (el botón del celular está escondido: max-lg:hidden).
+        await visit(page, '/panel/equipo');
+        await page.getByRole('button', { name: 'Agregar al equipo' }).click();
+        await expect(page.getByRole('dialog', { name: 'Agregar al equipo' })).toBeVisible();
+        await foto(page, ancho, 'hoja-agregar');
+      }
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+  });
+
+  // 5.8: los estados nuevos de Estudio, Galería, Publicar y la ficha del equipo (cada uno abre y cierra lo suyo).
+  test('los estados nuevos de la primera mitad del paso 5', async ({ page }, info) => {
+    test.skip(!anchosDe(info).length, 'Solo teléfono y computadora');
+    const equipo = await primeraFicha(page, 'equipo');
+    for (const ancho of anchosDe(info)) {
+      await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+      // Estudio: la hoja de «Cambiar contacto».
+      await visit(page, '/panel/estudio');
+      await page.getByRole('button', { name: 'Cambiar contacto' }).click();
+      await expect(page.getByRole('dialog', { name: 'Contacto' })).toBeVisible();
+      await foto(page, ancho, 'estudio-hoja');
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+
+      // Galería: la primera foto elegida (a 1024, con el menú abierto, es la de la columna) y, donde hay columna, «Acomodar».
+      await visit(page, '/panel/galeria');
+      await page.getByRole('region', { name: 'Las fotos de Inicio' }).getByRole('button').first().click();
+      await expect(page.getByRole('complementary', { name: 'La foto elegida' }).or(page.getByRole('dialog')).first()).toBeVisible();
+      await foto(page, ancho, 'galeria-elegida');
+      if (ancho !== 390) {
+        const acomodar = page.getByRole('complementary', { name: 'La foto elegida' }).getByRole('button', { name: /^Acomodar / });
+        if (await acomodar.count()) {
+          await acomodar.click();
+          await expect(page.getByRole('group', { name: /^Acomodar la foto/ })).toBeVisible();
+          await foto(page, ancho, 'galeria-acomodar');
+        }
+      }
+
+      // Publicar: «¿Regresar este cambio?», si hay cambios por publicar.
+      await visit(page, '/panel/publicar');
+      const regresar = page.getByRole('button', { name: /^Regresar: / }).first();
+      if (await regresar.count()) {
+        await regresar.click();
+        await expect(page.getByRole('dialog', { name: '¿Regresar este cambio?' })).toBeVisible();
+        await foto(page, ancho, 'publicar-regresar');
+        await page.getByRole('button', { name: 'No, dejarlo' }).click();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+      }
+
+      // La ficha: «¿Quitar a … del equipo?», y se cierra con «No».
+      await visit(page, equipo);
+      await page.getByRole('button', { name: 'Quitar del equipo' }).click();
+      await expect(page.getByRole('dialog', { name: /^¿Quitar a / })).toBeVisible();
+      await foto(page, ancho, 'equipo-ficha-quitar');
+      await page.getByRole('button', { name: 'No', exact: true }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+  });
+
   test('el armazón: el buscador en la computadora', async ({ page }, info) => {
     // En el teléfono ya no hay «Más» que abrir: con Clases y Alumnas sin pantalla nadie tiene más de cuatro partes (barraDe).
     test.skip(info.project.name !== 'computadora', 'Solo computadora');
