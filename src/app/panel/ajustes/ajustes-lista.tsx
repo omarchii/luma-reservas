@@ -38,8 +38,13 @@ export function AjustesLista({ grupos, porRevisar }: { grupos: GrupoVisible[]; p
             style={entrada(i)}
             className={cn('mb-4 break-inside-avoid rounded-card bg-surface px-5 py-2 shadow-card lg:mb-5 lg:px-6 lg:py-2.5', ENTRA)}
           >
-            {/* .b3-tj>.d-et (p3-linea.css:43): 12 arriba, 4 abajo. */}
-            <div className="flex min-h-11 items-center justify-between gap-3 pt-3 pb-1">
+            {/* Con liga (.b5-th): 44 sin aire; sin liga (.b3-tj>.d-et, p3-linea.css:43): 12 arriba, 4 abajo. */}
+            <div
+              className={cn(
+                'flex items-center justify-between gap-3',
+                g.grupo === 'Tu página' ? 'min-h-11' : 'pt-3 pb-1',
+              )}
+            >
               <h2 id={`grupo-${i}`} className={ETIQUETA}>
                 {g.grupo}
               </h2>
@@ -48,7 +53,7 @@ export function AjustesLista({ grupos, porRevisar }: { grupos: GrupoVisible[]; p
                   href={SITE_URL}
                   target="_blank"
                   rel="noopener"
-                  className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-ink underline decoration-line-2 underline-offset-4 hover:text-hi focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-colors motion-safe:duration-200 motion-safe:ease-ui"
+                  className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-ink underline decoration-line-2 underline-offset-4 hover:text-hi lg:decoration-transparent lg:hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-colors motion-safe:duration-200 motion-safe:ease-ui"
                 >
                   {/* El globo de 18 con 6 de espacio (verPag(), p5-linea.js:76; .c-tx, libre-c.css:23,25). */}
                   <Globe className="size-[1.125rem]" strokeWidth={1.8} aria-hidden />

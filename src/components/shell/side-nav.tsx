@@ -60,7 +60,7 @@ export function SideNav({
         <Link
           href="/panel"
           aria-label="LÜMA, ir a Inicio"
-          className={cn('rounded-md font-heading leading-none tracking-[.02em]', FOCO, cerrado ? 'text-lg' : 'pl-4 text-[1.625rem]')}
+          className={cn('rounded-md font-heading tracking-[.02em]', FOCO, cerrado ? 'text-lg/none' : 'pl-4 text-[1.625rem]/none')}
         >
           LÜMA
         </Link>
@@ -98,12 +98,12 @@ export function SideNav({
         href="/panel/cuenta"
         aria-label={`${person.name}, tu cuenta`}
         className={cn(
-          'flex items-center gap-2.5 rounded-full py-1 hover:bg-ink/5 motion-safe:transition-colors motion-safe:duration-(--t-fast) motion-safe:ease-ui',
+          'flex items-center gap-2.5 rounded-full hover:bg-ink/5 motion-safe:transition-colors motion-safe:duration-(--t-fast) motion-safe:ease-ui',
           FOCO,
           cerrado ? 'justify-center' : 'px-1.5',
         )}
       >
-        <PersonAvatar person={person} className="w-10" />
+        <PersonAvatar person={person} tono="carbon" className="w-10" />
         {!cerrado && (
           <span className="min-w-0 leading-tight">
             <span className="block truncate text-sm font-medium">{person.name}</span>
