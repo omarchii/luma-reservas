@@ -21,6 +21,9 @@ test.describe('Entrar', () => {
     await expect(pol.getByRole('heading', { level: 1, name: 'Términos y condiciones' })).toBeVisible();
     await pol.close();
     await expect(hoja.getByRole('link', { name: 'Aviso de privacidad' })).toHaveAttribute('href', '/cuenta/politicas?ver=privacidad');
+    // A1 del C8: el lector dice que se abren en otra pestaña (un texto escondido; las ligas se ven igual).
+    await expect(hoja.getByRole('link', { name: /^Términos/ })).toHaveAccessibleName('Términos (se abre en otra pestaña)');
+    await expect(hoja.getByRole('link', { name: /^Aviso de privacidad/ })).toHaveAccessibleName('Aviso de privacidad (se abre en otra pestaña)');
     await revisarAccesibilidad(page);
 
     await hoja.getByRole('button', { name: 'Cerrar' }).click();
@@ -123,6 +126,19 @@ test.describe('Entrar', () => {
     await expect(page.getByRole('button', { name: 'Enviarme otro código' })).toBeVisible();
     await escribirCodigo(page, CODIGO);
     await expect(page.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+  });
+
+  // A3 del C8: al acabar «Reenviar en 0:28», el lector dice una vez que ya se puede pedir otro código.
+  test('al terminar la espera, avisa que ya se puede pedir otro código', async ({ page }) => {
+    await visit(page, '/entrar');
+    await pedirCodigo(page, correoDe(page, 'reenviar-aviso'));
+    const aviso = page.getByRole('status').filter({ hasText: 'Ya puedes pedir otro código.' });
+    await expect(page.getByText(/^Reenviar en 0:\d\d$/)).toBeVisible();
+    await expect(aviso).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Enviarme otro código' })).toBeVisible({ timeout: 35_000 });
+    await expect(aviso).toHaveCount(1);
+    // Escondido: no cambia cómo se ve la hoja.
+    await expect(aviso).toHaveClass(/(^| )sr-only( |$)/);
   });
 
   test('tras un código equivocado el cursor se queda en el cuadro, con los números seleccionados', async ({ page }) => {

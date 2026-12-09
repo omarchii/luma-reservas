@@ -166,6 +166,11 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
         </div>
       )}
       {dead ? null : <p className="text-center text-sm leading-normal text-(--a-txt2)">{CODE_NOT_ARRIVED}</p>}
+      {/* A3 del C8: al terminar «Reenviar en 0:…» la liga aparece sola; el lector lo dice una vez. Siempre en la página
+          (vacío mientras corre la espera) para que el cambio se anuncie; escondido, no cambia cómo se ve. */}
+      <p role="status" className="sr-only">
+        {wait <= 0 && !dead ? 'Ya puedes pedir otro código.' : ''}
+      </p>
     </>
   );
 }
