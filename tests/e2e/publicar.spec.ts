@@ -95,9 +95,10 @@ test.describe('publicar (dueña)', () => {
     await expect(renglon(page)).toBeVisible();
     await page.getByRole('button', { name: PUBLISH_BUTTON }).click();
     await expect(page.getByRole('button', { name: 'Publicando…' })).toBeVisible();
-    // El aviso de la vez pasada sigue a la vista: se espera a que esta vez también termine (el botón vuelve) antes de arreglar el simulador.
-    await expect(page.getByRole('button', { name: PUBLISH_BUTTON })).toBeVisible(PUBLISHING);
-    await expect(fallo(page)).toBeVisible();
+    // Al volver a intentar, el aviso de la vez pasada se va; regresa, con el foco, porque esta vez también falla.
+    await expect(fallo(page)).toHaveCount(0);
+    await expect(fallo(page)).toBeVisible(PUBLISHING);
+    await expect(fallo(page)).toBeFocused();
 
     rmSync(SIM, { force: true });
     await page.getByRole('button', { name: PUBLISH_BUTTON }).click();
