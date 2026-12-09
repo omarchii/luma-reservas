@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { FieldMessage } from '@/components/kit/field-message';
 import { LimitRing, OVER_LIMIT, limitState } from '@/components/kit/limit-ring';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -118,7 +119,7 @@ export function LimitedField({
     placeholder,
     'data-over-limit': over || undefined,
     'aria-required': required || undefined,
-    // Inválido mientras sobre algo, aunque todavía no se intente guardar: el anillo ya está en rojo
+    // Inválido mientras sobre algo, aunque todavía no se intente guardar: el anillo ya está en tierra
     // y dice "Te pasaste por N", así que el lector de pantalla debe oír lo mismo que se ve.
     'aria-invalid': shownError || over ? true : undefined,
     'aria-busy': busy || undefined,
@@ -131,7 +132,7 @@ export function LimitedField({
         {label}
       </Label>
       {hint && (
-        <p id={`${id}-hint`} className="-mt-1 text-base text-muted-foreground [overflow-wrap:anywhere]">
+        <p id={`${id}-hint`} className="text-base text-muted-foreground [overflow-wrap:anywhere]">
           {hint}
         </p>
       )}
@@ -143,16 +144,14 @@ export function LimitedField({
       {showCount && <LimitRing id={`${id}-count`} text={value} max={max} className="self-end" />}
       {over && (
         <p id={`${id}-extra`} className="text-base break-words text-muted-foreground">
-          Esto no cabe: <del className="text-err">{s.extra}</del>
+          Esto no cabe: <del className="text-em">{s.extra}</del>
         </p>
       )}
-      {shownError && (
-        // role="alert": se anuncia aunque el foco ya esté en el campo; la key lo vuelve a montar en
-        // cada intento de guardar para que se oiga otra vez.
-        <p key={attempts} id={`${id}-error`} role="alert" className="font-medium text-err">
-          {shownError}
-        </p>
-      )}
+      {/* FieldMessage lleva role="alert": se anuncia aunque el foco ya esté en el campo; la key lo vuelve
+          a montar en cada intento de guardar para que se oiga y se meza otra vez. */}
+      <FieldMessage key={attempts} id={`${id}-error`}>
+        {shownError}
+      </FieldMessage>
     </div>
   );
 }

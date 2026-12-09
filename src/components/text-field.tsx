@@ -1,5 +1,6 @@
 'use client';
 
+import { FieldMessage } from '@/components/kit/field-message';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { describedBy } from '@/lib/aria-campo';
@@ -28,7 +29,7 @@ export function TextField({ id, label, value, onChange, type = 'text', inputMode
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       {hint && (
-        <p id={`${id}-hint`} className="-mt-1 text-base text-muted-foreground [overflow-wrap:anywhere]">
+        <p id={`${id}-hint`} className="text-base text-muted-foreground [overflow-wrap:anywhere]">
           {hint}
         </p>
       )}
@@ -45,13 +46,8 @@ export function TextField({ id, label, value, onChange, type = 'text', inputMode
         aria-invalid={error ? true : undefined}
         aria-busy={busy || undefined}
         aria-describedby={ids}
-        className="read-only:bg-muted"
       />
-      {error && (
-        <p id={`${id}-error`} className="font-medium text-err">
-          {error}
-        </p>
-      )}
+      <FieldMessage id={`${id}-error`}>{error}</FieldMessage>
     </div>
   );
 }
