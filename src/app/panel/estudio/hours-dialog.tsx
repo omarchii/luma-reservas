@@ -50,7 +50,7 @@ export function HoursDialog(props: Props) {
       }}
       title="Horario del estudio"
       finalFocus={finalFocus}
-      className="lg:inset-0 lg:m-auto lg:overflow-hidden lg:h-fit lg:max-h-[calc(100dvh-40px)] lg:w-[min(940px,calc(100vw-40px))] lg:transition-[translate,opacity] lg:data-ending-style:translate-x-0 lg:data-ending-style:translate-y-3 lg:data-ending-style:opacity-0 lg:data-starting-style:translate-x-0 lg:data-starting-style:translate-y-3 lg:data-starting-style:opacity-0"
+      className="lg:w-[min(58.75rem,calc(100vw-2.5rem))] lg:overflow-hidden"
       footer={
         <>
           <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
