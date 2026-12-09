@@ -1,138 +1,58 @@
-import { Bell, Check } from 'lucide-react';
-import Link from 'next/link';
-import { useId } from 'react';
-import { Avatar } from '@/components/kit/avatar';
+import { Bell } from 'lucide-react';
 import { EmptyState } from '@/components/kit/empty-state';
 import { PageHead } from '@/components/kit/page-head';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { db } from '@/db';
-import { groupByDay, timeLabel } from '@/lib/notifications/group';
-import { notificationAction } from '@/lib/notifications/action-label';
-import { countUnread, listNotifications, type NotificationView } from '@/lib/notifications/service';
+import { listNotifications } from '@/lib/notifications/service';
+import { avisosDe, hayNuevos } from '@/lib/panel/avisos-fila';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { requirePanelSession } from '@/lib/session';
-import { cn } from '@/lib/utils';
-import { openNotificationAction } from './actions';
-import { FilterChips } from './filter-chips';
+import { AvisosLista } from './avisos-lista';
 import { MarkAllReadButton } from './mark-all-read-button';
 
 const TITLE_ID = 'avisos-titulo';
 
-export default async function AvisosPage({ searchParams }: { searchParams: Promise<{ ver?: string }> }) {
+/**
+ * Avisos (bloque 5, `avisos`). En el celular es una pantalla hija («LÜMA» y ✕, del armazón). En computadora lo normal
+ * es que se despliegue bajo la campana; aquí se llega por la dirección (una liga, un aviso, recargar), sin «dónde
+ * estás» (`migasDe` no da nada para `/panel/avisos`).
+ */
+export default async function AvisosPage() {
   const { real, viewed, viewAsEnded } = await requirePanelSession(); // cada página verifica; el layout no basta
   const member = viewed ?? real; // en "Ver como", los avisos de la persona vista, solo para mirar
-  const onlyUnread = (await searchParams).ver === 'sin-leer';
-  const items = await listNotifications(db, member.id, 50);
-  // El número es el de la campanita (todos los sin leer); la lista filtrada sale de los 50 que se cargaron.
-  const unreadCount = await countUnread(db, member.id);
-  const shown = onlyUnread ? items.filter((i) => !i.readAt) : items;
-  const days = groupByDay(shown, new Date());
+  const storage = getPhotoStorage();
+  const avisos = avisosDe(await listNotifications(db, member.id, 50), new Date(), (k) => storage.url(k));
+  const marcar = !viewed && !viewAsEnded && hayNuevos(avisos);
 
   return (
-    <div className="mx-auto flex w-full max-w-[760px] flex-col gap-[26px]">
-      <PageHead
-        id={TITLE_ID}
-        eyebrow="Para ti"
-        title="Avisos"
-        className="rise"
-        actions={!viewed && !viewAsEnded && items.some((i) => !i.readAt) ? <MarkAllReadButton titleId={TITLE_ID} /> : undefined}
-      />
-
-      {items.length > 0 && <FilterChips onlyUnread={onlyUnread} unreadCount={unreadCount} className="rise" order={1} />}
-
-      {items.length === 0 ? (
-        <EmptyState
-          className="rise"
-          icon={<Bell />}
-          title={
-            <>
-              Todo en <em className="hl">calma.</em>
-            </>
-          }
-          action={
-            <Link href="/panel" className={buttonVariants({ variant: 'outline' })}>
-              Volver al inicio
-            </Link>
-          }
-        >
-          <p>Cuando haya algo para ti, te avisamos aquí y en la campanita.</p>
-        </EmptyState>
-      ) : shown.length === 0 ? (
-        <EmptyState
-          className="rise [--i:2]"
-          icon={<Check />}
-          title="No tienes avisos sin leer"
-          action={
-            <Link href="/panel/avisos" scroll={false} className={buttonVariants({ variant: 'outline' })}>
-              Ver todos
-            </Link>
-          }
-        >
-          <p>Ya viste todo. Buen trabajo.</p>
-        </EmptyState>
+    <div className="mx-auto flex w-full max-w-[42.5rem] flex-col gap-4">
+      <PageHead id={TITLE_ID} eyebrow="Para ti" title="Avisos" className="rise" />
+      {avisos.length === 0 ? (
+        <Card className="rise gap-0 p-0" style={{ '--i': 1 } as React.CSSProperties}>
+          <EmptyState enTarjeta className="py-16" icon={<Bell />} title="Todo en calma">
+            <p>Cuando haya algo para ti, te avisamos aquí y en la campana.</p>
+          </EmptyState>
+        </Card>
       ) : (
-        days.map((day, i) => <DaySection key={day.items[0].id} label={day.label} items={day.items} order={i + 2} canOpen={!viewed && !viewAsEnded} />)
+        <>
+          {/* Celular: sobre la tarjeta, a la derecha (`.b5-avt`, `-8 0`). Computadora: dentro de la tarjeta de 680, arriba
+              de la lista y sin el margen (`.b5-avp .b5-avt`, p5-linea.css:142; `f === 'pagina'`, p5-linea.js:264). Una
+              sola se ve a la vez; la escondida no cuenta para el lector. */}
+          {marcar && (
+            <div className="-my-2 flex justify-end lg:hidden">
+              <MarkAllReadButton titleId={TITLE_ID} />
+            </div>
+          )}
+          <Card className="rise gap-0 px-5 py-2 lg:px-6" style={{ '--i': 1 } as React.CSSProperties}>
+            {marcar && (
+              <div className="hidden justify-end lg:flex">
+                <MarkAllReadButton titleId={TITLE_ID} />
+              </div>
+            )}
+            <AvisosLista avisos={avisos} />
+          </Card>
+        </>
       )}
     </div>
-  );
-}
-
-/** Un día de avisos: su título y su lista. El id del título sale de useId, no del orden ni del texto. */
-function DaySection({ label, items, order, canOpen }: { label: string; items: NotificationView[]; order: number; canOpen: boolean }) {
-  const headingId = useId();
-  return (
-    <section className="rise" style={{ '--i': order } as React.CSSProperties} aria-labelledby={headingId}>
-      <h2 id={headingId} className="mb-2.5 ml-1 font-sans text-sm leading-[1.2] font-medium tracking-[.16em] text-muted-foreground uppercase">
-        {label}
-      </h2>
-      <ul className="rounded-lg bg-surface px-2 py-1 shadow-line-ring">
-        {items.map((n, j) => {
-          const unread = !n.readAt;
-          const prevUnread = j > 0 && !items[j - 1].readAt;
-          const action = notificationAction(n.href);
-          return (
-            <li
-              key={n.id}
-              className={cn(
-                'flex flex-wrap items-center gap-x-3 rounded-[var(--r-m)] border-t px-2 py-1.5 transition-colors duration-[var(--t-base)] lg:flex-nowrap',
-                j === 0 || unread || prevUnread ? 'border-transparent' : 'border-border',
-                unread && 'bg-accent',
-                unread && prevUnread && 'mt-1',
-              )}
-            >
-              <form action={openNotificationAction.bind(null, n.id)} className="min-w-0 flex-1 basis-full lg:basis-0">
-                <button
-                  type="submit"
-                  className="group flex min-h-16 w-full items-start gap-3.5 rounded-[var(--r-m)] py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--em)]"
-                >
-                  {n.actor ? (
-                    <Avatar name={n.actor.name} src={n.actor.photoKey ? getPhotoStorage().url(n.actor.photoKey) : null} className="text-ink" />
-                  ) : (
-                    <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-full bg-tint text-ink">
-                      <Bell className="size-5" />
-                    </span>
-                  )}
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span id={`aviso-${n.id}`} className={cn('leading-[1.4]', unread ? 'text-ink' : 'text-muted-foreground')}>
-                      {unread && <span className="sr-only">Sin leer: </span>}
-                      {n.message}
-                    </span>
-                    <span className="text-[15px] text-muted-foreground">{timeLabel(n.createdAt)}</span>
-                  </span>
-                  {unread && <span aria-hidden className="glow mt-2 size-[11px] shrink-0 rounded-full bg-[var(--hi)]" />}
-                </button>
-              </form>
-              {action && unread && canOpen && (
-                <form action={openNotificationAction.bind(null, n.id)} className="mb-2.5 ml-[58px] lg:m-0 lg:mr-1">
-                  <Button type="submit" variant="tint" size="sm" aria-describedby={`aviso-${n.id}`}>
-                    {action}
-                  </Button>
-                </form>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
   );
 }
