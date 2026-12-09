@@ -85,7 +85,7 @@ function DaySection({ label, items, order, canOpen }: { label: string; items: No
       <h2 id={headingId} className="mb-2.5 ml-1 font-sans text-sm leading-[1.2] font-medium tracking-[.16em] text-muted-foreground uppercase">
         {label}
       </h2>
-      <ul className="rounded-lg bg-surface px-2 py-1 shadow-[0_0_0_1px_var(--line)]">
+      <ul className="rounded-lg bg-surface px-2 py-1 shadow-line-ring">
         {items.map((n, j) => {
           const unread = !n.readAt;
           const prevUnread = j > 0 && !items[j - 1].readAt;

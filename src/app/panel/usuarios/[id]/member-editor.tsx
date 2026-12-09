@@ -44,7 +44,7 @@ type TeamOption = { id: string; name: string };
 /** linked: su ficha actual; options: las fichas libres más la suya; openRequest: su ficha tiene una solicitud en revisión. */
 type TeamData = { linked: TeamOption | null; options: TeamOption[]; openRequest: boolean };
 
-const card = 'rounded-lg bg-surface p-5 shadow-[0_0_0_1px_var(--line)] md:p-6';
+const card = 'rounded-lg bg-surface p-5 shadow-line-ring md:p-6';
 
 export function MemberEditor({
   member,

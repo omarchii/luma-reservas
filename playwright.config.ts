@@ -16,7 +16,13 @@ export default defineConfig({
   timeout: 60_000,
   // La máquina de la CI es más lenta que una computadora.
   expect: { timeout: process.env.CI ? 15_000 : 5_000 },
-  use: { baseURL: `http://localhost:${PUERTO}`, locale: 'es-MX' },
+  use: {
+    baseURL: `http://localhost:${PUERTO}`,
+    locale: 'es-MX',
+    // Las capturas de la red (pnpm red) se comparan punto por punto: sin «partial raster», Chromium vuelve a pintar entero lo
+    // que cambia y el suavizado de los bordes curvos sale igual en dos corridas (si no, a veces cambia ±1 en unas esquinas).
+    ...(process.env.CAPTURAS ? { launchOptions: { args: ['--disable-partial-raster'] } } : {}),
+  },
   projects: [
     { name: 'preparar', testMatch: /preparar\.setup\.ts/ },
     // Entra una vez como alumna y guarda la sesión (tests/e2e/alumna.setup.ts).

@@ -3,7 +3,7 @@ import type { DbOrTx } from '@/db';
 import { booking, classSession, student, studentNotification, waitlistEntry } from '@/db/schema';
 import { horaDeLaClave } from '@/lib/avisos/vigencia';
 import { HOLDING } from '@/lib/booking/decide';
-import { getBookingRules } from '@/lib/booking/rules';
+import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { NO_ENCONTRADA, SIN_PERMISO, acceso, type Equipo } from './acceso';
@@ -21,13 +21,25 @@ export type Entrega = {
   /** EmailResult y PushResult (`src/lib/avisos/canales.ts`); vacíos mientras se manda o si es de antes de los envíos. */
   correo: string | null;
   app: string | null;
+  /** El aviso de la alumna (`student_notification.id`), para «Ya se enteró». */
+  avisoId: string;
+  avisoAt: Date;
+  /** Ella lo abrió en su app (`readAt`). */
+  leido: boolean;
 };
 const ORDEN: Record<EstadoEntrega, number> = { no_le_llego: 0, enviando: 1, le_llego: 2, de_antes: 3 };
+
+/**
+ * La reserva (o la fila de espera) de la clave del aviso: su segundo pedazo («cancelada:<reserva>», «movida:<reserva>:<hora>»,
+ * «espera-movida:<fila>:<hora>»). `te-esperan.ts` lleva una copia en SQL (`split_part`): si cambia una, cambia la otra.
+ */
+export const refDeLaClave = (key: string) => key.split(':')[1];
 
 /** Quien sigue en la fila de espera (esperando o con un lugar ofrecido), como `HOLDING` con las reservas. */
 const EN_LA_FILA = ['esperando', 'ofrecida'] as const;
 
-function estadoDe(n: { deliveredAt: Date | null; emailResult: string | null; pushResult: string | null }): EstadoEntrega {
+/** La única regla de cómo salió un aviso; `te-esperan.ts` la usa para no leer de más. */
+export function estadoDe(n: { deliveredAt: Date | null; emailResult: string | null; pushResult: string | null }): EstadoEntrega {
   // Primero lo que ya salió: con el push enviado y el correo aún en camino (vuelta sin terminar), ya le llegó.
   if (n.emailResult === 'enviado' || n.pushResult === 'enviado') return 'le_llego';
   if (n.deliveredAt === null) return 'enviando';
@@ -59,11 +71,17 @@ async function deQuien(db: DbOrTx, classId: string, tipo: TipoAvisoClase) {
  * Por cada alumna de la clase, cómo salió el último aviso de ese tipo (spec 2A, sección 7: «a quién no le llegó por
  * ningún canal, para que le avise de otra forma»). Lo ven quienes ven la clase y pueden cambiarla o reservar por alumnas
  * (decisión 10: Gerencia y Recepción, la coach no). El teléfono sale solo por eso; nada de salud. Primero a quien no le
- * llegó; con el mismo estado, por nombre y apellido.
+ * llegó; con el mismo estado, por nombre y apellido. `rules`, si ya se leyeron (el Inicio pide varias clases a la vez).
  */
-export async function entregaDeAvisos(db: DbOrTx, e: Equipo, input: { classId: string; tipo: TipoAvisoClase }, now: Date): Promise<Entrega[]> {
+export async function entregaDeAvisos(
+  db: DbOrTx,
+  e: Equipo,
+  input: { classId: string; tipo: TipoAvisoClase },
+  now: Date,
+  rules?: BookingRules,
+): Promise<Entrega[]> {
   const [c] = isUuid(input.classId) ? await db.select().from(classSession).where(eq(classSession.id, input.classId)) : [];
-  const a = c ? acceso(e, c, now, await getBookingRules(db)) : null;
+  const a = c ? acceso(e, c, now, rules ?? (await getBookingRules(db))) : null;
   if (!c || !a?.ver) throw new UserFacingError(NO_ENCONTRADA);
   if (!a.entrega) throw new UserFacingError(SIN_PERMISO);
   // Una sola lectura de las reservas (o filas) de la clase: sus ids (para la clave del aviso) y sus alumnas.
@@ -82,11 +100,13 @@ export async function entregaDeAvisos(db: DbOrTx, e: Equipo, input: { classId: s
   const reemplazado = (key: string) => input.tipo === 'coach_cambiada' && c.movedAt !== null && c.movedAt.getTime() > horaDeLaClave(key);
   // La clave lleva la reserva (o la fila) en su segundo pedazo («cancelada:<reserva>», «movida:<reserva>:<hora>»,
   // «espera-movida:<fila>:<hora>»): solo los de esta clase.
-  const deLaClase = avisos.filter((x) => ids.has(x.n.dedupeKey.split(':')[1]) && !reemplazado(x.n.dedupeKey));
+  const deLaClase = avisos.filter((x) => ids.has(refDeLaClave(x.n.dedupeKey)) && !reemplazado(x.n.dedupeKey));
   const ultimo = new Map<string, (typeof deLaClase)[number]>();
   for (const x of deLaClase) if (!ultimo.has(x.s.id) || ultimo.get(x.s.id)!.n.createdAt < x.n.createdAt) ultimo.set(x.s.id, x);
   return [...ultimo.values()]
-    .map(({ n, s }): Entrega => ({ alumna: s, estado: estadoDe(n), correo: n.emailResult, app: n.pushResult }))
+    .map(({ n, s }): Entrega => ({
+      alumna: s, estado: estadoDe(n), correo: n.emailResult, app: n.pushResult, avisoId: n.id, avisoAt: n.createdAt, leido: n.readAt !== null,
+    }))
     .sort(
       (x, y) =>
         ORDEN[x.estado] - ORDEN[y.estado] ||

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, casos, esComputadora, visit } from './alumna-helpers';
+import { fotoFijaDe } from './capturas-comun';
 
 // Capturas de los tres puntos del 2e-espera (D-31; ELECCIONES-2E §11), para compararlas con el dibujo
 // (AWx3xLFNJmwsWKrAfEQ6W7 v1, `2e-tres-puntos.html`). Solo con TRES_PUNTOS=1; quedan en fidelidad/tres-puntos/ (no va a
@@ -8,6 +9,10 @@ import { ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, casos
 // Se corre sola: `TRES_PUNTOS=1 ... playwright test --project=alumna-preparar --project=alumna-telefono
 // --project=alumna-computadora capturas-tres-puntos`. Solo mira: la ✕ de los avisos solo se recuerda en la sesión del
 // navegador de la prueba, y el «No lo quiero» de Irene se corta antes de llegar.
+// Cada captura sale con fotoFija (capturas-comun.ts), como la red de la base compartida (pnpm red alumna): sin animaciones
+// y sin reloj. Las horas, las fechas, «hace N min», las cuentas regresivas (también su aro) y el saludo se escriben fijos en
+// la imagen («12:00», «7 de diciembre», «1 h 30 min»):
+// al compararla con el dibujo, esas letras no son las de la app.
 test.skip(!process.env.TRES_PUNTOS, 'Solo con TRES_PUNTOS=1');
 test.setTimeout(180_000);
 
@@ -22,7 +27,7 @@ async function quieta(page: Page) {
 async function foto(l: Locator, nombre: string) {
   await quieta(l.page());
   await l.scrollIntoViewIfNeeded();
-  await l.screenshot({ path: `fidelidad/tres-puntos/${nombre}.png` });
+  await fotoFijaDe(l, `fidelidad/tres-puntos/${nombre}.png`);
 }
 
 /** Cierra los avisos «Se liberó tu lugar» que salen al abrir la app (Olga trae dos). */
@@ -62,9 +67,9 @@ test.describe('La semana (Olga: «Te espera» y «Tuya»)', () => {
       // G34: la semana en números con el punto gris («Ya pasó» o «Cerrada») y, si hay, un turno con dos coaches («Dos»).
       // Depende de la hora: la semana trae las clases de hoy que e2e-prepare creó, y las crea desde la hora de arranque;
       // el cierre por omisión es de 0 minutos. Así, el punto gris solo sale si una clase de hoy empieza durante la corrida.
-      // Sin ninguna, lo avisa y no la toma. Para tomarla: la imagen de `pnpm test:e2e:hora` arrancando a las 7:59:10 de
-      // Cancún (la de las 8:00 ya pasó cuando llega esta prueba), con `-e TRES_PUNTOS=1` y un volumen en /app/fidelidad
-      // (e2e-hora.cjs no pasa TRES_PUNTOS ni saca las capturas).
+      // Sin ninguna, lo avisa y no la toma. Para tomarla: `TRES_PUNTOS=1 pnpm test:e2e:hora "<día> 07:59:10" …` (la de las 8:00
+      // ya pasó cuando llega esta prueba); e2e-hora.cjs pasa TRES_PUNTOS al contenedor y saca las capturas a
+      // test-results-hora/fidelidad.
       await page.setViewportSize({ width: 1024, height: 1000 });
       const grises = await semana.locator('.sr-only').filter({ hasText: /ya pasó|reservas cerradas/ }).count();
       const dos = await semana.locator('small').filter({ hasText: /^Dos/ }).count();

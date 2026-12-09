@@ -77,6 +77,8 @@ describe('devolverle una clase', () => {
       movimientosDespues: movimientos.length, filaMovida: false, createdAt: NOW,
     });
     expect((await db.select().from(auditLog))[0].summary).toBe('Le regresó a Ana una clase · Se enfermó');
+    // «Lo último» lo enseña sin el motivo (privacidad, revisión de la tarea 7 del Inicio).
+    expect(saldo.sinElMotivo((await db.select().from(auditLog))[0].summary)).toBe('Le regresó a Ana una clase');
     expect(await invariantesReservas(db, ana, NOW)).toEqual([]);
   });
   it('no dos veces; no una que no se perdió; no en el Ilimitado; la coach no', async () => {
@@ -202,6 +204,12 @@ describe('ajustar lo suyo', () => {
       movimientosDespues: movimientos.length, filaMovida: false, createdAt: NOW,
     });
     expect((await db.select().from(auditLog))[0].summary).toBe('Ajustó el paquete de Ana: le dejó 9 clases, hasta el 30 dic · Corrección');
+    expect(saldo.sinElMotivo((await db.select().from(auditLog))[0].summary)).toBe('Ajustó el paquete de Ana: le dejó 9 clases, hasta el 30 dic');
+  });
+  it('sinElMotivo corta solo un motivo de la lista, al final', () => {
+    for (const m of Object.values(saldo.MOTIVO_TEXTO)) expect(saldo.sinElMotivo(`Le regresó a Ana · Sol una clase · ${m}`)).toBe('Le regresó a Ana · Sol una clase');
+    expect(saldo.sinElMotivo('Le regresó a Ana · Sol una clase')).toBe('Le regresó a Ana · Sol una clase');
+    expect(saldo.sinElMotivo('Deshizo la clase devuelta a Ana')).toBe('Deshizo la clase devuelta a Ana');
   });
   it('solo la fecha: sin movimiento de clases', async () => {
     const gerencia = await makeEquipo(db, 'duena');

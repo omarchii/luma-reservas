@@ -7,7 +7,7 @@ import { Segmented } from '@/components/kit/segmented';
 import { WebTeamCard } from '@/components/web-preview/team-card';
 import { cn } from '@/lib/utils';
 
-export const CARD = 'rounded-[var(--r-l)] bg-surface p-5 shadow-[0_0_0_1px_var(--line)] lg:p-6';
+export const CARD = 'rounded-[var(--r-l)] bg-surface p-5 shadow-line-ring lg:p-6';
 export const EYEBROW = 'text-[13px] leading-[1.2] font-medium tracking-[.16em] text-muted-foreground uppercase';
 
 type Card = { name: string; role: string; certification: string; bio: string; photoUrl: string | null };

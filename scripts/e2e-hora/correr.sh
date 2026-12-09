@@ -20,7 +20,7 @@ cd /src
 set +e
 tar --exclude=./node_modules --exclude=./.next --exclude='./.pglite*' --exclude='./.fotos*' --exclude=./test-results \
   --exclude=./test-results-hora --exclude=./playwright-report --exclude='./.publicar-simulado*' \
-  --exclude=./tests/e2e/.auth --exclude=./tests/e2e/fixtures --exclude=./.git \
+  --exclude=./tests/e2e/.auth --exclude=./tests/e2e/fixtures --exclude=./.git --exclude=./fidelidad \
   --warning=no-file-changed --warning=no-file-removed --ignore-failed-read -cf - . | (cd /app && tar -xf -)
 ESTADOS=("${PIPESTATUS[@]}")
 set -e
@@ -41,7 +41,23 @@ if [ "$DESFASE" -ge 0 ]; then export FAKETIME="+${DESFASE}"; else export FAKETIM
 export LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1
 echo "› Hora de las pruebas: $(date '+%Y-%m-%d %H:%M:%S %Z') (desfase ${FAKETIME} s)"
 
-# Los resultados van directo a /salida (test-results-hora/ del worktree). Con `exec`, Ctrl+C y `docker stop` llegan
-# a Playwright, que corta y cierra el servidor.
+# Los resultados van directo a /salida (test-results-hora/ del worktree). fidelidad/ no se copia de /src (arriba): la
+# base y las capturas de antes no entran, y lo que se saca afuera es solo de esta corrida.
 find /salida -mindepth 1 -delete 2>/dev/null || true
-exec ./node_modules/.bin/playwright test --output /salida "$@"
+# Sin exec: al terminar se copian las capturas (fidelidad/) a /salida para que la red las compare afuera.
+# Playwright va en segundo plano y el script lo espera: Ctrl+C y `docker stop` (que --init le manda a este script)
+# se le pasan con el trap, y él corta y cierra el servidor. Sin set -e: si fallan las pruebas, igual se copia.
+set +e
+./node_modules/.bin/playwright test --output /salida "$@" &
+HIJO=$!
+trap 'kill -INT "$HIJO" 2>/dev/null' INT
+trap 'kill -TERM "$HIJO" 2>/dev/null' TERM
+wait "$HIJO"
+estado=$?
+# Una señal corta el wait antes de que Playwright termine de cerrar: se le sigue esperando.
+while kill -0 "$HIJO" 2>/dev/null; do
+  wait "$HIJO"
+  estado=$?
+done
+if [ -d fidelidad ]; then cp -r fidelidad /salida/fidelidad; fi
+exit $estado

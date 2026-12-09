@@ -241,7 +241,7 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
 
 function Section({ id, title, description, notice, children }: { id: string; title: string; description?: string; notice?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-[18px] rounded-lg bg-surface p-5 shadow-[0_0_0_1px_var(--line)] lg:p-6">
+    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-[18px] rounded-lg bg-surface p-5 shadow-line-ring lg:p-6">
       <div className="flex flex-col gap-1">
         <h2 id={`${id}-title`} tabIndex={-1} className="text-[22px] outline-none">
           {title}

@@ -14,6 +14,7 @@ import { BORRADOR_PAUSA, alertaTexto, faltaTexto, recuperarBorrador, resumenPaus
 import type { PaqueteCongelable } from '@/lib/alumna/congelar';
 import { MOTIVOS, OTRO_TEXTO } from '@/lib/alumna/mis-clases-textos';
 import type { FreezeReason } from '@/lib/booking/freeze';
+import { prefersReducedMotion } from '@/lib/breakpoints';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { cn } from '@/lib/utils';
 import { Calendario } from './calendario';
@@ -201,7 +202,7 @@ export function PausaForm({
   /** El calendario (y en celular, el resumen) se sacude y el teléfono vibra si puede; con «reducir movimiento», solo el aviso. */
   function sacudir() {
     if ('vibrate' in navigator) navigator.vibrate(60);
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (prefersReducedMotion()) return;
     // En computadora el resumen no es una tarjeta y no se mueve; solo el calendario.
     const celular = !window.matchMedia('(min-width: 64rem)').matches;
     for (const el of celular ? [cal.current, resCel.current] : [cal.current]) el?.animate(SACUDE, { duration: 500, easing: 'cubic-bezier(0.36, 0.07, 0.19, 0.97)' });

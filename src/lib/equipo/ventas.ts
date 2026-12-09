@@ -71,6 +71,16 @@ export const comoPago = (totalCents: number, pagos: LineaDePago[]) =>
     ? `${formatMXN(totalCents)} ${FORMA_TEXTO[pagos[0].method]}`
     : `${formatMXN(totalCents)}: ${yLista(pagos.map((p) => `${formatMXN(p.amountCents)} ${FORMA_TEXTO[p.method]}`))}`;
 
+/**
+ * La bitácora de una venta (`venderPaquete`) sin el cobro: «Le vendió 12 clases a Ana · $2,100 en efectivo» → «Le vendió
+ * 12 clases a Ana». Lo usa «Lo último» del Inicio, donde no entra el dinero. `comoPago` siempre empieza con `formatMXN`
+ * («$…»), así que se corta en el último « · $»; una cortesía, o un paquete con « · » en su nombre, quedan como están.
+ */
+export function sinElCobro(summary: string): string {
+  const corte = summary.lastIndexOf(' · $');
+  return corte === -1 ? summary : summary.slice(0, corte);
+}
+
 export type Venta = {
   ventaId: string; studentId: string; packageId: string; name: string; classes: number | null;
   totalCents: number; cortesia: boolean; pagos: LineaDePago[];

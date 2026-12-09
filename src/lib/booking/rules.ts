@@ -10,13 +10,16 @@ export const META_MAX = 10000;
 
 const int = (min: number, max: number, start: number) => z.number().int().min(min).max(max).default(start);
 
+/** Lo más que se puede abrir una clase antes (`abreDias`). Ningún aviso de una clase que no ha empezado es más viejo. */
+export const ABRE_DIAS_MAX = 60;
+
 /**
  * Las reglas de reservas, un campo por regla, con su valor de arranque. Las edita el estudio desde su panel (2B).
  * Agregar una regla = agregar un campo aquí con su .default(): lo ya guardado la toma sin migrar.
  */
 export const bookingRulesSchema = z.object({
   /** Reservar se abre estos días antes de la clase. */
-  abreDias: int(1, 60, 7),
+  abreDias: int(1, ABRE_DIAS_MAX, 7),
   /** Reservar se cierra estos minutos antes de que empiece (0 = hasta que empieza). */
   cierraMinutos: int(0, 240, 0),
   /** Cancelar hasta estas horas antes regresa la clase al paquete. */

@@ -17,7 +17,7 @@ function Card({
       data-size={size}
       data-variant={variant}
       className={cn(
-        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-lg bg-surface py-(--card-spacing) text-base text-ink shadow-[0_0_0_1px_var(--line)] [--card-spacing:--spacing(5)] md:[--card-spacing:--spacing(6)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(4)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 data-[variant=raised]:shadow-[var(--shadow),0_0_0_1px_var(--line)] data-[variant=sunk]:bg-sunk data-[variant=sunk]:shadow-none *:[img:first-child]:rounded-t-lg *:[img:last-child]:rounded-b-lg",
+        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-lg bg-surface py-(--card-spacing) text-base text-ink shadow-line-ring [--card-spacing:--spacing(5)] md:[--card-spacing:--spacing(6)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(4)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 data-[variant=raised]:shadow-[var(--shadow),0_0_0_1px_var(--line)] data-[variant=sunk]:bg-sunk data-[variant=sunk]:shadow-none *:[img:first-child]:rounded-t-lg *:[img:last-child]:rounded-b-lg",
         className
       )}
       {...props}

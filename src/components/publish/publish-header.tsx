@@ -13,7 +13,7 @@ const PUBLISH_HREF = '/panel/publicar';
 // P3 `.pub`: pastilla blanca con borde fino; con cambios, la luz late (glow) y "Publicar" va en carbón
 // (--primary), en tierra al pasar el puntero (--primary-hover).
 const PILL =
-  'relative inline-flex min-h-11 shrink-0 items-center gap-2 overflow-hidden rounded-full bg-surface font-medium whitespace-nowrap shadow-[0_0_0_1px_var(--line)]';
+  'relative inline-flex min-h-11 shrink-0 items-center gap-2 overflow-hidden rounded-full bg-surface font-medium whitespace-nowrap shadow-line-ring';
 // Solo para la que se toca (botón o enlace), no para la que solo informa en /panel/publicar.
 const ACTION =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-transform motion-safe:duration-(--t-press) motion-safe:active:scale-[.97] aria-disabled:opacity-60 aria-disabled:motion-safe:active:scale-100';
