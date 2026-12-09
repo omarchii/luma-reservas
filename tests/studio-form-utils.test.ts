@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY, changedPreviewFields, groupIssues, groupOf, withDefaults, type Values } from '@/app/panel/estudio/studio-form-utils';
+import { EMPTY, changedPreviewFields, groupIssues, groupOf, withDefaults, withSavedGroups, type Values } from '@/app/panel/estudio/studio-form-utils';
 import { SEED_SETTINGS } from '@/lib/content/seed-data';
 
 const base = (): Values => structuredClone(SEED_SETTINGS) as Values;
@@ -49,5 +49,15 @@ describe('changedPreviewFields', () => {
     b.horario.renglones[1].horas = '8AM - 1PM';
     expect(changedPreviewFields(a, b)).toEqual(['telefono', 'renglones']);
     expect(changedPreviewFields(a, base())).toEqual([]);
+  });
+});
+
+describe('withSavedGroups', () => {
+  it('regresa a lo guardado solo los grupos de la hoja que se cerró', () => {
+    const saved = base();
+    const now = { ...base(), contacto: { ...saved.contacto, correo: 'otro@correo.mx' }, redes: { instagram: 'https://instagram.com/otra' } };
+    const next = withSavedGroups(now, saved, ['contacto']);
+    expect(next.contacto).toEqual(saved.contacto);
+    expect(next.redes).toEqual({ instagram: 'https://instagram.com/otra' });
   });
 });

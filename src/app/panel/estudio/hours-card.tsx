@@ -1,11 +1,9 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { useState } from 'react';
 import { showUndo } from '@/components/kit/undo-toast';
-import { Button } from '@/components/ui/button';
-import { SAVED_FOR_PUBLISH } from '@/lib/messages';
-import { dayNames, panelTime, readWeek, sameTurnos, type HourRow, type Semana } from '@/lib/settings/hours';
+import { useListoPublicar } from '@/components/publish/use-listo-publicar';
+import { dayNames, readWeek, sameTurnos, type HourRow, type Semana } from '@/lib/settings/hours';
 import { HoursDialog } from './hours-dialog';
 
 type Props = {
@@ -14,15 +12,19 @@ type Props = {
   saving: boolean;
   save: (week: Semana, force?: boolean) => Promise<'ok' | 'conflict' | { message: string }>;
   load: () => Promise<HourRow[] | { message: string }>;
+  /** Lo que abre la ventana (el «Cambiar» de la tarjeta). Solo con `canEdit`. */
+  children: (abrir: () => void) => React.ReactNode;
+  /** El botón que la abre (lo pinta quien llama, con este ref): al cerrar la ventana el foco vuelve ahí. */
+  trigger: React.RefObject<HTMLButtonElement | null>;
 };
 
-/** En Datos del estudio solo va el resumen; el horario se cambia en su ventana, que lo guarda de una vez. */
-export function HoursCard({ rows, canEdit, saving, save, load }: Props) {
+/** El horario de atención se cambia en su ventana, día por día, que lo guarda de una vez; lo que se ve lo pinta la tarjeta de Estudio. */
+export function HoursEditor({ rows, canEdit, saving, save, load, children, trigger }: Props) {
+  const listo = useListoPublicar();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Semana>([]);
   const [conflict, setConflict] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
   const stored = readWeek(rows);
 
   function show(week: Semana) {
@@ -53,7 +55,7 @@ export function HoursCard({ rows, canEdit, saving, save, load }: Props) {
     const r = await save(draft, force);
     if (r === 'ok') {
       setOpen(false);
-      toast.success(SAVED_FOR_PUBLISH);
+      listo();
     } else if (r === 'conflict') setConflict((n) => n + 1);
     else setError(r.message);
   }
@@ -71,33 +73,7 @@ export function HoursCard({ rows, canEdit, saving, save, load }: Props) {
 
   return (
     <>
-      {rows.length > 0 ? (
-        <dl className="flex flex-col">
-          {rows.map((r, i) => (
-            <div key={i} className="flex flex-wrap justify-between gap-x-5 gap-y-0.5 border-t border-line py-2.5 first:border-t-0 first:pt-0">
-              <dt className="font-medium">{r.dias}</dt>
-              <dd className="text-muted-foreground tabular-nums">
-                {r.turnos?.length ? (
-                  r.turnos.map(([a, b]) => (
-                    <span key={a} className="block">
-                      {panelTime(a)} a {panelTime(b)}
-                    </span>
-                  ))
-                ) : (
-                  <span>{r.horas}</span>
-                )}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      ) : (
-        <p className="text-muted-foreground">Todavía no hay horario.</p>
-      )}
-      {canEdit && (
-        <Button ref={trigger} type="button" variant="secondary" size="sm" className="self-start" onClick={() => show(stored.week)}>
-          Cambiar horario
-        </Button>
-      )}
+      {canEdit && children(() => show(stored.week))}
       <HoursDialog
         open={open}
         week={draft}

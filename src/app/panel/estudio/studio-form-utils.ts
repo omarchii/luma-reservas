@@ -80,3 +80,10 @@ export function changedPreviewFields(a: Values, b: Values): string[] {
   if (JSON.stringify(a.horario.renglones) !== JSON.stringify(b.horario.renglones)) out.push('renglones');
   return out;
 }
+
+/** Cerrar una hoja de Estudio sin guardar: sus grupos vuelven a lo guardado; lo demás se queda como está. */
+export function withSavedGroups(values: Values, saved: Values, keys: readonly SettingKey[]): Values {
+  const next = { ...values };
+  for (const k of keys) (next as Record<SettingKey, unknown>)[k] = saved[k];
+  return next;
+}

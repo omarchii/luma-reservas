@@ -1,79 +1,95 @@
 'use client';
 
-import { ExternalLink, Eye, Lock } from 'lucide-react';
+import { CalendarX, Clock, ExternalLink, House, Lock, Mail, MapPin, MessageCircle, Navigation, Pencil, Phone } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { toast } from 'sonner';
 import { ConflictNotice } from '@/components/conflict-notice';
+import { ConLado } from '@/components/kit/con-lado';
+import { Entra } from '@/components/kit/entra';
+import { BotonGuardar, PreguntaAlSalir } from '@/components/kit/guardar';
 import { Notice } from '@/components/kit/notice';
 import { PageHead } from '@/components/kit/page-head';
-import { Pill } from '@/components/kit/pill';
 import { Sheet } from '@/components/kit/sheet';
 import { LimitedField, isFormOverLimit } from '@/components/limited-field';
-import { UnpublishedNote } from '@/components/publish/unpublished-note';
-import { useSaveBar } from '@/components/shell/save-bar-context';
-import { SAVED_FOR_PUBLISH } from '@/lib/messages';
 import { PhoneField } from '@/components/phone-field';
+import { UnpublishedNote } from '@/components/publish/unpublished-note';
+import { useListoPublicar } from '@/components/publish/use-listo-publicar';
 import { TextField } from '@/components/text-field';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
-import { WebContact, type WebContactField } from '@/components/web-preview/contact';
-import { WebHours } from '@/components/web-preview/hours';
-import { WEB_PHONE } from '@/components/web-preview/web-scope';
+import { IconoInstagram, WebPie, type WebPieField } from '@/components/web-preview/footer';
 import { TEXT_LIMITS } from '@/lib/content/limits';
 import { digitsOf } from '@/lib/phone';
 import type { SettingKey } from '@/lib/settings/schemas';
-import { HoursCard } from './hours-card';
-import { fieldId, useStudioForm, type Initial, type Values } from './use-studio-form';
+import { datosDe, type IconoDato, type TarjetaId } from './estudio-vista';
+import { HoursEditor } from './hours-card';
+import { fieldId, useStudioForm, type Initial } from './use-studio-form';
 
-type Form = ReturnType<typeof useStudioForm>;
+/** Las tarjetas, en el orden del dibujo (ES5, p5-linea.js:94-98), con los grupos de ajustes de cada una. «Enlace para reservar» no va: el dato se queda hasta la 3g. */
+const TARJETAS = [
+  { id: 'contacto', titulo: 'Contacto', keys: ['contacto'], icono: Phone },
+  { id: 'direccion', titulo: 'Dirección', keys: ['direccion'], icono: MapPin },
+  { id: 'horario', titulo: 'Horario de atención', keys: ['horario'], icono: Clock },
+  { id: 'redes', titulo: 'Redes', keys: ['redes'], icono: IconoInstagram },
+] as const satisfies readonly { id: TarjetaId; titulo: string; keys: readonly SettingKey[]; icono: unknown }[];
+type Tarjeta = (typeof TARJETAS)[number];
 
-/** Las tarjetas de la pantalla, en orden, y los grupos de ajustes de cada una. */
-const SECTIONS = [
-  { id: 'contacto', keys: ['contacto'] },
-  { id: 'direccion', keys: ['direccion'] },
-  { id: 'redes', keys: ['redes', 'reservas'] },
-] as const satisfies readonly { id: string; keys: readonly SettingKey[] }[];
-type SectionId = (typeof SECTIONS)[number]['id'];
+const ICONOS: Record<IconoDato, React.ComponentType<{ className?: string }>> = {
+  telefono: Phone,
+  whatsapp: MessageCircle,
+  correo: Mail,
+  calle: MapPin,
+  ciudad: House,
+  mapa: Navigation,
+  horario: Clock,
+  cerrado: CalendarX,
+  instagram: IconoInstagram,
+};
 
-const afterPaint = (fn: () => void) => requestAnimationFrame(() => requestAnimationFrame(fn));
+/** La tarjeta del dibujo (`d-tj b3-tj`, p3-linea.css:41-42): 8 20 en celular, 10 24 en computadora; sin el relleno propio de `Card`. */
+const TARJETA = 'gap-0 px-5 py-2 lg:px-6 lg:py-2.5';
 
 export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit: boolean }) {
   const f = useStudioForm(initial, canEdit);
+  const listo = useListoPublicar();
   const formRef = useRef<HTMLFormElement>(null);
-  const bar = useSaveBar({ dirty: f.dirty, saving: f.saving, error: f.barError, onSave: () => f.save(), onDiscard: f.discard, form: formRef });
-  const [previewOpen, setPreviewOpen] = useState(false);
+  const horarioRef = useRef<HTMLButtonElement>(null);
+  // La hoja de la última tarjeta que se abrió: se queda pintada mientras la hoja baja al cerrarse.
+  const [hoja, setHoja] = useState<Tarjeta | null>(null);
+  const [abierta, setAbierta] = useState(false);
+  const v = f.values;
 
-  // La primera tarjeta con cambio ajeno: su aviso es el que se anuncia y toma el foco.
-  const firstClash = f.conflict ? SECTIONS.find((s) => s.keys.some((k) => f.conflict!.keys.includes(k)))?.id : undefined;
-
-  // "Guardar lo mío": si algo se pasó de su límite, el envío normal lo avisa y lleva el foco ahí.
-  async function force() {
-    if (isFormOverLimit(formRef.current)) return formRef.current!.requestSubmit();
-    const section = firstClash;
-    const ok = await f.save(true);
-    if (ok) toast.success(SAVED_FOR_PUBLISH);
-    // Cuando ya se pintó: si quedó guardado, al título de la tarjeta (el aviso se fue); si no, al dato por corregir.
-    afterPaint(() => {
-      const target = ok
-        ? document.getElementById(`${section ?? 'contacto'}-title`)
-        : (document.querySelector<HTMLElement>('main [aria-invalid="true"]') ?? document.querySelector<HTMLElement>('main [data-savebar-focus]'));
-      target?.focus();
-    });
+  function abrir(t: Tarjeta) {
+    setSplitNumbers(false);
+    setHoja(t);
+    setAbierta(true);
   }
-  const conflictFor = (id: SectionId) => {
-    const keys = SECTIONS.find((s) => s.id === id)!.keys;
-    return f.conflict && keys.some((k) => f.conflict!.keys.includes(k)) ? (
-      <ConflictNotice key={f.conflict.n} primary={firstClash === id} busy={f.saving} onReload={() => void f.loadLatest()} onForce={() => void force()} />
-    ) : null;
-  };
+  function cerrar() {
+    // Mientras guarda no se cierra: lo que vuelve del servidor se pondría encima de lo ya regresado.
+    if (f.saving) return;
+    if (hoja) f.revert(hoja.keys);
+    setAbierta(false);
+  }
+  async function guardar(force = false) {
+    // Pasado de su límite: el envío normal lo detiene LimitedField (aviso y foco en el campo).
+    if (isFormOverLimit(formRef.current)) return formRef.current!.requestSubmit();
+    if (await f.save(force)) {
+      setAbierta(false);
+      listo('Listo.');
+      return;
+    }
+    // Sin la barra de guardar (que llevaba el foco), el foco va al primer campo que hay que corregir (tras pintar, para
+    // que ya traiga `aria-invalid`). Con choque no hay campo marcado y `ConflictNotice` se enfoca solo; no se lee
+    // `f.conflict` aquí, que después del `await` sería el valor de antes. (No `enfocarElError` de la 4.8: sin campo
+    // marcado iría al botón y le quitaría el foco a `ConflictNotice`.)
+    requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+  }
 
   const field = (key: SettingKey, name: string) => {
     const id = fieldId(key, name);
     return { id, readOnly: !canEdit, busy: f.saving, error: f.errors[id], onBlur: () => f.blur(key, name) };
   };
-  const v = f.values;
-
-  // "Es el mismo número": mientras esté prendido, el WhatsApp sigue al teléfono. Al apagarlo se queda el que había, para cambiarlo.
+  // «WhatsApp es el mismo número»: mientras esté prendido, el WhatsApp sigue al teléfono. Al apagarlo se queda el que había, para cambiarlo.
   const [splitNumbers, setSplitNumbers] = useState(false);
   const sameNumber = !splitNumbers && digitsOf(v.contacto.telefono) === v.contacto.whatsapp;
   function toggleSameNumber(on: boolean) {
@@ -81,97 +97,145 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
     if (on) f.set('contacto', { ...v.contacto, whatsapp: digitsOf(v.contacto.telefono) }, 'whatsapp');
   }
 
+  const cambiar = (t: Tarjeta) =>
+    t.id === 'horario' ? (
+      <HoursEditor rows={v.horario.renglones} canEdit={canEdit} saving={f.saving} save={f.saveHours} load={f.loadHours} trigger={horarioRef}>
+        {(abrirHorario) => <CambiarBoton ref={horarioRef} titulo={t.titulo} onClick={abrirHorario} />}
+      </HoursEditor>
+    ) : (
+      canEdit && <CambiarBoton titulo={t.titulo} onClick={() => abrir(t)} />
+    );
+
   return (
     <div className="flex flex-col gap-6">
-      <PageHead
-        eyebrow="Tu página"
-        title="Datos del"
-        highlight="estudio"
-        description="Lo que ven tus alumnas para encontrarte y escribirte."
-        actions={
-          <Button type="button" variant="secondary" className="lg:hidden" onClick={() => setPreviewOpen(true)}>
-            <Eye aria-hidden /> Ver cómo se ve
-          </Button>
-        }
-      />
-      <div className="empty:hidden">
+      <PageHead eyebrow="Ajustes" eyebrowPhoneOnly title="Estudio" />
+      {/* La nota de lo que espera a Gerencia va en su tarjeta blanca (5.1); sin nota, la tarjeta no se pinta. */}
+      <Card className={`${TARJETA} empty:hidden`}>
         <UnpublishedNote canEdit={canEdit} area="estudio" />
-      </div>
-      {!canEdit && (
-        <Notice tone="info" icon={Lock}>
-          Solo puedes ver estos datos. Para cambiarlos, pídele acceso a gerencia.
-        </Notice>
-      )}
-      {f.errorCount > 0 && (
-        <Notice tone="err">
-          <p className="font-medium">{f.errorCount === 1 ? 'Hay 1 dato por corregir antes de guardar.' : `Hay ${f.errorCount} datos por corregir antes de guardar.`}</p>
-          <p>Te lo marcamos abajo; en cuanto quede bien, el aviso se va.</p>
-        </Notice>
-      )}
+      </Card>
+      <ConLado
+        ladoLabel="Vista previa"
+        enAngosto="no"
+        lado={
+          <>
+            {/* La cabecera de la vista previa (b5h-pvh, p5-linea.css:303-304). */}
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase">Así se ve en tu página</p>
+              <small className="text-[0.8125rem] text-muted-ink">Vista previa</small>
+            </div>
+            {/* El marco del navegador (b5h-nav, p5-linea.css:308-311): radio 20, tarjeta blanca; la barra 12 16, letra 13, línea fina abajo, puntos de 7. */}
+            <div className="overflow-hidden rounded-[1.25rem] bg-surface shadow-card">
+              <div aria-hidden className="flex items-center gap-1.5 border-b border-line px-4 py-3 text-[0.8125rem] text-muted-ink">
+                <i className="size-[7px] rounded-full bg-(--line-2) opacity-40" />
+                <i className="size-[7px] rounded-full bg-(--line-2) opacity-40" />
+                <i className="size-[7px] rounded-full bg-(--line-2) opacity-40" />
+                <span className="ml-2 inline-flex items-center gap-1.5">
+                  <Lock className="size-3.5" />
+                  lumapilates.mx
+                </span>
+              </div>
+              <WebPie contacto={v.contacto} horario={v.horario} instagram={v.redes.instagram} changed={f.flash.changed as WebPieField[]} flashKey={f.flash.key} />
+            </div>
+            <p className="flex items-center gap-2 text-[0.875rem] text-muted-ink">
+              <MapPin aria-hidden className="size-4 shrink-0 text-em" />
+              El teléfono y la dirección salen en tu página de Contacto.
+            </p>
+          </>
+        }
+      >
+        {TARJETAS.map((t, i) => {
+          const datos = datosDe(t.id, v);
+          return (
+            <Entra key={t.id} i={i}>
+              {/* `Card` es un div: sin `role` el `aria-labelledby` no le da nombre (axe lo marca) y la prueba no la encuentra como región; igual que gallery-editor.tsx. */}
+              <Card role="region" aria-labelledby={`${t.id}-title`} className={TARJETA}>
+                {/* Cabeza de la tarjeta (b5-th, p5-linea.css:47; d-et 12 0 4, p3-linea.css:43): 44 de alto. */}
+                <div className="flex min-h-11 items-center justify-between gap-3 pt-3 pb-1">
+                  <h2 id={`${t.id}-title`} tabIndex={-1} className="min-w-0 font-sans text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase outline-none">
+                    {t.titulo}
+                  </h2>
+                  {cambiar(t)}
+                </div>
+                {datos.map((d, j) => (
+                  <DatoFila key={`${d.etiqueta}-${j}`} {...d} />
+                ))}
+                {t.id === 'horario' && datos.length === 0 && <p className="py-3 text-muted-ink">Todavía no hay horario.</p>}
+              </Card>
+            </Entra>
+          );
+        })}
+      </ConLado>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start lg:gap-8">
-        <form ref={formRef} noValidate onSubmit={bar.onSubmit} className="flex min-w-0 flex-col gap-4 lg:gap-5">
-          <Section id="contacto" title="Contacto" notice={conflictFor('contacto')}>
-            <div className="grid grid-cols-1 gap-[18px] lg:grid-cols-2">
+      <Sheet
+        open={abierta}
+        onOpenChange={(o) => !o && cerrar()}
+        title={hoja?.titulo ?? ''}
+        icon={hoja ? <hoja.icono className="size-6" /> : null}
+        footer={
+          // Los botones de la hoja del dibujo (d-seg-b, libre-d.css:610-614): en celular uno sobre otro, al centro, de 230
+          // por lo menos, Guardar arriba; en computadora en renglón, al centro, Guardar a la derecha, 12 entre ellos.
+          <div className="flex w-full flex-col items-center gap-2.5 lg:flex-row-reverse lg:justify-center lg:gap-3">
+            {/* La pieza de la 4.8 (duda 6): apagado con «Cambia algo primero» mientras la hoja no cambie nada; sin «Descartar».
+                Al cerrar una hoja sus grupos vuelven a lo guardado (`revert`), así que `f.dirty` es lo de la hoja abierta. */}
+            <BotonGuardar cambios={f.dirty} guardando={f.saving} form="estudio-hoja" className="[&>button]:min-w-[14.375rem] lg:[&>button]:min-w-0" />
+            {!f.saving && (
+              <Button type="button" variant="secondary" className="min-w-[14.375rem] lg:min-w-0" onClick={cerrar}>
+                No, dejarlo así
+              </Button>
+            )}
+          </div>
+        }
+      >
+        {/* Los campos de la hoja (b3-fo, p3-linea.css:174): 10 entre uno y otro. */}
+        <form
+          id="estudio-hoja"
+          ref={formRef}
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            void guardar();
+          }}
+          className="flex flex-col gap-2.5"
+        >
+          {hoja?.id === 'contacto' && (
+            <>
               <PhoneField
                 {...field('contacto', 'telefono')}
                 label="Teléfono"
                 value={v.contacto.telefono}
                 onChange={(t) => f.set('contacto', { ...v.contacto, telefono: t, ...(sameNumber && { whatsapp: digitsOf(t) }) }, 'telefono')}
               />
-              <div className="flex flex-col gap-2">
-                {sameNumber ? (
-                  <>
-                    <p className="text-[15px] leading-snug font-medium">WhatsApp</p>
-                    <p className="flex h-12 items-center rounded-(--r-m) bg-sunk px-4 text-muted-foreground tabular-nums">{v.contacto.telefono}</p>
-                  </>
-                ) : (
-                  <PhoneField
-                    {...field('contacto', 'whatsapp')}
-                    label="WhatsApp"
-                    value={v.contacto.whatsapp}
-                    onChange={(t) => f.set('contacto', { ...v.contacto, whatsapp: digitsOf(t) }, 'whatsapp')}
-                  />
-                )}
-                {canEdit && (
-                  <label className="flex min-h-11 cursor-pointer items-center gap-3 self-start">
-                    <Switch checked={sameNumber} onCheckedChange={toggleSameNumber} />
-                    Es el mismo número
-                  </label>
-                )}
+              <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
+                WhatsApp es el mismo número
+                <Switch checked={sameNumber} onCheckedChange={toggleSameNumber} />
+              </label>
+              {!sameNumber && (
+                <PhoneField {...field('contacto', 'whatsapp')} label="WhatsApp" value={v.contacto.whatsapp} onChange={(t) => f.set('contacto', { ...v.contacto, whatsapp: digitsOf(t) }, 'whatsapp')} />
+              )}
+              <TextField {...field('contacto', 'correo')} label="Correo" type="email" inputMode="email" value={v.contacto.correo} onChange={(t) => f.set('contacto', { ...v.contacto, correo: t }, 'correo')} />
+            </>
+          )}
+          {hoja?.id === 'direccion' && (
+            <>
+              <LimitedField
+                {...field('direccion', 'direccion')}
+                label="Calle y local"
+                multiline
+                max={TEXT_LIMITS.address}
+                value={v.direccion.direccion}
+                onChange={(t) => f.set('direccion', { ...v.direccion, direccion: t }, 'direccion')}
+              />
+              <div className="grid grid-cols-2 gap-2.5">
+                <TextField
+                  {...field('direccion', 'cp')}
+                  label="Código postal"
+                  inputMode="numeric"
+                  value={v.direccion.cp}
+                  onChange={(t) => f.set('direccion', { ...v.direccion, cp: t.replace(/\D/g, '').slice(0, 5) }, 'cp')}
+                />
+                <TextField {...field('direccion', 'ciudad')} label="Ciudad" value={v.direccion.ciudad} onChange={(t) => f.set('direccion', { ...v.direccion, ciudad: t }, 'ciudad')} />
               </div>
-              <TextField
-                {...field('contacto', 'correo')}
-                label="Correo"
-                type="email"
-                inputMode="email"
-                value={v.contacto.correo}
-                onChange={(t) => f.set('contacto', { ...v.contacto, correo: t }, 'correo')}
-              />
-            </div>
-          </Section>
-
-          <Section id="direccion" title="Dirección" description="La escribes una vez y sale igual en tu página, en Google y en los correos." notice={conflictFor('direccion')}>
-            <LimitedField
-              {...field('direccion', 'direccion')}
-              label="Calle y local"
-              multiline
-              max={TEXT_LIMITS.address}
-              value={v.direccion.direccion}
-              onChange={(t) => f.set('direccion', { ...v.direccion, direccion: t }, 'direccion')}
-            />
-            <div className="grid grid-cols-1 gap-[18px] sm:grid-cols-3">
-              <TextField
-                {...field('direccion', 'cp')}
-                label="Código postal"
-                inputMode="numeric"
-                value={v.direccion.cp}
-                onChange={(t) => f.set('direccion', { ...v.direccion, cp: t.replace(/\D/g, '').slice(0, 5) }, 'cp')}
-              />
-              <TextField {...field('direccion', 'ciudad')} label="Ciudad" value={v.direccion.ciudad} onChange={(t) => f.set('direccion', { ...v.direccion, ciudad: t }, 'ciudad')} />
               <TextField {...field('direccion', 'estado')} label="Estado" value={v.direccion.estado} onChange={(t) => f.set('direccion', { ...v.direccion, estado: t }, 'estado')} />
-            </div>
-            <div className="flex flex-col gap-2">
               <TextField
                 {...field('direccion', 'enlaceMapa')}
                 label="Enlace de Google Maps"
@@ -179,98 +243,57 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
                 inputMode="url"
                 value={v.direccion.enlaceMapa}
                 onChange={(t) => f.set('direccion', { ...v.direccion, enlaceMapa: t }, 'enlaceMapa')}
-                hint="Es a donde lleva el botón “Cómo llegar”. En Google Maps: busca el estudio, toca Compartir y copia el enlace."
               />
               {/^https:\/\/\S+$/.test(v.direccion.enlaceMapa.trim()) && (
-                <a className="inline-flex min-h-11 items-center gap-1.5 self-start text-em underline underline-offset-4" href={v.direccion.enlaceMapa.trim()} target="_blank" rel="noopener noreferrer">
-                  Probar enlace <ExternalLink aria-hidden className="size-4" />
+                <a className="inline-flex min-h-11 items-center gap-1.5 self-start text-[0.875rem] text-em" href={v.direccion.enlaceMapa.trim()} target="_blank" rel="noopener noreferrer">
+                  <Navigation aria-hidden className="size-4" /> Probar el enlace <ExternalLink aria-hidden className="size-4" />
                   <span className="sr-only">(se abre en otra pestaña)</span>
                 </a>
               )}
-            </div>
-          </Section>
-
-          <Section id="horario" title="Horario" description="Cuándo abre el estudio. El horario de clases se cambia en otra sección.">
-            <HoursCard rows={v.horario.renglones} canEdit={canEdit} saving={f.saving} save={f.saveHours} load={f.loadHours} />
-          </Section>
-
-          <Section id="redes" title="Redes y reservas" notice={conflictFor('redes')}>
-            <div className="grid grid-cols-1 gap-[18px] lg:grid-cols-2">
-              <TextField
-                {...field('redes', 'instagram')}
-                label="Instagram"
-                type="url"
-                inputMode="url"
-                value={v.redes.instagram}
-                onChange={(t) => f.set('redes', { instagram: t }, 'instagram')}
-                hint="El enlace completo, por ejemplo https://instagram.com/lumapilates.cun. Déjalo vacío para no mostrarlo."
-              />
-              <TextField
-                {...field('reservas', 'enlaceReservas')}
-                label="Enlace para reservar"
-                type="url"
-                inputMode="url"
-                value={v.reservas.enlaceReservas}
-                onChange={(t) => f.set('reservas', { enlaceReservas: t }, 'enlaceReservas')}
-                hint="A donde lleva “Reserva tu clase”."
-              />
-            </div>
-          </Section>
+            </>
+          )}
+          {hoja?.id === 'redes' && (
+            <TextField {...field('redes', 'instagram')} label="Instagram" type="url" inputMode="url" value={v.redes.instagram} onChange={(t) => f.set('redes', { instagram: t }, 'instagram')} />
+          )}
+          {/* El error va solo (D-54): toma el lugar de lo de apoyo, sin cerrar la hoja; lo escrito se queda. */}
+          {f.conflict ? (
+            <ConflictNotice key={f.conflict.n} primary busy={f.saving} onReload={() => void f.loadLatest()} onForce={() => void guardar(true)} />
+          ) : (
+            <div role="alert">{f.barError && <Notice tone="err">{f.barError}</Notice>}</div>
+          )}
         </form>
-
-        <aside aria-label="Vista previa" className="hidden lg:sticky lg:top-6 lg:block">
-          <div className="mb-3 flex items-center justify-between gap-2.5">
-            <p className="text-sm font-medium tracking-[.16em] text-muted-foreground uppercase">Así se ve en tu página</p>
-            <Pill tone="ok">
-              <span aria-hidden className="size-2 rounded-full bg-current" />
-              En vivo
-            </Pill>
-          </div>
-          <Preview values={v} flash={f.flash} />
-          <p className="mt-3 text-base text-muted-foreground">Se actualiza mientras escribes. Nada sale en lumapilates.mx hasta que publiques.</p>
-        </aside>
-      </div>
-
-      <Sheet open={previewOpen} onOpenChange={setPreviewOpen} title="Así se ve en tu página">
-        <Preview values={v} flash={f.flash} />
-        <p className="mt-3 text-base text-muted-foreground">Nada sale en lumapilates.mx hasta que publiques.</p>
       </Sheet>
+      {/* Con cambios sin guardar, salir de Estudio pregunta (4.8; duda 6); cerrar la hoja no pregunta: «No, dejarlo así» es la respuesta. */}
+      <PreguntaAlSalir cambios={f.dirty} form={formRef} />
     </div>
   );
 }
 
-function Section({ id, title, description, notice, children }: { id: string; title: string; description?: string; notice?: React.ReactNode; children: React.ReactNode }) {
+function CambiarBoton({ titulo, onClick, ref }: { titulo: string; onClick: () => void; ref?: React.Ref<HTMLButtonElement> }) {
   return (
-    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-[18px] rounded-lg bg-surface p-5 shadow-line-ring lg:p-6">
-      <div className="flex flex-col gap-1">
-        <h2 id={`${id}-title`} tabIndex={-1} className="text-[22px] outline-none">
-          {title}
-        </h2>
-        {description && <p className="text-base text-muted-foreground">{description}</p>}
-      </div>
-      {notice}
-      {children}
-    </section>
+    // La liga de texto del dibujo (`c-tx`, p5-linea.js:117; libre-c.css:23: 14 px, subrayado fino) es `variant="link"` (4.4).
+    <Button ref={ref} type="button" variant="link" className="shrink-0" onClick={onClick} aria-label={`Cambiar ${titulo.toLowerCase()}`}>
+      <Pencil aria-hidden className="size-4" /> Cambiar
+    </Button>
   );
 }
 
-/** El navegador de mentiras con la página de Contacto y el pie (fieles a la web), con destello en lo que cambió. */
-function Preview({ values, flash }: { values: Values; flash: Form['flash'] }) {
-  const changed = flash.changed as WebContactField[];
-  const horario = { renglones: values.horario.renglones.filter((r) => r.dias.trim() || r.horas.trim()) };
+/**
+ * Un dato guardado (dibujo `dt5`: ícono en círculo, etiqueta 13, valor 16; p5-linea.css:41-42, libre-d.css:20; renglón
+ * b3-r de 64 con 12 entre piezas, p3-linea.css:44). La línea fina va solo entre datos (`.b3-r+.b3-r`, p3-linea.css:45),
+ * no bajo la cabeza de la tarjeta.
+ */
+function DatoFila({ icono, etiqueta, valor }: { icono: IconoDato; etiqueta: string; valor: string }) {
+  const I = ICONOS[icono];
   return (
-    <div className="overflow-hidden rounded-lg bg-[#f9f3e8] shadow-[var(--shadow),0_0_0_1px_var(--line)]">
-      <div aria-hidden className="flex items-center gap-2 bg-[#efe7d6] px-3.5 py-2.5 text-sm font-medium text-[#5b524a]">
-        <i className="size-[9px] rounded-full bg-[#c5bcaa]" />
-        <i className="size-[9px] rounded-full bg-[#c5bcaa]" />
-        <i className="size-[9px] rounded-full bg-[#c5bcaa]" />
-        <span className="ml-2 inline-flex items-center gap-1.5">
-          <Lock className="size-3.5" />
-          lumapilates.mx
-        </span>
-      </div>
-      <WebContact viewport={WEB_PHONE} contacto={values.contacto} direccion={values.direccion} horario={horario} changed={changed} flashKey={flash.key} />
-      <WebHours viewport={WEB_PHONE} horario={horario} changed={changed.filter((c) => c === 'renglones')} flashKey={flash.key} />
+    <div className="flex min-h-16 items-center gap-3 py-2 [&+&]:border-t [&+&]:border-line">
+      <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-background shadow-[inset_0_0_0_1px_var(--line)]">
+        <I className="size-5 text-em" />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-px">
+        <span className="text-[0.8125rem] leading-[1.35] text-muted-ink">{etiqueta}</span>
+        <b className="text-base leading-[1.3] font-medium [overflow-wrap:anywhere]">{valor}</b>
+      </span>
     </div>
   );
 }
