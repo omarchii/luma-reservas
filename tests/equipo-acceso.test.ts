@@ -3,7 +3,7 @@ import { at } from './helpers/booking';
 import { acceso, termino, type Equipo } from '@/lib/equipo/acceso';
 import type { PermissionKey, RoleKey } from '@/lib/permissions/catalog';
 
-const RULES = { listaAbreMinutos: 30, saludDiasAtras: 2, abreDias: 7, cierraMinutos: 0 };
+const RULES = { listaAbreMinutos: 30, saludDiasAtras: 2, cierraMinutos: 0 };
 const cls = { coachId: 'jose', localDate: '2026-12-09', startsAt: at('2026-12-09', '08:00'), durationMinutes: 50, status: 'programada', closedAt: null };
 const quien = (perms: PermissionKey[], coachId: string | null = null, role: RoleKey | null = null): Equipo => ({ id: 'u', name: 'X', permissions: new Set(perms), coachId, role });
 const GERENCIA = quien(['clases.ver_todas', 'lista.pasar', 'lista.corregir', 'salud.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar', 'clases.cancelar', 'clases.mover', 'clases.coach']);

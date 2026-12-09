@@ -66,7 +66,7 @@ export function acceso(
   e: Equipo,
   c: ClaseParaAcceso,
   now: Date,
-  rules: Pick<BookingRules, 'listaAbreMinutos' | 'saludDiasAtras' | 'abreDias' | 'cierraMinutos'>,
+  rules: Pick<BookingRules, 'listaAbreMinutos' | 'saludDiasAtras' | 'cierraMinutos'>,
 ): Acceso {
   const has = (k: PermissionKey) => e.permissions.has(k);
   const esSuya = e.coachId !== null && e.coachId === c.coachId;
