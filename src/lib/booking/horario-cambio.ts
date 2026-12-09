@@ -230,6 +230,16 @@ export async function fechasPorAplicar(db: DbOrTx, desde: string, ven: LoQueVen)
   return (await fechasCreadasDesde(db, desde)).filter((f) => !veLaAlumna(f, ven.today, ven.rules, ven.abiertos));
 }
 
+/**
+ * Las fechas ya creadas desde `desde` que el cambio se salta porque las alumnas ya las ven (las otras de
+ * `fechasCreadasDesde`): como `desde` es una que aún no ven, todas se abrieron antes («Abrir ya», la semana o al bajar
+ * «cuántos días ven»). Se quedan como están y se cambian clase por clase desde Clases; si su «Deshacer» las vuelve a
+ * cerrar, se ponen al día ahí (`aplicarFechas`). Caso 1 de Fable de la 2b, decisión del usuario del 2026-12-08.
+ */
+export async function fechasQueSeQuedan(db: DbOrTx, desde: string, ven: LoQueVen): Promise<string[]> {
+  return (await fechasCreadasDesde(db, desde)).filter((f) => veLaAlumna(f, ven.today, ven.rules, ven.abiertos));
+}
+
 /** El estado de una clase (el `check` de la base solo deja estos dos): uno nuevo no se cuela sin aviso. */
 function estadoDe(c: ClassRow): ClaseDelTurno['status'] {
   if (c.status === 'programada' || c.status === 'cancelada') return c.status;
@@ -446,16 +456,28 @@ export async function aplicarTurno(
   now: Date,
   ven: LoQueVen,
 ): Promise<ResumenCambio> {
+  return aplicarFechas(tx, actor, await fechasPorAplicar(tx, input.desde, ven), input.turno, now);
+}
+
+/**
+ * Pone al día esas fechas (ya creadas, que las alumnas aún no ven), en ese turno, con la versión que le toca a cada una
+ * (`horasPara`): lo de `aplicarTurno`, y lo que usa el «Deshacer» de la semana con los días que vuelve a cerrar (caso 1 de
+ * Fable de la 2b, decisión del usuario del 2026-12-08). Mismas reglas: lo hecho a mano y lo que tiene alumnas no se toca,
+ * y si un día quedaría encimado no sigue (`UserFacingError` con el `choque` de `planDelDia`). Toma los candados de
+ * `bloquearFechas` (quien llama ya tiene `candadoDeDias`; pedirlos otra vez no cambia nada). Con todo igual al horario
+ * vigente no escribe nada distinto: cada clase se queda (`queda`) con su renglón.
+ */
+export async function aplicarFechas(tx: Tx, actor: StudioActor, dias: string[], turno: Turno, now: Date): Promise<ResumenCambio> {
   let total: ResumenCambio = { mover: 0, coach: 0, cancelar: 0, crear: 0 };
-  const fechas = await fechasPorAplicar(tx, input.desde, ven);
-  if (fechas.length === 0) return total;
+  if (dias.length === 0) return total;
+  const fechas = [...dias].sort();
   await bloquearFechas(tx, fechas);
   const vigentes = await horasPara(tx, fechas[0], fechas[fechas.length - 1]);
   for (const fecha of fechas) {
     const nuevas: HoraNueva[] = (vigentes.get(fecha) ?? [])
-      .filter((x) => x.turno === input.turno)
+      .filter((x) => x.turno === turno)
       .map((x) => ({ slotId: x.slotId, time: x.startTime, coachId: x.coachId, durationMinutes: x.durationMinutes }));
-    const plan = await planDelDia(tx, fecha, input.turno, nuevas, now);
+    const plan = await planDelDia(tx, fecha, turno, nuevas, now);
     if (plan.choque) throw new UserFacingError(plan.choque);
     if (plan.cerrado) {
       await aplicarCerrado(tx, fecha, plan.cerrado);

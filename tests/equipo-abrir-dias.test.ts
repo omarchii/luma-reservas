@@ -13,7 +13,7 @@ import * as abrir from '@/lib/equipo/abrir';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import { writeState } from '@/lib/system-state';
 import { createTestDb } from './helpers/db';
-import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
+import { SISTEMA, alumna, at, makeClass, makeSlots, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 
 /** Al equipo no se le habla como a la alumna: ningún texto que le llegue dice «tu», «tus», «tienes» ni «te». */
@@ -47,13 +47,15 @@ const NOW = at('2026-11-25', '10:00'); // miércoles: las alumnas ven hasta el 2
 let db: Db;
 let studio: Studio;
 let gerencia: Equipo;
-/** Una clase a las 8:00 de cada día del 2 al 6 dic. */
+/** Una clase a las 8:00 de cada día del 2 al 6 dic, como la del horario de siempre (miércoles a domingo a las 8:00). */
 const clase: Record<string, string> = {};
 beforeEach(async () => {
   db = await createTestDb();
   studio = await makeStudio(db);
   gerencia = await makeEquipo(db, 'duena');
   for (const d of ['2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06']) clase[d] = await makeClass(db, studio, d, '08:00');
+  // El «Deshacer» pone al día con el horario los días que cierra (caso 1 de Fable de la 2b): con el mismo horario, nada cambia.
+  await makeSlots(db, [2, 3, 4, 5, 6].map((weekday) => ({ weekday, startTime: '08:00', coachId: studio.coachId })));
   // Lo que el reloj ya creó (hoy + `horizonteDias`): se abre hasta aquí (`armadoHasta`, tarea 6).
   await writeState(db, 'reservas.clases_hasta', '2026-12-09');
 });
@@ -295,7 +297,17 @@ describe('deshacer la semana: el orden de los candados', () => {
     const conRegistro = drizzle({ client, schema, logger: { logQuery: (q, params) => void consultas.push(`${q} ${JSON.stringify(params)}`) } }) as unknown as Db;
     expect(await deshacerSemanaEquipo(conRegistro, gerencia, { lote }, NOW)).toEqual({ cerrados: ['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'], siguenAbiertos: [] });
 
-    const donde = (re: RegExp) => consultas.flatMap((q, i) => (re.test(q) ? [i] : []));
+    // Hasta el último cierre: lo de después es poner al día con el horario los días cerrados (caso 1 de Fable de la 2b),
+    // que vuelve a pedir los candados de esos mismos días y ninguno más.
+    const ultimoCierre = consultas.findLastIndex((q) => /^(delete from|update) "dia_abierto"/.test(q));
+    const donde = (re: RegExp) => consultas.flatMap((q, i) => (i <= ultimoCierre && re.test(q) ? [i] : []));
+    const despues = (re: RegExp) => consultas.slice(ultimoCierre + 1).filter((q) => re.test(q));
+    expect(despues(/luma:dias-abiertos/)).toEqual([]);
+    const paramsDe = (qs: string[]) => new Set(qs.map((q) => q.slice(q.lastIndexOf(' [') + 1)));
+    const antesDelCierre = paramsDe(consultas.slice(0, ultimoCierre + 1).filter((q) => /luma:clases\.mover:/.test(q)));
+    const reaplicados = paramsDe(despues(/luma:clases\.mover:/));
+    expect(reaplicados.size).toBeGreaterThan(0);
+    expect([...reaplicados].every((p) => antesDelCierre.has(p))).toBe(true);
     const candadoDias = donde(/luma:dias-abiertos/);
     const candadosDelDia = donde(/luma:clases\.mover:/);
     const bloqueos = donde(/from "class_session".* for no key update/);

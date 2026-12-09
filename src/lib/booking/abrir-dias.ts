@@ -8,8 +8,10 @@ import { armadoHasta, aunSinClases } from './clase-extra';
 import { candadoDelDia } from './class-move';
 import { actorId, assertStudio, inBookingTx, type StudioActor } from './core';
 import { diasAbiertos, veLaAlumna } from './dias-abiertos';
+import { aplicarFechas } from './horario-cambio';
 import { getBookingRules } from './rules';
 import { addDays, isRealDate, studioDate, weekdayOf } from './time';
+import { TURNOS } from './turno';
 
 /*
  * Abrir días antes (D-35; plan de la 2b, decisión 5): las alumnas ven de hoy a hoy + `abreDias` y, además, los días de
@@ -119,7 +121,11 @@ export async function abrirSemana(
  * «Deshacer» de «Abrir ya toda la semana»: cierra los días de ese lote en los que nadie ha reservado (ninguna reserva, en
  * ningún estado) ni se ha anotado en una lista de espera; los demás se quedan abiertos y salen del lote (otro «Deshacer»
  * ya no los toca). `cerrados` son los que las alumnas dejan de ver; `siguenAbiertos`, los que se quedan y aún no verían
- * solos. `alGuardar` corre al final, en la misma transacción, con el lunes de esa semana.
+ * solos. Los `cerrados` se ponen al día con el horario que vale en cada uno (`aplicarFechas`, turno por turno, con las
+ * reglas de guardar el horario: lo hecho a mano no se toca y, si un día quedaría encimado, no sigue): un cambio de horario
+ * guardado mientras estaban abiertos se los saltó (caso 1 de Fable de la 2b, decisión del usuario del 2026-12-08). Sin
+ * cambio de por medio, sus clases quedan como estaban. `alGuardar` corre al final, en la misma transacción, con el lunes
+ * de esa semana.
  */
 export async function deshacerSemana(
   db: Db,
@@ -162,6 +168,8 @@ export async function deshacerSemana(
     const rules = await getBookingRules(tx);
     const soloPorElLote = (f: string) => !veLaAlumna(f, today, rules, new Set());
     const r = { lunes: addDays(fechas[0], -weekdayOf(fechas[0])), cerrados: quitar.filter(soloPorElLote), siguenAbiertos: quedan.filter(soloPorElLote) };
+    // Ya con los candados de esos días y sus clases tomados arriba (`aplicarFechas` los vuelve a pedir: no cambia nada).
+    for (const turno of TURNOS) await aplicarFechas(tx, actor, r.cerrados, turno, now);
     await alGuardar?.(tx, r);
     return { cerrados: r.cerrados, siguenAbiertos: r.siguenAbiertos };
   });

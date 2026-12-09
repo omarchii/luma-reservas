@@ -14,6 +14,7 @@ import {
   dejaCerrada,
   fechasCreadasDesde,
   fechasPorAplicar,
+  fechasQueSeQuedan,
   fechasSinVer,
   loQueVen,
   planDelDia,
@@ -239,6 +240,14 @@ export type VistaPrevia = ResumenCambio & {
    * sigue cerrado y, si se vuelve a abrir, trae este horario.».
    */
   cerrados: string[];
+  /**
+   * Las fechas (en orden) desde `desde` que el cambio se salta porque las alumnas ya las ven: se abrieron antes («Abrir
+   * ya», la semana o al bajar «cuántos días ven»; `fechasQueSeQuedan`). No cuentan en los números ni en `seQuedan`. La
+   * pantalla puede decir «El mar 22 dic ya lo ven las alumnas: se queda como está; cámbialo desde Clases.». Si su
+   * «Deshacer» lo vuelve a cerrar, se pone al día con este horario. Caso 1 de Fable de la 2b, decisión del usuario del
+   * 2026-12-08.
+   */
+  diasQueSeQuedan: string[];
 };
 
 /**
@@ -267,7 +276,8 @@ export async function vistaPreviaHorario(db: DbOrTx, e: Equipo, input: EntradaHo
     if (!choque) choque = plan.choque;
   }
   seQuedan.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.time.localeCompare(b.time));
-  return { ...total, desde: v.desde, seQuedan, choque, soloSeGuarda: fechas.length === 0, cerrados };
+  const diasQueSeQuedan = await fechasQueSeQuedan(db, v.desde, ven);
+  return { ...total, desde: v.desde, seQuedan, choque, soloSeGuarda: fechas.length === 0, cerrados, diasQueSeQuedan };
 }
 
 const enElTurno = (turno: Turno) => (turno === 'manana' ? 'en la mañana' : 'en la tarde');
@@ -281,14 +291,14 @@ const enElTurno = (turno: Turno) => (turno === 'manana' ? 'en la mañana' : 'en 
  * `candadoDeDias` (con él se lee lo que ven las alumnas y se revisa la fecha: «Abrir ya» no se cuela), los días,
  * las clases y las alumnas de todas las fechas ya creadas desde `desde` (también las que ya ven: `fechasCreadasDesde`),
  * todos antes de borrar versiones (borrar vacía el renglón de sus clases). La bitácora va en la misma transacción: si
- * falla, no se guarda nada.
+ * falla, no se guarda nada. `diasQueSeQuedan`: los que se saltó porque las alumnas ya los ven (como en la vista previa).
  */
 export async function guardarHorario(
   db: Db,
   e: Equipo,
   input: EntradaHorario & { marca: string },
   now: Date,
-): Promise<{ turno: TurnoHorario; cambios: ResumenCambio; soloSeGuarda: boolean }> {
+): Promise<{ turno: TurnoHorario; cambios: ResumenCambio; soloSeGuarda: boolean; diasQueSeQuedan: string[] }> {
   const actor = puede(e, 'horario.editar');
   const today = studioDate(now);
   try {
@@ -307,6 +317,7 @@ export async function guardarHorario(
       const enD = antes.filter((x) => x.desde <= v.desde).at(-1);
       if (!antes.some((x) => x.desde > v.desde) && marcaDe(enD?.horas ?? []) === marcaDe(horas)) throw new UserFacingError('Así ya está el horario desde esa fecha.');
       const fechas = await fechasPorAplicar(tx, v.desde, ven);
+      const diasQueSeQuedan = await fechasQueSeQuedan(tx, v.desde, ven);
       // Todas, también las que ya ven: borrar versiones toca sus clases (revisión de calidad de la tarea 12, I2).
       await bloquearFechas(tx, await fechasCreadasDesde(tx, v.desde));
       await tx
@@ -332,7 +343,7 @@ export async function guardarHorario(
           ? `Cambió el ${DIAS[v.weekday]} ${enElTurno(v.turno)} ${desde}: ${coachShortName(v.coach.name)}, ${joinEs(v.horas.map(timeLabel))}`
           : `Quitó las clases del ${DIAS[v.weekday]} ${enElTurno(v.turno)} ${desde}`,
       });
-      return { turno: turnoHorario(v.weekday, v.turno, await versionesDe(tx, donde), today), cambios, soloSeGuarda: fechas.length === 0 };
+      return { turno: turnoHorario(v.weekday, v.turno, await versionesDe(tx, donde), today), cambios, soloSeGuarda: fechas.length === 0, diasQueSeQuedan };
     });
   } catch (err) {
     // Otra clase puesta en pie a esa hora a la vez (el índice de una clase en pie por hora), como en «Mover una clase».
