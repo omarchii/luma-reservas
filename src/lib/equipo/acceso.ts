@@ -9,7 +9,7 @@ import type { PermissionKey } from '@/lib/permissions/catalog';
 
 /**
  * Quien mira o actúa desde el panel: sus permisos (por persona), la ficha de coach ligada a su cuenta, si tiene, y la clave
- * del puesto de su cuenta (`user.role`; null sin puesto).
+ * del puesto de su cuenta (`user.role`; null sin puesto). Ningún acceso depende del puesto (decisión 12): todo va por permisos.
  */
 export type Equipo = { id: string; name: string; permissions: ReadonlySet<PermissionKey>; coachId: string | null; role: string | null };
 
@@ -88,10 +88,10 @@ export function acceso(
     corregirLista: enPie && acabo && has('lista.corregir'),
     // Fechas 'YYYY-MM-DD' de Cancún: se comparan como texto.
     salud: has('salud.ver_todas') || (esSuya && has('salud.ver_propias') && c.localDate >= addDays(studioDate(now), -rules.saludDiasAtras)),
-    // Decisión 8: la nota la escriben Gerencia, Recepción y la coach de esa clase. Una cuenta con rol de coach la escribe
-    // solo en las que da, aunque se le haya dado «Ver todas las clases» (decisión del usuario, 2026-12-06): la lee en las
-    // demás, no la escribe. Gerencia y Recepción, en cualquiera (también una Gerencia que da clases).
-    nota: enPie && has('clases.nota') && (e.role !== 'coach' || esSuya),
+    // La nota (decisión 12; spec del panel, sección 9): «Escribir la nota en todas las clases» la deja escribir en cualquiera
+    // que vea; «Escribir la nota de las clases que da», solo en las suyas. Coach empieza solo con la segunda: aunque se le dé
+    // «Ver todas las clases», la escribe solo en las que da (decisión del usuario, 2026-12-06) y lee la de las demás.
+    nota: enPie && (has('clases.nota_todas') || (esSuya && has('clases.nota'))),
     // Cancelar, también ya terminada, hasta que acaba ese día (una clase que no se dio; decisión del usuario, 2026-12-06).
     // Cambiar la coach, hasta que termina (la suplente que llega con la clase empezada; misma decisión).
     cancelar: enPie && (!acabo || studioDate(now) === c.localDate) && has('clases.cancelar'),

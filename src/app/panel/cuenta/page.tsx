@@ -34,8 +34,8 @@ export default async function CuentaPage() {
     getMyPhotos(db, getPhotoStorage(), member.id),
     isSupportUser(db, member.id),
   ]);
-  // El de Gerencia lo cambia Soporte; el de los demás, Gerencia (src/lib/accounts/email-change.ts).
-  const manager = member.role === 'duena' || can(member, 'cuentas.gestionar');
+  // El de quien maneja las cuentas lo cambia Soporte; el de las demás, quien las maneja (src/lib/accounts/email-change.ts).
+  const manager = can(member, 'cuentas.gestionar');
   const quienCambiaCorreo = support ? null : manager ? 'Soporte' : 'Gerencia';
   // Solo quien revisa solicitudes, y no en "Ver como" (es un ajuste de la persona real).
   const avisosPorCorreo = showRequestEmailToggle({ member: real, viewing: !!viewed });

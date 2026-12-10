@@ -12,7 +12,8 @@ const CANCELADA = 'El estudio canceló esta clase.';
 /**
  * Guarda la nota de la clase (solo equipo; decisión 8): una por clase, quien guarda al último la reemplaza. Se recorta
  * antes de validar; vacía (o solo espacios, que la CHECK de la base dejaría pasar) la borra, con su autora y su hora.
- * La ven quienes ven la clase y nunca llega a la alumna. El texto no va a la bitácora ni al registro del servidor.
+ * La leen quienes ven la clase y tienen permiso de escribir la nota (de las que dan o de todas); nunca llega a la alumna.
+ * El texto no va a la bitácora ni al registro del servidor.
  */
 export async function guardarNota(db: Db, e: Equipo, input: { classId: string; text: string }, now: Date): Promise<{ note: string | null }> {
   const note = input.text.trim() || null;
@@ -23,11 +24,15 @@ export async function guardarNota(db: Db, e: Equipo, input: { classId: string; t
   if (!c || !a?.ver) throw new UserFacingError(NO_ENCONTRADA);
   // Como en `lista.ts`: a quien ve la clase se le dice que el estudio la canceló, antes que hablarle de permisos.
   if (c.status !== 'programada') throw new UserFacingError(CANCELADA);
-  if (!a.nota) throw new UserFacingError(e.role === 'coach' && !a.esSuya && e.permissions.has('clases.nota') ? 'Esta clase no es tuya.' : SIN_PERMISO);
+  // «Esta clase no es tuya.»: a quien la escribe solo en las que da (`clases.nota` sin `clases.nota_todas`) y esta no la da.
+  if (!a.nota) {
+    const soloLasQueDa = e.permissions.has('clases.nota') && !e.permissions.has('clases.nota_todas');
+    throw new UserFacingError(!a.esSuya && soloLasQueDa ? 'Esta clase no es tuya.' : SIN_PERMISO);
+  }
   // Solo si sigue en pie: si alguien la canceló entre la lectura y aquí, no se escribe nada. Quien la escribe por ser su
-  // coach (sin «Ver todas las clases», o con rol de coach: decisión del usuario, 2026-12-06), además, solo si todavía la
-  // da: si le cambiaron la coach entre tanto, no escribe.
-  const soloComoCoach = e.role === 'coach' || !e.permissions.has('clases.ver_todas') ? e.coachId : null;
+  // coach (sin «en todas», o sin «Ver todas las clases», que solo le deja ver las suyas), además, solo si todavía la da: si
+  // le cambiaron la coach entre tanto, no escribe.
+  const soloComoCoach = e.permissions.has('clases.nota_todas') && e.permissions.has('clases.ver_todas') ? null : e.coachId;
   const hecho = await db
     .update(classSession)
     .set({ staffNote: note, staffNoteAt: note ? now : null, staffNoteBy: note ? e.id : null })

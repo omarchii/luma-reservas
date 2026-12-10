@@ -16,8 +16,9 @@ import { RESET_LINK_SECONDS } from '@/lib/reset-link-duration';
 import { deleteResetTokens } from '@/lib/reset-tokens';
 import { parseInput } from '@/lib/validation';
 
-// Cambiar el correo con el que entra una persona. Gerencia cambia el de coaches y recepción; el de Gerencia, solo
-// Soporte. El correo nuevo se confirma desde un enlace que llega ahí: hasta entonces se entra con el de siempre.
+// Cambiar el correo con el que entra una persona. Quien maneja las cuentas (`cuentas.gestionar`) cambia el de las demás;
+// el de quien maneja las cuentas, solo Soporte (decisión 12: por permiso, no por puesto). El correo nuevo se confirma
+// desde un enlace que llega ahí: hasta entonces se entra con el de siempre.
 
 export const CONFIRM_EMAIL_PATH = '/confirmar-correo';
 
@@ -31,9 +32,9 @@ const emailInput = z.object({
 
 type Target = { id: string; name: string; email: string; role: string | null; active: boolean; support: boolean; emailVerified: boolean };
 
-/** Gerencia: por su rol o porque maneja las cuentas. */
-async function isManager(db: DbOrTx, u: { id: string; role: string | null }) {
-  return u.role === 'duena' || (await getUserPermissions(db, u.id)).has('cuentas.gestionar');
+/** Quien maneja las cuentas: por su permiso, no por su puesto (decisión 12). «Sin puesto, sin permisos» llega de getUserPermissions. */
+async function isManager(db: DbOrTx, u: { id: string }) {
+  return (await getUserPermissions(db, u.id)).has('cuentas.gestionar');
 }
 
 async function mayChange(db: DbOrTx, actorId: string, target: Target) {
@@ -160,7 +161,7 @@ export async function confirmEmailChange(db: Db, auth: Auth, token: string | nul
       // Se gasta dentro de la transacción: dos toques al mismo enlace cambian el correo una sola vez.
       const used = await tx.delete(verification).where(eq(verification.id, found.rowId)).returning({ id: verification.id });
       if (!t || !t.active || used.length === 0) throw new UserFacingError(EMAIL_LINK_DEAD);
-      // Quien lo pidió pudo perder el permiso, o esta persona pudo volverse Gerencia.
+      // Quien lo pidió pudo perder el permiso, o esta persona pudo empezar a manejar las cuentas.
       const [asker] = await tx.select({ active: user.active }).from(user).where(eq(user.id, found.actorId));
       const askerOk = asker?.active && (await getUserPermissions(tx, found.actorId)).has('cuentas.gestionar');
       if (!askerOk || !(await mayChange(tx, found.actorId, t))) throw new UserFacingError(EMAIL_LINK_DEAD);

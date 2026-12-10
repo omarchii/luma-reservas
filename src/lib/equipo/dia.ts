@@ -127,6 +127,8 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
   const conSalud = new Set(detalle ? visibles.filter((x) => x.a.salud).map((x) => x.c.id) : []);
   const salud = conSalud.size > 0 ? await saludDe(db, reservas.filter((r) => conSalud.has(r.b.classId)).map((r) => r.s.id)) : new Map<string, SaludParaEquipo>();
   const filas = detalle ? await filaDe(db, ids, now) : new Map<string, ClaseEquipo['fila']>();
+  // La lee quien ve la clase y tiene «Escribir la nota…» de las que da o de todas (decisión 12; spec del panel, sección 9).
+  const leeNota = e.permissions.has('clases.nota') || e.permissions.has('clases.nota_todas');
   return visibles.map(({ c, a }) => {
     const suyas = reservas.filter((r) => r.b.classId === c.id);
     // Un reformer fuera de uso sale solo en la clase donde alguien lo tiene reservado, no como lugar libre en las demás.
@@ -165,7 +167,7 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
       coach: coaches.get(c.coachId)!,
       ocupados: suyas.length,
       lugares,
-      nota: c.staffNote,
+      nota: leeNota ? c.staffNote : null,
       fila: filas.get(c.id) ?? [],
       acceso: a,
     };

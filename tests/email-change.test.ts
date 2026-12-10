@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, session, user, userPermission, verification } from '@/db/schema';
+import { auditLog, puesto, session, user, userPermission, verification } from '@/db/schema';
 import { canChangeEmail, confirmEmailChange, findEmailChange, pendingEmailChange, requestEmailChange } from '@/lib/accounts/email-change';
 import { setMemberActive } from '@/lib/accounts/service';
 import { createAuth, type Auth } from '@/lib/auth';
@@ -60,6 +60,24 @@ describe('quién puede', () => {
     const recepcion = await makeMember(db, { role: 'recepcion', permissions: ['cuentas.gestionar'] });
     expect(await canChangeEmail(db, gerente, recepcion.id)).toBe(false);
   });
+
+  it('por permiso, no por puesto (decisión 12): una Gerencia sin «Decidir quién entra al panel» la cambia quien maneja las cuentas', async () => {
+    const sinCuentas = await makeMember(db, { name: 'Angelina', role: 'duena', permissions: ['estudio.ver'] });
+    expect(await canChangeEmail(db, gerente, sinCuentas.id)).toBe(true);
+  });
+
+  it('un puesto agregado con ese permiso: su correo, solo Soporte; y él cambia el de las demás', async () => {
+    await db.insert(puesto).values({ clave: 'p_redes00001', nombre: 'Redes', nombreComparar: 'redes' });
+    const redes = await makeMember(db, { name: 'Lu', role: 'p_redes00001', permissions: ['cuentas.gestionar'] });
+    expect(await canChangeEmail(db, gerente, redes.id)).toBe(false);
+    expect(await canChangeEmail(db, soporte, redes.id)).toBe(true);
+    expect(await canChangeEmail(db, redes, coach.id)).toBe(true);
+  });
+
+  it('sin puesto no maneja las cuentas, aunque lo tenga guardado: su correo lo cambia quien las maneja', async () => {
+    const bety = await makeMember(db, { name: 'Bety', role: null, permissions: ['cuentas.gestionar'] });
+    expect(await canChangeEmail(db, gerente, bety.id)).toBe(true);
+  });
 });
 
 describe('cambiar el correo', () => {
@@ -109,11 +127,11 @@ describe('cambiar el correo', () => {
     await expect(confirmEmailChange(db, auth, tokenIn(sent[0]), send)).rejects.toThrow('Ya hay una persona');
   });
 
-  it('si quien lo pidió pierde el permiso, o la persona se vuelve Gerencia, el enlace deja de servir', async () => {
+  it('si quien lo pidió pierde el permiso, o la persona empieza a manejar las cuentas, el enlace deja de servir', async () => {
     await requestEmailChange(db, gerente, coach.id, { email: 'uno@correo.mx' }, deps());
-    await db.update(user).set({ role: 'duena' }).where(eq(user.id, coach.id));
+    await db.insert(userPermission).values({ userId: coach.id, permissionKey: 'cuentas.gestionar' });
     await expect(confirmEmailChange(db, auth, tokenIn(sent[0]), send)).rejects.toThrow('ya no sirve');
-    await db.update(user).set({ role: 'coach' }).where(eq(user.id, coach.id));
+    await db.delete(userPermission).where(and(eq(userPermission.userId, coach.id), eq(userPermission.permissionKey, 'cuentas.gestionar')));
     await requestEmailChange(db, gerente, coach.id, { email: 'dos@correo.mx' }, deps());
     await db.delete(userPermission).where(eq(userPermission.userId, gerente.id));
     await expect(confirmEmailChange(db, auth, tokenIn(sent[1]), send)).rejects.toThrow('ya no sirve');

@@ -59,7 +59,10 @@ export function avisosDe(c: CambioDeClase): Aviso[] {
   }
 }
 
-/** La cuenta activa del panel ligada a esa ficha del equipo, si sigue en el equipo. Una cuenta desactivada no recibe avisos. */
+/**
+ * La cuenta activa del panel ligada a esa ficha del equipo, si sigue en el equipo. Una cuenta desactivada no recibe avisos.
+ * Una sin puesto sí, a propósito: no puede nada en el panel, pero su clase la sigue dando.
+ */
 export async function cuentaDeCoach(db: DbOrTx, coachId: string): Promise<string | null> {
   const [m] = await db
     .select({ userId: teamMember.userId })
