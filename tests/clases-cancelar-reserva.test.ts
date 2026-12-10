@@ -3,15 +3,15 @@ import { studioInstant } from '@/lib/booking/time';
 import type { AlumnaDeLaClase } from '@/lib/equipo/alumna-clase';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { MOTIVOS_DEVOLVER, MOTIVO_TEXTO } from '@/lib/equipo/saldo';
-import { NETWORK_ERROR } from '@/lib/messages';
+import { GENERIC_ERROR } from '@/lib/messages';
 import {
   MOTIVOS,
-  NO_SE_PUDO_CANCELAR,
   bajoTituloCancelar,
   botonCancelar,
   casoDeCancelar,
   comoQuedo,
   empiezaEn,
+  errorAlCancelar,
   noSeCancelo,
   primeraEnEspera,
   textoListoCancelar,
@@ -81,14 +81,23 @@ describe('cancelar la reserva de una alumna (spec 6.2; D-52, regresa6)', () => {
     expect(listo('Ilse', { kind: 'a_tiempo', regresa: false, ilimitado: true })).toBe('Listo. Se canceló la reserva de Ilse.');
   });
 
+  it('tras un intento sin respuesta que sí se guardó, solo lo que se sabe', () => {
+    expect(textoListoCancelar('Ana', 'ya-regresada')).toBe('Listo. La reserva de Ana ya estaba cancelada y se le regresó su clase.');
+    expect(textoListoCancelar('Pía', 'ya-cancelada')).toBe('Listo. La reserva de Pía ya estaba cancelada.');
+  });
+
+  it('el error: «Revisa tu internet» solo si no hubo respuesta', () => {
+    expect(errorAlCancelar(null)).toBe('No se pudo cancelar. Revisa tu internet y vuelve a intentar.');
+    expect(errorAlCancelar({ message: GENERIC_ERROR })).toBe('No se pudo cancelar. Vuelve a intentar.');
+    expect(errorAlCancelar({ message: 'Esta clase ya empezó.' })).toBe('Esta clase ya empezó.');
+  });
+
   it('si cerraron la hoja mientras guardaba y no salió, el aviso lo dice', () => {
     expect(noSeCancelo('Bety', null, false)).toBe('No se pudo cancelar la reserva de Bety. Revisa tu internet y vuelve a intentar.');
-    expect(noSeCancelo('Bety', { message: NETWORK_ERROR }, false)).toBe('No se pudo cancelar la reserva de Bety. Revisa tu internet y vuelve a intentar.');
+    expect(noSeCancelo('Bety', { message: GENERIC_ERROR }, false)).toBe('No se pudo cancelar la reserva de Bety. Vuelve a intentar.');
     expect(noSeCancelo('Bety', { message: 'Esta clase ya empezó.' }, false)).toBe('No se canceló la reserva de Bety. Esta clase ya empezó.');
-    const tarde = { message: 'Ya es tarde: si la cancelas, la clase sí se usa de su paquete.', code: 'ya_es_tarde' };
-    expect(noSeCancelo('Bety', tarde, false)).toBe(`No se canceló la reserva de Bety. ${tarde.message}`);
+    expect(noSeCancelo('Bety', 'ya-es-tarde', false)).toBe('No se canceló la reserva de Bety. Ya es tarde: si la cancelas, la clase sí se usa de su paquete.');
     // Con Ilimitado no se usa ninguna clase: no se dice.
-    expect(noSeCancelo('Ilse', tarde, true)).toBe('No se canceló la reserva de Ilse. Ya es tarde: ábrela otra vez si quieres cancelarla.');
-    expect(NO_SE_PUDO_CANCELAR).toBe('No se pudo cancelar. Revisa tu internet y vuelve a intentar.');
+    expect(noSeCancelo('Ilse', 'ya-es-tarde', true)).toBe('No se canceló la reserva de Ilse. Ya es tarde: ábrela otra vez si quieres cancelarla.');
   });
 });

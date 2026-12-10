@@ -17,22 +17,18 @@ import type { MotivoDevolver } from '@/lib/equipo/saldo';
 import {
   LO_DECIDE_GERENCIA,
   MOTIVOS,
-  NO_SE_PUDO_CANCELAR,
   YA_ES_TARDE,
   bajoTituloCancelar,
   botonCancelar,
   casoDeCancelar,
-  comoQuedo,
-  noSeCancelo,
   primeraEnEspera,
-  textoListoCancelar,
   type CasoCancelar,
 } from '@/lib/panel/clases/cancelar-reserva';
-import { intentar, sinDetalle, textoDeFallo } from '@/lib/panel/clases/textos';
 import { cn } from '@/lib/utils';
-import { alumnaDeLaClaseAction, cancelarPorAlumnaAction, cancelarTardeYRegresarAction, claseAction } from './actions';
+import { claseAction } from './actions';
 import { useContextoDeClases, useGuardando } from './contexto';
 import { Etiqueta, OPCION, useBrinco, useRejilla, type TeclasDeRejilla } from './elegir';
+import { alConfirmarCancelacion } from './guardar-cancelacion';
 
 type Props = {
   clase: ClaseEquipo;
@@ -63,8 +59,8 @@ export function CancelarReserva({ clase, reserva, alumna, volver, cerrar }: Prop
   // (o sin internet), lo que ya se sabía.
   const leida = useLectura(clase.id, () => claseAction(clase.id));
   const c = leida?.tipo === 'lista' ? leida.datos : clase;
-  // Se toca una vez: se suelta solo si no salió (mientras la hoja baja, el botón sigue ahí).
   const ocupada = useRef(false);
+  const perdida = useRef(false);
   // Si la cerraron mientras guardaba, el resultado sale en un aviso y no aquí.
   const abierta = useHojaAbierta();
   const aLaVista = useRef(true);
@@ -74,6 +70,13 @@ export function CancelarReserva({ clase, reserva, alumna, volver, cerrar }: Prop
       aLaVista.current = false;
     };
   }, [abierta]);
+  // Al irse tras un intento sin respuesta, pudo haberse cancelado: la lista se pone al día (sin internet no, como `useReleer`).
+  useEffect(
+    () => () => {
+      if (perdida.current && navigator.onLine) router.refresh();
+    },
+    [router],
+  );
 
   // El foco: lo que se tocó para llegar aquí (celular) o para irse ya no está; va al título, que dice qué se pregunta.
   const zona = useRef<HTMLDivElement>(null);
@@ -90,44 +93,30 @@ export function CancelarReserva({ clase, reserva, alumna, volver, cerrar }: Prop
 
   const confirmar = () => {
     if (ocupada.current || (laRegresa && !motivo)) return;
-    ocupada.current = true;
     // Fuera de la transición, para que se quite ya: así dos fallos seguidos con el mismo texto se vuelven a mecer y a anunciar.
     setError(null);
-    empezar(async () => {
-      const ids = { studentId: datos.alumna.id, bookingId: reserva.id };
-      // No rechazan: sin red dan `null`, así nada sube al `error.tsx`.
-      const r =
-        laRegresa && motivo
-          ? await intentar(() => cancelarTardeYRegresarAction({ ...ids, motivo }))
-          : await intentar(() => cancelarPorAlumnaAction({ ...ids, expected: caso === 'a_tiempo' ? 'a_tiempo' : 'tarde' }));
-      if (r?.ok) {
-        avisarListo(textoListoCancelar(pila, comoQuedo({ kind: r.data.kind, regresa: laRegresa, ilimitado })));
-        if (aLaVista.current) cerrar();
-        return;
-      }
-      // El servidor dijo qué pasó (ya estaba cancelada, ya empezó, ya llegó): la lista de atrás quedó vieja.
-      if (r && r.code !== 'ya_es_tarde' && !sinDetalle(r.message)) router.refresh();
-      if (!aLaVista.current) {
-        ocupada.current = false;
-        toast.error(noSeCancelo(pila, r, ilimitado));
-        return;
-      }
-      // Se abrió a tiempo y al guardar ya era tarde: no se canceló. Se vuelve a leer (ahora sí se sabe si puede regresarla) y
-      // se pregunta otra vez.
-      if (r?.code === 'ya_es_tarde') {
-        const nueva = await intentar(() => alumnaDeLaClaseAction({ classId: clase.id, bookingId: reserva.id }));
-        ocupada.current = false;
-        if (nueva?.ok && nueva.data.puede.cancelar === 'tarde') {
-          setDatos(nueva.data);
-          setYaEsTarde(true);
-          // Cambió la pregunta: se lee desde el título, y otro Enter no la contesta.
-          alTitulo();
-        } else setError(textoDeFallo(nueva && !nueva.ok ? nueva : null, NO_SE_PUDO_CANCELAR));
-        return;
-      }
-      ocupada.current = false;
-      setError(textoDeFallo(r, NO_SE_PUDO_CANCELAR));
-    });
+    empezar(() =>
+      alConfirmarCancelacion(
+        { classId: clase.id, studentId: datos.alumna.id, bookingId: reserva.id, pila, ilimitado, expected: caso === 'a_tiempo' ? 'a_tiempo' : 'tarde', motivo: laRegresa ? motivo : null },
+        {
+          ocupada,
+          perdida,
+          aLaVista: () => aLaVista.current,
+          conInternet: () => navigator.onLine,
+          listo: (t) => avisarListo(t),
+          aviso: (t) => void toast.error(t),
+          error: setError,
+          preguntar: (nuevos) => {
+            setDatos(nuevos);
+            setYaEsTarde(true);
+            // Cambió la pregunta: se lee desde el título, y otro Enter no la contesta.
+            alTitulo();
+          },
+          refrescar: () => router.refresh(),
+          cerrar,
+        },
+      ),
+    );
   };
 
   return (
@@ -242,6 +231,7 @@ function Opciones({ caso, regresa, apagadas, alRegresa }: { caso: CasoCancelar; 
     ],
     regresa ? 'si' : 'no',
     elegir,
+    apagadas,
   );
   if (caso === 'a_tiempo') return null;
   if (caso === 'ilimitado') return <Sola icono={<RefreshCw />} titulo="No se le descuenta nada" texto="Tiene Ilimitado" />;

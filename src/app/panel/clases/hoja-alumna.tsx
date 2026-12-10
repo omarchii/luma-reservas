@@ -67,12 +67,13 @@ export function AlumnaEnLaLista({ clase, reserva }: { clase: ClaseEquipo; reserv
   if (lectura.tipo === 'error') return <NoSeLeyo mensaje={lectura.mensaje} alReintentar={() => setIntento((n) => n + 1)} />;
   const datos = lectura.datos;
   const entradas = ENTRADAS_ALUMNAS;
+  // El cuadro puede quedarse abierto hasta la hora de la clase: ya empezada, ni se cancela ni se cambia.
+  const porEmpezar = ahora < clase.startsAt;
   const acciones = accionesDeAlumna({
     datos,
     attendance: reserva.attendance,
-    // El cuadro puede quedarse abierto hasta la hora de la clase: ya empezada, nadie se cancela.
-    hayCancelar: ahora < clase.startsAt,
-    puedeCambiar: clase.acceso.reservar && permisos.has('reservas.alumnas'),
+    hayCancelar: porEmpezar,
+    puedeCambiar: porEmpezar && clase.acceso.reservar && permisos.has('reservas.alumnas'),
     entradas,
   });
   return (

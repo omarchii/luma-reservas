@@ -1,7 +1,7 @@
 import type { AlumnaDeLaClase } from '@/lib/equipo/alumna-clase';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import type { MotivoDevolver } from '@/lib/equipo/saldo';
-import { sinDetalle } from './textos';
+import { sinDetalle, sinInternet, textoDeFallo } from './textos';
 
 /*
  * Cancelar la reserva de una alumna desde la clase (spec 6.2; D-52, `regresa6`). Qué puede cada quien lo dice el servidor
@@ -32,8 +32,6 @@ export const MOTIVOS: readonly { value: MotivoDevolver; label: string }[] = [
 
 export const YA_ES_TARDE = 'Ya es tarde: si la cancelas, la clase sí se usa de su paquete.';
 export const LO_DECIDE_GERENCIA = 'Regresarle la clase lo decide Gerencia.';
-const REVISA = 'Revisa tu internet y vuelve a intentar.';
-export const NO_SE_PUDO_CANCELAR = `No se pudo cancelar. ${REVISA}`;
 
 /**
  * A quién pasa su lugar: la primera que espera (una con lugar ofrecido ya tiene el suyo). Solo si el lugar va por turnos
@@ -65,7 +63,8 @@ export function botonCancelar(regresa: boolean, motivo: MotivoDevolver | null): 
   return motivo ? { texto: 'Sí, cancelar y regresársela', listo: true } : { texto: 'Elige por qué', listo: false };
 }
 
-export type ComoQuedo = 'regresada' | 'descontada' | 'sin-cuenta';
+/** Las dos `ya-…`: un intento se quedó sin respuesta y, al repetirlo, ya estaba cancelada (`guardarCancelacion`). */
+export type ComoQuedo = 'regresada' | 'descontada' | 'sin-cuenta' | 'ya-regresada' | 'ya-cancelada';
 /**
  * Según lo que hizo el servidor (`kind`): a tiempo la clase regresa sola, aunque se preguntara «tarde» (el estudio movió la
  * clase con la hoja abierta); tarde, solo si se mandó regresarla. El Ilimitado no lleva cuenta.
@@ -77,12 +76,22 @@ export function comoQuedo(p: { kind: 'a_tiempo' | 'tarde'; regresa: boolean; ili
 
 /** «Listo. Se canceló la reserva de Ana y se le regresó su clase.» (`regresa6`, p6-linea.js:314). */
 export function textoListoCancelar(pila: string, como: ComoQuedo): string {
+  // Solo lo que se sabe.
+  if (como === 'ya-cancelada') return `Listo. La reserva de ${pila} ya estaba cancelada.`;
+  if (como === 'ya-regresada') return `Listo. La reserva de ${pila} ya estaba cancelada y se le regresó su clase.`;
   const base = `Listo. Se canceló la reserva de ${pila}`;
   return como === 'sin-cuenta' ? `${base}.` : como === 'regresada' ? `${base} y se le regresó su clase.` : `${base} y la clase se le descontó.`;
 }
 
+type Fallo = { message: string } | null;
+const fallo = (no: string, r: Fallo) => (r ? textoDeFallo(r, `${no}. Vuelve a intentar.`) : sinInternet(no));
+
+/** El error en la hoja: lo que dijo el servidor o, si solo falló, «Vuelve a intentar.»; sin respuesta (`null`), el internet. */
+export const errorAlCancelar = (r: Fallo): string => fallo('No se pudo cancelar', r);
+
 /** El aviso si cerraron la hoja mientras guardaba y no salió: ya no hay dónde leer el error, así que dice de quién es. */
-export function noSeCancelo(pila: string, r: { message: string; code?: string } | null, ilimitado: boolean): string {
-  if (!r || sinDetalle(r.message)) return `No se pudo cancelar la reserva de ${pila}. ${REVISA}`;
-  return `No se canceló la reserva de ${pila}. ${r.code === 'ya_es_tarde' && ilimitado ? 'Ya es tarde: ábrela otra vez si quieres cancelarla.' : r.message}`;
+export function noSeCancelo(pila: string, r: Fallo | 'ya-es-tarde', ilimitado: boolean): string {
+  const no = `No se canceló la reserva de ${pila}.`;
+  if (r === 'ya-es-tarde') return `${no} ${ilimitado ? 'Ya es tarde: ábrela otra vez si quieres cancelarla.' : YA_ES_TARDE}`;
+  return r && !sinDetalle(r.message) ? `${no} ${r.message}` : fallo(`No se pudo cancelar la reserva de ${pila}`, r);
 }
