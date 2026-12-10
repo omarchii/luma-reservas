@@ -2622,7 +2622,7 @@ Spec: 6.1 («Reservar por una alumna») y 6.2 («Reservar por una alumna»: busc
 
 **Permisos (cambio aceptado 7, corregido).** `HojaReservar` y `PasosReservar` reciben `permisos`: «Venderle un paquete» sale solo con `ENTRADAS_ALUMNAS.VenderYReservar` **y** `paquetes.vender` o `paquetes.cortesia`; «Es una alumna nueva», solo con `ENTRADAS_ALUMNAS.AlumnaNueva` **y** `alumnas.alta` (lo que pide `recibirAlumna`, `src/lib/equipo/llegada.ts:36-38`). Reservar lo vuelve a revisar el servidor (`reservas.alumnas`) y cada clase trae `acceso.reservar`. **Lo que dice el servidor** solo llega como texto (`ActionResult` no trae el tipo de error): `queDijo` lo lee y la prueba lo amarra a los errores de verdad (`PlaceTakenError`, `ClassFullError`, `NoCreditError` con `paraEquipo`), así un cambio de texto en el servidor rompe la prueba y no la hoja.
 - **Lugar ganado:** se vuelve a leer la clase (`claseAction`), la figura se refresca, el elegido se suelta y sale solo el error «Alguien acaba de tomar el lugar 4. Elige otro.» (dibujo, paso `error`). Si ya no queda libre, «llena».
-- **Sin clases:** «A Regina no le quedan clases». Con `ENTRADAS_ALUMNAS.VenderYReservar`: «Véndele un paquete aquí mismo y queda reservada.», «Venderle un paquete» y «Elegir a otra alumna» (`vender6`); sin ella: «Para reservarle necesita un paquete.» y solo «Elegir a otra alumna».
+- **Sin clases:** «A Regina no le quedan clases». Con `ENTRADAS_ALUMNAS.VenderYReservar`: «Véndele un paquete aquí mismo y queda reservada.», «Venderle un paquete» y «Elegir a otra alumna» (`vender6`); sin ella, solo «Elegir a otra alumna». **Cambio del 2026-12-09 (el usuario):** el título es «A Regina no le quedan clases para este día» y ya no se dice «Para reservarle necesita un paquete.».
 - **Clase llena:** «Esta clase ya está llena», con «Ver las clases de este día» y «Elegir a otra alumna» (sin «Anotarla en la lista de espera»: duda 6).
 - **Listo:** «Listo. Ivonne quedó en el lugar 4 de las 10:00 AM.», sin «Deshacer» (duda 8).
 - **Sin red** (cambio aceptado 26, pedido por las revisiones del plan de Alumnas y aprobado el 2026-12-09): si se cae al guardar (reservar o cambiarla) o al volver a leer la clase tras «lugar ganado» o «llena», la acción lanza (`fetch` falla) y, en React 19, una promesa rechazada dentro de la transición llega al `error.tsx`. `guardarReserva` la atrapa (da `sin-red`) y la hoja dice solo «No se pudo reservar. Revisa tu internet y vuelve a intentar.» (o «No se pudo cambiar. …», con `cambiar`), con lo elegido intacto: la clase, el lugar y el paso; el botón sigue encendido para volver a intentar.
@@ -9230,7 +9230,7 @@ Al cerrar la tanda B-3 (B4, B7 y B8): navegador completo en `r-panel-clases` (`$
 
 ### Tarea B9: Reservar por una alumna desde Clases
 
-Spec: 6.2 «Reservar por una alumna» (p7 y p8; permiso `reservas.alumnas`; servidor `reservarPorAlumnaAction`). Dibujo: bloque 1, `reservar-cel` y `reservar-pc` (p7 y p8; `p1-linea.js:277-301`). De la parte A: `HojaReservar` y `PasosReservar` (A8; sus textos: «Reservar por una alumna», «¿Para quién?», «Reservar en el lugar N», `textoListo`, `textoGanado`, «Esta clase ya está llena», «A {nombre} no le quedan clases», «Para reservarle necesita un paquete.»). De la 2b (`7a19ac2`): `reservarPorAlumnaAction` (`actions.ts:111`), `claseAction` (`:70`). Depende de: B5 («Reservar por una alumna» en la clase) y A8.
+Spec: 6.2 «Reservar por una alumna» (p7 y p8; permiso `reservas.alumnas`; servidor `reservarPorAlumnaAction`). Dibujo: bloque 1, `reservar-cel` y `reservar-pc` (p7 y p8; `p1-linea.js:277-301`). De la parte A: `HojaReservar` y `PasosReservar` (A8; sus textos: «Reservar por una alumna», «¿Para quién?», «Reservar en el lugar N», `textoListo`, `textoGanado`, «Esta clase ya está llena», «A {nombre} no le quedan clases para este día»). De la 2b (`7a19ac2`): `reservarPorAlumnaAction` (`actions.ts:111`), `claseAction` (`:70`). Depende de: B5 («Reservar por una alumna» en la clase) y A8.
 
 Es una envoltura: la hoja de A8 ya hace todo (buscar, el lugar, la clase llena, sin clases, el lugar ganado). Esta tarea la conecta a Clases con sus permisos y prueba los casos con los datos de Clases.
 
@@ -9279,14 +9279,14 @@ test('una clase llena: «Ver las clases de este día»', async ({ page }) => {
   await expect(page.getByRole('dialog', { name: '¿A qué clase?' })).toBeVisible();
 });
 
-test('sin clases: «Para reservarle necesita un paquete.» y nada cambia', async ({ page }, info) => {
+test('sin clases: lo dice el título y nada cambia', async ({ page }, info) => {
   test.skip(info.project.name !== 'computadora', 'Le pregunta al servidor: solo en computadora.');
   const h = await abrirReservar(page, datosClases().reservar.libre);
   await elegirAlumna(h, 'Nadia');
   await h.getByRole('radio', { name: /, libre$/ }).first().check();
   await h.getByRole('button', { name: /^Reservar en el lugar \d$/ }).click();
-  await expect(h.getByRole('heading', { name: 'A Nadia no le quedan clases' })).toBeVisible();
-  await expect(h.getByText('Para reservarle necesita un paquete.')).toBeVisible();
+  await expect(h.getByRole('heading', { name: 'A Nadia no le quedan clases para este día' })).toBeVisible();
+  await expect(h.getByText('necesita un paquete')).toHaveCount(0);
   await h.getByRole('button', { name: 'Elegir a otra alumna' }).click();
   await expect(h.getByRole('searchbox', { name: '¿Para quién?' })).toBeVisible();
 });

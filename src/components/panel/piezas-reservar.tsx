@@ -11,13 +11,15 @@ import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
  * lo que Alumnas pone en las entradas las importa, y se cerraría un ciclo.
  */
 
-export const tituloSinClases = (nombre: string) => `A ${nombre} no le quedan clases`;
+export const tituloSinClases = (nombre: string) => `A ${nombre} no le quedan clases para este día`;
 
-/** «A Regina no le quedan clases» (vender6, p6-linea.js:296-297; p1-linea.js:287-288). */
+/**
+ * «A Regina no le quedan clases para este día» (el usuario, 2026-12-09: cierto también con el paquete vencido, en pausa o el
+ * Ilimitado ya usado; por eso, sin vender, no dice que necesita un paquete). Dibujo: (vender6, p6-linea.js:296-297; p1-linea.js:287-288). */
 export function PasoSinClases({ nombre, conVender, alVender, alOtra }: { nombre: string; conVender: boolean; alVender: () => void; alOtra: () => void }) {
   return (
     <>
-      <Tropiezo icono={<Ticket />} titulo={tituloSinClases(nombre)} texto={conVender ? 'Véndele un paquete aquí mismo y queda reservada.' : 'Para reservarle necesita un paquete.'} />
+      <Tropiezo icono={<Ticket />} titulo={tituloSinClases(nombre)} texto={conVender ? 'Véndele un paquete aquí mismo y queda reservada.' : undefined} />
       <BotonesHoja
         principal={conVender ? <Button onClick={alVender}>Venderle un paquete</Button> : <Button variant="outline" onClick={alOtra}>Elegir a otra alumna</Button>}
         secundario={conVender ? <Button variant="outline" onClick={alOtra}>Elegir a otra alumna</Button> : undefined}

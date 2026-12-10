@@ -175,12 +175,13 @@ describe('la hoja de reservar', () => {
   });
   it('sin clases: con vender, «Venderle un paquete»; sin él, solo «Elegir a otra alumna»', () => {
     const con = renderToStaticMarkup(<PasoSinClases nombre="Regina" conVender alVender={nada} alOtra={nada} />);
-    expect(con).toContain('A Regina no le quedan clases');
+    expect(con).toContain('A Regina no le quedan clases para este día');
     expect(con).toContain('Véndele un paquete aquí mismo y queda reservada.');
     expect(con).toContain('Venderle un paquete');
     const sin = renderToStaticMarkup(<PasoSinClases nombre="Regina" conVender={false} alVender={nada} alOtra={nada} />);
     expect(sin).not.toContain('Venderle un paquete');
-    expect(sin).toContain('Para reservarle necesita un paquete.');
+    expect(sin).toContain('A Regina no le quedan clases para este día');
+    expect(sin).not.toContain('necesita un paquete');
     expect(sin).toContain('Elegir a otra alumna');
   });
   it('llena, sola: lo que dice y sus dos botones', () => {

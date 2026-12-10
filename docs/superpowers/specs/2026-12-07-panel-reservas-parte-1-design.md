@@ -451,7 +451,7 @@ Permisos por puesto, como quedaron dibujados (ELECCIONES-P1, «Quién puede qué
 - **Qué muestra:** buscar a la alumna (pieza común), elegir la clase y luego el lugar.
 - **Casos dibujados:** lugar ganado (alguien lo tomó primero), la alumna sin clases y la clase llena.
 - **Sin clases: vender sin salir de reservar** (bloque 6, `vender6`; D-51). Lo pone el plan de Alumnas:
-  - La hoja dice «A Regina no le quedan clases», con «Véndele un paquete aquí mismo y queda reservada.», «Venderle un paquete» y «Elegir a otra alumna».
+  - La hoja dice «A Regina no le quedan clases para este día» (2026-12-09, con el usuario: cierto también con el paquete vencido, en pausa o el Ilimitado ya usado; sin poder vender, sin más frase), con «Véndele un paquete aquí mismo y queda reservada.», «Venderle un paquete» y «Elegir a otra alumna».
   - Sigue en la misma hoja, en **tres pasos con tres puntitos**: qué paquete («¿Con qué entra Regina?»), en qué lugar («¿En qué lugar?») y cómo paga («¿Cómo paga Regina?», el de la sección 8, con el pago repartido). Cada paso tiene «Regresar». Es el orden de «Llegó sin reserva» (D-38).
   - El botón final nombra las dos cosas: «Ya pagó $…: vender y reservar» (con cortesía, «Es cortesía: vender y reservar»). Nada se guarda hasta ese botón, y se guardan las dos cosas o ninguna.
   - Si falla, solo el error: «No se pudo vender ni reservar. Revisa tu internet y vuelve a intentar.». Al terminar: «Listo. Regina tiene un paquete de 8 clases y quedó en el lugar 4 de las 10:00 AM.», sin «Deshacer» (vender no lo tiene).
