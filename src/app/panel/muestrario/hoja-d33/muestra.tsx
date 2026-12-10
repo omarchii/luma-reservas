@@ -11,7 +11,13 @@ type Abierta = 'hoja' | 'hoja-error' | null;
 
 /** La hoja D-33, el «Listo» y cargando con forma, para el navegador y las capturas. El boleto de mentira lo cambia A2. */
 export function MuestraHoja({ abierta: alAbrir }: { abierta: Abierta }) {
-  const [abierta, setAbierta] = useState<Abierta>(alAbrir);
+  const [abierta, setAbierta] = useState(alAbrir !== null);
+  // Aparte, y solo cambia al abrir: mientras la hoja baja sigue con lo que traía.
+  const [conError, setConError] = useState(alAbrir === 'hoja-error');
+  const abrir = (error: boolean) => {
+    setConError(error);
+    setAbierta(true);
+  };
   return (
     <>
       <h1 className="font-heading text-[1.75rem]">La hoja D-33</h1>
@@ -27,18 +33,16 @@ export function MuestraHoja({ abierta: alAbrir }: { abierta: Abierta }) {
         <Button variant="outline" onClick={() => avisarListo('Listo. Se agregó la clase de las 7:00 PM.', async () => ({ ok: true, data: undefined }))}>
           «Listo» con «Deshacer»
         </Button>
-        <Button variant="outline" onClick={() => setAbierta('hoja')}>
+        <Button variant="outline" onClick={() => abrir(false)}>
           Abrir la hoja
         </Button>
-        <Button variant="outline" onClick={() => setAbierta('hoja-error')}>
+        <Button variant="outline" onClick={() => abrir(true)}>
           Abrir la hoja con error
         </Button>
       </div>
       <HojaD33
-        open={abierta !== null}
-        onOpenChange={(o) => {
-          if (!o) setAbierta(null);
-        }}
+        open={abierta}
+        onOpenChange={setAbierta}
         icono={<CircleX />}
         titulo="¿Cancelar la clase de las 10:00 AM?"
         bajoTitulo="Les avisamos a las tres que tienen lugar."
@@ -50,12 +54,12 @@ export function MuestraHoja({ abierta: alAbrir }: { abierta: Abierta }) {
           </Pie>,
         ]}
         secundarias={<Button variant="link">Ver a quiénes</Button>}
-        error={abierta === 'hoja-error' ? 'No se pudo cancelar. Revisa tu internet y vuelve a intentar.' : null}
+        error={conError ? 'No se pudo cancelar. Revisa tu internet y vuelve a intentar.' : null}
         botones={
           <BotonesHoja
             principal={<Button>Sí, cancelar la clase</Button>}
             secundario={
-              <Button variant="outline" onClick={() => setAbierta(null)}>
+              <Button variant="outline" onClick={() => setAbierta(false)}>
                 No, dejarla
               </Button>
             }
