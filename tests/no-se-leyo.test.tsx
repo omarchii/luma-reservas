@@ -8,6 +8,7 @@ import { ResultadosBusqueda } from '@/components/panel/buscar-alumna';
 import { CuerpoAlumnaClase } from '@/components/panel/hoja-alumna-clase';
 import { PasosReservar } from '@/components/panel/hoja-reservar';
 import { NoSeLeyo } from '@/components/panel/no-se-leyo';
+import { NETWORK_ERROR } from '@/lib/messages';
 import type { EntradasDeAlumnas } from '@/lib/panel/entradas-alumnas';
 
 const nada = () => {};
@@ -22,5 +23,11 @@ describe('no se pudo leer', () => {
     expect(renderToStaticMarkup(<ResultadosBusqueda estado={{ tipo: 'error', mensaje: 'Algo salió mal.' }} ultimas={[]} alElegir={nada} alReintentar={nada} />)).toContain(sola);
     expect(renderToStaticMarkup(<CuerpoAlumnaClase lectura={{ tipo: 'error', mensaje: 'Algo salió mal.' }} pila="Ana" alReintentar={nada} acciones={[]} entradas={vacias} alTocar={nada} />)).toBe(sola);
     expect(renderToStaticMarkup(<PasosReservar dia="2026-12-09" alumna={{ id: 's9', name: 'Ivonne', lastName: 'Cruz' }} permisos={new Set()} cerrar={nada} entradas={vacias} />)).toContain(sola);
+  });
+  it('con `salir`, es todo el cuerpo de la hoja: reintentar solo si falló la red o el servidor', () => {
+    const hoja = (mensaje: string) => renderToStaticMarkup(<NoSeLeyo mensaje={mensaje} alReintentar={nada} salir="Mejor no" alSalir={nada} />);
+    expect(hoja(NETWORK_ERROR)).toMatch(/role="alert"[\s\S]*Intentar de nuevo[\s\S]*Mejor no/);
+    expect(hoja('Este día ya pasó.')).toMatch(/role="alert"[\s\S]*Este día ya pasó\.[\s\S]*Mejor no/);
+    expect(hoja('Este día ya pasó.')).not.toContain('Intentar de nuevo');
   });
 });
