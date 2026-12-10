@@ -159,7 +159,7 @@ export const ETIQUETA_EN_FILTRO: Record<PuestoDeSiempre, string>; // { duena: 'G
 export const FRASE_DE_FABRICA: Record<'puesto' | 'filtro', Record<PuestoDeSiempre, string>>;
 // puesto: coach «Su perfil, sus clases, pasar lista y la nota de la clase.», recepcion «Todas las clases, reservar por una alumna y contestar pausas.», duena «Todo en el panel.»
 // filtro: duena «Hace todo en el panel», recepcion «Clases, alumnas y reservas», coach «Sus clases y su perfil»
-/** «¿Cuál es su ficha en el equipo?»: la foto, siempre; «…y podrá proponer cambios a su bio y su foto», solo con `perfil.proponer` (decisión 12). La usan A3, B4 y B6. */
+/** «¿Cuál es su ficha en el equipo?»: la foto, siempre; «…y podrá proponer cambios a su presentación y su foto», solo con `perfil.proponer` (decisión 12). La usan A3, B4 y B6. */
 export function pistaDeFicha(puedeProponer: boolean): string;
 
 // src/lib/puestos/frase.ts — sin base
@@ -1642,7 +1642,7 @@ Qué hace, en corto:
 - Saca de `catalog.ts` `ROLE_KEYS`, `RoleKey`, `ROLE_LABELS`, `ROLE_ORDER`, `toRoleKey`, `ROLES_WITH_CARD` y `cardHint`. Todo lo que los usaba lee la tabla `puesto` (A2) o va por permiso.
 - **«Sin puesto, sin permisos» en un solo lugar:** `getUserPermissions` da vacío a una cuenta del equipo sin puesto (Soporte queda fuera). De ahí lo toman la sesión (`loadMember`), «Ver el panel como…» (`resolveViewAs` → `loadMember`), `assertActorStillCan` e `isManager` (este, sin cambio aquí: ya llama a `getUserPermissions`; A4 le quita lo de `duena`). La regla, como función pura, es `cuentaSinPuesto` (`service.ts`). Las consultas que juntan muchas cuentas la repiten en SQL, cada una con su comentario: `countActiveHolders`, `approverIds` y `listMembers`.
 - **El hallazgo:** todo lo que da o quita permisos cambia lo **guardado**, no lo que vale. `dejarCon` y el «Deshacer» de `puesto.ts` leen `permisosGuardados`. Con «sin puesto», `getUserPermissions` daría vacío: a una cuenta sin puesto se le daría su plantilla sin quitarle lo viejo, y la marca del «Deshacer» no coincidiría nunca. A6 escribe `cambiarPuesto` encima de este `dejarCon`. Su prueba «desde Sin puesto, lo viejo guardado se borra» es de A6.
-- **La ficha del equipo (el tercero de los cuatro lugares) se resuelve aquí:** aquí sale `ROLES_WITH_CARD`. La ficha se ofrece a cualquiera, y «…y podrá proponer cambios a su bio y su foto» sale solo con `perfil.proponer` (`pistaDeFicha`, nombre nuevo, abajo). La nota y el correo son de A4.
+- **La ficha del equipo (el tercero de los cuatro lugares) se resuelve aquí:** aquí sale `ROLES_WITH_CARD`. La ficha se ofrece a cualquiera, y «…y podrá proponer cambios a su presentación y su foto» sale solo con `perfil.proponer` (`pistaDeFicha`, nombre nuevo, abajo). La nota y el correo son de A4.
 - Las pantallas de Usuarios reciben **solo lo mínimo para compilar**: los nombres de la tabla (`listarPuestos`) en vez de `ROLE_LABELS`, y `string` en vez de `RoleKey`. B1 a B6 las rehacen. El alta sigue con `z.enum(PUESTOS_DE_SIEMPRE)`: A6 la valida contra la tabla.
 
 **Nombres nuevos que cruzan tareas (no están en el contrato del esqueleto):**
@@ -1790,7 +1790,7 @@ describe('las frases de fábrica (las dibujadas)', () => {
 
 describe('pistaDeFicha (la ficha se ofrece a cualquiera: decisión 12)', () => {
   it('la foto siempre; proponer cambios, solo con «Proponer cambios a su perfil»', () => {
-    expect(pistaDeFicha(true)).toBe('Así su foto sale sola en el panel y podrá proponer cambios a su bio y su foto.');
+    expect(pistaDeFicha(true)).toBe('Así su foto sale sola en el panel y podrá proponer cambios a su presentación y su foto.');
     expect(pistaDeFicha(false)).toBe('Así su foto sale sola en el panel.');
   });
 });
@@ -1888,10 +1888,10 @@ export const FRASE_DE_FABRICA: Record<'puesto' | 'filtro', Record<PuestoDeSiempr
 
 /**
  * «¿Cuál es su ficha en el equipo?» (spec del panel, sección 9, «La ficha del equipo»; decisión 12): se ofrece a
- * cualquiera; «…y podrá proponer cambios a su bio y su foto» solo si tiene (o empieza con) «Proponer cambios a su perfil».
+ * cualquiera; «…y podrá proponer cambios a su presentación y su foto» solo si tiene (o empieza con) «Proponer cambios a su perfil».
  */
 export function pistaDeFicha(puedeProponer: boolean): string {
-  return puedeProponer ? 'Así su foto sale sola en el panel y podrá proponer cambios a su bio y su foto.' : 'Así su foto sale sola en el panel.';
+  return puedeProponer ? 'Así su foto sale sola en el panel y podrá proponer cambios a su presentación y su foto.' : 'Así su foto sale sola en el panel.';
 }
 ```
 
@@ -3093,7 +3093,7 @@ describe('loadMember', () => {
     await page.locator('html[data-hydrated]').waitFor({ state: 'attached' });
     const ficha = page.getByLabel('¿Cuál es su ficha en el equipo?');
     await expect(ficha).toBeVisible();
-    await expect(page.getByText('podrá proponer cambios a su bio y su foto.')).toBeVisible();
+    await expect(page.getByText('podrá proponer cambios a su presentación y su foto.')).toBeVisible();
     for (const puesto of ['Gerencia', 'Recepción']) {
       await page.getByRole('radio', { name: puesto, exact: true }).check();
       await expect(ficha).toBeVisible();
@@ -4821,7 +4821,7 @@ Spec: sección 9, Permisos: «Sin puesto» y Soporte (renglones 717 a 719), la c
 
 Lo que hace:
 - **«Su puesto»** (`cambiarPuesto`): el puesto y su plantilla en una transacción, con `lockAccountAdmin` y `assertActorStillCan`. Cuida lo mismo que `regresarAPuesto`. Siempre queda una cuenta activa, que no sea Soporte, con `cuentas.gestionar`. Y a quien actúa no se le quita (`NO_TE_LO_QUITES`, duda 4: aquí sí avisa y no guarda; `regresarAPuesto` sigue como la 2b, sin avisar). Sin «Deshacer». Un puesto que ya no existe: «Ese puesto ya no existe. Elige otro.».
-- **El alta** (`createMember` e `insertMember`): valida el puesto contra la tabla y toma su plantilla en la misma transacción (duda 7). La pantalla ya no manda permisos. Nunca crea sin puesto. La ficha del equipo se liga con cualquier puesto: el servidor nunca filtró por puesto (`claimTeamMember` no lo mira); sale `ROLES_WITH_CARD` (A3) y la frase «…y podrá proponer cambios a su bio y su foto» solo con `perfil.proponer` es de la pantalla (B6).
+- **El alta** (`createMember` e `insertMember`): valida el puesto contra la tabla y toma su plantilla en la misma transacción (duda 7). La pantalla ya no manda permisos. Nunca crea sin puesto. La ficha del equipo se liga con cualquier puesto: el servidor nunca filtró por puesto (`claimTeamMember` no lo mira); sale `ROLES_WITH_CARD` (A3) y la frase «…y podrá proponer cambios a su presentación y su foto» solo con `perfil.proponer` es de la pantalla (B6).
 - **`updateMember`**: solo el nombre.
 - **«Volver a invitarla»** (duda 3): `volverAInvitar` activa una cuenta desactivada que nunca puso contraseña y le manda la invitación, en un paso.
 - **Soporte** (duda 2): `listMembers` y `getMember` con `soporteQueMira`. Sale su propia cuenta solo cuando la mira ella.
@@ -9648,7 +9648,7 @@ describe('las tarjetas del puesto (decisión 26)', () => {
 
 describe('los textos de Agregar persona', () => {
   it('la ficha: «podrá proponer…» solo si el puesto empieza con perfil.proponer (duda nueva)', () => {
-    expect(apoyoDeFicha(DEFAULT_ROLE_TEMPLATES.coach)).toBe('Así su foto sale sola en el panel y podrá proponer cambios a su bio y su foto.');
+    expect(apoyoDeFicha(DEFAULT_ROLE_TEMPLATES.coach)).toBe('Así su foto sale sola en el panel y podrá proponer cambios a su presentación y su foto.');
     expect(apoyoDeFicha(DEFAULT_ROLE_TEMPLATES.recepcion)).toBe('Así su foto sale sola en el panel.');
   });
   it('con cuatro o más, chicas', () => {
@@ -9700,9 +9700,9 @@ export const NO_SE_PUDO_MANDAR = 'No se pudo mandar la invitación. Revisa tu in
 /** Como hoy (`new-member-form.tsx`): si no queda ninguna ficha sin cuenta, por qué la lista solo trae «Todavía no tiene ficha». */
 export const SIN_FICHAS_LIBRES = 'Todas las fichas del equipo ya están ligadas a una cuenta. Puedes agregar su ficha en Equipo y elegirla después.';
 
-/** «…y podrá proponer cambios a su bio y su foto» solo si el puesto elegido empieza con `perfil.proponer` (spec, «La ficha del equipo»; duda nueva). */
+/** «…y podrá proponer cambios a su presentación y su foto» solo si el puesto elegido empieza con `perfil.proponer` (spec, «La ficha del equipo»; duda nueva). */
 export function apoyoDeFicha(permisos: readonly PermissionKey[]): string {
-  return permisos.includes('perfil.proponer') ? 'Así su foto sale sola en el panel y podrá proponer cambios a su bio y su foto.' : 'Así su foto sale sola en el panel.';
+  return pistaDeFicha(permisos.includes('perfil.proponer')); // de @/lib/puestos/nombres (A3): una sola frase para las dos pantallas
 }
 
 /** Con cuatro puestos o más, las tarjetas van chicas (decisión 26; bloque 7, `invitar7`). */
@@ -9869,7 +9869,7 @@ test.describe('con Gerencia', () => {
     await expect(page.getByRole('radio', { name: 'Coach', exact: true })).toBeChecked();
     const resumen = page.getByRole('region', { name: 'Al empezar va a poder' });
     await expect(resumen.getByRole('heading', { level: 2 })).toHaveText(/^Coach · \d+ permisos?$/);
-    await expect(page.getByText('Así su foto sale sola en el panel y podrá proponer cambios a su bio y su foto.')).toBeVisible();
+    await expect(page.getByText('Así su foto sale sola en el panel y podrá proponer cambios a su presentación y su foto.')).toBeVisible();
 
     await page.getByRole('radio', { name: 'Recepción', exact: true }).check();
     await expect(resumen.getByRole('heading', { level: 2 })).toHaveText(/^Recepción · \d+ permisos?$/);
