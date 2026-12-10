@@ -27,6 +27,8 @@ export const PERMISO_DE_ENTIDAD: Record<string, PermissionKey | null> = {
   publicacion: 'cuentas.gestionar',
   solicitud: 'cuentas.gestionar',
   user: 'cuentas.gestionar',
+  // Los puestos de Permisos (plan de Ajustes, A5): son de quien maneja las cuentas, como las cuentas.
+  puesto: 'cuentas.gestionar',
   // Ajustes (2b; decisión del usuario del 2026-12-08): el horario y los reformers salen para quien ve todas las clases
   // (sus frases no traen dinero ni datos de una alumna); paquetes, políticas, textos e ícono no salen (los de paquetes
   // traen el precio, y el dinero no entra en el Inicio). «Actividad» los enseña todos.
