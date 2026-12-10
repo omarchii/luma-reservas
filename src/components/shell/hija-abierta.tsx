@@ -37,7 +37,7 @@ export function HijaAbiertaProvider({ children, permisos = SIN_PERMISOS, inicial
   const provisional = useProvisional(permisos);
   const hija = laQueSeVe(dicho, provisional);
   const valor = useMemo(() => ({ hija, poner }), [hija]);
-  useFocoAlCerrar(hija, provisional);
+  useFocoAlCerrar(hija, provisional, !!dicho?.hija);
   return <Ctx value={valor}>{children}</Ctx>;
 }
 
@@ -131,24 +131,33 @@ export function enfocarAlCerrar(doc: Pick<Document, 'activeElement' | 'body' | '
   doc.getElementById('contenido')?.focus({ preventScroll: true });
 }
 
-/** ¿Se acaba de cerrar una hija? Si la dirección la sigue trayendo, no se cerró: la pantalla dijo que esa no se abre. */
-export const pierdeElFoco = (o: { habia: boolean; hija: HijaAbierta | null; provisional: HijaAbierta | null }) => o.habia && o.hija === null && o.provisional === null;
+/**
+ * ¿Se acaba de ir una hija? Si la dirección la sigue trayendo y la pantalla nunca la enseñó (`eraSuya`, no la provisional), no
+ * se fue ninguna: dijo que esa no se abre. Si ya la enseñaba, sí (al volver a leer, la clase dejó de ser suya).
+ */
+export const pierdeElFoco = (o: { habia: boolean; eraSuya: boolean; hija: HijaAbierta | null; provisional: HijaAbierta | null }) =>
+  o.habia && o.hija === null && (o.provisional === null || o.eraSuya);
 
-function useFocoAlCerrar(hija: HijaAbierta | null, provisional: HijaAbierta | null) {
+/** `esSuya`: la hija es la que dijo la pantalla, no la provisional. */
+function useFocoAlCerrar(hija: HijaAbierta | null, provisional: HijaAbierta | null, esSuya: boolean) {
   const previa = useRef<HijaAbierta | null>(null);
+  const previaSuya = useRef(false);
   const abrio = useRef<HTMLElement | null>(null);
   useEffect(() => {
     // Solo cuando cambia la hija: al cerrar, la dirección cambia un instante antes y ahí lo activo todavía es la ✕.
     if (hija === previa.current) return;
     const habia = previa.current !== null;
+    const eraSuya = previaSuya.current;
     previa.current = hija;
+    previaSuya.current = esSuya;
     if (hija) {
       const activo = document.activeElement;
       if (!habia) abrio.current = null;
       if (activo instanceof HTMLElement && activo !== document.body) abrio.current = activo;
     } else {
-      if (pierdeElFoco({ habia, hija, provisional })) enfocarAlCerrar(document, abrio.current);
+      // Si nadie la cerró (la dirección la sigue trayendo), no se regresa a lo que la abrió: al contenido.
+      if (pierdeElFoco({ habia, eraSuya, hija, provisional })) enfocarAlCerrar(document, provisional ? null : abrio.current);
       abrio.current = null;
     }
-  }, [hija, provisional]);
+  }, [hija, provisional, esSuya]);
 }

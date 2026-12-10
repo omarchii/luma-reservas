@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect } from 'react';
 import type { AlumnaDeLaClase } from '@/lib/equipo/alumna-clase';
 import type { ClaseEquipo, ReservaEquipo } from '@/lib/equipo/dia';
 import type { PermissionKey } from '@/lib/permissions/catalog';
@@ -43,6 +43,17 @@ export type ContextoDeClases = {
   /** `router.back()` si la clase se abrió desde el día en esta visita; si se llegó directo, `router.replace(<el día>)`. */
   cerrarClase: () => void;
   yendo: boolean;
+  /**
+   * El día al que se va (con `ir({ dia })`) mientras llega; `null` si no se va a otro. El día enseña su forma de cargando solo
+   * con este: al abrir o cerrar una clase (`yendo`) sus tarjetas se quedan montadas, y el foco regresa a la que se tocó.
+   */
+  yendoA: string | null;
+  /** La clase a la que se va (con `abrirClase`) mientras llega; `null` al cerrar una o al cambiar de día. Solo con este la clase enseña su forma de cargando. */
+  yendoAClase: string | null;
+  /** La hora, por minutos: la del servidor en el primer pintado y la del aparato después (`use-reloj.ts`). Una sola para todo Clases. */
+  ahora: Date;
+  /** Que la pantalla no se vuelva a leer sola mientras algo se guarda. Se usa con `useGuardando`. */
+  ocupar: () => () => void;
 };
 
 export const Contexto = createContext<ContextoDeClases | null>(null);
@@ -52,6 +63,12 @@ export function useContextoDeClases(): ContextoDeClases {
   const c = useContext(Contexto);
   if (!c) throw new Error('useContextoDeClases va dentro de ClasesVista.');
   return c;
+}
+
+/** Mientras `guardando`, la pantalla no se vuelve a leer sola al pasar la hora de una clase (`useReleer`). Las hojas abiertas ya cuentan. */
+export function useGuardando(guardando: boolean): void {
+  const { ocupar } = useContextoDeClases();
+  useEffect(() => (guardando ? ocupar() : undefined), [guardando, ocupar]);
 }
 
 export function useHojasDeClases() {

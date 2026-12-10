@@ -1,0 +1,55 @@
+import type { ClaseEquipo } from '@/lib/equipo/dia';
+
+/*
+ * El reloj de Clases y cuándo se vuelve a leer la pantalla (puro; lo usa `src/app/panel/clases/use-reloj.ts`). Los instantes
+ * van en milisegundos.
+ */
+
+const MIN = 60_000;
+
+/** El minuto de ese instante: la pantalla solo cambia con él, no con cada segundo. */
+export const alMinuto = (ms: number) => Math.floor(ms / MIN) * MIN;
+
+/** Avisa cada 10 segundos mientras la pestaña se ve y, al volver a verla, en ese momento (dormida no corre). */
+export function escucharReloj(avisar: () => void, doc: Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'>): () => void {
+  const siSeVe = () => {
+    if (doc.visibilityState === 'visible') avisar();
+  };
+  const t = setInterval(siSeVe, 10_000);
+  doc.addEventListener('visibilitychange', siSeVe);
+  return () => {
+    clearInterval(t);
+    doc.removeEventListener('visibilitychange', siSeVe);
+  };
+}
+
+/**
+ * Las horas en que lo que el servidor contestó deja de valer: cuando una clase termina (sus lugares pasan a «Llegaron N» y
+ * se puede corregir) y, en las que da esta persona, cuando abre su lista (salen los círculos de marcar; `acceso`).
+ */
+export function limitesDeLectura(
+  clases: readonly (Pick<ClaseEquipo, 'startsAt' | 'durationMinutes' | 'status'> & { acceso: Pick<ClaseEquipo['acceso'], 'esSuya'> })[],
+  listaAbreMinutos: number,
+): number[] {
+  return clases
+    .filter((c) => c.status === 'programada')
+    .flatMap((c) => {
+      const empieza = c.startsAt.getTime();
+      return [...(c.acceso.esSuya ? [empieza - listaAbreMinutos * MIN] : []), empieza + c.durationMinutes * MIN];
+    });
+}
+
+export type Relectura = { limite: number; veces: number; en: number };
+
+/**
+ * Si toca volver a leer: `ahora` ya pasó una de esas horas y la lectura que se ve (`leido`, la hora del servidor) es de antes.
+ * Una vez por hora pasada (varias juntas, una sola lectura); si aun así el servidor todavía no llegaba (el reloj del aparato
+ * va unos segundos adelante), una más al minuto siguiente, y ya.
+ */
+export function tocaReleer({ limites, leido, ahora, previo }: { limites: readonly number[]; leido: number; ahora: number; previo: Relectura | null }): Relectura | null {
+  const pasadas = limites.filter((l) => leido < l && l <= ahora);
+  if (pasadas.length === 0) return null;
+  const limite = Math.max(...pasadas);
+  if (previo?.limite !== limite) return { limite, veces: 1, en: ahora };
+  return previo.veces < 2 && ahora > previo.en ? { limite, veces: previo.veces + 1, en: ahora } : null;
+}

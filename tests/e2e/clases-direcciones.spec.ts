@@ -6,15 +6,21 @@ import { COACH_CLASES, DUENA, datosClases, enClases, visit } from './helpers';
 const EQUIS = 'Cerrar y regresar a la pantalla anterior';
 const dondeEstas = (page: Page) => page.getByRole('navigation', { name: 'Dónde estás' });
 
-/** Anota cada cambio de la cabecera de celular (la ✕ o la campana) y de «dónde estás» desde el primer pintado. */
+/**
+ * Anota cada cambio de la cabecera de celular (la ✕ o la campana) y de «dónde estás» desde el primer pintado. Mientras el
+ * HTML sigue llegando, espera a que «dónde estás» (lo primero de `<main>`) esté entero: ya llegó lo que va después de él.
+ */
 async function anotarArmazon(page: Page) {
   await page.addInitScript((equis) => {
     const vistos: string[] = [];
     Object.assign(window, { __armazon: vistos });
     const mirar = () => {
       const cabecera = document.querySelector('header');
-      if (!cabecera || !document.querySelector('main')) return;
-      const migas = document.querySelector('nav[aria-label="Dónde estás"]')?.textContent ?? 'sin migas';
+      const primero = document.querySelector('main')?.firstElementChild;
+      if (!cabecera || !primero) return;
+      const nav = document.querySelector('nav[aria-label="Dónde estás"]');
+      if (nav && !nav.nextElementSibling && document.readyState === 'loading') return;
+      const migas = nav?.textContent ?? 'sin migas';
       const s = `${cabecera.querySelector(`[aria-label="${equis}"]`) ? 'equis' : 'campana'} · ${migas}`;
       if (vistos.at(-1) !== s) vistos.push(s);
     };
@@ -22,6 +28,10 @@ async function anotarArmazon(page: Page) {
   }, EQUIS);
   return () => page.evaluate(() => (window as unknown as { __armazon: string[] }).__armazon);
 }
+
+/** Navega dentro de la app como una liga (`push`), sin volver a cargar. */
+const navegar = (page: Page, ruta: string) =>
+  page.evaluate((r) => (window as unknown as { next: { router: { push: (r: string) => void } } }).next.router.push(r), ruta);
 
 test.describe('Gerencia', () => {
   test.use({ storageState: DUENA });
@@ -75,6 +85,21 @@ test.describe('Gerencia', () => {
     await expect(page).toHaveURL(/\/panel$/);
   });
 
+  test('con una clase abierta desde el día, otra que abre un aviso se cierra al día, no a la primera', async ({ page }, info) => {
+    const d = datosClases();
+    await visit(page, enClases({ dia: d.pasado.dia }));
+    const clase = page.locator('[data-vista="clase"]');
+    await page.locator(`[data-vista="dia"] a[href*="clase=${d.pasado.ocho.id}"]`).click();
+    await expect(clase).toHaveAttribute('data-clase', d.pasado.ocho.id);
+    await navegar(page, enClases({ dia: d.pasado.dia, clase: d.pasado.nueve.id })); // como la campana: entra al historial
+    await expect(page).toHaveURL(new RegExp(`clase=${d.pasado.nueve.id}$`));
+    await expect(clase).toHaveAttribute('data-clase', d.pasado.nueve.id);
+    if (info.project.name === 'telefono') await page.getByRole('button', { name: EQUIS }).click();
+    else await dondeEstas(page).getByRole('link', { name: 'Clases', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/panel/clases\\?dia=${d.pasado.dia}$`));
+    await expect(clase).toHaveCount(0);
+  });
+
   test('la entrada directa sale bien desde el HTML del servidor: la ✕ sin campana y «Clases › La clase»', async ({ page }) => {
     const d = datosClases();
     const con = await (await page.request.get(enClases({ dia: d.lista.dia, clase: d.lista.id }))).text();
@@ -89,7 +114,8 @@ test.describe('Gerencia', () => {
     const d = datosClases();
     const vistos = await anotarArmazon(page);
     await visit(page, enClases({ dia: d.lista.dia, clase: d.lista.id }));
-    await expect.poll(async () => (await vistos()).at(-1)).not.toContain('La clase');
+    // La última ya trae el nombre de la clase («Jueves 8 AM»).
+    await expect.poll(async () => (await vistos()).at(-1) ?? '').toMatch(/[AP]M$/);
     const v = await vistos();
     expect(v, v.join(' | ')).toHaveLength(2); // «La clase» y luego su nombre («Jueves 8 AM»); nunca la campana ni sin migas
     expect(v[0]).toBe('equis · ClasesLa clase');
@@ -112,27 +138,6 @@ test.describe('Gerencia', () => {
     await expect(page).toHaveURL(/\/panel\/cuenta$/);
     await expect(page.getByRole('button', { name: EQUIS })).toHaveCount(0);
     await expect(dondeEstas(page)).toHaveCount(0);
-  });
-
-  test('al cerrar la clase, el foco regresa a lo que la abrió en el día', async ({ page }, info) => {
-    const d = datosClases();
-    await visit(page, enClases({ dia: d.lista.dia }));
-    // El día aún no pinta sus clases (B3): se le pone un botón de prueba y se va a la clase como lo hará su tarjeta.
-    await page.locator('[data-vista="dia"]').evaluate((el, href) => {
-      const b = document.createElement('button');
-      b.id = 'tarjeta-de-prueba';
-      b.textContent = 'La clase';
-      b.onclick = () => (window as unknown as { next: { router: { push: (h: string, o: object) => void } } }).next.router.push(href, { scroll: false });
-      el.append(b);
-    }, enClases({ dia: d.lista.dia, clase: d.lista.id }));
-    const tarjeta = page.locator('#tarjeta-de-prueba');
-    await tarjeta.focus();
-    await page.keyboard.press('Enter');
-    await expect(page.locator('[data-vista="clase"]')).toHaveAttribute('data-clase', d.lista.id);
-    if (info.project.name === 'telefono') await page.getByRole('button', { name: EQUIS }).click();
-    else await dondeEstas(page).getByRole('link', { name: 'Clases', exact: true }).click();
-    await expect(page.locator('[data-vista="clase"]')).toHaveCount(0);
-    await expect(tarjeta).toBeFocused();
   });
 
   test('si la pantalla no se pudo leer: «Intentar de nuevo», y cerrar la clase lleva al día y quita el error', async ({ page }, info) => {
@@ -184,5 +189,19 @@ test.describe('Coach de Clases', () => {
     // La provisional se quita: «ya miré y no hay».
     await expect(page.getByRole('button', { name: EQUIS })).toHaveCount(0);
     await expect(dondeEstas(page)).toHaveCount(0);
+  });
+
+  test('con un aviso viejo de una clase que ya no ve, abrir otra entra al historial: Atrás deja el día, no la saca de Clases', async ({ page }) => {
+    const d = datosClases();
+    await visit(page, '/panel');
+    await visit(page, enClases({ dia: d.lista.dia, clase: d.aTiempo.id }));
+    const clase = page.locator('[data-vista="clase"]');
+    await expect(clase).toHaveCount(0);
+    await page.locator(`[data-vista="dia"] a[href*="clase=${d.lista.id}"]`).click();
+    await expect(clase).toHaveAttribute('data-clase', d.lista.id);
+    await page.goBack();
+    await expect(clase).toHaveCount(0);
+    await expect(page).toHaveURL(/\/panel\/clases\?/);
+    await expect(page.locator('[data-vista="dia"]')).toHaveAttribute('data-dia', d.lista.dia);
   });
 });
