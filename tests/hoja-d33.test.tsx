@@ -1,13 +1,16 @@
+import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock('@/components/kit/undo-toast', () => ({ showUndo: vi.fn() }));
+// La `Sheet` de verdad va en un portal, que sin navegador no pinta nada: aquí solo interesa la clase que le pasa la hoja.
+vi.mock('@/components/kit/sheet', () => ({ Sheet: ({ className, children }: { className?: string; children?: ReactNode }) => <div data-hoja="" className={className}>{children}</div> }));
 
 import { toast } from 'sonner';
 import { showUndo } from '@/components/kit/undo-toast';
 import { Forma } from '@/components/panel/forma';
-import { BotonesHoja, CuerpoHojaD33, NumeroGrande, NumerosGrandes, Pie, Tropiezo } from '@/components/panel/hoja-d33';
+import { BotonesHoja, CuerpoHojaD33, HojaD33, NumeroGrande, NumerosGrandes, Pie, Tropiezo } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { estadoDeLectura } from '@/lib/panel/lectura';
 
@@ -18,6 +21,13 @@ const enOrden = (html: string, textos: string[]) => {
 };
 
 describe('la hoja D-33', () => {
+  it('alta: alto fijo en celular y en computadora (el campo de buscar no brinca con cada letra); sin `alta`, el de su contenido', () => {
+    const hoja = (alta?: boolean) => renderToStaticMarkup(<HojaD33 open onOpenChange={() => {}} icono={<svg />} titulo="Buscar una alumna" alta={alta} botones={null} />);
+    expect(hoja(true)).toContain('max-lg:h-[94dvh]');
+    expect(hoja(true)).toContain('lg:h-[min(42.5rem,86dvh)]');
+    expect(hoja()).not.toMatch(/[ "](max-)?lg:h-/);
+  });
+
   it('sin error: el boleto, lo elegido, los renglones de apoyo, las ligas y los botones, en ese orden', () => {
     const html = renderToStaticMarkup(
       <CuerpoHojaD33 boleto={<div>BOLETO</div>} apoyo={apoyo} secundarias={<a href="#x">LIGA</a>} botones={<button type="button">Reservar</button>}>
