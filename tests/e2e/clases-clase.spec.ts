@@ -144,7 +144,7 @@ test.describe('Gerencia', () => {
         await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations === 1).map((a) => a.finished.catch(() => undefined))));
         for (const width of anchos) {
           await page.setViewportSize({ width, height: 900 });
-          await nadaCortado(clase(page));
+          await nadaCortado(clase(page), 'a, button, p, h1, h2, li, header');
         }
       }
     });

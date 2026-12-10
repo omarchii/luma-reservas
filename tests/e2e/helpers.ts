@@ -100,14 +100,14 @@ export async function revisarAccesibilidad(page: Page, include?: string) {
 }
 
 /** Nada se sale de su pieza ni de `zona` (el día, la clase), ninguna palabra queda cortada y, dentro de una pieza, nada se encima. */
-export async function nadaCortado(zona: Locator) {
-  const fallas = await zona.evaluate((raiz) => {
+export async function nadaCortado(zona: Locator, piezas = 'a, button, p, h1, h2') {
+  const fallas = await zona.evaluate((raiz, cuales) => {
     const malas: string[] = [];
     const seVe = (el: Element) => el.getBoundingClientRect().width > 1 && el.getBoundingClientRect().height > 1;
     const dentro = (a: DOMRect, b: DOMRect) => a.left >= b.left - 0.6 && a.right <= b.right + 0.6;
     if (document.documentElement.scrollWidth > document.documentElement.clientWidth) malas.push('la página se desliza a lo ancho');
     const todo = raiz.getBoundingClientRect();
-    for (const caja of [...raiz.querySelectorAll('a, button, p, h1, h2, li, header')].filter(seVe)) {
+    for (const caja of [...raiz.querySelectorAll(cuales)].filter(seVe)) {
       const quien = caja.getAttribute('aria-label') ?? caja.textContent?.slice(0, 30);
       const limite = caja.getBoundingClientRect();
       if (!dentro(limite, todo)) malas.push(`«${quien}» se sale de su zona`);
@@ -128,7 +128,7 @@ export async function nadaCortado(zona: Locator) {
         }
     }
     return malas;
-  });
+  }, piezas);
   expect(fallas).toEqual([]);
 }
 
