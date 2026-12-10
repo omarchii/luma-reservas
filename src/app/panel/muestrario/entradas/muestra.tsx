@@ -1,6 +1,6 @@
 'use client';
 
-import { Repeat, UserPlus } from 'lucide-react';
+import { ArrowRightLeft, UserPlus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, HojaD33 } from '@/components/panel/hoja-d33';
 import { HojaAlumnaClase } from '@/components/panel/hoja-alumna-clase';
@@ -15,7 +15,7 @@ const DE_PRUEBA: EntradasDeAlumnas = { ...ENTRADAS_ALUMNAS, Cambiarla: Cambiarla
 function CambiarlaDePrueba({ volver }: CambiarlaProps) {
   return (
     <>
-      <CambiaEncabezado icono={<Repeat />} titulo="Cambiarla (prueba)" />
+      <CambiaEncabezado icono={<ArrowRightLeft />} titulo="Cambiarla (prueba)" />
       <CuerpoHojaD33 botones={<BotonesHoja principal={<Button onClick={volver}>Regresar</Button>} />}>
         <p>Paso de prueba</p>
       </CuerpoHojaD33>

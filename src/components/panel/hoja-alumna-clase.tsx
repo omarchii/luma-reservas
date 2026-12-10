@@ -1,6 +1,6 @@
 'use client';
 
-import { CircleX, FileText, HeartPulse, MessageCircle, Phone, Repeat } from 'lucide-react';
+import { ArrowRightLeft, CircleX, FileText, Heart, MessageCircle, Phone } from 'lucide-react';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { alumnaDeLaClaseAction } from '@/app/panel/clases/actions';
@@ -181,7 +181,7 @@ export function DetalleAlumnaClase({ datos, pila, className }: { datos: AlumnaDe
       </div>
       {cuidar ? (
         <p className="flex items-start gap-2">
-          <HeartPulse className="mt-0.5 size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} aria-hidden />
+          <Heart className="mt-0.5 size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} aria-hidden />
           <span className="min-w-0">
             <b className="font-medium">Algo que cuidar.</b> {cuidar}
           </span>
@@ -233,7 +233,7 @@ export function TelefonoConLigas({ telefono, nombre }: { telefono: string; nombr
 }
 
 const CIRCULO = {
-  cambiar: { icono: <Repeat />, texto: 'Cambiarla' },
+  cambiar: { icono: <ArrowRightLeft />, texto: 'Cambiarla' },
   ficha: { icono: <FileText />, texto: 'Su ficha' },
   cancelar: { icono: <CircleX />, texto: 'Cancelar reserva' },
 } as const;

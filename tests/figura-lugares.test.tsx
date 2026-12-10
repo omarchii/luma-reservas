@@ -82,6 +82,24 @@ describe('la figura de lugares, grande', () => {
     expect(html).toContain('motion-safe:peer-enabled:peer-active:scale-[.94]');
   });
 
+  it('hasta cinco, en un renglón: columnas iguales si el contenedor mide al menos 18rem, y el nombre que no cabe, con «…»', () => {
+    const html = renderToStaticMarkup(<FiguraLugares lugares={cinco} tamano="grande" alElegir={nada} paraQuien="Ivonne" etiqueta="x" />);
+    expect(html).toMatch(/^<div class="@container\/lugares/);
+    expect(html).toContain('@min-[18rem]/lugares:grid-cols-[repeat(var(--lugares),minmax(0,1fr))]');
+    expect(html).toContain('--lugares:5');
+    expect(html.match(/@min-\[18rem\]\/lugares:text-ellipsis/g)).toHaveLength(5);
+    // El nombre completo, al pasar el ratón: solo donde hay una persona.
+    expect(html.match(/title="/g)).toHaveLength(3);
+    for (const n of ['Camila', 'Renata', 'Ivonne']) expect(html).toContain(`title="${n}"`);
+    expect(renderToStaticMarkup(<FiguraLugares lugares={cinco} tamano="grande" etiqueta="x" />).match(/title="/g)).toHaveLength(2);
+  });
+
+  it('con seis o más, siguen bajando de renglón cuando no caben', () => {
+    const html = renderToStaticMarkup(<FiguraLugares lugares={[...cinco, l(6, 'libre')]} tamano="grande" alElegir={nada} etiqueta="x" />);
+    expect(html).toContain('auto-fit');
+    expect(html).not.toContain('@min-[18rem]');
+  });
+
   it('columnas iguales, del ancho de la palabra más larga (la de quien va a quedar también cuenta)', () => {
     const letras = (nombre: string, paraQuien?: string) =>
       renderToStaticMarkup(<FiguraLugares lugares={[l(1, 'ocupado', nombre), l(2, 'libre')]} tamano="grande" alElegir={nada} paraQuien={paraQuien} etiqueta="x" />).match(/--letras:(\d+)/)?.[1];

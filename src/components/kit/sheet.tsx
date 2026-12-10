@@ -69,9 +69,7 @@ export function Sheet({ open, onOpenChange, title, eyebrow, description, childre
           <div aria-hidden className="flex h-7 shrink-0 cursor-grab touch-none items-center justify-center lg:hidden" {...drag.handle}>
             <span className="h-1 w-10 rounded-full bg-(--line-2) opacity-50" />
           </div>
-          <div className="flex shrink-0 items-start gap-3 px-6 pb-3 lg:px-8 lg:pt-8 lg:pb-4">
-            {/* Con ícono, un hueco del ancho de la ✕ a la izquierda: así el centro del título es el centro de la hoja. */}
-            {icon ? <span aria-hidden className="size-11 shrink-0" /> : null}
+          <div className="relative flex shrink-0 items-start gap-3 px-6 pb-3 lg:px-8 lg:pt-8 lg:pb-4">
             <div className={cn('min-w-0 flex-1 pt-1.5', icon && 'flex flex-col items-center text-center')}>
               {/* Círculo de 56 con ícono de 26 en tierra (trazo 1.6); 12 hasta el título (16 de la hoja menos 4). */}
               {icon ? (
@@ -80,11 +78,13 @@ export function Sheet({ open, onOpenChange, title, eyebrow, description, childre
                 </span>
               ) : null}
               {eyebrow ? <p className={cn('mb-1.5', EYEBROW_CLASS)}>{eyebrow}</p> : null}
-              <Dialog.Title ref={heading} tabIndex={-1} className="font-heading text-[1.5rem] leading-[1.15] outline-none">{title}</Dialog.Title>
+              <Dialog.Title ref={heading} tabIndex={-1} className={cn('font-heading text-[1.5rem] leading-[1.15] outline-none', icon && 'text-balance')}>{title}</Dialog.Title>
               {description ? <Dialog.Description className="mt-1 text-base text-muted-ink">{description}</Dialog.Description> : null}
             </div>
+            {/* Con ícono, la ✕ queda en su mismo lugar (los márgenes del encabezado) pero fuera del renglón: está a la altura
+                del ícono y el título, abajo, usa todo el ancho (libre-d.css:242). */}
             {/* Con cn: la base se hunde a .975 y el de ícono a .94; sin cn quedarían las dos y decidiría el orden del CSS. */}
-            <Dialog.Close aria-label="Cerrar" className={cn(buttonVariants({ variant: 'icono', size: 'icon' }))}>
+            <Dialog.Close aria-label="Cerrar" className={cn(buttonVariants({ variant: 'icono', size: 'icon' }), icon && 'absolute top-0 right-6 lg:top-8 lg:right-8')}>
               <X className="size-5" aria-hidden />
             </Dialog.Close>
           </div>

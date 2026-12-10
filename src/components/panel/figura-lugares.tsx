@@ -118,12 +118,17 @@ function aria(l: Lugar, paraQuien?: string) {
 }
 
 /*
- * Los lugares para elegir uno (b1-lug, p1-linea.css:89-96). Columnas iguales: si no caben todos, los que bajan quedan
- * debajo de los de arriba. Cada columna mide al menos 44 (el toque) y lo que su palabra más larga (`--letras`; en Outfit,
- * un nombre largo mide unos 0.8ch por letra), para que ninguno se corte, se parta ni se encime; el círculo cede hasta 44.
+ * Los lugares para elegir uno (b1-lug, p1-linea.css:89-96). Hasta cinco van en un renglón de columnas iguales, como el
+ * dibujo (`flex:1;min-width:0`), y la palabra que no cabe en su columna termina en «…». Con más de cinco, o si el
+ * contenedor mide menos de 18rem (celular con la letra «Más grande»), bajan de renglón los que no caben, debajo de los de
+ * arriba: cada columna mide al menos 44 (el toque) y lo que la palabra más larga (`--letras`; en Outfit, un nombre largo
+ * mide unos 0.8ch por letra). El círculo cede hasta 44.
  */
 const RENGLON =
   'grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(2.75rem,calc(var(--letras)*0.8ch))),1fr))] gap-x-1 gap-y-3 text-center text-[0.8125rem] leading-[1.4] text-muted-ink';
+const MARCO = '@container/lugares w-full min-w-0';
+const EN_UNO = '@min-[18rem]/lugares:grid-cols-[repeat(var(--lugares),minmax(0,1fr))]';
+const RECORTA = '@min-[18rem]/lugares:overflow-hidden @min-[18rem]/lugares:text-ellipsis @min-[18rem]/lugares:[overflow-wrap:normal]';
 const LUGAR = 'relative flex min-w-0 flex-col items-center gap-1.5';
 
 function Grande({ lugares, alElegir, etiqueta, paraQuien }: Pick<Props, 'lugares' | 'alElegir' | 'etiqueta' | 'paraQuien'>) {
@@ -140,41 +145,49 @@ function Grande({ lugares, alElegir, etiqueta, paraQuien }: Pick<Props, 'lugares
     );
   const letra = (l: Lugar) => (l.estado === 'elegido' ? (paraQuien ? inicial(paraQuien) : l.numero) : l.alumna ? inicial(l.alumna) : l.numero);
   const abajo = (l: Lugar) => (l.estado === 'elegido' ? (paraQuien ?? 'Elegido') : l.estado === 'libre' ? 'Libre' : l.estado === 'apartado' ? 'Apartado' : (l.alumna ?? 'Ocupado'));
-  const bajo = (l: Lugar) => cn('max-w-full', l.estado === 'elegido' && 'font-medium text-ink');
+  const enUno = lugares.length <= 5;
+  const renglon = cn(RENGLON, enUno && EN_UNO);
+  const bajo = (l: Lugar) => cn('max-w-full', enUno && RECORTA, l.estado === 'elegido' && 'font-medium text-ink');
+  // Al pasar el ratón, el nombre completo (el lector lo oye siempre, en `aria`).
+  const completo = (l: Lugar) => (l.estado === 'elegido' ? paraQuien : (l.alumna ?? undefined));
   // El de quien va a quedar cuenta siempre, para que las columnas no cambien al elegir.
   const palabras = [...lugares.map(abajo), paraQuien ?? ''].flatMap((s) => s.split(/\s+/));
-  const ancho = { '--letras': Math.max(...palabras.map((p) => p.length)) } as CSSProperties;
+  const ancho = { '--letras': Math.max(...palabras.map((p) => p.length)), '--lugares': lugares.length } as CSSProperties;
   if (!alElegir) {
     return (
-      <div role="group" aria-label={etiqueta} className={RENGLON} style={ancho}>
-        {lugares.map((l) => (
-          <span key={l.numero} role="img" aria-label={aria(l, paraQuien)} className={LUGAR}>
-            <span aria-hidden className={circulo(l)}>{letra(l)}</span>
-            <span aria-hidden className={bajo(l)}>{abajo(l)}</span>
-          </span>
-        ))}
+      <div className={MARCO}>
+        <div role="group" aria-label={etiqueta} className={renglon} style={ancho}>
+          {lugares.map((l) => (
+            <span key={l.numero} role="img" aria-label={aria(l, paraQuien)} className={LUGAR}>
+              <span aria-hidden className={circulo(l)}>{letra(l)}</span>
+              <span aria-hidden title={completo(l)} className={bajo(l)}>{abajo(l)}</span>
+            </span>
+          ))}
+        </div>
       </div>
     );
   }
   return (
-    <fieldset className={cn('relative m-0 min-w-0 border-0 p-0', RENGLON)} style={ancho}>
-      <legend className="sr-only">{etiqueta}</legend>
-      {lugares.map((l) => (
-        <label key={l.numero} className={LUGAR}>
-          <input
-            type="radio"
-            name={nombre}
-            value={l.numero}
-            checked={l.estado === 'elegido'}
-            disabled={!elegible(l)}
-            onChange={() => alElegir(l)}
-            aria-label={aria(l, paraQuien)}
-            className="peer absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-default"
-          />
-          <span aria-hidden className={circulo(l)}>{letra(l)}</span>
-          <span aria-hidden className={bajo(l)}>{abajo(l)}</span>
-        </label>
-      ))}
-    </fieldset>
+    <div className={MARCO}>
+      <fieldset className={cn('relative m-0 min-w-0 border-0 p-0', renglon)} style={ancho}>
+        <legend className="sr-only">{etiqueta}</legend>
+        {lugares.map((l) => (
+          <label key={l.numero} title={completo(l)} className={LUGAR}>
+            <input
+              type="radio"
+              name={nombre}
+              value={l.numero}
+              checked={l.estado === 'elegido'}
+              disabled={!elegible(l)}
+              onChange={() => alElegir(l)}
+              aria-label={aria(l, paraQuien)}
+              className="peer absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-default"
+            />
+            <span aria-hidden className={circulo(l)}>{letra(l)}</span>
+            <span aria-hidden className={bajo(l)}>{abajo(l)}</span>
+          </label>
+        ))}
+      </fieldset>
+    </div>
   );
 }
