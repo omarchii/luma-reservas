@@ -11,6 +11,7 @@ import { fichaAlumna } from '@/lib/equipo/ficha';
 import { historialAlumna } from '@/lib/equipo/historial';
 import { recibirAlumna } from '@/lib/equipo/llegada';
 import { guardarNotaAlumna } from '@/lib/equipo/nota-alumna';
+import { paquetesParaVender } from '@/lib/equipo/para-vender';
 import { DIAS_VENCIDO, MOTIVOS_AJUSTAR, MOTIVOS_DEVOLVER, QUEDAN_MAX, ajustarPaquete, deshacerCambio, devolverClase } from '@/lib/equipo/saldo';
 import { FILTROS } from '@/lib/equipo/senas';
 import { entrada, id, idAlumna, runEquipoAction, runEquipoRead, texto } from '@/lib/equipo/sesion';
@@ -58,6 +59,8 @@ const deshacerSchema = z.object({ studentId: idAlumna, adjustmentId: id });
 // La nota mide su largo en el servicio (después de recortar); aquí solo se frena lo que no es texto o es enorme.
 const notaSchema = z.object({ studentId: idAlumna, text: texto.max(4000) });
 const correoSchema = texto.max(254);
+// La alumna nueva (alta, «Llegó sin reserva» con una nueva) aún no tiene id: `null`.
+const paraVenderSchema = idAlumna.nullable();
 
 /** Después de guardar, el panel se vuelve a leer (en una acción, `revalidatePath` refresca lo que se está viendo). */
 const refrescar = <T>(r: ActionResult<T>) => {
@@ -77,6 +80,13 @@ export async function historialAlumnaAction(studentId: string) {
 /** Para «Abrir su ficha» cuando el correo ya existe (`code: 'correo_existe'`). */
 export async function alumnaPorCorreoAction(email: string) {
   return runEquipoRead(async (e) => alumnaPorCorreo(db, e, entrada(correoSchema, email)));
+}
+/**
+ * Los paquetes que se pueden vender y qué puede la persona (vender, cortesía, dar de alta), sin abrir la ficha: el alta,
+ * «Llegó sin reserva» y «Vender y reservar». Con `null`, la alumna nueva. Solo lee: no refresca.
+ */
+export async function paquetesParaVenderAction(studentId: string | null) {
+  return runEquipoRead(async (e) => paquetesParaVender(db, e, entrada(paraVenderSchema, studentId)));
 }
 
 /** «Alumna nueva»: con paquete o «Sin paquete por ahora». Si el correo ya existe: `code: 'correo_existe'`, campo `email`. */

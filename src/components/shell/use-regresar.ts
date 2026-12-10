@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { pedirSalir } from '@/components/kit/guardar';
 import { madreDe } from '@/lib/panel/donde-estas';
 import { PILA_KEY, apilar, empiezaDeCero, hayAnterior, iniciarPila, leerPila } from '@/lib/panel/regresar';
+import { useHijaEnPantalla } from './hija-abierta';
 
 function leer() {
   try {
@@ -37,15 +38,17 @@ export function usePilaDeRutas() {
   }, [pathname]);
 }
 
-/** La ✕ y el gesto: con cambios sin guardar, la hoja «¿Salir sin guardar?» de `PreguntaAlSalir`; si no, a la pantalla anterior o a la madre. */
+/** La ✕ y el gesto: con cambios sin guardar, la hoja «¿Salir sin guardar?» de `PreguntaAlSalir`; si no, a la pantalla anterior o a la madre. Con una hija abierta dentro de una pantalla del menú, la cierran sin salir de la pantalla. */
 export function useRegresar() {
   const router = useRouter();
   const pathname = usePathname();
+  const hija = useHijaEnPantalla();
   return useCallback(() => {
     const salir = () => {
-      if (hayAnterior(leer())) router.back();
+      if (hija) hija.alCerrar();
+      else if (hayAnterior(leer())) router.back();
       else router.push(madreDe(pathname));
     };
     if (!pedirSalir(salir)) salir();
-  }, [router, pathname]);
+  }, [router, pathname, hija]);
 }

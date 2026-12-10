@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { almacenDeSesion, olvidarCampana } from '@/lib/panel/campanita';
+import { olvidarUltimas } from '@/lib/panel/ultimas-alumnas';
 
 const EVERY_MINUTE = 60_000;
 
@@ -70,9 +71,11 @@ export function useUnreadCount(initial: UnreadStamp) {
         if (!alive) return;
         if (res.status === 401) {
           // Se acabó la sesión: se deja de consultar y el servidor la manda a Entrar. Se borra la marca de la
-          // campanita, como al cerrar sesión, para que se meza al volver a entrar en esta pestaña.
+          // campanita, como al cerrar sesión, para que se meza al volver a entrar en esta pestaña, y las últimas alumnas
+          // abiertas (la tableta es de varias personas).
           ended.current = true;
           olvidarCampana(almacenDeSesion());
+          olvidarUltimas();
           stop();
           document.removeEventListener('visibilitychange', onVisibility);
           router.refresh();

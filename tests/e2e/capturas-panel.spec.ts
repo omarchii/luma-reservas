@@ -165,6 +165,15 @@ test.describe('dueña', () => {
   test('el armazón: el buscador en la computadora', async ({ page }, info) => {
     // En el teléfono ya no hay «Más» que abrir: con Clases y Alumnas sin pantalla nadie tiene más de cuatro partes (barraDe).
     test.skip(info.project.name !== 'computadora', 'Solo computadora');
+    // La foto de la página entera le cambia el ancho a la ventana por un instante (`matchMedia` avisa «menos de 1024» y luego
+    // «1024 o más»). Con la máquina ocupada, el buscador alcanzaba a oír el primero y se cerraba, como debe al pasar a
+    // teléfono: la foto salía sin él. Aquí el ancho no cambia con la página abierta: no se oyen esos avisos.
+    await page.addInitScript(() => {
+      const oir = MediaQueryList.prototype.addEventListener;
+      MediaQueryList.prototype.addEventListener = function (this: MediaQueryList, tipo: string, ...resto: [EventListenerOrEventListenerObject, (boolean | AddEventListenerOptions)?]) {
+        if (tipo !== 'change') oir.call(this, tipo, ...resto);
+      };
+    });
     for (const ancho of anchosDe(info)) {
       await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
       await visit(page, '/panel');

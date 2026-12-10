@@ -115,6 +115,10 @@ describe('matrizCI', () => {
     expect(matriz.map((t) => t.grupo)).toEqual(matriz.map((_, i) => `f${i + 1}`));
     for (const t of matriz) expect(['', ...ANCHOS_DE_LA_RED]).toContain(t.ancho);
   });
+  it('las capturas del muestrario de piezas no van en la red', () => {
+    expect(grupoResto('panel', ['capturas-piezas-boleto.spec.ts', 'capturas-nueva.spec.ts'], true)).toEqual(['capturas-nueva.spec.ts']);
+  });
+
   it('el panel sigue en un trabajo, sin partir por ancho', () => {
     const matriz: Trabajo[] = matrizCI('panel', archivosE2e());
     expect(matriz).toEqual([{ lado: 'panel', grupo: 'f1', ancho: '', archivos: ['capturas-panel.spec.ts'] }]);

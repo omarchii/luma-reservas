@@ -129,7 +129,7 @@ Manda el detalle de la tarea que crea cada nombre; si al programar uno cambia, s
 - `src/lib/panel/clases/dia.ts` (**B2**, puro): `turnosDe(clases)` (mañana y tarde, para «Abrir ya» en el primer turno y para cerrar), `cierreDelDia(clases): 'dia' | 'manana' | 'tarde' | null` (con `ClaseEquipo.cancelada.origen`), `fraseVacio({ pasado, esCoach, descansa, nombreDia })`, `nombreDeClase(clase): string` («Martes 8 AM», para «dónde estás»).
 - `src/lib/panel/clases/ventana.ts` (**B1**, servidor) y `ventanaDeDiasAction()` en `src/app/panel/clases/actions.ts` (**B1**; «Decidido en el plan sin preguntar»): `VentanaDeDias = { hoy: string; desde: string /* hoy − 30 */; vistaHasta: string; abiertosAntes: string[]; armadoHasta: string /* hoy + abreDias + 7 */ }`.
 - `ClaseEquipo.cancelada: { origen: CancelOrigen | null; por: string | null } | null` (**B1**, en `src/lib/equipo/dia.ts`; «Decidido en el plan sin preguntar»): lo mismo que ya trae `ClaseDeLaSemana` de la 2b, para pintar «quién la canceló» y saber si se cerró el día, la mañana o la tarde.
-- `src/app/panel/clases/page.tsx` (**B2**, servidor) y `clases-vista.tsx` (**B2**, cliente): la página lee la dirección, los permisos y los datos del día (o de la semana) y monta `ClasesVista`, que decide qué vista va (día o semana; en celular, los días que se recorren) y qué hoja está abierta. Las hojas se abren con `useHojasDeClases()` (`src/app/panel/clases/hojas.tsx`, **B2**): `abrir(h: HojaDeClases)` con `type HojaDeClases = { tipo: 'agregar', dia, hora? } | { tipo: 'alumna', clase, reserva } | { tipo: 'reservar', dia, clase? } | { tipo: 'cancelar-clase', clase } | { tipo: 'mover', clase } | { tipo: 'coach', clase } | { tipo: 'cerrar-dia', dia } | { tipo: 'reabrir', dia, parte } | { tipo: 'abrir-ya', dia }`. «Abrir ya toda la semana» no es hoja: la vista de la semana (B6) llama la acción y avisa «Listo» con «Deshacer». **B2 crea un archivo por hoja** con un componente vacío que devuelve `null`; cada tarea llena **solo el suyo**: `hoja-agregar.tsx` (`agregar`, B7), `hoja-alumna.tsx` (`alumna`, B8), `hoja-reservar-clases.tsx` (`reservar`, B9), `hoja-cancelar-clase.tsx` (`cancelar-clase`, B10), `hoja-mover.tsx` (`mover` y `coach`, B11), `hoja-cerrar-dia.tsx` (`cerrar-dia` y `reabrir`, B12) y `hoja-abrir-ya.tsx` (`abrir-ya`, B4; la usa también la semana, B6).
+- `src/app/panel/clases/page.tsx` (**B2**, servidor) y `clases-vista.tsx` (**B2**, cliente): la página lee la dirección, los permisos y los datos del día (o de la semana) y monta `ClasesVista`, que decide qué vista va (día o semana; en celular, los días que se recorren) y qué hoja está abierta. Las hojas se abren con `useHojasDeClases()` (`src/app/panel/clases/hojas.tsx`, **B2**): `abrir(h: HojaDeClases)` con `type HojaDeClases = { tipo: 'agregar', dia, hora? } | { tipo: 'alumna', clase, reserva, paso? } | { tipo: 'reservar', dia, clase? } | { tipo: 'cancelar-clase', clase } | { tipo: 'mover', clase } | { tipo: 'coach', clase } | { tipo: 'cerrar-dia', dia } | { tipo: 'reabrir', dia, parte } | { tipo: 'abrir-ya', dia }`. «Abrir ya toda la semana» no es hoja: la vista de la semana (B6) llama la acción y avisa «Listo» con «Deshacer». **B2 crea un archivo por hoja** con un componente vacío que devuelve `null`; cada tarea llena **solo el suyo**: `hoja-agregar.tsx` (`agregar`, B7), `hoja-alumna.tsx` (`alumna`, B8), `hoja-reservar-clases.tsx` (`reservar`, B9), `hoja-cancelar-clase.tsx` (`cancelar-clase`, B10), `hoja-mover.tsx` (`mover` y `coach`, B11), `hoja-cerrar-dia.tsx` (`cerrar-dia` y `reabrir`, B12) y `hoja-abrir-ya.tsx` (`abrir-ya`, B4; la usa también la semana, B6).
 - Vistas, un archivo cada una, que B2 deja vacías y llena su tarea: `vista-dia.tsx` (**B3**), `dias-celular.tsx` (**B4**), `vista-clase.tsx` (**B5**), `vista-semana.tsx` (**B6**).
 - Datos de prueba: **B2** suma de una vez a `scripts/e2e-prepare.ts` todo lo que usan las pruebas de navegador de B3 a B12 (y la cuenta de Recepción, si aún no la sumó el Inicio), para que ninguna otra tarea toque ese archivo.
 - Pruebas de navegador, un archivo por tarea: `tests/e2e/clases-<tarea>.spec.ts`; capturas, un archivo por tarea: `tests/e2e/capturas-clases-<tarea>.spec.ts`, con la forma de `capturas-panel.spec.ts` (`CAPTURAS=1`, `ALTO = { 390: 844, 1024: 768, 1280: 800, 1440: 900 }`, `fidelidad/clases/<ancho>/<estado>.png`).
@@ -150,7 +150,7 @@ Las tareas se escribieron leyendo el código y el CSS; donde no cabía lo de arr
 10. **Nuevos de la parte A:** `src/lib/panel/telefono.ts` (`ligasDeTelefono`; el plan del Inicio, tarea 11, debería usarlo en vez de `digitosDeTelefono`, que vive en un archivo que lee la base), `src/lib/panel/reservar.ts`, `src/lib/panel/muestrario.ts` y `E2E: '1'` en `playwright.config.ts` (los dos de A1).
 11. **`ClaseEquipo.cancelada = { origen: CancelOrigen; por: string | null } | null`**, sin `null` en `origen`, como `ClaseDeLaSemana` de la 2b (una cancelada de antes de la 0023 cuenta como `'clase'`).
 12. **`VentanaDeDias` suma `descansa: number[]`** (los días sin horario de atención, para «El domingo el estudio descansa.»); si lo armado está vacío o atrás, `armadoHasta` = hoy + `abreDias` + 7. `ventana.ts` lleva `import 'server-only'` (lee la base); el cliente solo importa su tipo.
-13. **Lo puro de Clases suma funciones** (solo suma): `lunesDe` en `direccion.ts`; en `dia.ts` (B2): `puedeVerClases`, `nombreDelDia`, `elDia`, `fechaLarga`, `mesDe`, `rangoDeSemana`, `juntar`, `estadoDelDia`, `clasesALaVista`, `quienCerro`, `sePuedeAbrir`, `DIAS_CORTOS`; `fraseVacio` devuelve `{ titulo, texto }`; B3 suma `etiquetaDeLugares`, `quedanDeClase` y, con «La que sigue», `laQueSigue`; B4 suma `diasDeLaTira`, `intermediosDe` y `diaCorto`; archivo nuevo `src/lib/panel/clases/clase.ts` (B5: `cuandoEmpieza(c, ahora, en)` → `{ texto, punto }`, `nombreCorto`, `marcaDe`, `textoDeSalud`, `largoDeNota`, `cortarNota`); archivo nuevo `src/lib/panel/clases/semana.ts` (B6: `tituloDeSemana`, `rangoLargo`, `resumenDeSemana`, `resumenDelDia` → `{ n, texto }`, `llegaronDeClase`, `sePuedeAbrirYa`, `porAbrir`, `gruposPorCoach`, `textoDeshacerSemana`).
+13. **Lo puro de Clases suma funciones** (solo suma): `lunesDe` en `direccion.ts`; en `dia.ts` (B2): `puedeVerClases`, `nombreDelDia`, `elDia`, `mesDe`, `rangoDeSemana`, `juntar`, `estadoDelDia`, `clasesALaVista`, `quienCerro`, `sePuedeAbrir`, `DIAS_CORTOS`; `fraseVacio` devuelve `{ titulo, texto }`; B3 suma `etiquetaDeLugares`, `quedanDeClase` y, con «La que sigue», `laQueSigue`; B4 suma `diasDeLaTira`, `intermediosDe` y `diaCorto`; archivo nuevo `src/lib/panel/clases/clase.ts` (B5: `cuandoEmpieza(c, ahora, en)` → `{ texto, punto }`, `nombreCorto`, `marcaDe`, `textoDeSalud`, `largoDeNota`, `cortarNota`); archivo nuevo `src/lib/panel/clases/semana.ts` (B6: `tituloDeSemana`, `rangoLargo`, `resumenDeSemana`, `resumenDelDia` → `{ n, texto }`, `llegaronDeClase`, `sePuedeAbrirYa`, `porAbrir`, `gruposPorCoach`, `textoDeshacerSemana`).
 14. **El contexto de las hojas va en `src/app/panel/clases/contexto.ts`** (`HojaDeClases`, `PropsDeHoja<T>`, `useHojasDeClases`, `useContextoDeClases`), para que no haya ciclo con `hojas.tsx`; las hojas importan de `./contexto` y reciben `{ hoja, open, onOpenChange }`.
 15. **Las vistas** conservan su raíz con marca (`data-vista="dia|clase|semana|dias"` con `data-dia`, `data-clase` o `data-semana`) y sus props son las de B2 (`VistaDia({ dia, clases, error, claseAbierta })`, `DiasCelular({ dia })`, `VistaClase({ clase, error, alCerrar })`, `VistaSemana({ semana, error, lunes, dia, foto })`); los permisos, la ventana, `abrirClase` y `cerrarClase` llegan por `useContextoDeClases()`.
 16. **`&fallar=dia|clase|semana`** en la página, solo con `E2E=1`, para capturar los errores.
@@ -160,10 +160,11 @@ Las tareas se escribieron leyendo el código y el CSS; donde no cabía lo de arr
 20. **El muestrario (A9) prueba las entradas de Alumnas con una de mentira:** con una `Cambiarla` de prueba, la hoja de la alumna cambia de contenido **sin bajar y volver a subir**; y `LlegoSinReserva`, que es hoja propia, se abre sin que la de abajo parpadee. Para ponerlas, `HojaAlumnaClase` acepta `entradas?` (A7; lo más simple: el registro no se toca y solo la página `muestrario/entradas` lo usa). Si no pasa, el contrato de `ENTRADAS_ALUMNAS` se corrige ahí, antes de unir las piezas, no cuando el plan de Alumnas ya lo use.
 21. **`E2E: '1'`** (A1, en `webServer.env` de `playwright.config.ts`) es la señal de pruebas del muestrario y de `&fallar=`; siempre junto con «no es producción», como ya hace `src/app/panel/vista-previa-prueba/page.tsx:32`.
 22. **Lo que fijó la revisión de la parte B** (2026-12-08): `ClaseEquipo` suma `ofreceLugar: boolean` (`modoEspera(c.startsAt, now, rules) === 'turnos'`, B1; lo lee `primeraEnEspera` de B8). `contexto.ts` suma `abrirClase` y `cerrarClase` (con `useRef`; `abrirClase` hace `replace` si ya hay una clase abierta) y `HojasDeClasesProvider` cuenta las aperturas (`vez`, la `key` de las siete hojas: cada apertura empieza en blanco). `sePuedeAbrir(fecha, ventana)` va en `dia.ts` (B2). B2 suma a los datos `semanaAbrir.comparte`, `pasado.semana`, `pasado.saludPasada`, `listaCerrada`, `CLASES_E2E.saludPasada`, `.coachNueva` (Yuridia, instructora sin cuenta, `visible: false`) y `.alumnas.listaCerrada`, y un séptimo día en `lejos`.
-23. **Nuevos de B7 a B12** (solo suman): `src/lib/panel/clases/textos.ts` (B7: `textoDeFallo`, `sinDetalle`, `intentar`, `yLesAvisamos`, `cuandoEsElDia`; lo usan B8, B10, B11 y B12); `src/app/panel/clases/elegir.tsx` (B7: `useRejilla`, `useBrinco`, `PastillaHora`, `FotoCoach`, `TarjetaCoach`, `Etiqueta`, `NoSeLeyo`, `columnas`; lo usan B8 y B11); `src/app/panel/clases/mensaje.tsx` (B10: `LigaMensaje`, `CampoMensaje`; lo usa B12); los puros `agregar.ts` (B7), `cancelar-reserva.ts` (B8), `cancelar-clase.ts` (B10, con `alumnasConLugar`, que usan B11 y B12), `mover.ts` (B11) y `cerrar.ts` (B12, con `parteQueSeManda`); `hoja-alumna-clase.tsx` (A7) exporta además `Circulos` (B8; un `export` y nada más); B8 toca `vista-clase.tsx` de B5 (en computadora la alumna se abre en la lista); y un servidor nuevo de B11, sin migración: `src/lib/equipo/coaches-clase.ts` (`coachesParaClase`, `CoachesDeLaClase`, `CoachParaClase`) y `coachesDeLaClaseAction(classId)` en `src/app/panel/clases/actions.ts`, porque `cuadroAbrirAction` pide `clases.abrir` y no lee días después de lo armado (si la 2b prefiere hacerlo ella, B11 solo cambia de dónde importa).
+23. **Nuevos de B7 a B12** (solo suman): `src/lib/panel/clases/textos.ts` (B7: `textoDeFallo`, `sinDetalle`, `intentar`, `yLesAvisamos`, `cuandoEsElDia`; lo usan B8, B10, B11 y B12); `src/app/panel/clases/elegir.tsx` (B7: `useRejilla`, `useBrinco`, `PastillaHora`, `FotoCoach`, `TarjetaCoach`, `Etiqueta`, `columnas`; lo usan B8 y B11); `src/app/panel/clases/mensaje.tsx` (B10: `LigaMensaje`, `CampoMensaje`; lo usa B12); los puros `agregar.ts` (B7), `cancelar-reserva.ts` (B8), `cancelar-clase.ts` (B10, con `alumnasConLugar`, que usan B11 y B12), `mover.ts` (B11) y `cerrar.ts` (B12, con `parteQueSeManda`); `hoja-alumna-clase.tsx` (A7) exporta además `Circulos` (B8; un `export` y nada más); B8 toca `vista-clase.tsx` de B5 (en computadora la alumna se abre en la lista); y un servidor nuevo de B11, sin migración: `src/lib/equipo/coaches-clase.ts` (`coachesParaClase`, `CoachesDeLaClase`, `CoachParaClase`) y `coachesDeLaClaseAction(classId)` en `src/app/panel/clases/actions.ts`, porque `cuadroAbrirAction` pide `clases.abrir` y no lee días después de lo armado (si la 2b prefiere hacerlo ella, B11 solo cambia de dónde importa).
 24. **Cambios a la parte A aprobados por el usuario el 2026-12-08** (mandan sobre la parte A de `a742500`; ningún nombre cambia, solo suman): (1) `DetalleAlumnaClase` (A7) acepta `className?` y B8 le pasa la letra 14 solo en la lista (`p1-linea.css:165`); la hoja de la alumna, también la del Inicio, se queda en 15. (2) `CuerpoHojaD33` (A1) acepta `className?`; B12 lo usa para el 14 de celular. (3) `LeyendaLugares` (A3) suma «Lugar sin reservar» (`p6-linea.js:185`); B6 la usa. (4) `avisarListo` (A1) suma `hecho?: (data: T) => string` y `showUndo` (`components/kit/undo-toast.ts`) acepta `done` como función del resultado; B6 lo usa para el «Deshacer» de la semana. Por (4), A1 toca `components/kit` y corre `red alumna`.
 25. **Cambios del 2026-12-09 pedidos por el plan de Alumnas y aprobados por el usuario** (mandan sobre lo de arriba; ningún nombre de arriba cambia, solo suman): (1) **A8:** `hoja-reservar.tsx` exporta `CambioHecho = { bookingId: string; reformerNumber: number; time: string }` y `avisarHecho(r, { nombre, time, cambiar? })`; `cambiar` suma `alCambiar?: (r: CambioHecho) => void` (si viene, al salir bien A8 no avisa «Listo» y le pasa la reserva nueva a quien la cambió: el «Deshacer» de «Cambiarla», D-37) y `alDejarla?: () => void` («No, dejarla donde está» lo llama; si no viene, cierra como hoy). Con `cambiar`, los textos del bloque 2 tomados del dibujo (`cambiarP`, `p2-linea.js:334-352`): «Cambiar a Sofía de clase», «¿En qué lugar?», «Aquí está», «Es la misma clase de su paquete: no usa otra.», «No, dejarla donde está», «Pasarla al lugar N», «Cambiándola…», «Regresar» y «Listo. Sofía pasó a las 10:00 AM, lugar 4.». `reservar.ts` suma `tituloDelPaso`, `textoDelBoton`, `textoCambio` y `esSuClase`. Con esto, la tarea 12 del plan de Alumnas salta su paso 1 (sus dudas D-T12 y D-T12b quedan con A). (2) **B5:** «Reservar por una alumna», en una clase de hoy que no ha terminado (no cancelada, con `reservas.alumnas`), abre `ENTRADAS_ALUMNAS.LlegoSinReserva` si existe; si no existe, o en cualquier otra clase, el reservar de siempre. `clase.ts` (B5) suma `abreLlegoSinReserva`. (3) **A6:** el comentario de `recibirAlumnaAction` dice lo que pide su zod (`alumna: { tipo: 'existe', studentId } | { tipo: 'nueva', datos }`); antes decía «sin `tipo`».
 26. **Cambios del 2026-12-09 pedidos por las revisiones del plan de Alumnas y aprobados por el usuario** (mandan sobre lo de arriba; ningún nombre de arriba cambia, solo suman): (1) **A8:** sin red, la acción lanza (`fetch` falla) y, en React 19, una promesa rechazada dentro de una transición llega al `error.tsx`. `hoja-reservar.tsx` exporta `guardarReserva(p: { cambiar?: { bookingId: string; studentId: string }; studentId: string; classId: string; reformerId: string }): Promise<AlGuardar>` y `AlGuardar` (`{ tipo: 'hecho'; data } | { tipo: 'fallo'; q; message; leida } | { tipo: 'sin-red' }`): guarda (`cambiarPorAlumnaAction` o `reservarPorAlumnaAction`), vuelve a leer la clase tras «lugar ganado» o «llena» y, si algo de eso lanza, da `sin-red` en lugar de rechazar. Con `sin-red`, la hoja dice `textoSinRed(cambiar)` («No se pudo cambiar. Revisa tu internet y vuelve a intentar.» o «No se pudo reservar. …», nuevo en `reservar.ts`) con lo elegido intacto (la clase, el lugar y el paso). (2) **A7 y B8:** «Cambiarla» sale solo si `datos.puede.cancelar === 'a_tiempo'` (`AlumnaDeLaClase.puede.cancelar`, `src/lib/equipo/alumna-clase.ts:37-42`: la regla de horas de `cancelKind` que usa la ficha de Alumnas por el servidor). Lo decide `accionesDeAlumna` (A7), que B8 ya llama: B8 no cambia. Para que el muestrario de A9 siga enseñando «Cambiarla» a cualquier hora, `claseDeMuestra` (A1) elige una clase a tiempo (`cancelKind(...) === 'a_tiempo'`). (3) **A1:** `NumerosGrandes` suma `enFila?: boolean`: en celular, cada número en renglón, número y texto lado a lado, `10 14`, 10 entre ellos y sin ícono (`.b1-nf`, `p1-linea.css:202-203`; la hoja de ajustar de Alumnas, `p2-linea.js:229`, y cerrar un día, `p1-linea.js:354`). Sin él, nada cambia. B12 lo usa en lugar del envoltorio que tenía (las mismas clases) y su comprobación visual junto a `cerrar-cel` lo mira. (4) **A6:** `LlegoSinReserva` manda `llegada: true` solo si la clase ya empezó o su reserva ya cerró; si no, `llegada: false` (reserva normal, con aviso a la alumna). Lo decide la tarea 13 del plan de Alumnas; B5 no cambia.
+27. **Lo que la parte A sumó al programarse** (2026-12-09; manda el código, no las tareas A1 a A9): (1) **A1:** `showUndo` suma `kind?: AvisoKind` (`'listo'`, con la palomita; `avisarListo` lo pasa solo); `hoja-d33.tsx` exporta `useHojaAbierta()` (¿sigue abierta la hoja de la que esto es parte?; `PasosReservar` la lee sola, sin prop `abierta`); `alta` lleva alto fijo también en computadora; `useLectura` dice `NETWORK_ERROR` si la acción rechaza. (2) **A3:** `FiguraLugares.pasada?` (círculos de 13 aunque nadie haya reservado; la usa B6) y `etiqueta` es el nombre del grupo («Clase de las 10:00 AM»): el conteo ya lo dice la figura. (3) **A7:** `ligasDeTelefono()` da además `texto`, lo que se ve, del mismo número que se marca. (4) **A8:** `guardarReserva` recibe `perdidos?: Intento[]` (los intentos sin respuesta) y `AlGuardar` suma `en-otra` (al cambiarla, la que se guardó fue otra clase: paso `ya-cambiada`) y `recuperada?`; en la lista de clases, donde ella ya está sale «Ya tiene lugar» y no se elige; «Regresar» vuelve del lugar a la lista. `reservar.ts` da `diaDeLaClase(fecha, hoy)`, `textoLugares` y `hayLugarLibre` (lo apartado para la espera no está libre): B3, B4, B7 y B10 usan esas; `dia.ts` ya no trae `fechaLarga`. (5) **Piezas aparte:** `src/components/panel/no-se-leyo.tsx` (`NoSeLeyo({ mensaje, alReintentar })`; B7 le suma `salir?` y `alSalir?`, y no hay otra en `elegir.tsx`) y `src/components/panel/piezas-reservar.tsx` (`FilaAlumna`, `FilaNueva`, `PasoSinClases`, `tituloSinClases`; no importa `entradas-alumnas`, para que Alumnas las use sin cerrar el ciclo). (6) **Para la parte B:** `src/lib/panel/hojas.ts` (B2: una hoja solo cierra su propia apertura; la usa también Alumnas), `HojaDeClases` de `alumna` suma `paso?` (B8) y `textoDeSalud` es una sola, en `clase.ts` (B5), que también usa A7.
 
 ## Archivos
 
@@ -216,7 +217,7 @@ Las tareas se escribieron leyendo el código y el CSS; donde no cabía lo de arr
 | **B9** | Reservar por una alumna desde Clases | B5; A8 | — | `app/panel/clases/hoja-reservar-clases.tsx`, 2 e2e |
 | **B10** | Cancelar una clase | B5; B7 (`textos.ts`) | — | `lib/panel/clases/cancelar-clase.ts`, `app/panel/clases/{mensaje,hoja-cancelar-clase}.tsx`, `tests/clases-cancelar-clase.test.ts`, 2 e2e |
 | **B11** | Mover una clase o cambiar de coach | B5; B10 (pasos 1-3); B7 (`textos.ts`, `elegir.tsx`, `agregar.ts`) | — | `lib/equipo/coaches-clase.ts`, `app/panel/clases/actions.ts` (`coachesDeLaClaseAction`), `lib/panel/clases/mover.ts`, `app/panel/clases/hoja-mover.tsx`, `tests/equipo-coaches-clase.test.ts`, `tests/clases-mover.test.ts`, 2 e2e |
-| **B12** | Cerrar un día y volver a abrirlo | B3; B10 (`mensaje.tsx`, `alumnasConLugar`); B7 (`textos.ts`, `elegir.tsx`) | 4.2 (`Pista` «Todo el día / La mañana / La tarde») | `lib/panel/clases/cerrar.ts`, `app/panel/clases/hoja-cerrar-dia.tsx`, `tests/clases-cerrar.test.ts`, 2 e2e |
+| **B12** | Cerrar un día y volver a abrirlo | B3; B10 (`mensaje.tsx`, `alumnasConLugar`); B7 (`textos.ts`, `NoSeLeyo` con `salir`) | 4.2 (`Pista` «Todo el día / La mañana / La tarde») | `lib/panel/clases/cerrar.ts`, `app/panel/clases/hoja-cerrar-dia.tsx`, `tests/clases-cerrar.test.ts`, 2 e2e |
 | **B13** | Cierre: accesibilidad, corrida completa, red del panel y de la alumna, comparación de Fable y pedir OK | todas | — | `tests/e2e/accesibilidad.spec.ts` y lo que haya roto encender Clases |
 
 ## Tandas
@@ -2621,7 +2622,7 @@ Spec: 6.1 («Reservar por una alumna») y 6.2 («Reservar por una alumna»: busc
 
 **Permisos (cambio aceptado 7, corregido).** `HojaReservar` y `PasosReservar` reciben `permisos`: «Venderle un paquete» sale solo con `ENTRADAS_ALUMNAS.VenderYReservar` **y** `paquetes.vender` o `paquetes.cortesia`; «Es una alumna nueva», solo con `ENTRADAS_ALUMNAS.AlumnaNueva` **y** `alumnas.alta` (lo que pide `recibirAlumna`, `src/lib/equipo/llegada.ts:36-38`). Reservar lo vuelve a revisar el servidor (`reservas.alumnas`) y cada clase trae `acceso.reservar`. **Lo que dice el servidor** solo llega como texto (`ActionResult` no trae el tipo de error): `queDijo` lo lee y la prueba lo amarra a los errores de verdad (`PlaceTakenError`, `ClassFullError`, `NoCreditError` con `paraEquipo`), así un cambio de texto en el servidor rompe la prueba y no la hoja.
 - **Lugar ganado:** se vuelve a leer la clase (`claseAction`), la figura se refresca, el elegido se suelta y sale solo el error «Alguien acaba de tomar el lugar 4. Elige otro.» (dibujo, paso `error`). Si ya no queda libre, «llena».
-- **Sin clases:** «A Regina no le quedan clases». Con `ENTRADAS_ALUMNAS.VenderYReservar`: «Véndele un paquete aquí mismo y queda reservada.», «Venderle un paquete» y «Elegir a otra alumna» (`vender6`); sin ella: «Para reservarle necesita un paquete.» y solo «Elegir a otra alumna».
+- **Sin clases:** «A Regina no le quedan clases». Con `ENTRADAS_ALUMNAS.VenderYReservar`: «Véndele un paquete aquí mismo y queda reservada.», «Venderle un paquete» y «Elegir a otra alumna» (`vender6`); sin ella, solo «Elegir a otra alumna». **Cambio del 2026-12-09 (el usuario):** el título es «A Regina no le quedan clases para este día» y ya no se dice «Para reservarle necesita un paquete.».
 - **Clase llena:** «Esta clase ya está llena», con «Ver las clases de este día» y «Elegir a otra alumna» (sin «Anotarla en la lista de espera»: duda 6).
 - **Listo:** «Listo. Ivonne quedó en el lugar 4 de las 10:00 AM.», sin «Deshacer» (duda 8).
 - **Sin red** (cambio aceptado 26, pedido por las revisiones del plan de Alumnas y aprobado el 2026-12-09): si se cae al guardar (reservar o cambiarla) o al volver a leer la clase tras «lugar ganado» o «llena», la acción lanza (`fetch` falla) y, en React 19, una promesa rechazada dentro de la transición llega al `error.tsx`. `guardarReserva` la atrapa (da `sin-red`) y la hoja dice solo «No se pudo reservar. Revisa tu internet y vuelve a intentar.» (o «No se pudo cambiar. …», con `cambiar`), con lo elegido intacto: la clase, el lugar y el paso; el botón sigue encendido para volver a intentar.
@@ -3736,12 +3737,17 @@ Spec: 3 (estados), 4 (registros del menú; «dónde estás» con columna derecha
 
 **Files:**
 - Modify: `src/components/shell/nav-items.ts` (Clases `existe: true`), `tests/nav.test.ts`
-- Create: `src/lib/panel/clases/direccion.ts`, `src/lib/panel/clases/dia.ts` (puros); `tests/clases-direccion.test.ts`, `tests/clases-dia.test.ts`
+- Create: `src/lib/panel/clases/direccion.ts`, `src/lib/panel/clases/dia.ts`, `src/lib/panel/hojas.ts` (puros); `tests/clases-direccion.test.ts`, `tests/clases-dia.test.ts`, `tests/panel-hojas.test.ts`
 - Create: `src/app/panel/clases/page.tsx`, `loading.tsx`, `error.tsx`, `clases-vista.tsx`, `contexto.ts`, `hojas.tsx`, `tropiezo.tsx` (el tropiezo de una vista, con acción; **no es** el `Tropiezo` de A1, que va dentro de una hoja: se importa siempre de `./tropiezo`)
 - Create (vacíos, cada uno lo llena su tarea): `vista-dia.tsx` (B3), `dias-celular.tsx` (B4), `vista-clase.tsx` (B5), `vista-semana.tsx` (B6), `hoja-agregar.tsx` (B7), `hoja-alumna.tsx` (B8), `hoja-reservar-clases.tsx` (B9), `hoja-cancelar-clase.tsx` (B10), `hoja-mover.tsx` (B11), `hoja-cerrar-dia.tsx` (B12), `hoja-abrir-ya.tsx` (B4)
 - Modify: `scripts/e2e-prepare.ts`, `tests/e2e/preparar.setup.ts`, `tests/e2e/helpers.ts`
 - Create: `tests/e2e/clases-direcciones.spec.ts`, `tests/clases-pagina.test.tsx` («Sin acceso»)
 - Modify (solo si cambian por Clases encendida o por las cuentas nuevas, paso 14): las pruebas del panel que cuentan el menú, la barra o las cuentas, cada cambio con un comentario «B2»
+
+**Por decidir al empezar B2** (revisión de A5, 2026-12-09; el código de abajo aún no lo trae: se decide, se cambia en los pasos 10 a 13 y se dice en el commit):
+
+- **(a) El día, montado siempre en el mismo lugar del árbol.** `ClasesVista` (paso 10) cambia la raíz al abrir o cerrar una clase: `<div>` sin clase, `<ConLado>` con ella. React desmonta el día y lo monta de nuevo: la tarjeta que se tocó ya no existe y, al cerrar, el foco no regresa a ella (`enfocarAlCerrar`, A5, cae en `#contenido`); también se pierde lo que el día tuviera en su estado. Salida: una sola raíz con y sin clase, como `AlumnasVista` (plan de Alumnas, tarea 5), donde solo cambian las clases de CSS y se suma la columna. Se prueba en B3, que ya pinta las tarjetas: abrir una clase, cerrarla, y el foco está en su tarjeta.
+- **(b) Al entrar directo con `&clase=`, el HTML sale como si no hubiera hija.** `useHijaAbierta` avisa en un efecto, que no corre en el servidor: en celular llega la cabecera con la campana y en computadora falta «dónde estás», y las dos brincan al hidratarse. Salida: que `HijaAbiertaProvider` (A5) lea `usePathname` y `useSearchParams` y, si la dirección trae una hija (`/panel/clases` con `clase`), ponga una **provisional** con sus migas («Clases» o «Mis clases» según el permiso, y «La clase») y su propio `alCerrar` (`replace` al día), hasta que la pantalla diga la suya. No cuenta con `vista=semana` (ahí no hay clase abierta). Entonces `useHijaAbierta(null)` deja de ser «no digo nada» y pasa a ser «ya miré y no hay»: quita la provisional (una clase que esta persona no ve abre solo el día). Alumnas tiene lo mismo con `&alumna=`: lo que se decida vale para las dos.
 
 - [ ] **Paso 1: Leer Next.js 16.** En `node_modules/next/dist/docs/01-app/`: `searchParams` (es una promesa), `loading.js`, `error.js` (firma de las props: si `reset` cambió de nombre, se usa el nuevo) y `redirect` desde un componente de servidor.
 
@@ -3798,7 +3804,7 @@ describe('la dirección de Clases (spec 6.2; contrato con el Inicio)', () => {
 ```ts
 import { describe, expect, it } from 'vitest';
 import {
-  cierreDelDia, clasesALaVista, elDia, estadoDelDia, fechaLarga, fraseVacio, juntar, mesDe, nombreDeClase, puedeVerClases,
+  cierreDelDia, clasesALaVista, elDia, estadoDelDia, fraseVacio, juntar, mesDe, nombreDeClase, puedeVerClases,
   quienCerro, rangoDeSemana, sePuedeAbrir, turnosDe,
 } from '@/lib/panel/clases/dia';
 import type { PermissionKey } from '@/lib/permissions/catalog';
@@ -3840,8 +3846,6 @@ describe('lo puro del día de Clases', () => {
     expect(nombreDeClase({ localDate: '2026-12-08', time: '08:00' })).toBe('Martes 8 AM');
     expect(nombreDeClase({ localDate: '2026-12-08', time: '18:30' })).toBe('Martes 6:30 PM');
     expect(elDia('2026-12-17')).toBe('jueves 17');
-    expect(fechaLarga('2026-12-09', '2026-12-09')).toBe('Hoy, miércoles 9');
-    expect(fechaLarga('2026-12-10', '2026-12-09')).toBe('Jueves 10');
     expect(mesDe('2026-11-30')).toBe('Noviembre 2026');
     expect(rangoDeSemana('2026-12-07')).toBe('7 – 13 de diciembre');
     expect(rangoDeSemana('2026-11-30')).toBe('30 de noviembre – 6 de diciembre');
@@ -3909,7 +3913,7 @@ export function hrefClases(d: Partial<DireccionClases>): string {
 }
 ```
 
-`src/lib/panel/clases/dia.ts` (puro: llega al navegador; solo tipos de `src/lib/equipo/*` y de `./ventana`; `@/lib/booking/turno` no importa nada, se revisa con `git grep -n "^import" -- src/lib/booking/turno.ts` → 0):
+`src/lib/panel/clases/dia.ts` (el título del día, «Hoy, miércoles 9» o «Jueves 10», no va aquí: es `diaDeLaClase(fecha, hoy)` de `src/lib/panel/reservar.ts`, A8; puro: llega al navegador; solo tipos de `src/lib/equipo/*` y de `./ventana`; `@/lib/booking/turno` no importa nada, se revisa con `git grep -n "^import" -- src/lib/booking/turno.ts` → 0):
 
 ```ts
 import { addDays, weekdayOf } from '@/lib/booking/time';
@@ -3932,8 +3936,6 @@ export const puedeVerClases = (p: ReadonlySet<PermissionKey>) => p.has('clases.v
 export const nombreDelDia = (fecha: string) => DIAS[weekdayOf(fecha)];
 /** «jueves 17»: para «¿Abrir ya el jueves 17?», «Se abre el jueves 17». */
 export const elDia = (fecha: string) => `${DIAS[weekdayOf(fecha)]} ${numero(fecha)}`;
-/** «Hoy, miércoles 9» o «Jueves 10»: el título del día. */
-export const fechaLarga = (fecha: string, hoy: string) => (fecha === hoy ? `Hoy, ${elDia(fecha)}` : mayuscula(elDia(fecha)));
 /** «Diciembre 2026»: el mes de arriba en celular. */
 export const mesDe = (fecha: string) => `${mayuscula(mes(fecha))} ${fecha.slice(0, 4)}`;
 /** «7 – 13 de diciembre» (de lunes a domingo), o «30 de noviembre – 6 de diciembre». */
@@ -4012,12 +4014,50 @@ it('Clases ya tiene pantalla: sale a quien ve clases y dice «Mis clases» a qui
 
 `P test tests/nav.test.ts` → FALLA (Clases tiene `existe: false`). En `src/components/shell/nav-items.ts`, la entrada `clases` pasa a `existe: true`. Correr otra vez: falla también lo que la 3.2 fijó «Clases no sale» (sus pruebas de los renglones 501-519 y 538-557 de su plan): en cada lista esperada con permisos de clases se suma `'Clases'` (o `'Mis clases'`) después de `'Inicio'`, y la barra de Gerencia y Recepción queda `['Inicio', 'Clases', 'Ajustes', 'Cuenta']` y `mas` queda `[]` hasta que Alumnas exista (con la plantilla `duena`, `7a19ac2:src/lib/permissions/catalog.ts:71-78`, y Alumnas con `existe: false`, las dos tienen 4 partes, y con 4 o menos `barraDe` las pone todas: plan de la 3d, ≈724-727). Se cambian solo esas expectativas, cada una con un comentario «B2: Clases ya tiene pantalla». → PASA. Correr también la prueba del buscador de la 5.21 (`git grep -ln "destinosDeBusqueda" -- tests`): Clases ahora entra después de Inicio; se ajusta igual.
 
-- [ ] **Paso 7: El contexto y las hojas.** `src/app/panel/clases/contexto.ts` (las hojas importan de aquí y no de `hojas.tsx`, para que no haya ciclo entre `hojas.tsx` y cada `hoja-*.tsx`):
+- [ ] **Paso 7: El contexto y las hojas.** Primero lo puro, con su prueba (lo usa también el plan de Alumnas, tarea 5). `tests/panel-hojas.test.ts`:
+
+```ts
+import { describe, expect, it } from 'vitest';
+import { abrirHoja, cerrarHoja, type EstadoDeHojas } from '@/lib/panel/hojas';
+
+const NADA: EstadoDeHojas<string> = { hoja: null, abierta: false, vez: 0 };
+
+describe('una hoja abierta a la vez', () => {
+  it('cada apertura cuenta; al cerrar se queda pintada, con la misma `vez`', () => {
+    const una = abrirHoja(NADA, 'agregar');
+    expect(una).toEqual({ hoja: 'agregar', abierta: true, vez: 1 });
+    expect(cerrarHoja(una, 1)).toEqual({ hoja: 'agregar', abierta: false, vez: 1 });
+    expect(abrirHoja(cerrarHoja(una, 1), 'agregar').vez).toBe(2);
+  });
+  it('se cerró mientras guardaba y se abrió otra: el cierre de la primera no cierra la segunda', () => {
+    const primera = abrirHoja(NADA, 'mover');
+    const segunda = abrirHoja(cerrarHoja(primera, primera.vez), 'cancelar-clase');
+    // El servidor contesta tarde y la primera llama su `onOpenChange(false)`.
+    expect(cerrarHoja(segunda, primera.vez)).toBe(segunda);
+    expect(cerrarHoja(segunda, segunda.vez).abierta).toBe(false);
+  });
+});
+```
+
+`P test tests/panel-hojas.test.ts` → FALLA: no existe. `src/lib/panel/hojas.ts`:
+
+```ts
+/** Las hojas de una pantalla del panel: cuál, si está a la vista y qué apertura es (`vez`, la `key` de la hoja). */
+export type EstadoDeHojas<H> = { hoja: H | null; abierta: boolean; vez: number };
+
+export const abrirHoja = <H>(e: EstadoDeHojas<H>, hoja: H): EstadoDeHojas<H> => ({ hoja, abierta: true, vez: e.vez + 1 });
+
+/** Cierra la apertura `vez`. Si ya no es la actual (guardaba, la cerraron y se abrió otra), no hace nada. */
+export const cerrarHoja = <H>(e: EstadoDeHojas<H>, vez: number): EstadoDeHojas<H> => (e.abierta && e.vez === vez ? { ...e, abierta: false } : e);
+```
+
+→ PASA. Después, `src/app/panel/clases/contexto.ts` (las hojas importan de aquí y no de `hojas.tsx`, para que no haya ciclo entre `hojas.tsx` y cada `hoja-*.tsx`):
 
 ```ts
 'use client';
 
 import { createContext, useContext } from 'react';
+import type { AlumnaDeLaClase } from '@/lib/equipo/alumna-clase';
 import type { ClaseEquipo, ReservaEquipo } from '@/lib/equipo/dia';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import type { DireccionClases } from '@/lib/panel/clases/direccion';
@@ -4028,7 +4068,8 @@ export type ParteDelDia = 'dia' | 'manana' | 'tarde';
 /** Lo que se abre encima en Clases. «Abrir ya toda la semana» no es hoja: la semana (B6) llama la acción y avisa «Listo». */
 export type HojaDeClases =
   | { tipo: 'agregar'; dia: string; hora?: string }
-  | { tipo: 'alumna'; clase: ClaseEquipo; reserva: ReservaEquipo }
+  /** `paso`: en computadora, desde la lista (B8), directo a ese paso con lo que ya se leyó. */
+  | { tipo: 'alumna'; clase: ClaseEquipo; reserva: ReservaEquipo; paso?: { cual: 'cancelar' | 'cambiar'; datos: AlumnaDeLaClase } }
   | { tipo: 'reservar'; dia: string; clase?: ClaseEquipo }
   | { tipo: 'cancelar-clase'; clase: ClaseEquipo }
   | { tipo: 'mover'; clase: ClaseEquipo }
@@ -4082,6 +4123,7 @@ export function useHojasDeClases() {
 'use client';
 
 import { useMemo, useState } from 'react';
+import { abrirHoja, cerrarHoja, type EstadoDeHojas } from '@/lib/panel/hojas';
 import { Contexto, Hojas, type ContextoDeClases, type HojaDeClases } from './contexto';
 import { HojaAbrirYa } from './hoja-abrir-ya';
 import { HojaAgregar } from './hoja-agregar';
@@ -4094,28 +4136,25 @@ import { HojaReservarClases } from './hoja-reservar-clases';
 export { useContextoDeClases, useHojasDeClases, type HojaDeClases } from './contexto';
 
 /**
- * Las hojas de Clases: una abierta a la vez. Al cerrar se queda pintada (con `open` en falso) hasta que se abre otra, para
+ * Las hojas de Clases: una abierta a la vez (`src/lib/panel/hojas.ts`). Al cerrar se queda pintada (con `open` en falso) hasta que se abre otra, para
  * que su salida se vea; cada tarea llena solo el archivo de la suya. `vez` cuenta las aperturas y es la `key` de cada hoja:
  * al abrir otra vez nace de nuevo (sin lo escrito ni la lectura de la vez anterior, porque `useLectura` guarda la última
- * en su estado); al cerrar no cambia, y la hoja baja con lo que tenía (revisión B2, B7-3).
+ * en su estado); al cerrar no cambia, y la hoja baja con lo que tenía (revisión B2, B7-3). Cada hoja cierra solo su `vez`:
+ * si se cerró mientras guardaba y ya se abrió otra, su cierre tardío no cierra la nueva.
  */
 export function HojasDeClasesProvider({ contexto, children }: { contexto: ContextoDeClases; children: React.ReactNode }) {
-  const [hoja, setHoja] = useState<HojaDeClases | null>(null);
-  const [abierta, setAbierta] = useState(false);
-  const [vez, setVez] = useState(0);
+  const [estado, setEstado] = useState<EstadoDeHojas<HojaDeClases>>({ hoja: null, abierta: false, vez: 0 });
   const valor = useMemo(
     () => ({
-      abrir: (h: HojaDeClases) => {
-        setHoja(h);
-        setVez((n) => n + 1);
-        setAbierta(true);
-      },
-      cerrar: () => setAbierta(false),
+      abrir: (h: HojaDeClases) => setEstado((e) => abrirHoja(e, h)),
+      cerrar: () => setEstado((e) => cerrarHoja(e, e.vez)),
     }),
     [],
   );
+  const { hoja, abierta, vez } = estado;
+  // `vez` es la de este pintado: la hoja que sigue guardando conserva el suyo, aunque ya se haya abierto otra.
   const cambio = (open: boolean) => {
-    if (!open) setAbierta(false);
+    if (!open) setEstado((e) => cerrarHoja(e, vez));
   };
   return (
     <Contexto.Provider value={contexto}>
@@ -4972,7 +5011,7 @@ describe('Clases sin permiso (spec 3, «Sin acceso»)', () => {
 
 - [ ] **Paso 16: La red.** `P red panel`: cambian el menú de computadora y la barra (Clases entra después de Inicio; sin «Más»: la barra de Gerencia y Recepción tiene 4) en las capturas que lo enseñan. También pueden cambiar `usuarios`, `usuarios-ficha` y `equipo` (las dos cuentas nuevas y la liga de Angelia existen también con la red); se dice cuáles y por qué, y si cambian se aplica lo del paso 12 (las cuentas pasan a `CLASES_DATOS`) y se vuelve a correr. Ninguna otra. **La base nueva, solo con el OK del usuario** (se pide en B13). `P red alumna`: 0 cambios (sin `CAPTURAS_CLASES` no hay datos de Clases).
 
-- [ ] **Paso 17: Commit.** `git add src/components/shell/nav-items.ts tests/nav.test.ts src/lib/panel/clases tests/clases-direccion.test.ts tests/clases-dia.test.ts src/app/panel/clases scripts/e2e-prepare.ts tests/e2e/preparar.setup.ts tests/e2e/helpers.ts tests/e2e/clases-direcciones.spec.ts tests/clases-pagina.test.tsx` (y las pruebas ajustadas del paso 14) · `git commit -m "Clases: se enciende en el menú, la dirección del Inicio abre la clase o el día, el esqueleto de la página con sus hojas vacías y los datos de prueba de todas las pantallas de Clases"`.
+- [ ] **Paso 17: Commit.** `git add src/components/shell/nav-items.ts tests/nav.test.ts src/lib/panel/clases src/lib/panel/hojas.ts tests/clases-direccion.test.ts tests/clases-dia.test.ts tests/panel-hojas.test.ts src/app/panel/clases scripts/e2e-prepare.ts tests/e2e/preparar.setup.ts tests/e2e/helpers.ts tests/e2e/clases-direcciones.spec.ts tests/clases-pagina.test.tsx` (y las pruebas ajustadas del paso 14) · `git commit -m "Clases: se enciende en el menú, la dirección del Inicio abre la clase o el día, el esqueleto de la página con sus hojas vacías y los datos de prueba de todas las pantallas de Clases"`.
 
 ---
 
@@ -4994,12 +5033,12 @@ Spec: 3 (estados y renglones de apoyo del día), 6.2 («El día», «Vacío», c
 
 ```ts
 describe('lo que dice cada tarjeta de sus lugares (spec 6.2; `dias6`, `lug`)', () => {
-  const c = (ocupados: number, extra: Partial<{ terminada: boolean; faltas: number }> = {}) => ({
+  const c = (ocupados: number, extra: Partial<{ terminada: boolean; faltas: number; apartados: number }> = {}) => ({
     terminada: extra.terminada ?? false,
     status: 'programada' as const,
     lugares: Array.from({ length: 5 }, (_, i) => ({
       reformer: { id: `r${i}`, number: i + 1, label: `${i + 1}` },
-      apartado: false,
+      apartado: i >= ocupados && i < ocupados + (extra.apartados ?? 0),
       reserva: i < ocupados ? ({ status: i < (extra.faltas ?? 0) ? 'falta' : 'tomada', attendance: null } as never) : null,
     })),
   });
@@ -5025,17 +5064,24 @@ describe('lo que dice cada tarjeta de sus lugares (spec 6.2; `dias6`, `lug`)', (
     expect(quedanDeClase(c(2), 'sinAbrir')).toBeNull();
     expect(quedanDeClase(c(2, { terminada: true }), 'hoy')).toBeNull();
   });
+  it('lo apartado para la lista de espera no está libre: 4 reservas y 1 apartado es «Llena»', () => {
+    expect(etiquetaDeLugares(c(4, { apartados: 1 }), 'hoy', false)).toBe('Llena');
+    expect(quedanDeClase(c(4, { apartados: 1 }), 'hoy')).toBe('Llena');
+    // Con otro libre: lo ocupado son las reservas y queda uno (como `resumenLugares`, A3).
+    expect(etiquetaDeLugares(c(3, { apartados: 1 }), 'hoy', false)).toBe('3 de 5');
+    expect(quedanDeClase(c(3, { apartados: 1 }), 'hoy')).toBe('Queda 1 lugar');
+  });
 });
 ```
 
 (Sumar `etiquetaDeLugares, quedanDeClase` al import de arriba.) `P test tests/clases-dia.test.ts` → FALLA: no existen.
 
-- [ ] **Paso 2: El código de lo puro.** En `src/lib/panel/clases/dia.ts` (sumar `import { llegaron } from '@/lib/panel/lugares';`, puro):
+- [ ] **Paso 2: El código de lo puro.** En `src/lib/panel/clases/dia.ts` (sumar `import { llegaron } from '@/lib/panel/lugares';` y `import { hayLugarLibre, textoLugares } from '@/lib/panel/reservar';`, puros; cuántos quedan lo dice solo A8, que no cuenta como libre lo apartado para la lista de espera):
 
 ```ts
 /**
  * Lo que dice la tarjeta de sus lugares (`dias6`, `lug`): ya pasó, cuántas llegaron (decisión 10); sin abrir, «Sin
- * abrir» (también a la coach: spec 368); llena, «Llena»; si no, «n de 5». A la coach, cuántas alumnas tiene (no vende lugares).
+ * abrir» (también a la coach: spec 368); sin ninguno libre (lo apartado no lo está), «Llena»; si no, «n de 5». A la coach, cuántas alumnas tiene (no vende lugares).
  */
 export function etiquetaDeLugares(c: Pick<ClaseEquipo, 'lugares' | 'terminada'>, estado: EstadoDelDia, esCoach: boolean): string {
   const ocupados = c.lugares.filter((l) => l.reserva).length;
@@ -5045,7 +5091,7 @@ export function etiquetaDeLugares(c: Pick<ClaseEquipo, 'lugares' | 'terminada'>,
   }
   if (estado === 'sinAbrir') return 'Sin abrir';
   if (esCoach) return ocupados === 1 ? '1 alumna' : `${ocupados} alumnas`;
-  return ocupados >= c.lugares.length ? 'Llena' : `${ocupados} de ${c.lugares.length}`;
+  return hayLugarLibre(c) ? `${ocupados} de ${c.lugares.length}` : 'Llena';
 }
 
 /**
@@ -5054,8 +5100,7 @@ export function etiquetaDeLugares(c: Pick<ClaseEquipo, 'lugares' | 'terminada'>,
  */
 export function quedanDeClase(c: Pick<ClaseEquipo, 'lugares' | 'terminada'>, estado: EstadoDelDia): string | null {
   if (estado === 'pasado' || estado === 'sinAbrir' || c.terminada) return null;
-  const libres = c.lugares.length - c.lugares.filter((l) => l.reserva).length;
-  return libres <= 0 ? 'Llena' : libres === 1 ? 'Queda 1 lugar' : `Quedan ${libres} lugares`;
+  return textoLugares(c);
 }
 ```
 
@@ -5214,14 +5259,15 @@ import { FiguraLugares } from '@/components/panel/figura-lugares';
 import { Forma } from '@/components/panel/forma';
 import { Pie } from '@/components/panel/hoja-d33';
 import { Button } from '@/components/ui/button';
-import { addDays, timeLabel, weekdayOf } from '@/lib/booking/time';
+import { addDays, laHora, timeLabel, weekdayOf } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import {
-  DIAS_CORTOS, cierreDelDia, clasesALaVista, estadoDelDia, etiquetaDeLugares, fechaLarga, fraseVacio, nombreDelDia,
+  DIAS_CORTOS, cierreDelDia, clasesALaVista, estadoDelDia, etiquetaDeLugares, fraseVacio, nombreDelDia,
   quedanDeClase, quienCerro, rangoDeSemana, sePuedeAbrir, turnosDe, type EstadoDelDia,
 } from '@/lib/panel/clases/dia';
 import { hrefClases, lunesDe } from '@/lib/panel/clases/direccion';
 import { lugaresDeClase } from '@/lib/panel/lugares';
+import { diaDeLaClase } from '@/lib/panel/reservar';
 import { cn } from '@/lib/utils';
 import { useContextoDeClases, useHojasDeClases } from './contexto';
 import { ErrorAlCargar, Tropiezo } from './tropiezo';
@@ -5278,7 +5324,7 @@ export function VistaDia({ dia, clases, error, claseAbierta }: VistaDiaProps) {
     <section data-vista="dia" data-dia={dia} aria-label="El día" aria-busy={yendo || undefined} className="flex flex-col gap-4">
       {/* Computadora: el título con la semana arriba, «Día | Semana» y los siete días (p3; en celular, B4). */}
       <div className="hidden flex-col gap-4 lg:flex">
-        <PageHead eyebrow={rangoDeSemana(lunes)} title={fechaLarga(dia, ventana.hoy)} actions={cerrarDia || undefined} />
+        <PageHead eyebrow={rangoDeSemana(lunes)} title={diaDeLaClase(dia, ventana.hoy)} actions={cerrarDia || undefined} />
         {/* Enlaces con la ropa de la pista (D21; como los filtros de Avisos de la 3d): las flechas no cambian de página. */}
         <nav aria-label="Qué se ve" className={cn(PISTA, 'w-fit')}>
           <Link href={hrefClases({ dia })} scroll={false} aria-current="page" className={cn(PISTA_OPCION, PISTA_ELEGIDA_LIGA)}>
@@ -5463,7 +5509,7 @@ function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEqui
   const lugares = etiquetaDeLugares(c, estado, esCoach);
   const queda = esCoach ? null : quedanDeClase(c, estado);
   const quien = esCoach ? lugares : `con ${c.coach.first}`;
-  const figura = !cancelada && <FiguraLugares lugares={lugaresDeClase(c)} tamano="chica" etiqueta={lugares} />;
+  const figura = !cancelada && <FiguraLugares lugares={lugaresDeClase(c)} tamano="chica" etiqueta={`Clase de ${laHora(c.time)}`} />;
   const marcaCancelada = (
     <em className="inline-flex items-center gap-[7px] text-[14px] text-muted-foreground not-italic">
       <CircleX aria-hidden className="size-[18px]" /> Cancelada
@@ -5599,7 +5645,7 @@ function LaQueSigue({ clase: c, esCoach, abierta }: { clase: ClaseEquipo; esCoac
         <Hora time={c.time} amEnCarbon className={cn('text-[44px] tracking-[-.02em] lg:text-[48px]', esCoach && 'max-lg:text-[54px]')} />
         <em className="text-[16px] leading-[1.2] not-italic">{quien}</em>
         <span className="flex items-center gap-2.5 text-[15px]">
-          <FiguraLugares lugares={lugaresDeClase(c)} tamano="chica" etiqueta={queda} />
+          <FiguraLugares lugares={lugaresDeClase(c)} tamano="chica" etiqueta={`Clase de ${laHora(c.time)}`} />
           <b className="font-medium">{queda}</b>
         </span>
         <span className="mt-2 inline-flex min-h-12 items-center justify-center rounded-full bg-ink px-6 text-[15px] font-medium text-luma-ivory lg:hidden">
@@ -5855,7 +5901,8 @@ import { Calendar } from 'lucide-react';
 import Link from 'next/link';
 import { useLayoutEffect, useRef } from 'react';
 import { weekdayOf } from '@/lib/booking/time';
-import { DIAS_CORTOS, diasDeLaTira, estadoDelDia, fechaLarga, mesDe, nombreDelDia } from '@/lib/panel/clases/dia';
+import { DIAS_CORTOS, diasDeLaTira, estadoDelDia, mesDe, nombreDelDia } from '@/lib/panel/clases/dia';
+import { diaDeLaClase } from '@/lib/panel/reservar';
 import { hrefClases } from '@/lib/panel/clases/direccion';
 import { cn } from '@/lib/utils';
 import { useContextoDeClases } from './contexto';
@@ -5905,7 +5952,7 @@ export function DiasCelular({ dia }: DiasCelularProps) {
           )}
         </div>
         {/* La fecha (`d-sal2 h1`, libre-d.css:32-33): 27, `1.1`, `-.025em`, 4 arriba. */}
-        <h1 className="mt-1 font-heading text-[27px] leading-[1.1] tracking-[-.025em]">{fechaLarga(dia, ventana.hoy)}</h1>
+        <h1 className="mt-1 font-heading text-[27px] leading-[1.1] tracking-[-.025em]">{diaDeLaClase(dia, ventana.hoy)}</h1>
       </div>
       <nav aria-label="Días">
         {/* `b6-tira` (p6-linea.css:11-13): `relative`, margen `-8 -24`, relleno `8 24 12`, `scroll-padding 0 24`, sin rebote. */}
@@ -6081,7 +6128,7 @@ Spec: 3 (estados de la lista; nota con «No escribas datos de salud aquí»), 4 
 
 **Files:**
 - Create: `src/lib/panel/clases/clase.ts` (puro: `cuandoEmpieza`, `nombreCorto`, `marcaDe`, `textoDeSalud`, `largoDeNota`, `cortarNota`, `abreLlegoSinReserva`), `tests/clases-clase.test.ts`
-- Modify: `src/app/panel/clases/vista-clase.tsx`
+- Modify: `src/app/panel/clases/vista-clase.tsx`; `src/components/panel/hoja-alumna-clase.tsx` (A7; solo usa `textoDeSalud`, paso 2)
 - Create: `tests/e2e/clases-clase.spec.ts`, `tests/e2e/capturas-clases-clase.spec.ts`
 
 - [ ] **Paso 1: La prueba que falla de lo puro.** `tests/clases-clase.test.ts`:
@@ -6179,7 +6226,7 @@ export function marcaDe(r: Pick<ReservaEquipo, 'status' | 'attendance'>): 'llego
   return r.attendance ?? (r.status === 'falta' ? 'falta' : r.status === 'tomada' ? 'llego' : null);
 }
 
-/** Lo de salud en el renglón de la alumna: la lesión y, si aplica, «Embarazo» (el dibujo: «Embarazo, semana 14.», libre-base.js:57). */
+/** Lo de salud de la alumna, igual en la lista, en su hoja (A7) y en su ficha: la lesión y, si aplica, «Embarazo» (el dibujo: «Embarazo, semana 14.», libre-base.js:57). */
 export function textoDeSalud(s: Pick<SaludParaEquipo, 'lesion' | 'embarazo'> | null | undefined): string | null {
   const partes = [s?.lesion, s?.embarazo ? 'Embarazo' : null].filter(Boolean);
   return partes.length > 0 ? partes.join(' · ') : null;
@@ -6207,6 +6254,8 @@ export function abreLlegoSinReserva(
 ```
 
 `P test tests/clases-clase.test.ts` → PASA.
+
+**Una sola `textoDeSalud`.** A7 ya arma ese mismo texto a mano dentro de `DetalleAlumnaClase` (`cuidar`, `src/components/panel/hoja-alumna-clase.tsx`; no es una función ni se exporta). Vive aquí, en `src/lib/panel/clases/clase.ts`, de donde también la importa el plan de Alumnas (tarea 7), y A7 la usa: `const cuidar = [s?.lesion, s?.embarazo ? 'Embarazo' : null].filter(Boolean).join(' · ');` → `const cuidar = textoDeSalud(s);`, con `import { textoDeSalud } from '@/lib/panel/clases/clase';` (puro: de `@/lib/equipo`, solo tipos). Nada más cambia ahí: `P test tests/hoja-alumna-clase.test.tsx` → PASA igual.
 
 - [ ] **Paso 3: La prueba de navegador que falla.** `tests/e2e/clases-clase.spec.ts`:
 
@@ -6756,7 +6805,7 @@ test.describe('una clase · coach', () => {
 
 Renglones de apoyo (D-54): «No escribas datos de salud aquí» (solo al escribir; tabla de la sección 3) y, en la cancelada, «La canceló …». No van «Nota del equipo · la dejó Dani · las alumnas no la ven» ni la hora de la cancelación (duda 21). En cada renglón solo lo que es de ella (la marca, «Es su última clase», «Su paquete vence hoy», la lesión y «Embarazo»). Efectos: la clase entra con `Entra` al abrirse (y al cambiar de clase); el campo de la nota entra al abrirse y su error se mece una vez (`.mece`); marcar cambia el color del lugar en 200 ms y se hunde al tocar; el menú de los tres puntos entra deslizando 4 px en 150 ms y su hoja de celular sube una vez; pasar el ratón pinta. A 1024 con el menú abierto la clase toma el lugar del día (pantalla hija, con «Clases › Martes 8 AM» arriba). En el commit, lo que no coincide: el nombre del botón de los tres puntos («Más opciones de la clase»; el dibujo, «Más de esta clase», lo usan ya las pruebas de B10 y B11) y «Mover la clase» (como el dibujo; duda 26, decidida).
 
-- [ ] **Paso 9: Commit.** `git add src/lib/panel/clases/clase.ts tests/clases-clase.test.ts src/app/panel/clases/vista-clase.tsx tests/e2e/clases-clase.spec.ts tests/e2e/capturas-clases-clase.spec.ts` · `git commit -m "Clases: una clase con su lista, marcar quién llegó, corregir una lista pasada, la nota del equipo, la salud según el permiso y los tres puntos de Gerencia; «Reservar por una alumna» deja el lugar de «Llegó sin reserva» en las clases de hoy"`.
+- [ ] **Paso 9: Commit.** `git add src/lib/panel/clases/clase.ts tests/clases-clase.test.ts src/app/panel/clases/vista-clase.tsx src/components/panel/hoja-alumna-clase.tsx tests/e2e/clases-clase.spec.ts tests/e2e/capturas-clases-clase.spec.ts` · `git commit -m "Clases: una clase con su lista, marcar quién llegó, corregir una lista pasada, la nota del equipo, la salud según el permiso y los tres puntos de Gerencia; «Reservar por una alumna» deja el lugar de «Llegó sin reserva» en las clases de hoy"`.
 
 ---
 
@@ -7262,7 +7311,7 @@ function TarjetaDelDia({ d, hoy, pasada, esCoach }: { d: DiaDeLaSemana; hoy: str
                     {c.status === 'cancelada' ? (
                       <em className="text-[12px] not-italic text-muted-foreground">Cancelada</em>
                     ) : (
-                      <FiguraLugares lugares={lugaresDeSemana(c)} forma="circulos" tamano="chica" etiqueta={`Lugares de las ${timeLabel(c.time)}`} />
+                      <FiguraLugares lugares={lugaresDeSemana(c)} forma="circulos" tamano="chica" pasada={c.terminada} etiqueta={`Lugares de las ${timeLabel(c.time)}`} />
                     )}
                   </Link>
                 ))}
@@ -7377,11 +7426,12 @@ Spec: 3 (tabla de renglones: «Es solo esta vez; el horario fijo va en Ajustes.�
 **Files:**
 - Create: `src/lib/panel/clases/textos.ts` (puro: el texto de un error, «sin respuesta» y los avisos; **lo usan B8, B10, B11 y B12**)
 - Create: `src/lib/panel/clases/agregar.ts` (puro)
-- Create: `src/app/panel/clases/elegir.tsx` (`useRejilla`, `useBrinco`, `PastillaHora`, `FotoCoach`, `TarjetaCoach`, `Etiqueta`, `NoSeLeyo`, `columnas`; **lo usan B8 y B11**)
+- Create: `src/app/panel/clases/elegir.tsx` (`useRejilla`, `useBrinco`, `PastillaHora`, `FotoCoach`, `TarjetaCoach`, `Etiqueta`, `columnas`; **lo usan B8 y B11**)
+- Modify: `src/components/panel/no-se-leyo.tsx` (parte A: `NoSeLeyo` suma `salir?` y `alSalir?`; la usan también B11 y B12)
 - Modify: `src/app/panel/clases/hoja-agregar.tsx` (llena la vacía de B2)
 - Test: `tests/clases-textos.test.ts`, `tests/clases-agregar.test.ts`, `tests/e2e/clases-agregar.spec.ts`, `tests/e2e/capturas-clases-agregar.spec.ts`
 
-**En la tanda B-3** (B4, B7 y B8 a la vez): los pasos 1 a 3 de esta tarea (`textos.ts` y su prueba) se unen a `reservas-panel-clases` **antes** de que empiece B8, que los importa; y el paso 10 (`elegir.tsx`: B8 importa `Etiqueta` y `useBrinco`) se hace **justo después del paso 3** (no depende de `agregar.ts` ni de la hoja), con su propio commit (`P exec tsc --noEmit -p .` · `P lint` · `git add src/app/panel/clases/elegir.tsx` · `git commit -m "Clases: las piezas para elegir horas y coaches"`), y se une **antes de que B8 llegue a su paso 7**. El resto de B7 sigue a la vez que B8.
+**En la tanda B-3** (B4, B7 y B8 a la vez): los pasos 1 a 3 de esta tarea (`textos.ts` y su prueba) se unen a `reservas-panel-clases` **antes** de que empiece B8, que los importa; y el paso 10 (`elegir.tsx`: B8 importa `Etiqueta` y `useBrinco`) se hace **justo después del paso 3** (no depende de `agregar.ts` ni de la hoja), con su propio commit (`P exec tsc --noEmit -p .` · `P lint` · `git add src/app/panel/clases/elegir.tsx src/components/panel/no-se-leyo.tsx` · `git commit -m "Clases: las piezas para elegir horas y coaches"`), y se une **antes de que B8 llegue a su paso 7**. El resto de B7 sigue a la vez que B8.
 
 - [ ] **Paso 1: La prueba que falla de los textos comunes.** `tests/clases-textos.test.ts`:
 
@@ -7766,17 +7816,14 @@ test('si alguien la agrega mientras tanto: el error va solo y esa hora queda tac
 import { motion, useReducedMotion } from 'motion/react';
 import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { moverEn } from '@/components/kit/pista';
-import { BotonesHoja, CuerpoHojaD33 } from '@/components/panel/hoja-d33';
-import { Button } from '@/components/ui/button';
 import type { CoachView } from '@/lib/alumna/horario';
 import { timeLabel } from '@/lib/booking/time';
 import { CURVA_UI } from '@/lib/curva';
-import { sinDetalle } from '@/lib/panel/clases/textos';
 import { cn } from '@/lib/utils';
 
 /*
  * Lo que comparten las hojas de Clases que eligen entre muchas opciones (bloque 6, `abrir6`; bloque 1, `mover`): las
- * horas en pastillas, las coaches con su foto, el título chico de cada parte y la lectura que no llegó. Son más de cinco
+ * horas en pastillas, las coaches con su foto y el título chico de cada parte. Son más de cinco
  * opciones: no van en la pista (spec 3, «No parte en dos renglones»), van en rejilla. Lo usan B7, B8 y B11.
  */
 
@@ -7880,34 +7927,43 @@ export function Etiqueta({ id, children }: { id?: string; children: ReactNode })
     </h3>
   );
 }
+```
 
+**«No se pudo leer», la de siempre.** `NoSeLeyo({ mensaje, alReintentar })` ya existe en `src/components/panel/no-se-leyo.tsx` (parte A). Aquí no se hace otra: se le suman dos props opcionales, para cuando la hoja entera no se pudo leer. Sin ellas, queda igual (A4, A7 y A8 no cambian):
+
+```tsx
 /**
- * Lo que la hoja necesitaba leer no llegó: el error solo, «Intentar de nuevo» y salir (spec 3). «Intentar de nuevo» solo
- * si falló el servidor o la red (`sinDetalle`); si el servidor dijo qué pasa («Este día ya pasó.», «Ese día aún no tiene
- * clases…»), reintentar daría lo mismo: solo el botón de salir.
+ * Con `salir` y `alSalir`, es todo el cuerpo de la hoja (`CuerpoHojaD33`, spec 3): el error solo, «Intentar de nuevo» y
+ * salir. «Intentar de nuevo» solo si falló el servidor o la red (`sinDetalle`); si el servidor dijo qué pasa («Este día ya
+ * pasó.», «Ese día aún no tiene clases…»), reintentar daría lo mismo: solo el botón de salir.
  */
-export function NoSeLeyo({ mensaje, alReintentar, salir, alSalir }: { mensaje: string; alReintentar: () => void; salir: string; alSalir: () => void }) {
-  return (
-    <CuerpoHojaD33
-      error={mensaje}
-      botones={
-        sinDetalle(mensaje) ? (
-          <BotonesHoja
-            principal={<Button onClick={alReintentar}>Intentar de nuevo</Button>}
-            secundario={
-              <Button variant="outline" onClick={alSalir}>
-                {salir}
-              </Button>
-            }
-          />
-        ) : (
-          <BotonesHoja principal={<Button onClick={alSalir}>{salir}</Button>} />
-        )
-      }
-    />
-  );
+export function NoSeLeyo({ mensaje, alReintentar, salir, alSalir }: { mensaje: string; alReintentar: () => void; salir?: string; alSalir?: () => void }) {
+  if (salir && alSalir) {
+    return (
+      <CuerpoHojaD33
+        error={mensaje}
+        botones={
+          sinDetalle(mensaje) ? (
+            <BotonesHoja
+              principal={<Button onClick={alReintentar}>Intentar de nuevo</Button>}
+              secundario={
+                <Button variant="outline" onClick={alSalir}>
+                  {salir}
+                </Button>
+              }
+            />
+          ) : (
+            <BotonesHoja principal={<Button onClick={alSalir}>{salir}</Button>} />
+          )
+        }
+      />
+    );
+  }
+  // … el `return` de hoy, sin cambios.
 }
 ```
+
+(Este bloque de comentario se suma al que ya tiene. Suma los imports `BotonesHoja, CuerpoHojaD33` de `@/components/panel/hoja-d33` y `sinDetalle` de `@/lib/panel/clases/textos`; `hoja-d33.tsx` no importa `no-se-leyo.tsx`: no hay ciclo.) `P test tests/hoja-alumna-clase.test.tsx tests/hoja-reservar.test.tsx tests/buscar-alumna.test.tsx` → PASAN igual.
 
 - [ ] **Paso 11: La hoja.** `src/app/panel/clases/hoja-agregar.tsx` (reemplaza la vacía de B2; conserva el nombre `HojaAgregar` y sus props):
 
@@ -7921,6 +7977,7 @@ import { BoletoClase } from '@/components/panel/boleto-clase';
 import { Forma } from '@/components/panel/forma';
 import { BotonesHoja, CuerpoHojaD33, HojaD33, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
+import { NoSeLeyo } from '@/components/panel/no-se-leyo';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Button } from '@/components/ui/button';
 import type { CuadroAbrir } from '@/lib/equipo/cuadro-abrir';
@@ -7929,12 +7986,12 @@ import {
   NO_SE_PUDO_AGREGAR, SOLO_ESTA_VEZ, UNA_EXTRA, coachDelTurno, conTachadas, deSiempreLibres, etiquetaHora, horaInicial,
   otraAbierta, otrasHoras, pieTachadas, queDa, tachaLaHora, textoDa, textoListoAgregar,
 } from '@/lib/panel/clases/agregar';
-import { fechaLarga } from '@/lib/panel/clases/dia';
+import { diaDeLaClase } from '@/lib/panel/reservar';
 import { intentar, textoDeFallo } from '@/lib/panel/clases/textos';
 import { cn } from '@/lib/utils';
 import { abrirClaseAction, cuadroAbrirAction, deshacerClaseExtraAction } from './actions';
 import { useContextoDeClases, type PropsDeHoja } from './contexto';
-import { Etiqueta, NoSeLeyo, PastillaHora, TarjetaCoach, columnas, useRejilla } from './elegir';
+import { Etiqueta, PastillaHora, TarjetaCoach, columnas, useRejilla } from './elegir';
 
 /**
  * «Agregar una clase» (bloque 6, `abrir6`; spec 6.2, D-50 y D-55): a cualquier hora en punto de 6:00 AM a 9:00 PM. Primero
@@ -8050,7 +8107,7 @@ function Cuadro({ cuadro, pedida, hoy, cerrar }: { cuadro: CuadroAbrir; pedida?:
 
   return (
     <CuerpoHojaD33
-      boleto={<BoletoClase dia={fechaLarga(cuadro.fecha, hoy)} hora={hora} coach={coach} />}
+      boleto={<BoletoClase dia={diaDeLaClase(cuadro.fecha, hoy)} hora={hora} coach={coach} />}
       apoyo={apoyo}
       error={error}
       botones={
@@ -8925,15 +8982,38 @@ import type { ClaseEquipo, ReservaEquipo } from '@/lib/equipo/dia';
 import { ENTRADAS_ALUMNAS } from '@/lib/panel/entradas-alumnas';
 import { alumnaDeLaClaseAction } from './actions';
 import { CancelarReserva } from './cancelar-reserva';
-import { useContextoDeClases, type PropsDeHoja } from './contexto';
+import { useContextoDeClases, useHojasDeClases, type PropsDeHoja } from './contexto';
 
 /**
  * La alumna desde la clase en celular (bloque 1, p5): su hoja (A7) y, dentro, el paso de cancelar su reserva. En
- * computadora la lista la abre en su lugar (`AlumnaEnLaLista`), no encima; esta hoja solo sale ahí si otra pantalla la
- * pide con `abrir({ tipo: 'alumna' })`.
+ * computadora la lista la abre en su lugar (`AlumnaEnLaLista`), no encima, y de ahí se abre esta con `paso`: solo el cuadro
+ * de cancelar o de cambiarla. Va aquí y no en el renglón para que conserve lo suyo mientras esté abierta: al cancelar, al
+ * cambiarla o si A8 refresca tras un corte, la reserva vieja ya no está en la clase y su renglón desaparece con todo adentro.
  */
 export function HojaAlumna({ hoja, open, onOpenChange }: PropsDeHoja<'alumna'>) {
   const { permisos } = useContextoDeClases();
+  if (hoja.paso) {
+    const { cual, datos } = hoja.paso;
+    const { Cambiarla } = ENTRADAS_ALUMNAS;
+    const pila = hoja.reserva.alumna.name;
+    const cerrar = () => onOpenChange(false);
+    return (
+      <HojaD33
+        open={open}
+        onOpenChange={onOpenChange}
+        icono={<CircleX />}
+        // «Cambiarla» pone su propio encabezado (`CambiaEncabezado`), como en la hoja del celular.
+        titulo={cual === 'cambiar' ? `${pila} ${hoja.reserva.alumna.lastName}`.trim() : `¿Cancelar la reserva de ${pila}?`}
+        botones={null}
+      >
+        {cual === 'cancelar' ? (
+          <CancelarReserva clase={hoja.clase} reserva={hoja.reserva} alumna={datos} volver={cerrar} cerrar={cerrar} />
+        ) : Cambiarla ? (
+          <Cambiarla clase={hoja.clase} reserva={hoja.reserva} alumna={datos} volver={cerrar} cerrar={cerrar} />
+        ) : null}
+      </HojaD33>
+    );
+  }
   return (
     <HojaAlumnaClase
       open={open}
@@ -8949,14 +9029,12 @@ export function HojaAlumna({ hoja, open, onOpenChange }: PropsDeHoja<'alumna'>) 
 /**
  * En computadora (bloque 1, p6): la alumna abierta en la lista de la clase, en su cuadro blanco (`.d-al.ab`,
  * p1-linea.css:162-165), con su paquete, su salud, su teléfono y los círculos. «Cancelar reserva» abre el cuadro centrado
- * de cancelar; «Cambiarla», el de Alumnas (A6) cuando exista.
+ * de cancelar; «Cambiarla», el de Alumnas (A6) cuando exista: los dos en `HojaAlumna`, fuera de la lista.
  */
 export function AlumnaEnLaLista({ clase, reserva }: { clase: ClaseEquipo; reserva: ReservaEquipo }) {
   const { permisos } = useContextoDeClases();
+  const { abrir } = useHojasDeClases();
   const [intento, setIntento] = useState(0);
-  // Abierta y paso van aparte: al cerrar, el cuadro baja con lo suyo adentro y su título (como A7; revisión B8-B9, 6).
-  const [abierta, setAbierta] = useState(false);
-  const [paso, setPaso] = useState<'cancelar' | 'cambiar'>('cancelar');
   const lectura = useLectura(`${clase.id}|${reserva.id}|${intento}`, () => alumnaDeLaClaseAction({ classId: clase.id, bookingId: reserva.id }));
   const entradas = ENTRADAS_ALUMNAS;
   if (!lectura || lectura.tipo === 'cargando') return <Forma renglones={2} alto={48} className="pt-1" />;
@@ -8976,8 +9054,6 @@ export function AlumnaEnLaLista({ clase, reserva }: { clase: ClaseEquipo; reserv
   const pila = reserva.alumna.name;
   // «Cambiarla», solo a tiempo (`datos.puede.cancelar === 'a_tiempo'`): lo decide `accionesDeAlumna` y lo prueba A7 (cambio aceptado 26).
   const acciones = accionesDeAlumna({ datos, attendance: reserva.attendance, hayCancelar: true, puedeCambiar: clase.acceso.reservar && permisos.has('reservas.alumnas'), entradas });
-  const { Cambiarla } = entradas;
-  const cerrar = () => setAbierta(false);
   return (
     <div className="flex flex-col gap-3 pt-1">
       {/* Letra 14 solo aquí, en la lista (p1-linea.css:165; cambio a A7 aprobado el 2026-12-08). */}
@@ -8987,25 +9063,9 @@ export function AlumnaEnLaLista({ clase, reserva }: { clase: ClaseEquipo; reserv
         alumnaId={datos.alumna.id}
         entradas={entradas}
         alTocar={(a) => {
-          if (a === 'ficha') return;
-          setPaso(a);
-          setAbierta(true);
+          if (a !== 'ficha') abrir({ tipo: 'alumna', clase, reserva, paso: { cual: a, datos } });
         }}
       />
-      <HojaD33
-        open={abierta}
-        onOpenChange={setAbierta}
-        icono={<CircleX />}
-        // «Cambiarla» pone su propio encabezado (`CambiaEncabezado`), como en la hoja del celular.
-        titulo={paso === 'cambiar' ? `${pila} ${reserva.alumna.lastName}`.trim() : `¿Cancelar la reserva de ${pila}?`}
-        botones={null}
-      >
-        {paso === 'cancelar' ? (
-          <CancelarReserva clase={clase} reserva={reserva} alumna={datos} volver={cerrar} cerrar={cerrar} />
-        ) : paso === 'cambiar' && Cambiarla ? (
-          <Cambiarla clase={clase} reserva={reserva} alumna={datos} volver={cerrar} cerrar={cerrar} />
-        ) : null}
-      </HojaD33>
     </div>
   );
 }
@@ -9170,7 +9230,7 @@ Al cerrar la tanda B-3 (B4, B7 y B8): navegador completo en `r-panel-clases` (`$
 
 ### Tarea B9: Reservar por una alumna desde Clases
 
-Spec: 6.2 «Reservar por una alumna» (p7 y p8; permiso `reservas.alumnas`; servidor `reservarPorAlumnaAction`). Dibujo: bloque 1, `reservar-cel` y `reservar-pc` (p7 y p8; `p1-linea.js:277-301`). De la parte A: `HojaReservar` y `PasosReservar` (A8; sus textos: «Reservar por una alumna», «¿Para quién?», «Reservar en el lugar N», `textoListo`, `textoGanado`, «Esta clase ya está llena», «A {nombre} no le quedan clases», «Para reservarle necesita un paquete.»). De la 2b (`7a19ac2`): `reservarPorAlumnaAction` (`actions.ts:111`), `claseAction` (`:70`). Depende de: B5 («Reservar por una alumna» en la clase) y A8.
+Spec: 6.2 «Reservar por una alumna» (p7 y p8; permiso `reservas.alumnas`; servidor `reservarPorAlumnaAction`). Dibujo: bloque 1, `reservar-cel` y `reservar-pc` (p7 y p8; `p1-linea.js:277-301`). De la parte A: `HojaReservar` y `PasosReservar` (A8; sus textos: «Reservar por una alumna», «¿Para quién?», «Reservar en el lugar N», `textoListo`, `textoGanado`, «Esta clase ya está llena», «A {nombre} no le quedan clases para este día»). De la 2b (`7a19ac2`): `reservarPorAlumnaAction` (`actions.ts:111`), `claseAction` (`:70`). Depende de: B5 («Reservar por una alumna» en la clase) y A8.
 
 Es una envoltura: la hoja de A8 ya hace todo (buscar, el lugar, la clase llena, sin clases, el lugar ganado). Esta tarea la conecta a Clases con sus permisos y prueba los casos con los datos de Clases.
 
@@ -9219,14 +9279,14 @@ test('una clase llena: «Ver las clases de este día»', async ({ page }) => {
   await expect(page.getByRole('dialog', { name: '¿A qué clase?' })).toBeVisible();
 });
 
-test('sin clases: «Para reservarle necesita un paquete.» y nada cambia', async ({ page }, info) => {
+test('sin clases: lo dice el título y nada cambia', async ({ page }, info) => {
   test.skip(info.project.name !== 'computadora', 'Le pregunta al servidor: solo en computadora.');
   const h = await abrirReservar(page, datosClases().reservar.libre);
   await elegirAlumna(h, 'Nadia');
-  await h.locator('label', { has: h.getByRole('radio', { name: /, libre$/ }).first() }).click();
+  await h.getByRole('radio', { name: /, libre$/ }).first().check();
   await h.getByRole('button', { name: /^Reservar en el lugar \d$/ }).click();
-  await expect(h.getByRole('heading', { name: 'A Nadia no le quedan clases' })).toBeVisible();
-  await expect(h.getByText('Para reservarle necesita un paquete.')).toBeVisible();
+  await expect(h.getByRole('heading', { name: 'A Nadia no le quedan clases para este día' })).toBeVisible();
+  await expect(h.getByText('necesita un paquete')).toHaveCount(0);
   await h.getByRole('button', { name: 'Elegir a otra alumna' }).click();
   await expect(h.getByRole('searchbox', { name: '¿Para quién?' })).toBeVisible();
 });
@@ -9237,11 +9297,11 @@ test('si alguien toma el lugar mientras tanto: elige otro y queda', async ({ pag
   const h = await abrirReservar(page, d.reservar.libre);
   await elegirAlumna(h, 'Rosa');
   // Las dos pestañas leen lo mismo: el primer lugar libre es el mismo en las dos.
-  await h.locator('label', { has: h.getByRole('radio', { name: /, libre$/ }).first() }).click();
+  await h.getByRole('radio', { name: /, libre$/ }).first().check();
   const otra = await context.newPage();
   const h2 = await abrirReservar(otra, d.reservar.libre);
   await elegirAlumna(h2, 'Elsa');
-  await h2.locator('label', { has: h2.getByRole('radio', { name: /, libre$/ }).first() }).click();
+  await h2.getByRole('radio', { name: /, libre$/ }).first().check();
   const boton2 = h2.getByRole('button', { name: /^Reservar en el lugar \d$/ });
   const numero = (await boton2.textContent())!.match(/\d+/)![0];
   await boton2.click();
@@ -9249,13 +9309,13 @@ test('si alguien toma el lugar mientras tanto: elige otro y queda', async ({ pag
   await otra.close();
   await h.getByRole('button', { name: `Reservar en el lugar ${numero}` }).click();
   await expect(h.getByRole('alert')).toHaveText(`Alguien acaba de tomar el lugar ${numero}. Elige otro.`);
-  await h.locator('label', { has: h.getByRole('radio', { name: /, libre$/ }).first() }).click();
+  await h.getByRole('radio', { name: /, libre$/ }).first().check();
   await h.getByRole('button', { name: /^Reservar en el lugar \d$/ }).click();
   await expect(page.getByText(/^Listo\. Rosa quedó en el lugar \d de las 9:00 AM\.$/)).toBeVisible();
 });
 ```
 
-(Los radios libres de la figura terminan en «, libre» (A2). El radio va `sr-only` y su círculo lo tapa: se toca su `label`, como en A9. La hoja de A8 relee la clase tras «lugar ganado»: el lugar tomado ya no sale libre.)
+(Los radios libres de la figura terminan en «, libre» (A3). El radio cubre su lugar, transparente: se toca directo, con `check()`, como en `piezas.spec.ts` (A9). No con `h.locator('label', { has: h.getByRole(…) })`: lo de `has` se busca dentro de la `label` y `h` trae la hoja, así que nunca encuentra nada. La hoja de A8 relee la clase tras «lugar ganado»: el lugar tomado ya no sale libre.)
 
 - [ ] **Paso 2: Correr.** `$env:E2E_PORT='3112'; P test:e2e tests/e2e/clases-reservar.spec.ts` → FALLA: `expect(locator).toBeVisible()` del diálogo «Reservar por una alumna» (la hoja vacía de B2 devuelve `null`).
 
@@ -9299,7 +9359,7 @@ test('reservar por una alumna', async ({ page }, info) => {
   await fotoCon(page, info, enClases({ dia: d.reservar.dia, clase: d.reservar.libre.id }), 'reservar-buscar', abrir);
   await fotoCon(page, info, enClases({ dia: d.reservar.dia, clase: d.reservar.libre.id }), 'reservar-lugar', async () => {
     await conRosa();
-    await page.locator('label', { has: page.getByRole('radio', { name: /, libre$/ }).first() }).click();
+    await page.getByRole('radio', { name: /, libre$/ }).first().check();
   });
   await fotoCon(page, info, enClases({ dia: d.reservar.dia, clase: d.reservar.llena.id }), 'reservar-llena', async () => {
     await conRosa();
@@ -9540,8 +9600,9 @@ import { FiguraLugares } from '@/components/panel/figura-lugares';
 import { BotonesHoja, HojaD33, NumeroGrande, NumerosGrandes, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
+import { laHora } from '@/lib/booking/time';
 import { NO_SE_PUDO_CANCELAR_CLASE, alumnasConLugar, textoListoCancelarClase } from '@/lib/panel/clases/cancelar-clase';
-import { fechaLarga } from '@/lib/panel/clases/dia';
+import { diaDeLaClase } from '@/lib/panel/reservar';
 import { lugaresDeClase } from '@/lib/panel/lugares';
 import { intentar, textoDeFallo } from '@/lib/panel/clases/textos';
 import { cancelarClaseAction } from './actions';
@@ -9583,13 +9644,13 @@ export function HojaCancelarClase({ hoja, open, onOpenChange }: PropsDeHoja<'can
       titulo="¿Cancelar esta clase?"
       boleto={
         <BoletoClase
-          dia={fechaLarga(c.localDate, ventana.hoy)}
+          dia={diaDeLaClase(c.localDate, ventana.hoy)}
           hora={c.time}
           coach={c.coach}
           // El renglón de abajo del dibujo: «con Mary Tere · 4 de 5» con la figura (`b1bol(…, 4)`, p1-linea.js:310).
           detalle={
             <>
-              <FiguraLugares lugares={lugaresDeClase(c)} tamano="chica" etiqueta={`${c.ocupados} de ${c.lugares.length} lugares`} />
+              <FiguraLugares lugares={lugaresDeClase(c)} tamano="chica" etiqueta={`Clase de ${laHora(c.time)}`} />
               con {c.coach.short} · {c.ocupados} de {c.lugares.length}
             </>
           }
@@ -9694,7 +9755,7 @@ Pasos 1 a 6 de «Cómo se cierra cada tarea de pantalla»: `docker ps` antes y `
 
 ### Tarea B11: Mover una clase o cambiar de coach
 
-Spec: 6.2 «Mover una clase o cambiar de coach» (p11 y p12: mover a otra hora del mismo día hasta que empieza, las horas con clase tachadas; cambiar de coach hasta que termina; permisos `clases.mover` y `clases.coach`), 3 («Cambiar de coach», «¿Quién da la clase?»: neutras; la pista; el error va solo). Dibujo: bloque 1, `mover-cel` y `mover-pc` (`moverP`, `p1-linea.js:318-338`). De la 3d: `Button`, `CURVA_UI` (y `motion/react`, para el «a» del cuadro de → a). De B10: `alumnasConLugar` (`cancelar-clase.ts`, pasos 1 a 3). De la parte A: `HojaD33`, `BoletoClase`, `Pie`, `BotonesHoja`, `avisarListo`, `Forma`, `useLectura`. De B7: `textos.ts`, `elegir.tsx` (`useRejilla`, `PastillaHora`, `TarjetaCoach`, `Etiqueta`, `NoSeLeyo`, `columnas`) y `agregar.ts` (`textoDa`). De la 2b (`7a19ac2`): `moverClaseAction({ classId, time })` (`actions.ts:105`) → `{ notified }`, `cambiarCoachAction({ classId, coachId })` (`:108`) → `{ notified }`, `diaAction(date)` (`:67`) → `ClaseEquipo[]`; errores «A esa hora ya hay otra clase.», «Elige una hora distinta.», «Esa hora ya pasó.», «Esta clase ya empezó.» (`src/lib/booking/class-move.ts`), «Ya es su coach.», «{Coach} ya da otra clase a esa hora.», «Esta clase ya terminó.» (`class-move.ts:206-230`); `chocaEnElDia` y `HORAS_PARA_ABRIR` (`src/lib/booking/huecos.ts:14-23`). Depende de: B5 (el menú de la clase: «Mover la clase» abre `{ tipo: 'mover', clase }` y «Cambiar de coach», `{ tipo: 'coach', clase }`), B7 (`textos.ts`, `elegir.tsx`, `agregar.ts`) y **B10 pasos 1-3**: van en la misma tanda (B-4), cada una en su worktree, y B11 importa `alumnasConLugar`; los pasos 1 a 3 de B10 (`cancelar-clase.ts` y su prueba, puros) se unen a `reservas-panel-clases` y B11 los trae a su worktree **antes de su paso 10** (si no, su `tsc` falla).
+Spec: 6.2 «Mover una clase o cambiar de coach» (p11 y p12: mover a otra hora del mismo día hasta que empieza, las horas con clase tachadas; cambiar de coach hasta que termina; permisos `clases.mover` y `clases.coach`), 3 («Cambiar de coach», «¿Quién da la clase?»: neutras; la pista; el error va solo). Dibujo: bloque 1, `mover-cel` y `mover-pc` (`moverP`, `p1-linea.js:318-338`). De la 3d: `Button`, `CURVA_UI` (y `motion/react`, para el «a» del cuadro de → a). De B10: `alumnasConLugar` (`cancelar-clase.ts`, pasos 1 a 3). De la parte A: `HojaD33`, `BoletoClase`, `Pie`, `BotonesHoja`, `avisarListo`, `Forma`, `useLectura`. De B7: `textos.ts`, `elegir.tsx` (`useRejilla`, `PastillaHora`, `TarjetaCoach`, `Etiqueta`, `columnas`), `NoSeLeyo` con `salir` y `agregar.ts` (`textoDa`). De la 2b (`7a19ac2`): `moverClaseAction({ classId, time })` (`actions.ts:105`) → `{ notified }`, `cambiarCoachAction({ classId, coachId })` (`:108`) → `{ notified }`, `diaAction(date)` (`:67`) → `ClaseEquipo[]`; errores «A esa hora ya hay otra clase.», «Elige una hora distinta.», «Esa hora ya pasó.», «Esta clase ya empezó.» (`src/lib/booking/class-move.ts`), «Ya es su coach.», «{Coach} ya da otra clase a esa hora.», «Esta clase ya terminó.» (`class-move.ts:206-230`); `chocaEnElDia` y `HORAS_PARA_ABRIR` (`src/lib/booking/huecos.ts:14-23`). Depende de: B5 (el menú de la clase: «Mover la clase» abre `{ tipo: 'mover', clase }` y «Cambiar de coach», `{ tipo: 'coach', clase }`), B7 (`textos.ts`, `elegir.tsx`, `agregar.ts`) y **B10 pasos 1-3**: van en la misma tanda (B-4), cada una en su worktree, y B11 importa `alumnasConLugar`; los pasos 1 a 3 de B10 (`cancelar-clase.ts` y su prueba, puros) se unen a `reservas-panel-clases` y B11 los trae a su worktree **antes de su paso 10** (si no, su `tsc` falla).
 
 **Decidido (duda 26, 2026-12-08): el menú dice «Mover la clase»**; ya están cambiadas aquí las llamadas que decían `'Cambiar la hora'`: las dos de `desdeElMenu` en `clases-mover.spec.ts` (paso 7: la prueba de mover y «mover: si falla») y las tres de `menu('Cambiar la hora')` en `capturas-clases-mover.spec.ts` (paso 12).
 
@@ -10034,6 +10095,7 @@ import { useState, useTransition } from 'react';
 import { Forma } from '@/components/panel/forma';
 import { BotonesHoja, CuerpoHojaD33, HojaD33, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
+import { NoSeLeyo } from '@/components/panel/no-se-leyo';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Button } from '@/components/ui/button';
 import { laHora, timeLabel } from '@/lib/booking/time';
@@ -10049,7 +10111,7 @@ import {
 import { cuandoEsElDia, intentar, textoDeFallo } from '@/lib/panel/clases/textos';
 import { cambiarCoachAction, coachesDeLaClaseAction, diaAction, moverClaseAction } from './actions';
 import { useContextoDeClases, type PropsDeHoja } from './contexto';
-import { Etiqueta, NoSeLeyo, PastillaHora, TarjetaCoach, columnas, useRejilla } from './elegir';
+import { Etiqueta, PastillaHora, TarjetaCoach, columnas, useRejilla } from './elegir';
 
 /** «Mover la clase» y «Cambiar de coach» (bloque 1, `moverP`; spec 6.2). Una hoja por cada una, con su lectura. */
 export function HojaMover({ hoja, open, onOpenChange }: PropsDeHoja<'mover' | 'coach'>) {
@@ -10331,7 +10393,7 @@ Pasos 1 a 6 de «Cómo se cierra cada tarea de pantalla»: `docker ps` antes y `
 
 ### Tarea B12: Cerrar un día y volver a abrirlo
 
-Spec: 6.2 «Cerrar un día y volver a abrirlo» (p13 y p14: una sola pregunta, todo el día, la mañana o la tarde; qué va a pasar; el mensaje; las que se cancelan tachadas; solo las que no han empezado. Volver a abrir: vacías, sin reservar a nadie, sin avisar; cerrar pide `clases.cancelar` y `clases.ver_todas`; volver a abrir, `clases.abrir`), 3 (la pista para «Todo el día / La mañana / La tarde»; el error va solo). Dibujo: bloque 1, `cerrar-cel` y `cerrar-pc` (`cerrarP`, `p1-linea.js:340-358`); volver a abrir no tiene hoja dibujada (ver «Dudas»). De la 3d: `Pista` (4.2), `Button`. De la parte A: `HojaD33`, `CuerpoHojaD33`, `NumerosGrandes`, `NumeroGrande`, `Pie`, `BotonesHoja`, `avisarListo`, `Forma`, `useLectura`. De B7: `textos.ts`, `elegir.tsx` (`NoSeLeyo`). De B10: `mensaje.tsx` (`CampoMensaje`), `alumnasConLugar`. De la 2b (`7a19ac2`): `cerrarDiaAction({ date, parte, classIds, reason })` (`actions.ts:102`; con `classIds`, las que se enseñaron, como pide la spec 483: si una ya empezó o cambió, el servidor frena con `CLASE_YA_EMPEZO`, «…Carga otra vez el día.», `class-cancel.ts:207-211`) → `{ classes, returned }`; `reabrirAction({ date, parte })` (`:142`) → `{ reabiertas, ocupadas }` (`reabiertas` puede ser 0 sin error si todas chocan, `reabrir.ts:63-80`); `ParteDelDia` (`class-cancel.ts:22`); errores `SIN_CLASES_POR_CANCELAR`, `CLASE_YA_EMPEZO` (`src/lib/booking/class-cancel.ts`), `NADA_QUE_ABRIR` (`src/lib/booking/reabrir.ts`). De B3: «Cerrar este día» abre `{ tipo: 'cerrar-dia', dia }`; «Volver a abrir el día», «Volver a abrir la mañana» y «Volver a abrir la tarde» abren `{ tipo: 'reabrir', dia, parte }`. Depende de: B3, B7 y B10.
+Spec: 6.2 «Cerrar un día y volver a abrirlo» (p13 y p14: una sola pregunta, todo el día, la mañana o la tarde; qué va a pasar; el mensaje; las que se cancelan tachadas; solo las que no han empezado. Volver a abrir: vacías, sin reservar a nadie, sin avisar; cerrar pide `clases.cancelar` y `clases.ver_todas`; volver a abrir, `clases.abrir`), 3 (la pista para «Todo el día / La mañana / La tarde»; el error va solo). Dibujo: bloque 1, `cerrar-cel` y `cerrar-pc` (`cerrarP`, `p1-linea.js:340-358`); volver a abrir no tiene hoja dibujada (ver «Dudas»). De la 3d: `Pista` (4.2), `Button`. De la parte A: `HojaD33`, `CuerpoHojaD33`, `NumerosGrandes`, `NumeroGrande`, `Pie`, `BotonesHoja`, `avisarListo`, `Forma`, `useLectura`. De B7: `textos.ts`, `NoSeLeyo` con `salir` (`src/components/panel/no-se-leyo.tsx`). De B10: `mensaje.tsx` (`CampoMensaje`), `alumnasConLugar`. De la 2b (`7a19ac2`): `cerrarDiaAction({ date, parte, classIds, reason })` (`actions.ts:102`; con `classIds`, las que se enseñaron, como pide la spec 483: si una ya empezó o cambió, el servidor frena con `CLASE_YA_EMPEZO`, «…Carga otra vez el día.», `class-cancel.ts:207-211`) → `{ classes, returned }`; `reabrirAction({ date, parte })` (`:142`) → `{ reabiertas, ocupadas }` (`reabiertas` puede ser 0 sin error si todas chocan, `reabrir.ts:63-80`); `ParteDelDia` (`class-cancel.ts:22`); errores `SIN_CLASES_POR_CANCELAR`, `CLASE_YA_EMPEZO` (`src/lib/booking/class-cancel.ts`), `NADA_QUE_ABRIR` (`src/lib/booking/reabrir.ts`). De B3: «Cerrar este día» abre `{ tipo: 'cerrar-dia', dia }`; «Volver a abrir el día», «Volver a abrir la mañana» y «Volver a abrir la tarde» abren `{ tipo: 'reabrir', dia, parte }`. Depende de: B3, B7 y B10.
 
 **Files:**
 - Create: `src/lib/panel/clases/cerrar.ts` (puro)
@@ -10637,6 +10699,7 @@ import { Pista } from '@/components/kit/pista';
 import { Forma } from '@/components/panel/forma';
 import { BotonesHoja, CuerpoHojaD33, HojaD33, NumeroGrande, NumerosGrandes, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
+import { NoSeLeyo } from '@/components/panel/no-se-leyo';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Button } from '@/components/ui/button';
 import { timeLabel } from '@/lib/booking/time';
@@ -10650,7 +10713,6 @@ import { intentar, textoDeFallo } from '@/lib/panel/clases/textos';
 import { cn } from '@/lib/utils';
 import { cerrarDiaAction, diaAction, reabrirAction } from './actions';
 import { useContextoDeClases, type PropsDeHoja } from './contexto';
-import { NoSeLeyo } from './elegir';
 import { CampoMensaje } from './mensaje';
 
 /** «Cerrar este día» y «Volver a abrir…» (bloque 1, `cerrarP`; spec 6.2). */

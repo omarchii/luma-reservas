@@ -6,7 +6,7 @@ import { PAY_METHODS, booking, packageSale, packageSalePayment, packageType, stu
 import { formatMXN } from '@/lib/alumna/precios';
 import { logAudit } from '@/lib/audit';
 import { inBookingTx } from '@/lib/booking/core';
-import { MuestraOtraCuentaError, muestraOtraCuenta } from '@/lib/booking/muestra';
+import { MUESTRA_YA_USADA, MuestraOtraCuentaError, muestraOtraCuenta } from '@/lib/booking/muestra';
 import { grantPackageTx } from '@/lib/booking/packages';
 import { UserFacingError } from '@/lib/errors';
 import { isStudentId, isUuid } from '@/lib/validation';
@@ -156,8 +156,10 @@ export async function venderEnTx(tx: Tx, e: Equipo, input: { studentId: string }
     if (pagos.reduce((s, p) => s + p.amountCents, 0) !== type.priceCents) throw new UserFacingError(PAGOS_NO_SUMAN);
   }
   const pkg = await grantPackageTx(tx, actor, { studentId: input.studentId, typeKey: input.typeKey }, now).catch((err: unknown) => {
-    // Al equipo sí se le dice con qué cuenta la tomó (lo mismo que enseña la ficha); el error propio lleva el texto de la alumna.
-    throw err instanceof MuestraOtraCuentaError ? new UserFacingError(muestraOtraCuenta(err.otra.nombre)) : err;
+    // Con qué cuenta la tomó, solo a quien tiene «Ver las alumnas» (la misma regla que `conOtraCuenta`, para-vender.ts; el
+    // usuario, 2026-12-09); a quien solo vende o da de alta, el texto que no nombra a nadie. Nunca sale el error propio.
+    if (!(err instanceof MuestraOtraCuentaError)) throw err;
+    throw new UserFacingError(e.permissions.has('alumnas.ver') ? muestraOtraCuenta(err.otra.nombre) : MUESTRA_YA_USADA);
   });
   // `grantPackageTx` vuelve a leer el paquete ya con la alumna bloqueada: si entre las dos lecturas cambió su precio o se
   // ocultó, no se cobra distinto de lo que se revisó; la transacción entera se deshace.

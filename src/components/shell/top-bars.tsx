@@ -7,6 +7,7 @@ import { estaEnSuCuenta } from '@/lib/panel/donde-estas';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { PublishReview } from '@/components/publish/publish-header';
 import { CommandPalette } from './command-palette';
+import { esPantallaHija, useHijaEnPantalla } from './hija-abierta';
 import { esDelMenu } from './nav-items';
 import { NotificationBell } from './notification-bell';
 import { useRegresar } from './use-regresar';
@@ -44,11 +45,12 @@ export function DesktopTopBar({
 /**
  * Celular (D-45; libre-d.css:28): en las pantallas del menú, «LÜMA» y la campana (sin la pastilla de Publicar, respuesta 4:
  * se llega por Ajustes, el «Listo» y el Inicio). En las hijas (y en Avisos, p5-linea.js:263), «LÜMA» y una ✕ en el lugar
- * de la campana: regresa a donde venías o, si entraste directo, a la madre (D-56). En «sin acceso», la campana. Sin línea abajo.
+ * de la campana: regresa a donde venías o, si entraste directo, a la madre (D-56). En una del menú con una hija abierta
+ * dentro (`useHijaAbierta`), la ✕ cierra la hija. En «sin acceso», la campana. Sin línea abajo.
  */
 export function PhoneHeader({ unreadCount, permissions }: { unreadCount: number; permissions: ReadonlySet<PermissionKey> }) {
   const pathname = usePathname();
-  const hija = !esDelMenu(pathname) && estaEnSuCuenta(pathname, permissions);
+  const hija = esPantallaHija(esDelMenu(pathname), useHijaEnPantalla()) && estaEnSuCuenta(pathname, permissions);
   const regresar = useRegresar();
   // 24 px (libre-c.css:5, .c-mk). En px a propósito: la marca no crece con la letra grande (no es texto para leer)
   // y así la campana o la ✕ caben a 360 px con cualquier letra.

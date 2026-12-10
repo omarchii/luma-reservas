@@ -94,6 +94,17 @@ export function pedirSalir(salir: () => void, volverA?: HTMLElement | null): boo
   return true;
 }
 
+/**
+ * A dónde va el foco cuando termina de irse la hoja «¿Salir sin guardar?» (`finalFocus` de Base UI, que lo pregunta al
+ * final): a `volver` si sigue en la página o, si no, a lo que estaba enfocado al abrirla. Si confirmaron y, mientras la
+ * hoja se iba, la salida ya dejó el foco en otro lado (la hija que se cerró, `enfocarAlCerrar`), `false`: no se lo quita.
+ */
+export function focoTrasPregunta(doc: Pick<Document, 'activeElement' | 'body'>, confirmada: boolean, volver: HTMLElement | null): HTMLElement | boolean {
+  const activo = doc.activeElement;
+  if (confirmada && activo && activo !== doc.body && !activo.closest('[role="alertdialog"]')) return false;
+  return volver?.isConnected ? volver : true;
+}
+
 type Escuchable = Pick<EventTarget, 'addEventListener' | 'removeEventListener'>;
 type Atributos = Pick<Element, 'hasAttribute' | 'getAttribute'>;
 type Formulario = { elements: ArrayLike<Atributos>; requestSubmit: (boton?: HTMLElement | null) => void };
@@ -178,6 +189,7 @@ export function PreguntaAlSalir({ cambios, form }: { cambios: boolean; form?: Re
   // A dónde vuelve el foco al cerrar la hoja (`pedirSalir` del buscador); se pone al abrirla y no se borra al cerrar:
   // Base UI lo lee al terminar de cerrarse.
   const volver = useRef<HTMLElement | null>(null);
+  const confirmada = useRef(false);
   const poner = useCallback((s: (() => void) | null) => {
     pendiente.current = s;
     setSalida(() => s);
@@ -185,6 +197,7 @@ export function PreguntaAlSalir({ cambios, form }: { cambios: boolean; form?: Re
   const abrir = useCallback<Pregunta>(
     (s, volverA) => {
       volver.current = volverA ?? null;
+      confirmada.current = false;
       poner(s);
     },
     [poner],
@@ -212,11 +225,11 @@ export function PreguntaAlSalir({ cambios, form }: { cambios: boolean; form?: Re
       title="¿Salir sin guardar?"
       body="Se pierde lo que cambiaste."
       confirmLabel="Salir sin guardar"
-      // Con `volverA`, ahí (si sigue en la página); si no, lo de siempre: a lo que estaba enfocado al abrirla.
-      finalFocus={() => (volver.current?.isConnected ? volver.current : true)}
+      finalFocus={() => focoTrasPregunta(document, confirmada.current, volver.current)}
       onCancel={() => poner(null)}
       onConfirm={() => {
         const s = pendiente.current;
+        confirmada.current = true;
         poner(null);
         s?.();
       }}

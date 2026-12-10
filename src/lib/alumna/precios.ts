@@ -2,6 +2,7 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, packageType, studentPackage } from '@/db/schema';
 import { muestraConMismoCelular } from '@/lib/booking/muestra';
+import { formatMXN } from '@/lib/formato-dinero';
 
 /** Una tarjeta de precio (`tiraW` y `tarjeta` del diseño). */
 export type Plan = {
@@ -37,8 +38,8 @@ export type Plan = {
 
 type PlanType = Pick<typeof packageType.$inferSelect, 'id' | 'key' | 'name' | 'subtitle' | 'priceCents' | 'classes' | 'validityDays' | 'isTrial' | 'recommended'>;
 
-/** «$1,450»: pesos sin centavos, como la web. */
-export const formatMXN = (cents: number) => `$${new Intl.NumberFormat('es-MX', { maximumFractionDigits: 0 }).format(Math.round(cents / 100))}`;
+/** «$1,450»: vive en `@/lib/formato-dinero` (puro); se vuelve a exportar para `ventas.ts`, `paquetes.ts` y sus pruebas. */
+export { formatMXN };
 
 /**
  * Para qué alcanza (F5): las clases entre las semanas de vigencia. Parte decimal menor a 0.3, hacia abajo; mayor a
