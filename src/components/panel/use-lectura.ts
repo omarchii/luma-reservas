@@ -8,9 +8,15 @@ import { estadoDeLectura, type EstadoLectura, type Leida } from '@/lib/panel/lec
 /**
  * Pide algo al servidor cada vez que cambia `clave` (null: no pide nada). «Intentar de nuevo» es otra clave (con el
  * intento). El estado solo se escribe cuando llega la respuesta (no dentro del efecto), y una respuesta vieja no pisa.
+ * Al cambiar de clave se olvida lo leído: si se regresa a una de antes, vuelve a cargar en lugar de enseñar lo viejo.
  */
 export function useLectura<T>(clave: string | null, leer: () => Promise<ActionResult<T>>): EstadoLectura<T> | null {
   const [leida, setLeida] = useState<Leida<T> | null>(null);
+  const [previa, setPrevia] = useState(clave);
+  if (clave !== previa) {
+    setPrevia(clave);
+    setLeida(null);
+  }
   const actual = useRef(leer);
   useLayoutEffect(() => {
     actual.current = leer;

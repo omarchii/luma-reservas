@@ -49,6 +49,8 @@ const Toaster = () => {
             "--normal-border": "transparent",
             "--border-radius": "1.25rem",
             "--width": "var(--aviso-w)",
+            // sonner le pone la letra del sistema a su lista ([data-sonner-toaster]); en línea gana y vuelve a la de la página.
+            fontFamily: "inherit",
           } as React.CSSProperties
         }
         toastOptions={{

@@ -29,6 +29,11 @@ export type HojaD33Props = {
   apoyo?: ReactNode[];
   /** Ligas secundarias bajo el apoyo. Con error no se pintan. */
   secundarias?: ReactNode;
+  /**
+   * Lo que falló, en una frase. Quien la usa hace `setError(null)` al empezar cada intento: si no, dos fallos seguidos con
+   * el mismo texto no se vuelven a mecer ni a anunciar. La hoja no congela sus props: mientras baja al cerrarse sigue
+   * pintando lo que recibe, así que quien la usa conserva su contenido (también este error) y lo cambia al volver a abrir.
+   */
   error?: string | null;
   /** `BotonesHoja`, o `null` si lo de adentro pone los suyos. */
   botones: ReactNode;
