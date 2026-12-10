@@ -7,6 +7,7 @@ import { Avatar } from '@/components/kit/avatar';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { Forma } from '@/components/panel/forma';
 import { HojaD33 } from '@/components/panel/hoja-d33';
+import { NoSeLeyo } from '@/components/panel/no-se-leyo';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Input } from '@/components/ui/input';
 import {
@@ -140,12 +141,7 @@ export function ResultadosBusqueda({ estado, ultimas, alElegir, alReintentar, pi
       ) : estado.tipo === 'buscando' ? (
         <Forma renglones={3} alto={64} />
       ) : estado.tipo === 'error' ? (
-        <p role="alert" className="mece flex flex-wrap items-center justify-center gap-x-3 text-center text-[0.875rem] font-medium text-em">
-          {estado.mensaje}
-          <button type="button" onClick={alReintentar} className="min-h-11 text-ink underline decoration-line-2 underline-offset-4 lg:no-underline lg:hover:underline">
-            Intentar de nuevo
-          </button>
-        </p>
+        <NoSeLeyo mensaje={estado.mensaje} alReintentar={alReintentar} />
       ) : estado.tipo === 'lista' ? (
         <Lista alumnas={estado.alumnas} alElegir={alElegir} />
       ) : null}

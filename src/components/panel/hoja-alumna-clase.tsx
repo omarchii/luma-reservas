@@ -6,6 +6,7 @@ import { useState, type ReactNode } from 'react';
 import { alumnaDeLaClaseAction } from '@/app/panel/clases/actions';
 import { Forma } from '@/components/panel/forma';
 import { BotonesHoja, FotoHoja, HojaD33 } from '@/components/panel/hoja-d33';
+import { NoSeLeyo } from '@/components/panel/no-se-leyo';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Button } from '@/components/ui/button';
 import { dayMonth } from '@/lib/booking/time';
@@ -134,18 +135,7 @@ type CirculosProps = { acciones: Accion[]; alumnaId: string; entradas: EntradasD
 /** Lo de adentro según la lectura (se prueba sin navegador). */
 export function CuerpoAlumnaClase({ lectura, pila, alReintentar, ...circulos }: { lectura: EstadoLectura<AlumnaDeLaClase>; pila: string; alReintentar: () => void } & Omit<CirculosProps, 'alumnaId'>) {
   if (lectura.tipo === 'cargando') return <Forma renglones={2} alto={72} />;
-  if (lectura.tipo === 'error') {
-    return (
-      <div className="flex flex-col items-center gap-2">
-        <p role="alert" className="mece text-center text-[0.875rem] font-medium text-em">
-          {lectura.mensaje}
-        </p>
-        <Button variant="link" onClick={alReintentar}>
-          Intentar de nuevo
-        </Button>
-      </div>
-    );
-  }
+  if (lectura.tipo === 'error') return <NoSeLeyo mensaje={lectura.mensaje} alReintentar={alReintentar} />;
   return (
     <div className="flex flex-col gap-4">
       <div className="rounded-[1.5rem] bg-surface px-[1.125rem] py-4 shadow-card">

@@ -1,11 +1,10 @@
 'use client';
 
-import { Bell, CalendarPlus, ChevronLeft, ChevronRight, Plus, Ticket, Users } from 'lucide-react';
+import { Bell, CalendarPlus, ChevronLeft, ChevronRight, Ticket, Users } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { cambiarPorAlumnaAction, claseAction, diaAction, reservarPorAlumnaAction } from '@/app/panel/clases/actions';
-import { Avatar } from '@/components/kit/avatar';
 import { Pista } from '@/components/kit/pista';
 import { BoletoClase } from '@/components/panel/boleto-clase';
 import { BuscarAlumnaPaso, type AlumnaElegida } from '@/components/panel/buscar-alumna';
@@ -13,6 +12,8 @@ import { FiguraLugares } from '@/components/panel/figura-lugares';
 import { Forma } from '@/components/panel/forma';
 import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, HojaD33, Pie, Tropiezo, useHojaAbierta } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
+import { NoSeLeyo } from '@/components/panel/no-se-leyo';
+import { FilaAlumna, FilaNueva, PasoSinClases, tituloSinClases } from '@/components/panel/piezas-reservar';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Button } from '@/components/ui/button';
 import { dayLabelShort, laHora, studioDate } from '@/lib/booking/time';
@@ -44,6 +45,8 @@ import {
 } from '@/lib/panel/reservar';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
+
+export { PasoSinClases };
 
 /** Lo que devuelve un cambio de clase que salió bien (para el «Deshacer» de «Cambiarla», D-37). */
 export type CambioHecho = { bookingId: string; reformerNumber: number; time: string };
@@ -341,10 +344,7 @@ export function PasosReservar({
           {ellaConCambiar}
           {dias && conDias ? <ElegirDia dias={dias} valor={diaElegido} hoy={hoy} alCambiar={setDia} /> : null}
           {clases?.tipo === 'error' ? (
-            <div className="flex flex-col items-center gap-2">
-              <p role="alert" className="mece text-center text-[0.875rem] font-medium text-em">{clases.mensaje}</p>
-              <Button variant="link" onClick={() => (setIntento((n) => n + 1), setVuelta((n) => n + 1))}>Intentar de nuevo</Button>
-            </div>
+            <NoSeLeyo mensaje={clases.mensaje} alReintentar={() => (setIntento((n) => n + 1), setVuelta((n) => n + 1))} />
           ) : !lista ? (
             <Forma renglones={3} alto={88} />
           ) : lista.length === 0 ? (
@@ -442,21 +442,7 @@ function TraeRefrescar({ alTener }: { alTener: (refrescar: () => void) => void }
   return null;
 }
 
-const tituloSinClases = (nombre: string) => `A ${nombre} no le quedan clases`;
 const TITULO_LLENA = 'Esta clase ya está llena';
-
-/** «A Regina no le quedan clases» (vender6, p6-linea.js:296-297; p1-linea.js:287-288). */
-export function PasoSinClases({ nombre, conVender, alVender, alOtra }: { nombre: string; conVender: boolean; alVender: () => void; alOtra: () => void }) {
-  return (
-    <>
-      <Tropiezo icono={<Ticket />} titulo={tituloSinClases(nombre)} texto={conVender ? 'Véndele un paquete aquí mismo y queda reservada.' : 'Para reservarle necesita un paquete.'} />
-      <BotonesHoja
-        principal={conVender ? <Button onClick={alVender}>Venderle un paquete</Button> : <Button variant="outline" onClick={alOtra}>Elegir a otra alumna</Button>}
-        secundario={conVender ? <Button variant="outline" onClick={alOtra}>Elegir a otra alumna</Button> : undefined}
-      />
-    </>
-  );
-}
 
 /** «Esta clase ya está llena» (p1-linea.js:289-290; sin la lista de espera: duda 6). Sin frase: el botón ya dice qué hacer (D-54). */
 export function PasoLlena({ alVerClases, alOtra }: { alVerClases: () => void; alOtra?: () => void }) {
@@ -499,42 +485,5 @@ function ElegirDia({ dias, valor, hoy, alCambiar }: { dias: string[]; valor: str
         <ChevronRight aria-hidden />
       </Button>
     </div>
-  );
-}
-
-/** La alumna elegida (b1-per, p1-linea.css:66-73), con «Cambiar» si se puede elegir a otra. */
-function FilaAlumna({ a, alCambiar, apagado = false }: { a: AlumnaElegida; alCambiar?: () => void; apagado?: boolean }) {
-  return (
-    <div className="flex min-h-16 items-center gap-3 rounded-[1.375rem] bg-surface px-3.5 py-2.5 shadow-card">
-      <Avatar name={a.name} className="size-10 text-[0.9375rem]" />
-      <b className="min-w-0 flex-1 text-[1.0625rem] leading-[1.3] font-medium wrap-break-word">
-        {a.name} {a.lastName}
-      </b>
-      {alCambiar ? (
-        <Button variant="link" aria-label="Cambiar de alumna" disabled={apagado} onClick={alCambiar}>
-          Cambiar
-        </Button>
-      ) : null}
-    </div>
-  );
-}
-
-/** «Es una alumna nueva · Darla de alta» (b1-nva, p1-linea.js:286; p1-linea.css:72). Se toca como los renglones de buscar. */
-function FilaNueva({ alTocar }: { alTocar: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={alTocar}
-      className="group flex min-h-16 w-full items-center gap-3 rounded-[1.375rem] bg-surface px-3.5 py-2.5 text-left shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-transform motion-safe:duration-250 motion-safe:ease-ui motion-safe:active:scale-[.98] motion-safe:lg:hover:-translate-y-0.5"
-    >
-      <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full text-em shadow-[inset_0_0_0_1.5px_var(--line-2)]">
-        <Plus className="size-5" />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col leading-[1.3]">
-        <b className="text-[1.0625rem] font-medium">Es una alumna nueva</b>
-        <span className="text-[0.875rem] text-muted-ink">Darla de alta</span>
-      </span>
-      <ChevronRight aria-hidden className="size-[1.125rem] shrink-0 text-muted-ink motion-safe:transition-[translate,color] motion-safe:duration-250 motion-safe:ease-ui motion-safe:lg:group-hover:translate-x-1 lg:group-hover:text-ink" />
-    </button>
   );
 }

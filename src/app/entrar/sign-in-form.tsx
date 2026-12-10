@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label';
 import { authClient } from '@/lib/auth-client';
 import { checkEmail } from '@/lib/email-check';
 import { NETWORK_ERROR, SERVER_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
+import { olvidarUltimas } from '@/lib/panel/ultimas-alumnas';
 
 const MISMATCH = 'El correo o la contraseña no coinciden. Revísalos e intenta de nuevo.';
 const DISABLED = 'Esta cuenta ya no tiene acceso al panel. Pídele a Gerencia que la active de nuevo.';
@@ -33,6 +34,9 @@ export function SignInForm({ next }: { next: string }) {
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const [wasBlocked, setWasBlocked] = useState(false);
+
+  // Si la sesión anterior se acabó sola, sus últimas alumnas abiertas no le quedan a quien entra ahora.
+  useEffect(() => olvidarUltimas(), []);
 
   // Cuenta regresiva del bloqueo. Al llegar a cero el aviso se va solo y se puede intentar otra vez.
   const blocked = left > 0;
