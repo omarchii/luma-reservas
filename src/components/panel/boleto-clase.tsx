@@ -43,7 +43,8 @@ export function BoletoClase({ dia, hora, coach, cancelada = false, detalle, text
             'block font-heading',
             lista ? 'text-[1.5rem]' : 'text-[2rem]',
             'leading-[1.08] font-normal tracking-[-.02em]',
-            cancelada && 'line-through decoration-[1.5px] opacity-50',
+            // .55 y no el .5 del dibujo: con .5 el contraste es 2.95 y la letra grande pide 3:1.
+            cancelada && 'line-through decoration-[1.5px] opacity-55',
           )}
         >
           {hora === null ? 'Elige la hora' : timeLabel(hora)}

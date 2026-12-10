@@ -183,10 +183,11 @@ test.describe('con las entradas de Alumnas de prueba', () => {
       await expect(hoja.getByRole('heading', { name: 'Cambiarla (prueba)' })).toHaveCount(0);
     } finally {
       soltar();
-      await page.unroute(`**${RUTA}**`);
     }
     await expect(hoja.getByRole('button', { name: 'Cambiarla' })).toBeVisible();
     await expect(hoja.getByText(/^Lugar \d+$/)).toBeVisible();
+    // La ruta se quita cuando la petición retenida ya salió: quitarla antes la daría por atendida.
+    await page.unrouteAll({ behavior: 'wait' });
   });
 
   test('una entrada de hoja propia se abre una sola vez, sin parpadear', async ({ page }) => {
