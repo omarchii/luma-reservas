@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- las fotos ya salen recortadas y comprimidas del almacén, como en el resto del panel */
 
 import { Menu } from '@base-ui/react/menu';
-import { ArrowRightLeft, Calendar, Check, CircleX, Ellipsis, HeartPulse, Pencil, Plus, Users, type LucideIcon } from 'lucide-react';
+import { ArrowRightLeft, Calendar, Check, CircleX, Ellipsis, Heart, Pencil, Plus, Ticket, Users, type LucideIcon } from 'lucide-react';
 import { startTransition, useId, useMemo, useOptimistic, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Avatar } from '@/components/kit/avatar';
@@ -148,7 +148,7 @@ function Cabecera({ clase: c, soloSuyas }: { clase: ClaseEquipo; soloSuyas: bool
           {timeLabel(c.time)}
         </h2>
         <p className="mt-[3px] text-[0.9375rem]">
-          {cancelada ? `La canceló ${c.cancelada?.por ?? 'el estudio'}` : `${soloSuyas ? 'Tu clase' : `con ${c.coach.first}`} · ${llena ? 'llena' : `${c.ocupados} de ${c.lugares.length} lugares`}`}
+          {cancelada ? `La canceló ${c.cancelada?.por ?? 'el estudio'}` : `${soloSuyas ? 'Tu clase' : `con ${c.coach.first}`} · ${llena ? 'llena' : `${c.ocupados}\u00a0de\u00a0${c.lugares.length}\u00a0lugares`}`}
         </p>
       </div>
       {!cancelada && (a.mover || a.cambiarCoach || a.cancelar) && <MenuDeClase clase={c} className={soloSuyas ? 'max-lg:absolute max-lg:top-3 max-lg:right-3' : undefined} />}
@@ -378,7 +378,7 @@ function NotaDeClase({ clase: c, alCentro }: { clase: ClaseEquipo; alCentro: boo
  */
 function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boolean; reservar: React.ReactNode }) {
   const [corrigiendo, setCorrigiendo] = useState(false);
-  const reservas = useMemo(() => c.lugares.flatMap((l) => (l.reserva ? [{ lugar: l.reformer.label, r: l.reserva }] : [])), [c.lugares]);
+  const reservas = useMemo(() => c.lugares.flatMap((l) => (l.reserva ? [{ lugar: l.reformer.number, r: l.reserva }] : [])), [c.lugares]);
   const delServidor = useMemo(() => new Map<string, Marca>(reservas.map(({ r }) => [r.id, marcaDe(r)])), [reservas]);
   // Vuelve a lo que diga el servidor al terminar: `pasarListaAction` refresca la pantalla.
   const [marcas, ponerMarca] = useOptimistic(delServidor, (antes, n: { id: string; marca: Marca }) => new Map(antes).set(n.id, n.marca));
@@ -489,8 +489,8 @@ function Lugar({ lugar: l, marca, brinca }: { lugar: LugarEquipo; marca: Marca; 
 type RenglonProps = {
   clase: ClaseEquipo;
   reserva: ReservaEquipo;
-  /** El de su reformer («4»). */
-  lugar: string;
+  /** El número de su reformer, como en su hoja («Lugar 4»). */
+  lugar: number;
   esHoy: boolean;
   marca: Marca;
   /** La lista ya empezó y la clase no termina: la que no tiene marca dice «Aún no». */
@@ -510,7 +510,7 @@ function RenglonAlumna({ clase: c, reserva: r, lugar, esHoy, marca, pendiente, b
   const nombre = nombreCorto(r.alumna);
   const marcaAqui = c.acceso.pasarLista && !corrige;
   // Con el círculo no hay dónde leer «Faltó» (solo dice si llegó): va con sus señas.
-  const senas = [`Lugar ${lugar}`, ...(marcaAqui && marca === 'falta' ? ['Faltó'] : []), ...senasDe(r, esHoy)];
+  const senas = senasDe(r, esHoy);
   const salud = textoDeSalud(r.salud);
   return (
     <li className="flex flex-wrap items-center gap-x-2 rounded-[1.375rem] bg-surface py-1 pr-3 pl-1.5 shadow-card lg:rounded-none lg:border-t lg:border-line lg:bg-transparent lg:p-0 lg:shadow-none">
@@ -522,10 +522,19 @@ function RenglonAlumna({ clase: c, reserva: r, lugar, esHoy, marca, pendiente, b
         <Avatar name={r.alumna.name} className="size-10 text-[0.9375rem]" />
         <span className="flex min-w-0 flex-col gap-0.5 leading-[1.3] wrap-anywhere">
           <b className="text-[1.0625rem] font-medium lg:text-base lg:leading-[1.3] lg:group-hover:text-em">{nombre}</b>
-          <span className="text-[0.875rem] text-muted-ink">{senas.join(' · ')}</span>
+          <span className="text-[0.875rem] text-muted-ink">
+            Lugar {lugar}
+            {marcaAqui && marca === 'falta' && ' · Faltó'}
+          </span>
+          {senas.length > 0 && (
+            <span className="flex items-start gap-1.5 text-[0.875rem] text-muted-ink">
+              <Ticket aria-hidden className="size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
+              {senas.join(' · ')}
+            </span>
+          )}
           {salud && (
             <span className="flex items-start gap-1.5 text-[0.875rem] text-muted-ink">
-              <HeartPulse aria-hidden className="size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
+              <Heart aria-hidden className="size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
               <span className="line-clamp-2">
                 <span className="sr-only">Cuidar: </span>
                 {salud}
