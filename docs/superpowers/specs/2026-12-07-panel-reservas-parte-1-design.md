@@ -328,7 +328,7 @@ Todo está dibujado en el **bloque 5** (artifact TYTzfMrd…, versión `17967152
 | La hoja D-33 | Forma de la sección 3 sobre la hoja del kit; cuadro centrado en computadora | Todo el panel | bloque 1, p5 a p14 |
 | El boleto de la clase | Hora en Young Serif, la coach con su foto (o su inicial), «Cancelada» tachada cuando toca | Hojas de Clases y de Alumnas | bloque 1, p5 y p7 |
 | La figura de lugares | Círculos en computadora y reformers en celular, en la semana, en el día y en las hojas; el lugar elegido y los ocupados; en una clase que ya pasó, quién llegó y quién faltó (el que faltó, en aro tierra con cruz) | Clases, reservar, cambiar, «Llegó sin reserva» | bloque 1, p1, p3, p4 y p7; la clase pasada, bloque 6, `sem6` |
-| Buscar una alumna | Una sola hoja **alta** (casi toda la pantalla, para que el teclado no tape la lista) en todos sus usos, con las últimas abiertas. Usa `buscarAlumnasAction` | Reservar por una alumna, «Llegó sin reserva» | bloque 1, p7; bloque 2, p9 |
+| Buscar una alumna | Una sola hoja **alta** (casi toda la pantalla, para que el teclado no tape la lista) en todos sus usos, con las últimas abiertas. Usa `buscarAlumnasAction`: busca por nombre, correo o teléfono, pero su correo y su teléfono solo le llegan a quien tiene `alumnas.ver`; a los demás, solo el nombre y el apellido (2026-12-09) | Reservar por una alumna, «Llegó sin reserva» | bloque 1, p7; bloque 2, p9 |
 | La alumna desde la clase | La hoja de una alumna con su paquete, con los lugares listos para «Su ficha» y «Cambiarla» (los enciende el plan de Alumnas) | Clases | bloque 1, p5 y p6 |
 | Reservar por una alumna | La hoja de reservar, con los lugares listos para «Vender paquete» y «Es una alumna nueva» | Clases y «Reservarle» de la ficha | bloque 1, p7 y p8; la rama sin clases, bloque 6, `vender6` |
 | «Listo» con «Deshacer» | Tarjeta blanca abajo | Todo el panel | línea, v5 |
@@ -596,7 +596,7 @@ En el 2 el panel **registra** lo que se cobra en mostrador; **no cobra**. Lo que
 5. **Errores**, dentro de la hoja y sin perder lo elegido ni los montos escritos; cada uno toma el lugar de los renglones de apoyo y de «Es cortesía: no se cobra» (sección 3). Si no se pudo guardar: «No se pudo guardar. Revisa tu internet y vuelve a intentar.». Los del servidor:
    - «El precio de ese paquete cambió. Revísalo antes de cobrar.»: enseña el nuevo.
    - «Ese paquete ya no se vende.»
-   - «La clase muestra es una sola vez.» y «Ya tomó la clase muestra con otra cuenta…»: además, la hoja vuelve a leer los paquetes y regresa al paso del paquete, con la muestra apagada (2026-12-09).
+   - «La clase muestra es una sola vez.», «Ya tomó la clase muestra con otra cuenta…» (trae el nombre de esa cuenta: solo a quien tiene `alumnas.ver`) y «La clase muestra ya se usó con este celular.» (a quien vende sin él; 2026-12-09): además, la hoja vuelve a leer los paquetes y regresa al paso del paquete, con la muestra apagada (2026-12-09).
    - «Elige cómo paga.»
    - «Los pagos no suman el precio del paquete.»
    - «Cada forma de pago va una sola vez.»
