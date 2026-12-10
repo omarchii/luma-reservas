@@ -142,7 +142,7 @@ describe('un día cerrado con una clase ya empezada (duda 19; p1-linea.js:347-35
 });
 
 describe('la tira de días y lo que se abre de más (spec 6.2)', () => {
-  const v = { hoy: '2026-12-09', desde: '2026-11-09', vistaHasta: '2026-12-16', abiertosAntes: ['2026-12-18'], armadoHasta: '2026-12-23', descansa: [6] };
+  const v = { hoy: '2026-12-09', desde: '2026-11-09', vistaHasta: '2026-12-16', abiertosAntes: ['2026-12-18'], armadoHasta: '2026-12-23', descansa: [6], descansosConClase: [] as string[] };
   it('de 30 días atrás hasta lo armado; si la dirección pide uno de fuera, también ese', () => {
     const t = diasDeLaTira(v, '2026-12-09');
     expect([t[0], t.at(-1), t.length]).toEqual(['2026-11-09', '2026-12-23', 45]);
@@ -168,6 +168,10 @@ describe('la tira de días y lo que se abre de más (spec 6.2)', () => {
     expect(intermediosDe('2026-12-20', v)).toEqual(['2026-12-17', '2026-12-19']);
     expect(intermediosDe('2026-12-21', v)).toEqual(['2026-12-17', '2026-12-19']);
     expect(intermediosDe('2026-12-17', v)).toEqual([]);
+  });
+  it('un domingo de descanso con una clase agregada sí se nombra: también se abre, y no se puede volver a cerrar', () => {
+    expect(intermediosDe('2026-12-21', { ...v, descansosConClase: ['2026-12-20'] })).toEqual(['2026-12-17', '2026-12-19', '2026-12-20']);
+    expect(intermediosDe('2026-12-28', { ...v, descansosConClase: ['2026-12-20'] })).not.toContain('2026-12-27');
   });
   it('sin horario guardado no se sabe qué días descansa: se nombran todos, que es lo que abre el servidor', () => {
     expect(intermediosDe('2026-12-21', { ...v, descansa: [] })).toEqual(['2026-12-17', '2026-12-19', '2026-12-20']);

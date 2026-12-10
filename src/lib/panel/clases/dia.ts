@@ -76,13 +76,14 @@ export function nombreEnLaTira(fecha: string, v: Pick<VentanaDeDias, 'hoy' | 'vi
 }
 
 /**
- * Los días que «Abrir ya» abre además del elegido y que la hoja nombra: los de en medio que las alumnas aún no ven, sin los
- * de descanso (`ventana.descansa`: no tienen clases; el dibujo no cuenta el domingo, p6-linea.js:140). El servidor los abre
- * todos (`conIntermedios`).
+ * Los días que «Abrir ya» abre además del elegido y que la hoja nombra: los de en medio que las alumnas aún no ven. El
+ * servidor los abre todos (`conIntermedios`), también los de descanso (`ventana.descansa`): de esos solo se nombran los que
+ * tienen una clase agregada; uno vacío no (el dibujo no cuenta el domingo, p6-linea.js:140).
  */
-export function intermediosDe(dia: string, v: Pick<VentanaDeDias, 'vistaHasta' | 'abiertosAntes' | 'descansa'>): string[] {
+export function intermediosDe(dia: string, v: Pick<VentanaDeDias, 'vistaHasta' | 'abiertosAntes' | 'descansa' | 'descansosConClase'>): string[] {
+  const vacio = (f: string) => v.descansa.includes(weekdayOf(f)) && !v.descansosConClase.includes(f);
   const out: string[] = [];
-  for (let f = addDays(v.vistaHasta, 1); f < dia; f = addDays(f, 1)) if (!v.abiertosAntes.includes(f) && !v.descansa.includes(weekdayOf(f))) out.push(f);
+  for (let f = addDays(v.vistaHasta, 1); f < dia; f = addDays(f, 1)) if (!v.abiertosAntes.includes(f) && !vacio(f)) out.push(f);
   return out;
 }
 

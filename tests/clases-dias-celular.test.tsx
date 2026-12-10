@@ -8,7 +8,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, replace:
 const { DiasCelular } = await import('@/app/panel/clases/dias-celular');
 const { Contexto } = await import('@/app/panel/clases/contexto');
 
-const ventana = { hoy: '2026-12-09', desde: '2026-11-09', vistaHasta: '2026-12-16', abiertosAntes: ['2026-12-18'], armadoHasta: '2026-12-23', descansa: [6], listaAbreMinutos: 30 };
+const ventana = { hoy: '2026-12-09', desde: '2026-11-09', vistaHasta: '2026-12-16', abiertosAntes: ['2026-12-18'], armadoHasta: '2026-12-23', descansa: [6], descansosConClase: [], listaAbreMinutos: 30 };
 const html = (dia: string, yendoA: string | null = null) =>
   renderToStaticMarkup(
     <Contexto

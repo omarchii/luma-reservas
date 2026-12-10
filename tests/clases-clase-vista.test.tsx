@@ -31,7 +31,7 @@ function leida(hora: string): ClaseEquipo {
   };
 }
 
-const ventana = { hoy: HOY, desde: '2026-11-09', vistaHasta: '2026-12-16', abiertosAntes: [], armadoHasta: '2026-12-23', descansa: [], listaAbreMinutos: 30 };
+const ventana = { hoy: HOY, desde: '2026-11-09', vistaHasta: '2026-12-16', abiertosAntes: [], armadoHasta: '2026-12-23', descansa: [], descansosConClase: [], listaAbreMinutos: 30 };
 const nada = () => {};
 const html = (clase: ClaseEquipo | null, hora: string, ir: { yendo?: boolean; yendoAClase?: string } = {}) =>
   renderToStaticMarkup(

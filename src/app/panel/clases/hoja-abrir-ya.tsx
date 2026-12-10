@@ -7,14 +7,10 @@ import { toast } from 'sonner';
 import { BotonesHoja, HojaD33, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
-import { noSeAbrio, noSeAbrioEl, textoListoAbrirYa, textosAbrirYa } from '@/lib/panel/clases/abrir-ya';
-import { hrefClases } from '@/lib/panel/clases/direccion';
-import { intentar, sinDetalle } from '@/lib/panel/clases/textos';
-import { abrirDiaAction } from './actions';
+import { textosAbrirYa } from '@/lib/panel/clases/abrir-ya';
+import { estadoDelDia } from '@/lib/panel/clases/dia';
 import { useContextoDeClases, useGuardando, type PropsDeHoja } from './contexto';
-
-/** La liga de ese día que se ve: en la tira de celular, en los días de computadora o en la semana. */
-const ligaDelDia = (dia: string) => [...document.querySelectorAll<HTMLElement>(`a[href="${hrefClases({ dia })}"]`)].find((el) => el.getClientRects().length > 0);
+import { alConfirmarAbrirYa, ligaDelDia, llevarFocoAlDia } from './guardar-abrir-ya';
 
 /**
  * «¿Abrir ya el jueves 17?» (bloque 6, `dias6`; spec 6.2): abre ese día y los de antes que las alumnas aún no ven. No tiene
@@ -29,10 +25,10 @@ export function HojaAbrirYa({ hoja: { dia }, open, onOpenChange }: PropsDeHoja<'
   const [error, setError] = useState<string | null>(null);
   const [abriendo, empezar] = useTransition();
   useGuardando(abriendo);
-  // Se toca una vez: se suelta solo si no salió (mientras la hoja baja, el botón sigue ahí).
   const ocupada = useRef(false);
-  /** «Abrir ya» pudo haberse ido de la pantalla (el día ya está abierto): el foco va al día. */
-  const sinBoton = useRef(false);
+  const perdida = useRef(false);
+  /** Salió bien: aunque la pantalla nueva aún no llegue, «Abrir ya» se va. */
+  const hecho = useRef(false);
   const aLaVista = useRef(true);
   useEffect(() => {
     aLaVista.current = open;
@@ -40,37 +36,40 @@ export function HojaAbrirYa({ hoja: { dia }, open, onOpenChange }: PropsDeHoja<'
       aLaVista.current = false;
     };
   }, [open]);
+  // Con el día abierto, «Abrir ya» ya no está. Al cerrar, el foco va al día (`finalFocus`); si la hoja ya se había cerrado
+  // (Escape mientras guardaba), el foco estaba en ese botón y se pierde con él.
+  const yaLoVen = estadoDelDia(dia, ventana) !== 'sinAbrir';
+  useEffect(() => {
+    if (!open && yaLoVen) llevarFocoAlDia(document, dia);
+  }, [open, yaLoVen, dia]);
 
   const abrir = () => {
     if (ocupada.current) return;
-    ocupada.current = true;
     // Fuera de la transición, para que se quite ya: así dos fallos seguidos con el mismo texto se vuelven a mecer y a anunciar.
     setError(null);
-    empezar(async () => {
-      // No rechaza: sin red da `null`, así nada sube al `error.tsx`.
-      const r = await intentar(() => abrirDiaAction({ fecha: dia, conIntermedios: true }));
-      if (r?.ok) {
-        sinBoton.current = true;
-        avisarListo(textoListoAbrirYa(dia));
-        if (aLaVista.current) onOpenChange(false);
-        return;
-      }
-      ocupada.current = false;
-      if (r && !sinDetalle(r.message)) {
-        // «Las alumnas ya ven ese día.»: la pantalla de atrás quedó vieja (lo abrió alguien más, o un intento sin respuesta).
-        sinBoton.current = true;
-        router.refresh();
-      }
-      if (aLaVista.current) setError(noSeAbrio(r));
-      else toast.error(noSeAbrioEl(dia, r));
-    });
+    empezar(() =>
+      alConfirmarAbrirYa(dia, {
+        ocupada,
+        perdida,
+        aLaVista: () => aLaVista.current,
+        conInternet: () => navigator.onLine,
+        listo: (t) => {
+          hecho.current = true;
+          avisarListo(t);
+        },
+        aviso: (t) => toast.error(t),
+        error: setError,
+        refrescar: () => router.refresh(),
+        cerrar: () => onOpenChange(false),
+      }),
+    );
   };
 
   return (
     <HojaD33
       open={open}
       onOpenChange={onOpenChange}
-      finalFocus={() => (sinBoton.current && ligaDelDia(dia)) || true}
+      finalFocus={() => ((hecho.current || yaLoVen) && ligaDelDia(document, dia)) || true}
       icono={<CalendarCheck />}
       titulo={textos.titulo}
       bajoTitulo={textos.antes}

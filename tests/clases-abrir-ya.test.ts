@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { noSeAbrio, noSeAbrioEl, textoListoAbrirYa, textosAbrirYa } from '@/lib/panel/clases/abrir-ya';
 
-const v = { vistaHasta: '2026-12-15', abiertosAntes: [] as string[], descansa: [6] };
+const v = { vistaHasta: '2026-12-15', abiertosAntes: [] as string[], descansa: [6], descansosConClase: [] as string[] };
 /** Los días cortos van con espacio que no parte. */
 const n = (s: string) => s.replaceAll('\u00a0', ' ');
 
@@ -20,6 +20,11 @@ describe('lo que dice «Abrir ya» (spec 6.2; `dias6`)', () => {
     const varios = textosAbrirYa('2026-12-21', { ...v, abiertosAntes: ['2026-12-17'] });
     expect(varios.antes).toBe('También se abren el miércoles 16, viernes 18 y sábado 19, que van antes.');
     expect(n(varios.dias)).toBe('Mié 16, Vie 18, Sáb 19 y Lun 21');
+  });
+  it('el domingo de descanso con una clase agregada sale bajo el título y en el boleto', () => {
+    const t = textosAbrirYa('2026-12-21', { ...v, abiertosAntes: ['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19'], descansosConClase: ['2026-12-20'] });
+    expect(t).toMatchObject({ antes: 'También se abre el domingo 20, que va antes.', etiqueta: 'Se abren hoy' });
+    expect(n(t.dias)).toBe('Dom 20 y Lun 21');
   });
   it('el «Listo», hasta qué día', () => {
     expect(textoListoAbrirYa('2026-12-17')).toBe('Listo. Las alumnas ya pueden reservar hasta el jueves 17.');
