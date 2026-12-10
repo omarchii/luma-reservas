@@ -38,13 +38,16 @@ const sinLlave = <T>(o: Partial<Record<Forma, T>>, f: Forma): Partial<Record<For
 /**
  * Tocar una forma: si ya está, se quita (con su monto y su «a mano»); si no, va al final. Siempre quita la cortesía. Al quedar
  * una forma o ninguna ya no se ve ningún monto, así que se olvida todo lo escrito: si no, al volver a repartir regresaría solo
- * y el botón se prendería sin que nadie escribiera. De tres a dos, las que quedan conservan lo suyo.
+ * y el botón se prendería sin que nadie escribiera. De tres a dos, las que quedan conservan lo que se ve; la que pasa a
+ * ponerse sola olvida lo que tenía escrito, por lo mismo.
  */
 export function tocarForma(e: EstadoPago, f: Forma): EstadoPago {
   if (e.formas.includes(f)) {
     const formas = e.formas.filter((x) => x !== f);
     if (formas.length < 2) return { formas, montos: {}, aMano: {}, cortesia: false };
-    return { formas, montos: sinLlave(e.montos, f), aMano: sinLlave(e.aMano, f), cortesia: false };
+    const ultima = formas[formas.length - 1];
+    const montos = sinLlave(e.montos, f);
+    return { formas, montos: e.aMano[ultima] ? montos : sinLlave(montos, ultima), aMano: sinLlave(e.aMano, f), cortesia: false };
   }
   return { formas: [...e.formas, f], montos: e.montos, aMano: e.aMano, cortesia: false };
 }

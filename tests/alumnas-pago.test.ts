@@ -76,6 +76,18 @@ describe('tocar, escribir y la cortesía', () => {
     expect(montos(tocarForma(tres, 'tarjeta'))).toEqual([['efectivo', 1, 50000, false], ['transferencia', 2, 30000, false]]);
   });
 
+  it('de tres a dos, la que pasa a ponerse sola olvida lo que tenía escrito: al tocar otra tercera no regresa', () => {
+    const tres = con(toca('efectivo'), toca('tarjeta'), toca('transferencia'), escribe('efectivo', '500'), escribe('tarjeta', '1000'));
+    const dos = tocarForma(tres, 'transferencia');
+    expect(montos(dos)).toEqual([['efectivo', 1, 50000, false], ['tarjeta', 2, 160000, true]]);
+    const otra = tocarForma(dos, 'transferencia');
+    expect(montos(otra)).toEqual([['efectivo', 1, 50000, false], ['tarjeta', 2, 0, false], ['transferencia', 3, 0, true]]);
+    expect(cuentaDelPago(otra, DOCE)).toMatchObject({ estado: { tipo: 'falta_escribir' }, boton: { listo: false } });
+    // Si se escribió a mano siendo la última, es lo que se ve: se queda.
+    const aMano = con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '500'), escribe('tarjeta', '1000'), toca('transferencia'), toca('transferencia'));
+    expect(montos(aMano)).toEqual([['efectivo', 1, 50000, false], ['tarjeta', 2, 100000, false]]);
+  });
+
   it('escribir: «a mano» solo cuenta en la última; borrarla o dejarla en 0 la vuelve a poner sola; una forma no elegida no se escribe', () => {
     const e = con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '$1,000'));
     expect(e.montos).toEqual({ efectivo: '1000' });
