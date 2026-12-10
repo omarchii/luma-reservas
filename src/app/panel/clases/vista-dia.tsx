@@ -409,12 +409,17 @@ function LaQueSigue({ clase: c, esCoach, abierta }: { clase: ClaseEquipo; esCoac
  *   figura. La coach, sin foto y con «4 alumnas» bajo la hora.
  * - En ficha (`d-gc`, 330-341; libre-d.js:148-152): la hora y la foto, «con Cami», cuántos quedan y, abajo, la figura con
  *   «n de 5». Lo que ya pasó y lo que no se ha abierto dicen «Llegaron 3» o «Sin abrir» ahí, una sola vez.
+ * Hoy, la que ya empezó dice «En clase» o «Ya terminó» con su punto: en renglón, bajo la figura (`d-cc-d`, libre-d.js:133); en
+ * ficha, en lugar de cuántos quedan (`tarjPc`, :151). «Sigue en 8 min» es solo de «La que sigue».
  * Cancelada: «Cancelada» con su ✕, la hora tachada y la foto en gris, sin figura ni lugares (p1-linea.css:135-139). La
  * abierta, en arena (`d-gc.on`).
  */
 function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEquipo; estado: EstadoDelDia; esCoach: boolean; abierta: boolean }) {
-  const { abrirClase } = useContextoDeClases();
+  const { abrirClase, ahora } = useContextoDeClases();
   const cancelada = c.status === 'cancelada';
+  // Si el servidor ya la dio por terminada, eso manda, aunque el reloj del aparato vaya atrás.
+  const cuando =
+    estado !== 'hoy' || cancelada ? null : c.terminada ? { texto: 'Ya terminó', punto: true } : c.startsAt.getTime() <= ahora.getTime() ? cuandoEmpieza(c, ahora, 'celular') : null;
   const lugares = etiquetaDeLugares(c, estado, esCoach);
   const queda = quedanDeClase(c, estado);
   // A la coach, sus alumnas en lugar de su propio nombre; de una cancelada no queda nadie que contar.
@@ -427,13 +432,16 @@ function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEqui
     </span>
   );
   const enFicha = queda ?? (esCoach ? null : lugares);
+  // Junto a la figura de la ficha, lo que no se haya dicho arriba: a la coach, «Llegaron 3» ya va en lugar de su nombre.
+  const junto = queda ? etiquetaDeLugares(c, estado, false) : cuando && !esCoach ? lugares : null;
+  const vaAsi = cuando && <Cuando {...cuando} className={cn('text-[0.875rem]', !abierta && 'text-em')} />;
   return (
     <Link
       href={hrefClases({ dia: c.localDate, clase: c.id })}
       scroll={false}
       onClick={alTocar(() => abrirClase(c.id))}
       aria-current={abierta ? 'true' : undefined}
-      aria-label={[timeLabel(c.time), quien, cancelada ? 'Cancelada' : !esCoach && lugares].filter(Boolean).join(', ')}
+      aria-label={[timeLabel(c.time), quien, cancelada ? 'Cancelada' : !esCoach && lugares, cuando?.texto].filter(Boolean).join(', ')}
       className={cn(TOQUE, 'block h-full rounded-[1.5rem] @min-[34rem]/dia:rounded-[1.25rem]', abierta ? 'bg-arena' : cn('bg-card shadow-card', SUBE))}
     >
       <span className={cn('flex min-h-[5.5rem] items-center gap-3.5 py-3 pr-[1.125rem] @min-[34rem]/dia:hidden', esCoach ? 'pl-5' : 'pl-3 @max-[19rem]/dia:pl-5')}>
@@ -449,6 +457,7 @@ function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEqui
             <>
               {!esCoach && <b className="text-[0.9375rem] font-medium">{lugares}</b>}
               {figura}
+              {vaAsi}
             </>
           )}
         </span>
@@ -459,11 +468,11 @@ function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEqui
           {!esCoach && <FotoCoach coach={c.coach} gris={cancelada} fondo={fondo} />}
         </span>
         {quien && <b className="text-[1rem] leading-[1.3] font-medium [overflow-wrap:anywhere]">{quien}</b>}
-        {cancelada ? marcaCancelada : enFicha && <span className={cn('text-[0.875rem] leading-[1.3]', !abierta && 'text-muted-ink')}>{enFicha}</span>}
+        {cancelada ? marcaCancelada : vaAsi ? vaAsi : enFicha && <span className={cn('text-[0.875rem] leading-[1.3]', !abierta && 'text-muted-ink')}>{enFicha}</span>}
         {!cancelada && (
           <span className="mt-auto flex items-center gap-2 pt-2">
             {figura}
-            {queda && <b className="text-[0.875rem] font-medium whitespace-nowrap">{etiquetaDeLugares(c, estado, false)}</b>}
+            {junto && <b className="text-[0.875rem] font-medium whitespace-nowrap">{junto}</b>}
           </span>
         )}
       </span>
