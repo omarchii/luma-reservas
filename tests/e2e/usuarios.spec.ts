@@ -1,4 +1,15 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+/** Salir de la pantalla como sale cada quien: en el celular, la ✕; en computadora, el buscador (no hay ✕ ni gesto). */
+async function salir(page: Page, isMobile: boolean) {
+  if (isMobile) {
+    await page.getByRole('button', { name: 'Cerrar y regresar a la pantalla anterior' }).click();
+    return;
+  }
+  await page.getByRole('region', { name: 'Barra de arriba' }).getByRole('button', { name: /^Buscar/ }).click();
+  await page.getByRole('combobox', { name: 'Buscar' }).fill('galería');
+  await page.keyboard.press('Enter');
+}
 
 const PASSWORD = 'prueba-e2e-123';
 
@@ -65,12 +76,59 @@ test.describe('con la dueña', () => {
     await page.locator('html[data-hydrated]').waitFor({ state: 'attached' });
     const ficha = page.getByLabel('¿Cuál es su ficha en el equipo?');
     await expect(ficha).toBeVisible();
-    await expect(page.getByText('podrá proponer cambios a su bio y su foto.')).toBeVisible();
+    await expect(page.getByText('podrá proponer cambios a su presentación y su foto.')).toBeVisible();
     await page.getByRole('radio', { name: 'Gerencia', exact: true }).check();
     await expect(ficha).toBeVisible();
     await expect(page.getByText('Así su foto sale sola en el panel.', { exact: true })).toBeVisible();
     await page.getByRole('radio', { name: 'Recepción', exact: true }).check();
     await expect(ficha).toHaveCount(0);
+  });
+
+  test('con algo escrito sin guardar, agregar y la ficha de una cuenta preguntan al salir', async ({ page, isMobile }) => {
+    // No guarda nada: corre en los dos tamaños.
+    const pregunta = page.getByRole('alertdialog', { name: '¿Salir sin guardar?' });
+    const cancelar = async () => {
+      await pregunta.getByRole('button', { name: 'Cancelar' }).click();
+      await expect(pregunta).toBeHidden();
+    };
+
+    // Agregar persona, en su propia página.
+    await page.goto('/panel/usuarios/nueva');
+    await page.locator('html[data-hydrated]').waitFor({ state: 'attached' });
+    const nombre = page.getByLabel('Nombre', { exact: true });
+    await nombre.fill('Renata');
+    await salir(page, isMobile);
+    await expect(pregunta).toBeVisible();
+    await cancelar();
+    await expect(page).toHaveURL(/\/panel\/usuarios\/nueva$/);
+    await expect(nombre).toHaveValue('Renata');
+    await salir(page, isMobile);
+    await pregunta.getByRole('button', { name: 'Salir sin guardar' }).click();
+    await expect(page).toHaveURL(isMobile ? /\/panel\/usuarios$/ : /\/panel\/galeria$/);
+
+    // La ficha de una cuenta: el correo a medias, y luego el nombre. Una sola pregunta para los dos.
+    await page.goto('/panel/usuarios');
+    await page.locator('html[data-hydrated]').waitFor({ state: 'attached' });
+    await page.getByRole('row').filter({ hasText: 'coach@prueba.mx' }).getByRole('link').click();
+    await expect(page.getByRole('heading', { name: /^La cuenta de /, level: 1 })).toBeVisible();
+    const cuenta = page.url();
+    await page.getByRole('button', { name: 'Cambiar correo' }).click();
+    const correo = page.getByLabel('Correo nuevo');
+    await correo.fill('otra@prueba.mx');
+    await salir(page, isMobile);
+    await expect(pregunta).toBeVisible();
+    await cancelar();
+    await expect(page).toHaveURL(cuenta);
+    await expect(correo).toHaveValue('otra@prueba.mx');
+    await page.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(correo).toHaveCount(0);
+
+    await page.getByRole('button', { name: /^Cambiar nombre/ }).click();
+    await page.getByLabel('Nombre', { exact: true }).fill('Otro nombre');
+    await salir(page, isMobile);
+    await expect(pregunta).toBeVisible();
+    await pregunta.getByRole('button', { name: 'Salir sin guardar' }).click();
+    await expect(page).toHaveURL(isMobile ? /\/panel\/usuarios$/ : /\/panel\/galeria$/);
   });
 
   test('al quitar un permiso, Deshacer lo regresa', async ({ page }, info) => {
@@ -104,7 +162,7 @@ test.describe('con una coach', () => {
 
   test('no entra a Usuarios', async ({ page, isMobile }) => {
     await page.goto('/panel/usuarios');
-    await expect(page.getByRole('heading', { name: 'Esta parte la lleva gerencia' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Esta parte no está en tu cuenta' })).toBeVisible();
     if (!isMobile) {
       // Sin permiso, Ajustes no aparece en el menú (antes salía con candado).
       const menu = page.getByRole('navigation', { name: 'Menú principal' });

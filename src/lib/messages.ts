@@ -7,6 +7,3 @@ export const GENERIC_ERROR = 'Algo salió mal. Intenta de nuevo en un momento.';
 /** La app de la alumna sin sesión (`runAlumnaAction`). Aquí y no en `alumna/action.ts` para que lo lea el navegador. */
 export const SESSION_CLOSED = 'Tu sesión se cerró. Entra de nuevo.';
 export const SAVE_FAILED = 'No se pudo guardar. Tus cambios siguen aquí. Intenta de nuevo.';
-export const UNSAVED_LEAVE = 'Tienes cambios sin guardar. ¿Salir de todos modos?';
-/** Lo que dice el aviso al guardar algo que sale en la página. */
-export const SAVED_FOR_PUBLISH = 'Listo. Saldrá en tu página cuando publiques.';

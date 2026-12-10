@@ -1,5 +1,6 @@
 import { PARTES, esDelMenu } from '@/components/shell/nav-items';
 import { bajoRuta } from '@/lib/rutas';
+import type { PermissionKey } from '@/lib/permissions/catalog';
 import { ajusteDe } from './ajustes-registro';
 
 export type Miga = { etiqueta: string; href?: string };
@@ -34,6 +35,15 @@ export function migasDe(pathname: string, nombre?: string): Miga[] {
   const p = PARTES.find((x) => x.href !== '/panel' && bajoRuta(pathname, x.href));
   if (p) return [{ etiqueta: p.etiqueta, href: p.href }, hija(p.href, resto(pathname, p.href), nombre, p.etiqueta)];
   return [];
+}
+
+/**
+ * ¿La parte de esta ruta está en su cuenta? Si no, la pantalla es «sin acceso» y va sin «dónde estás» ni ✕
+ * (`b1no`, p5-linea.js:64): no regresa a una parte que no tiene. Solo mira los renglones de Ajustes; las demás dan `true`.
+ */
+export function estaEnSuCuenta(pathname: string, perms: ReadonlySet<PermissionKey>): boolean {
+  const r = ajusteDe(pathname);
+  return !r || r.anyOf.some((k) => perms.has(k));
 }
 
 /** La madre (D-56): a dónde va la ✕ si no hay pantalla anterior. La miga anterior o, si no hay, Inicio. */

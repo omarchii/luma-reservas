@@ -6,11 +6,12 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { FormError } from '@/components/form-error';
 import { OVER_LIMIT, limitState } from '@/components/kit/limit-ring';
+import { Notice } from '@/components/kit/notice';
 import { LimitedField } from '@/components/limited-field';
 import { Button } from '@/components/ui/button';
 import type { ActionResult } from '@/lib/action-result';
 import { TEXT_LIMITS } from '@/lib/content/limits';
-import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
+import { PreguntaAlSalir } from '@/components/kit/guardar';
 import { NETWORK_ERROR } from '@/lib/messages';
 import type { ReviewOpts } from '@/lib/team/requests';
 import { cn } from '@/lib/utils';
@@ -67,7 +68,6 @@ export function RequestReview({
   const hasText = after.bio !== null || after.certification !== null;
   const adjusted = editing && (bio !== (after.bio ?? '') || certification !== (after.certification ?? ''));
   const dirty = !leaving && (adjusted || reason.trim() !== '');
-  useUnsavedGuard(dirty);
 
   useEffect(() => {
     // Al ajustar, el foco va al primer texto; al dejar su texto, al botón que lo abrió. Si se abrió por un
@@ -180,7 +180,8 @@ export function RequestReview({
   };
 
   return (
-    <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-8">
+    // «Tu decisión» va a la derecha si cabe (43rem de contenido, el `@container` de page.tsx, no de ventana); si no, pegada abajo.
+    <div className="flex flex-col gap-6 @min-[43rem]:grid @min-[43rem]:grid-cols-[minmax(0,1fr)_340px] @min-[43rem]:items-start @min-[43rem]:gap-8">
       <div className="flex min-w-0 flex-col gap-6">
         <CompareCards today={today} next={next} view={view} onView={setView} />
 
@@ -237,10 +238,13 @@ export function RequestReview({
           </Field>
         )}
 
+        {/* Sin caja de color (veto del 2026-11-26): ícono y letra en tierra (Notice, decisión 13) y el botón para cargar lo nuevo. */}
         {conflict && (
-          <div ref={conflictRef} tabIndex={-1} role="alert" className="flex flex-col gap-3 rounded-[var(--r-l)] bg-warn-soft p-5 text-warn outline-none">
-            <p className="font-medium">{conflict}</p>
-            <p className="text-base">Carga la versión nueva para ver qué cambió. Lo que ajustaste aquí se pierde.</p>
+          <div ref={conflictRef} tabIndex={-1} role="alert" className="flex flex-col gap-3 outline-none">
+            <Notice tone="err">
+              <p>{conflict}</p>
+              <p className="font-normal text-muted-ink">Carga la versión nueva para ver qué cambió. Lo que ajustaste aquí se pierde.</p>
+            </Notice>
             <div>
               <Button type="button" variant="outline" onClick={reload} loading={reloading}>
                 {reloading ? 'Cargando…' : 'Ver la versión nueva'}
@@ -252,32 +256,32 @@ export function RequestReview({
       </div>
 
       {/*
-        La decisión: en computadora, fija a la derecha; en el celular, una barra pegada abajo (sobre la barra de
+        La decisión: con lugar, fija a la derecha; sin él (el celular), una barra pegada abajo (sobre la barra de
         secciones y la tarjeta de Publicar) mientras se recorre la solicitud.
       */}
-      <aside aria-label="Tu decisión" className={cn('z-20 lg:sticky lg:top-10', !isOwn && 'sticky bottom-[calc(var(--bottom-h)+var(--float-h)+0.75rem)] lg:bottom-auto')}>
-        <div className={cn('flex flex-col gap-3 rounded-[26px] bg-surface p-2.5 shadow-[var(--shadow-lg),0_0_0_1px_var(--line)] lg:rounded-[var(--r-l)] lg:p-6', isOwn && 'p-5')}>
-          <p className={cn(EYEBROW, 'max-lg:hidden')}>Tu decisión</p>
+      <aside aria-label="Tu decisión" className={cn('z-20 @min-[43rem]:sticky @min-[43rem]:top-10', !isOwn && 'sticky bottom-[calc(var(--bottom-h)+var(--float-h)+0.75rem)] @min-[43rem]:bottom-auto')}>
+        <div className={cn('flex flex-col gap-3 rounded-[1.625rem] bg-surface p-2.5 shadow-[var(--shadow-lg),0_0_0_1px_var(--line)] @min-[43rem]:rounded-card @min-[43rem]:p-6 @min-[43rem]:shadow-card', isOwn && 'p-5')}>
+          <p className={cn(EYEBROW, '@max-[43rem]:hidden')}>Tu decisión</p>
           {isOwn ? (
             <p>Es tu propia solicitud: tiene que revisarla otra persona de gerencia.</p>
           ) : (
             <>
               {cannotApprove ? (
-                <p className="px-2 pt-1 text-base lg:p-0">{cannotApprove}</p>
+                <p className="px-2 pt-1 text-base @min-[43rem]:p-0">{cannotApprove}</p>
               ) : (
-                <p className="text-base text-muted-foreground max-lg:hidden">
+                <p className="text-[0.875rem] leading-normal text-muted-ink @max-[43rem]:hidden">
                   {editing ? 'Se aprueba con tu versión del texto y se suma a tus cambios sin publicar.' : 'Si apruebas, se suma a tus cambios sin publicar. Todavía no sale en tu página.'}
                 </p>
               )}
-              <div className="flex flex-wrap gap-2 lg:flex-col">
+              <div className="flex flex-wrap gap-2 @min-[43rem]:flex-col">
                 {!cannotApprove && (
-                  <Button size="lg" className="max-lg:grow max-lg:basis-full" onClick={approve} loading={busy === 'aprobar'} disabled={busy !== null && busy !== 'aprobar'}>
+                  <Button size="lg" className="@max-[43rem]:grow @max-[43rem]:basis-full" onClick={approve} loading={busy === 'aprobar'} disabled={busy !== null && busy !== 'aprobar'}>
                     <Check aria-hidden />
                     {busy === 'aprobar' ? 'Aprobando…' : editing ? 'Aprobar con mis ajustes' : 'Aprobar'}
                   </Button>
                 )}
                 {!cannotApprove && hasText && (
-                  <Button id="review-edit" variant="secondary" className="flex-1 px-4 lg:flex-none" onClick={() => (editing ? stopEditing() : setEditing(true))} disabled={busy !== null}>
+                  <Button id="review-edit" variant="secondary" className="flex-1 px-4 @min-[43rem]:flex-none" onClick={() => (editing ? stopEditing() : setEditing(true))} disabled={busy !== null}>
                     {editing ? (
                       'Dejar su texto'
                     ) : (
@@ -289,7 +293,7 @@ export function RequestReview({
                   </Button>
                 )}
                 {!editing && (
-                  <Button variant="ghost" className="flex-1 px-4 lg:flex-none" onClick={() => setAsking(true)} disabled={busy !== null}>
+                  <Button variant="ghost" className="flex-1 px-4 @min-[43rem]:flex-none" onClick={() => setAsking(true)} disabled={busy !== null}>
                     Pedirle un ajuste
                   </Button>
                 )}
@@ -314,6 +318,8 @@ export function RequestReview({
         busy={busy === 'ajuste'}
         onSubmit={sendAdjust}
       />
+      {/* El texto ajustado o el mensaje a medias: la ✕, el gesto y el buscador también preguntan. */}
+      <PreguntaAlSalir cambios={dirty} />
     </div>
   );
 }

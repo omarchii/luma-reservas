@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { jsonSame, nextAfterSave } from '@/lib/hooks/use-versioned-form';
+import { DEFAULT_SAVED_MESSAGE, avisoAlGuardar, jsonSame, nextAfterSave } from '@/lib/hooks/use-versioned-form';
 
 describe('nextAfterSave', () => {
   it('si no cambió nada desde el envío, muestra lo que devolvió el servidor ya limpio', () => {
@@ -30,5 +30,15 @@ describe('jsonSame', () => {
     expect(jsonSame({ a: '' }, { a: '' })).toBe(true);
     expect(jsonSame({ a: '' }, { a: ' ' })).toBe(false);
     expect(jsonSame({ photoId: null }, { photoId: 'x' })).toBe(false);
+  });
+});
+
+describe('avisoAlGuardar', () => {
+  it('con `message: null` no hay aviso: quien guarda pone el suyo', () => {
+    expect(avisoAlGuardar(null)).toBeNull();
+  });
+  it('sin `message`, el aviso por omisión; con uno, ese', () => {
+    expect(avisoAlGuardar(undefined)).toBe(DEFAULT_SAVED_MESSAGE);
+    expect(avisoAlGuardar('Listo, agregaste a Ana.')).toBe('Listo, agregaste a Ana.');
   });
 });

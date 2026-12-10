@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { authClient } from '@/lib/auth-client';
+import { almacenDeSesion, olvidarCampana } from '@/lib/panel/campanita';
 import { NETWORK_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
 
 /** Cierra la sesión en este navegador y lleva a Entrar. `leaving` mientras espera (para el botón). */
@@ -20,6 +21,8 @@ export function useSignOut() {
         setLeaving(false);
         return;
       }
+      // El siguiente «entrar» en esta pestaña vuelve a mecer la campanita (D-48).
+      olvidarCampana(almacenDeSesion());
       router.replace('/entrar');
       router.refresh();
     } catch {

@@ -11,17 +11,17 @@ export const user = pgTable('user', {
   image: text('image'),
   role: text('role'),
   active: boolean('active').notNull().default(true),
-  /** Tamaño de letra del panel que eligió la persona en Mi cuenta: 'normal' | 'grande' | 'mas-grande'. */
+  /** Tamaño de letra del panel que eligió la persona en Cuenta: 'normal' | 'grande' | 'mas-grande'. */
   textSize: text('text_size').notNull().default('normal'),
   /** Cuándo entró por última vez. Las sesiones se borran al salir; esto se queda. */
   lastSignInAt: ts('last_sign_in_at'),
-  /** Cuándo cambió o puso su contraseña por última vez (Mi cuenta). Vacío en las cuentas de antes de 0010. */
+  /** Cuándo cambió o puso su contraseña por última vez (Cuenta). Vacío en las cuentas de antes de 0010. */
   passwordChangedAt: ts('password_changed_at'),
-  /** Mi cuenta › Avisos por correo: "Cuando una coach propone un cambio". Solo cuenta si puede aprobar. */
+  /** Cuenta › Avisos por correo: "Cuando una coach propone un cambio". Solo cuenta si puede aprobar. */
   emailOnRequests: boolean('email_on_requests').notNull().default(true),
-  /** Cuenta de Soporte (el desarrollador): oculta para el estudio en Usuarios, Equipo, conteos, "Ver como" y la bitácora. Se marca con `pnpm crear-soporte`. */
+  /** Cuenta de Soporte (el desarrollador): oculta para el estudio en Permisos, Equipo, conteos, "Ver como" y la bitácora. Se marca con `pnpm crear-soporte`. */
   support: boolean('support').notNull().default(false),
-  /** Mi cuenta › Tu foto: la que sube la persona para el panel (no sale en la página). Si no tiene, se usa la de su ficha del equipo. */
+  /** Cuenta › Tu foto: la que sube la persona para el panel (no sale en la página). Si no tiene, se usa la de su ficha del equipo. */
   photoId: uuid('photo_id').references((): AnyPgColumn => photo.id, { onDelete: 'set null' }),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),

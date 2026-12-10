@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { FormError } from '@/components/form-error';
+import { TITULO_PAGINA } from '@/components/kit/page-head';
 import { Seal } from '@/components/kit/seal';
 import { usePublish } from '@/components/publish/publish-provider';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -24,8 +25,8 @@ type Props =
   | { status: 'aprobada'; id: string; card: Card; outcome: ApprovalOutcome; canPublish: boolean; undoBlocker: string | null }
   | { status: 'rechazada'; id: string; name: string; rejectReason: string | null };
 
-const TITLE = 'text-[clamp(30px,6.4vw,38px)] outline-none lg:text-[44px]';
-const LEAD = 'mx-auto max-w-[56ch] text-[17px] text-muted-foreground';
+const TITLE = `${TITULO_PAGINA} outline-none`;
+const LEAD = 'mx-auto max-w-[56ch] text-base leading-[1.45] text-muted-ink';
 
 /** Cómo se ve una solicitud ya respondida: "Aprobado" (con Deshacer) o "Mensaje mandado". También al volver a abrirla. */
 export function Answered(props: Props) {
@@ -82,7 +83,7 @@ export function Answered(props: Props) {
         </h1>
         <p className={LEAD}>{props.name} recibió tu mensaje y puede ajustar su propuesta. Su perfil en tu página se queda como estaba.</p>
         {props.rejectReason && (
-          <figure className="w-full max-w-[520px] rounded-[var(--r-l)] bg-sunk p-5 text-left">
+          <figure className="w-full max-w-[520px] rounded-card bg-surface p-5 text-left shadow-card lg:p-6">
             <figcaption className={`${EYEBROW} mb-1.5`}>Le escribiste</figcaption>
             <blockquote className="whitespace-pre-line">{props.rejectReason}</blockquote>
           </figure>
@@ -136,7 +137,7 @@ export function Answered(props: Props) {
         {back}
       </div>
       {undoBlocker ? (
-        <p role="status" className="max-w-[56ch] text-base text-muted-foreground">{undoBlocker}</p>
+        <p role="status" className="max-w-[56ch] text-[0.875rem] leading-normal text-muted-ink">{undoBlocker}</p>
       ) : (
         <Button variant="link" onClick={() => undo(id)} loading={busy} aria-describedby={error ? 'undo-error' : undefined}>
           <Undo2 aria-hidden />

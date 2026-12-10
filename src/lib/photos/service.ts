@@ -14,7 +14,7 @@ import type { PhotoStorage } from './storage';
 
 /**
  * Para qué se sube una foto: define su forma y quién puede subirla.
- * `anyOf: null` = cualquier cuenta activa, sin permiso especial (la foto de Mi cuenta, que solo se pone en la propia).
+ * `anyOf: null` = cualquier cuenta activa, sin permiso especial (la foto de Cuenta, que solo se pone en la propia).
  * `keepOriginal: false` = no se guarda la original (esa foto no se acomoda después).
  */
 const BASE_PURPOSES = {
@@ -32,7 +32,7 @@ export const PHOTO_PURPOSES: Record<PhotoPurpose, Purpose> = {
   ...(Object.fromEntries(GALLERY_SLOTS.map((s) => [s.purpose, { anyOf: ['galeria.editar'] }])) as unknown as Record<PlacePurpose, Purpose>),
 };
 
-/** La forma de cada uso: la de su lugar en la página, o la fija del equipo y de Mi cuenta. */
+/** La forma de cada uso: la de su lugar en la página, o la fija del equipo y de Cuenta. */
 export function photoSpec(purpose: PhotoPurpose): PhotoSpec {
   const place = placeOfPurpose(purpose);
   if (place) return { aspect: place.aspect, whole: true, minWidth: place.minWidth, small: SMALL_PLACE, ...(place.wide && { large: LARGE_WIDE }) };
@@ -45,7 +45,7 @@ export function photoSpec(purpose: PhotoPurpose): PhotoSpec {
  */
 function recropPermission(purpose: PhotoPurpose): PermissionKey | null {
   if (purpose === 'equipo') return 'equipo.editar';
-  // Sin original no hay nada que acomodar: en Mi cuenta se sube otra.
+  // Sin original no hay nada que acomodar: en Cuenta se sube otra.
   return purpose === 'cuenta' ? null : 'galeria.editar';
 }
 

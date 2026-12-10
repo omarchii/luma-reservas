@@ -45,5 +45,6 @@ export type PublishView = {
 /**
  * Un renglón del historial de publicaciones. `startup`: la publicación de arranque (no la pidió nadie).
  * `byName` null sin ser el arranque: la pidió alguien cuyo nombre no se muestra (Soporte).
+ * `cambios`: cuántos llevó, contado al leer contra la publicación lista anterior; null en el arranque o sin copia que comparar.
  */
-export type PublicationRow = { numero: number; status: 'publicando' | 'lista' | 'fallo'; when: string; byName: string | null; startup: boolean };
+export type PublicationRow = { numero: number; status: 'publicando' | 'lista' | 'fallo'; when: string; byName: string | null; startup: boolean; cambios: number | null };

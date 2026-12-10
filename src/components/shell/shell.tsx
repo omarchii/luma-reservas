@@ -1,10 +1,7 @@
 'use client';
 
-import { Eye } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
-import { stopViewAsAction } from '@/app/panel/ver-como/actions';
-import { SaveBar, SaveBarGuard } from '@/components/kit/save-bar';
 import { PublishFloat, useFloatCard } from '@/components/publish/publish-float';
 import { prefersReducedMotion } from '@/lib/breakpoints';
 import { CURVA_UI_CSS } from '@/lib/curva';
@@ -16,21 +13,14 @@ import { cn } from '@/lib/utils';
 import { Breadcrumbs, CrumbsProvider } from './breadcrumbs';
 import { esDelMenu } from './nav-items';
 import { PhoneBottom } from './phone-bottom';
-import { SaveBarProvider, useSaveBarSlot } from './save-bar-context';
 import { SideNav, type SidePerson } from './side-nav';
 import { DesktopTopBar, PhoneHeader } from './top-bars';
+import { useCampanita } from './use-campanita';
 import { usePilaDeRutas, useRegresar } from './use-regresar';
 import { useUnreadCount, type UnreadStamp } from './use-unread-count';
+import { VerComoTarjeta } from './ver-como-tarjeta';
 
-export function Shell(props: React.ComponentProps<typeof ShellFrame>) {
-  return (
-    <SaveBarProvider>
-      <ShellFrame {...props} />
-    </SaveBarProvider>
-  );
-}
-
-function ShellFrame({
+export function Shell({
   member,
   unread,
   viewAs,
@@ -50,11 +40,11 @@ function ShellFrame({
   const permsKey = member.permissions.join();
   const perms = useMemo(() => new Set(permsKey.split(',').filter(Boolean) as PermissionKey[]), [permsKey]);
   const { count: unreadCount, message: unreadMessage } = useUnreadCount(unread);
+  // La campanita: al entrar al panel (una vez por sesión) y cuando sube la cuenta (D-48); no al entrar o salir de «Ver como».
+  useCampanita(unreadCount, viewAs && 'name' in viewAs ? viewAs.name : null);
   const person = { name: member.name, role: member.role, photoUrl: member.photoUrl };
   // Con la tarjeta flotante del teléfono, el contenido y los avisos dejan también su espacio (--float-h).
   const floating = useFloatCard() !== null;
-  // Con cambios sin guardar, en computadora el final de la pantalla deja lugar a la barra de guardar.
-  const dirty = !!useSaveBarSlot().state?.dirty;
   const [cerrado, setCerrado] = useState(menuCerrado);
   const contenido = useRef<HTMLElement>(null);
   const barraArriba = useRef<HTMLDivElement>(null);
@@ -70,7 +60,7 @@ function ShellFrame({
     document.cookie = cookieDelMenu(nuevo);
     // El contenido se recorre 18 px con el menú y aparece (b5x-der / b5x-izq, p5-v2.css:234-235,271-272), y la barra de
     // arriba (buscador y campana) con él, para que no salte de golpe a su nuevo centro. Solo esos dos nodos: un transform
-    // en la columna entera movería con ella la barra de guardar, que es fixed.
+    // en la columna entera movería con ella lo que va fijo (la tarjeta de «Ver como»).
     if (prefersReducedMotion()) return;
     for (const el of [contenido.current, barraArriba.current]) {
       el?.animate([{ transform: `translateX(${nuevo ? 18 : -18}px)`, opacity: 0.3 }, { transform: 'none', opacity: 1 }], {
@@ -85,7 +75,7 @@ function ShellFrame({
     <CrumbsProvider>
       {/* En computadora, sin marco ni hoja (D-29): el menú con su línea fina y el contenido sobre el mismo fondo. */}
       {/* data-shell y data-float fijan --bottom-h y --float-h (globals.css): el espacio que se deja abajo en el celular. */}
-      {/* --menu-w: lo que mide el menú (14.5rem abierto, 6rem cerrado, en rem como su columna); la barra de guardar del paso 4 se centra con él. */}
+      {/* --menu-w: lo que mide el menú (14.5rem abierto, 6rem cerrado, en rem como su columna), para lo que se centre con el contenido. */}
       <div
         data-shell=""
         data-float={floating ? '' : undefined}
@@ -104,27 +94,8 @@ function ShellFrame({
         <SideNav permissions={perms} person={person} cerrado={cerrado} alAlternar={alternarMenu} />
 
         <div className="flex min-h-dvh min-w-0 flex-col">
-          {viewAs && (
-            <div role="region" aria-label="Ver como" className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 bg-foreground px-4 py-3 text-background lg:px-10">
-              {'name' in viewAs ? (
-                <p className="flex items-start gap-2.5">
-                  <Eye className="mt-1 size-5 shrink-0" aria-hidden />
-                  <span>
-                    <strong className="font-semibold">Estás viendo el panel como {viewAs.name}.</strong> Solo puedes mirar; nada de lo que toques se guarda.
-                  </span>
-                </p>
-              ) : (
-                <p>&quot;Ver como&quot; terminó. Toca «Salir de esta vista» para seguir.</p>
-              )}
-              <form action={stopViewAsAction}>
-                <button type="submit" className="min-h-12 rounded-full bg-background px-5 font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background">
-                  Salir de esta vista
-                </button>
-              </form>
-            </div>
-          )}
           <DesktopTopBar ref={barraArriba} unreadCount={unreadCount} permissions={perms} />
-          <PhoneHeader unreadCount={unreadCount} />
+          <PhoneHeader unreadCount={unreadCount} permissions={perms} />
 
           {/* En computadora, 24 + 46 de la barra + 38 = 108 hasta «dónde estás» o el título (p5-v2.css:6).
               En celular, 4 arriba y 24 de lado bajo la cabecera de 72 (libre-d.css:30, .d-cu). */}
@@ -134,16 +105,16 @@ function ShellFrame({
             tabIndex={-1}
             className={cn(
               'flex-1 px-6 pt-1 outline-none lg:px-10 lg:pt-[2.375rem] lg:pb-10',
-              dirty && 'lg:pb-32',
               floating ? 'pb-[calc(var(--bottom-h)+var(--float-h)+2.75rem)]' : 'pb-[calc(var(--bottom-h)+2.75rem)]',
+              // «Ver como»: la tarjeta (56 o más, a 12 de la barra o a 24 del borde) no tapa el final de la pantalla.
+              viewAs && 'pb-[calc(var(--bottom-h)+var(--float-h)+7.25rem)] lg:pb-28',
             )}
           >
-            <Breadcrumbs />
+            <Breadcrumbs permissions={perms} />
             {children}
           </main>
           <PublishFloat />
-          <SaveBar />
-          <SaveBarGuard />
+          {viewAs && <VerComoTarjeta viewAs={viewAs} />}
 
           <PhoneBottom permissions={perms} person={person} />
         </div>

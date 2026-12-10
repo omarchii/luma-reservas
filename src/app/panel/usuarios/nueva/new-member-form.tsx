@@ -1,15 +1,15 @@
 'use client';
 
-import { Info, Send } from 'lucide-react';
+import { Send } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { FieldMessage } from '@/components/kit/field-message';
-import { FormError } from '@/components/form-error';
+import { Notice } from '@/components/kit/notice';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
+import { PreguntaAlSalir } from '@/components/kit/guardar';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { ROLES_WITH_CARD, ROLE_LABELS, ROLE_ORDER, cardHint, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 import { describePermissions } from '@/lib/permissions/describe';
@@ -21,7 +21,12 @@ import { SELECT_CLASS } from '@/components/kit/select-class';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type TeamOption = { id: string; name: string };
-export type NewMemberData = { templates: Record<RoleKey, PermissionKey[]>; teamOptions: TeamOption[] };
+export type NewMemberData = {
+  templates: Record<RoleKey, PermissionKey[]>;
+  teamOptions: TeamOption[];
+  /** Lo que llega ya puesto (desde «Invitar al panel» de la ficha del equipo): su ficha elegida y su nombre escrito. */
+  inicial?: { teamMemberId: string; nombre: string };
+};
 
 /** Qué podrá hacer al empezar con cada rol, según la plantilla guardada (no un texto fijo que se desfase). */
 function roleHint(perms: PermissionKey[]) {
@@ -32,12 +37,13 @@ export const NEW_MEMBER_FORM_ID = 'nueva-persona';
 
 /**
  * Agregar persona: nombre, correo y rol (el rol pone sus permisos de inicio; después se afinan en su cuenta).
- * Se usa en la hoja de Usuarios y como página propia (/panel/usuarios/nueva, para el celular o un enlace directo).
+ * Se usa en la hoja de Permisos y como página propia (/panel/usuarios/nueva, para el celular o un enlace directo).
  * El botón de enviar lo pone quien la usa (en la hoja va abajo, fijo), con `form={NEW_MEMBER_FORM_ID}`.
  */
 export function NewMemberForm({
   templates,
   teamOptions,
+  inicial,
   onPendingChange,
   onCreated,
   guardLeaving = true,
@@ -52,23 +58,28 @@ export function NewMemberForm({
   const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const teamRef = useRef<HTMLSelectElement>(null);
-  const [name, setName] = useState('');
+  const [name, setName] = useState(inicial?.nombre ?? '');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<RoleKey>('coach');
   const hasCard = ROLES_WITH_CARD.includes(role);
-  const [teamMemberId, setTeamMemberId] = useState('');
+  const [teamMemberId, setTeamMemberId] = useState(inicial?.teamMemberId ?? '');
   const [errors, setErrors] = useState<{ name?: string; email?: string; team?: string; form?: string }>({});
   const [pending, setPendingState] = useState(false);
   const inFlight = useRef(false);
   // El foco va al campo con error después de que el error ya se ve en pantalla (así se lee junto con el campo).
   const [focusRequest, setFocusRequest] = useState<{ ref: React.RefObject<HTMLElement | null> } | null>(null);
-  const dirty = !pending && (name.trim() !== '' || email.trim() !== '');
-
-  useUnsavedGuard(guardLeaving && dirty);
+  const formErrorRef = useRef<HTMLDivElement>(null);
+  // Lo que llegó escrito no cuenta como cambio: salir sin tocar nada no pregunta.
+  const dirty = !pending && (name.trim() !== (inicial?.nombre ?? '') || email.trim() !== '');
 
   useEffect(() => {
     focusRequest?.ref.current?.focus();
   }, [focusRequest]);
+
+  // El error del formulario recibe el foco al aparecer, para que el lector lo diga.
+  useEffect(() => {
+    if (errors.form) formErrorRef.current?.focus();
+  }, [errors.form]);
 
   function setPending(p: boolean) {
     setPendingState(p);
@@ -181,13 +192,14 @@ export function NewMemberForm({
       </div>
 
       <fieldset className="flex min-w-0 flex-col gap-2.5">
-        <legend className="mb-2 text-[15px] font-medium">¿Qué va a hacer en el panel?</legend>
+        {/* La misma letra que `Label`: es una pregunta del mismo nivel que las demás. */}
+        <legend className="mb-2 text-[0.8125rem] leading-snug font-medium text-ink">¿Qué va a hacer en el panel?</legend>
         {ROLE_ORDER.map((r) => (
           <label
             key={r}
             className={cn(
               'relative flex cursor-pointer items-start gap-3.5 rounded-(--r-m) bg-surface px-4 py-3.5 shadow-[inset_0_0_0_1px_var(--field)] transition-[box-shadow,background-color] duration-(--t-fast) motion-reduce:transition-none',
-              'has-checked:bg-tint has-checked:shadow-[inset_0_0_0_2px_var(--primary)] has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-(--em)',
+              'has-checked:bg-arena has-checked:shadow-[inset_0_0_0_2px_var(--primary)] has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-(--em)',
             )}
           >
             <input
@@ -247,11 +259,12 @@ export function NewMemberForm({
         </div>
       )}
 
-      <p className="flex items-start gap-2 text-muted-foreground">
-        <Info className="mt-1 size-4 shrink-0" aria-hidden />
-        Después puedes afinar sus permisos uno por uno desde su cuenta.
-      </p>
-      <FormError id="form-error" message={errors.form ?? null} />
+      <Notice tone="info">Después puedes afinar sus permisos uno por uno desde su cuenta.</Notice>
+      {/* Siempre presente para que el lector anuncie el error cuando aparece; sin caja, en tierra (decisión 13). */}
+      <div ref={formErrorRef} id="form-error" role="alert" tabIndex={-1} className="outline-none empty:sr-only">
+        {errors.form && <Notice tone="err">{errors.form}</Notice>}
+      </div>
+      {guardLeaving && <PreguntaAlSalir cambios={dirty} />}
     </form>
   );
 }

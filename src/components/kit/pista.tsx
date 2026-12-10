@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useRef } from 'react';
 import { CURVA_UI } from '@/lib/curva';
 import { cn } from '@/lib/utils';
-import { PISTA, PISTA_ELEGIDA, PISTA_OPCION, PISTA_OPCION_OFF, PISTA_OPCION_ON } from './pista-estilos';
+import { medidasDePista, PISTA, PISTA_ELEGIDA, PISTA_OPCION, PISTA_OPCION_OFF, PISTA_OPCION_ON, PISTA_PALABRA } from './pista-estilos';
 
 export type PistaOpcion<T extends string> = { value: T; label: string };
 
@@ -22,7 +22,7 @@ const BRINCO = { initial: { opacity: 0.4, scale: 0.9 }, animate: { opacity: 1, s
 
 /**
  * Elegir entre pocas opciones (D-49): una pista blanca con línea fina; la elegida en una pastilla arena con la letra
- * carbón. Cada palabra al centro y sin partirse; en celular a todo lo ancho. La elegida da un brinquito al cambiar
+ * carbón. Cada palabra al centro y sin partirse (si no cabe, se aprieta sola: pista-estilos.ts); en celular a todo lo ancho. La elegida da un brinquito al cambiar
  * (no al cargar; nada con menos movimiento). Es un grupo de opciones (radiogroup): Tab entra a la elegida y las flechas
  * cambian de opción (o solo mueven el foco, con selectOnFocus={false}; Espacio o Enter eligen).
  *
@@ -84,6 +84,7 @@ export function Pista<T extends string>({
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
       aria-disabled={disabled || undefined}
+      style={medidasDePista(options.map((o) => o.label)) as React.CSSProperties}
       className={cn(PISTA, className)}
     >
       {options.map((o, i) => {
@@ -117,7 +118,7 @@ export function Pista<T extends string>({
                 />
               )}
             </AnimatePresence>
-            <span className="relative">{o.label}</span>
+            <span className={PISTA_PALABRA}>{o.label}</span>
           </button>
         );
       })}

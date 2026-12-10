@@ -103,6 +103,11 @@ test.describe('sin renglones de Ajustes', () => {
     await visit(page, '/panel');
     await expect(page.getByRole('link', { name: 'Ajustes', exact: true })).toHaveCount(0);
     await visit(page, '/panel/ajustes');
-    await expect(page.getByText('Esta parte la lleva gerencia')).toBeVisible();
+    await expect(page.getByText('Esta parte no está en tu cuenta')).toBeVisible();
+    // Tampoco dice dónde está ni regresa a una parte que no tiene: sin migas (computadora) ni ✕ (celular).
+    await visit(page, '/panel/estudio');
+    await expect(page.getByText('Esta parte no está en tu cuenta')).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Dónde estás' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Cerrar y regresar a la pantalla anterior' })).toHaveCount(0);
   });
 });

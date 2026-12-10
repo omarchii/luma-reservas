@@ -600,7 +600,7 @@ El código para entrar no es un aviso: lo pide ella en ese momento y sin él no 
 
 Reglas del servidor del bloque 2 del panel (plan `2026-12-07-panel-alumnas-servidor.md`, decisiones 3 a 14). Las dudas que dejan están en la sección 11.
 
-- **Llegó sin reserva:** solo en una clase de hoy que el reloj no haya cerrado, desde que se puede reservar hasta que termina la clase (aunque ya esté cerrada la reserva para la alumna o haya empezado). Sin aviso a la alumna de «reserva hecha» ni de «pocas clases». Pide «Reservar por una alumna»; si es nueva, también «Dar de alta»; si compra, «Vender un paquete» (o «Cortesía»). Alta, venta y reserva se guardan juntas al último botón. No marca «Llegó»: pasar lista sigue siendo de la coach (decidido por el usuario el 2026-12-07).
+- **Llegó sin reserva:** solo en una clase de hoy que el reloj no haya cerrado, desde que se puede reservar hasta que termina la clase (aunque ya esté cerrada la reserva para la alumna o haya empezado). Si la clase ya empezó o su reserva ya cerró, va sin aviso a la alumna de «reserva hecha» ni de «pocas clases»; si todavía se puede reservar, es una reserva normal, con sus avisos (2026-12-09). Pide «Reservar por una alumna»; si es nueva, también «Dar de alta»; si compra, «Vender un paquete» (o «Cortesía»). Alta, venta y reserva se guardan juntas al último botón. No marca «Llegó»: pasar lista sigue siendo de la coach (decidido por el usuario el 2026-12-07).
 - **Alta por el equipo:** nombre, apellido, celular con lada y correo, los cuatro obligatorios (decidido por el usuario el 2026-12-07). El correo se guarda en minúsculas y sin verificar: lo verifica ella al entrar con su código. Fecha de nacimiento, términos y salud los contesta ella al entrar. Si el correo ya es de otra alumna: «Ese correo ya es de otra alumna.» y no se guarda nada; la pantalla ofrece su ficha. El doble envío no crea dos.
 - **Corregir el correo** desde el panel cambia con qué correo entra ella; al correo anterior le llega «Cambió tu correo de LÜMA», como cuando lo cambia ella. Queda en la bitácora.
 - **Deshacer una venta** no entra en el 2: es devolver dinero y va con Caja (3c). El «Listo» de vender sale sin «Deshacer» (decidido por el usuario el 2026-12-07; cambia D-38 en ese punto).
@@ -774,9 +774,10 @@ Salieron del bloque 2 del panel (Alumnas, 2026-12-06) y de su servidor (2026-12-
 - **Cortesía:** ¿hay paquetes de cortesía y quién los da? (dibujado: solo Gerencia).
 - **Avisos a la alumna:** ¿le llega un aviso cuando el equipo le vende un paquete, le devuelve una clase o le ajusta el paquete? (decidido: no; lo ve en Tus movimientos).
 - **Deshacer una venta:** ¿quién puede anular una venta hecha por error y cómo se regresa el dinero? (decidido por el usuario el 2026-12-07: en el 2 no se deshace; va con Caja, 3c).
-- **Llegó sin reserva:** ¿hasta cuándo se puede recibir a alguien sin reserva? (decidido por el usuario el 2026-12-07: hasta que termina la clase, solo en clases de hoy que el reloj no haya cerrado, y sin aviso a la alumna).
+- **Llegó sin reserva:** ¿hasta cuándo se puede recibir a alguien sin reserva? (decidido por el usuario el 2026-12-07: hasta que termina la clase, solo en clases de hoy que el reloj no haya cerrado, y sin aviso a la alumna; corregido el 2026-12-09: sin aviso solo si la clase ya empezó o su reserva ya cerró; si todavía se puede reservar, es una reserva normal y sí se le avisa).
 - **Devolver con el paquete vencido:** ¿regresan también las clases que no usó? (decidido por el usuario el 2026-12-07: no; queda exactamente con la clase devuelta y los días que se le den).
 - **«Nuevas» y «Vencen pronto»:** ¿cuántos días cuentan? (decidido: 30 y 5).
+- **Correo de bienvenida:** ¿quieren que a la alumna dada de alta por el equipo le llegue un correo de bienvenida? (hoy: no; el servidor no manda ninguno y ninguna pantalla lo promete. Si lo quieren, es servidor nuevo. Salió del plan de Alumnas, 2026-12-09).
 
 Salieron del plan de la semana y Ajustes del panel (2026-12-07 y 2026-12-08). Mientras no respondan, el código hace lo que dice cada punto; lo decidido por el usuario va entre paréntesis y se cambia si las dueñas dicen otra cosa:
 

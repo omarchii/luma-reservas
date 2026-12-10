@@ -67,7 +67,7 @@ export function createAuth(database: Db) {
         }
       },
       // Poner contraseña desde el enlace del correo prueba que el correo es suyo. Cubre la invitación y el
-      // restablecer, así que aquí también se anota cuándo cambió (Mi cuenta › Contraseña).
+      // restablecer, así que aquí también se anota cuándo cambió (Cuenta › Contraseña).
       onPasswordReset: async ({ user }) => {
         const now = new Date();
         await database.update(schema.user).set({ emailVerified: true, passwordChangedAt: now, updatedAt: now }).where(eq(schema.user.id, user.id));
@@ -90,7 +90,7 @@ export function createAuth(database: Db) {
             const [u] = await database.select({ active: schema.user.active }).from(schema.user).where(eq(schema.user.id, s.userId));
             if (!u || !u.active) return false;
           },
-          // "Entró por última vez" en Usuarios. Va en la cuenta porque las sesiones se borran al salir.
+          // "Entró por última vez" en Permisos. Va en la cuenta porque las sesiones se borran al salir.
           // Si no se puede anotar, la persona entra igual: solo queda en el registro del servidor.
           after: async (s) => {
             try {
@@ -121,7 +121,7 @@ export function createAuth(database: Db) {
       customRules: {
         '/sign-in/email': { window: 60, max: 5 },
         '/request-password-reset': { window: 60, max: 3 },
-        // Mi cuenta › Cambiar contraseña: si no, se podría adivinar la de ahora con una sesión abierta.
+        // Cuenta › Cambiar contraseña: si no, se podría adivinar la de ahora con una sesión abierta.
         '/change-password': { window: 60, max: 5 },
       },
     },
@@ -129,7 +129,7 @@ export function createAuth(database: Db) {
       // Al salir se borra también "Ver como" (aunque ya no valdría: va atado a la sesión).
       after: createAuthMiddleware(async (ctx) => {
         if (ctx.path === '/sign-out') ctx.setCookie(VIEW_AS_COOKIE, '', { path: '/', maxAge: 0 });
-        // Mi cuenta › Cambiar contraseña. Si la de ahora no era, `returned` es el APIError y no se anota nada.
+        // Cuenta › Cambiar contraseña. Si la de ahora no era, `returned` es el APIError y no se anota nada.
         if (ctx.path === '/change-password' && !isAPIError(ctx.context.returned)) {
           const id = ctx.context.session?.user.id;
           if (id) await markPasswordChanged(database, id);

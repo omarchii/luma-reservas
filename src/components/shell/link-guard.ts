@@ -1,12 +1,12 @@
 /**
- * Con cambios sin guardar, ¿este clic llevaría a otra pantalla del panel? Entonces el armazón lo detiene
- * y hace parpadear la barra de guardar. Sin dependencias del navegador para poder probarlo.
+ * Con cambios sin guardar, ¿este clic llevaría a otra pantalla del panel? Entonces `PreguntaAlSalir` lo detiene
+ * y pregunta «¿Salir sin guardar?». Sin dependencias del navegador para poder probarlo.
  *
  * No se detiene: clic con otro botón o con Ctrl/⌘/Shift/Alt (abre otra pestaña), enlaces con target
  * distinto de _self, descargas, otros sitios (ahí avisa `beforeunload`) ni saltos dentro de la misma página.
  *
  * Ojo: un enlace a la misma ruta con otra búsqueda (`?pestana=2`) sí cuenta como salir, porque Next vuelve a
- * pedir la página. Las pantallas con barra de guardar cambian pestañas o filtros con botones y estado, no con enlaces.
+ * pedir la página. Las pantallas que preguntan al salir cambian pestañas o filtros con botones y estado, no con enlaces.
  */
 export function blocksNavigation(
   click: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; defaultPrevented: boolean },

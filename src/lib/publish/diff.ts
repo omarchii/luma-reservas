@@ -167,7 +167,7 @@ export function diffSite(published: SiteSnapshot, current: SiteSnapshot): SiteCh
       out.push(
         make({ kind: 'visible', id: m.id }, `${m.name} sale en tu página`, `${m.name} ya no saldrá en tu página.`, { type: 'none' }, memberSide(m, 'photo'), 'equipo.editar', {
           revertLabel: REMOVE_LABEL,
-          // La huella cubre toda la ficha: si alguien cambia su bio mientras tanto, quitarla ya no es lo que se vio.
+          // La huella cubre toda la ficha: si alguien cambia su presentación mientras tanto, quitarla ya no es lo que se vio.
           fingerprint: stableJson(m),
         }),
       );
