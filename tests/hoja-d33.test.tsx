@@ -1,0 +1,139 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
+vi.mock('@/components/kit/undo-toast', () => ({ showUndo: vi.fn() }));
+
+import { toast } from 'sonner';
+import { showUndo } from '@/components/kit/undo-toast';
+import { Forma } from '@/components/panel/forma';
+import { BotonesHoja, CuerpoHojaD33, NumeroGrande, NumerosGrandes, Pie, Tropiezo } from '@/components/panel/hoja-d33';
+import { avisarListo } from '@/components/panel/listo';
+import { estadoDeLectura } from '@/lib/panel/lectura';
+
+const apoyo = [<Pie key="a" icono={<svg />}>Le avisamos a Ivonne en su app y por correo.</Pie>];
+const enOrden = (html: string, textos: string[]) => {
+  const pos = textos.map((t) => html.indexOf(t));
+  return pos.every((n) => n >= 0) && pos.every((n, i) => i === 0 || n > pos[i - 1]);
+};
+
+describe('la hoja D-33', () => {
+  it('sin error: el boleto, lo elegido, los renglones de apoyo, las ligas y los botones, en ese orden', () => {
+    const html = renderToStaticMarkup(
+      <CuerpoHojaD33 boleto={<div>BOLETO</div>} apoyo={apoyo} secundarias={<a href="#x">LIGA</a>} botones={<button type="button">Reservar</button>}>
+        <div>ELEGIDO</div>
+      </CuerpoHojaD33>,
+    );
+    expect(enOrden(html, ['BOLETO', 'ELEGIDO', 'Le avisamos a Ivonne', 'LIGA', 'Reservar'])).toBe(true);
+    expect(html).not.toContain('role="alert"');
+  });
+
+  it('con error, el error va solo (D-54): toma el lugar del apoyo y de las ligas; lo elegido y los botones se quedan', () => {
+    const html = renderToStaticMarkup(
+      <CuerpoHojaD33 boleto={<div>BOLETO</div>} apoyo={apoyo} secundarias={<a href="#x">LIGA</a>} error="No se pudo reservar. Vuelve a intentar." botones={<button type="button">Reservar</button>}>
+        <div>ELEGIDO</div>
+      </CuerpoHojaD33>,
+    );
+    expect(html).not.toContain('Le avisamos a Ivonne');
+    expect(html).not.toContain('LIGA');
+    expect(enOrden(html, ['BOLETO', 'ELEGIDO', 'No se pudo reservar', 'Reservar'])).toBe(true);
+    // Se mece una vez (.mece de la 3d, 4.3) y lo anuncia el lector.
+    expect(html).toMatch(/<p[^>]*role="alert"[^>]*class="[^"]*\bmece\b/);
+  });
+
+  it('el renglón chico: ícono en tierra y una frase al centro (b1-pie)', () => {
+    const html = renderToStaticMarkup(apoyo[0]);
+    expect(html).toContain('justify-center');
+    expect(html).toContain('[&amp;&gt;svg]:text-em');
+    expect(html).toContain('text-[0.875rem]');
+  });
+
+  it('el número grande: el número en Young Serif de 28 y qué cuenta en 13', () => {
+    const html = renderToStaticMarkup(<NumeroGrande valor={3} etiqueta="con lugar" />);
+    expect(html).toMatch(/<b class="[^"]*font-heading[^"]*text-\[1\.75rem\][^"]*">3<\/b>/);
+    expect(html).toContain('con lugar');
+  });
+
+  it('los números grandes en columnas iguales; con `enFila`, en celular cada uno en renglón y sin ícono (b1-nf; cambio aceptado 26)', () => {
+    const nums = (enFila?: boolean) =>
+      renderToStaticMarkup(
+        <NumerosGrandes enFila={enFila}>
+          <NumeroGrande valor={6} etiqueta="le quedan hoy" icono={<svg />} />
+        </NumerosGrandes>,
+      );
+    expect(nums()).toContain('grid-flow-col');
+    expect(nums()).not.toContain('max-lg:');
+    expect(nums(true)).toContain('max-lg:[&amp;&gt;p]:flex-row');
+    expect(nums(true)).toContain('max-lg:[&amp;&gt;p]:text-left');
+    expect(nums(true)).toContain('max-lg:[&amp;&gt;p&gt;svg]:hidden');
+  });
+
+  it('los botones: en celular uno sobre otro (230 de ancho); en computadora en un renglón, el principal a la derecha', () => {
+    const html = renderToStaticMarkup(<BotonesHoja principal={<button type="button">Sí</button>} secundario={<button type="button">No</button>} />);
+    expect(html).toContain('flex-col');
+    expect(html).toContain('*:min-w-[14.375rem]');
+    expect(html).toContain('lg:flex-row-reverse');
+    expect(enOrden(html, ['Sí', 'No'])).toBe(true);
+    const fila = renderToStaticMarkup(<BotonesHoja enFila principal={<button type="button">Abrir clase</button>} secundario={<button type="button">Mejor no</button>} />);
+    expect(fila).toContain('max-lg:flex-row-reverse');
+    expect(fila).toContain('max-lg:[&amp;&gt;:first-child]:flex-1');
+    // Con la letra grande, si los dos no caben en el renglón, el segundo baja: ninguno se corta.
+    expect(html).toContain('lg:flex-wrap');
+    expect(fila).toContain('max-lg:flex-wrap');
+    expect(fila).toContain('max-lg:[&amp;&gt;:first-child]:min-w-fit');
+  });
+
+  it('un tropiezo dentro de la hoja: ícono, título y su frase (si la lleva)', () => {
+    const html = renderToStaticMarkup(<Tropiezo icono={<svg />} titulo="Sin conexión" texto="Revisa tu internet." />);
+    expect(html).toMatch(/<h3[^>]*>Sin conexión<\/h3>/);
+    expect(html).toContain('Revisa tu internet.');
+    expect(renderToStaticMarkup(<Tropiezo icono={<svg />} titulo="Esta clase ya está llena" />)).not.toContain('<p');
+  });
+});
+
+describe('«Listo» arriba', () => {
+  beforeEach(() => vi.clearAllMocks());
+  it('sin deshacer: el aviso de siempre', () => {
+    avisarListo('Listo. Ivonne quedó en el lugar 4 de las 10:00 AM.');
+    expect(toast.success).toHaveBeenCalledWith('Listo. Ivonne quedó en el lugar 4 de las 10:00 AM.');
+    expect(showUndo).not.toHaveBeenCalled();
+  });
+  it('con deshacer: el aviso con «Deshacer» (showUndo, 7 s), con su palomita', () => {
+    const deshacer = async () => ({ ok: true as const, data: undefined });
+    avisarListo('Listo. Se agregó la clase de las 7:00 PM.', deshacer);
+    expect(showUndo).toHaveBeenCalledWith('Listo. Se agregó la clase de las 7:00 PM.', deshacer, undefined, 'listo');
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+  it('con hecho: el aviso de después de deshacer sale del resultado', () => {
+    const deshacer = async () => ({ ok: true as const, data: { siguenAbiertos: ['2026-12-18'] } });
+    const hecho = (d: { siguenAbiertos: string[] }) => `Siguen ${d.siguenAbiertos.length}`;
+    avisarListo('Listo. Las alumnas ya pueden reservar hasta el domingo 20.', deshacer, hecho);
+    expect(showUndo).toHaveBeenCalledWith('Listo. Las alumnas ya pueden reservar hasta el domingo 20.', deshacer, hecho, 'listo');
+  });
+});
+
+describe('cargando con forma', () => {
+  it('tres huesos por omisión, anunciado al lector, sin círculo que gira', () => {
+    const html = renderToStaticMarkup(<Forma />);
+    expect(html).toContain('role="status"');
+    expect(html).toContain('Cargando…');
+    expect(html.match(/data-hueso=""/g)).toHaveLength(3);
+    expect(html).toContain('bg-hueso');
+  });
+  it('los renglones y el alto que se pidan', () => {
+    const html = renderToStaticMarkup(<Forma renglones={5} alto={72} />);
+    expect(html.match(/data-hueso=""/g)).toHaveLength(5);
+    expect(html).toContain('height:4.5rem');
+  });
+});
+
+describe('la lectura que no se pisa', () => {
+  it('sin clave, nada; con otra clave, cargando; con la suya, la lista o el error', () => {
+    const ok = { clave: 'a', r: { ok: true as const, data: [1] } };
+    expect(estadoDeLectura(null, ok)).toBeNull();
+    expect(estadoDeLectura('b', ok)).toEqual({ tipo: 'cargando' });
+    expect(estadoDeLectura('a', null)).toEqual({ tipo: 'cargando' });
+    expect(estadoDeLectura('a', ok)).toEqual({ tipo: 'lista', datos: [1] });
+    expect(estadoDeLectura('a', { clave: 'a', r: { ok: false, message: 'No encontramos esa clase.' } })).toEqual({ tipo: 'error', mensaje: 'No encontramos esa clase.' });
+  });
+});

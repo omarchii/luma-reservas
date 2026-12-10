@@ -76,16 +76,28 @@ export function showAviso(message: string, action: Action, kind: AvisoKind = 'no
   return id;
 }
 
-/** Muestra el aviso con Deshacer. Devuelve su id, por si hay que quitarlo antes (dismissUndo). */
-export function showUndo(message: string, undo: () => Promise<ActionResult<unknown>>, done = 'Listo, quedó como estaba.'): string {
-  return showAviso(message, {
-    label: 'Deshacer',
-    onClick: () => {
-      void undo()
-        .then((r) => (r.ok ? toast.success(done) : toast.error(r.message || GENERIC_ERROR)))
-        .catch(() => toast.error(GENERIC_ERROR));
+/**
+ * Muestra el aviso con Deshacer. Devuelve su id, por si hay que quitarlo antes (dismissUndo). `done`: lo que dice al
+ * quedar deshecho, o cómo armarlo con lo que devolvió deshacer. `kind`: `listo`, con la palomita (avisarListo).
+ */
+export function showUndo<T = unknown>(
+  message: string,
+  undo: () => Promise<ActionResult<T>>,
+  done: string | ((data: T) => string) = 'Listo, quedó como estaba.',
+  kind: AvisoKind = 'normal',
+): string {
+  return showAviso(
+    message,
+    {
+      label: 'Deshacer',
+      onClick: () => {
+        void undo()
+          .then((r) => (r.ok ? toast.success(typeof done === 'function' ? done(r.data) : done) : toast.error(r.message || GENERIC_ERROR)))
+          .catch(() => toast.error(GENERIC_ERROR));
+      },
     },
-  });
+    kind,
+  );
 }
 
 /** Quita un aviso (de Deshacer o con botón) que ya no tiene sentido (por ejemplo, porque después se mandó otra cosa). */
