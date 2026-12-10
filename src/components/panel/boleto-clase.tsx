@@ -38,8 +38,10 @@ export function BoletoClase({ dia, hora, coach, cancelada = false, detalle, text
         {dia ? <Renglon className="block text-[0.875rem]">{dia}</Renglon> : null}
         <Hora
           className={cn(
-            'block font-heading text-[2rem] leading-[1.08] font-normal tracking-[-.02em]',
-            lista && 'text-[1.5rem]',
+            // Un solo tamaño y antes del leading: `cn` borra el leading que va antes de un tamaño de letra.
+            'block font-heading',
+            lista ? 'text-[1.5rem]' : 'text-[2rem]',
+            'leading-[1.08] font-normal tracking-[-.02em]',
             cancelada && 'line-through decoration-[1.5px] opacity-50',
           )}
         >

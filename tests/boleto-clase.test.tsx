@@ -61,6 +61,8 @@ describe('el boleto de la clase', () => {
   it('en una lista: la foto chica y la hora de 24', () => {
     const html = renderToStaticMarkup(<BoletoClase hora="09:00" coach={cami} tamano="lista" />);
     expect(html).toContain('text-[1.5rem]');
+    // `cn` borra un leading que va antes de un tamaño de letra.
+    expect(html).toContain('leading-[1.08]');
     expect(html).toContain('w-12');
   });
 });
