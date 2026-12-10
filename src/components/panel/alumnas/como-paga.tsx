@@ -199,6 +199,8 @@ function Monto({ m, apagado, alEscribir }: { m: MontoDelPago; apagado: boolean; 
   const campo = useRef<HTMLInputElement>(null);
   /** Lo que se acaba de escribir: cuántas cifras quedaron a la izquierda del cursor y si se borró hacia adelante. */
   const escrito = useRef<{ cifras: number; adelante: boolean } | null>(null);
+  /** Si ya se ponía solo: al quitar la forma de después, este pasa a ponerse solo y puede tener el foco todavía. */
+  const eraSolo = useRef(m.solo);
   /** El toque que entra al campo (los que siguen, ya dentro, ponen el cursor donde se toca). */
   const entrando = useRef(false);
   // Sin dependencias: lo escrito puede dejar el mismo valor (una coma borrada, una letra) y el cursor igual se repone.
@@ -206,13 +208,17 @@ function Monto({ m, apagado, alEscribir }: { m: MontoDelPago; apagado: boolean; 
     const el = campo.current;
     const { cifras, adelante } = escrito.current ?? {};
     escrito.current = null;
-    if (!el || cifras === undefined || document.activeElement !== el) return;
-    if (m.solo) return el.select();
+    const pasaASolo = m.solo && !eraSolo.current;
+    eraSolo.current = m.solo;
+    if (!el || document.activeElement !== el) return;
+    if (m.solo && (pasaASolo || cifras !== undefined)) return el.select();
+    if (cifras === undefined) return;
     let i = 0;
     for (let n = 0; n < cifras && i < el.value.length; i++) if (el.value[i] !== ',') n++;
     // Borrando hacia adelante, del otro lado de la coma: si no, se atora en ella.
     if (adelante && el.value[i] === ',') i++;
-    el.setSelectionRange(i, i);
+    // Solo si se movió: reponerlo en cada tecla puede cortar lo que está componiendo el teclado del teléfono.
+    if (el.selectionStart !== i || el.selectionEnd !== i) el.setSelectionRange(i, i);
   });
   return (
     // Si no cabe (360 o la letra grande): primero se va el ícono y, si aún falta, el campo baja a su propio renglón.

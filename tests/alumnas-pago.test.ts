@@ -76,6 +76,11 @@ describe('tocar, escribir y la cortesía', () => {
     expect(montos(tocarForma(tres, 'tarjeta'))).toEqual([['efectivo', 1, 50000, false], ['transferencia', 2, 30000, false]]);
   });
 
+  it('con una sola forma no se escribe ningún monto: quedaría escondido y regresaría al tocar otra', () => {
+    const una = con(toca('efectivo'));
+    expect(escribirMonto(una, 'efectivo', '500')).toEqual(una);
+  });
+
   it('de tres a dos, la que pasa a ponerse sola olvida lo que tenía escrito: al tocar otra tercera no regresa', () => {
     const tres = con(toca('efectivo'), toca('tarjeta'), toca('transferencia'), escribe('efectivo', '500'), escribe('tarjeta', '1000'));
     const dos = tocarForma(tres, 'transferencia');

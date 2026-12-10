@@ -132,6 +132,19 @@ test.describe('el monto que se pone solo se corrige escribiendo encima', () => {
     await expect(tarjeta).toHaveValue('700');
   });
 
+  test('si pasa a ponerse solo con el foco dentro, lo que sigue también lo reemplaza', async ({ page }) => {
+    await abrir(page, 'tres');
+    const tarjeta = monto(page, 'con tarjeta');
+    await tarjeta.focus();
+    // Safari no le quita el foco al campo al tocar un botón: aquí se toca sin mover el foco.
+    await forma(page, 'Transferencia').evaluate((b: HTMLButtonElement) => b.click());
+    await expect(tarjeta).toHaveValue('1,600');
+    await expect(tarjeta).toBeFocused();
+    await seleccionado(tarjeta, [0, 5]);
+    await page.keyboard.type('500');
+    await expect(tarjeta).toHaveValue('500');
+  });
+
   test('ya dentro, otro toque pone el cursor: no vuelve a seleccionar todo', async ({ page, hasTouch }) => {
     await abrir(page, 'cuadra');
     const tarjeta = monto(page, 'con tarjeta');

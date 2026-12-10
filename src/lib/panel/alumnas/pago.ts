@@ -56,10 +56,10 @@ export function tocarForma(e: EstadoPago, f: Forma): EstadoPago {
  * Lo que se escribe en el monto de `f` (cada tecla trae el campo entero). Si `f` es la última, queda «a mano» mientras lo
  * guardado no esté vacío: borrarla, o dejarla en 0, la vuelve a poner sola (como el dibujo, `num6(…) || ''`). Si no es
  * la última, pierde el «a mano» que trajera de cuando lo fue: al volver a ser la última se pone sola. Una forma que no está
- * elegida no se escribe.
+ * elegida no se escribe, ni la única: con una sola no hay campo, y lo escrito quedaría escondido.
  */
 export function escribirMonto(e: EstadoPago, f: Forma, texto: string): EstadoPago {
-  if (!e.formas.includes(f)) return e;
+  if (e.formas.length < 2 || !e.formas.includes(f)) return e;
   const v = leerPesos(texto);
   const montos = v === '' ? sinLlave(e.montos, f) : { ...e.montos, [f]: v };
   const aMano = e.formas.at(-1) === f ? { ...e.aMano, [f]: v !== '' } : sinLlave(e.aMano, f);
