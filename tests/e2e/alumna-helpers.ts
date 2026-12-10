@@ -138,7 +138,8 @@ export async function abrirUnaClase(page: Page, dia = 1) {
   await elegirDia(page, dia);
   // En computadora el menú también tiene un «Reservar»: solo las clases de la página.
   await page.getByRole('main').getByRole('link', { name: /Reservar$/ }).filter({ visible: true }).first().click();
-  await expect(page).toHaveURL(/\/clase\/[0-9a-f-]{36}/);
+  // La primera vez esta página se compila: con la máquina cargada (la Red corre dos a la vez) pasa de los 5 s.
+  await expect(page).toHaveURL(/\/clase\/[0-9a-f-]{36}/, { timeout: 60_000 });
   return page.url();
 }
 

@@ -6,7 +6,7 @@ import { saveHealthAction } from '@/app/alumna/_acciones/salud';
 import { AButton } from '@/components/alumna/button';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { ConoceteForm, type ConoceteData } from '@/components/alumna/conocete-form';
-import { ATextLink, aTextLinkFija } from '@/components/alumna/text-link';
+import { ATextLink } from '@/components/alumna/text-link';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
 import { SALUD_TEXTOS, type SaludVista } from '@/lib/alumna/mis-datos';
 import { prefersReducedMotion } from '@/lib/breakpoints';
@@ -113,7 +113,7 @@ export function TuSaludForm({ salud, enVentana = false, cuerpoClassName, onGuard
         {salud.permisoEl ? (
           // `.f2-bb`: al centro, 8 px más abajo. Con el aviso de un error encima, ese aire ya lo da su margen (16 en total).
           <div className={cn('flex justify-center', !delBoton && 'pt-2')}>
-            <ATextLink onClick={onBorrar} disabled={busy} className={aTextLinkFija}>
+            <ATextLink onClick={onBorrar} disabled={busy}>
               Borrar mis datos de salud
             </ATextLink>
           </div>

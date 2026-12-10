@@ -91,12 +91,23 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
   const [yaTomadoAqui, setYaTomado] = useState(false);
   const yaTomado = fijaYaTomado || yaTomadoAqui;
   const errorId = useId();
+  const sinId = useId();
   const horario = horarioHref(o.date, coach);
 
   // Lectura 24: al llegar a cero con la ventana abierta, su final, y el servidor vence la oferta. Con «Ya tomaste este
   // lugar» el lugar ya es suyo: no dice «Se acabó el tiempo», se cierra sola y la página se vuelve a pedir (2026-12-05).
   // Una sola vez: quien la contiene tarda una pintura en quitarla.
   const cerro = useRef(false);
+
+  // D-56: al pasar a «Ya tomaste», «No lo quiero» (que tenía el foco) ya no existe: el foco va a «Ver en Mis clases». La
+  // hoja devuelve el foco a sí misma al perder el botón: se reafirma en el cuadro siguiente (como `LugarCuerpo`).
+  const verMisClases = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (!yaTomado || final) return;
+    verMisClases.current?.focus();
+    const frame = requestAnimationFrame(() => verMisClases.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [yaTomado, final]);
   useEffect(() => {
     if (seg !== 0 || final || pending || yendo || cerro.current) return;
     if (yaTomado) {
@@ -221,16 +232,21 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
   const tomando = ocupado('tomar');
   const soltando = ocupado('soltar');
   const reloj = <Reloj seg={seg} total={o.oferta.totalSeg} />;
+  // A5: «Tomar mi lugar» apagado (sin clase para ese día) se alcanza con Tab y nombra su porqué, como el error.
+  const describeTomar = [error?.en === 'tomar' ? errorId : null, o.oferta.sinClase ? sinId : null].filter(Boolean).join(' ') || undefined;
   return (
     <ASheet key="oferta" open onClose={onCerrar} size="oferta">
       {/* Computadora: el reloj arriba del título (`ur-cen`); celular: debajo, con «para tomarlo» (`.ur3-rj`). */}
-      <div className="hidden justify-center lg:flex">{reloj}</div>
+      {/* D-56 (J2): con «Ya tomaste este lugar» va sin reloj; el lugar ya es suyo. */}
+      {yaTomado ? null : <div className="hidden justify-center lg:flex">{reloj}</div>}
       {/* D-31 (`e5.js`, `VOZ`): con el lugar ya tomado no queda nada que decidir y la ✕ solo se llama «Cerrar». */}
       <ASheetHeader compact centerLg closeLabel={yaTomado ? 'Cerrar' : 'Cerrar y decidir después'} step={<p className={ET}>{total > 1 ? `Lista de espera · 1 de ${total}` : 'Lista de espera'}</p>} title={<TituloE t={TITULO_OFERTA} />} />
-      <div className="flex flex-col items-center gap-2 lg:hidden">
-        {reloj}
-        <span className="text-sm leading-[1.45] text-(--a-txt2)">para tomarlo</span>
-      </div>
+      {yaTomado ? null : (
+        <div className="flex flex-col items-center gap-2 lg:hidden">
+          {reloj}
+          <span className="text-sm leading-[1.45] text-(--a-txt2)">para tomarlo</span>
+        </div>
+      )}
       {/* La clase (`.ur-c`), en su tarjeta blanca. */}
       <div className="flex w-full items-center gap-4 rounded-[20px] bg-(--a-card) p-3.5 text-left shadow-(--a-card-shadow)">
         <CoachAvatar coach={o.coach} size="l" />
@@ -243,32 +259,44 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
         </span>
       </div>
       {/* `.ur-d`: en celular a todo el ancho; en computadora, al centro como grupo (`.ur-cen .ur-d`). */}
-      <ul className="flex w-full max-w-full flex-col gap-2 text-left lg:mx-auto lg:w-fit">
-        <li className="flex items-start gap-2.5 text-sm leading-[1.4] text-(--a-txt2)">
-          <Clock aria-hidden className="mt-px size-[18px] shrink-0 text-ink" strokeWidth={1.6} />
-          <span>
-            Te lo guardamos hasta {laOLasEtiqueta(o.oferta.hasta)} <b className="font-medium text-ink">{o.oferta.hasta}</b>
-          </span>
-        </li>
-        {o.oferta.sinClase ? (
-          // G17: sin clase para ese día, la frase del motivo en tierra y «Ver paquetes».
-          <SinClaseLinea como="li" usa={o.oferta.usa} paquetes={o.oferta.paquetes} onVerPaquetes={onSale} />
-        ) : (
+      {/* Con «Ya tomaste» no va: el plazo y qué clase usa hablan de tomarlo, y ya lo tomó (D-56, sin reloj). */}
+      {yaTomado ? null : (
+        <ul className="flex w-full max-w-full flex-col gap-2 text-left lg:mx-auto lg:w-fit">
           <li className="flex items-start gap-2.5 text-sm leading-[1.4] text-(--a-txt2)">
-            <Ticket aria-hidden className="mt-px size-[18px] shrink-0 text-ink" strokeWidth={1.6} />
-            <span>{o.oferta.usa}</span>
+            <Clock aria-hidden className="mt-px size-[18px] shrink-0 text-ink" strokeWidth={1.6} />
+            <span>
+              Te lo guardamos hasta {laOLasEtiqueta(o.oferta.hasta)} <b className="font-medium text-ink">{o.oferta.hasta}</b>
+            </span>
           </li>
-        )}
-      </ul>
+          {o.oferta.sinClase ? (
+            // G17: sin clase para ese día, la frase del motivo en tierra y «Ver paquetes».
+            <SinClaseLinea como="li" id={sinId} usa={o.oferta.usa} paquetes={o.oferta.paquetes} onVerPaquetes={onSale} />
+          ) : (
+            <li className="flex items-start gap-2.5 text-sm leading-[1.4] text-(--a-txt2)">
+              <Ticket aria-hidden className="mt-px size-[18px] shrink-0 text-ink" strokeWidth={1.6} />
+              <span>{o.oferta.usa}</span>
+            </li>
+          )}
+        </ul>
+      )}
       <div className="flex w-full flex-col gap-2">
-        <AButton block loading={tomando} disabled={o.oferta.sinClase || soltando} failed={error?.en === 'tomar'} aria-describedby={error?.en === 'tomar' ? errorId : undefined} onClick={tomar}>
-          {tomando ? 'Tomando tu lugar…' : 'Tomar mi lugar'}
-        </AButton>
-        {fallo('tomar')}
-        <AButton variant="outline" block loading={soltando} disabled={tomando} failed={error?.en === 'soltar'} aria-describedby={error?.en === 'soltar' ? errorId : undefined} onClick={soltar}>
-          {soltando ? 'Saliendo de la lista…' : 'No lo quiero'}
-        </AButton>
-        {fallo('soltar')}
+        {yaTomado ? (
+          // D-56 (J2): ya no queda nada que decidir; un solo botón a Mis clases. La ✕ («Cerrar») también la quita.
+          <Link ref={verMisClases} href="/mis-clases" onClick={onSale} className={aButton({ block: true })}>
+            Ver en Mis clases
+          </Link>
+        ) : (
+          <>
+            <AButton block loading={tomando} apagado={o.oferta.sinClase} disabled={soltando} failed={error?.en === 'tomar'} aria-describedby={describeTomar} onClick={tomar}>
+              {tomando ? 'Tomando tu lugar…' : 'Tomar mi lugar'}
+            </AButton>
+            {fallo('tomar')}
+            <AButton variant="outline" block loading={soltando} disabled={tomando} failed={error?.en === 'soltar'} aria-describedby={error?.en === 'soltar' ? errorId : undefined} onClick={soltar}>
+              {soltando ? 'Saliendo de la lista…' : 'No lo quiero'}
+            </AButton>
+            {fallo('soltar')}
+          </>
+        )}
         {/* G24 (`mas-2e.css:29-32`, `.campo-m` de mas.css): palomita de 16 px a 6 px del texto, 14 px con peso 500 y carbón
             al 70 % (5.03:1 sobre el marfil de la ventana), a 16 px del botón (8 de la columna + 8). Se anuncia sin interrumpir:
             la región `status` está siempre para que el lector lea el renglón al aparecer. Vacía va `sr-only` (absoluta: no

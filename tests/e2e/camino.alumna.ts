@@ -62,6 +62,20 @@ test.describe('Tu camino', () => {
     await revisarAccesibilidad(page);
   });
 
+  test('los seis sellos van en fila solo si les cabe su aire; si no, tres y tres', async ({ page }) => {
+    test.skip(!esComputadora(page), 'En celular siempre van tres y tres');
+    for (const [ancho, porFila] of [[1024, 3], [1280, 6], [1440, 6]] as const) {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      await visit(page, '/mis-clases/camino');
+      const sellos = page.getByRole('region', { name: 'Tus sellos' }).getByRole('listitem');
+      await expect(sellos).toHaveCount(6);
+      const cajas = await sellos.evaluateAll((lis) => lis.map((li) => li.getBoundingClientRect()).map((r) => ({ izq: r.left, der: r.right, arriba: Math.round(r.top) })));
+      expect(cajas.filter((c) => c.arriba === cajas[0].arriba), `${ancho}`).toHaveLength(porFila);
+      // Cada columna le deja al sello de 84 px al menos medio px por lado (el dibujo, a 1280: columnas de 87).
+      for (const c of cajas) expect(c.der - c.izq, `${ancho}`).toBeGreaterThanOrEqual(85);
+    }
+  });
+
   test('Todas mis clases: dos meses al abrir y «Ver meses anteriores» suma uno', async ({ page }) => {
     // Al cambiar de página, la campana pide sus avisos (una acción del servidor): se espera a que termine la de Todas mis
     // clases, y a que no quede ninguna en camino, antes de contar; si no, cae dentro de la cuenta de «Ver meses anteriores».

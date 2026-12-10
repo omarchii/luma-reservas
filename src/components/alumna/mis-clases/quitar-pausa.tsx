@@ -11,7 +11,7 @@ import { CERRAR_CIRCULO } from '@/components/alumna/cerrar-circulo';
 import { Copo } from '@/components/alumna/copo';
 import { ET } from '@/components/alumna/et';
 import { ASheet, ASheetFooter } from '@/components/alumna/sheet';
-import { ATextLink } from '@/components/alumna/text-link';
+import { ATextLink, aQuieto } from '@/components/alumna/text-link';
 import { diaMesLargo, quitarFechaCambio, quitarTextos, quitarToast } from '@/lib/alumna/mis-clases-textos';
 import { fallaDelServidor } from '@/lib/alumna/mis-clases-vista';
 import { cn } from '@/lib/utils';
@@ -82,10 +82,12 @@ export function QuitarPausa({ requestId, venceSiQuita, sinEmpezar, onHecho }: { 
   return (
     // Mientras la quita no se cierra (ni con Esc ni arrastrándola): sin `onClose`, la hoja no se deja cerrar.
     <ASheet open onClose={pending ? undefined : cerrar} size="ventana">
-      {/* `.hoja.d2-ca .hoja-c`: el renglón chico y el título al centro, con 40 px a los lados para la ✕. */}
+      {/* `.hoja.d2-ca .hoja-c`: el renglón chico y el título al centro, con 40 px a los lados para la ✕. Los dos llevan 8 más
+          en celular (48: la ✕ de 44 y un respiro) para no tocarla a 360 y 390: «Tu paquete está en pausa» llegaba a 4 px de
+          la ✕ a 360 (C8 mis-clases-6); ahí baja a dos renglones parejos. */}
       <div className="relative flex flex-col items-center gap-2 px-10 text-center">
-        <p className={ET}>{t.eyebrow}</p>
-        <Dialog.Title ref={titulo} tabIndex={-1} className="font-heading text-[24px] leading-[1.1] font-normal text-ink outline-none lg:text-[28px]">
+        <p className={cn(ET, 'px-2 text-balance lg:px-0')}>{t.eyebrow}</p>
+        <Dialog.Title ref={titulo} tabIndex={-1} className="px-2 font-heading text-[24px] leading-[1.1] font-normal text-ink outline-none lg:px-0 lg:text-[28px]">
           {t.title}
         </Dialog.Title>
         <Dialog.Close
@@ -117,7 +119,7 @@ export function QuitarPausa({ requestId, venceSiQuita, sinEmpezar, onHecho }: { 
           <AButtonError id="quitar-falla">{quitarFechaCambio(vence)}</AButtonError>
         ) : null}
         {/* `.btn.quieto`: sin fondo ni línea, 49 px de alto y 16 px a los lados. */}
-        <ATextLink onClick={cerrar} disabled={pending} className="border border-transparent px-4 py-[13px] text-sm leading-[21px]">
+        <ATextLink onClick={cerrar} disabled={pending} className={cn(aQuieto, 'border border-transparent px-4 py-[13px] text-sm leading-[21px]')}>
           {t.keep}
         </ATextLink>
       </ASheetFooter>

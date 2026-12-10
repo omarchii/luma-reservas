@@ -76,9 +76,11 @@ export function CoachButton({ coaches, days, className }: { coaches: CoachView[]
         // La pastilla mide 36 px como `.dato`; el `after` deja 44 px de alto para el dedo.
         className={cn('relative inline-flex items-center gap-1.5 rounded-full bg-(--a-card) py-2 pr-4 pl-2 text-sm leading-5 font-medium whitespace-nowrap outline-none after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:ring-2 focus-visible:ring-ink', open && 'z-[31]')}
       >
+        {/* Sin cuenta, a 360 «LÜMA · Coach · Entrar» pide 335 px y hay 320 (C8 entrar-15): bajo 340 px de cabecera
+            (con 5 de holgura por la letra de cada teléfono) cede lo secundario, la segunda y la tercera carita (32 px). */}
         <span aria-hidden className="flex">
           {(elegida ? [elegida] : coaches.slice(0, 3)).map((c, i) => (
-            <CoachAvatar key={c.id} coach={c} size="xs" className={cn('-my-0.5 size-6 text-[11px] shadow-[0_0_0_2px_var(--a-card)]', i > 0 && '-ml-2')} />
+            <CoachAvatar key={c.id} coach={c} size="xs" className={cn('-my-0.5 size-6 text-[11px] shadow-[0_0_0_2px_var(--a-card)]', i > 0 && '-ml-2 @max-[340px]:hidden')} />
           ))}
         </span>
         {elegida ? elegida.short : 'Coach'}

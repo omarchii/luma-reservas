@@ -1,6 +1,6 @@
 'use client';
 
-import { Clock, Info, Layers, Ticket } from 'lucide-react';
+import { Clock, Info, Layers2, Ticket } from 'lucide-react';
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { entendidoPausaAction, retirarPausaAction } from '@/app/alumna/_acciones/mis-clases';
@@ -8,7 +8,7 @@ import { aButton } from '@/components/alumna/button';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { Copo } from '@/components/alumna/copo';
 import { Infinito } from '@/components/alumna/paquetes/boleto';
-import { aTextLink, aTextLinkFija } from '@/components/alumna/text-link';
+import { aTextLink } from '@/components/alumna/text-link';
 import { Spinner } from '@/components/publish/spinner';
 import { RETIRADA_TOAST } from '@/lib/alumna/mis-clases-textos';
 import type { PaqueteVista, PausaAccion } from '@/lib/alumna/mis-clases-vista';
@@ -132,7 +132,7 @@ function PausaTexto({ v }: { v: PaqueteVista }) {
 function Despues({ d }: { d: PaqueteVista['despues'][number] }) {
   return (
     <div className="flex items-start gap-3 border-t border-(--a-hair) pt-3 text-left">
-      <Layers aria-hidden className="mt-0.5 size-5 shrink-0" />
+      <Layers2 aria-hidden className="mt-0.5 size-5 shrink-0" />
       <span className="flex flex-col gap-0.5">
         <b className="font-medium">{d.titulo}</b>
         <span className="text-sm leading-[1.45] text-(--a-txt2)">{d.detalle}</span>
@@ -151,7 +151,7 @@ function AccionCelular({ a, v, acc }: { a: PausaAccion; v: PaqueteVista; acc: Ac
     case 'solicitud':
     case 'escribenos':
       return (
-        <Link href={a.href} className={cn(aTextLink, aTextLinkFija)}>
+        <Link href={a.href} className={aTextLink}>
           <span>{a.label}</span>
         </Link>
       );
@@ -169,7 +169,7 @@ function AccionCelular({ a, v, acc }: { a: PausaAccion; v: PaqueteVista; acc: Ac
       ) : (
         <button
           type="button"
-          className={cn(aTextLink, aTextLinkFija, fallo && 'text-em')}
+          className={cn(aTextLink, fallo && 'text-em')}
           disabled={acc.pendiente !== null}
           aria-describedby={fallo ? fallaId(v) : undefined}
           onClick={() => acc.correr(a)}

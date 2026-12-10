@@ -85,7 +85,8 @@ function Tarjeta({ aviso, onClose, centrado }: { aviso: Aviso; onClose: () => vo
         if (saliendo && e.target === e.currentTarget) onClose();
       }}
       className={cn(
-        'fixed inset-x-5 z-[60] flex items-center gap-3 rounded-[20px] bg-(--a-card) py-3.5 pr-3.5 pl-[18px] text-sm leading-[1.4] font-medium text-ink shadow-[0_12px_40px_rgb(44_44_44/0.2),inset_0_0_0_1px_rgb(44_44_44/0.1)]',
+        // Bajo 1024 (D-58), con tope de 520 al centro.
+        'fixed inset-x-5 z-[60] max-lg:mx-auto max-lg:max-w-[520px] flex items-center gap-3 rounded-[20px] bg-(--a-card) py-3.5 pr-3.5 pl-[18px] text-sm leading-[1.4] font-medium text-ink shadow-[0_12px_40px_rgb(44_44_44/0.2),inset_0_0_0_1px_rgb(44_44_44/0.1)]',
         'lg:w-[440px]',
         lugar(aviso.arriba, centrado),
         saliendo

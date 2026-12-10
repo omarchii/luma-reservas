@@ -36,7 +36,7 @@ function Sellos({ camino, today, cortos }: { camino: Camino; today: string; cort
   const v = sellosVista(camino.metas, today, cortos);
   const logradas = v.filter((s) => s.estado === 'rec' || s.estado === 'on').length;
   return (
-    <section aria-labelledby="sellos-t" className={`${TARJETA} gap-4`}>
+    <section aria-labelledby="sellos-t" className={`${TARJETA} @container gap-4`}>
       <div className="flex items-center justify-between gap-3">
         <h2 id="sellos-t" className={H2}>
           Tus sellos
@@ -45,7 +45,8 @@ function Sellos({ camino, today, cortos }: { camino: Camino; today: string; cort
           {logradas} de {v.length}
         </span>
       </div>
-      <ul className="grid grid-cols-3 gap-x-2 gap-y-5 lg:grid-cols-6">
+      {/* Seis en fila solo si la tarjeta les deja su aire (columnas de 85 px o más; el dibujo, a 1280, de 87); si no, tres y tres. */}
+      <ul className="grid grid-cols-3 gap-x-2 gap-y-5 lg:@min-[552px]:grid-cols-6">
         {v.map((s, i) => (
           <li key={s.n} className="flex flex-col items-center gap-2.5 text-center">
             <Sello n={s.n} estado={s.estado} giro={s.giro} retraso={`${(i * 0.16 + 0.25).toFixed(2)}s`} />

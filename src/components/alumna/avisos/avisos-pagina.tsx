@@ -75,7 +75,8 @@ export function AvisosPagina({ vista, elegir, cabeceraElegir }: { vista: 'bandej
     // con `vista='bandeja'`, `railDesktopOnly` ya la esconde.
     <div className="flex flex-col gap-[22px] lg:gap-6">
       {vista === 'elegir' ? <div className="lg:hidden">{cabeceraElegir}</div> : null}
-      <p className={cn(ET, 'hidden lg:block')}>Qué te avisamos</p>
+      {/* A12 del C8: el título de la columna (h2, con «Por dónde» y «De qué» debajo en h3); se ve como la etiqueta. */}
+      <h2 className={cn(ET, 'hidden font-sans lg:block')}>Qué te avisamos</h2>
       {elegir}
     </div>
   );

@@ -6,7 +6,7 @@ import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { Hora } from '@/components/alumna/hora';
-import { ATextLink, aTextLinkFija } from '@/components/alumna/text-link';
+import { ATextLink } from '@/components/alumna/text-link';
 import { vozLlena } from '@/lib/alumna/espera-textos';
 import type { ClassView, CoachView, DayView } from '@/lib/alumna/horario';
 import { timeLabel } from '@/lib/booking/time';
@@ -27,6 +27,14 @@ function YaPasaron({ turno, className }: { turno: 'manana' | 'tarde'; className?
   );
 }
 
+/**
+ * C8 (espera-12, DESIGN_RULES §6): en la tarjeta de celular de menos de 316 px por dentro (la de 390 mide 316; la de 360,
+ * 286) «Tu lugar te espera» y «Estás en la lista» se encimaban con la hora. Ahí cede primero su ícono (`@max-[315px]`) y,
+ * si aún no cabe (con «10:00 AM»), el texto baja a dos renglones parejos («Tu lugar / te espera»); la hora no se toca.
+ */
+const CEDE_ICONO = 'size-3.5 shrink-0 @max-[315px]:hidden';
+const CEDE_TEXTO = 'max-lg:whitespace-normal max-lg:text-right max-lg:text-balance';
+
 function Estado({ c, apagada, lista }: { c: ClassView; apagada: boolean; lista: boolean }) {
   const base = 'inline-flex items-center gap-1.5 text-sm leading-5 whitespace-nowrap';
   // La clase apagada baja el color de cada texto (G22, `mas-2c.css:90, 94`): su estado, carbón al 70 % en los dos anchos.
@@ -35,8 +43,8 @@ function Estado({ c, apagada, lista }: { c: ClassView; apagada: boolean; lista: 
   if (lista && c.state === 'llena' && c.lista === 'ofrecida') {
     // G3: en tierra y sin reloj; el reloj va en el renglón de arriba del horario (tarea 11).
     return (
-      <span className={cn(base, 'font-medium text-em')}>
-        <Ticket aria-hidden className="size-3.5" strokeWidth={2} />
+      <span className={cn(base, 'font-medium text-em', CEDE_TEXTO)}>
+        <Ticket aria-hidden className={CEDE_ICONO} strokeWidth={2} />
         Tu lugar te espera
       </span>
     );
@@ -44,8 +52,8 @@ function Estado({ c, apagada, lista }: { c: ClassView; apagada: boolean; lista: 
   if (lista && c.state === 'llena' && c.lista === 'esperando') {
     // G2: en carbón (el color queda para lo que pide actuar).
     return (
-      <span className={cn(base, 'font-medium text-ink')}>
-        <Users aria-hidden className="size-3.5" strokeWidth={2} />
+      <span className={cn(base, 'font-medium text-ink', CEDE_TEXTO)}>
+        <Users aria-hidden className={CEDE_ICONO} strokeWidth={2} />
         Estás en la lista
       </span>
     );
@@ -63,8 +71,9 @@ function Estado({ c, apagada, lista }: { c: ClassView; apagada: boolean; lista: 
     );
   }
   const acento = c.state === 'ultimo' || c.state === 'mia';
+  // El estado común también baja a dos renglones si no cabe: con «10:00» a 360, «Reservas cerradas» (C8, revisión de la tanda 10).
   return (
-    <span className={cn(base, gris, acento && 'font-medium text-em')}>
+    <span className={cn(base, gris, acento && 'font-medium text-em', CEDE_TEXTO)}>
       {c.state === 'mia' ? <Check aria-hidden className="size-3.5" strokeWidth={2} /> : null}
       {c.state === 'ultimo' ? <i aria-hidden className="size-2 rounded-full bg-em" /> : null}
       {c.label}
@@ -89,16 +98,18 @@ function ClaseRow({ c, coach, href, selected, dimmed, verbo, lista }: { c: Class
       {/* G22 (`mas-2c.css:87-94`): ya no se apaga el bloque con opacidad. La foto, al 50 % en los dos anchos; la hora, al 60 %;
           «AM/PM», «con <coach>» y el estado, al 70 %. Así pasan el contraste sobre la tarjeta blanca. */}
       <CoachAvatar coach={coach} size="m" className={cn('lg:hidden', apagada && 'opacity-50')} />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5 lg:contents">
+      {/* Sin `min-w-0`: el bloque no baja del ancho de la hora (es el estado el que cede, C8 espera-12). «con <coach>» no
+          cuenta para ese mínimo (`w-0 min-w-full`): ocupa lo que haya y se corta con «…». */}
+      <span className="flex flex-1 flex-col gap-0.5 lg:contents">
         <Hora time={c.time} apagada={apagada} className="lg:min-w-32" />
-        <span className={cn('truncate text-sm lg:hidden', apagada ? 'text-ink/70' : 'text-(--a-txt2)')}>con {coach.short}</span>
+        <span className={cn('w-0 min-w-full truncate text-sm lg:hidden', apagada ? 'text-ink/70' : 'text-(--a-txt2)')}>con {coach.short}</span>
       </span>
       <CoachAvatar coach={coach} size="s" className={cn('hidden lg:grid', apagada && 'opacity-50')} />
       <span className="hidden min-w-0 flex-1 flex-col gap-1.5 lg:flex">
         <b className={cn('truncate font-medium', apagada && 'text-ink/70')}>con {coach.short}</b>
         <Estado c={c} apagada={apagada} lista={lista} />
       </span>
-      <span className="shrink-0 lg:hidden">
+      <span className="min-w-0 lg:hidden">
         <Estado c={c} apagada={apagada} lista={lista} />
       </span>
       {conLista ? (
@@ -121,7 +132,8 @@ function ClaseRow({ c, coach, href, selected, dimmed, verbo, lista }: { c: Class
   );
   const cls = cn(
     // `.tj` trae un borde transparente de 1 px: la tarjeta mide 86 de alto y el renglón de computadora 73 (74 con su línea).
-    'flex items-center gap-3 rounded-[24px] border border-transparent bg-(--a-card) px-4 py-2.5 shadow-(--a-card-shadow)',
+    // `@container`: el estado mide la tarjeta para ceder su ícono (C8 espera-12).
+    '@container flex items-center gap-3 rounded-[24px] border border-transparent bg-(--a-card) px-4 py-2.5 shadow-(--a-card-shadow)',
     'lg:min-h-[73px] lg:gap-4 lg:rounded-none lg:border-0 lg:bg-transparent lg:px-0 lg:shadow-none lg:not-first:min-h-[74px] lg:not-first:border-t lg:not-first:border-(--a-hair)',
     dimmed && 'max-lg:hidden lg:opacity-[.26]',
     selected && 'lg:-mx-3 lg:rounded-[16px] lg:border-transparent lg:px-3 lg:shadow-[inset_0_0_0_1.5px_var(--ink)] lg:[&+*]:border-transparent',
@@ -171,7 +183,7 @@ export function DayList({ day, coaches, coach, href, selectedId, verbo = 'Reserv
           <p className="text-(--a-txt2) [text-wrap:balance]">
             <b className="font-medium text-ink">{`${quien.short} no da clase este día.`}</b> Arriba se apagan los días en que no da clase.
           </p>
-          <ATextLink onClick={onVerTodas} className={aTextLinkFija + ' text-sm'}>
+          <ATextLink onClick={onVerTodas} className="text-sm">
             Ver todas
           </ATextLink>
         </div>
@@ -187,7 +199,7 @@ export function DayList({ day, coaches, coach, href, selectedId, verbo = 'Reserv
                 {t === 'manana' ? 'Mañana' : 'Tarde'}
               </p>
               {coach && i === primeroCel ? (
-                <ATextLink onClick={onVerTodas} className={aTextLinkFija + ' text-sm lg:hidden'}>
+                <ATextLink onClick={onVerTodas} className="text-sm lg:hidden">
                   Ver todas
                 </ATextLink>
               ) : null}
