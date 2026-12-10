@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ActionResult } from '@/lib/action-result';
-import { GENERIC_ERROR } from '@/lib/messages';
+import { NETWORK_ERROR } from '@/lib/messages';
 import { estadoDeLectura, type EstadoLectura, type Leida } from '@/lib/panel/lectura';
 
 /**
@@ -29,7 +29,8 @@ export function useLectura<T>(clave: string | null, leer: () => Promise<ActionRe
         if (vivo) setLeida({ clave, r });
       },
       () => {
-        if (vivo) setLeida({ clave, r: { ok: false, message: GENERIC_ERROR } });
+        // La acción ya traduce sus propios errores (`toActionError`): si rechaza, no hubo conexión. Como en todo el panel.
+        if (vivo) setLeida({ clave, r: { ok: false, message: NETWORK_ERROR } });
       },
     );
     return () => {

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { BuscarAlumna, ResultadosBusqueda } from '@/components/panel/buscar-alumna';
 import { Button } from '@/components/ui/button';
+import { NETWORK_ERROR } from '@/lib/messages';
 
 const nada = () => {};
 /** Un nombre y un correo largos: el nombre baja de renglón y el correo se corta. */
@@ -20,7 +21,7 @@ export function MuestraBuscar({ abierta: alAbrir }: { abierta: boolean }) {
       </Button>
       <div className="flex max-w-[27.25rem] flex-col gap-6">
         <ResultadosBusqueda estado={{ tipo: 'lista', alumnas: [LARGA, CORTA] }} ultimas={[]} alElegir={nada} alReintentar={nada} />
-        <ResultadosBusqueda estado={{ tipo: 'error', mensaje: 'Algo salió mal. Intenta de nuevo en un momento.' }} ultimas={[]} alElegir={nada} alReintentar={nada} />
+        <ResultadosBusqueda estado={{ tipo: 'error', mensaje: NETWORK_ERROR }} ultimas={[]} alElegir={nada} alReintentar={nada} />
         <ResultadosBusqueda estado={{ tipo: 'buscando' }} ultimas={[]} alElegir={nada} alReintentar={nada} />
       </div>
       <BuscarAlumna open={abierta} onOpenChange={setAbierta} titulo="Buscar una alumna" etiqueta="¿Para quién?" alElegir={() => setAbierta(false)} />
