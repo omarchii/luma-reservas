@@ -225,6 +225,18 @@ describe('acciones del panel de clases', () => {
     expect(r.ok && r.data).toHaveLength(5);
   });
 
+  it('buscar alumnas en «Ver como»: el correo, solo si lo ve la persona que se ve (el usuario, 2026-12-09)', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    const correos = async () => {
+      const r = await buscarAlumnasAction('llena');
+      return r.ok && r.data.map((a) => a.email);
+    };
+    await entra(gerencia);
+    expect(await correos()).toEqual(Array(5).fill(expect.stringContaining('@')));
+    await entra(gerencia, await makeMember(db, { role: 'recepcion', permissions: ['reservas.alumnas'] }));
+    expect(await correos()).toEqual(Array(5).fill(null));
+  });
+
   it('buscar con un texto enorme no falla: usa sus primeras 80 letras', async () => {
     await entra(await makeMember(db, { role: 'recepcion' }));
     const r = await buscarAlumnasAction(`llena${'x'.repeat(100_000)}`);
