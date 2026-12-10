@@ -7,7 +7,7 @@ import { useHijaAbierta } from '@/components/shell/hija-abierta';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import type { SemanaEquipo } from '@/lib/equipo/semana';
 import { nombreDeClase, tituloDeClases } from '@/lib/panel/clases/dia';
-import { hrefClases, lunesDe, type DireccionClases } from '@/lib/panel/clases/direccion';
+import { alAbrirClase, alCerrarClase, hrefClases, lunesDe, type DireccionClases } from '@/lib/panel/clases/direccion';
 import { limitesDeLectura } from '@/lib/panel/clases/reloj';
 import type { VentanaDeDias } from '@/lib/panel/clases/ventana';
 import type { PermissionKey } from '@/lib/permissions/catalog';
@@ -62,22 +62,23 @@ export function ClasesVista({ direccion, ventana, permisos: lista, dia, clase, s
   // Contrato de A5 (madre, «Cómo funciona», punto 4): la clase vive en la dirección. Si se abrió desde el día en esta visita
   // (push), cerrar es `router.back()`; si se llegó directo (un aviso, el Inicio), `replace` al día. Así la ✕, el gesto, el
   // primer paso de «dónde estás» y Atrás dejan lo mismo, el día, sin una entrada de más.
-  const abiertaAqui = useRef(false);
+  // Se guarda cuál: un aviso puede abrir otra encima. Se mira la clase que se ve, no la de la dirección.
+  const enPantalla = conClase ? direccion.clase : null;
+  const abiertaAqui = useRef<string | null>(null);
   useEffect(() => {
-    if (!direccion.clase) abiertaAqui.current = false; // ya cerrada (también con Atrás)
-  }, [direccion.clase]);
+    if (!conClase) abiertaAqui.current = null; // ya cerrada (también con Atrás)
+  }, [conClase]);
   const abrirClase = (id: string) => {
     const href = hrefClases({ dia: direccion.dia, clase: id });
-    // Con otra clase ya abierta, se cambia en su lugar: cerrar sigue dejando el día (y no la clase de antes).
-    if (direccion.clase) return viajar({ clase: id }, () => router.replace(href, { scroll: false }));
-    abiertaAqui.current = true;
-    viajar({ clase: id }, () => router.push(href, { scroll: false }));
+    const { como, aqui } = alAbrirClase({ aqui: abiertaAqui.current, abierta: enPantalla, nueva: id });
+    abiertaAqui.current = aqui;
+    viajar({ clase: id }, () => router[como](href, { scroll: false }));
   };
   const cerrarClase = () => {
-    if (abiertaAqui.current) {
-      abiertaAqui.current = false;
-      router.back();
-    } else viajar({}, () => router.replace(hrefClases({ dia: direccion.dia }), { scroll: false }));
+    const como = alCerrarClase({ aqui: abiertaAqui.current, abierta: enPantalla });
+    abiertaAqui.current = null;
+    if (como === 'back') router.back();
+    else viajar({}, () => router.replace(hrefClases({ dia: direccion.dia }), { scroll: false }));
   };
   // `null` también se dice: con una clase que esta persona no ve, quita la provisional que la dirección puso en el armazón.
   useHijaAbierta(
