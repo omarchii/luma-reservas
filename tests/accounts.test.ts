@@ -7,7 +7,8 @@ import { auditLog, notification, profileChangeRequest, session, teamMember, user
 import { createMember, getMember, insertMember, linkTeamMember, listLinkableTeamMembers, listMembers, resendInvite, setMemberActive, updateMember } from '@/lib/accounts/service';
 import { UserFacingError, isConcurrencyFailure, isPgCode, isUniqueViolation } from '@/lib/errors';
 import { countUnread, listNotifications } from '@/lib/notifications/service';
-import { getUserPermissions, syncCatalog } from '@/lib/permissions/service';
+import { DEFAULT_ROLE_TEMPLATES } from '@/lib/permissions/catalog';
+import { getRoleTemplate, getUserPermissions, syncCatalog } from '@/lib/permissions/service';
 import { submitProfileChange } from '@/lib/team/requests';
 import { createTestDb, makeMember } from './helpers/db';
 
@@ -21,64 +22,56 @@ beforeEach(async () => {
 });
 
 describe('createMember', () => {
-  it('crea a la persona con sus permisos y le manda la invitación', async () => {
+  it('crea a la persona con la plantilla guardada de su puesto y le manda la invitación', async () => {
     const duena = await makeMember(db, { name: 'Ximena' });
-    const { id, inviteSent } = await createMember(
-      db, duena,
-      { name: '  Gaby ', email: 'GABY@Correo.MX ', role: 'coach', permissions: ['estudio.ver', 'perfil.proponer'] },
-      { sendInvite },
-    );
+    const { id, inviteSent } = await createMember(db, duena, { name: '  Gaby ', email: 'GABY@Correo.MX ', role: 'coach' }, { sendInvite });
     expect(inviteSent).toBe(true);
     expect(sendInvite).toHaveBeenCalledWith('gaby@correo.mx');
     const m = await getMember(db, id);
     expect(m).toMatchObject({ name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', active: true, invitationPending: true });
-    expect([...(await getUserPermissions(db, id))].sort()).toEqual(['estudio.ver', 'perfil.proponer']);
+    expect([...(await getUserPermissions(db, id))].sort()).toEqual([...(await getRoleTemplate(db, 'coach'))].sort());
   });
 
   it('rechaza correos de más de 254 letras', async () => {
     const duena = await makeMember(db);
     const email = `${'a'.repeat(250)}@correo.mx`;
-    await expect(createMember(db, duena, { name: 'Gaby', email, role: 'coach', permissions: [] }, { sendInvite })).rejects.toThrow('Revisa el correo');
+    await expect(createMember(db, duena, { name: 'Gaby', email, role: 'coach' }, { sendInvite })).rejects.toThrow('Revisa el correo');
     expect(sendInvite).not.toHaveBeenCalled();
-  });
-
-  it('rechaza listas de permisos más largas que el catálogo', async () => {
-    const duena = await makeMember(db);
-    const permissions = Array.from({ length: 50 }, () => 'estudio.ver');
-    await expect(createMember(db, duena, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions }, { sendInvite })).rejects.toThrow('Revisa los datos.');
   });
 
   it('marca el error como del campo correo cuando se repite', async () => {
     const duena = await makeMember(db);
-    const input = { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach' as const, permissions: [] };
+    const input = { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach' };
     await createMember(db, duena, input, { sendInvite });
     await expect(createMember(db, duena, input, { sendInvite })).rejects.toMatchObject({ field: 'email' });
   });
 
   it('no repite correos', async () => {
     const duena = await makeMember(db);
-    const input = { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach' as const, permissions: [] };
+    const input = { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach' };
     await createMember(db, duena, input, { sendInvite });
     await expect(createMember(db, duena, input, { sendInvite })).rejects.toThrow('Ya hay una persona con ese correo.');
   });
 
   it('valida nombre y correo con mensajes simples', async () => {
     const duena = await makeMember(db);
-    await expect(createMember(db, duena, { name: '', email: 'gaby@correo.mx', role: 'coach', permissions: [] }, { sendInvite })).rejects.toThrow('Escribe su nombre.');
-    await expect(createMember(db, duena, { name: 'Gaby', email: 'gaby@', role: 'coach', permissions: [] }, { sendInvite })).rejects.toThrow('Revisa el correo, parece que le falta algo.');
+    await expect(createMember(db, duena, { name: '', email: 'gaby@correo.mx', role: 'coach' }, { sendInvite })).rejects.toThrow('Escribe su nombre.');
+    await expect(createMember(db, duena, { name: 'Gaby', email: 'gaby@', role: 'coach' }, { sendInvite })).rejects.toThrow('Revisa el correo, parece que le falta algo.');
   });
 
   it('si el correo falla, la persona queda creada y se avisa', async () => {
     const duena = await makeMember(db);
-    const failing = vi.fn(async () => { throw new Error('sin red'); });
-    const { id, inviteSent } = await createMember(db, duena, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: [] }, { sendInvite: failing });
+    const failing = vi.fn(async () => {
+      throw new Error('sin red');
+    });
+    const { id, inviteSent } = await createMember(db, duena, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach' }, { sendInvite: failing });
     expect(inviteSent).toBe(false);
     expect(await getMember(db, id)).not.toBeNull();
   });
 
   it('rechaza a quien no puede manejar cuentas', async () => {
     const coach = await makeMember(db, { role: 'coach' });
-    await expect(createMember(db, coach, { name: 'X', email: 'x@correo.mx', role: 'coach', permissions: [] }, { sendInvite })).rejects.toThrow(UserFacingError);
+    await expect(createMember(db, coach, { name: 'X', email: 'x@correo.mx', role: 'coach' }, { sendInvite })).rejects.toThrow(UserFacingError);
   });
 });
 
@@ -119,17 +112,17 @@ describe('setMemberActive', () => {
 });
 
 describe('updateMember y resendInvite', () => {
-  it('cambia nombre y rol sin tocar permisos', async () => {
+  it('cambia el nombre; el puesto y los permisos no', async () => {
     const duena = await makeMember(db);
     const coach = await makeMember(db, { name: 'Gaby', role: 'coach' });
-    await updateMember(db, duena, coach.id, { name: 'Gabriela', role: 'recepcion' });
-    expect(await getMember(db, coach.id)).toMatchObject({ name: 'Gabriela', role: 'recepcion' });
-    expect([...(await getUserPermissions(db, coach.id))].sort()).toEqual(['clases.nota', 'clases.ver_propias', 'lista.pasar', 'perfil.proponer', 'salud.ver_propias']);
+    await updateMember(db, duena, coach.id, { name: 'Gabriela' });
+    expect(await getMember(db, coach.id)).toMatchObject({ name: 'Gabriela', role: 'coach' });
+    expect([...(await getUserPermissions(db, coach.id))].sort()).toEqual([...DEFAULT_ROLE_TEMPLATES.coach].sort());
   });
 
   it('reenvía la invitación solo si no ha puesto contraseña', async () => {
     const duena = await makeMember(db);
-    const { id } = await createMember(db, duena, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: [] }, { sendInvite });
+    const { id } = await createMember(db, duena, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach' }, { sendInvite });
     await resendInvite(db, duena, id, { sendInvite });
     expect(sendInvite).toHaveBeenCalledTimes(2);
     await db.update(user).set({ emailVerified: true }).where(eq(user.id, id));
@@ -155,16 +148,9 @@ describe('ajustes', () => {
     expect(rows).toHaveLength(1);
   });
 
-  it('permisos que no son lista dan un mensaje simple', async () => {
-    const duena = await makeMember(db);
-    await expect(
-      createMember(db, duena, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: 'x' as unknown as string[] }, { sendInvite }),
-    ).rejects.toThrow('Revisa los datos.');
-  });
-
   it('insertMember normaliza el correo antes de revisar duplicados', async () => {
-    await insertMember(db, { name: 'G', email: 'g@x.mx', role: 'coach', permissions: [] }, null);
-    await expect(insertMember(db, { name: 'G', email: 'G@X.MX', role: 'coach', permissions: [] }, null)).rejects.toThrow('Ya hay una persona con ese correo.');
+    await insertMember(db, { name: 'G', email: 'g@x.mx', role: 'coach' }, null);
+    await expect(insertMember(db, { name: 'G', email: 'G@X.MX', role: 'coach' }, null)).rejects.toThrow('Ya hay una persona con ese correo.');
   });
 
   it('isUniqueViolation reconoce el error real de la base y un objeto simple', async () => {
@@ -195,17 +181,17 @@ describe('ficha del equipo', () => {
   it('al agregar a una coach se liga con su ficha', async () => {
     const duena = await makeMember(db);
     const fichaId = await ficha('Gaby');
-    const { id } = await createMember(db, duena, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: ['perfil.proponer'], teamMemberId: fichaId }, { sendInvite });
+    const { id } = await createMember(db, duena, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', teamMemberId: fichaId }, { sendInvite });
     expect((await getMember(db, id))?.teamMember).toEqual({ id: fichaId, name: 'Gaby' });
   });
 
-  it('Gerencia también se liga con su ficha, sin permisos de más', async () => {
+  it('Gerencia también se liga con su ficha y empieza con lo de su puesto', async () => {
     const duena = await makeMember(db);
     const fichaId = await ficha('Ximena');
-    const { id } = await createMember(db, duena, { name: 'Ximena', email: 'ximena2@correo.mx', role: 'duena', permissions: ['estudio.ver'], teamMemberId: fichaId }, { sendInvite });
+    const { id } = await createMember(db, duena, { name: 'Ximena', email: 'ximena2@correo.mx', role: 'duena', teamMemberId: fichaId }, { sendInvite });
     const m = await getMember(db, id);
     expect(m?.teamMember).toEqual({ id: fichaId, name: 'Ximena' });
-    expect(m?.permissions).toEqual(['estudio.ver']);
+    expect([...(m?.permissions ?? [])].sort()).toEqual([...(await getRoleTemplate(db, 'duena'))].sort());
   });
 
   it('si la ficha ya es de otra persona, no crea la cuenta', async () => {
@@ -213,7 +199,7 @@ describe('ficha del equipo', () => {
     const otra = await makeMember(db, { role: 'coach' });
     const fichaId = await ficha('Gaby', otra.id);
     await expect(
-      createMember(db, duena, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: [], teamMemberId: fichaId }, { sendInvite }),
+      createMember(db, duena, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', teamMemberId: fichaId }, { sendInvite }),
     ).rejects.toThrow('Esa ficha ya está ligada a otra persona.');
     expect((await listMembers(db)).some((m) => m.email === 'gaby@correo.mx')).toBe(false);
     expect(sendInvite).not.toHaveBeenCalled();
@@ -221,7 +207,7 @@ describe('ficha del equipo', () => {
 
   it('una ficha que no existe o un id raro da un mensaje simple y no crea la cuenta', async () => {
     const duena = await makeMember(db);
-    const base = { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach' as const, permissions: [] };
+    const base = { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach' };
     await expect(createMember(db, duena, { ...base, teamMemberId: 'no-es-un-id' }, { sendInvite })).rejects.toThrow('Elige su ficha de la lista.');
     await expect(createMember(db, duena, { ...base, teamMemberId: '00000000-0000-0000-0000-000000000000' }, { sendInvite })).rejects.toThrow('No encontramos esa ficha');
     expect((await listMembers(db)).some((m) => m.email === 'gaby@correo.mx')).toBe(false);

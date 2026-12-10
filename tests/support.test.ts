@@ -25,7 +25,7 @@ describe('cuenta de Soporte', () => {
 
   it('nadie del estudio la edita, la desactiva ni le cambia permisos', async () => {
     const { db, gerente, soporte } = await setup();
-    await expect(updateMember(db, gerente, soporte.id, { name: 'Otro', role: 'coach' })).rejects.toThrow('No encontramos a esa persona.');
+    await expect(updateMember(db, gerente, soporte.id, { name: 'Otro' })).rejects.toThrow('No encontramos a esa persona.');
     await expect(setMemberActive(db, gerente, soporte.id, false)).rejects.toThrow('No encontramos a esa persona.');
     await expect(setUserPermission(db, gerente, soporte.id, 'web.publicar', false)).rejects.toThrow('No encontramos a esa persona.');
   });

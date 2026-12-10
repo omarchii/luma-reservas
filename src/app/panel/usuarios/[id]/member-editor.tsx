@@ -24,7 +24,7 @@ import { NETWORK_ERROR } from '@/lib/messages';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { pistaDeFicha, type PuestoVista } from '@/lib/puestos/nombres';
 import { cn } from '@/lib/utils';
-import { linkTeamMemberAction, resendInviteAction, setActiveAction, updateMemberAction } from '../actions';
+import { cambiarPuestoAction, linkTeamMemberAction, resendInviteAction, setActiveAction, updateMemberAction } from '../actions';
 import { EmailEditor } from './email-editor';
 import { PermissionsCard } from './permissions-card';
 import { SELECT_CLASS } from '@/components/kit/select-class';
@@ -86,6 +86,9 @@ export function MemberEditor({
   const nameDirty = editingName && name.trim() !== saved.name;
   const [savingRole, setSavingRole] = useState<string | null>(null);
   const roleInFlight = useRef(false);
+  /** Lo que enseñan los interruptores al empezar. Con «Su puesto» cambian todos: `vuelta` los vuelve a poner con lo del servidor. */
+  const [permisos, setPermisos] = useState({ vuelta: 0, lista: member.permissions });
+  const permsRef = useRef<HTMLDivElement>(null);
 
   // ── Cuenta ───────────────────────────────────────────────────
   const [active, setActive] = useState(member.active);
@@ -121,7 +124,6 @@ export function MemberEditor({
   }
 
   const role = saved.role;
-  const nombreDe = (k: string) => puestos.find((p) => p.clave === k)?.nombre ?? k;
   const teamDirty = teamChoice !== savedTeam;
   // La solicitud abierta es de la ficha que tenía al abrir la pantalla; si ya se cambió, ya se retiró.
   const withdrawsRequest = team.openRequest && savedTeam === (team.linked?.id ?? '') && teamDirty;
@@ -151,7 +153,7 @@ export function MemberEditor({
 
   async function saveName(e: React.FormEvent) {
     e.preventDefault();
-    if (!saved.role || nameInFlight.current) return;
+    if (nameInFlight.current) return;
     if (!nameDirty) {
       setEditingName(false);
       return;
@@ -167,7 +169,7 @@ export function MemberEditor({
     setSavingName(true);
     const sent = name.trim();
     try {
-      const r = await updateMemberAction(member.id, { name: sent, role: saved.role });
+      const r = await updateMemberAction(member.id, { name: sent });
       if (r.ok) {
         setSaved((s) => ({ ...s, name: sent }));
         setName(sent);
@@ -189,16 +191,21 @@ export function MemberEditor({
     }
   }
 
-  // ── Rol (se guarda solo, con Deshacer) ───────────────────────
-  async function sendRole(next: string): Promise<ActionResult<void>> {
-    // Un Deshacer no se cruza con otro cambio de rol que todavía se está guardando.
-    if (roleInFlight.current) return { ok: false, message: 'Espera a que termine de guardarse su rol e intenta de nuevo.' };
+  // ── Puesto: «Su puesto» de una vez; sus permisos pasan a ser los del puesto (plan de Ajustes, A6). Sin «Deshacer». ──
+  async function sendRole(next: string): Promise<Awaited<ReturnType<typeof cambiarPuestoAction>>> {
+    if (roleInFlight.current) return { ok: false, message: 'Espera a que termine de guardarse su puesto e intenta de nuevo.' };
+    // Un permiso a medio guardar caería encima de los del puesto nuevo.
+    if (permsBusy) return { ok: false, message: 'Espera a que terminen de guardarse sus permisos e intenta de nuevo.' };
     roleInFlight.current = true;
     setSavingRole(next);
     try {
-      const r = await updateMemberAction(member.id, { name: saved.name, role: next });
+      const r = await cambiarPuestoAction(member.id, next);
       if (r.ok) {
+        const conFoco = permsRef.current?.contains(document.activeElement);
         setSaved((s) => ({ ...s, role: next }));
+        setPermisos((p) => ({ vuelta: p.vuelta + 1, lista: r.data.ahora.permisos }));
+        // La tarjeta se vuelve a poner: quien estaba en la pista con el teclado sigue en su puesto elegido.
+        if (conFoco) setTimeout(() => permsRef.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus(), 0);
         router.refresh();
       }
       return r;
@@ -211,14 +218,13 @@ export function MemberEditor({
   }
 
   async function changeRole(next: string) {
-    const before = saved.role;
     const r = await sendRole(next);
     if (!r.ok) {
       toast.error(r.message);
       return;
     }
-    if (before) showUndo(`${saved.name} ahora es ${nombreDe(next)}. Sus permisos no cambiaron.`, () => sendRole(before));
-    else toast.success(`${saved.name} ahora es ${nombreDe(next)}.`);
+    toast.dismiss(); // el «Deshacer» de un permiso de antes ya no va: sus permisos son otros
+    toast.success(`${r.data.nombre} ahora es ${r.data.puesto}. Sus permisos son los de ese puesto.`);
   }
 
   // ── Activa / desactivada ─────────────────────────────────────
@@ -432,18 +438,20 @@ export function MemberEditor({
           </section>
         </aside>
 
-        <div className="flex min-w-0 flex-col gap-6">
+        <div ref={permsRef} className="flex min-w-0 flex-col gap-6">
           <PermissionsCard
+            key={permisos.vuelta}
             memberId={member.id}
             name={name0}
             role={role}
             savingRole={savingRole}
             onChangeRole={(r) => void changeRole(r)}
-            initial={member.permissions}
+            initial={permisos.lista}
             templates={templates}
             puestos={puestos}
             isSelf={isSelf}
-            active={active}
+            // Mientras se guarda su puesto no se mueve ningún permiso: los del puesto nuevo los reemplazan.
+            active={active && savingRole === null}
             onBusyChange={setPermsBusy}
             className={card}
           />

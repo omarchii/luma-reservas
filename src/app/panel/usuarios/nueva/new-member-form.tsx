@@ -110,7 +110,6 @@ export function NewMemberForm({
         name,
         email,
         role,
-        permissions: templates[role] ?? [],
         teamMemberId: teamMemberId || null,
       });
       if (!r.ok) {

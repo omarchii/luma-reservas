@@ -37,7 +37,7 @@ function tokenFrom(url: string) {
 
 describe('sendInvite', () => {
   it('manda la bienvenida con un enlace que Better Auth acepta para poner contraseña', async () => {
-    const id = await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: [] }, null);
+    const id = await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach' }, null);
     await createInviteSender({ db, auth, send })('GABY@correo.mx ');
 
     expect(sent).toHaveLength(1);
@@ -58,14 +58,14 @@ describe('sendInvite', () => {
   });
 
   it('a quien ya tiene contraseña le manda el texto de cambio', async () => {
-    const id = await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: [] }, null);
+    const id = await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach' }, null);
     await db.update(user).set({ emailVerified: true }).where(eq(user.id, id));
     await createInviteSender({ db, auth, send })('gaby@correo.mx');
     expect(sent[0].subject).toBe('Cambia tu contraseña de LÜMA');
   });
 
   it('avisa si el correo no sale', async () => {
-    await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: [] }, null);
+    await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach' }, null);
     const failing = async () => { throw new Error('Resend respondió 500'); };
     await expect(createInviteSender({ db, auth, send: failing })('gaby@correo.mx')).rejects.toThrow('Resend respondió 500');
   });
@@ -73,14 +73,14 @@ describe('sendInvite', () => {
   it('no manda nada a quien no existe o está desactivada', async () => {
     const sendInvite = createInviteSender({ db, auth, send });
     await expect(sendInvite('nadie@correo.mx')).rejects.toThrow('No encontramos a esa persona.');
-    const id = await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: [] }, null);
+    const id = await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach' }, null);
     await db.update(user).set({ active: false }).where(eq(user.id, id));
     await expect(sendInvite('gaby@correo.mx')).rejects.toThrow('Primero reactiva a esta persona.');
     expect(send).not.toHaveBeenCalled();
   });
 
   it('el enlace se guarda con hash, no en texto', async () => {
-    await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: [] }, null);
+    await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach' }, null);
     await createInviteSender({ db, auth, send })('gaby@correo.mx');
     const token = tokenFrom(linkOf(sent[0].text));
     const rows = await db.select().from(verification);
@@ -90,7 +90,7 @@ describe('sendInvite', () => {
   });
 
   it('reenviar borra el enlace anterior (también con hash)', async () => {
-    await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: [] }, null);
+    await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach' }, null);
     const sender = createInviteSender({ db, auth, send });
     await sender('gaby@correo.mx');
     await sender('gaby@correo.mx');
@@ -100,7 +100,7 @@ describe('sendInvite', () => {
 
 describe('findResetLinkPerson', () => {
   it('reconoce el enlace vivo y deja de reconocerlo al usarse o vencer', async () => {
-    await insertMember(db, { name: 'Gaby López', email: 'gaby@correo.mx', role: 'coach', permissions: [] }, null);
+    await insertMember(db, { name: 'Gaby López', email: 'gaby@correo.mx', role: 'coach' }, null);
     await createInviteSender({ db, auth, send })('gaby@correo.mx');
     const token = tokenFrom(linkOf(sent[0].text));
 
@@ -114,7 +114,7 @@ describe('findResetLinkPerson', () => {
   });
 
   it('un enlace ya usado no sirve', async () => {
-    await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: [] }, null);
+    await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach' }, null);
     await createInviteSender({ db, auth, send })('gaby@correo.mx');
     const token = tokenFrom(linkOf(sent[0].text));
     await auth.api.resetPassword({ body: { token, newPassword: 'gaby-nueva-123' } });

@@ -3,12 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { eq } from 'drizzle-orm';
 import { closeDb, db } from '../src/db';
-import { account, user } from '../src/db/schema';
+import { account, user, userPermission } from '../src/db/schema';
 import { insertMember } from '../src/lib/accounts/service';
 import { auth } from '../src/lib/auth';
 import { UserFacingError } from '../src/lib/errors';
 import { sendInvite } from '../src/lib/invite';
-import { getRoleTemplate, syncCatalog } from '../src/lib/permissions/service';
+import { syncCatalog } from '../src/lib/permissions/service';
 
 const USAGE = 'Uso: pnpm crear-duena --nombre "Ximena" --correo ximena@correo.mx [--contrasena x]';
 
@@ -44,7 +44,11 @@ async function main() {
 
   try {
     await syncCatalog(db);
-    const id = await insertMember(db, { name, email, role: 'duena', permissions: await getRoleTemplate(db, 'duena') }, null);
+    // Con la plantilla guardada de Gerencia, que el alta lee de la tabla (siempre con puesto).
+    const id = await insertMember(db, { name, email, role: 'duena' }, null);
+    // Es la herramienta de rescate: Gerencia puede haber quitado «Manejar las cuentas» de lo que trae su puesto, y quien se
+    // crea aquí tiene que poder dar puestos. Se le da aparte, aunque la plantilla no lo traiga.
+    await db.insert(userPermission).values({ userId: id, permissionKey: 'cuentas.gestionar' }).onConflictDoNothing();
 
     if (password !== undefined) {
       // Misma forma que la cuenta que crea Better Auth al poner contraseña (providerId 'credential', accountId = userId).

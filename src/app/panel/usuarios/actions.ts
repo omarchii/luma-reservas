@@ -6,12 +6,12 @@ import { db } from '@/db';
 import { bool, obj, str, strOrNull } from '@/lib/action-input';
 import { runAction, type ActionResult } from '@/lib/action-result';
 import { requestEmailChange } from '@/lib/accounts/email-change';
-import { createMember, linkTeamMember, resendInvite, setMemberActive, updateMember, type MemberInput } from '@/lib/accounts/service';
+import { createMember, linkTeamMember, resendInvite, setMemberActive, updateMember, volverAInvitar, type MemberInput } from '@/lib/accounts/service';
 import { auth } from '@/lib/auth';
 import { sendEmail } from '@/lib/email';
 import { sendInvite } from '@/lib/invite';
 import { entrada, marca, texto } from '@/lib/equipo/sesion';
-import { regresarAPuesto, restaurarPermisos, type PermisosDe, type Regreso } from '@/lib/permissions/puesto';
+import { cambiarPuesto, regresarAPuesto, restaurarPermisos, type PermisosDe, type Regreso } from '@/lib/permissions/puesto';
 import { setUserPermission } from '@/lib/permissions/service';
 
 function refresh(id?: string) {
@@ -20,16 +20,18 @@ function refresh(id?: string) {
   if (id) revalidatePath(`/panel/usuarios/${id}`);
 }
 
+/** Agregar persona. El puesto se revisa contra la tabla y sus permisos salen del servidor (duda 7). */
 export async function createMemberAction(input: MemberInput): Promise<ActionResult<{ id: string; inviteSent: boolean }>> {
   const r = await runAction((actor) => createMember(db, actor, obj(input) as MemberInput, { sendInvite }));
   if (r.ok) refresh();
   return r;
 }
 
-export async function updateMemberAction(id: string, input: { name: string; role: string }): Promise<ActionResult<void>> {
+/** «Su nombre y su correo»: aquí solo el nombre (el correo va por `changeEmailAction`; el puesto, por «Su puesto»). */
+export async function updateMemberAction(id: string, input: { name: string }): Promise<ActionResult<void>> {
   const r = await runAction(async (actor) => {
     const i = obj(input);
-    await updateMember(db, actor, str(id), { name: i.name as string, role: i.role as string });
+    await updateMember(db, actor, str(id), { name: i.name as string });
   });
   if (r.ok) refresh(id);
   return r;
@@ -45,6 +47,8 @@ export async function setPermissionAction(id: string, key: string, enabled: bool
 
 /** El id de una persona del equipo (texto de Better Auth). */
 const idPersona = texto.min(1).max(100);
+/** La clave de un puesto: la tabla dice si existe (`puestoParaDar`); esto frena lo que no es texto o es absurdo. */
+const clavePuesto = texto.min(1).max(40);
 const restaurarSchema = z.object({ permisos: z.array(texto.max(60)).max(100), marca });
 
 /** «Regresar a lo de su puesto», de una vez. Devuelve lo que tenía (`antes`) y la marca de lo que quedó, para «Deshacer». */
@@ -61,6 +65,13 @@ export async function restaurarPermisosAction(id: string, input: { permisos: str
   return r;
 }
 
+/** «Su puesto»: le cambia el puesto y sus permisos pasan a ser los de ese puesto, de una vez. Sin «Deshacer». */
+export async function cambiarPuestoAction(id: string, puesto: string): Promise<ActionResult<Regreso>> {
+  const r = await runAction((actor) => cambiarPuesto(db, actor, { userId: entrada(idPersona, id), puesto: entrada(clavePuesto, puesto) }));
+  if (r.ok) refresh(id);
+  return r;
+}
+
 export async function setActiveAction(id: string, active: boolean): Promise<ActionResult<void>> {
   const r = await runAction((actor) => setMemberActive(db, actor, str(id), bool(active)));
   if (r.ok) refresh(id);
@@ -69,6 +80,13 @@ export async function setActiveAction(id: string, active: boolean): Promise<Acti
 
 export async function resendInviteAction(id: string): Promise<ActionResult<void>> {
   return runAction((actor) => resendInvite(db, actor, str(id), { sendInvite }));
+}
+
+/** «Volver a invitarla» (duda 3). Se refresca siempre: si el correo no sale, la cuenta ya quedó activa. */
+export async function volverAInvitarAction(id: string): Promise<ActionResult<void>> {
+  const r = await runAction((actor) => volverAInvitar(db, actor, entrada(idPersona, id), { sendInvite }));
+  refresh();
+  return r;
 }
 
 export async function changeEmailAction(id: string, email: string): Promise<ActionResult<'invitacion' | 'por_confirmar'>> {

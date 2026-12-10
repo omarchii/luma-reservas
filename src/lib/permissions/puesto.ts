@@ -24,6 +24,13 @@ import { assertActorStillCan, assertCan, countActiveHolders, getRoleTemplate, lo
 export const SIN_PUESTO = 'Todavía no tiene puesto. Elige uno.';
 const NO_ESTA = 'No encontramos a esa persona.';
 const ULTIMA = 'Tiene que quedar al menos una persona que pueda manejar las cuentas.';
+/** «Su puesto» sobre la propia cuenta (duda 4): el mismo texto que `setUserPermission` (`service.ts`). */
+export const NO_TE_LO_QUITES = 'No puedes quitarte este permiso. Pídeselo a otra persona que maneje las cuentas.';
+/**
+ * Invitar o «Su puesto» con un puesto que otra persona quitó mientras tanto (spec, renglón 753). Vive aquí y no en
+ * `src/lib/puestos/cambiar.ts`: aquel es server-only y el alta corre también en los scripts, fuera de Next.
+ */
+export const PUESTO_YA_NO_EXISTE_ELIGE = 'Ese puesto ya no existe. Elige otro.';
 
 /** Lo que tiene una persona, en el orden del catálogo, con su marca (la que manda «Deshacer»). */
 export type PermisosDe = { permisos: PermissionKey[]; marca: string };
@@ -129,5 +136,46 @@ export async function restaurarPermisos(db: DbOrTx, actor: Actor, input: { userI
       await logAudit(tx, { actorId: actor.id, action: 'permiso.puesto_deshacer', entity: 'user', entityId: p.id, summary: `Deshizo el regreso de ${p.name} a lo de su puesto`, fields: r.rastro });
     }
     return r.ahora;
+  });
+}
+
+/**
+ * El puesto que se va a dar, bloqueado hasta que termine la transacción con FOR KEY SHARE, el mismo candado que pide la
+ * llave foránea: así nadie lo quita a la mitad (`quitarPuesto` lo pide FOR UPDATE y espera; si llegó antes, aquí ya no
+ * se encuentra). Si no está: PUESTO_YA_NO_EXISTE_ELIGE. Lo usan «Su puesto» y el alta (`insertMember`).
+ */
+export async function puestoParaDar(tx: DbOrTx, clave: string): Promise<{ clave: string; nombre: string }> {
+  const [p] = await tx.select({ clave: puesto.clave, nombre: puesto.nombre }).from(puesto).where(eq(puesto.clave, clave)).for('key share');
+  if (!p) throw new UserFacingError(PUESTO_YA_NO_EXISTE_ELIGE);
+  return p;
+}
+
+/**
+ * «Su puesto» (spec, renglones 730 a 733): le cambia el puesto y la deja con la plantilla guardada de ese puesto, en una
+ * transacción, con el candado de las cuentas. Cuida lo mismo que `regresarAPuesto` (la última que maneja las cuentas,
+ * Soporte, «Aprobar cambios de perfil»), salvo una cosa: si dejaría a quien actúa sin «Manejar las cuentas del equipo»,
+ * no guarda nada y lo dice (NO_TE_LO_QUITES, duda 4); `regresarAPuesto` se lo deja sin avisar. Cualquier puesto de la
+ * tabla, nunca «Sin puesto». Sin «Deshacer». Sin cambios, sin bitácora.
+ */
+export async function cambiarPuesto(db: DbOrTx, actor: Actor, input: { userId: string; puesto: string }): Promise<Regreso> {
+  assertCan(actor, 'cuentas.gestionar');
+  if (typeof input.puesto !== 'string' || input.puesto.length === 0) throw new UserFacingError('Revisa los datos.');
+  return db.transaction(async (tx) => {
+    await lockAccountAdmin(tx);
+    await assertActorStillCan(tx, actor, 'cuentas.gestionar');
+    const p = await persona(tx, input.userId);
+    const nuevo = await puestoParaDar(tx, input.puesto);
+    const plantilla = new Set(await getRoleTemplate(tx, nuevo.clave));
+    // Quien actúa tiene el permiso (assertActorStillCan): si el puesto nuevo no lo trae, se lo quitaría (duda 4).
+    if (p.id === actor.id && !plantilla.has('cuentas.gestionar')) throw new UserFacingError(NO_TE_LO_QUITES);
+    const cambiaPuesto = p.role !== nuevo.clave;
+    // Primero el puesto: así, desde aquí, la cuenta ya no es «sin puesto» para nadie que la lea en esta transacción.
+    if (cambiaPuesto) await tx.update(user).set({ role: nuevo.clave, updatedAt: new Date() }).where(eq(user.id, p.id));
+    // `p` sin cambiar: `dejarCon` mira su puesto de antes (una cuenta sin puesto no era de las que manejan las cuentas).
+    const { rastro: fields, ...r } = await dejarCon(tx, actor, p, plantilla);
+    if (cambiaPuesto || r.cambios > 0) {
+      await logAudit(tx, { actorId: actor.id, action: 'cuenta.puesto', entity: 'user', entityId: p.id, summary: `Pasó a ${p.name} a ${nuevo.nombre}`, fields });
+    }
+    return { nombre: p.name, puesto: nuevo.nombre, ...r };
   });
 }

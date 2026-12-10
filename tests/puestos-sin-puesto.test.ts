@@ -122,9 +122,9 @@ describe('Soporte y el alta leen el puesto de la tabla', () => {
   });
 
   it('la bitácora del alta dice el nombre del puesto que está en la tabla', async () => {
-    await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: [] }, null);
-    await insertMember(db, { name: 'Vero', email: 'vero@correo.mx', role: 'recepcion', permissions: [] }, null);
-    await insertMember(db, { name: 'Ximena', email: 'ximena@correo.mx', role: 'duena', permissions: [] }, null);
+    await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach' }, null);
+    await insertMember(db, { name: 'Vero', email: 'vero@correo.mx', role: 'recepcion' }, null);
+    await insertMember(db, { name: 'Ximena', email: 'ximena@correo.mx', role: 'duena' }, null);
     const frases = (await db.select({ s: auditLog.summary }).from(auditLog)).map((r) => r.s).sort();
     expect(frases).toEqual(['Agregó a Gaby (Coach)', 'Agregó a Vero (Recepción)', 'Agregó a Ximena (Gerencia)']);
   });
