@@ -201,7 +201,7 @@ export function DetalleAlumnaClase({ datos, pila, className }: { datos: AlumnaDe
 
 // 40 a la vista con línea fina (p1-linea.css:157) y 44 para el dedo (el ::after crece 2 por lado).
 const REDONDO =
-  "relative grid size-10 place-items-center rounded-full bg-surface text-ink shadow-[inset_0_0_0_1px_var(--line)] outline-none after:absolute after:-inset-0.5 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-transform motion-safe:duration-[160ms] motion-safe:ease-ui motion-safe:active:scale-[.94] lg:hover:text-em";
+  "relative grid size-10 place-items-center rounded-full bg-surface text-ink shadow-[inset_0_0_0_1px_var(--line)] outline-none after:absolute after:-inset-0.5 after:content-[''] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-transform motion-safe:duration-[160ms] motion-safe:ease-ui motion-safe:active:scale-[.94] lg:hover:text-em";
 
 /**
  * El teléfono con llamar y WhatsApp, como una sola pieza (la usan también las tareas 11 y 12 del Inicio). Sin ligas
@@ -249,7 +249,7 @@ function Circulos({ acciones, alumnaId, entradas, alTocar }: CirculosProps) {
     <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${acciones.length}, minmax(0, 1fr))` }}>
       {acciones.map((a) => {
         const { icono, texto } = CIRCULO[a];
-        const clases = cn('group flex min-h-[5.25rem] flex-col items-center gap-2 rounded-[1.25rem] py-0.5 text-center outline-none focus-visible:outline-2 focus-visible:outline-ink', a === 'cancelar' && 'text-irreversible');
+        const clases = cn('group flex min-h-[5.25rem] flex-col items-center gap-2 rounded-[1.25rem] py-0.5 text-center outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ink', a === 'cancelar' && 'text-irreversible');
         const dentro = (
           <>
             <span
