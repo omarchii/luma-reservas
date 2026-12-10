@@ -1128,6 +1128,37 @@ test.describe('Buscador, con la dueña', () => {
     await expect(page.getByRole('heading', { level: 1, name: /Gaby/ })).toBeVisible();
   });
 
+  test('un Enter antes de que lleguen las personas no abre a otra si cambias lo escrito', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'El buscador es solo de computadora.');
+    await visit(page, '/panel/ajustes');
+    // La lista de personas tarda: se detiene su respuesta hasta soltarla.
+    let soltar = () => {};
+    const suelta = new Promise<void>((listo) => (soltar = listo));
+    await page.route('**/panel/ajustes', async (ruta) => {
+      if (ruta.request().method() === 'POST') await suelta;
+      await ruta.continue();
+    });
+    // Cada ficha o cuenta que se pida queda anotada: así se sabe si alguna se abrió, aunque la pantalla no alcance a cambiar.
+    const abiertas: string[] = [];
+    page.on('request', (r) => {
+      if (/\/panel\/(equipo|usuarios)\/[0-9a-f-]{36}/.test(r.url())) abiertas.push(r.url());
+    });
+    const pedida = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/panel/ajustes'));
+    await page.keyboard.press('Control+k');
+    await pedida;
+    const campo = page.getByRole('combobox', { name: 'Buscar' });
+    await campo.fill('gaby');
+    await page.keyboard.press('Enter');
+    await campo.fill('valeria');
+    soltar();
+    await expect(page.getByRole('option', { name: /Valeria/ }).first()).toBeVisible();
+    // Aquel Enter ya no vale: el buscador sigue abierto y sirve para ir a otro lado, sin pasar por nadie.
+    await campo.fill('galería');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/panel\/galeria$/);
+    expect(abiertas).toEqual([]);
+  });
+
   test('con cambios sin guardar, el buscador pregunta antes de salir', async ({ page }, info) => {
     test.skip(info.project.name !== 'computadora', 'El buscador es solo de computadora.');
     // En Estudio el cambio vive en una hoja (modal: el buscador no se alcanza); la ficha de una persona lo tiene en la pantalla.

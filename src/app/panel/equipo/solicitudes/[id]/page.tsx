@@ -30,7 +30,7 @@ export default async function SolicitudPage({ params }: { params: Promise<{ id: 
   // Ya respondida: la pantalla de "Aprobado" o "Mensaje mandado", también al volver a abrirla.
   if (r.status === 'aprobada' || r.status === 'rechazada') {
     return (
-      <div className="mx-auto flex max-w-6xl flex-col gap-6 lg:gap-8">
+      <div className="flex flex-col gap-6 lg:gap-8">
         <CrumbName name={`Solicitud de ${m.name}`} />
         {r.status === 'aprobada' ? (
           <Answered
@@ -63,7 +63,7 @@ export default async function SolicitudPage({ params }: { params: Promise<{ id: 
   const n = changes.length;
 
   return (
-    <div className="@container mx-auto flex max-w-6xl flex-col gap-6 lg:gap-8">
+    <div className="@container flex flex-col gap-6 lg:gap-8">
       <CrumbName name={`Solicitud de ${m.name}`} />
       <header className="flex items-center gap-4">
         <Avatar name={m.name} src={m.photo?.small} className="size-16 text-2xl" />

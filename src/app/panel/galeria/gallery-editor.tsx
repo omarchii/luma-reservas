@@ -189,12 +189,10 @@ export function GalleryEditor({ slots, cabeza }: { slots: Slot[]; /** El título
       }
     >
       {cabeza}
-      {/* Angosta (< 46rem de contenedor; dibujo: d-main ≤ 820), la pista a todo lo ancho y con menos relleno (p5-v2.css:165 y 173):
-          a 1024 con la columna le quedan 316 px, a 736 unos 276 y a 390 con la letra «más grande», 330. Ahí el relleno mínimo de cada
-          opción es de 2: como crecen para llenar la pista, donde sobra lugar se ven igual que con los 8 del dibujo, y donde no, caben. */}
+      {/* Angosta (< 46rem de contenedor; dibujo: d-main ≤ 820), la pista a todo lo ancho (p5-v2.css:165 y 173); se aprieta sola. */}
       <Pista
         label="Página"
-        className="self-stretch @min-[46rem]:self-start @max-[46rem]:*:px-0.5!"
+        className="self-stretch @min-[46rem]:self-start"
         options={GALLERY_PAGES.map((p) => ({ value: p.key, label: p.label }))}
         value={page}
         onChange={(p) => {

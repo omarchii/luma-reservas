@@ -170,17 +170,20 @@ export function PermissionsCard({
         <span id="role-label" className="text-[15px] font-medium">
           Su rol
         </span>
-        <Pista
-          labelledBy="role-label"
-          options={ROLE_ORDER.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
-          value={savingRole ?? role}
-          busyValue={savingRole}
-          disabled={savingRole !== null}
-          onChange={onChangeRole}
-          // El rol se guarda solo: con el teclado, las flechas no guardan cada rol por el que pasa.
-          selectOnFocus={false}
-          className="self-start"
-        />
+        {/* Su contenedor: en computadora la letra de la pista se aprieta contra el ancho de esta columna, no el de la ventana. */}
+        <div className="@container flex flex-col">
+          <Pista
+            labelledBy="role-label"
+            options={ROLE_ORDER.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
+            value={savingRole ?? role}
+            busyValue={savingRole}
+            disabled={savingRole !== null}
+            onChange={onChangeRole}
+            // El rol se guarda solo: con el teclado, las flechas no guardan cada rol por el que pasa.
+            selectOnFocus={false}
+            className="self-start"
+          />
+        </div>
         {!role && <p className="text-muted-foreground">Todavía no tiene rol. Elige uno.</p>}
       </div>
 

@@ -92,6 +92,7 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
   const go = useCallback(
     (item: SearchItem | undefined) => {
       if (!item) return;
+      pendingEnter.current = null; // ya eligió: la lista que llegue tarde no abre otra cosa
       // Con cambios sin guardar, la misma hoja «¿Salir sin guardar?» que la ✕ y los enlaces; sin cambios, salta directo.
       preguntando.current = pedirSalir(() => router.push(item.href), trigger.current);
       setOpen(false);
@@ -274,6 +275,7 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
                 placeholder="¿A dónde vamos?"
                 value={query}
                 onChange={(e) => {
+                  pendingEnter.current = null; // cambió lo escrito: aquel Enter ya no vale
                   setQuery(e.target.value);
                   setActive(0);
                 }}

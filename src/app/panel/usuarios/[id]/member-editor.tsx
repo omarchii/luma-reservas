@@ -325,7 +325,7 @@ export function MemberEditor({
   const name0 = saved.name;
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6.5">
+    <div className="flex flex-col gap-6.5">
       <PageHead
         eyebrow="Permisos"
         eyebrowPhoneOnly

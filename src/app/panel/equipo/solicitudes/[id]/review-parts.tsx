@@ -26,9 +26,8 @@ export function CompareCards({ today, next, view, onView }: { today: Card; next:
   return (
     <section aria-label="Comparar tarjetas" className={cn(CARD, '@container/comparar flex flex-col items-center gap-4')}>
       <Pista
-        // A todo lo ancho: el relleno mínimo de cada opción es de 2 porque crecen para llenarla. Con la letra «más grande» en
-        // celular, letra de 13: así las dos caben enteras.
-        className="self-stretch *:px-0.5! @min-[30rem]/comparar:hidden! @max-[16rem]/comparar:*:text-[0.8125rem]!"
+        // A todo lo ancho; con la letra «más grande» en celular se aprieta sola.
+        className="self-stretch @min-[30rem]/comparar:hidden!"
         label="Qué versión ver"
         value={view}
         onChange={onView}
