@@ -31,7 +31,8 @@ type Inicio = { icono: ReactNode; inicio?: never } | { icono?: never; inicio?: R
 /**
  * Un renglón que dice algo y no es liga (`.b3-r`, p3-linea.css:44-48): a la izquierda un círculo con ícono (`.d-ci`,
  * libre-d.css:20-21) o lo que se pase en `inicio` (una foto); en medio la etiqueta, el título, su apoyo y lo de abajo;
- * a la derecha, la acción. Es un `span` para poder ir dentro de un botón o de una liga; entonces `accion` y `abajo` no
+ * a la derecha, la acción. Sin lugar (contenedor de 16rem o menos: 360 con la letra más grande), el ícono se quita antes de
+ * partir las palabras. Es un `span` para poder ir dentro de un botón o de una liga; entonces `accion` y `abajo` no
  * llevan nada tocable (sería un botón o una liga dentro de otro).
  */
 export function RenglonDato({
@@ -56,7 +57,7 @@ export function RenglonDato({
   return (
     <span id={id} className={cn('flex min-h-16 w-full items-center gap-3 py-2 text-left', className)}>
       {icono ? (
-        <span aria-hidden className="grid size-10 flex-none place-items-center rounded-full bg-background shadow-[inset_0_0_0_1px_var(--line)] [&>svg]:size-5">
+        <span aria-hidden className="grid size-10 flex-none @max-[16rem]:hidden place-items-center rounded-full bg-background shadow-[inset_0_0_0_1px_var(--line)] [&>svg]:size-5">
           {icono}
         </span>
       ) : (
