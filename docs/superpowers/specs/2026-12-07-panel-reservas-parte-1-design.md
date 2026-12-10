@@ -215,7 +215,7 @@ Se escribe en `HOJA-DE-RUTA.md` al aprobarse la spec:
   | Desactivar su cuenta | «Deja de entrar; lo que hizo se queda» | Sí | Evita creer que se borra lo que hizo |
   | Aceptar los textos (la alumna) | «Tus clases reservadas siguen en pie.» | Sí (`textos6`) | Evita creer que pierde sus clases al salir |
   | Aceptar los textos, bajo el título | «Hola, Sofía. Antes de seguir, léelo y dinos si estás de acuerdo.» | Solo en computadora (nota del usuario) | En celular se quitó |
-- **«Listo» con «Deshacer»:** tarjeta blanca abajo (pieza común). Su tiempo lo fija la base compartida. Lleva «Deshacer» solo donde esta spec lo dice.
+- **«Listo» con «Deshacer»:** tarjeta blanca arriba (pieza común; base compartida, 4.8). Su tiempo lo fija la base compartida. Lleva «Deshacer» solo donde esta spec lo dice.
 - **Hojas:** en celular suben desde abajo; en computadora son un cuadro centrado. Forma de D-33: círculo con ícono, título centrado, el boleto de la clase, números grandes, renglones chicos de una línea, pastillas centradas y nada de listas de texto. Si las pastillas son para elegir entre pocas opciones (el motivo, por ejemplo), van en la pista (abajo).
 - **Elegir entre pocas opciones: la pista** (D-49; dibujo en el bloque 5, `galeria`, `cuenta` y `persona` en celular). Una pista blanca con línea fina, de orillas redondas; la opción elegida va en una pastilla arena con la letra carbón; las demás, sin fondo. Cada palabra va al centro de su parte. Reemplaza a las pastillas sueltas con la elegida en carbón (`b1-seg`) **en todo el panel**:
   - Clases: la hora; «Solo esta clase / Toda la tarde»; «Todo el día / La mañana / La tarde».
@@ -331,7 +331,7 @@ Todo está dibujado en el **bloque 5** (artifact TYTzfMrd…, versión `17967152
 | Buscar una alumna | Una sola hoja **alta** (casi toda la pantalla, para que el teclado no tape la lista) en todos sus usos, con las últimas abiertas. Usa `buscarAlumnasAction`: busca por nombre, correo o teléfono, pero su correo y su teléfono solo le llegan a quien tiene `alumnas.ver`; a los demás, solo el nombre y el apellido (2026-12-09) | Reservar por una alumna, «Llegó sin reserva» | bloque 1, p7; bloque 2, p9 |
 | La alumna desde la clase | La hoja de una alumna con su paquete, con los lugares listos para «Su ficha» y «Cambiarla» (los enciende el plan de Alumnas) | Clases | bloque 1, p5 y p6 |
 | Reservar por una alumna | La hoja de reservar, con los lugares listos para «Vender paquete» y «Es una alumna nueva» | Clases y «Reservarle» de la ficha | bloque 1, p7 y p8; la rama sin clases, bloque 6, `vender6` |
-| «Listo» con «Deshacer» | Tarjeta blanca abajo | Todo el panel | línea, v5 |
+| «Listo» con «Deshacer» | Tarjeta blanca arriba | Todo el panel | línea, v5 |
 | La pista | Elegir entre pocas opciones (sección 3, D-49). Reemplaza a `b1-seg`. **No la hace este plan:** es pieza del kit y la hace la 3d en su paso 4 (decidido el 2026-12-08, porque Galería y Cuenta, del paso 5 de la 3d, la necesitan); este plan y los demás la usan | Clases, la ficha de la alumna, el horario de siempre, Permisos, Cuenta, Galería y la cuenta de una persona | bloque 5, `galeria`, `cuenta` y `persona` (celular); valores en `fuente\p5-v2.css`: la pista, `b5x-ps` (hacia el renglón 166), con los colores elegidos (al revés), `b5y-inv` (hacia el 300); el arena de fondo de `b5x-ps` es el que no se eligió |
 
 ### 6.2 Las pantallas
@@ -451,7 +451,7 @@ Permisos por puesto, como quedaron dibujados (ELECCIONES-P1, «Quién puede qué
 - **Qué muestra:** buscar a la alumna (pieza común), elegir la clase y luego el lugar.
 - **Casos dibujados:** lugar ganado (alguien lo tomó primero), la alumna sin clases y la clase llena.
 - **Sin clases: vender sin salir de reservar** (bloque 6, `vender6`; D-51). Lo pone el plan de Alumnas:
-  - La hoja dice «A Regina no le quedan clases», con «Véndele un paquete aquí mismo y queda reservada.», «Venderle un paquete» y «Elegir a otra alumna».
+  - La hoja dice «A Regina no le quedan clases para este día» (2026-12-09, con el usuario: cierto también con el paquete vencido, en pausa o el Ilimitado ya usado; sin poder vender, sin más frase), con «Véndele un paquete aquí mismo y queda reservada.», «Venderle un paquete» y «Elegir a otra alumna».
   - Sigue en la misma hoja, en **tres pasos con tres puntitos**: qué paquete («¿Con qué entra Regina?»), en qué lugar («¿En qué lugar?») y cómo paga («¿Cómo paga Regina?», el de la sección 8, con el pago repartido). Cada paso tiene «Regresar». Es el orden de «Llegó sin reserva» (D-38).
   - El botón final nombra las dos cosas: «Ya pagó $…: vender y reservar» (con cortesía, «Es cortesía: vender y reservar»). Nada se guarda hasta ese botón, y se guardan las dos cosas o ninguna.
   - Si falla, solo el error: «No se pudo vender ni reservar. Revisa tu internet y vuelve a intentar.». Al terminar: «Listo. Regina tiene un paquete de 8 clases y quedó en el lugar 4 de las 10:00 AM.», sin «Deshacer» (vender no lo tiene).

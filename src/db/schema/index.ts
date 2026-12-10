@@ -1,5 +1,6 @@
 export * from './auth';
 export * from './permissions';
+export * from './puestos';
 export * from './audit';
 export * from './content';
 export * from './publish';

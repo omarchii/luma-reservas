@@ -16,7 +16,7 @@ const DE_AJUSTES: PermissionKey[] = ['ajustes.ver', 'horario.editar', 'paquetes.
 
 // Los nombres de la sección 12 de la spec del panel (parte 1).
 const NOMBRES: Record<string, string> = {
-  'clases.abrir': 'Abrir una clase o un día antes',
+  'clases.abrir': 'Agregar una clase o abrir un día antes',
   'ajustes.ver': 'Ver paquetes y políticas',
   'horario.editar': 'Cambiar el horario y los reformers',
   'paquetes.editar': 'Cambiar los paquetes',
@@ -43,9 +43,11 @@ describe('permisos de la semana y de Ajustes', () => {
       expect(p!.description).not.toBe('');
       expect(p!.description).not.toMatch(A_LA_ALUMNA);
     }
+    // D-55: crear una clase extra se dice «agregar», también en la descripción larga.
+    expect(PERMISSION_CATALOG.find((x) => x.key === 'clases.abrir')!.description).toMatch(/^Agrega una clase fuera del horario de siempre/);
   });
 
-  it('«Abrir una clase o un día antes» cierra el grupo «Clases y reservas»; los otros cinco forman el grupo «Ajustes»', () => {
+  it('«Agregar una clase o abrir un día antes» cierra el grupo «Clases»; los otros cinco forman el grupo «Ajustes»', () => {
     const clases = PERMISSION_GROUPS.find((g) => g.id === 'clases')!;
     expect(clases.items.at(-1)).toEqual({ key: 'clases.abrir', label: NOMBRES['clases.abrir'], description: CORTOS['clases.abrir'] });
     const ajustes = PERMISSION_GROUPS.find((g) => g.id === 'ajustes')!;
@@ -56,8 +58,8 @@ describe('permisos de la semana y de Ajustes', () => {
       expect(i.description).toBe(CORTOS[i.key]);
       expect(i.description).not.toMatch(A_LA_ALUMNA);
     }
-    // Ajustes va después de Alumnas.
-    expect(PERMISSION_GROUPS.map((g) => g.id).slice(-2)).toEqual(['alumnas', 'ajustes']);
+    // Ajustes va después de Alumnas (sección 12 de la spec del panel).
+    expect(PERMISSION_GROUPS.map((g) => g.id)).toEqual(['clases', 'salud', 'alumnas', 'ajustes', 'pagina', 'accesos']);
   });
 
   it('Gerencia trae los seis, Recepción solo ver paquetes y políticas, la coach ninguno', () => {
@@ -73,7 +75,7 @@ describe('permisos de la semana y de Ajustes', () => {
     expect(describePermissions('Vero', ['ajustes.ver', 'paquetes.editar'])).toBe('Vero puede ver los paquetes y las políticas y cambiar los paquetes. Nada más.');
     expect(describePermissions('Vero', ['ajustes.ver', 'politicas.editar'])).toBe('Vero puede ver los paquetes y las políticas y cambiar las políticas. Nada más.');
     expect(shortPermissions(['ajustes.ver', 'paquetes.editar', 'politicas.editar'])).toBe('Los paquetes y las políticas');
-    expect(shortPermissions(['clases.abrir', 'horario.editar'])).toBe('Abrir clases y días y el horario y los reformers');
+    expect(shortPermissions(['clases.abrir', 'horario.editar'])).toBe('Agregar clases y abrir días y el horario y los reformers');
     // La plantilla de Gerencia sigue siendo «todo».
     expect(shortPermissions(DEFAULT_ROLE_TEMPLATES.duena)).toBe('Todo');
   });

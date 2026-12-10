@@ -30,7 +30,7 @@ beforeEach(async () => {
   auth = createAuth(db);
   sent.length = 0;
   emailSpy.mockClear();
-  id = await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: [] }, null);
+  id = await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach' }, null);
 });
 
 async function setPassword() {

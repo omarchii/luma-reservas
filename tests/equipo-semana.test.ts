@@ -255,7 +255,7 @@ describe('quién ve qué', () => {
     expect(s.dias[2].clases.map((x) => x.id)).toEqual([c.mie8, c.mie18]);
   });
 
-  it('con «Abrir clases y días» pero sin «Ver todas las clases», tampoco huecos: no podría abrir ahí (menor 7)', async () => {
+  it('con «Agregar clases y abrir días» pero sin «Ver todas las clases», tampoco huecos: no podría abrir ahí (menor 7)', async () => {
     await armar();
     const e = await makeEquipo(db, 'coach', { coachId: studio.coachId, permissions: ['clases.ver_propias', 'clases.abrir'] });
     const s = await semanaParaEquipo(db, e, LUNES, NOW, { storage });

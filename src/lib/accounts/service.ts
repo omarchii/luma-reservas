@@ -5,20 +5,27 @@ import type { Db, DbOrTx } from '@/db';
 import { session, teamMember, user, userPermission } from '@/db/schema';
 import { deleteEmailChangeTokens } from '@/lib/accounts/email-change';
 import { personPhotoKey } from '@/lib/accounts/photo';
+import { errorSummary } from '@/lib/alumna/safe-log';
 import { logAudit } from '@/lib/audit';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { deleteResetTokens } from '@/lib/reset-tokens';
 import { withdrawOpenRequestForMember } from '@/lib/team/withdraw';
 import { isUuid, parseInput } from '@/lib/validation';
-import { PERMISSION_CATALOG, ROLE_KEYS, ROLE_LABELS, isPermissionKey, sortByCatalog, toRoleKey, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
+import { isPermissionKey, sortByCatalog, type PermissionKey } from '@/lib/permissions/catalog';
+import { puestoParaDar } from '@/lib/permissions/puesto';
 import {
+  QUEDA_AL_MENOS_UNA,
   assertActorStillCan,
   assertCan,
   countActiveHolders,
+  cuentaSinPuesto,
+  getRoleTemplate,
   getUserPermissions,
   lockAccountAdmin,
   type Actor,
 } from '@/lib/permissions/service';
+
+// Sin `import 'server-only'` ni nada que lo traiga: el alta corre también en `pnpm crear-duena` y en `e2e-prepare` (tsx).
 
 export type InviteDeps = { sendInvite: (email: string) => Promise<void> };
 
@@ -26,19 +33,26 @@ const DUPLICATE_EMAIL = 'Ya hay una persona con ese correo.';
 const TEAM_TAKEN = 'Esa ficha ya está ligada a otra persona.';
 const TEAM_NOT_FOUND = 'No encontramos esa ficha del equipo. Recarga la página y elígela de nuevo.';
 const TEAM_CHANGED = 'Alguien más cambió la ficha de esta persona hace un momento. Recarga la página e intenta de nuevo.';
+const YA_TIENE_CONTRASENA = 'Esta persona ya puso su contraseña.';
+/**
+ * «Volver a invitarla» la activó, pero el correo no salió (duda nueva: el texto de este caso). La pantalla, que ya la
+ * ve activa con la invitación enviada, ofrece volver a mandarla.
+ */
+export const INVITACION_NO_SALIO = 'La volvimos a activar, pero la invitación no salió. Vuelve a mandarla.';
 // Cualquier uuid que Postgres acepte (isUuid); un id raro nunca llega a la base.
 const teamMemberIdSchema = z.string({ error: 'Elige su ficha de la lista.' }).refine(isUuid, 'Elige su ficha de la lista.').nullable();
 
 const nameSchema = z.string({ error: 'Revisa los datos.' }).trim().min(1, 'Escribe su nombre.').max(60, 'El nombre puede tener hasta 60 letras.');
-const roleSchema = z.enum(ROLE_KEYS, { error: 'Elige un rol.' });
+/** La clave del puesto: se revisa contra la tabla al crear (`puestoParaDar`), no contra una lista fija. */
+const roleSchema = z.string({ error: 'Elige su puesto.' }).trim().min(1, 'Elige su puesto.').max(40, 'Elige su puesto.');
 
 const memberInput = z.object({
   name: nameSchema,
   email: z.string({ error: 'Revisa los datos.' }).trim().toLowerCase().max(254, 'Revisa el correo, parece que le falta algo.').pipe(z.email('Revisa el correo, parece que le falta algo.')),
   role: roleSchema,
-  permissions: z.array(z.string(), { error: 'Revisa los datos.' }).max(PERMISSION_CATALOG.length, 'Revisa los datos.').transform((arr) => [...new Set(arr.filter(isPermissionKey))]),
   teamMemberId: teamMemberIdSchema.optional(),
 });
+/** Sin `permissions` (duda 7): el alta toma la plantilla del puesto en el servidor. Si llegan, zod los quita. */
 export type MemberInput = z.input<typeof memberInput>;
 
 async function findUser(db: DbOrTx, id: string, lock = false) {
@@ -67,24 +81,28 @@ async function claimTeamMember(tx: DbOrTx, actorId: string | null, userId: strin
   return t.name;
 }
 
-/** Inserta sin revisar permisos. Solo para createMember y el script crear-duena. */
-export async function insertMember(
-  db: Db,
-  input: { name: string; email: string; role: RoleKey; permissions: PermissionKey[]; teamMemberId?: string | null },
-  actorId: string | null,
-) {
+/**
+ * Inserta sin revisar quién la agrega. Solo para createMember y los scripts (crear-duena, e2e-prepare). Siempre con
+ * puesto (spec, «Sin puesto»: ninguna cuenta se crea sin puesto): el puesto se revisa contra la tabla y se bloquea
+ * hasta terminar (`puestoParaDar`), y sus permisos son la plantilla guardada de ese puesto, leída en la misma
+ * transacción (duda 7). La ficha del equipo, con cualquier puesto (decisión 12). Dentro de otra transacción (`createMember`)
+ * la suya es un punto de guardado: el choque del correo se atrapa aquí igual.
+ */
+export async function insertMember(db: DbOrTx, input: { name: string; email: string; role: string; teamMemberId?: string | null }, actorId: string | null) {
   const email = input.email.trim().toLowerCase();
   const dup = await db.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1);
   if (dup.length) throw new UserFacingError(DUPLICATE_EMAIL, 'email');
   const id = randomUUID();
   try {
     await db.transaction(async (tx) => {
-      await tx.insert(user).values({ id, name: input.name, email, role: input.role, active: true, emailVerified: false });
-      if (input.permissions.length) {
-        await tx.insert(userPermission).values(input.permissions.map((k) => ({ userId: id, permissionKey: k })));
+      const p = await puestoParaDar(tx, input.role);
+      const permisos = await getRoleTemplate(tx, p.clave);
+      await tx.insert(user).values({ id, name: input.name, email, role: p.clave, active: true, emailVerified: false });
+      if (permisos.length) {
+        await tx.insert(userPermission).values(permisos.map((k) => ({ userId: id, permissionKey: k })));
       }
       if (input.teamMemberId) await claimTeamMember(tx, actorId, id, input.teamMemberId);
-      await logAudit(tx, { actorId, action: 'cuenta.crear', entity: 'user', entityId: id, summary: `Agregó a ${input.name} (${ROLE_LABELS[input.role]})` });
+      await logAudit(tx, { actorId, action: 'cuenta.crear', entity: 'user', entityId: id, summary: `Agregó a ${input.name} (${p.nombre})` });
     });
   } catch (err) {
     if (isUniqueViolation(err)) throw new UserFacingError(DUPLICATE_EMAIL, 'email');
@@ -96,23 +114,32 @@ export async function insertMember(
 export async function createMember(db: Db, actor: Actor, raw: MemberInput, deps: InviteDeps) {
   assertCan(actor, 'cuentas.gestionar');
   const input = parseInput(memberInput, raw);
-  const id = await insertMember(db, input, actor.id);
+  // Como «Su puesto» y lo demás de las cuentas: quien invita se revisa contra la base, en fila con quien pueda quitarle
+  // el permiso. El correo sale después de guardar (`sendInvite` lee la cuenta en su propia conexión).
+  const id = await db.transaction(async (tx) => {
+    await lockAccountAdmin(tx);
+    await assertActorStillCan(tx, actor, 'cuentas.gestionar');
+    return insertMember(tx, input, actor.id);
+  });
   let inviteSent = true;
   try {
     await deps.sendInvite(input.email);
   } catch (err) {
-    console.error('No se pudo mandar la invitación', err);
+    console.error('No se pudo mandar la invitación', errorSummary(err)); // sin sus valores: traen el correo
     inviteSent = false;
   }
   return { id, inviteSent };
 }
 
-export async function updateMember(db: Db, actor: Actor, targetId: string, raw: { name: string; role: RoleKey }) {
+/** «Su nombre y su correo»: aquí solo el nombre. El puesto se cambia con «Su puesto» (`cambiarPuesto`); si llega, se ignora. */
+export async function updateMember(db: Db, actor: Actor, targetId: string, raw: { name: string }) {
   assertCan(actor, 'cuentas.gestionar');
-  const input = parseInput(z.object({ name: nameSchema, role: roleSchema }), raw);
+  const input = parseInput(z.object({ name: nameSchema }), raw);
   await db.transaction(async (tx) => {
+    await lockAccountAdmin(tx);
+    await assertActorStillCan(tx, actor, 'cuentas.gestionar');
     const target = await findUser(tx, targetId);
-    await tx.update(user).set({ name: input.name, role: input.role, updatedAt: new Date() }).where(eq(user.id, targetId));
+    await tx.update(user).set({ name: input.name, updatedAt: new Date() }).where(eq(user.id, targetId));
     await logAudit(tx, { actorId: actor.id, action: 'cuenta.editar', entity: 'user', entityId: targetId, summary: `Editó los datos de ${target.name}` });
   });
 }
@@ -129,7 +156,7 @@ export async function setMemberActive(db: Db, actor: Actor, targetId: string, ac
     if (!active && target.active) {
       const perms = await getUserPermissions(tx, targetId);
       if (perms.has('cuentas.gestionar') && (await countActiveHolders(tx, 'cuentas.gestionar', targetId)) === 0) {
-        throw new UserFacingError('Tiene que quedar al menos una persona que pueda manejar las cuentas.');
+        throw new UserFacingError(QUEDA_AL_MENOS_UNA);
       }
     }
 
@@ -149,18 +176,58 @@ export async function setMemberActive(db: Db, actor: Actor, targetId: string, ac
 export async function resendInvite(db: Db, actor: Actor, targetId: string, deps: InviteDeps) {
   assertCan(actor, 'cuentas.gestionar');
   const target = await findUser(db, targetId);
-  if (target.emailVerified) throw new UserFacingError('Esta persona ya puso su contraseña.');
+  if (target.emailVerified) throw new UserFacingError(YA_TIENE_CONTRASENA);
   if (!target.active) throw new UserFacingError('Primero reactiva a esta persona.');
   await deps.sendInvite(target.email);
 }
 
-export type MemberSummary = { id: string; name: string; email: string; role: RoleKey | null; active: boolean; invitationPending: boolean; lastSignInAt: Date | null; createdAt: Date };
+/**
+ * «Volver a invitarla» (duda 3): para una cuenta desactivada que nunca puso su contraseña, en lugar de «Volver a
+ * activarla», que no le manda nada (spec, renglón 734). La activa y le manda otra vez la invitación, en un paso; si
+ * otra persona ya la había activado, solo la manda. El correo sale después de guardar: `sendInvite` lee la cuenta en
+ * su propia conexión y pide que esté activa. Si no sale, la cuenta ya quedó activa: INVITACION_NO_SALIO.
+ */
+export async function volverAInvitar(db: Db, actor: Actor, targetId: string, deps: InviteDeps): Promise<void> {
+  assertCan(actor, 'cuentas.gestionar');
+  const email = await db.transaction(async (tx) => {
+    await lockAccountAdmin(tx);
+    await assertActorStillCan(tx, actor, 'cuentas.gestionar');
+    const target = await findUser(tx, targetId, true);
+    if (target.emailVerified) throw new UserFacingError(YA_TIENE_CONTRASENA);
+    if (!target.active) {
+      await tx.update(user).set({ active: true, updatedAt: new Date() }).where(eq(user.id, targetId));
+      await logAudit(tx, { actorId: actor.id, action: 'cuenta.volver_a_invitar', entity: 'user', entityId: targetId, summary: `Volvió a invitar a ${target.name}` });
+    }
+    return target.email;
+  });
+  try {
+    await deps.sendInvite(email);
+  } catch (err) {
+    if (err instanceof UserFacingError) throw err;
+    console.error('No se pudo mandar la invitación', errorSummary(err)); // sin sus valores: traen el correo
+    throw new UserFacingError(INVITACION_NO_SALIO);
+  }
+}
+
+/** `soporte`: es la cuenta de Soporte (solo sale cuando la mira ella misma, duda 2); su puesto se enseña «Soporte». */
+export type MemberSummary = {
+  id: string;
+  name: string;
+  email: string;
+  role: string | null;
+  soporte: boolean;
+  active: boolean;
+  invitationPending: boolean;
+  lastSignInAt: Date | null;
+  createdAt: Date;
+};
 
 /** lastSignInAt lo anota Better Auth al entrar (src/lib/auth.ts); la migración 0009 lo llenó desde las sesiones de antes. */
 function toSummary(u: typeof user.$inferSelect): MemberSummary {
   return {
     id: u.id, name: u.name, email: u.email,
-    role: toRoleKey(u.role),
+    role: u.role,
+    soporte: u.support,
     active: u.active,
     invitationPending: !u.emailVerified,
     lastSignInAt: u.lastSignInAt,
@@ -168,10 +235,18 @@ function toSummary(u: typeof user.$inferSelect): MemberSummary {
   };
 }
 
-export async function listMembers(db: DbOrTx): Promise<(MemberSummary & { permissions: PermissionKey[]; photoKey: string | null })[]> {
+/** Quién quiere ver la lista o una cuenta. `soporteQueMira`: el id de quien mira; solo cuenta si es la cuenta de Soporte. */
+export type QuienMira = { soporteQueMira?: string | null };
+
+/**
+ * Las cuentas del equipo, por nombre. La de Soporte no sale, salvo para ella misma (duda 2; spec, renglón 719): se
+ * puede pasar siempre el id de quien mira, porque solo suma una cuenta si esa cuenta es la de Soporte.
+ */
+export async function listMembers(db: DbOrTx, opts: QuienMira = {}): Promise<(MemberSummary & { permissions: PermissionKey[]; photoKey: string | null })[]> {
+  const quien = opts.soporteQueMira ? or(eq(user.support, false), eq(user.id, opts.soporteQueMira)) : eq(user.support, false);
   const [rows, perms] = await Promise.all([
     // Con la foto chica que se ve de cada persona: la de su cuenta o, si no, la de su ficha del equipo.
-    db.select({ u: user, photoKey: personPhotoKey(user.id) }).from(user).where(eq(user.support, false)).orderBy(asc(user.name)),
+    db.select({ u: user, photoKey: personPhotoKey(user.id) }).from(user).where(quien).orderBy(asc(user.name)),
     db.select({ userId: userPermission.userId, key: userPermission.permissionKey }).from(userPermission),
   ]);
   const byUser = new Map<string, PermissionKey[]>();
@@ -183,7 +258,8 @@ export async function listMembers(db: DbOrTx): Promise<(MemberSummary & { permis
   }
   return rows.map(({ u, photoKey }) => ({
     ...toSummary(u),
-    permissions: sortByCatalog(byUser.get(u.id) ?? []),
+    // «Sin puesto, sin permisos» (`cuentaSinPuesto`): la lista enseña lo que vale, no lo guardado.
+    permissions: cuentaSinPuesto(u) ? [] : sortByCatalog(byUser.get(u.id) ?? []),
     photoKey,
   }));
 }
@@ -193,9 +269,14 @@ export async function listSearchAccounts(db: DbOrTx) {
   return db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.support, false)).orderBy(asc(user.name));
 }
 
-export async function getMember(db: DbOrTx, id: string): Promise<(MemberSummary & { permissions: PermissionKey[]; teamMember: { id: string; name: string } | null; photoKey: string | null }) | null> {
+/** Una cuenta. La de Soporte, solo para ella misma (duda 2). */
+export async function getMember(
+  db: DbOrTx,
+  id: string,
+  opts: QuienMira = {},
+): Promise<(MemberSummary & { permissions: PermissionKey[]; teamMember: { id: string; name: string } | null; photoKey: string | null }) | null> {
   const [row] = await db.select({ u: user, photoKey: personPhotoKey(user.id) }).from(user).where(eq(user.id, id));
-  if (!row || row.u.support) return null;
+  if (!row || (row.u.support && row.u.id !== opts.soporteQueMira)) return null;
   const [t] = await db.select({ id: teamMember.id, name: teamMember.name }).from(teamMember).where(eq(teamMember.userId, id));
   return {
     ...toSummary(row.u),

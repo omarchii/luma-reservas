@@ -377,13 +377,13 @@ describe('quién puede', () => {
     expect((await db.select().from(classSession)).length).toBe(1);
   });
 
-  it('con «Abrir clases y días» pero sin «Ver todas las clases», no abre (como «Cerrar este día»; menor 7)', async () => {
+  it('con «Agregar clases y abrir días» pero sin «Ver todas las clases», no abre (como «Cerrar este día»; menor 7)', async () => {
     const e = await makeEquipo(db, 'coach', { coachId: studio.coachId, permissions: ['clases.ver_propias', 'clases.abrir'] });
     await expect(abrirClaseEquipo(db, e, { date: VIERNES, time: '08:00', coachId: studio.coachId }, NOW)).rejects.toThrow(SIN_PERMISO);
     expect(await db.select().from(classSession)).toEqual([]);
   });
 
-  it('sin «Ver todas las clases», nada de lo que pide «Abrir clases y días»: ni el cuadro, ni deshacer, ni abrir días o la semana (H-1 de la revisión de t-rama)', async () => {
+  it('sin «Ver todas las clases», nada de lo que pide «Agregar clases y abrir días»: ni el cuadro, ni deshacer, ni abrir días o la semana (H-1 de la revisión de t-rama)', async () => {
     const id = (await abrirClase(db, SISTEMA, { date: VIERNES, time: '20:00', coachId: studio.coachId }, NOW)).classId;
     const e = await makeEquipo(db, 'coach', { coachId: studio.coachId, permissions: ['clases.ver_propias', 'clases.abrir'] });
     await expect(cuadroAbrirClase(db, e, VIERNES, NOW)).rejects.toThrow(SIN_PERMISO);

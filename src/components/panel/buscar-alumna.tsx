@@ -1,0 +1,185 @@
+'use client';
+
+import { ChevronRight, Search } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
+import { buscarAlumnasAction } from '@/app/panel/clases/actions';
+import { Avatar } from '@/components/kit/avatar';
+import { EYEBROW_CLASS } from '@/components/kit/page-head';
+import { Forma } from '@/components/panel/forma';
+import { HojaD33 } from '@/components/panel/hoja-d33';
+import { NoSeLeyo } from '@/components/panel/no-se-leyo';
+import { useLectura } from '@/components/panel/use-lectura';
+import { Input } from '@/components/ui/input';
+import {
+  ESPERA_MS,
+  ULTIMAS_EVENTO,
+  ULTIMAS_KEY,
+  debeBuscar,
+  estadoDeBusqueda,
+  recordarAlumna,
+  ultimasDeTexto,
+  type AlumnaElegida,
+  type AlumnaEncontrada,
+  type EstadoBusqueda,
+} from '@/lib/panel/ultimas-alumnas';
+
+export type { AlumnaElegida, AlumnaEncontrada };
+
+function suscribir(aviso: () => void) {
+  window.addEventListener('storage', aviso);
+  window.addEventListener(ULTIMAS_EVENTO, aviso);
+  return () => {
+    window.removeEventListener('storage', aviso);
+    window.removeEventListener(ULTIMAS_EVENTO, aviso);
+  };
+}
+function textoGuardado() {
+  try {
+    return localStorage.getItem(ULTIMAS_KEY);
+  } catch {
+    return null;
+  }
+}
+/** Las últimas abiertas, sin leer el aparato en el servidor (sin diferencias al hidratar). */
+function useUltimas(): AlumnaElegida[] {
+  const texto = useSyncExternalStore(suscribir, textoGuardado, () => null);
+  return useMemo(() => ultimasDeTexto(texto), [texto]);
+}
+
+function suscribirTeclado(aviso: () => void) {
+  window.visualViewport?.addEventListener('resize', aviso);
+  return () => window.visualViewport?.removeEventListener('resize', aviso);
+}
+/** Los px que tapa el teclado del celular (0 sin él, con la barra del navegador o con la pantalla ampliada). */
+function pxDelTeclado() {
+  const v = window.visualViewport;
+  if (!v || v.scale > 1.01) return 0;
+  const px = Math.round(window.innerHeight - v.height);
+  return px > 120 ? px : 0;
+}
+
+type PasoProps = { alElegir: (a: AlumnaElegida) => void; pie?: ReactNode; etiqueta?: string };
+
+/** El paso de buscar, para meterlo en una hoja (reservar, «Llegó sin reserva»). */
+export function BuscarAlumnaPaso({ alElegir, pie, etiqueta = '¿Para quién?' }: PasoProps) {
+  const [q, setQ] = useState('');
+  const [buscada, setBuscada] = useState('');
+  const [intento, setIntento] = useState(0);
+  const texto = q.trim();
+  const guardadas = useUltimas();
+  // Al elegir, la lista se queda como estaba: si no, la elegida brinca al primer lugar mientras la hoja baja.
+  const [alElegirla, setAlElegirla] = useState<AlumnaElegida[] | null>(null);
+  const ultimas = alElegirla ?? guardadas;
+  // El teclado se encima a la hoja (no la achica): con este espacio abajo, los últimos renglones se pueden subir hasta verse.
+  const teclado = useSyncExternalStore(suscribirTeclado, pxDelTeclado, () => 0);
+  // El foco, al campo: al abrir la hoja y al volver a este paso. En el cuadro que sigue, no con `autoFocus`: así la hoja
+  // alcanza a guardar qué la abrió (ahí regresa el foco al cerrar) y no lo pasa a su título.
+  const campo = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const cuadro = requestAnimationFrame(() => campo.current?.focus());
+    return () => cancelAnimationFrame(cuadro);
+  }, []);
+  // La espera: se manda a buscar 250 ms después de la última letra (el estado se escribe en el reloj, no en el efecto).
+  useEffect(() => {
+    const t = setTimeout(() => setBuscada(texto), ESPERA_MS);
+    return () => clearTimeout(t);
+  }, [texto]);
+  const lectura = useLectura(debeBuscar(buscada) ? `${buscada}\u0000${intento}` : null, () => buscarAlumnasAction(buscada));
+  const estado = estadoDeBusqueda(texto, buscada, lectura);
+  /** «Buscar» en el teclado del celular (o Enter): busca ya, sin la espera, y baja el teclado si tapa la lista. */
+  const alTeclear = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+    setBuscada(texto);
+    if (pxDelTeclado() > 0) e.currentTarget.blur();
+  };
+  const elegir = (a: AlumnaElegida) => {
+    setAlElegirla(ultimas);
+    recordarAlumna(a);
+    alElegir({ id: a.id, name: a.name, lastName: a.lastName });
+  };
+  return (
+    <div className="flex flex-col gap-4" style={teclado ? { paddingBottom: teclado } : undefined}>
+      <label className="flex w-full flex-col gap-1.5">
+        <span className="text-[0.8125rem] font-medium">{etiqueta}</span>
+        <span className="relative block">
+          <Search aria-hidden className="pointer-events-none absolute top-1/2 left-4 size-[1.375rem] -translate-y-1/2 text-muted-ink" strokeWidth={1.8} />
+          <Input
+            ref={campo}
+            type="search"
+            maxLength={80}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={alTeclear}
+            placeholder="Nombre o teléfono"
+            autoComplete="off"
+            enterKeyHint="search"
+            // Sin la ✕ azul del navegador, que no es de la línea (como en la lista de países).
+            className="pl-[2.875rem] [&::-webkit-search-cancel-button]:hidden"
+          />
+        </span>
+      </label>
+      <ResultadosBusqueda estado={estado} ultimas={ultimas} alElegir={elegir} alReintentar={() => setIntento((n) => n + 1)} pie={pie} />
+    </div>
+  );
+}
+
+/** Lo que va bajo el campo, según el estado (se prueba sin navegador). `pie` es un renglón más de la lista: a 8 (`b1-pers`, p1-linea.css:65). */
+export function ResultadosBusqueda({ estado, ultimas, alElegir, alReintentar, pie }: { estado: EstadoBusqueda; ultimas: AlumnaElegida[]; alElegir: (a: AlumnaElegida) => void; alReintentar: () => void; pie?: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2">
+      {/* Siempre está (como en la lista de países): si naciera con su texto, el lector no lo diría. Se ve solo cuando no hay nadie. */}
+      <p role="status" className={estado.tipo === 'vacio' ? 'py-6 text-center text-[0.9375rem] wrap-anywhere text-muted-ink' : 'sr-only'}>
+        {estado.tipo === 'vacio' ? `No encontramos a nadie con «${estado.q}».` : estado.tipo === 'lista' ? (estado.alumnas.length === 1 ? '1 alumna' : `${estado.alumnas.length} alumnas`) : ''}
+      </p>
+      {estado.tipo === 'ultimas' ? (
+        ultimas.length > 0 ? (
+          <section className="flex flex-col gap-2">
+            <h3 className={EYEBROW_CLASS}>Hace poco</h3>
+            <Lista alumnas={ultimas} alElegir={alElegir} />
+          </section>
+        ) : null
+      ) : estado.tipo === 'buscando' ? (
+        <Forma renglones={3} alto={64} />
+      ) : estado.tipo === 'error' ? (
+        <NoSeLeyo mensaje={estado.mensaje} alReintentar={alReintentar} />
+      ) : estado.tipo === 'lista' ? (
+        <Lista alumnas={estado.alumnas} alElegir={alElegir} />
+      ) : null}
+      {pie}
+    </div>
+  );
+}
+
+function Lista({ alumnas, alElegir }: { alumnas: (AlumnaElegida & { email?: string | null })[]; alElegir: (a: AlumnaElegida) => void }) {
+  return (
+    <ul className="flex flex-col gap-2">
+      {alumnas.map((a) => (
+        <li key={a.id}>
+          <button
+            type="button"
+            onClick={() => alElegir(a)}
+            className="group flex min-h-16 w-full items-center gap-3 rounded-[1.375rem] bg-surface px-3.5 py-2.5 text-left shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-transform motion-safe:duration-250 motion-safe:ease-ui motion-safe:active:scale-[.98] motion-safe:lg:hover:-translate-y-0.5"
+          >
+            <Avatar name={a.name} className="size-10 text-[0.9375rem]" />
+            <span className="flex min-w-0 flex-1 flex-col leading-[1.3]">
+              <b className="text-[1.0625rem] font-medium wrap-break-word">
+                {a.name} {a.lastName}
+              </b>
+              {a.email ? <span className="truncate text-[0.875rem] text-muted-ink">{a.email}</span> : null}
+            </span>
+            <ChevronRight aria-hidden className="size-[1.125rem] shrink-0 text-muted-ink motion-safe:transition-[translate,color] motion-safe:duration-250 motion-safe:ease-ui motion-safe:lg:group-hover:translate-x-1 lg:group-hover:text-ink" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** La hoja alta de buscar (casi toda la pantalla en celular: el teclado no tapa la lista). */
+export function BuscarAlumna({ open, onOpenChange, titulo, alElegir, pie, etiqueta }: { open: boolean; onOpenChange: (open: boolean) => void; titulo: string } & PasoProps) {
+  return (
+    <HojaD33 open={open} onOpenChange={onOpenChange} icono={<Search />} titulo={titulo} alta botones={null}>
+      <BuscarAlumnaPaso alElegir={alElegir} pie={pie} etiqueta={etiqueta} />
+    </HojaD33>
+  );
+}

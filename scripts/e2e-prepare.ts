@@ -21,7 +21,7 @@ async function main() {
   const { runMigrations } = await import('../src/db/migrate');
   const { account, student, teamMember, user } = await import('../src/db/schema');
   const { insertMember } = await import('../src/lib/accounts/service');
-  const { getRoleTemplate, syncCatalog } = await import('../src/lib/permissions/service');
+  const { syncCatalog } = await import('../src/lib/permissions/service');
   const { auth } = await import('../src/lib/auth');
   const { TERMS_VERSION } = await import('../src/lib/alumna/legal');
   const { notifyUsers } = await import('../src/lib/notifications/service');
@@ -40,7 +40,7 @@ async function main() {
       ['Ximena', 'ximena@prueba.mx', 'duena'],
       ['Coach Prueba', 'coach@prueba.mx', 'coach'],
     ] as const) {
-      const id = await insertMember(db, { name, email, role, permissions: await getRoleTemplate(db, role) }, null);
+      const id = await insertMember(db, { name, email, role }, null); // la plantilla de su puesto la lee el alta
       await db.transaction(async (tx) => {
         await tx.insert(account).values({ id: randomUUID(), accountId: id, providerId: 'credential', userId: id, password: hash });
         await tx.update(user).set({ emailVerified: true, updatedAt: new Date() }).where(eq(user.id, id));
@@ -55,7 +55,7 @@ async function main() {
 
     // Una cuenta solo para Mi cuenta (cuenta.spec.ts): cambia su contraseña y cierra sus sesiones, así que
     // no puede ser la de la dueña ni la de la coach, que usan las demás pruebas.
-    const selfId = await insertMember(db, { name: 'Cuenta Prueba', email: 'cuenta@prueba.mx', role: 'coach', permissions: await getRoleTemplate(db, 'coach') }, null);
+    const selfId = await insertMember(db, { name: 'Cuenta Prueba', email: 'cuenta@prueba.mx', role: 'coach' }, null);
     await db.transaction(async (tx) => {
       await tx.insert(account).values({ id: randomUUID(), accountId: selfId, providerId: 'credential', userId: selfId, password: hash });
       await tx.update(user).set({ emailVerified: true, updatedAt: new Date() }).where(eq(user.id, selfId));

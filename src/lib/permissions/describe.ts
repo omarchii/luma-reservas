@@ -1,4 +1,5 @@
-import { DEFAULT_ROLE_TEMPLATES, PERMISSION_CATALOG, type PermissionKey, type RoleKey } from './catalog';
+import { DEFAULT_ROLE_TEMPLATES, PERMISSION_CATALOG, type PermissionKey } from './catalog';
+import { esPuestoDeSiempre } from '@/lib/puestos/nombres';
 import { joinEs } from '@/lib/text';
 
 /** Cómo se dice cada permiso dentro de una frase ("Gaby puede …"). */
@@ -17,7 +18,8 @@ const PHRASE: Record<PermissionKey, string> = {
   'lista.corregir': 'corregir una lista',
   'salud.ver_propias': 'ver lo de salud en sus clases',
   'salud.ver_todas': 'ver lo de salud en todas las clases',
-  'clases.nota': 'escribir la nota de la clase',
+  'clases.nota': 'escribir la nota de las clases que da',
+  'clases.nota_todas': 'escribir la nota en todas las clases',
   'reservas.alumnas': 'reservar por una alumna',
   'pausas.contestar': 'contestar pausas',
   'clases.cancelar': 'cancelar una clase o cerrar un día',
@@ -32,7 +34,7 @@ const PHRASE: Record<PermissionKey, string> = {
   'clases.devolver': 'devolver una clase',
   'clases.devolver_vencido': 'devolver una clase con el paquete vencido',
   'saldo.ajustar': 'ajustar clases y vigencia',
-  'clases.abrir': 'abrir una clase o un día antes',
+  'clases.abrir': 'agregar una clase o abrir un día antes',
   'ajustes.ver': 'ver los paquetes y las políticas',
   'horario.editar': 'cambiar el horario y los reformers',
   'paquetes.editar': 'cambiar los paquetes',
@@ -56,7 +58,8 @@ const SHORT: Record<PermissionKey, string> = {
   'lista.corregir': 'corregir listas',
   'salud.ver_propias': 'salud en sus clases',
   'salud.ver_todas': 'salud en todas las clases',
-  'clases.nota': 'la nota de la clase',
+  'clases.nota': 'la nota de sus clases',
+  'clases.nota_todas': 'la nota en todas las clases',
   'reservas.alumnas': 'reservar por alumnas',
   'pausas.contestar': 'pausas',
   'clases.cancelar': 'cancelar clases',
@@ -71,7 +74,7 @@ const SHORT: Record<PermissionKey, string> = {
   'clases.devolver': 'devolver clases',
   'clases.devolver_vencido': 'devolver con el paquete vencido',
   'saldo.ajustar': 'ajustar clases y vigencia',
-  'clases.abrir': 'abrir clases y días',
+  'clases.abrir': 'agregar clases y abrir días',
   'ajustes.ver': 'ver paquetes y políticas',
   'horario.editar': 'el horario y los reformers',
   'paquetes.editar': 'los paquetes',
@@ -79,10 +82,11 @@ const SHORT: Record<PermissionKey, string> = {
   'textos.editar': 'los textos y el ícono',
 };
 
-/** "Sus clases" va dentro de "todas las clases": quien ve todas no necesita la versión de las suyas. */
+/** «Sus clases» va dentro de «todas las clases», y la nota de las que da, dentro de la de todas: con la de todas, la otra sobra. */
 const COVERED_BY: Partial<Record<PermissionKey, PermissionKey>> = {
   'clases.ver_propias': 'clases.ver_todas',
   'salud.ver_propias': 'salud.ver_todas',
+  'clases.nota': 'clases.nota_todas',
 };
 const covered = (set: ReadonlySet<PermissionKey>, k: PermissionKey) => {
   const by = COVERED_BY[k];
@@ -119,21 +123,22 @@ export function shortPermissions(perms: Iterable<PermissionKey>): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function baseFor(role: RoleKey | null, template?: readonly PermissionKey[]) {
-  return new Set<PermissionKey>(template ?? (role ? DEFAULT_ROLE_TEMPLATES[role] : []));
+/** `role`: la clave del puesto. Sin `template`, la de fábrica (solo la tienen los tres); un agregado sin `template`, nada. */
+function baseFor(role: string | null, template?: readonly PermissionKey[]) {
+  return new Set<PermissionKey>(template ?? (esPuestoDeSiempre(role) ? DEFAULT_ROLE_TEMPLATES[role] : []));
 }
 
 /**
- * Lo que tiene de más frente a la plantilla de su rol: se marca "Extra para una coach".
- * `template` es la plantilla guardada del rol (getRoleTemplate); sin ella, la de fábrica.
+ * Lo que tiene de más frente a la plantilla de su puesto: se marca "Extra para una coach".
+ * `template` es la plantilla guardada del puesto (getRoleTemplate); sin ella, la de fábrica.
  */
-export function extrasForRole(role: RoleKey | null, perms: Iterable<PermissionKey>, template?: readonly PermissionKey[]): PermissionKey[] {
+export function extrasForRole(role: string | null, perms: Iterable<PermissionKey>, template?: readonly PermissionKey[]): PermissionKey[] {
   const base = baseFor(role, template);
   return [...perms].filter((k) => !base.has(k));
 }
 
-/** Lo que le falta frente a la plantilla de su rol (para "Volver a lo normal"). */
-export function missingForRole(role: RoleKey | null, perms: Iterable<PermissionKey>, template?: readonly PermissionKey[]): PermissionKey[] {
+/** Lo que le falta frente a la plantilla de su puesto (para "Volver a lo normal"). */
+export function missingForRole(role: string | null, perms: Iterable<PermissionKey>, template?: readonly PermissionKey[]): PermissionKey[] {
   const set = new Set(perms);
   return [...baseFor(role, template)].filter((k) => !set.has(k));
 }

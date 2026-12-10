@@ -1,5 +1,6 @@
 import { pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 import { user } from './auth';
+import { puesto } from './puestos';
 
 /** Catálogo: una fila por permiso. Se sincroniza desde src/lib/permissions/catalog.ts. */
 export const permission = pgTable('permission', {
@@ -8,11 +9,13 @@ export const permission = pgTable('permission', {
   description: text('description').notNull(),
 });
 
-/** Plantilla por rol: qué casillas vienen marcadas al crear a alguien con ese rol. */
+/** Con qué empieza cada puesto: qué casillas vienen marcadas al darle ese puesto a alguien. Al quitar el puesto, se va. */
 export const roleTemplate = pgTable(
   'role_template',
   {
-    role: text('role').notNull(),
+    role: text('role')
+      .notNull()
+      .references(() => puesto.clave, { onDelete: 'cascade' }),
     permissionKey: text('permission_key')
       .notNull()
       .references(() => permission.key, { onDelete: 'cascade' }),

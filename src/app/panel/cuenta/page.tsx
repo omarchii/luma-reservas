@@ -8,7 +8,6 @@ import { getAccountExtras } from '@/lib/accounts/self';
 import { getTextSize } from '@/lib/accounts/text-size';
 import { isSupportUser } from '@/lib/audit';
 import { longDateShort } from '@/lib/dates';
-import { ROLE_LABELS } from '@/lib/permissions/catalog';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { can, requirePanelSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
@@ -35,15 +34,15 @@ export default async function CuentaPage() {
     getMyPhotos(db, getPhotoStorage(), member.id),
     isSupportUser(db, member.id),
   ]);
-  // El de Gerencia lo cambia Soporte; el de los demás, Gerencia (src/lib/accounts/email-change.ts).
-  const manager = member.role === 'duena' || can(member, 'cuentas.gestionar');
+  // El de quien maneja las cuentas lo cambia Soporte; el de las demás, quien las maneja (src/lib/accounts/email-change.ts).
+  const manager = can(member, 'cuentas.gestionar');
   const quienCambiaCorreo = support ? null : manager ? 'Soporte' : 'Gerencia';
   // Solo quien revisa solicitudes, y no en "Ver como" (es un ajuste de la persona real).
   const avisosPorCorreo = showRequestEmailToggle({ member: real, viewing: !!viewed });
 
   return (
     <div className="@container mx-auto flex w-full max-w-[60rem] flex-col gap-4 lg:gap-6">
-      <PageHead eyebrow={member.role ? ROLE_LABELS[member.role] : undefined} title="Cuenta" className="rise" />
+      <PageHead eyebrow={member.puestoNombre ?? undefined} title="Cuenta" className="rise" />
       {/* Dos columnas en computadora, gap 20, arriba (`.b3-aj`, p3-linea.css:75), si caben: a 1024 con la letra grande, una
           (con dos, las palabras se partían). */}
       <div className="grid grid-cols-1 gap-4 lg:items-start lg:gap-5 lg:@min-[42rem]:grid-cols-2">

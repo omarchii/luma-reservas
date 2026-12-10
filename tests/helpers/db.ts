@@ -5,9 +5,10 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { afterEach, inject } from 'vitest';
 import type { Db } from '@/db';
 import * as schema from '@/db/schema';
-import { user, userPermission } from '@/db/schema';
-import { DEFAULT_ROLE_TEMPLATES, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
-import type { Actor } from '@/lib/permissions/service';
+import { puesto, roleTemplate, user, userPermission } from '@/db/schema';
+import { DEFAULT_ROLE_TEMPLATES, type PermissionKey } from '@/lib/permissions/catalog';
+import { getRoleTemplate, type Actor } from '@/lib/permissions/service';
+import { esPuestoDeSiempre, normalizarNombre } from '@/lib/puestos/nombres';
 
 let base: Promise<Blob> | undefined;
 const abiertas: PGlite[] = [];
@@ -28,16 +29,34 @@ export async function createTestDb(opts: { compartida?: boolean } = {}): Promise
   return drizzle({ client, schema }) as unknown as Db;
 }
 
-/** Inserta una persona activa con los permisos indicados (o los de la plantilla de su rol). */
+/**
+ * Inserta una persona activa con los permisos indicados o, si no, los de su puesto: la plantilla de fábrica en los
+ * tres de siempre (así no hace falta `syncCatalog`) y la guardada en uno agregado. `role` es la clave de uno de la
+ * tabla, `'duena'` si no se dice. `role: null` es una cuenta sin puesto, de antes de la migración: solo para probar
+ * «sin puesto, sin permisos» (la app nunca crea una así; spec, «Sin puesto»).
+ */
 export async function makeMember(
   db: Db,
-  opts: { name?: string; role?: RoleKey; permissions?: PermissionKey[]; active?: boolean; support?: boolean } = {},
+  opts: { name?: string; role?: string | null; permissions?: PermissionKey[]; active?: boolean; support?: boolean } = {},
 ): Promise<Actor> {
   const id = randomUUID();
-  const role = opts.role ?? 'duena';
+  const role = opts.role === undefined ? 'duena' : opts.role;
   const name = opts.name ?? `Persona ${id.slice(0, 4)}`;
-  const permissions = opts.permissions ?? [...DEFAULT_ROLE_TEMPLATES[role]];
+  const permissions =
+    opts.permissions ??
+    (role === null ? [] : esPuestoDeSiempre(role) ? [...DEFAULT_ROLE_TEMPLATES[role]] : await getRoleTemplate(db, role));
   await db.insert(user).values({ id, name, email: `${id}@prueba.mx`, role, active: opts.active ?? true, emailVerified: true, support: opts.support ?? false });
   if (permissions.length) await db.insert(userPermission).values(permissions.map((k) => ({ userId: id, permissionKey: k })));
   return { id, name, permissions: new Set(permissions) };
+}
+
+/**
+ * Un puesto agregado, como lo deja «Crear el puesto»: clave «p_» y 10 letras, su nombre para comparar y con qué
+ * empieza. Con permisos, llamar después de `syncCatalog` (la plantilla apunta a `permission`). Devuelve su clave.
+ */
+export async function makePuesto(db: Db, opts: { nombre: string; permisos?: PermissionKey[]; creadoAt?: Date }): Promise<string> {
+  const clave = `p_${randomUUID().replace(/-/g, '').slice(0, 10)}`;
+  await db.insert(puesto).values({ clave, nombre: opts.nombre, nombreComparar: normalizarNombre(opts.nombre), creadoAt: opts.creadoAt ?? new Date() });
+  if (opts.permisos?.length) await db.insert(roleTemplate).values(opts.permisos.map((permissionKey) => ({ role: clave, permissionKey })));
+  return clave;
 }

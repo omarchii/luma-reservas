@@ -118,7 +118,7 @@ Puerto de navegador: **`E2E_PORT=3115`** (3100 a 3113 ya los usan otras sesiones
 | `useHijaAbierta`, `HijaAbiertaProvider` | A5 | `src/components/shell/hija-abierta.tsx` | `grep -n "^export" src/components/shell/hija-abierta.tsx` |
 | `ENTRADAS_ALUMNAS`, `EntradasDeAlumnas`, `CambiarlaProps = {clase, reserva, alumna, volver, cerrar}`, `VenderYReservarProps = {alumna, clase, reformerId, volver, cerrar}`, `AlumnaNuevaProps = {volver, alCrear}` (sin `cerrar`), `LlegoSinReservaProps = {open, onOpenChange, clase, alTerminar?}`; el comentario de `recibirAlumnaAction` ya dice `alumna` con `tipo` y `llegada` según la hora | A6 (`d4c8448`) | `src/lib/panel/entradas-alumnas.ts` | `grep -n "export" src/lib/panel/entradas-alumnas.ts` |
 | `HojaAlumnaClase` (`entradas?`), `DetalleAlumnaClase`, `accionesDeAlumna` («Cambiarla» solo con `puede.cancelar === 'a_tiempo'`, cambio 26), `TelefonoConLigas`; `ligasDeTelefono` (la 8 usa esta, no `TelefonoConLigas`) | A7 (`d4c8448`) | `src/components/panel/hoja-alumna-clase.tsx`, `src/lib/panel/telefono.ts` | `grep -n "^export" src/components/panel/hoja-alumna-clase.tsx` |
-| `HojaReservar` (`dias?`, `alumna?`, `cambiar?: {bookingId, studentId, alCambiar?, alDejarla?}`, `permisos`), `CambioHecho = {bookingId, reformerNumber, time}`, `avisarHecho`, `guardarReserva(p)` → `AlGuardar` (`hecho`, `fallo` o `sin-red`: la red caída al reservar, al cambiarla y al volver a leer tras «llena» o «lugar ganado»), `PasosReservar` (`entradas?`), `PasoSinClases`, `PasoLlena`; en `reservar.ts`, `queDijo`, `textoGanado`, `textoLugares`, `tituloDelPaso`, `textoDelBoton`, `textoCambio(nombre, n, time)`, `textoSinRed(cambiar)`, `esSuClase` | A8 (**`d4c8448`**, cambios aceptados 25 y 26) | `src/components/panel/hoja-reservar.tsx`, `src/lib/panel/reservar.ts` | `grep -n "^export" src/components/panel/hoja-reservar.tsx src/lib/panel/reservar.ts` |
+| `HojaReservar` (`dias?`, `alumna?`, `cambiar?: {bookingId, studentId, alCambiar?, alDejarla?}`, `permisos`), `CambioHecho = {bookingId, reformerNumber, time}`, `avisarHecho`, `guardarReserva(p)` → `AlGuardar` (`hecho`, `en-otra`, `fallo` o `sin-red`: la red caída al reservar, al cambiarla y al volver a leer tras «llena» o «lugar ganado»), `PasosReservar` (`entradas?`; si la hoja sigue abierta lo lee de `useHojaAbierta()`, A1), `PasoLlena`; en `piezas-reservar.tsx` (sin `entradas-alumnas`: no cierra el ciclo), `FilaAlumna`, `FilaNueva`, `PasoSinClases`, `tituloSinClases`; en `reservar.ts`, `queDijo`, `diaDeLaClase`, `textoGanado`, `textoLugares`, `tituloDelPaso`, `textoDelBoton`, `textoCambio(nombre, n, time)`, `textoSinRed(cambiar)`, `esSuClase` | A8 (**`d4c8448`**, cambios aceptados 25 y 26) | `src/components/panel/hoja-reservar.tsx`, `src/components/panel/piezas-reservar.tsx`, `src/lib/panel/reservar.ts` | `grep -n "^export" src/components/panel/hoja-reservar.tsx src/components/panel/piezas-reservar.tsx src/lib/panel/reservar.ts` |
 | `ClaseEquipo`, `ReservaEquipo` (con `cancelada` y `ofreceLugar` de B1) | `reservas-2` + B1 | `src/lib/equipo/dia.ts` | `grep -n "^export type" src/lib/equipo/dia.ts` |
 | `Tropiezo` de pantalla (`{icono, titulo, texto?, accion?, alerta?, className?}`); `RECEPCION`, `COACH_CLASES`, `CLASES_E2E`, `datosClases()`, `enClases()` | Hoy y Clases B2 | `src/app/panel/clases/tropiezo.tsx`, `tests/e2e/helpers.ts` | `grep -n "export function Tropiezo" src/app/panel/clases/tropiezo.tsx` |
 | `textoDeSalud`; `abreLlegoSinReserva(c, hoy, permisos, hayEntrada)` y «Reservar por una alumna» en `vista-clase.tsx`; `AlumnaEnLaLista` (B8, `hoja-alumna.tsx`); las pruebas que la 15 cambia: `tests/e2e/clases-clase.spec.ts` (B5) y `tests/e2e/piezas.spec.ts` (A9) | B5 (**`ce6f7e5`**), B8, A9; unidas con B13 | `src/lib/panel/clases/clase.ts`, `src/app/panel/clases/{vista-clase,hoja-alumna}.tsx` | `grep -n "export function textoDeSalud\|export function abreLlegoSinReserva" src/lib/panel/clases/clase.ts` |
@@ -291,7 +291,7 @@ Manda el detalle de la tarea que crea cada nombre; si al programar uno cambia, s
 | `src/components/panel/alumnas/llego-sin-reserva.tsx`, `src/app/panel/muestrario/llego/{page,muestra}.tsx`; `tests/llego-sin-reserva.test.tsx`, `tests/e2e/capturas-piezas-llego.spec.ts`, `tests/e2e/piezas-llego.spec.ts` | 13 | Llegó sin reserva |
 | `src/components/panel/alumnas/{vender-y-reservar,alumna-nueva}.tsx`, `src/app/panel/muestrario/vender-y-reservar/{page,muestra}.tsx`; `tests/vender-y-reservar.test.tsx`, `tests/e2e/capturas-piezas-vender-y-reservar.spec.ts`, `tests/e2e/piezas-vender-y-reservar.spec.ts` | 14 | Vender y reservar, y «Es una alumna nueva» dentro de reservar |
 | `src/lib/panel/entradas-alumnas.ts` (las cinco líneas de `ENTRADAS_ALUMNAS` y sus imports; el comentario de A6 ya no se toca), `tests/entradas-alumnas.test.ts`; dos pruebas de Hoy y Clases que suponían las entradas vacías, cada cambio con un comentario «Alumnas 15» (D-15a): `tests/e2e/clases-clase.spec.ts` (B5) y `tests/e2e/piezas.spec.ts` (A9); un `vi.mock` en las de Vitest que ahora carguen las acciones de Alumnas, si hace falta; `tests/e2e/clases-alumnas.spec.ts`, `tests/e2e/capturas-clases-alumnas.spec.ts`. **No toca `src/app/panel/clases/`** | 15 | Encender las entradas en Clases |
-| `src/app/panel/muestrario/page.tsx` (las cuatro ligas de las piezas), `tests/e2e/piezas.spec.ts` (las cuatro en `PIEZAS`), `tests/e2e/accesibilidad.spec.ts` (suma Alumnas), **`scripts/red-filas.cjs`** (las cuatro capturas de piezas de Alumnas a `LADOS.panel.piezas`, con los minutos de `--repartir`, y las nueve de pantalla con `minutos: 0`; base nueva solo con el OK del usuario), lo que haya roto juntar todo («Alumnas 16: …»); en `luma-docs`, la spec 2A (la duda D-A2 a su sección 11, si la corrección de la spec no la llevó antes); de Fable, en su worktree `r-pal-fable`: `tests/alumnas-casos.test.ts` y `tests/e2e/alumnas-casos.spec.ts`; en `luma-docs`: `research/revisiones/fable-compara-alumnas-<fecha>.md` y `fable-casos-alumnas-<fecha>.md` | 16 | Cierre |
+| `src/app/panel/muestrario/page.tsx` (las cuatro ligas de las piezas), `tests/e2e/piezas.spec.ts` (las cuatro en `PIEZAS`), `tests/e2e/accesibilidad.spec.ts` (suma Alumnas), **`scripts/red-filas.cjs`** (las nueve capturas de pantalla de Alumnas a `LADOS.panel.piezas`, con `minutos: 0`; las de piezas no van en la red), lo que haya roto juntar todo («Alumnas 16: …»); en `luma-docs`, la spec 2A (la duda D-A2 a su sección 11, si la corrección de la spec no la llevó antes); de Fable, en su worktree `r-pal-fable`: `tests/alumnas-casos.test.ts` y `tests/e2e/alumnas-casos.spec.ts`; en `luma-docs`: `research/revisiones/fable-compara-alumnas-<fecha>.md` y `fable-casos-alumnas-<fecha>.md` | 16 | Cierre |
 
 ## Tareas, dependencias y tareas de otros planes
 
@@ -348,7 +348,7 @@ Con las dependencias de las sesiones 3 y 4 (la 9 también de la 4 y la 8; la 13 
 4. Contar el texto de apoyo (D-54) y decir por qué se queda cada renglón; decir qué efecto lleva cada parte que se toca o cambia (D-47).
 5. Anotar en el commit lo que no coincide y por qué (accesibilidad, la pista en lugar de `b1-seg`, lo que la spec dice distinto); lo demás se arregla en el código.
 6. La red, con la regla «La red y las pruebas largas, sin vueltas de más» de `RUTA-EJECUCION-2.md`, que **manda sobre este plan**:
-   - **`P red panel`** (el lado que cambia) **en cada tarea**: decir qué capturas cambian y por qué; la base nueva, **solo con el OK del usuario**. Las capturas de piezas de la 3, la 13 y la 14 (`capturas-piezas-*`) entran primero al grupo «resto» de la red y **salen nuevas** (no «0 cambios»: no tenían base); las de pantalla de Alumnas (`capturas-alumnas-*`) también van al «resto», pero sin `CAPTURAS_ALUMNAS` no sacan nada. La **16** pone las cuatro de piezas en `LADOS.panel.piezas` de `scripts/red-filas.cjs` (con los minutos de `pnpm red panel --repartir`) y las nueve de pantalla con `minutos: 0`; la base nueva, solo con el OK del usuario.
+   - **`P red panel`** (el lado que cambia) **en cada tarea**: decir qué capturas cambian y por qué; la base nueva, **solo con el OK del usuario**. Las capturas de piezas (`capturas-piezas-*`, también las de la 3, la 13 y la 14) **no van en la red**: `scripts/red-filas.cjs` las excluye a propósito (`DE_CAPTURAS.panel`; el muestrario no es una pantalla de la app); se corren a mano, en la comprobación visual de su tarea. Las de pantalla de Alumnas (`capturas-alumnas-*`) van al grupo «resto», pero sin `CAPTURAS_ALUMNAS` no sacan nada. La **16** pone las nueve de pantalla en `LADOS.panel.piezas` con `minutos: 0`.
    - **`P red alumna`** (el lado que no debe cambiar) **solo en la tarea que tocó algo compartido** (aquí: la 2, por `src/lib/alumna/precios.ts` y `src/lib/formato-dinero.ts`; la 5, por `scripts/e2e-prepare.ts`; la 1 no: `ficha.ts` y `para-vender.ts` solo los usa el panel) **y siempre antes de la unión a `reservas-2`** (tarea 16; otra vez si después hubo arreglos): 0 cambios.
    - **El navegador completo**, al cerrar cada tanda y antes de la unión, **en la CI de GitHub** (subiendo solo `reservas-panel-alumnas`, tras «Mientras esté abierto» y `grep -ci claude` en 0); aquí solo se repite lo que falló. Todo `describe` que guarda, con `retries: 0`.
    - La red **no corre en los worktrees de cada agente** (`r-pal-N`): corre en `r-panel-alumnas`, en fila, después de traer cada tarea.
@@ -1964,7 +1964,7 @@ describe('¿Cómo paga?', () => {
     expect(html).toContain(', primera');
     expect(html).toContain(', segunda');
     expect(html).toContain('role="group" aria-label="Cuánto con cada forma"');
-    expect(campo(html, 'en efectivo')).toContain('inputmode="numeric"');
+    expect(campo(html, 'en efectivo')).toContain('inputMode="numeric"'); // React lo escribe así en el HTML
     expect(campo(html, 'con tarjeta')).toContain('aria-describedby');
     expect(html.match(/Se pone solo/g)).toHaveLength(1);
     expect(estadoDe(html)).toContain('Escribe el primer monto; el otro se pone solo.');
@@ -3997,6 +3997,7 @@ export function useHojasDeAlumnas() {
 'use client';
 
 import { useMemo, useState } from 'react';
+import { abrirHoja, cerrarHoja, type EstadoDeHojas } from '@/lib/panel/hojas'; // B2 de Hoy y Clases
 import { Contexto, Hojas, type ContextoDeAlumnas, type HojaDeAlumnas } from './contexto';
 import { HojaAjustar } from './hoja-ajustar';
 import { HojaAlta } from './hoja-alta';
@@ -4018,22 +4019,18 @@ export { useContextoDeAlumnas, useHojasDeAlumnas, type HojaDeAlumnas } from './c
  * baja con lo que tenía. Cada tarea llena solo el archivo de la suya.
  */
 export function HojasDeAlumnasProvider({ contexto, children }: { contexto: ContextoDeAlumnas; children: React.ReactNode }) {
-  const [hoja, setHoja] = useState<HojaDeAlumnas | null>(null);
-  const [abierta, setAbierta] = useState(false);
-  const [vez, setVez] = useState(0);
+  const [estado, setEstado] = useState<EstadoDeHojas<HojaDeAlumnas>>({ hoja: null, abierta: false, vez: 0 });
   const valor = useMemo(
     () => ({
-      abrir: (h: HojaDeAlumnas) => {
-        setHoja(h);
-        setVez((n) => n + 1);
-        setAbierta(true);
-      },
-      cerrar: () => setAbierta(false),
+      abrir: (h: HojaDeAlumnas) => setEstado((e) => abrirHoja(e, h)),
+      cerrar: () => setEstado((e) => cerrarHoja(e, e.vez)),
     }),
     [],
   );
+  const { hoja, abierta, vez } = estado;
+  // Como en Clases (B2): una hoja que se cerró mientras guardaba no cierra la que se abrió después.
   const cambio = (open: boolean) => {
-    if (!open) setAbierta(false);
+    if (!open) setEstado((e) => cerrarHoja(e, vez));
   };
   return (
     <Contexto.Provider value={contexto}>
@@ -4230,9 +4227,9 @@ export function AlumnasVista({ direccion, permisos: lista_, lista, ficha }: Alum
           <div className={cn('flex min-w-0 flex-col gap-4', conFicha && 'hidden @min-[56rem]:flex @min-[56rem]:pr-8')}>
             <VistaLista lista={lista.ok ? lista.data : null} error={lista.ok ? null : lista.error} />
           </div>
+          {/* Fija y nunca más alta que la ventana: una ficha alta baja por su cuenta, sin barra a la vista (p2-linea.css:242-246),
+              y su final se alcanza sin llegar al final de la lista (hallazgo 8 de la revisión de la 7 y la 8). */}
           {ficha && (
-            {/* Fija y nunca más alta que la ventana: una ficha alta baja por su cuenta, sin barra a la vista (p2-linea.css:242-246),
-                y su final se alcanza sin llegar al final de la lista (hallazgo 8 de la revisión de la 7 y la 8). */}
             <aside
               aria-label="La ficha"
               className="flex min-w-0 flex-col gap-[1.125rem] @min-[56rem]:sticky @min-[56rem]:top-6 @min-[56rem]:max-h-[calc(100dvh-3rem)] @min-[56rem]:overflow-y-auto @min-[56rem]:overscroll-contain @min-[56rem]:border-l @min-[56rem]:border-line @min-[56rem]:pl-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0"
@@ -11424,6 +11421,8 @@ git -C <W> commit -m "Alumnas: ajustar las clases y el vencimiento, con el motiv
 **Dibujo:** bloque 2, `cambiar-cel`/`-pc` (`cambiarP`, `p2-linea.js:334-352`; estados `OPC`, `:378-379`; «Listo», `:339`). ELECCIONES-P2 `:76`, `:108`, `:113`.
 **Depende de:** 1 (`ClaseFicha.reformerId`), 7 (la ficha abre `{ tipo: 'cambiar', bookingId }` solo si `ClaseFicha.puedeCambiar`); de otros planes: A8 con `cambiar.alCambiar` y `cambiar.alDejarla` (cambio aceptado 25 al plan de Hoy y Clases), `textoCambio` y `queDijo` (`src/lib/panel/reservar.ts`), y la red caída al cambiarla atrapada por A8 (cambio aceptado 26, 2026-12-09: esta tarea no suma su propio manejo); A6 (`CambiarlaProps`), A1 (`HojaD33`, `avisarListo`).
 
+**La hoja conserva lo suyo mientras esté abierta** (2026-12-09, con A8 ya programada). Si se corta la respuesta, A8 recuerda el intento y, al saber que aquel cambio sí se guardó, vuelve a leer la pantalla de atrás (`router.refresh()`): la reserva vieja ya no está en la clase ni en «Sus clases». La hoja no puede depender de que siga ahí, porque todavía tiene algo que decir («El cambio anterior sí se guardó: quedó hoy a las 10:00 AM, lugar 4.», paso `ya-cambiada`) o el «Deshacer» que armar. Por eso: desde la ficha, `HojaCambiar` fija `clase` y `alumna` al abrir (`useState`, paso 3); desde Clases, `Cambiarla` fija a la alumna, la reserva y `deClase` al montarse (paso 2), y la hoja vive fuera del renglón de la lista (B8: `abrir({ tipo: 'alumna', …, paso })`). `PasosReservar` no recibe `abierta`: sabe si la hoja sigue abierta con `useHojaAbierta()` (A1), así que siempre va dentro de una `HojaD33`.
+
 **Files:**
 - Create: `src/components/panel/alumnas/pasos-cambiarla.tsx` (`PasosCambiarla`, `Cambiarla` y sus ayudantes puros)
 - Modify: `src/app/panel/alumnas/hoja-cambiar.tsx` (vacío de la tarea 5)
@@ -11677,11 +11676,16 @@ export function PasosCambiarla({ alumna, bookingId, deClase, permisos, volver, c
  */
 const PARA_CAMBIAR: ReadonlySet<PermissionKey> = new Set<PermissionKey>(['reservas.alumnas']);
 export function Cambiarla({ clase, reserva, volver, cerrar }: CambiarlaProps) {
+  // Se fija al montarse: si la clase se vuelve a leer detrás, su reserva vieja ya no está en ella y `deClaseDe` perdería el
+  // lugar de antes, el de «Deshacer».
+  const [fija] = useState(() => ({
+    alumna: { id: reserva.alumna.id, name: reserva.alumna.name, lastName: reserva.alumna.lastName },
+    bookingId: reserva.id,
+    deClase: deClaseDe(clase, reserva.id),
+  }));
   return (
     <PasosCambiarla
-      alumna={{ id: reserva.alumna.id, name: reserva.alumna.name, lastName: reserva.alumna.lastName }}
-      bookingId={reserva.id}
-      deClase={deClaseDe(clase, reserva.id)}
+      {...fija}
       permisos={PARA_CAMBIAR}
       volver={volver}
       cerrar={cerrar}
@@ -11894,7 +11898,7 @@ test.describe('cambiar · Gerencia', () => {
 3. A 768, 1024 (menú abierto) y 1440: nada cortado; la rejilla de horas en tres columnas a 390.
 4. **Texto de apoyo (D-54):** el de A8, «Le avisamos a Sofía en su app y por correo.» (se queda: le llega a otra persona; spec, sección 3), y «Es la misma clase de su paquete: no usa otra.» (dibujo, paso de la clase), que con el cambio del 2026-12-09 pone A8 (D-T12b = A). **Efectos (D-47):** los de A8; el aviso baja con «Deshacer».
 5. Los textos de cambiar son de A8 desde el 2026-12-09 (D-T12b = A): se mira en las capturas que salgan «Pasarla al lugar N», «Cambiándola…», «Aquí está» en su clase de ahora, «No, dejarla donde está» y «Es la misma clase de su paquete: no usa otra.». Si alguno falta o difiere, es de A8: se anota en el commit para Hoy y Clases y no se arregla aquí.
-6. `P red panel`: esta tarea no toca A8 ni enciende el registro (`Cambiarla` entra en `ENTRADAS_ALUMNAS` en la 15), así que las capturas de piezas de A7 y A8 no cambian. `capturas-alumnas-cambiar.spec.ts` entra al grupo «resto» y no saca nada (pide `CAPTURAS_ALUMNAS`). Se espera ninguna captura cambiada ni nueva: decirlo; si sale alguna, cuál y por qué.
+6. `P red panel`: esta tarea no toca A8 ni enciende el registro (`Cambiarla` entra en `ENTRADAS_ALUMNAS` en la 15), así que las piezas de A7 y A8 no cambian (sus capturas, además, no van en la red). `capturas-alumnas-cambiar.spec.ts` entra al grupo «resto» y no saca nada (pide `CAPTURAS_ALUMNAS`). Se espera ninguna captura cambiada ni nueva: decirlo; si sale alguna, cuál y por qué.
 
 - [ ] **Paso 7: commit**
 
@@ -11915,10 +11919,11 @@ Spec: 7 («Llegó sin reserva»), 8 (vender), 6.2 («Reservar por una alumna»: 
 - Test: `tests/llego-sin-reserva.test.tsx`, `tests/e2e/piezas-llego.spec.ts`, `tests/e2e/capturas-piezas-llego.spec.ts`
 
 **Qué hace.** Una hoja propia sobre la clase de hoy. **No tiene botón propio** (D1, contestada el 2026-12-09): en una clase de hoy que no ha terminado, el mismo «Reservar por una alumna» de la clase abre `ENTRADAS_ALUMNAS.LlegoSinReserva` (lo pone el plan de Hoy y Clases; sin la entrada, el reservar de siempre); la enciende la tarea 15, que también la prueba dentro de Clases. Esta tarea solo hace la pieza y su página del muestrario. El título del primer paso es el del dibujo, «Reservar por una alumna» (`p2-linea.js:309-310 y 318`: «un solo camino sin salirse de Reservar por una alumna»), **con el ícono de reservar en su círculo** (`CalendarPlus`, el de A8); los demás, «¿Quién es?», «¿Con qué entra?», «¿En qué lugar?» y «¿Cómo paga Marisol?», sin ícono (respuesta 5 del usuario, 2026-12-09, D-33: el ícono solo en el primer paso de cada hoja; el dibujo no lo pone en ninguno, `b1hoja` sin ícono, `p2-linea.js:330`).
-- **Quién:** el boleto de la clase y `BuscarAlumnaPaso`; debajo, «Es una alumna nueva · Darla de alta» (la misma pieza que `FilaNueva` de A8, que allá es privada: se copia), solo con `ParaVender.puede.alta` **y** (`vender` o `cortesia`): una alumna nueva no tiene clases y sin paquete no puede entrar. Mientras se lee la ficha de la que se tocó, otra no se puede tocar (`aria-busy`; M2).
+- **Quién:** el boleto de la clase y `BuscarAlumnaPaso`; debajo, «Es una alumna nueva · Darla de alta» (`FilaNueva`, de `src/components/panel/piezas-reservar.tsx`), solo con `ParaVender.puede.alta` **y** (`vender` o `cortesia`): una alumna nueva no tiene clases y sin paquete no puede entrar. Mientras se lee la ficha de la que se tocó, otra no se puede tocar (`aria-busy`; M2).
 - **La nueva** (cuatro puntitos): «¿Quién es?» (`PasoDatos`, con `alumnaPorCorreoAction` antes de seguir, como la tarea 9; «Abrir su ficha» es la liga a Alumnas), «¿Con qué entra?» (abre con el recomendado elegido mientras no se elija otro, como la 4 y el dibujo, 7e; también para la que ya es alumna sin clases), «¿En qué lugar?» y «¿Cómo paga Marisol?».
 - **Ya es alumna:** `AlumnaEncontrada` no dice si tiene clases (`buscarAlumnas`, `src/lib/equipo/reservas.ts:62`, trae id, nombre y apellido; su correo y su celular, solo con `alumnas.ver`: sin él van en `null`, 2026-12-09). Al elegirla se lee su ficha con la acción que ya existe (`fichaAlumnaAction`). Con la seña «Sin clases» (`sinClasesPorSena`), tres puntitos: «¿Con qué entra?», el lugar y cómo paga. Si no (o si la ficha no se pudo leer), **como en el bloque 1: solo el lugar**, con «Reservar en el lugar 4» y sin cobrar; la fila dice solo su nombre (no se le vende nada: I4). Si el servidor responde que no le quedan clases (`queDijo` → `'sin-clases'`), pasa a «¿Con qué entra?» con el lugar ya elegido y el error que lo dice (M4; la seña y el servidor pueden no coincidir; manda el servidor). Nota D-A3.
-- **Sin vender ni cortesía** (un puesto hecho a mano con `reservas.alumnas`; M3): a una alumna sin clases no se le dice «No hay paquetes a la venta», que no es cierto. Sale el tropiezo de A8 (`PasoSinClases` con `conVender={false}`): «A Ivonne no le quedan clases», «Para reservarle necesita un paquete.» y «Elegir a otra alumna». Se copian sus textos con `Tropiezo` de A1: importar `hoja-reservar.tsx` cerraría un ciclo (`hoja-reservar.tsx` → `entradas-alumnas.ts` → esta hoja, que la 15 pone en el registro).
+- **Sin vender ni cortesía** (un puesto hecho a mano con `reservas.alumnas`; M3): a una alumna sin clases no se le dice «No hay paquetes a la venta», que no es cierto. Sale el tropiezo de A8 (`PasoSinClases` con `conVender={false}`): «A Ivonne no le quedan clases», «Para reservarle necesita un paquete.» y «Elegir a otra alumna». Se importa de `src/components/panel/piezas-reservar.tsx`, nunca de `hoja-reservar.tsx`, que cerraría un ciclo (`hoja-reservar.tsx` → `entradas-alumnas.ts` → esta hoja, que la 15 pone en el registro).
+- **Las filas:** `FilaQuien` (tarea 9) se queda: lleva su detalle («Sin clases», «Alumna nueva», su paquete), que la `FilaAlumna` de `piezas-reservar.tsx` no tiene. Esa `FilaAlumna` no se usa aquí, y no es la de `vista-lista.tsx` (tarea 6), la del renglón de la lista, que es privada de su archivo: si algún día se juntan, una se importa con otro nombre.
 - **Todo se guarda al final en una sola llamada:** `recibirAlumnaAction({ classId, reformerId, alumna: { tipo: 'existe', studentId } | { tipo: 'nueva', datos }, paquete?, llegada })`. No marca «Llegó». El lugar no se aparta hasta el último botón (`p2-linea-conf.js:48`).
 - **`llegada` según la hora** (respuesta 1 del usuario, 2026-12-09; B5 no cambia): `llegada: true` solo si la clase ya empezó o su reserva ya cerró **al guardar** (`esLlegada(clase, new Date())` dentro de `guardar`, no al abrir: una hoja abierta a las 9:50 y guardada a las 10:05 es una llegada; si contara la hora de abrir, el servidor la rechazaría; `!acceso.reservar` o la hora ya pasó): **sin aviso a la alumna** (spec 7) y «Recibió sin reserva a» en la bitácora. Si no (la de las 7:00 PM, reservada por teléfono a las 9:00), `llegada: false`: la reserva de siempre, con aviso a la alumna, «Reservó a» en la bitácora y la ventana de siempre. Si la reserva se cierra con la hoja abierta (la clase se leyó antes), el servidor contesta «Esta clase ya empezó.» o «Ya no se puede reservar esta clase.» (`cerroLaReserva`) y la hoja manda lo mismo otra vez con `llegada: true`, sin que nadie haga nada: nada quedó de la primera (una transacción), y el `ventaId` es el mismo. Con aviso, el paso del lugar lo dice como A8: «Le avisamos a Fernanda en su app y por correo.» (D-54: le llega a otra persona); ese renglón se pinta con la hora en que se abrió la hoja (en el render no va `new Date()`), pero lo que se manda sale de la hora al guardar.
 - **El dinero:** como la tarea 9 (`armarPaquete`, `pagoParaEnviar`, el error solo y el renglón de estado que se queda). «¿Cómo paga …?» es `PasoPago` de la tarea 4 (el mismo de las cuatro hojas que venden; solo cortesía con `pagoAlEmpezar`, como la 4). La boleta dice «Hoy, 10:00 AM · lugar 4» (`abajoDeLaClase`, de `venta.ts`), el botón «Ya pagó $…: reservar» o «Es cortesía: reservar» (`QUE_LLEGO`), y mientras guarda, «Reservando…» (`p2-linea.js:330`).
@@ -11988,7 +11993,7 @@ describe('Llegó sin reserva', () => {
 ```tsx
 'use client';
 
-import { Bell, CalendarPlus, HeartPulse, Plus, Ticket } from 'lucide-react';
+import { Bell, CalendarPlus, HeartPulse } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { alumnaPorCorreoAction, fichaAlumnaAction, paquetesParaVenderAction, recibirAlumnaAction } from '@/app/panel/alumnas/actions';
@@ -12000,11 +12005,12 @@ import { BoletoClase } from '@/components/panel/boleto-clase';
 import { BuscarAlumnaPaso } from '@/components/panel/buscar-alumna';
 import { FiguraLugares } from '@/components/panel/figura-lugares';
 import { Forma } from '@/components/panel/forma';
-import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, HojaD33, Pie, Tropiezo } from '@/components/panel/hoja-d33';
+import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, HojaD33, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
+import { FilaNueva, PasoSinClases } from '@/components/panel/piezas-reservar';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Button } from '@/components/ui/button';
-import { dayLabelShort, laHora, studioDate } from '@/lib/booking/time';
+import { laHora, studioDate } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import type { ParaVender } from '@/lib/equipo/para-vender';
 import {
@@ -12018,7 +12024,7 @@ import {
 } from '@/lib/panel/alumnas/venta';
 import type { LlegoSinReservaProps } from '@/lib/panel/entradas-alumnas';
 import { lugaresDeClase } from '@/lib/panel/lugares';
-import { queDijo, textoGanado, textoLugares } from '@/lib/panel/reservar';
+import { diaDeLaClase, queDijo, textoGanado, textoLugares } from '@/lib/panel/reservar';
 import type { AlumnaElegida } from '@/lib/panel/ultimas-alumnas';
 import { cn } from '@/lib/utils';
 
@@ -12114,7 +12120,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
   };
   const otraAlumna = () => (setQuien(null), ir('buscar'));
   const boleto = (
-    <BoletoClase dia={dayLabelShort(clase.localDate)} hora={clase.time} coach={clase.coach} detalle={<><FiguraLugares lugares={lugaresDeClase(clase)} etiqueta={`Clase de ${laHora(clase.time)}`} />{textoLugares(clase)}</>} />
+    <BoletoClase dia={diaDeLaClase(clase.localDate, hoy)} hora={clase.time} coach={clase.coach} detalle={<><FiguraLugares lugares={lugaresDeClase(clase)} etiqueta={`Clase de ${laHora(clase.time)}`} />{textoLugares(clase)}</>} />
   );
 
   const elegir = (a: AlumnaElegida) => {
@@ -12269,13 +12275,13 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
 
   if (visto === 'paquete') {
     // Sin vender ni cortesía (un puesto hecho a mano), no hay paquete que darle: el tropiezo de A8 (`PasoSinClases` con
-    // `conVender={false}`), con sus textos. No se importa de `hoja-reservar.tsx`: cerraría un ciclo con el registro (M3).
+    // `conVender={false}`), de `piezas-reservar.tsx`; de `hoja-reservar.tsx` cerraría un ciclo con el registro (M3).
     if (pv && !pv.puede.vender && !pv.puede.cortesia) {
       return (
         <>
           <CambiaEncabezado icono={null} titulo="Reservar por una alumna" />
-          <CuerpoHojaD33 botones={<BotonesHoja principal={<Button variant="outline" onClick={otraAlumna}>Elegir a otra alumna</Button>} />}>
-            <Tropiezo icono={<Ticket />} titulo={`A ${nombre} no le quedan clases`} texto="Para reservarle necesita un paquete." />
+          <CuerpoHojaD33 botones={null}>
+            <PasoSinClases nombre={nombre} conVender={false} alVender={() => {}} alOtra={otraAlumna} />
           </CuerpoHojaD33>
         </>
       );
@@ -12371,26 +12377,6 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
         arriba={punto ? <Puntitos {...punto} /> : null}
       />
     </>
-  );
-}
-
-/*
- * «Es una alumna nueva · Darla de alta» (b1-nva, p1-linea.js:286; p1-linea.css:72). COPIA de `FilaNueva` de
- * `src/components/panel/hoja-reservar.tsx` (A8 del plan de Hoy y Clases, paso 4), que allá no se exporta; ese plan no se
- * toca sin el OK del usuario. Si cambia allá, se cambia aquí igual; si A8 la llega a exportar, se borra esta y se importa
- * (cuidando el ciclo con `entradas-alumnas.ts`: ver el tropiezo de «sin vender ni cortesía»).
- */
-function FilaNueva({ alTocar }: { alTocar: () => void }) {
-  return (
-    <button type="button" onClick={alTocar} className="flex min-h-16 w-full items-center gap-3 rounded-[1.375rem] bg-surface px-3.5 py-2.5 text-left shadow-card outline-none focus-visible:outline-2 focus-visible:outline-ink motion-safe:transition-transform motion-safe:duration-250 motion-safe:active:scale-[.98] lg:hover:-translate-y-0.5">
-      <span aria-hidden className="grid size-10 place-items-center rounded-full text-em shadow-[inset_0_0_0_1.5px_var(--line-2)]">
-        <Plus className="size-5" />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col leading-[1.3]">
-        <b className="text-[1.0625rem] font-medium">Es una alumna nueva</b>
-        <span className="text-[0.875rem] text-muted-ink">Darla de alta</span>
-      </span>
-    </button>
   );
 }
 ```
@@ -12777,7 +12763,7 @@ import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, Pie, Tropiezo } from '@/c
 import { avisarListo } from '@/components/panel/listo';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Button } from '@/components/ui/button';
-import { dayLabelShort, laHora, studioDate } from '@/lib/booking/time';
+import { laHora, studioDate } from '@/lib/booking/time';
 import type { ParaVender } from '@/lib/equipo/para-vender';
 import { puntitos } from '@/lib/panel/alumnas/alta';
 import { PAGO_VACIO, pagoParaEnviar, QUE_VENDER_Y_RESERVAR, type EstadoPago } from '@/lib/panel/alumnas/pago';
@@ -12787,7 +12773,7 @@ import {
 } from '@/lib/panel/alumnas/venta';
 import type { VenderYReservarProps } from '@/lib/panel/entradas-alumnas';
 import { lugaresDeClase } from '@/lib/panel/lugares';
-import { hayLugarLibre, queDijo, textoGanado, textoLugares } from '@/lib/panel/reservar';
+import { diaDeLaClase, hayLugarLibre, queDijo, textoGanado, textoLugares } from '@/lib/panel/reservar';
 
 const PASOS = ['paquete', 'lugar', 'pago'] as const;
 /** `llena`: la clase se llenó entre los pasos (M7). No lleva puntitos. */
@@ -12950,7 +12936,7 @@ export function VenderYReservar({ alumna, clase: inicial, reformerId, volver, ce
           {/* Como el dibujo: los puntitos, el boleto, quién y los lugares (`p6-linea.js:299`). La prop `boleto` lo pondría
               antes de los puntitos (M5). */}
           {punto ? <Puntitos {...punto} /> : null}
-          <BoletoClase dia={dayLabelShort(clase.localDate)} hora={clase.time} coach={clase.coach} detalle={<><FiguraLugares lugares={lugaresDeClase(clase)} etiqueta={`Clase de ${laHora(clase.time)}`} />{textoLugares(clase)}</>} />
+          <BoletoClase dia={diaDeLaClase(clase.localDate, hoy)} hora={clase.time} coach={clase.coach} detalle={<><FiguraLugares lugares={lugaresDeClase(clase)} etiqueta={`Clase de ${laHora(clase.time)}`} />{textoLugares(clase)}</>} />
           <FilaQuien nombre={completo} detalle={`Sin clases · ${p!.name.toLowerCase()}`} />
           <FiguraLugares tamano="grande" lugares={lugaresDeClase(clase, lugar)} alElegir={(l) => (setLugar(l.reformerId), setError(null))} paraQuien={alumna.name} etiqueta={`Los lugares de la clase de ${laHora(clase.time)}`} />
         </CuerpoHojaD33>
@@ -13505,7 +13491,7 @@ test.describe('«Reservar por una alumna» en una clase de hoy: «Llegó sin res
     const otra = await page.context().newPage();
     const deWendy = await reservarEn(otra, llego);
     await elegirA(deWendy, wendy.nombre);
-    await deWendy.locator('label', { has: deWendy.getByRole('radio', { name: `Lugar ${n}, libre` }) }).click();
+    await deWendy.getByRole('radio', { name: `Lugar ${n}, libre` }).check();
     await deWendy.getByRole('button', { name: `Reservar en el lugar ${n}` }).click();
     await expect(otra.getByText(new RegExp(`^Listo\\. ${pila(wendy.nombre)} quedó en el lugar ${n} de `))).toBeVisible();
 
@@ -13683,7 +13669,7 @@ test('la alumna desde la clase: su paquete, llamar, «Cambiarla» y «Su ficha»
 });
 ```
 
-(Las capturas de Clases —`fidelidad/clases/`— cambian por lo mismo: la clase de hoy enseña «Reservar por una alumna» y la hoja de la alumna sus círculos; piden `CAPTURAS_CLASES` y la red no las corre: se dice en el commit. Las de las piezas de A7 y A8 —`fidelidad/piezas/`— sí las corre la red: paso 13.)
+(Las capturas de Clases —`fidelidad/clases/`— cambian por lo mismo: la clase de hoy enseña «Reservar por una alumna» y la hoja de la alumna sus círculos; piden `CAPTURAS_CLASES` y la red no las corre: se dice en el commit. Las de las piezas de A7 y A8 —`fidelidad/piezas/`— cambian también y tampoco las corre la red, que excluye `capturas-piezas-*`: se corren a mano, paso 13.)
 
 - [ ] **Paso 8: Correr.** `$env:E2E_PORT='3115'; P test:e2e tests/e2e/clases-alumnas.spec.ts` → PASAN (10 en `computadora`, 3 en `telefono`, 7 saltadas; después de las 9 PM la de Irma en la de por empezar sale saltada). Luego, lo que esta tarea pudo mover: `$env:E2E_PORT='3115'; P test:e2e tests/e2e/clases-clase.spec.ts tests/e2e/clases-alumna.spec.ts tests/e2e/piezas.spec.ts tests/e2e/alumnas-cambiar.spec.ts tests/e2e/piezas-llego.spec.ts tests/e2e/piezas-vender-y-reservar.spec.ts` → PASAN.
 
@@ -13793,7 +13779,7 @@ test('las entradas de Alumnas dentro de Clases', async ({ page }, info) => {
   4. Lo que falle se repite **aquí, solo eso** (`$env:E2E_PORT='3115'; P test:e2e <archivo> --project=<proyecto> -g "<título>"`) y la traza se saca aquí (la CI no sube trazas). Lo que falle por encender las entradas (una prueba que contaba los círculos de la hoja de la alumna, o que esperaba el reservar de siempre en una clase de hoy) se arregla en su prueba con un comentario «Alumnas 15: …» y se dice en el commit y al usuario; el arreglo se sube y se espera otra vez la CI.
   La CI corre `computadora` y `telefono` en grupos aparte, cada uno con su base: lo que guarda va con `retries: 0` (paso 3) y no depende del otro proyecto.
 
-- [ ] **Paso 13: La red, aquí** (corre mientras la CI trabaja: son máquinas distintas). En `r-panel-alumnas`, antes `docker ps` y la máquina (con otra red corriendo, `RED_FILAS=1`; con la CPU llena o menos de unos 4 GB libres, esperar). `P red panel`: además de `capturas-panel.spec.ts`, la red corre en un grupo «resto» todo `tests/e2e/capturas*.spec.ts` que no esté en `scripts/red-filas.cjs` (`red.cjs` avisa «Ojo: … no está en scripts/red-filas.cjs»), con `CAPTURAS=1` y sin `CAPTURAS_CLASES` ni `CAPTURAS_ALUMNAS`. Así, las capturas de **piezas** sí corren (las de A1 a A8 y las de Alumnas de la 3, la 13 y la 14) y las de **pantalla** de Clases y de Alumnas (`capturas-clases-*`, `capturas-alumnas-*`, `capturas-clases-alumnas`) se saltan. **Se espera que cambien, por encender el registro:** `piezas/<ancho>/alumna.png` (A7: los círculos «Cambiarla» y «Su ficha»; su clase de muestra es a tiempo, cambio 26) y `piezas/<ancho>/reservar.png` (A8: «Es una alumna nueva»); ninguna otra. Decir cuáles y por qué; la base nueva, solo con el OK del usuario (se le enseñan las diferencias; con su OK, `P red panel --aceptar`). `red alumna`, no: esta tarea no toca nada compartido.
+- [ ] **Paso 13: La red, aquí** (corre mientras la CI trabaja: son máquinas distintas). En `r-panel-alumnas`, antes `docker ps` y la máquina (con otra red corriendo, `RED_FILAS=1`; con la CPU llena o menos de unos 4 GB libres, esperar). `P red panel`: además de `capturas-panel.spec.ts`, la red corre en un grupo «resto» todo `tests/e2e/capturas*.spec.ts` que no esté en `scripts/red-filas.cjs` (`red.cjs` avisa «Ojo: … no está en scripts/red-filas.cjs»), con `CAPTURAS=1` y sin `CAPTURAS_CLASES` ni `CAPTURAS_ALUMNAS`. Así, las de **pantalla** de Clases y de Alumnas (`capturas-clases-*`, `capturas-alumnas-*`, `capturas-clases-alumnas`) se saltan, y las de **piezas** no van: `red-filas.cjs` excluye `capturas-piezas-*` a propósito. **En la red se esperan 0 cambios.** Las de piezas, a mano: `$env:E2E_PORT='3115'; $env:CAPTURAS='1'; P exec playwright test tests/e2e/capturas-piezas-alumna.spec.ts tests/e2e/capturas-piezas-reservar.spec.ts --project=preparar --project=telefono --project=computadora`. **Se espera que cambien, por encender el registro:** `piezas/<ancho>/alumna.png` (A7: los círculos «Cambiarla» y «Su ficha»; su clase de muestra es a tiempo, cambio 26) y `piezas/<ancho>/reservar.png` (A8: «Es una alumna nueva»); ninguna otra. Decir cuáles y por qué, y ponerlas junto al dibujo. Si la red cambia algo, se busca por qué; la base nueva, solo con el OK del usuario. `red alumna`, no: esta tarea no toca nada compartido.
 
 - [ ] **Paso 14: Revisión y lo que se le dice al usuario.** Revisión en agente aparte (Opus, high): contra este plan y la spec, luego la calidad, con las capturas junto al dibujo. Además mira:
   - **D-15b** (contestada el 2026-12-09): B5 monta `<LlegoSinReserva … />` cerrada en cada clase. `git -C W grep -n "keepMounted" -- src/components/panel/hoja-d33.tsx src/components/kit/sheet.tsx`, y en `llego-sin-reserva.tsx` si `paquetesParaVenderAction` se lee solo con `open`. Si con la hoja cerrada se lee (también en la clase de una coach sin permiso), no se arregla desde Alumnas: se le pide al usuario el OK para pedirle a Hoy y Clases que B5 la monte solo con `recibir`.
@@ -13812,7 +13798,7 @@ Spec: 3 (accesibilidad; responsivo a 390, 1024, 1280 y 1440), 2, 6 (las entradas
 - Modify: `tests/e2e/piezas.spec.ts` (las cuatro en `PIEZAS` y la prueba de sus ligas)
 - Modify: `tests/e2e/accesibilidad.spec.ts` (Alumnas: la lista, la ficha, cada hoja y las entradas dentro de Clases)
 - Modify: lo que rompa juntar todo (cada arreglo con un comentario «Alumnas 16: …»)
-- Modify: `scripts/red-filas.cjs` (las capturas de piezas de Alumnas a `LADOS.panel.piezas`, paso 8; base nueva solo con el OK del usuario)
+- Modify: `scripts/red-filas.cjs` (las capturas de pantalla de Alumnas a `LADOS.panel.piezas`, con `minutos: 0`, paso 8; las de piezas no van en la red)
 - Modify, solo si aún no la trae: `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md` (sección 11, la duda D-A2 del correo de bienvenida; paso 13)
 - Create (en `luma-docs`, los escriben los agentes): `research/revisiones/fable-compara-alumnas-<fecha>.md` (Fable, medium) y `research/revisiones/fable-casos-alumnas-<fecha>.md` (Fable, xhigh)
 - Create (Fable, en su worktree): las pruebas de sus casos, `tests/alumnas-casos.test.ts` y `tests/e2e/alumnas-casos.spec.ts`
@@ -13930,8 +13916,8 @@ test.describe('Alumnas (plan de Alumnas, tarea 16)', () => {
   4. Aquí, mientras la CI corre (son máquinas distintas), en fila con las redes del paso 8 y después de `docker ps` y de mirar la máquina (con otra red corriendo, esperar; con la CPU llena o menos de unos 4 GB libres, esperar): `P test:e2e:hora` → los fallos por hora o día (Docker + libfaketime) se miran uno por uno: Alumnas depende de «hoy» (la clase de «Llegó sin reserva», la de Irma y Gabriela en unas 3 horas, la de Sofía «Mañana»).
 
 - [ ] **Paso 8: Las redes, aquí** (regla «La red y las pruebas largas, sin vueltas de más», `RUTA-EJECUCION-2.md`, que manda sobre este plan; siguen aquí hasta que la CI las traiga, paso 5 de «Repo abierto»). En `r-panel-alumnas`, en fila entre ellas y con el `test:e2e:hora` del paso 7, cada una después de `docker ps` y de mirar la máquina (si otra sesión corre la suya, esperar o `RED_FILAS=1`):
-  1. `P red panel` (el lado que cambia). Además de `capturas-panel.spec.ts`, corre en un grupo «resto» todo `tests/e2e/capturas*.spec.ts` que no esté en `scripts/red-filas.cjs`, con `CAPTURAS=1` y sin `CAPTURAS_CLASES` ni `CAPTURAS_ALUMNAS`: las capturas de piezas corren (A1 a A8 y las cuatro de Alumnas: `capturas-piezas-paquete`, `-como-paga`, `-llego` y `-vender-y-reservar`); las de pantalla de Clases y de Alumnas se saltan. Desde la 15 se espera nada nuevo (el índice del muestrario no tiene captura). Si cambia alguna, decir cuál y por qué; **la base nueva, solo con el OK del usuario** (se le enseñan las diferencias y se espera).
-  2. **Las piezas de Alumnas a su fila.** Con los tiempos de esa vuelta, `P red panel --repartir` (sugiere minutos; no cambia nada). En `scripts/red-filas.cjs`, `LADOS.panel.piezas` suma las cuatro de Alumnas con esos minutos y, con `minutos: 0`, los nueve archivos de pantalla de Alumnas (`capturas-alumnas-*.spec.ts` y `capturas-clases-alumnas.spec.ts`: en la red se saltan, y así no abren un «resto»); `grupos`, lo que sugiera. Las de A1 a A8 y las de pantalla de Clases son de Hoy y Clases: no se tocan (si siguen en «resto», se le dice al usuario). `git -C W add scripts/red-filas.cjs` · `git -C W commit -m "Alumnas: sus capturas en las filas de la red"`. Cambiar las piezas cambia qué datos ve cada foto (comentario de `red-filas.cjs`): otra vez `P red panel`, enseñarle al usuario lo que cambió (solo por el reparto) y, con su OK, `P red panel --aceptar`.
+  1. `P red panel` (el lado que cambia). Además de `capturas-panel.spec.ts`, corre en un grupo «resto» todo `tests/e2e/capturas*.spec.ts` que no esté en `scripts/red-filas.cjs`, con `CAPTURAS=1` y sin `CAPTURAS_CLASES` ni `CAPTURAS_ALUMNAS`: las de pantalla de Clases y de Alumnas se saltan, y las de piezas (`capturas-piezas-*`) no van: `red-filas.cjs` las excluye a propósito (se miran en el paso 9). Desde la 15 no se espera nada nuevo. Si cambia alguna, decir cuál y por qué; **la base nueva, solo con el OK del usuario** (se le enseñan las diferencias y se espera).
+  2. **Las pantallas de Alumnas, a su fila.** En `scripts/red-filas.cjs`, `LADOS.panel.piezas` suma, con `minutos: 0`, los nueve archivos de pantalla de Alumnas (`capturas-alumnas-*.spec.ts` y `capturas-clases-alumnas.spec.ts`: en la red se saltan, y así no abren un «resto»). Las cuatro de piezas no se suman. Las de pantalla de Clases son de Hoy y Clases: no se tocan (si siguen en «resto», se le dice al usuario). `git -C W add scripts/red-filas.cjs` · `git -C W commit -m "Alumnas: sus capturas en las filas de la red"`. Otra vez `P red panel`: si el reparto cambia alguna foto (comentario de `red-filas.cjs`), enseñársela al usuario y, con su OK, `P red panel --aceptar`.
   3. `P red alumna` (el lado que no debe cambiar; **siempre antes de la unión**) → **0 cambios**. Si cambia algo, es un error: se busca qué dato de Alumnas o qué `lib` compartido se coló (`precios.ts`, `formato-dinero.ts`, `e2e-prepare.ts`); no se acepta base nueva.
 
 - [ ] **Paso 9: Las capturas al día.** Cada tarea sacó las suyas antes de las uniones y de los arreglos. En `r-panel-alumnas`, en fila: `$env:E2E_PORT='3115'; $env:CAPTURAS='1'; $env:CAPTURAS_ALUMNAS='1'; P exec playwright test capturas-alumnas- capturas-clases-alumnas --project=preparar --project=telefono --project=computadora` y `$env:E2E_PORT='3115'; $env:CAPTURAS='1'; P exec playwright test capturas-piezas-paquete capturas-piezas-como-paga capturas-piezas-llego capturas-piezas-vender-y-reservar --project=preparar --project=telefono --project=computadora`.
@@ -14131,6 +14117,7 @@ Fable en **xhigh** (hay pagos), agente aparte del que construye, con el OK del u
   - tres formas que suman de más o de menos;
   - que la suma de lo que se manda sea siempre el precio (`pagoParaEnviar` nunca manda un pago que no cuadre, y es distinto de `null` solo con el botón encendido);
   - un precio de $0 con una forma (botón apagado); un precio viejo con centavos («Faltan $0…», botón apagado); el redondeo de `formatMXN`.
+- **Cambiarla con la red cortada:** la respuesta se pierde después de guardar, desde la ficha y desde la lista de Clases en computadora: al reintentar, la hoja sigue abierta con lo suyo aunque su reserva vieja ya no esté detrás, y dice dónde quedó.
 - **La cortesía:**
   - con el pago ya repartido no se ofrece; con una forma elegida, sí;
   - sin permiso;
@@ -14179,4 +14166,4 @@ Fable en **xhigh** (hay pagos), agente aparte del que construye, con el OK del u
 - **Nombres compartidos:** cada uno existe en la parte que lo crea con la firma de arriba y lo usan igual las que lo usan: `pendientes.ts` (la 4) en la 9, la 13 y la 14; `ConPaquete` con `porEmpezar`, `esperaSuTurno(f, p, hoy)` (todas sus llamadas con tres argumentos), `venceEl(p, hoy)`, `YA_QUEDO`, `esVentaRepetida`, `yaLoTenia` y `textoListoRecibida(nombre, p | null, numero, time)` (la 13 con `null`, la 14 con el paquete); `apagado` en las tres piezas de la 3; `DeQuien`, `huella`, `llaveAlta`, `llaveLlegada`, `idsAlGuardar` (`{ ...creados, ...pendienteDe(llave) }`), `ALTA_YA_QUEDO`, `esAltaRepetida`, `sinLaMuestra`, `esLlegada` y `cerroLaReserva` en `alta.ts` (la 9), que usa la 13; `abriendo`, `OrigenDeFicha` y `alCerrarLaFicha` (la 5); `diasParaReservar(f)` con `hoy`, `reglas` y `abiertos` de la 1 (la 7); `PaqueteAjustable.vencido`, `masDias(e, p, mas, hoy)`, `textoAjustado(nombre, p, enviado, vence)`, `yaSeHabiaDevuelto` y `yaSeHabiaAjustado` (`(mensaje, trasRedCaida)`), `textoRegresada(nombre, n, time)` y `SIN_ENTRADAS` (la 10 a la 12); ninguna parte nombra ya `textoCambiada`, `delIlimitadoVencido` ni `DIAS_PARA_RESERVAR`, y la 8 usa `ligasDeTelefono`, no `TelefonoConLigas`. Los de `d4c8448` (`NumerosGrandes` con `enFila`, `guardarReserva`, `textoSinRed`, «Cambiarla» solo a tiempo) están en ese plan.
 - **«Archivos» y «Tareas y dependencias»** cuadran con los «Create/Modify/Test» y el «Depende de» de cada tarea, con lo que sumaron hoy: `pendientes.ts` y su prueba en la 4, el muestrario del paquete (de la 3) con el vacío, `red-filas.cjs` y la spec 2A en la 16; la 4 de la 1 por `porEmpezar`; la 5 de la 3d 3.4; la 7 de A4 y de los campos nuevos de la 1; la 8 de `ligasDeTelefono`; la 9, la 13 y la 14 de `pendientes.ts`; la 10 de A1 con el cambio 26; la 12 de A8 con el 25 y el 26; la 15 de B13 con `d4c8448`. **Las tandas no cambian.**
 - **Lo que se corrigió en las partes al cuadrar:** en `tareas-03-04.md`, el comentario de `pendientes.ts` decía las llaves viejas (`alta`, `llego:${classId}`); ya dice `alta:${huella}` y `llego:${classId}:${huella}`. La prueba de `pendientes.ts` usa `alta` y `llego:c1` como textos de ejemplo: no hace falta cambiarla.
-- **Lo que queda para quien programa** (escrito en «Qué revisar antes de ejecutar»): si la `Sheet` pone a la izquierda el título de un paso sin ícono («Reglas»); `FilaNueva` copiada de A8 en la 13 (con el OK del usuario, A8 podría exportarla); la 10 y la 11 con su propio texto de red caída (`NO_SE_PUDO_DEVOLVER`, `NO_SE_PUDO_GUARDAR`, este igual a `noSePudo('guardar')`), porque la 10 va en la tanda de la 4.
+- **Lo que queda para quien programa** (escrito en «Qué revisar antes de ejecutar»): si la `Sheet` pone a la izquierda el título de un paso sin ícono («Reglas»); la 10 y la 11 con su propio texto de red caída (`NO_SE_PUDO_DEVOLVER`, `NO_SE_PUDO_GUARDAR`, este igual a `noSePudo('guardar')`), porque la 10 va en la tanda de la 4.

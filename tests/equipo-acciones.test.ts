@@ -342,7 +342,7 @@ describe('el carácter nulo (casos de Fable del panel, 17)', () => {
 });
 
 describe('permisosParaLeer', () => {
-  const m = (permissions: PermissionKey[]) => ({ id: 'x', name: 'x', email: 'x@x', role: null, permissions: new Set(permissions) }) as Member;
+  const m = (permissions: PermissionKey[]) => ({ id: 'x', name: 'x', email: 'x@x', role: null, puestoNombre: null, permissions: new Set(permissions) }) as Member;
   it('sin «Ver como», los de la cuenta real', () => {
     const real = m(['clases.ver_todas', 'salud.ver_todas']);
     expect([...permisosParaLeer({ real, viewed: null })]).toEqual(['clases.ver_todas', 'salud.ver_todas']);

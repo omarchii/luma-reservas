@@ -11,6 +11,8 @@ export type StateKey =
   | 'permisos.reparto.reservas-panel' // cuándo se repartieron los permisos del panel de reservas a las cuentas que ya existían
   | 'permisos.reparto.alumnas-panel' // cuándo se repartieron los permisos de Alumnas del panel a las cuentas que ya existían
   | 'permisos.reparto.ajustes-panel' // cuándo se repartieron los permisos de la semana y de Ajustes del panel a las cuentas que ya existían
+  | 'permisos.reparto.nota-todas' // cuándo se repartió «Escribir la nota en todas las clases» a Gerencia y Recepción que ya tenían la nota, y a Soporte: { at, dados }
+  | 'puestos.quedaron_sin_puesto' // quiénes dejó sin puesto la migración de los puestos (plan de Ajustes, A2): { cuentas: { id, nombre, puestoAntes, activa }[], avisadas?, avisadoAt } (al avisar, cuentas queda [] y avisadas dice cuántas; avisadoAt: cuándo el despliegue escribió sus nombres en el registro; nulo hasta entonces)
   | 'reservas.reloj' // fecha ISO del último paso del reloj de reservas
   | 'reservas.clases_hasta' // hasta qué día (de Cancún) ya se crearon las clases desde el horario semanal
   | 'web.horario_revisado' // último día (de Cancún) en que el reloj revisó si un cambio del horario entraba a los próximos 7 días (para reconstruir la web)

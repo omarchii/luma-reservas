@@ -42,6 +42,9 @@ export function isPgCode(err: unknown, code: string): boolean {
 
 export const isUniqueViolation = (err: unknown) => isPgCode(err, '23505');
 
+/** Un borrado que frena una llave `ON DELETE RESTRICT`: Postgres 18 (el de PGlite) da 23001; Postgres 17, 23503. */
+export const frenaElBorrado = (err: unknown) => isPgCode(err, '23001') || isPgCode(err, '23503');
+
 export const CONCURRENT_CHANGE = 'Alguien más estaba cambiando esto al mismo tiempo. Intenta de nuevo.';
 
 /** Dos transacciones se esperaron entre sí (40P01) o no se pudieron ordenar (40001): basta con volver a intentar. */

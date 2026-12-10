@@ -8,6 +8,7 @@ import { LIGA } from '@/components/kit/renglon-dato';
 import { authClient } from '@/lib/auth-client';
 import { NETWORK_ERROR, SERVER_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
 import { almacenDeSesion, olvidarCampana } from '@/lib/panel/campanita';
+import { olvidarUltimas } from '@/lib/panel/ultimas-alumnas';
 import { SignOutButton } from './account-actions';
 
 /**
@@ -29,6 +30,8 @@ export function SessionsCard() {
         return;
       }
       olvidarCampana(almacenDeSesion());
+      // También cierra aquí: en esta tableta no queda a quién se buscó (como en `useSignOut`).
+      olvidarUltimas();
       // Sin setClosing(false): el botón sigue esperando hasta que cambie la página.
       router.replace('/entrar');
       router.refresh();

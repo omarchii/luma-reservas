@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, session, user, userPermission, verification } from '@/db/schema';
+import { auditLog, puesto, session, user, userPermission, verification } from '@/db/schema';
 import { canChangeEmail, confirmEmailChange, findEmailChange, pendingEmailChange, requestEmailChange } from '@/lib/accounts/email-change';
 import { setMemberActive } from '@/lib/accounts/service';
 import { createAuth, type Auth } from '@/lib/auth';
@@ -50,7 +50,7 @@ describe('quién puede', () => {
     expect(await canChangeEmail(db, gerente, gerente.id)).toBe(false);
     expect(await canChangeEmail(db, gerente, soporte.id)).toBe(false);
     expect(await canChangeEmail(db, coach, recepcion.id)).toBe(false);
-    await expect(requestEmailChange(db, gerente, otra.id, { email: 'a@b.mx' }, deps())).rejects.toThrow('contacta a Soporte');
+    await expect(requestEmailChange(db, gerente, otra.id, { email: 'a@b.mx' }, deps())).rejects.toThrow('Para cambiar el correo de quien maneja las cuentas, contacta a Soporte.');
     await expect(requestEmailChange(db, coach, recepcion.id, { email: 'a@b.mx' }, deps())).rejects.toThrow('No tienes permiso');
     await expect(requestEmailChange(db, gerente, soporte.id, { email: 'a@b.mx' }, deps())).rejects.toThrow('No encontramos');
     expect(sent).toHaveLength(0);
@@ -59,6 +59,26 @@ describe('quién puede', () => {
   it('quien maneja cuentas cuenta como Gerencia aunque su rol sea otro', async () => {
     const recepcion = await makeMember(db, { role: 'recepcion', permissions: ['cuentas.gestionar'] });
     expect(await canChangeEmail(db, gerente, recepcion.id)).toBe(false);
+    // El mensaje no dice «Gerencia»: aquí es Recepción quien maneja las cuentas.
+    await expect(requestEmailChange(db, gerente, recepcion.id, { email: 'a@b.mx' }, deps())).rejects.toThrow('Para cambiar el correo de quien maneja las cuentas, contacta a Soporte.');
+  });
+
+  it('por permiso, no por puesto (decisión 12): una Gerencia sin «Decidir quién entra al panel» la cambia quien maneja las cuentas', async () => {
+    const sinCuentas = await makeMember(db, { name: 'Angelina', role: 'duena', permissions: ['estudio.ver'] });
+    expect(await canChangeEmail(db, gerente, sinCuentas.id)).toBe(true);
+  });
+
+  it('un puesto agregado con ese permiso: su correo, solo Soporte; y él cambia el de las demás', async () => {
+    await db.insert(puesto).values({ clave: 'p_redes00001', nombre: 'Redes', nombreComparar: 'redes' });
+    const redes = await makeMember(db, { name: 'Lu', role: 'p_redes00001', permissions: ['cuentas.gestionar'] });
+    expect(await canChangeEmail(db, gerente, redes.id)).toBe(false);
+    expect(await canChangeEmail(db, soporte, redes.id)).toBe(true);
+    expect(await canChangeEmail(db, redes, coach.id)).toBe(true);
+  });
+
+  it('sin puesto no maneja las cuentas, aunque lo tenga guardado: su correo lo cambia quien las maneja', async () => {
+    const bety = await makeMember(db, { name: 'Bety', role: null, permissions: ['cuentas.gestionar'] });
+    expect(await canChangeEmail(db, gerente, bety.id)).toBe(true);
   });
 });
 
@@ -81,6 +101,23 @@ describe('cambiar el correo', () => {
     expect(sent[1].to).toBe(before);
     expect((await db.select().from(auditLog)).map((a) => a.summary)).toContain('Cambió el correo de Gaby');
     expect(await pendingEmailChange(db, coach.id)).toBeNull();
+  });
+
+  it('si el aviso al correo de antes no sale, el cambio queda y el registro del servidor no trae ningún correo', async () => {
+    const before = await emailOf(coach.id);
+    await requestEmailChange(db, gerente, coach.id, { email: 'uno@correo.mx' }, deps());
+    const espia = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const falla = async (m: EmailMessage) => {
+        throw Object.assign(new Error(`Failed query: select … params: ${m.to}`), { params: [m.to] });
+      };
+      expect(await confirmEmailChange(db, auth, tokenIn(sent[0]), falla)).toEqual({ email: 'uno@correo.mx' });
+      expect(espia.mock.calls).toEqual([[`[correo] no salió el aviso de cambio de correo de la cuenta ${coach.id}`, 'Error']]);
+      expect(JSON.stringify(espia.mock.calls)).not.toContain(before);
+    } finally {
+      espia.mockRestore();
+    }
+    expect(await emailOf(coach.id)).toBe('uno@correo.mx');
   });
 
   it('el enlace sirve una vez, y pedir otro anula el anterior', async () => {
@@ -109,11 +146,11 @@ describe('cambiar el correo', () => {
     await expect(confirmEmailChange(db, auth, tokenIn(sent[0]), send)).rejects.toThrow('Ya hay una persona');
   });
 
-  it('si quien lo pidió pierde el permiso, o la persona se vuelve Gerencia, el enlace deja de servir', async () => {
+  it('si quien lo pidió pierde el permiso, o la persona empieza a manejar las cuentas, el enlace deja de servir', async () => {
     await requestEmailChange(db, gerente, coach.id, { email: 'uno@correo.mx' }, deps());
-    await db.update(user).set({ role: 'duena' }).where(eq(user.id, coach.id));
+    await db.insert(userPermission).values({ userId: coach.id, permissionKey: 'cuentas.gestionar' });
     await expect(confirmEmailChange(db, auth, tokenIn(sent[0]), send)).rejects.toThrow('ya no sirve');
-    await db.update(user).set({ role: 'coach' }).where(eq(user.id, coach.id));
+    await db.delete(userPermission).where(and(eq(userPermission.userId, coach.id), eq(userPermission.permissionKey, 'cuentas.gestionar')));
     await requestEmailChange(db, gerente, coach.id, { email: 'dos@correo.mx' }, deps());
     await db.delete(userPermission).where(eq(userPermission.userId, gerente.id));
     await expect(confirmEmailChange(db, auth, tokenIn(sent[1]), send)).rejects.toThrow('ya no sirve');

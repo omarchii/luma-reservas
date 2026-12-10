@@ -9,18 +9,20 @@ import { showUndo } from '@/components/kit/undo-toast';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import type { ActionResult } from '@/lib/action-result';
+import { describedBy } from '@/lib/aria-campo';
 import { NETWORK_ERROR } from '@/lib/messages';
-import { ROLE_LABELS, ROLE_ORDER, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
+import type { PermissionKey } from '@/lib/permissions/catalog';
 import { describePermissions, extrasForRole, missingForRole, permissionPhrase } from '@/lib/permissions/describe';
 import { PERMISSION_GROUPS } from '@/lib/permissions/groups';
+import type { PuestoVista } from '@/lib/puestos/nombres';
 import { cn } from '@/lib/utils';
 import { setPermissionAction } from '../actions';
 
 /** Los permisos en grupos, con las palabras de esta pantalla. Cubren todo el catálogo. */
 const GROUPS = PERMISSION_GROUPS;
 
-/** "una coach" · "gerencia" · "recepción", para "Extra para …" y "Volver a lo normal de …". */
-const ROLE_NORMAL: Record<RoleKey, string> = { coach: 'una coach', duena: 'gerencia', recepcion: 'recepción' };
+/** "una coach" · "gerencia" · "recepción", para "Extra para …" y "Volver a lo normal de …"; un agregado, su nombre. */
+const ROLE_NORMAL: Partial<Record<string, string>> = { coach: 'una coach', duena: 'gerencia', recepcion: 'recepción' };
 
 type Change = { key: PermissionKey; on: boolean };
 
@@ -80,26 +82,26 @@ export function PermissionsCard({
   onChangeRole,
   initial,
   templates,
+  puestos,
   isSelf,
   active,
   onBusyChange,
-  titleRef,
   className,
 }: {
   memberId: string;
   name: string;
-  role: RoleKey | null;
-  /** El rol que se está guardando (o null). */
-  savingRole: RoleKey | null;
-  onChangeRole: (role: RoleKey) => void;
+  role: string | null;
+  /** El puesto que se está guardando (o null). */
+  savingRole: string | null;
+  onChangeRole: (role: string) => void;
   initial: readonly PermissionKey[];
-  /** Plantillas de rol guardadas: "Extra para…" y "Volver a lo normal" se miden contra ellas. */
-  templates: Record<RoleKey, PermissionKey[]>;
+  /** Plantillas de puesto guardadas: "Extra para…" y "Volver a lo normal" se miden contra ellas. */
+  templates: Record<string, PermissionKey[]>;
+  puestos: PuestoVista[];
   isSelf: boolean;
   active: boolean;
   /** Avisa si hay algo guardándose (para avisar antes de salir). */
   onBusyChange: (busy: boolean) => void;
-  titleRef: React.Ref<HTMLHeadingElement>;
   className?: string;
 }) {
   const { perms, busy, isBusy, save } = usePermissionQueue(memberId, initial);
@@ -111,6 +113,7 @@ export function PermissionsCard({
     onBusyChange(anyBusy);
   }, [anyBusy, onBusyChange]);
 
+  const normalDe = (k: string) => ROLE_NORMAL[k] ?? puestos.find((p) => p.clave === k)?.nombre ?? k;
   const locked = (key: PermissionKey) => isSelf && key === 'cuentas.gestionar';
   const template = role ? templates[role] : undefined;
   const extras = new Set(role ? extrasForRole(role, perms, template) : []);
@@ -152,7 +155,7 @@ export function PermissionsCard({
     resettingRef.current = false;
     setResetting(false);
     if (!failed) {
-      showUndo(`Listo. ${name} quedó con lo normal de ${ROLE_NORMAL[role]}.`, () => undoMany(done));
+      showUndo(`Listo. ${name} quedó con lo normal de ${normalDe(role)}.`, () => undoMany(done));
     } else if (done.length > 0) {
       // Lo que sí se guardó se puede deshacer; lo demás se queda como estaba.
       showUndo('Algunos permisos no se guardaron. Revisa los interruptores e intenta de nuevo.', () => undoMany(done));
@@ -163,7 +166,7 @@ export function PermissionsCard({
 
   return (
     <section aria-labelledby="perms-title" className={className}>
-      <h2 id="perms-title" ref={titleRef} tabIndex={-1} className="mb-3.5 text-2xl outline-none">
+      <h2 id="perms-title" className="mb-3.5 text-2xl">
         Qué puede hacer
       </h2>
       <div className="flex flex-col gap-2">
@@ -174,12 +177,12 @@ export function PermissionsCard({
         <div className="@container flex flex-col">
           <Pista
             labelledBy="role-label"
-            options={ROLE_ORDER.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
+            options={puestos.map((p) => ({ value: p.clave, label: p.nombre }))}
             value={savingRole ?? role}
             busyValue={savingRole}
             disabled={savingRole !== null}
             onChange={onChangeRole}
-            // El rol se guarda solo: con el teclado, las flechas no guardan cada rol por el que pasa.
+            // El puesto se guarda solo: con el teclado, las flechas no guardan cada puesto por el que pasa.
             selectOnFocus={false}
             className="self-start"
           />
@@ -194,7 +197,7 @@ export function PermissionsCard({
         {role && differs && active && (
           <Button variant="link" onClick={() => void backToNormal()} loading={resetting}>
             {!resetting && <Undo2 className="size-4" aria-hidden />}
-            {`Volver a lo normal de ${ROLE_NORMAL[role]}`}
+            {`Volver a lo normal de ${normalDe(role)}`}
           </Button>
         )}
       </div>
@@ -215,12 +218,14 @@ export function PermissionsCard({
                       {p.label}
                     </b>
                     {role && extras.has(p.key) && (
-                      <Pill tone="accent" className="min-h-[22px] w-max px-2.5 py-px">{`Extra para ${ROLE_NORMAL[role]}`}</Pill>
+                      <Pill tone="accent" className="min-h-[22px] w-max px-2.5 py-px">{`Extra para ${normalDe(role)}`}</Pill>
                     )}
                   </p>
-                  <p id={`perm-${p.key}-desc`} className="text-muted-foreground">
-                    {p.description}
-                  </p>
+                  {p.description && (
+                    <p id={`perm-${p.key}-desc`} className="text-muted-foreground">
+                      {p.description}
+                    </p>
+                  )}
                   {isLocked && (
                     <p id={`perm-${p.key}-lock`} className="mt-1 font-medium">
                       No puedes quitarte este permiso a ti.
@@ -235,7 +240,7 @@ export function PermissionsCard({
                   )}
                   <Switch
                     aria-labelledby={`perm-${p.key}-title`}
-                    aria-describedby={isLocked ? `perm-${p.key}-desc perm-${p.key}-lock` : `perm-${p.key}-desc`}
+                    aria-describedby={describedBy(p.description && `perm-${p.key}-desc`, isLocked && `perm-${p.key}-lock`)}
                     aria-busy={saving || undefined}
                     checked={perms.has(p.key)}
                     disabled={isLocked || !active}

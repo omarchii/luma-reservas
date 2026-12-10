@@ -30,7 +30,12 @@ describe('permisos en palabras', () => {
     expect(missingForRole('coach', ['galeria.editar'], [])).toEqual([]);
   });
   it('la coach de arranque, en palabras', () => {
-    expect(describePermissions('Gaby', DEFAULT_ROLE_TEMPLATES.coach)).toBe('Gaby puede proponer cambios a su perfil, ver sus clases, pasar lista en sus clases, ver lo de salud en sus clases y escribir la nota de la clase. Nada más.');
+    expect(describePermissions('Gaby', DEFAULT_ROLE_TEMPLATES.coach)).toBe('Gaby puede proponer cambios a su perfil, ver sus clases, pasar lista en sus clases, ver lo de salud en sus clases y escribir la nota de las clases que da. Nada más.');
+  });
+  it('la nota: «en todas» cubre a «de las que da»', () => {
+    expect(describePermissions('Dani', ['clases.nota', 'clases.nota_todas'])).toBe('Dani puede escribir la nota en todas las clases. Nada más.');
+    expect(shortPermissions(['clases.nota'])).toBe('La nota de sus clases');
+    expect(shortPermissions(DEFAULT_ROLE_TEMPLATES.duena)).toBe('Todo');
   });
   it('"sus clases" sobra si ve todas', () => {
     expect(shortPermissions(['clases.ver_todas', 'clases.ver_propias', 'salud.ver_propias', 'salud.ver_todas'])).toBe('Todas las clases y salud en todas las clases');

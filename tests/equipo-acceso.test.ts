@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { at } from './helpers/booking';
 import { acceso, termino, type Equipo } from '@/lib/equipo/acceso';
-import type { PermissionKey, RoleKey } from '@/lib/permissions/catalog';
+import type { PermissionKey } from '@/lib/permissions/catalog';
 
 const RULES = { listaAbreMinutos: 30, saludDiasAtras: 2, cierraMinutos: 0 };
 const cls = { coachId: 'jose', localDate: '2026-12-09', startsAt: at('2026-12-09', '08:00'), durationMinutes: 50, status: 'programada', closedAt: null };
-const quien = (perms: PermissionKey[], coachId: string | null = null, role: RoleKey | null = null): Equipo => ({ id: 'u', name: 'X', permissions: new Set(perms), coachId, role });
-const GERENCIA = quien(['clases.ver_todas', 'lista.pasar', 'lista.corregir', 'salud.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar', 'clases.cancelar', 'clases.mover', 'clases.coach']);
-const RECEPCION = quien(['clases.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar']);
-const JOSE = quien(['clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota'], 'jose', 'coach');
-const OTRA = quien(['clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota'], 'mary', 'coach');
+const quien = (perms: PermissionKey[], coachId: string | null = null): Equipo => ({ id: 'u', name: 'X', permissions: new Set(perms), coachId, role: null });
+const GERENCIA = quien(['clases.ver_todas', 'lista.pasar', 'lista.corregir', 'salud.ver_todas', 'clases.nota', 'clases.nota_todas', 'reservas.alumnas', 'pausas.contestar', 'clases.cancelar', 'clases.mover', 'clases.coach']);
+const RECEPCION = quien(['clases.ver_todas', 'clases.nota', 'clases.nota_todas', 'reservas.alumnas', 'pausas.contestar']);
+const JOSE = quien(['clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota'], 'jose');
+const OTRA = quien(['clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota'], 'mary');
 
 describe('acceso a una clase', () => {
   it('la coach ve solo las suyas; Recepción y Gerencia, todas', () => {
@@ -133,17 +133,25 @@ describe('acceso a una clase', () => {
     expect(acceso(recepcion, cls, at('2026-12-09', '08:00'), RULES).pasarLista).toBe(false);
   });
 
-  it('una coach con «Ver todas las clases» ve una ajena, pero no escribe su nota ni ve su salud (decisión del usuario, 2026-12-06)', () => {
-    const mary = quien(['clases.ver_todas', 'clases.ver_propias', 'clases.nota', 'salud.ver_propias'], 'mary', 'coach');
+  it('con «Ver todas las clases» y solo la nota de las que da: ve una ajena, pero no escribe su nota ni ve su salud (decisión del usuario, 2026-12-06)', () => {
+    const mary = quien(['clases.ver_todas', 'clases.ver_propias', 'clases.nota', 'salud.ver_propias'], 'mary');
     expect(acceso(mary, cls, at('2026-12-09', '07:00'), RULES)).toMatchObject({ ver: true, esSuya: false, nota: false, salud: false, pasarLista: false });
     // En la suya sí.
     expect(acceso(mary, { ...cls, coachId: 'mary' }, at('2026-12-09', '07:00'), RULES)).toMatchObject({ ver: true, esSuya: true, nota: true });
   });
 
-  it('la nota: Recepción y Gerencia en cualquiera; una Gerencia que da clases, también en las que no da', () => {
+  it('la nota es por permiso, no por puesto (decisión 12): «en todas», en cualquiera que vea; «de las que da», solo en las suyas', () => {
     const now = at('2026-12-09', '07:00');
-    expect(acceso(quien(['clases.ver_todas', 'clases.nota'], null, 'recepcion'), cls, now, RULES).nota).toBe(true);
-    expect(acceso({ ...GERENCIA, role: 'duena', coachId: 'ross' }, cls, now, RULES).nota).toBe(true);
+    expect(acceso(RECEPCION, cls, now, RULES).nota).toBe(true);
+    // Una Gerencia que da clases, también en las que no da.
+    expect(acceso({ ...GERENCIA, coachId: 'ross' }, cls, now, RULES).nota).toBe(true);
+    // Recepción a la que se le quitó «en todas»: solo en las que da, y no da ninguna.
+    expect(acceso(quien(['clases.ver_todas', 'clases.nota']), cls, now, RULES).nota).toBe(false);
+    // El puesto ya no cuenta: con la clave de Coach y «en todas», escribe en cualquiera.
+    expect(acceso({ ...quien(['clases.ver_todas', 'clases.nota_todas'], 'mary'), role: 'coach' }, cls, now, RULES).nota).toBe(true);
+    // Con «en todas» y solo «Ver sus clases»: solo ve las suyas, así que solo en esas.
+    expect(acceso(quien(['clases.ver_propias', 'clases.nota_todas'], 'jose'), cls, now, RULES).nota).toBe(true);
+    expect(acceso(quien(['clases.ver_propias', 'clases.nota_todas'], 'mary'), cls, now, RULES).nota).toBe(false);
   });
 });
 

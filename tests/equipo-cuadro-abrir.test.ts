@@ -149,7 +149,7 @@ describe('el cuadro «Abrir una clase» de un día (bloque 6, abrir6)', () => {
     await expect(leer('2026-02-30')).rejects.toThrow('Revisa la fecha.');
   });
 
-  it('solo con «Abrir una clase o un día antes»: Recepción y la coach no', async () => {
+  it('solo con «Agregar una clase o abrir un día antes»: Recepción y la coach no', async () => {
     for (const rol of ['recepcion', 'coach'] as const) {
       await expect(cuadroAbrirClase(db, await makeEquipo(db, rol), VIERNES, NOW, { storage })).rejects.toThrow(SIN_PERMISO);
     }

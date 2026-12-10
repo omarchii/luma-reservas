@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { session, user, verification } from '@/db/schema';
 import type { InviteDeps } from '@/lib/accounts/service';
+import { errorSummary } from '@/lib/alumna/safe-log';
 import { isSupportUser, logAudit } from '@/lib/audit';
 import type { Auth } from '@/lib/auth';
 import type { EmailMessage } from '@/lib/email/drivers';
@@ -16,14 +17,15 @@ import { RESET_LINK_SECONDS } from '@/lib/reset-link-duration';
 import { deleteResetTokens } from '@/lib/reset-tokens';
 import { parseInput } from '@/lib/validation';
 
-// Cambiar el correo con el que entra una persona. Gerencia cambia el de coaches y recepción; el de Gerencia, solo
-// Soporte. El correo nuevo se confirma desde un enlace que llega ahí: hasta entonces se entra con el de siempre.
+// Cambiar el correo con el que entra una persona. Quien maneja las cuentas (`cuentas.gestionar`) cambia el de las demás;
+// el de quien maneja las cuentas, solo Soporte (decisión 12: por permiso, no por puesto). El correo nuevo se confirma
+// desde un enlace que llega ahí: hasta entonces se entra con el de siempre.
 
 export const CONFIRM_EMAIL_PATH = '/confirmar-correo';
 
 const DUPLICATE_EMAIL = 'Ya hay una persona con ese correo.';
 export const EMAIL_LINK_DEAD = 'Este enlace ya no sirve. Pide que te manden otro.';
-const ASK_SUPPORT = 'Para cambiar el correo de Gerencia, contacta a Soporte.';
+const ASK_SUPPORT = 'Para cambiar el correo de quien maneja las cuentas, contacta a Soporte.';
 
 const emailInput = z.object({
   email: z.string({ error: 'Revisa los datos.' }).trim().toLowerCase().max(254, 'Revisa el correo, parece que le falta algo.').pipe(z.email('Revisa el correo, parece que le falta algo.')),
@@ -31,9 +33,9 @@ const emailInput = z.object({
 
 type Target = { id: string; name: string; email: string; role: string | null; active: boolean; support: boolean; emailVerified: boolean };
 
-/** Gerencia: por su rol o porque maneja las cuentas. */
-async function isManager(db: DbOrTx, u: { id: string; role: string | null }) {
-  return u.role === 'duena' || (await getUserPermissions(db, u.id)).has('cuentas.gestionar');
+/** Quien maneja las cuentas: por su permiso, no por su puesto (decisión 12). «Sin puesto, sin permisos» llega de getUserPermissions. */
+async function isManager(db: DbOrTx, u: { id: string }) {
+  return (await getUserPermissions(db, u.id)).has('cuentas.gestionar');
 }
 
 async function mayChange(db: DbOrTx, actorId: string, target: Target) {
@@ -160,7 +162,7 @@ export async function confirmEmailChange(db: Db, auth: Auth, token: string | nul
       // Se gasta dentro de la transacción: dos toques al mismo enlace cambian el correo una sola vez.
       const used = await tx.delete(verification).where(eq(verification.id, found.rowId)).returning({ id: verification.id });
       if (!t || !t.active || used.length === 0) throw new UserFacingError(EMAIL_LINK_DEAD);
-      // Quien lo pidió pudo perder el permiso, o esta persona pudo volverse Gerencia.
+      // Quien lo pidió pudo perder el permiso, o esta persona pudo empezar a manejar las cuentas.
       const [asker] = await tx.select({ active: user.active }).from(user).where(eq(user.id, found.actorId));
       const askerOk = asker?.active && (await getUserPermissions(tx, found.actorId)).has('cuentas.gestionar');
       if (!askerOk || !(await mayChange(tx, found.actorId, t))) throw new UserFacingError(EMAIL_LINK_DEAD);
@@ -179,7 +181,7 @@ export async function confirmEmailChange(db: Db, auth: Auth, token: string | nul
   try {
     await send({ to: before.email, ...emailChangedEmail({ name: before.name, footer: await loadEmailFooter(db), assetsBase: emailAssetsBase() }) });
   } catch (err) {
-    console.error(`[correo] no salió el aviso de cambio de correo de la cuenta ${found.userId}`, err);
+    console.error(`[correo] no salió el aviso de cambio de correo de la cuenta ${found.userId}`, errorSummary(err)); // sin sus valores: traen el correo
   }
   return { email: found.email };
 }

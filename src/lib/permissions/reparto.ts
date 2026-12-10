@@ -2,7 +2,8 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { teamMember, user, userPermission } from '@/db/schema';
 import type { DbOrTx } from '@/db';
 import { readState, writeState, type StateKey } from '@/lib/system-state';
-import { PERMISSION_CATALOG, toRoleKey, type PermissionKey } from './catalog';
+import { PERMISSION_CATALOG, type PermissionKey } from './catalog';
+import { esPuestoDeSiempre } from '@/lib/puestos/nombres';
 import { getAllRoleTemplates } from './service';
 
 export type Lote = { key: StateKey; keys: readonly PermissionKey[] };
@@ -25,7 +26,9 @@ export function permisosDeSoporte(): PermissionKey[] {
  */
 export async function volverSoporte(db: DbOrTx, userId: string): Promise<string[]> {
   return db.transaction(async (tx) => {
-    await tx.update(user).set({ support: true, updatedAt: new Date() }).where(eq(user.id, userId));
+    // Soporte no es un puesto, pero su `role` es siempre `duena` (spec del panel, «Sin puesto»): nunca queda sin puesto
+    // ni con uno agregado, y la hoja de quitar un puesto nunca la nombra.
+    await tx.update(user).set({ support: true, role: 'duena', updatedAt: new Date() }).where(eq(user.id, userId));
     // Soporte no es del equipo: si tenía una ficha ligada, se suelta (la ficha se queda).
     const fichas = await tx
       .update(teamMember)
@@ -67,7 +70,7 @@ export const LOTE_AJUSTES: Lote = {
 
 /**
  * Una sola vez por lote: a cada cuenta del equipo que ya existía le da los permisos del lote que trae la plantilla
- * guardada de su rol; a Soporte, los de `permisosDeSoporte` (todos menos los de salud). No cambia ninguna plantilla ni
+ * guardada de su puesto; a Soporte, los de `permisosDeSoporte` (todos menos los de salud). No cambia ninguna plantilla ni
  * toca permisos de antes. Las cuentas que se crean después reciben su plantilla al crearse. Correr después de
  * `syncCatalog` (que ya sumó los nuevos a las plantillas). Lo llaman `scripts/release.ts` (Railway, antes de cada
  * despliegue) y `scripts/seed.ts` (local).
@@ -82,8 +85,11 @@ export async function repartirPermisosNuevos(db: DbOrTx, lote: Lote): Promise<nu
     const cuentas = await tx.select({ id: user.id, role: user.role, support: user.support }).from(user);
     let dados = 0;
     for (const c of cuentas) {
-      const role = toRoleKey(c.role);
-      const keys = c.support ? lote.keys.filter((k) => soporte.includes(k)) : role ? lote.keys.filter((k) => plantillas[role].includes(k)) : [];
+      // Solo los tres de siempre, por su clave y a propósito (spec del panel, «Permisos de versiones futuras»): a un puesto
+      // agregado y a sus cuentas no les llegan solos; Gerencia los prende. Una cuenta sin puesto no recibe nada.
+      // En una constante: el tipo angosto de `c.role` no llega dentro de la función de `filter`.
+      const role = esPuestoDeSiempre(c.role) ? c.role : null;
+      const keys = c.support ? lote.keys.filter((k) => soporte.includes(k)) : role ? lote.keys.filter((k) => (plantillas[role] ?? []).includes(k)) : [];
       if (keys.length === 0) continue;
       const rows = await tx
         .insert(userPermission)
@@ -94,5 +100,41 @@ export async function repartirPermisosNuevos(db: DbOrTx, lote: Lote): Promise<nu
     }
     await writeState(tx, lote.key, { at: new Date().toISOString(), dados });
     return dados;
+  });
+}
+
+/** La clave de estado del reparto de «Escribir la nota en todas las clases». */
+export const REPARTO_NOTA_TODAS: StateKey = 'permisos.reparto.nota-todas';
+
+/**
+ * Una sola vez (sección 12 de la spec del panel): «Escribir la nota en todas las clases» a las cuentas de Gerencia y de
+ * Recepción que ya tienen guardada «Escribir la nota de las clases que da», y a Soporte. A quien se le quitó la nota no se
+ * le da, ni a Coach ni a un puesto agregado ni a una cuenta sin puesto: así nadie gana ni pierde lo que tenía cuando la
+ * nota de todas era «por no ser coach» (decisión 12). No cabe en un lote: un lote da lo de la plantilla sin mirar lo que la
+ * cuenta tiene, y `syncCatalog` ya sumó el permiso a las plantillas de Gerencia y Recepción (se lo daría a quien se le
+ * quitó la nota). Mismo candado y misma forma que los lotes: con dos release a la vez, el segundo encuentra el estado y
+ * da 0. Correr después de `syncCatalog` (el permiso tiene que estar en `permission`) y de los lotes.
+ */
+export async function repartirNotaTodas(db: DbOrTx): Promise<number> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:permisos.reparto'))`);
+    if (await readState(tx, REPARTO_NOTA_TODAS)) return 0;
+    const conNota = await tx
+      .select({ id: user.id })
+      .from(user)
+      .innerJoin(userPermission, and(eq(userPermission.userId, user.id), eq(userPermission.permissionKey, 'clases.nota')))
+      .where(inArray(user.role, ['duena', 'recepcion']));
+    const soporte = await tx.select({ id: user.id }).from(user).where(eq(user.support, true));
+    const ids = [...new Set([...conNota, ...soporte].map((c) => c.id))];
+    const dados =
+      ids.length === 0
+        ? []
+        : await tx
+            .insert(userPermission)
+            .values(ids.map((userId) => ({ userId, permissionKey: 'clases.nota_todas' })))
+            .onConflictDoNothing()
+            .returning({ userId: userPermission.userId });
+    await writeState(tx, REPARTO_NOTA_TODAS, { at: new Date().toISOString(), dados: dados.length });
+    return dados.length;
   });
 }

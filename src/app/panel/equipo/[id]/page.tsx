@@ -3,8 +3,7 @@ import { notFound } from 'next/navigation';
 import { CrumbName } from '@/components/shell/breadcrumbs';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
-import { user } from '@/db/schema';
-import { ROLE_LABELS, toRoleKey } from '@/lib/permissions/catalog';
+import { puesto, user } from '@/db/schema';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { estaPublicada } from '@/lib/publish/service';
 import { can, requireMember } from '@/lib/session';
@@ -18,10 +17,10 @@ export default async function FichaPage({ params }: { params: Promise<{ id: stri
   if (!can(member, 'equipo.editar')) return <NoAccess />;
   const t = await getTeamMember(db, getPhotoStorage(), id); // un id que no es uuid da null
   if (!t) notFound();
-  const [account] = t.userId ? await db.select({ id: user.id, role: user.role }).from(user).where(eq(user.id, t.userId)) : [];
-  // El renglón de su cuenta dice con qué puesto entra (cuentaDeFicha); sin puesto conocido, null.
-  const k = account ? toRoleKey(account.role) : null;
-  const linkedAccount = account ? { id: account.id, puesto: k ? ROLE_LABELS[k] : null } : null;
+  // El renglón de su cuenta dice con qué puesto entra (cuentaDeFicha), con su nombre de la tabla; sin puesto, null.
+  const [linkedAccount = null] = t.userId
+    ? await db.select({ id: user.id, puesto: puesto.nombre }).from(user).leftJoin(puesto, eq(puesto.clave, user.role)).where(eq(user.id, t.userId))
+    : [];
   const publicada = await estaPublicada(db, t.id);
 
   return (

@@ -5,13 +5,13 @@ import { reservaCerrada } from '@/lib/booking/decide';
 import type { BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
-import type { PermissionKey, RoleKey } from '@/lib/permissions/catalog';
+import type { PermissionKey } from '@/lib/permissions/catalog';
 
 /**
- * Quien mira o actúa desde el panel: sus permisos (por persona), la ficha de coach ligada a su cuenta, si tiene, y el rol
- * de su cuenta (`user.role`; la nota de la clase depende de él).
+ * Quien mira o actúa desde el panel: sus permisos (por persona), la ficha de coach ligada a su cuenta, si tiene, y la clave
+ * del puesto de su cuenta (`user.role`; null sin puesto). Ningún acceso depende del puesto (decisión 12): todo va por permisos.
  */
-export type Equipo = { id: string; name: string; permissions: ReadonlySet<PermissionKey>; coachId: string | null; role: RoleKey | null };
+export type Equipo = { id: string; name: string; permissions: ReadonlySet<PermissionKey>; coachId: string | null; role: string | null };
 
 /** La ficha de coach ligada a la cuenta (Equipo → «Ligar cuenta»), si no se quitó del equipo. */
 export async function coachIdDe(db: DbOrTx, userId: string): Promise<string | null> {
@@ -19,7 +19,7 @@ export async function coachIdDe(db: DbOrTx, userId: string): Promise<string | nu
   return row?.id ?? null;
 }
 
-export async function comoEquipo(db: DbOrTx, m: { id: string; name: string; permissions: ReadonlySet<PermissionKey>; role: RoleKey | null }): Promise<Equipo> {
+export async function comoEquipo(db: DbOrTx, m: { id: string; name: string; permissions: ReadonlySet<PermissionKey>; role: string | null }): Promise<Equipo> {
   return { id: m.id, name: m.name, permissions: m.permissions, coachId: await coachIdDe(db, m.id), role: m.role };
 }
 
@@ -88,10 +88,10 @@ export function acceso(
     corregirLista: enPie && acabo && has('lista.corregir'),
     // Fechas 'YYYY-MM-DD' de Cancún: se comparan como texto.
     salud: has('salud.ver_todas') || (esSuya && has('salud.ver_propias') && c.localDate >= addDays(studioDate(now), -rules.saludDiasAtras)),
-    // Decisión 8: la nota la escriben Gerencia, Recepción y la coach de esa clase. Una cuenta con rol de coach la escribe
-    // solo en las que da, aunque se le haya dado «Ver todas las clases» (decisión del usuario, 2026-12-06): la lee en las
-    // demás, no la escribe. Gerencia y Recepción, en cualquiera (también una Gerencia que da clases).
-    nota: enPie && has('clases.nota') && (e.role !== 'coach' || esSuya),
+    // La nota (decisión 12; spec del panel, sección 9): «Escribir la nota en todas las clases» la deja escribir en cualquiera
+    // que vea; «Escribir la nota de las clases que da», solo en las suyas. Coach empieza solo con la segunda: aunque se le dé
+    // «Ver todas las clases», la escribe solo en las que da (decisión del usuario, 2026-12-06) y lee la de las demás.
+    nota: enPie && (has('clases.nota_todas') || (esSuya && has('clases.nota'))),
     // Cancelar, también ya terminada, hasta que acaba ese día (una clase que no se dio; decisión del usuario, 2026-12-06).
     // Cambiar la coach, hasta que termina (la suplente que llega con la clase empezada; misma decisión).
     cancelar: enPie && (!acabo || studioDate(now) === c.localDate) && has('clases.cancelar'),
@@ -112,7 +112,7 @@ export function puede(e: Equipo, permiso: PermissionKey) {
 }
 
 /**
- * Todo lo de «Abrir clases y días» (abrir una clase, su cuadro y su «Deshacer»; abrir días antes, la semana y su
+ * Todo lo de «Agregar clases y abrir días» (abrir una clase, su cuadro y su «Deshacer»; abrir días antes, la semana y su
  * «Deshacer»; volver a abrir un día) toca las clases de todo el estudio: pide también «Ver todas las clases», como
  * «Cerrar este día» (menor 7 de la revisión de la rama de la 2b y H-1 de la revisión de t-rama).
  */

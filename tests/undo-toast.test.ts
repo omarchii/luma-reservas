@@ -46,6 +46,23 @@ describe('showUndo', () => {
     expect(success).toHaveBeenCalledWith('Listo, quedó como estaba.');
   });
 
+  it('con `done` como función, el aviso sale de lo que devolvió deshacer', async () => {
+    showUndo('x', async () => ({ ok: true as const, data: { n: 2 } }), (d) => `Quedan ${d.n}`);
+    last().opts.action.onClick();
+    await flush();
+    expect(success).toHaveBeenCalledWith('Quedan 2');
+  });
+
+  it('con el tipo «listo» sale con la palomita y el mismo «Deshacer»; sin él, como siempre', () => {
+    const undo = async () => ({ ok: true as const, data: undefined });
+    showUndo('Listo. Se agregó la clase.', undo, undefined, 'listo');
+    expect(success).toHaveBeenCalledWith('Listo. Se agregó la clase.', expect.objectContaining({ duration: UNDO_MS, action: expect.objectContaining({ label: 'Deshacer' }) }));
+    const n = success.mock.calls.length;
+    showUndo('x', undo);
+    expect(success.mock.calls).toHaveLength(n);
+    expect(last()).toMatchObject({ msg: 'x', opts: { action: { label: 'Deshacer' } } });
+  });
+
   it('si deshacer falla con mensaje, lo muestra', async () => {
     showUndo('x', async () => ({ ok: false as const, message: 'Ya no se puede.' }));
     last().opts.action.onClick();

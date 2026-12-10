@@ -129,7 +129,7 @@ export const SIN_PUESTO_KEY: StateKey = 'puestos.quedaron_sin_puesto';
 export type QuedoSinPuesto = { id: string; nombre: string; puestoAntes: string | null; activa: boolean };
 /** Los nombres que escribe ahora en el registro del despliegue; [] si no hay o ya se avisó. Marca `avisadoAt` y borra los nombres (`avisadas`: cuántas). */
 export async function avisarQuedaronSinPuesto(db: Db): Promise<string[]>;
-/** Justo después de runMigrations (release.ts): sin los tres de siempre, lanza y el despliegue no sigue. */
+/** Justo después de runMigrations (release.ts): sin la tabla o sin los tres de siempre, lanza y el despliegue no sigue. */
 export async function comprobarPuestosDeSiempre(db: DbOrTx): Promise<void>;
 ```
 
@@ -141,8 +141,8 @@ export const PUESTOS_DE_SIEMPRE = ['duena', 'recepcion', 'coach'] as const;
 export type PuestoDeSiempre = (typeof PUESTOS_DE_SIEMPRE)[number];
 export function esPuestoDeSiempre(clave: string | null | undefined): clave is PuestoDeSiempre;
 export const NOMBRE_MAX = 24;
-/** NFD sin diacríticos, minúsculas, espacios juntos y sin orillas: igual que el buscador de src/lib/equipo/reservas.ts. */
-export function normalizarNombre(nombre: string): string;
+/** `limpiarNombre`: como se guarda, sin lo que no se ve (\p{DI}), espacios juntos, sin orillas y en NFC. `normalizarNombre`: limpia y luego NFD sin diacríticos y en minúsculas (como el buscador de src/lib/equipo/reservas.ts). */
+export function limpiarNombre(nombre: string): string; export function normalizarNombre(nombre: string): string;
 /** Ya normalizados: «Soporte», «Sin puesto», «Todas» y «Coaches» son opciones del filtro. */
 export const NOMBRES_RESERVADOS: readonly string[]; // ['soporte', 'sin puesto', 'todas', 'coaches']
 /** La primera letra del nombre, en mayúscula (para el círculo de un puesto agregado). */
@@ -159,7 +159,7 @@ export const ETIQUETA_EN_FILTRO: Record<PuestoDeSiempre, string>; // { duena: 'G
 export const FRASE_DE_FABRICA: Record<'puesto' | 'filtro', Record<PuestoDeSiempre, string>>;
 // puesto: coach «Su perfil, sus clases, pasar lista y la nota de la clase.», recepcion «Todas las clases, reservar por una alumna y contestar pausas.», duena «Todo en el panel.»
 // filtro: duena «Hace todo en el panel», recepcion «Clases, alumnas y reservas», coach «Sus clases y su perfil»
-/** «¿Cuál es su ficha en el equipo?»: la foto, siempre; «…y podrá proponer cambios a su bio y su foto», solo con `perfil.proponer` (decisión 12). La usan A3, B4 y B6. */
+/** «¿Cuál es su ficha en el equipo?»: la foto, siempre; «…y podrá proponer cambios a su presentación y su foto», solo con `perfil.proponer` (decisión 12). La usan A3, B4 y B6. */
 export function pistaDeFicha(puedeProponer: boolean): string;
 
 // src/lib/puestos/frase.ts — sin base
@@ -210,7 +210,7 @@ export async function permisosGuardados(db: DbOrTx, userId: string): Promise<Set
 // src/lib/permissions/groups.ts (los usa B0)
 export const GRUPO_IDS = ['clases', 'salud', 'alumnas', 'ajustes', 'pagina', 'accesos'] as const;
 export type GrupoId = (typeof GRUPO_IDS)[number];
-export type PermissionGroup = { id: GrupoId; title: string; items: { key: PermissionKey; label: string; description: string }[] };
+export type PermissionGroup = { id: GrupoId; title: string; items: { key: PermissionKey; label: string; description?: string }[] };
 // src/lib/permissions/reparto.ts
 export const REPARTO_NOTA_TODAS: StateKey; // 'permisos.reparto.nota-todas'
 export async function repartirNotaTodas(db: DbOrTx): Promise<number>;
@@ -237,7 +237,7 @@ export async function guardarPuesto(db: Db, actor: Actor, input: { clave: string
 export type Quitado =
   | { tipo: 'quitado'; nombre: string }
   | { tipo: 'tieneGente'; nombre: string; total: number; personas: { id: string; nombre: string }[] };
-/** FOR UPDATE, cuenta su gente; si la llave frena el borrado (23503), vuelve a contar y da 'tieneGente'. */
+/** FOR UPDATE, cuenta su gente; si la llave frena el borrado (`frenaElBorrado`: 23001 en Postgres 18, 23503 en el 17), vuelve a contar y da 'tieneGente'. */
 export async function quitarPuesto(db: Db, actor: Actor, input: { clave: string }): Promise<Quitado>;
 
 // src/app/panel/usuarios/puestos/actions.ts — con cuentas.gestionar y runAction, como Usuarios
@@ -586,9 +586,9 @@ describe('informe', () => {
   it('si nadie del estudio seguiría manejando las cuentas, lo dice al final: no se despliega', () => {
     const r = informe({ ...LECTURA, gestionanDespues: 0 }).split('\n');
     expect(r).toContain('Cuentas activas, sin contar Soporte, que siguen manejando las cuentas después de la migración: 0');
-    expect(r.at(-1)).toBe('Nadie del estudio podría manejar las cuentas: no se despliega; antes, dale Gerencia a alguien desde Usuarios.');
+    expect(r.at(-1)).toBe('Nadie del estudio podría manejar las cuentas: no se despliega; antes, en Usuarios, dale Gerencia a alguien con su cuenta activa y enciéndele «Decidir quién entra al panel» (cuentas.gestionar): cambiar el puesto no cambia sus permisos.');
     const sinNadie = informe({ cuentas: [], soporte: [], plantillas: [], gestionanDespues: 0 }).split('\n');
-    expect(sinNadie.slice(-2)).toEqual(['Ninguna cuenta queda sin puesto.', 'Nadie del estudio podría manejar las cuentas: no se despliega; antes, dale Gerencia a alguien desde Usuarios.']);
+    expect(sinNadie.slice(-2)).toEqual(['Ninguna cuenta queda sin puesto.', 'Nadie del estudio podría manejar las cuentas: no se despliega; antes, en Usuarios, dale Gerencia a alguien con su cuenta activa y enciéndele «Decidir quién entra al panel» (cuentas.gestionar): cambiar el puesto no cambia sus permisos.']);
   });
 
   it('sin nada que cambiar lo dice en una línea; con una sola cuenta, en singular', () => {
@@ -755,7 +755,7 @@ export function informe(l: Lectura): string {
       ? 'Ninguna cuenta queda sin puesto.'
       : `Hay ${n} ${n === 1 ? 'cuenta' : 'cuentas'} que la migración deja sin puesto: no se despliega sin el OK del usuario, que decide qué puesto darles.`,
   );
-  if (l.gestionanDespues === 0) r.push('Nadie del estudio podría manejar las cuentas: no se despliega; antes, dale Gerencia a alguien desde Usuarios.');
+  if (l.gestionanDespues === 0) r.push('Nadie del estudio podría manejar las cuentas: no se despliega; antes, en Usuarios, dale Gerencia a alguien con su cuenta activa y enciéndele «Decidir quién entra al panel» (cuentas.gestionar): cambiar el puesto no cambia sus permisos.');
   return r.join('\n');
 }
 
@@ -824,8 +824,9 @@ La primera línea de la salida dice a qué base entró («Leyendo …proxy.rlwy.
 
 En el archivo de estado de la sesión se anota **solo** cuántas cuentas salieron (y cuántas activas), cuántas de Soporte, cuántas plantillas y cuántas siguen manejando las cuentas, con la fecha. Sin nombres ni correos: ese archivo va a git.
 
-- **Nadie seguiría manejando las cuentas** (la línea «…después de la migración: 0»): no se despliega, haya o no cuentas sin puesto. Antes, el usuario le da Gerencia a alguien desde Usuarios en producción y se vuelve a correr la lectura.
-- **Ninguna cuenta** (y al menos una que siga manejando las cuentas): se sigue; el despliegue de la migración no necesita otro OK por esto.
+- **Si la base no tiene cuentas del equipo** (Soporte no cuenta): el 0 es lo esperado y no frena el despliegue.
+- **Si hay cuentas del equipo y nadie seguiría manejando las cuentas** (la línea «…después de la migración: 0»): no se despliega, haya o no cuentas sin puesto. Antes, en Usuarios de producción, el usuario le da Gerencia a alguien con su cuenta activa **y** le enciende «Decidir quién entra al panel» (`cuentas.gestionar`), porque ahí cambiar el puesto no cambia los permisos (`updateMember`), y se vuelve a correr la lectura.
+- **Ninguna cuenta sin puesto** (y al menos una que siga manejando las cuentas, o ninguna cuenta del equipo): se sigue; el despliegue de la migración no necesita otro OK por esto.
 - **Alguna:** no se despliega la migración sin el OK del usuario. Él decide, por cada una: darle un puesto **antes** de desplegar (en producción, hoy, desde Usuarios, que ofrece los tres) para que la migración no la toque, o dejar que quede «Sin puesto» y dárselo después con «Su puesto» (B5). Se anota su decisión. Hoy nadie puede crear una cuenta con otro puesto ni dejarla sin él (el alta y la edición piden uno de los tres, `roleSchema` en `src/lib/accounts/service.ts`), así que la lectura sigue valiendo hasta el despliegue; si pasan más de dos semanas o el usuario cambió puestos en producción, se vuelve a correr.
 
 Revisión aparte (Opus high): primero contra el plan y la spec, luego la calidad.
@@ -864,7 +865,7 @@ Sobre una base vacía (las pruebas: `tests/helpers/global-setup.ts` aplica todas
 **Files:**
 - Create: `src/db/schema/puestos.ts`, `src/lib/puestos/sin-puesto.ts`
 - Create (los genera `P db:generate`): `drizzle/0024_puestos-datos.sql`, `drizzle/meta/0024_snapshot.json` y el renglón nuevo de `drizzle/meta/_journal.json`. El número lo da drizzle-kit: si sale otro, se usa ese en todo lo que diga `0024`.
-- Modify: `src/db/schema/index.ts` (exportar `./puestos`); `src/db/schema/auth.ts:1-2,12` (la llave de `role`); `src/db/schema/permissions.ts:1-2,11-15` (la llave de `role_template.role`); `src/lib/system-state.ts:12` (la clave nueva en `StateKey`, después de `'permisos.reparto.ajustes-panel'`); `scripts/release.ts` (después de `runMigrations`); `tests/member.test.ts:34-38` (la prueba de `'jefa-suprema'`).
+- Modify: `src/db/schema/index.ts` (exportar `./puestos`); `src/db/schema/auth.ts:1-2,12` (la llave de `role`); `src/db/schema/permissions.ts:1-2,11-15` (la llave de `role_template.role`); `src/lib/system-state.ts:12` (la clave nueva en `StateKey`, después de `'permisos.reparto.ajustes-panel'`); `scripts/release.ts` (la comprobación, después de `runMigrations`; el aviso, al final); `src/lib/errors.ts` (`frenaElBorrado`); `tests/member.test.ts:34-38` (la prueba de `'jefa-suprema'`).
 - Test: `tests/puestos-tabla.test.ts` (nuevo, Vitest), `tests/pg/migracion-0024.pg.test.ts` (nuevo, Postgres real, como `tests/pg/migracion-0023.pg.test.ts`).
 
 **Espera a:** S1 (cumplido, `b1867cc`: la 2b unida, la 0023 es la última del journal); **A1 unida en `W`** (su `leerSinPuesto`, que la prueba del Paso 2 compara con lo que anota la migración; T1 va antes que T2); **avisar al usuario y esperar su OK antes de generar** (Paso 7). Nada de la 3d ni de Hoy y Clases.
@@ -890,11 +891,11 @@ Expected: el commit de A1; las dos últimas etiquetas, `"tag": "0023_panel-ajust
 
 ```ts
 // tests/puestos-tabla.test.ts
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { puesto, roleTemplate, systemState, user } from '@/db/schema';
-import { isPgCode } from '@/lib/errors';
+import { frenaElBorrado, isPgCode } from '@/lib/errors';
 import { syncCatalog } from '@/lib/permissions/service';
 import { SIN_PUESTO_KEY, avisarQuedaronSinPuesto, comprobarPuestosDeSiempre, type QuedoSinPuesto } from '@/lib/puestos/sin-puesto';
 import { readState, writeState } from '@/lib/system-state';
@@ -946,9 +947,9 @@ describe('la tabla de los puestos', () => {
     ]);
     const vero = await makeMember(db, { name: 'Vero', role: 'coach' });
     await db.update(user).set({ role: 'p_redes00001' }).where(eq(user.id, vero.id));
-    await expect(db.delete(puesto).where(eq(puesto.clave, 'p_redes00001'))).rejects.toSatisfy(choca('23503'));
+    await expect(db.delete(puesto).where(eq(puesto.clave, 'p_redes00001'))).rejects.toSatisfy(frenaElBorrado);
     await db.update(user).set({ active: false }).where(eq(user.id, vero.id));
-    await expect(db.delete(puesto).where(eq(puesto.clave, 'p_redes00001'))).rejects.toSatisfy(choca('23503'));
+    await expect(db.delete(puesto).where(eq(puesto.clave, 'p_redes00001'))).rejects.toSatisfy(frenaElBorrado);
     expect(await db.select().from(roleTemplate).where(eq(roleTemplate.role, 'p_redes00001'))).toHaveLength(2);
 
     await db.update(user).set({ role: null }).where(eq(user.id, vero.id));
@@ -1001,10 +1002,29 @@ describe('avisarQuedaronSinPuesto', () => {
 });
 
 describe('comprobarPuestosDeSiempre (release.ts, justo después de migrar)', () => {
-  it('con la migración corrida no dice nada; sin uno de los tres, el despliegue no sigue', async () => {
+  it('con la migración corrida no dice nada; sin uno de los tres, dice cuántos hay y el despliegue no sigue', async () => {
     await expect(comprobarPuestosDeSiempre(db)).resolves.toBeUndefined();
     await db.delete(puesto).where(eq(puesto.clave, 'recepcion')); // nadie lo tiene en una base nueva
-    await expect(comprobarPuestosDeSiempre(db)).rejects.toThrow('[release] la migración de los puestos no corrió');
+    await expect(comprobarPuestosDeSiempre(db)).rejects.toThrow('[release] faltan puestos de siempre: hay 2 de 3');
+  });
+
+  it('sin la tabla, dice que la migración no corrió', async () => {
+    await db.execute(sql`drop table puesto cascade`);
+    await expect(comprobarPuestosDeSiempre(db)).rejects.toThrow('[release] la migración de los puestos no corrió: no existe la tabla puesto');
+  });
+
+  it('otro error de la base pasa tal cual', async () => {
+    await db.execute(sql`alter table puesto rename column de_siempre to otra`);
+    await expect(comprobarPuestosDeSiempre(db)).rejects.toSatisfy(choca('42703'));
+  });
+});
+
+describe('frenaElBorrado', () => {
+  it('reconoce los dos códigos, también envueltos, y ningún otro', () => {
+    expect(frenaElBorrado({ code: '23001' })).toBe(true);
+    expect(frenaElBorrado(new Error('x', { cause: { code: '23503' } }))).toBe(true);
+    expect(frenaElBorrado({ code: '23505' })).toBe(false);
+    expect(frenaElBorrado(new Error('x'))).toBe(false);
   });
 });
 ```
@@ -1020,8 +1040,8 @@ import { asc, eq, sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeDb, createDb, type Db } from '@/db';
-import { puesto, roleTemplate, user, userPermission } from '@/db/schema';
-import { isPgCode } from '@/lib/errors';
+import { puesto, roleTemplate, systemState, user, userPermission } from '@/db/schema';
+import { frenaElBorrado, isPgCode } from '@/lib/errors';
 import { SIN_PUESTO_KEY, avisarQuedaronSinPuesto, type QuedoSinPuesto } from '@/lib/puestos/sin-puesto';
 import { readState } from '@/lib/system-state';
 import { leerSinPuesto } from '../../scripts/diag-puestos-prod-sin-puesto';
@@ -1085,6 +1105,11 @@ describe('la migración de los puestos con Postgres real', () => {
     await cuenta(db, { id: 'ana', nombre: 'Ana', role: 'instructora', permisos: ['estudio.ver', 'web.publicar'] });
     await cuenta(db, { id: 'zoe', nombre: 'Zoe', role: null });
     await cuenta(db, { id: 'bea', nombre: 'Bea', role: 'Duena', activa: false, permisos: ['clases.ver_todas'] });
+    // Casi uno de los tres, pero no: vacío, con un espacio y en mayúsculas.
+    await cuenta(db, { id: 'carla', nombre: 'Carla', role: '' });
+    await cuenta(db, { id: 'dora', nombre: 'Dora', role: ' duena' });
+    await cuenta(db, { id: 'eva', nombre: 'Eva', role: 'DUENA' });
+    await cuenta(db, { id: 's-apagada', nombre: 'Soporte Apagada', role: 'jefa', activa: false, soporte: true });
     await cuenta(db, { id: 's-rara', nombre: 'Soporte Rara', role: 'jefa', soporte: true });
     await cuenta(db, { id: 's-nula', nombre: 'Soporte Nula', role: null, soporte: true });
     // (duda nueva: Soporte con coach o recepcion): también pasa a duena.
@@ -1096,8 +1121,8 @@ describe('la migración de los puestos con Postgres real', () => {
 
     // Lo que diría la lectura de producción (A1) justo antes de migrar.
     const lectura = await leerSinPuesto(db);
-    expect(lectura.cuentas.map((c) => c.id)).toEqual(['ana', 'zoe', 'bea']);
-    expect(lectura.soporte.map((s) => s.id)).toEqual(['s-coach', 's-nula', 's-rara']);
+    expect(lectura.cuentas.map((c) => c.id)).toEqual(['ana', 'carla', 'dora', 'eva', 'zoe', 'bea']);
+    expect(lectura.soporte.map((s) => s.id)).toEqual(['s-apagada', 's-coach', 's-nula', 's-rara']);
     expect(lectura.plantillas).toEqual([{ puesto: 'Duena', permisos: 1 }, { puesto: 'instructora', permisos: 1 }]);
 
     await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
@@ -1119,6 +1144,10 @@ describe('la migración de los puestos con Postgres real', () => {
       ana: null,
       zoe: null,
       bea: null,
+      carla: null,
+      dora: null,
+      eva: null,
+      's-apagada': 'duena',
       's-rara': 'duena',
       's-nula': 'duena',
       's-coach': 'duena',
@@ -1141,6 +1170,9 @@ describe('la migración de los puestos con Postgres real', () => {
     expect(estado).toEqual({
       cuentas: [
         { id: 'ana', nombre: 'Ana', puestoAntes: 'instructora', activa: true },
+        { id: 'carla', nombre: 'Carla', puestoAntes: '', activa: true },
+        { id: 'dora', nombre: 'Dora', puestoAntes: ' duena', activa: true },
+        { id: 'eva', nombre: 'Eva', puestoAntes: 'DUENA', activa: true },
         { id: 'zoe', nombre: 'Zoe', puestoAntes: null, activa: true },
         { id: 'bea', nombre: 'Bea', puestoAntes: 'Duena', activa: false },
       ],
@@ -1157,10 +1189,13 @@ describe('la migración de los puestos con Postgres real', () => {
     // El despliegue escribe sus nombres una sola vez.
     expect(await avisarQuedaronSinPuesto(db)).toEqual([
       'Ana (su puesto era «instructora»; activa)',
+      'Carla (su puesto era «»; activa)',
+      'Dora (su puesto era « duena»; activa)',
+      'Eva (su puesto era «DUENA»; activa)',
       'Zoe (ya estaba sin puesto; activa)',
       'Bea (su puesto era «Duena»; desactivada)',
     ]);
-    expect(await readState<Estado>(db, SIN_PUESTO_KEY)).toMatchObject({ cuentas: [], avisadas: 3, avisadoAt: expect.any(String) });
+    expect(await readState<Estado>(db, SIN_PUESTO_KEY)).toMatchObject({ cuentas: [], avisadas: 6, avisadoAt: expect.any(String) });
     expect(await avisarQuedaronSinPuesto(db)).toEqual([]);
   });
 
@@ -1169,6 +1204,18 @@ describe('la migración de los puestos con Postgres real', () => {
     await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
     expect((await db.select({ clave: puesto.clave }).from(puesto).orderBy(asc(puesto.orden))).map((p) => p.clave)).toEqual(['coach', 'recepcion', 'duena']);
     expect(await readState(db, SIN_PUESTO_KEY)).toEqual({ cuentas: [], avisadoAt: null });
+  });
+
+  it('si ya había una fila con esa clave, la pisa: los nombres no se pierden y el despliegue los avisa', async () => {
+    const db = await baseDeAntes('antes_con_fila');
+    await cuenta(db, { id: 'ana', nombre: 'Ana', role: 'instructora' });
+    const deAntes = JSON.stringify({ cuentas: [], avisadas: 0, avisadoAt: '2026-01-01T00:00:00.000Z' });
+    await db.execute(sql`insert into system_state (key, value, updated_at) values (${SIN_PUESTO_KEY}, ${deAntes}::jsonb, '2026-01-01')`);
+    await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
+    expect(await readState(db, SIN_PUESTO_KEY)).toEqual({ cuentas: [{ id: 'ana', nombre: 'Ana', puestoAntes: 'instructora', activa: true }], avisadoAt: null });
+    const [fila] = await db.select({ updatedAt: systemState.updatedAt }).from(systemState).where(eq(systemState.key, SIN_PUESTO_KEY));
+    expect(fila.updatedAt.getTime()).toBeGreaterThan(Date.parse('2026-01-02'));
+    expect(await avisarQuedaronSinPuesto(db)).toEqual(['Ana (su puesto era «instructora»; activa)']);
   });
 
   it('las llaves frenan: un puesto que no existe y un puesto con gente; sin gente se borra con su plantilla; el nombre no se repite', async () => {
@@ -1184,8 +1231,8 @@ describe('la migración de los puestos con Postgres real', () => {
       { role: 'p_redes00001', permissionKey: 'web.publicar' },
     ]);
     await cuenta(db, { id: 'v1', nombre: 'Vero', role: 'p_redes00001' });
-    await expect(db.delete(puesto).where(eq(puesto.clave, 'p_redes00001'))).rejects.toSatisfy(choca('23503'));
-    await expect(db.delete(puesto).where(eq(puesto.clave, 'duena'))).rejects.toSatisfy(choca('23503'));
+    await expect(db.delete(puesto).where(eq(puesto.clave, 'p_redes00001'))).rejects.toSatisfy(frenaElBorrado);
+    await expect(db.delete(puesto).where(eq(puesto.clave, 'duena'))).rejects.toSatisfy(frenaElBorrado);
     expect(await db.select().from(roleTemplate).where(eq(roleTemplate.role, 'p_redes00001'))).toHaveLength(2);
 
     await db.update(user).set({ role: null }).where(eq(user.id, 'v1'));
@@ -1315,6 +1362,7 @@ Crear `src/lib/puestos/sin-puesto.ts`:
 import { eq, sql } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
 import { puesto, systemState } from '@/db/schema';
+import { isPgCode } from '@/lib/errors';
 import { writeState, type StateKey } from '@/lib/system-state';
 
 export const SIN_PUESTO_KEY: StateKey = 'puestos.quedaron_sin_puesto';
@@ -1322,12 +1370,19 @@ export type QuedoSinPuesto = { id: string; nombre: string; puestoAntes: string |
 type Estado = { cuentas?: QuedoSinPuesto[]; avisadas?: number; avisadoAt?: string | null };
 
 /**
- * Justo después de runMigrations (release.ts): los tres de siempre tienen que estar. Si no, la migración de los puestos no
- * corrió y el despliegue no sigue (release sale con 1 y la versión de antes sigue sirviendo).
+ * Justo después de runMigrations (release.ts): los tres de siempre tienen que estar. Si faltan, o si no existe la tabla
+ * (42P01: la migración de los puestos no corrió), el despliegue no sigue: release sale con 1 y la versión de antes sigue.
  */
 export async function comprobarPuestosDeSiempre(db: DbOrTx): Promise<void> {
-  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(puesto).where(eq(puesto.deSiempre, true));
-  if (n !== 3) throw new Error('[release] la migración de los puestos no corrió');
+  const [{ n }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(puesto)
+    .where(eq(puesto.deSiempre, true))
+    .catch((err: unknown) => {
+      if (isPgCode(err, '42P01')) throw new Error('[release] la migración de los puestos no corrió: no existe la tabla puesto', { cause: err });
+      throw err;
+    });
+  if (n !== 3) throw new Error(`[release] faltan puestos de siempre: hay ${n} de 3`);
 }
 
 function renglon(c: QuedoSinPuesto): string {
@@ -1385,7 +1440,7 @@ En `drizzle/0024_puestos-datos.sql`, justo después del renglón `);` que cierra
 -- Paso de datos escrito a mano (plan de Ajustes, A2), entre el CREATE TABLE y el índice y las llaves, que revisan las filas que ya existen. Crea los tres puestos, pone duena a Soporte, anota quiénes quedan sin puesto con su puesto de antes (lo escribe el despliegue), deja sin puesto a las cuentas con otro y borra las plantillas de puestos que no existen. Si se vuelve a generar esta migración, pegar de nuevo estas cinco sentencias en el mismo lugar.
 INSERT INTO "puesto" ("clave", "nombre", "nombre_comparar", "de_siempre", "orden") VALUES ('coach', 'Coach', 'coach', true, 1), ('recepcion', 'Recepción', 'recepcion', true, 2), ('duena', 'Gerencia', 'gerencia', true, 3);--> statement-breakpoint
 UPDATE "user" SET "role" = 'duena' WHERE "support" = true AND "role" IS DISTINCT FROM 'duena';--> statement-breakpoint
-INSERT INTO "system_state" ("key", "value") SELECT 'puestos.quedaron_sin_puesto', jsonb_build_object('cuentas', COALESCE(jsonb_agg(jsonb_build_object('id', "user"."id", 'nombre', "user"."name", 'puestoAntes', "user"."role", 'activa', "user"."active") ORDER BY "user"."active" DESC, "user"."name", "user"."id"), '[]'::jsonb), 'avisadoAt', 'null'::jsonb) FROM "user" WHERE "user"."support" = false AND ("user"."role" IS NULL OR "user"."role" NOT IN ('duena', 'recepcion', 'coach')) ON CONFLICT ("key") DO NOTHING;--> statement-breakpoint
+INSERT INTO "system_state" ("key", "value") SELECT 'puestos.quedaron_sin_puesto', jsonb_build_object('cuentas', COALESCE(jsonb_agg(jsonb_build_object('id', "user"."id", 'nombre', "user"."name", 'puestoAntes', "user"."role", 'activa', "user"."active") ORDER BY "user"."active" DESC, "user"."name", "user"."id"), '[]'::jsonb), 'avisadoAt', 'null'::jsonb) FROM "user" WHERE "user"."support" = false AND ("user"."role" IS NULL OR "user"."role" NOT IN ('duena', 'recepcion', 'coach')) ON CONFLICT ("key") DO UPDATE SET "value" = excluded."value", "updated_at" = now();--> statement-breakpoint
 UPDATE "user" SET "role" = NULL WHERE "support" = false AND "role" IS NOT NULL AND "role" NOT IN ('duena', 'recepcion', 'coach');--> statement-breakpoint
 DELETE FROM "role_template" WHERE "role" NOT IN (SELECT "clave" FROM "puesto");--> statement-breakpoint
 ```
@@ -1395,6 +1450,7 @@ Notas:
 - El `INSERT … SELECT` con `jsonb_agg` y sin `GROUP BY` siempre da una fila: sin cuentas, `COALESCE` la deja en `[]` y se anota `{ "cuentas": [], "avisadoAt": null }`. El orden (activas primero, luego nombre e id) es el mismo de `leerSinPuesto` (A1).
 - `(duda nueva: Soporte con coach o recepcion)`: la segunda sentencia usa `IS DISTINCT FROM 'duena'` (también nulo, `coach` y `recepcion`); para solo nulas o raras, ver arriba.
 - `"updated_at"` de las cuentas no se toca, como en la 0023.
+- Si ya hubiera una fila con esa clave, se pisa: con `DO NOTHING` los nombres se perderían sin avisar.
 
 El archivo queda así (el índice y las llaves, con los nombres y en el orden que puso drizzle-kit):
 
@@ -1412,12 +1468,12 @@ CREATE TABLE "puesto" (
 -- Paso de datos escrito a mano (plan de Ajustes, A2), entre el CREATE TABLE y el índice y las llaves, que revisan las filas que ya existen. Crea los tres puestos, pone duena a Soporte, anota quiénes quedan sin puesto con su puesto de antes (lo escribe el despliegue), deja sin puesto a las cuentas con otro y borra las plantillas de puestos que no existen. Si se vuelve a generar esta migración, pegar de nuevo estas cinco sentencias en el mismo lugar.
 INSERT INTO "puesto" ("clave", "nombre", "nombre_comparar", "de_siempre", "orden") VALUES ('coach', 'Coach', 'coach', true, 1), ('recepcion', 'Recepción', 'recepcion', true, 2), ('duena', 'Gerencia', 'gerencia', true, 3);--> statement-breakpoint
 UPDATE "user" SET "role" = 'duena' WHERE "support" = true AND "role" IS DISTINCT FROM 'duena';--> statement-breakpoint
-INSERT INTO "system_state" ("key", "value") SELECT 'puestos.quedaron_sin_puesto', jsonb_build_object('cuentas', COALESCE(jsonb_agg(jsonb_build_object('id', "user"."id", 'nombre', "user"."name", 'puestoAntes', "user"."role", 'activa', "user"."active") ORDER BY "user"."active" DESC, "user"."name", "user"."id"), '[]'::jsonb), 'avisadoAt', 'null'::jsonb) FROM "user" WHERE "user"."support" = false AND ("user"."role" IS NULL OR "user"."role" NOT IN ('duena', 'recepcion', 'coach')) ON CONFLICT ("key") DO NOTHING;--> statement-breakpoint
+INSERT INTO "system_state" ("key", "value") SELECT 'puestos.quedaron_sin_puesto', jsonb_build_object('cuentas', COALESCE(jsonb_agg(jsonb_build_object('id', "user"."id", 'nombre', "user"."name", 'puestoAntes', "user"."role", 'activa', "user"."active") ORDER BY "user"."active" DESC, "user"."name", "user"."id"), '[]'::jsonb), 'avisadoAt', 'null'::jsonb) FROM "user" WHERE "user"."support" = false AND ("user"."role" IS NULL OR "user"."role" NOT IN ('duena', 'recepcion', 'coach')) ON CONFLICT ("key") DO UPDATE SET "value" = excluded."value", "updated_at" = now();--> statement-breakpoint
 UPDATE "user" SET "role" = NULL WHERE "support" = false AND "role" IS NOT NULL AND "role" NOT IN ('duena', 'recepcion', 'coach');--> statement-breakpoint
 DELETE FROM "role_template" WHERE "role" NOT IN (SELECT "clave" FROM "puesto");--> statement-breakpoint
 CREATE UNIQUE INDEX "puesto_nombre_comparar_idx" ON "puesto" USING btree ("nombre_comparar");--> statement-breakpoint
-ALTER TABLE "role_template" ADD CONSTRAINT "role_template_role_puesto_clave_fk" FOREIGN KEY ("role") REFERENCES "public"."puesto"("clave") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "user" ADD CONSTRAINT "user_role_puesto_clave_fk" FOREIGN KEY ("role") REFERENCES "public"."puesto"("clave") ON DELETE restrict ON UPDATE no action;
+ALTER TABLE "user" ADD CONSTRAINT "user_role_puesto_clave_fk" FOREIGN KEY ("role") REFERENCES "public"."puesto"("clave") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "role_template" ADD CONSTRAINT "role_template_role_puesto_clave_fk" FOREIGN KEY ("role") REFERENCES "public"."puesto"("clave") ON DELETE cascade ON UPDATE no action;
 ```
 
 **Para A3:** `normalizarNombre('Coach')`, `('Recepción')` y `('Gerencia')` tienen que dar `coach`, `recepcion` y `gerencia`, lo que escribe esta migración; A3 lo comprueba en su prueba de `nombres.ts`.
@@ -1425,7 +1481,7 @@ ALTER TABLE "user" ADD CONSTRAINT "user_role_puesto_clave_fk" FOREIGN KEY ("role
 - [ ] **Paso 11: La prueba de Vitest pasa**
 
 Run: `P test tests/puestos-tabla.test.ts`
-Expected: PASA (10 pruebas). `global-setup` vuelve a migrar la base de las pruebas en cada corrida, ya con la tabla.
+Expected: PASA (13 pruebas). `global-setup` vuelve a migrar la base de las pruebas en cada corrida, ya con la tabla.
 
 - [ ] **Paso 12: La prueba de `loadMember` que la llave rompe**
 
@@ -1455,7 +1511,7 @@ Expected: PASA (4 pruebas).
 Si drizzle-kit dio otro número que `0024`, renombrar el archivo (`git -C W mv tests/pg/migracion-0024.pg.test.ts tests/pg/migracion-00NN.pg.test.ts`); su contenido busca la migración por nombre y no cambia.
 
 Run: `P test:pg tests/pg/migracion-0024.pg.test.ts` (en fila con el navegador)
-Expected: PASA (3 pruebas).
+Expected: PASA (4 pruebas).
 
 - [ ] **Paso 14: La lectura de A1 sigue pasando, ahora sobre la base de antes de esta migración**
 
@@ -1488,22 +1544,23 @@ import { avisarQuedaronSinPuesto, comprobarPuestosDeSiempre } from '../src/lib/p
 /** Lo que corre Railway antes de cada despliegue: migrar y luego sembrar. Si algo falla, el despliegue no sigue. */
 async function main() {
   await runMigrations(db, databaseUrl());
-  // Sin los tres puestos de siempre, la migración de los puestos no corrió: sale con 1 y la versión de antes sigue.
+  // Sin la tabla de los puestos o sin los tres de siempre: sale con 1 y la versión de antes sigue.
   await comprobarPuestosDeSiempre(db);
   console.log('[release] base de datos al día');
-  // Una sola vez, con la migración de los puestos: los nombres de quienes quedaron sin puesto (spec del panel, sección 9).
-  const sinPuesto = await avisarQuedaronSinPuesto(db);
-  if (sinPuesto.length) {
-    const cuantas = sinPuesto.length === 1 ? 'quedó 1 cuenta sin puesto; se le da uno' : `quedaron ${sinPuesto.length} cuentas sin puesto; se les da uno`;
-    console.log(`[release] ${cuantas} en Permisos › Su puesto:`);
-    for (const r of sinPuesto) console.log(`[release]   ${r}`);
-  }
   await syncCatalog(db);
   console.log('[release] permisos repartidos:', await repartirPermisosNuevos(db, LOTE_RESERVAS));
   console.log('[release] permisos de Alumnas repartidos:', await repartirPermisosNuevos(db, LOTE_ALUMNAS));
   console.log('[release] permisos de Ajustes repartidos:', await repartirPermisosNuevos(db, LOTE_AJUSTES));
   await seedContent(db);
   console.log('[release] permisos, plantillas y datos al día');
+  // Una sola vez, con la migración de los puestos: los nombres de quienes quedaron sin puesto (spec del panel, sección 9).
+  // Al final, porque al avisar se borran: un despliegue que falla antes no se los lleva.
+  const sinPuesto = await avisarQuedaronSinPuesto(db);
+  if (sinPuesto.length) {
+    const cuantas = sinPuesto.length === 1 ? 'quedó 1 cuenta sin puesto; se le da uno' : `quedaron ${sinPuesto.length} cuentas sin puesto; se les da uno`;
+    console.log(`[release] ${cuantas} en Permisos › Su puesto:`);
+    for (const r of sinPuesto) console.log(`[release]   ${r}`);
+  }
   await closeDb();
 }
 
@@ -1563,7 +1620,7 @@ No es de este agente; queda escrito para la sesión que despliegue:
 
 - **El resultado de A1:** cero cuentas, o el OK del usuario con lo que decidió (A1, Paso 8); y al menos una cuenta que siga manejando las cuentas después de la migración (la línea «…después de la migración: N» con N mayor que 0). Si no, no se despliega.
 - **El respaldo:** antes de desplegar, confirmar en Railway › Postgres › Backups que el respaldo a un punto en el tiempo está activo.
-- **El registro del despliegue** (Railway › app › Deployments › el de este despliegue): después de `[release] base de datos al día`, si alguien quedó sin puesto sale `[release] quedaron N cuentas sin puesto; se les da uno en Permisos › Su puesto:` y un renglón por cuenta. Deben ser las mismas que dio A1, salvo las que el usuario arregló antes. Sale una sola vez: en el siguiente despliegue ya no.
+- **El registro del despliegue** (Railway › app › Deployments › el de este despliegue): al final, después de `[release] permisos, plantillas y datos al día`, si alguien quedó sin puesto sale `[release] quedaron N cuentas sin puesto; se les da uno en Permisos › Su puesto:` y un renglón por cuenta. Deben ser las mismas que dio A1, salvo las que el usuario arregló antes. Sale una sola vez: en el siguiente despliegue ya no.
 - **Si la migración falla:** se deshace entera, `release` sale con 1 y la versión anterior sigue sirviendo. Se le pasa el error a la sesión; no se reintenta a ciegas.
 
 **Para los casos de Fable (F1), de la migración:** una cuenta con `' duena'` (con espacio) o `'DUENA'` (queda sin puesto y anotada); Soporte desactivada con puesto raro; dos despliegues a la vez (el `FOR UPDATE` de `avisarQuedaronSinPuesto`); una plantilla huérfana de un puesto que nadie tiene; una base con cuentas pero sin ninguna `duena`; nombres con comillas, acentos o `«»` en el registro.
@@ -1585,7 +1642,7 @@ Qué hace, en corto:
 - Saca de `catalog.ts` `ROLE_KEYS`, `RoleKey`, `ROLE_LABELS`, `ROLE_ORDER`, `toRoleKey`, `ROLES_WITH_CARD` y `cardHint`. Todo lo que los usaba lee la tabla `puesto` (A2) o va por permiso.
 - **«Sin puesto, sin permisos» en un solo lugar:** `getUserPermissions` da vacío a una cuenta del equipo sin puesto (Soporte queda fuera). De ahí lo toman la sesión (`loadMember`), «Ver el panel como…» (`resolveViewAs` → `loadMember`), `assertActorStillCan` e `isManager` (este, sin cambio aquí: ya llama a `getUserPermissions`; A4 le quita lo de `duena`). La regla, como función pura, es `cuentaSinPuesto` (`service.ts`). Las consultas que juntan muchas cuentas la repiten en SQL, cada una con su comentario: `countActiveHolders`, `approverIds` y `listMembers`.
 - **El hallazgo:** todo lo que da o quita permisos cambia lo **guardado**, no lo que vale. `dejarCon` y el «Deshacer» de `puesto.ts` leen `permisosGuardados`. Con «sin puesto», `getUserPermissions` daría vacío: a una cuenta sin puesto se le daría su plantilla sin quitarle lo viejo, y la marca del «Deshacer» no coincidiría nunca. A6 escribe `cambiarPuesto` encima de este `dejarCon`. Su prueba «desde Sin puesto, lo viejo guardado se borra» es de A6.
-- **La ficha del equipo (el tercero de los cuatro lugares) se resuelve aquí:** aquí sale `ROLES_WITH_CARD`. La ficha se ofrece a cualquiera, y «…y podrá proponer cambios a su bio y su foto» sale solo con `perfil.proponer` (`pistaDeFicha`, nombre nuevo, abajo). La nota y el correo son de A4.
+- **La ficha del equipo (el tercero de los cuatro lugares) se resuelve aquí:** aquí sale `ROLES_WITH_CARD`. La ficha se ofrece a cualquiera, y «…y podrá proponer cambios a su presentación y su foto» sale solo con `perfil.proponer` (`pistaDeFicha`, nombre nuevo, abajo). La nota y el correo son de A4.
 - Las pantallas de Usuarios reciben **solo lo mínimo para compilar**: los nombres de la tabla (`listarPuestos`) en vez de `ROLE_LABELS`, y `string` en vez de `RoleKey`. B1 a B6 las rehacen. El alta sigue con `z.enum(PUESTOS_DE_SIEMPRE)`: A6 la valida contra la tabla.
 
 **Nombres nuevos que cruzan tareas (no están en el contrato del esqueleto):**
@@ -1733,7 +1790,7 @@ describe('las frases de fábrica (las dibujadas)', () => {
 
 describe('pistaDeFicha (la ficha se ofrece a cualquiera: decisión 12)', () => {
   it('la foto siempre; proponer cambios, solo con «Proponer cambios a su perfil»', () => {
-    expect(pistaDeFicha(true)).toBe('Así su foto sale sola en el panel y podrá proponer cambios a su bio y su foto.');
+    expect(pistaDeFicha(true)).toBe('Así su foto sale sola en el panel y podrá proponer cambios a su presentación y su foto.');
     expect(pistaDeFicha(false)).toBe('Así su foto sale sola en el panel.');
   });
 });
@@ -1831,10 +1888,10 @@ export const FRASE_DE_FABRICA: Record<'puesto' | 'filtro', Record<PuestoDeSiempr
 
 /**
  * «¿Cuál es su ficha en el equipo?» (spec del panel, sección 9, «La ficha del equipo»; decisión 12): se ofrece a
- * cualquiera; «…y podrá proponer cambios a su bio y su foto» solo si tiene (o empieza con) «Proponer cambios a su perfil».
+ * cualquiera; «…y podrá proponer cambios a su presentación y su foto» solo si tiene (o empieza con) «Proponer cambios a su perfil».
  */
 export function pistaDeFicha(puedeProponer: boolean): string {
-  return puedeProponer ? 'Así su foto sale sola en el panel y podrá proponer cambios a su bio y su foto.' : 'Así su foto sale sola en el panel.';
+  return puedeProponer ? 'Así su foto sale sola en el panel y podrá proponer cambios a su presentación y su foto.' : 'Así su foto sale sola en el panel.';
 }
 ```
 
@@ -3036,7 +3093,7 @@ describe('loadMember', () => {
     await page.locator('html[data-hydrated]').waitFor({ state: 'attached' });
     const ficha = page.getByLabel('¿Cuál es su ficha en el equipo?');
     await expect(ficha).toBeVisible();
-    await expect(page.getByText('podrá proponer cambios a su bio y su foto.')).toBeVisible();
+    await expect(page.getByText('podrá proponer cambios a su presentación y su foto.')).toBeVisible();
     for (const puesto of ['Gerencia', 'Recepción']) {
       await page.getByRole('radio', { name: puesto, exact: true }).check();
       await expect(ficha).toBeVisible();
@@ -3092,7 +3149,7 @@ Qué hace:
 // src/lib/permissions/groups.ts (los usa B0)
 export const GRUPO_IDS = ['clases', 'salud', 'alumnas', 'ajustes', 'pagina', 'accesos'] as const;
 export type GrupoId = (typeof GRUPO_IDS)[number];
-export type PermissionGroup = { id: GrupoId; title: string; items: { key: PermissionKey; label: string; description: string }[] };
+export type PermissionGroup = { id: GrupoId; title: string; items: { key: PermissionKey; label: string; description?: string }[] };
 // src/lib/permissions/reparto.ts
 export const REPARTO_NOTA_TODAS: StateKey; // 'permisos.reparto.nota-todas'
 export async function repartirNotaTodas(db: DbOrTx): Promise<number>;
@@ -3129,7 +3186,7 @@ git -C W grep -n -E "escribir la nota de la clase|Clases y reservas" -- tests
 Lo que se espera:
 
 - Las dos funciones de A3. Si no están, A3 no está unida: parar.
-- En `release.ts`: `runMigrations`, lo de A2 (el aviso de quién quedó sin puesto), `syncCatalog`, los tres lotes y `seedContent`, en ese orden. `repartirNotaTodas` va **después de `syncCatalog`**, que suma `clases.nota_todas` a la tabla `permission` (que `user_permission` exige) y a las plantillas de Gerencia y Recepción. También va **después de los lotes**: en una base nueva, `LOTE_RESERVAS` da primero `clases.nota`, y el reparto de la nota en todas mira quién la tiene. En `seed.ts`, el mismo orden.
+- En `release.ts`: `runMigrations`, la comprobación de A2 (los tres puestos de siempre), `syncCatalog`, los tres lotes, `seedContent` y, al final, el aviso de A2 (quién quedó sin puesto), en ese orden. `repartirNotaTodas` va **después de `syncCatalog`**, que suma `clases.nota_todas` a la tabla `permission` (que `user_permission` exige) y a las plantillas de Gerencia y Recepción. También va **después de los lotes**: en una base nueva, `LOTE_RESERVAS` da primero `clases.nota`, y el reparto de la nota en todas mira quién la tiene. En `seed.ts`, el mismo orden.
 - `clases.abrir`: si el catálogo ya dice «Agregar una clase o abrir un día antes», la 2b ya hizo D-55. En ese caso no se tocan su `label` ni su `PHRASE`, ni `NOMBRES['clases.abrir']` de `tests/permissions-ajustes.test.ts`. En los pasos de abajo, eso va entre corchetes: «[si no está]».
 - En `src/lib/equipo`: `e.role` en `acceso.ts` (la nota) y `nota.ts` (26 y 30); `staffNote` en `nota.ts` (escribe) y `dia.ts` (lee). **En `lista.ts`, nada.** Si en `W` aparece ahí un `e.role` o una lectura de la nota, se cambia con la misma regla de abajo y va en el mismo commit. Si la nota se lee en otro archivo más (otro plan sumó una lectura), se le aplica la regla de lectura del paso 9.
 - `role === 'duena'`: en `email-change.ts` (`isManager`) y en `cuenta/page.tsx` (`manager`), donde esté.
@@ -3206,7 +3263,7 @@ describe('los 6 grupos de Permisos (sección 12 de la spec del panel; dibujo `PG
 });
 
 describe('los textos dicen la regla de hoy (casos de Fable del panel, 1, 5, 18 y 20)', () => {
-  const textos = (key: PermissionKey) => [delCatalogo(key).description, item(key).description];
+  const textos = (key: PermissionKey) => [delCatalogo(key).description]; // los grupos ya no los traen (2026-12-09)
 
   it('salud en sus clases: de hoy en adelante y de los últimos días, sin un número fijo (sale de un ajuste)', () => {
     for (const t of textos('salud.ver_propias')) {
@@ -3222,7 +3279,7 @@ describe('los textos dicen la regla de hoy (casos de Fable del panel, 1, 5, 18 y
   it('la nota: «de las que da», solo en las suyas; «en todas», en cualquiera que vea', () => {
     expect(delCatalogo('clases.nota').description).toContain('en las clases que da');
     expect(delCatalogo('clases.nota_todas').description).toContain('en cualquier clase que vea');
-    expect(item('clases.nota_todas').description).toContain('En cualquier clase que vea');
+    expect(item('clases.nota_todas').description).toBeUndefined();
   });
 
   it('una clase que no se dio se cancela ese mismo día', () => {
@@ -3247,7 +3304,7 @@ En `PERMISSION_CATALOG`, el renglón de `clases.nota` se reemplaza por estos dos
   { key: 'clases.nota_todas', label: 'Escribir la nota en todas las clases', description: 'Una nota corta para el equipo, en cualquier clase que vea. Las alumnas nunca la ven.' },
 ```
 
-[si no está] El `label` de `clases.abrir` pasa a `'Agregar una clase o abrir un día antes'` (sección 12; D-55). Su `description` no cambia.
+[si no está] El `label` de `clases.abrir` pasa a `'Agregar una clase o abrir un día antes'` (sección 12; D-55) y su `description` empieza «Agrega una clase fuera del horario de siempre…» (era «Abre…»).
 
 En `DEFAULT_ROLE_TEMPLATES`, el renglón de `duena` que trae `'clases.nota'` y el primero de `recepcion` quedan:
 
@@ -3276,7 +3333,7 @@ export const GRUPO_IDS = ['clases', 'salud', 'alumnas', 'ajustes', 'pagina', 'ac
 export type GrupoId = (typeof GRUPO_IDS)[number];
 
 /** `id`: sin espacios ni acentos, para el id del título (`aria-labelledby` lee una lista de ids separados por espacio). */
-export type PermissionGroup = { id: GrupoId; title: string; items: { key: PermissionKey; label: string; description: string }[] };
+export type PermissionGroup = { id: GrupoId; title: string; items: { key: PermissionKey; label: string; description?: string }[] };
 
 export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
   {
@@ -3288,15 +3345,15 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: 'lista.pasar', label: 'Pasar lista en sus clases', description: 'Marcar quién llegó, ese día.' },
       { key: 'lista.corregir', label: 'Corregir una lista', description: 'Cuando la clase ya terminó.' },
       { key: 'clases.nota', label: 'Escribir la nota de las clases que da', description: 'Las alumnas nunca la ven.' },
-      // Sin dibujo (duda nueva: el texto corto de «en todas»; recomendado, este).
-      { key: 'clases.nota_todas', label: 'Escribir la nota en todas las clases', description: 'En cualquier clase que vea.' },
+      // Solo su nombre, sin texto de apoyo (D-54; el usuario, 2026-12-09).
+      { key: 'clases.nota_todas', label: 'Escribir la nota en todas las clases' },
       { key: 'reservas.alumnas', label: 'Reservar por una alumna', description: 'Reservar, cambiar o cancelar.' },
       { key: 'pausas.contestar', label: 'Contestar pausas', description: 'Aceptar o no las que piden.' },
-      // El dibujo dice solo «Se les regresa su clase y se les avisa.»; la regla de ese mismo día, de los casos de Fable 1 (duda nueva).
-      { key: 'clases.cancelar', label: 'Cancelar una clase o un día', description: 'Se les regresa su clase y se les avisa. Una clase que no se dio, también ese mismo día.' },
+      // Solo su nombre, sin texto de apoyo (D-54; el usuario, 2026-12-09).
+      { key: 'clases.cancelar', label: 'Cancelar una clase o un día' },
       { key: 'clases.mover', label: 'Mover una clase', description: 'A otra hora del mismo día.' },
-      // El dibujo dice solo «Solo esa clase.»; hasta cuándo y el aviso, de los casos de Fable 5 (duda nueva).
-      { key: 'clases.coach', label: 'Cambiar de coach un día', description: 'Solo esa clase, hasta que termina. Si no ha empezado, se les avisa a las alumnas.' },
+      // Solo su nombre, sin texto de apoyo (D-54; el usuario, 2026-12-09).
+      { key: 'clases.coach', label: 'Cambiar de coach un día' },
       { key: 'clases.abrir', label: 'Agregar una clase o abrir un día antes', description: 'Fuera del horario de siempre.' },
     ],
   },
@@ -3304,10 +3361,10 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     id: 'salud',
     title: 'Salud',
     items: [
-      // El dibujo dice «De hoy y de los últimos días.»; «en adelante», de los casos de Fable 18 (duda nueva).
-      { key: 'salud.ver_propias', label: 'Ver lo de salud en sus clases', description: 'De hoy en adelante y de los últimos días.' },
-      // El dibujo dice «En cualquier clase y en la ficha.»; «de cualquier fecha», de los casos de Fable 20 (duda nueva).
-      { key: 'salud.ver_todas', label: 'Ver lo de salud de todas', description: 'En cualquier clase, de cualquier fecha, y en la ficha.' },
+      // Solo su nombre, sin texto de apoyo (D-54; el usuario, 2026-12-09).
+      { key: 'salud.ver_propias', label: 'Ver lo de salud en sus clases' },
+      // Solo su nombre, sin texto de apoyo (D-54; el usuario, 2026-12-09).
+      { key: 'salud.ver_todas', label: 'Ver lo de salud de todas' },
     ],
   },
   {
@@ -3380,7 +3437,7 @@ En `SHORT`:
   'clases.nota_todas': 'la nota en todas las clases',
 ```
 
-(`'clases.abrir': 'abrir clases y días'` no cambia: es la frase corta de la tabla.) `COVERED_BY` y su comentario:
+(En `SHORT`, además, `'clases.abrir': 'agregar clases y abrir días'`, era «abrir clases y días»: es la frase corta de la tabla; D-55, sección 11 de la spec.) `COVERED_BY` y su comentario:
 
 ```ts
 /** «Sus clases» va dentro de «todas las clases», y la nota de las que da, dentro de la de todas: con la de todas, la otra sobra. */
@@ -3836,7 +3893,7 @@ async function isManager(db: DbOrTx, u: { id: string }) {
 }
 ```
 
-(`mayChange` y `canChangeEmail` no cambian. `ASK_SUPPORT` tampoco: es la defensa del servidor cuando la pantalla no ofrece el cambio.)
+(`mayChange` y `canChangeEmail` no cambian. `ASK_SUPPORT` dice «Para cambiar el correo de quien maneja las cuentas, contacta a Soporte.»: es la defensa del servidor cuando la pantalla no ofrece el cambio.)
 
 `src/app/panel/cuenta/page.tsx` (en `b1867cc`, renglones 36 y 37; con la 5.18 unida, el renglón del `manager`):
 
@@ -4184,7 +4241,7 @@ import type { Db, DbOrTx } from '@/db';
 import { puesto, roleTemplate } from '@/db/schema';
 import { CambioMientrasError } from '@/lib/ajustes/marca';
 import { logAudit } from '@/lib/audit';
-import { UserFacingError, isPgCode, isUniqueViolation } from '@/lib/errors';
+import { UserFacingError, frenaElBorrado, isUniqueViolation } from '@/lib/errors';
 import { isPermissionKey, sortByCatalog, type PermissionKey } from '@/lib/permissions/catalog';
 import { assertActorStillCan, assertCan, lockAccountAdmin, type Actor } from '@/lib/permissions/service';
 import { sinTextoVisible } from '@/lib/validation';
@@ -4383,7 +4440,7 @@ function conGente(nombre: string, g: GenteDePuesto): Quitado {
 /**
  * «Sí, quitarlo». Bloquea la fila (FOR UPDATE) y cuenta su gente (`genteDePuestos`: activas, con invitación enviada y
  * desactivadas, nunca Soporte). Con gente, 'tieneGente' y no toca nada. Sin gente, lo borra; su plantilla se va en
- * cascada. Si aun así la llave frena el borrado (23503), se vuelve a contar fuera de la transacción y es 'tieneGente'.
+ * cascada. Si aun así la llave frena el borrado (`frenaElBorrado`), se vuelve a contar fuera de la transacción y es 'tieneGente'.
  */
 export async function quitarPuesto(db: Db, actor: Actor, input: { clave: string }): Promise<Quitado> {
   assertCan(actor, 'cuentas.gestionar');
@@ -4403,7 +4460,7 @@ export async function quitarPuesto(db: Db, actor: Actor, input: { clave: string 
       return { tipo: 'quitado', nombre: p.nombre };
     });
   } catch (err) {
-    if (leido.nombre === undefined || !isPgCode(err, '23503')) throw err;
+    if (leido.nombre === undefined || !frenaElBorrado(err)) throw err;
     const gente = (await genteDePuestos(db)).get(clave);
     // Sin nadie a la vista y la llave frenó: algo que no debería pasar (Soporte con un puesto agregado). Que se anote.
     if (!gente || gente.total === 0) throw err;
@@ -4414,7 +4471,7 @@ export async function quitarPuesto(db: Db, actor: Actor, input: { clave: string 
 
 Notas del código:
 - **`leido` es un objeto** y no un `let nombre: string | null`: TypeScript no ve la asignación dentro del callback y daría `never` en el `catch`.
-- **El 23503 casi nunca llega:** con la fila en `FOR UPDATE`, quien intente darle el puesto a alguien espera (su llave pide `KEY SHARE`) y, al terminar, ya no lo encuentra. El conteo de nuevo es la red por si el conteo se equivocó (el caso de la prueba).
+- **Que la llave frene el borrado casi nunca pasa** (`frenaElBorrado`, de A2: 23001 en Postgres 18, 23503 en el 17)**:** con la fila en `FOR UPDATE`, quien intente darle el puesto a alguien espera (su llave pide `KEY SHARE`) y, al terminar, ya no lo encuentra. El conteo de nuevo es la red por si el conteo se equivocó (el caso de la prueba).
 - **El `catch` de crear y guardar** convierte cualquier 23505 en `PUESTO_REPETIDO`: en la transacción solo hay dos índices únicos que pueden chocar (la clave al azar y `nombre_comparar`); `role_template` va con `onConflictDoNothing`.
 
 - [ ] **Paso 5: La entidad de la bitácora.** En `src/lib/equipo/inicio/ultimo.ts`, en `PERMISO_DE_ENTIDAD`, después de `  user: 'cuentas.gestionar',`:
@@ -4629,8 +4686,8 @@ afterEach(async () => ctx?.closeExtras());
 afterAll(async () => ctx?.stop());
 
 const { overlap } = overlapTools(() => ctx);
-/** Guardar y quitar bloquean la fila del puesto con FOR UPDATE. */
-const holdPuesto = (clave: string) => (tx: Tx) => tx.select({ clave: puesto.clave }).from(puesto).where(eq(puesto.clave, clave)).for('update');
+/** `holdPuesto`: FOR UPDATE, como guardar y quitar. `holdDandolo`: KEY SHARE, como quien está dando el puesto (A6 y la llave de `user.role`). */
+const holdPuesto = (clave: string) => (tx: Tx) => tx.select({ clave: puesto.clave }).from(puesto).where(eq(puesto.clave, clave)).for('update'); const holdDandolo = (clave: string) => (tx: Tx) => tx.select({ clave: puesto.clave }).from(puesto).where(eq(puesto.clave, clave)).for('key share');
 /** Crear, guardar y quitar toman primero el candado de las cuentas (`lockAccountAdmin`). */
 const holdCuentas = (tx: Tx) => tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:cuentas.gestionar'))`);
 const rolDe = async (id: string) => (await ctx.db.select({ role: user.role }).from(user).where(eq(user.id, id)))[0]?.role;
@@ -4640,7 +4697,7 @@ describe('dos personas a la vez', () => {
     const { clave } = await crearPuesto(ctx.db, gerencia, { nombre: 'Redes', permisos: ['estudio.ver'] });
     const visto = (await puestoPorClave(ctx.db, clave))!;
     const r = await overlap(
-      holdPuesto(clave),
+      holdDandolo(clave),
       [
         () => guardarPuesto(ctx.db, gerencia, { clave, permisos: ['estudio.ver', 'galeria.editar'], marca: visto.marca }),
         () => guardarPuesto(ctx.db, otra, { clave, nombre: 'Fotos', permisos: ['web.publicar'], marca: visto.marca }),
@@ -4723,7 +4780,7 @@ describe('quitar mientras alguien recibe el puesto', () => {
 ```
 
 Notas de la prueba:
-- **El primer caso prueba el FOR UPDATE:** el `hold` toma la fila del puesto; si `guardarPuesto` no la pidiera, la primera operación no esperaría y `lockWaiters` se cansaría a los 15 s con «Las operaciones no llegaron a esperar el candado».
+- **El primer caso prueba el FOR UPDATE:** el `hold` toma la fila con `FOR KEY SHARE`, como quien está dando el puesto, y solo un `FOR UPDATE` espera a ese candado. Con un `hold` de `FOR UPDATE` no probaba nada: al guardar la plantilla, la llave de `role_template` ya pide `KEY SHARE` y también esperaba. Sin el `FOR UPDATE` de `guardarPuesto`, `lockWaiters` se cansa a los 15 s con «Las operaciones no llegaron a esperar el candado».
 - **Los dos casos de «la base frena»:** la otra conexión deja la fila insertada sin terminar; la revisión de `nombreOcupado` no la ve y el `insert` (o el `update` del nombre) espera al índice único: al terminar la otra, 23505 y `PUESTO_REPETIDO`.
 - **El último, en orden:** `quitarPuesto` se forma primero por la fila (con el candado de las cuentas ya tomado); el `update` de Lu, detrás (su llave pide `KEY SHARE`). Al soltar, quitar la toma, no ve a nadie, la borra; la llave de Lu ya no encuentra el puesto.
 
@@ -4764,7 +4821,7 @@ Spec: sección 9, Permisos: «Sin puesto» y Soporte (renglones 717 a 719), la c
 
 Lo que hace:
 - **«Su puesto»** (`cambiarPuesto`): el puesto y su plantilla en una transacción, con `lockAccountAdmin` y `assertActorStillCan`. Cuida lo mismo que `regresarAPuesto`. Siempre queda una cuenta activa, que no sea Soporte, con `cuentas.gestionar`. Y a quien actúa no se le quita (`NO_TE_LO_QUITES`, duda 4: aquí sí avisa y no guarda; `regresarAPuesto` sigue como la 2b, sin avisar). Sin «Deshacer». Un puesto que ya no existe: «Ese puesto ya no existe. Elige otro.».
-- **El alta** (`createMember` e `insertMember`): valida el puesto contra la tabla y toma su plantilla en la misma transacción (duda 7). La pantalla ya no manda permisos. Nunca crea sin puesto. La ficha del equipo se liga con cualquier puesto: el servidor nunca filtró por puesto (`claimTeamMember` no lo mira); sale `ROLES_WITH_CARD` (A3) y la frase «…y podrá proponer cambios a su bio y su foto» solo con `perfil.proponer` es de la pantalla (B6).
+- **El alta** (`createMember` e `insertMember`): valida el puesto contra la tabla y toma su plantilla en la misma transacción (duda 7). La pantalla ya no manda permisos. Nunca crea sin puesto. La ficha del equipo se liga con cualquier puesto: el servidor nunca filtró por puesto (`claimTeamMember` no lo mira); sale `ROLES_WITH_CARD` (A3) y la frase «…y podrá proponer cambios a su presentación y su foto» solo con `perfil.proponer` es de la pantalla (B6).
 - **`updateMember`**: solo el nombre.
 - **«Volver a invitarla»** (duda 3): `volverAInvitar` activa una cuenta desactivada que nunca puso contraseña y le manda la invitación, en un paso.
 - **Soporte** (duda 2): `listMembers` y `getMember` con `soporteQueMira`. Sale su propia cuenta solo cuando la mira ella.
@@ -6025,7 +6082,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Tx } from '@/db';
 import { puesto, user } from '@/db/schema';
 import { createMember } from '@/lib/accounts/service';
-import { isPgCode } from '@/lib/errors';
+import { frenaElBorrado } from '@/lib/errors';
 import { PUESTO_YA_NO_EXISTE_ELIGE, cambiarPuesto, type Regreso } from '@/lib/permissions/puesto';
 import { permisosGuardados, syncCatalog, type Actor } from '@/lib/permissions/service';
 import { makeMember, makePuesto } from '../helpers/db';
@@ -6113,7 +6170,7 @@ describe('«Su puesto» y el alta, a la vez', () => {
       { inOrder: true },
     );
     expect(r[0]).toMatchObject({ status: 'fulfilled', value: { nombre: 'Sofi', puesto: 'Fotos' } });
-    expect(isPgCode(reason(r[1]), '23503')).toBe(true);
+    expect(frenaElBorrado(reason(r[1]))).toBe(true);
     expect(await rolDe(sofi.id)).toBe(fotos);
   });
 });
@@ -6121,7 +6178,7 @@ describe('«Su puesto» y el alta, a la vez', () => {
 
 Notas de la prueba:
 - **El primer caso:** las dos se forman detrás del candado de las cuentas. Ana pasa a Bety a Coach. Bety, que en su sesión todavía puede, choca en `assertActorStillCan`: siempre queda Ana.
-- **El último caso, en orden:** «Su puesto» toma el candado de las cuentas, la fila del puesto con `KEY SHARE` y se detiene en el `update` de Sofi (la fila la tiene el `hold`). El borrado se forma detrás de su `KEY SHARE`. Al soltar, «Su puesto» termina y el borrado choca con la llave (23503).
+- **El último caso, en orden:** «Su puesto» toma el candado de las cuentas, la fila del puesto con `KEY SHARE` y se detiene en el `update` de Sofi (la fila la tiene el `hold`). El borrado se forma detrás de su `KEY SHARE`. Al soltar, «Su puesto» termina y el borrado choca con la llave (`frenaElBorrado`: 23001 en Postgres 18, 23503 en el 17).
 
 - [ ] **Paso 16: Correrla (en fila: Postgres real)**
 
@@ -6567,7 +6624,8 @@ function Renglon({ item, on, alCambiar, marca, ocupado }: { item: Item; on: bool
     <div data-permiso={item.key} className="flex min-h-16 w-full items-start gap-3 border-t border-line py-3">
       <span className="flex min-w-0 flex-1 flex-col gap-px">
         <b className="text-base leading-[1.3] font-medium">{item.label}</b>
-        <em className="text-sm leading-[1.35] text-muted-ink not-italic">{item.description}</em>
+        {/* Cinco permisos van solo con su nombre (el usuario, 2026-12-09): sin `description` no hay renglón, y el nombre va centrado con su interruptor. */}
+        {item.description && <em className="text-sm leading-[1.35] text-muted-ink not-italic">{item.description}</em>}
         {/* El usuario lo pidió así (2026-12-09): el interruptor en gris y la frase debajo, más a la vista que el candado del dibujo. */}
         {candado && <small className="mt-1 text-[0.8125rem] leading-[1.3] font-medium text-em">{candado}</small>}
         {marca?.distintoDe && (
@@ -9591,7 +9649,7 @@ describe('las tarjetas del puesto (decisión 26)', () => {
 
 describe('los textos de Agregar persona', () => {
   it('la ficha: «podrá proponer…» solo si el puesto empieza con perfil.proponer (duda nueva)', () => {
-    expect(apoyoDeFicha(DEFAULT_ROLE_TEMPLATES.coach)).toBe('Así su foto sale sola en el panel y podrá proponer cambios a su bio y su foto.');
+    expect(apoyoDeFicha(DEFAULT_ROLE_TEMPLATES.coach)).toBe('Así su foto sale sola en el panel y podrá proponer cambios a su presentación y su foto.');
     expect(apoyoDeFicha(DEFAULT_ROLE_TEMPLATES.recepcion)).toBe('Así su foto sale sola en el panel.');
   });
   it('con cuatro o más, chicas', () => {
@@ -9643,9 +9701,9 @@ export const NO_SE_PUDO_MANDAR = 'No se pudo mandar la invitación. Revisa tu in
 /** Como hoy (`new-member-form.tsx`): si no queda ninguna ficha sin cuenta, por qué la lista solo trae «Todavía no tiene ficha». */
 export const SIN_FICHAS_LIBRES = 'Todas las fichas del equipo ya están ligadas a una cuenta. Puedes agregar su ficha en Equipo y elegirla después.';
 
-/** «…y podrá proponer cambios a su bio y su foto» solo si el puesto elegido empieza con `perfil.proponer` (spec, «La ficha del equipo»; duda nueva). */
+/** «…y podrá proponer cambios a su presentación y su foto» solo si el puesto elegido empieza con `perfil.proponer` (spec, «La ficha del equipo»; duda nueva). */
 export function apoyoDeFicha(permisos: readonly PermissionKey[]): string {
-  return permisos.includes('perfil.proponer') ? 'Así su foto sale sola en el panel y podrá proponer cambios a su bio y su foto.' : 'Así su foto sale sola en el panel.';
+  return pistaDeFicha(permisos.includes('perfil.proponer')); // de @/lib/puestos/nombres (A3): una sola frase para las dos pantallas
 }
 
 /** Con cuatro puestos o más, las tarjetas van chicas (decisión 26; bloque 7, `invitar7`). */
@@ -9812,7 +9870,7 @@ test.describe('con Gerencia', () => {
     await expect(page.getByRole('radio', { name: 'Coach', exact: true })).toBeChecked();
     const resumen = page.getByRole('region', { name: 'Al empezar va a poder' });
     await expect(resumen.getByRole('heading', { level: 2 })).toHaveText(/^Coach · \d+ permisos?$/);
-    await expect(page.getByText('Así su foto sale sola en el panel y podrá proponer cambios a su bio y su foto.')).toBeVisible();
+    await expect(page.getByText('Así su foto sale sola en el panel y podrá proponer cambios a su presentación y su foto.')).toBeVisible();
 
     await page.getByRole('radio', { name: 'Recepción', exact: true }).check();
     await expect(resumen.getByRole('heading', { level: 2 })).toHaveText(/^Recepción · \d+ permisos?$/);

@@ -10,7 +10,6 @@ import { personPhotoKey } from '@/lib/accounts/photo';
 import { TEXT_SIZES, getTextSize } from '@/lib/accounts/text-size';
 import { countUnread } from '@/lib/notifications/service';
 import { MENU_COOKIE, menuCerradoDe } from '@/lib/panel/menu-cookie';
-import { ROLE_LABELS } from '@/lib/permissions/catalog';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { getPublisher } from '@/lib/publish/providers';
 import { getPublishView, refreshPublication } from '@/lib/publish/service';
@@ -60,7 +59,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       {/* Pone data-letra y la cookie que lee el script del layout raíz al cargar (sin salto de letra). */}
       <TextSizeAttr value={letra} />
       <Shell
-        member={{ name: member.name, permissions: [...member.permissions], role: member.role ? ROLE_LABELS[member.role] : null, photoUrl }}
+        member={{ name: member.name, permissions: [...member.permissions], role: member.puestoNombre, photoUrl }}
         unread={{ n: unread, at }}
         viewAs={viewed ? { name: viewed.name } : viewAsEnded ? { ended: true } : null}
         menuCerrado={menuCerrado}
