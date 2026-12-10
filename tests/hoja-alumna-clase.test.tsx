@@ -114,24 +114,31 @@ describe('qué se le puede hacer', () => {
 
 describe('las ligas del teléfono', () => {
   it('con lada, sin lada, sin teléfono y uno que no parece teléfono', () => {
-    expect(ligasDeTelefono('+52 998 214 5530')).toEqual({ llamar: 'tel:+529982145530', whatsapp: 'https://wa.me/529982145530' });
-    expect(ligasDeTelefono('998 214 5530')).toEqual({ llamar: 'tel:9982145530', whatsapp: 'https://wa.me/529982145530' });
+    expect(ligasDeTelefono('+52 998 214 5530')).toEqual({ texto: '998 214 5530', llamar: 'tel:+529982145530', whatsapp: 'https://wa.me/529982145530' });
+    expect(ligasDeTelefono('998 214 5530')).toEqual({ texto: '998 214 5530', llamar: 'tel:9982145530', whatsapp: 'https://wa.me/529982145530' });
     expect(ligasDeTelefono(null)).toBeNull();
     expect(ligasDeTelefono('12')).toBeNull();
   });
   it('números raros: con lada de otro país, como los escribe WhatsApp y con los prefijos de antes', () => {
-    const mexico = { llamar: 'tel:+529982145530', whatsapp: 'https://wa.me/529982145530' };
+    const mexico = { texto: '998 214 5530', llamar: 'tel:+529982145530', whatsapp: 'https://wa.me/529982145530' };
     for (const v of ['529982145530', '+52 1 998 214 5530', '5219982145530', '044 998 214 5530', '01 998 214 5530', '0052 998 214 5530', '(+52) 998-214-5530']) expect(ligasDeTelefono(v)).toEqual(mexico);
     // 10 dígitos con su lada: no se les pone la de México.
-    expect(ligasDeTelefono('+45 12 34 56 78')).toEqual({ llamar: 'tel:+4512345678', whatsapp: 'https://wa.me/4512345678' });
-    expect(ligasDeTelefono('+1 305 555 0123')).toEqual({ llamar: 'tel:+13055550123', whatsapp: 'https://wa.me/13055550123' });
+    expect(ligasDeTelefono('+45 12 34 56 78')).toEqual({ texto: '+45 12345678', llamar: 'tel:+4512345678', whatsapp: 'https://wa.me/4512345678' });
+    expect(ligasDeTelefono('+1 305 555 0123')).toEqual({ texto: '+1 305 555 0123', llamar: 'tel:+13055550123', whatsapp: 'https://wa.me/13055550123' });
   });
   it('incompleto: se puede llamar, sin WhatsApp; dos números: el primero; demasiados dígitos: nada', () => {
-    expect(ligasDeTelefono('214 5530')).toEqual({ llamar: 'tel:2145530', whatsapp: null });
-    expect(ligasDeTelefono('+52 998 214')).toEqual({ llamar: 'tel:+52998214', whatsapp: null });
-    expect(ligasDeTelefono('998 214 5530 / 998 111 2222')).toEqual({ llamar: 'tel:9982145530', whatsapp: 'https://wa.me/529982145530' });
+    expect(ligasDeTelefono('214 5530')).toEqual({ texto: '214 5530', llamar: 'tel:2145530', whatsapp: null });
+    expect(ligasDeTelefono('+52 998 214')).toEqual({ texto: '+52 998 214', llamar: 'tel:+52998214', whatsapp: null });
+    expect(ligasDeTelefono('998 214 5530 / 998 111 2222')).toEqual({ texto: '998 214 5530', llamar: 'tel:9982145530', whatsapp: 'https://wa.me/529982145530' });
     expect(ligasDeTelefono('998214553099811122')).toBeNull();
     expect(ligasDeTelefono('')).toBeNull();
+  });
+  it('lo que se ve es lo que se marca, aunque esté guardado con algo más', () => {
+    const suNumero = { texto: '998 214 5530', llamar: 'tel:9982145530', whatsapp: 'https://wa.me/529982145530' };
+    for (const v of ['998 214 5530 ext 12', 'Casa 2: 998 214 5530', 'Cel. (998) 214 5530']) expect(ligasDeTelefono(v)).toEqual(suNumero);
+    const html = cuerpo({ lectura: { tipo: 'lista', datos: { ...datos, telefono: '998 214 5530 ext 12' } } });
+    expect(html).toContain('>998 214 5530<');
+    expect(html).toContain('href="tel:9982145530"');
   });
 });
 

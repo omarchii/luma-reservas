@@ -1,6 +1,6 @@
 'use client';
 
-import { CircleX, HeartPulse, IdCard, MessageCircle, Phone, Repeat } from 'lucide-react';
+import { CircleX, FileText, HeartPulse, MessageCircle, Phone, Repeat } from 'lucide-react';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { alumnaDeLaClaseAction } from '@/app/panel/clases/actions';
@@ -220,7 +220,7 @@ export function TelefonoConLigas({ telefono, nombre }: { telefono: string; nombr
       <p className="flex items-center justify-between gap-2">
         <span className="inline-flex min-w-0 items-center gap-2">
           <Phone className="hidden size-[1.125rem] shrink-0 text-muted-ink @min-[16rem]:block" strokeWidth={1.8} aria-hidden />
-          <span className="min-w-0">{displayPhone(telefono)}</span>
+          <span className="min-w-0">{ligas.texto}</span>
         </span>
         <span className="inline-flex shrink-0 gap-2">
           <a href={ligas.llamar} aria-label={`Llamarle a ${nombre}`} className={REDONDO}>
@@ -239,7 +239,7 @@ export function TelefonoConLigas({ telefono, nombre }: { telefono: string; nombr
 
 const CIRCULO = {
   cambiar: { icono: <Repeat />, texto: 'Cambiarla' },
-  ficha: { icono: <IdCard />, texto: 'Su ficha' },
+  ficha: { icono: <FileText />, texto: 'Su ficha' },
   cancelar: { icono: <CircleX />, texto: 'Cancelar reserva' },
 } as const;
 
