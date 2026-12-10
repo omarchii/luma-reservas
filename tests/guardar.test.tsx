@@ -66,10 +66,22 @@ describe('la ✕ y el gesto de regresar piden salir (la misma hoja que un enlace
     const quitar = registrarSalida(pregunta);
     const salir = vi.fn();
     expect(pedirSalir(salir)).toBe(true);
-    expect(pregunta).toHaveBeenCalledWith(salir);
+    expect(pregunta).toHaveBeenCalledWith(salir, undefined); // la ✕ y el gesto no dicen a dónde vuelve el foco
     expect(salir).not.toHaveBeenCalled(); // corre cuando tocan «Salir sin guardar»
     quitar();
     expect(pedirSalir(vi.fn())).toBe(false);
+  });
+
+  it('el buscador dice a dónde vuelve el foco al cerrar la hoja; la ✕ y el gesto no', () => {
+    const pregunta = vi.fn();
+    const quitar = registrarSalida(pregunta);
+    const salir = vi.fn();
+    const boton = {} as HTMLElement;
+    expect(pedirSalir(salir, boton)).toBe(true);
+    expect(pregunta).toHaveBeenLastCalledWith(salir, boton);
+    pedirSalir(salir);
+    expect(pregunta.mock.lastCall?.[1]).toBeUndefined();
+    quitar();
   });
 
   it('quitar una pregunta vieja no quita la de la pantalla nueva', () => {
@@ -224,6 +236,17 @@ describe('PreguntaAlSalir: los escuchas de la pantalla con cambios', () => {
     p.salirSinGuardar();
     expect(p.ir).toHaveBeenCalledExactlyOnceWith('/panel/equipo');
     expect(otraSalida).not.toHaveBeenCalled();
+    p.quitar();
+  });
+
+  it('pedirSalir del buscador abre la hoja con a dónde vuelve el foco', () => {
+    const p = pantalla();
+    const boton = {} as HTMLElement;
+    const salir = vi.fn();
+    expect(pedirSalir(salir, boton)).toBe(true);
+    expect(p.abrir).toHaveBeenCalledExactlyOnceWith(salir, boton);
+    p.salirSinGuardar();
+    expect(salir).toHaveBeenCalledOnce();
     p.quitar();
   });
 

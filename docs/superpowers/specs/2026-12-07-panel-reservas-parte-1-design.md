@@ -1,6 +1,6 @@
 # Panel de reservas, parte 1: Clases, Alumnas y Ajustes
 
-Fecha: 2026-12-07. Estado: diseño aprobado por el usuario en cinco partes; **corregida el 2026-12-08 con el bloque 5 (3a, parte 1); la corrección, aprobada por el usuario el mismo día; corregida otra vez el 2026-12-08 con el bloque 6 (3a, parte 2) y tres respuestas del usuario; esa corrección, aprobada por el usuario el mismo día; corregida el 2026-12-08 con lo que quedaba por decidir del bloque 6, cerrado por el usuario (D-55 y D-56); corregida el 2026-12-08 con el bloque 7, por dónde se entra a los puestos (D-57)**, en la sesión de la ola 2d («Olas para terminar el 2», `HOJA-DE-RUTA.md`). Es la parte 1 de la spec del panel del equipo (la «2B» que anuncia la spec 2A). La parte 2 (el Inicio, bloque 4) se escribe en la ola 3c.
+Fecha: 2026-12-07. Estado: diseño aprobado por el usuario en cinco partes; **corregida el 2026-12-08 con el bloque 5 (3a, parte 1); la corrección, aprobada por el usuario el mismo día; corregida otra vez el 2026-12-08 con el bloque 6 (3a, parte 2) y tres respuestas del usuario; esa corrección, aprobada por el usuario el mismo día; corregida el 2026-12-08 con lo que quedaba por decidir del bloque 6, cerrado por el usuario (D-55 y D-56); corregida el 2026-12-08 con el bloque 7, por dónde se entra a los puestos (D-57); corregida el 2026-12-09 con lo que decidieron los planes de Alumnas y de Ajustes**, en la sesión de la ola 2d («Olas para terminar el 2», `HOJA-DE-RUTA.md`). Es la parte 1 de la spec del panel del equipo (la «2B» que anuncia la spec 2A). La parte 2 (el Inicio, bloque 4) se escribe en la ola 3c.
 
 Esta spec viste el panel que ya está en producción con la línea cerrada (D-29 y D-30) y le suma los bloques 1 (Clases, pasar lista y lo que se hace con una clase), 2 (Alumnas) y 3 (ajustes de reservas). Dice, por pantalla, qué muestra, quién la ve y con qué permiso, sus estados, cómo es en celular y en computadora, qué acción del servidor usa y dónde está su dibujo. Lo que no tiene servidor queda marcado para la **ola 2b**; lo que no tenía dibujo se marcó «**espera dibujo (3a)**», y desde el 2026-12-08 (bloques 5, 6 y 7) ya está todo dibujado. No trae planes ni código.
 
@@ -27,6 +27,8 @@ Esta spec viste el panel que ya está en producción con la línea cerrada (D-29
   Lo que quedaba por decidir del bloque 6 lo cerró el usuario el mismo día, **sin dibujo** (se programa con lo ya dibujado y Fable lo revisa al comparar): D-55 y D-56, `ELECCIONES-P6.md` («Lo que quedaba por decidir, cerrado por el usuario») y `PENDIENTES-FABLE.md` §22. Con eso se corrigió otra vez el 2026-12-08: el encabezado, la tabla de arriba, las decisiones del usuario (la 9 y las 17 a 21) y las secciones 1, 2, 3, 4, 6.2, 11, 12, 13, 14, 16 y Fuentes.
 
   El bloque 7 se cita igual, por el **tipo de pantalla** (`perm7`, `invitar7` y `supuesto7`, de `grupos` en `fuente\p7-puesto-conf.js`); cada una va en celular y en computadora. La página del puesto es la del bloque 5 (`puesto`), sin cambios salvo a dónde regresa y a dónde llega al crear. Se arma con `node herramientas\arma.cjs p7`; sus valores, en `fuente\p7-puesto.css`. Con él (D-57 y dos respuestas del usuario) se corrigió esta spec el 2026-12-08: el encabezado, la tabla de arriba, las decisiones del usuario (la 15 y las 22 a 28) y las secciones 2, 5, 9, 14, 16 y Fuentes.
+
+  Los planes de Alumnas (`docs/superpowers/plans/2026-12-08-panel-alumnas.md`, «Cambios a la spec que salen de este plan», y «Dudas», sesión 4, respuesta 3) y de Ajustes (`docs/superpowers/plans/2026-12-08-panel-ajustes.md`, dudas 2, 3, 4 y 6), con las respuestas del usuario del 2026-12-09, corrigieron esta spec ese día: el encabezado y las secciones 2, 3, 4, 5, 6.2, 7, 8, 9, 11, 14, 16 y Fuentes. Cada cambio de reglas lleva «(2026-12-09)».
 
   Los pendientes de Fable están en `research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md`. En las tablas de abajo, «p5» es la página 5 del artifact de ese bloque, en el orden de `grupos`; las páginas van en pares celular y computadora.
 - **El servidor que ya existe:** el del panel (plan `docs/superpowers/plans/2026-12-06-panel-servidor.md`, migración 0021, unido a `reservas-2` en `bcb7d6c`) y el de Alumnas (ola 1c, rama `reservas-panel-alumnas`, plan `docs/superpowers/plans/2026-12-07-panel-alumnas-servidor.md` en esa rama, migración 0022; en construcción al escribir esto).
@@ -125,7 +127,7 @@ Las cuatro primeras las contestó antes de dibujar y la quinta al cerrar el bloq
 | Plan | Qué trae | Arranca |
 |---|---|---|
 | **Hoy y Clases** | Primero las **piezas comunes** (sección 6.1), que se unen a `reservas-2` en cuanto pasan su revisión. Luego todo el bloque 1 (sección 6.2). | Cuando sus condiciones de la ola 4a se cumplan. |
-| **Alumnas** (plan en xhigh: trae dinero) | Todo el bloque 2 y el dinero (secciones 7 y 8), más sus entradas desde Clases: «Su ficha» y «Cambiarla» en la hoja de la alumna, «Llegó sin reserva» en la clase, y en reservar por una alumna las ramas «no tiene clases → Vender paquete» y «Es una alumna nueva». | Cuando las piezas comunes estén unidas. |
+| **Alumnas** (plan en xhigh: trae dinero) | Todo el bloque 2 y el dinero (secciones 7 y 8), más sus entradas desde Clases: «Su ficha» y «Cambiarla» en la hoja de la alumna, «Llegó sin reserva» en la clase (sin botón propio: lo abre «Reservar por una alumna»; sección 7, 2026-12-09), y en reservar por una alumna las ramas «no tiene clases → Vender paquete» y «Es una alumna nueva». | Cuando las piezas comunes estén unidas. |
 | **Ajustes** (plan en xhigh: trae «Agregar un puesto», con migración) | Todo el bloque 3 (sección 9), Permisos con lo que viene de Usuarios y «Los puestos son datos» (sección 9: la migración, la página del puesto, «Sin puesto», los cuatro lugares que preguntaban por el puesto y el permiso nuevo), y lo que le cambia a la app de la alumna (sección 10). Las entradas a la página del puesto: la pista «Personas \| Puestos» de Permisos (bloque 7, D-57; sección 9). | Cuando las piezas comunes estén unidas. Sus hojas usan la hoja D-33 (`b1hoja` en `fuente\p3-linea.js`) y sus interruptores el aviso «Listo» con «Deshacer». |
 
 Reglas para que los tres no se pisen:
@@ -155,7 +157,7 @@ Se escribe en `HOJA-DE-RUTA.md` al aprobarse la spec:
   - **Cargando:** con la forma de lo que viene, no un círculo girando.
   - **Error al cargar:** el texto y «Intentar de nuevo», como en el dibujo. Con error, el aviso toma el lugar de los renglones chicos para que la hoja no crezca (bloque 1).
   - **Vacío:** el texto de cada pantalla (abajo).
-  - Los textos de vacío y de error son los del dibujo. Los que esta spec cita y el dibujo no trae son una propuesta, que la comprobación visual confirma o cambia.
+  - Los textos de vacío y de error son los del dibujo, salvo donde esta spec cita uno: ahí manda la spec (por ejemplo, los vacíos de la lista de Alumnas, sección 7; 2026-12-09). Los que esta spec cita y el dibujo no trae son una propuesta, que la comprobación visual confirma o cambia.
   - **Sin permiso:** la entrada no aparece. Si se llega por la dirección, sale la página «sin acceso», la misma en todo el panel, con el arco y el candado (bloque 5, `sinacc`).
   - **«Ver como»:** se ve lo que vería esa persona y nada se guarda. El servidor nunca escribe en ese modo (`runEquipoAction`); la pantalla sigue lo que ya hace el panel ahí. El aviso de que estás viendo como otra persona va en una tarjeta que flota abajo (bloque 5, `vercomo`).
 - **Cuando algo falla, el error va solo** (D-54; `DESIGN_RULES.md` §6). Cuando una acción no se pudo hacer (no guardó, no abrió, no canceló):
@@ -191,11 +193,13 @@ Se escribe en `HOJA-DE-RUTA.md` al aprobarse la spec:
   | La semana en computadora, un día que las alumnas aún no ven | «Se abre el jueves 17» (con «Abrir ya» al lado, para Gerencia) | Solo en computadora (lo trae el dibujo del bloque 1; interpretación de Claude con la regla) | Da la fecha en que se abre, que la línea fina no dice; en celular se quitó |
   | Un día que ya pasó | «Este día ya pasó.» | Sí (`dias6`) | Dice por qué no hay «Agregar una clase» ni «Cerrar este día» |
   | Un día que ya ven, que no es hoy | «Las listas se abren el día de la clase.» | Sí (`dias6`) | Evita buscar cómo pasar lista |
+  | Vender un paquete, bajo el título | «Hoy no le quedan clases.», «Le quedan N clases, hasta el ….» o «Tiene Ilimitado, hasta el ….» | Sí, en celular y en computadora (2026-12-09) | Es dinero: dice si todavía tiene clases y hasta cuándo |
+  | Vender un paquete, con el paquete elegido | «Empieza hoy y vence el ….» o «Empieza cuando se le acabe el que tiene.» | Sí, en celular y en computadora (2026-12-09) | Es dinero: dice desde cuándo vale y cuándo vence lo que se cobra |
   | «¿Cómo paga?» con una forma | «Recibe los $… en efectivo.», «Cóbrale los $… en la terminal.» o «Revisa que ya te llegaron los $….»; sin forma, «Tú le cobras; aquí queda anotado cómo pagó.» | Sí | Es dinero |
   | Cortesía | «Queda anotado que fue cortesía y que la diste tú.» | Sí | Es dinero |
   | Repartir el pago | Ninguno que lo anuncie | — | Se descubre al tocar otra forma (D-51) |
   | Devolver con el paquete vencido, sin permiso | «Su paquete ya venció. Pídele a Gerencia que se la devuelva.» | Sí | Dice por qué no se puede |
-  | El horario de siempre | Cuántas ya reservaron y que se les avisa | Sí | Les llega a otras personas |
+  | El horario de siempre | Qué días y qué clases se quedan como están, con fecha y hora, y que se cambian desde Clases (2026-12-09; era cuántas ya reservaron y que se les avisa) | Sí | Evita creer que cambió lo que las alumnas ya ven o una clase que ya tiene alumnas |
   | Políticas, «Avisarle que su paquete vence» | «También es cuándo sale en Vencen pronto» | Sí | Cambiarlo mueve otra cosa |
   | Textos legales | Que el permiso de salud es provisional | Sí | Lo pide la ley |
   | Agregar persona | «Le llega un correo con un enlace para elegir su contraseña. Tú no necesitas saberla» | Sí | Le llega a otra persona |
@@ -215,7 +219,7 @@ Se escribe en `HOJA-DE-RUTA.md` al aprobarse la spec:
 - **Hojas:** en celular suben desde abajo; en computadora son un cuadro centrado. Forma de D-33: círculo con ícono, título centrado, el boleto de la clase, números grandes, renglones chicos de una línea, pastillas centradas y nada de listas de texto. Si las pastillas son para elegir entre pocas opciones (el motivo, por ejemplo), van en la pista (abajo).
 - **Elegir entre pocas opciones: la pista** (D-49; dibujo en el bloque 5, `galeria`, `cuenta` y `persona` en celular). Una pista blanca con línea fina, de orillas redondas; la opción elegida va en una pastilla arena con la letra carbón; las demás, sin fondo. Cada palabra va al centro de su parte. Reemplaza a las pastillas sueltas con la elegida en carbón (`b1-seg`) **en todo el panel**:
   - Clases: la hora; «Solo esta clase / Toda la tarde»; «Todo el día / La mañana / La tarde».
-  - La ficha de la alumna: sus tres pestañas, el motivo, los días y el día al reservar.
+  - La ficha de la alumna: el motivo y los días. Sus tres secciones no van en la pista: se abren (sección 7). El día al reservar tampoco: son más de cinco opciones y va con las flechas de la hoja de reservar (2026-12-09).
   - El horario de siempre, Permisos, Cuenta (el tamaño de la letra), Galería y la cuenta de una persona en celular.
   - **No parte en dos renglones:** si no cabe, va a todo lo ancho o con menos palabras; si aun así no cabe (más de cuatro o cinco opciones), esa elección no es de pista y se resuelve al programar esa pantalla.
   - Los dibujos de los bloques 1 a 4 siguen con pastillas sueltas y no se vuelven a dibujar: **manda esta regla**.
@@ -272,7 +276,7 @@ Lo construye la **3d (base compartida, paso 3; lo del bloque 5, en su paso 5)**.
   - Lo que flota encima (hojas, cuadros, Avisos bajo la campana) no cuenta como pantalla y no lo cambia.
   - Cada paso, menos el último, lleva a esa pantalla; el último es donde estás. Siempre termina en la pantalla actual. Su forma es la del bloque 3 (p17 y p18).
   - **Con columna derecha** (la clase junto al día, la ficha junto a la lista): el título de la pantalla no cambia («Clases», «Alumnas»); «dónde estás» sale arriba de él solo mientras hay una clase o una ficha abierta, y tocar su primer paso la cierra y deja el día o la lista. La dirección es la que ya tiene cada una (Clases con `&clase=`, sección 6.2; la ficha, como esté construida). Lectura de Claude (lectura 9).
-- **Columna derecha** cuando la pantalla la usa (la clase junto al día, la ficha junto a la lista).
+- **Columna derecha** cuando la pantalla la usa (la clase junto al día, la ficha junto a la lista). Si la ficha no cabe junto a la lista, va encima de ella, como en celular, con el mismo «dónde estás» (sección 7; 2026-12-09).
 - Las hojas se vuelven cuadro centrado.
 
 **En los dos:**
@@ -305,7 +309,7 @@ Todo está dibujado en el **bloque 5** (artifact TYTzfMrd…, versión `17967152
 | Equipo | Ajustes, grupo «Tu página» (`equipo` y `ficha`). Equipo, como está construida: «Por revisar» (lo que propone una coach) arriba, en un renglón chico; el orden se cambia arrastrando de los puntitos en computadora y con «Cambiar el orden» en celular. La ficha de alguien: en celular, «LÜMA» y la ✕; en computadora, a la derecha, su tarjeta como sale en tu página, con la foto grande; abajo, si no tiene cuenta, el renglón «No entra al panel» con «Invitarla», que abre «Agregar persona» (sección 9) | Sin cambio |
 | Galería | Ajustes, grupo «Tu página» (`galeria`), como está construida, con «Acomodar» y **sin texto por foto**. Las páginas (Inicio, Clases, Nosotras, Contacto) en la pista; el plano trae las fotos de verdad y la elegida va con marco tierra (D-47) | Sin cambio |
 | Publicar | Se queda para «Tu página» (`publicar`): la lista de cambios, cada uno con «Regresar», y lo que se ha publicado (en computadora, el historial a la derecha). En Ajustes, su renglón lleva cuántos cambios esperan; en el Inicio, «Te esperan» lo dice (parte 2). Al guardar en Estudio, Equipo o Galería, el «Listo» dice «Sale en tu página cuando publiques» y trae «Publicar». Lo del bloque 3 que se ve en la web (horario, paquetes) sale **al guardar**, en la app y en la web a la vez, sin pasar por aquí | Sin cambio; la salida al guardar: **2b** |
-| Usuarios | Ajustes › Permisos (sección 9: `perm`, `persona` e `invitar`; y bloque 7, `perm7`, `invitar7` y `supuesto7`, `fuente\p7-puesto.js`). Sale del menú. «Ver el panel como…» de cada persona se queda en su cuenta. Las cuentas sin puesto (hoy «Sin rol») y Soporte, como dice la sección 9. **Cambio contra hoy:** `listMembers`, el buscador y `getMember` dejan fuera a la cuenta de Soporte, también para la propia Soporte | Las acciones de `src/app/panel/usuarios/actions.ts`. «Su puesto» y que Soporte se vea a sí misma: sección 9; lo nuevo va en el plan de Ajustes, con la migración de «Los puestos son datos» (sección 9) |
+| Usuarios | Ajustes › Permisos (sección 9: `perm`, `persona` e `invitar`; y bloque 7, `perm7`, `invitar7` y `supuesto7`, `fuente\p7-puesto.js`). Sale del menú. «Ver el panel como…» de cada persona se queda en su cuenta. Las cuentas sin puesto (hoy «Sin rol») y Soporte, como dice la sección 9. **Cambio contra hoy:** hoy `listMembers`, el buscador y `getMember` dejan fuera a la cuenta de Soporte, también para la propia Soporte; ahora, cuando mira Soporte, Permisos enseña su propia cuenta y la abre. El buscador sigue sin ella y el estudio nunca la ve (2026-12-09; manda la sección 9) | Las acciones de `src/app/panel/usuarios/actions.ts`. «Su puesto» y que Soporte se vea a sí misma: sección 9; lo nuevo va en el plan de Ajustes, con la migración de «Los puestos son datos» (sección 9) |
 | Configuración (la de la línea de noviembre; en producción no hay pantalla con ese nombre) | Es Ajustes | — |
 | Entrar, Olvidé mi contraseña, Poner contraseña, Confirmar correo | Ya dibujados en la línea (D-30). Los viste la base en su paso 4 | Sin cambio |
 | Mi perfil | Barra y menú de la coach (`miperfil`). La coach propone su foto y su texto; Gerencia lo revisa en Equipo; sale cuando se publica la página. En computadora, a la derecha, su tarjeta como en tu página | Sin cambio |
@@ -453,6 +457,7 @@ Permisos por puesto, como quedaron dibujados (ELECCIONES-P1, «Quién puede qué
   - Si falla, solo el error: «No se pudo vender ni reservar. Revisa tu internet y vuelve a intentar.». Al terminar: «Listo. Regina tiene un paquete de 8 clases y quedó en el lugar 4 de las 10:00 AM.», sin «Deshacer» (vender no lo tiene).
   - Servidor: `recibirAlumnaAction` con `llegada: false` (la 1c: vende y reserva en un solo paso, en la ventana de siempre y sin exigir que la clase sea de hoy; si algo falla, no queda nada). Permisos: `reservas.alumnas` y `paquetes.vender` (o `paquetes.cortesia` si es cortesía).
 - **«Es una alumna nueva»:** lleva al alta (sección 7).
+- **En una clase de hoy que no ha terminado ni está cancelada,** este botón abre el camino de «Llegó sin reserva» (sección 7; 2026-12-09).
 - **Desde «Reservarle» de la ficha:** abre esta misma hoja con ella ya elegida.
 - **Permiso:** `reservas.alumnas`.
 - **Servidor:** `reservarPorAlumnaAction`; al cambiarla, `cambiarPorAlumnaAction`.
@@ -494,16 +499,17 @@ Dibujo: bloque 2, XwEGCv…. Servidor: el de la ola 1c (`src/app/panel/alumnas/a
 - **Vacío:** «Aún no hay alumnas»; por filtro, «Nadie por aquí» y «Ahora no hay ninguna alumna en este grupo.» (bloque 4); sin resultados de búsqueda, «No encontramos a nadie con «…»».
 - **Servidor:** `listaAlumnasAction({ filtro, q })`, con los siete filtros.
 
-**La ficha** (celular p3; computadora p4, junto a la lista)
+**La ficha** (celular p3; computadora p4, junto a la lista si caben las dos)
 
 - **Qué muestra:**
   - Su paquete en círculos; el Ilimitado, con su vencimiento.
   - Las acciones: Reservarle, Vender paquete y Ajustar (este, solo Gerencia).
-  - Tres secciones: Sus clases, Lo que ha pasado (las últimas 60) y Sus datos. En computadora van cerradas al abrir.
+  - Tres secciones que se abren: Sus clases, Lo que ha pasado (las últimas 60) y Sus datos. Van cerradas al abrir, en celular y en computadora (D-36; 2026-12-09).
   - La nota del equipo, de hasta 280 letras. La ven en la lista de su clase todos los que ven esa clase, y nunca la alumna.
-- **Lo que ha pasado** dice cada venta con sus formas («Paquete 8 · $1,200 · Efectivo y tarjeta») y quién la hizo, y cada devolución y ajuste con su motivo.
+- **Lo que ha pasado** enseña el texto que arma el servidor, tal cual: cada venta con quién la hizo, sus formas y sus montos («Ximena le vendió 8 clases · $…: $… en efectivo y $… con tarjeta»; 2026-12-09), y cada devolución y ajuste con su motivo.
+- **Si no caben las dos** (el contenido mide menos de 56rem; a 1024 no caben, con el menú abierto, unos 45rem, ni cerrado), la ficha va encima de la lista y toma su lugar, como en celular (2026-12-09).
 - **En computadora** cabe en 1280 × 800. Con poca altura (menos de 790), el nombre va junto a la foto (pendientes de Fable §15, «Al construir»).
-- **Permisos:** `alumnas.ver`; la nota, `alumnas.nota`; la salud, `salud.ver_todas`. Cada acción sale solo con su permiso: Reservarle, `reservas.alumnas`; Vender paquete, `paquetes.vender`; Ajustar, `saldo.ajustar`.
+- **Permisos:** `alumnas.ver`; la nota, `alumnas.nota`; la salud, `salud.ver_todas`. Cada acción sale solo con su permiso: Reservarle, `reservas.alumnas`; Vender paquete, `paquetes.vender` o `paquetes.cortesia` (2026-12-09; qué deja cada uno, sección 8); Ajustar, `saldo.ajustar`.
 - **Servidor:** `fichaAlumnaAction`, `historialAlumnaAction`, `guardarNotaAlumnaAction`.
 
 **Corregir sus datos** (dentro de Sus datos, p3 y p4)
@@ -521,18 +527,18 @@ Dibujo: bloque 2, XwEGCv…. Servidor: el de la ola 1c (`src/app/panel/alumnas/a
   3. «¿Cómo paga?».
 - **Nada se guarda hasta el último botón.**
 - Si el correo ya es de una alumna, lo dice antes de seguir (`alumnaPorCorreoAction`).
-- **Permiso:** `alumnas.alta`; con paquete, además `paquetes.vender`.
+- **Permiso:** `alumnas.alta`; con paquete, además `paquetes.vender` o, si es cortesía, `paquetes.cortesia`. Sin ninguno de los dos, el alta va sin paquete y en un solo paso, «Darla de alta» (2026-12-09).
 - **Servidor:** `darDeAltaAction`. Sin paquete, lleva su `altaId` para no crearla dos veces; con paquete, la venta lleva su `ventaId`, que hace lo mismo.
 
 **Llegó sin reserva** (p9 y p10, encima de Clases)
 
-- **Desde la clase:** se puede hasta que termina, solo en clases de hoy.
+- **Desde la clase, sin botón propio** (2026-12-09): en una clase de hoy que no ha terminado ni está cancelada, «Reservar por una alumna» abre este camino, y su primer paso se titula «Reservar por una alumna».
+- **Cuándo es una llegada** (2026-12-09): solo con la clase ya empezada o su reserva cerrada (`llegada: true`), y va sin aviso a la alumna. Se decide al guardar, no al abrir la hoja. Si la clase aún no empieza y su reserva sigue abierta, es la reserva normal (`llegada: false`): con aviso a la alumna, «Reservó a» en la bitácora y la ventana de siempre.
 - **Una sola manera:**
   - Si es nueva: los tres pasos del alta.
   - Si ya es alumna y no tiene clases: salta los datos y va a «Vender paquete».
   - Si tiene clases: se le aparta el lugar. No se marca «Llegó»: pasar lista sigue siendo de la coach.
-- **Sin aviso a la alumna.**
-- **Permisos:** `reservas.alumnas`; si es nueva, `alumnas.alta`; si compra, `paquetes.vender`.
+- **Permisos:** `reservas.alumnas`; si es nueva, `alumnas.alta`; si compra, `paquetes.vender` o, si es cortesía, `paquetes.cortesia`. Sin ninguno de los dos no sale «Es una alumna nueva», y a quien no tiene clases no se le puede reservar («A … no le quedan clases») (2026-12-09).
 - **Servidor:** `recibirAlumnaAction`.
 
 **Devolverle una clase** (p11 y p12; con el paquete vencido, p13 y p14)
@@ -546,8 +552,9 @@ Dibujo: bloque 2, XwEGCv…. Servidor: el de la ola 1c (`src/app/panel/alumnas/a
 **Ajustar** (p15 y p16)
 
 - **Qué ajusta:** cuántas clases le quedan (de 0 a 200) y cuándo vence. El Ilimitado, solo la fecha. Un paquete en fila no se ajusta.
+- **Con el paquete vencido** (2026-12-09): las clases que no usó no regresan. Las clases empiezan en 0, Gerencia las puede subir, y los días que se le suman cuentan desde hoy.
 - **Motivo:** Salud o viaje, Corrección, Cortesía u Otro.
-- **Errores:** «Tiene una clase el …: no puede vencer antes.», y los de cantidad y fecha que da el servidor.
+- **Errores:** «Tiene una clase el … con ese paquete: no puede vencer antes.», y los de cantidad y fecha que da el servidor.
 - **Permiso:** `saldo.ajustar` (solo Gerencia).
 - **Servidor:** `ajustarPaqueteAction`.
 
@@ -584,11 +591,12 @@ En el 2 el panel **registra** lo que se cobra en mostrador; **no cobra**. Lo que
    - Va en $0, sin pagos, y guarda el precio de lista.
 4. **Nada se guarda hasta el último botón.**
    - Cada venta lleva su `ventaId`: un doble toque o una red que se cae no cobran dos veces. La misma venta repetida devuelve la primera, sin error.
-   - Si el mismo `ventaId` llega con otros datos, sale «No pudimos guardar esta venta. Vuelve a abrir «Vender paquete».» (`VENTA_REPETIDA`).
+   - **Tampoco cerrando y volviendo a abrir la hoja** (2026-12-09): si la red se cayó al guardar y no hubo respuesta, la venta queda pendiente, y la misma hoja, al abrirse otra vez para la misma persona (y, desde Clases, en la misma clase) sin recargar la página, usa el mismo `ventaId`; el alta, también su `altaId`. Si la primera sí había quedado, no se cobra otra vez. Desde otra hoja o en otra clase es una venta nueva.
+   - Si el mismo `ventaId` llega con otros datos, el servidor no guarda otra venta y contesta «No pudimos guardar esta venta. Vuelve a abrir «Vender paquete».» (`VENTA_REPETIDA`), porque la primera sí quedó. La hoja no enseña ese texto: vuelve a leer la ficha o la clase, avisa «Esta venta ya había quedado guardada.» y se cierra. Igual en las cuatro hojas que venden; el alta sin paquete que ya había quedado (`altaId`), con «Esta alta ya había quedado guardada.» (2026-12-09).
 5. **Errores**, dentro de la hoja y sin perder lo elegido ni los montos escritos; cada uno toma el lugar de los renglones de apoyo y de «Es cortesía: no se cobra» (sección 3). Si no se pudo guardar: «No se pudo guardar. Revisa tu internet y vuelve a intentar.». Los del servidor:
    - «El precio de ese paquete cambió. Revísalo antes de cobrar.»: enseña el nuevo.
    - «Ese paquete ya no se vende.»
-   - «La clase muestra es una sola vez.»
+   - «La clase muestra es una sola vez.» y «Ya tomó la clase muestra con otra cuenta…»: además, la hoja vuelve a leer los paquetes y regresa al paso del paquete, con la muestra apagada (2026-12-09).
    - «Elige cómo paga.»
    - «Los pagos no suman el precio del paquete.»
    - «Cada forma de pago va una sola vez.»
@@ -604,7 +612,7 @@ En el 2 el panel **registra** lo que se cobra en mostrador; **no cobra**. Lo que
 8. **Qué ve cada quien:**
    - La alumna ve su paquete en la app, sin aviso y sin recibo.
    - El equipo lo ve en «Lo que ha pasado».
-- **Permiso:** `paquetes.vender` (Gerencia y Recepción).
+- **Permiso:** para cobrar, `paquetes.vender` (Gerencia y Recepción); para dar cortesía, `paquetes.cortesia` (Gerencia). «Vender paquete» sale con cualquiera de los dos. Con solo `paquetes.cortesia` (hoy ningún puesto), el pago empieza en cortesía y sin formas. Vale igual en el alta, en «Llegó sin reserva» y al vender dentro de reservar (2026-12-09).
 - **Servidor:** `venderPaqueteAction({ studentId, ventaId, typeKey, pago })`, donde `pago` es `{ cortesia: false, precioVisto, pagos: [{ method, amountCents }] }` o la cortesía.
 
 ### Devolver una clase y ajustar el saldo
@@ -658,8 +666,8 @@ Dibujo: bloque 3, GQPPWA…; la lista de Ajustes con «Tu página», Permisos y 
 **El horario de siempre** (p3 y p4)
 
 - **Qué muestra:** el horario por turnos (mañana y tarde), con la coach de cada turno y las horas de clase de cada día.
-- **Cambiarlo vale desde la fecha que Gerencia elige** al guardar, entre las tres que siguen. Un calendario para fechas más lejanas no está dibujado.
-- **Si la fecha cae en días que las alumnas ya ven:** la hoja dice cuántas ya reservaron y que se les avisa.
+- **Cambiarlo vale desde la fecha que Gerencia elige** al guardar, entre las tres primeras que las alumnas aún no ven (2026-12-09). Un calendario para fechas más lejanas no está dibujado.
+- **Lo que las alumnas ya ven no cambia** (2026-12-09): el horario nuevo solo llega a fechas que aún no ven. La hoja dice qué días (los que ya ven) y qué clases (las que ya tienen alumnas) se quedan como están, con fecha y hora, y que se cambian desde Clases; sin número de alumnas ni aviso.
 - **Cuántos días ven las alumnas** (`abreDias`, 7 al empezar) se cambia aquí, no en Políticas.
 - **El horario de la web sale de aquí** y sale al guardar.
 - **Permiso:** `horario.editar`.
@@ -720,18 +728,18 @@ Dibujo: bloque 3, GQPPWA…; la lista de Ajustes con «Tu página», Permisos y 
 - **La cuenta de una persona** (bloque 5, `persona`; D-48), al tocarla:
   - **En computadora**, una página completa, con migas Ajustes › Permisos › su nombre. Arriba, «Su cuenta», en una tarjeta con sus acciones en un renglón y, en la orilla, cuándo entró por última vez (o cuándo se mandó la invitación). Debajo, «Lo que puede hacer · N permisos», con los seis grupos a la vista en tres columnas (dos a 1024).
   - **En celular**, una hoja con dos pestañas en la pista, «Su cuenta» y «Permisos · N»; los grupos, en desplegables.
-  - **Sus permisos:** se prende o apaga cada uno y cambia la cuenta de su grupo. Lo distinto de su puesto queda marcado («Distinto de Recepción»). Arriba, «Lo de Recepción · N cambios» y, si hay cambios, «Regresar a lo de su puesto», con «Deshacer». Se compara con lo que el puesto trae hoy (decisión 14): si Gerencia cambia con qué empieza Recepción, quien ya estaba no cambia, pero lo distinto sale marcado y «Regresar» la deja como el puesto ahora. El dibujo dice «Empezó con lo de Recepción»; «empezó» ya no sería exacto. Gerencia no se puede quitar a sí misma «Decidir quién entra al panel» (va con candado: «No te lo puedes quitar a ti»). Con la cuenta desactivada: «No puede entrar. Sus permisos se quedan guardados por si vuelve».
+  - **Sus permisos:** se prende o apaga cada uno y cambia la cuenta de su grupo. Lo distinto de su puesto queda marcado («Distinto de Recepción»). Arriba, «Lo de Recepción · N cambios» y, si hay cambios, «Regresar a lo de su puesto», con «Deshacer». Se compara con lo que el puesto trae hoy (decisión 14): si Gerencia cambia con qué empieza Recepción, quien ya estaba no cambia, pero lo distinto sale marcado y «Regresar» la deja como el puesto ahora. El dibujo dice «Empezó con lo de Recepción»; «empezó» ya no sería exacto. Gerencia no se puede quitar a sí misma «Decidir quién entra al panel» (en su propia cuenta va con el interruptor en gris, deshabilitado, y «No te lo puedes quitar a ti» debajo; el dibujo trae solo el candado; 2026-12-09). Con la cuenta desactivada: «No puede entrar. Sus permisos se quedan guardados por si vuelve».
   - **Sus acciones, según su estado:**
     - Activa: «Su nombre y su correo» (una hoja con los dos; si cambia el correo, le llega uno para confirmarlo), «Su puesto», «Ver el panel como…» (solo mira, nada se guarda), «Su ficha del equipo» (ligarla) y «Desactivar su cuenta» («Deja de entrar; lo que hizo se queda»; primero pregunta y dice que se puede activar de nuevo).
     - **Invitación enviada:** volver a mandar la invitación, «Su nombre y su correo», «Su puesto» y cancelar la invitación (primero pregunta: «El enlace que le mandamos deja de servir», «Sí, cancelarla»).
-    - **Cuenta desactivada:** volver a activarla («Entra con su misma contraseña»).
+    - **Cuenta desactivada:** volver a activarla («Entra con su misma contraseña»). Si nunca puso contraseña, en su lugar va «Volver a invitarla», que la activa y le manda otra vez la invitación en un paso (2026-12-09; sin dibujo, Fable lo mira al comparar).
     - **Tu propia cuenta:** «Es tu cuenta. Tu nombre, tu correo y tu contraseña se cambian en Cuenta», con «Ir a Cuenta».
     - Y los de toda hoja: guardando y «No se pudo guardar».
   - **«Su puesto»** (nuevo contra hoy): una hoja con todos los puestos, cada uno con lo que hace, y el de hoy marcado. Los tres de siempre llevan su frase dibujada («Su perfil, sus clases, pasar lista y la nota de la clase.», «Todas las clases, reservar por una alumna y contestar pausas.», «Todo en el panel.») **mientras empiecen con lo mismo que su plantilla de fábrica**. Uno agregado, o uno de los tres al que se le cambió con qué empieza, lleva qué partes del panel ve, sin Inicio ni Cuenta (que tienen todos), y cuántos permisos tiene («Ajustes · 3 permisos»); sin ninguna parte más, solo los permisos. Las partes salen de `partesDe` (`fuente\p5-cuentas.js`, renglones 19 a 26), la misma fuente de la barra, del menú y de «Va a ver N partes». «Sin puesto» no se ofrece. Dice «Sus permisos pasan a ser los de ese puesto. Los que le habías cambiado a mano se pierden» y el botón «Pasarla a Recepción». Hoy cambiar el puesto (`updateMember`) solo cambia la etiqueta y no toca los permisos. Con cualquier número de puestos, si no guarda, «No se pudo guardar» toma el lugar del renglón «Sus permisos pasan a ser…». **Con cuatro puestos o más** (bloque 7, `supuesto7`): la misma lista, más larga, en el orden de la decisión 25. En computadora, con cinco o más, va en dos columnas y el cuadro mide 720; en celular solo se recorre la lista, y el aviso y los botones se quedan a la vista.
   - **Servidor:**
     - «Su puesto» pide cambiar el puesto y dejarle los permisos de ese puesto en un paso: `updateMemberAction` más «Regresar a lo de su puesto» (`regresarAPuesto`, tarea 5 del plan de la 2b, ajustes de venta), o una acción que haga las dos. Lo decide el plan de Ajustes. Con cualquier puesto que exista, también los agregados («Los puestos son datos», abajo).
     - **Siempre queda quien maneje las cuentas.** «Su puesto», por cualquier camino, cuida lo mismo que `regresarAPuesto` y `setPermission` (`src/lib/permissions/service.ts`), dentro de la misma transacción y con el mismo candado (`lockAccountAdmin`): a quien actúa no se le quita `cuentas.gestionar` («No puedes quitarte este permiso. Pídeselo a otra persona que maneje las cuentas.»), y siempre queda al menos una cuenta activa, que no sea Soporte, con `cuentas.gestionar` («Tiene que quedar al menos una persona que pueda manejar las cuentas.»). Si no, la hoja no guarda nada y el error va solo (sección 3). En «con qué empieza» Gerencia, `cuentas.gestionar` no lleva candado (lo decidió el usuario el 2026-12-08): lo cuidan estas dos reglas.
-    - Cancelar la invitación es desactivar la cuenta: `setActiveAction`, que ya borra los enlaces mandados (`deleteResetTokens`). Después esa persona sale como «Desactivada», su correo sigue ocupado y volver a activarla no le manda nada. Cómo se le invita otra vez lo resuelve el plan de Ajustes; si pide una acción nueva, va ahí.
+    - Cancelar la invitación es desactivar la cuenta: `setActiveAction`, que ya borra los enlaces mandados (`deleteResetTokens`). Después esa persona sale como «Desactivada», su correo sigue ocupado y volver a activarla no le manda nada. Se le invita otra vez con «Volver a invitarla» (`volverAInvitarAction`, acción nueva del plan de Ajustes; 2026-12-09).
 - **Agregar persona** (bloque 5, `invitar`; D-47): su propia página (migas Ajustes › Permisos › Agregar persona), a la que se llega desde «Agregar persona» de Permisos, desde «Invitar a alguien» de un puesto sin nadie (con ese puesto elegido) y desde «Invitarla» en la ficha de Equipo. Arriba dice «Le llega un correo con un enlace para elegir su contraseña. Tú no necesitas saberla». El formulario, con un ícono en cada campo: nombre, correo, «¿Qué va a hacer en el panel?» (el puesto en tarjetas con ícono: Coach, Recepción, Gerencia y una por cada puesto agregado, con su inicial; con tres, como en el bloque 5) y «¿Cuál es su ficha en el equipo?», para cualquier puesto (decisión 12). «Al empezar va a poder»: los seis grupos de permisos con cuántos trae ese puesto, que cambia al tocar otro; en computadora, a la derecha y fijo; en celular, debajo de las tarjetas. Abajo, «Mandar invitación». Servidor: `createMemberAction`.
   - **Con cuatro puestos o más** (bloque 7, `invitar7`; decisión 26): tarjetas chicas, ícono o inicial y nombre, sin frase; de dos en dos en computadora y una por renglón en celular. Lo que hace el puesto se lee en «Al empezar va a poder». Sin «Después puedes afinar sus permisos…», que el dibujo todavía trae (sección 3).
 - **Los puestos son datos: «Agregar un puesto»** (bloque 5, `puesto` e `iniciop`; artifact TYTzfMrd…, versión 1796715215-9296; sumado el 2026-12-08 con las decisiones 12 a 16 y las respuestas de antes de dibujar). Va en el **plan de Ajustes**, escrito y revisado en **xhigh** (migración).
@@ -830,7 +838,7 @@ Los nombres son sugeridos; el plan de la 2b los fija. Todo con `runEquipoAction`
 | **Abrir días antes** (`clases.abrir`) | «Abrir ya» abre ese día y los anteriores que falten, sin «Deshacer». «Abrir ya toda la semana» abre los días de esa semana; su «Deshacer» cierra de nuevo los que nadie ha reservado, y los que ya tienen reservas se quedan abiertos. |
 | **Volver a abrir un día, la mañana o la tarde** (`clases.abrir`) | Las clases cerradas que aún no empiezan vuelven a estar abiertas, vacías. No se reserva a nadie ni se avisa a nadie. La bitácora guarda las dos cosas. |
 | **Cancelar tarde y regresar la clase** (`reservas.alumnas` + `clases.devolver`) | En un solo paso: cancela como `cancelarPorAlumnaAction` con `expected: 'tarde'` y deja la devolución como `devolverClaseAction`, con su motivo. Si algo falla, no pasa nada. El lugar pasa a la lista de espera y el aviso a la alumna es el de siempre al cancelar. No aplica al Ilimitado. |
-| **El horario de siempre** (`horario.editar`) | Por turnos, con la coach de cada turno. Se guarda con la fecha desde la que vale: hoy `schedule_slot` no la tiene, así que **pide migración**. Desde esa fecha, las clases ya creadas se comparan con el horario nuevo: **lo ajustado a mano esa semana gana** (otra coach, clase movida, clase extra o cancelada); una clase que sigue en su día y turno con otra hora se mueve con sus reservas, como «Mover una clase»; una que solo cambia de coach conserva sus reservas; una que desaparece se cancela como «Cancelar una clase» (se regresa la clase); una hora nueva crea su clase. A cada alumna afectada se le avisa. Si la fecha cae más allá de lo creado, solo se guarda. `abreDias` vive aquí. Al guardar se reconstruye la web (deploy hook). |
+| **El horario de siempre** (`horario.editar`) | Por turnos, con la coach de cada turno. Se guarda con la fecha desde la que vale: hoy `schedule_slot` no la tiene, así que **pide migración**. **Esa fecha es una que las alumnas aún no ven** (regla del usuario del 2026-12-08, ya en el plan de la 2b; aquí, 2026-12-09): lo que ya ven se cambia clase por clase desde Clases. Desde esa fecha, las clases ya creadas se comparan con el horario nuevo: **lo ajustado a mano esa semana gana** (otra coach, clase movida, clase extra o cancelada) y **una clase con alumnas no se toca**. De las demás, una que sigue en su día y turno con otra hora se mueve, como «Mover una clase»; una que solo cambia de coach, la cambia; una que desaparece se cancela; una hora nueva crea su clase (si se encimaría con una clase con alumnas, no se guarda y dice cuál). Un día posterior que ya ven, porque se abrió antes, se queda como está. A las alumnas no se les avisa, porque ninguna clase suya cambia; a la coach, sí. Si la fecha cae más allá de lo creado, solo se guarda. `abreDias` vive aquí. Al guardar se reconstruye la web (deploy hook). |
 | **Los reformers** (`horario.editar`) | Agregar y sacar de uso. El cupo de las clases sale de los que están en uso. Sacar uno vale para las clases que aún no empiezan. Cada reserva en ese reformer pasa al primer lugar libre de su clase y a la alumna se le avisa para que elija otro si quiere. Si su clase no tiene lugar libre, esa reserva se cancela y se le regresa la clase, con aviso. Una oferta de la lista de espera que apartaba ese reformer pasa a otro lugar libre o, si no hay, se retira. |
 | **La alumna desde la clase** | Una lectura para la hoja de la alumna en Clases: su paquete, para quien ve la clase; su teléfono, para todos menos la coach; su salud, por permiso. |
 | **Quién canceló y cómo se cerró** | Se guarda en la clase quién la canceló y si el cierre fue del día, de la mañana o de la tarde, para pintarlo y para volver a abrir. |
@@ -945,7 +953,7 @@ Lo que la spec decide sin dibujo:
 - **Los cambios del 2026-12-07:**
   - Vender, sin «Deshacer».
   - El celular, obligatorio en el alta.
-  - «Llegó sin reserva», hasta que termina la clase.
+  - «Llegó sin reserva», hasta que termina la clase, sin botón propio (sección 7; 2026-12-09).
   - Deshacer, en 15 minutos.
 
 ## 15. Dudas para las dueñas
@@ -971,7 +979,7 @@ Las dos ramas escriben al final de esa sección: al unir la segunda, se conserva
    - El «Deshacer» de abrir toda la semana deja abiertos los días que ya tienen reservas.
    - Agregar una clase se deshace mientras nadie la haya reservado.
    - El horizonte del reloj (hoy + `abreDias` + 7); bajar `abreDias` no cierra días ya abiertos.
-   - Cómo un horario nuevo trata las clases ya creadas (sección 11) y que lo ajustado a mano gana.
+   - Cómo un horario nuevo trata las clases ya creadas (sección 11) y que lo ajustado a mano gana. Que no cambie lo que las alumnas ya ven lo decidió el usuario el 2026-12-08.
    - Qué pasa con las reservas y las ofertas de un reformer que sale de uso.
    - Qué ve la alumna mientras no acepta un texto de fondo.
    - Cómo se corrige en el 2 una venta equivocada (sección 8).
@@ -1010,4 +1018,5 @@ Las dos ramas escriben al final de esa sección: al unir la segunda, se conserva
 - Planes de la 2b: `2026-12-07-panel-ajustes-semana.md` (rama `reservas-panel-ajustes`) y `2026-12-07-panel-ajustes-venta.md` (rama `reservas-panel-ajustes-venta`).
 - `research\revisiones\decisiones-base-compartida-2026-12-07.md`.
 - `PAQUETES-3-4-5.md` (sub-proyecto 3).
+- Planes de la ola 3c que corrigieron esta spec el 2026-12-09: `2026-12-08-panel-alumnas.md` y `2026-12-08-panel-ajustes.md` (en `reservas-2`).
 - Planes: `2026-12-06-panel-servidor.md` (unido), `2026-12-07-panel-alumnas-servidor.md` (rama `reservas-panel-alumnas`), `2026-12-07-base-compartida-pasos-1-2.md` (rama `reservas-base`).

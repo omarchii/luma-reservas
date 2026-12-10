@@ -72,7 +72,7 @@ export async function setTeamVisibleAction(id: string, visible: boolean): Promis
   return conLaWebSiSale(r, id);
 }
 
-/** "Quitar del equipo": al momento, sin diálogo; la pantalla ofrece Deshacer (restoreTeamMemberAction). */
+/** "Quitar del equipo": la pantalla pregunta antes en una hoja; al decir que sí, se quita al momento. */
 export async function removeTeamMemberAction(id: string, expectedVersion: number): Promise<ActionResult<{ id: string; name: string }>> {
   const r = await runAction((actor) => removeTeamMember(db, actor, str(id), { expectedVersion: int(expectedVersion) }));
   if (r.ok) refresh(r.data.id);

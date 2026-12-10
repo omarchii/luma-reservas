@@ -1,8 +1,11 @@
 'use client';
 
+import { ALargeSmall } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { FieldMessage } from '@/components/kit/field-message';
 import { Pista } from '@/components/kit/pista';
+import { PISTA_A_LO_ANCHO } from '@/components/kit/pista-estilos';
+import { RenglonDato } from '@/components/kit/renglon-dato';
 import { TEXT_SIZES, TEXT_SIZE_LABELS, type TextSize } from '@/lib/accounts/text-size';
 import { applyTextSize } from '@/lib/accounts/text-size-cookie';
 import { NETWORK_ERROR } from '@/lib/messages';
@@ -11,7 +14,7 @@ import { setTextSizeAction } from './text-size-action';
 const OPTIONS = TEXT_SIZES.map((s) => ({ value: s, label: TEXT_SIZE_LABELS[s] }));
 
 /**
- * Tamaño de letra (diseño 12, "Cómo se ve el panel"): las tres opciones en la Pista del kit; las flechas
+ * Cuenta › El panel › Tamaño de la letra (bloque 5): un renglón y, debajo, las tres opciones en la Pista del kit; las flechas
  * solo mueven el foco (selectOnFocus={false}) porque cada elección se guarda. La letra cambia al tocar,
  * sin esperar; si no se pudo guardar, regresa a la última guardada y dice por qué. En "Ver como" no se muestra.
  */
@@ -48,11 +51,11 @@ export function TextSizePicker({ initial }: { initial: TextSize }) {
     }
   }
 
+  // La pista va debajo y a todo lo ancho, también en computadora (`pista5()`, p5-v2.css:174-176). Con error, el error
+  // toma el lugar de «Solo para ti» (D-54).
   return (
-    <div className="flex flex-col gap-2">
-      <span id={labelId} className="font-medium">
-        Tamaño de la letra
-      </span>
+    <div className="flex flex-col pb-2">
+      <RenglonDato icono={<ALargeSmall />} titulo={<span id={labelId}>Tamaño de la letra</span>} apoyo={error ? undefined : 'Solo para ti'} className="pb-1" />
       <Pista
         options={OPTIONS}
         value={value}
@@ -60,10 +63,9 @@ export function TextSizePicker({ initial }: { initial: TextSize }) {
         labelledBy={labelId}
         describedBy={error ? msgId : undefined}
         selectOnFocus={false}
-        className="self-start"
+        className={PISTA_A_LO_ANCHO}
       />
       <FieldMessage id={msgId}>{error}</FieldMessage>
-      <p className="text-base text-muted-foreground">Se queda así cada vez que entres, desde cualquier teléfono o computadora.</p>
     </div>
   );
 }

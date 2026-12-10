@@ -220,7 +220,7 @@ function Days({ week, onChange, note, saving, error, conflict, onForce, onReload
                         onClick={() => setAsk({ ...ask, days: on ? ask.days.filter((x) => x !== d) : [...ask.days, d].sort((a, b) => a - b) })}
                         className={cn(
                           'min-h-12 max-w-15 min-w-0 flex-1 rounded-t-[24px] rounded-b-[10px] text-[15px] font-medium outline-none transition-colors duration-(--t-fast) focus-visible:ring-2 focus-visible:ring-(--em) focus-visible:ring-offset-2 focus-visible:ring-offset-accent disabled:opacity-40 motion-reduce:transition-none',
-                          on ? 'bg-[var(--em)] text-[#fffdf8]' : 'bg-surface text-ink not-disabled:hover:shadow-[inset_0_0_0_1.5px_var(--em)]',
+                          on ? 'bg-[var(--em)] text-background' : 'bg-surface text-ink not-disabled:hover:shadow-[inset_0_0_0_1.5px_var(--em)]',
                         )}
                       >
                         {short}
@@ -236,7 +236,14 @@ function Days({ week, onChange, note, saving, error, conflict, onForce, onReload
           </div>
         );
       })}
-      <div role="alert">{error && <p className="pt-3 font-medium text-err">{error}</p>}</div>
+      {/* El error en tierra (duda 14, 4.5): la pieza del kit, que se mece una vez; nunca `text-err` junto a campos tierra. */}
+      <div role="alert">
+        {error && (
+          <Notice tone="err" className="pt-3">
+            {error}
+          </Notice>
+        )}
+      </div>
     </div>
   );
 }
@@ -317,7 +324,7 @@ function TimePick({ label, value, options, disabled, onPick }: { label: string; 
                       }}
                       className={cn(
                         'min-h-11 rounded-[12px] font-medium tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-(--em) focus-visible:ring-offset-1 focus-visible:ring-offset-surface',
-                        t === value ? 'bg-[var(--em)] text-[#fffdf8]' : 'bg-tint hover:bg-accent hover:text-accent-foreground',
+                        t === value ? 'bg-[var(--em)] text-background' : 'bg-hueso hover:bg-accent hover:text-accent-foreground',
                       )}
                     >
                       {panelTime(t).replace(/\s.*$/, '')}

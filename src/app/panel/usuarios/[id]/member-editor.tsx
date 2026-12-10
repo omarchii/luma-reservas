@@ -8,6 +8,8 @@ import { ArchPortrait } from '@/components/kit/arch-portrait';
 import { Avatar } from '@/components/kit/avatar';
 import { ConfirmDialog } from '@/components/kit/confirm-dialog';
 import { FieldMessage } from '@/components/kit/field-message';
+import { Notice } from '@/components/kit/notice';
+import { PreguntaAlSalir } from '@/components/kit/guardar';
 import { PageHead } from '@/components/kit/page-head';
 import { Pill } from '@/components/kit/pill';
 import { AccountStatus } from '@/components/kit/account-status';
@@ -18,7 +20,6 @@ import { Label } from '@/components/ui/label';
 import { startViewAsAction } from '@/app/panel/ver-como/actions';
 import type { ActionResult } from '@/lib/action-result';
 import { describedBy } from '@/lib/aria-campo';
-import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { ROLES_WITH_CARD, ROLE_LABELS, cardHint, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
@@ -45,7 +46,8 @@ type TeamOption = { id: string; name: string };
 /** linked: su ficha actual; options: las fichas libres más la suya; openRequest: su ficha tiene una solicitud en revisión. */
 type TeamData = { linked: TeamOption | null; options: TeamOption[]; openRequest: boolean };
 
-const card = 'rounded-lg bg-surface p-5 shadow-line-ring md:p-6';
+// La tarjeta del kit: blanca, radio 24, sombra suave; 20 de relleno en celular y 24 en computadora (libre-d.css:5, 63).
+const card = 'rounded-card bg-surface p-5 shadow-card lg:p-6';
 
 export function MemberEditor({
   member,
@@ -91,6 +93,7 @@ export function MemberEditor({
   /** Si la última confirmación desactivó la cuenta (el foco va a "Volver a activar"). */
   const deactivated = useRef(false);
   const [permsBusy, setPermsBusy] = useState(false);
+  const [correoSinMandar, setCorreoSinMandar] = useState(false);
 
   // ── Ficha del equipo ─────────────────────────────────────────
   const [teamChoice, setTeamChoice] = useState(team.linked?.id ?? '');
@@ -123,8 +126,9 @@ export function MemberEditor({
   const withdrawsRequest = team.openRequest && savedTeam === (team.linked?.id ?? '') && teamDirty;
   const anySaving = permsBusy || savingRole !== null;
 
-  // Un interruptor cambia antes de que el servidor conteste: mientras guarda, se avisa antes de salir.
-  useUnsavedGuard(nameDirty || teamDirty || anySaving);
+  // Una sola pregunta al salir por pantalla (`registrarSalida` guarda una a la vez), con todo junto. Un interruptor cambia
+  // antes de que el servidor conteste: mientras guarda, también pregunta.
+  const sinGuardar = nameDirty || teamDirty || anySaving || correoSinMandar;
 
   useEffect(() => {
     if (focusTeam) teamRef.current?.focus();
@@ -321,9 +325,10 @@ export function MemberEditor({
   const name0 = saved.name;
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6.5">
+    <div className="@container flex flex-col gap-6.5">
       <PageHead
-        eyebrow="Usuarios"
+        eyebrow="Permisos"
+        eyebrowPhoneOnly
         title="La cuenta de"
         highlight={name0}
         actions={
@@ -338,25 +343,24 @@ export function MemberEditor({
       />
 
       {!active && (
-        <div role="status" className="flex items-start gap-3 rounded-(--r-m) bg-warn-soft px-4 py-3.5 text-warn">
-          <Lock className="mt-1 size-5 shrink-0" aria-hidden />
-          <div>
-            <p className="text-ink">
-              <b className="font-semibold">Esta cuenta está desactivada.</b> {name0} no puede entrar al panel.
-              {team.linked ? ' Su ficha en tu página sigue igual.' : ''}
-            </p>
-            {!isSelf && (
-              <Button ref={reactivateRef} size="sm" className="mt-2.5" onClick={() => void reactivate()} loading={changingActive}>
-                Volver a activar
-              </Button>
-            )}
-          </div>
+        // Sin caja de color (decisión 3): el candado en tierra y la letra; el botón debajo, alineado con el texto.
+        <div role="status" className="flex flex-col items-start gap-2.5">
+          <Notice tone="warn" icon={Lock}>
+            <b className="font-semibold text-ink">Esta cuenta está desactivada.</b> {name0} no puede entrar al panel.
+            {team.linked ? ' Su ficha en tu página sigue igual.' : ''}
+          </Notice>
+          {!isSelf && (
+            <Button ref={reactivateRef} size="sm" className="ml-7" onClick={() => void reactivate()} loading={changingActive}>
+              Volver a activar
+            </Button>
+          )}
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start">
+      {/* Dos columnas en computadora, si caben: a 1024 con la letra más grande, una (los permisos quedaban en renglones de dos palabras). */}
+      <div className="grid grid-cols-1 gap-6 lg:items-start lg:@min-[43rem]:grid-cols-[340px_minmax(0,48rem)]">
         {/* Quién es */}
-        <aside className="lg:sticky lg:top-22">
+        <aside className="lg:@min-[43rem]:sticky lg:@min-[43rem]:top-22">
           <section aria-label="Datos de la cuenta" className={cn(card, 'flex flex-col gap-4')}>
             {member.photoUrl ? <ArchPortrait src={member.photoUrl} alt="" className="w-28 self-center" /> : <Avatar name={name0} className="size-16 self-center text-2xl" />}
             <div className={cn('min-w-0', !editingName && 'text-center')}>
@@ -416,7 +420,7 @@ export function MemberEditor({
                 )}
               </div>
             </div>
-            {email.canChange && <EmailEditor memberId={member.id} name={name0} />}
+            {email.canChange && <EmailEditor memberId={member.id} name={name0} onSinMandar={setCorreoSinMandar} />}
             <dl className="grid gap-0.5">
               <dt className="text-muted-foreground">Entró por última vez</dt>
               <dd className="mb-2.5 font-medium">{member.lastSignIn}</dd>
@@ -484,10 +488,9 @@ export function MemberEditor({
                 {/* Siempre presente para que el lector de pantalla anuncie el aviso cuando aparece. */}
                 <div id="team-member-warning" role="status">
                   {withdrawsRequest && (
-                    <p className="flex items-start gap-2 rounded-(--r-m) bg-warn-soft p-3 font-medium text-warn">
-                      <TriangleAlert className="mt-1 size-5 shrink-0" aria-hidden />
+                    <Notice tone="warn" icon={TriangleAlert}>
                       Si cambias su ficha, se retira la solicitud que tiene en revisión.
-                    </p>
+                    </Notice>
                   )}
                 </div>
               </div>
@@ -498,7 +501,7 @@ export function MemberEditor({
           )}
 
           {!isSelf && active && (
-            <section aria-labelledby="off-title" className="flex flex-col items-start gap-3.5 rounded-lg p-5 shadow-[inset_0_0_0_1px_var(--line)] md:p-6 lg:flex-row lg:items-center lg:justify-between">
+            <section aria-labelledby="off-title" className="flex flex-col items-start gap-3.5 rounded-card bg-surface p-5 shadow-line-ring lg:flex-row lg:items-center lg:justify-between lg:p-6">
               <div>
                 <h2 id="off-title" className="font-sans text-lg font-medium">
                   Desactivar su cuenta
@@ -532,6 +535,7 @@ export function MemberEditor({
         onCancel={() => setConfirming(false)}
         finalFocus={() => (deactivated.current ? reactivateRef.current : deactivateRef.current)}
       />
+      <PreguntaAlSalir cambios={sinGuardar} />
     </div>
   );
 }

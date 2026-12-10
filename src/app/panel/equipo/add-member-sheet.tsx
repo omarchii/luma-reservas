@@ -2,10 +2,10 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { toast } from 'sonner';
 import { FieldMessage } from '@/components/kit/field-message';
 import { Pista } from '@/components/kit/pista';
 import { Sheet } from '@/components/kit/sheet';
+import { useListoPublicar } from '@/components/publish/use-listo-publicar';
 import { LimitedField } from '@/components/limited-field';
 import { Button } from '@/components/ui/button';
 import { TEXT_LIMITS } from '@/lib/content/limits';
@@ -25,6 +25,7 @@ const FORM_ID = 'agregar-al-equipo';
  */
 export function AddMemberSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const router = useRouter();
+  const listo = useListoPublicar();
   const [values, setValues] = useState<Values>(EMPTY);
   const [errors, setErrors] = useState<Partial<Record<keyof Values, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -66,7 +67,9 @@ export function AddMemberSheet({ open, onOpenChange }: { open: boolean; onOpenCh
         } else setFormError(r.message);
         return;
       }
-      toast.success(`Listo, agregaste a ${name}. Se verá en tu página cuando publiques.`);
+      // El «Listo» con «Publicar» (decisión 4): «Listo. Agregaste a … Sale en tu página cuando publiques.»
+      // Sin punto aquí: `listoPublicar` lo pone si falta (un nombre que acaba en «.» no queda con dos).
+      listo(`Listo. Agregaste a ${name}`);
       onOpenChange(false);
       router.push(`/panel/equipo/${r.data.id}`);
     } catch {

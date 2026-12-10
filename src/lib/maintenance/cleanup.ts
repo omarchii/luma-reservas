@@ -30,7 +30,7 @@ export function photoIdsIn(snapshot: unknown): string[] {
   return list.map((x) => x?.photo?.id).filter((v): v is string => typeof v === 'string');
 }
 
-/** Fotos que algo usa: fotos de cuenta (Mi cuenta), fichas, galería, solicitudes (abiertas e historial) y cualquier copia publicada. */
+/** Fotos que algo usa: fotos de cuenta (Cuenta), fichas, galería, solicitudes (abiertas e historial) y cualquier copia publicada. */
 async function usedPhotoIds(db: DbOrTx): Promise<Set<string>> {
   const used = new Set<string>();
   for (const r of await db.select({ id: user.photoId }).from(user).where(isNotNull(user.photoId))) used.add(r.id!);

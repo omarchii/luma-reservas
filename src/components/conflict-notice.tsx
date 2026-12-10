@@ -13,7 +13,7 @@ export function ConflictNotice({ onReload, onForce, busy, primary = true }: { on
   useEffect(() => {
     if (primary) ref.current?.focus();
   }, [primary]);
-  // data-savebar-focus: si aparece al fallar un guardado de la barra (sin campos marcados), el foco va aquí.
+  // data-savebar-focus: si aparece al fallar un guardado (sin campos marcados), el foco va aquí (`enfocarElError`, kit/guardar.tsx).
   return (
     <div
       ref={ref}

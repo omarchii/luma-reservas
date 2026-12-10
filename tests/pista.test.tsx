@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { moverEn, Pista } from '@/components/kit/pista';
+import { medidasDePista } from '@/components/kit/pista-estilos';
 
 const OPCIONES = [
   { value: 'normal', label: 'Normal' },
@@ -27,6 +28,18 @@ describe('la pista: las flechas', () => {
   it('otra tecla no mueve', () => {
     expect(moverEn('a', 1, 2)).toBeNull();
     expect(moverEn('Enter', 1, 2)).toBeNull();
+  });
+});
+
+describe('la pista: lo que miden sus palabras (para apretarse sola)', () => {
+  it('cuántas opciones y cuánto miden juntas, en em de Outfit 500 (15.3 las de Permisos), con un poco de más', () => {
+    const m = medidasDePista(['Todas', 'Gerencia', 'Recepción', 'Coaches']);
+    expect(m['--n']).toBe(4);
+    expect(m['--k']).toBeGreaterThan(15.3);
+    expect(m['--k']).toBeLessThan(15.3 * 1.07);
+  });
+  it('los acentos y la ñ miden lo mismo que su letra', () => {
+    expect(medidasDePista(['Más', 'ñu'])).toEqual(medidasDePista(['Mas', 'nu']));
   });
 });
 

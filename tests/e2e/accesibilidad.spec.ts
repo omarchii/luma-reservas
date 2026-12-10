@@ -7,7 +7,7 @@ import { COACH, DUENA, revisarAccesibilidad as revisar, visit } from './helpers'
 
 test.describe('Accesibilidad: dueña', () => {
   test.use({ storageState: DUENA });
-  for (const path of ['/panel', '/panel/estudio', '/panel/equipo', '/panel/galeria', '/panel/usuarios', '/panel/avisos', '/panel/avisos?ver=sin-leer', '/panel/cuenta', '/panel/publicar']) {
+  for (const path of ['/panel', '/panel/estudio', '/panel/equipo', '/panel/galeria', '/panel/usuarios', '/panel/avisos', '/panel/cuenta', '/panel/publicar']) {
     test(`sin problemas de accesibilidad en ${path}`, async ({ page }) => {
       await visit(page, path);
       await revisar(page);
@@ -55,9 +55,9 @@ test.describe('Accesibilidad: coach', () => {
     await revisar(page);
   });
 
-  // Con avisos sin leer (los de la base de prueba): la lista filtrada, no el estado vacío. Solo mirar no los marca.
-  test('sin problemas de accesibilidad en /panel/avisos?ver=sin-leer con avisos', async ({ page }) => {
-    await visit(page, '/panel/avisos?ver=sin-leer');
+  // Con avisos sin leer (los de la base de prueba): la lista, no el estado vacío. Solo mirar no los marca.
+  test('sin problemas de accesibilidad en /panel/avisos con avisos', async ({ page }) => {
+    await visit(page, '/panel/avisos');
     await revisar(page);
   });
 });

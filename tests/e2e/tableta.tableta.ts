@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { COACH, DUENA, revisarAccesibilidad as revisar, visit } from './helpers';
+import { DUENA, revisarAccesibilidad as revisar, visit } from './helpers';
 
 // Entre 768 y 1023 px el panel usa el armazón del celular (barra de abajo, sin menú lateral) con más espacio.
 // Solo se lee, no se guarda nada: así no cambia lo que esperan las demás pruebas.
@@ -37,20 +37,6 @@ test('Equipo: la hoja de Acomodar muestra "Usar así" y "Mover abajo" sin bajar'
   await expect(sheet.getByRole('button', { name: 'Usar así' })).toBeInViewport({ ratio: 1 });
   await sheet.getByRole('button', { name: 'Cancelar' }).click();
   await expect(sheet).toBeHidden();
-});
-
-test.describe('con una coach', () => {
-  test.use({ storageState: COACH });
-  // Los avisos de la coach en la base de prueba aparecen sin leer; solo mirarlos no los marca.
-  test('Avisos: "Sin leer" lleva su pastilla', async ({ page }) => {
-    await visit(page, '/panel/avisos');
-    const link = page.getByRole('navigation', { name: 'Filtrar avisos' }).getByRole('link', { name: /^Sin leer/ });
-    await expect(link).toBeVisible();
-    await expect(link).toHaveAccessibleName(/^Sin leer\s*\d+$/);
-    // La pastilla se ve con el número; el lector lo lee en el nombre del enlace, no dos veces.
-    await expect(link).toContainText(/\d/);
-    await expect(link.locator('span[aria-hidden]')).toHaveText(/^\d+$/);
-  });
 });
 
 test('Accesibilidad en Inicio y en la hoja de Acomodar', async ({ page }) => {

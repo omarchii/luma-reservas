@@ -86,25 +86,27 @@ export default async function InicioPage() {
 
   return (
     <div className="mx-auto flex max-w-[1180px] flex-col gap-6 lg:gap-8">
-      <PageHead eyebrow={todayLabel(now)} title={`${greetingFor(now)},`} highlight={firstName} titleEnd="." className="rise" />
+      <PageHead eyebrow={todayLabel(now)} title={`${greetingFor(now)},`} highlight={firstName} titleEnd="." parte className="rise" />
 
       <UnpublishedNote canEdit={canEdit} />
 
       {nothing && <p className="text-muted-foreground">Todavía no tienes secciones. Si necesitas una, pídele acceso a gerencia.</p>}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
+      {/* `@container`: las tarjetas que no caben lado a lado se acomodan por el ancho del mosaico, no por el de la ventana
+          (a 1024 con la letra grande, una debajo de otra). */}
+      <div className="@container grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
         {!coachOnly && (
           <>
-            {canPublish && <Portada className={canReview ? 'lg:col-span-8' : 'lg:col-span-12'} />}
-            {canReview && <PorRevisar items={pendingItems} now={now} className={canPublish ? 'lg:col-span-4' : 'lg:col-span-12'} />}
+            {canPublish && <Portada className={canReview ? 'lg:col-span-12 lg:@min-[43rem]:col-span-8' : 'lg:col-span-12'} />}
+            {canReview && <PorRevisar items={pendingItems} now={now} className={canPublish ? 'lg:col-span-12 lg:@min-[43rem]:col-span-4' : 'lg:col-span-12'} />}
             {sections.map((s, i) => (
-              <SeccionCard key={s.area} data={s} index={3 + i} className={sections.length === 3 ? 'lg:col-span-4' : sections.length === 2 ? 'lg:col-span-6' : 'lg:col-span-12'} />
+              <SeccionCard key={s.area} data={s} index={3 + i} className={sections.length === 3 ? 'lg:col-span-12 lg:@min-[43rem]:col-span-4' : sections.length === 2 ? 'lg:col-span-12 lg:@min-[43rem]:col-span-6' : 'lg:col-span-12'} />
             ))}
           </>
         )}
         {showProfile && <MiPerfilInicio data={profile} index={coachOnly ? 1 : 3 + sections.length} />}
-        {showActivity && <Actividad days={days} className={hasShortcuts ? 'lg:col-span-7' : 'lg:col-span-12'} />}
-        {hasShortcuts && <Atajos perms={member.permissions} className={cn(showActivity ? 'lg:col-span-5' : 'lg:col-span-12')} />}
+        {showActivity && <Actividad days={days} className={hasShortcuts ? 'lg:col-span-12 lg:@min-[43rem]:col-span-7' : 'lg:col-span-12'} />}
+        {hasShortcuts && <Atajos perms={member.permissions} className={cn(showActivity ? 'lg:col-span-12 lg:@min-[43rem]:col-span-5' : 'lg:col-span-12')} />}
       </div>
     </div>
   );

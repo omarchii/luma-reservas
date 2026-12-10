@@ -3,6 +3,7 @@
 import { X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { estaEnSuCuenta } from '@/lib/panel/donde-estas';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { PublishReview } from '@/components/publish/publish-header';
 import { CommandPalette } from './command-palette';
@@ -32,7 +33,8 @@ export function DesktopTopBar({
       <span aria-hidden />
       <CommandPalette permissions={permissions} />
       <div className="flex items-center gap-2.5 justify-self-end">
-        <NotificationBell count={unreadCount} />
+        {/* En computadora los avisos se despliegan bajo la campana (5.19); en el celular, la campana lleva a la pantalla. */}
+        <NotificationBell count={unreadCount} modo="despliega" />
       </div>
       <PublishReview />
     </div>
@@ -42,10 +44,11 @@ export function DesktopTopBar({
 /**
  * Celular (D-45; libre-d.css:28): en las pantallas del menú, «LÜMA» y la campana (sin la pastilla de Publicar, respuesta 4:
  * se llega por Ajustes, el «Listo» y el Inicio). En las hijas (y en Avisos, p5-linea.js:263), «LÜMA» y una ✕ en el lugar
- * de la campana: regresa a donde venías o, si entraste directo, a la madre (D-56). Sin línea abajo.
+ * de la campana: regresa a donde venías o, si entraste directo, a la madre (D-56). En «sin acceso», la campana. Sin línea abajo.
  */
-export function PhoneHeader({ unreadCount }: { unreadCount: number }) {
-  const hija = !esDelMenu(usePathname());
+export function PhoneHeader({ unreadCount, permissions }: { unreadCount: number; permissions: ReadonlySet<PermissionKey> }) {
+  const pathname = usePathname();
+  const hija = !esDelMenu(pathname) && estaEnSuCuenta(pathname, permissions);
   const regresar = useRegresar();
   // 24 px (libre-c.css:5, .c-mk). En px a propósito: la marca no crece con la letra grande (no es texto para leer)
   // y así la campana o la ✕ caben a 360 px con cualquier letra.

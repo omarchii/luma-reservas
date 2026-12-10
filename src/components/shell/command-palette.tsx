@@ -6,13 +6,15 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { searchPeopleAction } from '@/app/panel/buscar/actions';
+import { pedirSalir } from '@/components/kit/guardar';
 import { Spinner } from '@/components/publish/spinner';
 import { DESKTOP_MQ, isDesktop } from '@/lib/breakpoints';
+import { buscaPersonas, destinosDeBusqueda } from '@/lib/panel/buscador-destinos';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { groupItems, matchItems, type SearchItem } from '@/lib/search';
 import { cn } from '@/lib/utils';
 import { NAV_ICONS } from './nav-icons';
-import { iconoDeRuta, searchSections, searchesPeople } from './nav-items';
+import { iconoDeRuta } from './nav-items';
 
 // El buscador es de computadora (desde 1024 px, como el menú lateral): en el teléfono no se abre (ni con el atajo) y se cierra si la ventana se achica.
 
@@ -47,6 +49,9 @@ function anotherDialogOpen(own: HTMLElement | null) {
 /** Ctrl, ⌘, Mayús o la rueda: el navegador abre el enlace en otra pestaña o ventana, como siempre. */
 const opensElsewhere = (e: React.MouseEvent) => e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey;
 
+/** El resultado que sale primero con lo escrito. */
+const primero = (items: SearchItem[], escrito: string) => groupItems(matchItems(items, escrito)).flatMap((g) => g.items)[0];
+
 const LOAD_FAILED = 'No pude cargar la búsqueda. Revisa tu conexión y toca «Volver a intentar».';
 
 /**
@@ -65,8 +70,8 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const sections = useMemo(() => searchSections(permissions), [permissions]);
-  const wantsPeople = searchesPeople(permissions);
+  const sections = useMemo(() => destinosDeBusqueda(permissions), [permissions]);
+  const wantsPeople = buscaPersonas(permissions);
   const [people, setPeople] = useState<SearchItem[] | null>(null);
   const items = useMemo(() => [...sections, ...(people ?? [])], [sections, people]);
   const [error, setError] = useState<string | null>(null);
@@ -78,12 +83,20 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
   const request = useRef(0);
   // Enter antes de que llegue la lista: lo escrito en ese momento. Se abre su primer resultado cuando llegue.
   const pendingEnter = useRef<string | null>(null);
+  // Las personas en cuanto llegan, aunque la lista todavía no se pinte: un Enter en ese momento abre, no se queda esperando.
+  const llegaron = useRef<SearchItem[] | null>(null);
+  // Se cerró para preguntar «¿Salir sin guardar?»: el buscador no devuelve el foco (se lo quitaría a la hoja); la hoja lo
+  // devuelve al botón de la barra al cerrarse.
+  const preguntando = useRef(false);
 
   const go = useCallback(
     (item: SearchItem | undefined) => {
       if (!item) return;
+      pendingEnter.current = null; // ya eligió: la lista que llegue tarde no abre otra cosa
+      // Con cambios sin guardar, la misma hoja «¿Salir sin guardar?» que la ✕ y los enlaces; sin cambios, salta directo.
+      preguntando.current = pedirSalir(() => router.push(item.href), trigger.current);
       setOpen(false);
-      router.push(item.href);
+      if (!preguntando.current) router.push(item.href);
     },
     [router],
   );
@@ -104,11 +117,12 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
             setError(`${r.message} Toca «Volver a intentar».`);
             return;
           }
+          llegaron.current = r.data;
           setPeople(r.data);
           const typed = pendingEnter.current;
           if (typed !== null) {
             pendingEnter.current = null;
-            go(groupItems(matchItems(r.data, typed)).flatMap((g) => g.items)[0]);
+            go(primero(r.data, typed));
           }
         },
         () => {
@@ -125,6 +139,7 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
   const openPalette = useCallback(() => {
     if (!isDesktop()) return;
     pendingEnter.current = null;
+    preguntando.current = false;
     setQuery('');
     setActive(0);
     setOpen(true);
@@ -190,8 +205,9 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
       // Enter que confirma una palabra del teclado del idioma (IME) no abre nada.
       if (e.nativeEvent.isComposing || e.keyCode === 229) return;
       e.preventDefault();
-      if (waiting) pendingEnter.current = query;
-      else go(flat[current]);
+      if (!waiting) go(flat[current]);
+      else if (llegaron.current) go(primero(llegaron.current, query));
+      else pendingEnter.current = query;
     }
   };
 
@@ -233,14 +249,15 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
 
       <Dialog.Root open={open} onOpenChange={(next) => (next ? openPalette() : close())}>
         <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 z-[70] bg-scrim backdrop-blur-[3px] transition-opacity duration-(--t-base) data-starting-style:opacity-0 data-ending-style:opacity-0 motion-reduce:transition-none" />
+          <Dialog.Backdrop className="fixed inset-0 z-[70] bg-scrim transition-opacity duration-(--t-base) data-starting-style:opacity-0 data-ending-style:opacity-0 motion-reduce:transition-none" />
           <Dialog.Popup
             ref={popup}
             aria-label="Buscar o ir a"
             initialFocus={input}
-            // Al cerrar, el foco vuelve al botón de la barra de arriba (también si se abrió con el atajo).
-            finalFocus={trigger}
-            className="fixed top-[12vh] left-1/2 z-[71] w-[min(600px,calc(100vw-24px))] -translate-x-1/2 overflow-hidden rounded-[var(--r-l)] bg-surface text-ink shadow-lift ring-1 ring-border outline-none transition-[translate,scale,opacity] duration-(--t-base) ease-out-soft data-starting-style:-translate-y-3 data-starting-style:scale-[.97] data-starting-style:opacity-0 data-ending-style:-translate-y-3 data-ending-style:scale-[.97] data-ending-style:opacity-0 motion-reduce:transition-none"
+            // Al cerrar, el foco vuelve al botón de la barra de arriba (también si se abrió con el atajo); no si se cerró
+            // para preguntar «¿Salir sin guardar?»: el foco es de la hoja, y ella lo devuelve al botón.
+            finalFocus={() => (preguntando.current ? false : (trigger.current ?? true))}
+            className="fixed top-[12vh] left-1/2 z-[71] w-[min(600px,calc(100vw-24px))] -translate-x-1/2 overflow-hidden rounded-[var(--r-l)] bg-background text-ink shadow-lift ring-1 ring-border outline-none transition-[translate,scale,opacity] duration-(--t-base) ease-out-soft data-starting-style:-translate-y-3 data-starting-style:scale-[.97] data-starting-style:opacity-0 data-ending-style:-translate-y-3 data-ending-style:scale-[.97] data-ending-style:opacity-0 motion-reduce:transition-none"
           >
             <div className="flex items-center gap-3 border-b border-border pr-2 pl-4.5">
               <Search className="size-5 shrink-0 text-muted-ink" aria-hidden />
@@ -258,21 +275,23 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
                 placeholder="¿A dónde vamos?"
                 value={query}
                 onChange={(e) => {
+                  pendingEnter.current = null; // cambió lo escrito: aquel Enter ya no vale
                   setQuery(e.target.value);
                   setActive(0);
                 }}
                 onKeyDown={onKeyDown}
                 className="h-15 min-w-0 flex-1 bg-transparent text-lg outline-none placeholder:text-muted-ink"
               />
-              <Dialog.Close aria-label="Cerrar" className="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
+              <Dialog.Close aria-label="Cerrar" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface shadow-card hover:bg-hueso focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
                 <X className="size-5" aria-hidden />
               </Dialog.Close>
             </div>
 
-            <div id={listId} role="listbox" aria-label="Resultados" aria-busy={waiting || undefined} className="max-h-[46vh] overflow-y-auto overscroll-contain p-2 empty:hidden">
+            <div id={listId} role="listbox" aria-label="Resultados" aria-busy={waiting || undefined} // La ventana empieza en 12vh y deja unos 40 px abajo (.b5-bq, p5-linea.css:189): caben todos los destinos.
+              className="max-h-[calc(88dvh-6.5rem)] overflow-y-auto overscroll-contain px-2 pb-2.5 empty:hidden">
               {groups.map((g) => (
                 <div key={g.kind} role="group" aria-labelledby={`${id}-${g.kind}`}>
-                  <p id={`${id}-${g.kind}`} role="presentation" className="px-3 pt-2.5 pb-1 text-[13px] leading-[1.2] font-medium tracking-[.16em] text-muted-ink uppercase">
+                  <p id={`${id}-${g.kind}`} role="presentation" className="px-3 pt-4 pb-2 text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase">
                     {g.label}
                   </p>
                   {g.items.map((item) => {
@@ -300,11 +319,11 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
                           e.preventDefault();
                           go(item);
                         }}
-                        className={cn('flex min-h-12 items-center gap-3 rounded-[12px] px-3 text-ink no-underline', selected && 'bg-tint')}
+                        className={cn('flex min-h-12 items-center gap-3 rounded-[0.875rem] px-3 text-[0.9375rem] text-ink no-underline', selected && 'bg-hueso')}
                       >
                         <Icon className="size-5 shrink-0" aria-hidden />
-                        <span className="min-w-0 truncate">{item.label}</span>
-                        {item.hint ? <span className="ml-auto min-w-0 shrink truncate pl-3 text-base text-muted-ink">{item.hint}</span> : null}
+                        <span className="min-w-0 truncate font-medium">{item.label}</span>
+                        {item.hint ? <span className="ml-auto min-w-0 shrink truncate pl-3 text-muted-ink">{item.hint}</span> : null}
                       </Link>
                     );
                   })}
@@ -329,7 +348,7 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
                     input.current?.focus();
                     load();
                   }}
-                  className="min-h-11 shrink-0 rounded-full border border-ink px-5 font-medium text-ink hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                  className="min-h-11 shrink-0 rounded-full border border-ink px-5 font-medium text-ink hover:bg-hueso focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                 >
                   Volver a intentar
                 </button>

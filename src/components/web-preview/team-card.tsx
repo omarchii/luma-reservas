@@ -37,9 +37,14 @@ type Props = {
   index?: number;
   /** Tarjeta chica (como mucho 260 px de ancho), para confirmaciones donde la tarjeta no es lo principal. */
   small?: boolean;
+  /**
+   * En la tarjeta blanca del panel y a todo el ancho de su columna (b5h-card y b5h-cf, p5-linea.css:352-354: relleno 16,
+   * radio 24, sombra; foto con radio 16 y 10 abajo). Para la ficha; sin esto, sobre el fondo de la sección de la web.
+   */
+  enTarjeta?: boolean;
 } & FlashProps<TeamCardField>;
 
-const BIO_NOTE = 'Allá la bio aparece sobre la foto al tocarla o al pasar el ratón.';
+const BIO_NOTE = 'Allá la presentación aparece sobre la foto al tocarla o al pasar el ratón.';
 
 /**
  * La tarjeta del equipo tal como se ve en lumapilates.mx (página Nosotras). En la web la bio aparece al
@@ -58,6 +63,7 @@ export function WebTeamCard({
   showBio = true,
   index = 0,
   small = false,
+  enTarjeta = false,
   changed,
   flashKey,
 }: Props) {
@@ -71,14 +77,15 @@ export function WebTeamCard({
   const fk = (field: TeamCardField) => flashKeyOf(changed, field, flashKey);
   const fixed: CSSProperties | undefined = viewport === undefined && size === 'desktop' ? { width: 300 } : undefined;
   return (
-    <figure className="flex flex-col gap-4">
+    // Nunca más ancha que donde va: los 300 son su tope.
+    <figure className="flex max-w-full min-w-0 flex-col gap-4">
       {/* El fondo de la sección (bg-luma-luz); el margen es del panel. */}
-      <WebScope viewport={vp} className={cn('rounded-[24px] bg-luma-luz p-[16px]', small ? 'w-[min(70vw,260px)]' : 'w-fit max-w-full')}>
+      <WebScope viewport={vp} className={cn('rounded-[24px] p-[16px]', enTarjeta ? 'w-full bg-surface shadow-card' : cn('bg-luma-luz', small ? 'w-[min(70vw,260px)]' : 'w-fit max-w-full'))}>
         <div
           className="group max-w-full flex-shrink-0 w-[calc(var(--web-vw)*80)] web-sm:w-[calc(var(--web-vw)*45)] web-md:w-[calc(var(--web-vw)*30)] web-lg:w-[calc(var(--web-vw)*22)] snap-center"
-          style={small ? { width: '100%' } : fixed}
+          style={small || enTarjeta ? { width: '100%' } : fixed}
         >
-          <div className="instructor-card relative aspect-[3/4] rounded-[24px] overflow-hidden mb-3">
+          <div className={cn('instructor-card relative aspect-[3/4] overflow-hidden', enTarjeta ? 'mb-[10px] rounded-[16px]' : 'mb-3 rounded-[24px]')}>
             {photoUrl ? (
               <img
                 src={photoUrl}

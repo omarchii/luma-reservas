@@ -6,13 +6,14 @@ import { usePublish } from '@/components/publish/publish-provider';
 import { NAV_ICONS } from '@/components/shell/nav-icons';
 import { avisoDeRenglon, type AvisoDeRenglon, type GrupoVisible, type RenglonAjustes } from '@/lib/panel/ajustes-registro';
 import { SITE_URL } from '@/lib/site-url';
+import { EYEBROW_CLASS, TITULO_PAGINA } from '@/components/kit/page-head';
 import { cn } from '@/lib/utils';
 
 /** Entrada de la línea: cada tarjeta 50 ms después de la anterior (b5x-entra y su escalera, p5-v2.css:224,239-244). */
 const ENTRA = 'motion-safe:animate-[luma-entra_250ms_var(--e-ui)_both]';
 const entrada = (i: number) => ({ animationDelay: `${120 + 50 * i}ms` });
 // font-sans: el h2 del grupo hereda Young Serif de globals.css (@layer base, h1/h2); el dibujo lo pone en Outfit (.d-et, libre-d.css:4).
-const ETIQUETA = 'font-sans text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase';
+const ETIQUETA = EYEBROW_CLASS;
 
 /**
  * La lista de Ajustes (bloque 5, `ajustes`; spec §9). Una tarjeta por grupo; con lugar, dos columnas que se
@@ -27,7 +28,7 @@ export function AjustesLista({ grupos, porRevisar }: { grupos: GrupoVisible[]; p
       {/* libre-d.css:30-33,55-57: 16 de aire en celular (.d-cu), h1 con -.025em, alto de renglón 1.1 y 4 arriba. */}
       <header className={cn('mb-4 lg:mb-6', ENTRA)}>
         <p className={ETIQUETA}>El estudio</p>
-        <h1 className="mt-1 font-heading text-[1.6875rem] leading-[1.1] tracking-[-.025em] lg:text-[2.5rem]">Ajustes</h1>
+        <h1 className={cn('mt-1 font-heading', TITULO_PAGINA)}>Ajustes</h1>
       </header>
       {/* Una columna en celular y a 768 (spec §9; cols5 parte en dos solo con S.pc, p5-v2.js:61); dos en computadora. */}
       <div className="lg:gap-x-5 lg:[columns:2_18.75rem]">

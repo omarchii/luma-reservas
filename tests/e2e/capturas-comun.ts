@@ -167,9 +167,16 @@ async function asentada(page: Page) {
  * distintas de una corrida a otra.
  */
 const ESCALA = ['a-co-m'];
+/**
+ * La entrada de las piezas del panel (`.rise`). En el contenedor, al abrir una página, a veces una pieza se queda pintada
+ * en su primer cuadro (opacidad 0) aunque su entrada ya terminó y el navegador diga que se ve (en Windows no pasó):
+ * faltaba el saludo del Inicio o la tarjeta de Avisos, y esperar más no la traía. Se repite con la página ya quieta;
+ * termina igual, punto por punto. No se quita: con `cancel` las tarjetas salían con otro suavizado (arriba).
+ */
+const ENTRADA = 'luma-entra';
 
 async function sinAnimacionesTerminadas(page: Page) {
-  await page.evaluate((ESCALA) => {
+  await page.evaluate(async ({ ESCALA, ENTRADA }) => {
     const valor = (el: Element, prop: string) => {
       const v = getComputedStyle(el).getPropertyValue(prop.replace(/[A-Z]/g, (l) => `-${l.toLowerCase()}`));
       return prop === 'transform' ? new DOMMatrix(v === 'none' ? undefined : v).toString() : v;
@@ -186,7 +193,13 @@ async function sinAnimacionesTerminadas(page: Page) {
         a.finish();
       }
     }
-  }, ESCALA);
+    const entradas = document.getAnimations().filter((a) => a.playState === 'finished' && (a as CSSAnimation).animationName === ENTRADA);
+    for (const a of entradas) {
+      a.currentTime = 0;
+      a.play();
+    }
+    await Promise.allSettled(entradas.map((a) => a.finished));
+  }, { ESCALA, ENTRADA });
 }
 
 /** La captura de siempre, sin reloj y sin animaciones: lo que la red compara. `fullPage` como la pida cada prueba. */

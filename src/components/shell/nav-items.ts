@@ -1,7 +1,6 @@
 import type { PermissionKey } from '@/lib/permissions/catalog';
-import { RENGLONES_AJUSTES, ajusteDe, renglonesPara, veAjustes } from '@/lib/panel/ajustes-registro';
+import { RENGLONES_AJUSTES, ajusteDe, veAjustes } from '@/lib/panel/ajustes-registro';
 import { bajoRuta } from '@/lib/rutas';
-import type { SearchItem } from '@/lib/search';
 
 /** Un ícono por destino: partes, renglones de Ajustes y Avisos (los dibuja nav-icons.ts). */
 export type NavIcon = 'inicio' | 'clases' | 'alumnas' | 'mi-perfil' | 'ajustes' | 'cuenta' | 'estudio' | 'equipo' | 'galeria' | 'publicar' | 'permisos' | 'avisos';
@@ -84,32 +83,4 @@ export function parteDe(pathname: string): Parte | null {
 /** El ícono de un destino (para el buscador). */
 export function iconoDeRuta(href: string): NavIcon | null {
   return PARTES.find((p) => p.href === href)?.icono ?? RENGLONES_AJUSTES.find((r) => r.href === href)?.icono ?? (href === AVISOS_HREF ? 'avisos' : null);
-}
-
-/** Lo que el buscador lee a la derecha y en lo que también busca (las frases de antes, para que se encuentre igual). */
-const PISTAS: Partial<Record<string, string>> = {
-  '/panel/mi-perfil': 'Tu bio, tu certificación y tu foto',
-  '/panel/ajustes': 'Tu página, las clases y los permisos',
-  '/panel/cuenta': 'Tu contraseña, el tamaño de la letra y cerrar sesión',
-  '/panel/estudio': 'Teléfono, dirección, horario y redes',
-  '/panel/equipo': 'Coaches y fundadoras que salen en tu página',
-  '/panel/galeria': 'Las fotos de tu página',
-  '/panel/publicar': 'Revisa tus cambios y publícalos en tu página',
-  '/panel/usuarios': 'Quién entra al panel y qué puede hacer',
-  '/panel/avisos': 'Lo que pasó y te toca saber',
-};
-
-/** Las secciones que el buscador ofrece, sin preguntarle nada al servidor: las partes, los renglones de Ajustes y Avisos. */
-export function searchSections(perms: ReadonlySet<PermissionKey>): SearchItem[] {
-  const destinos = [
-    ...partesDe(perms).map((p) => ({ label: p.etiqueta, href: p.href })),
-    ...renglonesPara(perms).map((r) => ({ label: r.etiqueta, href: r.href })),
-    { label: 'Avisos', href: AVISOS_HREF },
-  ];
-  return destinos.map((d) => ({ kind: 'seccion', label: d.label, href: d.href, ...(PISTAS[d.href] ? { hint: PISTAS[d.href] } : {}) }));
-}
-
-/** Además de secciones, encuentra personas: solo entonces hace falta pedir la lista. */
-export function searchesPeople(perms: ReadonlySet<PermissionKey>) {
-  return perms.has('equipo.editar') || perms.has('cuentas.gestionar');
 }

@@ -40,7 +40,7 @@ const PHRASE: Record<PermissionKey, string> = {
   'textos.editar': 'cambiar los textos y el ícono',
 };
 
-/** Lo mismo, corto, para la columna "Qué puede cambiar" de Usuarios. */
+/** Lo mismo, corto, para la columna "Qué puede cambiar" de Permisos. */
 const SHORT: Record<PermissionKey, string> = {
   'estudio.ver': 'ver los datos del estudio',
   'estudio.editar': 'datos del estudio',

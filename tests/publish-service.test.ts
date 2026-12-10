@@ -194,7 +194,7 @@ describe('publicar', () => {
     await approveProfileChange(db, duena, req.id, {}, { seenUpdatedAt: req.updatedAt.toISOString(), seenMemberVersion: fresh.version });
     expect(((await row(1)).snapshot as SiteSnapshot).equipo.find((m) => m.id === gaby.id)!.bio).not.toBe('Bio aprobada.');
     const v = await getPublishView(db, duena, storage);
-    expect(v.changes.map((c) => c.summary)).toEqual(['Cambió la bio de Gaby']);
+    expect(v.changes.map((c) => c.summary)).toEqual(['Cambió la presentación de Gaby']);
   });
 });
 
@@ -421,7 +421,7 @@ describe('publicar: quién, cuándo y qué entra', () => {
 
     // Sale en la vista con quién lo aprobó, y la coach ve que todavía no está en la página.
     const view = await getPublishView(db, duena, storage);
-    expect(view.changes.find((c) => c.id === `equipo:${gaby.id}:bio`)).toMatchObject({ summary: 'Cambió la bio de Gaby', who: 'Ximena' });
+    expect(view.changes.find((c) => c.id === `equipo:${gaby.id}:bio`)).toMatchObject({ summary: 'Cambió la presentación de Gaby', who: 'Ximena' });
     expect((await loadProfileData(db, coach))!.approvedUnpublished).toBe(true);
     // La copia publicada (la que sirve la puerta pública) sigue con la bio de antes.
     expect(((await lastDone(db))!.snapshot as SiteSnapshot).equipo.find((m) => m.id === gaby.id)!.bio).toBe(gaby.bio);
@@ -454,7 +454,7 @@ describe('publicar: quién, cuándo y qué entra', () => {
     const f = fake();
     await db.update(setting).set({ value: { telefono: '', whatsapp: 'x', correo: 'no' } }).where(eq(setting.key, 'contacto'));
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
-    await expect(startPublication(db, duena, f.publisher)).rejects.toThrow('Antes de publicar, revisa Datos del estudio: Contacto tiene un dato que no sirve.');
+    await expect(startPublication(db, duena, f.publisher)).rejects.toThrow('Antes de publicar: Contacto tiene un dato que no sirve.');
     err.mockRestore();
     expect(f.publisher.dispatch).not.toHaveBeenCalled();
     expect(await getPublishView(db, duena, storage)).toMatchObject({ running: null, invalidSettings: ['Contacto'] });
@@ -491,7 +491,7 @@ describe('publicar: reutilización del estado', () => {
     const [fresh] = await db.select().from(teamMember).where(eq(teamMember.id, gaby.id));
     await approveProfileChange(db, duena, req.id, {}, { seenUpdatedAt: req.updatedAt.toISOString(), seenMemberVersion: fresh.version });
     const v = await getPublishView(db, duena, storage);
-    expect(v.changes.map((c) => c.summary)).toEqual(['Cambió la bio de Gaby']);
+    expect(v.changes.map((c) => c.summary)).toEqual(['Cambió la presentación de Gaby']);
     spy.mockRestore();
   });
 });

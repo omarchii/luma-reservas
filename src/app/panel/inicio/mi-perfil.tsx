@@ -54,6 +54,15 @@ function Pasos({ states }: { states: StepState[] }) {
   );
 }
 
+// Su tarjeta y «Tu cambio» van lado a lado (7 y 5 de 12) solo si caben en el mosaico (`@container` en page.tsx); si no,
+// una debajo de otra, como en la tableta. A 1024 el mosaico mide 712 con el menú abierto y 848 cerrado, y junto a la foto
+// no quedaba lugar para el texto: se salía de la tarjeta y «Tu cambio» lo tapaba. La cuenta es lo que pide «Editar mi
+// perfil» en un renglón junto a la foto: la foto no crece con la letra de la persona (px) y lo demás sí (rem).
+const LADO_A_LADO = {
+  perfil: 'lg:col-span-12 lg:@min-[calc(480px+28.5rem)]:col-span-7',
+  cambio: 'lg:col-span-12 lg:@min-[calc(480px+28.5rem)]:col-span-5',
+};
+
 /** Inicio de la coach: cómo sale en la página, en qué va su cambio y el botón a Mi perfil. */
 /** `index`: lugar en la entrada escalonada (kit .rise), según lo que va antes en el mosaico. */
 export function MiPerfilInicio({ data, index }: { data: ProfileData | null; index: number }) {
@@ -64,7 +73,7 @@ export function MiPerfilInicio({ data, index }: { data: ProfileData | null; inde
           Tu perfil
         </h2>
         <p className="font-medium">Tu cuenta todavía no está ligada a tu ficha del equipo.</p>
-        <p className="text-muted-foreground">Pídele a gerencia que la ligue desde Usuarios. Después podrás proponer cambios a tu bio, tu certificación y tu foto.</p>
+        <p className="text-muted-foreground">Pídele a gerencia que la ligue desde Permisos. Después podrás proponer cambios a tu presentación, tu certificación y tu foto.</p>
       </section>
     );
   }
@@ -78,7 +87,7 @@ export function MiPerfilInicio({ data, index }: { data: ProfileData | null; inde
   const status = proposalStatus(data);
   return (
     <>
-      <section aria-labelledby="perfil-t" className={cn(CARD, 'rise grid gap-5 shadow-[var(--shadow),0_0_0_1px_var(--line)] sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center lg:col-span-7 lg:gap-8 lg:p-7')} style={order(index)}>
+      <section aria-labelledby="perfil-t" className={cn(CARD, 'rise grid gap-5 shadow-[var(--shadow),0_0_0_1px_var(--line)] sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center lg:gap-8 lg:p-7', LADO_A_LADO.perfil)} style={order(index)}>
         <WebTeamCard
           name={card.name}
           role={card.role}
@@ -119,7 +128,7 @@ export function MiPerfilInicio({ data, index }: { data: ProfileData | null; inde
           </Link>
         </div>
       </section>
-      <section aria-labelledby="cambio-t" className={cn(CARD, 'rise flex flex-col gap-4 lg:col-span-5')} style={order(index + 1)}>
+      <section aria-labelledby="cambio-t" className={cn(CARD, 'rise flex flex-col gap-4', LADO_A_LADO.cambio)} style={order(index + 1)}>
         <h2 id="cambio-t" className={EYEBROW}>
           Tu cambio
         </h2>

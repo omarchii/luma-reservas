@@ -58,7 +58,7 @@ describe('requestEmail', () => {
     expect(m.text).toContain(url);
     expect(m.html).toContain(`href="${url}"`);
     expect(m.text).toContain('Cuando una coach propone un cambio');
-    expect(m.text).toContain('Lo apagas en Mi cuenta');
+    expect(m.text).toContain('Lo apagas en Cuenta');
   });
 
   it('escapa el nombre de la coach en el HTML', () => {

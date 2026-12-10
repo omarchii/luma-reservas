@@ -3,22 +3,26 @@
 import { Check, Circle, CircleAlert, Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { historyAction } from '@/app/panel/publicar/actions';
-import { publicationByText } from '@/lib/publish/messages';
+import { publicationCountText } from '@/lib/publish/messages';
 import type { PublicationRow } from '@/lib/publish/view-types';
 import { cn } from '@/lib/utils';
 import { usePublish } from './publish-provider';
 
+/** Cómo terminó cada una: los tres íconos en tierra, sin verde ni rojo (decisión 13); el texto, para el lector de pantalla. */
 const ENDED = {
-  lista: { text: 'Se publicó', icon: Check, tone: 'text-ok' },
-  fallo: { text: 'No se pudo publicar', icon: CircleAlert, tone: 'text-err-ink' },
-  publicando: { text: 'Publicando…', icon: Loader2, tone: 'text-muted-foreground' },
+  lista: { text: 'Se publicó', icon: Check },
+  fallo: { text: 'No se pudo publicar', icon: CircleAlert },
+  publicando: { text: 'Publicando', icon: Loader2 },
 } as const;
-/** Un estado que no conocemos: se dice sin color ni ícono que prometa algo. */
-const UNKNOWN = { text: 'Sin datos de cómo terminó', icon: Circle, tone: 'text-muted-foreground' } as const;
+/** Un estado que no conocemos: se dice sin ícono que prometa algo. */
+const UNKNOWN = { text: 'Sin datos de cómo terminó', icon: Circle } as const;
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** "Lo que se ha publicado" (diseño 11, al día): número, fecha, quién y cómo terminó cada publicación. */
+/**
+ * «Lo que se ha publicado» (dibujo, p5-linea.js:214): cada publicación un renglón como los de los cambios, con cómo terminó,
+ * su número y «Hoy, 8:55 AM · 3 cambios».
+ */
 export function HistoryList() {
   const { view } = usePublish();
   const [rows, setRows] = useState<PublicationRow[] | null>(null);
@@ -40,28 +44,23 @@ export function HistoryList() {
 
   if (!rows || rows.length === 0) return null;
   return (
-    <section aria-labelledby="historial" className="rise mx-auto w-full max-w-[640px] rounded-lg bg-surface pb-2 shadow-line-ring" style={{ '--i': 2 } as React.CSSProperties}>
-      <h2 id="historial" className="font-sans px-5 pt-5 pb-2 text-sm leading-tight font-medium tracking-[.16em] text-muted-foreground uppercase md:px-6">
+    <section aria-labelledby="historial" className="rise w-full rounded-card bg-surface p-5 shadow-card lg:p-6" style={{ '--i': 1 } as React.CSSProperties}>
+      <h2 id="historial" className="font-sans text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase">
         Lo que se ha publicado
       </h2>
-      <ol aria-labelledby="historial">
+      <ol aria-labelledby="historial" className="mt-2.5 flex flex-col">
         {rows.map((r) => {
-          const end: { text: string; icon: typeof Check; tone: string } = ENDED[r.status] ?? UNKNOWN;
+          const end: { text: string; icon: typeof Check } = ENDED[r.status] ?? UNKNOWN;
           const Icon = end.icon;
           return (
-            <li key={r.numero} className="flex min-h-16 items-center gap-3.5 border-t border-(--line) px-5 py-3 first:border-t-0 md:px-6">
-              <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-full bg-tint font-medium">
-                {r.byName ? r.byName.trim().charAt(0).toUpperCase() : 'L'}
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <b className="font-medium">{publicationByText(r)}</b>
-                <span className="text-base text-muted-foreground">
-                  Publicación {r.numero} · {capital(r.when)}
-                </span>
-              </span>
-              <span className={cn('flex shrink-0 items-center gap-1.5 text-base', end.tone)}>
+            <li key={r.numero} className="flex min-h-16 items-center gap-3.5 border-t border-line py-2.5 first:border-t-0">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-background text-em shadow-[inset_0_0_0_1px_var(--line)]">
                 <Icon aria-hidden className={cn('size-5', r.status === 'publicando' && 'animate-spin motion-reduce:animate-none')} />
-                <span className="max-md:sr-only">{end.text}</span>
+                <span className="sr-only">{end.text}:</span>
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col leading-[1.35]">
+                <b className="font-medium">Publicación {r.numero}</b>
+                <em className="text-[0.875rem] break-words text-muted-ink not-italic">{[capital(r.when), publicationCountText(r)].filter(Boolean).join(' · ')}</em>
               </span>
             </li>
           );

@@ -20,9 +20,9 @@ function outerRef(userId: AnyPgColumn | string): SQL {
 }
 
 /**
- * La foto que se ve de una persona en el panel: la de su cuenta (Mi cuenta) y, si no tiene, la de su ficha
+ * La foto que se ve de una persona en el panel: la de su cuenta (Cuenta) y, si no tiene, la de su ficha
  * del equipo ligada. null = ninguna (se ve su inicial). `userId`: el id de la cuenta, o la columna que lo trae.
- * Es la única regla: menú, Usuarios, avisos y "te pidió un ajuste" la usan.
+ * Es la única regla: menú, Permisos, avisos y "te pidió un ajuste" la usan.
  * Las tablas van con alias propios (pu, pt, pp): así el "user" de la consulta de afuera no se confunde con el de adentro.
  */
 export function personPhotoId(userId: AnyPgColumn | string) {
@@ -38,7 +38,7 @@ export function personPhotoKey(userId: AnyPgColumn | string) {
 const PHOTO_GONE = 'Esa foto ya no está. Súbela de nuevo.';
 const photoInput = z.object({ photoId: z.guid({ error: PHOTO_GONE }).transform((v) => v.toLowerCase()) });
 
-/** Mi cuenta › Tu foto: la de la cuenta (si tiene) y la de su ficha del equipo (si tiene), ya como direcciones. */
+/** Cuenta › Tu foto: la de la cuenta (si tiene) y la de su ficha del equipo (si tiene), ya como direcciones. */
 export async function getMyPhotos(db: DbOrTx, storage: Pick<PhotoStorage, 'url'>, userId: string): Promise<{ own: string | null; team: string | null }> {
   const [own] = await db.select({ key: photo.smallKey }).from(user).innerJoin(photo, eq(photo.id, user.photoId)).where(eq(user.id, userId));
   const [team] = await db.select({ key: photo.smallKey }).from(teamMember).innerJoin(photo, eq(photo.id, teamMember.photoId)).where(eq(teamMember.userId, userId));
@@ -56,7 +56,7 @@ async function dropOld(db: Db, storage: PhotoStorage, id: string | null) {
 }
 
 /**
- * Mi cuenta › Subir o Cambiar foto: pone en la cuenta propia una foto de cuenta que subió ella misma
+ * Cuenta › Subir o Cambiar foto: pone en la cuenta propia una foto de cuenta que subió ella misma
  * (por /api/fotos, uso `cuenta`). La de antes se borra.
  */
 export async function setMyPhoto(db: Db, actor: Actor, storage: PhotoStorage, raw: unknown): Promise<{ url: string }> {
@@ -76,7 +76,7 @@ export async function setMyPhoto(db: Db, actor: Actor, storage: PhotoStorage, ra
   return { url: storage.url(key) };
 }
 
-/** Mi cuenta › Quitar foto: deja la cuenta propia sin foto de cuenta (se vuelve a ver la de su ficha, o su inicial). */
+/** Cuenta › Quitar foto: deja la cuenta propia sin foto de cuenta (se vuelve a ver la de su ficha, o su inicial). */
 export async function removeMyPhoto(db: Db, actor: Actor, storage: PhotoStorage): Promise<void> {
   const old = await db.transaction(async (tx) => {
     const [current] = await tx.select({ photoId: user.photoId }).from(user).where(eq(user.id, actor.id)).for('update');

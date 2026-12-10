@@ -33,8 +33,9 @@ export const FAIL_HINT = {
   aviso: 'Revisa que tengas internet y vuelve a intentar. Si vuelve a pasar, avísale a quien te ayuda con el panel.',
   construccion: 'Tu página no se pudo armar esta vez. Vuelve a intentar; si vuelve a pasar, avísale a quien te ayuda con el panel.',
 } as const;
-export const savedWaitText = (n: number) =>
-  n === 1 ? 'Listo. Gerencia lo revisa y lo publica en tu página.' : 'Listo. Gerencia los revisa y los publica en tu página.';
+/** El renglón de Inicio, Estudio, Equipo y Galería para quien guarda pero no publica (UnpublishedNote). */
+export const pendingText = (n: number) => (n === 1 ? 'Hay 1 cambio por publicar' : `Hay ${n} cambios por publicar`);
+export const PUBLISHED_BY_GERENCIA = 'Los publica Gerencia';
 
 /**
  * "hoy, 10:32, por Ximena" (o sin "por" si la hizo el sistema): el final de las tres frases de la última
@@ -43,7 +44,15 @@ export const savedWaitText = (n: number) =>
 export const whenByText = (when: string, by: string | null) => `${when}${by ? `, por ${by}` : ''}`;
 
 export const invalidSettingsMessage = (labels: string[]) =>
-  `Antes de publicar, revisa Datos del estudio: ${joinEs(labels)} ${labels.length === 1 ? 'tiene un dato' : 'tienen datos'} que no sirve${labels.length === 1 ? '' : 'n'}.`;
+  `Antes de publicar: ${joinEs(labels)} ${labels.length === 1 ? 'tiene un dato' : 'tienen datos'} que no sirve${labels.length === 1 ? '' : 'n'}.`;
+
+/** El final del renglón de una publicación: «4 cambios» (dibujo); el arranque y la que está saliendo lo dicen con palabras. */
+export function publicationCountText(r: { startup: boolean; status: string; cambios: number | null }): string | null {
+  if (r.startup) return 'Publicación de arranque';
+  if (r.status === 'publicando') return 'Publicando…';
+  if (r.cambios === null) return null;
+  return r.cambios === 1 ? '1 cambio' : `${r.cambios} cambios`;
+}
 
 /** Quién publicó, en el historial. Sin nombre visible (Soporte) firma LÜMA; el arranque lo dice tal cual. */
 export function publicationByText(r: { byName: string | null; startup: boolean; status: string }): string {

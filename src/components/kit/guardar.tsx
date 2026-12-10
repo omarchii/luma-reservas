@@ -69,7 +69,8 @@ export function destinoAlSalir(clic: Parameters<typeof blocksNavigation>[0], enl
   return a.pathname + a.search + a.hash;
 }
 
-type Pregunta = (salir: () => void) => void;
+/** `volverA`: a dónde va el foco al cerrar la hoja; sin él, a lo que estaba enfocado al abrirla (la ✕, el enlace). */
+type Pregunta = (salir: () => void, volverA?: HTMLElement | null) => void;
 /** La pregunta de la pantalla que hoy tiene cambios sin guardar (una a la vez; la registra su `PreguntaAlSalir`). */
 let pregunta: Pregunta | null = null;
 
@@ -82,13 +83,14 @@ export function registrarSalida(p: Pregunta): () => void {
 }
 
 /**
- * La ✕ y el gesto de regresar (`useRegresar`, 3.4) salen por aquí: con cambios sin guardar, abre la misma hoja
- * «¿Salir sin guardar?» que un enlace y da `true` (`salir` corre solo si confirman); sin cambios da `false` y quien
- * llama sale. Sin navegador: se prueba.
+ * La ✕ y el gesto de regresar (`useRegresar`, 3.4) y el buscador salen por aquí: con cambios sin guardar, abre la misma
+ * hoja «¿Salir sin guardar?» que un enlace y da `true` (`salir` corre solo si confirman); sin cambios da `false` y quien
+ * llama sale. `volverA` es para quien se cierra al preguntar (el buscador): lo enfocado al abrir la hoja ya no existe, así
+ * que al cerrarla el foco va ahí. Sin navegador: se prueba.
  */
-export function pedirSalir(salir: () => void): boolean {
+export function pedirSalir(salir: () => void, volverA?: HTMLElement | null): boolean {
   if (!pregunta) return false;
-  pregunta(salir);
+  pregunta(salir, volverA);
   return true;
 }
 
@@ -117,13 +119,13 @@ export function escucharSalida(o: {
   win: Escuchable;
   aqui: () => string;
   ir: (destino: string) => void;
-  abrir: (salir: () => void) => void;
+  abrir: (salir: () => void, volverA?: HTMLElement | null) => void;
   hojaAbierta: () => boolean;
   dialogoAbierto: () => boolean;
   form?: React.RefObject<Formulario | null>;
 }): () => void {
-  const abrirUna = (salir: () => void) => {
-    if (!o.hojaAbierta()) o.abrir(salir);
+  const abrirUna: Pregunta = (salir, volverA) => {
+    if (!o.hojaAbierta()) o.abrir(salir, volverA);
   };
   const quitar = registrarSalida(abrirUna);
   const alTocar = (e: MouseEvent) => {
@@ -161,11 +163,11 @@ export function escucharSalida(o: {
 
 /**
  * Con cambios sin guardar, salir pregunta (duda 6), siempre con la misma hoja «¿Salir sin guardar?»: un enlace del panel,
- * la ✕ y el gesto de regresar (por `pedirSalir`); cerrar o recargar la pestaña, el aviso del navegador; Ctrl S / ⌘ S
- * toca el botón de guardar del formulario (no si está apagado o guardando, ni con un diálogo abierto, ni mientras se
- * compone un acento). Una por pantalla, junto a su formulario (si hay dos, como en Cuenta, sus `cambios` no van
- * prendidos a la vez). Límite: el botón Atrás del navegador y lo que navega desde código sin pasar por `useRegresar` (el
- * buscador) no preguntan.
+ * la ✕, el gesto de regresar y el buscador (por `pedirSalir`); cerrar o recargar la pestaña, el aviso del navegador;
+ * Ctrl S / ⌘ S toca el botón de guardar del formulario (no si está apagado o guardando, ni con un diálogo abierto, ni
+ * mientras se compone un acento). Una por pantalla, junto a su formulario (si hay dos, como en Cuenta, sus `cambios` no
+ * van prendidos a la vez). Límite: el botón Atrás del navegador y lo que navega desde código sin pasar por `pedirSalir`
+ * no preguntan.
  */
 export function PreguntaAlSalir({ cambios, form }: { cambios: boolean; form?: React.RefObject<HTMLFormElement | null> }) {
   const router = useRouter();
@@ -173,11 +175,21 @@ export function PreguntaAlSalir({ cambios, form }: { cambios: boolean; form?: Re
   // instante (antes del siguiente render) para no abrir dos veces.
   const [salida, setSalida] = useState<(() => void) | null>(null);
   const pendiente = useRef<(() => void) | null>(null);
+  // A dónde vuelve el foco al cerrar la hoja (`pedirSalir` del buscador); se pone al abrirla y no se borra al cerrar:
+  // Base UI lo lee al terminar de cerrarse.
+  const volver = useRef<HTMLElement | null>(null);
   const poner = useCallback((s: (() => void) | null) => {
     pendiente.current = s;
     setSalida(() => s);
   }, []);
-  useUnsavedGuard(cambios, { links: false });
+  const abrir = useCallback<Pregunta>(
+    (s, volverA) => {
+      volver.current = volverA ?? null;
+      poner(s);
+    },
+    [poner],
+  );
+  useUnsavedGuard(cambios);
 
   useEffect(() => {
     if (!cambios) return;
@@ -186,12 +198,12 @@ export function PreguntaAlSalir({ cambios, form }: { cambios: boolean; form?: Re
       win: window,
       aqui: () => window.location.href,
       ir: (destino) => router.push(destino),
-      abrir: poner,
+      abrir,
       hojaAbierta: () => pendiente.current !== null,
       dialogoAbierto: () => !!document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]'),
       form,
     });
-  }, [cambios, form, router, poner]);
+  }, [cambios, form, router, abrir]);
 
   return (
     <ConfirmDialog
@@ -200,6 +212,8 @@ export function PreguntaAlSalir({ cambios, form }: { cambios: boolean; form?: Re
       title="¿Salir sin guardar?"
       body="Se pierde lo que cambiaste."
       confirmLabel="Salir sin guardar"
+      // Con `volverA`, ahí (si sigue en la página); si no, lo de siempre: a lo que estaba enfocado al abrirla.
+      finalFocus={() => (volver.current?.isConnected ? volver.current : true)}
       onCancel={() => poner(null)}
       onConfirm={() => {
         const s = pendiente.current;
