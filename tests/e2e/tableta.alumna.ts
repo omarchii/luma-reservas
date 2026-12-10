@@ -78,4 +78,25 @@ test.describe('Tableta (D-58)', () => {
     await expect.poll(async () => (await caja(hoja)).width).toBe(390);
     expect((await caja(page.getByLabel('Tu código de 6 números').locator('xpath=..'))).width).toBe(342);
   });
+
+  test('«Sin conexión» (página suelta) va en la misma columna de 560; a 390 y en computadora queda igual', async ({ page }) => {
+    const marca = page.getByText('LÜMA', { exact: true });
+    const medio = page.getByRole('main');
+    await ancho(page, 768);
+    await page.goto('/sin-conexion');
+    // Como en el resto de la app: la columna de 104 a 664 y «LÜMA» a 20 de su orilla.
+    expect((await caja(marca)).x).toBe(124);
+    expect(await caja(medio)).toMatchObject({ x: 104, width: 560 });
+    await ancho(page, 1023);
+    expect((await caja(marca)).x).toBe(251.5);
+
+    await ancho(page, 390);
+    expect((await caja(marca)).x).toBe(20);
+    expect(await caja(medio)).toMatchObject({ x: 0, width: 390 });
+
+    // En computadora la cabecera sigue en el contenido de 1120 y lo de en medio en 560 más sus 20 por lado.
+    await ancho(page, 1280);
+    expect((await caja(marca)).x).toBe(80);
+    expect((await caja(medio)).width).toBe(600);
+  });
 });

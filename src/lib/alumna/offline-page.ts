@@ -23,10 +23,11 @@ export const OFFLINE_HTML = `<!doctype html>
   *, *::before, *::after { box-sizing: border-box; }
   body { display: flex; flex-direction: column; background: #f9f3e8; color: #2c2c2c; font: 400 18px/1.625 system-ui, -apple-system, "Segoe UI", sans-serif; text-align: center; }
   /* La cabecera del dibujo (\`.cab\` y \`.marca\` de la línea): «LÜMA» arriba a la izquierda. */
-  header { display: flex; align-items: center; min-height: 72px; padding: calc(16px + env(safe-area-inset-top)) 20px 16px; }
+  /* Bajo 1024 (D-58), la cabecera y lo de en medio van en la columna de 560 al centro, con sus 20 por lado. */
+  header { display: flex; align-items: center; width: 100%; max-width: 560px; margin: 0 auto; min-height: 72px; padding: calc(16px + env(safe-area-inset-top)) 20px 16px; }
   .marca { font: 400 24px/32px 'Young Serif', Georgia, "Times New Roman", serif; letter-spacing: -0.025em; }
   /* Lo de en medio (\`.e4-m\`): centrado en lo que queda, 24 px entre piezas. */
-  main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; width: 100%; max-width: 544px; margin: 0 auto; padding: 8px 20px 72px; }
+  main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; width: 100%; max-width: 560px; margin: 0 auto; padding: 8px 20px 72px; }
   /* El círculo de línea fina con el ícono de sin señal (\`.e-ico\`). */
   .ico { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(44,44,44,.3); }
   .ico svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -38,7 +39,7 @@ export const OFFLINE_HTML = `<!doctype html>
   button:hover, button:active { background: #9c5449; }
   button:focus-visible { outline: 2px solid #2c2c2c; outline-offset: 3px; }
   @media (min-width: 1024px) {
-    header { min-height: 80px; padding: 16px max(40px, calc((100% - 1120px) / 2)); }
+    header { max-width: none; min-height: 80px; padding: 16px max(40px, calc((100% - 1120px) / 2)); }
     /* \`.ln.pc.e4 .e4-m\` (mas.css:79): 560 px de contenido, más los 20 de cada lado. */
     main { max-width: 600px; padding-top: 24px; }
     h1 { font-size: 40px; }

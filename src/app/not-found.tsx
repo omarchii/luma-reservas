@@ -13,10 +13,10 @@ export default function NotFound() {
         <img src="/reservas/estudio-arcos.webp" alt="El salón del estudio, con sus espejos de arco" className="aspect-[4/3] w-full max-w-[300px] rounded-[999px_999px_24px_24px] object-cover" />
         <div className="flex flex-col items-center gap-3">
           <p className="text-xs leading-[18px] font-semibold tracking-[.2em] text-ink/75 uppercase">Página no encontrada</p>
-          <h1 className="font-heading text-4xl text-ink">Uy, aquí no hay nada.</h1>
-          <p className="text-[17px] text-ink/75">Puede que la dirección esté mal escrita o que ya no exista.</p>
+          <h1 className="font-heading text-[30px] leading-[1.1] tracking-[-0.025em] text-ink lg:text-[40px]">Uy, aquí no hay nada.</h1>
+          <p className="text-lg leading-[1.625] text-ink/75">Puede que la dirección esté mal escrita o que ya no exista.</p>
         </div>
-        <Link href="/" className={aButton()}>
+        <Link href="/" className={aButton({ className: 'min-w-[200px]' })}>
           Ir al inicio
         </Link>
       </div>

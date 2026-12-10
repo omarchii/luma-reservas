@@ -84,3 +84,16 @@ test.describe('El armazón', () => {
     await expect(page).toHaveURL(/\/paquetes$/);
   });
 });
+
+/** La página que no existe (dibujo `p404`): título de 30 en celular y 40 en computadora, texto de 18 y botón de 200 mínimo. */
+test('la 404 con las medidas de su dibujo', async ({ page }) => {
+  await page.goto('/esta-pagina-no-existe');
+  const titulo = page.getByRole('heading', { level: 1, name: 'Uy, aquí no hay nada.' });
+  await expect(titulo).toHaveCSS('font-size', esComputadora(page) ? '40px' : '30px');
+  // Un solo renglón en los dos anchos (33 y 44): con 36 se partía en dos en celular.
+  expect((await titulo.boundingBox())!.height).toBeCloseTo(esComputadora(page) ? 44 : 33, 0);
+  const apoyo = page.getByText('Puede que la dirección esté mal escrita o que ya no exista.');
+  await expect(apoyo).toHaveCSS('font-size', '18px');
+  await expect(apoyo).toHaveCSS('line-height', '29.25px');
+  expect((await page.getByRole('link', { name: 'Ir al inicio' }).boundingBox())!.width).toBe(200);
+});
