@@ -215,7 +215,7 @@ Se escribe en `HOJA-DE-RUTA.md` al aprobarse la spec:
   | Desactivar su cuenta | «Deja de entrar; lo que hizo se queda» | Sí | Evita creer que se borra lo que hizo |
   | Aceptar los textos (la alumna) | «Tus clases reservadas siguen en pie.» | Sí (`textos6`) | Evita creer que pierde sus clases al salir |
   | Aceptar los textos, bajo el título | «Hola, Sofía. Antes de seguir, léelo y dinos si estás de acuerdo.» | Solo en computadora (nota del usuario) | En celular se quitó |
-- **«Listo» con «Deshacer»:** tarjeta blanca abajo (pieza común). Su tiempo lo fija la base compartida. Lleva «Deshacer» solo donde esta spec lo dice.
+- **«Listo» con «Deshacer»:** tarjeta blanca arriba (pieza común; base compartida, 4.8). Su tiempo lo fija la base compartida. Lleva «Deshacer» solo donde esta spec lo dice.
 - **Hojas:** en celular suben desde abajo; en computadora son un cuadro centrado. Forma de D-33: círculo con ícono, título centrado, el boleto de la clase, números grandes, renglones chicos de una línea, pastillas centradas y nada de listas de texto. Si las pastillas son para elegir entre pocas opciones (el motivo, por ejemplo), van en la pista (abajo).
 - **Elegir entre pocas opciones: la pista** (D-49; dibujo en el bloque 5, `galeria`, `cuenta` y `persona` en celular). Una pista blanca con línea fina, de orillas redondas; la opción elegida va en una pastilla arena con la letra carbón; las demás, sin fondo. Cada palabra va al centro de su parte. Reemplaza a las pastillas sueltas con la elegida en carbón (`b1-seg`) **en todo el panel**:
   - Clases: la hora; «Solo esta clase / Toda la tarde»; «Todo el día / La mañana / La tarde».
@@ -331,7 +331,7 @@ Todo está dibujado en el **bloque 5** (artifact TYTzfMrd…, versión `17967152
 | Buscar una alumna | Una sola hoja **alta** (casi toda la pantalla, para que el teclado no tape la lista) en todos sus usos, con las últimas abiertas. Usa `buscarAlumnasAction` | Reservar por una alumna, «Llegó sin reserva» | bloque 1, p7; bloque 2, p9 |
 | La alumna desde la clase | La hoja de una alumna con su paquete, con los lugares listos para «Su ficha» y «Cambiarla» (los enciende el plan de Alumnas) | Clases | bloque 1, p5 y p6 |
 | Reservar por una alumna | La hoja de reservar, con los lugares listos para «Vender paquete» y «Es una alumna nueva» | Clases y «Reservarle» de la ficha | bloque 1, p7 y p8; la rama sin clases, bloque 6, `vender6` |
-| «Listo» con «Deshacer» | Tarjeta blanca abajo | Todo el panel | línea, v5 |
+| «Listo» con «Deshacer» | Tarjeta blanca arriba | Todo el panel | línea, v5 |
 | La pista | Elegir entre pocas opciones (sección 3, D-49). Reemplaza a `b1-seg`. **No la hace este plan:** es pieza del kit y la hace la 3d en su paso 4 (decidido el 2026-12-08, porque Galería y Cuenta, del paso 5 de la 3d, la necesitan); este plan y los demás la usan | Clases, la ficha de la alumna, el horario de siempre, Permisos, Cuenta, Galería y la cuenta de una persona | bloque 5, `galeria`, `cuenta` y `persona` (celular); valores en `fuente\p5-v2.css`: la pista, `b5x-ps` (hacia el renglón 166), con los colores elegidos (al revés), `b5y-inv` (hacia el 300); el arena de fondo de `b5x-ps` es el que no se eligió |
 
 ### 6.2 Las pantallas
