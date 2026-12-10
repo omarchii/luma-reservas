@@ -1,0 +1,81 @@
+import { addDays, weekdayOf } from '@/lib/booking/time';
+import { turnoDe, type Turno } from '@/lib/booking/turno';
+import type { ClaseEquipo } from '@/lib/equipo/dia';
+import type { PermissionKey } from '@/lib/permissions/catalog';
+import type { VentanaDeDias } from './ventana';
+
+const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'] as const;
+/** Lo que dicen los botones de los días (`.d-dias em`). */
+export const DIAS_CORTOS = ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'] as const;
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'] as const;
+const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const numero = (fecha: string) => Number(fecha.slice(8, 10));
+const mes = (fecha: string) => MESES[Number(fecha.slice(5, 7)) - 1];
+
+export const puedeVerClases = (p: ReadonlySet<PermissionKey>) => p.has('clases.ver_todas') || p.has('clases.ver_propias');
+
+/** «martes». */
+export const nombreDelDia = (fecha: string) => DIAS[weekdayOf(fecha)];
+/** «jueves 17»: para «¿Abrir ya el jueves 17?», «Se abre el jueves 17». */
+export const elDia = (fecha: string) => `${DIAS[weekdayOf(fecha)]} ${numero(fecha)}`;
+/** «Diciembre 2026»: el mes de arriba en celular. */
+export const mesDe = (fecha: string) => `${mayuscula(mes(fecha))} ${fecha.slice(0, 4)}`;
+/** «7 – 13 de diciembre» (de lunes a domingo), o «30 de noviembre – 6 de diciembre». */
+export function rangoDeSemana(lunes: string): string {
+  const dom = addDays(lunes, 6);
+  return mes(lunes) === mes(dom) ? `${numero(lunes)} – ${numero(dom)} de ${mes(dom)}` : `${numero(lunes)} de ${mes(lunes)} – ${numero(dom)} de ${mes(dom)}`;
+}
+/** «a», «a y b», «a, b y c». */
+export const juntar = (xs: readonly string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`);
+
+/** «Martes 8 AM»: el último paso de «dónde estás» (spec 4). */
+export function nombreDeClase(c: Pick<ClaseEquipo, 'localDate' | 'time'>): string {
+  const [h, m] = c.time.split(':').map(Number);
+  return `${mayuscula(DIAS[weekdayOf(c.localDate)])} ${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+export type EstadoDelDia = 'pasado' | 'hoy' | 'abierto' | 'sinAbrir';
+/** Ya pasó, es hoy, las alumnas ya lo ven o todavía no (de hoy a `vistaHasta`, más los abiertos antes). */
+export function estadoDelDia(fecha: string, v: Pick<VentanaDeDias, 'hoy' | 'vistaHasta' | 'abiertosAntes'>): EstadoDelDia {
+  if (fecha < v.hoy) return 'pasado';
+  if (fecha === v.hoy) return 'hoy';
+  return fecha <= v.vistaHasta || v.abiertosAntes.includes(fecha) ? 'abierto' : 'sinAbrir';
+}
+
+/**
+ * Si un día que aún no ven se puede abrir ya: solo hasta lo armado. El servidor (`abrirDia`, `abrirSemana` en
+ * src/lib/booking/abrir-dias.ts) rechaza o salta los días después de `armadoHasta`. Lo usan el «Abrir ya» del día (B3), la
+ * hoja (B4) y la semana (B6: `porAbrir` y el «Abrir ya» de cada día; `semana.ts` lo importa de `./dia`).
+ */
+export const sePuedeAbrir = (fecha: string, v: Pick<VentanaDeDias, 'armadoHasta'>) => fecha <= v.armadoHasta;
+
+/** La mañana y la tarde (se parte a las 14:00, `turnoDe`), en orden y sin turnos vacíos. */
+export function turnosDe<T extends { time: string }>(clases: readonly T[]): { turno: Turno; clases: T[] }[] {
+  return (['manana', 'tarde'] as const).map((turno) => ({ turno, clases: clases.filter((c) => turnoDe(c.time) === turno) })).filter((t) => t.clases.length > 0);
+}
+
+type ConCancelada = Pick<ClaseEquipo, 'cancelada'>;
+const DE_CIERRE = new Set(['dia', 'manana', 'tarde']);
+const esDeCierre = (c: ConCancelada) => c.cancelada !== null && DE_CIERRE.has(c.cancelada.origen);
+
+/** Lo que se pinta como clase: una cerrada con el día, la mañana o la tarde no; una cancelada sola sí, tachada (spec 6.2). */
+export const clasesALaVista = <T extends ConCancelada>(clases: readonly T[]) => clases.filter((c) => !esDeCierre(c));
+
+/** Si se cerró el día, la mañana o la tarde (con las dos partes cerradas, el día). */
+export function cierreDelDia(clases: readonly ConCancelada[]): 'dia' | 'manana' | 'tarde' | null {
+  const o = new Set(clases.filter(esDeCierre).map((c) => c.cancelada!.origen));
+  if (o.has('dia') || (o.has('manana') && o.has('tarde'))) return 'dia';
+  return o.has('manana') ? 'manana' : o.has('tarde') ? 'tarde' : null;
+}
+
+/** El nombre de quien cerró esa parte (`dia`: cualquiera de las tres); `null`, el estudio. */
+export function quienCerro(clases: readonly ConCancelada[], parte: 'dia' | 'manana' | 'tarde'): string | null {
+  const c = clases.find((x) => esDeCierre(x) && (parte === 'dia' || x.cancelada!.origen === parte));
+  return c?.cancelada?.por ?? null;
+}
+
+/** Los textos del día sin clases (abrir6, el domingo; spec 6.2, «Vacío»). */
+export function fraseVacio(o: { pasado: boolean; esCoach: boolean; descansa: boolean; nombreDia: string }): { titulo: string; texto: string } {
+  const titulo = o.esCoach ? (o.pasado ? 'No diste clases este día' : 'No das clases este día') : o.pasado ? 'No hubo clases este día' : 'No hay clases este día';
+  return { titulo, texto: o.descansa ? `El ${o.nombreDia} el estudio descansa.` : 'Elige otro día arriba.' };
+}
