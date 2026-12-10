@@ -11,7 +11,7 @@ describe('la figura de lugares, chica', () => {
   it('auto: reformers en celular y círculos en computadora, con su resumen para el lector', () => {
     const html = renderToStaticMarkup(<FiguraLugares lugares={cinco} etiqueta="Clase de las 10:00 AM" />);
     expect(html).toContain('role="img"');
-    expect(html).toContain('aria-label="Clase de las 10:00 AM: 3 de 5 lugares ocupados"');
+    expect(html).toContain('aria-label="Clase de las 10:00 AM: 2 de 5 lugares ocupados · 1 apartado"');
     expect(html).toMatch(/data-forma="reformers"[^>]*class="[^"]*lg:hidden/);
     expect(html).toMatch(/data-forma="circulos"[^>]*class="[^"]*hidden lg:inline-flex/);
     expect(html).not.toContain('type="radio"');
@@ -30,6 +30,17 @@ describe('la figura de lugares, chica', () => {
     expect(html).toContain('Llegó');
     expect(html).toContain('Faltó');
     expect(html).toContain('aria-label="x: 1 llegó · 1 faltó"');
+  });
+
+  it('con la lista a medias los círculos siguen de 11: no brincan con la primera marca', () => {
+    const html = renderToStaticMarkup(<FiguraLugares lugares={[l(1, 'llego'), l(2, 'ocupado'), l(3, 'libre')]} forma="circulos" etiqueta="x" />);
+    expect(html.match(/size-\[0\.6875rem\]/g)).toHaveLength(3);
+    expect(html).not.toContain('size-[0.8125rem]');
+  });
+
+  it('`pasada`: de 13 aunque la clase pasada no haya tenido reservas', () => {
+    const html = renderToStaticMarkup(<FiguraLugares lugares={[l(1, 'libre'), l(2, 'libre')]} forma="circulos" pasada etiqueta="x" />);
+    expect(html.match(/size-\[0\.8125rem\]/g)).toHaveLength(2);
   });
 
   it('la leyenda sola, para ponerla una vez arriba de la semana', () => {
@@ -62,6 +73,13 @@ describe('la figura de lugares, grande', () => {
     expect(html).toContain('role="group"');
     // Con papel de imagen: `aria-label` en un `span` sin papel no lo lee nadie y axe lo marca (aria-prohibited-attr).
     expect(html).toContain('role="img" aria-label="Lugar 3, libre"');
+  });
+
+  it('el toque mide al menos 44 de ancho y el foco es el del kit', () => {
+    const html = renderToStaticMarkup(<FiguraLugares lugares={cinco} tamano="grande" alElegir={nada} etiqueta="x" />);
+    expect(html.match(/min-w-11/g)).toHaveLength(5);
+    expect(html).toContain('peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-(--em)');
+    expect(html).toContain('motion-safe:peer-enabled:peer-active:scale-[.94]');
   });
 
   it('con la lista empezada, el lector oye de quién es el lugar y si ya llegó o faltó', () => {

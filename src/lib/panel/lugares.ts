@@ -69,14 +69,20 @@ export function llegaron(clase: Pick<ClaseEquipo, 'lugares'>): number {
 /** Se puede tocar: el libre y el que ya está elegido. */
 export const elegible = (l: Lugar) => l.estado === 'libre' || l.estado === 'elegido';
 
-/** Para el lector: «2 llegaron · 1 faltó» en una clase pasada; si no, «3 de 5 lugares ocupados». */
+/**
+ * Para el lector. Con la lista empezada o la clase ya pasada: «2 llegaron · 1 faltó», y «· 2 sin marcar» si quedan. Si no:
+ * «3 de 5 lugares ocupados», y aparte lo apartado para la espera, que no está ocupado (como en `ClaseEquipo.ocupados`).
+ */
 export function resumenLugares(ls: Lugar[]): string {
-  const vinieron = ls.filter((l) => l.estado === 'llego').length;
-  const faltas = ls.filter((l) => l.estado === 'falto').length;
-  if (vinieron + faltas > 0) {
-    const a = vinieron === 1 ? '1 llegó' : `${vinieron} llegaron`;
-    return faltas > 0 ? `${a} · ${faltas === 1 ? '1 faltó' : `${faltas} faltaron`}` : a;
-  }
-  const ocupados = ls.filter((l) => l.estado === 'ocupado' || l.estado === 'apartado').length;
-  return `${ocupados} de ${ls.length} lugares ocupados`;
+  const cuantos = (e: EstadoLugar) => ls.filter((l) => l.estado === e).length;
+  const [vinieron, faltas, ocupados, apartados] = [cuantos('llego'), cuantos('falto'), cuantos('ocupado'), cuantos('apartado')];
+  const partes =
+    vinieron + faltas > 0
+      ? [
+          vinieron === 1 ? '1 llegó' : `${vinieron} llegaron`,
+          faltas > 0 && (faltas === 1 ? '1 faltó' : `${faltas} faltaron`),
+          ocupados > 0 && `${ocupados} sin marcar`,
+        ]
+      : [`${ocupados} de ${ls.length} lugares ocupados`];
+  return [...partes, apartados > 0 && (apartados === 1 ? '1 apartado' : `${apartados} apartados`)].filter(Boolean).join(' · ');
 }

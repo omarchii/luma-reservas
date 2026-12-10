@@ -12,6 +12,11 @@ type Props = {
   alElegir?: (l: Lugar) => void;
   /** La leyenda «Llegó · Faltó» arriba (semana pasada, sem6). */
   leyenda?: boolean;
+  /**
+   * La clase ya pasó: círculos de 13 (p6-linea.css:63) aunque nadie haya reservado. Sin ella, son de 13 cuando ya está toda
+   * marcada; con la lista a medias siguen de 11, para que no brinquen con la primera marca.
+   */
+  pasada?: boolean;
   tamano?: 'chica' | 'grande';
   /** El nombre del grupo para el lector («Clase de las 10:00 AM», «Los cinco lugares»). */
   etiqueta: string;
@@ -19,9 +24,10 @@ type Props = {
   paraQuien?: string;
 };
 
-export function FiguraLugares({ lugares, forma = 'auto', alElegir, leyenda = false, tamano = 'chica', etiqueta, paraQuien }: Props) {
+export function FiguraLugares({ lugares, forma = 'auto', alElegir, leyenda = false, pasada = false, tamano = 'chica', etiqueta, paraQuien }: Props) {
   if (tamano === 'grande') return <Grande lugares={lugares} alElegir={alElegir} etiqueta={etiqueta} paraQuien={paraQuien} />;
-  const pasada = lugares.some((l) => l.estado === 'llego' || l.estado === 'falto');
+  const hay = (...estados: EstadoLugar[]) => lugares.some((l) => estados.includes(l.estado));
+  const de13 = pasada || (hay('llego', 'falto') && !hay('ocupado'));
   return (
     <span className="inline-flex flex-col gap-2">
       {leyenda ? <LeyendaLugares /> : null}
@@ -36,7 +42,7 @@ export function FiguraLugares({ lugares, forma = 'auto', alElegir, leyenda = fal
         {forma !== 'reformers' ? (
           <span data-forma="circulos" className={cn('inline-flex items-center gap-1', forma === 'auto' && 'hidden lg:inline-flex')}>
             {lugares.map((l) => (
-              <Circulo key={l.numero} estado={l.estado} pasada={pasada} />
+              <Circulo key={l.numero} estado={l.estado} de13={de13} />
             ))}
           </span>
         ) : null}
@@ -50,14 +56,14 @@ const CRUZ =
   "before:absolute before:top-1/2 before:left-1/2 before:-mt-[0.21875rem] before:-ml-[0.046875rem] before:h-[0.4375rem] before:w-[0.09375rem] before:rotate-45 before:rounded-[1px] before:bg-em before:content-[''] after:absolute after:top-1/2 after:left-1/2 after:-mt-[0.21875rem] after:-ml-[0.046875rem] after:h-[0.4375rem] after:w-[0.09375rem] after:-rotate-45 after:rounded-[1px] after:bg-em after:content-['']";
 
 /** Un círculo (pun, p1-linea.css:213-214; libre y tomado, libre-d.css:264-265; el que faltó, p6-linea.css:59-61, de 13 en la clase pasada, :62-63). */
-function Circulo({ estado, pasada }: { estado: EstadoLugar; pasada: boolean }) {
+function Circulo({ estado, de13 }: { estado: EstadoLugar; de13: boolean }) {
   return (
     <i
       aria-hidden
       data-estado={estado}
       className={cn(
         'relative block shrink-0 rounded-full',
-        pasada ? 'size-[0.8125rem]' : 'size-[0.6875rem]',
+        de13 ? 'size-[0.8125rem]' : 'size-[0.6875rem]',
         estado === 'libre' ? 'shadow-[inset_0_0_0_1.2px_var(--line-2)]' : estado === 'falto' ? `shadow-[inset_0_0_0_1.5px_var(--em)] ${CRUZ}` : 'bg-ink',
       )}
     />
@@ -113,8 +119,8 @@ function aria(l: Lugar, paraQuien?: string) {
 
 /*
  * Los lugares para elegir uno (b1-lug, p1-linea.css:89-96). Ningún nombre se corta ni se parte: cada lugar mide al menos
- * lo que su palabra más larga, el círculo cede si la columna es angosta (celular con la letra «Más grande») y, si ni así
- * caben, bajan a otro renglón.
+ * lo que su palabra más larga, el círculo cede hasta 44 si la columna es angosta (celular con la letra «Más grande») y,
+ * si ni así caben, bajan a otro renglón.
  */
 const RENGLON = 'flex flex-wrap justify-between gap-x-1 gap-y-3';
 const LUGAR = 'relative flex min-w-min flex-1 flex-col items-center gap-1.5 text-center text-[0.8125rem] leading-[1.4] text-muted-ink';
@@ -123,12 +129,12 @@ function Grande({ lugares, alElegir, etiqueta, paraQuien }: Pick<Props, 'lugares
   const nombre = useId();
   const circulo = (l: Lugar) =>
     cn(
-      'grid aspect-square w-full max-w-[3.25rem] place-items-center rounded-full text-[1.0625rem] font-semibold motion-safe:transition-colors motion-safe:duration-250',
+      'grid aspect-square w-full max-w-[3.25rem] min-w-11 place-items-center rounded-full text-[1.0625rem] font-semibold motion-safe:transition-[scale,background-color,color] motion-safe:duration-250 motion-safe:ease-ui motion-safe:peer-enabled:peer-active:scale-[.94]',
       l.estado === 'libre' && 'border-[1.5px] border-dashed border-line-2',
       (l.estado === 'ocupado' || l.estado === 'apartado' || l.estado === 'llego') && 'bg-arena text-ink',
       l.estado === 'elegido' && 'bg-ink text-background motion-safe:animate-[luma-pop_.22s_var(--e-ui)]',
       l.estado === 'falto' && 'text-em shadow-[inset_0_0_0_1.5px_var(--em)]',
-      'peer-focus-visible:outline-3 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-(--em)',
+      'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-(--em)',
     );
   const letra = (l: Lugar) => (l.estado === 'elegido' ? (paraQuien ? inicial(paraQuien) : l.numero) : l.alumna ? inicial(l.alumna) : l.numero);
   const abajo = (l: Lugar) => (l.estado === 'elegido' ? (paraQuien ?? 'Elegido') : l.estado === 'libre' ? 'Libre' : l.estado === 'apartado' ? 'Apartado' : (l.alumna ?? 'Ocupado'));

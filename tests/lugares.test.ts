@@ -49,6 +49,18 @@ describe('los lugares de una clase', () => {
     const sinFaltas = clase([lugar(1, reserva('b1', 'A')), lugar(2, reserva('b2', 'B'))], true);
     expect(resumenLugares(lugaresDeClase(sinFaltas))).toBe('2 llegaron');
   });
+
+  it('el resumen con la lista a medias dice cuántas faltan por marcar', () => {
+    const marcada = (n: number, attendance: 'llego' | 'falta' | null) => lugar(n, reserva(`b${n}`, 'A', { attendance }));
+    expect(resumenLugares(lugaresDeClase(clase([marcada(1, 'llego'), marcada(2, null), marcada(3, null), marcada(4, null), marcada(5, null)])))).toBe('1 llegó · 4 sin marcar');
+    expect(resumenLugares(lugaresDeClase(clase([marcada(1, 'llego'), marcada(2, 'falta'), marcada(3, null), lugar(4)])))).toBe('1 llegó · 1 faltó · 1 sin marcar');
+  });
+
+  it('el lugar apartado para la lista de espera no cuenta como ocupado (como `ClaseEquipo.ocupados`): se dice aparte', () => {
+    const c = clase([1, 2, 3, 4].map((n) => lugar(n, reserva(`b${n}`, 'A'))).concat(lugar(5, null, true)));
+    expect(resumenLugares(lugaresDeClase(c))).toBe('4 de 5 lugares ocupados · 1 apartado');
+    expect(resumenLugares(lugaresDeClase(clase([lugar(1), lugar(2, null, true), lugar(3, null, true)])))).toBe('0 de 3 lugares ocupados · 2 apartados');
+  });
 });
 
 describe('los lugares de una clase en la semana', () => {
