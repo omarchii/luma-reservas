@@ -42,6 +42,7 @@ function anchoContenido(el: HTMLElement) {
 
 type Props = {
   children: React.ReactNode;
+  /** Lo de la columna. `null`: hoy no hay; lo de la izquierda toma todo el ancho y sigue montado (Clases, con y sin clase abierta). */
   lado: React.ReactNode;
   /** Nombre de la columna para el lector de pantalla (obligatorio: un `<aside>` sin nombre no se distingue de otro). */
   ladoLabel: string;
@@ -49,8 +50,9 @@ type Props = {
    * Sin lugar para dos columnas: abajo (por omisión), arriba o no se muestra (lo secundario se quita primero, DESIGN_RULES §6).
    * `arriba` la sube solo en pantalla (`order-first`): en el HTML sigue después de `children`, así que el Tab y el lector
    * de pantalla la recorren al final (WCAG 1.3.2). Úsese solo si lo de la columna se entiende leído después.
+   * `sola`: se ve solo la columna (una hija: la clase toma el lugar del día); lo de la izquierda sigue montado, oculto.
    */
-  enAngosto?: 'abajo' | 'arriba' | 'no';
+  enAngosto?: 'abajo' | 'arriba' | 'no' | 'sola';
   /** Dónde se parte (ver `CORTES`). `bajo` solo donde la columna es lo principal (Galería). */
   corte?: keyof typeof CORTES;
   className?: string;
@@ -112,15 +114,19 @@ export function ConLado({ children, lado, ladoLabel, enAngosto = 'abajo', corte 
       mo.disconnect();
     };
   }, [c.rem]);
+  // El árbol de la izquierda es el mismo con y sin columna: React no vuelve a montar lo de adentro.
+  const conLado = lado !== null;
   return (
-    <HayLado.Provider value={hay}>
+    <HayLado.Provider value={conLado ? hay : false}>
       <div ref={ref} className={cn('@container', className)}>
-        <div className={cn('flex flex-col gap-4', c.rejilla)}>
-          <div className={cn('flex min-w-0 flex-col gap-4', c.izquierda)}>{children}</div>
-          <aside aria-label={ladoLabel} className={cn('flex min-w-0 flex-col', c.lado, enAngosto === 'arriba' && c.arriba, enAngosto === 'no' && c.no)}>
-            {/* La línea corre de arriba a abajo; lo que se queda a la vista es lo de adentro. */}
-            <div className={cn('flex min-w-0 flex-col gap-[1.125rem]', c.pegado)}>{lado}</div>
-          </aside>
+        <div className={cn('flex flex-col gap-4', conLado && c.rejilla)}>
+          <div className={cn('flex min-w-0 flex-col gap-4', conLado && c.izquierda, conLado && enAngosto === 'sola' && c.no)}>{children}</div>
+          {conLado && (
+            <aside aria-label={ladoLabel} className={cn('flex min-w-0 flex-col', c.lado, enAngosto === 'arriba' && c.arriba, enAngosto === 'no' && c.no)}>
+              {/* La línea corre de arriba a abajo; lo que se queda a la vista es lo de adentro. */}
+              <div className={cn('flex min-w-0 flex-col gap-[1.125rem]', c.pegado)}>{lado}</div>
+            </aside>
+          )}
         </div>
       </div>
     </HayLado.Provider>
