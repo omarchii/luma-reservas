@@ -13,12 +13,12 @@ import { contador, cortarMensaje } from '@/lib/panel/clases/cancelar-clase';
  * (duda 27 del plan, contestada por el usuario).
  */
 
-/** «Escribirles un mensaje»: abre el campo. 14/500 con su ícono en carbón, sin subrayado fijo (en computadora sale al pasar el ratón). */
-export function LigaMensaje({ alAbrir }: { alAbrir: () => void }) {
+/** «Escribirles un mensaje» (`aUna`: «Escribirle…», si solo es una alumna): abre el campo. 14/500 con su ícono en carbón, sin subrayado fijo (en computadora sale al pasar el ratón). */
+export function LigaMensaje({ alAbrir, aUna = false }: { alAbrir: () => void; aUna?: boolean }) {
   return (
     <Button variant="link" onClick={alAbrir} className="gap-1.5 self-center no-underline">
       <MessageSquare aria-hidden className="size-[1.125rem]" strokeWidth={1.8} />
-      Escribirles un mensaje
+      {aUna ? 'Escribirle un mensaje' : 'Escribirles un mensaje'}
     </Button>
   );
 }
