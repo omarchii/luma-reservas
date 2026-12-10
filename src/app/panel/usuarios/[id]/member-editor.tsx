@@ -325,7 +325,7 @@ export function MemberEditor({
   const name0 = saved.name;
 
   return (
-    <div className="flex flex-col gap-6.5">
+    <div className="@container flex flex-col gap-6.5">
       <PageHead
         eyebrow="Permisos"
         eyebrowPhoneOnly
@@ -357,9 +357,10 @@ export function MemberEditor({
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start">
+      {/* Dos columnas en computadora, si caben: a 1024 con la letra más grande, una (los permisos quedaban en renglones de dos palabras). */}
+      <div className="grid grid-cols-1 gap-6 lg:items-start lg:@min-[43rem]:grid-cols-[340px_minmax(0,1fr)]">
         {/* Quién es */}
-        <aside className="lg:sticky lg:top-22">
+        <aside className="lg:@min-[43rem]:sticky lg:@min-[43rem]:top-22">
           <section aria-label="Datos de la cuenta" className={cn(card, 'flex flex-col gap-4')}>
             {member.photoUrl ? <ArchPortrait src={member.photoUrl} alt="" className="w-28 self-center" /> : <Avatar name={name0} className="size-16 self-center text-2xl" />}
             <div className={cn('min-w-0', !editingName && 'text-center')}>
