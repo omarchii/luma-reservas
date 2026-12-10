@@ -13,6 +13,7 @@ import { Pie } from '@/components/panel/hoja-d33';
 import { Button } from '@/components/ui/button';
 import { addDays, laHora, timeLabel, weekdayOf } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
+import { cuandoEmpieza } from '@/lib/panel/clases/clase';
 import {
   DIAS_CORTOS,
   cerradoDesde,
@@ -36,6 +37,7 @@ import { lugaresDeClase } from '@/lib/panel/lugares';
 import { diaDeLaClase } from '@/lib/panel/reservar';
 import { cn } from '@/lib/utils';
 import { useContextoDeClases, useHojasDeClases, type ParteDelDia } from './contexto';
+import { Cuando } from './cuando';
 import { ErrorAlCargar, Tropiezo } from './tropiezo';
 
 export type VistaDiaProps = { dia: string; clases: ClaseEquipo[] | null; error: string | null; claseAbierta: string | null };
@@ -362,10 +364,11 @@ function FotoCoach({ coach, gris, xl, fondo }: { coach: ClaseEquipo['coach']; gr
 /**
  * La que sigue, en grande (`d-sig`, libre-d.css:314-327; libre-d.js:139-147). Celular: arena, con «Abrir la clase»; la coach la
  * ve al centro (`d-sig.ce`, 481-485), sin foto y con «Pasar lista». Computadora: blanca, sin botón; abierta, arena.
- * Falta «Sigue en 8 min» con su punto (`cuandoEmpieza`, de la clase): entra al unir B5.
+ * Arriba, «Sigue en 8 min» con su punto desde una hora antes; con más, «La que sigue» (`et`, libre-d.js:141).
  */
 function LaQueSigue({ clase: c, esCoach, abierta }: { clase: ClaseEquipo; esCoach: boolean; abierta: boolean }) {
-  const { abrirClase } = useContextoDeClases();
+  const { abrirClase, ahora } = useContextoDeClases();
+  const cuando = cuandoEmpieza(c, ahora, 'celular'); // el del celular también en computadora, como el dibujo
   const queda = quedanDeClase(c, 'hoy');
   const quien = esCoach ? `Tu clase · ${etiquetaDeLugares(c, 'hoy', true)}` : `con ${c.coach.first}`;
   return (
@@ -374,7 +377,7 @@ function LaQueSigue({ clase: c, esCoach, abierta }: { clase: ClaseEquipo; esCoac
       scroll={false}
       onClick={alTocar(() => abrirClase(c.id))}
       aria-current={abierta ? 'true' : undefined}
-      aria-label={`La que sigue: ${timeLabel(c.time)}, ${quien}${queda ? `, ${queda}` : ''}`}
+      aria-label={`La que sigue: ${timeLabel(c.time)}, ${quien}${queda ? `, ${queda}` : ''}${cuando.punto ? `, ${cuando.texto.toLowerCase()}` : ''}`}
       className={cn(
         TOQUE,
         'flex items-stretch justify-between gap-3.5 rounded-[1.5rem] bg-arena p-[1.125rem] lg:items-center lg:px-6 lg:py-5',
@@ -383,7 +386,7 @@ function LaQueSigue({ clase: c, esCoach, abierta }: { clase: ClaseEquipo; esCoac
       )}
     >
       <span className={cn('flex min-w-0 flex-col items-start gap-2', esCoach && 'max-lg:items-center')}>
-        <span className="text-[0.875rem] font-medium">La que sigue</span>
+        <Cuando texto={cuando.punto ? cuando.texto : 'La que sigue'} punto={cuando.punto} className="text-[0.875rem] font-medium" />
         <Hora time={c.time} sobreArena className={cn('text-[2.75rem] tracking-[-.02em] lg:text-[3rem]', esCoach && 'max-lg:text-[3.375rem]')} />
         <span className="text-[1rem] leading-[1.2] [overflow-wrap:anywhere]">{quien}</span>
         {/* Si no cabe en un renglón, cuántos quedan baja debajo de la figura. */}

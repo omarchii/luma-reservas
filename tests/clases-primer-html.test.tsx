@@ -34,9 +34,16 @@ describe('el primer HTML de Clases lleva la hora del servidor', () => {
   afterEach(() => void vi.useRealTimers());
   it('«La que sigue» ya sale arriba, una vez, y no se repite en la lista', () => {
     const h = html('08:52');
-    expect(h).toContain('aria-label="La que sigue: 9:00 AM, con Andrea, Quedan 5 lugares"');
+    expect(h).toContain('aria-label="La que sigue: 9:00 AM, con Andrea, Quedan 5 lugares, sigue en 8 min"');
+    expect(h).toContain('Sigue en 8 min</span>'); // con su punto, en lugar de «La que sigue»
+    expect(h).not.toContain('La que sigue</span>');
     expect(h.match(/clase=09:00/g)).toHaveLength(1);
     expect(h.match(/clase=(08|10):00/g)).toHaveLength(2);
+  });
+  it('a más de una hora de empezar dice «La que sigue», sin punto', () => {
+    const h = html('06:30');
+    expect(h).toContain('La que sigue</span>');
+    expect(h).not.toContain('sigue en');
   });
   it('sin ninguna por empezar, no sale', () => {
     expect(html('10:00')).not.toContain('La que sigue');
