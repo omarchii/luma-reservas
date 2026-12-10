@@ -19,6 +19,8 @@ describe('lo común al guardar en Ajustes', () => {
   it('lo nuevo solo viene con el choque «mientras lo veías»', () => {
     expect(loNuevo<{ n: number }>({ ok: false, message: 'Alguien cambió esto mientras lo veías.', code: 'conflict', actual: { n: 2 } })).toEqual({ n: 2 });
     expect(loNuevo({ ok: false, message: 'Elige de 1 a 60 días.' })).toBeNull();
+    // Un choque sin lo de ahora (otro ConflictError) también es null, no undefined.
+    expect(loNuevo({ ok: false, message: 'Ya hay uno igual.', code: 'conflict' })).toBeNull();
     expect(loNuevo({ ok: true, data: 1 })).toBeNull();
     expect(loNuevo(null)).toBeNull();
   });

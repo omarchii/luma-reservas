@@ -11,19 +11,25 @@ export function NoSeCargo() {
   const router = useRouter();
   const [pendiente, empezar] = useTransition();
   return (
-    <div role="alert">
-      <EmptyState
-        sinArco
-        icon={<WifiOff />}
-        title="No se pudo cargar"
-        action={
-          <Button variant="secondary" loading={pendiente} onClick={() => empezar(() => router.refresh())}>
-            Intentar de nuevo
-          </Button>
-        }
-      >
-        <p>Revisa tu internet y vuelve a intentar.</p>
-      </EmptyState>
-    </div>
+    <>
+      {/* Siempre está: así el lector anuncia «Cargando…» también al intentar de nuevo. */}
+      <span role="status" className="sr-only">
+        {pendiente && 'Cargando…'}
+      </span>
+      <div role="alert">
+        <EmptyState
+          sinArco
+          icon={<WifiOff />}
+          title="No se pudo cargar"
+          action={
+            <Button variant="secondary" loading={pendiente} onClick={() => empezar(() => router.refresh())}>
+              Intentar de nuevo
+            </Button>
+          }
+        >
+          <p>Revisa tu internet y vuelve a intentar.</p>
+        </EmptyState>
+      </div>
+    </>
   );
 }
