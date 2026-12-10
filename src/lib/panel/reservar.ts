@@ -60,6 +60,25 @@ export function trasFallo<C extends ConLugares>(
   return { paso, clase: p.clase, soltar: false, error: paso === 'lugar' ? g.message : null };
 }
 
+/** Una reserva que se mandó y de la que no llegó respuesta. `antes`: las que ella ya tenía en esa clase, como se veía al mandarla. */
+export type Intento = { studentId: string; classId: string; reformerId: string; antes: string[] };
+export const reservasDe = (c: ConLugares, studentId: string) => c.lugares.flatMap((l) => (l.reserva?.alumna.id === studentId ? [l.reserva.id] : []));
+
+/**
+ * La reserva que sí se guardó aunque se cortó la respuesta, en la clase vuelta a leer; o null. Es de ella, está en un lugar
+ * que aquí se pidió y no es una que ya tuviera (las de `antes` y, al cambiarla, la que deja: `deja`). Una que hizo ella en
+ * su app, en otro lugar, no cuenta.
+ */
+export function laQueSiQuedo(c: Pick<ClaseEquipo, 'id' | 'lugares'>, studentId: string, perdidos: Intento[], deja?: string): { bookingId: string; reformerNumber: number } | null {
+  for (const { reserva, reformer } of c.lugares) {
+    if (!reserva || reserva.alumna.id !== studentId || reserva.id === deja) continue;
+    if (perdidos.some((i) => i.studentId === studentId && i.classId === c.id && i.reformerId === reformer.id && !i.antes.includes(reserva.id))) {
+      return { bookingId: reserva.id, reformerNumber: reformer.number };
+    }
+  }
+  return null;
+}
+
 /** Arriba de la hora, en el boleto: «Hoy, miércoles 9» o «Jueves 10» (p1-linea.js:280; p2-linea.js:348). */
 export function diaDeLaClase(fecha: string, hoy: string): string {
   const [w, n] = [weekdayOf(fecha), Number(fecha.slice(8))];
@@ -97,8 +116,13 @@ export const textoCambio = (nombre: string, n: number, time: string) => `Listo. 
 /** La clase donde ya está (su reserva ocupa uno de sus lugares): dice «Aquí está» y no se elige (:343). */
 export const esSuClase = (c: Pick<ClaseEquipo, 'lugares'>, bookingId: string) => c.lugares.some((l) => l.reserva?.id === bookingId);
 
+const SIN_RED = 'Revisa tu internet y vuelve a intentar.';
 /** Sin red (no llegó respuesta: `guardarReserva` da `sin-red`; cambio aceptado 26). Lo elegido se queda. */
-export const textoSinRed = (cambiar: boolean) => `No se pudo ${cambiar ? 'cambiar' : 'reservar'}. Revisa tu internet y vuelve a intentar.`;
+export const textoSinRed = (cambiar: boolean) => `No se pudo ${cambiar ? 'cambiar' : 'reservar'}. ${SIN_RED}`;
 
-/** Si la hoja se cerró mientras guardaba y no salió, se dice en un aviso, con su nombre: «No se pudo reservar a Ivonne. Esta clase está llena.». */
-export const textoNoQuedo = (cambiar: boolean, nombre: string, message: string) => `No se pudo ${cambiar ? 'cambiar' : 'reservar'} a ${nombre}. ${message}`;
+/**
+ * Si la hoja se cerró mientras guardaba y no salió, se dice en un aviso, con su nombre: «No se pudo reservar a Ivonne. Esta
+ * clase está llena.». `message`: lo que dijo el servidor (sin «Elige otro.»: ya no hay dónde), o null sin red.
+ */
+export const textoNoQuedo = (cambiar: boolean, nombre: string, message: string | null) =>
+  `No se pudo ${cambiar ? 'cambiar' : 'reservar'} a ${nombre}. ${message === null ? SIN_RED : message.replace(/ Elige otro\.$/, '')}`;

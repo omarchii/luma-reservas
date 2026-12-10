@@ -49,6 +49,10 @@ export type HojaD33Props = {
 
 type Encabezado = { icono: ReactNode; titulo: string; bajoTitulo?: ReactNode; bajoTituloSoloPc?: boolean; alta?: boolean };
 const PonerEncabezado = createContext<((e: Encabezado | null) => void) | null>(null);
+const HojaAbierta = createContext(true);
+
+/** ¿La hoja de la que esto es parte sigue abierta? false mientras baja al cerrarse (lo de adentro sigue montado un momento). */
+export const useHojaAbierta = () => use(HojaAbierta);
 
 export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTituloSoloPc, alta, className, ...cuerpo }: HojaD33Props) {
   const [otro, setOtro] = useState<Encabezado | null>(null);
@@ -70,9 +74,11 @@ export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTit
       }
       className={cn('lg:w-[min(31.25rem,calc(100vw-2.5rem))]', e.alta && 'max-lg:h-[94dvh] lg:h-[min(42.5rem,86dvh)]', className)}
     >
-      <PonerEncabezado value={setOtro}>
-        <CuerpoHojaD33 {...cuerpo} />
-      </PonerEncabezado>
+      <HojaAbierta value={open}>
+        <PonerEncabezado value={setOtro}>
+          <CuerpoHojaD33 {...cuerpo} />
+        </PonerEncabezado>
+      </HojaAbierta>
     </Sheet>
   );
 }

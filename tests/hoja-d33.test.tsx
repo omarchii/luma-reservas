@@ -10,7 +10,7 @@ vi.mock('@/components/kit/sheet', () => ({ Sheet: ({ className, children }: { cl
 import { toast } from 'sonner';
 import { showUndo } from '@/components/kit/undo-toast';
 import { Forma } from '@/components/panel/forma';
-import { BotonesHoja, CuerpoHojaD33, HojaD33, NumeroGrande, NumerosGrandes, Pie, Tropiezo } from '@/components/panel/hoja-d33';
+import { BotonesHoja, CuerpoHojaD33, HojaD33, NumeroGrande, NumerosGrandes, Pie, Tropiezo, useHojaAbierta } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { estadoDeLectura } from '@/lib/panel/lectura';
 
@@ -26,6 +26,14 @@ describe('la hoja D-33', () => {
     expect(hoja(true)).toContain('max-lg:h-[94dvh]');
     expect(hoja(true)).toContain('lg:h-[min(42.5rem,86dvh)]');
     expect(hoja()).not.toMatch(/[ "](max-)?lg:h-/);
+  });
+
+  it('lo de adentro sabe si la hoja sigue abierta (mientras baja, ya no); fuera de una hoja, abierta', () => {
+    const Dice = () => <i>{useHojaAbierta() ? 'ABIERTA' : 'CERRADA'}</i>;
+    const hoja = (open: boolean) => renderToStaticMarkup(<HojaD33 open={open} onOpenChange={() => {}} icono={<svg />} titulo="x" botones={null}><Dice /></HojaD33>);
+    expect(hoja(true)).toContain('ABIERTA');
+    expect(hoja(false)).toContain('CERRADA');
+    expect(renderToStaticMarkup(<Dice />)).toContain('ABIERTA');
   });
 
   it('sin error: el boleto, lo elegido, los renglones de apoyo, las ligas y los botones, en ese orden', () => {

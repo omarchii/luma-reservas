@@ -88,7 +88,7 @@ test('reservar por una alumna: buscarla, el día y la clase, el lugar, sin red, 
           await page.getByRole('button', { name: 'Reservar: el lugar' }).click();
           await expect(hoja.getByRole('button', { name: 'Elige un lugar' })).toBeVisible();
           soltar();
-          await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'No se pudo reservar. Revisa tu internet y vuelve a intentar.' })).toBeVisible();
+          await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'No se pudo reservar a Ivonne. Revisa tu internet y vuelve a intentar.' })).toBeVisible();
         } finally {
           soltar();
           await page.unroute(`**${RUTA}**`);
@@ -101,6 +101,24 @@ test('reservar por una alumna: buscarla, el día y la clase, el lugar, sin red, 
     ],
     ['reservar-llena', llena],
     ['reservar-dias', () => clases('dias')],
+    [
+      // Eligió la clase aquí: «Regresar» vuelve a la lista del mismo día. La foto, en el lugar, con sus dos botones.
+      'reservar-regresar',
+      async () => {
+        await clases('dias');
+        const lista = page.getByRole('dialog', { name: '¿A qué clase?' });
+        const dia = lista.getByRole('radio', { checked: true });
+        const era = await dia.textContent();
+        const conLugar = lista.getByRole('button', { name: /Quedan? \d+ lugar/ }).first();
+        await conLugar.click();
+        // El foco va al paso nuevo, que se llama por lo que pregunta.
+        await expect(hoja.getByRole('group', { name: '¿En qué lugar?' })).toBeFocused();
+        await hoja.getByRole('button', { name: 'Regresar' }).click();
+        await expect(dia).toHaveText(era!);
+        await conLugar.click();
+        await expect(hoja.getByRole('button', { name: 'Regresar' })).toBeVisible();
+      },
+    ],
     ['reservar-flechas', () => clases('flechas')],
     ['reservar-estados', estados],
     ['reservar-lugar-mas-grande', con(lugar)],

@@ -18,6 +18,7 @@ import {
   diaDeLaClase,
   esSuClase,
   hayLugarLibre,
+  laQueSiQuedo,
   pasoTrasFallo,
   primerPaso,
   queDijo,
@@ -120,6 +121,10 @@ describe('lo que dice el servidor', () => {
     // Si cerraron la hoja mientras guardaba, se dice afuera y con su nombre.
     expect(textoNoQuedo(false, 'Ivonne', 'Esta clase está llena.')).toBe('No se pudo reservar a Ivonne. Esta clase está llena.');
     expect(textoNoQuedo(true, 'Sofía', 'Esta clase está llena.')).toBe('No se pudo cambiar a Sofía. Esta clase está llena.');
+    // Ya sin la hoja no hay qué elegir: sin «Elige otro.».
+    expect(textoNoQuedo(false, 'Ivonne', LUGAR_GANADO)).toBe('No se pudo reservar a Ivonne. Alguien acaba de tomar ese lugar.');
+    expect(textoNoQuedo(false, 'Ivonne', null)).toBe('No se pudo reservar a Ivonne. Revisa tu internet y vuelve a intentar.');
+    expect(textoNoQuedo(true, 'Sofía', null)).toBe('No se pudo cambiar a Sofía. Revisa tu internet y vuelve a intentar.');
   });
 });
 
@@ -151,6 +156,10 @@ describe('la hoja de reservar', () => {
     const html = renderToStaticMarkup(<PasosReservar dia="2026-12-09" clase={dos} alumna={ivonne} permisos={permisos} cerrar={nada} entradas={vacias} />);
     expect(html.match(/type="radio"/g)).toHaveLength(5);
     expect(html).toContain('Le avisamos a Ivonne en su app y por correo.');
+    // Para el lector, el paso se llama por lo que pregunta. Vino con su alumna y su clase: ni «Cambiar» ni «Regresar».
+    expect(html).toMatch(/<div role="group" aria-label="¿En qué lugar\?"/);
+    expect(html).not.toContain('Cambiar de alumna');
+    expect(html).not.toContain('Regresar');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[\s\S]*?Elige un lugar/);
   });
   it('una clase llena: «Esta clase ya está llena»', () => {
@@ -241,5 +250,64 @@ describe('sin red', () => {
     await expect(guardarReserva(ids)).resolves.toEqual({ tipo: 'fallo', q: 'ganado', message: LUGAR_GANADO, leida: dos });
     expect(textoSinRed(true)).toBe('No se pudo cambiar. Revisa tu internet y vuelve a intentar.');
     expect(textoSinRed(false)).toBe('No se pudo reservar. Revisa tu internet y vuelve a intentar.');
+  });
+});
+
+// La reserva se guardó y se cortó la respuesta: el reintento da «Ya tiene lugar…» (o «Esta reserva ya está cancelada.»).
+describe('el reintento de una que sí se guardó', () => {
+  const ella = (n: number, id = 'b-nueva', studentId = 's9'): LugarEquipo => {
+    const l = tomado(n, 'Ivonne');
+    return { ...l, reserva: { ...l.reserva!, id, alumna: { ...l.reserva!.alumna, id: studentId } } };
+  };
+  const en = (l: LugarEquipo, c: Partial<ClaseEquipo> = {}) => clase([...dos.lugares.filter((x) => x.reformer.number !== l.reformer.number), l], c);
+  const perdido = { studentId: 's9', classId: 'k1', reformerId: 'rf4', antes: [] as string[] };
+  const ids = { studentId: 's9', classId: 'k1', reformerId: 'rf4' };
+  const YA = { ok: false, message: 'Ya tiene lugar en esta clase.' } as const;
+  const CANCELADA = { ok: false, message: 'Esta reserva ya está cancelada.' } as const;
+
+  it('cuál es: de ella, en el lugar que se pidió y que no tenía antes', () => {
+    expect(laQueSiQuedo(en(ella(4)), 's9', [perdido])).toEqual({ bookingId: 'b-nueva', reformerNumber: 4 });
+    expect(laQueSiQuedo(dos, 's9', [perdido])).toBeNull();
+    expect(laQueSiQuedo(en(ella(4, 'b-x', 'otra')), 's9', [perdido])).toBeNull();
+    // Ya la tenía de antes: se veía al abrir la clase, o está en un lugar que aquí no se pidió (la hizo ella en su app).
+    expect(laQueSiQuedo(en(ella(4, 'b-vieja')), 's9', [{ ...perdido, antes: ['b-vieja'] }])).toBeNull();
+    expect(laQueSiQuedo(en(ella(5, 'b-suya')), 's9', [perdido])).toBeNull();
+    // Lo perdido era de otra alumna o de otra clase.
+    expect(laQueSiQuedo(en(ella(4)), 's9', [{ ...perdido, studentId: 's1' }])).toBeNull();
+    expect(laQueSiQuedo(en(ella(4)), 's9', [{ ...perdido, classId: 'k2' }])).toBeNull();
+  });
+  it('al reservar: cuenta como hecha, aunque entre medio eligiera otro lugar', async () => {
+    for (const reformerId of ['rf4', 'rf5']) {
+      vi.mocked(reservarPorAlumnaAction).mockResolvedValueOnce(YA);
+      vi.mocked(claseAction).mockResolvedValueOnce({ ok: true, data: en(ella(4)) });
+      await expect(guardarReserva({ ...ids, reformerId, perdidos: [perdido] })).resolves.toEqual({ tipo: 'hecho', data: { bookingId: 'b-nueva', reformerNumber: 4 }, recuperada: '10:00' });
+    }
+  });
+  it('si ya tenía lugar de antes, o no hubo corte, se dice lo del servidor (sin corte, ni se vuelve a leer)', async () => {
+    const dicho = { tipo: 'fallo', q: 'otro', message: YA.message, leida: null };
+    vi.mocked(reservarPorAlumnaAction).mockResolvedValueOnce(YA);
+    vi.mocked(claseAction).mockResolvedValueOnce({ ok: true, data: en(ella(4, 'b-vieja')) });
+    await expect(guardarReserva({ ...ids, perdidos: [{ ...perdido, antes: ['b-vieja'] }] })).resolves.toEqual(dicho);
+    vi.mocked(claseAction).mockClear();
+    vi.mocked(reservarPorAlumnaAction).mockResolvedValueOnce(YA);
+    await expect(guardarReserva({ ...ids, perdidos: [] })).resolves.toEqual(dicho);
+    expect(claseAction).not.toHaveBeenCalled();
+  });
+  it('al cambiarla: la nueva, no la que dejó; también si el reintento fue a otra clase', async () => {
+    const cambiar = { bookingId: 'b-de-antes', studentId: 's9' };
+    vi.mocked(cambiarPorAlumnaAction).mockResolvedValueOnce(CANCELADA);
+    vi.mocked(claseAction).mockResolvedValueOnce({ ok: true, data: en(ella(4)) });
+    await expect(guardarReserva({ ...ids, cambiar, perdidos: [perdido] })).resolves.toEqual({ tipo: 'hecho', data: { bookingId: 'b-nueva', reformerNumber: 4 }, recuperada: '10:00' });
+    expect(laQueSiQuedo(en(ella(4, 'b-de-antes')), 's9', [perdido], 'b-de-antes')).toBeNull();
+    vi.mocked(claseAction).mockClear();
+    vi.mocked(cambiarPorAlumnaAction).mockResolvedValueOnce(CANCELADA);
+    vi.mocked(claseAction).mockResolvedValueOnce({ ok: true, data: en(ella(4), { time: '18:00' }) });
+    await expect(guardarReserva({ ...ids, classId: 'k2', cambiar, perdidos: [perdido] })).resolves.toEqual({ tipo: 'hecho', data: { bookingId: 'b-nueva', reformerNumber: 4 }, recuperada: '18:00' });
+    expect(vi.mocked(claseAction).mock.calls).toEqual([['k1']]);
+  });
+  it('si se corta al volver a leer, otra vez `sin-red`', async () => {
+    vi.mocked(reservarPorAlumnaAction).mockResolvedValueOnce(YA);
+    vi.mocked(claseAction).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(guardarReserva({ ...ids, perdidos: [perdido] })).resolves.toEqual({ tipo: 'sin-red' });
   });
 });
