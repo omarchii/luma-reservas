@@ -243,7 +243,7 @@ const CIRCULO = {
  * Lo que se hace con ella, en círculos (b1-cir, p1-linea.css:158-161; d-cir, libre-d.css:287-293). Al apretar se hunde el
  * círculo y se pinta de arena (libre-d.css:537-538); en computadora se pinta también al pasar el ratón.
  */
-function Circulos({ acciones, alumnaId, entradas, alTocar }: CirculosProps) {
+export function Circulos({ acciones, alumnaId, entradas, alTocar }: CirculosProps) {
   if (acciones.length === 0) return null;
   return (
     <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${acciones.length}, minmax(0, 1fr))` }}>
