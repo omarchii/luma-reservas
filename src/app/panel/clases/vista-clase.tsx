@@ -1,0 +1,582 @@
+'use client';
+/* eslint-disable @next/next/no-img-element -- las fotos ya salen recortadas y comprimidas del almacén, como en el resto del panel */
+
+import { Menu } from '@base-ui/react/menu';
+import { ArrowRightLeft, Calendar, Check, CircleX, Ellipsis, HeartPulse, Pencil, Plus, Users, type LucideIcon } from 'lucide-react';
+import { startTransition, useId, useMemo, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from 'react';
+import { toast } from 'sonner';
+import { Avatar } from '@/components/kit/avatar';
+import { Entra } from '@/components/kit/entra';
+import { Pista } from '@/components/kit/pista';
+import { Sheet } from '@/components/kit/sheet';
+import { Forma } from '@/components/panel/forma';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { laHora, timeLabel } from '@/lib/booking/time';
+import type { ClaseEquipo, LugarEquipo, ReservaEquipo } from '@/lib/equipo/dia';
+import { NETWORK_ERROR } from '@/lib/messages';
+import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, senasDe, textoDeSalud } from '@/lib/panel/clases/clase';
+import { ENTRADAS_ALUMNAS } from '@/lib/panel/entradas-alumnas';
+import { cn } from '@/lib/utils';
+import { guardarNotaAction, pasarListaAction } from './actions';
+import { useContextoDeClases, useHojasDeClases, type HojaDeClases } from './contexto';
+import { ErrorAlCargar, Tropiezo } from './tropiezo';
+
+/** `alCerrar` = `cerrarClase` del contexto (B2; contrato de A5). Si algo de esta vista cierra la clase, llama esto. */
+export type VistaClaseProps = { clase: ClaseEquipo | null; error: string | null; alCerrar: () => void };
+
+const NOTA_MAX = 140;
+type Marca = 'llego' | 'falta' | null;
+const MARCAS = [
+  { value: 'llego', label: 'Llegó' },
+  { value: 'falta', label: 'Faltó' },
+] as const;
+
+const cadaRato = (avisar: () => void) => {
+  const t = setInterval(avisar, 10_000);
+  return () => clearInterval(t);
+};
+const minutoDeAhora = () => Math.floor(Date.now() / 60_000);
+
+/** El reloj de la pantalla, por minutos: `null` en el servidor y hasta hidratar (así los dos pintan lo mismo). */
+function useAhora(): Date | null {
+  const minuto = useSyncExternalStore(cadaRato, minutoDeAhora, () => null);
+  return minuto === null ? null : new Date(minuto * 60_000);
+}
+
+/** Sin red la acción rechaza: se dice como cualquier otro fallo y no llega al `error.tsx`. */
+const sinRed = () => ({ ok: false as const, message: NETWORK_ERROR });
+
+/**
+ * Una clase y su lista (celular p2, pantalla hija; computadora p3, a la derecha del día). Conserva `data-vista="clase"`.
+ * «Dónde estás» y la ✕ los pone el armazón.
+ */
+export function VistaClase({ clase: c, error }: VistaClaseProps) {
+  const { yendo } = useContextoDeClases();
+  if (error) {
+    return (
+      <section data-vista="clase" data-clase="" aria-label="La clase">
+        <ErrorAlCargar que="la lista" />
+      </section>
+    );
+  }
+  // Cargando (claseRota, p1-linea.js:105): mientras la dirección cambia a otra clase (`yendo`; B3 hace lo mismo en el día).
+  if (!c || yendo) {
+    return (
+      <section data-vista="clase" data-clase={c?.id ?? ''} aria-label="La clase" aria-busy="true" className="flex flex-col gap-2.5 rounded-[1.5rem] bg-surface p-5 shadow-card">
+        <p className="text-[0.8125rem] text-muted-ink">Cargando la lista…</p>
+        <div aria-hidden className="w-[44%]">
+          <Forma alto={30} renglones={1} />
+        </div>
+        <Forma alto={52} renglones={3} />
+      </section>
+    );
+  }
+  return (
+    <section data-vista="clase" data-clase={c.id} aria-label="La clase">
+      {/* `key`: cada clase entra de nuevo (D-47) y empieza en blanco, sin la nota a medias ni «Corregir» de la anterior. */}
+      <Entra key={c.id}>
+        <UnaClase clase={c} />
+      </Entra>
+    </section>
+  );
+}
+
+function UnaClase({ clase: c }: { clase: ClaseEquipo }) {
+  const { abrir } = useHojasDeClases();
+  const { permisos, ventana } = useContextoDeClases();
+  const [llego, setLlego] = useState(false);
+  const cancelada = c.status === 'cancelada';
+  // Quien solo ve sus clases (la coach): la cabecera va sin su foto y dice «Tu clase».
+  const soloSuyas = !permisos.has('clases.ver_todas');
+  const hayReservas = c.lugares.some((l) => l.reserva);
+  // «Llegó sin reserva» (Alumnas) va en «Reservar por una alumna» en una clase de hoy sin terminar (cambio aceptado 25).
+  // Con su entrada en `null`, el reservar de siempre.
+  const { LlegoSinReserva } = ENTRADAS_ALUMNAS;
+  const recibir = abreLlegoSinReserva(c, ventana.hoy, permisos, !!LlegoSinReserva);
+  const reservar =
+    !cancelada && (c.acceso.reservar || recibir) ? (
+      <Button variant="secondary" onClick={() => (recibir ? setLlego(true) : abrir({ tipo: 'reservar', dia: c.localDate, clase: c }))}>
+        <Plus aria-hidden className="size-[1.125rem]" />
+        Reservar por una alumna
+      </Button>
+    ) : null;
+  return (
+    // 16 entre piezas en celular (`d-cu`, libre-d.css:33) y 18 en la columna (`d-de2`, :54).
+    <div className="flex flex-col gap-4 lg:gap-[1.125rem]">
+      <Cabecera clase={c} soloSuyas={soloSuyas} />
+      {!cancelada && (
+        <>
+          <NotaDeClase clase={c} alCentro={soloSuyas} />
+          {hayReservas ? <Lista clase={c} esHoy={c.localDate === ventana.hoy} reservar={reservar} /> : <Tropiezo icono={<Users aria-hidden />} titulo="Nadie ha reservado esta clase." accion={reservar} className="lg:px-2 lg:py-14" />}
+        </>
+      )}
+      {/* Su propia hoja (A6); montada mientras exista la entrada, para que baje con lo suyo aunque la clase termine. */}
+      {LlegoSinReserva && <LlegoSinReserva open={llego} onOpenChange={setLlego} clase={c} />}
+    </div>
+  );
+}
+
+/**
+ * La cabeza de la clase abierta, en arena (`d-kh d-kv`, libre-d.css:198-205 y 373-380; D-44: el arena marca lo que está
+ * pasando). A quien solo ve las suyas, en celular, sin foto y al centro (`d-kh.ce`, libre-d.css:493-498).
+ */
+function Cabecera({ clase: c, soloSuyas }: { clase: ClaseEquipo; soloSuyas: boolean }) {
+  const ahora = useAhora();
+  const cancelada = c.status === 'cancelada';
+  const a = c.acceso;
+  const llena = c.ocupados >= c.lugares.length;
+  return (
+    <header className={cn('relative flex items-center gap-4 rounded-[1.5rem] bg-arena p-4 text-ink', soloSuyas && 'max-lg:flex-col max-lg:gap-2.5 max-lg:text-center')}>
+      {!soloSuyas && <FotoDeCoach coach={c.coach} gris={cancelada} />}
+      <div className={cn('min-w-0 flex-1', soloSuyas && 'max-lg:flex-none')}>
+        <p className={cn('flex min-h-[1.3125rem] items-center text-[0.875rem]', soloSuyas && 'max-lg:justify-center')}>
+          {cancelada ? (
+            <span className="inline-flex items-center gap-[0.4375rem]">
+              <CircleX aria-hidden className="size-[1.125rem] shrink-0" strokeWidth={1.8} />
+              Cancelada
+            </span>
+          ) : (
+            <>
+              <Cuando {...cuandoEmpieza(c, ahora, 'celular')} className="lg:hidden" />
+              <Cuando {...cuandoEmpieza(c, ahora, 'computadora')} className="max-lg:hidden" />
+            </>
+          )}
+        </p>
+        <h2
+          className={cn(
+            'font-heading text-[2.25rem] leading-[1.05] font-normal tracking-[-.02em] lg:text-[2rem] lg:leading-[1.05]',
+            soloSuyas && 'max-lg:text-[3.125rem] max-lg:leading-[1.05]',
+            // .6 y no el .5 del dibujo: sobre arena, con .5 la letra grande no llega a 3:1.
+            cancelada && 'line-through decoration-[1.5px] opacity-60',
+          )}
+        >
+          {timeLabel(c.time)}
+        </h2>
+        <p className="mt-[3px] text-[0.9375rem]">
+          {cancelada ? `La canceló ${c.cancelada?.por ?? 'el estudio'}` : `${soloSuyas ? 'Tu clase' : `con ${c.coach.first}`} · ${llena ? 'llena' : `${c.ocupados} de ${c.lugares.length} lugares`}`}
+        </p>
+      </div>
+      {!cancelada && (a.mover || a.cambiarCoach || a.cancelar) && <MenuDeClase clase={c} className={soloSuyas ? 'max-lg:absolute max-lg:top-3 max-lg:right-3' : undefined} />}
+    </header>
+  );
+}
+
+/** La foto de la coach en arco (`d-ft.xl` en `d-kv`): 72 × 92 en celular y 64 × 82 en computadora; sin foto, su inicial. */
+function FotoDeCoach({ coach, gris }: { coach: ClaseEquipo['coach']; gris: boolean }) {
+  const cls = cn(
+    'grid h-[5.75rem] w-[4.5rem] shrink-0 place-items-center overflow-hidden rounded-[999px_999px_0.875rem_0.875rem] bg-surface object-cover object-top lg:h-[5.125rem] lg:w-16',
+    gris && 'opacity-70 grayscale',
+  );
+  if (coach.photo) return <img src={coach.photo} alt="" decoding="async" className={cls} />;
+  return (
+    <span aria-hidden className={cls}>
+      <b className="font-heading text-[2.375rem] font-normal lg:text-[2.125rem]">{coach.first.trim().charAt(0).toUpperCase()}</b>
+    </span>
+  );
+}
+
+/** Arriba de la hora: «Sigue en 8 min», «En clase» o «Ya terminó» con su punto tierra (`d-cu-t`, libre-d.css:17-18), que late mientras sigue o está en curso (:530). */
+function Cuando({ texto, punto, className }: { texto: string; punto: boolean; className?: string }) {
+  if (!punto) return <span className={className}>{texto}</span>;
+  return (
+    <span className={cn('inline-flex items-center gap-[0.4375rem] font-medium whitespace-nowrap', className)}>
+      <i
+        aria-hidden
+        className={cn(
+          'relative size-2 shrink-0 rounded-full bg-em',
+          texto !== 'Ya terminó' && "motion-safe:after:absolute motion-safe:after:inset-0 motion-safe:after:animate-ping motion-safe:after:rounded-full motion-safe:after:bg-em motion-safe:after:[animation-duration:2.2s] motion-safe:after:content-['']",
+        )}
+      />
+      {texto}
+    </span>
+  );
+}
+
+type Opcion = { texto: string; Icono: LucideIcon; hoja: HojaDeClases; rojo?: boolean };
+
+/**
+ * Los tres puntos: lo que se hace con la clase, según `acceso`. En el orden y con los textos del dibujo (p1-linea.js:99 y
+ * 114). Computadora: el menú chico (`c-mas`, libre-c.css:207-210). Celular: la hoja que sube, con sus opciones
+ * (`d-ops`/`d-op`, libre-d.css:244-247) y «Cerrar» (p1-linea.js:98-100).
+ */
+function MenuDeClase({ clase: c, className }: { clase: ClaseEquipo; className?: string }) {
+  const { abrir } = useHojasDeClases();
+  const [enCelular, setEnCelular] = useState(false);
+  const eligio = useRef(false);
+  const opciones: Opcion[] = [];
+  if (c.acceso.cambiarCoach) opciones.push({ texto: 'Cambiar de coach', Icono: ArrowRightLeft, hoja: { tipo: 'coach', clase: c } });
+  if (c.acceso.mover) opciones.push({ texto: 'Mover la clase', Icono: Calendar, hoja: { tipo: 'mover', clase: c } });
+  if (c.acceso.cancelar) opciones.push({ texto: 'Cancelar la clase', Icono: CircleX, hoja: { tipo: 'cancelar-clase', clase: c }, rojo: true });
+  return (
+    <div className={cn('shrink-0 self-start', className)}>
+      <Menu.Root>
+        <Menu.Trigger render={<Button variant="icono" size="icon" aria-label="Más opciones de la clase" className="hidden lg:inline-flex" />}>
+          <Ellipsis aria-hidden strokeWidth={1.8} />
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Positioner side="bottom" align="end" sideOffset={8} className="z-50 outline-none">
+            <Menu.Popup className="min-w-[12.5rem] rounded-[1.125rem] bg-surface p-1.5 text-ink shadow-[0_0_0_1px_var(--line),0_14px_30px_-14px_rgba(70,48,24,.3)] outline-none motion-safe:transition-[opacity,translate] motion-safe:duration-150 motion-safe:ease-ui data-ending-style:opacity-0 data-starting-style:-translate-y-1 data-starting-style:opacity-0">
+              {opciones.map((o) => (
+                <Menu.Item
+                  key={o.texto}
+                  onClick={() => abrir(o.hoja)}
+                  className={cn('flex min-h-11 cursor-pointer items-center rounded-[0.75rem] px-3.5 text-[0.9375rem] outline-none data-highlighted:bg-background', o.rojo ? 'text-irreversible' : 'data-highlighted:text-em')}
+                >
+                  {o.texto}
+                </Menu.Item>
+              ))}
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
+      <Button
+        variant="icono"
+        size="icon"
+        aria-label="Más opciones de la clase"
+        aria-haspopup="dialog"
+        className="lg:hidden"
+        onClick={() => {
+          eligio.current = false;
+          setEnCelular(true);
+        }}
+      >
+        <Ellipsis aria-hidden strokeWidth={1.8} />
+      </Button>
+      <Sheet
+        open={enCelular}
+        onOpenChange={setEnCelular}
+        title={`La clase de ${laHora(c.time)}`}
+        // Al elegir, el foco ya es de la hoja que se abre: esta no lo regresa a los tres puntos.
+        finalFocus={() => !eligio.current}
+        footer={
+          <Button variant="secondary" onClick={() => setEnCelular(false)}>
+            Cerrar
+          </Button>
+        }
+      >
+        <div className="flex flex-col divide-y divide-hair">
+          {opciones.map((o) => (
+            <button
+              key={o.texto}
+              type="button"
+              onClick={() => {
+                eligio.current = true;
+                setEnCelular(false);
+                abrir(o.hoja);
+              }}
+              className={cn(
+                'flex min-h-14 items-center gap-3.5 text-left text-[1.0625rem] outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ink motion-safe:transition-[scale] motion-safe:duration-[160ms] motion-safe:ease-ui motion-safe:active:scale-[.975]',
+                o.rojo && 'text-irreversible',
+              )}
+            >
+              <o.Icono aria-hidden className="size-[1.375rem] shrink-0" strokeWidth={1.8} />
+              {o.texto}
+            </button>
+          ))}
+        </div>
+      </Sheet>
+    </div>
+  );
+}
+
+/**
+ * La nota del equipo (`b1-nota`, p1-linea.css:128-134): el servidor la manda solo a quien puede leerla y `acceso.nota` dice
+ * quién la escribe aquí. `alCentro`: bajo la cabecera de la coach en celular, al centro y sin ícono (:133-134).
+ */
+function NotaDeClase({ clase: c, alCentro }: { clase: ClaseEquipo; alCentro: boolean }) {
+  const campo = useId();
+  const [editando, setEditando] = useState(false);
+  const [texto, setTexto] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [guardando, empezar] = useTransition();
+  // Al cerrar el campo, el foco regresa al botón que lo abrió.
+  const regresaElFoco = useRef(false);
+  if (!c.acceso.nota && !c.nota) return null;
+
+  const lugar = cn('flex items-start gap-2.5 text-left text-[0.9375rem] leading-[1.4] wrap-anywhere', alCentro && 'max-lg:self-center max-lg:text-center');
+  const icono = <Pencil aria-hidden className={cn('mt-0.5 size-[1.125rem] shrink-0 text-em', alCentro && 'max-lg:hidden')} strokeWidth={1.8} />;
+  if (!c.acceso.nota) {
+    return (
+      <p className={lugar}>
+        {icono}
+        {c.nota}
+      </p>
+    );
+  }
+
+  const abrirla = () => {
+    setTexto(c.nota ?? '');
+    setError(null);
+    setEditando(true);
+  };
+  const enfocar = (el: HTMLButtonElement | null) => {
+    if (!el || !regresaElFoco.current) return;
+    regresaElFoco.current = false;
+    el.focus();
+  };
+  if (!editando) {
+    return c.nota ? (
+      <button
+        ref={enfocar}
+        type="button"
+        onClick={abrirla}
+        className={cn(lugar, '-my-2.5 min-h-11 rounded-[0.75rem] py-2.5 outline-none hover:text-em focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ink active:opacity-60')}
+      >
+        {icono}
+        <span>
+          <span className="sr-only">Cambiar la nota: </span>
+          {c.nota}
+        </span>
+      </button>
+    ) : (
+      <Button ref={enfocar} variant="link" onClick={abrirla} className={cn('-my-2 gap-1.5 self-start', alCentro && 'max-lg:self-center')}>
+        <Pencil aria-hidden className="size-[1.125rem]" strokeWidth={1.8} />
+        Dejar una nota para el equipo
+      </Button>
+    );
+  }
+
+  const cerrar = () => {
+    regresaElFoco.current = true;
+    setEditando(false);
+  };
+  const guardar = () => {
+    setError(null); // fuera de la transición: así se quita ya y el mismo error se vuelve a mecer
+    empezar(async () => {
+      const r = await guardarNotaAction({ classId: c.id, text: texto.trim() }).catch(sinRed);
+      // Dentro de la transición: el campo se va cuando la nota nueva ya llegó, sin que se asome la de antes.
+      startTransition(() => (r.ok ? cerrar() : setError(r.message)));
+    });
+  };
+  return (
+    // El campo entra al abrirse (D-47); el error se mece una vez y toma el lugar del apoyo (D-54).
+    <Entra className="flex w-full flex-col gap-1.5">
+      <label htmlFor={campo} className="text-[0.8125rem] font-medium">
+        Nota para el equipo
+      </label>
+      <div className="relative">
+        {/* Sin `maxLength`: cuenta unidades UTF-16 y el servidor cuenta letras; se corta con `cortarNota`. */}
+        <Textarea
+          id={campo}
+          autoFocus
+          rows={3}
+          value={texto}
+          onChange={(e) => setTexto(cortarNota(e.target.value, NOTA_MAX))}
+          aria-describedby={`${campo}-apoyo`}
+          aria-invalid={error ? true : undefined}
+          className="block field-sizing-content min-h-[4.25rem] resize-none pt-3 pb-[1.625rem] leading-[1.4]"
+        />
+        <span className="pointer-events-none absolute right-3.5 bottom-2 text-[0.75rem] text-muted-ink tabular-nums">
+          {largoDeNota(texto)} de {NOTA_MAX}
+        </span>
+      </div>
+      {error ? (
+        <p key={error} id={`${campo}-apoyo`} role="alert" className="mece text-[0.8125rem] font-medium text-em">
+          {error}
+        </p>
+      ) : (
+        <p id={`${campo}-apoyo`} className="text-[0.8125rem] text-muted-ink">
+          No escribas datos de salud aquí
+        </p>
+      )}
+      <div className="flex flex-wrap justify-end gap-x-2">
+        <Button variant="ghost" size="sm" disabled={guardando} onClick={cerrar}>
+          Cancelar
+        </Button>
+        <Button size="sm" loading={guardando} onClick={guardar}>
+          Guardar
+        </Button>
+      </div>
+    </Entra>
+  );
+}
+
+/** Los lugares, las alumnas, la fila de espera y los botones de abajo. La marca se ve al tocar, arriba y en su renglón a la vez. */
+function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boolean; reservar: React.ReactNode }) {
+  const [corrigiendo, setCorrigiendo] = useState(false);
+  const reservas = useMemo(() => c.lugares.flatMap((l) => (l.reserva ? [{ lugar: l.reformer.label, r: l.reserva }] : [])), [c.lugares]);
+  const delServidor = useMemo(() => new Map<string, Marca>(reservas.map(({ r }) => [r.id, marcaDe(r)])), [reservas]);
+  // Vuelve a lo que diga el servidor al terminar: `pasarListaAction` refresca la pantalla.
+  const [marcas, ponerMarca] = useOptimistic(delServidor, (antes, n: { id: string; marca: Marca }) => new Map(antes).set(n.id, n.marca));
+  // La que se acaba de marcar da un brinquito (`d-pop`); al abrir la clase, ninguna.
+  const [brinca, setBrinca] = useState<string | null>(null);
+  const [, empezar] = useTransition();
+  const marcar = (id: string, marca: Marca) => {
+    setBrinca(id);
+    empezar(async () => {
+      ponerMarca({ id, marca });
+      const r = await pasarListaAction({ bookingId: id, mark: marca ?? 'sin_marcar' }).catch(sinRed);
+      if (!r.ok) toast.error(r.message);
+    });
+  };
+  const corrige = corrigiendo && c.acceso.corregirLista;
+  const llegaron = reservas.filter(({ r }) => marcas.get(r.id) === 'llego').length;
+  const empezada = c.terminada || reservas.some(({ r }) => marcas.get(r.id) != null);
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5">
+        <span aria-hidden className="flex flex-wrap gap-[0.3125rem]">
+          {c.lugares.map((l) => (
+            <Lugar key={l.reformer.id} lugar={l} marca={l.reserva ? (marcas.get(l.reserva.id) ?? null) : null} brinca={l.reserva?.id === brinca} />
+          ))}
+        </span>
+        {empezada && (
+          <p className="flex items-baseline gap-2 text-[0.9375rem] whitespace-nowrap text-muted-ink">
+            <b className="font-heading text-[1.375rem] font-normal text-ink">
+              {llegaron} de {reservas.length}
+            </b>
+            {llegaron === 1 ? 'llegó' : 'llegaron'}
+          </p>
+        )}
+      </div>
+      <ul className="flex flex-col gap-2.5 lg:gap-0">
+        {reservas.map(({ lugar, r }) => (
+          <RenglonAlumna
+            key={r.id}
+            clase={c}
+            reserva={r}
+            lugar={lugar}
+            esHoy={esHoy}
+            marca={marcas.get(r.id) ?? null}
+            pendiente={empezada && !c.terminada}
+            brinca={brinca === r.id}
+            corrige={corrige}
+            alMarcar={(m) => marcar(r.id, m)}
+          />
+        ))}
+      </ul>
+      {c.fila.length > 0 && (
+        <section aria-label="En espera" className="mt-1.5 flex flex-col gap-2">
+          <h3 className="text-[0.75rem] leading-[1.5] font-semibold tracking-[.2em] text-muted-ink uppercase">En espera</h3>
+          <ol className="flex flex-col gap-2">
+            {c.fila.map((f, i) => (
+              <li key={f.alumna.id} className="flex items-center gap-3 text-base">
+                <span aria-hidden className="grid size-[1.625rem] shrink-0 place-items-center rounded-full text-[0.8125rem] shadow-[inset_0_0_0_1px_var(--line-2)]">
+                  {i + 1}
+                </span>
+                <span className="min-w-0 wrap-anywhere">{nombreCorto(f.alumna)}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      {(c.acceso.corregirLista || reservar) && (
+        <div className="mt-3.5 flex flex-wrap gap-2.5 lg:justify-center">
+          {c.acceso.corregirLista && (
+            <Button variant="secondary" onClick={() => setCorrigiendo((x) => !x)}>
+              {corrige ? <Check aria-hidden className="size-[1.125rem]" /> : <Pencil aria-hidden className="size-[1.125rem]" />}
+              {corrige ? 'Listo' : 'Corregir la lista'}
+            </Button>
+          )}
+          {reservar}
+        </div>
+      )}
+    </>
+  );
+}
+
+const CARBON = 'bg-ink text-background';
+const BRINCO = 'motion-safe:animate-[luma-pop_.22s_var(--e-ui)]';
+
+/** Un lugar (`d-lug-c`, libre-d.css:382-385): la inicial de quien lo tiene; oscuro si ya llegó, en tierra si faltó, punteado si está libre y arena si está apartado para la espera. */
+function Lugar({ lugar: l, marca, brinca }: { lugar: LugarEquipo; marca: Marca; brinca: boolean }) {
+  return (
+    <i
+      className={cn(
+        'grid size-9 place-items-center rounded-full text-[0.875rem] font-semibold not-italic motion-safe:transition-[background-color,color] motion-safe:duration-200 motion-safe:ease-ui',
+        l.reserva
+          ? marca === 'llego'
+            ? CARBON
+            : marca === 'falta'
+              ? 'text-em shadow-[inset_0_0_0_1.5px_var(--em)]'
+              : 'text-muted-ink shadow-[inset_0_0_0_1.5px_var(--line-2)]'
+          : l.apartado
+            ? 'bg-arena'
+            : 'border-[1.5px] border-dashed border-line-2',
+        brinca && marca && BRINCO,
+      )}
+    >
+      {l.reserva?.alumna.name.trim().charAt(0).toUpperCase()}
+    </i>
+  );
+}
+
+type RenglonProps = {
+  clase: ClaseEquipo;
+  reserva: ReservaEquipo;
+  /** El de su reformer («4»). */
+  lugar: string;
+  esHoy: boolean;
+  marca: Marca;
+  /** La lista ya empezó y la clase no termina: la que no tiene marca dice «Aún no». */
+  pendiente: boolean;
+  brinca: boolean;
+  corrige: boolean;
+  alMarcar: (marca: Marca) => void;
+};
+
+/**
+ * Una alumna en la lista (`d-al`, libre-d.css:214-222 y 230-236): en celular, su tarjeta; en computadora, un renglón. Su
+ * nombre abre lo suyo; a la derecha, el círculo con que la coach marca que llegó (`c-lle`, libre-c.css:221-223), lo que
+ * dice la lista a quien solo la ve, o la pista al corregirla.
+ */
+function RenglonAlumna({ clase: c, reserva: r, lugar, esHoy, marca, pendiente, brinca, corrige, alMarcar }: RenglonProps) {
+  const { abrir } = useHojasDeClases();
+  const nombre = nombreCorto(r.alumna);
+  const marcaAqui = c.acceso.pasarLista && !corrige;
+  // Con el círculo no hay dónde leer «Faltó» (solo dice si llegó): va con sus señas.
+  const senas = [`Lugar ${lugar}`, ...(marcaAqui && marca === 'falta' ? ['Faltó'] : []), ...senasDe(r, esHoy)];
+  const salud = textoDeSalud(r.salud);
+  return (
+    <li className="flex flex-wrap items-center gap-x-2 rounded-[1.375rem] bg-surface py-1 pr-3 pl-1.5 shadow-card lg:rounded-none lg:border-t lg:border-line lg:bg-transparent lg:p-0 lg:shadow-none">
+      <button
+        type="button"
+        onClick={() => abrir({ tipo: 'alumna', clase: c, reserva: r })}
+        className="group flex min-h-[3.875rem] min-w-[8.5rem] flex-1 items-center gap-3 rounded-[1.125rem] p-1.5 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ink active:opacity-60 lg:min-h-[3.625rem] lg:px-0"
+      >
+        <Avatar name={r.alumna.name} className="size-10 text-[0.9375rem]" />
+        <span className="flex min-w-0 flex-col gap-0.5 leading-[1.3] wrap-anywhere">
+          <b className="text-[1.0625rem] font-medium lg:text-base lg:leading-[1.3] lg:group-hover:text-em">{nombre}</b>
+          <span className="text-[0.875rem] text-muted-ink">{senas.join(' · ')}</span>
+          {salud && (
+            <span className="flex items-start gap-1.5 text-[0.875rem] text-muted-ink">
+              <HeartPulse aria-hidden className="size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
+              <span className="line-clamp-2">
+                <span className="sr-only">Cuidar: </span>
+                {salud}
+              </span>
+            </span>
+          )}
+        </span>
+      </button>
+      {corrige ? (
+        // Si no cabe a la derecha del nombre, baja debajo. Sin `selectOnFocus`: mover las flechas no marca (cada marca se
+        // guarda sola); Espacio o Enter eligen.
+        <Pista label={`Marca de ${nombre}`} selectOnFocus={false} options={MARCAS} value={marca} onChange={alMarcar} className="my-1.5 w-[10.5rem] max-lg:ml-auto lg:w-auto" />
+      ) : marcaAqui ? (
+        <button
+          type="button"
+          aria-pressed={marca === 'llego'}
+          aria-label={`Marcar a ${nombre}: llegó`}
+          onClick={() => alMarcar(marca === 'llego' ? null : 'llego')}
+          className={cn(
+            // 40 a la vista en computadora (libre-d.css:235) y 48 para tocar, con `before`.
+            "relative grid size-12 shrink-0 place-items-center rounded-full outline-none before:absolute before:-inset-1 before:rounded-full before:content-[''] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-[scale,background-color,color,box-shadow] motion-safe:duration-200 motion-safe:ease-ui motion-safe:active:scale-[.94] max-lg:before:inset-0 lg:size-10",
+            marca === 'llego' ? CARBON : 'text-transparent shadow-[inset_0_0_0_1.5px_var(--line-2)]',
+            brinca && marca === 'llego' && BRINCO,
+          )}
+        >
+          <Check aria-hidden className="size-[1.375rem]" strokeWidth={1.8} />
+        </button>
+      ) : marca === 'llego' ? (
+        <span className="mr-1.5 inline-flex items-center gap-[0.3125rem] text-[0.875rem] font-medium whitespace-nowrap lg:mr-0">
+          <Check aria-hidden className="size-[1.125rem]" strokeWidth={1.8} />
+          Llegó
+        </span>
+      ) : marca === 'falta' || pendiente ? (
+        <span className="mr-1.5 text-[0.875rem] whitespace-nowrap text-muted-ink lg:mr-0">{marca === 'falta' ? 'Faltó' : 'Aún no'}</span>
+      ) : null}
+    </li>
+  );
+}
