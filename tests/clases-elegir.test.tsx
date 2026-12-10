@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { PastillaHora, TarjetaCoach, useRejilla } from '@/app/panel/clases/elegir';
@@ -20,6 +21,39 @@ describe('las piezas para elegir horas y coaches (bloque 6, abrir6)', () => {
     expect(conTab('10:00')).toEqual(['- tachada', '-', 'tab']);
     expect(conTab(null)).toEqual(['- tachada', 'tab', '-']);
     expect(conTab('08:00')).toEqual(['- tachada', 'tab', '-']);
+  });
+
+  it('las flechas pasan a la siguiente que se puede, la eligen y dan la vuelta; mientras guarda no mueven nada', () => {
+    const horas = ['08:00', '09:00', '10:00', '11:00'].map((value) => ({ value, libre: value !== '10:00' }));
+    const armar = (quieto?: boolean) => {
+      const elegidas: string[] = [];
+      const foco: number[] = [];
+      let teclasDe: ReturnType<typeof useRejilla> = () => teclas;
+      function Rejilla() {
+        teclasDe = useRejilla(horas, '09:00', (v) => elegidas.push(v), quieto);
+        return null;
+      }
+      renderToStaticMarkup(<Rejilla />);
+      horas.forEach((_, i) => teclasDe(i).ref({ focus: () => foco.push(i) } as unknown as HTMLButtonElement));
+      const tecla = (i: number, key: string) => {
+        let frenada = false;
+        teclasDe(i).onKeyDown({ key, preventDefault: () => (frenada = true) } as unknown as KeyboardEvent);
+        return frenada;
+      };
+      return { elegidas, foco, tecla };
+    };
+    const r = armar();
+    expect(r.tecla(1, 'ArrowRight')).toBe(true); // salta la tachada
+    r.tecla(3, 'ArrowDown');
+    r.tecla(0, 'ArrowLeft');
+    r.tecla(3, 'Home');
+    expect(r.tecla(0, 'a')).toBe(false);
+    expect(r.foco).toEqual([3, 0, 3, 0]);
+    expect(r.elegidas).toEqual(['11:00', '08:00', '11:00', '08:00']);
+    const q = armar(true);
+    expect(q.tecla(1, 'ArrowRight')).toBe(true); // sin esto, la hoja se desplazaría
+    expect(q.foco).toEqual([]);
+    expect(q.elegidas).toEqual([]);
   });
 
   it('la elegida cambia la sombra por el aro; el foco se dibuja (outline-solid)', () => {

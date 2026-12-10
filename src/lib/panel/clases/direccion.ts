@@ -36,3 +36,18 @@ export function hrefClases(d: Partial<DireccionClases>): string {
   }
   return p.length > 0 ? `/panel/clases?${p.join('&')}` : '/panel/clases';
 }
+
+/*
+ * Abrir y cerrar una clase sin dejar entradas de más en el historial (contrato de A5). `aqui`: la clase que tiene el día justo
+ * detrás, porque se abrió desde él en esta visita; `abierta`: la que de verdad se ve (una dirección con una clase que esta
+ * persona no ve no abre ninguna).
+ */
+
+/** Con otra ya abierta, la nueva toma su lugar: cerrarla deja el día solo si la de antes lo tenía detrás. */
+export function alAbrirClase(o: { aqui: string | null; abierta: string | null; nueva: string }): { como: 'push' | 'replace'; aqui: string | null } {
+  if (o.abierta === null) return { como: 'push', aqui: o.nueva };
+  return { como: 'replace', aqui: o.aqui === o.abierta ? o.nueva : null };
+}
+
+/** `back` solo si la de detrás es el día: si se llegó directo, o un aviso abrió otra encima, el día toma su lugar. */
+export const alCerrarClase = (o: { aqui: string | null; abierta: string | null }): 'back' | 'replace' => (o.aqui !== null && o.aqui === o.abierta ? 'back' : 'replace');

@@ -2,7 +2,7 @@ import { laHora, timeLabel } from '@/lib/booking/time';
 import { turnoDe } from '@/lib/booking/turno';
 import type { CuadroAbrir, HoraParaAbrir } from '@/lib/equipo/cuadro-abrir';
 import { elDia } from './dia';
-import { textoDeFallo } from './textos';
+import { sinInternet, textoDeFallo } from './textos';
 
 /*
  * «Agregar una clase» (spec 6.2, D-50 y D-55; bloque 6, `abrir6`): a cualquier hora en punto de 6:00 AM a 9:00 PM. El
@@ -12,10 +12,16 @@ import { textoDeFallo } from './textos';
 
 export const UNA_EXTRA = 'Una clase extra, a la hora que elijas';
 export const SOLO_ESTA_VEZ = 'Es solo esta vez; el horario fijo va en Ajustes.';
-const NO_SE_AGREGO = 'No se pudo agregar la clase.';
-export const NO_SE_PUDO_AGREGAR = `${NO_SE_AGREGO} Vuelve a intentar.`;
-/** Sin red no llegó respuesta (`intentar` da `null`): lo elegido se queda. */
-export const SIN_RED_AL_AGREGAR = `${NO_SE_AGREGO} Revisa tu internet y vuelve a intentar.`;
+const NO_SE_AGREGO = 'No se pudo agregar la clase';
+export const NO_SE_PUDO_AGREGAR = `${NO_SE_AGREGO}. Vuelve a intentar.`;
+
+/*
+ * Dos textos que aún no aprueba el usuario (2026-12-10): solo se escriben aquí.
+ */
+/** Se fue el internet después de mandarla y el reintento choca en esa misma hora: pudo haberse guardado la primera vez. */
+export const puedeSerLaTuya = (time: string) => `Ya hay clase a ${laHora(time)}: puede ser la que acabas de agregar. Revisa el día.`;
+/** Hoy, sin horas de siempre libres: unas pudieron pasar sin tener clase. */
+const YA_NO_QUEDAN = 'Ya no quedan horas de siempre.';
 
 /** Las horas de siempre que siguen libres, en orden: salen primero y la primera viene elegida. */
 export const deSiempreLibres = (horas: readonly HoraParaAbrir[]) => horas.filter((h) => h.deSiempre && h.libre);
@@ -39,9 +45,12 @@ export function otraAbierta(horas: readonly HoraParaAbrir[], hora: string | null
   return sie.length === 0 || (hora !== null && !sie.some((h) => h.time === hora));
 }
 
-/** Quién viene elegida: la del turno de esa hora (se parte a las 14:00); si nadie lo da, la del otro; si no, la primera. */
+/**
+ * Quién viene elegida: la del turno de esa hora (se parte a las 14:00); si nadie lo da, la del otro; si no, la primera. Sin
+ * hora, la de la tarde (`elec6`, p6-linea.js:92).
+ */
 export function coachDelTurno(c: Pick<CuadroAbrir, 'manana' | 'tarde' | 'coaches'>, hora: string | null): string | null {
-  const manana = (hora ? turnoDe(hora) : 'manana') === 'manana';
+  const manana = hora !== null && turnoDe(hora) === 'manana';
   return (manana ? (c.manana ?? c.tarde) : (c.tarde ?? c.manana)) ?? c.coaches[0]?.id ?? null;
 }
 
@@ -56,9 +65,14 @@ const TEXTO_DA = { manana: 'Da la mañana', tarde: 'Da la tarde', todo: 'Da todo
 /** «Da la mañana», «Da la tarde», «Da todo el día» o «Libre» (computadora y lector de pantalla). */
 export const textoDa = (d: QueDa) => TEXTO_DA[d ?? 'libre'];
 
-/** El renglón de las tachadas, con «Otra hora» abierta (spec 3, tabla); antes, si no queda hora de siempre libre. */
-export function pieTachadas(horas: readonly HoraParaAbrir[], esHoy: boolean): string {
-  const sin = deSiempreLibres(horas).length === 0 ? 'Las horas de siempre ya tienen clase este día. ' : '';
+/**
+ * El renglón de las tachadas, con «Otra hora» abierta (spec 3, tabla); antes, si no queda hora de siempre libre. `null` si
+ * no hay ninguna tachada.
+ */
+export function pieTachadas(horas: readonly HoraParaAbrir[], esHoy: boolean): string | null {
+  if (horas.every((h) => h.libre)) return null;
+  const agotadas = horas.some((h) => h.deSiempre) && deSiempreLibres(horas).length === 0;
+  const sin = agotadas ? `${esHoy ? YA_NO_QUEDAN : 'Las horas de siempre ya tienen clase este día.'} ` : '';
   return `${sin}${esHoy ? 'Las tachadas ya pasaron o ya tienen clase.' : 'Las tachadas ya tienen clase.'}`;
 }
 
@@ -77,11 +91,19 @@ export const tachaLaHora = (r: { message: string; field?: string }) =>
 export const textoListoAgregar = (p: { dia: string; hoy: string; time: string; coach: string }) =>
   `Listo. Ya hay clase ${p.dia === p.hoy ? 'hoy' : `el ${elDia(p.dia)}`} a ${laHora(p.time)} con ${p.coach}.`;
 
-/** El error de la hoja: el del servidor si dice qué pasó; si no, el de la hoja. `null`: no llegó respuesta (sin red). */
-export const errorAlAgregar = (r: { message: string } | null) => (r ? textoDeFallo(r, NO_SE_PUDO_AGREGAR) : SIN_RED_AL_AGREGAR);
+type Fallo = { message: string; field?: string } | null;
 
-/** El aviso si cerraron la hoja mientras guardaba: siempre dice que la clase no se agregó. */
-export function noSeAgrego(r: { message: string } | null): string {
-  const t = errorAlAgregar(r);
-  return t.startsWith(NO_SE_AGREGO) ? t : `${NO_SE_AGREGO} ${t}`;
+/**
+ * El error de la hoja: el del servidor si dice qué pasó; si no, el de la hoja. `null`: no llegó respuesta (sin red).
+ * `perdida`: la hora, si un intento anterior a esa misma hora se quedó sin respuesta.
+ */
+export function errorAlAgregar(r: Fallo, perdida?: string): string {
+  if (!r) return sinInternet(NO_SE_AGREGO);
+  return perdida !== undefined && r.field === 'time' ? puedeSerLaTuya(perdida) : textoDeFallo(r, NO_SE_PUDO_AGREGAR);
+}
+
+/** El aviso si cerraron la hoja mientras guardaba: dice que la clase no se agregó, salvo si puede ser que sí. */
+export function noSeAgrego(r: Fallo, perdida?: string): string {
+  const t = errorAlAgregar(r, perdida);
+  return t.startsWith(NO_SE_AGREGO) || (perdida !== undefined && t === puedeSerLaTuya(perdida)) ? t : `${NO_SE_AGREGO}. ${t}`;
 }

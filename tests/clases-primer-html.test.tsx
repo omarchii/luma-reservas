@@ -2,25 +2,27 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { studioInstant } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
+import type { PermissionKey } from '@/lib/permissions/catalog';
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, replace: () => {}, back: () => {}, refresh: () => {} }) }));
 const { ClasesVista } = await import('@/app/panel/clases/clases-vista');
 
 const HOY = '2026-12-09';
-const c = (time: string): ClaseEquipo => ({
+const c = (time: string, extra: Partial<ClaseEquipo> = {}): ClaseEquipo => ({
   id: time, localDate: HOY, time, startsAt: studioInstant(HOY, time), durationMinutes: 50, status: 'programada', terminada: false, cancelReason: null,
   cancelada: null, ofreceLugar: false, movidaDe: null, coach: { id: 'a', first: 'Andrea', name: 'Andrea', photo: null } as unknown as ClaseEquipo['coach'],
   ocupados: 0, nota: null, fila: [], acceso: { esSuya: false } as ClaseEquipo['acceso'],
   lugares: Array.from({ length: 5 }, (_, i) => ({ reformer: { id: `${i}`, number: i + 1, label: `${i + 1}` }, reserva: null, apartado: false })),
+  ...extra,
 });
-const html = (leido: string) =>
+const html = (leido: string, o: { dia?: string; data?: ClaseEquipo[]; permisos?: PermissionKey[] } = {}) =>
   renderToStaticMarkup(
     <ClasesVista
-      direccion={{ dia: HOY, clase: null, vista: 'dia', semana: null }}
+      direccion={{ dia: o.dia ?? HOY, clase: null, vista: 'dia', semana: null }}
       ventana={{ hoy: HOY, desde: '2026-11-09', vistaHasta: '2026-12-16', abiertosAntes: [], armadoHasta: '2026-12-23', descansa: [], listaAbreMinutos: 30 }}
-      permisos={['clases.ver_todas']}
-      dia={{ ok: true, data: [c('08:00'), c('09:00'), c('10:00')] }}
+      permisos={o.permisos ?? ['clases.ver_todas']}
+      dia={{ ok: true, data: o.data ?? [c('08:00'), c('09:00'), c('10:00')] }}
       clase={null}
       semana={null}
       foto={null}
@@ -47,5 +49,44 @@ describe('el primer HTML de Clases lleva la hora del servidor', () => {
   });
   it('sin ninguna por empezar, no sale', () => {
     expect(html('10:00')).not.toContain('La que sigue');
+  });
+});
+
+describe('cómo va cada clase de hoy, en su tarjeta', () => {
+  /** El enlace de esa clase, con sus dos formas (renglón y ficha). */
+  const tarjeta = (h: string, hora: string) => h.match(new RegExp(`<a [^>]*clase=${hora}.*?</a>`))?.[0] ?? '';
+  const veces = (s: string, t: string) => s.split(t).length - 1;
+
+  it('la que ya empezó dice «En clase» en lugar de «Quedan 5 lugares»; «La que sigue», solo «Sigue en 8 min»', () => {
+    const h = html('08:52', { data: [c('08:00', { durationMinutes: 60 }), c('09:00'), c('10:00')] });
+    const ocho = tarjeta(h, '08:00');
+    expect(ocho).toContain('aria-label="8:00 AM, con Andrea, 0 de 5, En clase"');
+    expect(veces(ocho, 'En clase</span>')).toBe(2); // una por forma; a la vista hay una
+    expect(ocho).not.toContain('Quedan');
+    const nueve = tarjeta(h, '09:00');
+    expect(nueve).toContain('Sigue en 8 min</span>');
+    expect(nueve).not.toMatch(/En clase|Ya terminó/);
+    const diez = tarjeta(h, '10:00');
+    expect(diez).toContain('Quedan 5 lugares');
+    expect(diez).not.toMatch(/En clase|Ya terminó|Sigue en/);
+  });
+
+  it('la que terminó dice «Ya terminó» y, una vez por forma, cuántas llegaron', () => {
+    const gerencia = tarjeta(html('10:00', { data: [c('08:00', { terminada: true })] }), '08:00');
+    expect(veces(gerencia, 'Ya terminó</span>')).toBe(2);
+    expect(veces(gerencia, 'Nadie reservó</b>')).toBe(2);
+    const coach = tarjeta(html('10:00', { data: [c('08:00', { terminada: true })], permisos: ['clases.ver_propias'] }), '08:00');
+    expect(veces(coach, 'Ya terminó</span>')).toBe(2);
+    expect(veces(coach, 'Nadie reservó</')).toBe(2);
+  });
+
+  it('cancelada, en un día que pasó o en uno sin abrir, no', () => {
+    const cancelada = tarjeta(html('08:30', { data: [c('08:00', { status: 'cancelada', cancelada: { origen: 'clase', por: 'Ximena' } })] }), '08:00');
+    expect(cancelada).toContain('Cancelada');
+    const otro = (dia: string, terminada: boolean) => tarjeta(html('08:30', { dia, data: [c('08:00', { localDate: dia, startsAt: studioInstant(dia, '08:00'), terminada })] }), '08:00');
+    for (const t of [cancelada, otro('2026-12-08', true), otro('2026-12-20', false)]) {
+      expect(t).not.toBe('');
+      expect(t).not.toMatch(/En clase|Ya terminó|Sigue en/);
+    }
   });
 });
