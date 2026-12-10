@@ -31,6 +31,19 @@ test('reservar por una alumna: buscarla, el día y la clase, el lugar, sin red, 
     await expect(elegido).toBeChecked();
     await expect(reservar).toBeEnabled();
   };
+  /** Desde la clase, eligiendo a una alumna de verdad: su renglón lleva «Cambiar» (no se reserva). */
+  const conCambiar = async () => {
+    await buscar();
+    await hoja.getByRole('searchbox', { name: '¿Para quién?' }).fill('mart');
+    await hoja.getByRole('button', { name: /Sofía Martínez/ }).first().click();
+    await expect(hoja.getByRole('button', { name: 'Cambiar de alumna' })).toBeVisible();
+  };
+  const suya = async () => {
+    await visit(page, `${RUTA}?abierta=suya`);
+    const clase = page.getByRole('dialog', { name: '¿A qué clase?' }).getByRole('button', { name: /Ya tiene lugar/ }).first();
+    await expect(clase).toBeDisabled();
+    await clase.scrollIntoViewIfNeeded();
+  };
   const llena = async () => {
     await visit(page, `${RUTA}?abierta=llena`);
     await expect(hoja.getByRole('heading', { name: 'Esta clase ya está llena' })).toBeVisible();
@@ -51,6 +64,8 @@ test('reservar por una alumna: buscarla, el día y la clase, el lugar, sin red, 
   await recorrerPiezas(page, info, [
     ['reservar', buscar],
     ['reservar-lugar', lugar],
+    ['reservar-cambiar', conCambiar],
+    ['reservar-suya', suya],
     [
       // Sin red: el error va solo, lo elegido se queda y no se va a la pantalla de error.
       'reservar-sin-red',
@@ -122,6 +137,8 @@ test('reservar por una alumna: buscarla, el día y la clase, el lugar, sin red, 
     ['reservar-flechas', () => clases('flechas')],
     ['reservar-estados', estados],
     ['reservar-lugar-mas-grande', con(lugar)],
+    ['reservar-cambiar-mas-grande', con(conCambiar)],
+    ['reservar-suya-mas-grande', con(suya)],
     ['reservar-llena-mas-grande', con(llena)],
     ['reservar-dias-mas-grande', con(() => clases('dias'))],
     ['reservar-flechas-mas-grande', con(() => clases('flechas'))],
