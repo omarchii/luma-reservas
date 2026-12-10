@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ClaseEquipo, LugarEquipo } from '@/lib/equipo/dia';
 import { SERVER_ERROR } from '@/lib/messages';
-import { MAX_MENSAJE, alumnasConLugar, contador, cortarMensaje, errorAlCancelarClase, noSeCancelo, textoListoCancelarClase, yaEstabaCancelada } from '@/lib/panel/clases/cancelar-clase';
+import { MAX_MENSAJE, alumnasConLugar, contador, cortarMensaje, errorAlCancelarClase, noSeCancelo, textoAvisamos, textoListoCancelarClase, yaEstabaCancelada } from '@/lib/panel/clases/cancelar-clase';
 
 const lugar = (status: 'reservada' | 'tomada' | 'falta' | null, apartado = false): LugarEquipo => ({
   reformer: { id: crypto.randomUUID(), number: 1, label: '1' },
@@ -20,6 +20,16 @@ describe('cancelar una clase (spec 6.2; cancelarP)', () => {
     const c: Pick<ClaseEquipo, 'lugares'> = { lugares: [lugar('reservada'), lugar('tomada'), lugar(null), lugar('falta'), lugar(null, true)] };
     expect(alumnasConLugar(c)).toBe(3);
     expect(alumnasConLugar({ lugares: [lugar(null)] })).toBe(0);
+  });
+
+  it('a quiénes se les avisa: el total, y si alguna de ellas había cancelado tarde, se dice', () => {
+    expect(textoAvisamos(0, 0)).toBeNull();
+    expect(textoAvisamos(4, 4)).toBe('Les avisamos en su app y por correo.');
+    expect(textoAvisamos(1, 1)).toBe('Le avisamos en su app y por correo.');
+    expect(textoAvisamos(2, 3)).toBe('Les avisamos a las 3, también a la que canceló tarde.');
+    expect(textoAvisamos(2, 4)).toBe('Les avisamos a las 4, también a las que cancelaron tarde.');
+    expect(textoAvisamos(0, 1)).toBe('Le avisamos a la que canceló tarde.');
+    expect(textoAvisamos(0, 2)).toBe('Les avisamos a las 2 que cancelaron tarde.');
   });
 
   it('el «Listo», con a cuántas se les avisó', () => {
@@ -41,11 +51,15 @@ describe('cancelar una clase (spec 6.2; cancelarP)', () => {
     expect(errorAlCancelarClase(YA_TERMINO)).toBe('Esta clase ya terminó.');
     expect(errorAlCancelarClase(FALLO)).toBe('No se pudo cancelar y nadie recibió aviso. Vuelve a intentar.');
     expect(errorAlCancelarClase(null)).toBe('No se pudo cancelar. Revisa tu internet y vuelve a intentar.');
+    // Un intento anterior se quedó sin respuesta: pudo haberse guardado y avisado.
+    expect(errorAlCancelarClase(FALLO, true)).toBe('No se pudo cancelar. Vuelve a intentar.');
+    expect(errorAlCancelarClase(YA_TERMINO, true)).toBe('Esta clase ya terminó.');
   });
 
   it('si cerraron la hoja mientras guardaba, el aviso dice de qué clase habla', () => {
     expect(noSeCancelo(null, '08:00')).toBe('No se pudo cancelar la clase de las 8:00 AM. Revisa tu internet y vuelve a intentar.');
     expect(noSeCancelo(FALLO, '08:00')).toBe('No se pudo cancelar la clase de las 8:00 AM y nadie recibió aviso. Vuelve a intentar.');
+    expect(noSeCancelo(FALLO, '08:00', true)).toBe('No se pudo cancelar la clase de las 8:00 AM. Vuelve a intentar.');
     expect(noSeCancelo(YA_TERMINO, '08:00')).toBe('No se pudo cancelar la clase de las 8:00 AM. Esta clase ya terminó.');
     expect(noSeCancelo(YA_ESTABA, '13:00')).toBe('La clase de la 1:00 PM ya estaba cancelada.');
   });
