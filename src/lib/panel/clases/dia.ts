@@ -1,6 +1,8 @@
 import { addDays, weekdayOf } from '@/lib/booking/time';
 import { turnoDe, type Turno } from '@/lib/booking/turno';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
+import { llegaron } from '@/lib/panel/lugares';
+import { hayLugarLibre, textoLugares } from '@/lib/panel/reservar';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import type { VentanaDeDias } from './ventana';
 
@@ -13,6 +15,8 @@ const numero = (fecha: string) => Number(fecha.slice(8, 10));
 const mes = (fecha: string) => MESES[Number(fecha.slice(5, 7)) - 1];
 
 export const puedeVerClases = (p: ReadonlySet<PermissionKey>) => p.has('clases.ver_todas') || p.has('clases.ver_propias');
+/** Cómo se llama la parte: quien no ve todas las clases tiene «Mis clases» (como en el menú, `partesDe`). */
+export const tituloDeClases = (p: ReadonlySet<PermissionKey>) => (p.has('clases.ver_todas') ? 'Clases' : 'Mis clases');
 
 /** «martes». */
 export const nombreDelDia = (fecha: string) => DIAS[weekdayOf(fecha)];
@@ -49,6 +53,43 @@ export function estadoDelDia(fecha: string, v: Pick<VentanaDeDias, 'hoy' | 'vist
  */
 export const sePuedeAbrir = (fecha: string, v: Pick<VentanaDeDias, 'armadoHasta'>) => fecha <= v.armadoHasta;
 
+/** Más lejos que esto de la ventana, la tira ya no llega seguida hasta el día pedido. */
+const HASTA_LEJOS = 62;
+
+/**
+ * Los días que recorre la tira de celular: de `desde` a `armadoHasta`. Si la dirección pide uno de fuera, llega hasta él; si
+ * está muy lejos (la dirección acepta cualquier fecha), solo su semana: siete días antes y siete después.
+ */
+export function diasDeLaTira(v: Pick<VentanaDeDias, 'desde' | 'armadoHasta'>, dia: string): string[] {
+  const lejos = dia < addDays(v.desde, -HASTA_LEJOS) || dia > addDays(v.armadoHasta, HASTA_LEJOS);
+  const desde = lejos ? addDays(dia, -7) : dia < v.desde ? dia : v.desde;
+  const hasta = lejos ? addDays(dia, 7) : dia > v.armadoHasta ? dia : v.armadoHasta;
+  const out: string[] = [];
+  for (let f = desde; f <= hasta; f = addDays(f, 1)) out.push(f);
+  return out;
+}
+
+/** Cómo se llama cada día de la tira para el lector de pantalla: en pantalla, que ya pasó o que aún no lo ven lo dice su ropa. */
+export function nombreEnLaTira(fecha: string, v: Pick<VentanaDeDias, 'hoy' | 'vistaHasta' | 'abiertosAntes'>): string {
+  const SENA: Record<EstadoDelDia, string> = { hoy: ', hoy', pasado: ', ya pasó', sinAbrir: ', las alumnas aún no lo ven', abierto: '' };
+  return `${elDia(fecha)}${fecha.slice(0, 7) === v.hoy.slice(0, 7) ? '' : ` de ${mes(fecha)}`}${SENA[estadoDelDia(fecha, v)]}`;
+}
+
+/**
+ * Los días que «Abrir ya» abre además del elegido y que la hoja nombra: los de en medio que las alumnas aún no ven. El
+ * servidor los abre todos (`conIntermedios`), también los de descanso (`ventana.descansa`): de esos solo se nombran los que
+ * tienen una clase agregada; uno vacío no (el dibujo no cuenta el domingo, p6-linea.js:140).
+ */
+export function intermediosDe(dia: string, v: Pick<VentanaDeDias, 'vistaHasta' | 'abiertosAntes' | 'descansa' | 'descansosConClase'>): string[] {
+  const vacio = (f: string) => v.descansa.includes(weekdayOf(f)) && !v.descansosConClase.includes(f);
+  const out: string[] = [];
+  for (let f = addDays(v.vistaHasta, 1); f < dia; f = addDays(f, 1)) if (!v.abiertosAntes.includes(f) && !vacio(f)) out.push(f);
+  return out;
+}
+
+/** «Mié 16»: el día en corto del boleto de «Abrir ya» (`dc6`, p6-linea.js:13). */
+export const diaCorto = (fecha: string) => `${mayuscula(DIAS_CORTOS[weekdayOf(fecha)].toLowerCase())} ${numero(fecha)}`;
+
 /** La mañana y la tarde (se parte a las 14:00, `turnoDe`), en orden y sin turnos vacíos. */
 export function turnosDe<T extends { time: string }>(clases: readonly T[]): { turno: Turno; clases: T[] }[] {
   return (['manana', 'tarde'] as const).map((turno) => ({ turno, clases: clases.filter((c) => turnoDe(c.time) === turno) })).filter((t) => t.clases.length > 0);
@@ -72,6 +113,45 @@ export function cierreDelDia(clases: readonly ConCancelada[]): 'dia' | 'manana' 
 export function quienCerro(clases: readonly ConCancelada[], parte: 'dia' | 'manana' | 'tarde'): string | null {
   const c = clases.find((x) => esDeCierre(x) && (parte === 'dia' || x.cancelada!.origen === parte));
   return c?.cancelada?.por ?? null;
+}
+
+/**
+ * Un día cerrado con una clase que ya había empezado y se queda (hoy, al cerrarlo a media mañana): la hora de la primera que
+ * se canceló con el cierre, para «Hoy quedó cerrado desde las 9:00 AM» (p1-linea.js:347-350). `null` si no hay ninguna en pie
+ * antes: todo el día está cerrado. Las clases, en orden.
+ */
+export function cerradoDesde(clases: readonly Pick<ClaseEquipo, 'time' | 'status' | 'cancelada'>[]): string | null {
+  const i = clases.findIndex(esDeCierre);
+  return i > 0 && clases.slice(0, i).some((c) => c.status === 'programada') ? clases[i].time : null;
+}
+
+/** La que sigue (`sigueH`, libre-d.js:137): la primera clase de hoy que no ha empezado ni se canceló. */
+export function laQueSigue<T extends Pick<ClaseEquipo, 'status' | 'terminada' | 'startsAt'>>(clases: readonly T[], ahora: Date): T | null {
+  return clases.find((c) => c.status === 'programada' && !c.terminada && c.startsAt.getTime() > ahora.getTime()) ?? null;
+}
+
+/**
+ * Lo que dice la tarjeta de sus lugares (`dias6`, `lug`): ya pasó, cuántas llegaron (decisión 10); sin abrir, «Sin abrir»
+ * (también a la coach: spec 368); sin ninguno libre (lo apartado no lo está), «Llena»; si no, «n de 5». A la coach, cuántas
+ * alumnas tiene.
+ */
+export function etiquetaDeLugares(c: Pick<ClaseEquipo, 'lugares' | 'terminada'>, estado: EstadoDelDia, esCoach: boolean): string {
+  const ocupados = c.lugares.filter((l) => l.reserva).length;
+  if (estado === 'pasado' || c.terminada) {
+    const n = llegaron(c);
+    return ocupados === 0 ? 'Nadie reservó' : n === 1 ? 'Llegó 1' : `Llegaron ${n}`;
+  }
+  if (estado === 'sinAbrir') return 'Sin abrir';
+  if (esCoach) return ocupados === 1 ? '1 alumna' : `${ocupados} alumnas`;
+  return hayLugarLibre(c) ? `${ocupados} de ${c.lugares.length}` : 'Llena';
+}
+
+/**
+ * Cuántos lugares quedan (`quedan`, p6-linea.js:20): el renglón de la ficha ancha (`d-gc`) y el de «La que sigue». En lo que
+ * ya pasó y en un día sin abrir no hay: ahí va lo de `etiquetaDeLugares`, una sola vez (D-54).
+ */
+export function quedanDeClase(c: Pick<ClaseEquipo, 'lugares' | 'terminada'>, estado: EstadoDelDia): string | null {
+  return estado === 'pasado' || estado === 'sinAbrir' || c.terminada ? null : textoLugares(c);
 }
 
 /** Los textos del día sin clases (abrir6, el domingo; spec 6.2, «Vacío»). */

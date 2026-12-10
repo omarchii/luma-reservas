@@ -12,8 +12,9 @@ const ALUMNA = `http://reservas.localhost:${PUERTO}`;
 const SEMANA_ABRIR = /clases-semana-abrir\.spec\.ts/;
 
 // Límite de Better Auth: 5 inicios de sesión por minuto. Por eso la sesión de cada persona se guarda
-// una sola vez (proyecto "preparar": dueña, coach y la cuenta de cuenta.spec.ts, 3 de los 5) y las pruebas
-// la reutilizan; solo una prueba más entra por la pantalla.
+// una sola vez y las pruebas la reutilizan. El proyecto "preparar" entra con cinco cuentas: la dueña, la coach y la de
+// cuenta.spec.ts (3 de los 5 de esta máquina), y Recepción y la coach de Clases, cada una con su propia IP de mentira
+// (preparar.setup.ts). Solo una prueba más entra por la pantalla.
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60_000,

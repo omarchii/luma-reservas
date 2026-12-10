@@ -1,11 +1,12 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { diaAbierto, setting } from '@/db/schema';
+import { classSession, diaAbierto, setting } from '@/db/schema';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
 import { rowsFromWeek, type Semana, type Turno } from '@/lib/settings/hours';
 import { writeState } from '@/lib/system-state';
 import { createTestDb } from './helpers/db';
-import { at } from './helpers/booking';
+import { at, makeClass, makeStudio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 
 // `ventana.ts` lleva `import 'server-only'`: Vitest no lo resuelve sin esto (como `tests/equipo-nota.test.ts`).
@@ -24,7 +25,7 @@ describe('la ventana de días de Clases (spec 6.2, «Los días en celular»)', (
     await writeState(db, 'reservas.clases_hasta', '2026-12-20');
     const v = await ventanaDeDias(db, await makeEquipo(db, 'duena'), NOW);
     expect(DIAS_ATRAS).toBe(30);
-    expect(v).toMatchObject({ hoy: '2026-12-09', desde: '2026-11-09', vistaHasta: '2026-12-16', armadoHasta: '2026-12-20', abiertosAntes: [] });
+    expect(v).toMatchObject({ hoy: '2026-12-09', desde: '2026-11-09', vistaHasta: '2026-12-16', armadoHasta: '2026-12-20', abiertosAntes: [], listaAbreMinutos: 30 });
   });
 
   it('si el reloj nunca armó nada, hasta hoy + abreDias + 7', async () => {
@@ -58,6 +59,28 @@ describe('la ventana de días de Clases (spec 6.2, «Los días en celular»)', (
     await db.insert(setting).values({ key: 'horario', value: { renglones: rowsFromWeek(atencion) } });
     const v = await ventanaDeDias(db, await makeEquipo(db, 'duena'), NOW);
     expect(v.descansa).toEqual([6]);
+  });
+
+  it('descansosConClase: los días de descanso que aún no ven y tienen clase en pie (una agregada), hasta lo armado', async () => {
+    const turnos: Turno[] = [['06:00', '11:00'], ['17:00', '22:00']];
+    // Cerrado sábado y domingo.
+    const atencion: Semana = [turnos, turnos, turnos, turnos, turnos, [], []];
+    await db.insert(setting).values({ key: 'horario', value: { renglones: rowsFromWeek(atencion) } });
+    await writeState(db, 'reservas.clases_hasta', '2027-01-02');
+    const s = await makeStudio(db);
+    await makeClass(db, s, '2026-12-13', '09:00'); // ya lo ven
+    await makeClass(db, s, '2026-12-18', '09:00'); // viernes: no descansa
+    await makeClass(db, s, '2026-12-20', '09:00');
+    await makeClass(db, s, '2026-12-20', '10:00');
+    const cancelada = await makeClass(db, s, '2026-12-26', '09:00');
+    await db.update(classSession).set({ status: 'cancelada' }).where(eq(classSession.id, cancelada));
+    await makeClass(db, s, '2027-01-02', '09:00');
+    await makeClass(db, s, '2027-01-03', '09:00'); // después de lo armado
+    const v = await ventanaDeDias(db, await makeEquipo(db, 'duena'), NOW);
+    expect(v.descansosConClase).toEqual(['2026-12-20', '2027-01-02']);
+    // Sin días de descanso no hay nada que buscar.
+    await db.delete(setting);
+    expect((await ventanaDeDias(db, await makeEquipo(db, 'recepcion'), NOW)).descansosConClase).toEqual([]);
   });
 
   it('descansa: sin horario guardado, o si no se entiende, ningún día (no se sabe cuáles)', async () => {

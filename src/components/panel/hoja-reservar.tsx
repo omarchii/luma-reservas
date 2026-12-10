@@ -362,7 +362,7 @@ export function PasosReservar({
                       disabled={suya !== null}
                       onClick={() => (setCual(c), setDeLaLista(true), setLugar(null), setError(null), setPaso(pasoTrasClase(c)))}
                       className={cn(
-                        'w-full rounded-[1.5rem] text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
+                        'w-full rounded-[1.5rem] text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink',
                         suya
                           ? 'cursor-default *:data-boleto:bg-transparent *:data-boleto:shadow-line-ring [&_.font-heading]:opacity-45'
                           : 'motion-safe:transition-transform motion-safe:duration-250 motion-safe:ease-ui motion-safe:active:scale-[.98] motion-safe:lg:hover:-translate-y-0.5',

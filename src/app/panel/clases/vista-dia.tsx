@@ -1,0 +1,481 @@
+'use client';
+
+/* eslint-disable @next/next/no-img-element -- las fotos ya salen recortadas y comprimidas del almacén, como en el resto del panel */
+import { CalendarX2, CircleX, Clock, Lock, Plus } from 'lucide-react';
+import Link from 'next/link';
+import type { MouseEvent } from 'react';
+import { Entra } from '@/components/kit/entra';
+import { EYEBROW_CLASS, PageHead } from '@/components/kit/page-head';
+import { Pista } from '@/components/kit/pista';
+import { FiguraLugares } from '@/components/panel/figura-lugares';
+import { Forma } from '@/components/panel/forma';
+import { Pie } from '@/components/panel/hoja-d33';
+import { Button } from '@/components/ui/button';
+import { addDays, laHora, timeLabel, weekdayOf } from '@/lib/booking/time';
+import type { ClaseEquipo } from '@/lib/equipo/dia';
+import { cuandoEmpieza } from '@/lib/panel/clases/clase';
+import {
+  DIAS_CORTOS,
+  cerradoDesde,
+  cierreDelDia,
+  clasesALaVista,
+  elDia,
+  estadoDelDia,
+  etiquetaDeLugares,
+  fraseVacio,
+  laQueSigue,
+  nombreDelDia,
+  quedanDeClase,
+  quienCerro,
+  rangoDeSemana,
+  sePuedeAbrir,
+  turnosDe,
+  type EstadoDelDia,
+} from '@/lib/panel/clases/dia';
+import { hrefClases, lunesDe } from '@/lib/panel/clases/direccion';
+import { lugaresDeClase } from '@/lib/panel/lugares';
+import { diaDeLaClase } from '@/lib/panel/reservar';
+import { cn } from '@/lib/utils';
+import { useContextoDeClases, useHojasDeClases, type ParteDelDia } from './contexto';
+import { Cuando } from './cuando';
+import { ErrorAlCargar, Tropiezo } from './tropiezo';
+
+export type VistaDiaProps = { dia: string; clases: ClaseEquipo[] | null; error: string | null; claseAbierta: string | null };
+
+const TURNO = { manana: 'Mañana', tarde: 'Tarde' } as const;
+const DIA_Y_SEMANA = [{ value: 'dia', label: 'Día' }, { value: 'semana', label: 'Semana' }] as const;
+
+/*
+ * El día se acomoda por el ancho de su lugar (`@container/dia`), no de la pantalla, y en rem: así también cuenta la letra
+ * «Grande» y «Más grande» de Cuenta.
+ * - Desde 34rem, las clases van en fichas de tres (`d-gr`); con menos, en renglones (`d-cc`). A 1280 con la clase al lado, el
+ *   día mide 572 (35.75rem): las tres del dibujo. A 1440 con la letra «Más grande» mide 31rem: renglones.
+ * - Con menos de 19rem (390 con la letra «Más grande»; 320) se va la foto de la coach, lo secundario: el nombre ya dice quién.
+ */
+const CON_FOTO = '@max-[19rem]/dia:hidden';
+const FICHAS = 'grid grid-cols-1 gap-2.5 @min-[34rem]/dia:grid-cols-3 @min-[34rem]/dia:gap-3';
+/** La misma, desde `lg`, en lo que envuelve a los turnos. */
+const FICHAS_PC = 'lg:grid lg:grid-cols-1 lg:gap-2.5 lg:@min-[34rem]/dia:grid-cols-3 lg:@min-[34rem]/dia:gap-3';
+
+/** Lo que se toca: se hunde a .975 (libre-d.css:536) y lleva su aro. Lo usan también los días de celular. */
+export const TOQUE =
+  'outline-none transition-[scale,translate,box-shadow,background-color,color] duration-200 ease-ui focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid active:scale-[.975] motion-reduce:transition-none motion-reduce:active:scale-100';
+/** Al pasar el ratón, una clase sube 2 con sombra (`d-fx`, libre-d.css:539). */
+const SUBE = 'lg:hover:-translate-y-0.5 lg:hover:shadow-[var(--sh-card),0_16px_30px_-20px_rgb(70_48_24/.45)] motion-reduce:lg:hover:translate-y-0';
+
+/** Una liga que navega con lo de Clases (`ir`, `abrirClase`); con Ctrl, ⌘, Mayús o el botón de en medio, otra pestaña. */
+export const alTocar = (hacer: () => void) => (e: MouseEvent<HTMLAnchorElement>) => {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+  e.preventDefault();
+  hacer();
+};
+
+/**
+ * El día: celular p1 y `dias6`; computadora p3 a la izquierda (bloque 1) y `abrir6-pc` (bloque 6). Conserva la raíz con
+ * `data-vista="dia"` y `data-dia`. Se queda montado con y sin clase abierta: al cerrarla, el foco regresa a su tarjeta.
+ */
+export function VistaDia({ dia, clases, error, claseAbierta }: VistaDiaProps) {
+  const { permisos, ventana, ir, yendoA, ahora } = useContextoDeClases();
+  const { abrir } = useHojasDeClases();
+  const viendo = yendoA ?? dia;
+  const lunes = lunesDe(viendo);
+  const estado = estadoDelDia(dia, ventana);
+  const esCoach = !permisos.has('clases.ver_todas');
+  const puedeAbrir = permisos.has('clases.abrir') && estado !== 'pasado';
+  const aLaVista = clases ? clasesALaVista(clases) : [];
+  const enPie = aLaVista.some((c) => c.status === 'programada');
+  const cierre = clases ? cierreDelDia(clases) : null;
+  const puedeCerrar = !yendoA && !error && enPie && cierre !== 'dia' && estado !== 'pasado' && permisos.has('clases.cancelar') && !esCoach;
+
+  const cerrarDia = puedeCerrar && (
+    <Button variant="link" className="gap-1.5" aria-haspopup="dialog" onClick={() => abrir({ tipo: 'cerrar-dia', dia })}>
+      <Lock aria-hidden className="size-3.5" /> Cerrar este día
+    </Button>
+  );
+
+  return (
+    <section data-vista="dia" data-dia={dia} aria-label="El día" aria-busy={yendoA !== null || undefined} className="flex flex-col gap-4">
+      {/* Computadora: qué semana es, el día, «Día | Semana» y los siete días (p3). En celular los pone `DiasCelular` (B4). */}
+      <div className="hidden flex-col gap-4 lg:flex">
+        <PageHead eyebrow={rangoDeSemana(lunes)} title={diaDeLaClase(viendo, ventana.hoy)} actions={cerrarDia || undefined} />
+        <Pista label="Ver por" options={DIA_Y_SEMANA} value="dia" onChange={(v) => v === 'semana' && ir({ vista: 'semana', semana: lunes })} className="self-start" />
+        <nav aria-label="Días de esta semana" className="grid grid-cols-7 gap-2.5">
+          {Array.from({ length: 7 }, (_, i) => addDays(lunes, i)).map((f) => (
+            <Link
+              key={f}
+              href={hrefClases({ dia: f })}
+              scroll={false}
+              onClick={alTocar(() => f !== viendo && ir({ dia: f }))}
+              aria-current={f === viendo ? 'date' : undefined}
+              aria-label={`${nombreDelDia(f)} ${Number(f.slice(8))}${f === ventana.hoy ? ', hoy' : ''}`}
+              className={cn(
+                TOQUE,
+                'flex h-16 flex-col items-center justify-center gap-[3px] rounded-full',
+                f === viendo ? 'bg-ink text-background' : 'bg-card shadow-card hover:bg-arena',
+              )}
+            >
+              <span className={cn('text-[0.75rem] leading-none font-semibold tracking-[.06em]', f !== viendo && 'text-muted-ink')}>
+                {f === ventana.hoy ? 'HOY' : DIAS_CORTOS[weekdayOf(f)]}
+              </span>
+              <b className="font-heading text-[1.25rem] leading-none font-normal">{Number(f.slice(8))}</b>
+            </Link>
+          ))}
+        </nav>
+      </div>
+
+      {yendoA ? (
+        <Cargando />
+      ) : error || !clases ? (
+        <ErrorAlCargar que="las clases" />
+      ) : cierre === 'dia' && !enPie ? (
+        <Tropiezo
+          icono={<Lock aria-hidden />}
+          titulo={estado === 'hoy' ? 'Hoy el estudio está cerrado' : `El ${elDia(dia)} el estudio ${estado === 'pasado' ? 'estuvo' : 'está'} cerrado`}
+          texto={`Lo cerró ${quienCerro(clases, 'dia') ?? 'el estudio'}.`}
+          accion={
+            puedeAbrir && (
+              <Button variant="secondary" aria-haspopup="dialog" onClick={() => abrir({ tipo: 'reabrir', dia, parte: 'dia' })}>
+                Volver a abrir el día
+              </Button>
+            )
+          }
+        />
+      ) : aLaVista.length === 0 && !cierre ? (
+        <Tropiezo
+          icono={<CalendarX2 aria-hidden />}
+          {...fraseVacio({ pasado: estado === 'pasado', esCoach, descansa: ventana.descansa.includes(weekdayOf(dia)), nombreDia: nombreDelDia(dia) })}
+          accion={
+            puedeAbrir && (
+              <Button variant="secondary" aria-haspopup="dialog" onClick={() => abrir({ tipo: 'agregar', dia })}>
+                Agregar una clase
+              </Button>
+            )
+          }
+        />
+      ) : (
+        <LasClases
+          key={dia}
+          dia={dia}
+          clases={clases}
+          estado={estado}
+          esCoach={esCoach}
+          puedeAbrir={puedeAbrir}
+          claseAbierta={claseAbierta}
+          sigue={estado === 'hoy' ? laQueSigue(aLaVista, ahora) : null}
+          cerrarDia={cerrarDia}
+        />
+      )}
+    </section>
+  );
+}
+
+/** Una tarjeta con «Cargando las clases…» y tres huesos de 56 (p6-linea.js:52; `c-car`, libre-c.css:50). */
+function Cargando() {
+  return (
+    <div className="flex flex-col gap-2.5 rounded-[1.5rem] bg-card p-5 shadow-card">
+      <p className="text-[0.8125rem] text-muted-ink">Cargando las clases…</p>
+      <Forma alto={56} renglones={3} />
+    </div>
+  );
+}
+
+type LasClasesProps = {
+  dia: string;
+  clases: ClaseEquipo[];
+  estado: EstadoDelDia;
+  esCoach: boolean;
+  puedeAbrir: boolean;
+  claseAbierta: string | null;
+  sigue: ClaseEquipo | null;
+  cerrarDia: React.ReactNode;
+};
+
+/**
+ * Las clases del día. En celular, por turno con su título (p1); en computadora, una sola rejilla sin títulos y «Abrir ya» en
+ * su renglón, a la derecha (p6-linea.js:61-64; duda 24). El mismo árbol para los dos: desde `lg`, los turnos y sus listas no
+ * hacen caja (`contents`) y todas las clases caen en la rejilla de afuera.
+ */
+function LasClases({ dia, clases, estado, esCoach, puedeAbrir, claseAbierta, sigue, cerrarDia }: LasClasesProps) {
+  const { permisos, ventana } = useContextoDeClases();
+  const { abrir } = useHojasDeClases();
+  const aLaVista = clasesALaVista(clases);
+  const turnos = turnosDe(sigue ? aLaVista.filter((c) => c.id !== sigue.id) : aLaVista);
+  // Solo hasta lo armado: después, `abrirDia` lo rechaza.
+  const abrirYa = estado === 'sinAbrir' && permisos.has('clases.abrir') && sePuedeAbrir(dia, ventana) && (
+    <Button variant="link" className="-my-2 text-[0.9375rem]!" aria-haspopup="dialog" onClick={() => abrir({ tipo: 'abrir-ya', dia })}>
+      Abrir ya
+    </Button>
+  );
+  const agregar = () => abrir({ tipo: 'agregar', dia });
+  // Gerencia la ve siempre en un día que no pasó (spec 6.2): la última ficha de la rejilla (`d-abre`, libre-d.css:341-342)
+  // o, en renglones, al final del día junto a «Cerrar este día» (`b6-pd`).
+  const ficha = puedeAbrir && (
+    <li className="hidden @min-[34rem]/dia:block">
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={agregar}
+        className={cn(
+          TOQUE,
+          'flex h-full min-h-[8.5rem] w-full flex-col items-center justify-center gap-2 rounded-[1.25rem] border-[1.5px] border-dashed border-line-2 px-2 text-center text-muted-ink hover:bg-arena',
+        )}
+      >
+        <Plus aria-hidden className="size-[1.375rem]" strokeWidth={1.8} />
+        <b className="text-[0.9375rem] font-medium">Agregar una clase</b>
+      </button>
+    </li>
+  );
+  let lugar = sigue ? 1 : 0; // en qué orden entra cada tarjeta
+  return (
+    <div className="@container/dia flex flex-col gap-4">
+      <AvisoDeCierre dia={dia} clases={clases} estado={estado} puedeAbrir={puedeAbrir} />
+      {abrirYa && <div className="hidden min-h-7 items-center justify-end lg:flex">{abrirYa}</div>}
+      {sigue && (
+        <Entra>
+          <LaQueSigue clase={sigue} esCoach={esCoach} abierta={sigue.id === claseAbierta} />
+        </Entra>
+      )}
+      {turnos.length > 0 && (
+        <div className={cn('flex flex-col gap-4', FICHAS_PC)}>
+          {turnos.map((t, n) => (
+            <section key={t.turno} aria-label={TURNO[t.turno]} className="flex flex-col gap-4 lg:contents">
+              {/* `d-sec`, libre-d.css:21-23. */}
+              <header className="mt-2 flex min-h-7 items-center justify-between gap-3 lg:hidden">
+                <h2 className={EYEBROW_CLASS}>{TURNO[t.turno]}</h2>
+                {n === 0 && abrirYa}
+              </header>
+              <ul className={cn(FICHAS, 'lg:contents')}>
+                {t.clases.map((c) => (
+                  <li key={c.id}>
+                    <Entra i={lugar++} className="h-full">
+                      <TarjetaClase clase={c} estado={estado} esCoach={esCoach} abierta={c.id === claseAbierta} />
+                    </Entra>
+                  </li>
+                ))}
+                {n === turnos.length - 1 && ficha}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+      {/* Nada más a la vista (la única clase es la que sigue, o se cerró la parte que las tenía): la ficha sola. */}
+      {turnos.length === 0 && ficha && <ul className="hidden grid-cols-3 gap-3 @min-[34rem]/dia:grid">{ficha}</ul>}
+      {aLaVista.length > 0 && <PieDelDia estado={estado} />}
+      {/* Al final del día (`b6-pd`, p6-linea.css:35-37): agregar, si no va de ficha, y cerrar, que en computadora va junto al título. */}
+      {(puedeAbrir || cerrarDia) && (
+        <div
+          className={cn(
+            'mt-1 flex flex-wrap items-center justify-center gap-x-7',
+            // Sin nada que enseñar no ocupa su renglón.
+            cerrarDia ? 'lg:@min-[34rem]/dia:hidden' : '@min-[34rem]/dia:hidden',
+            !puedeAbrir && 'lg:hidden',
+          )}
+        >
+          {puedeAbrir && (
+            <Button variant="link" className="gap-1.5 @min-[34rem]/dia:hidden" aria-haspopup="dialog" onClick={agregar}>
+              <Plus aria-hidden className="size-[1.125rem] text-em" strokeWidth={1.8} /> Agregar una clase
+            </Button>
+          )}
+          {cerrarDia && <span className="contents lg:hidden">{cerrarDia}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Lo que está cerrado, con clases a la vista: un solo renglón arriba, bajo los días (`b1-nota`, p1-linea.css:128-133;
+ * p1-linea.js:350). La mañana o la tarde, o el día cerrado con una clase que ya había empezado y se queda (duda 19).
+ */
+function AvisoDeCierre({ dia, clases, estado, puedeAbrir }: Pick<LasClasesProps, 'dia' | 'clases' | 'estado' | 'puedeAbrir'>) {
+  const { abrir } = useHojasDeClases();
+  const parte = cierreDelDia(clases);
+  if (!parte) return null;
+  const esta = estado === 'pasado' ? 'estuvo' : 'está';
+  const desde = parte === 'dia' ? cerradoDesde(clases) : null;
+  const este = estado === 'hoy' ? 'Hoy' : `El ${elDia(dia)}`;
+  const AVISO: Record<ParteDelDia, { texto: string; volver: string }> = {
+    dia: { texto: desde ? `${este} quedó cerrado desde ${laHora(desde)}.` : `${este} ${esta} cerrado.`, volver: 'Volver a abrir el día' },
+    manana: { texto: `La mañana ${esta} cerrada.`, volver: 'Volver a abrir la mañana' },
+    tarde: { texto: `La tarde ${esta} cerrada.`, volver: 'Volver a abrir la tarde' },
+  };
+  return (
+    <p className="flex items-start gap-2.5 text-[0.9375rem] leading-[1.4]">
+      <Lock aria-hidden className="mt-0.5 size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
+      <span>
+        {AVISO[parte].texto}{' '}
+        {puedeAbrir && (
+          <button
+            type="button"
+            aria-label={AVISO[parte].volver}
+            aria-haspopup="dialog"
+            onClick={() => abrir({ tipo: 'reabrir', dia, parte })}
+            // Dentro de la frase; el `after` le da sus 44 de alto para el dedo.
+            className="relative rounded-sm font-medium whitespace-nowrap underline decoration-(--line-2) decoration-1 underline-offset-4 outline-none transition-[color,opacity] duration-200 after:absolute after:-inset-x-1 after:-inset-y-3 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid active:opacity-60 motion-reduce:transition-none lg:no-underline lg:hover:text-em lg:hover:underline"
+          >
+            Volver a abrir
+          </button>
+        )}
+      </span>
+    </p>
+  );
+}
+
+/** El pie (`dias6`): un solo renglón de apoyo, el que toca (D-54). */
+function PieDelDia({ estado }: { estado: EstadoDelDia }) {
+  if (estado === 'pasado') return <Pie icono={<Clock aria-hidden />}>Este día ya pasó.</Pie>;
+  if (estado === 'abierto') return <p className="text-[0.875rem] text-muted-ink">Las listas se abren el día de la clase.</p>;
+  return null;
+}
+
+/** La hora (`d-h`, libre-d.css:7-8): serif, y «AM» en Outfit 600 de 12, apagado (en lo que va sobre arena, en carbón). */
+function Hora({ time, tachada, sobreArena, className }: { time: string; tachada?: boolean; sobreArena?: boolean; className: string }) {
+  const [hm, ap] = timeLabel(time).split(' ');
+  return (
+    <b className={cn('font-heading leading-none font-normal whitespace-nowrap', tachada && 'line-through decoration-[1.5px] opacity-50', className)}>
+      {hm}
+      <span className={cn('ml-[0.3125rem] font-sans text-[0.75rem] font-semibold tracking-[.12em]', !sobreArena && 'text-muted-ink')}>{ap}</span>
+    </b>
+  );
+}
+
+/**
+ * La foto de la coach (`d-ft`, libre-d.css:9-16): 48×64 con radio 12 en celular; en computadora, 32×42 en arco. `xl`, la de
+ * «La que sigue» (310-313, 322-327): 96×124 y 84×108, siempre en arco. Sin foto, su inicial. Cancelada, en gris (spec 6.2).
+ */
+function FotoCoach({ coach, gris, xl, fondo }: { coach: ClaseEquipo['coach']; gris?: boolean; xl?: boolean; fondo: string }) {
+  const cls = cn(
+    'grid shrink-0 place-items-center object-cover object-top',
+    xl
+      ? 'h-[7.75rem] w-24 self-end rounded-[999px_999px_0.875rem_0.875rem] lg:h-[6.75rem] lg:w-[5.25rem] lg:self-center'
+      : 'h-16 w-12 rounded-[0.75rem] lg:h-[2.625rem] lg:w-8 lg:rounded-[999px_999px_0.5rem_0.5rem]',
+    fondo,
+    gris && 'opacity-70 grayscale',
+    CON_FOTO,
+  );
+  if (coach.photo) return <img data-foto-coach src={coach.photo} alt="" decoding="async" className={cls} />;
+  return (
+    <span data-foto-coach aria-hidden className={cls}>
+      <b className={cn('font-heading font-normal', xl ? 'text-[2.375rem] lg:text-[2.125rem]' : 'text-[1.25rem] lg:text-[1rem]')}>{coach.first.trim().charAt(0).toUpperCase()}</b>
+    </span>
+  );
+}
+
+/**
+ * La que sigue, en grande (`d-sig`, libre-d.css:314-327; libre-d.js:139-147). Celular: arena, con «Abrir la clase»; la coach la
+ * ve al centro (`d-sig.ce`, 481-485), sin foto y con «Pasar lista». Computadora: blanca, sin botón; abierta, arena.
+ * Arriba, «Sigue en 8 min» con su punto desde una hora antes; con más, «La que sigue» (`et`, libre-d.js:141).
+ */
+function LaQueSigue({ clase: c, esCoach, abierta }: { clase: ClaseEquipo; esCoach: boolean; abierta: boolean }) {
+  const { abrirClase, ahora } = useContextoDeClases();
+  const cuando = cuandoEmpieza(c, ahora, 'celular'); // el del celular también en computadora, como el dibujo
+  const queda = quedanDeClase(c, 'hoy');
+  const quien = esCoach ? `Tu clase · ${etiquetaDeLugares(c, 'hoy', true)}` : `con ${c.coach.first}`;
+  return (
+    <Link
+      href={hrefClases({ dia: c.localDate, clase: c.id })}
+      scroll={false}
+      onClick={alTocar(() => abrirClase(c.id))}
+      aria-current={abierta ? 'true' : undefined}
+      aria-label={`La que sigue: ${timeLabel(c.time)}, ${quien}${queda ? `, ${queda}` : ''}${cuando.punto ? `, ${cuando.texto.toLowerCase()}` : ''}`}
+      className={cn(
+        TOQUE,
+        'flex items-stretch justify-between gap-3.5 rounded-[1.5rem] bg-arena p-[1.125rem] lg:items-center lg:px-6 lg:py-5',
+        !abierta && cn('lg:bg-card lg:shadow-card', SUBE),
+        esCoach && 'max-lg:justify-center max-lg:text-center',
+      )}
+    >
+      <span className={cn('flex min-w-0 flex-col items-start gap-2', esCoach && 'max-lg:items-center')}>
+        <Cuando texto={cuando.punto ? cuando.texto : 'La que sigue'} punto={cuando.punto} className="text-[0.875rem] font-medium" />
+        <Hora time={c.time} sobreArena className={cn('text-[2.75rem] tracking-[-.02em] lg:text-[3rem]', esCoach && 'max-lg:text-[3.375rem]')} />
+        <span className="text-[1rem] leading-[1.2] [overflow-wrap:anywhere]">{quien}</span>
+        {/* Si no cabe en un renglón, cuántos quedan baja debajo de la figura. */}
+        <span className={cn('flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.9375rem]', esCoach && 'max-lg:justify-center')}>
+          <FiguraLugares lugares={lugaresDeClase(c)} etiqueta={`Clase de ${laHora(c.time)}`} />
+          {queda && <b className="font-medium">{queda}</b>}
+        </span>
+        <span className={cn('mt-2 inline-flex min-h-12 items-center justify-center rounded-full bg-primary px-6 text-[0.9375rem] font-medium text-primary-foreground lg:hidden', esCoach && 'min-w-[12.5rem]')}>
+          {esCoach ? 'Pasar lista' : 'Abrir la clase'}
+        </span>
+      </span>
+      {!esCoach && <FotoCoach coach={c.coach} xl fondo={abierta ? 'bg-card' : 'bg-card lg:bg-arena'} />}
+    </Link>
+  );
+}
+
+/**
+ * Una clase del día, con sus dos formas en el mismo enlace (su lugar elige cuál se ve; el nombre lo da `aria-label`):
+ * - En renglón (`d-cc`, libre-d.css:174-180; libre-d.js:130-134): la foto, la hora y «con Cami»; a la derecha, los lugares y la
+ *   figura. La coach, sin foto y con «4 alumnas» bajo la hora.
+ * - En ficha (`d-gc`, 330-341; libre-d.js:148-152): la hora y la foto, «con Cami», cuántos quedan y, abajo, la figura con
+ *   «n de 5». Lo que ya pasó y lo que no se ha abierto dicen «Llegaron 3» o «Sin abrir» ahí, una sola vez.
+ * Hoy, la que ya empezó dice «En clase» o «Ya terminó» con su punto: en renglón, bajo la figura (`d-cc-d`, libre-d.js:133); en
+ * ficha, en lugar de cuántos quedan (`tarjPc`, :151). «Sigue en 8 min» es solo de «La que sigue».
+ * Cancelada: «Cancelada» con su ✕, la hora tachada y la foto en gris, sin figura ni lugares (p1-linea.css:135-139). La
+ * abierta, en arena (`d-gc.on`).
+ */
+function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEquipo; estado: EstadoDelDia; esCoach: boolean; abierta: boolean }) {
+  const { abrirClase, ahora } = useContextoDeClases();
+  const cancelada = c.status === 'cancelada';
+  // Si el servidor ya la dio por terminada, eso manda, aunque el reloj del aparato vaya atrás.
+  const cuando =
+    estado !== 'hoy' || cancelada ? null : c.terminada ? { texto: 'Ya terminó', punto: true } : c.startsAt.getTime() <= ahora.getTime() ? cuandoEmpieza(c, ahora, 'celular') : null;
+  const lugares = etiquetaDeLugares(c, estado, esCoach);
+  const queda = quedanDeClase(c, estado);
+  // A la coach, sus alumnas en lugar de su propio nombre; de una cancelada no queda nadie que contar.
+  const quien = !esCoach ? `con ${c.coach.first}` : cancelada ? null : lugares;
+  const fondo = abierta ? 'bg-card' : 'bg-arena';
+  const figura = <FiguraLugares lugares={lugaresDeClase(c)} pasada={c.terminada} etiqueta={`Clase de ${laHora(c.time)}`} />;
+  const marcaCancelada = (
+    <span className="inline-flex items-center gap-[0.4375rem] text-[0.875rem] whitespace-nowrap text-muted-ink">
+      <CircleX aria-hidden className="size-[1.125rem]" strokeWidth={1.8} /> Cancelada
+    </span>
+  );
+  const enFicha = queda ?? (esCoach ? null : lugares);
+  // Junto a la figura de la ficha, lo que no se haya dicho arriba: a la coach, «Llegaron 3» ya va en lugar de su nombre.
+  const junto = queda ? etiquetaDeLugares(c, estado, false) : cuando && !esCoach ? lugares : null;
+  const vaAsi = cuando && <Cuando {...cuando} className={cn('text-[0.875rem]', !abierta && 'text-em')} />;
+  return (
+    <Link
+      href={hrefClases({ dia: c.localDate, clase: c.id })}
+      scroll={false}
+      onClick={alTocar(() => abrirClase(c.id))}
+      aria-current={abierta ? 'true' : undefined}
+      aria-label={[timeLabel(c.time), quien, cancelada ? 'Cancelada' : !esCoach && lugares, cuando?.texto].filter(Boolean).join(', ')}
+      className={cn(TOQUE, 'block h-full rounded-[1.5rem] @min-[34rem]/dia:rounded-[1.25rem]', abierta ? 'bg-arena' : cn('bg-card shadow-card', SUBE))}
+    >
+      <span className={cn('flex min-h-[5.5rem] items-center gap-3.5 py-3 pr-[1.125rem] @min-[34rem]/dia:hidden', esCoach ? 'pl-5' : 'pl-3 @max-[19rem]/dia:pl-5')}>
+        {!esCoach && <FotoCoach coach={c.coach} gris={cancelada} fondo={fondo} />}
+        <span className="flex min-w-0 flex-col items-start gap-[0.4375rem]">
+          <Hora time={c.time} tachada={cancelada} sobreArena={abierta} className="text-[1.75rem]" />
+          {quien && <span className={cn('text-[0.9375rem] leading-[1.2] [overflow-wrap:anywhere]', !abierta && 'text-muted-ink')}>{quien}</span>}
+        </span>
+        <span className="ml-auto flex shrink-0 flex-col items-end gap-[0.3125rem]">
+          {cancelada ? (
+            marcaCancelada
+          ) : (
+            <>
+              {!esCoach && <b className="text-[0.9375rem] font-medium">{lugares}</b>}
+              {figura}
+              {vaAsi}
+            </>
+          )}
+        </span>
+      </span>
+      <span className="hidden h-full min-h-[8.5rem] flex-col items-start gap-1 px-4 py-3.5 @min-[34rem]/dia:flex">
+        <span className="mb-1.5 flex w-full items-center justify-between gap-2">
+          <Hora time={c.time} tachada={cancelada} sobreArena={abierta} className="text-[1.625rem]" />
+          {!esCoach && <FotoCoach coach={c.coach} gris={cancelada} fondo={fondo} />}
+        </span>
+        {quien && <b className="text-[1rem] leading-[1.3] font-medium [overflow-wrap:anywhere]">{quien}</b>}
+        {cancelada ? marcaCancelada : vaAsi ? vaAsi : enFicha && <span className={cn('text-[0.875rem] leading-[1.3]', !abierta && 'text-muted-ink')}>{enFicha}</span>}
+        {!cancelada && (
+          <span className="mt-auto flex items-center gap-2 pt-2">
+            {figura}
+            {junto && <b className="text-[0.875rem] font-medium whitespace-nowrap">{junto}</b>}
+          </span>
+        )}
+      </span>
+    </Link>
+  );
+}

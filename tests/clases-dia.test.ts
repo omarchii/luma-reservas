@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { studioInstant } from '@/lib/booking/time';
 import {
-  cierreDelDia, clasesALaVista, elDia, estadoDelDia, fraseVacio, juntar, mesDe, nombreDeClase, puedeVerClases,
-  quienCerro, rangoDeSemana, sePuedeAbrir, turnosDe,
+  cerradoDesde, cierreDelDia, clasesALaVista, diaCorto, diasDeLaTira, elDia, estadoDelDia, etiquetaDeLugares, fraseVacio, intermediosDe, juntar,
+  laQueSigue, mesDe, nombreDeClase, nombreEnLaTira, puedeVerClases, quedanDeClase, quienCerro, rangoDeSemana, sePuedeAbrir, tituloDeClases, turnosDe,
 } from '@/lib/panel/clases/dia';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 
@@ -56,9 +57,128 @@ describe('lo puro del día de Clases', () => {
   it('quién ve Clases', () => {
     expect(puedeVerClases(new Set<PermissionKey>(['clases.ver_propias']))).toBe(true);
     expect(puedeVerClases(new Set<PermissionKey>(['alumnas.ver']))).toBe(false);
+    expect(tituloDeClases(new Set<PermissionKey>(['clases.ver_todas', 'clases.ver_propias']))).toBe('Clases');
+    expect(tituloDeClases(new Set<PermissionKey>(['clases.ver_propias']))).toBe('Mis clases');
   });
   it('se puede abrir hasta lo armado, y no después (el servidor rechaza o salta esos días)', () => {
     const v = { armadoHasta: '2026-12-23' };
     expect(['2026-12-17', '2026-12-23', '2026-12-24'].map((f) => sePuedeAbrir(f, v))).toEqual([true, true, false]);
+  });
+});
+
+describe('lo que dice cada tarjeta de sus lugares (spec 6.2; `dias6`, `lug`)', () => {
+  const c = (ocupados: number, extra: Partial<{ terminada: boolean; faltas: number; apartados: number }> = {}) => ({
+    terminada: extra.terminada ?? false,
+    status: 'programada' as const,
+    lugares: Array.from({ length: 5 }, (_, i) => ({
+      reformer: { id: `r${i}`, number: i + 1, label: `${i + 1}` },
+      apartado: i >= ocupados && i < ocupados + (extra.apartados ?? 0),
+      reserva: i < ocupados ? ({ status: i < (extra.faltas ?? 0) ? 'falta' : 'tomada', attendance: null } as never) : null,
+    })),
+  });
+  it('lo que viene: «n de 5» o «Llena»; un día sin abrir, «Sin abrir»', () => {
+    expect(etiquetaDeLugares(c(3), 'hoy', false)).toBe('3 de 5');
+    expect(etiquetaDeLugares(c(5), 'abierto', false)).toBe('Llena');
+    expect(etiquetaDeLugares(c(0), 'sinAbrir', false)).toBe('Sin abrir');
+  });
+  it('lo que ya pasó: cuántas llegaron', () => {
+    expect(etiquetaDeLugares(c(4, { terminada: true, faltas: 1 }), 'pasado', false)).toBe('Llegaron 3');
+    expect(etiquetaDeLugares(c(1, { terminada: true }), 'pasado', false)).toBe('Llegó 1');
+    expect(etiquetaDeLugares(c(0, { terminada: true }), 'pasado', false)).toBe('Nadie reservó');
+    // Una de hoy que ya terminó también.
+    expect(etiquetaDeLugares(c(4, { terminada: true }), 'hoy', true)).toBe('Llegaron 4');
+  });
+  it('a la coach: cuántas alumnas; un día sin abrir le dice también «Sin abrir» (spec 368; `libre-d.js:151`)', () => {
+    expect(etiquetaDeLugares(c(1), 'hoy', true)).toBe('1 alumna');
+    expect(etiquetaDeLugares(c(4), 'hoy', true)).toBe('4 alumnas');
+    expect(etiquetaDeLugares(c(2), 'sinAbrir', true)).toBe('Sin abrir');
+  });
+  it('cuántos lugares quedan (la ficha ancha, `quedan`, p6-linea.js:20): no en lo que ya pasó ni en un día sin abrir', () => {
+    expect(quedanDeClase(c(3), 'hoy')).toBe('Quedan 2 lugares');
+    expect(quedanDeClase(c(4), 'abierto')).toBe('Queda 1 lugar');
+    expect(quedanDeClase(c(5), 'abierto')).toBe('Llena');
+    expect(quedanDeClase(c(2), 'sinAbrir')).toBeNull();
+    expect(quedanDeClase(c(2, { terminada: true }), 'hoy')).toBeNull();
+  });
+  it('lo apartado para la lista de espera no está libre: 4 reservas y 1 apartado es «Llena»', () => {
+    expect(etiquetaDeLugares(c(4, { apartados: 1 }), 'hoy', false)).toBe('Llena');
+    expect(quedanDeClase(c(4, { apartados: 1 }), 'hoy')).toBe('Llena');
+    // Con otro libre: lo ocupado son las reservas y queda uno (como `resumenLugares`, A3).
+    expect(etiquetaDeLugares(c(3, { apartados: 1 }), 'hoy', false)).toBe('3 de 5');
+    expect(quedanDeClase(c(3, { apartados: 1 }), 'hoy')).toBe('Queda 1 lugar');
+  });
+});
+
+describe('la que sigue (`sigueH`, libre-d.js:137)', () => {
+  const k = (time: string, extra: Partial<{ status: 'programada' | 'cancelada'; terminada: boolean }> = {}) => ({
+    id: time, status: 'programada' as 'programada' | 'cancelada', terminada: false, startsAt: studioInstant('2026-12-09', time), ...extra,
+  });
+  const hoy = [k('08:00'), k('09:00', { status: 'cancelada' }), k('10:00'), k('18:00')];
+  it('la primera que no ha empezado ni se canceló', () => {
+    expect(laQueSigue(hoy, studioInstant('2026-12-09', '07:00'))?.id).toBe('08:00');
+    expect(laQueSigue(hoy, studioInstant('2026-12-09', '08:30'))?.id).toBe('10:00');
+    expect(laQueSigue(hoy, studioInstant('2026-12-09', '19:00'))).toBeNull();
+  });
+  it('a la hora en punto ya empezó: pasa a la otra', () => {
+    expect(laQueSigue(hoy, studioInstant('2026-12-09', '08:00'))?.id).toBe('10:00');
+  });
+});
+
+describe('un día cerrado con una clase ya empezada (duda 19; p1-linea.js:347-350)', () => {
+  const k = (time: string, cancelada: { origen: 'clase' | 'dia' | 'manana' | 'tarde'; por: string | null } | null = null) => ({
+    time, cancelada, status: cancelada ? ('cancelada' as const) : ('programada' as const),
+  });
+  const cierre = (origen: 'dia' | 'manana' | 'tarde') => ({ origen, por: 'Ximena' });
+  it('la hora de la primera que se canceló con el cierre, si antes hay una que se queda', () => {
+    expect(cerradoDesde([k('08:00'), k('09:00', cierre('dia')), k('18:00', cierre('dia'))])).toBe('09:00');
+    // La mañana y la tarde, cerradas por separado, también son el día (`cierreDelDia`).
+    expect(cerradoDesde([k('08:00'), k('09:00', cierre('manana')), k('18:00', cierre('tarde'))])).toBe('09:00');
+  });
+  it('todo el día cancelado, o la que sigue en pie va después: sin hora', () => {
+    expect(cerradoDesde([k('08:00', cierre('dia')), k('09:00', cierre('dia'))])).toBeNull();
+    expect(cerradoDesde([k('08:00', { origen: 'clase', por: null }), k('09:00', cierre('dia'))])).toBeNull();
+    expect(cerradoDesde([k('08:00', cierre('dia')), k('12:00')])).toBeNull();
+  });
+});
+
+describe('la tira de días y lo que se abre de más (spec 6.2)', () => {
+  const v = { hoy: '2026-12-09', desde: '2026-11-09', vistaHasta: '2026-12-16', abiertosAntes: ['2026-12-18'], armadoHasta: '2026-12-23', descansa: [6], descansosConClase: [] as string[] };
+  it('de 30 días atrás hasta lo armado; si la dirección pide uno de fuera, también ese', () => {
+    const t = diasDeLaTira(v, '2026-12-09');
+    expect([t[0], t.at(-1), t.length]).toEqual(['2026-11-09', '2026-12-23', 45]);
+    expect(diasDeLaTira(v, '2026-10-01')[0]).toBe('2026-10-01');
+    expect(diasDeLaTira(v, '2027-01-04').at(-1)).toBe('2027-01-04');
+  });
+  it('uno muy lejos no llena la pantalla de días: solo los de alrededor', () => {
+    for (const [dia, primero, ultimo] of [['2001-03-10', '2001-03-03', '2001-03-17'], ['2399-01-10', '2399-01-03', '2399-01-17']]) {
+      const t = diasDeLaTira(v, dia);
+      expect([t[0], t.at(-1), t.length]).toEqual([primero, ultimo, 15]);
+      expect(t).toContain(dia);
+    }
+  });
+  it('el nombre de cada día para el lector: el de otro mes lo dice, y lo que en pantalla dice su ropa', () => {
+    expect(nombreEnLaTira('2026-12-09', v)).toBe('miércoles 9, hoy');
+    expect(nombreEnLaTira('2026-12-08', v)).toBe('martes 8, ya pasó');
+    expect(nombreEnLaTira('2026-11-09', v)).toBe('lunes 9 de noviembre, ya pasó');
+    expect(nombreEnLaTira('2026-12-10', v)).toBe('jueves 10');
+    expect(nombreEnLaTira('2026-12-18', v)).toBe('viernes 18');
+    expect(nombreEnLaTira('2026-12-17', v)).toBe('jueves 17, las alumnas aún no lo ven');
+  });
+  it('abrir el 20 también abre el 17 y el 19 (el 18 ya está abierto); el domingo de descanso no se nombra (p6-linea.js:140)', () => {
+    expect(intermediosDe('2026-12-20', v)).toEqual(['2026-12-17', '2026-12-19']);
+    expect(intermediosDe('2026-12-21', v)).toEqual(['2026-12-17', '2026-12-19']);
+    expect(intermediosDe('2026-12-17', v)).toEqual([]);
+  });
+  it('un domingo de descanso con una clase agregada sí se nombra: también se abre, y no se puede volver a cerrar', () => {
+    expect(intermediosDe('2026-12-21', { ...v, descansosConClase: ['2026-12-20'] })).toEqual(['2026-12-17', '2026-12-19', '2026-12-20']);
+    expect(intermediosDe('2026-12-28', { ...v, descansosConClase: ['2026-12-20'] })).not.toContain('2026-12-27');
+  });
+  it('sin horario guardado no se sabe qué días descansa: se nombran todos, que es lo que abre el servidor', () => {
+    expect(intermediosDe('2026-12-21', { ...v, descansa: [] })).toEqual(['2026-12-17', '2026-12-19', '2026-12-20']);
+  });
+  it('el día en corto del boleto: «Mié 16», «Mié 16 y Jue 17» (`dc6`, p6-linea.js:13)', () => {
+    expect(diaCorto('2026-12-16')).toBe('Mié 16');
+    expect(diaCorto('2026-12-19')).toBe('Sáb 19');
+    expect(juntar(['2026-12-16', '2026-12-17'].map(diaCorto))).toBe('Mié 16 y Jue 17');
   });
 });
