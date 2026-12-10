@@ -11,6 +11,7 @@ vi.mock('@/components/shell/command-palette', () => ({ CommandPalette: () => nul
 import { registrarSalida } from '@/components/kit/guardar';
 import { Breadcrumbs } from '@/components/shell/breadcrumbs';
 import {
+  HOJA_QUE_SE_VA,
   HijaAbiertaProvider,
   alTocarMiga,
   anunciarHija,
@@ -193,7 +194,7 @@ describe('el foco al cerrar la hija', () => {
       const n: Nodo = {
         nombre,
         isConnected: enPagina,
-        closest: () => (cerrandose ? n : null),
+        closest: (s) => (cerrandose && s === HOJA_QUE_SE_VA ? n : null),
         focus: () => {
           if (enPagina && !escondido) doc.activeElement = n;
         },
@@ -227,7 +228,8 @@ describe('el foco al cerrar la hija', () => {
     expect(p.activo()).toBe('buscador');
   });
 
-  it('tras «Salir sin guardar», la hoja que se está yendo no cuenta como otro control', () => {
+  it('una hoja que se está yendo («¿Salir sin guardar?» u otra) no cuenta como otro control', () => {
+    expect(HOJA_QUE_SE_VA.split(',')).toEqual(['[role="dialog"][data-closed]', '[role="alertdialog"][data-closed]']);
     const p = pagina();
     p.nodo('salir sin guardar', { cerrandose: true }).focus();
     p.cerrar(p.nodo('tarjeta'));

@@ -81,14 +81,17 @@ export function alTocarMiga(hija: HijaAbierta | null, i: number) {
   };
 }
 
+/** Base UI marca así la hoja o la confirmación mientras se va. */
+export const HOJA_QUE_SE_VA = '[role="dialog"][data-closed],[role="alertdialog"][data-closed]';
+
 /**
  * Al cerrarse la hija, la ✕ o el primer paso que se tocó deja de existir y el foco se pierde: va a lo que la abrió (la
- * clase en el día) o, si ya no está o no se ve, al contenido. Si la persona está en otro control, se queda ahí; la hoja
- * «¿Salir sin guardar?» que se está yendo no cuenta. Con el documento por fuera, para probarlo sin navegador.
+ * clase en el día) o, si ya no está o no se ve, al contenido. Si la persona está en otro control, se queda ahí; una hoja
+ * que se está yendo (también «¿Salir sin guardar?») no cuenta. Con el documento por fuera, para probarlo sin navegador.
  */
 export function enfocarAlCerrar(doc: Pick<Document, 'activeElement' | 'body' | 'getElementById'>, abrio: HTMLElement | null): void {
   const activo = doc.activeElement;
-  if (activo && activo !== doc.body && !activo.closest('[role="alertdialog"][data-closed]')) return;
+  if (activo && activo !== doc.body && !activo.closest(HOJA_QUE_SE_VA)) return;
   if (abrio?.isConnected) {
     abrio.focus({ preventScroll: true });
     if (doc.activeElement === abrio) return;
