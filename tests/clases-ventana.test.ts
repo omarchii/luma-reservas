@@ -32,6 +32,19 @@ describe('la ventana de días de Clases (spec 6.2, «Los días en celular»)', (
     expect(v.armadoHasta).toBe('2026-12-23');
   });
 
+  it('si lo armado se quedó antes de lo que ven las alumnas, la misma cuenta; justo en ese día, lo armado', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    await writeState(db, 'reservas.clases_hasta', '2026-12-15');
+    expect((await ventanaDeDias(db, gerencia, NOW)).armadoHasta).toBe('2026-12-23');
+    await writeState(db, 'reservas.clases_hasta', '2026-12-16');
+    expect((await ventanaDeDias(db, gerencia, NOW)).armadoHasta).toBe('2026-12-16');
+  });
+
+  it('de noche, hoy es el día de Cancún (a las 9:00 PM en UTC ya es mañana)', async () => {
+    const v = await ventanaDeDias(db, await makeEquipo(db, 'duena'), at('2026-12-09', '21:00'));
+    expect(v).toMatchObject({ hoy: '2026-12-09', desde: '2026-11-09', vistaHasta: '2026-12-16' });
+  });
+
   it('los abiertos antes son los que pasan de lo que ven, en orden', async () => {
     await db.insert(diaAbierto).values([{ localDate: '2026-12-19' }, { localDate: '2026-12-18' }, { localDate: '2026-12-12' }]);
     const v = await ventanaDeDias(db, await makeEquipo(db, 'duena'), NOW);
@@ -45,6 +58,13 @@ describe('la ventana de días de Clases (spec 6.2, «Los días en celular»)', (
     await db.insert(setting).values({ key: 'horario', value: { renglones: rowsFromWeek(atencion) } });
     const v = await ventanaDeDias(db, await makeEquipo(db, 'duena'), NOW);
     expect(v.descansa).toEqual([6]);
+  });
+
+  it('descansa: sin horario guardado, o si no se entiende, ningún día (no se sabe cuáles)', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    expect((await ventanaDeDias(db, gerencia, NOW)).descansa).toEqual([]);
+    await db.insert(setting).values({ key: 'horario', value: { renglones: 'x' } });
+    expect((await ventanaDeDias(db, gerencia, NOW)).descansa).toEqual([]);
   });
 
   it('sin ver clases no se lee', async () => {

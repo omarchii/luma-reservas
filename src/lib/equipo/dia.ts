@@ -7,7 +7,7 @@ import { clasesQuedan, saldoResumen } from '@/lib/alumna/saldo';
 import { shownName } from '@/lib/audit';
 import type { CancelOrigen } from '@/lib/booking/class-cancel';
 import { loadPackages } from '@/lib/booking/core';
-import { HOLDING, haySiguiente, modoEspera } from '@/lib/booking/decide';
+import { HOLDING, haySiguiente, modoEspera, reservaCerrada } from '@/lib/booking/decide';
 import { getBookingRules } from '@/lib/booking/rules';
 import { studioDate, studioTime } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -54,8 +54,9 @@ export type ClaseEquipo = {
    */
   cancelada: { origen: CancelOrigen; por: string | null } | null;
   /**
-   * Si el lugar que se libere ahora pasa a la primera de la fila (`modoEspera` da `turnos`: falta más de
-   * `esperaDejaDeOfrecerMinutos` y el estudio no quitó los turnos). Si no, es para todas y «Su lugar pasa a …» no se dice (B8).
+   * Si el lugar que se libere ahora pasa a la primera de la fila: la reserva sigue abierta (`reservaCerrada`, como
+   * `offerFreePlaces`) y `modoEspera` da `turnos` (falta más de `esperaDejaDeOfrecerMinutos` y el estudio no quitó los
+   * turnos). Si no, «Su lugar pasa a …» no se dice (B8). No mira si la clase se canceló ni si hay fila.
    */
   ofreceLugar: boolean;
   /** Hora con la que se creó, si el equipo la movió ("08:00"). */
@@ -191,7 +192,7 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
       lugares,
       nota: leeNota ? c.staffNote : null,
       fila: filas.get(c.id) ?? [],
-      ofreceLugar: modoEspera(c.startsAt, now, rules) === 'turnos',
+      ofreceLugar: !reservaCerrada(c.startsAt, now, rules) && modoEspera(c.startsAt, now, rules) === 'turnos',
       acceso: a,
     };
   });

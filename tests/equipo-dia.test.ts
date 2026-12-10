@@ -361,4 +361,11 @@ describe('si el lugar que se libera pasa a la primera de la fila (regla 7; plan 
     await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, esperaSinTurnos: true } });
     expect((await claseParaEquipo(db, gerencia, nueve, NOW, { storage })).ofreceLugar).toBe(false);
   });
+
+  it('con la reserva ya cerrada no se ofrece, aunque falte más de `esperaDejaDeOfrecerMinutos`', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    // A la de las 9:00 le faltan 2 h: con el cierre a las 3 h ya nadie toma lugar (como `offerFreePlaces`).
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 180 } });
+    expect((await claseParaEquipo(db, gerencia, nueve, NOW, { storage })).ofreceLugar).toBe(false);
+  });
 });
