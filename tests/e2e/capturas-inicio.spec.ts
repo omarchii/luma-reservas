@@ -1,0 +1,93 @@
+import { test, type Page, type TestInfo } from '@playwright/test';
+import { CLAVE_CAMPANA } from '../../src/lib/panel/campanita';
+import { fotoFija } from './capturas-comun';
+import { COACH_INICIO, DUENA, RECEPCION, inicioListo, visit } from './helpers';
+
+// Las capturas del Inicio del panel con sus datos (scripts/e2e-inicio.ts), para ponerlas junto al dibujo (bloque 4, p1 y
+// p2). Solo con CAPTURAS=1 y CAPTURAS_INICIO=1 a la vez: en la red (pnpm red, CAPTURAS=1) esos datos no están y aquí no
+// corre nada. Quedan en fidelidad/inicio/<ancho>/<quién>-<qué>.png (no va a git). Cada pieza suma sus estados en su describe.
+test.skip(!process.env.CAPTURAS || !process.env.CAPTURAS_INICIO, 'Solo con CAPTURAS=1 y CAPTURAS_INICIO=1');
+// El servidor de desarrollo compila cada pantalla la primera vez que se abre.
+test.setTimeout(240_000);
+
+const ALTO = { 390: 844, 1024: 768, 1280: 800, 1440: 900 } as const;
+type Ancho = keyof typeof ALTO;
+const QUIENES = [
+  ['ger', DUENA],
+  ['rec', RECEPCION],
+  ['coach', COACH_INICIO],
+] as const;
+
+/** Los anchos que le tocan a este proyecto: el teléfono, 390; la computadora, los tres de escritorio. */
+const anchosDe = (info: TestInfo): Ancho[] => (info.project.name === 'telefono' ? [390] : info.project.name === 'computadora' ? [1024, 1280, 1440] : []);
+
+/**
+ * La página entera, con la ventana tan alta como ella: lo que entra suave (`.rise`) y queda todo bajo la ventana sale sin
+ * pintar en una foto entera, aunque su entrada ya terminó (en uso real se ve al bajar). Así tampoco lo tapa la barra de abajo.
+ */
+async function foto(page: Page, ancho: Ancho, nombre: string) {
+  const alto = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({ width: ancho, height: Math.max(alto, ALTO[ancho]) });
+  await fotoFija(page, `fidelidad/inicio/${ancho}/${nombre}.png`, { fullPage: true });
+}
+
+/** El Inicio ya leído, con la campanita quieta (se mece la primera vez de la sesión). */
+async function abrirInicio(page: Page) {
+  await page.addInitScript((clave) => sessionStorage.setItem(clave, '1'), CLAVE_CAMPANA);
+  await visit(page, '/panel');
+  await inicioListo(page);
+}
+
+/** Una foto por ancho de la pantalla que deja lista `abrir`. */
+async function recorrer(page: Page, info: TestInfo, nombre: string, abrir: () => Promise<void>) {
+  for (const ancho of anchosDe(info)) {
+    await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+    await abrir();
+    await foto(page, ancho, nombre);
+  }
+}
+
+test.describe('La foto y el saludo', () => {
+  for (const [quien, sesion] of QUIENES) {
+    test.describe(quien, () => {
+      test.use({ storageState: sesion });
+      test('un día normal', async ({ page }, info) => {
+        await recorrer(page, info, `${quien}-normal`, () => abrirInicio(page));
+      });
+      test('a 1024 con la letra «Más grande»', async ({ page }, info) => {
+        test.skip(info.project.name !== 'computadora', 'Solo computadora');
+        await page.setViewportSize({ width: 1024, height: ALTO[1024] });
+        await abrirInicio(page);
+        await page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
+        await foto(page, 1024, `${quien}-normal-letra`);
+      });
+    });
+  }
+
+  test.describe('cargando y sin poder cargar', () => {
+    test.use({ storageState: DUENA });
+    for (const estado of ['carga', 'error', 'seccion'] as const) {
+      test(estado, async ({ page }, info) => {
+        await recorrer(page, info, `ger-${estado}`, () => visit(page, `/panel/muestrario/inicio?estado=${estado}`));
+      });
+    }
+  });
+});
+
+test.describe('Te esperan', () => {});
+
+test.describe('Hacer algo', () => {});
+
+test.describe('Para celebrar hoy', () => {});
+
+test.describe('Las clases de hoy', () => {});
+
+test.describe('La semana de la coach', () => {});
+
+test.describe('Para seguimiento', () => {});
+
+test.describe('Cómo va el estudio', () => {});
+
+test.describe('Lo último', () => {});
+
+test.describe('Las hojas del Inicio', () => {});
