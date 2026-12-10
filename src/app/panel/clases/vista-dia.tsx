@@ -81,7 +81,8 @@ export function VistaDia({ dia, clases, error, claseAbierta }: VistaDiaProps) {
   const lunes = lunesDe(viendo);
   const estado = estadoDelDia(dia, ventana);
   const esCoach = !permisos.has('clases.ver_todas');
-  const puedeAbrir = permisos.has('clases.abrir') && estado !== 'pasado';
+  // Los dos permisos, como el servidor (`puedeAbrir`, src/lib/equipo/acceso.ts).
+  const puedeAbrir = permisos.has('clases.abrir') && permisos.has('clases.ver_todas') && estado !== 'pasado';
   const aLaVista = clases ? clasesALaVista(clases) : [];
   const enPie = aLaVista.some((c) => c.status === 'programada');
   const cierre = clases ? cierreDelDia(clases) : null;
@@ -196,12 +197,12 @@ type LasClasesProps = {
  * hacen caja (`contents`) y todas las clases caen en la rejilla de afuera.
  */
 function LasClases({ dia, clases, estado, esCoach, puedeAbrir, claseAbierta, sigue, cerrarDia }: LasClasesProps) {
-  const { permisos, ventana } = useContextoDeClases();
+  const { ventana } = useContextoDeClases();
   const { abrir } = useHojasDeClases();
   const aLaVista = clasesALaVista(clases);
   const turnos = turnosDe(sigue ? aLaVista.filter((c) => c.id !== sigue.id) : aLaVista);
   // Solo hasta lo armado: después, `abrirDia` lo rechaza.
-  const abrirYa = estado === 'sinAbrir' && permisos.has('clases.abrir') && sePuedeAbrir(dia, ventana) && (
+  const abrirYa = estado === 'sinAbrir' && puedeAbrir && sePuedeAbrir(dia, ventana) && (
     <Button variant="link" className="-my-2 text-[0.9375rem]!" aria-haspopup="dialog" onClick={() => abrir({ tipo: 'abrir-ya', dia })}>
       Abrir ya
     </Button>

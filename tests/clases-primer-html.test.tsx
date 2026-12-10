@@ -90,3 +90,20 @@ describe('cómo va cada clase de hoy, en su tarjeta', () => {
     }
   });
 });
+
+describe('quién puede abrir (`puedeAbrir` del servidor: «Agregar clases» y «Ver todas las clases»)', () => {
+  const sinAbrir = '2026-12-20';
+  const dia = (permisos: PermissionKey[], o: { dia?: string; data?: ClaseEquipo[] } = {}) =>
+    html('08:30', { dia: sinAbrir, data: [c('08:00', { localDate: sinAbrir, startsAt: studioInstant(sinAbrir, '08:00') })], permisos, ...o });
+
+  it('con los dos, «Abrir ya» y «Agregar una clase»', () => {
+    const h = dia(['clases.ver_todas', 'clases.abrir']);
+    expect(h).toContain('Abrir ya');
+    expect(h).toContain('Agregar una clase');
+  });
+  it('con uno solo, nada: el servidor lo rechazaría', () => {
+    for (const permisos of [['clases.ver_propias', 'clases.abrir'], ['clases.ver_todas']] as PermissionKey[][])
+      for (const h of [dia(permisos), dia(permisos, { data: [] }), dia(permisos, { data: [c('08:00', { status: 'cancelada', cancelada: { origen: 'dia', por: 'Ximena' } })] })])
+        expect(h).not.toMatch(/Abrir ya|Agregar una clase|Volver a abrir/);
+  });
+});
