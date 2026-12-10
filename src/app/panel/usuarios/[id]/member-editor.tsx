@@ -198,6 +198,9 @@ export function MemberEditor({
     if (permsBusy) return { ok: false, message: 'Espera a que terminen de guardarse sus permisos e intenta de nuevo.' };
     roleInFlight.current = true;
     setSavingRole(next);
+    // Antes de guardar: el «Deshacer» de un permiso de antes caería encima de los del puesto nuevo. Quita todos los avisos
+    // (los de los permisos los pone la tarjeta y aquí no se sabe cuáles son; B4 rehace la pantalla).
+    toast.dismiss();
     try {
       const r = await cambiarPuestoAction(member.id, next);
       if (r.ok) {
@@ -223,7 +226,6 @@ export function MemberEditor({
       toast.error(r.message);
       return;
     }
-    toast.dismiss(); // el «Deshacer» de un permiso de antes ya no va: sus permisos son otros
     toast.success(`${r.data.nombre} ahora es ${r.data.puesto}. Sus permisos son los de ese puesto.`);
   }
 

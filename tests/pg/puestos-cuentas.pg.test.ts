@@ -6,7 +6,7 @@ import { puesto, user } from '@/db/schema';
 import { createMember } from '@/lib/accounts/service';
 import { frenaElBorrado } from '@/lib/errors';
 import { PUESTO_YA_NO_EXISTE_ELIGE, cambiarPuesto, type Regreso } from '@/lib/permissions/puesto';
-import { permisosGuardados, syncCatalog, type Actor } from '@/lib/permissions/service';
+import { permisosGuardados, setUserPermission, syncCatalog, type Actor } from '@/lib/permissions/service';
 import { makeMember, makePuesto } from '../helpers/db';
 import { startRealPostgres } from './helpers';
 import { overlapTools, reason } from './overlap';
@@ -74,6 +74,34 @@ describe('«Su puesto» y el alta, a la vez', () => {
     ]);
     expect(motivo(r[0])).toBe(PUESTO_YA_NO_EXISTE_ELIGE);
     expect(await ctx.db.select().from(user).where(eq(user.email, 'lu@correo.mx'))).toEqual([]);
+    expect(enviadas).toEqual([]);
+  });
+
+  it('invitar a un correo que otra conexión está guardando a la vez: espera y lo dice en el campo del correo, sin crear nada', async () => {
+    const enviadas: string[] = [];
+    const r = await overlap(
+      (tx) => tx.insert(user).values({ id: 'otra-conexion', name: 'Lupe', email: 'lupe@correo.mx', role: 'coach', active: true, emailVerified: false }),
+      [() => createMember(ctx.db, gerencia, { name: 'Lupita', email: 'lupe@correo.mx', role: 'coach' }, { sendInvite: async (e) => void enviadas.push(e) })],
+    );
+    expect(reason(r[0])).toMatchObject({ message: 'Ya hay una persona con ese correo.', field: 'email' });
+    expect((await ctx.db.select({ name: user.name }).from(user).where(eq(user.email, 'lupe@correo.mx'))).map((u) => u.name)).toEqual(['Lupe']);
+    expect(enviadas).toEqual([]);
+  });
+
+  it('le quitan «Manejar las cuentas» mientras invita: espera su turno y ya no puede', async () => {
+    const ana = await makeMember(ctx.db, { name: 'Ana' });
+    const enviadas: string[] = [];
+    const r = await overlap<unknown>(
+      holdCuentas,
+      [
+        () => setUserPermission(ctx.db, gerencia, ana.id, 'cuentas.gestionar', false),
+        () => createMember(ctx.db, ana, { name: 'Nora', email: 'nora@correo.mx', role: 'duena' }, { sendInvite: async (e) => void enviadas.push(e) }),
+      ],
+      { inOrder: true },
+    );
+    expect(r[0].status).toBe('fulfilled');
+    expect(motivo(r[1])).toBe(SIN_PERMISO);
+    expect(await ctx.db.select().from(user).where(eq(user.email, 'nora@correo.mx'))).toEqual([]);
     expect(enviadas).toEqual([]);
   });
 

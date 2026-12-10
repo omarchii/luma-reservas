@@ -11,6 +11,7 @@ import { sortByCatalog, type PermissionKey } from '@/lib/permissions/catalog';
 import { NO_TE_LO_QUITES, PUESTO_YA_NO_EXISTE_ELIGE, cambiarPuesto } from '@/lib/permissions/puesto';
 import { volverSoporte } from '@/lib/permissions/reparto';
 import { getRoleTemplate, permisosGuardados, setUserPermission, syncCatalog } from '@/lib/permissions/service';
+import { UserFacingError } from '@/lib/errors';
 import { createTestDb, makeMember, makePuesto } from './helpers/db';
 
 const SIN_PERMISO = 'No tienes permiso para hacer esto. Pídele acceso a gerencia.';
@@ -38,6 +39,13 @@ const rastro = (quitar: PermissionKey[], dar: PermissionKey[]) => [...sortByCata
 async function plantilla(clave: string, keys: PermissionKey[]) {
   await db.delete(roleTemplate).where(eq(roleTemplate.role, clave));
   if (keys.length) await db.insert(roleTemplate).values(keys.map((permissionKey) => ({ role: clave, permissionKey })));
+}
+/** Gerencia a la que otra persona le acaba de quitar «Manejar las cuentas»: su sesión (el actor) todavía dice que puede. */
+async function conSesionVieja() {
+  const gerencia = await makeMember(db, { name: 'Ximena' });
+  const otra = await makeMember(db, { name: 'Valeria' });
+  await setUserPermission(db, otra, gerencia.id, 'cuentas.gestionar', false);
+  return { gerencia, otra };
 }
 async function mensaje(p: Promise<unknown>) {
   try {
@@ -175,6 +183,34 @@ describe('el alta toma la plantilla del puesto en el servidor (duda 7)', () => {
     expect(sendInvite).not.toHaveBeenCalled();
   });
 
+  it('con una sesión de antes, a la que ya le quitaron «Manejar las cuentas», no crea a nadie ni manda nada', async () => {
+    const { gerencia } = await conSesionVieja();
+    expect(await mensaje(createMember(db, gerencia, { name: 'Lu', email: 'lu@correo.mx', role: 'duena' }, { sendInvite }))).toBe(SIN_PERMISO);
+    expect(await db.select().from(user).where(eq(user.email, 'lu@correo.mx'))).toEqual([]);
+    expect(await db.select().from(auditLog).where(eq(auditLog.action, 'cuenta.crear'))).toEqual([]);
+    expect(sendInvite).not.toHaveBeenCalled();
+  });
+
+  it('si el correo no sale, el registro del servidor no trae el correo de nadie (un fallo de la base lo lleva en sus valores)', async () => {
+    const gerencia = await makeMember(db, { name: 'Ximena' });
+    const espia = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const falla = async (email: string) => {
+        throw Object.assign(new Error(`Failed query: select … params: ${email}`), { params: [email] });
+      };
+      const { id, inviteSent } = await createMember(db, gerencia, { name: 'Lu', email: 'lu@correo.mx', role: 'coach' }, { sendInvite: falla });
+      expect(inviteSent).toBe(false);
+      await setMemberActive(db, gerencia, id, false);
+      expect(await mensaje(volverAInvitar(db, gerencia, id, { sendInvite: falla }))).toBe(INVITACION_NO_SALIO);
+      expect(espia.mock.calls).toEqual([
+        ['No se pudo mandar la invitación', 'Error'],
+        ['No se pudo mandar la invitación', 'Error'],
+      ]);
+    } finally {
+      espia.mockRestore();
+    }
+  });
+
   it('insertMember (crear-duena y e2e-prepare) también lee la plantilla de la tabla y nunca crea sin puesto', async () => {
     await plantilla('duena', ['estudio.ver', 'cuentas.gestionar']);
     const id = await insertMember(db, { name: 'Ximena', email: 'ximena@correo.mx', role: 'duena' }, null);
@@ -204,6 +240,14 @@ describe('updateMember: solo el nombre', () => {
     await updateMember(db, gerencia, gaby.id, { name: 'Gabriela', role: 'duena' } as never);
     expect(await getMember(db, gaby.id)).toMatchObject({ name: 'Gabriela', role: 'coach' });
     expect(await permisosDe(gaby.id)).toEqual(suyos);
+  });
+
+  it('con una sesión de antes, a la que ya le quitaron «Manejar las cuentas», no cambia nada', async () => {
+    const { gerencia } = await conSesionVieja();
+    const gaby = await makeMember(db, { name: 'Gaby', role: 'coach' });
+    expect(await mensaje(updateMember(db, gerencia, gaby.id, { name: 'Gabriela' }))).toBe(SIN_PERMISO);
+    expect((await getMember(db, gaby.id))?.name).toBe('Gaby');
+    expect(await db.select().from(auditLog).where(eq(auditLog.action, 'cuenta.editar'))).toEqual([]);
   });
 
   it('a una cuenta sin puesto con permisos guardados no le da puesto ni le revive nada, aunque llegue', async () => {
@@ -264,6 +308,31 @@ describe('volver a invitar (duda 3)', () => {
       espia.mockRestore();
     }
     expect(await activaDe(id)).toBe(true);
+  });
+
+  it('si la invitación no sale por algo que se le puede decir, lo dice tal cual (no «Vuelve a mandarla»)', async () => {
+    const gerencia = await makeMember(db, { name: 'Ximena' });
+    const id = await cancelada(gerencia);
+    const frase = 'Ya le mandamos varias. Espera un momento.';
+    const espia = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const falla = async () => {
+        throw new UserFacingError(frase);
+      };
+      expect(await mensaje(volverAInvitar(db, gerencia, id, { sendInvite: falla }))).toBe(frase);
+      expect(espia).not.toHaveBeenCalled();
+    } finally {
+      espia.mockRestore();
+    }
+    expect(await activaDe(id)).toBe(true);
+  });
+
+  it('con una sesión de antes, a la que ya le quitaron «Manejar las cuentas», no la activa ni manda nada', async () => {
+    const { gerencia, otra } = await conSesionVieja();
+    const id = await cancelada(otra);
+    expect(await mensaje(volverAInvitar(db, gerencia, id, { sendInvite }))).toBe(SIN_PERMISO);
+    expect(await activaDe(id)).toBe(false);
+    expect(sendInvite).not.toHaveBeenCalled();
   });
 
   it('pide «Manejar las cuentas del equipo»; a Soporte no la encuentra', async () => {

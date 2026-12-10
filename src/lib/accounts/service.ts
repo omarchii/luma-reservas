@@ -5,6 +5,7 @@ import type { Db, DbOrTx } from '@/db';
 import { session, teamMember, user, userPermission } from '@/db/schema';
 import { deleteEmailChangeTokens } from '@/lib/accounts/email-change';
 import { personPhotoKey } from '@/lib/accounts/photo';
+import { errorSummary } from '@/lib/alumna/safe-log';
 import { logAudit } from '@/lib/audit';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { deleteResetTokens } from '@/lib/reset-tokens';
@@ -83,9 +84,10 @@ async function claimTeamMember(tx: DbOrTx, actorId: string | null, userId: strin
  * Inserta sin revisar quién la agrega. Solo para createMember y los scripts (crear-duena, e2e-prepare). Siempre con
  * puesto (spec, «Sin puesto»: ninguna cuenta se crea sin puesto): el puesto se revisa contra la tabla y se bloquea
  * hasta terminar (`puestoParaDar`), y sus permisos son la plantilla guardada de ese puesto, leída en la misma
- * transacción (duda 7). La ficha del equipo, con cualquier puesto (decisión 12).
+ * transacción (duda 7). La ficha del equipo, con cualquier puesto (decisión 12). Dentro de otra transacción (`createMember`)
+ * la suya es un punto de guardado: el choque del correo se atrapa aquí igual.
  */
-export async function insertMember(db: Db, input: { name: string; email: string; role: string; teamMemberId?: string | null }, actorId: string | null) {
+export async function insertMember(db: DbOrTx, input: { name: string; email: string; role: string; teamMemberId?: string | null }, actorId: string | null) {
   const email = input.email.trim().toLowerCase();
   const dup = await db.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1);
   if (dup.length) throw new UserFacingError(DUPLICATE_EMAIL, 'email');
@@ -111,12 +113,18 @@ export async function insertMember(db: Db, input: { name: string; email: string;
 export async function createMember(db: Db, actor: Actor, raw: MemberInput, deps: InviteDeps) {
   assertCan(actor, 'cuentas.gestionar');
   const input = parseInput(memberInput, raw);
-  const id = await insertMember(db, input, actor.id);
+  // Como «Su puesto» y lo demás de las cuentas: quien invita se revisa contra la base, en fila con quien pueda quitarle
+  // el permiso. El correo sale después de guardar (`sendInvite` lee la cuenta en su propia conexión).
+  const id = await db.transaction(async (tx) => {
+    await lockAccountAdmin(tx);
+    await assertActorStillCan(tx, actor, 'cuentas.gestionar');
+    return insertMember(tx, input, actor.id);
+  });
   let inviteSent = true;
   try {
     await deps.sendInvite(input.email);
   } catch (err) {
-    console.error('No se pudo mandar la invitación', err);
+    console.error('No se pudo mandar la invitación', errorSummary(err)); // sin sus valores: traen el correo
     inviteSent = false;
   }
   return { id, inviteSent };
@@ -127,6 +135,8 @@ export async function updateMember(db: Db, actor: Actor, targetId: string, raw: 
   assertCan(actor, 'cuentas.gestionar');
   const input = parseInput(z.object({ name: nameSchema }), raw);
   await db.transaction(async (tx) => {
+    await lockAccountAdmin(tx);
+    await assertActorStillCan(tx, actor, 'cuentas.gestionar');
     const target = await findUser(tx, targetId);
     await tx.update(user).set({ name: input.name, updatedAt: new Date() }).where(eq(user.id, targetId));
     await logAudit(tx, { actorId: actor.id, action: 'cuenta.editar', entity: 'user', entityId: targetId, summary: `Editó los datos de ${target.name}` });
@@ -193,7 +203,7 @@ export async function volverAInvitar(db: Db, actor: Actor, targetId: string, dep
     await deps.sendInvite(email);
   } catch (err) {
     if (err instanceof UserFacingError) throw err;
-    console.error('No se pudo mandar la invitación', err);
+    console.error('No se pudo mandar la invitación', errorSummary(err)); // sin sus valores: traen el correo
     throw new UserFacingError(INVITACION_NO_SALIO);
   }
 }
