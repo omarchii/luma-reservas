@@ -50,12 +50,12 @@ export function ClasesVista({ direccion, ventana, permisos: lista, dia, clase, s
   const [yendo, empezar] = useTransition();
   const permisos = useMemo(() => new Set(lista), [lista]);
   const titulo = tituloDeClases(permisos);
-  const [destino, setDestino] = useState<string | null>(null);
-  const viajar = (aDia: string | null, navegar: () => void) => {
-    setDestino(aDia);
+  const [destino, setDestino] = useState<{ dia?: string; clase?: string }>({});
+  const viajar = (a: { dia?: string; clase?: string }, navegar: () => void) => {
+    setDestino(a);
     empezar(navegar);
   };
-  const ir = (d: Partial<DireccionClases>) => viajar(d.dia ?? null, () => router.push(hrefClases(d), { scroll: false }));
+  const ir = (d: Partial<DireccionClases>) => viajar({ dia: d.dia }, () => router.push(hrefClases(d), { scroll: false }));
   const enSemana = direccion.vista === 'semana';
   const conClase = !enSemana && clase !== null;
   const abierta = conClase && clase.ok ? clase.data : null;
@@ -69,15 +69,15 @@ export function ClasesVista({ direccion, ventana, permisos: lista, dia, clase, s
   const abrirClase = (id: string) => {
     const href = hrefClases({ dia: direccion.dia, clase: id });
     // Con otra clase ya abierta, se cambia en su lugar: cerrar sigue dejando el día (y no la clase de antes).
-    if (direccion.clase) return viajar(null, () => router.replace(href, { scroll: false }));
+    if (direccion.clase) return viajar({ clase: id }, () => router.replace(href, { scroll: false }));
     abiertaAqui.current = true;
-    viajar(null, () => router.push(href, { scroll: false }));
+    viajar({ clase: id }, () => router.push(href, { scroll: false }));
   };
   const cerrarClase = () => {
     if (abiertaAqui.current) {
       abiertaAqui.current = false;
       router.back();
-    } else viajar(null, () => router.replace(hrefClases({ dia: direccion.dia }), { scroll: false }));
+    } else viajar({}, () => router.replace(hrefClases({ dia: direccion.dia }), { scroll: false }));
   };
   // `null` también se dice: con una clase que esta persona no ve, quita la provisional que la dirección puso en el armazón.
   useHijaAbierta(
@@ -90,7 +90,7 @@ export function ClasesVista({ direccion, ventana, permisos: lista, dia, clase, s
   const limites = useMemo(() => limitesDeLectura([...(dia.ok ? dia.data : []), ...(clase?.ok ? [clase.data] : [])], ventana.listaAbreMinutos), [dia, clase, ventana.listaAbreMinutos]);
   const ocupar = useReleer({ limites, leido, ahora, yendo });
   return (
-    <HojasDeClasesProvider contexto={{ permisos, ventana, dia: direccion.dia, titulo, ir, abrirClase, cerrarClase, yendo, yendoA: yendo && destino !== direccion.dia ? destino : null, ahora, ocupar }}>
+    <HojasDeClasesProvider contexto={{ permisos, ventana, dia: direccion.dia, titulo, ir, abrirClase, cerrarClase, yendo, yendoA: yendo && destino.dia && destino.dia !== direccion.dia ? destino.dia : null, yendoAClase: yendo && destino.clase && destino.clase !== direccion.clase ? destino.clase : null, ahora, ocupar }}>
       {enSemana && (
         <div className="hidden lg:block">
           <VistaSemana

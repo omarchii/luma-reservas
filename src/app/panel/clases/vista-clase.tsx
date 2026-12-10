@@ -3,7 +3,7 @@
 
 import { Menu } from '@base-ui/react/menu';
 import { ArrowRightLeft, Calendar, Check, CircleX, Ellipsis, HeartPulse, Pencil, Plus, Users, type LucideIcon } from 'lucide-react';
-import { startTransition, useId, useMemo, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from 'react';
+import { startTransition, useId, useMemo, useOptimistic, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Avatar } from '@/components/kit/avatar';
 import { Entra } from '@/components/kit/entra';
@@ -19,7 +19,8 @@ import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, n
 import { ENTRADAS_ALUMNAS } from '@/lib/panel/entradas-alumnas';
 import { cn } from '@/lib/utils';
 import { guardarNotaAction, pasarListaAction } from './actions';
-import { useContextoDeClases, useHojasDeClases, type HojaDeClases } from './contexto';
+import { useContextoDeClases, useGuardando, useHojasDeClases, type HojaDeClases } from './contexto';
+import { Cuando } from './cuando';
 import { ErrorAlCargar, Tropiezo } from './tropiezo';
 
 /** `alCerrar` = `cerrarClase` del contexto (B2; contrato de A5). Si algo de esta vista cierra la clase, llama esto. */
@@ -32,18 +33,6 @@ const MARCAS = [
   { value: 'falta', label: 'Faltó' },
 ] as const;
 
-const cadaRato = (avisar: () => void) => {
-  const t = setInterval(avisar, 10_000);
-  return () => clearInterval(t);
-};
-const minutoDeAhora = () => Math.floor(Date.now() / 60_000);
-
-/** El reloj de la pantalla, por minutos: `null` en el servidor y hasta hidratar (así los dos pintan lo mismo). */
-function useAhora(): Date | null {
-  const minuto = useSyncExternalStore(cadaRato, minutoDeAhora, () => null);
-  return minuto === null ? null : new Date(minuto * 60_000);
-}
-
 /** Sin red la acción rechaza: se dice como cualquier otro fallo y no llega al `error.tsx`. */
 const sinRed = () => ({ ok: false as const, message: NETWORK_ERROR });
 
@@ -52,18 +41,20 @@ const sinRed = () => ({ ok: false as const, message: NETWORK_ERROR });
  * «Dónde estás» y la ✕ los pone el armazón.
  */
 export function VistaClase({ clase: c, error }: VistaClaseProps) {
-  const { yendo } = useContextoDeClases();
-  if (error) {
+  const { yendoAClase } = useContextoDeClases();
+  // Cargando (claseRota, p1-linea.js:105): solo si se va a otra clase. Al cerrarla o al cambiar de día se queda como está
+  // hasta que se va: no asoma «Cargando la lista…» de una clase que ya nadie pidió.
+  const cargando = yendoAClase !== null && yendoAClase !== c?.id;
+  if (error && !cargando) {
     return (
       <section data-vista="clase" data-clase="" aria-label="La clase">
         <ErrorAlCargar que="la lista" />
       </section>
     );
   }
-  // Cargando (claseRota, p1-linea.js:105): mientras la dirección cambia a otra clase (`yendo`; B3 hace lo mismo en el día).
-  if (!c || yendo) {
+  if (!c || cargando) {
     return (
-      <section data-vista="clase" data-clase={c?.id ?? ''} aria-label="La clase" aria-busy="true" className="flex flex-col gap-2.5 rounded-[1.5rem] bg-surface p-5 shadow-card">
+      <section data-vista="clase" data-clase={yendoAClase ?? ''} aria-label="La clase" aria-busy="true" className="flex flex-col gap-2.5 rounded-[1.5rem] bg-surface p-5 shadow-card">
         <p className="text-[0.8125rem] text-muted-ink">Cargando la lista…</p>
         <div aria-hidden className="w-[44%]">
           <Forma alto={30} renglones={1} />
@@ -122,7 +113,7 @@ function UnaClase({ clase: c }: { clase: ClaseEquipo }) {
  * pasando). A quien solo ve las suyas, en celular, sin foto y al centro (`d-kh.ce`, libre-d.css:493-498).
  */
 function Cabecera({ clase: c, soloSuyas }: { clase: ClaseEquipo; soloSuyas: boolean }) {
-  const ahora = useAhora();
+  const { ahora } = useContextoDeClases();
   const cancelada = c.status === 'cancelada';
   const a = c.acceso;
   const llena = c.ocupados >= c.lugares.length;
@@ -172,23 +163,6 @@ function FotoDeCoach({ coach, gris }: { coach: ClaseEquipo['coach']; gris: boole
   return (
     <span aria-hidden className={cls}>
       <b className="font-heading text-[2.375rem] font-normal lg:text-[2.125rem]">{coach.first.trim().charAt(0).toUpperCase()}</b>
-    </span>
-  );
-}
-
-/** Arriba de la hora: «Sigue en 8 min», «En clase» o «Ya terminó» con su punto tierra (`d-cu-t`, libre-d.css:17-18), que late mientras sigue o está en curso (:530). */
-function Cuando({ texto, punto, className }: { texto: string; punto: boolean; className?: string }) {
-  if (!punto) return <span className={className}>{texto}</span>;
-  return (
-    <span className={cn('inline-flex items-center gap-[0.4375rem] font-medium whitespace-nowrap', className)}>
-      <i
-        aria-hidden
-        className={cn(
-          'relative size-2 shrink-0 rounded-full bg-em',
-          texto !== 'Ya terminó' && "motion-safe:after:absolute motion-safe:after:inset-0 motion-safe:after:animate-ping motion-safe:after:rounded-full motion-safe:after:bg-em motion-safe:after:[animation-duration:2.2s] motion-safe:after:content-['']",
-        )}
-      />
-      {texto}
     </span>
   );
 }
@@ -290,6 +264,7 @@ function NotaDeClase({ clase: c, alCentro }: { clase: ClaseEquipo; alCentro: boo
   const [texto, setTexto] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [guardando, empezar] = useTransition();
+  useGuardando(guardando);
   // Al cerrar el campo, el foco regresa al botón que lo abrió.
   const regresaElFoco = useRef(false);
   if (!c.acceso.nota && !c.nota) return null;
@@ -401,7 +376,8 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
   const [marcas, ponerMarca] = useOptimistic(delServidor, (antes, n: { id: string; marca: Marca }) => new Map(antes).set(n.id, n.marca));
   // La que se acaba de marcar da un brinquito (`d-pop`); al abrir la clase, ninguna.
   const [brinca, setBrinca] = useState<string | null>(null);
-  const [, empezar] = useTransition();
+  const [marcando, empezar] = useTransition();
+  useGuardando(marcando);
   const marcar = (id: string, marca: Marca) => {
     setBrinca(id);
     empezar(async () => {

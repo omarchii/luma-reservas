@@ -48,6 +48,8 @@ export type ContextoDeClases = {
    * con este: al abrir o cerrar una clase (`yendo`) sus tarjetas se quedan montadas, y el foco regresa a la que se tocó.
    */
   yendoA: string | null;
+  /** La clase a la que se va (con `abrirClase`) mientras llega; `null` al cerrar una o al cambiar de día. Solo con este la clase enseña su forma de cargando. */
+  yendoAClase: string | null;
   /** La hora, por minutos: la del servidor en el primer pintado y la del aparato después (`use-reloj.ts`). Una sola para todo Clases. */
   ahora: Date;
   /** Que la pantalla no se vuelva a leer sola mientras algo se guarda. Se usa con `useGuardando`. */

@@ -7,7 +7,7 @@ const a = (hora: string) => studioInstant('2026-12-09', hora);
 describe('la cabecera y la lista de una clase', () => {
   const c = { time: '08:00', startsAt: a('08:00'), durationMinutes: 50 };
   it('cuándo empieza, en computadora (`d-kh-e`, libre-d.js:469)', () => {
-    expect(cuandoEmpieza(c, null, 'computadora')).toEqual({ texto: 'En la mañana', punto: false });
+    expect(cuandoEmpieza(c, a('06:00'), 'computadora')).toEqual({ texto: 'En la mañana', punto: false });
     expect(cuandoEmpieza(c, a('07:12'), 'computadora')).toEqual({ texto: 'Empieza en 48 min', punto: false });
     expect(cuandoEmpieza(c, a('08:05'), 'computadora')).toEqual({ texto: 'Empezó hace 5 min', punto: false });
     expect(cuandoEmpieza(c, a('08:00'), 'computadora')).toEqual({ texto: 'Empieza ahora', punto: false });
@@ -16,7 +16,6 @@ describe('la cabecera y la lista de una clase', () => {
     expect(cuandoEmpieza({ ...c, time: '18:00', startsAt: a('18:00') }, a('07:00'), 'computadora').texto).toBe('En la tarde');
   });
   it('en celular, con su punto tierra (`punto` y `cuando`, libre-d.js:19 y 33)', () => {
-    expect(cuandoEmpieza(c, null, 'celular')).toEqual({ texto: 'En la mañana', punto: false });
     expect(cuandoEmpieza(c, a('07:52'), 'celular')).toEqual({ texto: 'Sigue en 8 min', punto: true });
     expect(cuandoEmpieza(c, a('08:05'), 'celular')).toEqual({ texto: 'En clase', punto: true });
     expect(cuandoEmpieza(c, a('09:00'), 'celular')).toEqual({ texto: 'Ya terminó', punto: true });

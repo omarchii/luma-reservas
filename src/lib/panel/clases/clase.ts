@@ -5,16 +5,14 @@ import type { PermissionKey } from '@/lib/permissions/catalog';
 /**
  * Arriba de la hora (`d-kh-e`). Computadora (libre-d.js:469): «Empieza en 48 min» (hasta una hora antes), «Empezó hace
  * 5 min», «Ya terminó» o el turno. Celular (`cuando`, libre-d.js:33; `punto`, :19): «Sigue en 8 min», «En clase» o
- * «Ya terminó», con el punto tierra; si no, el turno sin punto. «Ya terminó» lleva su punto en los dos. Sin reloj aún, el
- * turno.
+ * «Ya terminó», con el punto tierra; si no, el turno sin punto. «Ya terminó» lleva su punto en los dos.
  */
 export function cuandoEmpieza(
   c: Pick<ClaseEquipo, 'time' | 'startsAt' | 'durationMinutes'>,
-  ahora: Date | null,
+  ahora: Date,
   en: 'computadora' | 'celular',
 ): { texto: string; punto: boolean } {
   const turno = { texto: turnoDe(c.time) === 'manana' ? 'En la mañana' : 'En la tarde', punto: false };
-  if (!ahora) return turno;
   const cel = en === 'celular';
   const min = Math.round((c.startsAt.getTime() - ahora.getTime()) / 60_000);
   if (min > 0 && min <= 60) return { texto: cel ? `Sigue en ${min} min` : `Empieza en ${min} min`, punto: cel };
