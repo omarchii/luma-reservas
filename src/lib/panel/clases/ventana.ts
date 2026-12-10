@@ -13,7 +13,8 @@ export const DIAS_ATRAS = 30;
 /**
  * Los días que Clases enseña y cómo está cada uno (spec 6.2): de `desde` a `armadoHasta` en celular; las alumnas ven de
  * hoy a `vistaHasta` y, además, `abiertosAntes`. `descansa`: los días de la semana (0 lunes … 6 domingo) sin horario de
- * atención (Estudio › Horario), para «El domingo el estudio descansa.».
+ * atención (Estudio › Horario), para «El domingo el estudio descansa.»; vacío si los siete salen sin horario (el ajuste falta
+ * o no se entiende): no se sabe cuáles.
  */
 export type VentanaDeDias = {
   hoy: string;
@@ -33,12 +34,13 @@ export async function ventanaDeDias(db: DbOrTx, e: Equipo, now: Date): Promise<V
   // Lo que el reloj ya creó (`reservas.clases_hasta`); sin nada armado (o atrasado), la cuenta de la spec: hoy + abreDias + 7.
   const hasta = await armadoHasta(db);
   const atencion = await horarioDeAtencion(db);
+  const sinHorario = atencion.flatMap((turnos, i) => (turnos.length === 0 ? [i] : []));
   return {
     hoy,
     desde: addDays(hoy, -DIAS_ATRAS),
     vistaHasta,
     abiertosAntes: [...abiertos].filter((d) => d > vistaHasta).sort(),
     armadoHasta: hasta !== null && hasta >= vistaHasta ? hasta : addDays(hoy, rules.abreDias + 7),
-    descansa: atencion.flatMap((turnos, i) => (turnos.length === 0 ? [i] : [])),
+    descansa: sinHorario.length === atencion.length ? [] : sinHorario,
   };
 }
