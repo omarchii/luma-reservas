@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { PaqueteParaVender } from '@/lib/equipo/para-vender';
 import { PAGOS_NO_SUMAN, PAQUETE_CAMBIO, PRECIO_CAMBIO, VENTA_REPETIDA, paqueteSchema } from '@/lib/equipo/ventas';
-import { muestraOtraCuenta } from '@/lib/booking/muestra';
+import { MUESTRA_YA_USADA, muestraOtraCuenta } from '@/lib/booking/muestra';
 import { armarPaquete, nuevoAltaId, nuevoVentaId, paqueteElegido, pideReleer } from '@/lib/panel/alumnas/venta';
 
 const fuente = (ruta: string) => readFileSync(new URL(`../${ruta}`, import.meta.url), 'utf8');
@@ -31,7 +31,7 @@ describe('armar lo que se vende (plan de Alumnas, tarea 2)', () => {
   it('pideReleer: las tres frases del servidor que piden volver a leer los paquetes, ni una más', () => {
     expect(fuente('src/lib/equipo/ventas.ts')).toContain("'Ese paquete ya no se vende.'");
     for (const m of [PRECIO_CAMBIO, PAQUETE_CAMBIO, 'Ese paquete ya no se vende.']) expect(pideReleer(m), m).toBe(true);
-    for (const m of [PAGOS_NO_SUMAN, VENTA_REPETIDA, 'Revisa los datos.', muestraOtraCuenta('Ana López'), '', 'ese paquete ya no se vende.']) {
+    for (const m of [PAGOS_NO_SUMAN, VENTA_REPETIDA, 'Revisa los datos.', muestraOtraCuenta('Ana López'), MUESTRA_YA_USADA, '', 'ese paquete ya no se vende.']) {
       expect(pideReleer(m), m).toBe(false);
     }
   });

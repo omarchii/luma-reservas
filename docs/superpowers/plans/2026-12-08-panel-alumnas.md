@@ -89,7 +89,7 @@ Puerto de navegador: **`E2E_PORT=3115`** (3100 a 3113 ya los usan otras sesiones
 | Esquemas de entrada: `altaSchema = { altaId, datos, paquete? }`, `recibirSchema = { classId, reformerId?, alumna: { tipo: 'existe', studentId } \| { tipo: 'nueva', datos }, paquete?, llegada }`, `devolverSchema` (`dias` 7, 15 o 30), `ajustarSchema` (`quedan` 0 a 200, `vence` fecha real), `notaSchema` (`text` hasta 4000; el servicio corta en 280) | `b1867cc` | `src/app/panel/alumnas/actions.ts:25-60` | `grep -n "Schema = " src/app/panel/alumnas/actions.ts` |
 | `Ficha` (`alumna`, `sena`, `saldo`, `paquete` con `circulos`/`quedan`/`vencido`, `enFila`, `porEmpezar`, `clases: {proximas, pasadas}`, `salud`, `nota`, `puede: {reservar, vender, cortesia, ajustar, devolver, devolverVencido, nota, datos}`, `paquetesParaVender`), `ClaseFicha`, `Circulo`, `fichaAlumna`, `PASADAS_MAX`; **la tarea 1 les suma campos** («Nombres compartidos») | `b1867cc` | `src/lib/equipo/ficha.ts:19-62`, lectura `:189-233` | `grep -n "^export" src/lib/equipo/ficha.ts` |
 | `pagoSchema`, `Pago`, `paqueteSchema` (`ventaId`, `typeKey`, `vio?: {clases: 1..200 \| null, vigenciaDias: 1..365}`, `pago`), `PaqueteAVender`, `Venta`, `FORMA_TEXTO`, `PRECIO_CAMBIO`, `PAQUETE_CAMBIO`, `PAGOS_NO_SUMAN`, `PAGOS_REPETIDOS`, `VENTA_REPETIDA`, `comoPago`, `loQueSeLleva` | `b1867cc` | `src/lib/equipo/ventas.ts:25-87` | `grep -n "^export" src/lib/equipo/ventas.ts` |
-| «Ese paquete ya no se vende.», «Revisa los datos.», `muestraOtraCuenta(nombre)` | `b1867cc` | `src/lib/equipo/ventas.ts:144,146,160`; `src/lib/booking/muestra.ts` | `grep -n "ya no se vende\|muestraOtraCuenta" src/lib/equipo/ventas.ts src/lib/booking/muestra.ts` |
+| «Ese paquete ya no se vende.», «Revisa los datos.», `muestraOtraCuenta(nombre)` (con `alumnas.ver`; sin él, `MUESTRA_YA_USADA`, 2026-12-09) | `b1867cc` | `src/lib/equipo/ventas.ts:144,146,160`; `src/lib/booking/muestra.ts` | `grep -n "ya no se vende\|muestraOtraCuenta\|MUESTRA_YA_USADA" src/lib/equipo/ventas.ts src/lib/booking/muestra.ts` |
 | `Recibir`, `Recibida = {studentId, bookingId, reformerNumber, packageId, venta}`, `recibirAlumna` | `b1867cc` | `src/lib/equipo/llegada.ts:18-35` | `grep -n "^export" src/lib/equipo/llegada.ts` |
 | `datosSchema`, `DatosAlumna`, `CORREO_EXISTE`, `NO_ALUMNA`, `ALTA_REPETIDA`, `darDeAlta` (devuelve `{studentId}`), `alumnaPorCorreo` | `b1867cc` | `src/lib/equipo/alumna-datos.ts:47-149` | `grep -n "^export" src/lib/equipo/alumna-datos.ts` |
 | `MOTIVOS_DEVOLVER`, `MOTIVOS_AJUSTAR`, `MOTIVO_TEXTO`, `DIAS_VENCIDO`, `ILIMITADO`, `QUEDAN_MAX`, `QUEDAN_FUERA`, `FECHA_NO_EXISTE`, `DESHACER_MINUTOS`, `CAMBIO_DESPUES`, `FILA_MOVIDA`, `CLASE_CANCELADA`, `SIN_DESHACER_REGRESO`; `devolverClase` y `ajustarPaquete` devuelven `{ adjustmentId, puedeDeshacer, … }` | `b1867cc` | `src/lib/equipo/saldo.ts:23-300` | `grep -n "^export" src/lib/equipo/saldo.ts` |
@@ -185,7 +185,7 @@ Manda el detalle de la tarea que crea cada nombre; si al programar uno cambia, s
   - `export type ConPaquete = Pick<Ficha, 'paquete' | 'enFila' | 'porEmpezar'>` (por `porEmpezar[].quedan`, la 4 depende también de la 1).
   - `export const YA_QUEDO = 'Esta venta ya había quedado guardada.'` y `esVentaRepetida(mensaje: string): boolean` (compara con una copia de `VENTA_REPETIDA`, con prueba de igualdad contra el servidor, que Vitest sí importa, como `equipo-llegada.test.ts`: `venta.ts` llega al navegador y `ventas.ts` lee la base); `yaLoTenia(f, packageId)`: la venta volvió bien pero ya estaba en su ficha (una pendiente reusada): se avisa `YA_QUEDO`, no «Listo».
   - `export const noSePudo = (que: 'guardar' | 'dar de alta' | 'reservar' | 'vender ni reservar') => …` = «No se pudo {que}. Revisa tu internet y vuelve a intentar.» (uno solo, en lugar de `NO_SE_GUARDO` y de los tres `NO_SE_PUDO_*` de la 9).
-  - `export const esDeLaMuestra = (m: string) => …`: «La clase muestra es una sola vez.» o «Ya tomó la clase muestra con otra cuenta…»; con él, como con `pideReleer`, la hoja vuelve a leer y regresa al paso del paquete con la muestra apagada.
+  - `export const esDeLaMuestra = (m: string) => …`: «La clase muestra es una sola vez.», «Ya tomó la clase muestra con otra cuenta…» (a quien tiene `alumnas.ver`) o «La clase muestra ya se usó con este celular.» (`MUESTRA_YA_USADA`, a quien vende sin él; 2026-12-09); con él, como con `pideReleer`, la hoja vuelve a leer y regresa al paso del paquete con la muestra apagada.
   - `esperaSuTurno(f, p, hoy)` (suma el paquete que se vende: la muestra nunca hace fila), `loQueLeQueda(f, hoy)`, `cuandoEmpieza(f, p, hoy)` y `abajoDeLaBoleta(f, p, hoy)` («Empieza cuando se le acabe el que tiene» o `venceEl`).
   - `export const venceEl = (p: Pick<PaqueteParaVender, 'validityDays'>, hoy: string) => …` = «Vence el viernes 8 de enero» (vendido el 9 dic con 30 días; el texto del dibujo `fl`, con **el día que guarda el servidor**, `addDays(hoy, validityDays)`: el dibujo decía «jueves 7»; uno solo para las cuatro hojas).
   - `abajoDeLaClase(c: { localDate; time }, numero, hoy)` (la boleta al recibir: «Hoy, 10:00 AM · lugar 4»), `queSeLleva(p)`, `textoListoVenta(nombre, f, p, hoy)` (desde la ficha) y `textoListoRecibida(nombre, p, numero, time)` (vender y reservar, «Llegó sin reserva»: otro dibujo, por eso son dos).
@@ -1601,7 +1601,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { PaqueteParaVender } from '@/lib/equipo/para-vender';
 import { PAGOS_NO_SUMAN, PAQUETE_CAMBIO, PRECIO_CAMBIO, VENTA_REPETIDA, paqueteSchema } from '@/lib/equipo/ventas';
-import { muestraOtraCuenta } from '@/lib/booking/muestra';
+import { MUESTRA_YA_USADA, muestraOtraCuenta } from '@/lib/booking/muestra';
 import { armarPaquete, nuevoAltaId, nuevoVentaId, paqueteElegido, pideReleer } from '@/lib/panel/alumnas/venta';
 
 const fuente = (ruta: string) => readFileSync(new URL(`../${ruta}`, import.meta.url), 'utf8');
@@ -1630,7 +1630,7 @@ describe('armar lo que se vende (plan de Alumnas, tarea 2)', () => {
   it('pideReleer: las tres frases del servidor que piden volver a leer los paquetes, ni una más', () => {
     expect(fuente('src/lib/equipo/ventas.ts')).toContain("'Ese paquete ya no se vende.'");
     for (const m of [PRECIO_CAMBIO, PAQUETE_CAMBIO, 'Ese paquete ya no se vende.']) expect(pideReleer(m), m).toBe(true);
-    for (const m of [PAGOS_NO_SUMAN, VENTA_REPETIDA, 'Revisa los datos.', muestraOtraCuenta('Ana López'), '', 'ese paquete ya no se vende.']) {
+    for (const m of [PAGOS_NO_SUMAN, VENTA_REPETIDA, 'Revisa los datos.', muestraOtraCuenta('Ana López'), MUESTRA_YA_USADA, '', 'ese paquete ya no se vende.']) {
       expect(pideReleer(m), m).toBe(false);
     }
   });
@@ -1746,7 +1746,7 @@ Spec: 8 («Vender un paquete», puntos 1 a 5: el paquete, las formas, repartir, 
 - **Las formas, una sola regla para el lector:** con el elegido `rep: 'toca'`, el dibujo ya pinta siempre un `role="group"` con botones `aria-pressed` (`p6-linea.js:243`: `multi = part || rep === 'toca'`, y `fps6` con `multi`), con una forma o con tres. Se queda así: tocar = prender o apagar, como lo oye el lector; un grupo de radio no dejaría apagar ni elegir dos. El número de cada forma (`b6-n`) va `aria-hidden` y, para el lector, una palabra oculta en su nombre («Efectivo, primera»). Con la cortesía el dibujo cambia el grupo a `radiogroup` sin ninguno marcado (`fps6(E, paso, multi && !cor)`): aquí se queda el mismo `group` con los tres sin apretar (un radio sin marcar no dice nada más y cambiar de papel confunde).
 - **Los montos:** `input` de texto con `inputMode="numeric"`, controlado, con `key` fija por forma: no se vuelve a montar al escribir y el foco no se pierde (el dibujo no repinta por eso, `p6-linea.js:254`). Cada tecla pasa por `escribirMonto` (que usa `leerPesos`) y el campo se vuelve a escribir con sus comas. Etiqueta «Cuánto paga en efectivo» (`p6-linea.js:238`); «Se pone solo» se ve en la que se llena sola y el campo la lleva como descripción (`aria-describedby`).
 - **El renglón de estado** (`stH`) es `role="status"` con `aria-live="polite"` y **siempre está montado** (vacío y `sr-only` con una forma o ninguna), para que el lector oiga el primer estado al tocar la segunda forma.
-- **La muestra con otra cuenta:** el dibujo solo dice «Ya la tomó» (`paquetes(sel, usoMuestra)`, `p2-linea.js:271`) y su letra va en un renglón sin cortes (`b2-pk em`, `white-space:nowrap`, `p2-linea.css:201`): el texto de `muestraOtraCuenta` no cabe. Va «Ya la tomó» en los dos casos; el nombre de la otra cuenta lo dice el servidor si alguien intenta venderla (nota para la sesión).
+- **La muestra con otra cuenta:** el dibujo solo dice «Ya la tomó» (`paquetes(sel, usoMuestra)`, `p2-linea.js:271`) y su letra va en un renglón sin cortes (`b2-pk em`, `white-space:nowrap`, `p2-linea.css:201`): el texto de `muestraOtraCuenta` no cabe. Va «Ya la tomó» en los dos casos; el nombre de la otra cuenta lo dice el servidor si alguien con `alumnas.ver` intenta venderla (sin él, «La clase muestra ya se usó con este celular.»; nota para la sesión).
 - **Solo cortesía:** `ComoPaga` suma la prop opcional `conFormas?: boolean` (por omisión `true`): con `false` no pinta las formas. La pone `PasoPago` (tarea 4, `pasos-venta.tsx`, que usan las cuatro hojas que venden) cuando la persona tiene `paquetes.cortesia` sin `paquetes.vender` (nota para la sesión: suma a la firma del marco).
 - **Apagado mientras la hoja guarda** (revisión aparte, B1): `ElegirPaquete`, `ComoPaga` y `LigaCortesia` suman la prop opcional `apagado?: boolean` (por omisión `false`): con `true`, los paquetes, las formas, los montos y la liga no se pueden tocar (`disabled`), y lo elegido y lo escrito se ven igual. El dibujo no los pinta distinto mientras guarda (`pago6`, `p6-linea.js:283`: solo el botón dice «Un momento…»), así que no cambia su ropa. Lo pone `PasoPago` con `guardando` (tarea 4) y, si guardan con el paquete a la vista, las hojas de la 9, la 13 y la 14.
 - **La cortesía va debajo de las formas y antes del renglón de apoyo**, como el dibujo (`pago6h`, `p6-linea.js:249-250`, y `pago2`, `p2-linea.js:262-263`: la liga, y después `b1pie`). `CuerpoHojaD33` (A1) pinta `apoyo` antes que `secundarias`: por eso la liga no va en `secundarias`, sino justo después de `ComoPaga` en lo de adentro de la hoja, y solo sin error (D-54: el error la quita, como al apoyo). Así la ponen `PasoPago` (tarea 4) y la página del muestrario.
@@ -2530,7 +2530,7 @@ Spec: 8 («Vender un paquete», puntos 1 a 7, «Permiso», «Servidor») y 7 («
 7. Cortesía solo con `ficha.puede.cortesia` y `ofreceCortesia`; vender, con `ficha.puede.vender` (lo revisa `PasoPago`, el mismo de las otras tres hojas). **Solo cortesía** (decidido el 2026-12-09): el pago empieza en cortesía (`pagoAlEmpezar`) y sin las formas (`PasoPago` pone `conFormas={puede.vender}`).
 8. Nada de montos, formas ni la venta a `console.*`.
 
-- [ ] **Paso 1: Las pruebas que fallan.** Lo puro va en `tests/alumnas-venta.test.ts` (lo creó la 2; se le suma, no se reescribe). Su `import` de `@/lib/panel/alumnas/venta` suma los nombres nuevos y se suma un `import` (`VENTA_REPETIDA`, `PAGOS_NO_SUMAN`, `PRECIO_CAMBIO`, `PAQUETE_CAMBIO`, `muestraOtraCuenta`, `fuente` y `paquete` ya los trae la 2):
+- [ ] **Paso 1: Las pruebas que fallan.** Lo puro va en `tests/alumnas-venta.test.ts` (lo creó la 2; se le suma, no se reescribe). Su `import` de `@/lib/panel/alumnas/venta` suma los nombres nuevos y se suma un `import` (`VENTA_REPETIDA`, `PAGOS_NO_SUMAN`, `PRECIO_CAMBIO`, `PAQUETE_CAMBIO`, `muestraOtraCuenta`, `MUESTRA_YA_USADA`, `fuente` y `paquete` ya los trae la 2):
 
 ```ts
 import { PAGO_VACIO, elegirCortesia } from '@/lib/panel/alumnas/pago';
@@ -2608,6 +2608,7 @@ describe('lo que dicen las hojas que venden (tarea 4; lo usan también la 9, la 
     expect(fuente('src/lib/booking/packages.ts')).toContain("'La clase muestra es una sola vez.'");
     expect(esDeLaMuestra('La clase muestra es una sola vez.')).toBe(true);
     expect(esDeLaMuestra(muestraOtraCuenta('Ana López'))).toBe(true);
+    expect(esDeLaMuestra(MUESTRA_YA_USADA)).toBe(true); // a quien vende sin «Ver las alumnas» (2026-12-09)
     expect(esDeLaMuestra(PRECIO_CAMBIO)).toBe(false);
     expect(esDeLaMuestra(PAQUETE_CAMBIO)).toBe(false);
     expect(noSePudo('guardar')).toBe('No se pudo guardar. Revisa tu internet y vuelve a intentar.');
@@ -2852,12 +2853,15 @@ export const esVentaRepetida = (mensaje: string) => mensaje === VENTA_REPETIDA_C
 export const YA_QUEDO = 'Esta venta ya había quedado guardada.';
 
 /*
- * Los errores de la muestra al vender: `src/lib/booking/packages.ts:34` y `muestraOtraCuenta` (`src/lib/booking/muestra.ts:35`,
- * que lee la base: no se importa; la prueba compara). Como los de `pideReleer`, piden volver a leer los paquetes: la muestra
- * sale apagada y la hoja regresa al paso del paquete.
+ * Los errores de la muestra al vender: `src/lib/booking/packages.ts:34` y, si la tomó otra cuenta con su celular,
+ * `muestraOtraCuenta` (con «Ver las alumnas») o `MUESTRA_YA_USADA` (sin él: no nombra a nadie), de
+ * `src/lib/booking/muestra.ts:35-37`, que lee la base: no se importa; la prueba compara. Como los de `pideReleer`, piden
+ * volver a leer los paquetes: la muestra sale apagada y la hoja regresa al paso del paquete.
  */
 const MUESTRA_UNA_VEZ = 'La clase muestra es una sola vez.';
-export const esDeLaMuestra = (m: string) => m === MUESTRA_UNA_VEZ || m.startsWith('Ya tomó la clase muestra con otra cuenta');
+const MUESTRA_YA_USADA_COPIA = 'La clase muestra ya se usó con este celular.';
+export const esDeLaMuestra = (m: string) =>
+  m === MUESTRA_UNA_VEZ || m === MUESTRA_YA_USADA_COPIA || m.startsWith('Ya tomó la clase muestra con otra cuenta');
 
 /**
  * El paquete nuevo espera su turno (`fila2`, p2-linea.js:275): la regla de `grantPackageTx` (packages.ts:46) y
@@ -3535,8 +3539,8 @@ test.describe('vender desde la ficha · Gerencia', () => {
     await otra.close();
     await hoja.getByRole('button', { name: 'Ya pagó $150' }).click();
     await expect(hoja.getByRole('heading', { name: `Venderle un paquete a ${a.name}` })).toBeVisible();
-    // El de `grantPackageTx` (packages.ts:34) o el del celular (`muestraOtraCuenta`): los dos regresan al paquete.
-    await expect(hoja.getByRole('alert')).toHaveText(/^La clase muestra es una sola vez\.$|^Ya tomó la clase muestra con otra cuenta/);
+    // El de `grantPackageTx` (packages.ts:34) o el del celular (`muestraOtraCuenta`; sin `alumnas.ver`, `MUESTRA_YA_USADA`): todos regresan al paquete.
+    await expect(hoja.getByRole('alert')).toHaveText(/^La clase muestra es una sola vez\.$|^Ya tomó la clase muestra con otra cuenta|^La clase muestra ya se usó con este celular\.$/);
     await expect(hoja.getByRole('radio', { name: /^Clase muestra/ })).toBeDisabled();
   });
 });
@@ -13953,7 +13957,7 @@ test.describe('Alumnas (plan de Alumnas, tarea 16)', () => {
 **Tareas 3 y 4 (vender):**
 
 - **Solo cortesía** (`paquetes.cortesia` sin `paquetes.vender`; hoy ningún puesto): el pago empieza en cortesía y sin formas.
-- **La muestra tomada por otra cuenta** con su celular: solo «Ya la tomó», como el dibujo; el nombre de esa cuenta lo da el servidor si alguien intenta venderla.
+- **La muestra tomada por otra cuenta** con su celular: solo «Ya la tomó», como el dibujo; el nombre de esa cuenta lo da el servidor si alguien con `alumnas.ver` intenta venderla; a quien vende sin él, «La clase muestra ya se usó con este celular.» (respuesta del usuario, 2026-12-09).
 - **«Empieza hoy y vence el …» y «Hoy no le quedan clases.»** (del dibujo): se quedan en celular y en computadora, porque dicen cuándo vence lo que se cobra.
 - **Sin paquetes a la venta:** «No hay paquetes a la venta» (`SinPaquetes`, el mismo vacío en las cuatro hojas).
 - **Al abrir, el recomendado va elegido** (el dibujo abre con «12 clases»), en las cuatro hojas.
@@ -14035,7 +14039,7 @@ En la spec parte 1 (`docs/superpowers/specs/2026-12-07-panel-reservas-parte-1-de
 5. **Sección 7, renglón 504:** dice que «Lo que ha pasado» trae cada venta como «Paquete 8 · $1,200 · Efectivo y tarjeta» y quién la hizo. El plan enseña el texto que arma el servidor, tal cual («Ximena le vendió 8 clases · $1,200: $700 en efectivo y $500 con tarjeta»). Por qué: dice lo mismo y además los montos; respuesta del 2026-12-09.
 6. **Sección 7, renglones 506, 524 y 535, y sección 8, renglón 607** (permisos de vender): piden `paquetes.vender` para «Vender paquete», para el alta con paquete y para «si compra» en «Llegó sin reserva». El plan vende con `paquetes.vender` **o** `paquetes.cortesia` (con solo cortesía, el pago empieza en cortesía) y, sin ninguno de los dos, el alta va sin paquete y en un paso. Por qué: el servidor ya acepta la cortesía con `paquetes.cortesia` (`darDeAltaConPaquete`, `recibirAlumna`) y la sección 6.2 (renglón 454) ya lo dice para vender y reservar; respuestas del 2026-12-09 (D-A1 y la cortesía aceptada).
 7. **Sección 2, renglón 128, y sección 7, renglones 527-529** (y sección 14, renglón 948): dicen «"Llegó sin reserva" en la clase» y «Desde la clase: se puede hasta que termina, solo en clases de hoy». El plan: no hay botón propio; en una clase de hoy que no ha terminado (no cancelada, con `reservas.alumnas`), «Reservar por una alumna» abre ese camino, y su primer paso se titula «Reservar por una alumna». **Y en una clase de hoy que aún no empieza y cuya reserva sigue abierta, ese camino es la reserva normal** (`llegada: false`: con aviso a la alumna, «Reservó a» en la bitácora y la ventana de siempre); solo con la clase empezada o la reserva cerrada es una llegada (`llegada: true`, sin aviso). Por qué: el dibujo (`p2-linea-conf.js:46-48`, `p2-linea.js:309`), D1 y D-A4; ya está en el plan de Hoy y Clases (cambios aceptados 25 y 26); lo de `llegada`, respuesta 1 del usuario (sesión 4).
-8. **Sección 8, renglón 591** (errores de vender): «La clase muestra es una sola vez.» va como un error más dentro de la hoja. El plan, además, vuelve a leer los paquetes y regresa al paso del paquete con la muestra apagada (también con «Ya tomó la clase muestra con otra cuenta…»). Por qué: que no se quede elegido un paquete que ya no se puede vender; respuesta del 2026-12-09.
+8. **Sección 8, renglón 591** (errores de vender): «La clase muestra es una sola vez.» va como un error más dentro de la hoja. El plan, además, vuelve a leer los paquetes y regresa al paso del paquete con la muestra apagada (también con «Ya tomó la clase muestra con otra cuenta…» y, a quien vende sin `alumnas.ver`, «La clase muestra ya se usó con este celular.»). Por qué: que no se quede elegido un paquete que ya no se puede vender; respuesta del 2026-12-09.
 9. **Sección 7, renglón 550** (Ajustar, errores): cita «Tiene una clase el …: no puede vencer antes.». El servidor dice «Tiene una clase el … con ese paquete: no puede vencer antes.» y la pantalla enseña el del servidor. Por qué: manda el servidor; la spec lo citó corto.
 10. **Spec 3 del dinero, D2** (`docs/superpowers/specs/2026-12-08-pagos-dinero-design.md`, en `reservas-2` desde `72f149f`; renglones 15, 100, 300, 439 y 676): dice que la 2b suma «¿Desde cuándo vale?» a la venta y que se guarda en `starts_choice`. En el código esa ventana es de Políticas (`src/app/panel/ajustes/actions.ts:145`) y la venta no la tiene; este plan no la agrega. Anotarlo en la spec 3 o en el plan del 3a (respuesta del 2026-12-09).
 11. **Sección 8.4, renglón ~587** (vender, «un doble toque o una red que se cae no cobran dos veces»): dice que con el mismo `ventaId` y otros datos sale «No pudimos guardar esta venta. Vuelve a abrir «Vender paquete».». El plan: la hoja no enseña ese texto; vuelve a leer, avisa «Esta venta ya había quedado guardada.» (`YA_QUEDO`) y cierra (el alta, «Esta alta ya había quedado guardada.»). Además, la 8.4 se cumple también cerrando y volviendo a abrir la hoja tras la red caída (la venta pendiente). Por qué: respuesta 2 del usuario (sesión 4) y el bloqueante de la revisión aparte.
@@ -14096,7 +14100,7 @@ Fable en **xhigh** (hay pagos), agente aparte del que construye, con el OK del u
   - las clases o la vigencia cambiaron (`vio`, `PAQUETE_CAMBIO`);
   - el paquete dejó de venderse: regresa al paso del paquete con el error;
   - la fecha en que vence: la del servidor (`addDays(hoy, validityDays)`), no la del dibujo;
-  - **la muestra:** ya la tomó ella, o otra cuenta con su mismo celular (`muestraOtraCuenta`): sale apagada con «Ya la tomó», y el nombre de la otra cuenta nunca llega a la alumna; si otra persona la toma con la hoja abierta, vuelve a leer y regresa al paquete (`esDeLaMuestra`); en el alta y en «Llegó sin reserva» con una alumna nueva, el celular lo revisa el servidor al vender (`celularConMuestra`).
+  - **la muestra:** ya la tomó ella, o otra cuenta con su mismo celular (`muestraOtraCuenta`): sale apagada con «Ya la tomó», y el nombre de la otra cuenta nunca llega a la alumna ni a quien vende sin `alumnas.ver` (a los dos, `MUESTRA_YA_USADA`); si otra persona la toma con la hoja abierta, vuelve a leer y regresa al paquete (`esDeLaMuestra`); en el alta y en «Llegó sin reserva» con una alumna nueva, el celular lo revisa el servidor al vender (`celularConMuestra`).
 - **Los montos:**
   - vacío, 0, negativos, con centavos, texto, «$1,200», números muy grandes;
   - lo que sobra y lo que falta; la última forma escrita a mano; una forma escrita que pasa a ser la última al quitar la de después (se pone sola);

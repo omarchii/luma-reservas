@@ -31,17 +31,18 @@ export async function candadoCelularMuestra(tx: Tx, studentId: string): Promise<
   if (d) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`luma:muestra.celular:${d}`}))`);
 }
 
-/** Para el equipo, al dar la muestra (vendida o de cortesía) a quien ya la tomó con otra cuenta. Nunca a la alumna: trae el nombre de otra. */
+/** Para el equipo con «Ver las alumnas», al dar la muestra (vendida o de cortesía) a quien ya la tomó con otra cuenta. A nadie más: trae el nombre de otra. */
 export const muestraOtraCuenta = (nombre: string) => `Ya tomó la clase muestra con otra cuenta (mismo celular): ${nombre}.`;
-/** Lo mismo, para la alumna (y su texto de siempre): sin nombrar a nadie. */
+/** Lo mismo, sin nombrar a nadie: para la alumna (y el texto de siempre del error) y para quien vende sin «Ver las alumnas». */
 export const MUESTRA_YA_USADA = 'La clase muestra ya se usó con este celular.';
 
 /**
  * `grantPackageTx` se niega a dar la muestra porque otra cuenta con el mismo celular ya la tomó (revisión de calidad,
  * I-2). Su texto es el de la alumna, que no nombra a nadie; `otra` lleva la otra cuenta para quien la atrape y decida
- * qué enseñar: la venta del equipo (`venderEnTx`) la cambia por `muestraOtraCuenta(otra.nombre)`, la de la ficha; las
- * acciones de la alumna (`runAlumnaAction`) dan siempre `MUESTRA_YA_USADA`. El cobro en línea del 3 la atrapa por su clase,
- * nunca por su texto (y revisa la muestra antes de cobrar).
+ * qué enseñar: la venta del equipo (`venderEnTx`) la cambia por `muestraOtraCuenta(otra.nombre)`, la de la ficha, solo a
+ * quien tiene «Ver las alumnas» (sin él, `MUESTRA_YA_USADA`; el usuario, 2026-12-09); las acciones de la alumna
+ * (`runAlumnaAction`) dan siempre `MUESTRA_YA_USADA`. El cobro en línea del 3 la atrapa por su clase, nunca por su texto (y
+ * revisa la muestra antes de cobrar).
  */
 export class MuestraOtraCuentaError extends UserFacingError {
   constructor(readonly otra: { id: string; nombre: string }) {

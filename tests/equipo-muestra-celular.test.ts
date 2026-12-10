@@ -2,15 +2,18 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { packageSale, student, studentPackage } from '@/db/schema';
+import { booking, packageSale, student, studentPackage } from '@/db/schema';
 import { hasTakenClass } from '@/lib/alumna/precios';
 import { MUESTRA_YA_USADA, MuestraOtraCuentaError, muestraOtraCuenta } from '@/lib/booking/muestra';
 import { grantPackage } from '@/lib/booking/packages';
+import { UserFacingError } from '@/lib/errors';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import { datosSchema } from '@/lib/equipo/alumna-datos';
 import { fichaAlumna } from '@/lib/equipo/ficha';
+import * as llegada from '@/lib/equipo/llegada';
 import * as ventas from '@/lib/equipo/ventas';
-import { SISTEMA, at, makeStudent, makeStudio } from './helpers/booking';
+import type { PermissionKey } from '@/lib/permissions/catalog';
+import { SISTEMA, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 import { makeEquipo } from './helpers/equipo';
 
@@ -30,6 +33,7 @@ const red =
   };
 const venderPaquete = red(ventas.venderPaquete);
 const darDeAltaConPaquete = red(ventas.darDeAltaConPaquete);
+const recibirAlumna = red(llegada.recibirAlumna);
 let revisados = 0;
 afterEach(() => {
   for (const m of mensajes.splice(0)) {
@@ -42,9 +46,10 @@ afterAll(() => expect(revisados).toBeGreaterThan(0));
 const NOW = at('2026-12-08', '10:00');
 let db: Db;
 let g: Equipo;
+let studio: Studio;
 beforeEach(async () => {
   db = await createTestDb();
-  await makeStudio(db); // muestra ($150), 12, 3 e Ilimitado
+  studio = await makeStudio(db); // muestra ($150), 12, 3 e Ilimitado
   g = await makeEquipo(db, 'duena'); // vende, da cortesías y da de alta
 });
 
@@ -54,9 +59,9 @@ const alumnaCon = async (name: string, lastName: string, phone: string | null) =
   await db.update(student).set({ lastName, phone }).where(eq(student.id, id));
   return id;
 };
-const darMuestra = (studentId: string, cortesia = false) =>
+const darMuestra = (studentId: string, cortesia = false, quien: Equipo = g) =>
   venderPaquete(
-    db, g,
+    db, quien,
     { studentId, ventaId: randomUUID(), typeKey: 'muestra', pago: cortesia ? { cortesia: true } : { cortesia: false, precioVisto: 15000, pagos: [{ method: 'efectivo', amountCents: 15000 }] } },
     NOW,
   );
@@ -146,5 +151,52 @@ describe('la clase muestra, una vez por persona (también por celular)', () => {
     await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'muestra' }, NOW);
     expect(await hasTakenClass(db, bea)).toBe(true);
     expect(await hasTakenClass(db, cata)).toBe(false);
+  });
+});
+
+describe('al vender, el nombre de la otra cuenta solo a quien tiene «Ver las alumnas» (el usuario, 2026-12-09)', () => {
+  const con = (...permissions: PermissionKey[]) => makeEquipo(db, 'recepcion', { permissions });
+  const BEA = datosSchema.parse({ name: 'Bea', lastName: 'Ruiz', phone: '+52 (998) 214-5530', email: 'bea@prueba.mx' });
+  const muestra = (cortesia = false): ventas.PaqueteAVender => ({
+    ventaId: randomUUID(), typeKey: 'muestra', pago: cortesia ? { cortesia: true } : { cortesia: false, precioVisto: 15000, pagos: [{ method: 'efectivo', amountCents: 15000 }] },
+  });
+  /** El error completo: su texto, que no trae el nombre y que no es la clase propia (la que lleva la otra cuenta). */
+  const sinNombre = async (hacer: Promise<unknown>) => {
+    const err = await hacer.then(() => null, (e: unknown) => e);
+    expect(err).toBeInstanceOf(UserFacingError);
+    expect(err).not.toBeInstanceOf(MuestraOtraCuentaError);
+    expect((err as Error).message).toBe(MUESTRA_YA_USADA);
+    expect(JSON.stringify(err)).not.toMatch(/Ana|López/);
+  };
+  beforeEach(async () => {
+    await darMuestra(await alumnaCon('Ana', 'López', ANA_CEL));
+  });
+
+  it('vender y dar de cortesía: sin él, que ya se usó con ese celular; con él, el nombre', async () => {
+    const bea = await alumnaCon('Bea', 'Ruiz', '529982145530');
+    await sinNombre(darMuestra(bea, false, await con('paquetes.vender')));
+    await sinNombre(darMuestra(bea, true, await con('paquetes.cortesia')));
+    await expect(darMuestra(bea, false, await con('paquetes.vender', 'alumnas.ver'))).rejects.toThrow(OTRA_CUENTA);
+    await expect(darMuestra(bea, true, await con('paquetes.cortesia', 'alumnas.ver'))).rejects.toThrow(OTRA_CUENTA);
+    expect(await db.select().from(packageSale)).toHaveLength(1);
+  });
+
+  it('el alta con la muestra: igual, y no deja a la alumna nueva', async () => {
+    const alta = (quien: Equipo, cortesia = false) => darDeAltaConPaquete(db, quien, { datos: BEA, paquete: muestra(cortesia) }, NOW);
+    await sinNombre(alta(await con('alumnas.alta', 'paquetes.vender')));
+    await sinNombre(alta(await con('alumnas.alta', 'paquetes.cortesia'), true));
+    await expect(alta(await con('alumnas.alta', 'paquetes.vender', 'alumnas.ver'))).rejects.toThrow(OTRA_CUENTA);
+    expect(await db.select().from(student).where(eq(student.email, 'bea@prueba.mx'))).toEqual([]);
+  });
+
+  it('«Llegó sin reserva» con la muestra, nueva o ya alumna: igual, y no deja ni la reserva', async () => {
+    const classId = await makeClass(db, studio, '2026-12-08', '18:00');
+    const cata = await alumnaCon('Cata', 'Gil', '529982145530');
+    const recibe = (quien: Equipo, alumna: llegada.Recibir['alumna']) => recibirAlumna(db, quien, { classId, alumna, paquete: muestra(), llegada: true }, NOW);
+    await sinNombre(recibe(await con('clases.ver_todas', 'reservas.alumnas', 'alumnas.alta', 'paquetes.vender'), { nueva: BEA }));
+    await sinNombre(recibe(await con('clases.ver_todas', 'reservas.alumnas', 'paquetes.vender'), { studentId: cata }));
+    await expect(recibe(await con('clases.ver_todas', 'reservas.alumnas', 'paquetes.vender', 'alumnas.ver'), { studentId: cata })).rejects.toThrow(OTRA_CUENTA);
+    expect(await db.select().from(student).where(eq(student.email, 'bea@prueba.mx'))).toEqual([]);
+    expect(await db.select().from(booking)).toEqual([]);
   });
 });
