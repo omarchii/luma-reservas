@@ -94,7 +94,7 @@ function UnaClase({ clase: c }: { clase: ClaseEquipo }) {
     ) : null;
   return (
     // 16 entre piezas en celular (`d-cu`, libre-d.css:33) y 18 en la columna (`d-de2`, :54).
-    <div className="flex flex-col gap-4 lg:gap-[1.125rem]">
+    <div className="@container/clase flex flex-col gap-4 lg:gap-[1.125rem]">
       <Cabecera clase={c} soloSuyas={soloSuyas} />
       {!cancelada && (
         <>
@@ -157,6 +157,8 @@ function Cabecera({ clase: c, soloSuyas }: { clase: ClaseEquipo; soloSuyas: bool
 function FotoDeCoach({ coach, gris }: { coach: ClaseEquipo['coach']; gris: boolean }) {
   const cls = cn(
     'grid h-[5.75rem] w-[4.5rem] shrink-0 place-items-center overflow-hidden rounded-[999px_999px_0.875rem_0.875rem] bg-surface object-cover object-top lg:h-[5.125rem] lg:w-16',
+    // Sin lugar junto a la hora y los tres puntos (letra grande en celular), se va la foto: «con Cami» ya dice quién.
+    '@max-[20rem]/clase:hidden',
     gris && 'opacity-70 grayscale',
   );
   if (coach.photo) return <img src={coach.photo} alt="" decoding="async" className={cls} />;

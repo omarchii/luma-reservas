@@ -100,17 +100,18 @@ test.describe('Gerencia', () => {
 
   test('donde la clase toma el lugar del día, abre desde arriba y al cerrarla el día regresa a donde estaba', async ({ page }, info) => {
     const d = datosClases();
-    if (info.project.name === 'computadora') await page.setViewportSize({ width: 1024, height: 500 });
-    else await page.setViewportSize({ width: 390, height: 500 });
-    await visit(page, enClases({ dia: d.pasado.dia }));
+    if (info.project.name === 'computadora') await page.setViewportSize({ width: 1024, height: 400 });
+    else await page.setViewportSize({ width: 390, height: 400 });
+    const { libre } = d.reservar;
+    await visit(page, enClases({ dia: libre.dia }));
     const y = () => page.evaluate(() => Math.round(window.scrollY));
     const abrir = async () => {
-      const tarjeta = page.locator(`[data-vista="dia"] a[href*="clase=${d.pasado.ocho.id}"]`);
-      await page.evaluate(() => window.scrollTo(0, 160));
+      const tarjeta = page.locator(`[data-vista="dia"] a[href*="clase=${libre.id}"]`);
+      await page.evaluate(() => window.scrollTo(0, 120));
       const iba = await y();
       expect(iba).toBeGreaterThan(40);
-      await tarjeta.click();
-      await expect(clase(page).getByRole('heading', { level: 2 })).toHaveText(d.pasado.ocho.etiqueta);
+      await tarjeta.evaluate((el: HTMLElement) => el.click()); // sin que Playwright mueva la página para alcanzarla
+      await expect(clase(page)).toHaveAttribute('data-clase', libre.id);
       await expect.poll(y).toBe(0);
       return iba;
     };
