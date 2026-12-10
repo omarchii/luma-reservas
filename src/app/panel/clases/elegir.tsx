@@ -18,8 +18,8 @@ import { cn } from '@/lib/utils';
 
 export type TeclasDeRejilla = { ref: (el: HTMLButtonElement | null) => void; tabIndex: number; onKeyDown: (e: KeyboardEvent) => void };
 
-/** Un solo lugar para Tab (la elegida o la primera que se puede) y las flechas pasan a la siguiente que se puede, eligiéndola (como la pista, 4.2). */
-export function useRejilla<T extends string>(opciones: readonly { value: T; libre: boolean }[], elegida: T | null, elegir: (v: T) => void) {
+/** Un solo lugar para Tab (la elegida o la primera que se puede) y las flechas pasan a la siguiente que se puede, eligiéndola (como la pista, 4.2). `quieto`: mientras guarda, las flechas no mueven nada y el foco se queda donde está. */
+export function useRejilla<T extends string>(opciones: readonly { value: T; libre: boolean }[], elegida: T | null, elegir: (v: T) => void, quieto = false) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const libres = opciones.flatMap((o, i) => (o.libre ? [i] : []));
   const actual = opciones.findIndex((o) => o.libre && o.value === elegida);
@@ -34,6 +34,7 @@ export function useRejilla<T extends string>(opciones: readonly { value: T; libr
       const a = j < 0 ? null : moverEn(e.key, j, libres.length - 1);
       if (a === null) return;
       e.preventDefault();
+      if (quieto) return;
       const k = libres[a];
       refs.current[k]?.focus();
       elegir(opciones[k].value);

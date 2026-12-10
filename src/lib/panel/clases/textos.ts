@@ -24,6 +24,9 @@ export async function intentar<T>(accion: () => Promise<T>): Promise<T | null> {
   }
 }
 
+/** No llegó respuesta (`intentar` dio `null`): `no` es lo que no se pudo, sin punto («No se pudo cancelar»). */
+export const sinInternet = (no: string) => `${no}. Revisa tu internet y vuelve a intentar.`;
+
 /** « y les avisamos a las 4 alumnas», para el «Listo» de lo que les llega a otras. */
 export const yLesAvisamos = (n: number) => (n <= 0 ? '' : n === 1 ? ' y le avisamos a una alumna' : ` y les avisamos a las ${n} alumnas`);
 
