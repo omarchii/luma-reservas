@@ -189,6 +189,8 @@ export const YA_TOMADO = 'Ya tomaste este lugar. Si no puedes ir, cancélalo en 
  * al volver a pintar (texto por revisar con Fable, como `YA_TOMADO`).
  */
 export const YA_TOMADO_MIS_CLASES = 'Ya tomaste este lugar: está con tus clases.';
+/** A6: lo que dice el lector al salir bien de la lista en Mis clases (solo se anuncia; no se ve). */
+export const SALISTE = 'Saliste de la lista.';
 export const ERROR_ANOTAR = 'No pudimos anotarte. Revisa tu internet e inténtalo otra vez.';
 export const ERROR_SALIR = 'No pudimos sacarte de la lista. Revisa tu internet e inténtalo otra vez.';
 export const ERROR_TOMAR = 'No pudimos tomar tu lugar. Revisa tu internet e inténtalo otra vez.';

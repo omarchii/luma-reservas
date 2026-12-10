@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, Calendar, Check, Clock, CloudOff, Layers, Snowflake, Star, Ticket, type LucideIcon } from 'lucide-react';
+import { Bell, Calendar, Check, Clock, CloudOff, Layers2, Snowflake, Star, Ticket, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -15,7 +15,7 @@ import { cuandoLlego, iconoDe, quedaParaTomarlo, type IconoAviso } from '@/lib/a
 import { SESSION_CLOSED } from '@/lib/messages';
 import { cn } from '@/lib/utils';
 
-const ICONO: Record<IconoAviso, LucideIcon> = { reloj: Clock, boleto: Ticket, cal: Calendar, check: Check, copo: Snowflake, capas: Layers, estrella: Star, campana: Bell };
+const ICONO: Record<IconoAviso, LucideIcon> = { reloj: Clock, boleto: Ticket, cal: Calendar, check: Check, copo: Snowflake, capas: Layers2, estrella: Star, campana: Bell };
 
 type Estado = { fase: 'cargando'; lento: boolean } | { fase: 'error' } | { fase: 'sin-sesion' } | { fase: 'lista'; items: BandejaItem[]; nuevos: number };
 
@@ -184,11 +184,14 @@ export function Bandeja({
   const nuevos = items.filter((i) => !i.read);
   const antes = items.filter((i) => i.read);
   // Página (`.av-col`): 10 px y la etiqueta con 4 de sangría y 6 arriba. Campana (`.avp-l`): 4 px y la etiqueta con 10 arriba.
+  // A12 del C8: títulos de verdad. En la página, bajo el h1 «Tus avisos» (h2); en el panel de la campana, bajo su h2 (h3).
+  // Se ven igual: `font-sans` quita la letra de títulos que `globals.css` le pone al h2.
+  const T = corto ? 'h3' : 'h2';
   const lista = (clave: 'nuevos' | 'antes', titulo: string, grupo: BandejaItem[]) => (
     <section className={cn('flex flex-col', corto ? 'gap-1' : 'gap-2.5')} aria-labelledby={`${idBase}-${clave}`}>
-      <p id={`${idBase}-${clave}`} className={cn(ET, corto ? 'mt-2.5' : 'mt-1.5 pl-1')}>
+      <T id={`${idBase}-${clave}`} className={cn(ET, 'font-sans', corto ? 'mt-2.5' : 'mt-1.5 pl-1')}>
         {titulo}
-      </p>
+      </T>
       <ul className={cn('flex flex-col', !corto && 'rounded-[24px] bg-(--a-card) px-4 py-0.5 shadow-(--a-card-shadow)')}>
         {grupo.map((item) => (
           <Fila key={item.id} item={item} nuevo={!item.read} corto={corto} now={now} />

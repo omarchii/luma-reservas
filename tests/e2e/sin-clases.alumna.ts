@@ -20,14 +20,29 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(aviso.locator(':focus')).toHaveCount(1);
       await anotado;
       await revisarAccesibilidad(page);
-      await aviso.getByRole('button', { name: 'Ahora no' }).click();
+      // «Ahora no» es un `.btn.quieto` del dibujo: sin la línea que en celular llevan las ligas sueltas.
+      const ahoraNo = aviso.getByRole('button', { name: 'Ahora no' });
+      expect(await ahoraNo.evaluate((b) => getComputedStyle(b.querySelector('span')!, '::after').transform)).toBe('matrix(0, 0, 0, 1, 0, 0)');
+      await ahoraNo.click();
       await expect(page).toHaveURL(/\/\?dia=/);
 
       await abrirUnaClase(page);
       await expect(page.getByRole('dialog', { name: /se acabaron|otra ronda/ })).toHaveCount(0);
       const p = esComputadora(page) ? page.getByRole('complementary', { name: 'Tu reserva' }) : page.getByRole('dialog');
-      await expect(p.getByRole('button', { name: /Reservar el lugar/ })).toBeDisabled();
+      const reservar = p.getByRole('button', { name: /Reservar el lugar/ });
+      await expect(reservar).toBeDisabled();
       await expect(p.getByText('Ya usaste todas tus clases. Con otro paquete apartas este lugar.')).toBeVisible();
+      // A5: apagado sin salir del orden de Tab, y nombra su porqué.
+      await expect(reservar).toHaveAttribute('aria-disabled', 'true');
+      await expect(reservar).not.toHaveAttribute('disabled');
+      await expect(reservar).toHaveAccessibleDescription(/Ya usaste todas tus clases/);
+      await reservar.focus();
+      await expect(reservar).toBeFocused();
+      // Se ve igual que con `disabled`: medio apagado, sin pasar a tierra con el cursor encima.
+      await expect(reservar).toHaveCSS('opacity', '0.5');
+      await expect(reservar).toHaveCSS('cursor', 'not-allowed');
+      await reservar.hover();
+      await expect(reservar).toHaveCSS('background-color', 'rgb(44, 44, 44)');
       await expect(p.getByRole('link', { name: 'Ver paquetes' })).toBeVisible();
     });
   });

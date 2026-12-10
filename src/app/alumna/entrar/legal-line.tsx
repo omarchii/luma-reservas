@@ -1,3 +1,4 @@
+import { OTRA_PESTANA } from '@/components/alumna/se-abre';
 import { aInlineLink } from '@/components/alumna/text-link';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/alumna/legal';
 
@@ -8,10 +9,12 @@ export function LegalLine() {
       Al continuar aceptas los{' '}
       <a href={TERMS_URL} target="_blank" rel="noreferrer" className={aInlineLink}>
         Términos
+        {OTRA_PESTANA}
       </a>{' '}
       y el{' '}
       <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className={`${aInlineLink} whitespace-nowrap`}>
         Aviso de privacidad
+        {OTRA_PESTANA}
       </a>
       .
     </p>

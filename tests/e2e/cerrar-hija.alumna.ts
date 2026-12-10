@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { ALUMNA, auth2d, esComputadora, visit } from './alumna-helpers';
+import { ALUMNA, auth2d, esComputadora, sesionAvisos, visit } from './alumna-helpers';
 
 // D-32 (2026-12-06): las páginas principales llevan la campana; una página hija que es una vuelta hacia atrás lleva una
 // ✕ en el lugar y del tamaño de la campana, que regresa a su madre y es la única salida (sin el círculo de «Regresar»).
@@ -128,3 +128,155 @@ test.describe('las hijas de Mis clases', () => {
     if (!pc) await expect(page.getByRole('link', { name: 'Regresar a Mis clases' })).toBeVisible();
   });
 });
+
+// J1 y D-56 (2026-12-08): la ✕ regresa a la pantalla de la app de donde venía, y su nombre lo dice (A14). Sin pantalla
+// anterior (entró por la dirección, por liga o correo, o recargó), a la madre, reemplazando la hija.
+
+/** La ruta, lista para ir dentro de una expresión regular: cada signo especial con su barra invertida delante (`\\$&`). */
+const escapa = (ruta: string) => ruta.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+/** Cambia de pantalla dentro de la app, como una liga (para las que no tienen liga fija en la pantalla de origen). */
+const ir = async (page: Page, ruta: string) => {
+  await page.evaluate((r) => (window as unknown as { next: { router: { push: (r: string) => void } } }).next.router.push(r), ruta);
+  await expect(page).toHaveURL(new RegExp(`${escapa(ruta)}$`));
+};
+/** La ✕ que se ve, por su nombre; la toca y espera la pantalla. */
+async function cerrar(page: Page, nombre: string, url: RegExp) {
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  const x = page.getByRole('link', { name: nombre, exact: true }).filter({ visible: true });
+  await expect(x).toHaveCount(1);
+  await x.click();
+  await expect(page).toHaveURL(url);
+  await expect(page.getByRole('heading', { level: 1 }).filter({ visible: true }).first()).toBeVisible();
+}
+
+test.describe('la ✕ regresa de donde venía (J1)', () => {
+  test.use({ storageState: ALUMNA });
+
+  test('Escríbenos desde el horario regresa al horario; Tu salud desde Escríbenos, a Escríbenos', async ({ page }) => {
+    await visit(page, '/');
+    await ir(page, '/cuenta/escribenos');
+    await cerrar(page, 'Regresar a Reservar', /\/$/);
+    // Y de ahí, la pila sigue bien: Cuenta → Escríbenos → Tu salud → ✕ → Escríbenos → ✕ → Cuenta.
+    await ir(page, '/cuenta');
+    await ir(page, '/cuenta/escribenos');
+    await ir(page, '/cuenta/salud');
+    if (!esComputadora(page)) {
+      await cerrar(page, 'Regresar a Escríbenos', /\/cuenta\/escribenos$/);
+      await cerrar(page, 'Regresar a Cuenta', /\/cuenta$/);
+    } else {
+      // Computadora: Tu salud es la ventana de Mis datos (la dirección pasa a /cuenta/datos con un reemplazo, sin quedar
+      // detrás). Cerrada la ventana, la ✕ de Mis datos regresa a Escríbenos, la pantalla de antes de Tu salud.
+      await expect(page).toHaveURL(/\/cuenta\/datos$/);
+      const ventana = page.getByRole('dialog', { name: 'Tu salud' });
+      await expect(ventana).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(ventana).toHaveCount(0);
+      await cerrar(page, 'Regresar a Escríbenos', /\/cuenta\/escribenos$/);
+      await cerrar(page, 'Regresar a Cuenta', /\/cuenta$/);
+    }
+  });
+
+  test('la ✕ es el atrás del navegador, y atrás y adelante no pierden de dónde venía', async ({ page }) => {
+    await visit(page, '/');
+    await ir(page, '/cuenta/escribenos');
+    // Atrás y luego adelante hasta la hija: la ✕ sigue regresando al horario.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/$/);
+    await page.goForward();
+    await expect(page).toHaveURL(/\/cuenta\/escribenos$/);
+    await cerrar(page, 'Regresar a Reservar', /\/$/);
+    // La ✕ regresó con el atrás del navegador: adelante vuelve a Escríbenos, que sigue regresando al horario.
+    await page.goForward();
+    await expect(page).toHaveURL(/\/cuenta\/escribenos$/);
+    await cerrar(page, 'Regresar a Reservar', /\/$/);
+  });
+
+  test('dos toques seguidos en la ✕ regresan una sola pantalla y no sacan de la app', async ({ page }) => {
+    const dobleToque = async () => {
+      await expect(page).toHaveURL(/\/cuenta\/escribenos$/);
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+      await page.getByRole('link', { name: 'Regresar a Cuenta', exact: true }).filter({ visible: true }).dblclick();
+      await expect(page).toHaveURL(/\/cuenta$/);
+      // Que no siga de largo: un rato después sigue en Cuenta.
+      await page.waitForTimeout(800);
+      await expect(page).toHaveURL(/\/cuenta$/);
+    };
+    // Reservar → Cuenta → Escríbenos: queda en Cuenta, no en Reservar.
+    await visit(page, '/');
+    await ir(page, '/cuenta');
+    await ir(page, '/cuenta/escribenos');
+    await dobleToque();
+    // Entró directo a Cuenta: Escríbenos es la segunda pantalla, y dos toques no la sacan de la app.
+    await visit(page, '/cuenta');
+    await page.getByRole('link', { name: /^Escríbenos Te contestamos por WhatsApp/ }).filter({ visible: true }).click();
+    await dobleToque();
+  });
+
+  test('Términos y privacidad: cambiar de pestaña no se apila, la ✕ sale de un toque', async ({ page }) => {
+    await visit(page, '/cuenta');
+    await page.getByRole('main').getByRole('link', { name: /^Términos y privacidad/ }).filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(/\/cuenta\/politicas$/);
+    const pestanas = page.getByRole('navigation', { name: 'Términos y privacidad' });
+    await pestanas.getByRole('link', { name: 'Privacidad' }).click();
+    await expect(page).toHaveURL(/\/cuenta\/politicas\?ver=privacidad$/);
+    await pestanas.getByRole('link', { name: 'Términos' }).click();
+    await expect(page).toHaveURL(/\/cuenta\/politicas$/);
+    await pestanas.getByRole('link', { name: 'Privacidad' }).click();
+    await expect(page).toHaveURL(/\/cuenta\/politicas\?ver=privacidad$/);
+    await cerrar(page, 'Regresar a Cuenta', /\/cuenta$/);
+  });
+
+  test('Qué te avisamos desde Cuenta regresa a Cuenta; entrando por su dirección, también (la madre)', async ({ page }) => {
+    // En computadora, Qué te avisamos es la misma página que Tus avisos (I2), sin ✕: ahí, Mis datos.
+    await visit(page, '/cuenta');
+    await page.getByRole('main').getByRole('link', { name: esComputadora(page) ? /^Mis datos/ : /^Avisos/ }).first().click();
+    await expect(page).toHaveURL(esComputadora(page) ? /\/cuenta\/datos$/ : /\/cuenta\/avisos$/);
+    await cerrar(page, 'Regresar a Cuenta', /\/cuenta$/);
+    // Directo por la dirección: a la madre, y la madre no regresa a la hija (la ✕ la reemplazó).
+    await visit(page, '/mis-clases/camino/lista');
+    await cerrar(page, 'Regresar a Tu camino', /\/mis-clases\/camino$/);
+    await expect(page.getByRole('link', { name: 'Regresar a Mis clases', exact: true }).filter({ visible: true })).toHaveAttribute('href', '/mis-clases');
+  });
+});
+
+test.describe('la ✕ de Tu camino y Todas mis clases regresa de donde venía (J1)', () => {
+  test.use({ storageState: auth2d('camino') });
+
+  test('Tu camino desde Mis clases y Todas mis clases desde Tu camino; ida y vuelta', async ({ page }) => {
+    await visit(page, '/mis-clases');
+    await page.getByRole('link', { name: /Tu camino/ }).filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(/\/mis-clases\/camino$/);
+    await page.getByRole('link', { name: 'Ver todas mis clases' }).filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(/\/mis-clases\/camino\/lista$/);
+    await cerrar(page, 'Regresar a Tu camino', /\/mis-clases\/camino$/);
+    await cerrar(page, 'Regresar a Mis clases', /\/mis-clases$/);
+    // Tu camino abierto desde Todas mis clases (su liga de computadora, o desde la dirección y luego la liga): regresa ahí.
+    await ir(page, '/mis-clases/camino/lista');
+    await ir(page, '/mis-clases/camino');
+    await cerrar(page, 'Regresar a Todas mis clases', /\/mis-clases\/camino\/lista$/);
+  });
+});
+
+// Solo celular: en computadora Tus avisos y Qué te avisamos son la misma página (I2) y no llevan ✕.
+for (const [ancho, proyecto] of [['cel', 'alumna-telefono']] as const) {
+  test.describe(`Qué te avisamos desde Tus avisos (J1, ${ancho})`, () => {
+    // Sin avisos: abrir su bandeja no gasta nada de otras pruebas.
+    test.use({ storageState: sesionAvisos('elegir', ancho) });
+    test.beforeEach(({}, info) => test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho'));
+
+    test('regresa a Tus avisos, y Tus avisos a Cuenta; Tus avisos directo regresa a Cuenta (D10)', async ({ page }) => {
+      await visit(page, '/cuenta');
+      await page.getByRole('link', { name: /^Tus avisos/ }).click();
+      await expect(page).toHaveURL(/\/avisos$/);
+      await page.getByRole('link', { name: 'Elegir qué me avisan' }).click();
+      await expect(page).toHaveURL(/\/cuenta\/avisos$/);
+      await cerrar(page, 'Regresar a Tus avisos', /\/avisos$/);
+      await page.getByRole('button', { name: 'Cerrar tus avisos' }).click();
+      await expect(page).toHaveURL(/\/cuenta$/);
+      // Directo: sin pantalla anterior, a Cuenta.
+      await visit(page, '/avisos');
+      await page.getByRole('button', { name: 'Cerrar tus avisos' }).click();
+      await expect(page).toHaveURL(/\/cuenta$/);
+    });
+  });
+}

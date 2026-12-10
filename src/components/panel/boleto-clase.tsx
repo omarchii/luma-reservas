@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- las fotos ya salen recortadas y comprimidas del almacén, como en el resto del panel */
 import { CircleX } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { fijaN } from '@/lib/alumna/fechas';
 import type { CoachView } from '@/lib/alumna/horario';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
@@ -49,9 +50,9 @@ export function BoletoClase({ dia, hora, coach, cancelada = false, detalle, text
           {coach ? <span className="sr-only">, con {coach.short}</span> : null}
         </Hora>
         {cancelada ? (
-          <Renglon className="mt-[3px] flex items-center gap-[0.4375rem] text-[0.875rem] text-muted-ink">
+          <Renglon className="mt-[3px] flex items-center gap-[0.4375rem] text-[0.875rem] text-balance text-muted-ink">
             <CircleX className="size-[1.125rem] shrink-0" strokeWidth={1.8} aria-hidden />
-            {textoCancelada}
+            {fijaN(textoCancelada)}
           </Renglon>
         ) : detalle ? (
           // En un renglón, como el dibujo; si no cabe (letra «Más grande», un nombre largo), el texto baja debajo de la figura.

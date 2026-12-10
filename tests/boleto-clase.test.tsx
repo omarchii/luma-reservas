@@ -52,6 +52,12 @@ describe('el boleto de la clase', () => {
     expect(html).not.toContain('Cancelada');
   });
 
+  it('cancelada con un texto largo: a 390 baja de renglón sin separar la hora de su AM o PM', () => {
+    const html = renderToStaticMarkup(<BoletoClase hora="19:00" coach={cami} cancelada textoCancelada="Pasó de las 7:00 PM a las 8:00 PM" />);
+    expect(html).toContain('Pasó de las\u00a07:00\u00a0PM a las\u00a08:00\u00a0PM');
+    expect(html).toContain('text-balance');
+  });
+
   it('dentro de un botón (`como="span"`): sin div, p ni h3 (contenido de frase; sin un encabezado por clase)', () => {
     const html = renderToStaticMarkup(<BoletoClase como="span" dia="Hoy" hora="09:00" coach={cami} tamano="lista" detalle="Quedan 2" />);
     expect(html).not.toMatch(/<(div|p|h3)[\s>]/);

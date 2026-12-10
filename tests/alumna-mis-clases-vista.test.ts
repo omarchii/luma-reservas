@@ -6,6 +6,7 @@ import {
   CANCELAR_FALLA,
   cancelarVista,
   claseEstado,
+  claseDe,
   diaCorto,
   diaLargo,
   enPausaHoy,
@@ -351,5 +352,15 @@ describe('la ventana de cancelar (H9, `CAN` de mas-2d.js)', () => {
     expect(fallaDelServidor('', CANCELAR_FALLA)).toBe(CANCELAR_FALLA);
     expect(fallaDelServidor('  ', CANCELAR_FALLA)).toBe(CANCELAR_FALLA);
     expect(fallaDelServidor(undefined, CANCELAR_FALLA)).toBe(CANCELAR_FALLA);
+  });
+});
+
+// A9 del C8 (m4 de la revisión): lo que la liga de la próxima clase le dice al lector.
+describe('claseDe', () => {
+  // 2026-12-08 es martes.
+  it('«de hoy» y «de mañana»; los demás días, «del»', () => {
+    expect(claseDe('2026-12-08', '2026-12-08', '07:00')).toBe('tu clase de hoy, martes 8 a las 7:00 AM');
+    expect(claseDe('2026-12-09', '2026-12-08', '18:30')).toBe('tu clase de mañana, miércoles 9 a las 6:30 PM');
+    expect(claseDe('2026-12-10', '2026-12-08', '13:00')).toBe('tu clase del jueves 10 a la 1:00 PM');
   });
 });

@@ -7,7 +7,7 @@ import { retirarPausaAction } from '@/app/alumna/_acciones/mis-clases';
 import { AButton, aButton } from '@/components/alumna/button';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { Copo } from '@/components/alumna/copo';
-import { ATextLink, aTextLink } from '@/components/alumna/text-link';
+import { ATextLink, aQuieto, aTextLink } from '@/components/alumna/text-link';
 import { Spinner } from '@/components/publish/spinner';
 import { diaLargo, mayuscula, rangoTexto, type EstadoCongelar } from '@/lib/alumna/calendario-pausa';
 import type { PaqueteCongelable } from '@/lib/alumna/congelar';
@@ -28,7 +28,7 @@ export type EstadoVista = Exclude<EstadoCongelar, 'pedir'> | 'enviada';
 const claseDel = (date: string) => `Tu clase del ${DIAS[weekdayOf(date)]} ${Number(date.slice(8))}`;
 
 /** `.btn.quieto`: sin fondo ni línea, 49 px de alto y 16 px a los lados. */
-const QUIETO = 'border border-transparent px-4 py-[13px] text-sm leading-[21px]';
+const QUIETO = cn(aQuieto, 'border border-transparent px-4 py-[13px] text-sm leading-[21px]');
 
 /** Un renglón de la tarjeta (`.d2-dt`): lo que es, chico, y su valor. */
 function Dato({ a, b }: { a: string; b: string }) {

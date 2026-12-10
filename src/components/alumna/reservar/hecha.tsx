@@ -36,7 +36,8 @@ function Boleto({ hecha }: { hecha: Hecha }) {
   return (
     <section aria-label="Tu boleto" className="a-sube relative flex flex-col rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow)" style={{ '--i': 1 } as CSSProperties}>
       <span aria-hidden className="a-luz" />
-      <figure className="-mx-4 -mt-4 mb-4 h-32 overflow-hidden rounded-t-[24px]">
+      {/* Desde 600 (D-58) 190 de alto: 512 × 190, la proporción de 350 × 128 del celular. */}
+      <figure className="-mx-4 -mt-4 mb-4 h-32 overflow-hidden rounded-t-[24px] min-[600px]:h-[190px]">
         <img src={FOTO.src} alt={FOTO.alt} className="size-full object-cover object-[50%_26%]" />
       </figure>
       <div className="flex items-center gap-4">
@@ -51,15 +52,18 @@ function Boleto({ hecha }: { hecha: Hecha }) {
         aria-hidden
         className="relative -mx-4 my-[18px] border-t border-dashed border-ink/30 before:absolute before:-top-2.5 before:-left-2.5 before:size-5 before:rounded-full before:bg-background after:absolute after:-top-2.5 after:-right-2.5 after:size-5 after:rounded-full after:bg-background"
       />
-      <dl className="grid grid-cols-3 gap-x-3 gap-y-3.5">
+      {/* `.kv.tres3` de linea.css: tres columnas `1fr` (no `minmax(0, 1fr)`) con 14 y 12 px. Con lo escrito en un renglón, cada
+          columna mide al menos su texto: a 360 (columnas de 84.7) «Reformer 3» (85.5) y «Te quedan» (84.9) ya no se parten,
+          y la de en medio cede (C8 horario-reservar-12). A 390 las tres siguen parejas. */}
+      <dl className="grid grid-cols-[repeat(3,1fr)] gap-x-3 gap-y-3.5">
         {[
           ['Lugar', `Reformer ${hecha.reformer}`],
           ['Dura', `${hecha.duration} min`],
           [hecha.quedan.label, hecha.quedan.value],
         ].map(([dt, dd]) => (
           <div key={dt}>
-            <dt className="text-xs leading-[18px] font-semibold tracking-[.15em] text-(--a-txt2) uppercase">{dt}</dt>
-            <dd className="mt-0.5 font-medium">{dd}</dd>
+            <dt className="text-xs leading-[18px] font-semibold tracking-[.15em] whitespace-nowrap text-(--a-txt2) uppercase">{dt}</dt>
+            <dd className="mt-0.5 font-medium whitespace-nowrap">{dd}</dd>
           </div>
         ))}
       </dl>
@@ -69,7 +73,8 @@ function Boleto({ hecha }: { hecha: Hecha }) {
 
 function HechaCelular({ hecha, name, device, onInstalar }: { hecha: Hecha; name: string; device: InstallDevice | null; onInstalar: () => void }) {
   return (
-    <div className="flex flex-col gap-4 px-6 pt-[calc(env(safe-area-inset-top)+24px)] pb-8 lg:hidden">
+    // Desde 600 (D-58, lo pidió el usuario) empieza a 72 de arriba: la barra de un iPhone más los 24 del dibujo.
+    <div className="flex flex-col gap-4 px-6 pt-[calc(env(safe-area-inset-top)+24px)] pb-8 min-[600px]:pt-[calc(env(safe-area-inset-top)+72px)] lg:hidden">
       <div className="a-sube flex items-center gap-3.5">
         <Sello />
         <div className="flex min-w-0 flex-col gap-1.5">

@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
-import Link from 'next/link';
 import { Marca } from '@/components/alumna/marca';
+import { LigaRegreso } from '@/components/alumna/rastro';
 import { cn } from '@/lib/utils';
 
 /**
@@ -13,15 +13,17 @@ export const CIRCULO_CAMPANA =
 
 /**
  * La ✕ de una página hija que es una vuelta hacia atrás (D-32, 2026-12-06): en el lugar y del tamaño de la campana, y
- * es la única salida. Regresa a la página madre con una liga (sin JS). El ícono, como `.ln .ic` del dibujo: 16 px y
- * trazo 2. Al pasar el cursor, arena, como la campana de computadora (`.camp:not(.on):hover`).
- * Celular: la pone `CabeceraHija`. Computadora: cada página, al final del renglón del título (`ponCamp`).
+ * es la única salida. Regresa a la pantalla de la app de donde venía y, si no la hay (llegó por liga, correo o aviso, o
+ * recargó), a la madre (J1 y D-56, `LigaRegreso`). Sin JS, una liga a la madre. Su nombre dice a dónde regresa (A14).
+ * El ícono, como `.ln .ic` del dibujo: 16 px y trazo 2. Al pasar el cursor, arena, como la campana de computadora
+ * (`.camp:not(.on):hover`). Celular: la pone `CabeceraHija`. Computadora: cada página, al final del renglón del título
+ * (`ponCamp`).
  */
 export function CerrarHija({ href, nombre, className }: { href: string; nombre: string; className?: string }) {
   return (
-    <Link href={href} aria-label={`Regresar a ${nombre}`} className={cn(CIRCULO_CAMPANA, 'hover:bg-(--a-sand)', className)}>
+    <LigaRegreso madre={{ href, nombre }} className={cn(CIRCULO_CAMPANA, 'hover:bg-(--a-sand)', className)}>
       <X aria-hidden className="size-4" strokeWidth={2} />
-    </Link>
+    </LigaRegreso>
   );
 }
 
