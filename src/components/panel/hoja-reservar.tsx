@@ -207,6 +207,8 @@ export function PasosReservar({
     setError(null);
     setPaso('buscar');
   };
+  // Al regresar a la lista se vuelve a leer (`useLectura` olvida lo de antes): si se cortó la respuesta de una que sí se
+  // guardó, ahí sale «Ya tiene lugar».
   const verClases = () => {
     setCual(null);
     setDeLaLista(false);
@@ -335,14 +337,14 @@ export function PasosReservar({
           ) : (
             <ul className="flex flex-col gap-2">
               {lista.map((c) => {
-                // Con `cambiar`, la clase donde ya está no se elige: «Aquí está» (p2-linea.js:343), apagada como
+                // Donde ya tiene lugar no se elige. Con `cambiar`, la que deja: «Aquí está» (p2-linea.js:343). Apagada como
                 // `.b2-pk[disabled]` (p2-linea.css:204-205: sin fondo, con línea fina y la hora a .45).
-                const suya = !!cambiar && esSuClase(c, cambiar.bookingId);
+                const suya = cambiar && esSuClase(c, cambiar.bookingId) ? 'Aquí está' : quien && reservasDe(c, quien.id).length > 0 ? 'Ya tiene lugar' : null;
                 return (
                   <li key={c.id}>
                     <button
                       type="button"
-                      disabled={suya}
+                      disabled={suya !== null}
                       onClick={() => (setCual(c), setDeLaLista(true), setLugar(null), setError(null), setPaso(pasoTrasClase(c)))}
                       className={cn(
                         'w-full rounded-[1.5rem] text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
@@ -359,7 +361,7 @@ export function PasosReservar({
                         detalle={
                           <>
                             <FiguraLugares lugares={lugaresDeClase(c)} etiqueta={`Clase de ${laHora(c.time)}`} />
-                            {suya ? <span className="text-muted-ink">Aquí está</span> : textoLugares(c)}
+                            {suya ? <span className="text-muted-ink">{suya}</span> : textoLugares(c)}
                           </>
                         }
                       />

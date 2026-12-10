@@ -3,10 +3,13 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 vi.mock('@/app/panel/clases/actions', () => ({ buscarAlumnasAction: vi.fn(), diaAction: vi.fn(), claseAction: vi.fn(), reservarPorAlumnaAction: vi.fn(), cambiarPorAlumnaAction: vi.fn() }));
 vi.mock('@/components/panel/listo', () => ({ avisarListo: vi.fn() }));
+// Sin navegador no corre ningún efecto: lo leído se pone aquí (por omisión, cargando, como de verdad al primer pintado).
+vi.mock('@/components/panel/use-lectura', () => ({ useLectura: vi.fn((clave: string | null) => (clave === null ? null : { tipo: 'cargando' })) }));
 
 import { cambiarPorAlumnaAction, claseAction, reservarPorAlumnaAction } from '@/app/panel/clases/actions';
 import { PasoLlena, PasoSinClases, PasosReservar, avisarHecho, guardarReserva, type CambioHecho } from '@/components/panel/hoja-reservar';
 import { avisarListo } from '@/components/panel/listo';
+import { useLectura } from '@/components/panel/use-lectura';
 import { ClassFullError, NoCreditError, PlaceTakenError } from '@/lib/booking/core';
 import { fueraDelPaquete } from '@/lib/booking/decide';
 import type { ClaseEquipo, LugarEquipo } from '@/lib/equipo/dia';
@@ -180,6 +183,33 @@ describe('la hoja de reservar', () => {
   it('llena, sola: lo que dice y sus dos botones', () => {
     const html = renderToStaticMarkup(<PasoLlena alVerClases={nada} alOtra={nada} />);
     expect(html).toMatch(/Esta clase ya está llena[\s\S]*Ver las clases de este día[\s\S]*Elegir a otra alumna/);
+  });
+});
+
+describe('la lista de clases', () => {
+  const deElla = (id: string, time: string, bookingId: string): ClaseEquipo => {
+    const l = tomado(2, 'Ivonne');
+    return clase([tomado(1, 'Camila'), { ...l, reserva: { ...l.reserva!, id: bookingId, alumna: ivonne } }, libre(3)], { id, time });
+  };
+  const botones = (clases: ClaseEquipo[], cambiar?: { bookingId: string; studentId: string }) => {
+    vi.mocked(useLectura).mockReturnValueOnce({ tipo: 'lista', datos: clases });
+    const html = renderToStaticMarkup(<PasosReservar dia="2026-12-09" alumna={ivonne} cambiar={cambiar} permisos={permisos} cerrar={nada} entradas={vacias} />);
+    return [...html.matchAll(/<li>(<button[\s\S]*?<\/button>)<\/li>/g)].map((m) => m[1]);
+  };
+  it('donde ella ya tiene lugar no se elige y lo dice; las demás, sí', () => {
+    const [suya, otra] = botones([deElla('k1', '10:00', 'b-suya'), { ...dos, id: 'k2', time: '18:00' }]);
+    expect(suya).toMatch(/^<button[^>]*disabled=""/);
+    expect(suya).toContain('Ya tiene lugar');
+    expect(suya).not.toContain('Queda 1 lugar');
+    expect(otra).not.toMatch(/^<button[^>]*disabled=""/);
+    expect(otra).toContain('Quedan 2 lugares');
+  });
+  it('al cambiarla: la que deja dice «Aquí está»; otra donde también tiene lugar, «Ya tiene lugar»', () => {
+    const [deja, otra] = botones([deElla('k1', '10:00', 'b-suya'), deElla('k2', '18:00', 'b-otra')], { bookingId: 'b-suya', studentId: 's9' });
+    for (const b of [deja, otra]) expect(b).toMatch(/^<button[^>]*disabled=""/);
+    expect(deja).toContain('Aquí está');
+    expect(deja).not.toContain('Ya tiene lugar');
+    expect(otra).toContain('Ya tiene lugar');
   });
 });
 
