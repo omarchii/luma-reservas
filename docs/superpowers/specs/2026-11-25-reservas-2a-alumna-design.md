@@ -569,7 +569,7 @@ El código para entrar no es un aviso: lo pide ella en ese momento y sin él no 
 | Se liberó tu lugar | solo si no le llegó a la app | sí | Se liberó un lugar |
 | Se liberó un lugar (para todas, regla 7) | solo si no le llegó a la app | sí | Se liberó un lugar |
 | Se acabó el tiempo | no | sí | Se liberó un lugar |
-| El estudio canceló tu clase | sí | sí | solo los de canal |
+| El estudio canceló tu clase (si el equipo escribió algo en «Qué les decimos» al cancelar la clase o cerrar el día, va al final: «Mensaje del estudio: …»; nunca el motivo de un horario nuevo; 2026-12-10) | sí | sí | solo los de canal |
 | Cambiamos tu lugar (un reformer salió de uso; 2026-12-07) | solo si no le llegó a la app | sí | solo los de canal |
 | Pausa aceptada o no | sí | sí | solo los de canal |
 | Vence en 5 días · te quedan 2 clases | solo si no le llegó a la app | sí | Tu paquete está por vencer |
