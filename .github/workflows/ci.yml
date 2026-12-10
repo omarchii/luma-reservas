@@ -127,8 +127,8 @@ jobs:
         # Los "resto" llevan todo lo que no está nombrado en otro grupo de su tamaño: un archivo o un bloque
         # nuevo cae ahí solo. Un *proyecto* nuevo de Playwright hay que agregarlo aquí.
         include:
-          - grupo: tableta y solicitudes
-            pruebas: '--project=tableta --project=solicitudes'
+          - grupo: tableta, solicitudes y abrir la semana
+            pruebas: '--project=tableta --project=solicitudes --project=semana-abrir'
           - grupo: computadora publicar
             pruebas: '--project=computadora --grep "preparar|publicar\.spec"'
           - grupo: computadora accesibilidad y usuarios
