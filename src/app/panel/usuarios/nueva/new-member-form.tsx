@@ -31,7 +31,7 @@ export type NewMemberData = {
   inicial?: { teamMemberId: string; nombre: string };
 };
 
-/** Qué podrá hacer al empezar con cada rol, según la plantilla guardada (no un texto fijo que se desfase). */
+/** Qué podrá hacer al empezar con cada puesto, según la plantilla guardada (no un texto fijo que se desfase). */
 function roleHint(perms: PermissionKey[]) {
   return describePermissions('Al empezar', perms);
 }
@@ -39,7 +39,7 @@ function roleHint(perms: PermissionKey[]) {
 export const NEW_MEMBER_FORM_ID = 'nueva-persona';
 
 /**
- * Agregar persona: nombre, correo y rol (el rol pone sus permisos de inicio; después se afinan en su cuenta).
+ * Agregar persona: nombre, correo y puesto (el puesto pone sus permisos de inicio; después se afinan en su cuenta).
  * Se usa en la hoja de Permisos y como página propia (/panel/usuarios/nueva, para el celular o un enlace directo).
  * El botón de enviar lo pone quien la usa (en la hoja va abajo, fijo), con `form={NEW_MEMBER_FORM_ID}`.
  */

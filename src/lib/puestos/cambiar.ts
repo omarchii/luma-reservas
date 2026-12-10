@@ -7,6 +7,7 @@ import { CambioMientrasError } from '@/lib/ajustes/marca';
 import { logAudit } from '@/lib/audit';
 import { UserFacingError, frenaElBorrado, isUniqueViolation } from '@/lib/errors';
 import { isPermissionKey, sortByCatalog, type PermissionKey } from '@/lib/permissions/catalog';
+import { rastro } from '@/lib/permissions/puesto';
 import { assertActorStillCan, assertCan, getRoleTemplate, lockAccountAdmin, type Actor } from '@/lib/permissions/service';
 import { genteDePuestos, marcaDePuesto, puestoPorClave, type GenteDePuesto } from './leer';
 import { NOMBRES_RESERVADOS, NOMBRE_MAX, limpiarNombre, normalizarNombre } from './nombres';
@@ -53,9 +54,10 @@ function limpiar(raw: unknown): string {
 /** El nombre como se guarda y como se compara (sin mayúsculas, acentos ni espacios de más), con sus errores en el campo. */
 function nombreDe(raw: unknown): { nombre: string; comparar: string } {
   const nombre = limpiar(raw);
-  if (nombre === '') throw new UserFacingError(PUESTO_SIN_NOMBRE, 'nombre');
-  if ([...nombre].length > NOMBRE_MAX) throw new UserFacingError(PUESTO_NOMBRE_LARGO, 'nombre');
   const comparar = normalizarNombre(nombre);
+  // Vacío para comparar: no escribió nada que se vea, o solo acentos sueltos, sin su letra.
+  if (comparar === '') throw new UserFacingError(PUESTO_SIN_NOMBRE, 'nombre');
+  if ([...nombre].length > NOMBRE_MAX) throw new UserFacingError(PUESTO_NOMBRE_LARGO, 'nombre');
   // Ya son opciones del filtro: el mismo aviso que un nombre repetido (duda 1).
   if (NOMBRES_RESERVADOS.includes(comparar)) throw new UserFacingError(PUESTO_REPETIDO, 'nombre');
   return { nombre, comparar };
@@ -97,11 +99,6 @@ async function bloquear(tx: DbOrTx, clave: string) {
     .for('update');
   if (!p) throw new UserFacingError(PUESTO_YA_NO_EXISTE);
   return p;
-}
-
-/** El rastro de la bitácora, como el de `src/lib/permissions/puesto.ts`: `['quitó:web.publicar', 'dio:alumnas.ver']`. */
-function rastro(quitar: PermissionKey[], dar: PermissionKey[]): string[] {
-  return [...sortByCatalog(quitar).map((k) => `quitó:${k}`), ...sortByCatalog(dar).map((k) => `dio:${k}`)];
 }
 
 function fraseDeCambio(antes: string, ahora: string, conPermisos: boolean): string {

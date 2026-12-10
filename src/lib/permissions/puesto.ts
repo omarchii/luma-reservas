@@ -6,7 +6,7 @@ import { logAudit } from '@/lib/audit';
 import { UserFacingError } from '@/lib/errors';
 import { closeApprovalNotifications } from '@/lib/notifications/service';
 import { isPermissionKey, sortByCatalog, type PermissionKey } from './catalog';
-import { assertActorStillCan, assertCan, countActiveHolders, getRoleTemplate, lockAccountAdmin, permisosGuardados, type Actor } from './service';
+import { NO_TE_LO_QUITES, QUEDA_AL_MENOS_UNA, assertActorStillCan, assertCan, countActiveHolders, getRoleTemplate, lockAccountAdmin, permisosGuardados, type Actor } from './service';
 
 /*
  * «Regresar a lo de su puesto» (sección 9 de la spec del panel; decisión 8 de la rama 2) y su «Deshacer», cada uno en
@@ -23,9 +23,8 @@ import { assertActorStillCan, assertCan, countActiveHolders, getRoleTemplate, lo
 
 export const SIN_PUESTO = 'Todavía no tiene puesto. Elige uno.';
 const NO_ESTA = 'No encontramos a esa persona.';
-const ULTIMA = 'Tiene que quedar al menos una persona que pueda manejar las cuentas.';
 /** «Su puesto» sobre la propia cuenta (duda 4): el mismo texto que `setUserPermission` (`service.ts`). */
-export const NO_TE_LO_QUITES = 'No puedes quitarte este permiso. Pídeselo a otra persona que maneje las cuentas.';
+export { NO_TE_LO_QUITES };
 /**
  * Invitar o «Su puesto» con un puesto que otra persona quitó mientras tanto (spec, renglón 753). Vive aquí y no en
  * `src/lib/puestos/cambiar.ts`: aquel es server-only y el alta corre también en los scripts, fuera de Next.
@@ -45,9 +44,10 @@ function vista(permisos: Iterable<PermissionKey>): PermisosDe {
 /**
  * El rastro de la bitácora (en `fields`, que no sale en la frase): qué se quitó y qué se dio, con sus claves y en el
  * orden del catálogo, por ejemplo `['quitó:web.publicar', 'dio:alumnas.ver']`. La frase dice «Regresó a…» o «Deshizo…»;
- * esto dice qué cambió, también lo de salud que dé un «Deshacer» (acepta cualquier lista).
+ * esto dice qué cambió, también lo de salud que dé un «Deshacer» (acepta cualquier lista). Lo usan también crear, guardar
+ * y quitar un puesto (`src/lib/puestos/cambiar.ts`).
  */
-function rastro(quitar: PermissionKey[], dar: PermissionKey[]): string[] {
+export function rastro(quitar: PermissionKey[], dar: PermissionKey[]): string[] {
   return [...sortByCatalog(quitar).map((k) => `quitó:${k}`), ...sortByCatalog(dar).map((k) => `dio:${k}`)];
 }
 
@@ -81,7 +81,7 @@ async function dejarCon(tx: DbOrTx, actor: Actor, p: Persona, quiere: Set<Permis
   // Una cuenta sin puesto no contaba como quien maneja las cuentas (countActiveHolders, «sin puesto, sin permisos»):
   // quitarle lo guardado no deja a nadie sin ellas, así que no frena darle un puesto.
   if (quitar.includes('cuentas.gestionar') && p.active && p.role !== null && (await countActiveHolders(tx, 'cuentas.gestionar', p.id)) === 0) {
-    throw new UserFacingError(ULTIMA);
+    throw new UserFacingError(QUEDA_AL_MENOS_UNA);
   }
   if (quitar.length > 0) {
     await tx.delete(userPermission).where(and(eq(userPermission.userId, p.id), inArray(userPermission.permissionKey, quitar)));

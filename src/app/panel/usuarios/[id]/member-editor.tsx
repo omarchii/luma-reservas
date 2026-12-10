@@ -65,7 +65,7 @@ export function MemberEditor({
   isSelf: boolean;
   /** Mostrar "Ver el panel como…" (no es ella misma, la cuenta está activa y no se está usando "Ver como"). */
   canViewAs: boolean;
-  /** Plantillas de rol guardadas. */
+  /** Plantillas de puesto guardadas. */
   templates: Record<string, PermissionKey[]>;
   /** Los puestos de la tabla, ya en su orden. */
   puestos: PuestoVista[];
@@ -73,7 +73,7 @@ export function MemberEditor({
 }) {
   const router = useRouter();
 
-  // ── Nombre y rol ─────────────────────────────────────────────
+  // ── Nombre y puesto ──────────────────────────────────────────
   const [saved, setSaved] = useState({ name: member.name, role: member.role });
   const [editingName, setEditingName] = useState(false);
   const [name, setName] = useState(member.name);

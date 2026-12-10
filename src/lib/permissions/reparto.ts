@@ -70,7 +70,7 @@ export const LOTE_AJUSTES: Lote = {
 
 /**
  * Una sola vez por lote: a cada cuenta del equipo que ya existía le da los permisos del lote que trae la plantilla
- * guardada de su rol; a Soporte, los de `permisosDeSoporte` (todos menos los de salud). No cambia ninguna plantilla ni
+ * guardada de su puesto; a Soporte, los de `permisosDeSoporte` (todos menos los de salud). No cambia ninguna plantilla ni
  * toca permisos de antes. Las cuentas que se crean después reciben su plantilla al crearse. Correr después de
  * `syncCatalog` (que ya sumó los nuevos a las plantillas). Lo llaman `scripts/release.ts` (Railway, antes de cada
  * despliegue) y `scripts/seed.ts` (local).

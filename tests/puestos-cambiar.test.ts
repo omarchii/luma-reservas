@@ -43,7 +43,8 @@ const NO_SE_QUITA = 'Este puesto no se quita.';
 const NO_EXISTE = 'p_noexiste00';
 /** Se ven igual que «Redes» (ya existe), «Soporte» (del filtro) o «Gerencia» (de siempre), con algo que no se ve. */
 const OTRA_VEZ_REDES_O_DEL_FILTRO = ['Re\u200bdes', 'Redes\u200e', 'Re\u00addes', 'Redes\ufe0f', 'Soporte\u200b', '\u2060Gerencia'];
-const SIN_NADA_A_LA_VISTA = ['\u00ad', '\u3164', '\u2800'];
+/** El último, solo un acento suelto: sin su letra, para comparar queda vacío. */
+const SIN_NADA_A_LA_VISTA = ['\u00ad', '\u3164', '\u2800', '\u0301'];
 
 let db: Db;
 beforeEach(async () => {

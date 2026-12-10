@@ -90,11 +90,11 @@ export function PermissionsCard({
   memberId: string;
   name: string;
   role: string | null;
-  /** El rol que se está guardando (o null). */
+  /** El puesto que se está guardando (o null). */
   savingRole: string | null;
   onChangeRole: (role: string) => void;
   initial: readonly PermissionKey[];
-  /** Plantillas de rol guardadas: "Extra para…" y "Volver a lo normal" se miden contra ellas. */
+  /** Plantillas de puesto guardadas: "Extra para…" y "Volver a lo normal" se miden contra ellas. */
   templates: Record<string, PermissionKey[]>;
   puestos: PuestoVista[];
   isSelf: boolean;
@@ -181,7 +181,7 @@ export function PermissionsCard({
             busyValue={savingRole}
             disabled={savingRole !== null}
             onChange={onChangeRole}
-            // El rol se guarda solo: con el teclado, las flechas no guardan cada rol por el que pasa.
+            // El puesto se guarda solo: con el teclado, las flechas no guardan cada puesto por el que pasa.
             selectOnFocus={false}
             className="self-start"
           />

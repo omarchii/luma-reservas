@@ -12,7 +12,7 @@ import { DEFAULT_ROLE_TEMPLATES, PERMISSION_CATALOG, isPermissionKey, permission
  * Pone la base al día con el catálogo del código. Se corre en cada despliegue (db:seed).
  * - Actualiza textos de permisos existentes.
  * - Un permiso nuevo se agrega a las plantillas cuyo valor por defecto lo incluye.
- * - Un rol recibe la plantilla por defecto completa solo la primera vez (se anota en system_state).
+ * - Un puesto recibe la plantilla por defecto completa solo la primera vez (se anota en system_state).
  *   Después solo recibe los permisos nuevos del catálogo: si la dueña vació su plantilla, se queda vacía.
  * - Solo los tres de siempre, por su clave y a propósito (spec del panel, «Permisos de versiones futuras»): un puesto
  *   agregado empieza con lo que Gerencia le prendió y los permisos de versiones futuras no le llegan solos.
@@ -33,7 +33,7 @@ export async function syncCatalog(db: DbOrTx) {
     const started = new Set(saved ?? (existing.size > 0 ? [...PUESTOS_DE_SIEMPRE] : []));
     for (const role of PUESTOS_DE_SIEMPRE) {
       const current = await tx.select().from(roleTemplate).where(eq(roleTemplate.role, role)).limit(1);
-      // Un rol se llena completo solo la primera vez. Después solo recibe los permisos nuevos del catálogo:
+      // Un puesto se llena completo solo la primera vez. Después solo recibe los permisos nuevos del catálogo:
       // si la dueña vació su plantilla, se queda vacía.
       const first = !started.has(role) && current.length === 0;
       const toAdd = first ? DEFAULT_ROLE_TEMPLATES[role] : DEFAULT_ROLE_TEMPLATES[role].filter((k) => !existing.has(k));
@@ -151,6 +151,10 @@ export async function assertActorStillCan(tx: DbOrTx, actor: Actor, key: Permiss
 
 /** A una cuenta sin puesto no se le prende ni se le apaga nada: primero «Su puesto» (decisión 13). */
 export const DALE_UN_PUESTO = 'Dale un puesto primero.';
+/** Nadie se quita a sí misma «Manejar las cuentas del equipo». También «Su puesto» (`puesto.ts`, que lo vuelve a exportar). */
+export const NO_TE_LO_QUITES = 'No puedes quitarte este permiso. Pídeselo a otra persona que maneje las cuentas.';
+/** La última activa que maneja las cuentas: ni se lo quitan (aquí y en `puesto.ts`) ni la desactivan (`accounts/service.ts`). */
+export const QUEDA_AL_MENOS_UNA = 'Tiene que quedar al menos una persona que pueda manejar las cuentas.';
 
 export async function setUserPermission(db: DbOrTx, actor: Actor, targetUserId: string, key: string, enabled: boolean) {
   assertCan(actor, 'cuentas.gestionar');
@@ -171,10 +175,10 @@ export async function setUserPermission(db: DbOrTx, actor: Actor, targetUserId: 
 
     if (!enabled && key === 'cuentas.gestionar') {
       if (targetUserId === actor.id) {
-        throw new UserFacingError('No puedes quitarte este permiso. Pídeselo a otra persona que maneje las cuentas.');
+        throw new UserFacingError(NO_TE_LO_QUITES);
       }
       if (target.active && (await countActiveHolders(tx, key, targetUserId)) === 0) {
-        throw new UserFacingError('Tiene que quedar al menos una persona que pueda manejar las cuentas.');
+        throw new UserFacingError(QUEDA_AL_MENOS_UNA);
       }
     }
 

@@ -14,6 +14,7 @@ import { isUuid, parseInput } from '@/lib/validation';
 import { isPermissionKey, sortByCatalog, type PermissionKey } from '@/lib/permissions/catalog';
 import { puestoParaDar } from '@/lib/permissions/puesto';
 import {
+  QUEDA_AL_MENOS_UNA,
   assertActorStillCan,
   assertCan,
   countActiveHolders,
@@ -155,7 +156,7 @@ export async function setMemberActive(db: Db, actor: Actor, targetId: string, ac
     if (!active && target.active) {
       const perms = await getUserPermissions(tx, targetId);
       if (perms.has('cuentas.gestionar') && (await countActiveHolders(tx, 'cuentas.gestionar', targetId)) === 0) {
-        throw new UserFacingError('Tiene que quedar al menos una persona que pueda manejar las cuentas.');
+        throw new UserFacingError(QUEDA_AL_MENOS_UNA);
       }
     }
 
