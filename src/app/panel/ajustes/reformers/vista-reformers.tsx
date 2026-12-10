@@ -1,0 +1,156 @@
+'use client';
+
+import { ChevronRight, Plus } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useOptimistic, useState, useTransition, type CSSProperties } from 'react';
+import { avisarListo } from '@/components/panel/listo';
+import { Switch } from '@/components/ui/switch';
+import { CURVA_UI } from '@/lib/curva';
+import type { ReformerVista, ReformersVista } from '@/lib/equipo/reformers';
+import { intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
+import { cn } from '@/lib/utils';
+import { volverAUsarAction } from '../actions';
+import { HojaNombre, HojaNuevo, HojaSacar } from './hojas-reformer';
+import { DOS_TARJETAS, detalleReformer, resumenSalon, textoListoDentro } from './logica';
+
+const orden = (n: number) => ({ '--i': n }) as CSSProperties;
+const TARJETA = 'rise rounded-card bg-surface shadow-card';
+const TOCABLE = 'outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-transform motion-safe:ease-ui motion-safe:active:scale-[.98]';
+/** El renglón se pinta al pasar el ratón (p5-v2.css:28-29), igual que `RenglonLiga`. */
+const PINTA = 'absolute -inset-x-3 inset-y-[3px] rounded-[1rem] bg-background opacity-0 motion-safe:transition-opacity motion-safe:duration-250 motion-safe:ease-ui';
+
+type QueHoja = { tipo: 'nombre' | 'sacar'; reformerId: string } | { tipo: 'nuevo' };
+
+export function VistaReformers({ vista: deLaPagina }: { vista: ReformersVista }) {
+  // Lo que llegó con «Alguien cambió esto mientras lo veías.»: vale hasta que la página traiga algo más nuevo.
+  const [choque, setChoque] = useState<{ sobre: ReformersVista; actual: ReformersVista } | null>(null);
+  const vista = choque?.sobre === deLaPagina ? choque.actual : deLaPagina;
+  const alChocar = (actual: ReformersVista) => setChoque({ sobre: deLaPagina, actual });
+
+  // `vez`: cada vez que se abre, la hoja empieza de nuevo. Al cerrarse se queda montada mientras baja.
+  const [hoja, setHoja] = useState<(QueHoja & { vez: number }) | null>(null);
+  const [abierta, setAbierta] = useState(false);
+  const [errorFila, setErrorFila] = useState<{ id: string; mensaje: string } | null>(null);
+  const abrir = (h: QueHoja) => {
+    setHoja({ ...h, vez: (hoja?.vez ?? 0) + 1 });
+    setAbierta(true);
+    setErrorFila(null);
+  };
+  const elegido = hoja && hoja.tipo !== 'nuevo' ? vista.reformers.find((r) => r.id === hoja.reformerId) : undefined;
+
+  // Volver a ponerlo en uso no pregunta: el interruptor corre al tocarlo y, si falla, regresa solo con su error abajo.
+  const [volviendo, empezar] = useTransition();
+  const [prendido, prender] = useOptimistic<string | null>(null);
+  function volver(r: ReformerVista) {
+    if (volviendo) return;
+    setErrorFila(null);
+    empezar(async () => {
+      prender(r.id);
+      const res = await intentar(() => volverAUsarAction({ reformerId: r.id, marca: r.marca }));
+      const nuevo = loNuevo<ReformersVista>(res);
+      if (nuevo) alChocar(nuevo);
+      if (res?.ok) avisarListo(textoListoDentro(r.number));
+      else setErrorFila({ id: r.id, mensaje: textoDeFallo(res) });
+    });
+  }
+
+  return (
+    <div className={DOS_TARJETAS}>
+      <Salon vista={vista} />
+
+      {/* La lista (.b3-tj y .b3-r, p3-linea.css:41-48). */}
+      <section aria-label="Cada reformer" className={cn(TARJETA, 'px-5 py-2 lg:px-6 lg:py-2.5')} style={orden(2)}>
+        <ul className="divide-y divide-line">
+          {vista.reformers.map((r) => (
+            <li key={r.id} data-reformer={r.number} className="group/fila relative py-2">
+              <span aria-hidden className={cn(PINTA, '[@media(hover:hover)]:group-has-[[data-donde]:hover]/fila:opacity-100')} />
+              <div className="relative flex items-center gap-3">
+                <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-arena font-heading text-base">
+                  {r.number}
+                </span>
+                <button
+                  type="button"
+                  data-donde=""
+                  aria-label={`Cambiar dónde está el reformer ${r.number}`}
+                  onClick={() => abrir({ tipo: 'nombre', reformerId: r.id })}
+                  className={cn('flex min-h-12 min-w-0 flex-1 flex-col justify-center gap-px rounded-lg text-left', TOCABLE)}
+                >
+                  <b className="text-base leading-[1.3] font-medium">Reformer {r.number}</b>
+                  <span className="text-sm leading-[1.35] wrap-anywhere text-muted-ink">{detalleReformer(r)}</span>
+                </button>
+                {/* Sin `disabled` mientras vuelve: apagado, el interruptor pinta un candado (ui/switch.tsx). */}
+                <Switch
+                  checked={r.inUse || prendido === r.id}
+                  aria-busy={prendido === r.id || undefined}
+                  aria-label={`Reformer ${r.number} en uso`}
+                  onCheckedChange={(on) => (on ? volver(r) : abrir({ tipo: 'sacar', reformerId: r.id }))}
+                />
+              </div>
+              {errorFila?.id === r.id && (
+                <p role="alert" className="mece relative pt-1 pb-1 pl-12 text-sm leading-[1.35] font-medium text-em">
+                  {errorFila.mensaje}
+                </p>
+              )}
+            </li>
+          ))}
+          <li>
+            <button type="button" onClick={() => abrir({ tipo: 'nuevo' })} className={cn('group relative flex min-h-16 w-full items-center gap-3 rounded-lg py-2 text-left', TOCABLE)}>
+              <span aria-hidden className={cn(PINTA, 'group-hover:opacity-100')} />
+              {/* El círculo del ícono: 40, marfil con línea fina, ícono de 20 (.d-ci, libre-d.css:20-21). */}
+              <span aria-hidden className="relative grid size-10 shrink-0 place-items-center rounded-full bg-background shadow-[inset_0_0_0_1px_var(--line)]">
+                <Plus className="size-5" strokeWidth={1.8} />
+              </span>
+              <span className="relative flex-1 text-base leading-[1.3] font-medium">Agregar un reformer</span>
+              <ChevronRight
+                aria-hidden
+                className="relative size-[1.125rem] shrink-0 text-muted-ink group-hover:translate-x-1 group-hover:text-ink motion-safe:transition-[translate,color] motion-safe:duration-250 motion-safe:ease-ui"
+              />
+            </button>
+          </li>
+        </ul>
+      </section>
+
+      {hoja?.tipo === 'nombre' && elegido && <HojaNombre key={hoja.vez} reformer={elegido} open={abierta} onOpenChange={setAbierta} alChocar={alChocar} />}
+      {hoja?.tipo === 'sacar' && elegido && <HojaSacar key={hoja.vez} reformer={elegido} vista={vista} open={abierta} onOpenChange={setAbierta} alChocar={alChocar} />}
+      {hoja?.tipo === 'nuevo' && <HojaNuevo key={hoja.vez} vista={vista} open={abierta} onOpenChange={setAbierta} alChocar={alChocar} />}
+    </div>
+  );
+}
+
+/**
+ * El salón (.b3-sal, p3-linea.css:130-136): los reformers en fila, de 46 por 128, que se encogen para caber; el que está
+ * fuera de uso, con línea punteada. Con más de ocho ya no se leería el número: bajan de renglón.
+ */
+function Salon({ vista }: { vista: ReformersVista }) {
+  const quieta = useReducedMotion();
+  const resumen = resumenSalon(vista);
+  return (
+    <section className={cn(TARJETA, 'flex flex-col gap-3.5 p-5 lg:p-6')} style={orden(1)}>
+      <div role="img" aria-label={`El salón: ${resumen}`} className={cn('flex justify-center gap-3', vista.reformers.length > 8 && 'flex-wrap')}>
+        <AnimatePresence initial={false}>
+          {vista.reformers.map((r) => (
+            <motion.span
+              key={r.id}
+              aria-hidden
+              data-en-uso={r.inUse}
+              // Uno nuevo entra creciendo; al salir de uso o volver, un brinquito. Los dos estados piden pasos distintos
+              // ([.94, 1] y [.95, 1]) para que Motion vea un cambio: con los mismos valores no se movería.
+              initial={quieta ? false : { opacity: 0, scale: 0.9 }}
+              animate={quieta ? { opacity: 1 } : { opacity: 1, scale: r.inUse ? [0.94, 1] : [0.95, 1] }}
+              transition={{ duration: 0.22, ease: CURVA_UI }}
+              className={cn(
+                'grid h-32 min-w-0 flex-[0_1_2.875rem] place-items-center rounded-[0.875rem] font-heading text-xl',
+                r.inUse ? 'bg-arena' : 'border-[1.5px] border-dashed border-line-2 text-muted-ink',
+              )}
+            >
+              {r.number}
+            </motion.span>
+          ))}
+        </AnimatePresence>
+      </div>
+      <p aria-hidden className="text-center text-sm text-muted-ink">
+        {resumen}
+      </p>
+    </section>
+  );
+}
