@@ -114,6 +114,27 @@ test.describe('Gerencia', () => {
     await expect(dondeEstas(page)).toHaveCount(0);
   });
 
+  test('al cerrar la clase, el foco regresa a lo que la abrió en el día', async ({ page }, info) => {
+    const d = datosClases();
+    await visit(page, enClases({ dia: d.lista.dia }));
+    // El día aún no pinta sus clases (B3): se le pone un botón de prueba y se va a la clase como lo hará su tarjeta.
+    await page.locator('[data-vista="dia"]').evaluate((el, href) => {
+      const b = document.createElement('button');
+      b.id = 'tarjeta-de-prueba';
+      b.textContent = 'La clase';
+      b.onclick = () => (window as unknown as { next: { router: { push: (h: string, o: object) => void } } }).next.router.push(href, { scroll: false });
+      el.append(b);
+    }, enClases({ dia: d.lista.dia, clase: d.lista.id }));
+    const tarjeta = page.locator('#tarjeta-de-prueba');
+    await tarjeta.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-vista="clase"]')).toHaveAttribute('data-clase', d.lista.id);
+    if (info.project.name === 'telefono') await page.getByRole('button', { name: EQUIS }).click();
+    else await dondeEstas(page).getByRole('link', { name: 'Clases', exact: true }).click();
+    await expect(page.locator('[data-vista="clase"]')).toHaveCount(0);
+    await expect(tarjeta).toBeFocused();
+  });
+
   test('si la pantalla no se pudo leer: «Intentar de nuevo», y cerrar la clase lleva al día y quita el error', async ({ page }, info) => {
     const d = datosClases();
     await visit(page, `${enClases({ dia: d.lista.dia, clase: d.lista.id })}&fallar=ventana`);
