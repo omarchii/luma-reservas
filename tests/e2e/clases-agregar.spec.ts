@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page, type Request } from '@playwright/test';
+import { puedeSerLaTuya } from '../../src/lib/panel/clases/agregar';
 import { CLASES_E2E, DUENA, datosClases, enClases, revisarAccesibilidad, visit } from './helpers';
 
 // «Agregar una clase» (plan de Hoy y Clases, B7). Solo Gerencia (`clases.abrir`); que Recepción y la coach no vean la
@@ -14,6 +15,28 @@ async function abrirDesdeElDia(page: Page, dia: string) {
   // Ya llegó el cuadro: la forma de cargando (role=status) se fue.
   await expect(hoja(page).getByRole('status')).toHaveCount(0);
   return hoja(page);
+}
+
+/** Solo la acción que agrega: es la única que manda a la coach (leer el cuadro también es un POST). */
+const esAgregar = (r: Request) => r.method() === 'POST' && r.headers()['next-action'] !== undefined && (r.postData() ?? '').includes('"coachId"');
+
+/**
+ * Otra persona (la misma cuenta en otra pestaña) agrega a la hora de siempre, con la coach del turno (Andrea, sin cuenta: no
+ * le llega ningún aviso). El foco se queda en «Deshacer» de esa pestaña: así el aviso no tiene límite (`pauseUndoToasts`) y
+ * `deshacer` la quita aunque lo de en medio tarde. Va en un `finally`.
+ */
+async function agregarEnOtra(context: BrowserContext, dia: string) {
+  const otra = await context.newPage();
+  const h = await abrirDesdeElDia(otra, dia);
+  await h.getByRole('button', { name: 'Agregar la clase con Andrea' }).click();
+  const boton = otra.getByRole('button', { name: 'Deshacer' });
+  await boton.focus();
+  await expect(boton).toBeFocused();
+  return async function deshacer() {
+    await boton.click();
+    await expect(otra.getByText('Listo, quedó como estaba.')).toBeVisible();
+    await otra.close();
+  };
 }
 
 test('abre con la hora de siempre libre y la coach del turno; el texto justo en cada ancho', async ({ page }, info) => {
@@ -77,57 +100,133 @@ test('sin internet: la hoja lo dice y lo elegido se queda', async ({ page, conte
   await h.getByRole('button', { name: 'Mejor no' }).click();
 });
 
+test('se toca una vez: con dos toques se manda una sola, y mientras guarda nada cambia', async ({ page }) => {
+  const d = datosClases();
+  const h = await abrirDesdeElDia(page, d.agregar.dia);
+  // La acción se queda esperando y al final se corta: nada se guarda.
+  let mandadas = 0;
+  let cortar = () => {};
+  const espera = new Promise<void>((ok) => (cortar = ok));
+  await page.route('**/panel/clases**', async (ruta) => {
+    if (!esAgregar(ruta.request())) return ruta.fallback();
+    mandadas++;
+    await espera;
+    await ruta.abort('internetdisconnected');
+  });
+  const andrea = h.getByRole('radio', { name: 'Andrea, da la tarde' });
+  // Los dos en el mismo instante, antes de que la pantalla se vuelva a pintar.
+  await h.getByRole('button', { name: /^Agregar (clase|la clase con )/ }).evaluate((b: HTMLButtonElement) => {
+    b.click();
+    b.click();
+  });
+  await expect(h.getByRole('button', { name: 'Agregando…' })).toHaveAttribute('aria-busy', 'true');
+  await expect(h.getByRole('radiogroup', { name: 'Quién la da' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(h.getByRole('button', { name: 'Mejor no' })).toHaveCount(0);
+  await andrea.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(andrea).toBeFocused();
+  await expect(andrea).toBeChecked();
+  cortar();
+  await expect(h.getByRole('alert')).toHaveText('No se pudo agregar la clase. Revisa tu internet y vuelve a intentar.');
+  expect(mandadas).toBe(1);
+  await h.getByRole('button', { name: 'Mejor no' }).click();
+});
+
+test('si la cierran mientras guarda y no sale, lo dice un aviso', async ({ page }) => {
+  const d = datosClases();
+  const h = await abrirDesdeElDia(page, d.agregar.dia);
+  let cortar = () => {};
+  const espera = new Promise<void>((ok) => (cortar = ok));
+  await page.route('**/panel/clases**', async (ruta) => {
+    if (!esAgregar(ruta.request())) return ruta.fallback();
+    await espera;
+    await ruta.abort('internetdisconnected');
+  });
+  await h.getByRole('button', { name: /^Agregar (clase|la clase con )/ }).click();
+  await expect(h.getByRole('button', { name: 'Agregando…' })).toBeVisible();
+  await h.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(h).toBeHidden();
+  cortar();
+  await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'No se pudo agregar la clase. Revisa tu internet y vuelve a intentar.' })).toBeVisible();
+});
+
 test('agregarla y deshacerla', async ({ page }, info) => {
   test.skip(info.project.name !== 'computadora', 'Gasta estado: solo en computadora.');
   const d = datosClases();
   const h = await abrirDesdeElDia(page, d.agregar.dia);
   await h.getByRole('button', { name: 'Agregar la clase con Andrea' }).click();
-  await expect(h).toBeHidden();
-  await expect(page.getByText(`Listo. Ya hay clase el ${d.agregar.nombre} a las ${d.agregar.etiqueta} con Andrea.`)).toBeVisible();
-  // «Deshacer» dura 7 s: primero se deshace y luego se mira que la hora volvió a quedar libre.
-  await page.getByRole('button', { name: 'Deshacer' }).click();
-  await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
+  // El foco en «Deshacer» quita el límite del aviso mientras se mira lo demás.
+  const deshacer = page.getByRole('button', { name: 'Deshacer' });
+  await deshacer.focus();
+  try {
+    await expect(h).toBeHidden();
+    await expect(page.getByText(`Listo. Ya hay clase el ${d.agregar.nombre} a las ${d.agregar.etiqueta} con Andrea.`)).toBeVisible();
+  } finally {
+    await deshacer.click();
+    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
+  }
   const otra = await abrirDesdeElDia(page, d.agregar.dia);
   await expect(otra.getByRole('radio', { name: `${d.agregar.etiqueta}, de siempre` })).toBeChecked();
   await otra.getByRole('button', { name: 'Mejor no' }).click();
 });
 
-test('mientras está agregada, su hora sale tachada', async ({ page }, info) => {
+test('mientras está agregada, su hora sale tachada, también al volver a abrir la hoja sin recargar', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'computadora', 'Gasta estado: solo en computadora.');
   const d = datosClases();
-  await (await abrirDesdeElDia(page, d.agregar.dia)).getByRole('button', { name: 'Agregar la clase con Andrea' }).click();
-  const deshacer = page.getByRole('button', { name: 'Deshacer' });
-  await expect(deshacer).toBeVisible();
-  // El aviso sigue 7 s: sin volver a cargar la página (se perdería), se abre otra vez y se deshace en cuanto se vio la
-  // hora tachada (el día ya no tiene horas de siempre libres). La hoja nace de nuevo en cada apertura (`key={vez}` de B2)
-  // y lee el cuadro otra vez: no debe salir un momento la hora libre y elegida de la vez anterior.
-  await page.locator('[data-vista="dia"]').getByRole('button', { name: 'Agregar una clase' }).first().click();
-  const h = hoja(page);
-  await expect(h.getByRole('radio', { name: `${d.agregar.etiqueta}, ya hay clase` })).toBeDisabled();
-  // Con la lectura vieja, la hora tachada seguiría elegida y «Agregar la clase con Andrea» encendido.
-  await expect(h.getByRole('button', { name: 'Elige la hora' })).toBeDisabled();
-  await h.getByRole('button', { name: 'Mejor no' }).click();
-  await deshacer.click();
-  await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
+  // Esta pestaña ya la leyó libre. La hoja nace de nuevo en cada apertura (`key={vez}`) y lee el cuadro otra vez: no debe
+  // salir la hora libre y elegida de la vez anterior.
+  await (await abrirDesdeElDia(page, d.agregar.dia)).getByRole('button', { name: 'Mejor no' }).click();
+  await expect(hoja(page)).toBeHidden();
+  const deshacer = await agregarEnOtra(context, d.agregar.dia);
+  try {
+    await page.locator('[data-vista="dia"]').getByRole('button', { name: 'Agregar una clase' }).first().click();
+    const h = hoja(page);
+    await expect(h.getByRole('radio', { name: `${d.agregar.etiqueta}, ya hay clase` })).toBeDisabled();
+    await expect(h.getByRole('button', { name: 'Elige la hora' })).toBeDisabled();
+    await h.getByRole('button', { name: 'Mejor no' }).click();
+  } finally {
+    await deshacer();
+  }
 });
 
-test('si alguien la agrega mientras tanto: el error va solo y esa hora queda tachada', async ({ page, context }, info) => {
+test('si alguien la agrega mientras tanto: el error va solo, esa hora queda tachada y la coach no cambia', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'computadora', 'Gasta estado: solo en computadora.');
   const d = datosClases();
   const h = await abrirDesdeElDia(page, d.agregar.dia);
-  // Otra persona (la misma cuenta en otra pestaña) agrega una clase a esa hora primero, con la misma coach: la del
-  // turno viene elegida para las dos. Andrea no tiene cuenta: no le llega ningún aviso.
-  const otra = await context.newPage();
-  const h2 = await abrirDesdeElDia(otra, d.agregar.dia);
-  await h2.getByRole('button', { name: 'Agregar la clase con Andrea' }).click();
-  await expect(otra.getByRole('button', { name: 'Deshacer' })).toBeVisible();
-  await h.getByRole('button', { name: 'Agregar la clase con Andrea' }).click();
-  await expect(h.getByRole('alert')).toHaveText(`Alguien acaba de agregar una clase a las ${d.agregar.etiqueta}. Elige otra hora.`);
-  await expect(h.getByText('Es solo esta vez; el horario fijo va en Ajustes.')).toHaveCount(0);
-  await expect(h.getByRole('radio', { name: `${d.agregar.etiqueta}, ya hay clase` })).toBeDisabled();
-  await expect(h.getByRole('button', { name: 'Elige la hora' })).toBeDisabled();
-  // Se deja como estaba: la otra pestaña deshace la suya (7 s de margen).
-  await otra.getByRole('button', { name: 'Deshacer' }).click();
-  await expect(otra.getByText('Listo, quedó como estaba.')).toBeVisible();
-  await otra.close();
+  const deshacer = await agregarEnOtra(context, d.agregar.dia);
+  try {
+    await h.getByRole('button', { name: 'Agregar la clase con Andrea' }).click();
+    await expect(h.getByRole('alert')).toHaveText(`Alguien acaba de agregar una clase a las ${d.agregar.etiqueta}. Elige otra hora.`);
+    await expect(h.getByText('Es solo esta vez; el horario fijo va en Ajustes.')).toHaveCount(0);
+    await expect(h.getByRole('radio', { name: `${d.agregar.etiqueta}, ya hay clase` })).toBeDisabled();
+    await expect(h.getByRole('button', { name: 'Elige la hora' })).toBeDisabled();
+    await expect(h.getByRole('radio', { name: 'Andrea, da la tarde' })).toBeChecked();
+    // El día de atrás ya la enseña, sin recargar.
+    await h.getByRole('button', { name: 'Mejor no' }).click();
+    await expect(page.locator(`[data-vista="dia"] a[aria-label^="${d.agregar.etiqueta}, "]:not([aria-label*="Cancelada"])`)).toBeVisible();
+  } finally {
+    await deshacer();
+  }
+});
+
+test('si se fue el internet y el reintento choca en esa hora, dice que puede ser la suya', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'computadora', 'Gasta estado: solo en computadora.');
+  const d = datosClases();
+  const h = await abrirDesdeElDia(page, d.agregar.dia);
+  // Para la hoja es lo mismo si la primera llegó al servidor o no: solo sabe que no hubo respuesta. Aquí se corta antes, y la
+  // otra pestaña pone la clase (con su «Deshacer» para dejar todo como estaba).
+  await context.setOffline(true);
+  try {
+    await h.getByRole('button', { name: 'Agregar la clase con Andrea' }).click();
+    await expect(h.getByRole('alert')).toContainText('Revisa tu internet');
+  } finally {
+    await context.setOffline(false);
+  }
+  const deshacer = await agregarEnOtra(context, d.agregar.dia);
+  try {
+    await h.getByRole('button', { name: 'Agregar la clase con Andrea' }).click();
+    await expect(h.getByRole('alert')).toHaveText(puedeSerLaTuya(d.agregar.hora));
+  } finally {
+    await deshacer();
+  }
 });

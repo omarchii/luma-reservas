@@ -388,7 +388,7 @@ Permisos por puesto, como quedaron dibujados (ELECCIONES-P1, «Quién puede qué
   - **El boleto** de arriba dice el día y la hora elegida («Elige la hora» sin ella).
 - **Textos:** bajo el título, solo en computadora, «Una clase extra, a la hora que elijas». Los renglones, los de la tabla de la sección 3: «Es solo esta vez; el horario fijo va en Ajustes.» y, con «Otra hora» abierta, el de las tachadas. Sin «Se abre con 5 lugares; se reserva cuando se abra ese día.» (D-55; el día ya dice «Sin abrir») ni «Se abre con 5 lugares y ya se puede reservar».
 - **Botones:** en computadora, «Agregar la clase con Cami» y «Mejor no». En celular, «Mejor no», chico, a la izquierda de «Agregar clase», en un renglón (D-55; el dibujo dice «Abrir la clase con Cami» y «Abrir clase»). Sin hora, el botón dice «Elige la hora» y va apagado.
-- **Errores** (van solos, sección 3): «No se pudo agregar la clase. Vuelve a intentar.»; si mientras tanto alguien agregó una clase a esa hora, «Alguien acaba de agregar una clase a las 8:00 PM. Elige otra hora.» y esa hora queda tachada; y los del servidor (la hora ya no se puede reservar, la coach ya da otra clase a esa hora).
+- **Errores** (van solos, sección 3): «No se pudo agregar la clase. Vuelve a intentar.»; si mientras tanto alguien agregó una clase a esa hora, «Alguien acaba de agregar una clase a las 8:00 PM. Elige otra hora.» y esa hora queda tachada; y los del servidor (la hora ya no se puede reservar).
 - **Listo:** «Listo. Ya hay clase el viernes 11 a las 8:00 PM con Cami.» («hoy» si es hoy), con «Deshacer» mientras nadie la haya reservado (sección 11).
 - **Permiso:** `clases.abrir`. **Servidor:** agregar una clase, de la **2b** (sección 11, con lo que le cambian el bloque 6 y D-55).
 

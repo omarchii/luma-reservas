@@ -4,7 +4,7 @@ import { HORAS_PARA_ABRIR } from '@/lib/booking/huecos';
 import type { CuadroAbrir } from '@/lib/equipo/cuadro-abrir';
 import { SERVER_ERROR } from '@/lib/messages';
 import {
-  coachDelTurno, conTachadas, deSiempreLibres, errorAlAgregar, etiquetaHora, horaInicial, noSeAgrego, otraAbierta, otrasHoras, pieTachadas, queDa,
+  coachDelTurno, conTachadas, deSiempreLibres, errorAlAgregar, etiquetaHora, horaInicial, noSeAgrego, otraAbierta, otrasHoras, pieTachadas, puedeSerLaTuya, queDa,
   tachaLaHora, textoDa, textoListoAgregar,
 } from '@/lib/panel/clases/agregar';
 
@@ -48,7 +48,9 @@ describe('agregar una clase (spec 6.2, abrir6)', () => {
   it('la coach que viene elegida es la del turno de esa hora; si nadie lo da, la del otro; si no, la primera', () => {
     expect(coachDelTurno(conHueco, '18:00')).toBe('andrea');
     expect(coachDelTurno(conHueco, '08:00')).toBe('gaby');
-    expect(coachDelTurno(conHueco, null)).toBe('gaby');
+    // Sin hora, la de la tarde (`elec6`, p6-linea.js:92); si no hay, la de la mañana.
+    expect(coachDelTurno(conHueco, null)).toBe('andrea');
+    expect(coachDelTurno(cuadro([], { manana: 'gaby', tarde: null }), null)).toBe('gaby');
     expect(coachDelTurno(cuadro([], { manana: null, tarde: 'andrea' }), '08:00')).toBe('andrea');
     expect(coachDelTurno(cuadro([], { manana: null, tarde: null }), '08:00')).toBe('gaby');
   });
@@ -65,6 +67,11 @@ describe('agregar una clase (spec 6.2, abrir6)', () => {
     expect(pieTachadas(conHueco.horas, false)).toBe('Las tachadas ya tienen clase.');
     expect(pieTachadas(conHueco.horas, true)).toBe('Las tachadas ya pasaron o ya tienen clase.');
     expect(pieTachadas(lleno.horas, false)).toBe('Las horas de siempre ya tienen clase este día. Las tachadas ya tienen clase.');
+    // Hoy pudieron pasar sin tener clase.
+    expect(pieTachadas(lleno.horas, true)).toBe('Ya no quedan horas de siempre. Las tachadas ya pasaron o ya tienen clase.');
+    // Sin ninguna tachada no hay qué explicar.
+    expect(pieTachadas(cuadro([]).horas, false)).toBeNull();
+    expect(pieTachadas(cuadro([]).horas.map((h) => ({ ...h, deSiempre: false })), false)).toBeNull();
   });
 
   it('lo que oye el lector en cada hora', () => {
@@ -89,11 +96,21 @@ describe('agregar una clase (spec 6.2, abrir6)', () => {
   });
 
   it('el error: el del servidor si dice qué pasó, el de la hoja si no, y sin red lo dice; ya cerrada, siempre dice que no se agregó', () => {
-    const choca = { message: alguienAbrio('18:00') };
+    const choca = { message: alguienAbrio('18:00'), field: 'time' };
     expect(errorAlAgregar(choca)).toBe('Alguien acaba de agregar una clase a las 6:00 PM. Elige otra hora.');
     expect(errorAlAgregar({ message: SERVER_ERROR })).toBe('No se pudo agregar la clase. Vuelve a intentar.');
     expect(errorAlAgregar(null)).toBe('No se pudo agregar la clase. Revisa tu internet y vuelve a intentar.');
     expect(noSeAgrego(choca)).toBe('No se pudo agregar la clase. Alguien acaba de agregar una clase a las 6:00 PM. Elige otra hora.');
     expect(noSeAgrego(null)).toBe('No se pudo agregar la clase. Revisa tu internet y vuelve a intentar.');
+  });
+
+  it('si un intento a esa hora se quedó sin respuesta y el reintento choca, no dice que fue alguien más: puede ser la suya', () => {
+    const choca = { message: alguienAbrio('18:00'), field: 'time' };
+    expect(puedeSerLaTuya('18:00')).toBe('Ya hay clase a las 6:00 PM: puede ser la que acabas de agregar. Revisa el día.');
+    expect(errorAlAgregar(choca, '18:00')).toBe(puedeSerLaTuya('18:00'));
+    expect(noSeAgrego(choca, '18:00')).toBe(puedeSerLaTuya('18:00'));
+    // Lo demás se dice igual.
+    expect(errorAlAgregar({ message: 'Esa hora ya pasó.' }, '18:00')).toBe('Esa hora ya pasó.');
+    expect(errorAlAgregar(null, '18:00')).toBe('No se pudo agregar la clase. Revisa tu internet y vuelve a intentar.');
   });
 });

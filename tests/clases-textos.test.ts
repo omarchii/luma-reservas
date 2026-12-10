@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GENERIC_ERROR, NETWORK_ERROR, SERVER_ERROR } from '@/lib/messages';
-import { cuandoEsElDia, intentar, sinDetalle, textoDeFallo, yLesAvisamos } from '@/lib/panel/clases/textos';
+import { cuandoEsElDia, intentar, sinDetalle, sinInternet, textoDeFallo, yLesAvisamos } from '@/lib/panel/clases/textos';
 
 describe('lo que comparten las hojas de Clases', () => {
   it('el error: el del servidor si dice qué pasó; si no, la frase de la hoja', () => {
@@ -14,6 +14,10 @@ describe('lo que comparten las hojas de Clases', () => {
   it('sin respuesta (sin internet, o la acción tronó) es null', async () => {
     await expect(intentar(async () => 3)).resolves.toBe(3);
     await expect(intentar(async () => Promise.reject(new TypeError('Failed to fetch')))).resolves.toBeNull();
+  });
+
+  it('sin internet: qué no se pudo y qué hacer', () => {
+    expect(sinInternet('No se pudo cancelar la clase de las 8:00 AM')).toBe('No se pudo cancelar la clase de las 8:00 AM. Revisa tu internet y vuelve a intentar.');
   });
 
   it('a cuántas se les avisó y de qué día se habla', () => {

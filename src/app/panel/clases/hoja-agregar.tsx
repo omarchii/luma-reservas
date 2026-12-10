@@ -2,6 +2,7 @@
 
 import { CalendarDays, ChevronDown, Moon, Plus, Sun } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { BoletoClase } from '@/components/panel/boleto-clase';
@@ -78,16 +79,21 @@ export function HojaAgregar({ hoja, open, onOpenChange }: PropsDeHoja<'agregar'>
 }
 
 function Cuadro({ cuadro, pedida, hoy, cerrar }: { cuadro: CuadroAbrir; pedida?: string; hoy: string; cerrar: () => void }) {
+  const router = useRouter();
   const quieta = useReducedMotion();
   const esHoy = cuadro.fecha === hoy;
   const [tomadas, setTomadas] = useState<ReadonlySet<string>>(() => new Set());
   const [hora, setHora] = useState<string | null>(() => horaInicial(cuadro.horas, pedida));
+  // La última que se eligió: si al guardar se tacha y se suelta, la coach no cambia de turno.
+  const [ultima, setUltima] = useState(hora);
   const [otra, setOtra] = useState(() => otraAbierta(cuadro.horas, horaInicial(cuadro.horas, pedida)));
   const [elegida, setElegida] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [guardando, empezar] = useTransition();
   // Se toca una vez: se suelta solo si no salió (mientras la hoja baja, el botón sigue ahí).
   const ocupada = useRef(false);
+  // Las horas con un intento que se quedó sin respuesta: pudo haberse guardado.
+  const perdidas = useRef(new Set<string>());
   // Si la cerraron mientras guardaba, el resultado sale en un aviso y no aquí.
   const abierta = useHojaAbierta();
   const aLaVista = useRef(true);
@@ -101,14 +107,17 @@ function Cuadro({ cuadro, pedida, hoy, cerrar }: { cuadro: CuadroAbrir; pedida?:
   const horas = conTachadas(cuadro.horas, tomadas);
   const sie = deSiempreLibres(horas);
   const otras = otrasHoras(horas);
-  const verOtras = otra || sie.length === 0;
+  // Con una hora de «las demás» elegida no se cierra: se escondería la elegida.
+  const verOtras = otra || otraAbierta(horas, hora);
+  const tachadas = verOtras ? pieTachadas(horas, esHoy) : null;
   // La coach sigue al turno de la hora hasta que la persona elige una.
-  const coachId = elegida ?? coachDelTurno(cuadro, hora);
+  const coachId = elegida ?? coachDelTurno(cuadro, hora ?? ultima);
   const coach = cuadro.coaches.find((c) => c.id === coachId) ?? null;
   // Mientras guarda, lo elegido no cambia.
   const elegirHora = (t: string) => {
     if (ocupada.current) return;
     setHora(t);
+    setUltima(t);
     setError(null);
   };
   const elegirCoach = (id: string) => {
@@ -120,16 +129,19 @@ function Cuadro({ cuadro, pedida, hoy, cerrar }: { cuadro: CuadroAbrir; pedida?:
     sie.map((h) => ({ value: h.time, libre: true })),
     hora,
     elegirHora,
+    guardando,
   );
   const teclasOtras = useRejilla(
     otras.map((h) => ({ value: h.time, libre: h.libre })),
     hora,
     elegirHora,
+    guardando,
   );
   const teclasCoach = useRejilla(
     cuadro.coaches.map((c) => ({ value: c.id, libre: true })),
     coachId,
     elegirCoach,
+    guardando,
   );
 
   const agregar = () => {
@@ -148,8 +160,12 @@ function Cuadro({ cuadro, pedida, hoy, cerrar }: { cuadro: CuadroAbrir; pedida?:
         return;
       }
       ocupada.current = false;
+      const perdida = perdidas.current.has(time) ? time : undefined;
+      if (!r) perdidas.current.add(time);
+      // A esa hora ya hay una clase que el día de atrás no enseña (solo lo que sale bien lo vuelve a leer).
+      if (r?.field === 'time') router.refresh();
       if (!aLaVista.current) {
-        toast.error(noSeAgrego(r));
+        toast.error(noSeAgrego(r, perdida));
         return;
       }
       // «Alguien acaba de agregar una clase a las 8:00 PM. Elige otra hora.»: esa hora queda tachada y se suelta.
@@ -157,7 +173,7 @@ function Cuadro({ cuadro, pedida, hoy, cerrar }: { cuadro: CuadroAbrir; pedida?:
         setTomadas((s) => new Set(s).add(time));
         setHora(null);
       }
-      setError(errorAlAgregar(r));
+      setError(errorAlAgregar(r, perdida));
     });
   };
 
@@ -208,24 +224,27 @@ function Cuadro({ cuadro, pedida, hoy, cerrar }: { cuadro: CuadroAbrir; pedida?:
       <Etiqueta>A qué hora</Etiqueta>
       {sie.length > 0 ? (
         // Al centro, tres por renglón (vuelta 2 del bloque 6, p6-linea.css:233-234).
-        <div role="group" aria-label="Las horas de siempre que están libres" className="flex flex-wrap justify-center gap-2">
-          {sie.map((h, i) => (
-            <PastillaHora
-              key={h.time}
-              time={h.time}
-              libre
-              deSiempre
-              on={hora === h.time}
-              etiqueta={`${etiquetaHora(h, esHoy)}, de siempre`}
-              alElegir={() => elegirHora(h.time)}
-              teclas={teclasSie(i)}
-              className={TERCIO}
-            />
-          ))}
+        <div className="flex flex-wrap justify-center gap-2">
+          {/* «Otra hora» va en el mismo renglón pero no es una de las opciones: el grupo no hace caja. */}
+          <div role="radiogroup" aria-label="Las horas de siempre que están libres" aria-disabled={guardando || undefined} className="contents">
+            {sie.map((h, i) => (
+              <PastillaHora
+                key={h.time}
+                time={h.time}
+                libre
+                deSiempre
+                on={hora === h.time}
+                etiqueta={`${etiquetaHora(h, esHoy)}, de siempre`}
+                alElegir={() => elegirHora(h.time)}
+                teclas={teclasSie(i)}
+                className={TERCIO}
+              />
+            ))}
+          </div>
           <button
             type="button"
             aria-expanded={verOtras}
-            onClick={() => setOtra((x) => !x)}
+            onClick={() => setOtra(!verOtras)}
             className={cn(OPCION, TERCIO, 'flex min-h-16 min-w-fit flex-col items-center justify-center gap-[3px] rounded-[1.25rem] px-1 py-2 lg:hover:bg-arena', verOtras && 'bg-arena')}
           >
             <b className="text-[0.9375rem] leading-[1.15] font-medium whitespace-nowrap">Otra hora</b>
@@ -237,8 +256,9 @@ function Cuadro({ cuadro, pedida, hoy, cerrar }: { cuadro: CuadroAbrir; pedida?:
         {verOtras ? (
           <motion.div
             key="otras"
-            role="group"
+            role="radiogroup"
             aria-label="Las demás horas"
+            aria-disabled={guardando || undefined}
             initial={quieta ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={quieta ? undefined : { opacity: 0 }}
@@ -262,11 +282,11 @@ function Cuadro({ cuadro, pedida, hoy, cerrar }: { cuadro: CuadroAbrir; pedida?:
         ) : null}
       </AnimatePresence>
       {/* Pegado a las horas que explica (abre6, p6-linea.js:109). Con error no sale: el error va solo (D-54). */}
-      {verOtras && !error ? <Pie icono={<CalendarDays />}>{pieTachadas(horas, esHoy)}</Pie> : null}
+      {tachadas && !error ? <Pie icono={<CalendarDays />}>{tachadas}</Pie> : null}
       <Etiqueta>
         Quién la da{coach ? <span className="lg:hidden"> · {coach.short}</span> : null}
       </Etiqueta>
-      <div role="radiogroup" aria-label="Quién la da" className="grid gap-2" style={columnas(cuadro.coaches.length)}>
+      <div role="radiogroup" aria-label="Quién la da" aria-disabled={guardando || undefined} className="grid gap-2" style={columnas(cuadro.coaches.length)}>
         {cuadro.coaches.map((c, i) => {
           const da = queDa(cuadro, c.id);
           return (
