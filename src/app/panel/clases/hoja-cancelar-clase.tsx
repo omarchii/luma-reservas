@@ -60,9 +60,9 @@ export function HojaCancelarClase({ hoja, open, onOpenChange }: PropsDeHoja<'can
       // Solo lo que sale bien refresca la pantalla: si ya estaba cancelada, la de atrás aún la enseña en pie.
       if (ya) router.refresh();
       if (r?.ok || (ya && sinRespuesta.current)) {
-        // A cuántas les regresó y avisó el servidor, no el `n` de la vista, que puede ser viejo. Si lo que quedó fue el
+        // A cuántas avisó el servidor, no el `n` de la vista, que puede ser viejo. Si lo que quedó fue el
         // intento sin respuesta, no se sabe a cuántas: solo se dice que se canceló.
-        avisarListo(textoListoCancelarClase(c.time, r?.ok ? r.data.returned : 0));
+        avisarListo(textoListoCancelarClase(c.time, r?.ok ? r.data.avisadas : 0));
         if (aLaVista.current) cerrar();
         return;
       }
@@ -104,7 +104,6 @@ export function HojaCancelarClase({ hoja, open, onOpenChange }: PropsDeHoja<'can
       secundarias={
         n > 0 && !escribir ? (
           <LigaMensaje
-            aUna={n === 1}
             alAbrir={() => {
               if (!ocupada.current) setEscribir(true);
             }}
@@ -118,7 +117,7 @@ export function HojaCancelarClase({ hoja, open, onOpenChange }: PropsDeHoja<'can
               (p1-linea.js:312-313), y lo escrito se queda. */}
           {escribir ? (
             <Entra>
-              <CampoMensaje etiqueta={n === 1 ? 'Qué le decimos' : 'Qué les decimos'} valor={mensaje} alCambiar={setMensaje} enfocar soloLectura={guardando} />
+              <CampoMensaje etiqueta="Qué les decimos" valor={mensaje} alCambiar={setMensaje} enfocar soloLectura={guardando} />
             </Entra>
           ) : null}
           <BotonesHoja

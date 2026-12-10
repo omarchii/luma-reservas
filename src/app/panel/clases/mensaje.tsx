@@ -8,17 +8,16 @@ import { contador, cortarMensaje } from '@/lib/panel/clases/cancelar-clase';
 
 /*
  * El mensaje opcional para las alumnas al cancelar una clase o cerrar un día (bloque 1, `b1campo`, p1-linea.css:55-58; la
- * liga, `b1-lk`, :7-8). El servidor lo guarda como motivo (`cancel_reason`), pero el aviso a las alumnas
- * (`notices.claseCancelada`) todavía no lo lleva: si no lo lleva al unir Clases, la liga y el campo se quitan por ahora
- * (duda 27 del plan, contestada por el usuario).
+ * liga, `b1-lk`, :7-8). El servidor lo guarda como motivo (`cancel_reason`) y lo pone al final del aviso a las alumnas
+ * (`notices.claseCancelada`: campana, push y correo; duda 27 del plan).
  */
 
-/** «Escribirles un mensaje» (`aUna`: «Escribirle…», si solo es una alumna): abre el campo. 14/500 con su ícono en carbón, sin subrayado fijo (en computadora sale al pasar el ratón). */
-export function LigaMensaje({ alAbrir, aUna = false }: { alAbrir: () => void; aUna?: boolean }) {
+/** «Escribirles un mensaje»: abre el campo. 14/500 con su ícono en carbón, sin subrayado fijo (en computadora sale al pasar el ratón). */
+export function LigaMensaje({ alAbrir }: { alAbrir: () => void }) {
   return (
     <Button variant="link" onClick={alAbrir} className="gap-1.5 self-center no-underline">
       <MessageSquare aria-hidden className="size-[1.125rem]" strokeWidth={1.8} />
-      {aUna ? 'Escribirle un mensaje' : 'Escribirles un mensaje'}
+      Escribirles un mensaje
     </Button>
   );
 }
