@@ -85,18 +85,23 @@ test.describe('Tableta (D-58)', () => {
     await ancho(page, 768);
     await page.goto('/sin-conexion');
     // Como en el resto de la app: la columna de 104 a 664 y «LÜMA» a 20 de su orilla.
-    expect((await caja(marca)).x).toBe(124);
+    await expect.poll(async () => (await caja(marca)).x).toBe(124);
     expect(await caja(medio)).toMatchObject({ x: 104, width: 560 });
     await ancho(page, 1023);
-    expect((await caja(marca)).x).toBe(251.5);
+    await expect.poll(async () => (await caja(marca)).x).toBe(251.5);
+
+    // En 1024 exacto ya es la de computadora: 40 de orilla y lo de en medio en 600.
+    await ancho(page, 1024);
+    await expect.poll(async () => (await caja(marca)).x).toBe(40);
+    expect((await caja(medio)).width).toBe(600);
 
     await ancho(page, 390);
-    expect((await caja(marca)).x).toBe(20);
+    await expect.poll(async () => (await caja(marca)).x).toBe(20);
     expect(await caja(medio)).toMatchObject({ x: 0, width: 390 });
 
     // En computadora la cabecera sigue en el contenido de 1120 y lo de en medio en 560 más sus 20 por lado.
     await ancho(page, 1280);
-    expect((await caja(marca)).x).toBe(80);
+    await expect.poll(async () => (await caja(marca)).x).toBe(80);
     expect((await caja(medio)).width).toBe(600);
   });
 });
