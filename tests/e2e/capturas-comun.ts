@@ -136,6 +136,7 @@ export async function ultimoEnOrden(page: Page) {
  */
 async function asentada(page: Page) {
   await sinAnimacionesTerminadas(page);
+  await detenerInfinitas(page);
   await page.evaluate(async () => {
     const cuadro = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
     const lugares = () =>
@@ -220,6 +221,28 @@ async function sinAnimacionesTerminadas(page: Page) {
 }
 
 /**
+ * Las animaciones sin fin (la rueda de «Saliendo de la lista…») tienen su propia capa mientras giran, y lo que va cerca se
+ * pinta aparte. Playwright las quita (`animations: 'disabled'`) justo antes de la foto: las capas se juntaban en ese momento,
+ * después del repintado de `asentada`, y la ✕ de la hoja salía a veces con otro suavizado (49 puntos). Se quitan antes, igual
+ * que él (quedan en su primer cuadro: la foto es la misma), y `soltarInfinitas` las echa a andar después de la foto.
+ */
+async function detenerInfinitas(page: Page) {
+  await page.evaluate(() => {
+    const w = window as typeof window & { __infinitas?: Animation[] };
+    w.__infinitas = document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime === Infinity);
+    for (const a of w.__infinitas) a.cancel();
+  });
+}
+
+async function soltarInfinitas(page: Page) {
+  await page.evaluate(() => {
+    const w = window as typeof window & { __infinitas?: Animation[] };
+    for (const a of w.__infinitas ?? []) if ((a.effect as KeyframeEffect | null)?.target?.isConnected) a.play();
+    delete w.__infinitas;
+  });
+}
+
+/**
  * Con CAP_COMPU_ANCHO (por ejemplo 1024) o CAP_CEL_ANCHO (360, 768), las capturas de computadora o de celular se sacan a
  * ese ancho y la página vuelve después a su ancho de siempre: sirve para revisar los anchos de DESIGN_RULES §11 sin
  * repetir cada prueba. Sin las variables no cambia nada.
@@ -254,6 +277,7 @@ async function fotoFijaAlAncho(page: Page, path: string, opciones: { fullPage?: 
   } finally {
     // Si la página ya se cerró o se fue, no hay nada que soltar: que no tape el error de la foto.
     await soltarReloj(page).catch(() => undefined);
+    await soltarInfinitas(page).catch(() => undefined);
   }
 }
 
@@ -269,5 +293,6 @@ export async function fotoFijaDe(pedazo: Locator, path: string) {
   } finally {
     // Si la página ya se cerró o se fue, no hay nada que soltar: que no tape el error de la foto.
     await soltarReloj(page).catch(() => undefined);
+    await soltarInfinitas(page).catch(() => undefined);
   }
 }
