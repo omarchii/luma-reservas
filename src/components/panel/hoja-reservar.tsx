@@ -20,6 +20,7 @@ import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { ENTRADAS_ALUMNAS, type EntradasDeAlumnas } from '@/lib/panel/entradas-alumnas';
 import { lugaresDeClase } from '@/lib/panel/lugares';
 import {
+  YA_CANCELADA,
   clasesParaReservar,
   diaDeLaClase,
   esSuClase,
@@ -33,6 +34,7 @@ import {
   textoListo,
   textoLugares,
   textoNoQuedo,
+  textoQuedoEnOtra,
   textoSinRed,
   tituloDelPaso,
   trasFallo,
@@ -48,10 +50,12 @@ export type CambioHecho = { bookingId: string; reformerNumber: number; time: str
 
 /**
  * Lo que pasó al guardar. `leida`: la clase vuelta a leer tras «ganado» o «llena» (null si no se leyó). `sin-red`: no llegó
- * respuesta. `recuperada`: la hora de la clase, si se guardó en un intento de antes y solo se había cortado la respuesta.
+ * respuesta. `recuperada`: se guardó en un intento de antes y solo se había cortado la respuesta. `en-otra` (al cambiarla):
+ * lo mismo, pero el que se guardó fue el cambio a otra clase, no a la que se acaba de pedir: no es un «Listo».
  */
 export type AlGuardar =
-  | { tipo: 'hecho'; data: { bookingId: string; reformerNumber: number }; recuperada?: string }
+  | { tipo: 'hecho'; data: { bookingId: string; reformerNumber: number }; recuperada?: true }
+  | { tipo: 'en-otra'; dia: string; time: string; reformerNumber: number }
   | { tipo: 'fallo'; q: QueDijo; message: string; leida: ClaseEquipo | null }
   | { tipo: 'sin-red' };
 
@@ -61,7 +65,7 @@ export type AlGuardar =
  * se atrapa y da `sin-red`, para que la hoja diga «No se pudo …» con lo elegido intacto (cambio aceptado 26). Si la
  * sesión se cerró, también rechaza, y Next ya va solo a Entrar.
  * `perdidos`: los intentos de esta hoja que se quedaron sin respuesta. Pudieron guardarse; entonces el reintento dice «Ya
- * tiene lugar en esta clase.» o, al cambiarla, «Esta reserva ya está cancelada.»: se busca esa reserva y, si está, es `hecho`.
+ * tiene lugar en esta clase.» o, al cambiarla, «Esta reserva ya está cancelada.»: se busca esa reserva y, si está, es `hecho` (o `en-otra`).
  */
 export async function guardarReserva(p: {
   cambiar?: { bookingId: string; studentId: string };
@@ -84,7 +88,9 @@ export async function guardarReserva(p: {
         if (!p.cambiar && classId !== p.classId) continue;
         const c = await claseAction(classId);
         const suya = c.ok ? laQueSiQuedo(c.data, ella, suyos, p.cambiar?.bookingId) : null;
-        if (c.ok && suya) return { tipo: 'hecho', data: suya, recuperada: c.data.time };
+        if (!c.ok || !suya) continue;
+        if (classId === p.classId) return { tipo: 'hecho', data: suya, recuperada: true };
+        return { tipo: 'en-otra', dia: c.data.localDate, time: c.data.time, reformerNumber: suya.reformerNumber };
       }
     }
     if (q !== 'ganado' && q !== 'llena') return { tipo: 'fallo', q, message: r.message, leida: null };
@@ -221,12 +227,13 @@ export function PasosReservar({
   // Se toca una vez: se suelta solo si no salió (mientras la hoja baja, el botón sigue ahí).
   const ocupada = useRef(false);
   const perdidos = useRef<Intento[]>([]);
-  // Solo después de un corte: si la reserva sí se guardó, aquella respuesta traía la página ya al día y no llegó.
-  const [huboCorte, setHuboCorte] = useState(false);
+  // Lo de atrás, al día: cuando se guardó antes y aquella respuesta (que traía la página nueva) no llegó.
+  const [huboIntento, setHuboIntento] = useState(false);
   const refrescar = useRef(() => {});
   const reservar = () => {
     if (!quien || !cual || !lugar || numero === null || ocupada.current) return;
     ocupada.current = true;
+    setHuboIntento(true);
     // Fuera de la transición, para que se quite ya: así dos fallos seguidos con el mismo texto se vuelven a mecer y a anunciar.
     setError(null);
     empezar(async () => {
@@ -234,21 +241,29 @@ export function PasosReservar({
       const g = await guardarReserva({ cambiar, studentId: quien.id, classId: cual.id, reformerId: lugar, perdidos: perdidos.current });
       if (g.tipo === 'hecho') {
         // Con `cambiar.alCambiar`, no avisa: le pasa la reserva nueva a quien la cambió (cambio aceptado 25).
-        avisarHecho(g.data, { nombre: quien.name, time: g.recuperada ?? cual.time, cambiar });
+        avisarHecho(g.data, { nombre: quien.name, time: cual.time, cambiar });
         if (g.recuperada) refrescar.current();
         alTerminar?.();
         if (aLaVista.current) cerrar();
         return;
       }
       ocupada.current = false;
+      // Lo que se iba a cambiar ya no está en pie: la pantalla de atrás quedó vieja (por ejemplo, se cerró la hoja tras un corte).
+      if (g.tipo === 'en-otra' || (g.tipo === 'fallo' && cambiar && g.message === YA_CANCELADA)) refrescar.current();
+      const enOtra = g.tipo === 'en-otra' ? textoQuedoEnOtra(g, hoy) : null;
       if (!aLaVista.current) {
-        toast.error(textoNoQuedo(!!cambiar, quien.name, g.tipo === 'sin-red' ? null : g.message));
+        toast.error(textoNoQuedo(!!cambiar, quien.name, g.tipo === 'fallo' ? g.message : enOtra));
+        return;
+      }
+      if (g.tipo === 'en-otra') {
+        // Se dice cuál se guardó y ya no se puede repetir con la reserva de antes: solo cerrar.
+        setPaso('ya-cambiada');
+        setError(enOtra);
         return;
       }
       if (g.tipo === 'sin-red') {
         // Pudo guardarse: se recuerda para el siguiente intento.
         perdidos.current = [...perdidos.current, { studentId: quien.id, classId: cual.id, reformerId: lugar, antes: reservasDe(cual, quien.id) }];
-        setHuboCorte(true);
         // Al guardar o al volver a leer: el error va solo y lo elegido se queda (la clase, el lugar y el paso).
         setError(textoSinRed(!!cambiar));
         return;
@@ -308,7 +323,7 @@ export function PasosReservar({
   return (
     <div ref={zona} role="group" aria-label={nombreDelPaso} tabIndex={-1} className="outline-none">
       <CambiaEncabezado icono={ICONO} titulo={titulo} alta={paso === 'buscar' || (paso === 'clase' && conDias)} />
-      {huboCorte ? <TraeRefrescar alTener={(f) => void (refrescar.current = f)} /> : null}
+      {huboIntento ? <TraeRefrescar alTener={(f) => void (refrescar.current = f)} /> : null}
       {paso === 'buscar' ? (
         <CuerpoHojaD33 boleto={boleto} botones={null}>
           <BuscarAlumnaPaso
@@ -383,6 +398,8 @@ export function PasosReservar({
           {/* Al cambiarla no se elige a otra: la reserva que se cambia es la suya. */}
           <PasoLlena alVerClases={verClases} alOtra={cambiar ? undefined : otraAlumna} />
         </CuerpoHojaD33>
+      ) : paso === 'ya-cambiada' && quien ? (
+        <PasoYaCambiada quien={quien} error={error} alCerrar={cerrar} />
       ) : cual && quien ? (
         <CuerpoHojaD33
           boleto={boleto}
@@ -418,7 +435,7 @@ export function PasosReservar({
   );
 }
 
-/** El router, aparte y solo cuando hace falta: quien pinta los pasos en una prueba no tiene que ponerlo. */
+/** El router, aparte y solo al mandar algo: quien pinta los pasos en una prueba no tiene que ponerlo. */
 function TraeRefrescar({ alTener }: { alTener: (refrescar: () => void) => void }) {
   const router = useRouter();
   useEffect(() => alTener(() => router.refresh()), [alTener, router]);
@@ -451,6 +468,15 @@ export function PasoLlena({ alVerClases, alOtra }: { alVerClases: () => void; al
         secundario={alOtra ? <Button variant="outline" onClick={alOtra}>Elegir a otra alumna</Button> : undefined}
       />
     </>
+  );
+}
+
+/** El cambio anterior sí se guardó, en otra clase: cuál, y solo cerrar (la reserva que traía la hoja ya no sirve). */
+export function PasoYaCambiada({ quien, error, alCerrar }: { quien: AlumnaElegida; error: string | null; alCerrar: () => void }) {
+  return (
+    <CuerpoHojaD33 error={error} botones={<BotonesHoja principal={<Button variant="outline" onClick={alCerrar}>Cerrar</Button>} />}>
+      <FilaAlumna a={quien} />
+    </CuerpoHojaD33>
   );
 }
 

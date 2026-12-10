@@ -8,11 +8,14 @@ import type { ClaseEquipo } from '@/lib/equipo/dia';
  * prueba los amarra a esas clases.
  */
 
-export type PasoReservar = 'buscar' | 'clase' | 'lugar' | 'sin-clases' | 'llena';
+/** `ya-cambiada`: se quiso cambiar otra vez y resultó que el cambio anterior sí se había guardado, en otra clase. */
+export type PasoReservar = 'buscar' | 'clase' | 'lugar' | 'sin-clases' | 'llena' | 'ya-cambiada';
 export type QueDijo = 'ganado' | 'llena' | 'sin-clases' | 'otro';
 
 export const LUGAR_GANADO = 'Alguien acaba de tomar ese lugar. Elige otro.';
 export const CLASE_LLENA = 'Esta clase está llena.';
+/** Al cambiarla: la reserva que se iba a cambiar ya no está en pie (`lockOwnBooking`): la pantalla de atrás quedó vieja. */
+export const YA_CANCELADA = 'Esta reserva ya está cancelada.';
 
 export const hayLugarLibre = (c: Pick<ClaseEquipo, 'lugares'>) => c.lugares.some((l) => !l.reserva && !l.apartado);
 
@@ -115,6 +118,12 @@ export const textoCambio = (nombre: string, n: number, time: string) => `Listo. 
 
 /** La clase donde ya está (su reserva ocupa uno de sus lugares): dice «Aquí está» y no se elige (:343). */
 export const esSuClase = (c: Pick<ClaseEquipo, 'lugares'>, bookingId: string) => c.lugares.some((l) => l.reserva?.id === bookingId);
+
+/** El cambio de antes, del que no llegó respuesta, sí se guardó, y no es la clase que se acaba de pedir: cuál fue. */
+export function textoQuedoEnOtra(g: { dia: string; time: string; reformerNumber: number }, hoy: string): string {
+  const dia = g.dia === hoy ? 'hoy' : `el ${DIAS[weekdayOf(g.dia)]} ${Number(g.dia.slice(8))}`;
+  return `El cambio anterior sí se guardó: quedó ${dia} a ${laHora(g.time)}, lugar ${g.reformerNumber}.`;
+}
 
 const SIN_RED = 'Revisa tu internet y vuelve a intentar.';
 /** Sin red (no llegó respuesta: `guardarReserva` da `sin-red`; cambio aceptado 26). Lo elegido se queda. */

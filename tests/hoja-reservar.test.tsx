@@ -7,16 +7,18 @@ vi.mock('@/components/panel/listo', () => ({ avisarListo: vi.fn() }));
 vi.mock('@/components/panel/use-lectura', () => ({ useLectura: vi.fn((clave: string | null) => (clave === null ? null : { tipo: 'cargando' })) }));
 
 import { cambiarPorAlumnaAction, claseAction, reservarPorAlumnaAction } from '@/app/panel/clases/actions';
-import { PasoLlena, PasoSinClases, PasosReservar, avisarHecho, guardarReserva, type CambioHecho } from '@/components/panel/hoja-reservar';
+import { PasoLlena, PasoSinClases, PasoYaCambiada, PasosReservar, avisarHecho, guardarReserva, type CambioHecho } from '@/components/panel/hoja-reservar';
 import { avisarListo } from '@/components/panel/listo';
 import { useLectura } from '@/components/panel/use-lectura';
-import { ClassFullError, NoCreditError, PlaceTakenError } from '@/lib/booking/core';
+import type { Tx } from '@/db';
+import { ClassFullError, NoCreditError, PlaceTakenError, lockOwnBooking } from '@/lib/booking/core';
 import { fueraDelPaquete } from '@/lib/booking/decide';
 import type { ClaseEquipo, LugarEquipo } from '@/lib/equipo/dia';
 import { paraEquipo } from '@/lib/equipo/reservas';
 import type { EntradasDeAlumnas } from '@/lib/panel/entradas-alumnas';
 import {
   LUGAR_GANADO,
+  YA_CANCELADA,
   clasesParaReservar,
   diaDeLaClase,
   esSuClase,
@@ -31,6 +33,7 @@ import {
   textoListo,
   textoLugares,
   textoNoQuedo,
+  textoQuedoEnOtra,
   textoSinRed,
   tituloDelPaso,
   trasFallo,
@@ -310,7 +313,7 @@ describe('el reintento de una que sí se guardó', () => {
     for (const reformerId of ['rf4', 'rf5']) {
       vi.mocked(reservarPorAlumnaAction).mockResolvedValueOnce(YA);
       vi.mocked(claseAction).mockResolvedValueOnce({ ok: true, data: en(ella(4)) });
-      await expect(guardarReserva({ ...ids, reformerId, perdidos: [perdido] })).resolves.toEqual({ tipo: 'hecho', data: { bookingId: 'b-nueva', reformerNumber: 4 }, recuperada: '10:00' });
+      await expect(guardarReserva({ ...ids, reformerId, perdidos: [perdido] })).resolves.toEqual({ tipo: 'hecho', data: { bookingId: 'b-nueva', reformerNumber: 4 }, recuperada: true });
     }
   });
   it('si ya tenía lugar de antes, o no hubo corte, se dice lo del servidor (sin corte, ni se vuelve a leer)', async () => {
@@ -323,17 +326,34 @@ describe('el reintento de una que sí se guardó', () => {
     await expect(guardarReserva({ ...ids, perdidos: [] })).resolves.toEqual(dicho);
     expect(claseAction).not.toHaveBeenCalled();
   });
-  it('al cambiarla: la nueva, no la que dejó; también si el reintento fue a otra clase', async () => {
+  it('al cambiarla: la nueva, no la que dejó', async () => {
     const cambiar = { bookingId: 'b-de-antes', studentId: 's9' };
     vi.mocked(cambiarPorAlumnaAction).mockResolvedValueOnce(CANCELADA);
     vi.mocked(claseAction).mockResolvedValueOnce({ ok: true, data: en(ella(4)) });
-    await expect(guardarReserva({ ...ids, cambiar, perdidos: [perdido] })).resolves.toEqual({ tipo: 'hecho', data: { bookingId: 'b-nueva', reformerNumber: 4 }, recuperada: '10:00' });
+    await expect(guardarReserva({ ...ids, cambiar, perdidos: [perdido] })).resolves.toEqual({ tipo: 'hecho', data: { bookingId: 'b-nueva', reformerNumber: 4 }, recuperada: true });
     expect(laQueSiQuedo(en(ella(4, 'b-de-antes')), 's9', [perdido], 'b-de-antes')).toBeNull();
+  });
+  it('al cambiarla, si la que se guardó fue otra clase: no es `hecho` (no es la que se acaba de pedir), dice cuál', async () => {
+    const cambiar = { bookingId: 'b-de-antes', studentId: 's9' };
     vi.mocked(claseAction).mockClear();
     vi.mocked(cambiarPorAlumnaAction).mockResolvedValueOnce(CANCELADA);
-    vi.mocked(claseAction).mockResolvedValueOnce({ ok: true, data: en(ella(4), { time: '18:00' }) });
-    await expect(guardarReserva({ ...ids, classId: 'k2', cambiar, perdidos: [perdido] })).resolves.toEqual({ tipo: 'hecho', data: { bookingId: 'b-nueva', reformerNumber: 4 }, recuperada: '18:00' });
+    vi.mocked(claseAction).mockResolvedValueOnce({ ok: true, data: en(ella(4), { localDate: '2026-12-10', time: '09:00' }) });
+    await expect(guardarReserva({ ...ids, classId: 'k2', cambiar, perdidos: [perdido] })).resolves.toEqual({ tipo: 'en-otra', dia: '2026-12-10', time: '09:00', reformerNumber: 4 });
     expect(vi.mocked(claseAction).mock.calls).toEqual([['k1']]);
+    const g = { dia: '2026-12-10', time: '09:00', reformerNumber: 4 };
+    expect(textoQuedoEnOtra(g, '2026-12-09')).toBe('El cambio anterior sí se guardó: quedó el jueves 10 a las 9:00 AM, lugar 4.');
+    expect(textoQuedoEnOtra({ ...g, time: '13:00' }, '2026-12-10')).toBe('El cambio anterior sí se guardó: quedó hoy a la 1:00 PM, lugar 4.');
+  });
+  it('y después de decirlo solo se puede cerrar: ni boleto, ni lugares, ni volver a cambiarla', () => {
+    const html = renderToStaticMarkup(<PasoYaCambiada quien={ivonne} error="El cambio anterior sí se guardó." alCerrar={nada} />);
+    expect(html).toMatch(/Ivonne Cruz[\s\S]*role="alert"[\s\S]*El cambio anterior sí se guardó\.[\s\S]*Cerrar/);
+    expect(html.match(/<button/g)).toHaveLength(1);
+    expect(html).not.toContain('type="radio"');
+  });
+  it('«Esta reserva ya está cancelada.» se reconoce con el error de verdad (con él se refresca la pantalla de atrás)', async () => {
+    const tx = { select: () => ({ from: () => ({ where: () => ({ for: async () => [{ status: 'cancelada' }] }) }) }) } as unknown as Tx;
+    const err = await lockOwnBooking(tx, 'b1', 's9').catch((e: Error) => e);
+    expect(paraEquipo((err as Error).message)).toBe(YA_CANCELADA);
   });
   it('si se corta al volver a leer, otra vez `sin-red`', async () => {
     vi.mocked(reservarPorAlumnaAction).mockResolvedValueOnce(YA);
