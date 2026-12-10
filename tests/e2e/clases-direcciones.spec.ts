@@ -145,7 +145,7 @@ test.describe('Gerencia', () => {
       await expect(page.locator('[data-vista="dia"]')).toHaveAttribute('data-dia', d.tarde.dia);
       await expect(page.getByRole('link', { name: 'Mis clases', exact: true }).first()).toBeAttached();
     } finally {
-      await banner.getByRole('button', { name: 'Salir de esta vista' }).click();
+      await banner.getByRole('button', { name: 'Volver a mi panel' }).click();
       await expect(banner).toHaveCount(0);
     }
   });
