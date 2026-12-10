@@ -39,8 +39,8 @@ export function VerComoTarjeta({ viewAs }: { viewAs: { name: string } | { ended:
           )}
         </p>
         <form action={stopViewAsAction} className="flex-none">
-          {/* 48 de alto para el dedo (la liga del dibujo mide 40; la tarjeta mide 56). */}
-          <button type="submit" className={cn(LIGA, 'min-h-12 text-em')}>
+          {/* 48 de alto para el dedo; en computadora 44, y la tarjeta mide 56 como en el dibujo (ahí la liga es de 40). */}
+          <button type="submit" className={cn(LIGA, 'min-h-12 text-em lg:min-h-11')}>
             Volver a mi panel
           </button>
         </form>

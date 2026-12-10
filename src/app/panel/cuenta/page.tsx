@@ -42,10 +42,11 @@ export default async function CuentaPage() {
   const avisosPorCorreo = showRequestEmailToggle({ member: real, viewing: !!viewed });
 
   return (
-    <div className="mx-auto flex w-full max-w-[60rem] flex-col gap-6">
+    <div className="@container mx-auto flex w-full max-w-[60rem] flex-col gap-4 lg:gap-6">
       <PageHead eyebrow={member.role ? ROLE_LABELS[member.role] : undefined} title="Cuenta" className="rise" />
-      {/* Dos columnas en computadora, gap 20, arriba (`.b3-aj`, p3-linea.css:75). */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start lg:gap-5">
+      {/* Dos columnas en computadora, gap 20, arriba (`.b3-aj`, p3-linea.css:75), si caben: a 1024 con la letra grande, una
+          (con dos, las palabras se partían). */}
+      <div className="grid grid-cols-1 gap-4 lg:items-start lg:gap-5 lg:@min-[42rem]:grid-cols-2">
         <Card className={TARJETA} style={{ '--i': 1 } as React.CSSProperties}>
           <h2 className={TITULO_TARJETA}>Tus datos</h2>
           <AccountPhoto key={photos.own ?? ''} name={member.name} own={photos.own} team={photos.team} readOnly={!!viewed} />

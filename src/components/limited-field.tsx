@@ -44,7 +44,7 @@ type Props = {
 };
 
 /**
- * Campo con límite amable: se puede escribir de más, el anillo dice "Te pasaste por N" y lo que no cabe
+ * Campo con límite amable: se puede escribir de más, el anillo (a la derecha de la etiqueta) dice "Te pasaste por N" y lo que no cabe
  * se ve tachado abajo. Mientras sobre algo, su formulario no se envía: el envío se detiene antes de que
  * llegue al onSubmit de React, aparece "Acórtalo para que quepa en tu página." y el foco vuelve al campo.
  * Si se guarda sin formulario (con un botón suelto), revisa antes con limitState y pasa el aviso en `error`.
@@ -128,20 +128,25 @@ export function LimitedField({
 
   return (
     <div ref={wrap} className="flex flex-col gap-1.5">
-      <Label htmlFor={id} className={labelClassName}>
-        {label}
-      </Label>
+      {/* El contador va en el renglón de la etiqueta, a la derecha, en 13 (`.c-cp>span>i`, p5-linea.css:43-44); si no caben
+          los dos («Te pasaste por 12»), baja. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <Label htmlFor={id} className={labelClassName}>
+          {label}
+        </Label>
+        {showCount && <LimitRing id={`${id}-count`} text={value} max={max} className="ml-auto" />}
+      </div>
       {hint && (
         <p id={`${id}-hint`} className="text-base text-muted-foreground [overflow-wrap:anywhere]">
           {hint}
         </p>
       )}
       {multiline ? (
-        <Textarea {...common} rows={4} onChange={(e) => handleChange(e.target.value)} />
+        // 96 de alto por lo menos (`.b5-ta`, p5-linea.css:45).
+        <Textarea {...common} rows={3} className="min-h-24" onChange={(e) => handleChange(e.target.value)} />
       ) : (
         <Input {...common} type={type} autoComplete="off" onChange={(e) => handleChange(e.target.value)} />
       )}
-      {showCount && <LimitRing id={`${id}-count`} text={value} max={max} className="self-end" />}
       {over && (
         <p id={`${id}-extra`} className="text-base break-words text-muted-foreground">
           Esto no cabe: <del className="text-em">{s.extra}</del>

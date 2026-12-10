@@ -20,7 +20,10 @@ const UNDONE = 'Listo, quedó como lo tenías.';
 
 type Ctx = {
   view: PublishView;
+  /** Se está publicando o regresando un cambio: nada más se puede tocar. */
   busy: boolean;
+  /** Se acaba de pedir publicar y el servidor todavía no responde (no cuenta regresar un cambio). */
+  publishing: boolean;
   outcome: Outcome;
   clearOutcome: () => void;
   publish: () => Promise<void>;
@@ -80,7 +83,9 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
     wide.addEventListener('change', onChange);
     return () => wide.removeEventListener('change', onChange);
   }, [closeReview]);
-  const [busy, setBusy] = useState(false);
+  const [doing, setDoing] = useState<'publicar' | 'regresar' | null>(null);
+  const busy = doing !== null;
+  const publishing = doing === 'publicar';
   const [outcome, setOutcome] = useState<Outcome>(null);
   const reviews = useRef(0);
   // La publicación que se sigue y lo que se publicó, para la pantalla de "¡Listo!".
@@ -184,7 +189,7 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
   const publish = useCallback(async () => {
     if (acting.current || !latest.current.canPublish) return;
     acting.current = true;
-    setBusy(true);
+    setDoing('publicar');
     setOutcome(null);
     const items = latest.current.changes.map((c) => c.summary);
     const path = pagePath(latest.current.changes.map((c) => c.target));
@@ -207,7 +212,7 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
       toast.error(NETWORK_ERROR);
     } finally {
       acting.current = false;
-      setBusy(false);
+      setDoing(null);
     }
   }, [newEpoch, refresh, report]);
   useEffect(() => {
@@ -240,7 +245,7 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
     async (c: ChangeView) => {
       if (acting.current) return;
       acting.current = true;
-      setBusy(true);
+      setDoing('regresar');
       newEpoch();
       try {
         const r = await revertChangeAction(c.id, c.fingerprint);
@@ -258,7 +263,7 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
         toast.error(NETWORK_ERROR);
       } finally {
         acting.current = false;
-        setBusy(false);
+        setDoing(null);
       }
     },
     [newEpoch, refresh, router, undo],
@@ -273,6 +278,6 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
   }, []);
 
   const clearOutcome = useCallback(() => setOutcome(null), []);
-  const value = useMemo<Ctx>(() => ({ view, busy, outcome, clearOutcome, publish, revert, registerReview, reviewOpen, openReview, closeReview, reviewOpener }), [view, busy, outcome, clearOutcome, publish, revert, registerReview, reviewOpen, openReview, closeReview]);
+  const value = useMemo<Ctx>(() => ({ view, busy, publishing, outcome, clearOutcome, publish, revert, registerReview, reviewOpen, openReview, closeReview, reviewOpener }), [view, busy, publishing, outcome, clearOutcome, publish, revert, registerReview, reviewOpen, openReview, closeReview]);
   return <PublishContext.Provider value={value}>{children}</PublishContext.Provider>;
 }

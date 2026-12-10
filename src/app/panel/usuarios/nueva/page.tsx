@@ -13,7 +13,7 @@ export default async function NuevaPersonaPage({ searchParams }: { searchParams:
   if (!can(member, 'cuentas.gestionar')) return <NoAccess />;
   const [templates, teamOptions, { ficha }] = await Promise.all([getAllRoleTemplates(db), listLinkableTeamMembers(db), searchParams]);
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-6">
+    <div className="flex w-full max-w-xl flex-col gap-4 lg:gap-6">
       <PageHead eyebrow="Permisos" eyebrowPhoneOnly title="Agregar" highlight="persona" />
       <section className="rounded-card bg-surface p-5 shadow-card lg:p-6">
         <NewMemberPage templates={templates} teamOptions={teamOptions} inicial={fichaInicial(ficha, teamOptions)} />

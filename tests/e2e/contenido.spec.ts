@@ -1067,7 +1067,7 @@ test.describe('con la coach', () => {
     await visit(page, '/panel/mi-perfil');
     let current: string | null = null;
     await card(async (c) => {
-      await expect(c.getByText('En vivo')).toBeVisible();
+      await expect(c.getByRole('img', { name: 'Tu foto que sale hoy en la página' })).toBeVisible();
       current = await c.locator('img').getAttribute('src');
       expect(current).toMatch(PHOTO_SRC);
       await expect(c.getByRole('radio', { name: 'Como quedaría' })).toHaveCount(0);
@@ -1089,7 +1089,7 @@ test.describe('con la coach', () => {
     // Sin cambios, mandar va apagado y dice por qué (ya no se esconde).
     await expect(page.getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
     await card(async (c) => {
-      await expect(c.getByText('En vivo')).toBeVisible();
+      await expect(c.getByRole('img', { name: 'Tu foto que sale hoy en la página' })).toBeVisible();
       await expect(c.locator('img')).toHaveAttribute('src', current!);
     });
   });

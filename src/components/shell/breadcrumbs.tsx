@@ -4,7 +4,8 @@ import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createContext, use, useLayoutEffect, useState } from 'react';
-import { migasDe } from '@/lib/panel/donde-estas';
+import { estaEnSuCuenta, migasDe } from '@/lib/panel/donde-estas';
+import type { PermissionKey } from '@/lib/permissions/catalog';
 
 /**
  * «Dónde estás» (D-55): sale de la ruta con `migasDe` (`/panel/equipo/…` → «Ajustes › Equipo › …»).
@@ -40,12 +41,12 @@ export function CrumbName({ name }: { name: string }) {
   return null;
 }
 
-/** «Dónde estás» (D-55), en computadora arriba del título. En celular no va: ahí la ✕ regresa. */
-export function Breadcrumbs() {
+/** «Dónde estás» (D-55), en computadora arriba del título. En celular no va: ahí la ✕ regresa. Tampoco en «sin acceso». */
+export function Breadcrumbs({ permissions }: { permissions: ReadonlySet<PermissionKey> }) {
   const pathname = usePathname();
   const named = use(CrumbContext)?.named ?? null;
   const migas = migasDe(pathname, named?.path === pathname ? named.name : undefined);
-  if (migas.length === 0) return null;
+  if (migas.length === 0 || !estaEnSuCuenta(pathname, permissions)) return null;
   return (
     <nav aria-label="Dónde estás" className="mb-3 hidden text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase lg:block">
       <ol className="flex flex-wrap items-center gap-1.5">

@@ -3,14 +3,17 @@
 import { Clock, Globe, Undo2 } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ConLado } from '@/components/kit/con-lado';
 import { Notice } from '@/components/kit/notice';
 import { PageHead } from '@/components/kit/page-head';
+import { LIGA } from '@/components/kit/renglon-dato';
 import { Sheet } from '@/components/kit/sheet';
 import { Button } from '@/components/ui/button';
 import { areaDe } from '@/lib/publish/area';
 import { invalidSettingsMessage, publishButtonText, VIEW_AS_NO_PUBLISH } from '@/lib/publish/messages';
 import type { ChangeView } from '@/lib/publish/view-types';
 import { SITE_URL } from '@/lib/site-url';
+import { cn } from '@/lib/utils';
 import { ChangeList } from './change-list';
 import { HistoryList } from './history-list';
 import { usePublish } from './publish-provider';
@@ -27,11 +30,12 @@ export function PublishPageHead() {
 }
 
 /**
- * Publicar (dibujo `publicar5`, p5-linea.js:211-224): la tarjeta con los cambios y el botón, y a la derecha (abajo en angosto)
- * lo que se ha publicado. La usan la página /panel/publicar y el panel lateral de revisar (480: una columna).
+ * Publicar (dibujo `publicar5`, p5-linea.js:211-224): la tarjeta con los cambios y el botón, y a la derecha (`ConLado`; abajo
+ * en angosto) lo que se ha publicado. La usan la página /panel/publicar, con su `cabeza`, y el panel lateral de revisar
+ * (480: una columna), que ya trae su título.
  */
-export function PublishReview() {
-  const { view, busy, outcome, clearOutcome, publish, revert, registerReview } = usePublish();
+export function PublishReview({ cabeza }: { cabeza?: React.ReactNode }) {
+  const { view, busy, publishing, outcome, clearOutcome, publish, revert, registerReview } = usePublish();
   useEffect(() => registerReview(), [registerReview]);
 
   // Después de regresar un cambio, el foco pasa al renglón siguiente (o al anterior, o al título).
@@ -87,24 +91,25 @@ export function PublishReview() {
     [view.changes, revert, busy],
   );
 
-  const failure = outcome?.type === 'fail' ? outcome : null;
-  // La falla toma el foco una vez: si el aviso se vuelve a montar, no se lo roba.
-  const seenFailure = useRef<object | null>(null);
-  useEffect(() => {
-    if (!failure || seenFailure.current === failure) return;
-    seenFailure.current = failure;
-    failHeading.current?.focus();
-  }, [failure]);
-
   const running = view.running;
   const invalid = view.invalidSettings;
-  const fallo = !!failure || (!running && !!view.lastFailed);
+  const failure = outcome?.type === 'fail' ? outcome : null;
+  // Al volver a intentar, el aviso de la vez pasada se va; regresa solo si esta también falla.
+  const fallo = !publishing && !running && (!!failure || !!view.lastFailed);
+  // La falla toma el foco una vez, cuando su aviso ya se ve: si el aviso se vuelve a montar, no se lo roba.
+  const seenFailure = useRef<object | null>(null);
+  useEffect(() => {
+    if (!failure || !fallo || seenFailure.current === failure) return;
+    seenFailure.current = failure;
+    failHeading.current?.focus();
+  }, [failure, fallo]);
+
   const disabled = busy || invalid.length > 0 || view.readOnly;
 
-  // Tarjeta `d-tj` (libre-d.css:5 y 63): 20 de relleno, 24 en computadora; título `ser` de 26.
+  // Tarjeta `d-tj` (libre-d.css:5 y 63): 20 de relleno, 24 en computadora; título `ser` de 20 (libre-d.css:6).
   const cambios = (
     <section className="rise flex flex-col rounded-card bg-surface p-5 shadow-card lg:p-6">
-      <h2 ref={intro} tabIndex={-1} className="text-[1.625rem] leading-tight outline-none">
+      <h2 ref={intro} tabIndex={-1} className="text-xl leading-[1.2] outline-none">
         {view.count === 1 ? '1 cambio por publicar' : `${view.count} cambios por publicar`}
       </h2>
       <ChangeList changes={view.changes} busy={busy || view.readOnly} canRevert={!running} onAsk={onAsk} />
@@ -128,11 +133,11 @@ export function PublishReview() {
         <Button
           className="min-w-[14.375rem] max-w-full"
           disabled={disabled}
-          loading={busy || !!running}
+          loading={publishing || !!running}
           aria-describedby={view.readOnly ? 'ver-como-publicar' : undefined}
           onClick={() => void publish()}
         >
-          {busy || running ? 'Publicando…' : publishButtonText(view.count)}
+          {publishing || running ? 'Publicando…' : publishButtonText(view.count)}
         </Button>
       </div>
       {view.readOnly ? (
@@ -142,7 +147,7 @@ export function PublishReview() {
       ) : (
         !fallo &&
         invalid.length === 0 && (
-          <p className="flex items-center justify-center gap-2 text-center text-[0.875rem] text-muted-ink">
+          <p className="flex items-center justify-center gap-2 text-[0.875rem] text-muted-ink">
             <Clock aria-hidden className="size-4 shrink-0 text-em" /> Tarda un par de minutos en verse en tu página.
           </p>
         )
@@ -157,24 +162,28 @@ export function PublishReview() {
   const alDia = outcome?.type === 'ok' || (view.count === 0 && !running);
 
   return (
-    <div ref={box} className="@container">
+    <div ref={box}>
       {/* Siempre en la página, para que el lector de pantalla anuncie cuando empieza a publicarse. */}
       <p aria-live="polite" className="sr-only">
         {running && outcome?.type !== 'ok' ? 'Publicando tu página…' : ''}
       </p>
-      {/* Dos columnas desde 896 (la derecha de 404, como ConLado); en el panel lateral de 480, una. */}
-      <div className="flex flex-col gap-4 @min-[56rem]:grid @min-[56rem]:grid-cols-[minmax(0,1fr)_25.25rem] @min-[56rem]:items-start @min-[56rem]:gap-8">
-        <div className="min-w-0">{centro}</div>
-        <div className="flex min-w-0 flex-col gap-4 @min-[56rem]:sticky @min-[56rem]:top-6">
-          <HistoryList />
-          {!alDia && (
-            <a href={SITE_URL} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center justify-center gap-1.5 self-center text-[0.875rem] text-ink underline decoration-(--line-2) underline-offset-4 hover:text-em lg:no-underline lg:hover:underline">
-              <Globe aria-hidden className="size-4" /> Ver mi página
-              <span className="sr-only">(se abre en otra pestaña)</span>
-            </a>
-          )}
-        </div>
-      </div>
+      <ConLado
+        ladoLabel="Lo que se ha publicado"
+        lado={
+          <>
+            <HistoryList />
+            {!alDia && (
+              <a href={SITE_URL} target="_blank" rel="noopener" className={cn(LIGA, 'self-center')}>
+                <Globe aria-hidden className="size-[1.125rem]" /> Ver mi página
+                <span className="sr-only">(se abre en otra pestaña)</span>
+              </a>
+            )}
+          </>
+        }
+      >
+        {cabeza}
+        {centro}
+      </ConLado>
       {/* «¿Regresar este cambio?» (p5-linea.js:220): pregunta antes; el regreso y su «Deshacer» son los del proveedor. */}
       <Sheet
         open={preguntando}
@@ -184,7 +193,9 @@ export function PublishReview() {
         title="¿Regresar este cambio?"
         icon={<Undo2 />}
         footer={
-          <>
+          // Como en Estudio (`d-seg-b`, libre-d.css:610-614): en celular uno sobre otro al centro, de 230; en computadora en
+          // un renglón al centro, «Sí» a la derecha.
+          <div className="flex w-full flex-col items-center gap-2.5 max-lg:[&>button]:min-w-[14.375rem] lg:flex-row-reverse lg:justify-center lg:gap-3">
             <Button
               onClick={() => {
                 regresando.current = !!preguntar && onRevert(preguntar);
@@ -196,7 +207,7 @@ export function PublishReview() {
             <Button variant="secondary" onClick={() => setPreguntando(false)}>
               No, dejarlo
             </Button>
-          </>
+          </div>
         }
       >
         {preguntar && (

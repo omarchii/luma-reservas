@@ -95,7 +95,7 @@ export function Shell({
 
         <div className="flex min-h-dvh min-w-0 flex-col">
           <DesktopTopBar ref={barraArriba} unreadCount={unreadCount} permissions={perms} />
-          <PhoneHeader unreadCount={unreadCount} />
+          <PhoneHeader unreadCount={unreadCount} permissions={perms} />
 
           {/* En computadora, 24 + 46 de la barra + 38 = 108 hasta «dónde estás» o el título (p5-v2.css:6).
               En celular, 4 arriba y 24 de lado bajo la cabecera de 72 (libre-d.css:30, .d-cu). */}
@@ -110,7 +110,7 @@ export function Shell({
               viewAs && 'pb-[calc(var(--bottom-h)+var(--float-h)+7.25rem)] lg:pb-28',
             )}
           >
-            <Breadcrumbs />
+            <Breadcrumbs permissions={perms} />
             {children}
           </main>
           <PublishFloat />
