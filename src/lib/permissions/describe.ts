@@ -74,7 +74,7 @@ const SHORT: Record<PermissionKey, string> = {
   'clases.devolver': 'devolver clases',
   'clases.devolver_vencido': 'devolver con el paquete vencido',
   'saldo.ajustar': 'ajustar clases y vigencia',
-  'clases.abrir': 'abrir clases y días',
+  'clases.abrir': 'agregar clases y abrir días',
   'ajustes.ver': 'ver paquetes y políticas',
   'horario.editar': 'el horario y los reformers',
   'paquetes.editar': 'los paquetes',

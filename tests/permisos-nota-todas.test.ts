@@ -1,7 +1,7 @@
 // tests/permisos-nota-todas.test.ts
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { permission, puesto, roleTemplate, userPermission } from '@/db/schema';
@@ -59,9 +59,10 @@ describe('«Escribir la nota en todas las clases»: syncCatalog y su reparto (se
     const g = await makeMember(db, { name: 'Ximena', role: 'duena', permissions: ['clases.nota', 'clases.nota_todas'] });
     const r = await makeMember(db, { name: 'Dani', role: 'recepcion', permissions: ['clases.nota'] });
     expect(await repartirNotaTodas(db)).toBe(1);
-    await db.delete(userPermission).where(eq(userPermission.userId, r.id));
+    // Solo «en todas»: conserva la de las que da, así que una segunda corrida sí se la regresaría.
+    await db.delete(userPermission).where(and(eq(userPermission.userId, r.id), eq(userPermission.permissionKey, 'clases.nota_todas')));
     expect(await repartirNotaTodas(db)).toBe(0);
-    expect(await tiene(r.id)).toBe(false);
+    expect(await permisosGuardados(db, r.id)).toEqual(new Set(['clases.nota']));
     expect(await tiene(g.id)).toBe(true);
   });
 

@@ -230,6 +230,20 @@ describe('la nota es por permiso, no por puesto (decisión 12)', () => {
     expect((await claseParaEquipo(db, soloVe, cls, at('2026-11-24', '10:00'), { storage: memoryStorage() })).nota).toBeNull();
     const conNota = await makeEquipo(db, 'coach', { coachId: studio.coachId, permissions: ['clases.ver_propias', 'clases.nota'] });
     expect((await claseParaEquipo(db, conNota, cls, at('2026-11-24', '10:00'), { storage: memoryStorage() })).nota).toBe('Trae toalla');
+    // Solo con «en todas», sin la de las que da: también la lee.
+    const soloTodas = await makeEquipo(db, 'recepcion', { permissions: ['clases.ver_todas', 'clases.nota_todas'] });
+    expect((await claseParaEquipo(db, soloTodas, cls, at('2026-11-24', '10:00'), { storage: memoryStorage() })).nota).toBe('Trae toalla');
+  });
+
+  it('con «en todas» pero solo «Ver sus clases», si le quitan la clase entre la lectura y la escritura, no escribe', async () => {
+    const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId, permissions: ['clases.ver_propias', 'clases.nota_todas'] });
+    enMedio.fn = async () => {
+      await db.update(classSession).set({ coachId: mary.id }).where(eq(classSession.id, cls));
+    };
+    await expect(guardarNota(db, coach, { classId: cls, text: 'hola' }, at('2026-11-24', '10:00'))).rejects.toThrow('Esta clase ya no es tuya.');
+    expect(enMedio.fn).toBeNull(); // sí corrió en medio
+    expect((await notaDe(cls)).staffNote).toBeNull();
   });
 });
 

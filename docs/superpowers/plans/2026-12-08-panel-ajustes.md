@@ -3304,7 +3304,7 @@ En `PERMISSION_CATALOG`, el renglón de `clases.nota` se reemplaza por estos dos
   { key: 'clases.nota_todas', label: 'Escribir la nota en todas las clases', description: 'Una nota corta para el equipo, en cualquier clase que vea. Las alumnas nunca la ven.' },
 ```
 
-[si no está] El `label` de `clases.abrir` pasa a `'Agregar una clase o abrir un día antes'` (sección 12; D-55). Su `description` no cambia.
+[si no está] El `label` de `clases.abrir` pasa a `'Agregar una clase o abrir un día antes'` (sección 12; D-55) y su `description` empieza «Agrega una clase fuera del horario de siempre…» (era «Abre…»).
 
 En `DEFAULT_ROLE_TEMPLATES`, el renglón de `duena` que trae `'clases.nota'` y el primero de `recepcion` quedan:
 
@@ -3437,7 +3437,7 @@ En `SHORT`:
   'clases.nota_todas': 'la nota en todas las clases',
 ```
 
-(`'clases.abrir': 'abrir clases y días'` no cambia: es la frase corta de la tabla.) `COVERED_BY` y su comentario:
+(En `SHORT`, además, `'clases.abrir': 'agregar clases y abrir días'`, era «abrir clases y días»: es la frase corta de la tabla; D-55, sección 11 de la spec.) `COVERED_BY` y su comentario:
 
 ```ts
 /** «Sus clases» va dentro de «todas las clases», y la nota de las que da, dentro de la de todas: con la de todas, la otra sobra. */
@@ -3893,7 +3893,7 @@ async function isManager(db: DbOrTx, u: { id: string }) {
 }
 ```
 
-(`mayChange` y `canChangeEmail` no cambian. `ASK_SUPPORT` tampoco: es la defensa del servidor cuando la pantalla no ofrece el cambio.)
+(`mayChange` y `canChangeEmail` no cambian. `ASK_SUPPORT` dice «Para cambiar el correo de quien maneja las cuentas, contacta a Soporte.»: es la defensa del servidor cuando la pantalla no ofrece el cambio.)
 
 `src/app/panel/cuenta/page.tsx` (en `b1867cc`, renglones 36 y 37; con la 5.18 unida, el renglón del `manager`):
 

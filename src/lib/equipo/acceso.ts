@@ -112,7 +112,7 @@ export function puede(e: Equipo, permiso: PermissionKey) {
 }
 
 /**
- * Todo lo de «Abrir clases y días» (abrir una clase, su cuadro y su «Deshacer»; abrir días antes, la semana y su
+ * Todo lo de «Agregar clases y abrir días» (abrir una clase, su cuadro y su «Deshacer»; abrir días antes, la semana y su
  * «Deshacer»; volver a abrir un día) toca las clases de todo el estudio: pide también «Ver todas las clases», como
  * «Cerrar este día» (menor 7 de la revisión de la rama de la 2b y H-1 de la revisión de t-rama).
  */

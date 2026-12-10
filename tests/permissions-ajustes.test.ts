@@ -43,6 +43,8 @@ describe('permisos de la semana y de Ajustes', () => {
       expect(p!.description).not.toBe('');
       expect(p!.description).not.toMatch(A_LA_ALUMNA);
     }
+    // D-55: crear una clase extra se dice «agregar», también en la descripción larga.
+    expect(PERMISSION_CATALOG.find((x) => x.key === 'clases.abrir')!.description).toMatch(/^Agrega una clase fuera del horario de siempre/);
   });
 
   it('«Agregar una clase o abrir un día antes» cierra el grupo «Clases»; los otros cinco forman el grupo «Ajustes»', () => {
@@ -73,7 +75,7 @@ describe('permisos de la semana y de Ajustes', () => {
     expect(describePermissions('Vero', ['ajustes.ver', 'paquetes.editar'])).toBe('Vero puede ver los paquetes y las políticas y cambiar los paquetes. Nada más.');
     expect(describePermissions('Vero', ['ajustes.ver', 'politicas.editar'])).toBe('Vero puede ver los paquetes y las políticas y cambiar las políticas. Nada más.');
     expect(shortPermissions(['ajustes.ver', 'paquetes.editar', 'politicas.editar'])).toBe('Los paquetes y las políticas');
-    expect(shortPermissions(['clases.abrir', 'horario.editar'])).toBe('Abrir clases y días y el horario y los reformers');
+    expect(shortPermissions(['clases.abrir', 'horario.editar'])).toBe('Agregar clases y abrir días y el horario y los reformers');
     // La plantilla de Gerencia sigue siendo «todo».
     expect(shortPermissions(DEFAULT_ROLE_TEMPLATES.duena)).toBe('Todo');
   });

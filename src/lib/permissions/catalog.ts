@@ -22,7 +22,7 @@ export const PERMISSION_CATALOG = [
   { key: 'clases.cancelar', label: 'Cancelar una clase o cerrar un día', description: 'Cancela una clase o todas las de un día; a cada alumna se le regresa su clase y se le avisa. Una clase que no se dio, también ese mismo día.' },
   { key: 'clases.mover', label: 'Mover una clase', description: 'Cambia la hora de una clase dentro del mismo día; se les avisa a las alumnas.' },
   { key: 'clases.coach', label: 'Cambiar la coach de un día', description: 'Pone a otra coach en una clase, hasta que termina. Si no ha empezado, se les avisa a las alumnas.' },
-  { key: 'clases.abrir', label: 'Agregar una clase o abrir un día antes', description: 'Abre una clase fuera del horario de siempre, deja reservar un día antes de que se abra solo y vuelve a abrir un día que se cerró.' },
+  { key: 'clases.abrir', label: 'Agregar una clase o abrir un día antes', description: 'Agrega una clase fuera del horario de siempre, deja reservar un día antes de que se abra solo y vuelve a abrir un día que se cerró.' },
   { key: 'alumnas.ver', label: 'Ver las alumnas', description: 'La lista de alumnas y la ficha de cada una, con su teléfono, su paquete y lo que ha pasado.' },
   { key: 'alumnas.alta', label: 'Dar de alta a una alumna', description: 'Registra a una alumna nueva con su nombre, celular y correo.' },
   { key: 'alumnas.datos', label: 'Corregir los datos de una alumna', description: 'Cambia su nombre, su celular o su correo. Si cambia el correo, se le avisa al de antes.' },

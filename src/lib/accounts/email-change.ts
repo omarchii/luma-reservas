@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { session, user, verification } from '@/db/schema';
 import type { InviteDeps } from '@/lib/accounts/service';
+import { errorSummary } from '@/lib/alumna/safe-log';
 import { isSupportUser, logAudit } from '@/lib/audit';
 import type { Auth } from '@/lib/auth';
 import type { EmailMessage } from '@/lib/email/drivers';
@@ -24,7 +25,7 @@ export const CONFIRM_EMAIL_PATH = '/confirmar-correo';
 
 const DUPLICATE_EMAIL = 'Ya hay una persona con ese correo.';
 export const EMAIL_LINK_DEAD = 'Este enlace ya no sirve. Pide que te manden otro.';
-const ASK_SUPPORT = 'Para cambiar el correo de Gerencia, contacta a Soporte.';
+const ASK_SUPPORT = 'Para cambiar el correo de quien maneja las cuentas, contacta a Soporte.';
 
 const emailInput = z.object({
   email: z.string({ error: 'Revisa los datos.' }).trim().toLowerCase().max(254, 'Revisa el correo, parece que le falta algo.').pipe(z.email('Revisa el correo, parece que le falta algo.')),
@@ -180,7 +181,7 @@ export async function confirmEmailChange(db: Db, auth: Auth, token: string | nul
   try {
     await send({ to: before.email, ...emailChangedEmail({ name: before.name, footer: await loadEmailFooter(db), assetsBase: emailAssetsBase() }) });
   } catch (err) {
-    console.error(`[correo] no salió el aviso de cambio de correo de la cuenta ${found.userId}`, err);
+    console.error(`[correo] no salió el aviso de cambio de correo de la cuenta ${found.userId}`, errorSummary(err)); // sin sus valores: traen el correo
   }
   return { email: found.email };
 }

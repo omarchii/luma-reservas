@@ -50,7 +50,7 @@ describe('quién puede', () => {
     expect(await canChangeEmail(db, gerente, gerente.id)).toBe(false);
     expect(await canChangeEmail(db, gerente, soporte.id)).toBe(false);
     expect(await canChangeEmail(db, coach, recepcion.id)).toBe(false);
-    await expect(requestEmailChange(db, gerente, otra.id, { email: 'a@b.mx' }, deps())).rejects.toThrow('contacta a Soporte');
+    await expect(requestEmailChange(db, gerente, otra.id, { email: 'a@b.mx' }, deps())).rejects.toThrow('Para cambiar el correo de quien maneja las cuentas, contacta a Soporte.');
     await expect(requestEmailChange(db, coach, recepcion.id, { email: 'a@b.mx' }, deps())).rejects.toThrow('No tienes permiso');
     await expect(requestEmailChange(db, gerente, soporte.id, { email: 'a@b.mx' }, deps())).rejects.toThrow('No encontramos');
     expect(sent).toHaveLength(0);
@@ -59,6 +59,8 @@ describe('quién puede', () => {
   it('quien maneja cuentas cuenta como Gerencia aunque su rol sea otro', async () => {
     const recepcion = await makeMember(db, { role: 'recepcion', permissions: ['cuentas.gestionar'] });
     expect(await canChangeEmail(db, gerente, recepcion.id)).toBe(false);
+    // El mensaje no dice «Gerencia»: aquí es Recepción quien maneja las cuentas.
+    await expect(requestEmailChange(db, gerente, recepcion.id, { email: 'a@b.mx' }, deps())).rejects.toThrow('Para cambiar el correo de quien maneja las cuentas, contacta a Soporte.');
   });
 
   it('por permiso, no por puesto (decisión 12): una Gerencia sin «Decidir quién entra al panel» la cambia quien maneja las cuentas', async () => {
@@ -99,6 +101,23 @@ describe('cambiar el correo', () => {
     expect(sent[1].to).toBe(before);
     expect((await db.select().from(auditLog)).map((a) => a.summary)).toContain('Cambió el correo de Gaby');
     expect(await pendingEmailChange(db, coach.id)).toBeNull();
+  });
+
+  it('si el aviso al correo de antes no sale, el cambio queda y el registro del servidor no trae ningún correo', async () => {
+    const before = await emailOf(coach.id);
+    await requestEmailChange(db, gerente, coach.id, { email: 'uno@correo.mx' }, deps());
+    const espia = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const falla = async (m: EmailMessage) => {
+        throw Object.assign(new Error(`Failed query: select … params: ${m.to}`), { params: [m.to] });
+      };
+      expect(await confirmEmailChange(db, auth, tokenIn(sent[0]), falla)).toEqual({ email: 'uno@correo.mx' });
+      expect(espia.mock.calls).toEqual([[`[correo] no salió el aviso de cambio de correo de la cuenta ${coach.id}`, 'Error']]);
+      expect(JSON.stringify(espia.mock.calls)).not.toContain(before);
+    } finally {
+      espia.mockRestore();
+    }
+    expect(await emailOf(coach.id)).toBe('uno@correo.mx');
   });
 
   it('el enlace sirve una vez, y pedir otro anula el anterior', async () => {
