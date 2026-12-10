@@ -88,9 +88,8 @@ export function cerradoDesde(clases: readonly Pick<ClaseEquipo, 'time' | 'status
   return i > 0 && clases.slice(0, i).some((c) => c.status === 'programada') ? clases[i].time : null;
 }
 
-/** La que sigue (`sigueH`, libre-d.js:137): la primera clase de hoy que no ha empezado ni se canceló. Sin reloj, ninguna. */
-export function laQueSigue<T extends Pick<ClaseEquipo, 'status' | 'terminada' | 'startsAt'>>(clases: readonly T[], ahora: Date | null): T | null {
-  if (!ahora) return null;
+/** La que sigue (`sigueH`, libre-d.js:137): la primera clase de hoy que no ha empezado ni se canceló. */
+export function laQueSigue<T extends Pick<ClaseEquipo, 'status' | 'terminada' | 'startsAt'>>(clases: readonly T[], ahora: Date): T | null {
   return clases.find((c) => c.status === 'programada' && !c.terminada && c.startsAt.getTime() > ahora.getTime()) ?? null;
 }
 

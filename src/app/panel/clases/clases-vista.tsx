@@ -8,10 +8,12 @@ import type { ClaseEquipo } from '@/lib/equipo/dia';
 import type { SemanaEquipo } from '@/lib/equipo/semana';
 import { nombreDeClase, tituloDeClases } from '@/lib/panel/clases/dia';
 import { hrefClases, lunesDe, type DireccionClases } from '@/lib/panel/clases/direccion';
+import { limitesDeLectura } from '@/lib/panel/clases/reloj';
 import type { VentanaDeDias } from '@/lib/panel/clases/ventana';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { DiasCelular } from './dias-celular';
 import { HojasDeClasesProvider } from './hojas';
+import { useAhora, useReleer } from './use-reloj';
 import { VistaClase } from './vista-clase';
 import { VistaDia } from './vista-dia';
 import { VistaSemana } from './vista-semana';
@@ -30,6 +32,8 @@ export type ClasesVistaProps = {
   semana: Leido<SemanaEquipo> | null;
   /** La foto del estudio para la semana (la primera de la galería); sin foto, arena. */
   foto: string | null;
+  /** La hora del servidor al leer todo lo de arriba, en milisegundos. */
+  leido: number;
 };
 
 /**
@@ -41,7 +45,7 @@ export type ClasesVistaProps = {
  * El día va siempre en el mismo lugar del árbol, con y sin clase y también en la semana: React no lo vuelve a montar, así
  * que al cerrar la clase el foco regresa a la tarjeta que se tocó (`enfocarAlCerrar`) y el día conserva su estado.
  */
-export function ClasesVista({ direccion, ventana, permisos: lista, dia, clase, semana, foto }: ClasesVistaProps) {
+export function ClasesVista({ direccion, ventana, permisos: lista, dia, clase, semana, foto, leido }: ClasesVistaProps) {
   const router = useRouter();
   const [yendo, empezar] = useTransition();
   const permisos = useMemo(() => new Set(lista), [lista]);
@@ -81,8 +85,12 @@ export function ClasesVista({ direccion, ventana, permisos: lista, dia, clase, s
       ? { migas: [{ etiqueta: titulo, href: hrefClases({ dia: direccion.dia }) }, { etiqueta: abierta ? nombreDeClase(abierta) : 'La clase' }], alCerrar: cerrarClase }
       : null,
   );
+  const ahora = useAhora(leido);
+  // Al terminar una clase y al abrir la lista de una suya, lo que contestó el servidor deja de valer: se vuelve a leer una vez.
+  const limites = useMemo(() => limitesDeLectura([...(dia.ok ? dia.data : []), ...(clase?.ok ? [clase.data] : [])], ventana.listaAbreMinutos), [dia, clase, ventana.listaAbreMinutos]);
+  const ocupar = useReleer({ limites, leido, ahora, yendo });
   return (
-    <HojasDeClasesProvider contexto={{ permisos, ventana, dia: direccion.dia, titulo, ir, abrirClase, cerrarClase, yendo, yendoA: yendo && destino !== direccion.dia ? destino : null }}>
+    <HojasDeClasesProvider contexto={{ permisos, ventana, dia: direccion.dia, titulo, ir, abrirClase, cerrarClase, yendo, yendoA: yendo && destino !== direccion.dia ? destino : null, ahora, ocupar }}>
       {enSemana && (
         <div className="hidden lg:block">
           <VistaSemana

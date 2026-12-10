@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element -- las fotos ya salen recortadas y comprimidas del almacén, como en el resto del panel */
 import { CalendarX2, CircleX, Clock, Lock, Plus } from 'lucide-react';
 import Link from 'next/link';
-import { useSyncExternalStore, type MouseEvent } from 'react';
+import type { MouseEvent } from 'react';
 import { Entra } from '@/components/kit/entra';
 import { EYEBROW_CLASS, PageHead } from '@/components/kit/page-head';
 import { Pista } from '@/components/kit/pista';
@@ -61,18 +61,6 @@ const TOQUE =
 /** Al pasar el ratón, una clase sube 2 con sombra (`d-fx`, libre-d.css:539). */
 const SUBE = 'lg:hover:-translate-y-0.5 lg:hover:shadow-[var(--sh-card),0_16px_30px_-20px_rgb(70_48_24/.45)] motion-reduce:lg:hover:translate-y-0';
 
-const cadaRato = (avisar: () => void) => {
-  const t = setInterval(avisar, 10_000);
-  return () => clearInterval(t);
-};
-const minutoDeAhora = () => Math.floor(Date.now() / 60_000);
-
-/** El reloj de la pantalla, por minutos: `null` en el servidor y hasta hidratar (como el de la clase, B5). */
-function useAhora(): Date | null {
-  const minuto = useSyncExternalStore(cadaRato, minutoDeAhora, () => null);
-  return minuto === null ? null : new Date(minuto * 60_000);
-}
-
 /** Una liga que navega con lo de Clases (`ir`, `abrirClase`); con Ctrl, ⌘, Mayús o el botón de en medio, otra pestaña. */
 const alTocar = (hacer: () => void) => (e: MouseEvent<HTMLAnchorElement>) => {
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
@@ -85,9 +73,8 @@ const alTocar = (hacer: () => void) => (e: MouseEvent<HTMLAnchorElement>) => {
  * `data-vista="dia"` y `data-dia`. Se queda montado con y sin clase abierta: al cerrarla, el foco regresa a su tarjeta.
  */
 export function VistaDia({ dia, clases, error, claseAbierta }: VistaDiaProps) {
-  const { permisos, ventana, ir, yendoA } = useContextoDeClases();
+  const { permisos, ventana, ir, yendoA, ahora } = useContextoDeClases();
   const { abrir } = useHojasDeClases();
-  const ahora = useAhora();
   const viendo = yendoA ?? dia;
   const lunes = lunesDe(viendo);
   const estado = estadoDelDia(dia, ventana);

@@ -76,6 +76,41 @@ test.describe('Gerencia', () => {
     await expect(sigue).toHaveCount(1);
     const href = await sigue.getAttribute('href');
     await expect(dia(page).locator(`a[href="${href}"]`)).toHaveCount(1);
+    // Y ya viene en el HTML del servidor: no brinca a su lugar después de cargar.
+    expect(await (await page.request.get(enClases({ dia: datosClases().hoy }))).text()).toContain('aria-label="La que sigue: ');
+  });
+
+  test('al terminar una clase la pantalla se vuelve a leer: con una hoja abierta espera, y no lo hace a cada rato', async ({ page }) => {
+    // El reloj de la página, en un día que ya ven: el del servidor no se mueve, así que cada lectura le contesta «aún no»,
+    // que es el peor caso (dos lecturas y ya).
+    const d = datosClases();
+    await page.clock.install({ time: new Date(`${d.visto.dia}T00:30:00-05:00`) });
+    let lecturas = 0;
+    page.on('request', (r) => {
+      const h = r.headers();
+      if (h.rsc && !h['next-router-prefetch'] && new URL(r.url()).pathname === '/panel/clases') lecturas += 1;
+    });
+    await visit(page, enClases({ dia: d.visto.dia }));
+    await page.waitForLoadState('networkidle');
+    lecturas = 0;
+    // Todavía no hay hojas de verdad (B4, B7 a B12): una marca como la suya.
+    await page.evaluate(() => {
+      const hoja = document.createElement('div');
+      hoja.id = 'hoja-de-prueba';
+      hoja.setAttribute('role', 'dialog');
+      document.body.append(hoja);
+    });
+    await page.clock.fastForward('23:15:00'); // 11:45 PM: todas las de ese día ya terminaron
+    await page.waitForLoadState('networkidle');
+    expect(lecturas).toBe(0);
+    await page.evaluate(() => document.getElementById('hoja-de-prueba')?.remove());
+    await page.clock.fastForward('01:05');
+    await expect.poll(() => lecturas).toBe(1);
+    await page.clock.fastForward('01:05');
+    await expect.poll(() => lecturas).toBe(2);
+    for (let i = 0; i < 3; i++) await page.clock.fastForward('01:05');
+    await page.waitForLoadState('networkidle');
+    expect(lecturas).toBe(2);
   });
 
   // Decisión (a) del usuario: el día se queda montado con y sin clase abierta.

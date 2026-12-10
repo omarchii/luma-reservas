@@ -23,6 +23,8 @@ export type VentanaDeDias = {
   abiertosAntes: string[];
   armadoHasta: string;
   descansa: number[];
+  /** Cuántos minutos antes de una clase abre su lista (`listaAbreMinutos`, Ajustes › Políticas): a esa hora se vuelve a leer la pantalla. */
+  listaAbreMinutos: number;
 };
 
 export async function ventanaDeDias(db: DbOrTx, e: Equipo, now: Date): Promise<VentanaDeDias> {
@@ -42,5 +44,6 @@ export async function ventanaDeDias(db: DbOrTx, e: Equipo, now: Date): Promise<V
     abiertosAntes: [...abiertos].filter((d) => d > vistaHasta).sort(),
     armadoHasta: hasta !== null && hasta >= vistaHasta ? hasta : addDays(hoy, rules.abreDias + 7),
     descansa: sinHorario.length === atencion.length ? [] : sinHorario,
+    listaAbreMinutos: rules.listaAbreMinutos,
   };
 }

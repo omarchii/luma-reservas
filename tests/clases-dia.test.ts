@@ -114,11 +114,10 @@ describe('la que sigue (`sigueH`, libre-d.js:137)', () => {
     id: time, status: 'programada' as 'programada' | 'cancelada', terminada: false, startsAt: studioInstant('2026-12-09', time), ...extra,
   });
   const hoy = [k('08:00'), k('09:00', { status: 'cancelada' }), k('10:00'), k('18:00')];
-  it('la primera que no ha empezado ni se canceló; sin reloj (en el servidor), ninguna', () => {
+  it('la primera que no ha empezado ni se canceló', () => {
     expect(laQueSigue(hoy, studioInstant('2026-12-09', '07:00'))?.id).toBe('08:00');
     expect(laQueSigue(hoy, studioInstant('2026-12-09', '08:30'))?.id).toBe('10:00');
     expect(laQueSigue(hoy, studioInstant('2026-12-09', '19:00'))).toBeNull();
-    expect(laQueSigue(hoy, null)).toBeNull();
   });
   it('a la hora en punto ya empezó: pasa a la otra', () => {
     expect(laQueSigue(hoy, studioInstant('2026-12-09', '08:00'))?.id).toBe('10:00');
