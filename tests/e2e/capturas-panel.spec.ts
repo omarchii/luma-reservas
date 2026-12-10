@@ -1,7 +1,7 @@
 import { devices, expect, test, type Page, type TestInfo } from '@playwright/test';
 import { CLAVE_CAMPANA } from '../../src/lib/panel/campanita';
 import { fotoFija } from './capturas-comun';
-import { COACH, DUENA, HORIZONTAL, PHOTO_SRC, uploadPhoto, visit } from './helpers';
+import { COACH, DUENA, HORIZONTAL, PHOTO_SRC, inicioListo, uploadPhoto, visit } from './helpers';
 
 // Capturas del panel de producción, como red de la base compartida (paso 0 del inventario,
 // research\revisiones\inventario-base-compartida-2026-12-06.md, §8): antes de tocar tokens o piezas,
@@ -56,7 +56,7 @@ async function recorrer(page: Page, info: TestInfo, pasos: [string, () => Promis
 async function abrirInicio(page: Page) {
   await page.addInitScript((clave) => sessionStorage.setItem(clave, '1'), CLAVE_CAMPANA);
   await visit(page, '/panel');
-  await expect(page.getByRole('heading', { level: 1, name: /^Buen(os días|as tardes|as noches), / })).toBeVisible();
+  await inicioListo(page);
 }
 
 /** La primera ficha de una lista (`/panel/equipo/<id>` o `/panel/usuarios/<id>`), sin «nueva» ni solicitudes. */
@@ -206,6 +206,7 @@ test.describe('dueña', () => {
       for (const ancho of anchosDe(info)) {
         await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
         await visit(page, '/panel');
+        await inicioListo(page);
         await foto(page, ancho, 'ver-como');
       }
     } finally {

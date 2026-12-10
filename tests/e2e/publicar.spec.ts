@@ -105,12 +105,22 @@ test.describe('publicar (dueña)', () => {
     await expect(page.getByRole('heading', { name: 'Ya va en camino' })).toBeVisible(PUBLISHING);
   });
 
-  test('en computadora, arriba ya no hay Publicar; el panel lateral se abre desde el Inicio', async ({ page, isMobile }) => {
+  test('en computadora, arriba ya no hay Publicar', async ({ page, isMobile }) => {
     test.skip(isMobile, 'Solo computadora');
     await cambiarTelefono(page, telefonoNuevo());
     await visit(page, '/panel');
     await expect(page.getByRole('region', { name: 'Barra de arriba' }).getByRole('button', { name: /^Publicar/ })).toHaveCount(0);
-    const abrir = page.getByRole('region', { name: 'Tu página tiene cambios esperando.' }).getByRole('button', { name: 'Revisar y publicar' });
+  });
+
+  // El Inicio nuevo ya no tiene la portada: el panel lateral se abre desde la tarjeta «Hay N cambios sin publicar en tu
+  // página» de «Te esperan» (spec 5.2). Estas dos se prenden con ella (tarea 11 del plan del Inicio).
+  const tarjetaDePublicar = (page: Page) => page.getByRole('region', { name: /^Te esperan/ }).getByRole('listitem').filter({ hasText: /^Hay \d+ cambios? sin publicar en tu página/ });
+
+  test.fixme('en computadora, el panel lateral se abre desde el Inicio', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'Solo computadora');
+    await cambiarTelefono(page, telefonoNuevo());
+    await visit(page, '/panel');
+    const abrir = tarjetaDePublicar(page).getByRole('button', { name: 'Revisar' });
     await abrir.click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('heading', { name: /cambios? por publicar$/ })).toBeVisible();
@@ -120,14 +130,12 @@ test.describe('publicar (dueña)', () => {
     await expect(abrir).toBeFocused();
   });
 
-  test('en computadora, Inicio abre el panel y "Volver al inicio" lo cierra', async ({ page, isMobile }) => {
+  test.fixme('en computadora, Inicio abre el panel y "Volver al inicio" lo cierra', async ({ page, isMobile }) => {
     test.skip(isMobile, 'Solo computadora');
     await cambiarTelefono(page, telefonoNuevo());
     await visit(page, '/panel');
-    // La portada con foto dice cuántos cambios esperan; cuáles son se ve en el panel lateral.
-    const card = page.getByRole('region', { name: 'Tu página tiene cambios esperando.' });
-    await expect(card.getByText(/^\d+ cambios? sin publicar$/)).toBeVisible();
-    await card.getByRole('button', { name: 'Revisar y publicar' }).click();
+    // La tarjeta dice cuántos cambios esperan; cuáles son se ve en el panel lateral.
+    await tarjetaDePublicar(page).getByRole('button', { name: 'Revisar' }).click();
     const dialog = page.getByRole('dialog');
     await expect(renglon(dialog)).toBeVisible();
     await dialog.getByRole('button', { name: PUBLISH_BUTTON }).click();

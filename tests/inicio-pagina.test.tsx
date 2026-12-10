@@ -1,0 +1,90 @@
+import type { ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ActionResult } from '@/lib/action-result';
+import type { Saludo as DatosSaludo } from '@/lib/equipo/inicio/saludo';
+import type { PermissionKey } from '@/lib/permissions/catalog';
+
+// La página lee con `runEquipoRead` (la sesión de Next): aquí se contesta a mano.
+const estado = vi.hoisted(() => ({ respuesta: null as unknown }));
+vi.mock('@/lib/session', () => ({ requirePanelSession: async () => null, requireMember: async () => null }));
+vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
+vi.mock('@/lib/equipo/sesion', async (original) => ({ ...(await original<object>()), runEquipoRead: async () => estado.respuesta }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
+
+const { Dia } = await import('@/app/panel/inicio/dia');
+const { FormaDelDia } = await import('@/app/panel/inicio/formas');
+const { piezasDe } = await import('@/app/panel/inicio/piezas');
+const { Saludo } = await import('@/app/panel/inicio/saludo');
+const { saludoBase } = await import('@/lib/equipo/inicio/saludo');
+
+const con = (...p: PermissionKey[]) => new Set<PermissionKey>(p);
+const NOW = new Date('2026-12-09T13:52:00Z'); // 8:52 en Cancún
+const yo = { nombre: 'Ximena', fecha: 'miércoles 9 de diciembre', momento: 'Buenos días' };
+const dia = { clases: 6, tomados: 22, cupo: 30, sigue: { time: '09:00', coach: 'Mary Tere', llena: true } };
+const html = (e: ReactElement) => renderToStaticMarkup(e);
+
+describe('qué piezas salen: por permiso, no por puesto (spec 5)', () => {
+  it('con «Ver todas las clases», el Inicio del estudio', () => {
+    expect(piezasDe('estudio', con('clases.ver_todas', 'alumnas.ver'))).toEqual({ celebrar: true, clases: true, seguimiento: true, numeros: true, ultimo: true, semana: false });
+    expect(piezasDe('estudio', con('clases.ver_todas'))).toMatchObject({ seguimiento: false, numeros: true, ultimo: true });
+  });
+  it('solo con las suyas, el de la coach: su semana, sin números ni lo último', () => {
+    expect(piezasDe('coach', con('clases.ver_propias'))).toEqual({ celebrar: true, clases: true, seguimiento: false, numeros: false, ultimo: false, semana: true });
+    expect(piezasDe('coach', con('clases.ver_propias', 'alumnas.ver'))).toMatchObject({ seguimiento: true, numeros: false, ultimo: false });
+  });
+  it('sin clases pero con «Ver las alumnas»: seguimiento, los números y lo último', () => {
+    expect(piezasDe('otro', con('alumnas.ver'))).toEqual({ celebrar: false, clases: false, seguimiento: true, numeros: true, ultimo: true, semana: false });
+  });
+  it('sin clases ni alumnas, ninguna de estas', () => {
+    expect(Object.values(piezasDe('otro', con('galeria.editar'))).some(Boolean)).toBe(false);
+    expect(Object.values(piezasDe('otro', con())).some(Boolean)).toBe(false);
+  });
+});
+
+describe('la foto con el saludo (5.1)', () => {
+  const datos: DatosSaludo = { ...yo, quien: 'estudio', dia };
+  it('la fecha, el saludo en el título y la frase de cada ancho', () => {
+    const h = html(<Saludo saludo={datos} />);
+    expect(h).toMatch(/<h1[^>]*>Buenos días, Ximena\.<\/h1>/);
+    expect(h).toContain('miércoles 9 de diciembre');
+    expect(h).toMatch(/lg:hidden[^>]*>6 clases · van 22 de 30 lugares</);
+    expect(h).toMatch(/max-lg:hidden[^>]*>Hoy hay 6 clases y van 22 de 30 lugares\. Sigue Mary Tere a las 9:00 AM, llena\.</);
+  });
+  it('si las dos frases son la misma, va una sola vez', () => {
+    const h = html(<Saludo saludo={{ ...datos, dia: { clases: 0, tomados: 0, cupo: 0, sigue: null } }} />);
+    expect(h.match(/Hoy no hay clases\./g)).toHaveLength(1);
+  });
+  it('sin clases en sus permisos, sin frase', () => {
+    expect(html(<Saludo saludo={{ ...yo, quien: 'otro', dia: null }} />)).not.toMatch(/clase/);
+  });
+});
+
+describe('cargando y el error del día (3)', () => {
+  it('cargando: el saludo y «Cargando tu día…»', () => {
+    const h = html(<FormaDelDia yo={yo} />);
+    expect(h).toContain('Buenos días, Ximena.');
+    expect(h).toContain('Cargando tu día…');
+  });
+  it('el saludo de antes de leer es el mismo que el de la lectura', () => {
+    expect(saludoBase('Ximena Prueba', NOW)).toEqual(yo);
+  });
+
+  beforeEach(() => void (estado.respuesta = null));
+  const pinta = async (respuesta: ActionResult<unknown>) => {
+    estado.respuesta = respuesta;
+    return html(await Dia({ yo, now: NOW }));
+  };
+  it('si falla la lectura del día, el error de página, con el saludo arriba', async () => {
+    const h = await pinta({ ok: false, message: 'Algo salió mal.' });
+    expect(h).toContain('Buenos días, Ximena.');
+    expect(h).toContain('No pudimos cargar tu día');
+    expect(h).toContain('Revisa tu internet y vuelve a intentar.');
+    expect(h).toContain('Intentar de nuevo');
+    expect(h).not.toContain('estudio.webp');
+  });
+  it('una cuenta sin ningún permiso ve su saludo y no truena', async () => {
+    const h = await pinta({ ok: true, data: { saludo: { ...yo, quien: 'otro', dia: null }, permisos: [] } });
+    expect(h).toContain('Buenos días, Ximena.');
+  });
+});

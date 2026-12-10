@@ -12,7 +12,7 @@ const archivos = (readdirSync(SRC, { recursive: true }) as string[])
 const con = (re: RegExp) => archivos.filter((f) => re.test(readFileSync(join(SRC, f), 'utf8')));
 
 /** El tinte y lo hundido, solo para lo elegido u ocupado (decisión 8): estas pantallas todavía lo usan para otra cosa. */
-const TINTE_PENDIENTE = ['app/panel/inicio/atajos.tsx', 'app/panel/inicio/mi-perfil.tsx', 'app/panel/inicio/secciones.tsx'];
+const TINTE_PENDIENTE = ['app/panel/inicio/atajos.tsx', 'app/panel/inicio/mi-perfil.tsx'];
 
 describe('limpieza del kit del panel (base compartida, pasos 4 y 5)', () => {
   it('el tinte y lo hundido solo quedan donde falta vestir', () => {

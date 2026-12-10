@@ -1,127 +1,109 @@
 import { expect, test } from '@playwright/test';
-import { COACH, DUENA, visit } from './helpers';
+import { fechaLarga } from '../../src/lib/equipo/inicio/fechas';
+import { GENERIC_ERROR, NETWORK_ERROR } from '../../src/lib/messages';
+import { COACH_INICIO, DUENA, RECEPCION, datosDelInicio, inicioListo, revisarAccesibilidad, visit } from './helpers';
 
-test.describe('Inicio (dueña)', () => {
-  test.use({ storageState: DUENA });
+// El Inicio del panel (spec del panel, parte 2, sección 5). Cada pieza tiene su `describe`; lo que debe salir (nombres,
+// horas y clases) lo deja scripts/e2e-inicio.ts en tests/e2e/fixtures/inicio.json (`datosDelInicio()`, helpers.ts). Las
+// pruebas que gastan estado («Ya lo vi», «Ya se enteró») corren solo en el proyecto `computadora`.
 
-  test('muestra el saludo, las secciones con su dato y lo último que pasó sin "Ver como"', async ({ page }, info) => {
-    // Entrar y salir de "Ver como" cambia la bitácora que ve la otra corrida: solo en computadora.
-    test.skip(info.project.name !== 'computadora', 'Solo computadora');
-    await visit(page, '/panel/usuarios');
-    await page.getByRole('link', { name: /Coach Prueba/ }).click();
-    await page.getByRole('button', { name: 'Ver el panel como Coach Prueba' }).click();
-    await expect(page).toHaveURL(/\/panel$/);
-    await page.getByRole('region', { name: 'Ver como' }).getByRole('button', { name: 'Volver a mi panel' }).click();
-    await expect(page.getByRole('region', { name: 'Ver como' })).toHaveCount(0);
+const SALUDO = /^(Buenos días|Buenas tardes|Buenas noches), /;
 
-    await visit(page, '/panel');
-    await expect(page.getByRole('heading', { level: 1, name: /^Buen(os días|as tardes|as noches), Ximena\.$/ })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Por revisar' })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Estudio.*Teléfono/ })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Equipo.*en tu página/ })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Galería.*fotos? del estudio/ })).toBeVisible();
+test.describe('La foto y el saludo', () => {
+  test.describe('Gerencia', () => {
+    test.use({ storageState: DUENA });
+    test('la fecha, el saludo y la frase del día', async ({ page }) => {
+      await visit(page, '/panel');
+      await expect(page.getByRole('main').getByText(fechaLarga(datosDelInicio().hoy), { exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Buenos días|Buenas tardes|Buenas noches), Ximena\.$/);
+      await expect(page.getByText(/^\d+ clases? · van \d+ de \d+ lugares$|^Hoy hay \d+ clases? y van \d+ de \d+ lugares\./).filter({ visible: true })).toHaveCount(1);
+    });
+  });
 
-    const actividad = page.getByRole('region', { name: 'Lo último que pasó' });
-    await expect(actividad).toBeVisible();
-    await expect(actividad.getByRole('listitem').first()).toBeVisible();
-    await expect(actividad.getByText(/ver el (?:sistema|panel) como/i)).toHaveCount(0);
-    await expect(actividad.getByText(/modo Ver como/i)).toHaveCount(0);
+  test.describe('Recepción', () => {
+    test.use({ storageState: RECEPCION });
+    test('ve el día de todo el estudio', async ({ page }) => {
+      await visit(page, '/panel');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(/, Recepción\.$/);
+      await expect(page.getByText(/^\d+ clases? · van |^Hoy hay \d+ clases? y van /).filter({ visible: true })).toHaveCount(1);
+    });
+  });
+
+  test.describe('Coach', () => {
+    test.use({ storageState: COACH_INICIO });
+    test('cuenta solo sus clases', async ({ page }, info) => {
+      await visit(page, '/panel');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(SALUDO);
+      const frase = info.project.name === 'computadora' ? /^Hoy das \d+ clases? y van \d+ de \d+ lugares\./ : /^\d+ clases? · van \d+ de \d+ lugares$/;
+      await expect(page.getByText(frase).filter({ visible: true })).toHaveCount(1);
+    });
+    test('sin números ni seguimiento', async ({ page }) => {
+      await visit(page, '/panel');
+      await inicioListo(page);
+      await expect(page.getByRole('heading', { name: /^Para seguimiento/ })).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Cómo va el estudio' })).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Lo último' })).toHaveCount(0);
+    });
+    test('sin problemas de accesibilidad', async ({ page }) => {
+      await visit(page, '/panel');
+      await inicioListo(page);
+      await revisarAccesibilidad(page);
+    });
+  });
+
+  test.describe('Cargando y sin poder cargar', () => {
+    test.use({ storageState: DUENA });
+    test('el error del día dice qué hacer y «Intentar de nuevo»', async ({ page }) => {
+      await visit(page, '/panel/muestrario/inicio?estado=error');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(SALUDO);
+      await expect(page.getByRole('alert').filter({ hasText: 'No pudimos cargar tu día' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Intentar de nuevo' })).toBeEnabled();
+      await revisarAccesibilidad(page);
+    });
+    test('una sección con un título para cada ancho se llama como el que se ve', async ({ page }, info) => {
+      await visit(page, '/panel/muestrario/inicio?estado=clases');
+      const [seVe, noSeVe] = info.project.name === 'computadora' ? ['Las clases de hoy', 'Las clases que siguen'] : ['Las clases que siguen', 'Las clases de hoy'];
+      await expect(page.getByRole('region', { name: seVe, exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: seVe, exact: true })).toBeVisible();
+      await expect(page.getByText(noSeVe, { exact: true })).toBeHidden();
+    });
+    test('una sección que falló se vuelve a pedir sola, sin perder el foco', async ({ page }) => {
+      await visit(page, '/panel/muestrario/inicio?estado=seccion');
+      const seccion = page.getByRole('region', { name: 'Lo último' });
+      const reintentar = seccion.getByRole('button', { name: 'Intentar de nuevo' });
+      await expect(seccion.getByRole('alert')).toHaveText(GENERIC_ERROR);
+
+      // Vuelve a fallar (sin internet): lo dice y el foco sigue en la liga.
+      await page.route('**/panel/muestrario/inicio**', (r) => (r.request().method() === 'POST' ? r.abort() : r.fallback()));
+      await reintentar.click();
+      await expect(seccion.getByRole('alert')).toHaveText(NETWORK_ERROR);
+      await expect(reintentar).toBeEnabled();
+      await expect(reintentar).toBeFocused();
+
+      // Ahora sí: el error y la liga se van (la liga se queda mientras carga) y el foco no se pierde.
+      await page.unroute('**/panel/muestrario/inicio**');
+      await reintentar.click();
+      await expect(page.getByRole('button', { name: 'Intentar de nuevo' })).toHaveCount(0);
+      await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('main'))).toBe(true);
+    });
   });
 });
 
-test.describe('Inicio (coach)', () => {
-  test.use({ storageState: COACH });
+test.describe('Te esperan', () => {});
 
-  test('ve su perfil y en qué va su cambio, sin publicar ni secciones ajenas', async ({ page }) => {
-    await visit(page, '/panel');
-    await expect(page.getByRole('heading', { level: 1, name: /, Coach\.$/ })).toBeVisible();
-    await expect(page.getByRole('list', { name: 'Cómo llega tu cambio a la página' }).getByRole('listitem')).toHaveCount(3);
-    await expect(page.getByRole('link', { name: 'Editar mi perfil' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Por revisar' })).toHaveCount(0);
-    await expect(page.getByRole('region', { name: 'Lo último que pasó' })).toHaveCount(0);
-    await expect(page.getByText('Revisar y publicar')).toHaveCount(0);
-  });
+test.describe('Hacer algo', () => {});
 
-  test('a 1024, con el menú abierto o cerrado y con la letra más grande, «Tu cambio» no tapa su tarjeta', async ({ page, context }, info) => {
-    test.skip(info.project.name !== 'computadora', 'Solo computadora');
-    await page.setViewportSize({ width: 1024, height: 768 });
-    await visit(page, '/panel');
-    const perfil = page.getByRole('region', { name: /^(Tu perfil está completo|A tu perfil le falta algo)\.$/ });
-    const cambio = page.getByRole('region', { name: 'Tu cambio' });
-    /** Nada de su tarjeta (el título, las pastillas, el botón) se sale de ella, y «Tu cambio» no se le encima. */
-    const cabe = async (cual: string) => {
-      // Todo en una sola medida: al cerrar el menú el contenido se recorre unos píxeles mientras aparece.
-      const { seSale, seEnciman } = await perfil.evaluate((suya, otra) => {
-        const a = suya.getBoundingClientRect();
-        const b = otra!.getBoundingClientRect();
-        const derecha = Math.max(...[...suya.querySelectorAll('*')].map((e) => e.getBoundingClientRect().right));
-        return { seSale: Math.max(0, Math.round(derecha - a.right)), seEnciman: b.left < a.right && b.top < a.bottom };
-      }, await cambio.elementHandle());
-      expect(seSale, `${cual}: cuántos px se sale de su tarjeta lo de adentro`).toBe(0);
-      expect(seEnciman, `${cual}: las dos tarjetas se enciman`).toBe(false);
-    };
-    await cabe('menú abierto');
-    await page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
-    await cabe('menú abierto, letra más grande');
-    await page.getByRole('button', { name: 'Cerrar el menú' }).click();
-    await expect(page.getByRole('button', { name: 'Abrir el menú' })).toHaveAttribute('aria-expanded', 'false');
-    await cabe('menú cerrado, letra más grande');
-    await page.evaluate(() => void delete document.documentElement.dataset.letra);
-    await cabe('menú cerrado');
-    await context.clearCookies({ name: 'luma_menu' });
-  });
-});
+test.describe('Para celebrar hoy', () => {});
 
-test.describe('Armazón (dueña)', () => {
-  test.use({ storageState: DUENA });
+test.describe('Las clases de hoy', () => {});
 
-  test('en computadora, el buscador va arriba y "Ver mi página" está en Ajustes', async ({ page }, info) => {
-    test.skip(info.project.name !== 'computadora', 'Solo computadora');
-    await visit(page, '/panel/avisos');
-    // Un solo buscador, en la barra de arriba (ya no en el menú).
-    await expect(page.getByRole('button', { name: /^Buscar/ })).toHaveCount(1);
-    await expect(page.getByRole('region', { name: 'Barra de arriba' }).getByRole('button', { name: /^Buscar/ })).toBeVisible();
-    // «Ver mi página» ya no está en el menú: es un renglón de Ajustes.
-    await expect(page.getByRole('navigation', { name: 'Menú principal' }).getByRole('link', { name: /^Ver mi página/ })).toHaveCount(0);
-    await visit(page, '/panel/ajustes');
-    const web = page.getByRole('link', { name: /Ver mi página/ });
-    await expect(web).toBeVisible();
-    await expect(web).toHaveAttribute('href', /^https?:\/\/[^/]+/);
-    await expect(web).toHaveAttribute('target', '_blank');
-    // La barra de abajo del celular no se ve.
-    await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeHidden();
-  });
+test.describe('La semana de la coach', () => {});
 
-  test('en el teléfono, no hay «Más»: la barra es Inicio, Ajustes y Cuenta, y «Ver mi página» está en Ajustes', async ({ page }, info) => {
-    test.skip(info.project.name !== 'telefono', 'Solo teléfono');
-    await visit(page, '/panel');
-    await expect(page.getByRole('navigation', { name: 'Menú principal' })).toBeHidden();
-    const barra = page.getByRole('navigation', { name: 'Secciones' });
-    await expect(barra.getByRole('link')).toHaveText(['Inicio', 'Ajustes', 'Cuenta']);
-    await expect(page.getByRole('button', { name: /^Más/ })).toHaveCount(0);
-    await visit(page, '/panel/ajustes');
-    const web = page.getByRole('link', { name: /Ver mi página/ });
-    await expect(web).toBeVisible();
-    await expect(web).toHaveAttribute('target', '_blank');
-  });
-});
+test.describe('Para seguimiento', () => {});
 
-test.describe('Armazón (coach)', () => {
-  test.use({ storageState: COACH });
+test.describe('Cómo va el estudio', () => {});
 
-  test('en el teléfono, la barra lleva a Cuenta y no hay «Más»', async ({ page }, info) => {
-    test.skip(info.project.name !== 'telefono', 'Solo teléfono');
-    await visit(page, '/panel/avisos');
-    await expect(page.getByRole('button', { name: /^Más/ })).toHaveCount(0);
-    await page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Cuenta' }).click();
-    await expect(page).toHaveURL(/\/panel\/cuenta$/);
-  });
+test.describe('Lo último', () => {});
 
-  test('en la computadora, el nombre de abajo lleva a Cuenta', async ({ page }, info) => {
-    test.skip(info.project.name !== 'computadora', 'Solo computadora');
-    await visit(page, '/panel/avisos');
-    await page.getByRole('link', { name: /, tu cuenta$/ }).click();
-    await expect(page).toHaveURL(/\/panel\/cuenta$/);
-    await expect(page.getByRole('menu')).toHaveCount(0);
-  });
-});
+test.describe('Las hojas del Inicio', () => {});

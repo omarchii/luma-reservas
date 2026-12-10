@@ -1,10 +1,19 @@
+import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
+import type { DatosDelInicio } from '../../scripts/e2e-inicio';
 
 export const DUENA = 'tests/e2e/.auth/duena.json';
 export const COACH = 'tests/e2e/.auth/coach.json';
 /** Cuenta propia de cuenta.spec.ts: cambia su contraseña y cierra sus sesiones. */
 export const CUENTA = 'tests/e2e/.auth/cuenta.json';
+/** Las del Inicio (scripts/e2e-inicio.ts): una coach con datos propios (COACH se queda con sus dos avisos) y Recepción. */
+export const COACH_INICIO = 'tests/e2e/.auth/coach-inicio.json';
+export const RECEPCION = 'tests/e2e/.auth/recepcion.json';
+/** Con CAPTURAS solo (pnpm red) no están ni sus cuentas ni sus datos; con CAPTURAS_INICIO, sí (como en e2e-prepare.ts). */
+export const INICIO_DATOS = !process.env.CAPTURAS || !!process.env.CAPTURAS_INICIO;
+/** Lo que dejó sembrado: las clases (id, día y hora) y las alumnas. Se lee al correr, no al cargar el archivo. */
+export const datosDelInicio = (): DatosDelInicio => JSON.parse(readFileSync('tests/e2e/fixtures/inicio.json', 'utf8'));
 /** Las crea scripts/e2e-prepare.ts. */
 export const VERTICAL = 'tests/e2e/fixtures/foto-vertical.jpg';
 export const HORIZONTAL = 'tests/e2e/fixtures/foto-horizontal.jpg';
@@ -38,6 +47,12 @@ export async function ready(page: Page) {
 export async function visit(page: Page, path: string) {
   await page.goto(path);
   await ready(page);
+}
+
+/** El Inicio ya con lo del día (o su error): mientras lee, el saludo también está, sobre «Cargando tu día…». */
+export async function inicioListo(page: Page) {
+  await expect(page.getByRole('heading', { level: 1, name: /^Buen(os días|as tardes|as noches), / })).toBeVisible();
+  await expect(page.getByText('Cargando tu día…')).toHaveCount(0);
 }
 
 /** Recarga la pantalla y espera a que esté lista. */

@@ -28,7 +28,7 @@ test('la coach no ve la tarjeta de publicación mientras una dueña publica', as
 
     // Control positivo: otra pantalla de la dueña, con la publicación en curso, sí muestra el estado.
     const otra = await duena.newPage();
-    await visit(otra, '/panel');
+    await visit(otra, '/panel/publicar');
     await expect(otra.getByText(/publicando/i).locator('visible=true').first()).toBeVisible({ timeout: 15_000 });
     await otra.close();
 

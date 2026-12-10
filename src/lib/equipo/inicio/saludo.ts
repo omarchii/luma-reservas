@@ -8,15 +8,19 @@ import { clasesDeHoy } from './hoy';
 import { plural } from './textos';
 
 export type ResumenDia = { clases: number; tomados: number; cupo: number; sigue: { time: string; coach: string; llena: boolean } | null };
-export type Saludo = {
+/** Lo del saludo que no lee la base: sale también mientras carga y si no se pudo cargar. */
+export type SaludoBase = {
   nombre: string;
   fecha: string;
   /** «Buenos días», «Buenas tardes» o «Buenas noches» (`greetingFor`). */
   momento: string;
-  /** 'estudio' con «Ver todas las clases», 'coach' con solo las suyas, 'otro' sin ninguno (saludo sin frase). */
-  quien: 'estudio' | 'coach' | 'otro';
-  dia: ResumenDia | null;
 };
+/** 'estudio' con «Ver todas las clases», 'coach' con solo las suyas, 'otro' sin ninguno (saludo sin frase). */
+export type Quien = 'estudio' | 'coach' | 'otro';
+export type Saludo = SaludoBase & { quien: Quien; dia: ResumenDia | null };
+
+/** El nombre de pila, la fecha y el momento del día. */
+export const saludoBase = (nombre: string, now: Date): SaludoBase => ({ nombre: nombre.trim().split(/\s+/)[0] ?? '', fecha: fechaLarga(studioDate(now)), momento: greetingFor(now) });
 
 /** Clases, lugares tomados (reservas en pie), cupo y la que sigue (la próxima que no ha empezado). Solo programadas. */
 export function resumenDelDia(clases: ClaseEquipo[], now: Date): ResumenDia {
@@ -42,8 +46,7 @@ export function fraseSaludo(d: ResumenDia, quien: 'estudio' | 'coach', ancho: 'c
 
 /** El saludo: todo el equipo; la coach cuenta solo sus clases. */
 export async function leerSaludo(db: DbOrTx, e: Equipo, now: Date): Promise<Saludo> {
-  const hoy = studioDate(now);
-  const base = { nombre: e.name.trim().split(/\s+/)[0] ?? '', fecha: fechaLarga(hoy), momento: greetingFor(now) };
+  const base = saludoBase(e.name, now);
   const todas = e.permissions.has('clases.ver_todas');
   if (!todas && !e.permissions.has('clases.ver_propias')) return { ...base, quien: 'otro', dia: null };
   const clases = (await clasesDeHoy(db, e, now)).filter((c) => todas || c.coach.id === e.coachId);
