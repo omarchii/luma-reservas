@@ -101,7 +101,7 @@ export function BuscarAlumnaPaso({ alElegir, pie, etiqueta = '¿Para quién?' }:
       <label className="flex w-full flex-col gap-1.5">
         <span className="text-[0.8125rem] font-medium">{etiqueta}</span>
         <span className="relative block">
-          <Search aria-hidden className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-ink" strokeWidth={2} />
+          <Search aria-hidden className="pointer-events-none absolute top-1/2 left-4 size-[1.375rem] -translate-y-1/2 text-muted-ink" strokeWidth={1.8} />
           <Input
             ref={campo}
             type="search"
@@ -112,7 +112,8 @@ export function BuscarAlumnaPaso({ alElegir, pie, etiqueta = '¿Para quién?' }:
             placeholder="Nombre o teléfono"
             autoComplete="off"
             enterKeyHint="search"
-            className="pl-[2.875rem]"
+            // Sin la ✕ azul del navegador, que no es de la línea (como en la lista de países).
+            className="pl-[2.875rem] [&::-webkit-search-cancel-button]:hidden"
           />
         </span>
       </label>
