@@ -9,6 +9,7 @@ import { Avatar } from '@/components/kit/avatar';
 import { ConfirmDialog } from '@/components/kit/confirm-dialog';
 import { FieldMessage } from '@/components/kit/field-message';
 import { Notice } from '@/components/kit/notice';
+import { PreguntaAlSalir } from '@/components/kit/guardar';
 import { PageHead } from '@/components/kit/page-head';
 import { Pill } from '@/components/kit/pill';
 import { AccountStatus } from '@/components/kit/account-status';
@@ -19,7 +20,6 @@ import { Label } from '@/components/ui/label';
 import { startViewAsAction } from '@/app/panel/ver-como/actions';
 import type { ActionResult } from '@/lib/action-result';
 import { describedBy } from '@/lib/aria-campo';
-import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { ROLES_WITH_CARD, ROLE_LABELS, cardHint, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
@@ -93,6 +93,7 @@ export function MemberEditor({
   /** Si la última confirmación desactivó la cuenta (el foco va a "Volver a activar"). */
   const deactivated = useRef(false);
   const [permsBusy, setPermsBusy] = useState(false);
+  const [correoSinMandar, setCorreoSinMandar] = useState(false);
 
   // ── Ficha del equipo ─────────────────────────────────────────
   const [teamChoice, setTeamChoice] = useState(team.linked?.id ?? '');
@@ -125,8 +126,9 @@ export function MemberEditor({
   const withdrawsRequest = team.openRequest && savedTeam === (team.linked?.id ?? '') && teamDirty;
   const anySaving = permsBusy || savingRole !== null;
 
-  // Un interruptor cambia antes de que el servidor conteste: mientras guarda, se avisa antes de salir.
-  useUnsavedGuard(nameDirty || teamDirty || anySaving);
+  // Una sola pregunta al salir por pantalla (`registrarSalida` guarda una a la vez), con todo junto. Un interruptor cambia
+  // antes de que el servidor conteste: mientras guarda, también pregunta.
+  const sinGuardar = nameDirty || teamDirty || anySaving || correoSinMandar;
 
   useEffect(() => {
     if (focusTeam) teamRef.current?.focus();
@@ -417,7 +419,7 @@ export function MemberEditor({
                 )}
               </div>
             </div>
-            {email.canChange && <EmailEditor memberId={member.id} name={name0} />}
+            {email.canChange && <EmailEditor memberId={member.id} name={name0} onSinMandar={setCorreoSinMandar} />}
             <dl className="grid gap-0.5">
               <dt className="text-muted-foreground">Entró por última vez</dt>
               <dd className="mb-2.5 font-medium">{member.lastSignIn}</dd>
@@ -532,6 +534,7 @@ export function MemberEditor({
         onCancel={() => setConfirming(false)}
         finalFocus={() => (deactivated.current ? reactivateRef.current : deactivateRef.current)}
       />
+      <PreguntaAlSalir cambios={sinGuardar} />
     </div>
   );
 }

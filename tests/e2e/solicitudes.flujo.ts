@@ -84,6 +84,17 @@ test('la dueña abre el aviso, ajusta el texto, aprueba, deshace y vuelve a apro
   // Al abrir, el foco va al primer campo: si se escribe antes de que llegue, el texto cae ahí.
   await expect(duena.locator('#review-certification')).toBeFocused();
   await bio.fill('Bio ajustada por la dueña.');
+  // Con el texto a medias, el buscador también pregunta; cancelar deja lo escrito.
+  const solicitud = duena.url();
+  await duena.getByRole('region', { name: 'Barra de arriba' }).getByRole('button', { name: /^Buscar/ }).click();
+  await duena.getByRole('combobox', { name: 'Buscar' }).fill('galería');
+  await duena.keyboard.press('Enter');
+  const pregunta = duena.getByRole('alertdialog', { name: '¿Salir sin guardar?' });
+  await expect(pregunta).toBeVisible();
+  await pregunta.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(pregunta).toBeHidden();
+  await expect(duena).toHaveURL(solicitud);
+  await expect(bio).toHaveValue('Bio ajustada por la dueña.');
   await duena.getByRole('button', { name: 'Aprobar con mis ajustes' }).click();
 
   // La solicitud misma cuenta lo que pasó.

@@ -11,7 +11,7 @@ import { LimitedField } from '@/components/limited-field';
 import { Button } from '@/components/ui/button';
 import type { ActionResult } from '@/lib/action-result';
 import { TEXT_LIMITS } from '@/lib/content/limits';
-import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
+import { PreguntaAlSalir } from '@/components/kit/guardar';
 import { NETWORK_ERROR } from '@/lib/messages';
 import type { ReviewOpts } from '@/lib/team/requests';
 import { cn } from '@/lib/utils';
@@ -68,7 +68,6 @@ export function RequestReview({
   const hasText = after.bio !== null || after.certification !== null;
   const adjusted = editing && (bio !== (after.bio ?? '') || certification !== (after.certification ?? ''));
   const dirty = !leaving && (adjusted || reason.trim() !== '');
-  useUnsavedGuard(dirty);
 
   useEffect(() => {
     // Al ajustar, el foco va al primer texto; al dejar su texto, al botón que lo abrió. Si se abrió por un
@@ -319,6 +318,8 @@ export function RequestReview({
         busy={busy === 'ajuste'}
         onSubmit={sendAdjust}
       />
+      {/* El texto ajustado o el mensaje a medias: la ✕, el gesto y el buscador también preguntan. */}
+      <PreguntaAlSalir cambios={dirty} />
     </div>
   );
 }

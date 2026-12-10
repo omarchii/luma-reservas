@@ -8,12 +8,20 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { describedBy } from '@/lib/aria-campo';
-import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { changeEmailAction } from '../actions';
 
 /** Cambiar el correo con el que entra: se le manda un enlace al nuevo y, hasta que lo confirme, entra con el de siempre. */
-export function EmailEditor({ memberId, name }: { memberId: string; name: string }) {
+export function EmailEditor({
+  memberId,
+  name,
+  onSinMandar,
+}: {
+  memberId: string;
+  name: string;
+  /** Hay un correo escrito sin mandar: la ficha lo junta en su única pregunta al salir. */
+  onSinMandar: (hay: boolean) => void;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState('');
@@ -24,7 +32,12 @@ export function EmailEditor({ memberId, name }: { memberId: string; name: string
   const input = useRef<HTMLInputElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
 
-  useUnsavedGuard(open && email.trim() !== '');
+  const sinMandar = open && email.trim() !== '';
+  useEffect(() => {
+    if (!sinMandar) return;
+    onSinMandar(true);
+    return () => onSinMandar(false); // al mandarlo, al cancelar o si el campo se quita
+  }, [sinMandar, onSinMandar]);
   useEffect(() => {
     if (open) input.current?.focus();
   }, [open, focus]);

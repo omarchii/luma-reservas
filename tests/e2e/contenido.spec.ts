@@ -510,6 +510,21 @@ test.describe('Equipo: lista y orden, con la dueña', () => {
     await expect(listoHoja.getByRole('button', { name: 'Publicar' })).toBeVisible();
     await expect(page).toHaveURL(/\/panel\/equipo\/[0-9a-f-]{36}$/);
     await expect(page.getByRole('heading', { name: 'Sofía Hoja', level: 1 })).toBeVisible();
+
+    // Si ya escribió algo más en su ficha, «Publicar» del aviso pregunta antes de salir, como la ✕ o un enlace.
+    const ficha = page.url();
+    const bio = page.getByLabel('Presentación', { exact: true });
+    await bio.fill('Escrito sin guardar.');
+    await page.getByRole('button', { name: 'Guardar', exact: true }).waitFor();
+    await listoHoja.getByRole('button', { name: 'Publicar' }).click();
+    const pregunta = page.getByRole('alertdialog', { name: '¿Salir sin guardar?' });
+    await expect(pregunta).toBeVisible();
+    await pregunta.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(pregunta).toBeHidden();
+    await expect(page).toHaveURL(ficha);
+    await expect(bio).toHaveValue('Escrito sin guardar.');
+    // El aviso ya se fue: el foco queda en guardar.
+    await expect(page.getByRole('button', { name: 'Guardar', exact: true })).toBeFocused();
   });
 
   test('"Qué es en LÜMA" cambia la tarjeta, y Quitar del equipo pregunta primero', async ({ page }, info) => {

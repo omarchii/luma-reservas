@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useCallback } from 'react';
 import { toast } from 'sonner';
+import { GUARDAR_ATTR, pedirSalir } from '@/components/kit/guardar';
 import { showAviso } from '@/components/kit/undo-toast';
 import { listoPublicar } from './listo-publicar';
 import { usePublish } from './publish-provider';
@@ -20,8 +21,15 @@ export function useListoPublicar() {
     (texto = 'Listo.') => {
       const l = listoPublicar(texto, puede);
       const accion = l.accion;
-      if (accion) showAviso(l.mensaje, { label: accion.label, onClick: () => router.push(accion.href) }, 'listo');
-      else toast.success(l.mensaje);
+      if (accion) {
+        // Si siguió escribiendo después de guardar, pregunta como la ✕ o un enlace. El aviso ya no existe al cerrarse la
+        // hoja: el foco va al botón de guardar.
+        const ir = () => router.push(accion.href);
+        const publicar = () => {
+          if (!pedirSalir(ir, document.querySelector<HTMLElement>(`[${GUARDAR_ATTR}]`))) ir();
+        };
+        showAviso(l.mensaje, { label: accion.label, onClick: publicar }, 'listo');
+      } else toast.success(l.mensaje);
     },
     [router, puede],
   );

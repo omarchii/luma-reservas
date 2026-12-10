@@ -43,7 +43,7 @@ export default async function CuentaPage() {
 
   return (
     <div className="@container mx-auto flex w-full max-w-[60rem] flex-col gap-4 lg:gap-6">
-      <PageHead eyebrow={member.role ? ROLE_LABELS[member.role] : undefined} title="Cuenta" className="rise" />
+      <PageHead eyebrow={member.role ? ROLE_LABELS[member.role] : undefined} title="Cuenta" parte className="rise" />
       {/* Dos columnas en computadora, gap 20, arriba (`.b3-aj`, p3-linea.css:75), si caben: a 1024 con la letra grande, una
           (con dos, las palabras se partían). */}
       <div className="grid grid-cols-1 gap-4 lg:items-start lg:gap-5 lg:@min-[42rem]:grid-cols-2">

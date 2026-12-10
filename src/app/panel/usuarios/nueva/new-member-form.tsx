@@ -9,7 +9,7 @@ import { Notice } from '@/components/kit/notice';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
+import { PreguntaAlSalir } from '@/components/kit/guardar';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { ROLES_WITH_CARD, ROLE_LABELS, ROLE_ORDER, cardHint, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 import { describePermissions } from '@/lib/permissions/describe';
@@ -71,8 +71,6 @@ export function NewMemberForm({
   const formErrorRef = useRef<HTMLDivElement>(null);
   // Lo que llegó escrito no cuenta como cambio: salir sin tocar nada no pregunta.
   const dirty = !pending && (name.trim() !== (inicial?.nombre ?? '') || email.trim() !== '');
-
-  useUnsavedGuard(guardLeaving && dirty);
 
   useEffect(() => {
     focusRequest?.ref.current?.focus();
@@ -266,6 +264,7 @@ export function NewMemberForm({
       <div ref={formErrorRef} id="form-error" role="alert" tabIndex={-1} className="outline-none empty:sr-only">
         {errors.form && <Notice tone="err">{errors.form}</Notice>}
       </div>
+      {guardLeaving && <PreguntaAlSalir cambios={dirty} />}
     </form>
   );
 }

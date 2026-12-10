@@ -189,7 +189,7 @@ export function PreguntaAlSalir({ cambios, form }: { cambios: boolean; form?: Re
     },
     [poner],
   );
-  useUnsavedGuard(cambios, { links: false });
+  useUnsavedGuard(cambios);
 
   useEffect(() => {
     if (!cambios) return;
