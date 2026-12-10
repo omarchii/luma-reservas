@@ -11,6 +11,7 @@ import { useDesktop } from '@/lib/use-desktop';
 import { useRegresarDeslizando } from '@/lib/use-regresar-deslizando';
 import { cn } from '@/lib/utils';
 import { Breadcrumbs, CrumbsProvider } from './breadcrumbs';
+import { HijaAbiertaProvider, esPantallaHija, useHijaEnPantalla } from './hija-abierta';
 import { esDelMenu } from './nav-items';
 import { PhoneBottom } from './phone-bottom';
 import { SideNav, type SidePerson } from './side-nav';
@@ -20,13 +21,7 @@ import { usePilaDeRutas, useRegresar } from './use-regresar';
 import { useUnreadCount, type UnreadStamp } from './use-unread-count';
 import { VerComoTarjeta } from './ver-como-tarjeta';
 
-export function Shell({
-  member,
-  unread,
-  viewAs,
-  menuCerrado,
-  children,
-}: {
+type ShellProps = {
   member: { name: string; permissions: PermissionKey[] } & Omit<SidePerson, 'name'>;
   /** Avisos sin leer según el servidor y cuándo se calculó; el armazón lo mantiene al día. */
   unread: UnreadStamp;
@@ -35,7 +30,18 @@ export function Shell({
   /** El menú de computadora cerrado a íconos (cookie `luma_menu`, la lee el layout). */
   menuCerrado: boolean;
   children: React.ReactNode;
-}) {
+};
+
+export function Shell(props: ShellProps) {
+  // Por fuera del marco: el gesto de regresar (aquí abajo) también lee la hija abierta.
+  return (
+    <HijaAbiertaProvider>
+      <ShellFrame {...props} />
+    </HijaAbiertaProvider>
+  );
+}
+
+function ShellFrame({ member, unread, viewAs, menuCerrado, children }: ShellProps) {
   // Estable mientras no cambien los permisos: el buscador arma su lista con esto.
   const permsKey = member.permissions.join();
   const perms = useMemo(() => new Set(permsKey.split(',').filter(Boolean) as PermissionKey[]), [permsKey]);
@@ -48,11 +54,13 @@ export function Shell({
   const [cerrado, setCerrado] = useState(menuCerrado);
   const contenido = useRef<HTMLElement>(null);
   const barraArriba = useRef<HTMLDivElement>(null);
-  // La ✕ y el gesto saben si hay pantalla anterior (D-56). Deslizar regresa solo en celular y en las hijas (DESIGN_RULES §6).
+  // La ✕ y el gesto saben si hay pantalla anterior (D-56). Deslizar regresa solo en celular y en las hijas (DESIGN_RULES §6),
+  // también en una abierta dentro de una pantalla del menú (`useHijaAbierta`).
   usePilaDeRutas();
   const pathname = usePathname();
   const regresar = useRegresar();
-  useRegresarDeslizando(regresar, { activo: useDesktop() === false && !esDelMenu(pathname) });
+  const hijaAbierta = useHijaEnPantalla();
+  useRegresarDeslizando(regresar, { activo: useDesktop() === false && esPantallaHija(esDelMenu(pathname), hijaAbierta) });
 
   const alternarMenu = () => {
     const nuevo = !cerrado;
