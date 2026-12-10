@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { dayMonth } from '@/lib/booking/time';
 import type { AlumnaDeLaClase } from '@/lib/equipo/alumna-clase';
 import type { ClaseEquipo, ReservaEquipo } from '@/lib/equipo/dia';
+import { textoDeSalud } from '@/lib/panel/clases/clase';
 import { ENTRADAS_ALUMNAS, type EntradasDeAlumnas } from '@/lib/panel/entradas-alumnas';
 import type { EstadoLectura } from '@/lib/panel/lectura';
 import { ligasDeTelefono } from '@/lib/panel/telefono';
@@ -161,7 +162,7 @@ export function DetalleAlumnaClase({ datos, pila, className }: { datos: AlumnaDe
   const p = datos.paquete;
   const s = datos.salud;
   // Escrita como en la lista de la clase y en su ficha: «Rodilla derecha · Embarazo».
-  const cuidar = [s?.lesion, s?.embarazo ? 'Embarazo' : null].filter(Boolean).join(' · ');
+  const cuidar = textoDeSalud(s);
   // Puede venir solo el nombre o solo el teléfono (`saludDe`).
   const llamarA = s?.emergencia;
   return (

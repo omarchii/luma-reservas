@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { studioInstant } from '@/lib/booking/time';
+import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, senasDe, textoDeSalud } from '@/lib/panel/clases/clase';
+
+const a = (hora: string) => studioInstant('2026-12-09', hora);
+
+describe('la cabecera y la lista de una clase', () => {
+  const c = { time: '08:00', startsAt: a('08:00'), durationMinutes: 50 };
+  it('cuándo empieza, en computadora (`d-kh-e`, libre-d.js:469)', () => {
+    expect(cuandoEmpieza(c, null, 'computadora')).toEqual({ texto: 'En la mañana', punto: false });
+    expect(cuandoEmpieza(c, a('07:12'), 'computadora')).toEqual({ texto: 'Empieza en 48 min', punto: false });
+    expect(cuandoEmpieza(c, a('08:05'), 'computadora')).toEqual({ texto: 'Empezó hace 5 min', punto: false });
+    expect(cuandoEmpieza(c, a('08:00'), 'computadora')).toEqual({ texto: 'Empieza ahora', punto: false });
+    // Terminada, también lleva su punto (`punto(cu)` cuando `f === 'fin'`, libre-d.js:469).
+    expect(cuandoEmpieza(c, a('09:00'), 'computadora')).toEqual({ texto: 'Ya terminó', punto: true });
+    expect(cuandoEmpieza({ ...c, time: '18:00', startsAt: a('18:00') }, a('07:00'), 'computadora').texto).toBe('En la tarde');
+  });
+  it('en celular, con su punto tierra (`punto` y `cuando`, libre-d.js:19 y 33)', () => {
+    expect(cuandoEmpieza(c, null, 'celular')).toEqual({ texto: 'En la mañana', punto: false });
+    expect(cuandoEmpieza(c, a('07:52'), 'celular')).toEqual({ texto: 'Sigue en 8 min', punto: true });
+    expect(cuandoEmpieza(c, a('08:05'), 'celular')).toEqual({ texto: 'En clase', punto: true });
+    expect(cuandoEmpieza(c, a('09:00'), 'celular')).toEqual({ texto: 'Ya terminó', punto: true });
+    expect(cuandoEmpieza(c, a('06:00'), 'celular')).toEqual({ texto: 'En la mañana', punto: false });
+  });
+  it('el nombre corto y la marca de la lista', () => {
+    expect(nombreCorto({ name: 'Clara', lastName: 'Clases' })).toBe('Clara C.');
+    expect(nombreCorto({ name: 'Ana', lastName: '' })).toBe('Ana');
+    expect(marcaDe({ status: 'reservada', attendance: null })).toBeNull();
+    expect(marcaDe({ status: 'reservada', attendance: 'llego' })).toBe('llego');
+    expect(marcaDe({ status: 'falta', attendance: null })).toBe('falta');
+    expect(marcaDe({ status: 'tomada', attendance: null })).toBe('llego');
+  });
+  it('las señas de su paquete: «vence hoy» solo si la clase es de hoy', () => {
+    const r = (sinClases: boolean, venceEseDia: boolean) => ({ marcas: { sinClases, venceEseDia } });
+    expect(senasDe(r(false, false), true)).toEqual([]);
+    expect(senasDe(r(true, true), true)).toEqual(['Su paquete vence hoy', 'Es su última clase']);
+    expect(senasDe(r(false, true), false)).toEqual(['Su paquete vence ese día']);
+  });
+  it('la salud: la lesión y el embarazo (`SaludParaEquipo`, reservas-2:src/lib/equipo/dia.ts:22)', () => {
+    expect(textoDeSalud(null)).toBeNull();
+    expect(textoDeSalud({ lesion: 'Rodilla derecha', embarazo: false })).toBe('Rodilla derecha');
+    expect(textoDeSalud({ lesion: null, embarazo: true })).toBe('Embarazo');
+    expect(textoDeSalud({ lesion: 'Rodilla derecha', embarazo: true })).toBe('Rodilla derecha · Embarazo');
+    expect(textoDeSalud({ lesion: null, embarazo: false })).toBeNull();
+  });
+  it('el largo de la nota se cuenta en letras, como el servidor (`[...note].length`, reservas-2:src/lib/equipo/nota.ts:19-20)', () => {
+    expect(largoDeNota('Bien 💪')).toBe(6);
+    expect(cortarNota('Bien 💪 hoy', 6)).toBe('Bien 💪');
+  });
+  it('«Reservar por una alumna» abre «Llegó sin reserva» solo en una clase de hoy sin terminar, con su entrada y `reservas.alumnas` (cambio aceptado 25)', () => {
+    const hoy = '2026-12-09';
+    const puede = new Set(['reservas.alumnas'] as const);
+    const c = { localDate: hoy, terminada: false, status: 'programada' as const };
+    expect(abreLlegoSinReserva(c, hoy, puede, true)).toBe(true);
+    // Sin la entrada (Alumnas aún apagado): el reservar de siempre, igual que antes.
+    expect(abreLlegoSinReserva(c, hoy, puede, false)).toBe(false);
+    expect(abreLlegoSinReserva({ ...c, terminada: true }, hoy, puede, true)).toBe(false);
+    expect(abreLlegoSinReserva({ ...c, status: 'cancelada' }, hoy, puede, true)).toBe(false);
+    expect(abreLlegoSinReserva({ ...c, localDate: '2026-12-10' }, hoy, puede, true)).toBe(false);
+    expect(abreLlegoSinReserva(c, hoy, new Set(['clases.ver_todas'] as const), true)).toBe(false);
+  });
+});
