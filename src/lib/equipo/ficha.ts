@@ -1,19 +1,23 @@
 import { and, asc, desc, eq, inArray, isNull, not, sql, type SQL } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { booking, classSession, packageAdjustment, packageType, student, studentNote, studentPackage, teamMember, user } from '@/db/schema';
+import { booking, classSession, packageAdjustment, reformer, student, studentNote, studentPackage, teamMember, user } from '@/db/schema';
+import { getHealth } from '@/lib/alumna/health';
+import { coachViews, type CoachView } from '@/lib/alumna/horario';
 import { saldoResumen, type Saldo } from '@/lib/alumna/saldo';
 import { shownName } from '@/lib/audit';
 import { loadPackages } from '@/lib/booking/core';
-import { muestraConMismoCelular } from '@/lib/booking/muestra';
 import { cancelKind, enFila, movidaDespues } from '@/lib/booking/decide';
-import { getBookingRules } from '@/lib/booking/rules';
-import { studioDate, studioTime } from '@/lib/booking/time';
+import { diasAbiertos } from '@/lib/booking/dias-abiertos';
+import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
+import { addDays, studioDate, studioTime } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
+import type { PhotoStorage } from '@/lib/photos/storage';
 import { isStudentId } from '@/lib/validation';
 import { puede, type Equipo } from './acceso';
 import { NO_ALUMNA } from './alumna-datos';
 import { saludDe, type SaludParaEquipo } from './dia';
 import { evaluarAlumnas } from './filtros-datos';
+import { paquetesParaVender, type PaqueteParaVender } from './para-vender';
 import type { Sena } from './senas';
 
 export type Circulo =
@@ -26,11 +30,29 @@ export type ClaseFicha = {
   classId: string;
   localDate: string;
   time: string;
+  /**
+   * Su lugar (`booking.reformer_id`): el «Deshacer» de «Cambiarla» desde la ficha la regresa ahí (plan de Alumnas, tarea 12).
+   * La columna es NOT NULL, así que hoy siempre viene; el tipo admite null como `PasosCambiarla.deClase.reformerId`.
+   */
+  reformerId: string | null;
+  /** El número de ese reformer («lugar 3»; `reformer.number`, NOT NULL): «Sus clases» lo dice. */
+  reformerNumber: number;
   coach: string;
+  /**
+   * Su coach con su foto chica, de `coachViews`: la misma forma que `ClaseEquipo.coach` (dia.ts), para pasarla tal cual a
+   * `BoletoClase` y a «Sus clases». `coach` sigue siendo su nombre (los textos «Con Cami»).
+   */
+  coachVista: CoachView;
   status: 'reservada' | 'tomada' | 'falta' | 'cancelada_tarde';
   devuelta: boolean;
   /** Su paquete ya venció (`expiresOn` antes de hoy): devolverla pide además «Devolver con el paquete vencido». */
   paqueteVencido: boolean;
+  /**
+   * Se reservó con un Ilimitado (su paquete no cuenta clases, `classes` null): ni Gerencia la devuelve (`ILIMITADO`,
+   * saldo.ts). La misma regla con la que `puedeDevolver` sale `false`; la ficha no le ofrece a Recepción pedírsela a
+   * Gerencia aunque esté vencido (tarea 7, `ofreceDevolver`).
+   */
+  delIlimitado: boolean;
   puedeDevolver: boolean;
   puedeCambiar: boolean;
 };
@@ -45,18 +67,35 @@ export type Ficha = {
   paquete: { id: string; name: string; classes: number | null; startsOn: string; expiresOn: string; vencido: boolean; quedan: number | null; circulos: Circulo[] } | null;
   /** Los que esperan en fila (`enFila`, la misma regla que ajustar): no se ajustan, sus fechas las pone la fila. */
   enFila: { id: string; name: string; classes: number | null; startsOn: string; expiresOn: string }[];
-  /** Los que se dieron con su fecha de inicio y aún no empiezan: no esperan a nadie y se pueden ajustar. */
-  porEmpezar: { id: string; name: string; classes: number | null; startsOn: string; expiresOn: string }[];
+  /**
+   * Los que se dieron con su fecha de inicio y aún no empiezan: no esperan a nadie y se pueden ajustar. `quedan`: cuántas le
+   * quedan (su saldo, como `paquete.quedan`; null el Ilimitado): si se ajustó antes de empezar, ya no es `classes`.
+   */
+  porEmpezar: { id: string; name: string; classes: number | null; startsOn: string; expiresOn: string; quedan: number | null }[];
   clases: { proximas: ClaseFicha[]; pasadas: ClaseFicha[] };
-  /** Solo con «Ver lo de salud en todas las clases» (`salud.ver_todas`); si no, null. */
-  salud: SaludParaEquipo | null;
+  /**
+   * Solo con «Ver lo de salud en todas las clases» (`salud.ver_todas`); si no, null. Con el permiso siempre viene: lo que se
+   * enseña sale de `saludDe` (vacío si no hay nada) y `contesto` dice si ella contestó lo de salud (la lesión o el embarazo)
+   * con su permiso en pie. «Sus datos» dice «Algo que cuidar · Nada, según lo que contestó» solo con `contesto` y nada que
+   * cuidar; con `contesto: false` no enseña «Algo que cuidar» (no ha contestado, o retiró su permiso).
+   */
+  salud: (SaludParaEquipo & { contesto: boolean }) | null;
   nota: { texto: string; at: Date; por: string | null } | null;
   puede: { reservar: boolean; vender: boolean; cortesia: boolean; ajustar: boolean; devolver: boolean; devolverVencido: boolean; nota: boolean; datos: boolean };
   /**
    * Lo que se le puede vender (vacío sin «Vender» ni «Cortesía»). La muestra sale apagada (`yaLaTomo`) si ya la tomó ella
    * o otra cuenta con su mismo celular; en ese caso `conOtraCuenta` trae el nombre de esa cuenta (null en lo demás).
    */
-  paquetesParaVender: { key: string; name: string; classes: number | null; validityDays: number; priceCents: number; isTrial: boolean; recommended: boolean; yaLaTomo: boolean; conOtraCuenta: string | null }[];
+  paquetesParaVender: PaqueteParaVender[];
+  /**
+   * El día de Cancún con que se leyó. La ficha lo usa en vez del reloj del navegador («Hoy», «Mañana», «Vence hoy», los días
+   * de «Reservarle»): el servidor y el navegador pintan lo mismo aunque la página se arme poco antes de medianoche.
+   */
+  hoy: string;
+  /** De las reglas de reservar: cuántos días ve la alumna («Reservarle») y cuántas clases por día da el Ilimitado. */
+  reglas: Pick<BookingRules, 'abreDias' | 'ilimitadoPorDia'>;
+  /** Los días que el equipo abrió antes y pasan de hoy + `abreDias` (D-35), en orden: «Reservarle» ofrece los que ve la alumna. */
+  abiertos: string[];
 };
 
 /** Cuántas clases pasadas trae «Sus clases» (las demás, en «Lo que ha pasado»). */
@@ -65,7 +104,7 @@ export const PASADAS_MAX = 20;
 const perdida = (st: string) => st === 'falta' || st === 'cancelada_tarde';
 
 /** La ficha de una alumna activa (D-36, 2), con «Ver las alumnas». La salud, con `salud.ver_todas`; la nota, si hay. */
-export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now: Date): Promise<Ficha> {
+export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now: Date, opts: { storage?: Pick<PhotoStorage, 'url'> } = {}): Promise<Ficha> {
   puede(e, 'alumnas.ver');
   if (!isStudentId(studentId)) throw new UserFacingError(NO_ALUMNA);
   const [s] = await db.select().from(student).where(and(eq(student.id, studentId), eq(student.active, true)));
@@ -90,10 +129,11 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
   const esProximaSql = and(eq(booking.status, 'reservada'), isNull(classSession.closedAt), noTermina);
   const leer = (donde: SQL | undefined) =>
     db
-      .select({ b: booking, c: classSession, coach: teamMember.name })
+      .select({ b: booking, c: classSession, coach: teamMember.name, lugar: reformer.number })
       .from(booking)
       .innerJoin(classSession, eq(classSession.id, booking.classId))
       .innerJoin(teamMember, eq(teamMember.id, classSession.coachId))
+      .innerJoin(reformer, eq(reformer.id, booking.reformerId))
       .where(and(eq(booking.studentId, studentId), inArray(booking.status, EN_SU_CUENTA), donde));
   const proximasRows = await leer(esProximaSql).orderBy(asc(classSession.startsAt), asc(booking.id));
   const pasadasRows = await leer(not(esProximaSql!)).orderBy(desc(classSession.startsAt), desc(booking.id)).limit(PASADAS_MAX);
@@ -106,26 +146,36 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
         .where(and(eq(packageAdjustment.studentId, studentId), eq(packageAdjustment.kind, 'devolver'), isNull(packageAdjustment.undoneAt)))
     ).map((x) => x.id),
   );
+  // La coach con su foto, como las demás lecturas del panel (`coachViews`, dia.ts): una sola lectura para todas sus clases.
+  const coaches = new Map((await coachViews(db, [...proximasRows, ...pasadasRows].map((r) => r.c.coachId), opts.storage)).map((c) => [c.id, c]));
   type Fila = (typeof pasadasRows)[number];
   const clasesDe = new Map(pkgs.map((p) => [p.id, p.classes]));
   const venceDe = new Map(pkgs.map((p) => [p.id, p.expiresOn]));
+  // Del Ilimitado: su paquete no cuenta clases (`classes` null, como `devolverClase`, saldo.ts:121). Una sola expresión para
+  // `puedeDevolverla` y `ClaseFicha.delIlimitado`: así no se separan. `booking.package_id` es NOT NULL y `pkgs` trae todos
+  // sus paquetes: siempre está en el mapa.
+  const esDelIlimitado = (r: Fila) => clasesDe.get(r.b.packageId) == null;
   // Vencido = su `expiresOn` antes de hoy (día de Cancún), la misma regla con la que `devolverClase` pide el permiso del vencido.
   const paqueteVencido = (r: Fila) => (venceDe.get(r.b.packageId) ?? hoy) < hoy;
   const puedeDevolverla = (r: Fila) =>
     has('clases.devolver') &&
     perdida(r.b.status) &&
     !devueltas.has(r.b.id) &&
-    clasesDe.get(r.b.packageId) != null &&
+    !esDelIlimitado(r) &&
     (!paqueteVencido(r) || has('clases.devolver_vencido'));
   const aClase = (r: Fila): ClaseFicha => ({
     bookingId: r.b.id,
     classId: r.c.id,
     localDate: r.c.localDate,
     time: studioTime(r.c.startsAt),
+    reformerId: r.b.reformerId,
+    reformerNumber: r.lugar,
     coach: r.coach,
+    coachVista: coaches.get(r.c.coachId)!,
     status: r.b.status as ClaseFicha['status'],
     devuelta: devueltas.has(r.b.id),
     paqueteVencido: paqueteVencido(r),
+    delIlimitado: esDelIlimitado(r),
     puedeDevolver: puedeDevolverla(r),
     // C14: la misma regla que `moveBooking` (las horas y, marcada como que llegó, solo con la clase movida por el estudio,
     // 2026-12-08): si la rechazaría, la ficha no la ofrece.
@@ -175,31 +225,31 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
   const futuros = pkgs
     .filter((p) => p.startsOn > hoy)
     .sort((a, b) => a.startsOn.localeCompare(b.startsOn))
-    .map((p) => ({ fila: enFila(p, hoy), p: { id: p.id, name: nombres.get(p.id)!, classes: p.classes, startsOn: p.startsOn, expiresOn: p.expiresOn } }));
+    .map((p) => ({
+      fila: enFila(p, hoy),
+      // Lo que le queda, como `paquete.quedan`: uno por empezar no está vencido; el Ilimitado no lleva cuenta.
+      quedan: p.classes === null ? null : Math.max(p.balance, 0),
+      p: { id: p.id, name: nombres.get(p.id)!, classes: p.classes, startsOn: p.startsOn, expiresOn: p.expiresOn },
+    }));
   const fila = futuros.filter((x) => x.fila).map((x) => x.p);
-  const porEmpezar = futuros.filter((x) => !x.fila).map((x) => x.p);
+  const porEmpezar = futuros.filter((x) => !x.fila).map((x) => ({ ...x.p, quedan: x.quedan }));
 
   const [nota] = await db
     .select({ texto: studentNote.text, at: studentNote.updatedAt, por: shownName })
     .from(studentNote)
     .leftJoin(user, eq(user.id, studentNote.updatedBy))
     .where(eq(studentNote.studentId, studentId));
-  const salud = has('salud.ver_todas') ? ((await saludDe(db, [studentId])).get(studentId) ?? null) : null;
+  // Con el permiso siempre viene (plan de Alumnas, tarea 1; D-T1b = A): lo que se enseña, de `saludDe` (vacío si no hay
+  // nada), y si contestó lo de salud con su permiso en pie. Sin el permiso, null.
+  let salud: Ficha['salud'] = null;
+  if (has('salud.ver_todas')) {
+    const h = await getHealth(db, studentId);
+    const contesto = h !== null && h.consentAt !== null && (h.hasInjury !== null || h.pregnant !== null);
+    salud = { ...((await saludDe(db, [studentId])).get(studentId) ?? { lesion: null, embarazo: false, emergencia: null }), contesto };
+  }
 
-  const vende = has('paquetes.vender') || has('paquetes.cortesia');
-  const tipos = vende ? await db.select().from(packageType).where(eq(packageType.visible, true)).orderBy(asc(packageType.sortOrder)) : [];
-  const tomoMuestra =
-    tipos.some((t) => t.isTrial) &&
-    (
-      await db
-        .select({ id: studentPackage.id })
-        .from(studentPackage)
-        .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
-        .where(and(eq(studentPackage.studentId, studentId), eq(packageType.isTrial, true)))
-        .limit(1)
-    ).length > 0;
-  // Por celular (2026-12-08): si otra cuenta con su mismo celular ya la tomó, también sale apagada, con el nombre de esa cuenta.
-  const otraCuenta = tipos.some((t) => t.isTrial) && !tomoMuestra ? await muestraConMismoCelular(db, studentId) : null;
+  // La misma lectura que usan las hojas que venden sin ficha (alta, «Llegó sin reserva»): una sola regla.
+  const paraVender = await paquetesParaVender(db, e, studentId);
 
   return {
     alumna: { id: s.id, name: s.name, lastName: s.lastName, email: s.email, phone: s.phone, birthDate: s.birthDate, memberSince: s.memberSince, image: s.image },
@@ -221,16 +271,9 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
       nota: has('alumnas.nota'),
       datos: has('alumnas.datos'),
     },
-    paquetesParaVender: tipos.map((t) => ({
-      key: t.key,
-      name: t.name,
-      classes: t.classes,
-      validityDays: t.validityDays,
-      priceCents: t.priceCents,
-      isTrial: t.isTrial,
-      recommended: t.recommended,
-      yaLaTomo: t.isTrial && (tomoMuestra || otraCuenta !== null),
-      conOtraCuenta: t.isTrial && otraCuenta ? otraCuenta.nombre : null,
-    })),
+    paquetesParaVender: paraVender.paquetes,
+    hoy,
+    reglas: { abreDias: rules.abreDias, ilimitadoPorDia: rules.ilimitadoPorDia },
+    abiertos: [...(await diasAbiertos(db, addDays(hoy, rules.abreDias + 1)))].sort(),
   };
 }

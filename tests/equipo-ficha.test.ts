@@ -2,7 +2,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq, inArray } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { booking, packageType, setting, student, studentHealth } from '@/db/schema';
+import { booking, diaAbierto, packageType, setting, student, studentHealth } from '@/db/schema';
+import { withdrawHealth } from '@/lib/alumna/health';
+import { coachViews } from '@/lib/alumna/horario';
 import { markAttendance } from '@/lib/booking/attendance';
 import { book } from '@/lib/booking/book';
 import { moveClass } from '@/lib/booking/class-move';
@@ -13,7 +15,9 @@ import { SIN_PERMISO } from '@/lib/equipo/acceso';
 import { listaAlumnas } from '@/lib/equipo/alumnas';
 import { PASADAS_MAX, fichaAlumna } from '@/lib/equipo/ficha';
 import { guardarNotaAlumna } from '@/lib/equipo/nota-alumna';
+import { paquetesParaVender } from '@/lib/equipo/para-vender';
 import { ajustarPaquete } from '@/lib/equipo/saldo';
+import { memoryStorage } from '@/lib/photos/storage';
 import { createTestDb, makeMember } from './helpers/db';
 import { SISTEMA, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -165,5 +169,103 @@ describe('la ficha', () => {
     await expect(fichaAlumna(db, await makeEquipo(db, 'coach'), ana, NOW)).rejects.toThrow(SIN_PERMISO);
     await db.update(student).set({ active: false }).where(eq(student.id, ana));
     await expect(fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, NOW)).rejects.toThrow('No encontramos a esa alumna.');
+  });
+});
+
+describe('lo que suma el plan de Alumnas (tarea 1)', () => {
+  it('cada clase trae su lugar (`reformerId`, el de la reserva, y su número), en las próximas y en las pasadas', async () => {
+    const f = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, NOW);
+    const lugar = new Map(
+      (await db.select({ id: booking.id, rf: booking.reformerId }).from(booking).where(eq(booking.studentId, ana))).map((b) => [b.id, b.rf]),
+    );
+    const todas = [...f.clases.proximas, ...f.clases.pasadas];
+    expect(todas.map((c) => c.bookingId).sort()).toEqual([tomada, perdida, reservada].sort());
+    // `booking.reformer_id` es NOT NULL: toda reserva trae su lugar (el tipo admite null por `PasosCambiarla.deClase`).
+    for (const c of todas) {
+      expect(c.reformerId).toBe(lugar.get(c.bookingId));
+      expect(c.reformerNumber).toBe(studio.reformers.find((r) => r.id === c.reformerId)!.number);
+    }
+  });
+
+  it('cada clase trae a su coach con su foto (`coachVista`), la misma que dan las demás lecturas del panel; `coach` sigue siendo su nombre', async () => {
+    const storage = memoryStorage();
+    const f = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, NOW, { storage });
+    const [suCoach] = await coachViews(db, [studio.coachId], storage);
+    const todas = [...f.clases.proximas, ...f.clases.pasadas];
+    expect(todas).toHaveLength(3);
+    for (const c of todas) {
+      expect(c.coachVista).toEqual(suCoach);
+      expect(c.coach).toBe(suCoach.name);
+    }
+  });
+
+  it('cada clase dice si se reservó con un Ilimitado (`delIlimitado`, la misma regla que niega «Devolver»)', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    // La falta de Ana es de su paquete de 12: con clases.
+    const a = await fichaAlumna(db, gerencia, ana, NOW);
+    expect(a.clases.pasadas.find((c) => c.bookingId === perdida)).toMatchObject({ delIlimitado: false, puedeDevolver: true });
+    // Bea faltó a una clase de su Ilimitado: ni Gerencia la devuelve.
+    const bea = await makeStudent(db, 'Bea');
+    await grantPackage(db, SISTEMA, { studentId: bea, typeKey: 'ilimitado' }, DIO);
+    const suya = (await book(db, SISTEMA, { studentId: bea, classId: await makeClass(db, studio, '2026-11-25', '18:00') }, DIO)).bookingId;
+    await db.update(booking).set({ status: 'falta' }).where(eq(booking.id, suya));
+    const b = await fichaAlumna(db, gerencia, bea, NOW);
+    expect(b.clases.pasadas.find((c) => c.bookingId === suya)).toMatchObject({ delIlimitado: true, puedeDevolver: false });
+  });
+
+  it('cada paquete por empezar trae cuántas le quedan (`quedan`, su saldo): tras ajustarlo, el número nuevo; el Ilimitado, null', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const tres = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3', startsOn: '2026-12-10' }, NOW);
+    const libre = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'ilimitado', startsOn: '2026-12-20' }, NOW);
+    const quedan = async () => (await fichaAlumna(db, gerencia, ana, NOW)).porEmpezar.map((p) => [p.id, p.classes, p.quedan]);
+    expect(await quedan()).toEqual([[tres, 3, 3], [libre, null, null]]);
+    await ajustarPaquete(db, gerencia, { studentId: ana, packageId: tres, quedan: 1, motivo: 'otro' }, NOW);
+    expect(await quedan()).toEqual([[tres, 3, 1], [libre, null, null]]);
+  });
+
+  it('trae `hoy`, las reglas que usa «Reservarle» y los días abiertos antes que pasan de hoy + `abreDias`, como `MisClases`', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const f = await fichaAlumna(db, recepcion, ana, NOW);
+    expect(f.hoy).toBe('2026-11-26');
+    expect(f.reglas).toEqual({ abreDias: DEFAULT_BOOKING_RULES.abreDias, ilimitadoPorDia: DEFAULT_BOOKING_RULES.ilimitadoPorDia });
+    expect(f.abiertos).toEqual([]);
+    // Con otras reglas y días abiertos (D-35): solo los que pasan de hoy + `abreDias`, en orden; el de la ventana no.
+    const reglas = { ...DEFAULT_BOOKING_RULES, abreDias: 3, ilimitadoPorDia: 2 };
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: reglas }).onConflictDoUpdate({ target: setting.key, set: { value: reglas } });
+    await db.insert(diaAbierto).values(['2026-12-10', '2026-11-28', '2026-12-03'].map((localDate) => ({ localDate })));
+    const g = await fichaAlumna(db, recepcion, ana, NOW);
+    expect(g.reglas).toEqual({ abreDias: 3, ilimitadoPorDia: 2 });
+    expect(g.abiertos).toEqual(['2026-12-03', '2026-12-10']);
+  });
+
+  it('con «salud.ver_todas» la salud siempre viene, con `contesto`: si contestó y su permiso sigue en pie; sin el permiso, null', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const salud = async (id: string) => (await fichaAlumna(db, gerencia, id, NOW)).salud;
+    const NADA = { lesion: null, embarazo: false, emergencia: null };
+    // No ha contestado (saltó Conócete): sin fila de salud.
+    const bea = await makeStudent(db, 'Bea');
+    expect(await salud(bea)).toEqual({ ...NADA, contesto: false });
+    expect((await fichaAlumna(db, await makeEquipo(db, 'recepcion'), bea, NOW)).salud).toBeNull();
+    // Contestó que nada, con su permiso: «Nada, según lo que contestó».
+    const caro = await makeStudent(db, 'Caro');
+    await db.insert(studentHealth).values({ studentId: caro, hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consentAt: new Date(), consentVersion: '1' });
+    expect(await salud(caro)).toEqual({ ...NADA, contesto: true });
+    // Con algo que enseñar, como antes (la de Ana: lesión, sin embarazo, a quién llamar).
+    const luis = { nombre: 'Luis', telefono: '998 000 0000' };
+    expect(await salud(ana)).toEqual({ lesion: 'Rodilla', embarazo: false, emergencia: luis, contesto: true });
+    // Retiró su permiso: ya no se ve la lesión ni cuenta como contestado; el contacto se queda (decisión 7).
+    await withdrawHealth(db, ana, NOW);
+    expect(await salud(ana)).toEqual({ ...NADA, emergencia: luis, contesto: false });
+  });
+
+  it('lo que se le puede vender es lo de `paquetesParaVender` (una sola regla), con y sin permisos y con la muestra tomada', async () => {
+    const quienes = [await makeEquipo(db, 'recepcion'), await makeEquipo(db, 'duena'), await makeEquipo(db, 'recepcion', { permissions: ['alumnas.ver'] })];
+    const igual = async () => {
+      for (const e of quienes) expect((await fichaAlumna(db, e, ana, NOW)).paquetesParaVender).toEqual((await paquetesParaVender(db, e, ana)).paquetes);
+    };
+    await igual();
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'muestra' }, NOW);
+    await igual();
+    expect((await fichaAlumna(db, quienes[2], ana, NOW)).paquetesParaVender).toEqual([]);
   });
 });

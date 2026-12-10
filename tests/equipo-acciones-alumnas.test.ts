@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { student, studentHealth } from '@/db/schema';
+import { NO_ALUMNA } from '@/lib/equipo/alumna-datos';
 import { loadMember, type Member } from '@/lib/member';
 import { syncCatalog } from '@/lib/permissions/service';
 import { VIEW_AS_BLOCKED, type PanelSession } from '@/lib/view-as';
@@ -186,5 +187,34 @@ describe('acciones de Alumnas', () => {
     expect(lista.ok && lista.data.alumnas.length).toBeGreaterThan(0);
     const h = await A.historialAlumnaAction(ana);
     expect(h.ok && h.data.length).toBeGreaterThan(0);
+  });
+});
+
+describe('paquetesParaVenderAction (plan de Alumnas, tarea 1)', () => {
+  it('sin alumna (la alumna nueva) y con alumna; la coach recibe la lista vacía, no un error', async () => {
+    await entra(await makeMember(db, { role: 'recepcion' }));
+    const sin = await A.paquetesParaVenderAction(null);
+    expect(sin.ok && sin.data.paquetes.map((p) => p.key)).toEqual(['muestra', '12', '3', 'ilimitado']);
+    expect(sin.ok && sin.data.puede).toEqual({ vender: true, cortesia: false, alta: true });
+    const con = await A.paquetesParaVenderAction(ana);
+    expect(con.ok && con.data.paquetes.length).toBe(4);
+    await entra(await makeMember(db, { role: 'coach' }));
+    expect(await A.paquetesParaVenderAction(ana)).toEqual({ ok: true, data: { paquetes: [], puede: { vender: false, cortesia: false, alta: false } } });
+  });
+
+  it('lo que no es de fiar: «Revisa los datos.»; una alumna que no existe: «No encontramos a esa alumna.»', async () => {
+    await entra(await makeMember(db, { role: 'duena' }));
+    for (const malo of [undefined, '', 'a b', 42, {}, 'x'.repeat(65)]) expect(await A.paquetesParaVenderAction(malo as never)).toEqual(BAD);
+    expect(await A.paquetesParaVenderAction('noexiste')).toEqual({ ok: false, message: NO_ALUMNA });
+  });
+
+  it('en «Ver como» lee con los permisos de la persona que se ve', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    await entra(gerencia, await makeMember(db, { role: 'recepcion' }));
+    const r = await A.paquetesParaVenderAction(null);
+    expect(r.ok && r.data.puede).toEqual({ vender: true, cortesia: false, alta: true });
+    await entra(gerencia);
+    const g = await A.paquetesParaVenderAction(null);
+    expect(g.ok && g.data.puede).toEqual({ vender: true, cortesia: true, alta: true });
   });
 });

@@ -3,16 +3,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { booking, creditMovement, packageAdjustment } from '@/db/schema';
+import { logAudit } from '@/lib/audit';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { NOTA_SIN_LUGAR } from '@/lib/booking/notas';
-import { HISTORIAL_MAX, historialAlumna } from '@/lib/equipo/historial';
+import { grantPackage } from '@/lib/booking/packages';
+import { HISTORIAL_MAX, historialAlumna, type TipoRenglon } from '@/lib/equipo/historial';
 import { cambiarPorAlumna, cancelarTardeYRegresar, cuando, reservarPorAlumna } from '@/lib/equipo/reservas';
-import { deshacerCambio, devolverClase } from '@/lib/equipo/saldo';
+import { ajustarPaquete, deshacerCambio, devolverClase } from '@/lib/equipo/saldo';
 import { venderPaquete } from '@/lib/equipo/ventas';
 import { syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
-import { alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
+import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 import { comoEquipo } from '@/lib/equipo/acceso';
 import { DEFAULT_ROLE_TEMPLATES } from '@/lib/permissions/catalog';
@@ -163,5 +165,60 @@ describe('lo que ha pasado', () => {
     const { student } = await import('@/db/schema');
     await db.update(student).set({ active: false }).where(eq(student.id, ana));
     await expect(historialAlumna(db, soporte, ana, NOW)).rejects.toThrow('No encontramos a esa alumna.');
+  });
+});
+
+describe('lo que suma el plan de Alumnas (tarea 1)', () => {
+  it('cada renglón trae de qué es (`tipo`, para su ícono), el mismo que dice su texto; salen los trece', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const gerencia = await makeEquipo(db, 'duena');
+    const { packageId } = await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: efectivo(210000) }, NOW);
+    await venderPaquete(db, gerencia, { studentId: ana, ventaId: randomUUID(), typeKey: '3', pago: { cortesia: true } }, NOW);
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, NOW);
+    const clase = (dia: string) => makeClass(db, studio, dia, '08:00');
+    const [c1, c2, c3, c4, c5, c6] = [
+      await clase('2026-11-24'), await clase('2026-11-25'), await clase('2026-11-26'), await clase('2026-11-27'), await clase('2026-11-28'), await clase('2026-11-29'),
+    ];
+    // Reserva de ella y del equipo, y un cambio de clase.
+    await book(db, alumna(ana), { studentId: ana, classId: c1 }, NOW);
+    const b2 = (await reservarPorAlumna(db, recepcion, { studentId: ana, classId: c2 }, NOW)).bookingId;
+    await cambiarPorAlumna(db, recepcion, { studentId: ana, bookingId: b2, toClassId: c3 }, NOW);
+    // Cancela a tiempo y tarde.
+    const b4 = (await book(db, alumna(ana), { studentId: ana, classId: c4 }, NOW)).bookingId;
+    await cancelBooking(db, alumna(ana), { studentId: ana, bookingId: b4, expected: 'a_tiempo' }, NOW);
+    const b5 = (await book(db, alumna(ana), { studentId: ana, classId: c5 }, NOW)).bookingId;
+    await cancelBooking(db, alumna(ana), { studentId: ana, bookingId: b5, expected: 'tarde' }, at('2026-11-28', '05:00'));
+    // Lo que escriben una clase que cancela el estudio y una pausa (como las pruebas de arriba).
+    await db.insert(creditMovement).values([
+      { packageId, studentId: ana, delta: 1, reason: 'clase_cancelada', actorKind: 'sistema' },
+      { packageId, studentId: ana, delta: 1, reason: 'pausa', actorKind: 'sistema' },
+    ]);
+    // Le regresa una clase y lo deshace (seguidos: si algo cambia en medio, ya no se deshace); luego un ajuste.
+    const b6 = (await book(db, alumna(ana), { studentId: ana, classId: c6 }, NOW)).bookingId;
+    await db.update(booking).set({ status: 'falta' }).where(eq(booking.id, b6));
+    const d = await devolverClase(db, recepcion, { studentId: ana, bookingId: b6, motivo: 'se_enfermo' }, NOW);
+    await deshacerCambio(db, recepcion, { studentId: ana, adjustmentId: d.adjustmentId }, NOW);
+    await ajustarPaquete(db, gerencia, { studentId: ana, packageId, quedan: 20, motivo: 'correccion' }, NOW);
+    // Lo que escribe `darDeAlta` (alumna-datos.ts:98).
+    await logAudit(db, { actorId: recepcion.id, action: 'alumna.alta', entity: 'alumna', entityId: ana, summary: 'Dio de alta a Ana' });
+
+    const h = await historialAlumna(db, gerencia, ana, NOW);
+    const forma: Record<TipoRenglon, RegExp> = {
+      venta: / le vendió 12 clases · /,
+      cortesia: / le dio 3 clases de cortesía$/,
+      paquete: /^El estudio le dio 3 clases$/,
+      reserva: /^(Reservó|.+ le reservó) la clase del /,
+      cambio: / la cambió de la clase del .+ a la del /,
+      cancelacion: /^Canceló a tiempo la clase del /,
+      cancelacion_tarde: /^Canceló tarde la clase del /,
+      clase_cancelada: /^El estudio canceló una clase$/,
+      pausa: /^Su pausa le regresó una clase$/,
+      devolucion: / le regresó una clase · Se enfermó$/,
+      ajuste: / ajustó sus clases \(\+\d+\) · Corrección$/,
+      deshecho: / deshizo: le regresó una clase$/,
+      alta: / la dio de alta$/,
+    };
+    for (const r of h) expect(r.texto, r.tipo).toMatch(forma[r.tipo]);
+    expect(new Set(h.map((r) => r.tipo))).toEqual(new Set(Object.keys(forma)));
   });
 });
