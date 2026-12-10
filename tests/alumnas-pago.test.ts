@@ -140,6 +140,19 @@ describe('la cuenta (cuentaDelPago, en centavos; textos de st6 y pago6h)', () =>
     expect(cuentaDelPago(borrada, DOCE).cuadra).toBe(true);
   });
 
+  it('a mano y luego ya no es la última: si ahí se borra o se reescribe, al volver a ser la última se pone sola; sin tocarla, conserva lo suyo', () => {
+    const tres = con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1000'), escribe('tarjeta', '1000'), toca('transferencia'));
+    expect(tres.aMano).toEqual({ tarjeta: true });
+    for (const texto of ['', '600']) {
+      const e = tocarForma(escribirMonto(tres, 'tarjeta', texto), 'transferencia');
+      expect(montos(e), texto).toEqual([['efectivo', 1, 100000, false], ['tarjeta', 2, 110000, true]]);
+      expect(cuentaDelPago(e, DOCE).cuadra, texto).toBe(true);
+    }
+    const sinTocarla = tocarForma(tres, 'transferencia');
+    expect(montos(sinTocarla)).toEqual([['efectivo', 1, 100000, false], ['tarjeta', 2, 100000, false]]);
+    expect(estado(sinTocarla)).toMatchObject({ tipo: 'faltan', boton: 'Faltan $100' });
+  });
+
   it('quitar la de en medio con montos escritos: las otras se quedan con lo suyo y la última se sigue poniendo sola', () => {
     const tres = con(toca('efectivo'), toca('tarjeta'), toca('transferencia'), escribe('efectivo', '500'), escribe('tarjeta', '1000'));
     const sinTarjeta = tocarForma(tres, 'tarjeta');
