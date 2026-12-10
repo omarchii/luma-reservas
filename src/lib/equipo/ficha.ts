@@ -253,7 +253,7 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
 
   return {
     alumna: { id: s.id, name: s.name, lastName: s.lastName, email: s.email, phone: s.phone, birthDate: s.birthDate, memberSince: s.memberSince, image: s.image },
-    sena: (await evaluarAlumnas(db, [{ id: s.id, createdAt: s.createdAt }], now)).get(s.id)!.sena,
+    sena: (await evaluarAlumnas(db, [{ id: s.id, createdAt: s.createdAt }], now, rules)).get(s.id)!.sena,
     saldo: saldoResumen(pkgs, hoy),
     paquete,
     enFila: fila,
