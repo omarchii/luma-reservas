@@ -18,7 +18,8 @@ const PHRASE: Record<PermissionKey, string> = {
   'lista.corregir': 'corregir una lista',
   'salud.ver_propias': 'ver lo de salud en sus clases',
   'salud.ver_todas': 'ver lo de salud en todas las clases',
-  'clases.nota': 'escribir la nota de la clase',
+  'clases.nota': 'escribir la nota de las clases que da',
+  'clases.nota_todas': 'escribir la nota en todas las clases',
   'reservas.alumnas': 'reservar por una alumna',
   'pausas.contestar': 'contestar pausas',
   'clases.cancelar': 'cancelar una clase o cerrar un día',
@@ -33,7 +34,7 @@ const PHRASE: Record<PermissionKey, string> = {
   'clases.devolver': 'devolver una clase',
   'clases.devolver_vencido': 'devolver una clase con el paquete vencido',
   'saldo.ajustar': 'ajustar clases y vigencia',
-  'clases.abrir': 'abrir una clase o un día antes',
+  'clases.abrir': 'agregar una clase o abrir un día antes',
   'ajustes.ver': 'ver los paquetes y las políticas',
   'horario.editar': 'cambiar el horario y los reformers',
   'paquetes.editar': 'cambiar los paquetes',
@@ -57,7 +58,8 @@ const SHORT: Record<PermissionKey, string> = {
   'lista.corregir': 'corregir listas',
   'salud.ver_propias': 'salud en sus clases',
   'salud.ver_todas': 'salud en todas las clases',
-  'clases.nota': 'la nota de la clase',
+  'clases.nota': 'la nota de sus clases',
+  'clases.nota_todas': 'la nota en todas las clases',
   'reservas.alumnas': 'reservar por alumnas',
   'pausas.contestar': 'pausas',
   'clases.cancelar': 'cancelar clases',
@@ -80,10 +82,11 @@ const SHORT: Record<PermissionKey, string> = {
   'textos.editar': 'los textos y el ícono',
 };
 
-/** "Sus clases" va dentro de "todas las clases": quien ve todas no necesita la versión de las suyas. */
+/** «Sus clases» va dentro de «todas las clases», y la nota de las que da, dentro de la de todas: con la de todas, la otra sobra. */
 const COVERED_BY: Partial<Record<PermissionKey, PermissionKey>> = {
   'clases.ver_propias': 'clases.ver_todas',
   'salud.ver_propias': 'salud.ver_todas',
+  'clases.nota': 'clases.nota_todas',
 };
 const covered = (set: ReadonlySet<PermissionKey>, k: PermissionKey) => {
   const by = COVERED_BY[k];

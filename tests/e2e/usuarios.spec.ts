@@ -44,14 +44,14 @@ test.describe('con la dueña', () => {
     await expect(page.getByText('Todavía no elige su contraseña.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Reenviar invitación' })).toBeVisible();
     await expect(
-      page.getByText('Gaby puede proponer cambios a su perfil, ver sus clases, pasar lista en sus clases, ver lo de salud en sus clases y escribir la nota de la clase. Nada más.'),
+      page.getByText('Gaby puede proponer cambios a su perfil, ver sus clases, pasar lista en sus clases, ver lo de salud en sus clases y escribir la nota de las clases que da. Nada más.'),
     ).toBeVisible();
 
     const permiso = page.getByRole('switch', { name: 'Proponer cambios a su perfil' });
     await expect(permiso).toBeChecked();
     await permiso.click();
     // La frase cambia al momento; lo guardado se sabe cuando aparece Deshacer y el interruptor ya no está ocupado.
-    await expect(page.getByText('Gaby puede ver sus clases, pasar lista en sus clases, ver lo de salud en sus clases y escribir la nota de la clase. Nada más.')).toBeVisible();
+    await expect(page.getByText('Gaby puede ver sus clases, pasar lista en sus clases, ver lo de salud en sus clases y escribir la nota de las clases que da. Nada más.')).toBeVisible();
     await expect(page.getByText('Listo. Gaby ya no puede proponer cambios a su perfil.')).toBeVisible();
     await expect(permiso).not.toHaveAttribute('aria-busy', 'true');
     await expect(permiso).not.toBeChecked();

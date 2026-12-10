@@ -29,9 +29,9 @@ describe('syncCatalog', () => {
   it('carga las plantillas por defecto', async () => {
     await syncCatalog(db);
     expect(await getRoleTemplate(db, 'coach')).toEqual(['perfil.proponer', 'clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota']);
-    // +6 de Alumnas, 2026-12-07; +1 de Ajustes (ver paquetes y políticas), 2b
+    // +6 de Alumnas, 2026-12-07; +1 de Ajustes (ver paquetes y políticas), 2b; +1 la nota en todas las clases (plan de Ajustes)
     expect(await getRoleTemplate(db, 'recepcion')).toEqual([
-      'clases.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar',
+      'clases.ver_todas', 'clases.nota', 'clases.nota_todas', 'reservas.alumnas', 'pausas.contestar',
       'alumnas.ver', 'alumnas.alta', 'alumnas.datos', 'alumnas.nota', 'paquetes.vender', 'clases.devolver',
       'ajustes.ver',
     ]);

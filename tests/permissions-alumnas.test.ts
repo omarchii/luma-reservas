@@ -18,7 +18,11 @@ describe('permisos de Alumnas', () => {
   it('están en el catálogo, en el grupo «Alumnas» y en las plantillas de Gerencia y Recepción; la coach no trae ninguno', () => {
     const keys = PERMISSION_CATALOG.map((p) => p.key as string);
     for (const k of NUEVOS) expect(keys).toContain(k);
-    expect(PERMISSION_GROUPS.find((g) => g.id === 'alumnas')!.items.map((i) => i.key)).toEqual(NUEVOS);
+    // El orden del dibujo: la nota de la alumna, al final.
+    expect(PERMISSION_GROUPS.find((g) => g.id === 'alumnas')!.items.map((i) => i.key)).toEqual([
+      'alumnas.ver', 'alumnas.alta', 'alumnas.datos', 'paquetes.vender', 'paquetes.cortesia', 'clases.devolver',
+      'clases.devolver_vencido', 'saldo.ajustar', 'alumnas.nota',
+    ]);
     expect(NUEVOS.filter((k) => DEFAULT_ROLE_TEMPLATES.duena.includes(k))).toEqual(NUEVOS);
     expect(NUEVOS.filter((k) => DEFAULT_ROLE_TEMPLATES.recepcion.includes(k))).toEqual(RECEPCION);
     expect(NUEVOS.filter((k) => DEFAULT_ROLE_TEMPLATES.coach.includes(k))).toEqual([]);
