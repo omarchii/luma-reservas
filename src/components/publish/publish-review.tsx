@@ -216,6 +216,10 @@ export function PublishReview({ cabeza }: { cabeza?: React.ReactNode }) {
             <p className="break-words">{preguntar.summary}</p>
           </div>
         )}
+        {/* La frase de apoyo del dibujo (`b1-pie`): qué pasa si dice que sí. */}
+        <p className="mt-3 flex items-center gap-2 text-sm text-muted-ink">
+          <Undo2 aria-hidden className="size-4 shrink-0 text-em" /> Vuelve a como está hoy en tu página.
+        </p>
       </Sheet>
     </div>
   );

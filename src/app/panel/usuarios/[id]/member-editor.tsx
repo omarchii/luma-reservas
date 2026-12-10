@@ -358,7 +358,7 @@ export function MemberEditor({
       )}
 
       {/* Dos columnas en computadora, si caben: a 1024 con la letra más grande, una (los permisos quedaban en renglones de dos palabras). */}
-      <div className="grid grid-cols-1 gap-6 lg:items-start lg:@min-[43rem]:grid-cols-[340px_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-6 lg:items-start lg:@min-[43rem]:grid-cols-[340px_minmax(0,48rem)]">
         {/* Quién es */}
         <aside className="lg:@min-[43rem]:sticky lg:@min-[43rem]:top-22">
           <section aria-label="Datos de la cuenta" className={cn(card, 'flex flex-col gap-4')}>

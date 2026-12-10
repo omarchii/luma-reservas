@@ -26,7 +26,7 @@ export default async function AvisosPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[42.5rem] flex-col gap-4">
-      <PageHead id={TITLE_ID} eyebrow="Para ti" title="Avisos" parte className="rise" />
+      <PageHead id={TITLE_ID} eyebrow="Para ti" title="Avisos" className="rise" />
       {avisos.length === 0 ? (
         <Card className="rise gap-0 p-0" style={{ '--i': 1 } as React.CSSProperties}>
           <EmptyState enTarjeta className="px-11 py-16" icon={<Bell />} title="Todo en calma">

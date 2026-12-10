@@ -300,7 +300,7 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
             </Button>
           }
         />
-        <section aria-label="Tu propuesta" className="rise flex flex-col gap-4" style={{ '--i': 1 } as React.CSSProperties}>
+        <section aria-label="Tu propuesta" className="rise flex max-w-3xl flex-col gap-4" style={{ '--i': 1 } as React.CSSProperties}>
           <ProposalSteps stage={stage} />
           <span role="status" className="sr-only">
             {statusText}
@@ -309,7 +309,7 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
           {estado && <Card className="gap-0 px-5 py-2 lg:px-6 lg:py-2.5">{estado}</Card>}
         </section>
 
-        <form ref={formRef} onSubmit={(e) => void onSubmit(e)} noValidate className="flex min-w-0 flex-col gap-4">
+        <form ref={formRef} onSubmit={(e) => void onSubmit(e)} noValidate className="flex max-w-3xl min-w-0 flex-col gap-4">
           <Card className="rise gap-2 p-5 lg:p-6" style={{ '--i': 2 } as React.CSSProperties}>
             <div id="perfil-photo">
               <PhotoPicker

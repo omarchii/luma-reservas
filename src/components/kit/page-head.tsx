@@ -49,7 +49,7 @@ export function PageHead({
   eyebrowPhoneOnly?: boolean;
   /** La descripción solo en computadora: en celular se quita primero (D-54), sin dejar su margen. */
   descriptionDesktopOnly?: boolean;
-  /** Una parte de la barra (Inicio), o Cuenta y Avisos, no una hija: en celular el título va a 30. */
+  /** Una parte de la barra (Inicio), no una hija: en celular el título va a 30. Cuenta, Avisos y Mi perfil van a 27 (`d-sal2`). */
   parte?: boolean;
 }) {
   return (

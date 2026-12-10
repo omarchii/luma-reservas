@@ -66,6 +66,7 @@ export function CardPreview({
       )}
       {shown && (
         <WebTeamCard
+          enTarjeta
           name={shown.name}
           role={shown.role}
           certification={shown.certification}

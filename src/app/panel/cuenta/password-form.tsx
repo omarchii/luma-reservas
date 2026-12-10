@@ -135,6 +135,8 @@ export function PasswordForm({ lastChanged }: { lastChanged: string | null }) {
                 name="new-password"
                 autoComplete="new-password"
                 placeholder={PASSWORD_RULE}
+                // En celular la regla entera cabe junto a «Mostrar».
+                className="placeholder:text-ellipsis max-lg:placeholder:text-[0.8125rem]"
                 value={nueva}
                 onChange={(e) => {
                   setNueva(e.target.value);
