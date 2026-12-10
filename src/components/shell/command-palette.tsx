@@ -49,6 +49,9 @@ function anotherDialogOpen(own: HTMLElement | null) {
 /** Ctrl, ⌘, Mayús o la rueda: el navegador abre el enlace en otra pestaña o ventana, como siempre. */
 const opensElsewhere = (e: React.MouseEvent) => e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey;
 
+/** El resultado que sale primero con lo escrito. */
+const primero = (items: SearchItem[], escrito: string) => groupItems(matchItems(items, escrito)).flatMap((g) => g.items)[0];
+
 const LOAD_FAILED = 'No pude cargar la búsqueda. Revisa tu conexión y toca «Volver a intentar».';
 
 /**
@@ -80,6 +83,8 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
   const request = useRef(0);
   // Enter antes de que llegue la lista: lo escrito en ese momento. Se abre su primer resultado cuando llegue.
   const pendingEnter = useRef<string | null>(null);
+  // Las personas en cuanto llegan, aunque la lista todavía no se pinte: un Enter en ese momento abre, no se queda esperando.
+  const llegaron = useRef<SearchItem[] | null>(null);
   // Se cerró para preguntar «¿Salir sin guardar?»: el buscador no devuelve el foco (se lo quitaría a la hoja); la hoja lo
   // devuelve al botón de la barra al cerrarse.
   const preguntando = useRef(false);
@@ -111,11 +116,12 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
             setError(`${r.message} Toca «Volver a intentar».`);
             return;
           }
+          llegaron.current = r.data;
           setPeople(r.data);
           const typed = pendingEnter.current;
           if (typed !== null) {
             pendingEnter.current = null;
-            go(groupItems(matchItems(r.data, typed)).flatMap((g) => g.items)[0]);
+            go(primero(r.data, typed));
           }
         },
         () => {
@@ -198,8 +204,9 @@ export function CommandPalette({ permissions }: { permissions: ReadonlySet<Permi
       // Enter que confirma una palabra del teclado del idioma (IME) no abre nada.
       if (e.nativeEvent.isComposing || e.keyCode === 229) return;
       e.preventDefault();
-      if (waiting) pendingEnter.current = query;
-      else go(flat[current]);
+      if (!waiting) go(flat[current]);
+      else if (llegaron.current) go(primero(llegaron.current, query));
+      else pendingEnter.current = query;
     }
   };
 
