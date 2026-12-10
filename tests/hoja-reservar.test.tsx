@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 vi.mock('@/app/panel/clases/actions', () => ({ buscarAlumnasAction: vi.fn(), diaAction: vi.fn(), claseAction: vi.fn(), reservarPorAlumnaAction: vi.fn(), cambiarPorAlumnaAction: vi.fn() }));
 vi.mock('@/components/panel/listo', () => ({ avisarListo: vi.fn() }));
@@ -48,7 +48,7 @@ const tomado = (n: number, name: string): LugarEquipo => ({
 const acceso = { ver: true, esSuya: false, pasarLista: true, corregirLista: true, salud: false, nota: true, cancelar: true, mover: true, cambiarCoach: true, reservar: true, entrega: true };
 const clase = (lugares: LugarEquipo[], c: Partial<ClaseEquipo> = {}): ClaseEquipo => ({
   id: 'k1', localDate: '2026-12-09', time: '10:00', startsAt: new Date('2026-12-09T15:00:00Z'), durationMinutes: 50, status: 'programada', terminada: false,
-  cancelReason: null, movidaDe: null, coach, ocupados: lugares.filter((l) => l.reserva).length, lugares, nota: null, fila: [], acceso, ...c,
+  cancelReason: null, cancelada: null, movidaDe: null, coach, ocupados: lugares.filter((l) => l.reserva).length, lugares, nota: null, fila: [], ofreceLugar: false, acceso, ...c,
 });
 const dos = clase([tomado(1, 'Camila'), tomado(2, 'Renata'), tomado(3, 'Valentina'), libre(4), libre(5)]);
 const llena = clase([1, 2, 3, 4, 5].map((n) => tomado(n, `A${n}`)));
@@ -135,6 +135,14 @@ describe('lo que dice el servidor', () => {
 });
 
 describe('la hoja de reservar', () => {
+  // La hoja lee la fecha de hoy: fija en el día de la clase, o el 10 de diciembre la pista dice «Hoy» en vez de «Jue 10».
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-09T14:00:00Z') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('desde una clase y sin alumna: el boleto y buscarla; «Es una alumna nueva» solo si Alumnas la puso', () => {
     const sin = renderToStaticMarkup(<PasosReservar dia="2026-12-09" clase={dos} permisos={permisos} cerrar={nada} entradas={vacias} />);
     expect(sin).toContain('10:00 AM');

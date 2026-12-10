@@ -17,6 +17,7 @@ import { buscarAlumnas, cambiarPorAlumna, cancelarPorAlumna, cancelarTardeYRegre
 import { DIAS_VENCIDO, MOTIVOS_DEVOLVER } from '@/lib/equipo/saldo';
 import { semanaParaEquipo } from '@/lib/equipo/semana';
 import { entrada, id, idAlumna, motivo, runEquipoAction, runEquipoRead, texto } from '@/lib/equipo/sesion';
+import { ventanaDeDias } from '@/lib/panel/clases/ventana';
 
 /*
  * Acciones del panel para las clases (sin páginas todavía). Solo traducen: sesión → `Equipo` → servicio → ActionResult.
@@ -88,6 +89,10 @@ export async function cuadroAbrirAction(dia: string) {
 /** La alumna desde la clase: su paquete; su teléfono y su salud, según el permiso de quien la ve. */
 export async function alumnaDeLaClaseAction(input: { classId: string; bookingId: string }) {
   return runEquipoRead(async (e) => alumnaDeLaClase(db, e, entrada(alumnaDeLaClaseSchema, input), new Date()));
+}
+/** Los días que Clases recorre en celular y cómo está cada uno (hoy, hasta dónde ven las alumnas, abiertos antes, armado). */
+export async function ventanaDeDiasAction() {
+  return runEquipoRead(async (e) => ventanaDeDias(db, e, new Date()));
 }
 
 export async function pasarListaAction(input: { bookingId: string; mark: 'llego' | 'falta' | 'sin_marcar' }) {

@@ -24,6 +24,7 @@ vi.mock('@/lib/session', () => ({
   requireMember: async () => state.session && (state.session.viewed ?? state.session.real),
 }));
 vi.mock('next/cache', () => ({ revalidatePath: (...a: unknown[]) => state.revalidados.push(a) }));
+vi.mock('server-only', () => ({}));
 
 /** Al equipo no se le habla como a la alumna: ningún texto que le llegue dice «tu», «tus», «tienes» ni «te». */
 const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
