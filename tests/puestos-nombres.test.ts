@@ -11,6 +11,7 @@ import {
   SOPORTE_NOMBRE,
   esPuestoDeSiempre,
   inicialDe,
+  limpiarNombre,
   normalizarNombre,
   ordenEnFiltro,
   ordenarPuestos,
@@ -36,6 +37,25 @@ describe('los tres de siempre, por su clave', () => {
     expect(esPuestoDeSiempre('Gerencia')).toBe(false);
     expect(esPuestoDeSiempre(null)).toBe(false);
     expect(esPuestoDeSiempre(undefined)).toBe(false);
+  });
+});
+
+describe('limpiarNombre (como se guarda el nombre)', () => {
+  it('quita lo que no se ve: ancho cero, marcas de dirección, guion suave, selector de variante y rellenos en blanco', () => {
+    for (const raro of ['Re\u200bdes', 'Redes\u200e', 'Re\u00addes', 'Redes\ufe0f', '\u2060Redes', '\ufeffRedes', ' Redes\u2800']) {
+      expect(limpiarNombre(raro)).toBe('Redes');
+      expect(normalizarNombre(raro)).toBe('redes');
+    }
+    for (const vacio of ['', '  ', '\u200b', '\u00ad', '\u3164', '\u2800', '\u0007']) expect(limpiarNombre(vacio)).toBe('');
+  });
+
+  it('junta espacios, tabuladores y controles en un espacio, y junta cada letra con su acento', () => {
+    expect(limpiarNombre('  Redes\t sociales\n')).toBe('Redes sociales');
+    expect(limpiarNombre('Redes\u0007sociales')).toBe('Redes sociales');
+    expect(limpiarNombre('Diseño'.normalize('NFD'))).toBe('Diseño'.normalize('NFC'));
+    expect([...limpiarNombre('a\u0301'.repeat(24))]).toHaveLength(24);
+    // Con un invisible entre la letra y su acento, también quedan en una sola.
+    expect(limpiarNombre('a\u200b\u0301')).toBe('\u00e1');
   });
 });
 

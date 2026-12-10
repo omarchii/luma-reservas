@@ -80,7 +80,10 @@ describe('las acciones de los puestos', () => {
     expect(await crearPuestoAction({ nombre: 'Redes', permisos: ['estudio.ver'] })).toMatchObject({ ok: false, message: SIN_PERMISO });
     await entra(g, mary);
     expect(await crearPuestoAction({ nombre: 'Redes', permisos: ['estudio.ver'] })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
+    const coach = (await puestoPorClave(db, 'coach'))!;
+    expect(await guardarPuestoAction({ clave: 'coach', permisos: ['estudio.ver'], marca: coach.marca })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
     expect(await quitarPuestoAction({ clave: 'coach' })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
+    expect(await puestoPorClave(db, 'coach')).toEqual(coach);
     expect(await listarPuestos(db)).toHaveLength(3);
   });
 });

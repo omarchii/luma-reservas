@@ -141,8 +141,8 @@ export const PUESTOS_DE_SIEMPRE = ['duena', 'recepcion', 'coach'] as const;
 export type PuestoDeSiempre = (typeof PUESTOS_DE_SIEMPRE)[number];
 export function esPuestoDeSiempre(clave: string | null | undefined): clave is PuestoDeSiempre;
 export const NOMBRE_MAX = 24;
-/** NFD sin diacríticos, minúsculas, espacios juntos y sin orillas: igual que el buscador de src/lib/equipo/reservas.ts. */
-export function normalizarNombre(nombre: string): string;
+/** `limpiarNombre`: como se guarda, sin lo que no se ve (\p{DI}), espacios juntos, sin orillas y en NFC. `normalizarNombre`: limpia y luego NFD sin diacríticos y en minúsculas (como el buscador de src/lib/equipo/reservas.ts). */
+export function limpiarNombre(nombre: string): string; export function normalizarNombre(nombre: string): string;
 /** Ya normalizados: «Soporte», «Sin puesto», «Todas» y «Coaches» son opciones del filtro. */
 export const NOMBRES_RESERVADOS: readonly string[]; // ['soporte', 'sin puesto', 'todas', 'coaches']
 /** La primera letra del nombre, en mayúscula (para el círculo de un puesto agregado). */
@@ -4686,8 +4686,8 @@ afterEach(async () => ctx?.closeExtras());
 afterAll(async () => ctx?.stop());
 
 const { overlap } = overlapTools(() => ctx);
-/** Guardar y quitar bloquean la fila del puesto con FOR UPDATE. */
-const holdPuesto = (clave: string) => (tx: Tx) => tx.select({ clave: puesto.clave }).from(puesto).where(eq(puesto.clave, clave)).for('update');
+/** `holdPuesto`: FOR UPDATE, como guardar y quitar. `holdDandolo`: KEY SHARE, como quien está dando el puesto (A6 y la llave de `user.role`). */
+const holdPuesto = (clave: string) => (tx: Tx) => tx.select({ clave: puesto.clave }).from(puesto).where(eq(puesto.clave, clave)).for('update'); const holdDandolo = (clave: string) => (tx: Tx) => tx.select({ clave: puesto.clave }).from(puesto).where(eq(puesto.clave, clave)).for('key share');
 /** Crear, guardar y quitar toman primero el candado de las cuentas (`lockAccountAdmin`). */
 const holdCuentas = (tx: Tx) => tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:cuentas.gestionar'))`);
 const rolDe = async (id: string) => (await ctx.db.select({ role: user.role }).from(user).where(eq(user.id, id)))[0]?.role;
@@ -4697,7 +4697,7 @@ describe('dos personas a la vez', () => {
     const { clave } = await crearPuesto(ctx.db, gerencia, { nombre: 'Redes', permisos: ['estudio.ver'] });
     const visto = (await puestoPorClave(ctx.db, clave))!;
     const r = await overlap(
-      holdPuesto(clave),
+      holdDandolo(clave),
       [
         () => guardarPuesto(ctx.db, gerencia, { clave, permisos: ['estudio.ver', 'galeria.editar'], marca: visto.marca }),
         () => guardarPuesto(ctx.db, otra, { clave, nombre: 'Fotos', permisos: ['web.publicar'], marca: visto.marca }),
@@ -4780,7 +4780,7 @@ describe('quitar mientras alguien recibe el puesto', () => {
 ```
 
 Notas de la prueba:
-- **El primer caso prueba el FOR UPDATE:** el `hold` toma la fila del puesto; si `guardarPuesto` no la pidiera, la primera operación no esperaría y `lockWaiters` se cansaría a los 15 s con «Las operaciones no llegaron a esperar el candado».
+- **El primer caso prueba el FOR UPDATE:** el `hold` toma la fila con `FOR KEY SHARE`, como quien está dando el puesto, y solo un `FOR UPDATE` espera a ese candado. Con un `hold` de `FOR UPDATE` no probaba nada: al guardar la plantilla, la llave de `role_template` ya pide `KEY SHARE` y también esperaba. Sin el `FOR UPDATE` de `guardarPuesto`, `lockWaiters` se cansa a los 15 s con «Las operaciones no llegaron a esperar el candado».
 - **Los dos casos de «la base frena»:** la otra conexión deja la fila insertada sin terminar; la revisión de `nombreOcupado` no la ve y el `insert` (o el `update` del nombre) espera al índice único: al terminar la otra, 23505 y `PUESTO_REPETIDO`.
 - **El último, en orden:** `quitarPuesto` se forma primero por la fila (con el candado de las cuentas ya tomado); el `update` de Lu, detrás (su llave pide `KEY SHARE`). Al soltar, quitar la toma, no ve a nadie, la borra; la llave de Lu ya no encuentra el puesto.
 

@@ -5,7 +5,7 @@ import { puesto, roleTemplate, user } from '@/db/schema';
 import { CambioMientrasError, MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { isPgCode } from '@/lib/errors';
 import { sortByCatalog } from '@/lib/permissions/catalog';
-import { syncCatalog, type Actor } from '@/lib/permissions/service';
+import { setUserPermission, syncCatalog, type Actor } from '@/lib/permissions/service';
 import { PUESTO_REPETIDO, crearPuesto, guardarPuesto, quitarPuesto, type Quitado } from '@/lib/puestos/cambiar';
 import { puestoPorClave } from '@/lib/puestos/leer';
 import { makeMember } from '../helpers/db';
@@ -96,6 +96,28 @@ describe('dos personas a la vez', () => {
     ]);
     expect(reason(r[0])).toMatchObject({ message: PUESTO_REPETIDO, field: 'nombre' });
     expect((await puestoPorClave(ctx.db, clave))!.nombre).toBe('Limpieza');
+  });
+});
+
+describe('perder «Manejar las cuentas» mientras guarda', () => {
+  it('crear, guardar y quitar esperan a quien se lo está quitando (candado de las cuentas) y ya no pueden', async () => {
+    const dani = await makeMember(ctx.db, { name: 'Dani', role: 'duena' });
+    const { clave } = await crearPuesto(ctx.db, gerencia, { nombre: 'Tienda', permisos: ['estudio.ver'] });
+    const visto = (await puestoPorClave(ctx.db, clave))!;
+    const r = await overlap<unknown>(
+      holdCuentas,
+      [
+        () => setUserPermission(ctx.db, otra, dani.id, 'cuentas.gestionar', false),
+        () => crearPuesto(ctx.db, dani, { nombre: 'Bazar', permisos: ['estudio.ver'] }),
+        () => guardarPuesto(ctx.db, dani, { clave, permisos: ['web.publicar'], marca: visto.marca }),
+        () => quitarPuesto(ctx.db, dani, { clave }),
+      ],
+      { inOrder: true },
+    );
+    expect(r[0].status).toBe('fulfilled');
+    for (const x of r.slice(1)) expect(reason(x)).toMatchObject({ message: 'No tienes permiso para hacer esto. Pídele acceso a gerencia.' });
+    expect(await puestoPorClave(ctx.db, clave)).toEqual(visto);
+    expect(await ctx.db.select().from(puesto).where(eq(puesto.nombreComparar, 'bazar'))).toEqual([]);
   });
 });
 

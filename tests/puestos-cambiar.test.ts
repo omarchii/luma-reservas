@@ -4,7 +4,7 @@ import type { Db } from '@/db';
 import { auditLog, puesto, roleTemplate, user } from '@/db/schema';
 import { CambioMientrasError, MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { sortByCatalog, type PermissionKey } from '@/lib/permissions/catalog';
-import { getUserPermissions, setUserPermission, syncCatalog } from '@/lib/permissions/service';
+import { getUserPermissions, setUserPermission, syncCatalog, type Actor } from '@/lib/permissions/service';
 import {
   PUESTO_NOMBRE_FIJO,
   PUESTO_NOMBRE_LARGO,
@@ -41,6 +41,9 @@ vi.mock('@/lib/puestos/leer', async (orig) => {
 const SIN_PERMISO = 'No tienes permiso para hacer esto. Pídele acceso a gerencia.';
 const NO_SE_QUITA = 'Este puesto no se quita.';
 const NO_EXISTE = 'p_noexiste00';
+/** Se ven igual que «Redes» (ya existe), «Soporte» (del filtro) o «Gerencia» (de siempre), con algo que no se ve. */
+const OTRA_VEZ_REDES_O_DEL_FILTRO = ['Re\u200bdes', 'Redes\u200e', 'Re\u00addes', 'Redes\ufe0f', 'Soporte\u200b', '\u2060Gerencia'];
+const SIN_NADA_A_LA_VISTA = ['\u00ad', '\u3164', '\u2800'];
 
 let db: Db;
 beforeEach(async () => {
@@ -96,6 +99,23 @@ describe('crearPuesto', () => {
     expect((await listarPuestos(db)).map((p) => p.nombre).sort()).toEqual(['Coach', 'Diseño', 'Gerencia', 'Recepción', 'b'.repeat(24)].sort());
   });
 
+  it('lo que no se ve no hace otro nombre: ni repetido, ni del filtro, ni vacío', async () => {
+    const g = await makeMember(db, { name: 'Ximena' });
+    const con = (nombre: string) => fallo(crearPuesto(db, g, { nombre, permisos: ['estudio.ver'] }));
+    await crearPuesto(db, g, { nombre: 'Redes', permisos: ['estudio.ver'] });
+    for (const nombre of OTRA_VEZ_REDES_O_DEL_FILTRO) expect(await con(nombre)).toEqual({ message: PUESTO_REPETIDO, field: 'nombre' });
+    for (const nombre of SIN_NADA_A_LA_VISTA) expect(await con(nombre)).toEqual({ message: PUESTO_SIN_NOMBRE, field: 'nombre' });
+    expect(await listarPuestos(db)).toHaveLength(4);
+    expect((await crearPuesto(db, g, { nombre: 'Diseño'.normalize('NFD'), permisos: ['estudio.ver'] })).nombre).toBe('Diseño'.normalize('NFC'));
+    expect((await crearPuesto(db, g, { nombre: 'Redes\tsociales', permisos: ['estudio.ver'] })).nombre).toBe('Redes sociales');
+  });
+
+  it('el largo cuenta letras aunque el acento venga aparte: 24 caben y 25 no', async () => {
+    const g = await makeMember(db, { name: 'Ximena' });
+    expect((await crearPuesto(db, g, { nombre: 'a\u0301'.repeat(24), permisos: ['estudio.ver'] })).nombre).toBe('\u00e1'.repeat(24));
+    expect(await fallo(crearPuesto(db, g, { nombre: 'a\u0301'.repeat(25), permisos: ['estudio.ver'] }))).toEqual({ message: PUESTO_NOMBRE_LARGO, field: 'nombre' });
+  });
+
   it('empieza con al menos un permiso; uno que no existe no pasa; nada se crea', async () => {
     const g = await makeMember(db, { name: 'Ximena' });
     expect(await fallo(crearPuesto(db, g, { nombre: 'Redes', permisos: [] }))).toEqual({ message: PUESTO_SIN_PERMISOS });
@@ -112,6 +132,29 @@ describe('crearPuesto', () => {
     // Su sesión todavía dice que puede; la base, no.
     expect((await fallo(crearPuesto(db, g, { nombre: 'Redes', permisos: ['estudio.ver'] }))).message).toBe(SIN_PERMISO);
     expect(await listarPuestos(db)).toHaveLength(3);
+  });
+
+  it('guardar y quitar piden lo mismo: sin el permiso en la sesión o en la base, no, y nada cambia', async () => {
+    const g = await makeMember(db, { name: 'Ximena' });
+    const otra = await makeMember(db, { name: 'Valeria' });
+    const { clave } = await crearPuesto(db, g, { nombre: 'Redes', permisos: ['estudio.ver'] });
+    const visto = (await puestoPorClave(db, clave))!;
+    const noPuede = async (quien: Actor) => {
+      expect(await fallo(guardarPuesto(db, quien, { clave, nombre: 'Fotos', permisos: ['web.publicar'], marca: visto.marca }))).toEqual({ message: SIN_PERMISO });
+      expect(await fallo(quitarPuesto(db, quien, { clave }))).toEqual({ message: SIN_PERMISO });
+      expect(await puestoPorClave(db, clave)).toEqual(visto);
+    };
+    await noPuede(await makeMember(db, { name: 'Mary', role: 'recepcion' }));
+    // Su sesión todavía no dice que puede, aunque la base sí: lo frena assertCan.
+    await noPuede({ ...g, permissions: new Set() });
+    // Al revés, se lo quitaron después de entrar: lo frena assertActorStillCan.
+    await setUserPermission(db, otra, g.id, 'cuentas.gestionar', false);
+    await noPuede(g);
+    // Y con la cuenta desactivada.
+    await db.update(user).set({ active: false }).where(eq(user.id, otra.id));
+    await noPuede(otra);
+    expect(await bitacora('puesto.cambiar')).toEqual([]);
+    expect(await bitacora('puesto.quitar')).toEqual([]);
   });
 
   it('claveNueva: «p_» y 10 letras o números; nunca la de uno de los tres', () => {
@@ -176,6 +219,21 @@ describe('guardarPuesto', () => {
     expect((await puestoPorClave(db, clave))!.nombre).toBe('Redes');
   });
 
+  it('renombrar con algo que no se ve: repetido, del filtro o vacío no pasan; el mismo nombre no es un cambio', async () => {
+    const g = await makeMember(db, { name: 'Ximena' });
+    await crearPuesto(db, g, { nombre: 'Redes', permisos: ['estudio.ver'] });
+    const { clave } = await crearPuesto(db, g, { nombre: 'Fotos', permisos: ['estudio.ver'] });
+    const visto = (await puestoPorClave(db, clave))!;
+    const a = (nombre: string) => guardarPuesto(db, g, { clave, nombre, permisos: visto.permisos, marca: visto.marca });
+    for (const nombre of OTRA_VEZ_REDES_O_DEL_FILTRO) expect(await fallo(a(nombre))).toEqual({ message: PUESTO_REPETIDO, field: 'nombre' });
+    for (const nombre of SIN_NADA_A_LA_VISTA) expect(await fallo(a(nombre))).toEqual({ message: PUESTO_SIN_NOMBRE, field: 'nombre' });
+    expect(await fallo(a('a\u0301'.repeat(25)))).toEqual({ message: PUESTO_NOMBRE_LARGO, field: 'nombre' });
+    expect(await a('Fo\u200btos')).toEqual({ clave, nombre: 'Fotos', cambioNombre: false, marca: visto.marca });
+    expect(await puestoPorClave(db, clave)).toEqual(visto);
+    expect(await bitacora('puesto.cambiar')).toEqual([]);
+    expect(await a('Redes\tsociales')).toMatchObject({ nombre: 'Redes sociales', cambioNombre: true });
+  });
+
   it('con la marca vieja: «Alguien cambió esto mientras lo veías.», con lo de ahora, y no guarda', async () => {
     const g = await makeMember(db, { name: 'Ximena' });
     const otra = await makeMember(db, { name: 'Valeria' });
@@ -209,6 +267,8 @@ describe('quitarPuesto', () => {
     expect(await db.select().from(roleTemplate).where(eq(roleTemplate.role, clave))).toEqual([]);
     const [b] = await bitacora('puesto.quitar');
     expect(b).toMatchObject({ actorId: g.id, entity: 'puesto', entityId: clave, summary: 'Quitó el puesto Redes' });
+    // Con qué empezaba, para volver a crearlo igual: no hay «Deshacer».
+    expect(b.fields).toEqual(rastro(['estudio.ver', 'web.publicar'], []));
     await crearPuesto(db, g, { nombre: 'Redes', permisos: ['estudio.ver'] }); // «Lo puedes volver a crear cuando quieras.»
   });
 

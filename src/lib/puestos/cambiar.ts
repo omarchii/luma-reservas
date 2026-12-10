@@ -7,10 +7,9 @@ import { CambioMientrasError } from '@/lib/ajustes/marca';
 import { logAudit } from '@/lib/audit';
 import { UserFacingError, frenaElBorrado, isUniqueViolation } from '@/lib/errors';
 import { isPermissionKey, sortByCatalog, type PermissionKey } from '@/lib/permissions/catalog';
-import { assertActorStillCan, assertCan, lockAccountAdmin, type Actor } from '@/lib/permissions/service';
-import { sinTextoVisible } from '@/lib/validation';
+import { assertActorStillCan, assertCan, getRoleTemplate, lockAccountAdmin, type Actor } from '@/lib/permissions/service';
 import { genteDePuestos, marcaDePuesto, puestoPorClave, type GenteDePuesto } from './leer';
-import { NOMBRES_RESERVADOS, NOMBRE_MAX, normalizarNombre } from './nombres';
+import { NOMBRES_RESERVADOS, NOMBRE_MAX, limpiarNombre, normalizarNombre } from './nombres';
 
 /*
  * Crear, guardar y quitar un puesto (spec del panel, parte 1, sección 9, «Los puestos son datos»). Las tres piden
@@ -45,16 +44,16 @@ export function claveNueva(): string {
   return clave;
 }
 
-/** Espacios juntos y sin orillas: así se guarda el nombre. */
+/** El nombre como se guarda (`limpiarNombre`): sin lo que no se ve, con los espacios juntos y sin orillas. */
 function limpiar(raw: unknown): string {
   if (typeof raw !== 'string') throw new UserFacingError(BAD);
-  return raw.replace(/\s+/g, ' ').trim();
+  return limpiarNombre(raw);
 }
 
 /** El nombre como se guarda y como se compara (sin mayúsculas, acentos ni espacios de más), con sus errores en el campo. */
 function nombreDe(raw: unknown): { nombre: string; comparar: string } {
   const nombre = limpiar(raw);
-  if (sinTextoVisible(nombre)) throw new UserFacingError(PUESTO_SIN_NOMBRE, 'nombre');
+  if (nombre === '') throw new UserFacingError(PUESTO_SIN_NOMBRE, 'nombre');
   if ([...nombre].length > NOMBRE_MAX) throw new UserFacingError(PUESTO_NOMBRE_LARGO, 'nombre');
   const comparar = normalizarNombre(nombre);
   // Ya son opciones del filtro: el mismo aviso que un nombre repetido (duda 1).
@@ -219,8 +218,10 @@ export async function quitarPuesto(db: Db, actor: Actor, input: { clave: string 
       if (p.deSiempre) throw new UserFacingError(NO_SE_QUITA);
       const gente = (await genteDePuestos(tx)).get(clave);
       if (gente && gente.total > 0) return conGente(p.nombre, gente);
+      // Con qué empezaba va en la bitácora (no hay «Deshacer»): se lee antes, la cascada se lo lleva.
+      const tenia = await getRoleTemplate(tx, clave);
       await tx.delete(puesto).where(eq(puesto.clave, clave));
-      await logAudit(tx, { actorId: actor.id, action: 'puesto.quitar', entity: 'puesto', entityId: clave, summary: `Quitó el puesto ${p.nombre}` });
+      await logAudit(tx, { actorId: actor.id, action: 'puesto.quitar', entity: 'puesto', entityId: clave, summary: `Quitó el puesto ${p.nombre}`, fields: rastro(tenia, []) });
       return { tipo: 'quitado', nombre: p.nombre };
     });
   } catch (err) {

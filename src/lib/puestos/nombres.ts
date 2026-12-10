@@ -17,16 +17,29 @@ export function esPuestoDeSiempre(clave: string | null | undefined): clave is Pu
 export const NOMBRE_MAX = 24;
 
 /**
- * Para comparar nombres (`puesto.nombre_comparar`, con su índice único): sin acentos (NFD sin sus marcas), en minúsculas,
- * con los espacios juntos y sin orillas. Para las letras del español da lo mismo que el buscador de
+ * Como se guarda el nombre: sin lo que no se ve (\p{DI}: ancho cero, marcas de dirección, guion suave, selectores de
+ * variante, rellenos del coreano), con los espacios, controles y el braille en blanco (U+2800) juntos en un espacio, y
+ * cada letra en uno con su acento (NFC, al final: un invisible en medio no dejaría juntarlos). Así dos nombres que se
+ * ven iguales por algo que no se ve no son dos puestos, y el largo cuenta letras.
+ */
+export function limpiarNombre(nombre: string): string {
+  return nombre
+    .replace(/\p{DI}/gu, '')
+    .replace(/[\s\p{Cc}\u2800]+/gu, ' ')
+    .trim()
+    .normalize('NFC');
+}
+
+/**
+ * Para comparar nombres (`puesto.nombre_comparar`, con su índice único): ya limpio (`limpiarNombre`), sin acentos (NFD sin
+ * sus marcas) y en minúsculas. Para las letras del español da lo mismo que el buscador de
  * src/lib/equipo/reservas.ts (`planoJs`), que tampoco usa `unaccent`; aquí solo lo escribe el servidor.
  */
 export function normalizarNombre(nombre: string): string {
-  return nombre
+  return limpiarNombre(nombre)
     .normalize('NFD')
     .toLowerCase()
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/\s+/g, ' ')
     .trim();
 }
 
