@@ -8,6 +8,8 @@ const URL = 'pglite:./.pglite-e2e';
 const PASSWORD = 'prueba-e2e-123';
 const PHOTO_DIR = '.fotos-e2e';
 const FIXTURES = 'tests/e2e/fixtures';
+/** Los datos del Inicio del panel (scripts/e2e-inicio.ts): no con CAPTURAS solo, para que las fotos de la red no cambien. */
+const INICIO_DATOS = !process.env.CAPTURAS || !!process.env.CAPTURAS_INICIO;
 
 async function main() {
   // El `db` es perezoso: se crea con la primera consulta, así que basta fijar la variable antes.
@@ -29,6 +31,7 @@ async function main() {
   const { storePhoto } = await import('../src/lib/photos/service');
   const { diskStorage } = await import('../src/lib/photos/storage');
   const { refreshStartupPublication } = await import('../src/lib/publish/startup');
+  const { cuentasDelInicio, datosDelInicio } = await import('./e2e-inicio');
 
   try {
     await runMigrations(db, URL);
@@ -64,6 +67,7 @@ async function main() {
     // La coach de prueba es la ficha de Gaby (así puede proponer cambios), con una foto que ya está en la página.
     const gabyPhoto = await storePhoto(db, diskStorage(), await solid(900, 1200, '#9c5449'), 'equipo', 'center', null);
     await db.update(teamMember).set({ userId: coachId, photoId: gabyPhoto.id }).where(eq(teamMember.name, 'Gaby'));
+    if (INICIO_DATOS) await cuentasDelInicio(db, hash);
     // La foto de Gaby es "la que ya está en la página": la publicación de arranque la incluye.
     await refreshStartupPublication(db);
 
@@ -880,6 +884,10 @@ async function main() {
           .returning({ id: classSession.id });
         await db.insert(waitlistEntry).values({ classId: c.id, studentId: yara.id, status: 'ofrecida', reformerId: alto.id, offeredAt: ahora, offerExpiresAt: new Date(ahora.getTime() + 4 * 60 * 60_000) });
       }
+    }
+    // El Inicio del panel: va al final, para que las cuentas de arriba conserven su celular y sus clases.
+    if (INICIO_DATOS) {
+      for (const d of await datosDelInicio(db, { hoy, ahora, otra })) if (!diasSinLugar.includes(d)) diasSinLugar.push(d);
     }
     mkdirSync('tests/e2e/.auth', { recursive: true });
     writeFileSync('tests/e2e/.auth/espera.json', JSON.stringify(casos));
