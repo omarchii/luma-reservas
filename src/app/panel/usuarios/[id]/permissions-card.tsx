@@ -9,6 +9,7 @@ import { showUndo } from '@/components/kit/undo-toast';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import type { ActionResult } from '@/lib/action-result';
+import { describedBy } from '@/lib/aria-campo';
 import { NETWORK_ERROR } from '@/lib/messages';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { describePermissions, extrasForRole, missingForRole, permissionPhrase } from '@/lib/permissions/describe';
@@ -239,7 +240,7 @@ export function PermissionsCard({
                   )}
                   <Switch
                     aria-labelledby={`perm-${p.key}-title`}
-                    aria-describedby={[p.description && `perm-${p.key}-desc`, isLocked && `perm-${p.key}-lock`].filter(Boolean).join(' ') || undefined}
+                    aria-describedby={describedBy(p.description && `perm-${p.key}-desc`, isLocked && `perm-${p.key}-lock`)}
                     aria-busy={saving || undefined}
                     checked={perms.has(p.key)}
                     disabled={isLocked || !active}
