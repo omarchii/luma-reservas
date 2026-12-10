@@ -94,6 +94,13 @@ describe('el horario de siempre (C2)', () => {
     expect(textoListo(t, e, COACHES, HOY)).toBe('Listo. El lunes sigue sin clases en la tarde.');
     const dos = { ...t, cambios: [...t.cambios, { desde: '2027-01-04', horas: horas(JOSE, '18:00') }] };
     expect(botonDelTurno(dos, e, HOY)).toEqual({ texto: 'Quitar los cambios guardados', apagado: false });
+    // Ahí el botón no dice cuáles: el renglón con las fechas sí sale.
+    expect(apoyoDelTurno(dos, e, null, HOY)).toEqual(['También se quitan los cambios que ya tenías para el lun 28 y el lun 4 ene.']);
+    // Hoy con clases, sin clases desde el 21 y otra vez con clases desde el 28: al quitar lo del 28 deja de tenerlas el 21, no «sigue» sin ellas.
+    const vuelve: TurnoHorario = { ...LUNES_TARDE, cambios: [{ desde: '2026-12-21', horas: [] }, ...t.cambios] };
+    const sinNada = eleccionEn(vuelve, '2026-12-21', COACHES);
+    expect(botonDelTurno(vuelve, sinNada, HOY).texto).toBe('Quitar el cambio del lun 28');
+    expect(textoListo(vuelve, sinNada, COACHES, HOY)).toBe('Listo. Desde el lun 21, el lunes ya no tiene clases en la tarde.');
     // Con una hora prendida sí hace falta la coach.
     expect(botonDelTurno(t, { ...e, horas: ['18:00'] }, HOY)).toEqual({ texto: 'Elige quién da la clase', apagado: true });
   });

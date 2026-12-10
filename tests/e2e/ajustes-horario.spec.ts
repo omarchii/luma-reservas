@@ -41,8 +41,27 @@ async function detener(page: Page) {
       parando = true;
     },
     seguir: () => acabar((r) => r.continue()),
+    /** Contesta lo del servidor, cambiado. */
+    contestar: (cambiar: (texto: string) => string) =>
+      acabar(async (r) => {
+        const response = await r.fetch();
+        await r.fulfill({ response, body: cambiar(await response.text()) });
+      }),
     perder: () => acabar((r) => r.abort()),
   };
+}
+
+/** Baja la manija de la hoja `dy` px y la suelta (como en arrastre.spec.ts). Solo hay manija en el celular. */
+async function arrastrar(page: Page, hoja: Locator, dy: number) {
+  await expect(hoja).toHaveCSS('translate', 'none');
+  const caja = (await hoja.locator('div[aria-hidden].cursor-grab').first().boundingBox())!;
+  const x = caja.x + caja.width / 2;
+  const y = caja.y + caja.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + dy, { steps: 5 });
+  await expect(hoja).toHaveCSS('translate', `0px ${dy}px`);
+  await page.mouse.up();
 }
 
 const lasHoras = (hoja: Locator) => hoja.getByRole('group', { name: 'A qué horas' });
@@ -194,7 +213,7 @@ test.describe('el horario de siempre · Gerencia', () => {
     await expect(page.locator('[data-turno="0-tarde"]:visible')).not.toContainText('Cambia el');
   });
 
-  test('mientras guarda, la hoja no se cierra (Escape, la ✕ ni el velo)', async ({ page }) => {
+  test('mientras guarda, la hoja no se cierra (Escape, la ✕, el velo ni arrastrarla)', async ({ page }, info) => {
     await visit(page, RUTA);
     const soltar = await detener(page);
     const sigueAbierta = async (hoja: Locator) => {
@@ -204,9 +223,16 @@ test.describe('el horario de siempre · Gerencia', () => {
       await page.mouse.click(5, 5);
       await page.waitForTimeout(700); // lo que tarda en bajar una hoja que sí se cierra
       await expect(hoja).toBeVisible();
-      // La respuesta no llega (no se guarda nada): el error sale en la misma hoja y ya se puede cerrar.
+      if (info.project.name === 'telefono') {
+        // Al bajarla de la manija regresa a su lugar.
+        await arrastrar(page, hoja, 200);
+        await expect(hoja).toHaveCSS('translate', 'none');
+        await expect(hoja).toBeInViewport();
+      }
+      // La respuesta no llega (no se guarda nada): el error se ve en la misma hoja y ya se puede cerrar.
       await soltar.perder();
       await expect(hoja.getByRole('alert')).toHaveText(NO_SE_GUARDO);
+      await expect(hoja.getByRole('alert')).toBeInViewport();
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog')).toHaveCount(0);
     };
@@ -246,7 +272,10 @@ test.describe('el horario de siempre · Gerencia', () => {
     await lasHoras(hoja).locator('button[aria-pressed="true"]').first().click();
     await expect(guardar).toBeDisabled();
     await expect(guardar).toBeEnabled({ timeout: 10_000 });
-    await soltar.seguir();
+    // Si contesta después, la hoja sí dice qué se queda igual (aquí, una clase puesta en la respuesta).
+    await soltar.contestar((t) => t.replace('"seQuedan":[]', '"seQuedan":[{"classId":"x","fecha":"2027-01-04","time":"18:00"}]'));
+    await expect(hoja.getByText(/^La del lun 4.* a las 6:00 PM ya tiene alumnas: se queda igual\. Cámbiala desde Clases\.$/)).toBeVisible();
+    await expect(guardar).toBeEnabled();
   });
 
   test('sin internet: el error va solo y lo elegido se queda', async ({ page, context }) => {

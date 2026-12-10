@@ -144,12 +144,12 @@ export const cambioGuardado = (t: TurnoHorario, hoy: string): string | null => (
 /**
  * Los renglones de apoyo de la hoja del turno (D-54; duda 6): el cambio guardado que se quita; qué días y qué clases se
  * quedan como están, con fecha y hora, y que se cambian desde Clases; los días cerrados. Sin número de alumnas ni aviso.
- * Si guardar solo quita ese cambio, ya lo dice el botón.
+ * Si guardar solo quita un cambio, ya lo dice el botón; si quita varios, las fechas van aquí.
  */
 export function apoyoDelTurno(t: TurnoHorario, e: Eleccion, previa: Pick<VistaPrevia, 'seQuedan' | 'diasQueSeQuedan' | 'cerrados'> | null, hoy: string): string[] {
   const out: string[] = [];
-  const quitan = soloQuitaCambios(t, e) ? [] : cambiosQueSeQuitan(t, e.desde).map((c) => c.desde);
-  if (quitan.length === 1) out.push(`También se quita el cambio que ya tenías para ${conLos(quitan, hoy)}.`);
+  const quitan = cambiosQueSeQuitan(t, e.desde).map((c) => c.desde);
+  if (quitan.length === 1 && !soloQuitaCambios(t, e)) out.push(`También se quita el cambio que ya tenías para ${conLos(quitan, hoy)}.`);
   if (quitan.length > 1) out.push(`También se quitan los cambios que ya tenías para ${conLos(quitan, hoy)}.`);
   if (!previa) return out;
   const dias = previa.diasQueSeQuedan;
@@ -170,7 +170,7 @@ export function apoyoDelTurno(t: TurnoHorario, e: Eleccion, previa: Pick<VistaPr
 export function textoListo(t: TurnoHorario, e: Eleccion, coaches: readonly CoachView[], hoy: string): string {
   const fecha = enFrase(e.desde, hoy);
   const dia = DIAS[t.weekday].toLowerCase();
-  if (soloQuitaCambios(t, e)) return `Listo. El ${dia} sigue sin clases ${EN_EL_TURNO[t.turno]}.`;
+  if (t.hoy.length === 0 && soloQuitaCambios(t, e)) return `Listo. El ${dia} sigue sin clases ${EN_EL_TURNO[t.turno]}.`;
   const quien = nombreDeCoach(coaches, e.coachId);
   return e.horas.length > 0 && quien
     ? `Listo. Desde el ${fecha}, ${quien} da el ${dia} ${EN_EL_TURNO[t.turno]}.`

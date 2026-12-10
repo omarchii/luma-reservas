@@ -2,7 +2,7 @@
 
 import { Calendar } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Avatar } from '@/components/kit/avatar';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { Pista, moverEn } from '@/components/kit/pista';
@@ -35,9 +35,8 @@ import {
 // 8 menos de aire hacia lo suyo: la etiqueta queda más cerca de lo que nombra (.b1-h .d-et, p1-linea.css:18).
 const ETIQUETA = `${EYEBROW_CLASS} -mb-2 text-center`;
 
-/** Lo más que el botón espera la vista previa: si no contesta, cuenta como que no se pudo leer y se deja guardar. */
+/** Lo más que el botón espera la vista previa. Después se deja guardar, pero la lectura sigue: si llega, la hoja dice qué se queda igual. */
 const TOPE_PREVIA = 5_000;
-const conTope = <T,>(p: Promise<T>): Promise<T> => Promise.race([p, new Promise<never>((_, no) => setTimeout(no, TOPE_PREVIA))]);
 
 type Props = {
   turno: TurnoHorario;
@@ -73,9 +72,20 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, hoy, open, onO
   const boton = trasChoque ? CAMBIA_ALGO : botonDelTurno(turno, eleccion, hoy);
   const entrada = { weekday: turno.weekday, turno: turno.turno, desde: eleccion.desde, coachId: eleccion.coachId, horas: eleccion.horas };
   // La vista previa solo cuando hay algo que guardar; una respuesta vieja no pisa la de ahora (`useLectura`).
-  const previa = useLectura(!boton.apagado ? JSON.stringify(entrada) : null, () => conTope(vistaPreviaHorarioAction(entrada)));
+  const clave = boton.apagado ? null : JSON.stringify(entrada);
+  const previa = useLectura(clave, () => vistaPreviaHorarioAction(entrada));
+  // Ya se esperó bastante la vista previa de esta clave; con otra, se empieza a contar otra vez.
+  const [vencida, setVencida] = useState(false);
+  useEffect(() => {
+    if (clave === null) return;
+    const tope = setTimeout(() => setVencida(true), TOPE_PREVIA);
+    return () => {
+      clearTimeout(tope);
+      setVencida(false);
+    };
+  }, [clave]);
   // Se guarda ya sabiendo qué se queda como está. Si la lectura falla sin decir por qué, se deja guardar.
-  const leyendo = previa?.tipo === 'cargando';
+  const leyendo = previa?.tipo === 'cargando' && !vencida;
   const datos = previa?.tipo === 'lista' ? previa.datos : null;
   // Lo que impide guardar: el encime con las clases ya creadas (`choque`) o un error de la entrada que dice qué pasó.
   const impide = datos?.choque ?? (previa?.tipo === 'error' && conDetalle(previa.mensaje) ? previa.mensaje : null);
