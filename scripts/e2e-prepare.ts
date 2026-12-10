@@ -61,6 +61,9 @@ async function main() {
       await tx.update(user).set({ emailVerified: true, updatedAt: new Date() }).where(eq(user.id, selfId));
     });
 
+    // Con la red (CAPTURAS sin CAPTURAS_CLASES) no se crea nada de Clases, tampoco sus cuentas: las fotos de Permisos, de una
+    // persona y del equipo salen como en su base, y la app de la alumna también (preparar.setup.ts salta esas dos sesiones).
+    const CLASES_DATOS = !process.env.CAPTURAS || !!process.env.CAPTURAS_CLASES;
     // Clases (plan de Hoy y Clases, B2): Recepción y una coach solo para las pruebas de Clases, ligada a la ficha de Angelia.
     // Gaby es de coach@ (avisos.spec.ts cuenta sus avisos), Valeria de Santiago Ruiz es de coach-inicio@ (el Inicio), Vero y
     // Mary Tere las vuelve a ligar contenido.spec.ts y Andrea es la coach sin cuenta de las clases que las pruebas cambian.
@@ -75,9 +78,11 @@ async function main() {
       });
       return id;
     };
-    await cuentaDePrueba('Recepción Prueba', 'recepcion@prueba.mx', 'recepcion');
-    const coachClases = await cuentaDePrueba('Coach Clases', 'coach-clases@prueba.mx', 'coach');
-    await db.update(teamMember).set({ userId: coachClases }).where(eq(teamMember.name, 'Angelia'));
+    if (CLASES_DATOS) {
+      await cuentaDePrueba('Recepción Prueba', 'recepcion@prueba.mx', 'recepcion');
+      const coachClases = await cuentaDePrueba('Coach Clases', 'coach-clases@prueba.mx', 'coach');
+      await db.update(teamMember).set({ userId: coachClases }).where(eq(teamMember.name, 'Angelia'));
+    }
 
     // La coach de prueba es la ficha de Gaby (así puede proponer cambios), con una foto que ya está en la página.
     const gabyPhoto = await storePhoto(db, diskStorage(), await solid(900, 1200, '#9c5449'), 'equipo', 'center', null);
@@ -900,8 +905,6 @@ async function main() {
       }
     }
     // ===== Clases (plan de Hoy y Clases, B2): lo que va cerca de ahora. Reglas y tabla en el plan, tarea B2, paso 12. =====
-    // Con la red (CAPTURAS sin CAPTURAS_CLASES) no se crea nada de Clases: la app de la alumna se ve igual que en su base.
-    const CLASES_DATOS = !process.env.CAPTURAS || !!process.env.CAPTURAS_CLASES;
     const clasesJson: Record<string, unknown> = {};
     const { count, inArray } = await import('drizzle-orm');
     const { reformer: reformerC, studentHealth } = await import('../src/db/schema');
