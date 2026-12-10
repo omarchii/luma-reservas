@@ -17,6 +17,7 @@ const BOTONES: [Caso, string][] = [
   ['llena', 'Reservar: llena'],
   ['dias', 'Reservar: cinco días'],
   ['flechas', 'Reservar: ocho días'],
+  ['suya', 'Reservar: ya tiene lugar'],
 ];
 
 /** Reservar por una alumna: la hoja desde una clase y desde la ficha, y los pasos que sin vender ni alta no salen solos. */
@@ -69,5 +70,7 @@ function deCaso(caso: Caso, dia: string, clase: ClaseEquipo): Pick<ComponentProp
   if (caso === 'reservar') return { clase };
   if (caso === 'lugar') return { clase, alumna: IVONNE };
   if (caso === 'llena') return { clase: { ...clase, lugares: clase.lugares.map((l) => (l.reserva ? l : { ...l, apartado: true })) }, alumna: IVONNE };
+  // Quien sí tiene lugar en la clase de la muestra: en la lista de ese día, la suya dice «Ya tiene lugar».
+  if (caso === 'suya') return { alumna: clase.lugares.find((l) => l.reserva)?.reserva?.alumna ?? IVONNE };
   return { dias: Array.from({ length: caso === 'dias' ? 5 : 8 }, (_, i) => addDays(dia, i)), alumna: IVONNE };
 }
