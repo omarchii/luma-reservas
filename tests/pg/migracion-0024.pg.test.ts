@@ -3,8 +3,8 @@ import { asc, eq, sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeDb, createDb, type Db } from '@/db';
-import { puesto, roleTemplate, user, userPermission } from '@/db/schema';
-import { isPgCode } from '@/lib/errors';
+import { puesto, roleTemplate, systemState, user, userPermission } from '@/db/schema';
+import { frenaElBorrado, isPgCode } from '@/lib/errors';
 import { SIN_PUESTO_KEY, avisarQuedaronSinPuesto, type QuedoSinPuesto } from '@/lib/puestos/sin-puesto';
 import { readState } from '@/lib/system-state';
 import { leerSinPuesto } from '../../scripts/diag-puestos-prod-sin-puesto';
@@ -68,6 +68,11 @@ describe('la migración de los puestos con Postgres real', () => {
     await cuenta(db, { id: 'ana', nombre: 'Ana', role: 'instructora', permisos: ['estudio.ver', 'web.publicar'] });
     await cuenta(db, { id: 'zoe', nombre: 'Zoe', role: null });
     await cuenta(db, { id: 'bea', nombre: 'Bea', role: 'Duena', activa: false, permisos: ['clases.ver_todas'] });
+    // Casi uno de los tres, pero no: vacío, con un espacio y en mayúsculas.
+    await cuenta(db, { id: 'carla', nombre: 'Carla', role: '' });
+    await cuenta(db, { id: 'dora', nombre: 'Dora', role: ' duena' });
+    await cuenta(db, { id: 'eva', nombre: 'Eva', role: 'DUENA' });
+    await cuenta(db, { id: 's-apagada', nombre: 'Soporte Apagada', role: 'jefa', activa: false, soporte: true });
     await cuenta(db, { id: 's-rara', nombre: 'Soporte Rara', role: 'jefa', soporte: true });
     await cuenta(db, { id: 's-nula', nombre: 'Soporte Nula', role: null, soporte: true });
     // (duda nueva: Soporte con coach o recepcion): también pasa a duena.
@@ -79,8 +84,8 @@ describe('la migración de los puestos con Postgres real', () => {
 
     // Lo que diría la lectura de producción (A1) justo antes de migrar.
     const lectura = await leerSinPuesto(db);
-    expect(lectura.cuentas.map((c) => c.id)).toEqual(['ana', 'zoe', 'bea']);
-    expect(lectura.soporte.map((s) => s.id)).toEqual(['s-coach', 's-nula', 's-rara']);
+    expect(lectura.cuentas.map((c) => c.id)).toEqual(['ana', 'carla', 'dora', 'eva', 'zoe', 'bea']);
+    expect(lectura.soporte.map((s) => s.id)).toEqual(['s-apagada', 's-coach', 's-nula', 's-rara']);
     expect(lectura.plantillas).toEqual([{ puesto: 'Duena', permisos: 1 }, { puesto: 'instructora', permisos: 1 }]);
 
     await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
@@ -102,6 +107,10 @@ describe('la migración de los puestos con Postgres real', () => {
       ana: null,
       zoe: null,
       bea: null,
+      carla: null,
+      dora: null,
+      eva: null,
+      's-apagada': 'duena',
       's-rara': 'duena',
       's-nula': 'duena',
       's-coach': 'duena',
@@ -124,6 +133,9 @@ describe('la migración de los puestos con Postgres real', () => {
     expect(estado).toEqual({
       cuentas: [
         { id: 'ana', nombre: 'Ana', puestoAntes: 'instructora', activa: true },
+        { id: 'carla', nombre: 'Carla', puestoAntes: '', activa: true },
+        { id: 'dora', nombre: 'Dora', puestoAntes: ' duena', activa: true },
+        { id: 'eva', nombre: 'Eva', puestoAntes: 'DUENA', activa: true },
         { id: 'zoe', nombre: 'Zoe', puestoAntes: null, activa: true },
         { id: 'bea', nombre: 'Bea', puestoAntes: 'Duena', activa: false },
       ],
@@ -140,10 +152,13 @@ describe('la migración de los puestos con Postgres real', () => {
     // El despliegue escribe sus nombres una sola vez.
     expect(await avisarQuedaronSinPuesto(db)).toEqual([
       'Ana (su puesto era «instructora»; activa)',
+      'Carla (su puesto era «»; activa)',
+      'Dora (su puesto era « duena»; activa)',
+      'Eva (su puesto era «DUENA»; activa)',
       'Zoe (ya estaba sin puesto; activa)',
       'Bea (su puesto era «Duena»; desactivada)',
     ]);
-    expect(await readState<Estado>(db, SIN_PUESTO_KEY)).toMatchObject({ cuentas: [], avisadas: 3, avisadoAt: expect.any(String) });
+    expect(await readState<Estado>(db, SIN_PUESTO_KEY)).toMatchObject({ cuentas: [], avisadas: 6, avisadoAt: expect.any(String) });
     expect(await avisarQuedaronSinPuesto(db)).toEqual([]);
   });
 
@@ -152,6 +167,18 @@ describe('la migración de los puestos con Postgres real', () => {
     await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
     expect((await db.select({ clave: puesto.clave }).from(puesto).orderBy(asc(puesto.orden))).map((p) => p.clave)).toEqual(['coach', 'recepcion', 'duena']);
     expect(await readState(db, SIN_PUESTO_KEY)).toEqual({ cuentas: [], avisadoAt: null });
+  });
+
+  it('si ya había una fila con esa clave, la pisa: los nombres no se pierden y el despliegue los avisa', async () => {
+    const db = await baseDeAntes('antes_con_fila');
+    await cuenta(db, { id: 'ana', nombre: 'Ana', role: 'instructora' });
+    const deAntes = JSON.stringify({ cuentas: [], avisadas: 0, avisadoAt: '2026-01-01T00:00:00.000Z' });
+    await db.execute(sql`insert into system_state (key, value, updated_at) values (${SIN_PUESTO_KEY}, ${deAntes}::jsonb, '2026-01-01')`);
+    await migrate(db, { migrationsFolder: CARPETA_MIGRACIONES });
+    expect(await readState(db, SIN_PUESTO_KEY)).toEqual({ cuentas: [{ id: 'ana', nombre: 'Ana', puestoAntes: 'instructora', activa: true }], avisadoAt: null });
+    const [fila] = await db.select({ updatedAt: systemState.updatedAt }).from(systemState).where(eq(systemState.key, SIN_PUESTO_KEY));
+    expect(fila.updatedAt.getTime()).toBeGreaterThan(Date.parse('2026-01-02'));
+    expect(await avisarQuedaronSinPuesto(db)).toEqual(['Ana (su puesto era «instructora»; activa)']);
   });
 
   it('las llaves frenan: un puesto que no existe y un puesto con gente; sin gente se borra con su plantilla; el nombre no se repite', async () => {
@@ -167,8 +194,8 @@ describe('la migración de los puestos con Postgres real', () => {
       { role: 'p_redes00001', permissionKey: 'web.publicar' },
     ]);
     await cuenta(db, { id: 'v1', nombre: 'Vero', role: 'p_redes00001' });
-    await expect(db.delete(puesto).where(eq(puesto.clave, 'p_redes00001'))).rejects.toSatisfy(choca('23503'));
-    await expect(db.delete(puesto).where(eq(puesto.clave, 'duena'))).rejects.toSatisfy(choca('23503'));
+    await expect(db.delete(puesto).where(eq(puesto.clave, 'p_redes00001'))).rejects.toSatisfy(frenaElBorrado);
+    await expect(db.delete(puesto).where(eq(puesto.clave, 'duena'))).rejects.toSatisfy(frenaElBorrado);
     expect(await db.select().from(roleTemplate).where(eq(roleTemplate.role, 'p_redes00001'))).toHaveLength(2);
 
     await db.update(user).set({ role: null }).where(eq(user.id, 'v1'));

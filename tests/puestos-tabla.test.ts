@@ -1,16 +1,14 @@
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { puesto, roleTemplate, systemState, user } from '@/db/schema';
-import { isPgCode } from '@/lib/errors';
+import { frenaElBorrado, isPgCode } from '@/lib/errors';
 import { syncCatalog } from '@/lib/permissions/service';
 import { SIN_PUESTO_KEY, avisarQuedaronSinPuesto, comprobarPuestosDeSiempre, type QuedoSinPuesto } from '@/lib/puestos/sin-puesto';
 import { readState, writeState } from '@/lib/system-state';
 import { createTestDb, makeMember } from './helpers/db';
 
 const choca = (codigo: string) => (err: unknown) => isPgCode(err, codigo);
-/** Un borrado que frena `ON DELETE RESTRICT`: Postgres 18 (el de PGlite) da 23001; hasta el 17, 23503. */
-const frenaElBorrado = (err: unknown) => isPgCode(err, '23001') || isPgCode(err, '23503');
 type Estado = { cuentas: QuedoSinPuesto[]; avisadas?: number; avisadoAt: string | null };
 
 let db: Db;
@@ -111,9 +109,28 @@ describe('avisarQuedaronSinPuesto', () => {
 });
 
 describe('comprobarPuestosDeSiempre (release.ts, justo después de migrar)', () => {
-  it('con la migración corrida no dice nada; sin uno de los tres, el despliegue no sigue', async () => {
+  it('con la migración corrida no dice nada; sin uno de los tres, dice cuántos hay y el despliegue no sigue', async () => {
     await expect(comprobarPuestosDeSiempre(db)).resolves.toBeUndefined();
     await db.delete(puesto).where(eq(puesto.clave, 'recepcion')); // nadie lo tiene en una base nueva
-    await expect(comprobarPuestosDeSiempre(db)).rejects.toThrow('[release] la migración de los puestos no corrió');
+    await expect(comprobarPuestosDeSiempre(db)).rejects.toThrow('[release] faltan puestos de siempre: hay 2 de 3');
+  });
+
+  it('sin la tabla, dice que la migración no corrió', async () => {
+    await db.execute(sql`drop table puesto cascade`);
+    await expect(comprobarPuestosDeSiempre(db)).rejects.toThrow('[release] la migración de los puestos no corrió: no existe la tabla puesto');
+  });
+
+  it('otro error de la base pasa tal cual', async () => {
+    await db.execute(sql`alter table puesto rename column de_siempre to otra`);
+    await expect(comprobarPuestosDeSiempre(db)).rejects.toSatisfy(choca('42703'));
+  });
+});
+
+describe('frenaElBorrado', () => {
+  it('reconoce los dos códigos, también envueltos, y ningún otro', () => {
+    expect(frenaElBorrado({ code: '23001' })).toBe(true);
+    expect(frenaElBorrado(new Error('x', { cause: { code: '23503' } }))).toBe(true);
+    expect(frenaElBorrado({ code: '23505' })).toBe(false);
+    expect(frenaElBorrado(new Error('x'))).toBe(false);
   });
 });

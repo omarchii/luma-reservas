@@ -9,6 +9,7 @@
 import { eq, sql } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
 import { puesto, systemState } from '@/db/schema';
+import { isPgCode } from '@/lib/errors';
 import { writeState, type StateKey } from '@/lib/system-state';
 
 export const SIN_PUESTO_KEY: StateKey = 'puestos.quedaron_sin_puesto';
@@ -16,12 +17,19 @@ export type QuedoSinPuesto = { id: string; nombre: string; puestoAntes: string |
 type Estado = { cuentas?: QuedoSinPuesto[]; avisadas?: number; avisadoAt?: string | null };
 
 /**
- * Justo después de runMigrations (release.ts): los tres de siempre tienen que estar. Si no, la migración de los puestos no
- * corrió y el despliegue no sigue (release sale con 1 y la versión de antes sigue sirviendo).
+ * Justo después de runMigrations (release.ts): los tres de siempre tienen que estar. Si faltan, o si no existe la tabla
+ * (42P01: la migración de los puestos no corrió), el despliegue no sigue: release sale con 1 y la versión de antes sigue.
  */
 export async function comprobarPuestosDeSiempre(db: DbOrTx): Promise<void> {
-  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(puesto).where(eq(puesto.deSiempre, true));
-  if (n !== 3) throw new Error('[release] la migración de los puestos no corrió');
+  const [{ n }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(puesto)
+    .where(eq(puesto.deSiempre, true))
+    .catch((err: unknown) => {
+      if (isPgCode(err, '42P01')) throw new Error('[release] la migración de los puestos no corrió: no existe la tabla puesto', { cause: err });
+      throw err;
+    });
+  if (n !== 3) throw new Error(`[release] faltan puestos de siempre: hay ${n} de 3`);
 }
 
 function renglon(c: QuedoSinPuesto): string {
