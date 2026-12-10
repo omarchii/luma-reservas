@@ -1,6 +1,6 @@
 'use client';
 
-import { useId } from 'react';
+import { useId, type CSSProperties } from 'react';
 import { TEXTO_LUGAR, elegible, resumenLugares, type EstadoLugar, type Lugar } from '@/lib/panel/lugares';
 import { cn } from '@/lib/utils';
 
@@ -118,18 +118,20 @@ function aria(l: Lugar, paraQuien?: string) {
 }
 
 /*
- * Los lugares para elegir uno (b1-lug, p1-linea.css:89-96). Ningún nombre se corta ni se parte: cada lugar mide al menos
- * lo que su palabra más larga, el círculo cede hasta 44 si la columna es angosta (celular con la letra «Más grande») y,
- * si ni así caben, bajan a otro renglón.
+ * Los lugares para elegir uno (b1-lug, p1-linea.css:89-96). Columnas iguales: si no caben todos, los que bajan quedan
+ * debajo de los de arriba. Cada columna mide al menos 44 (el toque) y lo que su palabra más larga (`--letras`; en Outfit,
+ * un nombre largo mide unos 0.8ch por letra), para que ninguno se corte, se parta ni se encime; el círculo cede hasta 44.
  */
-const RENGLON = 'flex flex-wrap justify-between gap-x-1 gap-y-3';
-const LUGAR = 'relative flex min-w-min flex-1 flex-col items-center gap-1.5 text-center text-[0.8125rem] leading-[1.4] text-muted-ink';
+const RENGLON =
+  'grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(2.75rem,calc(var(--letras)*0.8ch))),1fr))] gap-x-1 gap-y-3 text-center text-[0.8125rem] leading-[1.4] text-muted-ink';
+const LUGAR = 'relative flex min-w-0 flex-col items-center gap-1.5';
 
 function Grande({ lugares, alElegir, etiqueta, paraQuien }: Pick<Props, 'lugares' | 'alElegir' | 'etiqueta' | 'paraQuien'>) {
   const nombre = useId();
+  // Sin `pointer-events`: al hundirse, el círculo se pinta encima del radio y el toque ya no terminaría en él.
   const circulo = (l: Lugar) =>
     cn(
-      'grid aspect-square w-full max-w-[3.25rem] min-w-11 place-items-center rounded-full text-[1.0625rem] font-semibold motion-safe:transition-[scale,background-color,color] motion-safe:duration-250 motion-safe:ease-ui motion-safe:peer-enabled:peer-active:scale-[.94]',
+      'pointer-events-none grid aspect-square w-full max-w-[3.25rem] min-w-11 place-items-center rounded-full text-[1.0625rem] font-semibold motion-safe:transition-[scale,background-color,color] motion-safe:duration-250 motion-safe:ease-ui motion-safe:peer-enabled:peer-active:scale-[.94]',
       l.estado === 'libre' && 'border-[1.5px] border-dashed border-line-2',
       (l.estado === 'ocupado' || l.estado === 'apartado' || l.estado === 'llego') && 'bg-arena text-ink',
       l.estado === 'elegido' && 'bg-ink text-background motion-safe:animate-[luma-pop_.22s_var(--e-ui)]',
@@ -139,9 +141,12 @@ function Grande({ lugares, alElegir, etiqueta, paraQuien }: Pick<Props, 'lugares
   const letra = (l: Lugar) => (l.estado === 'elegido' ? (paraQuien ? inicial(paraQuien) : l.numero) : l.alumna ? inicial(l.alumna) : l.numero);
   const abajo = (l: Lugar) => (l.estado === 'elegido' ? (paraQuien ?? 'Elegido') : l.estado === 'libre' ? 'Libre' : l.estado === 'apartado' ? 'Apartado' : (l.alumna ?? 'Ocupado'));
   const bajo = (l: Lugar) => cn('max-w-full', l.estado === 'elegido' && 'font-medium text-ink');
+  // El de quien va a quedar cuenta siempre, para que las columnas no cambien al elegir.
+  const palabras = [...lugares.map(abajo), paraQuien ?? ''].flatMap((s) => s.split(/\s+/));
+  const ancho = { '--letras': Math.max(...palabras.map((p) => p.length)) } as CSSProperties;
   if (!alElegir) {
     return (
-      <div role="group" aria-label={etiqueta} className={RENGLON}>
+      <div role="group" aria-label={etiqueta} className={RENGLON} style={ancho}>
         {lugares.map((l) => (
           <span key={l.numero} role="img" aria-label={aria(l, paraQuien)} className={LUGAR}>
             <span aria-hidden className={circulo(l)}>{letra(l)}</span>
@@ -152,7 +157,7 @@ function Grande({ lugares, alElegir, etiqueta, paraQuien }: Pick<Props, 'lugares
     );
   }
   return (
-    <fieldset className={cn('relative m-0 min-w-0 border-0 p-0', RENGLON)}>
+    <fieldset className={cn('relative m-0 min-w-0 border-0 p-0', RENGLON)} style={ancho}>
       <legend className="sr-only">{etiqueta}</legend>
       {lugares.map((l) => (
         <label key={l.numero} className={LUGAR}>

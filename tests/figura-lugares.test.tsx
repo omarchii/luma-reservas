@@ -82,6 +82,14 @@ describe('la figura de lugares, grande', () => {
     expect(html).toContain('motion-safe:peer-enabled:peer-active:scale-[.94]');
   });
 
+  it('columnas iguales, del ancho de la palabra más larga (la de quien va a quedar también cuenta)', () => {
+    const letras = (nombre: string, paraQuien?: string) =>
+      renderToStaticMarkup(<FiguraLugares lugares={[l(1, 'ocupado', nombre), l(2, 'libre')]} tamano="grande" alElegir={nada} paraQuien={paraQuien} etiqueta="x" />).match(/--letras:(\d+)/)?.[1];
+    expect(letras('Camila')).toBe('6');
+    expect(letras('María Fernanda')).toBe('8');
+    expect(letras('Camila', 'Maximiliana')).toBe('11');
+  });
+
   it('con la lista empezada, el lector oye de quién es el lugar y si ya llegó o faltó', () => {
     const html = renderToStaticMarkup(<FiguraLugares lugares={[l(1, 'llego', 'Camila'), l(2, 'falto', 'Renata'), l(3, 'libre')]} tamano="grande" alElegir={nada} etiqueta="Los lugares" />);
     expect(html).toContain('aria-label="Lugar 1, de Camila, llegó"');
