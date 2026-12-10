@@ -67,6 +67,7 @@ const LECTURA: Lectura = {
     { id: 's-rara', nombre: 'Soporte Rara', puesto: 'jefa' },
   ],
   plantillas: [{ puesto: 'instructora', permisos: 2 }],
+  delEquipo: 5, // Bea, desactivada, también cuenta; Soporte no
   gestionanDespues: 1, // solo Gaby: Ana pierde su puesto y Soporte no cuenta
 };
 
@@ -113,23 +114,37 @@ describe('informe', () => {
     ]);
   });
 
-  it('si nadie del estudio seguiría manejando las cuentas, lo dice al final: no se despliega', () => {
+  it('si hay cuentas del equipo y ninguna seguiría manejando las cuentas, lo dice al final: no se despliega', () => {
     const r = informe({ ...LECTURA, gestionanDespues: 0 }).split('\n');
     expect(r).toContain('Cuentas activas, sin contar Soporte, que siguen manejando las cuentas después de la migración: 0');
     expect(r.at(-1)).toBe('Nadie del estudio podría manejar las cuentas: no se despliega; antes, en Usuarios, dale Gerencia a alguien con su cuenta activa y enciéndele «Decidir quién entra al panel» (cuentas.gestionar): cambiar el puesto no cambia sus permisos.');
-    const sinNadie = informe({ cuentas: [], soporte: [], plantillas: [], gestionanDespues: 0 }).split('\n');
+    const sinNadie = informe({ cuentas: [], soporte: [], plantillas: [], delEquipo: 2, gestionanDespues: 0 }).split('\n');
     expect(sinNadie.slice(-2)).toEqual(['Ninguna cuenta queda sin puesto.', 'Nadie del estudio podría manejar las cuentas: no se despliega; antes, en Usuarios, dale Gerencia a alguien con su cuenta activa y enciéndele «Decidir quién entra al panel» (cuentas.gestionar): cambiar el puesto no cambia sus permisos.']);
+    // Una sola, desactivada: ya hay cuentas del estudio y nadie las maneja.
+    const desactivada = informe({ cuentas: [{ ...LECTURA.cuentas[2] }], soporte: [], plantillas: [], delEquipo: 1, gestionanDespues: 0 }).split('\n');
+    expect(desactivada.at(-1)).toBe(r.at(-1));
+  });
+
+  it('si todavía no hay ninguna cuenta del equipo, dice que es lo esperado antes de la entrega, no que no se despliega', () => {
+    expect(informe({ cuentas: [], soporte: [], plantillas: [], delEquipo: 0, gestionanDespues: 0 }).split('\n')).toEqual([
+      'Cuentas del equipo, sin contar Soporte, cuyo puesto no es duena, recepcion ni coach: ninguna',
+      'Soporte cuyo puesto no es duena (la migración se lo pone): ninguna',
+      'Plantillas de puestos que no existen (la migración las borra): ninguna',
+      'Cuentas activas, sin contar Soporte, que siguen manejando las cuentas después de la migración: 0',
+      'Ninguna cuenta queda sin puesto.',
+      'Todavía no hay cuentas del estudio: es lo esperado antes de la entrega.',
+    ]);
   });
 
   it('sin nada que cambiar lo dice en una línea; con una sola cuenta, en singular', () => {
-    expect(informe({ cuentas: [], soporte: [], plantillas: [], gestionanDespues: 2 }).split('\n')).toEqual([
+    expect(informe({ cuentas: [], soporte: [], plantillas: [], delEquipo: 2, gestionanDespues: 2 }).split('\n')).toEqual([
       'Cuentas del equipo, sin contar Soporte, cuyo puesto no es duena, recepcion ni coach: ninguna',
       'Soporte cuyo puesto no es duena (la migración se lo pone): ninguna',
       'Plantillas de puestos que no existen (la migración las borra): ninguna',
       'Cuentas activas, sin contar Soporte, que siguen manejando las cuentas después de la migración: 2',
       'Ninguna cuenta queda sin puesto.',
     ]);
-    const una = informe({ cuentas: [{ ...LECTURA.cuentas[2] }], soporte: [], plantillas: [], gestionanDespues: 1 }).split('\n');
+    const una = informe({ cuentas: [{ ...LECTURA.cuentas[2] }], soporte: [], plantillas: [], delEquipo: 2, gestionanDespues: 1 }).split('\n');
     expect(una[0]).toBe('Cuentas del equipo, sin contar Soporte, cuyo puesto no es duena, recepcion ni coach: 1 (0 activas)');
     expect(una.at(-1)).toBe('Hay 1 cuenta que la migración deja sin puesto: no se despliega sin el OK del usuario, que decide qué puesto darles.');
   });

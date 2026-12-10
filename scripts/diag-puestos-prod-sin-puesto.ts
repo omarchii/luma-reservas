@@ -24,8 +24,11 @@ export const USO = [
 export type CuentaSinPuesto = { id: string; nombre: string; correo: string; puesto: string | null; activa: boolean; permisos: number };
 export type SoporteSinGerencia = { id: string; nombre: string; puesto: string | null };
 export type PlantillaSobrante = { puesto: string; permisos: number };
-/** `gestionanDespues`: cuentas activas, sin Soporte, con uno de los tres y `cuentas.gestionar` guardado (como `countActiveHolders`). */
-export type Lectura = { cuentas: CuentaSinPuesto[]; soporte: SoporteSinGerencia[]; plantillas: PlantillaSobrante[]; gestionanDespues: number };
+/**
+ * `delEquipo`: todas las cuentas sin contar Soporte, también las desactivadas.
+ * `gestionanDespues`: cuentas activas, sin Soporte, con uno de los tres y `cuentas.gestionar` guardado (como `countActiveHolders`).
+ */
+export type Lectura = { cuentas: CuentaSinPuesto[]; soporte: SoporteSinGerencia[]; plantillas: PlantillaSobrante[]; delEquipo: number; gestionanDespues: number };
 
 const NO_SE_PUDO_LEER = '(una dirección que no se pudo leer)';
 
@@ -100,6 +103,7 @@ export async function leerSinPuesto(db: Db): Promise<Lectura> {
       .where(notInArray(roleTemplate.role, LOS_TRES))
       .groupBy(roleTemplate.role)
       .orderBy(asc(roleTemplate.role));
+    const [{ delEquipo }] = await tx.select({ delEquipo: sql<number>`count(*)::int` }).from(user).where(eq(user.support, false));
     // Quién sigue pudiendo dar puestos después de la migración: lo mismo que cuenta countActiveHolders
     // (activa, sin Soporte; no mira el correo), y además con uno de los tres (la migración deja sin puesto a las demás).
     const [{ gestionanDespues }] = await tx
@@ -107,7 +111,7 @@ export async function leerSinPuesto(db: Db): Promise<Lectura> {
       .from(user)
       .innerJoin(userPermission, eq(userPermission.userId, user.id))
       .where(and(eq(userPermission.permissionKey, 'cuentas.gestionar'), eq(user.active, true), eq(user.support, false), inArray(user.role, LOS_TRES)));
-    return { cuentas, soporte, plantillas, gestionanDespues };
+    return { cuentas, soporte, plantillas, delEquipo, gestionanDespues };
   });
 }
 
@@ -134,7 +138,8 @@ export function informe(l: Lectura): string {
       ? 'Ninguna cuenta queda sin puesto.'
       : `Hay ${n} ${n === 1 ? 'cuenta' : 'cuentas'} que la migración deja sin puesto: no se despliega sin el OK del usuario, que decide qué puesto darles.`,
   );
-  if (l.gestionanDespues === 0) r.push('Nadie del estudio podría manejar las cuentas: no se despliega; antes, en Usuarios, dale Gerencia a alguien con su cuenta activa y enciéndele «Decidir quién entra al panel» (cuentas.gestionar): cambiar el puesto no cambia sus permisos.');
+  if (l.delEquipo === 0) r.push('Todavía no hay cuentas del estudio: es lo esperado antes de la entrega.');
+  else if (l.gestionanDespues === 0) r.push('Nadie del estudio podría manejar las cuentas: no se despliega; antes, en Usuarios, dale Gerencia a alguien con su cuenta activa y enciéndele «Decidir quién entra al panel» (cuentas.gestionar): cambiar el puesto no cambia sus permisos.');
   return r.join('\n');
 }
 
