@@ -39,7 +39,7 @@ describe('la semana en palabras (p4, `sem6`)', () => {
   it('lo que viene: clases, lugares y llenas; a la coach, «Das»', () => {
     const s = [dia('2026-12-07', [clase({ ocupados: 5 }), clase({ time: '09:00', ocupados: 2 }), clase({ time: '10:00', status: 'cancelada' })])];
     expect(resumenDeSemana(s, { esCoach: false, pasada: false })).toBe('2 clases · van 7 de 10 lugares · 1 llena');
-    expect(resumenDeSemana(s, { esCoach: true, pasada: false })).toBe('Das 2 clases · van 7 de 10 lugares');
+    expect(resumenDeSemana(s, { esCoach: true, pasada: false })).toBe('Das 2 clases · van 7 de 10 lugares · 1 llena');
   });
   it('una semana pasada: llegaron X de Y y las faltas', () => {
     const s = [dia('2026-11-24', [clase({ ocupados: 4, faltaron: 1, terminada: true }), clase({ time: '09:00', ocupados: 1, faltaron: 0, terminada: true })], true)];
@@ -72,13 +72,13 @@ describe('la semana en palabras (p4, `sem6`)', () => {
   });
 });
 
-describe('los renglones de un turno (p1-linea.js:176-187 y 213-219)', () => {
+describe('los renglones de un turno (p1-linea.js:176-187 y 208-219)', () => {
   it('las clases seguidas de una misma coach van juntas', () => {
     const g = gruposPorCoach([clase({ time: '08:00', coach: 'a' }), clase({ time: '09:00', coach: 'a' }), clase({ time: '10:00', coach: 'b' })]);
     expect(g.map((x) => [x.coach.id, x.clases.length])).toEqual([['a', 2], ['b', 1]]);
   });
   const ver = (clases: ReturnType<typeof clase>[], huecos: string[]) =>
-    renglonesDelTurno(clases, huecos).map((g) => [g.coach?.id ?? null, g.renglones.map((r) => (r.clase ? r.hora : `+${r.hora}`))]);
+    renglonesDelTurno(clases, huecos).map((g) => [g.coach.id, g.renglones.map((r) => (r.clase ? r.hora : `+${r.hora}`))]);
   it('cada hueco va en su hora, entre las clases', () => {
     expect(ver([clase({ time: '08:00', coach: 'a' }), clase({ time: '10:00', coach: 'a' })], ['09:00'])).toEqual([['a', ['08:00', '+09:00', '10:00']]]);
     expect(ver([clase({ time: '08:00', coach: 'a' }), clase({ time: '10:00', coach: 'b' })], ['09:00', '11:00'])).toEqual([['a', ['08:00', '+09:00']], ['b', ['10:00', '+11:00']]]);
@@ -89,8 +89,8 @@ describe('los renglones de un turno (p1-linea.js:176-187 y 213-219)', () => {
   it('una cancelada y su hora libre: primero la cancelada', () => {
     expect(ver([clase({ time: '08:00', coach: 'a', status: 'cancelada' })], ['08:00'])).toEqual([['a', ['08:00', '+08:00']]]);
   });
-  it('sin clases, los huecos van sin coach; sin nada, no hay renglones', () => {
-    expect(ver([], ['18:00', '19:00'])).toEqual([[null, ['+18:00', '+19:00']]]);
+  it('sin clases no hay renglones: los huecos de un turno vacío son un solo botón', () => {
+    expect(ver([], ['18:00', '19:00'])).toEqual([]);
     expect(ver([], [])).toEqual([]);
   });
   it('la hora sin AM ni PM: el turno ya lo dice', () => {

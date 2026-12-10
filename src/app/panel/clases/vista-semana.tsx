@@ -1,9 +1,9 @@
 'use client';
 
 /* eslint-disable @next/next/no-img-element -- las fotos ya salen recortadas y comprimidas del almacén, como en el resto del panel */
-import { CalendarDays, ChevronLeft, ChevronRight, Clock, Plus } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, Clock, Plus } from 'lucide-react';
 import Link from 'next/link';
-import { useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Entra } from '@/components/kit/entra';
 import { Pista } from '@/components/kit/pista';
@@ -15,7 +15,7 @@ import { addDays, timeLabel, weekdayOf } from '@/lib/booking/time';
 import { TURNOS, turnoDe, type Turno } from '@/lib/booking/turno';
 import type { ClaseDeLaSemana, DiaDeLaSemana, SemanaEquipo } from '@/lib/equipo/semana';
 import { GENERIC_ERROR } from '@/lib/messages';
-import { DIAS_CORTOS, elDia } from '@/lib/panel/clases/dia';
+import { DIAS_CORTOS, elDia, estadoDelDia } from '@/lib/panel/clases/dia';
 import { hrefClases, lunesDe } from '@/lib/panel/clases/direccion';
 import {
   etiquetaDeClase,
@@ -62,19 +62,34 @@ const TURNO = 'flex min-h-[9.75rem] flex-col gap-0.5 @max-[9.25rem]/dia:min-h-0'
  * Un renglón, clase o hueco (`b1-w1-r`, :189-191): 34 de alto, radio 10; al pasar el ratón se pinta de marfil. Se sale 6 a
  * los lados (el dibujo, 4): así a 1280 caben «10:00» y sus cinco círculos en un renglón.
  */
-const RENGLON =
-  '-mx-1.5 flex min-h-[2.125rem] items-center justify-between gap-1 rounded-[0.625rem] px-1.5 outline-none transition-[scale,background-color] duration-200 ease-ui hover:bg-[var(--pinta,var(--background))] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink active:scale-[.98] motion-reduce:transition-none motion-reduce:active:scale-100 @max-[9.25rem]/dia:min-h-[3.125rem]';
+const PINTA =
+  'outline-none transition-[scale,background-color] duration-200 ease-ui hover:bg-[var(--pinta,var(--background))] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink focus-visible:outline-solid active:scale-[.98] motion-reduce:transition-none motion-reduce:active:scale-100';
+const RENGLON = cn(
+  PINTA,
+  '-mx-1.5 flex min-h-[2.125rem] items-center justify-between gap-1 rounded-[0.625rem] px-1.5',
+  // Angosta, en columna: la hora arriba (p6-linea.css:229).
+  '@max-[9.25rem]/dia:min-h-[3.125rem] @max-[9.25rem]/dia:flex-col @max-[9.25rem]/dia:items-start @max-[9.25rem]/dia:justify-center @max-[9.25rem]/dia:gap-[3px] @max-[9.25rem]/dia:py-[5px]',
+);
 const HORA = 'shrink-0 font-heading text-[1.0625rem] font-normal whitespace-nowrap @max-[9.5rem]/dia:text-[0.9375rem] @max-[9.25rem]/dia:leading-none';
 
 /** La semana (bloque 1, `sem-pc`; las pasadas, bloque 6, `sem6`; spec 6.2). Solo computadora: en celular sigue el día. */
 export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProps) {
   const { permisos, ventana, ir, yendo } = useContextoDeClases();
+  // La semana que se pidió: mientras llega, la foto y las tarjetas ya dicen cuál es (el dibujo la carga con sus fechas).
+  const [destino, setDestino] = useState<string | null>(null);
+  const viendo = yendo && destino ? destino : lunes;
   const [abriendo, empezar] = useTransition();
   const esCoach = !permisos.has('clases.ver_todas');
   const lunesDeHoy = lunesDe(ventana.hoy);
-  const pasada = lunes < lunesDeHoy;
-  const hayPorAbrir = permisos.has('clases.abrir') && semana !== null && porAbrir(semana.dias, ventana).length > 0;
-  const aOtra = (l: string) => ir({ vista: 'semana', semana: l });
+  const pasada = viendo < lunesDeHoy;
+  const hayPorAbrir = !yendo && permisos.has('clases.abrir') && semana !== null && porAbrir(semana.dias, ventana).length > 0;
+  const aOtra = (l: string) => {
+    setDestino(l);
+    ir({ vista: 'semana', semana: l });
+  };
+
+  // De lunes a sábado; con domingo, si la semana que se ve lo trae.
+  const dias = semana?.dias.length ?? 6;
 
   const abrirSemana = () =>
     empezar(async () => {
@@ -91,17 +106,17 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
         toast.error(r.message === GENERIC_ERROR ? NO_SE_ABRIO : r.message);
         return;
       }
-      const { lote, dias } = r.data;
+      const { lote, dias: abiertos } = r.data;
       // Hasta el último día que de verdad se abrió (lo dice el servidor), no el último de la pantalla.
       avisarListo(
-        `Listo. Las alumnas ya pueden reservar hasta el ${elDia(dias[dias.length - 1])}.`,
+        `Listo. Las alumnas ya pueden reservar hasta el ${elDia(abiertos[abiertos.length - 1])}.`,
         () => deshacerSemanaAction({ lote }),
         (d) => textoDeshacerSemana(d.siguenAbiertos),
       );
     });
 
   return (
-    <section data-vista="semana" data-semana={lunes} aria-label="La semana" className="@container/semana flex flex-col gap-4">
+    <section data-vista="semana" data-semana={lunes} aria-label="La semana" className="@container/semana flex flex-col gap-6">
       {/* La foto con qué semana es (`d-ban f-baja b1-wb`, libre-d.css:71-74 y 600-603). Sin foto, arena. */}
       <header className={cn('relative flex min-h-[8.25rem] items-end overflow-hidden rounded-[1.5rem] py-[1.125rem] pr-[8.5rem] pl-8', foto ? 'bg-hueso text-background' : 'bg-arena text-ink')}>
         {foto && (
@@ -111,16 +126,16 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
           </>
         )}
         <div className="relative flex min-w-0 flex-col items-start gap-1.5">
-          <p className="text-[0.75rem] leading-normal font-semibold tracking-[.2em] uppercase">{tituloDeSemana(lunes, lunesDeHoy)}</p>
-          <h1 className="text-[2rem] leading-[1.1] tracking-[-.025em]">{rangoLargo(semana ? semana.dias.map((d) => d.fecha) : [lunes, addDays(lunes, 5)])}</h1>
-          {semana && <p className="text-[0.9375rem] leading-[1.45]">{resumenDeSemana(semana.dias, { esCoach, pasada })}</p>}
+          <p className="text-[0.75rem] leading-normal font-semibold tracking-[.2em] uppercase">{tituloDeSemana(viendo, lunesDeHoy)}</p>
+          <h1 className="text-[2rem] leading-[1.1] tracking-[-.025em]">{rangoLargo(semana && !yendo ? semana.dias.map((d) => d.fecha) : [viendo, addDays(viendo, dias - 1)])}</h1>
+          {semana && !yendo && <p className="text-[0.9375rem] leading-[1.45]">{resumenDeSemana(semana.dias, { esCoach, pasada })}</p>}
         </div>
         {/* Las flechas (`b1-wn`, p1-linea.css:232-234). Hacia atrás, sin límite; hacia adelante, hasta lo armado. Con `ir`, para que `yendo` pinte la forma mientras llega la otra. */}
         <div role="group" aria-label="Qué semana" className="absolute right-[1.125rem] bottom-4 flex gap-2">
-          <Flecha etiqueta="La semana anterior" alTocar={() => aOtra(addDays(lunes, -7))}>
+          <Flecha etiqueta="La semana anterior" alTocar={() => aOtra(addDays(viendo, -7))}>
             <ChevronLeft aria-hidden className="size-[1.375rem]" strokeWidth={1.8} />
           </Flecha>
-          <Flecha etiqueta="La semana que sigue" alTocar={() => aOtra(addDays(lunes, 7))} apagada={lunes >= lunesDe(ventana.armadoHasta)}>
+          <Flecha etiqueta="La semana que sigue" alTocar={() => aOtra(addDays(viendo, 7))} apagada={viendo >= lunesDe(ventana.armadoHasta)}>
             <ChevronRight aria-hidden className="size-[1.375rem]" strokeWidth={1.8} />
           </Flecha>
         </div>
@@ -133,7 +148,9 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
           options={DIA_Y_SEMANA}
           value="semana"
           onChange={(v) => {
-            if (v === 'dia') ir({ dia: lunes <= dia && dia <= addDays(lunes, 6) ? dia : lunes });
+            if (v !== 'dia') return;
+            setDestino(null);
+            ir({ dia: lunes <= dia && dia <= addDays(lunes, 6) ? dia : lunes });
           }}
         />
         {pasada && semana && (
@@ -142,9 +159,9 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
           </div>
         )}
         <div className="flex flex-wrap items-center gap-x-6">
-          {lunes !== lunesDeHoy && (
+          {viendo !== lunesDeHoy && (
             <Button variant="link" className="min-h-10 gap-1.5" onClick={() => aOtra(lunesDeHoy)}>
-              <CalendarDays aria-hidden className="size-[1.125rem] text-em" strokeWidth={1.8} /> Volver a esta semana
+              <Calendar aria-hidden className="size-[1.125rem] text-em" strokeWidth={1.8} /> Volver a esta semana
             </Button>
           )}
           {hayPorAbrir && (
@@ -156,7 +173,7 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
       </div>
 
       {yendo ? (
-        <Cargando dias={semana?.dias.length ?? 6} />
+        <Cargando lunes={viendo} dias={dias} />
       ) : error || !semana ? (
         <ErrorAlCargar que="la semana" />
       ) : (
@@ -191,24 +208,66 @@ function Flecha({ etiqueta, alTocar, apagada = false, children }: { etiqueta: st
   );
 }
 
-/** Mientras llega otra semana: la forma de las tarjetas (`semTarj` con `car`, p1-linea.js:220-227). */
-function Cargando({ dias }: { dias: number }) {
+/** Hoy, en arena y sin sombra (:177); sin abrir, solo la línea (:238); lo demás, blanca. */
+function ropaDelDia(esHoy: boolean, sinAbrir: boolean) {
+  if (esHoy) return 'bg-arena';
+  // Sin abrir deja ver el marfil del fondo: al pasar el ratón, sus renglones se pintan de blanco.
+  return sinAbrir ? 'shadow-[inset_0_0_0_1.5px_var(--line-2)] [--pinta:var(--surface)]' : 'bg-card shadow-card';
+}
+/**
+ * Un día que ya pasó, en la semana de hoy, va apagado (:178). El dibujo lo pone todo al .55, que deja la letra en 2.9:1; aquí
+ * la letra baja al .68 (4.5:1 también sobre el marfil) y solo la foto va al .55.
+ */
+const APAGADO = '[--ink:rgb(44_44_44/.68)] [--muted-ink:rgb(44_44_44/.68)] [&_img]:opacity-55';
+const ETIQUETA_TURNO = 'text-[0.6875rem] leading-[1.15] font-semibold tracking-[.12em] text-muted-ink uppercase';
+
+/** La fecha (`b1-w1-f`, :179-182): el día a la izquierda y el número a la derecha. */
+const FECHA = 'flex items-baseline justify-between px-0.5';
+function Fecha({ fecha, esHoy }: { fecha: string; esHoy: boolean }) {
+  return (
+    <>
+      <span className={cn('text-[0.75rem] font-semibold tracking-[.14em]', esHoy ? 'text-em' : 'text-muted-ink')}>{esHoy ? 'HOY' : DIAS_CORTOS[weekdayOf(fecha)]}</span>
+      <b className="font-heading text-[2.25rem] leading-[.9] font-normal">{Number(fecha.slice(8))}</b>
+    </>
+  );
+}
+
+/** Mientras llega otra semana: las tarjetas con su fecha y sus turnos, y huesos en lo demás (`semTarj` con `car`, p1-linea.js:205-227). */
+function Cargando({ lunes, dias }: { lunes: string; dias: number }) {
+  const { ventana } = useContextoDeClases();
+  const pasada = lunes < lunesDe(ventana.hoy);
   return (
     <div aria-busy="true">
       <p role="status" className="sr-only">
         Cargando la semana…
       </p>
       <div aria-hidden className={cn(REJILLA, columnas(dias))}>
-        {Array.from({ length: dias }, (_, i) => (
-          <div key={i} className="@container/dia">
-            <div className={cn(TARJETA, 'bg-card shadow-card')}>
-              <Forma alto={32} renglones={1} className="w-1/2 self-end" />
-              <Forma alto={14} renglones={4} className="min-h-[9.75rem] justify-center gap-5" />
-              <Forma alto={14} renglones={4} className="min-h-[9.75rem] justify-center gap-5" />
-              <Forma alto={14} renglones={1} className="w-[70%]" />
+        {Array.from({ length: dias }, (_, i) => {
+          const fecha = addDays(lunes, i);
+          const estado = estadoDelDia(fecha, ventana);
+          return (
+            <div key={fecha} className="@container/dia">
+              <div className={cn(TARJETA, ropaDelDia(estado === 'hoy', estado === 'sinAbrir'), estado === 'pasado' && !pasada && APAGADO)}>
+                <div className={FECHA}>
+                  <Fecha fecha={fecha} esHoy={estado === 'hoy'} />
+                </div>
+                {TURNOS.map((t) => (
+                  <div key={t} className={TURNO}>
+                    <div className="mb-1.5 flex h-[2.625rem] flex-col justify-center gap-1 px-0.5">
+                      <span className={ETIQUETA_TURNO}>{NOMBRE_TURNO[t]}</span>
+                      <Forma alto={14} renglones={1} className="w-3/5" />
+                    </div>
+                    {/* Un hueso de 14 por clase, a la altura de su renglón (34 y 2 entre uno y otro). */}
+                    <Forma alto={14} renglones={3} className="gap-[1.375rem] py-2.5" />
+                  </div>
+                ))}
+                <div className="mt-auto min-h-[2.375rem] border-t border-line pt-2.5">
+                  <Forma alto={14} renglones={1} className="w-[70%]" />
+                </div>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -224,25 +283,19 @@ function TarjetaDelDia({ d, pasada, esCoach }: { d: DiaDeLaSemana; pasada: boole
     <article
       data-dia={d.fecha}
       aria-current={esHoy ? 'date' : undefined}
-      className={cn(
-        TARJETA,
-        // Hoy, en arena y sin sombra (:177); sin abrir, solo la línea (:238), y como deja ver el marfil del fondo, al pasar el
-        // ratón sus renglones se pintan de blanco; lo demás, blanca.
-        esHoy ? 'bg-arena' : sinAbrir ? 'shadow-[inset_0_0_0_1.5px_var(--line-2)] [--pinta:var(--surface)]' : 'bg-card shadow-card',
-        // Un día que ya pasó, en la semana de hoy, va apagado (:178). El dibujo lo pone todo al .55, que deja la letra en 2.9:1;
-        // aquí la letra baja al .68 (4.5:1 también sobre el marfil) y solo la foto va al .55.
-        d.pasado && !pasada && '[--ink:rgb(44_44_44/.68)] [--muted-ink:rgb(44_44_44/.68)] [&_img]:opacity-55',
-      )}
+      className={cn(TARJETA, ropaDelDia(esHoy, sinAbrir), d.pasado && !pasada && APAGADO)}
     >
-      {/* La fecha (`b1-w1-f`, :179-182): el día a la izquierda y el número a la derecha; lleva a ese día. */}
+      {/* La fecha lleva a ese día. */}
       <Link
         href={hrefClases({ dia: d.fecha })}
         scroll={false}
         aria-label={`Ver el ${elDia(d.fecha)}${esHoy ? ', hoy' : ''}`}
-        className="flex items-baseline justify-between rounded-[0.625rem] px-0.5 outline-none transition-[scale] duration-[160ms] ease-ui focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink active:scale-[.98] motion-reduce:transition-none motion-reduce:active:scale-100"
+        className={cn(
+          FECHA,
+          'rounded-[0.625rem] outline-none transition-[scale] duration-[160ms] ease-ui focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid active:scale-[.98] motion-reduce:transition-none motion-reduce:active:scale-100',
+        )}
       >
-        <span className={cn('text-[0.75rem] font-semibold tracking-[.14em]', esHoy ? 'text-em' : 'text-muted-ink')}>{esHoy ? 'HOY' : DIAS_CORTOS[weekdayOf(d.fecha)]}</span>
-        <b className="font-heading text-[2.25rem] leading-[.9] font-normal">{Number(d.fecha.slice(8))}</b>
+        <Fecha fecha={d.fecha} esHoy={esHoy} />
       </Link>
       {TURNOS.map((t) => (
         <TurnoDelDia key={t} turno={t} d={d} clases={d.clases.filter((c) => turnoDe(c.time) === t)} huecos={huecos.filter((h) => turnoDe(h) === t)} esHoy={esHoy} esCoach={esCoach} />
@@ -254,11 +307,31 @@ function TarjetaDelDia({ d, pasada, esCoach }: { d: DiaDeLaSemana; pasada: boole
 
 function TurnoDelDia({ turno, d, clases, huecos, esHoy, esCoach }: { turno: Turno; d: DiaDeLaSemana; clases: ClaseDeLaSemana[]; huecos: string[]; esHoy: boolean; esCoach: boolean }) {
   const { abrir } = useHojasDeClases();
+  const agregar = (hora: string) => abrir({ tipo: 'agregar', dia: d.fecha, hora });
+  if (clases.length === 0 && huecos.length > 0)
+    // Un turno sin clases, para Gerencia (`b1-w1-t va ab`, :223-227; `semVacio`, p1-linea.js:197): un solo botón, con la primera
+    // hora libre del turno ya elegida. «Agregar una clase» y no «Abrir una clase» (D-55).
+    return (
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => agregar(huecos[0])}
+        className={cn(
+          TURNO,
+          PINTA,
+          'items-center justify-center gap-1.5 rounded-[1rem] border-[1.5px] border-dashed border-line-2 px-2 text-center text-[0.8125rem] leading-[1.4] text-muted-ink @max-[9.25rem]/dia:px-1 @max-[9.25rem]/dia:py-2.5',
+        )}
+      >
+        <Plus aria-hidden className="size-[1.375rem] shrink-0 text-ink" strokeWidth={1.8} />
+        <b className="text-[0.875rem] font-medium text-ink">Agregar una clase</b>
+        <span>{EN_LA[turno]}</span>
+      </button>
+    );
   const grupos = renglonesDelTurno(clases, huecos);
   if (grupos.length === 0)
     // Un turno vacío (`b1-w1-t va`, :194; textos de p1-linea.js:198 y p6-linea.js:169).
     return (
-      <p className={cn(TURNO, 'items-center justify-center text-center text-[0.8125rem] leading-[1.4] text-muted-ink @max-[9.25rem]/dia:py-3')}>
+      <p className={cn(TURNO, 'items-center justify-center text-center text-[0.8125rem] leading-[1.4] text-muted-ink')}>
         <span>
           {esCoach ? (d.pasado ? 'No diste clase' : 'No das clase') : 'Sin clases'}
           <br />
@@ -271,22 +344,24 @@ function TurnoDelDia({ turno, d, clases, huecos, esHoy, esCoach }: { turno: Turn
     <div className={TURNO}>
       {grupos.map((g, i) => (
         <div key={g.renglones[0].clase?.id ?? g.renglones[0].hora} className="flex flex-col gap-0.5">
-          <CabezaDeGrupo turno={i === 0 ? NOMBRE_TURNO[turno] : null} coach={g.coach} nombre={g.coach && (esCoach ? 'Tus clases' : g.coach.first)} esHoy={esHoy} />
+          <CabezaDeGrupo turno={i === 0 ? NOMBRE_TURNO[turno] : null} coach={g.coach} nombre={esCoach ? 'Tus clases' : g.coach.first} esHoy={esHoy} />
           {g.renglones.map((r) =>
             r.clase ? (
               <RenglonDeClase key={r.clase.id} c={r.clase} fecha={d.fecha} conCoach={repartido && !esCoach} />
             ) : (
-              // El hueco (`b1-w1-r ab`, :221-222): línea punteada y letra apagada. Sin la palabra «Abrir» (D-55).
+              // El hueco (`b1-w1-r ab`, :221-222): línea punteada y letra apagada. «Agregar» y no «Abrir» (D-55).
               <button
                 key={`hueco-${r.hora}`}
                 type="button"
                 aria-haspopup="dialog"
                 aria-label={`Agregar una clase a las ${timeLabel(r.hora)}`}
-                onClick={() => abrir({ tipo: 'agregar', dia: d.fecha, hora: r.hora })}
+                onClick={() => agregar(r.hora)}
                 className={cn(RENGLON, 'border-[1.5px] border-dashed border-line-2 text-muted-ink')}
               >
                 <span className={HORA}>{horaCorta(r.hora)}</span>
-                <Plus aria-hidden className="size-[1.125rem] shrink-0" strokeWidth={1.8} />
+                <span className="flex items-center gap-1 text-[0.8125rem]">
+                  <Plus aria-hidden className="size-[1.125rem] shrink-0" strokeWidth={1.8} /> Agregar
+                </span>
               </button>
             ),
           )}
@@ -297,24 +372,23 @@ function TurnoDelDia({ turno, d, clases, huecos, esHoy, esCoach }: { turno: Turn
 }
 
 /** La cabeza de un grupo (`b1-w1-c`, :184-187 y 220): la foto, el turno (solo en la primera) y de quién son. */
-function CabezaDeGrupo({ turno, coach, nombre, esHoy }: { turno: string | null; coach: ClaseDeLaSemana['coach'] | null; nombre: string | null; esHoy: boolean }) {
+function CabezaDeGrupo({ turno, coach, nombre, esHoy }: { turno: string | null; coach: ClaseDeLaSemana['coach']; nombre: string; esHoy: boolean }) {
   const arco = cn(
     'h-[2.625rem] w-8 shrink-0 rounded-[999px_999px_0.5rem_0.5rem] @max-[9.25rem]/dia:hidden',
     esHoy ? 'bg-background' : 'bg-arena',
   );
   return (
     <p className={cn('mb-1.5 flex items-center gap-2 px-0.5', turno === null && 'mt-2')}>
-      {coach &&
-        (coach.photo ? (
-          <img data-foto-coach="" src={coach.photo} alt="" loading="lazy" decoding="async" className={cn(arco, 'object-cover object-top')} />
-        ) : (
-          <span data-foto-coach="" aria-hidden className={cn('grid place-items-center font-heading text-base', arco)}>
-            {coach.first.trim().charAt(0).toUpperCase()}
-          </span>
-        ))}
+      {coach.photo ? (
+        <img data-foto-coach="" src={coach.photo} alt="" loading="lazy" decoding="async" className={cn(arco, 'object-cover object-top')} />
+      ) : (
+        <span data-foto-coach="" aria-hidden className={cn('grid place-items-center font-heading text-base', arco)}>
+          {coach.first.trim().charAt(0).toUpperCase()}
+        </span>
+      )}
       <span className="flex min-w-0 flex-col gap-0.5">
-        {turno && <span className="text-[0.6875rem] leading-[1.15] font-semibold tracking-[.12em] text-muted-ink uppercase">{turno}</span>}
-        {nombre && <b className="truncate text-[0.9375rem] leading-[1.15] font-medium">{nombre}</b>}
+        {turno && <span className={ETIQUETA_TURNO}>{turno}</span>}
+        <b className="truncate text-[0.9375rem] leading-[1.15] font-medium">{nombre}</b>
       </span>
     </p>
   );
@@ -330,7 +404,6 @@ function RenglonDeClase({ c, fecha, conCoach }: { c: ClaseDeLaSemana; fecha: str
       aria-label={etiquetaDeClase(c, conCoach)}
       className={cn(
         RENGLON,
-        '@max-[9.25rem]/dia:flex-col @max-[9.25rem]/dia:items-start @max-[9.25rem]/dia:justify-center @max-[9.25rem]/dia:gap-[3px] @max-[9.25rem]/dia:py-[5px]',
         // Con más reformers que los que caben en un renglón, los círculos bajan de renglón en lugar de salirse.
         '[&_[data-forma]]:flex-wrap [&_[data-forma]]:justify-end @max-[9.25rem]/dia:[&_[data-forma]]:justify-start',
       )}
@@ -375,7 +448,8 @@ function PieDelDia({ d, pasada, sinAbrir }: { d: DiaDeLaSemana; pasada: boolean;
   const { n, texto } = pasada ? resumenDelDia(d) : { n: libres, texto: libres === 1 ? 'lugar libre' : 'lugares libres' };
   const soloTexto = pasada ? null : d.pasado || (enPie.length > 0 && porDar.length === 0) ? 'Ya pasó' : libres === 0 ? 'Todo lleno' : null;
   return (
-    <footer className={cn(marco, 'flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5')}>
+    // En las pasadas, si no cabe, el texto baja debajo del número (`b6-wp`, p6-linea.css:73); en las demás se parte a su lado.
+    <footer className={cn(marco, 'flex items-baseline gap-x-1.5 gap-y-0.5', pasada && 'flex-wrap')}>
       {soloTexto && (d.pasado || enPie.length > 0) ? (
         <span>{soloTexto}</span>
       ) : enPie.length > 0 ? (

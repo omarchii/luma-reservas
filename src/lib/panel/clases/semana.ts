@@ -47,7 +47,7 @@ export function resumenDeSemana(dias: readonly Pick<DiaDeLaSemana, 'clases'>[], 
   }
   const cupo = clases.reduce((s, c) => s + c.cupo, 0);
   const llenas = clases.filter((c) => c.ocupados >= c.cupo).length;
-  return `${inicio} · van ${ocupados} de ${cupo} lugares${!o.esCoach && llenas > 0 ? ` · ${cuenta(llenas, 'llena', 'llenas')}` : ''}`;
+  return `${inicio} · van ${ocupados} de ${cupo} lugares${llenas > 0 ? ` · ${cuenta(llenas, 'llena', 'llenas')}` : ''}`;
 }
 
 /**
@@ -101,18 +101,17 @@ export function gruposPorCoach<T extends Pick<ClaseDeLaSemana, 'coach'>>(clases:
 export type RenglonDelTurno<T> = { hora: string; clase: T | null };
 
 /**
- * Lo que trae un turno, en orden de hora: los grupos por coach, con cada hueco en su lugar (p1-linea.js:213-219). Un hueco
- * antes de la primera clase va bajo la primera coach; si el turno solo tiene huecos, el grupo va sin coach.
+ * Lo que trae un turno con clases, en orden de hora: los grupos por coach, con cada hueco en su lugar (p1-linea.js:213-219).
+ * Un hueco antes de la primera clase va bajo la primera coach. Sin clases no hay renglones: ahí el dibujo pone un solo botón.
  */
 export function renglonesDelTurno<T extends Pick<ClaseDeLaSemana, 'coach' | 'time'>>(
   clases: readonly T[],
   huecos: readonly string[],
-): { coach: T['coach'] | null; renglones: RenglonDelTurno<T>[] }[] {
-  const libres = huecos.map((hora): RenglonDelTurno<T> => ({ hora, clase: null }));
-  if (clases.length === 0) return libres.length > 0 ? [{ coach: null, renglones: libres }] : [];
+): { coach: T['coach']; renglones: RenglonDelTurno<T>[] }[] {
+  if (clases.length === 0) return [];
   const grupos = gruposPorCoach(clases).map((g) => ({ coach: g.coach, renglones: g.clases.map((c): RenglonDelTurno<T> => ({ hora: c.time, clase: c })) }));
   const inicios = grupos.map((g) => g.renglones[0].hora);
-  for (const libre of libres) grupos[Math.max(inicios.findLastIndex((h) => h <= libre.hora), 0)].renglones.push(libre);
+  for (const hora of huecos) grupos[Math.max(inicios.findLastIndex((h) => h <= hora), 0)].renglones.push({ hora, clase: null });
   // El orden de `sort` es estable: a la misma hora, la cancelada queda antes que su hueco.
   for (const g of grupos) g.renglones.sort((a, b) => a.hora.localeCompare(b.hora));
   return grupos;
