@@ -1,0 +1,52 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/app/panel/clases/actions', () => ({ buscarAlumnasAction: vi.fn() }));
+
+import { BuscarAlumnaPaso, ResultadosBusqueda } from '@/components/panel/buscar-alumna';
+
+const nada = () => {};
+const ultimas = [{ id: 's1', name: 'Ivonne', lastName: 'Cruz' }];
+
+describe('buscar una alumna', () => {
+  it('el campo: «¿Para quién?», «Nombre o teléfono» y la lupa', () => {
+    const html = renderToStaticMarkup(<BuscarAlumnaPaso alElegir={nada} />);
+    expect(html).toContain('¿Para quién?');
+    expect(html).toContain('placeholder="Nombre o teléfono"');
+    expect(html).toContain('lucide-search');
+  });
+  it('sin escribir: las últimas abiertas bajo «Hace poco»; si no hay, nada', () => {
+    expect(renderToStaticMarkup(<ResultadosBusqueda estado={{ tipo: 'ultimas' }} ultimas={ultimas} alElegir={nada} alReintentar={nada} />)).toMatch(/Hace poco[\s\S]*Ivonne Cruz/);
+    expect(renderToStaticMarkup(<ResultadosBusqueda estado={{ tipo: 'ultimas' }} ultimas={[]} alElegir={nada} alReintentar={nada} />)).not.toContain('Hace poco');
+  });
+  it('buscando: la forma de cargando', () => {
+    expect(renderToStaticMarkup(<ResultadosBusqueda estado={{ tipo: 'buscando' }} ultimas={ultimas} alElegir={nada} alReintentar={nada} />)).toContain('role="status"');
+  });
+  it('vacío: «No encontramos a nadie con «…».»', () => {
+    expect(renderToStaticMarkup(<ResultadosBusqueda estado={{ tipo: 'vacio', q: 'zzz' }} ultimas={[]} alElegir={nada} alReintentar={nada} />)).toContain('No encontramos a nadie con «zzz».');
+  });
+  it('error: el texto y «Intentar de nuevo»', () => {
+    const html = renderToStaticMarkup(<ResultadosBusqueda estado={{ tipo: 'error', mensaje: 'Algo salió mal.' }} ultimas={[]} alElegir={nada} alReintentar={nada} />);
+    expect(html).toMatch(/role="alert"[\s\S]*Algo salió mal\./);
+    expect(html).toContain('Intentar de nuevo');
+  });
+  it('la lista: nombre y correo; lo de abajo (pie) va siempre', () => {
+    const html = renderToStaticMarkup(
+      <ResultadosBusqueda estado={{ tipo: 'lista', alumnas: [{ id: 's2', name: 'Ana', lastName: 'Ruiz', email: 'ana@prueba.mx', phone: null }] }} ultimas={ultimas} alElegir={nada} alReintentar={nada} pie={<p>PIE</p>} />,
+    );
+    expect(html).toContain('Ana Ruiz');
+    expect(html).toContain('ana@prueba.mx');
+    expect(html).not.toContain('Ivonne');
+    expect(html).toContain('PIE');
+  });
+  it('un nombre largo baja de renglón y el correo se corta; el anillo del foco se ve', () => {
+    const html = renderToStaticMarkup(
+      <ResultadosBusqueda estado={{ tipo: 'lista', alumnas: [{ id: 's3', name: 'María Fernanda Guadalupe', lastName: 'Villavicencio Montemayor', email: 'maria.fernanda.guadalupe.villavicencio@prueba.mx', phone: null }] }} ultimas={[]} alElegir={nada} alReintentar={nada} />,
+    );
+    expect(html).toMatch(/<b class="[^"]*wrap-break-word[^"]*">María Fernanda/);
+    expect(html).toMatch(/<span class="[^"]*\btruncate\b[^"]*">maria\.fernanda/);
+    // `outline-none` apagaría también el de `focus-visible:outline-2` (Tailwind 4).
+    expect(html).toContain('focus-visible:outline-2');
+    expect(html).not.toMatch(/[" ]outline-none[" ]/);
+  });
+});
