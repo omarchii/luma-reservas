@@ -17,7 +17,8 @@ export async function viewAsSecret() {
 
 /**
  * La cuenta que entró (real) y, si usa "Ver como", la persona que está viendo.
- * Nombre, rol y permisos de las dos se leen de la base en cada petición.
+ * Nombre, puesto y permisos de las dos se leen de la base en cada petición («sin puesto, sin permisos» llega de
+ * `getUserPermissions`).
  */
 export const getPanelSession = cache(async (): Promise<(PanelSession & { viewAsEnded: boolean; sessionId: string }) | null> => {
   // headers() primero: marca la página como dinámica antes de tocar Better Auth (así `next build` no la crea).

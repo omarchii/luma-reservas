@@ -11,7 +11,6 @@ import { auth } from '@/lib/auth';
 import { sendEmail } from '@/lib/email';
 import { sendInvite } from '@/lib/invite';
 import { entrada, marca, texto } from '@/lib/equipo/sesion';
-import type { RoleKey } from '@/lib/permissions/catalog';
 import { regresarAPuesto, restaurarPermisos, type PermisosDe, type Regreso } from '@/lib/permissions/puesto';
 import { setUserPermission } from '@/lib/permissions/service';
 
@@ -27,10 +26,10 @@ export async function createMemberAction(input: MemberInput): Promise<ActionResu
   return r;
 }
 
-export async function updateMemberAction(id: string, input: { name: string; role: RoleKey }): Promise<ActionResult<void>> {
+export async function updateMemberAction(id: string, input: { name: string; role: string }): Promise<ActionResult<void>> {
   const r = await runAction(async (actor) => {
     const i = obj(input);
-    await updateMember(db, actor, str(id), { name: i.name as string, role: i.role as RoleKey });
+    await updateMember(db, actor, str(id), { name: i.name as string, role: i.role as string });
   });
   if (r.ok) refresh(id);
   return r;

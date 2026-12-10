@@ -2,7 +2,8 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { teamMember, user, userPermission } from '@/db/schema';
 import type { DbOrTx } from '@/db';
 import { readState, writeState, type StateKey } from '@/lib/system-state';
-import { PERMISSION_CATALOG, toRoleKey, type PermissionKey } from './catalog';
+import { PERMISSION_CATALOG, type PermissionKey } from './catalog';
+import { esPuestoDeSiempre } from '@/lib/puestos/nombres';
 import { getAllRoleTemplates } from './service';
 
 export type Lote = { key: StateKey; keys: readonly PermissionKey[] };
@@ -25,7 +26,9 @@ export function permisosDeSoporte(): PermissionKey[] {
  */
 export async function volverSoporte(db: DbOrTx, userId: string): Promise<string[]> {
   return db.transaction(async (tx) => {
-    await tx.update(user).set({ support: true, updatedAt: new Date() }).where(eq(user.id, userId));
+    // Soporte no es un puesto, pero su `role` es siempre `duena` (spec del panel, «Sin puesto»): nunca queda sin puesto
+    // ni con uno agregado, y la hoja de quitar un puesto nunca la nombra.
+    await tx.update(user).set({ support: true, role: 'duena', updatedAt: new Date() }).where(eq(user.id, userId));
     // Soporte no es del equipo: si tenía una ficha ligada, se suelta (la ficha se queda).
     const fichas = await tx
       .update(teamMember)
@@ -82,8 +85,11 @@ export async function repartirPermisosNuevos(db: DbOrTx, lote: Lote): Promise<nu
     const cuentas = await tx.select({ id: user.id, role: user.role, support: user.support }).from(user);
     let dados = 0;
     for (const c of cuentas) {
-      const role = toRoleKey(c.role);
-      const keys = c.support ? lote.keys.filter((k) => soporte.includes(k)) : role ? lote.keys.filter((k) => plantillas[role].includes(k)) : [];
+      // Solo los tres de siempre, por su clave y a propósito (spec del panel, «Permisos de versiones futuras»): a un puesto
+      // agregado y a sus cuentas no les llegan solos; Gerencia los prende. Una cuenta sin puesto no recibe nada.
+      // En una constante: el tipo angosto de `c.role` no llega dentro de la función de `filter`.
+      const role = esPuestoDeSiempre(c.role) ? c.role : null;
+      const keys = c.support ? lote.keys.filter((k) => soporte.includes(k)) : role ? lote.keys.filter((k) => (plantillas[role] ?? []).includes(k)) : [];
       if (keys.length === 0) continue;
       const rows = await tx
         .insert(userPermission)

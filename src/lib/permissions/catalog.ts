@@ -1,3 +1,5 @@
+import type { PuestoDeSiempre } from '@/lib/puestos/nombres';
+
 export const PERMISSION_CATALOG = [
   { key: 'estudio.ver', label: 'Ver los datos del estudio', description: 'Puede ver teléfono, dirección y horarios, sin cambiarlos.' },
   { key: 'estudio.editar', label: 'Cambiar los datos del estudio', description: 'Teléfono, dirección, horario de atención y redes.' },
@@ -43,31 +45,16 @@ export function isPermissionKey(value: string): value is PermissionKey {
   return KEYS.has(value);
 }
 
-export const ROLE_KEYS = ['duena', 'recepcion', 'coach'] as const;
-export type RoleKey = (typeof ROLE_KEYS)[number];
-
-/** Orden para mostrar los roles en pantalla: de lo más común a lo que da más acceso. */
-export const ROLE_ORDER: readonly RoleKey[] = ['coach', 'recepcion', 'duena'];
-/** A quién se le ofrece ligar su cuenta con su ficha en Equipo. Recepción no tiene ficha en la página. No da permisos. */
-export const ROLES_WITH_CARD: readonly RoleKey[] = ['coach', 'duena'];
-/** Para qué sirve ligarla: la foto, siempre; proponer cambios, solo las coaches. */
-export const cardHint = (role: RoleKey) => (role === 'coach' ? 'Así su foto sale sola en el panel y podrá proponer cambios a su presentación y su foto.' : 'Así su foto sale sola en el panel.');
-
-export function toRoleKey(value: string | null | undefined): RoleKey | null {
-  return ROLE_KEYS.find((k) => k === value) ?? null;
-}
-
 /** Lo que las pantallas necesitan del catálogo (sin las partes internas). */
 export const PERMISSION_OPTIONS = PERMISSION_CATALOG.map(({ key, label, description }) => ({ key, label, description }));
 
-export const ROLE_LABELS: Record<RoleKey, string> = {
-  duena: 'Gerencia',
-  recepcion: 'Recepción',
-  coach: 'Coach',
-};
-
-/** Solo se usan la primera vez que aparece un rol o un permiso; después manda lo guardado en la base. */
-export const DEFAULT_ROLE_TEMPLATES: Record<RoleKey, readonly PermissionKey[]> = {
+/**
+ * La plantilla de fábrica de los tres de siempre (spec del panel, sección 9, «Sale lo fijo»): `syncCatalog` la escribe la
+ * primera vez y, en cada versión, les suma los permisos nuevos. Un puesto agregado no tiene plantilla de fábrica: empieza
+ * con lo que Gerencia le prendió. Los nombres de los puestos están en la tabla `puesto` (src/lib/puestos/) y la ficha del
+ * equipo se ofrece a cualquiera (decisión 12).
+ */
+export const DEFAULT_ROLE_TEMPLATES: Record<PuestoDeSiempre, readonly PermissionKey[]> = {
   duena: [
     'estudio.ver', 'estudio.editar', 'equipo.editar', 'perfil.aprobar', 'galeria.editar', 'cuentas.gestionar', 'web.publicar',
     'clases.ver_todas', 'lista.pasar', 'lista.corregir', 'salud.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar',

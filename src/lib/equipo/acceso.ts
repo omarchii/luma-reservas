@@ -5,13 +5,13 @@ import { reservaCerrada } from '@/lib/booking/decide';
 import type { BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
-import type { PermissionKey, RoleKey } from '@/lib/permissions/catalog';
+import type { PermissionKey } from '@/lib/permissions/catalog';
 
 /**
- * Quien mira o actúa desde el panel: sus permisos (por persona), la ficha de coach ligada a su cuenta, si tiene, y el rol
- * de su cuenta (`user.role`; la nota de la clase depende de él).
+ * Quien mira o actúa desde el panel: sus permisos (por persona), la ficha de coach ligada a su cuenta, si tiene, y la clave
+ * del puesto de su cuenta (`user.role`; null sin puesto).
  */
-export type Equipo = { id: string; name: string; permissions: ReadonlySet<PermissionKey>; coachId: string | null; role: RoleKey | null };
+export type Equipo = { id: string; name: string; permissions: ReadonlySet<PermissionKey>; coachId: string | null; role: string | null };
 
 /** La ficha de coach ligada a la cuenta (Equipo → «Ligar cuenta»), si no se quitó del equipo. */
 export async function coachIdDe(db: DbOrTx, userId: string): Promise<string | null> {
@@ -19,7 +19,7 @@ export async function coachIdDe(db: DbOrTx, userId: string): Promise<string | nu
   return row?.id ?? null;
 }
 
-export async function comoEquipo(db: DbOrTx, m: { id: string; name: string; permissions: ReadonlySet<PermissionKey>; role: RoleKey | null }): Promise<Equipo> {
+export async function comoEquipo(db: DbOrTx, m: { id: string; name: string; permissions: ReadonlySet<PermissionKey>; role: string | null }): Promise<Equipo> {
   return { id: m.id, name: m.name, permissions: m.permissions, coachId: await coachIdDe(db, m.id), role: m.role };
 }
 

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, asc, eq, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
-import { session, teamMember, user, userPermission } from '@/db/schema';
+import { puesto, session, teamMember, user, userPermission } from '@/db/schema';
 import { deleteEmailChangeTokens } from '@/lib/accounts/email-change';
 import { personPhotoKey } from '@/lib/accounts/photo';
 import { logAudit } from '@/lib/audit';
@@ -10,15 +10,17 @@ import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { deleteResetTokens } from '@/lib/reset-tokens';
 import { withdrawOpenRequestForMember } from '@/lib/team/withdraw';
 import { isUuid, parseInput } from '@/lib/validation';
-import { PERMISSION_CATALOG, ROLE_KEYS, ROLE_LABELS, isPermissionKey, sortByCatalog, toRoleKey, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
+import { PERMISSION_CATALOG, isPermissionKey, sortByCatalog, type PermissionKey } from '@/lib/permissions/catalog';
 import {
   assertActorStillCan,
   assertCan,
   countActiveHolders,
+  cuentaSinPuesto,
   getUserPermissions,
   lockAccountAdmin,
   type Actor,
 } from '@/lib/permissions/service';
+import { PUESTOS_DE_SIEMPRE } from '@/lib/puestos/nombres';
 
 export type InviteDeps = { sendInvite: (email: string) => Promise<void> };
 
@@ -30,7 +32,8 @@ const TEAM_CHANGED = 'Alguien más cambió la ficha de esta persona hace un mome
 const teamMemberIdSchema = z.string({ error: 'Elige su ficha de la lista.' }).refine(isUuid, 'Elige su ficha de la lista.').nullable();
 
 const nameSchema = z.string({ error: 'Revisa los datos.' }).trim().min(1, 'Escribe su nombre.').max(60, 'El nombre puede tener hasta 60 letras.');
-const roleSchema = z.enum(ROLE_KEYS, { error: 'Elige un rol.' });
+// Lo mínimo de A3: los tres de siempre. A6 lo valida contra la tabla («Ese puesto ya no existe. Elige otro.»).
+const roleSchema = z.enum(PUESTOS_DE_SIEMPRE, { error: 'Elige un puesto.' });
 
 const memberInput = z.object({
   name: nameSchema,
@@ -39,7 +42,8 @@ const memberInput = z.object({
   permissions: z.array(z.string(), { error: 'Revisa los datos.' }).max(PERMISSION_CATALOG.length, 'Revisa los datos.').transform((arr) => [...new Set(arr.filter(isPermissionKey))]),
   teamMemberId: teamMemberIdSchema.optional(),
 });
-export type MemberInput = z.input<typeof memberInput>;
+/** `role` como texto: las pantallas mandan la clave de un puesto de la tabla y `roleSchema` la revisa. */
+export type MemberInput = Omit<z.input<typeof memberInput>, 'role'> & { role: string };
 
 async function findUser(db: DbOrTx, id: string, lock = false) {
   const q = db.select().from(user).where(eq(user.id, id));
@@ -67,10 +71,10 @@ async function claimTeamMember(tx: DbOrTx, actorId: string | null, userId: strin
   return t.name;
 }
 
-/** Inserta sin revisar permisos. Solo para createMember y el script crear-duena. */
+/** Inserta sin revisar permisos. Solo para createMember y los scripts. Nunca sin puesto (spec, «Sin puesto»). */
 export async function insertMember(
   db: Db,
-  input: { name: string; email: string; role: RoleKey; permissions: PermissionKey[]; teamMemberId?: string | null },
+  input: { name: string; email: string; role: string; permissions: PermissionKey[]; teamMemberId?: string | null },
   actorId: string | null,
 ) {
   const email = input.email.trim().toLowerCase();
@@ -84,7 +88,9 @@ export async function insertMember(
         await tx.insert(userPermission).values(input.permissions.map((k) => ({ userId: id, permissionKey: k })));
       }
       if (input.teamMemberId) await claimTeamMember(tx, actorId, id, input.teamMemberId);
-      await logAudit(tx, { actorId, action: 'cuenta.crear', entity: 'user', entityId: id, summary: `Agregó a ${input.name} (${ROLE_LABELS[input.role]})` });
+      // El nombre del puesto sale de la tabla (spec, «Sale lo fijo»: la bitácora lee la tabla).
+      const [p] = await tx.select({ nombre: puesto.nombre }).from(puesto).where(eq(puesto.clave, input.role));
+      await logAudit(tx, { actorId, action: 'cuenta.crear', entity: 'user', entityId: id, summary: `Agregó a ${input.name} (${p?.nombre ?? input.role})` });
     });
   } catch (err) {
     if (isUniqueViolation(err)) throw new UserFacingError(DUPLICATE_EMAIL, 'email');
@@ -107,7 +113,7 @@ export async function createMember(db: Db, actor: Actor, raw: MemberInput, deps:
   return { id, inviteSent };
 }
 
-export async function updateMember(db: Db, actor: Actor, targetId: string, raw: { name: string; role: RoleKey }) {
+export async function updateMember(db: Db, actor: Actor, targetId: string, raw: { name: string; role: string }) {
   assertCan(actor, 'cuentas.gestionar');
   const input = parseInput(z.object({ name: nameSchema, role: roleSchema }), raw);
   await db.transaction(async (tx) => {
@@ -154,13 +160,13 @@ export async function resendInvite(db: Db, actor: Actor, targetId: string, deps:
   await deps.sendInvite(target.email);
 }
 
-export type MemberSummary = { id: string; name: string; email: string; role: RoleKey | null; active: boolean; invitationPending: boolean; lastSignInAt: Date | null; createdAt: Date };
+export type MemberSummary = { id: string; name: string; email: string; role: string | null; active: boolean; invitationPending: boolean; lastSignInAt: Date | null; createdAt: Date };
 
 /** lastSignInAt lo anota Better Auth al entrar (src/lib/auth.ts); la migración 0009 lo llenó desde las sesiones de antes. */
 function toSummary(u: typeof user.$inferSelect): MemberSummary {
   return {
     id: u.id, name: u.name, email: u.email,
-    role: toRoleKey(u.role),
+    role: u.role,
     active: u.active,
     invitationPending: !u.emailVerified,
     lastSignInAt: u.lastSignInAt,
@@ -183,7 +189,8 @@ export async function listMembers(db: DbOrTx): Promise<(MemberSummary & { permis
   }
   return rows.map(({ u, photoKey }) => ({
     ...toSummary(u),
-    permissions: sortByCatalog(byUser.get(u.id) ?? []),
+    // «Sin puesto, sin permisos» (`cuentaSinPuesto`): la lista enseña lo que vale, no lo guardado.
+    permissions: cuentaSinPuesto(u) ? [] : sortByCatalog(byUser.get(u.id) ?? []),
     photoKey,
   }));
 }

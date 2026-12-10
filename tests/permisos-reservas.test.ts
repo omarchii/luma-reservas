@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ROLE_TEMPLATES, PERMISSION_CATALOG, isPermissionKey, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
+import { DEFAULT_ROLE_TEMPLATES, PERMISSION_CATALOG, isPermissionKey, type PermissionKey } from '@/lib/permissions/catalog';
+import type { PuestoDeSiempre } from '@/lib/puestos/nombres';
 
 const NUEVOS = [
   'clases.ver_todas',
@@ -27,7 +28,7 @@ describe('permisos del panel de reservas', () => {
   });
 
   it('las plantillas de arranque son las aprobadas (2026-12-06, decisiones 7 a 12)', () => {
-    const tiene = (rol: RoleKey) => NUEVOS.filter((k) => (DEFAULT_ROLE_TEMPLATES[rol] as readonly PermissionKey[]).includes(k));
+    const tiene = (rol: PuestoDeSiempre) => NUEVOS.filter((k) => (DEFAULT_ROLE_TEMPLATES[rol] as readonly PermissionKey[]).includes(k));
     expect(tiene('duena')).toEqual([
       'clases.ver_todas', 'lista.pasar', 'lista.corregir', 'salud.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar',
       'clases.cancelar', 'clases.mover', 'clases.coach',

@@ -2,11 +2,11 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, notification, roleTemplate, user } from '@/db/schema';
+import { auditLog, notification, puesto, roleTemplate, user } from '@/db/schema';
 import { CambioMientrasError, MIENTRAS_LO_VEIAS, marcaDe } from '@/lib/ajustes/marca';
-import type { PermissionKey, RoleKey } from '@/lib/permissions/catalog';
+import type { PermissionKey } from '@/lib/permissions/catalog';
 import { SIN_PUESTO, regresarAPuesto, restaurarPermisos } from '@/lib/permissions/puesto';
-import { getUserPermissions, setUserPermission, syncCatalog } from '@/lib/permissions/service';
+import { getUserPermissions, permisosGuardados, setUserPermission, syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
 
 // Al equipo se le habla de las alumnas, nunca de «tú».
@@ -23,7 +23,7 @@ beforeEach(async () => {
 
 const permisosDe = async (id: string) => [...(await getUserPermissions(db, id))].sort();
 /** Cambia la plantilla guardada de un puesto (lo que hace Gerencia en Permisos): manda sobre la de fábrica. */
-async function plantilla(role: RoleKey, keys: PermissionKey[]) {
+async function plantilla(role: string, keys: PermissionKey[]) {
   await db.delete(roleTemplate).where(eq(roleTemplate.role, role));
   if (keys.length) await db.insert(roleTemplate).values(keys.map((permissionKey) => ({ role, permissionKey })));
 }
@@ -94,12 +94,26 @@ describe('regresarAPuesto', () => {
     expect(await permisosDe(soporte.id)).toEqual(['estudio.ver']);
   });
 
-  it('sin puesto no hay a dónde regresar', async () => {
+  it('sin puesto no hay a dónde regresar, ni «Deshacer»; lo guardado no se toca', async () => {
     const gerencia = await makeMember(db, { role: 'duena' });
     const sinPuesto = await makeMember(db, { role: 'recepcion', permissions: ['web.publicar'] });
     await db.update(user).set({ role: null }).where(eq(user.id, sinPuesto.id));
     expect(await mensaje(regresarAPuesto(db, gerencia, { userId: sinPuesto.id }))).toBe(SIN_PUESTO);
-    expect(await permisosDe(sinPuesto.id)).toEqual(['web.publicar']);
+    expect(await mensaje(restaurarPermisos(db, gerencia, { userId: sinPuesto.id, permisos: ['estudio.ver'], marca: marcaDe([]) }))).toBe(SIN_PUESTO);
+    // «Sin puesto, sin permisos»: no tiene ninguno, pero lo guardado sigue ahí.
+    expect(await permisosDe(sinPuesto.id)).toEqual([]);
+    expect([...(await permisosGuardados(db, sinPuesto.id))]).toEqual(['web.publicar']);
+  });
+
+  it('un puesto agregado: la deja con su plantilla guardada y la bitácora dice su nombre (lo lee de la tabla)', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    await db.insert(puesto).values({ clave: 'p_redes00001', nombre: 'Redes', nombreComparar: 'redes' });
+    await plantilla('p_redes00001', ['galeria.editar', 'web.publicar']);
+    const lu = await makeMember(db, { name: 'Lu', role: 'p_redes00001', permissions: ['estudio.ver'] });
+    const r = await regresarAPuesto(db, gerencia, { userId: lu.id });
+    expect(r).toMatchObject({ nombre: 'Lu', puesto: 'Redes', cambios: 3 });
+    expect(r.ahora.permisos).toEqual(['galeria.editar', 'web.publicar']);
+    expect((await db.select().from(auditLog))[0]).toMatchObject({ summary: 'Regresó a Lu a lo de Redes' });
   });
 
   it('pide «Manejar las cuentas del equipo», también si se lo quitaron después de entrar', async () => {

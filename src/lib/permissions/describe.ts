@@ -1,4 +1,5 @@
-import { DEFAULT_ROLE_TEMPLATES, PERMISSION_CATALOG, type PermissionKey, type RoleKey } from './catalog';
+import { DEFAULT_ROLE_TEMPLATES, PERMISSION_CATALOG, type PermissionKey } from './catalog';
+import { esPuestoDeSiempre } from '@/lib/puestos/nombres';
 import { joinEs } from '@/lib/text';
 
 /** Cómo se dice cada permiso dentro de una frase ("Gaby puede …"). */
@@ -119,21 +120,22 @@ export function shortPermissions(perms: Iterable<PermissionKey>): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function baseFor(role: RoleKey | null, template?: readonly PermissionKey[]) {
-  return new Set<PermissionKey>(template ?? (role ? DEFAULT_ROLE_TEMPLATES[role] : []));
+/** `role`: la clave del puesto. Sin `template`, la de fábrica (solo la tienen los tres); un agregado sin `template`, nada. */
+function baseFor(role: string | null, template?: readonly PermissionKey[]) {
+  return new Set<PermissionKey>(template ?? (esPuestoDeSiempre(role) ? DEFAULT_ROLE_TEMPLATES[role] : []));
 }
 
 /**
- * Lo que tiene de más frente a la plantilla de su rol: se marca "Extra para una coach".
- * `template` es la plantilla guardada del rol (getRoleTemplate); sin ella, la de fábrica.
+ * Lo que tiene de más frente a la plantilla de su puesto: se marca "Extra para una coach".
+ * `template` es la plantilla guardada del puesto (getRoleTemplate); sin ella, la de fábrica.
  */
-export function extrasForRole(role: RoleKey | null, perms: Iterable<PermissionKey>, template?: readonly PermissionKey[]): PermissionKey[] {
+export function extrasForRole(role: string | null, perms: Iterable<PermissionKey>, template?: readonly PermissionKey[]): PermissionKey[] {
   const base = baseFor(role, template);
   return [...perms].filter((k) => !base.has(k));
 }
 
-/** Lo que le falta frente a la plantilla de su rol (para "Volver a lo normal"). */
-export function missingForRole(role: RoleKey | null, perms: Iterable<PermissionKey>, template?: readonly PermissionKey[]): PermissionKey[] {
+/** Lo que le falta frente a la plantilla de su puesto (para "Volver a lo normal"). */
+export function missingForRole(role: string | null, perms: Iterable<PermissionKey>, template?: readonly PermissionKey[]): PermissionKey[] {
   const set = new Set(perms);
   return [...baseFor(role, template)].filter((k) => !set.has(k));
 }

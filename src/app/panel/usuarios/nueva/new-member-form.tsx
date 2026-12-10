@@ -11,8 +11,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PreguntaAlSalir } from '@/components/kit/guardar';
 import { NETWORK_ERROR } from '@/lib/messages';
-import { ROLES_WITH_CARD, ROLE_LABELS, ROLE_ORDER, cardHint, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
+import type { PermissionKey } from '@/lib/permissions/catalog';
 import { describePermissions } from '@/lib/permissions/describe';
+import { pistaDeFicha, type PuestoVista } from '@/lib/puestos/nombres';
 import { resetLinkDurationText } from '@/lib/reset-link-duration';
 import { cn } from '@/lib/utils';
 import { createMemberAction } from '../actions';
@@ -22,8 +23,10 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type TeamOption = { id: string; name: string };
 export type NewMemberData = {
-  templates: Record<RoleKey, PermissionKey[]>;
+  templates: Record<string, PermissionKey[]>;
   teamOptions: TeamOption[];
+  /** Los puestos de la tabla, ya en su orden. */
+  puestos: PuestoVista[];
   /** Lo que llega ya puesto (desde «Invitar al panel» de la ficha del equipo): su ficha elegida y su nombre escrito. */
   inicial?: { teamMemberId: string; nombre: string };
 };
@@ -43,6 +46,7 @@ export const NEW_MEMBER_FORM_ID = 'nueva-persona';
 export function NewMemberForm({
   templates,
   teamOptions,
+  puestos,
   inicial,
   onPendingChange,
   onCreated,
@@ -60,8 +64,7 @@ export function NewMemberForm({
   const teamRef = useRef<HTMLSelectElement>(null);
   const [name, setName] = useState(inicial?.nombre ?? '');
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState<RoleKey>('coach');
-  const hasCard = ROLES_WITH_CARD.includes(role);
+  const [role, setRole] = useState<string>('coach');
   const [teamMemberId, setTeamMemberId] = useState(inicial?.teamMemberId ?? '');
   const [errors, setErrors] = useState<{ name?: string; email?: string; team?: string; form?: string }>({});
   const [pending, setPendingState] = useState(false);
@@ -107,8 +110,8 @@ export function NewMemberForm({
         name,
         email,
         role,
-        permissions: templates[role],
-        teamMemberId: hasCard && teamMemberId ? teamMemberId : null,
+        permissions: templates[role] ?? [],
+        teamMemberId: teamMemberId || null,
       });
       if (!r.ok) {
         inFlight.current = false;
@@ -119,7 +122,7 @@ export function NewMemberForm({
         } else if (r.field === 'name') {
           setErrors({ name: r.message });
           setFocusRequest({ ref: nameRef });
-        } else if (r.field === 'teamMemberId' && hasCard) {
+        } else if (r.field === 'teamMemberId') {
           setErrors({ team: r.message });
           setFocusRequest({ ref: teamRef });
         } else {
@@ -194,7 +197,7 @@ export function NewMemberForm({
       <fieldset className="flex min-w-0 flex-col gap-2.5">
         {/* La misma letra que `Label`: es una pregunta del mismo nivel que las demás. */}
         <legend className="mb-2 text-[0.8125rem] leading-snug font-medium text-ink">¿Qué va a hacer en el panel?</legend>
-        {ROLE_ORDER.map((r) => (
+        {puestos.map(({ clave: r, nombre }) => (
           <label
             key={r}
             className={cn(
@@ -218,46 +221,44 @@ export function NewMemberForm({
             />
             <span className="min-w-0">
               <b id={`role-${r}`} className="block font-medium">
-                {ROLE_LABELS[r]}
+                {nombre}
               </b>
               <span id={`role-${r}-hint`} className="block leading-snug text-muted-foreground">
-                {roleHint(templates[r])}
+                {roleHint(templates[r] ?? [])}
               </span>
             </span>
           </label>
         ))}
       </fieldset>
 
-      {hasCard && (
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="team-member">¿Cuál es su ficha en el equipo?</Label>
-          <p id="team-member-hint" className="-mt-1 text-base text-muted-foreground">
-            {teamOptions.length > 0
-              ? cardHint(role)
-              : 'Todas las fichas del equipo ya están ligadas a una cuenta. Puedes agregar su ficha en Equipo y elegirla después.'}
-          </p>
-          <select
-            id="team-member"
-            ref={teamRef}
-            value={teamMemberId}
-            onChange={(e) => {
-              setTeamMemberId(e.target.value);
-              setErrors((er) => ({ ...er, team: undefined }));
-            }}
-            aria-describedby={errors.team ? 'team-member-hint team-member-error' : 'team-member-hint'}
-            aria-invalid={errors.team ? true : undefined}
-            className={SELECT_CLASS}
-          >
-            <option value="">Todavía no tiene ficha</option>
-            {teamOptions.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-          <FieldMessage id="team-member-error">{errors.team}</FieldMessage>
-        </div>
-      )}
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="team-member">¿Cuál es su ficha en el equipo?</Label>
+        <p id="team-member-hint" className="-mt-1 text-base text-muted-foreground">
+          {teamOptions.length > 0
+            ? pistaDeFicha((templates[role] ?? []).includes('perfil.proponer'))
+            : 'Todas las fichas del equipo ya están ligadas a una cuenta. Puedes agregar su ficha en Equipo y elegirla después.'}
+        </p>
+        <select
+          id="team-member"
+          ref={teamRef}
+          value={teamMemberId}
+          onChange={(e) => {
+            setTeamMemberId(e.target.value);
+            setErrors((er) => ({ ...er, team: undefined }));
+          }}
+          aria-describedby={errors.team ? 'team-member-hint team-member-error' : 'team-member-hint'}
+          aria-invalid={errors.team ? true : undefined}
+          className={SELECT_CLASS}
+        >
+          <option value="">Todavía no tiene ficha</option>
+          {teamOptions.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+        <FieldMessage id="team-member-error">{errors.team}</FieldMessage>
+      </div>
 
       <Notice tone="info">Después puedes afinar sus permisos uno por uno desde su cuenta.</Notice>
       {/* Siempre presente para que el lector anuncie el error cuando aparece; sin caja, en tierra (decisión 13). */}

@@ -60,7 +60,7 @@ describe('cuenta de Soporte', () => {
 
   it('no se puede ver el panel como ella', async () => {
     const { db, gerente, soporte } = await setup();
-    expect(await resolveViewAs(db, { ...gerente, email: 'x@prueba.mx', role: 'duena' }, soporte.id)).toBeNull();
+    expect(await resolveViewAs(db, { ...gerente, email: 'x@prueba.mx', role: 'duena', puestoNombre: 'Gerencia' }, soporte.id)).toBeNull();
   });
 
   it('lo que hace Soporte no sale en la bitácora', async () => {

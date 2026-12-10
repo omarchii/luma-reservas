@@ -6,8 +6,9 @@ import { afterEach, inject } from 'vitest';
 import type { Db } from '@/db';
 import * as schema from '@/db/schema';
 import { user, userPermission } from '@/db/schema';
-import { DEFAULT_ROLE_TEMPLATES, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
+import { DEFAULT_ROLE_TEMPLATES, type PermissionKey } from '@/lib/permissions/catalog';
 import type { Actor } from '@/lib/permissions/service';
+import { esPuestoDeSiempre } from '@/lib/puestos/nombres';
 
 let base: Promise<Blob> | undefined;
 const abiertas: PGlite[] = [];
@@ -28,15 +29,18 @@ export async function createTestDb(opts: { compartida?: boolean } = {}): Promise
   return drizzle({ client, schema }) as unknown as Db;
 }
 
-/** Inserta una persona activa con los permisos indicados (o los de la plantilla de su rol). */
+/**
+ * Inserta una persona activa con los permisos indicados (o los de la plantilla de fábrica de su puesto; un agregado, sin
+ * nada). `role: null` es una cuenta sin puesto: solo para probar «sin puesto, sin permisos» (la app nunca crea una así).
+ */
 export async function makeMember(
   db: Db,
-  opts: { name?: string; role?: RoleKey; permissions?: PermissionKey[]; active?: boolean; support?: boolean } = {},
+  opts: { name?: string; role?: string | null; permissions?: PermissionKey[]; active?: boolean; support?: boolean } = {},
 ): Promise<Actor> {
   const id = randomUUID();
-  const role = opts.role ?? 'duena';
+  const role = opts.role === undefined ? 'duena' : opts.role;
   const name = opts.name ?? `Persona ${id.slice(0, 4)}`;
-  const permissions = opts.permissions ?? [...DEFAULT_ROLE_TEMPLATES[role]];
+  const permissions = opts.permissions ?? (esPuestoDeSiempre(role) ? [...DEFAULT_ROLE_TEMPLATES[role]] : []);
   await db.insert(user).values({ id, name, email: `${id}@prueba.mx`, role, active: opts.active ?? true, emailVerified: true, support: opts.support ?? false });
   if (permissions.length) await db.insert(userPermission).values(permissions.map((k) => ({ userId: id, permissionKey: k })));
   return { id, name, permissions: new Set(permissions) };

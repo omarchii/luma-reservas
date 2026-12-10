@@ -21,7 +21,8 @@ import { startViewAsAction } from '@/app/panel/ver-como/actions';
 import type { ActionResult } from '@/lib/action-result';
 import { describedBy } from '@/lib/aria-campo';
 import { NETWORK_ERROR } from '@/lib/messages';
-import { ROLES_WITH_CARD, ROLE_LABELS, cardHint, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
+import type { PermissionKey } from '@/lib/permissions/catalog';
+import { pistaDeFicha, type PuestoVista } from '@/lib/puestos/nombres';
 import { cn } from '@/lib/utils';
 import { linkTeamMemberAction, resendInviteAction, setActiveAction, updateMemberAction } from '../actions';
 import { EmailEditor } from './email-editor';
@@ -32,7 +33,7 @@ type MemberData = {
   id: string;
   name: string;
   email: string;
-  role: RoleKey | null;
+  role: string | null;
   active: boolean;
   invitationPending: boolean;
   permissions: PermissionKey[];
@@ -55,6 +56,7 @@ export function MemberEditor({
   isSelf,
   canViewAs,
   templates,
+  puestos,
   team,
 }: {
   member: MemberData;
@@ -64,7 +66,9 @@ export function MemberEditor({
   /** Mostrar "Ver el panel como…" (no es ella misma, la cuenta está activa y no se está usando "Ver como"). */
   canViewAs: boolean;
   /** Plantillas de rol guardadas. */
-  templates: Record<RoleKey, PermissionKey[]>;
+  templates: Record<string, PermissionKey[]>;
+  /** Los puestos de la tabla, ya en su orden. */
+  puestos: PuestoVista[];
   team: TeamData;
 }) {
   const router = useRouter();
@@ -80,7 +84,7 @@ export function MemberEditor({
   const editNameRef = useRef<HTMLButtonElement>(null);
   const nameInFlight = useRef(false);
   const nameDirty = editingName && name.trim() !== saved.name;
-  const [savingRole, setSavingRole] = useState<RoleKey | null>(null);
+  const [savingRole, setSavingRole] = useState<string | null>(null);
   const roleInFlight = useRef(false);
 
   // ── Cuenta ───────────────────────────────────────────────────
@@ -103,8 +107,6 @@ export function MemberEditor({
   const [focusTeam, setFocusTeam] = useState(0); // cada error nuevo vuelve a llevar el foco al campo
   const teamInFlight = useRef(false);
   const teamRef = useRef<HTMLSelectElement>(null);
-  const permsTitleRef = useRef<HTMLHeadingElement>(null);
-  const focusAfterUnlink = useRef(false);
 
   // Al volver del servidor (router.refresh) la ficha ligada o la lista pueden haber cambiado, aquí o en otra pestaña.
   const linkedId = team.linked?.id ?? '';
@@ -119,9 +121,8 @@ export function MemberEditor({
   }
 
   const role = saved.role;
-  const hasCard = role !== null && ROLES_WITH_CARD.includes(role);
-  const showTeam = hasCard || team.linked !== null;
-  const teamDirty = showTeam && teamChoice !== savedTeam;
+  const nombreDe = (k: string) => puestos.find((p) => p.clave === k)?.nombre ?? k;
+  const teamDirty = teamChoice !== savedTeam;
   // La solicitud abierta es de la ficha que tenía al abrir la pantalla; si ya se cambió, ya se retiró.
   const withdrawsRequest = team.openRequest && savedTeam === (team.linked?.id ?? '') && teamDirty;
   const anySaving = permsBusy || savingRole !== null;
@@ -139,13 +140,6 @@ export function MemberEditor({
   useEffect(() => {
     if (editingName) nameRef.current?.focus();
   }, [editingName]);
-  // Si al quitar la ficha la sección desaparece (recepción, por ejemplo), el foco pasa al título siguiente.
-  useEffect(() => {
-    if (!showTeam && focusAfterUnlink.current) {
-      focusAfterUnlink.current = false;
-      permsTitleRef.current?.focus();
-    }
-  }, [showTeam]);
 
   // ── Nombre ───────────────────────────────────────────────────
   const checkName = () => {
@@ -196,7 +190,7 @@ export function MemberEditor({
   }
 
   // ── Rol (se guarda solo, con Deshacer) ───────────────────────
-  async function sendRole(next: RoleKey): Promise<ActionResult<void>> {
+  async function sendRole(next: string): Promise<ActionResult<void>> {
     // Un Deshacer no se cruza con otro cambio de rol que todavía se está guardando.
     if (roleInFlight.current) return { ok: false, message: 'Espera a que termine de guardarse su rol e intenta de nuevo.' };
     roleInFlight.current = true;
@@ -216,15 +210,15 @@ export function MemberEditor({
     }
   }
 
-  async function changeRole(next: RoleKey) {
+  async function changeRole(next: string) {
     const before = saved.role;
     const r = await sendRole(next);
     if (!r.ok) {
       toast.error(r.message);
       return;
     }
-    if (before) showUndo(`${saved.name} ahora es ${ROLE_LABELS[next]}. Sus permisos no cambiaron.`, () => sendRole(before));
-    else toast.success(`${saved.name} ahora es ${ROLE_LABELS[next]}.`);
+    if (before) showUndo(`${saved.name} ahora es ${nombreDe(next)}. Sus permisos no cambiaron.`, () => sendRole(before));
+    else toast.success(`${saved.name} ahora es ${nombreDe(next)}.`);
   }
 
   // ── Activa / desactivada ─────────────────────────────────────
@@ -304,7 +298,6 @@ export function MemberEditor({
       const r = await linkTeamMemberAction(member.id, sent || null);
       if (r.ok) {
         setSavedTeam(sent); // si eligió otra mientras se guardaba, esa queda como cambio sin guardar
-        if (!sent && !hasCard) focusAfterUnlink.current = true;
         toast.success(withdrew ? 'Listo. Se retiró la solicitud que tenía en revisión.' : 'Listo, ya quedó.');
         router.refresh();
       } else if (r.field === 'teamMemberId') {
@@ -448,57 +441,55 @@ export function MemberEditor({
             onChangeRole={(r) => void changeRole(r)}
             initial={member.permissions}
             templates={templates}
+            puestos={puestos}
             isSelf={isSelf}
             active={active}
             onBusyChange={setPermsBusy}
-            titleRef={permsTitleRef}
             className={card}
           />
 
-          {showTeam && (
-            <section aria-labelledby="team-title" className={cn(card, 'flex flex-col gap-3')}>
-              <h2 id="team-title" className="text-2xl">
-                Ficha en el equipo
-              </h2>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="team-member">¿Cuál es su ficha en el equipo?</Label>
-                <p id="team-member-hint" className="-mt-1 text-base text-muted-foreground">
-                  {hasCard ? cardHint(role) : `Sigue ligada a la ficha de ${team.linked?.name}. De ahí sale su foto en el panel.`}
-                </p>
-                <select
-                  id="team-member"
-                  ref={teamRef}
-                  value={teamChoice}
-                  onChange={(e) => {
-                    setTeamChoice(e.target.value);
-                    setTeamError(undefined);
-                  }}
-                  aria-invalid={teamError ? true : undefined}
-                  aria-describedby={describedBy('team-member-hint', withdrawsRequest && 'team-member-warning', teamError && 'team-member-error')}
-                  className={SELECT_CLASS}
-                >
-                  <option value="">Todavía no tiene ficha</option>
-                  {team.options.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-                <FieldMessage id="team-member-error">{teamError}</FieldMessage>
-                {/* Siempre presente para que el lector de pantalla anuncie el aviso cuando aparece. */}
-                <div id="team-member-warning" role="status">
-                  {withdrawsRequest && (
-                    <Notice tone="warn" icon={TriangleAlert}>
-                      Si cambias su ficha, se retira la solicitud que tiene en revisión.
-                    </Notice>
-                  )}
-                </div>
+          <section aria-labelledby="team-title" className={cn(card, 'flex flex-col gap-3')}>
+            <h2 id="team-title" className="text-2xl">
+              Ficha en el equipo
+            </h2>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="team-member">¿Cuál es su ficha en el equipo?</Label>
+              <p id="team-member-hint" className="-mt-1 text-base text-muted-foreground">
+                {pistaDeFicha(member.permissions.includes('perfil.proponer'))}
+              </p>
+              <select
+                id="team-member"
+                ref={teamRef}
+                value={teamChoice}
+                onChange={(e) => {
+                  setTeamChoice(e.target.value);
+                  setTeamError(undefined);
+                }}
+                aria-invalid={teamError ? true : undefined}
+                aria-describedby={describedBy('team-member-hint', withdrawsRequest && 'team-member-warning', teamError && 'team-member-error')}
+                className={SELECT_CLASS}
+              >
+                <option value="">Todavía no tiene ficha</option>
+                {team.options.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+              <FieldMessage id="team-member-error">{teamError}</FieldMessage>
+              {/* Siempre presente para que el lector de pantalla anuncie el aviso cuando aparece. */}
+              <div id="team-member-warning" role="status">
+                {withdrawsRequest && (
+                  <Notice tone="warn" icon={TriangleAlert}>
+                    Si cambias su ficha, se retira la solicitud que tiene en revisión.
+                  </Notice>
+                )}
               </div>
-              <Button variant="secondary" className="self-start" onClick={() => void saveTeam()} loading={savingTeam} disabled={!teamDirty}>
-                Guardar ficha
-              </Button>
-            </section>
-          )}
+            </div>
+            <Button variant="secondary" className="self-start" onClick={() => void saveTeam()} loading={savingTeam} disabled={!teamDirty}>
+              Guardar ficha
+            </Button>
+          </section>
 
           {!isSelf && active && (
             <section aria-labelledby="off-title" className="flex flex-col items-start gap-3.5 rounded-card bg-surface p-5 shadow-line-ring lg:flex-row lg:items-center lg:justify-between lg:p-6">

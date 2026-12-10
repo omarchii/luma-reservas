@@ -1,4 +1,4 @@
-import { and, count, desc, eq, isNull, like, ne } from 'drizzle-orm';
+import { and, count, desc, eq, isNotNull, isNull, like, ne } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { notification, user, userPermission } from '@/db/schema';
 import { personPhotoKey } from '@/lib/accounts/photo';
@@ -23,13 +23,16 @@ export async function notifyUsers(db: DbOrTx, userIds: string[], n: { message: s
   await db.insert(notification).values(ids.map((userId) => ({ userId, message: n.message, href: n.href, refId: n.refId ?? null, actorId: n.actorId ?? null })));
 }
 
-/** Personas activas que pueden aprobar cambios de perfil, menos `exceptUserId`. Soporte no es de ellas. */
+/**
+ * Personas activas que pueden aprobar cambios de perfil, menos `exceptUserId`. Soporte no es de ellas, ni una cuenta sin
+ * puesto («sin puesto, sin permisos»: `cuentaSinPuesto`, en permissions/service.ts; aquí en SQL, como `countActiveHolders`).
+ */
 export async function approverIds(db: DbOrTx, exceptUserId?: string): Promise<string[]> {
   const rows = await db
     .select({ id: user.id })
     .from(userPermission)
     .innerJoin(user, eq(user.id, userPermission.userId))
-    .where(and(eq(userPermission.permissionKey, 'perfil.aprobar'), eq(user.active, true), eq(user.support, false), exceptUserId ? ne(user.id, exceptUserId) : undefined));
+    .where(and(eq(userPermission.permissionKey, 'perfil.aprobar'), eq(user.active, true), eq(user.support, false), isNotNull(user.role), exceptUserId ? ne(user.id, exceptUserId) : undefined));
   return rows.map((r) => r.id);
 }
 

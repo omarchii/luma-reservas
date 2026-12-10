@@ -14,7 +14,6 @@ import { Sheet } from '@/components/kit/sheet';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { isDesktop } from '@/lib/breakpoints';
-import type { RoleKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
 import { NewMemberForm, SendInviteButton, type NewMemberData } from './nueva/new-member-form';
 
@@ -22,7 +21,7 @@ export type UserRow = {
   id: string;
   name: string;
   email: string;
-  role: RoleKey | null;
+  role: string | null;
   roleLabel: string;
   canChange: string;
   lastSignIn: string;
@@ -31,7 +30,7 @@ export type UserRow = {
   isSelf: boolean;
 };
 
-type Filter = '' | RoleKey;
+type Filter = string; // '' = todas
 const FILTERS: { value: Filter; label: string }[] = [
   { value: '', label: 'Todas' },
   { value: 'duena', label: 'Gerencia' },

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, permission, roleTemplate, systemState, user } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
-import { PERMISSION_CATALOG, ROLE_LABELS } from '@/lib/permissions/catalog';
+import { PERMISSION_CATALOG } from '@/lib/permissions/catalog';
 import {
   countActiveHolders,
   getRoleTemplate,
@@ -17,12 +17,6 @@ let db: Db;
 beforeEach(async () => {
   db = await createTestDb();
   await syncCatalog(db);
-});
-
-describe('ROLE_LABELS', () => {
-  it('el rol de las dueñas se llama Gerencia en pantalla', () => {
-    expect(ROLE_LABELS.duena).toBe('Gerencia');
-  });
 });
 
 describe('syncCatalog', () => {
