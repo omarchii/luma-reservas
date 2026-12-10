@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { user } from '@/db/schema';
+import { isPgCode } from '@/lib/errors';
 import { loadMember } from '@/lib/member';
 import { syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
@@ -31,9 +32,11 @@ describe('loadMember', () => {
     expect(await loadMember(db, 'no-existe')).toBeNull();
   });
 
-  it('usa rol null si el rol guardado no es válido', async () => {
+  it('un puesto que no existe no se puede guardar (la llave de la tabla de puestos); sin puesto, el rol es null', async () => {
     const m = await makeMember(db);
-    await db.update(user).set({ role: 'jefa-suprema' }).where(eq(user.id, m.id));
+    await expect(db.update(user).set({ role: 'jefa-suprema' }).where(eq(user.id, m.id))).rejects.toSatisfy((e: unknown) => isPgCode(e, '23503'));
+    expect((await loadMember(db, m.id))?.role).toBe('duena');
+    await db.update(user).set({ role: null }).where(eq(user.id, m.id));
     expect((await loadMember(db, m.id))?.role).toBeNull();
   });
 });

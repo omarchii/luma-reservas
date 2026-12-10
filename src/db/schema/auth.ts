@@ -1,5 +1,6 @@
 import { type AnyPgColumn, bigint, boolean, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { photo } from './content';
+import { puesto } from './puestos';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -9,7 +10,8 @@ export const user = pgTable('user', {
   email: text('email').notNull().unique(),
   emailVerified: boolean('email_verified').notNull().default(false),
   image: text('image'),
-  role: text('role'),
+  /** Su puesto (`puesto.clave`). Nulo: sin puesto (solo cuentas de antes de la tabla de puestos; spec del panel, «Sin puesto»). Un puesto con gente no se borra. */
+  role: text('role').references(() => puesto.clave, { onDelete: 'restrict' }),
   active: boolean('active').notNull().default(true),
   /** Tamaño de letra del panel que eligió la persona en Cuenta: 'normal' | 'grande' | 'mas-grande'. */
   textSize: text('text_size').notNull().default('normal'),
