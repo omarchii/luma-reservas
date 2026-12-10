@@ -99,6 +99,39 @@ export async function revisarAccesibilidad(page: Page, include?: string) {
   }).toPass({ timeout: 15_000 });
 }
 
+/** Nada se sale de su pieza ni de `zona` (el día, la clase), ninguna palabra queda cortada y, dentro de una pieza, nada se encima. */
+export async function nadaCortado(zona: Locator) {
+  const fallas = await zona.evaluate((raiz) => {
+    const malas: string[] = [];
+    const seVe = (el: Element) => el.getBoundingClientRect().width > 1 && el.getBoundingClientRect().height > 1;
+    const dentro = (a: DOMRect, b: DOMRect) => a.left >= b.left - 0.6 && a.right <= b.right + 0.6;
+    if (document.documentElement.scrollWidth > document.documentElement.clientWidth) malas.push('la página se desliza a lo ancho');
+    const todo = raiz.getBoundingClientRect();
+    for (const caja of [...raiz.querySelectorAll('a, button, p, h1, h2, li, header')].filter(seVe)) {
+      const quien = caja.getAttribute('aria-label') ?? caja.textContent?.slice(0, 30);
+      const limite = caja.getBoundingClientRect();
+      if (!dentro(limite, todo)) malas.push(`«${quien}» se sale de su zona`);
+      // Lo que trae letra propia, foto o figura.
+      const piezas = [...caja.querySelectorAll('*')].filter((el) => seVe(el) && (el.matches('img, [role="img"]') || [...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue?.trim())));
+      for (const el of piezas) {
+        const r = el.getBoundingClientRect();
+        const nombre = el.textContent?.trim().slice(0, 24) || el.tagName;
+        if (!dentro(r, limite) || r.top < limite.top - 0.6 || r.bottom > limite.bottom + 0.6) malas.push(`«${quien}»: se sale «${nombre}»`);
+        if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible') malas.push(`«${quien}»: cortado «${nombre}»`);
+      }
+      for (const [i, a] of piezas.entries())
+        for (const b of piezas.slice(i + 1)) {
+          if (a.contains(b) || b.contains(a)) continue;
+          const [x, y] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
+          if (Math.min(x.right, y.right) - Math.max(x.left, y.left) > 0.6 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 0.6)
+            malas.push(`«${quien}»: se enciman «${a.textContent?.trim().slice(0, 24)}» y «${b.textContent?.trim().slice(0, 24)}»`);
+        }
+    }
+    return malas;
+  });
+  expect(fallas).toEqual([]);
+}
+
 /** Lo fijo de los datos de Clases (plan de Hoy y Clases, B2, paso 12): quiénes son y cómo se llaman. */
 export const CLASES_E2E = {
   gerencia: 'Ximena',

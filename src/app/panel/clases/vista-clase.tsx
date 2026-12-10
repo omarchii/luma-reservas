@@ -367,7 +367,10 @@ function NotaDeClase({ clase: c, alCentro }: { clase: ClaseEquipo; alCentro: boo
   );
 }
 
-/** Los lugares, las alumnas, la fila de espera y los botones de abajo. La marca se ve al tocar, arriba y en su renglón a la vez. */
+/**
+ * Los lugares, las alumnas, la fila de espera y los botones de abajo. La marca se ve al tocar, arriba y en su renglón a la
+ * vez. A quien pasa lista, la cuenta va desde que se abre («0 de 4 llegaron»): con la primera marca no se mueve nada.
+ */
 function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boolean; reservar: React.ReactNode }) {
   const [corrigiendo, setCorrigiendo] = useState(false);
   const reservas = useMemo(() => c.lugares.flatMap((l) => (l.reserva ? [{ lugar: l.reformer.label, r: l.reserva }] : [])), [c.lugares]);
@@ -397,7 +400,7 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
             <Lugar key={l.reformer.id} lugar={l} marca={l.reserva ? (marcas.get(l.reserva.id) ?? null) : null} brinca={l.reserva?.id === brinca} />
           ))}
         </span>
-        {empezada && (
+        {(empezada || c.acceso.pasarLista) && (
           <p className="flex items-baseline gap-2 text-[0.9375rem] whitespace-nowrap text-muted-ink">
             <b className="font-heading text-[1.375rem] font-normal text-ink">
               {llegaron} de {reservas.length}

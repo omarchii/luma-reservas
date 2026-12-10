@@ -13,6 +13,7 @@ import type { VentanaDeDias } from '@/lib/panel/clases/ventana';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { DiasCelular } from './dias-celular';
 import { HojasDeClasesProvider } from './hojas';
+import { useDondeIba } from './use-donde-iba';
 import { useAhora, useReleer } from './use-reloj';
 import { VistaClase } from './vista-clase';
 import { VistaDia } from './vista-dia';
@@ -64,6 +65,7 @@ export function ClasesVista({ direccion, ventana, permisos: lista, dia, clase, s
   // primer paso de «dónde estás» y Atrás dejan lo mismo, el día, sin una entrada de más.
   // Se guarda cuál: un aviso puede abrir otra encima. Se mira la clase que se ve, no la de la dirección.
   const enPantalla = conClase ? direccion.clase : null;
+  const recordarElDia = useDondeIba(enPantalla);
   const abiertaAqui = useRef<string | null>(null);
   useEffect(() => {
     if (!conClase) abiertaAqui.current = null; // ya cerrada (también con Atrás)
@@ -72,6 +74,7 @@ export function ClasesVista({ direccion, ventana, permisos: lista, dia, clase, s
     const href = hrefClases({ dia: direccion.dia, clase: id });
     const { como, aqui } = alAbrirClase({ aqui: abiertaAqui.current, abierta: enPantalla, nueva: id });
     abiertaAqui.current = aqui;
+    if (enPantalla === null) recordarElDia();
     viajar({ clase: id }, () => router[como](href, { scroll: false }));
   };
   const cerrarClase = () => {

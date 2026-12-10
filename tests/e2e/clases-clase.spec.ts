@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { CLASES_E2E, COACH_CLASES, DUENA, RECEPCION, datosClases, enClases, revisarAccesibilidad, visit } from './helpers';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { CLASES_E2E, COACH_CLASES, DUENA, RECEPCION, datosClases, enClases, nadaCortado, revisarAccesibilidad, visit } from './helpers';
 
 // Una clase y pasar lista (plan de Hoy y Clases, B5), con los datos de B2 (`datosClases`).
 const clase = (page: Page) => page.locator('[data-vista="clase"]');
@@ -9,6 +9,26 @@ const corto = (n: string) => {
   return apellido ? `${nombre} ${apellido.charAt(0)}.` : nombre;
 };
 const A = CLASES_E2E.alumnas;
+
+/** Abre los tres puntos, lee sus opciones y los cierra: en computadora, el menú chico; en celular, la hoja que sube (p1-linea.js:98-114). */
+async function tresPuntos(page: Page, info: TestInfo, etiqueta: string) {
+  await clase(page).getByRole('button', { name: 'Más opciones de la clase' }).click();
+  if (info.project.name === 'computadora') {
+    const opciones = page.getByRole('menuitem');
+    await expect(opciones.first()).toBeVisible();
+    const textos = await opciones.allTextContents();
+    await page.keyboard.press('Escape');
+    await expect(opciones).toHaveCount(0);
+    return textos;
+  }
+  // «La clase de las 8:00 AM» («de la 1:00 PM»).
+  const hoja = page.getByRole('dialog', { name: new RegExp(`^La clase de las? ${etiqueta}$`) });
+  await expect(hoja).toBeVisible();
+  const textos = (await hoja.getByRole('button').allTextContents()).filter((s) => s && s !== 'Cerrar');
+  await hoja.getByRole('button', { name: 'Cerrar' }).last().click(); // el de abajo; la ✕ se llama igual
+  await expect(hoja).toHaveCount(0);
+  return textos;
+}
 
 test.describe('Gerencia', () => {
   test.use({ storageState: DUENA });
@@ -21,23 +41,20 @@ test.describe('Gerencia', () => {
     await expect(clase(page).getByRole('listitem').filter({ hasText: corto(A.llego) })).toContainText('Llegó');
     await expect(clase(page).getByText(CLASES_E2E.nota)).toBeVisible();
     await expect(clase(page).getByText(CLASES_E2E.salud)).toBeVisible();
-    await clase(page).getByRole('button', { name: 'Más opciones de la clase' }).click();
-    if (info.project.name === 'computadora') {
-      // Computadora: el menú chico (`c-mas`, libre-d.js:472; textos de p1-linea.js:114).
-      for (const o of ['Cambiar de coach', 'Mover la clase', 'Cancelar la clase']) await expect(page.getByRole('menuitem', { name: o })).toBeVisible();
-      await page.keyboard.press('Escape');
-    } else {
-      // Celular: la hoja que sube, «La clase de las 8:00 AM» («de la 1:00 PM»), con sus opciones y «Cerrar» (p1-linea.js:98-100).
-      const mas = page.getByRole('dialog', { name: new RegExp(`^La clase de las? ${d.lista.etiqueta}$`) });
-      for (const o of ['Cambiar de coach', 'Mover la clase', 'Cancelar la clase']) await expect(mas.getByRole('button', { name: o })).toBeVisible();
-      await mas.getByRole('button', { name: 'Cerrar' }).last().click(); // el de abajo; la ✕ se llama igual
-      await expect(mas).toHaveCount(0);
-    }
+    // Ya empezó: no se mueve a otra hora.
+    const opciones = await tresPuntos(page, info, d.lista.etiqueta);
+    expect(opciones).toEqual(['Cambiar de coach', 'Cancelar la clase']);
     // Gerencia no da esta clase: ve la marca, no la pone.
     await expect(clase(page).getByRole('button', { name: /^Marcar a / })).toHaveCount(0);
     if (info.project.name === 'computadora') await expect(page.locator('[data-vista="dia"]')).toBeVisible();
     else await expect(page.locator('[data-vista="dia"]')).toBeHidden();
     await revisarAccesibilidad(page);
+  });
+
+  test('los tres puntos de una clase que aún no empieza', async ({ page }, info) => {
+    const c = datosClases().reservar.libre;
+    await visit(page, enClases({ dia: c.dia, clase: c.id }));
+    expect(await tresPuntos(page, info, c.etiqueta)).toEqual(['Cambiar de coach', 'Mover la clase', 'Cancelar la clase']);
   });
 
   test('vacía, cancelada y sin poder leer', async ({ page }) => {
@@ -81,6 +98,56 @@ test.describe('Gerencia', () => {
     await expect(clase(page).getByText(CLASES_E2E.saludPasada.lesion)).toBeVisible();
   });
 
+  test('donde la clase toma el lugar del día, abre desde arriba y al cerrarla el día regresa a donde estaba', async ({ page }, info) => {
+    const d = datosClases();
+    if (info.project.name === 'computadora') await page.setViewportSize({ width: 1024, height: 500 });
+    else await page.setViewportSize({ width: 390, height: 500 });
+    await visit(page, enClases({ dia: d.pasado.dia }));
+    const y = () => page.evaluate(() => Math.round(window.scrollY));
+    const abrir = async () => {
+      const tarjeta = page.locator(`[data-vista="dia"] a[href*="clase=${d.pasado.ocho.id}"]`);
+      await page.evaluate(() => window.scrollTo(0, 160));
+      const iba = await y();
+      expect(iba).toBeGreaterThan(40);
+      await tarjeta.click();
+      await expect(clase(page).getByRole('heading', { level: 2 })).toHaveText(d.pasado.ocho.etiqueta);
+      await expect.poll(y).toBe(0);
+      return iba;
+    };
+    const iba = await abrir();
+    await page.evaluate(() => window.scrollTo(0, 200));
+    if (info.project.name === 'telefono') await page.getByRole('button', { name: 'Cerrar y regresar a la pantalla anterior' }).click();
+    else await page.getByRole('navigation', { name: 'Dónde estás' }).getByRole('link', { name: 'Clases', exact: true }).click();
+    await expect(clase(page)).toHaveCount(0);
+    await expect.poll(y).toBe(iba);
+    // Igual con el botón Atrás del navegador.
+    const otra = await abrir();
+    await page.goBack();
+    await expect(clase(page)).toHaveCount(0);
+    await expect.poll(y).toBe(otra);
+  });
+
+  for (const letra of ['normal', 'grande', 'mas-grande'] as const)
+    test(`nada cortado, encimado ni tapado en la clase, con la letra «${letra}»`, async ({ page }, info) => {
+      const d = datosClases();
+      const anchos = info.project.name === 'telefono' ? [320, 390, 768] : [1024, 1280, 1440];
+      for (const [ruta, corregir] of [
+        [enClases({ dia: d.lista.dia, clase: d.lista.id }), false],
+        [enClases({ dia: d.pasado.dia, clase: d.pasado.ocho.id }), true],
+        [enClases({ dia: d.cerradoTarde.dia, clase: d.cerradoTarde.vacia.id }), false],
+        [enClases({ dia: d.cerradoTarde.dia, clase: d.cerradoTarde.cancelada.id }), false],
+      ] as const) {
+        await visit(page, ruta);
+        await page.evaluate((l) => document.documentElement.setAttribute('data-letra', l), letra);
+        if (corregir) await clase(page).getByRole('button', { name: 'Corregir la lista' }).click();
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations === 1).map((a) => a.finished.catch(() => undefined))));
+        for (const width of anchos) {
+          await page.setViewportSize({ width, height: 900 });
+          await nadaCortado(clase(page));
+        }
+      }
+    });
+
   test('«Ver como» Recepción: la lista sin la salud (spec 3)', async ({ page }, info) => {
     // La cookie de «Ver como» es de cada pestaña de prueba; basta un tamaño (como reservas-2:tests/e2e/cuenta.spec.ts:95-110).
     test.skip(info.project.name !== 'computadora', 'Solo computadora.');
@@ -89,13 +156,14 @@ test.describe('Gerencia', () => {
     await visit(page, '/panel/usuarios');
     await page.getByRole('link', { name: new RegExp(quien) }).click();
     await page.getByRole('button', { name: `Ver el panel como ${quien}` }).click();
+    await expect(page).toHaveURL(/\/panel$/);
     const banner = page.getByRole('region', { name: 'Ver como' });
     try {
       await visit(page, enClases({ dia: d.lista.dia, clase: d.lista.id }));
       await expect(clase(page).getByText(corto(A.conSalud), { exact: true })).toBeVisible();
       await expect(clase(page).getByText(CLASES_E2E.salud)).toHaveCount(0);
     } finally {
-      await banner.getByRole('button', { name: 'Salir de esta vista' }).click();
+      await banner.getByRole('button', { name: 'Volver a mi panel' }).click();
       await expect(banner).toHaveCount(0);
     }
   });
@@ -127,8 +195,11 @@ test.describe('Coach de Clases', () => {
     await expect(clase(page).getByRole('button', { name: 'Más opciones de la clase' })).toHaveCount(0);
     const marca = clase(page).getByRole('button', { name: `Marcar a ${corto(A.sinMarcar)}: llegó` });
     await expect(marca).toHaveAttribute('aria-pressed', 'false');
+    const lugares = () => clase(page).getByRole('listitem').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    const antes = await lugares();
     await marca.click();
     await expect(marca).toHaveAttribute('aria-pressed', 'true');
+    expect(await lugares()).toEqual(antes); // al marcar no se mueve ningún renglón
     await expect(clase(page).getByText('2 de 4')).toBeVisible(); // Clara y ella: la cuenta de arriba va con la marca
     await page.reload();
     await expect(marca).toHaveAttribute('aria-pressed', 'true');
