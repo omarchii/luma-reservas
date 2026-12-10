@@ -267,10 +267,14 @@ describe('la hija provisional: con la dirección basta, desde el HTML del servid
 
   it('el foco solo se acomoda si de verdad se cerró una; si la pantalla dijo que esa clase no se abre, no se toca', () => {
     const p = { migas, alCerrar: () => {} };
-    expect(pierdeElFoco({ habia: true, hija: null, provisional: null })).toBe(true); // se cerró: la dirección ya no la trae
-    expect(pierdeElFoco({ habia: true, hija: null, provisional: p })).toBe(false); // sigue en la dirección: no la ve
-    expect(pierdeElFoco({ habia: false, hija: null, provisional: null })).toBe(false);
-    expect(pierdeElFoco({ habia: true, hija: p, provisional: p })).toBe(false);
+    expect(pierdeElFoco({ habia: true, eraSuya: true, hija: null, provisional: null })).toBe(true); // se cerró: la dirección ya no la trae
+    expect(pierdeElFoco({ habia: true, eraSuya: false, hija: null, provisional: p })).toBe(false); // sigue en la dirección: no la ve
+    expect(pierdeElFoco({ habia: false, eraSuya: false, hija: null, provisional: null })).toBe(false);
+    expect(pierdeElFoco({ habia: true, eraSuya: true, hija: p, provisional: p })).toBe(false);
+  });
+
+  it('si la pantalla ya la enseñaba y al volver a leer dice que ya no hay, sí se perdió, aunque la dirección la traiga', () => {
+    expect(pierdeElFoco({ habia: true, eraSuya: true, hija: null, provisional: { migas, alCerrar: () => {} } })).toBe(true);
   });
 });
 

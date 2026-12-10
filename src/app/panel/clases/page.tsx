@@ -29,7 +29,9 @@ export default async function ClasesPage({ searchParams }: Props) {
   const permisos = permisosParaLeer(sesion);
   if (!puedeVerClases(permisos)) return <NoAccess />;
   const sp = await searchParams;
-  const dir = leerDireccion(sp, studioDate(new Date()));
+  // Antes de leer: si una clase termina justo en medio, se vuelve a leer (`useReleer`) y no al revés.
+  const ahora = new Date();
+  const dir = leerDireccion(sp, studioDate(ahora));
   // Solo en pruebas y nunca en producción (cambio aceptado 21 de la madre): la misma puerta que el muestrario.
   const fallar = existeElMuestrario(process.env) ? sp.fallar : undefined;
   const caida = { ok: false as const, message: 'No pudimos cargar esto.' };
@@ -51,6 +53,7 @@ export default async function ClasesPage({ searchParams }: Props) {
       clase={!clase || (!clase.ok && (clase.message === NO_ENCONTRADA || clase.message === SIN_PERMISO)) ? null : leido(clase)}
       semana={semana ? leido(semana) : null}
       foto={foto}
+      leido={ahora.getTime()}
     />
   );
 }

@@ -24,7 +24,7 @@ describe('la ventana de días de Clases (spec 6.2, «Los días en celular»)', (
     await writeState(db, 'reservas.clases_hasta', '2026-12-20');
     const v = await ventanaDeDias(db, await makeEquipo(db, 'duena'), NOW);
     expect(DIAS_ATRAS).toBe(30);
-    expect(v).toMatchObject({ hoy: '2026-12-09', desde: '2026-11-09', vistaHasta: '2026-12-16', armadoHasta: '2026-12-20', abiertosAntes: [] });
+    expect(v).toMatchObject({ hoy: '2026-12-09', desde: '2026-11-09', vistaHasta: '2026-12-16', armadoHasta: '2026-12-20', abiertosAntes: [], listaAbreMinutos: 30 });
   });
 
   it('si el reloj nunca armó nada, hasta hoy + abreDias + 7', async () => {
