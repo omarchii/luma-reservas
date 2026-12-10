@@ -6640,6 +6640,9 @@ describe('la cabecera, la salud y los días para reservar', () => {
     // `saludDe` manda el contacto con el nombre **o** el teléfono (`dia.ts:187`); el que falta llega vacío: sin «·» de más.
     expect(renglonesDeSalud({ ...nada, contesto: false, emergencia: { nombre: '', telefono: '+52 998 300 1166' } })).toEqual([{ etiqueta: 'Si pasa algo, llamar a', valor: '998 300 1166' }]);
     expect(renglonesDeSalud({ ...nada, contesto: false, emergencia: { nombre: 'Iván', telefono: '' } })).toEqual([{ etiqueta: 'Si pasa algo, llamar a', valor: 'Iván' }]);
+    // Contestó una sola de las dos preguntas (`contesto: false`): lo que sí dijo que hay que cuidar se enseña siempre.
+    expect(renglonesDeSalud({ ...nada, lesion: 'Rodilla derecha', contesto: false })).toEqual([{ etiqueta: 'Algo que cuidar', valor: 'Rodilla derecha' }]);
+    expect(renglonesDeSalud({ ...nada, embarazo: true, contesto: false })).toEqual([{ etiqueta: 'Algo que cuidar', valor: 'Embarazo' }]);
     expect(renglonesDeSalud({ lesion: 'Rodilla derecha', embarazo: true, emergencia: { nombre: 'Carmen Ruiz', telefono: '+52 998 220 4410' }, contesto: true })).toEqual([
       { etiqueta: 'Algo que cuidar', valor: 'Rodilla derecha · Embarazo' },
       { etiqueta: 'Si pasa algo, llamar a', valor: 'Carmen Ruiz · 998 220 4410' },
