@@ -4,15 +4,17 @@ import type { Db } from '@/db';
 import { classSession, reformer, setting, studentHealth, teamMember, waitlistEntry } from '@/db/schema';
 import * as healthModule from '@/lib/alumna/health';
 import { book } from '@/lib/booking/book';
+import { cancelClass } from '@/lib/booking/class-cancel';
 import * as coreModule from '@/lib/booking/core';
 import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { joinWaitlist } from '@/lib/booking/waitlist';
+import { cancelarClase, cerrarDia } from '@/lib/equipo/clases';
 import { claseParaEquipo, diaParaEquipo } from '@/lib/equipo/dia';
 import { memoryStorage } from '@/lib/photos/storage';
 import { permisosDeSoporte } from '@/lib/permissions/reparto';
-import { createTestDb } from './helpers/db';
+import { createTestDb, makeMember } from './helpers/db';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Filled, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 
@@ -310,5 +312,53 @@ describe('salud solo en clases recientes (decisión del usuario, 2026-12-06)', (
     expect(salud(await claseParaEquipo(db, jose, ocho, at('2026-11-26', '08:00'), { storage }))).toBeNull();
     await db.update(setting).set({ value: { ...DEFAULT_BOOKING_RULES, saludDiasAtras: 10 } });
     expect(salud(await claseParaEquipo(db, jose, ocho, at('2026-12-05', '08:00'), { storage }))).not.toBeNull();
+  });
+});
+
+describe('quién canceló y cómo (spec 11; plan de Hoy y Clases, B1)', () => {
+  it('una clase cancelada sola dice «clase» y quién la canceló; las demás, null; igual en la clase abierta', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    await cancelarClase(db, gerencia, { classId: nueve }, NOW);
+    const [o, n] = await diaParaEquipo(db, gerencia, '2026-11-25', NOW, { storage });
+    expect(o.cancelada).toBeNull();
+    expect(n.cancelada).toEqual({ origen: 'clase', por: gerencia.name });
+    expect((await claseParaEquipo(db, gerencia, nueve, NOW, { storage })).cancelada).toEqual({ origen: 'clase', por: gerencia.name });
+  });
+
+  it('cerrar la tarde deja «tarde» en sus clases y no toca la mañana', async () => {
+    const seis = await makeClass(db, studio, '2026-11-25', '18:00');
+    const gerencia = await makeEquipo(db, 'duena');
+    await cerrarDia(db, gerencia, { date: '2026-11-25', parte: 'tarde' }, NOW);
+    const dia = await diaParaEquipo(db, gerencia, '2026-11-25', NOW, { storage });
+    expect(dia.find((c) => c.id === seis)!.cancelada).toEqual({ origen: 'tarde', por: gerencia.name });
+    expect(dia.find((c) => c.id === nueve)!.cancelada).toBeNull();
+  });
+
+  it('una cancelada de antes de la 0023 (sin origen ni quién) cuenta como cancelada sola y sin nombre', async () => {
+    await db.update(classSession).set({ status: 'cancelada', cancelledAt: NOW }).where(eq(classSession.id, nueve));
+    const [, n] = await diaParaEquipo(db, await makeEquipo(db, 'duena'), '2026-11-25', NOW, { storage });
+    expect(n.cancelada).toEqual({ origen: 'clase', por: null });
+  });
+
+  it('si la canceló Soporte, sale sin nombre (Soporte no se enseña al estudio)', async () => {
+    const gerencia = await makeEquipo(db, 'duena'); // antes: llena la tabla `permission`
+    const soporte = await makeMember(db, { support: true });
+    await cancelClass(db, { kind: 'equipo', id: soporte.id }, { classId: nueve }, NOW);
+    const [, n] = await diaParaEquipo(db, gerencia, '2026-11-25', NOW, { storage });
+    expect(n.cancelada).toEqual({ origen: 'clase', por: null });
+  });
+});
+
+// Revisión de B8-B9, n.º 2: «Su lugar pasa a …, primera en espera.» solo es verdad si el lugar va por turnos (`modoEspera`).
+describe('si el lugar que se libera pasa a la primera de la fila (regla 7; plan de Hoy y Clases, B8)', () => {
+  it('por turnos mientras falten más de `esperaDejaDeOfrecerMinutos` (60); después, o sin turnos, no', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    // NOW es 07:00: a la de las 8:00 le faltan 60 min (no más de 60) y a la de las 9:00, 120.
+    const [o, n] = await diaParaEquipo(db, gerencia, '2026-11-25', NOW, { storage });
+    expect(o.ofreceLugar).toBe(false);
+    expect(n.ofreceLugar).toBe(true);
+    expect((await claseParaEquipo(db, gerencia, nueve, NOW, { storage })).ofreceLugar).toBe(true);
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, esperaSinTurnos: true } });
+    expect((await claseParaEquipo(db, gerencia, nueve, NOW, { storage })).ofreceLugar).toBe(false);
   });
 });

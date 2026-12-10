@@ -24,6 +24,7 @@ vi.mock('@/lib/session', () => ({
   requireMember: async () => state.session && (state.session.viewed ?? state.session.real),
 }));
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
+vi.mock('server-only', () => ({}));
 
 const {
   buscarAlumnasAction,
