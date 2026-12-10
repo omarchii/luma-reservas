@@ -8,6 +8,7 @@ import {
   botonGuardarDe,
   destinoAlSalir,
   escucharSalida,
+  focoTrasPregunta,
   pedirSalir,
   registrarSalida,
   textoGuardar,
@@ -92,6 +93,34 @@ describe('la ✕ y el gesto de regresar piden salir (la misma hoja que un enlace
     expect(pedirSalir(vi.fn())).toBe(true);
     expect(nueva).toHaveBeenCalledOnce();
     quitarNueva();
+  });
+});
+
+describe('el foco cuando se va la hoja «¿Salir sin guardar?»', () => {
+  const body = { closest: () => null };
+  const enLaHoja = { closest: (s: string) => (s === '[role="alertdialog"]' ? {} : null) };
+  const enLaPagina = { closest: () => null };
+  const boton = { isConnected: true } as HTMLElement;
+  const foco = (activo: unknown, confirmada: boolean, volver: HTMLElement | null = null) => focoTrasPregunta({ activeElement: activo, body } as never, confirmada, volver);
+
+  it('si la persona se queda, donde estaba o a `volverA`', () => {
+    for (const activo of [enLaHoja, enLaPagina, body, null]) {
+      expect(foco(activo, false)).toBe(true);
+      expect(foco(activo, false, boton)).toBe(boton);
+      expect(foco(activo, false, { isConnected: false } as HTMLElement)).toBe(true);
+    }
+  });
+
+  it('al confirmar una salida que no movió el foco (ir a otra pantalla), igual que siempre', () => {
+    for (const activo of [enLaHoja, body, null]) {
+      expect(foco(activo, true)).toBe(true);
+      expect(foco(activo, true, boton)).toBe(boton);
+    }
+  });
+
+  it('al confirmar una salida que ya dejó el foco en otro lado (cerrar una hija), no se lo quita', () => {
+    expect(foco(enLaPagina, true)).toBe(false);
+    expect(foco(enLaPagina, true, boton)).toBe(false);
   });
 });
 
