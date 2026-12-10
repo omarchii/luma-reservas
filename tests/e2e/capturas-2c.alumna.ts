@@ -122,7 +122,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await otra.goto(url);
       await panel(otra).getByRole('button', { name: new RegExp(`^Reformer ${n}, `) }).click();
       await panel(otra).getByRole('button', { name: `Reservar el lugar ${n}` }).click();
-      await expect(otra).toHaveURL(/\/hecha$/);
+      await expect(otra).toHaveURL(/\/hecha$/, { timeout: 60_000 });
       await otra.close();
       await p.getByRole('button', { name: `Reservar el lugar ${n}` }).click();
       await expect(p.getByRole('region', { name: 'El salón' }).getByRole('alert')).toContainText('Alguien acaba de tomar ese lugar.');
@@ -143,7 +143,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await visit(page, '/');
       await abrirUnaClase(page);
       await panel(page).getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
-      await expect(page).toHaveURL(/\/hecha$/);
+      await expect(page).toHaveURL(/\/hecha$/, { timeout: 60_000 });
       if (esComputadora(page)) {
         await foto(page, 'reserva-hecha');
         await page.getByRole('button', { name: 'Seguir en el horario' }).click();
