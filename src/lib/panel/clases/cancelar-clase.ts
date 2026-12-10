@@ -1,6 +1,6 @@
 import { laHora } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
-import { sinDetalle, textoDeFallo, yLesAvisamos } from './textos';
+import { sinDetalle, sinInternet, textoDeFallo, yLesAvisamos } from './textos';
 
 /* Cancelar una clase (spec 6.2; bloque 1, `cancelarP`). Solo lo que se dice; lo que se cancela lo decide el servidor. */
 
@@ -9,7 +9,7 @@ export const NO_SE_PUDO_CANCELAR_CLASE = 'No se pudo cancelar y nadie recibió a
 /** Falló el servidor, pero un intento de antes se quedó sin respuesta: ese pudo haberles avisado. */
 export const NO_SE_PUDO_SIN_SABER = 'No se pudo cancelar. Vuelve a intentar.';
 /** No llegó respuesta: pudo haberse cancelado, así que aquí no se dice que nadie recibió aviso. */
-export const SIN_RED_AL_CANCELAR_CLASE = 'No se pudo cancelar. Revisa tu internet y vuelve a intentar.';
+export const SIN_RED_AL_CANCELAR_CLASE = sinInternet('No se pudo cancelar');
 
 /** Lo que guarda el servidor (`MOTIVO_MAX`, `src/lib/equipo/sesion.ts`). Lo usan cancelar una clase y cerrar un día. */
 export const MAX_MENSAJE = 140;
@@ -33,7 +33,7 @@ export function textoAvisamos(conLugar: number, total: number): string | null {
   if (conLugar === 0) return total === 1 ? 'Le avisamos a la que canceló tarde.' : `Les avisamos a las ${total} que cancelaron tarde.`;
   const tarde = total - conLugar;
   if (tarde <= 0) return `${total === 1 ? 'Le' : 'Les'} avisamos en su app y por correo.`;
-  return `Les avisamos a las ${total}, también a ${tarde === 1 ? 'la que canceló' : 'las que cancelaron'} tarde.`;
+  return `Les avisamos a las ${total}; ${tarde === 1 ? 'una canceló' : `${tarde} cancelaron`} tarde.`;
 }
 
 /** «Listo. Se canceló la clase de las 8:00 AM y les avisamos a las 2 alumnas.» */
@@ -53,7 +53,7 @@ export const errorAlCancelarClase = (r: { message: string } | null, perdido = fa
 export function noSeCancelo(r: { message: string } | null, time: string, perdido = false): string {
   if (yaEstabaCancelada(r)) return `La clase de ${laHora(time)} ya estaba cancelada.`;
   const no = `No se pudo cancelar la clase de ${laHora(time)}`;
-  if (!r) return `${no}. Revisa tu internet y vuelve a intentar.`;
+  if (!r) return sinInternet(no);
   if (!sinDetalle(r.message)) return `${no}. ${r.message}`;
   return perdido ? `${no}. Vuelve a intentar.` : `${no} y nadie recibió aviso. Vuelve a intentar.`;
 }

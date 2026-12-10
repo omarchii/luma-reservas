@@ -98,7 +98,7 @@ describe('a quiénes se avisa y qué regresa', () => {
     const { texto } = pinta(clase(2, { avisadas: ['s1', 's2', 's9'], regresan: 3 }));
     expect(texto).toContain('2 alumnas se quedan sin esta clase');
     expect(texto).toContain('3 reservas se les regresan');
-    expect(texto).toContain('Les avisamos a las 3, también a la que canceló tarde.');
+    expect(texto).toContain('Les avisamos a las 3; una canceló tarde.');
   });
   it('solo queda una que canceló tarde: se le puede escribir', () => {
     const { texto } = pinta(clase(0, { avisadas: ['s9'], regresan: 1 }));
