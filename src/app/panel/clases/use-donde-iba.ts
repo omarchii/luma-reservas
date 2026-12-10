@@ -3,7 +3,8 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
 
 const DIA = '[data-vista="dia"]';
-const subirA = (top: number) => window.scrollTo({ top, behavior: 'instant' });
+/** En el cuadro que sigue, antes de pintarse: «dónde estás» ya entró o ya se fue, y no corre lo de abajo después. */
+const irA = (top: number) => void requestAnimationFrame(() => window.scrollTo({ top, behavior: 'instant' }));
 
 /**
  * Donde la clase toma el lugar del día (celular; a 1024 con el menú abierto), las dos viven en la misma página y las ligas no
@@ -21,9 +22,9 @@ export function useDondeIba(clase: string | null): () => void {
     antes.current = clase;
     if (clase !== null) {
       enSuLugar.current = document.querySelector(DIA)?.getClientRects().length === 0;
-      if (enSuLugar.current && !alEntrar) subirA(0);
+      if (enSuLugar.current && !alEntrar) irA(0);
     } else {
-      if (enSuLugar.current) subirA(iba.current);
+      if (enSuLugar.current) irA(iba.current);
       enSuLugar.current = false;
       iba.current = 0;
     }

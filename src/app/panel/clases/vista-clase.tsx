@@ -33,6 +33,9 @@ const MARCAS = [
   { value: 'falta', label: 'Faltó' },
 ] as const;
 
+/** Un botón que, si su texto no cabe (320 con letra grande), baja a dos renglones en lugar de salirse. */
+const CABE = 'h-auto min-h-12 max-w-full py-2 whitespace-normal';
+
 /** Sin red la acción rechaza: se dice como cualquier otro fallo y no llega al `error.tsx`. */
 const sinRed = () => ({ ok: false as const, message: NETWORK_ERROR });
 
@@ -87,7 +90,7 @@ function UnaClase({ clase: c }: { clase: ClaseEquipo }) {
   const recibir = abreLlegoSinReserva(c, ventana.hoy, permisos, !!LlegoSinReserva);
   const reservar =
     !cancelada && (c.acceso.reservar || recibir) ? (
-      <Button variant="secondary" onClick={() => (recibir ? setLlego(true) : abrir({ tipo: 'reservar', dia: c.localDate, clase: c }))}>
+      <Button variant="secondary" className={CABE} onClick={() => (recibir ? setLlego(true) : abrir({ tipo: 'reservar', dia: c.localDate, clase: c }))}>
         <Plus aria-hidden className="size-[1.125rem]" />
         Reservar por una alumna
       </Button>
@@ -307,7 +310,7 @@ function NotaDeClase({ clase: c, alCentro }: { clase: ClaseEquipo; alCentro: boo
         </span>
       </button>
     ) : (
-      <Button ref={enfocar} variant="link" onClick={abrirla} className={cn('-my-2 gap-1.5 self-start', alCentro && 'max-lg:self-center')}>
+      <Button ref={enfocar} variant="link" onClick={abrirla} className={cn('-my-2 max-w-full gap-1.5 self-start text-left whitespace-normal', alCentro && 'max-lg:self-center')}>
         <Pencil aria-hidden className="size-[1.125rem]" strokeWidth={1.8} />
         Dejar una nota para el equipo
       </Button>
@@ -445,7 +448,7 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
       {(c.acceso.corregirLista || reservar) && (
         <div className="mt-3.5 flex flex-wrap gap-2.5 lg:justify-center">
           {c.acceso.corregirLista && (
-            <Button variant="secondary" onClick={() => setCorrigiendo((x) => !x)}>
+            <Button variant="secondary" className={CABE} onClick={() => setCorrigiendo((x) => !x)}>
               {corrige ? <Check aria-hidden className="size-[1.125rem]" /> : <Pencil aria-hidden className="size-[1.125rem]" />}
               {corrige ? 'Listo' : 'Corregir la lista'}
             </Button>
