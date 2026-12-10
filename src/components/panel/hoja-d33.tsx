@@ -3,7 +3,7 @@
 import { CircleAlert } from 'lucide-react';
 import { createContext, Fragment, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/kit/avatar';
-import { Sheet } from '@/components/kit/sheet';
+import { Sheet, type SheetProps } from '@/components/kit/sheet';
 import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
 
@@ -45,6 +45,8 @@ export type HojaD33Props = {
    */
   alta?: boolean;
   className?: string;
+  /** A dónde va el foco al cerrar, si lo que abrió la hoja ya no está. Sin esto, a lo que la abrió. */
+  finalFocus?: SheetProps['finalFocus'];
 };
 
 type Encabezado = { icono: ReactNode; titulo: string; bajoTitulo?: ReactNode; bajoTituloSoloPc?: boolean; alta?: boolean };
@@ -64,6 +66,7 @@ export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTit
     <Sheet
       open={open}
       onOpenChange={onOpenChange}
+      finalFocus={cuerpo.finalFocus}
       icon={e.icono}
       title={e.titulo}
       description={
