@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+import { NO_SE_GUARDO, brinco, conDetalle, intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
+import { GENERIC_ERROR, NETWORK_ERROR, SERVER_ERROR } from '@/lib/messages';
+
+describe('lo común al guardar en Ajustes', () => {
+  it('el error del servidor si dice qué pasó; si no, el del dibujo (err3, p3-linea.js:54)', () => {
+    expect(textoDeFallo({ message: 'Alguien cambió esto mientras lo veías.' })).toBe('Alguien cambió esto mientras lo veías.');
+    for (const m of [GENERIC_ERROR, NETWORK_ERROR, SERVER_ERROR, '']) expect(textoDeFallo({ message: m })).toBe(NO_SE_GUARDO);
+    expect(textoDeFallo(null)).toBe('No se pudo guardar. Revisa tu internet y vuelve a intentar.');
+    expect(conDetalle('Elige de 1 a 60 días.')).toBe(true);
+    expect(conDetalle(GENERIC_ERROR)).toBe(false);
+  });
+
+  it('sin respuesta (sin internet, o la acción tronó) es null', async () => {
+    await expect(intentar(async () => 3)).resolves.toBe(3);
+    await expect(intentar(() => Promise.reject(new TypeError('Failed to fetch')))).resolves.toBeNull();
+  });
+
+  it('lo nuevo solo viene con el choque «mientras lo veías»', () => {
+    expect(loNuevo<{ n: number }>({ ok: false, message: 'Alguien cambió esto mientras lo veías.', code: 'conflict', actual: { n: 2 } })).toEqual({ n: 2 });
+    expect(loNuevo({ ok: false, message: 'Elige de 1 a 60 días.' })).toBeNull();
+    expect(loNuevo({ ok: true, data: 1 })).toBeNull();
+    expect(loNuevo(null)).toBeNull();
+  });
+
+  it('el brinquito de la opción elegida; con movimiento reducido, nada', () => {
+    expect(brinco(true, true)).toEqual({});
+    expect(brinco(false, true)).toMatchObject({ initial: false, animate: { scale: [0.94, 1] } });
+    expect(brinco(null, false)).toMatchObject({ animate: { scale: 1 } });
+  });
+});

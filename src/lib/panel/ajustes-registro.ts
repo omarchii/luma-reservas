@@ -26,6 +26,14 @@ export const RENGLONES_AJUSTES: readonly RenglonAjustes[] = [
   { clave: 'equipo', grupo: 'Tu página', etiqueta: 'Equipo', href: '/panel/equipo', anyOf: ['equipo.editar', 'perfil.aprobar'], icono: 'equipo', existe: true },
   { clave: 'galeria', grupo: 'Tu página', etiqueta: 'Galería', href: '/panel/galeria', anyOf: ['galeria.editar'], icono: 'galeria', existe: true },
   { clave: 'publicar', grupo: 'Tu página', etiqueta: 'Publicar', href: '/panel/publicar', anyOf: ['web.publicar'], icono: 'publicar', existe: true },
+  // Plan de Ajustes (C1). Apagados hasta que su pantalla esté unida: la sesión pasa cada uno a `existe: true` al cerrar
+  // su tanda (paso de la sesión, después de C3 en este plan). Recepción ve Paquetes y Políticas con `ajustes.ver`.
+  { clave: 'horario', grupo: 'Las clases', etiqueta: 'El horario de siempre', href: '/panel/ajustes/horario', anyOf: ['horario.editar'], icono: 'horario', existe: false },
+  { clave: 'reformers', grupo: 'Las clases', etiqueta: 'Los reformers', href: '/panel/ajustes/reformers', anyOf: ['horario.editar'], icono: 'reformers', existe: false },
+  { clave: 'paquetes', grupo: 'Lo que vendes', etiqueta: 'Paquetes', href: '/panel/ajustes/paquetes', anyOf: ['ajustes.ver', 'paquetes.editar'], icono: 'paquetes', existe: false },
+  { clave: 'politicas', grupo: 'Las reglas', etiqueta: 'Políticas', href: '/panel/ajustes/politicas', anyOf: ['ajustes.ver', 'politicas.editar'], icono: 'politicas', existe: false },
+  { clave: 'textos', grupo: 'Las reglas', etiqueta: 'Textos legales', href: '/panel/ajustes/textos', anyOf: ['textos.editar'], icono: 'textos', existe: false },
+  { clave: 'icono', grupo: 'La app y el equipo', etiqueta: 'Ícono de la app', href: '/panel/ajustes/icono', anyOf: ['textos.editar'], icono: 'icono', existe: false },
   { clave: 'permisos', grupo: 'La app y el equipo', etiqueta: 'Permisos', href: '/panel/usuarios', anyOf: ['cuentas.gestionar'], icono: 'permisos', existe: true },
 ];
 
