@@ -50,6 +50,9 @@ export async function sinReloj(page: Page, { vigilar = false } = {}) {
       [new RegExp(String.raw`\b([Hh]oy|[Aa]yer) a las? ${HORA}`, 'g'), (_t, dia, s) => `${dia} a las ${hora(s)}`],
       [new RegExp(String.raw`\b((?:Lun|Mar|Mié|Jue|Vie|Sáb|Dom) \d{1,2} [a-z]{3}), ${HORA}`, 'g'), (_t, dia, s) => `${dia}, ${hora(s)}`],
       [/\b([Hh]ace) \d+ (?:segundos?|minutos?|min|horas?|h)\b/g, '$1 1 min'],
+      // «Reenviar en 0:26» (el código de Entrar y el del correo nuevo): la app lo escribe en un solo texto (code-step.tsx y
+      // hoja-correo.tsx); partido en «0:» y «26», no se podría fijar aquí.
+      [/\b(Reenviar en 0):\d{2}\b/g, '$1:00'],
       [/\bBuen(?:os días|as tardes|as noches)\b/g, 'Buenos días'],
     ];
     // «Lo último que pasó» (Inicio del panel): cada suceso lleva solo su hora, la del arranque de la corrida.
@@ -81,10 +84,6 @@ export async function sinReloj(page: Page, { vigilar = false } = {}) {
           antes,
         );
         if (despues !== antes) n.nodeValue = despues;
-        // «Reenviar en 0:{segundos}» (entrar/code-step.tsx, cuenta/datos/hoja-correo.tsx): React lo deja en dos pedazos,
-        // «Reenviar en 0:» y «25», y lo de arriba no los ve juntos. Los segundos van siempre en «00».
-        const previo = n.previousSibling;
-        if (previo?.nodeType === Node.TEXT_NODE && /Reenviar en 0:$/.test(previo.nodeValue ?? '') && /^\d{2}$/.test(antes) && antes !== '00') n.nodeValue = '00';
       }
       // El aro de la cuenta regresiva (`role="timer"`, components/alumna/espera/reloj.tsx) avanza con el reloj: se dibuja
       // siempre a tres cuartos, sin su transición de 1 s (para que la foto no la tome a medias).
@@ -132,8 +131,8 @@ export async function ultimoEnOrden(page: Page) {
 
 /**
  * Antes de la foto: que las ventanas y hojas (`role="dialog"`) estén en su lugar final (la misma caja dos cuadros
- * seguidos) y que Chromium termine de volver a pintar lo que cambió sinReloj (si la foto llegaba antes, en las hojas del
- * celular salía a veces con otro suavizado).
+ * seguidos), que Chromium termine de volver a pintar lo que cambió sinReloj (si la foto llegaba antes, en las hojas del
+ * celular salía a veces con otro suavizado) y que todo quede pintado de nuevo en su lugar final.
  */
 async function asentada(page: Page) {
   await sinAnimacionesTerminadas(page);
@@ -153,6 +152,20 @@ async function asentada(page: Page) {
       if (ahora === antes) break;
       antes = ahora;
     }
+    // Todo pintado otra vez donde está ahora. Chromium reusa lo ya pintado de lo que no cambió, y si lo que lo contiene se
+    // movió una fracción de píxel (la ventana centrada o la hoja que crece al salir un error), lo reusado se queda con el
+    // redondeo de antes: el borde de «Cuéntanos cuál» 1 px más arriba, el «1 h 30 min» del aro 2 px de la foto más abajo. Qué pieza
+    // queda así depende de si se volvió a pintar antes o después de moverse (una transición de 200 ms que alcanzó o no,
+    // el reloj que la app reescribió o no entre dos fotos), y eso cambia de una corrida a otra. Ocultar y mostrar la
+    // página, con el estilo calculado en medio, obliga a pintar todo de nuevo; no se ve ni mueve nada. Menos lo que lleva
+    // `visible` escrito (lo abierto de un desplegable): eso no se oculta con <html> y no se vuelve a pintar aquí.
+    const html = document.documentElement;
+    const antesVisible = html.style.visibility;
+    html.style.visibility = 'hidden';
+    // Calcula el estilo (y la caja) de toda la página con la página oculta.
+    html.getBoundingClientRect();
+    html.style.visibility = antesVisible;
+    await cuadro();
   });
   await page.waitForTimeout(300);
 }
@@ -162,11 +175,15 @@ async function asentada(page: Page) {
  * último cuadro, y Chromium sigue pintando ese pedazo a la escala que eligió a media animación: los íconos de trazo salían
  * con otro suavizado de una corrida a otra. Se quita, ya terminada, y Chromium lo vuelve a pintar a su tamaño (termina igual
  * que la página sin ella: no cambia nada a la vista; si dejara algo distinto, se queda como estaba).
- * Solo las de escala que están en `ESCALA`, por su nombre: quitar todas (también las que solo suben y aparecen, como
+ * Igual la sacudida de las casillas del código (`.a-tiembla`): la foto agarraba a veces un resto de menos de 0.01 px de su
+ * desplazamiento y el borde de las casillas salía con otro tono.
+ * Y el sello que se estampa en Tu camino (`.a-estampa`: baja de 1.9 a 1): los aros y las letras salían borrosos, y el último en
+ * caer, además, pálido en unas corridas y en otras no.
+ * Solo las que están en `SE_QUITAN`, por su nombre: quitar todas (también las que solo suben y aparecen, como
  * `luma-entra` en las tarjetas del panel) hacía que Chromium volviera a pintar esas tarjetas y su letra y sus esquinas salían
  * distintas de una corrida a otra.
  */
-const ESCALA = ['a-co-m'];
+const SE_QUITAN = ['a-co-m', 'a-tiembla', 'a-estampa'];
 /**
  * La entrada de las piezas del panel (`.rise`). En el contenedor, al abrir una página, a veces una pieza se queda pintada
  * en su primer cuadro (opacidad 0) aunque su entrada ya terminó y el navegador diga que se ve (en Windows no pasó):
@@ -176,7 +193,7 @@ const ESCALA = ['a-co-m'];
 const ENTRADA = 'luma-entra';
 
 async function sinAnimacionesTerminadas(page: Page) {
-  await page.evaluate(async ({ ESCALA, ENTRADA }) => {
+  await page.evaluate(async ({ SE_QUITAN, ENTRADA }) => {
     const valor = (el: Element, prop: string) => {
       const v = getComputedStyle(el).getPropertyValue(prop.replace(/[A-Z]/g, (l) => `-${l.toLowerCase()}`));
       return prop === 'transform' ? new DOMMatrix(v === 'none' ? undefined : v).toString() : v;
@@ -184,7 +201,7 @@ async function sinAnimacionesTerminadas(page: Page) {
     for (const a of document.getAnimations()) {
       const efecto = a.effect as KeyframeEffect | null;
       const el = efecto?.target;
-      if (a.playState !== 'finished' || !efecto || !el || !ESCALA.includes((a as CSSAnimation).animationName)) continue;
+      if (a.playState !== 'finished' || !efecto || !el || !SE_QUITAN.includes((a as CSSAnimation).animationName)) continue;
       const props = [...new Set(efecto.getKeyframes().flatMap((k) => Object.keys(k)))].filter((p) => !['offset', 'computedOffset', 'easing', 'composite'].includes(p));
       const antes = props.map((p) => valor(el, p));
       a.cancel();
@@ -199,11 +216,35 @@ async function sinAnimacionesTerminadas(page: Page) {
       a.play();
     }
     await Promise.allSettled(entradas.map((a) => a.finished));
-  }, { ESCALA, ENTRADA });
+  }, { SE_QUITAN, ENTRADA });
+}
+
+/**
+ * Con CAP_COMPU_ANCHO (por ejemplo 1024) o CAP_CEL_ANCHO (360, 768), las capturas de computadora o de celular se sacan a
+ * ese ancho y la página vuelve después a su ancho de siempre: sirve para revisar los anchos de DESIGN_RULES §11 sin
+ * repetir cada prueba. Sin las variables no cambia nada.
+ */
+async function alAnchoPedido(page: Page, path: string) {
+  const ancho = Number(path.includes('/computadora/') ? process.env.CAP_COMPU_ANCHO : path.includes('/celular/') ? process.env.CAP_CEL_ANCHO : 0);
+  const vista = page.viewportSize();
+  if (!ancho || !vista || vista.width === ancho) return async () => undefined;
+  await page.setViewportSize({ width: ancho, height: vista.height });
+  return async () => {
+    if (!page.isClosed()) await page.setViewportSize(vista);
+  };
 }
 
 /** La captura de siempre, sin reloj y sin animaciones: lo que la red compara. `fullPage` como la pida cada prueba. */
 export async function fotoFija(page: Page, path: string, opciones: { fullPage?: boolean } = {}) {
+  const regresar = await alAnchoPedido(page, path);
+  try {
+    await fotoFijaAlAncho(page, path, opciones);
+  } finally {
+    await regresar().catch(() => undefined);
+  }
+}
+
+async function fotoFijaAlAncho(page: Page, path: string, opciones: { fullPage?: boolean }) {
   await quieta(page);
   await sinReloj(page, { vigilar: true });
   try {

@@ -2,6 +2,7 @@ import { ArrowUpRight, MapPin, Phone, type LucideIcon } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
+import { APARTE, OTRA_PESTANA } from '@/components/alumna/se-abre';
 import { Whats } from '@/components/alumna/whats';
 import type { Escribenos } from '@/lib/alumna/escribenos';
 import { cn } from '@/lib/utils';
@@ -29,12 +30,12 @@ export function EstudioColumna({ whatsapp, telefono, donde }: Contacto) {
       </div>
       {/* `.es-al`: la línea fina arriba; cada renglón trae la suya abajo. */}
       <ul className="flex flex-col border-t border-(--a-hair)">
-        {whatsapp ? <Renglon href={whatsapp.url} fuera icono={Whats} titulo="WhatsApp" dato={whatsapp.texto} accion="Abrir el chat" /> : null}
+        {whatsapp ? <Renglon href={whatsapp.url} fuera="whatsapp" icono={Whats} titulo="WhatsApp" dato={whatsapp.texto} accion="Abrir el chat" /> : null}
         {telefono ? <Renglon href={telefono.url} icono={Phone} titulo="Teléfono" dato={telefono.texto} accion="Llamar" /> : null}
         {donde ? (
           <Renglon
             href={donde.mapa}
-            fuera
+            fuera="pestana"
             icono={MapPin}
             titulo="Dónde"
             // Un renglón por parte; el espacio antes del salto es para el lector de pantalla (en pantalla no se ve).
@@ -53,7 +54,8 @@ export function EstudioColumna({ whatsapp, telefono, donde }: Contacto) {
   );
 }
 
-function Renglon({ href, fuera = false, icono: Icono, titulo, dato, accion }: { href: string; fuera?: boolean; icono: LucideIcon; titulo: string; dato: ReactNode; accion: string }) {
+/** `fuera`: sale de la app (WhatsApp, que ya se nombra, o otra pestaña); el lector lo oye (A1 del C8). */
+function Renglon({ href, fuera, icono: Icono, titulo, dato, accion }: { href: string; fuera?: 'whatsapp' | 'pestana'; icono: LucideIcon; titulo: string; dato: ReactNode; accion: string }) {
   return (
     <li>
       {/* `.es-a`: 14 arriba y abajo y entre piezas; al pasar el cursor, la acción pasa a tierra. */}
@@ -74,6 +76,7 @@ function Renglon({ href, fuera = false, icono: Icono, titulo, dato, accion }: { 
         <span className="inline-flex items-center gap-1 text-sm leading-[1.45] font-medium whitespace-nowrap text-ink transition-colors duration-300 group-hover:text-em motion-reduce:transition-none">
           {accion}
           <ArrowUpRight aria-hidden className="size-4" strokeWidth={2} />
+          {fuera === 'whatsapp' ? APARTE : fuera ? OTRA_PESTANA : null}
         </span>
       </a>
     </li>

@@ -45,6 +45,26 @@ test.describe('Tu cuenta', () => {
     }
     await revisarAccesibilidad(page);
   });
+
+  test('el mosaico cabe en la página de 1024 a 1440: cada fila reparte su ancho y nada se sale', async ({ page }) => {
+    test.skip(!esComputadora(page), 'El mosaico es de computadora');
+    for (const ancho of [1024, 1200, 1280, 1440]) {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      await visit(page, '/cuenta');
+      const lista = page.getByRole('main').getByRole('list').filter({ has: page.getByRole('link', { name: /^Avisos/ }) });
+      await expect(lista).toBeVisible();
+      const caja = (await lista.boundingBox())!;
+      const tarjetas = await lista.getByRole('listitem').evaluateAll((lis) => lis.map((li) => li.getBoundingClientRect()).map((r) => ({ izq: r.left, der: r.right, arriba: Math.round(r.top), ancho: r.width })));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), `${ancho}`).toBe(ancho);
+      for (const t of tarjetas) expect(t.der, `${ancho}`).toBeLessThanOrEqual(caja.x + caja.width + 0.5);
+      // Por fila, partes iguales y la última toca la orilla.
+      const filas = Map.groupBy(tarjetas, (t) => t.arriba);
+      for (const fila of filas.values()) {
+        expect(Math.max(...fila.map((t) => t.ancho)) - Math.min(...fila.map((t) => t.ancho)), `${ancho}`).toBeLessThan(1);
+        expect(Math.abs(fila.at(-1)!.der - (caja.x + caja.width)), `${ancho}`).toBeLessThan(1);
+      }
+    }
+  });
 });
 
 test.describe('Cerrar sesión', () => {

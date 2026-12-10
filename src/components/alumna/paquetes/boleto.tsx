@@ -1,4 +1,4 @@
-import { Calendar, ChevronRight, Layers, Menu } from 'lucide-react';
+import { Calendar, ChevronRight, Layers2, Menu } from 'lucide-react';
 import Link from 'next/link';
 import { Copo } from '@/components/alumna/copo';
 import { ANotice } from '@/components/alumna/notice';
@@ -77,7 +77,7 @@ export function TuPaqueteBoleto({ vista }: { vista: TuPaqueteVista }) {
         ) : null}
         {v.despues ? (
           <p data-despues className="flex items-center gap-3 border-t border-(--a-hair) px-5 py-3">
-            <Layers aria-hidden className="size-5 shrink-0" strokeWidth={1.6} />
+            <Layers2 aria-hidden className="size-5 shrink-0" strokeWidth={1.6} />
             <b className="font-medium">{v.despues}</b>
           </p>
         ) : null}

@@ -3,7 +3,7 @@ import { ALUMNA, esComputadora, visit } from './alumna-helpers';
 import { fotoFija } from './capturas-comun';
 import { ANDROID, INSTAGRAM, IPHONE, abrirSeccion, ofrecerInstalar } from './paginas-comun';
 
-// Las capturas de /instalar, de Términos y Privacidad y de «Sin conexión». Solo con CAPTURAS=1; quedan en
+// Las capturas de /instalar, de Términos y Privacidad, de «Sin conexión» y de la página que no existe (404). Solo con CAPTURAS=1; quedan en
 // fidelidad/alumna/ (no va a git). Antes vivían en instalar.alumna.ts y politicas.alumna.ts; aquí entran en la red de la
 // base compartida (pnpm red alumna corre los archivos capturas*), con fotoFija: sin reloj y sin animaciones.
 // Cada caso a 390 (teléfono) y a 1280 (computadora): los de celular en 1280 son la tableta acostada o la app
@@ -111,4 +111,11 @@ test('sin conexión', async ({ page }) => {
   await page.goto('/sin-conexion');
   await expect(page.getByRole('button')).toBeVisible();
   await foto(page, 'sin-conexion');
+});
+
+test('la página que no existe (404)', async ({ page }) => {
+  const respuesta = await page.goto('/esta-pagina-no-existe');
+  expect(respuesta?.status()).toBe(404);
+  await expect(page.getByRole('heading', { name: 'Uy, aquí no hay nada.' })).toBeVisible();
+  await foto(page, 'no-existe');
 });

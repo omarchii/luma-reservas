@@ -1,24 +1,27 @@
 'use client';
 
-import { ArrowLeftRight, Calendar, ChevronDown, Clock, Info, Layers, SlidersHorizontal, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, Calendar, ChevronDown, Clock, Info, Layers2, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Copo } from '@/components/alumna/copo';
 import { ET } from '@/components/alumna/et';
 import { ANotice } from '@/components/alumna/notice';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
-import { ATextLink, aTextLinkFija } from '@/components/alumna/text-link';
+import { ATextLink } from '@/components/alumna/text-link';
 import type { FilaMov, GrupoMov, IconoMov } from '@/lib/alumna/movimientos';
 import { cn } from '@/lib/utils';
 
-const ICONO: Record<IconoMov, LucideIcon> = { paquete: Layers, reserva: Calendar, regreso: ArrowLeftRight, tarde: Clock, pausa: Copo, ajuste: SlidersHorizontal, cambio: ArrowLeftRight };
+const ICONO: Record<IconoMov, LucideIcon> = { paquete: Layers2, reserva: Calendar, regreso: ArrowLeftRight, tarde: Clock, pausa: Copo, ajuste: SlidersHorizontal, cambio: ArrowLeftRight };
 const MAX = 5;
 
 function Fila({ f, foco }: { f: FilaMov; foco?: React.Ref<HTMLLIElement> }) {
   const Icon = ICONO[f.icono];
   return (
     <li ref={foco} tabIndex={foco ? -1 : undefined} className="outline-none flex items-center gap-3 py-3 not-first:border-t not-first:border-(--a-hair)">
-      <Icon aria-hidden className="size-6 shrink-0" strokeWidth={1.6} />
+      {/* `.cf-i` (mas-comp.css): una caja de 24 con el ícono a 20. */}
+      <span aria-hidden className="grid w-6 shrink-0 place-items-center">
+        <Icon className="size-5" strokeWidth={1.6} />
+      </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <b className="font-medium">{f.titulo}</b>
         <span className="text-sm text-(--a-txt2)">{f.detalle}</span>
@@ -52,7 +55,7 @@ function Lista({ filas }: { filas: FilaMov[] }) {
         ))}
       </ul>
       {filas.length > MAX && !todas ? (
-        <ATextLink onClick={() => setTodas(true)} className={cn(aTextLinkFija, 'self-start pt-1 text-sm')}>
+        <ATextLink onClick={() => setTodas(true)} className="self-start pt-1 text-sm">
           {`Ver los ${filas.length} movimientos`}
         </ATextLink>
       ) : null}

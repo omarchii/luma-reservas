@@ -13,6 +13,23 @@ const datos = (): Datos => JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.
 const dia = (page: Page, nombre: string) => page.getByRole('button', { name: new RegExp(`^${nombre}(,|$)`) }).filter({ visible: true });
 const enviar = (page: Page) => page.getByRole('button', { name: 'Enviar solicitud' });
 
+/**
+ * Cuántas regiones vivas que se ven (alert, status o aria-live) dicen el texto: el lector lo lee una vez por cada una. Una
+ * escondida (`display: none`) no cuenta: su `innerText` daría todo su texto.
+ */
+const vivosCon = (page: Page, texto: string) =>
+  page.evaluate(
+    (t) => [...document.querySelectorAll<HTMLElement>('[role=alert],[role=status],[aria-live]:not([aria-live=off])')].filter((e) => e.getClientRects().length > 0 && e.innerText.includes(t)).length,
+    texto,
+  );
+
+/** El resumen vivo de «Tu solicitud» (`aria-live`, con «Desde el…» o «N días») está pintado: no escondido. */
+const resumenVivoSeVe = (page: Page) =>
+  page.evaluate(() => {
+    const vivo = [...document.querySelectorAll<HTMLElement>('[aria-live=polite]')].find((e) => /Ahora toca el último día|Tu paquete vencería/.test(e.textContent ?? ''));
+    return !!vivo && vivo.getClientRects().length > 0;
+  });
+
 /** La caja en la página, no en la ventana (`boundingBox`): no cambia si hubo que bajar para tocar algo. */
 async function enPagina(page: Page, l: Locator) {
   const caja = await l.boundingBox();
@@ -48,10 +65,17 @@ for (const [proyecto, ancho] of ANCHOS) {
       await dia(page, d.tope).click({ force: true });
       const aviso = page.getByRole('alert').filter({ hasText: /^Una pausa dura 15 días como máximo\. Puedes elegir hasta el / });
       await expect(aviso).toBeVisible();
+      // A8 del C8: el lector lo dice una vez (antes, un `alert` dentro del resumen vivo lo decía dos veces).
+      expect(await vivosCon(page, 'Una pausa dura 15 días como máximo')).toBe(1);
+      // M1 de la revisión: con el aviso a la vista, el resumen vivo sigue en la página (no `display: none`), así que al
+      // elegir un día válido el lector sí dice el resultado.
+      expect(await resumenVivoSeVe(page)).toBe(true);
       await expect(dia(page, d.tope)).toHaveAttribute('aria-pressed', 'false');
 
       await dia(page, d.hasta).click();
       await expect(aviso).toHaveCount(0);
+      expect(await resumenVivoSeVe(page)).toBe(true);
+      expect(await vivosCon(page, 'días')).toBe(1);
       await expect(enviar(page)).toBeEnabled();
       await expect(page.getByText('días', { exact: true }).filter({ visible: true })).toBeVisible();
       await expect(page.getByText(/regresa a tu paquete\.$/).filter({ visible: true })).toBeVisible();
@@ -68,6 +92,56 @@ for (const [proyecto, ancho] of ANCHOS) {
 
       await page.getByRole('button', { name: 'Borrar' }).click();
       await expect(page.getByText('Elige las fechas', { exact: true })).toBeVisible();
+    });
+
+    // A7 del C8: el calendario es una rejilla (ARIA APG): un solo Tab la cruza y las flechas van de día en día.
+    test('el calendario: un solo Tab y flechas entre días', async ({ page }, info) => {
+      suAncho(info.project.name);
+      await visit(page, '/congelar');
+      const rejillas = page.getByRole('grid').filter({ visible: true });
+      await expect(rejillas.first()).toBeVisible();
+      // Un solo día entra con Tab: hoy, si aún no elige.
+      const conTab = page.locator('[role=grid] button[tabindex="0"]').filter({ visible: true });
+      await expect(conTab).toHaveCount(1);
+      await expect(conTab).toHaveAccessibleName(/, hoy(,|$)/);
+      await conTab.focus();
+      const enFoco = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.dia ?? null);
+      const hoy = (await enFoco())!;
+      const mas = (n: number) => new Date(Date.parse(`${hoy}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+      await page.keyboard.press('ArrowRight');
+      expect(await enFoco()).toBe(mas(1));
+      await page.keyboard.press('ArrowDown');
+      expect(await enFoco()).toBe(mas(8));
+      await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('ArrowLeft');
+      expect(await enFoco()).toBe(hoy);
+      // Los días que pasaron no se pueden elegir: la flecha no se mueve.
+      await page.keyboard.press('ArrowLeft');
+      expect(await enFoco()).toBe(hoy);
+      // m2 de la revisión: con Alt, Ctrl o Cmd la tecla es del navegador (Alt+← es atrás): la rejilla no la toma.
+      await page.evaluate(() => {
+        const w = window as unknown as { tomadas: string[] };
+        w.tomadas = [];
+        window.addEventListener('keydown', (e) => e.defaultPrevented && w.tomadas.push(e.key));
+      });
+      for (const t of ['Alt+ArrowRight', 'Control+End', 'Meta+ArrowDown']) await page.keyboard.press(t);
+      expect(await page.evaluate(() => (window as unknown as { tomadas: string[] }).tomadas)).toEqual([]);
+      expect(await enFoco()).toBe(hoy);
+      // Sin ellas, sí (y no se va la página).
+      await page.keyboard.press('ArrowRight');
+      expect(await page.evaluate(() => (window as unknown as { tomadas: string[] }).tomadas)).toEqual(['ArrowRight']);
+      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press('ArrowRight');
+      // El que tiene el foco es el único que entra con Tab; Tab sale de la rejilla y Shift+Tab regresa a él.
+      await expect(conTab).toHaveCount(1);
+      await page.keyboard.press('Tab');
+      expect(await page.evaluate(() => !!document.activeElement?.closest('[role=grid]'))).toBe(false);
+      await page.keyboard.press('Shift+Tab');
+      expect(await enFoco()).toBe(mas(1));
+      // Enter lo elige, como un toque.
+      await page.keyboard.press('Enter');
+      await expect(page.locator(`[role=grid] button[data-dia="${mas(1)}"]`).filter({ visible: true })).toHaveAttribute('aria-pressed', 'true');
+      await revisarAccesibilidad(page);
     });
 
     // D1 de la comparación del 2e-avisos: en celular la campana cambia de página. Al volver con la ✕, lo elegido sigue; al
@@ -350,6 +424,8 @@ test.describe('Congelar: paquetes en fila', () => {
     // El título y la frase van en dos piezas (`Despues` de la tarea 12; revisión B3).
     await visit(page, '/mis-clases');
     await expect(page.getByText('Después: Paquete 12 clases').filter({ visible: true }).first()).toBeVisible();
+    // E18: con el ícono de paquete de dos capas (`Layers2`), el mismo de la barra y el menú.
+    await expect(page.getByText('Después: Paquete 12 clases').filter({ visible: true }).first().locator('xpath=ancestor::div[1]/*[name()="svg"]')).toHaveClass(/(^|\s)lucide-layers-2(\s|$)/);
     await expect(page.getByText('Empieza cuando se acabe este. Sus días cuentan desde entonces.').filter({ visible: true }).first()).toBeVisible();
   });
 });
@@ -396,6 +472,28 @@ test.describe('Quitar la pausa: dos paquetes, cada uno con su pausa', () => {
     await expect(page.getByRole('dialog').getByText('Pausa aceptada', { exact: true })).toBeVisible();
     await expect(page.getByRole('dialog').getByText(/^Tu paquete vuelve a vencer el /)).toBeVisible();
     await revisarAccesibilidad(page);
+  });
+
+  // C8 (mis-clases-6): a 360 «Tu paquete está en pausa» llegaba a 2 px de la ✕. Como el título (E8), deja 48 px por lado
+  // en celular y, si no cabe, baja a dos renglones parejos.
+  test('«¿Quitamos la pausa?» a 360 y 390: el renglón chico deja aire a la ✕', async ({ page }) => {
+    test.skip(esComputadora(page), 'La hoja de celular');
+    await visit(page, '/mis-clases');
+    await page.getByRole('link', { name: 'Quitar la pausa' }).filter({ visible: true }).nth(1).click();
+    const ventana = page.getByRole('dialog');
+    const renglon = ventana.getByText('Tu paquete está en pausa', { exact: true });
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(renglon).toBeVisible();
+      const aire = await renglon.evaluate((p) => {
+        const r = document.createRange();
+        r.selectNodeContents(p);
+        const cerrar = p.closest('[role="dialog"]')!.querySelector('button[aria-label="Cerrar"]')!.getBoundingClientRect();
+        // La última letra lleva su espacio de .2em a la derecha: no se ve, no cuenta.
+        return cerrar.left - (Math.max(...[...r.getClientRects()].map((q) => q.right)) - parseFloat(getComputedStyle(p).letterSpacing));
+      });
+      expect(aire, `a ${width}`).toBeGreaterThanOrEqual(8);
+    }
   });
 });
 

@@ -1,6 +1,6 @@
 import type { BookingRules } from '@/lib/booking/rules';
 import { GENERIC_ERROR, SERVER_ERROR } from '@/lib/messages';
-import { addDays, dayMonth, weekdayOf } from '@/lib/booking/time';
+import { addDays, dayMonth, laHora, weekdayOf } from '@/lib/booking/time';
 import type { Pausa } from './congelar';
 import { DIAS, DIAS_TITULO } from './fechas';
 import type { MiClase, MiPaquete, MisClases } from './mis-clases';
@@ -20,6 +20,12 @@ export function diaLargo(date: string, today: string): string {
   if (date === today) return `Hoy, ${dia}`;
   if (date === addDays(today, 1)) return `Mañana, ${dia}`;
   return `${DIAS_TITULO[weekdayOf(date)]} ${Number(date.slice(8))}`;
+}
+
+/** Para el lector, de cuál clase se habla: «tu clase de hoy, martes 8 a las 7:00 AM», «… de mañana, …» o «tu clase del jueves 10 a la 1:00 PM». */
+export function claseDe(date: string, today: string, time: string): string {
+  const dia = diaLargo(date, today).toLowerCase();
+  return `tu clase ${date === today || date === addDays(today, 1) ? 'de' : 'del'} ${dia} a ${laHora(time)}`;
 }
 
 /** «Hoy 30» o «Mié 2», como el dibujo (`dc`) y el horario del 2c (`dayParts().short`). */

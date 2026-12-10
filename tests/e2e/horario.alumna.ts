@@ -43,6 +43,32 @@ test.describe('El horario con cuenta', () => {
     await revisarAccesibilidad(page);
   });
 
+  // C8 (revisión de la tanda 10, menor 1): con «10:00» y «Reservas cerradas», a 360 el estado se salía 8.9 px en el relleno
+  // de la tarjeta. Como «Tu lugar te espera», sin lugar baja a dos renglones y queda dentro de sus 16 px.
+  test('por día a 360: «Reservas cerradas» con «10:00» queda dentro de la tarjeta; a 390 en un renglón', async ({ page }) => {
+    test.skip(esComputadora(page), 'La tarjeta de celular');
+    await visit(page, '/');
+    await elegirDia(page, 1);
+    const tarjeta = page.getByRole('main').locator('a[href^="/clase/"]').filter({ visible: true, hasText: / lugar/ }).first();
+    /** Lo que sobra entre lo escrito del estado y el relleno derecho de la tarjeta, y sus renglones. */
+    const medir = () =>
+      tarjeta.evaluate((a) => {
+        a.querySelector('span.tabular-nums')!.firstChild!.textContent = '10';
+        const texto = [...a.querySelectorAll('span')].filter((s) => s.checkVisibility()).find((s) => /lugar(es)?$|^Reservas cerradas$/.test(s.textContent ?? '') && !s.querySelector('span'))!;
+        texto.lastChild!.textContent = 'Reservas cerradas';
+        const r = document.createRange();
+        r.selectNodeContents(texto);
+        const rs = [...r.getClientRects()];
+        const borde = a.getBoundingClientRect().right - parseFloat(getComputedStyle(a).paddingRight) - parseFloat(getComputedStyle(a).borderRightWidth);
+        return { sobra: borde - Math.max(...rs.map((q) => q.right)), renglones: new Set(rs.map((q) => Math.round(q.top))).size };
+      });
+    const a390 = await medir();
+    expect(a390.sobra).toBeGreaterThanOrEqual(-0.5);
+    expect(a390.renglones).toBe(1);
+    await page.setViewportSize({ width: 360, height: 800 });
+    expect((await medir()).sobra).toBeGreaterThanOrEqual(-0.5);
+  });
+
   test('el filtro de coach deja ver solo sus clases', async ({ page }) => {
     await visit(page, '/');
     if (esComputadora(page)) {
@@ -148,6 +174,19 @@ test.describe('El horario sin cuenta', () => {
     await page.getByRole('link', { name: /Reservar$/ }).filter({ visible: true }).first().click();
     await expect(page).toHaveURL(/\/entrar\?volver=%2Fclase%2F/);
     await expect(page.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
+  });
+
+  // C8 (entrar-15): a 360 «LÜMA · Coach · Entrar» no cabía y «Entrar» se comía el margen. Cede lo secundario: dos de las tres caritas.
+  test('a 360 la cabecera cabe con sus 20 px a cada lado; a 390 trae sus tres caritas', async ({ page }) => {
+    test.skip(esComputadora(page), 'La cabecera de celular');
+    const caritas = page.getByRole('button', { name: 'Elegir coach' }).locator('span[aria-hidden] > *');
+    await visit(page, '/');
+    await expect(caritas.filter({ visible: true })).toHaveCount(3);
+    await page.setViewportSize({ width: 360, height: 800 });
+    const entrar = await page.getByRole('link', { name: 'Entrar', exact: true }).boundingBox();
+    expect(360 - (entrar!.x + entrar!.width)).toBeGreaterThanOrEqual(19.5);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+    await expect(caritas.filter({ visible: true })).toHaveCount(1);
   });
 });
 

@@ -48,6 +48,32 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(page).toHaveURL(/\/paquetes$/);
       });
 
+      // A10 del C8: con Tab, al salir del panel se cierra (no se queda abierto encima de la página).
+      test('la bandeja se cierra cuando el foco sale de ella', async ({ page }) => {
+        await visit(page, '/paquetes');
+        const campana = page.getByRole('button', { name: /^Tus avisos/ });
+        await campana.click();
+        const panel = page.getByRole('dialog', { name: 'Tus avisos' });
+        await expect(panel.getByRole('region').first()).toBeVisible();
+        // Shift+Tab desde el título vuelve a la campana, que es de la misma pieza: sigue abierta.
+        await page.keyboard.press('Shift+Tab');
+        await expect(campana).toBeFocused();
+        await expect(panel).toBeVisible();
+        await panel.getByRole('link', { name: 'Elegir qué me avisan' }).focus();
+        await page.keyboard.press('Tab');
+        await expect(panel).toHaveCount(0);
+        await expect(campana).toHaveAttribute('aria-expanded', 'false');
+      });
+
+      // A12 del C8: «Nuevos», «Antes» y «Ya los viste» son títulos de verdad, debajo del título del panel.
+      test('los grupos del panel son títulos de nivel 3', async ({ page }) => {
+        await visit(page, '/paquetes');
+        await page.getByRole('button', { name: /^Tus avisos/ }).click();
+        const panel = page.getByRole('dialog', { name: 'Tus avisos' });
+        await expect(panel.getByRole('heading', { level: 2, name: 'Tus avisos' })).toBeVisible();
+        await expect(panel.getByRole('heading', { level: 3, name: /^(Nuevos|Antes|Ya los viste)$/ }).first()).toBeVisible();
+      });
+
       test('si no se pudo cargar, «Reintentar»', async ({ page }) => {
         await visit(page, '/');
         await page.context().setOffline(true);
@@ -74,6 +100,15 @@ for (const [proyecto, ancho] of ANCHOS) {
       // «2 nuevos» está dos veces (celular y computadora, una escondida por ancho): solo la que se ve.
       await expect(main.getByText('2 nuevos').filter({ visible: true })).toHaveCount(1);
       await expect(main.getByRole('region', { name: 'Nuevos' }).getByRole('link')).toHaveCount(2);
+      // A12 del C8: los grupos son títulos de verdad bajo el h1; en computadora, «Qué te avisamos» también, con sus dos
+      // partes debajo (h3). Se ven igual que antes.
+      await expect(main.getByRole('heading', { level: 2, name: 'Nuevos' })).toBeVisible();
+      if (ancho === 'compu') {
+        const derecha = page.getByRole('complementary', { name: 'Qué te avisamos' });
+        await expect(derecha.getByRole('heading', { level: 2, name: 'Qué te avisamos' })).toBeVisible();
+        await expect(derecha.getByRole('heading', { level: 3, name: 'Por dónde' })).toBeVisible();
+        await expect(derecha.getByRole('heading', { level: 3, name: 'De qué' })).toBeVisible();
+      }
       if (ancho === 'cel') await expect(page.getByRole('button', { name: 'Cerrar tus avisos' })).toBeVisible();
       await revisarAccesibilidad(page);
       if (ancho === 'compu') {
@@ -140,7 +175,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       test.use({ storageState: sesionAvisos('elegir', ancho) });
       test.beforeEach(({}, info) => test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho'));
 
-      test('«Elegir qué me avisan» lleva a elegir; la ✕ sin venir de la campana va a Reservar', async ({ page }) => {
+      test('«Elegir qué me avisan» lleva a elegir; la ✕ sin pantalla anterior va a Cuenta (D10)', async ({ page }) => {
         await visit(page, '/avisos');
         await expect(page.getByRole('link', { name: 'Elegir qué me avisan' })).toHaveAttribute('href', '/cuenta/avisos');
         // La ✕ de Tus avisos es la misma que la de las páginas hijas (D-32, punto 5): mismo lugar, tamaño, fondo y sombra.
@@ -156,7 +191,7 @@ for (const [proyecto, ancho] of ANCHOS) {
         expect(await forma(page.getByRole('link', { name: 'Regresar a Cuenta' }))).toEqual(deAvisos);
         await visit(page, '/avisos');
         await page.getByRole('button', { name: 'Cerrar tus avisos' }).click();
-        await expect(page).toHaveURL(/\/$/);
+        await expect(page).toHaveURL(/\/cuenta$/);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       });
 
@@ -220,8 +255,11 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page.getByText(ancho === 'compu' ? 'En esta computadora todavía no' : 'En este celular todavía no')).toBeVisible();
       // «Dijo que no» con la cuenta prendida: la cuenta no se apaga (quitaría los avisos de sus otros aparatos); solo
       // sale cómo activarlo, sin «todavía no · Activar aquí» ni «Bloqueados».
-      await page.getByRole('button', { name: 'Activar aquí' }).click();
+      // A6 del C8: con el teclado; «Activar aquí» se va y el foco pasa al interruptor de «En la app», no a la página.
+      await page.getByRole('button', { name: 'Activar aquí' }).focus();
+      await page.keyboard.press('Enter');
       await expect(page.getByText(/^No se prendieron porque dijiste que no\./)).toBeVisible();
+      await expect(app).toBeFocused();
       await expect(app).toHaveAttribute('aria-checked', 'true');
       await expect(page.getByRole('button', { name: 'Activar aquí' })).toHaveCount(0);
       await expect(page.getByText('Bloqueados')).toHaveCount(0);
@@ -262,6 +300,9 @@ for (const [proyecto, ancho] of ANCHOS) {
       test('celular: la ✕ a Cuenta en lugar de la campana, y sin la bandeja', async ({ page }) => {
         await visit(page, '/cuenta/avisos');
         await expect(page.getByRole('heading', { level: 1, name: 'Qué te avisamos' })).toBeVisible();
+        // A12 del C8: en celular, sus dos partes van justo debajo del h1 (h2).
+        await expect(page.getByRole('heading', { level: 2, name: 'Por dónde' })).toBeVisible();
+        await expect(page.getByRole('heading', { level: 2, name: 'De qué' })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Tus avisos' })).toHaveCount(0);
         await expect(page.locator('[aria-label^="Tus avisos"]').filter({ visible: true })).toHaveCount(0);
         await page.getByRole('link', { name: 'Regresar a Cuenta' }).click();
@@ -302,7 +343,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect.poll(() => soltar !== null).toBe(true);
       (soltar as (() => void) | null)?.();
       // El segundo no se guardó: solo él regresa; el primero se queda como quedó.
-      await expect(page.getByRole('status').filter({ hasText: 'No pudimos guardar el cambio. Inténtalo de nuevo.' })).toBeVisible();
+      await expect(page.getByRole('alert').filter({ hasText: 'No pudimos guardar el cambio. Inténtalo de nuevo.' })).toBeVisible();
       await expect(paquete).toHaveAttribute('aria-checked', 'true');
       await expect(lugar).toHaveAttribute('aria-checked', 'false');
       await page.unroute('**/*');
@@ -318,7 +359,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       const antes = await tema.getAttribute('aria-checked');
       await page.context().setOffline(true);
       await tema.click();
-      await expect(page.getByRole('status').filter({ hasText: 'No pudimos guardar el cambio. Inténtalo de nuevo.' })).toBeVisible();
+      // A11 del C8: es un error, como el de la bandeja: `alert`, no `status`.
+      await expect(page.getByRole('alert').filter({ hasText: 'No pudimos guardar el cambio. Inténtalo de nuevo.' })).toBeVisible();
       await expect(tema).toHaveAttribute('aria-checked', antes ?? 'true');
       await expect(tema).toBeEnabled();
       await page.context().setOffline(false);

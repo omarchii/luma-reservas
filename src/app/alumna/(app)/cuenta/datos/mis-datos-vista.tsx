@@ -10,7 +10,8 @@ import { CuentaCabeza } from '@/components/alumna/cuenta/cabeza';
 import { TuSaludForm } from '@/components/alumna/cuenta/tu-salud';
 import { ET } from '@/components/alumna/et';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
-import { aTextLink, aTextLinkFija } from '@/components/alumna/text-link';
+import { EN_WHATSAPP } from '@/components/alumna/se-abre';
+import { aTextLink } from '@/components/alumna/text-link';
 import { useDesktop } from '@/components/alumna/use-desktop';
 import { DATOS, SALUD_TEXTOS, correoListo, type DatoId, type MisDatos, type SaludVista } from '@/lib/alumna/mis-datos';
 import { cn } from '@/lib/utils';
@@ -22,7 +23,7 @@ import { HojaDato } from './hoja-dato';
 /** `.tj`: blanca, radio 24, la sombra tierra y su línea de 1 px transparente. */
 const CARD = 'rounded-[24px] border border-transparent bg-(--a-card) shadow-(--a-card-shadow)';
 /** `.lnk` del dibujo: en celular con su línea siempre (`sub-entra`), en computadora al pasar el cursor (`sub-pasa`). */
-const LIGA = cn(aTextLink, aTextLinkFija);
+const LIGA = aTextLink;
 
 /** El correo se parte antes de la arroba (`<wbr>` de `datosArm`; «se parte antes de la arroba» en mas-2f.css). */
 function correoPartible(correo: string): ReactNode {
@@ -146,7 +147,11 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
             abrirLaSalud();
           }}
         >
-          <span>{datos.permisoEl ? 'Actualizar' : 'Llenarlo'}</span>
+          {/* A13 del C8: a la vista, la palabra corta del dibujo; el lector oye de qué es («Llenarlo tu salud»). */}
+          <span>
+            {datos.permisoEl ? 'Actualizar' : 'Llenarlo'}
+            <span className="sr-only"> tu salud</span>
+          </span>
         </Link>
       </section>
       <CerrarTodos />
@@ -155,7 +160,10 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
         ¿Quieres borrar tu cuenta?{' '}
         {datos.waBorrarCuenta ? (
           <a href={datos.waBorrarCuenta} target="_blank" rel="noreferrer" className={LIGA}>
-            <span>Escríbenos</span>
+            {/* El texto escondido va dentro del `span`: `.a-lnk > span` lo volvería parte del renglón (A1 del C8). */}
+            <span>
+              Escríbenos{EN_WHATSAPP}
+            </span>
           </a>
         ) : (
           'Escríbenos'

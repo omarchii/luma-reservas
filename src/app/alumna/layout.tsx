@@ -18,8 +18,10 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, view
 
 export default function AlumnaLayout({ children }: { children: React.ReactNode }) {
   return (
-    // La letra de lectura de la línea es de 17 px.
-    <div data-alumna className="min-h-dvh bg-background text-[17px] leading-normal text-ink">
+    // La letra de lectura de la línea es de 17 px. Bajo 1024 (D-58), la pantalla del celular en una columna de 560 al
+    // centro: no es un corte, se nota desde 561; a los lados queda el marfil del `body`. Lo `fixed` (la barra, las
+    // hojas) se mide contra la pantalla y pone su propio tope.
+    <div data-alumna className="min-h-dvh bg-background text-[17px] leading-normal text-ink max-lg:mx-auto max-lg:max-w-[560px]">
       {/* Atrapa el «¿instalar?» de Chrome de Android antes de que React tome la página (lo usa /instalar). */}
       <GuionEnLinea html={CAPTURA_INSTALAR} />
       {children}

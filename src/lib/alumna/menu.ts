@@ -1,4 +1,4 @@
-import { Bell, Calendar, FileText, Layers, Smartphone, Ticket, User, type LucideIcon } from 'lucide-react';
+import { Bell, Calendar, FileText, Layers2, Smartphone, Ticket, User, type LucideIcon } from 'lucide-react';
 import { Whats } from '@/components/alumna/whats';
 import { bajoRuta } from '@/lib/rutas';
 
@@ -20,7 +20,7 @@ export type NavItem = {
 export const NAV: NavItem[] = [
   { href: '/', label: 'Reservar', icon: Calendar, also: ['/clase'] },
   { href: '/mis-clases', label: 'Mis clases', icon: Ticket, also: ['/congelar'] },
-  { href: '/paquetes', label: 'Paquetes', icon: Layers },
+  { href: '/paquetes', label: 'Paquetes', icon: Layers2 },
 ];
 
 /** La cuarta: abre Tu cuenta, en celular y en computadora. */

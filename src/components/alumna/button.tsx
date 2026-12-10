@@ -13,6 +13,8 @@ export const aButton = cva(
     'transition-[background-color,border-color,color,transform] duration-300 ease-out active:scale-[.97]',
     'focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background',
     'disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 aria-busy:cursor-progress aria-busy:active:scale-100',
+    /* Apagado sin salir del orden de Tab (`apagado`): se ve igual que `disabled`. */
+    'data-apagado:cursor-not-allowed data-apagado:opacity-50 data-apagado:active:scale-100',
     /* Ocupado: un poco más claro (`.btn.ocup` del diseño, opacity .82; el carbón se ve #504f4d sobre marfil). */
     'not-disabled:aria-busy:opacity-[.82]',
     'motion-reduce:transition-none motion-reduce:active:scale-100',
@@ -22,10 +24,10 @@ export const aButton = cva(
     variants: {
       variant: {
         /** Lo principal: carbón con letra marfil. */
-        primary: 'border-transparent bg-ink text-background not-disabled:not-aria-busy:hover:bg-em not-disabled:not-aria-busy:active:bg-em',
+        primary: 'border-transparent bg-ink text-background not-disabled:not-aria-busy:not-data-apagado:hover:bg-em not-disabled:not-aria-busy:not-data-apagado:active:bg-em',
         /** De contorno: se llena de tierra. */
         outline:
-          'border-ink bg-transparent text-ink not-disabled:not-aria-busy:hover:border-em not-disabled:not-aria-busy:hover:bg-em not-disabled:not-aria-busy:hover:text-background not-disabled:not-aria-busy:active:border-em not-disabled:not-aria-busy:active:bg-em not-disabled:not-aria-busy:active:text-background',
+          'border-ink bg-transparent text-ink not-disabled:not-aria-busy:not-data-apagado:hover:border-em not-disabled:not-aria-busy:not-data-apagado:hover:bg-em not-disabled:not-aria-busy:not-data-apagado:hover:text-background not-disabled:not-aria-busy:not-data-apagado:active:border-em not-disabled:not-aria-busy:not-data-apagado:active:bg-em not-disabled:not-aria-busy:not-data-apagado:active:text-background',
       },
       size: {
         md: 'min-h-12 px-8 py-[13px]',
@@ -42,18 +44,24 @@ type Props = React.ComponentProps<'button'> &
     loading?: boolean;
     /** El botón que falló: aro tierra (o borde tierra si es de contorno). Su aviso va abajo con <AButtonError>. */
     failed?: boolean;
+    /**
+     * Apagado con su porqué (A5): `aria-disabled` en vez de `disabled`, para que el teclado y el lector lleguen a él y
+     * oigan la frase del porqué (va con `aria-describedby`). No se acciona y se ve igual que `disabled`.
+     */
+    apagado?: boolean;
   };
 
-export function AButton({ className, variant, size, block, loading = false, failed = false, disabled, type = 'button', children, onClick, ...props }: Props) {
+export function AButton({ className, variant, size, block, loading = false, failed = false, apagado = false, disabled, type = 'button', children, onClick, ...props }: Props) {
   return (
     <button
       type={type}
       className={cn(aButton({ variant, size, block }), failed && (variant === 'outline' ? 'border-em ring-1 ring-em focus-visible:ring-em' : 'ring-2 ring-em ring-offset-2 ring-offset-background focus-visible:ring-em'), className)}
       disabled={disabled}
-      aria-disabled={loading || undefined}
+      aria-disabled={loading || apagado || undefined}
       aria-busy={loading || undefined}
+      data-apagado={(apagado && !loading) || undefined}
       data-failed={failed || undefined}
-      onClick={(e) => (loading ? e.preventDefault() : onClick?.(e))} {...props}>
+      onClick={(e) => (loading || apagado ? e.preventDefault() : onClick?.(e))} {...props}>
       {loading ? <Spinner className="size-5 border-2 border-current/30 border-t-current" /> : null}
       {children}
     </button>
