@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { db } from '@/db';
 import type { ActionResult } from '@/lib/action-result';
+import type { Equipo } from '@/lib/equipo/acceso';
 import { leerCelebrar } from '@/lib/equipo/inicio/celebrar';
 import { clasesDeHoy } from '@/lib/equipo/inicio/hoy';
 import { enterada, leerNoSeEntero, yaSeEntero } from '@/lib/equipo/inicio/no-se-entero';
@@ -43,24 +44,28 @@ export async function noSeEnteroAction(input: { avisoId: string }) {
   return runEquipoRead(async (e) => leerNoSeEntero(db, e, entrada(avisoSchema, input), new Date()));
 }
 
-/** «Intentar de nuevo» de una sección: vuelve a pedir solo la suya. */
+const leerSeccion = (e: Equipo, seccion: z.output<typeof seccionSchema>, now: Date) => {
+  switch (seccion) {
+    case 'te-esperan':
+      return leerTeEsperan(db, e, now);
+    case 'celebrar':
+      return leerCelebrar(db, e, now);
+    case 'clases':
+      return clasesDeHoy(db, e, now);
+    case 'seguimiento':
+    case 'numeros':
+      return leerNumeros(db, e, now);
+    case 'ultimo':
+      return leerUltimo(db, e, now);
+    case 'semana':
+      return leerSemanaCoach(db, e, now);
+  }
+};
+
+/** «Intentar de nuevo» de una sección: vuelve a pedir solo la suya. Con la hora del servidor con que se leyó (`ahora`), para que la vista no mire la del aparato. */
 export async function inicioSeccionAction(seccion: string) {
   return runEquipoRead(async (e) => {
-    const now = new Date();
-    switch (entrada(seccionSchema, seccion)) {
-      case 'te-esperan':
-        return leerTeEsperan(db, e, now);
-      case 'celebrar':
-        return leerCelebrar(db, e, now);
-      case 'clases':
-        return clasesDeHoy(db, e, now);
-      case 'seguimiento':
-      case 'numeros':
-        return leerNumeros(db, e, now);
-      case 'ultimo':
-        return leerUltimo(db, e, now);
-      case 'semana':
-        return leerSemanaCoach(db, e, now);
-    }
+    const ahora = new Date();
+    return { datos: await leerSeccion(e, entrada(seccionSchema, seccion), ahora), ahora };
   });
 }

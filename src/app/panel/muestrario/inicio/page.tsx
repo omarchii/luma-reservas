@@ -4,17 +4,21 @@ import { requireMember } from '@/lib/session';
 import { ErrorDelDia } from '../../inicio/error-del-dia';
 import { FormaDelDia } from '../../inicio/formas';
 import { ErrorDeSeccion } from '../../inicio/seccion';
+import { titulosDeClases } from '../../inicio/titulos';
 import { puertaDelMuestrario } from '../datos';
 
 /**
  * Los estados del Inicio que no salen solos: `?estado=carga` (lo que se ve mientras se lee el día), `error` (no se pudo
- * leer) y `seccion` (una sección que falló, con su «Intentar de nuevo» de verdad). El Inicio no lleva nada de prueba.
+ * leer), `seccion` (una sección que falló, con su «Intentar de nuevo» de verdad) y `clases` (otra, con un título para cada
+ * ancho). El Inicio no lleva nada de prueba.
  */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await puertaDelMuestrario();
   const { estado } = await searchParams;
-  const yo = saludoBase((await requireMember()).name, new Date());
+  const member = await requireMember();
+  const yo = saludoBase(member.name, new Date());
   if (estado === 'error') return <ErrorDelDia yo={yo} />;
-  if (estado === 'seccion') return <ErrorDeSeccion seccion="ultimo" titulo="Lo último" mensaje={GENERIC_ERROR} quien="estudio" />;
+  if (estado === 'seccion') return <ErrorDeSeccion seccion="ultimo" titulo="Lo último" mensaje={GENERIC_ERROR} quien="estudio" permisos={[...member.permissions]} />;
+  if (estado === 'clases') return <ErrorDeSeccion seccion="clases" {...titulosDeClases('estudio')} mensaje={GENERIC_ERROR} quien="estudio" permisos={[...member.permissions]} />;
   return <FormaDelDia yo={yo} />;
 }

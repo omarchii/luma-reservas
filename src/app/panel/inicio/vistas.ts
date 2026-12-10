@@ -6,6 +6,13 @@ import type { Quien } from '@/lib/equipo/inicio/saludo';
 import type { Tarjeta } from '@/lib/equipo/inicio/te-esperan';
 import type { DiaCoach } from '@/lib/equipo/inicio/textos';
 import type { Renglon } from '@/lib/equipo/inicio/ultimo';
+import type { PermissionKey } from '@/lib/permissions/catalog';
+import { VistaCelebrar } from './celebrar';
+import { VistaClases } from './clases-hoy';
+import { VistaUltimo } from './lo-ultimo';
+import { VistaNumeros } from './numeros';
+import { VistaSeguimiento } from './seguimiento';
+import { VistaSemana } from './semana-coach';
 
 /*
  * Cómo se dibuja cada sección del Inicio. La usan la pieza de servidor (secciones.tsx) y «Intentar de nuevo» (seccion.tsx),
@@ -13,7 +20,7 @@ import type { Renglon } from '@/lib/equipo/inicio/ultimo';
  * leen la base, solo tipos (`import type`); valores, solo de `fechas.ts`, `enlaces.ts`, `textos.ts` y `@/lib/booking/time`.
  */
 
-/** Lo que lee cada sección: lo mismo que devuelve `inicioSeccionAction` con su clave. */
+/** Lo que lee cada sección: los `datos` de `inicioSeccionAction` con su clave. */
 export type DatosDeSeccion = {
   'te-esperan': Tarjeta[];
   celebrar: Celebrar[];
@@ -25,18 +32,23 @@ export type DatosDeSeccion = {
 };
 export type Seccion = keyof DatosDeSeccion;
 
-/** `quien`: qué Inicio es (cambia títulos y ligas). `ahora`: la hora con la que se leyó, para no mirar otra en el navegador. */
-export type PropsVista<S extends Seccion> = { datos: DatosDeSeccion[S]; quien: Quien; ahora: Date };
+/**
+ * `quien`: qué Inicio es (cambia títulos y ligas). `permisos`: los de la persona que se ve, para lo que el dato no dice (un
+ * teléfono vacío es «no tiene» o «no lo puedes ver»). `ahora`: la hora del servidor con la que se leyó, para no mirar la
+ * del aparato.
+ */
+export type PropsVista<S extends Seccion> = { datos: DatosDeSeccion[S]; quien: Quien; permisos: PermissionKey[]; ahora: Date };
+export type Vista<S extends Seccion> = ComponentType<PropsVista<S>>;
 
 /** Todavía sin dibujo: cada pieza cambia su renglón de abajo por su vista. */
 const SinVista = () => null;
 
-export const VISTAS: { [S in Seccion]: ComponentType<PropsVista<S>> } = {
+export const VISTAS: { [S in Seccion]: Vista<S> } = {
   'te-esperan': SinVista,
-  celebrar: SinVista,
-  clases: SinVista,
-  seguimiento: SinVista,
-  numeros: SinVista,
-  ultimo: SinVista,
-  semana: SinVista,
+  celebrar: VistaCelebrar,
+  clases: VistaClases,
+  seguimiento: VistaSeguimiento,
+  numeros: VistaNumeros,
+  ultimo: VistaUltimo,
+  semana: VistaSemana,
 };
