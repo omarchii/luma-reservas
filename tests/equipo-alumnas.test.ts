@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { student } from '@/db/schema';
+import { setting, student } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { grantPackage } from '@/lib/booking/packages';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
 import { listaAlumnas } from '@/lib/equipo/alumnas';
 import { buscarAlumnas } from '@/lib/equipo/reservas';
@@ -69,5 +70,26 @@ describe('Alumnas, la lista', () => {
     expect(r.alumnas.find((x) => x.id === ana)).toMatchObject({ quedan: 11, de: 12, vence: '2026-12-23', sena: null });
     expect(r.alumnas.find((x) => x.id === bea)).toMatchObject({ quedan: 3, de: 3, vence: '2026-12-20', sena: null, proxima: null });
     expect(r.cuentas).toEqual({ todas: 2, sin_clases: 0, vencen_pronto: 0, sin_venir: 0, solo_muestra: 0, en_pausa: 0, nuevas: 0 });
+  });
+});
+
+describe('lo que suma el plan de Alumnas (tarea 1)', () => {
+  it('trae los días de las reglas para las frases de los filtros, también sin ninguna alumna en la lista', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    expect((await listaAlumnas(db, recepcion, { filtro: 'todas', q: '' }, NOW)).dias).toEqual({
+      venceAvisoDias: DEFAULT_BOOKING_RULES.venceAvisoDias,
+      sinVenirDias: DEFAULT_BOOKING_RULES.sinVenirDias,
+    });
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, venceAvisoDias: 3, sinVenirDias: 14 } });
+    const nadie = await listaAlumnas(db, recepcion, { filtro: 'todas', q: 'Zoé' }, NOW);
+    expect(nadie.alumnas).toEqual([]);
+    expect(nadie.dias).toEqual({ venceAvisoDias: 3, sinVenirDias: 14 });
+  });
+
+  it('son los mismos días con que se evaluó la seña: su paquete vence en 30 días y el aviso es de 30', async () => {
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, venceAvisoDias: 30 } });
+    const r = await listaAlumnas(db, await makeEquipo(db, 'recepcion'), { filtro: 'vencen_pronto', q: '' }, NOW);
+    expect(r.dias.venceAvisoDias).toBe(30);
+    expect(r.alumnas.map((a) => [a.id, a.sena])).toEqual([[ana, { tipo: 'vence', dias: 30 }]]);
   });
 });

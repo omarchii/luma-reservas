@@ -5,7 +5,7 @@ import { loadPackagesMany } from '@/lib/booking/core';
 import { getBookingRules } from '@/lib/booking/rules';
 import { studioDate } from '@/lib/booking/time';
 import { puede, type Equipo } from './acceso';
-import { contarFiltros, filtrosDe, senaDe, type DatosAlumna, type Filtro, type FiltroReal, type Sena } from './senas';
+import { contarFiltros, filtrosDe, senaDe, type DatosAlumna, type Filtro, type FiltroReal, type ReglasFiltros, type Sena } from './senas';
 
 type Base = { id: string; createdAt: Date };
 
@@ -65,10 +65,10 @@ export async function datosDeFiltros(db: DbOrTx, alumnas: Base[], now: Date): Pr
 
 export type Evaluada = { id: string; datos: DatosAlumna; filtros: FiltroReal[]; sena: Sena | null };
 
-/** Filtros y seña de cada alumna dada, con las reglas vigentes. */
-export async function evaluarAlumnas(db: DbOrTx, alumnas: Base[], now: Date): Promise<Map<string, Evaluada>> {
+/** Filtros y seña de cada alumna dada, con las reglas vigentes, o con las que ya leyó quien llama (`listaAlumnas` devuelve sus días). */
+export async function evaluarAlumnas(db: DbOrTx, alumnas: Base[], now: Date, dadas?: ReglasFiltros): Promise<Map<string, Evaluada>> {
   const hoy = studioDate(now);
-  const reglas = await getBookingRules(db);
+  const reglas = dadas ?? (await getBookingRules(db));
   const datos = await datosDeFiltros(db, alumnas, now);
   return new Map(
     alumnas.map((a) => {

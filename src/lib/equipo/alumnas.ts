@@ -2,6 +2,7 @@ import { and, asc, eq, gt, inArray } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession } from '@/db/schema';
 import { saldoResumen } from '@/lib/alumna/saldo';
+import { getBookingRules } from '@/lib/booking/rules';
 import { studioDate, studioTime } from '@/lib/booking/time';
 import { puede, type Equipo } from './acceso';
 import { alumnasActivas, evaluarAlumnas } from './filtros-datos';
@@ -26,15 +27,26 @@ export type RenglonAlumna = {
 };
 
 /**
+ * Los días de las frases de los filtros («Les quedan 5 días o menos», «30 días o más sin clase»; plan de Alumnas, tarea 6):
+ * los mismos con que se evaluó cada seña.
+ */
+export type DiasDeFiltros = { venceAvisoDias: number; sinVenirDias: number };
+
+/**
  * Alumnas (D-36, 1): las activas, con buscador (nombre, apellido o correo sin acentos; o los dígitos del teléfono, si el
  * texto no trae letras ni «@») y uno de los siete filtros (`senas.ts`, spec del panel, parte 2, sección 4); trae la cuenta
- * de cada filtro con la búsqueda aplicada. Lee todas a la vez (alumnas, paquetes con sus saldos y pausas, las cuatro
- * consultas de los filtros en `datosDeFiltros`, las reglas y las próximas clases): el estudio tiene cientos, no miles.
- * Solo con «Ver las alumnas». Nada de salud ni la nota.
+ * de cada filtro con la búsqueda aplicada y los días de sus frases (`dias`). Lee todas a la vez (alumnas, paquetes con sus
+ * saldos y pausas, las cuatro consultas de los filtros en `datosDeFiltros`, las reglas y las próximas clases): el estudio
+ * tiene cientos, no miles. Solo con «Ver las alumnas». Nada de salud ni la nota.
  *
  * El botón «Alumna nueva» no sale de aquí: sale de los permisos de la sesión (`alumnas.alta`), como en el bloque 1.
  */
-export async function listaAlumnas(db: DbOrTx, e: Equipo, input: { filtro: Filtro; q: string }, now: Date) {
+export async function listaAlumnas(
+  db: DbOrTx,
+  e: Equipo,
+  input: { filtro: Filtro; q: string },
+  now: Date,
+): Promise<{ cuentas: Record<Filtro, number>; alumnas: RenglonAlumna[]; dias: DiasDeFiltros }> {
   puede(e, 'alumnas.ver');
   const hoy = studioDate(now);
   const todas = await alumnasActivas(db);
@@ -49,7 +61,9 @@ export async function listaAlumnas(db: DbOrTx, e: Equipo, input: { filtro: Filtr
             (digitos.length >= 3 && (s.phone ?? '').replace(/\D/g, '').includes(digitos)),
         );
   const ids = halladas.map((s) => s.id);
-  const evaluadas = await evaluarAlumnas(db, halladas, now);
+  // Una sola lectura de las reglas: la seña y las frases de los filtros dicen los mismos días.
+  const reglas = await getBookingRules(db);
+  const evaluadas = await evaluarAlumnas(db, halladas, now, reglas);
   const proximas =
     ids.length === 0
       ? []
@@ -79,5 +93,5 @@ export async function listaAlumnas(db: DbOrTx, e: Equipo, input: { filtro: Filtr
       proxima: proxima.get(s.id) ?? null,
     });
   }
-  return { cuentas, alumnas };
+  return { cuentas, alumnas, dias: { venceAvisoDias: reglas.venceAvisoDias, sinVenirDias: reglas.sinVenirDias } };
 }

@@ -13,7 +13,30 @@ import { cuando } from './reservas';
 import { MOTIVO_TEXTO } from './saldo';
 import { comoPago, loQueSeLleva } from './ventas';
 
-export type RenglonHistorial = { id: string; at: Date; texto: string };
+/**
+ * De qué es cada renglón, para su ícono (plan de Alumnas, tarea 1): lo dice quien arma el texto, y la pantalla no lo
+ * adivina por las palabras. Uno por cada forma de texto de `historialAlumna`: `venta` (le vendió), `cortesia` (le dio … de
+ * cortesía), `paquete` (le dio un paquete sin venta: el equipo sin cobro anotado, o el sistema), `reserva`, `cambio`,
+ * `cancelacion` (a tiempo), `cancelacion_tarde`, `clase_cancelada` (el estudio canceló la clase, o su reserva porque un
+ * reformer salió de uso), `pausa` (su pausa le regresó una clase), `devolucion` (le regresó una clase), `ajuste` (sus
+ * clases o su vencimiento), `deshecho` (deshizo una devolución o un ajuste) y `alta` (la dio de alta el equipo).
+ */
+export type TipoRenglon =
+  | 'venta'
+  | 'cortesia'
+  | 'paquete'
+  | 'reserva'
+  | 'cambio'
+  | 'cancelacion'
+  | 'cancelacion_tarde'
+  | 'clase_cancelada'
+  | 'pausa'
+  | 'devolucion'
+  | 'ajuste'
+  | 'deshecho'
+  | 'alta';
+
+export type RenglonHistorial = { id: string; at: Date; texto: string; tipo: TipoRenglon };
 
 /** Cuántos renglones trae «Lo que ha pasado». */
 export const HISTORIAL_MAX = 60;
@@ -91,17 +114,21 @@ export async function historialAlumna(db: DbOrTx, e: Equipo, studentId: string, 
     const clase = c ? ` la clase del ${cuando(c)}` : ' una clase';
     const que = loQueSeLleva({ name: pkgName, classes: pkgClasses, isTrial: pkgTrial });
     let texto: string | null;
+    let tipo: TipoRenglon;
     switch (m.reason) {
       case 'alta':
+        tipo = venta?.cortesia ? 'cortesia' : venta ? 'venta' : 'paquete';
         if (venta?.cortesia) texto = `${quien(por)} le dio ${que} de cortesía`;
         else if (venta) texto = `${quien(por)} le vendió ${que} · ${comoPago(venta.totalCents, pagos.get(venta.id) ?? [])}`;
         // Sin venta: lo dio el equipo sin cobro anotado (o el sistema): dice quién (menor 8).
         else texto = `${equipo ? quien(por) : 'El estudio'} le dio ${que}`;
         break;
       case 'reserva':
+        tipo = 'reserva';
         texto = equipo ? `${quien(por)} le reservó${clase}` : `Reservó${clase}`;
         break;
       case 'cambio': {
+        tipo = 'cambio';
         const key = m.createdAt.getTime();
         const par = cambios.get(key);
         if (par?.length === 2) {
@@ -118,19 +145,23 @@ export async function historialAlumna(db: DbOrTx, e: Equipo, studentId: string, 
         break;
       }
       case 'cancelacion':
+        tipo = 'cancelacion';
         texto = equipo ? `${quien(por)} canceló a tiempo${clase}` : `Canceló a tiempo${clase}`;
         break;
       case 'cancelacion_tarde':
+        tipo = 'cancelacion_tarde';
         texto = (equipo ? `${quien(por)} canceló tarde${clase}` : `Canceló tarde${clase}`) + (m.bookingId && regresadas.has(m.bookingId) ? ' · se le regresó la clase' : '');
         break;
       case 'clase_cancelada':
+        tipo = 'clase_cancelada';
         // Un reformer salió de uso y se quedó sin lugar: la clase sigue, lo que se canceló fue su reserva (I-3).
         texto = m.note === NOTA_SIN_LUGAR ? `El estudio canceló su reserva de${clase} · un reformer salió de uso` : `El estudio canceló${clase}`;
         break;
       default:
+        tipo = 'pausa';
         texto = 'Su pausa le regresó una clase';
     }
-    if (texto) out.push({ id: m.id, at: m.createdAt, texto, k: k++ });
+    if (texto) out.push({ id: m.id, at: m.createdAt, texto, tipo, k: k++ });
   }
 
   const deshizo = alias(user, 'deshizo');
@@ -150,8 +181,8 @@ export async function historialAlumna(db: DbOrTx, e: Equipo, studentId: string, 
         : [a.classesDelta !== 0 ? `ajustó sus clases (${a.classesDelta > 0 ? '+' : ''}${a.classesDelta})` : null, a.expiresAfter !== a.expiresBefore ? `movió su vencimiento al ${dayMonth(a.expiresAfter)}` : null]
             .filter(Boolean)
             .join(' y ');
-    out.push({ id: a.id, at: a.createdAt, texto: `${quien(por)} ${lo} · ${MOTIVO_TEXTO[a.reason]}`, k: k++ });
-    if (a.undoneAt) out.push({ id: `${a.id}-deshecho`, at: a.undoneAt, texto: `${quien(soporteDeshacer ? null : porDeshacer)} deshizo: ${lo}`, k: k++ });
+    out.push({ id: a.id, at: a.createdAt, texto: `${quien(por)} ${lo} · ${MOTIVO_TEXTO[a.reason]}`, tipo: a.kind === 'devolver' ? 'devolucion' : 'ajuste', k: k++ });
+    if (a.undoneAt) out.push({ id: `${a.id}-deshecho`, at: a.undoneAt, texto: `${quien(soporteDeshacer ? null : porDeshacer)} deshizo: ${lo}`, tipo: 'deshecho', k: k++ });
   }
 
   const altas = await db
@@ -159,10 +190,10 @@ export async function historialAlumna(db: DbOrTx, e: Equipo, studentId: string, 
     .from(auditLog)
     .leftJoin(user, eq(user.id, auditLog.actorId))
     .where(and(eq(auditLog.entity, 'alumna'), eq(auditLog.entityId, studentId), eq(auditLog.action, 'alumna.alta')));
-  for (const a of altas) out.push({ id: a.id, at: a.at, texto: `${quien(a.por)} la dio de alta`, k: k++ });
+  for (const a of altas) out.push({ id: a.id, at: a.at, texto: `${quien(a.por)} la dio de alta`, tipo: 'alta', k: k++ });
 
   return out
     .sort((x, y) => y.at.getTime() - x.at.getTime() || y.k - x.k)
     .slice(0, HISTORIAL_MAX)
-    .map(({ id, at, texto }) => ({ id, at, texto }));
+    .map(({ id, at, texto, tipo }) => ({ id, at, texto, tipo }));
 }
