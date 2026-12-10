@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  LUGAR_MAX,
   TEXTO_LISTO_NOMBRE,
   ULTIMO_EN_USO,
   apoyoAlAgregar,
@@ -24,9 +23,8 @@ const r = (number: number, label: string, inUse = true, reservas = 0): ReformerV
 const CINCO = [r(1, 'junto a la entrada'), r(2, 'cerca de la entrada'), r(3, 'al centro del salón'), r(4, 'cerca del ventanal', true, 3), r(5, 'junto al ventanal')];
 
 describe('los reformers (C3)', () => {
-  it('los textos que la pantalla repite son los del servidor', () => {
+  it('el texto que la pantalla repite es el del servidor', () => {
     expect(ULTIMO_EN_USO).toBe(servidor.ULTIMO_EN_USO);
-    expect(LUGAR_MAX).toBe(servidor.LUGAR_MAX);
   });
 
   it('el salón: cuántos en uso y cuántos guardados', () => {

@@ -25,6 +25,16 @@ async function fotoCon(page: Page, info: TestInfo, nombre: string, preparar?: ()
   }
 }
 
+/**
+ * El «Listo» como se ve: la página desde arriba (al tocar un renglón de abajo se recorre, y en la foto de la página entera
+ * lo que va fijo, como el aviso, salía esos mismos píxeles más abajo, encima del título), y un solo aviso.
+ */
+async function fotoDelListo(page: Page, ancho: number, nombre: string) {
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(1);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`);
+}
+
 test.use({ storageState: DUENA });
 
 test('los reformers y sus hojas', async ({ page }, info) => {
@@ -58,7 +68,7 @@ test('sacar, volver a poner y agregar', async ({ page }, info) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Sí, sacarlo de uso' }).click();
   await expect(page.getByText(/^Listo\. El reformer 4 ya no se puede reservar\./)).toBeVisible();
   await expect(page.getByRole('img', { name: 'El salón: 4 en uso · 1 guardado' })).toBeVisible();
-  await fotoFija(page, `${SALIDA}/${ancho}/reformers-fuera-listo.png`, { fullPage: true });
+  await fotoDelListo(page, ancho, 'reformers-fuera-listo');
   await fotoCon(page, info, 'reformers-con-guardado');
   await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
   await visit(page, RUTA);
@@ -73,10 +83,12 @@ test('sacar, volver a poner y agregar', async ({ page }, info) => {
   await cuatro.click();
   await expect(page.getByText('Listo. El reformer 4 ya se puede reservar.')).toBeVisible();
   await expect(page.getByRole('switch', { name: 'Reformer 4 en uso' })).toBeChecked();
+  // El «Listo» de antes ya se fue: si no, los dos salen encimados.
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 });
   await page.getByRole('button', { name: 'Agregar un reformer' }).click();
   await page.getByRole('dialog').getByLabel('Dónde está (así se le dice a la alumna)').fill('junto al espejo');
   await page.getByRole('dialog').getByRole('button', { name: 'Agregar el reformer 6' }).click();
   await expect(page.getByText('Listo. Ya son 6 reformers.')).toBeVisible();
   await expect(page.locator('[data-reformer="6"]')).toContainText('Junto al espejo');
-  await fotoFija(page, `${SALIDA}/${ancho}/reformers-nuevo-listo.png`, { fullPage: true });
+  await fotoDelListo(page, ancho, 'reformers-nuevo-listo');
 });

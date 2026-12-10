@@ -1,7 +1,7 @@
 'use client';
 
-import { MessageCircle, Pencil, Plus, Ticket, TriangleAlert, Users } from 'lucide-react';
-import { useId, useState, type FormEvent } from 'react';
+import { MessageSquare, Pencil, Plus, Ticket, TriangleAlert, Users } from 'lucide-react';
+import { useId, useRef, useState, type FormEvent, type Ref } from 'react';
 import { BotonesHoja, HojaD33, NumeroGrande, NumerosGrandes, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { ActionResult } from '@/lib/action-result';
 import type { ReformerVista, ReformersVista } from '@/lib/equipo/reformers';
+import { describedBy } from '@/lib/aria-campo';
 import { intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
 import { agregarReformerAction, cambiarReformerAction, sacarDeUsoAction } from '../actions';
 import {
@@ -37,6 +38,8 @@ function useGuardar<V>(deAhora: V, { onOpenChange, alChocar }: Pick<Comun, 'onOp
   const [fijo, setFijo] = useState<{ v: V } | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [fallo, setFallo] = useState<{ mensaje: string; campo: boolean } | null>(null);
+  const campo = useRef<HTMLInputElement>(null);
+  const idError = useId();
 
   async function guardar<T>(accion: () => Promise<ActionResult<T>>, textoListo: (data: T) => string) {
     if (guardando) return;
@@ -53,7 +56,9 @@ function useGuardar<V>(deAhora: V, { onOpenChange, alChocar }: Pick<Comun, 'onOp
     const nuevo = loNuevo<ReformersVista>(res);
     if (nuevo) alChocar(nuevo);
     setFijo(null);
-    setFallo({ mensaje: textoDeFallo(res), campo: res?.field === 'label' });
+    const delCampo = res?.field === 'label';
+    setFallo({ mensaje: textoDeFallo(res), campo: delCampo });
+    if (delCampo) campo.current?.focus();
   }
 
   return {
@@ -62,6 +67,9 @@ function useGuardar<V>(deAhora: V, { onOpenChange, alChocar }: Pick<Comun, 'onOp
     fallo,
     quitarFallo: () => setFallo(null),
     guardar,
+    /** Para el único campo de la hoja: a dónde va el foco (al abrir y si falla) y el renglón de su error. */
+    campo,
+    idError,
     // Mientras guarda no se cierra: si falla, el error se ve.
     alCerrar: (o: boolean) => {
       if (o || !guardando) onOpenChange(o);
@@ -70,7 +78,26 @@ function useGuardar<V>(deAhora: V, { onOpenChange, alChocar }: Pick<Comun, 'onOp
 }
 
 /** Dónde está, con su etiqueta encima (c-cp, libre-c.css:111-116). Va en un formulario: con Enter también se guarda. */
-function CampoLugar({ form, etiqueta, valor, onCambio, onEnviar, invalido, placeholder }: { form: string; etiqueta: string; valor: string; onCambio: (v: string) => void; onEnviar: () => void; invalido: boolean; placeholder?: string }) {
+function CampoLugar({
+  ref,
+  form,
+  etiqueta,
+  valor,
+  onCambio,
+  onEnviar,
+  error,
+  placeholder,
+}: {
+  ref: Ref<HTMLInputElement>;
+  form: string;
+  etiqueta: string;
+  valor: string;
+  onCambio: (v: string) => void;
+  onEnviar: () => void;
+  /** El id del renglón del error, si lo que falló es este campo. */
+  error: string | false;
+  placeholder?: string;
+}) {
   const id = useId();
   return (
     <form
@@ -83,7 +110,16 @@ function CampoLugar({ form, etiqueta, valor, onCambio, onEnviar, invalido, place
       className="flex flex-col gap-1.5"
     >
       <Label htmlFor={id}>{etiqueta}</Label>
-      <Input id={id} value={valor} onChange={(e) => onCambio(e.target.value)} aria-invalid={invalido || undefined} placeholder={placeholder} autoComplete="off" />
+      <Input
+        ref={ref}
+        id={id}
+        value={valor}
+        onChange={(e) => onCambio(e.target.value)}
+        aria-invalid={!!error || undefined}
+        aria-describedby={describedBy(error)}
+        placeholder={placeholder}
+        autoComplete="off"
+      />
     </form>
   );
 }
@@ -110,7 +146,7 @@ function Botones({ texto, apagado = false, guardando, form, onGuardar, dejarlo, 
 export function HojaNombre({ reformer, open, onOpenChange, alChocar }: Comun & { reformer: ReformerVista }) {
   const form = useId();
   const [valor, setValor] = useState(reformer.label);
-  const { visto: r, guardando, fallo, quitarFallo, guardar, alCerrar } = useGuardar(reformer, { onOpenChange, alChocar });
+  const { visto: r, guardando, fallo, quitarFallo, guardar, campo, idError, alCerrar } = useGuardar(reformer, { onOpenChange, alChocar });
   const boton = botonNombre(r.label, valor);
 
   return (
@@ -120,9 +156,12 @@ export function HojaNombre({ reformer, open, onOpenChange, alChocar }: Comun & {
       icono={<Pencil />}
       titulo={`¿Dónde está el reformer ${r.number}?`}
       error={fallo?.mensaje ?? null}
+      idError={idError}
+      initialFocus={campo}
       botones={<Botones form={form} texto={boton.texto} apagado={boton.apagado} guardando={guardando} dejarlo="No, dejarlo así" onDejarlo={() => onOpenChange(false)} />}
     >
       <CampoLugar
+        ref={campo}
         form={form}
         etiqueta="Así se le dice a la alumna"
         valor={valor}
@@ -131,7 +170,7 @@ export function HojaNombre({ reformer, open, onOpenChange, alChocar }: Comun & {
           quitarFallo();
         }}
         onEnviar={() => guardar(() => cambiarReformerAction({ reformerId: r.id, label: valor, marca: r.marca }), () => TEXTO_LISTO_NOMBRE)}
-        invalido={!!fallo?.campo}
+        error={!!fallo?.campo && idError}
       />
     </HojaD33>
   );
@@ -152,7 +191,7 @@ export function HojaSacar({ reformer, vista, open, onOpenChange, alChocar }: Com
       titulo={`¿Sacar de uso el reformer ${r.number}?`}
       bajoTitulo={`${conMayuscula(r.label)}.`}
       apoyo={apoyoAlSacar(r).map((t) => (
-        <Pie key={t} icono={<MessageCircle />}>
+        <Pie key={t} icono={<MessageSquare />}>
           {t}
         </Pie>
       ))}
@@ -160,7 +199,8 @@ export function HojaSacar({ reformer, vista, open, onOpenChange, alChocar }: Com
       botones={
         <Botones
           texto="Sí, sacarlo de uso"
-          apagado={!!ultimo}
+          // `!r.inUse`: otra persona ya lo sacó mientras se veía; no queda nada que sacar.
+          apagado={!!ultimo || !r.inUse}
           guardando={guardando}
           onGuardar={() => guardar(() => sacarDeUsoAction({ reformerId: r.id, marca: r.marca }), (f) => textoListoFuera(r.number, f))}
           dejarlo="No, dejarlo en uso"
@@ -183,7 +223,7 @@ export function HojaSacar({ reformer, vista, open, onOpenChange, alChocar }: Com
 export function HojaNuevo({ vista, open, onOpenChange, alChocar }: Comun & { vista: ReformersVista }) {
   const form = useId();
   const [valor, setValor] = useState('');
-  const { visto, guardando, fallo, quitarFallo, guardar, alCerrar } = useGuardar(vista, { onOpenChange, alChocar });
+  const { visto, guardando, fallo, quitarFallo, guardar, campo, idError, alCerrar } = useGuardar(vista, { onOpenChange, alChocar });
   const n = visto.siguiente;
 
   return (
@@ -200,9 +240,12 @@ export function HojaNuevo({ vista, open, onOpenChange, alChocar }: Comun & { vis
         </Pie>
       ))}
       error={fallo?.mensaje ?? null}
+      idError={idError}
+      initialFocus={campo}
       botones={<Botones form={form} texto={`Agregar el reformer ${n}`} guardando={guardando} dejarlo="No, dejarlo así" onDejarlo={() => onOpenChange(false)} />}
     >
       <CampoLugar
+        ref={campo}
         form={form}
         etiqueta="Dónde está (así se le dice a la alumna)"
         valor={valor}
@@ -211,7 +254,7 @@ export function HojaNuevo({ vista, open, onOpenChange, alChocar }: Comun & { vis
           quitarFallo();
         }}
         onEnviar={() => guardar(() => agregarReformerAction({ label: valor, numero: n }), () => textoListoNuevo(visto.enUso + 1, visto.reformers.length - visto.enUso))}
-        invalido={!!fallo?.campo}
+        error={!!fallo?.campo && idError}
         placeholder={EJEMPLO_LUGAR}
       />
     </HojaD33>

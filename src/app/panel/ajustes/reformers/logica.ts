@@ -7,8 +7,7 @@ import type { ReformerVista, ReformersVista } from '@/lib/equipo/reformers';
  * `reformers.ts` lee la base y no entra al navegador).
  */
 
-/** Igual a `LUGAR_MAX` y `ULTIMO_EN_USO` de `src/lib/equipo/reformers.ts` (tests/ajustes-reformers.test.ts lo revisa). */
-export const LUGAR_MAX = 40;
+/** Igual a `ULTIMO_EN_USO` de `src/lib/equipo/reformers.ts` (tests/ajustes-reformers.test.ts lo revisa). */
 export const ULTIMO_EN_USO = 'Es el único reformer en uso: sin él, las clases se quedarían sin lugares.';
 /** El ejemplo del campo al agregar uno (`RF6`, p3-linea.js:147). */
 export const EJEMPLO_LUGAR = 'junto al espejo';

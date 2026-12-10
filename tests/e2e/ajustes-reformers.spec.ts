@@ -35,11 +35,14 @@ test.describe('los reformers · Gerencia', () => {
     const hoja = page.getByRole('dialog', { name: '¿Dónde está el reformer 5?' });
     const campo = hoja.getByLabel('Así se le dice a la alumna');
     await expect(campo).toHaveValue('junto al ventanal');
+    await expect(campo).toBeFocused();
     await expect(hoja.getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
     await campo.fill('   ');
     await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(hoja.getByRole('alert')).toHaveText('Escribe dónde está.');
     await expect(campo).toHaveAttribute('aria-invalid', 'true');
+    await expect(campo).toHaveAccessibleDescription('Escribe dónde está.');
+    await expect(campo).toBeFocused();
     await revisarAccesibilidad(page);
     await hoja.getByRole('button', { name: 'No, dejarlo así' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -109,15 +112,21 @@ test.describe('los reformers · Gerencia', () => {
 
   test('sin internet: el error va solo y lo escrito se queda', async ({ page, context }) => {
     await visit(page, RUTA);
-    await page.getByRole('button', { name: 'Cambiar dónde está el reformer 2' }).click();
-    const hoja = page.getByRole('dialog', { name: '¿Dónde está el reformer 2?' });
-    await hoja.getByLabel('Así se le dice a la alumna').fill('cerca de la puerta');
+    await page.getByRole('button', { name: 'Agregar un reformer' }).click();
+    const hoja = page.getByRole('dialog', { name: 'Reformer 6' });
+    const campo = hoja.getByLabel('Dónde está (así se le dice a la alumna)');
+    await expect(campo).toBeFocused();
+    await campo.fill('junto al espejo');
+    await expect(hoja.getByText('Cada clase pasa de 5 a 6 lugares.')).toBeVisible();
     await context.setOffline(true);
-    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await hoja.getByRole('button', { name: 'Agregar el reformer 6' }).click();
     await expect(hoja.getByRole('alert')).toHaveText(NO_SE_GUARDO);
-    await expect(hoja.getByLabel('Así se le dice a la alumna')).toHaveValue('cerca de la puerta');
+    // El error toma el lugar del renglón de apoyo (D-54).
+    await expect(hoja.getByText('Cada clase pasa de 5 a 6 lugares.')).toHaveCount(0);
+    await expect(campo).toHaveValue('junto al espejo');
     await context.setOffline(false);
     await hoja.getByRole('button', { name: 'No, dejarlo así' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 });
 

@@ -2,7 +2,7 @@
 
 import { ChevronRight, Plus } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { useOptimistic, useState, useTransition, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { avisarListo } from '@/components/panel/listo';
 import { Switch } from '@/components/ui/switch';
 import { CURVA_UI } from '@/lib/curva';
@@ -25,33 +25,47 @@ export function VistaReformers({ vista: deLaPagina }: { vista: ReformersVista })
   // Lo que llegó con «Alguien cambió esto mientras lo veías.»: vale hasta que la página traiga algo más nuevo.
   const [choque, setChoque] = useState<{ sobre: ReformersVista; actual: ReformersVista } | null>(null);
   const vista = choque?.sobre === deLaPagina ? choque.actual : deLaPagina;
-  const alChocar = (actual: ReformersVista) => setChoque({ sobre: deLaPagina, actual });
+  // La página de ahora, para lo que termina después de esperar al servidor (mientras, pudo llegar una más nueva).
+  const pagina = useRef(deLaPagina);
+  useEffect(() => {
+    pagina.current = deLaPagina;
+  });
+  const alChocar = (actual: ReformersVista) => setChoque({ sobre: pagina.current, actual });
 
   // `vez`: cada vez que se abre, la hoja empieza de nuevo. Al cerrarse se queda montada mientras baja.
   const [hoja, setHoja] = useState<(QueHoja & { vez: number }) | null>(null);
   const [abierta, setAbierta] = useState(false);
-  const [errorFila, setErrorFila] = useState<{ id: string; mensaje: string } | null>(null);
   const abrir = (h: QueHoja) => {
     setHoja({ ...h, vez: (hoja?.vez ?? 0) + 1 });
     setAbierta(true);
-    setErrorFila(null);
+    setErrores({});
   };
   const elegido = hoja && hoja.tipo !== 'nuevo' ? vista.reformers.find((r) => r.id === hoja.reformerId) : undefined;
 
   // Volver a ponerlo en uso no pregunta: el interruptor corre al tocarlo y, si falla, regresa solo con su error abajo.
-  const [volviendo, empezar] = useTransition();
-  const [prendido, prender] = useOptimistic<string | null>(null);
-  function volver(r: ReformerVista) {
-    if (volviendo) return;
-    setErrorFila(null);
-    empezar(async () => {
-      prender(r.id);
-      const res = await intentar(() => volverAUsarAction({ reformerId: r.id, marca: r.marca }));
-      const nuevo = loNuevo<ReformersVista>(res);
-      if (nuevo) alChocar(nuevo);
-      if (res?.ok) avisarListo(textoListoDentro(r.number));
-      else setErrorFila({ id: r.id, mensaje: textoDeFallo(res) });
-    });
+  // Cada reformer lleva lo suyo: `va` mientras espera y, ya guardado, la página sobre la que se guardó (se ve en uso
+  // hasta que llega la siguiente, que ya lo trae así).
+  const [volviendo, setVolviendo] = useState<Record<string, 'va' | ReformersVista | null>>({});
+  const [errores, setErrores] = useState<Record<string, string | null>>({});
+  const vuelve = (r: ReformerVista) => !r.inUse && (volviendo[r.id] === 'va' || volviendo[r.id] === deLaPagina);
+  async function volver(r: ReformerVista) {
+    setErrores((e) => ({ ...e, [r.id]: null }));
+    setVolviendo((v) => ({ ...v, [r.id]: 'va' }));
+    const res = await intentar(() => volverAUsarAction({ reformerId: r.id, marca: r.marca }));
+    setVolviendo((v) => ({ ...v, [r.id]: res?.ok ? pagina.current : null }));
+    if (res?.ok) {
+      avisarListo(textoListoDentro(r.number));
+      return;
+    }
+    const nuevo = loNuevo<ReformersVista>(res);
+    if (nuevo) alChocar(nuevo);
+    setErrores((e) => ({ ...e, [r.id]: textoDeFallo(res) }));
+  }
+  function alTocar(r: ReformerVista, on: boolean) {
+    // Doble toque al volver a ponerlo: el segundo no es «sacarlo de uso».
+    if (vuelve(r)) return;
+    if (on) void volver(r);
+    else abrir({ tipo: 'sacar', reformerId: r.id });
   }
 
   return (
@@ -80,15 +94,15 @@ export function VistaReformers({ vista: deLaPagina }: { vista: ReformersVista })
                 </button>
                 {/* Sin `disabled` mientras vuelve: apagado, el interruptor pinta un candado (ui/switch.tsx). */}
                 <Switch
-                  checked={r.inUse || prendido === r.id}
-                  aria-busy={prendido === r.id || undefined}
+                  checked={r.inUse || vuelve(r)}
+                  aria-busy={vuelve(r) || undefined}
                   aria-label={`Reformer ${r.number} en uso`}
-                  onCheckedChange={(on) => (on ? volver(r) : abrir({ tipo: 'sacar', reformerId: r.id }))}
+                  onCheckedChange={(on) => alTocar(r, on)}
                 />
               </div>
-              {errorFila?.id === r.id && (
+              {errores[r.id] && (
                 <p role="alert" className="mece relative pt-1 pb-1 pl-12 text-sm leading-[1.35] font-medium text-em">
-                  {errorFila.mensaje}
+                  {errores[r.id]}
                 </p>
               )}
             </li>
