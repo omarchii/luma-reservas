@@ -90,8 +90,8 @@ export function ClasesVista({ direccion, ventana, permisos: lista, dia, clase, s
       : null,
   );
   const ahora = useAhora(leido);
-  // Al terminar una clase y al abrir la lista de una suya, lo que contestó el servidor deja de valer: se vuelve a leer una vez.
-  const limites = useMemo(() => limitesDeLectura([...(dia.ok ? dia.data : []), ...(clase?.ok ? [clase.data] : [])], ventana.listaAbreMinutos), [dia, clase, ventana.listaAbreMinutos]);
+  // Al terminar una clase, al abrir la lista de una suya y a medianoche, lo que contestó el servidor deja de valer: se vuelve a leer una vez.
+  const limites = useMemo(() => limitesDeLectura([...(dia.ok ? dia.data : []), ...(clase?.ok ? [clase.data] : [])], ventana), [dia, clase, ventana]);
   const ocupar = useReleer({ limites, leido, ahora, yendo });
   return (
     <HojasDeClasesProvider contexto={{ permisos, ventana, dia: direccion.dia, titulo, ir, abrirClase, cerrarClase, yendo, yendoA: yendo && destino.dia && destino.dia !== direccion.dia ? destino.dia : null, yendoAClase: yendo && destino.clase && destino.clase !== direccion.clase ? destino.clase : null, ahora, ocupar }}>
