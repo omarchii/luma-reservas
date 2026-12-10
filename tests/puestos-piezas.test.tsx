@@ -15,7 +15,7 @@ describe('IconoPuesto', () => {
   it('los tres llevan el ícono de las tarjetas en todo Permisos (§24): escudo, teléfono y chispa', () => {
     expect(renderToStaticMarkup(<IconoPuesto clave="duena" nombre="Gerencia" />)).toContain('lucide-shield');
     expect(renderToStaticMarkup(<IconoPuesto clave="recepcion" nombre="Recepción" />)).toContain('lucide-phone');
-    expect(renderToStaticMarkup(<IconoPuesto clave="coach" nombre="Coach" />)).toContain('lucide-sparkle');
+    expect(renderToStaticMarkup(<IconoPuesto clave="coach" nombre="Coach" />)).toMatch(/lucide-sparkle(?!s)/);
   });
   it('uno agregado lleva su inicial en el círculo (decisión 23), sin ícono, y es decorativo', () => {
     const html = renderToStaticMarkup(<IconoPuesto clave="p_ab12cd34ef" nombre="redes" />);
@@ -50,7 +50,18 @@ describe('GrupoPermisos', () => {
   });
   it('sin alCambiar solo se lee', () => {
     const html = renderToStaticMarkup(<GrupoPermisos grupo={grupo('salud')} prendidos={prendidos()} />);
-    expect(cuantos(html, 'aria-readonly="true"')).toBeGreaterThanOrEqual(2);
+    for (const key of ['salud.ver_propias', 'salud.ver_todas']) {
+      const r = renglon(html, key);
+      expect(r).toContain('aria-readonly="true"');
+      expect(r).toContain('aria-disabled="true"');
+      expect(r).toMatch(/class="[^"]*\bcursor-default opacity-45\b/);
+      // Sin `disabled`: se puede llegar con el teclado a ver qué tiene.
+      expect(r).not.toMatch(/\sdisabled=""|data-disabled=""/);
+      expect(r).toContain('tabindex="0"');
+    }
+    const seCambia = renderToStaticMarkup(<GrupoPermisos grupo={grupo('salud')} prendidos={prendidos()} alCambiar={() => {}} />);
+    expect(seCambia).not.toContain('aria-disabled="true"');
+    expect(seCambia).not.toContain('cursor-default');
   });
   it('lo distinto de su puesto va marcado', () => {
     const html = renderToStaticMarkup(
@@ -72,6 +83,8 @@ describe('GrupoPermisos', () => {
     expect(conCandado).toMatch(/aria-disabled="true"|\sdisabled=""|data-disabled=""/);
     expect(conCandado).toContain('aria-checked="true"');
     expect(conCandado).toContain('No te lo puedes quitar a ti');
+    // El candadito del Switch no sale: la frase va en su lugar.
+    expect(conCandado).toMatch(/class="[^"]*\[&amp;_svg\]:hidden/);
     expect(renglon(html, 'perfil.aprobar')).not.toMatch(/aria-disabled="true"|\sdisabled=""|data-disabled=""/);
   });
   it('sin apoyo no hay renglón, y el interruptor no apunta a nada (cinco permisos van solo con su nombre)', () => {
@@ -103,6 +116,7 @@ describe('GrupoPermisos', () => {
       const html = renderToStaticMarkup(<GrupoPermisos como={como} grupo={grupo('accesos')} prendidos={prendidos()} />);
       const id = /<section aria-labelledby="([^"]+)"/.exec(html)?.[1];
       expect(html).toMatch(new RegExp(`id="${id}"[^>]*>Accesos</span>`));
+      expect(cuantos(html, `aria-labelledby="${id}"`)).toBe(1);
     }
   });
   it('el que se está guardando va ocupado', () => {

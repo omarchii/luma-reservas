@@ -83,7 +83,7 @@ function Renglon({ item, on, alCambiar, marca, ocupado }: { item: Item; on: bool
       <span className="flex min-w-0 flex-1 flex-col gap-px">
         <b className="text-base leading-[1.3] font-medium">{item.label}</b>
         {item.description && (
-          <em id={`${id}-apoyo`} className="text-sm leading-[1.35] text-muted-ink not-italic">
+          <em id={`${id}-apoyo`} className="min-w-0 text-sm leading-[1.35] wrap-anywhere text-muted-ink not-italic">
             {item.description}
           </em>
         )}
@@ -94,20 +94,26 @@ function Renglon({ item, on, alCambiar, marca, ocupado }: { item: Item; on: bool
           </small>
         )}
         {distintoDe && (
-          <small id={`${id}-distinto`} className="inline-flex items-center gap-1 text-[0.8125rem] leading-[1.4] text-em">
+          <small id={`${id}-distinto`} className="inline-flex items-start gap-1 text-[0.8125rem] leading-[1.4] text-em">
             <ArrowRightLeft aria-hidden className="size-[1.125rem] shrink-0" strokeWidth={1.8} />
-            {`Distinto de ${distintoDe}`}
+            {/* El nombre de un puesto llega a 24 letras sin espacios: se parte antes que salirse. */}
+            <span className="min-w-0 wrap-anywhere">{`Distinto de ${distintoDe}`}</span>
           </small>
         )}
       </span>
-      <span className={cn('shrink-0', !soloNombre && 'mt-1')}>
+      {/* Sin el candadito que el Switch pinta al estar apagado: aquí lo dice la frase, y el interruptor no se recorre de su columna. */}
+      <span className={cn('shrink-0 [&_svg]:hidden', !soloNombre && 'mt-1')}>
         <Switch
           checked={on}
           aria-label={item.label}
           aria-describedby={describedBy(item.description && `${id}-apoyo`, candado && `${id}-candado`, distintoDe && `${id}-distinto`)}
           disabled={Boolean(candado)}
+          // Solo se lee (la cuenta desactivada, `sw(…, Q.off)` en p5-v2.js; `.b3-sw[disabled]`, p3-linea.css:62): al .45, pero sin
+          // `disabled`, para que el teclado y el lector de pantalla lleguen a ver qué tiene.
           readOnly={soloLee}
           aria-readonly={soloLee || undefined}
+          aria-disabled={soloLee || Boolean(candado) || undefined}
+          className={soloLee ? 'cursor-default opacity-45' : undefined}
           aria-busy={ocupado || undefined}
           onCheckedChange={(v: boolean) => {
             if (!alCambiar || candado || ocupado) return;
@@ -164,6 +170,7 @@ export function GrupoPermisos({
       {grupo.title}
     </span>
   );
+  const icono = <IconoGrupo id={grupo.id} className="@max-[12rem]:hidden" />;
   const renglones = grupo.items.map((item) => (
     <Renglon key={item.key} item={item} on={prendidos.has(item.key)} alCambiar={alCambiar} marca={marcaDe?.(item.key) ?? null} ocupado={ocupado === item.key} />
   ));
@@ -175,8 +182,9 @@ export function GrupoPermisos({
   }
 
   return (
-    // La tarjeta `d-tj b3-tj`: 8×20 en celular y 10×24 en computadora (p3-linea.css:41-42).
-    <section aria-labelledby={idTitulo} data-grupo={grupo.id} className={cn('rounded-card bg-surface px-5 py-2 shadow-card lg:px-6 lg:py-2.5', className)}>
+    // La tarjeta `d-tj b3-tj`: 8×20 en celular y 10×24 en computadora (p3-linea.css:41-42). Es contenedor: con menos de 12rem
+    // por dentro (270 de ancho con la letra «Más grande») se quita el ícono del grupo, antes que encimar el título con su cuenta.
+    <section aria-labelledby={idTitulo} data-grupo={grupo.id} className={cn('@container rounded-card bg-surface px-5 py-2 shadow-card lg:px-6 lg:py-2.5', className)}>
       {desplegable ? (
         <Titulo className="m-0">
           {/* `b3-gt` con `aria-expanded` (p3-linea.css:188-191): 60 de alto, al apretar se hunde a .99 (p5-v2.css:278). */}
@@ -187,7 +195,7 @@ export function GrupoPermisos({
             onClick={alternar}
             className="flex min-h-[3.75rem] w-full items-center gap-3 rounded-xl text-left outline-none transition-transform duration-[160ms] ease-ui focus-visible:ring-2 focus-visible:ring-(--em) active:scale-[.99] motion-reduce:transition-none motion-reduce:active:scale-100"
           >
-            <IconoGrupo id={grupo.id} />
+            {icono}
             {nombre}
             <Cuenta {...cuenta} />
             <ChevronRight
@@ -199,7 +207,7 @@ export function GrupoPermisos({
         </Titulo>
       ) : (
         <Titulo className="m-0 flex min-h-[3.75rem] items-center gap-3">
-          <IconoGrupo id={grupo.id} />
+          {icono}
           {nombre}
           {como === 'tarjeta' && <Cuenta {...cuenta} />}
         </Titulo>
@@ -210,8 +218,6 @@ export function GrupoPermisos({
             <motion.div
               key="cuerpo"
               id={idCuerpo}
-              role="group"
-              aria-labelledby={idTitulo}
               initial={quieta ? false : ENTRA.initial}
               animate={ENTRA.animate}
               exit={{ opacity: 0, transition: { duration: 0 } }}
@@ -222,9 +228,7 @@ export function GrupoPermisos({
           )}
         </AnimatePresence>
       ) : (
-        <div role="group" aria-labelledby={idTitulo}>
-          {renglones}
-        </div>
+        <div>{renglones}</div>
       )}
     </section>
   );
