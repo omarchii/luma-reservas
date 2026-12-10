@@ -135,17 +135,20 @@ export function enfocarAlCerrar(doc: Pick<Document, 'activeElement' | 'body' | '
 export const pierdeElFoco = (o: { habia: boolean; hija: HijaAbierta | null; provisional: HijaAbierta | null }) => o.habia && o.hija === null && o.provisional === null;
 
 function useFocoAlCerrar(hija: HijaAbierta | null, provisional: HijaAbierta | null) {
-  const habia = useRef(false);
+  const previa = useRef<HijaAbierta | null>(null);
   const abrio = useRef<HTMLElement | null>(null);
   useEffect(() => {
+    // Solo cuando cambia la hija: al cerrar, la dirección cambia un instante antes y ahí lo activo todavía es la ✕.
+    if (hija === previa.current) return;
+    const habia = previa.current !== null;
+    previa.current = hija;
     if (hija) {
       const activo = document.activeElement;
-      if (!habia.current) abrio.current = null;
+      if (!habia) abrio.current = null;
       if (activo instanceof HTMLElement && activo !== document.body) abrio.current = activo;
     } else {
-      if (pierdeElFoco({ habia: habia.current, hija, provisional })) enfocarAlCerrar(document, abrio.current);
+      if (pierdeElFoco({ habia, hija, provisional })) enfocarAlCerrar(document, abrio.current);
       abrio.current = null;
     }
-    habia.current = hija !== null;
   }, [hija, provisional]);
 }
