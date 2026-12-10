@@ -1,6 +1,6 @@
 import { PageHead } from '@/components/kit/page-head';
 import { NoAccess } from '@/components/shell/no-access';
-import { studioDate, weekdayOf } from '@/lib/booking/time';
+import { studioDate } from '@/lib/booking/time';
 import { permisosParaLeer } from '@/lib/equipo/sesion';
 import { requirePanelSession } from '@/lib/session';
 import { horarioAction } from '../actions';
@@ -19,7 +19,7 @@ export default async function HorarioPage() {
   return (
     <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4 lg:gap-6">
       <PageHead eyebrow="Ajustes" eyebrowPhoneOnly title="El horario de siempre" className="rise" />
-      {r.ok ? <VistaHorario horario={r.data} hoyWeekday={weekdayOf(studioDate(new Date()))} /> : <NoSeCargo />}
+      {r.ok ? <VistaHorario horario={r.data} hoy={studioDate(new Date())} /> : <NoSeCargo />}
     </div>
   );
 }

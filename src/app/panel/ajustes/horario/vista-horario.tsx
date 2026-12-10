@@ -6,6 +6,7 @@ import { useState, type CSSProperties } from 'react';
 import { Avatar } from '@/components/kit/avatar';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import type { CoachView } from '@/lib/alumna/horario';
+import { weekdayOf } from '@/lib/booking/time';
 import type { Turno } from '@/lib/booking/turno';
 import { CURVA_UI } from '@/lib/curva';
 import type { HorarioEquipo, TurnoHorario } from '@/lib/equipo/horario';
@@ -41,10 +42,10 @@ const orden = (n: number) => ({ '--i': n }) as CSSProperties;
  */
 type Choque<T> = { de: HorarioEquipo; actual: T };
 
-export function VistaHorario({ horario, hoyWeekday }: { horario: HorarioEquipo; hoyWeekday: number }) {
+export function VistaHorario({ horario, hoy }: { horario: HorarioEquipo; hoy: string }) {
   const quieta = useReducedMotion();
   const dias = diasVisibles(horario);
-  const [diaCel, setDiaCel] = useState(dias.includes(hoyWeekday) ? hoyWeekday : dias[0]);
+  const [diaCel, setDiaCel] = useState(() => (dias.includes(weekdayOf(hoy)) ? weekdayOf(hoy) : dias[0]));
   const [choques, setChoques] = useState<Record<string, Choque<TurnoHorario>>>({});
   const [choqueDias, setChoqueDias] = useState<Choque<HorarioEquipo['abreDias']> | null>(null);
   // La hoja abierta: `vez` cambia en cada apertura y la hoja nace de nuevo (sin lo de la vez anterior).
@@ -102,7 +103,7 @@ export function VistaHorario({ horario, hoyWeekday }: { horario: HorarioEquipo; 
           </h2>
           <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @min-[36rem]:grid-cols-2">
             {TURNOS.map((t) => (
-              <TarjetaTurno key={`${diaCel}-${t}`} t={turno(diaCel, t)} coaches={horario.coaches} onAbrir={() => abrir(diaCel, t)} />
+              <TarjetaTurno key={`${diaCel}-${t}`} t={turno(diaCel, t)} coaches={horario.coaches} hoy={hoy} onAbrir={() => abrir(diaCel, t)} />
             ))}
           </div>
         </section>
@@ -115,7 +116,7 @@ export function VistaHorario({ horario, hoyWeekday }: { horario: HorarioEquipo; 
                 {DIAS[d]}
               </h3>
               {TURNOS.map((t) => (
-                <BloqueTurno key={t} t={turno(d, t)} coaches={horario.coaches} onAbrir={() => abrir(d, t)} />
+                <BloqueTurno key={t} t={turno(d, t)} coaches={horario.coaches} hoy={hoy} onAbrir={() => abrir(d, t)} />
               ))}
             </section>
           ))}
@@ -128,7 +129,7 @@ export function VistaHorario({ horario, hoyWeekday }: { horario: HorarioEquipo; 
           setVezDias((v) => v + 1);
           setDiasAbierta(true);
         }}
-        className="rise flex w-full items-center gap-3 rounded-card bg-surface px-5 py-3.5 text-left shadow-card outline-none focus-visible:ring-2 focus-visible:ring-ink motion-safe:transition-[scale] motion-safe:active:scale-[.98] lg:px-6"
+        className={cn(TOCAR, 'rise flex w-full items-center gap-3 rounded-card bg-surface px-5 py-3.5 text-left shadow-card lg:px-6')}
         style={orden(2)}
       >
         <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-background shadow-[inset_0_0_0_1px_var(--line)]">
@@ -149,6 +150,7 @@ export function VistaHorario({ horario, hoyWeekday }: { horario: HorarioEquipo; 
           turno={turno(hoja.weekday, hoja.turno)}
           opciones={opciones(hoja.weekday)}
           coaches={horario.coaches}
+          hoy={hoy}
           open={hojaAbierta}
           onOpenChange={setHojaAbierta}
           alChocar={alChocar}
@@ -158,6 +160,7 @@ export function VistaHorario({ horario, hoyWeekday }: { horario: HorarioEquipo; 
         <HojaDias
           key={vezDias}
           abreDias={abreDias}
+          hoy={hoy}
           open={diasAbierta}
           onOpenChange={setDiasAbierta}
           alChocar={(actual) => setChoqueDias({ de: horario, actual })}
@@ -175,7 +178,7 @@ function Cambio({ texto }: { texto: string }) {
       initial={quieta ? false : { opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, ease: CURVA_UI }}
-      className="text-[0.8125rem] leading-[1.3] font-medium text-hi"
+      className="text-[0.8125rem] leading-[1.3] font-medium text-balance text-hi"
     >
       {texto}
     </motion.span>
@@ -183,11 +186,13 @@ function Cambio({ texto }: { texto: string }) {
 }
 
 const coachDelTurno = (coaches: readonly CoachView[], t: TurnoHorario) => coaches.find((c) => c.id === coachDe(t.hoy));
-const TOCAR = 'outline-none focus-visible:ring-2 focus-visible:ring-ink motion-safe:transition-[scale] motion-safe:active:scale-[.98]';
+/** Lo que se toca: se hunde y cambia de color. Una sola lista de propiedades: dos `transition-…` se pisan y gana una. */
+const TOCAR =
+  'outline-none transition-[scale,background-color,border-color,color] duration-200 ease-ui focus-visible:ring-2 focus-visible:ring-ink motion-safe:active:scale-[.98] motion-reduce:transition-none';
 
 /** La tarjeta de un turno en celular (`turnoTj`, p3-linea.js:106-110; .b3-tu, p3-linea.css:80-85). */
-function TarjetaTurno({ t, coaches, onAbrir }: { t: TurnoHorario; coaches: CoachView[]; onAbrir: () => void }) {
-  const cambio = cambioGuardado(t);
+function TarjetaTurno({ t, coaches, hoy, onAbrir }: { t: TurnoHorario; coaches: CoachView[]; hoy: string; onAbrir: () => void }) {
+  const cambio = cambioGuardado(t, hoy);
   if (t.hoy.length === 0) {
     return (
       <button
@@ -229,8 +234,8 @@ function TarjetaTurno({ t, coaches, onAbrir }: { t: TurnoHorario; coaches: Coach
 }
 
 /** Un turno en la tarjeta de su día, en computadora (`horTurnos`, p3-linea.js:117; .b3-bl, p3-linea.css:91-97). */
-function BloqueTurno({ t, coaches, onAbrir }: { t: TurnoHorario; coaches: CoachView[]; onAbrir: () => void }) {
-  const cambio = cambioGuardado(t);
+function BloqueTurno({ t, coaches, hoy, onAbrir }: { t: TurnoHorario; coaches: CoachView[]; hoy: string; onAbrir: () => void }) {
+  const cambio = cambioGuardado(t, hoy);
   const comun = cn(TOCAR, 'flex min-h-[7.625rem] w-full flex-col items-start gap-[3px] rounded-[1rem] p-3 text-left leading-[1.4]');
   if (t.hoy.length === 0) {
     return (
@@ -239,7 +244,7 @@ function BloqueTurno({ t, coaches, onAbrir }: { t: TurnoHorario; coaches: CoachV
         data-turno={`${t.weekday}-${t.turno}`}
         onClick={onAbrir}
         aria-label={`Agregar clases el ${DIAS[t.weekday].toLowerCase()} ${EN_EL_TURNO[t.turno]}`}
-        className={cn(comun, 'border-[1.5px] border-dashed border-line-2 text-muted-ink transition-colors duration-200 hover:border-hi hover:text-hi')}
+        className={cn(comun, 'border-[1.5px] border-dashed border-line-2 text-muted-ink hover:border-hi hover:text-hi')}
       >
         <span className={EYEBROW_CLASS}>{NOMBRE_TURNO[t.turno]}</span>
         <Plus aria-hidden className="mt-1 size-5" strokeWidth={1.8} />
@@ -255,7 +260,7 @@ function BloqueTurno({ t, coaches, onAbrir }: { t: TurnoHorario; coaches: CoachV
       data-turno={`${t.weekday}-${t.turno}`}
       onClick={onAbrir}
       aria-label={`Cambiar el ${DIAS[t.weekday].toLowerCase()} ${EN_EL_TURNO[t.turno]}: ${coach?.short ?? 'sin coach'}, ${horasLargas(horasDe(t.hoy))}${cambio ? `. ${cambio}` : ''}`}
-      className={cn(comun, 'bg-background transition-colors duration-200 hover:bg-arena')}
+      className={cn(comun, 'bg-background hover:bg-arena')}
     >
       <span className={EYEBROW_CLASS}>{NOMBRE_TURNO[t.turno]}</span>
       <Avatar name={coach?.name ?? '?'} src={coach?.photo} className="mt-1 mb-0.5 size-9 bg-arena" />

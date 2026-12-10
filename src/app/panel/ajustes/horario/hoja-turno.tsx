@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarDays } from 'lucide-react';
+import { Calendar } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useId, useState } from 'react';
 import { Avatar } from '@/components/kit/avatar';
@@ -16,6 +16,7 @@ import { brinco, conDetalle, intentar, loNuevo, textoDeFallo } from '@/lib/panel
 import { cn } from '@/lib/utils';
 import { guardarHorarioAction, vistaPreviaHorarioAction } from '../actions';
 import {
+  CAMBIA_ALGO,
   DIAS,
   EN_EL_TURNO,
   alternarHora,
@@ -34,11 +35,17 @@ import {
 // 8 menos de aire hacia lo suyo: la etiqueta queda más cerca de lo que nombra (.b1-h .d-et, p1-linea.css:18).
 const ETIQUETA = `${EYEBROW_CLASS} -mb-2 text-center`;
 
+/** Lo más que el botón espera la vista previa: si no contesta, cuenta como que no se pudo leer y se deja guardar. */
+const TOPE_PREVIA = 5_000;
+const conTope = <T,>(p: Promise<T>): Promise<T> => Promise.race([p, new Promise<never>((_, no) => setTimeout(no, TOPE_PREVIA))]);
+
 type Props = {
   turno: TurnoHorario;
   /** Las tres fechas que las alumnas aún no ven (`HorarioEquipo.fechas`, de `fechasSinVer`). */
   opciones: string[];
   coaches: CoachView[];
+  /** Hoy en Cancún: una fecha de otro mes lleva su mes. */
+  hoy: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Alguien lo cambió mientras: lo de ahora (`actual` del servidor). */
@@ -49,7 +56,7 @@ type Props = {
  * La hoja de un turno (`horHoja`, p3-linea.js:121-130): quién, a qué horas y desde cuándo, con la vista previa de la 2b
  * (duda 6). Guardar ya pide reconstruir la web (`guardarHorarioAction` pasa por `conLaWeb`). Sin «Deshacer».
  */
-export function HojaTurno({ turno: deLaPagina, opciones, coaches, open, onOpenChange, alChocar }: Props) {
+export function HojaTurno({ turno: deLaPagina, opciones, coaches, hoy, open, onOpenChange, alChocar }: Props) {
   // Mientras guarda y al cerrarse, el turno de antes: si no, al llegar lo nuevo el botón cambiaría de letra en la bajada.
   const [congelado, setCongelado] = useState<TurnoHorario | null>(null);
   const turno = congelado ?? deLaPagina;
@@ -60,16 +67,22 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, open, onOpenCh
   const [eleccion, setEleccion] = useState<Eleccion>(() => eleccionEn(turno, opciones[0], coaches));
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
-  const boton = botonDelTurno(turno, eleccion);
+  // Tras «Alguien cambió esto…», nada que guardar hasta que se toque algo: el error tapa los renglones de apoyo, y un segundo
+  // toque quitaría sin decirlo el cambio que la otra persona guardó para después.
+  const [trasChoque, setTrasChoque] = useState(false);
+  const boton = trasChoque ? CAMBIA_ALGO : botonDelTurno(turno, eleccion, hoy);
   const entrada = { weekday: turno.weekday, turno: turno.turno, desde: eleccion.desde, coachId: eleccion.coachId, horas: eleccion.horas };
   // La vista previa solo cuando hay algo que guardar; una respuesta vieja no pisa la de ahora (`useLectura`).
-  const previa = useLectura(!boton.apagado ? JSON.stringify(entrada) : null, () => vistaPreviaHorarioAction(entrada));
+  const previa = useLectura(!boton.apagado ? JSON.stringify(entrada) : null, () => conTope(vistaPreviaHorarioAction(entrada)));
+  // Se guarda ya sabiendo qué se queda como está. Si la lectura falla sin decir por qué, se deja guardar.
+  const leyendo = previa?.tipo === 'cargando';
   const datos = previa?.tipo === 'lista' ? previa.datos : null;
   // Lo que impide guardar: el encime con las clases ya creadas (`choque`) o un error de la entrada que dice qué pasó.
   const impide = datos?.choque ?? (previa?.tipo === 'error' && conDetalle(previa.mensaje) ? previa.mensaje : null);
   const cambiar = (e: Eleccion) => {
     setEleccion(e);
     setError(null);
+    setTrasChoque(false);
   };
 
   async function guardar() {
@@ -83,6 +96,7 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, open, onOpenCh
       // «Alguien cambió esto mientras lo veías.»: la pantalla y la hoja con lo de ahora, en la misma fecha.
       alChocar(nuevo);
       setEleccion(eleccionEn(nuevo, eleccion.desde, coaches));
+      setTrasChoque(true);
     }
     if (!r || !r.ok) {
       setCongelado(null);
@@ -90,19 +104,20 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, open, onOpenCh
       return;
     }
     onOpenChange(false);
-    avisarListo(textoListo(turno, eleccion, coaches));
+    avisarListo(textoListo(turno, eleccion, coaches, hoy));
   }
 
   return (
     <HojaD33
       open={open}
-      onOpenChange={onOpenChange}
-      icono={<CalendarDays />}
+      // Mientras guarda no se cierra: la respuesta, al llegar, cerraría otra hoja abierta después.
+      onOpenChange={(o) => (o || !guardando) && onOpenChange(o)}
+      icono={<Calendar />}
       titulo={`${DIAS[turno.weekday]} ${EN_EL_TURNO[turno.turno]}`}
       bajoTitulo={hoyDelTurno(turno, coaches)}
       className="lg:w-[min(32.5rem,calc(100vw-2.5rem))]"
-      apoyo={apoyoDelTurno(turno, eleccion.desde, datos).map((t) => (
-        <Pie key={t} icono={<CalendarDays />}>
+      apoyo={apoyoDelTurno(turno, eleccion, datos, hoy).map((t) => (
+        <Pie key={t} icono={<Calendar />}>
           {t}
         </Pie>
       ))}
@@ -110,7 +125,7 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, open, onOpenCh
       botones={
         <BotonesHoja
           principal={
-            <Button onClick={guardar} disabled={boton.apagado || !!impide} loading={guardando}>
+            <Button onClick={guardar} disabled={boton.apagado || leyendo || !!impide} loading={guardando}>
               {guardando ? 'Guardando…' : boton.texto}
             </Button>
           }
@@ -185,11 +200,12 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, open, onOpenCh
           Desde cuándo
         </h3>
         <Pista
-          options={opciones.map((f) => ({ value: f, label: fechaCorta(f) }))}
+          options={opciones.map((f) => ({ value: f, label: fechaCorta(f, hoy) }))}
           value={eleccion.desde}
           onChange={(desde) => cambiar(conFecha(turno, eleccion, desde, coaches))}
           labelledBy={idDesde}
-          className="self-center"
+          // En tableta no se estira de lado a lado: lo que mide en un celular de 390, al centro (.b1-seg, p1-linea.css:47).
+          className="max-w-[21.375rem] self-center lg:max-w-full"
         />
       </div>
     </HojaD33>

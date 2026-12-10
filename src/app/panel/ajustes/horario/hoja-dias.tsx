@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarDays, Minus, Plus } from 'lucide-react';
+import { Calendar, Minus, Plus } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useState } from 'react';
 import { BotonesHoja, HojaD33, Pie } from '@/components/panel/hoja-d33';
@@ -15,7 +15,7 @@ import { ABRE_DIAS_MAX, ABRE_DIAS_MIN, apoyoDeDias, botonDeDias, diasTexto, text
 type AbreDias = HorarioEquipo['abreDias'];
 
 /** «¿Cuántos días ven las alumnas?» (`numHoja` y `NDIAS`, p3-linea.js:59-66 y 132; .b3-num, p3-linea.css:67-72). De 1 a 60. */
-export function HojaDias({ abreDias: deLaPagina, open, onOpenChange, alChocar }: { abreDias: AbreDias; open: boolean; onOpenChange: (open: boolean) => void; alChocar: (actual: AbreDias) => void }) {
+export function HojaDias({ abreDias: deLaPagina, hoy, open, onOpenChange, alChocar }: { abreDias: AbreDias; hoy: string; open: boolean; onOpenChange: (open: boolean) => void; alChocar: (actual: AbreDias) => void }) {
   // Mientras guarda y al cerrarse, lo de antes (como en la hoja del turno).
   const [congelado, setCongelado] = useState<AbreDias | null>(null);
   const abreDias = congelado ?? deLaPagina;
@@ -54,11 +54,12 @@ export function HojaDias({ abreDias: deLaPagina, open, onOpenChange, alChocar }:
   return (
     <HojaD33
       open={open}
-      onOpenChange={onOpenChange}
-      icono={<CalendarDays />}
+      // Mientras guarda no se cierra (como la hoja del turno).
+      onOpenChange={(o) => (o || !guardando) && onOpenChange(o)}
+      icono={<Calendar />}
       titulo="¿Cuántos días ven las alumnas?"
-      apoyo={apoyoDeDias(abreDias, n).map((t) => (
-        <Pie key={t} icono={<CalendarDays />}>
+      apoyo={apoyoDeDias(abreDias, n, hoy).map((t) => (
+        <Pie key={t} icono={<Calendar />}>
           {t}
         </Pie>
       ))}

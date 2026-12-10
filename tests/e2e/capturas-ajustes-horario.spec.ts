@@ -46,7 +46,7 @@ test('el horario y sus hojas', async ({ page }, info) => {
   await fotoCon(page, info, 'horario-hoja-se-queda', async (a) => {
     const hoja = await abrirTurno(page, a, d.weekday, d.turno);
     await hoja.getByRole('radiogroup', { name: '¿Quién da la clase?' }).locator('[aria-checked="false"]').first().click();
-    await expect(hoja.getByText(/ya tiene alumnas: se queda como está; cámbiala desde Clases\.$/)).toBeVisible();
+    await expect(hoja.getByText(/ya tiene alumnas: se queda igual\. Cámbiala desde Clases\.$/)).toBeVisible();
   });
   await fotoCon(page, info, 'horario-dias', async () => {
     await page.getByRole('button', { name: /^Las alumnas ven/ }).click();
@@ -98,4 +98,34 @@ test('guardar: el «Listo», la línea del cambio guardado y los días', async (
   await expect(page.getByText('Listo. Las alumnas ya ven 8 días.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Las alumnas ven 8 días' })).toBeVisible();
   await fotoFija(page, `${SALIDA}/${ancho}/horario-dias-listo.png`, { fullPage: true });
+});
+
+// Al final: deja a las alumnas viendo 45 días, así que las tres fechas de la hoja son de otro mes y llevan su mes.
+test('las fechas con mes caben en la pista, también con «Más grande»', async ({ page }, info) => {
+  test.skip(anchosDe(info).length === 0, 'Solo teléfono y computadora');
+  await visit(page, RUTA);
+  await page.getByRole('button', { name: /^Las alumnas ven/ }).click();
+  const dias = page.getByRole('dialog');
+  while (!(await dias.getByText('45 días', { exact: true }).isVisible())) await dias.getByRole('button', { name: 'Más' }).click();
+  await expect(dias.getByText(/^Con 45 días, reservan hasta el \S+ \d+ de \S+\.$/)).toBeVisible();
+  await fotoFija(page, `${SALIDA}/${anchosDe(info)[0]}/horario-dias-con-mes.png`, { fullPage: true });
+  await dias.getByRole('button', { name: 'Dejarlo en 45 días' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const cabe = async (a: number) => {
+    // Miércoles: el día que más mide.
+    const pista = (await abrirTurno(page, a, 2, 'tarde')).getByRole('radiogroup', { name: 'Desde cuándo' });
+    await expect(pista.getByRole('radio').first()).toHaveText(/^Mié \d+ \S{3}$/);
+    const sobra = await pista.evaluate((p) => {
+      const caja = p.getBoundingClientRect();
+      const hoja = p.closest('[role="dialog"]')!.getBoundingClientRect();
+      const palabras = [...p.querySelectorAll('[role="radio"] > span:last-child')].map((e) => e.getBoundingClientRect());
+      return caja.left < hoja.left || caja.right > hoja.right || palabras.some((r, i) => r.left < caja.left || r.right > caja.right || (i > 0 && r.left < palabras[i - 1].right));
+    });
+    expect(sobra, `a ${a}`).toBe(false);
+  };
+  await fotoCon(page, info, 'horario-hoja-con-mes', cabe);
+  await fotoCon(page, info, 'horario-hoja-con-mes-mas-grande', async (a) => {
+    await masGrande(page);
+    await cabe(a);
+  });
 });

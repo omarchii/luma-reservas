@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { COACH, DUENA, revisarAccesibilidad, visit } from './helpers';
 
 const RUTA = '/panel/ajustes/horario';
@@ -20,6 +20,29 @@ async function desde(hoja: Locator, i: number) {
   await opcion.click();
   await expect(opcion).toHaveAttribute('aria-checked', 'true');
   return (await opcion.innerText()).trim().toLowerCase();
+}
+
+/** Detiene lo que la página le pide al servidor (las acciones van por POST) hasta dejarlo seguir o perderlo. */
+async function detener(page: Page) {
+  let parando = false;
+  let detenidas: Route[] = [];
+  await page.route(`**${RUTA}`, async (r) => {
+    if (parando && r.request().method() === 'POST') detenidas.push(r);
+    else await r.continue();
+  });
+  const acabar = async (como: (r: Route) => Promise<void>) => {
+    await expect.poll(() => detenidas.length).toBeGreaterThan(0);
+    parando = false;
+    for (const r of detenidas) await como(r);
+    detenidas = [];
+  };
+  return {
+    desdeAqui: async () => {
+      parando = true;
+    },
+    seguir: () => acabar((r) => r.continue()),
+    perder: () => acabar((r) => r.abort()),
+  };
 }
 
 const lasHoras = (hoja: Locator) => hoja.getByRole('group', { name: 'A qué horas' });
@@ -134,12 +157,106 @@ test.describe('el horario de siempre · Gerencia', () => {
     await otra.close();
   });
 
+  test('si la otra persona guardó desde una fecha posterior, un segundo toque no borra su cambio', async ({ page, browser }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Guarda: una sola vez por corrida');
+    await visit(page, RUTA);
+    const hoja = await abrirTurno(page, 0, 'tarde');
+    await desde(hoja, 1);
+    // Otra persona guarda desde la tercera fecha; aquí se elige la segunda.
+    const otra = await browser.newContext({ storageState: DUENA });
+    const p2 = await otra.newPage();
+    await visit(p2, RUTA);
+    const hoja2 = await abrirTurno(p2, 0, 'tarde');
+    const fecha = await desde(hoja2, 2);
+    const hora = (await lasHoras(hoja2).locator('button[aria-pressed="false"]').first().innerText()).trim();
+    await lasHoras(hoja2).getByRole('button', { name: hora, exact: true }).click();
+    await hoja2.getByRole('button', { name: `Guardar desde el ${fecha}` }).click();
+    await expect(p2.getByRole('dialog')).toHaveCount(0);
+    await otra.close();
+    const deLaHoja = lasHoras(hoja).getByRole('button', { name: hora, exact: true });
+    await deLaHoja.click();
+    await hoja.getByRole('button', { name: /^Guardar desde el / }).click();
+    await expect(hoja.getByRole('alert')).toHaveText('Alguien cambió esto mientras lo veías.');
+    // Sin tocar nada no se puede guardar: quitaría el cambio de la otra persona sin decirlo.
+    await expect(hoja.getByRole('button', { name: 'Cambia algo primero' })).toBeDisabled();
+    // Al tocar algo, el error se va y la hoja dice qué se quitaría.
+    await deLaHoja.click();
+    await expect(hoja.getByRole('alert')).toHaveCount(0);
+    await expect(hoja.getByText(`También se quita el cambio que ya tenías para el ${fecha}.`)).toBeVisible();
+    await expect(hoja.getByRole('button', { name: /^Guardar desde el / })).toBeEnabled();
+    // Como estaba: en la tercera fecha se apaga la hora de la otra persona.
+    await deLaHoja.click();
+    await desde(hoja, 2);
+    await expect(deLaHoja).toHaveAttribute('aria-pressed', 'true');
+    await deLaHoja.click();
+    await hoja.getByRole('button', { name: `Guardar desde el ${fecha}` }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('[data-turno="0-tarde"]:visible')).not.toContainText('Cambia el');
+  });
+
+  test('mientras guarda, la hoja no se cierra (Escape, la ✕ ni el velo)', async ({ page }) => {
+    await visit(page, RUTA);
+    const soltar = await detener(page);
+    const sigueAbierta = async (hoja: Locator) => {
+      await expect(hoja.getByRole('button', { name: 'Guardando…' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await hoja.getByRole('button', { name: 'Cerrar' }).click();
+      await page.mouse.click(5, 5);
+      await page.waitForTimeout(700); // lo que tarda en bajar una hoja que sí se cierra
+      await expect(hoja).toBeVisible();
+      // La respuesta no llega (no se guarda nada): el error sale en la misma hoja y ya se puede cerrar.
+      await soltar.perder();
+      await expect(hoja.getByRole('alert')).toHaveText(NO_SE_GUARDO);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    };
+    const hoja = await abrirTurno(page, 0, 'tarde');
+    await lasHoras(hoja).locator('button[aria-pressed="false"]').first().click();
+    await expect(hoja.getByRole('button', { name: /^Guardar desde el / })).toBeEnabled();
+    await soltar.desdeAqui();
+    await hoja.getByRole('button', { name: /^Guardar desde el / }).click();
+    await sigueAbierta(hoja);
+    await page.getByRole('button', { name: 'Las alumnas ven 7 días' }).click();
+    const dias = page.getByRole('dialog');
+    await dias.getByRole('button', { name: 'Más' }).click();
+    await soltar.desdeAqui();
+    await dias.getByRole('button', { name: 'Dejarlo en 8 días' }).click();
+    await sigueAbierta(dias);
+  });
+
+  test('no se guarda antes de saber qué se queda como está: el botón espera la vista previa', async ({ page }) => {
+    await visit(page, RUTA);
+    const soltar = await detener(page);
+    const hoja = await abrirTurno(page, 0, 'tarde');
+    await soltar.desdeAqui();
+    await lasHoras(hoja).locator('button[aria-pressed="false"]').first().click();
+    const guardar = hoja.getByRole('button', { name: /^Guardar desde el / });
+    await expect(guardar).toBeVisible();
+    await expect(guardar).toBeDisabled();
+    await soltar.seguir();
+    await expect(guardar).toBeEnabled();
+    // Si la vista previa falla sin decir por qué, se deja guardar: lo que impide, lo dice el servidor al guardar.
+    await soltar.desdeAqui();
+    await lasHoras(hoja).locator('button[aria-pressed="false"]').first().click();
+    await expect(guardar).toBeDisabled();
+    await soltar.perder();
+    await expect(guardar).toBeEnabled();
+    // Y si no contesta (se fue el internet a media pregunta), a los 5 s también: el botón no se queda apagado.
+    await soltar.desdeAqui();
+    await lasHoras(hoja).locator('button[aria-pressed="true"]').first().click();
+    await expect(guardar).toBeDisabled();
+    await expect(guardar).toBeEnabled({ timeout: 10_000 });
+    await soltar.seguir();
+  });
+
   test('sin internet: el error va solo y lo elegido se queda', async ({ page, context }) => {
     await visit(page, RUTA);
     const hoja = await abrirTurno(page, 0, 'tarde');
     const libre = lasHoras(hoja).locator('button[aria-pressed="false"]').first();
     const hora = (await libre.innerText()).trim();
     await libre.click();
+    // Ya contestó la vista previa: lo que se queda sin internet es guardar.
+    await expect(hoja.getByRole('button', { name: /^Guardar desde el / })).toBeEnabled();
     await context.setOffline(true);
     await hoja.getByRole('button', { name: /^Guardar desde el / }).click();
     await expect(hoja.getByRole('alert')).toHaveText(NO_SE_GUARDO);

@@ -1,5 +1,6 @@
 import type { CoachView } from '@/lib/alumna/horario';
-import { addDays, dayLabelShort, laHora, timeLabel, weekdayOf } from '@/lib/booking/time';
+import { MESES } from '@/lib/alumna/fechas';
+import { MONTHS, addDays, laHora, timeLabel, weekdayOf } from '@/lib/booking/time';
 import type { Turno } from '@/lib/booking/turno';
 import type { HoraDelTurno, HorarioEquipo, TurnoHorario, VistaPrevia } from '@/lib/equipo/horario';
 import { joinEs } from '@/lib/text';
@@ -25,6 +26,8 @@ export const ABRE_DIAS_MAX = 60;
 
 export type Eleccion = { coachId: string | null; horas: string[]; desde: string };
 export type Boton = { texto: string; apagado: boolean };
+/** Nada que guardar: al abrir sin tocar nada y tras «Alguien cambió esto…» hasta que se toque algo. */
+export const CAMBIA_ALGO: Boton = { texto: 'Cambia algo primero', apagado: true };
 
 export const elTurno = (h: Pick<HorarioEquipo, 'turnos'>, weekday: number, turno: Turno): TurnoHorario =>
   h.turnos.find((t) => t.weekday === weekday && t.turno === turno) ?? { weekday, turno, hoy: [], cambios: [], marca: '' };
@@ -62,11 +65,20 @@ export function horasCortas(horas: readonly string[]): string {
 
 /** «6:00» en la pastilla de una hora: la hoja ya dice el turno. */
 export const etiquetaHora = sinMeridiano;
-/** «Lun 21» (las fechas de «Desde cuándo», p3-linea.js:127). */
-export const fechaCorta = (fecha: string) => `${DIAS_CORTOS[weekdayOf(fecha)]} ${Number(fecha.slice(8))}`;
-/** «lun 21 dic», dentro de una frase. */
-const fechaMedia = (fecha: string) => dayLabelShort(fecha).toLowerCase();
-const conLos = (fechas: readonly string[]) => joinEs(fechas.map((f) => `el ${fechaMedia(f)}`));
+const otroMes = (fecha: string, hoy: string) => fecha.slice(0, 7) !== hoy.slice(0, 7);
+const elMes = (fecha: string) => Number(fecha.slice(5, 7)) - 1;
+/**
+ * «Lun 21» (las fechas de «Desde cuándo», p3-linea.js:127). Con el mes si no es el de `hoy` («Lun 4 ene»): con hasta 60
+ * días, «lun 8» se leería como otra fecha. Con el año solo si es el mismo mes de otro año («Lun 6 dic 2027»).
+ */
+export function fechaCorta(fecha: string, hoy: string): string {
+  const dia = `${DIAS_CORTOS[weekdayOf(fecha)]} ${Number(fecha.slice(8))}`;
+  if (!otroMes(fecha, hoy)) return dia;
+  return `${dia} ${MONTHS[elMes(fecha)]}${elMes(fecha) === elMes(hoy) ? ` ${fecha.slice(0, 4)}` : ''}`;
+}
+/** Lo mismo, dentro de una frase: «lun 21». */
+const enFrase = (fecha: string, hoy: string) => fechaCorta(fecha, hoy).toLowerCase();
+const conLos = (fechas: readonly string[], hoy: string) => joinEs(fechas.map((f) => `el ${enFrase(f, hoy)}`));
 const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Lo que vale en `desde`: el último cambio guardado que empieza ese día o antes; si no hay, el de hoy. */
@@ -103,11 +115,18 @@ export function hayCambio(t: TurnoHorario, e: Eleccion): boolean {
   return horasDe(base).join() !== [...e.horas].sort().join() || !base.every((h) => h.coachId === e.coachId);
 }
 
+/** El turno no tiene clases en esa fecha ni se le ponen: guardar solo quita los cambios que ya tenía para después. */
+const soloQuitaCambios = (t: TurnoHorario, e: Eleccion) => e.horas.length === 0 && baseEn(t, e.desde).length === 0 && cambiosQueSeQuitan(t, e.desde).length > 0;
+
 /** El botón principal de la hoja (`horHoja`, p3-linea.js:123). */
-export function botonDelTurno(t: TurnoHorario, e: Eleccion): Boton {
-  const fecha = fechaCorta(e.desde).toLowerCase();
+export function botonDelTurno(t: TurnoHorario, e: Eleccion, hoy: string): Boton {
+  const fecha = enFrase(e.desde, hoy);
+  if (soloQuitaCambios(t, e)) {
+    const quitan = cambiosQueSeQuitan(t, e.desde);
+    return { texto: quitan.length === 1 ? `Quitar el cambio del ${enFrase(quitan[0].desde, hoy)}` : 'Quitar los cambios guardados', apagado: false };
+  }
   if (!e.coachId && (e.horas.length > 0 || baseEn(t, e.desde).length === 0)) return { texto: 'Elige quién da la clase', apagado: true };
-  if (!hayCambio(t, e)) return { texto: 'Cambia algo primero', apagado: true };
+  if (!hayCambio(t, e)) return CAMBIA_ALGO;
   if (e.horas.length === 0) return { texto: `Quitar este turno desde el ${fecha}`, apagado: false };
   return { texto: `Guardar desde el ${fecha}`, apagado: false };
 }
@@ -120,36 +139,38 @@ export function hoyDelTurno(t: TurnoHorario, coaches: readonly CoachView[]): str
 }
 
 /** La línea de la tarjeta con un cambio guardado para después (duda nueva: cambios guardados para después). */
-export const cambioGuardado = (t: TurnoHorario): string | null => (t.cambios[0] ? `Cambia el ${fechaCorta(t.cambios[0].desde).toLowerCase()}` : null);
+export const cambioGuardado = (t: TurnoHorario, hoy: string): string | null => (t.cambios[0] ? `Cambia el ${enFrase(t.cambios[0].desde, hoy)}` : null);
 
 /**
  * Los renglones de apoyo de la hoja del turno (D-54; duda 6): el cambio guardado que se quita; qué días y qué clases se
  * quedan como están, con fecha y hora, y que se cambian desde Clases; los días cerrados. Sin número de alumnas ni aviso.
+ * Si guardar solo quita ese cambio, ya lo dice el botón.
  */
-export function apoyoDelTurno(t: TurnoHorario, desde: string, previa: Pick<VistaPrevia, 'seQuedan' | 'diasQueSeQuedan' | 'cerrados'> | null): string[] {
+export function apoyoDelTurno(t: TurnoHorario, e: Eleccion, previa: Pick<VistaPrevia, 'seQuedan' | 'diasQueSeQuedan' | 'cerrados'> | null, hoy: string): string[] {
   const out: string[] = [];
-  const quitan = cambiosQueSeQuitan(t, desde).map((c) => c.desde);
-  if (quitan.length === 1) out.push(`También se quita el cambio que ya tenías para ${conLos(quitan)}.`);
-  if (quitan.length > 1) out.push(`También se quitan los cambios que ya tenías para ${conLos(quitan)}.`);
+  const quitan = soloQuitaCambios(t, e) ? [] : cambiosQueSeQuitan(t, e.desde).map((c) => c.desde);
+  if (quitan.length === 1) out.push(`También se quita el cambio que ya tenías para ${conLos(quitan, hoy)}.`);
+  if (quitan.length > 1) out.push(`También se quitan los cambios que ya tenías para ${conLos(quitan, hoy)}.`);
   if (!previa) return out;
   const dias = previa.diasQueSeQuedan;
-  if (dias.length === 1) out.push(`${mayuscula(conLos(dias))} ya lo ven las alumnas: se queda como está; cámbialo desde Clases.`);
-  if (dias.length > 1) out.push(`${mayuscula(conLos(dias))} ya los ven las alumnas: se quedan como están; cámbialos desde Clases.`);
-  const cs = previa.seQuedan.slice(0, 3).map((c) => `del ${fechaMedia(c.fecha)} a ${laHora(c.time)}`);
+  if (dias.length === 1) out.push(`${mayuscula(conLos(dias, hoy))} ya lo ven las alumnas: se queda igual. Cámbialo desde Clases.`);
+  if (dias.length > 1) out.push(`${mayuscula(conLos(dias, hoy))} ya los ven las alumnas: se quedan igual. Cámbialos desde Clases.`);
+  const cs = previa.seQuedan.slice(0, 3).map((c) => `del ${enFrase(c.fecha, hoy)} a ${laHora(c.time)}`);
   const mas = previa.seQuedan.length - cs.length;
   const lista = mas > 0 ? `${cs.join(', ')} y ${mas} más` : joinEs(cs);
-  if (previa.seQuedan.length === 1) out.push(`La clase ${lista} ya tiene alumnas: se queda como está; cámbiala desde Clases.`);
-  if (previa.seQuedan.length > 1) out.push(`Las clases ${lista} ya tienen alumnas: se quedan como están; cámbialas desde Clases.`);
+  if (previa.seQuedan.length === 1) out.push(`La ${lista} ya tiene alumnas: se queda igual. Cámbiala desde Clases.`);
+  if (previa.seQuedan.length > 1) out.push(`Las ${lista} ya tienen alumnas: se quedan igual. Cámbialas desde Clases.`);
   const cerrados = previa.cerrados;
-  if (cerrados.length === 1) out.push(`${mayuscula(conLos(cerrados))} está cerrado: sigue cerrado y, si se vuelve a abrir, trae este horario.`);
-  if (cerrados.length > 1) out.push(`${mayuscula(conLos(cerrados))} están cerrados: siguen cerrados y, si se vuelven a abrir, traen este horario.`);
+  if (cerrados.length === 1) out.push(`${mayuscula(conLos(cerrados, hoy))} está cerrado: sigue cerrado y, si se vuelve a abrir, trae este horario.`);
+  if (cerrados.length > 1) out.push(`${mayuscula(conLos(cerrados, hoy))} están cerrados: siguen cerrados y, si se vuelven a abrir, traen este horario.`);
   return out;
 }
 
 /** El «Listo» al guardar un turno (p3-linea.js:139). */
-export function textoListo(t: Pick<TurnoHorario, 'weekday' | 'turno'>, e: Eleccion, coaches: readonly CoachView[]): string {
-  const fecha = fechaCorta(e.desde).toLowerCase();
+export function textoListo(t: TurnoHorario, e: Eleccion, coaches: readonly CoachView[], hoy: string): string {
+  const fecha = enFrase(e.desde, hoy);
   const dia = DIAS[t.weekday].toLowerCase();
+  if (soloQuitaCambios(t, e)) return `Listo. El ${dia} sigue sin clases ${EN_EL_TURNO[t.turno]}.`;
   const quien = nombreDeCoach(coaches, e.coachId);
   return e.horas.length > 0 && quien
     ? `Listo. Desde el ${fecha}, ${quien} da el ${dia} ${EN_EL_TURNO[t.turno]}.`
@@ -159,13 +180,16 @@ export function textoListo(t: Pick<TurnoHorario, 'weekday' | 'turno'>, e: Elecci
 export const diasTexto = (n: number) => (n === 1 ? '1 día' : `${n} días`);
 /** Hasta qué día reservan con `n` días (`hasta` es hoy + valor; se corre). */
 export const hastaCon = (abre: HorarioEquipo['abreDias'], n: number) => addDays(abre.hasta, n - abre.valor);
-const diaYNumero = (fecha: string) => `${DIAS[weekdayOf(fecha)].toLowerCase()} ${Number(fecha.slice(8))}`;
+/** «martes 15»; de otro mes, «lunes 8 de febrero» (a lo más faltan 60 días: nunca hace falta el año). */
+const diaLargo = (fecha: string, hoy: string) =>
+  `${DIAS[weekdayOf(fecha)].toLowerCase()} ${Number(fecha.slice(8))}${otroMes(fecha, hoy) ? ` de ${MESES[elMes(fecha)]}` : ''}`;
 
-/** Los renglones de «¿Cuántos días ven las alumnas?» (`NDIAS.pie`, p3-linea.js:132; duda nueva: al bajar los días). */
-export function apoyoDeDias(abre: HorarioEquipo['abreDias'], n: number): string[] {
-  const hasta = diaYNumero(hastaCon(abre, n));
+/** Los renglones de «¿Cuántos días ven las alumnas?» (`NDIAS.pie`, p3-linea.js:132; duda nueva: al bajar los días). Al bajar, solo que no se cierra nada: «reservan hasta el martes 15» lo contradiría. */
+export function apoyoDeDias(abre: HorarioEquipo['abreDias'], n: number, hoy: string): string[] {
+  if (n < abre.valor) return ['Los días que ya ven se quedan abiertos.'];
+  const hasta = diaLargo(hastaCon(abre, n), hoy);
   if (n === abre.valor) return [`Hoy pueden reservar hasta el ${hasta}.`];
-  return [`Con ${diasTexto(n)}, reservan hasta el ${hasta}.`, ...(n < abre.valor ? ['Los días que ya ven se quedan abiertos.'] : [])];
+  return [`Con ${diasTexto(n)}, reservan hasta el ${hasta}.`];
 }
 
 /** El botón de la hoja de los días (`numHoja`, p3-linea.js:64). */
