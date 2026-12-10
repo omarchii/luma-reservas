@@ -3,7 +3,9 @@ import {
   alertaTexto,
   apagado,
   celdasMes,
+  diaConTab,
   diaLargo,
+  diaPorTecla,
   diasCelular,
   estadoCongelar,
   faltaTexto,
@@ -233,5 +235,51 @@ describe('congelar: lo que recuerda mientras no se manda (D1)', () => {
     expect(recuperarBorrador(b({ sel: { from: '2026-12-02', to: '2026-12-17' } }), PAQ, LIM)).toEqual({ motivo: 'viaje', nota: '', sel: { from: '2026-12-02', to: null } });
     expect(recuperarBorrador(b({ sel: { from: '2026-12-31', to: null } }), PAQ, LIM)).toEqual({ motivo: 'viaje', nota: '', sel: null });
     expect(recuperarBorrador(b({ nota: 'x'.repeat(200) }), PAQ, LIM)?.nota).toHaveLength(140);
+  });
+});
+
+// A7 del C8: la rejilla del calendario (ARIA APG, Date Picker): un solo Tab y las flechas entre días.
+describe('diaPorTecla', () => {
+  // HOY es el lunes 30 de noviembre de 2026.
+  it('las flechas van un día a los lados y una semana arriba y abajo', () => {
+    expect(diaPorTecla('2026-12-04', 'ArrowRight', HOY)).toBe('2026-12-05');
+    expect(diaPorTecla('2026-12-04', 'ArrowLeft', HOY)).toBe('2026-12-03');
+    expect(diaPorTecla('2026-12-04', 'ArrowDown', HOY)).toBe('2026-12-11');
+    expect(diaPorTecla('2026-12-11', 'ArrowUp', HOY)).toBe('2026-12-04');
+    expect(diaPorTecla('2026-12-31', 'ArrowRight', HOY)).toBe('2027-01-01');
+  });
+  it('Inicio y Fin, al lunes y al domingo de su semana; Re Pág y Av Pág, un mes', () => {
+    expect(diaPorTecla('2026-12-10', 'Home', HOY)).toBe('2026-12-07');
+    expect(diaPorTecla('2026-12-10', 'End', HOY)).toBe('2026-12-13');
+    expect(diaPorTecla('2026-12-10', 'PageDown', HOY)).toBe('2027-01-10');
+    expect(diaPorTecla('2027-01-10', 'PageUp', HOY)).toBe('2026-12-10');
+    // Sin el 31 en febrero: el último del mes.
+    expect(diaPorTecla('2027-01-31', 'PageDown', HOY)).toBe('2027-02-28');
+  });
+  it('a los días que ya pasaron no va: Inicio y Re Pág se quedan en hoy; las flechas, quietas', () => {
+    expect(diaPorTecla(HOY, 'ArrowLeft', HOY)).toBeNull();
+    expect(diaPorTecla('2026-12-05', 'ArrowUp', HOY)).toBeNull();
+    expect(diaPorTecla('2026-12-04', 'Home', '2026-12-02')).toBe('2026-12-02');
+    expect(diaPorTecla('2026-12-20', 'PageUp', HOY)).toBe(HOY);
+  });
+  it('otra tecla no mueve', () => {
+    expect(diaPorTecla('2026-12-04', 'Enter', HOY)).toBeNull();
+    expect(diaPorTecla('2026-12-04', 'a', HOY)).toBeNull();
+  });
+});
+
+describe('diaConTab', () => {
+  const dias = diasCelular(null, LIM);
+  it('el último que tuvo el foco; si no, el primer día elegido; si no, hoy', () => {
+    expect(diaConTab(dias, null, LIM, '2026-12-09')).toBe('2026-12-09');
+    expect(diaConTab(dias, { from: '2026-12-05', to: null }, LIM, null)).toBe('2026-12-05');
+    expect(diaConTab(dias, null, LIM, null)).toBe(HOY);
+  });
+  it('uno que no está en la rejilla o ya pasó no cuenta', () => {
+    expect(diaConTab(dias, null, LIM, '2027-03-01')).toBe(HOY);
+    expect(diaConTab(dias, { from: '2026-11-29', to: null }, LIM, '2026-11-29')).toBe(HOY);
+  });
+  it('si hoy no está (otro mes), el primero que no pasó', () => {
+    expect(diaConTab(celdasMes('2027-01').dias, null, LIM, null)).toBe('2027-01-01');
   });
 });

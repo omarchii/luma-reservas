@@ -11,7 +11,7 @@ import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { ET } from '@/components/alumna/et';
 import { Hora } from '@/components/alumna/hora';
 import { Spinner } from '@/components/publish/spinner';
-import { ATextLink, aTextLinkFija } from '@/components/alumna/text-link';
+import { aTextLink } from '@/components/alumna/text-link';
 import type { MiFila, Oferta } from '@/lib/alumna/espera';
 import {
   ERROR_SALIR,
@@ -45,22 +45,54 @@ type Coach = Pick<CoachView, 'short' | 'photo'>;
 type CoachDe = (f: Pick<MiFila, 'coachId' | 'coachName'>) => Coach;
 type ConOferta = MiFila & { oferta: Oferta };
 
-/** «Saliendo…» con su rueda (`.e2-s`): ocupa el lugar de «Salir» o de «No lo quiero» mientras sale. */
-function Saliendo() {
+/**
+ * «Salir» o «No lo quiero» como liga, que mientras sale dice «Saliendo…» con su rueda (`.e2-s`). A6: es el mismo botón
+ * (con `aria-busy`), no un texto en su lugar, así el foco no se pierde mientras trabaja ni si falla.
+ */
+function LigaSalir({ pending, className, children, onClick, ...props }: React.ComponentProps<'button'> & { pending: boolean }) {
   return (
-    <span className="inline-flex min-h-11 shrink-0 items-center gap-2 text-sm leading-[1.45] whitespace-nowrap text-(--a-txt2)">
-      <Spinner className="size-3.5 border-2 border-current/30 border-t-current" />
-      Saliendo…
-    </span>
+    <button
+      type="button"
+      {...props}
+      aria-label={pending ? undefined : props['aria-label']}
+      aria-busy={pending || undefined}
+      aria-disabled={pending || undefined}
+      className={
+        pending
+          ? 'inline-flex min-h-11 shrink-0 cursor-progress items-center gap-2 rounded-sm text-sm leading-[1.45] whitespace-nowrap text-(--a-txt2) outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background'
+          : cn(aTextLink, className)
+      }
+      onClick={pending ? undefined : onClick}
+    >
+      {pending ? (
+        <>
+          <Spinner className="size-3.5 border-2 border-current/30 border-t-current" />
+          Saliendo…
+        </>
+      ) : (
+        <span>{children}</span>
+      )}
+    </button>
   );
+}
+
+/**
+ * A6: al salir bien de la lista, el renglón o la tarjeta se van; el foco pasa al título de «Lista de espera» que se ve
+ * (celular o computadora) o, si ya no queda ninguna fila, al título de la página.
+ */
+export function enfocarTrasSalir() {
+  const visible = (el: HTMLElement | null) => (el && el.getClientRects().length > 0 ? el : null);
+  const t = visible(document.getElementById('espera-cel-t')) ?? visible(document.getElementById('espera-pc-t')) ?? document.getElementById('mis-clases-t');
+  t?.focus();
 }
 
 /**
  * Salir de una fila: no pregunta (G13); el renglón se va cuando la acción vuelve a pintar la página (lectura 16). Si ya
  * había tomado ese lugar, la acción también vuelve a pintar (el renglón se va y la clase sale con sus reservas): el
- * porqué no puede quedarse bajo un renglón que ya no existe, así que va en el aviso de la página (`onAviso`).
+ * porqué no puede quedarse bajo un renglón que ya no existe, así que va en el aviso de la página (`onAviso`). Si salió
+ * bien, `onSalio` (A6: lo anuncia y lleva el foco).
  */
-function useSalir(entryId: string, onAviso: (texto: string) => void) {
+function useSalir(entryId: string, onAviso: (texto: string) => void, onSalio: () => void) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const salir = () =>
@@ -70,6 +102,7 @@ function useSalir(entryId: string, onAviso: (texto: string) => void) {
       if (!r) setError(ERROR_SALIR);
       else if (!r.ok) setError(r.message);
       else if (r.data.kind === 'ya_tomado') onAviso(YA_TOMADO_MIS_CLASES);
+      else onSalio();
     });
   return { pending, error, salir };
 }
@@ -82,11 +115,13 @@ type ListaProps = {
   today: string;
   /** El aviso de la página (`AvisoListo` de `MisClasesVista`). */
   onAviso: (texto: string) => void;
+  /** Salió bien de la lista (A6): la página lo anuncia y lleva el foco (`enfocarTrasSalir`). */
+  onSalio: () => void;
 };
 
 /** Un renglón de la lista, en celular (`.rg.e2-f`) o en computadora (`.pc-r` dentro de `.e2-ll`). */
-function FilaEspera({ f, coach, today, pc, onAviso }: { f: MiFila; coach: Coach; today: string; pc: boolean; onAviso: (texto: string) => void }) {
-  const { pending, error, salir } = useSalir(f.entryId, onAviso);
+function FilaEspera({ f, coach, today, pc, onAviso, onSalio }: { f: MiFila; coach: Coach; today: string; pc: boolean; onAviso: (texto: string) => void; onSalio: () => void }) {
+  const { pending, error, salir } = useSalir(f.entryId, onAviso, onSalio);
   const errorId = useId();
   const hora = timeLabel(f.time);
   return (
@@ -102,18 +137,15 @@ function FilaEspera({ f, coach, today, pc, onAviso }: { f: MiFila; coach: Coach;
         </span>
         {/* Computadora: su lugar en la fila a la derecha, como una marca (`.e2-ll .pc-r>.est`). Solo con la regla encendida. */}
         {pc && f.lugar !== null ? <span className="mr-2 shrink-0 text-sm leading-5 whitespace-nowrap text-(--a-txt2)">Vas en el lugar {f.lugar}</span> : null}
-        {pending ? (
-          <Saliendo />
-        ) : (
-          <ATextLink
-            className={cn(aTextLinkFija, 'shrink-0')}
-            aria-label={`Salir de la lista de espera ${delDia(f.date, today)} a las ${hora}`}
-            aria-describedby={error ? errorId : undefined}
-            onClick={salir}
-          >
-            Salir
-          </ATextLink>
-        )}
+        <LigaSalir
+          pending={pending}
+          className="shrink-0"
+          aria-label={`Salir de la lista de espera ${delDia(f.date, today)} a las ${hora}`}
+          aria-describedby={error ? errorId : undefined}
+          onClick={salir}
+        >
+          Salir
+        </LigaSalir>
       </div>
       {error ? <AButtonError id={errorId}>{error}</AButtonError> : null}
     </div>
@@ -121,20 +153,20 @@ function FilaEspera({ f, coach, today, pc, onAviso }: { f: MiFila; coach: Coach;
 }
 
 /** Celular: el bloque «Lista de espera» después de «Después», en su tarjeta (`.e2-sec`). Sin filas que esperan, no sale. */
-export function ListaEsperaCelular({ filas, coachDe, today, onAviso }: ListaProps) {
+export function ListaEsperaCelular({ filas, coachDe, today, onAviso, onSalio }: ListaProps) {
   const { esperando } = filasMisClases(filas);
   if (esperando.length === 0) return null;
   return (
     <section aria-labelledby="espera-cel-t" className="flex flex-col rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow)">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="espera-cel-t" className="font-heading text-[20px] leading-6 font-normal">
+        <h2 id="espera-cel-t" tabIndex={-1} className="font-heading text-[20px] leading-6 font-normal outline-none">
           Lista de espera
         </h2>
         <Cuenta n={esperando.length} />
       </div>
       <p className="mt-2 mb-3 text-sm leading-[1.45] text-(--a-txt2)">Te avisamos si se libera un lugar. Anotarte no usa clases.</p>
       {esperando.map((f) => (
-        <FilaEspera key={f.entryId} f={f} coach={coachDe(f)} today={today} pc={false} onAviso={onAviso} />
+        <FilaEspera key={f.entryId} f={f} coach={coachDe(f)} today={today} pc={false} onAviso={onAviso} onSalio={onSalio} />
       ))}
     </section>
   );
@@ -144,20 +176,20 @@ export function ListaEsperaCelular({ filas, coachDe, today, onAviso }: ListaProp
  * Computadora: debajo de los boletos, el título con su número fuera de la tarjeta (`.e2-lt`) y los renglones, más ligeros
  * que un boleto y sin talón (`.e2-ll`): todavía no tiene reformer.
  */
-export function ListaEsperaComputadora({ filas, coachDe, today, onAviso }: ListaProps) {
+export function ListaEsperaComputadora({ filas, coachDe, today, onAviso, onSalio }: ListaProps) {
   const { esperando } = filasMisClases(filas);
   if (esperando.length === 0) return null;
   return (
     <section aria-labelledby="espera-pc-t" className="mt-2 flex flex-col gap-6">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="espera-pc-t" className="font-heading text-[20px] leading-6 font-normal">
+        <h2 id="espera-pc-t" tabIndex={-1} className="font-heading text-[20px] leading-6 font-normal outline-none">
           Lista de espera
         </h2>
         <Cuenta n={esperando.length} />
       </div>
       <div className="flex flex-col rounded-[24px] border border-transparent bg-(--a-card) px-4 py-1 shadow-(--a-card-shadow)">
         {esperando.map((f) => (
-          <FilaEspera key={f.entryId} f={f} coach={coachDe(f)} today={today} pc onAviso={onAviso} />
+          <FilaEspera key={f.entryId} f={f} coach={coachDe(f)} today={today} pc onAviso={onAviso} onSalio={onSalio} />
         ))}
       </div>
     </section>
@@ -181,7 +213,7 @@ const claveDe = (f: ConOferta) => `${f.entryId}:${f.oferta.expiresAt}`;
  * Si no se pudo tomar (ya no tenía clase, o el reformer salió de uso), el porqué se dice aquí (revisión del plan, C9):
  * la acción ya volvió a pintar la página sin esa oferta, así que el aviso lo guarda este bloque hasta «Entendido».
  */
-export function OfertasMisClases({ filas, coachDe, today, ahora, onAviso }: ListaProps & { ahora: string }) {
+export function OfertasMisClases({ filas, coachDe, today, ahora, onAviso, onSalio }: ListaProps & { ahora: string }) {
   const router = useRouter();
   const { ofertas } = filasMisClases(filas);
   const [avisos, setAvisos] = useState<NoSePudo[]>([]);
@@ -222,6 +254,7 @@ export function OfertasMisClases({ filas, coachDe, today, ahora, onAviso }: List
           yendo={yendo !== null && claveDe(yendo) === claveDe(f)}
           onYendo={() => setYendo(f)}
           onAviso={onAviso}
+          onSalio={onSalio}
           onNoSePudo={(final) => setAvisos((xs) => [...xs, { clave: claveDe(f), f, final }])}
         />
       ))}
@@ -238,6 +271,7 @@ type TarjetaProps = {
   onYendo: () => void;
   onNoSePudo: (final: NoSePudo['final']) => void;
   onAviso: (texto: string) => void;
+  onSalio: () => void;
 };
 
 /** «Te quedan 26:41», con el reloj, siempre en tierra (`.av-u.rj`). */
@@ -253,7 +287,7 @@ function Queda({ seg }: { seg: number }) {
   );
 }
 
-function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo, onAviso }: TarjetaProps) {
+function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo, onAviso, onSalio }: TarjetaProps) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [accion, setAccion] = useState<'tomar' | 'soltar' | null>(null);
@@ -293,6 +327,7 @@ function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo, onAvi
       if (!r.ok) return setError({ en: 'soltar', texto: r.message });
       // Ya lo había tomado (en otro aparato): la acción volvió a pintar y la tarjeta se va; el porqué, en el aviso de la página.
       if (r.data.kind === 'ya_tomado') onAviso(YA_TOMADO_MIS_CLASES);
+      else onSalio();
     });
   }
 
@@ -306,7 +341,8 @@ function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo, onAvi
       size="sm"
       className={pc ? 'px-4' : 'px-2'}
       loading={tomando}
-      disabled={o.sinClase || soltando}
+      apagado={o.sinClase}
+      disabled={soltando}
       failed={error?.en === 'tomar'}
       aria-label={tomando ? undefined : `Tomar mi lugar ${cual}`}
       aria-describedby={describe('tomar', pc)}
@@ -380,13 +416,9 @@ function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo, onAvi
         <div className="flex max-w-60 flex-col items-end py-3.5 pr-4 @max-[578px]/bol:max-w-[172px] @max-[578px]/bol:items-center">
           <div className="flex items-center gap-3.5 @max-[578px]/bol:flex-col @max-[578px]/bol:gap-0">
             {tomarBoton(true)}
-            {soltando ? (
-              <Saliendo />
-            ) : (
-              <ATextLink className="whitespace-nowrap" disabled={tomando} aria-label={noLoQuiero} aria-describedby={describe('soltar', true)} onClick={soltar}>
-                No lo quiero
-              </ATextLink>
-            )}
+            <LigaSalir pending={soltando} className="whitespace-nowrap" disabled={tomando} aria-label={noLoQuiero} aria-describedby={describe('soltar', true)} onClick={soltar}>
+              No lo quiero
+            </LigaSalir>
           </div>
           {/* G23 con la salida B (decisión del 2026-12-05): sin clases para ese día, el renglón va bajo los botones, a 8 px y
               pegado a la derecha, sin «Ver paquetes». Vive dentro de esta columna (240 px con su margen) y parte aquí cuando

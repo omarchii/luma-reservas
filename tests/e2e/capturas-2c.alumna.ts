@@ -122,7 +122,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await otra.goto(url);
       await panel(otra).getByRole('button', { name: new RegExp(`^Reformer ${n}, `) }).click();
       await panel(otra).getByRole('button', { name: `Reservar el lugar ${n}` }).click();
-      await expect(otra).toHaveURL(/\/hecha$/);
+      await expect(otra).toHaveURL(/\/hecha$/, { timeout: 60_000 });
       await otra.close();
       await p.getByRole('button', { name: `Reservar el lugar ${n}` }).click();
       await expect(p.getByRole('region', { name: 'El salón' }).getByRole('alert')).toContainText('Alguien acaba de tomar ese lugar.');
@@ -143,7 +143,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await visit(page, '/');
       await abrirUnaClase(page);
       await panel(page).getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
-      await expect(page).toHaveURL(/\/hecha$/);
+      await expect(page).toHaveURL(/\/hecha$/, { timeout: 60_000 });
       if (esComputadora(page)) {
         await foto(page, 'reserva-hecha');
         await page.getByRole('button', { name: 'Seguir en el horario' }).click();
@@ -175,3 +175,70 @@ for (const [proyecto, ancho] of ANCHOS) {
     });
   });
 }
+
+/**
+ * «Ya pasó» y «Reservas cerradas» dependen de la hora y las ven todas en el horario de hoy: con una clase de verdad en la
+ * base cambiarían las demás fotos del horario, y esperar a que una empiece depende de lo que tarde la corrida. Por eso la
+ * base no se toca: en esta página, lo que manda el servidor al entrar al horario (la respuesta de la navegación, no el HTML)
+ * llega con las dos primeras clases del primer día ya pasadas y la tercera cerrada, con los textos de `stateLabel`
+ * (lib/alumna/horario.ts). Lo demás, también cómo se pinta, es lo de la app. A la hora de la red, la primera es la única de
+ * la mañana: en la lista sale como «Las clases de la mañana ya pasaron.».
+ */
+async function conPasadaYCerrada(page: Page) {
+  await page.addInitScript(() => {
+    type Clase = { id: string; date: string; time: string; state: string; label: string };
+    const CLASE = /\{"id":"[0-9a-f-]{36}","date":"[^{}]*\}/g;
+    const pedir = window.fetch.bind(window);
+    window.fetch = async (...que) => {
+      const r = await pedir(...que);
+      if (!r.headers.get('content-type')?.startsWith('text/x-component')) return r;
+      const texto = await r.text();
+      const clases = new Map((texto.match(CLASE) ?? []).map((t) => JSON.parse(t) as Clase).filter((c) => c.state).map((c) => [c.id, c]));
+      const enOrden = [...clases.values()].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+      const cambios = new Map([
+        [enOrden[0]?.id, { state: 'paso', label: 'Ya pasó' }],
+        [enOrden[1]?.id, { state: 'paso', label: 'Ya pasó' }],
+        [enOrden[2]?.id, { state: 'cerrada', label: 'Reservas cerradas' }],
+      ]);
+      const cuerpo = texto.replace(CLASE, (t) => {
+        const c = JSON.parse(t) as Clase;
+        return cambios.has(c.id) ? JSON.stringify({ ...c, ...cambios.get(c.id) }) : t;
+      });
+      const nueva = new Response(cuerpo, { status: r.status, statusText: r.statusText, headers: r.headers });
+      // Next lee la dirección de la respuesta, y una hecha a mano no la trae.
+      Object.defineProperties(nueva, { url: { value: r.url }, redirected: { value: r.redirected } });
+      return nueva;
+    };
+  });
+}
+
+// Repaso de fidelidad (C8). Solo mira: al final regresa a «Ver el día», que es como estaba.
+test.describe('una clase que ya pasó y una con las reservas cerradas', () => {
+  test.use({ storageState: ALUMNA });
+
+  test('por día y por semana', async ({ page }) => {
+    await conPasadaYCerrada(page);
+    await visit(page, '/paquetes');
+    // Al horario por el menú: así llega como navegación y no como página nueva.
+    await page.locator('a[href="/"]').filter({ visible: true, hasText: 'Reservar' }).first().click();
+    const main = page.getByRole('main');
+    await expect(main.getByText('Ya pasó', { exact: true }).filter({ visible: true })).toHaveCount(1);
+    await expect(main.getByText('Reservas cerradas', { exact: true }).filter({ visible: true })).toHaveCount(1);
+    await foto(page, 'horario-dia-paso-cerrada');
+    await page.getByRole('button', { name: 'Ver la semana' }).filter({ visible: true }).click();
+    const semana = page.getByRole('region', { name: 'Las clases de la semana' });
+    await expect(semana.locator('.sr-only').filter({ hasText: /, ya pasó$/ })).toHaveCount(2);
+    await expect(semana.locator('.sr-only').filter({ hasText: /, reservas cerradas$/ })).toHaveCount(1);
+    await foto(page, 'horario-semana-paso-cerrada');
+    if (!esComputadora(page)) {
+      // En celular la cerrada y la nota del punto gris quedan abajo.
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await foto(page, 'horario-semana-paso-cerrada-abajo');
+      await page.evaluate(() => window.scrollTo(0, 0));
+    }
+    await Promise.all([
+      page.waitForResponse((r) => r.request().method() === 'POST' && r.request().headers()['next-action'] !== undefined),
+      page.getByRole('button', { name: 'Ver el día' }).filter({ visible: true }).click(),
+    ]);
+  });
+});

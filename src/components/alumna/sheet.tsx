@@ -88,7 +88,8 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', tall = false, finalF
           className={cn(
             // Celular: la hoja pegada abajo; con `tall` puede subir hasta arriba, sin pasar la zona segura.
             tall ? 'max-h-[calc(100dvh-env(safe-area-inset-top))]' : 'max-h-[94dvh]',
-            'fixed inset-x-0 bottom-0 z-50 flex flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-[24px] bg-background px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] text-[17px] leading-normal text-ink shadow-(--a-up) outline-none [scrollbar-width:none]',
+            // Bajo 1024 (D-58) sigue subiendo de abajo, con tope de 560 al centro: lo mismo que la columna de la app.
+            'fixed inset-x-0 bottom-0 z-50 max-lg:mx-auto max-lg:max-w-[560px] flex flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-[24px] bg-background px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] text-[17px] leading-normal text-ink shadow-(--a-up) outline-none [scrollbar-width:none]',
             'transition-[translate,opacity] duration-500 ease-(--a-ease) data-dragging:transition-none motion-reduce:transition-none',
             'data-ending-style:translate-y-[105%] data-starting-style:translate-y-[105%]',
             // Computadora: la ventana al centro, que sube un poco al abrir.
@@ -112,13 +113,17 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', tall = false, finalF
   );
 }
 
-/** «Paso x de N» si lo lleva, el título en Young Serif de 28 px, el texto de abajo y la ✕ en un círculo carbón si se puede cerrar. */
+/**
+ * «Paso x de N» si lo lleva, el título en Young Serif (24 px en celular y 28 en computadora, como `.hoja-c h2` del diseño),
+ * el texto de abajo y la ✕ en un círculo carbón si se puede cerrar: 44 px en celular y 40 en computadora (`.circ`).
+ */
 export function ASheetHeader({
   step,
   title,
   lead,
   compact = false,
   center = false,
+  cerrarAlRas = false,
   centerLg = false,
   icon,
   closeLabel = 'Cerrar',
@@ -127,10 +132,18 @@ export function ASheetHeader({
   step?: ReactNode;
   title: ReactNode;
   lead?: ReactNode;
-  /** 24 px en celular, como las hojas del horario (Elegir lugar, «¿Te recordamos tu clase?»). */
+  /** El paso va dentro de la columna del título, junto a él (las hojas del horario: Elegir lugar, «¿Te recordamos tu clase?»). */
   compact?: boolean;
-  /** Todo al centro, con la ✕ arriba a la derecha (la clase que ya no se puede reservar). */
+  /**
+   * Todo al centro, con la ✕ arriba a la derecha (la clase que ya no se puede reservar, la lista de espera): a 20 px del
+   * borde de la hoja y con el tache de 16, como `.hoja.np-h .hoja-c>.circ` de mas-2c.css.
+   */
   center?: boolean;
+  /**
+   * Con `center`: la ✕ al ras de arriba del renglón (sin los 12 px de aire) y con su tache de 18, como
+   * `.hoja.d2-ca .hoja-c>.circ{top:0}` de mas-2d.css (la pregunta de borrar la salud).
+   */
+  cerrarAlRas?: boolean;
   /**
    * Solo en computadora: el título al centro y la ✕ chica (36 px) en la esquina de la ventana (`.ur-cen .ur-x` de
    * mas-comp2.css, la ventana «Se liberó tu lugar»). En celular queda como sin `center`.
@@ -163,13 +176,13 @@ export function ASheetHeader({
       {/* Sin `compact`, el paso va arriba de todo (las hojas de Entrar). Con `compact` va dentro de la columna del título, como
           `.hoja-c` del diseño: así la ✕ queda a la altura de ese renglón y no a la del título. */}
       {compact ? null : step}
-      {/* Con `center`, 12 px arriba para la ✕ de la esquina; sin ✕ (los finales de «Se liberó tu lugar»), no. */}
-      <div className={cn('flex items-start justify-between gap-4', center && 'relative justify-center', center && closable && 'pt-3', centerLg && 'lg:justify-center', className)}>
+      {/* Con `center`, 12 px arriba para la ✕ de la esquina; sin ✕ (los finales de «Se liberó tu lugar») o con la ✕ al ras, no. */}
+      <div className={cn('flex items-start justify-between gap-4', center && 'relative justify-center', center && closable && !cerrarAlRas && 'pt-3', centerLg && 'lg:justify-center', className)}>
         <div className={cn('flex min-w-0 flex-col gap-2', center && 'items-center gap-4 text-center', centerLg && 'lg:items-center lg:text-center')}>
           {icon}
           <div className={cn('flex flex-col gap-2', center && 'items-center gap-1.5', centerLg && 'lg:items-center')}>
             {compact ? step : null}
-            <Dialog.Title ref={heading} tabIndex={-1} className={cn('font-heading leading-[1.1] tracking-normal text-ink outline-none', compact ? 'text-[24px] lg:text-[28px]' : 'text-[28px]')}>
+            <Dialog.Title ref={heading} tabIndex={-1} className="font-heading text-[24px] leading-[1.1] tracking-normal text-ink outline-none lg:text-[28px]">
               {title}
             </Dialog.Title>
             {lead ? <Dialog.Description className={cn('text-[17px] leading-normal text-(--a-txt2)', center && '[text-wrap:balance]')}>{lead}</Dialog.Description> : null}
@@ -180,12 +193,14 @@ export function ASheetHeader({
             aria-label={closeLabel}
             className={cn(
               CERRAR_CIRCULO,
-              'size-11 shrink-0',
-              center && 'absolute top-0 right-0',
+              'size-11 shrink-0 lg:size-10',
+              // 12 px más arriba que el renglón (que lleva esos 12 de aire): a 20 px del borde de la hoja. Al ras: arriba del renglón.
+              center && 'absolute right-0',
+              center && (cerrarAlRas ? 'top-0' : '-top-3'),
               centerLg && 'lg:absolute lg:top-3.5 lg:right-3.5 lg:size-9',
             )}
           >
-            <X aria-hidden className={cn('size-[18px]', centerLg && 'lg:size-4')} />
+            <X aria-hidden className={cn(center && !cerrarAlRas ? 'size-4' : 'size-[18px]', centerLg && 'lg:size-4')} />
           </Dialog.Close>
         ) : null}
       </div>

@@ -39,7 +39,7 @@ describe('migración de la fila (2d)', () => {
     const [p] = await db.select().from(studentPackage).where(eq(studentPackage.id, id));
     expect(p).toMatchObject({ validityDays: 30, followsId: null });
     expect(await loadPackages(db, sofia)).toEqual([
-      { id, classes: 12, startsOn: '2026-11-23', expiresOn: '2026-12-23', balance: 12, pauses: [], followsId: null, validityDays: 30, grantedAt: expect.any(Number) },
+      { id, name: '12 clases', classes: 12, startsOn: '2026-11-23', expiresOn: '2026-12-23', balance: 12, pauses: [], followsId: null, validityDays: 30, grantedAt: expect.any(Number) },
     ]);
   });
 

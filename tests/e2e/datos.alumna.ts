@@ -26,6 +26,8 @@ test.describe('Mis datos, con Sofía', () => {
     const wa = page.getByRole('link', { name: 'Escríbenos' });
     await expect(wa).toHaveAttribute('href', /^https:\/\/wa\.me\/\d+\?text=Hola%2C%20soy%20Sof%C3%ADa%20Mart%C3%ADnez\.%20Quiero%20borrar%20mi%20cuenta/);
     await expect(wa).toHaveAttribute('target', '_blank');
+    // A1 del C8: el lector dice que se abre en WhatsApp (texto escondido; la liga se ve igual).
+    await expect(wa).toHaveAccessibleName('Escríbenos (se abre en WhatsApp)');
     await revisarAccesibilidad(page);
   });
 

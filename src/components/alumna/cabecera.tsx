@@ -5,7 +5,7 @@ import { CampanaCel } from '@/components/alumna/avisos/campana';
 import { ET } from '@/components/alumna/et';
 import { CERRAR_CIRCULO } from '@/components/alumna/cerrar-circulo';
 import { Marca } from '@/components/alumna/marca';
-import { aTextLink, aTextLinkFija } from '@/components/alumna/text-link';
+import { aTextLink } from '@/components/alumna/text-link';
 import { cn } from '@/lib/utils';
 
 /*
@@ -45,7 +45,7 @@ export function CabeceraCelular({ href, label }: { href: string; label: string }
 export function EtConLiga({ href, liga, children, className }: { href: string; liga: string; children: ReactNode; className?: string }) {
   return (
     <p className={cn(ET, className)}>
-      <Link href={href} className={cn(aTextLink, aTextLinkFija, 'align-middle text-xs tracking-normal normal-case')}>
+      <Link href={href} className={cn(aTextLink, 'align-middle text-xs tracking-normal normal-case')}>
         <span>{liga}</span>
       </Link>{' '}
       · {children}

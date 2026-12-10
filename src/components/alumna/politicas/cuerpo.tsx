@@ -74,6 +74,8 @@ export function PoliticasCuerpo({ tab, doc, contacto }: { tab: PoliticasTab; doc
             <Link
               key={p.id}
               href={p.href}
+              // Cambiar de pestaña no es otra pantalla: reemplaza, para que la ✕ y el atrás salgan de Términos de un toque.
+              replace
               aria-current={on ? 'page' : undefined}
               className={cn(
                 '-mb-px flex min-h-11 items-center border-b-2 text-[17px] outline-none focus-visible:ring-2 focus-visible:ring-ink',

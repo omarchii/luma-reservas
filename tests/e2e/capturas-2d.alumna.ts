@@ -66,7 +66,7 @@ async function como(browser: Browser, info: TestInfo, correo: string) {
 
 /** «Tu clase» de la clase `cual` (0: la próxima, que es tarde; -1: la última, a tiempo). */
 async function abrirTuClase(page: Page, cual: 0 | -1) {
-  const ligas = esComputadora(page) ? page.getByRole('link', { name: /^Cambiar tu clase de / }) : page.getByRole('main').getByRole('link', { name: /^(Toca para cambiarla o cancelarla|.+ · \d+:\d\d [AP]M)/ });
+  const ligas = esComputadora(page) ? page.getByRole('link', { name: /^Cambiar tu clase del? / }) : page.getByRole('main').getByRole('link', { name: /^(Toca para cambiarla o cancelarla|.+ · \d+:\d\d [AP]M)/ });
   await (cual === 0 ? ligas.first() : ligas.last()).click();
   await expect(page.getByRole('dialog').getByText('Tu clase.')).toBeVisible();
 }
@@ -74,7 +74,7 @@ async function abrirTuClase(page: Page, cual: 0 | -1) {
 /** Las reservas de la que es tarde (su próxima) y de la última a tiempo, de las ligas de Mis clases. */
 async function reservas(page: Page) {
   await visit(page, '/mis-clases');
-  const ligas = esComputadora(page) ? page.getByRole('link', { name: /^Cancelar tu clase de / }) : page.getByRole('main').getByRole('link', { name: /^(Toca para cambiarla o cancelarla|.+ · \d+:\d\d [AP]M)/ });
+  const ligas = esComputadora(page) ? page.getByRole('link', { name: /^Cancelar tu clase del? / }) : page.getByRole('main').getByRole('link', { name: /^(Toca para cambiarla o cancelarla|.+ · \d+:\d\d [AP]M)/ });
   const id = async (l: ReturnType<Page['getByRole']>) => {
     const u = new URL((await l.getAttribute('href'))!, 'http://x').searchParams;
     return (u.get('cancelar') ?? u.get('clase'))!;
@@ -480,6 +480,26 @@ for (const [proyecto, ancho] of ANCHOS) {
         await foto(page, nombre);
         await page.close();
       }
+    });
+
+    // Repaso de fidelidad (C8): el boleto «Tu paquete» de Paquetes con su único paquete en pausa (`cap2d-pausada`); y con
+    // dos a la vez y solo uno en pausa (`cap2d-unapausa`), que dice cuál (E5), en Paquetes y en Mis clases. Solo miran.
+    test('Tu paquete en pausa, y con dos paquetes y uno solo en pausa', async ({ browser }, info) => {
+      test.skip(info.project.name !== proyecto, 'Otro ancho');
+      const enPausa = /^En pausa · sigue el /;
+      const una = await como(browser, info, 'cap2d-pausada@prueba.mx');
+      await visit(una, '/paquetes');
+      await expect(una.getByText(enPausa).filter({ visible: true }).first()).toBeVisible();
+      await foto(una, 'paquetes-enpausa');
+      await una.close();
+      const dos = await como(browser, info, 'cap2d-unapausa@prueba.mx');
+      await visit(dos, '/paquetes');
+      await expect(dos.getByText(enPausa).filter({ visible: true }).first()).toBeVisible();
+      await foto(dos, 'paquetes-unapausa');
+      await visit(dos, '/mis-clases');
+      await expect(dos.getByText(/^En pausa/).filter({ visible: true }).first()).toBeVisible();
+      await foto(dos, 'mis-clases-unapausa');
+      await dos.close();
     });
   });
 }

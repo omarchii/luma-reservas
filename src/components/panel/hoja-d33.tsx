@@ -29,10 +29,20 @@ export type HojaD33Props = {
   apoyo?: ReactNode[];
   /** Ligas secundarias bajo el apoyo. Con error no se pintan. */
   secundarias?: ReactNode;
+  /**
+   * Lo que falló, en una frase. Quien la usa hace `setError(null)` al empezar cada intento: si no, dos fallos seguidos con
+   * el mismo texto no se vuelven a mecer ni a anunciar. La hoja no congela sus props: mientras baja al cerrarse sigue
+   * pintando lo que recibe, así que quien la usa conserva su contenido (también este error) y lo cambia al volver a abrir.
+   */
   error?: string | null;
   /** `BotonesHoja`, o `null` si lo de adentro pone los suyos. */
   botones: ReactNode;
-  /** Casi toda la pantalla en celular (buscar una alumna: el teclado no tapa la lista; `b1-alta`, p1-linea.css:20). */
+  /**
+   * Alto fijo, para buscar una alumna. En celular, casi toda la pantalla (el teclado no tapa la lista; `b1-alta`,
+   * p1-linea.css:20). En computadora, 680 (lo que mide el cuadro en el dibujo con su lista) o el 86 % de la ventana: el plan
+   * lo dejaba sin alto mínimo (p1-linea.css:21), pero el cuadro va centrado y, al cambiar la lista con cada letra, el campo
+   * brincaba. La lista se desplaza adentro.
+   */
   alta?: boolean;
   className?: string;
 };
@@ -58,7 +68,7 @@ export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTit
           <span className="block text-[0.9375rem] leading-[1.4]">{e.bajoTitulo}</span>
         ) : undefined
       }
-      className={cn('lg:w-[min(31.25rem,calc(100vw-2.5rem))]', e.alta && 'max-lg:h-[94dvh]', className)}
+      className={cn('lg:w-[min(31.25rem,calc(100vw-2.5rem))]', e.alta && 'max-lg:h-[94dvh] lg:h-[min(42.5rem,86dvh)]', className)}
     >
       <PonerEncabezado value={setOtro}>
         <CuerpoHojaD33 {...cuerpo} />

@@ -219,16 +219,51 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page).toHaveURL(/\/hecha$/);
     });
 
-    // Va al final: «Salir» saca una fila (Elena queda en la de «anotada» y en la de «tiempo»).
-    test('Mis clases: sus filas están en «Lista de espera» y «Salir» la saca', async ({ page }, info) => {
+    // Va al final: «Salir» saca una fila y luego las demás, hasta la última (Elena se queda sin filas).
+    test('Mis clases: sus filas están en «Lista de espera» y «Salir» la saca; con la última, el foco va al título de la página', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       await visit(page, '/mis-clases');
       await expect(page.getByRole('heading', { name: 'Lista de espera' }).filter({ visible: true })).toBeVisible();
       const salir = page.getByRole('button', { name: /^Salir de la lista de espera/ }).filter({ visible: true });
       const antes = await salir.count();
       expect(antes).toBeGreaterThanOrEqual(2);
-      await salir.first().click();
+      // A6: la acción espera a que la prueba la suelte, para ver el botón mientras sale.
+      let soltar: () => void = () => undefined;
+      const puerta = new Promise<void>((r) => (soltar = r));
+      await page.route('**/*', async (route) => {
+        if (route.request().method() !== 'POST' || route.request().headers()['next-action'] === undefined) return route.fallback();
+        await puerta;
+        await route.fallback();
+      });
+      const primera = salir.first();
+      await primera.focus();
+      await page.keyboard.press('Enter');
+      // Mientras sale, es el mismo botón («Saliendo…», ocupado) y conserva el foco.
+      const saliendo = page.getByRole('button', { name: 'Saliendo…' }).filter({ visible: true });
+      await expect(saliendo).toBeFocused();
+      await expect(saliendo).toHaveAttribute('aria-busy', 'true');
+      soltar();
       await expect(salir).toHaveCount(antes - 1);
+      // Al salir bien: el foco pasa al título del bloque y el lector oye «Saliste de la lista.».
+      await expect(page.getByRole('heading', { name: 'Lista de espera' }).filter({ visible: true })).toBeFocused();
+      await expect(page.getByRole('status').filter({ hasText: 'Saliste de la lista.' })).toHaveCount(1);
+      await page.unroute('**/*');
+      // A6 con la última fila: el bloque «Lista de espera» se va y el foco pasa al título de la página («Mis clases»).
+      for (let n = await salir.count(); n > 1; n--) {
+        await salir.first().click();
+        await expect(salir).toHaveCount(n - 1);
+      }
+      // El anuncio de las salidas de antes: la última tiene que poner uno nuevo (otro nodo en la región viva, que el lector
+      // vuelve a leer), no dejar el mismo texto de antes.
+      const anuncio = page.getByRole('status').filter({ hasText: 'Saliste de la lista.' }).locator('span');
+      const anuncioAntes = (await anuncio.elementHandle())!;
+      await salir.first().focus();
+      await page.keyboard.press('Enter');
+      await expect(salir).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Lista de espera' })).toHaveCount(0);
+      await expect(page.locator('#mis-clases-t')).toBeFocused();
+      await expect.poll(() => anuncioAntes.evaluate((n) => n.isConnected), { message: 'la última salida pone un anuncio nuevo' }).toBe(false);
+      await expect(anuncio).toHaveCount(1);
     });
   });
 
@@ -257,6 +292,36 @@ for (const [proyecto, ancho] of ANCHOS) {
       await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
       await expect(ventana(page)).toHaveCount(0);
       await expect(verlo(page)).toHaveCount(2);
+    });
+
+    // C8 (espera-12, DESIGN_RULES §6): a 360 «Tu lugar te espera» se encimaba con la hora (y con «10:00 AM», más). En la
+    // tarjeta angosta cede primero el ícono y, si aún no cabe, el texto baja a dos renglones; la hora no se toca.
+    test('por día a 360: la hora y «Tu lugar te espera» no se enciman, ni con «10:00»; a 390 con su ícono', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto || ancho !== 'cel', 'La tarjeta de celular');
+      await visit(page, '/');
+      for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      const dias = page.getByRole('group', { name: 'Días' }).getByRole('button');
+      const tarjeta = page.getByRole('main').locator(`a[href^="/clase/${casos(ancho).oferta}"]`).filter({ visible: true, hasNotText: /^Verlo$/ });
+      for (let i = 0, n = await dias.count(); i < n && !(await tarjeta.count()); i++) {
+        await dias.nth(i).click();
+        await expect(dias.nth(i)).toHaveAttribute('aria-pressed', 'true');
+      }
+      const estado = tarjeta.getByText('Tu lugar te espera').filter({ visible: true });
+      /** Del final de la hora al principio de lo escrito del estado (con `Range`: la letra, no su caja). */
+      const aire = (hora?: string) =>
+        tarjeta.evaluate((a, h) => {
+          const hora = a.querySelector('span.tabular-nums')!;
+          if (h) hora.firstChild!.textContent = h;
+          const texto = [...a.querySelectorAll('span')].find((s) => s.checkVisibility() && s.textContent === 'Tu lugar te espera')!;
+          const caja = (n: Node) => { const r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()]; };
+          return Math.min(...caja(texto).map((r) => r.left)) - Math.max(...caja(hora).map((r) => r.right));
+        }, hora);
+      await expect(estado.locator('svg')).toBeVisible();
+      expect(await aire()).toBeGreaterThanOrEqual(12);
+      await page.setViewportSize({ width: 360, height: 800 });
+      await expect(estado.locator('svg')).toBeHidden();
+      expect(await aire()).toBeGreaterThanOrEqual(12);
+      expect(await aire('10')).toBeGreaterThanOrEqual(12);
     });
 
     test('en «cambiar de clase» no hay lista de espera ni el renglón «Verlo» (aunque lo haya cerrado)', async ({ page }, info) => {
@@ -467,7 +532,26 @@ for (const [proyecto, ancho] of ANCHOS) {
       const boleto = page.getByRole('article', { name: /^Se liberó tu lugar/ }).filter({ visible: true });
       const renglon = boleto.locator('p').filter({ hasText: 'Ya no te quedan clases.' });
       await expect(renglon).toBeVisible();
-      await expect(boleto.getByRole('button', { name: /^Tomar mi lugar/ })).toBeDisabled();
+      const tomarSin = boleto.getByRole('button', { name: /^Tomar mi lugar/ });
+      await expect(tomarSin).toBeDisabled();
+      // A5: apagado sin salir del orden de Tab, y nombra su porqué.
+      await expect(tomarSin).toHaveAttribute('aria-disabled', 'true');
+      await expect(tomarSin).not.toHaveAttribute('disabled');
+      await expect(tomarSin).toHaveAccessibleDescription(/Ya no te quedan clases\./);
+      // Con Enter no toma nada: ninguna acción sale al servidor y se queda en Mis clases con el foco en el botón.
+      const acciones: string[] = [];
+      const anotar = (r: import('@playwright/test').Request) => {
+        if (r.method() === 'POST' && r.headers()['next-action'] !== undefined) acciones.push(r.url());
+      };
+      page.on('request', anotar);
+      await tomarSin.focus();
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(800);
+      page.off('request', anotar);
+      expect(acciones).toEqual([]);
+      await expect(page).toHaveURL(/\/mis-clases$/);
+      await expect(tomarSin).toBeFocused();
+      await expect(tomarSin).not.toHaveAttribute('aria-busy');
       if (!esComputadora(page)) {
         await expect(renglon.getByRole('link', { name: 'Ver paquetes' })).toHaveAttribute('href', '/paquetes');
         return;
@@ -587,11 +671,19 @@ for (const [proyecto, ancho] of ANCHOS) {
       await Promise.all([respuestaDeAccion(page), ventana(page).getByRole('button', { name: 'No lo quiero' }).click()]);
       // La acción terminó (el botón ya no dice «Saliendo de la lista…») con la página nueva, que ya no trae esta oferta: la
       // ventana sigue, con el renglón, sin que la siguiente la reemplace a media lectura.
-      await expect(ventana(page).getByRole('button', { name: 'No lo quiero' })).toBeEnabled();
       await expect(ventana(page).getByRole('status').filter({ hasText: YA_TOMADO })).toBeVisible();
+      // D-56 (J2): sin reloj, sin «Tomar mi lugar» ni «No lo quiero»; un solo botón, «Ver en Mis clases», con el foco.
+      await expect(ventana(page).getByRole('timer')).toHaveCount(0);
+      await expect(ventana(page).getByText('para tomarlo')).toHaveCount(0);
+      // Sin el plazo ni qué clase usa: la lista no se pinta (no solo se esconde).
+      await expect(ventana(page).getByText(/^Te lo guardamos hasta/)).toHaveCount(0);
+      await expect(ventana(page).getByRole('button', { name: /Tomar mi lugar|No lo quiero/ })).toHaveCount(0);
+      const ver = ventana(page).getByRole('link', { name: 'Ver en Mis clases' });
+      await expect(ver).toHaveAttribute('href', '/mis-clases');
+      await expect(ver).toBeFocused();
+      // Su foto (`2e-oferta-ya-tomado`) la saca capturas-2e.alumna.ts, en la red.
       await expect(ventana(page).getByText('Lista de espera · 1 de 2')).toBeVisible();
       await expect(ventana(page).getByText(/^También se liberó tu lugar/)).toBeVisible();
-      await expect(ventana(page).getByRole('button', { name: 'No lo quiero' })).not.toHaveAttribute('data-failed');
       await revisarAccesibilidad(page, '[role="dialog"]');
       // D-31: con el lugar ya tomado no queda nada que decidir; la ✕ solo se llama «Cerrar».
       await expect(ventana(page).getByRole('button', { name: 'Cerrar y decidir después' })).toHaveCount(0);
@@ -626,7 +718,7 @@ for (const [proyecto, ancho] of ANCHOS) {
     test.describe.configure({ retries: 0 });
     test.use({ storageState: sesionYa('reloj', ancho) });
 
-    test('con «Ya tomaste», aunque falle «Tomar mi lugar», el reloj en cero cierra la ventana sin «Se acabó el tiempo» y el foco no se pierde', async ({ page, context }, info) => {
+    test('con «Ya tomaste», el reloj (que ya no se ve) en cero cierra la ventana sin «Se acabó el tiempo» y el foco no se pierde', async ({ page, context }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       await page.clock.install({ time: new Date() });
       await visit(page, '/');
@@ -635,13 +727,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await ventana(page).getByRole('button', { name: 'No lo quiero' }).click();
       const renglon = ventana(page).getByRole('status').filter({ hasText: YA_TOMADO });
       await expect(renglon).toBeVisible();
-      // Sin internet, «Tomar mi lugar» falla: el renglón sigue (lo guarda el aviso).
-      const ruta = '**/*';
-      await page.route(ruta, (route) => (route.request().method() === 'POST' && route.request().headers()['next-action'] !== undefined ? route.abort('internetdisconnected') : route.fallback()));
-      await ventana(page).getByRole('button', { name: 'Tomar mi lugar' }).click();
-      await expect(ventana(page).getByRole('button', { name: 'Tomar mi lugar' })).toHaveAttribute('data-failed', 'true');
-      await expect(renglon).toBeVisible();
-      await page.unroute(ruta);
+      await expect(ventana(page).getByRole('link', { name: 'Ver en Mis clases' })).toBeVisible();
       // La oferta dura 4 horas: el reloj del aparato pasa de su hora.
       await page.clock.fastForward('04:10:00');
       await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -682,6 +768,39 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(linea).toBeVisible();
       soltar();
       await expect(page).toHaveURL(/\/hecha$/);
+    });
+  });
+
+  // A6 con «No lo quiero» del boleto de Mis clases: la misma Yara de arriba, con el lugar que le queda (o el primero, si
+  // esta prueba corre sola). Sin filas que esperan, el foco va al título de la página y se anuncia «Saliste de la lista.».
+  test.describe(`Se liberó tu lugar: «No lo quiero» en Mis clases (${ancho})`, () => {
+    test.describe.configure({ retries: 0 });
+    test.use({ storageState: sesionYa('yendo', ancho) });
+
+    test('«No lo quiero» en el boleto: «Saliendo…» en el mismo botón y, al salir, el foco al título de la página', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, OTRO);
+      await visit(page, '/mis-clases');
+      const no = page.getByRole('button', { name: /^No lo quiero/ }).filter({ visible: true });
+      const antes = await no.count();
+      expect(antes).toBeGreaterThanOrEqual(1);
+      let soltar: () => void = () => undefined;
+      const puerta = new Promise<void>((r) => (soltar = r));
+      await page.route('**/*', async (route) => {
+        if (route.request().method() !== 'POST' || route.request().headers()['next-action'] === undefined) return route.fallback();
+        await puerta;
+        await route.fallback();
+      });
+      await no.first().focus();
+      await page.keyboard.press('Enter');
+      const saliendo = page.getByRole('button', { name: 'Saliendo…' }).filter({ visible: true });
+      await expect(saliendo).toBeFocused();
+      await expect(saliendo).toHaveAttribute('aria-busy', 'true');
+      soltar();
+      await expect(no).toHaveCount(antes - 1);
+      await expect(page.getByRole('heading', { name: 'Lista de espera' })).toHaveCount(0);
+      await expect(page.locator('#mis-clases-t')).toBeFocused();
+      await expect(page.getByRole('status').filter({ hasText: 'Saliste de la lista.' })).toHaveCount(1);
+      await page.unroute('**/*');
     });
   });
 }

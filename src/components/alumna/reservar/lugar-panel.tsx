@@ -98,6 +98,7 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
   const fallaId = useId();
   const llenaId = useId();
   const sinCobroId = useId();
+  const porqueId = useId();
   useEffect(() => {
     if (!r.llena) return;
     salida.current?.focus();
@@ -139,11 +140,12 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
           </>
         ) : (
           <>
-            <AButton block disabled>
+            {/* A5: apagado sin salir del orden de Tab, con la frase del porqué (`aria-describedby`). */}
+            <AButton block apagado aria-describedby={porqueId}>
               Reservar el lugar {number ?? ''}
             </AButton>
             <div className="ap-r flex w-full items-center justify-between gap-3 text-left">
-              <span className="text-sm text-(--a-txt2) [text-wrap:balance]">{fijaN(clase.credit.frase)}</span>
+              <span id={porqueId} className="text-sm text-(--a-txt2) [text-wrap:balance]">{fijaN(clase.credit.frase)}</span>
               <Link href={clase.credit.accion.href} className={cn(aButton({ variant: 'outline', size: 'sm' }), 'shrink-0')}>
                 {clase.credit.accion.label}
               </Link>

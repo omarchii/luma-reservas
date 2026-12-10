@@ -1,4 +1,4 @@
-import { Layers } from 'lucide-react';
+import { Layers2 } from 'lucide-react';
 import type { Plan } from '@/lib/alumna/precios';
 import { cn } from '@/lib/utils';
 
@@ -12,7 +12,7 @@ export function SinPaquetes() {
   return (
     <div className="flex items-center gap-3.5 rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow)">
       <span aria-hidden className="grid size-6 shrink-0 place-items-center">
-        <Layers className="size-5" strokeWidth={1.6} />
+        <Layers2 className="size-5" strokeWidth={1.6} />
       </span>
       <span className="flex flex-col gap-0.5">
         <b className="font-medium">Por ahora no hay paquetes a la venta.</b>

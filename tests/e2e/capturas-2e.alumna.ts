@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ANCHOS, casos, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, esComputadora, visit } from './alumna-helpers';
+import { ANCHOS, casos, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, escribirCodigo, esComputadora, pedirCodigo, visit } from './alumna-helpers';
 import { fotoFija, fotoFijaDe } from './capturas-comun';
 
 // Capturas de las pantallas del 2e-espera, para compararlas con el dibujo (Ph2sLS… v4, `node herramientas\ver.cjs e1`).
@@ -8,7 +8,8 @@ import { fotoFija, fotoFijaDe } from './capturas-comun';
 // Se corre sola (`... playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora capturas-2e`).
 // Casi solo mira: no toma lugares. Elena se anota en la clase llena y sale enseguida (queda como estaba); las demás
 // acciones se cortan antes de llegar (`detenerAcciones`): Olga no toma ni suelta sus lugares (la ✕ solo se recuerda en
-// la sesión del navegador de la prueba). Al pasar a la semana se guarda la vista de la alumna
+// la sesión del navegador de la prueba). Solo Yara (`cap2e-yatomado-<ancho>`, de e2e-prepare.ts con CAPTURAS) toma su
+// lugar, en una clase que nadie más ve. Al pasar a la semana se guarda la vista de la alumna
 // (`saveScheduleViewAction`): cada prueba regresa a «Ver el día» al final, para que Elena y Olga abran por día en las
 // pruebas de la tarea 13. Así puede ir antes o después de las demás.
 // Cada captura sale con fotoFija (capturas-comun.ts), como la red de la base compartida (pnpm red alumna): sin animaciones
@@ -57,14 +58,27 @@ async function volverAlDia(page: Page) {
   ]);
 }
 
-/** Solo computadora: la celda de su lista con el cursor encima (`.ln.pc.fxt button.pcw-c:hover`). */
+/**
+ * Solo computadora: la celda de su lista con el cursor encima (`.ln.pc.fxt button.pcw-c:hover`).
+ * La semana es más alta que la ventana: para sacarla entera, Playwright mueve la página (o agranda la ventana) ya con el
+ * cursor puesto, y el cursor, que no se mueve, quedaba sobre otra celda o sobre ninguna. Por eso la ventana se agranda
+ * antes de poner el cursor, hasta que cabe toda la página, y se comprueba que sigue sobre la celda antes y después.
+ */
 async function fotoAlPasar(page: Page, nombre: RegExp, archivo: string) {
   if (!esComputadora(page)) return;
-  const celda = page.getByRole('main').getByRole('link', { name: nombre }).filter({ visible: true }).first();
+  const semana = page.getByRole('region', { name: 'Las clases de la semana' });
+  const celda = semana.getByRole('link', { name: nombre }).filter({ visible: true }).first();
+  const encima = () => celda.evaluate((e) => e.matches(':hover'));
+  const vista = page.viewportSize()!;
+  await page.setViewportSize({ width: vista.width, height: Math.max(vista.height, await page.evaluate(() => document.documentElement.scrollHeight)) });
+  await expect(semana).toBeInViewport({ ratio: 1 });
   await celda.hover();
-  await page.waitForTimeout(600);
-  await fotoFijaDe(page.getByRole('region', { name: 'Las clases de la semana' }), `fidelidad/alumna/computadora/2e-${archivo}.png`);
+  // La celda en carbón, con su transición ya terminada.
+  await expect(celda).toHaveCSS('background-color', 'rgb(44, 44, 44)');
+  await fotoFijaDe(semana, `fidelidad/alumna/computadora/2e-${archivo}.png`);
+  expect(await encima(), 'el cursor sigue sobre la celda después de la foto').toBe(true);
   await page.mouse.move(0, 0);
+  await page.setViewportSize(vista);
 }
 
 /**
@@ -346,6 +360,33 @@ for (const [proyecto, ancho] of ANCHOS) {
       await foto(page, 't12-irene-vence-fallo');
       await fotoEnAnchos(page, 't12-irene-vence-fallo');
       await page.close();
+    });
+
+    // D-56: Yara toma su lugar en otra pestaña y aquí dice «No lo quiero»: la ventana se queda con «Ya tomaste este
+    // lugar», sin reloj y con un solo botón. Tiene su propia alumna por ancho (toma el lugar de verdad).
+    test('Yara: «Ya tomaste este lugar»', async ({ browser }, info) => {
+      test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
+      const viewport = ancho === 'compu' ? { width: 1280, height: 900 } : info.project.use.viewport;
+      const context = await browser.newContext({ viewport, userAgent: info.project.use.userAgent, baseURL: info.project.use.baseURL, isMobile: info.project.use.isMobile, hasTouch: info.project.use.hasTouch, deviceScaleFactor: info.project.use.deviceScaleFactor });
+      const page = await context.newPage();
+      await visit(page, '/entrar');
+      await pedirCodigo(page, `cap2e-yatomado-${ancho}@prueba.mx`);
+      await escribirCodigo(page);
+      const ventana = page.getByRole('dialog', { name: /Se liberó tu/ });
+      await expect(ventana).toBeVisible({ timeout: 45_000 });
+
+      const otra = await context.newPage();
+      await visit(otra, '/');
+      await otra.getByRole('dialog').getByRole('button', { name: 'Tomar mi lugar' }).click();
+      // La primera vez que esta máquina abre «hecha», el servidor la compila.
+      await expect(otra).toHaveURL(/\/hecha$/, { timeout: 45_000 });
+      await otra.close();
+
+      await ventana.getByRole('button', { name: 'No lo quiero' }).click();
+      await expect(ventana.getByRole('status').filter({ hasText: 'Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.' })).toBeVisible();
+      await expect(ventana.getByRole('link', { name: 'Ver en Mis clases' })).toBeVisible();
+      await fotoVentana(page, 'oferta-ya-tomado');
+      await context.close();
     });
   });
 }

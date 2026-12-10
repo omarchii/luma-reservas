@@ -59,8 +59,9 @@ export function BorrarSalud({ open, onClose, onBorrada, focoAlBorrar }: Props) {
   return (
     <ASheet open={open} onClose={borrando ? undefined : onClose} size="pregunta" finalFocus={() => (borrada ? (focoAlBorrar() ?? true) : true)}>
       {/* `.hoja.d2-ca .hoja-c` (mas-2d.css:314): la cabeza al centro, sin aire arriba, 40 px a los lados (la ✕ no tapa el
-          título) y el título parejo en dos renglones (`text-wrap: balance`); 24 px en celular y 28 en computadora. */}
-      <ASheetHeader center compact title="¿Borrar tus datos de salud?" className="px-10 pt-0 [&_h2]:[text-wrap:balance]" />
+          título) y el título parejo en dos renglones (`text-wrap: balance`); 24 px en celular y 28 en computadora. La ✕ va al ras de arriba del
+          renglón con su tache de 18 (`cerrarAlRas`, `.d2-ca .hoja-c>.circ`), no 12 px más arriba como en las demás hojas centradas. */}
+      <ASheetHeader center cerrarAlRas compact title="¿Borrar tus datos de salud?" className="px-10 [&_h2]:[text-wrap:balance]" />
       {/* `.tj.d2-qpb.f2-bol`: una tarjeta (16 × 18), 12 px entre renglones; cada renglón con su línea arriba y 12 px
           de aire (`.d2-qpb .d2-us`), al centro con el texto a la izquierda, y el ícono en tierra, 3 px abajo. */}
       <div className="flex flex-col gap-3 rounded-[24px] border border-transparent bg-(--a-card) px-[18px] py-4 shadow-(--a-card-shadow)">
