@@ -1,4 +1,4 @@
-import { test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { CLAVE_CAMPANA } from '../../src/lib/panel/campanita';
 import { fotoFija } from './capturas-comun';
 import { COACH_INICIO, DUENA, RECEPCION, inicioListo, visit } from './helpers';
@@ -74,7 +74,46 @@ test.describe('La foto y el saludo', () => {
   });
 });
 
-test.describe('Te esperan', () => {});
+test.describe('Te esperan', () => {
+  // Con cosas pendientes salen en «un día normal», arriba. Aquí, al día, y los círculos de cada quien con todas sus pantallas.
+  for (const [quien, sesion] of QUIENES) {
+    test.describe(quien, () => {
+      test.use({ storageState: sesion });
+      test('al día', async ({ page }, info) => {
+        await recorrer(page, info, `${quien}-aldia`, () => visit(page, '/panel/muestrario/inicio?estado=aldia'));
+        if (info.project.name !== 'telefono') return;
+        await page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
+        await foto(page, 390, `${quien}-aldia-letra`);
+      });
+    });
+  }
+
+  test.describe('lo que no está en la semilla', () => {
+    test.use({ storageState: DUENA });
+    test('con cambios sin publicar', async ({ page }, info) => {
+      test.skip(!anchosDe(info).length, 'Solo teléfono y computadora');
+      await visit(page, '/panel/estudio');
+      await page.getByRole('button', { name: 'Cambiar contacto' }).click();
+      const hoja = page.getByRole('dialog', { name: 'Contacto' });
+      await hoja.getByLabel('Teléfono').fill(`+52 998 ${String(Date.now()).slice(-7)}`);
+      await hoja.getByRole('button', { name: 'Guardar' }).click();
+      await expect(hoja).toBeHidden();
+      await recorrer(page, info, 'ger-publicar', () => abrirInicio(page));
+    });
+  });
+
+  test.describe('«Ya lo vi» sin red', () => {
+    test.use({ storageState: COACH_INICIO });
+    test('el error en la tarjeta', async ({ page }, info) => {
+      await page.route('**/panel', (r) => (r.request().method() === 'POST' ? r.abort() : r.continue()));
+      await recorrer(page, info, 'coach-error', async () => {
+        await abrirInicio(page);
+        await page.getByRole('button', { name: /^Ya lo vi/ }).click();
+        await expect(page.getByRole('alert').filter({ hasText: 'Revisa tu internet' })).toBeVisible();
+      });
+    });
+  });
+});
 
 test.describe('Hacer algo', () => {});
 

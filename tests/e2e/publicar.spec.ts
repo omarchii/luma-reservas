@@ -2,7 +2,7 @@ import { rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { SALE_AL_PUBLICAR } from '../../src/components/publish/listo-publicar';
-import { COACH, DUENA, reload, visit } from './helpers';
+import { COACH, DUENA, inicioListo, reload, visit } from './helpers';
 
 // El servidor de pruebas lee este archivo (playwright.config): "falla" hace que la publicación termine mal.
 // Sin archivo, todo sale bien. Cada prueba lo pone si lo necesita y se borra al terminar.
@@ -24,6 +24,8 @@ async function cambiarTelefono(page: Page, telefono: string) {
 }
 const telefonoNuevo = () => String(Date.now()).slice(-7).replace(/^(\d{3})(\d{4})$/, '+52 998 $1 $2');
 const renglon = (scope: Page | Locator) => scope.getByRole('listitem').filter({ hasText: PHONE_CHANGE });
+/** La tarjeta de los cambios sin publicar, en «Te esperan» del Inicio (spec del panel, parte 2, 5.2). */
+const tarjetaDePublicar = (page: Page) => page.getByRole('region', { name: /^Te esperan/ }).getByRole('listitem').filter({ hasText: /^Hay \d+ cambios? sin publicar en tu página/ });
 /** El aviso de que no se pudo publicar: una frase en tierra que toma el foco. */
 const fallo = (p: Page) => p.getByRole('alert').filter({ hasText: 'No se pudo publicar' });
 
@@ -112,11 +114,9 @@ test.describe('publicar (dueña)', () => {
     await expect(page.getByRole('region', { name: 'Barra de arriba' }).getByRole('button', { name: /^Publicar/ })).toHaveCount(0);
   });
 
-  // El Inicio nuevo ya no tiene la portada: el panel lateral se abre desde la tarjeta «Hay N cambios sin publicar en tu
-  // página» de «Te esperan» (spec 5.2). Estas dos se prenden con ella (tarea 11 del plan del Inicio).
-  const tarjetaDePublicar = (page: Page) => page.getByRole('region', { name: /^Te esperan/ }).getByRole('listitem').filter({ hasText: /^Hay \d+ cambios? sin publicar en tu página/ });
+  // En el Inicio, el panel lateral se abre desde la tarjeta «Hay N cambios sin publicar en tu página» de «Te esperan».
 
-  test.fixme('en computadora, el panel lateral se abre desde el Inicio', async ({ page, isMobile }) => {
+  test('en computadora, el panel lateral se abre desde el Inicio', async ({ page, isMobile }) => {
     test.skip(isMobile, 'Solo computadora');
     await cambiarTelefono(page, telefonoNuevo());
     await visit(page, '/panel');
@@ -130,7 +130,7 @@ test.describe('publicar (dueña)', () => {
     await expect(abrir).toBeFocused();
   });
 
-  test.fixme('en computadora, Inicio abre el panel y "Volver al inicio" lo cierra', async ({ page, isMobile }) => {
+  test('en computadora, Inicio abre el panel y "Volver al inicio" lo cierra', async ({ page, isMobile }) => {
     test.skip(isMobile, 'Solo computadora');
     await cambiarTelefono(page, telefonoNuevo());
     await visit(page, '/panel');
@@ -196,8 +196,10 @@ test.describe('Mi perfil (coach)', () => {
     await visit(page, '/panel');
     await expect(page.getByRole('link', { name: /^Publicar/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Publicar/ })).toHaveCount(0);
-    await expect(page.getByText('Revisar y publicar')).toHaveCount(0);
-    await expect(page.getByText('Publicando tu página…')).toHaveCount(0);
+    await inicioListo(page);
+    await expect(page.getByRole('region', { name: /^Te esperan/ })).toBeVisible();
+    await expect(tarjetaDePublicar(page)).toHaveCount(0);
+    await expect(page.getByText(/publicando/i)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Reintentar' })).toHaveCount(0);
   });
 

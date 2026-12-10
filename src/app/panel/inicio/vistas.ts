@@ -6,6 +6,7 @@ import type { Quien } from '@/lib/equipo/inicio/saludo';
 import type { Tarjeta } from '@/lib/equipo/inicio/te-esperan';
 import type { DiaCoach } from '@/lib/equipo/inicio/textos';
 import type { Renglon } from '@/lib/equipo/inicio/ultimo';
+import { TeEsperan } from './te-esperan';
 
 /*
  * Cómo se dibuja cada sección del Inicio. La usan la pieza de servidor (secciones.tsx) y «Intentar de nuevo» (seccion.tsx),
@@ -32,7 +33,7 @@ export type PropsVista<S extends Seccion> = { datos: DatosDeSeccion[S]; quien: Q
 const SinVista = () => null;
 
 export const VISTAS: { [S in Seccion]: ComponentType<PropsVista<S>> } = {
-  'te-esperan': SinVista,
+  'te-esperan': TeEsperan,
   celebrar: SinVista,
   clases: SinVista,
   seguimiento: SinVista,
