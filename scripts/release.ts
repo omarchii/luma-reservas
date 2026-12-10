@@ -2,7 +2,7 @@ import './_env';
 import { closeDb, databaseUrl, db } from '../src/db';
 import { runMigrations } from '../src/db/migrate';
 import { seedContent } from '../src/lib/content/seed';
-import { LOTE_AJUSTES, LOTE_ALUMNAS, LOTE_RESERVAS, repartirPermisosNuevos } from '../src/lib/permissions/reparto';
+import { LOTE_AJUSTES, LOTE_ALUMNAS, LOTE_RESERVAS, repartirNotaTodas, repartirPermisosNuevos } from '../src/lib/permissions/reparto';
 import { syncCatalog } from '../src/lib/permissions/service';
 import { avisarQuedaronSinPuesto, comprobarPuestosDeSiempre } from '../src/lib/puestos/sin-puesto';
 
@@ -16,6 +16,8 @@ async function main() {
   console.log('[release] permisos repartidos:', await repartirPermisosNuevos(db, LOTE_RESERVAS));
   console.log('[release] permisos de Alumnas repartidos:', await repartirPermisosNuevos(db, LOTE_ALUMNAS));
   console.log('[release] permisos de Ajustes repartidos:', await repartirPermisosNuevos(db, LOTE_AJUSTES));
+  // Después de syncCatalog (ya sumó `clases.nota_todas` a las plantillas de Gerencia y Recepción) y de los lotes.
+  console.log('[release] la nota en todas las clases, repartida:', await repartirNotaTodas(db));
   await seedContent(db);
   console.log('[release] permisos, plantillas y datos al día');
   // Una sola vez, con la migración de los puestos: los nombres de quienes quedaron sin puesto (spec del panel, sección 9).

@@ -102,3 +102,39 @@ export async function repartirPermisosNuevos(db: DbOrTx, lote: Lote): Promise<nu
     return dados;
   });
 }
+
+/** La clave de estado del reparto de «Escribir la nota en todas las clases». */
+export const REPARTO_NOTA_TODAS: StateKey = 'permisos.reparto.nota-todas';
+
+/**
+ * Una sola vez (sección 12 de la spec del panel): «Escribir la nota en todas las clases» a las cuentas de Gerencia y de
+ * Recepción que ya tienen guardada «Escribir la nota de las clases que da», y a Soporte. A quien se le quitó la nota no se
+ * le da, ni a Coach ni a un puesto agregado ni a una cuenta sin puesto: así nadie gana ni pierde lo que tenía cuando la
+ * nota de todas era «por no ser coach» (decisión 12). No cabe en un lote: un lote da lo de la plantilla sin mirar lo que la
+ * cuenta tiene, y `syncCatalog` ya sumó el permiso a las plantillas de Gerencia y Recepción (se lo daría a quien se le
+ * quitó la nota). Mismo candado y misma forma que los lotes: con dos release a la vez, el segundo encuentra el estado y
+ * da 0. Correr después de `syncCatalog` (el permiso tiene que estar en `permission`) y de los lotes.
+ */
+export async function repartirNotaTodas(db: DbOrTx): Promise<number> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:permisos.reparto'))`);
+    if (await readState(tx, REPARTO_NOTA_TODAS)) return 0;
+    const conNota = await tx
+      .select({ id: user.id })
+      .from(user)
+      .innerJoin(userPermission, and(eq(userPermission.userId, user.id), eq(userPermission.permissionKey, 'clases.nota')))
+      .where(inArray(user.role, ['duena', 'recepcion']));
+    const soporte = await tx.select({ id: user.id }).from(user).where(eq(user.support, true));
+    const ids = [...new Set([...conNota, ...soporte].map((c) => c.id))];
+    const dados =
+      ids.length === 0
+        ? []
+        : await tx
+            .insert(userPermission)
+            .values(ids.map((userId) => ({ userId, permissionKey: 'clases.nota_todas' })))
+            .onConflictDoNothing()
+            .returning({ userId: userPermission.userId });
+    await writeState(tx, REPARTO_NOTA_TODAS, { at: new Date().toISOString(), dados: dados.length });
+    return dados.length;
+  });
+}
