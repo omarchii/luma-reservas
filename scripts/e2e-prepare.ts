@@ -108,6 +108,28 @@ async function main() {
     // Sofía ya tiene una reserva (la última clase de la semana): así tiene «Tu próxima clase» y sus reservas no son la primera.
     const [ultima] = await db.select({ id: classSession.id }).from(classSession).where(lte(classSession.localDate, addDays(hoy, 6))).orderBy(desc(classSession.startsAt)).limit(1);
     await book(db, { kind: 'alumna', id: sofia.id }, { studentId: sofia.id, classId: ultima.id }, ahora);
+    // Solo para las capturas de Ajustes (CAPTURAS_AJUSTES=1; plan de Ajustes, C2): Carla reservada en la primera clase de
+    // la tarde de la primera fecha que las alumnas aún no ven (hoy + 8, o el lunes si cae en domingo). Cambiar la coach de
+    // ese turno desde esa fecha la deja «como está» (duda 6). Con la red sola (CAPTURAS=1) no se crea: la red no cambia.
+    if (process.env.CAPTURAS_AJUSTES) {
+      const { booking: reserva, reformer } = await import('../src/db/schema');
+      const { studioTime, weekdayOf } = await import('../src/lib/booking/time');
+      let fecha = addDays(hoy, 8);
+      if (weekdayOf(fecha) === 6) fecha = addDays(fecha, 1);
+      const delDia = await db
+        .select({ id: classSession.id, startsAt: classSession.startsAt })
+        .from(classSession)
+        .where(and(eq(classSession.localDate, fecha), eq(classSession.status, 'programada')))
+        .orderBy(asc(classSession.startsAt));
+      const clase = delDia.find((c) => studioTime(c.startsAt) >= '14:00') ?? delDia[0];
+      const ocupados = new Set((await db.select({ id: reserva.reformerId }).from(reserva).where(eq(reserva.classId, clase.id))).map((r) => r.id));
+      const lugar = (await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true)).orderBy(asc(reformer.number))).find((r) => !ocupados.has(r.id))!;
+      const [carla] = await db.select({ id: student.id }).from(student).where(eq(student.email, 'carla@prueba.mx'));
+      const packageId = await grantPackage(db, sistema, { studentId: carla.id, typeKey: '8' }, ahora);
+      await db.insert(reserva).values({ studentId: carla.id, classId: clase.id, reformerId: lugar.id, packageId, status: 'reservada' });
+      const hora = studioTime(clase.startsAt);
+      writeFileSync(`${FIXTURES}/ajustes.json`, JSON.stringify({ seQueda: { fecha, weekday: weekdayOf(fecha), turno: hora >= '14:00' ? 'tarde' : 'manana', hora } }, null, 2));
+    }
     const otra = (email: string, name: string) => ({ id: randomUUID(), name, lastName: 'Prueba', email, ...datos() });
     for (const ancho of ['cel', 'compu']) {
       // Su correo no es nueva-…: ese lo usa la cuenta nueva de entrar.alumna.ts (2b), que tiene que no existir.
