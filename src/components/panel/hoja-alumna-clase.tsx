@@ -173,7 +173,7 @@ export function DetalleAlumnaClase({ datos, pila, className }: { datos: AlumnaDe
   // Escrita como en la lista de la clase y en su ficha: «Rodilla derecha · Embarazo».
   const cuidar = [s?.lesion, s?.embarazo ? 'Embarazo' : null].filter(Boolean).join(' · ');
   // Puede venir solo el nombre o solo el teléfono (`saludDe`).
-  const llamarA = s?.emergencia ? [s.emergencia.nombre, s.emergencia.telefono && displayPhone(s.emergencia.telefono)].filter(Boolean).join(' · ') : '';
+  const llamarA = s?.emergencia;
   return (
     <div className={cn('flex flex-col gap-3 text-[0.9375rem] leading-[1.4] wrap-anywhere', className)}>
       <div>
@@ -197,7 +197,12 @@ export function DetalleAlumnaClase({ datos, pila, className }: { datos: AlumnaDe
           </span>
         </p>
       ) : null}
-      {llamarA ? <p className="text-[0.875rem] text-muted-ink">{`Si pasa algo: ${llamarA}`}</p> : null}
+      {llamarA ? (
+        <p className="text-[0.875rem] text-muted-ink">
+          {`Si pasa algo: ${llamarA.nombre}${llamarA.nombre && llamarA.telefono ? ' · ' : ''}`}
+          {llamarA.telefono ? <span className="whitespace-nowrap">{displayPhone(llamarA.telefono)}</span> : null}
+        </p>
+      ) : null}
       {datos.telefono ? <TelefonoConLigas telefono={datos.telefono} nombre={pila} /> : null}
     </div>
   );

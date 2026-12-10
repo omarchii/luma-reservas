@@ -63,9 +63,10 @@ describe('la alumna desde la clase', () => {
     const con = (salud: AlumnaDeLaClase['salud']) => cuerpo({ lectura: { tipo: 'lista', datos: { ...datos, salud } } });
     expect(con({ lesion: 'Rodilla derecha', embarazo: true, emergencia: null })).toContain('Rodilla derecha · Embarazo');
     const soloLlamar = con({ lesion: null, embarazo: false, emergencia: { nombre: 'Iván', telefono: '+52 998 300 1166' } });
-    expect(soloLlamar).toContain('Si pasa algo: Iván · 998 300 1166');
+    // El número no se parte entre dos renglones.
+    expect(soloLlamar).toMatch(/Si pasa algo: Iván · <span class="whitespace-nowrap">998 300 1166<\/span>/);
     expect(soloLlamar).not.toContain('Algo que cuidar.');
-    expect(con({ lesion: null, embarazo: false, emergencia: { nombre: '', telefono: '+52 998 300 1166' } })).toContain('Si pasa algo: 998 300 1166');
+    expect(con({ lesion: null, embarazo: false, emergencia: { nombre: '', telefono: '+52 998 300 1166' } })).toMatch(/Si pasa algo: <span[^>]*>998 300 1166</);
     expect(con({ lesion: null, embarazo: false, emergencia: { nombre: 'Iván', telefono: '' } })).toMatch(/Si pasa algo: Iván</);
   });
 
