@@ -49,11 +49,13 @@ describe('los 6 grupos de Permisos (sección 12 de la spec del panel; dibujo `PG
     for (const k of ['clases.nota', 'clases.nota_todas', 'clases.abrir'] as const) expect(delCatalogo(k).label).toBe(item(k).label);
   });
 
-  it('todo trae nombre y texto corto', () => {
-    for (const i of PERMISSION_GROUPS.flatMap((g) => g.items)) {
+  it('todo trae nombre; el texto corto, todos menos los cinco que van solo con su nombre (D-54, el usuario, 2026-12-09)', () => {
+    const items = PERMISSION_GROUPS.flatMap((g) => g.items);
+    for (const i of items) {
       expect(i.label).not.toBe('');
       expect(i.description).not.toBe('');
     }
+    expect(items.filter((i) => i.description === undefined).map((i) => i.key)).toEqual(['clases.nota_todas', 'clases.cancelar', 'clases.coach', 'salud.ver_propias', 'salud.ver_todas']);
   });
 
   it('la plantilla de fábrica: Gerencia y Recepción empiezan con «en todas»; Coach, no; los tres con «de las que da»', () => {
@@ -64,31 +66,28 @@ describe('los 6 grupos de Permisos (sección 12 de la spec del panel; dibujo `PG
   });
 });
 
-describe('los textos dicen la regla de hoy (casos de Fable del panel, 1, 5, 18 y 20)', () => {
-  const textos = (key: PermissionKey) => [delCatalogo(key).description, item(key).description];
+describe('el catálogo dice la regla de hoy (casos de Fable del panel, 1, 5, 18 y 20)', () => {
+  const texto = (key: PermissionKey) => delCatalogo(key).description;
 
   it('salud en sus clases: de hoy en adelante y de los últimos días, sin un número fijo (sale de un ajuste)', () => {
-    for (const t of textos('salud.ver_propias')) {
-      expect(t).toMatch(/de hoy en adelante y de los últimos días/i);
-      expect(t).not.toMatch(/\d/);
-    }
+    expect(texto('salud.ver_propias')).toMatch(/de hoy en adelante y de los últimos días/i);
+    expect(texto('salud.ver_propias')).not.toMatch(/\d/);
   });
 
   it('salud en todas las clases: sin ventana', () => {
-    for (const t of textos('salud.ver_todas')) expect(t).toContain('de cualquier fecha');
+    expect(texto('salud.ver_todas')).toContain('de cualquier fecha');
   });
 
   it('la nota: «de las que da», solo en las suyas; «en todas», en cualquiera que vea', () => {
-    expect(delCatalogo('clases.nota').description).toContain('en las clases que da');
-    expect(delCatalogo('clases.nota_todas').description).toContain('en cualquier clase que vea');
-    expect(item('clases.nota_todas').description).toContain('En cualquier clase que vea');
+    expect(texto('clases.nota')).toContain('en las clases que da');
+    expect(texto('clases.nota_todas')).toContain('en cualquier clase que vea');
   });
 
   it('una clase que no se dio se cancela ese mismo día', () => {
-    for (const t of textos('clases.cancelar')) expect(t).toContain('Una clase que no se dio, también ese mismo día.');
+    expect(texto('clases.cancelar')).toContain('Una clase que no se dio, también ese mismo día.');
   });
 
   it('la coach se cambia hasta que termina; si no ha empezado, se avisa', () => {
-    for (const t of textos('clases.coach')) expect(t).toMatch(/hasta que termina.*Si no ha empezado, se les avisa a las alumnas\./i);
+    expect(texto('clases.coach')).toMatch(/hasta que termina.*Si no ha empezado, se les avisa a las alumnas\./i);
   });
 });

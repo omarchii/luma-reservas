@@ -4,13 +4,14 @@ import type { PermissionKey } from './catalog';
  * Los 6 grupos de Permisos, en su orden (spec del panel, sección 12; dibujo `PG`, p3-linea.js:308-321). Los usan la cuenta
  * de una persona, la página del puesto y Agregar persona (B0, `GrupoPermisos`). Cubren todo el catálogo, cada permiso una
  * vez (lo comprueba tests/permissions-groups.test.ts). Los textos son los del dibujo, salvo los nombres que fija la
- * sección 12 y los textos donde una regla ya dijo qué tienen que decir (casos de Fable del panel 1, 5, 18 y 20).
+ * sección 12. Cinco van solo con su nombre, sin `description` (D-54; el usuario, 2026-12-09): la nota en todas, cancelar,
+ * cambiar de coach y los dos de salud. La regla completa de cada uno la dice `catalog.ts`.
  */
 export const GRUPO_IDS = ['clases', 'salud', 'alumnas', 'ajustes', 'pagina', 'accesos'] as const;
 export type GrupoId = (typeof GRUPO_IDS)[number];
 
 /** `id`: sin espacios ni acentos, para el id del título (`aria-labelledby` lee una lista de ids separados por espacio). */
-export type PermissionGroup = { id: GrupoId; title: string; items: { key: PermissionKey; label: string; description: string }[] };
+export type PermissionGroup = { id: GrupoId; title: string; items: { key: PermissionKey; label: string; description?: string }[] };
 
 export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
   {
@@ -22,15 +23,12 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: 'lista.pasar', label: 'Pasar lista en sus clases', description: 'Marcar quién llegó, ese día.' },
       { key: 'lista.corregir', label: 'Corregir una lista', description: 'Cuando la clase ya terminó.' },
       { key: 'clases.nota', label: 'Escribir la nota de las clases que da', description: 'Las alumnas nunca la ven.' },
-      // Sin dibujo (duda nueva: el texto corto de «en todas»; recomendado, este).
-      { key: 'clases.nota_todas', label: 'Escribir la nota en todas las clases', description: 'En cualquier clase que vea.' },
+      { key: 'clases.nota_todas', label: 'Escribir la nota en todas las clases' },
       { key: 'reservas.alumnas', label: 'Reservar por una alumna', description: 'Reservar, cambiar o cancelar.' },
       { key: 'pausas.contestar', label: 'Contestar pausas', description: 'Aceptar o no las que piden.' },
-      // El dibujo dice solo «Se les regresa su clase y se les avisa.»; la regla de ese mismo día, de los casos de Fable 1 (duda nueva).
-      { key: 'clases.cancelar', label: 'Cancelar una clase o un día', description: 'Se les regresa su clase y se les avisa. Una clase que no se dio, también ese mismo día.' },
+      { key: 'clases.cancelar', label: 'Cancelar una clase o un día' },
       { key: 'clases.mover', label: 'Mover una clase', description: 'A otra hora del mismo día.' },
-      // El dibujo dice solo «Solo esa clase.»; hasta cuándo y el aviso, de los casos de Fable 5 (duda nueva).
-      { key: 'clases.coach', label: 'Cambiar de coach un día', description: 'Solo esa clase, hasta que termina. Si no ha empezado, se les avisa a las alumnas.' },
+      { key: 'clases.coach', label: 'Cambiar de coach un día' },
       { key: 'clases.abrir', label: 'Agregar una clase o abrir un día antes', description: 'Fuera del horario de siempre.' },
     ],
   },
@@ -38,10 +36,8 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     id: 'salud',
     title: 'Salud',
     items: [
-      // El dibujo dice «De hoy y de los últimos días.»; «en adelante», de los casos de Fable 18 (duda nueva).
-      { key: 'salud.ver_propias', label: 'Ver lo de salud en sus clases', description: 'De hoy en adelante y de los últimos días.' },
-      // El dibujo dice «En cualquier clase y en la ficha.»; «de cualquier fecha», de los casos de Fable 20 (duda nueva).
-      { key: 'salud.ver_todas', label: 'Ver lo de salud de todas', description: 'En cualquier clase, de cualquier fecha, y en la ficha.' },
+      { key: 'salud.ver_propias', label: 'Ver lo de salud en sus clases' },
+      { key: 'salud.ver_todas', label: 'Ver lo de salud de todas' },
     ],
   },
   {

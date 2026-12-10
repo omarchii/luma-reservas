@@ -220,9 +220,11 @@ export function PermissionsCard({
                       <Pill tone="accent" className="min-h-[22px] w-max px-2.5 py-px">{`Extra para ${normalDe(role)}`}</Pill>
                     )}
                   </p>
-                  <p id={`perm-${p.key}-desc`} className="text-muted-foreground">
-                    {p.description}
-                  </p>
+                  {p.description && (
+                    <p id={`perm-${p.key}-desc`} className="text-muted-foreground">
+                      {p.description}
+                    </p>
+                  )}
                   {isLocked && (
                     <p id={`perm-${p.key}-lock`} className="mt-1 font-medium">
                       No puedes quitarte este permiso a ti.
@@ -237,7 +239,7 @@ export function PermissionsCard({
                   )}
                   <Switch
                     aria-labelledby={`perm-${p.key}-title`}
-                    aria-describedby={isLocked ? `perm-${p.key}-desc perm-${p.key}-lock` : `perm-${p.key}-desc`}
+                    aria-describedby={[p.description && `perm-${p.key}-desc`, isLocked && `perm-${p.key}-lock`].filter(Boolean).join(' ') || undefined}
                     aria-busy={saving || undefined}
                     checked={perms.has(p.key)}
                     disabled={isLocked || !active}

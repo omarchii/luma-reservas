@@ -210,7 +210,7 @@ export async function permisosGuardados(db: DbOrTx, userId: string): Promise<Set
 // src/lib/permissions/groups.ts (los usa B0)
 export const GRUPO_IDS = ['clases', 'salud', 'alumnas', 'ajustes', 'pagina', 'accesos'] as const;
 export type GrupoId = (typeof GRUPO_IDS)[number];
-export type PermissionGroup = { id: GrupoId; title: string; items: { key: PermissionKey; label: string; description: string }[] };
+export type PermissionGroup = { id: GrupoId; title: string; items: { key: PermissionKey; label: string; description?: string }[] };
 // src/lib/permissions/reparto.ts
 export const REPARTO_NOTA_TODAS: StateKey; // 'permisos.reparto.nota-todas'
 export async function repartirNotaTodas(db: DbOrTx): Promise<number>;
@@ -3149,7 +3149,7 @@ Qué hace:
 // src/lib/permissions/groups.ts (los usa B0)
 export const GRUPO_IDS = ['clases', 'salud', 'alumnas', 'ajustes', 'pagina', 'accesos'] as const;
 export type GrupoId = (typeof GRUPO_IDS)[number];
-export type PermissionGroup = { id: GrupoId; title: string; items: { key: PermissionKey; label: string; description: string }[] };
+export type PermissionGroup = { id: GrupoId; title: string; items: { key: PermissionKey; label: string; description?: string }[] };
 // src/lib/permissions/reparto.ts
 export const REPARTO_NOTA_TODAS: StateKey; // 'permisos.reparto.nota-todas'
 export async function repartirNotaTodas(db: DbOrTx): Promise<number>;
@@ -3263,7 +3263,7 @@ describe('los 6 grupos de Permisos (sección 12 de la spec del panel; dibujo `PG
 });
 
 describe('los textos dicen la regla de hoy (casos de Fable del panel, 1, 5, 18 y 20)', () => {
-  const textos = (key: PermissionKey) => [delCatalogo(key).description, item(key).description];
+  const textos = (key: PermissionKey) => [delCatalogo(key).description]; // los grupos ya no los traen (2026-12-09)
 
   it('salud en sus clases: de hoy en adelante y de los últimos días, sin un número fijo (sale de un ajuste)', () => {
     for (const t of textos('salud.ver_propias')) {
@@ -3279,7 +3279,7 @@ describe('los textos dicen la regla de hoy (casos de Fable del panel, 1, 5, 18 y
   it('la nota: «de las que da», solo en las suyas; «en todas», en cualquiera que vea', () => {
     expect(delCatalogo('clases.nota').description).toContain('en las clases que da');
     expect(delCatalogo('clases.nota_todas').description).toContain('en cualquier clase que vea');
-    expect(item('clases.nota_todas').description).toContain('En cualquier clase que vea');
+    expect(item('clases.nota_todas').description).toBeUndefined();
   });
 
   it('una clase que no se dio se cancela ese mismo día', () => {
@@ -3333,7 +3333,7 @@ export const GRUPO_IDS = ['clases', 'salud', 'alumnas', 'ajustes', 'pagina', 'ac
 export type GrupoId = (typeof GRUPO_IDS)[number];
 
 /** `id`: sin espacios ni acentos, para el id del título (`aria-labelledby` lee una lista de ids separados por espacio). */
-export type PermissionGroup = { id: GrupoId; title: string; items: { key: PermissionKey; label: string; description: string }[] };
+export type PermissionGroup = { id: GrupoId; title: string; items: { key: PermissionKey; label: string; description?: string }[] };
 
 export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
   {
@@ -3345,15 +3345,15 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: 'lista.pasar', label: 'Pasar lista en sus clases', description: 'Marcar quién llegó, ese día.' },
       { key: 'lista.corregir', label: 'Corregir una lista', description: 'Cuando la clase ya terminó.' },
       { key: 'clases.nota', label: 'Escribir la nota de las clases que da', description: 'Las alumnas nunca la ven.' },
-      // Sin dibujo (duda nueva: el texto corto de «en todas»; recomendado, este).
-      { key: 'clases.nota_todas', label: 'Escribir la nota en todas las clases', description: 'En cualquier clase que vea.' },
+      // Solo su nombre, sin texto de apoyo (D-54; el usuario, 2026-12-09).
+      { key: 'clases.nota_todas', label: 'Escribir la nota en todas las clases' },
       { key: 'reservas.alumnas', label: 'Reservar por una alumna', description: 'Reservar, cambiar o cancelar.' },
       { key: 'pausas.contestar', label: 'Contestar pausas', description: 'Aceptar o no las que piden.' },
-      // El dibujo dice solo «Se les regresa su clase y se les avisa.»; la regla de ese mismo día, de los casos de Fable 1 (duda nueva).
-      { key: 'clases.cancelar', label: 'Cancelar una clase o un día', description: 'Se les regresa su clase y se les avisa. Una clase que no se dio, también ese mismo día.' },
+      // Solo su nombre, sin texto de apoyo (D-54; el usuario, 2026-12-09).
+      { key: 'clases.cancelar', label: 'Cancelar una clase o un día' },
       { key: 'clases.mover', label: 'Mover una clase', description: 'A otra hora del mismo día.' },
-      // El dibujo dice solo «Solo esa clase.»; hasta cuándo y el aviso, de los casos de Fable 5 (duda nueva).
-      { key: 'clases.coach', label: 'Cambiar de coach un día', description: 'Solo esa clase, hasta que termina. Si no ha empezado, se les avisa a las alumnas.' },
+      // Solo su nombre, sin texto de apoyo (D-54; el usuario, 2026-12-09).
+      { key: 'clases.coach', label: 'Cambiar de coach un día' },
       { key: 'clases.abrir', label: 'Agregar una clase o abrir un día antes', description: 'Fuera del horario de siempre.' },
     ],
   },
@@ -3361,10 +3361,10 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     id: 'salud',
     title: 'Salud',
     items: [
-      // El dibujo dice «De hoy y de los últimos días.»; «en adelante», de los casos de Fable 18 (duda nueva).
-      { key: 'salud.ver_propias', label: 'Ver lo de salud en sus clases', description: 'De hoy en adelante y de los últimos días.' },
-      // El dibujo dice «En cualquier clase y en la ficha.»; «de cualquier fecha», de los casos de Fable 20 (duda nueva).
-      { key: 'salud.ver_todas', label: 'Ver lo de salud de todas', description: 'En cualquier clase, de cualquier fecha, y en la ficha.' },
+      // Solo su nombre, sin texto de apoyo (D-54; el usuario, 2026-12-09).
+      { key: 'salud.ver_propias', label: 'Ver lo de salud en sus clases' },
+      // Solo su nombre, sin texto de apoyo (D-54; el usuario, 2026-12-09).
+      { key: 'salud.ver_todas', label: 'Ver lo de salud de todas' },
     ],
   },
   {
@@ -6624,7 +6624,8 @@ function Renglon({ item, on, alCambiar, marca, ocupado }: { item: Item; on: bool
     <div data-permiso={item.key} className="flex min-h-16 w-full items-start gap-3 border-t border-line py-3">
       <span className="flex min-w-0 flex-1 flex-col gap-px">
         <b className="text-base leading-[1.3] font-medium">{item.label}</b>
-        <em className="text-sm leading-[1.35] text-muted-ink not-italic">{item.description}</em>
+        {/* Cinco permisos van solo con su nombre (el usuario, 2026-12-09): sin `description` no hay renglón, y el nombre va centrado con su interruptor. */}
+        {item.description && <em className="text-sm leading-[1.35] text-muted-ink not-italic">{item.description}</em>}
         {/* El usuario lo pidió así (2026-12-09): el interruptor en gris y la frase debajo, más a la vista que el candado del dibujo. */}
         {candado && <small className="mt-1 text-[0.8125rem] leading-[1.3] font-medium text-em">{candado}</small>}
         {marca?.distintoDe && (
