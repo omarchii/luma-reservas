@@ -1,8 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const nav = vi.hoisted(() => ({ ruta: '/panel/clases' }));
-vi.mock('next/navigation', () => ({ usePathname: () => nav.ruta, useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn() }) }));
+const nav = vi.hoisted(() => ({ ruta: '/panel/clases', busqueda: '', replace: vi.fn() }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => nav.ruta,
+  useSearchParams: () => new URLSearchParams(nav.busqueda),
+  useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: nav.replace }),
+}));
 // La campana y el buscador de la barra traen acciones del servidor: aquí no se llaman.
 vi.mock('@/app/panel/avisos/actions', () => ({ avisosDeLaCampanaAction: vi.fn(), openNotificationAction: vi.fn(), markAllReadAction: vi.fn() }));
 vi.mock('@/components/publish/publish-header', () => ({ PublishReview: () => null }));
@@ -18,9 +22,11 @@ import {
   claveDeMigas,
   enfocarAlCerrar,
   esPantallaHija,
+  laQueSeVe,
   migasEnPantalla,
+  pierdeElFoco,
   useHijaEnPantalla,
-  type HijaAbierta,
+  type Dicho,
 } from '@/components/shell/hija-abierta';
 import { PhoneHeader } from '@/components/shell/top-bars';
 import { useRegresar } from '@/components/shell/use-regresar';
@@ -46,6 +52,8 @@ const ev = (extra: Partial<{ button: number; ctrlKey: boolean; defaultPrevented:
 
 afterEach(() => {
   nav.ruta = '/panel/clases';
+  nav.busqueda = '';
+  nav.replace.mockClear();
 });
 
 describe('la hija abierta dentro de una pantalla del menú', () => {
@@ -160,8 +168,8 @@ describe('cerrar con cambios sin guardar pregunta primero (`PreguntaAlSalir`)', 
 describe('avisar y quitar la hija (sin hija fantasma)', () => {
   /** El `setState` del proveedor, de mentira. */
   function estado() {
-    let hija: HijaAbierta | null = null;
-    return { ver: () => hija, poner: (h: HijaAbierta | null | ((a: HijaAbierta | null) => HijaAbierta | null)) => void (hija = typeof h === 'function' ? h(hija) : h) };
+    let dicho: Dicho | null = null;
+    return { ver: () => dicho?.hija, dijo: () => dicho !== null, poner: (d: Dicho | null | ((a: Dicho | null) => Dicho | null)) => void (dicho = typeof d === 'function' ? d(dicho) : d) };
   }
 
   it('al quitarla no queda ninguna; al cambiar, queda la nueva', () => {
@@ -169,7 +177,7 @@ describe('avisar y quitar la hija (sin hija fantasma)', () => {
     const quitarA = anunciarHija(e.poner, { migas, alCerrar: () => {} });
     expect(e.ver()?.migas).toBe(migas);
     quitarA();
-    expect(e.ver()).toBeNull();
+    expect(e.dijo()).toBe(false);
     const otras = [migas[0], { etiqueta: 'Martes 7 PM' }];
     anunciarHija(e.poner, { migas: otras, alCerrar: () => {} });
     expect(e.ver()?.migas).toBe(otras);
@@ -182,6 +190,87 @@ describe('avisar y quitar la hija (sin hija fantasma)', () => {
     anunciarHija(e.poner, { migas: nuevas, alCerrar: () => {} });
     quitarVieja();
     expect(e.ver()?.migas).toBe(nuevas);
+  });
+
+  it('«ninguna» también se dice, y se quita igual', () => {
+    const e = estado();
+    const quitar = anunciarHija(e.poner, null);
+    expect(e.dijo()).toBe(true);
+    expect(e.ver()).toBeNull();
+    quitar();
+    expect(e.dijo()).toBe(false);
+  });
+});
+
+describe('la hija provisional: con la dirección basta, desde el HTML del servidor', () => {
+  const ID = '3f2c1a4e-5b6d-4e7f-8a9b-0c1d2e3f4a5b';
+  const CON_CLASE = `dia=2026-12-10&clase=${ID}`;
+  const ESA = 'aria-label="Cerrar y regresar a la pantalla anterior"';
+  const CAMPANA = 'aria-label="Avisos, ninguno nuevo"';
+  const ven = new Set<PermissionKey>(['clases.ver_todas']);
+  /** El HTML del armazón (la cabecera de celular y «dónde estás»), como lo arma el servidor: sin efectos. */
+  const html = (perms: ReadonlySet<PermissionKey> = ven) =>
+    renderToStaticMarkup(
+      <HijaAbiertaProvider permisos={perms}>
+        <PhoneHeader unreadCount={0} permissions={perms} />
+        <Breadcrumbs permissions={perms} />
+      </HijaAbiertaProvider>,
+    );
+
+  it('con `&clase=`: la ✕ sin campana en celular y «Clases › La clase» en computadora', () => {
+    nav.busqueda = CON_CLASE;
+    const h = html();
+    expect(h).toContain(ESA);
+    expect(h).not.toContain(CAMPANA);
+    expect(h).toMatch(/<a [^>]*href="\/panel\/clases\?dia=2026-12-10"[^>]*>Clases<\/a>/);
+    expect(h).toMatch(/aria-current="page"[^>]*>La clase</);
+    expect(html(new Set<PermissionKey>(['clases.ver_propias']))).toMatch(/>Mis clases<\/a>/);
+  });
+
+  it('sin `&clase=`, en la semana, sin permiso o en otra pantalla: igual que siempre', () => {
+    const igual = (h: string) => {
+      expect(h).toContain(CAMPANA);
+      expect(h).not.toContain(ESA);
+      expect(h).not.toContain('Dónde estás');
+    };
+    nav.busqueda = 'dia=2026-12-10';
+    igual(html());
+    nav.busqueda = `${CON_CLASE}&vista=semana`;
+    igual(html());
+    nav.busqueda = CON_CLASE;
+    igual(html(new Set()));
+    nav.ruta = '/panel';
+    igual(html());
+  });
+
+  it('la ✕ de la provisional lleva al día con `replace` (Atrás no vuelve a abrir la clase)', () => {
+    nav.busqueda = CON_CLASE;
+    let regresar = () => {};
+    function Equis() {
+      // eslint-disable-next-line react-hooks/globals -- sin DOM no hay clic: la prueba saca la función del pintado.
+      regresar = useRegresar();
+      return null;
+    }
+    renderToStaticMarkup(<HijaAbiertaProvider permisos={ven}><Equis /></HijaAbiertaProvider>);
+    regresar();
+    expect(nav.replace).toHaveBeenCalledExactlyOnceWith('/panel/clases?dia=2026-12-10', { scroll: false });
+  });
+
+  it('manda lo que dice la pantalla: su hija, o «ninguna» (una clase que no ve); callada, la de la dirección', () => {
+    const provisional = { migas, alCerrar: () => {} };
+    const suya = { migas: [migas[0], { etiqueta: 'Martes 7 PM' }], alCerrar: () => {} };
+    expect(laQueSeVe(null, provisional)).toBe(provisional);
+    expect(laQueSeVe({ hija: suya }, provisional)).toBe(suya);
+    expect(laQueSeVe({ hija: null }, provisional)).toBeNull();
+    expect(laQueSeVe(null, null)).toBeNull();
+  });
+
+  it('el foco solo se acomoda si de verdad se cerró una; si la pantalla dijo que esa clase no se abre, no se toca', () => {
+    const p = { migas, alCerrar: () => {} };
+    expect(pierdeElFoco({ habia: true, hija: null, provisional: null })).toBe(true); // se cerró: la dirección ya no la trae
+    expect(pierdeElFoco({ habia: true, hija: null, provisional: p })).toBe(false); // sigue en la dirección: no la ve
+    expect(pierdeElFoco({ habia: false, hija: null, provisional: null })).toBe(false);
+    expect(pierdeElFoco({ habia: true, hija: p, provisional: p })).toBe(false);
   });
 });
 

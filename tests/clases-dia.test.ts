@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cierreDelDia, clasesALaVista, elDia, estadoDelDia, fraseVacio, juntar, mesDe, nombreDeClase, puedeVerClases,
-  quienCerro, rangoDeSemana, sePuedeAbrir, turnosDe,
+  quienCerro, rangoDeSemana, sePuedeAbrir, tituloDeClases, turnosDe,
 } from '@/lib/panel/clases/dia';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 
@@ -56,6 +56,8 @@ describe('lo puro del día de Clases', () => {
   it('quién ve Clases', () => {
     expect(puedeVerClases(new Set<PermissionKey>(['clases.ver_propias']))).toBe(true);
     expect(puedeVerClases(new Set<PermissionKey>(['alumnas.ver']))).toBe(false);
+    expect(tituloDeClases(new Set<PermissionKey>(['clases.ver_todas', 'clases.ver_propias']))).toBe('Clases');
+    expect(tituloDeClases(new Set<PermissionKey>(['clases.ver_propias']))).toBe('Mis clases');
   });
   it('se puede abrir hasta lo armado, y no después (el servidor rechaza o salta esos días)', () => {
     const v = { armadoHasta: '2026-12-23' };
