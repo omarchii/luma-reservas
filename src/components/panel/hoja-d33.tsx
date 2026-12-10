@@ -44,6 +44,10 @@ export type HojaD33Props = {
    * brincaba. La lista se desplaza adentro.
    */
   alta?: boolean;
+  /** A dónde va el foco al abrir (`Sheet`). Sin esto, al título; en una hoja de un solo campo, a ese campo. */
+  initialFocus?: SheetProps['initialFocus'];
+  /** El id del renglón del error, para que el campo que falló lo nombre (`describedBy`). */
+  idError?: string;
   className?: string;
   /** A dónde va el foco al cerrar, si lo que abrió la hoja ya no está. Sin esto, a lo que la abrió. */
   finalFocus?: SheetProps['finalFocus'];
@@ -56,7 +60,7 @@ const HojaAbierta = createContext(true);
 /** ¿La hoja de la que esto es parte sigue abierta? false mientras baja al cerrarse (lo de adentro sigue montado un momento). */
 export const useHojaAbierta = () => use(HojaAbierta);
 
-export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTituloSoloPc, alta, className, ...cuerpo }: HojaD33Props) {
+export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTituloSoloPc, alta, initialFocus, className, ...cuerpo }: HojaD33Props) {
   const [otro, setOtro] = useState<Encabezado | null>(null);
   const escritorio = useDesktop(); // de la 2c; `null` antes de saberlo: como celular
   const e = otro ?? { icono, titulo, bajoTitulo, bajoTituloSoloPc, alta };
@@ -69,6 +73,7 @@ export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTit
       finalFocus={cuerpo.finalFocus}
       icon={e.icono}
       title={e.titulo}
+      initialFocus={initialFocus}
       description={
         verBajo ? (
           // Centrado lo pone la Sheet con ícono; 15/1.4 en letra secundaria (b1-sub, p1-linea.css:15).
@@ -107,14 +112,14 @@ export function CambiaEncabezado({ icono, titulo, bajoTitulo, bajoTituloSoloPc, 
 }
 
 /** El cuerpo de la hoja, sin la hoja: el orden de D-33 y el error que va solo. `className` cambia el espacio entre piezas (B12: 14 en celular). */
-export function CuerpoHojaD33({ boleto, children, apoyo, secundarias, error, botones, className }: Pick<HojaD33Props, 'boleto' | 'children' | 'apoyo' | 'secundarias' | 'error' | 'botones' | 'className'>) {
+export function CuerpoHojaD33({ boleto, children, apoyo, secundarias, error, idError, botones, className }: Pick<HojaD33Props, 'boleto' | 'children' | 'apoyo' | 'secundarias' | 'error' | 'idError' | 'botones' | 'className'>) {
   return (
     <div className={cn('flex flex-col gap-4', className)}>
       {boleto}
       {children}
       {error ? (
         // `key`: con cada error nuevo se vuelve a mecer (b5x-mece, p5-v2.css:231 y 252).
-        <p key={error} role="alert" className="mece flex items-start justify-center gap-2 self-center text-center text-[0.875rem] leading-[1.35] font-medium text-em">
+        <p key={error} id={idError} role="alert" className="mece flex items-start justify-center gap-2 self-center text-center text-[0.875rem] leading-[1.35] font-medium text-em">
           <CircleAlert className="size-5 shrink-0" strokeWidth={1.8} aria-hidden />
           <span>{error}</span>
         </p>
