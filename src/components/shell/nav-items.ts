@@ -25,7 +25,7 @@ export type ParteDef = {
  */
 export const PARTES: readonly ParteDef[] = [
   { parte: 'inicio', href: '/panel', etiqueta: 'Inicio', icono: 'inicio', anyOf: null, existe: true },
-  { parte: 'clases', href: '/panel/clases', etiqueta: 'Clases', icono: 'clases', anyOf: ['clases.ver_todas', 'clases.ver_propias'], existe: false },
+  { parte: 'clases', href: '/panel/clases', etiqueta: 'Clases', icono: 'clases', anyOf: ['clases.ver_todas', 'clases.ver_propias'], existe: true },
   { parte: 'alumnas', href: '/panel/alumnas', etiqueta: 'Alumnas', icono: 'alumnas', anyOf: ['alumnas.ver'], existe: false },
   { parte: 'mi-perfil', href: '/panel/mi-perfil', etiqueta: 'Mi perfil', icono: 'mi-perfil', anyOf: ['perfil.proponer'], existe: true },
   { parte: 'ajustes', href: '/panel/ajustes', etiqueta: 'Ajustes', icono: 'ajustes', anyOf: null, existe: true },

@@ -13,6 +13,8 @@ const numero = (fecha: string) => Number(fecha.slice(8, 10));
 const mes = (fecha: string) => MESES[Number(fecha.slice(5, 7)) - 1];
 
 export const puedeVerClases = (p: ReadonlySet<PermissionKey>) => p.has('clases.ver_todas') || p.has('clases.ver_propias');
+/** Cómo se llama la parte: quien no ve todas las clases tiene «Mis clases» (como en el menú, `partesDe`). */
+export const tituloDeClases = (p: ReadonlySet<PermissionKey>) => (p.has('clases.ver_todas') ? 'Clases' : 'Mis clases');
 
 /** «martes». */
 export const nombreDelDia = (fecha: string) => DIAS[weekdayOf(fecha)];
