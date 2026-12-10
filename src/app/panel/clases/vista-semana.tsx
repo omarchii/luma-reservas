@@ -3,7 +3,8 @@
 /* eslint-disable @next/next/no-img-element -- las fotos ya salen recortadas y comprimidas del almacén, como en el resto del panel */
 import { Calendar, ChevronLeft, ChevronRight, Clock, Plus } from 'lucide-react';
 import Link from 'next/link';
-import { useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Entra } from '@/components/kit/entra';
 import { Pista } from '@/components/kit/pista';
@@ -14,7 +15,6 @@ import { Button } from '@/components/ui/button';
 import { addDays, timeLabel, weekdayOf } from '@/lib/booking/time';
 import { TURNOS, turnoDe, type Turno } from '@/lib/booking/turno';
 import type { ClaseDeLaSemana, DiaDeLaSemana, SemanaEquipo } from '@/lib/equipo/semana';
-import { GENERIC_ERROR } from '@/lib/messages';
 import { DIAS_CORTOS, elDia, estadoDelDia } from '@/lib/panel/clases/dia';
 import { hrefClases, lunesDe } from '@/lib/panel/clases/direccion';
 import {
@@ -31,15 +31,18 @@ import {
 } from '@/lib/panel/clases/semana';
 import { lugaresDeSemana } from '@/lib/panel/lugares';
 import { cn } from '@/lib/utils';
-import { abrirSemanaAction, deshacerSemanaAction } from './actions';
-import { useContextoDeClases, useHojasDeClases } from './contexto';
+import { deshacerSemanaAction } from './actions';
+import { useContextoDeClases, useGuardando, useHojasDeClases } from './contexto';
+import { alAbrirSemana, siSeAbrio, type PantallaDeAbrirSemana } from './guardar-abrir-semana';
 import { ErrorAlCargar } from './tropiezo';
+import { alTocar } from './vista-dia';
 
 export type VistaSemanaProps = { semana: SemanaEquipo | null; error: string | null; lunes: string; dia: string; foto: string | null };
 
 const NOMBRE_TURNO: Record<Turno, string> = { manana: 'Mañana', tarde: 'Tarde' };
 const EN_LA: Record<Turno, string> = { manana: 'en la mañana', tarde: 'en la tarde' };
-const NO_SE_ABRIO = 'No se pudo abrir. Revisa tu internet y vuelve a intentar.';
+/** El aviso de que no se pudo abrir la semana: uno a la vez, y se quita si al final sí se abrió. */
+const AVISO = 'abrir-semana';
 const DIA_Y_SEMANA = [{ value: 'dia', label: 'Día' }, { value: 'semana', label: 'Semana' }] as const;
 
 /*
@@ -77,43 +80,61 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
   const { permisos, ventana, ir, yendo } = useContextoDeClases();
   // La semana que se pidió: mientras llega, la foto y las tarjetas ya dicen cuál es (el dibujo la carga con sus fechas).
   const [destino, setDestino] = useState<string | null>(null);
-  const viendo = yendo && destino ? destino : lunes;
+  const cargando = yendo && destino !== null && destino !== lunes;
+  const viendo = cargando ? destino : lunes;
   const [abriendo, empezar] = useTransition();
   const esCoach = !permisos.has('clases.ver_todas');
   const lunesDeHoy = lunesDe(ventana.hoy);
   const pasada = viendo < lunesDeHoy;
-  const hayPorAbrir = !yendo && permisos.has('clases.abrir') && semana !== null && porAbrir(semana.dias, ventana).length > 0;
+  const hayPorAbrir = !cargando && permisos.has('clases.abrir') && semana !== null && porAbrir(semana.dias, ventana).length > 0;
   const aOtra = (l: string) => {
     setDestino(l);
     ir({ vista: 'semana', semana: l });
   };
 
+  const aDia = (d: string) => {
+    setDestino(null);
+    ir({ dia: d });
+  };
   // De lunes a sábado; con domingo, si la semana que se ve lo trae.
   const dias = semana?.dias.length ?? 6;
 
-  const abrirSemana = () =>
-    empezar(async () => {
-      let r: Awaited<ReturnType<typeof abrirSemanaAction>>;
-      try {
-        r = await abrirSemanaAction({ lunes });
-      } catch {
-        // Sin red, la acción lanza: sin esto, la transición tiraría toda la página a su error.
-        toast.error(NO_SE_ABRIO);
-        return;
-      }
-      if (!r.ok) {
-        // Lo que dice el servidor va tal cual («Esa semana aún no tiene clases…», «ya la ven»); solo se cambia el genérico.
-        toast.error(r.message === GENERIC_ERROR ? NO_SE_ABRIO : r.message);
-        return;
-      }
-      const { lote, dias: abiertos } = r.data;
-      // Hasta el último día que de verdad se abrió (lo dice el servidor), no el último de la pantalla.
-      avisarListo(
-        `Listo. Las alumnas ya pueden reservar hasta el ${elDia(abiertos[abiertos.length - 1])}.`,
-        () => deshacerSemanaAction({ lote }),
-        (d) => textoDeshacerSemana(d.siguenAbiertos),
-      );
-    });
+  const router = useRouter();
+  useGuardando(abriendo);
+  const ocupada = useRef(false);
+  const perdida: PantallaDeAbrirSemana['perdida'] = useRef(null);
+  /** Se abrió: cuando el botón se va, el foco que se pierde con él va al título. */
+  const abrio = useRef(false);
+  const titulo = useRef<HTMLHeadingElement>(null);
+  const listo = useCallback((texto: string, lote?: string) => {
+    abrio.current = true;
+    toast.dismiss(AVISO);
+    if (lote) avisarListo(texto, () => deshacerSemanaAction({ lote }), (d) => textoDeshacerSemana(d.siguenAbiertos));
+    else avisarListo(texto);
+  }, []);
+  // Un intento sin respuesta que sí abrió: la lectura nueva lo dice.
+  useEffect(() => {
+    if (semana) siSeAbrio(semana, { perdida, listo });
+  }, [semana, listo]);
+  useEffect(() => {
+    if (hayPorAbrir || !abrio.current) return;
+    abrio.current = false;
+    if (!document.activeElement || document.activeElement === document.body) titulo.current?.focus({ preventScroll: true });
+  }, [hayPorAbrir]);
+  const abrirSemana = () => {
+    if (!semana || ocupada.current) return;
+    toast.dismiss(AVISO);
+    empezar(() =>
+      alAbrirSemana(semana, ventana, {
+        ocupada,
+        perdida,
+        conInternet: () => navigator.onLine,
+        listo,
+        error: (t) => void toast.error(t, { id: AVISO }),
+        refrescar: () => router.refresh(),
+      }),
+    );
+  };
 
   return (
     <section data-vista="semana" data-semana={lunes} aria-label="La semana" className="@container/semana flex flex-col gap-6">
@@ -127,10 +148,10 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
         )}
         <div className="relative flex min-w-0 flex-col items-start gap-1.5">
           <p className="text-[0.75rem] leading-normal font-semibold tracking-[.2em] uppercase">{tituloDeSemana(viendo, lunesDeHoy)}</p>
-          <h1 className="text-[2rem] leading-[1.1] tracking-[-.025em]">{rangoLargo(semana && !yendo ? semana.dias.map((d) => d.fecha) : [viendo, addDays(viendo, dias - 1)])}</h1>
-          {semana && !yendo && <p className="text-[0.9375rem] leading-[1.45]">{resumenDeSemana(semana.dias, { esCoach, pasada })}</p>}
+          <h1 ref={titulo} tabIndex={-1} className="text-[2rem] outline-none leading-[1.1] tracking-[-.025em]">{rangoLargo(semana && !cargando ? semana.dias.map((d) => d.fecha) : [viendo, addDays(viendo, dias - 1)])}</h1>
+          {semana && !cargando && <p className="text-[0.9375rem] leading-[1.45]">{resumenDeSemana(semana.dias, { esCoach, pasada })}</p>}
         </div>
-        {/* Las flechas (`b1-wn`, p1-linea.css:232-234). Hacia atrás, sin límite; hacia adelante, hasta lo armado. Con `ir`, para que `yendo` pinte la forma mientras llega la otra. */}
+        {/* Las flechas (`b1-wn`, p1-linea.css:232-234). Hacia atrás, sin límite; hacia adelante, hasta lo armado. Con `ir`: mientras llega la otra, su forma de cargando. */}
         <div role="group" aria-label="Qué semana" className="absolute right-[1.125rem] bottom-4 flex gap-2">
           <Flecha etiqueta="La semana anterior" alTocar={() => aOtra(addDays(viendo, -7))}>
             <ChevronLeft aria-hidden className="size-[1.375rem]" strokeWidth={1.8} />
@@ -146,12 +167,9 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
         <Pista
           label="Ver por"
           options={DIA_Y_SEMANA}
-          value="semana"
-          onChange={(v) => {
-            if (v !== 'dia') return;
-            setDestino(null);
-            ir({ dia: lunes <= dia && dia <= addDays(lunes, 6) ? dia : lunes });
-          }}
+          // Al ir al día, la pista ya lo marca mientras llega.
+          value={yendo && !cargando ? 'dia' : 'semana'}
+          onChange={(v) => v === 'dia' && aDia(lunes <= dia && dia <= addDays(lunes, 6) ? dia : lunes)}
         />
         {pasada && semana && (
           <div className="mr-auto ml-2">
@@ -172,7 +190,7 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
         </div>
       </div>
 
-      {yendo ? (
+      {cargando ? (
         <Cargando lunes={viendo} dias={dias} />
       ) : error || !semana ? (
         <ErrorAlCargar que="la semana" />
@@ -181,7 +199,7 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
           {semana.dias.map((d, i) => (
             <li key={d.fecha} className="@container/dia">
               <Entra i={i} className="h-full">
-                <TarjetaDelDia d={d} pasada={pasada} esCoach={esCoach} />
+                <TarjetaDelDia d={d} pasada={pasada} esCoach={esCoach} aDia={aDia} />
               </Entra>
             </li>
           ))}
@@ -274,7 +292,7 @@ function Cargando({ lunes, dias }: { lunes: string; dias: number }) {
 }
 
 /** Un día (`b1-w1-d`): su fecha, sus dos turnos (las clases por coach y los huecos) y el pie. */
-function TarjetaDelDia({ d, pasada, esCoach }: { d: DiaDeLaSemana; pasada: boolean; esCoach: boolean }) {
+function TarjetaDelDia({ d, pasada, esCoach, aDia }: { d: DiaDeLaSemana; pasada: boolean; esCoach: boolean; aDia: (dia: string) => void }) {
   const { permisos, ventana } = useContextoDeClases();
   const esHoy = d.fecha === ventana.hoy;
   const sinAbrir = !d.pasado && !d.abierto;
@@ -289,6 +307,7 @@ function TarjetaDelDia({ d, pasada, esCoach }: { d: DiaDeLaSemana; pasada: boole
       <Link
         href={hrefClases({ dia: d.fecha })}
         scroll={false}
+        onClick={alTocar(() => aDia(d.fecha))}
         aria-label={`Ver el ${elDia(d.fecha)}${esHoy ? ', hoy' : ''}`}
         className={cn(
           FECHA,

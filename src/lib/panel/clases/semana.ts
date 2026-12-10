@@ -86,6 +86,14 @@ export const sePuedeAbrirYa = (d: DiaPorAbrir, v: Pick<VentanaDeDias, 'armadoHas
 /** Los días que abre «Abrir ya toda la semana» (los demás los salta `abrirSemana`, src/lib/booking/abrir-dias.ts). */
 export const porAbrir = <D extends DiaPorAbrir>(dias: readonly D[], v: Pick<VentanaDeDias, 'armadoHasta'>) => dias.filter((d) => sePuedeAbrirYa(d, v));
 
+/**
+ * Hasta qué día pueden reservar, de los que se ven, con `recien` ya abiertos: el último abierto. El servidor también abre el
+ * domingo aunque no salga en la semana, y nombrarlo confunde.
+ */
+export function ultimoAbierto(dias: readonly Pick<DiaDeLaSemana, 'fecha' | 'abierto'>[], recien: readonly string[]): string {
+  return dias.findLast((d) => d.abierto || recien.includes(d.fecha))?.fecha ?? recien[recien.length - 1];
+}
+
 /** Las clases seguidas de una misma coach, juntas bajo su foto (p4). */
 export function gruposPorCoach<T extends Pick<ClaseDeLaSemana, 'coach'>>(clases: readonly T[]): { coach: T['coach']; clases: T[] }[] {
   const out: { coach: T['coach']; clases: T[] }[] = [];
