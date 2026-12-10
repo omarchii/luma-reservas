@@ -14,6 +14,7 @@ import {
   cuentaDelPago,
   elegirCortesia,
   escribirMonto,
+  leerPesos,
   tocarForma,
   type CuentaDelPago,
   type EstadoDeLaCuenta,
@@ -78,16 +79,14 @@ export type ComoPagaProps = {
   abajo: string;
   estado: EstadoPago;
   alCambiar: (e: EstadoPago) => void;
-  /** Lo que nombra el botón de la hoja («vender y reservar», `QUE_*`); aquí solo cuenta para la misma cuenta. */
-  que?: string | null;
   /** Sin `paquetes.vender` (solo cortesía): no se pintan las formas. */
   conFormas?: boolean;
   /** Mientras la hoja guarda: las formas y los montos no se tocan y se ven igual. */
   apagado?: boolean;
 };
 
-export function ComoPaga({ paquete, abajo, estado, alCambiar, que = null, conFormas = true, apagado = false }: ComoPagaProps) {
-  const cuenta = cuentaDelPago(estado, paquete.priceCents, que);
+export function ComoPaga({ paquete, abajo, estado, alCambiar, conFormas = true, apagado = false }: ComoPagaProps) {
+  const cuenta = cuentaDelPago(estado, paquete.priceCents);
   const montos = useSeNota<HTMLDivElement>(cuenta.montos.length, MONTOS, 220);
   const varias = estado.formas.length > 1;
   return (
@@ -189,17 +188,39 @@ function Boleta({ paquete, abajo, gratis }: { paquete: PaqueteParaVender; abajo:
  * Un monto (b6-m, p6-linea.css:82-97). Controlado y con `key` fija por forma (la pone `ComoPaga`): no se vuelve a montar al
  * escribir y el foco no se pierde. Cada tecla pasa por `escribirMonto` (que limpia con `leerPesos`) y se vuelve a escribir
  * con sus comas. La que se pone sola lleva la línea punteada y «Se pone solo» como descripción.
+ *
+ * Como el valor se vuelve a escribir, el navegador manda el cursor al final: aquí se repone donde iba, contando las cifras a
+ * su izquierda. Y la que se pone sola se corrige escribiendo encima: se selecciona toda al entrar (con el dedo, el ratón o
+ * Tab) y cuando se vuelve a llenar porque se borró; si no, lo tecleado se pegaría a lo que ya había (1,100 y 500: 110,050).
  */
 function Monto({ m, apagado, alEscribir }: { m: MontoDelPago; apagado: boolean; alEscribir: (texto: string) => void }) {
   const id = useId();
   const { nombre, como } = NOMBRE_FORMA[m.forma];
+  const campo = useRef<HTMLInputElement>(null);
+  /** Lo que se acaba de escribir: cuántas cifras quedaron a la izquierda del cursor y si se borró hacia adelante. */
+  const escrito = useRef<{ cifras: number; adelante: boolean } | null>(null);
+  /** El toque que entra al campo (los que siguen, ya dentro, ponen el cursor donde se toca). */
+  const entrando = useRef(false);
+  // Sin dependencias: lo escrito puede dejar el mismo valor (una coma borrada, una letra) y el cursor igual se repone.
+  useLayoutEffect(() => {
+    const el = campo.current;
+    const { cifras, adelante } = escrito.current ?? {};
+    escrito.current = null;
+    if (!el || cifras === undefined || document.activeElement !== el) return;
+    if (m.solo) return el.select();
+    let i = 0;
+    for (let n = 0; n < cifras && i < el.value.length; i++) if (el.value[i] !== ',') n++;
+    // Borrando hacia adelante, del otro lado de la coma: si no, se atora en ella.
+    if (adelante && el.value[i] === ',') i++;
+    el.setSelectionRange(i, i);
+  });
   return (
     // Si no cabe (360 o la letra grande): primero se va el ícono y, si aún falta, el campo baja a su propio renglón.
     <label className="flex min-h-[4.25rem] cursor-text flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-[1.25rem] bg-surface py-2.5 pr-2.5 pl-4 text-ink shadow-card">
-      <span className="flex min-w-0 items-center gap-3 [&>svg]:hidden [&>svg]:size-6 [&>svg]:shrink-0 [&>svg]:text-em @min-[20rem]/montos:[&>svg]:block">
+      <span className="flex min-w-0 items-center gap-3 [&>svg]:hidden [&>svg]:size-[1.375rem] [&>svg]:shrink-0 [&>svg]:text-em @min-[20rem]/montos:[&>svg]:block">
         {ICONO[m.forma]}
         <span className="flex min-w-0 flex-col gap-px leading-[1.25]">
-          <b className="text-base font-medium">{nombre}</b>
+          <b className="text-base leading-[1.25] font-medium">{nombre}</b>
           {m.solo ? (
             <em id={id} className="text-[0.8125rem] text-muted-ink not-italic">
               Se pone solo
@@ -222,13 +243,33 @@ function Monto({ m, apagado, alEscribir }: { m: MontoDelPago; apagado: boolean; 
         </i>
         {/* `disabled:opacity-100`: el iPhone aclara solo un campo apagado, y mientras guarda se ve igual. */}
         <input
+          ref={campo}
           type="text"
           inputMode="numeric"
           autoComplete="off"
           value={sinSigno(m.cents)}
           placeholder="0"
           disabled={apagado}
-          onChange={(e) => alEscribir(e.target.value)}
+          onChange={(e) => {
+            const { value, selectionStart } = e.target;
+            escrito.current = {
+              cifras: leerPesos(value.slice(0, selectionStart ?? value.length)).length,
+              adelante: (e.nativeEvent as InputEvent).inputType === 'deleteContentForward',
+            };
+            alEscribir(value);
+          }}
+          onMouseDown={(e) => {
+            entrando.current = m.solo && document.activeElement !== e.currentTarget;
+          }}
+          onFocus={(e) => {
+            if (m.solo) e.currentTarget.select();
+          }}
+          // Al entrar tocando, hay navegadores (Safari) que ponen el cursor después del foco y deshacen la selección: se repone al final del toque.
+          onClick={(e) => {
+            const el = e.currentTarget;
+            if (entrando.current && el.selectionStart === el.selectionEnd) el.select();
+            entrando.current = false;
+          }}
           aria-label={`Cuánto paga ${como}`}
           aria-describedby={m.solo ? id : undefined}
           className="w-0 flex-1 bg-transparent text-right font-heading text-[1.5rem] leading-[1.3] outline-none placeholder:text-ink/40 disabled:opacity-100"

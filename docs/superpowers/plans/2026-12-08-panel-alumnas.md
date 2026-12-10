@@ -197,7 +197,7 @@ Manda el detalle de la tarea que crea cada nombre; si al programar uno cambia, s
 - **`apagado?: boolean`** en `ElegirPaquete`, `ComoPaga` y `LigaCortesia` (revisión aparte, B1): mientras la hoja guarda no se tocan y se ven igual; `PasoPago` lo pone con `guardando`, y la 9, la 13 y la 14 se lo ponen a `ElegirPaquete` si guardan con el paquete a la vista.
 - `elegir-paquete.tsx`: `ElegirPaquete({ paquetes: PaqueteParaVender[]; elegido: string | null; alElegir: (key: string) => void; etiqueta?: string; apagado?: boolean })` (`etiqueta` por omisión «Qué paquete»): un grupo de radio (`role="radiogroup"`, cada paquete `role="radio"`; `b2-pks`, `p2-linea.js:268-274`), cada uno con su nombre, «N días · $…» y «El recomendado»; la muestra que ya tomó, apagada con «Ya la tomó», también si la tomó otra cuenta con su celular (el nombre de esa cuenta no va en la tarjeta: lo dice el servidor, `muestraOtraCuenta`, si alguien con `alumnas.ver` intenta venderla; a quien vende sin él, `MUESTRA_YA_USADA`, que no nombra a nadie; 2026-12-09). Sin paquetes, nada (la hoja pone `SinPaquetes`).
 - `como-paga.tsx`:
-  - `export type ComoPagaProps = { paquete: PaqueteParaVender; abajo: string; estado: EstadoPago; alCambiar: (e: EstadoPago) => void; que?: string | null; conFormas?: boolean }` y `ComoPaga(props: ComoPagaProps)`: la boleta (`boleta`, `p2-linea.js:259`: nombre, `abajo` y el precio; `$0` con cortesía), las tres formas como botones con **`aria-pressed`** dentro de un `role="group"` (toque = `tocarForma`; con dos o más, su número), los montos con «Se pone solo» (con `MontoDelPago`) y el renglón de estado (`role="status"`, `aria-live="polite"`). Con `conFormas: false` (solo cortesía) no pinta las formas. No pinta el apoyo ni la cortesía: el apoyo va en `apoyo` de `HojaD33` y la cortesía la pone `PasoPago`, para que el error los quite (D-54).
+  - `export type ComoPagaProps = { paquete: PaqueteParaVender; abajo: string; estado: EstadoPago; alCambiar: (e: EstadoPago) => void; conFormas?: boolean }` y `ComoPaga(props: ComoPagaProps)`: la boleta (`boleta`, `p2-linea.js:259`: nombre, `abajo` y el precio; `$0` con cortesía), las tres formas como botones con **`aria-pressed`** dentro de un `role="group"` (toque = `tocarForma`; con dos o más, su número), los montos con «Se pone solo» (con `MontoDelPago`) y el renglón de estado (`role="status"`, `aria-live="polite"`). Con `conFormas: false` (solo cortesía) no pinta las formas. No pinta el apoyo ni la cortesía: el apoyo va en `apoyo` de `HojaD33` y la cortesía la pone `PasoPago`, para que el error los quite (D-54).
   - `LigaCortesia({ estado: EstadoPago; alCambiar: (e: EstadoPago) => void; apagado?: boolean })`: «Es cortesía: no se cobra» (`aria-pressed`); `PasoPago` la pone **debajo de las formas, dentro de lo de la hoja** (revisión aparte, M3), cuando `ofreceCortesia(estado, puede.cortesia)` y no hay error.
   - `apoyoDelPago(c: CuentaDelPago): ReactNode[]`: el renglón de apoyo con su ícono (`Pie` de A1), o `[]`.
 - Sus páginas del muestrario: `src/app/panel/muestrario/paquete/{page,muestra}.tsx` y `src/app/panel/muestrario/como-paga/{page,muestra}.tsx`; el índice del muestrario suma sus ligas en la tarea 16 (una sola vez, para que ninguna otra tarea toque `src/app/panel/muestrario/page.tsx`).
@@ -2100,17 +2100,15 @@ export type ComoPagaProps = {
   abajo: string;
   estado: EstadoPago;
   alCambiar: (e: EstadoPago) => void;
-  /** Lo que nombra el botón de la hoja («vender y reservar», `QUE_*`); aquí solo cuenta para la misma cuenta. */
-  que?: string | null;
   /** Sin `paquetes.vender` (solo cortesía): no se pintan las formas. */
   conFormas?: boolean;
   /** Mientras la hoja guarda: las formas y los montos no se tocan y se ven igual (`PasoPago` lo pone con `guardando`). */
   apagado?: boolean;
 };
 
-export function ComoPaga({ paquete, abajo, estado, alCambiar, que = null, conFormas = true, apagado = false }: ComoPagaProps) {
+export function ComoPaga({ paquete, abajo, estado, alCambiar, conFormas = true, apagado = false }: ComoPagaProps) {
   const quieto = useReducedMotion();
-  const cuenta = cuentaDelPago(estado, paquete.priceCents, que);
+  const cuenta = cuentaDelPago(estado, paquete.priceCents);
   const varias = estado.formas.length > 1;
   const ok = cuenta.estado?.tipo === 'cuadra';
   return (
@@ -3077,7 +3075,7 @@ export function PasoPago({ paquete, abajo, pago, alCambiar, puede, error, guarda
       }
     >
       {arriba}
-      <ComoPaga paquete={paquete} abajo={abajo} estado={pago} alCambiar={alCambiar} que={que} conFormas={puede.vender} apagado={guardando} />
+      <ComoPaga paquete={paquete} abajo={abajo} estado={pago} alCambiar={alCambiar} conFormas={puede.vender} apagado={guardando} />
       {!error && puede.vender && ofreceCortesia(pago, puede.cortesia) ? <LigaCortesia estado={pago} alCambiar={alCambiar} apagado={guardando} /> : null}
     </CuerpoHojaD33>
   );
