@@ -140,6 +140,8 @@ test.describe('dueña', () => {
       await visit(page, '/panel/estudio');
       await page.getByRole('button', { name: 'Cambiar contacto' }).click();
       await expect(page.getByRole('dialog', { name: 'Contacto' })).toBeVisible();
+      // Al tocar «Cambiar contacto», Playwright a veces baja la página 205 px y el velo sale corrido en la foto entera.
+      await desdeArriba(page);
       await foto(page, ancho, 'estudio-hoja');
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog')).toHaveCount(0);
