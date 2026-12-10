@@ -14,7 +14,7 @@ const deMentira = (estados: string, nombres: string[] = []): Lugar[] =>
     estado: ESTADOS[e],
     reformerId: `rf${i + 1}`,
     reservaId: null,
-    alumna: nombres[i] ?? null,
+    alumna: e === '-' || e === 'a' ? null : (nombres[i] ?? null),
   }));
 
 const CHICAS: [string, Lugar[], { pasada?: boolean; leyenda?: boolean }?][] = [
