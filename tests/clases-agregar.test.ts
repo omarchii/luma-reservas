@@ -73,11 +73,10 @@ describe('agregar una clase (spec 6.2, abrir6)', () => {
     expect(etiquetaHora({ time: '07:00', deSiempre: false, libre: false }, true)).toBe('7:00 AM, ya pasó o ya hay clase');
   });
 
-  it('si el servidor dice que esa hora ya no se puede, se tacha (también si choca la coach: hay un solo salón)', () => {
+  it('si el servidor dice que esa hora ya no se puede, se tacha', () => {
     expect(tachaLaHora({ message: alguienAbrio('18:00'), field: 'time' })).toBe(true);
     expect(tachaLaHora({ message: yaNoSeReserva({ cierraMinutos: 60 }) })).toBe(true);
     expect(tachaLaHora({ message: 'Esa hora ya pasó.' })).toBe(true);
-    expect(tachaLaHora({ message: 'Andrea ya da otra clase a esa hora.' })).toBe(true);
     expect(tachaLaHora({ message: 'No encontramos a esa coach.' })).toBe(false);
     const t = conTachadas(conHueco.horas, new Set(['18:00']));
     expect(deSiempreLibres(t)).toEqual([]);

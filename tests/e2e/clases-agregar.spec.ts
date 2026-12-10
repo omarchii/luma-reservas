@@ -115,13 +115,11 @@ test('si alguien la agrega mientras tanto: el error va solo y esa hora queda tac
   test.skip(info.project.name !== 'computadora', 'Gasta estado: solo en computadora.');
   const d = datosClases();
   const h = await abrirDesdeElDia(page, d.agregar.dia);
-  // Otra persona (la misma cuenta en otra pestaña) agrega una clase a esa hora primero, con OTRA coach: si fuera Andrea
-  // también, el servidor revisa antes la coach (`abrirClase`, `clase-extra.ts`) y la primera pestaña recibiría «Andrea ya da otra
-  // clase a esa hora.», no el error del salón. Yuridia (`CLASES_E2E.coachNueva`): sin cuenta, no le llega ningún aviso.
+  // Otra persona (la misma cuenta en otra pestaña) agrega una clase a esa hora primero, con la misma coach: la del
+  // turno viene elegida para las dos. Andrea no tiene cuenta: no le llega ningún aviso.
   const otra = await context.newPage();
   const h2 = await abrirDesdeElDia(otra, d.agregar.dia);
-  await h2.getByRole('radio', { name: new RegExp(`^${CLASES_E2E.coachNueva}, `) }).click();
-  await h2.getByRole('button', { name: `Agregar la clase con ${CLASES_E2E.coachNueva}` }).click();
+  await h2.getByRole('button', { name: 'Agregar la clase con Andrea' }).click();
   await expect(otra.getByRole('button', { name: 'Deshacer' })).toBeVisible();
   await h.getByRole('button', { name: 'Agregar la clase con Andrea' }).click();
   await expect(h.getByRole('alert')).toHaveText(`Alguien acaba de agregar una clase a las ${d.agregar.etiqueta}. Elige otra hora.`);

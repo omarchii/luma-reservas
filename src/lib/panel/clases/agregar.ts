@@ -68,11 +68,10 @@ export const etiquetaHora = (h: HoraParaAbrir, esHoy: boolean) =>
 
 /**
  * Si el servidor dice que la hora ya no se puede (otra clase a esa hora: campo `time`; ya no se reserva o ya pasó), la
- * pantalla la tacha y la suelta. Si choca la coach («ya da otra clase a esa hora»), también: hay un solo salón, así que
- * su otra clase ocupa esa hora con cualquier coach (`abrirClase`, `clase-extra.ts`, revisa a la coach antes que el salón).
+ * pantalla la tacha y la suelta.
  */
 export const tachaLaHora = (r: { message: string; field?: string }) =>
-  r.field === 'time' || /^A esa hora ya no se puede reservar|^Esa hora ya pasó\.| ya da otra clase a esa hora\.$/.test(r.message);
+  r.field === 'time' || /^A esa hora ya no se puede reservar|^Esa hora ya pasó\./.test(r.message);
 
 /** «Listo. Ya hay clase el viernes 11 a las 8:00 PM con Cami.» («hoy» si es hoy). */
 export const textoListoAgregar = (p: { dia: string; hoy: string; time: string; coach: string }) =>

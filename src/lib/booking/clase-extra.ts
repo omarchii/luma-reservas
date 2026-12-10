@@ -73,8 +73,8 @@ export const alguienAbrio = (time: string) => `Alguien acaba de agregar una clas
 /**
  * Abre una clase `extra` en ese día y hora, con esa coach. La hora: en punto, de 6:00 AM a 9:00 PM (D-50; el horario de
  * atención no cuenta), que aún se pueda reservar (`cierraMinutos`) y que no se encime con otra clase en pie; la coach,
- * instructora y sin otra clase a esa hora. La duración, la más común del horario (`loadEstudio`) o la que se mande (30 a
- * 120). Solo hasta el último día armado (`armadoHasta`). Si las alumnas ya ven ese día, se reserva desde ese momento. A la
+ * instructora. La duración, la más común del horario (`loadEstudio`) o la que se mande (30 a 120). Solo hasta el último día
+ * armado (`armadoHasta`). Si las alumnas ya ven ese día, se reserva desde ese momento. A la
  * coach no se le avisa aquí: el reloj le avisa a los 5 minutos (`avisarExtras`); si quien abre es la cuenta de esa misma
  * coach, `aviso_coach_at` ya sale puesto. `alGuardar` corre al final, en la misma transacción y con la clase ya creada:
  * ahí el panel escribe la bitácora. Si falla, no se abre.
@@ -119,8 +119,8 @@ export async function abrirClase(
       if (!coach) throw new UserFacingError('No encontramos a esa coach.');
       if (coach.kind !== 'instructora') throw new UserFacingError(`${coachShortName(coach.name)} no da clases: elige a una coach.`);
       const fin = new Date(inicio.getTime() + duracion * MIN);
-      // Primero lo de la coach (dice más que «alguien acaba de agregar…» cuando la que choca es suya).
-      if (await seEncima(tx, inicio, fin, { coachId: coach.id })) throw new UserFacingError(`${coachShortName(coach.name)} ya da otra clase a esa hora.`);
+      // Hay un solo salón: con esto basta, también si la que choca es de la misma coach. Dos personas que agregan a la misma
+      // hora con la coach del turno leen «Alguien acaba de agregar…» (spec del panel, 6.2).
       if (await seEncima(tx, inicio, fin)) {
         // Si con la duración del cuadro la hora estaba libre, lo que choca es la duración más larga que se pidió, no alguien
         // que acaba de agregar (revisión de la 6b).

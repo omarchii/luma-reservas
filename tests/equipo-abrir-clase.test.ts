@@ -177,7 +177,7 @@ describe('abrir una clase', () => {
     expect((await db.select().from(classSession)).length).toBe(2);
   });
 
-  it('no se encima con otra clase en pie («Alguien acaba de agregar…»), la coach no da dos a la vez y tiene que ser instructora', async () => {
+  it('no se encima con otra clase en pie («Alguien acaba de agregar…»), sea de otra coach o de la misma, y la coach tiene que ser instructora', async () => {
     // De 5:30 a 6:20 PM (una movida, por ejemplo): tapa las 5:00 PM y las 6:00 PM.
     await makeClass(db, studio, VIERNES, '17:30');
     const mary = await otraCoach('Mary Tere');
@@ -186,7 +186,10 @@ describe('abrir una clase', () => {
       field: 'time',
     });
     await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '17:00', coachId: mary }, NOW)).rejects.toThrow('Alguien acaba de agregar una clase a las 5:00 PM. Elige otra hora.');
-    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '18:00', coachId: studio.coachId }, NOW)).rejects.toThrow('Gaby ya da otra clase a esa hora.');
+    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '18:00', coachId: studio.coachId }, NOW)).rejects.toMatchObject({
+      message: 'Alguien acaba de agregar una clase a las 6:00 PM. Elige otra hora.',
+      field: 'time',
+    });
     const lu = await otraCoach('Lu Pérez', 'fundadora');
     await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '20:00', coachId: lu }, NOW)).rejects.toThrow('Lu Pérez no da clases: elige a una coach.');
     await db.update(teamMember).set({ removedAt: NOW }).where(eq(teamMember.id, mary));
