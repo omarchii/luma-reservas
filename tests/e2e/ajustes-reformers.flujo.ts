@@ -20,6 +20,12 @@ test.describe('los reformers · sacar y volver a poner', () => {
 
   test('sin internet regresa con su error; con doble toque vuelve y no pregunta; dos a la vez', async ({ page, context }) => {
     await visit(page, RUTA);
+    // Si un intento anterior se quedó a la mitad, los que dejó fuera vuelven antes de empezar: que el reintento falle por lo mismo.
+    for (let n = 1; n <= 5; n++) {
+      if (await interruptor(page, n).isChecked()) continue;
+      await interruptor(page, n).click();
+      await expect(page.getByText(`Listo. El reformer ${n} ya se puede reservar.`)).toBeVisible();
+    }
     await sacar(page, 4);
     await sacar(page, 5);
     await expect(page.getByRole('img', { name: 'El salón: 3 en uso · 2 guardados' })).toBeVisible();

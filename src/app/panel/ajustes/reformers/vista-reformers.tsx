@@ -150,7 +150,8 @@ function Salon({ vista }: { vista: ReformersVista }) {
               // Uno nuevo entra creciendo; al salir de uso o volver, un brinquito. Los dos estados piden pasos distintos
               // ([.94, 1] y [.95, 1]) para que Motion vea un cambio: con los mismos valores no se movería.
               initial={quieta ? false : { opacity: 0, scale: 0.9 }}
-              animate={quieta ? { opacity: 1 } : { opacity: 1, scale: r.inUse ? [0.94, 1] : [0.95, 1] }}
+              // Con movimiento reducido, la misma forma sin pasos: así el servidor y el navegador pintan lo mismo.
+              animate={{ opacity: 1, scale: quieta ? 1 : r.inUse ? [0.94, 1] : [0.95, 1] }}
               transition={{ duration: 0.22, ease: CURVA_UI }}
               className={cn(
                 'grid h-32 min-w-0 flex-[0_1_2.875rem] place-items-center rounded-[0.875rem] font-heading text-xl',
