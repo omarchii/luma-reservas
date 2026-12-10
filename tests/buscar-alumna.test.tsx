@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/app/panel/clases/actions', () => ({ buscarAlumnasAction: vi.fn() }));
 
 import { BuscarAlumnaPaso, ResultadosBusqueda } from '@/components/panel/buscar-alumna';
+import type { EstadoBusqueda } from '@/lib/panel/ultimas-alumnas';
 
 const nada = () => {};
 const ultimas = [{ id: 's1', name: 'Ivonne', lastName: 'Cruz' }];
@@ -20,7 +21,7 @@ describe('buscar una alumna', () => {
     expect(renderToStaticMarkup(<ResultadosBusqueda estado={{ tipo: 'ultimas' }} ultimas={[]} alElegir={nada} alReintentar={nada} />)).not.toContain('Hace poco');
   });
   it('buscando: la forma de cargando', () => {
-    expect(renderToStaticMarkup(<ResultadosBusqueda estado={{ tipo: 'buscando' }} ultimas={ultimas} alElegir={nada} alReintentar={nada} />)).toContain('role="status"');
+    expect(renderToStaticMarkup(<ResultadosBusqueda estado={{ tipo: 'buscando' }} ultimas={ultimas} alElegir={nada} alReintentar={nada} />)).toContain('Cargando…');
   });
   it('vacío: «No encontramos a nadie con «…».»', () => {
     expect(renderToStaticMarkup(<ResultadosBusqueda estado={{ tipo: 'vacio', q: 'zzz' }} ultimas={[]} alElegir={nada} alReintentar={nada} />)).toContain('No encontramos a nadie con «zzz».');
@@ -38,6 +39,19 @@ describe('buscar una alumna', () => {
     expect(html).toContain('ana@prueba.mx');
     expect(html).not.toContain('Ivonne');
     expect(html).toContain('PIE');
+  });
+  it('el lector oye cuántas llegaron, o que no hay nadie, en un aviso que está siempre (y una sola vez)', () => {
+    const aviso = (estado: EstadoBusqueda) =>
+      renderToStaticMarkup(<ResultadosBusqueda estado={estado} ultimas={ultimas} alElegir={nada} alReintentar={nada} />).match(/<p role="status" class="([^"]*)">([^<]*)<\/p>/)!.slice(1);
+    const ana = { id: 's2', name: 'Ana', lastName: 'Ruiz', email: 'ana@prueba.mx', phone: null };
+    expect(aviso({ tipo: 'ultimas' })).toEqual(['sr-only', '']);
+    expect(aviso({ tipo: 'buscando' })).toEqual(['sr-only', '']);
+    expect(aviso({ tipo: 'error', mensaje: 'Algo salió mal.' })).toEqual(['sr-only', '']);
+    expect(aviso({ tipo: 'lista', alumnas: [ana] })).toEqual(['sr-only', '1 alumna']);
+    expect(aviso({ tipo: 'lista', alumnas: [ana, { ...ana, id: 's3' }] })).toEqual(['sr-only', '2 alumnas']);
+    const [clase, texto] = aviso({ tipo: 'vacio', q: 'zzz' });
+    expect(texto).toBe('No encontramos a nadie con «zzz».');
+    expect(clase).not.toContain('sr-only');
   });
   it('un nombre largo baja de renglón y el correo se corta; el anillo del foco se ve', () => {
     const html = renderToStaticMarkup(

@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronRight, Search } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import { buscarAlumnasAction } from '@/app/panel/clases/actions';
 import { Avatar } from '@/components/kit/avatar';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
@@ -85,6 +85,12 @@ export function BuscarAlumnaPaso({ alElegir, pie, etiqueta = '¿Para quién?' }:
   }, [texto]);
   const lectura = useLectura(debeBuscar(buscada) ? `${buscada}\u0000${intento}` : null, () => buscarAlumnasAction(buscada));
   const estado = estadoDeBusqueda(texto, buscada, lectura);
+  /** «Buscar» en el teclado del celular (o Enter): busca ya, sin la espera, y baja el teclado si tapa la lista. */
+  const alTeclear = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+    setBuscada(texto);
+    if (pxDelTeclado() > 0) e.currentTarget.blur();
+  };
   const elegir = (a: AlumnaElegida) => {
     setAlElegirla(ultimas);
     recordarAlumna(a);
@@ -96,7 +102,18 @@ export function BuscarAlumnaPaso({ alElegir, pie, etiqueta = '¿Para quién?' }:
         <span className="text-[0.8125rem] font-medium">{etiqueta}</span>
         <span className="relative block">
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-ink" strokeWidth={2} />
-          <Input ref={campo} type="search" maxLength={80} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre o teléfono" autoComplete="off" enterKeyHint="search" className="pl-[2.875rem]" />
+          <Input
+            ref={campo}
+            type="search"
+            maxLength={80}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={alTeclear}
+            placeholder="Nombre o teléfono"
+            autoComplete="off"
+            enterKeyHint="search"
+            className="pl-[2.875rem]"
+          />
         </span>
       </label>
       <ResultadosBusqueda estado={estado} ultimas={ultimas} alElegir={elegir} alReintentar={() => setIntento((n) => n + 1)} pie={pie} />
@@ -108,6 +125,10 @@ export function BuscarAlumnaPaso({ alElegir, pie, etiqueta = '¿Para quién?' }:
 export function ResultadosBusqueda({ estado, ultimas, alElegir, alReintentar, pie }: { estado: EstadoBusqueda; ultimas: AlumnaElegida[]; alElegir: (a: AlumnaElegida) => void; alReintentar: () => void; pie?: ReactNode }) {
   return (
     <div className="flex flex-col gap-2">
+      {/* Siempre está (como en la lista de países): si naciera con su texto, el lector no lo diría. Se ve solo cuando no hay nadie. */}
+      <p role="status" className={estado.tipo === 'vacio' ? 'py-6 text-center text-[0.9375rem] wrap-anywhere text-muted-ink' : 'sr-only'}>
+        {estado.tipo === 'vacio' ? `No encontramos a nadie con «${estado.q}».` : estado.tipo === 'lista' ? (estado.alumnas.length === 1 ? '1 alumna' : `${estado.alumnas.length} alumnas`) : ''}
+      </p>
       {estado.tipo === 'ultimas' ? (
         ultimas.length > 0 ? (
           <section className="flex flex-col gap-2">
@@ -124,13 +145,9 @@ export function ResultadosBusqueda({ estado, ultimas, alElegir, alReintentar, pi
             Intentar de nuevo
           </button>
         </p>
-      ) : estado.tipo === 'vacio' ? (
-        <p role="status" className="py-6 text-center text-[0.9375rem] wrap-anywhere text-muted-ink">
-          No encontramos a nadie con «{estado.q}».
-        </p>
-      ) : (
+      ) : estado.tipo === 'lista' ? (
         <Lista alumnas={estado.alumnas} alElegir={alElegir} />
-      )}
+      ) : null}
       {pie}
     </div>
   );
