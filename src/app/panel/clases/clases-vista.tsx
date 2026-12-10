@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useTransition } from 'react';
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { ConLado } from '@/components/kit/con-lado';
 import { useHijaAbierta } from '@/components/shell/hija-abierta';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
@@ -46,7 +46,12 @@ export function ClasesVista({ direccion, ventana, permisos: lista, dia, clase, s
   const [yendo, empezar] = useTransition();
   const permisos = useMemo(() => new Set(lista), [lista]);
   const titulo = tituloDeClases(permisos);
-  const ir = (d: Partial<DireccionClases>) => empezar(() => router.push(hrefClases(d), { scroll: false }));
+  const [destino, setDestino] = useState<string | null>(null);
+  const viajar = (aDia: string | null, navegar: () => void) => {
+    setDestino(aDia);
+    empezar(navegar);
+  };
+  const ir = (d: Partial<DireccionClases>) => viajar(d.dia ?? null, () => router.push(hrefClases(d), { scroll: false }));
   const enSemana = direccion.vista === 'semana';
   const conClase = !enSemana && clase !== null;
   const abierta = conClase && clase.ok ? clase.data : null;
@@ -60,15 +65,15 @@ export function ClasesVista({ direccion, ventana, permisos: lista, dia, clase, s
   const abrirClase = (id: string) => {
     const href = hrefClases({ dia: direccion.dia, clase: id });
     // Con otra clase ya abierta, se cambia en su lugar: cerrar sigue dejando el día (y no la clase de antes).
-    if (direccion.clase) return empezar(() => router.replace(href, { scroll: false }));
+    if (direccion.clase) return viajar(null, () => router.replace(href, { scroll: false }));
     abiertaAqui.current = true;
-    empezar(() => router.push(href, { scroll: false }));
+    viajar(null, () => router.push(href, { scroll: false }));
   };
   const cerrarClase = () => {
     if (abiertaAqui.current) {
       abiertaAqui.current = false;
       router.back();
-    } else empezar(() => router.replace(hrefClases({ dia: direccion.dia }), { scroll: false }));
+    } else viajar(null, () => router.replace(hrefClases({ dia: direccion.dia }), { scroll: false }));
   };
   // `null` también se dice: con una clase que esta persona no ve, quita la provisional que la dirección puso en el armazón.
   useHijaAbierta(
@@ -77,7 +82,7 @@ export function ClasesVista({ direccion, ventana, permisos: lista, dia, clase, s
       : null,
   );
   return (
-    <HojasDeClasesProvider contexto={{ permisos, ventana, dia: direccion.dia, titulo, ir, abrirClase, cerrarClase, yendo }}>
+    <HojasDeClasesProvider contexto={{ permisos, ventana, dia: direccion.dia, titulo, ir, abrirClase, cerrarClase, yendo, yendoA: yendo && destino !== direccion.dia ? destino : null }}>
       {enSemana && (
         <div className="hidden lg:block">
           <VistaSemana

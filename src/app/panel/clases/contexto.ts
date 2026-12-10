@@ -43,6 +43,11 @@ export type ContextoDeClases = {
   /** `router.back()` si la clase se abrió desde el día en esta visita; si se llegó directo, `router.replace(<el día>)`. */
   cerrarClase: () => void;
   yendo: boolean;
+  /**
+   * El día al que se va (con `ir({ dia })`) mientras llega; `null` si no se va a otro. El día enseña su forma de cargando solo
+   * con este: al abrir o cerrar una clase (`yendo`) sus tarjetas se quedan montadas, y el foco regresa a la que se tocó.
+   */
+  yendoA: string | null;
 };
 
 export const Contexto = createContext<ContextoDeClases | null>(null);
