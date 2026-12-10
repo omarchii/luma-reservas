@@ -258,6 +258,22 @@ describe('lo que suma el plan de Alumnas (tarea 1)', () => {
     expect(await salud(ana)).toEqual({ ...NADA, emergencia: luis, contesto: false });
   });
 
+  it('`contesto` pide las dos respuestas (lesión y embarazo); con una sola, false, pero lo que sí contestó que hay que cuidar se sigue viendo', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const contestando = async (name: string, r: { hasInjury: boolean | null; injury?: string; pregnant: boolean | null }) => {
+      const id = await makeStudent(db, name);
+      await db.insert(studentHealth).values({ studentId: id, injury: '', emergencyName: '', emergencyPhone: '', consentAt: new Date(), consentVersion: '1', ...r });
+      return (await fichaAlumna(db, gerencia, id, NOW)).salud;
+    };
+    const NADA = { lesion: null, embarazo: false, emergencia: null };
+    expect(await contestando('Dani', { hasInjury: false, pregnant: null })).toEqual({ ...NADA, contesto: false });
+    expect(await contestando('Eli', { hasInjury: null, pregnant: false })).toEqual({ ...NADA, contesto: false });
+    expect(await contestando('Fer', { hasInjury: false, pregnant: false })).toEqual({ ...NADA, contesto: true });
+    // De seguridad: aunque falte la otra respuesta, la lesión y el embarazo no se dejan de ver.
+    expect(await contestando('Gil', { hasInjury: true, injury: 'Hombro', pregnant: null })).toEqual({ ...NADA, lesion: 'Hombro', contesto: false });
+    expect(await contestando('Hebe', { hasInjury: null, pregnant: true })).toEqual({ ...NADA, embarazo: true, contesto: false });
+  });
+
   it('lo que se le puede vender es lo de `paquetesParaVender` (una sola regla), con y sin permisos y con la muestra tomada', async () => {
     const quienes = [await makeEquipo(db, 'recepcion'), await makeEquipo(db, 'duena'), await makeEquipo(db, 'recepcion', { permissions: ['alumnas.ver'] })];
     const igual = async () => {

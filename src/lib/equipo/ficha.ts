@@ -75,9 +75,11 @@ export type Ficha = {
   clases: { proximas: ClaseFicha[]; pasadas: ClaseFicha[] };
   /**
    * Solo con «Ver lo de salud en todas las clases» (`salud.ver_todas`); si no, null. Con el permiso siempre viene: lo que se
-   * enseña sale de `saludDe` (vacío si no hay nada) y `contesto` dice si ella contestó lo de salud (la lesión o el embarazo)
-   * con su permiso en pie. «Sus datos» dice «Algo que cuidar · Nada, según lo que contestó» solo con `contesto` y nada que
-   * cuidar; con `contesto: false` no enseña «Algo que cuidar» (no ha contestado, o retiró su permiso).
+   * enseña sale de `saludDe` (vacío si no hay nada) y `contesto` dice si ella contestó las dos preguntas de salud (la lesión
+   * y el embarazo) con su permiso en pie. «Sus datos» dice «Algo que cuidar · Nada, según lo que contestó» solo con
+   * `contesto` y nada que cuidar; con `contesto: false` (no ha contestado, contestó una sola, o retiró su permiso) ese «Nada»
+   * no sale. Ojo: `contesto: false` no quiere decir que no haya nada: la lesión o el embarazo que sí contestó vienen igual y
+   * se enseñan siempre.
    */
   salud: (SaludParaEquipo & { contesto: boolean }) | null;
   nota: { texto: string; at: Date; por: string | null } | null;
@@ -240,11 +242,12 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
     .leftJoin(user, eq(user.id, studentNote.updatedBy))
     .where(eq(studentNote.studentId, studentId));
   // Con el permiso siempre viene (plan de Alumnas, tarea 1; D-T1b = A): lo que se enseña, de `saludDe` (vacío si no hay
-  // nada), y si contestó lo de salud con su permiso en pie. Sin el permiso, null.
+  // nada), y si contestó las dos preguntas con su permiso en pie (con una sola no se puede decir «Nada»; el usuario,
+  // 2026-12-09). Lo que sí contestó que hay que cuidar sale igual. Sin el permiso, null.
   let salud: Ficha['salud'] = null;
   if (has('salud.ver_todas')) {
     const h = await getHealth(db, studentId);
-    const contesto = h !== null && h.consentAt !== null && (h.hasInjury !== null || h.pregnant !== null);
+    const contesto = h !== null && h.consentAt !== null && h.hasInjury !== null && h.pregnant !== null;
     salud = { ...((await saludDe(db, [studentId])).get(studentId) ?? { lesion: null, embarazo: false, emergencia: null }), contesto };
   }
 

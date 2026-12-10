@@ -151,7 +151,7 @@ Manda el detalle de la tarea que crea cada nombre; si al programar uno cambia, s
   - `ClaseFicha.coachVista: CoachView` (de `coachViews`, la forma de `ClaseEquipo.coach`): el boleto de devolver (10) la usa tal cual. `ClaseFicha.coach` sigue siendo el nombre («Con Cami»). En «Sus clases» no va la foto: el dibujo pinta ahí el ícono del estado.
   - **`ClaseFicha.delIlimitado: boolean`**: la clase se reservó con un paquete Ilimitado (sin número de clases); es la misma regla con la que `puedeDevolver` sale `false` (en el servidor, `puedeDevolverla`: `clasesDe.get(packageId) != null`). La 7 se lo pasa a `ofreceDevolver`: a Recepción no se le ofrece pedirle a Gerencia una clase que ni Gerencia devuelve. Exacto, por clase (decidido en la sesión 4; sustituye a `delIlimitadoVencido`, que era aproximado).
   - `Ficha.porEmpezar[number].quedan: number | null` (su saldo; `null` el Ilimitado): «Ajustar» (11) arranca de ahí. La ficha no lo enseña.
-  - `Ficha.salud: (SaludParaEquipo & { contesto: boolean }) | null`: `null` es «sin `salud.ver_todas`»; con el permiso siempre viene (vacía si no hay nada) y `contesto` dice si contestó la lesión o el embarazo con su permiso en pie (D-T1b, aplicada con A). La 8 enseña «Algo que cuidar · Nada, según lo que contestó» solo con `contesto` y nada que cuidar; con `contesto: false`, «Algo que cuidar» no sale.
+  - `Ficha.salud: (SaludParaEquipo & { contesto: boolean }) | null`: `null` es «sin `salud.ver_todas`»; con el permiso siempre viene (vacía si no hay nada) y `contesto` dice si contestó las dos preguntas, la lesión y el embarazo, con su permiso en pie (D-T1b, aplicada con A; las dos, respuesta del usuario del 2026-12-09). La 8 enseña «Algo que cuidar · Nada, según lo que contestó» solo con `contesto` y nada que cuidar; con `contesto: false` y nada que cuidar, «Algo que cuidar» no sale; la lesión o el embarazo que sí contestó se enseñan siempre, también con `contesto: false`.
   - **`Ficha.hoy: string`, `Ficha.reglas: Pick<BookingRules, 'abreDias' | 'ilimitadoPorDia'>` y `Ficha.abiertos: string[]`** (la forma de `MisClases`; `abiertos` sale de `diasAbiertos`, `src/lib/booking/dias-abiertos.ts`): la 7 arma con ellos los días de «Reservarle» (`diasParaReservar`) y «Una clase por día». Los armadores de `Ficha` de las pruebas de la 10 y la 11 los suman.
 - `src/lib/equipo/alumnas.ts`: `export type DiasDeFiltros = { venceAvisoDias: number; sinVenirDias: number }` y `listaAlumnas(…)` devuelve además `dias: DiasDeFiltros` (las frases de los filtros con su número: la 5 lo suma a `ListaDeAlumnas` y la 6 lo pasa al botón). `src/lib/equipo/filtros-datos.ts`: `evaluarAlumnas(db, alumnas, now, dadas?: ReglasFiltros)`.
 - `src/lib/equipo/historial.ts`: `export type TipoRenglon = 'venta' | 'cortesia' | 'paquete' | 'reserva' | 'cambio' | 'cancelacion' | 'cancelacion_tarde' | 'clase_cancelada' | 'pausa' | 'devolucion' | 'ajuste' | 'deshecho' | 'alta'` y `RenglonHistorial = { id: string; at: Date; texto: string; tipo: TipoRenglon }`: el ícono de cada renglón sale de `tipo` (`ICONO_DE_RENGLON`, tarea 8), no de las palabras del texto.
@@ -654,6 +654,22 @@ describe('lo que suma el plan de Alumnas (tarea 1)', () => {
     expect(await salud(ana)).toEqual({ ...NADA, emergencia: luis, contesto: false });
   });
 
+  it('`contesto` pide las dos respuestas (lesión y embarazo); con una sola, false, pero lo que sí contestó que hay que cuidar se sigue viendo', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const contestando = async (name: string, r: { hasInjury: boolean | null; injury?: string; pregnant: boolean | null }) => {
+      const id = await makeStudent(db, name);
+      await db.insert(studentHealth).values({ studentId: id, injury: '', emergencyName: '', emergencyPhone: '', consentAt: new Date(), consentVersion: '1', ...r });
+      return (await fichaAlumna(db, gerencia, id, NOW)).salud;
+    };
+    const NADA = { lesion: null, embarazo: false, emergencia: null };
+    expect(await contestando('Dani', { hasInjury: false, pregnant: null })).toEqual({ ...NADA, contesto: false });
+    expect(await contestando('Eli', { hasInjury: null, pregnant: false })).toEqual({ ...NADA, contesto: false });
+    expect(await contestando('Fer', { hasInjury: false, pregnant: false })).toEqual({ ...NADA, contesto: true });
+    // De seguridad: aunque falte la otra respuesta, la lesión y el embarazo no se dejan de ver.
+    expect(await contestando('Gil', { hasInjury: true, injury: 'Hombro', pregnant: null })).toEqual({ ...NADA, lesion: 'Hombro', contesto: false });
+    expect(await contestando('Hebe', { hasInjury: null, pregnant: true })).toEqual({ ...NADA, embarazo: true, contesto: false });
+  });
+
   it('lo que se le puede vender es lo de `paquetesParaVender` (una sola regla), con y sin permisos y con la muestra tomada', async () => {
     const quienes = [await makeEquipo(db, 'recepcion'), await makeEquipo(db, 'duena'), await makeEquipo(db, 'recepcion', { permissions: ['alumnas.ver'] })];
     const igual = async () => {
@@ -729,9 +745,11 @@ En `Ficha`, `porEmpezar` y su comentario pasan a:
 ```ts
   /**
    * Solo con «Ver lo de salud en todas las clases» (`salud.ver_todas`); si no, null. Con el permiso siempre viene: lo que se
-   * enseña sale de `saludDe` (vacío si no hay nada) y `contesto` dice si ella contestó lo de salud (la lesión o el embarazo)
-   * con su permiso en pie. «Sus datos» dice «Algo que cuidar · Nada, según lo que contestó» solo con `contesto` y nada que
-   * cuidar; con `contesto: false` no enseña «Algo que cuidar» (no ha contestado, o retiró su permiso).
+   * enseña sale de `saludDe` (vacío si no hay nada) y `contesto` dice si ella contestó las dos preguntas de salud (la lesión
+   * y el embarazo) con su permiso en pie. «Sus datos» dice «Algo que cuidar · Nada, según lo que contestó» solo con
+   * `contesto` y nada que cuidar; con `contesto: false` (no ha contestado, contestó una sola, o retiró su permiso) ese «Nada»
+   * no sale. Ojo: `contesto: false` no quiere decir que no haya nada: la lesión o el embarazo que sí contestó vienen igual y
+   * se enseñan siempre.
    */
   salud: (SaludParaEquipo & { contesto: boolean }) | null;
 ```
@@ -833,16 +851,17 @@ La salud (renglón 187) pasa a (no se toca `saludDe` ni `dia.ts`: la lista de un
 
 ```ts
   // Con el permiso siempre viene (plan de Alumnas, tarea 1; D-T1b = A): lo que se enseña, de `saludDe` (vacío si no hay
-  // nada), y si contestó lo de salud con su permiso en pie. Sin el permiso, null.
+  // nada), y si contestó las dos preguntas con su permiso en pie (con una sola no se puede decir «Nada»; el usuario,
+  // 2026-12-09). Lo que sí contestó que hay que cuidar sale igual. Sin el permiso, null.
   let salud: Ficha['salud'] = null;
   if (has('salud.ver_todas')) {
     const h = await getHealth(db, studentId);
-    const contesto = h !== null && h.consentAt !== null && (h.hasInjury !== null || h.pregnant !== null);
+    const contesto = h !== null && h.consentAt !== null && h.hasInjury !== null && h.pregnant !== null;
     salud = { ...((await saludDe(db, [studentId])).get(studentId) ?? { lesion: null, embarazo: false, emergencia: null }), contesto };
   }
 ```
 
-(Con lesión o embarazo a la vista, `contesto` siempre es `true`: `saludDe` solo los da con el permiso en pie y contestados.)
+(Con lesión o embarazo a la vista, `contesto` puede ser `false`: contestó esa pregunta y la otra no. `saludDe` los da igual, con el permiso en pie: la pantalla enseña primero lo que hay que cuidar y solo después mira `contesto`.)
 
 Los renglones 189-202 (de `const vende = …` a `const otraCuenta = …`) se cambian por:
 
@@ -6877,7 +6896,8 @@ export function alumnaDesde(memberSince: string | null, hoy: string): string | n
 /**
  * Lo de salud de «Sus datos» (`secDatos`, `p2-linea.js:166-169`; lo pinta la tarea 8). Solo llega con `salud.ver_todas`
  * (`Ficha.salud`; `null` = sin el permiso); sin eso, nada. «Algo que cuidar · Nada, según lo que contestó» solo si contestó
- * (`contesto`, tarea 1; respuesta del usuario del 2026-12-09); si no contestó, ese renglón no sale. Nunca va a `console`.
+ * las dos preguntas (`contesto`, tarea 1; respuesta del usuario del 2026-12-09); si no, ese «Nada» no sale, pero la lesión o
+ * el embarazo que sí contestó se enseñan siempre (van antes de mirar `contesto`). Nunca va a `console`.
  * El contacto de emergencia llega con el nombre **o** el teléfono (`saludDe`, `dia.ts:187`; el que falta viene vacío):
  * se pinta lo que hay, y el teléfono como lo enseña la app (`displayPhone`).
  */
@@ -13952,7 +13972,7 @@ test.describe('Alumnas (plan de Alumnas, tarea 16)', () => {
 
 - **D-T1.** `paquetesParaVenderAction` no pide «Ver las alumnas» (`alumnas.ver`).
 - **Lo que suma la tarea 1:** `dias` en la lista, `quedan` en `porEmpezar`, la foto de la coach (`coachVista`) y el número del lugar (`reformerNumber`) en `ClaseFicha`, `tipo` en los renglones del historial y la salud de quien no contestó. **No van** «· N clases» en la cabecera ni el número de movimientos (renglón fijo «Ventas, devoluciones y ajustes»).
-- **D-T1b** (salió al escribir la tarea 1; **aplicada con la recomendación A**; se le enseña al usuario como duda nueva ya aplicada): la salud vacía decía «Nada, según lo que contestó» aunque ella nunca hubiera contestado o hubiera retirado su permiso. Con A, `Ficha.salud` (con `salud.ver_todas`) siempre viene y trae `contesto: boolean`; «Algo que cuidar · Nada, según lo que contestó» sale solo si contestó, y si no contestó o retiró el permiso, «Algo que cuidar» no sale. Sin migración; `saludDe` y `dia.ts` no cambian.
+- **D-T1b** (salió al escribir la tarea 1; **aplicada con la recomendación A**; se le enseña al usuario como duda nueva ya aplicada): la salud vacía decía «Nada, según lo que contestó» aunque ella nunca hubiera contestado o hubiera retirado su permiso. Con A, `Ficha.salud` (con `salud.ver_todas`) siempre viene y trae `contesto: boolean`; «Algo que cuidar · Nada, según lo que contestó» sale solo si contestó, y si no contestó o retiró el permiso, «Algo que cuidar» no sale. **Respuesta del usuario, 2026-12-09: se exigen las dos** (la lesión y el embarazo); con una sola, `contesto` es `false`, y la lesión o el embarazo que sí contestó se enseñan igual. Sin migración; `saludDe` y `dia.ts` no cambian.
 
 **Tareas 3 y 4 (vender):**
 
@@ -14137,7 +14157,7 @@ Fable en **xhigh** (hay pagos), agente aparte del que construye, con el OK del u
   - **«Cambiarla» con la red caída**, desde la ficha y desde Clases (la atrapa A8, cambio 26: «No se pudo cambiar…» con lo elegido intacto, sin cambiarla dos veces); «Cambiarla» solo a tiempo (`puede.cancelar === 'a_tiempo'`).
 - **Lo demás:**
   - la nota con emojis en el límite de 280 letras y pasada;
-  - lo de salud nunca a `console`; `salud.contesto` (sin contestar, contestó que nada, retiró el permiso);
+  - lo de salud nunca a `console`; `salud.contesto` (sin contestar, contestó una sola, contestó las dos que nada, retiró el permiso; con una sola, la lesión o el embarazo se siguen viendo);
   - el lector de pantalla en «¿Cómo paga?» (las formas con `aria-pressed`, los montos numerados, «Se pone solo», el renglón de estado con `aria-live`);
   - la dirección: un `?filtro=` que no existe, un `&alumna=` que no es de una alumna, Atrás después de buscar y filtrar (`replace`);
   - **la ficha:** más alta que la ventana junto a la lista (la columna baja por su cuenta); buscar o filtrar con la ficha abierta (no se vuelve hueso ni cierra su sección abierta: `abriendo`); a 1024 con el menú abierto (la ficha encima); la ✕ y el gesto en celular regresan a donde venía (D-56), la miga en computadora a la lista;
