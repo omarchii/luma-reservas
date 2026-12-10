@@ -27,24 +27,40 @@ export type PlantillaSobrante = { puesto: string; permisos: number };
 /** `gestionanDespues`: cuentas activas, sin Soporte, con uno de los tres y `cuentas.gestionar` guardado (como `countActiveHolders`). */
 export type Lectura = { cuentas: CuentaSinPuesto[]; soporte: SoporteSinGerencia[]; plantillas: PlantillaSobrante[]; gestionanDespues: number };
 
-/** La URL que se le dio. Nunca DATABASE_URL: esa puede ser la de .env o la interna de Railway. */
+const NO_SE_PUDO_LEER = '(una dirección que no se pudo leer)';
+
+/**
+ * La URL que se le dio. Nunca DATABASE_URL: esa puede ser la de .env o la interna de Railway. Si está mal pegada no se
+ * conecta: el error de Postgres podría repetir un pedazo de la contraseña como si fuera la base o el servidor.
+ */
 export function urlDeLaLectura(env: Record<string, string | undefined>): { url: string; ssl: boolean } {
   const dada = env.DIAG_DATABASE_URL?.trim();
-  if (dada) return { url: dada, ssl: env.DATABASE_SSL === '1' };
   const publica = env.USAR_URL_PUBLICA === '1' ? env.DATABASE_PUBLIC_URL?.trim() : undefined;
-  if (publica) return { url: publica, ssl: true };
-  throw new Error(USO);
+  const url = dada || publica;
+  if (!url) throw new Error(USO);
+  if (describirBase(url) === NO_SE_PUDO_LEER) {
+    throw new Error('La dirección que se dio no es la de una base de Postgres: no se leyó nada. Vuelve a copiarla completa.');
+  }
+  return { url, ssl: dada ? env.DATABASE_SSL === '1' : true };
 }
 
-/** Servidor, puerto y base; nunca usuario ni contraseña. */
+/** Servidor, puerto y base; nunca usuario ni contraseña. Con una «@» después del servidor, la contraseña quedó partida. */
 export function describirBase(url: string): string {
   if (url.startsWith('pglite:')) return url;
   try {
     const u = new URL(url);
+    const dePostgres = u.protocol === 'postgres:' || u.protocol === 'postgresql:';
+    if (!dePostgres || !u.hostname || `${u.pathname}${u.search}${u.hash}`.includes('@')) return NO_SE_PUDO_LEER;
     return `${u.hostname}${u.port ? `:${u.port}` : ''}${u.pathname}`;
   } catch {
-    return '(una dirección que no se pudo leer)';
+    return NO_SE_PUDO_LEER;
   }
+}
+
+/** Lo que respondió Postgres (Drizzle lo trae en `cause`, detrás de su «Failed query…»); nunca la cadena de conexión. */
+export function mensajeDeError(e: unknown): string {
+  const mensaje = e instanceof Error ? (e.cause instanceof Error && e.cause.message) || e.message : String(e);
+  return mensaje.replace(/postgres(?:ql)?:\S+/gi, '(la dirección de la base)');
 }
 
 /** Todo dentro de una transacción READ ONLY: si algo intentara escribir, Postgres lo frena (25006). */
@@ -118,7 +134,7 @@ export function informe(l: Lectura): string {
       ? 'Ninguna cuenta queda sin puesto.'
       : `Hay ${n} ${n === 1 ? 'cuenta' : 'cuentas'} que la migración deja sin puesto: no se despliega sin el OK del usuario, que decide qué puesto darles.`,
   );
-  if (l.gestionanDespues === 0) r.push('Nadie del estudio podría manejar las cuentas: no se despliega; antes, dale Gerencia a alguien desde Usuarios.');
+  if (l.gestionanDespues === 0) r.push('Nadie del estudio podría manejar las cuentas: no se despliega; antes, en Usuarios, dale Gerencia a alguien con su cuenta activa y enciéndele «Decidir quién entra al panel» (cuentas.gestionar): cambiar el puesto no cambia sus permisos.');
   return r.join('\n');
 }
 
@@ -138,8 +154,7 @@ async function main() {
 // Solo corre al llamarlo con tsx; las pruebas importan sus funciones sin correrlo.
 if (/diag-puestos-prod-sin-puesto\.ts$/.test(process.argv[1] ?? '')) {
   main().catch((e: unknown) => {
-    // Solo el mensaje: nunca la URL.
-    console.error(e instanceof Error ? e.message : String(e));
+    console.error(mensajeDeError(e));
     process.exitCode = 1;
   });
 }

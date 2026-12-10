@@ -4,11 +4,11 @@ import path from 'node:path';
 import { sql } from 'drizzle-orm';
 import type { PgliteDatabase } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { closeDb, createDb, type Db } from '@/db';
 import type * as schema from '@/db/schema';
 import { isPgCode } from '@/lib/errors';
-import { USO, describirBase, informe, leerSinPuesto, soloLectura, urlDeLaLectura, type Lectura } from '../scripts/diag-puestos-prod-sin-puesto';
+import { USO, describirBase, informe, leerSinPuesto, mensajeDeError, soloLectura, urlDeLaLectura, type Lectura } from '../scripts/diag-puestos-prod-sin-puesto';
 import { CARPETA_MIGRACIONES, carpetaAntesDe } from './helpers/migraciones';
 
 /*
@@ -84,6 +84,16 @@ describe('leerSinPuesto', () => {
     // Y lo de la base sigue igual.
     expect(await leerSinPuesto(db)).toEqual(LECTURA);
   });
+
+  it('abre una sola transacción, y de solo lectura', async () => {
+    const transaccion = vi.spyOn(db, 'transaction');
+    try {
+      await leerSinPuesto(db);
+      expect(transaccion.mock.calls.map(([, opciones]) => opciones)).toEqual([{ accessMode: 'read only' }]);
+    } finally {
+      transaccion.mockRestore();
+    }
+  });
 });
 
 describe('informe', () => {
@@ -106,9 +116,9 @@ describe('informe', () => {
   it('si nadie del estudio seguiría manejando las cuentas, lo dice al final: no se despliega', () => {
     const r = informe({ ...LECTURA, gestionanDespues: 0 }).split('\n');
     expect(r).toContain('Cuentas activas, sin contar Soporte, que siguen manejando las cuentas después de la migración: 0');
-    expect(r.at(-1)).toBe('Nadie del estudio podría manejar las cuentas: no se despliega; antes, dale Gerencia a alguien desde Usuarios.');
+    expect(r.at(-1)).toBe('Nadie del estudio podría manejar las cuentas: no se despliega; antes, en Usuarios, dale Gerencia a alguien con su cuenta activa y enciéndele «Decidir quién entra al panel» (cuentas.gestionar): cambiar el puesto no cambia sus permisos.');
     const sinNadie = informe({ cuentas: [], soporte: [], plantillas: [], gestionanDespues: 0 }).split('\n');
-    expect(sinNadie.slice(-2)).toEqual(['Ninguna cuenta queda sin puesto.', 'Nadie del estudio podría manejar las cuentas: no se despliega; antes, dale Gerencia a alguien desde Usuarios.']);
+    expect(sinNadie.slice(-2)).toEqual(['Ninguna cuenta queda sin puesto.', 'Nadie del estudio podría manejar las cuentas: no se despliega; antes, en Usuarios, dale Gerencia a alguien con su cuenta activa y enciéndele «Decidir quién entra al panel» (cuentas.gestionar): cambiar el puesto no cambia sus permisos.']);
   });
 
   it('sin nada que cambiar lo dice en una línea; con una sola cuenta, en singular', () => {
@@ -142,6 +152,42 @@ describe('a qué base entra', () => {
     expect(dicho).toBe('monorail.proxy.rlwy.net:41234/railway');
     expect(dicho).not.toContain('secreto');
     expect(describirBase('pglite:./.pglite')).toBe('pglite:./.pglite');
-    expect(describirBase('no es una url con secreto')).toBe('(una dirección que no se pudo leer)');
+  });
+
+  // Mal pegada, lo que parece servidor, puerto o base puede ser un pedazo de la contraseña.
+  it.each([
+    'no es una url con secreto',
+    'postgres:MiClave123',
+    'postgresql://postgres:12/resto@host:5/railway',
+    'postgresql://postgres:12?resto@host:5/railway',
+    'postgresql://postgres:12#resto@host:5/railway',
+    'postgresql:///railway',
+    'https://host:5/railway',
+  ])('si no es una dirección de Postgres bien formada, no enseña nada de ella ni se conecta: %s', (url) => {
+    expect(describirBase(url)).toBe('(una dirección que no se pudo leer)');
+    const aviso = 'La dirección que se dio no es la de una base de Postgres: no se leyó nada. Vuelve a copiarla completa.';
+    expect(() => urlDeLaLectura({ DIAG_DATABASE_URL: url })).toThrow(new Error(aviso));
+    expect(() => urlDeLaLectura({ USAR_URL_PUBLICA: '1', DATABASE_PUBLIC_URL: url })).toThrow(new Error(aviso));
+  });
+});
+
+describe('mensajeDeError', () => {
+  it('dice lo que respondió Postgres, no la consulta que falló', async () => {
+    const e = await db.execute(sql`select * from no_existe`).then(() => null, (x: unknown) => x);
+    expect((e as Error).message).toContain('Failed query');
+    expect(mensajeDeError(e)).toBe('relation "no_existe" does not exist');
+  });
+
+  it('sin causa, o con una causa que no es un error o no dice nada, deja el mensaje de siempre', () => {
+    expect(mensajeDeError(new Error('Se cortó'))).toBe('Se cortó');
+    expect(mensajeDeError(new Error('Se cortó', { cause: 'algo' }))).toBe('Se cortó');
+    expect(mensajeDeError(new Error('Se cortó', { cause: new Error('') }))).toBe('Se cortó');
+    expect(mensajeDeError('Se cortó')).toBe('Se cortó');
+  });
+
+  it('nunca enseña la cadena de conexión', () => {
+    const cadena = 'postgresql://postgres:secreto@host:5/railway';
+    expect(mensajeDeError(new Error(`No abre ${cadena} hoy`))).toBe('No abre (la dirección de la base) hoy');
+    expect(mensajeDeError(new Error('x', { cause: new Error(`No abre ${cadena}`) }))).toBe('No abre (la dirección de la base)');
   });
 });

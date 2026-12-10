@@ -586,9 +586,9 @@ describe('informe', () => {
   it('si nadie del estudio seguiría manejando las cuentas, lo dice al final: no se despliega', () => {
     const r = informe({ ...LECTURA, gestionanDespues: 0 }).split('\n');
     expect(r).toContain('Cuentas activas, sin contar Soporte, que siguen manejando las cuentas después de la migración: 0');
-    expect(r.at(-1)).toBe('Nadie del estudio podría manejar las cuentas: no se despliega; antes, dale Gerencia a alguien desde Usuarios.');
+    expect(r.at(-1)).toBe('Nadie del estudio podría manejar las cuentas: no se despliega; antes, en Usuarios, dale Gerencia a alguien con su cuenta activa y enciéndele «Decidir quién entra al panel» (cuentas.gestionar): cambiar el puesto no cambia sus permisos.');
     const sinNadie = informe({ cuentas: [], soporte: [], plantillas: [], gestionanDespues: 0 }).split('\n');
-    expect(sinNadie.slice(-2)).toEqual(['Ninguna cuenta queda sin puesto.', 'Nadie del estudio podría manejar las cuentas: no se despliega; antes, dale Gerencia a alguien desde Usuarios.']);
+    expect(sinNadie.slice(-2)).toEqual(['Ninguna cuenta queda sin puesto.', 'Nadie del estudio podría manejar las cuentas: no se despliega; antes, en Usuarios, dale Gerencia a alguien con su cuenta activa y enciéndele «Decidir quién entra al panel» (cuentas.gestionar): cambiar el puesto no cambia sus permisos.']);
   });
 
   it('sin nada que cambiar lo dice en una línea; con una sola cuenta, en singular', () => {
@@ -755,7 +755,7 @@ export function informe(l: Lectura): string {
       ? 'Ninguna cuenta queda sin puesto.'
       : `Hay ${n} ${n === 1 ? 'cuenta' : 'cuentas'} que la migración deja sin puesto: no se despliega sin el OK del usuario, que decide qué puesto darles.`,
   );
-  if (l.gestionanDespues === 0) r.push('Nadie del estudio podría manejar las cuentas: no se despliega; antes, dale Gerencia a alguien desde Usuarios.');
+  if (l.gestionanDespues === 0) r.push('Nadie del estudio podría manejar las cuentas: no se despliega; antes, en Usuarios, dale Gerencia a alguien con su cuenta activa y enciéndele «Decidir quién entra al panel» (cuentas.gestionar): cambiar el puesto no cambia sus permisos.');
   return r.join('\n');
 }
 
@@ -824,7 +824,7 @@ La primera línea de la salida dice a qué base entró («Leyendo …proxy.rlwy.
 
 En el archivo de estado de la sesión se anota **solo** cuántas cuentas salieron (y cuántas activas), cuántas de Soporte, cuántas plantillas y cuántas siguen manejando las cuentas, con la fecha. Sin nombres ni correos: ese archivo va a git.
 
-- **Nadie seguiría manejando las cuentas** (la línea «…después de la migración: 0»): no se despliega, haya o no cuentas sin puesto. Antes, el usuario le da Gerencia a alguien desde Usuarios en producción y se vuelve a correr la lectura.
+- **Nadie seguiría manejando las cuentas** (la línea «…después de la migración: 0»): no se despliega, haya o no cuentas sin puesto. Antes, en Usuarios de producción, el usuario le da Gerencia a alguien con su cuenta activa **y** le enciende «Decidir quién entra al panel» (`cuentas.gestionar`), porque ahí cambiar el puesto no cambia los permisos (`updateMember`), y se vuelve a correr la lectura.
 - **Ninguna cuenta** (y al menos una que siga manejando las cuentas): se sigue; el despliegue de la migración no necesita otro OK por esto.
 - **Alguna:** no se despliega la migración sin el OK del usuario. Él decide, por cada una: darle un puesto **antes** de desplegar (en producción, hoy, desde Usuarios, que ofrece los tres) para que la migración no la toque, o dejar que quede «Sin puesto» y dárselo después con «Su puesto» (B5). Se anota su decisión. Hoy nadie puede crear una cuenta con otro puesto ni dejarla sin él (el alta y la edición piden uno de los tres, `roleSchema` en `src/lib/accounts/service.ts`), así que la lectura sigue valiendo hasta el despliegue; si pasan más de dos semanas o el usuario cambió puestos en producción, se vuelve a correr.
 
