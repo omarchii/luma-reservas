@@ -824,8 +824,9 @@ La primera línea de la salida dice a qué base entró («Leyendo …proxy.rlwy.
 
 En el archivo de estado de la sesión se anota **solo** cuántas cuentas salieron (y cuántas activas), cuántas de Soporte, cuántas plantillas y cuántas siguen manejando las cuentas, con la fecha. Sin nombres ni correos: ese archivo va a git.
 
-- **Nadie seguiría manejando las cuentas** (la línea «…después de la migración: 0»): no se despliega, haya o no cuentas sin puesto. Antes, en Usuarios de producción, el usuario le da Gerencia a alguien con su cuenta activa **y** le enciende «Decidir quién entra al panel» (`cuentas.gestionar`), porque ahí cambiar el puesto no cambia los permisos (`updateMember`), y se vuelve a correr la lectura.
-- **Ninguna cuenta** (y al menos una que siga manejando las cuentas): se sigue; el despliegue de la migración no necesita otro OK por esto.
+- **Si la base no tiene cuentas del equipo** (Soporte no cuenta): el 0 es lo esperado y no frena el despliegue.
+- **Si hay cuentas del equipo y nadie seguiría manejando las cuentas** (la línea «…después de la migración: 0»): no se despliega, haya o no cuentas sin puesto. Antes, en Usuarios de producción, el usuario le da Gerencia a alguien con su cuenta activa **y** le enciende «Decidir quién entra al panel» (`cuentas.gestionar`), porque ahí cambiar el puesto no cambia los permisos (`updateMember`), y se vuelve a correr la lectura.
+- **Ninguna cuenta sin puesto** (y al menos una que siga manejando las cuentas, o ninguna cuenta del equipo): se sigue; el despliegue de la migración no necesita otro OK por esto.
 - **Alguna:** no se despliega la migración sin el OK del usuario. Él decide, por cada una: darle un puesto **antes** de desplegar (en producción, hoy, desde Usuarios, que ofrece los tres) para que la migración no la toque, o dejar que quede «Sin puesto» y dárselo después con «Su puesto» (B5). Se anota su decisión. Hoy nadie puede crear una cuenta con otro puesto ni dejarla sin él (el alta y la edición piden uno de los tres, `roleSchema` en `src/lib/accounts/service.ts`), así que la lectura sigue valiendo hasta el despliegue; si pasan más de dos semanas o el usuario cambió puestos en producción, se vuelve a correr.
 
 Revisión aparte (Opus high): primero contra el plan y la spec, luego la calidad.
