@@ -183,7 +183,7 @@ En computadora, la campana va en su renglón, arriba de la foto, como en el rest
 - **Por permiso, no por puesto** (con los repartos de cada puesto sale lo dibujado):
   - «Reservar» con `reservas.alumnas`: abre reservar por una alumna (parte 1).
   - «Nueva alumna» con `alumnas.alta`: abre el alta (parte 1).
-  - El cuarto: «Cancelar clase» con `clases.cancelar` (abre Clases del día para elegir cuál); si no lo tiene, «Vender paquete» con `paquetes.vender` (abre vender, parte 1). El dibujo de Recepción dice «Dar paquete»: se cambia a propósito, porque desde la 1c es una venta (parte 1, sección 8).
+  - El cuarto: «Cancelar clase» con `clases.cancelar` (abre Clases del día para elegir cuál); si no lo tiene, «Vender paquete» con `paquetes.vender` o `paquetes.cortesia` (2026-12-09, como en la parte 1, sección 8; abre vender, parte 1). El dibujo de Recepción dice «Dar paquete»: se cambia a propósito, porque desde la 1c es una venta (parte 1, sección 8).
   - Coach: «Pasar lista» con `lista.pasar` (su clase que sigue en Clases), «Mi semana» con `clases.ver_propias` (Mis clases en su semana) y «Mi perfil» con `perfil.proponer`.
 - **«Cobrar» no sale** hasta que exista la Caja (un botón sin destino no se ve, parte 1).
 - Un círculo cuyo destino todavía no está construido no sale.
