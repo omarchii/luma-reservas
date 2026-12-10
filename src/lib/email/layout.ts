@@ -69,8 +69,9 @@ function spacer(px: number): string {
 }
 
 /** Párrafo de cuerpo (17/27, carbón). */
+/** `word-break`: una liga larga que escriba el equipo baja de renglón en vez de ensanchar el correo en el celular. */
 function para(content: string, marginBottom: number): string {
-  return `<p class="t-ink" style="margin:0 0 ${marginBottom}px 0;${SANS}font-size:17px;line-height:27px;font-weight:400;color:#2c2c2c;">${content}</p>`;
+  return `<p class="t-ink" style="margin:0 0 ${marginBottom}px 0;${SANS}font-size:17px;line-height:27px;font-weight:400;color:#2c2c2c;word-break:break-word;">${content}</p>`;
 }
 
 /** Párrafo chico (16/24). */
