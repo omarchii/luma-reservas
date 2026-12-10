@@ -6,6 +6,7 @@ import { UserFacingError } from '@/lib/errors';
 import { candadoDelDia } from './class-move';
 import { SIN_MARCA, actorId, addMovement, assertStudio, classLabel, inBookingTx, lockClass, lockClasses, lockStudentRow, notifyStudent, packageOf, type ClassRow, type StudioActor } from './core';
 import { quitarMetasQueYaNoTiene } from './attendance';
+import { alCancelarLaClase } from './decide';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { getBookingRules } from './rules';
@@ -118,26 +119,30 @@ export async function cancelClassInTx(
             .where(and(inArray(packageAdjustment.bookingId, perdidas), eq(packageAdjustment.kind, 'devolver'), isNull(packageAdjustment.undoneAt)))
         ).map((d) => d.bookingId),
   );
+  const paquetesTarde = new Map<string, Awaited<ReturnType<typeof packageOf>>>();
+  for (const b of tarde) paquetesTarde.set(b.id, await packageOf(tx, b.packageId));
+  const tardeGastaDia = tarde.length > 0 && (await getBookingRules(tx)).ilimitadoTardeGastaDia;
+  // A quién se avisa: la misma regla con la que el panel lo anuncia antes de cancelar. Un solo aviso por alumna: si tenía
+  // una en pie, el de siempre; si no, uno de «cancelaste tarde» aunque la haya cancelado tarde más de una vez (revisiones
+  // del 2026-12-05). Con Ilimitado y el ajuste apagado, cancelar tarde no le gastó el día: no hay nada que decirle.
+  const { avisos } = alCancelarLaClase(
+    [...rows, ...tarde].map((b) => ({ id: b.id, studentId: b.studentId, status: b.status, ilimitado: paquetesTarde.get(b.id)?.classes === null, devuelta: devueltas.has(b.id) })),
+    tardeGastaDia,
+  );
+  const conAviso = new Set(avisos.map((b) => b.id));
   for (const b of rows) {
     await tx.update(booking).set({ status: 'cancelada', cancelledAt: now, updatedAt: now, ...SIN_MARCA }).where(eq(booking.id, b.id));
     if (!devueltas.has(b.id)) {
       await addMovement(tx, actor, { pkg: await packageOf(tx, b.packageId), studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
     }
-    await notifyStudent(tx, b.studentId, notices.claseCancelada(b.id, label, mensaje));
+    if (conAviso.has(b.id)) await notifyStudent(tx, b.studentId, notices.claseCancelada(b.id, label, mensaje));
   }
-  // Un solo aviso por alumna en esta clase: si tenía una en pie, el de siempre; si no, uno de «cancelaste tarde» aunque
-  // la haya cancelado tarde más de una vez (revisiones del 2026-12-05). Lo de cada cancelada tarde se regresa igual.
-  const avisadas = new Set(rows.map((b) => b.studentId));
-  const tardeGastaDia = tarde.length > 0 && (await getBookingRules(tx)).ilimitadoTardeGastaDia;
   for (const b of tarde) {
     await tx.update(booking).set({ status: 'cancelada', updatedAt: now, ...SIN_MARCA }).where(eq(booking.id, b.id));
-    const pkg = await packageOf(tx, b.packageId);
+    const pkg = paquetesTarde.get(b.id)!;
+    // Lo de cada cancelada tarde se regresa, con o sin aviso.
     if (!devueltas.has(b.id)) await addMovement(tx, actor, { pkg, studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
-    // Con Ilimitado y el ajuste apagado, cancelar tarde no le gastó el día: no hay nada que decirle. Si volvió a
-    // reservar esta misma clase, ya le llegó el aviso de siempre: uno solo (revisión del 2026-12-05, decidido por el
-    // usuario); lo de la cancelada tarde se le regresa igual, sin otro aviso.
-    if (!avisadas.has(b.studentId) && (pkg.classes !== null || tardeGastaDia)) {
-      avisadas.add(b.studentId);
+    if (conAviso.has(b.id)) {
       await notifyStudent(tx, b.studentId, notices.claseCanceladaTarde(b.id, cls.localDate, studioTime(cls.startsAt), pkg.classes === null, mensaje));
     }
   }
@@ -154,7 +159,7 @@ export async function cancelClassInTx(
     .where(and(eq(waitlistEntry.classId, cls.id), inArray(waitlistEntry.status, ['esperando', 'ofrecida'])));
   // A la coach de la clase, en la campana (spec del panel, parte 2, sección 7); `closeDay` pasa por aquí con cada clase.
   await avisarCoach(tx, { tipo: 'cancelada', cls }, actorId(actor));
-  return { returned: rows.length + tarde.length, avisadas: [...avisadas] };
+  return { returned: rows.length + tarde.length, avisadas: avisos.map((b) => b.studentId) };
 }
 
 const CLASE_YA_EMPEZO = 'Alguna de esas clases ya empezó, ya no está o no es de esa parte del día. Carga otra vez el día.';

@@ -21,7 +21,7 @@ function leida(hora: string): ClaseEquipo {
   const fila = { coachId: 'jose', localDate: HOY, startsAt: en('08:00'), durationMinutes: 50, status: 'programada' as const, closedAt: null };
   return {
     id: 'c1', localDate: HOY, time: '08:00', startsAt: fila.startsAt, durationMinutes: 50, status: 'programada', terminada: false, cancelReason: null, cancelada: null,
-    ofreceLugar: false, movidaDe: null, coach: { id: 'jose', name: 'José', short: 'José', first: 'José', photo: null }, ocupados: 1, nota: null, fila: [],
+    ofreceLugar: false, siSeCancela: null, movidaDe: null, coach: { id: 'jose', name: 'José', short: 'José', first: 'José', photo: null }, ocupados: 1, nota: null, fila: [],
     acceso: acceso(JOSE, fila, en(hora), REGLAS),
     lugares: Array.from({ length: 5 }, (_, i) => ({
       reformer: { id: `r${i}`, number: i + 1, label: `${i + 1}` },
