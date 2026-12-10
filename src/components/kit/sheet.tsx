@@ -44,6 +44,10 @@ export function Sheet({ open, onOpenChange, title, eyebrow, description, childre
   if (open !== prevOpen) {
     setPrevOpen(open);
     if (open) drag.clear();
+  } else if (open && drag.dismissed) {
+    // Se soltó abajo y quien la usa no la cerró (está guardando, o primero pregunta): regresa a su lugar. Si se cierra,
+    // `open` ya viene en false en este mismo dibujo y termina de bajar desde donde quedó.
+    drag.clear();
   }
 
   return (
