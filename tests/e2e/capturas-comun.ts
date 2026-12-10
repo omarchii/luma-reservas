@@ -177,11 +177,13 @@ async function asentada(page: Page) {
  * que la página sin ella: no cambia nada a la vista; si dejara algo distinto, se queda como estaba).
  * Igual la sacudida de las casillas del código (`.a-tiembla`): la foto agarraba a veces un resto de menos de 0.01 px de su
  * desplazamiento y el borde de las casillas salía con otro tono.
+ * Y el sello que se estampa en Tu camino (`.a-estampa`: baja de 1.9 a 1): los aros y las letras salían borrosos, y el último en
+ * caer, además, pálido en unas corridas y en otras no.
  * Solo las que están en `SE_QUITAN`, por su nombre: quitar todas (también las que solo suben y aparecen, como
  * `luma-entra` en las tarjetas del panel) hacía que Chromium volviera a pintar esas tarjetas y su letra y sus esquinas salían
  * distintas de una corrida a otra.
  */
-const SE_QUITAN = ['a-co-m', 'a-tiembla'];
+const SE_QUITAN = ['a-co-m', 'a-tiembla', 'a-estampa'];
 
 async function sinAnimacionesTerminadas(page: Page) {
   await page.evaluate((SE_QUITAN) => {
