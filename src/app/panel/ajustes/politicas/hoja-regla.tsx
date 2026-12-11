@@ -7,7 +7,7 @@ import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
 import type { ReglaAjuste } from '@/lib/equipo/politicas';
 import { intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
-import { CAMBIA_PRIMERO, apoyoDe, bajoElNumero, preguntaDe, siguiente, textoBoton, textoListo, valorTexto, type ReglaNumero } from '@/lib/panel/ajustes/politicas';
+import { CAMBIA_PRIMERO, apoyoDe, bajoElNumero, preguntaDe, siguiente, sinCambiar, textoBoton, textoListo, valorTexto, type ReglaNumero } from '@/lib/panel/ajustes/politicas';
 import { cambiarReglaAction } from '../actions';
 
 /** − o + (`.b3-num .c-ib`, p3-linea.css:71-72): 44, blanco con línea marcada, letra 22; en la orilla, apagado a .35. */
@@ -27,8 +27,8 @@ function BotonPaso({ etiqueta, onClick, children }: { etiqueta: string; onClick:
 
 /**
  * La hoja de una regla de número (`numHoja`, p3-linea.js:59-66): − el valor en grande +, y el botón dice cómo va a quedar.
- * Un renglón de apoyo, el del dibujo. Un choque enseña lo de ahora (spec 9). «¿Desde cuándo vale?» (subir «Cancela sin
- * perder su clase») y lo de después de guardar no tienen dibujo aprobado: no están aquí (el servidor pide la fecha).
+ * El «Listo» lleva «Deshacer» (`t3`, p3-linea.js:37 y 248). Un choque enseña lo de ahora (spec 9). «Cancela sin perder su
+ * clase» se ve pero no se cambia (`sinCambiar`): «¿Desde cuándo vale?» y «Ya quedó guardado» aún no tienen dibujo.
  */
 export function HojaRegla({ regla, open, onOpenChange }: { regla: ReglaNumero; open: boolean; onOpenChange: (o: boolean) => void }) {
   const [base, setBase] = useState(regla);
@@ -43,7 +43,9 @@ export function HojaRegla({ regla, open, onOpenChange }: { regla: ReglaNumero; o
     const r = await intentar(() => cambiarReglaAction({ clave: base.clave, marca: base.marca, valor }));
     setGuardando(false);
     if (r?.ok) {
-      avisarListo(textoListo(r.data));
+      const { antes, regla } = r.data;
+      // «Deshacer»: lo de antes con la marca nueva, por la misma acción (como el interruptor).
+      avisarListo(textoListo(r.data), () => cambiarReglaAction({ clave: regla.clave, valor: antes, marca: regla.marca }));
       return cerrar();
     }
     const nuevo = loNuevo<ReglaAjuste>(r);
@@ -51,8 +53,9 @@ export function HojaRegla({ regla, open, onOpenChange }: { regla: ReglaNumero; o
     setError(textoDeFallo(r));
   }
 
-  const menos = siguiente(base, valor, -1);
-  const mas = siguiente(base, valor, 1);
+  const fija = sinCambiar(base);
+  const menos = fija ? null : siguiente(base, valor, -1);
+  const mas = fija ? null : siguiente(base, valor, 1);
   const boton = textoBoton(base, valor);
   const ap = apoyoDe(base.clave);
   const cambiaA = (v: number) => {

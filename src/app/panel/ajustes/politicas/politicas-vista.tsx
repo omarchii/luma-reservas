@@ -3,7 +3,6 @@
 import { Bell, CalendarDays, ChevronRight, CirclePause, CircleX, Clock, Lock, RefreshCw, Settings2, Star, Users } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type ReactNode } from 'react';
-import { toast } from 'sonner';
 import { Entra } from '@/components/kit/entra';
 import { avisarListo } from '@/components/panel/listo';
 import { Switch } from '@/components/ui/switch';
@@ -78,6 +77,8 @@ export function PoliticasVista({ lectura }: { lectura: LecturaPoliticas }) {
     setLeida(lectura);
     setEnCamino({});
   }
+  // El error de un interruptor, bajo su renglón (como el de Reformers, `vista-reformers.tsx`).
+  const [errores, setErrores] = useState<Record<string, string | null>>({});
   const pendientes = useRef(new Set<string>());
   const puede = lectura.puedeCambiar;
   const grupos = lectura.grupos.filter((g) => !GRUPOS_SIN_DIBUJO.has(g.id));
@@ -86,21 +87,33 @@ export function PoliticasVista({ lectura }: { lectura: LecturaPoliticas }) {
   const abrir = (clave: string) => setHoja((h) => ({ clave, abierta: true, n: (h?.n ?? 0) + 1 }));
   const cerrar = (o: boolean) => setHoja((h) => (h ? { ...h, abierta: o } : h));
 
+  /** Una a la vez por interruptor: moverlo otra vez mientras contesta (también su «Deshacer») no choca con su marca. */
+  async function enFila<T>(clave: string, accion: () => Promise<T>): Promise<T | null> {
+    pendientes.current.add(clave);
+    try {
+      return await intentar(accion);
+    } finally {
+      pendientes.current.delete(clave);
+    }
+  }
+
   async function alternar(r: ReglaInterruptor, on: boolean) {
     if (pendientes.current.has(r.clave)) return;
-    pendientes.current.add(r.clave);
+    setErrores((e) => ({ ...e, [r.clave]: null }));
     setEnCamino((m) => ({ ...m, [r.clave]: on }));
-    const res = await intentar(() => cambiarReglaAction({ clave: r.clave, valor: on, marca: r.marca }));
-    pendientes.current.delete(r.clave);
+    const res = await enFila(r.clave, () => cambiarReglaAction({ clave: r.clave, valor: on, marca: r.marca }));
     if (res?.ok) {
       const { antes, regla } = res.data;
-      // «Deshacer»: lo de antes con la marca nueva, por la misma acción (la 2b no tiene una aparte).
-      avisarListo(textoListo(res.data), () => cambiarReglaAction({ clave: r.clave, valor: antes, marca: regla.marca }));
+      // «Deshacer»: lo de antes con la marca nueva, por la misma acción (la 2b no tiene una aparte). Si no llega, su aviso lo dice.
+      avisarListo(textoListo(res.data), async () => {
+        const d = await enFila(r.clave, () => cambiarReglaAction({ clave: r.clave, valor: antes, marca: regla.marca }));
+        return d ?? { ok: false as const, message: '' };
+      });
       return;
     }
     const nuevo = loNuevo<ReglaAjuste>(res);
     setEnCamino((m) => (nuevo?.tipo === 'interruptor' ? { ...m, [r.clave]: nuevo.valor } : sin(m, r.clave)));
-    toast.error(textoDeFallo(res));
+    setErrores((e) => ({ ...e, [r.clave]: textoDeFallo(res) }));
     if (nuevo) router.refresh();
   }
 
@@ -145,10 +158,15 @@ export function PoliticasVista({ lectura }: { lectura: LecturaPoliticas }) {
                     <span className="min-w-0 flex-1">{g.titulo}</span>
                   </span>
                 </h2>
-                {/* Al abrirse en celular, sus renglones entran (`rise`; p5-v2.css:262). En computadora siempre se ven. */}
-                <div key={abre ? 'abierto' : 'cerrado'} id={`reglas-${g.id}`} className={abre ? 'rise' : 'max-lg:hidden'}>
+                {/* Al abrirse en celular, sus renglones entran (la de `.rise`; p5-v2.css:262). En computadora siempre se ven y
+                    entran con su tarjeta: sin entrar otra vez. */}
+                <div
+                  key={abre ? 'abierto' : 'cerrado'}
+                  id={`reglas-${g.id}`}
+                  className={abre ? 'max-lg:[animation:luma-entra_0.25s_var(--e-ui)_both]' : 'max-lg:hidden'}
+                >
                   {g.reglas.map((r) => (
-                    <Renglon key={r.clave} r={r} puede={puede} enCamino={enCamino[r.clave]} onAbrir={abrir} onAlternar={alternar} />
+                    <Renglon key={r.clave} r={r} puede={puede} enCamino={enCamino[r.clave]} error={errores[r.clave] ?? null} onAbrir={abrir} onAlternar={alternar} />
                   ))}
                 </div>
               </section>
@@ -166,21 +184,31 @@ function Renglon({
   r,
   puede,
   enCamino,
+  error,
   onAbrir,
   onAlternar,
 }: {
   r: ReglaAjuste;
   puede: boolean;
   enCamino: boolean | undefined;
+  error: string | null;
   onAbrir: (clave: string) => void;
   onAlternar: (r: ReglaInterruptor, on: boolean) => void;
 }) {
   if (r.tipo === 'interruptor') {
     return (
-      <div className={RENGLON}>
-        <span className="min-w-0 flex-1 text-base leading-[1.3] font-medium">{r.titulo}</span>
-        {/* b3-sw (p3-linea.css:57-62, de la 3d 4.5). Recepción lo ve apagado. */}
-        <Switch checked={enCamino ?? r.valor} onCheckedChange={(v) => onAlternar(r, v)} disabled={!puede} aria-label={r.titulo} />
+      <div className="border-t border-line">
+        <div className={cn(RENGLON, 'border-t-0')}>
+          <span className="min-w-0 flex-1 text-base leading-[1.3] font-medium">{r.titulo}</span>
+          {/* b3-sw (p3-linea.css:57-62, de la 3d 4.5). Recepción lo ve apagado. */}
+          <Switch checked={enCamino ?? r.valor} onCheckedChange={(v) => onAlternar(r, v)} disabled={!puede} aria-label={r.titulo} />
+        </div>
+        {/* Si no se guardó, regresa solo y el error va bajo su renglón (como en Reformers); se mece. */}
+        {error ? (
+          <p role="alert" className="mece -mt-1 pb-2 text-sm leading-[1.35] font-medium text-em">
+            {error}
+          </p>
+        ) : null}
       </div>
     );
   }

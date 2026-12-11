@@ -45,22 +45,40 @@ test.describe('Gerencia', () => {
     const cancelar = page.getByRole('main').getByRole('button', { name: /^Cancela sin perder su clase/ });
     await fotoCon(page, info, RUTA, 'politicas');
     await fotoCon(page, info, `${RUTA}?fallar=politicas`, 'politicas-error');
-    await fotoCon(page, info, RUTA, 'politicas-numero', async () => {
-      await cancelar.click();
+    // Cargando (`loading.tsx`, junto a `carga3(4)`): la página tarda en leer (`?lento=politicas`, solo en pruebas).
+    for (const ancho of anchosDe(info)) {
+      await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+      await page.goto(`${RUTA}?lento=politicas`, { waitUntil: 'commit' });
+      await expect(page.getByRole('status').filter({ hasText: 'Cargando…' })).toHaveCount(1);
+      await fotoFija(page, `${SALIDA}/${ancho}/politicas-cargando.png`);
+      await expect(page.getByRole('heading', { level: 2, name: 'Cancelar' })).toBeVisible({ timeout: 15_000 });
+    }
+    const llegar = page.getByRole('main').getByRole('button', { name: /^Le pedimos llegar/ });
+    const abrirLlegar = async (pc: boolean) => {
+      if (!pc) await page.getByRole('button', { name: 'Reservar', exact: true }).click();
+      await llegar.click();
+    };
+    await fotoCon(page, info, RUTA, 'politicas-numero', async (pc) => {
+      await abrirLlegar(pc);
       await hoja.getByRole('button', { name: 'Más' }).click();
-      await expect(hoja.getByRole('button', { name: 'Dejarlo en hasta 7 horas antes' })).toBeVisible();
+      await expect(hoja.getByRole('button', { name: 'Dejarlo en 15 min antes' })).toBeVisible();
     });
-    // Sin internet: bajar a 5 no llega.
+    // «Cancela sin perder su clase»: se ve, con − y + apagados.
+    await fotoCon(page, info, RUTA, 'politicas-cancelar', async () => {
+      await cancelar.click();
+      await expect(hoja.getByRole('button', { name: 'Más' })).toBeDisabled();
+    });
+    // Sin internet: no llega.
     await fotoCon(
       page,
       info,
       RUTA,
       'politicas-numero-error',
-      async () => {
-        await cancelar.click();
+      async (pc) => {
+        await abrirLlegar(pc);
         await hoja.getByRole('button', { name: 'Menos' }).click();
         await page.context().setOffline(true);
-        await hoja.getByRole('button', { name: 'Dejarlo en hasta 5 horas antes' }).click();
+        await hoja.getByRole('button', { name: 'Dejarlo en 5 min antes' }).click();
         await expect(hoja.getByRole('alert')).toHaveText('No se pudo guardar. Revisa tu internet y vuelve a intentar.');
       },
       () => page.context().setOffline(false),

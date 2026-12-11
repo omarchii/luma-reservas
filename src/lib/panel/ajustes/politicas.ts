@@ -82,20 +82,19 @@ export function siguiente(r: Pick<ReglaNumero, 'clave' | 'min' | 'max'>, v: numb
   return Math.min(r.max, Math.max(r.min, v + dir * (PASO[r.clave] ?? 1)));
 }
 
-/** El renglón de apoyo de cada hoja: los `pie` de `POL` (p3-linea.js:220-235), tal como los trae el dibujo aprobado. */
+/**
+ * El renglón de apoyo de cada hoja (los `pie` de `POL`), repasado con D-54 como dice el plan (decisión del usuario,
+ * 2026-12-11): se quedan los que evitan un error o dicen que mueve otra cosa. «Avisarle que su paquete vence» va sin
+ * renglón hasta que su texto nuevo tenga dibujo.
+ */
 const APOYO: Readonly<Record<string, string>> = {
-  cierraMinutos: 'Después de eso, la clase ya no se puede reservar.',
   llegaMinutosAntes: 'Se lo dice su reserva y su recordatorio.',
   cancelarHoras: 'Después de eso, la clase se le descuenta.',
   esperaMinutosOferta: 'Si no lo toma, pasa a la siguiente de la fila.',
   esperaDejaDeOfrecerMinutos: 'Después, el lugar es de quien lo tome primero.',
-  ilimitadoPorDia: 'Vale para quien tiene el Ilimitado.',
-  pausaDiasMax: 'Es lo más que puede pedir por paquete.',
-  recordatorioHoras: 'Le llega por donde ella eligió.',
-  venceAvisoDias: 'Le llega por donde ella eligió.',
-  pocasClases: 'Le llega por donde ella eligió.',
-  listaAbreMinutos: 'Antes de eso, la lista todavía no se abre.',
   saludDiasAtras: 'Gerencia lo ve siempre.',
+  sinVenirDias: 'Sale en Sin venir, en Alumnas y en el Inicio.',
+  nuevaDias: 'Sale en Nuevas, en Alumnas y en el Inicio.',
 };
 export const apoyoDe = (clave: string): string | null => APOYO[clave] ?? null;
 
@@ -104,6 +103,11 @@ export const apoyoDe = (clave: string): string | null => APOYO[clave] ?? null;
 export const CAMBIA_PRIMERO = 'Cambia el número primero';
 /** El botón dice cómo va a quedar; null si es lo de hoy (va apagado con `CAMBIA_PRIMERO`). */
 export const textoBoton = (r: ReglaNumero, v: number) => (v === r.valor ? null : `Dejarlo en ${minuscula(valorTexto(r, v))}`);
+/**
+ * «Cancela sin perder su clase» (`REGLAS_CON_FECHA`): − y + van apagados hasta que «¿Desde cuándo vale?» y «Ya quedó
+ * guardado» tengan dibujo (decisión del usuario, 2026-12-11). La hoja se abre para verla.
+ */
+export const sinCambiar = (r: Pick<ReglaNumero, 'conFecha'>) => r.conFecha;
 export const bajoElNumero = (r: ReglaNumero, v: number) => (v === r.valor ? 'Como está hoy' : `Hoy: ${minuscula(valorTexto(r, r.valor))}`);
 
 /* ---- Los interruptores (`nS` de `POL`): cambian al momento, con «Deshacer» ---- */
@@ -130,9 +134,9 @@ export const opcionesMetas = (hoy: readonly number[]) => ordenar([...new Set([..
 export const alternarMeta = (metas: readonly number[], m: number) => (metas.includes(m) ? metas.filter((x) => x !== m) : ordenar([...metas, m]));
 const mismas = (a: readonly number[], b: readonly number[]) => a.length === b.length && ordenar(a).every((x, i) => x === ordenar(b)[i]);
 export function botonMetas(hoy: readonly number[], elegidas: readonly number[]): { texto: string; puede: boolean } {
-  if (elegidas.length === 0) return { texto: 'Elige al menos una', puede: false };
   if (mismas(hoy, elegidas)) return { texto: 'Cambia alguna primero', puede: false };
-  return { texto: `Guardar ${elegidas.length} ${elegidas.length === 1 ? 'meta' : 'metas'}`, puede: true };
+  // Con cero, el texto del dibujo, apagado (el servidor pide al menos una). «1 meta» en singular, anotado para el dibujo.
+  return { texto: `Guardar ${elegidas.length} ${elegidas.length === 1 ? 'meta' : 'metas'}`, puede: elegidas.length > 0 };
 }
 const junta = (a: string[]) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} y ${a[a.length - 1]}` : a.join(''));
 export const metasTexto = (m: readonly number[]) => `${junta(ordenar(m).map((x) => x.toLocaleString('es-MX')))} clases`;

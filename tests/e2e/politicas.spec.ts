@@ -36,7 +36,7 @@ test.describe('Gerencia', () => {
     await regla(page, 'Avisarle que le quedan pocas').click();
     const h = page.getByRole('dialog', { name: '¿Con cuántas clases se le avisa?' });
     await expect(h.getByText('Como está hoy')).toBeVisible();
-    await expect(h.getByText('Le llega por donde ella eligió.')).toBeVisible();
+    await expect(h.getByText('Le llega por donde ella eligió.')).toHaveCount(0); // D-54: sin renglón de apoyo
     await expect(h.getByRole('button', { name: 'Cambia el número primero' })).toBeDisabled();
     await h.getByRole('button', { name: 'Más' }).click();
     await expect(h.getByText('Hoy: al llegar a 2')).toBeVisible();
@@ -50,6 +50,29 @@ test.describe('Gerencia', () => {
     await h.getByRole('button', { name: 'Dejarlo en al llegar a 2' }).click();
     await expect(h).toBeHidden();
     await expect(regla(page, 'Avisarle que le quedan pocas')).toContainText('Al llegar a 2');
+  });
+
+  test('el «Listo» de un número trae «Deshacer» y lo regresa', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Guarda: solo en computadora.');
+    await visit(page, RUTA);
+    await regla(page, 'Recordarle su clase').click();
+    const h = page.getByRole('dialog', { name: '¿Cuánto antes se le recuerda?' });
+    await h.getByRole('button', { name: 'Más' }).click();
+    await h.getByRole('button', { name: 'Dejarlo en 4 horas antes' }).click();
+    await expect(page.getByText('Listo. Recordarle su clase: 4 horas antes.')).toBeVisible();
+    await page.getByRole('button', { name: 'Deshacer' }).click();
+    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
+    await expect(regla(page, 'Recordarle su clase')).toContainText('3 horas antes');
+  });
+
+  test('«Cancela sin perder su clase» se ve pero no se cambia (falta el dibujo de «¿Desde cuándo vale?»)', async ({ page }) => {
+    await visit(page, RUTA);
+    await regla(page, 'Cancela sin perder su clase').click();
+    const h = page.getByRole('dialog', { name: '¿Hasta cuándo cancela sin perderla?' });
+    await expect(h.getByText('Hasta 6 horas antes')).toBeVisible();
+    await expect(h.getByRole('button', { name: 'Menos' })).toBeDisabled();
+    await expect(h.getByRole('button', { name: 'Más' })).toBeDisabled();
+    await expect(h.getByRole('button', { name: 'Cambia el número primero' })).toBeDisabled();
   });
 
   test('en la orilla el botón se apaga', async ({ page }) => {
@@ -87,6 +110,10 @@ test.describe('Gerencia', () => {
     await h.getByRole('button', { name: '5', exact: true }).click();
     await expect(h.getByRole('button', { name: '5', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(h.getByRole('button', { name: 'Guardar 7 metas' })).toBeEnabled();
+    // Con cero, el botón del dibujo, apagado.
+    for (const m of ['1', '5', '10', '25', '50', '75', '100']) await h.getByRole('button', { name: m, exact: true }).click();
+    await expect(h.getByRole('button', { name: 'Guardar 0 metas' })).toBeDisabled();
+    await h.getByRole('button', { name: '5', exact: true }).click();
     await revisarAccesibilidad(page, '[role="dialog"]');
     await h.getByRole('button', { name: 'No, dejarlo así' }).click();
     await expect(h).toBeHidden();

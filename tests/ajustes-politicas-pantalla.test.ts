@@ -65,7 +65,7 @@ describe('Políticas: cada regla tiene cómo decirse', () => {
     expect(P.alternarMeta([1, 5, 10], 5)).toEqual([1, 10]);
     const hoy = [1, 10, 25, 50, 75, 100];
     expect(P.botonMetas(hoy, [100, 75, 50, 25, 10, 1])).toEqual({ texto: 'Cambia alguna primero', puede: false });
-    expect(P.botonMetas(hoy, [])).toEqual({ texto: 'Elige al menos una', puede: false });
+    expect(P.botonMetas(hoy, [])).toEqual({ texto: 'Guardar 0 metas', puede: false });
     expect(P.botonMetas(hoy, [1, 5, 10, 25, 50, 75, 100])).toEqual({ texto: 'Guardar 7 metas', puede: true });
     expect(P.botonMetas(hoy, [10])).toEqual({ texto: 'Guardar 1 meta', puede: true });
     expect(P.metasTexto(hoy)).toBe('1, 10, 25, 50, 75 y 100 clases');
@@ -76,17 +76,19 @@ describe('Políticas: cada regla tiene cómo decirse', () => {
     const cancelar = num('cancelarHoras', 6, { titulo: 'Cancela sin perder su clase', conFecha: true });
     expect(P.textoListo(cambio({ ...cancelar, valor: 5 }))).toBe('Listo. Cancela sin perder su clase: hasta 5 horas antes.');
     expect(P.textoListo(cambio({ clave: 'metas', titulo: 'Las metas que se festejan', tipo: 'metas', valor: [1, 5], marca: 'm' }))).toBe('Listo. Ya son 2 metas.');
+    expect(P.textoListo(cambio({ clave: 'metas', titulo: 'Las metas que se festejan', tipo: 'metas', valor: [25], marca: 'm' }))).toBe('Listo. Ya es 1 meta.');
     expect(P.textoListo(cambio({ clave: 'esperaSinTurnos', titulo: 'Sin turnos: es de quien lo tome', tipo: 'interruptor', valor: true, marca: 'm' }))).toBe(
       'Listo. El lugar libre ya es de quien lo tome primero.',
     );
   });
 
-  it('el renglón de apoyo de cada hoja, uno, el del dibujo (los `pie` de POL)', () => {
+  it('los renglones de apoyo que se quedan (D-54, decisión del usuario del 2026-12-11)', () => {
     expect(P.apoyoDe('cancelarHoras')).toBe('Después de eso, la clase se le descuenta.');
-    expect(P.apoyoDe('venceAvisoDias')).toBe('Le llega por donde ella eligió.');
-    expect(P.apoyoDe('ilimitadoPorDia')).toBe('Vale para quien tiene el Ilimitado.');
-    const dibujadas = GRUPOS_POLITICAS.filter((g) => !P.GRUPOS_SIN_DIBUJO.has(g.id)).flatMap((g) => g.reglas).filter((d) => d.unidad);
-    expect(dibujadas).toHaveLength(12);
-    for (const d of dibujadas) expect(P.apoyoDe(d.clave), d.clave).toMatch(/\.$/);
+    for (const k of ['venceAvisoDias', 'cierraMinutos', 'ilimitadoPorDia', 'pausaDiasMax', 'recordatorioHoras', 'pocasClases', 'listaAbreMinutos']) expect(P.apoyoDe(k), k).toBeNull();
+  });
+
+  it('«Cancela sin perder su clase» no se cambia hasta tener dibujo de «¿Desde cuándo vale?»', () => {
+    expect(P.sinCambiar(num('cancelarHoras', 6, { conFecha: true }))).toBe(true);
+    expect(P.sinCambiar(num('pocasClases', 2))).toBe(false);
   });
 });

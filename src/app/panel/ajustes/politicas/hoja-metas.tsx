@@ -14,8 +14,9 @@ import { cambiarReglaAction } from '../actions';
 
 /**
  * «¿Qué metas se festejan?» (p3-linea.js:240-242): bajo el título «Son clases tomadas.», las píldoras de las clases que se
- * festejan, hasta 320 de ancho (p3-linea.css:194; píldoras de p1-linea.css:47-48, la elegida en arena por D-49) y el
- * renglón de apoyo del dibujo.
+ * festejan, hasta 320 de ancho (p3-linea.css:194; píldoras de p1-linea.css:47-49: la elegida en carbón con letra marfil,
+ * decisión del usuario del 2026-12-11) y el renglón de apoyo del dibujo. Al pasar el ratón no cambian de fondo (decisión del
+ * usuario); solo `transform` en sus efectos.
  */
 export function HojaMetas({ regla, open, onOpenChange }: { regla: ReglaMetas; open: boolean; onOpenChange: (o: boolean) => void }) {
   const quieta = useReducedMotion();
@@ -31,7 +32,9 @@ export function HojaMetas({ regla, open, onOpenChange }: { regla: ReglaMetas; op
     const r = await intentar(() => cambiarReglaAction({ clave: base.clave, valor: elegidas, marca: base.marca }));
     setGuardando(false);
     if (r?.ok) {
-      avisarListo(textoListo(r.data));
+      const { antes, regla } = r.data;
+      // «Deshacer» (`t3`, p3-linea.js:248): las de antes con la marca nueva, por la misma acción.
+      avisarListo(textoListo(r.data), () => cambiarReglaAction({ clave: regla.clave, valor: antes, marca: regla.marca }));
       return onOpenChange(false);
     }
     const nuevo = loNuevo<ReglaAjuste>(r);
@@ -80,8 +83,8 @@ export function HojaMetas({ regla, open, onOpenChange }: { regla: ReglaMetas; op
               }}
               {...brinco(quieta, on)}
               className={cn(
-                'min-h-11 rounded-full px-3.5 text-[0.9375rem] font-medium whitespace-nowrap text-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-colors motion-safe:duration-250 motion-safe:ease-ui',
-                on ? 'bg-arena' : 'bg-surface shadow-card lg:hover:bg-arena',
+                'min-h-11 rounded-full px-3.5 text-[0.9375rem] font-medium whitespace-nowrap outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
+                on ? 'bg-primary text-primary-foreground' : 'bg-surface text-ink shadow-card',
               )}
             >
               {m.toLocaleString('es-MX')}
