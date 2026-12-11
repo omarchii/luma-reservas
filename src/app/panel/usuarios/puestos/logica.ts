@@ -13,10 +13,11 @@ export const NO_SE_PUDO_QUITAR = 'No se pudo quitar. Revisa tu internet y vuelve
 export const VALE_PARA_DESPUES = 'Vale para quien invites después. Quien ya tiene cuenta se queda como está.';
 export const NOMBRE_NO_SE_CAMBIA = 'El nombre de este puesto no se cambia';
 /**
- * Desde qué ancho de la página van los grupos a la izquierda y sus permisos a la derecha: los 860 del área del dibujo
- * (p5-linea.css:265) menos sus 40 + 40 de orilla (libre-d.css:51) = 780 px, en rem para que crezca con la letra.
+ * Desde qué ancho de la página caben, en computadora, los grupos a la izquierda (360) y sus permisos a la derecha: a 1024 con
+ * el menú abierto quedan 712 y el dibujo trae las dos columnas (`b5-pu2`, p5-linea.css:255). En rem: con la letra más grande
+ * ahí ya no caben y los grupos se abren.
  */
-export const DOS_COLUMNAS_DESDE_REM = 48.75;
+export const DOS_COLUMNAS_DESDE_REM = 43.75;
 
 export function mismosPermisos(a: ReadonlySet<PermissionKey>, b: readonly PermissionKey[]): boolean {
   const otro = new Set(b);
@@ -83,13 +84,13 @@ export function hojaAlQuitar(nombre: string, gente?: GenteDelPuesto): HojaQuitar
   return gente && gente.total > 0 ? { tipo: 'tieneGente', nombre, ...gente } : { tipo: 'preguntar', nombre };
 }
 
-export function textosQuitar(h: HojaQuitar): { titulo: string; apoyo: string; principal: string; secundario: string } {
+export function textosQuitar(h: HojaQuitar): { titulo: string; apoyo: string[]; principal: string; secundario: string } {
   if (h.tipo === 'preguntar') {
-    return { titulo: `¿Quitar el puesto de ${h.nombre}?`, apoyo: 'Lo puedes volver a crear cuando quieras.', principal: 'Sí, quitarlo', secundario: 'No, dejarlo' };
+    return { titulo: `¿Quitar el puesto de ${h.nombre}?`, apoyo: ['Nadie lo tiene.', 'Lo puedes volver a crear cuando quieras.'], principal: 'Sí, quitarlo', secundario: 'No, dejarlo' };
   }
   if (h.total === 1) {
     const quien = h.personas[0]?.nombre ?? 'esa persona';
-    return { titulo: `${h.nombre} todavía tiene a 1 persona`, apoyo: `Pasa a ${quien} a otro puesto y luego lo quitas.`, principal: `Ver a ${quien}`, secundario: 'Cerrar' };
+    return { titulo: `${h.nombre} todavía tiene a 1 persona`, apoyo: [`Pasa a ${quien} a otro puesto y luego lo quitas.`], principal: `Ver a ${quien}`, secundario: 'Cerrar' };
   }
-  return { titulo: `${h.nombre} todavía tiene a ${h.total} personas`, apoyo: 'Pásalas a otro puesto y luego lo quitas.', principal: 'Ver a quiénes', secundario: 'Cerrar' };
+  return { titulo: `${h.nombre} todavía tiene a ${h.total} personas`, apoyo: ['Pásalas a otro puesto y luego lo quitas.'], principal: 'Ver a quiénes', secundario: 'Cerrar' };
 }

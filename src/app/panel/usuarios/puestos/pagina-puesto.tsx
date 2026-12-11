@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { ActionResult } from '@/lib/action-result';
 import { describedBy } from '@/lib/aria-campo';
+import { isDesktop } from '@/lib/breakpoints';
 import { CURVA_UI } from '@/lib/curva';
 import { conDetalle, intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
 import type { PermissionKey } from '@/lib/permissions/catalog';
@@ -54,7 +55,7 @@ const TARJETA = 'rounded-card bg-surface shadow-card';
 
 const CORRE = { duration: 0.22, ease: CURVA_UI };
 
-/** ¿Caben los grupos a la izquierda y sus permisos a la derecha? Mide la página, no la ventana: a 1024 con el menú abierto no caben. `null` antes de medir (el HTML del servidor). */
+/** ¿Caben los grupos a la izquierda y sus permisos a la derecha? Mide la página, no la ventana (su menú se abre y se cierra); en tableta, aunque mida casi lo mismo, se abren como en celular. `null` antes de medir (el HTML del servidor). */
 function useDosColumnas(ref: RefObject<HTMLElement | null>): boolean | null {
   const [dos, setDos] = useState<boolean | null>(null);
   useLayoutEffect(() => {
@@ -62,7 +63,7 @@ function useDosColumnas(ref: RefObject<HTMLElement | null>): boolean | null {
     if (!el) return;
     const medir = () => {
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      setDos(el.getBoundingClientRect().width >= DOS_COLUMNAS_DESDE_REM * rem);
+      setDos(isDesktop() && el.getBoundingClientRect().width >= DOS_COLUMNAS_DESDE_REM * rem);
     };
     medir();
     const ro = new ResizeObserver(medir);

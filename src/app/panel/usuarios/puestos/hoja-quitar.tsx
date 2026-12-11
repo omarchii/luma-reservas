@@ -46,11 +46,12 @@ export function HojaQuitarPuesto({
       titulo={t.titulo}
       // Un nombre de 24 letras sin espacios se parte antes que salirse.
       className="[&_h2]:wrap-anywhere"
-      apoyo={[
-        <Pie key="apoyo" icono={preguntar ? <RefreshCw aria-hidden /> : <User aria-hidden />}>
-          <span className="block text-left wrap-anywhere">{t.apoyo}</span>
-        </Pie>,
-      ]}
+      // «Nadie lo tiene.» lleva la persona, como quién lo tiene; volver a crearlo, las flechas (p5-cuentas.js:158-159).
+      apoyo={t.apoyo.map((texto, i) => (
+        <Pie key={texto} icono={i === 0 ? <User aria-hidden /> : <RefreshCw aria-hidden />}>
+          <span className="block text-left wrap-anywhere">{texto}</span>
+        </Pie>
+      ))}
       error={error}
       botones={
         <BotonesHoja

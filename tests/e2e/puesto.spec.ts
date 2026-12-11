@@ -150,6 +150,20 @@ test.describe('con Gerencia', () => {
     await revisarAccesibilidad(page);
   });
 
+  test('dos columnas desde 1024 con el menú abierto; en tableta, y a 1024 con la letra «Más grande», los grupos se abren', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'Aquí se prueban todos los anchos.');
+    for (const [width, letra, dos] of [[768, '', false], [1024, '', true], [1024, 'mas-grande', false], [1280, '', true], [1280, 'mas-grande', true], [1440, '', true]] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      await visit(page, NUEVO);
+      if (letra) await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
+      const de = `a ${width} ${letra}`;
+      await expect(page.getByRole('tab', { name: /^Clases/ }), de).toHaveCount(dos ? 1 : 0);
+      await expect(page.getByRole('button', { name: /^Clases/ }), de).toHaveCount(dos ? 0 : 1);
+      // Nada se sale ni se parte: ni la página ni un renglón de permiso.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), de).toBe(0);
+    }
+  });
+
   test('un nombre de 24 letras sin espacios y la letra «Más grande» no se salen', async ({ page }, info) => {
     test.skip(info.project.name !== 'computadora', 'Escribe en la base: solo en computadora (aquí se prueban todos los anchos).');
     const nombre = unico('WWWWWWWWWWWWWW', info).replace(/ /g, 'W').padEnd(24, 'W');
@@ -263,7 +277,8 @@ test.describe('con Gerencia', () => {
     await page.getByRole('button', { name: 'Quitar este puesto' }).click();
     const hoja = page.getByRole('dialog', { name: `¿Quitar el puesto de ${otro}?` });
     await expect(hoja.getByText('Lo puedes volver a crear cuando quieras.')).toBeVisible();
-    await expect(hoja.getByText('Nadie lo tiene.')).toHaveCount(0);
+    await expect(hoja.getByText('Nadie lo tiene.')).toBeVisible();
+    expect((await hoja.getByText('Nadie lo tiene.').boundingBox())!.y).toBeLessThan((await hoja.getByText('Lo puedes volver a crear cuando quieras.').boundingBox())!.y);
     await revisarAccesibilidad(page);
     await hoja.getByRole('button', { name: 'No, dejarlo' }).click();
     await expect(hoja).toBeHidden();

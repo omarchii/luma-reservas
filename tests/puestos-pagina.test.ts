@@ -78,19 +78,19 @@ describe('los textos', () => {
   it('las dos hojas de quitar, con una y con varias personas', () => {
     expect(textosQuitar({ tipo: 'preguntar', nombre: 'Redes' })).toEqual({
       titulo: '¿Quitar el puesto de Redes?',
-      apoyo: 'Lo puedes volver a crear cuando quieras.',
+      apoyo: ['Nadie lo tiene.', 'Lo puedes volver a crear cuando quieras.'],
       principal: 'Sí, quitarlo',
       secundario: 'No, dejarlo',
     });
     expect(textosQuitar({ tipo: 'tieneGente', nombre: 'Redes', total: 1, personas: [{ id: 'u1', nombre: 'Sofi' }] })).toEqual({
       titulo: 'Redes todavía tiene a 1 persona',
-      apoyo: 'Pasa a Sofi a otro puesto y luego lo quitas.',
+      apoyo: ['Pasa a Sofi a otro puesto y luego lo quitas.'],
       principal: 'Ver a Sofi',
       secundario: 'Cerrar',
     });
     expect(textosQuitar({ tipo: 'tieneGente', nombre: 'Redes', total: 4, personas: [{ id: 'u1', nombre: 'Sofi' }, { id: 'u2', nombre: 'Ana' }, { id: 'u3', nombre: 'Lu' }] })).toEqual({
       titulo: 'Redes todavía tiene a 4 personas',
-      apoyo: 'Pásalas a otro puesto y luego lo quitas.',
+      apoyo: ['Pásalas a otro puesto y luego lo quitas.'],
       principal: 'Ver a quiénes',
       secundario: 'Cerrar',
     });
