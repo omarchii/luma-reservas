@@ -1,0 +1,66 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Db } from '@/db';
+import { setting } from '@/db/schema';
+import type { Hecha } from '@/lib/alumna/hecha';
+import { ICONOS_APP, ICONO_APP_KEY, archivosIcono } from '@/lib/ajustes/icono';
+import { createTestDb } from './helpers/db';
+
+// La página de verdad (`/clase/<id>/hecha`) con una base de prueba: solo son de mentira la sesión, la reserva, el
+// horario de atrás y el teléfono.
+const puente = vi.hoisted(() => ({ db: undefined as unknown }));
+vi.mock('@/db', () => ({
+  get db() {
+    return puente.db;
+  },
+}));
+vi.mock('server-only', () => ({}));
+vi.mock('next/navigation', () => ({ redirect: vi.fn(), useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('@/lib/alumna/session', () => ({ getAlumna: async () => ({ id: 'a1', name: 'Sofía' }) }));
+vi.mock('@/app/alumna/(app)/horario-con-cuenta', () => ({ HorarioConCuenta: () => null }));
+vi.mock('@/components/alumna/reservar/pon-luma', () => ({ useInstallDevice: () => 'ios27', PonLumaSheet: () => null }));
+vi.mock('@/lib/alumna/hecha', () => ({
+  loadHecha: async (): Promise<Hecha> => ({
+    classId: 'c1',
+    date: '2026-12-14',
+    time: '10:00',
+    duration: 50,
+    day: { long: 'Lunes 14 de diciembre' } as Hecha['day'],
+    coach: { name: 'Andrea', short: 'Andrea', photo: null } as unknown as Hecha['coach'],
+    reformer: 3,
+    quedan: { label: 'Te quedan', value: '7 clases' },
+    frase: '',
+    first: false,
+    notas: [],
+    ejemplo: '',
+    recordatorioHoras: 3,
+  }),
+}));
+import HechaPage from '@/app/alumna/(app)/clase/[id]/hecha/page';
+
+let db: Db;
+beforeEach(async () => {
+  db = await createTestDb();
+  puente.db = db;
+});
+
+/** La dirección de la imagen que va en la tarjeta «Pon LÜMA en tu inicio». */
+async function iconoDeLaTarjeta() {
+  const html = renderToStaticMarkup(await HechaPage({ params: Promise.resolve({ id: 'c1' }) }));
+  const tarjeta = html.match(/<button(?:(?!<\/button>).)*Pon LÜMA en tu inicio.*?<\/button>/)?.[0];
+  return tarjeta?.match(/<img[^>]*src="([^"]+)"/)?.[1];
+}
+
+describe('el ícono de «Pon LÜMA en tu inicio» en Reserva hecha', () => {
+  it('sin elegir, el de inicio: la Ü en carbón sobre marfil', async () => {
+    expect(await iconoDeLaTarjeta()).toBe('/reservas/icono-apple-marfil-carbon.png');
+  });
+
+  it('con cada opción de Ajustes, el de esa opción', async () => {
+    for (const icono of ICONOS_APP) {
+      await db.insert(setting).values({ key: ICONO_APP_KEY, value: icono }).onConflictDoUpdate({ target: setting.key, set: { value: icono } });
+      expect(await iconoDeLaTarjeta()).toBe(archivosIcono(icono).apple);
+    }
+    expect(new Set(ICONOS_APP.map((i) => archivosIcono(i).apple)).size).toBe(ICONOS_APP.length);
+  });
+});
