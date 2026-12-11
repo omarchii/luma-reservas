@@ -1,12 +1,12 @@
 'use client';
 
-import { Clock, Info, Loader2, WifiOff } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { confirmEmailChangeAction, requestEmailChangeAction } from '@/app/alumna/_acciones/correo';
 import { AButton } from '@/components/alumna/button';
 import { ASinInternet } from '@/components/alumna/button-error';
-import { ACodeInput } from '@/components/alumna/code-input';
+import { ACodeError, ACodeInput, BLOQUE_CODIGO, LIGAS_CODIGO } from '@/components/alumna/code-input';
 import { ET } from '@/components/alumna/et';
 import { AField } from '@/components/alumna/field';
 import { CorreoEntero } from '@/components/alumna/correo-entero';
@@ -15,6 +15,7 @@ import { EN_WHATSAPP } from '@/components/alumna/se-abre';
 import { ATextLink, aTextLink } from '@/components/alumna/text-link';
 import { ALUMNA_NETWORK_ERROR, CODE_NOT_ARRIVED, EMAIL_TAKEN, authMessage } from '@/lib/alumna/auth-messages';
 import { CORREO_INCOMPLETO, correoCompleto } from '@/lib/alumna/correo-valido';
+import { cn } from '@/lib/utils';
 
 /** Cuánto espera para poder pedir otro código (como Entrar). */
 const RESEND_SECONDS = 30;
@@ -132,7 +133,7 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
     if (dead) document.getElementById('otro-codigo')?.focus();
   }, [dead]);
 
-  // Tras un código equivocado, el foco vuelve a las casillas con los números seleccionados: al escribir, el primero los
+  // Tras un código equivocado, el foco vuelve a las casillas con los números seleccionados: lo que escriba los
   // reemplaza. Va en un efecto, que corre después del render en el que `busy` vuelve a false: antes las casillas siguen
   // deshabilitadas y el foco no se queda (en un aparato lento pasaba; como en Entrar, `code-step.tsx`).
   const [refocus, setRefocus] = useState(0);
@@ -202,7 +203,6 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
     document.getElementById('codigo')?.focus();
   }
 
-  const Icono = error?.icono === 'red' ? WifiOff : error?.icono === 'reloj' ? Clock : Info;
   return (
     <>
       <ASheetHeader
@@ -217,13 +217,14 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
       />
       {/* `.cod-m`: 4 px menos que el aire de la hoja, 12 bajo las casillas. */}
       <div className="flex flex-col gap-3">
-        <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} shake={shake} errorId={error ? 'codigo-error' : undefined} />
+        {/* En tableta, las casillas juntas al centro, como en Entrar (A2, D-60). */}
+        <div className={BLOQUE_CODIGO}>
+          <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} retry={error?.icono === 'red'} shake={shake} errorId={error ? 'codigo-error' : undefined} />
+        </div>
         {error ? (
-          // `.cod-m`: el renglón al centro y el texto equilibrado y a la izquierda si toma dos líneas.
-          <p id="codigo-error" role="alert" className="flex items-center justify-center gap-2 text-sm leading-[1.4] font-medium text-em">
-            <Icono aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />
-            <span className="[text-wrap:balance]">{error.texto}</span>
-          </p>
+          <ACodeError id="codigo-error" icon={error.icono}>
+            {error.texto}
+          </ACodeError>
         ) : (
           <p role="status" className="flex items-center justify-center gap-2 text-center text-sm text-(--a-txt2) empty:hidden">
             {busy ? (
@@ -246,9 +247,9 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
           {resendFailed ? <ASinInternet id="reenvio-falla" /> : null}
         </div>
       ) : null}
-      {/* `.entre.f2-re`: 14 px arriba, lo de la izquierda y «Escribir otro correo» a los lados. */}
-      <div className="mt-3.5 flex flex-col gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-x-3">
+      {/* `.entre.f2-re`: 14 px arriba, y las dos ligas juntas al centro (en computadora, a los lados). */}
+      <div className={cn('mt-3.5 flex flex-col gap-2', BLOQUE_CODIGO)}>
+        <div className={LIGAS_CODIGO}>
           {/* Con un código equivocado la cuenta atrás sigue, como en el dibujo (`mal`): pedir otro llega al terminar. */}
           {dead ? null : wait > 0 ? (
             <span className="text-sm leading-[1.45] text-(--a-txt2)">{`Reenviar en 0:${String(wait).padStart(2, '0')}`}</span>
