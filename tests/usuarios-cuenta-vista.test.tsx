@@ -114,6 +114,9 @@ describe('en celular: una hoja con la pista', () => {
     expect(html).toContain('Entró por última vez: ayer, 6:10 p. m.');
     expect(html).toContain('>Cerrar</button>');
   });
+  it('detrás de la hoja, el título de Permisos completo en carbón', () => {
+    expect(pinta({})).toMatch(/<h1[^>]*>Quién entra al panel<\/h1>/);
+  });
   it('invitada: cuándo se mandó va una vez, en su acción', () => {
     const html = pinta({ estado: 'invitada', nuncaEntro: true, ultimaVez: null, invitacion: 'el lunes 7 de diciembre' });
     expect(html).toContain('Invitación enviada · dani@prueba.mx');

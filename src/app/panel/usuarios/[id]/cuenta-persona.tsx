@@ -145,7 +145,7 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
       <>
         {/* Detrás de la hoja, el encabezado de Permisos: a donde regresa al cerrarla. */}
         <div aria-hidden inert>
-          <PageHead eyebrow="Ajustes" title="Quién entra al" highlight="panel" />
+          <PageHead eyebrow="Ajustes" title="Quién entra al panel" />
         </div>
         <HojaD33
           open={!saliendo}

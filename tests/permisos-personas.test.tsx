@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { armarFilas, QUE_PUEDE_RECEPCION, type CuentaParaFila } from '@/app/panel/usuarios/filas';
 import { FiltroPuesto } from '@/app/panel/usuarios/filtro-puesto';
 import { LadoPersonas } from '@/app/panel/usuarios/lado-personas';
@@ -8,6 +8,9 @@ import { DEFAULT_ROLE_TEMPLATES } from '@/lib/permissions/catalog';
 import { shortPermissions } from '@/lib/permissions/describe';
 import { FILTRO_SIN_PUESTO, FILTRO_SOPORTE } from '@/lib/puestos/direccion';
 import { fraseDePuesto } from '@/lib/puestos/frase';
+
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({}), usePathname: () => '/panel/usuarios' }));
+const { VistaPermisos } = await import('@/app/panel/usuarios/users-view');
 
 const deSiempre = (clave: 'duena' | 'recepcion' | 'coach', nombre: string, orden: number): PuestoEnPermisos => ({
   clave,
@@ -155,6 +158,12 @@ describe('«Personas»: la tabla, la lista y un puesto sin nadie', () => {
     const html = renderToStaticMarkup(<LadoPersonas filas={FILAS} elegido={filtroElegido(null, ops)} conAgregados />);
     expect(html).toContain('8.25rem');
     expect(html).toContain('7.75rem');
+  });
+});
+
+describe('el título', () => {
+  it('va completo en carbón, sin una palabra en tierra (perm7)', () => {
+    expect(renderToStaticMarkup(<VistaPermisos filas={FILAS} puestos={PUESTOS} />)).toMatch(/<h1[^>]*>Quién entra al panel<\/h1>/);
   });
 });
 

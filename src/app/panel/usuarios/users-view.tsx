@@ -47,8 +47,7 @@ export function VistaPermisos({ filas, puestos }: { filas: FilaPersona[]; puesto
         className="rise"
         eyebrow="Ajustes"
         eyebrowPhoneOnly
-        title="Quién entra al"
-        highlight="panel"
+        title="Quién entra al panel"
         descriptionDesktopOnly
         description={n === 1 ? '1 persona del equipo y lo que puede hacer.' : `${n} personas del equipo y lo que puede hacer cada una.`}
       />
