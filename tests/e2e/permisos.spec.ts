@@ -1,9 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DUENA, ready, revisarAccesibilidad, sinHuesos, visit } from './helpers';
+import { crearPuestoConPantalla, quitarPuestoConPantalla, unico } from './puestos-comun';
 
 // Permisos, lado «Personas» (plan de Ajustes, B1): la pista «Personas | Puestos» en la dirección (decisión 21), el botón de
-// filtro por puesto (D-43) y la tabla o la lista. Con los datos de siempre (Ximena, Coach Prueba…): nada se guarda, así que
-// corre en los dos proyectos. Los conteos cambian con lo que hagan otras pruebas: se buscan con \d+.
+// filtro por puesto (D-43) y la tabla o la lista. Con los datos de siempre (Ximena, Coach Prueba…): nada se guarda (salvo los
+// dos puestos que una prueba pone y quita), así que corre en los dos proyectos. Los conteos cambian con lo que hagan otras pruebas: se buscan con \d+.
 test.use({ storageState: DUENA });
 
 const pista = (page: Page) => page.getByRole('radiogroup', { name: 'Qué ver' });
@@ -94,11 +95,20 @@ test('la hoja del filtro se recorre y no pasa del alto de la pantalla (con más 
   await expect(hoja).toBeHidden();
 });
 
-test('el menú queda encima de la tabla, no pasa del borde de abajo y se cierra al tocar fuera', async ({ page, isMobile }) => {
+test('el menú queda encima de la tabla, no pasa del borde de abajo y se cierra al tocar fuera', async ({ page, isMobile }, info) => {
   test.skip(isMobile, 'El menú es de computadora.');
   await page.setViewportSize({ width: 1280, height: 560 });
+  // Con los tres de siempre el menú cabe entero: dos más, para que se recorra sin contar con lo que dejen otras pruebas.
+  const claves: string[] = [];
+  for (const nombre of ['Redes', 'Ventas']) claves.push(await crearPuestoConPantalla(page, unico(nombre, info), [{ grupo: 'Tu página', permiso: 'Editar el equipo' }]));
   await visit(page, '/panel/usuarios');
-  const menu = await abrirFiltro(page, false);
+  await sinHuesos(page);
+  // Con el teclado: si el botón todavía va entrando, un clic de Playwright recorre la página y entonces el menú sí cabe entero.
+  await filtro(page).focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menu', { name: 'Cuáles ver' });
+  await expect(menu).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await expect.poll(async () => { const c = (await menu.locator('..').boundingBox())!; return c.y + c.height; }).toBeLessThanOrEqual(560);
   // Lo que está a la vista del menú se puede tocar (lo de abajo, que también entra con su animación, no lo tapa).
   await menu.getByRole('menuitemradio').last().hover();
@@ -109,6 +119,7 @@ test('el menú queda encima de la tabla, no pasa del borde de abajo y se cierra 
   await page.getByRole('heading', { level: 1 }).click();
   await expect(menu).toBeHidden();
   await expect(page).toHaveURL(/\/panel\/usuarios$/);
+  for (const clave of claves) await quitarPuestoConPantalla(page, clave);
 });
 
 test('Tab y Mayús Tab salen del menú, lo cierran y siguen desde el botón', async ({ page, isMobile }) => {
