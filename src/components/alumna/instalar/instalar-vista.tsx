@@ -87,7 +87,8 @@ function CopiarLiga({ liga }: { liga: string }) {
     }
   }
   return (
-    <div className="flex flex-col gap-2">
+    // `text-left`: en iPhone va dentro de un bloque centrado (`.f2-ig`); el aviso, como todos, alineado con su ícono.
+    <div className="flex flex-col gap-2 text-left">
       <AButton variant="outline" block onClick={copiar} failed={estado === 'fallo'} aria-describedby={estado === 'fallo' ? 'copiar-error' : undefined} className="[&_svg]:size-[18px]">
         {estado === 'copiada' ? <Check aria-hidden /> : <Copy aria-hidden />}
         {estado === 'copiada' ? 'Liga copiada' : 'Copiar la liga'}
@@ -123,7 +124,11 @@ function EnIPhone({ device, liga }: { device: InstallDevice; liga: string }) {
       <PasosLista pasos={pasosDe(device)} />
       <ANotice>{FIN}</ANotice>
       <NoAparece />
-      <CopiarLiga liga={liga} />
+      {/* Ayuda a la vista: no se puede saber con certeza desde qué app la abrió. */}
+      <div className="flex flex-col gap-2.5 pt-1.5 text-center">
+        <p className="text-sm leading-[1.45] text-(--a-txt2)">¿La abriste desde otra app? Ábrela en Safari.</p>
+        <CopiarLiga liga={liga} />
+      </div>
     </div>
   );
 }

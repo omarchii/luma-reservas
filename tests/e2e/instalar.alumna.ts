@@ -80,6 +80,7 @@ test.describe('iPhone con Safari', () => {
     await expect(noAparece).toHaveAttribute('aria-expanded', 'false');
     await noAparece.click();
     await expect(page.getByText('Está al final de la lista')).toBeVisible();
+    await expect(page.getByText('¿La abriste desde otra app? Ábrela en Safari.')).toBeVisible();
     await expect(page.getByText('Instagram')).toHaveCount(0);
     await revisarAccesibilidad(page);
 

@@ -23,9 +23,9 @@ describe('los pasos, para el lector de pantalla', () => {
 describe('/instalar en iPhone', () => {
   const vista = (inicial: Parameters<typeof InstalarVista>[0]['inicial']) => renderToStaticMarkup(<InstalarVista inicial={inicial} liga="https://prueba.mx/instalar" host="prueba.mx" qr="" />);
 
-  it('los pasos ya no preguntan por Instagram; desde otra app sigue «Primero ábrela en Safari»', () => {
+  it('los pasos dicen «¿La abriste desde otra app? Ábrela en Safari.» con «Copiar la liga», sin Instagram; desde otra app sigue «Primero ábrela en Safari»', () => {
     for (const d of ['ios27', 'ios26', 'ios18', 'ios'] as const) {
-      expect(vista(d)).toContain('Copiar la liga');
+      expect(vista(d)).toMatch(/¿La abriste desde otra app\? Ábrela en Safari\.<\/p>.*Copiar la liga/);
       expect(vista(d)).not.toContain('Instagram');
     }
     expect(vista('otra-app')).toContain('Primero ábrela en Safari');
