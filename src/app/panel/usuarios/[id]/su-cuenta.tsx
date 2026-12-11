@@ -28,7 +28,7 @@ export const idDeAccion = (a: Accion) => `accion-${a}`;
 function textoDeAccion(a: Accion, c: CuentaVista): { titulo: string; detalle?: string; icono: ReactNode } {
   switch (a) {
     case 'reenviar':
-      return { titulo: 'Volver a mandar la invitación', detalle: c.invitacion ? `Se mandó ${c.invitacion}` : undefined, icono: <Mail /> };
+      return { titulo: c.invitacion ? 'Volver a mandar la invitación' : 'Mandar la invitación', detalle: c.invitacion ? `Se mandó ${c.invitacion}` : undefined, icono: <Mail /> };
     case 'reactivar':
       return { titulo: 'Volver a activar su cuenta', detalle: 'Entra con su misma contraseña', icono: <CircleCheck /> };
     case 'reinvitar':
@@ -48,7 +48,7 @@ function textoDeAccion(a: Accion, c: CuentaVista): { titulo: string; detalle?: s
     case 'desactivar':
       return { titulo: 'Desactivar su cuenta', detalle: 'Deja de entrar; lo que hizo se queda', icono: <CirclePause /> };
     case 'cancelar':
-      return { titulo: 'Cancelar la invitación', detalle: 'Su enlace deja de servir', icono: <X /> };
+      return { titulo: 'Cancelar la invitación', detalle: c.invitacion ? 'Su enlace deja de servir' : 'Todavía no le llega', icono: <X /> };
   }
 }
 

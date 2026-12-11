@@ -125,9 +125,12 @@ describe('la invitación que todavía no sale', () => {
     const html = pinta({ estado: 'invitada', nuncaEntro: true, ultimaVez: null, invitacion: null });
     expect(html).toContain('Falta mandar su invitación · dani@prueba.mx');
     expect(html).not.toContain('Invitación enviada');
-    expect(html).toContain('Volver a mandar la invitación');
+    expect(html).toContain('>Mandar la invitación<');
+    expect(html).not.toContain('Volver a mandar');
     expect(html).not.toContain('se mandó');
     expect(html).not.toContain('Se mandó');
+    if (!pc) expect(html).toContain('Todavía no le llega');
+    expect(html).not.toContain('Su enlace deja de servir');
   });
 });
 
@@ -161,6 +164,8 @@ describe('en celular: una hoja con la pista', () => {
     const html = pinta({ estado: 'invitada', nuncaEntro: true, ultimaVez: null, invitacion: 'el lunes 7 de diciembre' });
     expect(html).toContain('Invitación enviada · dani@prueba.mx');
     expect(html.match(/el lunes 7 de diciembre/g)).toHaveLength(1);
+    expect(html).toContain('Su enlace deja de servir');
+    expect(html).toContain('Volver a mandar la invitación');
   });
   it('tu cuenta: la frase y «Ir a Cuenta», sin acciones', () => {
     const html = pinta({}, { esTuya: true });

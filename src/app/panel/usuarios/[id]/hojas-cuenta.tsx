@@ -315,7 +315,7 @@ export function PasoCancelar({ cuenta, pc, alCerrar, alGuardar }: Base) {
       cuerpo={{
         apoyo: [
           <BloqueApoyo key="enlace">
-            <Pie icono={<Mail />}>El enlace que le mandamos deja de servir.</Pie>
+            <Pie icono={<Mail />}>{cuenta.invitacion ? 'El enlace que le mandamos deja de servir.' : 'Todavía no le llega ningún correo.'}</Pie>
           </BloqueApoyo>,
         ],
         error: g.fallo?.mensaje,

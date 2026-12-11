@@ -100,10 +100,17 @@ test.describe('La cuenta de una persona', () => {
     await expect(zona.getByText(`${FALTA} · ${clave}@cuentas.prueba.mx`)).toBeVisible();
     await expect(zona.getByText(/mandó/)).toHaveCount(0);
     await revisarAccesibilidad(page);
-    await zona.getByRole('button', { name: /Volver a mandar la invitación/ }).click();
+    await zona.getByRole('button', { name: 'Cancelar la invitación' }).click();
+    const cancelar = page.getByRole('dialog', { name: /^¿Cancelar la invitación de Abril/ });
+    await expect(cancelar.getByText('Todavía no le llega ningún correo.')).toBeVisible();
+    await expect(cancelar.getByText(/deja de servir/)).toHaveCount(0);
+    await cancelar.getByRole('button', { name: 'No, dejarla' }).click();
+
+    await zona.getByRole('button', { name: 'Mandar la invitación', exact: true }).click();
     await expect(listo(page, /^Listo\. Le mandamos la invitación otra vez a Abril/)).toBeVisible();
     await expect(zona.getByText(/^Invitación enviada · /)).toBeVisible();
     await expect(zona.getByText(/mandó hoy/)).toBeVisible();
+    await expect(zona.getByRole('button', { name: 'Volver a mandar la invitación' })).toBeVisible();
     await expect(zona.getByText(FALTA)).toHaveCount(0);
     await visit(page, '/panel/usuarios');
     await expect(enLista().getByText('Invitación enviada')).toBeVisible();
@@ -336,6 +343,7 @@ test.describe('La cuenta de una persona', () => {
 
     zona = await abrir(page, `rocio-${p}`, isMobile);
     await zona.getByRole('button', { name: /Cancelar la invitación/ }).click();
+    await expect(page.getByText('El enlace que le mandamos deja de servir.')).toBeVisible();
     await page.getByRole('dialog', { name: `¿Cancelar la invitación de Rocío ${s}?` }).getByRole('button', { name: 'Sí, cancelarla' }).click();
     await expect(listo(page, `Listo. Se canceló la invitación de Rocío ${s}.`)).toBeVisible();
     await expect(zona.getByRole('button', { name: /Volver a invitarla/ })).toBeVisible();
