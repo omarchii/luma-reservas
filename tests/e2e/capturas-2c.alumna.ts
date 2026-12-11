@@ -200,6 +200,14 @@ async function conPasadaYCerrada(page: Page) {
         [enOrden[1]?.id, { state: 'paso', label: 'Ya pasó' }],
         [enOrden[2]?.id, { state: 'cerrada', label: 'Reservas cerradas' }],
       ]);
+      // Lo que tiene que enseñar la app con esos estados, sacado de lo mismo que se le manda (la hora de la corrida decide cuántas
+      // clases tiene hoy y cuántas ya pasaron de verdad, y cuáles quedan juntas en un turno que `DayList` resume en un renglón).
+      const finales = enOrden.map((c) => ({ ...c, ...(cambios.get(c.id) ?? {}) }));
+      const dia = finales.filter((c) => c.date === enOrden[0]?.date);
+      const turnoCompleto = (turno: string) => dia.filter((c) => (c as Clase & { turno: string }).turno === turno).every((c) => c.state === 'paso');
+      const visibles = dia.filter((c) => c.state === 'paso' && !turnoCompleto((c as Clase & { turno: string }).turno)).length;
+      const w = window as unknown as { __horarioEsperado?: { visibles: number; cerradaDia: number; paso: number; cerrada: number } };
+      if (enOrden.length > 0) w.__horarioEsperado = { visibles, cerradaDia: dia.filter((c) => c.state === 'cerrada').length, paso: finales.filter((c) => c.state === 'paso').length, cerrada: finales.filter((c) => c.state === 'cerrada').length };
       const cuerpo = texto.replace(CLASE, (t) => {
         const c = JSON.parse(t) as Clase;
         return cambios.has(c.id) ? JSON.stringify({ ...c, ...cambios.get(c.id) }) : t;
@@ -222,13 +230,21 @@ test.describe('una clase que ya pasó y una con las reservas cerradas', () => {
     // Al horario por el menú: así llega como navegación y no como página nueva.
     await page.locator('a[href="/"]').filter({ visible: true, hasText: 'Reservar' }).first().click();
     const main = page.getByRole('main');
-    await expect(main.getByText('Ya pasó', { exact: true }).filter({ visible: true })).toHaveCount(1);
-    await expect(main.getByText('Reservas cerradas', { exact: true }).filter({ visible: true })).toHaveCount(1);
+    // A la hora de la red salen 1 «Ya pasó» (la otra queda en «Las clases de la mañana ya pasaron.»), 2 en la semana y 1 cerrada;
+    // a otra hora cambian las clases que hay hoy, y lo esperado sale de lo mismo que se le mandó a la página.
+    const leer = () => page.evaluate(() => (window as unknown as { __horarioEsperado?: { visibles: number; cerradaDia: number; paso: number; cerrada: number } }).__horarioEsperado);
+    await expect.poll(leer, { message: 'el horario llegó con clases' }).toBeDefined();
+    const esperado = (await leer())!;
+    // Con las tres primeras clases cambiadas, la semana siempre trae al menos dos que ya pasaron y una cerrada.
+    expect(esperado.paso).toBeGreaterThanOrEqual(2);
+    expect(esperado.cerrada).toBeGreaterThanOrEqual(1);
+    await expect(main.getByText('Ya pasó', { exact: true }).filter({ visible: true })).toHaveCount(esperado.visibles);
+    await expect(main.getByText('Reservas cerradas', { exact: true }).filter({ visible: true })).toHaveCount(esperado.cerradaDia);
     await foto(page, 'horario-dia-paso-cerrada');
     await page.getByRole('button', { name: 'Ver la semana' }).filter({ visible: true }).click();
     const semana = page.getByRole('region', { name: 'Las clases de la semana' });
-    await expect(semana.locator('.sr-only').filter({ hasText: /, ya pasó$/ })).toHaveCount(2);
-    await expect(semana.locator('.sr-only').filter({ hasText: /, reservas cerradas$/ })).toHaveCount(1);
+    await expect(semana.locator('.sr-only').filter({ hasText: /, ya pasó$/ })).toHaveCount(esperado.paso);
+    await expect(semana.locator('.sr-only').filter({ hasText: /, reservas cerradas$/ })).toHaveCount(esperado.cerrada);
     await foto(page, 'horario-semana-paso-cerrada');
     if (!esComputadora(page)) {
       // En celular la cerrada y la nota del punto gris quedan abajo.
