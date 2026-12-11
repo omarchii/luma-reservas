@@ -62,7 +62,9 @@ const ESTADOS: { nombre: string; clave: string; preparar?: Preparar; masGrande?:
       await expect(page.getByRole('alert').filter({ hasText: 'No se pudo' })).toBeVisible();
     },
   },
+  { nombre: 'sin-mandar', clave: 'abril-telefono' },
   { nombre: 'activa-mas-grande', clave: 'dani', masGrande: true },
+  { nombre: 'desactivada-mas-grande', clave: 'andy', masGrande: true },
   { nombre: 'permisos-mas-grande', clave: 'dani', masGrande: true, preparar: aPermisos },
   { nombre: 'datos-mas-grande', clave: 'dani', masGrande: true, preparar: abrir('Su nombre y su correo', /^El nombre y el correo de/) },
 ];

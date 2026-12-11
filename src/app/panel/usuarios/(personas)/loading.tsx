@@ -1,9 +1,12 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
+import { useLayoutEffect, useState } from 'react';
 import { Forma } from '@/components/panel/forma';
 import { leerPermisos } from '@/lib/puestos/direccion';
 import { cn } from '@/lib/utils';
+import { loDeDetras, soltarSiNoEsPermisos } from '../lista-detras';
+import { VistaPermisos } from '../users-view';
 
 const REDONDA = '[&>[data-hueso]]:rounded-full';
 
@@ -34,9 +37,27 @@ function FormaPuestos() {
  * Cargando con la forma de Permisos (spec 3, «Cargando»): el título, la pista con su botón y, según el lado que dice la
  * dirección, la lista o las tarjetas. Vive en el grupo `(personas)`, que no cambia la dirección, para no cubrir la cuenta de una
  * persona, Agregar persona ni la página de un puesto. Cada `Forma` dice «Cargando…»: solo la del título se anuncia.
+ * Al cerrar la cuenta de una persona en celular, en su lugar sigue la lista que ya se veía detrás de la hoja.
  */
 export default function CargandoPermisos() {
   const { lado } = leerPermisos(useSearchParams());
+  const [detras] = useState(loDeDetras);
+  useLayoutEffect(() => {
+    if (detras && window.scrollY !== detras.alto) window.scrollTo(0, detras.alto);
+    return soltarSiNoEsPermisos;
+  }, [detras]);
+  if (detras) {
+    return (
+      <>
+        <p role="status" className="sr-only">
+          Cargando…
+        </p>
+        <div aria-hidden inert>
+          <VistaPermisos filas={detras.filas} puestos={detras.puestos} detras={detras.busqueda} />
+        </div>
+      </>
+    );
+  }
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
       {/* El alto de la cabecera de verdad, para que lo de abajo no brinque al llegar. */}

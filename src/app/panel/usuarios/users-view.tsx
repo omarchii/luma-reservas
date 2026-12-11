@@ -3,16 +3,16 @@
 import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
-import { Entra } from '@/components/kit/entra';
+import { useLayoutEffect, useState } from 'react';
 import { PageHead } from '@/components/kit/page-head';
 import { Pista } from '@/components/kit/pista';
 import { buttonVariants } from '@/components/ui/button';
 import { agregarPersonaHref, leerPermisos, permisosHref, type LadoPermisos } from '@/lib/puestos/direccion';
 import { cn } from '@/lib/utils';
 import { FiltroPuesto } from './filtro-puesto';
-import { LadoPersonas } from './lado-personas';
+import { LadoPersonas, Llega } from './lado-personas';
 import { AccionesPuestos, TarjetasPuestos } from './lado-puestos';
+import { llegarDeDetras, loDeDetras } from './lista-detras';
 import { filasDe, filtroElegido, opcionesDelFiltro, personasTexto, TODAS, type FilaPersona, type PuestoEnPermisos } from './personas';
 
 const LADOS: { value: LadoPermisos; label: string }[] = [
@@ -26,16 +26,22 @@ const LADOS: { value: LadoPermisos; label: string }[] = [
  * B2); en celular, la pista a todo lo ancho y debajo lo demás (p7-puesto.css:5-14). El lado y el filtro viven en la dirección
  * y se cambian con history.replaceState, sin pedir nada al servidor (como el horario de la alumna, `params.ts`): al regresar de
  * otra pantalla, Permisos vuelve como estaba (decisión 21). Entrar desde Ajustes o el buscador (`/panel/usuarios`) abre en
- * «Personas» y «Todas».
+ * «Personas» y «Todas». `detras`: se pinta detrás de la cuenta de una persona, en celular, con ese filtro (la dirección ya es
+ * la de la persona); ahí, y al regresar de ella, no vuelve a entrar con su efecto.
  */
-export function VistaPermisos({ filas, puestos }: { filas: FilaPersona[]; puestos: PuestoEnPermisos[] }) {
+export function VistaPermisos({ filas, puestos, detras }: { filas: FilaPersona[]; puestos: PuestoEnPermisos[]; detras?: string }) {
   const q = useSearchParams();
-  const { lado, puesto } = leerPermisos(q);
+  const { lado, puesto } = leerPermisos(detras === undefined ? q : new URLSearchParams(detras));
+  const [quieta] = useState(() => detras !== undefined || loDeDetras() !== null);
+  useLayoutEffect(() => {
+    if (detras === undefined) llegarDeDetras();
+  }, [detras]);
   const opciones = opcionesDelFiltro(puestos, filas);
   const elegido = filtroElegido(puesto, opciones);
   // Al llegar, lo de abajo entra después del título y del renglón; al cambiar de lado o de filtro entra solo, sin esperar.
   const [cambio, setCambio] = useState(false);
   const ir = (l: LadoPermisos, valor: string) => {
+    if (l === lado && valor === elegido.valor) return;
     setCambio(true);
     window.history.replaceState(null, '', permisosHref({ lado: l, puesto: valor === TODAS ? null : valor }));
   };
@@ -44,7 +50,7 @@ export function VistaPermisos({ filas, puestos }: { filas: FilaPersona[]; puesto
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
       {/* La frase va solo en computadora (p5-v2.js:207; p5-linea.css:271): en celular se quita (D-54). */}
       <PageHead
-        className="rise"
+        className={quieta ? undefined : 'rise'}
         eyebrow="Ajustes"
         eyebrowPhoneOnly
         title="Quién entra al panel"
@@ -54,7 +60,7 @@ export function VistaPermisos({ filas, puestos }: { filas: FilaPersona[]; puesto
       {/* El renglón y lo de abajo, a 16 en celular y 24 en computadora (p7 medido); el título, a lo suyo. */}
       <div className="flex flex-col gap-4 lg:gap-6">
         {/* Con z-10: lo de abajo también entra con `.rise` (cada uno, su propia capa) y taparía el menú del filtro. */}
-        <Entra i={1} className="@container/arriba relative z-10">
+        <Llega i={1} quieta={quieta} className="@container/arriba relative z-10">
           {/* Según lo que mide el renglón, no la pantalla: todo junto desde 640; a 1024 con la letra más grande, como en celular (la
               pista a todo lo ancho y abajo lo demás). Ahí, si el filtro y «Agregar persona» no caben juntos, ella baja a su
               renglón y lo llena (filtro-puesto.tsx dice cómo). */}
@@ -81,13 +87,13 @@ export function VistaPermisos({ filas, puestos }: { filas: FilaPersona[]; puesto
               )}
             </div>
           </div>
-        </Entra>
+        </Llega>
         {/* Para el lector: cuántas quedaron al filtrar. */}
         <p role="status" className="sr-only">
           {lado === 'personas' && elegido.valor !== TODAS ? `${elegido.etiqueta}: ${personasTexto(elegido.cuantas)}` : ''}
         </p>
         {lado === 'personas' ? (
-          <LadoPersonas key={elegido.valor} i={cambio ? 0 : 2} filas={filasDe(filas, elegido.valor)} elegido={elegido} conAgregados={puestos.length > 3} />
+          <LadoPersonas key={elegido.valor} i={cambio ? 0 : 2} quieta={quieta && !cambio} filas={filasDe(filas, elegido.valor)} elegido={elegido} conAgregados={puestos.length > 3} />
         ) : (
           <TarjetasPuestos i={cambio ? 0 : 2} puestos={puestos} filas={filas} />
         )}

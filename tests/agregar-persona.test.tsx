@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { ResumenAlEmpezar } from '@/app/panel/usuarios/nueva/resumen-al-empezar';
 import { TarjetasDePuesto } from '@/app/panel/usuarios/nueva/tarjetas-puesto';
 import {
   NO_SE_PUDO_MANDAR,
@@ -66,6 +67,15 @@ describe('los textos de Agregar persona', () => {
     expect(r.total).toBe(DEFAULT_ROLE_TEMPLATES.recepcion.length);
     expect(r.filas.find((f) => f.id === 'accesos')).toMatchObject({ n: 0 });
     expect(resumenAlEmpezar(PERMISSION_GROUPS, []).total).toBe(0);
+  });
+  it('los grupos donde no va a poder nada van más claros: .66 en la tarjeta blanca y .70 en la de hueso (4.5 a 1 o más)', () => {
+    const puesto = { clave: 'recepcion', nombre: 'Recepción', permisos: [...DEFAULT_ROLE_TEMPLATES.recepcion] };
+    const vacios = (lado: boolean) => renderToStaticMarkup(<ResumenAlEmpezar puesto={puesto} lado={lado} />).match(/<b class="[^"]*text-ink\/(66|70)[^"]*">/g) ?? [];
+    const cuantos = resumenAlEmpezar(PERMISSION_GROUPS, puesto.permisos).filas.filter((f) => f.n === 0).length;
+    expect(vacios(true)).toHaveLength(cuantos);
+    expect(vacios(false)).toHaveLength(cuantos);
+    expect(vacios(true)[0]).toContain('text-ink/66');
+    expect(vacios(false)[0]).toContain('text-ink/70');
   });
   it('el título del resumen', () => {
     expect(tituloAlEmpezar('Recepción', 11)).toBe('Recepción · 11 permisos');

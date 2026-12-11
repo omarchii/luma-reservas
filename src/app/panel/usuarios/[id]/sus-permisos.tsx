@@ -7,6 +7,7 @@ import { GrupoPermisos, type MarcaPermiso } from '@/components/panel/puestos/gru
 import { Button } from '@/components/ui/button';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { PERMISSION_GROUPS } from '@/lib/permissions/groups';
+import { cn } from '@/lib/utils';
 import { textoCambios, textoPermisos, type CuentaVista } from './cuenta';
 import { ErrorEnLinea } from './piezas';
 import type { Permisos } from './usar-permisos';
@@ -24,7 +25,8 @@ export function SusPermisos({ cuenta, esTuya, como, permisos }: { cuenta: Cuenta
   useEffect(() => alMostrarse(), [alMostrarse]);
   const [abierto, setAbierto] = useState<string | null>(PERMISSION_GROUPS[0].id);
   const { puesto } = cuenta;
-  const soloLee = cuenta.estado === 'desactivada' || cuenta.esSoporte || !puesto;
+  const apagada = cuenta.estado === 'desactivada';
+  const soloLee = apagada || cuenta.esSoporte || !puesto;
 
   function marcaDe(k: PermissionKey): MarcaPermiso | null {
     if (esTuya && k === 'cuentas.gestionar' && prendidos.has(k)) return { candado: NO_TE_LO_QUITAS_A_TI };
@@ -33,11 +35,10 @@ export function SusPermisos({ cuenta, esTuya, como, permisos }: { cuenta: Cuenta
 
   let renglon: ReactNode = null;
   if (error) renglon = <ErrorEnLinea key={error}>{error}</ErrorEnLinea>;
-  else if (cuenta.estado === 'desactivada')
-    renglon = (
-      <p className="flex items-center gap-2 text-sm leading-[1.4] text-muted-ink max-lg:text-left">
-        <CirclePause aria-hidden className="size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
-        No puede entrar. Sus permisos se quedan guardados por si vuelve.
+  else if (apagada)
+    renglon = puesto && (
+      <p className="text-sm leading-[1.4] text-muted-ink max-lg:text-center lg:flex lg:min-h-8 lg:items-center">
+        {`Empezó con lo de ${puesto.nombre}${distintos.size > 0 ? ` · ${textoCambios(distintos.size)}` : ''}`}
       </p>
     );
   else if (puesto && !cuenta.esSoporte)
@@ -71,12 +72,19 @@ export function SusPermisos({ cuenta, esTuya, como, permisos }: { cuenta: Cuenta
   return (
     <section aria-labelledby="sus-permisos-titulo" className={como === 'tarjeta' ? 'flex flex-col gap-6.5' : 'flex flex-col gap-4'}>
       {/* `b5w-pt` (p5-v2.css:133, 320). El renglón mide 44 haya o no liga: al regresar a lo de su puesto, lo de abajo no brinca. */}
-      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 max-lg:justify-center lg:min-h-11">
+      <div className={cn('flex flex-wrap items-center justify-between gap-x-5 gap-y-1 max-lg:justify-center lg:min-h-11', apagada && 'max-lg:gap-y-4')}>
         {/* En celular lo dice la pista («Permisos · N»): queda para el lector de pantalla. */}
         <h2 id="sus-permisos-titulo" className={`${EYEBROW_CLASS} max-lg:sr-only`}>
           {`Lo que puede hacer · ${textoPermisos(prendidos.size)}`}
         </h2>
         {renglon}
+        {/* Desactivada, en su propio renglón, debajo (`b3-solo`, p5-v2.css:137). */}
+        {apagada && (
+          <p className="flex basis-full items-center gap-2 text-sm leading-[1.4] text-muted-ink">
+            <CirclePause aria-hidden className="size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
+            No puede entrar. Sus permisos se quedan guardados por si vuelve.
+          </p>
+        )}
       </div>
       {como === 'tarjeta' ? <div className="-mb-5 columns-[3_16.875rem] gap-x-5">{grupos}</div> : <div className="flex flex-col gap-2.5">{grupos}</div>}
     </section>

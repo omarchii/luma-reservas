@@ -1,5 +1,6 @@
 import { ChevronRight, UserPlus } from 'lucide-react';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { Avatar } from '@/components/kit/avatar';
 import { Entra } from '@/components/kit/entra';
 import { IconoPuesto } from '@/components/panel/puestos/icono-puesto';
@@ -7,6 +8,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { agregarPersonaHref, personaHref } from '@/lib/puestos/direccion';
 import { cn } from '@/lib/utils';
 import { EstadoCuenta } from './estado-cuenta';
+import { recordarLista } from './lista-detras';
 import type { FilaPersona, OpcionFiltro } from './personas';
 
 /**
@@ -123,6 +125,9 @@ function Lista({ filas }: { filas: FilaPersona[] }) {
         <li key={f.id} data-persona={f.correo} className={cn(i > 0 && 'border-t border-line')}>
           <Link
             href={personaHref(f.id)}
+            // Su cuenta es una hoja encima de esta lista: detrás sigue a la misma altura (`lista-detras.ts`).
+            scroll={false}
+            onClick={() => recordarLista(f.id)}
             className="flex items-center gap-3.5 rounded-xl py-4 text-left outline-none transition-transform duration-[160ms] ease-ui focus-visible:ring-2 focus-visible:ring-(--em) active:scale-[.99] motion-reduce:transition-none motion-reduce:active:scale-100"
           >
             <Avatar name={f.nombre} src={f.foto} className="size-12 self-start" />
@@ -162,13 +167,24 @@ function SinNadie({ puesto }: { puesto: NonNullable<OpcionFiltro['puesto']> }) {
   );
 }
 
+/** `Entra`, salvo que ya estuviera a la vista (detrás de la hoja de una persona, o al cerrarla). */
+export function Llega({ quieta, i, className, children }: { quieta: boolean; i?: number; className?: string; children: ReactNode }) {
+  return quieta ? (
+    <div className={className}>{children}</div>
+  ) : (
+    <Entra i={i} className={className}>
+      {children}
+    </Entra>
+  );
+}
+
 /**
  * Lo de «Personas» debajo del renglón de arriba. Entra al llegar y cada vez que cambia el filtro (quien lo usa le pone
  * `key` con el filtro): `.rise`, 8 px en .25 s (4.3; `b5x-entra` .22 s en p7-puesto.css:72). `i`: su lugar al entrar.
  */
-export function LadoPersonas({ filas, elegido, conAgregados, i = 0 }: { filas: FilaPersona[]; elegido: OpcionFiltro; conAgregados: boolean; i?: number }) {
+export function LadoPersonas({ filas, elegido, conAgregados, i = 0, quieta = false }: { filas: FilaPersona[]; elegido: OpcionFiltro; conAgregados: boolean; i?: number; quieta?: boolean }) {
   return (
-    <Entra i={i}>
+    <Llega i={i} quieta={quieta}>
       {filas.length === 0 && elegido.puesto ? (
         <SinNadie puesto={elegido.puesto} />
       ) : (
@@ -177,6 +193,6 @@ export function LadoPersonas({ filas, elegido, conAgregados, i = 0 }: { filas: F
           <Lista filas={filas} />
         </>
       )}
-    </Entra>
+    </Llega>
   );
 }

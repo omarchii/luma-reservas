@@ -1,4 +1,4 @@
-import { dayLabel } from '@/lib/dates';
+import { dayLabel, STUDIO_TZ } from '@/lib/dates';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { fraseDePuesto } from '@/lib/puestos/frase';
 import type { PuestoVista } from '@/lib/puestos/nombres';
@@ -24,7 +24,7 @@ export type CuentaVista = {
   permisos: PermissionKey[];
   /** «Hoy, 3:20 p. m.»; null si nunca entró. */
   ultimaVez: string | null;
-  /** «el lunes 7 de diciembre», «hoy», «ayer»: cuándo salió su invitación, aunque ya haya vencido; null si no ha salido. */
+  /** «el lunes 7», «hoy», «ayer» (`cuandoSeMando`): cuándo salió su invitación, aunque ya haya vencido; null si no ha salido. */
   invitacion: string | null;
   ficha: { id: string; nombre: string } | null;
 };
@@ -32,13 +32,14 @@ export type Accion = 'reenviar' | 'reactivar' | 'reinvitar' | 'datos' | 'puesto'
 
 /**
  * Las acciones de «Su cuenta», en el orden del dibujo (`persona5`, p5-v2.js:225). Sin puesto, «Su puesto» y su nombre y su
- * correo (el servidor sí los cambia; decidido al cerrar la fase 0): lo demás espera a que tenga uno.
+ * correo (el servidor sí los cambia; decidido al cerrar la fase 0): lo demás espera a que tenga uno. Desactivada, solo
+ * volver a activarla, o volver a invitarla si nunca puso contraseña (el usuario, 2026-12-11).
  */
 export function accionesDe(c: CuentaVista, o: { esTuya: boolean; puedeVerComo: boolean }): Accion[] {
   if (o.esTuya || c.esSoporte) return [];
   if (!c.puesto) return ['puesto', 'datos'];
   if (c.estado === 'invitada') return ['reenviar', 'datos', 'puesto', 'cancelar'];
-  if (c.estado === 'desactivada') return [c.nuncaEntro ? 'reinvitar' : 'reactivar', 'datos', 'puesto'];
+  if (c.estado === 'desactivada') return [c.nuncaEntro ? 'reinvitar' : 'reactivar'];
   return ['datos', 'puesto', ...(o.puedeVerComo ? (['verComo'] as const) : []), 'ficha', 'desactivar'];
 }
 
@@ -57,12 +58,20 @@ export function distintosDe(c: Pick<CuentaVista, 'puesto' | 'permisos'>, esTuya:
 export const textoCambios = (n: number) => `${n} ${n === 1 ? 'cambio' : 'cambios'}`;
 export const textoPermisos = (n: number) => `${n} ${n === 1 ? 'permiso' : 'permisos'}`;
 
-/** «hoy», «ayer» o «el lunes 7 de diciembre», para «La invitación se mandó …». */
+/** El día de Cancún como número: para contar días y comparar meses. */
+const DIA = new Intl.DateTimeFormat('en-CA', { timeZone: STUDIO_TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/**
+ * «hoy», «ayer» o «el lunes 7» (el dibujo, p5-v2.js:251), para «Se mandó …» y «La invitación se mandó …». Más de seis días
+ * atrás, o en otro mes, con el mes: solo el día y el número se confundirían con los de esta semana.
+ */
 export function cuandoSeMando(fecha: Date, ahora = new Date()): string {
   const d = dayLabel(fecha, ahora);
   if (d === 'Hoy') return 'hoy';
   if (d === 'Ayer') return 'ayer';
-  return `el ${d}`;
+  const [dia, hoy] = [DIA.format(fecha), DIA.format(ahora)];
+  const cerca = dia.slice(0, 7) === hoy.slice(0, 7) && Date.parse(hoy) - Date.parse(dia) <= 6 * 24 * 60 * 60 * 1000;
+  return `el ${cerca ? d.replace(/ de \S+$/, '') : d}`;
 }
 
 /** Los puestos de «Su puesto», en el orden de `listarPuestos`, cada uno con su frase. */

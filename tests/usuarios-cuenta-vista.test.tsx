@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { pantalla } = vi.hoisted(() => ({ pantalla: { pc: true } }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), back: vi.fn() }), usePathname: () => '/panel/usuarios/u1' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), back: vi.fn() }), usePathname: () => '/panel/usuarios/u1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/app/panel/usuarios/actions', () => ({
   setPermissionAction: vi.fn(), regresarAPuestoAction: vi.fn(), restaurarPermisosAction: vi.fn(), setActiveAction: vi.fn(),
   resendInviteAction: vi.fn(), volverAInvitarAction: vi.fn(), updateMemberAction: vi.fn(), changeEmailAction: vi.fn(),
@@ -32,9 +32,14 @@ const DANI: CuentaVista = {
   puesto: { clave: 'recepcion', nombre: 'Recepción', plantilla: RECEPCION }, esSoporte: false, permisos: RECEPCION,
   ultimaVez: 'Ayer, 6:10 p. m.', invitacion: null, ficha: null,
 };
+/** La lista de Permisos, la que va detrás de la hoja. */
+const LISTA = {
+  puestos: [{ clave: 'recepcion', nombre: 'Recepción', deSiempre: true, orden: 1, creadoAt: '2026-01-01T00:00:00.000Z', permisos: RECEPCION }],
+  filas: [{ id: 'u2', nombre: 'Lupita', correo: 'lupita@prueba.mx', foto: null, esTuya: false, puesto: 'recepcion', puestoNombre: 'Recepción', quePuede: '', entro: '', estado: 'activa' as const, invitacionMandada: false }],
+};
 function pinta(c: Partial<CuentaVista>, o: { esTuya?: boolean; puedeVerComo?: boolean } = {}) {
   return renderToStaticMarkup(
-    <CuentaPersona cuenta={{ ...DANI, ...c }} puestos={[]} fichas={[]} solicitudAbierta={false} puedeCambiarCorreo esTuya={o.esTuya ?? false} puedeVerComo={o.puedeVerComo ?? true} />,
+    <CuentaPersona lista={LISTA} cuenta={{ ...DANI, ...c }} puestos={[]} fichas={[]} solicitudAbierta={false} puedeCambiarCorreo esTuya={o.esTuya ?? false} puedeVerComo={o.puedeVerComo ?? true} />,
   );
 }
 
@@ -82,19 +87,33 @@ describe('la cuenta de una persona, en computadora', () => {
     expect(html).not.toContain('Lo de ');
     expect(html).not.toContain('no tiene puesto');
   });
-  it('desactivada: la frase de sus permisos guardados y volver a activarla, sin regresar', () => {
+  it('desactivada: su estado bajo el nombre, con qué empezó, la frase de sus permisos guardados y solo volver a activarla', () => {
     const html = pinta({ estado: 'desactivada', permisos: [...RECEPCION, 'web.publicar'] as PermissionKey[] });
+    expect(html).toContain('Cuenta desactivada · dani@prueba.mx');
+    expect(html).not.toContain('Recepción · dani@prueba.mx');
+    expect(html).toContain('Empezó con lo de Recepción · 1 cambio');
+    expect(html).not.toContain('Su nombre y su correo');
+    expect(html).not.toContain('Su puesto');
     expect(html).toContain('No puede entrar. Sus permisos se quedan guardados por si vuelve.');
     expect(html).toContain('Volver a activar su cuenta');
     expect(html).not.toContain('Regresar a lo de su puesto');
   });
-  it('desactivada sin contraseña: volver a invitarla (duda 3)', () => {
-    expect(pinta({ estado: 'desactivada', nuncaEntro: true })).toContain('Volver a invitarla');
+  it('desactivada sin contraseña: solo volver a invitarla (duda 3)', () => {
+    const html = pinta({ estado: 'desactivada', nuncaEntro: true });
+    expect(html).toContain('Volver a invitarla');
+    expect(html).not.toContain('Volver a activar su cuenta');
+    expect(html).not.toContain('Su nombre y su correo');
+  });
+  it('desactivada y sin puesto: su estado bajo el nombre y la tarjeta de siempre', () => {
+    const html = pinta({ estado: 'desactivada', puesto: null, permisos: [] });
+    expect(html).toContain('Cuenta desactivada · dani@prueba.mx');
+    expect(html).toContain('Dani no tiene puesto');
   });
   it('invitación enviada: reenviar, cuándo se mandó y cancelar', () => {
-    const html = pinta({ estado: 'invitada', nuncaEntro: true, ultimaVez: null, invitacion: 'el lunes 7 de diciembre' });
+    const html = pinta({ estado: 'invitada', nuncaEntro: true, ultimaVez: null, invitacion: 'el lunes 7' });
+    expect(html).toContain('Invitación enviada · dani@prueba.mx');
     expect(html).toContain('Volver a mandar la invitación');
-    expect(html).toContain('La invitación se mandó el lunes 7 de diciembre');
+    expect(html).toContain('La invitación se mandó el lunes 7');
     expect(html).toContain('Cancelar la invitación');
     expect(html).toContain('Invitación enviada');
   });
@@ -104,7 +123,7 @@ describe('la invitación que todavía no sale', () => {
   it.each([['computadora', true], ['celular', false]] as const)('en %s, su estado lo dice y nada dice que se mandó', (_donde, pc) => {
     pantalla.pc = pc;
     const html = pinta({ estado: 'invitada', nuncaEntro: true, ultimaVez: null, invitacion: null });
-    expect(html).toContain('Falta mandar su invitación');
+    expect(html).toContain('Falta mandar su invitación · dani@prueba.mx');
     expect(html).not.toContain('Invitación enviada');
     expect(html).toContain('Volver a mandar la invitación');
     expect(html).not.toContain('se mandó');
@@ -126,8 +145,17 @@ describe('en celular: una hoja con la pista', () => {
     expect(html).toContain('Entró por última vez: ayer, 6:10 p. m.');
     expect(html).toContain('>Cerrar</button>');
   });
-  it('detrás de la hoja, el título de Permisos completo en carbón', () => {
-    expect(pinta({})).toMatch(/<h1[^>]*>Quién entra al panel<\/h1>/);
+  it('detrás de la hoja, Permisos con su lista: fuera del lector y del teclado, y sin volver a entrar', () => {
+    const html = pinta({});
+    expect(html).toMatch(/<h1[^>]*>Quién entra al panel<\/h1>/);
+    const detras = html.slice(0, html.indexOf('>Dani</h2>')).replace(/<div role="dialog"><h2>$/, '');
+    expect(detras).toMatch(/^<div aria-hidden="true" inert=""/);
+    expect(detras).toContain('Lupita');
+    expect(detras).not.toMatch(/class="[^"]*\brise\b/);
+  });
+  it('en computadora la lista no va detrás de nada', () => {
+    pantalla.pc = true;
+    expect(pinta({})).not.toContain('Lupita');
   });
   it('invitada: cuándo se mandó va una vez, en su acción', () => {
     const html = pinta({ estado: 'invitada', nuncaEntro: true, ultimaVez: null, invitacion: 'el lunes 7 de diciembre' });

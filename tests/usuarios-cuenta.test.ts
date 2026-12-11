@@ -25,11 +25,11 @@ describe('accionesDe', () => {
   it('invitación enviada: reenviar, datos, puesto y cancelar', () => {
     expect(accionesDe(cuenta({ estado: 'invitada' }), { esTuya: false, puedeVerComo: false })).toEqual(['reenviar', 'datos', 'puesto', 'cancelar']);
   });
-  it('desactivada que ya entró: volver a activarla', () => {
-    expect(accionesDe(cuenta({ estado: 'desactivada' }), { esTuya: false, puedeVerComo: false })).toEqual(['reactivar', 'datos', 'puesto']);
+  it('desactivada que ya entró: solo volver a activarla', () => {
+    expect(accionesDe(cuenta({ estado: 'desactivada' }), { esTuya: false, puedeVerComo: false })).toEqual(['reactivar']);
   });
-  it('desactivada que nunca puso contraseña: volver a invitarla (duda 3)', () => {
-    expect(accionesDe(cuenta({ estado: 'desactivada', nuncaEntro: true }), { esTuya: false, puedeVerComo: false })).toEqual(['reinvitar', 'datos', 'puesto']);
+  it('desactivada que nunca puso contraseña: solo volver a invitarla (duda 3)', () => {
+    expect(accionesDe(cuenta({ estado: 'desactivada', nuncaEntro: true }), { esTuya: false, puedeVerComo: false })).toEqual(['reinvitar']);
   });
   it('tu cuenta: nada (la franja dice «Es tu cuenta…»), y nunca «Su puesto» (duda 4)', () => {
     expect(accionesDe(cuenta(), { esTuya: true, puedeVerComo: false })).toEqual([]);
@@ -66,7 +66,15 @@ describe('textos', () => {
     const ahora = new Date('2026-12-09T18:00:00Z');
     expect(cuandoSeMando(new Date('2026-12-09T15:00:00Z'), ahora)).toBe('hoy');
     expect(cuandoSeMando(new Date('2026-12-08T15:00:00Z'), ahora)).toBe('ayer');
-    expect(cuandoSeMando(new Date('2026-12-07T15:00:00Z'), ahora)).toBe('el lunes 7 de diciembre');
+    expect(cuandoSeMando(new Date('2026-12-07T15:00:00Z'), ahora)).toBe('el lunes 7');
+    expect(cuandoSeMando(new Date('2026-12-03T15:00:00Z'), ahora)).toBe('el jueves 3');
+  });
+  it('hace más de seis días, o en otro mes, el mes se queda: «el miércoles 2» podría ser hoy mismo', () => {
+    const ahora = new Date('2026-12-09T18:00:00Z');
+    expect(cuandoSeMando(new Date('2026-12-02T15:00:00Z'), ahora)).toBe('el miércoles 2 de diciembre');
+    expect(cuandoSeMando(new Date('2026-11-30T15:00:00Z'), new Date('2026-12-03T15:00:00Z'))).toBe('el lunes 30 de noviembre');
+    // El día es el de Cancún: las 11 de la noche del 30 de noviembre allá ya son diciembre en hora universal.
+    expect(cuandoSeMando(new Date('2026-12-01T04:00:00Z'), new Date('2026-12-03T15:00:00Z'))).toBe('el lunes 30 de noviembre');
   });
   it('el error de red, con la frase del dibujo', () => {
     expect(NO_SE_PUDO_GUARDAR).toBe('No se pudo guardar. Revisa tu internet y vuelve a intentar.');

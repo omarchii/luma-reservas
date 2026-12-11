@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { DUENA, ready, revisarAccesibilidad, visit } from './helpers';
+import { DUENA, ready, revisarAccesibilidad, sinHuesos, visit } from './helpers';
 
 // Con CAPTURAS y sin CAPTURAS_PERSONA estas cuentas no se siembran (scripts/e2e-cuentas-persona.ts): la red no las ve.
 test.skip(!!process.env.CAPTURAS && !process.env.CAPTURAS_PERSONA, 'Sin sus cuentas de prueba');
@@ -29,6 +29,22 @@ async function aPermisos(zona: Locator, isMobile: boolean) {
   if (isMobile) await zona.getByRole('radio', { name: /^Permisos · / }).click();
 }
 const listo = (page: Page, texto: string | RegExp) => page.locator('[data-sonner-toast]').filter({ hasText: texto });
+
+/** A qué altura de la ventana va el renglón de alguien en la lista del celular, delante o detrás (con la hoja abierta, quien se recorre es `body`). */
+const alturaDeSuRenglon = (page: Page, id: string) =>
+  page.evaluate((i) => Math.round(document.querySelector(`ul[aria-label="Personas del equipo"] a[href$="${i}"]`)!.getBoundingClientRect().top), id);
+/** Cuenta los cuadros en que la lista de Permisos (delante o detrás) no está. */
+const contarFaltas = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { faltas: number; mira: boolean };
+    w.faltas = 0;
+    w.mira = true;
+    const ver = () => {
+      if (!document.querySelector('ul[aria-label="Personas del equipo"]')) w.faltas++;
+      if (w.mira) requestAnimationFrame(ver);
+    };
+    ver();
+  });
 
 test.describe('La cuenta de una persona', () => {
   test.use({ storageState: DUENA });
@@ -81,13 +97,12 @@ test.describe('La cuenta de una persona', () => {
       }
     }
     const zona = await abrir(page, clave, isMobile);
-    await expect(zona.getByText(FALTA)).toBeVisible();
+    await expect(zona.getByText(`${FALTA} · ${clave}@cuentas.prueba.mx`)).toBeVisible();
     await expect(zona.getByText(/mandó/)).toHaveCount(0);
     await revisarAccesibilidad(page);
-
     await zona.getByRole('button', { name: /Volver a mandar la invitación/ }).click();
     await expect(listo(page, /^Listo\. Le mandamos la invitación otra vez a Abril/)).toBeVisible();
-    await expect(zona.getByText(/Invitación enviada/)).toBeVisible();
+    await expect(zona.getByText(/^Invitación enviada · /)).toBeVisible();
     await expect(zona.getByText(/mandó hoy/)).toBeVisible();
     await expect(zona.getByText(FALTA)).toHaveCount(0);
     await visit(page, '/panel/usuarios');
@@ -102,7 +117,10 @@ test.describe('La cuenta de una persona', () => {
     await expect(listo(page, 'Listo. Le mandamos la invitación otra vez a Ross.')).toBeVisible();
     zona = await abrir(page, 'andy', isMobile);
     await expect(zona.getByRole('button', { name: /Volver a activar su cuenta/ })).toBeVisible();
+    await expect(zona.getByText(/^Cuenta desactivada · /)).toBeVisible();
+    for (const no of [/Su nombre y su correo/, /Su puesto/]) await expect(zona.getByRole('button', { name: no })).toHaveCount(0);
     await aPermisos(zona, isMobile);
+    await expect(zona.getByText(/^Empezó con lo de /)).toBeVisible();
     await expect(zona.getByText('No puede entrar. Sus permisos se quedan guardados por si vuelve.')).toBeVisible();
     // Solo se lee: un toque no cambia nada.
     const uno = zona.getByRole('switch', { checked: true }).first();
@@ -112,12 +130,101 @@ test.describe('La cuenta de una persona', () => {
     await expect(listo(page, /ya no puede/)).toHaveCount(0);
     zona = await abrir(page, 'bere', isMobile);
     await expect(zona.getByRole('button', { name: /Volver a invitarla/ })).toBeVisible();
+    for (const no of [/Volver a activar su cuenta/, /Su nombre y su correo/, /Su puesto/]) await expect(zona.getByRole('button', { name: no })).toHaveCount(0);
     zona = await abrir(page, 'paola', isMobile);
     await expect(zona.getByRole('heading', { name: 'Paola no tiene puesto' })).toBeVisible();
     await expect(zona.getByText('No puede hacer nada en el panel hasta que le des uno.')).toBeVisible();
     await expect(zona.getByRole('button', { name: 'Su puesto' })).toBeVisible();
     await expect(zona.getByRole('switch')).toHaveCount(0);
     await revisarAccesibilidad(page);
+  });
+
+  test('celular: detrás de la hoja sigue la lista como se dejó, sin que la lean ni le llegue el teclado, y al cerrar no brinca', async ({ page, isMobile }, info) => {
+    test.skip(!isMobile, 'En computadora es una página');
+    const DIRECCION = /\/panel\/usuarios\?puesto=recepcion$/;
+    await visit(page, '/panel/usuarios?puesto=recepcion');
+    await sinHuesos(page);
+    const persona = page.getByRole('list', { name: 'Personas del equipo' }).getByRole('link', { name: new RegExp(`Rita ${sufijo(info.project.name)}`) });
+    await persona.scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollBy(0, 120));
+    const alto = await page.evaluate(() => window.scrollY);
+    expect(alto).toBeGreaterThan(40);
+    const id = idDe(`rita-${info.project.name}`);
+    const renglon = await alturaDeSuRenglon(page, id);
+    /** Por dónde va su renglón en la lista, esté delante o detrás; null si no hay lista. Y si la lista está a medio entrar. */
+    await page.evaluate((id) => {
+      const w = window as unknown as { brincos: string[]; mira: boolean };
+      w.brincos = [];
+      w.mira = true;
+      const ver = () => {
+        const a = document.querySelector(`ul[aria-label="Personas del equipo"] a[href$="${id}"]`);
+        const y = a ? Math.round(a.getBoundingClientRect().top) : null;
+        const entra = a ? getComputedStyle(a.closest('ul')!.parentElement!).opacity : '';
+        const s = `${y} ${entra}`;
+        if (w.brincos.at(-1) !== s) w.brincos.push(s);
+        if (w.mira) requestAnimationFrame(ver);
+      };
+      ver();
+    }, id);
+    await persona.click();
+    const hoja = page.getByRole('dialog');
+    await expect(hoja.getByRole('heading', { level: 2 })).toBeVisible();
+    // Se ve, pero no está para el lector de pantalla ni para el teclado.
+    await expect(page.locator('[inert] h1', { hasText: 'Quién entra al panel' })).toBeVisible();
+    await expect(page.locator('[inert] ul[aria-label="Personas del equipo"]')).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Personas del equipo' })).toHaveCount(0);
+    expect(await page.evaluate(() => 'brincos' in window), 'sin recargar la página').toBe(true);
+    expect(await alturaDeSuRenglon(page, id), 'detrás va a la misma altura').toBe(renglon);
+    await hoja.getByRole('button', { name: 'Cerrar', exact: true }).last().click();
+    await expect(page).toHaveURL(DIRECCION);
+    await expect(hoja).toHaveCount(0);
+    await expect(persona).toBeVisible();
+    await page.waitForTimeout(400);
+    const brincos = await page.evaluate(() => {
+      const w = window as unknown as { brincos: string[]; mira: boolean };
+      w.mira = false;
+      return w.brincos;
+    });
+    expect(brincos, 'su renglón no se movió ni volvió a entrar').toHaveLength(1);
+
+    // También al recargar con la hoja abierta.
+    await persona.click();
+    await expect(hoja).toBeVisible();
+    await page.reload();
+    await ready(page);
+    await expect(page.locator('[inert] ul[aria-label="Personas del equipo"]')).toBeVisible();
+    await expect.poll(() => alturaDeSuRenglon(page, id)).toBe(renglon);
+    await hoja.getByRole('button', { name: 'Cerrar', exact: true }).last().click();
+    await expect(page).toHaveURL(DIRECCION);
+    await expect(persona).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(alto);
+
+    // Y después de cambiarle algo: la lista que se vuelve a pedir no deja la pantalla a medias.
+    await persona.click();
+    await aPermisos(hoja, true);
+    await hoja.getByRole('switch', { disabled: false }).first().click();
+    await expect(listo(page, /Rita/).first()).toBeVisible();
+    await contarFaltas(page);
+    await hoja.getByRole('button', { name: 'Cerrar', exact: true }).last().click();
+    await expect(page).toHaveURL(DIRECCION);
+    await expect(persona).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { faltas: number }).faltas), 'la lista nunca desapareció').toBe(0);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(alto);
+
+    // Quien llega directo (un enlace) también ve la lista detrás, desde arriba y sin filtro, y al cerrar es la que queda.
+    await abrir(page, `rita-${info.project.name}`, true);
+    await expect(page.locator('[inert] ul[aria-label="Personas del equipo"]')).toBeVisible();
+    // Lo de atrás nunca recibe el foco. (Al llegar al final, la hoja, pieza común, a veces lo deja en el cuerpo de la página y el
+    // siguiente Tab va al encabezado del armazón: es de la hoja, no de esta pantalla.)
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press('Tab');
+      expect(await page.evaluate(() => !!document.activeElement?.closest('main [inert]')), `Tab ${i + 1}`).toBe(false);
+    }
+    await contarFaltas(page);
+    await hoja.getByRole('button', { name: 'Cerrar', exact: true }).last().click();
+    await expect(page).toHaveURL(/\/panel\/usuarios$/);
+    await expect(persona).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { faltas: number }).faltas), 'directo, la lista tampoco desapareció').toBe(0);
   });
 
   test('los interruptores de verdad: con el ratón y con el teclado, y «N de M» y «N permisos» cambian', async ({ page, isMobile }, info) => {

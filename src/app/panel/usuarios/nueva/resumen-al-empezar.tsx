@@ -11,7 +11,8 @@ import { resumenAlEmpezar, tituloAlEmpezar, type PuestoParaInvitar } from './tex
  * «Al empezar va a poder» (bloque 5, `invitarH`, p5-v2.js:320-323; p5-v2.css:202-212): los seis grupos con cuántos trae
  * el puesto elegido, que cambia al tocar otro. `lado`: la tarjeta blanca de la derecha; si no, la de hueso dentro del
  * formulario, debajo de las tarjetas. Sin «Después puedes afinar sus permisos…» (tabla de la sección 3). Un grupo vacío va
- * en letra secundaria y no al .5 del dibujo: así pasa el contraste AA.
+ * más claro que los demás, como el dibujo, pero no a su .5 (2.98 a 1 en blanco y 2.80 en hueso): lo más claro que pasa de
+ * 4.5 a 1 es .66 en blanco (4.69) y .70 en hueso (4.74).
  */
 export function ResumenAlEmpezar({ puesto, lado = false, className }: { puesto: PuestoParaInvitar | null; lado?: boolean; className?: string }) {
   const quieto = useReducedMotion();
@@ -42,7 +43,7 @@ export function ResumenAlEmpezar({ puesto, lado = false, className }: { puesto: 
           return (
             <li key={f.id} className="relative flex min-h-11 items-center gap-2.5 pb-1.5">
               {Icono ? <Icono strokeWidth={1.8} className={cn('size-5 flex-none', f.n === 0 && 'opacity-50')} aria-hidden /> : null}
-              <b className={cn('min-w-0 flex-1 text-[0.9375rem] font-medium', f.n === 0 && 'text-muted-ink')}>{f.titulo}</b>
+              <b className={cn('min-w-0 flex-1 text-[0.9375rem] font-medium', f.n === 0 && (lado ? 'text-ink/66' : 'text-ink/70'))}>{f.titulo}</b>
               <em className="text-[0.875rem] whitespace-nowrap text-muted-ink not-italic">{f.n ? `${f.n} de ${f.de}` : 'Nada'}</em>
               <i aria-hidden className="absolute right-0 bottom-1 left-[1.875rem] h-0.5 overflow-hidden rounded-[2px] bg-(--line)">
                 <motion.u

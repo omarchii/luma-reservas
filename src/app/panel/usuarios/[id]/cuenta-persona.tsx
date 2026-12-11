@@ -1,10 +1,10 @@
 'use client';
 
 import { CirclePause, Mail, UserRound } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Avatar } from '@/components/kit/avatar';
 import { Entra } from '@/components/kit/entra';
-import { PageHead, TITULO_PAGINA } from '@/components/kit/page-head';
+import { TITULO_PAGINA } from '@/components/kit/page-head';
 import { Pista } from '@/components/kit/pista';
 import { BotonesHoja, HojaD33 } from '@/components/panel/hoja-d33';
 import { SignoPuesto } from '@/components/panel/puestos/icono-puesto';
@@ -17,7 +17,9 @@ import { accionesDe, type CuentaVista, type OpcionPuesto } from './cuenta';
 import { PasoSuPuesto } from './hoja-su-puesto';
 import { PasoAbierto, PasoCancelar, PasoDatos, PasoDesactivar, PasoFicha } from './hojas-cuenta';
 import { EstadoCuenta } from '../estado-cuenta';
-import { textoDeInvitada } from '../personas';
+import { listaAntesDe, marcarDetras } from '../lista-detras';
+import { textoDeInvitada, type FilaPersona, type PuestoEnPermisos } from '../personas';
+import { VistaPermisos } from '../users-view';
 import { TARJETA } from './piezas';
 import { idDeAccion, SuCuenta, type Paso } from './su-cuenta';
 import { SusPermisos } from './sus-permisos';
@@ -31,7 +33,19 @@ type Props = {
   puedeCambiarCorreo: boolean;
   esTuya: boolean;
   puedeVerComo: boolean;
+  /** La lista de Permisos, para lo que se ve detrás de la hoja en celular. */
+  lista: { filas: FilaPersona[]; puestos: PuestoEnPermisos[] };
 };
+
+/** Bajo su nombre: su puesto o, si no está activa, su estado (`sub`, p5-v2.js:231). */
+function bajoSuNombre(c: CuentaVista): string {
+  const que =
+    c.estado === 'invitada' ? textoDeInvitada(c.invitacion !== null)
+    : c.estado === 'desactivada' ? 'Cuenta desactivada'
+    : c.esSoporte ? SOPORTE_NOMBRE
+    : (c.puesto?.nombre ?? SIN_PUESTO_NOMBRE);
+  return `${que} · ${c.correo}`;
+}
 
 /**
  * Sin puesto no puede hacer nada: la tarjeta y lo que sí se puede (spec, «Sin puesto»; `b7-vac`, p7-puesto.css:38-41, con los
@@ -65,12 +79,27 @@ function SinPuesto({ nombre, alAbrir }: { nombre: string; alAbrir: (p: Paso) => 
   );
 }
 
+/** Permisos detrás de la hoja, con su filtro y su altura de cuando se tocó a esta persona; si no se llegó de ahí, desde arriba. */
+function PermisosDetras({ id, filas, puestos }: { id: string } & Props['lista']) {
+  const [antes] = useState(() => listaAntesDe(id));
+  const { busqueda, alto } = antes ?? { busqueda: '', alto: 0 };
+  useLayoutEffect(() => {
+    if (window.scrollY !== alto) window.scrollTo(0, alto); // al recargar; al tocarla, ya está ahí
+  }, [alto]);
+  useLayoutEffect(() => marcarDetras({ filas, puestos, busqueda, alto }), [filas, puestos, busqueda, alto]);
+  return (
+    <div aria-hidden inert>
+      <VistaPermisos filas={filas} puestos={puestos} detras={busqueda} />
+    </div>
+  );
+}
+
 /**
  * La cuenta de una persona (bloque 5, `persona`; D-48). En computadora, una página: quién es, «Su cuenta» y lo que puede
  * hacer. En celular, una hoja encima de Permisos con la pista «Su cuenta» | «Permisos · N»; al cerrarla, regresa a Permisos.
  * Lo que pregunta o edita (`Paso`) abre su hoja en computadora y, en celular, cambia la misma hoja: cerrarla regresa a la persona.
  */
-export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puedeCambiarCorreo, esTuya, puedeVerComo }: Props) {
+export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puedeCambiarCorreo, esTuya, puedeVerComo, lista }: Props) {
   const pc = useDesktop();
   const regresarse = useRegresar();
   const permisos = usePermisos(cuenta, esTuya);
@@ -138,17 +167,14 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
       <PasoSuPuesto persona={base.cuenta.nombre} puestoDeHoy={base.cuenta.puesto?.clave ?? null} puestos={puestos} pc={pc === true} alCerrar={cerrar} alGuardar={alGuardar} guardar={permisos.cambiarPuesto} />
     ) : null;
 
-  const suPuesto = cuenta.esSoporte ? SOPORTE_NOMBRE : (cuenta.puesto?.nombre ?? SIN_PUESTO_NOMBRE);
   const propsCuenta = { cuenta, acciones: accionesDe(cuenta, { esTuya, puedeVerComo }), esTuya, alAbrir: abrir };
 
   if (pc === false) {
     const { estado, puesto } = cuenta;
     return (
       <>
-        {/* Detrás de la hoja, el encabezado de Permisos: a donde regresa al cerrarla. */}
-        <div aria-hidden inert>
-          <PageHead eyebrow="Ajustes" title="Quién entra al panel" />
-        </div>
+        {/* Detrás de la hoja, Permisos como se dejó: a donde regresa al cerrarla. Solo se mira. */}
+        <PermisosDetras id={cuenta.id} {...lista} />
         <HojaD33
           open={!saliendo}
           onOpenChange={(o) => {
@@ -161,7 +187,7 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
             estado === 'invitada' ? <Mail /> : estado === 'desactivada' ? <CirclePause /> : puesto ? <SignoPuesto clave={puesto.clave} nombre={puesto.nombre} className="text-2xl" /> : <UserRound />
           }
           titulo={cuenta.nombre}
-          bajoTitulo={<span className="wrap-anywhere">{`${estado === 'invitada' ? textoDeInvitada(cuenta.invitacion !== null) : estado === 'desactivada' ? 'Cuenta desactivada' : suPuesto} · ${cuenta.correo}`}</span>}
+          bajoTitulo={<span className="wrap-anywhere">{bajoSuNombre(cuenta)}</span>}
           botones={null}
         >
           {vistaDe(paso) ?? (
@@ -209,7 +235,7 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
           <span className="min-w-0 text-balance wrap-anywhere">{cuenta.nombre}</span>
         </h1>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-3.5 gap-y-0.5">
-          <p className="min-w-0 text-base leading-[1.45] wrap-anywhere text-muted-ink">{`${suPuesto} · ${cuenta.correo}`}</p>
+          <p className="min-w-0 text-base leading-[1.45] wrap-anywhere text-muted-ink">{bajoSuNombre(cuenta)}</p>
           <EstadoCuenta estado={cuenta.estado} invitacionMandada={cuenta.invitacion !== null} className="self-auto leading-[1.4]" />
         </div>
       </header>
