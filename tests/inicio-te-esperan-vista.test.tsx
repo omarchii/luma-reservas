@@ -14,7 +14,7 @@ const { claveDe, textoDeTarjeta } = await import('@/app/panel/inicio/te-esperan-
 
 const AHORA = new Date('2026-12-09T13:52:00Z'); // 8:52 del miércoles 9 en Cancún
 const html = (e: ReactElement) => renderToStaticMarkup(e);
-const vista = (datos: Tarjeta[]) => html(<TeEsperan datos={datos} quien="estudio" ahora={AHORA} />);
+const vista = (datos: Tarjeta[]) => html(<TeEsperan datos={datos} quien="estudio" permisos={[]} ahora={AHORA} />);
 
 const pausa: Tarjeta = { tipo: 'pausa', id: 'p1', createdAt: AHORA, alumna: { name: 'Mariana', lastName: 'Prueba' }, desde: '2026-12-14', hasta: '2026-12-21', reason: 'viaje' };
 const perfil = (...changes: string[]): Tarjeta => ({ tipo: 'perfil', id: 'r1', createdAt: AHORA, nombre: 'Mary Tere', teamMemberId: 'm1', changes });

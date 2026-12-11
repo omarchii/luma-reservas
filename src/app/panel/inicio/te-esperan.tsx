@@ -65,14 +65,12 @@ export function TeEsperan({ datos, ahora }: PropsVista<'te-esperan'>) {
       const boton = [...z.querySelectorAll<HTMLElement>(`[data-tarjeta="${CSS.escape(clave)}"] :is(button, a)`)].find((b) => b.checkVisibility());
       if (boton) return boton.focus();
     }
-    const titulo = z.querySelector<HTMLElement>('h2');
-    titulo?.setAttribute('tabindex', '-1');
-    titulo?.focus();
+    z.querySelector<HTMLElement>('h2')?.focus();
   }, [quitadas]);
 
   const hay = tarjetas.length > 0;
   return (
-    <div ref={zona} className="[&_h2]:outline-none">
+    <div ref={zona}>
       <Marco id="te-esperan" titulo="Te esperan" cuenta={hay ? tarjetas.length : undefined} enTarjeta={!hay}>
         {hay ? (
           // `data-desliza`: el gesto de regresar no empieza aquí (use-regresar-deslizando.ts). El aire de arriba y de abajo

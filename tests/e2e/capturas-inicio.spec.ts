@@ -1,7 +1,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { CLAVE_CAMPANA } from '../../src/lib/panel/campanita';
 import { fotoFija } from './capturas-comun';
-import { COACH_INICIO, DUENA, RECEPCION, inicioListo, visit } from './helpers';
+import { COACH_INICIO, DUENA, RECEPCION, datosDelInicio, inicioListo, visit } from './helpers';
 
 // Las capturas del Inicio del panel con sus datos (scripts/e2e-inicio.ts), para ponerlas junto al dibujo (bloque 4, p1 y
 // p2). Solo con CAPTURAS=1 y CAPTURAS_INICIO=1 a la vez: en la red (pnpm red, CAPTURAS=1) esos datos no están y aquí no
@@ -9,6 +9,8 @@ import { COACH_INICIO, DUENA, RECEPCION, inicioListo, visit } from './helpers';
 test.skip(!process.env.CAPTURAS || !process.env.CAPTURAS_INICIO, 'Solo con CAPTURAS=1 y CAPTURAS_INICIO=1');
 // El servidor de desarrollo compila cada pantalla la primera vez que se abre.
 test.setTimeout(240_000);
+// Sin sus datos sembrados, las fotos saldrían vacías: que lo diga aquí (`datosDelInicio` falla si no están).
+test.beforeAll(() => void datosDelInicio());
 
 const ALTO = { 390: 844, 1024: 768, 1280: 800, 1440: 900 } as const;
 type Ancho = keyof typeof ALTO;

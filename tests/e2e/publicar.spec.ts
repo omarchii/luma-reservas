@@ -114,6 +114,13 @@ test.describe('publicar (dueña)', () => {
     await expect(page.getByRole('region', { name: 'Barra de arriba' }).getByRole('button', { name: /^Publicar/ })).toHaveCount(0);
   });
 
+  test('si «Te esperan» falló, al volver a leerla sigue la tarjeta de los cambios sin publicar', async ({ page }) => {
+    await cambiarTelefono(page, telefonoNuevo());
+    await visit(page, '/panel/muestrario/inicio?estado=te-esperan');
+    await page.getByRole('region', { name: 'Te esperan' }).getByRole('button', { name: 'Intentar de nuevo' }).click();
+    await expect(tarjetaDePublicar(page)).toBeVisible();
+  });
+
   // En el Inicio, el panel lateral se abre desde la tarjeta «Hay N cambios sin publicar en tu página» de «Te esperan».
 
   test('en computadora, el panel lateral se abre desde el Inicio', async ({ page, isMobile }) => {

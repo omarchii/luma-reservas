@@ -8,28 +8,33 @@ import { FormaDelDia } from '../../inicio/formas';
 import { HacerAlgo } from '../../inicio/hacer-algo';
 import { ErrorDeSeccion } from '../../inicio/seccion';
 import { TeEsperan } from '../../inicio/te-esperan';
+import { titulosDeClases } from '../../inicio/titulos';
 import { puertaDelMuestrario } from '../datos';
 
 /**
  * Los estados del Inicio que no salen solos: `?estado=carga` (lo que se ve mientras se lee el día), `error` (no se pudo
- * leer), `seccion` (una sección que falló, con su «Intentar de nuevo» de verdad) y `aldia` («Nada te espera», y «Hacer algo»
- * con todos los círculos de esa persona, también los que esperan su pantalla). El Inicio no lleva nada de prueba.
+ * leer), `seccion` (una sección que falló, con su «Intentar de nuevo» de verdad), `clases` (otra, con un título para cada
+ * ancho), `te-esperan` (otra, que al leerse trae sus tarjetas) y `aldia` («Nada te espera», y «Hacer algo» con todos los
+ * círculos de esa persona, también los que esperan su pantalla). El Inicio no lleva nada de prueba.
  */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await puertaDelMuestrario();
   const { estado } = await searchParams;
   const member = await requireMember();
+  const permisos = [...member.permissions];
   const now = new Date();
   const yo = saludoBase(member.name, now);
   if (estado === 'error') return <ErrorDelDia yo={yo} />;
-  if (estado === 'seccion') return <ErrorDeSeccion seccion="ultimo" titulo="Lo último" mensaje={GENERIC_ERROR} quien="estudio" />;
+  if (estado === 'seccion') return <ErrorDeSeccion seccion="ultimo" titulo="Lo último" mensaje={GENERIC_ERROR} quien="estudio" permisos={permisos} />;
+  if (estado === 'clases') return <ErrorDeSeccion seccion="clases" {...titulosDeClases('estudio')} mensaje={GENERIC_ERROR} quien="estudio" permisos={permisos} />;
+  if (estado === 'te-esperan') return <ErrorDeSeccion seccion="te-esperan" titulo="Te esperan" mensaje={GENERIC_ERROR} quien="estudio" permisos={permisos} />;
   if (estado === 'aldia') {
     const hoy = studioDate(now);
     const circulos = circulosDe({ permisos: member.permissions, destinos: { clases: true, alumnas: true, alta: true }, conFicha: true, hoy, sigue: { id: '0', localDate: hoy } });
     return (
       <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_23.25rem] lg:items-start lg:gap-6">
-        <TeEsperan datos={[]} quien="estudio" ahora={now} />
-        <HacerAlgo circulos={circulos} hoy={hoy} dias={[hoy]} permisos={[...member.permissions]} />
+        <TeEsperan datos={[]} quien="estudio" permisos={permisos} ahora={now} />
+        <HacerAlgo circulos={circulos} hoy={hoy} dias={[hoy]} permisos={permisos} />
       </div>
     );
   }

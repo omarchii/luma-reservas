@@ -6,16 +6,17 @@ import { Button } from '@/components/ui/button';
 /**
  * Lo que se pidió no se pudo leer: el error solo (c-err b1-c, p1-linea.js:16; libre-c.css:118-119, el mismo de la hoja) y
  * la liga «Intentar de nuevo». Si caben, en un renglón; si no, la liga baja al centro. La liga va fuera del aviso, para que
- * el lector diga solo el error.
+ * el lector diga solo el error. Con `cargando`, la liga se queda (y con ella el foco) mientras se vuelve a pedir; `intento`
+ * cambia cada vez que vuelve a fallar: el error se mece y el lector lo repite aunque diga lo mismo.
  */
-export function NoSeLeyo({ mensaje, alReintentar }: { mensaje: string; alReintentar: () => void }) {
+export function NoSeLeyo({ mensaje, alReintentar, cargando = false, intento = 0 }: { mensaje: string; alReintentar: () => void; cargando?: boolean; intento?: number }) {
   return (
     <div className="flex flex-wrap items-center justify-center gap-x-3">
-      <p role="alert" className="mece flex items-start justify-center gap-2 text-center text-[0.875rem] leading-[1.35] font-medium text-em">
+      <p key={intento} role="alert" className="mece flex items-start justify-center gap-2 text-center text-[0.875rem] leading-[1.35] font-medium text-em">
         <CircleAlert className="size-5 shrink-0" strokeWidth={1.8} aria-hidden />
         <span>{mensaje}</span>
       </p>
-      <Button variant="link" onClick={alReintentar}>
+      <Button variant="link" loading={cargando} onClick={alReintentar}>
         Intentar de nuevo
       </Button>
     </div>

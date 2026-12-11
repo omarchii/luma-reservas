@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { PARTES, type Parte } from '../../src/components/shell/nav-items';
 import { laHora } from '../../src/lib/booking/time';
+import { fechaLarga } from '../../src/lib/equipo/inicio/fechas';
+import { GENERIC_ERROR, NETWORK_ERROR } from '../../src/lib/messages';
 import { COACH_INICIO, DUENA, RECEPCION, datosDelInicio, inicioListo, revisarAccesibilidad, visit } from './helpers';
 
 // El Inicio del panel (spec del panel, parte 2, sección 5). Cada pieza tiene su `describe`; lo que debe salir (nombres,
@@ -12,8 +14,9 @@ const SALUDO = /^(Buenos días|Buenas tardes|Buenas noches), /;
 test.describe('La foto y el saludo', () => {
   test.describe('Gerencia', () => {
     test.use({ storageState: DUENA });
-    test('el saludo con la frase del día', async ({ page }) => {
+    test('la fecha, el saludo y la frase del día', async ({ page }) => {
       await visit(page, '/panel');
+      await expect(page.getByRole('main').getByText(fechaLarga(datosDelInicio().hoy), { exact: true })).toBeVisible();
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Buenos días|Buenas tardes|Buenas noches), Ximena\.$/);
       await expect(page.getByText(/^\d+ clases? · van \d+ de \d+ lugares$|^Hoy hay \d+ clases? y van \d+ de \d+ lugares\./).filter({ visible: true })).toHaveCount(1);
     });
@@ -59,12 +62,32 @@ test.describe('La foto y el saludo', () => {
       await expect(page.getByRole('button', { name: 'Intentar de nuevo' })).toBeEnabled();
       await revisarAccesibilidad(page);
     });
-    test('una sección que falló se vuelve a pedir sola', async ({ page }) => {
+    test('una sección con un título para cada ancho se llama como el que se ve', async ({ page }, info) => {
+      await visit(page, '/panel/muestrario/inicio?estado=clases');
+      const [seVe, noSeVe] = info.project.name === 'computadora' ? ['Las clases de hoy', 'Las clases que siguen'] : ['Las clases que siguen', 'Las clases de hoy'];
+      await expect(page.getByRole('region', { name: seVe, exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: seVe, exact: true })).toBeVisible();
+      await expect(page.getByText(noSeVe, { exact: true })).toBeHidden();
+    });
+    test('una sección que falló se vuelve a pedir sola, sin perder el foco', async ({ page }) => {
       await visit(page, '/panel/muestrario/inicio?estado=seccion');
       const seccion = page.getByRole('region', { name: 'Lo último' });
-      await expect(seccion.getByRole('alert')).toHaveText('Algo salió mal. Intenta de nuevo en un momento.');
-      await seccion.getByRole('button', { name: 'Intentar de nuevo' }).click();
-      await expect(page.getByRole('alert').filter({ hasText: 'Algo salió mal' })).toHaveCount(0);
+      const reintentar = seccion.getByRole('button', { name: 'Intentar de nuevo' });
+      await expect(seccion.getByRole('alert')).toHaveText(GENERIC_ERROR);
+
+      // Vuelve a fallar (sin internet): lo dice y el foco sigue en la liga.
+      await page.route('**/panel/muestrario/inicio**', (r) => (r.request().method() === 'POST' ? r.abort() : r.fallback()));
+      await reintentar.click();
+      await expect(seccion.getByRole('alert')).toHaveText(NETWORK_ERROR);
+      await expect(reintentar).toBeEnabled();
+      await expect(reintentar).toBeFocused();
+
+      // Ahora sí: el error y la liga se van (la liga se queda mientras carga) y el foco no se pierde.
+      await page.unroute('**/panel/muestrario/inicio**');
+      await reintentar.click();
+      await expect(page.getByRole('button', { name: 'Intentar de nuevo' })).toHaveCount(0);
+      await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('main'))).toBe(true);
     });
   });
 });
@@ -81,6 +104,17 @@ test.describe('Te esperan', () => {
       await expect(tarjeta(page, 'Natalia no se ha enterado de la cancelación').getByRole('button', { name: 'Llamarle' })).toBeVisible();
       const textos = await seccion(page).getByRole('listitem').allInnerTexts();
       expect(textos.findIndex((t) => t.includes('Natalia'))).toBeLessThan(textos.findIndex((t) => t.includes('Mariana')));
+      await revisarAccesibilidad(page);
+    });
+    test('si falló, «Intentar de nuevo» trae sus tarjetas y el foco pasa al título', async ({ page }) => {
+      await visit(page, '/panel/muestrario/inicio?estado=te-esperan');
+      await expect(seccion(page).getByRole('alert')).toHaveText(GENERIC_ERROR);
+      await expect(seccion(page).getByRole('listitem')).toHaveCount(0);
+      await seccion(page).getByRole('button', { name: 'Intentar de nuevo' }).click();
+      await expect(tarjeta(page, 'Mariana pide congelar su paquete').getByRole('button', { name: 'Revisar' })).toBeVisible();
+      await expect(tarjeta(page, 'Natalia no se ha enterado de la cancelación')).toBeVisible();
+      await expect(seccion(page).getByRole('alert')).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: /^Te esperan/ })).toBeFocused();
       await revisarAccesibilidad(page);
     });
   });

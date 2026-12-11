@@ -423,6 +423,11 @@ describe('acciones del Inicio', () => {
     expect(await enteradaAction({} as never)).toEqual(BAD);
     expect(await noSeEnteroAction({ avisoId: 1 } as never)).toEqual(BAD);
     expect(await inicioSeccionAction('otra')).toEqual(BAD);
-    expect((await inicioSeccionAction('numeros')).ok).toBe(true);
+    const antes = Date.now();
+    const r = await inicioSeccionAction('numeros');
+    if (!r.ok) throw new Error(r.message);
+    expect(r.data.datos).toMatchObject({ lugares: { tomados: 0, cupo: 0 } });
+    // La hora con que se leyó, la del servidor.
+    expect(+r.data.ahora).toBeGreaterThanOrEqual(antes);
   });
 });
