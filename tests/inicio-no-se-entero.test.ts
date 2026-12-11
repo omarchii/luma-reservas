@@ -6,7 +6,8 @@ import { cancelClass } from '@/lib/booking/class-cancel';
 import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
 import { NO_ENCONTRADA } from '@/lib/equipo/acceso';
 import { candadoAviso, enterada, leerNoSeEntero, yaSeEntero } from '@/lib/equipo/inicio/no-se-entero';
-import { leerTeEsperan } from '@/lib/equipo/inicio/te-esperan';
+import { claseParaEquipo } from '@/lib/equipo/dia';
+import { conSinEnterarse, leerTeEsperan } from '@/lib/equipo/inicio/te-esperan';
 import { leerReformers, sacarDeUso } from '@/lib/equipo/reformers';
 import { book } from '@/lib/booking/book';
 import { grantPackage } from '@/lib/booking/packages';
@@ -66,6 +67,24 @@ describe('la hoja', () => {
     const [{ id: reserva }] = await db.select({ id: studentNotification.id }).from(studentNotification)
       .where(and(eq(studentNotification.studentId, llena[0].studentId), eq(studentNotification.kind, 'reserva_hecha')));
     await expect(leerNoSeEntero(db, rec, { avisoId: reserva }, NOW)).rejects.toThrow('Ya no hace falta avisarle.');
+  });
+});
+
+describe('en la clase cancelada: quién no se ha enterado', () => {
+  const lee = async (e: Awaited<ReturnType<typeof makeEquipo>>, now = NOW) => (await conSinEnterarse(db, e, await claseParaEquipo(db, e, cls, now), now)).cancelada?.sinEnterarse ?? [];
+
+  it('las mismas de «Te esperan», hasta «Ya se enteró» o hasta que empieza la clase', async () => {
+    const rec = await makeEquipo(db, 'recepcion');
+    const tarjetas = (await leerTeEsperan(db, rec, NOW)).flatMap((t) => (t.tipo === 'no_se_entero' ? [t.alumna.name] : []));
+    expect(tarjetas).toHaveLength(1);
+    expect((await lee(rec)).map((x) => x.name)).toEqual(tarjetas);
+    expect(await lee(rec, at('2026-12-09', '19:00'))).toEqual([]);
+    await yaSeEntero(db, rec, { avisoId }, NOW);
+    expect(await lee(rec)).toEqual([]);
+  });
+
+  it('la coach, que no avisa, ve la clase cancelada sin nombres', async () => {
+    expect(await lee(await makeEquipo(db, 'coach', { coachId: studio.coachId }))).toEqual([]);
   });
 });
 

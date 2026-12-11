@@ -7,6 +7,7 @@ import { UserFacingError } from '@/lib/errors';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { listPendingRequests } from '@/lib/team/requests';
 import { PUEDEN_AVISAR, type Equipo } from '../acceso';
+import type { ClaseEquipo } from '../dia';
 import { TIPOS_AVISO_CLASE, entregaDeAvisos, estadoDe, type Entrega, type TipoAvisoClase } from '../entrega';
 import { listarPausas } from '../pausas';
 import { clasesDeHoy } from './hoy';
@@ -143,6 +144,16 @@ export async function sinEnterarse(db: DbOrTx, e: Equipo, now: Date, soloClase?:
   return pendientes
     .filter((x) => !ya.has(x.avisoId))
     .map(({ tipo, cls, ...x }): SinEnterarse => ({ ...x, tipo, clase: { id: cls.classId, localDate: cls.localDate, startsAt: cls.startsAt } }));
+}
+
+/**
+ * Una clase cancelada con quiénes no se han enterado de eso, para decirlo en la clase: las mismas de «Te esperan», con su
+ * permiso. Las que no se enteraron de otra cosa (que se les quitó su lugar antes) no van: de esta cancelación no son.
+ */
+export async function conSinEnterarse(db: DbOrTx, e: Equipo, c: ClaseEquipo, now: Date): Promise<ClaseEquipo> {
+  if (!c.cancelada || c.startsAt <= now) return c;
+  const ellas = (await sinEnterarse(db, e, now, c.id)).filter((x) => x.tipo === 'clase_cancelada').map((x) => ({ name: x.alumna.name, lastName: x.alumna.lastName }));
+  return { ...c, cancelada: { ...c.cancelada, sinEnterarse: ellas.sort((a, b) => a.name.localeCompare(b.name, 'es')) } };
 }
 
 /** Las tarjetas «no se ha enterado» de «Te esperan» (sin el teléfono: la tarjeta no lo enseña). */

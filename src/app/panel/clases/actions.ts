@@ -12,6 +12,7 @@ import { coachesParaClase } from '@/lib/equipo/coaches-clase';
 import { cuadroAbrirClase } from '@/lib/equipo/cuadro-abrir';
 import { claseParaEquipo, diaParaEquipo } from '@/lib/equipo/dia';
 import { TIPOS_AVISO_CLASE, entregaDeAvisos, type TipoAvisoClase } from '@/lib/equipo/entrega';
+import { conSinEnterarse } from '@/lib/equipo/inicio/te-esperan';
 import { pasarLista } from '@/lib/equipo/lista';
 import { guardarNota } from '@/lib/equipo/nota';
 import { buscarAlumnas, cambiarPorAlumna, cancelarPorAlumna, cancelarTardeYRegresar, reservarPorAlumna } from '@/lib/equipo/reservas';
@@ -71,7 +72,10 @@ export async function diaAction(date: string) {
   return runEquipoRead(async (e) => diaParaEquipo(db, e, entrada(fecha, date), new Date()));
 }
 export async function claseAction(classId: string) {
-  return runEquipoRead(async (e) => claseParaEquipo(db, e, entrada(id, classId), new Date()));
+  return runEquipoRead(async (e) => {
+    const ahora = new Date();
+    return conSinEnterarse(db, e, await claseParaEquipo(db, e, entrada(id, classId), ahora), ahora);
+  });
 }
 export async function entregaAction(input: { classId: string; tipo: TipoAvisoClase }) {
   return runEquipoRead(async (e) => entregaDeAvisos(db, e, entrada(entregaSchema, input), new Date()));

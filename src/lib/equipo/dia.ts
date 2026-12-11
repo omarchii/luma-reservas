@@ -52,9 +52,10 @@ export type ClaseEquipo = {
    * Solo si se canceló: cómo (`clase` si fue sola o es de antes de guardarse el origen; `dia`, `manana` o `tarde` si fue al
    * cerrar; `horario` si la quitó un horario nuevo) y quién, por su nombre (`shownName`: Soporte no sale); `null` si fue el
    * sistema, Soporte o una cancelación de antes de la 0023 (en la pantalla, «el estudio»). `sinCoach`: su coach ya no da
-   * clases, así que «Volver a abrir» no la abre (`reabrir`). Igual que `ClaseDeLaSemana.cancelada`.
+   * clases, así que «Volver a abrir» no la abre (`reabrir`). Igual que `ClaseDeLaSemana.cancelada`. `sinEnterarse`: a quiénes
+   * no les llegó que se canceló; solo en `conSinEnterarse`, a quien puede avisarles.
    */
-  cancelada: { origen: CancelOrigen; por: string | null; sinCoach?: boolean } | null;
+  cancelada: { origen: CancelOrigen; por: string | null; sinCoach?: boolean; sinEnterarse?: { name: string; lastName: string }[] } | null;
   /**
    * Si el lugar que se libere ahora pasa a la primera de la fila: la reserva sigue abierta (`reservaCerrada`, como
    * `offerFreePlaces`) y `modoEspera` da `turnos` (falta más de `esperaDejaDeOfrecerMinutos` y el estudio no quitó los
