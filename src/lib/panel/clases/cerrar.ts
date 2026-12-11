@@ -29,7 +29,6 @@ export const NADA_QUE_CERRAR = 'Ese día ya no tiene clases por cancelar.';
 export const NO_SE_PUDO_REABRIR = 'No se pudo volver a abrir. Vuelve a intentar.';
 /** El servidor no falla si todas chocan: `reabiertas` llega en cero. */
 export const NO_SE_ABRIO = 'No se abrió: a esa hora ya hay otra clase.';
-export const VUELVEN_VACIAS = 'Vuelven vacías: a quienes tenían lugar ya se les regresó su clase.';
 
 type Para = Pick<ClaseEquipo, 'id' | 'time' | 'startsAt' | 'status' | 'lugares' | 'siSeCancela'>;
 const enLaParte = (c: Pick<Para, 'time'>, p: Parte) => p === 'dia' || turnoDe(c.time) === p;

@@ -19,8 +19,11 @@ export type HojaDeClases =
   | { tipo: 'mover'; clase: ClaseEquipo }
   | { tipo: 'coach'; clase: ClaseEquipo }
   | { tipo: 'cerrar-dia'; dia: string }
-  /** `ids`: las que se van a abrir (`porReabrir`), para reconocer después un intento que se quedó sin respuesta. */
-  | { tipo: 'reabrir'; dia: string; parte: ParteDelDia; ids: string[] }
+  /**
+   * `ids`: las que se van a abrir (`porReabrir`), para reconocer después un intento que se quedó sin respuesta. `horas`: sus
+   * horas (`HH:MM`), que la hoja dibuja (bloque 8, punto 12).
+   */
+  | { tipo: 'reabrir'; dia: string; parte: ParteDelDia; ids: string[]; horas: string[] }
   | { tipo: 'abrir-ya'; dia: string };
 
 /** Lo que recibe cada hoja: la suya, si está abierta y cómo cerrarla (la `HojaD33` de A1 usa estos dos nombres). */
