@@ -1,6 +1,8 @@
 import { MONTHS, timeLabel } from '@/lib/booking/time';
+import { TURNOS, turnoDe, type Turno } from '@/lib/booking/turno';
 import type { ClaseDeLaSemana, DiaDeLaSemana } from '@/lib/equipo/semana';
-import { elDia, juntar, sePuedeAbrir } from './dia';
+import { textoListoAbrirYa } from './abrir-ya';
+import { cierreDelDia, elDia, intermediosDe, juntar, sePuedeAbrir } from './dia';
 import type { VentanaDeDias } from './ventana';
 
 /*
@@ -93,6 +95,48 @@ export const porAbrir = <D extends DiaPorAbrir>(dias: readonly D[], v: Pick<Vent
 export function ultimoAbierto(dias: readonly Pick<DiaDeLaSemana, 'fecha' | 'abierto'>[], recien: readonly string[]): string {
   return dias.findLast((d) => d.abierto || recien.includes(d.fecha))?.fecha ?? recien[recien.length - 1];
 }
+
+/** Lo que hace falta saber de la ventana para decir qué días ven ya las alumnas. */
+export type VentanaDelListo = Pick<VentanaDeDias, 'vistaHasta' | 'abiertosAntes' | 'descansa' | 'descansosConClase'>;
+
+/**
+ * El «Listo» de «Abrir ya toda la semana», con `recien` ya abiertos. A diferencia de «Abrir ya», no abre los días de antes de
+ * esa semana: si queda alguno que las alumnas no ven, «hasta el …» sería falso y se dice de qué día a qué día (texto
+ * confirmado por el usuario, 2026-12-11).
+ */
+export function textoListoSemana(dias: readonly Pick<DiaDeLaSemana, 'fecha' | 'abierto'>[], recien: readonly string[], v: VentanaDelListo): string {
+  const hasta = ultimoAbierto(dias, recien);
+  const desde = recien.find((f) => dias.some((d) => d.fecha === f)) ?? hasta;
+  if (intermediosDe(desde, v).length === 0) return textoListoAbrirYa(hasta);
+  if (desde === hasta) return `Listo. Las alumnas ya pueden reservar el ${elDia(hasta)}.`;
+  const con = (f: string) => (mes(desde) === mes(hasta) ? elDia(f) : `${elDia(f)} de ${MESES[mes(f)]}`);
+  return `Listo. Las alumnas ya pueden reservar del ${con(desde)} al ${con(hasta)}.`;
+}
+
+/** Un turno de la tarjeta de un día; `dia`: el día entero cerrado, en lugar de los dos. `cerrado`: ahí va «Cerrado», después de sus clases. */
+export type TurnoDeLaSemana<T> = { turno: Turno | 'dia'; clases: T[]; huecos: string[]; cerrado: boolean };
+
+/**
+ * Los turnos de un día, con lo cerrado (decisión del usuario, 2026-12-11): un turno cerrado dice solo «Cerrado», sin sus clases
+ * canceladas ni sus huecos; el día cerrado lo dice una sola vez. Una clase que ya había empezado al cerrar se queda. Fuera de lo
+ * cerrado, una cancelada sola sigue a la vista.
+ */
+export function turnosDeLaSemana<T extends Pick<ClaseDeLaSemana, 'time' | 'status' | 'cancelada'>>(clases: readonly T[], huecos: readonly string[]): TurnoDeLaSemana<T>[] {
+  const cierre = cierreDelDia(clases);
+  const turnos = TURNOS.map((turno): TurnoDeLaSemana<T> => {
+    const suyas = clases.filter((c) => turnoDe(c.time) === turno);
+    if (cierre !== 'dia' && cierre !== turno) return { turno, clases: suyas, huecos: huecos.filter((h) => turnoDe(h) === turno), cerrado: false };
+    return { turno, clases: suyas.filter(enPie), huecos: [], cerrado: cierreDelDia(suyas) !== null };
+  });
+  if (cierre !== 'dia') return turnos;
+  if (turnos.every((t) => t.clases.length === 0)) return [{ turno: 'dia', clases: [], huecos: [], cerrado: true }];
+  const donde = turnos.findLast((t) => t.cerrado && t.clases.length === 0) ?? turnos.findLast((t) => t.cerrado);
+  return turnos.map((t) => ({ ...t, cerrado: t === donde }));
+}
+
+export const EN_LA: Record<Turno, string> = { manana: 'en la mañana', tarde: 'en la tarde' };
+/** Lo que dice el lector en «Cerrado»: «Cerrado el miércoles 23 en la tarde». */
+export const etiquetaDeCierre = (fecha: string, turno: Turno | 'dia') => `Cerrado el ${elDia(fecha)}${turno === 'dia' ? '' : ` ${EN_LA[turno]}`}`;
 
 /** Las clases seguidas de una misma coach, juntas bajo su foto (p4). */
 export function gruposPorCoach<T extends Pick<ClaseDeLaSemana, 'coach'>>(clases: readonly T[]): { coach: T['coach']; clases: T[] }[] {

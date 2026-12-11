@@ -50,12 +50,18 @@ export async function alConfirmarAbrirYa(dia: string, v: PantallaDeAbrirYa): Pro
   else v.aviso(noSeAbrioEl(dia, r));
 }
 
+const ligaQueSeVe = (doc: Pick<Document, 'querySelectorAll'>, href: string) =>
+  [...doc.querySelectorAll<HTMLElement>(`a[href="${href}"]`)].find((el) => el.getClientRects().length > 0);
 /** La liga de ese día que se ve: en la tira de celular, en los días de computadora o en la semana. */
-export const ligaDelDia = (doc: Pick<Document, 'querySelectorAll'>, dia: string) =>
-  [...doc.querySelectorAll<HTMLElement>(`a[href="${hrefClases({ dia })}"]`)].find((el) => el.getClientRects().length > 0);
+export const ligaDelDia = (doc: Pick<Document, 'querySelectorAll'>, dia: string) => ligaQueSeVe(doc, hrefClases({ dia }));
+/** La de esa clase, en el día o en la semana. */
+export const ligaDeClase = (doc: Pick<Document, 'querySelectorAll'>, dia: string, clase: string) => ligaQueSeVe(doc, hrefClases({ dia, clase }));
+
+/** Lo que tenía el foco se fue de la pantalla: nadie lo tiene. */
+export const focoPerdido = (doc: Pick<Document, 'activeElement' | 'body'>) => !doc.activeElement || doc.activeElement === doc.body;
 
 /** «Abrir ya» se fue de la pantalla con la hoja ya cerrada: si el foco se perdió con él, va al día. Con el documento por fuera, para probarlo. */
 export function llevarFocoAlDia(doc: Pick<Document, 'activeElement' | 'body' | 'querySelectorAll'>, dia: string): void {
-  if (doc.activeElement && doc.activeElement !== doc.body) return;
+  if (!focoPerdido(doc)) return;
   ligaDelDia(doc, dia)?.focus({ preventScroll: true });
 }

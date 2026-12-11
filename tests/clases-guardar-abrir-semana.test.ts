@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { YA_LO_VE_LA_SEMANA } from '@/lib/booking/textos-abrir';
 import type { DiaDeLaSemana } from '@/lib/equipo/semana';
-import { GENERIC_ERROR } from '@/lib/messages';
+import { GENERIC_ERROR, NETWORK_ERROR } from '@/lib/messages';
 
 const acciones = vi.hoisted(() => ({ abrirSemanaAction: vi.fn(), deshacerSemanaAction: vi.fn() }));
 vi.mock('@/app/panel/clases/actions', () => acciones);
-const { alAbrirSemana, siSeAbrio } = await import('@/app/panel/clases/guardar-abrir-semana');
+const { alAbrirSemana, alDeshacerSemana, siSeAbrio } = await import('@/app/panel/clases/guardar-abrir-semana');
 
 const LUNES = '2026-12-14';
-const V = { armadoHasta: '2026-12-20' };
+const V = { armadoHasta: '2026-12-20', vistaHasta: '2026-12-15', abiertosAntes: [] as string[], descansa: [6], descansosConClase: [] as string[] };
 const d = (fecha: string, abierto: boolean): DiaDeLaSemana => ({ fecha, pasado: false, abierto, abreEl: abierto ? null : '2026-12-10', abiertoAntes: false, clases: [] });
 /** De lunes a sábado (el domingo no sale): las alumnas ven hasta el martes. */
 const CERRADA = { lunes: LUNES, dias: [d('2026-12-14', true), d('2026-12-15', true), d('2026-12-16', false), d('2026-12-17', false), d('2026-12-18', false), d('2026-12-19', false)] };
@@ -29,7 +29,7 @@ function pantalla() {
     estado,
     v: {
       ocupada: { current: false },
-      perdida: { current: null as null | { lunes: string; dias: string[] } },
+      perdida: { current: null as null | { lunes: string; dias: string[]; error?: string } },
       conInternet: () => estado.internet,
       listo: (t: string, lote?: string) => pasos.push(`listo${lote ? ` (deshacer ${lote})` : ''}: ${t}`),
       error: (t: string) => pasos.push(`error: ${t}`),
@@ -57,7 +57,7 @@ describe('«Abrir ya toda la semana»', () => {
   it('si lo armado llega a media semana, hasta ahí; si el sábado ya lo veían, hasta el sábado', async () => {
     const { v, pasos } = pantalla();
     acciones.abrirSemanaAction.mockResolvedValue({ ok: true, data: { lote: 'L', dias: ['2026-12-16', '2026-12-17'] } });
-    await alAbrirSemana(CERRADA, { armadoHasta: '2026-12-17' }, v);
+    await alAbrirSemana(CERRADA, { ...V, armadoHasta: '2026-12-17' }, v);
     const sabado = { lunes: LUNES, dias: CERRADA.dias.map((x) => (x.fecha === '2026-12-19' ? d(x.fecha, true) : x)) };
     acciones.abrirSemanaAction.mockResolvedValue({ ok: true, data: { lote: 'L', dias: ['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-20'] } });
     await alAbrirSemana(sabado, V, v);
@@ -74,10 +74,10 @@ describe('«Abrir ya toda la semana»', () => {
     acciones.abrirSemanaAction.mockImplementation(sinRespuesta);
     await alAbrirSemana(CERRADA, V, v);
     expect(pasos.splice(0)).toEqual(['refrescar', `error: ${SIN_RED}`]);
-    siSeAbrio(CERRADA, v); // la lectura todavía la trae cerrada: no se abrió, o no ha llegado
+    siSeAbrio(CERRADA, V, v); // la lectura todavía la trae cerrada: no se abrió, o no ha llegado
     expect(pasos).toEqual([]);
-    siSeAbrio(ABIERTA, v);
-    siSeAbrio(ABIERTA, v); // una sola vez
+    siSeAbrio(ABIERTA, V, v);
+    siSeAbrio(ABIERTA, V, v); // una sola vez
     expect(pasos).toEqual([`listo: ${LISTO}`]);
   });
   it('sin internet no vuelve a leer; al reintentar y ya estar abierta, es «Listo», sin «Deshacer», y vuelve a leer', async () => {
@@ -89,16 +89,65 @@ describe('«Abrir ya toda la semana»', () => {
     estado.internet = true;
     await alAbrirSemana(CERRADA, V, v);
     expect(pasos).toEqual([`listo: ${LISTO}`, 'refrescar']);
-    siSeAbrio(ABIERTA, v);
+    siSeAbrio(ABIERTA, V, v);
     expect(pasos).toHaveLength(2);
   });
   it('un intento perdido en una semana no vale en otra', async () => {
     const { v, pasos } = pantalla();
     v.perdida.current = { lunes: '2026-12-21', dias: ['2026-12-21'] };
-    siSeAbrio(ABIERTA, v);
+    siSeAbrio(ABIERTA, V, v);
     acciones.abrirSemanaAction.mockResolvedValue(no(YA_LO_VE_LA_SEMANA));
     await alAbrirSemana(CERRADA, V, v);
     expect(pasos).toEqual(['refrescar', `error: ${YA_LO_VE_LA_SEMANA}`]);
+  });
+  it('con días sin abrir antes de esa semana no dice «hasta»: de qué día a qué día, también con la respuesta perdida', async () => {
+    const { v, pasos } = pantalla();
+    const lejos = { ...V, vistaHasta: '2026-12-11' }; // el sábado 12 no lo ven
+    const cerrada = { lunes: LUNES, dias: CERRADA.dias.map((x) => d(x.fecha, false)) };
+    const dias = ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'];
+    acciones.abrirSemanaAction.mockResolvedValueOnce({ ok: true, data: { lote: 'L', dias } }).mockImplementationOnce(sinRespuesta);
+    await alAbrirSemana(cerrada, lejos, v);
+    const texto = 'Listo. Las alumnas ya pueden reservar del lunes 14 al sábado 19.';
+    expect(pasos.splice(0)).toEqual([`listo (deshacer L): ${texto}`]);
+    await alAbrirSemana(cerrada, lejos, v);
+    pasos.length = 0;
+    siSeAbrio(ABIERTA, { ...lejos, abiertosAntes: dias }, v);
+    expect(pasos).toEqual([`listo: ${texto}`]);
+  });
+  describe('se perdió la respuesta con la semana armada a medias: el reintento recibe «aún no tiene clases»', () => {
+    const ARMADO = 'Esa semana aún no tiene clases: se arman hasta el 17 dic.';
+    const hasta17 = { ...V, armadoHasta: '2026-12-17' };
+    const conPerdida = async () => {
+      const p = pantalla();
+      p.estado.internet = false;
+      acciones.abrirSemanaAction.mockImplementationOnce(sinRespuesta).mockResolvedValueOnce(no(ARMADO));
+      await alAbrirSemana(CERRADA, hasta17, p.v);
+      p.estado.internet = true;
+      p.pasos.length = 0;
+      await alAbrirSemana(CERRADA, hasta17, p.v);
+      // Primero se relee: ese porqué habla de los días que faltan, no de si el intento de antes abrió los suyos.
+      expect(p.pasos.splice(0)).toEqual(['refrescar']);
+      return p;
+    };
+    it('si sí había abierto, es «Listo» y el error no sale', async () => {
+      const { v, pasos } = await conPerdida();
+      const aMedias = { lunes: LUNES, dias: CERRADA.dias.map((x) => (x.fecha <= '2026-12-17' ? d(x.fecha, true) : x)) };
+      siSeAbrio(aMedias, hasta17, v);
+      siSeAbrio(aMedias, hasta17, v);
+      expect(pasos).toEqual(['listo: Listo. Las alumnas ya pueden reservar hasta el jueves 17.']);
+    });
+    it('si no, el error sale con la lectura nueva, una vez', async () => {
+      const { v, pasos } = await conPerdida();
+      siSeAbrio(CERRADA, hasta17, v);
+      siSeAbrio(CERRADA, hasta17, v);
+      expect(pasos).toEqual([`error: ${ARMADO}`]);
+    });
+    it('si ya se fue a otra semana, no sale ahí ni al regresar', async () => {
+      const { v, pasos } = await conPerdida();
+      siSeAbrio({ lunes: '2026-12-21', dias: [d('2026-12-21', false)] }, hasta17, v);
+      siSeAbrio(CERRADA, hasta17, v);
+      expect(pasos).toEqual([]);
+    });
   });
   it('el servidor dice por qué no: tal cual, y vuelve a leer; si no dice nada útil, la frase de la pantalla', async () => {
     const { v, pasos } = pantalla();
@@ -106,5 +155,34 @@ describe('«Abrir ya toda la semana»', () => {
     await alAbrirSemana(CERRADA, V, v);
     await alAbrirSemana(CERRADA, V, v);
     expect(pasos).toEqual(['refrescar', 'error: Esa semana aún no tiene clases.', `error: ${SIN_RED}`]);
+  });
+});
+
+describe('«Deshacer» la semana', () => {
+  beforeEach(() => void acciones.deshacerSemanaAction.mockReset());
+  it('salió: lo que contestó el servidor, tal cual', async () => {
+    const { v, pasos } = pantalla();
+    const r = { ok: true, data: { cerrados: [], siguenAbiertos: ['2026-12-18'], horasQueNoEntraron: [], diasSinPonerAlDia: [] } };
+    acciones.deshacerSemanaAction.mockResolvedValue(r);
+    expect(await alDeshacerSemana('L', v)).toBe(r);
+    expect(acciones.deshacerSemanaAction).toHaveBeenCalledWith({ lote: 'L' });
+    expect(pasos).toEqual([]);
+  });
+  it('se perdió la respuesta: pudo haberse deshecho, así que vuelve a leer; sin internet, no', async () => {
+    const { v, pasos, estado } = pantalla();
+    acciones.deshacerSemanaAction.mockImplementation(sinRespuesta);
+    expect(await alDeshacerSemana('L', v)).toEqual({ ok: false, message: NETWORK_ERROR });
+    expect(pasos.splice(0)).toEqual(['refrescar']);
+    estado.internet = false;
+    await alDeshacerSemana('L', v);
+    expect(pasos).toEqual([]);
+  });
+  it('el servidor dice por qué no: la pantalla quedó vieja y se vuelve a leer', async () => {
+    const { v, pasos } = pantalla();
+    acciones.deshacerSemanaAction.mockResolvedValueOnce(no('Eso ya se deshizo.')).mockResolvedValueOnce(no(GENERIC_ERROR));
+    expect(await alDeshacerSemana('L', v)).toEqual(no('Eso ya se deshizo.'));
+    expect(pasos.splice(0)).toEqual(['refrescar']);
+    await alDeshacerSemana('L', v);
+    expect(pasos).toEqual([]);
   });
 });

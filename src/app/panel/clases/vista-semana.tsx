@@ -4,7 +4,7 @@
 import { Calendar, ChevronLeft, ChevronRight, Clock, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Entra } from '@/components/kit/entra';
 import { Pista } from '@/components/kit/pista';
@@ -13,11 +13,13 @@ import { Forma } from '@/components/panel/forma';
 import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
 import { addDays, timeLabel, weekdayOf } from '@/lib/booking/time';
-import { TURNOS, turnoDe, type Turno } from '@/lib/booking/turno';
+import { TURNOS, type Turno } from '@/lib/booking/turno';
 import type { ClaseDeLaSemana, DiaDeLaSemana, SemanaEquipo } from '@/lib/equipo/semana';
-import { DIAS_CORTOS, elDia, estadoDelDia } from '@/lib/panel/clases/dia';
+import { DIAS_CORTOS, elDia, estadoDelDia, puedeAbrirClases } from '@/lib/panel/clases/dia';
 import { hrefClases, lunesDe } from '@/lib/panel/clases/direccion';
 import {
+  EN_LA,
+  etiquetaDeCierre,
   etiquetaDeClase,
   horaCorta,
   porAbrir,
@@ -28,21 +30,25 @@ import {
   sePuedeAbrirYa,
   textoDeshacerSemana,
   tituloDeSemana,
+  turnosDeLaSemana,
+  type TurnoDeLaSemana,
 } from '@/lib/panel/clases/semana';
 import { lugaresDeSemana } from '@/lib/panel/lugares';
 import { cn } from '@/lib/utils';
-import { deshacerSemanaAction } from './actions';
 import { useContextoDeClases, useGuardando, useHojasDeClases } from './contexto';
-import { alAbrirSemana, siSeAbrio, type PantallaDeAbrirSemana } from './guardar-abrir-semana';
+import { alAbrirSemana, alDeshacerSemana, siSeAbrio, type PantallaDeAbrirSemana } from './guardar-abrir-semana';
 import { ErrorAlCargar } from './tropiezo';
 import { alTocar } from './vista-dia';
 
 export type VistaSemanaProps = { semana: SemanaEquipo | null; error: string | null; lunes: string; dia: string; foto: string | null };
 
 const NOMBRE_TURNO: Record<Turno, string> = { manana: 'Mañana', tarde: 'Tarde' };
-const EN_LA: Record<Turno, string> = { manana: 'en la mañana', tarde: 'en la tarde' };
 /** El aviso de que no se pudo abrir la semana: uno a la vez, y se quita si al final sí se abrió. */
 const AVISO = 'abrir-semana';
+const avisarError = (texto: string) => void toast.error(texto, { id: AVISO });
+const conInternet = () => navigator.onLine;
+/** Ir a ese día o, con `clase`, a esa clase en su día. */
+type ADia = (dia: string, clase?: string | null) => void;
 const DIA_Y_SEMANA = [{ value: 'dia', label: 'Día' }, { value: 'semana', label: 'Semana' }] as const;
 
 /*
@@ -73,6 +79,8 @@ const RENGLON = cn(
   // Angosta, en columna: la hora arriba (p6-linea.css:229).
   '@max-[9.25rem]/dia:min-h-[3.125rem] @max-[9.25rem]/dia:flex-col @max-[9.25rem]/dia:items-start @max-[9.25rem]/dia:justify-center @max-[9.25rem]/dia:gap-[3px] @max-[9.25rem]/dia:py-[5px]',
 );
+/** Un turno sin clases (`b1-w1-t va`, :194) o cerrado: lo que dice, al centro. */
+const VACIO = 'items-center justify-center text-center text-[0.8125rem] leading-[1.4] text-muted-ink';
 const HORA = 'shrink-0 font-heading text-[1.0625rem] font-normal whitespace-nowrap @max-[9.5rem]/dia:text-[0.9375rem] @max-[9.25rem]/dia:leading-none';
 
 /** La semana (bloque 1, `sem-pc`; las pasadas, bloque 6, `sem6`; spec 6.2). Solo computadora: en celular sigue el día. */
@@ -86,15 +94,16 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
   const esCoach = !permisos.has('clases.ver_todas');
   const lunesDeHoy = lunesDe(ventana.hoy);
   const pasada = viendo < lunesDeHoy;
-  const hayPorAbrir = !cargando && permisos.has('clases.abrir') && semana !== null && porAbrir(semana.dias, ventana).length > 0;
+  const hayPorAbrir = !cargando && puedeAbrirClases(permisos) && semana !== null && porAbrir(semana.dias, ventana).length > 0;
   const aOtra = (l: string) => {
     setDestino(l);
     ir({ vista: 'semana', semana: l });
   };
 
-  const aDia = (d: string) => {
+  // A un día o a una de sus clases: mientras llega, la pista ya marca «Día».
+  const aDia: ADia = (d, clase = null) => {
     setDestino(null);
-    ir({ dia: d });
+    ir({ dia: d, clase });
   };
   // De lunes a sábado; con domingo, si la semana que se ve lo trae.
   const dias = semana?.dias.length ?? 6;
@@ -106,16 +115,26 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
   /** Se abrió: cuando el botón se va, el foco que se pierde con él va al título. */
   const abrio = useRef(false);
   const titulo = useRef<HTMLHeadingElement>(null);
-  const listo = useCallback((texto: string, lote?: string) => {
-    abrio.current = true;
-    toast.dismiss(AVISO);
-    if (lote) avisarListo(texto, () => deshacerSemanaAction({ lote }), (d) => textoDeshacerSemana(d.siguenAbiertos));
-    else avisarListo(texto);
-  }, []);
-  // Un intento sin respuesta que sí abrió: la lectura nueva lo dice.
+  /** «Volver a esta semana» se va al tocarla: el foco pasa al título en cuanto dice la nueva. */
+  const focoAlTitulo = useRef(false);
+  useLayoutEffect(() => {
+    if (!focoAlTitulo.current) return;
+    focoAlTitulo.current = false;
+    titulo.current?.focus({ preventScroll: true });
+  }, [viendo]);
+  const listo = useCallback(
+    (texto: string, lote?: string) => {
+      abrio.current = true;
+      toast.dismiss(AVISO);
+      if (lote) avisarListo(texto, () => alDeshacerSemana(lote, { conInternet, refrescar: () => router.refresh() }), (d) => textoDeshacerSemana(d.siguenAbiertos));
+      else avisarListo(texto);
+    },
+    [router],
+  );
+  // Un intento sin respuesta que sí abrió (o que no): la lectura nueva lo dice.
   useEffect(() => {
-    if (semana) siSeAbrio(semana, { perdida, listo });
-  }, [semana, listo]);
+    if (semana) siSeAbrio(semana, ventana, { perdida, listo, error: avisarError });
+  }, [semana, ventana, listo]);
   useEffect(() => {
     if (hayPorAbrir || !abrio.current) return;
     abrio.current = false;
@@ -128,9 +147,9 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
       alAbrirSemana(semana, ventana, {
         ocupada,
         perdida,
-        conInternet: () => navigator.onLine,
+        conInternet,
         listo,
-        error: (t) => void toast.error(t, { id: AVISO }),
+        error: avisarError,
         refrescar: () => router.refresh(),
       }),
     );
@@ -167,8 +186,10 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
         <Pista
           label="Ver por"
           options={DIA_Y_SEMANA}
-          // Al ir al día, la pista ya lo marca mientras llega.
-          value={yendo && !cargando ? 'dia' : 'semana'}
+          // Como en el día: las flechas solo mueven el foco, no cambian de pantalla.
+          selectOnFocus={false}
+          // Al ir al día, la pista ya lo marca mientras llega; a otra semana (también de regreso a la que se ve), no.
+          value={yendo && destino === null ? 'dia' : 'semana'}
           onChange={(v) => v === 'dia' && aDia(lunes <= dia && dia <= addDays(lunes, 6) ? dia : lunes)}
         />
         {pasada && semana && (
@@ -178,7 +199,14 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
         )}
         <div className="flex flex-wrap items-center gap-x-6">
           {viendo !== lunesDeHoy && (
-            <Button variant="link" className="min-h-10 gap-1.5" onClick={() => aOtra(lunesDeHoy)}>
+            <Button
+              variant="link"
+              className="min-h-10 gap-1.5"
+              onClick={() => {
+                focoAlTitulo.current = true;
+                aOtra(lunesDeHoy);
+              }}
+            >
               <Calendar aria-hidden className="size-[1.125rem] text-em" strokeWidth={1.8} /> Volver a esta semana
             </Button>
           )}
@@ -292,11 +320,11 @@ function Cargando({ lunes, dias }: { lunes: string; dias: number }) {
 }
 
 /** Un día (`b1-w1-d`): su fecha, sus dos turnos (las clases por coach y los huecos) y el pie. */
-function TarjetaDelDia({ d, pasada, esCoach, aDia }: { d: DiaDeLaSemana; pasada: boolean; esCoach: boolean; aDia: (dia: string) => void }) {
+function TarjetaDelDia({ d, pasada, esCoach, aDia }: { d: DiaDeLaSemana; pasada: boolean; esCoach: boolean; aDia: ADia }) {
   const { permisos, ventana } = useContextoDeClases();
   const esHoy = d.fecha === ventana.hoy;
   const sinAbrir = !d.pasado && !d.abierto;
-  const huecos = !d.pasado && permisos.has('clases.abrir') ? (d.huecos ?? []) : [];
+  const huecos = !d.pasado && puedeAbrirClases(permisos) ? (d.huecos ?? []) : [];
   return (
     <article
       data-dia={d.fecha}
@@ -307,6 +335,8 @@ function TarjetaDelDia({ d, pasada, esCoach, aDia }: { d: DiaDeLaSemana; pasada:
       <Link
         href={hrefClases({ dia: d.fecha })}
         scroll={false}
+        // Son muchas ligas y cada toque ya enseña que va: traerlas antes solo pediría de más (como en los días de celular).
+        prefetch={false}
         onClick={alTocar(() => aDia(d.fecha))}
         aria-label={`Ver el ${elDia(d.fecha)}${esHoy ? ', hoy' : ''}`}
         className={cn(
@@ -316,17 +346,19 @@ function TarjetaDelDia({ d, pasada, esCoach, aDia }: { d: DiaDeLaSemana; pasada:
       >
         <Fecha fecha={d.fecha} esHoy={esHoy} />
       </Link>
-      {TURNOS.map((t) => (
-        <TurnoDelDia key={t} turno={t} d={d} clases={d.clases.filter((c) => turnoDe(c.time) === t)} huecos={huecos.filter((h) => turnoDe(h) === t)} esHoy={esHoy} esCoach={esCoach} />
-      ))}
+      {turnosDeLaSemana(d.clases, huecos).map(({ turno, ...t }) =>
+        turno === 'dia' ? <Cerrado key={turno} fecha={d.fecha} turno={turno} aDia={aDia} /> : <TurnoDelDia key={turno} turno={turno} {...t} d={d} esHoy={esHoy} esCoach={esCoach} aDia={aDia} />,
+      )}
       <PieDelDia d={d} pasada={pasada} sinAbrir={sinAbrir} />
     </article>
   );
 }
 
-function TurnoDelDia({ turno, d, clases, huecos, esHoy, esCoach }: { turno: Turno; d: DiaDeLaSemana; clases: ClaseDeLaSemana[]; huecos: string[]; esHoy: boolean; esCoach: boolean }) {
+type TurnoDelDiaProps = Omit<TurnoDeLaSemana<ClaseDeLaSemana>, 'turno'> & { turno: Turno; d: DiaDeLaSemana; esHoy: boolean; esCoach: boolean; aDia: ADia };
+function TurnoDelDia({ turno, d, clases, huecos, cerrado, esHoy, esCoach, aDia }: TurnoDelDiaProps) {
   const { abrir } = useHojasDeClases();
   const agregar = (hora: string) => abrir({ tipo: 'agregar', dia: d.fecha, hora });
+  if (cerrado && clases.length === 0) return <Cerrado fecha={d.fecha} turno={turno} aDia={aDia} />;
   if (clases.length === 0 && huecos.length > 0)
     // Un turno sin clases, para Gerencia (`b1-w1-t va ab`, :223-227; `semVacio`, p1-linea.js:197): un solo botón, con la primera
     // hora libre del turno ya elegida. «Agregar una clase» y no «Abrir una clase» (D-55).
@@ -348,9 +380,9 @@ function TurnoDelDia({ turno, d, clases, huecos, esHoy, esCoach }: { turno: Turn
     );
   const grupos = renglonesDelTurno(clases, huecos);
   if (grupos.length === 0)
-    // Un turno vacío (`b1-w1-t va`, :194; textos de p1-linea.js:198 y p6-linea.js:169).
+    // Un turno vacío (textos de p1-linea.js:198 y p6-linea.js:169).
     return (
-      <p className={cn(TURNO, 'items-center justify-center text-center text-[0.8125rem] leading-[1.4] text-muted-ink')}>
+      <p className={cn(TURNO, VACIO)}>
         <span>
           {esCoach ? (d.pasado ? 'No diste clase' : 'No das clase') : 'Sin clases'}
           <br />
@@ -366,7 +398,7 @@ function TurnoDelDia({ turno, d, clases, huecos, esHoy, esCoach }: { turno: Turn
           <CabezaDeGrupo turno={i === 0 ? NOMBRE_TURNO[turno] : null} coach={g.coach} nombre={esCoach ? 'Tus clases' : g.coach.first} esHoy={esHoy} />
           {g.renglones.map((r) =>
             r.clase ? (
-              <RenglonDeClase key={r.clase.id} c={r.clase} fecha={d.fecha} conCoach={repartido && !esCoach} />
+              <RenglonDeClase key={r.clase.id} c={r.clase} fecha={d.fecha} conCoach={repartido && !esCoach} aDia={aDia} />
             ) : (
               // El hueco (`b1-w1-r ab`, :221-222): línea punteada y letra apagada. «Agregar» y no «Abrir» (D-55).
               <button
@@ -386,7 +418,33 @@ function TurnoDelDia({ turno, d, clases, huecos, esHoy, esCoach }: { turno: Turn
           )}
         </div>
       ))}
+      {/* Lo demás del turno, después de la que ya había empezado. */}
+      {cerrado && <Cerrado fecha={d.fecha} turno={turno} aDia={aDia} enRenglon />}
     </div>
+  );
+}
+
+/**
+ * Lo cerrado (decisión del usuario, 2026-12-11): solo «Cerrado» donde irían sus clases, con la letra del turno vacío. Lleva a
+ * ese día, donde está «Volver a abrir». `enRenglon`: debajo de una clase que se quedó.
+ */
+function Cerrado({ fecha, turno, aDia, enRenglon = false }: { fecha: string; turno: Turno | 'dia'; aDia: ADia; enRenglon?: boolean }) {
+  return (
+    <Link
+      href={hrefClases({ dia: fecha })}
+      scroll={false}
+      prefetch={false}
+      onClick={alTocar(() => aDia(fecha))}
+      aria-label={etiquetaDeCierre(fecha, turno)}
+      className={
+        enRenglon
+          ? cn(RENGLON, 'text-[0.8125rem] text-muted-ink')
+          : // El día entero toma el lugar de los dos turnos; angosta, al menos el alto de un renglón.
+            cn(PINTA, TURNO, VACIO, 'rounded-[1rem] @max-[9.25rem]/dia:min-h-[3.125rem]', turno === 'dia' && 'grow')
+      }
+    >
+      Cerrado
+    </Link>
   );
 }
 
@@ -414,12 +472,14 @@ function CabezaDeGrupo({ turno, coach, nombre, esHoy }: { turno: string | null; 
 }
 
 /** Una clase (`b1-w1-r`): su hora y sus círculos; abre esa clase en su día. */
-function RenglonDeClase({ c, fecha, conCoach }: { c: ClaseDeLaSemana; fecha: string; conCoach: boolean }) {
+function RenglonDeClase({ c, fecha, conCoach, aDia }: { c: ClaseDeLaSemana; fecha: string; conCoach: boolean; aDia: ADia }) {
   const cancelada = c.status === 'cancelada';
   return (
     <Link
       href={hrefClases({ dia: fecha, clase: c.id })}
       scroll={false}
+      prefetch={false}
+      onClick={alTocar(() => aDia(fecha, c.id))}
       aria-label={etiquetaDeClase(c, conCoach)}
       className={cn(
         RENGLON,
@@ -454,7 +514,7 @@ function PieDelDia({ d, pasada, sinAbrir }: { d: DiaDeLaSemana; pasada: boolean;
           </span>
         </p>
         {/* Solo en los días ya armados: los de después, el servidor los rechaza (`sePuedeAbrir`). */}
-        {permisos.has('clases.abrir') && sePuedeAbrirYa(d, ventana) && (
+        {puedeAbrirClases(permisos) && sePuedeAbrirYa(d, ventana) && (
           <Button variant="link" aria-haspopup="dialog" aria-label={`Abrir ya el ${elDia(d.fecha)}`} onClick={() => abrir({ tipo: 'abrir-ya', dia: d.fecha })} className="text-[0.8125rem]!">
             Abrir ya
           </Button>

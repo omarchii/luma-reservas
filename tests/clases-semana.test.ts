@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { CancelOrigen } from '@/lib/booking/class-cancel';
 import {
+  etiquetaDeCierre,
   etiquetaDeClase,
   gruposPorCoach,
   horaCorta,
@@ -11,15 +13,17 @@ import {
   resumenDelDia,
   sePuedeAbrirYa,
   textoDeshacerSemana,
+  textoListoSemana,
   tituloDeSemana,
+  turnosDeLaSemana,
 } from '@/lib/panel/clases/semana';
 
 const coach = (id: string) => ({ id, name: id, short: id, first: id, photo: null });
-type O = Partial<{ id: string; time: string; ocupados: number; faltaron: number | null; cupo: number; terminada: boolean; status: 'programada' | 'cancelada'; coach: string }>;
+type O = Partial<{ id: string; time: string; ocupados: number; faltaron: number | null; cupo: number; terminada: boolean; status: 'programada' | 'cancelada'; coach: string; origen: CancelOrigen }>;
 const clase = (o: O) => ({
   id: o.id ?? o.time ?? 'x', time: o.time ?? '08:00', durationMinutes: 50, coach: coach(o.coach ?? 'cami'), ocupados: o.ocupados ?? 0,
-  faltaron: o.faltaron ?? null, cupo: o.cupo ?? 5, status: o.status ?? ('programada' as const), terminada: o.terminada ?? false,
-  extra: false, ajustada: false, cancelada: null,
+  faltaron: o.faltaron ?? null, cupo: o.cupo ?? 5, status: o.origen ? ('cancelada' as const) : (o.status ?? ('programada' as const)), terminada: o.terminada ?? false,
+  extra: false, ajustada: false, cancelada: o.origen ? { origen: o.origen, por: null } : null,
 });
 const dia = (fecha: string, clases: ReturnType<typeof clase>[], pasado = false) => ({ fecha, pasado, abierto: true, abreEl: null, abiertoAntes: false, clases });
 
@@ -118,4 +122,83 @@ describe('textoDeshacerSemana (el «Deshacer» de «Abrir ya toda la semana»; s
   it('un día se queda abierto', () => expect(textoDeshacerSemana(['2026-12-18'])).toBe('Listo. El viernes 18 se queda abierto: ya tiene reservas.'));
   it('dos o más', () =>
     expect(textoDeshacerSemana(['2026-12-17', '2026-12-18'])).toBe('Listo. El jueves 17 y el viernes 18 se quedan abiertos: ya tienen reservas.'));
+});
+
+describe('lo cerrado en la semana: solo «Cerrado», una vez (decisión del usuario, 2026-12-11)', () => {
+  const HUECOS = ['09:00', '19:00'];
+  const ver = (clases: ReturnType<typeof clase>[], huecos = HUECOS) =>
+    turnosDeLaSemana(clases, huecos).map((t) => [t.turno, t.clases.map((c) => c.time), t.huecos, t.cerrado]);
+  const [m8, t18] = [clase({ time: '08:00' }), clase({ time: '18:00' })];
+
+  it('nada cerrado: cada turno con sus clases (también la cancelada sola) y sus huecos', () => {
+    expect(ver([m8, clase({ time: '09:00', origen: 'clase' }), t18])).toEqual([
+      ['manana', ['08:00', '09:00'], ['09:00'], false],
+      ['tarde', ['18:00'], ['19:00'], false],
+    ]);
+  });
+  it('la tarde cerrada: sin sus canceladas (tampoco la que se canceló sola) ni sus huecos; la mañana sigue igual', () => {
+    const tarde = [clase({ time: '17:00', origen: 'clase' }), clase({ time: '18:00', origen: 'tarde' }), clase({ time: '19:00', origen: 'tarde' })];
+    expect(ver([m8, clase({ time: '09:00', origen: 'clase' }), ...tarde])).toEqual([
+      ['manana', ['08:00', '09:00'], ['09:00'], false],
+      ['tarde', [], [], true],
+    ]);
+  });
+  it('el día cerrado, o las dos partes cerradas por separado: un solo «Cerrado»', () => {
+    expect(ver([clase({ time: '08:00', origen: 'dia' }), clase({ time: '18:00', origen: 'dia' })])).toEqual([['dia', [], [], true]]);
+    expect(ver([clase({ time: '08:00', origen: 'manana' }), clase({ time: '18:00', origen: 'tarde' })])).toEqual([['dia', [], [], true]]);
+    expect(ver([clase({ time: '18:00', origen: 'dia' })])).toEqual([['dia', [], [], true]]); // a la coach, solo las suyas
+  });
+  it('el día cerrado con una clase que ya había empezado y se queda: esa clase y «Cerrado» una vez', () => {
+    expect(ver([m8, clase({ time: '09:00', origen: 'dia' }), clase({ time: '18:00', origen: 'dia' })])).toEqual([
+      ['manana', ['08:00'], [], false],
+      ['tarde', [], [], true],
+    ]);
+    expect(ver([t18, clase({ time: '19:00', origen: 'dia' })])).toEqual([
+      ['manana', [], [], false],
+      ['tarde', ['18:00'], [], true],
+    ]);
+  });
+  it('un turno cerrado con una clase en pie: la clase y, después, «Cerrado»', () => {
+    expect(ver([m8, clase({ time: '09:00', origen: 'manana' }), t18])).toEqual([
+      ['manana', ['08:00'], [], true],
+      ['tarde', ['18:00'], ['19:00'], false],
+    ]);
+  });
+  it('para el lector, con su día y su turno', () => {
+    expect(etiquetaDeCierre('2026-12-23', 'tarde')).toBe('Cerrado el miércoles 23 en la tarde');
+    expect(etiquetaDeCierre('2026-12-23', 'manana')).toBe('Cerrado el miércoles 23 en la mañana');
+    expect(etiquetaDeCierre('2026-12-23', 'dia')).toBe('Cerrado el miércoles 23');
+  });
+});
+
+describe('el «Listo» de «Abrir ya toda la semana»: nunca dice que ven un día que no ven', () => {
+  const V = { vistaHasta: '2026-12-18', abiertosAntes: [] as string[], descansa: [6], descansosConClase: [] as string[] };
+  const semana = (desde: string, cuantos = 6, abiertos: string[] = []) =>
+    Array.from({ length: cuantos }, (_, i) => new Date(Date.parse(`${desde}T12:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10)).map((f) => ({ ...dia(f, []), abierto: abiertos.includes(f) }));
+  const LUN = semana('2026-12-21');
+  const TRES = ['2026-12-21', '2026-12-22', '2026-12-23'];
+
+  it('si nada queda en medio, el de siempre; un domingo de descanso sin clases no cuenta', () => {
+    expect(textoListoSemana(LUN, TRES, { ...V, vistaHasta: '2026-12-19' })).toBe('Listo. Las alumnas ya pueden reservar hasta el miércoles 23.');
+    expect(textoListoSemana(LUN, TRES, { ...V, abiertosAntes: ['2026-12-19'] })).toBe('Listo. Las alumnas ya pueden reservar hasta el miércoles 23.');
+  });
+  it('si queda un día sin abrir antes, de qué día a qué día', () => {
+    expect(textoListoSemana(LUN, TRES, V)).toBe('Listo. Las alumnas ya pueden reservar del lunes 21 al miércoles 23.');
+    // Un domingo con una clase agregada sí cuenta.
+    expect(textoListoSemana(LUN, TRES, { ...V, vistaHasta: '2026-12-19', descansosConClase: ['2026-12-20'] })).toBe('Listo. Las alumnas ya pueden reservar del lunes 21 al miércoles 23.');
+  });
+  it('si solo se abrió uno', () => {
+    expect(textoListoSemana(LUN, ['2026-12-21'], V)).toBe('Listo. Las alumnas ya pueden reservar el lunes 21.');
+  });
+  it('hasta el último que ya ven, aunque ese estuviera abierto de antes', () => {
+    expect(textoListoSemana(semana('2026-12-21', 6, ['2026-12-26']), [...TRES, '2026-12-24', '2026-12-25'], { ...V, abiertosAntes: ['2026-12-26'] })).toBe('Listo. Las alumnas ya pueden reservar del lunes 21 al sábado 26.');
+  });
+  it('el domingo que no sale en la semana no se nombra', () => {
+    expect(textoListoSemana(LUN, [...LUN.map((d) => d.fecha), '2026-12-27'], V)).toBe('Listo. Las alumnas ya pueden reservar del lunes 21 al sábado 26.');
+  });
+  it('entre dos meses, con su mes', () => {
+    expect(textoListoSemana(semana('2026-12-28'), ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01'], V)).toBe(
+      'Listo. Las alumnas ya pueden reservar del lunes 28 de diciembre al viernes 1 de enero.',
+    );
+  });
 });

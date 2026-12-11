@@ -30,7 +30,8 @@ export type PropsDeHoja<T extends HojaDeClases['tipo']> = { hoja: Extract<HojaDe
  * dirección, el nombre de la parte («Clases» o «Mis clases») e `ir`, que cambia la dirección sin perder el lugar; `yendo`
  * mientras llega la pantalla nueva (las vistas enseñan su forma de cargando). Las clases se abren con `abrirClase` (nunca
  * con `ir({ clase })` ni con un `Link` que haga push sin marcar) y se cierran con `cerrarClase`: así la ✕, el gesto, el
- * primer paso de «dónde estás» y Atrás dejan lo mismo, el día (contrato de A5).
+ * primer paso de «dónde estás» y Atrás dejan lo mismo, el día (contrato de A5). Solo la semana las abre con
+ * `ir({ dia, clase })`: es de otro día y detrás queda la semana, no el día; sin marcar, la ✕ deja el día y Atrás la semana.
  */
 export type ContextoDeClases = {
   permisos: ReadonlySet<PermissionKey>;
