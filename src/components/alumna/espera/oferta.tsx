@@ -53,7 +53,7 @@ type Props = {
   onEsc: () => void;
   /**
    * Se va por una liga de la ventana: «Ver paquetes» junto a «Ya no te quedan clases» (G17: compra y vuelve dentro de su
-   * tiempo, con el renglón de arriba del horario) o «Ver el horario» y «Ver paquetes» de los finales. La liga ya lleva a
+   * tiempo, desde el aviso del horario, Mis clases o la campana) o «Ver el horario» y «Ver paquetes» de los finales. La liga ya lleva a
    * donde va: aquí solo se quita la ventana (y, sin final, se recuerda como la ✕).
    */
   onSale: () => void;
@@ -279,6 +279,18 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
           )}
         </ul>
       )}
+      {/* G24 y D-60 (`.gc-ya-c`): en un renglón, al centro y arriba del botón; palomita de 16 a 6 px del texto, 14 px con peso
+          500 y carbón al 70 % (5.03:1 sobre el marfil de la ventana). Se anuncia sin interrumpir: la región `status` está
+          siempre para que el lector lea el renglón al aparecer. Vacía va `sr-only` (absoluta: no ocupa lugar ni suma el
+          `gap` de la ventana), sin `display:contents`, que Safari no siempre expone. */}
+      <p role="status" className={yaTomado ? 'flex max-w-full items-start gap-1.5 self-center text-left text-sm leading-[1.4] font-medium text-ink/70' : 'sr-only'}>
+        {yaTomado ? (
+          <>
+            <Check aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />
+            <span className="min-w-0">{YA_TOMADO}</span>
+          </>
+        ) : null}
+      </p>
       <div className="flex w-full flex-col gap-2">
         {yaTomado ? (
           // D-56 (J2): ya no queda nada que decidir; un solo botón a Mis clases. La ✕ («Cerrar») también la quita.
@@ -297,18 +309,6 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
             {fallo('soltar')}
           </>
         )}
-        {/* G24 (`mas-2e.css:29-32`, `.campo-m` de mas.css): palomita de 16 px a 6 px del texto, 14 px con peso 500 y carbón
-            al 70 % (5.03:1 sobre el marfil de la ventana), a 16 px del botón (8 de la columna + 8). Se anuncia sin interrumpir:
-            la región `status` está siempre para que el lector lea el renglón al aparecer. Vacía va `sr-only` (absoluta: no
-            ocupa lugar ni suma el gap de la columna), sin `display:contents`, que Safari no siempre expone. */}
-        <p role="status" className={yaTomado ? 'mt-2 flex w-full items-start gap-1.5 text-left text-sm leading-[1.4] font-medium text-ink/70' : 'sr-only'}>
-          {yaTomado ? (
-            <>
-              <Check aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />
-              <span className="min-w-0 flex-1">{YA_TOMADO}</span>
-            </>
-          ) : null}
-        </p>
       </div>
       {siguiente ? (
         <p className="w-full border-t border-(--a-hair) pt-3 text-center text-sm text-(--a-txt2) [text-wrap:balance]">

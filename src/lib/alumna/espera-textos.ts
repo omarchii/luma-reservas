@@ -182,8 +182,8 @@ export const VER_PAQUETES = { label: 'Ver paquetes', href: '/paquetes' };
 export const SIN_CLASE_AL_TOMAR = 'Ya no tienes una clase disponible para ese día. El lugar pasó a quien seguía en la lista.';
 /** G18. */
 export const FUERA_DE_USO = 'Ese reformer salió de uso y la clase quedó llena. Si se libera otro lugar, te avisamos.';
-/** Lectura 7. */
-export const YA_TOMADO = 'Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.';
+/** Lectura 7. Corto, en un renglón (D-60): cómo cancelarla ya lo enseña Mis clases. */
+export const YA_TOMADO = 'Ya tomaste este lugar.';
 /**
  * Lo mismo en Mis clases, donde ya se ve su reserva: va en el aviso de la página, porque el renglón o la tarjeta se van
  * al volver a pintar (texto por revisar con Fable, como `YA_TOMADO`).

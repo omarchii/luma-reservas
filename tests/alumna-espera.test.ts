@@ -423,7 +423,7 @@ describe('con la base', () => {
       expect(await salirDeLista(db, sofia, { entryId }, new Date(T.getTime() + 2 * MIN))).toEqual({ kind: 'ya_tomado', classId: cls, reformerNumber: llena[0].reformerNumber });
       expect(await misReservas(sofia)).toHaveLength(1);
       expect(await saldo(sofia)).toBe(11);
-      expect(YA_TOMADO).toBe('Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.');
+      expect(YA_TOMADO).toBe('Ya tomaste este lugar.');
     });
 
     it('«No lo quiero» después de reservar la clase por su cuenta con la oferta en pie: no suelta nada y se lo dice', async () => {
