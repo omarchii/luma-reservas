@@ -1,3 +1,4 @@
+import { relojTexto, relojVozFrase, segundosRestantes } from '@/lib/alumna/espera-textos';
 import { MONTHS, daysBetween, studioDate, weekdayOf } from '@/lib/booking/time';
 
 const DIAS_CORTOS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -40,14 +41,14 @@ const ICONOS: Record<string, IconoAviso> = {
 /** El ícono de línea de cada aviso (`avFila` con `iconF: 'punto'`). */
 export const iconoDe = (kind: string): IconoAviso => ICONOS[kind] ?? 'campana';
 
-/** «1 nuevo», «2 nuevos»: el número de la página, del panel de la campana y del nombre de la campana. */
+/** «1 nuevo», «2 nuevos»: lo dice el nombre de la campana. En la página y en el panel basta el punto de cada aviso (D-63). */
 export const cuantosNuevos = (n: number): string => `${n} ${n === 1 ? 'nuevo' : 'nuevos'}`;
 
-/** «Te quedan 27 min para tomarlo» mientras la oferta siga en pie (minutos hacia arriba). */
-export function quedaParaTomarlo(hasta: Date | null, now: Date): string | null {
-  if (!hasta) return null;
-  const ms = hasta.getTime() - now.getTime();
-  if (ms <= 0) return null;
-  const min = Math.ceil(ms / 60_000);
-  return min === 1 ? 'Te queda 1 min para tomarlo' : `Te quedan ${min} min para tomarlo`;
+/**
+ * Lo que le queda a la oferta mientras siga en pie (D-63): el reloj solo, «26:41» (con 100 minutos o más, «3 h 7 min»,
+ * como la ventana), y la frase entera para el lector de pantalla.
+ */
+export function quedaParaTomarlo(hasta: Date | null, now: Date): { reloj: string; voz: string } | null {
+  const seg = hasta ? segundosRestantes(hasta.toISOString(), now.getTime()) : 0;
+  return seg > 0 ? { reloj: relojTexto(seg), voz: relojVozFrase(seg) } : null;
 }

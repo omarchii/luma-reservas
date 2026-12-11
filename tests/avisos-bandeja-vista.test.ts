@@ -39,9 +39,11 @@ describe('el ícono de cada aviso', () => {
 });
 
 describe('cuánto le queda a la oferta', () => {
-  it('en minutos hacia arriba; sin oferta o ya vencida, nada', () => {
-    expect(quedaParaTomarlo(new Date('2026-11-30T12:39:00Z'), NOW)).toBe('Te quedan 27 min para tomarlo');
-    expect(quedaParaTomarlo(new Date('2026-11-30T12:12:30Z'), NOW)).toBe('Te queda 1 min para tomarlo');
+  it('el reloj solo («26:41») y, para el lector de pantalla, la frase entera; sin oferta o ya vencida, nada (D-63)', () => {
+    expect(quedaParaTomarlo(new Date('2026-11-30T12:38:41Z'), NOW)).toEqual({ reloj: '26:41', voz: 'Te quedan 27 minutos para tomarlo' });
+    expect(quedaParaTomarlo(new Date('2026-11-30T12:12:30Z'), NOW)).toEqual({ reloj: '0:30', voz: 'Te quedan 30 segundos para tomarlo' });
+    // Con 100 minutos o más, en horas, como el reloj de la ventana (G25).
+    expect(quedaParaTomarlo(new Date('2026-11-30T15:19:00Z'), NOW)).toEqual({ reloj: '3 h 7 min', voz: 'Te quedan 3 horas 7 minutos para tomarlo' });
     expect(quedaParaTomarlo(new Date('2026-11-30T12:12:00Z'), NOW)).toBeNull();
     expect(quedaParaTomarlo(null, NOW)).toBeNull();
   });

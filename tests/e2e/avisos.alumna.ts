@@ -22,6 +22,22 @@ for (const [proyecto, ancho] of ANCHOS) {
       }
     });
 
+    // D-63: con la sesión cerrada, «Elegir qué me avisan» no sirve: solo «Entrar».
+    test('con la sesión cerrada, la bandeja dice «Entrar» y no trae «Elegir qué me avisan»', async ({ page }) => {
+      // La página abre con su sesión; la acción de la bandeja sale ya sin ella (se cerró en otra pestaña).
+      await page.route('**/*', async (route) => {
+        const r = route.request();
+        if (r.method() === 'POST' && r.headers()['next-action']) await route.continue({ headers: { ...(await r.allHeaders()), cookie: '' } });
+        else await route.fallback();
+      });
+      await visit(page, ancho === 'compu' ? '/paquetes' : '/avisos');
+      if (ancho === 'compu') await page.getByRole('button', { name: /^Tus avisos/ }).click();
+      const donde = ancho === 'compu' ? page.getByRole('dialog', { name: 'Tus avisos' }) : page.getByRole('main');
+      await expect(donde.getByRole('alert').getByRole('link', { name: 'Entrar' })).toBeVisible();
+      await expect(donde.getByRole('link', { name: 'Elegir qué me avisan' })).toHaveCount(0);
+      await page.unroute('**/*');
+    });
+
     if (ancho === 'compu') {
       test('abre la bandeja ahí mismo y la deja vista', async ({ page }) => {
         await visit(page, '/paquetes');
@@ -31,7 +47,8 @@ for (const [proyecto, ancho] of ANCHOS) {
         await campana.click();
         const panel = page.getByRole('dialog', { name: 'Tus avisos' });
         await expect(panel.getByText('Aceptamos tu pausa')).toBeVisible();
-        await expect(panel.getByText('2 nuevos')).toBeVisible();
+        // D-63: sin «2 nuevos»; lo dice el punto de cada aviso (y el nombre de la campana, al lector de pantalla).
+        await expect(panel.getByText(/\d nuevos?$/)).toHaveCount(0);
         await expect(panel.getByRole('region', { name: 'Nuevos' }).getByRole('link')).toHaveCount(2);
         await expect(page).toHaveURL(/\/paquetes$/);
         await revisarAccesibilidad(page);
@@ -97,8 +114,9 @@ for (const [proyecto, ancho] of ANCHOS) {
       await visit(page, '/avisos');
       const main = page.getByRole('main');
       await expect(main.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
-      // «2 nuevos» está dos veces (celular y computadora, una escondida por ancho): solo la que se ve.
-      await expect(main.getByText('2 nuevos').filter({ visible: true })).toHaveCount(1);
+      // D-63: sin «2 nuevos» ni «Marcar como leídos»: basta el punto de cada aviso, y se marcan solos al abrir.
+      await expect(main.getByText(/\d nuevos?$/)).toHaveCount(0);
+      await expect(main.getByText(/Marcar/)).toHaveCount(0);
       await expect(main.getByRole('region', { name: 'Nuevos' }).getByRole('link')).toHaveCount(2);
       // A12 del C8: los grupos son títulos de verdad bajo el h1; en computadora, «Qué te avisamos» también, con sus dos
       // partes debajo (h3). Se ven igual que antes.
@@ -112,14 +130,13 @@ for (const [proyecto, ancho] of ANCHOS) {
       if (ancho === 'cel') await expect(page.getByRole('button', { name: 'Cerrar tus avisos' })).toBeVisible();
       await revisarAccesibilidad(page);
       if (ancho === 'compu') {
-        // Como el dibujo (`avpc-a`): abrir la página los dejó vistos, pero mientras diga «2 nuevos» la campana del título
+        // Como el dibujo (`avpc-a`): abrir la página los dejó vistos, pero mientras enseñe «Nuevos» la campana del título
         // conserva su punto, y su panel enseña lo mismo que la página.
         const campana = page.getByRole('button', { name: /^Tus avisos/ });
         await expect(campana).toHaveAccessibleName('Tus avisos, 2 nuevos');
         await expect(campana.locator('i')).toHaveCount(1);
         await campana.click();
         const panel = page.getByRole('dialog', { name: 'Tus avisos' });
-        await expect(panel.getByText('2 nuevos')).toBeVisible();
         await expect(panel.getByRole('region', { name: 'Nuevos' }).getByRole('link')).toHaveCount(2);
         await page.keyboard.press('Escape');
         await expect(panel).toHaveCount(0);

@@ -13,7 +13,6 @@ import { ET } from '@/components/alumna/et';
 import { AppColumns } from '@/components/alumna/shell';
 import { useDesktop } from '@/components/alumna/use-desktop';
 import type { BandejaVista } from '@/lib/avisos/bandeja';
-import { cuantosNuevos } from '@/lib/avisos/bandeja-vista';
 import { cn } from '@/lib/utils';
 
 /**
@@ -26,9 +25,7 @@ import { cn } from '@/lib/utils';
 export function AvisosPagina({ vista, elegir, cabeceraElegir }: { vista: 'bandeja' | 'elegir'; elegir?: React.ReactNode; cabeceraElegir?: React.ReactNode }) {
   const desktop = useDesktop();
   const { unread } = useAvisos();
-  // «N nuevos» sale desde el principio con el número de la campana; luego, el de la respuesta (0 si no se pudo cargar).
-  const [nuevos, setNuevos] = useState(unread);
-  // Lo que enseña la bandeja: la campana del título (computadora) conserva su punto mientras diga «N nuevos».
+  // Lo que enseña la bandeja: la campana del título (computadora) conserva su punto mientras la página tenga «Nuevos».
   const [lista, setLista] = useState<BandejaVista | null>(null);
   // Llegó un aviso estando aquí (el número se vuelve a pedir al volver a la app): la bandeja se pide otra vez, así la
   // página, la campana y su panel dicen lo mismo. Mientras llega, la campana dice lo del servidor.
@@ -37,6 +34,8 @@ export function AvisosPagina({ vista, elegir, cabeceraElegir }: { vista: 'bandej
     setLista(null);
     setVuelta((v) => v + 1);
   }
+  // Con la sesión cerrada no va «Elegir qué me avisan»: sin entrar no sirve (D-63).
+  const [sinSesion, setSinSesion] = useState(false);
   const conBandeja = vista === 'bandeja' || desktop === true;
   // Crece desde la ✕ solo si se llegó tocando la campana; al volver con «atrás», al recargar o desde un aviso, entra quieta.
   const crece = useDesdeCampana() && vista === 'bandeja';
@@ -53,19 +52,18 @@ export function AvisosPagina({ vista, elegir, cabeceraElegir }: { vista: 'bandej
             <p className={cn(ET, 'hidden lg:block')}>
               <CuentaMigas et="Avisos" regresa={{ href: '/cuenta', nombre: 'Cuenta' }} />
             </p>
-            {nuevos ? <p className={cn(ET, 'lg:hidden')}>{cuantosNuevos(nuevos)}</p> : null}
             <h1 className="font-heading text-[30px] leading-[1.1] tracking-[-0.025em] lg:text-[40px]">Tus avisos</h1>
           </div>
           <CampanaPc pagina={lista} />
         </header>
-        {/* `.f2-nn`: 12 px más pegado al título y 8 a la bandeja. */}
-        {nuevos ? <p className="-mt-3 -mb-2 hidden text-sm leading-[1.45] text-(--a-txt2) lg:block">{cuantosNuevos(nuevos)}</p> : null}
-        {conBandeja ? <Bandeja key={vuelta} marcar onNuevos={setNuevos} onLista={setLista} /> : null}
+        {conBandeja ? <Bandeja key={vuelta} marcar onLista={setLista} onSinSesion={setSinSesion} /> : null}
         {/* `btn sec w`: de contorno, a lo ancho, con la campana de 16. */}
-        <Link href="/cuenta/avisos" className={cn(aButton({ variant: 'outline', block: true }), '[&_svg]:size-4 lg:hidden')}>
-          <Bell aria-hidden strokeWidth={1.6} />
-          Elegir qué me avisan
-        </Link>
+        {sinSesion ? null : (
+          <Link href="/cuenta/avisos" className={cn(aButton({ variant: 'outline', block: true }), '[&_svg]:size-4 lg:hidden')}>
+            <Bell aria-hidden strokeWidth={1.6} />
+            Elegir qué me avisan
+          </Link>
+        )}
       </div>
     </div>
   );

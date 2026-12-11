@@ -32,10 +32,11 @@ function Circulo({ icono: Icono }: { icono: LucideIcon }) {
 }
 
 /**
- * La bandeja. `marcar`: quien la ve la deja vista (el número de la campana y del ícono bajan a 0). `corto`: la de la campana.
+ * La bandeja. `marcar`: quien la ve la deja vista (el número de la campana y del ícono bajan a 0); no hay «Marcar como leídos». `corto`: la de la campana.
  * La petición se guarda en un `ref`: en `next dev` React monta dos veces (modo estricto) y una segunda petición ya
  * llegaría vista, sin «Nuevos». Los `ref` sobreviven a ese doble montaje; «Reintentar» la reemplaza.
- * `onLista`: la lista que llegó (o `null` si no se pudo). `inicial`: la que ya enseña la página (la campana dentro de Tus
+ * `onLista`: la lista que llegó (o `null` si no se pudo). `onSinSesion`: si la sesión se cerró (sin entrar, «Elegir qué me
+ * avisan» no sirve: quien la contiene quita su liga). `inicial`: la que ya enseña la página (la campana dentro de Tus
  * avisos de computadora); con ella no se pide nada: el servidor ya los marcó y una lista nueva diría «Ya los viste»
  * debajo de una página que dice «Nuevos».
  */
@@ -44,12 +45,14 @@ export function Bandeja({
   corto = false,
   onNuevos,
   onLista,
+  onSinSesion,
   inicial,
 }: {
   marcar: boolean;
   corto?: boolean;
   onNuevos?: (n: number) => void;
   onLista?: (v: BandejaVista | null) => void;
+  onSinSesion?: (sin: boolean) => void;
   inicial?: BandejaVista;
 }) {
   const { setUnread } = useAvisos();
@@ -63,9 +66,11 @@ export function Bandeja({
   const pedido = useRef<Promise<ActionResult<BandejaVista>> | null>(null);
   const avisar = useRef(onNuevos);
   const avisarLista = useRef(onLista);
+  const avisarSesion = useRef(onSinSesion);
   useEffect(() => {
     avisar.current = onNuevos;
     avisarLista.current = onLista;
+    avisarSesion.current = onSinSesion;
   });
 
   useEffect(() => {
@@ -87,16 +92,18 @@ export function Bandeja({
           setBadge(0);
         }
         if (!vivo) return;
-        // Sin sesión, «Reintentar» no sirve: se dice que entre de nuevo. Sin la lista, tampoco «N nuevos» (como el dibujo).
+        // Sin sesión, «Reintentar» no sirve: se dice que entre de nuevo. Sin la lista, la campana tampoco dice «N nuevos».
         if (!r.ok) {
           avisar.current?.(0);
           avisarLista.current?.(null);
+          avisarSesion.current?.(r.message === SESSION_CLOSED);
           return setEstado({ fase: r.message === SESSION_CLOSED ? 'sin-sesion' : 'error' });
         }
         setNow(new Date());
         setEstado({ fase: 'lista', items: r.data.items, nuevos: r.data.nuevos });
         avisar.current?.(r.data.nuevos);
         avisarLista.current?.(r.data);
+        avisarSesion.current?.(false);
       })
       .catch(() => {
         if (!vivo) return;
@@ -117,11 +124,12 @@ export function Bandeja({
     setIntento((i) => i + 1);
   };
 
-  // El contador de la oferta se pone al día solo.
+  // «Hace 5 min» se pone al día solo; con una oferta en pie, su reloj corre cada segundo.
+  const conReloj = estado.fase === 'lista' && estado.items.some((i) => quedaParaTomarlo(i.ofertaHasta, now) !== null);
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 30_000);
+    const t = setInterval(() => setNow(new Date()), conReloj ? 1_000 : 30_000);
     return () => clearInterval(t);
-  }, []);
+  }, [conReloj]);
 
   if (estado.fase === 'cargando') {
     // Nada el primer segundo; después, el esqueleto (`.f2-avk`): en tarjeta en la página y suelto en la campana.
@@ -223,11 +231,14 @@ function Fila({ item, nuevo, corto, now }: { item: BandejaItem; nuevo: boolean; 
             {nuevo ? <span className="sr-only">Nuevo: </span> : null}
             {item.title}
           </b>
-          {item.body ? <span className={CH}>{item.body}</span> : null}
+          {item.body ? <span className={cn(CH, 'wrap-anywhere')}>{item.body}</span> : null}
           {queda ? (
             <span className="inline-flex items-center gap-[5px] text-sm leading-[1.45] font-medium text-em">
-              <Clock aria-hidden className="size-3.5" strokeWidth={1.6} />
-              {queda}
+              <Clock aria-hidden className="size-3.5 shrink-0" strokeWidth={1.8} />
+              {/* D-63: el reloj solo; el lector de pantalla dice la frase entera. */}
+              <span role="timer" aria-label={queda.voz} className="font-semibold whitespace-nowrap tabular-nums">
+                {queda.reloj}
+              </span>
             </span>
           ) : null}
         </span>
