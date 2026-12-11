@@ -15,15 +15,15 @@ const COACH_CON_AJUSTES = con(...DEFAULT_ROLE_TEMPLATES.coach, 'galeria.editar')
 describe('las partes del panel, por permisos (spec §4; p5-cuentas.js:19-26)', () => {
   it('hoy: Clases y Alumnas aún no tienen pantalla y no salen', () => {
     expect(nombres(partesDe(de('duena')))).toEqual(['Inicio', 'Ajustes', 'Cuenta']);
-    expect(nombres(partesDe(de('recepcion')))).toEqual(['Inicio', 'Cuenta']);
+    expect(nombres(partesDe(de('recepcion')))).toEqual(['Inicio', 'Ajustes', 'Cuenta']);
     expect(nombres(partesDe(de('coach')))).toEqual(['Inicio', 'Mi perfil', 'Cuenta']);
     expect(nombres(partesDe(SIN_PUESTO))).toEqual(['Inicio', 'Cuenta']);
     expect(nombres(partesDe(SOFI))).toEqual(['Inicio', 'Ajustes', 'Cuenta']);
   });
   it('con todas las partes, en el orden del dibujo', () => {
     expect(nombres(partesDe(de('duena'), TODAS))).toEqual(['Inicio', 'Clases', 'Alumnas', 'Ajustes', 'Cuenta']);
-    // Recepción, hoy, no tiene ningún renglón de Ajustes: Paquetes y Políticas llegan con el plan de Ajustes.
-    expect(nombres(partesDe(de('recepcion'), TODAS))).toEqual(['Inicio', 'Clases', 'Alumnas', 'Cuenta']);
+    // Recepción ve Políticas (ajustes.ver, plan de Ajustes C5); Paquetes llega con C4.
+    expect(nombres(partesDe(de('recepcion'), TODAS))).toEqual(['Inicio', 'Clases', 'Alumnas', 'Ajustes', 'Cuenta']);
     expect(nombres(partesDe(de('coach'), TODAS))).toEqual(['Inicio', 'Mis clases', 'Mi perfil', 'Cuenta']);
     expect(nombres(partesDe(SIN_PUESTO, TODAS))).toEqual(['Inicio', 'Cuenta']);
     expect(nombres(partesDe(SOFI, TODAS))).toEqual(['Inicio', 'Ajustes', 'Cuenta']);
@@ -51,7 +51,7 @@ describe('la barra del celular: cuatro o menos, todas; si no, tres y «Más»', 
   };
   it('como en el dibujo', () => {
     expect(barra(de('duena'))).toEqual([['Inicio', 'Clases', 'Alumnas'], ['Ajustes', 'Cuenta']]);
-    expect(barra(de('recepcion'))).toEqual([['Inicio', 'Clases', 'Alumnas', 'Cuenta'], []]);
+    expect(barra(de('recepcion'))).toEqual([['Inicio', 'Clases', 'Alumnas'], ['Ajustes', 'Cuenta']]);
     expect(barra(de('coach'))).toEqual([['Inicio', 'Mis clases', 'Mi perfil', 'Cuenta'], []]);
     expect(barra(SOFI)).toEqual([['Inicio', 'Ajustes', 'Cuenta'], []]);
     expect(barra(SIN_PUESTO)).toEqual([['Inicio', 'Cuenta'], []]);
