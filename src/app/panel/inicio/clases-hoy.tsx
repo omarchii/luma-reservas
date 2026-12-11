@@ -15,9 +15,9 @@ import type { Vista } from './vistas';
 
 /**
  * Las clases de hoy (spec 5.5). En celular, una tarjeta por cada una que todavía no termina (`claseCel`, libre-d.js:130;
- * `.d-cc`, libre-d.css:173-180, y más juntas, :584-586); en computadora, todas, en renglones dentro de la tarjeta
- * (`hoyLista` y `clasePc`, libre-d.js:154, 199; `.d-fr`, libre-d.css:182-200). Es una sola lista: el ancho de su lugar elige la
- * forma, y a 1024 con el menú abierto, donde el renglón del dibujo no cabe, toma la de la tarjeta.
+ * `.d-cc`, libre-d.css:173-180, y más juntas, :584-586); en tableta, las mismas de dos en dos (`clCel8`, p9-inicio.js:85;
+ * p9-inicio.css:116-120); en computadora, todas, en renglones dentro de la tarjeta (`clPc8`, p9-inicio.js:101; `.d-fr`,
+ * libre-d.css:182-200), y con la lista a 470 o menos (1024 con el menú abierto) el renglón se aprieta (p9-inicio.css:81-85).
  * Con otras en pie, una cancelada sale tachada, como en Clases (p1-linea.css:135-139).
  */
 export const VistaClases: Vista<'clases'> = ({ datos, quien, ahora }) => {
@@ -28,6 +28,11 @@ export const VistaClases: Vista<'clases'> = ({ datos, quien, ahora }) => {
   const enPie = datos.filter((c) => c.status === 'programada');
   const hay = enPie.length > 0;
   const acabaron = hay && enPie.every((c) => c.terminada);
+  // «Ver todo el día» solo mientras falte alguna (p9-inicio.js:87): ni sin clases ni cuando ya terminaron todas.
+  const verDia = !esCoach && hay && !acabaron;
+  // En tableta van de dos en dos y la que sobra va al centro (p9-inicio.css:119). Cuentan las que se ven: las que no han terminado.
+  const aLaVista = datos.filter((c) => !c.terminada);
+  const sola = aLaVista.length % 2 === 1 ? aLaVista.at(-1)?.id : undefined;
   const liga = (href: string, texto: string, className: string) => (
     // Sin sumarle alto al renglón del título (`.d-sec .c-tx`, libre-d.css:23), y los 44 para el dedo.
     <Link href={href} className={cn(buttonVariants({ variant: 'link' }), className)}>
@@ -40,8 +45,8 @@ export const VistaClases: Vista<'clases'> = ({ datos, quien, ahora }) => {
       {...titulosDeClases(quien)}
       liga={
         <>
-          {/* Con `datos` y no con `hay`: si se canceló todo, en Clases se ve qué pasó. */}
-          {!esCoach && datos.length > 0 && liga(hrefDelDia(studioDate(ahora)), 'Ver todo el día', '-my-2 lg:hidden')}
+          {/* En tableta baja al centro, después de las tarjetas. */}
+          {verDia && liga(hrefDelDia(studioDate(ahora)), 'Ver todo el día', '-my-2 min-[600px]:hidden')}
           {/* Con 8 menos de lado, a 1024 cabe junto al título sin partirlo. */}
           {liga(HREF_SEMANA, 'Ver la semana', '-my-2.5 -ml-2 max-lg:hidden')}
         </>
@@ -55,27 +60,50 @@ export const VistaClases: Vista<'clases'> = ({ datos, quien, ahora }) => {
         </Vacio>
       )}
       {hay && (
-        <ul className={cn('flex flex-col gap-2 lg:-mx-4 lg:-mb-4 lg:gap-0', acabaron && 'max-lg:hidden')}>
+        // `fila`: el ancho de la lista en computadora es el de `.d-lst` del dibujo (su tarjeta menos 8 de cada lado), el que mide su `@container`.
+        <ul
+          className={cn(
+            'flex flex-col gap-2 lg:@container/fila lg:-mx-4 lg:-mb-4 lg:gap-0',
+            // Ya terminadas todas, en celular y tableta solo va la frase (la rejilla de la tableta le ganaría a `hidden`).
+            acabaron ? 'max-lg:hidden' : 'min-[600px]:max-lg:grid min-[600px]:max-lg:grid-cols-2 min-[600px]:max-lg:gap-3',
+          )}
+        >
           {datos.map((c, i) => (
             <li
               key={c.id}
               style={{ '--i': Math.min(i, 4) } as React.CSSProperties}
               // La línea entre dos renglones, a 16 de cada lado (`.d-fr+.d-fr::before`, libre-d.css:185).
-              className={cn('rise relative lg:not-first:before:absolute lg:not-first:before:inset-x-4 lg:not-first:before:top-0 lg:not-first:before:border-t lg:not-first:before:border-line', c.terminada && 'max-lg:hidden')}
+              className={cn(
+                'rise relative lg:not-first:before:absolute lg:not-first:before:inset-x-4 lg:not-first:before:top-0 lg:not-first:before:border-t lg:not-first:before:border-line',
+                c.terminada && 'max-lg:hidden',
+                c.id === sola && 'min-[600px]:max-lg:col-span-2 min-[600px]:max-lg:w-[calc(50%-6px)] min-[600px]:max-lg:justify-self-center',
+              )}
             >
               <UnaClase clase={c} esCoach={esCoach} ahora={ahora} sigue={c.id === sigue} />
             </li>
           ))}
         </ul>
       )}
+      {/* «Ver todo el día» en tableta: al centro, después de las tarjetas (`.p9-vd`, p9-inicio.css:120). */}
+      {verDia && <p className="mt-1.5 -mb-1.5 hidden justify-center min-[600px]:max-lg:flex">{liga(hrefDelDia(studioDate(ahora)), 'Ver todo el día', '')}</p>}
     </Marco>
   );
 };
 
-/** Sin clases que enseñar: su ícono y una frase (propuestas de la spec, 5.5). En celular lleva su tarjeta. */
+/**
+ * Sin clases que enseñar: su ícono y una frase (`.p9-lin`, p9-inicio.css:47-50). En celular lleva su tarjeta (`.d-tj.p9-lt`), en
+ * tableta va al centro; en computadora, dentro de la lista (`.p9-lp`, p9-inicio.css:50): su ícono, a 55 del centro del título
+ * (el renglón del título del dibujo mide 56 por la liga de 44), y 20 sobre la orilla.
+ */
 function Vacio({ icono, className, children }: { icono: React.ReactNode; className?: string; children: React.ReactNode }) {
   return (
-    <div data-vacio="" className={cn('flex items-center gap-3 max-lg:rounded-card max-lg:bg-surface max-lg:p-4 max-lg:shadow-card', className)}>
+    <div
+      data-vacio=""
+      className={cn(
+        'flex items-center gap-3 max-lg:rounded-card max-lg:bg-surface max-lg:px-[18px] max-lg:py-3.5 max-lg:shadow-card min-[600px]:max-lg:justify-center lg:mt-[7px] lg:-mb-1',
+        className,
+      )}
+    >
       <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-background shadow-[inset_0_0_0_1px_var(--line)] [&_svg]:size-5 [&_svg]:stroke-[1.8]">
         {icono}
       </span>
@@ -107,16 +135,21 @@ function lugaresDe(c: ClaseEquipo): string {
   return c.ocupados === 0 ? 'Nadie reservó' : n === 1 ? 'Llegó 1' : `Llegaron ${n}`;
 }
 
-/** El renglón del dibujo (`.d-fr`), solo si cabe entero: la hora, la foto, el nombre, los lugares y la flecha. */
-const ANCHA = 'hidden lg:@min-[28rem]/clases:flex';
+/**
+ * El renglón del dibujo (`.d-fr`), en toda la computadora: la hora, la foto, el nombre, los lugares y la flecha. Con la lista a
+ * 470 o menos (`@max-[29.4375rem]/fila`, en rem para que crezca con la letra «Más grande») se van la foto y la flecha antes
+ * que encimar, y la hora baja a 22 (p9-inicio.css:85). Las clases van escritas enteras: Tailwind no ve las que se arman con
+ * una plantilla.
+ */
 
 function UnaClase({ clase: c, esCoach, ahora, sigue }: { clase: ClaseEquipo; esCoach: boolean; ahora: Date; sigue: boolean }) {
   const cancelada = c.status === 'cancelada';
   const cuando = cancelada ? null : cuandoEs(c, ahora, sigue);
   const lugares = cancelada ? null : lugaresDe(c);
-  // «con Mary Tere», como el dibujo y la frase de la foto. A la coach, sus alumnas en lugar de su propio nombre; de una
+  // «con Mary Tere», como el dibujo y la frase de la foto. A la coach, sus alumnas en lugar de su propio nombre, también ya
+  // terminada (`nAl`, p9-inicio.js:112: «Llegaron 5» va a la derecha); sin reservas, «Nadie reservó» lo dice todo. De una
   // cancelada no queda nadie que contar.
-  const quien = !esCoach ? `con ${c.coach.short}` : cancelada ? null : conLista(c) ? lugares : plural(c.ocupados, 'alumna', 'alumnas');
+  const quien = !esCoach ? `con ${c.coach.short}` : cancelada ? null : conLista(c) && c.ocupados === 0 ? lugares : plural(c.ocupados, 'alumna', 'alumnas');
   // En el renglón ancho, abajo del nombre va cómo va o cuántos quedan; si está llena, nada: ya lo dice «Llena», a la derecha.
   const quedan = cancelada || cuando || !hayLugarLibre(c) ? null : textoLugares(c);
   const aLaDerecha = lugares === quien ? null : lugares;
@@ -134,9 +167,12 @@ function UnaClase({ clase: c, esCoach, ahora, sigue }: { clase: ClaseEquipo; esC
     >
       <span
         className={cn(
-          'flex min-h-20 flex-wrap items-center gap-x-3.5 gap-y-1 py-3 pr-4.5 lg:min-h-[4.125rem] lg:px-4 lg:py-2 lg:@min-[28rem]/clases:hidden',
-          // Sin la foto, 20 (`.d-cc.sinf`). En un celular angosto o con la letra «Más grande», la foto es lo primero que se quita.
-          esCoach ? 'pl-5' : 'pl-3 max-lg:@max-[19rem]/clases:pl-5 max-lg:@max-[19rem]/clases:[&_[data-foto]]:hidden',
+          'flex min-h-20 flex-wrap items-center gap-x-3.5 gap-y-1 py-3 pr-4.5 lg:hidden',
+          // Sin la foto, 20 (`.d-cc.sinf`). En un celular angosto o con la letra «Más grande», la foto es lo primero que se quita; en
+          // la tableta angosta (la lista de menos de 604) también, porque dos no caben con ella (p9-inicio.css:118).
+          esCoach
+            ? 'pl-5'
+            : 'pl-3 max-lg:@max-[19rem]/clases:pl-5 max-lg:@max-[19rem]/clases:[&_[data-foto]]:hidden min-[600px]:max-lg:@max-[604px]/clases:pl-5 min-[600px]:max-lg:@max-[604px]/clases:[&_[data-foto]]:hidden',
         )}
       >
         {foto && <span data-foto="" className="contents">{foto}</span>}
@@ -150,18 +186,24 @@ function UnaClase({ clase: c, esCoach, ahora, sigue }: { clase: ClaseEquipo; esC
           {marca}
         </span>
       </span>
-      <span className={cn(ANCHA, 'min-h-[4.125rem] items-center gap-4.5 px-4 py-2')}>
-        <Hora time={c.time} tachada={cancelada} className="w-32 shrink-0 text-[1.875rem]" />
-        {foto}
+      <span className="hidden min-h-[4.125rem] items-center gap-4.5 px-4 py-2 lg:flex @max-[29.4375rem]/fila:gap-2.5 @max-[29.4375rem]/fila:px-2.5">
+        <Hora time={c.time} tachada={cancelada} className="w-32 shrink-0 text-[1.875rem] @max-[29.4375rem]/fila:w-auto @max-[29.4375rem]/fila:min-w-[5.125rem] @max-[29.4375rem]/fila:text-[1.375rem]" />
+        {foto && (
+          <span data-foto="" className="contents @max-[29.4375rem]/fila:hidden">
+            {foto}
+          </span>
+        )}
         <span className="flex min-w-0 flex-1 flex-col items-start gap-px leading-[1.35]">
-          {quien && <b className="text-[1.0625rem] font-medium [overflow-wrap:anywhere]">{quien}</b>}
+          {/* Cabe en un renglón con los nombres de siempre. Si no cabe (un nombre muy largo, o la letra «Más grande»), parte en dos y
+              no se corta con «…» como en p9-inicio.css:84: «nada se corta» (CLAUDE.md, «Todas las pantallas son responsivas»). */}
+          {quien && <b className="max-w-full text-[1.0625rem] font-medium [overflow-wrap:anywhere]">{quien}</b>}
           {marca ?? (quedan && <span className="text-[0.875rem] text-muted-ink">{quedan}</span>)}
         </span>
         {aLaDerecha && <b className="text-[0.9375rem] font-medium whitespace-nowrap">{aLaDerecha}</b>}
         <ChevronRight
           aria-hidden
           strokeWidth={1.8}
-          className="size-[1.125rem] shrink-0 text-muted-ink transition-transform duration-200 ease-ui group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
+          className="size-[1.125rem] shrink-0 text-muted-ink transition-transform duration-200 ease-ui group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0 @max-[29.4375rem]/fila:hidden"
         />
       </span>
     </Link>
@@ -180,16 +222,17 @@ function Hora({ time, tachada, className }: { time: string; tachada: boolean; cl
   );
 }
 
-/** Cómo va, con su punto tierra (`.d-cu-t`, libre-d.css:17-18), que late mientras sigue o está en curso (:530). */
+/**
+ * Cómo va, con su punto tierra (`.d-cu-t`, libre-d.css:17-18), que late mientras sigue o está en curso (:530). «Ya terminó»
+ * va en gris, sin punto y sin peso (`.d-cu-t.no`, libre-d.css:19; elección 3 del bloque 9): el punto queda para lo que pasa.
+ */
 function Cuando({ texto }: { texto: string }) {
+  if (texto === 'Ya terminó') return <span className="text-[0.875rem] whitespace-nowrap text-muted-ink">{texto}</span>;
   return (
     <span className="inline-flex items-center gap-[0.4375rem] text-[0.875rem] font-medium whitespace-nowrap text-em">
       <i
         aria-hidden
-        className={cn(
-          'relative size-2 shrink-0 rounded-full bg-em',
-          texto !== 'Ya terminó' && "motion-safe:after:absolute motion-safe:after:inset-0 motion-safe:after:animate-ping motion-safe:after:rounded-full motion-safe:after:bg-em motion-safe:after:[animation-duration:2.2s] motion-safe:after:content-['']",
-        )}
+        className="relative size-2 shrink-0 rounded-full bg-em motion-safe:after:absolute motion-safe:after:inset-0 motion-safe:after:animate-ping motion-safe:after:rounded-full motion-safe:after:bg-em motion-safe:after:[animation-duration:2.2s] motion-safe:after:content-['']"
       />
       {texto}
     </span>
