@@ -54,11 +54,31 @@ export async function quitarPuestoConPantalla(page: Page, clave: string) {
 /** Agregar persona (B6), con ese puesto ya elegido. */
 export const nuevaCon = (clave: string) => `/panel/usuarios/nueva?puesto=${clave}`;
 
-/** Invita a alguien a ese puesto desde Agregar persona (B6) y espera su cuenta. */
-export async function invitar(page: Page, clave: string, nombre: string, correo: string) {
+/** Invita a alguien a ese puesto desde Agregar persona (B6) y espera su cuenta; da su dirección. */
+export async function invitar(page: Page, clave: string, nombre: string, correo: string): Promise<string> {
   await visit(page, nuevaCon(clave));
   await page.getByLabel('Nombre', { exact: true }).fill(nombre);
   await page.getByLabel('Correo', { exact: true }).fill(correo);
   await page.getByRole('button', { name: 'Mandar invitación' }).click();
   await expect(page).toHaveURL(/\/panel\/usuarios\/[0-9a-f-]{36}$/);
+  return new URL(page.url()).pathname;
+}
+
+/** Pasa a una persona a Coach desde su cuenta («Su puesto») y le cancela la invitación: su puesto queda sin nadie y se puede quitar. */
+export async function sacarDeSuPuesto(page: Page, cuenta: string, nombre: string) {
+  await visit(page, cuenta);
+  await page.getByRole('button', { name: 'Su puesto', exact: true }).click();
+  const hoja = page.getByRole('dialog', { name: `El puesto de ${nombre}` });
+  await hoja.getByRole('radio', { name: 'Coach', exact: true }).click();
+  await hoja.getByRole('button', { name: 'Pasarla a Coach' }).click();
+  await expect(page.getByText(`Listo. ${nombre} pasó a Coach.`)).toBeVisible();
+  await expect(hoja).toHaveCount(0);
+  await cancelarInvitacion(page, nombre);
+}
+
+/** En la cuenta de alguien con su invitación pendiente: la cancela. */
+export async function cancelarInvitacion(page: Page, nombre: string) {
+  await page.getByRole('button', { name: 'Cancelar la invitación' }).click();
+  await page.getByRole('dialog', { name: `¿Cancelar la invitación de ${nombre}?` }).getByRole('button', { name: 'Sí, cancelarla' }).click();
+  await expect(page.getByText(`Listo. Se canceló la invitación de ${nombre}.`)).toBeVisible();
 }

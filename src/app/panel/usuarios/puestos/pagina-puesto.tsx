@@ -12,6 +12,7 @@ import { Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { GrupoPermisos, IconoGrupo } from '@/components/panel/puestos/grupo-permisos';
 import { CrumbName } from '@/components/shell/breadcrumbs';
+import { useTerminarEn } from '@/components/shell/use-regresar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { ActionResult } from '@/lib/action-result';
@@ -20,7 +21,7 @@ import { CURVA_UI } from '@/lib/curva';
 import { conDetalle, intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { PERMISSION_GROUPS } from '@/lib/permissions/groups';
-import { permisosHref } from '@/lib/puestos/direccion';
+import { leerPermisos, permisosHref } from '@/lib/puestos/direccion';
 import { cuentaDeGrupo, textoDeCuenta } from '@/lib/puestos/grupos';
 import { NOMBRE_MAX, limpiarNombre } from '@/lib/puestos/nombres';
 import { cn } from '@/lib/utils';
@@ -126,10 +127,11 @@ function Cambia({ clave, brinco = false, className, children }: { clave: string 
  * (`puesto` null) o «con qué empieza» uno que existe. Con lugar, los grupos a la izquierda con «N de M» y los permisos
  * del elegido a la derecha (b3-per b5-pu2); sin lugar, los grupos en desplegables, como en celular (duda nueva:
  * desplegables cuando no caben dos columnas). Al crear, a «Personas» con ese puesto en el filtro; al guardar o quitar,
- * a «Puestos» (decisión 27): `router.replace`, para que Atrás no regrese a una página ya guardada o quitada.
+ * a «Puestos» (decisión 27): `useTerminarEn`, para que ni Atrás ni la ✕ regresen a una página ya guardada o quitada.
  */
 export function PaginaPuesto({ puesto, gente, textos }: { puesto: PuestoEnPantalla | null; /** Quién lo tiene al abrir la página: si hay alguien, «Quitar este puesto» ya no pregunta. */ gente?: GenteDelPuesto; textos: { yaNoExiste: string } }) {
   const router = useRouter();
+  const terminarEn = useTerminarEn();
   const nuevo = puesto === null;
   const nombreEditable = puesto === null || !puesto.deSiempre;
   const [base, setBase] = useState({ nombre: puesto?.nombre ?? '', permisos: puesto?.permisos ?? [], marca: puesto?.marca ?? '' });
@@ -196,10 +198,13 @@ export function PaginaPuesto({ puesto, gente, textos }: { puesto: PuestoEnPantal
     if (!yaNoExiste) setError(null);
   }
 
-  function terminar(texto: string, destino: string) {
+  /** A «Puestos» o, con `creado`, a «Personas» con ese puesto en el filtro. «Puestos» vuelve como estaba, con el filtro que tenía «Personas» (decisión 21). */
+  function terminar(texto: string, creado?: string) {
     setHecho(true); // ya no pregunta al salir
     avisarListo(texto);
-    if (sigueAqui.current) router.replace(destino);
+    if (!sigueAqui.current) return;
+    if (creado) terminarEn(permisosHref({ puesto: creado }));
+    else terminarEn(permisosHref({ lado: 'puestos' }), (q) => leerPermisos(q).lado === 'puestos');
   }
 
   function fallo(r: Extract<ActionResult, { ok: false }> | null) {
@@ -227,11 +232,11 @@ export function PaginaPuesto({ puesto, gente, textos }: { puesto: PuestoEnPantal
     const van = [...prendidos];
     if (puesto === null) {
       const r = await intentar(() => crearPuestoAction({ nombre, permisos: van }));
-      if (r?.ok) return terminar(listoAlCrear(r.data.nombre), permisosHref({ puesto: r.data.clave })); // `guardando` se queda mientras cambia de pantalla
+      if (r?.ok) return terminar(listoAlCrear(r.data.nombre), r.data.clave); // `guardando` se queda mientras cambia de pantalla
       fallo(r);
     } else {
       const r = await intentar(() => guardarPuestoAction({ clave: puesto.clave, nombre: nombreEditable ? nombre : undefined, permisos: van, marca: base.marca }));
-      if (r?.ok) return terminar(listoAlGuardar(base.nombre, r.data), permisosHref({ lado: 'puestos' }));
+      if (r?.ok) return terminar(listoAlGuardar(base.nombre, r.data));
       fallo(r);
     }
     enVuelo.current = false;
@@ -244,7 +249,7 @@ export function PaginaPuesto({ puesto, gente, textos }: { puesto: PuestoEnPantal
     setErrorQuitar(null);
     const r = await intentar(() => quitarPuestoAction({ clave: puesto.clave }));
     if (r?.ok) {
-      if (r.data.tipo === 'quitado') return terminar(listoAlQuitar(r.data.nombre), permisosHref({ lado: 'puestos' }));
+      if (r.data.tipo === 'quitado') return terminar(listoAlQuitar(r.data.nombre));
       setHoja(r.data); // alguien entró mientras tanto: la misma hoja cambia (lo frenó la llave del servidor)
     } else {
       if (r?.message === textos.yaNoExiste) setYaNoExiste(true);
