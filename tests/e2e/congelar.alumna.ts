@@ -346,8 +346,8 @@ test.describe('Congelar: sin paquete', () => {
 // suyo y el aviso del vencimiento (scripts/e2e-prepare.ts: `congela-revision`, `-aceptada`, `-nosepudo`, `-usada`,
 // `-fila` y `-vence`).
 
-/** Pausa aceptada que todavía no empieza (revisión C3): las fechas sin el día de la semana. */
-const ACEPTADA = /^Del .+\. Esos días no corren y no podrás reservar\.$/;
+/** Pausa aceptada que todavía no empieza (revisión C3): solo las fechas, sin el día de la semana ni frase de apoyo. */
+const ACEPTADA = /^Del [^.]+\.$/;
 
 const ESTADOS: [string, string, string | null][] = [
   ['revision', 'Tu solicitud está en revisión.', 'Retirar solicitud'],
@@ -394,7 +394,7 @@ for (const [cuenta, titulo, accion] of ESTADOS) {
 test.describe('Pausa aceptada en Mis clases y en Paquetes', () => {
   test.use({ storageState: auth2d('congela-aceptada') });
 
-  test('en Mis clases, solo las fechas; en el boleto de Paquetes, con la frase (revisión C3 y dibujo de la 4c)', async ({ page }) => {
+  test('en Mis clases y en el boleto de Paquetes, solo las fechas (revisión C3 y dibujo de la 4c)', async ({ page }) => {
     await visit(page, '/mis-clases');
     await expect(page.getByText('Pausa aceptada', { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText(/^(Del .+ al|El) \d+ de [a-z]+\.$/).filter({ visible: true })).toHaveCount(1);

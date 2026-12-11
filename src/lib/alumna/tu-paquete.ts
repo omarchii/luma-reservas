@@ -169,8 +169,8 @@ export type TuPaqueteVista = {
   aviso: { icono: 'cal'; texto: string } | null;
   /**
    * H3: el estado de la pausa en palabras, con un solo paquete; al tocarlo lleva a Mis clases. `detalle`: un segundo
-   * renglón, en la pausa aceptada que todavía no empieza («Del 8 al 12 de diciembre. Esos días no corren y no podrás
-   * reservar.», revisión C3). Con varios es null: lo dice cada renglón (D-63).
+   * renglón, en la pausa aceptada que todavía no empieza («Del 8 al 12 de diciembre.», revisión C3; sin frase de
+   * apoyo desde el 2026-12-11). Con varios es null: lo dice cada renglón (D-63).
    */
   estado: { texto: string; detalle: string | null; href: '/mis-clases' } | null;
   /** Decisión 7: «Después: Paquete 12 clases», sin la frase. */
