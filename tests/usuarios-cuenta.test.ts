@@ -81,8 +81,8 @@ describe('textos', () => {
     expect(cuandoSeMando(new Date('2026-11-23T15:00:00Z'), ahora)).toBe('el 23 de noviembre');
     // Otro mes, aunque sea dentro de los seis días.
     expect(cuandoSeMando(new Date('2026-11-30T15:00:00Z'), new Date('2026-12-03T15:00:00Z'))).toBe('el 30 de noviembre');
-    // Otro año: con el año (`longDateShort`).
-    expect(cuandoSeMando(new Date('2026-12-30T15:00:00Z'), new Date('2027-01-03T15:00:00Z'))).toBe('el 30 de diciembre de 2026');
+    // Otro año: también sin el año.
+    expect(cuandoSeMando(new Date('2026-12-30T15:00:00Z'), new Date('2027-01-03T15:00:00Z'))).toBe('el 30 de diciembre');
   });
   it('los días son los de Cancún, no los de la hora universal', () => {
     // Las 11 de la noche del 30 de noviembre allá ya son diciembre en hora universal.
@@ -92,8 +92,10 @@ describe('textos', () => {
     expect(cuandoSeMando(new Date('2026-12-01T15:00:00Z'), new Date('2026-12-08T15:00:00Z'))).toBe('el 1 de diciembre');
   });
   it('el aviso al mandar la invitación: «otra vez» solo si ya había salido (el usuario, 2026-12-11)', () => {
-    expect(avisoAlMandar(cuenta({ nombre: 'Abril', invitacion: null }))).toBe('Listo. Le mandamos la invitación a Abril.');
-    expect(avisoAlMandar(cuenta({ nombre: 'Ross', invitacion: 'el lunes 7' }))).toBe('Listo. Le mandamos la invitación otra vez a Ross.');
+    expect(avisoAlMandar(cuenta({ nombre: 'Abril', invitacion: null }), 'reenviar')).toBe('Listo. Le mandamos la invitación a Abril.');
+    expect(avisoAlMandar(cuenta({ nombre: 'Ross', invitacion: 'el lunes 7' }), 'reenviar')).toBe('Listo. Le mandamos la invitación otra vez a Ross.');
+    // Volver a invitarla: ya se le invitó, aunque al desactivarla se borró su enlace.
+    expect(avisoAlMandar(cuenta({ nombre: 'Sara', estado: 'desactivada', nuncaEntro: true, invitacion: null }), 'reinvitar')).toBe('Listo. Le mandamos la invitación otra vez a Sara.');
   });
   it('el error de red, con la frase del dibujo', () => {
     expect(NO_SE_PUDO_GUARDAR).toBe('No se pudo guardar. Revisa tu internet y vuelve a intentar.');

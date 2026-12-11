@@ -108,9 +108,9 @@ export function SuCuenta({ cuenta, acciones, esTuya, como, alAbrir, alCerrar }: 
   function tocar(a: Accion) {
     switch (a) {
       case 'reenviar':
-        return void correr(a, () => resendInviteAction(cuenta.id), avisoAlMandar(cuenta));
+        return void correr(a, () => resendInviteAction(cuenta.id), avisoAlMandar(cuenta, a));
       case 'reinvitar':
-        return void correr(a, () => volverAInvitarAction(cuenta.id), avisoAlMandar(cuenta));
+        return void correr(a, () => volverAInvitarAction(cuenta.id), avisoAlMandar(cuenta, a));
       case 'reactivar':
         return void correr(a, () => setActiveAction(cuenta.id, true), `Listo. ${cuenta.nombre} puede entrar otra vez.`);
       case 'verComo':

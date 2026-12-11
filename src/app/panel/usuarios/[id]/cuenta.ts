@@ -1,4 +1,4 @@
-import { dayLabel, longDateShort, STUDIO_TZ } from '@/lib/dates';
+import { dayLabel, STUDIO_TZ } from '@/lib/dates';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { fraseDePuesto } from '@/lib/puestos/frase';
 import type { PuestoVista } from '@/lib/puestos/nombres';
@@ -58,16 +58,20 @@ export function distintosDe(c: Pick<CuentaVista, 'puesto' | 'permisos'>, esTuya:
 export const textoCambios = (n: number) => `${n} ${n === 1 ? 'cambio' : 'cambios'}`;
 export const textoPermisos = (n: number) => `${n} ${n === 1 ? 'permiso' : 'permisos'}`;
 
-/** El aviso al mandarla o volver a invitarla: «otra vez» solo si ya había salido una (el usuario, 2026-12-11). */
-export const avisoAlMandar = (c: Pick<CuentaVista, 'nombre' | 'invitacion'>) =>
-  `Listo. Le mandamos la invitación ${c.invitacion ? 'otra vez ' : ''}a ${c.nombre}.`;
+/**
+ * El aviso al mandarla o volver a invitarla: «otra vez» solo si ya había salido una (el usuario, 2026-12-11). Volver a
+ * invitarla siempre lo dice: a una desactivada que nunca entró ya se le invitó, pero al desactivarla se borró su enlace
+ * (`invitacion` llega null).
+ */
+export const avisoAlMandar = (c: Pick<CuentaVista, 'nombre' | 'invitacion'>, a: 'reenviar' | 'reinvitar') =>
+  `Listo. Le mandamos la invitación ${a === 'reinvitar' || c.invitacion ? 'otra vez ' : ''}a ${c.nombre}.`;
 
 /** El día de Cancún como número: para contar días y comparar meses. */
 const DIA = new Intl.DateTimeFormat('en-CA', { timeZone: STUDIO_TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
 
 /**
  * «hoy», «ayer» o «el lunes 7» (el dibujo, p5-v2.js:251), para «Se mandó …» y «La invitación se mandó …». Más de seis días
- * atrás, o en otro mes, «el 23 de noviembre», sin el día de la semana (el usuario, 2026-12-11); de otro año, con el año.
+ * atrás, o en otro mes, «el 23 de noviembre»: el día y el mes, sin el día de la semana ni el año (el usuario, 2026-12-11).
  */
 export function cuandoSeMando(fecha: Date, ahora = new Date()): string {
   const d = dayLabel(fecha, ahora);
@@ -75,7 +79,8 @@ export function cuandoSeMando(fecha: Date, ahora = new Date()): string {
   if (d === 'Ayer') return 'ayer';
   const [dia, hoy] = [DIA.format(fecha), DIA.format(ahora)];
   const cerca = dia.slice(0, 7) === hoy.slice(0, 7) && Date.parse(hoy) - Date.parse(dia) <= 6 * 24 * 60 * 60 * 1000;
-  return `el ${cerca ? d.replace(/ de \S+$/, '') : longDateShort(fecha, ahora)}`;
+  // `d` es «lunes 23 de noviembre»: cerca, sin el mes; si no, sin el día de la semana.
+  return `el ${cerca ? d.replace(/ de \S+$/, '') : d.replace(/^\S+ /, '')}`;
 }
 
 /** Los puestos de «Su puesto», en el orden de `listarPuestos`, cada uno con su frase. */

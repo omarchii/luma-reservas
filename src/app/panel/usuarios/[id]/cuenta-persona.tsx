@@ -17,7 +17,7 @@ import { accionesDe, type CuentaVista, type OpcionPuesto } from './cuenta';
 import { PasoSuPuesto } from './hoja-su-puesto';
 import { PasoAbierto, PasoCancelar, PasoDatos, PasoDesactivar, PasoFicha } from './hojas-cuenta';
 import { EstadoCuenta } from '../estado-cuenta';
-import { guardarMientrasSeVe, listaAntesDe, marcarDetras } from '../lista-detras';
+import { listaAntesDe, marcarDetras, seVeLaHoja } from '../lista-detras';
 import { textoDeInvitada, type FilaPersona, type PuestoEnPermisos } from '../personas';
 import { VistaPermisos } from '../users-view';
 import { TARJETA } from './piezas';
@@ -86,7 +86,7 @@ function PermisosDetras({ id, filas, puestos }: { id: string } & NonNullable<Pro
   useLayoutEffect(() => {
     if (window.scrollY !== alto) window.scrollTo(0, alto); // al recargar; al tocarla, ya está ahí
   }, [alto]);
-  useLayoutEffect(() => guardarMientrasSeVe(antes), [antes]);
+  useLayoutEffect(() => seVeLaHoja(antes), [antes]);
   useLayoutEffect(() => marcarDetras({ filas, puestos, busqueda, alto }), [filas, puestos, busqueda, alto]);
   return (
     <div aria-hidden inert>

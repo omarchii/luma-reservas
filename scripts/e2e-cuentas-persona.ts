@@ -69,8 +69,8 @@ export async function sembrarCuentasDePersona(db: Db): Promise<void> {
       .update(user)
       .set({ role: s.puesto, active: s.estado !== 'desactivada', emailVerified: !sinEntrar, lastSignInAt: sinEntrar ? null : new Date(ahora - DIA) })
       .where(eq(user.id, id));
-    if (sinEntrar && s.sinMandar) {
-      // Sin enlace: su cuenta dice «Falta mandar su invitación».
+    if (sinEntrar && (s.sinMandar || s.estado === 'desactivada')) {
+      // Sin enlace: su cuenta dice «Falta mandar su invitación». Desactivada, como hace la app: al desactivarla se borran.
     } else if (sinEntrar) {
       await db.insert(verification).values({ id: randomUUID(), identifier: `e2e-cuenta-${s.clave}`, value: id, expiresAt: new Date(ahora + 7 * DIA), createdAt: new Date(ahora - 2 * DIA), updatedAt: new Date(ahora - 2 * DIA) });
     } else {

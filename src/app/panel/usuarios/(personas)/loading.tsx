@@ -5,7 +5,7 @@ import { useLayoutEffect, useState } from 'react';
 import { Forma } from '@/components/panel/forma';
 import { leerPermisos } from '@/lib/puestos/direccion';
 import { cn } from '@/lib/utils';
-import { loDeDetras, soltarSiNoEsPermisos } from '../lista-detras';
+import { loDeDetras, mientrasCarga, soltarSiNoEsPermisos } from '../lista-detras';
 import { VistaPermisos } from '../users-view';
 
 const REDONDA = '[&>[data-hueso]]:rounded-full';
@@ -46,6 +46,7 @@ export default function CargandoPermisos() {
     if (detras && window.scrollY !== detras.alto) window.scrollTo(0, detras.alto);
     return soltarSiNoEsPermisos;
   }, [detras]);
+  useLayoutEffect(() => mientrasCarga(), []); // con la red lenta, lo de detrás no caduca mientras esto se ve
   if (detras) {
     return (
       <>
