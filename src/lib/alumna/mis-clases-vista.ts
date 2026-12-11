@@ -1,10 +1,10 @@
 import type { BookingRules } from '@/lib/booking/rules';
 import { GENERIC_ERROR, SERVER_ERROR } from '@/lib/messages';
-import { addDays, dayMonth, laHora, weekdayOf } from '@/lib/booking/time';
+import { addDays, dayMonth, daysBetween, laHora, weekdayOf } from '@/lib/booking/time';
 import type { Pausa } from './congelar';
 import { DIAS, DIAS_TITULO } from './fechas';
 import type { MiClase, MiPaquete, MisClases } from './mis-clases';
-import { CANCEL_YA_TARDE, cancelDialog, faltanMenos, filaTexto, hastaAntes, pausaTextos, porVencerTexto, vencioTexto, type CancelDialog } from './mis-clases-textos';
+import { CANCEL_YA_TARDE, cancelDialog, faltanMenos, filaTexto, hastaAntes, nombrePaquete, pausaTextos, porVencerTexto, vencioTexto, type CancelDialog } from './mis-clases-textos';
 
 /*
  * Lo que pintan Mis clases y «Tu clase» (2d: `PdoU52…` v5, grupos A y B; `fuente\mas-2d.js`, `paqD`, `vacioD`,
@@ -116,21 +116,24 @@ export type PaqueteVista = {
   id: string;
   /** null = ∞ (Ilimitado). */
   num: number | null;
-  /** Junto al número: «clases te quedan», «clase te queda» o «una clase por día». */
+  /** Junto al número: «clases te quedan», «clase te queda», «clases te esperan» (todavía no empieza) o «una clase por día». */
   a: string;
-  /** Celular, bajo `a`: «de 8 · Vence el 30 dic» (Ilimitado: «Vence el 30 dic»). */
-  sub: string;
-  /** Computadora, bajo `a`: «de 8 · Paquete 8 clases» (Ilimitado: su nombre). */
-  subPc: string;
-  vence: string;
+  /** Celular, bajo `a`, antes de `fecha`: «de 8» (Ilimitado: null). */
+  de: string | null;
+  /** Computadora, bajo `a`: «Paquete 8 clases» o, si el nombre no dice cuántas son, «de 8 · Verano» (B3). */
+  nombre: string;
+  /** «Vence el 30 dic», «Empieza el lunes 7» o, con el copo, «En pausa» y «En revisión» (D-63). */
+  fecha: string;
+  /** El copo junto a `fecha`. Es de adorno: el estado lo dice `fecha`, también para el lector de pantalla. */
+  copo: boolean;
   /** «Vence en 2 días», con el reloj en tierra, en su propio renglón. */
   urge: string | null;
   /** Sin «Renovar»: «Ver paquetes» solo si se le acabaron o está por vencer. */
   verPaquetes: boolean;
   /** Computadora: una ficha por clase, llenas las que le quedan. null en Ilimitado. */
   fichas: { de: number; llenas: number } | null;
-  /** H5, centrado. */
-  pausa: { icono: 'copo' | 'info'; estado: string | null; texto: string } | null;
+  /** H5, abajo. `icono` null: en pausa, solo «Sigue el…» (el copo va arriba, con `fecha`). null: no hay nada que decir abajo. */
+  pausa: { icono: 'copo' | 'info' | null; estado: string | null; texto: string } | null;
   acciones: PausaAccion[];
   /** El botón redondo del copo (celular) o «Congelar» en el pie (computadora). */
   congelar: boolean;
@@ -188,22 +191,43 @@ function accionesDe(p: Pausa, packageId: string): PausaAccion[] {
   }
 }
 
+/**
+ * El nombre del paquete en computadora (B3): como lo escribió el estudio, con «Paquete» delante si empieza con número.
+ * «de 8 ·» solo si el nombre no dice ya cuántas clases son («8 clases», «Paquete 8 clases»).
+ */
+function nombreConClases(p: Pick<MiPaquete, 'name' | 'classes'>): string {
+  const nombre = nombrePaquete(p.name);
+  const loDice = /^\d/.test(p.name) || p.name.split(/\D+/).includes(String(p.classes));
+  return p.classes === null || loDice ? nombre : `de ${p.classes} · ${nombre}`;
+}
+
+/** Un paquete que todavía no empieza: «Empieza mañana», «Empieza el lunes 7» o, a más de dos semanas, «Empieza el 7 ene». */
+function empiezaTexto(date: string, today: string): string {
+  const faltan = daysBetween(today, date);
+  if (faltan === 1) return 'Empieza mañana';
+  return `Empieza el ${faltan <= 14 ? `${DIAS[weekdayOf(date)]} ${Number(date.slice(8))}` : dayMonth(date)}`;
+}
+
 function paqueteVista(p: MiPaquete, fila: Pick<MiPaquete, 'name'>[], reglas: Pick<BookingRules, 'ilimitadoPorDia'>, today: string): PaqueteVista {
   // Por vencer, con el día de la semana, como el dibujo («Vence el miércoles 2»); si no, «Vence el 30 dic».
   const vence = p.porVencer === null ? `Vence el ${dayMonth(p.expiresOn)}` : `Vence el ${DIAS[weekdayOf(p.expiresOn)]} ${Number(p.expiresOn.slice(8))}`;
   const pz = pausaDe(p);
   const t = pz ? pausaTextos(pz, today) : null;
+  // Los de la fila no: empiezan cuando se acabe el de adelante, no en una fecha fija.
+  const porEmpezar = !p.enFila && p.startsOn > today;
+  const esperan = porEmpezar && p.quedan > 0;
   return {
     id: p.id,
     num: p.classes === null ? null : p.quedan,
-    a: p.classes === null ? (reglas.ilimitadoPorDia === 1 ? 'una clase por día' : `${reglas.ilimitadoPorDia} clases por día`) : p.quedan === 1 ? 'clase te queda' : 'clases te quedan',
-    sub: p.classes === null ? vence : `de ${p.classes} · ${vence}`,
-    subPc: p.classes === null ? p.name : `de ${p.classes} · ${p.name}`,
-    vence,
+    a: p.classes === null ? (reglas.ilimitadoPorDia === 1 ? 'una clase por día' : `${reglas.ilimitadoPorDia} clases por día`) : p.quedan === 1 ? (esperan ? 'clase te espera' : 'clase te queda') : esperan ? 'clases te esperan' : 'clases te quedan',
+    de: p.classes === null ? null : `de ${p.classes}`,
+    nombre: nombreConClases(p),
+    fecha: t?.fecha ?? (porEmpezar ? empiezaTexto(p.startsOn, today) : vence),
+    copo: !!t?.fecha,
     urge: p.porVencer === null ? null : porVencerTexto(p.porVencer),
     verPaquetes: (p.classes !== null && p.quedan === 0) || p.porVencer !== null,
     fichas: p.classes === null ? null : { de: p.classes, llenas: p.quedan },
-    pausa: pz && t ? { icono: pz.estado === 'no' ? 'info' : 'copo', estado: t.estado, texto: t.texto } : null,
+    pausa: pz && t?.texto ? { icono: t.fecha ? null : pz.estado === 'no' ? 'info' : 'copo', estado: t.estado, texto: t.texto } : null,
     acciones: pz ? accionesDe(pz, p.id) : [],
     // «No se pudo»: sin «Congelar» ni el copo hasta que toque «Entendido», como el dibujo (`q.cong` de mas-2d.js).
     congelar: p.puedeCongelar && pz?.estado !== 'no',

@@ -53,7 +53,7 @@ test.describe('Paquetes, con quien ya tomó clase', () => {
     const hoja = page.getByRole('dialog', { name: /movimientos/ });
     await expect(hoja.getByText('Tus movimientos.')).toBeVisible();
     await expect(hoja.getByText(/^Te quedan \d+ de 12 · vence \d+ \w+$/)).toBeVisible();
-    await expect(hoja.getByText('Paquete de 12 clases', { exact: true })).toBeVisible();
+    await expect(hoja.getByText('Paquete 12 clases', { exact: true })).toBeVisible();
     // E15: el ícono de cada renglón a 20 px en su caja de 24 (`.cf-i` de mas-comp.css).
     const primera = hoja.getByRole('listitem').first();
     const caja = await primera.locator('span[aria-hidden]').first().boundingBox();
@@ -68,7 +68,8 @@ test.describe('Paquetes, con quien ya tomó clase', () => {
     // E18: el renglón del paquete con el ícono de dos capas.
     await expect(hoja.getByRole('listitem').filter({ hasText: 'Recibiste tu paquete de 12 clases' }).locator('svg').first()).toHaveClass(DOS_CAPAS);
     await expect(hoja.getByText('Reservaste una clase').first()).toBeVisible();
-    await expect(hoja.getByText('Aquí sale cada clase que reservas o cancelas y cada paquete que recibes.')).toBeVisible();
+    // B8: sin la nota que explicaba la lista.
+    await expect(hoja.getByText(/^Aquí sale cada clase/)).toHaveCount(0);
     await revisarAccesibilidad(page);
     await hoja.getByRole('button', { name: 'Cerrar' }).click();
     await expect(page).toHaveURL(/\/paquetes$/);
@@ -97,13 +98,13 @@ test.describe('Paquetes, con quien nunca ha tenido paquete', () => {
 /** Un día del calendario de Congelar que se ve, por cómo empieza su nombre (como en congelar.alumna.ts). */
 const dia = (page: Page, nombre: string) => page.getByRole('button', { name: new RegExp(`^${nombre}(,|$)`) }).filter({ visible: true });
 
-// E5 y J3 (decidido por el usuario el 2026-12-08): con dos que corren a la vez y una solicitud de congelar en uno, el
-// renglón del estado dice «En revisión» como con uno y, en un segundo renglón, cuál paquete. `congela-dos` (solo mira, en
+// B2 (D-63, quita el renglón aparte de E5): con dos que corren a la vez y una solicitud de congelar en uno, su renglón
+// dice «en revisión» en el lugar de «vencen el…», con el copo. `congela-dos` (solo mira, en
 // e2e-prepare.ts) trae el de 12 arriba y el de 8 abajo, sin pausa: la prueba pide la del de 8 y al final la retira.
 test.describe('Paquetes, con dos que corren a la vez y una solicitud en uno', () => {
   test.use({ storageState: auth2d('congela-dos') });
 
-  test('el renglón del estado dice «En revisión» y, abajo, cuál paquete; lleva a Mis clases (E5)', async ({ page }) => {
+  test('el renglón de ese paquete dice «en revisión», con el copo, y no hay otro renglón aparte (B2)', async ({ page }) => {
     const d: { desde: string; hasta: string } = JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.json', 'utf8')).congelar;
     await visit(page, '/mis-clases');
     const href = await page.getByRole('link', { name: /^Congelar( tu paquete)?$/ }).filter({ visible: true }).nth(1).getAttribute('href');
@@ -120,10 +121,28 @@ test.describe('Paquetes, con dos que corren a la vez y una solicitud en uno', ()
       await visit(page, '/paquetes');
       const tu = tuPaquete(page);
       await expect(tu.getByText(/^en 2 paquetes$/)).toBeVisible();
-      const estado = tu.locator('[data-estado]');
-      await expect(estado).toHaveAttribute('href', '/mis-clases');
-      await expect(estado).toContainText('En revisión');
-      await expect(estado.locator('span span')).toHaveText('Paquete 8 clases');
+      await expect(tu.locator('[data-estado]')).toHaveCount(0);
+      const [doce, ocho] = [tu.getByRole('listitem').filter({ hasText: '12 de 12 clases' }), tu.getByRole('listitem').filter({ hasText: '8 de 8 clases' })];
+      await expect(ocho.getByRole('img', { name: 'Solicitud para congelar' })).toBeVisible();
+      await expect(ocho).toContainText('en revisión');
+      await expect(ocho).not.toContainText('vencen');
+      await expect(doce).toContainText(/vencen el \d+ [a-z]{3}$/);
+      await expect(doce.getByRole('img')).toHaveCount(0);
+      await revisarAccesibilidad(page);
+      // En Mis clases: «En revisión» donde iba «Vence el…», sin el texto largo; en celular, las dos ligas en un renglón, al
+      // centro y con 28 px entre ellas (D-63).
+      await visit(page, '/mis-clases');
+      await expect(page.getByText('En revisión', { exact: true }).filter({ visible: true })).toHaveCount(1);
+      await expect(page.getByText(/^Pediste congelar/)).toHaveCount(0);
+      const ver = page.getByRole('link', { name: 'Ver mi solicitud' }).filter({ visible: true });
+      const quitar = page.getByRole('button', { name: 'Retirar solicitud' }).filter({ visible: true });
+      const [v, q] = [(await ver.boundingBox())!, (await quitar.boundingBox())!];
+      expect(Math.abs(v.y + v.height / 2 - (q.y + q.height / 2))).toBeLessThanOrEqual(1);
+      if (!esComputadora(page)) {
+        expect(Math.round(q.x - (v.x + v.width))).toBe(28);
+        const tarjeta = (await page.getByRole('region', { name: 'Tu paquete' }).filter({ has: ver }).boundingBox())!;
+        expect(Math.abs(v.x - tarjeta.x - (tarjeta.x + tarjeta.width - q.x - q.width))).toBeLessThanOrEqual(1);
+      }
       await revisarAccesibilidad(page);
     } finally {
       // La cuenta queda como estaba: si la solicitud llegó a guardarse, se retira.
