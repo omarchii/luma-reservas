@@ -80,8 +80,12 @@ describe('lo que dice cada tarjeta de sus lugares (spec 6.2; `dias6`, `lug`)', (
     expect(etiquetaDeLugares(c(4, { terminada: true, faltas: 1 }), 'pasado', false)).toBe('Llegaron 3');
     expect(etiquetaDeLugares(c(1, { terminada: true }), 'pasado', false)).toBe('Llegó 1');
     expect(etiquetaDeLugares(c(0, { terminada: true }), 'pasado', false)).toBe('Nadie reservó');
-    // Una de hoy que ya terminó también.
-    expect(etiquetaDeLugares(conLista(c(4, { terminada: true })), 'hoy', false)).toBe('Llegaron 4');
+    // Una de hoy que ya terminó, con su lista completa, no: decisión del usuario del 2026-12-11, como el dibujo `ya8`
+    // («5 de 5 · Ya terminó»: los lugares que se reservaron). Cuántas llegaron lo dice la clase al abrirla.
+    expect(etiquetaDeLugares(conLista(c(4, { terminada: true })), 'hoy', false)).toBe('4 de 5');
+    expect(etiquetaDeLugares(conLista(c(5, { terminada: true })), 'hoy', false)).toBe('5 de 5');
+    expect(etiquetaDeLugares(c(5, { terminada: true, faltas: 2 }), 'hoy', false)).toBe('5 de 5');
+    expect(etiquetaDeLugares(conLista(c(4, { terminada: true })), 'pasado', false)).toBe('Llegaron 4');
   });
   it('una de hoy que ya terminó, con alguna sin marcar: sus lugares, nunca «Llena» ni «Llegaron»', () => {
     expect(etiquetaDeLugares(c(5, { terminada: true }), 'hoy', false)).toBe('5 de 5');

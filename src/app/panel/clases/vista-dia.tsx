@@ -443,8 +443,8 @@ function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEqui
   const cuando = estado !== 'hoy' || cancelada ? null : c.terminada || c.startsAt.getTime() <= ahora.getTime() ? cuandoEmpieza(c, ahora, 'celular') : null;
   const lugares = etiquetaDeLugares(c, estado, esCoach);
   const queda = quedanDeClase(c, estado);
-  // Llena y con lista de espera: «Llena · 1 en espera» en la ficha y, en renglón, «1 en espera» bajo la figura (`espera8`;
-  // `d-cc-d`, libre-d.js:134).
+  // Llena y con lista de espera: «Llena · 1 en espera» en la ficha (`espera8`) y en su nombre. En renglón no va bajo la figura:
+  // no está en ningún dibujo (decisión del usuario del 2026-12-11).
   const esperan = cancelada ? 0 : enEsperaDeClase(c, estado);
   // A la coach, sus alumnas en lugar de su propio nombre; de una cancelada no queda nadie que contar.
   const quien = !esCoach ? `con ${c.coach.short}` : cancelada ? null : lugares;
@@ -483,7 +483,7 @@ function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEqui
             <>
               {!esCoach && <b className="text-[0.9375rem] font-medium">{lugares}</b>}
               {figura}
-              {vaAsi || (esperan > 0 && <em className={cn('text-[0.8125rem] whitespace-nowrap not-italic', !abierta && 'text-muted-ink')}>{esperan} en espera</em>)}
+              {vaAsi}
             </>
           )}
         </span>

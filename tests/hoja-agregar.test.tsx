@@ -81,6 +81,16 @@ describe('«Agregar una clase» (bloque 8, punto 9)', () => {
     expect(sin).not.toContain('Es solo esta vez');
   });
 
+  it('la coach que no da ese día dice «Libre hoy», aunque la clase sea otro día (decisión del usuario del 2026-12-11)', () => {
+    // La clase es el viernes 11 y hoy es el miércoles 9: Ross no da ningún turno.
+    const { html } = pintar(cuadro([]));
+    const ross = html.slice(html.indexOf('aria-label="Ross, '), html.indexOf('</button>', html.indexOf('aria-label="Ross, ')));
+    expect(ross).toContain('aria-label="Ross, libre hoy"');
+    const dentro = sinEtiquetas(ross.slice(ross.indexOf('>') + 1));
+    expect(dentro.match(/Libre hoy/g)).toHaveLength(2); // computadora y celular
+    expect(dentro).not.toMatch(/Libre(?! hoy)/);
+  });
+
   it('las coaches en un renglón (agregar8): cinco en celular y en computadora; seis, tres y tres en celular y las seis en computadora', () => {
     const con = (n: number) => ({ ...cuadro([]), coaches: ['Cami', 'Gaby', 'Ross', 'José', 'Andy', 'Vero'].slice(0, n).map((s) => coach(s.toLowerCase(), s)) });
     const quien = (html: string) => html.slice(html.indexOf('role="radiogroup" aria-label="Quién la da"'));

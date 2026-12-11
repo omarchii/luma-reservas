@@ -1,7 +1,7 @@
 import { addDays, weekdayOf } from '@/lib/booking/time';
 import { TURNOS, turnoDe, type Turno } from '@/lib/booking/turno';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
-import { llegaron, sinLista } from '@/lib/panel/lugares';
+import { llegaron } from '@/lib/panel/lugares';
 import { hayLugarLibre, textoLugares } from '@/lib/panel/reservar';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import type { VentanaDeDias } from './ventana';
@@ -169,16 +169,19 @@ export function laQueSigue<T extends Pick<ClaseEquipo, 'status' | 'terminada' | 
 }
 
 /**
- * Lo que dice la tarjeta de sus lugares (`dias6`, `lug`): ya pasó, cuántas llegaron (decisión 10); sin abrir, «Sin abrir»
- * (también a la coach: spec 368); sin ninguno libre (lo apartado no lo está), «Llena»; si no, «n de 5». A la coach, cuántas
- * alumnas tiene, también en la de hoy que ya terminó (bloque 8, `fin8`; `nAl`, libre-d.js:151): cuántas llegaron lo dice
- * la clase y, junto a la figura de la ficha, la etiqueta de Gerencia.
+ * Lo que dice la tarjeta de sus lugares (`dias6`, `lug`): un día que ya pasó, cuántas llegaron (decisión 10); sin abrir,
+ * «Sin abrir» (también a la coach: spec 368); sin ninguno libre (lo apartado no lo está), «Llena»; si no, «n de 5». La de hoy
+ * que ya terminó, con su lista o sin ella, los lugares que se reservaron, nunca «Llena» ni «Llegaron» (decisión del usuario
+ * del 2026-12-11: como el dibujo `ya8`, «5 de 5 · Ya terminó»); cuántas llegaron lo dice la clase al abrirla. A la coach, ahí,
+ * cuántas alumnas tiene (bloque 8, `fin8`; `nAl`, libre-d.js:151) y, junto a la figura de la ficha, la etiqueta de Gerencia.
  */
 export function etiquetaDeLugares(c: Pick<ClaseEquipo, 'lugares' | 'terminada'>, estado: EstadoDelDia, esCoach: boolean): string {
   const ocupados = c.lugares.filter((l) => l.reserva).length;
-  if (esCoach && estado === 'hoy' && c.terminada) return ocupados === 0 ? 'Nadie reservó' : ocupados === 1 ? '1 alumna' : `${ocupados} alumnas`;
-  // Aún sin su lista: cuántas vinieron no se sabe; dice sus lugares, y nunca «Llena».
-  if (sinLista(c, estado === 'hoy')) return `${ocupados} de ${c.lugares.length}`;
+  if (estado === 'hoy' && c.terminada) {
+    if (ocupados === 0) return 'Nadie reservó';
+    if (esCoach) return ocupados === 1 ? '1 alumna' : `${ocupados} alumnas`;
+    return `${ocupados} de ${c.lugares.length}`;
+  }
   if (estado === 'pasado' || c.terminada) {
     const n = llegaron(c);
     return ocupados === 0 ? 'Nadie reservó' : n === 1 ? 'Llegó 1' : `Llegaron ${n}`;

@@ -622,14 +622,15 @@ function RenglonAlumna({ clase: c, reserva: r, lugar, esHoy, marca, pendiente, b
         // Si no cabe a la derecha del nombre, baja debajo. Sin `selectOnFocus`: mover las flechas no marca (cada marca se
         // guarda sola); Espacio o Enter eligen. Solo aquí la pista mide lo que sus palabras (`b1-seg b8-lf`, p8-clases.css:20-21):
         // 40 de alto, letra 14 y 8 de aire en celular (p5-v2.css:173), 14 en computadora. El aire va en `px` (la palabra se
-        // sale 4 de su caja, pista-estilos.ts) y sin el `after` que ensancha la pista en computadora.
+        // sale 4 de su caja, pista-estilos.ts) y sin el `after` que ensancha la pista en computadora. La elegida, en negrita
+        // (600; la otra, 500), solo aquí (decisión del usuario del 2026-12-11).
         <Pista
           label={`Marca de ${nombre}`}
           selectOnFocus={false}
           options={MARCAS}
           value={marca}
           onChange={alMarcar}
-          className="my-1.5 w-auto shrink-0 max-lg:ml-auto max-lg:[container-type:normal] lg:after:content-none [&>button]:min-h-10 [&>button]:px-3 [&>button]:text-[0.875rem] lg:[&>button]:px-[1.125rem]"
+          className="my-1.5 w-auto shrink-0 max-lg:ml-auto max-lg:[container-type:normal] lg:after:content-none [&>button]:min-h-10 [&>button]:px-3 [&>button]:text-[0.875rem] lg:[&>button]:px-[1.125rem] [&>button[aria-checked=true]]:font-semibold"
         />
       ) : marcaAqui ? (
         <button

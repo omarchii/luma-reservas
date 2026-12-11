@@ -250,10 +250,10 @@ export function CuadroAgregar({ cuadro, pedida, turno, hoy, alAgregar, cerrar }:
               {/* Computadora: su nombre y «Da la mañana» (sin sol ni luna, D-55, decisión 18). */}
               <b className="hidden max-w-full text-[0.9375rem] leading-[1.2] font-medium wrap-anywhere lg:block">{c.short}</b>
               <em className="hidden text-[0.75rem] leading-[1.2] text-muted-ink not-italic lg:block">{textoDa(da)}</em>
-              {/* Celular: sin nombre; sol si da la mañana, luna si da la tarde y «Libre» las demás. */}
+              {/* Celular: sin nombre; sol si da la mañana, luna si da la tarde y «Libre hoy» las demás (decisión del usuario del 2026-12-11). */}
               <em className="grid min-h-[1.375rem] place-items-center text-[0.8125rem] leading-[1.2] text-muted-ink not-italic lg:hidden">
                 {da === null ? (
-                  'Libre'
+                  textoDa(da)
                 ) : (
                   <span aria-hidden className="flex gap-0.5 text-em [&>svg]:size-5 [&>svg]:stroke-[1.8]">
                     {da !== 'tarde' ? <Sun /> : null}

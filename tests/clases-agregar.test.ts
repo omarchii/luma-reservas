@@ -54,7 +54,7 @@ describe('agregar una clase (spec 6.2, abrir6)', () => {
     expect(queDa(conHueco, 'andrea')).toBe('tarde');
     expect(queDa(conHueco, 'vero')).toBeNull();
     expect(queDa({ manana: 'vero', tarde: 'vero' }, 'vero')).toBe('todo');
-    expect([textoDa('manana'), textoDa('tarde'), textoDa('todo'), textoDa(null)]).toEqual(['Da la mañana', 'Da la tarde', 'Da todo el día', 'Libre']);
+    expect([textoDa('manana'), textoDa('tarde'), textoDa('todo'), textoDa(null)]).toEqual(['Da la mañana', 'Da la tarde', 'Da todo el día', 'Libre hoy']); // «Libre hoy» siempre (decisión del usuario del 2026-12-11)
   });
 
   it('si el servidor dice que esa hora ya no se puede, se tacha y deja de ser de siempre libre', () => {

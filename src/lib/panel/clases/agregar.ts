@@ -52,8 +52,11 @@ export function queDa(c: Pick<CuadroAbrir, 'manana' | 'tarde'>, coachId: string)
   const t = c.tarde === coachId;
   return m && t ? 'todo' : m ? 'manana' : t ? 'tarde' : null;
 }
-const TEXTO_DA = { manana: 'Da la mañana', tarde: 'Da la tarde', todo: 'Da todo el día', libre: 'Libre' } as const;
-/** «Da la mañana», «Da la tarde», «Da todo el día» o «Libre» (computadora y lector de pantalla). */
+const TEXTO_DA = { manana: 'Da la mañana', tarde: 'Da la tarde', todo: 'Da todo el día', libre: 'Libre hoy' } as const;
+/**
+ * «Da la mañana», «Da la tarde», «Da todo el día» o «Libre hoy» (computadora y lector de pantalla), en Agregar y en «¿Quién da
+ * la clase?». «Libre hoy» siempre, también si la clase es otro día (decisión del usuario del 2026-12-11; coach8).
+ */
 export const textoDa = (d: QueDa) => TEXTO_DA[d ?? 'libre'];
 
 /** Con qué motivo la tacha la tira: otra clase (campo `time`), «ya hay clase»; ya pasó o ya no se reserva, «ya pasó». */

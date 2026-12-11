@@ -124,9 +124,9 @@ describe('«¿Quién da la clase?» (bloque 8, coach8)', () => {
     expect(texto).toBe('Cami Libre hoy José Da la mañana Ross Libre hoy Andy Libre hoy Solo esta clase; después sigue Mary Tere. Elige quién la da No, dejarla como está');
   });
 
-  it('otro día, «Libre» sin «hoy»; el renglón no cambia', () => {
+  it('otro día, también «Libre hoy» (decisión del usuario del 2026-12-11); el renglón no cambia', () => {
     const { texto } = pinta(datos(), '2026-12-10');
-    expect(texto).toContain('Cami Libre José Da la mañana Ross Libre Andy Libre Solo esta clase; después sigue Mary Tere.');
+    expect(texto).toContain('Cami Libre hoy José Da la mañana Ross Libre hoy Andy Libre hoy Solo esta clase; después sigue Mary Tere.');
   });
 
   it('en una clase extra, que es solo esta vez', () => {

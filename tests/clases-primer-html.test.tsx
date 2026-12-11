@@ -71,7 +71,7 @@ describe('cómo va cada clase de hoy, en su tarjeta', () => {
     expect(diez).not.toMatch(/En clase|Ya terminó|Sigue en/);
   });
 
-  it('la que terminó sin su lista completa: «5 de 5» y «Ya terminó», y su figura no da por llegada a quien no tiene marca', () => {
+  it('la que terminó, con su lista o sin ella: «5 de 5» y «Ya terminó», y su figura no da por llegada a quien no tiene marca', () => {
     const conMarcas = (marcas: ('llego' | null)[]) =>
       c('08:00', { terminada: true, ocupados: 5, lugares: c('08:00').lugares.map((l, i) => ({ ...l, reserva: { id: `b${i}`, alumna: { id: `s${i}`, name: 'Ana', lastName: 'X' }, status: 'tomada', attendance: marcas[i], marcas: { sinClases: false, venceEseDia: false }, salud: null, notaAlumna: null } })) });
     const falta = tarjeta(html('10:00', { data: [conMarcas(['llego', null, null, null, null])] }), '08:00');
@@ -79,8 +79,15 @@ describe('cómo va cada clase de hoy, en su tarjeta', () => {
     expect(falta).toContain('Clase de las 8:00 AM: 1 llegó · 4 sin marcar');
     expect(falta).not.toMatch(/Llena|Llegaron/);
     const completa = tarjeta(html('10:00', { data: [conMarcas(['llego', 'llego', 'llego', 'llego', 'llego'])] }), '08:00');
-    expect(completa).toContain('Llegaron 5');
+    // Decisión del usuario del 2026-12-11: como el dibujo `ya8`, también con la lista completa, «5 de 5 · Ya terminó».
+    expect(completa).toContain('aria-label="8:00 AM, con Andrea, 5 de 5, Ya terminó"');
+    expect(completa).not.toMatch(/Llena|Llegaron/);
     expect(completa).toContain('Clase de las 8:00 AM: 5 llegaron');
+    // A la coach, con la lista completa, sus alumnas y «5 de 5» junto a la figura.
+    const coach = tarjeta(html('10:00', { data: [conMarcas(['llego', 'llego', 'llego', 'llego', 'llego'])], permisos: ['clases.ver_propias'] }), '08:00');
+    expect(coach).toContain('aria-label="8:00 AM, 5 alumnas, Ya terminó"');
+    expect(coach).toMatch(/<b class="[^"]*whitespace-nowrap[^"]*">5 de 5<\/b>/);
+    expect(coach).not.toMatch(/Llena|Llegaron/);
   });
 
   it('la que terminó dice «Ya terminó» y, una vez por forma, cuántas llegaron', () => {
@@ -101,7 +108,7 @@ describe('cómo va cada clase de hoy, en su tarjeta', () => {
     expect(coach).toMatch(/<b class="[^"]*whitespace-nowrap[^"]*">5 de 5<\/b>/);
   });
 
-  it('llena y con lista de espera: «Llena · 1 en espera» en la ficha y «Llena» junto a la figura; en renglón, «1 en espera» (`espera8`)', () => {
+  it('llena y con lista de espera: «Llena · 1 en espera» en la ficha y «Llena» junto a la figura; en renglón, solo «Llena» (`espera8`)', () => {
     const base = c('10:00');
     const llena = c('10:00', {
       ocupados: 5,
@@ -114,7 +121,9 @@ describe('cómo va cada clase de hoy, en su tarjeta', () => {
     expect(diez).toContain('aria-label="10:00 AM, con Andrea, Llena, 1 en espera"');
     expect(diez).toContain('Llena · 1 en espera</span>');
     expect(diez).toMatch(/<b class="[^"]*whitespace-nowrap[^"]*">Llena<\/b>/);
-    expect(diez).toContain('1 en espera</em>');
+    // En renglón, nada bajo la figura: no está en ningún dibujo (decisión del usuario del 2026-12-11).
+    expect(diez).not.toContain('en espera</em>');
+    expect(veces(diez, '1 en espera</')).toBe(1);
     // «La que sigue», con coma para el lector y el punto medio a la vista.
     const sigue = html('09:30', { data: [llena] });
     expect(sigue).toContain('aria-label="La que sigue: 10:00 AM, con Andrea, Llena, 1 en espera, ');

@@ -51,7 +51,7 @@ describe('cerrar', () => {
     const p = v();
     cerrar.mockImplementationOnce(sinRed);
     await alConfirmarCerrar(q, p);
-    expect(p.error).toHaveBeenCalledWith('No se pudo cerrar. Revisa tu internet y vuelve a intentar.');
+    expect(p.error).toHaveBeenCalledWith('No se pudo cerrar. Vuelve a intentar.');
     expect([p.perdida.current, p.ocupada.current, p.refrescar.mock.calls.length]).toEqual([true, false, 1]);
     cerrar.mockResolvedValueOnce(no(FRENA));
     leer.mockResolvedValueOnce({ ok: true, data: [clase('08:00', 'dia'), clase('18:00', 'dia')] });
@@ -146,7 +146,7 @@ describe('volver a abrir', () => {
     const p = v();
     reabrir.mockImplementationOnce(sinRed);
     await alConfirmarReabrir(q, p);
-    expect(p.error).toHaveBeenCalledWith('No se pudo volver a abrir. Revisa tu internet y vuelve a intentar.');
+    expect(p.error).toHaveBeenCalledWith('No se pudo abrir. Vuelve a intentar.');
     reabrir.mockResolvedValueOnce(r);
     leer.mockResolvedValueOnce({ ok: true, data: [clase('08:00'), clase('18:00', 'dia')] });
     await alConfirmarReabrir(q, p);

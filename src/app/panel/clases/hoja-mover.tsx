@@ -413,8 +413,8 @@ export function Coach({ classId, dia, hoy, datos, atras, cerrar }: { classId: st
       >
         {coaches.map((x, i) => {
           const queDa = x.manana && x.tarde ? 'todo' : x.manana ? 'manana' : x.tarde ? 'tarde' : null;
-          // coach8: «Libre hoy» si la clase es hoy; otro día, «Libre» (el dibujo solo trae la de hoy).
-          const da = queDa === null && dia === hoy ? 'Libre hoy' : textoDa(queDa);
+          // coach8: «Libre hoy», también si la clase es otro día (decisión del usuario del 2026-12-11).
+          const da = textoDa(queDa);
           return (
             <TarjetaCoach key={x.id} coach={x} on={x.id === coach?.id} etiqueta={`${x.short}, ${da.toLowerCase()}`} alElegir={() => elegir(x.id)} teclas={teclas(i)}>
               <b className="max-w-full text-[0.9375rem] leading-[1.2] font-medium wrap-anywhere">{x.short}</b>

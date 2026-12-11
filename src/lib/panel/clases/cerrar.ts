@@ -18,15 +18,17 @@ export const OPCIONES_PARTE: readonly { value: Parte; label: string }[] = [
   { value: 'tarde', label: 'La tarde' },
 ];
 
-/** Falló el servidor: cerrar es todo o nada, así que nadie recibió aviso (p1-linea.js:355). */
-export const NO_SE_PUDO_CERRAR = 'No se pudo cerrar y nadie recibió aviso. Vuelve a intentar.';
-/** Falló el servidor, pero un intento de antes se quedó sin respuesta: ese pudo haberles avisado. */
-export const NO_SE_PUDO_CERRAR_SIN_SABER = 'No se pudo cerrar. Vuelve a intentar.';
+/**
+ * El error de la hoja al cerrar, con o sin respuesta (decisión del usuario del 2026-12-11: corto como el de mover, `alMover`).
+ * El aviso de afuera, con la hoja ya cerrada, sigue diciendo de qué día habla y si nadie recibió aviso (`noSeCerro`).
+ */
+export const NO_SE_PUDO_CERRAR = 'No se pudo cerrar. Vuelve a intentar.';
 /** Alguien agregó, movió o canceló una clase, o ya empezó la primera: la hoja ya enseña lo de ahora. */
 export const EL_DIA_CAMBIO = 'El día cambió mientras lo veías. Revisa otra vez qué se cancela.';
 /** Lo mismo que dice el servidor (`SIN_CLASES_POR_CANCELAR`). */
 export const NADA_QUE_CERRAR = 'Ese día ya no tiene clases por cancelar.';
-export const NO_SE_PUDO_REABRIR = 'No se pudo volver a abrir. Vuelve a intentar.';
+/** Igual al volver a abrir (decisión del usuario del 2026-12-11). */
+export const NO_SE_PUDO_REABRIR = 'No se pudo abrir. Vuelve a intentar.';
 /** El servidor no falla si todas chocan: `reabiertas` llega en cero. */
 export const NO_SE_ABRIO = 'No se abrió: a esa hora ya hay otra clase.';
 
@@ -90,10 +92,9 @@ const cerrado = (p: Parte) => (p === 'dia' ? 'cerrado' : 'cerrada');
 /** `avisadas`: a cuántas avisó el servidor; 0 si no se sabe (se quedó sin respuesta). */
 export const textoListoCerrar = (q: Cual & { avisadas: number }) => `Listo. ${cualMayuscula(q)} quedó ${cerrado(q.parte)}${yLesAvisamos(q.avisadas)}.`;
 
-/** El error de la hoja. `null`: no llegó respuesta. `perdido`: un intento de antes se quedó sin respuesta. */
-export const errorAlCerrar = (r: { message: string } | null, perdido = false) =>
-  r ? textoDeFallo(r, perdido ? NO_SE_PUDO_CERRAR_SIN_SABER : NO_SE_PUDO_CERRAR) : sinInternet('No se pudo cerrar');
-export const errorAlReabrir = (r: { message: string } | null) => (r ? textoDeFallo(r, NO_SE_PUDO_REABRIR) : sinInternet('No se pudo volver a abrir'));
+/** El error de la hoja: lo que dijo el servidor si dice qué pasó; si no, el renglón corto. `null`: no llegó respuesta. */
+export const errorAlCerrar = (r: { message: string } | null) => textoDeFallo(r, NO_SE_PUDO_CERRAR);
+export const errorAlReabrir = (r: { message: string } | null) => textoDeFallo(r, NO_SE_PUDO_REABRIR);
 
 /** Lo mismo en un aviso, si cerraron la hoja mientras guardaba: dice de qué día habla, porque la hoja ya no está. */
 export function noSeCerro(r: { message: string } | null, q: Cual, perdido = false): string {
