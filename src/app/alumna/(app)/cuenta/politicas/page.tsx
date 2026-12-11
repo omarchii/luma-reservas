@@ -27,9 +27,10 @@ export default async function PoliticasPage({ searchParams }: { searchParams: Pr
   const doc = tab === 'privacidad' ? privacidad : terminos;
   const ids = anclasDe(doc.secciones.map((s) => s.titulo));
   const secciones = doc.secciones.map((s, i) => ({ id: ids[i], titulo: s.titulo }));
-  const cuerpo = <PoliticasCuerpo tab={tab} doc={doc} contacto={contacto} />;
+  const suelta = !alumna || !!alumna.firstTime;
+  const cuerpo = <PoliticasCuerpo tab={tab} doc={doc} contacto={contacto} suelta={suelta} />;
 
-  if (!alumna || alumna.firstTime) {
+  if (suelta) {
     // Con la primera vez a medias ya entró: solo la marca. Sin cuenta: la marca y «Entrar» (`btn sec xs`: 16 px a los lados en celular y 24 en computadora), como la cabecera
     // del horario sin cuenta (vitrina.tsx). `.cab` del dibujo: 16 px arriba y abajo, y 32 entre piezas en computadora.
     return (
