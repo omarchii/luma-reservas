@@ -693,8 +693,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(ventana(page)).toHaveCount(0);
     });
 
-    // Con la letra al 150 % el aviso de computadora crece con su contenido (con la normal mide 400): «Verlo» no tapa la
-    // hora ni el aviso llega al título.
+    // Con la letra al 150 % la hora del aviso de computadora no cabe junto al título: baja de renglón, sin el «·», y «Verlo»
+    // no la tapa. El aviso sigue de 400 (crecer lo llevaría al título a 1024).
     test('el aviso que flota con la letra al 150 %: «Verlo» no tapa la hora', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto || ancho !== 'compu', 'El aviso de un renglón es de computadora');
       await visit(page, '/');
@@ -717,10 +717,14 @@ for (const [proyecto, ancho] of ANCHOS) {
           const caja = a.getBoundingClientRect();
           // El texto a la altura del botón no pasa de su orilla izquierda.
           const tapado = textos.filter((q) => q.bottom > boton.top && q.top < boton.bottom && q.right > boton.left - 0.5);
-          return { tapado: tapado.length, x: caja.x, dentro: caja.right <= window.innerWidth };
+          const [titulo, hora] = [a.querySelector('b')!.getBoundingClientRect(), a.querySelector('span.text-sm')!.getBoundingClientRect()];
+          const punto = getComputedStyle(a.querySelector('span.text-sm > [aria-hidden]')!).display !== 'none';
+          return { tapado: tapado.length, x: caja.x, ancho: caja.width, bajo: hora.top >= titulo.bottom - 1, punto };
         });
         expect(medida.tapado, `${w}: «Verlo» tapa el texto`).toBe(0);
-        expect(medida.dentro, `${w}: dentro de la pantalla`).toBe(true);
+        expect(medida.ancho, `${w}: de 400`).toBe(400);
+        expect(medida.bajo, `${w}: la hora baja de renglón`).toBe(true);
+        expect(medida.punto, `${w}: sin el «·» al principio del renglón`).toBe(false);
         const t = (await titulo.boundingBox())!;
         expect(t.x + t.width, `${w}: deja libre el título`).toBeLessThan(medida.x);
       }

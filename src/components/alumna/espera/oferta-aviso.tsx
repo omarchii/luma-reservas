@@ -290,9 +290,9 @@ export function OfertaFlota({ ofertas, ahora }: { ofertas: OfertaVista[]; ahora:
 
 /**
  * El aviso (`.gc-al` de mas-3e-c.css). Celular: a 80 de arriba, de margen a margen; tableta, 520 al centro. Computadora: un
- * renglón de 400 × 48 a la altura de las caritas de las coaches; con la letra más grande (150 %) crece lo que pida su
- * contenido, hasta 520, para que «Verlo» no tape la hora, y pasado eso la hora baja de renglón. Con la letra normal no
- * cambia. La cuenta se pausa con el cursor encima o el foco dentro (WCAG 2.2.1). Va debajo del velo de las hojas. Con
+ * renglón de 400 × 48 a la altura de las caritas de las coaches; si con la letra más grande (150 %) no cabe, la hora baja
+ * de renglón (sin el «·», que quedaría al principio) para que «Verlo» no la tape. No crece a lo ancho: a 1024 llegaría al
+ * título. Con la letra normal no cambia. La cuenta se pausa con el cursor encima o el foco dentro (WCAG 2.2.1). Va debajo del velo de las hojas. Con
  * «reducir movimiento», entra y se va sin animarse.
  */
 function Flota({ aviso, onFin }: { aviso: AvisoOferta; onFin: () => void }) {
@@ -301,6 +301,34 @@ function Flota({ aviso, onFin }: { aviso: AvisoOferta; onFin: () => void }) {
   const [saliendo, setSaliendo] = useState(false);
   const quedan = useRef(FLOTA_DURA_MS);
   const conFoco = useRef(false);
+  // Si el título, el «·» y la hora no caben en un renglón (solo con la letra grande en computadora), la hora baja de renglón
+  // y el «·» se quita. Se miden los textos, no dónde quedó la hora: sin el «·» podría volver a caber y no se decidiría nunca.
+  const renglon = useRef<HTMLSpanElement>(null);
+  const punto = useRef(0);
+  const [partido, setPartido] = useState(false);
+  useLayoutEffect(() => {
+    const r = renglon.current;
+    const titulo = r?.children[0];
+    const cuando = r?.children[1];
+    const separador = cuando?.firstElementChild;
+    if (!r || !titulo || !cuando || !separador) return;
+    const medir = () => {
+      const texto = document.createRange();
+      texto.selectNodeContents(titulo);
+      const t = texto.getBoundingClientRect().width;
+      texto.setStartAfter(separador);
+      texto.setEnd(cuando, cuando.childNodes.length);
+      const hora = texto.getBoundingClientRect().width;
+      if (getComputedStyle(separador).display !== 'none') punto.current = separador.getBoundingClientRect().width;
+      // El hueco entre el título y el «·» y el que sigue al «·» (`gap-1.5` y `mr-1.5`): 0.375rem cada uno.
+      const huecos = 0.75 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      setPartido(t + huecos + punto.current + hora > r.clientWidth + 0.5);
+    };
+    medir();
+    const mira = new ResizeObserver(medir);
+    mira.observe(r);
+    return () => mira.disconnect();
+  }, []);
   const irse = useEffectEvent(() => {
     if (prefersReducedMotion()) onFin();
     else setSaliendo(true);
@@ -346,16 +374,16 @@ function Flota({ aviso, onFin }: { aviso: AvisoOferta; onFin: () => void }) {
       }}
       className={cn(
         'fixed inset-x-5 top-[calc(env(safe-area-inset-top)+80px)] z-30 mx-auto flex max-w-[520px] items-center gap-3 rounded-[20px] bg-(--a-card) py-2 pr-2 pl-3.5 font-medium text-ink shadow-[0_12px_40px_rgb(44_44_44/0.2),inset_0_0_0_1px_rgb(44_44_44/0.1)]',
-        'lg:inset-x-auto lg:top-[52px] lg:mx-0 lg:w-max lg:min-w-[400px] lg:py-1.5 lg:pr-1.5',
+        'lg:inset-x-auto lg:top-[52px] lg:mx-0 lg:w-[400px] lg:py-1.5 lg:pr-1.5',
         saliendo ? 'animate-[a-oferta-sale_0.2s_ease-in_both]' : 'motion-safe:animate-[a-oferta-entra_0.25s_ease-out_both]',
       )}
     >
       <Ticket aria-hidden className="size-5 shrink-0" strokeWidth={1.6} />
-      <span className="flex min-w-0 flex-1 flex-col lg:flex-row lg:flex-wrap lg:items-baseline lg:gap-x-1.5">
+      <span ref={renglon} className={cn('flex min-w-0 flex-1 flex-col', !partido && 'lg:flex-row lg:items-baseline lg:gap-1.5')}>
         <b className="text-[15px] leading-[1.3] font-medium lg:whitespace-nowrap">{aviso.titulo}</b>
         {aviso.cuando ? (
           <span className="text-sm leading-[1.45] text-(--a-txt2) lg:whitespace-nowrap">
-            <span aria-hidden className="mr-1.5 hidden lg:inline">
+            <span aria-hidden className={cn('mr-1.5 hidden', !partido && 'lg:inline')}>
               ·
             </span>
             {aviso.cuando}
