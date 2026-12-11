@@ -129,16 +129,21 @@ test.describe('Te esperan', () => {
   });
 
   // La última publicación falló (elección 1 del bloque 9), con tres cambios pendientes y sin ninguno: tarjetas de muestra.
+  // Sin ninguno, la falla no se enseña (decisión del usuario en el J3): salen solo las tres tarjetas de muestra.
   test.describe('la publicación que falló', () => {
     test.use({ storageState: DUENA });
     for (const estado of ['publicar-fallo', 'publicar-fallo-sin'] as const) {
       test(estado, async ({ page, baseURL }, info) => {
         const abrir = async () => {
           await visit(page, `/panel/muestrario/inicio?estado=${estado}`);
-          await expect(page.getByRole('region', { name: /^Te esperan/ }).getByText('La última vez no se pudo publicar').first()).toBeAttached();
+          const seccion = page.getByRole('region', { name: /^Te esperan/ });
+          const fallo = seccion.getByText('La última vez no se pudo publicar');
+          if (estado === 'publicar-fallo') return void (await expect(fallo.first()).toBeAttached());
+          await expect(seccion.locator('[data-tarjeta]')).toHaveCount(3);
+          await expect(fallo).toHaveCount(0);
         };
         if (info.project.name === 'telefono') {
-          // A 390 la tarjeta de publicar es la última de la tira: una foto por cada tramo, hasta el final.
+          // A 390, una foto por cada tramo de la tira, hasta el final (con la falla, la tarjeta de publicar es la última).
           await page.setViewportSize({ width: 390, height: ALTO[390] });
           await abrir();
           const tira = page.getByRole('region', { name: /^Te esperan/ }).getByRole('list');

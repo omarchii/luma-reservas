@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request as Pedido } from '@playwright/test';
 import { PARTES, type Parte } from '../../src/components/shell/nav-items';
 import { laHora, studioInstant, timeLabel } from '../../src/lib/booking/time';
 import { HREF_SEMANA, hrefDeClase, hrefDelDia } from '../../src/lib/equipo/inicio/enlaces';
@@ -247,6 +247,46 @@ test.describe('Te esperan', () => {
     });
   });
 
+  // El error de una tarjeta que ya estaba en la lista llega suave, como todo lo que llega; con «reducir movimiento», quieto.
+  // Sin red, no gasta nada (tarjetas de muestra).
+  test.describe('el error de una tarjeta que ya estaba llega suave', () => {
+    test.use({ storageState: DUENA });
+    /** Toca «Ya lo vi» sin red y devuelve la opacidad del error de la tarjeta en cuanto entra a la página. */
+    const opacidadAlLlegar = async (page: Page) => {
+      await visit(page, '/panel/muestrario/inicio?estado=cambios');
+      const boton = seccion(page).getByRole('button', { name: /^Ya lo vi/ }).first();
+      await expect(boton).toBeVisible();
+      await page.evaluate(() => {
+        const w = window as unknown as { opacidades: string[] };
+        w.opacidades = [];
+        new MutationObserver((cambios) => {
+          for (const c of cambios)
+            for (const n of c.addedNodes) {
+              const el = n instanceof HTMLElement ? (n.matches('[role="alert"]') ? n : n.querySelector('[role="alert"]')) : null;
+              if (el?.closest('[data-tarjeta]')) w.opacidades.push(getComputedStyle(el).opacity);
+            }
+        }).observe(document.body, { childList: true, subtree: true });
+      });
+      await page.context().setOffline(true);
+      try {
+        await boton.click();
+        await expect(seccion(page).locator('[data-tarjeta] [role="alert"]').first()).toBeVisible();
+      } finally {
+        await page.context().setOffline(false);
+      }
+      const opacidades = await page.evaluate(() => (window as unknown as { opacidades: string[] }).opacidades);
+      expect(opacidades.length, 'el error entró a la página como algo nuevo').toBeGreaterThan(0);
+      return opacidades[0];
+    };
+    test('entra apagado y se aclara', async ({ page }) => {
+      expect(Number(await opacidadAlLlegar(page))).toBeLessThan(1);
+    });
+    test('con «reducir movimiento», ya entero', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      expect(await opacidadAlLlegar(page)).toBe('1');
+    });
+  });
+
   // La última publicación falló (elección 1 del bloque 9): lo dice la tarjeta de publicar, con tarjetas de muestra.
   test.describe('la publicación que falló', () => {
     test.use({ storageState: DUENA });
@@ -275,16 +315,18 @@ test.describe('Te esperan', () => {
       await revisarAccesibilidad(page);
       await revisar(page, t, info.project.name === 'computadora');
     });
-    test('sin cambios pendientes, su propia tarjeta con «Revisar»', async ({ page }, info) => {
-      const computadora = info.project.name === 'computadora';
+    // Decisión del usuario en el J3: si ya no queda nada que publicar, la falla no se enseña (ni tarjeta, ni aviso, ni suma al
+    // «· N»), para que «Revisar» nunca lleve a un «Tu página está al día» sin salida.
+    test('sin cambios pendientes, no se enseña la falla', async ({ page }) => {
       await visit(page, '/panel/muestrario/inicio?estado=publicar-fallo-sin');
-      await expect(tarjeta(page, /^Hay \d+ cambios? sin publicar/)).toHaveCount(0);
-      const t = tarjeta(page, new RegExp(`^${FALLO}`));
-      await expect(t).toHaveCount(1);
-      // El renglón de apoyo solo en computadora, como todas las tarjetas.
-      if (computadora) await expect(t.getByText('Puedes intentarlo otra vez', { exact: true })).toBeVisible();
-      else await expect(t.getByText('Puedes intentarlo otra vez', { exact: true })).toBeHidden();
-      await revisar(page, t, computadora);
+      // Las tres tarjetas de muestra ya están: lo que no sale, no sale porque no va, no porque falte cargar.
+      for (const quien of ['Natalia', 'Regina', 'Mariana']) await expect(tarjeta(page, quien)).toHaveCount(1);
+      await expect(seccion(page).getByRole('listitem')).toHaveCount(3);
+      await expect(seccion(page).getByRole('heading', { level: 2 })).toHaveText(/^Te esperan\s*·\s*3$/);
+      await expect(page.getByText(FALLO)).toHaveCount(0);
+      await expect(page.getByText('Puedes intentarlo otra vez')).toHaveCount(0);
+      await expect(tarjeta(page, /sin publicar/)).toHaveCount(0);
+      await expect(seccion(page).locator('a[href="/panel/publicar"]')).toHaveCount(0);
     });
   });
 
@@ -609,6 +651,27 @@ test.describe('Las clases de hoy', () => {
       const [hora, alumnas, cancelada] = await Promise.all(['10:00', '3 alumnas', 'Cancelada'].map((t) => suya.getByText(t, { exact: true }).filter({ visible: true }).boundingBox()));
       if (enCompu) expect(alumnas!.y + alumnas!.height).toBeLessThanOrEqual(cancelada!.y + 1);
       else expect(alumnas!.y).toBeGreaterThanOrEqual(hora!.y + hora!.height - 1);
+    });
+    // Decisión del usuario en el J3: «10:00» y «AM» apagados (.55, por contraste) y tachados cada uno a su altura, con la raya
+    // de 1.5 del dibujo; a la coach, con sus alumnas (3 en el muestrario).
+    test('la cancelada: la hora apagada y tachada pieza por pieza, «AM» también', async ({ page }, info) => {
+      for (const quien of ['estudio', 'coach'] as const) {
+        await visit(page, `/panel/muestrario/inicio?estado=hoy&que=cancelada&quien=${quien}`);
+        const region = page.getByRole('region', { name: quien === 'coach' ? 'Tus clases de hoy' : titulo(info.project.name), exact: true });
+        const clase = region.getByRole('link', { name: quien === 'coach' ? '10:00 AM, 3 alumnas, Cancelada' : '10:00 AM, con José, Cancelada' });
+        await expect(clase).toBeVisible();
+        // La hora (en la foto de la coach va su inicial, también en serif).
+        const hora = clase.locator('b.font-heading').filter({ visible: true, hasText: '10:00' });
+        await expect(hora, quien).toHaveCount(1);
+        await expect(hora, quien).toHaveCSS('opacity', '0.55');
+        const piezas = hora.locator(':scope > span');
+        await expect(piezas, quien).toHaveText(['10:00', 'AM']);
+        for (const pieza of await piezas.all()) {
+          await expect(pieza, quien).toHaveCSS('text-decoration-line', 'line-through');
+          await expect(pieza, quien).toHaveCSS('text-decoration-thickness', '1.5px');
+        }
+        if (quien === 'coach') await expect(clase.getByText('3 alumnas', { exact: true }).filter({ visible: true })).toBeVisible();
+      }
     });
     test('en tableta, de dos en dos con 12; la que sobra, al centro y del mismo ancho; «Ver todo el día» abajo, al centro', async ({ page, isMobile }) => {
       test.skip(!isMobile, 'Solo teléfono');
@@ -1144,8 +1207,24 @@ test.describe('Las hojas del Inicio', () => {
         await expect(h.getByText('Te pasaste por 1 letra. Acórtalo para enviarlo.', { exact: true })).toBeVisible();
         // El error se mece al aparecer, como los demás (`.mece`).
         await expect(h.getByText('Te pasaste por 1 letra. Acórtalo para enviarlo.', { exact: true }).locator('..')).toHaveClass(/(^| )mece( |$)/);
-        // Aunque se mande la forma sin el botón (que está apagado), no se envía: la hoja sigue y no sale «Listo».
-        await nota.evaluate((el) => (el as HTMLTextAreaElement).form!.requestSubmit());
+        // Aunque se mande la forma sin el botón (que está apagado), no se envía: ni sale a la red, ni el botón se pone a guardar
+        // (en el muestrario contestar no llama al servidor: tarda 250 ms y dice «Listo»), ni sale «Listo» al dar tiempo a contestar.
+        let posts = 0;
+        const contar = (r: Pedido) => void (r.method() === 'POST' && r.headers()['next-action'] && posts++);
+        page.on('request', contar);
+        await nota.evaluate((el) => {
+          const w = window as unknown as { seGuardo: boolean };
+          w.seGuardo = false;
+          const dialogo = el.closest('[role="dialog"]')!;
+          new MutationObserver(() => void (dialogo.querySelector('[aria-busy="true"]') && (w.seGuardo = true))).observe(dialogo, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-busy'] });
+          (el as HTMLTextAreaElement).form!.requestSubmit();
+        });
+        // Cuatro veces lo que tarda en contestar el muestrario, y la red quieta.
+        await page.waitForTimeout(1000);
+        await page.waitForLoadState('networkidle');
+        page.off('request', contar);
+        expect(posts, 'la forma pasada no sale al servidor').toBe(0);
+        expect(await page.evaluate(() => (window as unknown as { seGuardo: boolean }).seGuardo), 'el botón no se puso a guardar').toBe(false);
         await expect(h).toBeVisible();
         await expect(h.getByText('Te pasaste por 1 letra. Acórtalo para enviarlo.', { exact: true })).toBeVisible();
         await expect(page.getByText(/^Listo\./)).toHaveCount(0);
@@ -1273,6 +1352,32 @@ test.describe('Las hojas del Inicio', () => {
         await verToda.click();
         expect(await efectos()).toBe(0);
         await expect(verMenos).toBeVisible();
+      });
+      // Decisión del usuario en el J3: «Ver toda» abre y cierra con la altura animada, sin parpadeo al cerrar (el cuadro con la
+      // nota entera que asomaba al final). El alto de la nota, cuadro por cuadro, nunca vuelve a subir mientras se cierra.
+      test('pausa: Ver toda y Ver menos sin parpadeo', async ({ page, isMobile }) => {
+        test.skip(!isMobile, 'Solo teléfono: en tableta y computadora la nota va entera');
+        await abrir(page, 'Todo muy largo');
+        const cita = hoja(page).locator('span.font-heading').filter({ hasText: /^«Me voy a cuidar a mi mamá/ });
+        await expect(cita).toHaveCount(1);
+        await hoja(page).getByRole('button', { name: 'Ver toda' }).click();
+        const verMenos = hoja(page).getByRole('button', { name: 'Ver menos' });
+        await expect(verMenos).toBeVisible();
+        await cita.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+        const altos = await cita.evaluate(async (nota) => {
+          const boton = [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].find((b) => b.textContent === 'Ver menos')!;
+          const r = [nota.getBoundingClientRect().height];
+          boton.click();
+          const fin = performance.now() + 700;
+          while (performance.now() < fin) {
+            await new Promise((ok) => requestAnimationFrame(ok));
+            r.push(nota.getBoundingClientRect().height);
+          }
+          return r;
+        });
+        expect(altos.at(-1)!, `${altos}`).toBeLessThan(altos[0]); // sí se cerró
+        for (let i = 1; i < altos.length; i++) expect(altos[i], `cuadro ${i}: ${altos.map(Math.round)}`).toBeLessThanOrEqual(altos[i - 1] + 1);
+        await expect(hoja(page).getByRole('button', { name: 'Ver toda' })).toBeVisible();
       });
       test('sin celular, lo dice donde iría el teléfono y no hay a dónde llamar', async ({ page, isMobile }) => {
         await abrir(page, 'Sin celular');
@@ -1645,12 +1750,16 @@ test.describe('El orden de las piezas', () => {
         await visit(page, '/panel');
         await inicioListo(page);
         await quieta(page);
+        // Sin tarjetas no hay lista que medir: la semilla del Inicio (scripts/e2e-inicio.ts) debe dejar algo en «Te esperan».
+        const conTarjetas = 'La semilla dejó «Te esperan» al día: sin tarjetas no hay cómo medir la tira';
+        await expect(page.locator('section[aria-labelledby="ini-te-esperan"] ul [data-tarjeta]').first(), conTarjetas).toBeAttached();
         for (const width of [600, 768, 1023]) {
           await page.setViewportSize({ width, height: 900 });
           const m = await page.locator('section[aria-labelledby="ini-te-esperan"] ul').evaluate((ul) => {
             const ts = [...ul.querySelectorAll('[data-tarjeta]')].map((t) => t.getBoundingClientRect());
-            return { n: ts.length, primera: ts[0].left, anchos: ts.map((t) => t.width), desliza: ul.scrollWidth > ul.clientWidth + 1 };
+            return { n: ts.length, primera: ts[0]?.left ?? NaN, anchos: ts.map((t) => t.width), desliza: ul.scrollWidth > ul.clientWidth + 1 };
           });
+          expect(m.n, `${width}: ${conTarjetas}`).toBeGreaterThan(0);
           const cabe = (width - 48 - 12 * (m.n - 1)) / m.n >= 168;
           expect(m.desliza, `${width}`).toBe(!cabe);
           expect(Math.round(m.primera), `${width}`).toBe(24);
