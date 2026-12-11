@@ -19,21 +19,23 @@ export function ResumenAlEmpezar({ puesto, lado = false, className }: { puesto: 
   return (
     <section
       aria-label="Al empezar va a poder"
-      aria-live="polite"
       className={cn('flex flex-col gap-3', lado ? 'rounded-card bg-surface p-6 shadow-card' : 'rounded-[1.125rem] bg-hueso px-4 py-[1.125rem]', className)}
     >
       <p aria-hidden className="text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase">
         Al empezar va a poder
       </p>
-      <motion.h2
-        key={puesto?.clave ?? '-'}
-        initial={quieto ? false : { opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.22, ease: CURVA_UI }}
-        className="-mt-1.5 font-heading text-[1.375rem] leading-[1.2] font-normal wrap-anywhere"
-      >
-        {puesto ? tituloAlEmpezar(puesto.nombre, r.total) : 'Elige su puesto'}
-      </motion.h2>
+      {/* Solo el título se anuncia al cambiar de puesto: los seis grupos, completos, serían demasiado. */}
+      <div aria-live="polite" className="-mt-1.5">
+        <motion.h2
+          key={puesto?.clave ?? '-'}
+          initial={quieto ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, ease: CURVA_UI }}
+          className="font-heading text-[1.375rem] leading-[1.2] font-normal wrap-anywhere"
+        >
+          {puesto ? tituloAlEmpezar(puesto.nombre, r.total) : 'Elige su puesto'}
+        </motion.h2>
+      </div>
       <ul className="flex flex-col">
         {r.filas.map((f, i) => {
           const Icono = ICONO_DE_GRUPO[f.id];

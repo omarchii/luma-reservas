@@ -167,16 +167,24 @@ test.describe('con Gerencia', () => {
     await page.unrouteAll({ behavior: 'wait' });
   });
 
-  test('si la cuenta se creó pero la invitación no salió, dice las dos cosas y abre su cuenta', async ({ page }, info) => {
-    test.skip(info.project.name !== 'computadora', 'Escribe en la base: solo en computadora.');
+  test('si la cuenta se creó pero la invitación no salió, dice las dos cosas y abre su cuenta', async ({ page }) => {
+    // En los dos tamaños: en celular su cuenta es una hoja, y el aviso va encima.
     await visit(page, NUEVA);
     await llenar(page, 'Renata');
     const { visto, soltar } = await detener(page, { sinCorreo: true });
     soltar();
     await page.getByRole('button', { name: 'Mandar invitación' }).click();
-    await expect(page.getByText('Agregamos a Renata, pero la invitación no salió. Vuelve a mandarla desde su cuenta.')).toBeVisible();
+    const aviso = page.getByText('Agregamos a Renata, pero la invitación no salió. Vuelve a mandarla desde su cuenta.');
+    await expect(aviso).toBeVisible();
     await expect(page).toHaveURL(CUENTA_RE);
     expect(visto.cambiadas).toBe(1);
+    // No se va solo (los demás duran 4 s): se cierra con su ✕, y su cuenta sigue ahí.
+    await page.waitForTimeout(5_000);
+    await expect(aviso).toBeVisible();
+    await page.getByRole('button', { name: 'Cerrar aviso' }).click();
+    await expect(aviso).toHaveCount(0);
+    await expect(page).toHaveURL(CUENTA_RE);
+    await expect(page.getByRole('button', { name: 'Volver a mandar la invitación' })).toBeVisible();
     await page.unrouteAll({ behavior: 'wait' });
   });
 

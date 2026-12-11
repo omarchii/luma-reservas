@@ -1,14 +1,18 @@
 import { eq } from 'drizzle-orm';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { account, user, verification } from '@/db/schema';
-import { insertMember } from '@/lib/accounts/service';
+import { requestEmailChange } from '@/lib/accounts/email-change';
+import { INVITACION_NO_SALIO, createMember, insertMember, resendInvite, setMemberActive, volverAInvitar } from '@/lib/accounts/service';
 import { createAuth, type Auth } from '@/lib/auth';
 import type { EmailMessage } from '@/lib/email/drivers';
 import { createInviteSender } from '@/lib/invite';
 import { findResetLinkPerson } from '@/lib/reset-link';
 import { syncCatalog } from '@/lib/permissions/service';
-import { createTestDb } from './helpers/db';
+import { createTestDb, makeMember } from './helpers/db';
+
+vi.mock('server-only', () => ({}));
+const { leerCuentaPersona } = await import('@/app/panel/usuarios/[id]/leer-cuenta');
 
 const BASE = 'http://localhost:3000';
 const linkOf = (text: string) => text.match(/\S*reset-password\/\S+/)![0];
@@ -95,6 +99,88 @@ describe('sendInvite', () => {
     await sender('gaby@correo.mx');
     await sender('gaby@correo.mx');
     expect(await db.select().from(verification)).toHaveLength(1);
+  });
+});
+
+// Un enlace guardado cuyo correo no salió haría que su cuenta dijera «La invitación se mandó hoy». Con el mandadero de verdad.
+describe('si el correo de la invitación no sale, no queda como mandada', () => {
+  const CORREO = 'gaby@correo.mx';
+  const falla = async (msg: EmailMessage) => {
+    throw Object.assign(new Error(`Resend respondió 500 a ${msg.to}`), { params: [msg.to] });
+  };
+  const bien = () => ({ sendInvite: createInviteSender({ db, auth, send }) });
+  const mal = () => ({ sendInvite: createInviteSender({ db, auth, send: falla }) });
+  const enlaces = (id: string) => db.select().from(verification).where(eq(verification.value, id));
+  type Gerencia = Awaited<ReturnType<typeof makeMember>>;
+  let gerencia: Gerencia;
+  let registro: ReturnType<typeof vi.spyOn>;
+  const dice = async (id: string) => (await leerCuentaPersona(db, gerencia, id))?.cuenta;
+
+  beforeEach(async () => {
+    gerencia = await makeMember(db, { name: 'Ximena' });
+    registro = vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    // Nunca el correo de nadie en el registro del servidor.
+    expect(JSON.stringify(registro.mock.calls)).not.toContain('@correo.mx');
+    registro.mockRestore();
+  });
+
+  it('al agregarla: la cuenta se queda, sin enlace y sin decir que se mandó', async () => {
+    const r = await createMember(db, gerencia, { name: 'Gaby', email: CORREO, role: 'coach' }, mal());
+    expect(r.inviteSent).toBe(false);
+    expect(await enlaces(r.id)).toEqual([]);
+    expect(await dice(r.id)).toMatchObject({ estado: 'invitada', invitacion: null });
+
+    // Al volver a mandarla, ya sí.
+    await resendInvite(db, gerencia, r.id, bien());
+    expect((await dice(r.id))?.invitacion).not.toBeNull();
+  });
+
+  it('al volver a mandarla: el enlace que sí le llegó sigue sirviendo, con su fecha; el que no salió, no queda', async () => {
+    const { id } = await createMember(db, gerencia, { name: 'Gaby', email: CORREO, role: 'coach' }, bien());
+    const token = tokenFrom(linkOf(sent[0].text));
+    const antes = new Date(Date.now() - 3 * 3600_000);
+    await db.update(verification).set({ createdAt: antes }).where(eq(verification.value, id));
+    await expect(resendInvite(db, gerencia, id, mal())).rejects.toThrow();
+    expect(await enlaces(id)).toMatchObject([{ createdAt: antes }]);
+    expect(await findResetLinkPerson(auth, token)).toEqual({ name: 'Gaby', email: CORREO });
+
+    // Si sale, el de antes ya no sirve y el nuevo sí.
+    await resendInvite(db, gerencia, id, bien());
+    expect(await findResetLinkPerson(auth, token)).toBeNull();
+    expect(await findResetLinkPerson(auth, tokenFrom(linkOf(sent[1].text)))).toMatchObject({ email: CORREO });
+  });
+
+  it('dos a la vez: al menos uno de los correos que salieron trae un enlace que sirve', async () => {
+    const { id } = await createMember(db, gerencia, { name: 'Gaby', email: CORREO, role: 'coach' }, bien());
+    sent.length = 0;
+    // Los dos leen y guardan antes de que salga cualquiera de los dos correos.
+    let llegaron = 0;
+    let soltar = () => {};
+    const espera = new Promise<void>((ok) => (soltar = ok));
+    const lento = createInviteSender({ db, auth, send: async (msg) => { if (++llegaron === 2) soltar(); await espera; await send(msg); } });
+    await Promise.all([resendInvite(db, gerencia, id, { sendInvite: lento }), resendInvite(db, gerencia, id, { sendInvite: lento })]);
+    const vivos = await Promise.all(sent.map((m) => findResetLinkPerson(auth, tokenFrom(linkOf(m.text)))));
+    expect(sent).toHaveLength(2);
+    expect(vivos.filter(Boolean).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('al volver a invitarla: queda activa, sin enlace y sin decir que se mandó', async () => {
+    const { id } = await createMember(db, gerencia, { name: 'Gaby', email: CORREO, role: 'coach' }, bien());
+    await setMemberActive(db, gerencia, id, false);
+    await expect(volverAInvitar(db, gerencia, id, mal())).rejects.toThrow(INVITACION_NO_SALIO);
+    expect(await enlaces(id)).toEqual([]);
+    expect(await dice(id)).toMatchObject({ estado: 'invitada', invitacion: null });
+  });
+
+  it('al cambiarle el correo: el enlace al correo equivocado ya no sirve y el nuevo no cuenta como mandado', async () => {
+    const { id } = await createMember(db, gerencia, { name: 'Gaby', email: CORREO, role: 'coach' }, bien());
+    const token = tokenFrom(linkOf(sent[0].text));
+    await expect(requestEmailChange(db, gerencia, id, { email: 'bien@correo.mx' }, { auth, send, ...mal() })).rejects.toThrow('la invitación no salió');
+    expect(await enlaces(id)).toEqual([]);
+    expect(await findResetLinkPerson(auth, token)).toBeNull();
+    expect(await dice(id)).toMatchObject({ correo: 'bien@correo.mx', invitacion: null });
   });
 });
 

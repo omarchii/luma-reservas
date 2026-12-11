@@ -449,7 +449,11 @@ export function PaginaPuesto({ puesto, gente, textos }: { puesto: PuestoEnPantal
           quitando={quitando}
           error={errorQuitar}
           puedeQuitar={!yaNoExiste}
-          alCerrar={() => setHoja(null)}
+          alCerrar={() => {
+            // Quién lo tiene se leyó al abrir la página: mientras tanto la pudieron pasar a otro puesto.
+            if (hoja?.tipo === 'tieneGente') router.refresh();
+            setHoja(null);
+          }}
           alQuitar={alQuitar}
           alVerGente={verGente}
         />

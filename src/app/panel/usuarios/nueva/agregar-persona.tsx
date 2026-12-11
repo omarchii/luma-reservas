@@ -26,6 +26,16 @@ import { CORREO, FALTA_AL_CORREO, FALTA_NOMBRE, SIN_FICHAS_LIBRES, avisoDeInvita
 
 const lugar = (i: number) => ({ '--i': i }) as CSSProperties;
 
+/** Falta hacer algo: no se va solo, se cierra con su ✕ (de 44, a la derecha y sin fondo; la de sonner mide 20 y va en la esquina). */
+const AVISO_QUE_SE_QUEDA = {
+  duration: Infinity,
+  closeButton: true,
+  classNames: {
+    toast: '!pr-14',
+    closeButton: '!top-1/2 !right-1.5 !left-auto !size-11 ![transform:translateY(-50%)] !border-0 !bg-transparent !text-ink hover:!text-em focus-visible:!shadow-[0_0_0_2px_var(--em)] [&>svg]:!size-5',
+  },
+};
+
 /** Un campo con su ícono adentro (`.b5x-in`, p5-v2.css:187-190): a 16 de la orilla, de 20, en letra secundaria; con el foco, carbón. */
 function ConIcono({ icono, className, children }: { icono: ReactNode; className?: string; children: ReactNode }) {
   return (
@@ -115,7 +125,7 @@ export function AgregarPersona({
       setHecho(true); // ya no pregunta al salir
       const texto = avisoDeInvitacion({ nombre, correo, salio: r.data.inviteSent });
       if (r.data.inviteSent) avisarListo(texto);
-      else toast.warning(texto);
+      else toast.warning(texto, AVISO_QUE_SE_QUEDA);
       if (sigueAqui.current) router.replace(personaHref(r.data.id));
       return; // `mandando` se queda mientras cambia de pantalla: no se manda dos veces
     }

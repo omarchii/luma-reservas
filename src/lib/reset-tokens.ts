@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { verification } from '@/db/schema';
 
@@ -12,4 +12,14 @@ import { verification } from '@/db/schema';
  */
 export async function deleteResetTokens(db: DbOrTx, userId: string) {
   await db.delete(verification).where(eq(verification.value, userId));
+}
+
+/** Los enlaces que una persona tiene guardados ahora (los mismos que borra `deleteResetTokens`). */
+export async function resetTokenIds(db: DbOrTx, userId: string): Promise<string[]> {
+  return (await db.select({ id: verification.id }).from(verification).where(eq(verification.value, userId))).map((v) => v.id);
+}
+
+/** Borra solo esos enlaces. */
+export async function deleteTokensById(db: DbOrTx, ids: string[]) {
+  if (ids.length) await db.delete(verification).where(inArray(verification.id, ids));
 }
