@@ -21,28 +21,25 @@ test.describe('con la dueña', () => {
     const email = `gaby-${info.project.name}-${info.repeatEachIndex}-${info.retry}@prueba.mx`;
     await page.goto('/panel/usuarios');
     await page.locator('html[data-hydrated]').waitFor({ state: 'attached' });
-    // En computadora se agrega en una hoja; en el celular, en su propia pantalla.
+    // Agregar persona es su propia página, en computadora y en celular (plan de Ajustes, B1).
     await page.getByRole('link', { name: 'Agregar persona' }).click();
-    if (isMobile) await expect(page).toHaveURL(/\/panel\/usuarios\/nueva$/);
-    else await expect(page.getByRole('dialog', { name: 'Agregar persona' })).toBeVisible();
+    await expect(page).toHaveURL(/\/panel\/usuarios\/nueva$/);
     await page.getByLabel('Nombre', { exact: true }).fill('Gaby');
     await page.getByLabel('Correo', { exact: true }).fill(email);
     await page.getByRole('radio', { name: 'Coach', exact: true }).check();
     await page.getByRole('button', { name: 'Mandar invitación' }).click();
     await expect(page.getByText(`Invitación enviada a ${email}.`, { exact: false })).toBeVisible();
 
-    if (!isMobile) {
-      // La hoja se cierra y la persona nueva aparece en la tabla, con su invitación pendiente.
-      await expect(page.getByRole('dialog', { name: 'Agregar persona' })).toHaveCount(0);
-      const row = page.getByRole('row').filter({ hasText: email });
-      await expect(row.getByText('Invitación enviada')).toBeVisible();
-      await expect(row.getByText('Todavía no entra')).toBeVisible();
-      await row.getByRole('link').click();
-    }
-    // Su cuenta (usuarios-cuenta.spec.ts prueba lo demás).
+    // Se llega a su cuenta (usuarios-cuenta.spec.ts prueba lo demás).
     if (isMobile) await expect(page.getByRole('dialog', { name: 'Gaby' })).toBeVisible();
     else await expect(page.getByRole('heading', { name: 'Gaby', level: 1 })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Volver a mandar la invitación' })).toBeVisible();
+
+    // En «Personas» sale con su invitación pendiente (en la tabla, también que todavía no entra).
+    await page.goto('/panel/usuarios');
+    const suya = page.locator(`[data-persona="${email}"]:visible`);
+    await expect(suya.getByText('Invitación enviada')).toBeVisible();
+    if (!isMobile) await expect(suya.getByText('Todavía no entra')).toBeVisible();
   });
 
   test('la ficha se ofrece a cualquier puesto; «podrá proponer cambios» solo si empieza con «Proponer cambios a su perfil» (decisión 12)', async ({ page }) => {
