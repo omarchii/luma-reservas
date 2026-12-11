@@ -26,8 +26,8 @@ describe('cancelar una clase (spec 6.2; cancelarP)', () => {
     expect(textoAvisamos(0, 0)).toBeNull();
     expect(textoAvisamos(4, 4)).toBe('Les avisamos en su app y por correo.');
     expect(textoAvisamos(1, 1)).toBe('Le avisamos en su app y por correo.');
-    expect(textoAvisamos(2, 3)).toBe('Les avisamos a las 3, también a la que canceló tarde.');
-    expect(textoAvisamos(2, 4)).toBe('Les avisamos a las 4, también a las que cancelaron tarde.');
+    expect(textoAvisamos(2, 3)).toBe('Les avisamos a las 3; una canceló tarde.');
+    expect(textoAvisamos(2, 4)).toBe('Les avisamos a las 4; 2 cancelaron tarde.');
     expect(textoAvisamos(0, 1)).toBe('Le avisamos a la que canceló tarde.');
     expect(textoAvisamos(0, 2)).toBe('Les avisamos a las 2 que cancelaron tarde.');
   });
