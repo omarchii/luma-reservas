@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /*
  * Sin navegador no hay quien vuelva a pintar: aquí los ganchos de la hoja guardan su valor entre un pintado y otro (por
- * orden, como React), los efectos corren al pintar y la transición se espera con `tocar`.
+ * orden, como React), los efectos corren al pintar si cambió lo que miran (y antes, su limpieza) y la transición se espera
+ * con `tocar`.
  */
 const react = vi.hoisted(() => ({ celdas: [] as unknown[], i: 0, enCurso: Promise.resolve() as Promise<unknown>, botones: [] as { texto: string; onClick?: () => void }[] }));
 vi.mock('react', async (original) => {
@@ -16,16 +17,23 @@ vi.mock('react', async (original) => {
   return {
     ...(await original<typeof import('react')>()),
     useState: (v: unknown) => {
-      const k = celda(() => v);
+      const k = celda(() => (typeof v === 'function' ? v() : v));
       return [react.celdas[k], (n: unknown) => (react.celdas[k] = n)];
     },
     useRef: (v: unknown) => react.celdas[celda(() => ({ current: v }))],
-    useEffect: (f: () => void) => void f(),
+    useEffect: (f: () => void | (() => void), mira: unknown[]) => {
+      const e = react.celdas[celda(() => ({}))] as { mira?: unknown[]; limpiar?: void | (() => void) };
+      if (e.mira && mira.every((x, i) => Object.is(x, e.mira![i]))) return;
+      e.limpiar?.();
+      e.mira = mira;
+      e.limpiar = f();
+    },
     useTransition: () => [false, (f: () => Promise<void>) => (react.enCurso = f())],
   };
 });
 vi.mock('@/app/panel/clases/actions', () => ({ cancelarClaseAction: vi.fn() }));
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+// Al volver a leer, primero se le pregunta al servidor si hay red: aquí contesta que sí.
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 vi.mock('@/components/panel/listo', () => ({ avisarListo: vi.fn() }));
@@ -84,6 +92,11 @@ async function tocar(texto: string, c = dos) {
   await react.enCurso;
   return pinta(c);
 }
+/** La hoja se cierra: lo que esté por volver a leerse, se lee. */
+async function cerrarla() {
+  pinta(dos, false);
+  await new Promise((listo) => setTimeout(listo));
+}
 const SI = 'Sí, cancelar la clase';
 const sinRespuesta = () => accion.mockRejectedValueOnce(new TypeError('Failed to fetch'));
 
@@ -91,7 +104,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   react.celdas = [];
   react.enCurso = Promise.resolve();
+  vi.stubGlobal('window', Object.assign(new EventTarget(), { location: { pathname: '/panel/clases' } }));
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')));
 });
+afterEach(() => void vi.unstubAllGlobals());
 
 describe('a quiénes se avisa y qué regresa', () => {
   it('con la que canceló tarde: el total del aviso la cuenta; las que se quedan sin clase, no', () => {
@@ -133,17 +149,21 @@ describe('al cancelar', () => {
     accion.mockResolvedValueOnce({ ok: false, message: 'Esta clase ya estaba cancelada.' });
     expect((await tocar(SI)).error).toBeNull();
     expect(avisarListo).toHaveBeenCalledWith('Listo. Se canceló la clase de las 8:00 AM.');
-    expect(router.refresh).toHaveBeenCalledTimes(1);
     expect(alCerrar).toHaveBeenCalledWith(false);
+    expect(router.refresh).not.toHaveBeenCalled();
+    await cerrarla();
+    expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 
-  it('ya la canceló otra persona: el error, y la pantalla de atrás se vuelve a leer', async () => {
+  it('ya la canceló otra persona: el error, y al cerrar la hoja la pantalla de atrás se vuelve a leer', async () => {
     accion.mockResolvedValueOnce({ ok: false, message: 'Esta clase ya estaba cancelada.' });
     pinta();
     expect((await tocar(SI)).error).toBe('Esta clase ya estaba cancelada.');
-    expect(router.refresh).toHaveBeenCalledTimes(1);
     expect(avisarListo).not.toHaveBeenCalled();
     expect(alCerrar).not.toHaveBeenCalled();
+    expect(router.refresh).not.toHaveBeenCalled();
+    await cerrarla();
+    expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 
   it('si falla el servidor, nadie recibió aviso; pero tras un intento sin respuesta ya no se dice', async () => {
@@ -153,6 +173,27 @@ describe('al cancelar', () => {
     sinRespuesta();
     await tocar(SI);
     expect((await tocar(SI)).error).toBe('No se pudo cancelar. Vuelve a intentar.');
+    expect(router.refresh).not.toHaveBeenCalled();
+    // El de en medio pudo haberse guardado.
+    await cerrarla();
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('si solo falló el servidor, al cerrar no se vuelve a leer: podría tumbar la pantalla', async () => {
+    accion.mockResolvedValue({ ok: false, message: SERVER_ERROR });
+    pinta();
+    await tocar(SI);
+    await cerrarla();
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it('sale bien: la acción ya trajo la pantalla nueva, no se vuelve a leer aunque antes se perdiera una respuesta', async () => {
+    sinRespuesta();
+    pinta();
+    await tocar(SI);
+    accion.mockResolvedValueOnce({ ok: true, data: { returned: 2, avisadas: 2 } });
+    await tocar(SI);
+    await cerrarla();
     expect(router.refresh).not.toHaveBeenCalled();
   });
 

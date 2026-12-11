@@ -2,9 +2,9 @@
 
 import { WifiOff } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useTransition } from 'react';
+import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
-import { Tropiezo } from './tropiezo';
+import { Tropiezo, useReintentar } from './tropiezo';
 
 /**
  * Cuando ni la ventana de días se pudo leer. «Intentar de nuevo» vuelve a pedir la pantalla (`retry`, Next 16). El menú
@@ -13,7 +13,7 @@ import { Tropiezo } from './tropiezo';
  * nuevo ya viene leído; si también falla, vuelve a salir).
  */
 export default function ErrorDeClases({ retry, reset }: { error: unknown; retry: () => void; reset: () => void }) {
-  const [pendiente, empezar] = useTransition();
+  const [pendiente, reintentar] = useReintentar(retry);
   const busqueda = useSearchParams().toString();
   const conEsta = useRef(busqueda);
   useEffect(() => {
@@ -28,7 +28,7 @@ export default function ErrorDeClases({ retry, reset }: { error: unknown; retry:
       titulo="No pudimos cargar las clases"
       texto="Revisa tu internet y vuelve a intentar."
       accion={
-        <Button variant="secondary" loading={pendiente} onClick={() => empezar(() => retry())}>
+        <Button variant="secondary" loading={pendiente} onClick={reintentar}>
           Intentar de nuevo
         </Button>
       }

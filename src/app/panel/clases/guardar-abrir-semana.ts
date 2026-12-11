@@ -3,7 +3,7 @@ import type { SemanaEquipo } from '@/lib/equipo/semana';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { noSeAbrio } from '@/lib/panel/clases/abrir-ya';
 import { porAbrir, textoListoSemana, type VentanaDelListo } from '@/lib/panel/clases/semana';
-import { intentar, sinDetalle } from '@/lib/panel/clases/textos';
+import { dejaVieja, intentar, sinDetalle } from '@/lib/panel/clases/textos';
 import type { VentanaDeDias } from '@/lib/panel/clases/ventana';
 import { abrirSemanaAction, deshacerSemanaAction } from './actions';
 
@@ -21,10 +21,10 @@ export type PantallaDeAbrirSemana = {
    * el servidor al volver a intentar, mientras la lectura nueva dice si el de antes sí había abierto.
    */
   perdida: { current: { lunes: string; dias: string[]; error?: string } | null };
-  conInternet: () => boolean;
   /** Con `lote`, el aviso lleva «Deshacer». Con la respuesta perdida no hay lote: va sin él y no lo menciona. */
   listo: (texto: string, lote?: string) => void;
   error: (texto: string) => void;
+  /** La pantalla quedó vieja: se vuelve a leer en cuanto haya red (`releerAlIrse`). */
   refrescar: () => void;
 };
 
@@ -59,9 +59,8 @@ export async function alAbrirSemana(semana: Semana, ventana: VentanaDelListo & P
     return;
   }
   if (!r) v.perdida.current = { lunes, dias: pedidos };
-  // Sin respuesta pudo haberse abierto; con el porqué del servidor, la pantalla quedó vieja. Sin internet no se vuelve a leer:
-  // Next cambiaría la página por la del navegador.
-  if (r ? !sinDetalle(r.message) : v.conInternet()) v.refrescar();
+  // Sin respuesta pudo haberse abierto; con el porqué del servidor, la pantalla quedó vieja.
+  if (dejaVieja(r)) v.refrescar();
   v.error(noSeAbrio(r));
 }
 
@@ -88,10 +87,10 @@ type Deshecho = Awaited<ReturnType<typeof deshacerSemanaAction>>;
 
 /**
  * «Deshacer» la semana. No rechaza. Sin respuesta pudo haberse deshecho, y con el porqué del servidor («Eso ya se deshizo.») la
- * pantalla quedó vieja: en los dos casos se vuelve a leer (sin internet, no: ver `alAbrirSemana`).
+ * pantalla quedó vieja: en los dos casos se vuelve a leer.
  */
-export async function alDeshacerSemana(lote: string, v: Pick<PantallaDeAbrirSemana, 'conInternet' | 'refrescar'>): Promise<Deshecho> {
+export async function alDeshacerSemana(lote: string, v: Pick<PantallaDeAbrirSemana, 'refrescar'>): Promise<Deshecho> {
   const r = await intentar(() => deshacerSemanaAction({ lote }));
-  if (r ? !r.ok && !sinDetalle(r.message) : v.conInternet()) v.refrescar();
+  if (dejaVieja(r)) v.refrescar();
   return r ?? { ok: false, message: NETWORK_ERROR };
 }

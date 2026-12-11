@@ -34,6 +34,7 @@ import {
   type TurnoDeLaSemana,
 } from '@/lib/panel/clases/semana';
 import { lugaresDeSemana } from '@/lib/panel/lugares';
+import { releerAlIrse } from '@/lib/panel/releer-con-red';
 import { cn } from '@/lib/utils';
 import { useContextoDeClases, useGuardando, useHojasDeClases } from './contexto';
 import { alAbrirSemana, alDeshacerSemana, siSeAbrio, type PantallaDeAbrirSemana } from './guardar-abrir-semana';
@@ -46,7 +47,6 @@ const NOMBRE_TURNO: Record<Turno, string> = { manana: 'Mañana', tarde: 'Tarde' 
 /** El aviso de que no se pudo abrir la semana: uno a la vez, y se quita si al final sí se abrió. */
 const AVISO = 'abrir-semana';
 const avisarError = (texto: string) => void toast.error(texto, { id: AVISO });
-const conInternet = () => navigator.onLine;
 /** Ir a ese día o, con `clase`, a esa clase en su día. */
 type ADia = (dia: string, clase?: string | null) => void;
 const DIA_Y_SEMANA = [{ value: 'dia', label: 'Día' }, { value: 'semana', label: 'Semana' }] as const;
@@ -109,6 +109,8 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
   const dias = semana?.dias.length ?? 6;
 
   const router = useRouter();
+  // En cuanto el servidor conteste, y aunque ya se esté viendo el día: el «Deshacer» se puede tocar desde ahí.
+  const refrescar = useCallback(() => releerAlIrse(() => router.refresh()), [router]);
   useGuardando(abriendo);
   const ocupada = useRef(false);
   const perdida: PantallaDeAbrirSemana['perdida'] = useRef(null);
@@ -126,10 +128,10 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
     (texto: string, lote?: string) => {
       abrio.current = true;
       toast.dismiss(AVISO);
-      if (lote) avisarListo(texto, () => alDeshacerSemana(lote, { conInternet, refrescar: () => router.refresh() }), (d) => textoDeshacerSemana(d.siguenAbiertos));
+      if (lote) avisarListo(texto, () => alDeshacerSemana(lote, { refrescar }), (d) => textoDeshacerSemana(d.siguenAbiertos));
       else avisarListo(texto);
     },
-    [router],
+    [refrescar],
   );
   // Un intento sin respuesta que sí abrió (o que no): la lectura nueva lo dice.
   useEffect(() => {
@@ -147,10 +149,9 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
       alAbrirSemana(semana, ventana, {
         ocupada,
         perdida,
-        conInternet,
         listo,
         error: avisarError,
-        refrescar: () => router.refresh(),
+        refrescar,
       }),
     );
   };
