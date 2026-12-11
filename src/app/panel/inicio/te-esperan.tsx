@@ -18,7 +18,8 @@ import { cn } from '@/lib/utils';
 import { enteradaAction } from './actions';
 import { HojaDeTarjeta, type TarjetaConHoja } from './hoja-de-tarjeta';
 import { Marco } from './marco';
-import { claveDe, seConfunde, textoDeTarjeta } from './te-esperan-textos';
+import { seConfunde } from './nombres';
+import { claveDe, textoDeTarjeta } from './te-esperan-textos';
 import type { PropsVista } from './vistas';
 
 const ICONO: Record<Tarjeta['tipo'], LucideIcon> = { pausa: Copo, perfil: Pencil, publicar: Globe, no_se_entero: Phone, pasa_lista: Check, su_clase: Clock };
@@ -80,6 +81,7 @@ export function TeEsperan({ datos, ahora }: PropsVista<'te-esperan'>) {
   }, [quitadas]);
 
   const hay = tarjetas.length > 0;
+  const alumnas = tarjetas.flatMap((t) => ('alumna' in t ? [t.alumna] : []));
   return (
     <div ref={zona}>
       <Marco id="te-esperan" titulo="Te esperan" cuenta={hay ? tarjetas.length : undefined} enTarjeta={!hay}>
@@ -92,7 +94,7 @@ export function TeEsperan({ datos, ahora }: PropsVista<'te-esperan'>) {
           >
             <AnimatePresence initial={false}>
               {tarjetas.map((t) => (
-                <UnaTarjeta key={claveDe(t)} t={t} ahora={ahora} conApellido={seConfunde(t, tarjetas)} sola={tarjetas.length === 1} alAbrir={setAbierta} alQuitar={() => quitar(t)} />
+                <UnaTarjeta key={claveDe(t)} t={t} ahora={ahora} conApellido={'alumna' in t && seConfunde(t.alumna, alumnas)} sola={tarjetas.length === 1} alAbrir={setAbierta} alQuitar={() => quitar(t)} />
               ))}
             </AnimatePresence>
           </ul>
@@ -100,7 +102,7 @@ export function TeEsperan({ datos, ahora }: PropsVista<'te-esperan'>) {
           <NadaTeEspera />
         )}
       </Marco>
-      <HojaDeTarjeta tarjeta={abierta} conApellido={abierta !== null && seConfunde(abierta, tarjetas)} ahora={ahora} alCerrar={() => setAbierta(null)} alQuitar={quitar} />
+      <HojaDeTarjeta tarjeta={abierta} conApellido={abierta !== null && seConfunde(abierta.alumna, alumnas)} ahora={ahora} alCerrar={() => setAbierta(null)} alQuitar={quitar} />
     </div>
   );
 }

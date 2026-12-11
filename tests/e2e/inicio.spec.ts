@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { PARTES, type Parte } from '../../src/components/shell/nav-items';
-import { laHora } from '../../src/lib/booking/time';
-import { fechaLarga } from '../../src/lib/equipo/inicio/fechas';
+import { laHora, studioInstant, timeLabel } from '../../src/lib/booking/time';
+import { HREF_SEMANA, hrefDeClase, hrefDelDia } from '../../src/lib/equipo/inicio/enlaces';
+import { fechaLarga, nombreDelDia } from '../../src/lib/equipo/inicio/fechas';
 import { GENERIC_ERROR, NETWORK_ERROR } from '../../src/lib/messages';
 import { COACH_INICIO, DUENA, RECEPCION, datosDelInicio, inicioListo, revisarAccesibilidad, visit } from './helpers';
 
@@ -300,11 +301,206 @@ test.describe('Hacer algo', () => {
   });
 });
 
-test.describe('Para celebrar hoy', () => {});
+test.describe('Para celebrar hoy', () => {
+  const seccion = (page: Page) => page.getByRole('region', { name: /^Para celebrar hoy/ });
+  const alumna = (page: Page, nombre: RegExp) => seccion(page).getByRole('button', { name: nombre });
+  const hora = () => laHora(datosDelInicio().claseDeHoy.hora);
 
-test.describe('Las clases de hoy', () => {});
+  test.describe('Gerencia', () => {
+    test.use({ storageState: DUENA });
+    test('quién viene por primera vez, quién llega a una meta y quién cumple años, venga o no', async ({ page }) => {
+      await visit(page, '/panel');
+      await expect(alumna(page, /^Regina/)).toHaveAccessibleName(`Regina, primera clase, A ${hora()}`);
+      await expect(alumna(page, /^Marisol/)).toHaveAccessibleName(`Marisol, su clase 10, A ${hora()}`);
+      await expect(alumna(page, /^Valentina/)).toHaveAccessibleName(`Valentina, cumple años, A ${hora()}`);
+      await expect(alumna(page, /^Gabriela/)).toHaveAccessibleName('Gabriela, cumple años, No viene hoy');
+      // Quien no viene va al final, después de todas las que vienen.
+      const textos = await seccion(page).getByRole('listitem').allInnerTexts();
+      const ultimaQueViene = textos.findLastIndex((t) => /A las?\s\d/.test(t)); // `\s`: la hora lleva un espacio que no parte.
+      expect(ultimaQueViene).toBeGreaterThanOrEqual(0);
+      expect(textos.findIndex((t) => t.includes('No viene hoy'))).toBeGreaterThan(ultimaQueViene);
+      await revisarAccesibilidad(page);
+    });
+    test('en computadora bajan de renglón: ninguna se sale de su tarjeta', async ({ page, isMobile }) => {
+      test.skip(isMobile, 'Solo computadora');
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await visit(page, '/panel/muestrario/inicio?estado=celebrar-muchas');
+      const tarjeta = (await seccion(page).boundingBox())!;
+      for (const una of await seccion(page).getByRole('button').all()) {
+        const caja = (await una.boundingBox())!;
+        expect(caja.x).toBeGreaterThanOrEqual(tarjeta.x);
+        expect(caja.x + caja.width).toBeLessThanOrEqual(tarjeta.x + tarjeta.width);
+      }
+    });
+    test('en el teléfono se deslizan de lado, sin mover la página, y con el teclado se llega a todas', async ({ page, isMobile }) => {
+      test.skip(!isMobile, 'Solo teléfono');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await visit(page, '/panel/muestrario/inicio?estado=celebrar-muchas');
+      const todas = seccion(page).getByRole('button');
+      await expect(todas.last()).not.toBeInViewport();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      await todas.first().focus();
+      for (const una of (await todas.all()).slice(1)) {
+        await page.keyboard.press('Tab');
+        await expect(una).toBeFocused();
+        await expect(una).toBeInViewport({ ratio: 1 });
+      }
+    });
+  });
 
-test.describe('La semana de la coach', () => {});
+  test.describe('Coach', () => {
+    test.use({ storageState: COACH_INICIO });
+    test('solo las que vienen a sus clases', async ({ page }) => {
+      await visit(page, '/panel');
+      for (const nombre of [/^Regina/, /^Marisol/, /^Valentina/]) await expect(alumna(page, nombre)).toBeVisible();
+      await expect(seccion(page).getByText('No viene hoy')).toHaveCount(0);
+      await expect(alumna(page, /^Gabriela/)).toHaveCount(0);
+    });
+  });
+});
+
+test.describe('Las clases de hoy', () => {
+  /** La clase de hoy de la coach del Inicio (Valeria), que ya empezó: su liga en esta sección, por su dirección («Pasa lista», de «Te esperan», lleva a la misma). */
+  const suya = (page: Page) => page.locator(`section[aria-labelledby="ini-clases"] a[href="${hrefDeClase({ id: datosDelInicio().claseDeHoy.id, localDate: datosDelInicio().hoy })}"]`);
+  const titulo = (proyecto: string) => (proyecto === 'computadora' ? 'Las clases de hoy' : 'Las clases que siguen');
+
+  test.describe('Gerencia', () => {
+    test.use({ storageState: DUENA });
+    test('las de hoy, con su coach, y a dónde lleva cada una', async ({ page }, info) => {
+      await visit(page, '/panel');
+      const { claseDeHoy, hoy } = datosDelInicio();
+      const seccion = page.getByRole('region', { name: titulo(info.project.name), exact: true });
+      await expect(seccion).toBeVisible();
+      // Dura 50 minutos: si la corrida pasa de ahí, en celular ya no sale.
+      const sigueEnPie = Date.now() < studioInstant(hoy, claseDeHoy.hora).getTime() + 45 * 60_000;
+      if (info.project.name === 'computadora' || sigueEnPie) {
+        await expect(suya(page)).toBeVisible();
+        await expect(suya(page)).toHaveAccessibleName(new RegExp(`^${timeLabel(claseDeHoy.hora)}, con Valeria, `));
+      }
+      const [seVe, href] = info.project.name === 'computadora' ? ['Ver la semana', HREF_SEMANA] : ['Ver todo el día', hrefDelDia(hoy)];
+      await expect(seccion.getByRole('link', { name: seVe })).toHaveAttribute('href', href);
+      await expect(seccion.getByRole('link', { name: /^Ver / })).toHaveCount(1);
+    });
+  });
+
+  test.describe('Coach', () => {
+    test.use({ storageState: COACH_INICIO });
+    test('solo las suyas, con sus alumnas', async ({ page }, info) => {
+      await visit(page, '/panel');
+      const seccion = page.getByRole('region', { name: 'Tus clases de hoy', exact: true });
+      await expect(seccion).toBeVisible();
+      const clases = seccion.locator('li a');
+      await expect(clases).toHaveCount(1);
+      await expect(clases).toHaveAttribute('href', (await suya(page).getAttribute('href'))!);
+      await expect(clases).toHaveAttribute('aria-label', /^\d+:\d\d [AP]M, (5 alumnas|Llegaron 5)/);
+      await expect(seccion.getByRole('link', { name: 'Ver todo el día' })).toHaveCount(0);
+      await expect(seccion.getByRole('link', { name: 'Ver la semana' })).toHaveCount(info.project.name === 'computadora' ? 1 : 0);
+    });
+  });
+
+  test.describe('a una hora fija', () => {
+    test.use({ storageState: DUENA });
+    test('en celular, las que no han terminado; en computadora, todas', async ({ page }, info) => {
+      await visit(page, '/panel/muestrario/inicio?estado=hoy&que=terminadas');
+      const seccion = page.getByRole('region', { name: titulo(info.project.name), exact: true });
+      const enCompu = info.project.name === 'computadora';
+      await expect(seccion.getByRole('listitem')).toHaveCount(enCompu ? 6 : 0);
+      await expect(seccion.getByText('Ya terminaron las clases de hoy.')).toBeVisible({ visible: !enCompu });
+      await visit(page, '/panel/muestrario/inicio?estado=hoy&que=cancelada');
+      await expect(seccion.getByRole('listitem')).toHaveCount(6);
+      await expect(seccion.getByRole('link', { name: '10:00 AM, con José, Cancelada' })).toBeVisible();
+      await revisarAccesibilidad(page);
+    });
+    test('nada se corta ni se encima, con nombres largos, en ningún ancho ni con la letra «Más grande»', async ({ page }, info) => {
+      const anchos = info.project.name === 'computadora' ? [1024, 1280, 1440] : [320, 390, 768];
+      for (const que of ['largo', 'terminadas', 'cancelada']) {
+        for (const quien of ['estudio', 'coach']) {
+          await visit(page, `/panel/muestrario/inicio?estado=hoy&que=${que}&quien=${quien}`);
+          // Cuánto debe haber a la vista: si no, la medida pasaría sin medir nada. Terminadas, en celular va solo la frase.
+          const soloLaFrase = que === 'terminadas' && info.project.name !== 'computadora';
+          const aLaVista = { clases: soloLaFrase ? 0 : quien === 'coach' ? 3 : 6, frases: soloLaFrase ? 1 : 0, dias: quien === 'coach' ? 7 : 0 };
+          for (const letra of ['normal', 'mas-grande']) {
+            await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
+            for (const width of anchos) {
+              await page.setViewportSize({ width, height: 900 });
+              expect(await medir(page), `${que}, ${quien}, ${width}, ${letra}`).toEqual({ aLaVista, malos: [] });
+            }
+          }
+        }
+      }
+    });
+  });
+});
+
+/**
+ * Cuántas clases, frases de vacío y días de la semana hay a la vista, y (`malos`) los textos que se salen de su tarjeta o de su
+ * píldora, que tapan a otro de ahí mismo o que no tienen letra que medir.
+ */
+const medir = (page: Page) =>
+  page.evaluate(() => {
+    const malos: string[] = [];
+    const TIPOS = { clases: 'main section li > a', frases: 'main section [data-vacio]', dias: 'main section [data-dia]' };
+    const aLaVista = { clases: 0, frases: 0, dias: 0 };
+    for (const caja of document.querySelectorAll(Object.values(TIPOS).join())) {
+      const c = caja.getBoundingClientRect();
+      if (!c.width) continue;
+      for (const tipo of Object.keys(TIPOS) as (keyof typeof TIPOS)[]) if (caja.matches(TIPOS[tipo])) aLaVista[tipo]++;
+      const textos: { t: string; r: DOMRect }[] = [];
+      const ver = document.createTreeWalker(caja, NodeFilter.SHOW_TEXT);
+      while (ver.nextNode()) {
+        const rango = document.createRange();
+        rango.selectNodeContents(ver.currentNode);
+        for (const r of rango.getClientRects()) if (r.width > 1) textos.push({ t: ver.currentNode.textContent!, r });
+      }
+      if (!textos.length) malos.push('una caja sin texto');
+      for (const [i, { t, r }] of textos.entries()) {
+        if (r.left < c.left - 0.5 || r.right > c.right + 0.5 || r.top < c.top - 0.5 || r.bottom > c.bottom + 0.5) malos.push(`se sale: ${t}`);
+        for (const o of textos.slice(i + 1)) {
+          const ancho = Math.min(r.right, o.r.right) - Math.max(r.left, o.r.left);
+          const alto = Math.min(r.bottom, o.r.bottom) - Math.max(r.top, o.r.top);
+          if (ancho > 1 && alto > 6) malos.push(`se enciman: ${t} y ${o.t}`);
+        }
+      }
+    }
+    if (document.documentElement.scrollWidth > innerWidth) malos.push('la página se mueve de lado');
+    return { aLaVista, malos };
+  });
+
+test.describe('La semana de la coach', () => {
+  test.use({ storageState: COACH_INICIO });
+  test('siete días con HOY marcado y lo mismo en palabras', async ({ page }) => {
+    await visit(page, '/panel');
+    const seccion = page.getByRole('region', { name: /^Tu semana · \d+ clases?$/ });
+    await expect(seccion).toBeVisible();
+    await expect(seccion.locator('[data-dia]')).toHaveCount(7);
+    const { hoy } = datosDelInicio();
+    await expect(seccion.locator('[data-hoy]')).toHaveText(/^HOY[1-9]\d*$/);
+    await expect(seccion.locator('[data-hoy]')).toHaveAttribute('data-dia', hoy);
+    await expect(seccion.getByRole('img', { name: 'Tus clases de la semana' })).toBeVisible();
+    await expect(seccion.getByText(new RegExp(`^Das clase .*el ${nombreDelDia(hoy)} en la `))).toBeVisible();
+  });
+  test('sin clases en la semana, lo dice', async ({ page }) => {
+    await visit(page, '/panel/muestrario/inicio?estado=hoy&quien=coach&que=vacio');
+    await expect(page.getByRole('region', { name: 'Tu semana', exact: true }).getByText('No tienes clases esta semana.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Tus clases de hoy' }).getByText('Hoy no das clases.')).toBeVisible();
+    await revisarAccesibilidad(page);
+  });
+  test('los días son píldoras paradas, no óvalos acostados, y llenan el renglón', async ({ page }, info) => {
+    await page.setViewportSize({ width: info.project.name === 'telefono' ? 768 : 1024, height: 900 });
+    await visit(page, '/panel/muestrario/inicio?estado=hoy&quien=coach&que=normal');
+    for (const letra of ['normal', 'mas-grande']) {
+      await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
+      const m = await page.getByRole('img', { name: 'Tus clases de la semana' }).evaluate((rejilla) => {
+        const r = rejilla.getBoundingClientRect();
+        const dias = [...rejilla.children].map((d) => d.getBoundingClientRect());
+        const huecos = dias.slice(1).map((d, i) => d.left - dias[i].right);
+        return { proporcion: dias[0].width / dias[0].height, bordes: [dias[0].left - r.left, r.right - dias[6].right], disparejo: Math.max(...huecos) - Math.min(...huecos) };
+      });
+      expect(m.proporcion, letra).toBeLessThan(0.85); // 56 de 68
+      for (const b of [...m.bordes, m.disparejo]) expect(Math.abs(b), letra).toBeLessThan(0.5);
+    }
+  });
+});
 
 test.describe('Para seguimiento', () => {
   // Las cuentas crecen con las alumnas que siembran otras pruebas: se comprueba que entren las del Inicio (Daniela y Jimena
@@ -326,6 +522,32 @@ test.describe('Para seguimiento', () => {
       });
     });
   }
+
+  test.describe('el alto', () => {
+    test.use({ storageState: DUENA });
+    test('sale de sus textos: si son de un renglón, no queda aire de más abajo', async ({ page }, info) => {
+      await visit(page, '/panel/muestrario/inicio?estado=numeros');
+      for (const width of info.project.name === 'telefono' ? [390, 768] : [1024, 1440]) {
+        for (const [letra, escala] of [['normal', 1], ['mas-grande', 1.25]] as const) {
+          await page.setViewportSize({ width, height: 900 });
+          await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
+          const filas = await page.getByRole('region', { name: 'Para seguimiento' }).evaluateAll((secciones) =>
+            secciones.map((s) =>
+              [...s.querySelectorAll('a')].map((a) => {
+                const texto = a.querySelector('span')!;
+                return { alto: a.getBoundingClientRect().height, renglones: Math.round(texto.offsetHeight / parseFloat(getComputedStyle(texto).lineHeight)) };
+              }),
+            ),
+          );
+          expect(filas).toHaveLength(4); // 3, 2, 1 y 3 grupos
+          for (const fila of filas) {
+            const alto = Math.max(...fila.map((c) => c.renglones)) > 1 ? 84 : 66.4;
+            for (const c of fila) expect(Math.abs(c.alto / escala - alto), `${width}, ${letra}: ${JSON.stringify(fila)}`).toBeLessThan(1);
+          }
+        }
+      }
+    });
+  });
 });
 
 test.describe('Cómo va el estudio', () => {
@@ -688,6 +910,78 @@ test.describe('Las hojas del Inicio', () => {
           await expect(tarjeta(page, 'Mariana')).toBeVisible();
           await expect(tarjeta(page, 'Paulina')).toHaveCount(0);
         });
+      });
+    });
+  });
+
+  test.describe('Una alumna, para celebrar', () => {
+    const tocar = (page: Page, nombre: RegExp) => page.getByRole('region', { name: /^Para celebrar hoy/ }).getByRole('button', { name: nombre });
+    const hayClases = PARTES.some((p) => p.parte === 'clases' && p.existe);
+
+    test.describe('Gerencia', () => {
+      test.use({ storageState: DUENA });
+      test('si cumple y no viene: su teléfono, para felicitarla; al cerrar, el foco regresa a ella', async ({ page }) => {
+        await visit(page, '/panel');
+        await tocar(page, /^Gabriela/).click();
+        const hoja = page.getByRole('dialog', { name: 'Cumpleaños de Gabriela' });
+        await expect(hoja.getByText('Gabriela Prueba')).toBeVisible();
+        await expect(hoja.getByText('Hoy no tiene clase: felicítala por mensaje.')).toBeVisible();
+        await expect(hoja.getByRole('link', { name: 'Llamarle a Gabriela' })).toHaveAttribute('href', /^tel:\+52\d{10}$/);
+        await expect(hoja.getByRole('link', { name: 'Escribirle a Gabriela por WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/52\d{10}$/);
+        await revisarAccesibilidad(page);
+        await hoja.getByRole('button', { name: 'Cerrar' }).last().click();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await expect(tocar(page, /^Gabriela/)).toBeFocused();
+      });
+      test('sube desde abajo (o aparece suave) también la primera vez que se abre', async ({ page }) => {
+        await visit(page, '/panel/muestrario/inicio?estado=celebrar');
+        await page.evaluate(() => document.addEventListener('transitionrun', (e) => void ((e.target as Element).matches('[role="dialog"]') && (document.documentElement.dataset.entro = 'si'))));
+        await tocar(page, /^Regina/).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await expect(page.locator('html')).toHaveAttribute('data-entro', 'si');
+      });
+      test('si viene: el boleto de su clase y qué hacer', async ({ page }) => {
+        const { claseDeHoy: c } = datosDelInicio();
+        await visit(page, '/panel');
+        for (const [quien, titulo, frase] of [
+          [/^Regina/, 'Primera clase de Regina', 'Recíbela y enséñale el reformer.'],
+          [/^Marisol/, 'Clase 10 de Marisol', 'Es una meta de Tu camino: felicítala.'],
+          [/^Valentina/, 'Cumpleaños de Valentina', 'Felicítala cuando llegue.'],
+        ] as const) {
+          await tocar(page, quien).click();
+          const hoja = page.getByRole('dialog', { name: titulo });
+          await expect(hoja.getByText('Hoy', { exact: true })).toBeVisible();
+          await expect(hoja.getByRole('heading', { level: 3 })).toHaveText(`${timeLabel(c.hora)}, con Valeria`);
+          await expect(hoja.getByText(frase)).toBeVisible();
+          await expect(hoja.getByRole('link', { name: /^Llamarle/ })).toHaveCount(0);
+          const abrir = hoja.getByRole('link', { name: 'Abrir su clase' });
+          if (hayClases) await expect(abrir).toHaveAttribute('href', `/panel/clases?dia=${c.dia}&clase=${c.id}`);
+          else await expect(abrir).toHaveCount(0);
+          await page.keyboard.press('Escape');
+          await expect(page.getByRole('dialog')).toHaveCount(0);
+          await expect(tocar(page, quien)).toBeFocused();
+        }
+      });
+      test('con sus pantallas, «Abrir su clase» y «Abrir su ficha»', async ({ page }) => {
+        await visit(page, '/panel/muestrario/inicio?estado=celebrar');
+        await tocar(page, /^Regina/).click();
+        await expect(page.getByRole('dialog').getByRole('link', { name: 'Abrir su clase' })).toHaveAttribute('href', /^\/panel\/clases\?dia=[\d-]+&clase=/);
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await tocar(page, /^Gabriela/).click();
+        await expect(page.getByRole('dialog').getByRole('link', { name: 'Abrir su ficha' })).toBeVisible();
+        await revisarAccesibilidad(page);
+      });
+    });
+
+    test.describe('Coach', () => {
+      test.use({ storageState: COACH_INICIO });
+      test('dice «Tu clase», sin teléfono', async ({ page }) => {
+        await visit(page, '/panel');
+        await tocar(page, /^Valentina/).click();
+        const hoja = page.getByRole('dialog', { name: 'Cumpleaños de Valentina' });
+        await expect(hoja.getByText('Tu clase', { exact: true })).toBeVisible();
+        await expect(hoja.getByRole('link', { name: /^(Llamarle|Escribirle)/ })).toHaveCount(0);
       });
     });
   });

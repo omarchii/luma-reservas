@@ -11,7 +11,9 @@ import { ErrorDeSeccion } from '../../inicio/seccion';
 import { TeEsperan } from '../../inicio/te-esperan';
 import { titulosDeClases } from '../../inicio/titulos';
 import { puertaDelMuestrario } from '../datos';
+import { ClasesDeMuestra } from './clases';
 import { HojasArmadas } from './hojas-armadas';
+import { MuestraCelebrar } from './muestra-celebrar';
 import { NumerosArmados } from './numeros-armados';
 
 /** Tres «Su clase cambió» con avisos que no existen: «Ya lo vi» no guarda nada y la tarjeta se va igual. */
@@ -35,13 +37,16 @@ const conHoja = (hoy: string, now: Date): Tarjeta[] => [
  * leer), `seccion` (una sección que falló, con su «Intentar de nuevo» de verdad), `clases` (otra, con un título para cada
  * ancho), `te-esperan` (otra, que al leerse trae sus tarjetas), `aldia` («Nada te espera», y «Hacer algo» con todos los
  * círculos de esa persona, también los que esperan su pantalla; con ficha y clase de hoy, solo la coach) y `cambios` (lo
- * mismo, con tres clases que cambiaron). `hojas`: lo mismo, con tres tarjetas cuya hoja ya no aplica; `hojas-armadas`: las hojas de
- * «Te esperan» con datos armados (hojas-armadas.tsx). `numeros` y `sin-seguimiento`: los números con datos armados (numeros-armados.tsx).
- * El Inicio no lleva nada de prueba.
+ * mismo, con tres clases que cambiaron). `hojas`: lo mismo, con tres tarjetas cuya hoja ya no aplica; `hojas-armadas`: las
+ * hojas de «Te esperan» con datos armados (hojas-armadas.tsx). `numeros` y `sin-seguimiento`: los números con datos armados
+ * (numeros-armados.tsx). `celebrar`, `celebrar-una` y `celebrar-muchas`: «Para celebrar hoy», también armado
+ * (muestra-celebrar.tsx). El Inicio no lleva nada de prueba.
  */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await puertaDelMuestrario();
-  const { estado } = await searchParams;
+  const { estado, quien, que } = await searchParams;
+  // Las clases de hoy y la semana de la coach, a la hora del dibujo (clases.tsx).
+  if (estado === 'hoy') return <ClasesDeMuestra quien={quien === 'coach' ? 'coach' : 'estudio'} que={que} />;
   const member = await requireMember();
   const permisos = [...member.permissions];
   const now = new Date();
@@ -59,6 +64,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_23.25rem] lg:items-start lg:gap-6">
         <TeEsperan datos={estado === 'cambios' ? cambios(hoy, now) : estado === 'hojas' ? conHoja(hoy, now) : []} quien="estudio" permisos={permisos} ahora={now} />
         <HacerAlgo circulos={circulos} hoy={hoy} dias={[hoy]} permisos={permisos} />
+      </div>
+    );
+  }
+  if (estado === 'celebrar' || estado === 'celebrar-una' || estado === 'celebrar-muchas') {
+    const cuales = estado === 'celebrar' ? 'cuatro' : estado === 'celebrar-una' ? 'una' : 'muchas';
+    const quien = member.permissions.has('clases.ver_todas') ? 'estudio' : 'coach';
+    return (
+      <div className="@container">
+        {/* Su columna, como en el Inicio (dia.tsx). */}
+        <div className="lg:@min-[43rem]:mr-[24.75rem]">
+          <MuestraCelebrar cuales={cuales} quien={quien} permisos={permisos} ahora={now} />
+        </div>
       </div>
     );
   }

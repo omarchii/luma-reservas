@@ -43,13 +43,6 @@ function laClase(c: { localDate: string; time: string }, hoy: string): string {
 /** `que`: lo que espera respuesta. `renglon`: lo de abajo, solo en computadora y si cabe. `boton`: lo que se hace con ella. */
 export type TextoDeTarjeta = { que: string; renglon: string; boton: string };
 
-/** Dos alumnas con el mismo nombre en «Te esperan»: las suyas llevan apellido. Dos tarjetas de la misma alumna, no. */
-export function seConfunde(t: Tarjeta, todas: readonly Tarjeta[]): boolean {
-  if (!('alumna' in t)) return false;
-  const { name, lastName } = t.alumna;
-  return todas.some((x) => 'alumna' in x && x.alumna.name === name && x.alumna.lastName !== lastName);
-}
-
 export function textoDeTarjeta(t: Tarjeta, ahora: Date, conApellido = false): TextoDeTarjeta {
   const hoy = studioDate(ahora);
   const quien = (a: { name: string; lastName: string }) => (conApellido ? `${a.name} ${a.lastName}` : a.name);

@@ -5,7 +5,7 @@ import type { Equipo } from '../acceso';
 import type { ClaseEquipo } from '../dia';
 import { fechaLarga } from './fechas';
 import { clasesDeHoy } from './hoy';
-import { plural } from './textos';
+import { plural, sinClasesHoy } from './textos';
 
 export type ResumenDia = { clases: number; tomados: number; cupo: number; sigue: { time: string; coach: string; llena: boolean } | null };
 /** Lo del saludo que no lee la base: sale también mientras carga y si no se pudo cargar. */
@@ -36,7 +36,7 @@ export function resumenDelDia(clases: ClaseEquipo[], now: Date): ResumenDia {
 
 /** La frase de la foto (5.1). Los casos sin clases, sin «Sigue…» y sin «llena» son propuesta de la spec. */
 export function fraseSaludo(d: ResumenDia, quien: 'estudio' | 'coach', ancho: 'cel' | 'pc'): string {
-  if (d.clases === 0) return 'Hoy no hay clases.';
+  if (d.clases === 0) return sinClasesHoy(quien === 'coach');
   if (ancho === 'cel') return `${plural(d.clases, 'clase', 'clases')} · van ${d.tomados} de ${d.cupo} lugares`;
   const inicio = `Hoy ${quien === 'coach' ? 'das' : 'hay'} ${plural(d.clases, 'clase', 'clases')} y van ${d.tomados} de ${d.cupo} lugares.`;
   if (!d.sigue) return inicio;

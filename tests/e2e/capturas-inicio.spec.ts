@@ -56,6 +56,12 @@ test.describe('La foto y el saludo', () => {
       test('un día normal', async ({ page }, info) => {
         await recorrer(page, info, `${quien}-normal`, () => abrirInicio(page));
       });
+      test('un día normal a 768', async ({ page }, info) => {
+        test.skip(info.project.name !== 'telefono', 'Solo teléfono');
+        await page.setViewportSize({ width: 768, height: ALTO[768] });
+        await abrirInicio(page);
+        await foto(page, 768, `${quien}-normal`);
+      });
       test('a 1024 con la letra «Más grande»', async ({ page }, info) => {
         test.skip(info.project.name !== 'computadora', 'Solo computadora');
         await page.setViewportSize({ width: 1024, height: ALTO[1024] });
@@ -129,11 +135,57 @@ test.describe('Te esperan', () => {
 
 test.describe('Hacer algo', () => {});
 
-test.describe('Para celebrar hoy', () => {});
+test.describe('Para celebrar hoy', () => {
+  // Con su semilla sale en «un día normal», arriba. Aquí: las cuatro del dibujo, una sola y muchas (nombres largos, repetidos y fotos).
+  for (const [quien, sesion] of [QUIENES[0], QUIENES[2]]) {
+    test.describe(quien, () => {
+      test.use({ storageState: sesion });
+      for (const estado of ['celebrar', 'celebrar-una', 'celebrar-muchas'] as const) {
+        test(estado, async ({ page }, info) => {
+          if (!anchosDe(info).length) return;
+          await recorrer(page, info, `${quien}-${estado}`, () => visit(page, `/panel/muestrario/inicio?estado=${estado}`));
+          const ancho = info.project.name === 'telefono' ? 390 : 1024;
+          await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+          await page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
+          await foto(page, ancho, `${quien}-${estado}-letra`);
+        });
+      }
+    });
+  }
+});
 
-test.describe('Las clases de hoy', () => {});
+test.describe('Las clases de hoy', () => {
+  // Con las de la semilla salen en «un día normal», arriba. Aquí, a la hora del dibujo y en lo que depende de la hora.
+  test.use({ storageState: DUENA });
+  for (const que of ['normal', 'terminadas', 'vacio', 'cancelada', 'tarde', 'cerrado', 'largo']) {
+    test(que, async ({ page }, info) => {
+      const abrir = () => visit(page, `/panel/muestrario/inicio?estado=hoy&que=${que}`);
+      await recorrer(page, info, `clases-${que}`, abrir);
+      await conLetraGrande(page, info, `clases-${que}`, abrir);
+    });
+  }
+});
 
-test.describe('La semana de la coach', () => {});
+test.describe('La semana de la coach', () => {
+  test.use({ storageState: COACH_INICIO });
+  for (const que of ['normal', 'terminadas', 'vacio', 'cancelada', 'cerrado', 'largo']) {
+    test(que, async ({ page }, info) => {
+      const abrir = () => visit(page, `/panel/muestrario/inicio?estado=hoy&quien=coach&que=${que}`);
+      await recorrer(page, info, `coach-clases-${que}`, abrir);
+      await conLetraGrande(page, info, `coach-clases-${que}`, abrir);
+    });
+  }
+});
+
+/** La misma pantalla con la letra «Más grande», en el ancho más angosto de este proyecto. */
+async function conLetraGrande(page: Page, info: TestInfo, nombre: string, abrir: () => Promise<void>) {
+  const [ancho] = anchosDe(info);
+  if (!ancho) return;
+  await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+  await abrir();
+  await page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
+  await foto(page, ancho, `${nombre}-letra`);
+}
 
 test.describe('Para seguimiento', () => {});
 
@@ -276,5 +328,56 @@ test.describe('Las hojas del Inicio', () => {
         });
       });
     }
+  });
+
+  /** Abre una hoja con `abrir` y la retrata en cada ancho, en una ventana como la del dibujo. */
+  async function hoja(page: Page, info: TestInfo, nombre: string, abrir: () => Promise<void>) {
+    for (const ancho of anchosDe(info)) {
+      await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+      await abrir();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await fotoFija(page, `fidelidad/inicio/${ancho}/${nombre}.png`);
+    }
+  }
+
+  test.describe('Una alumna, para celebrar', () => {
+    const CASOS = [
+      ['primera', /^Regina/],
+      ['meta', /, su clase (10|25),/],
+      ['cumple', /^Valentina/],
+      ['nove', /^Gabriela/],
+    ] as const;
+    for (const [quien, sesion] of [QUIENES[0], QUIENES[2]]) {
+      test.describe(quien, () => {
+        test.use({ storageState: sesion });
+        for (const [caso, alumna] of CASOS) {
+          if (quien === 'coach' && caso === 'nove') continue; // La coach no ve a quien no viene.
+          test(caso, async ({ page }, info) => {
+            const tocar = () => page.getByRole('region', { name: /^Para celebrar hoy/ }).getByRole('button', { name: alumna }).click();
+            // Con las pantallas que faltan (como el dibujo) y como sale hoy, sin sus botones.
+            await hoja(page, info, `${quien}-celebra-${caso}`, async () => {
+              await visit(page, '/panel/muestrario/inicio?estado=celebrar');
+              await tocar();
+            });
+            await hoja(page, info, `${quien}-celebra-${caso}-hoy`, async () => {
+              await abrirInicio(page);
+              await tocar();
+            });
+          });
+        }
+      });
+    }
+    test.describe('lo que no cabe', () => {
+      test.use({ storageState: DUENA });
+      for (const [caso, alumna] of [['larga', /^Maximilianagabriela/], ['sin-celular', /^Itzel/]] as const) {
+        test(caso, async ({ page }, info) => {
+          await hoja(page, info, `ger-celebra-${caso}-letra`, async () => {
+            await visit(page, '/panel/muestrario/inicio?estado=celebrar-muchas');
+            await page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
+            await page.getByRole('button', { name: alumna }).click();
+          });
+        });
+      }
+    });
   });
 });

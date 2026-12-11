@@ -7,6 +7,9 @@ import { nombreDelDia } from './fechas';
  */
 export const plural = (n: number, una: string, varias: string) => `${n} ${n === 1 ? una : varias}`;
 
+/** Hoy sin clases, en la frase de la foto y en «Las clases de hoy». A la coach se le habla de las suyas: puede que otras sí den. */
+export const sinClasesHoy = (esCoach: boolean) => (esCoach ? 'Hoy no das clases.' : 'Hoy no hay clases.');
+
 /** Lo más largo de la nota para la alumna al contestar «No» una pausa (decisión 13). `teamNote` no tenía tope. */
 export const NOTA_PAUSA_MAX = 280;
 

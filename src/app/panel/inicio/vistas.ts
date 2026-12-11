@@ -17,8 +17,9 @@ import { TeEsperan } from './te-esperan';
 
 /*
  * Cómo se dibuja cada sección del Inicio. La usan la pieza de servidor (secciones.tsx) y «Intentar de nuevo» (seccion.tsx),
- * que vuelve a pedir su dato y lo pinta en el navegador. Todo lo que se junta aquí llega al navegador: de los archivos que
- * leen la base, solo tipos (`import type`); valores, solo de `fechas.ts`, `enlaces.ts`, `textos.ts` y `@/lib/booking/time`.
+ * que vuelve a pedir su dato y lo pinta en el navegador. Todo lo que se junta aquí llega al navegador: ningún
+ * valor puede venir de un archivo que lea la base, ni por medio de otro; de esos, solo tipos (`import type`). No lo ven `tsc`
+ * ni Vitest: sale en `pnpm build`.
  */
 
 /** Lo que lee cada sección: los `datos` de `inicioSeccionAction` con su clave. */
