@@ -76,7 +76,7 @@ test('«Otra hora»: las demás, las tachadas y su renglón; la coach sigue al t
 test('un día sin horas de siempre libres: las demás ya abiertas y «Elige la hora» apagado', async ({ page }) => {
   const h = await abrirDesdeElDia(page, datosClases().sinAbrir.dia);
   await expect(h.getByRole('button', { name: 'Otra hora' })).toHaveCount(0);
-  await expect(h.getByText('Las horas de siempre ya tienen clase este día. Las tachadas ya tienen clase.')).toBeVisible();
+  await expect(h.getByText('Las horas del horario normal ya tienen clase. Elige otra.')).toBeVisible();
   await expect(h.getByRole('button', { name: 'Elige la hora' })).toBeDisabled();
   await expect(h.locator('[data-boleto]')).toContainText('Elige la hora');
   await h.getByRole('button', { name: 'Mejor no' }).click();

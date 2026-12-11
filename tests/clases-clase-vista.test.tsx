@@ -46,7 +46,7 @@ describe('una clase abierta', () => {
   it('si la coach la abre antes de tiempo, al abrir la lista se vuelve a leer y salen los círculos, sin recargar', () => {
     const antes = leida('07:20');
     expect(html(antes, '07:20')).not.toContain('Marcar a Clara C.');
-    const limites = limitesDeLectura([antes], REGLAS.listaAbreMinutos);
+    const limites = limitesDeLectura([antes], ventana);
     const leido = en('07:20').getTime();
     expect(tocaReleer({ limites, leido, ahora: en('07:29').getTime(), previo: null })).toBeNull();
     expect(tocaReleer({ limites, leido, ahora: en('07:30').getTime(), previo: null })).not.toBeNull();
