@@ -32,6 +32,7 @@ export const SEMILLAS: Semilla[] = [
   { clave: 'andy', nombre: 'Andy', puesto: 'coach', estado: 'desactivada' },
   { clave: 'bere', nombre: 'Bere', puesto: 'coach', estado: 'desactivada', nuncaEntro: true },
   { clave: 'paola', nombre: 'Paola', puesto: null },
+  { clave: 'nadia', nombre: 'Nadia', puesto: null, estado: 'desactivada' },
   ...PROYECTOS.flatMap((p): Semilla[] => [
     { clave: `tere-${p}`, nombre: `Tere ${corto(p)}`, puesto: 'recepcion' },
     { clave: `beto-${p}`, nombre: `Beto ${corto(p)}`, puesto: 'coach' },

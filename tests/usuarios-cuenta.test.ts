@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  accionesDe, cuandoSeMando, distintosDe, NO_SE_PUDO_GUARDAR,
+  accionesDe, avisoAlMandar, cuandoSeMando, distintosDe, NO_SE_PUDO_GUARDAR,
   opcionesDePuesto, textoCambios, textoPermisos, type CuentaVista,
 } from '@/app/panel/usuarios/[id]/cuenta';
 import { DEFAULT_ROLE_TEMPLATES, type PermissionKey } from '@/lib/permissions/catalog';
@@ -35,8 +35,13 @@ describe('accionesDe', () => {
     expect(accionesDe(cuenta(), { esTuya: true, puedeVerComo: false })).toEqual([]);
   });
   it('sin puesto: «Su puesto» y, porque el servidor sí los cambia, su nombre y su correo', () => {
-    for (const estado of ['activa', 'invitada', 'desactivada'] as const)
+    for (const estado of ['activa', 'invitada'] as const)
       expect(accionesDe(cuenta({ estado, puesto: null, permisos: [] }), { esTuya: false, puedeVerComo: true })).toEqual(['puesto', 'datos']);
+  });
+  it('desactivada y sin puesto: como las demás desactivadas, solo volver a activarla o a invitarla (el usuario, 2026-12-11)', () => {
+    const o = { esTuya: false, puedeVerComo: false };
+    expect(accionesDe(cuenta({ estado: 'desactivada', puesto: null, permisos: [] }), o)).toEqual(['reactivar']);
+    expect(accionesDe(cuenta({ estado: 'desactivada', nuncaEntro: true, puesto: null, permisos: [] }), o)).toEqual(['reinvitar']);
   });
 });
 
@@ -69,12 +74,26 @@ describe('textos', () => {
     expect(cuandoSeMando(new Date('2026-12-07T15:00:00Z'), ahora)).toBe('el lunes 7');
     expect(cuandoSeMando(new Date('2026-12-03T15:00:00Z'), ahora)).toBe('el jueves 3');
   });
-  it('hace más de seis días, o en otro mes, el mes se queda: «el miércoles 2» podría ser hoy mismo', () => {
+  it('hace más de seis días, o en otro mes, el día y el mes, sin el de la semana (el usuario, 2026-12-11)', () => {
     const ahora = new Date('2026-12-09T18:00:00Z');
-    expect(cuandoSeMando(new Date('2026-12-02T15:00:00Z'), ahora)).toBe('el miércoles 2 de diciembre');
-    expect(cuandoSeMando(new Date('2026-11-30T15:00:00Z'), new Date('2026-12-03T15:00:00Z'))).toBe('el lunes 30 de noviembre');
-    // El día es el de Cancún: las 11 de la noche del 30 de noviembre allá ya son diciembre en hora universal.
-    expect(cuandoSeMando(new Date('2026-12-01T04:00:00Z'), new Date('2026-12-03T15:00:00Z'))).toBe('el lunes 30 de noviembre');
+    // Seis días justos sigue «el jueves 3» (arriba); siete ya no.
+    expect(cuandoSeMando(new Date('2026-12-02T15:00:00Z'), ahora)).toBe('el 2 de diciembre');
+    expect(cuandoSeMando(new Date('2026-11-23T15:00:00Z'), ahora)).toBe('el 23 de noviembre');
+    // Otro mes, aunque sea dentro de los seis días.
+    expect(cuandoSeMando(new Date('2026-11-30T15:00:00Z'), new Date('2026-12-03T15:00:00Z'))).toBe('el 30 de noviembre');
+    // Otro año: con el año (`longDateShort`).
+    expect(cuandoSeMando(new Date('2026-12-30T15:00:00Z'), new Date('2027-01-03T15:00:00Z'))).toBe('el 30 de diciembre de 2026');
+  });
+  it('los días son los de Cancún, no los de la hora universal', () => {
+    // Las 11 de la noche del 30 de noviembre allá ya son diciembre en hora universal.
+    expect(cuandoSeMando(new Date('2026-12-01T04:00:00Z'), new Date('2026-12-03T15:00:00Z'))).toBe('el 30 de noviembre');
+    // Las 11:30 de la noche del 7 allá ya son el 8 en hora universal: del 1 al 7 son seis días, no siete.
+    expect(cuandoSeMando(new Date('2026-12-01T15:00:00Z'), new Date('2026-12-08T04:30:00Z'))).toBe('el martes 1');
+    expect(cuandoSeMando(new Date('2026-12-01T15:00:00Z'), new Date('2026-12-08T15:00:00Z'))).toBe('el 1 de diciembre');
+  });
+  it('el aviso al mandar la invitación: «otra vez» solo si ya había salido (el usuario, 2026-12-11)', () => {
+    expect(avisoAlMandar(cuenta({ nombre: 'Abril', invitacion: null }))).toBe('Listo. Le mandamos la invitación a Abril.');
+    expect(avisoAlMandar(cuenta({ nombre: 'Ross', invitacion: 'el lunes 7' }))).toBe('Listo. Le mandamos la invitación otra vez a Ross.');
   });
   it('el error de red, con la frase del dibujo', () => {
     expect(NO_SE_PUDO_GUARDAR).toBe('No se pudo guardar. Revisa tu internet y vuelve a intentar.');

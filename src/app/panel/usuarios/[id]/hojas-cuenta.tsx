@@ -100,7 +100,6 @@ type Base = { cuenta: CuentaVista; pc: boolean; alCerrar: () => void; /** Avisa 
 /** Por qué no se puede cambiar su correo, o a quién le llega si se cambia (un renglón, spec 3). */
 function apoyoDelCorreo(c: CuentaVista, puede: boolean): string {
   if (!puede) return 'Su correo lo cambia Soporte.';
-  if (c.estado === 'desactivada') return 'Para cambiar su correo, primero actívala otra vez.';
   return c.estado === 'invitada' ? 'Si cambias el correo, la invitación le llega al nuevo.' : 'Si cambias el correo, le llega uno para confirmarlo.';
 }
 
@@ -114,7 +113,7 @@ export function PasoDatos({ cuenta, pc, alCerrar, alGuardar, puedeCambiarCorreo 
   useEffect(() => {
     if (campoQueFallo) document.getElementById(`${id}-${campoQueFallo === 'email' ? 'correo' : 'nombre'}`)?.focus();
   }, [campoQueFallo, id]);
-  const correoFijo = !puedeCambiarCorreo || cuenta.estado === 'desactivada';
+  const correoFijo = !puedeCambiarCorreo;
   const nombreCambio = nombre.trim() !== cuenta.nombre;
   const correoCambio = !correoFijo && correo.trim().toLowerCase() !== cuenta.correo.toLowerCase();
 

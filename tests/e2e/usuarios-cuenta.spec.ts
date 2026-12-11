@@ -107,7 +107,8 @@ test.describe('La cuenta de una persona', () => {
     await cancelar.getByRole('button', { name: 'No, dejarla' }).click();
 
     await zona.getByRole('button', { name: 'Mandar la invitación', exact: true }).click();
-    await expect(listo(page, /^Listo\. Le mandamos la invitación otra vez a Abril/)).toBeVisible();
+    // La primera vez, sin «otra vez» (el usuario, 2026-12-11).
+    await expect(listo(page, /^Listo\. Le mandamos la invitación a Abril/)).toBeVisible();
     await expect(zona.getByText(/^Invitación enviada · /)).toBeVisible();
     await expect(zona.getByText(/mandó hoy/)).toBeVisible();
     await expect(zona.getByRole('button', { name: 'Volver a mandar la invitación' })).toBeVisible();
@@ -138,6 +139,15 @@ test.describe('La cuenta de una persona', () => {
     zona = await abrir(page, 'bere', isMobile);
     await expect(zona.getByRole('button', { name: /Volver a invitarla/ })).toBeVisible();
     for (const no of [/Volver a activar su cuenta/, /Su nombre y su correo/, /Su puesto/]) await expect(zona.getByRole('button', { name: no })).toHaveCount(0);
+    // Desactivada y sin puesto: como las demás desactivadas (el usuario, 2026-12-11).
+    zona = await abrir(page, 'nadia', isMobile);
+    await expect(zona.getByText(/^Cuenta desactivada · /)).toBeVisible();
+    await expect(zona.getByRole('button', { name: /Volver a activar su cuenta/ })).toBeVisible();
+    for (const no of [/Su nombre y su correo/, /Su puesto/]) await expect(zona.getByRole('button', { name: no })).toHaveCount(0);
+    await expect(zona.getByText('Nadia no tiene puesto')).toHaveCount(0);
+    await aPermisos(zona, isMobile);
+    await expect(zona.getByText('No puede entrar. Sus permisos se quedan guardados por si vuelve.')).toBeVisible();
+    await expect(zona.getByText(/^Empezó con lo de /)).toHaveCount(0);
     zona = await abrir(page, 'paola', isMobile);
     await expect(zona.getByRole('heading', { name: 'Paola no tiene puesto' })).toBeVisible();
     await expect(zona.getByText('No puede hacer nada en el panel hasta que le des uno.')).toBeVisible();

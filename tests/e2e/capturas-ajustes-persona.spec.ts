@@ -30,6 +30,7 @@ const ESTADOS: { nombre: string; clave: string; preparar?: Preparar; masGrande?:
   { nombre: 'desactivada', clave: 'andy' },
   { nombre: 'desactivada-permisos', clave: 'andy', preparar: aPermisos },
   { nombre: 'reinvitar', clave: 'bere' },
+  { nombre: 'desactivada-sin-puesto', clave: 'nadia' },
   { nombre: 'sin-puesto', clave: 'paola' },
   { nombre: 'tuya', clave: 'yo' },
   {

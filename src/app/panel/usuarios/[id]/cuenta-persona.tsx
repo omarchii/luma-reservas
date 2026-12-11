@@ -156,7 +156,8 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
     return () => clearTimeout(t);
   }, [deEstado]);
 
-  const sinPuesto = !cuenta.puesto && !cuenta.esSoporte;
+  // Desactivada, aunque no tenga puesto, es como las demás desactivadas: solo volver a activarla (el usuario, 2026-12-11).
+  const sinPuesto = !cuenta.puesto && !cuenta.esSoporte && cuenta.estado !== 'desactivada';
   const base = { cuenta: alIrse ?? cuenta, pc: pc === true, alCerrar: cerrar, alGuardar };
   const vistaDe = (p: Paso | null) =>
     p === 'datos' ? <PasoDatos {...base} puedeCambiarCorreo={puedeCambiarCorreo} />

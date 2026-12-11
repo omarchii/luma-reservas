@@ -104,10 +104,17 @@ describe('la cuenta de una persona, en computadora', () => {
     expect(html).not.toContain('Volver a activar su cuenta');
     expect(html).not.toContain('Su nombre y su correo');
   });
-  it('desactivada y sin puesto: su estado bajo el nombre y la tarjeta de siempre', () => {
+  it.each([['computadora', true], ['celular', false]] as const)('desactivada y sin puesto, en %s: como las demás desactivadas, sin «Empezó con lo de…» (el usuario, 2026-12-11)', (_donde, pc) => {
+    pantalla.pc = pc;
     const html = pinta({ estado: 'desactivada', puesto: null, permisos: [] });
     expect(html).toContain('Cuenta desactivada · dani@prueba.mx');
-    expect(html).toContain('Dani no tiene puesto');
+    expect(html).not.toContain('no tiene puesto');
+    expect(html).toContain('Volver a activar su cuenta');
+    expect(html).not.toContain('Su nombre y su correo');
+    expect(html).not.toContain('Su puesto');
+    expect(html).not.toContain('Empezó con lo de');
+    if (pc) expect(html).toContain('No puede entrar. Sus permisos se quedan guardados por si vuelve.');
+    else expect(html).toContain('Permisos · 0');
   });
   it('invitación enviada: reenviar, cuándo se mandó y cancelar', () => {
     const html = pinta({ estado: 'invitada', nuncaEntro: true, ultimaVez: null, invitacion: 'el lunes 7' });

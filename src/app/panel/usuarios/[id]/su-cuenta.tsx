@@ -17,7 +17,7 @@ import { NETWORK_ERROR } from '@/lib/messages';
 import { cn } from '@/lib/utils';
 import { resendInviteAction, setActiveAction, volverAInvitarAction } from '../actions';
 import { quitarAvisoDeInvitacion } from '../aviso-invitacion';
-import type { Accion, CuentaVista } from './cuenta';
+import { avisoAlMandar, type Accion, type CuentaVista } from './cuenta';
 import { AccionCuenta, BloqueApoyo, ErrorEnLinea, TARJETA } from './piezas';
 
 /** Lo que se abre en una hoja; las demás acciones corren al tocarlas. */
@@ -106,12 +106,11 @@ export function SuCuenta({ cuenta, acciones, esTuya, como, alAbrir, alCerrar }: 
   }
 
   function tocar(a: Accion) {
-    const otraVez = `Listo. Le mandamos la invitación otra vez a ${cuenta.nombre}.`;
     switch (a) {
       case 'reenviar':
-        return void correr(a, () => resendInviteAction(cuenta.id), otraVez);
+        return void correr(a, () => resendInviteAction(cuenta.id), avisoAlMandar(cuenta));
       case 'reinvitar':
-        return void correr(a, () => volverAInvitarAction(cuenta.id), otraVez);
+        return void correr(a, () => volverAInvitarAction(cuenta.id), avisoAlMandar(cuenta));
       case 'reactivar':
         return void correr(a, () => setActiveAction(cuenta.id, true), `Listo. ${cuenta.nombre} puede entrar otra vez.`);
       case 'verComo':
