@@ -6,19 +6,35 @@ import { toast } from 'sonner';
 import { contestarPausaAction, pausaAction } from '@/app/panel/pausas/actions';
 import { Copo } from '@/components/alumna/copo';
 import { limitState } from '@/components/kit/limit-ring';
-import { LimitedField } from '@/components/limited-field';
 import { Hueso } from '@/components/panel/forma';
 import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, HojaD33, NumeroGrande, NumerosGrandes, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
-import { addDays, daysBetween } from '@/lib/booking/time';
 import type { Tarjeta } from '@/lib/equipo/inicio/te-esperan';
 import { NOTA_PAUSA_MAX } from '@/lib/equipo/inicio/textos';
 import type { PausaPorContestar } from '@/lib/equipo/pausas';
 import { NETWORK_ERROR } from '@/lib/messages';
-import { diaMesLargo } from '@/lib/alumna/mis-clases-textos';
-import { YA_NO_ESPERA, clasesQueRegresan, cuandoLaPidio, diasDePausa, fechaCorta, listoAceptada, listoNoSePudo, motivoDePausa, noSeContesto, noSupimos, quePaquete, venceHoy } from './hojas-textos';
-import { LeyendoHoja, esperar, useALaVista, useLeerAlAbrir, useUltima } from './piezas-de-hoja';
+import { cn } from '@/lib/utils';
+import {
+  AYUDA_NOTA_CELULAR,
+  AYUDA_NOTA_GRANDE,
+  YA_NO_ESPERA,
+  clasesQueRegresan,
+  cuandoLaPidio,
+  diasDePausa,
+  fechaCorta,
+  listoAceptada,
+  listoNoSePudo,
+  motivoDePausa,
+  noSeContesto,
+  noSupimos,
+  notaLarga,
+  pidioDesde,
+  quePaquete,
+  venceHoy,
+} from './hojas-textos';
+import { NotaDePausa } from './nota-de-pausa';
+import { BotonesSinLeer, LeyendoHoja, esperar, useALaVista, useCelular, useLeerAlAbrir, useUltima } from './piezas-de-hoja';
 
 export type TarjetaPausa = Extract<Tarjeta, { tipo: 'pausa' }>;
 type Acciones = { leer: typeof pausaAction; contestar: typeof contestarPausaAction };
@@ -49,7 +65,6 @@ export function HojaPausa({ tarjeta, conApellido, ahora, alCerrar, alQuitar, acc
       onOpenChange={(abierta) => !abierta && alCerrar()}
       icono={<Copo />}
       titulo={ultima ? tituloPausa(ultima.valor.nombre) : ''}
-      bajoTitulo={<Hueso alto={16} ancho="15rem" className="mx-auto my-[0.15rem] max-w-full" />}
       botones={null}
       // Un nombre de una sola palabra muy larga se parte en lugar de salirse.
       className="[&_h2]:wrap-anywhere"
@@ -77,6 +92,7 @@ function ContenidoPausa({ t, nombre, ahora, acciones, alCerrar, alQuitar }: Prop
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<{ mensaje: string; enLaNota: boolean } | null>(null);
   const ocupada = useRef(false);
+  const celular = useCelular();
 
   // Se leyó y ya no espera respuesta.
   const yaNoEspera = lectura.listo && p === null;
@@ -101,6 +117,7 @@ function ContenidoPausa({ t, nombre, ahora, acciones, alCerrar, alQuitar }: Prop
     for (let e = z?.parentElement; e && e.role !== 'dialog'; e = e.parentElement) e.scrollTo(0, 0);
     (z?.querySelector<HTMLElement>('textarea') ?? z)?.focus({ preventScroll: true });
   }, [paso]);
+  const notaPasada = limitState(nota, NOTA_PAUSA_MAX).over > 0;
   const ir = (a: 'ver' | 'no') => {
     setError(null);
     setPaso(a);
@@ -133,12 +150,13 @@ function ContenidoPausa({ t, nombre, ahora, acciones, alCerrar, alQuitar }: Prop
     <div ref={zona} role="group" aria-label={paso === 'no' ? TITULO_NO : tituloPausa(nombre)} tabIndex={-1} className="outline-none">
       {paso === 'no' ? (
         <>
-          <CambiaEncabezado key="no" icono={<MessageSquare />} titulo={TITULO_NO} bajoTitulo="Si quieres, dile por qué." />
+          {/* En celular, «Si quieres, dile por qué.» baja al pie del campo: es su único renglón de apoyo (bloque 9, js:250 y 255). */}
+          <CambiaEncabezado key="no" icono={<MessageSquare />} titulo={TITULO_NO} bajoTitulo={celular ? undefined : AYUDA_NOTA_CELULAR} />
           <form
             noValidate
             onSubmit={(e) => {
               e.preventDefault();
-              void contestar(false);
+              if (!notaPasada) void contestar(false);
             }}
           >
             <CuerpoHojaD33
@@ -146,7 +164,7 @@ function ContenidoPausa({ t, nombre, ahora, acciones, alCerrar, alQuitar }: Prop
               botones={
                 <BotonesHoja
                   principal={
-                    <Button type="submit" loading={guardando}>
+                    <Button type="submit" loading={guardando} disabled={notaPasada}>
                       {guardando ? 'Enviando…' : 'Enviar la respuesta'}
                     </Button>
                   }
@@ -158,15 +176,17 @@ function ContenidoPausa({ t, nombre, ahora, acciones, alCerrar, alQuitar }: Prop
                 />
               }
             >
-              <Nota
+              <NotaDePausa
+                id="pausa-nota"
                 nombre={nombre}
                 valor={nota}
                 alCambiar={(v) => {
                   setNota(v);
                   setError(null);
                 }}
+                max={NOTA_PAUSA_MAX}
                 error={error?.enLaNota ? error.mensaje : undefined}
-                conAyuda={!error}
+                ayuda={error && !error.enLaNota ? null : celular ? AYUDA_NOTA_CELULAR : AYUDA_NOTA_GRANDE}
                 guardando={guardando}
               />
             </CuerpoHojaD33>
@@ -174,20 +194,16 @@ function ContenidoPausa({ t, nombre, ahora, acciones, alCerrar, alQuitar }: Prop
         </>
       ) : (
         <>
-          {p ? <CambiaEncabezado key="ver" icono={<Copo />} titulo={tituloPausa(nombre)} bajoTitulo={quePaquete(p.package.name)} /> : lectura.fallo ? <CambiaEncabezado key="fallo" icono={<Copo />} titulo={tituloPausa(nombre)} /> : null}
+          {/* De qué paquete es: en tableta y computadora, siempre; en celular, solo si no va otro renglón de apoyo ni un error,
+              que va solo (D-64; decidido por el usuario el 2026-12-11; bloque 9, js:267-269). Cargando y sin poder leer, nada. */}
+          {p ? <CambiaEncabezado key="ver" icono={<Copo />} titulo={tituloPausa(nombre)} bajoTitulo={celular && (apoyoDe(p) || error) ? undefined : quePaquete(p.package.name)} /> : null}
           <CuerpoHojaD33
-            boleto={<Fechas {...(p?.alAceptar ?? p ?? { from: t.desde, to: t.hasta, dias: daysBetween(t.desde, addDays(t.hasta, 1)) })} />}
+            boleto={p ? <Fechas {...(p.alAceptar ?? p)} /> : undefined}
             apoyo={p ? apoyoDe(p) : undefined}
             error={error?.mensaje}
             botones={
               lectura.fallo ? (
-                <BotonesHoja
-                  principal={
-                    <Button variant="outline" onClick={alCerrar}>
-                      Cerrar
-                    </Button>
-                  }
-                />
+                <BotonesSinLeer lectura={lectura} alCerrar={alCerrar} />
               ) : p?.noSePuede ? (
                 <BotonesHoja
                   principal={<Button onClick={() => ir('no')}>No se puede</Button>}
@@ -216,12 +232,11 @@ function ContenidoPausa({ t, nombre, ahora, acciones, alCerrar, alQuitar }: Prop
             {p ? (
               <QuePide p={p} ahora={ahora} />
             ) : (
+              // Cargando: la forma de las fechas, de lo que pide y de lo que cambia (bloque 9, js:257).
               <LeyendoHoja lectura={lectura}>
-                <Hueso alto={46} ancho="80%" className="mx-auto" />
-                <div className="grid grid-cols-2 gap-2">
-                  <Hueso alto={122} className="rounded-[1.25rem]" />
-                  <Hueso alto={122} className="rounded-[1.25rem]" />
-                </div>
+                <Hueso alto={84} ancho="100%" className="rounded-[1.25rem]" />
+                <Hueso alto={22} ancho="70%" className="rounded-[1.25rem]" />
+                <Hueso alto={96} ancho="100%" className="rounded-[1.25rem]" />
               </LeyendoHoja>
             )}
           </CuerpoHojaD33>
@@ -234,7 +249,7 @@ function ContenidoPausa({ t, nombre, ahora, acciones, alCerrar, alQuitar }: Prop
 /** Si ya empezó, desde qué día cuenta; si ya no se puede aceptar, por qué. */
 function apoyoDe(p: PausaPorContestar): React.ReactNode[] | undefined {
   if (p.noSePuede) return [<Pie key="no" icono={<CircleAlert aria-hidden />}>{p.noSePuede}</Pie>];
-  if (p.alAceptar && p.alAceptar.from !== p.from) return [<Pie key="hoy" icono={<Calendar aria-hidden />}>La pidió desde el {diaMesLargo(p.from)}; cuenta desde hoy.</Pie>];
+  if (p.alAceptar && p.alAceptar.from !== p.from) return [<Pie key="hoy" icono={<Calendar aria-hidden />}>{pidioDesde(p.from)}</Pie>];
   return undefined;
 }
 
@@ -263,10 +278,7 @@ function QuePide({ p, ahora }: { p: PausaPorContestar; ahora: Date }) {
   const motivo = motivoDePausa(p);
   return (
     <>
-      <p className="rise flex flex-col gap-1.5 px-1.5 text-center">
-        <span className="font-heading text-[1.1875rem] leading-[1.3] text-balance wrap-anywhere">{motivo.texto}</span>
-        <span className="text-[0.8125rem] leading-[1.4] text-muted-ink">{cuandoLaPidio(p.createdAt, ahora, motivo.escrito)}</span>
-      </p>
+      <Cita texto={motivo.texto} cuando={cuandoLaPidio(p.createdAt, ahora, motivo.escrito)} escrito={motivo.escrito} />
       {p.alAceptar ? (
         <NumerosGrandes>
           <NumeroGrande icono={<Calendar aria-hidden />} valor={fechaCorta(p.alAceptar.venceria)} etiqueta={venceHoy(p.alAceptar.venceria, p.package.expiresOn)} />
@@ -277,31 +289,48 @@ function QuePide({ p, ahora }: { p: PausaPorContestar; ahora: Date }) {
   );
 }
 
-type PropsNota = { nombre: string; valor: string; alCambiar: (v: string) => void; error?: string; conAyuda: boolean; guardando: boolean };
-
-/** La nota para la alumna (`b1-cp`, p1-linea.css:55-60). Va opcional, como en el servidor: sin ella, solo le avisamos que no se pudo. */
-function Nota({ nombre, valor, alCambiar, error, conAyuda, guardando }: PropsNota) {
-  const ayuda = conAyuda && limitState(valor, NOTA_PAUSA_MAX).over === 0;
+/**
+ * El motivo o la nota de ella, siempre en la hoja. Con más de 90 letras, a 15 px (p9-inicio.css:14). En celular, la nota que
+ * pasa de tres renglones (medido, no por letras) se corta ahí con «…», con 6 px de aire a cada lado para los puntos, y junto a
+ * «Lo escribió ella…» sale «Ver toda» / «Ver menos» (p9-inicio.css:24-27; js:242-245). En tableta y computadora va entera.
+ */
+function Cita({ texto, cuando, escrito }: { texto: string; cuando: string; escrito: boolean }) {
+  const caja = useRef<HTMLSpanElement>(null);
+  const [toda, setToda] = useState(false);
+  const [cortada, setCortada] = useState(false);
+  useLayoutEffect(() => {
+    const el = caja.current;
+    if (!el || !escrito || toda) return;
+    const medir = () => setCortada(el.scrollHeight > el.clientHeight + 1);
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [escrito, toda, texto]);
   return (
-    <div className="flex flex-col gap-1.5">
-      <LimitedField
-        id="pausa-nota"
-        label={`Qué le decimos a ${nombre}`}
-        value={valor}
-        onChange={alCambiar}
-        max={NOTA_PAUSA_MAX}
-        multiline
-        busy={guardando}
-        error={error}
-        overMessage="Acórtalo para que quepa."
-        overAnnounce="Lo que sobra no cabe."
-        describedBy={ayuda ? 'pausa-nota-ayuda' : undefined}
-      />
-      {ayuda ? (
-        <p id="pausa-nota-ayuda" className="text-[0.875rem] leading-[1.45] text-muted-ink">
-          Lo lee en su app, en Mis clases.
-        </p>
-      ) : null}
-    </div>
+    <p className="rise flex flex-col gap-1.5 px-1.5 text-center">
+      <span
+        ref={caja}
+        className={cn(
+          'font-heading text-balance wrap-anywhere',
+          notaLarga(texto) ? 'text-[0.9375rem] leading-[1.35]' : 'text-[1.1875rem] leading-[1.3]',
+          escrito && !toda && 'max-[600px]:-mx-1.5 max-[600px]:line-clamp-3 max-[600px]:px-1.5 max-[600px]:text-wrap',
+        )}
+      >
+        {texto}
+      </span>
+      <span className="text-[0.8125rem] leading-[1.4] text-muted-ink">
+        {cuando}
+        {cortada || toda ? (
+          <>
+            {' · '}
+            {/* 44 de alto para el dedo, sin abrir el renglón. */}
+            <Button variant="link" aria-expanded={toda} onClick={() => setToda(!toda)} className="-my-[0.8125rem] ml-0.5 align-middle">
+              {toda ? 'Ver menos' : 'Ver toda'}
+            </Button>
+          </>
+        ) : null}
+      </span>
+    </p>
   );
 }

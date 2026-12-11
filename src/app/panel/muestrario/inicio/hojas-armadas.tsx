@@ -29,6 +29,9 @@ const PAUSAS: Record<string, Pausa> = {
     alAceptar: { from: '2026-12-09', to: '2026-12-15', dias: 7, venceria: '2027-01-04', regresan: 1 },
   }),
   'Ya no se puede': pausa({ alAceptar: null, noSePuede: 'Ese paquete ya usó su pausa.' }),
+  // Los tres motivos sin nota: el motivo sale siempre en la hoja (bloque 9, elección 2).
+  'Por enfermedad': pausa({ reason: 'enfermedad', reasonNote: null }),
+  'Por otro motivo': pausa({ reason: 'otro', reasonNote: null }),
   'Todo muy largo': pausa({
     nombre: 'María Guadalupe Montserrat', reasonNote: 'Me voy a cuidar a mi mamá a Mérida porque la operan el lunes y no sé si regreso antes de Navidad; en cuanto sepa les aviso, muchas gracias a todas',
     package: { name: 'Paquete navideño de 24 clases con invitada', expiresOn: '2026-12-28' },

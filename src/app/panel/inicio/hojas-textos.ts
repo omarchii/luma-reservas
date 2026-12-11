@@ -32,6 +32,19 @@ export function cuandoLaPidio(createdAt: Date, ahora: Date, escrito: boolean): s
   return fijaN(`${escrito ? 'Lo escribió ella' : 'La pidió'} ${cuando} a ${laHora(studioTime(createdAt))}`);
 }
 
+/** Ya empezó: la pausa cuenta desde hoy, no desde el día que pidió (bloque 9, js:265). */
+export const pidioDesde = (from: string) => `La pidió desde el ${diaMesLargo(from)}: cuenta desde hoy.`;
+
+/** Con más de 90 letras, la nota de ella va más chica (15 px; bloque 9, js:243). */
+export const notaLarga = (texto: string) => texto.length > 90;
+
+/** «No se puede»: la nota para ella no cabe (bloque 9, js:252). */
+export const notaNoCabe = (sobran: number) => `Te pasaste por ${sobran} ${sobran === 1 ? 'letra' : 'letras'}. Acórtalo para enviarlo.`;
+
+/** Bajo la nota para ella: en celular, el único renglón de apoyo; en tableta y computadora, dónde lo lee (bloque 9, js:250). */
+export const AYUDA_NOTA_CELULAR = 'Si quieres, dile por qué.';
+export const AYUDA_NOTA_GRANDE = 'Lo lee en su app, en Mis clases.';
+
 /** Bajo la fecha nueva: «vencería su paquete; hoy vence el 4», con el mes si es otro. */
 export function venceHoy(venceria: string, expiresOn: string): string {
   return fijaN(`vencería su paquete; hoy vence el ${venceria.slice(0, 7) === expiresOn.slice(0, 7) ? Number(expiresOn.slice(8)) : diaMesLargo(expiresOn)}`);
@@ -61,12 +74,13 @@ export const noSeGuardo = (nombre: string, mensaje: string) => `No se pudo guard
 export const noSupimos = (nombre: string) => `No supimos si se guardó lo de ${nombre}. Ábrela otra vez para ver.`;
 
 /**
- * Lo que pasó con su clase, en su boleto. `cancelada`: la hora va tachada (para ella esa clase ya no es) y todo va en un
- * renglón; si no, `con` va debajo. El punto no empieza renglón.
+ * Lo que pasó con su clase, en su boleto. `cancelada`: la hora va tachada (para ella esa clase ya no es). Con quién va en el
+ * mismo renglón tras « · » cuando se canceló o cambió su lugar; si cambió la hora, `con` va debajo. El «·» viaja con lo que
+ * sigue: « · con Mary Tere» no se parte, y si el renglón no cabe se corta antes del punto (bloque 9, diferencia 9; js:220 y 223).
  */
 export function loQuePaso(que: NoSeEntero['que'], c: Pick<NoSeEntero['clase'], 'time' | 'movidaDe' | 'coach'>): { cancelada: boolean; texto: string; con?: string } {
   const con = c.coach ? `con ${c.coach.short}` : undefined;
-  const ademas = con ? `\u00a0· ${con}` : '';
+  const ademas = con ? ` ·\u00a0${con.replaceAll(' ', '\u00a0')}` : '';
   switch (que) {
     case 'clase_cancelada':
       return { cancelada: true, texto: `Se canceló${ademas}` };
@@ -80,6 +94,9 @@ export function loQuePaso(que: NoSeEntero['que'], c: Pick<NoSeEntero['clase'], '
     case 'coach_cambiada':
       return { cancelada: false, texto: c.coach ? `Ahora la da ${c.coach.short}` : 'Cambió de coach' };
     case 'lugar_cambiado':
-      return { cancelada: false, texto: 'Cambió su lugar', con };
+      return { cancelada: false, texto: `Cambió su lugar${ademas}` };
   }
 }
+
+/** «Ya se enteró» y no llegó respuesta (bloque 9, js:228). Si el servidor dice por qué, va lo que dice. */
+export const NO_SE_GUARDO_SIN_RED = 'No se guardó. Revisa tu internet e intenta de nuevo.';

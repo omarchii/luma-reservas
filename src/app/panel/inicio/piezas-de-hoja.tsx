@@ -1,10 +1,11 @@
 'use client';
 
+import { CircleAlert } from 'lucide-react';
 import { isRedirectError } from 'next/dist/client/components/redirect-error';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useHojaAbierta } from '@/components/panel/hoja-d33';
-import { NoSeLeyo } from '@/components/panel/no-se-leyo';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { BotonesHoja, useHojaAbierta } from '@/components/panel/hoja-d33';
 import { useLectura } from '@/components/panel/use-lectura';
+import { Button } from '@/components/ui/button';
 import type { ActionResult } from '@/lib/action-result';
 import { NETWORK_ERROR } from '@/lib/messages';
 
@@ -68,13 +69,58 @@ export function useLeerAlAbrir<T>(leer: () => Promise<ActionResult<T>>, zona: Re
   return { listo, datos: l?.tipo === 'lista' ? l.datos : null, fallo: listo ? null : fallo, cargando: l?.tipo === 'cargando', reintentar: () => setIntento((n) => n + 1) };
 }
 
-/** Mientras se lee, la forma de lo que viene; si falló, el error solo con «Intentar de nuevo» (D-54). */
-export function LeyendoHoja({ lectura: l, children }: { lectura: Pick<ReturnType<typeof useLeerAlAbrir>, 'fallo' | 'cargando' | 'reintentar'>; children: React.ReactNode }) {
-  if (l.fallo) return <NoSeLeyo mensaje={l.fallo.mensaje} intento={l.fallo.intento} cargando={l.cargando} alReintentar={l.reintentar} />;
+type Lectura = Pick<ReturnType<typeof useLeerAlAbrir>, 'fallo' | 'cargando' | 'reintentar'>;
+
+/**
+ * Mientras se lee, la forma de lo que viene: huesos al centro, 16 entre ellos, esquinas de 20 (`.p9-hs`, p9-inicio.css:21-22).
+ * Si falló, el error solo (D-54; bloque 9, js:226 y 258), al centro, como el de la hoja; «Intentar de nuevo» es el botón
+ * principal (`BotonesSinLeer`). `key`: cada vez que vuelve a fallar se mece y el lector lo repite aunque diga lo mismo.
+ */
+export function LeyendoHoja({ lectura: l, children }: { lectura: Lectura; children: React.ReactNode }) {
+  if (l.fallo)
+    return (
+      <p key={l.fallo.intento} role="alert" className="mece flex items-start justify-center gap-2 self-center text-center text-[0.875rem] leading-[1.35] font-medium text-em">
+        <CircleAlert className="size-5 shrink-0" strokeWidth={1.8} aria-hidden />
+        <span>{l.fallo.mensaje}</span>
+      </p>
+    );
   return (
-    <div role="status" className="flex flex-col gap-4">
+    <div role="status" className="flex flex-col items-center gap-4">
       <span className="sr-only">Cargando…</span>
       {children}
     </div>
   );
+}
+
+/** Los botones de una hoja que no se pudo leer: «Intentar de nuevo» (se queda, con el foco, mientras vuelve a pedir) y «Cerrar». */
+export function BotonesSinLeer({ lectura: l, alCerrar }: { lectura: Lectura; alCerrar: () => void }) {
+  return (
+    <BotonesHoja
+      principal={
+        <Button loading={l.cargando} onClick={l.reintentar}>
+          Intentar de nuevo
+        </Button>
+      }
+      secundario={
+        <Button variant="outline" onClick={alCerrar}>
+          Cerrar
+        </Button>
+      }
+    />
+  );
+}
+
+const CELULAR_MQ = '(width < 600px)';
+const oirCelular = (cambio: () => void) => {
+  const mq = window.matchMedia(CELULAR_MQ);
+  mq.addEventListener('change', cambio);
+  return () => mq.removeEventListener('change', cambio);
+};
+
+/**
+ * ¿Ancho de celular (menos de 600, como `max-[600px]:`)? En celular la hoja lleva un renglón de apoyo como máximo (D-64); en
+ * tableta y computadora, los de antes. Lo de adentro de una hoja solo se pinta al abrirla, ya en el navegador; antes, true.
+ */
+export function useCelular(): boolean {
+  return useSyncExternalStore(oirCelular, () => window.matchMedia(CELULAR_MQ).matches, () => true);
 }

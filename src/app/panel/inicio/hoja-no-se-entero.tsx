@@ -11,11 +11,11 @@ import { Button } from '@/components/ui/button';
 import { studioDate } from '@/lib/booking/time';
 import type { Tarjeta } from '@/lib/equipo/inicio/te-esperan';
 import { YA_NO_HACE_FALTA } from '@/lib/equipo/inicio/textos';
-import { NETWORK_ERROR } from '@/lib/messages';
 import { diaDeLaClase } from '@/lib/panel/reservar';
+import { ligasDeTelefono } from '@/lib/panel/telefono';
 import { noSeEnteroAction, yaSeEnteroAction } from './actions';
-import { loQuePaso, noSeGuardo, noSupimos } from './hojas-textos';
-import { LeyendoHoja, esperar, useALaVista, useLeerAlAbrir, useUltima } from './piezas-de-hoja';
+import { NO_SE_GUARDO_SIN_RED, loQuePaso, noSeGuardo, noSupimos } from './hojas-textos';
+import { BotonesSinLeer, LeyendoHoja, esperar, useALaVista, useCelular, useLeerAlAbrir, useUltima } from './piezas-de-hoja';
 import { TelefonoDeHoja } from './telefono-de-hoja';
 
 export type TarjetaNoSeEntero = Extract<Tarjeta, { tipo: 'no_se_entero' }>;
@@ -70,6 +70,7 @@ function ContenidoNoSeEntero({ t, titulo, ahora, acciones, alCerrar, alQuitar }:
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ocupada = useRef(false);
+  const celular = useCelular();
 
   // Mientras tanto ella lo abrió, otra persona le avisó o la clase ya empezó.
   const yaNoHaceFalta = lectura.fallo?.mensaje === YA_NO_HACE_FALTA;
@@ -96,10 +97,10 @@ function ContenidoNoSeEntero({ t, titulo, ahora, acciones, alCerrar, alQuitar }:
       return alQuitar(); // Sigue ocupada: mientras baja, el botón no cambia.
     }
     ocupada.current = false;
-    const mensaje = r?.message ?? NETWORK_ERROR;
-    if (!aLaVista.current) return void toast.error(r ? noSeGuardo(t.alumna.name, mensaje) : noSupimos(t.alumna.name));
+    if (!aLaVista.current) return void toast.error(r ? noSeGuardo(t.alumna.name, r.message) : noSupimos(t.alumna.name));
     setGuardando(false);
-    setError(mensaje);
+    // Lo que dice el servidor, si contestó (como «Ver como»); sin respuesta, el texto del dibujo.
+    setError(r?.message ?? NO_SE_GUARDO_SIN_RED);
   };
 
   const cerrar = (
@@ -108,11 +109,10 @@ function ContenidoNoSeEntero({ t, titulo, ahora, acciones, alCerrar, alQuitar }:
     </Button>
   );
   const paso = x && loQuePaso(x.que, x.clase);
+  const conCelular = !!x && telefonoQueSirve(x.alumna.phone);
   return (
     <div ref={zona} role="group" aria-label={titulo} tabIndex={-1} className="outline-none">
       <CuerpoHojaD33
-        // 14 entre piezas en celular: con «Más grande» y un nombre largo, que los botones no queden en la orilla.
-        className="max-lg:gap-3.5"
         boleto={
           x &&
           paso && (
@@ -132,15 +132,11 @@ function ContenidoNoSeEntero({ t, titulo, ahora, acciones, alCerrar, alQuitar }:
             />
           )
         }
-        apoyo={x ? [
-                <Pie key="aviso" icono={<BellOff aria-hidden />}>
-                  No le llegó el aviso por correo ni a su&nbsp;app.
-                </Pie>,
-              ] : undefined}
+        apoyo={x ? apoyoDe(conCelular, celular) : undefined}
         error={error}
         botones={
           lectura.fallo && !yaNoHaceFalta ? (
-            <BotonesHoja principal={cerrar} />
+            <BotonesSinLeer lectura={lectura} alCerrar={alCerrar} />
           ) : (
             <BotonesHoja
               principal={
@@ -154,15 +150,38 @@ function ContenidoNoSeEntero({ t, titulo, ahora, acciones, alCerrar, alQuitar }:
         }
       >
         {x ? (
-          <TelefonoDeHoja telefono={x.alumna.phone} nombre={x.alumna.name} />
+          // Sin un número que se pueda marcar, «No tenemos su celular.» va con los renglones de apoyo.
+          conCelular && x.alumna.phone ? <TelefonoDeHoja telefono={x.alumna.phone} nombre={x.alumna.name} /> : null
         ) : (
+          // Cargando: la forma del boleto, del teléfono y de su renglón (bloque 9, js:225).
           <LeyendoHoja lectura={yaNoHaceFalta ? { ...lectura, fallo: null } : lectura}>
-            <Hueso alto={100} className="rounded-[1.5rem]" />
-            <Hueso alto={72} className="rounded-[1.5rem] lg:min-h-[5.5rem]" />
-            <Hueso alto={18} ancho="85%" className="mx-auto" />
+            <Hueso alto={100} ancho="100%" className="rounded-[1.25rem]" />
+            <Hueso alto={60} ancho="100%" className="rounded-[1.25rem]" />
+            <Hueso alto={18} ancho="62%" className="rounded-[1.25rem]" />
           </LeyendoHoja>
         )}
       </CuerpoHojaD33>
     </div>
   );
+}
+
+const telefonoQueSirve = (telefono: string | null) => !!telefono && !!ligasDeTelefono(telefono);
+
+/**
+ * Los renglones de apoyo (D-64; bloque 9, js:227-228). Sin celular, «No tenemos su celular.» va donde iría el teléfono: en
+ * celular es el único renglón; en tableta y computadora va con «No le llegó el aviso…», juntos a 8.
+ */
+function apoyoDe(conCelular: boolean, celular: boolean): React.ReactNode[] {
+  const aviso = (
+    <Pie key="aviso" icono={<BellOff aria-hidden />}>
+      No le llegó el aviso por correo ni a su&nbsp;app.
+    </Pie>
+  );
+  if (conCelular) return [aviso];
+  const sin = (
+    <Pie key="sin" icono={<Phone aria-hidden />}>
+      No tenemos su celular.
+    </Pie>
+  );
+  return celular ? [sin] : [sin, aviso];
 }

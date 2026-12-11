@@ -235,9 +235,12 @@ test.describe('Las hojas del Inicio', () => {
         await page.unrouteAll({ behavior: 'wait' });
       };
     };
-    /** La hoja abierta, en cada ancho, y a 390 y 1024 también con la letra «Más grande». Sin la página entera: va fija a la ventana. */
+    /**
+     * La hoja abierta, en cada ancho (en el teléfono también a 768, la tableta), y a 390 y 1024 también con la letra «Más grande».
+     * Sin la página entera: va fija a la ventana.
+     */
     const fotos = async (page: Page, info: TestInfo, nombre: string, abrir: () => Promise<void | (() => Promise<void>)>) => {
-      for (const ancho of anchosDe(info)) {
+      for (const ancho of info.project.name === 'telefono' ? ([390, 768] as const) : anchosDe(info)) {
         for (const letra of ancho === 1024 || ancho === 390 ? [false, true] : [false]) {
           await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
           const terminar = await abrir();
@@ -305,6 +308,8 @@ test.describe('Las hojas del Inicio', () => {
       ['Dos clases regresan', 'pausa-dibujo'],
       ['Ya empezó', 'pausa-empezada'],
       ['Ya no se puede', 'pausa-no-se-puede'],
+      ['Por enfermedad', 'pausa-enfermedad'],
+      ['Por otro motivo', 'pausa-otro-motivo'],
       ['Todo muy largo', 'pausa-larga'],
       ['Se canceló la clase', 'aviso-cancelada'],
       ['Cambió la hora', 'aviso-hora'],
@@ -317,14 +322,33 @@ test.describe('Las hojas del Inicio', () => {
         await fotos(page, info, nombre, () => caso(page, c));
       });
     }
+    // La nota larga de ella, abierta con «Ver toda» (solo en celular sale la liga; en los demás anchos ya va entera).
+    test('pausa-larga-toda', async ({ page }, info) => {
+      await fotos(page, info, 'pausa-larga-toda', async () => {
+        await caso(page, 'Todo muy largo');
+        const ver = hoja(page).getByRole('button', { name: 'Ver toda' });
+        if (await ver.count()) await ver.click();
+      });
+    });
+    // «No se puede», en sus cuatro estados (bloque 9, js:248-255): vacía, escrita, que no cabe (310 de 280) y enviando.
     const NOTA = 'Esta vez no podemos congelarlo: tu paquete ya tuvo una pausa.';
-    for (const [texto, nombre] of [[NOTA, 'no'], [`${NOTA} `.repeat(5), 'no-larga']] as const) {
+    const LARGA = `${NOTA} Lo revisamos con Gerencia y esta vez no se puede porque ya la usaste en octubre, cuando saliste de viaje dos semanas. Si necesitas más días, escríbenos y vemos juntas qué otra opción hay para que no pierdas tus clases de diciembre ni las de enero.`;
+    for (const [texto, nombre] of [['', 'no'], [NOTA, 'no-escrita'], [LARGA, 'no-larga'], [NOTA, 'no-enviando']] as const) {
       test(nombre, async ({ page }, info) => {
         await fotos(page, info, nombre, async () => {
-          await caso(page, 'Dos clases regresan');
+          // Enviando, con la Mariana de la semilla: el muestrario contesta solo, sin servidor, y no se alcanza a ver.
+          if (nombre === 'no-enviando') {
+            await abrirInicio(page);
+            await page.locator('[data-tarjeta]').filter({ hasText: 'Mariana' }).getByRole('button').click();
+            await expect(hoja(page).getByRole('button', { name: 'No se puede' })).toBeEnabled();
+          } else await caso(page, 'Dos clases regresan');
           await hoja(page).getByRole('button', { name: 'No se puede' }).click();
-          await hoja(page).getByRole('textbox').fill(texto);
-          if (nombre === 'no-larga') await hoja(page).getByRole('button', { name: 'Enviar la respuesta' }).click();
+          if (texto) await hoja(page).getByRole('textbox').fill(texto);
+          if (nombre !== 'no-enviando') return;
+          const terminar = await red(page, 'detener');
+          await hoja(page).getByRole('button', { name: 'Enviar la respuesta' }).click();
+          await expect(hoja(page).getByRole('button', { name: 'Enviando…' })).toBeVisible();
+          return terminar;
         });
       });
     }

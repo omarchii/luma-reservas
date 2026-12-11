@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clasesQueRegresan, cuandoLaPidio, diasDePausa, listoAceptada, listoNoSePudo, loQuePaso, motivoDePausa, quePaquete, venceHoy } from '@/app/panel/inicio/hojas-textos';
+import { NO_SE_GUARDO_SIN_RED, clasesQueRegresan, cuandoLaPidio, diasDePausa, listoAceptada, listoNoSePudo, loQuePaso, motivoDePausa, notaLarga, notaNoCabe, pidioDesde, quePaquete, venceHoy } from '@/app/panel/inicio/hojas-textos';
 
 const AHORA = new Date('2026-12-09T13:52:00Z'); // 8:52 del miércoles 9 en Cancún
 /** Los espacios que no se parten, como espacios: aquí importa la frase. */
@@ -39,6 +39,18 @@ describe('contestar una pausa: lo que dice la hoja (bloque 1, p15 y p16)', () =>
     expect(listoAceptada('Mariana', { ...a, to: a.from }, 2)).toBe('Listo. El paquete de Mariana queda en pausa el 14 de diciembre.');
     expect(listoNoSePudo('Mariana')).toBe('Listo. Le avisamos a Mariana que esta vez no se pudo.');
   });
+  it('ya empezó: desde cuándo la pidió, con dos puntos (bloque 9, js:265)', () => {
+    expect(pidioDesde('2026-12-07')).toBe('La pidió desde el 7 de diciembre: cuenta desde hoy.');
+  });
+  it('la nota de ella, más chica con más de 90 letras (bloque 9, js:243)', () => {
+    expect(notaLarga(`«${'a'.repeat(88)}»`)).toBe(false);
+    expect(notaLarga(`«${'a'.repeat(89)}»`)).toBe(true);
+    expect(notaLarga('Por viaje')).toBe(false);
+  });
+  it('«No se puede»: cuántas letras sobran, con «letra» si es una (bloque 9, js:252)', () => {
+    expect(notaNoCabe(30)).toBe('Te pasaste por 30 letras. Acórtalo para enviarlo.');
+    expect(notaNoCabe(1)).toBe('Te pasaste por 1 letra. Acórtalo para enviarlo.');
+  });
 });
 
 describe('«no se ha enterado»: qué pasó con su clase', () => {
@@ -50,14 +62,24 @@ describe('«no se ha enterado»: qué pasó con su clase', () => {
       return { ...r, texto: plano(r.texto) };
     };
     expect(paso('clase_cancelada', c)).toEqual({ cancelada: true, texto: 'Se canceló · con Mary Tere' });
+    expect(paso('lugar_cambiado', c)).toEqual({ cancelada: false, texto: 'Cambió su lugar · con Mary Tere' });
     expect(paso('reserva_cancelada', c)).toEqual({ cancelada: true, texto: 'Se canceló su reserva' });
     expect(paso('clase_movida', c)).toEqual({ cancelada: false, texto: 'Pasó de las 7:00 PM a las 8:00 PM', con: 'con Mary Tere' });
     expect(paso('espera_movida', { ...c, movidaDe: null })).toEqual({ cancelada: false, texto: 'Quedó a las 8:00 PM', con: 'con Mary Tere' });
     expect(loQuePaso('coach_cambiada', c)).toEqual({ cancelada: false, texto: 'Ahora la da Mary Tere' });
-    expect(loQuePaso('lugar_cambiado', c)).toEqual({ cancelada: false, texto: 'Cambió su lugar', con: 'con Mary Tere' });
+  });
+  it('el «·» viaja con lo que sigue: el renglón parte antes del punto, nunca después (bloque 9, dif. 9)', () => {
+    for (const que of ['clase_cancelada', 'lugar_cambiado'] as const) {
+      const { texto } = loQuePaso(que, c);
+      expect(texto).toMatch(/ ·\u00a0con\u00a0Mary\u00a0Tere$/);
+    }
   });
   it('sin coach, solo lo que pasó', () => {
     expect(loQuePaso('clase_cancelada', { ...c, coach: null }).texto).toBe('Se canceló');
     expect(loQuePaso('coach_cambiada', { ...c, coach: null }).texto).toBe('Cambió de coach');
+    expect(loQuePaso('lugar_cambiado', { ...c, coach: null }).texto).toBe('Cambió su lugar');
+  });
+  it('«Ya se enteró» sin red (bloque 9, js:228)', () => {
+    expect(NO_SE_GUARDO_SIN_RED).toBe('No se guardó. Revisa tu internet e intenta de nuevo.');
   });
 });

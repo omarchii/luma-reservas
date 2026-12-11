@@ -737,7 +737,8 @@ test.describe('Las hojas del Inicio', () => {
         const h = page.getByRole('dialog', { name: 'Natalia no se ha enterado', exact: true });
         await expect(h.getByText('Natalia Prueba', { exact: true })).toBeVisible();
         await expect(h.getByRole('heading', { level: 3 })).toContainText(laHora(c.hora).replace(/^las? /, ''));
-        await expect(h.getByText(/^Se canceló\s· con Andrea/)).toBeVisible();
+        // El «·» viaja con lo que sigue: « · con Andrea» no se parte (bloque 9, diferencia 9).
+        await expect(h.getByText(/^Se canceló\s·\scon\sAndrea/)).toBeVisible();
         await expect(h.getByRole('link', { name: 'Llamarle a Natalia' })).toHaveAttribute('href', /^tel:\+?\d{10,}$/);
         await expect(h.getByRole('link', { name: 'Escribirle a Natalia por WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/\d{12}$/);
         await expect(h.getByText('No le llegó el aviso por correo ni a su app.')).toBeVisible();
@@ -771,6 +772,13 @@ test.describe('Las hojas del Inicio', () => {
           await boton(page, quien).click();
           await expect(hoja(page).getByRole('alert')).toHaveText(NETWORK_ERROR);
           await expect(hoja(page).getByRole('button', { name: listo })).toHaveCount(0);
+          // El error va solo (bloque 9): sin fechas, sin teléfono ni renglones; «Intentar de nuevo» es el botón principal y luego «Cerrar».
+          await expect(hoja(page).getByText(/^(Desde|Hasta)$/)).toHaveCount(0);
+          await expect(hoja(page).getByText(/^Quiere congelar|^No le llegó/)).toHaveCount(0);
+          await expect(hoja(page).getByRole('link')).toHaveCount(0);
+          // Con texto: la ✕ de la hoja también se llama «Cerrar».
+          const botones = hoja(page).getByRole('button', { name: /^(Intentar de nuevo|Cerrar)$/ }).filter({ hasText: /\S/ });
+          await expect(botones).toHaveText(['Intentar de nuevo', 'Cerrar']);
           await regresar();
           await hoja(page).getByRole('button', { name: 'Intentar de nuevo' }).click();
           await expect(hoja(page).getByRole('button', { name: listo })).toBeEnabled();
@@ -872,46 +880,132 @@ test.describe('Las hojas del Inicio', () => {
         await visit(page, '/panel/muestrario/inicio?estado=hojas-armadas');
         await page.getByRole('button', { name: caso, exact: true }).click();
       };
-      test('la nota cuenta sus letras, no se manda si se pasa y no se pierde al regresar', async ({ page }) => {
+      test('la nota cuenta sus letras, no se manda si se pasa y no se pierde al regresar', async ({ page, isMobile }) => {
         await abrir(page, 'Dos clases regresan');
         await expect(hoja(page).getByText('«Salgo de viaje de trabajo y regreso el 22.»')).toBeVisible();
         await expect(hoja(page).getByText('clases reservadas regresan a su paquete')).toBeVisible();
         await hoja(page).getByRole('button', { name: 'No se puede' }).click();
         const h = page.getByRole('dialog', { name: 'No se puede esta vez' });
         const nota = h.getByRole('textbox', { name: 'Qué le decimos a Mariana' });
-        await expect(h.getByText('Si quieres, dile por qué.')).toBeVisible();
+        const enviar = h.getByRole('button', { name: 'Enviar la respuesta' });
+        const ayuda = h.getByText('Si quieres, dile por qué.');
+        const dondeLoLee = h.getByText('Lo lee en su app, en Mis clases.');
         await expect(nota).toBeFocused();
+        await expect(h.getByText('0 de 280')).toBeVisible();
+        // En celular un solo renglón de apoyo, bajo el campo; en tableta y computadora, uno bajo el título y otro bajo el campo (bloque 9).
+        await expect(ayuda).toBeVisible();
+        await expect(dondeLoLee).toHaveCount(isMobile ? 0 : 1);
+        const bajoElCampo = async () => {
+          const [campo, renglon] = await Promise.all([nota.boundingBox(), h.getByText(isMobile ? 'Si quieres, dile por qué.' : 'Lo lee en su app, en Mis clases.').boundingBox()]);
+          return renglon!.y - (campo!.y + campo!.height);
+        };
+        expect(await bajoElCampo()).toBeGreaterThanOrEqual(0);
+
+        // Desde que se pasa: el error en el lugar del renglón de apoyo, el contador en tierra dentro del campo y el botón apagado.
+        /** Del pie del campo al botón: el renglón de abajo, con su aire. */
+        const pieDelCampo = async () => {
+          const [c, b] = await Promise.all([nota.boundingBox(), enviar.boundingBox()]);
+          return b!.y - (c!.y + c!.height);
+        };
+        const antes = await pieDelCampo();
         await nota.fill('a'.repeat(283));
-        await expect(h.getByText('Te pasaste por 3')).toBeVisible();
-        await expect(h.getByText('Te pasaste de las 280 letras. Lo que sobra no cabe.', { exact: true })).toBeAttached();
-        await expect(h.getByText('Lo lee en su app, en Mis clases.')).toHaveCount(0);
-        await h.getByRole('button', { name: 'Enviar la respuesta' }).click();
-        await expect(h.getByRole('alert')).toHaveText('Acórtalo para que quepa.');
-        await expect(nota).toBeFocused();
+        const error = h.getByText('Te pasaste por 3 letras. Acórtalo para enviarlo.', { exact: true });
+        await expect(error).toBeVisible();
+        await expect(h.getByText('283 de 280')).toBeVisible();
+        await expect(nota).toHaveAttribute('aria-invalid', 'true');
+        await expect(nota).toHaveAttribute('aria-describedby', /\S/);
+        await expect(enviar).toBeDisabled();
+        await expect(h.getByText('Te pasaste de las 280 letras. Acórtalo para enviarlo.', { exact: true })).toBeAttached();
+        await expect(dondeLoLee).toHaveCount(0);
+        await expect(ayuda).toHaveCount(isMobile ? 0 : 1); // en tableta y computadora sigue bajo el título
+        const [cuenta, campo] = await Promise.all([h.getByText('283 de 280').boundingBox(), nota.boundingBox()]);
+        expect(cuenta!.y + cuenta!.height).toBeLessThanOrEqual(campo!.y + campo!.height);
+        expect((await error.boundingBox())!.y).toBeGreaterThan(campo!.y + campo!.height);
+        expect(Math.abs((await pieDelCampo()) - antes)).toBeLessThanOrEqual(1); // el error ocupa el lugar del renglón: no brinca
+        await nota.fill('a'.repeat(281));
+        await expect(h.getByText('Te pasaste por 1 letra. Acórtalo para enviarlo.', { exact: true })).toBeVisible();
+        await nota.press('Enter');
+        await expect(h).toBeVisible();
+
         await nota.fill('Ese paquete ya tuvo su pausa.');
-        await expect(h.getByRole('alert')).toHaveCount(0);
+        await expect(h.getByText(/^Te pasaste/)).toHaveCount(0);
         await expect(h.getByText('29 de 280')).toBeVisible();
-        await expect(h.getByText('Lo lee en su app, en Mis clases.')).toBeVisible();
+        await expect(enviar).toBeEnabled();
+        await expect(isMobile ? ayuda : dondeLoLee).toBeVisible();
         await revisarAccesibilidad(page);
         await h.getByRole('button', { name: 'Regresar' }).click();
         await expect(page.getByRole('dialog', { name: 'Mariana pide una pausa' }).getByRole('group')).toBeFocused();
         await hoja(page).getByRole('button', { name: 'No se puede' }).click();
         await expect(nota).toHaveValue('Ese paquete ya tuvo su pausa.');
-        await h.getByRole('button', { name: 'Enviar la respuesta' }).click();
+        await enviar.click();
         await expect(page.getByText('Listo. Le avisamos a Mariana que esta vez no se pudo.')).toBeVisible();
         await expect(hoja(page)).toHaveCount(0);
       });
-      test('si ya no se puede aceptar, dice por qué y no lo ofrece', async ({ page }) => {
+      test('si ya no se puede aceptar, dice por qué y no lo ofrece', async ({ page, isMobile }) => {
         await abrir(page, 'Ya no se puede');
         await expect(hoja(page).getByText('Ese paquete ya usó su pausa.')).toBeVisible();
         await expect(hoja(page).getByRole('button', { name: 'Aceptar la pausa' })).toHaveCount(0);
         await expect(hoja(page).getByRole('button', { name: 'No se puede' })).toBeEnabled();
+        // En celular, un solo renglón de apoyo: el de abajo; el del paquete, solo en tableta y computadora.
+        await expect(hoja(page).getByText('Quiere congelar su paquete de 16 clases.')).toHaveCount(isMobile ? 0 : 1);
       });
-      test('sin celular, lo dice y no hay a dónde llamar', async ({ page }) => {
+      test('ya empezó: desde cuándo cuenta; en celular, sin el renglón del paquete', async ({ page, isMobile }) => {
+        await abrir(page, 'Ya empezó');
+        await expect(hoja(page).getByText('La pidió desde el 7 de diciembre: cuenta desde hoy.')).toBeVisible();
+        await expect(hoja(page).getByText('Por enfermedad', { exact: true })).toBeVisible();
+        await expect(hoja(page).getByText('Quiere congelar su paquete Ilimitado.')).toHaveCount(isMobile ? 0 : 1);
+      });
+      test('el motivo siempre sale en la hoja, con cuándo la pidió', async ({ page }) => {
+        for (const motivo of ['Por enfermedad', 'Por otro motivo']) {
+          await abrir(page, motivo);
+          await expect(hoja(page).getByText(motivo, { exact: true })).toBeVisible();
+          await expect(hoja(page).getByText(/^La pidió ayer a las\s9:40\sPM$/)).toBeVisible();
+          await expect(hoja(page).getByText('Quiere congelar su paquete de 16 clases.')).toBeVisible();
+        }
+      });
+      test('la nota larga de ella: a 15 px; en celular, cortada a tres renglones con «Ver toda»', async ({ page, isMobile }) => {
+        await abrir(page, 'Todo muy largo');
+        const cita = hoja(page).getByText(/^«Me voy a cuidar a mi mamá/);
+        await expect(cita).toHaveCSS('font-size', '15px');
+        const verToda = hoja(page).getByRole('button', { name: 'Ver toda' });
+        if (!isMobile) {
+          await expect(verToda).toHaveCount(0);
+          expect(await cita.evaluate((el) => getComputedStyle(el).webkitLineClamp)).toBe('none'); // entera
+          return;
+        }
+        await expect(verToda).toHaveAttribute('aria-expanded', 'false');
+        const corta = (await cita.boundingBox())!.height;
+        expect(corta).toBeLessThanOrEqual(3 * 20.25 + 1);
+        // La liga mide 44 para el dedo sin abrir su renglón.
+        const liga = (await verToda.boundingBox())!;
+        expect(liga.height).toBeGreaterThanOrEqual(44);
+        await expect(verToda).toHaveCSS('font-size', '14px');
+        await expect(verToda).toHaveCSS('text-decoration-line', 'none');
+        await verToda.click();
+        const verMenos = hoja(page).getByRole('button', { name: 'Ver menos' });
+        await expect(verMenos).toHaveAttribute('aria-expanded', 'true');
+        await expect(verMenos).toBeFocused();
+        expect((await cita.boundingBox())!.height).toBeGreaterThan(corta);
+        await verMenos.click();
+        await expect(verToda).toBeVisible();
+        expect((await cita.boundingBox())!.height).toBeCloseTo(corta, 0);
+      });
+      test('sin celular, lo dice donde iría el teléfono y no hay a dónde llamar', async ({ page, isMobile }) => {
         await abrir(page, 'Sin celular');
-        await expect(hoja(page).getByText('No tenemos su celular')).toBeVisible();
+        await expect(hoja(page).getByText('No tenemos su celular.', { exact: true })).toBeVisible();
         await expect(hoja(page).getByRole('link')).toHaveCount(0);
         await expect(hoja(page).getByRole('button', { name: 'Ya se enteró' })).toBeEnabled();
+        // En celular, un solo renglón; en tableta y computadora, los dos juntos, a 8.
+        const aviso = hoja(page).getByText('No le llegó el aviso por correo ni a su app.');
+        await expect(aviso).toHaveCount(isMobile ? 0 : 1);
+        if (!isMobile) {
+          const [a, b] = await Promise.all([hoja(page).getByText('No tenemos su celular.', { exact: true }).locator('..').boundingBox(), aviso.locator('..').boundingBox()]);
+          expect(Math.round(b!.y - (a!.y + a!.height))).toBe(8);
+        }
+      });
+      test('cambió su lugar: en un renglón, con quién tras el «·»', async ({ page }) => {
+        await abrir(page, 'Cambió su lugar');
+        await expect(hoja(page).getByText(/^Cambió su lugar\s·\scon\sMary\sTere$/)).toBeVisible();
       });
     });
 
@@ -948,7 +1042,7 @@ test.describe('Las hojas del Inicio', () => {
           await expect(listo).toBeEnabled();
           const regresar = await sinRed(page);
           await listo.click();
-          await expect(hoja(page).getByRole('alert')).toHaveText(NETWORK_ERROR);
+          await expect(hoja(page).getByRole('alert')).toHaveText('No se guardó. Revisa tu internet e intenta de nuevo.');
           await expect(hoja(page).getByText('No le llegó el aviso por correo ni a su app.')).toHaveCount(0);
           await regresar();
 
