@@ -18,7 +18,8 @@ export function SignoPuesto({ clave, nombre, className }: { clave: string; nombr
   const Icono = esPuestoDeSiempre(clave) ? ICONO_DE_PUESTO[clave] : null;
   if (Icono) return <Icono aria-hidden className={className} strokeWidth={1.8} />;
   return (
-    <span aria-hidden className={cn('grid place-items-center font-heading leading-none', className)}>
+    // `leading-none` al final: antes de la medida de la letra, `cn` lo quita y la letra queda hasta 6 px abajo del centro.
+    <span aria-hidden className={cn('grid place-content-center font-heading', className, 'leading-none')}>
       {inicialDe(nombre)}
     </span>
   );
