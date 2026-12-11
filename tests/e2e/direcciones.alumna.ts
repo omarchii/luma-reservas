@@ -39,11 +39,15 @@ test.describe('Dos direcciones, un sistema', () => {
     });
   });
 
+  // Sin tocar la liga: page.route no ataja el salto de una redirección de la página (llegaba al WhatsApp de verdad).
+  // Se pide lo mismo que pide la liga y se lee a dónde manda. Desde Node, *.localhost no resuelve: va por localhost con
+  // la dirección de la alumna en x-forwarded-host, como la manda Railway (requestHost).
   test('«Escríbenos» de la 404, sin sesión, abre el WhatsApp del estudio', async ({ page }) => {
-    await page.route('https://wa.me/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: 'WhatsApp' }));
     await page.goto('/esta-pagina-no-existe');
-    await page.getByRole('link', { name: 'Escríbenos' }).click();
-    await expect(page).toHaveURL(/^https:\/\/wa\.me\/52\d{10}\?text=Hola/);
+    const liga = page.getByRole('link', { name: 'Escríbenos' });
+    const respuesta = await page.request.get(`${PANEL_URL}${await liga.getAttribute('href')}`, { headers: { 'x-forwarded-host': new URL(page.url()).host }, maxRedirects: 0 });
+    expect(respuesta.status()).toBe(307);
+    expect(respuesta.headers().location).toMatch(/^https:\/\/wa\.me\/52\d{10}\?text=Hola/);
   });
 
   test('por la dirección del panel no existe nada de la alumna', async ({ page }) => {
