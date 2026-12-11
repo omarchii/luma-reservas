@@ -1,16 +1,29 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
-import NotFoundAlumna from '@/app/alumna/not-found';
-import NotFoundPanel from '@/app/not-found';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { alumnaHost } from '@/lib/alumna/host';
 
-// Una 404 por lado (D-60): la de la alumna lleva al horario y a Escríbenos; la del equipo, al inicio.
+// La 404 de la raíz pinta la de su lado por la dirección de la petición (D-60): Next la dibuja como página normal (HTML
+// completo y 404) cuando ninguna ruta coincide, también por la dirección de la alumna.
+const state = vi.hoisted(() => ({ host: 'panel.lumapilates.mx' }));
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ host: state.host }) }));
+
+const { default: NotFoundRaiz } = await import('@/app/not-found');
+const { default: NotFoundAlumna } = await import('@/app/alumna/not-found');
+
+const raiz = async () => renderToStaticMarkup(await NotFoundRaiz());
+beforeEach(() => {
+  state.host = 'panel.lumapilates.mx';
+});
+
 describe('la página que no existe', () => {
   it.each([
-    ['la de la alumna', NotFoundAlumna],
-    ['la del panel', NotFoundPanel],
-  ])('%s: «LÜMA» arriba, el título y el texto', (_, Pagina) => {
-    const html = renderToStaticMarkup(<Pagina />);
+    ['la de la alumna', () => renderToStaticMarkup(<NotFoundAlumna />)],
+    ['la de la raíz por la dirección de la alumna', () => ((state.host = alumnaHost()), raiz())],
+    ['la del panel', raiz],
+  ])('%s: «LÜMA» arriba, el título y el texto', async (_, pintar) => {
+    const html = await pintar();
     expect(html).toMatch(/<header[^>]*>.*LÜMA.*<\/header>/);
+    expect(html).toContain('Página no encontrada');
     expect(html).toContain('Uy, aquí no hay nada.');
     expect(html).toContain('Puede que la liga esté incompleta o que la página ya no exista.');
   });
@@ -22,10 +35,23 @@ describe('la página que no existe', () => {
     expect(html).not.toContain('Ir al inicio');
   });
 
-  it('el equipo va al inicio, sin Escríbenos', () => {
-    const html = renderToStaticMarkup(<NotFoundPanel />);
-    expect(html).toMatch(/<a[^>]*href="\/"[^>]*>Ir al inicio<\/a>/);
-    expect(html).not.toContain('Escríbenos');
-    expect(html).not.toContain('horario');
+  it('por la dirección de la alumna, la raíz pinta la de la alumna, con su marco (letra de 17 y 560 al centro)', async () => {
+    state.host = alumnaHost();
+    const html = await raiz();
+    expect(html).toMatch(/<div data-alumna="true" class="[^"]*text-\[17px\][^"]*max-lg:max-w-\[560px\]/);
+    expect(html).toMatch(/<a[^>]*href="\/"[^>]*>Ir al horario<\/a>/);
+    expect(html).toMatch(/<a[^>]*href="\/escribenos"[^>]*><span>Escríbenos<\/span><\/a>/);
+    expect(html).not.toContain('Ir al inicio');
+  });
+
+  it('por la del panel (o sin dirección), el equipo va al inicio, sin Escríbenos', async () => {
+    for (const host of ['panel.lumapilates.mx', '']) {
+      state.host = host;
+      const html = await raiz();
+      expect(html).toMatch(/<a[^>]*href="\/"[^>]*>Ir al inicio<\/a>/);
+      expect(html).not.toContain('Escríbenos');
+      expect(html).not.toContain('horario');
+      expect(html).not.toContain('data-alumna');
+    }
   });
 });

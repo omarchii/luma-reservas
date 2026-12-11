@@ -1,9 +1,28 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
+import { MarcoAlumna } from '@/components/alumna/marco';
+import { NoExisteAlumna } from '@/components/alumna/no-existe';
 import { PaginaNoExiste } from '@/components/pagina-no-existe';
+import { isAlumnaHost, requestHost } from '@/lib/alumna/host';
+// La liga «Escríbenos» (`.a-lnk`) y las variables de la alumna: esta página va fuera del layout de la alumna. Todo en
+// alumna.css va bajo `.a-…` o `[data-alumna]`, así que en la 404 del panel no cambia nada.
+import './alumna/alumna.css';
 
 export const metadata: Metadata = { title: 'No encontramos esa página · LÜMA Pilates' };
 
-/** La 404 del panel (D-60: una por lado). La de las alumnas está en src/app/alumna/not-found.tsx. */
-export default function NotFound() {
+/**
+ * La página que no existe, una por lado (D-60). Next la dibuja como página normal (HTML completo y 404) cuando ninguna
+ * ruta coincide; por eso aquí, y no en la carpeta de la alumna, se decide cuál según la dirección de la petición. Leer
+ * la cabecera vuelve dinámicas las pocas páginas que no lo eran. La de una página de la alumna que llama a notFound()
+ * está en src/app/alumna/not-found.tsx.
+ */
+export default async function NotFound() {
+  if (isAlumnaHost(requestHost(await headers()))) {
+    return (
+      <MarcoAlumna>
+        <NoExisteAlumna />
+      </MarcoAlumna>
+    );
+  }
   return <PaginaNoExiste ir="Ir al inicio" />;
 }

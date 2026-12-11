@@ -13,6 +13,7 @@ test.describe('Dos direcciones, un sistema', () => {
   test('la 404 de la alumna lleva al horario y a Escríbenos; la del panel, al inicio', async ({ page }) => {
     for (const path of ['/panel', '/esta-pagina-no-existe', '/cuenta/no-existe']) {
       expect(await codigoDe(page, path), path).toBe(404);
+      await expect(page.getByText('Página no encontrada')).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Uy, aquí no hay nada.' })).toBeVisible();
       await expect(page).toHaveTitle('No encontramos esa página · LÜMA Pilates');
       await expect(page.getByRole('link')).toHaveText(['Ir al horario', 'Escríbenos']);
@@ -21,6 +22,21 @@ test.describe('Dos direcciones, un sistema', () => {
     await expect(page.getByRole('heading', { name: 'Uy, aquí no hay nada.' })).toBeVisible();
     await expect(page).toHaveTitle('No encontramos esa página · LÜMA Pilates');
     await expect(page.getByRole('link')).toHaveText(['Ir al inicio']);
+  });
+
+  // Una liga cortada que se abre con mala señal: la 404 viene entera en el HTML, sin esperar al JavaScript. También con
+  // lo que parece un archivo (`/algo.png`), que no pasa por la carpeta de la alumna.
+  test.describe('sin JavaScript', () => {
+    test.use({ javaScriptEnabled: false });
+
+    test('la 404 de la alumna llega completa en el HTML', async ({ page }) => {
+      for (const path of ['/esta-pagina-no-existe', '/cuenta/no-existe', '/panel', '/algo.png', '/instalar.html']) {
+        expect(await codigoDe(page, path), path).toBe(404);
+        await expect(page.getByText('Página no encontrada')).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Uy, aquí no hay nada.' })).toBeVisible();
+        await expect(page.getByRole('link')).toHaveText(['Ir al horario', 'Escríbenos']);
+      }
+    });
   });
 
   test('«Escríbenos» de la 404, sin sesión, abre el WhatsApp del estudio', async ({ page }) => {
@@ -63,6 +79,13 @@ test.describe('la 404, con sesión', () => {
     expect(await codigoDe(page, '/clase/no-existe')).toBe(404);
     await expect(page.getByRole('heading', { name: 'Uy, aquí no hay nada.' })).toBeVisible();
     await expect(page.getByRole('link')).toHaveText(['Ir al horario', 'Escríbenos']);
+  });
+
+  test('«Ir al horario» abre el horario', async ({ page }) => {
+    await page.goto('/esta-pagina-no-existe');
+    await page.getByRole('link', { name: 'Ir al horario' }).click();
+    await expect(page).toHaveURL(/^http:\/\/reservas\.localhost:\d+\/$/);
+    await expect(page.getByRole('group', { name: 'Días' })).toBeVisible();
   });
 
   test('«Escríbenos» abre el de su cuenta', async ({ page }) => {

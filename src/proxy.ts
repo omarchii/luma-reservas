@@ -2,9 +2,11 @@ import { getSessionCookie } from 'better-auth/cookies';
 import { NextResponse, type NextRequest } from 'next/server';
 import { ALUMNA_PATH_HEADER, isAlumnaHost, requestHost, routeFor } from '@/lib/alumna/host';
 
-/** Una ruta que no existe: Next responde con «No encontramos esa página» y el código 404. Una por lado (D-60). */
+/**
+ * Una ruta que no existe: Next responde con «No encontramos esa página» y el código 404. Cuál de las dos (D-60) la
+ * decide src/app/not-found.tsx por la dirección.
+ */
 const NOT_FOUND = '/_no-existe';
-const NOT_FOUND_ALUMNA = '/alumna/_no-existe';
 
 /**
  * Un solo sistema en dos direcciones: el panel y la app de las alumnas. Qué se sirve en cada una lo
@@ -12,10 +14,9 @@ const NOT_FOUND_ALUMNA = '/alumna/_no-existe';
  */
 export function proxy(request: NextRequest) {
   // La dirección original: Railway la manda en x-forwarded-host (requestHost cae a Host si no viene).
-  const alumna = isAlumnaHost(requestHost(request.headers));
-  const route = routeFor(alumna, request.nextUrl.pathname);
+  const route = routeFor(isAlumnaHost(requestHost(request.headers)), request.nextUrl.pathname);
 
-  if (route.kind === 'not-found') return NextResponse.rewrite(new URL(alumna ? NOT_FOUND_ALUMNA : NOT_FOUND, request.url));
+  if (route.kind === 'not-found') return NextResponse.rewrite(new URL(NOT_FOUND, request.url));
 
   if (route.kind === 'rewrite') {
     const url = request.nextUrl.clone();

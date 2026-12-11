@@ -1,17 +1,9 @@
-import { aTextLink } from '@/components/alumna/text-link';
-import { PaginaNoExiste } from '@/components/pagina-no-existe';
+import { NoExisteAlumna } from '@/components/alumna/no-existe';
 
 /**
- * La 404 de la app de las alumnas (D-60): al horario, o a Escríbenos. Next manda este archivo con cada página de la
- * alumna: aquí no se lee la sesión ni la base; a dónde lleva «Escríbenos» lo decide su ruta al tocarla.
+ * La 404 de una página de la alumna que llama a notFound() (`/clase/<lo que no es una clase>`), dentro de su layout.
+ * Una dirección que no es de ninguna página la pinta la de la raíz (src/app/not-found.tsx), que mira la dirección.
  */
 export default function NotFoundAlumna() {
-  return (
-    <PaginaNoExiste ir="Ir al horario">
-      {/* `<a>` y no `<Link>`: /escribenos es una ruta que manda a otro lado, no una página que se pueda adelantar. */}
-      <a href="/escribenos" className={aTextLink}>
-        <span>Escríbenos</span>
-      </a>
-    </PaginaNoExiste>
-  );
+  return <NoExisteAlumna />;
 }
