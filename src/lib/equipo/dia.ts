@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
+import { and, asc, countDistinct, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer, student, studentNote, waitlistEntry } from '@/db/schema';
 import { getHealthMany } from '@/lib/alumna/health';
@@ -48,6 +48,11 @@ export type ClaseEquipo = {
   /** Hora con la que se creó, si el equipo la movió ("08:00"). */
   movidaDe: string | null;
   coach: CoachView;
+  /**
+   * Las reservas en pie. En una cancelada ya no hay ninguna: ahí son las que tenía al cancelarse, las que se cancelaron con
+   * ella (`cancelClassInTx` les pone la misma hora que a la clase); no las que la alumna canceló antes, a tiempo o tarde,
+   * ni las que se cayeron por una pausa o un cambio de clase. Así la coach ve «3 alumnas» en su Inicio (bloque 9).
+   */
   ocupados: number;
   lugares: LugarEquipo[];
   nota: string | null;
@@ -87,6 +92,20 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
     .select({ classId: waitlistEntry.classId, reformerId: waitlistEntry.reformerId })
     .from(waitlistEntry)
     .where(and(inArray(waitlistEntry.classId, ids), ofertaEnPie(now)));
+  // Las que tenía cada cancelada: sus reservas canceladas a la misma hora que la clase (ver `ocupados`). Una por alumna.
+  const canceladas = visibles.filter((x) => x.c.status === 'cancelada').map((x) => x.c.id);
+  const teniaAlCancelar = new Map(
+    canceladas.length > 0
+      ? (
+          await db
+            .select({ classId: booking.classId, n: countDistinct(booking.studentId) })
+            .from(booking)
+            .innerJoin(classSession, eq(classSession.id, booking.classId))
+            .where(and(inArray(booking.classId, canceladas), eq(booking.status, 'cancelada'), eq(booking.cancelledAt, classSession.cancelledAt)))
+            .groupBy(booking.classId)
+        ).map((r) => [r.classId, r.n])
+      : [],
+  );
   const reformers = await db.select().from(reformer).orderBy(asc(reformer.number));
   // Las marcas solo en clases que no han terminado (decisión del usuario, 2026-12-06; casos de Fable del panel, 7): en
   // una pasada el saldo sería el de hoy y nadie puede hacer nada con él. Así tampoco se leen sus paquetes.
@@ -165,7 +184,7 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
       cancelReason: c.cancelReason,
       movidaDe: c.movedFrom ? studioTime(c.movedFrom) : null,
       coach: coaches.get(c.coachId)!,
-      ocupados: suyas.length,
+      ocupados: c.status === 'cancelada' ? (teniaAlCancelar.get(c.id) ?? 0) : suyas.length,
       lugares,
       nota: leeNota ? c.staffNote : null,
       fila: filas.get(c.id) ?? [],

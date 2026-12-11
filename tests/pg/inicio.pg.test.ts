@@ -8,6 +8,7 @@ import { cancelClass } from '@/lib/booking/class-cancel';
 import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
 import { moveBooking } from '@/lib/booking/move';
 import { grantPackage } from '@/lib/booking/packages';
+import { diaParaEquipo } from '@/lib/equipo/dia';
 import { candadoAviso, yaSeEntero } from '@/lib/equipo/inicio/no-se-entero';
 import { leerUltimo } from '@/lib/equipo/inicio/ultimo';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
@@ -105,5 +106,17 @@ describe('«Lo último», con Postgres real', () => {
       'reservó la clase de las 8:00 AM',
       'reservó la clase de las 6:00 PM',
     ]);
+  });
+});
+
+describe('una clase cancelada, con Postgres real', () => {
+  it('dice cuántas alumnas tenía: las que se cancelaron con ella, no la que canceló antes', async () => {
+    // Otro día, para no cruzarse con las clases de arriba; al final, para no salir en «Lo último».
+    const cls = await makeClass(ctx.db, studio, '2026-12-12', '08:00');
+    const [primera] = await fillClass(ctx.db, cls, at('2026-12-10', '10:00'));
+    await cancelBooking(ctx.db, alumna(primera.studentId), { studentId: primera.studentId, bookingId: primera.bookingId }, at('2026-12-11', '10:00'));
+    await cancelClass(ctx.db, SISTEMA, { classId: cls }, at('2026-12-11', '12:00'));
+    const [c] = await diaParaEquipo(ctx.db, await makeEquipo(ctx.db, 'coach', { coachId: studio.coachId }), '2026-12-12', at('2026-12-11', '13:00'));
+    expect(c).toMatchObject({ status: 'cancelada', ocupados: 4 });
   });
 });
