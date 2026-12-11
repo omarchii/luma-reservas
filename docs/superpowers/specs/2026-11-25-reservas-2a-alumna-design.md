@@ -372,7 +372,7 @@ En las tablas, «Computadora» es el renglón del artifact SQ1Ee… y «Celular�
 - **Sin clases** (con cuenta): no se le obliga a comprar. A quien se le acabaron las clases (tuvo paquete y hoy no le queda ninguno con clases) le sale un aviso al centro **una vez cada vez que se le acaban**: si después recibe otro paquete y se le vuelve a acabar, le sale otra vez (se anota en `student.noClassesNoticeAt` y se compara con el paquete más nuevo). Las siguientes veces, y quien nunca ha tenido paquete, llegan a «Elegir lugar» con el botón apagado, su frase y «Ver paquetes». (Decidido por el usuario el 2026-12-01.)
   - Celular: el aro en cero y «Uy, se acabaron tus clases.», con «Ver paquetes» y «Ahora no».
   - Computadora: tus 8 clases con palomita (se llenan una por una al entrar), «¿Lista para otra ronda?», y «Comprar otro igual» en tarjeta blanca (3). Si el paquete **venció con clases sin usar**, sin palomitas ni cuenta: «Tu paquete venció.» y «Venció el 28 de noviembre. Elige el siguiente y aparta tu lugar.» (2026-12-02).
-- **Reserva hecha:** en celular, el boleto con foto y sello; sin la barra de abajo solo cuando viene de pagar. En computadora, el boleto con el talón suelto en carbón, que se corta mientras caen papelitos; «Ver mis clases» y «Seguir en el horario». Cambiar el lugar o cancelar se hace desde Mis clases.
+- **Reserva hecha:** en celular, el boleto con foto y sello; sin la barra de abajo solo cuando viene de pagar. En computadora, el boleto con el talón suelto en carbón, sin papelitos. En los dos anchos el boleto se mece al entrar, luego se corta el talón, y después se inclina con el dedo o el cursor y la luz lo sigue (D-23); con «reducir movimiento», quieto y ya cortado; «Ver mis clases» y «Seguir en el horario». Cambiar el lugar o cancelar se hace desde Mis clases.
 - **¿Te recordamos tu clase?** sale en los dos anchos; en computadora, con el aviso de ejemplo de Mac o de Windows.
 
 ### Mis clases, Tu camino y congelar
@@ -543,7 +543,8 @@ Cerrada el 2026-12-02 en celular y computadora (Qfe894A7… v3, grupo B; antes, 
   - lo elegido pasa por tierra al tocarlo y se queda en su color;
   - las piezas suben al entrar a una pantalla;
   - las casillas del código se sacuden si el código no es;
-  - el talón que se corta y los papelitos (Reserva hecha y Pago listo, además de la meta);
+  - el talón que se corta (Reserva hecha y Pago listo) y los papelitos (Pago listo y la meta; en Reserva hecha ya no, D-23);
+  - el boleto de Reserva hecha que se inclina con el dedo o el cursor y la luz que lo sigue (D-23);
   - el número que sube contando (saldo, clases de Tu camino, el reloj de la oferta);
   - las palomitas que se llenan una por una (Sin clases);
   - precios, planes y paquetes que crecen al pasar el cursor, y los demás se apagan;
