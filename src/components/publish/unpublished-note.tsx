@@ -8,11 +8,11 @@ import { usePublish } from './publish-provider';
 /**
  * Para quien puede cambiar algo de la página pero no publicarla: lo guardado espera a una dueña.
  * `canEdit`: si la persona puede cambiar lo de esta pantalla (lo decide la página en el servidor).
- * `area`: la pantalla (Estudio, Equipo o Galería) cuenta solo sus cambios; sin ella (Inicio), todos.
+ * `area`: la pantalla (Estudio, Equipo o Galería); cuenta solo sus cambios.
  */
-export function UnpublishedNote({ canEdit, area }: { canEdit: boolean; area?: keyof PublishView['countByArea'] }) {
+export function UnpublishedNote({ canEdit, area }: { canEdit: boolean; area: keyof PublishView['countByArea'] }) {
   const { view } = usePublish();
-  const count = area ? view.countByArea[area] : view.count;
+  const count = view.countByArea[area];
   if (view.canPublish || count === 0 || !canEdit) return null;
   // Sin caja de color (2026-11-26): un renglón con el globo en su círculo, como el dibujo `iniciop` (p5-cuentas.js:170;
   // renglón b3-r, p3-linea.css:44-48; círculo d-ci, libre-d.css:20-21).

@@ -93,7 +93,7 @@ function argumentosDeGrupo(lado, nombres, ancho = null) {
 // Las capturas del muestrario de piezas (`capturas-piezas-*`) no son pantallas de la app y las de `capturas-inicio` son
 // para ponerlas junto al dibujo (todos sus estados): no van en la red. El Inicio de la red es el de `capturas-panel` (sin
 // datos) y el de `capturas-panel-inicio` (con ellos).
-const DE_CAPTURAS = { alumna: /^capturas.*\.alumna\.ts$/, panel: /^capturas(?!-piezas-|-inicio\.).*\.spec\.ts$/ };
+const DE_CAPTURAS = { alumna: /^capturas.*\.alumna\.ts$/, panel: /^capturas(?!-piezas-|-inicio[.-]).*\.spec\.ts$/ };
 
 /**
  * Archivos de capturas del lado que no están en la lista (van a un grupo «resto», al final, en los dos anchos). Con `ci`,

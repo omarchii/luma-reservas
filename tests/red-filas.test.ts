@@ -124,7 +124,7 @@ describe('matrizCI', () => {
     for (const t of matriz) expect(['', ...ANCHOS_DE_LA_RED]).toContain(t.ancho);
   });
   it('las capturas del muestrario de piezas y las del Inicio junto al dibujo no van en la red', () => {
-    expect(grupoResto('panel', ['capturas-piezas-boleto.spec.ts', 'capturas-inicio.spec.ts', 'capturas-nueva.spec.ts'], true)).toEqual(['capturas-nueva.spec.ts']);
+    expect(grupoResto('panel', ['capturas-piezas-boleto.spec.ts', 'capturas-inicio.spec.ts', 'capturas-inicio-puesto.spec.ts', 'capturas-nueva.spec.ts'], true)).toEqual(['capturas-nueva.spec.ts']);
   });
 
   it('el panel, en dos trabajos sin partir por ancho; el primero, el de siempre', () => {
