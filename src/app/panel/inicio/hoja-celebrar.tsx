@@ -11,14 +11,12 @@ import type { Quien } from '@/lib/equipo/inicio/saludo';
 import { ENTRADAS_ALUMNAS } from '@/lib/panel/entradas-alumnas';
 import { ligasDeTelefono } from '@/lib/panel/telefono';
 import type { PermissionKey } from '@/lib/permissions/catalog';
-import { tituloDeHoja } from './celebrar-textos';
+import { queHacer, tituloDeHoja } from './celebrar-textos';
 import { destinosDe } from './circulos';
 import { TelefonoDeHoja } from './telefono-de-hoja';
 
 /** Los íconos del dibujo: chispa, estrella y pastel (`CK`, p4-linea.js). */
 export const ICONO_SENA: Record<SenaCelebrar, LucideIcon> = { primera: Sparkle, meta: Star, cumple: Cake };
-/** Qué hacer con ella si viene (`CPIE`, p4-linea.js). */
-const QUE_HACER: Record<SenaCelebrar, string> = { primera: 'Recíbela y enséñale el reformer.', meta: 'Es una meta de Tu camino: felicítala.', cumple: 'Felicítala cuando llegue.' };
 
 /** A dónde llevan «Abrir su clase» y «Abrir su ficha»; null mientras esa pantalla no exista para esta persona: el botón no sale. */
 export type DestinosDeHoja = { clase: typeof hrefDeClase | null; ficha: ((alumnaId: string) => string) | null };
@@ -55,8 +53,7 @@ export function HojaCelebrar({ open, onOpenChange, ...p }: Omit<PropsContenido, 
 
 /** Lo de adentro (se prueba sin navegador): si viene, el boleto de su clase; si no, su teléfono. */
 export function ContenidoCelebrar({ x, quien, permisos, destinos, alCerrar }: PropsContenido) {
-  const { clase, alumna, sena, telefono } = x;
-  const Icono = ICONO_SENA[sena];
+  const { clase, alumna, telefono } = x;
   const ligas = ligasDeTelefono(telefono);
   const abrir = clase
     ? destinos.clase && { href: destinos.clase(clase), texto: 'Abrir su clase' }
@@ -66,16 +63,22 @@ export function ContenidoCelebrar({ x, quien, permisos, destinos, alCerrar }: Pr
       Cerrar
     </Button>
   );
-  const apoyo = clase ? (
-    <Pie key="que-hacer" icono={<Icono aria-hidden />}>
-      {QUE_HACER[sena]}
-    </Pie>
-  ) : ligas ? (
+  const apoyo = queHacer(x).map(({ sena, texto }) => {
+    const Icono = ICONO_SENA[sena];
+    return (
+      <Pie key={sena} icono={<Icono aria-hidden />}>
+        {texto}
+      </Pie>
+    );
+  });
+  if (!clase && ligas) {
     // Con un número incompleto no hay WhatsApp: solo queda llamar. Sin teléfono, «No tenemos su celular» va solo.
-    <Pie key="que-hacer" icono={<Calendar aria-hidden />}>
-      Hoy no tiene clase: {ligas.whatsapp ? 'felicítala por mensaje' : 'llámale para felicitarla'}.
-    </Pie>
-  ) : null;
+    apoyo.push(
+      <Pie key="no-viene" icono={<Calendar aria-hidden />}>
+        Hoy no tiene clase: {ligas.whatsapp ? 'felicítala por mensaje' : 'llámale para felicitarla'}.
+      </Pie>,
+    );
+  }
   return (
     <CuerpoHojaD33
       boleto={
@@ -84,7 +87,7 @@ export function ContenidoCelebrar({ x, quien, permisos, destinos, alCerrar }: Pr
           <BoletoClase dia="Hoy" hora={clase.time} coach={clase.coach} detalle={quien === 'coach' ? 'Tu clase' : <span aria-hidden>con {clase.coach.short}</span>} />
         )
       }
-      apoyo={apoyo ? [apoyo] : undefined}
+      apoyo={apoyo}
       botones={
         abrir ? (
           <BotonesHoja

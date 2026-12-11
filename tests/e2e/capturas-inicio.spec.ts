@@ -157,7 +157,7 @@ test.describe('Para celebrar hoy', () => {
 test.describe('Las clases de hoy', () => {
   // Con las de la semilla salen en «un día normal», arriba. Aquí, a la hora del dibujo y en lo que depende de la hora.
   test.use({ storageState: DUENA });
-  for (const que of ['normal', 'terminadas', 'vacio', 'cancelada', 'tarde', 'cerrado', 'largo']) {
+  for (const que of ['normal', 'terminadas', 'sin-lista', 'vacio', 'cancelada', 'tarde', 'cerrado', 'largo']) {
     test(que, async ({ page }, info) => {
       const abrir = () => visit(page, `/panel/muestrario/inicio?estado=hoy&que=${que}`);
       await recorrer(page, info, `clases-${que}`, abrir);
@@ -168,7 +168,7 @@ test.describe('Las clases de hoy', () => {
 
 test.describe('La semana de la coach', () => {
   test.use({ storageState: COACH_INICIO });
-  for (const que of ['normal', 'terminadas', 'vacio', 'cancelada', 'cerrado', 'largo']) {
+  for (const que of ['normal', 'terminadas', 'sin-lista', 'vacio', 'cancelada', 'cerrado', 'largo']) {
     test(que, async ({ page }, info) => {
       const abrir = () => visit(page, `/panel/muestrario/inicio?estado=hoy&quien=coach&que=${que}`);
       await recorrer(page, info, `coach-clases-${que}`, abrir);
@@ -343,7 +343,7 @@ test.describe('Las hojas del Inicio', () => {
   test.describe('Una alumna, para celebrar', () => {
     const CASOS = [
       ['primera', /^Regina/],
-      ['meta', /, su clase (10|25),/],
+      ['meta', /, Su clase (10|25),/],
       ['cumple', /^Valentina/],
       ['nove', /^Gabriela/],
     ] as const;
@@ -367,6 +367,17 @@ test.describe('Las hojas del Inicio', () => {
         }
       });
     }
+    test.describe('dos señas a la vez, y su clase ya terminó', () => {
+      test.use({ storageState: DUENA });
+      for (const [caso, alumna] of [['cumple-primera', /^María/], ['cumple-meta', /^Sol/], ['terminada', /^Paz/]] as const) {
+        test(caso, async ({ page }, info) => {
+          await hoja(page, info, `ger-celebra-${caso}`, async () => {
+            await visit(page, '/panel/muestrario/inicio?estado=celebrar-muchas');
+            await page.getByRole('button', { name: alumna }).click();
+          });
+        });
+      }
+    });
     test.describe('lo que no cabe', () => {
       test.use({ storageState: DUENA });
       for (const [caso, alumna] of [['larga', /^Maximilianagabriela/], ['sin-celular', /^Itzel/]] as const) {

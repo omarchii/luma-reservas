@@ -304,22 +304,54 @@ test.describe('Hacer algo', () => {
 test.describe('Para celebrar hoy', () => {
   const seccion = (page: Page) => page.getByRole('region', { name: /^Para celebrar hoy/ });
   const alumna = (page: Page, nombre: RegExp) => seccion(page).getByRole('button', { name: nombre });
-  const hora = () => laHora(datosDelInicio().claseDeHoy.hora);
+  const hora = () => timeLabel(datosDelInicio().claseDeHoy.hora);
 
   test.describe('Gerencia', () => {
     test.use({ storageState: DUENA });
     test('quién viene por primera vez, quién llega a una meta y quién cumple años, venga o no', async ({ page }) => {
       await visit(page, '/panel');
-      await expect(alumna(page, /^Regina/)).toHaveAccessibleName(`Regina, primera clase, A ${hora()}`);
-      await expect(alumna(page, /^Marisol/)).toHaveAccessibleName(`Marisol, su clase 10, A ${hora()}`);
-      await expect(alumna(page, /^Valentina/)).toHaveAccessibleName(`Valentina, cumple años, A ${hora()}`);
-      await expect(alumna(page, /^Gabriela/)).toHaveAccessibleName('Gabriela, cumple años, No viene hoy');
+      await expect(alumna(page, /^Regina/)).toHaveAccessibleName(`Regina, Primera clase, ${hora()}`);
+      await expect(alumna(page, /^Marisol/)).toHaveAccessibleName(`Marisol, Su clase 10, ${hora()}`);
+      await expect(alumna(page, /^Valentina/)).toHaveAccessibleName(`Valentina, Cumple años, ${hora()}`);
+      await expect(alumna(page, /^Gabriela/)).toHaveAccessibleName('Gabriela, Cumple años, No viene hoy');
       // Quien no viene va al final, después de todas las que vienen.
       const textos = await seccion(page).getByRole('listitem').allInnerTexts();
-      const ultimaQueViene = textos.findLastIndex((t) => /A las?\s\d/.test(t)); // `\s`: la hora lleva un espacio que no parte.
+      const ultimaQueViene = textos.findLastIndex((t) => /\d:\d\d\s[AP]M/.test(t)); // `\s`: la hora lleva un espacio que no parte.
       expect(ultimaQueViene).toBeGreaterThanOrEqual(0);
       expect(textos.findIndex((t) => t.includes('No viene hoy'))).toBeGreaterThan(ultimaQueViene);
       await revisarAccesibilidad(page);
+    });
+    test('su seña y su hora caben en un renglón, y dos alumnas seguidas no se leen como una línea', async ({ page }, info) => {
+      await visit(page, '/panel/muestrario/inicio?estado=celebrar-muchas');
+      for (const width of info.project.name === 'computadora' ? [1024, 1440] : [390]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const letra of ['normal', 'mas-grande']) {
+          await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
+          const medida = await seccion(page).evaluate((s) => {
+            const textos = [...s.querySelectorAll('li')].map((li, alumna) => {
+              const ver = document.createTreeWalker(li, NodeFilter.SHOW_TEXT);
+              const r: { alumna: number; t: string; rs: DOMRect[] }[] = [];
+              while (ver.nextNode()) {
+                const rango = document.createRange();
+                rango.selectNodeContents(ver.currentNode);
+                r.push({ alumna, t: ver.currentNode.textContent!, rs: [...rango.getClientRects()] });
+              }
+              return r;
+            }).flat();
+            const partidos = textos.filter(({ t, rs }) => /^(Primera clase|Su clase|Cumple|No viene|\d+:)/.test(t) && rs.length > 1).map(({ t }) => t);
+            const sueltos = textos.flatMap(({ alumna, rs }) => rs.map((r) => ({ alumna, r })));
+            // Lo más cerca que quedan dos textos de alumnas distintas a la misma altura.
+            let aire = Infinity;
+            for (const x of sueltos)
+              for (const y of sueltos)
+                if (x.alumna < y.alumna && Math.min(x.r.bottom, y.r.bottom) - Math.max(x.r.top, y.r.top) > 4) aire = Math.min(aire, Math.max(x.r.left, y.r.left) - Math.min(x.r.right, y.r.right));
+            return { senas: textos.filter(({ t }) => /^(Primera clase|Su clase.100)$/.test(t)).length, partidos, aire };
+          });
+          expect(medida.senas, `${width}, ${letra}`).toBeGreaterThanOrEqual(3);
+          expect(medida.partidos, `${width}, ${letra}`).toEqual([]);
+          expect(medida.aire, `${width}, ${letra}`).toBeGreaterThanOrEqual(8);
+        }
+      }
     });
     test('en computadora bajan de renglón: ninguna se sale de su tarjeta', async ({ page, isMobile }) => {
       test.skip(isMobile, 'Solo computadora');
@@ -392,7 +424,7 @@ test.describe('Las clases de hoy', () => {
       const clases = seccion.locator('li a');
       await expect(clases).toHaveCount(1);
       await expect(clases).toHaveAttribute('href', (await suya(page).getAttribute('href'))!);
-      await expect(clases).toHaveAttribute('aria-label', /^\d+:\d\d [AP]M, (5 alumnas|Llegaron 5)/);
+      await expect(clases).toHaveAttribute('aria-label', /^\d+:\d\d [AP]M, 5 alumnas\b/);
       await expect(seccion.getByRole('link', { name: 'Ver todo el día' })).toHaveCount(0);
       await expect(seccion.getByRole('link', { name: 'Ver la semana' })).toHaveCount(info.project.name === 'computadora' ? 1 : 0);
     });
@@ -406,6 +438,8 @@ test.describe('Las clases de hoy', () => {
       const enCompu = info.project.name === 'computadora';
       await expect(seccion.getByRole('listitem')).toHaveCount(enCompu ? 6 : 0);
       await expect(seccion.getByText('Ya terminaron las clases de hoy.')).toBeVisible({ visible: !enCompu });
+      await visit(page, '/panel/muestrario/inicio?estado=hoy&que=sin-lista');
+      if (enCompu) await expect(seccion.getByRole('link', { name: '9:00 AM, con José, 5 de 5, Ya terminó' })).toBeVisible();
       await visit(page, '/panel/muestrario/inicio?estado=hoy&que=cancelada');
       await expect(seccion.getByRole('listitem')).toHaveCount(6);
       await expect(seccion.getByRole('link', { name: '10:00 AM, con José, Cancelada' })).toBeVisible();
@@ -413,11 +447,11 @@ test.describe('Las clases de hoy', () => {
     });
     test('nada se corta ni se encima, con nombres largos, en ningún ancho ni con la letra «Más grande»', async ({ page }, info) => {
       const anchos = info.project.name === 'computadora' ? [1024, 1280, 1440] : [320, 390, 768];
-      for (const que of ['largo', 'terminadas', 'cancelada']) {
+      for (const que of ['largo', 'terminadas', 'sin-lista', 'cancelada']) {
         for (const quien of ['estudio', 'coach']) {
           await visit(page, `/panel/muestrario/inicio?estado=hoy&que=${que}&quien=${quien}`);
           // Cuánto debe haber a la vista: si no, la medida pasaría sin medir nada. Terminadas, en celular va solo la frase.
-          const soloLaFrase = que === 'terminadas' && info.project.name !== 'computadora';
+          const soloLaFrase = (que === 'terminadas' || que === 'sin-lista') && info.project.name !== 'computadora';
           const aLaVista = { clases: soloLaFrase ? 0 : quien === 'coach' ? 3 : 6, frases: soloLaFrase ? 1 : 0, dias: quien === 'coach' ? 7 : 0 };
           for (const letra of ['normal', 'mas-grande']) {
             await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
@@ -940,19 +974,36 @@ test.describe('Las hojas del Inicio', () => {
         await expect(page.getByRole('dialog')).toBeVisible();
         await expect(page.locator('html')).toHaveAttribute('data-entro', 'si');
       });
-      test('si viene: el boleto de su clase y qué hacer', async ({ page }) => {
+      test('qué hacer cuando llegue: uno o dos renglones, y ninguno si su clase ya terminó', async ({ page }) => {
+        // En el muestrario: la clase de la semilla puede terminar a media corrida.
+        await visit(page, '/panel/muestrario/inicio?estado=celebrar-muchas');
+        for (const [quien, frases] of [
+          [/^Regina Canul/, ['Recíbela y enséñale el reformer.']],
+          [/^María/, ['Felicítala cuando llegue.', 'También es su primera clase: enséñale el reformer.']],
+          [/^Sol/, ['Felicítala cuando llegue.', 'También es su clase 100, una meta de Tu camino.']],
+          [/^Paz/, []],
+        ] as const) {
+          await tocar(page, quien).click();
+          const hoja = page.getByRole('dialog');
+          await expect(hoja.getByRole('link', { name: 'Abrir su clase' })).toBeVisible();
+          for (const frase of frases) await expect(hoja.getByText(frase)).toBeVisible();
+          await expect(hoja.getByText(/^(Recíbela|Felicítala|También|Es una meta)/)).toHaveCount(frases.length);
+          await page.keyboard.press('Escape');
+          await expect(page.getByRole('dialog')).toHaveCount(0);
+        }
+      });
+      test('si viene: el boleto de su clase', async ({ page }) => {
         const { claseDeHoy: c } = datosDelInicio();
         await visit(page, '/panel');
-        for (const [quien, titulo, frase] of [
-          [/^Regina/, 'Primera clase de Regina', 'Recíbela y enséñale el reformer.'],
-          [/^Marisol/, 'Clase 10 de Marisol', 'Es una meta de Tu camino: felicítala.'],
-          [/^Valentina/, 'Cumpleaños de Valentina', 'Felicítala cuando llegue.'],
+        for (const [quien, titulo] of [
+          [/^Regina/, 'Primera clase de Regina'],
+          [/^Marisol/, 'Clase 10 de Marisol'],
+          [/^Valentina/, 'Cumpleaños de Valentina'],
         ] as const) {
           await tocar(page, quien).click();
           const hoja = page.getByRole('dialog', { name: titulo });
           await expect(hoja.getByText('Hoy', { exact: true })).toBeVisible();
           await expect(hoja.getByRole('heading', { level: 3 })).toHaveText(`${timeLabel(c.hora)}, con Valeria`);
-          await expect(hoja.getByText(frase)).toBeVisible();
           await expect(hoja.getByRole('link', { name: /^Llamarle/ })).toHaveCount(0);
           const abrir = hoja.getByRole('link', { name: 'Abrir su clase' });
           if (hayClases) await expect(abrir).toHaveAttribute('href', `/panel/clases?dia=${c.dia}&clase=${c.id}`);

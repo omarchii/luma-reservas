@@ -1,3 +1,4 @@
+import type { ClaseEquipo } from '../dia';
 import type { Filtro } from '../senas';
 import { nombreDelDia } from './fechas';
 
@@ -9,6 +10,12 @@ export const plural = (n: number, una: string, varias: string) => `${n} ${n === 
 
 /** Hoy sin clases, en la frase de la foto y en «Las clases de hoy». A la coach se le habla de las suyas: puede que otras sí den. */
 export const sinClasesHoy = (esCoach: boolean) => (esCoach ? 'Hoy no das clases.' : 'Hoy no hay clases.');
+
+/**
+ * A una clase le falta la lista: alguna de sus reservas sigue sin marcar, aunque el reloj ya la haya cerrado. Sin reservas, no.
+ * Sale de la clase y no de quien mira: con ella sale «Pasa lista de las 9:00 AM», y «Las clases de hoy» aún no dice cuántas llegaron.
+ */
+export const faltaLista = (c: Pick<ClaseEquipo, 'lugares'>) => c.lugares.some((l) => l.reserva !== null && l.reserva.attendance === null);
 
 /** Lo más largo de la nota para la alumna al contestar «No» una pausa (decisión 13). `teamNote` no tenía tope. */
 export const NOTA_PAUSA_MAX = 280;
