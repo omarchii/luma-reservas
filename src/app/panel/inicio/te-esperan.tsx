@@ -116,9 +116,10 @@ export function ListaTeEsperan({ datos, ahora, publicar }: PropsVista<'te-espera
 }
 
 /** `avisoQuieto`: el aviso ya estaba al cargar la página, no llega (solo cuenta al montarse el aviso). */
-type PropsTarjeta = { t: Tarjeta; ahora: Date; conApellido: boolean; sola: boolean; avisoQuieto: boolean; alAbrir: (t: TarjetaConHoja) => void; alQuitar: () => void };
+export type PropsTarjeta = { t: Tarjeta; ahora: Date; conApellido: boolean; sola: boolean; avisoQuieto: boolean; alAbrir: (t: TarjetaConHoja) => void; alQuitar: () => void };
 
-function UnaTarjeta({ t, ahora, conApellido, sola, avisoQuieto, alAbrir, alQuitar }: PropsTarjeta) {
+/** Exportada solo para la prueba de que el aviso que llega entra suave (tests/inicio-te-esperan-aviso.test.tsx). */
+export function UnaTarjeta({ t, ahora, conApellido, sola, avisoQuieto, alAbrir, alQuitar }: PropsTarjeta) {
   const { que, renglon, aviso, boton } = textoDeTarjeta(t, ahora, conApellido);
   const [fallo, setFallo] = useState<FalloDeTarjeta | null>(null);
   const computadora = useComputadora();
