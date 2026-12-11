@@ -287,6 +287,31 @@ test.describe('«Su puesto»', () => {
     await expect(page.getByRole('radio', { name: 'Ventas · el de hoy' })).toBeInViewport({ ratio: 1 });
   });
 
+  test('con «Más grande» y tres puestos, abre con el de hoy entero, arriba de lo que se desvanece', async ({ page, isMobile }) => {
+    for (const [ancho, alto] of isMobile ? [[390, 844]] : [[1024, 768]]) {
+      await page.setViewportSize({ width: ancho, height: alto });
+      await visit(page, `${MUESTRA}?n=3`);
+      await page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
+      const lista = page.getByRole('radiogroup', { name: 'Puestos' });
+      // Lo que sobra arriba y abajo de su tarjeta, ya sin lo desvanecido: nunca menos de cero.
+      const sobra = () =>
+        lista.evaluate((l) => {
+          const suya = l.querySelector('input:checked')!.closest('label')!.getBoundingClientRect();
+          const r = l.getBoundingClientRect();
+          return Math.floor(Math.min(suya.top - r.top, r.bottom - parseFloat(getComputedStyle(l).getPropertyValue('--falta')) - suya.bottom) + 0.5);
+        });
+      expect(await lista.evaluate((l) => l.scrollHeight > l.clientHeight)).toBe(true);
+      await expect.poll(sobra).toBeGreaterThanOrEqual(0);
+      // Y ya que se desliza a mano, se queda donde se dejó aunque cambie el tamaño de algo.
+      await lista.hover();
+      await page.mouse.wheel(0, -2000);
+      await expect.poll(() => lista.evaluate((l) => l.scrollTop)).toBe(0);
+      await page.setViewportSize({ width: ancho, height: alto - 10 });
+      await page.waitForTimeout(300);
+      expect(await lista.evaluate((l) => l.scrollTop)).toBe(0);
+    }
+  });
+
   test('cada error va solo, en lugar del renglón de apoyo, y se quita al elegir otro', async ({ page }) => {
     for (const [falla, texto] of [
       ['ultima', 'Tiene que quedar al menos una persona que pueda manejar las cuentas.'],

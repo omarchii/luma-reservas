@@ -47,26 +47,36 @@ export function textoDelBoton({ nuevo, tienePuesto, guardando }: { nuevo: string
 }
 
 /**
- * La lista al pintarse. El de hoy queda a la vista aunque sea de los últimos, y `--falta` dice cuánto queda por ver abajo
+ * La lista al pintarse. El de hoy queda entero a la vista, arriba de lo que se desvanece, aunque sea de los últimos: se
+ * acomoda cada vez que algo cambia de tamaño (la letra, la hoja) hasta que la persona la toca. Y `--falta` dice cuánto queda por ver abajo
  * (hasta 48): de eso es el desvanecido, que se va solo al llegar al final. Va en el `ref` y no en un efecto: en computadora
  * la hoja monta lo de adentro después.
  */
 function alPintarLista(l: HTMLDivElement | null) {
   if (!l) return;
   const medir = () => l.style.setProperty('--falta', `${Math.max(0, Math.min(48, l.scrollHeight - l.clientHeight - l.scrollTop))}px`);
-  let primera = true;
+  let tocada = false;
+  const alTocar = () => {
+    tocada = true;
+  };
+  const TOQUES = ['pointerdown', 'wheel', 'keydown'] as const;
   const ro = new ResizeObserver(() => {
-    const suya = primera && l.querySelector('input:checked')?.closest('label');
-    if (suya) l.scrollTop += Math.max(0, suya.getBoundingClientRect().bottom - l.getBoundingClientRect().bottom + 48);
-    primera = false;
+    const suya = tocada ? null : l.querySelector('input:checked')?.closest('label');
+    if (suya) {
+      // Con `offsetTop`, que no cambia a medio brinquito. Sin pasarse de su orilla de arriba (los 4 son el aire de la lista).
+      const arriba = suya.offsetTop - l.offsetTop;
+      l.scrollTop = Math.min(arriba + suya.offsetHeight + 48 - l.clientHeight, arriba - 4);
+    }
     medir();
   });
   // También cada tarjeta: si la lista está en su tope, que cambie lo de adentro no cambia su tamaño.
   for (const e of [l, ...l.children]) ro.observe(e);
   l.addEventListener('scroll', medir, { passive: true });
+  for (const t of TOQUES) l.addEventListener(t, alTocar, { passive: true });
   return () => {
     ro.disconnect();
     l.removeEventListener('scroll', medir);
+    for (const t of TOQUES) l.removeEventListener(t, alTocar);
   };
 }
 

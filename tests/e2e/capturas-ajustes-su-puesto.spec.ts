@@ -40,6 +40,7 @@ for (const e of ESTADOS) {
         await page.getByRole('button', { name: `Pasarla a ${e.elegir}` }).click();
         await expect(e.nombre === 'error' ? page.getByRole('dialog').getByRole('alert') : page.getByRole('button', { name: 'Guardando…' })).toBeVisible();
       }
+      await page.mouse.move(0, 0); // sin el ratón encima del botón que se tocó
       await fotoFija(page, `fidelidad/ajustes/${ancho}/supuesto-${e.nombre}.png`);
     }
   });
