@@ -15,8 +15,8 @@ export const ULTIMAS_EVENTO = 'luma-ultimas';
 type Encontradas = Extract<Awaited<ReturnType<typeof buscarAlumnasAction>>, { ok: true }>['data'];
 /** Lo que devuelve `buscarAlumnasAction` por alumna (se toma su tipo, no se copia). */
 export type AlumnaEncontrada = Encontradas[number];
-/** Lo que necesita quien la elige (y lo que se recuerda). */
-export type AlumnaElegida = Pick<AlumnaEncontrada, 'id' | 'name' | 'lastName'>;
+/** Lo que necesita quien la elige. Se recuerdan solo el id, el nombre y el apellido; `quedan` es de la fecha con que se buscó. */
+export type AlumnaElegida = Pick<AlumnaEncontrada, 'id' | 'name' | 'lastName' | 'quedan'>;
 type Almacen = Pick<Storage, 'getItem' | 'setItem'>;
 
 const esTexto = (v: unknown): v is string => typeof v === 'string';

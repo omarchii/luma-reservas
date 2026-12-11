@@ -2,7 +2,7 @@
 
 import { ChevronRight, Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
-import { buscarAlumnasAction } from '@/app/panel/clases/actions';
+import { buscarAlumnasAction, quedanAction } from '@/app/panel/clases/actions';
 import { Avatar } from '@/components/kit/avatar';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { Forma } from '@/components/panel/forma';
@@ -10,6 +10,7 @@ import { HojaD33 } from '@/components/panel/hoja-d33';
 import { NoSeLeyo } from '@/components/panel/no-se-leyo';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Input } from '@/components/ui/input';
+import { seLlamanIgual, textoQuedan } from '@/lib/panel/quedan';
 import {
   ESPERA_MS,
   ULTIMAS_EVENTO,
@@ -74,10 +75,11 @@ export function enfocarElCampo(campo: () => HTMLElement | null): () => void {
   return () => cancelAnimationFrame(cuadro);
 }
 
-type PasoProps = { alElegir: (a: AlumnaElegida) => void; pie?: ReactNode; etiqueta?: string };
+/** `fecha`: el día de la clase en que se le va a reservar; bajo cada nombre, cuántas clases le quedan para ese día en lugar de su correo. */
+type PasoProps = { alElegir: (a: AlumnaElegida) => void; pie?: ReactNode; etiqueta?: string; fecha?: string };
 
 /** El paso de buscar, para meterlo en una hoja (reservar, «Llegó sin reserva»). */
-export function BuscarAlumnaPaso({ alElegir, pie, etiqueta = '¿Para quién?' }: PasoProps) {
+export function BuscarAlumnaPaso({ alElegir, pie, etiqueta = '¿Para quién?', fecha }: PasoProps) {
   const [q, setQ] = useState('');
   const [buscada, setBuscada] = useState('');
   const [intento, setIntento] = useState(0);
@@ -97,7 +99,11 @@ export function BuscarAlumnaPaso({ alElegir, pie, etiqueta = '¿Para quién?' }:
     const t = setTimeout(() => setBuscada(texto), ESPERA_MS);
     return () => clearTimeout(t);
   }, [texto]);
-  const lectura = useLectura(debeBuscar(buscada) ? `${buscada}\u0000${intento}` : null, () => buscarAlumnasAction(buscada));
+  const lectura = useLectura(debeBuscar(buscada) ? `${buscada}\u0000${fecha ?? ''}\u0000${intento}` : null, () => buscarAlumnasAction(buscada, fecha));
+  // Las de «Hace poco» solo se recuerdan por su nombre: lo que les queda se pide aparte. Si no llega, se ven como antes.
+  const ids = ultimas.map((a) => a.id);
+  const deUltimas = useLectura(fecha && ids.length > 0 ? `${fecha}|${ids.join()}` : null, () => quedanAction({ ids, fecha: fecha! }));
+  const conQuedan = deUltimas?.tipo === 'lista' ? ultimas.map((a) => ({ ...a, quedan: deUltimas.datos[a.id] })) : ultimas;
   const estado = estadoDeBusqueda(texto, buscada, lectura);
   /** «Buscar» en el teclado del celular (o Enter): busca ya, sin la espera, y baja el teclado si tapa la lista. */
   const alTeclear = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -108,7 +114,7 @@ export function BuscarAlumnaPaso({ alElegir, pie, etiqueta = '¿Para quién?' }:
   const elegir = (a: AlumnaElegida) => {
     setAlElegirla(ultimas);
     recordarAlumna(a);
-    alElegir({ id: a.id, name: a.name, lastName: a.lastName });
+    alElegir({ id: a.id, name: a.name, lastName: a.lastName, ...(a.quedan && { quedan: a.quedan }) });
   };
   return (
     <div className="flex flex-col gap-4" style={teclado ? { paddingBottom: teclado } : undefined}>
@@ -131,7 +137,7 @@ export function BuscarAlumnaPaso({ alElegir, pie, etiqueta = '¿Para quién?' }:
           />
         </span>
       </label>
-      <ResultadosBusqueda estado={estado} ultimas={ultimas} alElegir={elegir} alReintentar={() => setIntento((n) => n + 1)} pie={pie} />
+      <ResultadosBusqueda estado={estado} ultimas={conQuedan} alElegir={elegir} alReintentar={() => setIntento((n) => n + 1)} pie={pie} />
     </div>
   );
 }
@@ -164,6 +170,7 @@ export function ResultadosBusqueda({ estado, ultimas, alElegir, alReintentar, pi
 }
 
 function Lista({ alumnas, alElegir }: { alumnas: (AlumnaElegida & { email?: string })[]; alElegir: (a: AlumnaElegida) => void }) {
+  const iguales = seLlamanIgual(alumnas);
   return (
     <ul className="flex flex-col gap-2">
       {alumnas.map((a) => (
@@ -178,7 +185,8 @@ function Lista({ alumnas, alElegir }: { alumnas: (AlumnaElegida & { email?: stri
               <b className="text-[1.0625rem] font-medium wrap-break-word">
                 {a.name} {a.lastName}
               </b>
-              {a.email ? <span className="truncate text-[0.875rem] text-muted-ink">{a.email}</span> : null}
+              {a.quedan ? <span className="text-[0.875rem] text-muted-ink">{textoQuedan(a.quedan)}</span> : null}
+              {a.email && (!a.quedan || iguales.has(a.id)) ? <span className="truncate text-[0.875rem] text-muted-ink">{a.email}</span> : null}
             </span>
             <ChevronRight aria-hidden className="size-[1.125rem] shrink-0 text-muted-ink motion-safe:transition-[translate,color] motion-safe:duration-250 motion-safe:ease-ui motion-safe:lg:group-hover:translate-x-1 lg:group-hover:text-ink" />
           </button>
@@ -189,10 +197,10 @@ function Lista({ alumnas, alElegir }: { alumnas: (AlumnaElegida & { email?: stri
 }
 
 /** La hoja alta de buscar (casi toda la pantalla en celular: el teclado no tapa la lista). */
-export function BuscarAlumna({ open, onOpenChange, titulo, alElegir, pie, etiqueta }: { open: boolean; onOpenChange: (open: boolean) => void; titulo: string } & PasoProps) {
+export function BuscarAlumna({ open, onOpenChange, titulo, alElegir, pie, etiqueta, fecha }: { open: boolean; onOpenChange: (open: boolean) => void; titulo: string } & PasoProps) {
   return (
     <HojaD33 open={open} onOpenChange={onOpenChange} icono={<Search />} titulo={titulo} alta botones={null}>
-      <BuscarAlumnaPaso alElegir={alElegir} pie={pie} etiqueta={etiqueta} />
+      <BuscarAlumnaPaso alElegir={alElegir} pie={pie} etiqueta={etiqueta} fecha={fecha} />
     </HojaD33>
   );
 }

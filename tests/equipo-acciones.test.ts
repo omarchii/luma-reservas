@@ -28,6 +28,8 @@ vi.mock('server-only', () => ({}));
 
 const {
   buscarAlumnasAction,
+  paraMoverAction,
+  quedanAction,
   cambiarCoachAction,
   cambiarPorAlumnaAction,
   cancelarClaseAction,
@@ -227,6 +229,18 @@ describe('acciones del panel de clases', () => {
     await entra(await makeMember(db, { role: 'recepcion' }));
     const r = await buscarAlumnasAction('llena');
     expect(r.ok && r.data).toHaveLength(5);
+  });
+
+  it('cuántas les quedan y a cuántas avisa mover: con su permiso y con los datos bien puestos', async () => {
+    await entra(await makeMember(db, { role: 'coach' }));
+    expect(await quedanAction({ ids: [llena[0].studentId], fecha: DIA })).toMatchObject({ ok: false, message: expect.stringContaining('No tienes permiso') });
+    await entra(await makeMember(db, { role: 'recepcion' }));
+    expect(await quedanAction({ ids: [llena[0].studentId], fecha: DIA })).toMatchObject({ ok: true, data: { [llena[0].studentId]: { tipo: 'clases' } } });
+    expect(await quedanAction({ ids: ["x' or 1=1"], fecha: DIA })).toEqual(BAD);
+    expect(await quedanAction({ ids: [], fecha: '2026-02-31' })).toEqual(BAD);
+    expect(await buscarAlumnasAction('llena', 'mañana')).toEqual(BAD);
+    expect(await paraMoverAction(cls)).toMatchObject({ ok: true, data: { avisara: { alumnas: 5, enEspera: 0 } } });
+    expect(await paraMoverAction('x')).toEqual(BAD);
   });
 
   it('buscar con un texto enorme no falla: usa sus primeras 80 letras', async () => {
