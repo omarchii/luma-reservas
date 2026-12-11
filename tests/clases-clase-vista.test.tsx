@@ -133,6 +133,22 @@ describe('la lista al terminar la clase', () => {
     expect(h.split('<li ')[1]).toContain('Aún no</span>');
   });
 
+  it('terminada y sin nadie marcada, la cuenta no se ve (su lugar se queda); con la primera marca, sí', () => {
+    const p = (h: string) => h.match(/<p class="([^"]*)"><b[^>]*>(\d+) de \d+<\/b>/);
+    const nadie = p(html(leida('08:50'), '08:50'));
+    expect(nadie?.[1].split(' ')).toContain('invisible');
+    expect(p(html(conTres('08:50'), '08:50'))?.[1].split(' ')).not.toContain('invisible');
+    // Durante la clase se queda como estaba: «0 de 1 llegaron».
+    expect(p(html(leida('08:30'), '08:30'))?.[1].split(' ')).not.toContain('invisible');
+  });
+
+  it('llena y ya terminada, la cabecera no dice «llena»', () => {
+    const c = leida('08:50');
+    c.lugares = c.lugares.map((l, i) => ({ ...l, reserva: { ...c.lugares[0].reserva!, id: `b${i}` } }));
+    c.ocupados = 5;
+    expect(texto(html(c, '08:50'))).toContain('Tu clase · 5\u00a0de\u00a05\u00a0lugares');
+  });
+
   it('con «Pasar lista» y «Corregir» a la vez, un solo camino: la pista, sin «Corregir la lista»', () => {
     const h = html(conTres('08:50', corrige), '08:50', { permisos: corrige.permissions });
     expect(h.match(/role="radiogroup"/g)).toHaveLength(3);

@@ -91,7 +91,7 @@ export function HojaCancelarClase({ hoja, open, onOpenChange }: PropsDeHoja<'can
           coach={c.coach}
           detalle={
             <>
-              <FiguraLugares lugares={lugaresDeClase(c)} etiqueta={`Clase de ${laHora(c.time)}`} />
+              <FiguraLugares lugares={lugaresDeClase(c, null, c.localDate === ventana.hoy)} etiqueta={`Clase de ${laHora(c.time)}`} />
               con {c.coach.short} · {c.ocupados} de {c.lugares.length}
             </>
           }

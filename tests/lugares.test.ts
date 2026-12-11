@@ -84,6 +84,12 @@ describe('los lugares de una clase en la semana', () => {
     expect(sinLista(c(true, { attendance: 'llego' }, { attendance: 'falta' }), true)).toBe(false);
     expect(sinLista(c(true, null), true)).toBe(false);
   });
+  it('en una clase, hoy y sin su lista: solo las marcadas van como llegadas; de otro día, todas menos las faltas', () => {
+    const marcas = ['llego', null, 'falta'] as const;
+    const c = { terminada: true, lugares: marcas.map((attendance, i) => ({ reformer: { id: `${i}`, number: i + 1, label: '' }, apartado: false, reserva: reserva(`${i}`, 'Ana', { attendance }) })) };
+    expect(estados(lugaresDeClase(c, null, true))).toEqual(['llego', 'ocupado', 'falto']);
+    expect(estados(lugaresDeClase(c))).toEqual(['llego', 'llego', 'falto']);
+  });
   it('más reservas que cupo (un reformer fuera de uso con alguien): no se pierde ninguna', () => {
     expect(lugaresDeSemana({ ocupados: 6, cupo: 5, faltaron: null, terminada: false })).toHaveLength(6);
   });

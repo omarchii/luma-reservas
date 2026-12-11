@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, notification, studentNotification, teamMember } from '@/db/schema';
+import { auditLog, classSession, notification, studentNotification, teamMember } from '@/db/schema';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
 import { NO_ENCONTRADA } from '@/lib/equipo/acceso';
@@ -10,6 +10,7 @@ import { claseParaEquipo } from '@/lib/equipo/dia';
 import { conSinEnterarse, leerTeEsperan } from '@/lib/equipo/inicio/te-esperan';
 import { leerReformers, sacarDeUso } from '@/lib/equipo/reformers';
 import { book } from '@/lib/booking/book';
+import { reabrir } from '@/lib/booking/reabrir';
 import { grantPackage } from '@/lib/booking/packages';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Filled, type Studio } from './helpers/booking';
@@ -81,6 +82,36 @@ describe('en la clase cancelada: quién no se ha enterado', () => {
     expect(await lee(rec, at('2026-12-09', '19:00'))).toEqual([]);
     await yaSeEntero(db, rec, { avisoId }, NOW);
     expect(await lee(rec)).toEqual([]);
+  });
+
+  it('cancelada, vuelta a abrir y cancelada otra vez: solo quien no supo de la última, aquí y en «Te esperan»', async () => {
+    const rec = await makeEquipo(db, 'recepcion');
+    // La hora del aviso la pone la base: la de la primera cancelación, a las 9:00.
+    await db.update(studentNotification).set({ createdAt: at('2026-12-09', '09:00') }).where(eq(studentNotification.kind, 'clase_cancelada'));
+    expect((await lee(rec)).map((x) => x.name)).toHaveLength(1);
+    await db.update(classSession).set({ cancelOrigen: 'dia' }).where(eq(classSession.id, cls)); // la cerró el día: se puede volver a abrir
+    await reabrir(db, SISTEMA, { date: '2026-12-09', parte: 'dia' }, at('2026-12-09', '09:20'));
+    // A la primera no le regresó su lugar; otra reserva, se cancela de nuevo y tampoco le llega.
+    const otra = await makeStudent(db, 'Sofía');
+    await grantPackage(db, SISTEMA, { studentId: otra, typeKey: '12' }, at('2026-12-08', '10:00'));
+    await book(db, alumna(otra), { studentId: otra, classId: cls }, at('2026-12-09', '09:30'));
+    await cancelClass(db, SISTEMA, { classId: cls }, at('2026-12-09', '09:40'));
+    // Unos segundos antes que la cancelación: los relojes de la base y del servidor no son el mismo.
+    await db.update(studentNotification).set({ createdAt: new Date(at('2026-12-09', '09:40').getTime() - 5_000), deliveredAt: NOW, emailResult: 'apagado', pushResult: 'apagado' })
+      .where(and(eq(studentNotification.studentId, otra), eq(studentNotification.kind, 'clase_cancelada')));
+    expect((await lee(rec)).map((x) => x.name)).toEqual(['Sofía']);
+    const tarjetas = (await leerTeEsperan(db, rec, NOW)).flatMap((t) => (t.tipo === 'no_se_entero' ? [t.alumna.name] : []));
+    expect(tarjetas).toEqual(['Sofía']);
+  });
+
+  it('si esa lectura falla, la clase se abre igual, sin el renglón', async () => {
+    const rec = await makeEquipo(db, 'recepcion');
+    const c = await claseParaEquipo(db, rec, cls, NOW);
+    const registro = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const rota = { select: () => { throw new Error('sin base'); } } as unknown as Db;
+    expect(await conSinEnterarse(rota, rec, c, NOW)).toEqual(c);
+    expect(registro).toHaveBeenCalledOnce();
+    registro.mockRestore();
   });
 
   it('la coach, que no avisa, ve la clase cancelada sin nombres', async () => {

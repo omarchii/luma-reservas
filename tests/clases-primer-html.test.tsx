@@ -71,6 +71,18 @@ describe('cómo va cada clase de hoy, en su tarjeta', () => {
     expect(diez).not.toMatch(/En clase|Ya terminó|Sigue en/);
   });
 
+  it('la que terminó sin su lista completa: «5 de 5» y «Ya terminó», y su figura no da por llegada a quien no tiene marca', () => {
+    const conMarcas = (marcas: ('llego' | null)[]) =>
+      c('08:00', { terminada: true, ocupados: 5, lugares: c('08:00').lugares.map((l, i) => ({ ...l, reserva: { id: `b${i}`, alumna: { id: `s${i}`, name: 'Ana', lastName: 'X' }, status: 'tomada', attendance: marcas[i], marcas: { sinClases: false, venceEseDia: false }, salud: null, notaAlumna: null } })) });
+    const falta = tarjeta(html('10:00', { data: [conMarcas(['llego', null, null, null, null])] }), '08:00');
+    expect(falta).toContain('aria-label="8:00 AM, con Andrea, 5 de 5, Ya terminó"');
+    expect(falta).toContain('Clase de las 8:00 AM: 1 llegó · 4 sin marcar');
+    expect(falta).not.toMatch(/Llena|Llegaron/);
+    const completa = tarjeta(html('10:00', { data: [conMarcas(['llego', 'llego', 'llego', 'llego', 'llego'])] }), '08:00');
+    expect(completa).toContain('Llegaron 5');
+    expect(completa).toContain('Clase de las 8:00 AM: 5 llegaron');
+  });
+
   it('la que terminó dice «Ya terminó» y, una vez por forma, cuántas llegaron', () => {
     const gerencia = tarjeta(html('10:00', { data: [c('08:00', { terminada: true })] }), '08:00');
     expect(veces(gerencia, 'Ya terminó</span>')).toBe(2);

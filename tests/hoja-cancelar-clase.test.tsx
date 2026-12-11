@@ -110,6 +110,11 @@ beforeEach(() => {
 afterEach(() => void vi.unstubAllGlobals());
 
 describe('a quiénes se avisa y qué regresa', () => {
+  it('una de hoy que ya terminó, sin su lista: los lugares no dicen que llegaron', () => {
+    const { html } = pinta({ ...dos, terminada: true });
+    expect(html).toContain('2 de 5 lugares ocupados');
+    expect(html).not.toContain('2 llegaron');
+  });
   it('con la que canceló tarde: el total del aviso la cuenta; las que se quedan sin clase, no', () => {
     const { texto } = pinta(clase(2, { avisadas: ['s1', 's2', 's9'], regresan: 3 }));
     expect(texto).toContain('2 alumnas se quedan sin esta clase');

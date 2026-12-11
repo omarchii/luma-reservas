@@ -139,7 +139,7 @@ function Cabecera({ clase: c, soloSuyas }: { clase: ClaseEquipo; soloSuyas: bool
   const { ahora } = useContextoDeClases();
   const cancelada = c.status === 'cancelada';
   const a = c.acceso;
-  const llena = !hayLugarLibre(c); // como su tarjeta: lo apartado para la espera no está libre
+  const llena = !c.terminada && !hayLugarLibre(c); // como su tarjeta: lo apartado para la espera no está libre; ya terminada, no va
   const hayMenu = !cancelada && (a.mover || a.cambiarCoach || a.cancelar);
   // Los tres puntos van arriba a la derecha, fuera del renglón: solo «cuándo» y la hora les dejan su lugar.
   const aire = hayMenu && (soloSuyas ? 'lg:pr-11' : 'pr-11');
@@ -439,7 +439,8 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
   const puedeCorregir = c.acceso.corregirLista && !c.acceso.pasarLista;
   const corrige = c.terminada && (c.acceso.pasarLista || (corrigiendo && puedeCorregir));
   const llegaron = reservas.filter(({ r }) => marcas.get(r.id) === 'llego').length;
-  const empezada = c.terminada || reservas.some(({ r }) => marcas.get(r.id) != null);
+  const algunaMarca = reservas.some(({ r }) => marcas.get(r.id) != null);
+  const empezada = c.terminada || algunaMarca;
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5">
@@ -449,7 +450,8 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
           ))}
         </span>
         {(empezada || c.acceso.pasarLista) && (
-          <p className="flex items-baseline gap-2 text-[0.9375rem] whitespace-nowrap text-muted-ink">
+          // Terminada y sin nadie marcada, «0 de 5 llegaron» se leería como que nadie fue: guarda su lugar hasta la primera marca.
+          <p className={cn('flex items-baseline gap-2 text-[0.9375rem] whitespace-nowrap text-muted-ink', falta && !algunaMarca && 'invisible')}>
             <b className="font-heading text-[1.375rem] font-normal text-ink">
               {llegaron} de {reservas.length}
             </b>

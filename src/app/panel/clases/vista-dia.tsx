@@ -35,7 +35,7 @@ import {
   type EstadoDelDia,
 } from '@/lib/panel/clases/dia';
 import { hrefClases, lunesDe } from '@/lib/panel/clases/direccion';
-import { lugaresDeClase, sinLista } from '@/lib/panel/lugares';
+import { lugaresDeClase } from '@/lib/panel/lugares';
 import { diaDeLaClase } from '@/lib/panel/reservar';
 import { cn } from '@/lib/utils';
 import { useContextoDeClases, useHojasDeClases, type ParteDelDia } from './contexto';
@@ -444,8 +444,7 @@ function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEqui
   // A la coach, sus alumnas en lugar de su propio nombre; de una cancelada no queda nadie que contar.
   const quien = !esCoach ? `con ${c.coach.short}` : cancelada ? null : lugares;
   const fondo = abierta ? 'bg-card' : 'bg-arena';
-  // Sin su lista, los lugares van tomados y no como si todas hubieran llegado.
-  const figura = <FiguraLugares lugares={lugaresDeClase(sinLista(c, estado === 'hoy') ? { ...c, terminada: false } : c)} etiqueta={`Clase de ${laHora(c.time)}`} />;
+  const figura = <FiguraLugares lugares={lugaresDeClase(c, null, estado === 'hoy')} etiqueta={`Clase de ${laHora(c.time)}`} />;
   const marcaCancelada = (
     <span className="inline-flex items-center gap-[0.4375rem] text-[0.875rem] whitespace-nowrap text-muted-ink">
       <CircleX aria-hidden className="size-[1.125rem]" strokeWidth={1.8} /> Cancelada
