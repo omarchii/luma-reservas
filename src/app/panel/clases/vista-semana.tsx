@@ -383,7 +383,7 @@ type TurnoDelDiaProps = Omit<TurnoDeLaSemana<ClaseDeLaSemana>, 'turno'> & { turn
 function TurnoDelDia({ turno, d, clases, huecos, cerrado, esHoy, esCoach, agrega, aDia }: TurnoDelDiaProps) {
   const { abrir } = useHojasDeClases();
   const { ventana, ahora } = useContextoDeClases();
-  const agregar = (hora?: string) => abrir({ tipo: 'agregar', dia: d.fecha, hora });
+  const agregar = (hora?: string) => abrir({ tipo: 'agregar', dia: d.fecha, hora, turno });
   if (cerrado && clases.length === 0) return <Cerrado fecha={d.fecha} turno={turno} aDia={aDia} />;
   if (clases.length === 0 && (huecos.length > 0 || (agrega && seAgregaEnElTurno(d.fecha, turno, ahora, ventana))))
     // Un turno sin clases, para Gerencia (`b1-w1-t va ab`, :223-227; `semVacio`, p1-linea.js:197; `sem8`): un solo botón, con

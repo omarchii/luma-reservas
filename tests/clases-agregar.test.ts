@@ -33,6 +33,10 @@ describe('agregar una clase (spec 6.2, abrir6)', () => {
     expect(horaInicial(conHueco.horas, '07:00')).toBe('07:00');
     expect(horaInicial(conHueco.horas, '19:00')).toBe('18:00');
     expect(horaInicial(lleno.horas)).toBeNull();
+    // Desde la caja de un turno de la semana: solo una hora de siempre de ese turno; si no hay, ninguna («Elige la hora»).
+    expect(horaInicial(cuadro([]).horas, undefined, 'tarde')).toBe('18:00');
+    expect(horaInicial(cuadro(['18:00', '19:00', '20:00']).horas, undefined, 'tarde')).toBeNull();
+    expect(horaInicial(cuadro(['18:00', '19:00', '20:00']).horas)).toBe('08:00');
   });
 
   it('la coach que viene elegida es la del turno de esa hora; si nadie lo da, la del otro; si no, la primera', () => {

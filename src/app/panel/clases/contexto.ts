@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect } from 'react';
+import type { Turno } from '@/lib/booking/turno';
 import type { AlumnaDeLaClase } from '@/lib/equipo/alumna-clase';
 import type { ClaseEquipo, ReservaEquipo } from '@/lib/equipo/dia';
 import type { PermissionKey } from '@/lib/permissions/catalog';
@@ -12,7 +13,8 @@ export type ParteDelDia = 'dia' | 'manana' | 'tarde';
 
 /** Lo que se abre encima en Clases. «Abrir ya toda la semana» no es hoja: la semana (B6) llama la acción y avisa «Listo». */
 export type HojaDeClases =
-  | { tipo: 'agregar'; dia: string; hora?: string }
+  /** `turno`: desde la caja de un turno vacío de la semana; la hora con que abre es de ese turno o ninguna. */
+  | { tipo: 'agregar'; dia: string; hora?: string; turno?: Turno }
   /** `paso`: en computadora, desde la lista (B8), directo a ese paso con lo que ya se leyó. */
   | { tipo: 'alumna'; clase: ClaseEquipo; reserva: ReservaEquipo; paso?: { cual: 'cancelar' | 'cambiar'; datos: AlumnaDeLaClase } }
   | { tipo: 'reservar'; dia: string; clase?: ClaseEquipo }

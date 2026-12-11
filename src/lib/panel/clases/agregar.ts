@@ -1,5 +1,5 @@
 import { laHora } from '@/lib/booking/time';
-import { turnoDe } from '@/lib/booking/turno';
+import { turnoDe, type Turno } from '@/lib/booking/turno';
 import type { CuadroAbrir, HoraParaAbrir } from '@/lib/equipo/cuadro-abrir';
 import { elDia } from './dia';
 import type { PorQueNo } from './horas';
@@ -30,9 +30,10 @@ export const conTachadas = (horas: readonly HoraParaAbrir[], tomadas: ReadonlySe
  * La hora con que abre la tira (bloque 8, punto 9): la del hueco de la semana si está libre; si no, la primera de siempre
  * libre; si no, ninguna («Elige la hora»).
  */
-export function horaInicial(horas: readonly HoraParaAbrir[], pedida?: string): string | null {
+export function horaInicial(horas: readonly HoraParaAbrir[], pedida?: string, turno?: Turno): string | null {
   if (pedida && horas.some((h) => h.time === pedida && h.libre)) return pedida;
-  return deSiempreLibres(horas)[0]?.time ?? null;
+  // Desde la caja «Agregar una clase · en la tarde» de la semana, no abre con una hora de la mañana.
+  return deSiempreLibres(horas).find((h) => !turno || turnoDe(h.time) === turno)?.time ?? null;
 }
 
 /**

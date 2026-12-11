@@ -1,6 +1,6 @@
 'use client';
 
-import { BellOff, CalendarDays, Moon, Plus, Sun } from 'lucide-react';
+import { BellOff, Calendar, Moon, Plus, Sun } from 'lucide-react';
 import { useEffect, useRef, useState, useTransition, type CSSProperties } from 'react';
 import { toast } from 'sonner';
 import { BoletoClase } from '@/components/panel/boleto-clase';
@@ -10,6 +10,7 @@ import { avisarListo } from '@/components/panel/listo';
 import { NoSeLeyo } from '@/components/panel/no-se-leyo';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Button } from '@/components/ui/button';
+import type { Turno } from '@/lib/booking/turno';
 import type { CuadroAbrir } from '@/lib/equipo/cuadro-abrir';
 import { coachDelTurno, conTachadas, errorAlAgregar, horaInicial, noSeAgrego, queDa, tachaComo, textoDa, textoListoAgregar } from '@/lib/panel/clases/agregar';
 import { APOYO_AGREGAR, noTieneCuenta, sinCuentaDe } from '@/lib/panel/clases/apoyo';
@@ -68,18 +69,18 @@ export function HojaAgregar({ hoja, open, onOpenChange }: PropsDeHoja<'agregar'>
       ) : lectura.tipo === 'error' ? (
         <NoSeLeyo mensaje={lectura.mensaje} alReintentar={() => setIntento((n) => n + 1)} salir="Mejor no" alSalir={cerrar} />
       ) : (
-        <CuadroAgregar cuadro={lectura.datos} pedida={hoja.hora} hoy={ventana.hoy} alAgregar={alAgregar} cerrar={cerrar} />
+        <CuadroAgregar cuadro={lectura.datos} pedida={hoja.hora} turno={hoja.turno} hoy={ventana.hoy} alAgregar={alAgregar} cerrar={cerrar} />
       )}
     </HojaD33>
   );
 }
 
 /** Lo de adentro, ya leído el cuadro (exportado para sus pruebas). */
-export function CuadroAgregar({ cuadro, pedida, hoy, alAgregar, cerrar }: { cuadro: CuadroAbrir; pedida?: string; hoy: string; alAgregar: (classId: string) => void; cerrar: () => void }) {
+export function CuadroAgregar({ cuadro, pedida, turno, hoy, alAgregar, cerrar }: { cuadro: CuadroAbrir; pedida?: string; turno?: Turno; hoy: string; alAgregar: (classId: string) => void; cerrar: () => void }) {
   // Las que el servidor rechazó después de leer: otra clase a esa hora, o ya pasó o cerró su reserva.
   const [tomadas, setTomadas] = useState<ReadonlySet<string>>(() => new Set());
   const [pasadas, setPasadas] = useState<ReadonlySet<string>>(() => new Set());
-  const [hora, setHora] = useState<string | null>(() => horaInicial(cuadro.horas, pedida));
+  const [hora, setHora] = useState<string | null>(() => horaInicial(cuadro.horas, pedida, turno));
   // La última que se eligió: si al guardar se tacha y se suelta, la coach no cambia de turno.
   const [ultima, setUltima] = useState(hora);
   const [elegida, setElegida] = useState<string | null>(null);
@@ -197,7 +198,7 @@ export function CuadroAgregar({ cuadro, pedida, hoy, alAgregar, cerrar }: { cuad
             {noTieneCuenta(sinCuenta)}
           </Pie>
         ) : (
-          <Pie key="solo" icono={<CalendarDays />}>
+          <Pie key="solo" icono={<Calendar />}>
             {APOYO_AGREGAR}
           </Pie>
         ),

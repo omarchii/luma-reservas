@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, ArrowRightLeft, BellOff, CalendarDays, Clock, Users } from 'lucide-react';
+import { ArrowRight, ArrowRightLeft, BellOff, Calendar, Clock, Users } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState, useTransition, type CSSProperties } from 'react';
 import { toast } from 'sonner';
@@ -372,7 +372,7 @@ export function Coach({ classId, dia, hoy, datos, atras, cerrar }: { classId: st
             {noTieneCuenta(coach.short)}
           </Pie>
         ) : (
-          <Pie key="solo" icono={<CalendarDays />}>
+          <Pie key="solo" icono={<Calendar />}>
             {apoyoCoach(datos.deSiempre)}
           </Pie>
         ),
