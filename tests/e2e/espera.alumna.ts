@@ -890,6 +890,25 @@ for (const [proyecto, ancho] of ANCHOS) {
     });
   });
 
+  // Dos pestañas: con la ventana abierta en una, toma el lugar en la otra. Al cerrar la primera con la ✕, la página se vuelve
+  // a pedir y el aviso que flota no afirma «Se liberó tu lugar» de un lugar que ya es suyo.
+  test.describe(`Se liberó tu lugar: tomado en otra pestaña (${ancho})`, () => {
+    test.describe.configure({ retries: 0 });
+    test.use({ storageState: sesionYa('pestanas', ancho) });
+
+    test('al cerrar con la ✕ la ventana de un lugar que ya tomó en otra pestaña, el aviso que flota no sale', async ({ page, context }, info) => {
+      test.skip(info.project.name !== proyecto, OTRO);
+      await visit(page, '/');
+      await expect(ventana(page).getByText('Lista de espera', { exact: true })).toBeVisible();
+      await tomarEnOtraPestana(context, casos(ancho).pestanasYa);
+      await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      await expect(ventana(page)).toHaveCount(0);
+      // El aviso saldría a los 0.4 s y se quedaría 8: pasado un segundo no está (o ya se quitó).
+      await page.waitForTimeout(1_000);
+      await expect(flota(page)).toHaveCount(0);
+    });
+  });
+
   test.describe(`Se liberó tu lugar: camino a la reserva hecha (${ancho})`, () => {
     test.describe.configure({ retries: 0 });
     test.use({ storageState: sesionYa('yendo', ancho) });

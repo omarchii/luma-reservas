@@ -784,7 +784,7 @@ async function main() {
     // coach del turno: no dependen de cuántas clases del horario queden libres y ninguna prueba las abre por ser la primera
     // del día. Como la de Inés, la oferta va directo a la tabla, con el reformer más alto apartado, sin
     // llenar la clase. Duran 4 horas y la primera de cada una vence antes (el aviso enseña primero la que vence antes,
-    // G10): `aviso` y `yendo` tienen dos, para «1 de 2» y la línea de la siguiente; `clase` y `reloj`, una.
+    // G10): `aviso` y `yendo` tienen dos, para «1 de 2» y la línea de la siguiente; `clase`, `reloj` y `pestanas`, una.
     {
       const { reformer } = await import('../src/db/schema');
       const { studioInstant } = await import('../src/lib/booking/time');
@@ -796,6 +796,7 @@ async function main() {
         ['clase', 1],
         ['reloj', 1],
         ['yendo', 2],
+        ['pestanas', 1],
       ] as const;
       let minuto = 1;
       for (const ancho of ['cel', 'compu'] as const) {

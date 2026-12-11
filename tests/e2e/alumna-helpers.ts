@@ -66,9 +66,9 @@ export const OFERTA_CEL = 'tests/e2e/.auth/oferta-cel.json';
 export const OFERTA_COMPU = 'tests/e2e/.auth/oferta-compu.json';
 /**
  * Yara (G24): toma su lugar liberado en otra pestaña antes de decir «No lo quiero». Una por prueba y por ancho, para que
- * ninguna dependa de lo que gastó otra: `aviso` y `yendo` con dos lugares, `clase` y `reloj` con uno.
+ * ninguna dependa de lo que gastó otra: `aviso` y `yendo` con dos lugares, `clase`, `reloj` y `pestanas` con uno.
  */
-export const YA_USOS = ['aviso', 'clase', 'reloj', 'yendo'] as const;
+export const YA_USOS = ['aviso', 'clase', 'reloj', 'yendo', 'pestanas'] as const;
 export const sesionYa = (uso: (typeof YA_USOS)[number], ancho: 'cel' | 'compu') => `tests/e2e/.auth/yatomado-${uso}-${ancho}.json`;
 const CORREOS_YA: Record<string, string> = Object.fromEntries(
   YA_USOS.flatMap((uso) => (['cel', 'compu'] as const).map((ancho) => [sesionYa(uso, ancho), `yatomado-${uso}-${ancho}@prueba.mx`])),
@@ -392,7 +392,7 @@ export function primerDiaDeLaTira(hoys: string[]): { texto: RegExp; nombre: RegE
 }
 
 /** `cambiar` es la reserva de Olga (en `anotada`) y `llenaDia` el día de `llena`: no son clases. */
-export type CasoEspera = 'llena' | 'anotada' | 'tiempo' | 'libre' | 'oferta' | 'noLoQuiero' | 'cambiar' | 'llenaDia' | 'avisoYa' | 'claseYa' | 'relojYa' | 'yendoYa';
+export type CasoEspera = 'llena' | 'anotada' | 'tiempo' | 'libre' | 'oferta' | 'noLoQuiero' | 'cambiar' | 'llenaDia' | 'avisoYa' | 'claseYa' | 'relojYa' | 'yendoYa' | 'pestanasYa';
 /** Las clases que preparó `scripts/e2e-prepare.ts` para cada ancho del 2e-espera (tests/e2e/.auth/espera.json). */
 export const casos = (ancho: 'cel' | 'compu') => (JSON.parse(readFileSync('tests/e2e/.auth/espera.json', 'utf8')) as Record<'cel' | 'compu', Record<CasoEspera, string>>)[ancho];
 

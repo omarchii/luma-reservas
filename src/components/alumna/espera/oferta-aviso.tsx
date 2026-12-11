@@ -186,6 +186,9 @@ export function OfertaAviso({ ofertas, ahora }: { ofertas: OfertaVista[]; ahora:
         recordarCerrada(o);
         quitar(o);
         enfocarTitulo();
+        // Si la tomó o la soltó en otra pestaña u otro aparato, la página llega sin ella y el aviso que flota no la afirma
+        // otra vez (si sale antes de que llegue, se quita solo).
+        router.refresh();
       }}
       onEsc={() => quitar(o)}
       onSale={() => {
