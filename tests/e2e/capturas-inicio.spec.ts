@@ -12,7 +12,7 @@ test.setTimeout(240_000);
 // Sin sus datos sembrados, las fotos saldrían vacías: que lo diga aquí (`datosDelInicio` falla si no están).
 test.beforeAll(() => void datosDelInicio());
 
-const ALTO = { 390: 844, 1024: 768, 1280: 800, 1440: 900 } as const;
+const ALTO = { 390: 844, 768: 1024, 1024: 768, 1280: 800, 1440: 900 } as const;
 type Ancho = keyof typeof ALTO;
 const QUIENES = [
   ['ger', DUENA],
@@ -151,6 +151,12 @@ test.describe('Cómo va el estudio', () => {
     await visit(page, '/panel/muestrario/inicio?estado=numeros');
     await page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
     await foto(page, 1024, 'ger-numeros-letra');
+  });
+  test('a 768, los tres números en un renglón', async ({ page }, info) => {
+    test.skip(info.project.name !== 'telefono', 'Solo teléfono');
+    await page.setViewportSize({ width: 768, height: ALTO[768] });
+    await visit(page, '/panel/muestrario/inicio?estado=numeros');
+    await foto(page, 768, 'ger-numeros');
   });
 });
 
