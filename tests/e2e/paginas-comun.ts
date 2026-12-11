@@ -3,7 +3,11 @@ import { esComputadora } from './alumna-helpers';
 
 // Lo que comparten las pruebas de /instalar y de Términos y Privacidad con sus capturas (capturas-paginas.alumna.ts).
 
-export const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
+/** Safari de iPhone: el sistema va congelado en «18_7» y la versión de verdad en «Version/NN». */
+const safariDeIPhone = (version: string) => `Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${version} Mobile/15E148 Safari/604.1`;
+export const IPHONE = safariDeIPhone('26.0');
+export const IPHONE_27 = safariDeIPhone('27.0');
+export const IPHONE_18 = safariDeIPhone('18.7');
 export const INSTAGRAM = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 Instagram 356.0.0.24.108 (iPhone16,2; iOS 26_0; es_MX)';
 /** Chrome de Android (las capturas en 1280 lo piden: la computadora de las pruebas es de escritorio). */
 export const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';

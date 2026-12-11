@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Copy, Download, Share } from 'lucide-react';
+import { Check, Compass, Copy, Download } from 'lucide-react';
 import Link from 'next/link';
 import { useState, useSyncExternalStore } from 'react';
 import { AButton, aButton } from '@/components/alumna/button';
@@ -10,7 +10,7 @@ import { ET } from '@/components/alumna/et';
 import { ANotice } from '@/components/alumna/notice';
 import { AYUDA_ABIERTA, NoAparece, PasosLista, estaInstalada, pasosDe, type Paso } from '@/components/alumna/reservar/pon-luma';
 import { aTextLink } from '@/components/alumna/text-link';
-import { EVENTO_INSTALABLE, installLead, instalarCaso, type InstalarCaso } from '@/lib/alumna/instalar';
+import { EVENTO_INSTALABLE, installLead, instalarCaso, type InstalarCaso, type InstallDevice } from '@/lib/alumna/instalar';
 import { cn } from '@/lib/utils';
 
 /** Lo que guarda `CAPTURA_INSTALAR` (src/lib/alumna/instalar.ts). */
@@ -42,7 +42,7 @@ function usePuedeInstalar(): boolean {
   return useSyncExternalStore(suscribir, () => !!w().__lumaInstalar, () => false);
 }
 
-const FIN = 'Ábrela desde tu inicio. Te pedirá entrar una vez.';
+const FIN = <span className="block text-balance">Ábrela desde tu inicio. Te pedirá entrar una vez.</span>;
 
 /** Los tres pasos de quien la abrió dentro de otra app (`inapp` del dibujo). */
 const PASOS_OTRA_APP: Paso[] = [
@@ -54,7 +54,7 @@ const PASOS_OTRA_APP: Paso[] = [
       </>
     ),
     donde: 'El navegador de tu iPhone',
-    icon: Share,
+    icon: Compass,
   },
   { que: 'Pégala en la dirección', donde: 'Y ahí sigues los pasos', icon: Check },
 ];
@@ -118,10 +118,10 @@ async function instalar() {
   }
 }
 
-function EnIPhone({ liga }: { liga: string }) {
+function EnIPhone({ device, liga }: { device: InstallDevice; liga: string }) {
   return (
     <div className="flex flex-col gap-4">
-      <PasosLista pasos={pasosDe('iphone')} />
+      <PasosLista pasos={pasosDe(device)} />
       <ANotice>{FIN}</ANotice>
       <NoAparece />
       {/* Ayuda a la vista: lo de Instagram no se puede detectar con certeza. */}
@@ -136,7 +136,7 @@ function EnIPhone({ liga }: { liga: string }) {
 function EnOtraApp({ liga }: { liga: string }) {
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-(--a-txt2)">Estás viendo LÜMA dentro de otra app (Instagram, Facebook o un lector de QR). Desde aquí no se puede poner en tu inicio.</p>
+      <p className="text-sm text-(--a-txt2)">Desde Instagram o Facebook no se puede.</p>
       <PasosLista pasos={PASOS_OTRA_APP} />
       <CopiarLiga liga={liga} />
     </div>
@@ -221,7 +221,7 @@ export function InstalarVista({ inicial, liga, host, qr }: { inicial: InstalarCa
   const boton = usePuedeInstalar();
   if (caso === 'computadora') return <EnComputadora host={host} qr={qr} />;
 
-  const lead = caso === 'iphone' ? installLead('iphone') : caso === 'otra-app' ? 'Primero ábrela en Safari' : caso === 'android' ? (boton ? 'En Android · 1 toque' : installLead('android')) : null;
+  const lead = caso === 'ya' ? null : caso === 'otra-app' ? 'Primero ábrela en Safari' : caso === 'android' && boton ? 'En Android · 1 toque' : installLead(caso);
   return (
     // Con ancho máximo: también la abren una tableta Android acostada o la app instalada en computadora (caso `ya`).
     <main className="mx-auto flex w-full max-w-[560px] flex-col gap-4 px-5 pt-2 pb-10">
@@ -229,7 +229,7 @@ export function InstalarVista({ inicial, liga, host, qr }: { inicial: InstalarCa
         {lead ? <p className={ET}>{lead}</p> : null}
         <h1 className="font-heading text-[30px] leading-[1.1] tracking-[-0.025em]">Pon LÜMA en tu inicio.</h1>
       </div>
-      {caso === 'ya' ? <YaInstalada /> : caso === 'otra-app' ? <EnOtraApp liga={liga} /> : caso === 'android' ? boton ? <AndroidConBoton /> : <AndroidPasos /> : <EnIPhone liga={liga} />}
+      {caso === 'ya' ? <YaInstalada /> : caso === 'otra-app' ? <EnOtraApp liga={liga} /> : caso === 'android' ? boton ? <AndroidConBoton /> : <AndroidPasos /> : <EnIPhone device={caso} liga={liga} />}
     </main>
   );
 }

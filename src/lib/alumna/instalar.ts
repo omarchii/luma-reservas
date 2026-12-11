@@ -1,15 +1,34 @@
-export type InstallDevice = 'iphone' | 'android';
+/**
+ * El aparato donde se instala, que decide los pasos. En iPhone cambian con la versión de Safari (D-62): en la 27 el
+ * primer botón es el menú de la página; en la 26, «•••»; en la 18 y las anteriores, Compartir está a la vista. `ios` es
+ * un iPhone del que no se sabe la versión.
+ */
+export type InstallDevice = 'ios27' | 'ios26' | 'ios18' | 'ios' | 'android';
+
+/** Donde los pasos de Safari no sirven: los otros navegadores de iPhone y los que abren Instagram y Facebook por dentro. */
+const FUERA_DE_SAFARI = /CriOS|FxiOS|EdgiOS|Instagram|FBAN|FBAV|FBIOS/;
+
+/**
+ * Los pasos de un iPhone, por la versión de Safari («Version/27.0»). El «iPhone OS 18_x» no sirve: Safari lo dejó
+ * congelado. De la 18 pasó a la 26: una de en medio no es de fiar y cuenta como no saberla.
+ */
+function iosDe(userAgent: string): InstallDevice {
+  const version = Number(/Version\/(\d+)/.exec(userAgent)?.[1]);
+  if (version >= 27) return 'ios27';
+  if (version === 26) return 'ios26';
+  if (version <= 18) return 'ios18';
+  return 'ios';
+}
 
 /**
  * En qué aparato se instala, para enseñar sus pasos (lectura 14). null: ya instalada, computadora u otro aparato,
- * o un navegador donde esos pasos no sirven: Chrome y Firefox de iPhone (CriOS, FxiOS) y los que abren Instagram
- * o Facebook (Instagram, FBAN, FBAV). Un iPad con iPadOS 13 o más se anuncia como Mac: con el agente de usuario
+ * o un navegador donde esos pasos no sirven. Un iPad con iPadOS 13 o más se anuncia como Mac: con el agente de usuario
  * no se distingue, así que da null.
  */
 export function installDevice(userAgent: string, installed: boolean): InstallDevice | null {
   if (installed) return null;
-  if (/CriOS|FxiOS|Instagram|FBAN|FBAV/.test(userAgent)) return null;
-  if (/iPhone|iPod/.test(userAgent)) return 'iphone';
+  if (FUERA_DE_SAFARI.test(userAgent)) return null;
+  if (/iPhone|iPod/.test(userAgent)) return iosDe(userAgent);
   if (/Android/.test(userAgent)) return 'android';
   return null;
 }
@@ -17,17 +36,28 @@ export function installDevice(userAgent: string, installed: boolean): InstallDev
 /** Un paso: lo que hace («Toca»), lo que toca (va en negritas) y dónde está. */
 export type InstallStep = { verbo: string; que: string; donde: string };
 
-/** El nombre de la acción en iOS 26 (2026-12-04; antes «Agregar a inicio»). */
-const IPHONE_AGREGAR = 'Agregar a pantalla de inicio';
+/** El nombre de la acción en el iPhone en español de México (D-62). */
+const IPHONE_AGREGAR = 'Agregar a Inicio';
+const AGREGAR_A_INICIO: InstallStep = { verbo: 'Toca', que: IPHONE_AGREGAR, donde: 'Baja un poco en la lista' };
 
-/** Los pasos de cada aparato (`instalar` de WAqhy… y `inst2f` del 2f). Los íconos los pone la pieza (pon-luma.tsx). */
+/** iOS 26 y 27: el primer botón abre el menú donde está Compartir. Quien ya lo tiene a la vista (pestañas abajo o arriba) empieza ahí. */
+const cuatroToques = (primero: InstallStep): InstallStep[] => [
+  primero,
+  { verbo: 'Elige', que: 'Compartir', donde: 'Si ya lo ves en la barra, empieza aquí' },
+  AGREGAR_A_INICIO,
+  { verbo: 'Toca', que: 'Agregar', donde: 'Deja encendido «Abrir como app web»' },
+];
+
+/** Los pasos de cada aparato (`gains` de la 3e). Los íconos los pone la pieza (pon-luma.tsx). */
 export const INSTALL_STEPS: Record<InstallDevice, InstallStep[]> = {
-  iphone: [
-    { verbo: 'Toca', que: '•••', donde: 'Abajo, junto a la dirección' },
-    { verbo: 'Elige', que: 'Compartir', donde: 'Se abre una lista' },
-    { verbo: 'Toca', que: IPHONE_AGREGAR, donde: 'Baja un poco en la lista' },
-    { verbo: 'Toca', que: 'Agregar', donde: 'Deja encendido «Abrir como app web»' },
+  ios27: cuatroToques({ verbo: 'Toca', que: 'el menú de la página', donde: 'A la izquierda de la dirección' }),
+  ios26: cuatroToques({ verbo: 'Toca', que: '•••', donde: 'Abajo, junto a la dirección' }),
+  ios18: [
+    { verbo: 'Toca', que: 'Compartir', donde: 'Abajo, al centro' },
+    AGREGAR_A_INICIO,
+    { verbo: 'Toca', que: 'Agregar', donde: 'Arriba, a la derecha' },
   ],
+  ios: cuatroToques({ verbo: 'Toca', que: 'el menú de la página o •••', donde: 'Junto a la dirección' }),
   android: [
     { verbo: 'Toca', que: 'los tres puntos', donde: 'Arriba, a la derecha' },
     { verbo: 'Elige', que: 'Agregar a pantalla principal', donde: 'En algunos teléfonos dice «Instalar app»' },
@@ -39,27 +69,25 @@ export const INSTALL_STEPS: Record<InstallDevice, InstallStep[]> = {
 export const NO_APARECE = {
   pregunta: `¿No te aparece «${IPHONE_AGREGAR}»?`,
   titulo: 'Está al final de la lista',
-  texto: `Baja hasta el final y toca «Editar acciones». Ahí activa «${IPHONE_AGREGAR}»: desde entonces te aparece en la lista.`,
+  texto: 'Baja hasta el final y toca «Editar acciones». Ahí agrégala: desde entonces te aparece en la lista.',
 };
 
 /** «En iPhone · 4 toques». */
 export function installLead(device: InstallDevice): string {
-  return `${device === 'iphone' ? 'En iPhone' : 'En Android'} · ${INSTALL_STEPS[device].length} toques`;
+  return `${device === 'android' ? 'En Android' : 'En iPhone'} · ${INSTALL_STEPS[device].length} toques`;
 }
 
-/** Lo que enseña `/instalar` (pantalla E del 2f). */
-export type InstalarCaso = 'ya' | 'iphone' | 'otra-app' | 'android' | 'computadora';
+/** Lo que enseña `/instalar` (pantalla E del 2f): los pasos del aparato, u otra cosa. */
+export type InstalarCaso = InstallDevice | 'ya' | 'otra-app' | 'computadora';
 
 /**
- * El caso de `/instalar`. Un iPhone dentro de otra app (Instagram, Facebook) o en Chrome o Firefox de iPhone: primero
+ * El caso de `/instalar`. Un iPhone dentro de otra app (Instagram, Facebook) o en un navegador que no es Safari: primero
  * Safari. Android dentro de Facebook cae en `android`: el dibujo solo tiene el caso de iPhone, y ahí los pasos del menú
  * son los que hay. Un iPad nuevo se anuncia como Mac: le sale el QR, como a una computadora.
  */
 export function instalarCaso(userAgent: string, installed: boolean): InstalarCaso {
   if (installed) return 'ya';
-  const iphone = /iPhone|iPod/.test(userAgent);
-  if (iphone && /CriOS|FxiOS|Instagram|FBAN|FBAV|FBIOS/.test(userAgent)) return 'otra-app';
-  if (iphone) return 'iphone';
+  if (/iPhone|iPod/.test(userAgent)) return FUERA_DE_SAFARI.test(userAgent) ? 'otra-app' : iosDe(userAgent);
   if (/Android/.test(userAgent)) return 'android';
   return 'computadora';
 }
