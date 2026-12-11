@@ -56,6 +56,12 @@ test.describe('La foto y el saludo', () => {
       test('un día normal', async ({ page }, info) => {
         await recorrer(page, info, `${quien}-normal`, () => abrirInicio(page));
       });
+      test('un día normal a 768', async ({ page }, info) => {
+        test.skip(info.project.name !== 'telefono', 'Solo teléfono');
+        await page.setViewportSize({ width: 768, height: ALTO[768] });
+        await abrirInicio(page);
+        await foto(page, 768, `${quien}-normal`);
+      });
       test('a 1024 con la letra «Más grande»', async ({ page }, info) => {
         test.skip(info.project.name !== 'computadora', 'Solo computadora');
         await page.setViewportSize({ width: 1024, height: ALTO[1024] });
