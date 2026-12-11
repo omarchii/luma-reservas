@@ -229,6 +229,8 @@ for (const [proyecto, ancho] of ANCHOS) {
         await ventana.getByRole('button', { name: 'Seguir en el horario' }).click();
         await expect(avisos).toBeVisible();
         await expect(avisos.getByText(/^Así se ve en/)).toBeVisible();
+        // El aviso de ejemplo, con el ícono elegido en Ajustes (aquí, el de inicio).
+        await expect(avisos.locator('img')).toHaveAttribute('src', '/reservas/icono-apple-marfil-carbon.png');
         await avisos.getByRole('button', { name: 'Ahora no' }).click();
         await expect(page).toHaveURL(/\/\?dia=/);
       } else {
@@ -236,6 +238,7 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Reservar' })).toHaveAttribute('aria-current', 'page');
         await revisarAccesibilidad(page);
         await expect(avisos).toBeVisible();
+        await expect(avisos.locator('img')).toHaveAttribute('src', '/reservas/icono-apple-marfil-carbon.png');
         await avisos.getByRole('button', { name: 'Sí, avísame' }).click();
         const instalar = page.getByRole('dialog', { name: 'Pon LÜMA en tu inicio.' });
         await expect(instalar.getByText('En Android · 3 toques')).toBeVisible();

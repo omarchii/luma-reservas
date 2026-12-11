@@ -297,6 +297,17 @@ for (const [proyecto, ancho] of ANCHOS) {
         }
       });
     } else {
+      test('en un iPhone sin LÜMA en su inicio, con el ícono elegido en Ajustes', async ({ page }) => {
+        await page.addInitScript(() => {
+          delete (window as { PushManager?: unknown }).PushManager;
+          Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X)' });
+        });
+        await visit(page, '/cuenta/avisos');
+        const renglon = page.getByRole('listitem').filter({ hasText: 'Pon LÜMA en tu inicio para recibirlos' });
+        // El de inicio (la Ü en carbón sobre marfil): en las pruebas nadie elige otro.
+        await expect(renglon.locator('img')).toHaveAttribute('src', '/reservas/icono-apple-marfil-carbon.png');
+      });
+
       test('celular: la ✕ a Cuenta en lugar de la campana, y sin la bandeja', async ({ page }) => {
         await visit(page, '/cuenta/avisos');
         await expect(page.getByRole('heading', { level: 1, name: 'Qué te avisamos' })).toBeVisible();
