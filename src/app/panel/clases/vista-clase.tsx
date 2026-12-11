@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- las fotos ya salen recortadas y comprimidas del almacén, como en el resto del panel */
 
 import { Menu } from '@base-ui/react/menu';
-import { ArrowRightLeft, Calendar, Check, CircleX, Ellipsis, HeartPulse, Pencil, Plus, Users, type LucideIcon } from 'lucide-react';
+import { ArrowRightLeft, Calendar, Check, CircleX, Ellipsis, Heart, Pencil, Plus, Ticket, Users, type LucideIcon } from 'lucide-react';
 import { startTransition, useId, useMemo, useOptimistic, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Avatar } from '@/components/kit/avatar';
@@ -32,6 +32,9 @@ const MARCAS = [
   { value: 'llego', label: 'Llegó' },
   { value: 'falta', label: 'Faltó' },
 ] as const;
+
+/** Un botón que, si su texto no cabe (320 con letra grande), baja a dos renglones en lugar de salirse. */
+const CABE = 'h-auto min-h-12 max-w-full py-2 whitespace-normal';
 
 /** Sin red la acción rechaza: se dice como cualquier otro fallo y no llega al `error.tsx`. */
 const sinRed = () => ({ ok: false as const, message: NETWORK_ERROR });
@@ -87,14 +90,14 @@ function UnaClase({ clase: c }: { clase: ClaseEquipo }) {
   const recibir = abreLlegoSinReserva(c, ventana.hoy, permisos, !!LlegoSinReserva);
   const reservar =
     !cancelada && (c.acceso.reservar || recibir) ? (
-      <Button variant="secondary" onClick={() => (recibir ? setLlego(true) : abrir({ tipo: 'reservar', dia: c.localDate, clase: c }))}>
+      <Button variant="secondary" className={CABE} onClick={() => (recibir ? setLlego(true) : abrir({ tipo: 'reservar', dia: c.localDate, clase: c }))}>
         <Plus aria-hidden className="size-[1.125rem]" />
         Reservar por una alumna
       </Button>
     ) : null;
   return (
     // 16 entre piezas en celular (`d-cu`, libre-d.css:33) y 18 en la columna (`d-de2`, :54).
-    <div className="flex flex-col gap-4 lg:gap-[1.125rem]">
+    <div className="@container/clase flex flex-col gap-4 lg:gap-[1.125rem]">
       <Cabecera clase={c} soloSuyas={soloSuyas} />
       {!cancelada && (
         <>
@@ -145,7 +148,7 @@ function Cabecera({ clase: c, soloSuyas }: { clase: ClaseEquipo; soloSuyas: bool
           {timeLabel(c.time)}
         </h2>
         <p className="mt-[3px] text-[0.9375rem]">
-          {cancelada ? `La canceló ${c.cancelada?.por ?? 'el estudio'}` : `${soloSuyas ? 'Tu clase' : `con ${c.coach.first}`} · ${llena ? 'llena' : `${c.ocupados} de ${c.lugares.length} lugares`}`}
+          {cancelada ? `La canceló ${c.cancelada?.por ?? 'el estudio'}` : `${soloSuyas ? 'Tu clase' : `con ${c.coach.first}`} · ${llena ? 'llena' : `${c.ocupados}\u00a0de\u00a0${c.lugares.length}\u00a0lugares`}`}
         </p>
       </div>
       {!cancelada && (a.mover || a.cambiarCoach || a.cancelar) && <MenuDeClase clase={c} className={soloSuyas ? 'max-lg:absolute max-lg:top-3 max-lg:right-3' : undefined} />}
@@ -157,6 +160,8 @@ function Cabecera({ clase: c, soloSuyas }: { clase: ClaseEquipo; soloSuyas: bool
 function FotoDeCoach({ coach, gris }: { coach: ClaseEquipo['coach']; gris: boolean }) {
   const cls = cn(
     'grid h-[5.75rem] w-[4.5rem] shrink-0 place-items-center overflow-hidden rounded-[999px_999px_0.875rem_0.875rem] bg-surface object-cover object-top lg:h-[5.125rem] lg:w-16',
+    // Sin lugar junto a la hora y los tres puntos (letra grande en celular), se va la foto: «con Cami» ya dice quién.
+    '@max-[20rem]/clase:hidden',
     gris && 'opacity-70 grayscale',
   );
   if (coach.photo) return <img src={coach.photo} alt="" decoding="async" className={cls} />;
@@ -305,7 +310,7 @@ function NotaDeClase({ clase: c, alCentro }: { clase: ClaseEquipo; alCentro: boo
         </span>
       </button>
     ) : (
-      <Button ref={enfocar} variant="link" onClick={abrirla} className={cn('-my-2 gap-1.5 self-start', alCentro && 'max-lg:self-center')}>
+      <Button ref={enfocar} variant="link" onClick={abrirla} className={cn('-my-2 max-w-full gap-1.5 self-start text-left whitespace-normal', alCentro && 'max-lg:self-center')}>
         <Pencil aria-hidden className="size-[1.125rem]" strokeWidth={1.8} />
         Dejar una nota para el equipo
       </Button>
@@ -367,10 +372,13 @@ function NotaDeClase({ clase: c, alCentro }: { clase: ClaseEquipo; alCentro: boo
   );
 }
 
-/** Los lugares, las alumnas, la fila de espera y los botones de abajo. La marca se ve al tocar, arriba y en su renglón a la vez. */
+/**
+ * Los lugares, las alumnas, la fila de espera y los botones de abajo. La marca se ve al tocar, arriba y en su renglón a la
+ * vez. A quien pasa lista, la cuenta va desde que se abre («0 de 4 llegaron»): con la primera marca no se mueve nada.
+ */
 function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boolean; reservar: React.ReactNode }) {
   const [corrigiendo, setCorrigiendo] = useState(false);
-  const reservas = useMemo(() => c.lugares.flatMap((l) => (l.reserva ? [{ lugar: l.reformer.label, r: l.reserva }] : [])), [c.lugares]);
+  const reservas = useMemo(() => c.lugares.flatMap((l) => (l.reserva ? [{ lugar: l.reformer.number, r: l.reserva }] : [])), [c.lugares]);
   const delServidor = useMemo(() => new Map<string, Marca>(reservas.map(({ r }) => [r.id, marcaDe(r)])), [reservas]);
   // Vuelve a lo que diga el servidor al terminar: `pasarListaAction` refresca la pantalla.
   const [marcas, ponerMarca] = useOptimistic(delServidor, (antes, n: { id: string; marca: Marca }) => new Map(antes).set(n.id, n.marca));
@@ -397,7 +405,7 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
             <Lugar key={l.reformer.id} lugar={l} marca={l.reserva ? (marcas.get(l.reserva.id) ?? null) : null} brinca={l.reserva?.id === brinca} />
           ))}
         </span>
-        {empezada && (
+        {(empezada || c.acceso.pasarLista) && (
           <p className="flex items-baseline gap-2 text-[0.9375rem] whitespace-nowrap text-muted-ink">
             <b className="font-heading text-[1.375rem] font-normal text-ink">
               {llegaron} de {reservas.length}
@@ -440,7 +448,7 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
       {(c.acceso.corregirLista || reservar) && (
         <div className="mt-3.5 flex flex-wrap gap-2.5 lg:justify-center">
           {c.acceso.corregirLista && (
-            <Button variant="secondary" onClick={() => setCorrigiendo((x) => !x)}>
+            <Button variant="secondary" className={CABE} onClick={() => setCorrigiendo((x) => !x)}>
               {corrige ? <Check aria-hidden className="size-[1.125rem]" /> : <Pencil aria-hidden className="size-[1.125rem]" />}
               {corrige ? 'Listo' : 'Corregir la lista'}
             </Button>
@@ -481,8 +489,8 @@ function Lugar({ lugar: l, marca, brinca }: { lugar: LugarEquipo; marca: Marca; 
 type RenglonProps = {
   clase: ClaseEquipo;
   reserva: ReservaEquipo;
-  /** El de su reformer («4»). */
-  lugar: string;
+  /** El número de su reformer, como en su hoja («Lugar 4»). */
+  lugar: number;
   esHoy: boolean;
   marca: Marca;
   /** La lista ya empezó y la clase no termina: la que no tiene marca dice «Aún no». */
@@ -502,7 +510,7 @@ function RenglonAlumna({ clase: c, reserva: r, lugar, esHoy, marca, pendiente, b
   const nombre = nombreCorto(r.alumna);
   const marcaAqui = c.acceso.pasarLista && !corrige;
   // Con el círculo no hay dónde leer «Faltó» (solo dice si llegó): va con sus señas.
-  const senas = [`Lugar ${lugar}`, ...(marcaAqui && marca === 'falta' ? ['Faltó'] : []), ...senasDe(r, esHoy)];
+  const senas = senasDe(r, esHoy);
   const salud = textoDeSalud(r.salud);
   return (
     <li className="flex flex-wrap items-center gap-x-2 rounded-[1.375rem] bg-surface py-1 pr-3 pl-1.5 shadow-card lg:rounded-none lg:border-t lg:border-line lg:bg-transparent lg:p-0 lg:shadow-none">
@@ -514,10 +522,19 @@ function RenglonAlumna({ clase: c, reserva: r, lugar, esHoy, marca, pendiente, b
         <Avatar name={r.alumna.name} className="size-10 text-[0.9375rem]" />
         <span className="flex min-w-0 flex-col gap-0.5 leading-[1.3] wrap-anywhere">
           <b className="text-[1.0625rem] font-medium lg:text-base lg:leading-[1.3] lg:group-hover:text-em">{nombre}</b>
-          <span className="text-[0.875rem] text-muted-ink">{senas.join(' · ')}</span>
+          <span className="text-[0.875rem] text-muted-ink">
+            Lugar {lugar}
+            {marcaAqui && marca === 'falta' && ' · Faltó'}
+          </span>
+          {senas.length > 0 && (
+            <span className="flex items-start gap-1.5 text-[0.875rem] text-muted-ink">
+              <Ticket aria-hidden className="size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
+              {senas.join(' · ')}
+            </span>
+          )}
           {salud && (
             <span className="flex items-start gap-1.5 text-[0.875rem] text-muted-ink">
-              <HeartPulse aria-hidden className="size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
+              <Heart aria-hidden className="size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
               <span className="line-clamp-2">
                 <span className="sr-only">Cuidar: </span>
                 {salud}

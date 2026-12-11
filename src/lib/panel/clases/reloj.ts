@@ -1,4 +1,6 @@
+import { addDays, studioInstant } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
+import type { VentanaDeDias } from './ventana';
 
 /*
  * El reloj de Clases y cuándo se vuelve a leer la pantalla (puro; lo usa `src/app/panel/clases/use-reloj.ts`). Los instantes
@@ -25,18 +27,21 @@ export function escucharReloj(avisar: () => void, doc: Pick<Document, 'visibilit
 
 /**
  * Las horas en que lo que el servidor contestó deja de valer: cuando una clase termina (sus lugares pasan a «Llegaron N» y
- * se puede corregir) y, en las que da esta persona, cuando abre su lista (salen los círculos de marcar; `acceso`).
+ * se puede corregir); en las que da esta persona, cuando abre su lista (salen los círculos de marcar; `acceso`); y la
+ * medianoche de Cancún: «Hoy» ya es otro día.
  */
 export function limitesDeLectura(
   clases: readonly (Pick<ClaseEquipo, 'startsAt' | 'durationMinutes' | 'status'> & { acceso: Pick<ClaseEquipo['acceso'], 'esSuya'> })[],
-  listaAbreMinutos: number,
+  { hoy, listaAbreMinutos }: Pick<VentanaDeDias, 'hoy' | 'listaAbreMinutos'>,
 ): number[] {
-  return clases
+  const medianoche = studioInstant(addDays(hoy, 1), '00:00').getTime();
+  const deClases = clases
     .filter((c) => c.status === 'programada')
     .flatMap((c) => {
       const empieza = c.startsAt.getTime();
       return [...(c.acceso.esSuya ? [empieza - listaAbreMinutos * MIN] : []), empieza + c.durationMinutes * MIN];
     });
+  return [...deClases, medianoche];
 }
 
 export type Relectura = { limite: number; veces: number; en: number };
