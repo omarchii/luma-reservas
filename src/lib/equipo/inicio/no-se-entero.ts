@@ -107,15 +107,16 @@ export async function yaSeEntero(db: Db, e: Equipo, input: { avisoId: string }, 
 }
 
 /**
- * «Ya lo vi»: marca leídos todos los avisos propios de la misma clase que ese (el mismo `refId`), como la tarjeta, que
- * junta los de una clase. Solo los suyos: el de otra persona es `hecho: false` y no cambia nada.
+ * «Ya lo vi»: marca leídos los avisos que la tarjeta enseñaba (`notificationIds`) y ninguno más: si la clase volvió a
+ * cambiar con la página abierta, ese aviso sigue sin leer y sale en otra tarjeta. Solo los propios: si ninguno lo es,
+ * `hecho: false` y no cambia nada.
  */
-export async function enterada(db: DbOrTx, e: Equipo, input: { avisoId: string }, now: Date): Promise<{ hecho: boolean }> {
-  if (!isUuid(input.avisoId)) return { hecho: false };
-  const [n] = await db.select({ refId: notification.refId }).from(notification).where(and(eq(notification.id, input.avisoId), eq(notification.userId, e.id)));
-  if (!n) return { hecho: false };
-  // Sin `refId` (no es de una clase), solo ese.
-  const mismos = n.refId ? eq(notification.refId, n.refId) : eq(notification.id, input.avisoId);
-  await db.update(notification).set({ readAt: now }).where(and(eq(notification.userId, e.id), mismos, isNull(notification.readAt)));
+export async function enterada(db: DbOrTx, e: Equipo, input: { avisoIds: string[] }, now: Date): Promise<{ hecho: boolean }> {
+  const ids = input.avisoIds.filter(isUuid);
+  if (ids.length === 0) return { hecho: false };
+  const suyos = and(eq(notification.userId, e.id), inArray(notification.id, ids));
+  const [alguno] = await db.select({ id: notification.id }).from(notification).where(suyos).limit(1);
+  if (!alguno) return { hecho: false };
+  await db.update(notification).set({ readAt: now }).where(and(suyos, isNull(notification.readAt)));
   return { hecho: true };
 }

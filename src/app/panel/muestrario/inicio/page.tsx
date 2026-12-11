@@ -15,7 +15,7 @@ import { puertaDelMuestrario } from '../datos';
  * Los estados del Inicio que no salen solos: `?estado=carga` (lo que se ve mientras se lee el día), `error` (no se pudo
  * leer), `seccion` (una sección que falló, con su «Intentar de nuevo» de verdad), `clases` (otra, con un título para cada
  * ancho), `te-esperan` (otra, que al leerse trae sus tarjetas) y `aldia` («Nada te espera», y «Hacer algo» con todos los
- * círculos de esa persona, también los que esperan su pantalla). El Inicio no lleva nada de prueba.
+ * círculos de esa persona, también los que esperan su pantalla; con ficha y clase de hoy, solo la coach). El Inicio no lleva nada de prueba.
  */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await puertaDelMuestrario();
@@ -30,7 +30,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   if (estado === 'te-esperan') return <ErrorDeSeccion seccion="te-esperan" titulo="Te esperan" mensaje={GENERIC_ERROR} quien="estudio" permisos={permisos} />;
   if (estado === 'aldia') {
     const hoy = studioDate(now);
-    const circulos = circulosDe({ permisos: member.permissions, destinos: { clases: true, alumnas: true, alta: true }, conFicha: true, hoy, sigue: { id: '0', localDate: hoy } });
+    const esCoach = member.permissions.has('clases.ver_propias') && !member.permissions.has('clases.ver_todas');
+    const circulos = circulosDe({ permisos: member.permissions, destinos: { clases: true, alumnas: true, alta: true }, conFicha: esCoach, hoy, sigue: esCoach ? { id: '0', localDate: hoy } : null });
     return (
       <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_23.25rem] lg:items-start lg:gap-6">
         <TeEsperan datos={[]} quien="estudio" permisos={permisos} ahora={now} />

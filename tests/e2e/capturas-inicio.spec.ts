@@ -94,13 +94,23 @@ test.describe('Te esperan', () => {
     test.use({ storageState: DUENA });
     test('con cambios sin publicar', async ({ page }, info) => {
       test.skip(!anchosDe(info).length, 'Solo teléfono y computadora');
-      await visit(page, '/panel/estudio');
-      await page.getByRole('button', { name: 'Cambiar contacto' }).click();
-      const hoja = page.getByRole('dialog', { name: 'Contacto' });
-      await hoja.getByLabel('Teléfono').fill(`+52 998 ${String(Date.now()).slice(-7)}`);
-      await hoja.getByRole('button', { name: 'Guardar' }).click();
-      await expect(hoja).toBeHidden();
-      await recorrer(page, info, 'ger-publicar', () => abrirInicio(page));
+      /** Cambia el teléfono del estudio y devuelve el que estaba. */
+      const telefono = async (nuevo: string) => {
+        await visit(page, '/panel/estudio');
+        await page.getByRole('button', { name: 'Cambiar contacto' }).click();
+        const hoja = page.getByRole('dialog', { name: 'Contacto' });
+        const antes = await hoja.getByLabel('Teléfono').inputValue();
+        await hoja.getByLabel('Teléfono').fill(nuevo);
+        await hoja.getByRole('button', { name: 'Guardar' }).click();
+        await expect(hoja).toBeHidden();
+        return antes;
+      };
+      const antes = await telefono(`+52 998 ${String(Date.now()).slice(-7)}`);
+      try {
+        await recorrer(page, info, 'ger-publicar', () => abrirInicio(page));
+      } finally {
+        await telefono(antes); // Sin esto, «al día» saldría con un cambio sin publicar.
+      }
     });
   });
 

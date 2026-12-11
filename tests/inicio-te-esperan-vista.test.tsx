@@ -10,7 +10,7 @@ vi.mock('@/app/panel/inicio/actions', () => ({ enteradaAction: vi.fn() }));
 vi.mock('@/components/panel/listo', () => ({ avisarListo: vi.fn() }));
 
 const { TeEsperan } = await import('@/app/panel/inicio/te-esperan');
-const { claveDe, textoDeTarjeta } = await import('@/app/panel/inicio/te-esperan-textos');
+const { claveDe, seConfunde, textoDeTarjeta } = await import('@/app/panel/inicio/te-esperan-textos');
 
 const AHORA = new Date('2026-12-09T13:52:00Z'); // 8:52 del miércoles 9 en Cancún
 const html = (e: ReactElement) => renderToStaticMarkup(e);
@@ -30,6 +30,7 @@ describe('lo que dice cada tarjeta (spec 5.2)', () => {
     expect(texto(pausa)).toEqual({ que: 'Mariana pide congelar su paquete', renglon: 'Del 14 al 21 de diciembre, por viaje', boton: 'Revisar' });
     expect(texto({ ...pausa, desde: '2026-12-28', hasta: '2027-01-04', reason: 'otro' } as Tarjeta).renglon).toBe('Del 28 de diciembre al 4 de enero, por otro motivo');
     expect(texto({ ...pausa, hasta: '2026-12-14' } as Tarjeta).renglon).toBe('El 14 de diciembre, por viaje');
+    expect(texto({ ...pausa, reason: null } as Tarjeta).renglon).toBe('Del 14 al 21 de diciembre'); // por salud: solo las fechas
   });
   it('un cambio de perfil: la foto, el texto o los dos', () => {
     expect(texto(perfil('la presentación', 'la foto'))).toEqual({ que: 'Mary Tere propuso un cambio a su perfil', renglon: 'Foto y texto nuevos para tu página', boton: 'Revisar' });
@@ -57,6 +58,14 @@ describe('lo que dice cada tarjeta (spec 5.2)', () => {
   it('su clase cambió: lo que dice el aviso y qué día es', () => {
     expect(texto(suClase())).toEqual({ que: 'Tu clase de las 4:00 PM del jueves 10 pasó a las 5:00 PM', renglon: 'Mañana, jueves 10', boton: 'Ya lo vi' });
     expect(texto(suClase('2026-12-09')).renglon).toBe('Hoy');
+  });
+  it('dos alumnas con el mismo nombre llevan apellido; dos tarjetas de la misma, no', () => {
+    const otra = { ...pausa, id: 'p2', alumna: { name: 'Mariana', lastName: 'Ríos' } } as Tarjeta;
+    const suya = { ...sinEnterarse('clase_cancelada'), alumna: { id: 'm', name: 'Mariana', lastName: 'Prueba' } } as Tarjeta;
+    expect(seConfunde(pausa, [pausa, suya, lista()])).toBe(false);
+    expect([pausa, otra, suya, lista()].map((t, _, todas) => seConfunde(t, todas))).toEqual([true, true, true, false]);
+    expect(textoDeTarjeta(otra, AHORA, true).que).toBe('Mariana Ríos pide congelar su paquete');
+    expect(textoDeTarjeta(suya, AHORA, true).que).toBe('Mariana Prueba no se ha enterado de la cancelación');
   });
   it('cada tarjeta tiene su clave; otro aviso de la misma clase es otra tarjeta', () => {
     const claves = [pausa, perfil(), lista(), sinEnterarse('clase_cancelada'), suClase(), { tipo: 'publicar', cuantos: 1, createdAt: null } as Tarjeta].map(claveDe);
@@ -86,6 +95,11 @@ describe('«Te esperan»', () => {
     const h = vista([lista(), perfil('la foto')]);
     expect(h).toContain('href="/panel/clases?dia=2026-12-09&amp;clase=c1"');
     expect(h).toContain('href="/panel/equipo/solicitudes/r1"');
+  });
+  it('dos con el mismo nombre se distinguen a la vista y en lo que oye el lector', () => {
+    const h = vista([pausa, { ...pausa, id: 'p2', alumna: { name: 'Mariana', lastName: 'Ríos' }, desde: '2026-12-15', reason: null } as Tarjeta]);
+    expect(h).toContain('aria-label="Revisar: Mariana Prueba pide congelar su paquete. Del 14 al 21 de diciembre, por viaje"');
+    expect(h).toContain('aria-label="Revisar: Mariana Ríos pide congelar su paquete. Del 15 al 21 de diciembre"');
   });
   it('cambios sin publicar: al final, solo a quien publica y si hay', () => {
     pub.view = { canPublish: true, readOnly: false, count: 2 };

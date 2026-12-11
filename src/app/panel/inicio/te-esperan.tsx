@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils';
 import { enteradaAction } from './actions';
 import { HojaDeTarjeta, type TarjetaConHoja } from './hoja-de-tarjeta';
 import { Marco } from './marco';
-import { claveDe, textoDeTarjeta } from './te-esperan-textos';
+import { claveDe, seConfunde, textoDeTarjeta } from './te-esperan-textos';
 import type { PropsVista } from './vistas';
 
 const ICONO: Record<Tarjeta['tipo'], LucideIcon> = { pausa: Copo, perfil: Pencil, publicar: Globe, no_se_entero: Phone, pasa_lista: Check, su_clase: Clock };
@@ -38,7 +38,7 @@ export function TeEsperan({ datos, ahora }: PropsVista<'te-esperan'>) {
   const [quitadas, setQuitadas] = useState<readonly string[]>([]);
   const [abierta, setAbierta] = useState<TarjetaConHoja | null>(null);
   const zona = useRef<HTMLDivElement>(null);
-  const candidatas = useRef<string[] | null>(null);
+  const seFue = useRef<{ clave: string; orden: string[] } | null>(null);
 
   // `canPublish` es el permiso de publicar (`web.publicar`) de la persona que se ve.
   const tarjetas: Tarjeta[] = [...datos, ...(view.canPublish && view.count > 0 ? [{ tipo: 'publicar', cuantos: view.count, createdAt: null } as const] : [])].filter(
@@ -46,26 +46,29 @@ export function TeEsperan({ datos, ahora }: PropsVista<'te-esperan'>) {
   );
 
   // Al irse una, el botón que se tocó ya no está: el foco va al de la que sigue, si no al de la de antes y, sin ninguna, al
-  // título. Si mientras tanto la persona se movió a otra parte, no se le quita.
+  // título. Si mientras tanto la persona se movió a otra parte (o a otra tarjeta), no se le quita.
   const quitar = (t: Tarjeta) => {
     const claves = tarjetas.map(claveDe);
-    const i = claves.indexOf(claveDe(t));
-    candidatas.current = [...claves.slice(i + 1), ...claves.slice(0, i).reverse()];
-    setQuitadas((q) => [...q, claveDe(t)]);
+    const clave = claveDe(t);
+    const i = claves.indexOf(clave);
+    seFue.current = { clave, orden: [...claves.slice(i + 1), ...claves.slice(0, i).reverse()] };
+    setQuitadas((q) => [...q, clave]);
     setAbierta(null);
   };
   useEffect(() => {
-    const orden = candidatas.current;
-    candidatas.current = null;
+    const ida = seFue.current;
+    seFue.current = null;
     const z = zona.current;
-    if (!orden || !z) return;
+    if (!ida || !z) return;
+    const una = (clave: string) => `[data-tarjeta="${CSS.escape(clave)}"]`;
     const enFoco = document.activeElement;
-    if (enFoco && enFoco !== document.body && !z.contains(enFoco) && !enFoco.closest('[role="dialog"]')) return;
-    for (const clave of orden) {
-      const boton = [...z.querySelectorAll<HTMLElement>(`[data-tarjeta="${CSS.escape(clave)}"] :is(button, a)`)].find((b) => b.checkVisibility());
-      if (boton) return boton.focus();
+    if (enFoco && enFoco !== document.body && !enFoco.closest(`[role="dialog"], ${una(ida.clave)}`)) return;
+    // Sin mover la página; con el teclado, la tira de celular se acomoda sola (`onFocus` de la tarjeta).
+    for (const clave of ida.orden) {
+      const boton = [...z.querySelectorAll<HTMLElement>(`${una(clave)} :is(button, a)`)].find((b) => b.checkVisibility());
+      if (boton) return boton.focus({ preventScroll: true });
     }
-    z.querySelector<HTMLElement>('h2')?.focus();
+    z.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
   }, [quitadas]);
 
   const hay = tarjetas.length > 0;
@@ -81,7 +84,7 @@ export function TeEsperan({ datos, ahora }: PropsVista<'te-esperan'>) {
           >
             <AnimatePresence initial={false}>
               {tarjetas.map((t) => (
-                <UnaTarjeta key={claveDe(t)} t={t} ahora={ahora} sola={tarjetas.length === 1} alAbrir={setAbierta} alQuitar={() => quitar(t)} />
+                <UnaTarjeta key={claveDe(t)} t={t} ahora={ahora} conApellido={seConfunde(t, tarjetas)} sola={tarjetas.length === 1} alAbrir={setAbierta} alQuitar={() => quitar(t)} />
               ))}
             </AnimatePresence>
           </ul>
@@ -94,10 +97,10 @@ export function TeEsperan({ datos, ahora }: PropsVista<'te-esperan'>) {
   );
 }
 
-type PropsTarjeta = { t: Tarjeta; ahora: Date; sola: boolean; alAbrir: (t: TarjetaConHoja) => void; alQuitar: () => void };
+type PropsTarjeta = { t: Tarjeta; ahora: Date; conApellido: boolean; sola: boolean; alAbrir: (t: TarjetaConHoja) => void; alQuitar: () => void };
 
-function UnaTarjeta({ t, ahora, sola, alAbrir, alQuitar }: PropsTarjeta) {
-  const { que, renglon, boton } = textoDeTarjeta(t, ahora);
+function UnaTarjeta({ t, ahora, conApellido, sola, alAbrir, alQuitar }: PropsTarjeta) {
+  const { que, renglon, boton } = textoDeTarjeta(t, ahora, conApellido);
   const [error, setError] = useState<string | null>(null);
   const Icono = ICONO[t.tipo];
   const quieta = useReducedMotion();
@@ -112,7 +115,7 @@ function UnaTarjeta({ t, ahora, sola, alAbrir, alQuitar }: PropsTarjeta) {
       // Con el teclado, la tarjeta del botón se centra: el navegador la dejaba a medias, por el `snap` de la tira.
       onFocus={(e) => e.target.matches(':focus-visible') && e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center' })}
       className={cn(
-        'flex shrink-0 snap-center flex-col items-center gap-1 rounded-card bg-surface p-3.5 text-center shadow-card',
+        '@container/tarjeta flex shrink-0 snap-center flex-col items-center gap-1 rounded-card bg-surface p-3.5 text-center shadow-card',
         sola ? 'w-full' : 'w-[11.75rem]',
         'lg:min-h-16 lg:w-auto lg:flex-row lg:gap-3.5 lg:rounded-none lg:border-t lg:border-line lg:bg-transparent lg:px-0 lg:py-2.5 lg:text-left lg:shadow-none lg:first:border-t-0',
       )}
@@ -122,26 +125,26 @@ function UnaTarjeta({ t, ahora, sola, alAbrir, alQuitar }: PropsTarjeta) {
       </span>
       <div className="flex min-w-0 flex-col max-lg:mt-2.5 max-lg:w-full max-lg:flex-1 max-lg:gap-1 lg:flex-1 lg:leading-[1.35]">
         <p className="text-[0.9375rem] leading-[1.3] font-medium text-pretty break-words lg:text-base lg:leading-[1.35]">{que}</p>
-        {/* Con error, el error toma el lugar del renglón (D-54). */}
+        {/* Con error, el error toma el lugar del renglón (D-54). Con la tarjeta angosta (a 1024 con el menú abierto, al texto le
+            quedan unos 100 px), el renglón se quita; el título y el error, nunca. */}
         {error ? (
           <FieldMessage id={idError} className="text-left">
             {error}
           </FieldMessage>
         ) : (
-          <p className="text-[0.875rem] break-words text-muted-ink max-lg:hidden">{renglon}</p>
+          <p className="text-[0.875rem] break-words text-muted-ink max-lg:hidden @max-[22rem]/tarjeta:hidden">{renglon}</p>
         )}
       </div>
-      <Accion t={t} boton={boton} que={que} idError={error ? idError : undefined} alFallar={setError} alAbrir={alAbrir} alQuitar={alQuitar} />
+      <Accion t={t} boton={boton} nombre={`${boton}: ${que}. ${renglon}`} idError={error ? idError : undefined} alFallar={setError} alAbrir={alAbrir} alQuitar={alQuitar} />
     </motion.li>
   );
 }
 
-type PropsAccion = Pick<PropsTarjeta, 't' | 'alAbrir' | 'alQuitar'> & { boton: string; que: string; idError?: string; alFallar: (error: string | null) => void };
+type PropsAccion = Pick<PropsTarjeta, 't' | 'alAbrir' | 'alQuitar'> & { boton: string; /** Lo que oye el lector. */ nombre: string; idError?: string; alFallar: (error: string | null) => void };
 
-/** El botón de cada tarjeta y lo que hace. Varias dicen «Revisar»: el lector oye además de cuál es. */
-function Accion({ t, boton, que, idError, alFallar, alAbrir, alQuitar }: PropsAccion) {
+/** El botón de cada tarjeta y lo que hace. Varias dicen «Revisar»: el lector oye además de cuál es, con su renglón. */
+function Accion({ t, boton, nombre, idError, alFallar, alAbrir, alQuitar }: PropsAccion) {
   const { view, openReview } = usePublish();
-  const nombre = `${boton}: ${que}`;
   const liga = (href: string, className?: string) => (
     <Link href={href} aria-label={nombre} className={cn(buttonVariants({ variant: 'outline' }), BOTON, className)}>
       {boton}
@@ -172,21 +175,21 @@ function Accion({ t, boton, que, idError, alFallar, alAbrir, alQuitar }: PropsAc
         </Button>
       );
     case 'su_clase':
-      return <YaLoVi avisoId={t.notificationIds[0]} idError={idError} alFallar={alFallar} alQuitar={alQuitar} boton={boton} nombre={nombre} />;
+      return <YaLoVi avisoIds={t.notificationIds} idError={idError} alFallar={alFallar} alQuitar={alQuitar} boton={boton} nombre={nombre} />;
   }
 }
 
 /**
- * «Ya lo vi»: marca leídos los avisos de esa clase, sin abrir nada; la campana baja porque la acción vuelve a leer el panel.
+ * «Ya lo vi»: marca leídos los avisos que enseña la tarjeta, sin abrir nada; la campana baja porque la acción vuelve a leer el panel.
  * Si no se guardó (sin red, o en «Ver como»), la tarjeta se queda y dice por qué.
  */
-function YaLoVi({ avisoId, idError, alFallar, alQuitar, boton, nombre }: { avisoId: string; nombre: string } & Pick<PropsAccion, 'boton' | 'idError' | 'alFallar' | 'alQuitar'>) {
+function YaLoVi({ avisoIds, idError, alFallar, alQuitar, boton, nombre }: { avisoIds: string[] } & Pick<PropsAccion, 'boton' | 'nombre' | 'idError' | 'alFallar' | 'alQuitar'>) {
   const [guardando, empezar] = useTransition();
   const tocar = () => {
     alFallar(null); // Fuera de la transición: dos fallos seguidos con el mismo texto se vuelven a anunciar.
     empezar(async () => {
       try {
-        const r = await enteradaAction({ avisoId });
+        const r = await enteradaAction({ avisoIds });
         if (!r.ok) return alFallar(r.message);
         if (r.data.hecho) avisarListo('Listo.');
         alQuitar();

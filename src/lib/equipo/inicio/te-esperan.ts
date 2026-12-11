@@ -1,6 +1,7 @@
 import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
 import { auditLog, booking, classSession, notification, studentNotification, waitlistEntry } from '@/db/schema';
+import { coachShortName } from '@/lib/booking/coach-name';
 import { ABRE_DIAS_MAX, getBookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioInstant, studioTime } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -16,8 +17,9 @@ export type Tarjeta =
   | { tipo: 'pasa_lista'; classId: string; localDate: string; time: string; startsAt: Date; vienen: number }
   | { tipo: 'no_se_entero'; avisoId: string; que: TipoAvisoClase; startsAt: Date; alumna: { id: string; name: string; lastName: string }; clase: { id: string; localDate: string; time: string } }
   | { tipo: 'su_clase'; classId: string; localDate: string; startsAt: Date; message: string; notificationIds: string[] }
-  | { tipo: 'pausa'; id: string; createdAt: Date; alumna: { name: string; lastName: string }; desde: string; hasta: string; reason: string }
-  /** `changes`: las frases de `requestChanges` («la presentación», «la certificación», «la foto»), como en Equipo. */
+  /** `reason`: null si es de salud: ese motivo no sale en el Inicio ni viaja al navegador (se ve al revisar la pausa). */
+  | { tipo: 'pausa'; id: string; createdAt: Date; alumna: { name: string; lastName: string }; desde: string; hasta: string; reason: string | null }
+  /** `nombre`: el de todos los días (`coachShortName`). `changes`: las frases de `requestChanges` («la presentación», «la certificación», «la foto»), como en Equipo. */
   | { tipo: 'perfil'; id: string; createdAt: Date; nombre: string; teamMemberId: string; changes: string[] }
   /** No sale del servidor: la arma la vista de «Te esperan» con `usePublish().view.count` (tarea 11) y la pega al final. */
   | { tipo: 'publicar'; cuantos: number; createdAt: null };
@@ -185,10 +187,13 @@ export type Fuentes = {
 };
 export const FUENTES: Fuentes = {
   pausas: async (db, e, now) =>
-    (await listarPausas(db, e, now)).map((p) => ({ tipo: 'pausa' as const, id: p.id, createdAt: p.createdAt, alumna: { name: p.student.name, lastName: p.student.lastName }, desde: p.from, hasta: p.to, reason: p.reason })),
+    (await listarPausas(db, e, now)).map((p) => ({
+      tipo: 'pausa' as const, id: p.id, createdAt: p.createdAt, alumna: { name: p.student.name, lastName: p.student.lastName },
+      desde: p.from, hasta: p.to, reason: p.reason === 'enfermedad' ? null : p.reason,
+    })),
   // `Equipo` ya trae lo que pide el `Actor` de los permisos (id, nombre y permisos).
   perfiles: async (db, e) =>
-    (await listPendingRequests(db, e)).map((r) => ({ tipo: 'perfil' as const, id: r.id, createdAt: r.createdAt, nombre: r.name, teamMemberId: r.teamMemberId, changes: r.changes })),
+    (await listPendingRequests(db, e)).map((r) => ({ tipo: 'perfil' as const, id: r.id, createdAt: r.createdAt, nombre: coachShortName(r.name), teamMemberId: r.teamMemberId, changes: r.changes })),
 };
 
 /**

@@ -21,8 +21,8 @@ const DE_QUE: Record<TipoAvisoClase, string> = {
   reserva_cancelada: 'de que se canceló su reserva',
 };
 
-/** «Del 14 al 21 de diciembre, por viaje». */
-function dePausa(desde: string, hasta: string, reason: string): string {
+/** «Del 14 al 21 de diciembre, por viaje»; sin motivo, solo las fechas. */
+function dePausa(desde: string, hasta: string, reason: string | null): string {
   const dias = desde === hasta ? `el ${diaMesLargo(desde)}` : rangoCorto(desde, hasta);
   const por = MOTIVOS.find((m) => m.value === reason)?.por;
   return `${dias.charAt(0).toUpperCase()}${dias.slice(1)}${por ? `, ${por}` : ''}`;
@@ -41,20 +41,28 @@ function laClase(c: { localDate: string; time: string }, hoy: string): string {
   return `Clase ${c.localDate === addDays(hoy, 1) ? 'de mañana' : `del ${diaConNumero(c.localDate)}`} a ${laHora(c.time)}`;
 }
 
-/** `que`: lo que espera respuesta. `renglon`: lo de abajo, solo en computadora. `boton`: lo que se hace con ella. */
+/** `que`: lo que espera respuesta. `renglon`: lo de abajo, solo en computadora y si cabe. `boton`: lo que se hace con ella. */
 export type TextoDeTarjeta = { que: string; renglon: string; boton: string };
 
-export function textoDeTarjeta(t: Tarjeta, ahora: Date): TextoDeTarjeta {
+/** Dos alumnas con el mismo nombre en «Te esperan»: las suyas llevan apellido. Dos tarjetas de la misma alumna, no. */
+export function seConfunde(t: Tarjeta, todas: readonly Tarjeta[]): boolean {
+  if (!('alumna' in t)) return false;
+  const { name, lastName } = t.alumna;
+  return todas.some((x) => 'alumna' in x && x.alumna.name === name && x.alumna.lastName !== lastName);
+}
+
+export function textoDeTarjeta(t: Tarjeta, ahora: Date, conApellido = false): TextoDeTarjeta {
   const hoy = studioDate(ahora);
+  const quien = (a: { name: string; lastName: string }) => (conApellido ? `${a.name} ${a.lastName}` : a.name);
   switch (t.tipo) {
     case 'pausa':
-      return { que: `${t.alumna.name} pide congelar su paquete`, renglon: dePausa(t.desde, t.hasta, t.reason), boton: 'Revisar' };
+      return { que: `${quien(t.alumna)} pide congelar su paquete`, renglon: dePausa(t.desde, t.hasta, t.reason), boton: 'Revisar' };
     case 'perfil':
       return { que: `${t.nombre} propuso un cambio a su perfil`, renglon: dePerfil(t.changes), boton: 'Revisar' };
     case 'publicar':
       return { que: `Hay ${plural(t.cuantos, 'cambio', 'cambios')} sin publicar en tu página`, renglon: 'Estudio, Equipo o Galería', boton: 'Revisar' };
     case 'no_se_entero':
-      return { que: `${t.alumna.name} no se ha enterado ${DE_QUE[t.que]}`, renglon: `${laClase(t.clase, hoy)} · llámale o escríbele`, boton: 'Llamarle' };
+      return { que: `${quien(t.alumna)} no se ha enterado ${DE_QUE[t.que]}`, renglon: `${laClase(t.clase, hoy)} · llámale o escríbele`, boton: 'Llamarle' };
     case 'pasa_lista':
       return { que: `Pasa lista de ${laHora(t.time)}`, renglon: `${t.vienen === 1 ? 'Viene' : 'Vienen'} ${plural(t.vienen, 'alumna', 'alumnas')}`, boton: 'Pasar lista' };
     case 'su_clase':

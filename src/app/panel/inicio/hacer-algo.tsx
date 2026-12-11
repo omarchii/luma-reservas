@@ -18,10 +18,12 @@ const ICONO: Record<ClaveCirculo, LucideIcon> = { reservar: CalendarDays, nueva:
 
 /**
  * En celular, un círculo de 70 con el nombre abajo (`.d-cir.gr`, libre-d.css:287-290, 444-447); en computadora, un botón con
- * ícono (`.d-haz .c-bt.sec`, libre-d.css:125-126). Es el mismo botón secundario, con otra forma debajo de 1024.
+ * ícono (`.d-haz .c-bt.sec`, libre-d.css:125-126). Es el mismo botón, con otra forma debajo de 1024.
  */
 const FORMA =
   'group max-lg:h-auto max-lg:min-h-28 max-lg:w-full max-lg:flex-col max-lg:justify-start max-lg:rounded-[1rem] max-lg:px-0 max-lg:py-0.5 max-lg:text-center max-lg:leading-tight max-lg:whitespace-normal max-lg:shadow-none max-lg:not-disabled:not-aria-busy:hover:shadow-none max-lg:active:not-aria-[haspopup]:scale-100 text-[0.875rem] lg:px-3';
+/** El primero va en carbón en computadora (`i ? 'sec' : 'pri'`, libre-d.js:207); en celular es un círculo como los demás. */
+const PRIMERO = 'max-lg:bg-transparent max-lg:text-ink max-lg:not-disabled:not-aria-busy:hover:bg-transparent max-lg:not-disabled:not-aria-busy:hover:text-em';
 /** Se aprieta el círculo, no el nombre (libre-d.css:537-538). */
 const DIBUJO =
   'grid place-items-center max-lg:aspect-square max-lg:w-full max-lg:max-w-[4.375rem] max-lg:rounded-full max-lg:bg-surface max-lg:shadow-card max-lg:transition-[scale,background-color] max-lg:duration-[160ms] max-lg:ease-ui max-lg:group-active:scale-[.92] max-lg:group-active:bg-arena motion-reduce:transition-none motion-reduce:group-active:scale-100 [&_svg]:stroke-[1.8] max-lg:[&_svg]:size-[1.6875rem]! lg:[&_svg]:size-[1.125rem]!';
@@ -38,8 +40,10 @@ export function HacerAlgo({ circulos, hoy, dias, permisos }: { circulos: Circulo
     <Marco id="hacer-algo" titulo="Hacer algo">
       {/* Menos de cuatro, al centro (`.pocos`, libre-d.css:442-443); con la letra grande se angostan, no bajan de renglón. */}
       <ul className={cn('lg:grid lg:grid-cols-2 lg:gap-2.5', circulos.length < 4 ? 'max-lg:grid max-lg:auto-cols-[minmax(0,4.75rem)] max-lg:grid-flow-col max-lg:justify-center max-lg:gap-x-7' : 'max-lg:grid max-lg:grid-cols-4 max-lg:gap-1')}>
-        {circulos.map(({ clave, nombre, href }) => {
+        {circulos.map(({ clave, nombre, href }, i) => {
           const Icono = ICONO[clave];
+          const variant = i ? 'outline' : 'default';
+          const forma = cn(FORMA, !i && PRIMERO, 'lg:w-full');
           const dentro = (
             <>
               <span aria-hidden className={DIBUJO}>
@@ -51,11 +55,11 @@ export function HacerAlgo({ circulos, hoy, dias, permisos }: { circulos: Circulo
           return (
             <li key={clave} className="min-w-0">
               {href ? (
-                <Link href={href} className={cn(buttonVariants({ variant: 'outline' }), FORMA, 'lg:w-full')}>
+                <Link href={href} className={cn(buttonVariants({ variant }), forma)}>
                   {dentro}
                 </Link>
               ) : (
-                <Button variant="outline" aria-haspopup="dialog" onClick={() => setHoja(clave === 'nueva' ? 'nueva' : 'reservar')} className={cn(FORMA, 'lg:w-full')}>
+                <Button variant={variant} aria-haspopup="dialog" onClick={() => setHoja(clave === 'nueva' ? 'nueva' : 'reservar')} className={forma}>
                   {dentro}
                 </Button>
               )}

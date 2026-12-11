@@ -23,10 +23,10 @@ beforeEach(async () => {
 const tipos = (t: Tarjeta[]) => t.map((x) => x.tipo);
 
 /** Una solicitud de pausa en revisión, como la crea `equipo-pausas.test.ts`. */
-async function crearPausaEnRevision(db: Db, now: Date) {
+async function crearPausaEnRevision(db: Db, now: Date, reason: 'viaje' | 'enfermedad' = 'viaje') {
   const sofia = await makeStudent(db);
   const packageId = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, now);
-  return requestFreeze(db, alumna(sofia), { studentId: sofia, packageId, fromDate: '2026-12-14', toDate: '2026-12-21', reason: 'viaje' }, now);
+  return requestFreeze(db, alumna(sofia), { studentId: sofia, packageId, fromDate: '2026-12-14', toDate: '2026-12-21', reason }, now);
 }
 
 describe('el orden', () => {
@@ -158,6 +158,20 @@ describe('quién ve cada tarjeta', () => {
       expect.objectContaining({ tipo: 'pausa', id: requestId, desde: '2026-12-14', hasta: '2026-12-21', reason: 'viaje' }),
     ]);
     expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'coach', { coachId: studio.coachId }), NOW))).not.toContain('pausa');
+  });
+
+  it('una pausa por enfermedad: el motivo no viaja, ni al volver a leer la sección', async () => {
+    await crearPausaEnRevision(db, NOW, 'enfermedad');
+    const r = await leerTeEsperan(db, await makeEquipo(db, 'recepcion'), NOW);
+    expect(r).toEqual([expect.objectContaining({ tipo: 'pausa', desde: '2026-12-14', hasta: '2026-12-21', reason: null })]);
+    expect(JSON.stringify(r)).not.toContain('enfermedad');
+  });
+
+  it('cambios de perfil: el nombre corto, como en el resto del panel', async () => {
+    await db.update(teamMember).set({ name: 'Valeria de Santiago Ruiz' }).where(eq(teamMember.id, studio.coachId));
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await submitProfileChange(db, coach, { bio: 'Uno.', certification: '', photoId: null }, { send: async () => {}, defer: () => {} });
+    expect(await FUENTES.perfiles(db, await makeEquipo(db, 'duena'))).toEqual([expect.objectContaining({ nombre: 'Valeria' })]);
   });
 
   it('cambios de perfil: con lo que cambió y la fecha en que se pidió, no la de su última corrección', async () => {
