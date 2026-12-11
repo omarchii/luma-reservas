@@ -1,0 +1,128 @@
+import type { ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { pantalla } = vi.hoisted(() => ({ pantalla: { pc: true } }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), back: vi.fn() }), usePathname: () => '/panel/usuarios/u1' }));
+vi.mock('@/app/panel/usuarios/actions', () => ({
+  setPermissionAction: vi.fn(), regresarAPuestoAction: vi.fn(), restaurarPermisosAction: vi.fn(), setActiveAction: vi.fn(),
+  resendInviteAction: vi.fn(), volverAInvitarAction: vi.fn(), updateMemberAction: vi.fn(), changeEmailAction: vi.fn(),
+  linkTeamMemberAction: vi.fn(), cambiarPuestoAction: vi.fn(),
+}));
+vi.mock('@/app/panel/ver-como/actions', () => ({ startViewAsAction: vi.fn() }));
+vi.mock('@/components/shell/use-regresar', () => ({ useRegresar: () => vi.fn() }));
+vi.mock('@/lib/use-desktop', () => ({ useDesktop: () => pantalla.pc }));
+// La `Sheet` de verdad va en un portal, que sin navegador no pinta nada.
+vi.mock('@/components/kit/sheet', () => ({
+  Sheet: ({ title, description, children }: { title: ReactNode; description?: ReactNode; children?: ReactNode }) => (
+    <div role="dialog">
+      <h2>{title}</h2>
+      {description}
+      {children}
+    </div>
+  ),
+}));
+import { CuentaPersona } from '@/app/panel/usuarios/[id]/cuenta-persona';
+import type { CuentaVista } from '@/app/panel/usuarios/[id]/cuenta';
+import type { PermissionKey } from '@/lib/permissions/catalog';
+
+const RECEPCION = ['clases.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar', 'alumnas.ver', 'alumnas.alta', 'alumnas.datos', 'alumnas.nota', 'paquetes.vender', 'clases.devolver', 'ajustes.ver'] as PermissionKey[];
+const DANI: CuentaVista = {
+  id: 'u1', nombre: 'Dani', correo: 'dani@prueba.mx', correoPorConfirmar: null, fotoUrl: null, estado: 'activa', nuncaEntro: false,
+  puesto: { clave: 'recepcion', nombre: 'Recepción', plantilla: RECEPCION }, esSoporte: false, permisos: RECEPCION,
+  ultimaVez: 'Ayer, 6:10 p. m.', invitacion: null, ficha: null,
+};
+function pinta(c: Partial<CuentaVista>, o: { esTuya?: boolean; puedeVerComo?: boolean } = {}) {
+  return renderToStaticMarkup(
+    <CuentaPersona cuenta={{ ...DANI, ...c }} puestos={[]} fichas={[]} solicitudAbierta={false} puedeCambiarCorreo esTuya={o.esTuya ?? false} puedeVerComo={o.puedeVerComo ?? true} />,
+  );
+}
+
+beforeEach(() => {
+  pantalla.pc = true;
+});
+
+describe('la cuenta de una persona, en computadora', () => {
+  it('activa con cambios: cuántos permisos, «Lo de Recepción · 2 cambios» y regresar', () => {
+    const html = pinta({ permisos: [...RECEPCION.filter((k) => k !== 'alumnas.nota'), 'web.publicar'] as PermissionKey[] });
+    expect(html).toContain('Lo que puede hacer · 11 permisos');
+    expect(html).toContain('Lo de Recepción · 2 cambios');
+    expect(html).toContain('Regresar a lo de su puesto');
+    expect(html).toContain('Ver el panel como Dani');
+    expect(html).toContain('Entró por última vez: ayer, 6:10 p. m.');
+  });
+  it('sin cambios: solo «Lo de Recepción»', () => {
+    const html = pinta({});
+    expect(html).toContain('Lo de Recepción');
+    expect(html).not.toContain('Regresar a lo de su puesto');
+  });
+  it('sin puesto: solo la tarjeta, con «Su puesto» y su nombre y su correo; sin interruptores', () => {
+    const html = pinta({ nombre: 'Paola', puesto: null, permisos: [] });
+    expect(html).toContain('Paola no tiene puesto');
+    expect(html).toContain('No puede hacer nada en el panel hasta que le des uno.');
+    expect(html).not.toContain('Lo que puede hacer');
+    expect(html).not.toContain('Su cuenta');
+    expect(html).toContain('>Su puesto</button>');
+    expect(html).toContain('>Su nombre y su correo</button>');
+    expect(html).not.toContain('role="switch"');
+  });
+  it('tu cuenta: «Es tu cuenta…», «Ir a Cuenta», el candado en gris con su frase y sin «Su puesto»', () => {
+    const html = pinta({ permisos: [...RECEPCION, 'cuentas.gestionar'] as PermissionKey[] }, { esTuya: true, puedeVerComo: false });
+    expect(html).toContain('Es tu cuenta. Tu nombre, tu correo y tu contraseña se cambian en Cuenta.');
+    expect(html).toContain('Ir a Cuenta');
+    expect(html.match(/No te lo puedes quitar a ti/g)).toHaveLength(1);
+    expect(html).not.toContain('No te lo puedes quitar a ti.');
+    expect(html).not.toContain('Su nombre y su correo');
+    expect(html).not.toContain('Lo de Recepción · 1 cambio');
+  });
+  it('Soporte mirándose (duda 2): su cuenta, sin «Lo de …»', () => {
+    const html = pinta({ nombre: 'Soporte', puesto: null, esSoporte: true, permisos: ['cuentas.gestionar', 'ajustes.ver'] as PermissionKey[] }, { esTuya: true, puedeVerComo: false });
+    expect(html).toContain('Es tu cuenta.');
+    expect(html).toContain('Lo que puede hacer · 2 permisos');
+    expect(html).not.toContain('Lo de ');
+    expect(html).not.toContain('no tiene puesto');
+  });
+  it('desactivada: la frase de sus permisos guardados y volver a activarla, sin regresar', () => {
+    const html = pinta({ estado: 'desactivada', permisos: [...RECEPCION, 'web.publicar'] as PermissionKey[] });
+    expect(html).toContain('No puede entrar. Sus permisos se quedan guardados por si vuelve.');
+    expect(html).toContain('Volver a activar su cuenta');
+    expect(html).not.toContain('Regresar a lo de su puesto');
+  });
+  it('desactivada sin contraseña: volver a invitarla (duda 3)', () => {
+    expect(pinta({ estado: 'desactivada', nuncaEntro: true })).toContain('Volver a invitarla');
+  });
+  it('invitación enviada: reenviar, cuándo se mandó y cancelar', () => {
+    const html = pinta({ estado: 'invitada', nuncaEntro: true, ultimaVez: null, invitacion: 'el lunes 7 de diciembre' });
+    expect(html).toContain('Volver a mandar la invitación');
+    expect(html).toContain('La invitación se mandó el lunes 7 de diciembre');
+    expect(html).toContain('Cancelar la invitación');
+    expect(html).toContain('Invitación enviada');
+  });
+});
+
+describe('en celular: una hoja con la pista', () => {
+  beforeEach(() => {
+    pantalla.pc = false;
+  });
+  it('«Su cuenta» y «Permisos · N», sus acciones con su segunda línea, cuándo entró y «Cerrar»', () => {
+    const html = pinta({ ficha: { id: 't1', nombre: 'Dani' } });
+    expect(html).toContain('>Dani</h2>');
+    expect(html).toContain('Recepción · dani@prueba.mx');
+    expect(html).toContain('Permisos · 11');
+    expect(html).toContain('Solo miras: nada se guarda');
+    expect(html).toContain('La de Dani');
+    expect(html).toContain('Entró por última vez: ayer, 6:10 p. m.');
+    expect(html).toContain('>Cerrar</button>');
+  });
+  it('invitada: cuándo se mandó va una vez, en su acción', () => {
+    const html = pinta({ estado: 'invitada', nuncaEntro: true, ultimaVez: null, invitacion: 'el lunes 7 de diciembre' });
+    expect(html).toContain('Invitación enviada · dani@prueba.mx');
+    expect(html.match(/el lunes 7 de diciembre/g)).toHaveLength(1);
+  });
+  it('tu cuenta: la frase y «Ir a Cuenta», sin acciones', () => {
+    const html = pinta({}, { esTuya: true });
+    expect(html).toContain('Es tu cuenta.');
+    expect(html).toContain('href="/panel/cuenta"');
+    expect(html).not.toContain('Su puesto');
+  });
+});

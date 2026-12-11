@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { GrupoPermisos } from '@/components/panel/puestos/grupo-permisos';
-import { IconoPuesto } from '@/components/panel/puestos/icono-puesto';
+import { IconoPuesto, SignoPuesto } from '@/components/panel/puestos/icono-puesto';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { PERMISSION_GROUPS } from '@/lib/permissions/groups';
 
@@ -33,6 +33,18 @@ describe('IconoPuesto', () => {
     expect(html).toContain('bg-ink text-background shadow-none');
     expect(html).not.toContain('bg-background');
     expect(html).not.toContain('shadow-[inset');
+  });
+});
+
+describe('SignoPuesto', () => {
+  it('solo el ícono de los tres o la inicial en serif, sin círculo (donde el lugar ya pinta uno)', () => {
+    const icono = renderToStaticMarkup(<SignoPuesto clave="recepcion" nombre="Recepción" className="size-5" />);
+    expect(icono).toMatch(/^<svg[^>]*lucide-phone/);
+    expect(icono).toContain('size-5');
+    const inicial = renderToStaticMarkup(<SignoPuesto clave="p_ab12cd34ef" nombre="redes" className="text-2xl" />);
+    expect(inicial).toMatch(/^<span aria-hidden="true"[^>]*font-heading[^>]*>R<\/span>$/);
+    expect(inicial).toContain('text-2xl');
+    expect(icono + inicial).not.toContain('rounded-full');
   });
 });
 

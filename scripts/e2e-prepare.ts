@@ -16,6 +16,7 @@ async function main() {
   // Las fotos de la base anterior ya no le sirven a nadie. playwright.config fija la misma carpeta.
   process.env.PHOTO_DIR = PHOTO_DIR;
   rmSync(PHOTO_DIR, { recursive: true, force: true });
+  mkdirSync(FIXTURES, { recursive: true }); // en una copia nueva no existe, y varias partes escriben ahí sus datos
 
   const { closeDb, db } = await import('../src/db');
   const { runMigrations } = await import('../src/db/migrate');
@@ -918,9 +919,11 @@ async function main() {
     }
 
     // Fotos para subir desde el navegador (no van a git).
-    mkdirSync(FIXTURES, { recursive: true });
     await sharp(await solid(1800, 2400, '#b2665a')).toFile(`${FIXTURES}/foto-vertical.jpg`);
     await sharp(await solid(2400, 1800, '#2c2c2c')).toFile(`${FIXTURES}/foto-horizontal.jpg`);
+
+    // La cuenta de una persona (plan de Ajustes, B4 y B5): sus cuentas de prueba, en cuentas-persona.json.
+    await (await import('./e2e-cuentas-persona')).sembrarCuentasDePersona(db);
   } finally {
     await closeDb();
   }

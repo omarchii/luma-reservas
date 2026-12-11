@@ -1,0 +1,71 @@
+import { dayLabel } from '@/lib/dates';
+import type { PermissionKey } from '@/lib/permissions/catalog';
+import { fraseDePuesto } from '@/lib/puestos/frase';
+import type { PuestoVista } from '@/lib/puestos/nombres';
+
+/** El error al guardar, la frase del dibujo: la misma de las pantallas de Ajustes. */
+export { NO_SE_GUARDO as NO_SE_PUDO_GUARDAR } from '@/lib/panel/ajustes-comun';
+
+/** Lo que se ve de una cuenta en su página (B4). Puro: lo usa el navegador. */
+export type EstadoDeCuenta = 'activa' | 'invitada' | 'desactivada';
+export type OpcionPuesto = { clave: string; nombre: string; frase: string };
+export type CuentaVista = {
+  id: string;
+  nombre: string;
+  correo: string;
+  /** El correo nuevo que falta confirmar, si hay. */
+  correoPorConfirmar: string | null;
+  fotoUrl: string | null;
+  estado: EstadoDeCuenta;
+  /** Nunca puso contraseña (la invitación sigue pendiente). */
+  nuncaEntro: boolean;
+  puesto: { clave: string; nombre: string; plantilla: PermissionKey[] } | null;
+  esSoporte: boolean;
+  permisos: PermissionKey[];
+  /** «Hoy, 3:20 p. m.»; null si nunca entró. */
+  ultimaVez: string | null;
+  /** «el lunes 7 de diciembre», «hoy», «ayer»; null si no hay invitación. */
+  invitacion: string | null;
+  ficha: { id: string; nombre: string } | null;
+};
+export type Accion = 'reenviar' | 'reactivar' | 'reinvitar' | 'datos' | 'puesto' | 'verComo' | 'ficha' | 'desactivar' | 'cancelar';
+
+/**
+ * Las acciones de «Su cuenta», en el orden del dibujo (`persona5`, p5-v2.js:225). Sin puesto, «Su puesto» y su nombre y su
+ * correo (el servidor sí los cambia; decidido al cerrar la fase 0): lo demás espera a que tenga uno.
+ */
+export function accionesDe(c: CuentaVista, o: { esTuya: boolean; puedeVerComo: boolean }): Accion[] {
+  if (o.esTuya || c.esSoporte) return [];
+  if (!c.puesto) return ['puesto', 'datos'];
+  if (c.estado === 'invitada') return ['reenviar', 'datos', 'puesto', 'cancelar'];
+  if (c.estado === 'desactivada') return [c.nuncaEntro ? 'reinvitar' : 'reactivar', 'datos', 'puesto'];
+  return ['datos', 'puesto', ...(o.puedeVerComo ? (['verComo'] as const) : []), 'ficha', 'desactivar'];
+}
+
+/** Lo que tiene distinto de su puesto. En tu cuenta, «Decidir quién entra al panel» no cuenta: no se puede tocar. */
+export function distintosDe(c: Pick<CuentaVista, 'puesto' | 'permisos'>, esTuya: boolean): Set<PermissionKey> {
+  if (!c.puesto) return new Set();
+  const tiene = new Set(c.permisos);
+  const plantilla = new Set(c.puesto.plantilla);
+  const fuera = new Set<PermissionKey>();
+  for (const k of tiene) if (!plantilla.has(k)) fuera.add(k);
+  for (const k of plantilla) if (!tiene.has(k)) fuera.add(k);
+  if (esTuya && tiene.has('cuentas.gestionar')) fuera.delete('cuentas.gestionar');
+  return fuera;
+}
+
+export const textoCambios = (n: number) => `${n} ${n === 1 ? 'cambio' : 'cambios'}`;
+export const textoPermisos = (n: number) => `${n} ${n === 1 ? 'permiso' : 'permisos'}`;
+
+/** «hoy», «ayer» o «el lunes 7 de diciembre», para «La invitación se mandó …». */
+export function cuandoSeMando(fecha: Date, ahora = new Date()): string {
+  const d = dayLabel(fecha, ahora);
+  if (d === 'Hoy') return 'hoy';
+  if (d === 'Ayer') return 'ayer';
+  return `el ${d}`;
+}
+
+/** Los puestos de «Su puesto», en el orden de `listarPuestos`, cada uno con su frase. */
+export function opcionesDePuesto(lista: readonly PuestoVista[], plantillas: Record<string, PermissionKey[]>): OpcionPuesto[] {
+  return lista.map((p) => ({ clave: p.clave, nombre: p.nombre, frase: fraseDePuesto({ clave: p.clave, permisos: plantillas[p.clave] ?? [] }, 'puesto') }));
+}

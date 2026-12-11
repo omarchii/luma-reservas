@@ -1,0 +1,191 @@
+'use client';
+
+import { CircleCheck, CirclePause, Clock, Eye, Mail, Pencil, UserRound, X } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState, type ReactNode } from 'react';
+import { startViewAsAction } from '@/app/panel/ver-como/actions';
+import { EYEBROW_CLASS } from '@/components/kit/page-head';
+import { BotonesHoja, Pie } from '@/components/panel/hoja-d33';
+import { avisarListo } from '@/components/panel/listo';
+import { SignoPuesto } from '@/components/panel/puestos/icono-puesto';
+import { Button, buttonVariants } from '@/components/ui/button';
+import type { ActionResult } from '@/lib/action-result';
+import { intentar } from '@/lib/panel/ajustes-comun';
+import { NETWORK_ERROR } from '@/lib/messages';
+import { cn } from '@/lib/utils';
+import { resendInviteAction, setActiveAction, volverAInvitarAction } from '../actions';
+import type { Accion, CuentaVista } from './cuenta';
+import { AccionCuenta, BloqueApoyo, ErrorEnLinea, TARJETA } from './piezas';
+
+/** Lo que se abre en una hoja; las demás acciones corren al tocarlas. */
+export type Paso = 'datos' | 'puesto' | 'ficha' | 'desactivar' | 'cancelar';
+export const idDeAccion = (a: Accion) => `accion-${a}`;
+
+/** Título, segunda línea (solo en celular) e ícono, como el dibujo (`AC`, p5-v2.js:248-252). */
+function textoDeAccion(a: Accion, c: CuentaVista): { titulo: string; detalle?: string; icono: ReactNode } {
+  switch (a) {
+    case 'reenviar':
+      return { titulo: 'Volver a mandar la invitación', detalle: c.invitacion ? `Se mandó ${c.invitacion}` : undefined, icono: <Mail /> };
+    case 'reactivar':
+      return { titulo: 'Volver a activar su cuenta', detalle: 'Entra con su misma contraseña', icono: <CircleCheck /> };
+    case 'reinvitar':
+      return { titulo: 'Volver a invitarla', detalle: 'Le llega otra invitación para entrar', icono: <Mail /> };
+    case 'datos':
+      return { titulo: 'Su nombre y su correo', detalle: c.correo, icono: <Pencil /> };
+    case 'puesto':
+      return {
+        titulo: 'Su puesto',
+        detalle: c.puesto?.nombre,
+        icono: c.puesto ? <SignoPuesto clave={c.puesto.clave} nombre={c.puesto.nombre} className="text-[1.0625rem]" /> : <UserRound />,
+      };
+    case 'verComo':
+      return { titulo: `Ver el panel como ${c.nombre}`, detalle: 'Solo miras: nada se guarda', icono: <Eye /> };
+    case 'ficha':
+      return { titulo: 'Su ficha del equipo', detalle: c.ficha ? `La de ${c.ficha.nombre}` : 'No tiene ficha', icono: <UserRound /> };
+    case 'desactivar':
+      return { titulo: 'Desactivar su cuenta', detalle: 'Deja de entrar; lo que hizo se queda', icono: <CirclePause /> };
+    case 'cancelar':
+      return { titulo: 'Cancelar la invitación', detalle: 'Su enlace deja de servir', icono: <X /> };
+  }
+}
+
+/** El renglón de la orilla: cuándo entró o, en computadora, cuándo se mandó la invitación (en celular ya lo dice su acción). */
+function lineaDe(c: CuentaVista, como: 'franja' | 'renglones'): { icono: ReactNode; texto: string } | null {
+  if (c.estado === 'desactivada') return null;
+  if (c.estado === 'activa') return { icono: <Clock />, texto: c.ultimaVez ? `Entró por última vez: ${c.ultimaVez.charAt(0).toLowerCase()}${c.ultimaVez.slice(1)}` : 'Todavía no entra' };
+  return como === 'franja' && c.invitacion ? { icono: <Mail />, texto: `La invitación se mandó ${c.invitacion}` } : null;
+}
+
+const ES_TU_CUENTA = 'Es tu cuenta. Tu nombre, tu correo y tu contraseña se cambian en Cuenta.';
+
+/**
+ * «Su cuenta» (D-48): en computadora, una tarjeta con sus acciones en un renglón y, en la orilla, cuándo entró
+ * (`b5y-ac`, p5-v2.css:302-316); en celular, sus acciones en renglones. Con error, el error toma el lugar de ese renglón.
+ */
+export function SuCuenta({ cuenta, acciones, esTuya, como, alAbrir, alCerrar }: {
+  cuenta: CuentaVista;
+  acciones: Accion[];
+  esTuya: boolean;
+  como: 'franja' | 'renglones';
+  alAbrir: (p: Paso) => void;
+  /** Celular: el botón «Cerrar» de la hoja. */
+  alCerrar?: () => void;
+}) {
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [enCurso, setEnCurso] = useState<Accion | null>(null);
+
+  async function correr(a: Accion, accion: () => Promise<ActionResult<unknown>>, listo: string) {
+    setError(null);
+    setEnCurso(a);
+    const r = await intentar(accion);
+    if (r?.ok && a === 'verComo') {
+      router.replace('/panel');
+      router.refresh();
+      return; // sigue ocupada hasta que cambie la pantalla
+    }
+    setEnCurso(null);
+    // «No pudimos conectar…» y no «No se pudo guardar…»: mandar la invitación o mirar su panel no guardan nada escrito.
+    if (r?.ok) avisarListo(listo);
+    else setError(r?.message ?? NETWORK_ERROR);
+    router.refresh(); // también si falló: «La volvimos a activar, pero la invitación no salió» ya cambió la cuenta
+  }
+
+  function tocar(a: Accion) {
+    const otraVez = `Listo. Le mandamos la invitación otra vez a ${cuenta.nombre}.`;
+    switch (a) {
+      case 'reenviar':
+        return void correr(a, () => resendInviteAction(cuenta.id), otraVez);
+      case 'reinvitar':
+        return void correr(a, () => volverAInvitarAction(cuenta.id), otraVez);
+      case 'reactivar':
+        return void correr(a, () => setActiveAction(cuenta.id, true), `Listo. ${cuenta.nombre} puede entrar otra vez.`);
+      case 'verComo':
+        return void correr(a, () => startViewAsAction(cuenta.id), '');
+      default:
+        setError(null);
+        alAbrir(a);
+    }
+  }
+
+  const linea = lineaDe(cuenta, como);
+  const botones = acciones.map((a) => {
+    const t = textoDeAccion(a, cuenta);
+    return (
+      <AccionCuenta
+        key={a}
+        id={idDeAccion(a)}
+        como={como === 'franja' ? 'franja' : 'renglon'}
+        icono={t.icono}
+        titulo={t.titulo}
+        detalle={t.detalle}
+        ocupado={enCurso === a}
+        apagado={enCurso !== null && enCurso !== a}
+        onClick={() => tocar(a)}
+      />
+    );
+  });
+
+  if (como === 'renglones') {
+    const cerrar = <Button variant="secondary" onClick={alCerrar}>Cerrar</Button>;
+    if (esTuya) {
+      return (
+        <div className="flex flex-col gap-4">
+          <BloqueApoyo>
+            <Pie icono={<UserRound />}>{ES_TU_CUENTA}</Pie>
+          </BloqueApoyo>
+          <BotonesHoja
+            principal={
+              <Link href="/panel/cuenta" className={buttonVariants()}>
+                Ir a Cuenta
+              </Link>
+            }
+            secundario={cerrar}
+          />
+        </div>
+      );
+    }
+    return (
+      <div className="flex flex-col gap-4">
+        <div className={cn(TARJETA, 'px-5 py-1.5')}>{botones}</div>
+        {error ? <ErrorEnLinea key={error} className="justify-center">{error}</ErrorEnLinea> : linea ? <Pie icono={linea.icono}>{linea.texto}</Pie> : null}
+        <BotonesHoja principal={cerrar} />
+      </div>
+    );
+  }
+
+  return (
+    <section aria-labelledby="su-cuenta-titulo" className={cn(TARJETA, 'p-6')}>
+      <div className="@container flex flex-col gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1">
+          <h2 id="su-cuenta-titulo" className={EYEBROW_CLASS}>
+            Su cuenta
+          </h2>
+          {error ? (
+            <ErrorEnLinea key={error}>{error}</ErrorEnLinea>
+          ) : linea && !esTuya ? (
+            <p className="inline-flex items-center gap-1.5 text-sm leading-[1.4] text-muted-ink [&>svg]:size-[1.125rem] [&>svg]:shrink-0 [&>svg]:stroke-[1.8]">
+              {linea.icono}
+              <span>{linea.texto}</span>
+            </p>
+          ) : null}
+        </div>
+        {esTuya ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-2">
+            <div className="[&_p]:justify-start [&_p]:text-left">
+              <Pie icono={<UserRound />}>{ES_TU_CUENTA}</Pie>
+            </div>
+            <Link href="/panel/cuenta" className={buttonVariants()}>
+              Ir a Cuenta
+            </Link>
+          </div>
+        ) : (
+          <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${acciones.length}, minmax(0, 1fr))` }}>
+            {botones}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import {
+  accionesDe, cuandoSeMando, distintosDe, NO_SE_PUDO_GUARDAR,
+  opcionesDePuesto, textoCambios, textoPermisos, type CuentaVista,
+} from '@/app/panel/usuarios/[id]/cuenta';
+import { DEFAULT_ROLE_TEMPLATES, type PermissionKey } from '@/lib/permissions/catalog';
+
+const RECEPCION = ['clases.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar', 'alumnas.ver', 'alumnas.alta', 'alumnas.datos', 'alumnas.nota', 'paquetes.vender', 'clases.devolver', 'ajustes.ver'] as PermissionKey[];
+
+function cuenta(p: Partial<CuentaVista> = {}): CuentaVista {
+  return {
+    id: 'u1', nombre: 'Dani', correo: 'dani@prueba.mx', correoPorConfirmar: null, fotoUrl: null,
+    estado: 'activa', nuncaEntro: false, puesto: { clave: 'recepcion', nombre: 'Recepción', plantilla: RECEPCION },
+    esSoporte: false, permisos: RECEPCION, ultimaVez: 'Ayer, 6:10 p. m.', invitacion: null, ficha: null, ...p,
+  };
+}
+
+describe('accionesDe', () => {
+  it('activa: nombre y correo, puesto, ver como, ficha y desactivar', () => {
+    expect(accionesDe(cuenta(), { esTuya: false, puedeVerComo: true })).toEqual(['datos', 'puesto', 'verComo', 'ficha', 'desactivar']);
+  });
+  it('sin «Ver como» si no se puede', () => {
+    expect(accionesDe(cuenta(), { esTuya: false, puedeVerComo: false })).toEqual(['datos', 'puesto', 'ficha', 'desactivar']);
+  });
+  it('invitación enviada: reenviar, datos, puesto y cancelar', () => {
+    expect(accionesDe(cuenta({ estado: 'invitada' }), { esTuya: false, puedeVerComo: false })).toEqual(['reenviar', 'datos', 'puesto', 'cancelar']);
+  });
+  it('desactivada que ya entró: volver a activarla', () => {
+    expect(accionesDe(cuenta({ estado: 'desactivada' }), { esTuya: false, puedeVerComo: false })).toEqual(['reactivar', 'datos', 'puesto']);
+  });
+  it('desactivada que nunca puso contraseña: volver a invitarla (duda 3)', () => {
+    expect(accionesDe(cuenta({ estado: 'desactivada', nuncaEntro: true }), { esTuya: false, puedeVerComo: false })).toEqual(['reinvitar', 'datos', 'puesto']);
+  });
+  it('tu cuenta: nada (la franja dice «Es tu cuenta…»), y nunca «Su puesto» (duda 4)', () => {
+    expect(accionesDe(cuenta(), { esTuya: true, puedeVerComo: false })).toEqual([]);
+  });
+  it('sin puesto: «Su puesto» y, porque el servidor sí los cambia, su nombre y su correo', () => {
+    for (const estado of ['activa', 'invitada', 'desactivada'] as const)
+      expect(accionesDe(cuenta({ estado, puesto: null, permisos: [] }), { esTuya: false, puedeVerComo: true })).toEqual(['puesto', 'datos']);
+  });
+});
+
+describe('distintosDe', () => {
+  it('lo que se prendió o se apagó contra su puesto', () => {
+    const permisos = [...RECEPCION.filter((k) => k !== 'alumnas.nota'), 'web.publicar'] as PermissionKey[];
+    expect([...distintosDe(cuenta({ permisos }), false)].sort()).toEqual(['alumnas.nota', 'web.publicar']);
+  });
+  it('en tu cuenta no cuenta «Decidir quién entra al panel» que tienes', () => {
+    const permisos = [...RECEPCION, 'cuentas.gestionar'] as PermissionKey[];
+    expect([...distintosDe(cuenta({ permisos }), true)]).toEqual([]);
+    expect([...distintosDe(cuenta({ permisos }), false)]).toEqual(['cuentas.gestionar']);
+  });
+  it('sin puesto, nada es distinto', () => {
+    expect(distintosDe(cuenta({ puesto: null, permisos: [] }), false).size).toBe(0);
+  });
+});
+
+describe('textos', () => {
+  it('cambios y permisos en singular y plural', () => {
+    expect(textoCambios(1)).toBe('1 cambio');
+    expect(textoCambios(3)).toBe('3 cambios');
+    expect(textoPermisos(1)).toBe('1 permiso');
+    expect(textoPermisos(12)).toBe('12 permisos');
+  });
+  it('cuándo se mandó la invitación', () => {
+    const ahora = new Date('2026-12-09T18:00:00Z');
+    expect(cuandoSeMando(new Date('2026-12-09T15:00:00Z'), ahora)).toBe('hoy');
+    expect(cuandoSeMando(new Date('2026-12-08T15:00:00Z'), ahora)).toBe('ayer');
+    expect(cuandoSeMando(new Date('2026-12-07T15:00:00Z'), ahora)).toBe('el lunes 7 de diciembre');
+  });
+  it('el error de red, con la frase del dibujo', () => {
+    expect(NO_SE_PUDO_GUARDAR).toBe('No se pudo guardar. Revisa tu internet y vuelve a intentar.');
+  });
+});
+
+describe('opcionesDePuesto', () => {
+  it('guarda el orden y pone la frase de cada puesto', () => {
+    const lista = [
+      { clave: 'duena', nombre: 'Gerencia', deSiempre: true, orden: 0, creadoAt: '2026-01-01T00:00:00.000Z' },
+      { clave: 'p-redes', nombre: 'Redes', deSiempre: false, orden: 3, creadoAt: '2026-01-02T00:00:00.000Z' },
+    ];
+    const op = opcionesDePuesto(lista, { duena: [...DEFAULT_ROLE_TEMPLATES.duena], 'p-redes': ['web.publicar'] as PermissionKey[] });
+    expect(op.map((o) => o.clave)).toEqual(['duena', 'p-redes']);
+    expect(op[0].frase).toBe('Todo en el panel.');
+    expect(op[1].frase.length).toBeGreaterThan(0);
+  });
+});

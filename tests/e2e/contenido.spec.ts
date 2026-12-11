@@ -956,10 +956,10 @@ test.describe('Usuarios, con la dueña', () => {
     await fichaSelect.selectOption({ label: ficha });
     await page.getByRole('button', { name: 'Mandar invitación' }).click();
 
-    await expect(page.getByRole('heading', { name: `Coach ${ficha}`, level: 1 })).toBeVisible();
+    // Se abre su cuenta: la página en computadora, la hoja en celular.
+    await expect(page.getByRole('heading', { name: `Coach ${ficha}` }).locator('visible=true')).toBeVisible();
     const cuentaPath = new URL(page.url()).pathname;
     expect(cuentaPath).toMatch(/^\/panel\/usuarios\/[^/]+$/);
-    await expect(fichaSelect.locator('option:checked')).toHaveText(ficha);
 
     // La ficha dice con qué puesto entra y lleva a su cuenta.
     await visit(page, '/panel/equipo');

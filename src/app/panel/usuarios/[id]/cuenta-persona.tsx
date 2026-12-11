@@ -1,0 +1,234 @@
+'use client';
+
+import { CirclePause, Mail, UserRound } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Avatar } from '@/components/kit/avatar';
+import { Entra } from '@/components/kit/entra';
+import { PageHead, TITULO_PAGINA } from '@/components/kit/page-head';
+import { Pista } from '@/components/kit/pista';
+import { BotonesHoja, HojaD33 } from '@/components/panel/hoja-d33';
+import { SignoPuesto } from '@/components/panel/puestos/icono-puesto';
+import { useRegresar } from '@/components/shell/use-regresar';
+import { Button } from '@/components/ui/button';
+import { SIN_PUESTO_NOMBRE, SOPORTE_NOMBRE } from '@/lib/puestos/nombres';
+import { useDesktop } from '@/lib/use-desktop';
+import { cn } from '@/lib/utils';
+import { accionesDe, type CuentaVista, type OpcionPuesto } from './cuenta';
+import { PasoSuPuesto } from './hoja-su-puesto';
+import { PasoAbierto, PasoCancelar, PasoDatos, PasoDesactivar, PasoFicha } from './hojas-cuenta';
+import { EstadoCuenta, TARJETA } from './piezas';
+import { idDeAccion, SuCuenta, type Paso } from './su-cuenta';
+import { SusPermisos } from './sus-permisos';
+import { usePermisos } from './usar-permisos';
+
+type Props = {
+  cuenta: CuentaVista;
+  puestos: OpcionPuesto[];
+  fichas: { id: string; nombre: string }[];
+  solicitudAbierta: boolean;
+  puedeCambiarCorreo: boolean;
+  esTuya: boolean;
+  puedeVerComo: boolean;
+};
+
+/**
+ * Sin puesto no puede hacer nada: la tarjeta y lo que sí se puede (spec, «Sin puesto»; `b7-vac`, p7-puesto.css:38-41, con los
+ * textos de `b5-sp`, p5-cuentas.js:65). Su nombre y su correo también se cambian desde aquí (cierre de la fase 0).
+ */
+function SinPuesto({ nombre, alAbrir }: { nombre: string; alAbrir: (p: Paso) => void }) {
+  return (
+    <section aria-labelledby="sin-puesto-titulo" className={cn(TARJETA, 'flex flex-col items-center gap-3.5 px-5 py-9 text-center')}>
+      <span aria-hidden className="grid size-[3.25rem] place-items-center rounded-full bg-background shadow-[inset_0_0_0_1px_var(--line)]">
+        <UserRound className="size-5" strokeWidth={1.8} />
+      </span>
+      <h2 id="sin-puesto-titulo" className="text-xl leading-[1.25] text-balance">
+        {`${nombre} no tiene puesto`}
+      </h2>
+      <p className="text-[0.9375rem] leading-[1.4] text-balance text-muted-ink">No puede hacer nada en el panel hasta que le des uno.</p>
+      <div className="mt-1.5 w-full">
+        <BotonesHoja
+          principal={
+            <Button id={idDeAccion('puesto')} onClick={() => alAbrir('puesto')}>
+              Su puesto
+            </Button>
+          }
+          secundario={
+            <Button id={idDeAccion('datos')} variant="secondary" onClick={() => alAbrir('datos')}>
+              Su nombre y su correo
+            </Button>
+          }
+        />
+      </div>
+    </section>
+  );
+}
+
+/**
+ * La cuenta de una persona (bloque 5, `persona`; D-48). En computadora, una página: quién es, «Su cuenta» y lo que puede
+ * hacer. En celular, una hoja encima de Permisos con la pista «Su cuenta» | «Permisos · N»; al cerrarla, regresa a Permisos.
+ * Lo que pregunta o edita (`Paso`) abre su hoja en computadora y, en celular, cambia la misma hoja: cerrarla regresa a la persona.
+ */
+export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puedeCambiarCorreo, esTuya, puedeVerComo }: Props) {
+  const pc = useDesktop();
+  const regresarse = useRegresar();
+  const permisos = usePermisos(cuenta, esTuya);
+  const [paso, setPaso] = useState<Paso | null>(null);
+  /** El último que se abrió: en computadora su hoja sigue puesta mientras se va. `vez`: al volver a abrirlo, empieza de cero. */
+  const [ultimo, setUltimo] = useState<{ paso: Paso; vez: number } | null>(null);
+  const [lado, setLado] = useState<'cuenta' | 'permisos'>('cuenta');
+  /** Lo que pinta un paso mientras se va: la cuenta de antes de guardar, para que su título no cambie en el camino. */
+  const [alIrse, setAlIrse] = useState<CuentaVista | null>(null);
+  /** Celular: la hoja ya va bajando, de regreso a Permisos. */
+  const [saliendo, setSaliendo] = useState(false);
+  /** Un paso está guardando: mientras, ni la ✕ ni arrastrarla la cierran (si falla, el error se ve). */
+  const guardando = useRef(false);
+  const alGuardar = (si: boolean) => {
+    guardando.current = si;
+  };
+  const cerrar = () => {
+    if (guardando.current) return;
+    setAlIrse(cuenta);
+    setPaso(null);
+  };
+  const salir = () => {
+    setSaliendo(true);
+    regresarse();
+  };
+  const abrir = (p: Paso) => {
+    setAlIrse(null);
+    setPaso(p);
+    setUltimo((u) => ({ paso: p, vez: (u?.vez ?? 0) + 1 }));
+  };
+
+  // El foco, en celular (los pasos cambian la misma hoja): al abrir uno, en su título; al cerrarlo, en la acción que lo abrió.
+  const antes = useRef<Paso | null>(null);
+  useEffect(() => {
+    const abierto = antes.current;
+    antes.current = paso;
+    if (pc !== false || abierto === paso) return;
+    const a = paso ? document.querySelector<HTMLElement>('[role="dialog"] h2') : abierto && document.getElementById(idDeAccion(abierto));
+    if (a) a.focus();
+  }, [paso, pc]);
+
+  // Al activarla, desactivarla o volver a invitarla, el botón que se tocó ya no está: el foco sigue en «Su cuenta».
+  const deEstado = `${cuenta.estado}${cuenta.puesto ? '' : ' sin puesto'}`;
+  const estadoAntes = useRef(deEstado);
+  useEffect(() => {
+    if (estadoAntes.current === deEstado) return;
+    estadoAntes.current = deEstado;
+    const t = setTimeout(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      document.querySelector<HTMLElement>('[id^="accion-"]')?.focus();
+    }, 400); // lo que tarda en irse la hoja que preguntó
+    return () => clearTimeout(t);
+  }, [deEstado]);
+
+  async function guardarPuesto(puesto: string) {
+    alGuardar(true);
+    const r = await permisos.cambiarPuesto(puesto);
+    alGuardar(false);
+    return r;
+  }
+
+  const sinPuesto = !cuenta.puesto && !cuenta.esSoporte;
+  const base = { cuenta: alIrse ?? cuenta, pc: pc === true, alCerrar: cerrar, alGuardar };
+  const vistaDe = (p: Paso | null) =>
+    p === 'datos' ? <PasoDatos {...base} puedeCambiarCorreo={puedeCambiarCorreo} />
+    : p === 'ficha' ? <PasoFicha {...base} fichas={fichas} solicitudAbierta={solicitudAbierta} />
+    : p === 'desactivar' ? <PasoDesactivar {...base} />
+    : p === 'cancelar' ? <PasoCancelar {...base} />
+    : p === 'puesto' ? (
+      <PasoSuPuesto id={cuenta.id} persona={base.cuenta.nombre} puestoDeHoy={base.cuenta.puesto?.clave ?? null} puestos={puestos} pc={pc === true} alCerrar={cerrar} guardar={guardarPuesto} />
+    ) : null;
+
+  const suPuesto = cuenta.esSoporte ? SOPORTE_NOMBRE : (cuenta.puesto?.nombre ?? SIN_PUESTO_NOMBRE);
+  const propsCuenta = { cuenta, acciones: accionesDe(cuenta, { esTuya, puedeVerComo }), esTuya, alAbrir: abrir };
+
+  if (pc === false) {
+    const { estado, puesto } = cuenta;
+    return (
+      <>
+        {/* Detrás de la hoja, el encabezado de Permisos: a donde regresa al cerrarla. */}
+        <div aria-hidden inert>
+          <PageHead eyebrow="Ajustes" title="Quién entra al" highlight="panel" />
+        </div>
+        <HojaD33
+          open={!saliendo}
+          onOpenChange={(o) => {
+            if (o) return;
+            // Con un paso abierto, también arrastrándola, regresa a la persona (la hoja vuelve sola a su lugar: `Sheet`).
+            if (paso) cerrar();
+            else salir();
+          }}
+          icono={
+            estado === 'invitada' ? <Mail /> : estado === 'desactivada' ? <CirclePause /> : puesto ? <SignoPuesto clave={puesto.clave} nombre={puesto.nombre} className="text-2xl" /> : <UserRound />
+          }
+          titulo={cuenta.nombre}
+          bajoTitulo={<span className="wrap-anywhere">{`${estado === 'invitada' ? 'Invitación enviada' : estado === 'desactivada' ? 'Cuenta desactivada' : suPuesto} · ${cuenta.correo}`}</span>}
+          botones={null}
+        >
+          {vistaDe(paso) ?? (
+            <div className="flex flex-col gap-4">
+              {sinPuesto ? (
+                <>
+                  <SinPuesto nombre={cuenta.nombre} alAbrir={abrir} />
+                  <BotonesHoja principal={<Button variant="secondary" onClick={salir}>Cerrar</Button>} />
+                </>
+              ) : (
+                <>
+                  <Pista
+                    label="Qué ver"
+                    value={lado}
+                    onChange={setLado}
+                    options={[
+                      { value: 'cuenta', label: 'Su cuenta' },
+                      { value: 'permisos', label: `Permisos · ${permisos.prendidos.size}` },
+                    ]}
+                  />
+                  {lado === 'cuenta' ? (
+                    <SuCuenta {...propsCuenta} como="renglones" alCerrar={salir} />
+                  ) : (
+                    <>
+                      <SusPermisos cuenta={cuenta} esTuya={esTuya} como="desplegable" permisos={permisos} />
+                      <BotonesHoja principal={<Button variant="secondary" onClick={salir}>Cerrar</Button>} />
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </HojaD33>
+      </>
+    );
+  }
+
+  return (
+    // Antes de saber el ancho (`null`) ya viene pintada, sin verse en celular: ahí todo va en la hoja. No con `hidden`: la
+    // entrada (`.rise`) de adentro se repetiría cada vez que vuelve a pintarse.
+    <div className={cn('flex flex-col gap-6', pc === null && 'max-lg:invisible max-lg:h-0 max-lg:overflow-hidden')}>
+      <header>
+        <h1 className={cn(TITULO_PAGINA, 'flex items-center gap-3.5')}>
+          <Avatar name={cuenta.nombre} src={cuenta.fotoUrl} className="size-12 font-sans text-xl leading-none font-medium tracking-normal" />
+          <span className="min-w-0 text-balance wrap-anywhere">{cuenta.nombre}</span>
+        </h1>
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-3.5 gap-y-0.5">
+          <p className="min-w-0 text-base leading-[1.45] wrap-anywhere text-muted-ink">{`${suPuesto} · ${cuenta.correo}`}</p>
+          <EstadoCuenta estado={cuenta.estado} />
+        </div>
+      </header>
+      <Entra i={1} className="mt-3.5">
+        {sinPuesto ? <SinPuesto nombre={cuenta.nombre} alAbrir={abrir} /> : <SuCuenta {...propsCuenta} como="franja" />}
+      </Entra>
+      {!sinPuesto && (
+        <Entra i={2} className="mt-4">
+          <SusPermisos cuenta={cuenta} esTuya={esTuya} como="tarjeta" permisos={permisos} />
+        </Entra>
+      )}
+      {ultimo && (
+        <PasoAbierto key={ultimo.vez} value={paso !== null}>
+          {vistaDe(ultimo.paso)}
+        </PasoAbierto>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,297 @@
+import { readFileSync } from 'node:fs';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { DUENA, ready, revisarAccesibilidad, visit } from './helpers';
+
+// Con CAPTURAS y sin CAPTURAS_PERSONA estas cuentas no se siembran (scripts/e2e-cuentas-persona.ts): la red no las ve.
+test.skip(!!process.env.CAPTURAS && !process.env.CAPTURAS_PERSONA, 'Sin sus cuentas de prueba');
+
+/** Se lee al usarla: e2e-prepare la escribe al arrancar el servidor. */
+const idDe = (clave: string) => (JSON.parse(readFileSync('tests/e2e/fixtures/cuentas-persona.json', 'utf8')) as Record<string, string>)[clave];
+const sufijo = (proyecto: string) => (proyecto === 'telefono' ? 'Cel' : 'Compu');
+
+async function abrir(page: Page, clave: string, isMobile: boolean): Promise<Locator> {
+  await visit(page, `/panel/usuarios/${idDe(clave)}`);
+  const zona = isMobile ? page.getByRole('dialog') : page.getByRole('main');
+  await expect(zona).toBeVisible();
+  return zona;
+}
+/** Arrastra la hoja por su manija, hacia abajo, más allá de donde se cierra. */
+async function arrastrarHoja(page: Page, hoja: Locator) {
+  await page.waitForTimeout(600); // a que termine de acomodarse
+  const caja = (await hoja.boundingBox())!;
+  await page.mouse.move(caja.x + caja.width / 2, caja.y + 14);
+  await page.mouse.down();
+  await page.mouse.move(caja.x + caja.width / 2, caja.y + 200, { steps: 8 });
+  await page.mouse.up();
+}
+async function aPermisos(zona: Locator, isMobile: boolean) {
+  // En celular, en su pestaña y en desplegables: el primero (Clases) ya viene abierto.
+  if (isMobile) await zona.getByRole('radio', { name: /^Permisos · / }).click();
+}
+const listo = (page: Page, texto: string | RegExp) => page.locator('[data-sonner-toast]').filter({ hasText: texto });
+
+test.describe('La cuenta de una persona', () => {
+  test.use({ storageState: DUENA });
+
+  test('Dani: su cuenta y lo distinto de Recepción', async ({ page, isMobile }) => {
+    const zona = await abrir(page, 'dani', isMobile);
+    if (!isMobile) await expect(zona.getByRole('heading', { level: 1, name: 'Dani' })).toBeVisible();
+    await expect(zona.getByRole('button', { name: /Su nombre y su correo/ })).toBeVisible();
+    await expect(zona.getByRole('button', { name: /Ver el panel como Dani/ })).toBeVisible();
+    await expect(zona.getByText(/^Entró por última vez: /)).toBeVisible();
+    await aPermisos(zona, isMobile);
+    await expect(zona.getByText('Lo de Recepción · 2 cambios')).toBeVisible();
+    // «Escribir la nota de la alumna», en Alumnas (en celular, cerrado hasta tocarlo).
+    if (isMobile) await zona.getByRole('button', { name: /^Alumnas/ }).click();
+    await expect(zona.locator('[data-permiso="alumnas.nota"]').getByText('Distinto de Recepción')).toBeVisible();
+    await revisarAccesibilidad(page);
+  });
+
+  test('tu cuenta: «Es tu cuenta» y no te quitas «Decidir quién entra al panel»', async ({ page, isMobile }) => {
+    const zona = await abrir(page, 'yo', isMobile);
+    await expect(zona.getByText('Es tu cuenta. Tu nombre, tu correo y tu contraseña se cambian en Cuenta.')).toBeVisible();
+    await expect(zona.getByRole('link', { name: 'Ir a Cuenta' })).toBeVisible();
+    await expect(zona.getByRole('button', { name: /Su puesto/ })).toHaveCount(0);
+    await aPermisos(zona, isMobile);
+    if (isMobile) await zona.getByRole('button', { name: /^Accesos/ }).click();
+    const suyo = zona.getByRole('switch', { name: /Decidir quién entra al panel/ });
+    await expect(suyo).toBeDisabled();
+    await expect(suyo).toBeChecked();
+    await expect(zona.getByText('No te lo puedes quitar a ti', { exact: true })).toBeVisible();
+  });
+
+  test('invitada, desactivadas y sin puesto: lo que ofrece cada una', async ({ page, isMobile }) => {
+    let zona = await abrir(page, 'ross', isMobile);
+    await expect(zona.getByText(/La invitación se mandó |Se mandó /).first()).toBeVisible();
+    await expect(zona.getByRole('button', { name: /Cancelar la invitación/ })).toBeVisible();
+    await zona.getByRole('button', { name: /Volver a mandar la invitación/ }).click();
+    await expect(listo(page, 'Listo. Le mandamos la invitación otra vez a Ross.')).toBeVisible();
+    zona = await abrir(page, 'andy', isMobile);
+    await expect(zona.getByRole('button', { name: /Volver a activar su cuenta/ })).toBeVisible();
+    await aPermisos(zona, isMobile);
+    await expect(zona.getByText('No puede entrar. Sus permisos se quedan guardados por si vuelve.')).toBeVisible();
+    // Solo se lee: un toque no cambia nada.
+    const uno = zona.getByRole('switch', { checked: true }).first();
+    await expect(uno).toBeDisabled();
+    await uno.click({ force: true });
+    await expect(zona.getByText(/^Lo de /)).toHaveCount(0);
+    await expect(listo(page, /ya no puede/)).toHaveCount(0);
+    zona = await abrir(page, 'bere', isMobile);
+    await expect(zona.getByRole('button', { name: /Volver a invitarla/ })).toBeVisible();
+    zona = await abrir(page, 'paola', isMobile);
+    await expect(zona.getByRole('heading', { name: 'Paola no tiene puesto' })).toBeVisible();
+    await expect(zona.getByText('No puede hacer nada en el panel hasta que le des uno.')).toBeVisible();
+    await expect(zona.getByRole('button', { name: 'Su puesto' })).toBeVisible();
+    await expect(zona.getByRole('switch')).toHaveCount(0);
+    await revisarAccesibilidad(page);
+  });
+
+  test('los interruptores de verdad: con el ratón y con el teclado, y «N de M» y «N permisos» cambian', async ({ page, isMobile }, info) => {
+    const zona = await abrir(page, `beto-${info.project.name}`, isMobile);
+    await aPermisos(zona, isMobile);
+    const total = async () => Number(/(\d+)/.exec((await (isMobile ? zona.getByRole('radio', { name: /^Permisos · / }) : zona.getByRole('heading', { name: /^Lo que puede hacer/ })).textContent())!)![1]);
+    const clases = zona.locator('[data-grupo="clases"]');
+    const cuenta = clases.getByText(/^\d+ de \d+$/);
+    const prendidos = async () => Number((await cuenta.last().textContent())!.split(' ')[0]);
+    const antes = await prendidos();
+    const todos = await total();
+    const permiso = clases.getByRole('switch', { checked: false }).first();
+    const nombre = (await permiso.getAttribute('aria-label'))!;
+    const suyo = clases.getByRole('switch', { name: nombre, exact: true });
+    await permiso.click();
+    await expect(suyo).toBeChecked();
+    await expect.poll(prendidos).toBe(antes + 1);
+    await expect.poll(total).toBe(todos + 1);
+    await expect(zona.getByText('Distinto de Coach')).toHaveCount(1);
+    await expect(suyo).not.toHaveAttribute('aria-busy', 'true');
+    await suyo.focus();
+    await page.keyboard.press('Space');
+    await expect(suyo).not.toBeChecked();
+    await expect.poll(prendidos).toBe(antes);
+    await expect(zona.getByText('Distinto de Coach')).toHaveCount(0);
+    await expect(suyo).toBeFocused();
+    // Quedó guardado así.
+    await expect(suyo).not.toHaveAttribute('aria-busy', 'true');
+    await page.reload();
+    await ready(page);
+    await aPermisos(zona, isMobile);
+    await expect(suyo).not.toBeChecked();
+    if (!isMobile) return;
+    // Los desplegables, uno abierto a la vez: con el toque y con el teclado.
+    const deClases = zona.getByRole('button', { name: /^Clases/ });
+    const deAlumnas = zona.getByRole('button', { name: /^Alumnas/ });
+    await expect(deClases).toHaveAttribute('aria-expanded', 'true');
+    await deAlumnas.click();
+    await expect(deAlumnas).toHaveAttribute('aria-expanded', 'true');
+    await expect(deClases).toHaveAttribute('aria-expanded', 'false');
+    await expect(suyo).toHaveCount(0);
+    await deAlumnas.press('Enter');
+    await expect(deAlumnas).toHaveAttribute('aria-expanded', 'false');
+    await expect(zona.getByRole('switch')).toHaveCount(0);
+  });
+
+  test('prender o apagar un permiso, con «Deshacer»', async ({ page, isMobile }, info) => {
+    const nombre = `Tere ${sufijo(info.project.name)}`;
+    const zona = await abrir(page, `tere-${info.project.name}`, isMobile);
+    await aPermisos(zona, isMobile);
+    const uno = zona.getByRole('switch', { checked: true }).first();
+    await uno.click();
+    await expect(listo(page, new RegExp(`^Listo\\. ${nombre} ya no puede `))).toBeVisible();
+    await expect(zona.getByText('Lo de Recepción · 1 cambio')).toBeVisible();
+    await listo(page, /ya no puede/).getByRole('button', { name: 'Deshacer' }).click();
+    await expect(zona.getByText('Lo de Recepción', { exact: true })).toBeVisible();
+  });
+
+  test('«Regresar a lo de su puesto», con «Deshacer»', async ({ page, isMobile }, info) => {
+    const nombre = `Vero ${sufijo(info.project.name)}`;
+    const zona = await abrir(page, `vero-${info.project.name}`, isMobile);
+    await aPermisos(zona, isMobile);
+    await zona.getByRole('button', { name: 'Regresar a lo de su puesto' }).click();
+    await expect(listo(page, `Listo. ${nombre} quedó con lo de Recepción.`)).toBeVisible();
+    await expect(zona.getByText('Lo de Recepción', { exact: true })).toBeVisible();
+    await listo(page, 'quedó con lo de').getByRole('button', { name: 'Deshacer' }).click();
+    await expect(listo(page, `Listo. ${nombre} quedó como estaba.`)).toBeVisible();
+    await expect(zona.getByText('Lo de Recepción · 2 cambios')).toBeVisible();
+  });
+
+  test('«Deshacer» cuando otra persona cambió algo mientras tanto', async ({ page, browser, isMobile }) => {
+    test.skip(isMobile, 'Basta en computadora: es del servidor');
+    const zona = await abrir(page, 'vero-computadora', false);
+    await zona.getByRole('button', { name: 'Regresar a lo de su puesto' }).click();
+    const aviso = listo(page, 'quedó con lo de');
+    await aviso.hover(); // el aviso no se va mientras el ratón está encima
+    const otra = await browser.newPage({ storageState: DUENA });
+    const zona2 = await abrir(otra, 'vero-computadora', false);
+    await zona2.getByRole('switch', { checked: true }).first().click();
+    await expect(listo(otra, /ya no puede/)).toBeVisible();
+    await otra.close();
+    await aviso.getByRole('button', { name: 'Deshacer' }).click();
+    await expect(listo(page, 'Alguien cambió esto mientras lo veías.')).toBeVisible();
+    await expect(zona.getByText('Lo de Recepción · 1 cambio')).toBeVisible();
+  });
+
+  test('desactivar con «Deshacer»; volver a activar; volver a invitar; cancelar la invitación', async ({ page, isMobile }, info) => {
+    const p = info.project.name;
+    const s = sufijo(p);
+    let zona = await abrir(page, `memo-${p}`, isMobile);
+    await zona.getByRole('button', { name: /Desactivar su cuenta/ }).click();
+    const hoja = page.getByRole('dialog', { name: `¿Desactivar la cuenta de Memo ${s}?` });
+    await expect(hoja.getByText('Ya no va a poder entrar al panel.')).toBeVisible();
+    await hoja.getByRole('button', { name: 'Sí, desactivarla' }).click();
+    await expect(listo(page, `Listo. Memo ${s} ya no puede entrar.`)).toBeVisible();
+    await expect(zona.getByRole('button', { name: /Volver a activar su cuenta/ })).toBeVisible();
+    await listo(page, 'ya no puede entrar').getByRole('button', { name: 'Deshacer' }).click();
+    await expect(zona.getByRole('button', { name: /Desactivar su cuenta/ })).toBeVisible();
+
+    zona = await abrir(page, `lalo-${p}`, isMobile);
+    await zona.getByRole('button', { name: /Volver a activar su cuenta/ }).click();
+    await expect(listo(page, `Listo. Lalo ${s} puede entrar otra vez.`)).toBeVisible();
+    await expect(zona.getByRole('button', { name: /Desactivar su cuenta/ })).toBeVisible();
+
+    zona = await abrir(page, `sara-${p}`, isMobile);
+    await zona.getByRole('button', { name: /Volver a invitarla/ }).click();
+    await expect(listo(page, `Listo. Le mandamos la invitación otra vez a Sara ${s}.`)).toBeVisible();
+    await expect(zona.getByRole('button', { name: /Volver a mandar la invitación/ })).toBeVisible();
+
+    zona = await abrir(page, `rocio-${p}`, isMobile);
+    await zona.getByRole('button', { name: /Cancelar la invitación/ }).click();
+    await page.getByRole('dialog', { name: `¿Cancelar la invitación de Rocío ${s}?` }).getByRole('button', { name: 'Sí, cancelarla' }).click();
+    await expect(listo(page, `Listo. Se canceló la invitación de Rocío ${s}.`)).toBeVisible();
+    await expect(zona.getByRole('button', { name: /Volver a invitarla/ })).toBeVisible();
+  });
+
+  test('su nombre y su correo; la ficha; el teclado', async ({ page, isMobile }, info) => {
+    const p = info.project.name;
+    const s = sufijo(p);
+    let zona = await abrir(page, `lupe-${p}`, isMobile);
+    const datos = zona.getByRole('button', { name: /Su nombre y su correo/ });
+    await datos.focus();
+    await page.keyboard.press('Enter');
+    const hoja = page.getByRole('dialog', { name: `El nombre y el correo de Lupe ${s}` });
+    await expect(hoja.getByText('Si cambias el correo, le llega uno para confirmarlo.')).toBeVisible();
+    await page.keyboard.press('Escape');
+    if (isMobile) await expect(page.getByRole('dialog', { name: `Lupe ${s}` })).toBeVisible();
+    else await expect(datos).toBeFocused();
+    await datos.click();
+    await hoja.getByLabel('Nombre').fill(`Lupe ${s} Ruiz`);
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(listo(page, 'Listo, ya quedó.')).toBeVisible();
+    await expect(zona.getByRole('heading', { name: `Lupe ${s} Ruiz` }).or(page.getByRole('dialog', { name: `Lupe ${s} Ruiz` })).first()).toBeVisible();
+
+    zona = await abrir(page, 'dani', isMobile);
+    await zona.getByRole('button', { name: /Su ficha del equipo/ }).click();
+    await expect(page.getByRole('radio', { name: 'Todavía no tiene ficha' })).toBeChecked();
+    await page.keyboard.press('Escape');
+    if (isMobile) {
+      const pista = page.getByRole('dialog').getByRole('radio', { name: 'Su cuenta' });
+      await pista.focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(page.getByRole('dialog').getByRole('radio', { name: /^Permisos · / })).toBeChecked();
+    }
+    await revisarAccesibilidad(page);
+  });
+
+  test('en celular, cerrar un paso regresa a la persona (también arrastrándolo) y cerrar la hoja regresa a Permisos', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'Solo celular: en computadora cada paso es su propia hoja');
+    await visit(page, '/panel/usuarios');
+    await page.getByRole('link', { name: /Dani/ }).first().click();
+    const persona = page.getByRole('dialog', { name: 'Dani' });
+    await expect(persona).toBeVisible();
+    const accion = persona.getByRole('button', { name: 'Desactivar su cuenta' });
+    await accion.click();
+    const pregunta = page.getByRole('dialog', { name: '¿Desactivar la cuenta de Dani?' });
+    await expect(pregunta.getByRole('heading', { level: 2 })).toBeFocused();
+    await pregunta.getByRole('button', { name: 'No, dejarla' }).click();
+    await expect(accion).toBeFocused();
+    // Arrastrada hasta abajo: la de la persona vuelve a subir, dentro de la pantalla.
+    await accion.click();
+    await expect(pregunta).toBeVisible();
+    await arrastrarHoja(page, pregunta);
+    await expect(accion).toBeInViewport();
+    await expect(accion).toBeFocused();
+    await expect(page).toHaveURL(/\/panel\/usuarios\/[^/]+$/);
+    await persona.getByRole('button', { name: 'Cerrar' }).first().click();
+    await expect(page).toHaveURL(/\/panel\/usuarios$/);
+    // Y arrastrando la de la persona, lo mismo.
+    await page.getByRole('link', { name: /Dani/ }).first().click();
+    await expect(persona).toBeVisible();
+    await arrastrarHoja(page, persona);
+    await expect(page).toHaveURL(/\/panel\/usuarios$/);
+    await expect(persona).toHaveCount(0);
+  });
+
+  test('un correo que ya usa otra cuenta: la hoja sigue abierta y el error es de ese campo', async ({ page, isMobile }) => {
+    const zona = await abrir(page, 'dani', isMobile);
+    await zona.getByRole('button', { name: /Su nombre y su correo/ }).click();
+    const hoja = page.getByRole('dialog', { name: 'El nombre y el correo de Dani' });
+    await hoja.getByLabel('Correo').fill('ross@cuentas.prueba.mx');
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    const error = hoja.getByRole('alert');
+    await expect(error).toBeVisible();
+    await expect(hoja.getByLabel('Correo')).toBeFocused();
+    await expect(hoja.getByLabel('Correo')).toHaveAccessibleDescription((await error.textContent())!);
+  });
+
+  test('sin internet: el interruptor regresa y el error toma el lugar de «Lo de …»', async ({ page, isMobile }) => {
+    const zona = await abrir(page, 'dani', isMobile);
+    await aPermisos(zona, isMobile);
+    await page.route('**/panel/usuarios/**', (r) => (r.request().method() === 'POST' ? r.abort() : r.continue()));
+    const uno = zona.getByRole('switch', { checked: true }).first();
+    const nombre = await uno.getAttribute('id');
+    await uno.click();
+    await expect(zona.getByRole('alert')).toHaveText('No se pudo guardar. Revisa tu internet y vuelve a intentar.');
+    await expect(zona.getByText('Lo de Recepción · 2 cambios')).toHaveCount(0);
+    await expect(zona.locator(`[id="${nombre}"]`)).toBeChecked();
+  });
+
+  test('«Ver el panel como Dani»', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'La vista es de la pestaña: basta en computadora');
+    const zona = await abrir(page, 'dani', false);
+    await zona.getByRole('button', { name: /Ver el panel como Dani/ }).click();
+    await expect(page).toHaveURL(/\/panel$/);
+    const banda = page.getByRole('region', { name: 'Ver como' });
+    await expect(banda).toBeVisible();
+    await banda.getByRole('button', { name: /Volver a mi panel|Salir de esta vista/ }).click();
+    await expect(banda).toHaveCount(0);
+  });
+});
