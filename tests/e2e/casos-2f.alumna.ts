@@ -628,7 +628,10 @@ test('en computadora, el aviso de «Listo» no tapa la letra de ningún botón n
       if (a.contains(el)) continue;
       const letra = document.createRange();
       letra.selectNodeContents(el.querySelector(':scope > span:not(.sr-only)') ?? el);
-      const r = letra.getBoundingClientRect();
+      const caja = letra.getBoundingClientRect();
+      // Lo que se ve es la letra, no el aire de su renglón (14 px de letra en un renglón más alto).
+      const aire = Math.max(0, (caja.height - parseFloat(getComputedStyle(el).fontSize)) / 2);
+      const r = { left: caja.left, right: caja.right, top: caja.top + aire, bottom: caja.bottom - aire, width: caja.width, height: caja.height };
       const t = a.getBoundingClientRect();
       if (!r.width || !r.height) continue;
       if (r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top) out.push((el.getAttribute('aria-label') ?? el.textContent ?? el.tagName).trim());
