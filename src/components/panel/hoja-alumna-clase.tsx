@@ -5,10 +5,9 @@ import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { alumnaDeLaClaseAction } from '@/app/panel/clases/actions';
 import { Forma } from '@/components/panel/forma';
-import { BotonesHoja, FotoHoja, HojaD33 } from '@/components/panel/hoja-d33';
+import { FotoHoja, HojaD33 } from '@/components/panel/hoja-d33';
 import { NoSeLeyo } from '@/components/panel/no-se-leyo';
 import { useLectura } from '@/components/panel/use-lectura';
-import { Button } from '@/components/ui/button';
 import { dayMonth } from '@/lib/booking/time';
 import type { AlumnaDeLaClase } from '@/lib/equipo/alumna-clase';
 import type { ClaseEquipo, ReservaEquipo } from '@/lib/equipo/dia';
@@ -101,17 +100,8 @@ export function HojaAlumnaClase({ open, onOpenChange, clase, reserva, permisos, 
       icono={<FotoHoja nombre={reserva.alumna.name} src={datos?.alumna.image} />}
       titulo={`${reserva.alumna.name} ${reserva.alumna.lastName}`.trim()}
       bajoTitulo={lugar !== undefined && lectura.tipo !== 'error' ? `Lugar ${lugar}` : undefined}
-      botones={
-        otroPaso ? null : (
-          <BotonesHoja
-            principal={
-              <Button variant="outline" onClick={cerrar}>
-                Cerrar
-              </Button>
-            }
-          />
-        )
-      }
+      // Se cierra con la ✕: sin «Cerrar» abajo (decisión del usuario, 2026-12-11).
+      botones={null}
       // Un apellido de una sola palabra muy larga se parte en lugar de salirse del título.
       className="[&_h2]:wrap-anywhere"
     >
