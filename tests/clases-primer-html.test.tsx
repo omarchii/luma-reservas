@@ -92,6 +92,15 @@ describe('cómo va cada clase de hoy, en su tarjeta', () => {
     expect(veces(coach, 'Nadie reservó</')).toBe(2);
   });
 
+  it('a la coach, la que terminó dice cuántas alumnas tuvo y, junto a la figura de la ficha, «5 de 5» (bloque 8, `fin8`)', () => {
+    const reservas = (marcas: ('llego' | null)[]) =>
+      c('08:00', { terminada: true, ocupados: 5, lugares: c('08:00').lugares.map((l, i) => ({ ...l, reserva: { id: `b${i}`, alumna: { id: `s${i}`, name: 'Ana', lastName: 'X' }, status: 'tomada', attendance: marcas[i], marcas: { sinClases: false, venceEseDia: false }, salud: null, notaAlumna: null } })) });
+    const coach = tarjeta(html('10:00', { data: [reservas(['llego', null, null, null, null])], permisos: ['clases.ver_propias'] }), '08:00');
+    expect(coach).toContain('aria-label="8:00 AM, 5 alumnas, Ya terminó"');
+    expect(veces(coach, '5 alumnas</')).toBe(2); // bajo la hora, en renglón y en ficha
+    expect(coach).toMatch(/<b class="[^"]*whitespace-nowrap[^"]*">5 de 5<\/b>/);
+  });
+
   it('cancelada, en un día que pasó o en uno sin abrir, no', () => {
     const cancelada = tarjeta(html('08:30', { data: [c('08:00', { status: 'cancelada', cancelada: { origen: 'clase', por: 'Ximena' } })] }), '08:00');
     expect(cancelada).toContain('Cancelada');

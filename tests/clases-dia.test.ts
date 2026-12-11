@@ -81,14 +81,21 @@ describe('lo que dice cada tarjeta de sus lugares (spec 6.2; `dias6`, `lug`)', (
     expect(etiquetaDeLugares(c(1, { terminada: true }), 'pasado', false)).toBe('Llegó 1');
     expect(etiquetaDeLugares(c(0, { terminada: true }), 'pasado', false)).toBe('Nadie reservó');
     // Una de hoy que ya terminó también.
-    expect(etiquetaDeLugares(conLista(c(4, { terminada: true })), 'hoy', true)).toBe('Llegaron 4');
+    expect(etiquetaDeLugares(conLista(c(4, { terminada: true })), 'hoy', false)).toBe('Llegaron 4');
   });
   it('una de hoy que ya terminó, con alguna sin marcar: sus lugares, nunca «Llena» ni «Llegaron»', () => {
+    expect(etiquetaDeLugares(c(5, { terminada: true }), 'hoy', false)).toBe('5 de 5');
     for (const esCoach of [true, false]) {
-      expect(etiquetaDeLugares(c(5, { terminada: true }), 'hoy', esCoach)).toBe('5 de 5');
       expect(etiquetaDeLugares(c(5, { terminada: true }), 'pasado', esCoach)).toBe('Llegaron 5');
       expect(etiquetaDeLugares(c(0, { terminada: true }), 'hoy', esCoach)).toBe('Nadie reservó');
     }
+  });
+  it('a la coach, la de hoy que ya terminó dice cuántas alumnas tuvo, con su lista o sin ella (bloque 8, `fin8`)', () => {
+    expect(etiquetaDeLugares(c(5, { terminada: true }), 'hoy', true)).toBe('5 alumnas');
+    expect(etiquetaDeLugares(conLista(c(4, { terminada: true })), 'hoy', true)).toBe('4 alumnas');
+    expect(etiquetaDeLugares(c(1, { terminada: true }), 'hoy', true)).toBe('1 alumna');
+    // La de un día que ya pasó sigue diciendo cuántas llegaron.
+    expect(etiquetaDeLugares(conLista(c(4, { terminada: true })), 'pasado', true)).toBe('Llegaron 4');
   });
   it('a la coach: cuántas alumnas; un día sin abrir le dice también «Sin abrir» (spec 368; `libre-d.js:151`)', () => {
     expect(etiquetaDeLugares(c(1), 'hoy', true)).toBe('1 alumna');

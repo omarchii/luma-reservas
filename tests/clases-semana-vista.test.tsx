@@ -50,6 +50,14 @@ describe('abrir desde la semana pide los dos permisos, como el servidor (`puedeA
     expect(h).toContain('aria-label="Abrir ya el lunes 21"');
     expect(h).toContain('aria-label="Agregar una clase a las 9:00 AM"');
   });
+  it('un turno vacío sin horas de siempre: la caja «Agregar una clase · en la tarde», no «Sin clases» (`sem8`)', () => {
+    const h = html(GERENCIA);
+    expect(h).toMatch(/<button type="button" aria-haspopup="dialog"[^>]*>.*?<b[^>]*>Agregar una clase<\/b><span>en la tarde<\/span><\/button>/);
+    expect(h).not.toContain('Sin clases');
+    // Después de lo armado, no: el servidor no la agregaría.
+    const lejos = html(GERENCIA, [d('2026-12-28', [c('08:00')])]);
+    expect(lejos).not.toMatch(/Agregar una clase<\/b>/);
+  });
   it('la coach con `clases.abrir` pero solo sus clases, o quien las ve todas sin abrir: nada', () => {
     for (const p of [['clases.ver_propias', 'clases.abrir'], ['clases.ver_todas']] as PermissionKey[][]) {
       const h = html(p);
