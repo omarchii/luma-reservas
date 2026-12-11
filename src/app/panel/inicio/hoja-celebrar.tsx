@@ -107,7 +107,7 @@ export function ContenidoCelebrar({ x, quien, permisos, destinos, alCerrar }: Pr
       </Renglon>,
     );
   }
-  // El boleto ya dice con quién al lector, junto a la hora; « · ya terminó» sí lo lee, y no parte.
+  // El boleto ya dice con quién al lector, junto a la hora; «· ya terminó» sí lo lee, y no parte.
   const conQuien = quien === 'coach' ? <span>Tu clase</span> : <span aria-hidden>con {clase?.coach.short}</span>;
   return (
     <CuerpoHojaD33
@@ -120,8 +120,8 @@ export function ContenidoCelebrar({ x, quien, permisos, destinos, alCerrar }: Pr
             detalle={
               clase.terminada ? (
                 <span>
-                  {conQuien}
-                  <span className="whitespace-nowrap">{YA_TERMINO.replace(' ', '\u00a0')}</span>
+                  {/* El espacio normal antes del \u00ab\u00b7\u00bb, para que al partir viaje con lo que sigue y no se quede pegado al nombre. */}
+                  {conQuien} <span className="whitespace-nowrap">{YA_TERMINO.trim()}</span>
                 </span>
               ) : (
                 conQuien

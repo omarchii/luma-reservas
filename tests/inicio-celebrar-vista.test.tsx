@@ -136,12 +136,12 @@ describe('su hoja (spec, sección 6)', () => {
       expect(h).not.toMatch(/felicítala|Recíbela|También|reformer|Tu camino/i);
       // Ni renglón ni su caja: el boleto y los botones quedan seguidos.
       expect(h).not.toMatch(/<div class="flex flex-col gap-2">/);
-      // El boleto lo dice, y « · ya terminó» no parte.
-      expect(texto(h)).toContain('|con Mary Tere| · ya terminó|');
-      expect(h).toMatch(/<span class="whitespace-nowrap">\s· ya terminó<\/span>/);
+      // El boleto lo dice, y «· ya terminó» no parte: el «·» viaja con lo que sigue, no pegado al nombre de la coach.
+      expect(texto(h)).toContain('|con Mary Tere| |· ya terminó|');
+      expect(h).toMatch(/<\/span> <span class="whitespace-nowrap">· ya terminó<\/span>/);
     }
     const h = dentro({ ...primera, clase: { ...primera.clase!, terminada: true } }, { quien: 'coach', permisos: COACH });
-    expect(texto(h)).toContain('|Tu clase| · ya terminó|');
+    expect(texto(h)).toContain('|Tu clase| |· ya terminó|');
   });
   it('a la coach, «Tu clase»; si no ha terminado, sin « · ya terminó»', () => {
     const h = dentro(primera, { quien: 'coach', permisos: COACH });
