@@ -1,5 +1,7 @@
-import { expect, test } from '@playwright/test';
-import { fechaLarga } from '../../src/lib/equipo/inicio/fechas';
+import { expect, test, type Page } from '@playwright/test';
+import { studioInstant, timeLabel } from '../../src/lib/booking/time';
+import { HREF_SEMANA, hrefDeClase, hrefDelDia } from '../../src/lib/equipo/inicio/enlaces';
+import { fechaLarga, nombreDelDia } from '../../src/lib/equipo/inicio/fechas';
 import { GENERIC_ERROR, NETWORK_ERROR } from '../../src/lib/messages';
 import { COACH_INICIO, DUENA, RECEPCION, datosDelInicio, inicioListo, revisarAccesibilidad, visit } from './helpers';
 
@@ -96,9 +98,121 @@ test.describe('Hacer algo', () => {});
 
 test.describe('Para celebrar hoy', () => {});
 
-test.describe('Las clases de hoy', () => {});
+test.describe('Las clases de hoy', () => {
+  /** La clase de hoy de la coach del Inicio (Valeria), que ya empezó: su liga, por su dirección. */
+  const suya = (page: Page) => page.locator(`a[href="${hrefDeClase({ id: datosDelInicio().claseDeHoy.id, localDate: datosDelInicio().hoy })}"]`);
+  const titulo = (proyecto: string) => (proyecto === 'computadora' ? 'Las clases de hoy' : 'Las clases que siguen');
 
-test.describe('La semana de la coach', () => {});
+  test.describe('Gerencia', () => {
+    test.use({ storageState: DUENA });
+    test('las de hoy, con su coach, y a dónde lleva cada una', async ({ page }, info) => {
+      await visit(page, '/panel');
+      const { claseDeHoy, hoy } = datosDelInicio();
+      const seccion = page.getByRole('region', { name: titulo(info.project.name), exact: true });
+      await expect(seccion).toBeVisible();
+      // Dura 50 minutos: si la corrida pasa de ahí, en celular ya no sale.
+      const sigueEnPie = Date.now() < studioInstant(hoy, claseDeHoy.hora).getTime() + 45 * 60_000;
+      if (info.project.name === 'computadora' || sigueEnPie) {
+        await expect(suya(page)).toBeVisible();
+        await expect(suya(page)).toHaveAccessibleName(new RegExp(`^${timeLabel(claseDeHoy.hora)}, con Valeria, `));
+      }
+      const [seVe, href] = info.project.name === 'computadora' ? ['Ver la semana', HREF_SEMANA] : ['Ver todo el día', hrefDelDia(hoy)];
+      await expect(seccion.getByRole('link', { name: seVe })).toHaveAttribute('href', href);
+      await expect(seccion.getByRole('link', { name: /^Ver / })).toHaveCount(1);
+    });
+  });
+
+  test.describe('Coach', () => {
+    test.use({ storageState: COACH_INICIO });
+    test('solo las suyas, con sus alumnas', async ({ page }, info) => {
+      await visit(page, '/panel');
+      const seccion = page.getByRole('region', { name: 'Tus clases de hoy', exact: true });
+      await expect(seccion).toBeVisible();
+      const clases = seccion.locator('li a');
+      await expect(clases).toHaveCount(1);
+      await expect(clases).toHaveAttribute('href', (await suya(page).getAttribute('href'))!);
+      await expect(clases).toHaveAttribute('aria-label', /^\d+:\d\d [AP]M, (5 alumnas|Llegaron 5)/);
+      await expect(seccion.getByRole('link', { name: 'Ver todo el día' })).toHaveCount(0);
+      await expect(seccion.getByRole('link', { name: 'Ver la semana' })).toHaveCount(info.project.name === 'computadora' ? 1 : 0);
+    });
+  });
+
+  test.describe('a una hora fija', () => {
+    test.use({ storageState: DUENA });
+    test('en celular, las que no han terminado; en computadora, todas', async ({ page }, info) => {
+      await visit(page, '/panel/muestrario/inicio?estado=hoy&que=terminadas');
+      const seccion = page.getByRole('region', { name: titulo(info.project.name), exact: true });
+      const enCompu = info.project.name === 'computadora';
+      await expect(seccion.getByRole('listitem')).toHaveCount(enCompu ? 6 : 0);
+      await expect(seccion.getByText('Ya terminaron las clases de hoy.')).toBeVisible({ visible: !enCompu });
+      await visit(page, '/panel/muestrario/inicio?estado=hoy&que=cancelada');
+      await expect(seccion.getByRole('listitem')).toHaveCount(6);
+      await expect(seccion.getByRole('link', { name: '10:00 AM, con José, Cancelada' })).toBeVisible();
+      await revisarAccesibilidad(page);
+    });
+    test('nada se corta ni se encima, con nombres largos, en ningún ancho ni con la letra «Más grande»', async ({ page }, info) => {
+      const anchos = info.project.name === 'computadora' ? [1024, 1280, 1440] : [320, 390, 768];
+      for (const quien of ['estudio', 'coach']) {
+        await visit(page, `/panel/muestrario/inicio?estado=hoy&que=largo&quien=${quien}`);
+        for (const letra of ['normal', 'mas-grande']) {
+          await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
+          for (const width of anchos) {
+            await page.setViewportSize({ width, height: 900 });
+            expect(await fueraDeSuLugar(page), `${quien}, ${width}, ${letra}`).toEqual([]);
+          }
+        }
+      }
+    });
+  });
+});
+
+/** Los textos de una clase o de un día de la semana que se salen de su tarjeta o de su píldora, o que tapan a otro de ahí mismo. */
+const fueraDeSuLugar = (page: Page) =>
+  page.evaluate(() => {
+    const malos: string[] = [];
+    for (const caja of document.querySelectorAll('main section li > a, main [data-dia]')) {
+      const c = caja.getBoundingClientRect();
+      if (!c.width) continue;
+      const textos: { t: string; r: DOMRect }[] = [];
+      const ver = document.createTreeWalker(caja, NodeFilter.SHOW_TEXT);
+      while (ver.nextNode()) {
+        const rango = document.createRange();
+        rango.selectNodeContents(ver.currentNode);
+        for (const r of rango.getClientRects()) if (r.width > 1) textos.push({ t: ver.currentNode.textContent!, r });
+      }
+      for (const [i, { t, r }] of textos.entries()) {
+        if (r.left < c.left - 0.5 || r.right > c.right + 0.5 || r.top < c.top - 0.5 || r.bottom > c.bottom + 0.5) malos.push(`se sale: ${t}`);
+        for (const o of textos.slice(i + 1)) {
+          const ancho = Math.min(r.right, o.r.right) - Math.max(r.left, o.r.left);
+          const alto = Math.min(r.bottom, o.r.bottom) - Math.max(r.top, o.r.top);
+          if (ancho > 1 && alto > 6) malos.push(`se enciman: ${t} y ${o.t}`);
+        }
+      }
+    }
+    if (document.documentElement.scrollWidth > innerWidth) malos.push('la página se mueve de lado');
+    return malos;
+  });
+
+test.describe('La semana de la coach', () => {
+  test.use({ storageState: COACH_INICIO });
+  test('siete días con HOY marcado y lo mismo en palabras', async ({ page }) => {
+    await visit(page, '/panel');
+    const seccion = page.getByRole('region', { name: /^Tu semana · \d+ clases?$/ });
+    await expect(seccion).toBeVisible();
+    await expect(seccion.locator('[data-dia]')).toHaveCount(7);
+    const { hoy } = datosDelInicio();
+    await expect(seccion.locator('[data-hoy]')).toHaveText(/^HOY[1-9]\d*$/);
+    await expect(seccion.locator('[data-hoy]')).toHaveAttribute('data-dia', hoy);
+    await expect(seccion.getByRole('img', { name: 'Tus clases de la semana' })).toBeVisible();
+    await expect(seccion.getByText(new RegExp(`^Das clase .*el ${nombreDelDia(hoy)} en la `))).toBeVisible();
+  });
+  test('sin clases en la semana, lo dice', async ({ page }) => {
+    await visit(page, '/panel/muestrario/inicio?estado=hoy&quien=coach&que=vacio');
+    await expect(page.getByRole('region', { name: 'Tu semana', exact: true }).getByText('No tienes clases esta semana.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Tus clases de hoy' }).getByText('Hoy no hay clases.')).toBeVisible();
+    await revisarAccesibilidad(page);
+  });
+});
 
 test.describe('Para seguimiento', () => {});
 

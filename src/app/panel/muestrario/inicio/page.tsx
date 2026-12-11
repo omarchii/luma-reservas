@@ -6,6 +6,7 @@ import { FormaDelDia } from '../../inicio/formas';
 import { ErrorDeSeccion } from '../../inicio/seccion';
 import { titulosDeClases } from '../../inicio/titulos';
 import { puertaDelMuestrario } from '../datos';
+import { ClasesDeMuestra } from './clases';
 
 /**
  * Los estados del Inicio que no salen solos: `?estado=carga` (lo que se ve mientras se lee el día), `error` (no se pudo
@@ -14,7 +15,9 @@ import { puertaDelMuestrario } from '../datos';
  */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await puertaDelMuestrario();
-  const { estado } = await searchParams;
+  const { estado, quien, que } = await searchParams;
+  // Las clases de hoy y la semana de la coach, a la hora del dibujo (clases.tsx).
+  if (estado === 'hoy') return <ClasesDeMuestra quien={quien === 'coach' ? 'coach' : 'estudio'} que={que} />;
   const member = await requireMember();
   const yo = saludoBase(member.name, new Date());
   if (estado === 'error') return <ErrorDelDia yo={yo} />;
