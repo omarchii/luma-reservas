@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { COACH_CLASES, DUENA, RECEPCION, datosClases, enClases, revisarAccesibilidad, visit } from './helpers';
+import { COACH_CLASES, DUENA, RECEPCION, datosClases, enClases, nadaCortado, revisarAccesibilidad, visit } from './helpers';
 
 // El día de Clases (plan de Hoy y Clases, B3), con los datos de B2 (`datosClases`).
 const EQUIS = 'Cerrar y regresar a la pantalla anterior';
@@ -14,39 +14,6 @@ const cerrarClase = (page: Page, info: TestInfo) =>
     ? page.getByRole('button', { name: EQUIS }).click()
     : page.getByRole('navigation', { name: 'Dónde estás' }).getByRole('link', { name: 'Clases', exact: true }).click();
 
-/** Nada se sale de su tarjeta ni del día, ninguna palabra queda cortada y, dentro de una tarjeta, nada se encima. */
-async function nadaCortado(page: Page) {
-  const fallas = await dia(page).evaluate((raiz) => {
-    const malas: string[] = [];
-    const seVe = (el: Element) => el.getBoundingClientRect().width > 1 && el.getBoundingClientRect().height > 1;
-    const dentro = (a: DOMRect, b: DOMRect) => a.left >= b.left - 0.6 && a.right <= b.right + 0.6;
-    if (document.documentElement.scrollWidth > document.documentElement.clientWidth) malas.push('la página se desliza a lo ancho');
-    const todo = raiz.getBoundingClientRect();
-    for (const caja of [...raiz.querySelectorAll('a, button, p, h1, h2')].filter(seVe)) {
-      const quien = caja.getAttribute('aria-label') ?? caja.textContent?.slice(0, 30);
-      const limite = caja.getBoundingClientRect();
-      if (!dentro(limite, todo)) malas.push(`«${quien}» se sale del día`);
-      // Lo que trae letra propia, foto o figura.
-      const piezas = [...caja.querySelectorAll('*')].filter((el) => seVe(el) && (el.matches('img, [role="img"]') || [...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue?.trim())));
-      for (const el of piezas) {
-        const r = el.getBoundingClientRect();
-        const nombre = el.textContent?.trim().slice(0, 24) || el.tagName;
-        if (!dentro(r, limite) || r.top < limite.top - 0.6 || r.bottom > limite.bottom + 0.6) malas.push(`«${quien}»: se sale «${nombre}»`);
-        if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible') malas.push(`«${quien}»: cortado «${nombre}»`);
-      }
-      for (const [i, a] of piezas.entries())
-        for (const b of piezas.slice(i + 1)) {
-          if (a.contains(b) || b.contains(a)) continue;
-          const [x, y] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
-          if (Math.min(x.right, y.right) - Math.max(x.left, y.left) > 0.6 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 0.6)
-            malas.push(`«${quien}»: se enciman «${a.textContent?.trim().slice(0, 24)}» y «${b.textContent?.trim().slice(0, 24)}»`);
-        }
-    }
-    return malas;
-  });
-  expect(fallas).toEqual([]);
-}
-
 test.describe('Gerencia', () => {
   test.use({ storageState: DUENA });
 
@@ -54,7 +21,7 @@ test.describe('Gerencia', () => {
     const d = datosClases();
     await visit(page, enClases({ dia: d.hoy }));
     await expect(tarjeta(page, d.lista)).toContainText('4 de 5');
-    await expect(tarjeta(page, d.lista)).toHaveAccessibleName(new RegExp(`^${d.lista.etiqueta}, con \\S.*, 4 de 5$`));
+    await expect(tarjeta(page, d.lista)).toHaveAccessibleName(new RegExp(`^${d.lista.etiqueta}, con \\S.*, 4 de 5, En clase$`));
     if (info.project.name === 'computadora') {
       await expect(dia(page).getByRole('heading', { level: 1 })).toContainText(/^Hoy, /);
       await expect(page.getByRole('navigation', { name: 'Días de esta semana' }).locator('[aria-current="date"]')).toContainText('HOY');
@@ -302,7 +269,7 @@ test.describe('Gerencia', () => {
         await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations === 1).map((a) => a.finished.catch(() => undefined))));
         for (const width of anchos) {
           await page.setViewportSize({ width, height: 900 });
-          await nadaCortado(page);
+          await nadaCortado(dia(page));
         }
       }
     });
