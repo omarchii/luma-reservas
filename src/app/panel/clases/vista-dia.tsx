@@ -85,8 +85,10 @@ export function VistaDia({ dia, clases, error, claseAbierta }: VistaDiaProps) {
   const puedeAbrir = permisos.has('clases.abrir') && permisos.has('clases.ver_todas') && estado !== 'pasado';
   const aLaVista = clases ? clasesALaVista(clases) : [];
   const enPie = aLaVista.some((c) => c.status === 'programada');
+  const porEmpezar = laQueSigue(aLaVista, ahora);
   const cierre = clases ? cierreDelDia(clases) : null;
-  const puedeCerrar = !yendoA && !error && enPie && cierre !== 'dia' && estado !== 'pasado' && permisos.has('clases.cancelar') && !esCoach;
+  // Solo si queda una por empezar: las demás no se cancelan (`closeDay`: «Ese día ya no tiene clases por cancelar.»).
+  const puedeCerrar = !yendoA && !error && porEmpezar !== null && cierre !== 'dia' && estado !== 'pasado' && permisos.has('clases.cancelar') && !esCoach;
 
   const cerrarDia = puedeCerrar && (
     <Button variant="link" className="gap-1.5" aria-haspopup="dialog" onClick={() => abrir({ tipo: 'cerrar-dia', dia })}>
@@ -99,7 +101,7 @@ export function VistaDia({ dia, clases, error, claseAbierta }: VistaDiaProps) {
       {/* Computadora: qué semana es, el día, «Día | Semana» y los siete días (p3). En celular los pone `DiasCelular` (B4). */}
       <div className="hidden flex-col gap-4 lg:flex">
         <PageHead eyebrow={rangoDeSemana(lunes)} title={diaDeLaClase(viendo, ventana.hoy)} actions={cerrarDia || undefined} />
-        <Pista label="Ver por" options={DIA_Y_SEMANA} value="dia" onChange={(v) => v === 'semana' && ir({ vista: 'semana', semana: lunes })} className="self-start" />
+        <Pista label="Ver por" selectOnFocus={false} options={DIA_Y_SEMANA} value="dia" onChange={(v) => v === 'semana' && ir({ vista: 'semana', semana: lunes })} className="self-start" />
         <nav aria-label="Días de esta semana" className="grid grid-cols-7 gap-2.5">
           {Array.from({ length: 7 }, (_, i) => addDays(lunes, i)).map((f) => (
             <Link
@@ -162,7 +164,7 @@ export function VistaDia({ dia, clases, error, claseAbierta }: VistaDiaProps) {
           esCoach={esCoach}
           puedeAbrir={puedeAbrir}
           claseAbierta={claseAbierta}
-          sigue={estado === 'hoy' ? laQueSigue(aLaVista, ahora) : null}
+          sigue={estado === 'hoy' ? porEmpezar : null}
           cerrarDia={cerrarDia}
         />
       )}
