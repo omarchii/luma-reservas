@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { CLASES_E2E, COACH_CLASES, DUENA, RECEPCION, datosClases, enClases, nadaCortado, revisarAccesibilidad, visit } from './helpers';
+import { CLASES_E2E, COACH_CLASES, DUENA, RECEPCION, datosClases, enClases, nadaCortado, reload, revisarAccesibilidad, visit, yaEntro } from './helpers';
 
 // Una clase y pasar lista (plan de Hoy y Clases, B5), con los datos de B2 (`datosClases`).
 const clase = (page: Page) => page.locator('[data-vista="clase"]');
@@ -9,6 +9,19 @@ const corto = (n: string) => {
   return apellido ? `${nombre} ${apellido.charAt(0)}.` : nombre;
 };
 const A = CLASES_E2E.alumnas;
+const renglon = (page: Page, alumna: string) => clase(page).getByRole('listitem').filter({ hasText: corto(alumna) });
+/** Una opción de su pista «Llegó | Faltó». */
+const enSuPista = (page: Page, alumna: string, marca: 'Llegó' | 'Faltó') => clase(page).getByRole('radiogroup', { name: `Marca de ${corto(alumna)}` }).getByRole('radio', { name: marca });
+/** Toca esa opción y espera a que el servidor conteste: la marca se ve antes de guardarse. */
+async function marcar(page: Page, alumna: string, marca: 'Llegó' | 'Faltó') {
+  const guardada = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/panel/clases');
+  await enSuPista(page, alumna, marca).click();
+  expect((await guardada).ok()).toBe(true);
+  await expect(enSuPista(page, alumna, marca)).toBeChecked();
+}
+/** La pantalla se volvió a leer sola (`router.refresh`). */
+const relectura = (page: Page) =>
+  page.waitForResponse((r) => r.request().method() === 'GET' && !!r.request().headers().rsc && !r.request().headers()['next-router-prefetch'] && new URL(r.url()).pathname === '/panel/clases');
 
 /** Abre los tres puntos, lee sus opciones y los cierra: en computadora, el menú chico; en celular, la hoja que sube (p1-linea.js:98-114). */
 async function tresPuntos(page: Page, info: TestInfo, etiqueta: string) {
@@ -40,7 +53,9 @@ test.describe('Gerencia', () => {
     for (const n of [A.llego, A.sinMarcar, A.otra, A.conSalud]) await expect(clase(page).getByText(corto(n), { exact: true })).toBeVisible();
     await expect(clase(page).getByRole('listitem').filter({ hasText: corto(A.llego) })).toContainText('Llegó');
     await expect(clase(page).getByText(CLASES_E2E.nota)).toBeVisible();
-    await expect(clase(page).getByText(CLASES_E2E.salud)).toBeVisible();
+    // De la salud, solo que hay algo; qué es sale al tocarla (decisión del usuario, 2026-12-11).
+    await expect(renglon(page, A.conSalud)).toContainText('Algo que cuidar');
+    await expect(clase(page).getByText(CLASES_E2E.salud)).toHaveCount(0);
     // Ya empezó: no se mueve a otra hora.
     const opciones = await tresPuntos(page, info, d.lista.etiqueta);
     expect(opciones).toEqual(['Cambiar de coach', 'Cancelar la clase']);
@@ -80,6 +95,86 @@ test.describe('Gerencia', () => {
     await expect(clase(page).getByRole('radio')).toHaveCount(0);
   });
 
+  test('corregir una marca: se queda al recargar; todo queda como estaba', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Gasta estado: solo en computadora.');
+    const c = datosClases().terminada;
+    await visit(page, enClases({ dia: c.dia, clase: c.id }));
+    const corregir = clase(page).getByRole('button', { name: 'Corregir la lista' });
+    await expect(renglon(page, A.porCorregir)).toContainText('Llegó');
+    await corregir.click();
+    await marcar(page, A.porCorregir, 'Faltó');
+    await reload(page);
+    await expect(renglon(page, A.porCorregir)).toContainText('Faltó');
+    await corregir.click();
+    await marcar(page, A.porCorregir, 'Llegó');
+    await clase(page).getByRole('button', { name: 'Listo' }).click();
+    await expect(renglon(page, A.porCorregir)).toContainText('Llegó');
+  });
+
+  test('salir con la nota a medias pregunta: «Cancelar» la conserva; al salir, cada camino lleva a lo suyo', async ({ page }, info) => {
+    const { libre, llena } = datosClases().reservar;
+    const pc = info.project.name === 'computadora';
+    const tarjeta = (id: string) => page.locator(`[data-vista="dia"] a[href$="clase=${id}"]`);
+    const campo = clase(page).getByRole('textbox', { name: 'Nota para el equipo' });
+    const pregunta = page.getByRole('alertdialog', { name: '¿Salir sin guardar?' });
+    const cerrar = () => (pc ? page.getByRole('navigation', { name: 'Dónde estás' }).getByRole('link', { name: 'Clases', exact: true }) : page.getByRole('button', { name: 'Cerrar y regresar a la pantalla anterior' })).click();
+    /** Pregunta, y «Cancelar» deja todo como estaba. */
+    const seQueda = async () => {
+      await expect(pregunta).toBeVisible();
+      await pregunta.getByRole('button', { name: 'Cancelar' }).click();
+      await expect(pregunta).toHaveCount(0);
+      await expect(clase(page)).toHaveAttribute('data-clase', libre.id);
+      await expect(campo).toHaveValue('A medias');
+    };
+    const abrirConNota = async () => {
+      await tarjeta(libre.id).click();
+      await clase(page).getByRole('button', { name: 'Dejar una nota para el equipo' }).click();
+      await campo.fill('A medias');
+    };
+    await visit(page, enClases({ dia: libre.dia }));
+    await abrirConNota();
+    await cerrar();
+    await seQueda();
+    if (pc) {
+      await tarjeta(llena.id).click();
+      await seQueda();
+      const dias = page.getByRole('navigation', { name: 'Días de esta semana' }).getByRole('link');
+      await dias.and(page.locator(':not([aria-current="date"])')).first().click();
+      await seQueda();
+      // A otra clase: la abre en su lugar, y Atrás deja el día (no la de antes).
+      await tarjeta(llena.id).click();
+      await pregunta.getByRole('button', { name: 'Salir sin guardar' }).click();
+      await expect(clase(page)).toHaveAttribute('data-clase', llena.id);
+      await page.goBack();
+      await expect(clase(page)).toHaveCount(0);
+      await expect(page).toHaveURL(new RegExp(`dia=${libre.dia}$`));
+      await abrirConNota();
+    }
+    await cerrar();
+    await pregunta.getByRole('button', { name: 'Salir sin guardar' }).click();
+    await expect(clase(page)).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`dia=${libre.dia}$`));
+    await expect(tarjeta(libre.id)).toBeVisible();
+  });
+
+  test('si falla volver a leer la clase, se quedan la lista y la nota a medias', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Un tamaño basta.');
+    const { libre } = datosClases().reservar;
+    await visit(page, enClases({ dia: libre.dia, clase: libre.id }));
+    await clase(page).getByRole('button', { name: 'Dejar una nota para el equipo' }).click();
+    const campo = clase(page).getByRole('textbox', { name: 'Nota para el equipo' });
+    await campo.fill('A medias');
+    // La siguiente lectura contesta con la clase caída (`fallar=clase`, solo en pruebas).
+    await page.route(/\/panel\/clases\?/, (route) => (route.request().method() === 'GET' ? route.continue({ url: `${route.request().url()}&fallar=clase` }) : route.fallback()));
+    const leida = relectura(page);
+    await page.evaluate(() => (window as unknown as { next: { router: { refresh: () => void } } }).next.router.refresh());
+    expect(await (await leida).text()).toContain('No pudimos cargar esto.');
+    await page.waitForLoadState('networkidle');
+    await expect(campo).toHaveValue('A medias');
+    await expect(clase(page).getByRole('alert')).toHaveCount(0);
+    await expect(clase(page).getByRole('heading', { level: 2 })).toHaveText(libre.etiqueta);
+  });
+
   test('«Reservar por una alumna» con «Llegó sin reserva» aún vacío: igual que antes (cambio aceptado 25)', async ({ page }) => {
     // Cuando Alumnas ponga `ENTRADAS_ALUMNAS.LlegoSinReserva`, este botón la abrirá en una clase de hoy sin terminar. Con
     // la entrada en `null`, nada cambia: la de hoy ya empezada no lo ofrece (la reserva cerró, `acceso.reservar`) y la de
@@ -95,7 +190,7 @@ test.describe('Gerencia', () => {
   test('la salud de una clase de hace más de 2 días sí la ve (`salud.ver_todas`)', async ({ page }) => {
     const s = datosClases().pasado.saludPasada;
     await visit(page, enClases({ dia: s.dia, clase: s.clase }));
-    await expect(clase(page).getByText(CLASES_E2E.saludPasada.lesion)).toBeVisible();
+    await expect(renglon(page, CLASES_E2E.saludPasada.alumna)).toContainText('Algo que cuidar');
   });
 
   test('donde la clase toma el lugar del día, abre desde arriba y al cerrarla el día regresa a donde estaba', async ({ page }, info) => {
@@ -141,7 +236,7 @@ test.describe('Gerencia', () => {
         await visit(page, ruta);
         await page.evaluate((l) => document.documentElement.setAttribute('data-letra', l), letra);
         if (corregir) await clase(page).getByRole('button', { name: 'Corregir la lista' }).click();
-        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations === 1).map((a) => a.finished.catch(() => undefined))));
+        await yaEntro(page);
         for (const width of anchos) {
           await page.setViewportSize({ width, height: 900 });
           await nadaCortado(clase(page), 'a, button, p, h1, h2, li, header');
@@ -162,7 +257,7 @@ test.describe('Gerencia', () => {
     try {
       await visit(page, enClases({ dia: d.lista.dia, clase: d.lista.id }));
       await expect(clase(page).getByText(corto(A.conSalud), { exact: true })).toBeVisible();
-      await expect(clase(page).getByText(CLASES_E2E.salud)).toHaveCount(0);
+      await expect(clase(page).getByText('Algo que cuidar')).toHaveCount(0);
     } finally {
       await banner.getByRole('button', { name: 'Volver a mi panel' }).click();
       await expect(banner).toHaveCount(0);
@@ -185,14 +280,55 @@ test.describe('Coach de Clases', () => {
     const s = datosClases().pasado.saludPasada;
     await visit(page, enClases({ dia: s.dia, clase: s.clase }));
     await expect(clase(page).getByText(corto(CLASES_E2E.saludPasada.alumna), { exact: true })).toBeVisible();
-    await expect(clase(page).getByText(CLASES_E2E.saludPasada.lesion)).toHaveCount(0);
+    await expect(clase(page).getByText('Algo que cuidar')).toHaveCount(0);
+  });
+
+  test('con la clase terminada marca con «Llegó | Faltó»; sin respuesta o sin red, la lista acaba diciendo lo que sí quedó', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Gasta estado: solo en computadora.');
+    const c = datosClases().terminada;
+    const aviso = page.getByText('No pudimos conectar. Revisa tu internet e intenta de nuevo.').first();
+    const vera = (marca: 'Llegó' | 'Faltó') => enSuPista(page, A.terminada, marca);
+    await visit(page, enClases({ dia: c.dia, clase: c.id }));
+    await expect(clase(page).getByText('Ya terminó').filter({ visible: true })).toHaveCount(1);
+    await expect(clase(page).getByRole('button', { name: /^Marcar a |^Corregir la lista$/ })).toHaveCount(0);
+    await expect(vera('Llegó')).toBeChecked();
+    await expect(clase(page).getByText('2 de 2')).toBeVisible();
+    await marcar(page, A.terminada, 'Faltó');
+    await reload(page);
+    await expect(vera('Faltó')).toBeChecked();
+    await expect(clase(page).getByText('1 de 2')).toBeVisible();
+
+    // Se guardó, pero la respuesta no llegó: avisa, vuelve a leer y se queda en «Llegó».
+    await page.route(/\/panel\/clases/, async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      await route.fetch();
+      await route.abort();
+    });
+    let leida = relectura(page);
+    await vera('Llegó').click();
+    await expect(aviso).toBeVisible();
+    await leida;
+    await page.waitForLoadState('networkidle');
+    await expect(vera('Llegó')).toBeChecked();
+    await page.unrouteAll();
+
+    // Sin red no se guardó: regresa a lo que había, y al volver la red se lee otra vez.
+    await page.context().setOffline(true);
+    await vera('Faltó').click();
+    await expect(aviso).toBeVisible();
+    await expect(vera('Llegó')).toBeChecked();
+    leida = relectura(page);
+    await page.context().setOffline(false);
+    await leida;
+    await expect(vera('Llegó')).toBeChecked();
+    await expect(clase(page).getByText('2 de 2')).toBeVisible();
   });
 
   test('pasa lista y deja la nota; todo queda como estaba', async ({ page }, info) => {
     test.skip(info.project.name !== 'computadora', 'Gasta estado: solo en computadora.');
     const d = datosClases();
     await visit(page, enClases({ dia: d.lista.dia, clase: d.lista.id }));
-    await expect(clase(page).getByText(CLASES_E2E.salud)).toBeVisible();
+    await expect(renglon(page, A.conSalud)).toContainText('Algo que cuidar');
     await expect(clase(page).getByRole('button', { name: 'Más opciones de la clase' })).toHaveCount(0);
     const marca = clase(page).getByRole('button', { name: `Marcar a ${corto(A.sinMarcar)}: llegó` });
     await expect(marca).toHaveAttribute('aria-pressed', 'false');
@@ -231,7 +367,7 @@ test.describe('Recepción', () => {
     const d = datosClases();
     await visit(page, enClases({ dia: d.lista.dia, clase: d.lista.id }));
     await expect(clase(page).getByText(corto(A.conSalud), { exact: true })).toBeVisible();
-    await expect(clase(page).getByText(CLASES_E2E.salud)).toHaveCount(0);
+    await expect(clase(page).getByText('Algo que cuidar')).toHaveCount(0);
     await expect(clase(page).getByRole('button', { name: /^Marcar a / })).toHaveCount(0);
     await expect(clase(page).getByRole('button', { name: CLASES_E2E.nota })).toBeVisible();
   });
