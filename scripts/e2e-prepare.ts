@@ -870,13 +870,18 @@ async function main() {
       }
 
       // Cada paquete: su tipo, cuántas le quedan, desde cuándo, su estado y, si se lo cambió el estudio, su nombre.
-      type Cual = { tipo: string; quedan?: number; desde?: number; pausa?: number; revision?: true; nombre?: string };
+      // `pausa`: en pausa desde hoy, hasta ese día; `aceptada`: la pausa, aceptada, empieza en 3 días; `no`: no se pudo, sin nota.
+      type Cual = { tipo: string; quedan?: number; desde?: number; pausa?: number; revision?: true; aceptada?: true; no?: true; nombre?: string };
       const casos4c: Record<string, Cual[]> = {
         revision: [{ tipo: '8', quedan: 2, pausa: 13 }, { tipo: '12', revision: true }],
         dospausas: [{ tipo: '8', quedan: 2, pausa: 13 }, { tipo: '12', pausa: 14 }],
         luego: [{ tipo: '8', quedan: 2, pausa: 13 }, { tipo: '12', desde: 7 }],
         tres: [{ tipo: '8', quedan: 2, pausa: 13 }, { tipo: '12', revision: true }, { tipo: '16', pausa: 14 }],
         ilimitado: [{ tipo: 'ilimitado', pausa: 13 }, { tipo: '12' }],
+        aceptada: [{ tipo: '8', quedan: 2, aceptada: true }, { tipo: '12' }],
+        manana: [{ tipo: '8', quedan: 7 }, { tipo: '12', desde: 1 }],
+        mes: [{ tipo: '8', quedan: 7 }, { tipo: '12', desde: 27 }],
+        sinnota: [{ tipo: '8', quedan: 6, no: true }],
         verano: [{ tipo: '8', quedan: 6, nombre: 'Verano' }, { tipo: '12', quedan: 9, nombre: '12 clases para toda la familia' }],
       };
       for (const [caso, paquetes] of Object.entries(casos4c)) {
@@ -887,10 +892,10 @@ async function main() {
           const { classes } = (await db.select({ classes: studentPackage.classes }).from(studentPackage).where(eq(studentPackage.id, packageId)))[0];
           if (p.quedan !== undefined) await db.insert(creditMovement).values({ packageId, studentId: a.id, delta: p.quedan - classes!, reason: 'ajuste', actorKind: 'sistema' });
           if (p.nombre) await db.update(studentPackage).set({ name: p.nombre }).where(eq(studentPackage.id, packageId));
-          if (p.pausa === undefined && !p.revision) continue;
-          const [fromDate, toDate] = p.revision ? [addDays(hoy, 8), addDays(hoy, 15)] : [hoy, addDays(hoy, p.pausa!)];
+          if (p.pausa === undefined && !p.revision && !p.aceptada && !p.no) continue;
+          const [fromDate, toDate] = p.revision ? [addDays(hoy, 8), addDays(hoy, 15)] : p.aceptada || p.no ? [addDays(hoy, 3), addDays(hoy, 7)] : [hoy, addDays(hoy, p.pausa!)];
           const { requestId } = await requestFreeze(db, { kind: 'alumna', id: a.id }, { studentId: a.id, packageId, fromDate, toDate, reason: 'viaje' }, ahora);
-          if (!p.revision) await resolveFreeze(db, sistema, { requestId, accept: true }, ahora);
+          if (!p.revision) await resolveFreeze(db, sistema, { requestId, accept: !p.no }, ahora);
         }
       }
 
