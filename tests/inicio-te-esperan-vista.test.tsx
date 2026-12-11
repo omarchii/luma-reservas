@@ -10,7 +10,7 @@ vi.mock('@/app/panel/inicio/actions', () => ({ enteradaAction: vi.fn() }));
 vi.mock('@/components/panel/listo', () => ({ avisarListo: vi.fn() }));
 
 const { TeEsperan } = await import('@/app/panel/inicio/te-esperan');
-const { claveDe, seConfunde, textoDeTarjeta } = await import('@/app/panel/inicio/te-esperan-textos');
+const { claveDe, textoDeTarjeta } = await import('@/app/panel/inicio/te-esperan-textos');
 
 const AHORA = new Date('2026-12-09T13:52:00Z'); // 8:52 del miércoles 9 en Cancún
 const html = (e: ReactElement) => renderToStaticMarkup(e);
@@ -59,11 +59,9 @@ describe('lo que dice cada tarjeta (spec 5.2)', () => {
     expect(texto(suClase())).toEqual({ que: 'Tu clase de las 4:00 PM del jueves 10 pasó a las 5:00 PM', renglon: 'Mañana, jueves 10', boton: 'Ya lo vi' });
     expect(texto(suClase('2026-12-09')).renglon).toBe('Hoy');
   });
-  it('dos alumnas con el mismo nombre llevan apellido; dos tarjetas de la misma, no', () => {
+  it('con apellido, cuando se pide', () => {
     const otra = { ...pausa, id: 'p2', alumna: { name: 'Mariana', lastName: 'Ríos' } } as Tarjeta;
     const suya = { ...sinEnterarse('clase_cancelada'), alumna: { id: 'm', name: 'Mariana', lastName: 'Prueba' } } as Tarjeta;
-    expect(seConfunde(pausa, [pausa, suya, lista()])).toBe(false);
-    expect([pausa, otra, suya, lista()].map((t, _, todas) => seConfunde(t, todas))).toEqual([true, true, true, false]);
     expect(textoDeTarjeta(otra, AHORA, true).que).toBe('Mariana Ríos pide congelar su paquete');
     expect(textoDeTarjeta(suya, AHORA, true).que).toBe('Mariana Prueba no se ha enterado de la cancelación');
   });
@@ -100,6 +98,10 @@ describe('«Te esperan»', () => {
     const h = vista([pausa, { ...pausa, id: 'p2', alumna: { name: 'Mariana', lastName: 'Ríos' }, desde: '2026-12-15', reason: null } as Tarjeta]);
     expect(h).toContain('aria-label="Revisar: Mariana Prueba pide congelar su paquete. Del 14 al 21 de diciembre, por viaje"');
     expect(h).toContain('aria-label="Revisar: Mariana Ríos pide congelar su paquete. Del 15 al 21 de diciembre"');
+  });
+  it('dos tarjetas de la misma alumna van sin apellido', () => {
+    const suya = { ...sinEnterarse('clase_cancelada'), alumna: { id: 'm', name: 'Mariana', lastName: 'Prueba' } } as Tarjeta;
+    expect(vista([pausa, suya, lista()])).not.toContain('Mariana Prueba');
   });
   it('cambios sin publicar: al final, solo a quien publica y si hay', () => {
     pub.view = { canPublish: true, readOnly: false, count: 2 };

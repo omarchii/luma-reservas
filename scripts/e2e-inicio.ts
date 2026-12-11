@@ -41,7 +41,7 @@ type Alumna = typeof student.$inferInsert & { id: string };
 /**
  * Lo que enseña cada pieza, con fechas relativas a hoy y a cualquier hora (también a las 00:05 y en domingo):
  * - La clase de Valeria de hoy, a la última hora en punto, ya empezada: su lista está abierta y sin marcar hasta que acabe
- *   el día, y en la app de las alumnas sale como «Ya pasó». Vienen Regina (su primera clase), Renata (su clase 10),
+ *   el día, y en la app de las alumnas sale como «Ya pasó». Vienen Regina (su primera clase), Marisol (su clase 10),
  *   Valentina (cumple años), Daniela y Jimena (su paquete vence en 3 días).
  * - Gabriela cumple años y hoy no viene. Lorena solo tomó su clase muestra. Mariana pidió una pausa, en revisión.
  * - La clase de Valeria de mañana, movida de 4:00 a 5:00 PM: un aviso sin leer en la campana de la coach. Va llena con las
@@ -80,22 +80,22 @@ export async function datosDelInicio(db: Db, { hoy, ahora, otra }: { hoy: string
   // Un año bisiesto: así también vale un 29 de febrero.
   const cumple = { birthDate: `1996-${hoy.slice(5)}` };
   const regina = await alumna('regina', 'Regina', '8');
-  const renata = await alumna('renata', 'Renata', '16', { startsOn: addDays(hoy, -10) });
+  const marisol = await alumna('marisol', 'Marisol', '16', { startsOn: addDays(hoy, -10) });
   const valentina = await alumna('valentina', 'Valentina', '8', cumple);
   const daniela = await alumna('daniela', 'Daniela', '8', { startsOn: addDays(hoy, -27) });
   const jimena = await alumna('jimena', 'Jimena', '8', { startsOn: addDays(hoy, -27) });
   await alumna('gabriela', 'Gabriela', '8', cumple);
   const lorena = await alumna('lorena', 'Lorena', 'muestra', { startsOn: addDays(hoy, -1) });
 
-  // Las nueve clases de antes de Renata, una por día y todas de Valeria: también llenan la semana de la coach. Daniela,
+  // Las nueve clases de antes de Marisol, una por día y todas de Valeria: también llenan la semana de la coach. Daniela,
   // Jimena y Lorena vinieron ayer.
   for (let n = 1; n <= 9; n++) {
     const id = await clase(addDays(hoy, -n), n % 2 ? '18:00' : '08:00', valeria, ahora);
-    await anotar(id, n === 1 ? [renata, daniela, jimena, lorena] : [renata], 'tomada');
+    await anotar(id, n === 1 ? [marisol, daniela, jimena, lorena] : [marisol], 'tomada');
   }
   await db.insert(creditMovement).values({ packageId: lorena.paquete, studentId: lorena.id, delta: -1, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba: su clase muestra, ya tomada' });
 
-  const deHoy = [regina, renata, valentina, daniela, jimena];
+  const deHoy = [regina, marisol, valentina, daniela, jimena];
   let h = Number(studioTime(ahora).slice(0, 2));
   const enPunto = () => `${String(h).padStart(2, '0')}:00`;
   while (h > 0 && !(await libre(hoy, enPunto()))) h--;
@@ -127,7 +127,7 @@ export async function datosDelInicio(db: Db, { hoy, ahora, otra }: { hoy: string
     claseDeHoy: { id: suClase, dia: hoy, hora: enPunto() },
     claseMovida: { id: movida, dia: manana, antes: '16:00', hora: '17:00' },
     claseCancelada: { id: canceladaId, ...cancelada },
-    alumnas: { regina: regina.id, renata: renata.id, mariana: mariana.id, natalia: natalia.id },
+    alumnas: { regina: regina.id, marisol: marisol.id, mariana: mariana.id, natalia: natalia.id },
   };
   writeFileSync(FIXTURE, JSON.stringify(fixture, null, 2));
 
@@ -146,5 +146,5 @@ export type DatosDelInicio = {
   claseDeHoy: { id: string; dia: string; hora: string };
   claseMovida: { id: string; dia: string; antes: string; hora: string };
   claseCancelada: { id: string; dia: string; hora: string };
-  alumnas: Record<'regina' | 'renata' | 'mariana' | 'natalia', string>;
+  alumnas: Record<'regina' | 'marisol' | 'mariana' | 'natalia', string>;
 };

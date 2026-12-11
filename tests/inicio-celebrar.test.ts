@@ -58,7 +58,8 @@ describe('la lectura', () => {
     await db.update(student).set({ birthDate: '1990-12-09', phone: '+52 998 333 4444' }).where(eq(student.id, ana));
     const r = await leerCelebrar(db, await makeEquipo(db, 'duena'), NOW);
     expect(r.map((x) => [x.alumna.id, x.sena, x.clase?.time ?? null])).toEqual([[sofia, 'primera', '09:00'], [paula, 'cumple', '18:00'], [ana, 'cumple', null]]);
-    expect(r[2].telefono).toBe('+52 998 333 4444');
+    // El teléfono solo viaja si su hoja lo enseña: de quien viene (Paula), no.
+    expect(r.map((x) => x.telefono)).toEqual([null, null, '+52 998 333 4444']);
   });
   it('la seña trae a la coach de su clase, con su nombre corto («con Mary Tere») y su foto (aquí, ninguna)', async () => {
     await db.update(teamMember).set({ name: 'Mary Tere' }).where(eq(teamMember.id, studio.coachId));

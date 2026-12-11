@@ -14,7 +14,7 @@ export type Celebrar = {
   numero: number | null;
   /** `coach.short` es el nombre de todos los días («con Mary Tere»); su foto va en el boleto de la hoja. */
   clase: { id: string; localDate: string; time: string; startsAt: Date; coach: CoachView } | null;
-  /** Solo con «Ver las alumnas». */
+  /** Solo de quien no viene (es lo que enseña su hoja) y solo con «Ver las alumnas». */
   telefono: string | null;
 };
 
@@ -57,7 +57,7 @@ function ordenar(a: Celebrar, b: Celebrar): number {
 
 /**
  * Para celebrar hoy (5.4). Gerencia y Recepción (`clases.ver_todas`): todas; la coach (`clases.ver_propias`): solo las
- * de sus clases de hoy. Quien cumple y no viene, y los teléfonos, solo con `alumnas.ver`. Orden: las que vienen por la
+ * de sus clases de hoy. Quien cumple y no viene, con su teléfono, solo con `alumnas.ver`. Orden: las que vienen por la
  * hora de su clase; al final las que no vienen, por nombre.
  */
 export async function leerCelebrar(db: DbOrTx, e: Equipo, now: Date): Promise<Celebrar[]> {
@@ -124,7 +124,7 @@ export async function leerCelebrar(db: DbOrTx, e: Equipo, now: Date): Promise<Ce
       sena: elegida?.sena ?? 'cumple', // sin seña de clase solo llega aquí quien cumple y no viene (la condición de arriba)
       numero: elegida?.numero ?? null,
       clase: elegida ? { id: elegida.clase.classId, localDate: elegida.clase.localDate, time: studioTime(elegida.clase.startsAt), startsAt: elegida.clase.startsAt, coach: coaches.get(elegida.clase.coachId)! } : null,
-      telefono: conFicha ? s.phone : null,
+      telefono: conFicha && !elegida ? s.phone : null,
     });
   }
   return out.sort(ordenar);

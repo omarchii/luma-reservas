@@ -9,8 +9,9 @@ import type { PermissionKey } from '@/lib/permissions/catalog';
 vi.mock('@/app/panel/clases/actions', () => ({}));
 
 const { VistaCelebrar } = await import('@/app/panel/inicio/celebrar');
-const { cuandoViene, seConfunde, senaEscrita, tituloDeHoja } = await import('@/app/panel/inicio/celebrar-textos');
+const { cuandoViene, senaEscrita, tituloDeHoja } = await import('@/app/panel/inicio/celebrar-textos');
 const { ContenidoCelebrar, destinosDeHoja } = await import('@/app/panel/inicio/hoja-celebrar');
+const { seConfunde } = await import('@/app/panel/inicio/nombres');
 const { TelefonoDeHoja } = await import('@/app/panel/inicio/telefono-de-hoja');
 
 const AHORA = new Date('2026-12-09T13:52:00Z'); // 8:52 del miércoles 9 en Cancún
@@ -45,9 +46,12 @@ describe('lo que dice cada una', () => {
     expect(CUATRO.map(senaEscrita)).toEqual(['primera clase', 'su clase 25', 'cumple años', 'cumple años']);
     expect(CUATRO.map(tituloDeHoja).map(leido)).toEqual(['Primera clase de Regina', 'Clase 25 de Sofía', 'Cumpleaños de Valentina', 'Cumpleaños de Gabriela']);
   });
-  it('dos con el mismo nombre se confunden; ella consigo misma, no', () => {
-    const otra = una('Regina', { alumna: { id: 'otra', name: 'Regina', lastName: 'Ríos', image: null } });
-    expect([primera, otra, meta].map((x) => seConfunde(x, [primera, otra, meta]))).toEqual([true, true, false]);
+  it('dos con el mismo nombre se confunden; ella consigo misma y las que también comparten apellido, no', () => {
+    const canul = { name: 'Regina', lastName: 'Canul' };
+    const rios = { name: 'Regina', lastName: 'Ríos' };
+    const sofia = { name: 'Sofía', lastName: 'Canul' };
+    expect([canul, rios, sofia].map((x) => seConfunde(x, [canul, rios, sofia]))).toEqual([true, true, false]);
+    expect(seConfunde(canul, [canul, { ...canul }, sofia])).toBe(false);
   });
 });
 
@@ -108,6 +112,12 @@ describe('su hoja (spec, sección 6)', () => {
     expect(h).toContain('Hoy no tiene clase: felicítala por mensaje.');
     expect(h).toContain('href="/ficha/a-Gabriela"');
     expect(h).not.toContain('Abrir su clase');
+  });
+  it('con un número incompleto no hay WhatsApp: pide llamarle, no escribirle', () => {
+    const h = dentro({ ...noViene, telefono: '884 1234' });
+    expect(h).toContain('href="tel:8841234"');
+    expect(h).toContain('Hoy no tiene clase: llámale para felicitarla.');
+    expect(h).not.toMatch(/mensaje|wa\.me/);
   });
   it('sin celular, o con algo que no es un teléfono: lo dice y no pide escribirle', () => {
     for (const telefono of [null, '', 'no tiene']) {

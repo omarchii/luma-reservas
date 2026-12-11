@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import { Avatar } from '@/components/kit/avatar';
 import type { Celebrar } from '@/lib/equipo/inicio/celebrar';
-import { cuandoViene, seConfunde, senaEscrita } from './celebrar-textos';
+import { cuandoViene, senaEscrita } from './celebrar-textos';
 import { HojaCelebrar, ICONO_SENA, destinosDeHoja, type DestinosDeHoja } from './hoja-celebrar';
 import { Marco } from './marco';
+import { seConfunde } from './nombres';
 import type { PropsVista } from './vistas';
 
 /**
@@ -29,7 +30,7 @@ export function VistaCelebrar({ datos, quien, permisos, destinos = destinosDeHoj
           <Una
             key={x.alumna.id}
             x={x}
-            conApellido={seConfunde(x, datos)}
+            conApellido={seConfunde(x.alumna, datos.map((y) => y.alumna))}
             alTocar={() => {
               setTocada(x);
               setAbierta(true);
@@ -37,7 +38,8 @@ export function VistaCelebrar({ datos, quien, permisos, destinos = destinosDeHoj
           />
         ))}
       </ul>
-      {tocada && <HojaCelebrar open={abierta} onOpenChange={setAbierta} x={tocada} quien={quien} permisos={permisos} destinos={destinos} />}
+      {/* Siempre montada: si naciera abierta, la primera vez aparecería de golpe. */}
+      <HojaCelebrar open={abierta} onOpenChange={setAbierta} x={tocada ?? datos[0]} quien={quien} permisos={permisos} destinos={destinos} />
     </Marco>
   );
 }

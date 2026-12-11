@@ -57,6 +57,7 @@ export function HojaCelebrar({ open, onOpenChange, ...p }: Omit<PropsContenido, 
 export function ContenidoCelebrar({ x, quien, permisos, destinos, alCerrar }: PropsContenido) {
   const { clase, alumna, sena, telefono } = x;
   const Icono = ICONO_SENA[sena];
+  const ligas = ligasDeTelefono(telefono);
   const abrir = clase
     ? destinos.clase && { href: destinos.clase(clase), texto: 'Abrir su clase' }
     : destinos.ficha && { href: destinos.ficha(alumna.id), texto: 'Abrir su ficha' };
@@ -69,10 +70,10 @@ export function ContenidoCelebrar({ x, quien, permisos, destinos, alCerrar }: Pr
     <Pie key="que-hacer" icono={<Icono aria-hidden />}>
       {QUE_HACER[sena]}
     </Pie>
-  ) : ligasDeTelefono(telefono) ? (
-    // Sin teléfono no se le puede escribir: «No tenemos su celular» va solo.
+  ) : ligas ? (
+    // Con un número incompleto no hay WhatsApp: solo queda llamar. Sin teléfono, «No tenemos su celular» va solo.
     <Pie key="que-hacer" icono={<Calendar aria-hidden />}>
-      Hoy no tiene clase: felicítala por mensaje.
+      Hoy no tiene clase: {ligas.whatsapp ? 'felicítala por mensaje' : 'llámale para felicitarla'}.
     </Pie>
   ) : null;
   return (

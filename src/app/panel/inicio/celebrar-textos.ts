@@ -19,6 +19,3 @@ export function senaEscrita({ sena, numero }: Celebrar): string {
 export function tituloDeHoja({ sena, numero, alumna }: Celebrar): string {
   return `${sena === 'cumple' ? 'Cumpleaños' : sena === 'meta' ? fijaN(`Clase ${numero}`) : 'Primera clase'} de ${alumna.name}`;
 }
-
-/** Hay otra con su mismo nombre en la tira: las dos llevan apellido. */
-export const seConfunde = (x: Celebrar, todas: readonly Celebrar[]) => todas.some((y) => y.alumna.name === x.alumna.name && y.alumna.id !== x.alumna.id);

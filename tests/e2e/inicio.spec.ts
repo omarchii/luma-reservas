@@ -266,12 +266,14 @@ test.describe('Para celebrar hoy', () => {
     test('quién viene por primera vez, quién llega a una meta y quién cumple años, venga o no', async ({ page }) => {
       await visit(page, '/panel');
       await expect(alumna(page, /^Regina/)).toHaveAccessibleName(`Regina, primera clase, A ${hora()}`);
-      await expect(alumna(page, /^Renata/)).toHaveAccessibleName(`Renata, su clase 10, A ${hora()}`);
+      await expect(alumna(page, /^Marisol/)).toHaveAccessibleName(`Marisol, su clase 10, A ${hora()}`);
       await expect(alumna(page, /^Valentina/)).toHaveAccessibleName(`Valentina, cumple años, A ${hora()}`);
       await expect(alumna(page, /^Gabriela/)).toHaveAccessibleName('Gabriela, cumple años, No viene hoy');
       // Quien no viene va al final, después de todas las que vienen.
       const textos = await seccion(page).getByRole('listitem').allInnerTexts();
-      expect(textos.findIndex((t) => t.includes('No viene hoy'))).toBeGreaterThan(textos.findLastIndex((t) => /A las? /.test(t)));
+      const ultimaQueViene = textos.findLastIndex((t) => /A las?\s\d/.test(t)); // `\s`: la hora lleva un espacio que no parte.
+      expect(ultimaQueViene).toBeGreaterThanOrEqual(0);
+      expect(textos.findIndex((t) => t.includes('No viene hoy'))).toBeGreaterThan(ultimaQueViene);
       await revisarAccesibilidad(page);
     });
     test('en computadora bajan de renglón: ninguna se sale de su tarjeta', async ({ page, isMobile }) => {
@@ -305,7 +307,7 @@ test.describe('Para celebrar hoy', () => {
     test.use({ storageState: COACH_INICIO });
     test('solo las que vienen a sus clases', async ({ page }) => {
       await visit(page, '/panel');
-      for (const nombre of [/^Regina/, /^Renata/, /^Valentina/]) await expect(alumna(page, nombre)).toBeVisible();
+      for (const nombre of [/^Regina/, /^Marisol/, /^Valentina/]) await expect(alumna(page, nombre)).toBeVisible();
       await expect(seccion(page).getByText('No viene hoy')).toHaveCount(0);
       await expect(alumna(page, /^Gabriela/)).toHaveCount(0);
     });
@@ -342,12 +344,19 @@ test.describe('Las hojas del Inicio', () => {
         await expect(page.getByRole('dialog')).toHaveCount(0);
         await expect(tocar(page, /^Gabriela/)).toBeFocused();
       });
+      test('sube desde abajo (o aparece suave) también la primera vez que se abre', async ({ page }) => {
+        await visit(page, '/panel/muestrario/inicio?estado=celebrar');
+        await page.evaluate(() => document.addEventListener('transitionrun', (e) => void ((e.target as Element).matches('[role="dialog"]') && (document.documentElement.dataset.entro = 'si'))));
+        await tocar(page, /^Regina/).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await expect(page.locator('html')).toHaveAttribute('data-entro', 'si');
+      });
       test('si viene: el boleto de su clase y qué hacer', async ({ page }) => {
         const { claseDeHoy: c } = datosDelInicio();
         await visit(page, '/panel');
         for (const [quien, titulo, frase] of [
           [/^Regina/, 'Primera clase de Regina', 'Recíbela y enséñale el reformer.'],
-          [/^Renata/, 'Clase 10 de Renata', 'Es una meta de Tu camino: felicítala.'],
+          [/^Marisol/, 'Clase 10 de Marisol', 'Es una meta de Tu camino: felicítala.'],
           [/^Valentina/, 'Cumpleaños de Valentina', 'Felicítala cuando llegue.'],
         ] as const) {
           await tocar(page, quien).click();
