@@ -1,10 +1,9 @@
 'use client';
 
-import { Clock, Info, WifiOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { AButton } from '@/components/alumna/button';
 import { ASinInternet } from '@/components/alumna/button-error';
-import { ACodeInput } from '@/components/alumna/code-input';
+import { ACodeError, ACodeInput, BLOQUE_CODIGO, LIGAS_CODIGO } from '@/components/alumna/code-input';
 import { ASheetHeader } from '@/components/alumna/sheet';
 import { ATextLink } from '@/components/alumna/text-link';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
@@ -13,11 +12,6 @@ import { cn } from '@/lib/utils';
 
 /** Cuánto espera para poder pedir otro código. */
 const RESEND_SECONDS = 30;
-/**
- * De 600 a 1023 px (D-58, tableta) las casillas y su renglón («Reenviar…» y «Cambiar correo») van en un bloque de 376
- * al centro: casillas de 56 × 60. En celular y en la ventana de computadora, a todo lo ancho como siempre.
- */
-const BLOQUE_CODIGO = 'w-full min-[600px]:max-lg:mx-auto min-[600px]:max-lg:max-w-[376px]';
 const offline = (): { error: AuthError } => ({ error: {} });
 
 type Props = {
@@ -29,7 +23,7 @@ type Props = {
 
 /**
  * Escribe tu código (renglón 3 de computadora). Al sexto número entra sola, sin botón. Si el código no es, las
- * casillas se sacuden y el aviso va pegado a ellas, en tierra (`codigoErrPc` con «pegado a las casillas»).
+ * casillas se sacuden y el aviso va pegado a ellas, en tierra; lo que escriba después empieza de nuevo (`ACodeInput`).
  */
 export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
   const [code, setCode] = useState('');
@@ -38,6 +32,9 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
   const [errorCode, setErrorCode] = useState<string | undefined>(undefined);
   // El código se mandó solo y no hubo respuesta (sin internet): el aviso bajo las casillas lleva el ícono de red.
   const [errorOffline, setErrorOffline] = useState(false);
+  // El código que el servidor ya dijo que no es: el mismo no se vuelve a mandar. Con cualquier otro error (sin internet, el
+  // servidor falló, muchos intentos por minuto) no se supo, y pegarlo otra vez sí lo manda.
+  const [rejected, setRejected] = useState<string | null>(null);
   // El código ya no sirve (venció o se acabaron los intentos): las casillas se apagan y toca pedir otro.
   const [dead, setDead] = useState(false);
   // Pedir otro código falló sin internet: el botón queda marcado.
@@ -61,8 +58,8 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
     wasDead.current = dead;
   }, [dead]);
 
-  // Tras un código equivocado, el foco vuelve al cuadro con los números seleccionados: al escribir, el primero los
-  // reemplaza. Va en un efecto (corre después del render en el que `busy` vuelve a false): en el render anterior el
+  // Tras un código equivocado, el foco vuelve al cuadro con los números seleccionados: lo que escriba los reemplaza
+  // (`ACodeInput` los quita aunque la selección se pierda). Va en un efecto (corre después del render en el que `busy` vuelve a false): en el render anterior el
   // cuadro sigue deshabilitado y el foco no se queda.
   const [refocus, setRefocus] = useState(0);
   useEffect(() => {
@@ -85,6 +82,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
       setError(authMessage(failed));
       setErrorCode(failed.code);
       setErrorOffline(!failed.status);
+      if (failed.code === 'INVALID_OTP') setRejected(value);
       if (failed.code === 'OTP_EXPIRED' || failed.code === 'TOO_MANY_ATTEMPTS') {
         setDead(true);
         setShake((n) => n + 1);
@@ -122,6 +120,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
     }
     setError(null);
     setDead(false);
+    setRejected(null);
     setCode('');
     setSentAgain(true);
     setWait(RESEND_SECONDS);
@@ -130,14 +129,14 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
   return (
     <>
       <ASheetHeader title="Escribe tu código." lead={`Lo mandamos a ${email}.`} />
-      <div className={cn('flex flex-col gap-3', BLOQUE_CODIGO)}>
-        <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} shake={shake} errorId={error ? 'codigo-error' : undefined} />
+      <div className="flex flex-col gap-3">
+        <div className={BLOQUE_CODIGO}>
+          <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} retry={code !== rejected} shake={shake} errorId={error ? 'codigo-error' : undefined} />
+        </div>
         {error ? (
-          <p id="codigo-error" role="alert" className="flex items-center justify-center gap-2 text-sm leading-[1.4] font-medium text-em">
-            {errorOffline ? <WifiOff aria-hidden className="size-4 shrink-0" strokeWidth={1.8} /> : errorCode === 'OTP_EXPIRED' ? <Clock aria-hidden className="size-4 shrink-0" strokeWidth={1.8} /> : <Info aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />}
-            {/* `.cod-m>span`: a la izquierda, junto a su ícono, y partido parejo. */}
-            <span className="text-balance">{error}</span>
-          </p>
+          <ACodeError id="codigo-error" icon={errorOffline ? 'red' : errorCode === 'OTP_EXPIRED' ? 'reloj' : 'info'}>
+            {error}
+          </ACodeError>
         ) : null}
       </div>
       <p role="status" className="text-center text-sm text-(--a-txt2) empty:hidden">
@@ -157,7 +156,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
         </>
       ) : (
         <div className={cn('flex flex-col gap-2', BLOQUE_CODIGO)}>
-          <div className="flex items-center justify-between gap-3">
+          <div className={LIGAS_CODIGO}>
             {wait > 0 && !error ? (
               <span className="text-sm text-(--a-txt2)">{`Reenviar en 0:${String(wait).padStart(2, '0')}`}</span>
             ) : (

@@ -98,8 +98,10 @@ test.describe('Tableta (D-58)', () => {
     expect(casillas.width).toBe(376);
     expect(casillas.x).toBe(196);
     const cambiar = await caja(hoja.getByRole('button', { name: 'Cambiar correo' }));
-    // «Cambiar correo» cierra el renglón del bloque de 376, no el de la hoja.
-    expect(cambiar.x + cambiar.width).toBeCloseTo(572, 0);
+    // «Reenviar…» y «Cambiar correo», juntas al centro de la hoja (384) y a 40 px una de otra (D-60).
+    const reenviar = await caja(hoja.getByText(/^Reenviar en 0:\d\d$/));
+    expect(cambiar.x - (reenviar.x + reenviar.width)).toBeCloseTo(40, 0);
+    expect((reenviar.x + cambiar.x + cambiar.width) / 2).toBeCloseTo(384, 0);
 
     await ancho(page, 390);
     await esHoja(page, hoja);
@@ -119,17 +121,46 @@ test.describe('Tableta (D-58)', () => {
     expect((await caja(hoja)).y).toBe(0);
   });
 
-  test('a 768, al bajar la lista de países el buscador queda a 12 px del borde de la ventana, como en celular', async ({ page }) => {
+  test('a 768, al bajar la lista de países el buscador se queda pegado arriba, de orilla a orilla y con su línea; en celular, a 12 px', async ({ page }) => {
     await ancho(page, 768);
     const hoja = await cuentaNueva(page, 'tableta-paises');
     await hoja.getByRole('button', { name: /^País: México, \+52/ }).click();
     const buscador = page.getByRole('combobox', { name: 'Busca tu país' }).locator('xpath=ancestor::label');
+    const flecha = hoja.getByRole('button', { name: 'Regresar a tus datos' });
     await expect(buscador).toBeVisible();
-    for (const w of [768, 390]) {
-      await ancho(page, w);
-      await hoja.evaluate((h) => h.scrollTo(0, 600));
-      await expect.poll(async () => Math.round((await caja(buscador)).y - (await caja(hoja)).y)).toBe(12);
-    }
+    // Recién abierta (parte F de la 4c): la flecha de 36, el campo de 54 a 12 de ella y la lista a 8, sin línea.
+    const [f, b, mx] = await Promise.all([caja(flecha), caja(buscador), caja(page.getByRole('option', { name: /^México/ }))]);
+    expect([f.width, b.height, b.width].map(Math.round)).toEqual([36, 54, 448]);
+    expect([b.y - f.y - f.height, mx.y - b.y - b.height].map(Math.round)).toEqual([12, 8]);
+    // Lo que se ve detrás del buscador: nada, o su fondo con la línea (dónde empieza y termina, contra la ventana).
+    const fondo = () =>
+      buscador.evaluate((l) => {
+        const pieza = l.parentElement!;
+        const estilo = getComputedStyle(pieza, '::before');
+        if (estilo.content === 'none') return null;
+        const p = pieza.getBoundingClientRect();
+        const h = pieza.closest('[role="dialog"]')!.getBoundingClientRect();
+        const lado = (x: string) => parseFloat(x);
+        return {
+          arriba: Math.round(p.top + lado(estilo.top) - h.top),
+          orillas: [Math.round(p.left + lado(estilo.left) - h.left), Math.round(h.right - p.right + lado(estilo.right))],
+          bajoElCampo: Math.round(p.bottom - lado(estilo.bottom) - l.getBoundingClientRect().bottom),
+          linea: estilo.borderBottomWidth,
+          color: estilo.backgroundColor === getComputedStyle(pieza.closest('[role="dialog"]')!).backgroundColor,
+        };
+      });
+    expect(await fondo()).toBeNull();
+    const bajar = (y: number) => hoja.evaluate((h, a) => h.scrollTo(0, a), y);
+    await bajar(600);
+    await expect.poll(async () => Math.round((await caja(buscador)).y - (await caja(hoja)).y)).toBe(16);
+    // 12 bajo el campo y 1 de la línea.
+    await expect.poll(fondo).toEqual({ arriba: 0, orillas: [0, 0], bajoElCampo: 13, linea: '1px', color: true });
+    await bajar(0);
+    await expect.poll(fondo).toBeNull();
+    // En celular, como siempre.
+    await ancho(page, 390);
+    await bajar(600);
+    await expect.poll(async () => Math.round((await caja(buscador)).y - (await caja(hoja)).y)).toBe(12);
   });
 
   test('«Sin conexión» (página suelta) va en la misma columna de 560; a 390 y en computadora queda igual', async ({ page }) => {

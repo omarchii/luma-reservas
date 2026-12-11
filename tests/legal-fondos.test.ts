@@ -26,6 +26,14 @@ describe('partesQueCambiaron', () => {
   it('la introducción cuenta como una parte: «Introducción»', () => {
     expect(partesQueCambiaron(doc([['Reservas', 'a']]), { ...doc([['Reservas', 'a']]), intro: 'Otra.' })).toEqual(['Introducción']);
   });
+  // Como las secciones que se quitaron: la tarjeta nombra solo lo que puede leer en el texto nuevo.
+  it('si la introducción se quitó, no cuenta; si se pone una donde no había, sí', () => {
+    const con = doc([['Reservas', 'a']]);
+    const sin = { ...con, intro: '' };
+    expect(partesQueCambiaron(con, sin)).toEqual([]);
+    expect(partesQueCambiaron(sin, con)).toEqual(['Introducción']);
+    expect(partesQueCambiaron(con, { ...doc([['Reservas', 'b']]), intro: '' })).toEqual(['Reservas']);
+  });
 });
 
 describe('siguienteVersion', () => {

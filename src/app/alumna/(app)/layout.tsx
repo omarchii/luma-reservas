@@ -12,6 +12,7 @@ import { db } from '@/db';
 import { metaEspera } from '@/lib/alumna/espera-textos';
 import { coachViews } from '@/lib/alumna/horario';
 import { ALUMNA_PATH_HEADER } from '@/lib/alumna/host';
+import { TERMS_URL } from '@/lib/alumna/legal';
 import { pendingGoal } from '@/lib/alumna/metas';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { safeReturn } from '@/lib/alumna/safe-return';
@@ -35,6 +36,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (alumna.firstTime) {
     // Le falta un paso: a terminarlo, y de ahí de regreso a donde iba (safeReturn deja pasar solo rutas de la app).
     const volver = safeReturn((await headers()).get(ALUMNA_PATH_HEADER));
+    // Menos Términos y privacidad: las ligas de la casilla de Tus datos los abren antes de aceptarlos (D-62). Van sueltos,
+    // como sin cuenta.
+    if (volver.split('?')[0] === TERMS_URL) return children;
     redirect(volver === '/' ? '/entrar' : `/entrar?volver=${encodeURIComponent(volver)}`);
   }
   if (alumna.textosPendientes) {

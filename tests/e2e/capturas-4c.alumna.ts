@@ -1,11 +1,12 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { ALUMNA, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, PANEL_URL, abrirUnaClase, correoDe, cuentaNueva, entrarComo, escribirCodigo, esComputadora, llenarDatos, pedirCodigo, visit } from './alumna-helpers';
+import { ALUMNA, CODIGO, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, PANEL_URL, abrirUnaClase, correoDe, cuentaNueva, entrarComo, escribirCodigo, esComputadora, llenarDatos, marcarTerminos, pedirCodigo, visit } from './alumna-helpers';
 import { fotoFija } from './capturas-comun';
 
 // Las fotos que le faltaban a la red para la 4c (la app de las alumnas, D-60 a D-63): las pantallas que el dibujo de la 3e
 // pone a 360, 768, 1024 y 1440 px, más la 404 del panel. Los otros archivos de capturas toman 390 y 1280; éste suma los
-// anchos que no tenían, con lo que la app enseña hoy. Los estados que todavía no existen (la casilla de Términos, las dos
-// 404 nuevas) los suma la tarea que los construye. Solo con CAPTURAS=1; quedan en fidelidad/alumna/
+// anchos que no tenían, con lo que la app enseña hoy, y la casilla de Términos de «¿Cómo te llamas?» (D-62) en sus tres
+// estados a 390, 768 y 1280. Los estados que todavía no existen (las dos 404 nuevas) los suma la tarea que los construye.
+// Solo con CAPTURAS=1; quedan en fidelidad/alumna/
 // (no va a git), como `4c-<nombre>-<ancho>.png`.
 //
 // Se corre sola, con su propia base recién preparada:
@@ -56,6 +57,31 @@ async function abrirTuClase(page: Page) {
   await expect(page.getByRole('dialog').getByText('Tu clase.')).toBeVisible();
 }
 
+/** «¿Cómo te llamas?» con sus datos y la casilla de Términos en sus tres estados: sin marcar, con su error y marcada. */
+async function tusDatosConCasilla(page: Page) {
+  const hoja = page.getByRole('dialog');
+  await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+  await hoja.getByLabel('Nombre', { exact: true }).fill('Sofía');
+  await hoja.getByLabel('Apellido').fill('Martínez');
+  await hoja.getByLabel('Celular', { exact: true }).fill('9982145530');
+  await hoja.getByLabel('Día').fill('14');
+  await hoja.getByLabel('Mes').selectOption('03');
+  await hoja.getByLabel('Año').fill('1994');
+  await foto(page, 'tus-datos');
+  await hoja.getByRole('button', { name: 'Continuar' }).click();
+  await expect(hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para crear tu cuenta.' })).toBeVisible();
+  await foto(page, 'tus-datos-sin-casilla');
+  await marcarTerminos(hoja);
+  await foto(page, 'tus-datos-marcada');
+  return hoja;
+}
+
+test('a 390 y a 1280, la casilla de Términos en «¿Cómo te llamas?»', async ({ page }, info) => {
+  await page.setViewportSize(info.project.name === 'alumna-computadora' ? { width: 1280, height: 800 } : { width: 390, height: 844 });
+  await cuentaNueva(page, 'c4c-casilla');
+  await tusDatosConCasilla(page);
+});
+
 // --- 768: la tableta, desde el proyecto del teléfono ---
 
 test.describe('a 768, la primera vez', () => {
@@ -75,15 +101,7 @@ test.describe('a 768, la primera vez', () => {
     await foto(page, 'codigo-equivocado');
 
     await escribirCodigo(page);
-    const hoja = page.getByRole('dialog');
-    await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
-    await hoja.getByLabel('Nombre', { exact: true }).fill('Sofía');
-    await hoja.getByLabel('Apellido').fill('Martínez');
-    await hoja.getByLabel('Celular', { exact: true }).fill('9982145530');
-    await hoja.getByLabel('Día').fill('14');
-    await hoja.getByLabel('Mes').selectOption('03');
-    await hoja.getByLabel('Año').fill('1994');
-    await foto(page, 'tus-datos');
+    const hoja = await tusDatosConCasilla(page);
     // La lista de países, ya bajada: el buscador se queda arriba y nada se asoma sobre él.
     await hoja.getByRole('button', { name: /^País: México, \+52/ }).click();
     await expect(page.getByRole('combobox', { name: 'Busca tu país' })).toBeVisible();
@@ -143,6 +161,10 @@ test.describe('a 768, con Sofía', () => {
     const codigo = page.getByRole('dialog', { name: 'Escribe tu código.' });
     await expect(codigo).toBeVisible();
     await foto(page, 'correo-2');
+    await codigo.getByLabel('Tu código de 6 números').fill(String(CODIGO) === '111111' ? '222222' : '111111');
+    await expect(codigo.getByRole('alert').filter({ hasText: 'Mmm, ese código no coincide.' })).toBeVisible();
+    await expect(page.locator('#codigo')).toBeFocused();
+    await foto(page, 'correo-2-mal');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
 

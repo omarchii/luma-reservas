@@ -26,7 +26,7 @@ const { saveProfileAction } = await import('@/app/alumna/_acciones/perfil');
 const { skipHealthAction } = await import('@/app/alumna/_acciones/salud');
 const { markAllNoticesReadAction } = await import('@/app/alumna/_acciones/avisos');
 
-const DATOS = { name: 'Sofía', lastName: 'Martínez', phone: '998 214 5530', birthDate: '1995-03-14' };
+const DATOS = { name: 'Sofía', lastName: 'Martínez', phone: '998 214 5530', birthDate: '1995-03-14', aceptaTerminos: true };
 let db: Db;
 
 beforeEach(async () => {

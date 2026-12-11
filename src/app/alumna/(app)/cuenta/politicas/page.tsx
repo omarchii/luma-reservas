@@ -16,9 +16,9 @@ import { cn } from '@/lib/utils';
 export const metadata: Metadata = { title: 'Términos y privacidad' };
 
 /**
- * Términos y privacidad (`/cuenta/politicas`, `?ver=privacidad`). Abre también sin cuenta: Entrar lleva aquí antes
- * de que haya sesión. Por eso no llama `requireAlumna()`: el layout de `(app)` ya la deja sin armazón si no hay sesión,
- * y con la primera vez a medias la manda a Entrar (por eso Conócete no lleva aquí).
+ * Términos y privacidad (`/cuenta/politicas`, `?ver=privacidad`). Abre también sin cuenta y con la primera vez a medias:
+ * la casilla de Tus datos lleva aquí antes de aceptarlos (D-62). Por eso no llama `requireAlumna()`: en los dos casos el
+ * layout de `(app)` la deja sin armazón.
  */
 export default async function PoliticasPage({ searchParams }: { searchParams: Promise<{ ver?: string | string[] }> }) {
   const [{ ver }, alumna] = await Promise.all([searchParams, getAlumna()]);
@@ -27,19 +27,22 @@ export default async function PoliticasPage({ searchParams }: { searchParams: Pr
   const doc = tab === 'privacidad' ? privacidad : terminos;
   const ids = anclasDe(doc.secciones.map((s) => s.titulo));
   const secciones = doc.secciones.map((s, i) => ({ id: ids[i], titulo: s.titulo }));
-  const cuerpo = <PoliticasCuerpo tab={tab} doc={doc} contacto={contacto} />;
+  const suelta = !alumna || !!alumna.firstTime;
+  const cuerpo = <PoliticasCuerpo tab={tab} doc={doc} contacto={contacto} suelta={suelta} />;
 
-  if (!alumna) {
-    // Sin cuenta: la marca y «Entrar» (`btn sec xs`: 16 px a los lados en celular y 24 en computadora), como la cabecera
+  if (suelta) {
+    // Con la primera vez a medias ya entró: solo la marca. Sin cuenta: la marca y «Entrar» (`btn sec xs`: 16 px a los lados en celular y 24 en computadora), como la cabecera
     // del horario sin cuenta (vitrina.tsx). `.cab` del dibujo: 16 px arriba y abajo, y 32 entre piezas en computadora.
     return (
       <div className="min-h-dvh bg-background">
         <header className="mx-auto flex w-full max-w-[1280px] items-center gap-3 px-5 pt-[calc(env(safe-area-inset-top)+16px)] pb-4 lg:min-h-20 lg:gap-8 lg:px-20">
           <Marca />
           <span className="flex-1" />
-          <Link href="/entrar" className={cn(aButton({ variant: 'outline', size: 'sm' }), 'px-4 lg:px-6')}>
-            Entrar
-          </Link>
+          {alumna ? null : (
+            <Link href="/entrar" className={cn(aButton({ variant: 'outline', size: 'sm' }), 'px-4 lg:px-6')}>
+              Entrar
+            </Link>
+          )}
         </header>
         {/* `.f2-pols-g`: en computadora, el texto y el índice juntos al centro. */}
         <main className="mx-auto w-full px-5 pt-2 pb-10 lg:grid lg:max-w-[1200px] lg:grid-cols-[minmax(0,620px)_260px] lg:items-start lg:justify-center lg:gap-[72px] lg:px-10 lg:pt-8 lg:pb-[72px]">

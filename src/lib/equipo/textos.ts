@@ -10,7 +10,7 @@ import { notices } from '@/lib/booking/notices';
 import { studioDate } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { MAX_FONDOS, partesQueCambiaron, siguienteVersion } from '@/lib/legal/fondos';
-import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY, getLegalTexts, legalDocumentSchema, legalTextsSchema, textosDe, type LegalDocument, type LegalTexts } from '@/lib/legal/texts';
+import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY, getLegalTexts, legalDocumentSchema, legalTextsSchema, terminosSchema, textosDe, type LegalDocument, type LegalTexts } from '@/lib/legal/texts';
 import { puede, type Equipo } from './acceso';
 
 /*
@@ -60,7 +60,7 @@ export async function leerTextos(db: DbOrTx, e: Equipo): Promise<LecturaTextos> 
 const comun = { tipo: z.enum(['correccion', 'fondo']), marca: z.string().min(1).max(200) };
 const documentoSinFecha = legalDocumentSchema.omit({ actualizado: true });
 export const guardarTextoSchema = z.discriminatedUnion('documento', [
-  z.object({ documento: z.literal('terminos'), contenido: documentoSinFecha, ...comun }),
+  z.object({ documento: z.literal('terminos'), contenido: terminosSchema.omit({ actualizado: true }), ...comun }),
   z.object({ documento: z.literal('privacidad'), contenido: documentoSinFecha, ...comun }),
   z.object({ documento: z.literal('permisoSalud'), contenido: legalTextsSchema.shape.permisoSalud.pick({ texto: true }), ...comun }),
 ]);

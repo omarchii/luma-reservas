@@ -1,11 +1,10 @@
 'use client';
 
-import { ArrowLeft } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { updateProfileAction } from '@/app/alumna/_acciones/perfil';
 import { AButton } from '@/components/alumna/button';
 import { ASinInternet } from '@/components/alumna/button-error';
-import { CountryList } from '@/components/alumna/country-list';
+import { CountryList, RegresarDePaises } from '@/components/alumna/country-list';
 import { ET } from '@/components/alumna/et';
 import { AField, AFieldError, AInput, A_SELECT } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
@@ -123,14 +122,7 @@ function CuerpoDato({ dato, datos, onClose, onListo }: Props & { dato: DatoId })
         }}
       >
         <ASheetHeader title="¿De dónde es tu número?" />
-        <button
-          type="button"
-          aria-label="Regresar a tu celular"
-          onClick={() => setView('dato')}
-          className="grid size-11 shrink-0 place-items-center self-start rounded-full border border-(--a-field) bg-(--a-card) text-ink outline-none transition-colors hover:border-ink focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none"
-        >
-          <ArrowLeft aria-hidden className="size-[18px]" strokeWidth={1.6} />
-        </button>
+        <RegresarDePaises label="Regresar a tu celular" onClick={() => setView('dato')} />
         <CountryList options={options} selected={country} onPick={pickCountry} variant="hoja" />
       </div>
     );

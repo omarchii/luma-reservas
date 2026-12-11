@@ -14,7 +14,13 @@ import { EmailStep } from './email-step';
 import { InAppStep } from './in-app-step';
 import { ProfileStep } from './profile-step';
 
-export type Account = { email: string; name: string; lastName: string };
+export type Account = {
+  email: string;
+  name: string;
+  lastName: string;
+  /** Ya aceptó Términos y Privacidad: Tus datos no le enseña la casilla. */
+  terminosAceptados: boolean;
+};
 
 /** Lo que recibe la pantalla de un paso de la primera vez. */
 export type StepScreenProps = {
@@ -24,7 +30,7 @@ export type StepScreenProps = {
   next: string;
   /** El texto del permiso de salud (Conócete). */
   consentText: string;
-  /** La versión de Términos y Privacidad que se enseñó al cargar Entrar: Tus datos la manda al aceptarlos. */
+  /** La versión de Términos y Privacidad que se enseñó al cargar Entrar: Tus datos la manda al aceptarlos con la casilla. */
   termsVersion: string;
   /** Terminó su paso: pregunta qué sigue. */
   onDone: () => Promise<void>;
@@ -66,7 +72,7 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
   // Dentro de Instagram o Facebook, primero «Ábrela en tu navegador»; si prefiere seguir aquí, pasa al correo.
   const [stayHere, setStayHere] = useState(false);
   const [email, setEmail] = useState(start?.account.email ?? '');
-  const [account, setAccount] = useState<Account>(start?.account ?? { email: '', name: '', lastName: '' });
+  const [account, setAccount] = useState<Account>(start?.account ?? { email: '', name: '', lastName: '', terminosAceptados: false });
 
   // Con la página completa, no con el enrutador: así lo que sigue se pinta ya con (o sin) su sesión.
   const go = (to: string) => window.location.assign(to);
@@ -78,7 +84,7 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
     const state = await entryStateAction().catch(() => null);
     if (!state) return go(entrar);
     if (!state.step) return go(next);
-    setAccount({ email: state.email, name: state.name, lastName: state.lastName });
+    setAccount({ email: state.email, name: state.name, lastName: state.lastName, terminosAceptados: state.terminosAceptados });
     setView({ kind: 'paso', step: state.step });
   }
 
