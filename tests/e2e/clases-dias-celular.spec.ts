@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { fotoFija } from './capturas-comun';
 import { DUENA, datosClases, enClases, revisarAccesibilidad, visit } from './helpers';
 
 // Los días en celular y «Abrir ya» (plan de Hoy y Clases, B4).
@@ -60,6 +61,17 @@ test.describe('la tira', () => {
       const despues = await lugar(page);
       expect(antes.entero && antes.asoma >= 10, `${f}: ${JSON.stringify(antes)}`).toBe(true);
       expect(Math.abs(antes.x - despues.x), `${f}: de ${antes.x} a ${despues.x}`).toBeLessThanOrEqual(2);
+    }
+  });
+
+  test('la foto de página entera no descoloca la tira (`fotoFija`): si no, la captura enseña otros días', async ({ page }, info) => {
+    for (const f of [datosClases().visto.dia, datosClases().sinAbrir.dia]) {
+      await visit(page, enClases({ dia: f }));
+      const donde = () => tira(page).evaluate((t) => Math.round(t.scrollLeft));
+      const antes = await donde();
+      await fotoFija(page, info.outputPath(`${f}.png`), { fullPage: true });
+      expect(await donde(), f).toBe(antes);
+      await expect(elegido(page)).toBeInViewport({ ratio: 1 });
     }
   });
 
