@@ -1,7 +1,7 @@
 'use client';
 
 /* eslint-disable @next/next/no-img-element -- las fotos ya salen recortadas y comprimidas del almacén, como en el resto del panel */
-import { CalendarX2, CircleX, Clock, Lock, Plus } from 'lucide-react';
+import { CalendarX, CircleX, Clock, Lock, Plus } from 'lucide-react';
 import Link from 'next/link';
 import type { MouseEvent } from 'react';
 import { Entra } from '@/components/kit/entra';
@@ -35,7 +35,7 @@ import {
   type EstadoDelDia,
 } from '@/lib/panel/clases/dia';
 import { hrefClases, lunesDe } from '@/lib/panel/clases/direccion';
-import { lugaresDeClase } from '@/lib/panel/lugares';
+import { lugaresDeClase, sinLista } from '@/lib/panel/lugares';
 import { diaDeLaClase } from '@/lib/panel/reservar';
 import { cn } from '@/lib/utils';
 import { useContextoDeClases, useHojasDeClases, type ParteDelDia } from './contexto';
@@ -157,7 +157,7 @@ export function VistaDia({ dia, clases, error, claseAbierta }: VistaDiaProps) {
         />
       ) : aLaVista.length === 0 && !cierre ? (
         <Tropiezo
-          icono={<CalendarX2 aria-hidden />}
+          icono={<CalendarX aria-hidden />}
           {...fraseVacio({ pasado: estado === 'pasado', esCoach, descansa: ventana.descansa.includes(weekdayOf(dia)), nombreDia: nombreDelDia(dia) })}
           accion={
             puedeAbrir && (
@@ -347,14 +347,15 @@ function PieDelDia({ estado }: { estado: EstadoDelDia }) {
 
 /**
  * La hora (`d-h`, libre-d.css:7-8): serif, y «AM» en Outfit 600 de 12, apagado (en lo que va sobre arena, en carbón). Tachada, a
- * .55 (sobre arena, .6) y no al .5 del dibujo: la letra grande pide 3:1; «AM», que es chica, se queda en su gris.
+ * .55 (sobre arena, .6) y no al .5 del dibujo: la letra grande pide 3:1; «AM», que es chica, se queda en su gris y con su
+ * propia raya (`inline-block`): la de la hora le pasaría por abajo. `leading-none` va al final: antes del tamaño, `cn` lo quita.
  */
 function Hora({ time, tachada, sobreArena, className }: { time: string; tachada?: boolean; sobreArena?: boolean; className: string }) {
   const [hm, ap] = timeLabel(time).split(' ');
   return (
-    <b className={cn('font-heading leading-none font-normal whitespace-nowrap', tachada && 'line-through decoration-[1.5px]', tachada && (sobreArena ? 'text-ink/60 decoration-ink/60' : 'text-ink/55 decoration-ink/55'), className)}>
+    <b className={cn('font-heading font-normal whitespace-nowrap', tachada && 'line-through decoration-[1.5px]', tachada && (sobreArena ? 'text-ink/60 decoration-ink/60' : 'text-ink/55 decoration-ink/55'), className, 'leading-none')}>
       {hm}
-      <span className={cn('ml-[0.3125rem] font-sans text-[0.75rem] font-semibold tracking-[.12em]', sobreArena ? 'text-ink' : 'text-muted-ink')}>{ap}</span>
+      <span className={cn('ml-[0.3125rem] font-sans text-[0.75rem] font-semibold tracking-[.12em]', sobreArena ? 'text-ink' : 'text-muted-ink', tachada && 'inline-block line-through decoration-1')}>{ap}</span>
     </b>
   );
 }
@@ -390,7 +391,7 @@ function LaQueSigue({ clase: c, esCoach, abierta }: { clase: ClaseEquipo; esCoac
   const { abrirClase, ahora } = useContextoDeClases();
   const cuando = cuandoEmpieza(c, ahora, 'celular'); // el del celular también en computadora, como el dibujo
   const queda = quedanDeClase(c, 'hoy');
-  const quien = esCoach ? `Tu clase · ${etiquetaDeLugares(c, 'hoy', true)}` : `con ${c.coach.first}`;
+  const quien = esCoach ? `Tu clase · ${etiquetaDeLugares(c, 'hoy', true)}` : `con ${c.coach.short}`;
   return (
     <Link
       href={hrefClases({ dia: c.localDate, clase: c.id })}
@@ -441,9 +442,10 @@ function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEqui
   const lugares = etiquetaDeLugares(c, estado, esCoach);
   const queda = quedanDeClase(c, estado);
   // A la coach, sus alumnas en lugar de su propio nombre; de una cancelada no queda nadie que contar.
-  const quien = !esCoach ? `con ${c.coach.first}` : cancelada ? null : lugares;
+  const quien = !esCoach ? `con ${c.coach.short}` : cancelada ? null : lugares;
   const fondo = abierta ? 'bg-card' : 'bg-arena';
-  const figura = <FiguraLugares lugares={lugaresDeClase(c)} pasada={c.terminada} etiqueta={`Clase de ${laHora(c.time)}`} />;
+  // Sin su lista, los lugares van tomados y no como si todas hubieran llegado.
+  const figura = <FiguraLugares lugares={lugaresDeClase(sinLista(c, estado === 'hoy') ? { ...c, terminada: false } : c)} etiqueta={`Clase de ${laHora(c.time)}`} />;
   const marcaCancelada = (
     <span className="inline-flex items-center gap-[0.4375rem] text-[0.875rem] whitespace-nowrap text-muted-ink">
       <CircleX aria-hidden className="size-[1.125rem]" strokeWidth={1.8} /> Cancelada
@@ -451,7 +453,8 @@ function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEqui
   );
   const enFicha = queda ?? (esCoach ? null : lugares);
   // Junto a la figura de la ficha, lo que no se haya dicho arriba: a la coach, «Llegaron 3» ya va en lugar de su nombre.
-  const junto = queda ? etiquetaDeLugares(c, estado, false) : cuando && !esCoach ? lugares : null;
+  const cuantos = etiquetaDeLugares(c, estado, false);
+  const junto = queda ? (cuantos === queda && !cuando ? null : cuantos) : cuando && !esCoach ? lugares : null; // «Llena», una sola vez
   const vaAsi = cuando && <Cuando {...cuando} className={cn('text-[0.875rem]', !abierta && 'text-em')} />;
   return (
     <Link
@@ -488,7 +491,7 @@ function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEqui
         {quien && <b className="text-[1rem] leading-[1.3] font-medium [overflow-wrap:anywhere]">{quien}</b>}
         {cancelada ? marcaCancelada : vaAsi ? vaAsi : enFicha && <span className={cn('text-[0.875rem] leading-[1.3]', !abierta && 'text-muted-ink')}>{enFicha}</span>}
         {!cancelada && (
-          <span className="mt-auto flex items-center gap-2 pt-2">
+          <span className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-2">
             {figura}
             {junto && <b className="text-[0.875rem] font-medium whitespace-nowrap">{junto}</b>}
           </span>

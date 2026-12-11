@@ -37,8 +37,11 @@ async function tresPuntos(page: Page, info: TestInfo, etiqueta: string) {
   // «La clase de las 8:00 AM» («de la 1:00 PM»).
   const hoja = page.getByRole('dialog', { name: new RegExp(`^La clase de las? ${etiqueta}$`) });
   await expect(hoja).toBeVisible();
+  const cerrar = hoja.getByRole('button', { name: 'Cerrar' });
+  await expect(cerrar).toHaveCount(1); // solo la ✕
+  expect(await hoja.evaluate((h) => h.contains(document.activeElement)), 'el foco entra a la hoja').toBe(true);
   const textos = (await hoja.getByRole('button').allTextContents()).filter((s) => s && s !== 'Cerrar');
-  await hoja.getByRole('button', { name: 'Cerrar' }).last().click(); // el de abajo; la ✕ se llama igual
+  await cerrar.click();
   await expect(hoja).toHaveCount(0);
   return textos;
 }
@@ -291,8 +294,10 @@ test.describe('Coach de Clases', () => {
     await visit(page, enClases({ dia: c.dia, clase: c.id }));
     await expect(clase(page).getByText('Ya terminó').filter({ visible: true })).toHaveCount(1);
     await expect(clase(page).getByRole('button', { name: /^Marcar a |^Corregir la lista$/ })).toHaveCount(0);
-    await expect(vera('Llegó')).toBeChecked();
-    await expect(clase(page).getByText('2 de 2')).toBeVisible();
+    // A Vera le falta su marca, aunque el reloj ya cerró la clase: solo cuenta Zulma.
+    await expect(vera('Llegó')).not.toBeChecked();
+    await expect(vera('Faltó')).not.toBeChecked();
+    await expect(clase(page).getByText('1 de 2')).toBeVisible();
     await marcar(page, A.terminada, 'Faltó');
     await reload(page);
     await expect(vera('Faltó')).toBeChecked();

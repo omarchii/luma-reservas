@@ -11,7 +11,7 @@ const { ClasesVista } = await import('@/app/panel/clases/clases-vista');
 const HOY = '2026-12-09';
 const c = (time: string, extra: Partial<ClaseEquipo> = {}): ClaseEquipo => ({
   id: time, localDate: HOY, time, startsAt: studioInstant(HOY, time), durationMinutes: 50, status: 'programada', terminada: false, cancelReason: null,
-  cancelada: null, ofreceLugar: false, siSeCancela: null, movidaDe: null, coach: { id: 'a', first: 'Andrea', name: 'Andrea', photo: null } as unknown as ClaseEquipo['coach'],
+  cancelada: null, ofreceLugar: false, siSeCancela: null, movidaDe: null, coach: { id: 'a', short: 'Andrea', first: 'Andrea', name: 'Andrea', photo: null } as unknown as ClaseEquipo['coach'],
   ocupados: 0, nota: null, fila: [], acceso: { esSuya: false } as ClaseEquipo['acceso'],
   lugares: Array.from({ length: 5 }, (_, i) => ({ reformer: { id: `${i}`, number: i + 1, label: `${i + 1}` }, reserva: null, apartado: false })),
   ...extra,

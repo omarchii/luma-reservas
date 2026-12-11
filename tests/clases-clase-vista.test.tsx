@@ -45,6 +45,26 @@ const html = (clase: ClaseEquipo | null, hora: string, ir: { yendo?: boolean; ye
     </Contexto>,
   );
 
+/** Solo lo que se lee: el punto de «Tu clase · 4 de 5 lugares» va en su propia pieza (`ConPunto`). */
+const texto = (h: string) => h.replace(/<[^>]+>/g, '');
+
+describe('una clase cancelada', () => {
+  const cancelada = (sinEnterarse?: { name: string; lastName: string }[]): ClaseEquipo => ({ ...leida('07:00'), status: 'cancelada', cancelada: { origen: 'clase', por: 'Ximena', sinEnterarse } });
+  const natalia = { name: 'Natalia', lastName: 'Clases' };
+
+  it('bajo quién la canceló, quién no se ha enterado', () => {
+    const h = texto(html(cancelada([natalia]), '07:00'));
+    expect(h).toContain('La canceló Ximena');
+    expect(h).toContain('Natalia no se ha enterado: está en Inicio.');
+  });
+
+  it('si todas se enteraron, si no lo puede ver o si la hora ya pasó, nada', () => {
+    expect(html(cancelada([]), '07:00')).not.toContain('enterado');
+    expect(html(cancelada(), '07:00')).not.toContain('enterado');
+    expect(html(cancelada([natalia]), '08:00')).not.toContain('enterado');
+  });
+});
+
 describe('una clase abierta', () => {
   it('si la coach la abre antes de tiempo, al abrir la lista se vuelve a leer y salen los círculos, sin recargar', () => {
     const antes = leida('07:20');
@@ -76,7 +96,7 @@ function conTres(hora: string, quien: Equipo = JOSE): ClaseEquipo {
 }
 /** La opción marcada en la pista de esa alumna. */
 const enSuPista = (h: string, nombre: string) =>
-  h.split(`role="radiogroup" aria-label="Marca de ${nombre}"`)[1]?.match(/role="radio" aria-checked="true".*?<span class="[^"]*">(Llegó|Faltó)<\/span>/)?.[1] ?? null;
+  h.split(`role="radiogroup" aria-label="Marca de ${nombre}"`)[1]?.split('</li>')[0].match(/role="radio" aria-checked="true".*?<span class="[^"]*">(Llegó|Faltó)<\/span>/)?.[1] ?? null;
 const cuenta = (h: string) => h.match(/(\d+) de (\d+)<\/b>/)?.slice(1, 3).map(Number);
 
 describe('la lista al terminar la clase', () => {
@@ -89,20 +109,28 @@ describe('la lista al terminar la clase', () => {
     expect(durante).not.toContain('role="radiogroup"');
     const fin = html(conTres('08:50'), '08:50');
     expect(fin).not.toContain('Marcar a ');
-    expect([enSuPista(fin, 'Clara C.'), enSuPista(fin, 'Diana C.'), enSuPista(fin, 'Elsa C.')]).toEqual(['Llegó', 'Llegó', 'Faltó']);
+    expect([enSuPista(fin, 'Clara C.'), enSuPista(fin, 'Diana C.'), enSuPista(fin, 'Elsa C.')]).toEqual([null, 'Llegó', 'Faltó']); // a Clara le falta su marca
   });
 
-  it('cuenta igual que el día: sin falta, llegó, aunque el reloj aún no cierre la clase', () => {
+  it('cuenta igual que su tarjeta: con alguna sin marcar, solo las marcadas, y no cambia cuando el reloj la cierra', () => {
     expect(cuenta(html(conTres('08:30'), '08:30'))).toEqual([1, 3]);
     for (const quien of [JOSE, gerencia]) {
       const c = conTres('08:50', quien);
-      expect(cuenta(html(c, '08:50', { permisos: quien.permissions }))).toEqual([2, 3]);
-      expect(llegaron(c)).toBe(2);
+      const cerrada = { ...c, lugares: c.lugares.map((l) => (l.reserva && l.reserva.attendance !== 'falta' ? { ...l, reserva: { ...l.reserva, status: 'tomada' as const } } : l)) };
+      for (const x of [c, cerrada]) {
+        expect(cuenta(html(x, '08:50', { permisos: quien.permissions }))).toEqual([1, 3]);
+        expect(etiquetaDeLugares(x, 'hoy', false)).toBe('3 de 5');
+      }
+      // Marcada la que faltaba, las dos dicen cuántas llegaron.
+      const completa = { ...c, lugares: c.lugares.map((l) => (l.reserva?.attendance === null ? { ...l, reserva: { ...l.reserva, attendance: 'llego' as const } } : l)) };
+      expect(cuenta(html(completa, '08:50', { permisos: quien.permissions }))).toEqual([2, 3]);
+      expect(etiquetaDeLugares(completa, 'hoy', false)).toBe('Llegaron 2');
+      expect(llegaron(completa)).toBe(2);
     }
     // A quien solo la ve, en el renglón también.
     const h = html(conTres('08:50', gerencia), '08:50', { permisos: gerencia.permissions });
     expect(h.split('<li ')[1]).toContain('Clara C.');
-    expect(h.split('<li ')[1]).toContain('Llegó</span>');
+    expect(h.split('<li ')[1]).toContain('Aún no</span>');
   });
 
   it('con «Pasar lista» y «Corregir» a la vez, un solo camino: la pista, sin «Corregir la lista»', () => {
@@ -122,6 +150,12 @@ describe('la lista al terminar la clase', () => {
 });
 
 describe('lo demás de la clase', () => {
+  it('el nombre de la coach, completo como la nombra el estudio: «con Mary Tere»', () => {
+    const c = { ...leida('07:00'), coach: { id: 'mt', name: 'Mary Tere Prueba', short: 'Mary Tere', first: 'Mary', photo: null } };
+    expect(texto(html(c, '07:00', { permisos: new Set<PermissionKey>(['clases.ver_todas']) }))).toContain('con Mary Tere · 1\u00a0de\u00a05\u00a0lugares');
+  });
+
+
   it('la salud: «Algo que cuidar», sin escribir qué; si solo dejó a quién llamar, nada', () => {
     const c = conTres('08:30');
     c.lugares[0].reserva!.salud = { lesion: 'Rodilla derecha', embarazo: true, emergencia: null };
@@ -135,10 +169,10 @@ describe('lo demás de la clase', () => {
     const c = leida('07:00');
     c.lugares = c.lugares.map((l, i) => (i < 4 ? { ...l, reserva: { ...c.lugares[0].reserva!, id: `b${i}` } } : { ...l, apartado: true }));
     c.ocupados = 4;
-    expect(html(c, '07:00')).toContain('Tu clase · llena');
+    expect(texto(html(c, '07:00'))).toContain('Tu clase · llena');
     expect(etiquetaDeLugares(c, 'hoy', false)).toBe('Llena');
     c.lugares[4].apartado = false;
-    expect(html(c, '07:00')).toContain('Tu clase · 4\u00a0de\u00a05\u00a0lugares');
+    expect(texto(html(c, '07:00'))).toContain('Tu clase · 4\u00a0de\u00a05\u00a0lugares');
   });
 
   it('«En espera» sale aunque nadie tenga reserva', () => {

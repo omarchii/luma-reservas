@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- las fotos ya salen recortadas y comprimidas del almacén, como en el resto del panel */
 
 import { Menu } from '@base-ui/react/menu';
-import { ArrowRightLeft, Calendar, Check, CircleX, Ellipsis, Heart, Pencil, Plus, Ticket, Users, type LucideIcon } from 'lucide-react';
+import { ArrowRightLeft, Calendar, Check, CircleX, Ellipsis, Heart, House, Pencil, Plus, Ticket, Users, type LucideIcon } from 'lucide-react';
 import { startTransition, useId, useMemo, useOptimistic, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Avatar } from '@/components/kit/avatar';
@@ -11,18 +11,21 @@ import { PreguntaAlSalir } from '@/components/kit/guardar';
 import { Pista } from '@/components/kit/pista';
 import { Sheet } from '@/components/kit/sheet';
 import { Forma } from '@/components/panel/forma';
+import { Pie } from '@/components/panel/hoja-d33';
 import { FOCO_HIJA } from '@/components/shell/hija-abierta';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { laHora, timeLabel } from '@/lib/booking/time';
 import type { ClaseEquipo, LugarEquipo, ReservaEquipo } from '@/lib/equipo/dia';
 import { NETWORK_ERROR } from '@/lib/messages';
-import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, notaCambiada, senasDe, textoDeSalud } from '@/lib/panel/clases/clase';
+import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, notaCambiada, quienNoSeEntero, senasDe, textoDeSalud } from '@/lib/panel/clases/clase';
 import { ENTRADAS_ALUMNAS } from '@/lib/panel/entradas-alumnas';
 import { hayLugarLibre } from '@/lib/panel/reservar';
+import { sinLista } from '@/lib/panel/lugares';
 import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
 import { guardarNotaAction, pasarListaAction } from './actions';
+import { ConPunto } from './con-punto';
 import { useContextoDeClases, useGuardando, useHojasDeClases, type HojaDeClases } from './contexto';
 import { Cuando } from './cuando';
 import { AlumnaEnLaLista } from './hoja-alumna';
@@ -84,20 +87,23 @@ export function VistaClase({ clase: c, error }: VistaClaseProps) {
 
 function UnaClase({ clase: c }: { clase: ClaseEquipo }) {
   const { abrir } = useHojasDeClases();
-  const { permisos, ventana } = useContextoDeClases();
+  const { permisos, ventana, ahora } = useContextoDeClases();
   const [llego, setLlego] = useState(false);
   const cancelada = c.status === 'cancelada';
   // Quien solo ve sus clases (la coach): la cabecera va sin su foto y dice «Tu clase».
   const soloSuyas = !permisos.has('clases.ver_todas');
   const hayReservas = c.lugares.some((l) => l.reserva);
+  // Cancelada y sin empezar: a quién falta avisarle, si esta persona lo puede ver (lo manda el servidor).
+  const sinEnterarse = cancelada && ahora < c.startsAt ? quienNoSeEntero(c.cancelada?.sinEnterarse ?? []) : null;
   // «Llegó sin reserva» (Alumnas) va en «Reservar por una alumna» en una clase de hoy sin terminar (cambio aceptado 25).
   // Con su entrada en `null`, el reservar de siempre.
   const { LlegoSinReserva } = ENTRADAS_ALUMNAS;
   const recibir = abreLlegoSinReserva(c, ventana.hoy, permisos, !!LlegoSinReserva);
-  const reservar =
+  // En la clase vacía, sin el «+», como el dibujo.
+  const reservar = (conMas: boolean) =>
     !cancelada && (c.acceso.reservar || recibir) ? (
       <Button data-abre="reservar" variant="secondary" className={CABE} onClick={() => (recibir ? setLlego(true) : abrir({ tipo: 'reservar', dia: c.localDate, clase: c }))}>
-        <Plus aria-hidden className="size-[1.125rem]" />
+        {conMas && <Plus aria-hidden className="size-[1.125rem]" />}
         Reservar por una alumna
       </Button>
     ) : null;
@@ -105,14 +111,15 @@ function UnaClase({ clase: c }: { clase: ClaseEquipo }) {
     // 16 entre piezas en celular (`d-cu`, libre-d.css:33) y 18 en la columna (`d-de2`, :54).
     <div className="@container/clase flex flex-col gap-4 lg:gap-[1.125rem]">
       <Cabecera clase={c} soloSuyas={soloSuyas} />
+      {sinEnterarse && <Pie icono={<House aria-hidden />}>{sinEnterarse}</Pie>}
       {!cancelada && (
         <>
           <NotaDeClase clase={c} alCentro={soloSuyas} />
           {hayReservas ? (
-            <Lista clase={c} esHoy={c.localDate === ventana.hoy} reservar={reservar} />
+            <Lista clase={c} esHoy={c.localDate === ventana.hoy} reservar={reservar(true)} />
           ) : (
             <>
-              <Tropiezo icono={<Users aria-hidden />} titulo="Nadie ha reservado esta clase." accion={reservar} className="lg:px-2 lg:py-14" />
+              <Tropiezo icono={<Users aria-hidden />} titulo="Nadie ha reservado esta clase." accion={reservar(false)} className="lg:px-2 lg:py-14" />
               <EnEspera fila={c.fila} />
             </>
           )}
@@ -133,11 +140,14 @@ function Cabecera({ clase: c, soloSuyas }: { clase: ClaseEquipo; soloSuyas: bool
   const cancelada = c.status === 'cancelada';
   const a = c.acceso;
   const llena = !hayLugarLibre(c); // como su tarjeta: lo apartado para la espera no está libre
+  const hayMenu = !cancelada && (a.mover || a.cambiarCoach || a.cancelar);
+  // Los tres puntos van arriba a la derecha, fuera del renglón: solo «cuándo» y la hora les dejan su lugar.
+  const aire = hayMenu && (soloSuyas ? 'lg:pr-11' : 'pr-11');
   return (
     <header className={cn('relative flex items-center gap-4 rounded-[1.5rem] bg-arena p-4 text-ink', soloSuyas && 'max-lg:flex-col max-lg:gap-2.5 max-lg:text-center')}>
       {!soloSuyas && <FotoDeCoach coach={c.coach} gris={cancelada} />}
       <div className={cn('min-w-0 flex-1', soloSuyas && 'max-lg:flex-none')}>
-        <p className={cn('flex min-h-[1.3125rem] items-center text-[0.875rem]', soloSuyas && 'max-lg:justify-center')}>
+        <p className={cn('flex min-h-[1.3125rem] items-center text-[0.875rem]', soloSuyas && 'max-lg:justify-center', aire)}>
           {cancelada ? (
             <span className="inline-flex items-center gap-[0.4375rem]">
               <CircleX aria-hidden className="size-[1.125rem] shrink-0" strokeWidth={1.8} />
@@ -159,15 +169,23 @@ function Cabecera({ clase: c, soloSuyas }: { clase: ClaseEquipo; soloSuyas: bool
             soloSuyas && 'max-lg:text-[3.125rem] max-lg:leading-[1.05]',
             // .6 y no el .5 del dibujo: sobre arena, con .5 la letra grande no llega a 3:1.
             cancelada && 'line-through decoration-[1.5px] opacity-60',
+            aire,
           )}
         >
           {timeLabel(c.time)}
         </h2>
         <p className="mt-[3px] text-[0.9375rem]">
-          {cancelada ? `La canceló ${c.cancelada?.por ?? 'el estudio'}` : `${soloSuyas ? 'Tu clase' : `con ${c.coach.first}`} · ${llena ? 'llena' : `${c.ocupados}\u00a0de\u00a0${c.lugares.length}\u00a0lugares`}`}
+          {cancelada ? (
+            `La canceló ${c.cancelada?.por ?? 'el estudio'}`
+          ) : (
+            <ConPunto
+              className={soloSuyas ? 'max-lg:justify-center' : undefined}
+              partes={[soloSuyas ? 'Tu clase' : `con ${c.coach.short}`, llena ? 'llena' : `${c.ocupados}\u00a0de\u00a0${c.lugares.length}\u00a0lugares`]}
+            />
+          )}
         </p>
       </div>
-      {!cancelada && (a.mover || a.cambiarCoach || a.cancelar) && <MenuDeClase clase={c} className={soloSuyas ? 'max-lg:absolute max-lg:top-3 max-lg:right-3' : undefined} />}
+      {hayMenu && <MenuDeClase clase={c} />}
     </header>
   );
 }
@@ -193,9 +211,9 @@ type Opcion = { texto: string; Icono: LucideIcon; hoja: HojaDeClases; rojo?: boo
 /**
  * Los tres puntos: lo que se hace con la clase, según `acceso`. En el orden y con los textos del dibujo (p1-linea.js:99 y
  * 114). Computadora: el menú chico (`c-mas`, libre-c.css:207-210). Celular: la hoja que sube, con sus opciones
- * (`d-ops`/`d-op`, libre-d.css:244-247) y «Cerrar» (p1-linea.js:98-100).
+ * (`d-ops`/`d-op`, libre-d.css:244-247); se cierra con la ✕, sin «Cerrar» abajo (decisión del usuario, 2026-12-11).
  */
-function MenuDeClase({ clase: c, className }: { clase: ClaseEquipo; className?: string }) {
+function MenuDeClase({ clase: c }: { clase: ClaseEquipo }) {
   const { abrir } = useHojasDeClases();
   const [enCelular, setEnCelular] = useState(false);
   const eligio = useRef(false);
@@ -204,7 +222,7 @@ function MenuDeClase({ clase: c, className }: { clase: ClaseEquipo; className?: 
   if (c.acceso.mover) opciones.push({ texto: 'Mover la clase', Icono: Calendar, hoja: { tipo: 'mover', clase: c } });
   if (c.acceso.cancelar) opciones.push({ texto: 'Cancelar la clase', Icono: CircleX, hoja: { tipo: 'cancelar-clase', clase: c }, rojo: true });
   return (
-    <div className={cn('shrink-0 self-start', className)}>
+    <div className="absolute top-3 right-3">
       <Menu.Root>
         <Menu.Trigger render={<Button variant="icono" size="icon" aria-label="Más opciones de la clase" className="hidden lg:inline-flex" />}>
           <Ellipsis aria-hidden strokeWidth={1.8} />
@@ -244,11 +262,6 @@ function MenuDeClase({ clase: c, className }: { clase: ClaseEquipo; className?: 
         title={`La clase de ${laHora(c.time)}`}
         // Al elegir, el foco ya es de la hoja que se abre: esta no lo regresa a los tres puntos.
         finalFocus={() => !eligio.current}
-        footer={
-          <Button variant="secondary" onClick={() => setEnCelular(false)}>
-            Cerrar
-          </Button>
-        }
       >
         <div className="flex flex-col divide-y divide-hair">
           {opciones.map((o) => (
@@ -403,7 +416,9 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
   const escritorio = useDesktop() === true;
   const [vista, setVista] = useState<string | null>(null);
   const reservas = useMemo(() => c.lugares.flatMap((l) => (l.reserva ? [{ lugar: l.reformer.number, r: l.reserva }] : [])), [c.lugares]);
-  const delServidor = useMemo(() => new Map<string, Marca>(reservas.map(({ r }) => [r.id, marcaDe(r, c.terminada)])), [reservas, c.terminada]);
+  // Terminada hoy y con alguna sin marcar: solo cuentan las marcadas, como en su tarjeta.
+  const falta = sinLista(c, esHoy);
+  const delServidor = useMemo(() => new Map<string, Marca>(reservas.map(({ r }) => [r.id, marcaDe(r, c.terminada, falta)])), [reservas, c.terminada, falta]);
   // Vuelve a lo que diga el servidor al terminar: `pasarListaAction` refresca la pantalla.
   const [marcas, ponerMarca] = useOptimistic(delServidor, (antes, n: { id: string; marca: Marca }) => new Map(antes).set(n.id, n.marca));
   // La que se acaba de marcar da un brinquito (`d-pop`); al abrir la clase, ninguna.
@@ -451,7 +466,7 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
             lugar={lugar}
             esHoy={esHoy}
             marca={marcas.get(r.id) ?? null}
-            pendiente={empezada && !c.terminada}
+            pendiente={empezada && (!c.terminada || falta)}
             brinca={brinca === r.id}
             corrige={corrige}
             abierta={escritorio ? vista === r.id : undefined}
@@ -529,7 +544,7 @@ type RenglonProps = {
   lugar: number;
   esHoy: boolean;
   marca: Marca;
-  /** La lista ya empezó y la clase no termina: la que no tiene marca dice «Aún no». */
+  /** La lista ya empezó y no está completa (en curso, o terminada hoy): la que no tiene marca dice «Aún no». */
   pendiente: boolean;
   brinca: boolean;
   /** Con la pista «Llegó | Faltó»: al corregir y, a quien pasa lista, en cuanto termina la clase. */
@@ -552,6 +567,24 @@ function RenglonAlumna({ clase: c, reserva: r, lugar, esHoy, marca, pendiente, b
   // Con el círculo no hay dónde leer «Faltó» (solo dice si llegó): va con sus señas.
   const senas = senasDe(r, esHoy);
   const cuidar = textoDeSalud(r.salud) !== null;
+  const avisos = (
+    <>
+      {senas.length > 0 && (
+        <span className="flex items-start gap-1.5 text-[0.875rem] text-muted-ink">
+          <Ticket aria-hidden className="size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
+          {senas.join(' · ')}
+        </span>
+      )}
+      {cuidar && (
+        <span className="flex items-start gap-1.5 text-[0.875rem] text-muted-ink">
+          <Heart aria-hidden className="size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
+          Algo que cuidar
+        </span>
+      )}
+    </>
+  );
+  // En celular, con la pista junto al nombre no caben: van abajo, a todo lo ancho.
+  const abajo = corrige && abierta === undefined && (cuidar || senas.length > 0);
   return (
     <li
       className={cn(
@@ -572,18 +605,7 @@ function RenglonAlumna({ clase: c, reserva: r, lugar, esHoy, marca, pendiente, b
             Lugar {lugar}
             {marcaAqui && marca === 'falta' && ' · Faltó'}
           </span>
-          {senas.length > 0 && (
-            <span className="flex items-start gap-1.5 text-[0.875rem] text-muted-ink">
-              <Ticket aria-hidden className="size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
-              {senas.join(' · ')}
-            </span>
-          )}
-          {cuidar && (
-            <span className="flex items-start gap-1.5 text-[0.875rem] text-muted-ink">
-              <Heart aria-hidden className="size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
-              Algo que cuidar
-            </span>
-          )}
+          {!abajo && avisos}
         </span>
       </button>
       {corrige ? (
@@ -613,6 +635,8 @@ function RenglonAlumna({ clase: c, reserva: r, lugar, esHoy, marca, pendiente, b
       ) : marca === 'falta' || pendiente ? (
         <span className="mr-1.5 text-[0.875rem] whitespace-nowrap text-muted-ink lg:mr-0">{marca === 'falta' ? 'Faltó' : 'Aún no'}</span>
       ) : null}
+      {/* A la altura del nombre: el relleno del botón, la foto y su espacio. */}
+      {abajo && <span className="flex basis-full flex-col gap-0.5 pb-2 pl-[3.625rem] leading-[1.3] wrap-anywhere">{avisos}</span>}
       {abierta ? (
         // Entra al abrirse (D-47).
         <div className="basis-full pt-1 motion-safe:animate-[luma-entra_.22s_var(--e-ui)]">
