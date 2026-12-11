@@ -6,12 +6,9 @@ import {
   alCambiarCoach,
   alMover,
   avisoCoach,
-  avisoConFila,
-  avisoMover,
   cambioMientras,
   coachesPorRenglon,
   etiquetaCambio,
-  horasParaMover,
   loQuitaDeLaLista,
   pasaLaHora,
   quedaLibre,
@@ -41,34 +38,26 @@ const si = (notified: number) => ({ ok: true as const, data: { notified } });
 
 describe('mover una clase (spec 6.2; moverP)', () => {
   const horas = (delDia = [seis, clase('siete', '19:00'), clase('diez', '10:00', 'cancelada')], ahora = studioInstant(DIA, '09:30'), tomadas = NADA, pasadas = NADA) =>
-    horasParaMover(seis, delDia, ahora, { tomadas, pasadas });
+    tiraParaMover(seis, delDia, ahora, 0, { tomadas, pasadas });
+  const tachadasDe = (h: ReturnType<typeof horas>) => h.filter((x) => !x.libre).map((x) => x.time);
 
-  it('las demás horas del día que vienen, en hora de Cancún; tachadas las que chocan con otra clase', () => {
+  it('la elegida sigue libre solo si se puede: ni la que choca, ni la que ya pasó, ni la que tiene hoy', () => {
     const h = horas();
-    expect(h.map((x) => x.time)).toEqual(['10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '19:00', '20:00', '21:00']);
-    expect(h.filter((x) => !x.libre).map((x) => x.time)).toEqual(['19:00']); // la cancelada de las 10:00 no estorba
     expect(quedaLibre(h, '17:00')).toBe(true);
     expect(quedaLibre(h, '19:00')).toBe(false);
     expect(quedaLibre(h, '09:00')).toBe(false); // ya pasó
+    expect(quedaLibre(h, '18:00')).toBe(false); // la que tiene hoy
     expect(quedaLibre(h, null)).toBe(false);
-  });
-
-  it('la hora que está pasando ya no sale; otro día salen todas', () => {
-    expect(horas(undefined, studioInstant(DIA, '12:00')).map((x) => x.time)[0]).toBe('13:00');
-    expect(horas(undefined, studioInstant('2026-12-09', '23:00'))).toHaveLength(15);
   });
 
   it('un solo salón: una clase a la media hora tapa las dos que toca, y la propia no se estorba', () => {
     const h = horas([seis, clase('media', '15:30')]);
-    expect(h.filter((x) => !x.libre).map((x) => x.time)).toEqual(['15:00', '16:00']);
+    expect(tachadasDe(h).filter((t) => t >= '10:00' && t !== '18:00')).toEqual(['15:00', '16:00']);
     const media = clase('media', '18:30');
-    expect(horasParaMover(media, [media], studioInstant(DIA, '09:30'), { tomadas: NADA, pasadas: NADA }).find((x) => x.time === '18:00')).toMatchObject({ libre: true });
+    expect(tiraParaMover(media, [media], studioInstant(DIA, '09:30'), 0, { tomadas: NADA, pasadas: NADA }).find((x) => x.time === '18:00')).toMatchObject({ libre: true });
   });
 
-  it('las que el servidor rechazó mientras tanto: tomada se tacha, pasada se quita', () => {
-    const h = horas(undefined, undefined, new Set(['12:00']), new Set(['10:00']));
-    expect(quedaLibre(h, '12:00')).toBe(false);
-    expect(h.map((x) => x.time)).not.toContain('10:00');
+  it('lo que dice el servidor al guardar: otra clase se tacha; ya pasó o ya cerró, se suelta', () => {
     expect(tachaParaMover(no('A esa hora ya hay otra clase.'))).toBe(true);
     expect(tachaParaMover(no('Esa hora ya pasó.'))).toBe(false);
     expect(tachaParaMover(null)).toBe(false);
@@ -125,18 +114,7 @@ describe('mover una clase (spec 6.2; moverP)', () => {
     expect(subMover('Andrea', 4)).toBe('con Andrea · 4 alumnas');
     expect(subMover('Andrea', 1)).toBe('con Andrea · 1 alumna');
     expect(subMover('Andrea', 0)).toBe('con Andrea');
-    expect(avisoMover(0)).toBeNull();
-    expect(avisoMover(1)).toBe('Conserva su lugar o cancela sin costo.');
-    expect(avisoMover(2)).toBe('Conservan su lugar o cancelan sin costo.');
-    // Sin fila, queda igual; con fila, a cuántas se les avisa.
-    expect(avisoConFila({ alumnas: 4, enEspera: 0 })).toBeNull();
-    expect(avisoConFila({ alumnas: 4, enEspera: 2 })).toBe('Les avisamos a las 4 alumnas y a las 2 en espera.');
-    expect(avisoConFila({ alumnas: 4, enEspera: 1 })).toBe('Les avisamos a las 4 alumnas y a la que está en espera.');
-    expect(avisoConFila({ alumnas: 1, enEspera: 2 })).toBe('Les avisamos a su alumna y a las 2 en espera.');
-    expect(avisoConFila({ alumnas: 1, enEspera: 1 })).toBe('Les avisamos a su alumna y a la que está en espera.');
-    expect(avisoConFila({ alumnas: 0, enEspera: 1 })).toBe('Le avisamos a la que está en espera.');
-    expect(avisoConFila({ alumnas: 0, enEspera: 3 })).toBe('Les avisamos a las 3 en espera.');
-    // «Listo» dice la suma de las dos: 4 y 2.
+    // «Listo» dice a cuántas avisó el servidor: las que tienen lugar y las de la fila de espera (4 y 2).
     expect(textoListoMover('13:00', 6)).toBe('Listo. La clase pasó a la 1:00 PM y les avisamos a las 6 alumnas.');
     expect(textoListoMover('12:00', 0)).toBe('Listo. La clase pasó a las 12:00 PM.');
     expect(textoListoMover('13:00', 4)).toBe('Listo. La clase pasó a la 1:00 PM y les avisamos a las 4 alumnas.');

@@ -73,18 +73,28 @@ async function dejarComoEstaba(page: Page) {
 }
 
 for (const ancho of ['computadora', 'celular'] as const) {
-  test(`mover: las horas del día, la tachada y el cambio en grande (${ancho})`, async ({ page }) => {
+  test(`mover: la tira del día, las tachadas y el cambio en grande (${ancho})`, async ({ page }) => {
     if (ancho === 'celular') await page.setViewportSize(CELULAR);
     const h = await abrir(page, MOVER, datosClases().cambios.mover);
+    // La tira (bloque 8, punto 10): las 16 horas; tachadas, con su motivo, la que tiene hoy y la que tiene clase.
+    await expect(h.getByRole('radiogroup', { name: 'Hora nueva' }).getByRole('radio')).toHaveCount(16);
     await expect(h.getByRole('radio', { name: '7:00 PM, ya hay clase' })).toBeDisabled();
-    await expect(h.getByRole('radio', { name: /^6:00 PM/ })).toHaveCount(0);
+    await expect(h.getByRole('radio', { name: '7:00 PM, ya hay clase' })).toHaveAttribute('title', 'Ya hay clase');
+    await expect(h.getByRole('radio', { name: '6:00 PM, es la hora que tiene hoy' })).toBeDisabled();
+    // Sin ✕: se sale con «No, dejarla donde está».
+    await expect(h.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+    // Bajo el título, solo en computadora.
+    const bajo = h.getByText('con Andrea', { exact: true });
+    if (ancho === 'celular') await expect(bajo).toHaveCount(0);
+    else await expect(bajo).toBeVisible();
     await expect(h.getByRole('img', { name: 'Ahora es a las 6:00 PM' })).toBeVisible();
     await expect(h.getByRole('button', { name: 'Elige la hora' })).toBeDisabled();
     await unaHora(h, '12:00 PM').click();
     await expect(h.getByRole('img', { name: 'De las 6:00 PM a las 12:00 PM' })).toBeVisible();
     await expect(h.getByRole('button', { name: 'Mover a las 12:00 PM' })).toBeEnabled();
-    await enUnRenglon(h.getByText('Tachadas, las horas que ya tienen clase.'));
-    // Sin alumnas, no se habla de ellas.
+    // Un solo renglón: Andrea no tiene cuenta (no le llega el aviso) y toma el lugar del de siempre.
+    await enUnRenglon(h.getByText('Andrea no tiene cuenta: avísale tú.'));
+    await expect(h.getByText('Tachadas, las horas que ya tienen clase.')).toHaveCount(0);
     await expect(h.getByText(/su lugar/)).toHaveCount(0);
     await revisarAccesibilidad(page);
     await salir(h, MOVER);
@@ -115,7 +125,9 @@ for (const ancho of ['computadora', 'celular'] as const) {
     // La llena del día `reservar`: aquí solo se mira.
     const { llena } = datosClases().reservar;
     const m = await abrir(page, MOVER, llena);
-    await enUnRenglon(m.getByText('Conservan su lugar o cancelan sin costo.'));
+    // Es de Andrea, sin cuenta: su renglón toma el lugar de «Conservan su lugar…» (un solo renglón, bloque 8, punto 13).
+    await enUnRenglon(m.getByText('Andrea no tiene cuenta: avísale tú.'));
+    await expect(m.getByText('Conservan su lugar o cancelan sin costo.')).toHaveCount(0);
     await salir(m, MOVER);
     const c = await tocar(page, COACH);
     await enUnRenglon(c.getByText(/^Les avisamos a las \d alumnas; su lugar no cambia\.$/));
@@ -133,7 +145,8 @@ test('sin internet: el error va solo y lo elegido se queda', async ({ page, cont
   } finally {
     await context.setOffline(false);
   }
-  await expect(h.getByText('Tachadas, las horas que ya tienen clase.')).toHaveCount(0);
+  // El error toma el lugar del único renglón.
+  await expect(h.getByText('Andrea no tiene cuenta: avísale tú.')).toHaveCount(0);
   await expect(unaHora(h, '12:00 PM')).toBeChecked();
   await salir(h, MOVER);
 });
@@ -162,7 +175,8 @@ test('mientras guarda no se toca dos veces; si la cierran, el resultado sale en 
   // Está `aria-disabled` mientras guarda: `click()` esperaría a que se pudiera tocar.
   await unaHora(h, '1:00 PM').dispatchEvent('click');
   await expect(unaHora(h, '12:00 PM')).toBeChecked();
-  await h.getByRole('button', { name: 'Cerrar' }).click();
+  // Sin ✕, y «No, dejarla donde está» apagado mientras guarda: se cierra con Esc (o tocando afuera).
+  await page.keyboard.press('Escape');
   await expect(h).toBeHidden();
   soltar();
   await expect(page.getByText('No se pudo mover la clase de las 6:00 PM. Revisa tu internet y vuelve a intentar.')).toBeVisible();

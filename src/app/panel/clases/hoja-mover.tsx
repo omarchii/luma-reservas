@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, ArrowRightLeft, Bell, CalendarDays, Clock, Users } from 'lucide-react';
+import { ArrowRight, ArrowRightLeft, Bell, BellOff, CalendarDays, Clock, Users } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState, useTransition, type CSSProperties } from 'react';
 import { toast } from 'sonner';
@@ -15,24 +15,20 @@ import { laHora, studioInstant, timeLabel } from '@/lib/booking/time';
 import { CURVA_UI } from '@/lib/curva';
 import type { CoachesDeLaClase } from '@/lib/equipo/coaches-clase';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
-import type { ParaMover } from '@/lib/equipo/para-mover';
 import { textoDa } from '@/lib/panel/clases/agregar';
+import { APOYO_MOVER, noTieneCuenta } from '@/lib/panel/clases/apoyo';
 import { alumnasConLugar } from '@/lib/panel/clases/cancelar-clase';
 import { elDia } from '@/lib/panel/clases/dia';
 import {
   NO_ESTA,
   SIN_HORAS,
   SIN_OTRA_COACH,
-  TACHADAS_MOVER,
   alCambiarCoach,
   alMover,
   cambioMientras,
   avisoCoach,
-  avisoConFila,
-  avisoMover,
   coachesPorRenglon,
   etiquetaCambio,
-  horasParaMover,
   loQuitaDeLaLista,
   pasaLaHora,
   quedaLibre,
@@ -41,13 +37,15 @@ import {
   subCoach,
   subMover,
   tachaParaMover,
+  tiraParaMover,
   type AlTerminar,
 } from '@/lib/panel/clases/mover';
 import { dejaVieja, intentar, sinDetalle } from '@/lib/panel/clases/textos';
 import type { LoDeAtras } from '@/lib/panel/releer-con-red';
 import { cambiarCoachAction, coachesDeLaClaseAction, moverClaseAction, paraMoverAction } from './actions';
 import { useContextoDeClases, useGuardando, type PropsDeHoja } from './contexto';
-import { Etiqueta, PastillaHora, TarjetaCoach, useRejilla } from './elegir';
+import { Etiqueta, TarjetaCoach, useRejilla } from './elegir';
+import { TiraDeHoras } from './tira-horas';
 import { useLoDeAtras } from './use-reloj';
 
 /**
@@ -86,13 +84,25 @@ function HojaHora({ hoja, open, onOpenChange }: Hoja) {
     lectura?.tipo === 'lista' ? cambioMientras(hoja.clase, leida && { time: leida.time, coachId: leida.coach.id, status: leida.status }) : lectura?.tipo === 'error' && !sinDetalle(lectura.mensaje),
   );
   return (
-    <HojaD33 open={open} onOpenChange={onOpenChange} icono={<Clock />} titulo="Mover la clase" bajoTitulo={subMover(c.coach.short, alumnasConLugar(c))} bajoTituloSoloPc botones={null}>
+    <HojaD33
+      open={open}
+      onOpenChange={onOpenChange}
+      icono={<Clock />}
+      titulo="Mover la clase"
+      bajoTitulo={subMover(c.coach.short, alumnasConLugar(c))}
+      bajoTituloSoloPc
+      // Sin ✕: se sale con «No, dejarla donde está», tocando afuera o bajándola (bloque 8, D-65).
+      sinCerrar
+      // 540 en computadora (`b1-anc`, mover8): caben las 16 horas en dos renglones de ocho.
+      className="lg:w-[min(33.75rem,calc(100vw-2.5rem))]"
+      botones={null}
+    >
       {!lectura || lectura.tipo === 'cargando' ? (
         <Forma renglones={3} alto={48} />
       ) : lectura.tipo === 'error' ? (
         <NoSeLeyo mensaje={lectura.mensaje} alReintentar={() => setIntento((n) => n + 1)} salir={DEJARLA_AHI} alSalir={cerrar} />
       ) : (
-        <Mover clase={leida} delDia={lectura.datos.delDia} avisara={lectura.datos.avisara} atras={atras} cerrar={cerrar} />
+        <Mover clase={leida} delDia={lectura.datos.delDia} sinCuenta={lectura.datos.sinCuenta} cierraMinutos={lectura.datos.cierraMinutos} atras={atras} cerrar={cerrar} />
       )}
     </HojaD33>
   );
@@ -184,7 +194,10 @@ function useGuardar(atras: LoDeAtras, cerrar: () => void) {
   return { error, guardando, guardar, alElegir };
 }
 
-function Mover({ clase, delDia, avisara, atras, cerrar }: { clase: ClaseEquipo | undefined; delDia: ClaseEquipo[]; avisara: ParaMover['avisara']; atras: LoDeAtras; cerrar: () => void }) {
+type ParaElegir = { delDia: ClaseEquipo[]; sinCuenta: boolean; cierraMinutos: number; atras: LoDeAtras; cerrar: () => void };
+
+function Mover({ clase, ...resto }: ParaElegir & { clase: ClaseEquipo | undefined }) {
+  const { atras, cerrar } = resto;
   const { ahora } = useContextoDeClases();
   // Solo al abrir: si empieza mientras se elige, lo dice el servidor al guardar.
   const [yaNo] = useState(() => seSigueMoviendo(clase, ahora));
@@ -192,30 +205,26 @@ function Mover({ clase, delDia, avisara, atras, cerrar }: { clase: ClaseEquipo |
     if (yaNo) atras.quedoViejo();
   }, [yaNo, atras]);
   if (yaNo || !clase) return <NoSeLeyo mensaje={yaNo ?? NO_ESTA} alReintentar={cerrar} salir={DEJARLA_AHI} alSalir={cerrar} />;
-  return <ElegirHora clase={clase} delDia={delDia} avisara={avisara} ahora={ahora} atras={atras} cerrar={cerrar} />;
+  return <ElegirHora clase={clase} ahora={ahora} {...resto} />;
 }
 
-function ElegirHora({ clase: c, delDia, avisara, ahora, atras, cerrar }: { clase: ClaseEquipo; delDia: ClaseEquipo[]; avisara: ParaMover['avisara']; ahora: Date; atras: LoDeAtras; cerrar: () => void }) {
+/**
+ * La tira del mismo día (bloque 8, punto 10; `mover8`, p8-clases.js:220-234): tachadas la hora que tiene hoy, las que ya
+ * pasaron o ya cerraron su reserva y las que tienen clase. Un solo renglón de apoyo: el error va en su lugar; si no, que la
+ * coach no tiene cuenta (no le llega el aviso); si no, el de siempre. Exportada para sus pruebas.
+ */
+export function ElegirHora({ clase: c, delDia, sinCuenta, cierraMinutos, ahora, atras, cerrar }: ParaElegir & { clase: ClaseEquipo; ahora: Date }) {
   const { ventana } = useContextoDeClases();
   const quieta = useReducedMotion();
   const [tomadas, setTomadas] = useState<ReadonlySet<string>>(() => new Set());
   const [pasadas, setPasadas] = useState<ReadonlySet<string>>(() => new Set());
   const [elegida, setElegida] = useState<string | null>(null);
   const { error, guardando, guardar, alElegir } = useGuardar(atras, cerrar);
-  const horas = horasParaMover(c, delDia, ahora, { tomadas, pasadas });
+  const horas = tiraParaMover(c, delDia, ahora, cierraMinutos, { tomadas, pasadas });
   // Si su hora pasa o alguien la toma, se suelta sola; mientras guarda, no.
   const hora = guardando || quedaLibre(horas, elegida) ? elegida : null;
   const elegir = alElegir(setElegida);
-  const teclas = useRejilla(
-    horas.map((h) => ({ value: h.time, libre: h.libre })),
-    hora,
-    elegir,
-    guardando,
-  );
   const hayLibres = horas.some((h) => h.libre);
-  const hayTachadas = horas.some((h) => !h.libre);
-  const aviso = avisoMover(alumnasConLugar(c));
-  const conFila = avisoConFila(avisara);
   const dia = c.localDate === ventana.hoy ? 'Hoy' : elDia(c.localDate);
 
   const mover = () => {
@@ -235,34 +244,20 @@ function ElegirHora({ clase: c, delDia, avisara, ahora, atras, cerrar }: { clase
   return (
     <CuerpoHojaD33
       apoyo={[
-        ...(hayLibres
-          ? []
-          : [
-              <Pie key="sin" icono={<Clock />}>
-                {SIN_HORAS}
-              </Pie>,
-            ]),
-        ...(hayLibres && hayTachadas
-          ? [
-              <Pie key="tachadas" icono={<CalendarDays />}>
-                {TACHADAS_MOVER}
-              </Pie>,
-            ]
-          : []),
-        ...(hayLibres && aviso
-          ? [
-              <Pie key="aviso" icono={<Users />}>
-                {aviso}
-              </Pie>,
-            ]
-          : []),
-        ...(hayLibres && conFila
-          ? [
-              <Pie key="fila" icono={<Bell />}>
-                {conFila}
-              </Pie>,
-            ]
-          : []),
+        !hayLibres ? (
+          // Sin a dónde moverla, lo dice en lugar del de siempre.
+          <Pie key="sin" icono={<Clock />}>
+            {SIN_HORAS}
+          </Pie>
+        ) : sinCuenta ? (
+          <Pie key="cuenta" icono={<BellOff />}>
+            {noTieneCuenta(c.coach.short)}
+          </Pie>
+        ) : (
+          <Pie key="mover" icono={<Users />}>
+            {APOYO_MOVER}
+          </Pie>
+        ),
       ]}
       error={error}
       botones={
@@ -319,28 +314,8 @@ function ElegirHora({ clase: c, delDia, avisara, ahora, atras, cerrar }: { clase
           </span>
         </div>
       </div>
-      {horas.length > 0 ? (
-        <>
-          <Etiqueta>Hora nueva</Etiqueta>
-          <div role="radiogroup" aria-label="Hora nueva" aria-disabled={guardando || undefined} className="flex flex-wrap justify-center gap-1.5">
-            {horas.map((h, i) => (
-              <PastillaHora
-                key={h.time}
-                chica
-                time={h.time}
-                libre={h.libre}
-                on={hora === h.time}
-                etiqueta={h.libre ? timeLabel(h.time) : `${timeLabel(h.time)}, ya hay clase`}
-                alElegir={() => elegir(h.time)}
-                teclas={teclas(i)}
-                // Cuatro por renglón; en computadora, seis (como «Otra hora» de «Agregar una clase»).
-                // En computadora, cinco y no seis (p1-linea.css): seis no caben en los 436 y la hora quedaba pegada a su orilla.
-                className="shrink-0 grow-0 basis-[calc((100%-1.125rem)/4)] lg:basis-[calc((100%-1.5rem)/5)]"
-              />
-            ))}
-          </div>
-        </>
-      ) : null}
+      <Etiqueta>Hora nueva</Etiqueta>
+      <TiraDeHoras horas={horas} elegida={hora} alElegir={elegir} etiqueta="Hora nueva" centro={c.time} quieta={guardando} />
     </CuerpoHojaD33>
   );
 }

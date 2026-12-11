@@ -30,9 +30,6 @@ test('agregar una clase', async ({ page }, info) => {
     await expect(page.getByRole('dialog', { name: 'Agregar una clase' }).getByRole('status')).toHaveCount(0);
   };
   await fotoCon(page, info, enClases({ dia: d.agregar.dia }), 'agregar', abrir);
-  await fotoCon(page, info, enClases({ dia: d.agregar.dia }), 'agregar-otra-hora', async () => {
-    await abrir();
-    await page.getByRole('button', { name: 'Otra hora' }).click();
-  });
+  // Sin «Otra hora» (bloque 8): la tira trae las 16 horas en la foto de arriba.
   await fotoCon(page, info, enClases({ dia: d.sinAbrir.dia }), 'agregar-sin-siempre', abrir);
 });

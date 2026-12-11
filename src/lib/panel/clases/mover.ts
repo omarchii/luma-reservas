@@ -1,6 +1,5 @@
 import type { ActionResult } from '@/lib/action-result';
-import { HORAS_PARA_ABRIR, chocaEnElDia } from '@/lib/booking/huecos';
-import { laHora, studioInstant } from '@/lib/booking/time';
+import { laHora } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { SOLO_ESTA_VEZ, porRenglon } from './agregar';
 import { horasDeTira, type HoraDeTira } from './horas';
@@ -13,11 +12,9 @@ import { cuandoEsElDia, sinDetalle, sinInternet, textoDeFallo, yLesAvisamos } fr
  */
 
 /*
- * Bloque 8 (D-65): la hoja nueva usa la tira (`tiraParaMover`) y un solo renglón (`apoyo.ts`). `TACHADAS_MOVER`,
- * `horasParaMover` (la rejilla), `avisoMover`, `avisoCoach` y `soloEstaVez` solo siguen por la hoja de hoy: los quita la
- * tanda de pantallas.
+ * Bloque 8 (D-65): «Mover la clase» usa la tira (`tiraParaMover`) y un solo renglón (`apoyo.ts`). `avisoCoach` y
+ * `soloEstaVez` solo siguen por la hoja de hoy de «¿Quién da la clase?»: los quita su tanda.
  */
-export const TACHADAS_MOVER = 'Tachadas, las horas que ya tienen clase.';
 
 /*
  * Textos que no están en el dibujo ni en la spec y aún no aprueba el usuario (2026-12-11): solo se escriben aquí.
@@ -30,20 +27,7 @@ const yaEstaA = (time: string) => `La clase ya está a ${laHora(time)}.`;
 const yaLaDa = (coach: string) => `${coach} ya da esta clase.`;
 
 type ParaMover = Pick<ClaseEquipo, 'id' | 'localDate' | 'time' | 'startsAt' | 'durationMinutes' | 'status'>;
-export type HoraParaMover = { time: string; libre: boolean };
 
-/**
- * Las demás horas en punto del día que vienen (6:00 AM a 9:00 PM; las que ya pasaron no salen, como `moverP`,
- * p1-linea.js:333). Tachadas, las que se encimarían con otra clase en pie (un solo salón). Son más de cinco: rejilla, no pista
- * (spec 3). `tomadas` y `pasadas`: las que el servidor rechazó después de leer el día.
- */
-export function horasParaMover(c: ParaMover, delDia: readonly ParaMover[], ahora: Date, { tomadas, pasadas }: { tomadas: ReadonlySet<string>; pasadas: ReadonlySet<string> }): HoraParaMover[] {
-  const otras = delDia.filter((o) => o.id !== c.id && o.status === 'programada');
-  return HORAS_PARA_ABRIR.filter((t) => t !== c.time && !pasadas.has(t) && studioInstant(c.localDate, t).getTime() > ahora.getTime()).map((time) => ({
-    time,
-    libre: !tomadas.has(time) && !chocaEnElDia(otras, c.localDate, time, c.durationMinutes),
-  }));
-}
 /**
  * La tira de «Mover la clase» (bloque 8, punto 10): las 16 horas del mismo día. Tachadas la que tiene hoy, las que ya
  * pasaron o ya cerraron su reserva (como «Agregar una clase»; el servidor también las rechaza) y las que se encimarían con
@@ -62,7 +46,7 @@ export function tiraParaMover(
 }
 
 /** Si esa hora se puede elegir todavía: la elegida se suelta sola cuando pasa o cuando alguien la toma. */
-export const quedaLibre = (horas: readonly Pick<HoraParaMover, 'time' | 'libre'>[], time: string | null) => horas.some((h) => h.time === time && h.libre);
+export const quedaLibre = (horas: readonly Pick<HoraDeTira, 'time' | 'libre'>[], time: string | null) => horas.some((h) => h.time === time && h.libre);
 
 /** La clase no viene en el día recién leído: ya no la ve (`NO_ENCONTRADA`, `src/lib/equipo/acceso.ts`). */
 export const NO_ESTA = 'No encontramos esa clase.';
@@ -80,18 +64,6 @@ export const cambioMientras = (pintada: { time: string; coach: { id: string }; s
 const alumnas = (n: number) => `${n} ${n === 1 ? 'alumna' : 'alumnas'}`;
 /** Bajo el título de mover, solo en computadora: «con Andrea · 4 alumnas». */
 export const subMover = (coach: string, n: number) => (n > 0 ? `con ${coach} · ${alumnas(n)}` : `con ${coach}`);
-/** Qué pasa con las que tienen lugar (`moveClass` las deja y pueden cancelar sin costo). */
-export const avisoMover = (n: number) => (n === 0 ? null : n === 1 ? 'Conserva su lugar o cancela sin costo.' : 'Conservan su lugar o cancelan sin costo.');
-/**
- * A cuántas les va a avisar, si hay fila de espera: la misma suma que dice «Listo» al terminar. Sin fila, nada: el número de
- * alumnas ya está arriba. Las cuenta el servidor (`paraMover`), con las mismas condiciones con que avisa.
- */
-export function avisoConFila({ alumnas, enEspera }: { alumnas: number; enEspera: number }): string | null {
-  if (enEspera === 0) return null;
-  const fila = enEspera === 1 ? 'la que está en espera' : `las ${enEspera} en espera`;
-  if (alumnas === 0) return `${enEspera === 1 ? 'Le' : 'Les'} avisamos a ${fila}.`;
-  return `Les avisamos a ${alumnas === 1 ? 'su alumna' : `las ${alumnas} alumnas`} y a ${fila}.`;
-}
 /** `avisadas`: lo que contó el servidor (también la lista de espera). */
 export const textoListoMover = (time: string, avisadas: number) => `Listo. La clase pasó a ${laHora(time)}${yLesAvisamos(avisadas)}.`;
 /** Lo que oye el lector en el cuadro de una hora a otra. */
