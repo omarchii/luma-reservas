@@ -283,12 +283,12 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
           500 y carbón al 70 % (5.03:1 sobre el marfil de la ventana). Se anuncia sin interrumpir: la región `status` está
           siempre para que el lector lea el renglón al aparecer. Vacía va `sr-only` (absoluta: no ocupa lugar ni suma el
           `gap` de la ventana), sin `display:contents`, que Safari no siempre expone. Aparece como el dibujo (`gc-aparece`:
-          0.25 s, subiendo 4 px, 0.35 s después), sin animarse con «reducir movimiento». */}
+          0.25 s, subiendo 4 px), sin su retraso: sale con la ventana ya abierta. Sin animarse con «reducir movimiento». */}
       <p
         role="status"
         className={
           yaTomado
-            ? 'flex max-w-full items-start gap-1.5 self-center text-left text-sm leading-[1.4] font-medium text-ink/70 motion-safe:animate-[a-ya-aparece_0.25s_ease-out_0.35s_both]'
+            ? 'flex max-w-full items-start gap-1.5 self-center text-left text-sm leading-[1.4] font-medium text-ink/70 motion-safe:animate-[a-ya-aparece_0.25s_ease-out_both]'
             : 'sr-only'
         }
       >
