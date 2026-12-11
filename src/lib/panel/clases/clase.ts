@@ -26,11 +26,26 @@ export function cuandoEmpieza(
 export const nombreCorto = (a: { name: string; lastName: string }) => (a.lastName ? `${a.name} ${a.lastName.charAt(0)}.` : a.name);
 
 /**
+ * Bajo una clase cancelada, quién no se ha enterado (p1-linea.js:128): «Natalia no se ha enterado: está en Inicio.». Con más
+ * de dos, la primera y cuántas más; dos que se llaman igual, con su inicial. Quien recibe los nombres las tiene también en
+ * «Te esperan» (es la misma lectura, `sinEnterarse`), por eso siempre puede decir dónde está. Sin nadie, nada.
+ */
+export function quienNoSeEntero(quienes: { name: string; lastName: string }[]): string | null {
+  if (quienes.length === 0) return null;
+  const [una, otra] = quienes;
+  if (quienes.length === 1) return `${una.name} no se ha enterado: está en Inicio.`;
+  const iguales = una.name === otra.name;
+  const quien = quienes.length > 2 ? `${una.name} y ${quienes.length - 1} más` : iguales ? `${nombreCorto(una)} y ${nombreCorto(otra)}` : `${una.name} y ${otra.name}`;
+  return `${quien} no se han enterado: están en Inicio.`;
+}
+
+/**
  * La marca de la lista: la que se puso o, ya cerrada por el reloj, la que quedó. Con la clase `terminada`, sin falta es
  * «llegó» (decisión 10, como `llegaron` en lugares.ts): así es desde que termina, aunque el reloj la cierre un minuto después.
+ * Con `sinLista` (una de hoy con alguna sin marcar), solo lo marcado: que el reloj la cierre no marca a nadie.
  */
-export function marcaDe(r: Pick<ReservaEquipo, 'status' | 'attendance'>, terminada = false): 'llego' | 'falta' | null {
-  return r.attendance ?? (r.status === 'falta' ? 'falta' : r.status === 'tomada' || terminada ? 'llego' : null);
+export function marcaDe(r: Pick<ReservaEquipo, 'status' | 'attendance'>, terminada = false, sinLista = false): 'llego' | 'falta' | null {
+  return r.attendance ?? (r.status === 'falta' ? 'falta' : !sinLista && (r.status === 'tomada' || terminada) ? 'llego' : null);
 }
 
 /** Lo de su paquete, en palabras (`MKC`, libre-d.js:8). En una clase de otro día, «hoy» no sería cierto. */

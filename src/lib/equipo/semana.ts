@@ -37,6 +37,8 @@ export type ClaseDeLaSemana = {
    * faltas; «llegaron X de Y · N faltaron»). `null` si aún no termina o se canceló.
    */
   faltaron: number | null;
+  /** Solo en una clase de hoy que ya terminó: cuántas de sus reservas siguen sin marcar (`sinLista`, panel/lugares.ts). Si no, 0. */
+  sinMarcar?: number;
   /** Los reformers en uso, más los fuera de uso que alguien tiene en esta clase (como los lugares del día). */
   cupo: number;
   status: 'programada' | 'cancelada';
@@ -158,6 +160,7 @@ export async function semanaParaEquipo(
       coach,
       ocupados: suyas.length,
       faltaron: c.status === 'programada' && termino(c, now) ? suyas.filter((r) => r.status === 'falta' || r.attendance === 'falta').length : null,
+      sinMarcar: c.status === 'programada' && c.localDate === today && termino(c, now) ? suyas.filter((r) => r.attendance === null).length : 0,
       cupo: enUso.size + fueraDeUso.size,
       status: c.status as ClaseDeLaSemana['status'],
       terminada: termino(c, now),

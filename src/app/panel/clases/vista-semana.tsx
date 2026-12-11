@@ -4,7 +4,7 @@
 import { Calendar, ChevronLeft, ChevronRight, Clock, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Entra } from '@/components/kit/entra';
 import { Pista } from '@/components/kit/pista';
@@ -37,6 +37,7 @@ import {
 import { lugaresDeSemana } from '@/lib/panel/lugares';
 import { releerAlIrse } from '@/lib/panel/releer-con-red';
 import { cn } from '@/lib/utils';
+import { ConPunto } from './con-punto';
 import { useContextoDeClases, useGuardando, useHojasDeClases } from './contexto';
 import { alAbrirSemana, alDeshacerSemana, siSeAbrio, type PantallaDeAbrirSemana } from './guardar-abrir-semana';
 import { ErrorAlCargar } from './tropiezo';
@@ -400,7 +401,7 @@ function TurnoDelDia({ turno, d, clases, huecos, cerrado, esHoy, esCoach, aDia }
     <div className={TURNO}>
       {grupos.map((g, i) => (
         <div key={g.renglones[0].clase?.id ?? g.renglones[0].hora} className="flex flex-col gap-0.5">
-          <CabezaDeGrupo turno={i === 0 ? NOMBRE_TURNO[turno] : null} coach={g.coach} nombre={esCoach ? 'Tus clases' : g.coach.first} esHoy={esHoy} />
+          <CabezaDeGrupo turno={i === 0 ? NOMBRE_TURNO[turno] : null} coach={g.coach} nombre={esCoach ? 'Tus clases' : g.coach.short} esHoy={esHoy} />
           {g.renglones.map((r) =>
             r.clase ? (
               <RenglonDeClase key={r.clase.id} c={r.clase} fecha={d.fecha} conCoach={repartido && !esCoach} aDia={aDia} />
@@ -470,7 +471,7 @@ function CabezaDeGrupo({ turno, coach, nombre, esHoy }: { turno: string | null; 
       )}
       <span className="flex min-w-0 flex-col gap-0.5">
         {turno && <span className={ETIQUETA_TURNO}>{turno}</span>}
-        <b className="truncate text-[0.9375rem] leading-[1.15] font-medium">{nombre}</b>
+        <b className="wrap-anywhere text-[0.9375rem] leading-[1.15] font-medium">{nombre}</b>
       </span>
     </p>
   );
@@ -515,9 +516,9 @@ function PieDelDia({ d, pasada, sinAbrir }: { d: DiaDeLaSemana; pasada: boolean;
       <footer className={cn(marco, 'flex flex-col items-start gap-1')}>
         <p className="flex items-start gap-[0.3125rem]">
           <Clock aria-hidden className="-mt-px size-[1.125rem] shrink-0" strokeWidth={1.8} />
-          {/* Si no cabe en un renglón, se parte antes de la fecha («Se abre el / miércoles 16»), nunca dentro de ella. */}
+          {/* El día corto, como el dibujo («Se abre el jue 10»); si aun así no cabe, se parte antes de la fecha, nunca dentro de ella. */}
           <span>
-            Se abre el <span className="whitespace-nowrap">{elDia(d.abreEl)}</span>
+            Se abre el <span className="whitespace-nowrap">{elDia(d.abreEl).replace(/^\S+/, (s) => s.slice(0, 3))}</span>
           </span>
         </p>
         {/* Solo en los días ya armados: los de después, el servidor los rechaza (`sePuedeAbrir`). */}
@@ -531,13 +532,23 @@ function PieDelDia({ d, pasada, sinAbrir }: { d: DiaDeLaSemana; pasada: boolean;
   const enPie = d.clases.filter((c) => c.status === 'programada');
   const porDar = enPie.filter((c) => !c.terminada);
   const libres = porDar.reduce((s, c) => s + Math.max(c.cupo - c.ocupados, 0), 0);
-  const { n, texto } = pasada ? resumenDelDia(d) : { n: libres, texto: libres === 1 ? 'lugar libre' : 'lugares libres' };
+  const { n, texto, faltaron } = pasada ? resumenDelDia(d) : { n: libres, texto: libres === 1 ? 'lugar libre' : 'lugares libres', faltaron: null };
   const soloTexto = pasada ? null : d.pasado || (enPie.length > 0 && porDar.length === 0) ? 'Ya pasó' : libres === 0 ? 'Todo lleno' : null;
   return (
-    // En las pasadas, si no cabe, el texto baja debajo del número (`b6-wp`, p6-linea.css:73); en las demás se parte a su lado.
-    <footer className={cn(marco, 'flex items-baseline gap-x-1.5 gap-y-0.5', pasada && 'flex-wrap')}>
+    // En las pasadas, si no cabe, cuántas faltaron baja entero a su renglón; en las demás el texto se parte al lado del número.
+    <footer className={cn(marco, !pasada && 'flex items-baseline gap-x-1.5')}>
       {soloTexto && (d.pasado || enPie.length > 0) ? (
         <span>{soloTexto}</span>
+      ) : enPie.length > 0 && pasada ? (
+        <ConPunto
+          className="gap-y-0.5"
+          partes={[
+            <Fragment key="llegaron">
+              <b className="mr-[0.1875rem] font-heading text-[1.375rem] leading-none font-normal text-ink">{n}</b> {texto}
+            </Fragment>,
+            ...(faltaron ? [faltaron] : []),
+          ]}
+        />
       ) : enPie.length > 0 ? (
         <>
           <b className="font-heading text-[1.375rem] leading-none font-normal text-ink">{n}</b> <span>{texto}</span>

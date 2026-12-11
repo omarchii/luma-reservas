@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { studioInstant } from '@/lib/booking/time';
-import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, notaCambiada, senasDe, textoDeSalud } from '@/lib/panel/clases/clase';
+import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, notaCambiada, quienNoSeEntero, senasDe, textoDeSalud } from '@/lib/panel/clases/clase';
 
 const a = (hora: string) => studioInstant('2026-12-09', hora);
 
 describe('la cabecera y la lista de una clase', () => {
+  it('quién no se ha enterado de que se canceló: una, dos (con su inicial si se llaman igual), más, nadie', () => {
+    const a = (name: string, lastName = 'Burgos') => ({ name, lastName });
+    expect(quienNoSeEntero([a('Natalia')])).toBe('Natalia no se ha enterado: está en Inicio.');
+    expect(quienNoSeEntero([a('Natalia'), a('Ana')])).toBe('Natalia y Ana no se han enterado: están en Inicio.');
+    expect(quienNoSeEntero([a('Ana'), a('Ana', 'Ruiz')])).toBe('Ana B. y Ana R. no se han enterado: están en Inicio.');
+    expect(quienNoSeEntero([a('Natalia'), a('Ana'), a('Sofía'), a('Eva')])).toBe('Natalia y 3 más no se han enterado: están en Inicio.');
+    expect(quienNoSeEntero([])).toBeNull();
+  });
+
   const c = { time: '08:00', startsAt: a('08:00'), durationMinutes: 50 };
   it('cuándo empieza, en computadora (`d-kh-e`, libre-d.js:469)', () => {
     expect(cuandoEmpieza(c, a('06:00'), 'computadora')).toEqual({ texto: 'En la mañana', punto: false });
@@ -28,6 +37,10 @@ describe('la cabecera y la lista de una clase', () => {
     expect(marcaDe({ status: 'reservada', attendance: null }, true)).toBe('llego');
     expect(marcaDe({ status: 'reservada', attendance: 'falta' }, true)).toBe('falta');
     expect(marcaDe({ status: 'falta', attendance: null }, true)).toBe('falta');
+    // Una de hoy a la que le falta la lista: solo lo marcado, también ya cerrada por el reloj.
+    expect(marcaDe({ status: 'reservada', attendance: null }, true, true)).toBeNull();
+    expect(marcaDe({ status: 'tomada', attendance: null }, true, true)).toBeNull();
+    expect(marcaDe({ status: 'tomada', attendance: 'llego' }, true, true)).toBe('llego');
   });
   it('la nota cambió si dice otra cosa, no por un espacio de más', () => {
     expect(notaCambiada('Clara llega tarde', 'Clara llega tarde')).toBe(false);

@@ -56,11 +56,11 @@ export function resumenDeSemana(dias: readonly Pick<DiaDeLaSemana, 'clases'>[], 
  * El pie de un día que ya pasó, «4 llegaron · 1 faltó»: el número va en grande y aparte (`b1-w1-p b6-wp`, p6-linea.js:173);
  * en singular «llegó» y «faltó»; las faltas solo si hubo.
  */
-export function resumenDelDia(d: Pick<DiaDeLaSemana, 'clases'>): { n: number; texto: string } {
+export function resumenDelDia(d: Pick<DiaDeLaSemana, 'clases'>): { n: number; texto: string; faltaron: string | null } {
   const clases = d.clases.filter(enPie);
   const f = clases.reduce((s, c) => s + (c.faltaron ?? 0), 0);
   const n = clases.reduce((s, c) => s + c.ocupados, 0) - f;
-  return { n, texto: `${n === 1 ? 'llegó' : 'llegaron'}${faltas(f)}` };
+  return { n, texto: n === 1 ? 'llegó' : 'llegaron', faltaron: f > 0 ? cuenta(f, 'faltó', 'faltaron') : null };
 }
 
 /** Lo que dice el lector de una clase pasada: «3 llegaron y 1 faltó» (p6-linea.js:172). */
@@ -71,10 +71,10 @@ export function llegaronDeClase(c: Pick<ClaseDeLaSemana, 'ocupados' | 'faltaron'
 }
 
 /** Lo que dice el lector de cada clase (`semEt`, p1-linea.js:201-202): la hora, con quién si el turno se reparte y cómo va. */
-export function etiquetaDeClase(c: Pick<ClaseDeLaSemana, 'time' | 'coach' | 'ocupados' | 'cupo' | 'faltaron' | 'status' | 'terminada'>, conCoach = false): string {
+export function etiquetaDeClase(c: Pick<ClaseDeLaSemana, 'time' | 'coach' | 'ocupados' | 'cupo' | 'faltaron' | 'status' | 'terminada' | 'sinMarcar'>, conCoach = false): string {
   const quedan = c.cupo - c.ocupados;
-  const como = !enPie(c) ? 'cancelada' : c.terminada ? llegaronDeClase(c) : quedan <= 0 ? 'llena' : quedan === 1 ? 'queda 1 lugar' : `quedan ${quedan} lugares`;
-  return `${timeLabel(c.time)}${conCoach ? ` con ${c.coach.first}` : ''}, ${como}`;
+  const como = !enPie(c) ? 'cancelada' : c.terminada && c.sinMarcar ? `${c.ocupados} de ${c.cupo}, ya terminó` : c.terminada ? llegaronDeClase(c) : quedan <= 0 ? 'llena' : quedan === 1 ? 'queda 1 lugar' : `quedan ${quedan} lugares`;
+  return `${timeLabel(c.time)}${conCoach ? ` con ${c.coach.short}` : ''}, ${como}`;
 }
 
 /** «8:00»: la hora como va en su renglón; AM o PM lo dice el turno de arriba, «Mañana» o «Tarde» (`hh`, p1-linea.js:185). */

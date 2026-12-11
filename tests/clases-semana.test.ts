@@ -51,8 +51,10 @@ describe('la semana en palabras (p4, `sem6`)', () => {
     expect(resumenDeSemana(s, { esCoach: false, pasada: true })).toBe('2 clases · llegaron 4 de 5 · 1 faltó');
     expect(resumenDeSemana(s, { esCoach: true, pasada: true })).toBe('Diste 2 clases · llegaron 4 de 5 · 1 faltó');
     // El pie del día: el número en grande y el resto (`b1-w1-p b6-wp`, p6-linea.js:173).
-    expect(resumenDelDia(s[0])).toEqual({ n: 4, texto: 'llegaron · 1 faltó' });
-    expect(resumenDelDia(dia('x', [clase({ ocupados: 1, faltaron: 0, terminada: true })], true))).toEqual({ n: 1, texto: 'llegó' });
+    expect(resumenDelDia(s[0])).toEqual({ n: 4, texto: 'llegaron', faltaron: '1 faltó' });
+    expect(resumenDelDia(dia('x', [clase({ ocupados: 1, faltaron: 0, terminada: true })], true))).toEqual({ n: 1, texto: 'llegó', faltaron: null });
+    // Una de hoy sin su lista no dice cuántas llegaron.
+    expect(etiquetaDeClase({ ...clase({ ocupados: 5, faltaron: 0, terminada: true }), sinMarcar: 2 })).toBe('8:00 AM, 5 de 5, ya terminó');
     // Lo que dice el lector de cada clase pasada (p6-linea.js:172).
     expect(llegaronDeClase({ ocupados: 4, faltaron: 1 })).toBe('3 llegaron y 1 faltó');
     expect(llegaronDeClase({ ocupados: 1, faltaron: 0 })).toBe('1 llegó');

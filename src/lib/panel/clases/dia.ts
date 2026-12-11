@@ -1,7 +1,7 @@
 import { addDays, weekdayOf } from '@/lib/booking/time';
 import { TURNOS, turnoDe, type Turno } from '@/lib/booking/turno';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
-import { llegaron } from '@/lib/panel/lugares';
+import { llegaron, sinLista } from '@/lib/panel/lugares';
 import { hayLugarLibre, textoLugares } from '@/lib/panel/reservar';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import type { VentanaDeDias } from './ventana';
@@ -175,6 +175,8 @@ export function laQueSigue<T extends Pick<ClaseEquipo, 'status' | 'terminada' | 
  */
 export function etiquetaDeLugares(c: Pick<ClaseEquipo, 'lugares' | 'terminada'>, estado: EstadoDelDia, esCoach: boolean): string {
   const ocupados = c.lugares.filter((l) => l.reserva).length;
+  // Aún sin su lista: cuántas vinieron no se sabe; dice sus lugares, y nunca «Llena».
+  if (sinLista(c, estado === 'hoy')) return `${ocupados} de ${c.lugares.length}`;
   if (estado === 'pasado' || c.terminada) {
     const n = llegaron(c);
     return ocupados === 0 ? 'Nadie reservó' : n === 1 ? 'Llegó 1' : `Llegaron ${n}`;
