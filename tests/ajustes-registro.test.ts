@@ -10,11 +10,11 @@ describe('el registro de Ajustes', () => {
   it('los grupos, con «Tu página» arriba como en el dibujo (p5-v2.js:76)', () => {
     expect(GRUPOS_AJUSTES).toEqual(['Tu página', 'Las clases', 'Lo que vendes', 'Las reglas', 'La app y el equipo']);
   });
-  it('Gerencia: «Tu página», «Las clases» y Permisos', () => {
+  it('Gerencia: «Tu página», «Las clases», Ícono y Permisos', () => {
     expect(gruposPara(de('duena')).map((g) => [g.grupo, g.renglones.map((r) => r.etiqueta)])).toEqual([
       ['Tu página', ['Estudio', 'Equipo', 'Galería', 'Publicar']],
       ['Las clases', ['El horario de siempre', 'Los reformers']],
-      ['La app y el equipo', ['Permisos']],
+      ['La app y el equipo', ['Ícono de la app', 'Permisos']],
     ]);
   });
   it('sin grupos vacíos ni renglones sin permiso', () => {
