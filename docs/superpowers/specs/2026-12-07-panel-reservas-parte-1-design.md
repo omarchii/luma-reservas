@@ -410,10 +410,11 @@ Permisos por puesto, como quedaron dibujados (ELECCIONES-P1, «Quién puede qué
   - Seis tarjetas, una por día, con la foto del estudio y el resumen de la semana arriba. Hoy va en arena.
   - Cada clase con su hora y cinco círculos, o los que den los reformers en uso. Las clases seguidas de una misma coach van bajo su foto.
   - Los días que las alumnas aún no ven van en línea fina, sin relleno, y dicen «Se abre el jueves 17» (tabla de la sección 3).
+  - Un turno cerrado dice solo «Cerrado» en su lugar, sin sus clases canceladas ni «Agregar», y el día cerrado lo dice una sola vez; al tocarlo se abre ese día, donde está «Volver a abrir». La coach también lo ve «Cerrado». Una clase cancelada sola sigue tachada (decisión del usuario, 2026-12-11).
 - **Solo Gerencia:**
   - **Huecos** (lectura 3): las horas de siempre de ese día que no tienen clase. Tocar uno abre «Agregar una clase» (arriba) con esa hora elegida; ahí «Otra hora» deja elegir cualquier hora en punto de 6:00 AM a 9:00 PM.
   - «**Abrir ya**», en un día que las alumnas aún no ven: sin «Deshacer».
-  - «**Abrir ya toda la semana**»: con «Deshacer» (sección 11).
+  - «**Abrir ya toda la semana**»: con «Deshacer» (sección 11). Si antes de esa semana queda algún día que las alumnas no ven, el «Listo» dice de qué día a qué día («Listo. Las alumnas ya pueden reservar del lunes 21 al miércoles 23.») y no «hasta el …» (decisión del usuario, 2026-12-11).
 - **Quién:** quien ve clases; la coach, solo las suyas. Recepción y la coach no ven los huecos. Abrir pide `clases.abrir`.
 - **Semanas pasadas** (bloque 6, `sem6`; D-50):
   - Las flechas de la foto van hacia atrás, semana por semana, sin límite; «Volver a esta semana» regresa de un toque.
