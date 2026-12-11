@@ -51,3 +51,18 @@ describe('el ícono elegido en Ajustes', () => {
     expect(iconoDe(await ElegirAvisosPage(), ElegirAvisos)).toBe('/reservas/icono-apple-marfil-carbon.png');
   });
 });
+
+describe('la pieza del ícono (parte D de la 4c)', () => {
+  it('la línea fina va por dentro, encima de la imagen, y la imagen llena la caja: no la achica', async () => {
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { IconoApp } = await import('@/components/alumna/icono-app');
+    const html = renderToStaticMarkup(<IconoApp src="/i.png" className="size-7 rounded-[8px]" />);
+    // React adelanta la imagen con un <link rel="preload"> al principio.
+    const caja = html.match(/<span class="([^"]*)"><img src="\/i\.png" alt="" class="([^"]*)"\/><\/span>$/);
+    expect(caja).not.toBeNull();
+    const [, deCaja, deImg] = caja!;
+    expect(deCaja.split(' ')).toEqual(expect.arrayContaining(['size-7', 'rounded-[8px]', 'overflow-hidden', 'after:shadow-[inset_0_0_0_1px_var(--a-hair)]']));
+    expect(deCaja).not.toMatch(/\bsize-11\b|rounded-\[12px\]/);
+    expect(deImg).toBe('block size-full');
+  });
+});

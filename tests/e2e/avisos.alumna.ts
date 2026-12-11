@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ANCHOS, revisarAccesibilidad, sesionAvisos, visit } from './alumna-helpers';
+import { ANCHOS, LINEA_ICONO, iconoApp, revisarAccesibilidad, sesionAvisos, visit } from './alumna-helpers';
 import { reload } from './helpers';
 
 // Cada ancho con su alumna (scripts/e2e-prepare.ts): abrir la bandeja deja vistos sus avisos, así que las pruebas no
@@ -306,6 +306,8 @@ for (const [proyecto, ancho] of ANCHOS) {
         const renglon = page.getByRole('listitem').filter({ hasText: 'Pon LÜMA en tu inicio para recibirlos' });
         // El de inicio (la Ü en carbón sobre marfil): aquí nadie elige otro. Con otro guardado: tests/alumna-icono-elegido.test.tsx.
         await expect(renglon.locator('img')).toHaveAttribute('src', '/reservas/icono-apple-marfil-carbon.png');
+        // 28 con esquinas de 8, con la línea fina por dentro (parte D de la 4c).
+        expect(await iconoApp(renglon.locator('img'))).toEqual({ ancho: 28, alto: 28, radio: '8px', borde: '0px', linea: LINEA_ICONO });
       });
 
       test('celular: la ✕ a Cuenta en lugar de la campana, y sin la bandeja', async ({ page }) => {
