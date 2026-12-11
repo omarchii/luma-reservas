@@ -969,10 +969,19 @@ for (const [proyecto, ancho] of ANCHOS) {
       await visit(page, '/');
       await expect(ventana(page).getByText('Lista de espera', { exact: true })).toBeVisible();
       await tomarEnOtraPestana(context, casos(ancho).relojYa);
+      // El saldo del menú (está en la página a los dos anchos; en celular, escondido) todavía no cuenta la clase que tomó en
+      // la otra pestaña.
+      const saldo = page.locator('aside[aria-label="Menú"] [data-saldo-texto]');
+      const antes = (await saldo.textContent())!;
       await ventana(page).getByRole('button', { name: 'No lo quiero' }).click();
       const renglon = ventana(page).getByRole('status').filter({ hasText: YA_TOMADO });
       await expect(renglon).toBeVisible();
       await expect(ventana(page).getByRole('link', { name: 'Ver en Mis clases' })).toBeVisible();
+      // La acción contesta antes de que llegue su página («Ya tomaste» sale primero). Esa página trae otro `ahora` del
+      // servidor, y el reloj mide con él la diferencia con el del aparato. Si llegara a media vuelta del salto (Playwright
+      // mueve la hora y deja correr la página entre timer y timer), la mediría con la hora ya adelantada y el salto se
+      // perdería: el servidor no se adelanta. Antes de saltar se espera a que esté puesta: el saldo ya cuenta esa clase.
+      await expect(saldo).not.toHaveText(antes);
       // La oferta dura 4 horas: el reloj del aparato pasa de su hora.
       await page.clock.fastForward('04:10:00');
       await expect(page.getByRole('dialog')).toHaveCount(0);
