@@ -36,8 +36,9 @@ const notaSchema = z.object({ classId: id, text: texto.max(4000).optional().defa
 const cancelarSchema = z.object({ classId: id, reason: motivo });
 // Qué se cierra o se vuelve a abrir (decisiones 8 y 9 del plan de la 2b): el día entero, la mañana o la tarde.
 const parte = z.enum(['dia', 'manana', 'tarde']);
-// Hasta 50 clases elegidas: un día del estudio tiene unas cuantas. `parte` dice qué se cerró (sin ella, el día).
-const cerrarDiaSchema = z.object({ date: fecha, classIds: z.array(id).max(50).optional(), reason: motivo, parte: parte.default('dia') });
+// Hasta 50 clases elegidas: un día del estudio tiene unas cuantas. `parte` dice qué se cerró (sin ella, el día). `todas`: las
+// elegidas son todas las que la hoja enseñó; si ya hay otra, no se cierra.
+const cerrarDiaSchema = z.object({ date: fecha, classIds: z.array(id).max(50).optional(), todas: z.boolean().optional(), reason: motivo, parte: parte.default('dia') });
 const moverSchema = z.object({ classId: id, time: z.string().min(1).max(5) });
 const coachSchema = z.object({ classId: id, coachId: id });
 const reservarSchema = z.object({ studentId: idAlumna, classId: id, reformerId: opcionalId });
@@ -104,7 +105,7 @@ export async function guardarNotaAction(input: { classId: string; text: string }
 export async function cancelarClaseAction(input: { classId: string; reason?: string }) {
   return refrescar(await runEquipoAction(async (e) => cancelarClase(db, e, entrada(cancelarSchema, input), new Date())));
 }
-export async function cerrarDiaAction(input: { date: string; classIds?: string[]; reason?: string; parte?: 'dia' | 'manana' | 'tarde' }) {
+export async function cerrarDiaAction(input: { date: string; classIds?: string[]; todas?: boolean; reason?: string; parte?: 'dia' | 'manana' | 'tarde' }) {
   return refrescar(await runEquipoAction(async (e) => cerrarDia(db, e, entrada(cerrarDiaSchema, input), new Date())));
 }
 export async function moverClaseAction(input: { classId: string; time: string }) {

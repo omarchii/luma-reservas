@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { studioInstant } from '@/lib/booking/time';
 import {
-  cerradoDesde, cierreDelDia, clasesALaVista, diaCorto, diasDeLaTira, elDia, estadoDelDia, etiquetaDeLugares, fraseVacio, intermediosDe, juntar,
-  laQueSigue, mesDe, nombreDeClase, nombreEnLaTira, puedeVerClases, quedanDeClase, quienCerro, rangoDeSemana, sePuedeAbrir, tituloDeClases, turnosDe,
+  cerradoDesde, cierreDelDia, cierreVigente, clasesALaVista, diaCorto, diasDeLaTira, elDia, estadoDelDia, etiquetaDeLugares, fraseVacio, intermediosDe, juntar,
+  laQueSigue, mesDe, nombreDeClase, nombreEnLaTira, porReabrir, puedeVerClases, quedanDeClase, quienCerro, rangoDeSemana, sePuedeAbrir, tituloDeClases, turnosDe,
 } from '@/lib/panel/clases/dia';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 
@@ -180,5 +180,41 @@ describe('la tira de días y lo que se abre de más (spec 6.2)', () => {
     expect(diaCorto('2026-12-16')).toBe('Mié 16');
     expect(diaCorto('2026-12-19')).toBe('Sáb 19');
     expect(juntar(['2026-12-16', '2026-12-17'].map(diaCorto))).toBe('Mié 16 y Jue 17');
+  });
+});
+
+describe('lo que sigue cerrado y lo que se puede volver a abrir', () => {
+  const D = '2026-12-09';
+  const k = (time: string, origen?: 'clase' | 'dia' | 'manana' | 'tarde') => ({
+    time, startsAt: studioInstant(D, time), durationMinutes: 50, status: origen ? ('cancelada' as const) : ('programada' as const), cancelada: origen ? { origen, por: null } : null,
+  });
+  const a = (t: string) => studioInstant(D, t);
+  const horas = (cs: { time: string }[]) => cs.map((c) => c.time);
+
+  it('se vuelve a abrir lo cerrado de esa parte que no ha empezado y tiene su hora libre; nunca una cancelada sola', () => {
+    const dia = [k('08:00', 'dia'), k('09:00', 'dia'), k('10:00', 'clase'), k('18:00', 'dia'), k('18:00'), k('19:00', 'dia')];
+    expect(horas(porReabrir(dia, 'dia', a('07:00')))).toEqual(['08:00', '09:00', '19:00']);
+    expect(horas(porReabrir(dia, 'dia', a('08:00')))).toEqual(['09:00', '19:00']);
+    expect(horas(porReabrir(dia, 'tarde', a('07:00')))).toEqual(['19:00']);
+    expect(porReabrir(dia, 'manana', a('12:00'))).toEqual([]);
+  });
+
+  it('sigue cerrado: el día, también hoy con una que ya había empezado o con una clase agregada después', () => {
+    expect(cierreVigente([k('08:00', 'dia'), k('18:00', 'dia')], a('07:00'))).toBe('dia');
+    expect(cierreVigente([k('08:00', 'dia'), k('18:00', 'dia')], a('20:00'))).toBe('dia');
+    expect(cierreVigente([k('08:00'), k('09:00', 'dia'), k('18:00', 'dia')], a('08:30'))).toBe('dia');
+    expect(cierreVigente([k('08:00', 'dia'), k('12:00'), k('18:00', 'dia')], a('07:00'))).toBe('dia');
+    expect(cierreVigente([k('08:00', 'manana'), k('18:00', 'tarde')], a('07:00'))).toBe('dia');
+    expect(cierreVigente([k('08:00', 'manana'), k('18:00')], a('12:00'))).toBe('manana');
+  });
+
+  it('hoy, cerrado temprano y vuelto a abrir a mediodía: el día ya no está cerrado; la mañana, que no dio ninguna, sí', () => {
+    expect(cierreVigente([k('08:00', 'dia'), k('09:00', 'dia'), k('18:00'), k('19:00')], a('12:00'))).toBe('manana');
+    expect(cierreVigente([k('08:00'), k('09:00', 'dia'), k('18:00')], a('12:00'))).toBeNull();
+  });
+
+  it('la que no se volvió a abrir porque su hora ya la tiene otra no deja cerrado el día ni su parte', () => {
+    expect(cierreVigente([k('08:00', 'dia'), k('08:00'), k('18:00')], a('07:00'))).toBeNull();
+    expect(cierreVigente([k('08:00', 'manana'), k('08:30'), k('18:00')], a('07:00'))).toBeNull();
   });
 });

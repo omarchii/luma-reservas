@@ -163,6 +163,7 @@ export async function cancelClassInTx(
 }
 
 const CLASE_YA_EMPEZO = 'Alguna de esas clases ya empezó, ya no está o no es de esa parte del día. Carga otra vez el día.';
+const HAY_OTRA = 'Ese día ya tiene otra clase por cancelar. Carga otra vez el día.';
 const SIN_CLASES_POR_CANCELAR: Record<ParteDelDia, string> = {
   dia: 'Ese día ya no tiene clases por cancelar.',
   manana: 'La mañana de ese día ya no tiene clases por cancelar.',
@@ -187,6 +188,8 @@ async function lockElDia(tx: Tx, date: string): Promise<ClassRow[]> {
  * Con `parte` (la hoja: «Todo el día», «La mañana», «La tarde»; plan de la 2b, decisión 9), solo las de esa parte (corte
  * de las 14:00), y cada una guarda la parte en `cancel_origen`: «Volver a abrir» la usa. Las elegidas también tienen que
  * ser de esa parte. Sin `parte`, todo el día.
+ * Con `todas`, las elegidas tienen que ser todas las que esa parte puede cancelar (las que la hoja enseñó): si alguien
+ * agregó otra mientras, no se cierra nada; si no, el día quedaría «cerrado» con una clase que se puede reservar.
  * Si una clase falla, no se cancela ninguna (todo va en la misma transacción). `alGuardar` corre al final, en esa misma
  * transacción y con las clases bloqueadas: ahí el panel escribe la bitácora.
  * Candados: el del día (como mover, abrir una clase, volver a abrir y el horario de siempre) y, con él, se leen y se
@@ -198,7 +201,7 @@ async function lockElDia(tx: Tx, date: string): Promise<ClassRow[]> {
 export async function closeDay(
   db: Db,
   actor: StudioActor,
-  input: { date: string; classIds?: string[]; reason?: string; parte?: ParteDelDia },
+  input: { date: string; classIds?: string[]; todas?: boolean; reason?: string; parte?: ParteDelDia },
   now: Date,
   alGuardar?: (tx: Tx, r: { classes: string[]; returned: number; avisadas: number }) => Promise<void>,
 ): Promise<{ classes: string[]; returned: number; avisadas: number }> {
@@ -228,8 +231,14 @@ export async function closeDay(
     // una de las leídas arriba ya no se puede (otra la canceló o la movió a otra parte), lo frena como antes: la pantalla
     // tiene que cargar otra vez. Una elegida que ya no está también lo frena (`lockClasses`).
     let classes: Map<string, ClassRow>;
-    if (input.classIds) classes = await lockClasses(tx, ids);
-    else {
+    if (input.classIds) {
+      classes = await lockClasses(tx, ids);
+      if (input.todas) {
+        // Con el candado del día: agregar o mover una clase también lo toma, así que ninguna llega entre esto y el cierre.
+        const delDiaAhora = await tx.select({ id: classSession.id, status: classSession.status, startsAt: classSession.startsAt }).from(classSession).where(eq(classSession.localDate, input.date));
+        if (delDiaAhora.some((c) => sePuede(c) && !classes.has(c.id))) throw new UserFacingError(HAY_OTRA);
+      }
+    } else {
       const delDiaAhora = new Map((await lockElDia(tx, input.date)).map((c) => [c.id, c] as const));
       if (ids.some((id) => delDiaAhora.has(id) && !sePuede(delDiaAhora.get(id)!))) throw new UserFacingError(CLASE_YA_EMPEZO);
       classes = new Map([...delDiaAhora].filter(([, c]) => sePuede(c)));

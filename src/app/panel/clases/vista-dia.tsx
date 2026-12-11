@@ -17,7 +17,7 @@ import { cuandoEmpieza } from '@/lib/panel/clases/clase';
 import {
   DIAS_CORTOS,
   cerradoDesde,
-  cierreDelDia,
+  cierreVigente,
   clasesALaVista,
   elDia,
   estadoDelDia,
@@ -25,6 +25,7 @@ import {
   fraseVacio,
   laQueSigue,
   nombreDelDia,
+  porReabrir,
   puedeAbrirClases,
   quedanDeClase,
   quienCerro,
@@ -90,7 +91,7 @@ export function VistaDia({ dia, clases, error, claseAbierta }: VistaDiaProps) {
   const aLaVista = clases ? clasesALaVista(clases) : [];
   const enPie = aLaVista.some((c) => c.status === 'programada');
   const porEmpezar = laQueSigue(aLaVista, ahora);
-  const cierre = clases ? cierreDelDia(clases) : null;
+  const cierre = clases ? cierreVigente(clases, ahora) : null;
   // Solo si queda una por empezar: las demás no se cancelan (`closeDay`: «Ese día ya no tiene clases por cancelar.»).
   const puedeCerrar = !yendoA && !error && porEmpezar !== null && cierre !== 'dia' && estado !== 'pasado' && permisos.has('clases.cancelar') && !esCoach;
 
@@ -140,7 +141,8 @@ export function VistaDia({ dia, clases, error, claseAbierta }: VistaDiaProps) {
           titulo={estado === 'hoy' ? 'Hoy el estudio está cerrado' : `El ${elDia(dia)} el estudio ${estado === 'pasado' ? 'estuvo' : 'está'} cerrado`}
           texto={`Lo cerró ${quienCerro(clases, 'dia') ?? 'el estudio'}.`}
           accion={
-            puedeAbrir && (
+            puedeAbrir &&
+            porReabrir(clases, 'dia', ahora).length > 0 && (
               <Button variant="secondary" aria-haspopup="dialog" onClick={() => abrir({ tipo: 'reabrir', dia, parte: 'dia' })}>
                 Volver a abrir el día
               </Button>
@@ -296,7 +298,8 @@ function LasClases({ dia, clases, estado, esCoach, puedeAbrir, claseAbierta, sig
  */
 function AvisoDeCierre({ dia, clases, estado, puedeAbrir }: Pick<LasClasesProps, 'dia' | 'clases' | 'estado' | 'puedeAbrir'>) {
   const { abrir } = useHojasDeClases();
-  const parte = cierreDelDia(clases);
+  const { ahora } = useContextoDeClases();
+  const parte = cierreVigente(clases, ahora);
   if (!parte) return null;
   const esta = estado === 'pasado' ? 'estuvo' : 'está';
   const desde = parte === 'dia' ? cerradoDesde(clases) : null;
@@ -311,7 +314,7 @@ function AvisoDeCierre({ dia, clases, estado, puedeAbrir }: Pick<LasClasesProps,
       <Lock aria-hidden className="mt-0.5 size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
       <span>
         {AVISO[parte].texto}{' '}
-        {puedeAbrir && (
+        {puedeAbrir && porReabrir(clases, parte, ahora).length > 0 && (
           <button
             type="button"
             aria-label={AVISO[parte].volver}
