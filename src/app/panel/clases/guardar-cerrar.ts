@@ -64,7 +64,7 @@ export async function alConfirmarCerrar(q: Cual & { ids: string[]; reason?: stri
   v.ocupada.current = false;
   if (dejaVieja(r)) v.refrescar();
   if (!v.aLaVista()) v.aviso(noSeCerro(r, q, perdido));
-  else v.error(cambio ? EL_DIA_CAMBIO : errorAlCerrar(r));
+  else v.error(cambio ? EL_DIA_CAMBIO : errorAlCerrar(r, perdido));
 }
 
 /** Vuelve a abrir lo cerrado de esa parte (`ids`, las que se iban a abrir). Igual: si un intento sin respuesta sí abrió, el siguiente lo reconoce. */

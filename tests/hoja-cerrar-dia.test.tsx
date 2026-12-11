@@ -74,6 +74,17 @@ describe('la pregunta de cerrar', () => {
   });
 });
 
+describe('la hoja de cerrar', () => {
+  it('sin ✕, como la de volver a abrir: se sale con «No, dejarlo abierto» (decisión del usuario del 2026-12-11)', () => {
+    const html = renderToStaticMarkup(
+      <Contexto value={contexto('07:00')}>
+        <HojaCerrarDia hoja={{ tipo: 'cerrar-dia', dia: DIA }} open onOpenChange={() => {}} />
+      </Contexto>,
+    );
+    expect(html).toContain('<h2 data-sin-cerrar="true">¿Cerrar hoy, miércoles 9?</h2>');
+  });
+});
+
 describe('volver a abrir (bloque 8, reabrir8)', () => {
   const reabrir = (parte: 'dia' | 'manana' | 'tarde', horas: string[]) => {
     const html = renderToStaticMarkup(

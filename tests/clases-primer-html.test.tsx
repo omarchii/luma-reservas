@@ -108,7 +108,7 @@ describe('cómo va cada clase de hoy, en su tarjeta', () => {
     expect(coach).toMatch(/<b class="[^"]*whitespace-nowrap[^"]*">5 de 5<\/b>/);
   });
 
-  it('llena y con lista de espera: «Llena · 1 en espera» en la ficha y «Llena» junto a la figura; en renglón, solo «Llena» (`espera8`)', () => {
+  it('llena y con lista de espera: «Llena · 1 en espera» en la ficha y «Llena» junto a la figura; en renglón y al lector, solo «Llena» (`espera8`)', () => {
     const base = c('10:00');
     const llena = c('10:00', {
       ocupados: 5,
@@ -118,15 +118,20 @@ describe('cómo va cada clase de hoy, en su tarjeta', () => {
     const h = html('06:30', { data: [c('08:00'), llena] });
     // La de las 8 es «La que sigue»: la de las 10 va en su tarjeta.
     const diez = tarjeta(h, '10:00');
-    expect(diez).toContain('aria-label="10:00 AM, con Andrea, Llena, 1 en espera"');
+    // Al lector, «Llena» una vez y sin cuántas esperan (decisión del usuario del 2026-12-11); a la vista no cambia.
+    expect(diez).toContain('aria-label="10:00 AM, con Andrea, Llena"');
     expect(diez).toContain('Llena · 1 en espera</span>');
     expect(diez).toMatch(/<b class="[^"]*whitespace-nowrap[^"]*">Llena<\/b>/);
     // En renglón, nada bajo la figura: no está en ningún dibujo (decisión del usuario del 2026-12-11).
     expect(diez).not.toContain('en espera</em>');
     expect(veces(diez, '1 en espera</')).toBe(1);
-    // «La que sigue», con coma para el lector y el punto medio a la vista.
+    // A la coach, que no oye sus lugares, «Llena» en lugar de cuántas esperan.
+    const coach = tarjeta(html('06:30', { data: [c('08:00'), llena], permisos: ['clases.ver_propias'] }), '10:00');
+    expect(coach).toContain('aria-label="10:00 AM, 5 alumnas, Llena"');
+    // «La que sigue»: al lector, «Llena»; a la vista, con el punto medio.
     const sigue = html('09:30', { data: [llena] });
-    expect(sigue).toContain('aria-label="La que sigue: 10:00 AM, con Andrea, Llena, 1 en espera, ');
+    expect(sigue).toContain('aria-label="La que sigue: 10:00 AM, con Andrea, Llena, ');
+    expect(sigue).not.toMatch(/aria-label="La que sigue:[^"]*en espera/);
     expect(sigue).toContain('Llena · 1 en espera</b>');
   });
 
