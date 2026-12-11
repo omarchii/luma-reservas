@@ -35,7 +35,7 @@ import { abrirClaseEquipo, abrirDiaEquipo, abrirSemanaEquipo, deshacerClaseExtra
 import type { Equipo } from '@/lib/equipo/acceso';
 import { avisarExtras } from '@/lib/equipo/avisos-coach';
 import { cambiarCoach, cancelarClase, cerrarDia, moverClase, reabrirDia } from '@/lib/equipo/clases';
-import { ULTIMO_EN_USO, agregarReformer, leerReformers, sacarDeUso, volverAUsar } from '@/lib/equipo/reformers';
+import { ULTIMO_EN_USO, agregarReformer, leerReformers, previaSacar, sacarDeUso, volverAUsar, type ChoqueSacar } from '@/lib/equipo/reformers';
 import { cancelarTardeYRegresar } from '@/lib/equipo/reservas';
 import { UserFacingError } from '@/lib/errors';
 import { rowsFromWeek, type Semana, type Turno as TurnoAtencion } from '@/lib/settings/hours';
@@ -100,6 +100,29 @@ const enReformerFuera = () =>
     .innerJoin(classSession, eq(classSession.id, booking.classId))
     .where(and(eq(reformer.inUse, false), eq(booking.status, 'reservada'), eq(classSession.status, 'programada'), gt(classSession.startsAt, NOW)));
 
+/** El `visto` de la hoja «¿Sacar de uso…?» de ese reformer en este momento (su vista previa): lo que se manda al confirmar. */
+async function vistoAlSacar(reformerId: string): Promise<string> {
+  const p = await previaSacar(ctx.db, gerencia, reformerId, NOW);
+  if (p.estado !== 'lista') throw new Error(`Sin vista previa: ${p.estado}`);
+  return p.visto;
+}
+const sacarConVisto = (db: Db, reformerId: string, visto: string) => sacarDeUso(db, gerencia, { reformerId, visto }, NOW);
+/**
+ * «Sí, sacarlo…» como la hoja: si choca porque lo que pasaría ya no es lo que se vio (entró o se fue una reserva, cambiaron
+ * los lugares; estado h), se confirma otra vez con la vista previa de ahora. `choco` dice si pasó.
+ */
+async function sacarComoLaHoja(db: Db, reformerId: string, visto: string): Promise<ReformerFuera & { marca: string; choco: boolean }> {
+  try {
+    return { ...(await sacarConVisto(db, reformerId, visto)), choco: false };
+  } catch (err) {
+    if (!(err instanceof CambioMientrasError) || err.message !== MIENTRAS_LO_VEIAS) throw err;
+    const { previa } = err.actual as ChoqueSacar;
+    if (previa.estado !== 'lista') throw err;
+    return { ...(await sacarConVisto(db, reformerId, previa.visto)), choco: true };
+  }
+}
+const choco = (r: PromiseSettledResult<unknown>) => valor<{ choco: boolean }>(r).choco;
+
 /** La marca de un turno, como la lee la pantalla del horario (`leerHorario`, tarea 11). */
 const marcaDel = async (weekday: number, turno: 'manana' | 'tarde') =>
   (await leerHorario(ctx.db, gerencia, NOW)).turnos.find((t) => t.weekday === weekday && t.turno === turno)!.marca;
@@ -131,6 +154,8 @@ describe('la semana y Ajustes del panel con Postgres real', () => {
   });
 
   it('2. sacar un reformer de uso mientras una alumna lo reserva, en los dos órdenes: nadie queda en un reformer fuera de uso', async () => {
+    // Si la reserva entra después de abrir la hoja y antes de confirmar, sacar choca (entró otra reserva) y, con lo de
+    // ahora, termina (plan del reformer, T5).
     for (const [primero, time] of [
       ['sacar', '18:00'],
       ['reservar', '19:00'],
@@ -140,7 +165,8 @@ describe('la semana y Ajustes del panel con Postgres real', () => {
       const v = await leerReformers(ctx.db, gerencia, NOW);
       const nuevo = await agregarReformer(ctx.db, gerencia, { label: `junto al espejo ${primero}`, numero: v.siguiente }, NOW);
       const s = await withPackage(`Reformer ${primero}`);
-      const sacar = () => sacarDeUso(ctx.newDb(), gerencia, { reformerId: nuevo.reformerId, marca: nuevo.marca }, NOW);
+      const visto = await vistoAlSacar(nuevo.reformerId);
+      const sacar = () => sacarComoLaHoja(ctx.newDb(), nuevo.reformerId, visto);
       const reservar = () => book(ctx.newDb(), alumna(s.id), { studentId: s.id, classId: cls, reformerId: nuevo.reformerId }, NOW);
       const r = await overlap<unknown>(holdClass(cls), primero === 'sacar' ? [sacar, reservar] : [reservar, sacar], { inOrder: true });
       const [rSacar, rReservar] = primero === 'sacar' ? r : [r[1], r[0]];
@@ -152,9 +178,11 @@ describe('la semana y Ajustes del panel con Postgres real', () => {
         // Llegó cuando ya no estaba en uso: ese lugar ya no existe y no se guarda nada.
         expect(reason(rReservar)).toBeInstanceOf(PlaceTakenError);
         expect(suyas).toEqual([]);
+        expect(choco(rSacar)).toBe(false);
       } else {
         // Reservó primero: al sacarlo, su reserva pasó a otro reformer libre de su clase.
         expect(reason(rReservar)).toBeNull();
+        expect(choco(rSacar)).toBe(true);
         expect(valor<ReformerFuera>(rSacar)).toMatchObject({ movidas: 1, canceladas: 0 });
         expect(suyas).toHaveLength(1);
         expect(suyas[0]).toMatchObject({ status: 'reservada' });
@@ -287,6 +315,9 @@ describe('la semana y Ajustes del panel con Postgres real', () => {
     // clases (`SHARE ROW EXCLUSIVE`), sacar espera esa clase y ellas esperan la tabla: es un interbloqueo, Postgres corta una
     // (40P01) e `inBookingTx` la repite (tarea 14). En el otro orden, sacar termina primero y la otra después, sin repetir.
     // Todo el viernes 27: cada vuelta con su clase, su alumna y un reformer nuevo (el que sigue), que queda fuera de uso.
+    // La hoja se abrió con la reserva en pie. Mover no cambia lo que se vio (la reserva sigue pasando a otro reformer);
+    // cancelar sí: si la cancelación termina antes de que sacar compare, sacar choca y, con lo de ahora, termina (T5 del
+    // plan del reformer). Cuál de las dos corta Postgres en el interbloqueo no se fija, así que ahí se aceptan los dos caminos.
     const casos = [
       ['mover', 'otra', '06:00', '08:00'],
       ['mover', 'sacar', '07:00', '09:00'],
@@ -300,12 +331,14 @@ describe('la semana y Ajustes del panel con Postgres real', () => {
       const nuevo = await agregarReformer(ctx.db, gerencia, { label: `junto a la ventana ${v.siguiente}`, numero: v.siguiente }, NOW);
       const s = await withPackage(`Choque ${nombre}`);
       const { bookingId } = await book(ctx.db, alumna(s.id), { studentId: s.id, classId: cls, reformerId: nuevo.reformerId }, NOW);
-      const sacar = () => sacarDeUso(ctx.newDb(), gerencia, { reformerId: nuevo.reformerId, marca: nuevo.marca }, NOW);
+      const visto = await vistoAlSacar(nuevo.reformerId);
+      const sacar = () => sacarComoLaHoja(ctx.newDb(), nuevo.reformerId, visto);
       const otra = () =>
         nuevaHora ? moverClase(ctx.newDb(), gerencia, { classId: cls, time: nuevaHora }, NOW) : cancelarClase(ctx.newDb(), gerencia, { classId: cls }, NOW);
       // Las dos esperan la clase (la tiene otra conexión); con `inOrder`, la primera del arreglo la toma primero.
       const r = await overlap<unknown>(holdClass(cls), primero === 'otra' ? [otra, sacar] : [sacar, otra], { inOrder: true });
       expect(r.map((x) => reason(x)), nombre).toEqual([null, null]);
+      if (nuevaHora || primero === 'sacar') expect(choco(primero === 'otra' ? r[1] : r[0]), nombre).toBe(false);
       expect((await ctx.db.select().from(reformer).where(eq(reformer.id, nuevo.reformerId)))[0].inUse, nombre).toBe(false);
       expect(await enReformerFuera(), nombre).toEqual([]);
       const [suya] = await ctx.db.select().from(booking).where(eq(booking.id, bookingId));
@@ -585,10 +618,11 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
       const { classId } = await abrirClaseEquipo(ctx.db, gerencia, { date: '2026-11-24', time, coachId: ross }, NOW);
       const s = await withPackage(`Extra ${primero}`);
       const { bookingId } = await book(ctx.db, alumna(s.id), { studentId: s.id, classId, reformerId: nuevo.reformerId }, NOW);
+      const visto = await vistoAlSacar(nuevo.reformerId);
       const a = contando();
       const b = contando();
       const reloj = () => avisarExtras(a.db, LUEGO);
-      const sacar = () => sacarDeUso(b.db, gerencia, { reformerId: nuevo.reformerId, marca: nuevo.marca }, NOW);
+      const sacar = () => sacarConVisto(b.db, nuevo.reformerId, visto); // avisar no cambia lo que se vio: no choca
       const r = await overlap<unknown>(holdClass(classId), primero === 'reloj' ? [reloj, sacar] : [sacar, reloj], { inOrder: true });
       expect(r.map((x) => reason(x)), primero).toEqual([null, null]);
       expect(a.veces.n + b.veces.n, primero).toBe(primero === 'reloj' ? 3 : 2);
@@ -617,10 +651,11 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
       const futura = await makeClass(ctx.db, studio, '2026-11-24', llena);
       const { bookingId } = await book(ctx.db, alumna(id), { studentId: id, classId: futura, reformerId: nuevo.reformerId }, NOW);
       await fillClass(ctx.db, futura, NOW); // los 5 de siempre: no queda otro lugar
+      const visto = await vistoAlSacar(nuevo.reformerId);
       const a = contando();
       const b = contando();
       const reloj = () => closeFinishedClasses(a.db, NOW);
-      const sacar = () => sacarDeUso(b.db, gerencia, { reformerId: nuevo.reformerId, marca: nuevo.marca }, NOW);
+      const sacar = () => sacarConVisto(b.db, nuevo.reformerId, visto); // cerrar la clase pasada no cambia lo que se vio
       const r = await overlap<unknown>(holdStudent(id), primero === 'reloj' ? [reloj, sacar] : [sacar, reloj], { inOrder: true });
       expect(r.map((x) => reason(x)), primero).toEqual([null, null]);
       expect(a.veces.n + b.veces.n, primero).toBe(primero === 'reloj' ? 3 : 2);
@@ -732,9 +767,13 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
       const nombre = `${v.que}, primero ${v.primero}`;
       const nuevo = await reformerNuevo(`fondo ${i}`);
       const p = await v.preparar(nuevo.reformerId);
-      const sacar = () => sacarDeUso(ctx.newDb(), gerencia, { reformerId: nuevo.reformerId, marca: nuevo.marca }, NOW);
+      const visto = await vistoAlSacar(nuevo.reformerId);
+      const sacar = () => sacarComoLaHoja(ctx.newDb(), nuevo.reformerId, visto);
       const r = await overlap<unknown>(holdClass(p.espera), v.primero === 'otra' ? [p.otra, sacar] : [sacar, p.otra], { inOrder: true });
       expect(r.map((x) => reason(x)), nombre).toEqual([null, null]);
+      // Solo cerrar el día, si termina antes de que sacar compare, cambia lo que se vio (su reserva se cancela): ahí sacar
+      // puede chocar y terminar con lo de ahora, según a cuál corte Postgres. Lo demás no choca.
+      if (!(v.que === 'cerrar el día' && v.primero === 'otra')) expect(choco(v.primero === 'otra' ? r[1] : r[0]), nombre).toBe(false);
       expect((await ctx.db.select().from(reformer).where(eq(reformer.id, nuevo.reformerId)))[0].inUse, nombre).toBe(false);
       expect(await enReformerFuera(), nombre).toEqual([]);
       await p.revisar();
@@ -760,7 +799,9 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
       expect((await ctx.db.select().from(waitlistEntry).where(eq(waitlistEntry.id, entryId)))[0], primero).toMatchObject({ status: 'ofrecida', reformerId: nuevo.reformerId });
       await cancelBooking(ctx.db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId }, NOW);
       const aceptar = () => acceptOffer(ctx.newDb(), alumna(w.id), { studentId: w.id, entryId }, NOW);
-      const sacar = () => sacarDeUso(ctx.newDb(), gerencia, { reformerId: nuevo.reformerId, marca: nuevo.marca }, NOW);
+      // La hoja se abrió sin reservas en él (la oferta no cuenta): si aceptar va primero, sacar choca y termina con lo de ahora.
+      const visto = await vistoAlSacar(nuevo.reformerId);
+      const sacar = () => sacarComoLaHoja(ctx.newDb(), nuevo.reformerId, visto);
       // Aceptar primero: tiene la clase y espera a la alumna (la tiene otra conexión); sacar espera la clase. Sacar primero:
       // los dos esperan la clase y sacar la toma antes.
       const r =
@@ -771,6 +812,7 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
       expect(valor<ReformerFuera>(primero === 'aceptar' ? r[1] : r[0]), primero).toMatchObject(
         primero === 'aceptar' ? { movidas: 1, canceladas: 0 } : { movidas: 0, ofertasMovidas: 1 },
       );
+      expect(choco(primero === 'aceptar' ? r[1] : r[0]), primero).toBe(primero === 'aceptar');
       const suyas = await ctx.db.select().from(booking).where(and(eq(booking.studentId, w.id), eq(booking.classId, cls)));
       expect(suyas.map((b) => [b.status, b.reformerId]), primero).toEqual([['reservada', llena[0].reformerId]]);
       expect(await balanceOf(ctx.db, w.pkg), primero).toBe(11);
@@ -790,12 +832,15 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
       const { bookingId } = await book(ctx.db, alumna(x.id), { studentId: x.id, classId: cls, reformerId: nuevo.reformerId }, NOW);
       const [y] = await fillClass(ctx.db, cls, NOW);
       const cancelar = () => cancelBooking(ctx.newDb(), alumna(y.studentId), { studentId: y.studentId, bookingId: y.bookingId }, NOW);
-      const sacar = () => sacarDeUso(ctx.newDb(), gerencia, { reformerId: nuevo.reformerId, marca: nuevo.marca }, NOW);
+      // La hoja se abrió con la clase llena (se cancelaría): si el lugar se suelta antes, sacar choca y ya cabe.
+      const visto = await vistoAlSacar(nuevo.reformerId);
+      const sacar = () => sacarComoLaHoja(ctx.newDb(), nuevo.reformerId, visto);
       const r =
         primero === 'cancelar'
           ? await overlap<unknown>(holdStudent(y.studentId), [cancelar, sacar], { inOrder: true })
           : await overlap<unknown>(holdClass(cls), [sacar, cancelar], { inOrder: true });
       expect(r.map((z) => reason(z)), primero).toEqual([null, null]);
+      expect(choco(primero === 'cancelar' ? r[1] : r[0]), primero).toBe(primero === 'cancelar');
       const suya = await reservaDe(bookingId);
       if (primero === 'cancelar') {
         // El lugar que soltó es el suyo ahora.
@@ -822,7 +867,8 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
       const nuevo = await reformerNuevo(`en la terraza ${primero}`);
       let classId = '';
       const abrir = async () => (classId = (await abrirClaseEquipo(ctx.newDb(), gerencia, { date: '2026-11-27', time, coachId: ross }, NOW)).classId);
-      const sacar = () => sacarDeUso(ctx.newDb(), gerencia, { reformerId: nuevo.reformerId, marca: nuevo.marca }, NOW);
+      const visto = await vistoAlSacar(nuevo.reformerId);
+      const sacar = () => sacarConVisto(ctx.newDb(), nuevo.reformerId, visto); // una clase nueva no tiene reservas: no choca
       // Las dos esperan la tabla de clases (abrir, para escribir la clase; sacar, para tomar la tabla).
       const r = await overlap<unknown>(holdEscribirClases, primero === 'abrir' ? [abrir, sacar] : [sacar, abrir], { inOrder: true });
       expect(r.map((x) => reason(x)), primero).toEqual([null, null]);
@@ -835,10 +881,13 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
   it('21. sacar, volver a usar y agregar a la vez: van en fila y la marca de cada uno es la de cómo quedó (tarea 14)', async () => {
     const a = await reformerNuevo('pared norte');
     const b = await reformerNuevo('pared sur');
-    const fueraB = await sacarDeUso(ctx.db, gerencia, { reformerId: b.reformerId, marca: b.marca }, NOW);
+    const fueraB = await sacarConVisto(ctx.db, b.reformerId, await vistoAlSacar(b.reformerId));
     const v = await leerReformers(ctx.db, gerencia, NOW);
+    // Si volver a usar o agregar va antes, los lugares por clase ya no son los que se vieron: sacar choca y termina con lo de
+    // ahora (el orden de los tres no se fija).
+    const vistoA = await vistoAlSacar(a.reformerId);
     const r = await overlap<unknown>(candadoReformers, [
-      () => sacarDeUso(ctx.newDb(), gerencia, { reformerId: a.reformerId, marca: a.marca }, NOW),
+      () => sacarComoLaHoja(ctx.newDb(), a.reformerId, vistoA),
       () => volverAUsar(ctx.newDb(), gerencia, { reformerId: b.reformerId, marca: fueraB.marca }, NOW),
       () => agregarReformer(ctx.newDb(), gerencia, { label: 'pared este', numero: v.siguiente }, NOW),
     ]);
@@ -850,7 +899,7 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
     const agregado = valor<{ reformerId: string; number: number; marca: string }>(r[2]);
     expect(agregado).toMatchObject({ number: v.siguiente, marca: marcaDeAhora(agregado.reformerId) });
     // Quedan fuera de uso, como los de los demás casos.
-    for (const id of [b.reformerId, agregado.reformerId]) await sacarDeUso(ctx.db, gerencia, { reformerId: id, marca: marcaDeAhora(id) }, NOW);
+    for (const id of [b.reformerId, agregado.reformerId]) await sacarConVisto(ctx.db, id, await vistoAlSacar(id));
     expect(await ctx.db.select().from(reformer).where(eq(reformer.inUse, true))).toHaveLength(5);
   });
 
@@ -1055,9 +1104,16 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
     await fillClass(ctx.db, cls, NOW);
     const b = await reformerNuevo('a la mitad B');
     const c = await reformerNuevo('a la mitad C');
-    const sacar = (r: { reformerId: string; marca: string }) => () => sacarDeUso(ctx.newDb(), gerencia, { reformerId: r.reformerId, marca: r.marca }, NOW);
-    const r = await overlap<unknown>(candadoReformers, [sacar(a), sacar(b)], { inOrder: true });
+    // Las dos hojas se abrieron antes: la de B sin reservas. Cuando le toca, A ya le pasó la suya: choca (entró otra
+    // reserva) y, con lo de ahora, la pasa a C.
+    const vistos = { a: await vistoAlSacar(a.reformerId), b: await vistoAlSacar(b.reformerId) };
+    const r = await overlap<unknown>(
+      candadoReformers,
+      [() => sacarComoLaHoja(ctx.newDb(), a.reformerId, vistos.a), () => sacarComoLaHoja(ctx.newDb(), b.reformerId, vistos.b)],
+      { inOrder: true },
+    );
     expect(r.map((z) => reason(z))).toEqual([null, null]);
+    expect(r.map(choco)).toEqual([false, true]);
     expect(r.map((z) => valor<ReformerFuera>(z))).toMatchObject([{ movidas: 1 }, { movidas: 1 }]);
     expect(await reservaDe(bookingId)).toMatchObject({ status: 'reservada', reformerId: c.reformerId });
     const lugar = (await ctx.db.select().from(studentNotification).where(eq(studentNotification.studentId, x.id))).filter((n) => n.kind === 'lugar_cambiado');
@@ -1068,17 +1124,20 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
     expect(await enReformerFuera()).toEqual([]);
     expect(await invariantesReservas(ctx.db, x.id, NOW)).toEqual([]);
     // C queda fuera de uso, como los de los demás casos (la reserva se cancela con su clase de regreso).
-    const marcaC = (await leerReformers(ctx.db, gerencia, NOW)).reformers.find((z) => z.id === c.reformerId)!.marca;
-    await sacarDeUso(ctx.db, gerencia, { reformerId: c.reformerId, marca: marcaC }, NOW);
+    await sacarConVisto(ctx.db, c.reformerId, await vistoAlSacar(c.reformerId));
     expect(await ctx.db.select().from(reformer).where(eq(reformer.inUse, true))).toHaveLength(5);
   });
 
   it('30. dos «Sacar de uso» a la vez con solo dos reformers en uso: uno sale y el otro no; nunca quedan cero (tarea 14)', async () => {
     // Al final: los demás salen de uso antes (ningún caso los usa después).
     const enUso = (await leerReformers(ctx.db, gerencia, NOW)).reformers.filter((x) => x.inUse);
-    for (const x of enUso.slice(0, -2)) await sacarDeUso(ctx.db, gerencia, { reformerId: x.id, marca: x.marca }, NOW);
-    const sacar = (x: (typeof enUso)[number]) => () => sacarDeUso(ctx.newDb(), gerencia, { reformerId: x.id, marca: x.marca }, NOW);
-    const r = await overlap<unknown>(candadoReformers, enUso.slice(-2).map(sacar));
+    for (const x of enUso.slice(0, -2)) await sacarConVisto(ctx.db, x.id, await vistoAlSacar(x.id));
+    // Las dos hojas se abrieron con los dos en uso; la segunda en confirmar choca con «Es el único reformer en uso…».
+    const vistos = await Promise.all(enUso.slice(-2).map(async (x) => ({ id: x.id, visto: await vistoAlSacar(x.id) })));
+    const r = await overlap<unknown>(
+      candadoReformers,
+      vistos.map((x) => () => sacarConVisto(ctx.newDb(), x.id, x.visto)),
+    );
     expect(r.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
     expect(motivo(r.find((x) => x.status === 'rejected')!)).toBe(ULTIMO_EN_USO);
     expect(await ctx.db.select().from(reformer).where(eq(reformer.inUse, true))).toHaveLength(1);
