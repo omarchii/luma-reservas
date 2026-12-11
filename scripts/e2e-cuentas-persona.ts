@@ -39,6 +39,9 @@ export const SEMILLAS: Semilla[] = [
     { clave: `sara-${p}`, nombre: `Sara ${corto(p)}`, puesto: 'coach', estado: 'desactivada', nuncaEntro: true },
     { clave: `rocio-${p}`, nombre: `Rocío ${corto(p)}`, puesto: 'coach', estado: 'invitada', nuncaEntro: true },
     { clave: `lupe-${p}`, nombre: `Lupe ${corto(p)}`, puesto: 'coach' },
+    { clave: `fer-${p}`, nombre: `Fer ${corto(p)}`, puesto: 'recepcion' },
+    { clave: `gala-${p}`, nombre: `Gala ${corto(p)}`, puesto: 'recepcion', mas: ['web.publicar'] },
+    { clave: `pili-${p}`, nombre: `Pili ${corto(p)}`, puesto: null },
   ]),
 ];
 
