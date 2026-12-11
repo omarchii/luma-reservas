@@ -70,7 +70,8 @@ const Toaster = () => {
             warning: "!bg-surface !text-ink !border-transparent",
             error: "!bg-surface !text-em !border-transparent",
             actionButton:
-              "!h-11 !min-h-11 !bg-transparent !px-2 !text-[0.875rem] !font-medium !text-ink !underline !decoration-(--line-2) !underline-offset-4 hover:!text-em",
+              // «Deshacer», junto a la frase: en 600 y sin raya en celular y tableta (D-61).
+              "!h-11 !min-h-11 !bg-transparent !px-2 !text-[0.875rem] !font-semibold !text-ink lg:!font-medium lg:!underline !decoration-(--line-2) !underline-offset-4 hover:!text-em",
             cancelButton: "!h-11 !min-h-11 !px-4 !text-[0.875rem]",
           },
         }}

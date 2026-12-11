@@ -15,7 +15,7 @@ import { contador, cortarMensaje } from '@/lib/panel/clases/cancelar-clase';
 /** «Escribirles un mensaje»: abre el campo. 14/500 con su ícono en carbón, sin subrayado fijo (en computadora sale al pasar el ratón). */
 export function LigaMensaje({ alAbrir }: { alAbrir: () => void }) {
   return (
-    <Button variant="link" onClick={alAbrir} className="gap-1.5 self-center no-underline">
+    <Button variant="link" onClick={alAbrir} className="gap-1.5 self-center">
       <MessageSquare aria-hidden className="size-[1.125rem]" strokeWidth={1.8} />
       Escribirles un mensaje
     </Button>

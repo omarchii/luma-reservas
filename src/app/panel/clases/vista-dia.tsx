@@ -217,7 +217,7 @@ function LasClases({ dia, clases, estado, esCoach, puedeAbrir, claseAbierta, sig
   const turnos = turnosDe(sigue ? aLaVista.filter((c) => c.id !== sigue.id) : aLaVista);
   // Solo hasta lo armado: después, `abrirDia` lo rechaza.
   const abrirYa = estado === 'sinAbrir' && puedeAbrir && sePuedeAbrir(dia, ventana) && (
-    <Button variant="link" className="-my-2 text-[0.9375rem]!" aria-haspopup="dialog" onClick={() => abrir({ tipo: 'abrir-ya', dia })}>
+    <Button variant="link" className="-my-2 lg:text-[0.9375rem]!" aria-haspopup="dialog" onClick={() => abrir({ tipo: 'abrir-ya', dia })}>
       Abrir ya
     </Button>
   );
@@ -327,8 +327,8 @@ function AvisoDeCierre({ dia, clases, estado, puedeAbrir }: Pick<LasClasesProps,
             aria-label={AVISO[parte].volver}
             aria-haspopup="dialog"
             onClick={() => abrir({ tipo: 'reabrir', dia, parte, ids })}
-            // Dentro de la frase; el `after` le da sus 44 de alto para el dedo.
-            className="relative rounded-sm font-medium whitespace-nowrap underline decoration-(--line-2) decoration-1 underline-offset-4 outline-none transition-[color,opacity] duration-200 after:absolute after:-inset-x-1 after:-inset-y-3 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid active:opacity-60 motion-reduce:transition-none lg:no-underline lg:hover:text-em lg:hover:underline"
+            // Dentro de la frase: en 600 y sin raya (D-61); el `after` le da sus 44 de alto para el dedo.
+            className="relative rounded-sm font-semibold whitespace-nowrap decoration-(--line-2) decoration-1 underline-offset-4 outline-none transition-[color,opacity] duration-200 after:absolute after:-inset-x-1 after:-inset-y-3 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid active:opacity-60 motion-reduce:transition-none lg:font-medium lg:hover:text-em lg:hover:underline"
           >
             Volver a abrir
           </button>

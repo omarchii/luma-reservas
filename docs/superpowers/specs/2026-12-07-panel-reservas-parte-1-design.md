@@ -225,7 +225,7 @@ Se escribe en `HOJA-DE-RUTA.md` al aprobarse la spec:
   - Los dibujos de los bloques 1 a 4 siguen con pastillas sueltas y no se vuelven a dibujar: **manda esta regla**.
 - **Palabras:**
   - «Cambiar de coach», «¿Quién da la clase?»: neutras, no «la coach».
-  - Sin subrayados fijos en computadora: sale al pasar el mouse.
+  - Ligas de texto sin subrayar en celular y tableta, como la alumna (D-61, el usuario, 2026-12-11): 14 px, peso 500, con 44 de toque; dentro de una frase, en 600. En computadora tampoco hay raya fija: sale al pasar el mouse.
   - Lo irreversible va en `#a23b2d`; los estados, con ícono, letra y línea fina, nunca en cajas de color.
 - **Responsivo:** cada pantalla se revisa a 390, 1024, 1280 y 1440. Si algo no cabe, se quita primero lo secundario (`DESIGN_RULES.md` §6). Container queries donde la pieza vive en columnas de ancho distinto.
 - **Regresar deslizando:** en celular, de izquierda a derecha, si hay pantalla anterior. Lo pone el armazón.
