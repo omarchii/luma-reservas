@@ -11,8 +11,8 @@ import { sinElCobro } from '../ventas';
 
 /**
  * Qué permiso pide cada `entity` de la bitácora para salir en «Lo último» (5.8): clases y listas, `clases.ver_todas`;
- * alumnas y paquetes, `alumnas.ver`; la página y las cuentas, `cuentas.gestionar` (el de «Actividad» en producción, así
- * Recepción no ve lo de la página); el horario y los reformers de Ajustes, `clases.ver_todas`. Una prueba revisa que
+ * alumnas y paquetes, `alumnas.ver`; la página y las cuentas, `cuentas.gestionar` (así Recepción no ve lo
+ * de la página); el horario y los reformers de Ajustes, `clases.ver_todas`. Una prueba revisa que
  * toda entidad del código esté aquí. `null`: no sale nunca.
  */
 export const PERMISO_DE_ENTIDAD: Record<string, PermissionKey | null> = {
@@ -31,7 +31,7 @@ export const PERMISO_DE_ENTIDAD: Record<string, PermissionKey | null> = {
   puesto: 'cuentas.gestionar',
   // Ajustes (2b; decisión del usuario del 2026-12-08): el horario y los reformers salen para quien ve todas las clases
   // (sus frases no traen dinero ni datos de una alumna); paquetes, políticas, textos e ícono no salen (los de paquetes
-  // traen el precio, y el dinero no entra en el Inicio). «Actividad» los enseña todos.
+  // traen el precio, y el dinero no entra en el Inicio).
   horario: 'clases.ver_todas',
   reformer: 'clases.ver_todas',
   icono: null,
@@ -53,7 +53,7 @@ const corto = (n: string | null) => (n ?? 'LÜMA').trim().split(/\s+/)[0];
 
 /**
  * Lo que «Lo último» no enseña de la bitácora: el cobro de una venta (el dinero no entra en el Inicio, spec parte 2,
- * «No entra») y el motivo de devolver o ajustar (puede hablar de su salud). La ficha y «Actividad» lo traen completo.
+ * «No entra») y el motivo de devolver o ajustar (puede hablar de su salud). La ficha lo trae completo.
  */
 const sinLoPrivado = (action: string, summary: string) => {
   if (action === 'alumna.vender') return sinElCobro(summary);
@@ -73,14 +73,14 @@ export async function leerUltimo(db: DbOrTx, e: Equipo, now: Date): Promise<Reng
   const ve = (p: PermissionKey | null | undefined) => !!p && e.permissions.has(p);
   const out: Omit<Renglon, 'cuando'>[] = [];
 
-  // 1. La bitácora (sin Soporte, como «Actividad»), solo las entidades con su permiso (en la consulta, antes del tope);
+  // 1. La bitácora (sin Soporte), solo las entidades con su permiso (en la consulta, antes del tope);
   //    sin «Ver como» (también en la consulta; `groupActivity` lo quitaría después y gastaría el tope) y juntas las
   //    repetidas. Si no puede ver ninguna entidad, no se consulta.
   const entidades = Object.entries(PERMISO_DE_ENTIDAD)
     .filter(([, p]) => ve(p))
     .map(([entidad]) => entidad);
   const audit = entidades.length ? await listRecentAudit(db, TOPE_BITACORA, { entities: entidades, exceptActions: Object.values(VER_COMO) }) : [];
-  // La frase la arma `activityText` (como «Actividad»): «Dani canceló…», «Gaby pidió…» (ya trae sujeto), «La página quedó
+  // La frase la arma `activityText`: «Dani canceló…», «Gaby pidió…» (ya trae sujeto), «La página quedó
   // publicada» (tal cual). Si empieza con el nombre de pila, se parte en quién y qué; si no, quién va vacío.
   // Lo privado se corta antes de `groupActivity`, para que se junten las que solo cambian en eso.
   const filas = audit.map((r) => ({ id: r.id, action: r.action, summary: sinLoPrivado(r.action, r.summary), actorName: r.actorName, createdAt: r.createdAt }));

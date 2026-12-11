@@ -65,7 +65,7 @@ const run = docker([
   // pnpm red cuenta las filas propias y las de otras carpetas por estas etiquetas, no por el nombre.
   '--label', `luma.carpeta=${carpeta}`, ...(fila ? ['--label', `luma.fila=${fila}`] : []),
   // Las capturas (pnpm red): `-e NOMBRE` sin valor copia el del anfitrión, si lo tiene; si no, adentro no existe.
-  '-e', 'CAPTURAS', '-e', 'TRES_PUNTOS', '-e', 'CAP_SALIDA', '-e', 'CAP_COMPU_ANCHO', '-e', 'CAP_CEL_ANCHO',
+  '-e', 'CAPTURAS', '-e', 'CAPTURAS_INICIO', '-e', 'TRES_PUNTOS', '-e', 'CAP_SALIDA', '-e', 'CAP_COMPU_ANCHO', '-e', 'CAP_CEL_ANCHO',
   // Las filas de la red: instalar una vez antes, y el informe json de cada fila.
   '-e', 'SOLO_INSTALAR', '-e', 'SIN_INSTALAR', '-e', 'PLAYWRIGHT_JSON_OUTPUT_FILE',
   // El código, de solo lectura; los resultados salen a test-results-hora/.

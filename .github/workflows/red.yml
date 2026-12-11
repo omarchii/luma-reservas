@@ -23,7 +23,7 @@ name: Red
 #
 # El repo es público (HOJA-DE-RUTA.md, «Repo abierto»): no se suben capturas, diferencias ni trazas. El registro y el
 # resumen dicen cuántas fotos cambiaron y cuáles; para verlas, se sacan en la computadora con pnpm red.
-# Si el repo vuelve a privado, este workflow se apaga (cada corrida gasta 6 trabajos, cada uno con la red dos veces).
+# Si el repo vuelve a privado, este workflow se apaga (cada corrida gasta 7 trabajos, cada uno con la red dos veces).
 on:
   push:
     branches-ignore: [main]
@@ -235,7 +235,7 @@ jobs:
             exit 1
           fi
           if [ "$ESTADO_ANTES" = 3 ]; then
-            # El commit de antes no tiene este grupo (es un grupo «resto» nuevo): todas sus fotos son nuevas.
+            # El commit de antes no tiene este grupo (es nuevo, o no tiene su archivo): todas sus fotos son nuevas.
             mkdir -p "$a"
           elif [ "$ESTADO_ANTES" != 0 ]; then
             ultimas antes

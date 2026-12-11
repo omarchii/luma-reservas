@@ -3,7 +3,7 @@ import { dayLabel } from './dates';
 export type ActivityRow = { id: string; action?: string; summary: string; actorName: string | null; actorPhotoUrl?: string | null; createdAt: Date };
 export type ActivityItem = { id: string; action: string | null; summary: string; actorName: string; actorPhotoUrl: string | null; createdAt: Date; times: number };
 
-/** Lo que no le dice nada a la dueña en "Lo último que pasó" (frases reales de "Ver como"). */
+/** Lo que no le dice nada a la dueña en «Lo último» del Inicio (frases reales de "Ver como"). */
 const HIDDEN = [/ver el (?:sistema|panel) como/i, /modo Ver como/i];
 
 /**
@@ -26,15 +26,6 @@ export function groupActivity(rows: ActivityRow[], now: Date): { label: string; 
   return days;
 }
 
-const TIME = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Cancun', hour: 'numeric', minute: '2-digit', hourCycle: 'h23' });
-
-/** "3:20 p. m." (hora de Cancún). */
-export function timeLabel(date: Date): string {
-  const p = Object.fromEntries(TIME.formatToParts(date).map((x) => [x.type, x.value]));
-  const h = Number(p.hour) % 24;
-  return `${h % 12 || 12}:${p.minute} ${h < 12 ? 'a. m.' : 'p. m.'}`;
-}
-
 /**
  * Acciones cuya frase ya trae quién lo hizo, con el nombre de su ficha ("Gaby pidió cambiar la presentación"),
  * que puede no ser el de su cuenta ("Gaby Coach"): no se les antepone nada.
@@ -48,7 +39,7 @@ const AS_IS = new Set(['web.publicada', 'web.publicar_fallo']);
 const NOT_A_VERB = /^(se|la|el|los|las|no)\s/i;
 
 /**
- * La frase de "Lo último que pasó". La bitácora guarda el verbo sin quién ("Cambió el teléfono…"):
+ * La frase de «Lo último». La bitácora guarda el verbo sin quién ("Cambió el teléfono…"):
  * se antepone el nombre de pila ("Ximena cambió el teléfono…"). Lo que hizo LÜMA sola (sin cuenta)
  * lleva "LÜMA" si empieza con verbo ("LÜMA trajo la foto…"); si ya es una frase completa
  * ("Se cargó…", "La página quedó publicada"), va tal cual.

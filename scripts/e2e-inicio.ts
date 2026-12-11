@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { and, asc, eq, inArray, like } from 'drizzle-orm';
 import type { Db } from '../src/db';
-import { account, booking, classSession, creditMovement, reformer, student, studentNotification, teamMember, user } from '../src/db/schema';
+import { account, booking, classSession, creditMovement, profileChangeRequest, reformer, student, studentNotification, teamMember, user } from '../src/db/schema';
 import { insertMember } from '../src/lib/accounts/service';
 import { book } from '../src/lib/booking/book';
 import { cancelClass } from '../src/lib/booking/class-cancel';
@@ -12,8 +12,9 @@ import { grantPackage } from '../src/lib/booking/packages';
 import { addDays, studioInstant, studioTime } from '../src/lib/booking/time';
 
 /*
- * Los datos de prueba del Inicio del panel (tests/e2e/inicio.spec.ts y capturas-inicio.spec.ts); los llama e2e-prepare.ts.
- * Con CAPTURAS (pnpm red) no se siembra nada de esto, salvo con CAPTURAS_INICIO: así ninguna foto de la red cambia.
+ * Los datos de prueba del Inicio del panel (tests/e2e/inicio.spec.ts, capturas-inicio.spec.ts y, en la red,
+ * capturas-panel-inicio.spec.ts); los llama e2e-prepare.ts. Con CAPTURAS (pnpm red) no se siembra nada de esto, salvo en el
+ * grupo que lleva CAPTURAS_INICIO (scripts/red-filas.cjs): así ninguna otra foto de la red cambia.
  */
 const VALERIA = 'Valeria de Santiago Ruiz';
 const FIXTURE = 'tests/e2e/fixtures/inicio.json';
@@ -50,6 +51,8 @@ type Alumna = typeof student.$inferInsert & { id: string };
  *   Si ya es muy tarde para que siga por venir toda la corrida, es la de mañana.
  * - Para gastarse en las hojas de «Te esperan» (solo en computadora; no en las capturas): Ivana, en la misma clase que
  *   Natalia y tampoco se ha enterado, y Paulina, con su pausa en revisión. Así Natalia y Mariana siguen ahí para el teléfono.
+ * - Solo en las capturas: Mary Tere propuso un cambio a su perfil. Sin ellas no, porque `solicitudes.flujo.ts` espera «No
+ *   hay solicitudes» al contestar la suya (ahí se prueba a dónde lleva «Revisar»).
  * Deja lo que las pruebas leen en tests/e2e/fixtures/inicio.json. Devuelve los días (hoy o mañana) en que solo hay una
  * clase de estas: ahí la alumna no tiene nada que reservar (`diasSinLugar` de horario.json).
  */
@@ -115,6 +118,11 @@ export async function datosDelInicio(db: Db, { hoy, ahora, otra }: { hoy: string
   if (paraGastar) {
     const paulina = await alumna('paulina', 'Paulina', '8');
     await requestFreeze(db, { kind: 'alumna', id: paulina.id }, { studentId: paulina.id, packageId: paulina.paquete, fromDate: addDays(hoy, 6), toDate: addDays(hoy, 9), reason: 'otro', reasonNote: 'Salgo de viaje de trabajo.' }, ahora);
+  }
+
+  if (!paraGastar) {
+    const bio = 'Doy clases de reformer desde hace ocho años. Me gusta que salgas con la espalda larga.';
+    await db.insert(profileChangeRequest).values({ teamMemberId: await fichaDe('Mary Tere'), status: 'en_revision', bio });
   }
 
   const natalia = await alumna('natalia', 'Natalia', '8');

@@ -20,7 +20,7 @@ const { execFileSync, spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
-const { LADOS, DE_CAPTURAS, repartir, gruposDe, argumentosDeGrupo, grupoResto, sugerirMinutos } = require('./red-filas.cjs');
+const { LADOS, DE_CAPTURAS, repartir, gruposDe, envDeGrupo, argumentosDeGrupo, grupoResto, sugerirMinutos } = require('./red-filas.cjs');
 
 const RED_HORA = process.env.RED_HORA ?? '2026-12-09 11:00';
 const USO = 'Uso: pnpm red panel|alumna [--base [--forzar]] [--solo <patrón>] [--grupo <N> [--ancho telefono|computadora]] | --aceptar | --repartir';
@@ -186,6 +186,11 @@ if (op.grupo !== null) {
   // Un grupo de la CI partido por ancho no se corre en el otro (ni en los dos): el trabajo de la CI y este deben coincidir.
   if (suyo && op.ancho !== suyo) salirCon(`En el reparto de la CI, ${op.grupo} es solo del ancho ${suyo}: agrega --ancho ${suyo}.`);
   aCorrer = aCorrer.filter((g) => g.nombre === op.grupo);
+  // La CI corre el commit de antes con las herramientas del nuevo: si ahí el archivo del grupo todavía no existe, es lo
+  // mismo que no tener el grupo (3: todas sus fotos son nuevas), no una falla.
+  if (aCorrer.length && !aCorrer[0].archivos.some((a) => fs.existsSync(path.join(raiz, 'tests', 'e2e', a)))) {
+    salirCon(`Este commit no tiene ${aCorrer[0].archivos.join(', ')}: no hay nada que correr en ${op.grupo}.`, 3);
+  }
   if (!aCorrer.length) salirCon(`Ninguna prueba de «${op.solo}» está en ${op.grupo}.`);
   console.log(`› --grupo ${op.grupo}${op.ancho ? ` --ancho ${op.ancho}` : ''}: ${aCorrer[0].archivos.join(', ')}`);
 }
@@ -233,6 +238,7 @@ const envBase = { ...process.env, CAPTURAS: '1', TRES_PUNTOS: '1', RED_MEMORIA: 
 if (envBase.RED_MEMORIA === '0') delete envBase.RED_MEMORIA;
 delete envBase.CAP_SALIDA;
 delete envBase.SOLO_INSTALAR;
+delete envBase.CAPTURAS_INICIO; // solo lo lleva el grupo que lo pide (envDeGrupo)
 delete envBase.SIN_INSTALAR;
 
 console.log('› Instalando dependencias una vez para todas las filas…');
@@ -262,7 +268,7 @@ function correrGrupo(g) {
     const args = [e2eHora, RED_HORA, ...argumentosDeGrupo(cual, g.archivos, op.ancho), ...(op.solo !== null ? ['--grep', op.solo] : []), '--reporter=list,json'];
     const hijo = spawn(process.execPath, args, {
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...envBase, RED_FILA: g.nombre, RED_IMAGEN_LISTA: '1', SIN_INSTALAR: '1', PLAYWRIGHT_JSON_OUTPUT_FILE: '/salida/informe.json' },
+      env: { ...envBase, ...envDeGrupo(cual, g.archivos), RED_FILA: g.nombre, RED_IMAGEN_LISTA: '1', SIN_INSTALAR: '1', PLAYWRIGHT_JSON_OUTPUT_FILE: '/salida/informe.json' },
     });
     for (const flujo of [hijo.stdout, hijo.stderr]) {
       readline.createInterface({ input: flujo }).on('line', (linea) => {

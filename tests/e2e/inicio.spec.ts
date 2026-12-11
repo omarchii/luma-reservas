@@ -301,6 +301,22 @@ test.describe('Hacer algo', () => {
   });
 });
 
+// Lo que tenía el Inicio de producción y aquí ya no sale (spec 5.10). Los cambios de perfil, con una solicitud de verdad, en
+// solicitudes.flujo.ts; «Mi perfil» en la barra y en el menú, en contenido.spec.ts.
+test.describe('Lo que se fue del Inicio', () => {
+  test.use({ storageState: DUENA });
+  for (const [nombre, href] of [['Estudio', '/panel/estudio'], ['Equipo', '/panel/equipo'], ['Galería', '/panel/galeria']] as const) {
+    test(`${nombre} se abre desde Ajustes, «Tu página»`, async ({ page }) => {
+      await visit(page, '/panel/ajustes');
+      const grupo = page.getByRole('region', { name: 'Tu página' });
+      await expect(grupo.getByRole('link', { name: /^Ver mi página/ })).toHaveAttribute('target', '_blank');
+      await grupo.getByRole('link', { name: new RegExp(`^${nombre}`) }).click();
+      await expect(page).toHaveURL(new RegExp(`${href}$`), { timeout: 30_000 });
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    });
+  }
+});
+
 test.describe('Para celebrar hoy', () => {
   const seccion = (page: Page) => page.getByRole('region', { name: /^Para celebrar hoy/ });
   const alumna = (page: Page, nombre: RegExp) => seccion(page).getByRole('button', { name: nombre });
