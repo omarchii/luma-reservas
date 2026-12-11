@@ -68,15 +68,19 @@ describe('las clases de hoy (spec 5.5)', () => {
     expect(nombre(0)).toBe('8:00 AM, con José, Nadie reservó, Ya terminó');
   });
 
-  it('lo apartado para la lista de espera no es lugar libre, y «Llena» no se dice dos veces', () => {
-    const [c] = lista(html([claseDeHoy('18:00', 4, TEMPRANO, { apartados: 1 })]));
-    expect(c.nombre).toBe('6:00 PM, con José, Llena');
-    // Ancha: «Llena» abajo del nombre y a la derecha cuántos van.
-    expect(c.html).toContain('>4 de 5<');
+  it('lo apartado para la lista de espera no es lugar libre, y «Llena» va solo a la derecha', () => {
+    for (const clase of [claseDeHoy('18:00', 4, TEMPRANO, { apartados: 1 }), claseDeHoy('18:00', 5, TEMPRANO)]) {
+      const [c] = lista(html([clase]));
+      expect(c.nombre).toBe('6:00 PM, con José, Llena');
+      // Una vez en cada forma (la tarjeta y el renglón), en el lugar de «4 de 5» y no abajo del nombre.
+      expect(c.html.match(/<b[^>]*>Llena<\/b>/g)).toHaveLength(2);
+      expect(c.html.match(/>Llena</g)).toHaveLength(2);
+      expect(c.html).not.toMatch(/de 5/);
+    }
   });
 
   it('cancelada: con su marca, sin lugares ni cómo va', () => {
-    const [c] = lista(html([claseDeHoy('09:00', 3, TEMPRANO, { status: 'cancelada', coach: MARY_TERE })]));
+    const [c] = lista(html([claseDeHoy('09:00', 3, TEMPRANO, { status: 'cancelada', coach: MARY_TERE }), claseDeHoy('10:00', 3, TEMPRANO)]));
     expect(c.nombre).toBe('9:00 AM, con Mary Tere, Cancelada');
     expect(c.html).not.toMatch(/de 5|Queda|Sigue/);
     expect(c.html).toContain('line-through');
@@ -104,7 +108,15 @@ describe('sin clases que enseñar', () => {
     expect(h.match(/Hoy no hay clases\./g)).toHaveLength(1);
     expect(h).not.toContain('<li');
     expect(h).not.toContain('Ver todo el día');
-    expect(html([], TEMPRANO, 'coach')).toContain('Hoy no hay clases.');
+  });
+  it('a la coach, «Hoy no das clases.», también si se cancelaron todas las suyas', () => {
+    for (const datos of [[], [claseDeHoy('09:00', 3, TEMPRANO, { status: 'cancelada' })]]) {
+      const h = html(datos, TEMPRANO, 'coach');
+      expect(h.match(/Hoy no das clases\./g)).toHaveLength(1);
+      expect(h).not.toContain('Hoy no hay clases');
+      expect(h).not.toContain('<li');
+    }
+    expect(html([claseDeHoy('08:00', 3, a('21:00'))], a('21:00'), 'coach')).toContain('Ya terminaron las clases de hoy.');
   });
   it('ya terminaron todas: en celular lo dice; en computadora siguen saliendo', () => {
     const h = html(delDibujo(a('21:00')), a('21:00'));
@@ -113,10 +125,21 @@ describe('sin clases que enseñar', () => {
     expect(lista(h)).toHaveLength(6);
     expect(h).toContain('Ver todo el día');
   });
-  it('si lo de hoy se canceló y ya pasó su hora, no dice que terminaron', () => {
-    const h = html([claseDeHoy('08:00', 3, a('21:00'), { status: 'cancelada' })], a('21:00'));
-    expect(h).toContain('Hoy no hay clases.');
-    expect(h).not.toContain('Ya terminaron');
+  it('si se canceló todo, «Hoy no hay clases.» una sola vez y en los dos anchos, antes o después de su hora', () => {
+    for (const ahora of [a('07:00'), a('21:00')]) {
+      const h = html(DIA.map(([hora, n, coach]) => claseDeHoy(hora, n, ahora, { coach, status: 'cancelada' })), ahora);
+      expect(h.match(/Hoy no hay clases\./g)).toHaveLength(1);
+      expect(h).not.toMatch(/lg:hidden[^>]*>(?:(?!<\/div>).)*Hoy no hay clases/);
+      expect(h).not.toContain('<li');
+      expect(h).not.toContain('Ya terminaron');
+    }
+  });
+  it('terminó la mañana y se canceló la tarde: en celular ya terminaron; en computadora, todas, con la tarde tachada', () => {
+    const ahora = a('11:00');
+    const h = html(DIA.map(([hora, n, coach]) => claseDeHoy(hora, n, ahora, { coach, status: hora >= '12:00' ? 'cancelada' : 'programada' })), ahora);
+    expect(h).toContain('Ya terminaron las clases de hoy.');
+    expect(h).toMatch(/<ul class="[^"]*max-lg:hidden/);
+    expect(lista(h).map((c) => /Cancelada/.test(c.nombre))).toEqual([false, false, false, true, true, true]);
   });
   it('si falta una, no sale el vacío', () => {
     expect(html(delDibujo(a('19:55')), a('19:55'))).not.toContain('Ya terminaron');

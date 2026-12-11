@@ -152,13 +152,18 @@ test.describe('Las clases de hoy', () => {
     });
     test('nada se corta ni se encima, con nombres largos, en ningún ancho ni con la letra «Más grande»', async ({ page }, info) => {
       const anchos = info.project.name === 'computadora' ? [1024, 1280, 1440] : [320, 390, 768];
-      for (const quien of ['estudio', 'coach']) {
-        await visit(page, `/panel/muestrario/inicio?estado=hoy&que=largo&quien=${quien}`);
-        for (const letra of ['normal', 'mas-grande']) {
-          await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
-          for (const width of anchos) {
-            await page.setViewportSize({ width, height: 900 });
-            expect(await fueraDeSuLugar(page), `${quien}, ${width}, ${letra}`).toEqual([]);
+      for (const que of ['largo', 'terminadas', 'cancelada']) {
+        for (const quien of ['estudio', 'coach']) {
+          await visit(page, `/panel/muestrario/inicio?estado=hoy&que=${que}&quien=${quien}`);
+          // Cuánto debe haber a la vista: si no, la medida pasaría sin medir nada. Terminadas, en celular va solo la frase.
+          const soloLaFrase = que === 'terminadas' && info.project.name !== 'computadora';
+          const aLaVista = { clases: soloLaFrase ? 0 : quien === 'coach' ? 3 : 6, frases: soloLaFrase ? 1 : 0, dias: quien === 'coach' ? 7 : 0 };
+          for (const letra of ['normal', 'mas-grande']) {
+            await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
+            for (const width of anchos) {
+              await page.setViewportSize({ width, height: 900 });
+              expect(await medir(page), `${que}, ${quien}, ${width}, ${letra}`).toEqual({ aLaVista, malos: [] });
+            }
           }
         }
       }
@@ -166,13 +171,19 @@ test.describe('Las clases de hoy', () => {
   });
 });
 
-/** Los textos de una clase o de un día de la semana que se salen de su tarjeta o de su píldora, o que tapan a otro de ahí mismo. */
-const fueraDeSuLugar = (page: Page) =>
+/**
+ * Cuántas clases, frases de vacío y días de la semana hay a la vista, y (`malos`) los textos que se salen de su tarjeta o de su
+ * píldora, que tapan a otro de ahí mismo o que no tienen letra que medir.
+ */
+const medir = (page: Page) =>
   page.evaluate(() => {
     const malos: string[] = [];
-    for (const caja of document.querySelectorAll('main section li > a, main [data-dia]')) {
+    const TIPOS = { clases: 'main section li > a', frases: 'main section [data-vacio]', dias: 'main section [data-dia]' };
+    const aLaVista = { clases: 0, frases: 0, dias: 0 };
+    for (const caja of document.querySelectorAll(Object.values(TIPOS).join())) {
       const c = caja.getBoundingClientRect();
       if (!c.width) continue;
+      for (const tipo of Object.keys(TIPOS) as (keyof typeof TIPOS)[]) if (caja.matches(TIPOS[tipo])) aLaVista[tipo]++;
       const textos: { t: string; r: DOMRect }[] = [];
       const ver = document.createTreeWalker(caja, NodeFilter.SHOW_TEXT);
       while (ver.nextNode()) {
@@ -180,6 +191,7 @@ const fueraDeSuLugar = (page: Page) =>
         rango.selectNodeContents(ver.currentNode);
         for (const r of rango.getClientRects()) if (r.width > 1) textos.push({ t: ver.currentNode.textContent!, r });
       }
+      if (!textos.length) malos.push('una caja sin texto');
       for (const [i, { t, r }] of textos.entries()) {
         if (r.left < c.left - 0.5 || r.right > c.right + 0.5 || r.top < c.top - 0.5 || r.bottom > c.bottom + 0.5) malos.push(`se sale: ${t}`);
         for (const o of textos.slice(i + 1)) {
@@ -190,7 +202,7 @@ const fueraDeSuLugar = (page: Page) =>
       }
     }
     if (document.documentElement.scrollWidth > innerWidth) malos.push('la página se mueve de lado');
-    return malos;
+    return { aLaVista, malos };
   });
 
 test.describe('La semana de la coach', () => {
@@ -209,7 +221,7 @@ test.describe('La semana de la coach', () => {
   test('sin clases en la semana, lo dice', async ({ page }) => {
     await visit(page, '/panel/muestrario/inicio?estado=hoy&quien=coach&que=vacio');
     await expect(page.getByRole('region', { name: 'Tu semana', exact: true }).getByText('No tienes clases esta semana.')).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Tus clases de hoy' }).getByText('Hoy no hay clases.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Tus clases de hoy' }).getByText('Hoy no das clases.')).toBeVisible();
     await revisarAccesibilidad(page);
   });
 });

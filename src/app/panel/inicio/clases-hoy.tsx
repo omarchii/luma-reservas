@@ -5,7 +5,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { studioDate, timeLabel } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { HREF_SEMANA, hrefDeClase, hrefDelDia } from '@/lib/equipo/inicio/enlaces';
-import { plural } from '@/lib/equipo/inicio/textos';
+import { plural, sinClasesHoy } from '@/lib/equipo/inicio/textos';
 import { llegaron } from '@/lib/panel/lugares';
 import { hayLugarLibre, textoLugares } from '@/lib/panel/reservar';
 import { cn } from '@/lib/utils';
@@ -18,13 +18,16 @@ import type { Vista } from './vistas';
  * `.d-cc`, libre-d.css:173-180, y más juntas, :584-586); en computadora, todas, en renglones dentro de la tarjeta
  * (`hoyLista` y `clasePc`, libre-d.js:154, 199; `.d-fr`, libre-d.css:182-200). Es una sola lista: el ancho de su lugar elige la
  * forma, y a 1024 con el menú abierto, donde el renglón del dibujo no cabe, toma la de la tarjeta.
- * Las canceladas salen tachadas, como en Clases (p1-linea.css:135-139).
+ * Con otras en pie, una cancelada sale tachada, como en Clases (p1-linea.css:135-139).
  */
 export const VistaClases: Vista<'clases'> = ({ datos, quien, ahora }) => {
   const esCoach = quien === 'coach';
   // La primera en pie que no ha empezado: solo ella dice «Sigue en 8 min» (`sigueH`, libre-d.js:137).
   const sigue = datos.find((c) => c.status === 'programada' && c.startsAt > ahora)?.id;
-  const acabaron = datos.length > 0 && datos.every((c) => c.terminada);
+  // Si se cerró el día, no hay clases aunque la lectura las traiga canceladas (la misma cuenta que la frase de la foto).
+  const enPie = datos.filter((c) => c.status === 'programada');
+  const hay = enPie.length > 0;
+  const acabaron = hay && enPie.every((c) => c.terminada);
   const liga = (href: string, texto: string, className: string) => (
     // Sin sumarle alto al renglón del título (`.d-sec .c-tx`, libre-d.css:23), y los 44 para el dedo.
     <Link href={href} className={cn(buttonVariants({ variant: 'link' }), className)}>
@@ -44,13 +47,13 @@ export const VistaClases: Vista<'clases'> = ({ datos, quien, ahora }) => {
       }
       className="@container/clases"
     >
-      {datos.length === 0 && <Vacio icono={<CalendarX2 />}>Hoy no hay clases.</Vacio>}
+      {!hay && <Vacio icono={<CalendarX2 />}>{sinClasesHoy(esCoach)}</Vacio>}
       {acabaron && (
         <Vacio icono={<Check />} className="lg:hidden">
-          {datos.some((c) => c.status === 'programada') ? 'Ya terminaron las clases de hoy.' : 'Hoy no hay clases.'}
+          Ya terminaron las clases de hoy.
         </Vacio>
       )}
-      {datos.length > 0 && (
+      {hay && (
         <ul className={cn('flex flex-col gap-2 lg:-mx-4 lg:-mb-4 lg:gap-0', acabaron && 'max-lg:hidden')}>
           {datos.map((c, i) => (
             <li
@@ -71,7 +74,7 @@ export const VistaClases: Vista<'clases'> = ({ datos, quien, ahora }) => {
 /** Sin clases que enseñar: su ícono y una frase (propuestas de la spec, 5.5). En celular lleva su tarjeta. */
 function Vacio({ icono, className, children }: { icono: React.ReactNode; className?: string; children: React.ReactNode }) {
   return (
-    <div className={cn('flex items-center gap-3 max-lg:rounded-card max-lg:bg-surface max-lg:p-4 max-lg:shadow-card', className)}>
+    <div data-vacio="" className={cn('flex items-center gap-3 max-lg:rounded-card max-lg:bg-surface max-lg:p-4 max-lg:shadow-card', className)}>
       <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-background shadow-[inset_0_0_0_1px_var(--line)] [&_svg]:size-5 [&_svg]:stroke-[1.8]">
         {icono}
       </span>
@@ -105,9 +108,9 @@ function UnaClase({ clase: c, esCoach, ahora, sigue }: { clase: ClaseEquipo; esC
   // «con Mary Tere», como el dibujo y la frase de la foto. A la coach, sus alumnas en lugar de su propio nombre; de una
   // cancelada no queda nadie que contar.
   const quien = !esCoach ? `con ${c.coach.short}` : cancelada ? null : c.terminada ? lugares : plural(c.ocupados, 'alumna', 'alumnas');
-  // En el renglón ancho, cuántos quedan va abajo del nombre si no hay cómo va; si ya dice «Llena», a la derecha va «5 de 5».
-  const quedan = cancelada || cuando ? null : textoLugares(c);
-  const aLaDerecha = !lugares || lugares === quien ? null : quedan === lugares ? `${c.ocupados} de ${c.lugares.length}` : lugares;
+  // En el renglón ancho, abajo del nombre va cómo va o cuántos quedan; si está llena, nada: ya lo dice «Llena», a la derecha.
+  const quedan = cancelada || cuando || !hayLugarLibre(c) ? null : textoLugares(c);
+  const aLaDerecha = lugares === quien ? null : lugares;
   const foto = !esCoach && <Foto coach={c.coach} cancelada={cancelada} lista />;
   const marca = cancelada ? <Cancelada /> : cuando ? <Cuando texto={cuando} /> : null;
   return (

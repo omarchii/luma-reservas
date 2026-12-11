@@ -7,6 +7,9 @@ import { nombreDelDia } from './fechas';
  */
 export const plural = (n: number, una: string, varias: string) => `${n} ${n === 1 ? una : varias}`;
 
+/** Hoy sin clases, en la frase de la foto y en «Las clases de hoy». A la coach se le habla de las suyas: puede que otras sí den. */
+export const sinClasesHoy = (esCoach: boolean) => (esCoach ? 'Hoy no das clases.' : 'Hoy no hay clases.');
+
 export type Grupo = 'vencen_pronto' | 'sin_venir' | 'solo_muestra';
 
 /** Para seguimiento: los tres grupos en su orden, sin los que están en 0 (5.6). Cuenta alumnas, no paquetes. */
