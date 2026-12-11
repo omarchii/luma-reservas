@@ -80,6 +80,15 @@ test.describe('con cuenta', () => {
     await expect(otra.getByRole('link', { name: 'Escribir por WhatsApp' })).toBeHidden();
   });
 
+  test('el detalle de cada tema, completo y en renglones parejos (D-60)', async ({ page }) => {
+    await visit(page, '/cuenta/escribenos');
+    for (const detalle of ['Cobros, recibos, vigencia', 'Si ya pasó el tiempo para hacerlo aquí', 'Para que tu coach lo sepa', 'Lo que necesites']) {
+      const texto = page.getByText(detalle, { exact: true });
+      await expect(texto).toHaveCSS('text-wrap-style', 'balance');
+      expect(await texto.evaluate((el) => el.scrollWidth <= el.clientWidth && getComputedStyle(el).textOverflow !== 'ellipsis'), detalle).toBe(true);
+    }
+  });
+
   test('en celular: regresar a Cuenta y, abajo, «¿Prefieres llamar?» con el número sin lada', async ({ page }) => {
     test.skip(esComputadora(page), 'En computadora el teléfono va en la columna del estudio');
     await visit(page, '/cuenta/escribenos');

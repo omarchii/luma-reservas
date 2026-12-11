@@ -48,8 +48,8 @@ function Cabeza({ tema }: { tema: Topic }) {
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-px">
         <span>{tema.title}</span>
-        {/* El dibujo corta el detalle con «…»; aquí se parte en dos renglones si no cabe (DESIGN_RULES §6: antes que cortar). */}
-        <span className="text-sm leading-[1.45] text-(--a-txt2)">{tema.detail}</span>
+        {/* Completo: si no cabe en uno, en dos renglones parejos (D-60). */}
+        <span className="text-sm leading-[1.45] text-balance text-(--a-txt2)">{tema.detail}</span>
       </span>
     </>
   );
