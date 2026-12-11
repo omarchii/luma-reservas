@@ -9,6 +9,7 @@ import { BotonesHoja, CuerpoHojaD33, HojaD33, Pie } from '@/components/panel/hoj
 import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
 import { studioDate } from '@/lib/booking/time';
+import type { NoSeEntero } from '@/lib/equipo/inicio/no-se-entero';
 import type { Tarjeta } from '@/lib/equipo/inicio/te-esperan';
 import { YA_NO_HACE_FALTA } from '@/lib/equipo/inicio/textos';
 import { diaDeLaClase } from '@/lib/panel/reservar';
@@ -108,30 +109,11 @@ function ContenidoNoSeEntero({ t, titulo, ahora, acciones, alCerrar, alQuitar }:
       Cerrar
     </Button>
   );
-  const paso = x && loQuePaso(x.que, x.clase);
   const conCelular = !!x && telefonoQueSirve(x.alumna.phone);
   return (
     <div ref={zona} role="group" aria-label={titulo} tabIndex={-1} className="outline-none">
       <CuerpoHojaD33
-        boleto={
-          x &&
-          paso && (
-            <BoletoClase
-              dia={diaDeLaClase(x.clase.localDate, studioDate(ahora))}
-              hora={x.clase.time}
-              coach={x.clase.coach}
-              cancelada={paso.cancelada}
-              textoCancelada={paso.texto}
-              detalle={
-                <>
-                  <span className="basis-full text-balance">{paso.texto}</span>
-                  {/* El boleto ya dice con quién al lector, junto a la hora. */}
-                  {paso.con && <span aria-hidden>{paso.con}</span>}
-                </>
-              }
-            />
-          )
-        }
+        boleto={x && <BoletoDeLoQuePaso x={x} ahora={ahora} />}
         apoyo={x ? apoyoDe(conCelular, celular) : undefined}
         error={error}
         botones={
@@ -166,6 +148,33 @@ function ContenidoNoSeEntero({ t, titulo, ahora, acciones, alCerrar, alQuitar }:
 }
 
 const telefonoQueSirve = (telefono: string | null) => !!telefono && !!ligasDeTelefono(telefono);
+
+/**
+ * El boleto de la hoja: qué pasó con su clase. Cancelada (la clase o su reserva), la hora tachada y el renglón de abajo a 15
+ * y en carbón, como «Pasó de las … a las …» y los demás casos (bloque 9: `.d-kh-s` a 15, libre-d.css:202, en carbón dentro
+ * del boleto, p1-linea.css:33). El boleto común lo pinta a 14 y en gris, como «Cancelada» en Clases; aquí lo cambia su caja.
+ */
+export function BoletoDeLoQuePaso({ x, ahora }: { x: NoSeEntero; ahora: Date }) {
+  const paso = loQuePaso(x.que, x.clase);
+  return (
+    <div className="[&_h3+p]:gap-2 [&_h3+p]:text-[0.9375rem] [&_h3+p]:text-ink">
+      <BoletoClase
+        dia={diaDeLaClase(x.clase.localDate, studioDate(ahora))}
+        hora={x.clase.time}
+        coach={x.clase.coach}
+        cancelada={paso.cancelada}
+        textoCancelada={paso.texto}
+        detalle={
+          <>
+            <span className="basis-full text-balance">{paso.texto}</span>
+            {/* El boleto ya dice con quién al lector, junto a la hora. */}
+            {paso.con && <span aria-hidden>{paso.con}</span>}
+          </>
+        }
+      />
+    </div>
+  );
+}
 
 /**
  * Los renglones de apoyo (D-64; bloque 9, js:227-228). Sin celular, «No tenemos su celular.» va donde iría el teléfono: en
