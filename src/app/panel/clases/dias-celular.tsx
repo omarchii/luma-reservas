@@ -55,9 +55,11 @@ export function DiasCelular({ dia }: DiasCelularProps) {
       t.scrollLeft = Math.max(0, el.offsetLeft - relleno) + movida;
       return;
     }
-    const x = aDondeVa({ izquierda: el.offsetLeft, ancho: el.offsetWidth, movida: t.scrollLeft, cabe: t.clientWidth, relleno });
+    const otra = antes?.primero !== primero || antes.ancho !== t.clientWidth;
+    // Con otro ancho, lo que se mide es de antes de que el navegador la vuelva a ajustar a un día: siempre se lleva al elegido.
+    const x = otra ? Math.max(0, el.offsetLeft - relleno) : aDondeVa({ izquierda: el.offsetLeft, ancho: el.offsetWidth, movida: t.scrollLeft, cabe: t.clientWidth, relleno });
     if (x === null) return;
-    const deGolpe = antes?.primero !== primero || antes.ancho !== t.clientWidth || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const deGolpe = otra || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     t.scrollTo({ left: x, behavior: deGolpe ? 'instant' : 'smooth' });
   }, []);
   /** «Volver a hoy» se va al tocarla: el foco pasa a hoy en cuanto queda elegido. */

@@ -63,6 +63,17 @@ test.describe('la tira', () => {
     }
   });
 
+  test('al girar el aparato y regresar, el elegido sigue entero a la vista', async ({ page }) => {
+    const antes = page.viewportSize()!;
+    for (const f of [datosClases().visto.dia, datosClases().sinAbrir.dia]) {
+      await visit(page, enClases({ dia: f }));
+      for (const vista of [{ width: 768, height: 1024 }, antes]) {
+        await page.setViewportSize(vista);
+        await expect(elegido(page)).toBeInViewport({ ratio: 1 });
+      }
+    }
+  });
+
   test('tocar otro día, «Volver a hoy» y Atrás: el elegido siempre a la vista', async ({ page }) => {
     const d = datosClases();
     await visit(page, enClases({ dia: d.hoy }));
