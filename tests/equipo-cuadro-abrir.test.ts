@@ -76,7 +76,7 @@ describe('el cuadro «Abrir una clase» de un día (bloque 6, abrir6)', () => {
     expect(libres(c)).toContain('07:00');
     expect(tachadas(c)).toContain('19:00');
     await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '07:00', coachId: studio.coachId }, NOW)).resolves.toMatchObject({ classId: expect.any(String) });
-    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '19:00', coachId: studio.coachId }, NOW)).rejects.toThrow('Gaby ya da otra clase a esa hora.');
+    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '19:00', coachId: studio.coachId }, NOW)).rejects.toThrow('Alguien acaba de agregar una clase a las 7:00 PM. Elige otra hora.');
     expect(tachadas(await leer(VIERNES))).toContain('07:00');
   });
 

@@ -57,8 +57,8 @@ const FICHAS = 'grid grid-cols-1 gap-2.5 @min-[34rem]/dia:grid-cols-3 @min-[34re
 /** La misma, desde `lg`, en lo que envuelve a los turnos. */
 const FICHAS_PC = 'lg:grid lg:grid-cols-1 lg:gap-2.5 lg:@min-[34rem]/dia:grid-cols-3 lg:@min-[34rem]/dia:gap-3';
 
-/** Lo que se toca: se hunde a .975 (libre-d.css:536) y lleva su aro. */
-const TOQUE =
+/** Lo que se toca: se hunde a .975 (libre-d.css:536) y lleva su aro. Lo usan también los días de celular. */
+export const TOQUE =
   'outline-none transition-[scale,translate,box-shadow,background-color,color] duration-200 ease-ui focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid active:scale-[.975] motion-reduce:transition-none motion-reduce:active:scale-100';
 /** Al pasar el ratón, una clase sube 2 con sombra (`d-fx`, libre-d.css:539). */
 const SUBE = 'lg:hover:-translate-y-0.5 lg:hover:shadow-[var(--sh-card),0_16px_30px_-20px_rgb(70_48_24/.45)] motion-reduce:lg:hover:translate-y-0';
@@ -68,7 +68,7 @@ const SUBE = 'lg:hover:-translate-y-0.5 lg:hover:shadow-[var(--sh-card),0_16px_3
  * `onClickCapture`, como `alTocarMiga`: con la nota a medias, `PreguntaAlSalir` detendría el clic y haría push a la liga; así
  * preguntan `ir` y `abrirClase` con la misma hoja y, al confirmar, se va por ellas (sin una entrada de más en Atrás).
  */
-const alTocar = (hacer: () => void) => (e: MouseEvent<HTMLAnchorElement>) => {
+export const alTocar = (hacer: () => void) => (e: MouseEvent<HTMLAnchorElement>) => {
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
   e.preventDefault();
   hacer();

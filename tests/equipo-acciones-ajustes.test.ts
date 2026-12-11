@@ -235,7 +235,7 @@ describe('acciones de la semana y de Ajustes', () => {
     const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
     expect(await abrirClaseAction({ date: DIA, time: '18:00', coachId: ross.id })).toMatchObject({
       ok: false,
-      message: 'Alguien acaba de abrir una clase a las 6:00 PM. Elige otra hora.',
+      message: 'Alguien acaba de agregar una clase a las 6:00 PM. Elige otra hora.',
       field: 'time',
     });
   });

@@ -53,6 +53,43 @@ export function estadoDelDia(fecha: string, v: Pick<VentanaDeDias, 'hoy' | 'vist
  */
 export const sePuedeAbrir = (fecha: string, v: Pick<VentanaDeDias, 'armadoHasta'>) => fecha <= v.armadoHasta;
 
+/** Más lejos que esto de la ventana, la tira ya no llega seguida hasta el día pedido. */
+const HASTA_LEJOS = 62;
+
+/**
+ * Los días que recorre la tira de celular: de `desde` a `armadoHasta`. Si la dirección pide uno de fuera, llega hasta él; si
+ * está muy lejos (la dirección acepta cualquier fecha), solo su semana: siete días antes y siete después.
+ */
+export function diasDeLaTira(v: Pick<VentanaDeDias, 'desde' | 'armadoHasta'>, dia: string): string[] {
+  const lejos = dia < addDays(v.desde, -HASTA_LEJOS) || dia > addDays(v.armadoHasta, HASTA_LEJOS);
+  const desde = lejos ? addDays(dia, -7) : dia < v.desde ? dia : v.desde;
+  const hasta = lejos ? addDays(dia, 7) : dia > v.armadoHasta ? dia : v.armadoHasta;
+  const out: string[] = [];
+  for (let f = desde; f <= hasta; f = addDays(f, 1)) out.push(f);
+  return out;
+}
+
+/** Cómo se llama cada día de la tira para el lector de pantalla: en pantalla, que ya pasó o que aún no lo ven lo dice su ropa. */
+export function nombreEnLaTira(fecha: string, v: Pick<VentanaDeDias, 'hoy' | 'vistaHasta' | 'abiertosAntes'>): string {
+  const SENA: Record<EstadoDelDia, string> = { hoy: ', hoy', pasado: ', ya pasó', sinAbrir: ', las alumnas aún no lo ven', abierto: '' };
+  return `${elDia(fecha)}${fecha.slice(0, 7) === v.hoy.slice(0, 7) ? '' : ` de ${mes(fecha)}`}${SENA[estadoDelDia(fecha, v)]}`;
+}
+
+/**
+ * Los días que «Abrir ya» abre además del elegido y que la hoja nombra: los de en medio que las alumnas aún no ven. El
+ * servidor los abre todos (`conIntermedios`), también los de descanso (`ventana.descansa`): de esos solo se nombran los que
+ * tienen una clase agregada; uno vacío no (el dibujo no cuenta el domingo, p6-linea.js:140).
+ */
+export function intermediosDe(dia: string, v: Pick<VentanaDeDias, 'vistaHasta' | 'abiertosAntes' | 'descansa' | 'descansosConClase'>): string[] {
+  const vacio = (f: string) => v.descansa.includes(weekdayOf(f)) && !v.descansosConClase.includes(f);
+  const out: string[] = [];
+  for (let f = addDays(v.vistaHasta, 1); f < dia; f = addDays(f, 1)) if (!v.abiertosAntes.includes(f) && !vacio(f)) out.push(f);
+  return out;
+}
+
+/** «Mié 16»: el día en corto del boleto de «Abrir ya» (`dc6`, p6-linea.js:13). */
+export const diaCorto = (fecha: string) => `${mayuscula(DIAS_CORTOS[weekdayOf(fecha)].toLowerCase())} ${numero(fecha)}`;
+
 /** La mañana y la tarde (se parte a las 14:00, `turnoDe`), en orden y sin turnos vacíos. */
 export function turnosDe<T extends { time: string }>(clases: readonly T[]): { turno: Turno; clases: T[] }[] {
   return (['manana', 'tarde'] as const).map((turno) => ({ turno, clases: clases.filter((c) => turnoDe(c.time) === turno) })).filter((t) => t.clases.length > 0);
