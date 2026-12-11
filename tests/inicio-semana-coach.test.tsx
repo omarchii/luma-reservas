@@ -38,8 +38,14 @@ describe('la semana de la coach (spec 5.9)', () => {
     // El ícono en su círculo de 40 y la frase a 12 (`.p9-lin`, p9-inicio.css:47-48), una sola vez.
     expect(h).toMatch(/<div data-vacio="" class="[^"]*gap-3[^"]*"><span aria-hidden="true" class="[^"]*size-10[^"]*"><svg[^>]*lucide-calendar[^>]*>.*?<\/svg><\/span><p class="[^"]*text-\[0\.9375rem\][^"]*">No tienes clases esta semana\.<\/p><\/div>/);
     expect(h.match(/No tienes clases esta semana/g)).toHaveLength(1);
+    // El ícono en gris, como la frase (carbón al 75 %).
+    expect(h).toMatch(/<span aria-hidden="true" class="[^"]*text-muted-ink[^"]*"><svg[^>]*lucide-calendar/);
     // En celular, su tarjeta con 14 arriba y abajo y 18 a los lados (`.d-tj.p9-lt`); en computadora, a 14 del título (`.p9-lin`, :51).
     expect(h).toMatch(/class="[^"]*max-lg:px-4\.5 max-lg:py-3\.5 lg:-mt-0\.5[^"]*"><div data-vacio/);
+  });
+  it('en tableta las píldoras llenan el ancho, ovaladas (p9-inicio.css, `.d-sem` de libre-d.css:471); en celular y computadora, hasta 56', () => {
+    const rejilla = /<div role="img"[^>]*class="([^"]*)"/.exec(html(SEMANA))![1].split(' ');
+    expect(rejilla).toEqual(expect.arrayContaining(['grid-cols-[repeat(7,minmax(0,3.5rem))]', 'min-[600px]:max-lg:grid-cols-[repeat(7,minmax(0,1fr))]']));
   });
   it('en tableta la frase va al centro; el renglón vacío también', () => {
     expect(html(SEMANA)).toMatch(/<p class="[^"]*min-\[600px\]:max-lg:text-center[^"]*">Das clase/);

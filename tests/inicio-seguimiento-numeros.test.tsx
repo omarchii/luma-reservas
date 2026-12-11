@@ -62,29 +62,34 @@ describe('Cómo va el estudio (5.7)', () => {
     const h = pinta({});
     expect(h).toContain('[--cols:minmax(max-content,1.25fr)_1fr_1fr]');
     expect(h).toContain('min-[600px]:max-lg:[--cols:repeat(3,minmax(0,1fr))]');
-    expect(h).toContain('@min-[17rem]:grid-cols-(--cols)');
+    expect(h).toContain('@min-[11rem]:grid-cols-(--cols)');
     expect(h).toMatch(/<b class="[^"]*whitespace-nowrap[^"]*">22 de 30<\/b>/);
   });
-  it('si los tres no caben (celular angosto con la letra «Más grande»), el primero toma su renglón y dos abajo', () => {
+  it('con la letra «Más grande» en celular siguen los tres en un renglón: el primero no baja a su renglón y los letreros achican su letra', () => {
     const h = pinta({});
-    expect(h).toContain('@min-[11rem]:grid-cols-2 @min-[17rem]:grid-cols-(--cols)');
-    expect(h.match(/@min-\[11rem\]:first:col-span-2 @min-\[17rem\]:first:col-span-1/g)).toHaveLength(3);
-    expect(pinta({ lugares: null })).not.toContain('col-span');
+    expect(h).not.toContain('col-span');
+    expect(h).not.toContain('grid-cols-2');
+    expect(h).not.toContain('17rem');
+    // El letrero no ensancha su columna (su caja es un contenedor) y su letra no pasa de 13 ni de lo que cabe.
+    expect(h.match(/<span class="@container\/letrero w-full"><span data-letrero="" class="[^"]*text-\[min\(0\.8125rem,23cqi\)\]/g)).toHaveLength(3);
+    // Y el número, solo en el celular más angosto con la letra «Más grande», cede lo justo para que los tres quepan.
+    expect(h.match(/<b class="[^"]*text-\[min\(1\.75rem,calc\(\(100cqi_-_1rem\)\/7\.75\)\)\][^"]*">/g)).toHaveLength(3);
   });
   it('con dos o con uno, se reparten el ancho como «Para seguimiento»', () => {
     expect(pinta({ lugares: null })).toContain('--n:2');
     expect(pinta({ lugares: null })).not.toContain('1.25fr');
     expect(pinta({ cuentas: null, sinVenirDias: null })).toContain('--n:1');
   });
-  it('cada cuadro como los de «Para seguimiento»: letrero de 13, 10 arriba y sin raya hasta pasar el ratón en computadora', () => {
-    const cuadros = (h: string) => [...h.matchAll(/<a [^>]*class="([^"]+)"[^>]*><b[^>]*>[^<]*<\/b> ?<span class="([^"]+)">/g)].map((m) => [m[1], m[2]]);
+  it('cada cuadro como los de «Para seguimiento»: 84 de alto, letrero de 13, 10 arriba y sin raya hasta pasar el ratón en computadora', () => {
+    const cuadros = (h: string) => [...h.matchAll(/<a [^>]*class="([^"]+)"[^>]*><b[^>]*>[^<]*<\/b> ?<span[^>]*><span data-letrero="" class="([^"]+)">/g)].map((m) => [m[1], m[2]]);
     const numeros = cuadros(pinta({}));
     const seguimiento = cuadros(html(<VistaSeguimiento datos={N} {...resto} />));
     expect(numeros).toHaveLength(3);
     expect(numeros).toEqual(seguimiento);
     const [caja, letrero] = numeros[0];
     expect(caja).toContain('pt-2.5');
-    expect(letrero).toContain('text-[0.8125rem]');
+    expect(caja).toContain('min-h-21');
+    expect(letrero).toContain('text-[min(0.8125rem,23cqi)]');
     expect(letrero).toContain('decoration-transparent');
     expect(letrero).toContain('lg:group-hover:decoration-line-2');
   });
