@@ -1,10 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { ALUMNA, pedirCodigo, visit } from './alumna-helpers';
+import { ALUMNA, cuentaNueva, llenarDatos, pedirCodigo, visit } from './alumna-helpers';
 
 /**
  * D-58 (2026-12-08): bajo 1024 la app sigue siendo la del celular, pero su contenido no pasa de 560 px y va al centro.
- * La barra de abajo sigue de orilla a orilla con sus botones en 544 al centro; las hojas suben de abajo con tope de 560.
- * Desde 600 la tira de días enseña 7 y las casillas del código van en un bloque de 376. A 390 nada cambia.
+ * La barra de abajo sigue de orilla a orilla con sus botones en 544 al centro. Las hojas, desde 600, son una ventana de
+ * 520 al centro, sin manija, como en computadora (D-61, 2026-12-09). Desde 600 la tira de días enseña 7 y las casillas del código van en un bloque de 376. A 390 nada cambia.
  * Corre solo con el celular (Pixel 7): los anchos los pone cada prueba.
  */
 const caja = async (l: Locator) => (await l.boundingBox())!;
@@ -56,15 +56,40 @@ test.describe('Tableta (D-58)', () => {
     // no tiene liga en el horario, y reservar otra aquí cambiaría lo que cuentan las demás pruebas de Sofía.
   });
 
-  test('a 768 la hoja de Entrar sube de abajo con tope de 560 al centro y el código va en 376; a 390 de orilla a orilla', async ({ page }) => {
+  /** La ventana al centro: 520 de ancho, el mismo aire arriba y abajo, 32/36/28 de relleno, las cuatro esquinas de 24 y sin manija. */
+  async function esVentana(page: Page, hoja: Locator) {
+    const { width, height } = page.viewportSize()!;
+    await expect(hoja).toHaveCSS('translate', 'none');
+    const h = await caja(hoja);
+    expect(h.width).toBe(520);
+    expect(h.x).toBe((width - 520) / 2);
+    expect(Math.abs(h.y - (height - h.height) / 2)).toBeLessThanOrEqual(1);
+    expect(h.height).toBeLessThanOrEqual(height * 0.9 + 1);
+    await expect(hoja).toHaveCSS('padding', '32px 36px 28px');
+    await expect(hoja).toHaveCSS('border-radius', '24px');
+    await expect(hoja.locator('div[aria-hidden].cursor-grab')).toBeHidden();
+  }
+  /** La hoja de celular: pegada abajo, de orilla a orilla, con su manija. */
+  async function esHoja(page: Page, hoja: Locator) {
+    const { width, height } = page.viewportSize()!;
+    await expect.poll(async () => (await caja(hoja)).y + (await caja(hoja)).height).toBeCloseTo(height, 0);
+    expect(await caja(hoja)).toMatchObject({ x: 0, width });
+    await expect(hoja).toHaveCSS('border-radius', '24px 24px 0px 0px');
+    await expect(hoja.locator('div[aria-hidden].cursor-grab')).toBeVisible();
+  }
+
+  test('de 600 a 1023 la hoja de Entrar es una ventana de 520 al centro y el código va en 376; a 599 y 390, la hoja de abajo', async ({ page }) => {
     await ancho(page, 768);
     await visit(page, '/entrar');
     const hoja = page.getByRole('dialog');
     await expect(hoja).toBeVisible();
-    await expect.poll(async () => (await caja(hoja)).y + (await caja(hoja)).height).toBeCloseTo(1024, 0);
-    const h = await caja(hoja);
-    expect(h.width).toBe(560);
-    expect(h.x).toBe(104);
+    for (const w of [768, 600, 1023]) {
+      await ancho(page, w);
+      await esVentana(page, hoja);
+    }
+    await ancho(page, 599);
+    await esHoja(page, hoja);
+    await ancho(page, 768);
 
     await pedirCodigo(page, 'tableta@prueba.mx');
     const casillas = await caja(page.getByLabel('Tu código de 6 números').locator('xpath=..'));
@@ -75,8 +100,21 @@ test.describe('Tableta (D-58)', () => {
     expect(cambiar.x + cambiar.width).toBeCloseTo(572, 0);
 
     await ancho(page, 390);
-    await expect.poll(async () => (await caja(hoja)).width).toBe(390);
+    await esHoja(page, hoja);
     expect((await caja(page.getByLabel('Tu código de 6 números').locator('xpath=..'))).width).toBe(342);
+  });
+
+  test('a 768 la hoja alta (Conócete) también es ventana: no pasa del 90 % y se desplaza por dentro; a 390 sube hasta arriba', async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 560 });
+    const hoja = await cuentaNueva(page, 'tableta-conocete');
+    await llenarDatos(hoja);
+    await esVentana(page, hoja);
+    expect((await caja(hoja)).height).toBeCloseTo(504, 0);
+    expect(await hoja.evaluate((h) => h.scrollHeight > h.clientHeight)).toBe(true);
+
+    await page.setViewportSize({ width: 390, height: 560 });
+    await esHoja(page, hoja);
+    expect((await caja(hoja)).y).toBe(0);
   });
 
   test('«Sin conexión» (página suelta) va en la misma columna de 560; a 390 y en computadora queda igual', async ({ page }) => {

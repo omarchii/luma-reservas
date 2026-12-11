@@ -8,8 +8,8 @@ import { useSheetDrag } from '@/components/kit/use-sheet-drag';
 import { cn } from '@/lib/utils';
 
 /**
- * El ancho de la ventana en computadora, como el diseño: 400 (Entrar, código), 440 (Tus datos), 460 (la `.hoja` de
- * siempre de mas-2d: «¿Quitamos la pausa?»), 540 (Tu salud) y 560 (Conócete). La ventana «Se liberó tu lugar»
+ * El ancho de la ventana en computadora, como el diseño (en tableta, todas miden 520): 400 (Entrar, código), 440 (Tus
+ * datos), 460 (la `.hoja` de siempre de mas-2d: «¿Quitamos la pausa?»), 540 (Tu salud) y 560 (Conócete). La ventana «Se liberó tu lugar»
  * (`.ur-win.ur-cen` de mas-comp2.css) es de 440 con 20 × 16 px de aire y 12 entre piezas; sus finales (`.ur-fin`), de
  * 440 con el aire de la `.hoja` de siempre.
  */
@@ -49,7 +49,7 @@ export type ASheetProps = {
    */
   onEsc?: () => void;
   size?: ASheetSize;
-  /** Solo en celular: si el contenido no cabe, la hoja sube hasta arriba de la pantalla (Conócete). En computadora no cambia. */
+  /** Solo en celular: si el contenido no cabe, la hoja sube hasta arriba de la pantalla (Conócete). En la ventana no cambia. */
   tall?: boolean;
   /** A dónde va el foco al cerrarse (`finalFocus` de Base UI). Sin esto, lo de siempre: a lo que la abrió. */
   finalFocus?: ComponentProps<typeof Dialog.Popup>['finalFocus'];
@@ -58,7 +58,8 @@ export type ASheetProps = {
 };
 
 /**
- * La hoja que sube en el celular (`.hoja` de linea.css) y la ventana al centro en computadora (`.ln.pc .hoja`).
+ * La hoja que sube en el celular (`.hoja` de linea.css) y la ventana al centro desde 600 px: en tableta, toda hoja mide
+ * 520 con el aire de siempre de la ventana (32, 36 y 28), sin manija (D-61); en computadora, lo que diga `size`.
  * Todo su contenido se desplaza junto si no cabe. Puede cambiar de contenido sin cerrarse: cada paso pone su encabezado.
  */
 export function ASheet({ open, onClose, onEsc, size = 'sm', tall = false, finalFocus, children }: ASheetProps) {
@@ -88,20 +89,20 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', tall = false, finalF
           className={cn(
             // Celular: la hoja pegada abajo; con `tall` puede subir hasta arriba, sin pasar la zona segura.
             tall ? 'max-h-[calc(100dvh-env(safe-area-inset-top))]' : 'max-h-[94dvh]',
-            // Bajo 1024 (D-58) sigue subiendo de abajo, con tope de 560 al centro: lo mismo que la columna de la app.
-            'fixed inset-x-0 bottom-0 z-50 max-lg:mx-auto max-lg:max-w-[560px] flex flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-[24px] bg-background px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] text-[17px] leading-normal text-ink shadow-(--a-up) outline-none [scrollbar-width:none]',
+            'fixed inset-x-0 bottom-0 z-50 flex flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-[24px] bg-background px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] text-[17px] leading-normal text-ink shadow-(--a-up) outline-none [scrollbar-width:none]',
             'transition-[translate,opacity] duration-500 ease-(--a-ease) data-dragging:transition-none motion-reduce:transition-none',
             'data-ending-style:translate-y-[105%] data-starting-style:translate-y-[105%]',
-            // Computadora: la ventana al centro, que sube un poco al abrir.
-            'lg:inset-0 lg:m-auto lg:h-fit lg:max-h-[90dvh] lg:rounded-[24px] lg:shadow-(--a-win)',
-            'lg:data-ending-style:translate-y-6 lg:data-ending-style:opacity-0 lg:data-starting-style:translate-y-6 lg:data-starting-style:opacity-0',
+            // Tableta y computadora: la ventana al centro, que sube 24 px al abrir.
+            'min-[600px]:inset-0 min-[600px]:m-auto min-[600px]:h-fit min-[600px]:max-h-[90dvh] min-[600px]:rounded-[24px] min-[600px]:shadow-(--a-win)',
+            'min-[600px]:data-ending-style:translate-y-6 min-[600px]:data-ending-style:opacity-0 min-[600px]:data-starting-style:translate-y-6 min-[600px]:data-starting-style:opacity-0',
+            'min-[600px]:max-lg:w-[520px] min-[600px]:max-lg:px-9 min-[600px]:max-lg:pt-8 min-[600px]:max-lg:pb-7',
             SIZE[size],
           )}
         >
-          {/* La manija, para arrastrar hacia abajo (solo celular). La ✕ hace lo mismo para quien no arrastra. */}
+          {/* La manija, para arrastrar hacia abajo (solo celular; la ventana no se arrastra). La ✕ hace lo mismo para quien no arrastra. */}
           <div
             aria-hidden
-            className={cn('-my-1.5 flex h-4 shrink-0 touch-none items-center justify-center lg:hidden', closable && 'cursor-grab')}
+            className={cn('-my-1.5 flex h-4 shrink-0 touch-none items-center justify-center min-[600px]:hidden', closable && 'cursor-grab')}
             {...drag.handle}
           >
             <span className="h-1 w-10 rounded-full bg-ink/20" />

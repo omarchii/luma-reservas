@@ -103,7 +103,7 @@ export function TuSaludForm({ salud, enVentana = false, cuerpoClassName, onGuard
         ref={pie}
         className={cn(
           'flex flex-col gap-2',
-          enVentana && 'sticky -bottom-7 -mb-7 bg-[linear-gradient(180deg,transparent,var(--color-background)_12px)] pt-3 pb-7 max-lg:-bottom-6 max-lg:-mb-6 max-lg:pb-6',
+          enVentana && 'sticky -bottom-7 -mb-7 bg-[linear-gradient(180deg,transparent,var(--color-background)_12px)] pt-3 pb-7 max-[600px]:-bottom-6 max-[600px]:-mb-6 max-[600px]:pb-6',
         )}
       >
         <AButton type="submit" form="tu-salud" block loading={busy} failed={!!delBoton} aria-describedby={delBoton ? 'salud-falla' : undefined}>
