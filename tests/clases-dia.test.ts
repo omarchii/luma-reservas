@@ -124,7 +124,7 @@ describe('un día cerrado con una clase ya empezada (duda 19; p1-linea.js:347-35
   const cierre = (origen: 'dia' | 'manana' | 'tarde') => ({ origen, por: 'Ximena' });
   it('la hora de la primera que se canceló con el cierre, si antes hay una que se queda', () => {
     expect(cerradoDesde([k('08:00'), k('09:00', cierre('dia')), k('18:00', cierre('dia'))])).toBe('09:00');
-    // La mañana y la tarde, cerradas por separado, también son el día (`cierreDelDia`).
+    // La mañana y la tarde, cerradas por separado, también son el día (`cierreVigente`).
     expect(cerradoDesde([k('08:00'), k('09:00', cierre('manana')), k('18:00', cierre('tarde'))])).toBe('09:00');
   });
   it('todo el día cancelado, o la que sigue en pie va después: sin hora', () => {
@@ -227,6 +227,14 @@ describe('lo que sigue cerrado y lo que se puede volver a abrir', () => {
     expect(porReabrir(dia, 'dia', a('07:00'))).toEqual([]);
     // Sin ninguna en pie, el día sí está cerrado, aunque no haya cuál abrir.
     expect(cierreVigente([k('08:00', 'dia', true), k('18:00', 'dia', true)], a('07:00'))).toBe('dia');
+  });
+
+  it('la coach de la tarde cerrada ya no da clases: la tarde sigue cerrada, hoy y después, aunque la mañana se haya dado', () => {
+    const dia = [k('08:00'), k('09:00'), k('18:00', 'tarde', true), k('19:00', 'tarde', true)];
+    for (const ahora of [a('07:00'), a('12:00'), a('22:00'), studioInstant('2026-12-11', '10:00')]) {
+      expect(cierreVigente(dia, ahora)).toBe('tarde');
+      expect(porReabrir(dia, 'tarde', ahora)).toEqual([]);
+    }
   });
 
   it('la que no se volvió a abrir porque su hora ya la tiene otra no deja cerrado el día ni su parte', () => {

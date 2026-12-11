@@ -123,12 +123,11 @@ export const porReabrir = <T extends DelDia>(clases: readonly T[], parte: 'dia' 
  * primera que se cerró, ya no hubo ninguna en pie. Así dice lo mismo al volverse a abrir, en la noche y al día siguiente.
  */
 export function turnosCerrados(clases: readonly DelDia[], ahora: Date): Set<Turno> {
-  const hay = clases.some(enPie);
   return new Set(
     TURNOS.filter((turno) => {
       const suyas = clases.filter((c) => turnoDe(c.time) === turno);
-      // Sin ninguna en pie en todo el día, también cuentan las de una coach que ya no da clases: el día está cerrado.
-      const cerradas = suyas.filter((c) => esDeCierre(c) && !ocupada(c, clases) && !(hay && c.cancelada!.sinCoach));
+      // Sin ninguna en pie en el turno, también cuentan las de una coach que ya no da clases: el turno sí se cerró.
+      const cerradas = suyas.filter((c) => esDeCierre(c) && !ocupada(c, clases) && !(suyas.some(enPie) && c.cancelada!.sinCoach));
       if (cerradas.length === 0) return false;
       const desde = Math.min(...cerradas.map((c) => c.startsAt.getTime()));
       return porReabrir(clases, turno, ahora).length > 0 || !suyas.some((c) => enPie(c) && c.startsAt.getTime() > desde);
