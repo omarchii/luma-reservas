@@ -618,6 +618,25 @@ for (const [proyecto, ancho] of ANCHOS) {
   test.describe(`Se liberó tu lugar, sin clases para ese día (${ancho})`, () => {
     test.use({ storageState: OFERTA_SIN });
 
+    // G17: «Ver paquetes» en la ventana, compra y vuelve. Si vuelve con «atrás» cuando el lugar ya venció, Next pinta el
+    // horario con lo que guardó (el `ahora` de la primera carga): el reloj no debe creer que sigue en esa hora.
+    test('al regresar con «atrás» después de que venció, el aviso que flota no sale', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, OTRO);
+      await page.clock.install({ time: new Date() });
+      await visit(page, '/');
+      await ventana(page).getByRole('link', { name: 'Ver paquetes' }).click();
+      await expect(page).toHaveURL(/\/paquetes$/);
+      await expect(flota(page)).toHaveCount(0);
+      // Las ofertas duran 4 horas a lo más.
+      await page.clock.fastForward('04:10:00');
+      await page.goBack();
+      await expect(page).toHaveURL(/\/$/);
+      await expect(page.locator('main h1, main h2').first()).toBeVisible();
+      await page.clock.runFor(2_000);
+      await expect(flota(page)).toHaveCount(0);
+      await expect(ventana(page)).toHaveCount(0);
+    });
+
     test('Mis clases: el renglón sin clases', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       await visit(page, '/mis-clases');

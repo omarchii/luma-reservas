@@ -5,15 +5,37 @@ import { POCO_TIEMPO, RELOJ_LARGO, relojTexto, relojVozFrase } from '@/lib/alumn
 import { cn } from '@/lib/utils';
 
 /**
- * La hora del servidor, cada segundo (lectura 23): la diferencia con el reloj del aparato se toma una vez cada vez que
- * llega un `ahora` nuevo (no al volver a correr: un `ahora` de la primera carga ya es viejo). Solo corre mientras
- * `activo`, es decir, mientras hay algo a la vista. Lo llama quien contiene la ventana o el renglón.
+ * La diferencia con el reloj del aparato, una por cada `ahora` que llega del servidor, tomada la primera vez que se ve. Vive
+ * fuera de la pieza: al regresar con «atrás», Next pinta la página con lo que guardó (el mismo `ahora`, ya viejo) y la pieza
+ * se monta de nuevo; si la diferencia se calculara otra vez, el reloj creería que sigue en la hora de la primera carga. Se
+ * guardan las últimas 50.
+ */
+const diferencias = new Map<string, number>();
+function diferenciaDe(ahora: string, ya = Date.now()): number {
+  let d = diferencias.get(ahora);
+  if (d === undefined) {
+    d = Date.parse(ahora) - ya;
+    diferencias.set(ahora, d);
+    if (diferencias.size > 50) diferencias.delete(diferencias.keys().next().value!);
+  }
+  return d;
+}
+
+/**
+ * La hora del servidor, cada segundo (lectura 23), con la diferencia de `diferenciaDe` (no la de cuando vuelve a correr ni
+ * la de cuando se vuelve a montar: un `ahora` de la primera carga ya es viejo). Solo corre mientras `activo`, es decir,
+ * mientras hay algo a la vista. Lo llama quien contiene la ventana o el renglón.
  */
 export function useHoraServidor(ahora: string, activo = true): number {
-  const [t, setT] = useState(() => Date.parse(ahora));
+  // En el servidor y al hidratar (la primera vez que se ve ese `ahora`) da justo `ahora`: las dos pinturas coinciden.
+  const [t, setT] = useState(() => {
+    if (typeof window === 'undefined') return Date.parse(ahora);
+    const ya = Date.now();
+    return ya + diferenciaDe(ahora, ya);
+  });
   const diferencia = useRef(0);
   useEffect(() => {
-    diferencia.current = Date.parse(ahora) - Date.now();
+    diferencia.current = diferenciaDe(ahora);
   }, [ahora]);
   useEffect(() => {
     if (!activo) return;
