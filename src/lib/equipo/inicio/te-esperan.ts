@@ -61,9 +61,6 @@ async function pasaLista(db: DbOrTx, e: Equipo, now: Date): Promise<Tarjeta[]> {
     .map((c) => ({ tipo: 'pasa_lista' as const, classId: c.id, localDate: c.localDate, time: c.time, startsAt: c.startsAt, vienen: c.ocupados }));
 }
 
-/** Cuánto puede ir atrás la hora del aviso (la pone la base) de la de su cancelación (la pone el servidor). */
-const MARGEN_DE_RELOJES = 60_000;
-
 /** Las alumnas con alguna reserva o fila en esa clase, también las canceladas. */
 async function alumnasDe(db: DbOrTx, classId: string): Promise<string[]> {
   const conLugar = await db.selectDistinct({ id: booking.studentId }).from(booking).where(eq(booking.classId, classId));
@@ -97,7 +94,7 @@ export async function sinEnterarse(db: DbOrTx, e: Equipo, now: Date, soloClase?:
   if (suyas?.length === 0) return [];
   const avisos = await db
     .select({
-      classId: classSession.id, tipo: studentNotification.kind, localDate: classSession.localDate, startsAt: classSession.startsAt, cancelledAt: classSession.cancelledAt,
+      classId: classSession.id, tipo: studentNotification.kind, localDate: classSession.localDate, startsAt: classSession.startsAt,
       deliveredAt: studentNotification.deliveredAt, emailResult: studentNotification.emailResult, pushResult: studentNotification.pushResult, readAt: studentNotification.readAt,
     })
     .from(studentNotification)
@@ -149,11 +146,7 @@ export async function sinEnterarse(db: DbOrTx, e: Equipo, now: Date, soloClase?:
       if (!a || masNuevo(nuevo, a)) ultimo.set(k, nuevo);
     }
   }
-  // Cancelada, vuelta a abrir y cancelada otra vez: el aviso de la primera ya no es de esta. Se mira la hora de la clase y no la
-  // de la reserva, que en quien canceló tarde es la suya.
-  const deOtraCancelacion = (x: Ultimo) =>
-    x.tipo === 'clase_cancelada' && x.cls.cancelledAt !== null && +x.avisoAt < +x.cls.cancelledAt - MARGEN_DE_RELOJES;
-  const pendientes = [...ultimo.values()].filter((x) => x.estado === 'no_le_llego' && !x.leido && !deOtraCancelacion(x));
+  const pendientes = [...ultimo.values()].filter((x) => x.estado === 'no_le_llego' && !x.leido);
   const ids = pendientes.map((x) => x.avisoId);
   const ya = new Set(
     ids.length
@@ -166,8 +159,9 @@ export async function sinEnterarse(db: DbOrTx, e: Equipo, now: Date, soloClase?:
 }
 
 /**
- * Una clase cancelada con quiénes no se han enterado de eso, para decirlo en la clase: las mismas de «Te esperan», con su
- * permiso. Las que no se enteraron de otra cosa (que se les quitó su lugar antes) no van: de esta cancelación no son. Si esa
+ * Una clase cancelada con quiénes perdieron su lugar por cualquier cancelación de esa clase y aún no lo saben, para decirlo en
+ * la clase: las mismas de «Te esperan», con su permiso. Si se canceló, se volvió a abrir y se canceló otra vez, también quien no
+ * supo de la primera: puede creer que aún tiene clase. Las de otro aviso (cambió su reformer) no van. Si esa
  * lectura falla, la clase se abre igual, sin ellas. Pide el pool (`Db`): en una transacción, el fallo la dejaría inservible.
  */
 export async function conSinEnterarse(db: Db, e: Equipo, c: ClaseEquipo, now: Date): Promise<ClaseEquipo> {
