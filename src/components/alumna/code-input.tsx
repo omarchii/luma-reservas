@@ -22,7 +22,7 @@ type Props = {
   disabled?: boolean;
   /** El código no era: las casillas van en tierra y lo que se escriba empieza de nuevo desde la primera. */
   error?: boolean;
-  /** No llegó a revisarse (sin internet): pegar el mismo código lo vuelve a mandar. */
+  /** No se supo si el código era el bueno (sin internet, el servidor falló): pegar el mismo lo vuelve a mandar. */
   retry?: boolean;
   /** Sube con cada error, para que las casillas se sacudan otra vez. */
   shake?: number;
@@ -54,6 +54,12 @@ export function ACodeInput({ value, onChange, onComplete, disabled, error, retry
     return () => el.removeEventListener('beforeinput', note);
   }, []);
 
+  // Un solo envío por cada vez que se pinta: quien lo recibe apaga el campo o cambia el aviso, y con eso se puede otra vez.
+  const sent = useRef(false);
+  useEffect(() => {
+    sent.current = false;
+  });
+
   const full = value.length === LARGO_CODIGO;
   const startOver = !!error && full;
   // La casilla que espera el número: tras un error, la primera.
@@ -67,7 +73,10 @@ export function ACodeInput({ value, onChange, onComplete, disabled, error, retry
     // El mismo código equivocado (el teléfono lo vuelve a ofrecer): no se manda, y el aviso se queda.
     if (startOver && same && !retry) return;
     onChange(code);
-    if (code.length === LARGO_CODIGO && (!same || startOver)) onComplete(code);
+    if (code.length === LARGO_CODIGO && (!same || startOver) && !sent.current) {
+      sent.current = true;
+      onComplete(code);
+    }
   }
 
   return (
@@ -79,6 +88,10 @@ export function ACodeInput({ value, onChange, onComplete, disabled, error, retry
         ref={field}
         id="codigo"
         value={value}
+        // Pegar el mismo código sobre el de antes deja el campo igual, y entonces React no llama a `onChange`: avisa solo aquí.
+        onInput={(e) => {
+          if (startOver && e.currentTarget.value === value) write(value);
+        }}
         onChange={(e) => write(e.target.value)}
         inputMode="numeric"
         pattern="[0-9]*"

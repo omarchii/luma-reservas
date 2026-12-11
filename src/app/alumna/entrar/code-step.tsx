@@ -32,6 +32,9 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
   const [errorCode, setErrorCode] = useState<string | undefined>(undefined);
   // El código se mandó solo y no hubo respuesta (sin internet): el aviso bajo las casillas lleva el ícono de red.
   const [errorOffline, setErrorOffline] = useState(false);
+  // El código que el servidor ya dijo que no es: el mismo no se vuelve a mandar. Con cualquier otro error (sin internet, el
+  // servidor falló, muchos intentos por minuto) no se supo, y pegarlo otra vez sí lo manda.
+  const [rejected, setRejected] = useState<string | null>(null);
   // El código ya no sirve (venció o se acabaron los intentos): las casillas se apagan y toca pedir otro.
   const [dead, setDead] = useState(false);
   // Pedir otro código falló sin internet: el botón queda marcado.
@@ -79,6 +82,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
       setError(authMessage(failed));
       setErrorCode(failed.code);
       setErrorOffline(!failed.status);
+      if (failed.code === 'INVALID_OTP') setRejected(value);
       if (failed.code === 'OTP_EXPIRED' || failed.code === 'TOO_MANY_ATTEMPTS') {
         setDead(true);
         setShake((n) => n + 1);
@@ -116,6 +120,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
     }
     setError(null);
     setDead(false);
+    setRejected(null);
     setCode('');
     setSentAgain(true);
     setWait(RESEND_SECONDS);
@@ -126,7 +131,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
       <ASheetHeader title="Escribe tu código." lead={`Lo mandamos a ${email}.`} />
       <div className="flex flex-col gap-3">
         <div className={BLOQUE_CODIGO}>
-          <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} retry={errorOffline} shake={shake} errorId={error ? 'codigo-error' : undefined} />
+          <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} retry={code !== rejected} shake={shake} errorId={error ? 'codigo-error' : undefined} />
         </div>
         {error ? (
           <ACodeError id="codigo-error" icon={errorOffline ? 'red' : errorCode === 'OTP_EXPIRED' ? 'reloj' : 'info'}>

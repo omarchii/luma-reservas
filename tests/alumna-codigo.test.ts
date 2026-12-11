@@ -34,6 +34,23 @@ describe('tras un código equivocado', () => {
     ['el autollenado del teléfono, que cambia el campo entero sin avisar antes', '102030', null, '102030'],
     ['lo que se suma al final, si el teclado no avisa antes', '482916102030', null, '102030'],
     ['teclear una letra', 'a', [0, 6], ''],
+    // Se perdió la selección (tocó las casillas) o quedó una vieja, y el teléfono cambia el campo entero.
+    ['el código completo, con el cursor al final', '102030', [6, 6], '102030'],
+    ['el código completo, con el cursor en medio', '102030', [3, 3], '102030'],
+    ['el código completo, con el cursor al principio', '102030', [0, 0], '102030'],
+    ['el código completo con espacio, con el cursor al final', '102 030', [6, 6], '102030'],
+    ['el mismo código completo, con el cursor al final', '482916', [6, 6], '482916'],
+    ['el mismo código completo, con los seis seleccionados', '482916', [0, 6], '482916'],
+    ['teclear el mismo número sobre el único seleccionado', '482916', [1, 2], '8'],
+    ['borrar de un golpe lo que hay antes del cursor', '916', [3, 3], ''],
+    // Navegadores que no avisan antes (sin `beforeinput`): se compara lo escrito con lo de antes.
+    ['borrar el último, sin aviso', '48291', null, ''],
+    ['borrar uno de en medio, sin aviso', '48916', null, ''],
+    ['teclear en medio, sin aviso', '4827916', null, '7'],
+    ['teclear al principio, sin aviso', '7482916', null, '7'],
+    ['pegar en medio, sin aviso', '482102030916', null, '102030'],
+    ['teclear con los seis seleccionados, sin aviso: el primer número no se pierde', '7', null, '7'],
+    ['el mismo código completo, sin aviso', '482916', null, '482916'],
   ])('%s', (_nombre, escrito, seleccion, queda) => {
     expect(empezarDeNuevo(MALO, escrito, seleccion)).toBe(queda);
   });

@@ -20,6 +20,8 @@ import { cn } from '@/lib/utils';
 /** Cuánto espera para poder pedir otro código (como Entrar). */
 const RESEND_SECONDS = 30;
 const VENCIDO = authMessage({ code: 'OTP_EXPIRED' });
+/** Con estos, mandar el mismo código otra vez no cambia nada. */
+const RECHAZADO = new Set([authMessage({ code: 'INVALID_OTP' }), EMAIL_TAKEN]);
 /** Con estos el código ya no sirve: las casillas se apagan y toca pedir otro. */
 const MUERTO = new Set([VENCIDO, authMessage({ code: 'TOO_MANY_ATTEMPTS' })]);
 
@@ -114,6 +116,9 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
   const [error, setError] = useState<Falla | null>(null);
   // Al confirmar, alguien ya tenía ese correo: junto al error va «Escríbenos».
   const [tomado, setTomado] = useState(false);
+  // El código que ya se revisó y no sirvió: el mismo no se vuelve a mandar. Con los demás errores no se supo: pegarlo otra
+  // vez sí lo manda (como en Entrar).
+  const [rejected, setRejected] = useState<string | null>(null);
   const [dead, setDead] = useState(false);
   const [shake, setShake] = useState(0);
   const [wait, setWait] = useState(RESEND_SECONDS);
@@ -164,6 +169,7 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
     }
     setError({ texto: result.message, icono: result.message === VENCIDO ? 'reloj' : 'info' });
     setTomado(result.message === EMAIL_TAKEN);
+    if (RECHAZADO.has(result.message)) setRejected(value);
     if (MUERTO.has(result.message)) {
       setDead(true);
       return;
@@ -196,6 +202,7 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
       setError(null);
       setTomado(false);
       setDead(false);
+      setRejected(null);
       setCode('');
       setSentAgain(true);
       setWait(RESEND_SECONDS);
@@ -219,7 +226,7 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
       <div className="flex flex-col gap-3">
         {/* En tableta, las casillas juntas al centro, como en Entrar (A2, D-60). */}
         <div className={BLOQUE_CODIGO}>
-          <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} retry={error?.icono === 'red'} shake={shake} errorId={error ? 'codigo-error' : undefined} />
+          <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} retry={code !== rejected} shake={shake} errorId={error ? 'codigo-error' : undefined} />
         </div>
         {error ? (
           <ACodeError id="codigo-error" icon={error.icono}>
