@@ -1053,3 +1053,135 @@ test.describe('Las hojas del Inicio', () => {
     });
   });
 });
+
+test.describe('El orden de las piezas', () => {
+  type Ancho = { width: number; letra?: 'mas-grande' };
+
+  for (const [quien, sesion, orden] of [
+    ['Gerencia', DUENA, ['te-esperan', 'hacer-algo', 'celebrar', 'clases', 'seguimiento']],
+    ['Coach', COACH_INICIO, ['te-esperan', 'hacer-algo', 'celebrar', 'clases', 'semana']],
+  ] as const) {
+    test.describe(quien, () => {
+      test.use({ storageState: sesion });
+      test('el tabulador las recorre de arriba abajo, como se ven en celular', async ({ page, isMobile }) => {
+        test.skip(!isMobile, 'Solo teléfono');
+        await page.setViewportSize({ width: 390, height: 844 });
+        await visit(page, '/panel');
+        await inicioListo(page);
+        // Todas leídas: si una llega a media vuelta, el foco se la salta.
+        for (const id of orden) await expect(page.locator(`#ini-${id}`)).toBeVisible();
+        await expect(page.locator('main [aria-hidden].rounded-card')).toHaveCount(0);
+
+        // Lo que se puede enfocar, en el orden del DOM; y lo mismo con la tecla, de verdad.
+        const piezas = await page.evaluate(() => {
+          const vistas: { id: string; top: number }[] = [];
+          for (const el of document.querySelectorAll<HTMLElement>('main section[aria-labelledby^="ini-"] :is(a[href], button, [tabindex="0"])')) {
+            const seccion = el.closest('section')!;
+            const id = seccion.getAttribute('aria-labelledby')!.slice(4);
+            if (el.getClientRects().length && vistas.at(-1)?.id !== id) vistas.push({ id, top: seccion.getBoundingClientRect().top });
+          }
+          return vistas;
+        });
+        expect(piezas).toEqual(piezas.toSorted((a, b) => a.top - b.top));
+        const enElDom = piezas.map((p) => p.id);
+        expect(enElDom.slice(0, 2)).toEqual(['te-esperan', 'hacer-algo']);
+        expect(new Set(enElDom).size).toBe(enElDom.length);
+
+        await page.locator('#ini-te-esperan').focus();
+        const conTecla: string[] = [];
+        for (let i = 0; i < 80; i++) {
+          await page.keyboard.press('Tab');
+          const id = await page.evaluate(() => document.activeElement?.closest('main section[aria-labelledby^="ini-"]')?.getAttribute('aria-labelledby')?.slice(4) ?? null);
+          if (!id) break;
+          if (conTecla.at(-1) !== id) conTecla.push(id);
+        }
+        expect(conTecla).toEqual(enElDom);
+      });
+    });
+  }
+
+  /**
+   * Las columnas, medidas en una copia de las piezas: a `altos` se les fija ese alto, `sin` se quedan sin nada (como una que
+   * no tiene qué enseñar) y `cargando` llevan una forma de 148. Devuelve, por columna, qué aire hay sobre la primera y entre
+   * una y otra, y cuánto sobra abajo de la más larga.
+   */
+  const columnas = (page: Page, caso: { altos?: Record<string, number>; sin?: string[]; cargando?: string[] }) =>
+    page.evaluate(({ altos = {}, sin = [], cargando = [] }) => {
+      const deId = (raiz: ParentNode, id: string) => raiz.querySelector(`[aria-labelledby="ini-${id}"]`)?.closest<HTMLElement>('.rise');
+      const real = deId(document, 'te-esperan')!.parentElement!;
+      const copia = real.cloneNode(true) as HTMLElement;
+      const porId = (id: string) => deId(copia, id)!;
+      const tocar: [HTMLElement, () => void][] = [];
+      for (const [id, alto] of Object.entries(altos)) { const p = porId(id); tocar.push([p, () => void (p.style.height = `${alto}px`)]); }
+      for (const id of sin) { const p = porId(id); tocar.push([p, () => void (p.innerHTML = '<!--$--><!--/$-->')]); }
+      for (const id of cargando) { const p = porId(id); tocar.push([p, () => void (p.innerHTML = '<!--$?--><template></template><div aria-hidden="true" style="height:148px"></div><!--/$-->')]); }
+      for (const [, hacer] of tocar) hacer();
+      const piezas = [...copia.querySelectorAll<HTMLElement>('.rise')].filter((p) => !p.parentElement!.closest('.rise'));
+      for (const p of piezas) p.style.animation = 'none';
+      real.style.display = 'none';
+      real.after(copia);
+      const caja = copia.parentElement!.getBoundingClientRect();
+      const arriba = copia.getBoundingClientRect().top;
+      const porColumna = new Map<number, number[]>();
+      const fin = new Map<number, number>();
+      for (const p of piezas) {
+        const r = p.getBoundingClientRect();
+        if (!r.width) continue;
+        const x = Math.round(r.left);
+        porColumna.set(x, [...(porColumna.get(x) ?? []), Math.round((r.top - (fin.get(x) ?? arriba)) * 10) / 10]);
+        fin.set(x, r.bottom);
+      }
+      const sobra = Math.round((caja.bottom - Math.max(...fin.values())) * 10) / 10;
+      copia.remove();
+      real.style.display = '';
+      return { aires: [...porColumna].sort(([a], [b]) => a - b).map(([, aires]) => aires), sobra };
+    }, caso);
+
+  for (const [quien, sesion, izquierda, derecha] of [
+    ['Gerencia', DUENA, ['te-esperan', 'celebrar', 'clases'], ['hacer-algo', 'seguimiento', 'numeros', 'ultimo']],
+    ['Recepción', RECEPCION, ['te-esperan', 'celebrar', 'clases'], ['hacer-algo', 'seguimiento', 'numeros', 'ultimo']],
+    ['Coach', COACH_INICIO, ['te-esperan', 'celebrar', 'clases'], ['hacer-algo', 'semana']],
+  ] as const) {
+    test.describe(`${quien}, las columnas`, () => {
+      test.use({ storageState: sesion });
+      test('cada una se apila por su lado, sin huecos', async ({ page, isMobile }) => {
+        test.skip(isMobile, 'Solo computadora');
+        await visit(page, '/panel');
+        await inicioListo(page);
+        for (const id of [...izquierda, ...derecha]) await expect(page.locator(`#ini-${id}`)).toBeVisible();
+        const ultima = derecha.at(-1)!;
+        const casos: Record<string, Parameters<typeof columnas>[1]> = {
+          'como está': {},
+          '«Te esperan» más baja': { altos: { 'te-esperan': 90, 'hacer-algo': 300 } },
+          '«Te esperan» más alta': { altos: { 'te-esperan': 700, 'hacer-algo': 120 } },
+          'la derecha más larga': { altos: { clases: 60, [ultima]: 1500 } },
+          'la derecha más corta': { altos: { clases: 1500, [ultima]: 60 } },
+          'sin nada que celebrar': { sin: ['celebrar'] },
+          'un puesto sin clases': { sin: ['celebrar', 'clases'] },
+          'sin «Te esperan»': { sin: ['te-esperan'] },
+          'sin «Hacer algo»': { sin: ['hacer-algo'] },
+          'sin nada más a la derecha': { sin: derecha.slice(1) },
+          'solo las dos de arriba': { sin: ['celebrar', 'clases', ...derecha.slice(1)], altos: { 'te-esperan': 90, 'hacer-algo': 300 } },
+          'todas cargando': { cargando: [...izquierda, ...derecha] },
+          'cargando la de arriba': { cargando: ['te-esperan'], altos: { 'hacer-algo': 400 } },
+          'cargando las de abajo': { cargando: ['clases', ultima], altos: { 'te-esperan': 500 } },
+        };
+        const anchos: Ancho[] = [{ width: 1024 }, { width: 1280 }, { width: 1440 }, { width: 1024, letra: 'mas-grande' }];
+        for (const { width, letra } of anchos) {
+          await page.setViewportSize({ width, height: 900 });
+          await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra ?? 'normal');
+          for (const [caso, datos] of Object.entries(casos)) {
+            const quedan = (ids: readonly string[]) => ids.filter((id) => !datos.sin?.includes(id));
+            // Con la letra grande a 1024 no caben dos: una sola, con todas. El aire crece con la letra.
+            const esperadas = letra ? [[...quedan(izquierda), ...quedan(derecha)]] : [quedan(izquierda), quedan(derecha)].filter((c) => c.length);
+            const aire = letra ? await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5) : 24;
+            expect(await columnas(page, datos), `${width} ${letra ?? ''}, ${caso}`).toEqual({
+              aires: esperadas.map((c) => c.map((_, i) => (i ? Math.round(aire * 10) / 10 : 0))),
+              sobra: 0,
+            });
+          }
+        }
+      });
+    });
+  }
+});
