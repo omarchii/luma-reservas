@@ -7,6 +7,7 @@ import { Sheet } from '@/components/kit/sheet';
 import { ICONO_DE_PUESTO, IconoPuesto } from '@/components/panel/puestos/icono-puesto';
 import { isDesktop } from '@/lib/breakpoints';
 import { CURVA_UI } from '@/lib/curva';
+import { useDesktop } from '@/lib/use-desktop';
 import { FILTRO_SOPORTE } from '@/lib/puestos/direccion';
 import { esPuestoDeSiempre } from '@/lib/puestos/nombres';
 import { cn } from '@/lib/utils';
@@ -58,7 +59,7 @@ function OpcionesFiltro({ opciones, elegido, alElegir, como }: { opciones: Opcio
             onClick={() => alElegir(o.valor)}
             className={cn(
               // 8 más de cada lado que la línea: así el aro del foco no toca el círculo ni el número.
-              'group/op relative -mx-2 flex items-center gap-3.5 rounded-xl px-2 text-left outline-none transition-transform duration-[160ms] ease-ui focus-visible:ring-2 focus-visible:ring-(--em) active:scale-[.99] motion-reduce:transition-none',
+              'group/op relative -mx-2 flex items-center gap-3.5 rounded-xl px-2 text-left outline-none transition-transform duration-[160ms] ease-ui focus-visible:ring-2 focus-visible:ring-(--em) active:scale-[.99] motion-reduce:transition-none motion-reduce:active:scale-100',
               menu ? 'min-h-[3.625rem] py-2' : 'min-h-16 py-2.5',
               // La línea va aparte: como borde seguiría las esquinas redondas del renglón (las del foco).
               i > 0 && 'before:absolute before:inset-x-2 before:top-0 before:h-px before:bg-line',
@@ -66,8 +67,8 @@ function OpcionesFiltro({ opciones, elegido, alElegir, como }: { opciones: Opcio
         >
             <CirculoOpcion opcion={o} on={on} />
             <span className="flex min-w-0 flex-1 flex-col leading-[1.35]">
-              <b className="text-base font-medium lg:group-hover/op:text-em">{o.etiqueta}</b>
-              <em className="text-sm text-muted-ink not-italic">{o.frase}</em>
+              <b className="text-base leading-[1.35] font-medium lg:group-hover/op:text-em">{o.etiqueta}</b>
+              <em className="text-sm leading-[1.35] text-muted-ink not-italic">{o.frase}</em>
             </span>
             <i className={cn('min-w-6 flex-none text-right text-[0.9375rem] not-italic', on ? 'font-medium text-ink' : 'text-muted-ink')}>
               {o.cuantas}
@@ -87,6 +88,10 @@ function OpcionesFiltro({ opciones, elegido, alElegir, como }: { opciones: Opcio
  * al pasar el ratón. En computadora abre ahí mismo un menú de 370 (`b4-men`, :56); en celular, una hoja «Cuáles ver». Con
  * muchos puestos, los dos se recorren por dentro sin pasar del alto de la pantalla (§24; la hoja ya lo hace sola). Tocar fuera o
  * Escape cierra, y el foco regresa al botón.
+ *
+ * Sin lugar, por lo que mide de verdad: primero se va el ícono y, si el nombre tampoco cabe así, «Agregar persona» baja a su
+ * renglón (el de arriba es `flex-wrap`, users-view.tsx). Para eso la caja pide 28 menos de lo que mide el botón (el ícono de 18
+ * y sus 10): empieza 28 a la izquierda (`-ml-7`) y el botón se corre esos 28. Con la pista en el mismo renglón no baja nada.
  */
 export function FiltroPuesto({ opciones, elegido, alElegir }: { opciones: OpcionFiltro[]; elegido: OpcionFiltro; alElegir: (valor: string) => void }) {
   const [menu, setMenu] = useState(false);
@@ -98,6 +103,7 @@ export function FiltroPuesto({ opciones, elegido, alElegir }: { opciones: Opcion
   const lista = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const quieta = useReducedMotion();
+  const compu = useDesktop();
   const on = elegido.valor !== TODAS;
   const Glifo = elegido.puesto && esPuestoDeSiempre(elegido.puesto.clave) ? ICONO_DE_PUESTO[elegido.puesto.clave] : ListFilter;
 
@@ -137,50 +143,55 @@ export function FiltroPuesto({ opciones, elegido, alElegir }: { opciones: Opcion
   }
 
   return (
-    <div ref={caja} className="relative min-w-0">
-      <button
-        ref={boton}
-        type="button"
-        aria-expanded={menu || hoja}
-        aria-controls={menu ? menuId : undefined}
-        onClick={abrir}
-        className={cn(
-          'inline-flex min-h-12 max-w-full items-center gap-2.5 rounded-full pr-3.5 pl-4 text-[0.9375rem] font-medium whitespace-nowrap outline-none transition-[scale,background-color,color] duration-[160ms] ease-ui focus-visible:ring-2 focus-visible:ring-(--em) active:scale-[.97] motion-reduce:transition-none motion-reduce:active:scale-100',
-          on ? 'bg-ink text-background' : 'bg-surface text-ink shadow-card lg:hover:bg-arena',
-        )}
-      >
-        {/* Sin lugar (en celular, junto a «Agregar persona»), el ícono se va antes que cortar un nombre de más de siete letras. */}
-        <Glifo aria-hidden className={cn('size-[1.125rem] shrink-0 @max-[21rem]/arriba:hidden', elegido.etiqueta.length > 7 && '@max-[24rem]/arriba:hidden')} strokeWidth={1.8} />
-        <span className="sr-only">Cuáles ver: </span>
-        <span className="min-w-0 truncate">{elegido.etiqueta}</span>
-        <i className={cn('text-[0.8125rem] font-normal not-italic', on ? 'opacity-75' : 'text-muted-ink')}>
-          {elegido.cuantas}
-          <span className="sr-only"> {elegido.cuantas === 1 ? 'persona' : 'personas'}</span>
-        </i>
-        <ChevronRight aria-hidden className={cn('size-4 shrink-0 rotate-90', on ? 'opacity-75' : 'text-muted-ink')} />
-      </button>
-      {menu && (
-        <motion.div
-          ref={lista}
-          id={menuId}
-          initial={quieta ? false : { opacity: 0, y: -6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2, ease: CURVA_UI }}
-          onKeyDown={(e) => {
-            // Tab sale del menú y lo cierra (el foco sigue su camino).
-            if (e.key === 'Tab') setMenu(false);
-          }}
-          // Con muchos puestos no pasa del borde de abajo (a 16) y se recorre; en una pantalla muy baja, al menos 240.
-          style={{ maxHeight: `max(15rem, calc(100dvh - ${desde + 16}px))` }}
-          className="absolute top-[calc(100%+0.5rem)] left-0 z-10 w-[23.125rem] max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-[1.25rem] bg-surface px-[1.125rem] py-1 shadow-[0_18px_50px_-18px_rgba(44,44,44,.32),0_0_0_1px_var(--line)]"
+    <div className="-ml-7 min-w-0 grow-[999] @min-[40rem]/arriba:ml-0 @min-[40rem]/arriba:grow">
+      <div ref={caja} className="relative left-7 flex w-fit max-w-[calc(100%-1.75rem)] @min-[40rem]/arriba:left-0 @min-[40rem]/arriba:max-w-full">
+        <button
+          ref={boton}
+          type="button"
+          aria-haspopup={compu === null ? undefined : compu ? 'menu' : 'dialog'}
+          aria-expanded={menu || hoja}
+          aria-controls={menu ? menuId : undefined}
+          onClick={abrir}
+          className={cn(
+            'flex min-h-12 min-w-0 items-center gap-2.5 rounded-full pr-3.5 pl-4 text-[0.9375rem] font-medium whitespace-nowrap outline-none transition-[scale,background-color,color] duration-[160ms] ease-ui focus-visible:ring-2 focus-visible:ring-(--em) active:scale-[.97] motion-reduce:transition-none motion-reduce:active:scale-100',
+            on ? 'bg-ink text-background' : 'bg-surface text-ink shadow-card lg:hover:bg-arena',
+          )}
         >
-          <OpcionesFiltro como="menu" opciones={opciones} elegido={elegido} alElegir={elegir} />
-        </motion.div>
-      )}
-      {/* Sin «N personas entran al panel» bajo el título (D-54: «Todas» ya lo dice; duda nueva). */}
-      <Sheet open={hoja} onOpenChange={setHoja} title="Cuáles ver" icon={<ListFilter className="size-6" aria-hidden />} finalFocus={boton}>
-        <OpcionesFiltro como="hoja" opciones={opciones} elegido={elegido} alElegir={elegir} />
-      </Sheet>
+          <span className="sr-only">Cuáles ver: </span>
+          {/* Un renglón de alto y al revés: si los dos no caben, el que salta al segundo (que no se ve) es el ícono. */}
+          <span className="flex h-[1.5em] min-w-0 flex-row-reverse flex-wrap items-center justify-end gap-x-2.5 overflow-hidden leading-[1.5]">
+            <span className="max-w-full truncate">{elegido.etiqueta}</span>
+            <Glifo aria-hidden className="size-[1.125rem] shrink-0" strokeWidth={1.8} />
+          </span>
+          <i className={cn('shrink-0 text-[0.8125rem] font-normal not-italic', on ? 'opacity-75' : 'text-muted-ink')}>
+            {elegido.cuantas}
+            <span className="sr-only"> {elegido.cuantas === 1 ? 'persona' : 'personas'}</span>
+          </i>
+          <ChevronRight aria-hidden className={cn('size-4 shrink-0 rotate-90', on ? 'opacity-75' : 'text-muted-ink')} />
+        </button>
+        {menu && (
+          <motion.div
+            ref={lista}
+            id={menuId}
+            initial={quieta ? false : { opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2, ease: CURVA_UI }}
+            onKeyDown={(e) => {
+              // Tab sale del menú y lo cierra (el foco sigue su camino).
+              if (e.key === 'Tab') setMenu(false);
+            }}
+            // Con muchos puestos no pasa del borde de abajo (a 16) y se recorre; en una pantalla muy baja, al menos 240.
+            style={{ maxHeight: `max(15rem, calc(100dvh - ${desde + 16}px))` }}
+            className="absolute top-[calc(100%+0.5rem)] left-0 z-10 w-[23.125rem] max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-[1.25rem] bg-surface px-[1.125rem] py-1 shadow-[0_18px_50px_-18px_rgba(44,44,44,.32),0_0_0_1px_var(--line)]"
+          >
+            <OpcionesFiltro como="menu" opciones={opciones} elegido={elegido} alElegir={elegir} />
+          </motion.div>
+        )}
+        {/* Sin «N personas entran al panel» bajo el título (D-54: «Todas» ya lo dice; duda nueva). */}
+        <Sheet open={hoja} onOpenChange={setHoja} title="Cuáles ver" icon={<ListFilter className="size-6" aria-hidden />} finalFocus={boton}>
+          <OpcionesFiltro como="hoja" opciones={opciones} elegido={elegido} alElegir={elegir} />
+        </Sheet>
+      </div>
     </div>
   );
 }

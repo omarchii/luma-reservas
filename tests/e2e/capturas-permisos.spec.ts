@@ -88,9 +88,18 @@ test.describe('con muchos puestos', () => {
         await ultima.scrollIntoViewIfNeeded();
         await expect(ultima).toBeInViewport();
         await foto('filtro-abajo', false);
-        await abre('/panel/usuarios?puesto=p_admin00001');
-        await sinDesborde();
+        // Los nombres más largos que caben (24 letras) no se cortan: si hace falta, «Agregar persona» baja a su renglón.
+        for (const clave of ['p_coord00001', 'p_event00001', 'p_admin00001']) {
+          await abre(`/panel/usuarios?puesto=${clave}`);
+          await sinDesborde();
+          const nombre = page.getByRole('button', { name: /^Cuáles ver:/ }).locator('.truncate');
+          expect(await nombre.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+        }
         await foto('un-puesto');
+        if (letra === 'normal') {
+          await abre('/panel/usuarios?puesto=p_conta00001');
+          await foto('un-puesto-corto');
+        }
       }
     }
   });

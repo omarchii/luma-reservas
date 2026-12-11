@@ -42,53 +42,57 @@ export function VistaPermisos({ filas, puestos }: { filas: FilaPersona[]; puesto
   const n = filas.length;
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
-      {/* La frase va pegada al título solo en computadora (p5-v2.js:207; p5-linea.css:271): en celular se quita (D-54). */}
+      {/* La frase va solo en computadora (p5-v2.js:207; p5-linea.css:271): en celular se quita (D-54). */}
       <PageHead
-        className="rise max-lg:[&_h1+div]:hidden"
+        className="rise"
         eyebrow="Ajustes"
         eyebrowPhoneOnly
         title="Quién entra al"
         highlight="panel"
+        descriptionDesktopOnly
         description={n === 1 ? '1 persona del equipo y lo que puede hacer.' : `${n} personas del equipo y lo que puede hacer cada una.`}
       />
-      {/* Con z-10: lo de abajo también entra con `.rise` (cada uno, su propia capa) y taparía el menú del filtro. */}
-      <Entra i={1} className="@container/arriba relative z-10">
-        {/* Según lo que mide el renglón, no la pantalla: todo junto desde 640; a 1024 con la letra más grande, como en celular (la
-            pista a todo lo ancho y abajo lo demás). Más angosto se quita primero el ícono del filtro (336) y al final
-            «Agregar persona» baja a su renglón (288), antes que encimarse. */}
-        <div className="flex flex-col gap-3.5 @min-[40rem]/arriba:flex-row @min-[40rem]/arriba:items-center">
-          <Pista
-            label="Qué ver"
-            options={LADOS}
-            value={lado}
-            onChange={(l) => ir(l, elegido.valor)}
-            // Las dos miden igual (116 o más en el renglón, p7-puesto.css:13): sin el aire de más que la pista reserva con `after`.
-            className="lg:w-full lg:after:content-none [&>button]:flex-[1_1_0] @min-[40rem]/arriba:w-auto @min-[40rem]/arriba:flex-none @min-[40rem]/arriba:[container-type:normal] @min-[40rem]/arriba:[&>button]:min-w-[7.25rem]"
-          />
-          <div className="flex min-w-0 flex-col justify-between gap-2.5 @min-[18rem]/arriba:flex-row @min-[18rem]/arriba:items-center @min-[40rem]/arriba:flex-1">
-            {lado === 'personas' ? (
-              <>
-                <FiltroPuesto opciones={opciones} elegido={elegido} alElegir={(v) => ir('personas', v)} />
-                <Link href={agregarPersonaHref()} className={cn(buttonVariants({ size: 'sm' }), 'shrink-0 px-4 @min-[18rem]/arriba:ml-auto lg:px-5')}>
-                  <Plus aria-hidden />
-                  Agregar persona
-                </Link>
-              </>
-            ) : (
-              <AccionesPuestos cuantos={puestos.length} />
-            )}
+      {/* El renglón y lo de abajo, a 16 en celular y 24 en computadora (p7 medido); el título, a lo suyo. */}
+      <div className="flex flex-col gap-4 lg:gap-6">
+        {/* Con z-10: lo de abajo también entra con `.rise` (cada uno, su propia capa) y taparía el menú del filtro. */}
+        <Entra i={1} className="@container/arriba relative z-10">
+          {/* Según lo que mide el renglón, no la pantalla: todo junto desde 640; a 1024 con la letra más grande, como en celular (la
+              pista a todo lo ancho y abajo lo demás). Ahí, si el filtro y «Agregar persona» no caben juntos, ella baja a su
+              renglón y lo llena (filtro-puesto.tsx dice cómo). */}
+          <div className="flex flex-col gap-3.5 @min-[40rem]/arriba:flex-row @min-[40rem]/arriba:items-center">
+            <Pista
+              label="Qué ver"
+              options={LADOS}
+              value={lado}
+              onChange={(l) => ir(l, elegido.valor)}
+              // Las dos miden igual (116 o más en el renglón, p7-puesto.css:13): sin el aire de más que la pista reserva con `after`.
+              className="lg:w-full lg:after:content-none [&>button]:flex-[1_1_0] @min-[40rem]/arriba:w-auto @min-[40rem]/arriba:flex-none @min-[40rem]/arriba:[container-type:normal] @min-[40rem]/arriba:[&>button]:min-w-[7.25rem]"
+            />
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2.5 @min-[40rem]/arriba:flex-1 @min-[40rem]/arriba:flex-nowrap">
+              {lado === 'personas' ? (
+                <>
+                  <FiltroPuesto opciones={opciones} elegido={elegido} alElegir={(v) => ir('personas', v)} />
+                  <Link href={agregarPersonaHref()} className={cn(buttonVariants({ size: 'sm' }), 'grow px-4 @min-[40rem]/arriba:grow-0 lg:px-5')}>
+                    <Plus aria-hidden />
+                    Agregar persona
+                  </Link>
+                </>
+              ) : (
+                <AccionesPuestos cuantos={puestos.length} />
+              )}
+            </div>
           </div>
-        </div>
-      </Entra>
-      {/* Para el lector: cuántas quedaron al filtrar. */}
-      <p role="status" className="sr-only">
-        {lado === 'personas' && elegido.valor !== TODAS ? `${elegido.etiqueta}: ${personasTexto(elegido.cuantas)}` : ''}
-      </p>
-      {lado === 'personas' ? (
-        <LadoPersonas key={elegido.valor} i={cambio ? 0 : 2} filas={filasDe(filas, elegido.valor)} elegido={elegido} conAgregados={puestos.length > 3} />
-      ) : (
-        <TarjetasPuestos puestos={puestos} filas={filas} />
-      )}
+        </Entra>
+        {/* Para el lector: cuántas quedaron al filtrar. */}
+        <p role="status" className="sr-only">
+          {lado === 'personas' && elegido.valor !== TODAS ? `${elegido.etiqueta}: ${personasTexto(elegido.cuantas)}` : ''}
+        </p>
+        {lado === 'personas' ? (
+          <LadoPersonas key={elegido.valor} i={cambio ? 0 : 2} filas={filasDe(filas, elegido.valor)} elegido={elegido} conAgregados={puestos.length > 3} />
+        ) : (
+          <TarjetasPuestos puestos={puestos} filas={filas} />
+        )}
+      </div>
     </div>
   );
 }

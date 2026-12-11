@@ -79,12 +79,13 @@ function Tabla({ filas, conAgregados }: { filas: FilaPersona[]; conAgregados: bo
                 className="flex min-w-0 items-center gap-3.5 rounded-xl outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-(--em)"
               >
                 <Avatar name={f.nombre} src={f.foto} className="size-10" />
-                <span className="flex min-w-0 flex-col">
-                  <b className="flex flex-wrap items-center gap-x-2 leading-[1.3] font-medium">
+                <span className="flex min-w-0 flex-col gap-px">
+                  {/* Con «Tú» el renglón del nombre mide 22.8 y no 20.8 (dibujo: la fila propia, 68; las demás, 66). */}
+                  <b className={cn('flex flex-wrap items-center gap-x-2 text-base leading-[1.3] font-medium', f.esTuya && 'min-h-[1.425rem]')}>
                     <span className="min-w-0 wrap-break-word">{f.nombre}</span>
                     {f.esTuya && <Tu />}
                   </b>
-                  <em className="truncate text-sm text-muted-ink not-italic">{f.correo}</em>
+                  <em className="truncate text-sm leading-[1.35] text-muted-ink not-italic">{f.correo}</em>
                 </span>
               </Link>
             </span>
@@ -102,7 +103,7 @@ function Tabla({ filas, conAgregados }: { filas: FilaPersona[]; conAgregados: bo
               <EstadoCuenta estado={f.estado} />
             </span>
             <span role="cell" className={cn(A_LO_ALTO, 'flex justify-end')}>
-              <ChevronRight aria-hidden className="size-5 text-muted-ink transition-transform duration-[250ms] ease-ui group-hover:translate-x-1 group-hover:text-ink motion-reduce:transition-none" />
+              <ChevronRight aria-hidden className="size-5 text-muted-ink transition-transform duration-[250ms] ease-ui group-hover:translate-x-1 group-hover:text-ink motion-reduce:transition-none motion-reduce:group-hover:translate-x-0" />
             </span>
           </div>
         ))}
@@ -122,7 +123,7 @@ function Lista({ filas }: { filas: FilaPersona[] }) {
         <li key={f.id} data-persona={f.correo} className={cn(i > 0 && 'border-t border-line')}>
           <Link
             href={personaHref(f.id)}
-            className="flex items-center gap-3.5 rounded-xl py-4 text-left outline-none transition-transform duration-[160ms] ease-ui focus-visible:ring-2 focus-visible:ring-(--em) active:scale-[.99] motion-reduce:transition-none"
+            className="flex items-center gap-3.5 rounded-xl py-4 text-left outline-none transition-transform duration-[160ms] ease-ui focus-visible:ring-2 focus-visible:ring-(--em) active:scale-[.99] motion-reduce:transition-none motion-reduce:active:scale-100"
           >
             <Avatar name={f.nombre} src={f.foto} className="size-12 self-start" />
             <span className="flex min-w-0 flex-1 flex-col gap-px">

@@ -111,6 +111,67 @@ test('el menú queda encima de la tabla, no pasa del borde de abajo y se cierra 
   await expect(page).toHaveURL(/\/panel\/usuarios$/);
 });
 
+test('Tab y Mayús Tab salen del menú, lo cierran y siguen desde el botón', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'El menú es de computadora.');
+  await visit(page, '/panel/usuarios');
+  await expect(filtro(page)).toHaveAttribute('aria-haspopup', 'menu');
+  const menu = page.getByRole('menu', { name: 'Cuáles ver' });
+  for (const [tecla, sigue] of [['Tab', page.getByRole('link', { name: 'Agregar persona' })], ['Shift+Tab', filtro(page)]] as const) {
+    await filtro(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(menu.getByRole('menuitemradio', { name: /^Todas/ })).toBeFocused();
+    await page.keyboard.press(tecla);
+    await expect(menu).toBeHidden();
+    await expect(sigue).toBeFocused();
+  }
+});
+
+test('tocar fuera cierra el menú y el toque no se pierde', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'El menú es de computadora.');
+  await visit(page, '/panel/usuarios');
+  await abrirFiltro(page, false);
+  await pista(page).getByRole('radio', { name: 'Puestos' }).click();
+  await expect(page).toHaveURL(/\?lado=puestos$/);
+  await pista(page).getByRole('radio', { name: 'Personas' }).click();
+  await abrirFiltro(page, false);
+  // Un renglón de la tabla, por su orilla derecha: el menú no lo tapa ahí.
+  const fila = (await page.locator('[role=row][data-persona]').nth(1).boundingBox())!;
+  await page.mouse.click(fila.x + fila.width - 40, fila.y + fila.height / 2);
+  await expect(page).toHaveURL(/\/panel\/usuarios\/[^/?]+$/);
+});
+
+test('en celular, el foco va a la hoja y regresa al botón', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'La hoja es del celular.');
+  await visit(page, '/panel/usuarios');
+  await expect(filtro(page)).toHaveAttribute('aria-haspopup', 'dialog');
+  const hoja = await abrirFiltro(page, true);
+  await expect(hoja.getByRole('heading', { name: 'Cuáles ver' })).toBeFocused();
+  await hoja.getByRole('button', { name: /^Coaches/ }).click();
+  await expect(hoja).toBeHidden();
+  await expect(filtro(page)).toBeFocused();
+});
+
+test('con movimiento reducido nada se hunde ni avanza', async ({ page, isMobile }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await visit(page, '/panel/usuarios');
+  const apretada = async (l: Locator) => {
+    await l.hover();
+    await page.mouse.down();
+    const escala = await l.evaluate((e) => getComputedStyle(e).scale);
+    await page.mouse.move(2, 2); // se suelta afuera: no la elige
+    await page.mouse.up();
+    return escala;
+  };
+  if (isMobile) expect(await apretada(page.locator('li[data-persona] a').first())).toMatch(/^(none|1|100%)$/);
+  else {
+    const fila = page.locator('[role=row][data-persona]').first();
+    await fila.hover();
+    expect(await fila.locator('svg').last().evaluate((e) => getComputedStyle(e).translate)).toMatch(/^(none|0px)$/);
+  }
+  const caja = await abrirFiltro(page, isMobile);
+  expect(await apretada(opciones(caja, isMobile).nth(1))).toMatch(/^(none|1|100%)$/);
+});
+
 test('un puesto que ya no existe en la dirección abre en «Todas»', async ({ page }) => {
   await visit(page, '/panel/usuarios?puesto=p_noexiste00');
   await expect(filtro(page)).toHaveAccessibleName(/^Cuáles ver: Todas/);
