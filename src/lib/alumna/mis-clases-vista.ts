@@ -193,11 +193,12 @@ function accionesDe(p: Pausa, packageId: string): PausaAccion[] {
 
 /**
  * El nombre del paquete en computadora (B3): como lo escribió el estudio, con «Paquete» delante si empieza con número.
- * «de 8 ·» solo si el nombre no dice ya cuántas clases son («8 clases», «Paquete 8 clases»).
+ * «de 8 ·» solo si el nombre no dice ya cuántas clases son («8 clases», «Paquete 8 clases»); otro número, aunque vaya al
+ * principio, no las dice («2x1 Navidad»).
  */
 function nombreConClases(p: Pick<MiPaquete, 'name' | 'classes'>): string {
   const nombre = nombrePaquete(p.name);
-  const loDice = /^\d/.test(p.name) || p.name.split(/\D+/).includes(String(p.classes));
+  const loDice = p.name.split(/\D+/).includes(String(p.classes));
   return p.classes === null || loDice ? nombre : `de ${p.classes} · ${nombre}`;
 }
 
