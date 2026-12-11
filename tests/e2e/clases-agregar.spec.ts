@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page, type Request } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page, type Request } from '@playwright/test';
 import { puedeSerLaTuya } from '../../src/lib/panel/clases/agregar';
 import { CLASES_E2E, DUENA, datosClases, enClases, revisarAccesibilidad, visit } from './helpers';
 
@@ -7,6 +7,8 @@ import { CLASES_E2E, DUENA, datosClases, enClases, revisarAccesibilidad, visit }
 test.use({ storageState: DUENA });
 
 const hoja = (page: Page) => page.getByRole('dialog', { name: 'Agregar una clase' });
+/** Una hora de la tira (bloque 8): «6:00 PM», o con su motivo si está tachada («8:00 AM, ya hay clase»). */
+const enLaTira = (h: Locator, nombre: string) => h.getByRole('radiogroup', { name: 'A qué hora' }).getByRole('radio', { name: nombre, exact: true });
 
 async function abrirDesdeElDia(page: Page, dia: string) {
   await visit(page, enClases({ dia }));
@@ -39,18 +41,21 @@ async function agregarEnOtra(context: BrowserContext, dia: string) {
   };
 }
 
-test('abre con la hora de siempre libre y la coach del turno; el texto justo en cada ancho', async ({ page }, info) => {
+test('abre en la tira con la hora de siempre libre y la coach del turno; un solo renglón y sin ✕', async ({ page }, info) => {
   const d = datosClases();
   const h = await abrirDesdeElDia(page, d.agregar.dia);
-  await expect(h.getByRole('radio', { name: `${d.agregar.etiqueta}, de siempre` })).toBeChecked();
+  await expect(enLaTira(h, d.agregar.etiqueta)).toBeChecked();
   await expect(h.getByRole('radio', { name: 'Andrea, da la tarde' })).toBeChecked();
   await expect(h.locator('[data-boleto]')).toContainText(d.agregar.etiqueta);
-  await expect(h.getByText('Es solo esta vez; el horario fijo va en Ajustes.')).toBeVisible();
+  // Andrea no tiene cuenta (no le llega el aviso): su renglón toma el lugar del de siempre (bloque 8, punto 13).
+  await expect(h.getByText('Andrea no tiene cuenta: avísale tú.')).toBeVisible();
+  await expect(h.getByText('Es solo esta vez; el horario fijo va en Ajustes.')).toHaveCount(0);
+  await expect(h.getByText('Una clase extra, a la hora que elijas')).toHaveCount(0);
+  await expect(h.getByRole('button', { name: 'Otra hora' })).toHaveCount(0);
+  await expect(h.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
   if (info.project.name === 'computadora') {
-    await expect(h.getByText('Una clase extra, a la hora que elijas')).toBeVisible();
     await expect(h.getByRole('button', { name: 'Agregar la clase con Andrea' })).toBeEnabled();
   } else {
-    await expect(h.getByText('Una clase extra, a la hora que elijas')).toBeHidden();
     await expect(h.getByRole('button', { name: 'Agregar clase', exact: true })).toBeEnabled();
     await expect(h.getByRole('heading', { name: 'Quién la da · Andrea' })).toBeVisible();
   }
@@ -59,18 +64,16 @@ test('abre con la hora de siempre libre y la coach del turno; el texto justo en 
   await expect(h).toBeHidden();
 });
 
-test('con «Otra hora» abierta la hoja no cabe: los botones se quedan a la vista y no tapan lo que se enfoca', async ({ page }, info) => {
+test('los botones se quedan a la vista y no tapan lo que se enfoca', async ({ page }, info) => {
   const tamanos = info.project.name === 'computadora' ? [[1024, 768], [1280, 800], [1440, 900]] : [[390, 844]];
   for (const [width, height] of tamanos) {
     await page.setViewportSize({ width, height });
     const h = await abrirDesdeElDia(page, datosClases().agregar.dia);
     const botones = [h.getByRole('button', { name: /^Agregar (la )?clase/ }), h.getByRole('button', { name: 'Mejor no' })];
     for (const b of botones) await expect(b).toBeInViewport({ ratio: 1 });
-    await h.getByRole('button', { name: 'Otra hora' }).click();
-    for (const b of botones) await expect(b).toBeInViewport({ ratio: 1 });
     // La coach elegida, al llegar con Tab, queda entera arriba de los botones.
     const coach = h.getByRole('radiogroup', { name: 'Quién la da' }).getByRole('radio', { checked: true });
-    await h.getByRole('radiogroup', { name: 'Las demás horas' }).getByRole('radio').and(h.locator('[tabindex="0"]')).focus();
+    await h.getByRole('radiogroup', { name: 'A qué hora' }).getByRole('radio').and(h.locator('[tabindex="0"]')).focus();
     await page.keyboard.press('Tab');
     await expect(coach).toBeFocused();
     await expect
@@ -84,24 +87,24 @@ test('con «Otra hora» abierta la hoja no cabe: los botones se quedan a la vist
   }
 });
 
-test('«Otra hora»: las demás, las tachadas y su renglón; la coach sigue al turno', async ({ page }) => {
+test('la tira: las 16 horas, la tachada dice por qué y no se elige; la coach sigue al turno', async ({ page }) => {
   const d = datosClases();
   const h = await abrirDesdeElDia(page, d.agregar.dia);
-  await h.getByRole('button', { name: 'Otra hora' }).click();
-  await expect(h.getByRole('button', { name: 'Otra hora' })).toHaveAttribute('aria-expanded', 'true');
-  await expect(h.getByRole('radio', { name: '8:00 AM, ya hay clase' })).toBeDisabled();
-  await expect(h.getByText('Las tachadas ya tienen clase.')).toBeVisible();
-  await h.getByRole('radio', { name: '7:00 AM', exact: true }).click();
-  await expect(h.getByRole('radio', { name: '7:00 AM', exact: true })).toBeChecked();
+  await expect(h.getByRole('radiogroup', { name: 'A qué hora' }).getByRole('radio')).toHaveCount(16);
+  await expect(enLaTira(h, '8:00 AM, ya hay clase')).toBeDisabled();
+  await expect(enLaTira(h, '8:00 AM, ya hay clase')).toHaveAttribute('title', 'Ya hay clase');
+  // Sin el renglón de las tachadas (bloque 8, punto 9).
+  await expect(h.getByText('Las tachadas ya tienen clase.')).toHaveCount(0);
+  await enLaTira(h, '7:00 AM').click();
+  await expect(enLaTira(h, '7:00 AM')).toBeChecked();
   await expect(h.getByRole('radio', { name: /, da la mañana$/ })).toBeChecked();
   await revisarAccesibilidad(page);
   await h.getByRole('button', { name: 'Mejor no' }).click();
 });
 
-test('un día sin horas de siempre libres: las demás ya abiertas y «Elige la hora» apagado', async ({ page }) => {
+test('un día sin horas de siempre libres: la tira sin hora elegida y «Elige la hora» apagado', async ({ page }) => {
   const h = await abrirDesdeElDia(page, datosClases().sinAbrir.dia);
-  await expect(h.getByRole('button', { name: 'Otra hora' })).toHaveCount(0);
-  await expect(h.getByText('Las horas del horario normal ya tienen clase. Elige otra.')).toBeVisible();
+  await expect(h.getByRole('radiogroup', { name: 'A qué hora' }).getByRole('radio', { checked: true })).toHaveCount(0);
   await expect(h.getByRole('button', { name: 'Elige la hora' })).toBeDisabled();
   await expect(h.locator('[data-boleto]')).toContainText('Elige la hora');
   await h.getByRole('button', { name: 'Mejor no' }).click();
@@ -118,9 +121,11 @@ test('sin internet: la hoja lo dice y lo elegido se queda', async ({ page, conte
   } finally {
     await context.setOffline(false);
   }
-  await expect(h.getByRole('radio', { name: `${d.agregar.etiqueta}, de siempre` })).toBeChecked();
+  await expect(enLaTira(h, d.agregar.etiqueta)).toBeChecked();
   await expect(h.getByRole('radio', { name: new RegExp(`^${CLASES_E2E.coachNueva}, `) })).toBeChecked();
+  // El error toma el lugar del único renglón.
   await expect(h.getByText('Es solo esta vez; el horario fijo va en Ajustes.')).toHaveCount(0);
+  await expect(h.getByText(/no tiene cuenta: avísale tú\.$/)).toHaveCount(0);
   await expect(h.getByRole('button', { name: /^Agregar (clase|la clase con )/ })).toBeEnabled();
   await h.getByRole('button', { name: 'Mejor no' }).click();
 });
@@ -169,7 +174,8 @@ test('si la cierran mientras guarda y no sale, lo dice un aviso', async ({ page 
   });
   await h.getByRole('button', { name: /^Agregar (clase|la clase con )/ }).click();
   await expect(h.getByRole('button', { name: 'Agregando…' })).toBeVisible();
-  await h.getByRole('button', { name: 'Cerrar' }).click();
+  // Sin ✕ y sin «Mejor no» mientras guarda: se cierra con Esc (o tocando afuera).
+  await page.keyboard.press('Escape');
   await expect(h).toBeHidden();
   cortar();
   await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'No se pudo agregar la clase. Revisa tu internet y vuelve a intentar.' })).toBeVisible();
@@ -191,7 +197,7 @@ test('agregarla y deshacerla', async ({ page }, info) => {
     await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
   }
   const otra = await abrirDesdeElDia(page, d.agregar.dia);
-  await expect(otra.getByRole('radio', { name: `${d.agregar.etiqueta}, de siempre` })).toBeChecked();
+  await expect(enLaTira(otra, d.agregar.etiqueta)).toBeChecked();
   await otra.getByRole('button', { name: 'Mejor no' }).click();
 });
 
@@ -206,7 +212,7 @@ test('mientras está agregada, su hora sale tachada, también al volver a abrir 
   try {
     await page.locator('[data-vista="dia"]').getByRole('button', { name: 'Agregar una clase' }).first().click();
     const h = hoja(page);
-    await expect(h.getByRole('radio', { name: `${d.agregar.etiqueta}, ya hay clase` })).toBeDisabled();
+    await expect(enLaTira(h, `${d.agregar.etiqueta}, ya hay clase`)).toBeDisabled();
     await expect(h.getByRole('button', { name: 'Elige la hora' })).toBeDisabled();
     await h.getByRole('button', { name: 'Mejor no' }).click();
   } finally {
@@ -223,7 +229,7 @@ test('si alguien la agrega mientras tanto: el error va solo, esa hora queda tach
     await h.getByRole('button', { name: 'Agregar la clase con Andrea' }).click();
     await expect(h.getByRole('alert')).toHaveText(`Alguien acaba de agregar una clase a las ${d.agregar.etiqueta}. Elige otra hora.`);
     await expect(h.getByText('Es solo esta vez; el horario fijo va en Ajustes.')).toHaveCount(0);
-    await expect(h.getByRole('radio', { name: `${d.agregar.etiqueta}, ya hay clase` })).toBeDisabled();
+    await expect(enLaTira(h, `${d.agregar.etiqueta}, ya hay clase`)).toBeDisabled();
     await expect(h.getByRole('button', { name: 'Elige la hora' })).toBeDisabled();
     await expect(h.getByRole('radio', { name: 'Andrea, da la tarde' })).toBeChecked();
     // El día de atrás ya la enseña, sin recargar.

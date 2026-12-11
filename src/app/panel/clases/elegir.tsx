@@ -6,7 +6,6 @@ import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from '
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { moverEn } from '@/components/kit/pista';
 import type { CoachView } from '@/lib/alumna/horario';
-import { timeLabel } from '@/lib/booking/time';
 import { CURVA_UI } from '@/lib/curva';
 import { porRenglon } from '@/lib/panel/clases/agregar';
 import { cn } from '@/lib/utils';
@@ -57,53 +56,6 @@ export const OPCION =
   'bg-surface text-center shadow-card outline-none transition-[scale,box-shadow,background-color] duration-200 ease-ui focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink active:not-disabled:scale-[.97] motion-reduce:transition-none motion-reduce:active:not-disabled:scale-100 lg:not-disabled:aria-[checked=false]:hover:bg-arena';
 /** La elegida: el aro de 1.5 en carbón toma el lugar de la sombra (.b2-pk.on, p2-linea.css:199; .b1-co.on, p1-linea.css:114). */
 const ELEGIDA = 'shadow-[inset_0_0_0_1.5px_var(--ink)]';
-
-/** Una hora (b2-pk y b6-h, p2-linea.css:198-205; p6-linea.css:41-52): grande con «De siempre», o chica en «las demás». Con la letra grande, la pastilla crece antes que cortar la hora. */
-export function PastillaHora({
-  time,
-  libre,
-  on,
-  deSiempre = false,
-  chica = false,
-  etiqueta,
-  alElegir,
-  teclas,
-  className,
-}: {
-  time: string;
-  libre: boolean;
-  on: boolean;
-  deSiempre?: boolean;
-  chica?: boolean;
-  etiqueta: string;
-  alElegir: () => void;
-  teclas: TeclasDeRejilla;
-  className?: string;
-}) {
-  const brinco = useBrinco(on);
-  return (
-    <motion.button
-      type="button"
-      role="radio"
-      aria-checked={on}
-      aria-label={etiqueta}
-      disabled={!libre}
-      onClick={alElegir}
-      {...teclas}
-      {...brinco}
-      className={cn(
-        OPCION,
-        'flex min-w-fit flex-col items-center justify-center gap-[3px] disabled:cursor-default disabled:bg-transparent disabled:shadow-[inset_0_0_0_1px_var(--line)]',
-        chica ? 'min-h-12 rounded-[1rem] px-1 py-1.5' : 'min-h-16 rounded-[1.25rem] px-1 py-2',
-        on && ELEGIDA,
-        className,
-      )}
-    >
-      <b className={cn('font-heading', chica ? 'text-[0.875rem]' : 'text-[1.0625rem]', 'leading-[1.15] font-normal whitespace-nowrap', !libre && 'line-through decoration-1 opacity-45')}>{timeLabel(time)}</b>
-      {deSiempre ? <em className="text-[0.75rem] leading-[1.35] whitespace-nowrap text-muted-ink not-italic">De siempre</em> : null}
-    </motion.button>
-  );
-}
 
 /** La foto de una coach en su tarjeta (`.d-ft.gr` de 52×68, p1-linea.css:116; libre-d.css:11-16): esquinas en celular, arco en computadora; sin foto, su inicial sobre arena. */
 export function FotoCoach({ coach }: { coach: CoachView }) {

@@ -1,7 +1,6 @@
 'use client';
 
-import { CalendarDays, ChevronDown, Moon, Plus, Sun } from 'lucide-react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { BellOff, CalendarDays, Moon, Plus, Sun } from 'lucide-react';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { BoletoClase } from '@/components/panel/boleto-clase';
@@ -12,42 +11,23 @@ import { NoSeLeyo } from '@/components/panel/no-se-leyo';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Button } from '@/components/ui/button';
 import type { CuadroAbrir } from '@/lib/equipo/cuadro-abrir';
-import { CURVA_UI } from '@/lib/curva';
-import {
-  SOLO_ESTA_VEZ,
-  UNA_EXTRA,
-  coachDelTurno,
-  conTachadas,
-  deSiempreLibres,
-  errorAlAgregar,
-  etiquetaHora,
-  horaInicial,
-  noSeAgrego,
-  otraAbierta,
-  otrasHoras,
-  pieTachadas,
-  queDa,
-  tachaLaHora,
-  textoDa,
-  textoListoAgregar,
-} from '@/lib/panel/clases/agregar';
+import { coachDelTurno, conTachadas, errorAlAgregar, horaInicial, noSeAgrego, queDa, tachaComo, textoDa, textoListoAgregar } from '@/lib/panel/clases/agregar';
+import { APOYO_AGREGAR, noTieneCuenta, sinCuentaDe } from '@/lib/panel/clases/apoyo';
 import { dejaVieja, intentar } from '@/lib/panel/clases/textos';
 import { diaDeLaClase } from '@/lib/panel/reservar';
-import { cn } from '@/lib/utils';
 import { abrirClaseAction, cuadroAbrirAction, deshacerClaseExtraAction } from './actions';
 import { useContextoDeClases, type PropsDeHoja } from './contexto';
 import { focoPerdido, ligaDeClase, ligaDelDia } from './guardar-abrir-ya';
-import { Etiqueta, OPCION, PastillaHora, TarjetaCoach, columnas, useRejilla } from './elegir';
+import { Etiqueta, TarjetaCoach, columnas, useRejilla } from './elegir';
+import { TiraDeHoras } from './tira-horas';
 import { useLoDeAtras } from './use-reloj';
 
-/** Un tercio del renglón, menos los 8 de en medio (p6-linea.css:234). */
-const TERCIO = 'shrink-0 grow-0 basis-[calc((100%-1rem)/3)]';
-
 /**
- * «Agregar una clase» (bloque 6, `abrir6`; spec 6.2, D-50 y D-55): a cualquier hora en punto de 6:00 AM a 9:00 PM. Primero
- * las horas de siempre libres («De siempre», la primera ya elegida); «Otra hora» abre las demás, con las tachadas. La
- * coach del turno viene elegida. Desde un hueco de la semana llega con su `hora`. Pide `clases.abrir` (la entrada solo
- * sale con él y el servidor lo vuelve a revisar). «Listo» con «Deshacer» mientras nadie la haya reservado (sección 11).
+ * «Agregar una clase» (bloque 8, `agregar8`, p8-clases.js:195-215; spec 6.2, D-50, D-55 y D-65): a cualquier hora en punto de
+ * 6:00 AM a 9:00 PM, en la tira de horas, que abre en la primera hora de siempre libre (sin ninguna, «Elige la hora»).
+ * Arriba, el boleto con la coach. La coach del turno viene elegida. Desde un hueco de la semana llega con su `hora`. Un
+ * solo renglón de apoyo y sin ✕ (se sale con «Mejor no»). Pide `clases.abrir` (la entrada solo sale con él y el servidor
+ * lo vuelve a revisar). «Listo» con «Deshacer» mientras nadie la haya reservado (sección 11).
  */
 export function HojaAgregar({ hoja, open, onOpenChange }: PropsDeHoja<'agregar'>) {
   const { ventana } = useContextoDeClases();
@@ -77,8 +57,7 @@ export function HojaAgregar({ hoja, open, onOpenChange }: PropsDeHoja<'agregar'>
       finalFocus={() => (agregada.current && (ligaDeClase(document, hoja.dia, agregada.current) ?? ligaDelDia(document, hoja.dia))) || true}
       icono={<Plus />}
       titulo="Agregar una clase"
-      bajoTitulo={UNA_EXTRA}
-      bajoTituloSoloPc
+      sinCerrar
       // 540 en computadora (b1-anc, p1-linea.css:228): caben las cinco coaches.
       className="lg:w-[min(33.75rem,calc(100vw-2.5rem))]"
       botones={null}
@@ -88,20 +67,20 @@ export function HojaAgregar({ hoja, open, onOpenChange }: PropsDeHoja<'agregar'>
       ) : lectura.tipo === 'error' ? (
         <NoSeLeyo mensaje={lectura.mensaje} alReintentar={() => setIntento((n) => n + 1)} salir="Mejor no" alSalir={cerrar} />
       ) : (
-        <Cuadro cuadro={lectura.datos} pedida={hoja.hora} hoy={ventana.hoy} alAgregar={alAgregar} cerrar={cerrar} />
+        <CuadroAgregar cuadro={lectura.datos} pedida={hoja.hora} hoy={ventana.hoy} alAgregar={alAgregar} cerrar={cerrar} />
       )}
     </HojaD33>
   );
 }
 
-function Cuadro({ cuadro, pedida, hoy, alAgregar, cerrar }: { cuadro: CuadroAbrir; pedida?: string; hoy: string; alAgregar: (classId: string) => void; cerrar: () => void }) {
-  const quieta = useReducedMotion();
-  const esHoy = cuadro.fecha === hoy;
+/** Lo de adentro, ya leído el cuadro (exportado para sus pruebas). */
+export function CuadroAgregar({ cuadro, pedida, hoy, alAgregar, cerrar }: { cuadro: CuadroAbrir; pedida?: string; hoy: string; alAgregar: (classId: string) => void; cerrar: () => void }) {
+  // Las que el servidor rechazó después de leer: otra clase a esa hora, o ya pasó o cerró su reserva.
   const [tomadas, setTomadas] = useState<ReadonlySet<string>>(() => new Set());
+  const [pasadas, setPasadas] = useState<ReadonlySet<string>>(() => new Set());
   const [hora, setHora] = useState<string | null>(() => horaInicial(cuadro.horas, pedida));
   // La última que se eligió: si al guardar se tacha y se suelta, la coach no cambia de turno.
   const [ultima, setUltima] = useState(hora);
-  const [otra, setOtra] = useState(() => otraAbierta(cuadro.horas, horaInicial(cuadro.horas, pedida)));
   const [elegida, setElegida] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [guardando, empezar] = useTransition();
@@ -120,12 +99,7 @@ function Cuadro({ cuadro, pedida, hoy, alAgregar, cerrar }: { cuadro: CuadroAbri
     };
   }, [abierta]);
 
-  const horas = conTachadas(cuadro.horas, tomadas);
-  const sie = deSiempreLibres(horas);
-  const otras = otrasHoras(horas);
-  // Con una hora de «las demás» elegida no se cierra: se escondería la elegida.
-  const verOtras = otra || otraAbierta(horas, hora);
-  const tachadas = verOtras ? pieTachadas(horas, esHoy) : null;
+  const horas = conTachadas(cuadro.horas, tomadas, pasadas);
   // La coach sigue al turno de la hora hasta que la persona elige una.
   const coachId = elegida ?? coachDelTurno(cuadro, hora ?? ultima);
   const coach = cuadro.coaches.find((c) => c.id === coachId) ?? null;
@@ -141,18 +115,6 @@ function Cuadro({ cuadro, pedida, hoy, alAgregar, cerrar }: { cuadro: CuadroAbri
     setElegida(id);
     setError(null);
   };
-  const teclasSie = useRejilla(
-    sie.map((h) => ({ value: h.time, libre: true })),
-    hora,
-    elegirHora,
-    guardando,
-  );
-  const teclasOtras = useRejilla(
-    otras.map((h) => ({ value: h.time, libre: h.libre })),
-    hora,
-    elegirHora,
-    guardando,
-  );
   const teclasCoach = useRejilla(
     cuadro.coaches.map((c) => ({ value: c.id, libre: true })),
     coachId,
@@ -186,9 +148,10 @@ function Cuadro({ cuadro, pedida, hoy, alAgregar, cerrar }: { cuadro: CuadroAbri
         toast.error(noSeAgrego(r, perdida));
         return;
       }
-      // «Alguien acaba de agregar una clase a las 8:00 PM. Elige otra hora.»: esa hora queda tachada y se suelta.
-      if (r && tachaLaHora(r)) {
-        setTomadas((s) => new Set(s).add(time));
+      // «Alguien acaba de agregar una clase a las 8:00 PM. Elige otra hora.»: esa hora queda tachada, con su motivo, y se suelta.
+      const tacha = r ? tachaComo(r) : null;
+      if (tacha) {
+        (tacha === 'paso' ? setPasadas : setTomadas)((s) => new Set(s).add(time));
         setHora(null);
       }
       setError(errorAlAgregar(r, perdida));
@@ -215,13 +178,27 @@ function Cuadro({ cuadro, pedida, hoy, alAgregar, cerrar }: { cuadro: CuadroAbri
       </Button>
     );
 
+  // Un solo renglón (bloque 8, punto 13): el error va en su lugar (`error`, con su triángulo); si no, que la coach no tiene
+  // cuenta (no le llega el aviso); si no, el de siempre.
+  const sinCuenta = sinCuentaDe(coach);
   return (
     <CuerpoHojaD33
-      boleto={<BoletoClase dia={diaDeLaClase(cuadro.fecha, hoy)} hora={hora} coach={coach} />}
+      boleto={
+        // El título del boleto de 30 (`.b8-bol h3`, p8-clases.css:31), no de 32.
+        <div className="[&_h3]:text-[1.875rem]">
+          <BoletoClase dia={diaDeLaClase(cuadro.fecha, hoy)} hora={hora} coach={coach} />
+        </div>
+      }
       apoyo={[
-        <Pie key="solo" icono={<CalendarDays />}>
-          {SOLO_ESTA_VEZ}
-        </Pie>,
+        sinCuenta !== null ? (
+          <Pie key="cuenta" icono={<BellOff />}>
+            {noTieneCuenta(sinCuenta)}
+          </Pie>
+        ) : (
+          <Pie key="solo" icono={<CalendarDays />}>
+            {APOYO_AGREGAR}
+          </Pie>
+        ),
       ]}
       error={error}
       botones={
@@ -240,67 +217,7 @@ function Cuadro({ cuadro, pedida, hoy, alAgregar, cerrar }: { cuadro: CuadroAbri
       }
     >
       <Etiqueta>A qué hora</Etiqueta>
-      {sie.length > 0 ? (
-        // Al centro, tres por renglón (vuelta 2 del bloque 6, p6-linea.css:233-234).
-        <div className="flex flex-wrap justify-center gap-2">
-          {/* «Otra hora» va en el mismo renglón pero no es una de las opciones: el grupo no hace caja. */}
-          <div role="radiogroup" aria-label="Las horas de siempre que están libres" aria-disabled={guardando || undefined} className="contents">
-            {sie.map((h, i) => (
-              <PastillaHora
-                key={h.time}
-                time={h.time}
-                libre
-                deSiempre
-                on={hora === h.time}
-                etiqueta={`${etiquetaHora(h, esHoy)}, de siempre`}
-                alElegir={() => elegirHora(h.time)}
-                teclas={teclasSie(i)}
-                className={TERCIO}
-              />
-            ))}
-          </div>
-          <button
-            type="button"
-            aria-expanded={verOtras}
-            onClick={() => setOtra(!verOtras)}
-            className={cn(OPCION, TERCIO, 'flex min-h-16 min-w-fit flex-col items-center justify-center gap-[3px] rounded-[1.25rem] px-1 py-2 lg:hover:bg-arena', verOtras && 'bg-arena')}
-          >
-            <b className="text-[0.9375rem] leading-[1.15] font-medium whitespace-nowrap">Otra hora</b>
-            <ChevronDown aria-hidden strokeWidth={1.8} className={cn('size-4 text-muted-ink transition-transform duration-200 ease-ui motion-reduce:transition-none', verOtras && 'rotate-180')} />
-          </button>
-        </div>
-      ) : null}
-      <AnimatePresence initial={false}>
-        {verOtras ? (
-          <motion.div
-            key="otras"
-            role="radiogroup"
-            aria-label="Las demás horas"
-            aria-disabled={guardando || undefined}
-            initial={quieta ? false : { opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={quieta ? undefined : { opacity: 0 }}
-            transition={{ duration: 0.22, ease: CURVA_UI }}
-            className="flex flex-wrap justify-center gap-1.5"
-          >
-            {otras.map((h, i) => (
-              <PastillaHora
-                key={h.time}
-                chica
-                time={h.time}
-                libre={h.libre}
-                on={hora === h.time}
-                etiqueta={etiquetaHora(h, esHoy)}
-                alElegir={() => elegirHora(h.time)}
-                teclas={teclasOtras(i)}
-                className="shrink-0 grow-0 basis-[calc((100%-1.125rem)/4)] lg:basis-[calc((100%-1.875rem)/6)]"
-              />
-            ))}
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-      {/* Pegado a las horas que explica (abre6, p6-linea.js:109). Con error no sale: el error va solo (D-54). */}
-      {tachadas && !error ? <Pie icono={<CalendarDays />}>{tachadas}</Pie> : null}
+      <TiraDeHoras horas={horas} elegida={hora} alElegir={elegirHora} etiqueta="A qué hora" centro={ultima} quieta={guardando} />
       <Etiqueta>
         Quién la da{coach ? <span className="lg:hidden"> · {coach.short}</span> : null}
       </Etiqueta>

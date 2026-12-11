@@ -1,7 +1,7 @@
 import type { KeyboardEvent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { PastillaHora, TarjetaCoach, useRejilla } from '@/app/panel/clases/elegir';
+import { TarjetaCoach, useRejilla } from '@/app/panel/clases/elegir';
 
 const nada = () => {};
 const teclas = { ref: nada, tabIndex: 0, onKeyDown: nada };
@@ -15,7 +15,7 @@ describe('las piezas para elegir horas y coaches (bloque 6, abrir6)', () => {
     ];
     function Rejilla({ elegida }: { elegida: string | null }) {
       const t = useRejilla(horas, elegida, nada);
-      return horas.map((h, i) => <PastillaHora key={h.value} time={h.value} libre={h.libre} on={h.value === elegida} etiqueta={h.value} alElegir={nada} teclas={t(i)} />);
+      return horas.map((h, i) => <button key={h.value} type="button" disabled={!h.libre} {...t(i)} />);
     }
     const conTab = (elegida: string | null) => renderToStaticMarkup(<Rejilla elegida={elegida} />).split('<button').slice(1).map((b) => `${/tabindex="0"/.test(b) ? 'tab' : '-'}${/ disabled=""/.test(b) ? ' tachada' : ''}`);
     expect(conTab('10:00')).toEqual(['- tachada', '-', 'tab']);
@@ -54,15 +54,6 @@ describe('las piezas para elegir horas y coaches (bloque 6, abrir6)', () => {
     expect(q.tecla(1, 'ArrowRight')).toBe(true); // sin esto, la hoja se desplazaría
     expect(q.foco).toEqual([]);
     expect(q.elegidas).toEqual([]);
-  });
-
-  it('la elegida cambia la sombra por el aro; el foco se dibuja (outline-solid)', () => {
-    const una = (on: boolean) => renderToStaticMarkup(<PastillaHora time="18:00" libre on={on} deSiempre etiqueta="6:00 PM, de siempre" alElegir={nada} teclas={teclas} />);
-    expect(una(false)).toContain('shadow-card');
-    expect(una(true)).not.toContain('shadow-card');
-    expect(una(true)).toContain('shadow-[inset_0_0_0_1.5px_var(--ink)]');
-    expect(una(true)).toContain('focus-visible:outline-solid');
-    expect(una(true)).toContain('De siempre');
   });
 
   it('una coach sin foto: su inicial, escondida al lector (el nombre va en la etiqueta)', () => {

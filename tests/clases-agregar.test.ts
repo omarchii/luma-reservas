@@ -4,8 +4,7 @@ import { HORAS_PARA_ABRIR } from '@/lib/booking/huecos';
 import type { CuadroAbrir } from '@/lib/equipo/cuadro-abrir';
 import { SERVER_ERROR } from '@/lib/messages';
 import {
-  coachDelTurno, conTachadas, deSiempreLibres, errorAlAgregar, etiquetaHora, horaInicial, noSeAgrego, otraAbierta, otrasHoras, pieTachadas, puedeSerLaTuya, queDa,
-  tachaComo, tachaLaHora, textoDa, textoListoAgregar,
+  coachDelTurno, conTachadas, deSiempreLibres, errorAlAgregar, horaInicial, noSeAgrego, puedeSerLaTuya, queDa, tachaComo, textoDa, textoListoAgregar,
 } from '@/lib/panel/clases/agregar';
 
 const SIEMPRE = ['08:00', '09:00', '10:00', '18:00', '19:00', '20:00'];
@@ -24,12 +23,9 @@ const conHueco = cuadro(['08:00', '09:00', '10:00', '19:00', '20:00']);
 const lleno = cuadro(SIEMPRE);
 
 describe('agregar una clase (spec 6.2, abrir6)', () => {
-  it('primero las horas de siempre libres; «Otra hora» trae las demás, con las tachadas', () => {
+  it('las horas de siempre que siguen libres', () => {
     expect(deSiempreLibres(conHueco.horas).map((h) => h.time)).toEqual(['18:00']);
-    const otras = otrasHoras(conHueco.horas);
-    expect(otras).toHaveLength(15);
-    expect(otras.find((h) => h.time === '08:00')).toMatchObject({ libre: false });
-    expect(otras.find((h) => h.time === '07:00')).toMatchObject({ libre: true });
+    expect(deSiempreLibres(lleno.horas)).toEqual([]);
   });
 
   it('la hora con que abre: la del hueco si está libre; si no, la primera de siempre; si no, ninguna', () => {
@@ -37,12 +33,6 @@ describe('agregar una clase (spec 6.2, abrir6)', () => {
     expect(horaInicial(conHueco.horas, '07:00')).toBe('07:00');
     expect(horaInicial(conHueco.horas, '19:00')).toBe('18:00');
     expect(horaInicial(lleno.horas)).toBeNull();
-  });
-
-  it('«Otra hora» viene abierta sin horas de siempre libres o con una hora que no es de siempre', () => {
-    expect(otraAbierta(conHueco.horas, '18:00')).toBe(false);
-    expect(otraAbierta(conHueco.horas, '07:00')).toBe(true);
-    expect(otraAbierta(lleno.horas, null)).toBe(true);
   });
 
   it('la coach que viene elegida es la del turno de esa hora; si nadie lo da, la del otro; si no, la primera', () => {
@@ -63,28 +53,7 @@ describe('agregar una clase (spec 6.2, abrir6)', () => {
     expect([textoDa('manana'), textoDa('tarde'), textoDa('todo'), textoDa(null)]).toEqual(['Da la mañana', 'Da la tarde', 'Da todo el día', 'Libre']);
   });
 
-  it('el renglón de las tachadas (tabla de la sección 3)', () => {
-    expect(pieTachadas(conHueco.horas, false)).toBe('Las tachadas ya tienen clase.');
-    expect(pieTachadas(conHueco.horas, true)).toBe('Las tachadas ya pasaron o ya tienen clase.');
-    expect(pieTachadas(lleno.horas, false)).toBe('Las horas del horario normal ya tienen clase. Elige otra.');
-    // Hoy pudieron pasar sin tener clase.
-    expect(pieTachadas(lleno.horas, true)).toBe('Las horas del horario normal ya están ocupadas o ya pasaron. Elige otra.');
-    // Sin ninguna tachada no hay qué explicar.
-    expect(pieTachadas(cuadro([]).horas, false)).toBeNull();
-    expect(pieTachadas(cuadro([]).horas.map((h) => ({ ...h, deSiempre: false })), false)).toBeNull();
-  });
-
-  it('lo que oye el lector en cada hora', () => {
-    expect(etiquetaHora({ time: '18:00', deSiempre: true, libre: true }, false)).toBe('6:00 PM');
-    expect(etiquetaHora({ time: '08:00', deSiempre: true, libre: false }, false)).toBe('8:00 AM, ya hay clase');
-    expect(etiquetaHora({ time: '07:00', deSiempre: false, libre: false }, true)).toBe('7:00 AM, ya pasó o ya hay clase');
-  });
-
-  it('si el servidor dice que esa hora ya no se puede, se tacha', () => {
-    expect(tachaLaHora({ message: alguienAbrio('18:00'), field: 'time' })).toBe(true);
-    expect(tachaLaHora({ message: yaNoSeReserva({ cierraMinutos: 60 }) })).toBe(true);
-    expect(tachaLaHora({ message: 'Esa hora ya pasó.' })).toBe(true);
-    expect(tachaLaHora({ message: 'No encontramos a esa coach.' })).toBe(false);
+  it('si el servidor dice que esa hora ya no se puede, se tacha y deja de ser de siempre libre', () => {
     const t = conTachadas(conHueco.horas, new Set(['18:00']));
     expect(deSiempreLibres(t)).toEqual([]);
     expect(t.find((h) => h.time === '18:00')).toMatchObject({ libre: false, deSiempre: true, porque: 'hay_clase' });
