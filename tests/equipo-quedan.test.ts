@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { freezeRequest, student, studentPackage } from '@/db/schema';
+import { freezeRequest, reformer, student, studentPackage, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { moveClass } from '@/lib/booking/class-move';
@@ -142,17 +142,49 @@ describe('a cuántas avisa mover una clase (`paraMover`)', () => {
   it('con una oferta que ya venció y otra recién hecha, sigue siendo la misma suma', async () => {
     const cls = await makeClass(db, studio, DIA, '18:00');
     const llena = await fillClass(db, cls, NOW);
+    const fila: string[] = [];
     for (const n of ['Sofía', 'Karla']) {
       const { id } = await con(n, '12');
-      await joinWaitlist(db, alumna(id), { studentId: id, classId: cls }, NOW);
+      fila.push((await joinWaitlist(db, alumna(id), { studentId: id, classId: cls }, NOW)).entryId);
     }
+    const suLugar = async (entryId: string) => (await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, entryId)))[0];
     await cancelBooking(db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId }, at(DIA, '08:00'));
     // La oferta a la primera ya venció y el reloj no ha pasado.
     const luego = at(DIA, '12:00');
+    const oferta = await suLugar(fila[0]);
+    expect(oferta.status).toBe('ofrecida');
+    expect(oferta.offerExpiresAt!.getTime()).toBeLessThan(luego.getTime());
+    expect((await suLugar(fila[1])).status).toBe('esperando');
     const { avisara } = await paraMover(db, recepcion, cls, luego);
     const { notified } = await moveClass(db, SISTEMA, { classId: cls, time: '19:00' }, luego);
-    expect(avisara.enEspera).toBeGreaterThan(0);
-    expect(avisara.alumnas + avisara.enEspera).toBe(notified);
+    // Al mover, la de la primera se venció y se le hizo otra a la segunda.
+    expect((await suLugar(fila[0])).status).toBe('vencida');
+    expect((await suLugar(fila[1])).status).toBe('ofrecida');
+    expect(avisara).toEqual({ alumnas: 4, enEspera: 1 });
+    expect(notified).toBe(5);
+  });
+
+  it('una oferta vencida cuyo reformer salió de uso: sin otro libre vuelve a esperar y se le avisa; con otro libre, se vence', async () => {
+    for (const hayOtro of [false, true]) {
+      const dia = hayOtro ? '2026-11-27' : DIA;
+      const cls = await makeClass(db, studio, dia, '18:00');
+      const llena = await fillClass(db, cls, at(dia, '00:30'));
+      const { id } = await con('Sofía', '12');
+      const { entryId } = await joinWaitlist(db, alumna(id), { studentId: id, classId: cls }, at(dia, '01:00'));
+      await cancelBooking(db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId }, at(dia, '08:00'));
+      const [oferta] = await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, entryId));
+      expect(oferta.status).toBe('ofrecida');
+      await db.update(reformer).set({ inUse: false }).where(eq(reformer.id, oferta.reformerId!));
+      if (hayOtro) await db.insert(reformer).values({ number: 9 });
+      const luego = at(dia, '12:00');
+      const { avisara } = await paraMover(db, recepcion, cls, luego);
+      const { notified } = await moveClass(db, SISTEMA, { classId: cls, time: '19:00' }, luego);
+      const [queda] = await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, entryId));
+      expect(queda.status).toBe(hayOtro ? 'vencida' : 'esperando');
+      expect(avisara).toEqual({ alumnas: 4, enEspera: hayOtro ? 0 : 1 });
+      expect(notified).toBe(avisara.alumnas + avisara.enEspera);
+      await db.update(reformer).set({ inUse: true }).where(eq(reformer.id, oferta.reformerId!));
+    }
   });
 
   it('una clase que no existe o que no ve: no cuenta nada', async () => {
