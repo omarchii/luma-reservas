@@ -303,7 +303,7 @@ export function filaTexto(name: string): { titulo: string; detalle: string } {
   return { titulo: `Después: ${nombrePaquete(name)}`, detalle: 'Empieza cuando se acabe este. Sus días cuentan desde entonces.' };
 }
 
-/** El nombre de un paquete dicho solo: «12 clases» es «Paquete 12 clases» («Después: …» y el boleto con varios, E5). */
+/** El nombre de un paquete dicho solo: «12 clases» es «Paquete 12 clases» («Después: …», la columna de Mis clases y Ver movimientos). */
 export function nombrePaquete(name: string): string {
   return /^\d/.test(name) ? `Paquete ${name}` : name;
 }
