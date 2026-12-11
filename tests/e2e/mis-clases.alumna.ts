@@ -68,8 +68,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page.getByRole('dialog')).toHaveCount(0);
       // Arriba, bajo la cabecera y sin taparla, como todos los avisos (D-60).
       await avisoArriba(page, 122);
-      await aviso.getByRole('button', { name: 'Cerrar el aviso' }).click();
-      await expect(aviso).toHaveCount(0);
+      // Se va solo a los 6 segundos.
+      await expect(aviso).toHaveCount(0, { timeout: 10_000 });
     });
 
     test('sin internet al cambiar de lugar: el aviso a 16 px del botón (H15)', async ({ page, context }, info) => {

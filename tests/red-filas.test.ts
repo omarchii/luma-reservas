@@ -66,11 +66,12 @@ const archivosE2e = () => readdirSync(RAIZ + 'tests/e2e');
 const deCapturas = (lado: string) => archivosE2e().filter((a) => DE_CAPTURAS[lado].test(a));
 
 describe('el reparto local no cambia', () => {
+  // El 2026-12-11 entró capturas-4c: el reparto cambió a propósito y las bases de antes ya no sirven para comparar.
   it('la alumna sigue en 3 grupos, los de siempre (las bases locales dependen de esto)', () => {
     const deSiempre = [
-      ['capturas-2d.alumna.ts'],
-      ['capturas-2c.alumna.ts', 'capturas-2e.alumna.ts', 'capturas.alumna.ts'],
-      ['capturas-2e-avisos.alumna.ts', 'capturas-2f.alumna.ts', 'capturas-paginas.alumna.ts', 'capturas-tres-puntos.alumna.ts'],
+      ['capturas-2d.alumna.ts', 'capturas-tres-puntos.alumna.ts'],
+      ['capturas-2e.alumna.ts', 'capturas-2f.alumna.ts', 'capturas-paginas.alumna.ts', 'capturas.alumna.ts'],
+      ['capturas-2c.alumna.ts', 'capturas-2e-avisos.alumna.ts', 'capturas-4c.alumna.ts'],
     ];
     expect(repartir(LADOS.alumna.piezas, LADOS.alumna.grupos)).toEqual(deSiempre);
     expect(gruposDe('alumna').map((g: Trabajo) => g.archivos)).toEqual(deSiempre);
