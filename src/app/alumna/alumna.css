@@ -210,40 +210,69 @@
   animation: a-sello 0.55s cubic-bezier(0.2, 1.5, 0.4, 1) 0.55s both;
 }
 
-/* Un brillo que cruza el boleto (`bol-luz`). Va en un <span> vacío dentro de la pieza, que lleva `relative`. */
-.a-luz {
+/* Reserva hecha (D-23, punto 6): el boleto se inclina con el dedo o el cursor y la luz lo sigue (`[data-tilt]` y `.brillo`
+   de mas-comp2.css). `--tx` y `--ty` van de -1 a 1 (inclina.ts). Al entrar se mece una vez (`fx-mece`) y la luz pasa
+   (`fx-luz`); en celular de 0.75 a 2.05 s, en computadora (`.a-inclina-pc`) de 0.7 a 2.2 s, y al terminar se corta el
+   talón. En táctil la página se sigue desplazando de arriba abajo. */
+.a-inclina {
+  --mece: 1.3s;
+  --mece-t: 0.75s;
+  --luz-t: 0.75s;
+  transform: perspective(1000px) rotateX(calc(var(--ty, 0) * -5deg)) rotateY(calc(var(--tx, 0) * 7deg));
+  transition: transform 0.25s ease-out;
+  touch-action: pan-y pinch-zoom;
+  animation: a-mece var(--mece) ease-in-out var(--mece-t);
+}
+.a-inclina-pc {
+  --mece: 1.5s;
+  --mece-t: 0.7s;
+  --luz-t: 0.8s;
+}
+@keyframes a-mece {
+  0%,
+  100% {
+    transform: perspective(1000px) rotateX(0) rotateY(0);
+  }
+  30% {
+    transform: perspective(1000px) rotateX(4deg) rotateY(-9deg);
+  }
+  68% {
+    transform: perspective(1000px) rotateX(-3deg) rotateY(8deg);
+  }
+}
+/* La luz: va en un <span> vacío dentro de la pieza de arriba, que lleva `relative` y `overflow-hidden`. */
+.a-brillo {
   position: absolute;
   inset: 0;
+  z-index: 2;
   border-radius: inherit;
-  overflow: hidden;
   pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  background: radial-gradient(circle at calc(50% + var(--tx, 0) * 50%) calc(50% + var(--ty, 0) * 50%), rgb(255 238 208 / 0.6), rgb(255 238 208 / 0) 58%);
+  animation: a-luz-pasa var(--mece) ease-in-out var(--luz-t);
 }
-.a-luz::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -70%;
-  width: 55%;
-  background: linear-gradient(100deg, transparent, rgb(227 219 201 / 0.85), transparent);
-  transform: skewX(-12deg);
-  animation: a-luz 1.1s ease 0.9s both;
+.a-inclina[data-vivo] .a-brillo {
+  opacity: 1;
 }
-@keyframes a-luz {
-  from {
-    left: -70%;
+@keyframes a-luz-pasa {
+  0%,
+  100% {
+    opacity: 0;
   }
-  to {
-    left: 125%;
+  30%,
+  68% {
+    opacity: 1;
   }
 }
 
-/* El talón suelto de Reserva hecha en computadora: se corta y queda ladeado, con su orilla picada (`.bt-b`, `bol-suelta`). */
+/* El talón suelto de Reserva hecha en computadora: se corta y queda ladeado, con su orilla picada (`.bt-b`, `bol-suelta`).
+   Se corta al terminar de mecerse (`.fx3-ir`, desde 2.2 s). */
 .a-talon {
   transform: rotate(3.5deg) translate(10px, 6px);
   transform-origin: 0 100%;
   mask: radial-gradient(circle 5px at 0 50%, #0000 97%, #000) 0 0 / 100% 18px;
-  animation: a-suelta 1s cubic-bezier(0.3, 0.7, 0.2, 1) 0.7s both;
+  animation: a-suelta 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) 2.2s both;
 }
 @keyframes a-suelta {
   0% {
@@ -258,7 +287,7 @@
 }
 
 /* El boleto de Reserva hecha en celular y tableta, en dos piezas con la orilla picada (`.b3-a` y `.b3-b`): el talón se corta
-   al entrar y queda ladeado (`b3-corta`). */
+   al terminar de mecerse y queda ladeado (`b3-corta` de `.fx3-inclinarompe`, desde 2.05 s). */
 .a-rasga-a {
   mask: radial-gradient(circle 5px at 50% 100%, #0000 96%, #000) 50% 0 / 18px 100%;
 }
@@ -266,7 +295,7 @@
   transform: rotate(2deg) translate(0, 7px);
   transform-origin: 0 0;
   mask: radial-gradient(circle 5px at 50% 0, #0000 96%, #000) 50% 0 / 18px 100%;
-  animation: a-corta 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) 0.75s both;
+  animation: a-corta 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) 2.05s both;
 }
 @keyframes a-corta {
   0% {
@@ -399,7 +428,6 @@
     transition: none;
   }
   .a-sello,
-  .a-luz::before,
   .a-talon,
   .a-rasga-b,
   .a-llena,
@@ -407,6 +435,15 @@
     animation: none;
   }
   .a-papel {
+    display: none;
+  }
+  /* Quieto y ya cortado, sin la luz. */
+  .a-inclina {
+    transform: none;
+    transition: none;
+    animation: none;
+  }
+  .a-brillo {
     display: none;
   }
   .a-crece > *,

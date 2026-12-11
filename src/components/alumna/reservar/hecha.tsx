@@ -11,11 +11,11 @@ import { ET } from '@/components/alumna/et';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { Hora } from '@/components/alumna/hora';
 import { AModal, AModalTitle } from '@/components/alumna/modal';
-import { Papelitos } from '@/components/alumna/papelitos';
 import { useDesktop } from '@/components/alumna/use-desktop';
 import type { Hecha } from '@/lib/alumna/hecha';
 import type { InstallDevice } from '@/lib/alumna/instalar';
 import { puedePreguntarAvisos } from './permiso-avisos';
+import { useInclina } from './inclina';
 import { PonLumaSheet, useInstallDevice } from './pon-luma';
 import { TeRecordamos } from './te-recordamos';
 import { marcarVisto, visto } from './visto';
@@ -32,43 +32,48 @@ function Sello() {
 }
 
 /**
- * Celular y tableta: el boleto con foto en dos piezas (`.b3` del dibujo): la clase arriba y, abajo, el talón que se
- * corta al entrar y queda rasgado y ladeado. El margen de abajo le deja su lugar a la esquina que baja.
+ * Celular y tableta: el boleto con foto en dos piezas (`.b3.fx3-inclinarompe` del dibujo): la clase arriba y, abajo, el
+ * talón. Al entrar se mece y la luz pasa; luego se corta el talón y queda rasgado y ladeado. Después se inclina con el
+ * dedo y la luz lo sigue (D-23, punto 6). El margen de abajo le deja su lugar a la esquina que baja.
  */
 function Boleto({ hecha }: { hecha: Hecha }) {
+  const inclina = useInclina();
   return (
-    <section aria-label="Tu boleto" className="a-sube mb-4 flex flex-col drop-shadow-[0_6px_22px_rgb(178_102_90/0.12)]" style={{ '--i': 1 } as CSSProperties}>
-      <div className="a-rasga-a relative overflow-hidden rounded-[24px_24px_3px_3px] bg-(--a-card) px-4 pt-4 pb-5">
-        <span aria-hidden className="a-luz" />
-        {/* Desde 600 (D-58) 190 de alto: 520 × 190, la proporción de 350 × 128 del celular. */}
-        <figure className="-mx-4 -mt-4 mb-4 h-32 overflow-hidden min-[600px]:h-[190px]">
-          <img src={FOTO.src} alt={FOTO.alt} className="size-full object-cover object-[50%_26%]" />
-        </figure>
-        <div className="flex items-center gap-4">
-          <CoachAvatar coach={hecha.coach} size="l" />
-          <span className="flex min-w-0 flex-col gap-1">
-            <span className={ET}>{hecha.day.long}</span>
-            <Hora time={hecha.time} />
-            <span className="text-(--a-txt2)">con {hecha.coach.short}</span>
-          </span>
+    <section aria-label="Tu boleto" className="a-sube mb-4 drop-shadow-[0_6px_22px_rgb(178_102_90/0.12)]" style={{ '--i': 1 } as CSSProperties}>
+      {/* Sube la sección; se mece e inclina esta pieza, para que la subida no le gane a la inclinación. */}
+      <div className="a-inclina flex flex-col" {...inclina}>
+        <div className="a-rasga-a relative overflow-hidden rounded-[24px_24px_3px_3px] bg-(--a-card) px-4 pt-4 pb-5">
+          <span aria-hidden className="a-brillo" />
+          {/* Desde 600 (D-58) 190 de alto: 520 × 190, la proporción de 350 × 128 del celular. */}
+          <figure className="-mx-4 -mt-4 mb-4 h-32 overflow-hidden min-[600px]:h-[190px]">
+            <img src={FOTO.src} alt={FOTO.alt} className="size-full object-cover object-[50%_26%]" />
+          </figure>
+          <div className="flex items-center gap-4">
+            <CoachAvatar coach={hecha.coach} size="l" />
+            <span className="flex min-w-0 flex-col gap-1">
+              <span className={ET}>{hecha.day.long}</span>
+              <Hora time={hecha.time} />
+              <span className="text-(--a-txt2)">con {hecha.coach.short}</span>
+            </span>
+          </div>
         </div>
-      </div>
-      <div className="a-rasga-b rounded-[3px_3px_24px_24px] bg-(--a-card) px-4 pt-5 pb-4">
-        {/* `.kv.tres3` de linea.css: tres columnas `1fr` (no `minmax(0, 1fr)`) con 14 y 12 px. Con lo escrito en un renglón, cada
-            columna mide al menos su texto: si a 360 (columnas de 88) uno no cabe («Reformer 10»), no se parte: cede la de en
-            medio (C8 horario-reservar-12). A 390 las tres siguen parejas. */}
-        <dl className="grid grid-cols-[repeat(3,1fr)] gap-x-3 gap-y-3.5">
-          {[
-            ['Lugar', `Reformer ${hecha.reformer}`],
-            ['Dura', `${hecha.duration} min`],
-            [hecha.quedan.label, hecha.quedan.value],
-          ].map(([dt, dd]) => (
-            <div key={dt}>
-              <dt className="text-xs leading-[18px] font-semibold tracking-[.15em] whitespace-nowrap text-(--a-txt2) uppercase">{dt}</dt>
-              <dd className="mt-0.5 font-medium whitespace-nowrap">{dd}</dd>
-            </div>
-          ))}
-        </dl>
+        <div className="a-rasga-b rounded-[3px_3px_24px_24px] bg-(--a-card) px-4 pt-5 pb-4">
+          {/* `.kv.tres3` de linea.css: tres columnas `1fr` (no `minmax(0, 1fr)`) con 14 y 12 px. Con lo escrito en un renglón, cada
+              columna mide al menos su texto: si a 360 (columnas de 88) uno no cabe («Reformer 10»), no se parte: cede la de en
+              medio (C8 horario-reservar-12). A 390 las tres siguen parejas. */}
+          <dl className="grid grid-cols-[repeat(3,1fr)] gap-x-3 gap-y-3.5">
+            {[
+              ['Lugar', `Reformer ${hecha.reformer}`],
+              ['Dura', `${hecha.duration} min`],
+              [hecha.quedan.label, hecha.quedan.value],
+            ].map(([dt, dd]) => (
+              <div key={dt}>
+                <dt className="text-xs leading-[18px] font-semibold tracking-[.15em] whitespace-nowrap text-(--a-txt2) uppercase">{dt}</dt>
+                <dd className="mt-0.5 font-medium whitespace-nowrap">{dd}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       </div>
     </section>
   );
@@ -118,13 +123,18 @@ function HechaCelular({ hecha, name, icono, device, onInstalar }: { hecha: Hecha
   );
 }
 
-/** Computadora: la ventana con el talón suelto en carbón que se corta (`hechaPc`, forma «suelto», entrada «rompe»). */
+/**
+ * Computadora: la ventana con el talón suelto en carbón (`hecha3pc` con «inclinarompe»): al entrar el boleto se mece y la
+ * luz pasa, luego se corta el talón; después se inclina con el cursor y la luz lo sigue. Sin papelitos (D-23, punto 6).
+ */
 function HechaVentana({ hecha, name, open, onLeave }: { hecha: Hecha; name: string; open: boolean; onLeave: (to: string) => void }) {
+  const inclina = useInclina();
   return (
     <AModal open={open} onClose={() => onLeave(`/?dia=${hecha.date}`)} closeButton={false} className="lg:w-[760px] lg:shadow-(--a-win)">
       <div className="flex flex-col gap-[18px] px-9 pt-8 pb-7">
-        <div className="grid grid-cols-[minmax(0,1fr)_184px] items-stretch">
+        <div className="a-inclina a-inclina-pc relative grid grid-cols-[minmax(0,1fr)_184px] items-stretch" {...inclina}>
           <div className="relative flex flex-col gap-[18px] overflow-hidden rounded-l-[24px] border border-transparent bg-(--a-card) px-7 py-[26px] shadow-(--a-card-shadow)">
+            <span aria-hidden className="a-brillo" />
             <figure className="-mx-7 -mt-[26px] h-[118px] overflow-hidden">
               <img src={FOTO.src} alt={FOTO.alt} className="size-full object-cover object-[50%_26%]" />
             </figure>
@@ -217,10 +227,7 @@ export function ReservaHecha({ hecha, name, icono }: { hecha: Hecha; name: strin
     <>
       <HechaCelular hecha={hecha} name={name} icono={icono} device={device} onInstalar={() => setPaso('instalar')} />
       {desktop ? (
-        <>
-          <HechaVentana hecha={hecha} name={name} open={ventana} onLeave={leave} />
-          {ventana ? <Papelitos /> : null}
-        </>
+        <HechaVentana hecha={hecha} name={name} open={ventana} onLeave={leave} />
       ) : null}
       <TeRecordamos open={paso === 'avisos'} desktop={desktop === true} hecha={hecha} onDone={avisosListos} />
       {device ? <PonLumaSheet open={paso === 'instalar'} device={device} onClose={instalarListo} /> : null}

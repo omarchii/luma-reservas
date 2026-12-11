@@ -84,3 +84,14 @@ describe('el boleto de Reserva hecha en celular y tableta', () => {
     expect(boleto).not.toContain('border-dashed');
   });
 });
+
+describe('el efecto del boleto en celular y tableta (D-23: se inclina, la luz lo sigue y al terminar se corta)', () => {
+  it('las dos piezas se inclinan juntas y la luz va en la de arriba; ya no cruza el brillo de antes', async () => {
+    const boleto = (await pagina()).match(/<section aria-label="Tu boleto".*?<\/section>/)![0];
+    const [, inclina] = boleto.match(/<div class="([^"]*\ba-inclina\b[^"]*)"/) ?? [];
+    expect(inclina, 'la pieza que se inclina').toBeDefined();
+    const dentro = boleto.slice(boleto.indexOf('a-inclina'));
+    expect(dentro).toMatch(/\ba-rasga-a\b[\s\S]*\ba-brillo\b[\s\S]*\ba-rasga-b\b/);
+    expect(boleto).not.toMatch(/\ba-luz\b/);
+  });
+});
