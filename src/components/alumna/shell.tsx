@@ -26,9 +26,19 @@ export function AlumnaShell({ alumna, pass, children }: Props) {
   );
 }
 
+/** La columna derecha en computadora: su ancho (en la rejilla) y su aire (a los lados y entre piezas). */
+const RAIL = {
+  normal: { rejilla: 'lg:grid-cols-[minmax(0,1fr)_372px]', aire: 'lg:px-8' },
+  siempre: { rejilla: 'lg:grid-cols-[minmax(0,1fr)_280px]', aire: 'lg:gap-5 lg:px-6' },
+  'menu-angosto': {
+    rejilla: 'lg:max-[1200px]:grid-cols-[minmax(0,1fr)_280px] min-[1200px]:grid-cols-[minmax(0,1fr)_372px]',
+    aire: 'lg:max-[1200px]:gap-5 lg:max-[1200px]:px-6 min-[1200px]:px-8',
+  },
+} as const;
+
 /**
  * El contenido de una pantalla con cuenta (`.pc-hoja` del diseño): al centro y, si la hay, la columna derecha de
- * 372 px con una línea fina a su izquierda. En celular, uno abajo del otro. Nada crece con el monitor.
+ * 372 px (280 si es compacta) con una línea fina a su izquierda. En celular, uno abajo del otro. Nada crece con el monitor.
  * La columna del centro va `relative`: el aviso de «Listo» (`AvisoListo`) toma de ella su centro.
  */
 export function AppColumns({
@@ -37,6 +47,7 @@ export function AppColumns({
   railLabel,
   railDesktopOnly = false,
   soloRailEnCelular = false,
+  railCompacto,
 }: {
   children: ReactNode;
   rail?: ReactNode;
@@ -46,17 +57,24 @@ export function AppColumns({
   railDesktopOnly?: boolean;
   /** Solo la columna derecha en celular, con el padding de arriba del centro (Elegir qué me avisan: tarea 19). */
   soloRailEnCelular?: boolean;
+  /**
+   * La columna derecha de 280 px con 24 a los lados y 20 entre piezas (D-63), para que manden las clases: `siempre`, en todo
+   * ancho de computadora (Mis clases); `menu-angosto`, solo donde el menú mide 76 (menos de 1200).
+   */
+  railCompacto?: 'siempre' | 'menu-angosto';
 }) {
   // Cuando en celular es la página entera (Elegir qué me avisan), su `h1` no va en un `complementary`: es una sección.
   const Rail = soloRailEnCelular ? 'section' : 'aside';
+  const r = RAIL[railCompacto ?? 'normal'];
   return (
-    <div className={cn('mx-auto w-full max-w-[1192px] lg:grid lg:min-h-dvh', rail ? 'lg:grid-cols-[minmax(0,1fr)_372px]' : null)}>
+    <div className={cn('mx-auto w-full max-w-[1192px] lg:grid lg:min-h-dvh', rail ? r.rejilla : null)}>
       <div className={cn('relative min-w-0 flex-col gap-6 px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-8 lg:flex lg:px-10 lg:pt-11 lg:pb-16', soloRailEnCelular ? 'hidden' : 'flex')}>{children}</div>
       {rail ? (
         <Rail
           aria-label={railLabel}
           className={cn(
-            'flex-col gap-6 px-5 pb-8 lg:px-8 lg:pt-11 lg:pb-12 lg:shadow-[-1px_0_0_var(--a-hair)] lg:has-[.ap-r]:pt-7 lg:has-[.ap-r]:pb-7',
+            'flex-col gap-6 px-5 pb-8 lg:pt-11 lg:pb-12 lg:shadow-[-1px_0_0_var(--a-hair)] lg:has-[.ap-r]:pt-7 lg:has-[.ap-r]:pb-7',
+            r.aire,
             railDesktopOnly ? 'hidden lg:flex' : 'flex',
             soloRailEnCelular && 'pt-[calc(env(safe-area-inset-top)+20px)]',
           )}

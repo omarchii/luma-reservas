@@ -186,21 +186,27 @@ export function pausaAceptadaTexto(from: string, to: string): string {
   return `${mayuscula(rangoCorto(from, to))}. ${from === to ? 'Ese día no corre' : 'Esos días no corren'} y no podrás reservar.`;
 }
 
+/** Lo que dice la tarjeta del paquete en Mis clases en el lugar de «Vence el…», con el copo (D-63). */
+export const EN_PAUSA = 'En pausa';
+export const EN_REVISION = 'En revisión';
+
 /**
- * Los estados de la pausa en Mis clases, centrados (H5). `estado` es la línea con el copo; null: solo el texto. Una sola
- * fecha: «Sigue el…». `today` es el día de Cancún (del servidor): una pausa aceptada que empieza después es «Pausa aceptada».
+ * Los estados de la pausa en Mis clases (H5, D-63). `fecha`: en pausa y en revisión, lo que va donde iba «Vence el…»; abajo
+ * queda solo «Sigue el…» o nada (el detalle de la solicitud está en «Ver mi solicitud»). `estado`: la línea que abre el
+ * bloque de abajo (la pausa que todavía no empieza, en la que sus días sí corren, o «No se pudo»); null: solo el texto.
+ * `today` es el día de Cancún (del servidor).
  */
-export function pausaTextos(p: Pausa, today: string): { estado: string | null; texto: string } {
+export function pausaTextos(p: Pausa, today: string): { fecha: string | null; estado: string | null; texto: string | null } {
   switch (p.estado) {
     case 'revision':
-      return { estado: 'En revisión', texto: `Pediste congelar ${rangoCorto(p.from, p.to)}. Si se acepta, tu paquete vencería el ${diaMesLargo(p.venceria)}.` };
+      return { fecha: EN_REVISION, estado: null, texto: null };
     case 'pausa':
-      if (p.from > today) return { estado: 'Pausa aceptada', texto: pausaAceptadaTexto(p.from, p.to) };
-      return { estado: 'En pausa', texto: `Sigue el ${diaLargo(p.sigue)}. Mientras, tus días no corren.` };
+      if (p.from > today) return { fecha: null, estado: 'Pausa aceptada', texto: pausaAceptadaTexto(p.from, p.to) };
+      return { fecha: EN_PAUSA, estado: null, texto: `Sigue el ${diaLargo(p.sigue)}.` };
     case 'no':
-      return { estado: 'No se pudo congelar tu paquete', texto: p.nota ? `El equipo te escribió: «${p.nota}»` : 'El equipo no pudo aceptar tu solicitud. Tu paquete sigue igual.' };
+      return { fecha: null, estado: 'No se pudo congelar tu paquete', texto: p.nota ? `El equipo te escribió: «${p.nota}»` : 'El equipo no pudo aceptar tu solicitud. Tu paquete sigue igual.' };
     case 'usada':
-      return { estado: null, texto: 'Ya usaste la pausa de este paquete.' };
+      return { fecha: null, estado: null, texto: 'Ya usaste la pausa de este paquete.' };
   }
 }
 

@@ -15,9 +15,10 @@ export function Infinito({ className }: { className?: string }) {
 }
 
 /**
- * Tu paquete (`tuPaq` de mas-2c.js): el boleto con el talón carbón, los paquetes si son varios, el estado de la pausa
- * en palabras (lleva a Mis clases, H3), el que espera en fila («Después: …», `d2-sig` de mas-2d.js), el pie con «Ver
- * movimientos» y, abajo, el aviso del paquete que empieza otro día. Solo pinta: los textos salen de `tuPaqueteVista`.
+ * Tu paquete (`tuPaq` de mas-2c.js): el boleto con el talón carbón, los paquetes si son varios (cada uno con su estado en
+ * su renglón, B2), con uno solo el estado de la pausa en palabras (lleva a Mis clases, H3), el que espera en fila
+ * («Después: …», `d2-sig` de mas-2d.js), el pie con «Ver movimientos» y, abajo, el aviso del paquete que empieza otro día.
+ * Solo pinta: los textos salen de `tuPaqueteVista`.
  */
 export function TuPaqueteBoleto({ vista }: { vista: TuPaqueteVista }) {
   const v = vista;
@@ -51,9 +52,17 @@ export function TuPaqueteBoleto({ vista }: { vista: TuPaqueteVista }) {
           <>
             <ul className="flex flex-col px-5 pt-0.5">
               {v.renglones.map((r, i) => (
-                <li key={`${i}-${r.titulo}-${r.sub}`} className="flex items-baseline justify-between gap-3 border-t border-(--a-hair) py-2.5">
-                  <b className="font-medium">{r.titulo}</b>
-                  <span className="text-sm text-(--a-txt2)">{r.sub}</span>
+                <li key={`${i}-${r.titulo}-${r.sub}`} className={cn('flex flex-wrap justify-between gap-x-3 border-t border-(--a-hair) py-2.5', r.copo ? 'items-center' : 'items-baseline')}>
+                  <b className="inline-flex items-center gap-2 font-medium">
+                    {r.titulo}
+                    {/* B2: en pausa o en revisión, el copo junto a «2 de 8 clases»; cuándo sigue, a la derecha. */}
+                    {r.copo ? (
+                      <span role="img" aria-label={r.copo} className="inline-flex shrink-0 motion-safe:animate-[a-copo-entra_0.25s_var(--a-ease)_0.1s_both]">
+                        <Copo aria-hidden className="size-4 text-(--a-copo)" strokeWidth={1.6} />
+                      </span>
+                    ) : null}
+                  </b>
+                  <span className="text-sm whitespace-nowrap text-(--a-txt2)">{r.sub}</span>
                 </li>
               ))}
             </ul>

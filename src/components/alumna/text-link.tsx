@@ -1,12 +1,12 @@
 import { cn } from '@/lib/utils';
 
 /**
- * Una liga suelta («Cambiar correo», «Ahora no…»): carbón, 500, en 44 px de alto. Bajo 1024, de 14 px y sin línea (D-61);
- * en computadora, del tamaño de su texto y con la línea al pasar el cursor (`.a-lnk` en alumna.css). Para un <Link>, usar
- * `aTextLink` y poner el texto dentro de un <span>.
+ * Una liga suelta («Cambiar correo», «Ahora no…»): carbón, 500, 14 px en 44 de alto, sin línea (D-61; en computadora
+ * desde el 2026-12-11, donde la línea sale al pasar el cursor: `.a-lnk` en alumna.css). Para un <Link>, usar `aTextLink` y
+ * poner el texto dentro de un <span>.
  */
 export const aTextLink =
-  'a-lnk inline-flex min-h-11 items-center gap-2 rounded-sm font-medium text-ink outline-none max-lg:text-[14px] focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50';
+  'a-lnk inline-flex min-h-11 items-center gap-2 rounded-sm font-medium text-ink outline-none text-[14px] focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50';
 
 export function ATextLink({ className, type = 'button', children, ...props }: React.ComponentProps<'button'>) {
   return (

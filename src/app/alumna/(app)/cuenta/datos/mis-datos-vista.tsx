@@ -159,7 +159,7 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
       <p className="text-center text-sm leading-[1.45] text-(--a-txt2) lg:text-left">
         ¿Quieres borrar tu cuenta?{' '}
         {datos.waBorrarCuenta ? (
-          <a href={datos.waBorrarCuenta} target="_blank" rel="noreferrer" className={LIGA}>
+          <a href={datos.waBorrarCuenta} target="_blank" rel="noreferrer" className={cn(LIGA, 'max-lg:font-semibold')}>
             {/* El texto escondido va dentro del `span`: `.a-lnk > span` lo volvería parte del renglón (A1 del C8). */}
             <span>
               Escríbenos{EN_WHATSAPP}

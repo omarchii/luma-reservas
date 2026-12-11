@@ -237,16 +237,16 @@ test('con un correo largo, el aviso de «Listo», la hoja del código y Mis dato
     expect.soft(await cabe(codigo), `la hoja con ${nuevo}`).toBeLessThanOrEqual(0);
     await codigo.getByLabel('Tu código de 6 números').fill(CODIGO);
     await expect(aviso(page).filter({ hasText: nuevo })).toBeVisible();
-    // El texto del aviso cabe en su lugar: no pasa por encima de la ✕ ni se sale de la tarjeta, ni la tarjeta de la pantalla.
+    // El texto del aviso cabe en su lugar: no se sale de la tarjeta, ni la tarjeta de la pantalla.
     const texto = aviso(page).locator('span').first();
     expect.soft(await cabe(texto), `el aviso con ${nuevo}`).toBeLessThanOrEqual(0);
-    const x = await aviso(page).getByRole('button', { name: 'Cerrar el aviso' }).evaluate((e) => e.getBoundingClientRect().left);
-    expect.soft(await texto.evaluate((e) => e.getBoundingClientRect().right), `el aviso con ${nuevo}, sobre la ✕`).toBeLessThanOrEqual(x);
+    expect.soft(await dentro(texto, aviso(page)), `el aviso con ${nuevo}, en su tarjeta`).toBeLessThanOrEqual(-14);
     expect.soft(await aviso(page).evaluate((e) => e.getBoundingClientRect().right), `el aviso con ${nuevo}, en la pantalla`).toBeLessThanOrEqual(page.viewportSize()!.width);
     // Mis datos, con el correo largo en su renglón.
     await expect(tusDatos(page).getByText(nuevo)).toBeVisible();
     expect.soft(await dentro(tusDatos(page).getByText(nuevo), tusDatos(page)), `Mis datos con ${nuevo}`).toBeLessThanOrEqual(0);
-    await page.getByRole('button', { name: 'Cerrar el aviso' }).click();
+    // Se va solo: el siguiente empieza sin aviso.
+    await expect(aviso(page)).toHaveCount(0, { timeout: AVISO_DURA_MS + 2000 });
   }
   // «Mientras, sigues entrando con <el largo>.», en los dos pasos de la hoja.
   const largo = largos[1];
@@ -536,9 +536,9 @@ test('el aviso de «Listo»: uno a la vez, se lee al aparecer, se cierra con una
     // Sale mientras la hoja todavía se está yendo (Base UI la deja 500 ms): la página ya no está escondida para el lector.
     expect(vistos.filter((v) => v.escondido)).toEqual([]);
     expect(vistos.every((v) => v.aLaVez === 1)).toBe(true);
-    // La región es `role="status"` (se dice sin quitarle el turno a lo demás) y la ✕ tiene nombre.
+    // La región es `role="status"` (se dice sin quitarle el turno a lo demás) y dentro no hay nada que tocar.
     await expect(page.locator('[role="status"]').filter({ has: aviso(page) })).toHaveCount(1);
-    await expect(aviso(page).getByRole('button', { name: 'Cerrar el aviso' })).toBeVisible();
+    await expect(aviso(page).locator('a, button')).toHaveCount(0);
   });
 
   // Desde el 2026-12-05, abrir otra hoja quita el aviso de antes (caso 28): ya no queda un aviso encima de la hoja que
@@ -587,9 +587,10 @@ test('en celular, el aviso de «Listo» se va solo y nunca tapa la ✕ que regre
   await expect(page).toHaveURL(/\/cuenta\/datos$/);
 });
 
-// El aviso que se va solo (2026-12-05): mientras el cursor está encima o el foco está dentro, se queda (WCAG 2.2.1); al
-// salir sigue su cuenta. La ✕ lo cierra antes.
-test('el aviso de «Listo» se queda mientras el cursor o el foco están en él, y luego se va solo', async ({ page }) => {
+// El aviso que se va solo (2026-12-05): mientras el cursor está encima, se queda (WCAG 2.2.1); al salir sigue su cuenta.
+// Desde el 2026-12-11 no lleva ✕: mide un renglón (48 px) y no tapa el primer «Cambiar» de Mis datos.
+test('el aviso de «Listo» se queda mientras el cursor está en él, y luego se va solo', async ({ page }) => {
+  test.skip(!esComputadora(page), 'En celular no hay cursor');
   test.setTimeout(90_000);
   await alumnaLista(page, 'casos-se-va');
   await visit(page, '/cuenta/datos');
@@ -602,46 +603,18 @@ test('el aviso de «Listo» se queda mientras el cursor o el foco están en él,
     await expect(aviso(page)).toBeVisible();
   };
 
-  if (esComputadora(page)) {
-    await test.step('con el cursor encima no se va', async () => {
-      await guardarNombre('Renata Cursor');
-      await aviso(page).hover();
-      await page.waitForTimeout(AVISO_DURA_MS + 1000);
-      await expect(aviso(page)).toBeVisible();
-      await page.mouse.move(5, page.viewportSize()!.height - 5);
-      await expect(aviso(page)).toHaveCount(0, { timeout: AVISO_DURA_MS + 2000 });
-    });
-  }
-
-  await test.step('con el foco en su ✕ no se va, tampoco si se cambia de app; al salir el foco, sí', async () => {
-    await guardarNombre('Renata Foco');
-    const equis = aviso(page).getByRole('button', { name: 'Cerrar el aviso' });
-    await equis.focus();
-    // Cambia de app con el foco en la ✕: la ventana pierde el foco (un `focusout` sin `relatedTarget` y la página sin
-    // foco). La pausa sigue: al regresar, el foco vuelve a la ✕ y el aviso sigue ahí.
-    await equis.evaluate((e) => {
-      Object.defineProperty(document, 'hasFocus', { value: () => false, configurable: true });
-      e.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
-    });
-    await page.waitForTimeout(AVISO_DURA_MS + 1000);
-    await expect(aviso(page)).toBeVisible();
-    await equis.evaluate(() => {
-      delete (document as unknown as { hasFocus?: unknown }).hasFocus;
-    });
-    await expect(equis).toBeFocused();
-    await page.getByRole('button', { name: 'Cambiar celular' }).focus();
-    await expect(aviso(page)).toHaveCount(0, { timeout: AVISO_DURA_MS + 2000 });
-  });
-
-  await test.step('la ✕ lo cierra antes', async () => {
-    await guardarNombre('Renata Equis');
-    await aviso(page).getByRole('button', { name: 'Cerrar el aviso' }).click();
-    await expect(aviso(page)).toHaveCount(0, { timeout: 1000 });
-  });
+  await guardarNombre('Renata Cursor');
+  expect((await aviso(page).boundingBox())!.height).toBe(48);
+  await aviso(page).hover();
+  await page.waitForTimeout(AVISO_DURA_MS + 1000);
+  await expect(aviso(page)).toBeVisible();
+  await page.mouse.move(5, page.viewportSize()!.height - 5);
+  await expect(aviso(page)).toHaveCount(0, { timeout: AVISO_DURA_MS + 2000 });
 });
 
-// Caso 27. En computadora el aviso va bajo el título y al centro de la columna: no tapa nada que se toque en Mis datos.
-test('en computadora, el aviso de «Listo» no tapa nada que se pueda tocar en Mis datos', async ({ page }) => {
+// Caso 27. En computadora el aviso va bajo el título y al centro de la columna: no tapa la letra de nada que se toque en
+// Mis datos (con la ✕ medía 62 y tapaba la «C» del primer «Cambiar»). Se mide la letra, no los 44 px de alto del toque.
+test('en computadora, el aviso de «Listo» no tapa la letra de ningún botón ni liga de Mis datos', async ({ page }) => {
   test.skip(!esComputadora(page), 'Solo en computadora');
   await alumnaLista(page, 'casos-tapa-compu');
   await visit(page, '/cuenta/datos');
@@ -653,10 +626,12 @@ test('en computadora, el aviso de «Listo» no tapa nada que se pueda tocar en M
     const out: string[] = [];
     for (const el of document.querySelectorAll('a, button, input, select, textarea')) {
       if (a.contains(el)) continue;
-      const r = el.getBoundingClientRect();
+      const letra = document.createRange();
+      letra.selectNodeContents(el.querySelector(':scope > span:not(.sr-only)') ?? el);
+      const r = letra.getBoundingClientRect();
+      const t = a.getBoundingClientRect();
       if (!r.width || !r.height) continue;
-      const encima = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      if (encima && a.contains(encima)) out.push((el.getAttribute('aria-label') ?? el.textContent ?? el.tagName).trim());
+      if (r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top) out.push((el.getAttribute('aria-label') ?? el.textContent ?? el.tagName).trim());
     }
     return out;
   });

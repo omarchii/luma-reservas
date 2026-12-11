@@ -72,7 +72,8 @@ export function CountryList({ options, selected, onPick, variant = 'flotante', c
 
   return (
     <div className={cn('flex min-w-0 flex-col', 'gap-2', className)}>
-      <div className={cn(hoja && 'sticky top-0 z-10 bg-background pb-2')}>
+      {/* En tableta la ventana trae 32 px arriba, no 12: se sube 20 para que nada se asome sobre el buscador. */}
+      <div className={cn(hoja && 'sticky top-0 z-10 bg-background pb-2 min-[600px]:max-lg:-top-5')}>
       <label
         className={cn(
           'flex items-center gap-2 rounded-full border border-(--a-field) text-(--a-txt2) has-[input:focus-visible]:border-ink has-[input:focus-visible]:shadow-[0_0_0_2px_var(--ink)]',
