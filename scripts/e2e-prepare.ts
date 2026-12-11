@@ -900,6 +900,12 @@ async function main() {
         }
       }
 
+      // `cap4c-primera`: su primera reserva, para «Reserva hecha» y lo que sigue (capturas-4c). No sirve `primera-cel`: la
+      // comparte con reservar y las capturas del 2c, y quien reserve antes le quita lo de «primera» (`hecha.first`).
+      const primera = otra('cap4c-primera@prueba.mx', 'Sofía');
+      await db.insert(student).values(primera);
+      await grantPackage(db, sistema, { studentId: primera.id, typeKey: '12' }, ahora);
+
       const [{ ultimoDia }] = await db.select({ ultimoDia: classSession.localDate }).from(classSession).orderBy(desc(classSession.startsAt)).limit(1);
       const coachId = await coachDelTurno(ultimoDia);
       const [alto] = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true)).orderBy(desc(reformer.number)).limit(1);

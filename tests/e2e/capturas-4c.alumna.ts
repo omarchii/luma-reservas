@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { ALUMNA, NUEVA_CEL, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, PANEL_URL, abrirUnaClase, correoDe, cuentaNueva, entrarComo, escribirCodigo, esComputadora, llenarDatos, pedirCodigo, visit } from './alumna-helpers';
+import { ALUMNA, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, PANEL_URL, abrirUnaClase, correoDe, cuentaNueva, entrarComo, escribirCodigo, esComputadora, llenarDatos, pedirCodigo, visit } from './alumna-helpers';
 import { fotoFija } from './capturas-comun';
 
 // Las fotos que le faltaban a la red para la 4c (la app de las alumnas, D-60 a D-63): las pantallas que el dibujo de la 3e
@@ -190,7 +190,8 @@ test.describe('a 768, Mis clases', () => {
 
   test('Reserva hecha', async ({ browser }, info) => {
     solo(info, 'alumna-telefono');
-    const page = await browser.newPage({ storageState: NUEVA_CEL, viewport: { width: 768, height: 1024 }, userAgent: info.project.use.userAgent, baseURL: info.project.use.baseURL, isMobile: info.project.use.isMobile, hasTouch: info.project.use.hasTouch, deviceScaleFactor: 1 });
+    // Su propia alumna sin reservas: con `primera-cel` (la de reservar y las capturas del 2c) dependía de quién reservó antes.
+    const page = await entrarComo(browser, info, 'cap4c-primera@prueba.mx', { width: 768, height: 1024 });
     await page.addInitScript(() => Object.defineProperty(Notification, 'permission', { get: () => 'default' }));
     await visit(page, '/');
     await abrirUnaClase(page);
