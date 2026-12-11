@@ -5,15 +5,17 @@
 import { TriangleAlert, User } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useRouter } from 'next/navigation';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Entra } from '@/components/kit/entra';
+import { dismissUndo } from '@/components/kit/undo-toast';
 import { Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
+import type { ActionResult } from '@/lib/action-result';
 import type { IconoApp } from '@/lib/ajustes/icono';
 import { CURVA_UI } from '@/lib/curva';
 import type { LecturaIcono } from '@/lib/equipo/icono';
-import { brinco, intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
+import { NO_SE_GUARDO, brinco, intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
 import { LISTO_ICONO, NOTA_IPHONE, botonIcono, textoOpcion } from '@/lib/panel/ajustes/icono';
 import { cn } from '@/lib/utils';
 import { guardarIconoAction } from '../actions';
@@ -28,7 +30,7 @@ const claseIcono = (i: IconoApp) => cn('size-14 rounded-[0.875rem]', CON_LINEA.h
 /**
  * El celular de muestra y las opciones de `ICONOS_APP` (p13 y p14). Las vistas son los PNG de verdad (`opciones[].vista`, los
  * mismos del manifiesto), no la Ü pintada del dibujo. En computadora van lado a lado (b3-dos, p3-linea.css:138), si caben.
- * Sin «Deshacer» (spec 9 no lo pide): se vuelve a elegir el de antes.
+ * El «Listo» lleva «Deshacer», como el dibujo (lo decidió el usuario el 2026-12-11).
  */
 export function IconoVista({ lectura }: { lectura: LecturaIcono }) {
   const router = useRouter();
@@ -39,10 +41,38 @@ export function IconoVista({ lectura }: { lectura: LecturaIcono }) {
   const [recien, setRecien] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const aviso = useRef<string | null>(null);
   const vista = (i: IconoApp) => base.opciones.find((o) => o.icono === i)?.vista ?? '';
   const boton = botonIcono(elegido, base.icono, recien);
 
+  /** Pinta lo que hay ahora (lo guardado, lo deshecho o lo que otra persona dejó) con ese elegido y sin «recién». */
+  function pintar(l: LecturaIcono) {
+    setBase(l);
+    setElegido(l.icono);
+    setRecien(false);
+    setError(null);
+  }
+
+  /**
+   * «Deshacer» del «Listo» (t3, p3-linea.js:37 y 298): regresa al de antes con la marca de lo recién guardado, así que
+   * pasa por el mismo choque «mientras lo veías». Con choque, lo nuevo a la vista y el aviso dice qué pasó (`showUndo`).
+   */
+  async function deshacer(antes: IconoApp, marca: string): Promise<ActionResult<LecturaIcono>> {
+    const d = await intentar(() => guardarIconoAction({ icono: antes, marca }));
+    if (d?.ok) {
+      pintar(d.data);
+      return d;
+    }
+    const nuevo = loNuevo<LecturaIcono>(d);
+    if (nuevo) {
+      pintar(nuevo);
+      router.refresh();
+    }
+    return d ?? { ok: false, message: NO_SE_GUARDO };
+  }
+
   async function usar() {
+    const antes = base.icono;
     setGuardando(true);
     setError(null);
     const r = await intentar(() => guardarIconoAction({ icono: elegido, marca: base.marca }));
@@ -50,7 +80,9 @@ export function IconoVista({ lectura }: { lectura: LecturaIcono }) {
     if (r?.ok) {
       setBase(r.data);
       setRecien(true);
-      avisarListo(LISTO_ICONO);
+      // Un «Deshacer» viejo ya no sirve: su marca es de antes de este guardado.
+      if (aviso.current) dismissUndo(aviso.current);
+      aviso.current = avisarListo(LISTO_ICONO, () => deshacer(antes, r.data.marca));
       return;
     }
     const nuevo = loNuevo<LecturaIcono>(r);
@@ -108,13 +140,14 @@ export function IconoVista({ lectura }: { lectura: LecturaIcono }) {
               {base.opciones.map((o) => (
                 <label
                   key={o.icono}
-                  className="col-span-2 flex cursor-pointer flex-col items-center gap-1.5 rounded-[1.125rem] px-1.5 py-2.5 has-checked:inset-ring-[1.5px] has-checked:inset-ring-ink has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink motion-safe:transition-[box-shadow,scale] motion-safe:duration-200 motion-safe:ease-ui motion-safe:active:scale-[.97]"
+                  className="col-span-2 flex cursor-pointer has-disabled:cursor-default flex-col items-center gap-1.5 rounded-[1.125rem] px-1.5 py-2.5 has-checked:inset-ring-[1.5px] has-checked:inset-ring-ink has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink motion-safe:transition-[box-shadow,scale] motion-safe:duration-200 motion-safe:ease-ui motion-safe:active:scale-[.97]"
                 >
                   <input
                     type="radio"
                     name="icono-app"
                     value={o.icono}
                     checked={elegido === o.icono}
+                    disabled={guardando} // mientras guarda, lo elegido no cambia: queda igual a lo que se guarda
                     onChange={() => {
                       setElegido(o.icono);
                       setRecien(false);
@@ -137,8 +170,9 @@ export function IconoVista({ lectura }: { lectura: LecturaIcono }) {
               <Pie icono={<User />}>{NOTA_IPHONE}</Pie>
             )}
             {/* b3-ed-b (p3-linea.css:73): el botón al centro. */}
-            <Button className="self-center" disabled={!boton.puede} loading={guardando} onClick={usar}>
-              {boton.texto}
+            {/* Mientras guarda, «Guardando…» (b1va, p3-linea.js:303). Recién guardado se apaga sin soltar el foco. */}
+            <Button className="self-center" disabled={!boton.puede} focusableWhenDisabled={recien} loading={guardando} onClick={usar}>
+              {guardando ? 'Guardando…' : boton.texto}
             </Button>
           </section>
         </Entra>

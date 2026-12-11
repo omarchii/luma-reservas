@@ -27,9 +27,9 @@ export function botonIcono(elegido: IconoApp, hoy: IconoApp, recien: boolean): {
 }
 
 /**
- * El único renglón de apoyo (D-54), el del dibujo (p3-linea.js:303). En iPhone el ícono de inicio no cambia hasta volver a
+ * El único renglón de apoyo (D-54). En iPhone el ícono de inicio no cambia hasta volver a
  * instalar la app; en Android cambia solo y en computadora con «Revisar actualización» (plan de la venta, renglones 3497 a
- * 3508). El plan propone «En iPhone, quien ya la tiene…» (duda nueva 4): va el texto del dibujo hasta que el usuario decida.
+ * 3508). Dice «En iPhone», como el plan y no como el dibujo: lo decidió el usuario el 2026-12-11 (duda nueva 4).
  */
-export const NOTA_IPHONE = 'Quien ya la tiene lo ve al volver a instalarla.';
+export const NOTA_IPHONE = 'En iPhone, quien ya la tiene lo ve al volver a instalarla.';
 export const LISTO_ICONO = 'Listo. La app ya lleva este ícono.';

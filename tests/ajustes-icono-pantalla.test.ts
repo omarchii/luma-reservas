@@ -19,7 +19,7 @@ describe('Ícono de la app', () => {
     expect(botonIcono('carbon', 'carbon', true)).toEqual({ texto: 'Es el ícono de hoy', puede: false });
   });
 
-  it('el único renglón de apoyo, el del dibujo', () => {
-    expect(NOTA_IPHONE).toBe('Quien ya la tiene lo ve al volver a instalarla.');
+  it('el único renglón de apoyo dice lo del iPhone (duda nueva 4, decidida por el usuario)', () => {
+    expect(NOTA_IPHONE).toBe('En iPhone, quien ya la tiene lo ve al volver a instalarla.');
   });
 });

@@ -58,4 +58,27 @@ test('ícono de la app', async ({ page }, info) => {
     () => page.context().setOffline(false),
   );
   await fotoCon(page, info, `${RUTA}?fallar=icono`, 'icono-error', async () => {});
+  // Guardando: la respuesta no llega hasta después de la foto, y se suelta sin guardar (la ruta se quita y la página se va).
+  let soltar: () => void = () => {};
+  await fotoCon(
+    page,
+    info,
+    RUTA,
+    'icono-guardando',
+    async () => {
+      await carbon();
+      await page.route(`**${RUTA}`, async (route) => {
+        if (route.request().method() !== 'POST') return route.continue();
+        await new Promise<void>((listo) => (soltar = listo));
+        await route.abort().catch(() => {});
+      });
+      await page.getByRole('button', { name: 'Usar el ícono carbón' }).click();
+      await expect(page.getByRole('button', { name: 'Guardando…' })).toBeVisible();
+      await page.mouse.move(0, 0);
+    },
+    async () => {
+      soltar();
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    },
+  );
 });
