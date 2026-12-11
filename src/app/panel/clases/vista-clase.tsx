@@ -11,6 +11,7 @@ import { PreguntaAlSalir } from '@/components/kit/guardar';
 import { Pista } from '@/components/kit/pista';
 import { Sheet } from '@/components/kit/sheet';
 import { Forma } from '@/components/panel/forma';
+import { FOCO_HIJA } from '@/components/shell/hija-abierta';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { laHora, timeLabel } from '@/lib/booking/time';
@@ -140,8 +141,11 @@ function Cabecera({ clase: c, soloSuyas }: { clase: ClaseEquipo; soloSuyas: bool
           )}
         </p>
         <h2
+          // Recibe el foco al abrirse donde toma el lugar del día (`useDondeIba`); no es un control: sin aro.
+          {...{ [FOCO_HIJA]: true }}
+          tabIndex={-1}
           className={cn(
-            'font-heading text-[2.25rem] leading-[1.05] font-normal tracking-[-.02em] lg:text-[2rem] lg:leading-[1.05]',
+            'outline-none font-heading text-[2.25rem] leading-[1.05] font-normal tracking-[-.02em] lg:text-[2rem] lg:leading-[1.05]',
             soloSuyas && 'max-lg:text-[3.125rem] max-lg:leading-[1.05]',
             // .6 y no el .5 del dibujo: sobre arena, con .5 la letra grande no llega a 3:1.
             cancelada && 'line-through decoration-[1.5px] opacity-60',
