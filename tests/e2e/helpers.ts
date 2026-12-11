@@ -151,6 +151,8 @@ export const CLASES_E2E = {
     aTiempo: 'Bety Clases', conLugar: 'Gina Clases', paraReservar: 'Rosa Clases', sinClases: 'Nadia Clases',
     pasadoFalto: 'Norma Clases', cancelar: ['Hilda Clases', 'Iris Clases'], cerrar: 'Juana Clases',
     listaCerrada: 'Tania Clases', terminada: 'Vera Clases', porCorregir: 'Zulma Clases',
+    /** Las que quedan reservadas en `reservarGasta` (B9). */
+    gastan: { computadora: 'Wendy', telefono: 'Wanda', corte: ['Yola', 'Yuri', 'Abril'], ganado: ['Zoe', 'Zaira'] },
   },
   /** Lo que dice la clase de `lista` en su nota del equipo. */
   nota: 'Clara llega 10 minutos antes.',
@@ -186,6 +188,8 @@ export type DatosClases = {
   /** `comparte`: algún día de `abrirYa`, `agregar` o `sinAbrir` cae en esta semana (regla 10). */
   semanaAbrir: { lunes: string; comparte: boolean };
   reservar: DiaE2E & { libre: ClaseE2E; llena: ClaseE2E };
+  /** Un sábado solo para lo que sí se reserva (B9): sus cuatro clases empiezan vacías. `primera`, una por tamaño. */
+  reservarGasta: DiaE2E & { primera: Record<'computadora' | 'telefono', ClaseE2E>; ganado: ClaseE2E; corte: ClaseE2E };
   cambios: DiaE2E & { cancelar: ClaseE2E; mover: ClaseE2E & { a: string }; coach: ClaseE2E };
   cerrar: DiaE2E & { clases: Record<'08:00' | '09:00' | '18:00' | '19:00', ClaseE2E> };
   cerradoTarde: DiaE2E & { vacia: ClaseE2E; cancelada: ClaseE2E };

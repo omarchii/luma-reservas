@@ -39,3 +39,16 @@ export function releerConRed({ hay = hayConexion, leer, win }: { hay?: () => Pro
     callar();
   };
 }
+
+let pendiente = () => {};
+
+/**
+ * Como `releerConRed`, para una hoja que se va: sigue esperando la red aunque la hoja ya no exista. Una sola a la vez, y si
+ * para entonces se está en otra pantalla, ya no lee. Con `dejarDeReleer` se suelta (algo guardado después ya trajo lo nuevo).
+ */
+export function releerAlIrse(leer: () => void, { win = window, hay }: { win?: Pick<EventTarget, 'addEventListener' | 'removeEventListener'> & { location: Pick<Location, 'pathname'> }; hay?: () => Promise<boolean> } = {}): void {
+  pendiente();
+  const aqui = win.location.pathname;
+  pendiente = releerConRed({ hay, win, leer: () => (win.location.pathname === aqui ? leer() : undefined) });
+}
+export const dejarDeReleer = () => pendiente();

@@ -114,6 +114,19 @@ describe('reservar por una alumna', () => {
   });
 });
 
+describe('si se corta la respuesta y se vuelve a tocar «Reservar» (B9)', () => {
+  it('la segunda vez no reserva otra, aunque pida otro lugar: una reserva y una sola clase usada', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const [uno, dos] = studio.reformers;
+    const { bookingId } = await reservarPorAlumna(db, recepcion, { studentId: ana, classId: cls, reformerId: uno.id }, NOW);
+    for (const reformerId of [uno.id, dos.id]) {
+      await expect(reservarPorAlumna(db, recepcion, { studentId: ana, classId: cls, reformerId }, NOW)).rejects.toThrow('Ya tiene lugar en esta clase.');
+    }
+    expect((await db.select().from(booking)).map((b) => [b.id, b.reformerId])).toEqual([[bookingId, uno.id]]);
+    expect((await db.select().from(creditMovement)).filter((m) => m.reason === 'reserva').map((m) => m.delta)).toEqual([-1]);
+  });
+});
+
 describe('con la reserva o la alumna equivocada', () => {
   const estado = async (id: string) => (await db.select({ s: booking.status }).from(booking).where(eq(booking.id, id)))[0].s;
 

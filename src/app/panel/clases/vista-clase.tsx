@@ -96,7 +96,7 @@ function UnaClase({ clase: c }: { clase: ClaseEquipo }) {
   const recibir = abreLlegoSinReserva(c, ventana.hoy, permisos, !!LlegoSinReserva);
   const reservar =
     !cancelada && (c.acceso.reservar || recibir) ? (
-      <Button variant="secondary" className={CABE} onClick={() => (recibir ? setLlego(true) : abrir({ tipo: 'reservar', dia: c.localDate, clase: c }))}>
+      <Button data-abre="reservar" variant="secondary" className={CABE} onClick={() => (recibir ? setLlego(true) : abrir({ tipo: 'reservar', dia: c.localDate, clase: c }))}>
         <Plus aria-hidden className="size-[1.125rem]" />
         Reservar por una alumna
       </Button>
