@@ -13,6 +13,10 @@ import { COACH_INICIO, DUENA, RECEPCION, datosDelInicio, inicioListo, revisarAcc
 
 const SALUDO = /^(Buenos días|Buenas tardes|Buenas noches), /;
 
+/** Espera a que terminen las entradas (`.rise` sube 8 px con su retraso): antes de medir dónde quedó cada pieza. */
+const quieta = (page: Page) =>
+  page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => undefined))));
+
 test.describe('La foto y el saludo', () => {
   test.describe('Gerencia', () => {
     test.use({ storageState: DUENA });
@@ -473,9 +477,17 @@ test.describe('Las clases de hoy', () => {
         await expect(suya(page)).toBeVisible();
         await expect(suya(page)).toHaveAccessibleName(new RegExp(`^${timeLabel(claseDeHoy.hora)}, con Valeria, `));
       }
-      const [seVe, href] = info.project.name === 'computadora' ? ['Ver la semana', HREF_SEMANA] : ['Ver todo el día', hrefDelDia(hoy)];
-      await expect(seccion.getByRole('link', { name: seVe })).toHaveAttribute('href', href);
-      await expect(seccion.getByRole('link', { name: /^Ver / })).toHaveCount(1);
+      if (info.project.name === 'computadora') {
+        await expect(seccion.getByRole('link', { name: 'Ver la semana' })).toHaveAttribute('href', HREF_SEMANA);
+        await expect(seccion.getByRole('link', { name: /^Ver / })).toHaveCount(1);
+        return;
+      }
+      // En celular, «Ver todo el día» solo mientras quede alguna en pie: a la hora que corra la prueba puede que ya hayan
+      // terminado todas (o que hoy no haya), y entonces la página dice «Ya terminaron…» o «Hoy no hay clases.» en su lugar.
+      const enPie = (await seccion.locator('[data-vacio]').filter({ visible: true }).count()) === 0;
+      await expect(seccion.getByRole('link', { name: /^Ver / })).toHaveCount(enPie ? 1 : 0);
+      if (enPie) await expect(seccion.getByRole('link', { name: 'Ver todo el día' })).toHaveAttribute('href', hrefDelDia(hoy));
+      else await expect(seccion.getByText(/^(Ya terminaron las clases de hoy|Hoy no hay clases)\.$/)).toBeVisible();
     });
   });
 
@@ -508,6 +520,59 @@ test.describe('Las clases de hoy', () => {
       await expect(seccion.getByRole('listitem')).toHaveCount(6);
       await expect(seccion.getByRole('link', { name: '10:00 AM, con José, Cancelada' })).toBeVisible();
       await revisarAccesibilidad(page);
+      // A la coach, su cancelada conserva «3 alumnas» (bloque 9): bajo la hora en celular y tableta; en computadora, arriba de «Cancelada».
+      await visit(page, '/panel/muestrario/inicio?estado=hoy&que=cancelada&quien=coach');
+      const suya = page.getByRole('region', { name: 'Tus clases de hoy', exact: true }).getByRole('link', { name: '10:00 AM, 3 alumnas, Cancelada' });
+      await expect(suya).toBeVisible();
+      const [hora, alumnas, cancelada] = await Promise.all(['10:00', '3 alumnas', 'Cancelada'].map((t) => suya.getByText(t, { exact: true }).filter({ visible: true }).boundingBox()));
+      if (enCompu) expect(alumnas!.y + alumnas!.height).toBeLessThanOrEqual(cancelada!.y + 1);
+      else expect(alumnas!.y).toBeGreaterThanOrEqual(hora!.y + hora!.height - 1);
+    });
+    test('en tableta, de dos en dos con 12; la que sobra, al centro y del mismo ancho; «Ver todo el día» abajo, al centro', async ({ page, isMobile }) => {
+      test.skip(!isMobile, 'Solo teléfono');
+      const tarjetas = (p: Page) => p.getByRole('region', { name: 'Las clases que siguen', exact: true }).locator('li > a');
+      await page.setViewportSize({ width: 768, height: 1024 });
+      await visit(page, '/panel/muestrario/inicio?estado=hoy&que=normal');
+      await quieta(page);
+      const seccion = page.getByRole('region', { name: 'Las clases que siguen', exact: true });
+      const cajas = await tarjetas(page).evaluateAll((as) => as.map((a) => a.getBoundingClientRect().toJSON() as DOMRect));
+      expect(cajas.length).toBeGreaterThanOrEqual(2);
+      for (let i = 0; i + 1 < cajas.length; i += 2) {
+        const [a, b] = [cajas[i], cajas[i + 1]];
+        expect(Math.abs(a.top - b.top), `renglón ${i / 2}`).toBeLessThan(0.5);
+        expect(Math.abs(a.height - b.height), `renglón ${i / 2}: el mismo alto`).toBeLessThan(0.5);
+        expect(Math.round(b.left - a.right), `renglón ${i / 2}`).toBe(12);
+      }
+      // La foto de la coach sí cabe a 768; «Ver todo el día», después de las tarjetas y al centro.
+      expect(await seccion.locator('[data-foto]').filter({ visible: true }).count()).toBeGreaterThan(0);
+      const dia = seccion.getByRole('link', { name: 'Ver todo el día' });
+      await expect(dia).toHaveCount(1);
+      const [liga, caja] = await Promise.all([dia.boundingBox(), seccion.boundingBox()]);
+      expect(liga!.y).toBeGreaterThan(Math.max(...cajas.map((c) => c.bottom)));
+      expect(Math.abs(liga!.x + liga!.width / 2 - (caja!.x + caja!.width / 2))).toBeLessThan(1);
+
+      // A la coach, tres: la tercera, sola en su renglón, al centro y del mismo ancho que las otras.
+      await visit(page, '/panel/muestrario/inicio?estado=hoy&que=normal&quien=coach');
+      await quieta(page);
+      const suyas = await page.getByRole('region', { name: 'Tus clases de hoy', exact: true }).locator('li > a').evaluateAll((as) => as.map((a) => a.getBoundingClientRect().toJSON() as DOMRect));
+      expect(suyas).toHaveLength(3);
+      const caja3 = (await page.getByRole('region', { name: 'Tus clases de hoy', exact: true }).boundingBox())!;
+      expect(Math.abs(suyas[2].width - suyas[0].width)).toBeLessThan(0.5);
+      expect(suyas[2].top).toBeGreaterThan(suyas[0].bottom);
+      expect(Math.abs(suyas[2].left + suyas[2].width / 2 - (caja3.x + caja3.width / 2))).toBeLessThan(1);
+
+      // A 600 dos no caben con la foto: se va la foto.
+      await page.setViewportSize({ width: 600, height: 1024 });
+      await visit(page, '/panel/muestrario/inicio?estado=hoy&que=normal');
+      await expect(seccion.locator('li > a')).not.toHaveCount(0);
+      expect(await seccion.locator('[data-foto]').filter({ visible: true }).count()).toBe(0);
+
+      // Ya terminadas todas: ni la lista ni «Ver todo el día».
+      await page.setViewportSize({ width: 768, height: 1024 });
+      await visit(page, '/panel/muestrario/inicio?estado=hoy&que=terminadas');
+      await expect(seccion.locator('li > a').filter({ visible: true })).toHaveCount(0);
+      await expect(seccion.getByRole('link', { name: 'Ver todo el día' })).toHaveCount(0);
+      await expect(seccion.getByText('Ya terminaron las clases de hoy.')).toBeVisible();
     });
     test('nada se corta ni se encima, con nombres largos, en ningún ancho ni con la letra «Más grande»', async ({ page }, info) => {
       const anchos = info.project.name === 'computadora' ? [1024, 1280, 1440] : [320, 390, 768];
@@ -583,8 +648,27 @@ test.describe('La semana de la coach', () => {
     await expect(page.getByRole('region', { name: 'Tus clases de hoy' }).getByText('Hoy no das clases.')).toBeVisible();
     await revisarAccesibilidad(page);
   });
-  test('los días son píldoras paradas, no óvalos acostados, y llenan el renglón', async ({ page }, info) => {
-    await page.setViewportSize({ width: info.project.name === 'telefono' ? 768 : 1024, height: 900 });
+  test('en tableta la semana vacía va al centro: su ícono y su frase, en un renglón', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'Solo teléfono');
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await visit(page, '/panel/muestrario/inicio?estado=hoy&quien=coach&que=vacio');
+    const seccion = page.getByRole('region', { name: 'Tu semana', exact: true });
+    const [renglon, tarjeta, icono, frase] = await Promise.all([
+      seccion.locator('[data-vacio]').evaluate((el) => {
+        const r = document.createRange();
+        r.selectNodeContents(el);
+        return r.getBoundingClientRect().toJSON() as DOMRect;
+      }),
+      seccion.locator('[data-vacio]').locator('..').boundingBox(),
+      seccion.locator('[data-vacio] > span').boundingBox(),
+      seccion.getByText('No tienes clases esta semana.').boundingBox(),
+    ]);
+    expect(Math.abs(renglon.left + renglon.width / 2 - (tarjeta!.x + tarjeta!.width / 2))).toBeLessThan(1);
+    expect(Math.abs(icono!.y + icono!.height / 2 - (frase!.y + frase!.height / 2))).toBeLessThan(1);
+  });
+  test('los días llenan el renglón: en tableta, óvalos a lo ancho, como el dibujo; en computadora, píldoras paradas', async ({ page }, info) => {
+    const tableta = info.project.name === 'telefono';
+    await page.setViewportSize({ width: tableta ? 768 : 1024, height: 900 });
     await visit(page, '/panel/muestrario/inicio?estado=hoy&quien=coach&que=normal');
     for (const letra of ['normal', 'mas-grande']) {
       await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
@@ -594,7 +678,10 @@ test.describe('La semana de la coach', () => {
         const huecos = dias.slice(1).map((d, i) => d.left - dias[i].right);
         return { proporcion: dias[0].width / dias[0].height, bordes: [dias[0].left - r.left, r.right - dias[6].right], disparejo: Math.max(...huecos) - Math.min(...huecos) };
       });
-      expect(m.proporcion, letra).toBeLessThan(0.85); // 56 de 68
+      // En tableta, cada una del séptimo del ancho (unos 94 de 68, `.d-sem`, libre-d.css:471; con «Más grande» crecen de alto,
+      // no de ancho, y siguen acostadas); en computadora, 42 de 68.
+      if (tableta) expect(m.proporcion, letra).toBeGreaterThan(letra === 'normal' ? 1.3 : 1);
+      else expect(m.proporcion, letra).toBeLessThan(0.85);
       for (const b of [...m.bordes, m.disparejo]) expect(Math.abs(b), letra).toBeLessThan(0.5);
     }
   });
@@ -623,24 +710,30 @@ test.describe('Para seguimiento', () => {
 
   test.describe('el alto', () => {
     test.use({ storageState: DUENA });
-    test('sale de sus textos: si son de un renglón, no queda aire de más abajo', async ({ page }, info) => {
+    test('cada cuadro mide 84, también con un renglón, en «Para seguimiento» y en «Cómo va el estudio»', async ({ page }, info) => {
       await visit(page, '/panel/muestrario/inicio?estado=numeros');
       for (const width of info.project.name === 'telefono' ? [390, 768] : [1024, 1440]) {
         for (const [letra, escala] of [['normal', 1], ['mas-grande', 1.25]] as const) {
           await page.setViewportSize({ width, height: 900 });
           await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
-          const filas = await page.getByRole('region', { name: 'Para seguimiento' }).evaluateAll((secciones) =>
-            secciones.map((s) =>
-              [...s.querySelectorAll('a')].map((a) => {
-                const texto = a.querySelector('span')!;
-                return { alto: a.getBoundingClientRect().height, renglones: Math.round(texto.offsetHeight / parseFloat(getComputedStyle(texto).lineHeight)) };
-              }),
-            ),
-          );
-          expect(filas).toHaveLength(4); // 3, 2, 1 y 3 grupos
-          for (const fila of filas) {
-            const alto = Math.max(...fila.map((c) => c.renglones)) > 1 ? 84 : 66.4;
-            for (const c of fila) expect(Math.abs(c.alto / escala - alto), `${width}, ${letra}: ${JSON.stringify(fila)}`).toBeLessThan(1);
+          for (const [nombre, cuantas] of [['Para seguimiento', 4], ['Cómo va el estudio', 5]] as const) {
+            const filas = await page.getByRole('region', { name: nombre }).evaluateAll((secciones) =>
+              secciones.map((s) =>
+                [...s.querySelectorAll('a')].map((a) => {
+                  const texto = a.querySelector<HTMLElement>('[data-letrero]')!;
+                  return { alto: a.getBoundingClientRect().height, renglones: Math.round(texto.offsetHeight / parseFloat(getComputedStyle(texto).lineHeight)) };
+                }),
+              ),
+            );
+            expect(filas).toHaveLength(cuantas); // seguimiento: 3, 2, 1 y 3 grupos; números: 3, 3, 2, 3 y 1
+            // Con dos renglones el texto llena justo los 84; si un letrero llega a tres (con «Más grande» en celular), el renglón
+            // entero crece con él, sin cortarse. Los de un renglón miden igual que los demás.
+            for (const fila of filas) {
+              const donde = `${nombre}, ${width}, ${letra}: ${JSON.stringify(fila)}`;
+              for (const c of fila) expect(Math.abs(c.alto - fila[0].alto), donde).toBeLessThan(0.5);
+              if (Math.max(...fila.map((c) => c.renglones)) <= 2) expect(Math.abs(fila[0].alto / escala - 84), donde).toBeLessThan(1);
+              else expect(fila[0].alto / escala, donde).toBeGreaterThan(84);
+            }
           }
         }
       }
@@ -666,6 +759,49 @@ test.describe('Cómo va el estudio', () => {
       });
     });
   }
+
+  test.describe('en un renglón', () => {
+    test.use({ storageState: DUENA });
+    test('los tres números en un renglón en todos los anchos, también con la letra «Más grande», y ningún letrero se sale', async ({ page }, info) => {
+      const celular = info.project.name === 'telefono';
+      // A 1024 con el menú abierto (como abre); «Más grande», en el celular: el de 390 y el más angosto, de 320.
+      const anchos: [number, string][] = celular
+        ? [[320, 'normal'], [390, 'normal'], [768, 'normal'], [320, 'mas-grande'], [390, 'mas-grande']]
+        : [[1024, 'normal'], [1280, 'normal'], [1024, 'mas-grande']];
+      for (const ruta of ['/panel', '/panel/muestrario/inicio?estado=numeros']) {
+        await visit(page, ruta);
+        if (ruta === '/panel') await inicioListo(page);
+        for (const [width, letra] of anchos) {
+          await page.setViewportSize({ width, height: 900 });
+          await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
+          const secciones = await page.getByRole('region', { name: 'Cómo va el estudio' }).evaluateAll((ss) =>
+            ss.map((s) => {
+              const lis = [...s.querySelectorAll('li')];
+              const malos: string[] = [];
+              for (const li of lis) {
+                const caja = li.getBoundingClientRect();
+                for (const el of li.querySelectorAll('b, [data-letrero]')) {
+                  const r = document.createRange();
+                  r.selectNodeContents(el);
+                  const rects = [...r.getClientRects()].filter((q) => q.width > 1);
+                  if (rects.some((q) => q.left < caja.left - 0.5 || q.right > caja.right + 0.5)) malos.push(`se sale: ${el.textContent}`);
+                  // El número no parte nunca; el letrero parte entre palabras, no dentro de una.
+                  if (el.tagName === 'B' && new Set(rects.map((q) => Math.round(q.top))).size > 1) malos.push(`parte: ${el.textContent}`);
+                }
+              }
+              return { n: lis.length, renglones: new Set(lis.map((li) => Math.round(li.getBoundingClientRect().top))).size, malos };
+            }),
+          );
+          const donde = `${ruta}, ${width}, ${letra}`;
+          expect(secciones.length, donde).toBeGreaterThan(0);
+          for (const s of secciones) expect(s, donde).toEqual({ n: s.n, renglones: 1, malos: [] });
+          if (ruta === '/panel') expect(secciones[0].n, donde).toBe(3);
+        }
+      }
+      await page.evaluate(() => void (document.documentElement.dataset.letra = 'normal'));
+      await expect(page.getByRole('region', { name: 'Cómo va el estudio' }).first().getByText('22 de 30', { exact: true })).toHaveCSS('white-space', 'nowrap');
+    });
+  });
 
   test.describe('accesibilidad', () => {
     test.use({ storageState: DUENA });
@@ -924,8 +1060,13 @@ test.describe('Las hojas del Inicio', () => {
         expect(Math.abs((await pieDelCampo()) - antes)).toBeLessThanOrEqual(1); // el error ocupa el lugar del renglón: no brinca
         await nota.fill('a'.repeat(281));
         await expect(h.getByText('Te pasaste por 1 letra. Acórtalo para enviarlo.', { exact: true })).toBeVisible();
-        await nota.press('Enter');
+        // El error se mece al aparecer, como los demás (`.mece`).
+        await expect(h.getByText('Te pasaste por 1 letra. Acórtalo para enviarlo.', { exact: true }).locator('..')).toHaveClass(/(^| )mece( |$)/);
+        // Aunque se mande la forma sin el botón (que está apagado), no se envía: la hoja sigue y no sale «Listo».
+        await nota.evaluate((el) => (el as HTMLTextAreaElement).form!.requestSubmit());
         await expect(h).toBeVisible();
+        await expect(h.getByText('Te pasaste por 1 letra. Acórtalo para enviarlo.', { exact: true })).toBeVisible();
+        await expect(page.getByText(/^Listo\./)).toHaveCount(0);
 
         await nota.fill('Ese paquete ya tuvo su pausa.');
         await expect(h.getByText(/^Te pasaste/)).toHaveCount(0);
@@ -940,6 +1081,31 @@ test.describe('Las hojas del Inicio', () => {
         await enviar.click();
         await expect(page.getByText('Listo. Le avisamos a Mariana que esta vez no se pudo.')).toBeVisible();
         await expect(hoja(page)).toHaveCount(0);
+      });
+      test('a 768: «Si quieres…» bajo el título y «Lo lee…» bajo el campo; «No tenemos su celular.» junto a «No le llegó…»', async ({ page }) => {
+        await page.setViewportSize({ width: 768, height: 1024 });
+        await abrir(page, 'Dos clases regresan');
+        await hoja(page).getByRole('button', { name: 'No se puede' }).click();
+        const h = page.getByRole('dialog', { name: 'No se puede esta vez' });
+        const nota = h.getByRole('textbox', { name: 'Qué le decimos a Mariana' });
+        await expect(nota).toBeFocused();
+        const [titulo, ayuda, campo, dondeLoLee] = await Promise.all([
+          h.getByRole('heading', { name: 'No se puede esta vez' }).boundingBox(),
+          h.getByText('Si quieres, dile por qué.').boundingBox(),
+          nota.boundingBox(),
+          h.getByText('Lo lee en su app, en Mis clases.').boundingBox(),
+        ]);
+        expect(ayuda!.y).toBeGreaterThanOrEqual(titulo!.y + titulo!.height - 1);
+        expect(ayuda!.y + ayuda!.height).toBeLessThanOrEqual(campo!.y);
+        expect(dondeLoLee!.y).toBeGreaterThanOrEqual(campo!.y + campo!.height);
+
+        await abrir(page, 'Sin celular');
+        const sinCel = hoja(page).getByText('No tenemos su celular.', { exact: true });
+        const aviso = hoja(page).getByText('No le llegó el aviso por correo ni a su app.');
+        await expect(sinCel).toBeVisible();
+        await expect(aviso).toBeVisible();
+        const [a, b] = await Promise.all([sinCel.locator('..').boundingBox(), aviso.locator('..').boundingBox()]);
+        expect(Math.round(b!.y - (a!.y + a!.height))).toBe(8);
       });
       test('si ya no se puede aceptar, dice por qué y no lo ofrece', async ({ page, isMobile }) => {
         await abrir(page, 'Ya no se puede');
@@ -981,14 +1147,50 @@ test.describe('Las hojas del Inicio', () => {
         expect(liga.height).toBeGreaterThanOrEqual(44);
         await expect(verToda).toHaveCSS('font-size', '14px');
         await expect(verToda).toHaveCSS('text-decoration-line', 'none');
+        // Cuenta los efectos que se le piden a la nota (no depende de alcanzar a verlos correr) y espera a que acaben.
+        await cita.evaluate((el) => {
+          const pedir = el.animate.bind(el);
+          (el as HTMLElement & { efectos: number }).efectos = 0;
+          el.animate = (...a) => ((el as HTMLElement & { efectos: number }).efectos++, pedir(...a));
+        });
+        const efectos = () =>
+          cita.evaluate(async (el) => {
+            await Promise.all(el.getAnimations().map((a) => a.finished));
+            const n = (el as HTMLElement & { efectos: number }).efectos;
+            (el as HTMLElement & { efectos: number }).efectos = 0;
+            return n;
+          });
         await verToda.click();
         const verMenos = hoja(page).getByRole('button', { name: 'Ver menos' });
+        expect(await efectos()).toBe(1); // se abre deslizando
         await expect(verMenos).toHaveAttribute('aria-expanded', 'true');
         await expect(verMenos).toBeFocused();
         expect((await cita.boundingBox())!.height).toBeGreaterThan(corta);
         await verMenos.click();
+        expect(await efectos()).toBe(1); // y se cierra igual
         await expect(verToda).toBeVisible();
+        await expect(verToda).toBeFocused();
         expect((await cita.boundingBox())!.height).toBeCloseTo(corta, 0);
+
+        // Si se ensancha a tableta con la nota abierta, va entera y sin «Ver menos».
+        await verToda.click();
+        expect(await efectos()).toBe(1);
+        await expect(verMenos).toBeVisible();
+        const ancho = page.viewportSize()!;
+        await page.setViewportSize({ width: 768, height: ancho.height });
+        await expect(hoja(page).getByRole('button', { name: /^Ver (toda|menos)$/ })).toHaveCount(0);
+        expect(await cita.evaluate((el) => getComputedStyle(el).webkitLineClamp)).toBe('none');
+        await page.setViewportSize(ancho);
+        await expect(verMenos).toBeVisible();
+
+        // Con «reducir movimiento», sin efecto.
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await verMenos.click();
+        expect(await efectos()).toBe(0);
+        await expect(verToda).toBeVisible();
+        await verToda.click();
+        expect(await efectos()).toBe(0);
+        await expect(verMenos).toBeVisible();
       });
       test('sin celular, lo dice donde iría el teléfono y no hay a dónde llamar', async ({ page, isMobile }) => {
         await abrir(page, 'Sin celular');
@@ -1222,13 +1424,27 @@ test.describe('Las hojas del Inicio', () => {
 test.describe('El orden de las piezas', () => {
   type Ancho = { width: number; letra?: 'mas-grande' };
 
+  /** Las piezas con algo que enfocar, en el orden del DOM, con lo alto de su sección. */
+  const piezasEnOrden = (page: Page) =>
+    page.evaluate(() => {
+      const vistas: { id: string; top: number }[] = [];
+      for (const el of document.querySelectorAll<HTMLElement>('main section[aria-labelledby^="ini-"] :is(a[href], button, [tabindex="0"])')) {
+        const seccion = el.closest('section')!;
+        const id = seccion.getAttribute('aria-labelledby')!.slice(4);
+        if (el.getClientRects().length && vistas.at(-1)?.id !== id) vistas.push({ id, top: seccion.getBoundingClientRect().top });
+      }
+      return vistas;
+    });
+
+  // «Hacer algo» arriba de «Te esperan» en celular y tableta (ELECCIONES-P9, vuelta 5).
   for (const [quien, sesion, orden] of [
-    ['Gerencia', DUENA, ['te-esperan', 'hacer-algo', 'celebrar', 'clases', 'seguimiento']],
-    ['Coach', COACH_INICIO, ['te-esperan', 'hacer-algo', 'celebrar', 'clases', 'semana']],
+    ['Gerencia', DUENA, ['hacer-algo', 'te-esperan', 'celebrar', 'clases', 'seguimiento']],
+    ['Recepción', RECEPCION, ['hacer-algo', 'te-esperan', 'celebrar', 'clases', 'seguimiento']],
+    ['Coach', COACH_INICIO, ['hacer-algo', 'te-esperan', 'celebrar', 'clases', 'semana']],
   ] as const) {
     test.describe(quien, () => {
       test.use({ storageState: sesion });
-      test('el tabulador las recorre de arriba abajo, como se ven en celular', async ({ page, isMobile }) => {
+      test('el tabulador las recorre de arriba abajo, como se ven en celular y en tableta', async ({ page, isMobile }) => {
         test.skip(!isMobile, 'Solo teléfono');
         await page.setViewportSize({ width: 390, height: 844 });
         await visit(page, '/panel');
@@ -1237,22 +1453,21 @@ test.describe('El orden de las piezas', () => {
         for (const id of orden) await expect(page.locator(`#ini-${id}`)).toBeVisible();
         await expect(page.locator('main [aria-hidden].rounded-card')).toHaveCount(0);
 
-        // Lo que se puede enfocar, en el orden del DOM; y lo mismo con la tecla, de verdad.
-        const piezas = await page.evaluate(() => {
-          const vistas: { id: string; top: number }[] = [];
-          for (const el of document.querySelectorAll<HTMLElement>('main section[aria-labelledby^="ini-"] :is(a[href], button, [tabindex="0"])')) {
-            const seccion = el.closest('section')!;
-            const id = seccion.getAttribute('aria-labelledby')!.slice(4);
-            if (el.getClientRects().length && vistas.at(-1)?.id !== id) vistas.push({ id, top: seccion.getBoundingClientRect().top });
-          }
-          return vistas;
-        });
-        expect(piezas).toEqual(piezas.toSorted((a, b) => a.top - b.top));
-        const enElDom = piezas.map((p) => p.id);
-        expect(enElDom.slice(0, 2)).toEqual(['te-esperan', 'hacer-algo']);
-        expect(new Set(enElDom).size).toBe(enElDom.length);
+        // Lo que se puede enfocar, en el orden del DOM, va de arriba abajo, en el celular y en la tableta.
+        let enElDom: string[] = [];
+        for (const width of [390, 600, 768, 1023]) {
+          await page.setViewportSize({ width, height: 900 });
+          const piezas = await piezasEnOrden(page);
+          expect(piezas, `${width}`).toEqual(piezas.toSorted((a, b) => a.top - b.top));
+          const ids = piezas.map((p) => p.id);
+          expect(ids.slice(0, 2), `${width}`).toEqual(['hacer-algo', 'te-esperan']);
+          expect(new Set(ids).size, `${width}`).toBe(ids.length);
+          if (width === 390) enElDom = ids;
+        }
 
-        await page.locator('#ini-te-esperan').focus();
+        // Y lo mismo con la tecla, de verdad, en el celular.
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.locator('#ini-hacer-algo').focus();
         const conTecla: string[] = [];
         for (let i = 0; i < 80; i++) {
           await page.keyboard.press('Tab');
@@ -1261,6 +1476,124 @@ test.describe('El orden de las piezas', () => {
           if (conTecla.at(-1) !== id) conTecla.push(id);
         }
         expect(conTecla).toEqual(enElDom);
+      });
+    });
+  }
+
+  // La tableta (ELECCIONES-P9, vueltas 4 y 5): los atajos juntos al centro, los títulos al centro y «Te esperan» repartida.
+  test.describe('en tableta', () => {
+    for (const [quien, sesion] of [
+      ['Gerencia', DUENA],
+      ['Coach', COACH_INICIO],
+    ] as const) {
+      test.describe(quien, () => {
+        test.use({ storageState: sesion });
+        test('los atajos van juntos al centro, 104 cada uno, con su nombre en un renglón', async ({ page, isMobile }) => {
+          test.skip(!isMobile, 'Solo teléfono');
+          // Todos los círculos de esa persona, también los que esperan su pantalla (en la semilla, solo sale «Mi perfil»).
+          await visit(page, '/panel/muestrario/inicio?estado=aldia');
+          await quieta(page);
+          for (const letra of ['normal', 'mas-grande']) {
+            await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
+            for (const width of [600, 768, 1023]) {
+              await page.setViewportSize({ width, height: 900 });
+              const m = await page.locator('section[aria-labelledby="ini-hacer-algo"]').evaluate((s) => {
+                const caja = s.getBoundingClientRect();
+                const lis = [...s.querySelectorAll('li')].map((li) => {
+                  const r = li.getBoundingClientRect();
+                  const boton = li.querySelector<HTMLElement>('a, button')!;
+                  const rango = document.createRange();
+                  rango.selectNodeContents(boton.lastChild!);
+                  const lineas = [...new Set([...rango.getClientRects()].filter((q) => q.width > 1).map((q) => Math.round(q.top)))].length;
+                  const sale = [...rango.getClientRects()].some((q) => q.width > 1 && (q.left < r.left - 0.5 || q.right > r.right + 0.5));
+                  return { left: r.left, right: r.right, ancho: r.width, lineas, sale };
+                });
+                return { lis, izquierda: lis[0].left - caja.left, derecha: caja.right - lis.at(-1)!.right, grupo: lis.at(-1)!.right - lis[0].left };
+              });
+              const donde = `${width}, ${letra}`;
+              expect(m.lis.length, donde).toBeGreaterThanOrEqual(3);
+              for (const li of m.lis) expect(Math.abs(li.ancho - 104), donde).toBeLessThan(0.5);
+              expect(Math.abs(m.grupo - 104 * m.lis.length), donde).toBeLessThan(0.5); // 416 con cuatro, 312 con tres
+              expect(Math.abs(m.izquierda - m.derecha), donde).toBeLessThan(1);
+              expect(m.lis.filter((li) => li.sale), donde).toEqual([]);
+              if (letra === 'normal') expect(m.lis.map((li) => li.lineas), donde).toEqual(m.lis.map(() => 1));
+            }
+          }
+        });
+      });
+    }
+
+    test.describe('Gerencia', () => {
+      test.use({ storageState: DUENA });
+      test('los títulos de las secciones van al centro', async ({ page, isMobile }) => {
+        test.skip(!isMobile, 'Solo teléfono');
+        await visit(page, '/panel');
+        await inicioListo(page);
+        await quieta(page);
+        for (const width of [600, 768, 1023]) {
+          await page.setViewportSize({ width, height: 900 });
+          const fuera = await page.locator('main section[aria-labelledby^="ini-"]').evaluateAll((ss) =>
+            ss.flatMap((s) => {
+              const h = s.querySelector('h2')!;
+              if (!h.getClientRects().length) return [];
+              const a = s.getBoundingClientRect();
+              const rango = document.createRange();
+              rango.selectNodeContents(h);
+              const t = rango.getBoundingClientRect();
+              // El texto que se ve, con su cuenta si la lleva («Te esperan · 7»); lo espaciado de las letras deja menos de 1 de más.
+              const centro = (t.left + t.right) / 2;
+              return Math.abs(centro - (a.left + a.right) / 2) > 1.5 ? [`${h.textContent}: ${Math.round(centro - (a.left + a.right) / 2)}`] : [];
+            }),
+          );
+          expect(fuera, `${width}`).toEqual([]);
+        }
+      });
+      test('«Te esperan» se reparte el ancho con tres tarjetas; con más, se desliza desde el margen', async ({ page, isMobile }) => {
+        test.skip(!isMobile, 'Solo teléfono');
+        const tarjetas = (p: Page) => p.locator('section[aria-labelledby="ini-te-esperan"] [data-tarjeta]');
+        await visit(page, '/panel/muestrario/inicio?estado=cambios');
+        await expect(tarjetas(page)).toHaveCount(3);
+        await quieta(page);
+        for (const [width, ancho] of [[600, 176], [768, 232], [1023, 317]] as const) {
+          await page.setViewportSize({ width, height: 900 });
+          const anchos = await tarjetas(page).evaluateAll((ts) => ts.map((t) => t.getBoundingClientRect().width));
+          for (const a of anchos) expect(Math.abs(a - ancho), `${width}: ${anchos}`).toBeLessThan(1);
+        }
+        // En el Inicio de verdad: si caben, igual de anchas y de margen a margen; si no, la primera empieza en el margen de 24.
+        await visit(page, '/panel');
+        await inicioListo(page);
+        await quieta(page);
+        for (const width of [600, 768, 1023]) {
+          await page.setViewportSize({ width, height: 900 });
+          const m = await page.locator('section[aria-labelledby="ini-te-esperan"] ul').evaluate((ul) => {
+            const ts = [...ul.querySelectorAll('[data-tarjeta]')].map((t) => t.getBoundingClientRect());
+            return { n: ts.length, primera: ts[0].left, anchos: ts.map((t) => t.width), desliza: ul.scrollWidth > ul.clientWidth + 1 };
+          });
+          const cabe = (width - 48 - 12 * (m.n - 1)) / m.n >= 168;
+          expect(m.desliza, `${width}`).toBe(!cabe);
+          expect(Math.round(m.primera), `${width}`).toBe(24);
+          if (cabe) for (const a of m.anchos) expect(Math.abs(a - (width - 48 - 12 * (m.n - 1)) / m.n), `${width}`).toBeLessThan(1);
+          else for (const a of m.anchos) expect(a, `${width}`).toBeGreaterThanOrEqual(168 - 0.5);
+        }
+      });
+    });
+  });
+
+  // En computadora, «Hacer algo» (la columna derecha) y «Te esperan» (la izquierda) empiezan a la misma altura.
+  for (const [quien, sesion] of [['Gerencia', DUENA], ['Recepción', RECEPCION], ['Coach', COACH_INICIO]] as const) {
+    test.describe(`${quien}, en computadora`, () => {
+      test.use({ storageState: sesion });
+      test('«Hacer algo» y «Te esperan» a la misma altura', async ({ page, isMobile }) => {
+        test.skip(isMobile, 'Solo computadora');
+        await visit(page, '/panel');
+        await inicioListo(page);
+        await quieta(page);
+        for (const width of [1024, 1280, 1440]) {
+          await page.setViewportSize({ width, height: 900 });
+          const [haz, esperan] = await Promise.all(['hacer-algo', 'te-esperan'].map((id) => page.locator(`section[aria-labelledby="ini-${id}"]`).boundingBox()));
+          expect(haz!.x, `${width}`).toBeGreaterThan(esperan!.x + esperan!.width);
+          expect(Math.abs(haz!.y - esperan!.y), `${width}`).toBeLessThan(1);
+        }
       });
     });
   }
