@@ -8,6 +8,7 @@ import { isRealDate } from '@/lib/booking/time';
 import { abrirClaseEquipo, abrirDiaEquipo, abrirSemanaEquipo, deshacerClaseExtraEquipo, deshacerSemanaEquipo } from '@/lib/equipo/abrir';
 import { alumnaDeLaClase } from '@/lib/equipo/alumna-clase';
 import { cambiarCoach, cancelarClase, cerrarDia, moverClase, reabrirDia } from '@/lib/equipo/clases';
+import { coachesParaClase } from '@/lib/equipo/coaches-clase';
 import { cuadroAbrirClase } from '@/lib/equipo/cuadro-abrir';
 import { claseParaEquipo, diaParaEquipo } from '@/lib/equipo/dia';
 import { TIPOS_AVISO_CLASE, entregaDeAvisos, type TipoAvisoClase } from '@/lib/equipo/entrega';
@@ -85,6 +86,10 @@ export async function semanaAction(lunes: string) {
 /** El cuadro «Abrir una clase» de ese día (celular y computadora): las 16 horas, las de siempre, las tachadas, quién da la mañana y la tarde, las coaches y el cupo. */
 export async function cuadroAbrirAction(dia: string) {
   return runEquipoRead(async (e) => cuadroAbrirClase(db, e, entrada(fecha, dia), new Date()));
+}
+/** «¿Quién da la clase?»: cómo está la clase ahora y las instructoras que pueden darla, con lo que dan ese día (pide `clases.coach`). */
+export async function coachesDeLaClaseAction(classId: string) {
+  return runEquipoRead(async (e) => coachesParaClase(db, e, entrada(id, classId), new Date()));
 }
 /** La alumna desde la clase: su paquete; su teléfono y su salud, según el permiso de quien la ve. */
 export async function alumnaDeLaClaseAction(input: { classId: string; bookingId: string }) {
