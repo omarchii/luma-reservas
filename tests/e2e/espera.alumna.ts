@@ -322,7 +322,10 @@ for (const [proyecto, ancho] of ANCHOS) {
       await page.clock.fastForward(20_000);
       await expect(aviso).toBeVisible();
       await page.keyboard.press('Tab');
-      await page.clock.fastForward(8_000);
+      // Le quedan casi los 8 s (antes del cursor corrió solo un momento): a los 7 sigue, al pasar de 8 se va.
+      await page.clock.fastForward(7_000);
+      await expect(aviso).toBeVisible();
+      await page.clock.fastForward(1_500);
       await expect(aviso).toHaveCount(0);
 
       // No se repite al recargar ni al regresar al horario; el lugar sigue en Mis clases.
@@ -345,6 +348,55 @@ for (const [proyecto, ancho] of ANCHOS) {
       await aviso.hover({ position: { x: 30, y: 20 } });
       await page.clock.fastForward('04:10:00');
       await expect(aviso).toHaveCount(0);
+    });
+
+    // No se gasta sin que lo vea: con la página oculta (otra app u otra pestaña) o con una hoja abierta encima, no cuenta.
+    test('el aviso que flota no cuenta con la página oculta ni con una hoja encima', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, OTRO);
+      await page.clock.install({ time: new Date() });
+      await visit(page, '/');
+      for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      const aviso = flota(page);
+      await expect(aviso).toBeVisible();
+      await page.mouse.move(2, 400);
+      const visible = (si: boolean) =>
+        page.evaluate((si) => {
+          Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (si ? 'visible' : 'hidden') });
+          document.dispatchEvent(new Event('visibilitychange'));
+        }, si);
+      await visible(false);
+      await page.clock.fastForward(20_000);
+      await visible(true);
+      await expect(aviso).toBeVisible();
+      // Una hoja encima (cualquier `role="dialog"`; se pone a mano para no gastar los avisos de la campana de Olga, que otras
+      // pruebas leen): mientras está, tampoco cuenta.
+      await page.evaluate(() => {
+        const hoja = document.createElement('div');
+        hoja.setAttribute('role', 'dialog');
+        hoja.id = 'hoja-de-prueba';
+        document.body.append(hoja);
+      });
+      await page.clock.fastForward(20_000);
+      await page.evaluate(() => document.getElementById('hoja-de-prueba')!.remove());
+      await expect(aviso).toBeVisible();
+      await page.clock.fastForward(9_000);
+      await expect(aviso).toHaveCount(0);
+    });
+
+    // Con «reducir movimiento» entra y se va sin animarse.
+    test('el aviso que flota con «reducir movimiento»: sin animación al entrar ni al irse', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, OTRO);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.clock.install({ time: new Date() });
+      await visit(page, '/');
+      for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      const aviso = flota(page);
+      await expect(aviso).toBeVisible();
+      expect(await aviso.evaluate((a) => a.getAnimations().length), 'al entrar').toBe(0);
+      await page.mouse.move(2, 400);
+      // Al irse no hay animación de salida: se quita en cuanto pasan los 8 s, sin esperar a que termine.
+      await page.clock.fastForward(8_500);
+      await expect(aviso).toHaveCount(0, { timeout: 500 });
     });
 
     // Dónde va (`.gc-al` de mas-3e-c.css): no tapa el título ni la campana en computadora, ni la cabecera en celular.

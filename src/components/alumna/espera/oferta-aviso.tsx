@@ -218,6 +218,28 @@ const FLOTA_DURA_MS = 8000;
 /** Lo que espera para salir: a que la página termine de entrar y a que el aviso del layout diga si trae una ventana. */
 const FLOTA_ESPERA_MS = 400;
 
+/** Lo que no deja verlo aunque esté puesto: la página oculta (otra app u otra pestaña) o una hoja o ventana abierta. */
+const tapado = () => document.visibilityState === 'hidden' || document.querySelector('[role="dialog"], [role="alertdialog"]') !== null;
+const suscribirTapado = (aviso: () => void) => {
+  document.addEventListener('visibilitychange', aviso);
+  const mira = new MutationObserver(aviso);
+  mira.observe(document.body, { childList: true, subtree: true });
+  return () => {
+    document.removeEventListener('visibilitychange', aviso);
+    mira.disconnect();
+  };
+};
+const sinSuscribir = () => () => {};
+
+/** Si algo lo tapa (`tapado`): mientras, el aviso ni sale ni cuenta sus 8 s. Solo mira con `activo`. */
+function useTapado(activo: boolean): boolean {
+  return useSyncExternalStore(
+    activo ? suscribirTapado : sinSuscribir,
+    () => activo && tapado(),
+    () => false,
+  );
+}
+
 /**
  * Al llegar al horario con un lugar esperándola y sin la ventana encima (la cerró con la ✕, aquí o en la clase), un aviso
  * chico que flota y se va solo (D-63; antes, renglones fijos con reloj arriba del horario). El lugar sigue en Mis clases,
@@ -238,10 +260,12 @@ export function OfertaFlota({ ofertas, ahora }: { ofertas: OfertaVista[]; ahora:
   const servidor = useHoraServidor(ahora, ofertas.length > 0);
   const vivas = ofertas.filter((o) => segundosRestantes(o.oferta.expiresAt, servidor) > 0);
   const claves = vivas.map(claveOferta).join(' ');
-  const libre = encima === null;
-  // `n` cambia con cada aviso: uno nuevo empieza su cuenta de cero. null: no está a la vista.
+  const oculto = useTapado(claves !== '');
+  const libre = encima === null && !oculto;
+  // `n` cambia con cada aviso: uno nuevo empieza su cuenta de cero. null: no está a la vista. Si sube la ventana de la
+  // oferta se quita; si lo tapa otra hoja o la página se oculta, se queda y su cuenta se pausa (`Flota`).
   const [vez, setVez] = useState<{ n: number } | null>(null);
-  if (vez && (!libre || !claves)) setVez(null);
+  if (vez && (encima !== null || !claves)) setVez(null);
 
   useEffect(() => {
     if (!libre || !claves) return;
@@ -281,7 +305,9 @@ function Flota({ aviso, onFin }: { aviso: AvisoOferta; onFin: () => void }) {
     if (prefersReducedMotion()) onFin();
     else setSaliendo(true);
   });
-  const pausado = encima || foco;
+  // También mientras lo tapa una hoja o la página está oculta: no se gasta sin que lo vea.
+  const oculto = useTapado(true);
+  const pausado = encima || foco || oculto;
   useEffect(() => {
     if (pausado || saliendo) return;
     const desde = Date.now();
