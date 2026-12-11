@@ -15,6 +15,12 @@ export function textoDeFallo(r: { message: string } | null, propio: string): str
   return r && !SIN_DETALLE.has(r.message) ? r.message : propio;
 }
 
+/**
+ * Tras guardar, ¿lo de atrás pudo quedar viejo? Sí, si no llegó respuesta (pudo guardarse) o si el servidor dijo algo que la
+ * pantalla no sabía; tras un error general, no: volver a leer podría tumbarla. Lo que sale bien ya la trae al día.
+ */
+export const dejaVieja = (r: { ok: true } | { ok: false; message: string } | null) => r === null || (!r.ok && !sinDetalle(r.message));
+
 /** Corre una acción del servidor; si no llega respuesta (sin internet, `fetch` lanza), `null`. */
 export async function intentar<T>(accion: () => Promise<T>): Promise<T | null> {
   try {

@@ -2,7 +2,6 @@
 
 import { CalendarDays, ChevronDown, Moon, Plus, Sun } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { BoletoClase } from '@/components/panel/boleto-clase';
@@ -32,13 +31,14 @@ import {
   textoDa,
   textoListoAgregar,
 } from '@/lib/panel/clases/agregar';
-import { intentar } from '@/lib/panel/clases/textos';
+import { dejaVieja, intentar } from '@/lib/panel/clases/textos';
 import { diaDeLaClase } from '@/lib/panel/reservar';
 import { cn } from '@/lib/utils';
 import { abrirClaseAction, cuadroAbrirAction, deshacerClaseExtraAction } from './actions';
 import { useContextoDeClases, type PropsDeHoja } from './contexto';
 import { focoPerdido, ligaDeClase, ligaDelDia } from './guardar-abrir-ya';
 import { Etiqueta, OPCION, PastillaHora, TarjetaCoach, columnas, useRejilla } from './elegir';
+import { useLoDeAtras } from './use-reloj';
 
 /** Un tercio del renglón, menos los 8 de en medio (p6-linea.css:234). */
 const TERCIO = 'shrink-0 grow-0 basis-[calc((100%-1rem)/3)]';
@@ -95,7 +95,6 @@ export function HojaAgregar({ hoja, open, onOpenChange }: PropsDeHoja<'agregar'>
 }
 
 function Cuadro({ cuadro, pedida, hoy, alAgregar, cerrar }: { cuadro: CuadroAbrir; pedida?: string; hoy: string; alAgregar: (classId: string) => void; cerrar: () => void }) {
-  const router = useRouter();
   const quieta = useReducedMotion();
   const esHoy = cuadro.fecha === hoy;
   const [tomadas, setTomadas] = useState<ReadonlySet<string>>(() => new Set());
@@ -112,6 +111,7 @@ function Cuadro({ cuadro, pedida, hoy, alAgregar, cerrar }: { cuadro: CuadroAbri
   const perdidas = useRef(new Set<string>());
   // Si la cerraron mientras guardaba, el resultado sale en un aviso y no aquí.
   const abierta = useHojaAbierta();
+  const atras = useLoDeAtras(abierta);
   const aLaVista = useRef(true);
   useEffect(() => {
     aLaVista.current = abierta;
@@ -172,6 +172,7 @@ function Cuadro({ cuadro, pedida, hoy, alAgregar, cerrar }: { cuadro: CuadroAbri
       if (r?.ok) {
         const { classId } = r.data;
         alAgregar(classId);
+        atras.alDia();
         avisarListo(textoListoAgregar({ dia: cuadro.fecha, hoy, time, coach: coach.short }), () => deshacerClaseExtraAction({ classId }));
         if (aLaVista.current) cerrar();
         return;
@@ -179,8 +180,8 @@ function Cuadro({ cuadro, pedida, hoy, alAgregar, cerrar }: { cuadro: CuadroAbri
       ocupada.current = false;
       const perdida = perdidas.current.has(time) ? time : undefined;
       if (!r) perdidas.current.add(time);
-      // A esa hora ya hay una clase que el día de atrás no enseña (solo lo que sale bien lo vuelve a leer).
-      if (r?.field === 'time') router.refresh();
+      // Pudo haberse guardado, o a esa hora ya hay una clase que el día de atrás no enseña.
+      if (dejaVieja(r)) atras.quedoViejo();
       if (!aLaVista.current) {
         toast.error(noSeAgrego(r, perdida));
         return;

@@ -33,7 +33,6 @@ function pantalla(over: Partial<PantallaDeCancelar> = {}) {
     ocupada: { current: false },
     perdida: { current: false },
     aLaVista: () => true,
-    conInternet: () => true,
     listo: (t) => void hizo.push(`listo: ${t}`),
     aviso: (t) => void hizo.push(`aviso: ${t}`),
     error: (t) => void hizo.push(`error: ${t}`),
@@ -136,7 +135,7 @@ describe('al tocar «Sí, cancelar»', () => {
     cancelar.mockImplementationOnce(sinRed).mockResolvedValueOnce(no(YA_CANCELADA));
     const { v, hizo } = pantalla();
     await alConfirmarCancelacion(tarde, v);
-    expect(hizo).toEqual([`error: ${SIN_INTERNET}`]);
+    expect(hizo).toEqual(['refresca', `error: ${SIN_INTERNET}`]);
     expect(v.perdida.current).toBe(true);
     hizo.length = 0;
     await alConfirmarCancelacion(tarde, v);
@@ -149,7 +148,7 @@ describe('al tocar «Sí, cancelar»', () => {
     const { v, hizo } = pantalla();
     await alConfirmarCancelacion(conMotivo, v);
     await alConfirmarCancelacion(conMotivo, v);
-    expect(hizo.slice(1)).toEqual(['listo: Listo. La reserva de Ana ya estaba cancelada y se le regresó su clase.', 'refresca', 'cierra']);
+    expect(hizo.slice(2)).toEqual(['listo: Listo. La reserva de Ana ya estaba cancelada y se le regresó su clase.', 'refresca', 'cierra']);
   });
 
   it('la perdida fue «Se le descuenta» y se repite con «Se le regresa»: no se le regresó, y lo dice', async () => {
@@ -158,7 +157,7 @@ describe('al tocar «Sí, cancelar»', () => {
     const { v, hizo } = pantalla();
     await alConfirmarCancelacion(tarde, v);
     await alConfirmarCancelacion(conMotivo, v);
-    expect(hizo.slice(1)).toEqual(['refresca', `error: ${YA_CANCELADA_TARDE}`]);
+    expect(hizo.slice(2)).toEqual(['refresca', `error: ${YA_CANCELADA_TARDE}`]);
   });
 
   it('sin intento perdido, «ya está cancelada» es un error: la canceló otra persona', async () => {
@@ -178,7 +177,7 @@ describe('al tocar «Sí, cancelar»', () => {
 
   it('la cerraron mientras guardaba: el resultado va en un aviso y no se cierra otra vez', async () => {
     const cerrada = { aLaVista: () => false };
-    cancelar.mockResolvedValueOnce(ok('tarde')).mockImplementationOnce(sinRed).mockImplementationOnce(sinRed);
+    cancelar.mockResolvedValueOnce(ok('tarde')).mockImplementationOnce(sinRed);
     const bien = pantalla(cerrada);
     await alConfirmarCancelacion(tarde, bien.v);
     expect(bien.hizo).toEqual(['listo: Listo. Se canceló la reserva de Ana y la clase se le descontó.']);
@@ -186,9 +185,5 @@ describe('al tocar «Sí, cancelar»', () => {
     const mal = pantalla(cerrada);
     await alConfirmarCancelacion(tarde, mal.v);
     expect(mal.hizo).toEqual(['refresca', AVISO]);
-    // Sin internet no se refresca: Next cambiaría la página por la del navegador.
-    const sin = pantalla({ ...cerrada, conInternet: () => false });
-    await alConfirmarCancelacion(tarde, sin.v);
-    expect(sin.hizo).toEqual([AVISO]);
   });
 });

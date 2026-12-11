@@ -16,7 +16,7 @@ const sinRespuesta = () => Promise.reject(new TypeError('Failed to fetch'));
 /** La pantalla de mentira: lo que hizo, en orden. */
 function pantalla() {
   const pasos: string[] = [];
-  const estado = { aLaVista: true, internet: true };
+  const estado = { aLaVista: true };
   return {
     pasos,
     estado,
@@ -24,7 +24,6 @@ function pantalla() {
       ocupada: { current: false },
       perdida: { current: false },
       aLaVista: () => estado.aLaVista,
-      conInternet: () => estado.internet,
       listo: (t: string) => pasos.push(`listo: ${t}`),
       aviso: (t: string) => pasos.push(`aviso: ${t}`),
       error: (t: string) => pasos.push(`error: ${t}`),
@@ -65,13 +64,6 @@ describe('guardar «Abrir ya»', () => {
     await alConfirmarAbrirYa(DIA, v);
     expect(pasos).toEqual(['refrescar', `error: ${YA_LO_VEN}`]);
     expect(v.ocupada.current).toBe(false);
-  });
-  it('sin internet no se vuelve a leer la pantalla (Next la cambiaría por la del navegador)', async () => {
-    const { v, pasos, estado } = pantalla();
-    estado.internet = false;
-    abrirDiaAction.mockImplementation(sinRespuesta);
-    await alConfirmarAbrirYa(DIA, v);
-    expect(pasos).toEqual(['error: No se pudo abrir. Revisa tu internet y vuelve a intentar.']);
   });
   it('un intento perdido no tapa otro rechazo: sale lo que dice el servidor', async () => {
     const { v, pasos } = pantalla();

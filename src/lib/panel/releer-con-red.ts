@@ -52,3 +52,36 @@ export function releerAlIrse(leer: () => void, { win = window, hay }: { win?: Pi
   pendiente = releerConRed({ hay, win, leer: () => (win.location.pathname === aqui ? leer() : undefined) });
 }
 export const dejarDeReleer = () => pendiente();
+
+/**
+ * Lo que está atrás de una hoja abierta. `quedoViejo`: lo que se ve pudo cambiar (un intento sin respuesta, el servidor dijo
+ * algo que la pantalla no sabía); se vuelve a leer al irse la hoja (`seFue`), o ya si se había ido. `alDia`: lo que se guardó
+ * ya lo trajo nuevo.
+ */
+export function loDeAtras(leer: () => void, releer: (leer: () => void) => void = releerAlIrse) {
+  let viejo = false;
+  let aLaVista = true;
+  const soltar = () => {
+    if (!viejo || aLaVista) return;
+    viejo = false;
+    releer(leer);
+  };
+  return {
+    quedoViejo: () => {
+      viejo = true;
+      soltar();
+    },
+    alDia: () => {
+      viejo = false;
+      dejarDeReleer();
+    },
+    seAbrio: () => {
+      aLaVista = true;
+    },
+    seFue: () => {
+      aLaVista = false;
+      soltar();
+    },
+  };
+}
+export type LoDeAtras = ReturnType<typeof loDeAtras>;
