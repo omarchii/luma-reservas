@@ -1,10 +1,11 @@
 'use client';
 
 import { CircleAlert } from 'lucide-react';
-import { createContext, Fragment, use, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createContext, Fragment, use, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Avatar } from '@/components/kit/avatar';
 import { Sheet, type SheetProps } from '@/components/kit/sheet';
-import { altoFijo } from '@/lib/panel/botones-fijos';
+import { medirBotones, vigilarHoja } from '@/lib/panel/botones-fijos';
+import { pxDelTeclado } from '@/lib/panel/teclado';
 import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
 
@@ -115,36 +116,48 @@ export function CambiaEncabezado({ icono, titulo, bajoTitulo, bajoTituloSoloPc, 
 }
 
 /**
- * Cuánto miden los botones si hay que dejarlos fijos, o 0 si la hoja cabe entera (o fijos taparían mucho: `altoFijo`). Se
+ * Cuánto miden los botones si hay que dejarlos fijos, o 0 si la hoja cabe entera (o fijos taparían mucho: `medirBotones`). Se
  * mide el lado que se desplaza de la `Sheet`; fuera de una hoja, o con un campo entre los botones, nunca se fijan.
  */
 function useBotonesFijos() {
   const cuerpo = useRef<HTMLDivElement>(null);
   const zonaBotones = useRef<HTMLDivElement>(null);
   const [alto, setAlto] = useState(0);
-  useLayoutEffect(() => {
+  const medir = useCallback(() => {
     const zona = cuerpo.current?.closest<HTMLElement>('[data-desplaza]');
-    if (!cuerpo.current || !zona) return;
-    const medir = () => {
-      const b = zonaBotones.current;
-      // Sin el relleno que llevan fijos: con él, medirían distinto según si ya lo están.
-      const suyo = b && !b.querySelector('input, textarea, select') ? b.offsetHeight - parseFloat(getComputedStyle(b).paddingBottom) : 0;
-      setAlto(altoFijo({ contenido: zona.scrollHeight, visible: zona.clientHeight, botones: suyo }));
-    };
-    const ojo = new ResizeObserver(medir);
-    ojo.observe(zona);
-    ojo.observe(cuerpo.current);
-    return () => ojo.disconnect();
+    if (!zona) return;
+    const b = zonaBotones.current;
+    const relleno = (el: HTMLElement) => parseFloat(getComputedStyle(el).paddingBottom);
+    const rellenoBotones = b ? relleno(b) : 0;
+    setAlto(
+      medirBotones({
+        contenido: zona.scrollHeight,
+        visible: zona.clientHeight,
+        teclado: pxDelTeclado(),
+        botones: b && !b.querySelector('input, textarea, select') ? b.offsetHeight - rellenoBotones : 0,
+        rellenoBotones,
+        rellenoHoja: relleno(zona),
+        // `pb-7`, con la letra que haya elegido.
+        abajo: 1.75 * parseFloat(getComputedStyle(document.documentElement).fontSize),
+      }),
+    );
   }, []);
+  // En cada cambio y antes de pintar: al pasar de un paso a otro, los botones no parpadean.
+  useLayoutEffect(medir);
+  useLayoutEffect(() => {
+    const zona = cuerpo.current?.closest('[data-desplaza]');
+    return cuerpo.current && zona ? vigilarHoja([zona, cuerpo.current], medir) : undefined;
+  }, [medir]);
   return { cuerpo, zonaBotones, alto };
 }
 
 /*
- * Fijos: a lo ancho de la hoja (los márgenes son su relleno), con su fondo y 28 abajo, lo que la hoja deja. Lo que se
+ * Fijos: a lo ancho de la hoja (los márgenes son su relleno), con su fondo y 28 abajo, lo que la hoja deja, más la orilla del
+ * iPhone (como el pie de la `Sheet`). Lo que se
  * desplaza se desvanece en los 16 de arriba.
  */
 const FIJOS =
-  'sticky bottom-0 z-10 -mx-6 bg-background px-6 pb-7 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-4 before:bg-linear-to-t before:from-background before:to-transparent lg:-mx-8 lg:rounded-b-[1.5rem] lg:px-8';
+  'sticky bottom-0 z-10 -mx-6 bg-background px-6 pb-[calc(1.75rem+env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-4 before:bg-linear-to-t before:from-background before:to-transparent lg:-mx-8 lg:rounded-b-[1.5rem] lg:px-8';
 /** Con los botones fijos, lo que recibe el foco con Tab se sube hasta quedar encima de ellos. */
 const LIBRA_LOS_BOTONES = '[&>:not([data-botones])]:scroll-mb-(--alto-botones) [&>:not([data-botones])_*]:scroll-mb-(--alto-botones)';
 

@@ -11,6 +11,7 @@ import { NoSeLeyo } from '@/components/panel/no-se-leyo';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Input } from '@/components/ui/input';
 import { seLlamanIgual, textoQuedan } from '@/lib/panel/quedan';
+import { pxDelTeclado } from '@/lib/panel/teclado';
 import {
   ESPERA_MS,
   ULTIMAS_EVENTO,
@@ -51,13 +52,6 @@ function suscribirTeclado(aviso: () => void) {
   window.visualViewport?.addEventListener('resize', aviso);
   return () => window.visualViewport?.removeEventListener('resize', aviso);
 }
-/** Los px que tapa el teclado del celular (0 sin él, con la barra del navegador o con la pantalla ampliada). */
-function pxDelTeclado() {
-  const v = window.visualViewport;
-  if (!v || v.scale > 1.01) return 0;
-  const px = Math.round(window.innerHeight - v.height);
-  return px > 120 ? px : 0;
-}
 
 /**
  * El foco, al campo, en el cuadro que sigue; y en el otro, otra vez si se lo quedó la hoja. Al regresar a este paso («Elegir a
@@ -89,7 +83,7 @@ export function BuscarAlumnaPaso({ alElegir, pie, etiqueta = '¿Para quién?', f
   const [alElegirla, setAlElegirla] = useState<AlumnaElegida[] | null>(null);
   const ultimas = alElegirla ?? guardadas;
   // El teclado se encima a la hoja (no la achica): con este espacio abajo, los últimos renglones se pueden subir hasta verse.
-  const teclado = useSyncExternalStore(suscribirTeclado, pxDelTeclado, () => 0);
+  const teclado = useSyncExternalStore(suscribirTeclado, () => pxDelTeclado(), () => 0);
   // El foco, al campo: al abrir la hoja y al volver a este paso. En el cuadro que sigue, no con `autoFocus`: así la hoja
   // alcanza a guardar qué la abrió (ahí regresa el foco al cerrar) y no lo pasa a su título.
   const campo = useRef<HTMLInputElement>(null);
