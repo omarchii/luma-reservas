@@ -228,7 +228,7 @@ export function ElegirAvisos({ prefs: inicial, correo, icono }: { prefs: NoticeP
               <b className="font-medium">
                 <Aqui cel="En la app" pc="En esta computadora" />
               </b>
-              <span className={CHICO}>{subApp ?? <Aqui cel="En este celular" pc="Avisos de tu navegador" />}</span>
+              <span className={CHICO}>{subApp ?? <Aqui cel="En este dispositivo" pc="Avisos de tu navegador" />}</span>
             </span>
             {fila === 'bloqueado' && !dijoNo ? (
               // `.est`: 14 px en gris, el candado de 14.
@@ -251,7 +251,7 @@ export function ElegirAvisos({ prefs: inicial, correo, icono }: { prefs: NoticeP
               <Smartphone aria-hidden className="size-4 shrink-0 lg:hidden" strokeWidth={2} />
               <Compu />
               <span className="min-w-0 flex-1">
-                <Aqui cel="En este celular todavía no" pc="En esta computadora todavía no" />
+                <Aqui cel="En este dispositivo todavía no" pc="En esta computadora todavía no" />
               </span>
               <button
                 type="button"

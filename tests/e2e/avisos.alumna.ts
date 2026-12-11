@@ -252,7 +252,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       const correo = page.getByRole('switch', { name: 'Correo' });
       await expect(app).toHaveAttribute('aria-checked', 'true');
       await expect(page.getByRole('button', { name: 'Activar aquí' })).toBeVisible();
-      await expect(page.getByText(ancho === 'compu' ? 'En esta computadora todavía no' : 'En este celular todavía no')).toBeVisible();
+      await expect(page.getByText(ancho === 'compu' ? 'En esta computadora todavía no' : 'En este dispositivo todavía no')).toBeVisible();
       // «Dijo que no» con la cuenta prendida: la cuenta no se apaga (quitaría los avisos de sus otros aparatos); solo
       // sale cómo activarlo, sin «todavía no · Activar aquí» ni «Bloqueados».
       // A6 del C8: con el teclado; «Activar aquí» se va y el foco pasa al interruptor de «En la app», no a la página.
