@@ -100,6 +100,19 @@ describe('quién canceló y cómo se cerró', () => {
     expect(await clase(diez)).toMatchObject({ cancelOrigen: 'manana', cancelledBy: null });
   });
 
+  it('con «todas», las elegidas son todas las de esa parte: si alguien agregó otra mientras se veía, no se cierra nada', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const doce = await makeClass(db, studio, DIA, '12:00');
+    await expect(cerrarDia(db, gerencia, { date: DIA, classIds: [ocho, diez, seis], todas: true }, NOW)).rejects.toThrow('Ese día ya tiene otra clase por cancelar. Carga otra vez el día.');
+    await expect(cerrarDia(db, gerencia, { date: DIA, parte: 'manana', classIds: [ocho, diez], todas: true }, NOW)).rejects.toThrow('Ese día ya tiene otra clase por cancelar.');
+    for (const id of [ocho, diez, doce, seis]) expect((await clase(id)).status).toBe('programada');
+    expect(await bitacora('dia.cerrar')).toHaveLength(0);
+    // La otra es de la mañana: la tarde sí se cierra. Una que ya empezó no cuenta: se queda.
+    expect((await cerrarDia(db, gerencia, { date: DIA, parte: 'tarde', classIds: [seis], todas: true }, NOW)).classes).toEqual([seis]);
+    expect((await cerrarDia(db, gerencia, { date: DIA, classIds: [diez, doce], todas: true }, at(DIA, '08:10'))).classes).toEqual([diez, doce]);
+    expect((await clase(ocho)).status).toBe('programada');
+  });
+
   it('el corte de las 14:00 va por la hora de inicio: una de 13:30 de 60 minutos es de la mañana y una de 14:00, de la tarde', async () => {
     const VIERNES = '2026-11-27';
     const unaYMedia = await makeClass(db, studio, VIERNES, '13:30');

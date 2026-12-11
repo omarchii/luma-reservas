@@ -49,6 +49,8 @@ export type HojaD33Props = {
   /** El id del renglón del error, para que el campo que falló lo nombre (`describedBy`). */
   idError?: string;
   className?: string;
+  /** A dónde va el foco al cerrar, si lo que abrió la hoja ya no está. Sin esto, a lo que la abrió. */
+  finalFocus?: SheetProps['finalFocus'];
 };
 
 type Encabezado = { icono: ReactNode; titulo: string; bajoTitulo?: ReactNode; bajoTituloSoloPc?: boolean; alta?: boolean };
@@ -68,6 +70,7 @@ export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTit
     <Sheet
       open={open}
       onOpenChange={onOpenChange}
+      finalFocus={cuerpo.finalFocus}
       icon={e.icono}
       title={e.titulo}
       initialFocus={initialFocus}

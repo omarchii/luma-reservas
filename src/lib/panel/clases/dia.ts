@@ -72,6 +72,34 @@ export function cierreDelDia(clases: readonly ConCancelada[]): 'dia' | 'manana' 
   return o.has('manana') ? 'manana' : o.has('tarde') ? 'tarde' : null;
 }
 
+type DelDia = Pick<ClaseEquipo, 'time' | 'startsAt' | 'durationMinutes' | 'status' | 'cancelada'>;
+const fin = (c: DelDia) => c.startsAt.getTime() + c.durationMinutes * 60_000;
+/** Su hora ya la tiene otra clase en pie: no se puede volver a abrir (`reabrir`, «ocupadas»). */
+const ocupada = (c: DelDia, clases: readonly DelDia[]) => clases.some((x) => x.status === 'programada' && x.startsAt.getTime() < fin(c) && fin(x) > c.startsAt.getTime());
+
+/**
+ * Las que «Volver a abrir» pone en pie, con la regla del servidor (`reabrir`): cerradas con el día o con esa parte, sin empezar y
+ * con su hora libre. Si no hay ninguna, no se ofrece. Lo que no se sabe aquí es si su coach ya no da clases.
+ */
+export const porReabrir = <T extends DelDia>(clases: readonly T[], parte: 'dia' | Turno, ahora: Date): T[] =>
+  clases.filter((c) => esDeCierre(c) && (parte === 'dia' || turnoDe(c.time) === parte) && c.startsAt.getTime() > ahora.getTime() && !ocupada(c, clases));
+
+/**
+ * Lo que sigue cerrado a esta hora. Como `cierreDelDia`, pero volver a abrir no toca lo que ya había empezado ni lo que chocó
+ * con otra clase, y esas no dejan el día «cerrado» con las demás en pie: de un día que se volvió a abrir queda cerrado, a lo
+ * más, el turno que ya no dio ninguna.
+ */
+export function cierreVigente(clases: readonly DelDia[], ahora: Date): 'dia' | Turno | null {
+  const cerradas = clases.filter((c) => esDeCierre(c) && !ocupada(c, clases));
+  const empezo = (c: DelDia) => c.startsAt.getTime() <= ahora.getTime();
+  const enPie = clases.filter((c) => c.status === 'programada');
+  const conElDia = cerradas.filter((c) => c.cancelada!.origen === 'dia');
+  if (enPie.every(empezo) || !conElDia.every(empezo)) return cierreDelDia(cerradas);
+  const quedan = conElDia.filter((c) => !enPie.some((x) => turnoDe(x.time) === turnoDe(c.time)));
+  const turnos = new Set([...cerradas.filter((c) => c.cancelada!.origen !== 'dia').map((c) => c.cancelada!.origen), ...quedan.map((c) => turnoDe(c.time))]);
+  return turnos.has('manana') && turnos.has('tarde') ? 'dia' : turnos.has('manana') ? 'manana' : turnos.has('tarde') ? 'tarde' : null;
+}
+
 /** El nombre de quien cerró esa parte (`dia`: cualquiera de las tres); `null`, el estudio. */
 export function quienCerro(clases: readonly ConCancelada[], parte: 'dia' | 'manana' | 'tarde'): string | null {
   const c = clases.find((x) => esDeCierre(x) && (parte === 'dia' || x.cancelada!.origen === parte));

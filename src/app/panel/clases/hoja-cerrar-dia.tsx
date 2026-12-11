@@ -1,9 +1,323 @@
 'use client';
 
-import type { PropsDeHoja } from './contexto';
+import { Bell, CalendarX2, Clock, Lock, LockOpen, RefreshCw, Users } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState, useTransition } from 'react';
+import { toast } from 'sonner';
+import { Pista } from '@/components/kit/pista';
+import { Forma } from '@/components/panel/forma';
+import { BotonesHoja, CuerpoHojaD33, HojaD33, NumeroGrande, NumerosGrandes, Pie } from '@/components/panel/hoja-d33';
+import { avisarListo } from '@/components/panel/listo';
+import { NoSeLeyo } from '@/components/panel/no-se-leyo';
+import { useLectura } from '@/components/panel/use-lectura';
+import { Button } from '@/components/ui/button';
+import { timeLabel } from '@/lib/booking/time';
+import type { ClaseEquipo } from '@/lib/equipo/dia';
+import {
+  NADA_QUE_CERRAR,
+  OPCIONES_PARTE,
+  VUELVEN_VACIAS,
+  botonCerrar,
+  botonReabrir,
+  empezadas,
+  partesParaCerrar,
+  quePasa,
+  seCierran,
+  tituloCerrar,
+  tituloReabrir,
+  yaEmpezo,
+  type Parte,
+} from '@/lib/panel/clases/cerrar';
+import { turnosDe } from '@/lib/panel/clases/dia';
+import { cn } from '@/lib/utils';
+import { diaAction } from './actions';
+import { useContextoDeClases, type PropsDeHoja } from './contexto';
+import { alConfirmarCerrar, alConfirmarReabrir, ligaDelDia, type PantallaDeCerrar } from './guardar-cerrar';
+import { CampoMensaje } from './mensaje';
+import { useReleerConRed } from './use-reloj';
 
-/** Cerrar el día, la mañana o la tarde, y volver a abrirlos (spec 6.2). La llena la tarea B12: hasta entonces no pinta nada. */
-export function HojaCerrarDia(props: PropsDeHoja<'cerrar-dia' | 'reabrir'>) {
-  void props;
-  return null;
+/** «Cerrar este día» y «Volver a abrir…» (bloque 1, `cerrarP`, p1-linea.js:340-358; spec 6.2). */
+export function HojaCerrarDia({ hoja, open, onOpenChange }: PropsDeHoja<'cerrar-dia' | 'reabrir'>) {
+  return hoja.tipo === 'reabrir' ? (
+    <Reabrir dia={hoja.dia} parte={hoja.parte} open={open} onOpenChange={onOpenChange} />
+  ) : (
+    <Cerrar dia={hoja.dia} open={open} onOpenChange={onOpenChange} />
+  );
+}
+
+type Abierta = { open: boolean; onOpenChange: (open: boolean) => void };
+/** Lo que comparten las dos hojas para guardar (`guardar-cerrar.ts`); cada una pone dónde va su error. */
+type Guardado = Omit<PantallaDeCerrar, 'error' | 'releida'>;
+
+/**
+ * Cerrar o volver a abrir quita de la pantalla el botón que abrió la hoja: al bajar, el foco va al día. Si la cerraron
+ * mientras guardaba, el foco ya había regresado a ese botón y se va al día en cuanto sale bien.
+ */
+function useGuardado(dia: string, open: boolean, onOpenChange: (open: boolean) => void): [Guardado, () => HTMLElement | true] {
+  const router = useRouter();
+  const refrescarConRed = useReleerConRed();
+  const [abrio] = useState(() => (typeof document === 'undefined' ? null : document.activeElement));
+  const ocupada = useRef(false);
+  const perdida = useRef(false);
+  const hecho = useRef(false);
+  const aLaVista = useRef(true);
+  useEffect(() => {
+    aLaVista.current = open;
+    return () => {
+      aLaVista.current = false;
+    };
+  }, [open]);
+  const guardado: Guardado = {
+    ocupada,
+    perdida,
+    aLaVista: () => aLaVista.current,
+    ahora: () => new Date(),
+    listo: (texto) => {
+      hecho.current = true;
+      avisarListo(texto);
+      if (!aLaVista.current && [abrio, document.body].includes(document.activeElement)) ligaDelDia(document, dia)?.focus({ preventScroll: true });
+    },
+    aviso: (texto) => toast.error(texto),
+    refrescar: () => router.refresh(),
+    refrescarConRed,
+    cerrar: () => onOpenChange(false),
+  };
+  return [guardado, () => ((hecho.current || abrio?.isConnected === false) && ligaDelDia(document, dia)) || true];
+}
+
+function Cerrar({ dia, open, onOpenChange }: Abierta & { dia: string }) {
+  const { ventana } = useContextoDeClases();
+  const [guardado, finalFocus] = useGuardado(dia, open, onOpenChange);
+  const [intento, setIntento] = useState(0);
+  // Se lee al abrir, no se toma de la pantalla: pudo cambiar. Cada apertura nace de nuevo (`key={vez}`, `hojas.tsx`).
+  const lectura = useLectura(`${dia}|${intento}`, () => diaAction(dia));
+  return (
+    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} icono={<Lock />} titulo={tituloCerrar(dia, ventana.hoy)} botones={null}>
+      {!lectura || lectura.tipo === 'cargando' ? (
+        <Forma renglones={3} alto={48} />
+      ) : lectura.tipo === 'error' ? (
+        <NoSeLeyo mensaje={lectura.mensaje} alReintentar={() => setIntento((n) => n + 1)} salir="No, dejarlo abierto" alSalir={guardado.cerrar} />
+      ) : (
+        <PreguntaCerrar dia={dia} leidas={lectura.datos} guardado={guardado} />
+      )}
+    </HojaD33>
+  );
+}
+
+/**
+ * Qué parte se cierra, el día dibujado con lo que se cancela tachado, cuántas clases y alumnas son y el mensaje. Todo se cuenta
+ * con la hora de la pantalla: si la primera empieza con la hoja abierta, deja de tacharse. Se exporta para probarla.
+ */
+export function PreguntaCerrar({ dia, leidas, guardado }: { dia: string; leidas: ClaseEquipo[]; guardado: Guardado }) {
+  const { ventana, ahora } = useContextoDeClases();
+  const [clases, setClases] = useState(leidas);
+  const [elegida, setElegida] = useState<Parte>('dia');
+  const [mensaje, setMensaje] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [guardando, empezar] = useTransition();
+  // Un intento sin respuesta pudo haberse guardado y avisado: hasta saberlo, ni la parte ni el mensaje cambian.
+  const [sinRespuesta, setSinRespuesta] = useState(false);
+  const fija = guardando || sinRespuesta;
+
+  const partes = partesParaCerrar(clases, ahora);
+  const parte = partes.includes(elegida) ? elegida : 'dia';
+  const pasa = quePasa(clases, parte, ahora);
+  const ya = yaEmpezo(empezadas(clases, parte, ahora));
+  const [habia] = useState(pasa.clases > 0);
+  if (pasa.clases === 0) return <NadaQueCerrar guardado={guardado} enfocar={habia} />;
+
+  const ids = seCierran(clases, parte, ahora).map((c) => c.id);
+  const cerrar = () => {
+    if (guardado.ocupada.current) return;
+    // Fuera de la transición, para que se quite ya: así dos fallos seguidos con el mismo texto se vuelven a mecer y a anunciar.
+    setError(null);
+    empezar(async () => {
+      await alConfirmarCerrar(
+        { dia, parte, hoy: ventana.hoy, ids, reason: pasa.avisadas > 0 ? mensaje.trim() || undefined : undefined },
+        { ...guardado, releida: setClases, error: setError },
+      );
+      setSinRespuesta(guardado.perdida.current);
+    });
+  };
+
+  return (
+    <CuerpoHojaD33
+      // En celular, 14 entre las piezas (`.b1-h:has(.b1-td)`, p1-linea.css:205).
+      className="max-lg:gap-3.5"
+      apoyo={[
+        ...(ya
+          ? [
+              <Pie key="ya" icono={<Clock />}>
+                {ya}
+              </Pie>,
+            ]
+          : []),
+        ...(pasa.tarde
+          ? [
+              <Pie key="tarde" icono={<Bell />}>
+                {pasa.tarde}
+              </Pie>,
+            ]
+          : []),
+      ]}
+      error={error}
+      botones={
+        <>
+          {/* Junto a los botones: en el dibujo va debajo de los renglones, o del error si falló (p1-linea.js:355-356). */}
+          {pasa.avisadas > 0 ? <CampoMensaje etiqueta="Qué les decimos" valor={mensaje} alCambiar={setMensaje} soloLectura={fija} /> : null}
+          <BotonesHoja
+            principal={
+              // Carbón, como el dibujo (decidido por el usuario, duda 18), aunque la spec 3 pida lo irreversible en #a23b2d.
+              <Button onClick={cerrar} loading={guardando}>
+                {guardando ? 'Cerrando…' : botonCerrar(parte)}
+              </Button>
+            }
+            secundario={
+              // Mientras guarda, apagado: ya no lo deja abierto.
+              <Button variant="outline" onClick={guardado.cerrar} disabled={guardando}>
+                No, dejarlo abierto
+              </Button>
+            }
+          />
+        </>
+      }
+    >
+      {partes.length > 1 ? (
+        <Pista
+          options={OPCIONES_PARTE}
+          value={parte}
+          onChange={(p) => {
+            setElegida(p);
+            setError(null);
+          }}
+          disabled={fija}
+          label="Qué se cierra"
+          className="lg:self-center"
+        />
+      ) : null}
+      <DiaDibujado clases={clases} cerradas={ids} ahora={ahora} />
+      <NumerosGrandes enFila>
+        <NumeroGrande valor={pasa.clases} etiqueta={pasa.clases === 1 ? 'clase se cancela' : 'clases se cancelan'} icono={<CalendarX2 />} />
+        {pasa.recuperan > 0 ? (
+          <NumeroGrande valor={pasa.recuperan} etiqueta={pasa.recuperan === 1 ? 'alumna recupera su clase' : 'alumnas recuperan su clase'} icono={<RefreshCw />} />
+        ) : (
+          <NumeroGrande valor={0} etiqueta="alumnas con lugar" icono={<Users />} />
+        )}
+      </NumerosGrandes>
+    </CuerpoHojaD33>
+  );
+}
+
+/** Ya no queda ninguna por cancelar (otra persona lo cerró, o ya empezaron todas): se dice, y la pantalla de atrás se vuelve a leer. */
+function NadaQueCerrar({ guardado, enfocar }: { guardado: Guardado; enfocar: boolean }) {
+  const router = useRouter();
+  useEffect(() => router.refresh(), [router]);
+  return (
+    <CuerpoHojaD33
+      error={NADA_QUE_CERRAR}
+      botones={
+        <BotonesHoja
+          principal={
+            // Si la pregunta ya estaba, su botón se fue con el foco: pasa a este.
+            <Button onClick={guardado.cerrar} autoFocus={enfocar}>
+              Regresar
+            </Button>
+          }
+        />
+      }
+    />
+  );
+}
+
+/**
+ * El día dibujado (`b1-td`, p1-linea.css:121-126): sus clases en pie por turno; las que se cancelan, sin fondo y tachadas; la que ya
+ * empezó, con su raya en tierra. El tachado es una raya que crece (200 ms); con movimiento reducido sale de una vez. Los lugares de
+ * 48 se aprietan si la hoja es angosta o la letra grande, y con menos los turnos van uno sobre otro. Lo mismo lo dicen los números
+ * y los renglones, así que el lector no lo lee.
+ */
+function DiaDibujado({ clases, cerradas, ahora }: { clases: readonly ClaseEquipo[]; cerradas: readonly string[]; ahora: Date }) {
+  return (
+    <div aria-hidden data-dia-dibujado className="@container">
+      <div className="flex justify-center gap-x-[1.125rem] gap-y-2.5 @max-[16.5rem]:flex-wrap">
+        {turnosDe(clases.filter((c) => c.status === 'programada')).map(({ turno, clases: suyas }) => (
+          <div key={turno} className="grid min-w-0 grid-cols-[repeat(3,minmax(0,3rem))] gap-1.5">
+            <p className="col-span-full text-center text-[0.75rem] font-semibold tracking-[.14em] text-muted-ink uppercase">{turno === 'manana' ? 'Mañana' : 'Tarde'}</p>
+            {suyas.map((c) => {
+              const sale = cerradas.includes(c.id);
+              return (
+                <span
+                  key={c.id}
+                  data-hora={c.time}
+                  data-sale={sale || undefined}
+                  className={cn(
+                    'grid h-10 place-items-center rounded-[0.875rem] text-[0.9375rem] font-medium @max-[18.5rem]:text-[0.8125rem]',
+                    sale
+                      ? 'text-muted-ink shadow-[inset_0_0_0_1px_var(--line-2)]'
+                      : c.startsAt.getTime() <= ahora.getTime()
+                        ? 'bg-surface shadow-[var(--sh-card),inset_0_-2.5px_0_var(--em)]'
+                        : 'bg-surface shadow-card',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "relative after:absolute after:inset-x-0 after:top-1/2 after:h-px after:origin-left after:bg-current after:transition-[scale] after:duration-200 after:ease-ui after:content-[''] motion-reduce:after:transition-none",
+                      sale ? 'after:scale-x-100' : 'after:scale-x-0',
+                    )}
+                  >
+                    {timeLabel(c.time).replace(/ [AP]M$/, '')}
+                  </span>
+                </span>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * «¿Volver a abrir…?» (spec 6.2; sin dibujo: la forma de D-33 con lo que dice la spec). Las clases vuelven vacías: a nadie se le
+ * vuelve a reservar ni se le avisa. Pide `clases.abrir` (la entrada solo sale con él y el servidor lo vuelve a revisar).
+ */
+function Reabrir({ dia, parte, open, onOpenChange }: Abierta & { dia: string; parte: Parte }) {
+  const { ventana } = useContextoDeClases();
+  const [guardado, finalFocus] = useGuardado(dia, open, onOpenChange);
+  const [error, setError] = useState<string | null>(null);
+  const [guardando, empezar] = useTransition();
+  const cual = { dia, parte, hoy: ventana.hoy };
+  const reabrir = () => {
+    if (guardado.ocupada.current) return;
+    setError(null);
+    empezar(() => alConfirmarReabrir(cual, { ...guardado, error: setError }));
+  };
+  return (
+    <HojaD33
+      open={open}
+      onOpenChange={onOpenChange}
+      finalFocus={finalFocus}
+      icono={<LockOpen />}
+      titulo={tituloReabrir(cual)}
+      apoyo={[
+        <Pie key="vacias" icono={<Users />}>
+          {VUELVEN_VACIAS}
+        </Pie>,
+      ]}
+      error={error}
+      botones={
+        <BotonesHoja
+          principal={
+            <Button onClick={reabrir} loading={guardando}>
+              {guardando ? 'Abriendo…' : botonReabrir(parte)}
+            </Button>
+          }
+          secundario={
+            <Button variant="outline" onClick={guardado.cerrar} disabled={guardando}>
+              No, dejarlo cerrado
+            </Button>
+          }
+        />
+      }
+    />
+  );
 }

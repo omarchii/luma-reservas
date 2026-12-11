@@ -1,0 +1,86 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/app/panel/clases/actions', () => ({ cerrarDiaAction: vi.fn(), diaAction: vi.fn(), reabrirAction: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+// La hoja sale en un portal, que sin navegador no se pinta: se pinta su título y su cuerpo, el de verdad.
+vi.mock('@/components/panel/hoja-d33', async (original) => {
+  const d33 = await original<typeof import('@/components/panel/hoja-d33')>();
+  return {
+    ...d33,
+    HojaD33: ({ titulo, ...cuerpo }: Parameters<typeof d33.HojaD33>[0]) => (
+      <>
+        <h2>{titulo}</h2>
+        <d33.CuerpoHojaD33 {...cuerpo} />
+      </>
+    ),
+  };
+});
+
+import { Contexto, type ContextoDeClases } from '@/app/panel/clases/contexto';
+import { HojaCerrarDia, PreguntaCerrar } from '@/app/panel/clases/hoja-cerrar-dia';
+import { studioInstant } from '@/lib/booking/time';
+import type { ClaseEquipo } from '@/lib/equipo/dia';
+
+const DIA = '2026-12-09';
+const clase = (time: string, con: string[] = [], origen: string | null = null) =>
+  ({
+    id: time, localDate: DIA, time, startsAt: studioInstant(DIA, time), durationMinutes: 50, status: origen ? 'cancelada' : 'programada', cancelada: origen ? { origen, por: null } : null,
+    lugares: con.map((id) => ({ reserva: { alumna: { id } } })), siSeCancela: origen ? null : { avisadas: con, regresan: con.length },
+  }) as unknown as ClaseEquipo;
+const contexto = (hora: string) => ({ ventana: { hoy: DIA }, ahora: studioInstant(DIA, hora) }) as unknown as ContextoDeClases;
+const guardado = {
+  ocupada: { current: false }, perdida: { current: false }, aLaVista: () => true, ahora: () => new Date(),
+  listo: vi.fn(), aviso: vi.fn(), refrescar: vi.fn(), refrescarConRed: vi.fn(), cerrar: vi.fn(),
+};
+const sinEtiquetas = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+function pregunta(clases: ClaseEquipo[], hora: string) {
+  const html = renderToStaticMarkup(
+    <Contexto value={contexto(hora)}>
+      <PreguntaCerrar dia={DIA} leidas={clases} guardado={guardado} />
+    </Contexto>,
+  );
+  return { html, texto: sinEtiquetas(html), tachadas: [...html.matchAll(/data-hora="([\d:]+)" data-sale="true"/g)].map((m) => m[1]) };
+}
+const seis = [clase('08:00', ['a', 'b']), clase('09:00', ['a']), clase('10:00', [], 'clase'), clase('18:00', ['c']), clase('19:00')];
+
+describe('la pregunta de cerrar', () => {
+  it('antes de la primera: la pista, las que se cancelan tachadas, cuántas clases y alumnas, y el mensaje', () => {
+    const { texto, tachadas } = pregunta(seis, '07:00');
+    expect(tachadas).toEqual(['08:00', '09:00', '18:00', '19:00']);
+    expect(texto).toContain('Todo el día La mañana La tarde');
+    expect(texto).toContain('4 clases se cancelan 3 alumnas recuperan su clase Qué les decimos');
+  });
+
+  it('hoy, ya empezada la primera: esa no se tacha y se dice', () => {
+    const { texto, tachadas } = pregunta(seis, '08:10');
+    expect(tachadas).toEqual(['09:00', '18:00', '19:00']);
+    expect(texto).toContain('3 clases se cancelan 2 alumnas recuperan su clase La de las 8:00 AM ya empezó: se queda. Qué les decimos');
+  });
+
+  it('la mañana ya cerrada: solo la tarde, sin pista y sin dibujar lo cerrado; sin alumnas, sin mensaje', () => {
+    const { texto, tachadas, html } = pregunta([clase('08:00', [], 'manana'), clase('18:00'), clase('19:00')], '07:00');
+    expect(tachadas).toEqual(['18:00', '19:00']);
+    expect(html).not.toContain('radiogroup');
+    expect(texto).not.toContain('Mañana');
+    expect(texto).toContain('2 clases se cancelan 0 alumnas con lugar Sí, cerrar el día');
+    expect(html).not.toContain('textarea');
+  });
+
+  it('sin ninguna por cancelar (vacío, ya empezaron todas o ya se cerró): lo dice y solo se regresa', () => {
+    for (const { texto } of [pregunta([], '07:00'), pregunta(seis, '20:00'), pregunta([clase('08:00', [], 'dia')], '07:00')])
+      expect(texto).toBe('Ese día ya no tiene clases por cancelar. Regresar');
+  });
+});
+
+it('volver a abrir dice que vuelven vacías, sin prometer que regresan sus reservas', () => {
+  const html = renderToStaticMarkup(
+    <Contexto value={contexto('07:00')}>
+      <HojaCerrarDia hoja={{ tipo: 'reabrir', dia: '2026-12-10', parte: 'tarde' }} open onOpenChange={() => {}} />
+    </Contexto>,
+  );
+  expect(sinEtiquetas(html)).toBe(
+    '¿Volver a abrir la tarde del jueves 10? Vuelven vacías: a quienes tenían lugar ya se les regresó su clase. Sí, volver a abrir la tarde No, dejarlo cerrado',
+  );
+});
