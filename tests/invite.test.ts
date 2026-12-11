@@ -12,6 +12,14 @@ import { syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
 
 vi.mock('server-only', () => ({}));
+// El correo que manda Better Auth: de mentira, y con `falla` truena como el proveedor, con el correo en el error.
+const correo = vi.hoisted(() => ({ falla: false }));
+vi.mock('@/lib/email', async (orig) => ({
+  ...(await orig<typeof import('@/lib/email')>()),
+  sendEmail: async (msg: { to: string }) => {
+    if (correo.falla) throw Object.assign(new Error(`No se pudo mandar a ${msg.to}`), { status: 500, params: [msg.to] });
+  },
+}));
 const { leerCuentaPersona } = await import('@/app/panel/usuarios/[id]/leer-cuenta');
 
 const BASE = 'http://localhost:3000';
@@ -256,16 +264,21 @@ describe('un enlace vencido se queda guardado, pero no sirve para nada', () => {
 
   it('«Olvidé mi contraseña» que no salió, o de una cuenta desactivada, no deja un enlace que cuente como invitación', async () => {
     const id = await insertMember(db, { name: 'Gaby', email: CORREO, role: 'coach' }, null);
-    const registro = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const antes = process.env.EMAIL_PROVIDER;
-    process.env.EMAIL_PROVIDER = 'no-existe'; // el correo no sale
+    const pedir = () => auth.api.requestPasswordReset({ body: { email: CORREO, redirectTo: '/poner-contrasena' } });
+    const registro = (['error', 'warn', 'info', 'log', 'debug'] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
     try {
-      await auth.api.requestPasswordReset({ body: { email: CORREO, redirectTo: '/poner-contrasena' } });
+      const bien = await pedir();
+      await db.delete(verification);
+      correo.falla = true;
+      expect(await pedir()).toEqual(bien); // al navegador le contesta lo mismo
       await vi.waitFor(async () => expect(await enlaces(id)).toEqual([]));
+      // Se anota una vez, de qué cuenta y qué tipo de error; nunca el correo.
+      const anotado = registro.flatMap((r) => r.mock.calls);
+      expect(anotado.filter((x) => String(x[0]).includes('no salió el correo'))).toEqual([[expect.stringContaining(id), 'Error 500']]);
+      expect(anotado.map((x) => x.map((y) => (y instanceof Error ? `${y.message} ${y.stack}` : JSON.stringify(y))).join(' ')).join(' ')).not.toContain(CORREO);
     } finally {
-      if (antes === undefined) delete process.env.EMAIL_PROVIDER;
-      else process.env.EMAIL_PROVIDER = antes;
-      registro.mockRestore();
+      correo.falla = false;
+      for (const r of registro) r.mockRestore();
     }
     await db.update(user).set({ active: false }).where(eq(user.id, id));
     await auth.api.requestPasswordReset({ body: { email: CORREO, redirectTo: '/poner-contrasena' } });

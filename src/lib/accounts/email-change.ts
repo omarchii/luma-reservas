@@ -14,7 +14,7 @@ import { emailChangeEmail, emailChangedEmail } from '@/lib/email/templates';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { assertActorStillCan, assertCan, getUserPermissions, lockAccountAdmin, type Actor } from '@/lib/permissions/service';
 import { RESET_LINK_SECONDS } from '@/lib/reset-link-duration';
-import { CAMBIO_DE_CORREO, deleteResetTokens, limpiarCambiosDeCorreoVencidos } from '@/lib/reset-tokens';
+import { CAMBIO_DE_CORREO, deleteResetTokens, limpiarEnlacesVencidos } from '@/lib/reset-tokens';
 import { parseInput } from '@/lib/validation';
 
 // Cambiar el correo con el que entra una persona. Quien maneja las cuentas (`cuentas.gestionar`) cambia el de las demás;
@@ -88,7 +88,7 @@ export type EmailChangeDeps = InviteDeps & { auth: Auth; send: (msg: EmailMessag
 export async function requestEmailChange(db: Db, actor: Actor, targetId: string, raw: unknown, deps: EmailChangeDeps): Promise<'invitacion' | 'por_confirmar'> {
   assertCan(actor, 'cuentas.gestionar');
   const { email } = parseInput(emailInput, raw);
-  await limpiarCambiosDeCorreoVencidos(db);
+  await limpiarEnlacesVencidos(db);
 
   let target: Target;
   try {
@@ -144,7 +144,7 @@ export async function requestEmailChange(db: Db, actor: Actor, targetId: string,
 
 async function findByToken(db: Db, auth: Auth, token: string | null | undefined) {
   if (!token || !/^[A-Za-z0-9]{24}$/.test(token)) return null;
-  await limpiarCambiosDeCorreoVencidos(db);
+  await limpiarEnlacesVencidos(db);
   const ctx = await auth.$context;
   const v = await ctx.internalAdapter.findVerificationValue(identifier(token));
   if (!v || v.expiresAt < new Date()) return null;

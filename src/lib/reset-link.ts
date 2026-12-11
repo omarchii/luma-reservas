@@ -1,6 +1,6 @@
 import type { Db } from '@/db';
 import type { Auth } from '@/lib/auth';
-import { limpiarCambiosDeCorreoVencidos } from '@/lib/reset-tokens';
+import { limpiarEnlacesVencidos } from '@/lib/reset-tokens';
 
 export type ResetLinkPerson = { name: string; email: string };
 
@@ -12,7 +12,7 @@ export type ResetLinkPerson = { name: string; email: string };
  */
 export async function findResetLinkPerson(db: Db, auth: Auth, token: string | null | undefined): Promise<ResetLinkPerson | null> {
   if (!token || !/^[A-Za-z0-9]{1,64}$/.test(token)) return null;
-  await limpiarCambiosDeCorreoVencidos(db);
+  await limpiarEnlacesVencidos(db);
   const ctx = await auth.$context;
   const v = await ctx.internalAdapter.findVerificationValue(`reset-password:${token}`);
   if (!v || v.expiresAt < new Date()) return null;

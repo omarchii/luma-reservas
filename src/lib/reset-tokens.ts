@@ -1,4 +1,4 @@
-import { and, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
 import { user, verification } from '@/db/schema';
 import { errorSummary } from '@/lib/alumna/safe-log';
@@ -38,15 +38,18 @@ export async function personasConEnlace(db: DbOrTx): Promise<Set<string>> {
 export const CAMBIO_DE_CORREO = 'cambio-correo:';
 
 /**
- * Borra los cambios de correo vencidos, de cualquiera: traen escrito un correo que nunca se confirmó. Antes los borraba
- * Better Auth al buscar un enlace; con `disableCleanup` (auth.ts) ya no borra nada vencido, así que se llama en esos mismos
- * momentos. Nunca lanza: si falla, lo que se estaba haciendo sigue y otro lo borrará. Fuera de una transacción: dentro, una
- * falla la tumbaría.
+ * Borra lo vencido, de cualquiera, menos las invitaciones: los cambios de correo (traen escrito un correo que nunca se
+ * confirmó) y los «Olvidé mi contraseña» de quien ya tiene una. Antes lo borraba todo Better Auth al buscar un enlace; con
+ * `disableCleanup` (auth.ts) ya no borra nada, así que se llama en esos mismos momentos. Nunca lanza: si falla, lo que se
+ * estaba haciendo sigue y otro lo borrará. Fuera de una transacción: dentro, una falla la tumbaría.
  */
-export async function limpiarCambiosDeCorreoVencidos(db: Db): Promise<void> {
+export async function limpiarEnlacesVencidos(db: Db): Promise<void> {
   try {
-    await db.delete(verification).where(and(lt(verification.expiresAt, new Date()), sql`starts_with(${verification.value}, ${CAMBIO_DE_CORREO})`));
+    const conContrasena = db.select({ id: user.id }).from(user).where(eq(user.emailVerified, true));
+    await db
+      .delete(verification)
+      .where(and(lt(verification.expiresAt, new Date()), or(sql`starts_with(${verification.value}, ${CAMBIO_DE_CORREO})`, inArray(verification.value, conContrasena))));
   } catch (err) {
-    console.error('No se pudieron borrar los cambios de correo vencidos', errorSummary(err)); // sin sus valores
+    console.error('No se pudieron borrar los enlaces vencidos', errorSummary(err)); // sin sus valores
   }
 }

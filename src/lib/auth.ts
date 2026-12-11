@@ -13,7 +13,7 @@ import { emailAssetsBase } from '@/lib/email/assets';
 import { loadEmailFooter } from '@/lib/email/footer';
 import { accountEmail } from '@/lib/email/templates';
 import { RESET_LINK_SECONDS } from '@/lib/reset-link-duration';
-import { limpiarCambiosDeCorreoVencidos } from '@/lib/reset-tokens';
+import { limpiarEnlacesVencidos } from '@/lib/reset-tokens';
 import { VIEW_AS_COOKIE } from '@/lib/view-as';
 
 /** Rutas de Better Auth que el sistema no usa. Responden 404. */
@@ -65,10 +65,10 @@ export function createAuth(database: Db) {
           const footer = await loadEmailFooter(database);
           await sendEmail({ to: user.email, ...accountEmail({ kind, name: user.name, url, footer, assetsBase: emailAssetsBase() }) });
         } catch (err) {
-          // Better Auth esconde este error (para no revelar si el correo existe): queda en el registro del servidor.
-          console.error(`[correo] no salió el correo de "${kind === 'reset' ? 'cambiar contraseña' : 'invitación'}" para la cuenta ${user.id}`, err);
+          // A quien lo pidió no se le dice (revelaría si el correo existe): queda en el registro, resumido y sin relanzarlo,
+          // porque el error puede traer el correo y Better Auth lo anotaría entero.
+          console.error(`[correo] no salió el correo de "${kind === 'reset' ? 'cambiar contraseña' : 'invitación'}" para la cuenta ${user.id}`, errorSummary(err));
           await olvidarEnlace(token);
-          throw err;
         }
       },
       // Poner contraseña desde el enlace del correo prueba que el correo es suyo. Cubre la invitación y el
@@ -118,8 +118,8 @@ export function createAuth(database: Db) {
       storeIdentifier: 'hashed',
       // Better Auth borraba todo lo vencido, de cualquiera, cada vez que alguien abría un enlace. Una invitación vencida se
       // queda: es como se sabe que sí salió («Invitación enviada» y no «Falta mandar su invitación», en Permisos). Vencido
-      // no sirve para nada: se revisa su fecha al usarlo. En esta tabla (la de las alumnas es otra) solo hay además cambios
-      // de correo: esos los borra `limpiarCambiosDeCorreoVencidos` en los mismos momentos.
+      // no sirve para nada: se revisa su fecha al usarlo. Lo demás de esta tabla (la de las alumnas es otra), que son cambios
+      // de correo y de contraseña, lo borra `limpiarEnlacesVencidos` en los mismos momentos.
       disableCleanup: true,
     },
     // En la base (tabla rate_limit): sobrevive a los despliegues.
@@ -145,7 +145,7 @@ export function createAuth(database: Db) {
           if (id) await markPasswordChanged(database, id);
         }
         // Pedir otra contraseña, abrir el enlace del correo y poner la nueva: donde Better Auth limpiaba lo vencido.
-        if (ctx.path === '/request-password-reset' || ctx.path.startsWith('/reset-password')) await limpiarCambiosDeCorreoVencidos(database);
+        if (ctx.path === '/request-password-reset' || ctx.path.startsWith('/reset-password')) await limpiarEnlacesVencidos(database);
       }),
     },
     plugins: [nextCookies()],

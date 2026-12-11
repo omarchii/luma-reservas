@@ -8,7 +8,7 @@ import { setMemberActive } from '@/lib/accounts/service';
 import { createAuth, type Auth } from '@/lib/auth';
 import type { EmailMessage } from '@/lib/email/drivers';
 import { findResetLinkPerson } from '@/lib/reset-link';
-import { limpiarCambiosDeCorreoVencidos } from '@/lib/reset-tokens';
+import { limpiarEnlacesVencidos } from '@/lib/reset-tokens';
 import { syncCatalog } from '@/lib/permissions/service';
 import type { Actor } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
@@ -190,8 +190,8 @@ describe('cambiar el correo', () => {
   });
 });
 
-// Con `disableCleanup` (auth.ts) Better Auth ya no borra lo vencido. Un cambio de correo trae escrito el correo nuevo: ese se borra aquí.
-describe('los cambios de correo vencidos no se quedan guardados', () => {
+// Con `disableCleanup` (auth.ts) Better Auth ya no borra lo vencido: aquí se borra todo, menos las invitaciones (de quien aún no pone contraseña).
+describe('lo vencido que no es una invitación no se queda guardado', () => {
   const guardar = async (value: string, vence: number) => {
     const id = randomUUID();
     await db.insert(verification).values({ id, identifier: `h-${id}`, value, expiresAt: new Date(Date.now() + vence) });
@@ -200,15 +200,24 @@ describe('los cambios de correo vencidos no se quedan guardados', () => {
   let vencido: string;
   let vigente: string;
   let invitacion: string;
+  let olvido: string;
+  let olvidoVigente: string;
   beforeEach(async () => {
     vencido = await guardar('cambio-correo:otra:quien:viejo@correo.mx', -1000);
     vigente = await guardar('cambio-correo:alguien:quien:nuevo@correo.mx', 60_000);
+    await db.update(user).set({ emailVerified: false }).where(eq(user.id, coach.id));
     invitacion = await guardar(coach.id, -1000);
+    // «Olvidé mi contraseña» de quien ya tiene una.
+    const conContrasena = await makeMember(db, { role: 'recepcion' });
+    await db.update(user).set({ emailVerified: true }).where(eq(user.id, conContrasena.id));
+    olvido = await guardar(conContrasena.id, -1000);
+    olvidoVigente = await guardar(conContrasena.id, 60_000);
   });
   const quedan = async () => new Set((await db.select({ id: verification.id }).from(verification)).map((v) => v.id));
   const seFue = async () => {
     const q = await quedan();
-    expect([q.has(vencido), q.has(vigente), q.has(invitacion)]).toEqual([false, true, true]);
+    expect([q.has(vencido), q.has(olvido)]).toEqual([false, false]);
+    expect([q.has(vigente), q.has(olvidoVigente), q.has(invitacion)]).toEqual([true, true, true]);
   };
   const NADA = 'a'.repeat(24);
 
@@ -219,7 +228,7 @@ describe('los cambios de correo vencidos no se quedan guardados', () => {
     ['pedir otra contraseña', async () => void (await auth.api.requestPasswordReset({ body: { email: 'nadie@correo.mx', redirectTo: '/poner-contrasena' } }))],
     ['abrir un enlace de cambio de correo', async () => void (await findEmailChange(db, auth, NADA))],
     ['pedir un cambio de correo', async () => void (await requestEmailChange(db, gerente, (await makeMember(db, { role: 'recepcion' })).id, { email: 'otro@correo.mx' }, deps()))],
-  ])('al %s: el vencido se va; el vigente y la invitación vencida se quedan', async (_que, hacer) => {
+  ])('al %s: se van los vencidos de correo y de contraseña; los vigentes y la invitación vencida se quedan', async (_que, hacer) => {
     expect((await quedan()).has(vencido)).toBe(true);
     await hacer();
     await seFue();
@@ -228,8 +237,10 @@ describe('los cambios de correo vencidos no se quedan guardados', () => {
   it('si el borrado falla, lo principal sigue y el registro no trae ningún correo', async () => {
     const registro = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      const rota = { delete: () => ({ where: () => Promise.reject(Object.assign(new Error('Failed query … params: viejo@correo.mx'), { params: ['viejo@correo.mx'] })) }) };
-      await expect(limpiarCambiosDeCorreoVencidos(rota as never)).resolves.toBeUndefined();
+      const where = vi.fn(() => Promise.reject(Object.assign(new Error('Failed query … params: viejo@prueba.mx'), { params: ['viejo@prueba.mx'] })));
+      const rota = { select: db.select.bind(db), delete: () => ({ where }) };
+      await expect(limpiarEnlacesVencidos(rota as never)).resolves.toBeUndefined();
+      expect(where).toHaveBeenCalledOnce(); // falló el borrado, no otra cosa
       expect(registro).toHaveBeenCalledOnce();
       expect(JSON.stringify(registro.mock.calls)).not.toContain('@');
     } finally {
