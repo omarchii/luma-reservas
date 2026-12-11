@@ -17,7 +17,7 @@ import type { Hecha } from '@/lib/alumna/hecha';
 import type { InstallDevice } from '@/lib/alumna/instalar';
 import { puedePreguntarAvisos } from './permiso-avisos';
 import { PonLumaSheet, useInstallDevice } from './pon-luma';
-import { IcoApp, TeRecordamos } from './te-recordamos';
+import { TeRecordamos } from './te-recordamos';
 import { marcarVisto, visto } from './visto';
 
 const FOTO = { src: '/reservas/fundadoras.webp', alt: 'Dos amigas brindando en el estudio' };
@@ -71,7 +71,7 @@ function Boleto({ hecha }: { hecha: Hecha }) {
   );
 }
 
-function HechaCelular({ hecha, name, device, onInstalar }: { hecha: Hecha; name: string; device: InstallDevice | null; onInstalar: () => void }) {
+function HechaCelular({ hecha, name, icono, device, onInstalar }: { hecha: Hecha; name: string; icono: string; device: InstallDevice | null; onInstalar: () => void }) {
   return (
     // Desde 600 (D-58, lo pidió el usuario) empieza a 72 de arriba: la barra de un iPhone más los 24 del dibujo.
     <div className="flex flex-col gap-4 px-6 pt-[calc(env(safe-area-inset-top)+24px)] pb-8 min-[600px]:pt-[calc(env(safe-area-inset-top)+72px)] lg:hidden">
@@ -88,10 +88,14 @@ function HechaCelular({ hecha, name, device, onInstalar }: { hecha: Hecha; name:
       </Link>
       {device ? (
         <button type="button" onClick={onInstalar} className="a-sube flex items-center gap-3 rounded-[24px] border border-transparent bg-(--a-card) p-4 text-left shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink" style={{ '--i': 3 } as CSSProperties}>
-          <IcoApp />
+          {/* El ícono que va a quedar en su teléfono (Ajustes › Ícono). El borde fino: sobre la tarjeta blanca el marfil se pierde. */}
+          <img src={icono} alt="" className="size-11 shrink-0 rounded-[12px] border border-(--a-hair)" />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <b className="text-base leading-6 font-medium">Pon LÜMA en tu celular</b>
-            <span className="text-sm leading-[21px] text-(--a-txt2)">Tus clases a un toque. Te decimos cómo.</span>
+            <b className="text-base leading-6 font-medium">Pon LÜMA en tu inicio</b>
+            <span className="text-sm leading-[21px] text-(--a-txt2)">
+              {/* Una frase por renglón; con lugar para las dos (tableta), seguidas. */}
+              <span className="inline-block">Tus clases a un toque.</span> <span className="inline-block">Te decimos cómo.</span>
+            </span>
           </span>
           <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-ink text-background">
             <ChevronRight className="size-4" />
@@ -161,9 +165,10 @@ function HechaVentana({ hecha, name, open, onLeave }: { hecha: Hecha; name: stri
 
 /**
  * Reserva hecha y, tras la primera reserva, «¿Te recordamos tu clase?» y «Pon LÜMA en tu inicio» (lecturas 12 a 14).
+ * `icono`: la dirección del ícono elegido en Ajustes.
  * Celular: lo que sigue sale solo cuando termina la entrada. Computadora: al dejar la ventana, y luego sigue a donde iba.
  */
-export function ReservaHecha({ hecha, name }: { hecha: Hecha; name: string }) {
+export function ReservaHecha({ hecha, name, icono }: { hecha: Hecha; name: string; icono: string }) {
   const desktop = useDesktop();
   const router = useRouter();
   const device = useInstallDevice();
@@ -207,7 +212,7 @@ export function ReservaHecha({ hecha, name }: { hecha: Hecha; name: string }) {
 
   return (
     <>
-      <HechaCelular hecha={hecha} name={name} device={device} onInstalar={() => setPaso('instalar')} />
+      <HechaCelular hecha={hecha} name={name} icono={icono} device={device} onInstalar={() => setPaso('instalar')} />
       {desktop ? (
         <>
           <HechaVentana hecha={hecha} name={name} open={ventana} onLeave={leave} />

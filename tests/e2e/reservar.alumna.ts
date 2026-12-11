@@ -241,6 +241,11 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(instalar.getByText('En Android · 3 toques')).toBeVisible();
         await instalar.getByRole('button', { name: 'Entendido' }).click();
         await expect(instalar).toHaveCount(0);
+        // La tarjeta se queda, con el ícono elegido en Ajustes (aquí, el de inicio: la Ü en carbón sobre marfil).
+        const tarjeta = page.getByRole('button', { name: 'Pon LÜMA en tu inicio Tus clases a un toque. Te decimos cómo.' });
+        await expect(tarjeta.locator('img')).toHaveAttribute('src', '/reservas/icono-apple-marfil-carbon.png');
+        await tarjeta.click();
+        await expect(instalar).toBeVisible();
       }
     });
   });
