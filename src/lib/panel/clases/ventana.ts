@@ -1,9 +1,11 @@
 import 'server-only';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
+import { classSession } from '@/db/schema';
 import { armadoHasta, horarioDeAtencion } from '@/lib/booking/clase-extra';
 import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { getBookingRules } from '@/lib/booking/rules';
-import { addDays, studioDate } from '@/lib/booking/time';
+import { addDays, studioDate, weekdayOf } from '@/lib/booking/time';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import { UserFacingError } from '@/lib/errors';
 
@@ -23,6 +25,8 @@ export type VentanaDeDias = {
   abiertosAntes: string[];
   armadoHasta: string;
   descansa: number[];
+  /** Los días de descanso que las alumnas aún no ven y que sí tienen clase (una agregada), hasta `armadoHasta`: «Abrir ya» también los abre, y los nombra. */
+  descansosConClase: string[];
   /** Cuántos minutos antes de una clase abre su lista (`listaAbreMinutos`, Ajustes › Políticas): a esa hora se vuelve a leer la pantalla. */
   listaAbreMinutos: number;
 };
@@ -37,13 +41,26 @@ export async function ventanaDeDias(db: DbOrTx, e: Equipo, now: Date): Promise<V
   const hasta = await armadoHasta(db);
   const atencion = await horarioDeAtencion(db);
   const sinHorario = atencion.flatMap((turnos, i) => (turnos.length === 0 ? [i] : []));
+  const descansa = sinHorario.length === atencion.length ? [] : sinHorario;
+  const armado = hasta !== null && hasta >= vistaHasta ? hasta : addDays(hoy, rules.abreDias + 7);
+  const descansos: string[] = [];
+  for (let f = addDays(vistaHasta, 1); f <= armado; f = addDays(f, 1)) if (descansa.includes(weekdayOf(f))) descansos.push(f);
+  const conClase =
+    descansos.length === 0
+      ? []
+      : await db
+          .selectDistinct({ fecha: classSession.localDate })
+          .from(classSession)
+          .where(and(inArray(classSession.localDate, descansos), eq(classSession.status, 'programada')))
+          .orderBy(asc(classSession.localDate));
   return {
     hoy,
     desde: addDays(hoy, -DIAS_ATRAS),
     vistaHasta,
     abiertosAntes: [...abiertos].filter((d) => d > vistaHasta).sort(),
-    armadoHasta: hasta !== null && hasta >= vistaHasta ? hasta : addDays(hoy, rules.abreDias + 7),
-    descansa: sinHorario.length === atencion.length ? [] : sinHorario,
+    armadoHasta: armado,
+    descansa,
+    descansosConClase: conClase.map((c) => c.fecha),
     listaAbreMinutos: rules.listaAbreMinutos,
   };
 }

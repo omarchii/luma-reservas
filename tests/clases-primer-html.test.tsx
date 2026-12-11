@@ -20,7 +20,7 @@ const html = (leido: string, o: { dia?: string; data?: ClaseEquipo[]; permisos?:
   renderToStaticMarkup(
     <ClasesVista
       direccion={{ dia: o.dia ?? HOY, clase: null, vista: 'dia', semana: null }}
-      ventana={{ hoy: HOY, desde: '2026-11-09', vistaHasta: '2026-12-16', abiertosAntes: [], armadoHasta: '2026-12-23', descansa: [], listaAbreMinutos: 30 }}
+      ventana={{ hoy: HOY, desde: '2026-11-09', vistaHasta: '2026-12-16', abiertosAntes: [], armadoHasta: '2026-12-23', descansa: [], descansosConClase: [], listaAbreMinutos: 30 }}
       permisos={o.permisos ?? ['clases.ver_todas']}
       dia={{ ok: true, data: o.data ?? [c('08:00'), c('09:00'), c('10:00')] }}
       clase={null}
@@ -88,6 +88,19 @@ describe('cómo va cada clase de hoy, en su tarjeta', () => {
       expect(t).not.toBe('');
       expect(t).not.toMatch(/En clase|Ya terminó|Sigue en/);
     }
+  });
+});
+
+describe('«Cerrar este día»: solo si queda una clase por empezar (el servidor contesta «ya no tiene clases por cancelar»)', () => {
+  const permisos: PermissionKey[] = ['clases.ver_todas', 'clases.cancelar'];
+  it('hoy, con una por empezar, sale; cuando la última ya empezó, no', () => {
+    expect(html('09:59', { permisos })).toContain('Cerrar este día');
+    expect(html('10:00', { permisos })).not.toContain('Cerrar este día');
+    expect(html('08:30', { permisos, data: [c('08:00'), c('09:00', { status: 'cancelada', cancelada: { origen: 'clase', por: 'Ximena' } })] })).not.toContain('Cerrar este día');
+  });
+  it('otro día que no ha llegado, sí', () => {
+    const dia = '2026-12-12';
+    expect(html('22:00', { permisos, dia, data: [c('08:00', { localDate: dia, startsAt: studioInstant(dia, '08:00') })] })).toContain('Cerrar este día');
   });
 });
 

@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { COACH_CLASES, DUENA, RECEPCION, datosClases, enClases, nadaCortado, revisarAccesibilidad, visit } from './helpers';
+import { COACH_CLASES, DUENA, RECEPCION, datosClases, enClases, nadaCortado, revisarAccesibilidad, visit, yaEntro } from './helpers';
 
 // El día de Clases (plan de Hoy y Clases, B3), con los datos de B2 (`datosClases`).
 const EQUIS = 'Cerrar y regresar a la pantalla anterior';
@@ -37,9 +37,9 @@ test.describe('Gerencia', () => {
   test('hoy: «La que sigue» sale una vez y no se repite abajo', async ({ page }) => {
     await visit(page, enClases({ dia: datosClases().hoy }));
     const sigue = dia(page).getByRole('link', { name: /^La que sigue: / });
-    // Depende de la hora a la que corre: si hoy ya no queda clase por empezar, no sale (lo prueba lo puro; con
-    // `pnpm test:e2e:hora` se corre también a una hora de la mañana).
-    if ((await sigue.count()) === 0) return;
+    // Depende de la hora a la que corre: ya viene en el HTML, así que si no está es que hoy no queda clase por empezar (lo
+    // prueba `clases-primer-html.test.tsx`; con `pnpm test:e2e:hora` se corre también a una hora de la mañana).
+    test.skip((await sigue.count()) === 0, 'Hoy ya no queda una clase por empezar: no hay «La que sigue» que revisar.');
     await expect(sigue).toHaveCount(1);
     const href = await sigue.getAttribute('href');
     await expect(dia(page).locator(`a[href="${href}"]`)).toHaveCount(1);
@@ -92,6 +92,9 @@ test.describe('Gerencia', () => {
         await page.keyboard.press('Enter');
       } else await suya.click();
       await expect(page.locator('[data-vista="clase"]')).toHaveAttribute('data-clase', d.lista.id);
+      // En celular la tarjeta ya no se ve: el foco va a la hora de la clase. Al lado del día, se queda en la tarjeta.
+      if (info.project.name === 'telefono') await expect(page.locator('[data-vista="clase"]').getByRole('heading', { level: 2, name: d.lista.etiqueta })).toBeFocused();
+      else await expect(suya).toBeFocused();
       await cerrarClase(page, info);
       await expect(page.locator('[data-vista="clase"]')).toHaveCount(0);
       await expect(suya).toBeVisible();
@@ -132,7 +135,14 @@ test.describe('Gerencia', () => {
     await expect(otro).toHaveAttribute('aria-current', 'date');
     await expect(otro).toBeFocused();
     await expect(dia(page).getByRole('heading', { level: 1 })).not.toContainText('Hoy');
-    await dia(page).getByRole('radiogroup', { name: 'Ver por' }).getByRole('radio', { name: 'Semana' }).click();
+    const verPor = dia(page).getByRole('radiogroup', { name: 'Ver por' });
+    // Las flechas solo mueven el foco; cambia de pantalla al elegir.
+    await verPor.getByRole('radio', { name: 'Día' }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(verPor.getByRole('radio', { name: 'Semana' })).toBeFocused();
+    await expect(verPor.getByRole('radio', { name: 'Día' })).toBeChecked();
+    await expect(page).not.toHaveURL(/vista=semana/);
+    await page.keyboard.press('Enter');
     await expect(page).toHaveURL(new RegExp(`vista=semana&semana=${d.lunes}`));
     await expect(dia(page)).toBeHidden();
   });
@@ -218,6 +228,7 @@ test.describe('Gerencia', () => {
     const d = datosClases();
     // Cuántas clases comparten el primer renglón de la rejilla.
     const enFila = async () => {
+      await yaEntro(page); // entran una tras otra: antes de acomodarse, las del mismo renglón miden distinto
       const cajas = await tarjetas(page).evaluateAll((els) => els.filter((e) => !e.getAttribute('aria-label')?.startsWith('La que sigue')).map((e) => Math.round(e.getBoundingClientRect().top)));
       return cajas.filter((y) => y === cajas[0]).length;
     };
@@ -266,7 +277,7 @@ test.describe('Gerencia', () => {
         // La letra es de cada cuenta (Cuenta › Letra): aquí solo se cambia en la página, para no tocar la de la dueña.
         await page.evaluate((l) => document.documentElement.setAttribute('data-letra', l), letra);
         // Lo que entra (`Entra`) ya en su lugar.
-        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations === 1).map((a) => a.finished.catch(() => undefined))));
+        await yaEntro(page);
         for (const width of anchos) {
           await page.setViewportSize({ width, height: 900 });
           await nadaCortado(dia(page));

@@ -7,16 +7,19 @@ import { startTransition, useId, useMemo, useOptimistic, useRef, useState, useTr
 import { toast } from 'sonner';
 import { Avatar } from '@/components/kit/avatar';
 import { Entra } from '@/components/kit/entra';
+import { PreguntaAlSalir } from '@/components/kit/guardar';
 import { Pista } from '@/components/kit/pista';
 import { Sheet } from '@/components/kit/sheet';
 import { Forma } from '@/components/panel/forma';
+import { FOCO_HIJA } from '@/components/shell/hija-abierta';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { laHora, timeLabel } from '@/lib/booking/time';
 import type { ClaseEquipo, LugarEquipo, ReservaEquipo } from '@/lib/equipo/dia';
 import { NETWORK_ERROR } from '@/lib/messages';
-import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, senasDe, textoDeSalud } from '@/lib/panel/clases/clase';
+import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, notaCambiada, senasDe, textoDeSalud } from '@/lib/panel/clases/clase';
 import { ENTRADAS_ALUMNAS } from '@/lib/panel/entradas-alumnas';
+import { hayLugarLibre } from '@/lib/panel/reservar';
 import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
 import { guardarNotaAction, pasarListaAction } from './actions';
@@ -24,6 +27,7 @@ import { useContextoDeClases, useGuardando, useHojasDeClases, type HojaDeClases 
 import { Cuando } from './cuando';
 import { AlumnaEnLaLista } from './hoja-alumna';
 import { ErrorAlCargar, Tropiezo } from './tropiezo';
+import { useReleerConRed } from './use-reloj';
 
 /** `alCerrar` = `cerrarClase` del contexto (B2; contrato de A5). Si algo de esta vista cierra la clase, llama esto. */
 export type VistaClaseProps = { clase: ClaseEquipo | null; error: string | null; alCerrar: () => void };
@@ -92,7 +96,7 @@ function UnaClase({ clase: c }: { clase: ClaseEquipo }) {
   const recibir = abreLlegoSinReserva(c, ventana.hoy, permisos, !!LlegoSinReserva);
   const reservar =
     !cancelada && (c.acceso.reservar || recibir) ? (
-      <Button variant="secondary" className={CABE} onClick={() => (recibir ? setLlego(true) : abrir({ tipo: 'reservar', dia: c.localDate, clase: c }))}>
+      <Button data-abre="reservar" variant="secondary" className={CABE} onClick={() => (recibir ? setLlego(true) : abrir({ tipo: 'reservar', dia: c.localDate, clase: c }))}>
         <Plus aria-hidden className="size-[1.125rem]" />
         Reservar por una alumna
       </Button>
@@ -104,7 +108,14 @@ function UnaClase({ clase: c }: { clase: ClaseEquipo }) {
       {!cancelada && (
         <>
           <NotaDeClase clase={c} alCentro={soloSuyas} />
-          {hayReservas ? <Lista clase={c} esHoy={c.localDate === ventana.hoy} reservar={reservar} /> : <Tropiezo icono={<Users aria-hidden />} titulo="Nadie ha reservado esta clase." accion={reservar} className="lg:px-2 lg:py-14" />}
+          {hayReservas ? (
+            <Lista clase={c} esHoy={c.localDate === ventana.hoy} reservar={reservar} />
+          ) : (
+            <>
+              <Tropiezo icono={<Users aria-hidden />} titulo="Nadie ha reservado esta clase." accion={reservar} className="lg:px-2 lg:py-14" />
+              <EnEspera fila={c.fila} />
+            </>
+          )}
         </>
       )}
       {/* Su propia hoja (A6); montada mientras exista la entrada, para que baje con lo suyo aunque la clase termine. */}
@@ -121,7 +132,7 @@ function Cabecera({ clase: c, soloSuyas }: { clase: ClaseEquipo; soloSuyas: bool
   const { ahora } = useContextoDeClases();
   const cancelada = c.status === 'cancelada';
   const a = c.acceso;
-  const llena = c.ocupados >= c.lugares.length;
+  const llena = !hayLugarLibre(c); // como su tarjeta: lo apartado para la espera no está libre
   return (
     <header className={cn('relative flex items-center gap-4 rounded-[1.5rem] bg-arena p-4 text-ink', soloSuyas && 'max-lg:flex-col max-lg:gap-2.5 max-lg:text-center')}>
       {!soloSuyas && <FotoDeCoach coach={c.coach} gris={cancelada} />}
@@ -140,8 +151,11 @@ function Cabecera({ clase: c, soloSuyas }: { clase: ClaseEquipo; soloSuyas: bool
           )}
         </p>
         <h2
+          // Recibe el foco al abrirse donde toma el lugar del día (`useDondeIba`); no es un control: sin aro.
+          {...{ [FOCO_HIJA]: true }}
+          tabIndex={-1}
           className={cn(
-            'font-heading text-[2.25rem] leading-[1.05] font-normal tracking-[-.02em] lg:text-[2rem] lg:leading-[1.05]',
+            'outline-none font-heading text-[2.25rem] leading-[1.05] font-normal tracking-[-.02em] lg:text-[2rem] lg:leading-[1.05]',
             soloSuyas && 'max-lg:text-[3.125rem] max-lg:leading-[1.05]',
             // .6 y no el .5 del dibujo: sobre arena, con .5 la letra grande no llega a 3:1.
             cancelada && 'line-through decoration-[1.5px] opacity-60',
@@ -334,6 +348,7 @@ function NotaDeClase({ clase: c, alCentro }: { clase: ClaseEquipo; alCentro: boo
   return (
     // El campo entra al abrirse (D-47); el error se mece una vez y toma el lugar del apoyo (D-54).
     <Entra className="flex w-full flex-col gap-1.5">
+      <PreguntaAlSalir cambios={notaCambiada(texto, c.nota)} />
       <label htmlFor={campo} className="text-[0.8125rem] font-medium">
         Nota para el equipo
       </label>
@@ -342,6 +357,7 @@ function NotaDeClase({ clase: c, alCentro }: { clase: ClaseEquipo; alCentro: boo
         <Textarea
           id={campo}
           autoFocus
+          readOnly={guardando}
           rows={3}
           value={texto}
           onChange={(e) => setTexto(cortarNota(e.target.value, NOTA_MAX))}
@@ -376,7 +392,9 @@ function NotaDeClase({ clase: c, alCentro }: { clase: ClaseEquipo; alCentro: boo
 
 /**
  * Los lugares, las alumnas, la fila de espera y los botones de abajo. La marca se ve al tocar, arriba y en su renglón a la
- * vez. A quien pasa lista, la cuenta va desde que se abre («0 de 4 llegaron»): con la primera marca no se mueve nada.
+ * vez. A quien pasa lista, la cuenta va desde que se abre («0 de 4 llegaron»): con la primera marca no se mueve nada. Al
+ * terminar, quien la pasa marca con «Llegó | Faltó» en cada renglón (decisión del usuario, 2026-12-11); por eso, si además
+ * corrige, no sale «Corregir la lista».
  */
 function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boolean; reservar: React.ReactNode }) {
   const { abrir } = useHojasDeClases();
@@ -385,22 +403,26 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
   const escritorio = useDesktop() === true;
   const [vista, setVista] = useState<string | null>(null);
   const reservas = useMemo(() => c.lugares.flatMap((l) => (l.reserva ? [{ lugar: l.reformer.number, r: l.reserva }] : [])), [c.lugares]);
-  const delServidor = useMemo(() => new Map<string, Marca>(reservas.map(({ r }) => [r.id, marcaDe(r)])), [reservas]);
+  const delServidor = useMemo(() => new Map<string, Marca>(reservas.map(({ r }) => [r.id, marcaDe(r, c.terminada)])), [reservas, c.terminada]);
   // Vuelve a lo que diga el servidor al terminar: `pasarListaAction` refresca la pantalla.
   const [marcas, ponerMarca] = useOptimistic(delServidor, (antes, n: { id: string; marca: Marca }) => new Map(antes).set(n.id, n.marca));
   // La que se acaba de marcar da un brinquito (`d-pop`); al abrir la clase, ninguna.
   const [brinca, setBrinca] = useState<string | null>(null);
   const [marcando, empezar] = useTransition();
   useGuardando(marcando);
+  const releer = useReleerConRed();
   const marcar = (id: string, marca: Marca) => {
     setBrinca(id);
     empezar(async () => {
       ponerMarca({ id, marca });
-      const r = await pasarListaAction({ bookingId: id, mark: marca ?? 'sin_marcar' }).catch(sinRed);
-      if (!r.ok) toast.error(r.message);
+      const r = await pasarListaAction({ bookingId: id, mark: marca ?? 'sin_marcar' }).catch(() => null);
+      if (r?.ok) return;
+      toast.error((r ?? sinRed()).message);
+      if (!r) releer(); // sin respuesta: pudo guardarse (y quizá no hay red: `releer` pregunta antes)
     });
   };
-  const corrige = corrigiendo && c.acceso.corregirLista;
+  const puedeCorregir = c.acceso.corregirLista && !c.acceso.pasarLista;
+  const corrige = c.terminada && (c.acceso.pasarLista || (corrigiendo && puedeCorregir));
   const llegaron = reservas.filter(({ r }) => marcas.get(r.id) === 'llego').length;
   const empezada = c.terminada || reservas.some(({ r }) => marcas.get(r.id) != null);
   return (
@@ -438,24 +460,10 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
           />
         ))}
       </ul>
-      {c.fila.length > 0 && (
-        <section aria-label="En espera" className="mt-1.5 flex flex-col gap-2">
-          <h3 className="text-[0.75rem] leading-[1.5] font-semibold tracking-[.2em] text-muted-ink uppercase">En espera</h3>
-          <ol className="flex flex-col gap-2">
-            {c.fila.map((f, i) => (
-              <li key={f.alumna.id} className="flex items-center gap-3 text-base">
-                <span aria-hidden className="grid size-[1.625rem] shrink-0 place-items-center rounded-full text-[0.8125rem] shadow-[inset_0_0_0_1px_var(--line-2)]">
-                  {i + 1}
-                </span>
-                <span className="min-w-0 wrap-anywhere">{nombreCorto(f.alumna)}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-      {(c.acceso.corregirLista || reservar) && (
+      <EnEspera fila={c.fila} />
+      {(puedeCorregir || reservar) && (
         <div className="mt-3.5 flex flex-wrap gap-2.5 lg:justify-center">
-          {c.acceso.corregirLista && (
+          {puedeCorregir && (
             <Button variant="secondary" className={CABE} onClick={() => setCorrigiendo((x) => !x)}>
               {corrige ? <Check aria-hidden className="size-[1.125rem]" /> : <Pencil aria-hidden className="size-[1.125rem]" />}
               {corrige ? 'Listo' : 'Corregir la lista'}
@@ -465,6 +473,26 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
         </div>
       )}
     </>
+  );
+}
+
+/** La fila de espera, en su orden; también cuando nadie tiene reserva. */
+function EnEspera({ fila }: { fila: ClaseEquipo['fila'] }) {
+  if (fila.length === 0) return null;
+  return (
+    <section aria-label="En espera" className="mt-1.5 flex flex-col gap-2">
+      <h3 className="text-[0.75rem] leading-[1.5] font-semibold tracking-[.2em] text-muted-ink uppercase">En espera</h3>
+      <ol className="flex flex-col gap-2">
+        {fila.map((f, i) => (
+          <li key={f.alumna.id} className="flex items-center gap-3 text-base">
+            <span aria-hidden className="grid size-[1.625rem] shrink-0 place-items-center rounded-full text-[0.8125rem] shadow-[inset_0_0_0_1px_var(--line-2)]">
+              {i + 1}
+            </span>
+            <span className="min-w-0 wrap-anywhere">{nombreCorto(f.alumna)}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -504,6 +532,7 @@ type RenglonProps = {
   /** La lista ya empezó y la clase no termina: la que no tiene marca dice «Aún no». */
   pendiente: boolean;
   brinca: boolean;
+  /** Con la pista «Llegó | Faltó»: al corregir y, a quien pasa lista, en cuanto termina la clase. */
   corrige: boolean;
   /** Abierta en la lista (computadora); en celular, sin valor: abre su hoja. */
   abierta: boolean | undefined;
@@ -514,19 +543,19 @@ type RenglonProps = {
 /**
  * Una alumna en la lista (`d-al`, libre-d.css:214-222 y 230-236): en celular, su tarjeta; en computadora, un renglón. Su
  * nombre abre lo suyo; a la derecha, el círculo con que la coach marca que llegó (`c-lle`, libre-c.css:221-223), lo que
- * dice la lista a quien solo la ve, o la pista al corregirla. Abierta en computadora (`.d-al.ab`, p1-linea.css:162-165):
- * en su cuadro blanco, con lo suyo abajo, y el renglón siguiente sin raya.
+ * dice la lista a quien solo la ve, o la pista. De su salud, solo que hay algo que cuidar; qué, al tocarla. Abierta en
+ * computadora (`.d-al.ab`, p1-linea.css:162-165): en su cuadro blanco, con lo suyo abajo, y el renglón siguiente sin raya.
  */
 function RenglonAlumna({ clase: c, reserva: r, lugar, esHoy, marca, pendiente, brinca, corrige, abierta, alAbrir, alMarcar }: RenglonProps) {
   const nombre = nombreCorto(r.alumna);
   const marcaAqui = c.acceso.pasarLista && !corrige;
   // Con el círculo no hay dónde leer «Faltó» (solo dice si llegó): va con sus señas.
   const senas = senasDe(r, esHoy);
-  const salud = textoDeSalud(r.salud);
+  const cuidar = textoDeSalud(r.salud) !== null;
   return (
     <li
       className={cn(
-        'group/al flex flex-wrap items-center gap-x-2 rounded-[1.375rem] bg-surface py-1 pr-3 pl-1.5 shadow-card lg:rounded-none lg:border-t lg:border-line lg:bg-transparent lg:p-0 lg:shadow-none',
+        'flex flex-wrap items-center gap-x-2 rounded-[1.375rem] bg-surface py-1 pr-3 pl-1.5 shadow-card lg:rounded-none lg:border-t lg:border-line lg:bg-transparent lg:p-0 lg:shadow-none',
         abierta && 'lg:-mx-3.5 lg:my-2 lg:rounded-[1.375rem] lg:border-t-0 lg:bg-surface lg:px-3.5 lg:pt-0.5 lg:pb-3.5 lg:shadow-card lg:[&+li]:border-t-0',
       )}
     >
@@ -549,17 +578,10 @@ function RenglonAlumna({ clase: c, reserva: r, lugar, esHoy, marca, pendiente, b
               {senas.join(' · ')}
             </span>
           )}
-          {salud && (
+          {cuidar && (
             <span className="flex items-start gap-1.5 text-[0.875rem] text-muted-ink">
               <Heart aria-hidden className="size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
-              <span className="line-clamp-2">
-                {/* Abierta, abajo ya dice qué: aquí solo la seña, como en el dibujo (en cuanto llegó lo suyo). */}
-                <span className="hidden group-has-[[data-detalle]]/al:inline">Algo que cuidar</span>
-                <span className="group-has-[[data-detalle]]/al:hidden">
-                  <span className="sr-only">Cuidar: </span>
-                  {salud}
-                </span>
-              </span>
+              Algo que cuidar
             </span>
           )}
         </span>

@@ -973,6 +973,15 @@ async function main() {
         }
         if (!conLugar && !diasSinLugar.includes(d)) diasSinLugar.push(d);
       }
+
+      // Ya terminada, pero de hoy: una clase de Angelia que el reloj ya cerró (`closedAt`: vale a cualquier hora, también
+      // pasada la medianoche). Su lista la marca la coach con «Llegó | Faltó» (Vera) y la corrige Gerencia (Zulma), sin tocar
+      // `pasado`, que B6 cuenta. Va después de lo de arriba: no mueve la hora de ninguna otra.
+      const acabo = await libreC(new Date(Math.max(ahora.getTime() - 75 * 60_000, instanteC(hoy, '00:00').getTime())));
+      const terminada = await claseC(acabo, angeliaC);
+      await db.update(classSession).set({ closedAt: ahora }).where(eq(classSession.id, terminada));
+      for (const [i, name] of ['Vera', 'Zulma'].entries()) await directaC(await alumnaC(name), terminada, i, 'tomada');
+      clasesJson.terminada = datoDeClase(terminada, acabo);
     }
     mkdirSync('tests/e2e/.auth', { recursive: true });
     writeFileSync('tests/e2e/.auth/espera.json', JSON.stringify(casos));
@@ -1092,6 +1101,10 @@ async function main() {
       const rosa = await alumnaC('Rosa');
       const nadia = await alumnaC('Nadia', '8');
       await db.insert(creditMovement).values({ packageId: nadia.packageId, studentId: nadia.id, delta: -8, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba de Clases: sus 8 clases ya tomadas' });
+      // Lo que `clases-reservar.spec.ts` (B9) sí reserva: un sábado propio, con sus alumnas. Ninguna otra prueba lo usa.
+      const diaGasta = addDays(trasArmado, 5);
+      const gasta = await misC(diaGasta, ['08:00', '09:00', '10:00', '11:00']);
+      for (const name of ['Wendy', 'Wanda', 'Yola', 'Yuri', 'Abril', 'Zoe', 'Zaira']) await alumnaC(name);
 
       // Los totales de la semana pasada, contados en la base al final (las clases pasadas del 2d cambian con el día en que se
       // prepara): `clases`, las programadas; `reservas`, las `tomada`, `falta` y `reservada`; `llegaron`, `tomada`; `faltas`,
@@ -1122,6 +1135,7 @@ async function main() {
         sinAbrir: nombreC(sinAbrir),
         semanaAbrir: { lunes: lunesAbrir, comparte },
         reservar: { ...nombreC(diaReservar), libre: res['09:00'], llena: res['10:00'] },
+        reservarGasta: { ...nombreC(diaGasta), primera: { computadora: gasta['08:00'], telefono: gasta['09:00'] }, ganado: gasta['10:00'], corte: gasta['11:00'] },
         cambios: { ...nombreC(diaCambios), cancelar: cam['08:00'], mover: { ...cam['18:00'], a: '12:00' }, coach: cam['19:00'] },
         cerrar: { ...nombreC(diaCerrar), clases: cer },
         cerradoTarde: { ...nombreC(diaTarde), vacia: ct['08:00'], cancelada: ct['09:00'] },

@@ -99,6 +99,12 @@ export async function revisarAccesibilidad(page: Page, include?: string) {
   }).toPass({ timeout: 15_000 });
 }
 
+/** Espera a que termine lo que entra (`Entra`, una tarjeta tras otra): hasta entonces cada pieza está unos píxeles abajo de su lugar. */
+export async function yaEntro(page: Page) {
+  // Las que se repiten sin fin (cargas, latidos) no terminan nunca.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations === 1).map((a) => a.finished.catch(() => undefined))));
+}
+
 /** Nada se sale de su pieza ni de `zona` (el día, la clase), ninguna palabra queda cortada y, dentro de una pieza, nada se encima. */
 export async function nadaCortado(zona: Locator, piezas = 'a, button, p, h1, h2') {
   const fallas = await zona.evaluate((raiz, cuales) => {
@@ -144,7 +150,9 @@ export const CLASES_E2E = {
     tardeRegresa: 'Ana Clases', tardeDescuenta: 'Pía Clases', ilimitado: 'Ilse Clases', enEspera: 'Lola Clases',
     aTiempo: 'Bety Clases', conLugar: 'Gina Clases', paraReservar: 'Rosa Clases', sinClases: 'Nadia Clases',
     pasadoFalto: 'Norma Clases', cancelar: ['Hilda Clases', 'Iris Clases'], cerrar: 'Juana Clases',
-    listaCerrada: 'Tania Clases',
+    listaCerrada: 'Tania Clases', terminada: 'Vera Clases', porCorregir: 'Zulma Clases',
+    /** Las que quedan reservadas en `reservarGasta` (B9). */
+    gastan: { computadora: 'Wendy', telefono: 'Wanda', corte: ['Yola', 'Yuri', 'Abril'], ganado: ['Zoe', 'Zaira'] },
   },
   /** Lo que dice la clase de `lista` en su nota del equipo. */
   nota: 'Clara llega 10 minutos antes.',
@@ -164,6 +172,8 @@ type DiaE2E = { dia: string; nombre: string };
 export type DatosClases = {
   hoy: string; lunes: string; vistaHasta: string; armadoHasta: string;
   lista: ClaseE2E;
+  /** De hoy y ya terminada, de Angelia, con Vera y Zulma: las dos llegaron. */
+  terminada: ClaseE2E;
   tarde: ClaseE2E & { reservas: Record<'ana' | 'pia' | 'ilse' | 'rocio' | 'sara', string>; alumnas: Record<'ana' | 'pia' | 'ilse' | 'rocio' | 'sara', string> };
   aTiempo: ClaseE2E & { reserva: string; alumna: string };
   pasado: DiaE2E & {
@@ -178,6 +188,8 @@ export type DatosClases = {
   /** `comparte`: algún día de `abrirYa`, `agregar` o `sinAbrir` cae en esta semana (regla 10). */
   semanaAbrir: { lunes: string; comparte: boolean };
   reservar: DiaE2E & { libre: ClaseE2E; llena: ClaseE2E };
+  /** Un sábado solo para lo que sí se reserva (B9): sus cuatro clases empiezan vacías. `primera`, una por tamaño. */
+  reservarGasta: DiaE2E & { primera: Record<'computadora' | 'telefono', ClaseE2E>; ganado: ClaseE2E; corte: ClaseE2E };
   cambios: DiaE2E & { cancelar: ClaseE2E; mover: ClaseE2E & { a: string }; coach: ClaseE2E };
   cerrar: DiaE2E & { clases: Record<'08:00' | '09:00' | '18:00' | '19:00', ClaseE2E> };
   cerradoTarde: DiaE2E & { vacia: ClaseE2E; cancelada: ClaseE2E };

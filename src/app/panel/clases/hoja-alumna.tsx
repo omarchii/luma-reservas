@@ -54,7 +54,7 @@ export function HojaAlumna({ hoja, open, onOpenChange }: PropsDeHoja<'alumna'>) 
 
 /**
  * En computadora (bloque 1, p6): lo de la alumna abierta en la lista de la clase (`.d-al.ab .b1-fi`, p1-linea.css:143 y
- * 162-165): su paquete, su salud, su teléfono y los círculos, en letra 14. `data-detalle` avisa al renglón que ya llegó.
+ * 162-165): su paquete, su salud, su teléfono y los círculos, en letra 14.
  */
 export function AlumnaEnLaLista({ clase, reserva }: { clase: ClaseEquipo; reserva: ReservaEquipo }) {
   const { permisos, ahora } = useContextoDeClases();
@@ -77,7 +77,7 @@ export function AlumnaEnLaLista({ clase, reserva }: { clase: ClaseEquipo; reserv
     entradas,
   });
   return (
-    <div data-detalle="" className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <DetalleAlumnaClase datos={datos} pila={reserva.alumna.name} className="text-[0.875rem]" />
       <Circulos
         acciones={acciones}

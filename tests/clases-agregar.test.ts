@@ -66,9 +66,9 @@ describe('agregar una clase (spec 6.2, abrir6)', () => {
   it('el renglón de las tachadas (tabla de la sección 3)', () => {
     expect(pieTachadas(conHueco.horas, false)).toBe('Las tachadas ya tienen clase.');
     expect(pieTachadas(conHueco.horas, true)).toBe('Las tachadas ya pasaron o ya tienen clase.');
-    expect(pieTachadas(lleno.horas, false)).toBe('Las horas de siempre ya tienen clase este día. Las tachadas ya tienen clase.');
+    expect(pieTachadas(lleno.horas, false)).toBe('Las horas del horario normal ya tienen clase. Elige otra.');
     // Hoy pudieron pasar sin tener clase.
-    expect(pieTachadas(lleno.horas, true)).toBe('Ya no quedan horas de siempre. Las tachadas ya pasaron o ya tienen clase.');
+    expect(pieTachadas(lleno.horas, true)).toBe('Las horas del horario normal ya están ocupadas o ya pasaron. Elige otra.');
     // Sin ninguna tachada no hay qué explicar.
     expect(pieTachadas(cuadro([]).horas, false)).toBeNull();
     expect(pieTachadas(cuadro([]).horas.map((h) => ({ ...h, deSiempre: false })), false)).toBeNull();
