@@ -1,11 +1,11 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { ALUMNA, NUEVA_CEL, OFERTA_COMPU, PANEL_URL, abrirUnaClase, correoDe, cuentaNueva, entrarComo, escribirCodigo, esComputadora, llenarDatos, pedirCodigo, visit } from './alumna-helpers';
+import { ALUMNA, NUEVA_CEL, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, PANEL_URL, abrirUnaClase, correoDe, cuentaNueva, entrarComo, escribirCodigo, esComputadora, llenarDatos, pedirCodigo, visit } from './alumna-helpers';
 import { fotoFija } from './capturas-comun';
 
 // Las fotos que le faltaban a la red para la 4c (la app de las alumnas, D-60 a D-63): las pantallas que el dibujo de la 3e
 // pone a 360, 768, 1024 y 1440 px, más la 404 del panel. Los otros archivos de capturas toman 390 y 1280; éste suma los
-// anchos que no tenían, con lo que la app enseña hoy. Los estados que todavía no existen (la casilla de Términos, la oferta
-// que flota, las dos 404 nuevas) los suma la tarea que los construye. Solo con CAPTURAS=1; quedan en fidelidad/alumna/
+// anchos que no tenían, con lo que la app enseña hoy. Los estados que todavía no existen (la casilla de Términos, las dos
+// 404 nuevas) los suma la tarea que los construye. Solo con CAPTURAS=1; quedan en fidelidad/alumna/
 // (no va a git), como `4c-<nombre>-<ancho>.png`.
 //
 // Se corre sola, con su propia base recién preparada:
@@ -257,7 +257,47 @@ test.describe('a 1024, con Sofía', () => {
     await visit(page, '/mis-clases');
     await foto(page, 'mis-clases');
   });
+
+  test('a 1440, el horario de la semana', async ({ page }, info) => {
+    solo(info, 'alumna-computadora');
+    await ancho(page, 1440);
+    await visit(page, '/');
+    await page.getByRole('button', { name: 'Ver la semana' }).filter({ visible: true }).click();
+    await foto(page, 'horario-semana');
+    await page.getByRole('button', { name: 'Ver el día' }).filter({ visible: true }).click();
+  });
 });
+
+// --- El aviso que flota al llegar al horario con un lugar esperándola (D-63), a los cinco anchos ---
+
+for (const [proyecto, anchos, dos] of [
+  ['alumna-telefono', [390, 768], OFERTA_CEL],
+  ['alumna-computadora', [1024, 1280, 1440], OFERTA_COMPU],
+] as const) {
+  for (const [cual, sesion] of [
+    ['uno', OFERTA_SIN],
+    ['dos', dos],
+  ] as const) {
+    test.describe(`su lugar liberado flota en el horario: ${cual} (${proyecto})`, () => {
+      test.use({ storageState: sesion });
+      test('el aviso', async ({ page }, info) => {
+        solo(info, proyecto);
+        await ancho(page, anchos[0]);
+        await visit(page, '/');
+        // Primero la ventana de cada lugar; con la ✕, sale el aviso.
+        for (let i = 0; i < (cual === 'dos' ? 2 : 1); i++) await page.getByRole('dialog').getByRole('button', { name: 'Cerrar y decidir después' }).click();
+        const aviso = page.locator('[data-aviso-oferta]');
+        await expect(aviso).toBeVisible();
+        // Se queda mientras el cursor está encima: se avisa sin mover el de verdad, para que el botón no salga «al pasar».
+        await aviso.dispatchEvent('pointerover');
+        for (const w of anchos) {
+          await ancho(page, w);
+          await foto(page, `horario-flota-${cual}`);
+        }
+      });
+    });
+  }
+}
 
 test.describe('a 1024, con su lugar liberado', () => {
   test.use({ storageState: OFERTA_COMPU });
@@ -267,7 +307,7 @@ test.describe('a 1024, con su lugar liberado', () => {
     await ancho(page, 1024);
     await visit(page, '/');
     await expect(page.getByRole('dialog').getByRole('heading', { name: 'Se liberó tu lugar.' })).toBeVisible();
-    // Al abrir la app sale la ventana del lugar liberado (hoy; la oferta que flota la cambia, y su foto la saca esa tarea).
+    // Al abrir la app sale la ventana del lugar liberado; el aviso que flota, al cerrarla (abajo).
     await foto(page, 'horario-liberado');
     await visit(page, '/mis-clases');
     await expect(page.getByRole('heading', { name: /^Se liberó tu lugar/ }).filter({ visible: true }).first()).toBeVisible();
