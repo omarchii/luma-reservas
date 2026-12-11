@@ -82,12 +82,16 @@ export function QuitarPausa({ requestId, venceSiQuita, sinEmpezar, onHecho }: { 
   return (
     // Mientras la quita no se cierra (ni con Esc ni arrastrándola): sin `onClose`, la hoja no se deja cerrar.
     <ASheet open onClose={pending ? undefined : cerrar} size="ventana">
-      {/* `.hoja.d2-ca .hoja-c`: el renglón chico y el título al centro, con 40 px a los lados para la ✕. Los dos llevan 8 más
-          en celular (48: la ✕ de 44 y un respiro) para no tocarla a 360 y 390: «Tu paquete está en pausa» llegaba a 4 px de
-          la ✕ a 360 (C8 mis-clases-6); ahí baja a dos renglones parejos. */}
-      <div className="relative flex flex-col items-center gap-2 px-10 text-center">
-        <p className={cn(ET, 'px-2 text-balance lg:px-0')}>{t.eyebrow}</p>
-        <Dialog.Title ref={titulo} tabIndex={-1} className="px-2 font-heading text-[24px] leading-[1.1] font-normal text-ink outline-none lg:px-0 lg:text-[28px]">
+      {/* `.hoja.d2-ca .hoja-c`: el renglón chico y el título al centro, con 48 px a los lados en celular y tableta (la ✕ de
+          44 y un respiro: a 360 «Tu paquete está en pausa» llegaba a 4 px de ella, C8 mis-clases-6) y 40 en computadora. En
+          celular el título va en dos renglones parejos, de 9em como máximo (B7); en la ventana, en uno. */}
+      <div className="relative flex flex-col items-center gap-2 px-12 text-center lg:px-10">
+        <p className={cn(ET, 'text-balance')}>{t.eyebrow}</p>
+        <Dialog.Title
+          ref={titulo}
+          tabIndex={-1}
+          className="font-heading text-[24px] leading-[1.1] font-normal text-ink outline-none max-[600px]:max-w-[9em] max-[600px]:text-balance lg:text-[28px]"
+        >
           {t.title}
         </Dialog.Title>
         <Dialog.Close
