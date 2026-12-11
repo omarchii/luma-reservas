@@ -254,7 +254,7 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
           {resendFailed ? <ASinInternet id="reenvio-falla" /> : null}
         </div>
       ) : null}
-      {/* `.entre.f2-re`: 14 px arriba, y las dos ligas juntas al centro (en computadora, a los lados). */}
+      {/* `.entre.f2-re`: 14 px arriba, y las dos ligas juntas al centro. */}
       <div className={cn('mt-3.5 flex flex-col gap-2', BLOQUE_CODIGO)}>
         <div className={LIGAS_CODIGO}>
           {/* Con un código equivocado la cuenta atrás sigue, como en el dibujo (`mal`): pedir otro llega al terminar. */}

@@ -11,8 +11,8 @@ import { cn } from '@/lib/utils';
  */
 export const BLOQUE_CODIGO = 'w-full min-[600px]:max-lg:mx-auto min-[600px]:max-lg:max-w-[376px]';
 
-/** El renglón de las dos ligas bajo las casillas: juntas al centro, a 40 px; en computadora, una en cada orilla (D-60). */
-export const LIGAS_CODIGO = 'flex flex-wrap items-center justify-center gap-x-10 lg:justify-between lg:gap-x-3';
+/** El renglón de las dos ligas bajo las casillas: juntas al centro, a 40 px, en todos los anchos (D-60). */
+export const LIGAS_CODIGO = 'flex flex-wrap items-center justify-center gap-x-10';
 
 type Props = {
   value: string;
