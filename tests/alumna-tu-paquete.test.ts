@@ -69,7 +69,7 @@ describe('tu paquete en el boleto', () => {
   it('una pausa aceptada que todavía no empieza: el boleto igual y «Pausa aceptada» con sus fechas, como Mis clases (revisión C3)', () => {
     const v = vista([enPausa('2026-12-08', '2026-12-15')]);
     expect(v).toMatchObject({ titulo: 'clases te quedan', apagado: false });
-    expect(v.estado).toEqual({ texto: 'Pausa aceptada', detalle: 'Del 8 al 15 de diciembre. Esos días no corren y no podrás reservar.', href: '/mis-clases' });
+    expect(v.estado).toEqual({ texto: 'Pausa aceptada', detalle: 'Del 8 al 15 de diciembre.', href: '/mis-clases' });
     expect(ids(v)).toEqual(['movimientos']);
   });
 
@@ -345,7 +345,7 @@ describe('tu paquete, desde la base', () => {
     await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, at(HOY, '11:00'));
     const aceptada = (await loadTuPaquete(db, sofia, at(HOY, '12:00'))).vista;
     // Aceptada y sin empezar: el boleto igual (ya con los 8 días de la pausa en la fecha).
-    expect(aceptada).toMatchObject({ titulo: 'clases te quedan', sub: 'de 12 · vence 7 ene', estado: { texto: 'Pausa aceptada', detalle: 'Del 8 al 15 de diciembre. Esos días no corren y no podrás reservar.' } });
+    expect(aceptada).toMatchObject({ titulo: 'clases te quedan', sub: 'de 12 · vence 7 ene', estado: { texto: 'Pausa aceptada', detalle: 'Del 8 al 15 de diciembre.' } });
     expect((await loadTuPaquete(db, sofia, at('2026-12-10', '09:00'))).vista).toMatchObject({ titulo: 'clases, en pausa', apagado: true, estado: { texto: 'En pausa · sigue el 16 dic' } });
     expect((await loadTuPaquete(db, sofia, at('2026-12-16', '09:00'))).vista).toMatchObject({ titulo: 'clases te quedan', estado: null });
   });

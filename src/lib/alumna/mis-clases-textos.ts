@@ -183,11 +183,11 @@ const pausaFechas = (from: string, to: string) => `${mayuscula(rangoCorto(from, 
 
 /**
  * Una pausa aceptada que todavía no empieza (decidido por el usuario el 2026-12-04, revisión C3): hoy sus días sí corren
- * y sí puede reservar, así que no se dice «En pausa». Va en Congelar y en el boleto de Paquetes; en Mis clases van solo las
+ * y sí puede reservar, así que no se dice «En pausa». En Congelar, en el boleto de Paquetes y en Mis clases van solo las
  * fechas (aprobado por el usuario el 2026-12-11).
  */
 export function pausaAceptadaTexto(from: string, to: string): string {
-  return `${pausaFechas(from, to)} ${from === to ? 'Ese día no corre' : 'Esos días no corren'} y no podrás reservar.`;
+  return pausaFechas(from, to);
 }
 
 /** Lo que dice la tarjeta del paquete en Mis clases en el lugar de «Vence el…», con el copo (D-63). */
