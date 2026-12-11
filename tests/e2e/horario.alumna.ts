@@ -43,6 +43,23 @@ test.describe('El horario con cuenta', () => {
     await revisarAccesibilidad(page);
   });
 
+  // D-63: con el menú angosto (menos de 1200) la columna del saludo baja de 372 a 280 para que mande el horario.
+  test('la columna del saludo: 280 con el menú angosto y 372 con el menú abierto', async ({ page }) => {
+    test.skip(!esComputadora(page), 'La columna es de computadora');
+    await visit(page, '/');
+    const columna = page.getByRole('complementary', { name: 'Tu día' });
+    const saludo = columna.getByRole('heading', { level: 2 }).first();
+    for (const [w, mide, letra] of [[1024, 280, '22px'], [1199, 280, '22px'], [1200, 372, '28px'], [1440, 372, '28px']] as const) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await expect.poll(async () => Math.round((await columna.boundingBox())!.width), { message: `a ${w}` }).toBe(mide);
+      await expect(saludo).toHaveCSS('font-size', letra);
+      // Nada se sale de la columna ni se corta.
+      expect(await columna.evaluate((c) => c.scrollWidth - c.clientWidth), `a ${w}`).toBe(0);
+    }
+    await page.setViewportSize({ width: 1024, height: 900 });
+    expect((await saludo.boundingBox())!.height, 'el saludo, en un renglón').toBeLessThan(30);
+  });
+
   // C8 (revisión de la tanda 10, menor 1): con «10:00» y «Reservas cerradas», a 360 el estado se salía 8.9 px en el relleno
   // de la tarjeta. Como «Tu lugar te espera», sin lugar baja a dos renglones y queda dentro de sus 16 px.
   test('por día a 360: «Reservas cerradas» con «10:00» queda dentro de la tarjeta; a 390 en un renglón', async ({ page }) => {
@@ -129,6 +146,23 @@ test.describe('El horario con cuenta', () => {
     await expect(page).not.toHaveURL(/coach=/);
     await expect(page.getByRole('button', { name: 'Elegir coach' })).toBeVisible();
     await revisarAccesibilidad(page);
+  });
+
+  // D-63: con el menú angosto (menos de 1200) la columna del saludo baja de 372 a 280 para que mande el horario.
+  test('la columna del saludo: 280 con el menú angosto y 372 con el menú abierto', async ({ page }) => {
+    test.skip(!esComputadora(page), 'La columna es de computadora');
+    await visit(page, '/');
+    const columna = page.getByRole('complementary', { name: 'Tu día' });
+    const saludo = columna.getByRole('heading', { level: 2 }).first();
+    for (const [w, mide, letra] of [[1024, 280, '22px'], [1199, 280, '22px'], [1200, 372, '28px'], [1440, 372, '28px']] as const) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await expect.poll(async () => Math.round((await columna.boundingBox())!.width), { message: `a ${w}` }).toBe(mide);
+      await expect(saludo).toHaveCSS('font-size', letra);
+      // Nada se sale de la columna ni se corta.
+      expect(await columna.evaluate((c) => c.scrollWidth - c.clientWidth), `a ${w}`).toBe(0);
+    }
+    await page.setViewportSize({ width: 1024, height: 900 });
+    expect((await saludo.boundingBox())!.height, 'el saludo, en un renglón').toBeLessThan(30);
   });
 
   test('Tu cuenta trae el pase con tu saldo', async ({ page }) => {

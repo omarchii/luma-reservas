@@ -43,7 +43,8 @@ export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', ov
     avisaOferta ? ofertasDeLaCarga(alumna.id) : [],
   ]);
   return (
-    <AppColumns rail={rail ?? <RailInicio alumna={alumna} now={now} />} railLabel={railLabel} railDesktopOnly>
+    // D-63: la del saludo mide 280 con el menú angosto; la de Elegir lugar (`rail`) trae los reformers y se queda en 372.
+    <AppColumns rail={rail ?? <RailInicio alumna={alumna} now={now} />} railLabel={railLabel} railDesktopOnly railCompacto={rail ? undefined : 'menu-angosto'}>
       {encabezado ?? <CabeceraCel>{horario.days.length > 0 ? <CoachButton coaches={horario.coaches} days={horario.days} /> : null}</CabeceraCel>}
       {avisaOferta ? <OfertaFlota ofertas={ofertas} ahora={now.toISOString()} /> : null}
       <HorarioView

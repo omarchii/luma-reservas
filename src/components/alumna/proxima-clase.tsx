@@ -17,6 +17,7 @@ export function ProximaClase({
   idTitulo,
   nivel: Titulo = 'h3',
   className,
+  compacta = false,
   children,
 }: {
   proxima: Proxima | null;
@@ -24,6 +25,8 @@ export function ProximaClase({
   /** El nivel del título: h3 en la columna del horario, h2 en Tu cuenta. */
   nivel?: 'h2' | 'h3';
   className?: string;
+  /** En la columna de 280 px, la del menú angosto (menos de 1200): foto y hora más chicas, coach y reformer en dos renglones (D-63). */
+  compacta?: boolean;
   /** Lo que dice la tarjeta cuando no hay clase reservada. */
   children?: ReactNode;
 }) {
@@ -34,14 +37,16 @@ export function ProximaClase({
       </Titulo>
       {p ? (
         <>
-          <div className="flex items-center gap-4">
-            <CoachAvatar coach={p.coach} size="l" />
+          <div className={cn('flex items-center gap-4', compacta && 'lg:max-[1200px]:gap-3')}>
+            <CoachAvatar coach={p.coach} size="l" className={cn(compacta && 'lg:max-[1200px]:h-[74px] lg:max-[1200px]:w-14')} />
             <span className="flex min-w-0 flex-col gap-[3px]">
-              <Hora time={p.time} />
-              <b className="font-medium">{p.day.title}</b>
+              <Hora time={p.time} className={cn(compacta && 'lg:max-[1200px]:text-[26px]')} />
+              <b className={cn('font-medium', compacta && 'lg:max-[1200px]:text-base')}>{p.day.title}</b>
               <span className="text-sm text-(--a-txt2)">
-                Con {p.coach.short} · reformer {p.reformer}
+                Con {p.coach.short}
+                <span className={cn(compacta && 'lg:max-[1200px]:hidden')}> · reformer {p.reformer}</span>
               </span>
+              {compacta ? <span className="hidden text-sm text-(--a-txt2) lg:max-[1200px]:block">Reformer {p.reformer}</span> : null}
             </span>
           </div>
           <Link href="/mis-clases" className={cn(aButton({ variant: 'outline', size: 'sm' }), 'self-start px-4')}>
