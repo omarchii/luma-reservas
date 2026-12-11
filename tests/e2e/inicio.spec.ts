@@ -304,8 +304,8 @@ test.describe('Hacer algo', () => {
 test.describe('Para celebrar hoy', () => {});
 
 test.describe('Las clases de hoy', () => {
-  /** La clase de hoy de la coach del Inicio (Valeria), que ya empezó: su liga en la lista, por su dirección («Te esperan» lleva a la misma). */
-  const suya = (page: Page) => page.locator(`main li > a[href="${hrefDeClase({ id: datosDelInicio().claseDeHoy.id, localDate: datosDelInicio().hoy })}"]`);
+  /** La clase de hoy de la coach del Inicio (Valeria), que ya empezó: su liga en esta sección, por su dirección («Pasa lista», de «Te esperan», lleva a la misma). */
+  const suya = (page: Page) => page.locator(`section[aria-labelledby="ini-clases"] a[href="${hrefDeClase({ id: datosDelInicio().claseDeHoy.id, localDate: datosDelInicio().hoy })}"]`);
   const titulo = (proyecto: string) => (proyecto === 'computadora' ? 'Las clases de hoy' : 'Las clases que siguen');
 
   test.describe('Gerencia', () => {

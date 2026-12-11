@@ -132,6 +132,8 @@ describe('sin clases que enseñar', () => {
       expect(h).not.toMatch(/lg:hidden[^>]*>(?:(?!<\/div>).)*Hoy no hay clases/);
       expect(h).not.toContain('<li');
       expect(h).not.toContain('Ya terminaron');
+      // En Clases se ve qué pasó con ellas.
+      expect(h).toContain('Ver todo el día');
     }
   });
   it('terminó la mañana y se canceló la tarde: en celular ya terminaron; en computadora, todas, con la tarde tachada', () => {

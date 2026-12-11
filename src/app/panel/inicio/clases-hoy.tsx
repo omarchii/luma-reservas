@@ -40,6 +40,7 @@ export const VistaClases: Vista<'clases'> = ({ datos, quien, ahora }) => {
       {...titulosDeClases(quien)}
       liga={
         <>
+          {/* Con `datos` y no con `hay`: si se canceló todo, en Clases se ve qué pasó. */}
           {!esCoach && datos.length > 0 && liga(hrefDelDia(studioDate(ahora)), 'Ver todo el día', '-my-2 lg:hidden')}
           {/* Con 8 menos de lado, a 1024 cabe junto al título sin partirlo. */}
           {liga(HREF_SEMANA, 'Ver la semana', '-my-2.5 -ml-2 max-lg:hidden')}
