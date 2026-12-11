@@ -848,11 +848,12 @@ async function main() {
     // celular, y nada de esto sale en otra foto (son alumnas propias y sus clases caen en un día que todavía no se abre).
     // - `cap2d-pausada`: su único paquete, en pausa desde hoy. No es `cap2d-enpausa`: cada correo pide 5 códigos
     //   cada 15 minutos como mucho, y ese ya entra cuatro veces en las capturas del 2d.
-    // - `cap2d-unapausa`: dos paquetes a la vez y solo uno en pausa desde hoy («En pausa · sigue el…» con su nombre, E5).
+    // - `cap2d-unapausa`: dos paquetes a la vez y solo uno en pausa desde hoy («sigue el…» en su renglón, B2).
+    // - `cap4c-<caso>`: varios paquetes con pausa, en revisión o por empezar (B2 y D-63; capturas-4c).
     // - `cap2e-yatomado-<ancho>`: un lugar liberado, para «Ya tomaste este lugar» (D-56; capturas-2e). Como los de Inés e
     //   Irene, en una clase propia del último día del horario de prueba, a las 23:39 y 23:43.
     if (process.env.CAPTURAS) {
-      const { reformer } = await import('../src/db/schema');
+      const { creditMovement, reformer, studentPackage } = await import('../src/db/schema');
       const { requestFreeze, resolveFreeze } = await import('../src/lib/booking/freeze');
       const { studioInstant } = await import('../src/lib/booking/time');
       for (const nombre of ['pausada', 'unapausa']) {
@@ -862,6 +863,31 @@ async function main() {
         if (nombre === 'unapausa') await grantPackage(db, sistema, { studentId: a.id, typeKey: '12', startsOn: hoy }, ahora);
         const { requestId } = await requestFreeze(db, { kind: 'alumna', id: a.id }, { studentId: a.id, packageId, fromDate: hoy, toDate: addDays(hoy, 4), reason: 'viaje' }, ahora);
         await resolveFreeze(db, sistema, { requestId, accept: true }, ahora);
+      }
+
+      // Cada paquete: su tipo, cuántas le quedan, desde cuándo, su estado y, si se lo cambió el estudio, su nombre.
+      type Cual = { tipo: string; quedan?: number; desde?: number; pausa?: number; revision?: true; nombre?: string };
+      const casos4c: Record<string, Cual[]> = {
+        revision: [{ tipo: '8', quedan: 2, pausa: 13 }, { tipo: '12', revision: true }],
+        dospausas: [{ tipo: '8', quedan: 2, pausa: 13 }, { tipo: '12', pausa: 14 }],
+        luego: [{ tipo: '8', quedan: 2, pausa: 13 }, { tipo: '12', desde: 7 }],
+        tres: [{ tipo: '8', quedan: 2, pausa: 13 }, { tipo: '12', revision: true }, { tipo: '16', pausa: 14 }],
+        ilimitado: [{ tipo: 'ilimitado', pausa: 13 }, { tipo: '12' }],
+        verano: [{ tipo: '8', quedan: 6, nombre: 'Verano' }, { tipo: '12', quedan: 9, nombre: '12 clases para toda la familia' }],
+      };
+      for (const [caso, paquetes] of Object.entries(casos4c)) {
+        const a = otra(`cap4c-${caso}@prueba.mx`, 'Sofía');
+        await db.insert(student).values(a);
+        for (const p of paquetes) {
+          const packageId = await grantPackage(db, sistema, { studentId: a.id, typeKey: p.tipo, startsOn: addDays(hoy, p.desde ?? -5) }, ahora);
+          const { classes } = (await db.select({ classes: studentPackage.classes }).from(studentPackage).where(eq(studentPackage.id, packageId)))[0];
+          if (p.quedan !== undefined) await db.insert(creditMovement).values({ packageId, studentId: a.id, delta: p.quedan - classes!, reason: 'ajuste', actorKind: 'sistema' });
+          if (p.nombre) await db.update(studentPackage).set({ name: p.nombre }).where(eq(studentPackage.id, packageId));
+          if (p.pausa === undefined && !p.revision) continue;
+          const [fromDate, toDate] = p.revision ? [addDays(hoy, 8), addDays(hoy, 15)] : [hoy, addDays(hoy, p.pausa!)];
+          const { requestId } = await requestFreeze(db, { kind: 'alumna', id: a.id }, { studentId: a.id, packageId, fromDate, toDate, reason: 'viaje' }, ahora);
+          if (!p.revision) await resolveFreeze(db, sistema, { requestId, accept: true }, ahora);
+        }
       }
 
       const [{ ultimoDia }] = await db.select({ ultimoDia: classSession.localDate }).from(classSession).orderBy(desc(classSession.startsAt)).limit(1);
