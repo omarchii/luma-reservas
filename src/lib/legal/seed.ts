@@ -14,7 +14,9 @@ export const LEGAL_TEXTS_START = {
   version: TERMS_VERSION,
   terminos: {
     actualizado: '2026-10-31',
-    intro: 'Bienvenida a LÜMA Pilates. Al utilizar nuestros servicios, aceptas estos términos y condiciones. Te invitamos a leerlos cuidadosamente antes de reservar tu primera clase.',
+    // Sin párrafo de entrada (D-62, 2026-12-11): se aceptan con la casilla al crear la cuenta. No cambia lo que se acepta: ni
+    // la versión ni la fecha se mueven.
+    intro: '',
     secciones: [
       {
         titulo: 'Reservaciones',

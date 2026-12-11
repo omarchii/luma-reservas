@@ -27,6 +27,14 @@ describe('los textos legales de arranque', () => {
     expect(DEFAULT_LEGAL_TEXTS.privacidad.actualizado).toBe('2026-12-05');
   });
 
+  // D-62: los Términos se aceptan con la casilla al crear la cuenta; su párrafo de entrada ya no hace falta.
+  it('Términos va sin párrafo de entrada; Privacidad conserva el suyo', () => {
+    expect(DEFAULT_LEGAL_TEXTS.terminos.intro).toBe('');
+    expect(DEFAULT_LEGAL_TEXTS.privacidad.intro).toMatch(/^En LÜMA Pilates, respetamos tu privacidad/);
+    expect(JSON.stringify(DEFAULT_LEGAL_TEXTS)).not.toContain('Bienvenida a LÜMA');
+    expect(legalTextsSchema.safeParse({ ...DEFAULT_LEGAL_TEXTS, privacidad: { ...DEFAULT_LEGAL_TEXTS.privacidad, intro: '' } }).success).toBe(false);
+  });
+
   it('Privacidad dice que lo de salud que se borra puede quedar un tiempo en las copias de seguridad, sin plazo', () => {
     const proteccion = DEFAULT_LEGAL_TEXTS.privacidad.secciones.find((s) => s.titulo === 'Protección de Datos')!;
     const texto = proteccion.bloques.map((b) => (b.tipo === 'parrafo' ? b.texto : '')).join(' ');
@@ -59,6 +67,15 @@ describe('leer y cargar', () => {
     const db = await createTestDb();
     await db.insert(setting).values({ key: LEGAL_TEXTS_KEY, value: { ...DEFAULT_LEGAL_TEXTS, version: '2027-01' } });
     expect((await getLegalTexts(db)).version).toBe('2027-01');
+  });
+
+  it('una entrada de Términos ya guardada se sigue leyendo', async () => {
+    const db = await createTestDb();
+    const terminos = { ...DEFAULT_LEGAL_TEXTS.terminos, intro: 'Bienvenida a LÜMA Pilates.' };
+    await db.insert(setting).values({ key: LEGAL_TEXTS_KEY, value: { ...DEFAULT_LEGAL_TEXTS, terminos, bases: { terminos: { intro: terminos.intro, secciones: terminos.secciones } } } });
+    const t = await getLegalTexts(db);
+    expect(t.terminos.intro).toBe('Bienvenida a LÜMA Pilates.');
+    expect(t.bases.terminos?.intro).toBe('Bienvenida a LÜMA Pilates.');
   });
 
   it('con una fila que no pasa el esquema, valen los de arranque y el registro dice dónde', async () => {

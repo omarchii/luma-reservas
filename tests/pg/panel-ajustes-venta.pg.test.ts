@@ -204,13 +204,13 @@ describe('textos legales', () => {
   it('dos cambios de fondo al mismo documento con la misma marca: uno guarda (versión nueva) y el otro choca', async () => {
     const antes = (await getLegalTexts(ctx.db)).version;
     const t = await documento('terminos');
-    const r = await overlap(holdTextos, [fondo(t, `${t.intro} Primera.`), fondo(t, `${t.intro} Segunda.`)], { inOrder: true });
+    const r = await overlap(holdTextos, [fondo(t, 'Primera.'), fondo(t, 'Segunda.')], { inOrder: true });
     expect(r.map((x) => x.status)).toEqual(['fulfilled', 'rejected']);
     expect(reason(r[1])).toBeInstanceOf(CambioMientrasError);
     const despues = await getLegalTexts(ctx.db);
     expect(despues.version).toBe(HOY);
     expect(despues.version).not.toBe(antes);
-    expect(despues.terminos.intro).toBe(`${t.intro} Primera.`);
+    expect(despues.terminos.intro).toBe('Primera.');
     for (const id of alumnas) {
       const p = await textosPendientes(ctx.db, id);
       expect(p.pendientes.map((x) => x.documento)).toEqual(['terminos']);
@@ -221,7 +221,7 @@ describe('textos legales', () => {
   it('Términos y Privacidad de fondo a la vez: las dos guardan en fila, cada una con su versión, y cada alumna tiene los dos pendientes', async () => {
     const terminos = await documento('terminos');
     const privacidad = await documento('privacidad');
-    const r = await overlap(holdTextos, [fondo(terminos, `${terminos.intro} Otra vez.`), fondo(privacidad, `${privacidad.intro} Nueva.`)], { inOrder: true });
+    const r = await overlap(holdTextos, [fondo(terminos, 'Otra vez.'), fondo(privacidad, `${privacidad.intro} Nueva.`)], { inOrder: true });
     expect(r.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled']);
     const t = await getLegalTexts(ctx.db);
     expect(t.version).toBe(`${HOY}.2`);
@@ -241,7 +241,7 @@ describe('textos legales', () => {
     expect(leida.pendientes.length).toBeGreaterThan(0);
     const t = await documento('terminos');
     const aceptar = () => aceptarTextos(ctx.newDb(), id, { version: leida.version, documentos: leida.pendientes.map((p) => p.documento) }, NOW);
-    const cambiar = fondo(t, `${t.intro} Al aceptar ${primero}.`);
+    const cambiar = fondo(t, `Al aceptar ${primero}.`);
     const r = await overlap<unknown>(holdTextos, primero === 'aceptar' ? [aceptar, cambiar] : [cambiar, aceptar], { inOrder: true });
     const [ra, rf] = primero === 'aceptar' ? r : [r[1], r[0]];
     expect(rf.status).toBe('fulfilled');

@@ -13,7 +13,7 @@ export const fondoSchema = z.object({
   version: z.string().min(1).max(40),
   /** Desde cuándo vale (día de Cancún): «Vale desde el 8 de diciembre». */
   desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  /** Los títulos de las partes que cambiaron («Introducción» si fue la introducción). Vacío si solo se quitaron secciones. */
+  /** Los títulos de las partes que cambiaron («Introducción» si fue la introducción). Vacío si solo se quitaron partes. */
   cambiaron: z.array(z.string().max(120)).max(31),
 });
 export type Fondo = z.output<typeof fondoSchema>;
@@ -37,12 +37,12 @@ function porLlave(secciones: Contenido['secciones']): [string, Contenido['seccio
 /**
  * Las partes que cambiaron de `base` a `nuevo`: «Introducción» si cambió, y las secciones nuevas o con otro contenido,
  * en el orden de `nuevo` (por su título; dos con el mismo título se comparan por su lugar entre las de ese título). Las
- * que se quitaron no cuentan (decidido por el usuario el 2026-12-08): la tarjeta nombra solo lo que la alumna puede leer
- * en el texto nuevo.
+ * que se quitaron no cuentan (decidido por el usuario el 2026-12-08), tampoco la introducción: la tarjeta nombra solo lo
+ * que la alumna puede leer en el texto nuevo.
  */
 export function partesQueCambiaron(base: Contenido, nuevo: Contenido): string[] {
   const antes = new Map(porLlave(base.secciones).map(([k, s]) => [k, marcaDe(s.bloques)]));
-  const partes = base.intro === nuevo.intro ? [] : [INTRODUCCION];
+  const partes = nuevo.intro && base.intro !== nuevo.intro ? [INTRODUCCION] : [];
   for (const [k, s] of porLlave(nuevo.secciones)) if (antes.get(k) !== marcaDe(s.bloques)) partes.push(s.titulo);
   return [...new Set(partes)];
 }

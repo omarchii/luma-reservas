@@ -58,8 +58,8 @@ function Bloque({ bloque, contacto }: { bloque: LegalBlock; contacto: StudioCont
 }
 
 /**
- * Términos y privacidad (pantalla D del 2f): las pestañas, que son ligas; el título, la fecha y la intro; y las
- * secciones. En celular, una por renglón, que se abre (todas cerradas al llegar). En computadora, todo corrido en
+ * Términos y privacidad (pantalla D del 2f): las pestañas, que son ligas; el título, la fecha y la intro, si la hay
+ * (Términos va sin ella, D-62); y las secciones. En celular, una por renglón, que se abre (todas cerradas al llegar). En computadora, todo corrido en
  * 620 px: cada sección con el id de `anclasDe`, que el índice de la derecha usa. Las dos formas van en el DOM y el ancho
  * esconde una. Sirve con y sin cuenta: quien la pone decide el marco.
  */
@@ -92,7 +92,7 @@ export function PoliticasCuerpo({ tab, doc, contacto }: { tab: PoliticasTab; doc
         <h1 className="font-heading text-[24px] leading-[1.1] tracking-normal lg:text-[40px] lg:tracking-[-0.025em]">{TITULO[tab]}</h1>
         <p className="text-sm leading-[1.45] text-(--a-txt2)">Última actualización: {doc.actualizadoTexto}</p>
       </div>
-      <p className="text-(--a-txt2)">{doc.intro}</p>
+      {doc.intro ? <p className="text-(--a-txt2)">{doc.intro}</p> : null}
 
       {/* Celular: una sección por renglón, que se abre. */}
       <div className="flex flex-col gap-2.5 lg:hidden">
