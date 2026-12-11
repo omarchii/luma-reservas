@@ -59,6 +59,8 @@ export function AModal({ open, onClose, className, closeButton = true, closeClas
               className={cn(
                 CERRAR_CIRCULO,
                 'absolute top-3 right-3 z-10 size-11',
+                // En tableta la de pantalla completa la lleva dentro de la columna de 560, a 12 de su orilla (D-60).
+                full && 'min-[600px]:max-lg:right-[calc(50%-280px+12px)]',
                 closeClassName,
               )}
             >

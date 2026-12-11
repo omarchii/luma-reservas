@@ -147,6 +147,12 @@ for (const [proyecto, ancho] of ANCHOS) {
           // En celular ocupa toda la pantalla.
           const caja = await ventana.boundingBox();
           expect(caja).toMatchObject({ x: 0, y: 0, width: 390, height: 844 });
+          // La ✕, a 12 de las orillas: de la pantalla en celular y, en tableta, de la columna de 560 (D-60: de 104 a 664).
+          const equis = async () => (await ventana.getByRole('button', { name: 'Cerrar' }).boundingBox())!;
+          expect(await equis()).toMatchObject({ x: 390 - 12 - 44, y: 12 });
+          await page.setViewportSize({ width: 768, height: 1024 });
+          await expect.poll(async () => (await equis()).x).toBe(664 - 12 - 44);
+          await page.setViewportSize({ width: 390, height: 844 });
         } else expect((await ventana.boundingBox())?.width).toBe(560);
         await expect(ventana.getByRole('button', { name: 'Cerrar' })).toBeVisible();
         await revisarAccesibilidad(page);
