@@ -20,7 +20,12 @@ test.describe('Entrar', () => {
     await expect(pol).toHaveURL(/\/cuenta\/politicas$/);
     await expect(pol.getByRole('heading', { level: 1, name: 'Términos y condiciones' })).toBeVisible();
     await pol.close();
-    await expect(hoja.getByRole('link', { name: 'Aviso de privacidad' })).toHaveAttribute('href', '/cuenta/politicas?ver=privacidad');
+    const privacidad = hoja.getByRole('link', { name: 'Aviso de privacidad' });
+    await expect(privacidad).toHaveAttribute('href', '/cuenta/politicas?ver=privacidad');
+    // La liga dentro de una frase (D-61): en 600 y sin línea, del tamaño de la frase.
+    await expect(privacidad).toHaveCSS('font-weight', '600');
+    await expect(privacidad).toHaveCSS('text-decoration-line', 'none');
+    await expect(privacidad).toHaveCSS('font-size', '14px');
     // A1 del C8: el lector dice que se abren en otra pestaña (un texto escondido; las ligas se ven igual).
     await expect(hoja.getByRole('link', { name: /^Términos/ })).toHaveAccessibleName('Términos (se abre en otra pestaña)');
     await expect(hoja.getByRole('link', { name: /^Aviso de privacidad/ })).toHaveAccessibleName('Aviso de privacidad (se abre en otra pestaña)');
@@ -136,10 +141,17 @@ test.describe('Entrar', () => {
     expect(texto).toEqual({ hueco: 8, lefts: 1 });
     const otro = page.getByRole('button', { name: 'Enviarme otro código' });
     await expect(otro).toBeVisible();
-    // Las ligas sueltas: en celular con su línea siempre (no hay cursor); en computadora se dibuja al pasar.
+    // Las ligas sueltas (D-61): en celular, de 14 px, peso 500, sin línea y con 44 px para el dedo; en computadora, del
+    // tamaño de su texto, y la línea se dibuja al pasar.
     for (const liga of [otro, page.getByRole('button', { name: 'Cambiar correo' })]) {
-      const linea = await liga.evaluate((b) => getComputedStyle(b.querySelector('span')!, '::after').transform);
-      expect(linea).toBe(esComputadora(page) ? 'matrix(0, 0, 0, 1, 0, 0)' : 'matrix(1, 0, 0, 1, 0, 0)');
+      const ve = await liga.evaluate((b) => {
+        const linea = getComputedStyle(b.querySelector('span')!, '::after');
+        const { fontSize, fontWeight } = getComputedStyle(b);
+        return { fontSize, fontWeight, linea: linea.display === 'none' ? 'ninguna' : linea.transform, alto: b.getBoundingClientRect().height };
+      });
+      expect(ve).toEqual(
+        esComputadora(page) ? { fontSize: '17px', fontWeight: '500', linea: 'matrix(0, 0, 0, 1, 0, 0)', alto: 44 } : { fontSize: '14px', fontWeight: '500', linea: 'ninguna', alto: 44 },
+      );
     }
     await escribirCodigo(page, CODIGO);
     await expect(page.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();

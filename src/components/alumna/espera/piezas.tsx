@@ -163,7 +163,7 @@ export function SinClaseLinea({
         {paquetes && liga ? (
           <>
             {' '}
-            {/* Subrayada también en computadora (mas-2e.css:28, revisión de G23). */}
+            {/* En computadora va subrayada (mas-2e.css:28, revisión de G23); en celular y tableta, sin línea como las demás (D-61). */}
             <Link href="/paquetes" onClick={onVerPaquetes} className={cn(aInlineLink, 'lg:underline')}>
               Ver paquetes
             </Link>

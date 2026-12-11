@@ -11,7 +11,7 @@ import { CERRAR_CIRCULO } from '@/components/alumna/cerrar-circulo';
 import { Copo } from '@/components/alumna/copo';
 import { ET } from '@/components/alumna/et';
 import { ASheet, ASheetFooter } from '@/components/alumna/sheet';
-import { ATextLink, aQuieto } from '@/components/alumna/text-link';
+import { ATextLink } from '@/components/alumna/text-link';
 import { diaMesLargo, quitarFechaCambio, quitarTextos, quitarToast } from '@/lib/alumna/mis-clases-textos';
 import { fallaDelServidor } from '@/lib/alumna/mis-clases-vista';
 import { cn } from '@/lib/utils';
@@ -119,7 +119,7 @@ export function QuitarPausa({ requestId, venceSiQuita, sinEmpezar, onHecho }: { 
           <AButtonError id="quitar-falla">{quitarFechaCambio(vence)}</AButtonError>
         ) : null}
         {/* `.btn.quieto`: sin fondo ni línea, 49 px de alto y 16 px a los lados. */}
-        <ATextLink onClick={cerrar} disabled={pending} className={cn(aQuieto, 'border border-transparent px-4 py-[13px] text-sm leading-[21px]')}>
+        <ATextLink onClick={cerrar} disabled={pending} className="border border-transparent px-4 py-[13px] text-sm leading-[21px]">
           {t.keep}
         </ATextLink>
       </ASheetFooter>

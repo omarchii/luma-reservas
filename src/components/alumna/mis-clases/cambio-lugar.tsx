@@ -15,7 +15,7 @@ import { ANotice } from '@/components/alumna/notice';
 import { NoPuedeBoton, NoPuedeIcono, NoPuedeLead, noPuedeTexto } from '@/components/alumna/reservar/no-puede';
 import { Salon, SalonAviso } from '@/components/alumna/reservar/salon';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
-import { aQuieto, aTextLink } from '@/components/alumna/text-link';
+import { aTextLink } from '@/components/alumna/text-link';
 import { useDesktop } from '@/components/alumna/use-desktop';
 import { deAhoraTexto, yaEsTexto } from '@/lib/alumna/cambio-vista';
 import type { Clase } from '@/lib/alumna/clase';
@@ -218,7 +218,7 @@ function CambioCuerpo({ c, fuera, desde, paso1 }: { c: Cambiar } & Pick<CambioLu
               Elegir otra clase
             </Link>
             {/* `.btn.quieto`: sin fondo ni línea, 49 px de alto y 16 px a los lados. */}
-            <Link href="/mis-clases" className={cn(aTextLink, aQuieto, 'border border-transparent px-4 py-[13px] text-sm leading-[21px]')}>
+            <Link href="/mis-clases" className={cn(aTextLink, 'border border-transparent px-4 py-[13px] text-sm leading-[21px]')}>
               <span>No cambiar</span>
             </Link>
           </>

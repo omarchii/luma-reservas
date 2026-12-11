@@ -216,11 +216,10 @@
   transform: scaleX(1);
   transform-origin: bottom left;
 }
-/* En celular no hay cursor: toda liga suelta lleva su línea siempre (`sub-entra` de linea.css:80). Los `.btn.quieto` del
-   dibujo hechos con la liga («No, me quedo», «Ahora no»…) llevan `a-quieto` y se quedan sin ella. */
-@media (max-width: 1023.98px) {
-  .a-lnk:not(.a-quieto) > span::after {
-    transform: scaleX(1);
+/* En celular y tableta, ninguna liga lleva línea, tampoco al tocarla ni al enfocarla (D-61). */
+@media (width < 64rem) {
+  .a-lnk > span::after {
+    display: none;
   }
 }
 

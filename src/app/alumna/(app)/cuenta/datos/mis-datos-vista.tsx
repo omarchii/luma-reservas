@@ -22,7 +22,7 @@ import { HojaDato } from './hoja-dato';
 
 /** `.tj`: blanca, radio 24, la sombra tierra y su línea de 1 px transparente. */
 const CARD = 'rounded-[24px] border border-transparent bg-(--a-card) shadow-(--a-card-shadow)';
-/** `.lnk` del dibujo: en celular con su línea siempre (`sub-entra`), en computadora al pasar el cursor (`sub-pasa`). */
+/** `.lnk` del dibujo: sin línea; en computadora sale al pasar el cursor (`sub-pasa`). */
 const LIGA = aTextLink;
 
 /** El correo se parte antes de la arroba (`<wbr>` de `datosArm`; «se parte antes de la arroba» en mas-2f.css). */

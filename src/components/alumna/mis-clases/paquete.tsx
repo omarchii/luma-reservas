@@ -144,7 +144,7 @@ function Despues({ d }: { d: PaqueteVista['despues'][number] }) {
 /** El botón chico del dibujo (`.btn.xs`): 44 px de alto y 16 px a los lados. */
 const XS = 'px-4';
 
-/** Una acción de la pausa en celular (`.d2-pz-a`): ligas con su línea y botones chicos de contorno, al centro. */
+/** Una acción de la pausa en celular (`.d2-pz-a`): ligas y botones chicos de contorno, al centro. */
 function AccionCelular({ a, v, acc }: { a: PausaAccion; v: PaqueteVista; acc: Acc }) {
   const fallo = !!acc.falla && 'requestId' in a && acc.falla.id === a.id;
   switch (a.id) {

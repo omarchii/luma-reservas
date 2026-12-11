@@ -41,7 +41,7 @@ export function CabeceraCelular({ href, label }: { href: string; label: string }
   );
 }
 
-/** El renglón chico de arriba con su liga («Mis clases · Tu camino»): la liga, en minúsculas y con su línea en celular (`.et .lnk`). */
+/** El renglón chico de arriba con su liga («Mis clases · Tu camino»): solo en computadora, con la liga en minúsculas (`.et .lnk`). */
 export function EtConLiga({ href, liga, children, className }: { href: string; liga: string; children: ReactNode; className?: string }) {
   return (
     <p className={cn(ET, className)}>
