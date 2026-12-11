@@ -183,7 +183,11 @@ test.describe('Gerencia', () => {
 
   test('sin lugar (1024 con el menú abierto) no va la foto de la coach', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
-    await visit(page, enClases({ semana: datosClases().lunes }));
+    // Una semana de seis días, como el dibujo (`sem-pc`): de 712 tocan 112 a cada uno. Esta semana suele traer además un domingo
+    // (la clase de las 23:47 de la preparación); con siete van de cuatro en cuatro, a 172 cada uno, y ahí la foto sí cabe.
+    await visit(page, enClases({ semana: lunesDe(datosClases().cerradoTarde.dia) }));
+    await expect(semana(page).locator('[data-dia]')).toHaveCount(6);
+    await expect(semana(page).locator('[data-foto-coach]')).not.toHaveCount(0);
     await expect(semana(page).locator('[data-foto-coach]').first()).toBeHidden();
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(semana(page).locator('[data-foto-coach]').first()).toBeVisible();
