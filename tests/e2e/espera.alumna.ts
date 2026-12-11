@@ -592,6 +592,7 @@ for (const [proyecto, ancho] of ANCHOS) {
           const angosta = (await celda.boundingBox())!.width < 63;
           // Con siete columnas. A 1100 ya van las palabras: la columna derecha del menú angosto mide 280 (D-63).
           if (width === 1024 || width === 1200) expect(angosta, `celdas angostas a ${width}`).toBe(true);
+          if (width === 1100) expect(angosta, `con palabras a ${width}`).toBe(false);
           const vistos = await visto();
           for (const { texto, lector, cortado } of vistos) {
             expect(lector, `el lector a ${width}`).toMatch(/^\S+ y \S+$/);

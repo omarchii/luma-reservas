@@ -19,6 +19,8 @@ import {
   segundosRestantes,
   tituloLista,
   vozLlena,
+  YA_TOMADO,
+  YA_TOMADO_LISTA,
 } from '@/lib/alumna/espera-textos';
 
 describe('los minutos para tomar el lugar, como frase (G21)', () => {
@@ -139,6 +141,10 @@ describe('los renglones', () => {
       { icono: 'gente', antes: 'Será de ', fuerte: 'quien lo reserve primero', despues: '' },
       { icono: 'boleto', antes: 'No usas clases hasta tomar el lugar', fuerte: '', despues: '' },
     ]);
+  });
+  it('«Ya tomaste este lugar»: corto en la ventana (D-60); al tocar «Salir de la lista» en la clase, el texto de antes', () => {
+    expect(YA_TOMADO).toBe('Ya tomaste este lugar.');
+    expect(YA_TOMADO_LISTA).toBe('Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.');
   });
   it('una frase por renglón', () => {
     expect(frases('Ese lugar pasó a quien seguía en la lista. No se usó ninguna clase de tu paquete.')).toEqual(['Ese lugar pasó a quien seguía en la lista.', 'No se usó ninguna clase de tu paquete.']);
