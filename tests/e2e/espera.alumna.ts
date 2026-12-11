@@ -364,8 +364,10 @@ for (const [proyecto, ancho] of ANCHOS) {
           Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (si ? 'visible' : 'hidden') });
           document.dispatchEvent(new Event('visibilitychange'));
         }, si);
+      // Sin la pausa, se iría al pasar los 20 s (su salida dura 0.2 s): se le da medio segundo antes de mirar.
       await visible(false);
       await page.clock.fastForward(20_000);
+      await page.waitForTimeout(500);
       await visible(true);
       await expect(aviso).toBeVisible();
       // Una hoja encima (cualquier `role="dialog"`; se pone a mano para no gastar los avisos de la campana de Olga, que otras
@@ -377,6 +379,7 @@ for (const [proyecto, ancho] of ANCHOS) {
         document.body.append(hoja);
       });
       await page.clock.fastForward(20_000);
+      await page.waitForTimeout(500);
       await page.evaluate(() => document.getElementById('hoja-de-prueba')!.remove());
       await expect(aviso).toBeVisible();
       await page.clock.fastForward(9_000);
