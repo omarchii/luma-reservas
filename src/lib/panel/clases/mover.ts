@@ -2,7 +2,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { HORAS_PARA_ABRIR, chocaEnElDia } from '@/lib/booking/huecos';
 import { laHora, studioInstant } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
-import { SOLO_ESTA_VEZ } from './agregar';
+import { SOLO_ESTA_VEZ, porRenglon } from './agregar';
 import { cuandoEsElDia, sinDetalle, sinInternet, textoDeFallo, yLesAvisamos } from './textos';
 
 /*
@@ -59,6 +59,16 @@ const alumnas = (n: number) => `${n} ${n === 1 ? 'alumna' : 'alumnas'}`;
 export const subMover = (coach: string, n: number) => (n > 0 ? `con ${coach} · ${alumnas(n)}` : `con ${coach}`);
 /** Qué pasa con las que tienen lugar (`moveClass` las deja y pueden cancelar sin costo). */
 export const avisoMover = (n: number) => (n === 0 ? null : n === 1 ? 'Conserva su lugar o cancela sin costo.' : 'Conservan su lugar o cancelan sin costo.');
+/**
+ * A cuántas les va a avisar, si hay fila de espera: la misma suma que dice «Listo» al terminar. Sin fila, nada: el número de
+ * alumnas ya está arriba. Las cuenta el servidor (`paraMover`), con las mismas condiciones con que avisa.
+ */
+export function avisoConFila({ alumnas, enEspera }: { alumnas: number; enEspera: number }): string | null {
+  if (enEspera === 0) return null;
+  const fila = enEspera === 1 ? 'la que está en espera' : `las ${enEspera} en espera`;
+  if (alumnas === 0) return `${enEspera === 1 ? 'Le' : 'Les'} avisamos a ${fila}.`;
+  return `Les avisamos a ${alumnas === 1 ? 'su alumna' : `las ${alumnas} alumnas`} y a ${fila}.`;
+}
 /** `avisadas`: lo que contó el servidor (también la lista de espera). */
 export const textoListoMover = (time: string, avisadas: number) => `Listo. La clase pasó a ${laHora(time)}${yLesAvisamos(avisadas)}.`;
 /** Lo que oye el lector en el cuadro de una hora a otra. */
@@ -78,11 +88,8 @@ export function avisoCoach(n: number, empezo: boolean): string | null {
 export const textoListoCoach = (p: QuienYCuando & { avisadas: number }) =>
   `Listo. ${cuandoEsElDia(p.dia, p.hoy)} a ${laHora(p.time)} da la clase ${p.coach}.${p.avisadas === 0 ? '' : p.avisadas === 1 ? ' Ya le avisamos a su alumna.' : ' Ya les avisamos.'}`;
 
-/** Cuántas coaches por renglón: en celular, hasta cuatro (b1-coa) y sin dejar una sola abajo; en computadora, hasta cinco. */
-export function coachesPorRenglon(n: number): { celular: number; computadora: number } {
-  const al = Math.max(n, 1);
-  return { celular: al <= 4 ? al : al <= 6 ? 3 : 4, computadora: Math.min(al, 5) };
-}
+/** Cuántas coaches por renglón: en celular, hasta cuatro (b1-coa); en computadora, hasta cinco. Sin dejar una sola abajo (`porRenglon`). */
+export const coachesPorRenglon = (n: number): { celular: number; computadora: number } => ({ celular: porRenglon(n, 4), computadora: porRenglon(n, 5) });
 
 type Respuesta = ActionResult<{ notified: number }> | null;
 const dijo = (r: Respuesta, message: string) => r !== null && !r.ok && r.message === message;

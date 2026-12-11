@@ -6,6 +6,7 @@ import {
   alCambiarCoach,
   alMover,
   avisoCoach,
+  avisoConFila,
   avisoMover,
   cambioMientras,
   coachesPorRenglon,
@@ -97,6 +98,16 @@ describe('mover una clase (spec 6.2; moverP)', () => {
     expect(avisoMover(0)).toBeNull();
     expect(avisoMover(1)).toBe('Conserva su lugar o cancela sin costo.');
     expect(avisoMover(2)).toBe('Conservan su lugar o cancelan sin costo.');
+    // Sin fila, queda igual; con fila, a cuántas se les avisa.
+    expect(avisoConFila({ alumnas: 4, enEspera: 0 })).toBeNull();
+    expect(avisoConFila({ alumnas: 4, enEspera: 2 })).toBe('Les avisamos a las 4 alumnas y a las 2 en espera.');
+    expect(avisoConFila({ alumnas: 4, enEspera: 1 })).toBe('Les avisamos a las 4 alumnas y a la que está en espera.');
+    expect(avisoConFila({ alumnas: 1, enEspera: 2 })).toBe('Les avisamos a su alumna y a las 2 en espera.');
+    expect(avisoConFila({ alumnas: 1, enEspera: 1 })).toBe('Les avisamos a su alumna y a la que está en espera.');
+    expect(avisoConFila({ alumnas: 0, enEspera: 1 })).toBe('Le avisamos a la que está en espera.');
+    expect(avisoConFila({ alumnas: 0, enEspera: 3 })).toBe('Les avisamos a las 3 en espera.');
+    // «Listo» dice la suma de las dos: 4 y 2.
+    expect(textoListoMover('13:00', 6)).toBe('Listo. La clase pasó a la 1:00 PM y les avisamos a las 6 alumnas.');
     expect(textoListoMover('12:00', 0)).toBe('Listo. La clase pasó a las 12:00 PM.');
     expect(textoListoMover('13:00', 4)).toBe('Listo. La clase pasó a la 1:00 PM y les avisamos a las 4 alumnas.');
     expect(etiquetaCambio('18:00', '13:00')).toBe('De las 6:00 PM a la 1:00 PM');
@@ -170,6 +181,7 @@ describe('cambiar de coach (spec 6.2; moverP)', () => {
 
   it('cuántas por renglón: en celular hasta cuatro, sin dejar una sola abajo; en computadora hasta cinco', () => {
     expect([1, 2, 4, 5, 6, 7].map((n) => coachesPorRenglon(n).celular)).toEqual([1, 2, 4, 3, 3, 4]);
-    expect([1, 4, 5, 7].map((n) => coachesPorRenglon(n).computadora)).toEqual([1, 4, 5, 5]);
+    // Seis: tres y tres, no cinco y una sola abajo.
+    expect([1, 4, 5, 6, 7, 8, 10, 11].map((n) => coachesPorRenglon(n).computadora)).toEqual([1, 4, 5, 3, 4, 4, 5, 4]);
   });
 });
