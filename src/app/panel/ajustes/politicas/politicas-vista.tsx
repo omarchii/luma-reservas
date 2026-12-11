@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, CalendarDays, ChevronRight, CirclePause, CircleX, Clock, Lock, RefreshCw, Settings2, Star, Users } from 'lucide-react';
+import { Bell, Calendar, ChevronRight, CirclePause, CircleX, Clock, Lock, RefreshCw, Settings2, Star, Users } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type ReactNode } from 'react';
 import { Entra } from '@/components/kit/entra';
@@ -14,9 +14,9 @@ import { cambiarReglaAction } from '../actions';
 import { HojaMetas } from './hoja-metas';
 import { HojaRegla } from './hoja-regla';
 
-/** El ícono de cada grupo: el de lucide más parecido al del dibujo (`POL`, p3-linea.js:219-235; libre-base.js). */
+/** El ícono de cada grupo: el de lucide más parecido al del dibujo (`POL`, p3-linea.js:219-235; libre-base.js; `cal`, liso). */
 const ICONO_GRUPO: Readonly<Record<string, ReactNode>> = {
-  reservar: <CalendarDays />,
+  reservar: <Calendar />,
   cancelar: <CircleX />,
   espera: <Clock />,
   ilimitado: <RefreshCw />,

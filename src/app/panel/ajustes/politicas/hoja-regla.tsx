@@ -1,6 +1,6 @@
 'use client';
 
-import { Clock, Minus, Plus, User } from 'lucide-react';
+import { Clock, Minus, Plus, TriangleAlert, User } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { BotonesHoja, HojaD33, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
@@ -23,6 +23,20 @@ function BotonPaso({ etiqueta, onClick, children }: { etiqueta: string; onClick:
       {children}
     </button>
   );
+}
+
+/**
+ * El error de la hoja, con el triángulo del dibujo (`b1err`, `ic('aviso')`; como el de Ícono). `HojaD33` pinta el suyo con
+ * un círculo: aquí va en el lugar de los renglones de apoyo, solo (D-54), y se mece con cada error nuevo.
+ */
+export function apoyoOError(error: string | null, apoyo: ReactNode[]): ReactNode[] {
+  if (!error) return apoyo;
+  return [
+    <p key={error} role="alert" className="mece flex items-start justify-center gap-2 self-center text-center text-[0.875rem] leading-[1.35] font-medium text-em">
+      <TriangleAlert className="size-5 shrink-0" strokeWidth={1.8} aria-hidden />
+      <span>{error}</span>
+    </p>,
+  ];
 }
 
 /**
@@ -69,8 +83,7 @@ export function HojaRegla({ regla, open, onOpenChange }: { regla: ReglaNumero; o
       onOpenChange={onOpenChange}
       icono={<Clock />}
       titulo={preguntaDe(base)}
-      apoyo={ap ? [<Pie key="apoyo" icono={<User />}>{ap}</Pie>] : []}
-      error={error}
+      apoyo={apoyoOError(error, ap ? [<Pie key="apoyo" icono={<User />}>{ap}</Pie>] : [])}
       botones={
         <BotonesHoja
           principal={
