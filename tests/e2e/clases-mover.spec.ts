@@ -159,7 +159,8 @@ test('mientras guarda no se toca dos veces; si la cierran, el resultado sale en 
   });
   await expect(h.getByRole('button', { name: 'Moviendo…' })).toHaveAttribute('aria-busy', 'true');
   await expect(h.getByRole('button', { name: MOVER.salir })).toBeDisabled();
-  await unaHora(h, '1:00 PM').click();
+  // Está `aria-disabled` mientras guarda: `click()` esperaría a que se pudiera tocar.
+  await unaHora(h, '1:00 PM').dispatchEvent('click');
   await expect(unaHora(h, '12:00 PM')).toBeChecked();
   await h.getByRole('button', { name: 'Cerrar' }).click();
   await expect(h).toBeHidden();
