@@ -22,6 +22,17 @@ const leido = (t: string) => t.replaceAll('\u00a0', ' ');
 const html = (e: ReactElement) => leido(renderToStaticMarkup(e));
 /** Lo que se lee, sin etiquetas. */
 const texto = (h: string) => h.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
+/**
+ * Los renglones de apoyo de una hoja que se ven en celular (menos de 600) y en tableta o computadora: cada `Pie`, con la
+ * caja que lo esconde en un ancho (`min-[600px]:hidden`, solo en celular; `max-[600px]:hidden`, desde la tableta).
+ */
+function renglonesPorAncho(h: string) {
+  const todos = [...h.matchAll(/(?:<div class="([^"]*)">)?<p class="[^"]*justify-center[^"]*">.*?<span>(.*?)<\/span><\/p>/g)].map((m) => ({ caja: m[1] ?? '', texto: m[2] }));
+  return {
+    celular: todos.filter((r) => !r.caja.includes('max-[600px]:hidden')).map((r) => r.texto),
+    grande: todos.filter((r) => !r.caja.includes('min-[600px]:hidden')).map((r) => r.texto),
+  };
+}
 
 const una = (name: string, mas: Partial<Celebrar> = {}): Celebrar => ({
   alumna: { id: `a-${name}`, name, lastName: 'Canul', image: null },
@@ -71,6 +82,12 @@ describe('la tira', () => {
     expect([...h.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1])).toEqual(['Regina, Primera clase, 9:00 AM', 'Sofía, Su clase 25, 9:00 AM', 'Valentina, Cumple años, 9:00 AM', 'Gabriela, Cumple años, No viene hoy']);
     expect(h.match(/aria-haspopup="dialog"/g)).toHaveLength(4);
   });
+  it('su seña y su hora no parten; el nombre, en dos renglones como mucho', () => {
+    const h = vista(CUATRO);
+    // Cada una: la seña y la hora en un renglón cada una (aunque la letra sea más ancha), y el nombre cortado al segundo.
+    expect(h.match(/<span class="[^"]*whitespace-nowrap[^"]*">/g)).toHaveLength(8);
+    expect(h.match(/<span class="[^"]*line-clamp-2[^"]*">/g)).toHaveLength(4);
+  });
   it('con foto, su foto; sin ella, su inicial', () => {
     const h = vista([una('Regina', { alumna: { ...primera.alumna, image: '/fotos/regina-sm.webp' } })]);
     expect(h).toContain('src="/fotos/regina-sm.webp"');
@@ -98,11 +115,18 @@ describe('su hoja (spec, sección 6)', () => {
       expect(h).not.toContain('Abrir su ficha');
     }
   });
-  it('cumple y además es su primera clase o una meta: un segundo renglón; si no, uno solo', () => {
-    const renglones = (x: Celebrar) => [...dentro(x).matchAll(/<p class="[^"]*justify-center[^"]*">.*?<span>(.*?)<\/span><\/p>/g)].map((m) => m[1]);
-    expect(renglones({ ...cumple, numero: 1, tambien: 'primera' })).toEqual(['Felicítala cuando llegue.', 'También es su primera clase: enséñale el reformer.']);
-    expect(renglones({ ...cumple, numero: 25, tambien: 'meta' })).toEqual(['Felicítala cuando llegue.', 'También es su clase 25, una meta de Tu camino.']);
-    expect(renglones(cumple)).toEqual(['Felicítala cuando llegue.']);
+  it('cumple y además es su primera clase o una meta: un segundo renglón (en celular, solo ese); si no, uno solo', () => {
+    const renglones = (x: Celebrar) => renglonesPorAncho(dentro(x));
+    expect(renglones({ ...cumple, numero: 1, tambien: 'primera' })).toEqual({
+      grande: ['Felicítala cuando llegue.', 'También es su primera clase: enséñale el reformer.'],
+      celular: ['También es su primera clase: enséñale el reformer.'],
+    });
+    expect(renglones({ ...cumple, numero: 25, tambien: 'meta' })).toEqual({
+      grande: ['Felicítala cuando llegue.', 'También es su clase 25, una meta de Tu camino.'],
+      celular: ['También es su clase 25, una meta de Tu camino.'],
+    });
+    expect(renglones(cumple)).toEqual({ grande: ['Felicítala cuando llegue.'], celular: ['Felicítala cuando llegue.'] });
+    expect(renglones(primera)).toEqual({ grande: ['Recíbela y enséñale el reformer.'], celular: ['Recíbela y enséñale el reformer.'] });
   });
   it('si su clase ya terminó, no pide nada: queda el boleto y sus botones', () => {
     for (const x of [primera, meta, cumple, { ...cumple, numero: 25, tambien: 'meta' as const }]) {
@@ -112,12 +136,19 @@ describe('su hoja (spec, sección 6)', () => {
       expect(h).not.toMatch(/felicítala|Recíbela|También|reformer|Tu camino/i);
       // Ni renglón ni su caja: el boleto y los botones quedan seguidos.
       expect(h).not.toMatch(/<div class="flex flex-col gap-2">/);
+      // El boleto lo dice, y « · ya terminó» no parte.
+      expect(texto(h)).toContain('|con Mary Tere| · ya terminó|');
+      expect(h).toMatch(/<span class="whitespace-nowrap">\s· ya terminó<\/span>/);
     }
+    const h = dentro({ ...primera, clase: { ...primera.clase!, terminada: true } }, { quien: 'coach', permisos: COACH });
+    expect(texto(h)).toContain('|Tu clase| · ya terminó|');
   });
-  it('a la coach, «Tu clase»', () => {
+  it('a la coach, «Tu clase»; si no ha terminado, sin « · ya terminó»', () => {
     const h = dentro(primera, { quien: 'coach', permisos: COACH });
     expect(texto(h)).toContain('|Tu clase|');
     expect(texto(h)).not.toContain('|con Mary Tere|');
+    expect(h).not.toContain('ya terminó');
+    expect(dentro(primera)).not.toContain('ya terminó');
   });
   it('si no viene: su teléfono con llamar y WhatsApp, y «Abrir su ficha»', () => {
     const h = dentro(noViene);
@@ -136,10 +167,10 @@ describe('su hoja (spec, sección 6)', () => {
     expect(h).toContain('Hoy no tiene clase: llámale para felicitarla.');
     expect(h).not.toMatch(/mensaje|wa\.me/);
   });
-  it('sin celular, o con algo que no es un teléfono: lo dice y no pide escribirle', () => {
+  it('sin celular, o con algo que no es un teléfono: lo dice y no pide escribirle; en celular, en un solo renglón', () => {
     for (const telefono of [null, '', 'no tiene']) {
       const h = dentro({ ...noViene, telefono });
-      expect(h).toContain('No tenemos su celular');
+      expect(renglonesPorAncho(h)).toEqual({ celular: ['Hoy no tiene clase y no tenemos su celular.'], grande: ['No tenemos su celular.', 'Hoy no tiene clase.'] });
       expect(h).not.toContain('felicítala por mensaje');
       expect(h).not.toMatch(/tel:|wa\.me/);
       for (const t of ['Abrir su ficha', 'Cerrar']) expect(h).toContain(t);
@@ -165,7 +196,7 @@ describe('su teléfono en una hoja (también «no se ha enterado»)', () => {
   const tel = (telefono: string | null) => html(<TelefonoDeHoja telefono={telefono} nombre="Natalia" />);
   it('el número y sus ligas, o «No tenemos su celular»', () => {
     expect(tel('+52 998 640 2218')).toContain('aria-label="Llamarle a Natalia"');
-    expect(tel(null)).toContain('No tenemos su celular');
+    expect(tel(null)).toContain('No tenemos su celular.');
   });
   it('sin un número completo solo queda llamar', () => {
     const h = tel('884 1234');

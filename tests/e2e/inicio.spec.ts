@@ -4,6 +4,7 @@ import { laHora, studioInstant, timeLabel } from '../../src/lib/booking/time';
 import { HREF_SEMANA, hrefDeClase, hrefDelDia } from '../../src/lib/equipo/inicio/enlaces';
 import { fechaLarga, nombreDelDia } from '../../src/lib/equipo/inicio/fechas';
 import { GENERIC_ERROR, NETWORK_ERROR } from '../../src/lib/messages';
+import { MENU_COOKIE } from '../../src/lib/panel/menu-cookie';
 import { COACH_INICIO, DUENA, RECEPCION, datosDelInicio, inicioListo, revisarAccesibilidad, visit } from './helpers';
 
 // El Inicio del panel (spec del panel, parte 2, sección 5). Cada pieza tiene su `describe`; lo que debe salir (nombres,
@@ -339,11 +340,18 @@ test.describe('Para celebrar hoy', () => {
     });
     test('su seña y su hora caben en un renglón, y dos alumnas seguidas no se leen como una línea', async ({ page }, info) => {
       await visit(page, '/panel/muestrario/inicio?estado=celebrar-muchas');
-      for (const width of info.project.name === 'computadora' ? [1024, 1440] : [390]) {
+      const computadora = info.project.name === 'computadora';
+      // En celular y tableta, 104 por alumna con 92 para el texto: entre dos señas seguidas quedan 12. En computadora cada parte
+      // guarda 92 para el texto y 8 de aire (ELECCIONES-P9, vuelta 4; p9-inicio.css:86-100).
+      const minimo = computadora ? 8 : 12;
+      for (const width of computadora ? [1024, 1280, 1440] : [390, 768]) {
         await page.setViewportSize({ width, height: 900 });
-        for (const letra of ['normal', 'mas-grande']) {
+        // «ancha»: la letra 6 % más ancha, como la de Linux en la CI (la prueba del dibujo hace lo mismo): aquí se ve lo que allá.
+        for (const [letra, ancha] of [['normal', false], ['normal', true], ['mas-grande', false], ['mas-grande', true]] as const) {
           await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
-          const medida = await seccion(page).evaluate((s) => {
+          const medida = await seccion(page).evaluate((s, ancha) => {
+            const spans = [...s.querySelectorAll<HTMLElement>('li button > span:not(:first-child)')];
+            for (const t of spans) t.style.fontSize = ancha ? `${parseFloat(getComputedStyle(t).fontSize) * 1.06}px` : '';
             const textos = [...s.querySelectorAll('li')].map((li, alumna) => {
               const ver = document.createTreeWalker(li, NodeFilter.SHOW_TEXT);
               const r: { alumna: number; t: string; rs: DOMRect[] }[] = [];
@@ -354,6 +362,7 @@ test.describe('Para celebrar hoy', () => {
               }
               return r;
             }).flat();
+            for (const t of spans) t.style.fontSize = '';
             const partidos = textos.filter(({ t, rs }) => /^(Primera clase|Su clase|Cumple|No viene|\d+:)/.test(t) && rs.length > 1).map(({ t }) => t);
             const sueltos = textos.flatMap(({ alumna, rs }) => rs.map((r) => ({ alumna, r })));
             // Lo más cerca que quedan dos textos de alumnas distintas a la misma altura.
@@ -362,10 +371,49 @@ test.describe('Para celebrar hoy', () => {
               for (const y of sueltos)
                 if (x.alumna < y.alumna && Math.min(x.r.bottom, y.r.bottom) - Math.max(x.r.top, y.r.top) > 4) aire = Math.min(aire, Math.max(x.r.left, y.r.left) - Math.min(x.r.right, y.r.right));
             return { senas: textos.filter(({ t }) => /^(Primera clase|Su clase.100)$/.test(t)).length, partidos, aire };
-          });
-          expect(medida.senas, `${width}, ${letra}`).toBeGreaterThanOrEqual(3);
-          expect(medida.partidos, `${width}, ${letra}`).toEqual([]);
-          expect(medida.aire, `${width}, ${letra}`).toBeGreaterThanOrEqual(8);
+          }, ancha);
+          const caso = `${width}, ${letra}${ancha ? ', letra 6 % más ancha' : ''}`;
+          expect(medida.senas, caso).toBeGreaterThanOrEqual(3);
+          expect(medida.partidos, caso).toEqual([]);
+          expect(medida.aire, caso).toBeGreaterThanOrEqual(minimo);
+        }
+      }
+    });
+    test('en computadora llenan el ancho de su tarjeta: cinco por renglón si cabe, y el renglón que no se llena, al centro', async ({ page, baseURL, isMobile }) => {
+      test.skip(isMobile, 'Solo computadora');
+      // Círculos chicos (ELECCIONES-P9, aprobación final): cinco si la tira mide 500 o más, cuatro de 400 a 499, tres de 300 a 399, dos con menos.
+      const porRenglon = (ancho: number) => (ancho >= 500 ? 5 : ancho >= 400 ? 4 : ancho >= 300 ? 3 : 2);
+      for (const menu of ['abierto', 'cerrado'] as const) {
+        if (menu === 'cerrado') await page.context().addCookies([{ name: MENU_COOKIE, value: 'cerrado', url: baseURL! }]);
+        for (const estado of ['celebrar-una', 'celebrar', 'celebrar-muchas']) {
+          await visit(page, `/panel/muestrario/inicio?estado=${estado}`);
+          for (const width of [1024, 1280, 1440]) {
+            await page.setViewportSize({ width, height: 900 });
+            const m = await seccion(page).evaluate((s) => {
+              const ul = s.querySelector('ul')!.getBoundingClientRect();
+              const filas: DOMRect[][] = [];
+              for (const li of s.querySelectorAll('li')) {
+                const r = li.getBoundingClientRect();
+                const fila = filas.find((f) => Math.abs(f[0].top - r.top) < 2);
+                if (fila) fila.push(r);
+                else filas.push([r]);
+              }
+              const circulo = s.querySelector('li [aria-hidden], li img')!.getBoundingClientRect();
+              return { ancho: ul.width, circulo: circulo.width, filas: filas.map((f) => ({ n: f.length, izq: f[0].left - ul.left, der: ul.right - f[f.length - 1].right, partes: f.map((r) => r.width) })) };
+            });
+            const caso = `${width}, menú ${menu}, ${estado} (la tira mide ${Math.round(m.ancho)})`;
+            const n = porRenglon(m.ancho);
+            if (width >= 1280) expect(n, caso).toBe(5);
+            for (const [i, f] of m.filas.entries()) {
+              // Todas las partes iguales; la fila llena va de orilla a orilla y la que no se llena, al centro.
+              for (const w of f.partes) expect(Math.abs(w - m.ancho / n), caso).toBeLessThan(1);
+              expect(Math.abs(f.izq - f.der), `${caso}, renglón ${i + 1}`).toBeLessThanOrEqual(1);
+              if (i < m.filas.length - 1) expect(f.n, `${caso}, renglón ${i + 1}`).toBe(n);
+            }
+            // El círculo, la mitad de su parte, entre 48 y 64.
+            expect(m.circulo, caso).toBeGreaterThanOrEqual(47.5);
+            expect(m.circulo, caso).toBeLessThanOrEqual(64.5);
+          }
         }
       }
     });
@@ -990,22 +1038,45 @@ test.describe('Las hojas del Inicio', () => {
         await expect(page.getByRole('dialog')).toBeVisible();
         await expect(page.locator('html')).toHaveAttribute('data-entro', 'si');
       });
-      test('qué hacer cuando llegue: uno o dos renglones, y ninguno si su clase ya terminó', async ({ page }) => {
+      test('qué hacer cuando llegue: uno o dos renglones (en celular, uno), y ninguno si su clase ya terminó', async ({ page }, info) => {
         // En el muestrario: la clase de la semilla puede terminar a media corrida.
         await visit(page, '/panel/muestrario/inicio?estado=celebrar-muchas');
-        for (const [quien, frases] of [
-          [/^Regina Canul/, ['Recíbela y enséñale el reformer.']],
-          [/^María/, ['Felicítala cuando llegue.', 'También es su primera clase: enséñale el reformer.']],
-          [/^Sol/, ['Felicítala cuando llegue.', 'También es su clase 100, una meta de Tu camino.']],
-          [/^Paz/, []],
+        // En celular la hoja lleva un renglón de apoyo como máximo: si cumple y además es su primera clase o una meta, solo el segundo.
+        const celular = info.project.name === 'telefono';
+        for (const [quien, frases, terminada] of [
+          [/^Regina Canul/, ['Recíbela y enséñale el reformer.'], false],
+          [/^María/, [...(celular ? [] : ['Felicítala cuando llegue.']), 'También es su primera clase: enséñale el reformer.'], false],
+          [/^Sol/, [...(celular ? [] : ['Felicítala cuando llegue.']), 'También es su clase 100, una meta de Tu camino.'], false],
+          [/^Paz/, [], true],
         ] as const) {
           await tocar(page, quien).click();
           const hoja = page.getByRole('dialog');
           await expect(hoja.getByRole('link', { name: 'Abrir su clase' })).toBeVisible();
           for (const frase of frases) await expect(hoja.getByText(frase)).toBeVisible();
-          await expect(hoja.getByText(/^(Recíbela|Felicítala|También|Es una meta)/)).toHaveCount(frases.length);
+          await expect(hoja.getByText(/^(Recíbela|Felicítala|También|Es una meta)/).filter({ visible: true })).toHaveCount(frases.length);
+          // Su clase ya terminó: el boleto lo dice, en un renglón con la coach.
+          await expect(hoja.getByText('· ya terminó')).toHaveCount(terminada ? 1 : 0);
+          if (terminada) {
+            const [coach, termino] = await Promise.all([hoja.getByText('con José', { exact: true }).boundingBox(), hoja.getByText('· ya terminó').boundingBox()]);
+            expect(Math.abs(coach!.y - termino!.y)).toBeLessThan(2);
+          }
           await page.keyboard.press('Escape');
           await expect(page.getByRole('dialog')).toHaveCount(0);
+        }
+      });
+      test('si no viene y no tenemos su celular: en celular un renglón; en tableta y computadora, dos', async ({ page }, info) => {
+        await visit(page, '/panel/muestrario/inicio?estado=celebrar-muchas');
+        await tocar(page, /^Itzel/).click();
+        const hoja = page.getByRole('dialog', { name: 'Cumpleaños de Itzel' });
+        const visibles = hoja.getByText(/^(Hoy no tiene clase|No tenemos su celular)/).filter({ visible: true });
+        if (info.project.name === 'telefono') await expect(visibles).toHaveText(['Hoy no tiene clase y no tenemos su celular.']);
+        else await expect(visibles).toHaveText(['No tenemos su celular.', 'Hoy no tiene clase.']);
+        await expect(hoja.getByRole('link', { name: /^(Llamarle|Escribirle)/ })).toHaveCount(0);
+        await expect(hoja.getByRole('link', { name: 'Abrir su ficha' })).toBeVisible();
+        if (info.project.name === 'telefono') {
+          // A 768 ya es tableta: los dos.
+          await page.setViewportSize({ width: 768, height: 1024 });
+          await expect(visibles).toHaveText(['No tenemos su celular.', 'Hoy no tiene clase.']);
         }
       });
       test('si viene: el boleto de su clase', async ({ page }) => {

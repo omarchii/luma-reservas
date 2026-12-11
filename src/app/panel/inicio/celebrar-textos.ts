@@ -23,11 +23,29 @@ const QUE_HACER = { primera: 'Recíbela y enséñale el reformer.', meta: 'Es un
 
 /**
  * Qué hacer con ella si viene (`CPIE`, p4-linea.js), un renglón por seña. Si cumple años y su clase es además la primera o una
- * meta, son dos. Todo es para cuando llegue: si su clase ya terminó, nada.
+ * meta, son dos; en celular va uno solo, el segundo, que es el que pide hacer algo (`enCelular`; ELECCIONES-P9, decidido por el
+ * usuario el 2026-12-11; p9-inicio.js:191). Todo es para cuando llegue: si su clase ya terminó, nada.
  */
-export function queHacer({ sena, tambien, numero, clase }: Celebrar): { sena: Celebrar['sena']; texto: string }[] {
+export function queHacer({ sena, tambien, numero, clase }: Celebrar): { sena: Celebrar['sena']; texto: string; enCelular: boolean }[] {
   if (!clase || clase.terminada) return [];
-  const renglones = [{ sena, texto: QUE_HACER[sena] }];
-  if (tambien) renglones.push({ sena: tambien, texto: tambien === 'primera' ? 'También es su primera clase: enséñale el reformer.' : fijaN(`También es su clase ${numero}, una meta de Tu camino.`) });
-  return renglones;
+  if (!tambien) return [{ sena, texto: QUE_HACER[sena], enCelular: true }];
+  return [
+    { sena, texto: QUE_HACER[sena], enCelular: false },
+    { sena: tambien, texto: tambien === 'primera' ? 'También es su primera clase: enséñale el reformer.' : fijaN(`También es su clase ${numero}, una meta de Tu camino.`), enCelular: true },
+  ];
 }
+
+/** Lo que dice el boleto de su clase cuando ya terminó, después de «con José» o «Tu clase» (p9-inicio.js:191). */
+export const YA_TERMINO = ' · ya terminó';
+
+/**
+ * Si hoy no viene (p9-inicio.js:192-193). Con un número que se marca: un renglón para felicitarla (sin WhatsApp, llamarle).
+ * Sin él: en celular, uno solo («Hoy no tiene clase y no tenemos su celular.»); en tableta y computadora, los dos de antes.
+ */
+export const NO_VIENE = {
+  porMensaje: 'Hoy no tiene clase: felicítala por mensaje.',
+  llamale: 'Hoy no tiene clase: llámale para felicitarla.',
+  sinCelularEnCelular: 'Hoy no tiene clase y no tenemos su celular.',
+  sinCelular: 'No tenemos su celular.',
+  sinClase: 'Hoy no tiene clase.',
+} as const;

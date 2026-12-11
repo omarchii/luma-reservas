@@ -1,6 +1,7 @@
 'use client';
 
-import { Cake, Calendar, Sparkle, Star, type LucideIcon } from 'lucide-react';
+import { Cake, Calendar, Phone, Sparkle, Star, type LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { BoletoClase } from '@/components/panel/boleto-clase';
 import { BotonesHoja, CuerpoHojaD33, HojaD33, Pie } from '@/components/panel/hoja-d33';
@@ -11,7 +12,7 @@ import type { Quien } from '@/lib/equipo/inicio/saludo';
 import { ENTRADAS_ALUMNAS } from '@/lib/panel/entradas-alumnas';
 import { ligasDeTelefono } from '@/lib/panel/telefono';
 import type { PermissionKey } from '@/lib/permissions/catalog';
-import { queHacer, tituloDeHoja } from './celebrar-textos';
+import { NO_VIENE, YA_TERMINO, queHacer, tituloDeHoja } from './celebrar-textos';
 import { destinosDe } from './circulos';
 import { TelefonoDeHoja } from './telefono-de-hoja';
 
@@ -25,6 +26,16 @@ export type DestinosDeHoja = { clase: typeof hrefDeClase | null; ficha: ((alumna
 export function destinosDeHoja(permisos: readonly PermissionKey[]): DestinosDeHoja {
   const perms = new Set(permisos);
   return { clase: destinosDe(perms).clases ? hrefDeClase : null, ficha: perms.has('alumnas.ver') ? ENTRADAS_ALUMNAS.suFicha : null };
+}
+
+/**
+ * Un renglón de apoyo (`Pie`) que solo va en un ancho: en celular (menos de 600) la hoja lleva uno como máximo (D-64), y en
+ * tableta y computadora puede llevar dos. Escondido con `display:none`: tampoco lo lee el lector ni deja hueco.
+ */
+function Renglon({ solo, icono, children }: { solo?: 'celular' | 'grande'; icono: ReactNode; children: ReactNode }) {
+  const pie = <Pie icono={icono}>{children}</Pie>;
+  if (!solo) return pie;
+  return <div className={solo === 'celular' ? 'min-[600px]:hidden' : 'max-[600px]:hidden'}>{pie}</div>;
 }
 
 type PropsContenido = { x: Celebrar; quien: Quien; permisos: readonly PermissionKey[]; destinos: DestinosDeHoja; alCerrar: () => void };
@@ -51,7 +62,10 @@ export function HojaCelebrar({ open, onOpenChange, ...p }: Omit<PropsContenido, 
   );
 }
 
-/** Lo de adentro (se prueba sin navegador): si viene, el boleto de su clase; si no, su teléfono. */
+/**
+ * Lo de adentro (se prueba sin navegador): si viene, el boleto de su clase; si no, su teléfono. Los renglones, como el
+ * dibujo (p9-inicio.js:186-194): en celular uno como máximo; si su clase ya terminó, ninguno.
+ */
 export function ContenidoCelebrar({ x, quien, permisos, destinos, alCerrar }: PropsContenido) {
   const { clase, alumna, telefono } = x;
   const ligas = ligasDeTelefono(telefono);
@@ -63,28 +77,57 @@ export function ContenidoCelebrar({ x, quien, permisos, destinos, alCerrar }: Pr
       Cerrar
     </Button>
   );
-  const apoyo = queHacer(x).map(({ sena, texto }) => {
+  const apoyo = queHacer(x).map(({ sena, texto, enCelular }) => {
     const Icono = ICONO_SENA[sena];
     return (
-      <Pie key={sena} icono={<Icono aria-hidden />}>
+      <Renglon key={sena} solo={enCelular ? undefined : 'grande'} icono={<Icono aria-hidden />}>
         {texto}
-      </Pie>
+      </Renglon>
     );
   });
-  if (!clase && ligas) {
-    // Con un número incompleto no hay WhatsApp: solo queda llamar. Sin teléfono, «No tenemos su celular» va solo.
+  // Quien no viene solo llega con permiso para ver su teléfono (leerCelebrar); sin él no se dice que no tiene.
+  const conTelefono = !clase && permisos.includes('alumnas.ver');
+  if (conTelefono && ligas) {
+    // Con un número incompleto no hay WhatsApp: solo queda llamar.
     apoyo.push(
-      <Pie key="no-viene" icono={<Calendar aria-hidden />}>
-        Hoy no tiene clase: {ligas.whatsapp ? 'felicítala por mensaje' : 'llámale para felicitarla'}.
-      </Pie>,
+      <Renglon key="no-viene" icono={<Calendar aria-hidden />}>
+        {ligas.whatsapp ? NO_VIENE.porMensaje : NO_VIENE.llamale}
+      </Renglon>,
+    );
+  } else if (conTelefono) {
+    apoyo.push(
+      <Renglon key="sin-celular-cel" solo="celular" icono={<Phone aria-hidden />}>
+        {NO_VIENE.sinCelularEnCelular}
+      </Renglon>,
+      <Renglon key="sin-celular" solo="grande" icono={<Phone aria-hidden />}>
+        {NO_VIENE.sinCelular}
+      </Renglon>,
+      <Renglon key="sin-clase" solo="grande" icono={<Calendar aria-hidden />}>
+        {NO_VIENE.sinClase}
+      </Renglon>,
     );
   }
+  // El boleto ya dice con quién al lector, junto a la hora; « · ya terminó» sí lo lee, y no parte.
+  const conQuien = quien === 'coach' ? <span>Tu clase</span> : <span aria-hidden>con {clase?.coach.short}</span>;
   return (
     <CuerpoHojaD33
       boleto={
         clase && (
-          // El boleto ya dice con quién al lector, junto a la hora.
-          <BoletoClase dia="Hoy" hora={clase.time} coach={clase.coach} detalle={quien === 'coach' ? 'Tu clase' : <span aria-hidden>con {clase.coach.short}</span>} />
+          <BoletoClase
+            dia="Hoy"
+            hora={clase.time}
+            coach={clase.coach}
+            detalle={
+              clase.terminada ? (
+                <span>
+                  {conQuien}
+                  <span className="whitespace-nowrap">{YA_TERMINO.replace(' ', '\u00a0')}</span>
+                </span>
+              ) : (
+                conQuien
+              )
+            }
+          />
         )
       }
       apoyo={apoyo}
@@ -103,7 +146,7 @@ export function ContenidoCelebrar({ x, quien, permisos, destinos, alCerrar }: Pr
         )
       }
     >
-      {!clase && permisos.includes('alumnas.ver') && <TelefonoDeHoja telefono={telefono} nombre={alumna.name} />}
+      {conTelefono && ligas && <TelefonoDeHoja telefono={telefono} nombre={alumna.name} />}
     </CuerpoHojaD33>
   );
 }
