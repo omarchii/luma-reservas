@@ -1,9 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/app/panel/clases/actions', () => ({ buscarAlumnasAction: vi.fn() }));
 
-import { BuscarAlumnaPaso, ResultadosBusqueda } from '@/components/panel/buscar-alumna';
+import { BuscarAlumnaPaso, ResultadosBusqueda, enfocarElCampo } from '@/components/panel/buscar-alumna';
 import type { EstadoBusqueda } from '@/lib/panel/ultimas-alumnas';
 
 const nada = () => {};
@@ -62,5 +62,62 @@ describe('buscar una alumna', () => {
     // `outline-none` apagaría también el de `focus-visible:outline-2` (Tailwind 4).
     expect(html).toContain('focus-visible:outline-2');
     expect(html).not.toMatch(/[" ]outline-none[" ]/);
+  });
+});
+
+describe('el foco llega al campo de buscar y se queda (`enfocarElCampo`)', () => {
+  /** El documento y los cuadros del navegador, de mentira: `cuadro()` corre lo pedido para el que sigue. */
+  const pagina = () => {
+    let pedidos = new Map<number, () => void>();
+    let n = 0;
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => (pedidos.set(++n, f), n));
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => void pedidos.delete(id));
+    const doc = { activeElement: null as unknown };
+    const pieza = (dentro: unknown[] = []) => {
+      const el = { ownerDocument: doc, focus: () => void (doc.activeElement = el), contains: (x: unknown) => x === el || dentro.includes(x) };
+      return el as unknown as HTMLElement;
+    };
+    const cuadro = () => {
+      const deEste = pedidos;
+      pedidos = new Map();
+      for (const f of deEste.values()) f();
+    };
+    return { doc, pieza, cuadro, pedidos: () => pedidos.size };
+  };
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it('al regresar a este paso, la hoja pide el foco para sí en el mismo cuadro: el campo lo recupera', () => {
+    const { doc, pieza, cuadro } = pagina();
+    const campo = pieza();
+    const hoja = pieza([campo]);
+    enfocarElCampo(() => campo);
+    // Base UI (`restoreFocus: 'popup'`), porque se quitó el botón que se tocó: enseguida y otra vez en el cuadro que sigue.
+    hoja.focus();
+    requestAnimationFrame(() => hoja.focus());
+    cuadro();
+    expect(doc.activeElement).toBe(hoja);
+    cuadro();
+    expect(doc.activeElement).toBe(campo);
+  });
+  it('si la persona ya se fue a otro control, no se lo quita', () => {
+    const { doc, pieza, cuadro } = pagina();
+    const [campo, cerrar] = [pieza(), pieza()];
+    enfocarElCampo(() => campo);
+    cuadro();
+    expect(doc.activeElement).toBe(campo);
+    cerrar.focus();
+    cuadro();
+    expect(doc.activeElement).toBe(cerrar);
+  });
+  it('si el paso se quita antes, en cualquiera de los dos cuadros, ya no pide nada', () => {
+    const { doc, pieza, cuadro, pedidos } = pagina();
+    const campo = pieza();
+    enfocarElCampo(() => campo)();
+    expect(pedidos()).toBe(0);
+    const soltar = enfocarElCampo(() => campo);
+    cuadro();
+    soltar();
+    expect(pedidos()).toBe(0);
+    expect(doc.activeElement).toBe(campo);
   });
 });
