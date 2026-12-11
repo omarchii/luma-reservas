@@ -8,7 +8,7 @@ const URL = 'pglite:./.pglite-e2e';
 const PASSWORD = 'prueba-e2e-123';
 const PHOTO_DIR = '.fotos-e2e';
 const FIXTURES = 'tests/e2e/fixtures';
-/** Los datos del Inicio del panel (scripts/e2e-inicio.ts): no con CAPTURAS solo, para que las fotos de la red no cambien. */
+/** Los datos del Inicio del panel (scripts/e2e-inicio.ts): no con CAPTURAS solo, para que las demás fotos de la red no cambien. */
 const INICIO_DATOS = !process.env.CAPTURAS || !!process.env.CAPTURAS_INICIO;
 
 async function main() {
@@ -887,6 +887,18 @@ async function main() {
           .returning({ id: classSession.id });
         await db.insert(waitlistEntry).values({ classId: c.id, studentId: yara.id, status: 'ofrecida', reformerId: alto.id, offeredAt: ahora, offerExpiresAt: new Date(ahora.getTime() + 4 * 60 * 60_000) });
       }
+    }
+    // Solo para las capturas (CAPTURAS=1): las pausas de arriba se pidieron todas a la misma hora y «Te esperan» (Inicio del
+    // panel) las desempata por su id, al azar; la foto salía en otro orden en cada corrida. Aquí, a un milisegundo una de otra.
+    if (process.env.CAPTURAS) {
+      const { freezeRequest } = await import('../src/db/schema');
+      const pausas = await db
+        .select({ id: freezeRequest.id })
+        .from(freezeRequest)
+        .innerJoin(student, eq(student.id, freezeRequest.studentId))
+        .where(eq(freezeRequest.status, 'en_revision'))
+        .orderBy(asc(student.email), asc(freezeRequest.fromDate));
+      for (const [i, p] of pausas.entries()) await db.update(freezeRequest).set({ createdAt: new Date(ahora.getTime() - (i + 1)) }).where(eq(freezeRequest.id, p.id));
     }
     // El Inicio del panel: va al final, para que las cuentas de arriba conserven su celular y sus clases.
     if (INICIO_DATOS) {

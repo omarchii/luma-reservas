@@ -37,9 +37,14 @@ const LADOS = {
     ],
   },
   panel: {
-    grupos: 1, // un solo archivo: no se parte
+    grupos: 1, // un solo archivo con los datos de siempre: no se parte
     proyectos: ['preparar', 'computadora', 'telefono'],
-    piezas: [{ nombre: 'capturas-panel.spec.ts', minutos: 1.3 }],
+    piezas: [
+      { nombre: 'capturas-panel.spec.ts', minutos: 1.3 },
+      // El Inicio con sus datos (scripts/e2e-inicio.ts), en su propio contenedor: sembrarlos en el de arriba movería
+      // «Ver como», los avisos, el buscador y las cuentas.
+      { nombre: 'capturas-panel-inicio.spec.ts', minutos: 1, env: { CAPTURAS_INICIO: '1' } },
+    ],
   },
 };
 
@@ -60,13 +65,19 @@ function repartir(piezas, n) {
 
 /**
  * Los grupos de un lado, `{ archivos, ancho }` (ancho '' es los dos). Con `ci` y si el lado tiene `gruposCI`, los de la
- * CI; si no, el reparto por minutos en `n` grupos (los de siempre; `n` es lado.grupos por omisión).
+ * CI; si no, el reparto por minutos en `n` grupos (los de siempre; `n` es lado.grupos por omisión). Una pieza con `env`
+ * pide otros datos: va siempre sola, en su grupo, al final.
  */
 function gruposDe(lado, { ci = false, n = LADOS[lado].grupos } = {}) {
   const l = LADOS[lado];
   if (ci && l.gruposCI) return l.gruposCI.map((g) => ({ archivos: [...g.archivos].sort((a, b) => a.localeCompare(b)), ancho: g.ancho ?? '' }));
-  return repartir(l.piezas, n).map((archivos) => ({ archivos, ancho: '' }));
+  const juntos = repartir(l.piezas.filter((p) => !p.env), n);
+  const solas = l.piezas.filter((p) => p.env).map((p) => [p.nombre]);
+  return [...juntos, ...solas].map((archivos) => ({ archivos, ancho: '' }));
 }
+
+/** Lo que un grupo le pide de más al servidor (sus datos): el `env` de sus piezas. */
+const envDeGrupo = (lado, archivos) => Object.assign({}, ...LADOS[lado].piezas.filter((p) => archivos.includes(p.nombre)).map((p) => p.env ?? {}));
 
 /** Los argumentos de `playwright test` para un grupo de un lado; con `ancho`, solo la preparación y ese ancho. */
 function argumentosDeGrupo(lado, nombres, ancho = null) {
@@ -79,8 +90,9 @@ function argumentosDeGrupo(lado, nombres, ancho = null) {
   return [...proyectos.map((p) => `--project=${p}`), ...nombres.map(filtro)];
 }
 
-// Las capturas del muestrario de piezas (`capturas-piezas-*`) no son pantallas de la app y las del Inicio con sus datos
-// (`capturas-inicio`) piden CAPTURAS_INICIO: no van en la red. El Inicio de la red es el de `capturas-panel`.
+// Las capturas del muestrario de piezas (`capturas-piezas-*`) no son pantallas de la app y las de `capturas-inicio` son
+// para ponerlas junto al dibujo (todos sus estados): no van en la red. El Inicio de la red es el de `capturas-panel` (sin
+// datos) y el de `capturas-panel-inicio` (con ellos).
 const DE_CAPTURAS = { alumna: /^capturas.*\.alumna\.ts$/, panel: /^capturas(?!-piezas-|-inicio\.).*\.spec\.ts$/ };
 
 /**
@@ -111,4 +123,4 @@ function sugerirMinutos(lado, duraciones) {
   return Object.fromEntries(Object.entries(suma).map(([k, ms]) => [k, Math.round(ms / 6000) / 10]));
 }
 
-module.exports = { LADOS, DE_CAPTURAS, repartir, gruposDe, argumentosDeGrupo, grupoResto, matrizCI, sugerirMinutos };
+module.exports = { LADOS, DE_CAPTURAS, repartir, gruposDe, envDeGrupo, argumentosDeGrupo, grupoResto, matrizCI, sugerirMinutos };
