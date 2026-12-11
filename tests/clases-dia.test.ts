@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { studioInstant } from '@/lib/booking/time';
 import {
-  cerradoDesde, cierreDelDia, cierreVigente, clasesALaVista, diaCorto, diasDeLaTira, elDia, estadoDelDia, etiquetaDeLugares, fraseVacio, intermediosDe, juntar,
+  cerradoDesde, cierreVigente, clasesALaVista, diaCorto, diasDeLaTira, elDia, estadoDelDia, etiquetaDeLugares, fraseVacio, intermediosDe, juntar,
   laQueSigue, mesDe, nombreDeClase, nombreEnLaTira, porReabrir, puedeVerClases, quedanDeClase, quienCerro, rangoDeSemana, sePuedeAbrir, tituloDeClases, turnosDe,
 } from '@/lib/panel/clases/dia';
 import type { PermissionKey } from '@/lib/permissions/catalog';
@@ -17,13 +17,6 @@ describe('lo puro del día de Clases', () => {
     ]);
     expect(turnosDe([{ time: '13:59' }]).map((t) => t.turno)).toEqual(['manana']);
     expect(turnosDe([{ time: '14:00' }]).map((t) => t.turno)).toEqual(['tarde']);
-  });
-  it('cómo se cerró el día', () => {
-    expect(cierreDelDia([vive, can('clase')])).toBeNull();
-    expect(cierreDelDia([vive, can('tarde')])).toBe('tarde');
-    expect(cierreDelDia([can('manana'), vive])).toBe('manana');
-    expect(cierreDelDia([can('dia')])).toBe('dia');
-    expect(cierreDelDia([can('manana'), can('tarde')])).toBe('dia');
   });
   it('lo cerrado no se pinta como clase; la cancelada sola sí, tachada', () => {
     expect(clasesALaVista([vive, can('clase'), can('tarde'), can('horario')])).toEqual([vive, can('clase'), can('horario')]);
@@ -185,9 +178,11 @@ describe('la tira de días y lo que se abre de más (spec 6.2)', () => {
 
 describe('lo que sigue cerrado y lo que se puede volver a abrir', () => {
   const D = '2026-12-09';
-  const k = (time: string, origen?: 'clase' | 'dia' | 'manana' | 'tarde') => ({
-    time, startsAt: studioInstant(D, time), durationMinutes: 50, status: origen ? ('cancelada' as const) : ('programada' as const), cancelada: origen ? { origen, por: null } : null,
+  const k = (time: string, origen?: 'clase' | 'dia' | 'manana' | 'tarde', sinCoach = false) => ({
+    time, startsAt: studioInstant(D, time), durationMinutes: 50, status: origen ? ('cancelada' as const) : ('programada' as const), cancelada: origen ? { origen, por: null, sinCoach } : null,
   });
+  /** A esas horas del día 9 y, al final, la mañana siguiente. */
+  const alPasar = (clases: ReturnType<typeof k>[], horas: string[]) => [...horas.map(a), studioInstant('2026-12-10', '09:00')].map((t) => cierreVigente(clases, t));
   const a = (t: string) => studioInstant(D, t);
   const horas = (cs: { time: string }[]) => cs.map((c) => c.time);
 
@@ -200,17 +195,38 @@ describe('lo que sigue cerrado y lo que se puede volver a abrir', () => {
   });
 
   it('sigue cerrado: el día, también hoy con una que ya había empezado o con una clase agregada después', () => {
-    expect(cierreVigente([k('08:00', 'dia'), k('18:00', 'dia')], a('07:00'))).toBe('dia');
-    expect(cierreVigente([k('08:00', 'dia'), k('18:00', 'dia')], a('20:00'))).toBe('dia');
-    expect(cierreVigente([k('08:00'), k('09:00', 'dia'), k('18:00', 'dia')], a('08:30'))).toBe('dia');
+    const TODO = ['07:00', '08:30', '12:00', '18:30', '19:00', '22:00'];
+    const dia = Array(TODO.length + 1).fill('dia');
+    expect(alPasar([k('08:00', 'dia'), k('18:00', 'dia')], TODO)).toEqual(dia);
+    expect(alPasar([k('08:00'), k('09:00', 'dia'), k('18:00', 'dia')], TODO)).toEqual(dia);
+    expect(alPasar([k('08:00', 'manana'), k('18:00', 'tarde')], TODO)).toEqual(dia);
     expect(cierreVigente([k('08:00', 'dia'), k('12:00'), k('18:00', 'dia')], a('07:00'))).toBe('dia');
-    expect(cierreVigente([k('08:00', 'manana'), k('18:00', 'tarde')], a('07:00'))).toBe('dia');
-    expect(cierreVigente([k('08:00', 'manana'), k('18:00')], a('12:00'))).toBe('manana');
+  });
+  it('un solo turno cerrado; sin clases en el otro, el día solo si se cerró el día (la coach no ve las de las demás)', () => {
+    expect(alPasar([k('08:00', 'manana'), k('18:00')], ['07:00', '12:00', '19:00'])).toEqual(Array(4).fill('manana'));
+    expect(alPasar([k('18:00', 'tarde')], ['07:00', '19:00'])).toEqual(Array(3).fill('tarde'));
+    expect(alPasar([k('18:00', 'dia')], ['07:00', '19:00'])).toEqual(Array(3).fill('dia'));
+    expect(cierreVigente([k('08:00', 'clase'), k('18:00')], a('07:00'))).toBeNull();
   });
 
-  it('hoy, cerrado temprano y vuelto a abrir a mediodía: el día ya no está cerrado; la mañana, que no dio ninguna, sí', () => {
-    expect(cierreVigente([k('08:00', 'dia'), k('09:00', 'dia'), k('18:00'), k('19:00')], a('12:00'))).toBe('manana');
-    expect(cierreVigente([k('08:00'), k('09:00', 'dia'), k('18:00')], a('12:00'))).toBeNull();
+  it('hoy, cerrado temprano y vuelto a abrir a mediodía: solo la mañana, también en la noche y al día siguiente', () => {
+    const HORAS = ['12:00', '18:30', '19:00', '22:00'];
+    expect(alPasar([k('08:00', 'dia'), k('09:00', 'dia'), k('18:00'), k('19:00')], HORAS)).toEqual(Array(5).fill('manana'));
+    // La de las 8:00 sí se dio; la mañana se quedó cerrada desde la siguiente.
+    expect(alPasar([k('08:00'), k('09:00', 'dia'), k('18:00')], HORAS)).toEqual(Array(5).fill('manana'));
+  });
+
+  it('un turno que se volvió a abrir ya empezado no sigue cerrado: vuelven las que faltaban, no la que ya había empezado', () => {
+    expect(alPasar([k('08:00'), k('18:00', 'tarde'), k('19:00')], ['18:10', '19:30', '22:00'])).toEqual(Array(4).fill(null));
+    expect(alPasar([k('08:00', 'manana'), k('09:00'), k('18:00')], ['08:30', '10:00', '22:00'])).toEqual(Array(4).fill(null));
+  });
+
+  it('la que no volvió porque su coach ya no da clases no cuenta como por abrir ni cierra su turno', () => {
+    const dia = [k('08:00'), k('09:00', 'dia', true), k('18:00'), k('19:00')];
+    expect(alPasar(dia, ['07:00', '12:00', '22:00'])).toEqual(Array(4).fill(null));
+    expect(porReabrir(dia, 'dia', a('07:00'))).toEqual([]);
+    // Sin ninguna en pie, el día sí está cerrado, aunque no haya cuál abrir.
+    expect(cierreVigente([k('08:00', 'dia', true), k('18:00', 'dia', true)], a('07:00'))).toBe('dia');
   });
 
   it('la que no se volvió a abrir porque su hora ya la tiene otra no deja cerrado el día ni su parte', () => {

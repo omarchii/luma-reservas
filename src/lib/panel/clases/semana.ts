@@ -1,8 +1,8 @@
-import { MONTHS, timeLabel } from '@/lib/booking/time';
+import { MONTHS, studioInstant, timeLabel } from '@/lib/booking/time';
 import { TURNOS, turnoDe, type Turno } from '@/lib/booking/turno';
 import type { ClaseDeLaSemana, DiaDeLaSemana } from '@/lib/equipo/semana';
 import { textoListoAbrirYa } from './abrir-ya';
-import { cierreDelDia, elDia, intermediosDe, juntar, sePuedeAbrir } from './dia';
+import { cierreVigente, clasesALaVista, elDia, intermediosDe, juntar, sePuedeAbrir, turnosCerrados } from './dia';
 import type { VentanaDeDias } from './ventana';
 
 /*
@@ -116,17 +116,25 @@ export function textoListoSemana(dias: readonly Pick<DiaDeLaSemana, 'fecha' | 'a
 /** Un turno de la tarjeta de un día; `dia`: el día entero cerrado, en lugar de los dos. `cerrado`: ahí va «Cerrado», después de sus clases. */
 export type TurnoDeLaSemana<T> = { turno: Turno | 'dia'; clases: T[]; huecos: string[]; cerrado: boolean };
 
+type ConCierre = Pick<ClaseDeLaSemana, 'time' | 'durationMinutes' | 'status' | 'cancelada'>;
+/** Las clases de la semana no traen su instante: sale de su día y su hora. */
+const conInstante = <T extends ConCierre>(d: { fecha: string; clases: readonly T[] }) => d.clases.map((c) => ({ ...c, startsAt: studioInstant(d.fecha, c.time) }));
+/** El día entero está cerrado, sin ninguna en pie: lo mismo que su pantalla del día. */
+export const diaCerrado = (d: { fecha: string; clases: readonly ConCierre[] }, ahora: Date) => !d.clases.some(enPie) && cierreVigente(conInstante(d), ahora) === 'dia';
+
 /**
  * Los turnos de un día, con lo cerrado (decisión del usuario, 2026-12-11): un turno cerrado dice solo «Cerrado», sin sus clases
  * canceladas ni sus huecos; el día cerrado lo dice una sola vez. Una clase que ya había empezado al cerrar se queda. Fuera de lo
- * cerrado, una cancelada sola sigue a la vista.
+ * cerrado, una cancelada sola sigue a la vista; las que no volvieron al abrirlo, no, como en el día.
  */
-export function turnosDeLaSemana<T extends Pick<ClaseDeLaSemana, 'time' | 'status' | 'cancelada'>>(clases: readonly T[], huecos: readonly string[]): TurnoDeLaSemana<T>[] {
-  const cierre = cierreDelDia(clases);
+export function turnosDeLaSemana<T extends ConCierre>(d: { fecha: string; clases: readonly T[] }, huecos: readonly string[], ahora: Date): TurnoDeLaSemana<T>[] {
+  const conHora = conInstante(d);
+  const cierre = cierreVigente(conHora, ahora);
+  const cerrados = turnosCerrados(conHora, ahora);
   const turnos = TURNOS.map((turno): TurnoDeLaSemana<T> => {
-    const suyas = clases.filter((c) => turnoDe(c.time) === turno);
+    const suyas = clasesALaVista(d.clases).filter((c) => turnoDe(c.time) === turno);
     if (cierre !== 'dia' && cierre !== turno) return { turno, clases: suyas, huecos: huecos.filter((h) => turnoDe(h) === turno), cerrado: false };
-    return { turno, clases: suyas.filter(enPie), huecos: [], cerrado: cierreDelDia(suyas) !== null };
+    return { turno, clases: suyas.filter(enPie), huecos: [], cerrado: cerrados.has(turno) };
   });
   if (cierre !== 'dia') return turnos;
   if (turnos.every((t) => t.clases.length === 0)) return [{ turno: 'dia', clases: [], huecos: [], cerrado: true }];

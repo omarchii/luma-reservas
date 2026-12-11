@@ -31,7 +31,7 @@ const clase = (time: string, con: string[] = [], origen: string | null = null) =
 const contexto = (hora: string) => ({ ventana: { hoy: DIA }, ahora: studioInstant(DIA, hora) }) as unknown as ContextoDeClases;
 const guardado = {
   ocupada: { current: false }, perdida: { current: false }, aLaVista: () => true, ahora: () => new Date(),
-  listo: vi.fn(), aviso: vi.fn(), refrescar: vi.fn(), refrescarConRed: vi.fn(), cerrar: vi.fn(),
+  listo: vi.fn(), aviso: vi.fn(), refrescar: vi.fn(), cerrar: vi.fn(),
 };
 const sinEtiquetas = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -77,7 +77,7 @@ describe('la pregunta de cerrar', () => {
 it('volver a abrir dice que vuelven vacías, sin prometer que regresan sus reservas', () => {
   const html = renderToStaticMarkup(
     <Contexto value={contexto('07:00')}>
-      <HojaCerrarDia hoja={{ tipo: 'reabrir', dia: '2026-12-10', parte: 'tarde' }} open onOpenChange={() => {}} />
+      <HojaCerrarDia hoja={{ tipo: 'reabrir', dia: '2026-12-10', parte: 'tarde', ids: ['k1'] }} open onOpenChange={() => {}} />
     </Contexto>,
   );
   expect(sinEtiquetas(html)).toBe(

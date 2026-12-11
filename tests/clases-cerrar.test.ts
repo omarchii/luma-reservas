@@ -59,10 +59,11 @@ describe('un intento sin respuesta: ¿sí se guardó?', () => {
     expect(yaSeCerraron([clase('08:00', [], { origen: 'clase' })], ['08:00'])).toBe(false);
     expect(yaSeCerraron([], ['08:00'])).toBe(false);
   });
-  it('volvió a abrir si ya no queda nada que abrir y hay clases en pie', () => {
-    expect(yaSeReabrio([clase('08:00'), clase('18:00')], 'dia', a('07:00'))).toBe(true);
-    expect(yaSeReabrio([clase('08:00', [], { origen: 'manana' }), clase('18:00')], 'manana', a('07:00'))).toBe(false);
-    expect(yaSeReabrio([clase('08:00'), clase('18:00', [], { origen: 'clase' })], 'tarde', a('07:00'))).toBe(false);
+  it('volvió a abrir si alguna de las que iba a abrir ya está en pie, aunque otra se haya quedado', () => {
+    expect(yaSeReabrio([clase('08:00'), clase('18:00', [], { origen: 'dia' })], ['08:00', '18:00'])).toBe(true);
+    // En pie hay otra, que no es de las que se iban a abrir: esa no lo prueba.
+    expect(yaSeReabrio([clase('08:00', [], { origen: 'dia' }), clase('09:00')], ['08:00'])).toBe(false);
+    expect(yaSeReabrio([], ['08:00'])).toBe(false);
   });
 });
 

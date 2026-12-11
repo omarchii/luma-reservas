@@ -11,6 +11,7 @@ import { HOLDING, reservaCerrada } from '@/lib/booking/decide';
 import { diasAbiertos, veLaAlumna } from '@/lib/booking/dias-abiertos';
 import { horasPara } from '@/lib/booking/horario-version';
 import { horasDeSiempre, huecosDelDia } from '@/lib/booking/huecos';
+import { coachesQueYaNoDan } from '@/lib/booking/reabrir';
 import { getBookingRules } from '@/lib/booking/rules';
 import { addDays, isRealDate, studioDate, studioInstant, studioTime, weekdayOf } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -47,9 +48,9 @@ export type ClaseDeLaSemana = {
   /**
    * Solo si se canceló: cómo (`clase` si fue sola o es de antes de guardarse el origen; `dia`, `manana` o `tarde` si fue
    * al cerrar; `horario` si la quitó un horario nuevo) y quién, por su nombre; `null` si fue el sistema o Soporte (en la
-   * pantalla, «El estudio»).
+   * pantalla, «El estudio»). `sinCoach`: su coach ya no da clases, así que «Volver a abrir» no la abre (`reabrir`).
    */
-  cancelada: { origen: CancelOrigen; por: string | null } | null;
+  cancelada: { origen: CancelOrigen; por: string | null; sinCoach?: boolean } | null;
 };
 
 export type DiaDeLaSemana = {
@@ -138,6 +139,7 @@ export async function semanaParaEquipo(
   const nombres = new Map(
     porIds.length > 0 ? (await db.select({ id: user.id, name: shownName }).from(user).where(inArray(user.id, porIds))).map((u) => [u.id, u.name]) : [],
   );
+  const yaNoDan = await coachesQueYaNoDan(db, visibles.filter((c) => c.status === 'cancelada').map((c) => c.coachId));
   const minutos = conHuecos ? (await loadEstudio(db, now)).minutos : 0;
   // Lo que el reloj ya creó (`reservas.clases_hasta`, revisión del plan P1-I2): más allá, las horas de siempre aún no tienen
   // sus clases y no serían huecos de verdad. Sin nada creado (`null`), ningún día tiene huecos.
@@ -163,7 +165,7 @@ export async function semanaParaEquipo(
       ajustada: c.ajustadaAt !== null,
       cancelada:
         c.status === 'cancelada'
-          ? { origen: c.cancelOrigen ?? 'clase', por: c.cancelledBy ? (nombres.get(c.cancelledBy) ?? null) : null }
+          ? { origen: c.cancelOrigen ?? 'clase', por: c.cancelledBy ? (nombres.get(c.cancelledBy) ?? null) : null, ...(yaNoDan.has(c.coachId) ? { sinCoach: true } : {}) }
           : null,
     };
   };

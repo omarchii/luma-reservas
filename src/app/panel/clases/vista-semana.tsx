@@ -15,10 +15,11 @@ import { Button } from '@/components/ui/button';
 import { addDays, timeLabel, weekdayOf } from '@/lib/booking/time';
 import { TURNOS, type Turno } from '@/lib/booking/turno';
 import type { ClaseDeLaSemana, DiaDeLaSemana, SemanaEquipo } from '@/lib/equipo/semana';
-import { DIAS_CORTOS, cierreDelDia, elDia, estadoDelDia, puedeAbrirClases } from '@/lib/panel/clases/dia';
+import { DIAS_CORTOS, elDia, estadoDelDia, puedeAbrirClases } from '@/lib/panel/clases/dia';
 import { hrefClases, lunesDe } from '@/lib/panel/clases/direccion';
 import {
   EN_LA,
+  diaCerrado,
   etiquetaDeCierre,
   etiquetaDeClase,
   horaCorta,
@@ -325,7 +326,7 @@ function Cargando({ lunes, dias }: { lunes: string; dias: number }) {
 
 /** Un día (`b1-w1-d`): su fecha, sus dos turnos (las clases por coach y los huecos) y el pie. */
 function TarjetaDelDia({ d, pasada, esCoach, aDia }: { d: DiaDeLaSemana; pasada: boolean; esCoach: boolean; aDia: ADia }) {
-  const { permisos, ventana } = useContextoDeClases();
+  const { permisos, ventana, ahora } = useContextoDeClases();
   const esHoy = d.fecha === ventana.hoy;
   const sinAbrir = !d.pasado && !d.abierto;
   const huecos = !d.pasado && puedeAbrirClases(permisos) ? (d.huecos ?? []) : [];
@@ -350,7 +351,7 @@ function TarjetaDelDia({ d, pasada, esCoach, aDia }: { d: DiaDeLaSemana; pasada:
       >
         <Fecha fecha={d.fecha} esHoy={esHoy} />
       </Link>
-      {turnosDeLaSemana(d.clases, huecos).map(({ turno, ...t }) =>
+      {turnosDeLaSemana(d, huecos, ahora).map(({ turno, ...t }) =>
         turno === 'dia' ? <Cerrado key={turno} fecha={d.fecha} turno={turno} aDia={aDia} /> : <TurnoDelDia key={turno} turno={turno} {...t} d={d} esHoy={esHoy} esCoach={esCoach} aDia={aDia} />,
       )}
       <PieDelDia d={d} pasada={pasada} sinAbrir={sinAbrir} />
@@ -505,10 +506,10 @@ function RenglonDeClase({ c, fecha, conCoach, aDia }: { c: ClaseDeLaSemana; fech
 /** El pie de un día (`b1-w1-p`, :195-196; pasadas, `b6-wp`; sin abrir, en columna, :239-241). */
 function PieDelDia({ d, pasada, sinAbrir }: { d: DiaDeLaSemana; pasada: boolean; sinAbrir: boolean }) {
   const { abrir } = useHojasDeClases();
-  const { permisos, ventana } = useContextoDeClases();
+  const { permisos, ventana, ahora } = useContextoDeClases();
   const marco = 'mt-auto min-h-[2.375rem] border-t border-line px-0.5 pt-2.5 text-[0.8125rem] leading-[1.3] text-muted-ink';
   // Cerrado completo, aún sin abrir: «Cerrado» va solo, como en su día, que tampoco ofrece abrirlo.
-  const cerrado = cierreDelDia(d.clases) === 'dia' && !d.clases.some((c) => c.status === 'programada');
+  const cerrado = diaCerrado(d, ahora);
   if (sinAbrir && d.abreEl && !cerrado)
     return (
       <footer className={cn(marco, 'flex flex-col items-start gap-1')}>

@@ -1,7 +1,6 @@
 'use client';
 
 import { Bell, CalendarX2, Clock, Lock, LockOpen, RefreshCw, Users } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Pista } from '@/components/kit/pista';
@@ -35,12 +34,12 @@ import { useContextoDeClases, type PropsDeHoja } from './contexto';
 import { ligaDelDia } from './guardar-abrir-ya';
 import { alConfirmarCerrar, alConfirmarReabrir, type PantallaDeCerrar } from './guardar-cerrar';
 import { CampoMensaje } from './mensaje';
-import { useReleerConRed } from './use-reloj';
+import { useLoDeAtras } from './use-reloj';
 
 /** «Cerrar este día» y «Volver a abrir…» (bloque 1, `cerrarP`, p1-linea.js:340-358; spec 6.2). */
 export function HojaCerrarDia({ hoja, open, onOpenChange }: PropsDeHoja<'cerrar-dia' | 'reabrir'>) {
   return hoja.tipo === 'reabrir' ? (
-    <Reabrir dia={hoja.dia} parte={hoja.parte} open={open} onOpenChange={onOpenChange} />
+    <Reabrir dia={hoja.dia} parte={hoja.parte} ids={hoja.ids} open={open} onOpenChange={onOpenChange} />
   ) : (
     <Cerrar dia={hoja.dia} open={open} onOpenChange={onOpenChange} />
   );
@@ -51,16 +50,17 @@ type Abierta = { open: boolean; onOpenChange: (open: boolean) => void };
 type Guardado = Omit<PantallaDeCerrar, 'error' | 'releida'>;
 
 /**
- * Cerrar o volver a abrir quita de la pantalla el botón que abrió la hoja: al bajar, el foco va al día. Si la cerraron
+ * Cerrar o volver a abrir quita de la pantalla el botón que abrió la hoja: al bajar, el foco va al día (también si lo de atrás
+ * se va a volver a leer porque cambió). Si la cerraron
  * mientras guardaba, el foco ya había regresado a ese botón y se va al día en cuanto sale bien.
  */
 function useGuardado(dia: string, open: boolean, onOpenChange: (open: boolean) => void): [Guardado, () => HTMLElement | true] {
-  const router = useRouter();
-  const refrescarConRed = useReleerConRed();
+  const atras = useLoDeAtras(open);
   const [abrio] = useState(() => (typeof document === 'undefined' ? null : document.activeElement));
   const ocupada = useRef(false);
   const perdida = useRef(false);
-  const hecho = useRef(false);
+  /** El botón que abrió la hoja se va, o puede irse. */
+  const seVa = useRef(false);
   const aLaVista = useRef(true);
   useEffect(() => {
     aLaVista.current = open;
@@ -74,16 +74,20 @@ function useGuardado(dia: string, open: boolean, onOpenChange: (open: boolean) =
     aLaVista: () => aLaVista.current,
     ahora: () => new Date(),
     listo: (texto) => {
-      hecho.current = true;
+      seVa.current = true;
+      // Si lo que quedó fue el intento sin respuesta, `refrescar` viene después.
+      atras.alDia();
       avisarListo(texto);
       if (!aLaVista.current && [abrio, document.body].includes(document.activeElement)) ligaDelDia(document, dia)?.focus({ preventScroll: true });
     },
     aviso: (texto) => toast.error(texto),
-    refrescar: () => router.refresh(),
-    refrescarConRed,
+    refrescar: () => {
+      seVa.current = true;
+      atras.quedoViejo();
+    },
     cerrar: () => onOpenChange(false),
   };
-  return [guardado, () => ((hecho.current || abrio?.isConnected === false) && ligaDelDia(document, dia)) || true];
+  return [guardado, () => ((seVa.current || abrio?.isConnected === false) && ligaDelDia(document, dia)) || true];
 }
 
 function Cerrar({ dia, open, onOpenChange }: Abierta & { dia: string }) {
@@ -209,10 +213,14 @@ export function PreguntaCerrar({ dia, leidas, guardado }: { dia: string; leidas:
   );
 }
 
-/** Ya no queda ninguna por cancelar (otra persona lo cerró, o ya empezaron todas): se dice, y la pantalla de atrás se vuelve a leer. */
+/** Ya no queda ninguna por cancelar (otra persona lo cerró, o ya empezaron todas): se dice, y lo de atrás se vuelve a leer al irse la hoja. */
 function NadaQueCerrar({ guardado, enfocar }: { guardado: Guardado; enfocar: boolean }) {
-  const router = useRouter();
-  useEffect(() => router.refresh(), [router]);
+  const avisado = useRef(false);
+  useEffect(() => {
+    if (avisado.current) return;
+    avisado.current = true;
+    guardado.refrescar();
+  }, [guardado]);
   return (
     <CuerpoHojaD33
       error={NADA_QUE_CERRAR}
@@ -281,7 +289,7 @@ function DiaDibujado({ clases, cerradas, ahora }: { clases: readonly ClaseEquipo
  * «¿Volver a abrir…?» (spec 6.2; sin dibujo: la forma de D-33 con lo que dice la spec). Las clases vuelven vacías: a nadie se le
  * vuelve a reservar ni se le avisa. Pide `clases.abrir` (la entrada solo sale con él y el servidor lo vuelve a revisar).
  */
-function Reabrir({ dia, parte, open, onOpenChange }: Abierta & { dia: string; parte: Parte }) {
+function Reabrir({ dia, parte, ids, open, onOpenChange }: Abierta & { dia: string; parte: Parte; ids: string[] }) {
   const { ventana } = useContextoDeClases();
   const [guardado, finalFocus] = useGuardado(dia, open, onOpenChange);
   const [error, setError] = useState<string | null>(null);
@@ -290,7 +298,7 @@ function Reabrir({ dia, parte, open, onOpenChange }: Abierta & { dia: string; pa
   const reabrir = () => {
     if (guardado.ocupada.current) return;
     setError(null);
-    empezar(() => alConfirmarReabrir(cual, { ...guardado, error: setError }));
+    empezar(() => alConfirmarReabrir({ ...cual, ids }, { ...guardado, error: setError }));
   };
   return (
     <HojaD33

@@ -3,7 +3,7 @@ import { laHora } from '@/lib/booking/time';
 import { turnoDe } from '@/lib/booking/turno';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { textoAvisamos } from './cancelar-clase';
-import { elDia, porReabrir } from './dia';
+import { elDia } from './dia';
 import { cuandoEsElDia, sinDetalle, sinInternet, textoDeFallo, yLesAvisamos } from './textos';
 
 /*
@@ -65,9 +65,8 @@ export function partesParaCerrar(clases: readonly DeHora[], ahora: Date): Parte[
 export const yaSeCerraron = (clases: readonly Pick<ClaseEquipo, 'id' | 'cancelada'>[], ids: readonly string[]) =>
   ids.every((id) => ['dia', 'manana', 'tarde'].includes(clases.find((c) => c.id === id)?.cancelada?.origen ?? ''));
 
-/** Un intento sin respuesta sí volvió a abrir: ya no queda nada que abrir y hay clases en pie sin empezar. */
-export const yaSeReabrio = (clases: readonly ClaseEquipo[], p: Parte, ahora: Date) =>
-  porReabrir(clases, p, ahora).length === 0 && seCierran(clases, p, ahora).length > 0;
+/** Un intento sin respuesta sí volvió a abrir: alguna de las que iba a abrir ya está en pie (otra pudo no volver). */
+export const yaSeReabrio = (clases: readonly Pick<ClaseEquipo, 'id' | 'status'>[], ids: readonly string[]) => clases.some((c) => enPie(c) && ids.includes(c.id));
 
 export const tituloCerrar = (dia: string, hoy: string) => (dia === hoy ? `¿Cerrar hoy, ${elDia(dia)}?` : `¿Cerrar el ${elDia(dia)}?`);
 const PARTE = { dia: 'el día', manana: 'la mañana', tarde: 'la tarde' } as const;

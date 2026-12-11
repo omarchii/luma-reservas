@@ -26,7 +26,7 @@ let abierta = true;
 const v = () =>
   ({
     ocupada: { current: false }, perdida: { current: false }, aLaVista: () => abierta, ahora: () => studioInstant('2026-12-09', '12:00'),
-    listo: vi.fn(), aviso: vi.fn(), error: vi.fn(), releida: vi.fn(), refrescar: vi.fn(), refrescarConRed: vi.fn(), cerrar: vi.fn(),
+    listo: vi.fn(), aviso: vi.fn(), error: vi.fn(), releida: vi.fn(), refrescar: vi.fn(), cerrar: vi.fn(),
   }) satisfies PantallaDeCerrar;
 
 beforeEach(() => {
@@ -52,13 +52,14 @@ describe('cerrar', () => {
     cerrar.mockImplementationOnce(sinRed);
     await alConfirmarCerrar(q, p);
     expect(p.error).toHaveBeenCalledWith('No se pudo cerrar. Revisa tu internet y vuelve a intentar.');
-    expect([p.perdida.current, p.ocupada.current, p.refrescarConRed.mock.calls.length, p.refrescar.mock.calls.length]).toEqual([true, false, 1, 0]);
+    expect([p.perdida.current, p.ocupada.current, p.refrescar.mock.calls.length]).toEqual([true, false, 1]);
     cerrar.mockResolvedValueOnce(no(FRENA));
     leer.mockResolvedValueOnce({ ok: true, data: [clase('08:00', 'dia'), clase('18:00', 'dia')] });
     await alConfirmarCerrar(q, p);
     expect(p.listo).toHaveBeenCalledWith('Listo. El jueves 10 quedó cerrado.');
     expect(p.error).toHaveBeenCalledTimes(1);
-    expect(p.refrescar).toHaveBeenCalledTimes(1);
+    // Lo de atrás no llegó con esa respuesta: se pide después del «Listo», que lo da por leído.
+    expect(p.refrescar.mock.invocationCallOrder[1]).toBeGreaterThan(p.listo.mock.invocationCallOrder[0]);
     expect(p.cerrar).toHaveBeenCalledTimes(1);
   });
 
@@ -136,23 +137,39 @@ describe('volver a abrir', () => {
     expect(p.listo).not.toHaveBeenCalled();
   });
 
-  it('sin respuesta y sí se había abierto: el siguiente lo reconoce', async () => {
+  const SIN_COACH = 'Cami ya no está en el equipo: su clase de las 6:00 PM no se puede volver a abrir. Abre otra en ese hueco.';
+  it.each([
+    ['nada más que abrir', no(NADA)],
+    ['quedó una cuya coach ya no da clases', no(SIN_COACH)],
+    ['quedó una que choca con otra', abrio(0, 1)],
+  ])('sin respuesta y sí se había abierto: el siguiente lo reconoce (%s)', async (_, r) => {
     const p = v();
     reabrir.mockImplementationOnce(sinRed);
     await alConfirmarReabrir(q, p);
     expect(p.error).toHaveBeenCalledWith('No se pudo volver a abrir. Revisa tu internet y vuelve a intentar.');
-    reabrir.mockResolvedValueOnce(no(NADA));
-    leer.mockResolvedValueOnce({ ok: true, data: [clase('08:00'), clase('18:00')] });
+    reabrir.mockResolvedValueOnce(r);
+    leer.mockResolvedValueOnce({ ok: true, data: [clase('08:00'), clase('18:00', 'dia')] });
     await alConfirmarReabrir(q, p);
     expect(p.listo).toHaveBeenCalledWith('Listo. El jueves 10 vuelve a estar abierto.');
     expect(p.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('sin respuesta y no se abrió, pero hay otra en pie: no es «Listo»', async () => {
+    const p = v();
+    reabrir.mockImplementationOnce(sinRed);
+    await alConfirmarReabrir(q, p);
+    reabrir.mockResolvedValueOnce(abrio(0, 2));
+    leer.mockResolvedValueOnce({ ok: true, data: [clase('08:00', 'dia'), { ...clase('08:30'), id: 'otra' }, clase('18:00', 'dia')] });
+    await alConfirmarReabrir(q, p);
+    expect(p.listo).not.toHaveBeenCalled();
+    expect(p.error).toHaveBeenLastCalledWith('No se abrió: a esa hora ya hay otra clase.');
   });
 
   it('otra persona ya lo había abierto: lo que dijo el servidor, y la pantalla de atrás se vuelve a leer', async () => {
     const p = v();
     reabrir.mockResolvedValueOnce(no(NADA));
     await alConfirmarReabrir(q, p);
-    expect(leer).not.toHaveBeenCalled();
+    expect(leer).not.toHaveBeenCalled(); // no hubo intento sin respuesta
     expect(p.error).toHaveBeenCalledWith(NADA);
     expect(p.refrescar).toHaveBeenCalledTimes(1);
   });

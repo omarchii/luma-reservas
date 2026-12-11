@@ -104,6 +104,27 @@ describe('«Cerrar este día»: solo si queda una clase por empezar (el servidor
   });
 });
 
+describe('un día cerrado', () => {
+  const permisos: PermissionKey[] = ['clases.ver_todas', 'clases.abrir', 'clases.cancelar'];
+  const cerrada = (time: string, origen: 'dia' | 'tarde' = 'dia', sinCoach = false) => c(time, { status: 'cancelada', cancelada: { origen, por: 'Ximena', sinCoach } });
+
+  it('mientras quede algo que abrir, «Volver a abrir el día»; si no, «Agregar una clase»: no se ofrece lo que el servidor rechaza', () => {
+    const antes = html('08:30', { permisos, data: [cerrada('08:00'), cerrada('18:00')] });
+    expect(antes).toContain('Volver a abrir el día');
+    expect(antes).not.toContain('Agregar una clase');
+    for (const h of [html('18:30', { permisos, data: [cerrada('08:00'), cerrada('18:00')] }), html('08:30', { permisos, data: [cerrada('18:00', 'dia', true)] })]) {
+      expect(h).toContain('Hoy el estudio está cerrado');
+      expect(h).not.toContain('Volver a abrir');
+      expect(h).toContain('Agregar una clase');
+    }
+  });
+  it('la tarde que se volvió a abrir ya empezada no dice «cerrada», y lo que queda se puede volver a cerrar', () => {
+    const h = html('18:10', { permisos, data: [c('08:00', { terminada: true }), cerrada('18:00', 'tarde'), c('19:00')] });
+    expect(h).not.toMatch(/está cerrada|Volver a abrir/);
+    expect(h).toContain('Cerrar este día');
+  });
+});
+
 describe('quién puede abrir (`puedeAbrir` del servidor: «Agregar clases» y «Ver todas las clases»)', () => {
   const sinAbrir = '2026-12-20';
   const dia = (permisos: PermissionKey[], o: { dia?: string; data?: ClaseEquipo[] } = {}) =>

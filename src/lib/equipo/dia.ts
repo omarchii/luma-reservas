@@ -8,6 +8,7 @@ import { shownName } from '@/lib/audit';
 import type { CancelOrigen } from '@/lib/booking/class-cancel';
 import { loadPackages } from '@/lib/booking/core';
 import { HOLDING, alCancelarLaClase, haySiguiente, modoEspera, reservaCerrada } from '@/lib/booking/decide';
+import { coachesQueYaNoDan } from '@/lib/booking/reabrir';
 import { getBookingRules } from '@/lib/booking/rules';
 import { studioDate, studioTime } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -50,9 +51,10 @@ export type ClaseEquipo = {
   /**
    * Solo si se canceló: cómo (`clase` si fue sola o es de antes de guardarse el origen; `dia`, `manana` o `tarde` si fue al
    * cerrar; `horario` si la quitó un horario nuevo) y quién, por su nombre (`shownName`: Soporte no sale); `null` si fue el
-   * sistema, Soporte o una cancelación de antes de la 0023 (en la pantalla, «el estudio»). Igual que `ClaseDeLaSemana.cancelada`.
+   * sistema, Soporte o una cancelación de antes de la 0023 (en la pantalla, «el estudio»). `sinCoach`: su coach ya no da
+   * clases, así que «Volver a abrir» no la abre (`reabrir`). Igual que `ClaseDeLaSemana.cancelada`.
    */
-  cancelada: { origen: CancelOrigen; por: string | null } | null;
+  cancelada: { origen: CancelOrigen; por: string | null; sinCoach?: boolean } | null;
   /**
    * Si el lugar que se libere ahora pasa a la primera de la fila: la reserva sigue abierta (`reservaCerrada`, como
    * `offerFreePlaces`) y `modoEspera` da `turnos` (falta más de `esperaDejaDeOfrecerMinutos` y el estudio no quitó los
@@ -95,6 +97,7 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
   const nombres = new Map(
     porIds.length > 0 ? (await db.select({ id: user.id, name: shownName }).from(user).where(inArray(user.id, porIds))).map((u) => [u.id, u.name]) : [],
   );
+  const yaNoDan = await coachesQueYaNoDan(db, visibles.filter((x) => x.c.status === 'cancelada').map((x) => x.c.coachId));
   const reservas = await db
     .select({ b: booking, s: { id: student.id, name: student.name, lastName: student.lastName } })
     .from(booking)
@@ -209,7 +212,7 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
       cancelReason: c.cancelReason,
       cancelada:
         c.status === 'cancelada'
-          ? { origen: c.cancelOrigen ?? 'clase', por: c.cancelledBy ? (nombres.get(c.cancelledBy) ?? null) : null }
+          ? { origen: c.cancelOrigen ?? 'clase', por: c.cancelledBy ? (nombres.get(c.cancelledBy) ?? null) : null, ...(yaNoDan.has(c.coachId) ? { sinCoach: true } : {}) }
           : null,
       movidaDe: c.movedFrom ? studioTime(c.movedFrom) : null,
       coach: coaches.get(c.coachId)!,

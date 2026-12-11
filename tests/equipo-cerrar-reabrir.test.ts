@@ -9,6 +9,9 @@ import { balanceOf, inBookingTx, lockClass } from '@/lib/booking/core';
 import { reabrir } from '@/lib/booking/reabrir';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
 import * as clases from '@/lib/equipo/clases';
+import { diaParaEquipo } from '@/lib/equipo/dia';
+import { semanaParaEquipo } from '@/lib/equipo/semana';
+import { cierreVigente, porReabrir } from '@/lib/panel/clases/dia';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -155,6 +158,27 @@ describe('quién canceló y cómo se cerró', () => {
     });
     expect(r.cls.coachId).toBe(mary);
     expect(await clase(seis)).toMatchObject({ startsAt: at(DIA, '19:00'), coachId: mary, movedAt: NOW, ajustadaAt: null });
+  });
+});
+
+describe('el día y la semana dicen si la coach de una cerrada ya no da clases', () => {
+  it.each([
+    ['la quitaron del equipo', { removedAt: NOW }],
+    ['ya no es instructora', { kind: 'fundadora' as const }],
+  ])('%s: esa no vuelve a abrir y la pantalla lo sabe', async (_, cambio) => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const mary = await otraCoach();
+    await db.update(classSession).set({ coachId: mary }).where(eq(classSession.id, diez));
+    await cerrarDia(db, gerencia, { date: DIA }, NOW);
+    await db.update(teamMember).set(cambio).where(eq(teamMember.id, mary));
+    const storage = { url: (k: string) => k };
+    const delDia = await diaParaEquipo(db, gerencia, DIA, NOW, { storage });
+    const deLaSemana = (await semanaParaEquipo(db, gerencia, '2026-11-23', NOW, { storage })).dias.find((d) => d.fecha === DIA)!.clases;
+    for (const clases of [delDia, deLaSemana]) expect(clases.map((c) => [c.time, !!c.cancelada?.sinCoach])).toEqual([['08:00', false], ['10:00', true], ['18:00', false]]);
+    // Lo que la pantalla ofrece abrir es lo que el servidor abre, y al abrirlo nada sigue cerrado.
+    expect(porReabrir(delDia, 'dia', NOW).map((c) => c.time)).toEqual(['08:00', '18:00']);
+    expect(await reabrirDia(db, gerencia, { date: DIA, parte: 'dia' }, NOW)).toEqual({ reabiertas: 2, ocupadas: 0, sinCoach: 1 });
+    expect(cierreVigente(await diaParaEquipo(db, gerencia, DIA, NOW, { storage }), NOW)).toBeNull();
   });
 });
 

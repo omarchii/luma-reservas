@@ -1,5 +1,5 @@
 import { addDays, weekdayOf } from '@/lib/booking/time';
-import { turnoDe, type Turno } from '@/lib/booking/turno';
+import { TURNOS, turnoDe, type Turno } from '@/lib/booking/turno';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { llegaron } from '@/lib/panel/lugares';
 import { hayLugarLibre, textoLugares } from '@/lib/panel/reservar';
@@ -104,39 +104,48 @@ const esDeCierre = (c: ConCancelada) => c.cancelada !== null && DE_CIERRE.has(c.
 /** Lo que se pinta como clase: una cerrada con el día, la mañana o la tarde no; una cancelada sola sí, tachada (spec 6.2). */
 export const clasesALaVista = <T extends ConCancelada>(clases: readonly T[]) => clases.filter((c) => !esDeCierre(c));
 
-/** Si se cerró el día, la mañana o la tarde (con las dos partes cerradas, el día). */
-export function cierreDelDia(clases: readonly ConCancelada[]): 'dia' | 'manana' | 'tarde' | null {
-  const o = new Set(clases.filter(esDeCierre).map((c) => c.cancelada!.origen));
-  if (o.has('dia') || (o.has('manana') && o.has('tarde'))) return 'dia';
-  return o.has('manana') ? 'manana' : o.has('tarde') ? 'tarde' : null;
-}
-
 type DelDia = Pick<ClaseEquipo, 'time' | 'startsAt' | 'durationMinutes' | 'status' | 'cancelada'>;
+const enPie = (c: Pick<ClaseEquipo, 'status'>) => c.status === 'programada';
 const fin = (c: DelDia) => c.startsAt.getTime() + c.durationMinutes * 60_000;
 /** Su hora ya la tiene otra clase en pie: no se puede volver a abrir (`reabrir`, «ocupadas»). */
-const ocupada = (c: DelDia, clases: readonly DelDia[]) => clases.some((x) => x.status === 'programada' && x.startsAt.getTime() < fin(c) && fin(x) > c.startsAt.getTime());
+const ocupada = (c: DelDia, clases: readonly DelDia[]) => clases.some((x) => enPie(x) && x.startsAt.getTime() < fin(c) && fin(x) > c.startsAt.getTime());
 
 /**
- * Las que «Volver a abrir» pone en pie, con la regla del servidor (`reabrir`): cerradas con el día o con esa parte, sin empezar y
- * con su hora libre. Si no hay ninguna, no se ofrece. Lo que no se sabe aquí es si su coach ya no da clases.
+ * Las que «Volver a abrir» pone en pie, con la regla del servidor (`reabrir`): cerradas con el día o con esa parte, sin empezar,
+ * con su hora libre y con su coach dando clases. Si no hay ninguna, no se ofrece.
  */
 export const porReabrir = <T extends DelDia>(clases: readonly T[], parte: 'dia' | Turno, ahora: Date): T[] =>
-  clases.filter((c) => esDeCierre(c) && (parte === 'dia' || turnoDe(c.time) === parte) && c.startsAt.getTime() > ahora.getTime() && !ocupada(c, clases));
+  clases.filter((c) => esDeCierre(c) && (parte === 'dia' || turnoDe(c.time) === parte) && c.startsAt.getTime() > ahora.getTime() && !c.cancelada!.sinCoach && !ocupada(c, clases));
 
 /**
- * Lo que sigue cerrado a esta hora. Como `cierreDelDia`, pero volver a abrir no toca lo que ya había empezado ni lo que chocó
- * con otra clase, y esas no dejan el día «cerrado» con las demás en pie: de un día que se volvió a abrir queda cerrado, a lo
- * más, el turno que ya no dio ninguna.
+ * Los turnos que siguen cerrados. Volver a abrir deja canceladas las que ya habían empezado, las que chocan con otra y las de una
+ * coach que ya no da clases: eso solo no cierra el turno. Está cerrado si aún queda algo que abrir en él o si, después de la
+ * primera que se cerró, ya no hubo ninguna en pie. Así dice lo mismo al volverse a abrir, en la noche y al día siguiente.
+ */
+export function turnosCerrados(clases: readonly DelDia[], ahora: Date): Set<Turno> {
+  const hay = clases.some(enPie);
+  return new Set(
+    TURNOS.filter((turno) => {
+      const suyas = clases.filter((c) => turnoDe(c.time) === turno);
+      // Sin ninguna en pie en todo el día, también cuentan las de una coach que ya no da clases: el día está cerrado.
+      const cerradas = suyas.filter((c) => esDeCierre(c) && !ocupada(c, clases) && !(hay && c.cancelada!.sinCoach));
+      if (cerradas.length === 0) return false;
+      const desde = Math.min(...cerradas.map((c) => c.startsAt.getTime()));
+      return porReabrir(clases, turno, ahora).length > 0 || !suyas.some((c) => enPie(c) && c.startsAt.getTime() > desde);
+    }),
+  );
+}
+
+/**
+ * Lo que sigue cerrado: el día si lo están los dos turnos, o el único con clases si se cerró el día entero (a la coach, que no ve
+ * las de las demás, «La tarde» no se le dice «el día»).
  */
 export function cierreVigente(clases: readonly DelDia[], ahora: Date): 'dia' | Turno | null {
-  const cerradas = clases.filter((c) => esDeCierre(c) && !ocupada(c, clases));
-  const empezo = (c: DelDia) => c.startsAt.getTime() <= ahora.getTime();
-  const enPie = clases.filter((c) => c.status === 'programada');
-  const conElDia = cerradas.filter((c) => c.cancelada!.origen === 'dia');
-  if (enPie.every(empezo) || !conElDia.every(empezo)) return cierreDelDia(cerradas);
-  const quedan = conElDia.filter((c) => !enPie.some((x) => turnoDe(x.time) === turnoDe(c.time)));
-  const turnos = new Set([...cerradas.filter((c) => c.cancelada!.origen !== 'dia').map((c) => c.cancelada!.origen), ...quedan.map((c) => turnoDe(c.time))]);
-  return turnos.has('manana') && turnos.has('tarde') ? 'dia' : turnos.has('manana') ? 'manana' : turnos.has('tarde') ? 'tarde' : null;
+  const [uno, otro] = turnosCerrados(clases, ahora);
+  if (!uno || otro) return uno ? 'dia' : null;
+  const suya = (c: DelDia) => turnoDe(c.time) === uno;
+  const soloEse = clases.every((c) => suya(c) || (!enPie(c) && !esDeCierre(c)));
+  return soloEse && clases.some((c) => suya(c) && c.cancelada?.origen === 'dia') ? 'dia' : uno;
 }
 
 /** El nombre de quien cerró esa parte (`dia`: cualquiera de las tres); `null`, el estudio. */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CancelOrigen } from '@/lib/booking/class-cancel';
+import { studioInstant } from '@/lib/booking/time';
 import {
   etiquetaDeCierre,
   etiquetaDeClase,
@@ -126,8 +127,8 @@ describe('textoDeshacerSemana (el «Deshacer» de «Abrir ya toda la semana»; s
 
 describe('lo cerrado en la semana: solo «Cerrado», una vez (decisión del usuario, 2026-12-11)', () => {
   const HUECOS = ['09:00', '19:00'];
-  const ver = (clases: ReturnType<typeof clase>[], huecos = HUECOS) =>
-    turnosDeLaSemana(clases, huecos).map((t) => [t.turno, t.clases.map((c) => c.time), t.huecos, t.cerrado]);
+  const ver = (clases: ReturnType<typeof clase>[], huecos = HUECOS, ahora = studioInstant('2026-12-09', '07:00')) =>
+    turnosDeLaSemana({ fecha: '2026-12-09', clases }, huecos, ahora).map((t) => [t.turno, t.clases.map((c) => c.time), t.huecos, t.cerrado]);
   const [m8, t18] = [clase({ time: '08:00' }), clase({ time: '18:00' })];
 
   it('nada cerrado: cada turno con sus clases (también la cancelada sola) y sus huecos', () => {
@@ -162,6 +163,19 @@ describe('lo cerrado en la semana: solo «Cerrado», una vez (decisión del usua
     expect(ver([m8, clase({ time: '09:00', origen: 'manana' }), t18])).toEqual([
       ['manana', ['08:00'], [], true],
       ['tarde', ['18:00'], ['19:00'], false],
+    ]);
+  });
+  it('lo que se volvió a abrir ya no dice «Cerrado», como en el día; lo que no volvió no sale «Cancelada»', () => {
+    const tarde = [m8, clase({ time: '18:00', origen: 'tarde' }), clase({ time: '19:00' })];
+    for (const ahora of [studioInstant('2026-12-09', '18:10'), studioInstant('2026-12-10', '09:00')])
+      expect(ver(tarde, [], ahora)).toEqual([
+        ['manana', ['08:00'], [], false],
+        ['tarde', ['19:00'], [], false],
+      ]);
+    // Cerrado temprano y vuelto a abrir a mediodía: solo la mañana, también en la noche.
+    expect(ver([clase({ time: '08:00', origen: 'dia' }), t18], [], studioInstant('2026-12-09', '22:00'))).toEqual([
+      ['manana', [], [], true],
+      ['tarde', ['18:00'], [], false],
     ]);
   });
   it('para el lector, con su día y su turno', () => {

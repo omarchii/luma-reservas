@@ -115,7 +115,7 @@ test.describe('con Juana y de verdad', () => {
     await expect(page.getByText(`Listo. La mañana del ${d.nombre} quedó cerrada y le avisamos a una alumna.`)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0);
     await expect(vista(page).getByText('La mañana está cerrada.')).toBeVisible();
-    await expect(page.locator(`nav a[aria-current="date"]`)).toBeFocused();
+    await expect(page.locator('a[aria-current="date"]').filter({ visible: true })).toBeFocused();
 
     // Lo que queda del día es la tarde: sin pista, porque no hay qué elegir.
     await vista(page).getByRole('button', { name: 'Cerrar este día' }).click();

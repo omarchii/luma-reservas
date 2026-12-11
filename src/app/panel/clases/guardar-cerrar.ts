@@ -1,5 +1,5 @@
 import { EL_DIA_CAMBIO, NO_SE_ABRIO, errorAlCerrar, errorAlReabrir, noSeCerro, noSeReabrio, seCierran, textoListoCerrar, textoListoReabrir, yaSeCerraron, yaSeReabrio, type Parte } from '@/lib/panel/clases/cerrar';
-import { intentar, sinDetalle } from '@/lib/panel/clases/textos';
+import { dejaVieja, intentar, sinDetalle } from '@/lib/panel/clases/textos';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { cerrarDiaAction, diaAction, reabrirAction } from './actions';
 
@@ -22,17 +22,17 @@ export type PantallaDeCerrar = {
   error: (texto: string) => void;
   /** El día como está ahora, para que la hoja lo enseñe. Solo la de cerrar. */
   releida?: (clases: ClaseEquipo[]) => void;
+  /** Lo de atrás quedó viejo: se vuelve a leer al irse la hoja, en cuanto haya red (`useLoDeAtras`). */
   refrescar: () => void;
-  /** Igual, cuando haya internet: lo que se quedó sin respuesta pudo guardarse. */
-  refrescarConRed: () => void;
   cerrar: () => void;
 };
 
 type Cual = { parte: Parte; dia: string; hoy: string };
 
-/** Salió bien. `avisadas`, del servidor. */
-function salio(v: PantallaDeCerrar, texto: string) {
+/** Salió bien. `recuperada`: lo que quedó fue un intento sin respuesta, y con él no llegó la pantalla nueva. */
+function salio(v: PantallaDeCerrar, texto: string, recuperada = false) {
   v.listo(texto);
+  if (recuperada) v.refrescar();
   if (v.aLaVista()) v.cerrar();
 }
 
@@ -50,13 +50,11 @@ export async function alConfirmarCerrar(q: Cual & { ids: string[]; reason?: stri
   const perdido = v.perdida.current;
   if (!r) {
     v.perdida.current = true;
-    v.refrescarConRed();
   } else if (!sinDetalle(r.message)) {
     const l = await intentar(() => diaAction(q.dia));
-    v.refrescar();
     if (l?.ok) {
       // No se sabe a cuántas avisó ese intento: solo se dice que se cerró.
-      if (perdido && yaSeCerraron(l.data, q.ids)) return salio(v, textoListoCerrar({ ...q, avisadas: 0 }));
+      if (perdido && yaSeCerraron(l.data, q.ids)) return salio(v, textoListoCerrar({ ...q, avisadas: 0 }), true);
       v.perdida.current = false;
       v.releida?.(l.data);
       const ahora = seCierran(l.data, q.parte, v.ahora()).map((c) => c.id);
@@ -64,26 +62,25 @@ export async function alConfirmarCerrar(q: Cual & { ids: string[]; reason?: stri
     }
   }
   v.ocupada.current = false;
+  if (dejaVieja(r)) v.refrescar();
   if (!v.aLaVista()) v.aviso(noSeCerro(r, q, perdido));
   else v.error(cambio ? EL_DIA_CAMBIO : errorAlCerrar(r, perdido));
 }
 
-/** Vuelve a abrir lo cerrado de esa parte. Igual: si un intento sin respuesta sí abrió, el siguiente lo reconoce. */
-export async function alConfirmarReabrir(q: Cual, v: PantallaDeCerrar): Promise<void> {
+/** Vuelve a abrir lo cerrado de esa parte (`ids`, las que se iban a abrir). Igual: si un intento sin respuesta sí abrió, el siguiente lo reconoce. */
+export async function alConfirmarReabrir(q: Cual & { ids: string[] }, v: PantallaDeCerrar): Promise<void> {
   if (v.ocupada.current) return;
   v.ocupada.current = true;
   const r = await intentar(() => reabrirAction({ date: q.dia, parte: q.parte }));
   if (r?.ok && r.data.reabiertas > 0) return salio(v, textoListoReabrir({ ...q, ...r.data }));
   const falla = r?.ok ? { message: NO_SE_ABRIO } : r;
-  if (!falla) {
-    v.perdida.current = true;
-    v.refrescarConRed();
-  } else if (!sinDetalle(falla.message)) {
-    const l = v.perdida.current ? await intentar(() => diaAction(q.dia)) : null;
-    v.refrescar();
-    if (l?.ok && yaSeReabrio(l.data, q.parte, v.ahora())) return salio(v, textoListoReabrir({ ...q, ocupadas: 0, sinCoach: 0 }));
+  if (!falla) v.perdida.current = true;
+  else if (v.perdida.current && !sinDetalle(falla.message)) {
+    const l = await intentar(() => diaAction(q.dia));
+    if (l?.ok && yaSeReabrio(l.data, q.ids)) return salio(v, textoListoReabrir({ ...q, ocupadas: 0, sinCoach: 0 }), true);
   }
   v.ocupada.current = false;
+  if (dejaVieja(r)) v.refrescar();
   if (v.aLaVista()) v.error(errorAlReabrir(falla));
   else v.aviso(noSeReabrio(falla, q));
 }
