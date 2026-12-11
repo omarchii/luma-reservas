@@ -1,11 +1,10 @@
 'use client';
 
-import { ArrowLeftRight, Calendar, ChevronDown, Clock, Info, Layers2, SlidersHorizontal, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, Calendar, ChevronDown, Clock, Layers2, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Copo } from '@/components/alumna/copo';
 import { ET } from '@/components/alumna/et';
-import { ANotice } from '@/components/alumna/notice';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
 import { ATextLink } from '@/components/alumna/text-link';
 import type { FilaMov, GrupoMov, IconoMov } from '@/lib/alumna/movimientos';
@@ -13,6 +12,9 @@ import { cn } from '@/lib/utils';
 
 const ICONO: Record<IconoMov, LucideIcon> = { paquete: Layers2, reserva: Calendar, regreso: ArrowLeftRight, tarde: Clock, pausa: Copo, ajuste: SlidersHorizontal, cambio: ArrowLeftRight };
 const MAX = 5;
+
+/** El « · » no abre renglón y lo que le sigue no se parte: nada de «dic» solo abajo. */
+const junto = (detalle: string) => detalle.replace(/ · ([^·]*)$/, (_, z: string) => `\u00a0· ${z.replaceAll(' ', '\u00a0')}`);
 
 function Fila({ f, foco }: { f: FilaMov; foco?: React.Ref<HTMLLIElement> }) {
   const Icon = ICONO[f.icono];
@@ -23,8 +25,8 @@ function Fila({ f, foco }: { f: FilaMov; foco?: React.Ref<HTMLLIElement> }) {
         <Icon className="size-5" strokeWidth={1.6} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <b className="font-medium">{f.titulo}</b>
-        <span className="text-sm text-(--a-txt2)">{f.detalle}</span>
+        <b className="font-medium text-balance">{f.titulo}</b>
+        {f.detalle ? <span className="text-sm [overflow-wrap:anywhere] text-(--a-txt2)">{junto(f.detalle)}</span> : null}
       </span>
       <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
         {f.delta !== null ? (
@@ -113,7 +115,6 @@ export function VerMovimientos({ resumen, grupos }: { resumen: string; grupos: G
       {grupos.map((g) => (
         <Grupo key={g.id} g={g} />
       ))}
-      <ANotice icon={Info}>Aquí sale cada clase que reservas o cancelas y cada paquete que recibes.</ANotice>
     </ASheet>
   );
 }
