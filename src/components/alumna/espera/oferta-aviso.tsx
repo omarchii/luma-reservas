@@ -1,13 +1,14 @@
 'use client';
 
-import { Ticket } from 'lucide-react';
+import { Clock, Ticket } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { aButton } from '@/components/alumna/button';
 import type { OfertaVista } from '@/lib/alumna/espera';
 import { useHorarioParam } from '@/components/alumna/horario/params';
-import { avisoOferta, segundosRestantes, type AvisoOferta } from '@/lib/alumna/espera-textos';
+import { avisoOferta, claseHref, relojCorto, relojVozFrase, segundosRestantes, type AvisoOferta } from '@/lib/alumna/espera-textos';
+import { timeLabel } from '@/lib/booking/time';
 import { prefersReducedMotion } from '@/lib/breakpoints';
 import { cn } from '@/lib/utils';
 import { OfertaVentana, type FinalOferta } from './oferta';
@@ -222,7 +223,7 @@ const FLOTA_ESPERA_MS = 400;
  * Sale **una vez por oferta y por visita** (`sessionStorage`, como la ✕): no al regresar al horario, ni al recargar, ni
  * cuando la página se vuelve a pedir. Si llega una oferta nueva, sale otra vez, con todas las que siguen en pie. Se va
  * antes si ya no queda ninguna (la tomó, la soltó o venció) o si sube la ventana. Solo en el horario de inicio: en la
- * página de una clase está eligiendo su lugar.
+ * página de una clase siguen los renglones (`OfertaRenglones`).
  */
 export function OfertaFlota({ ofertas, ahora }: { ofertas: OfertaVista[]; ahora: string }) {
   const [coach] = useHorarioParam('coach');
@@ -313,7 +314,7 @@ function Flota({ aviso, onFin }: { aviso: AvisoOferta; onFin: () => void }) {
         if (saliendo && e.target === e.currentTarget) onFin();
       }}
       className={cn(
-        'fixed inset-x-5 top-[calc(env(safe-area-inset-top)+80px)] z-30 mx-auto flex max-w-[520px] items-center gap-3 rounded-[20px] bg-(--a-card) py-2 pr-2 pl-3.5 text-ink shadow-[0_12px_40px_rgb(44_44_44/0.2),inset_0_0_0_1px_rgb(44_44_44/0.1)]',
+        'fixed inset-x-5 top-[calc(env(safe-area-inset-top)+80px)] z-30 mx-auto flex max-w-[520px] items-center gap-3 rounded-[20px] bg-(--a-card) py-2 pr-2 pl-3.5 font-medium text-ink shadow-[0_12px_40px_rgb(44_44_44/0.2),inset_0_0_0_1px_rgb(44_44_44/0.1)]',
         'lg:inset-x-auto lg:top-[52px] lg:mx-0 lg:w-[400px] lg:py-1.5 lg:pr-1.5',
         saliendo ? 'animate-[a-oferta-sale_0.2s_ease-in_both]' : 'motion-safe:animate-[a-oferta-entra_0.25s_ease-out_both]',
       )}
@@ -334,6 +335,53 @@ function Flota({ aviso, onFin }: { aviso: AvisoOferta; onFin: () => void }) {
       <Link href={aviso.href} aria-label={aviso.voz} className={cn(aButton({ size: 'sm' }), 'relative shrink-0 px-4 after:absolute after:inset-x-0 after:-inset-y-1 lg:h-9 lg:min-h-9')}>
         {aviso.accion}
       </Link>
+    </div>
+  );
+}
+
+/**
+ * En la página de una clase, arriba del horario (`tiraE` de mas-2e.js): un renglón por oferta en pie, menos la de la clase
+ * abierta. Ahí la ventana del layout no sale (lectura 26) y el aviso que flota tampoco: es del horario de inicio (D-63).
+ */
+export function OfertaRenglones({ ofertas, ahora, excluir }: { ofertas: OfertaVista[]; ahora: string; excluir?: string }) {
+  const cerradas = useCerradas();
+  const [coach] = useHorarioParam('coach');
+  const candidatas = cerradas < 0 ? [] : ofertas.filter((o) => o.classId !== excluir);
+  // El reloj corre solo con algún renglón a la vista.
+  const servidor = useHoraServidor(ahora, candidatas.length > 0);
+  const filas = candidatas.filter((o) => segundosRestantes(o.oferta.expiresAt, servidor) > 0);
+  if (filas.length === 0) return null;
+  return (
+    <div className="flex flex-col">
+      {filas.map((o) => {
+        const seg = segundosRestantes(o.oferta.expiresAt, servidor);
+        return (
+          // `.urge` de mas-comp.css: el boleto sin círculo, tres renglones (el del reloj siempre en tierra) y «Verlo».
+          <div key={claveOferta(o)} className="flex items-center gap-3 border-y border-(--a-hair) py-3 not-first:border-t-0">
+            <Ticket aria-hidden className="m-0.5 size-5 shrink-0 text-ink" strokeWidth={1.6} />
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <b className="font-medium">Se liberó tu lugar</b>
+              <span className="truncate text-sm leading-[1.45] text-(--a-txt2)">
+                {o.day.tag === 'HOY' ? 'Hoy' : o.day.short} {timeLabel(o.time)} con {o.coach.short}
+              </span>
+              <span role="timer" aria-label={relojVozFrase(seg)} className="inline-flex items-center gap-[5px] text-sm leading-[1.45] font-medium text-em">
+                <Clock aria-hidden className="size-3.5 shrink-0" strokeWidth={1.8} />
+                <span>
+                  Te quedan <b className="font-semibold tabular-nums">{relojCorto(seg)}</b>
+                </span>
+              </span>
+            </span>
+            {/* Con el filtro de coach que traía (lectura 33); el nombre dice cuál, para que dos renglones no suenen igual. */}
+            <Link
+              href={claseHref(o.classId, { coach })}
+              aria-label={`Verlo: tu lugar ${o.day.tag === 'HOY' ? 'de hoy' : `del ${o.day.title.toLowerCase()}`} a las ${timeLabel(o.time)}`}
+              className={cn(aButton({ size: 'sm' }), 'shrink-0 px-4')}
+            >
+              Verlo
+            </Link>
+          </div>
+        );
+      })}
     </div>
   );
 }

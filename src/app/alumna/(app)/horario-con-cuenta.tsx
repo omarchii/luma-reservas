@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { CabeceraCel } from '@/components/alumna/cabecera-cel';
-import { OfertaFlota } from '@/components/alumna/espera/oferta-aviso';
+import { OfertaFlota, OfertaRenglones } from '@/components/alumna/espera/oferta-aviso';
 import { CoachButton } from '@/components/alumna/horario/coach-filter';
 import { HorarioView } from '@/components/alumna/horario/horario-view';
 import { AppColumns } from '@/components/alumna/shell';
@@ -25,8 +25,11 @@ type Props = {
   listaDeEspera?: boolean;
   /** Cambiar de clase: a dónde lleva tocar una clase (`/mis-clases/cambiar/<reserva>/`), seguido del id de la clase. */
   claseHref?: string;
-  /** El horario de inicio: con un lugar liberado en pie, el aviso que flota al llegar (D-63). */
-  avisaOferta?: boolean;
+  /**
+   * El horario de inicio (`/`), el que trae el dibujo de D-63: su lugar liberado es un aviso que flota al llegar y, con el
+   * menú angosto, la columna del saludo mide 280. En las páginas de una clase, los renglones de arriba y la columna de 372.
+   */
+  inicio?: boolean;
   /** Celular: va en lugar del renglón de la marca y el filtro de coach (el encabezado de «Cambia tu clase»). */
   encabezado?: ReactNode;
 };
@@ -35,18 +38,18 @@ type Props = {
  * El horario con cuenta (renglones 9 y 10 de computadora; Horario de WAqhy…). Lo usan `/`, `/clase/[id]` y
  * `/clase/[id]/hecha`. En celular la columna derecha no sale: en el diseño no existe.
  */
-export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', overlay, dia, selectedId, listaDeEspera, claseHref, avisaOferta = false, encabezado }: Props) {
+export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', overlay, dia, selectedId, listaDeEspera, claseHref, inicio = false, encabezado }: Props) {
   const now = new Date();
   const [horario, prefs, ofertas] = await Promise.all([
     loadHorario(db, alumna.id, now),
     readPreferences(db, alumna.id),
-    avisaOferta ? ofertasDeLaCarga(alumna.id) : [],
+    ofertasDeLaCarga(alumna.id),
   ]);
   return (
-    // D-63: la del saludo mide 280 con el menú angosto; la de Elegir lugar (`rail`) trae los reformers y se queda en 372.
-    <AppColumns rail={rail ?? <RailInicio alumna={alumna} now={now} />} railLabel={railLabel} railDesktopOnly railCompacto={rail ? undefined : 'menu-angosto'}>
+    <AppColumns rail={rail ?? <RailInicio alumna={alumna} now={now} compacta={inicio} />} railLabel={railLabel} railDesktopOnly railCompacto={inicio ? 'menu-angosto' : undefined}>
       {encabezado ?? <CabeceraCel>{horario.days.length > 0 ? <CoachButton coaches={horario.coaches} days={horario.days} /> : null}</CabeceraCel>}
-      {avisaOferta ? <OfertaFlota ofertas={ofertas} ahora={now.toISOString()} /> : null}
+      {/* En «cambiar de clase» no van: «Verlo» la sacaría del cambio. */}
+      {inicio ? <OfertaFlota ofertas={ofertas} ahora={now.toISOString()} /> : claseHref ? null : <OfertaRenglones ofertas={ofertas} ahora={now.toISOString()} excluir={selectedId} />}
       <HorarioView
         horario={horario}
         cuenta

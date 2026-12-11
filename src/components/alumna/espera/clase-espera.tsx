@@ -24,7 +24,7 @@ import {
   TIEMPO_TEXTO,
   TITULO_LLENA,
   TITULO_TIEMPO,
-  YA_TOMADO,
+  YA_TOMADO_LISTA,
   claseHref,
   frases,
   lineasLista,
@@ -74,7 +74,7 @@ function useLista(espera: Espera, clase: Clase, coach: string | null) {
       const r = await salirDeListaAction({ entryId }).catch(() => null);
       if (!r) return setError({ en: 'salir', texto: ERROR_SALIR });
       if (!r.ok) return setError({ en: 'salir', texto: r.message });
-      if (r.data.kind === 'ya_tomado') return setError({ en: 'salir', texto: YA_TOMADO });
+      if (r.data.kind === 'ya_tomado') return setError({ en: 'salir', texto: YA_TOMADO_LISTA });
       // Sin preguntar (G7): de regreso a «Esta clase está llena», sin las marcas de la dirección.
       router.replace(claseHref(clase.id, { coach }));
     });

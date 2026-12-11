@@ -9,5 +9,5 @@ export default async function HorarioPage() {
   const alumna = await getAlumna();
   // Sin Bienvenida: de la web se llega directo al horario sin cuenta.
   if (!alumna) return <VitrinaHorario />;
-  return <HorarioConCuenta alumna={alumna} avisaOferta />;
+  return <HorarioConCuenta alumna={alumna} inicio />;
 }

@@ -24,18 +24,24 @@ for (const [proyecto, ancho] of ANCHOS) {
 
     // D-63: con la sesión cerrada, «Elegir qué me avisan» no sirve: solo «Entrar».
     test('con la sesión cerrada, la bandeja dice «Entrar» y no trae «Elegir qué me avisan»', async ({ page }) => {
-      // La página abre con su sesión; la acción de la bandeja sale ya sin ella (se cerró en otra pestaña).
-      await page.route('**/*', async (route) => {
-        const r = route.request();
-        if (r.method() === 'POST' && r.headers()['next-action']) await route.continue({ headers: { ...(await r.allHeaders()), cookie: '' } });
-        else await route.fallback();
-      });
-      await visit(page, ancho === 'compu' ? '/paquetes' : '/avisos');
-      if (ancho === 'compu') await page.getByRole('button', { name: /^Tus avisos/ }).click();
       const donde = ancho === 'compu' ? page.getByRole('dialog', { name: 'Tus avisos' }) : page.getByRole('main');
+      // La página abre con su sesión y la bandeja se pide ya sin ella (la cerró en otra pestaña): sin cookies no marca nada.
+      if (ancho === 'compu') {
+        await visit(page, '/paquetes');
+        await page.context().clearCookies();
+        await page.getByRole('button', { name: /^Tus avisos/ }).click();
+      } else {
+        // La primera petición se corta para llegar a «Reintentar» con la página ya abierta.
+        await page.route('**/*', (route) => (route.request().headers()['next-action'] ? route.abort() : route.fallback()));
+        await visit(page, '/avisos');
+        await expect(donde.getByRole('link', { name: 'Elegir qué me avisan' })).toBeVisible();
+        await expect(donde.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+        await page.unroute('**/*');
+        await page.context().clearCookies();
+        await donde.getByRole('button', { name: 'Reintentar' }).click();
+      }
       await expect(donde.getByRole('alert').getByRole('link', { name: 'Entrar' })).toBeVisible();
       await expect(donde.getByRole('link', { name: 'Elegir qué me avisan' })).toHaveCount(0);
-      await page.unroute('**/*');
     });
 
     if (ancho === 'compu') {

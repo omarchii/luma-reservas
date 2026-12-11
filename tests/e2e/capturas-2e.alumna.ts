@@ -276,7 +276,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await fotoAlPasar(page, /tu lugar te espera$/, 'semana-te-espera-al-pasar');
       await volverAlDia(page);
 
-      // En la clase: la ventana encima. «No lo quiero» se corta.
+      // En la clase: la ventana encima y, arriba del horario, el renglón de la otra. «No lo quiero» se corta.
       await visit(page, `/clase/${c.oferta}`);
       await expect(ventana.getByRole('heading', { name: 'Se liberó tu lugar.' })).toBeVisible();
       await fotoVentana(page, 'oferta-clase');

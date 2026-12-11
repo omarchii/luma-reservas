@@ -5,7 +5,7 @@ import { errorSummary } from '@/lib/alumna/safe-log';
 
 /**
  * Sus lugares liberados en pie, leídos una sola vez por carga: los piden el layout (la ventana «Se liberó tu lugar» y si la
- * meta espera) y el horario con cuenta (el aviso que flota) en `/`. `cache` de React recuerda por
+ * meta espera) y el horario con cuenta (el aviso que flota en `/` y los renglones de arriba en `/clase/[id]`). `cache` de React recuerda por
  * argumento durante la carga, así que la clave es solo la alumna: la hora es la de la primera lectura (la del layout).
  * Si la lectura falla, sale sin ofertas: la página no se cae por la lista de espera.
  */

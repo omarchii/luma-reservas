@@ -76,6 +76,16 @@ export function relojVozFrase(seg: number): string {
   return `${seg < RELOJ_LARGO && voz.startsWith('1 ') ? 'Te queda' : 'Te quedan'} ${voz} para tomarlo`;
 }
 
+/**
+ * El renglón de arriba del horario en la página de una clase (`tiraE` de mas-2e.js): «27 min», y en el último minuto «45 s». Con 100 minutos o más,
+ * «3 h 56 min», con las reglas del reloj grande (decidido el 2026-12-05). Por debajo, los minutos van hacia arriba y se
+ * quedan en 99: de 5941 a 5999 segundos dirían «100 min».
+ */
+export function relojCorto(seg: number): string {
+  if (seg >= RELOJ_LARGO) return horasMinutos(seg);
+  return seg >= 60 ? `${Math.min(99, Math.ceil(seg / 60))} min` : `${seg} s`;
+}
+
 /** Lo que dice el aviso que flota al llegar al horario. `cuando`: null con dos o más. `voz`: el nombre de la liga. */
 export type AvisoOferta = { titulo: string; cuando: string | null; accion: string; voz: string; href: string };
 
@@ -91,7 +101,7 @@ export function avisoOferta(ofertas: readonly { classId: string; time: string; d
   const hoy = o.day.tag === 'HOY';
   return {
     titulo: 'Se liberó tu lugar',
-    cuando: `${hoy ? 'Hoy' : `${o.day.short},`} ${timeLabel(o.time)}`,
+    cuando: `${hoy ? 'Hoy' : o.day.short} ${timeLabel(o.time)}`,
     accion: 'Verlo',
     voz: `Verlo: tu lugar ${hoy ? 'de hoy' : `del ${o.day.title.toLowerCase()}`} a ${laHora(o.time)}`,
     href: claseHref(o.classId, { coach }),
@@ -194,8 +204,10 @@ export const VER_PAQUETES = { label: 'Ver paquetes', href: '/paquetes' };
 export const SIN_CLASE_AL_TOMAR = 'Ya no tienes una clase disponible para ese día. El lugar pasó a quien seguía en la lista.';
 /** G18. */
 export const FUERA_DE_USO = 'Ese reformer salió de uso y la clase quedó llena. Si se libera otro lugar, te avisamos.';
-/** Lectura 7. Corto, en un renglón (D-60): cómo cancelarla ya lo enseña Mis clases. */
+/** Lectura 7, en la ventana de su lugar liberado. Corto, en un renglón (D-60): cómo cancelarla ya lo enseña Mis clases. */
 export const YA_TOMADO = 'Ya tomaste este lugar.';
+/** Lo mismo al tocar «Salir de la lista» en la página de la clase: el texto de antes, sin dibujo nuevo. */
+export const YA_TOMADO_LISTA = 'Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.';
 /**
  * Lo mismo en Mis clases, donde ya se ve su reserva: va en el aviso de la página, porque el renglón o la tarjeta se van
  * al volver a pintar (texto por revisar con Fable, como `YA_TOMADO`).

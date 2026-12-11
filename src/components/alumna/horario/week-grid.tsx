@@ -50,6 +50,9 @@ function HoraCelda({ time }: { time: string }) {
  *   celda, 7 columnas 48.9   59.7   51.7   53.9   63.1   75.4   83.7   83.7
  *   celda, 6 columnas 58.4   70.98  61.7   64.2   75.0   89.3   99.0   99.0
  *
+ * Con la columna derecha de 372 (en la página de una clase). En el horario de inicio, con el menú angosto mide 280 (D-63) y
+ * la celda gana: con 7 columnas, 62.0 a 1024 y 72.9 a 1100; con 6, 73.7 (medido) y 86.3. Desde 1200, igual.
+ *
  * Medido con 7; con 6, (7 × celda de 7 + 8) / 6: la misma rejilla con una columna y un hueco de 8 px menos. A 1425 (una
  * pantalla de 1440 en Windows con la barra de desplazamiento clásica) la columna central ya está en su tope, como a 1440.
  *

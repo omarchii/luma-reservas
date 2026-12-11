@@ -355,7 +355,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       const aviso = flota(page);
       await aviso.hover({ position: { x: 30, y: 20 } });
       // A que termine de entrar.
-      await expect.poll(() => aviso.evaluate((a) => a.getAnimations().length)).toBe(0);
+      await expect.poll(() => aviso.evaluate((a) => a.getAnimations().every((x) => x.playState === 'finished'))).toBe(true);
       const caja = async (l: Locator) => (await l.boundingBox())!;
       if (ancho === 'cel') {
         for (const [w, x, mide] of [[360, 20, 320], [390, 20, 350], [768, 124, 520]]) {
@@ -582,6 +582,9 @@ for (const [proyecto, ancho] of ANCHOS) {
     test('«No lo quiero» en la clase la saca de la lista y regresa al horario', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       await visit(page, `/clase/${casos(ancho).noLoQuiero}`);
+      // Detrás de la ventana, arriba del horario, sigue el renglón de su otro lugar; el aviso que flota es de `/`.
+      await expect(page.locator('main').getByRole('link', { name: /^Verlo:/, includeHidden: true })).toHaveCount(1);
+      await expect(flota(page)).toHaveCount(0);
       await ventana(page).getByRole('button', { name: 'No lo quiero' }).click();
       await expect(page).not.toHaveURL(/\/clase\//);
       // Queda una sola oferta: el aviso del layout la enseña, ya sin «1 de 2».
