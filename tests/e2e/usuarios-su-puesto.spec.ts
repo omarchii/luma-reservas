@@ -85,6 +85,101 @@ test.describe('«Su puesto»', () => {
     await expect(zona.getByText('Lo de Coach', { exact: true })).toBeVisible();
   });
 
+  test('con «Regresar a lo de su puesto» todavía guardando: el cambio de puesto espera y sí se hace', async ({ page, isMobile }, info) => {
+    const nombre = `Iris ${sufijo(info.project.name)}`;
+    const zona = await abrirPersona(page, `iris-${info.project.name}`, isMobile);
+    await aLado(zona, isMobile, 'Permisos');
+    let soltar = () => {};
+    const espera = new Promise<void>((ok) => (soltar = ok));
+    await page.route('**/panel/usuarios/**', async (r) => {
+      if (r.request().method() === 'POST') await espera;
+      await r.continue();
+    });
+    await zona.getByRole('button', { name: 'Regresar a lo de su puesto' }).click();
+    await aLado(zona, isMobile, 'Su cuenta');
+    const hoja = await abrirSuPuesto(page, zona, nombre);
+    await hoja.getByRole('radio', { name: 'Coach' }).click();
+    await hoja.getByRole('button', { name: 'Pasarla a Coach' }).click();
+    soltar();
+    await expect(listo(page, `Listo. ${nombre} pasó a Coach.`)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0);
+    await aLado(zona, isMobile, 'Permisos');
+    await expect(zona.getByText('Lo de Coach', { exact: true })).toBeVisible();
+  });
+
+  test('el error de un permiso que falló justo antes se quita al quedar el puesto nuevo', async ({ page, isMobile }, info) => {
+    test.skip(isMobile, 'En celular, con la hoja encima, ese error va en un aviso');
+    const nombre = `Olga ${sufijo(info.project.name)}`;
+    const zona = await abrirPersona(page, `olga-${info.project.name}`, false);
+    let pedidas = 0;
+    let soltar = () => {};
+    const espera = new Promise<void>((ok) => (soltar = ok));
+    await page.route('**/panel/usuarios/**', async (r) => {
+      if (r.request().method() !== 'POST') return r.continue();
+      pedidas += 1;
+      if (pedidas > 1) return r.continue();
+      await espera;
+      await r.abort();
+    });
+    await zona.getByRole('switch', { checked: true }).first().click();
+    const hoja = await abrirSuPuesto(page, zona, nombre);
+    await hoja.getByRole('radio', { name: 'Coach' }).click();
+    await hoja.getByRole('button', { name: 'Pasarla a Coach' }).click();
+    soltar();
+    await expect(listo(page, `Listo. ${nombre} pasó a Coach.`)).toBeVisible();
+    await expect(zona.getByText('Lo de Coach', { exact: true })).toBeVisible();
+    await expect(zona.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('si otra persona le cambió el puesto mientras la hoja estaba abierta: no lo pisa, lo dice y marca el de ahora', async ({ page, browser, isMobile }, info) => {
+    test.skip(isMobile, 'Basta en computadora: es del servidor');
+    const nombre = `Rita ${sufijo(info.project.name)}`;
+    const clave = `rita-${info.project.name}`;
+    const hoja = await abrirSuPuesto(page, await abrirPersona(page, clave, false), nombre);
+    await hoja.getByRole('radio', { name: 'Coach' }).click();
+    const otra = await browser.newPage({ storageState: DUENA });
+    const suya = await abrirSuPuesto(otra, await abrirPersona(otra, clave, false), nombre);
+    await suya.getByRole('radio', { name: 'Gerencia' }).click();
+    await suya.getByRole('button', { name: 'Pasarla a Gerencia' }).click();
+    await expect(listo(otra, `Listo. ${nombre} pasó a Gerencia.`)).toBeVisible();
+    await otra.close();
+    await hoja.getByRole('button', { name: 'Pasarla a Coach' }).click();
+    await expect(hoja.getByRole('alert')).toHaveText('Alguien cambió esto mientras lo veías.');
+    await expect(hoja.getByRole('radio', { name: 'Gerencia · el de hoy' })).toBeVisible();
+    // Ya lo vio: si aun así la quiere en Coach, se puede.
+    await hoja.getByRole('button', { name: 'Pasarla a Coach' }).click();
+    await expect(listo(page, `Listo. ${nombre} pasó a Coach.`)).toBeVisible();
+  });
+
+  for (const [paso, boton] of [
+    ['Su puesto', 'Pasarla a Coach'],
+    ['Su nombre y su correo', 'Guardar'],
+    ['Desactivar su cuenta', 'Sí, desactivarla'],
+  ] as const) {
+    test(`«${paso}»: si falla después de salir de la cuenta, un aviso dice de quién era`, async ({ page, isMobile }) => {
+      await visit(page, '/panel/usuarios');
+      await page.getByRole('link', { name: /Dani/ }).first().click();
+      const zona = isMobile ? page.getByRole('dialog') : page.getByRole('main');
+      await zona.getByRole('button', { name: paso, exact: true }).click();
+      if (paso === 'Su puesto') await page.getByRole('radio', { name: 'Coach' }).click();
+      if (paso === 'Su nombre y su correo') await page.getByLabel('Nombre', { exact: true }).fill('Dani Ruiz');
+      let soltar = () => {};
+      const espera = new Promise<void>((ok) => (soltar = ok));
+      await page.route('**/panel/usuarios/**', async (r) => {
+        if (r.request().method() !== 'POST') return r.continue();
+        await espera;
+        await r.abort();
+      });
+      await page.getByRole('button', { name: boton }).click();
+      await expect(page.getByRole('button', { name: 'Guardando…' })).toBeVisible();
+      await page.goBack();
+      await expect(page).toHaveURL(/\/panel\/usuarios$/);
+      await expect(page.getByRole('button', { name: 'Guardando…' })).toHaveCount(0);
+      soltar();
+      await expect(listo(page, `Dani: ${SIN_INTERNET}`)).toBeVisible();
+    });
+  }
+
   test('sin puesto: se le da uno y aparecen sus permisos', async ({ page, isMobile }, info) => {
     const nombre = `Pili ${sufijo(info.project.name)}`;
     const zona = await abrirPersona(page, `pili-${info.project.name}`, isMobile);
@@ -164,9 +259,6 @@ test.describe('«Su puesto»', () => {
       expect(await desliza()).toBe(true);
       // La hoja, no: solo la lista.
       expect(await lista.evaluate((el) => { const cuerpo = el.parentElement!.parentElement!; return cuerpo.scrollHeight - cuerpo.clientHeight; })).toBe(0);
-      // Si el de hoy es de los últimos, la lista abre con él a la vista.
-      await visit(page, `${MUESTRA}?n=8&hoy=p-ventas`);
-      await expect(page.getByRole('radio', { name: 'Ventas · el de hoy' })).toBeInViewport({ ratio: 1 });
     } else {
       expect(await desliza()).toBe(false);
       const hoja = page.getByRole('dialog');
@@ -182,6 +274,17 @@ test.describe('«Su puesto»', () => {
       await expect(page.getByRole('button', { name: 'Elige otro puesto' })).toBeInViewport({ ratio: 1 });
       expect(await desliza()).toBe(true);
     }
+    // Mientras quede lista por ver, abajo se desvanece; al llegar al final, ya no.
+    const falta = () => lista.evaluate((el) => `${getComputedStyle(el).maskImage.includes('gradient')} ${getComputedStyle(el).getPropertyValue('--falta').trim()}`);
+    await expect.poll(falta).toBe('true 48px');
+    await lista.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await expect.poll(falta).toBe('true 0px');
+  });
+
+  test('si el de hoy es de los últimos y la lista no cabe, abre con él a la vista', async ({ page, isMobile }) => {
+    if (!isMobile) await page.setViewportSize({ width: 1280, height: 640 });
+    await visit(page, `${MUESTRA}?n=8&hoy=p-ventas`);
+    await expect(page.getByRole('radio', { name: 'Ventas · el de hoy' })).toBeInViewport({ ratio: 1 });
   });
 
   test('cada error va solo, en lugar del renglón de apoyo, y se quita al elegir otro', async ({ page }) => {

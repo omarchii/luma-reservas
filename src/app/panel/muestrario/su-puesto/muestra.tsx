@@ -38,7 +38,7 @@ export function MuestraSuPuesto({ cuantos, hoy, falla }: { cuantos: number; hoy:
     return { ok: true, data: null };
   };
   if (pc === null) return null;
-  const paso = <PasoSuPuesto persona="Dani" puestoDeHoy={hoy} puestos={TODOS.slice(0, cuantos).filter((p) => p.clave !== quitado)} pc={pc} alCerrar={() => {}} guardar={guardar} />;
+  const paso = <PasoSuPuesto persona="Dani" puestoDeHoy={hoy} puestos={TODOS.slice(0, cuantos).filter((p) => p.clave !== quitado)} pc={pc} alCerrar={() => {}} alGuardar={() => {}} guardar={guardar} />;
   if (pc) return paso;
   return (
     <HojaD33 open onOpenChange={() => {}} icono={<UserRound />} titulo="Dani" botones={null}>

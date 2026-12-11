@@ -2,7 +2,8 @@
 
 import { CircleCheck, Lock, Mail, Pencil, RefreshCw, TriangleAlert, UserRound } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { createContext, use, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
+import { createContext, use, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { toast } from 'sonner';
 import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, HojaD33, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
@@ -34,10 +35,20 @@ export function MarcoPaso({ pc, alCerrar, encabezado, cuerpo, className }: { pc:
   );
 }
 
-/** Guardar de una hoja: uno a la vez; si algo falla, la frase del servidor (o la de sin internet) y, si lo dice, qué campo. */
-function useGuardado(alGuardar: (si: boolean) => void) {
+/**
+ * Guardar de una hoja: uno a la vez; si algo falla, la frase del servidor (o la de sin internet) y, si lo dice, qué campo. Si
+ * ya se salió de la cuenta (Atrás, mientras guardaba), lo dice un aviso con el nombre de la persona.
+ */
+export function useGuardado(persona: string, alGuardar: (si: boolean) => void) {
   const [guardando, setGuardando] = useState(false);
   const [fallo, setFallo] = useState<{ mensaje: string; campo?: string } | null>(null);
+  const aLaVista = useRef(false);
+  useEffect(() => {
+    aLaVista.current = true;
+    return () => {
+      aLaVista.current = false;
+    };
+  }, []);
   /** Corre la acción; devuelve su respuesta solo si salió bien. Mientras, la hoja no se cierra (`alGuardar`). */
   async function correr<T>(accion: () => Promise<ActionResult<T>>): Promise<Extract<ActionResult<T>, { ok: true }> | null> {
     setFallo(null);
@@ -47,7 +58,8 @@ function useGuardado(alGuardar: (si: boolean) => void) {
     alGuardar(false);
     setGuardando(false);
     if (r?.ok) return r;
-    setFallo({ mensaje: textoDeFallo(r), campo: r?.field });
+    if (aLaVista.current) setFallo({ mensaje: textoDeFallo(r), campo: r?.field });
+    else toast.error(`${persona}: ${textoDeFallo(r)}`);
     return null;
   }
   return { guardando, fallo, limpiar: () => setFallo(null), correr };
@@ -96,7 +108,7 @@ export function PasoDatos({ cuenta, pc, alCerrar, alGuardar, puedeCambiarCorreo 
   const id = useId();
   const [nombre, setNombre] = useState(cuenta.nombre);
   const [correo, setCorreo] = useState(cuenta.correo);
-  const g = useGuardado(alGuardar);
+  const g = useGuardado(cuenta.nombre, alGuardar);
   const campoQueFallo = g.fallo?.campo;
   useEffect(() => {
     if (campoQueFallo) document.getElementById(`${id}-${campoQueFallo === 'email' ? 'correo' : 'nombre'}`)?.focus();
@@ -186,7 +198,7 @@ export function PasoFicha({ cuenta, pc, alCerrar, alGuardar, fichas, solicitudAb
   const nombreDelGrupo = useId();
   const hoy = cuenta.ficha?.id ?? '';
   const [elegida, setElegida] = useState(hoy);
-  const g = useGuardado(alGuardar);
+  const g = useGuardado(cuenta.nombre, alGuardar);
   const opciones = [{ id: '', nombre: 'Todavía no tiene ficha' }, ...fichas];
   const seRetira = solicitudAbierta && elegida !== hoy;
 
@@ -246,7 +258,7 @@ export function PasoFicha({ cuenta, pc, alCerrar, alGuardar, fichas, solicitudAb
 
 export function PasoDesactivar({ cuenta, pc, alCerrar, alGuardar }: Base) {
   const router = useRouter();
-  const g = useGuardado(alGuardar);
+  const g = useGuardado(cuenta.nombre, alGuardar);
   async function desactivar() {
     if (!(await g.correr(() => setActiveAction(cuenta.id, false)))) return;
     alCerrar();
@@ -284,7 +296,7 @@ export function PasoDesactivar({ cuenta, pc, alCerrar, alGuardar }: Base) {
 /** Cancelar la invitación: la cuenta queda desactivada y la página ofrece «Volver a invitarla» (duda 3). Sin «Deshacer»: su enlace ya no sirve. */
 export function PasoCancelar({ cuenta, pc, alCerrar, alGuardar }: Base) {
   const router = useRouter();
-  const g = useGuardado(alGuardar);
+  const g = useGuardado(cuenta.nombre, alGuardar);
   async function cancelar() {
     if (!(await g.correr(() => setActiveAction(cuenta.id, false)))) return;
     alCerrar();

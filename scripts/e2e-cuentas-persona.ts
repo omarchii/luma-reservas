@@ -42,6 +42,9 @@ export const SEMILLAS: Semilla[] = [
     { clave: `fer-${p}`, nombre: `Fer ${corto(p)}`, puesto: 'recepcion' },
     { clave: `gala-${p}`, nombre: `Gala ${corto(p)}`, puesto: 'recepcion', mas: ['web.publicar'] },
     { clave: `pili-${p}`, nombre: `Pili ${corto(p)}`, puesto: null },
+    { clave: `iris-${p}`, nombre: `Iris ${corto(p)}`, puesto: 'recepcion', mas: ['web.publicar'] },
+    { clave: `olga-${p}`, nombre: `Olga ${corto(p)}`, puesto: 'recepcion' },
+    { clave: `rita-${p}`, nombre: `Rita ${corto(p)}`, puesto: 'recepcion' },
   ]),
 ];
 

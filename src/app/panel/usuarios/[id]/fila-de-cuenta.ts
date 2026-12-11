@@ -23,10 +23,12 @@ export const YA_CAMBIO_SU_PUESTO = 'Sus permisos cambiaron. Esto ya no se puede 
 /** En qué vuelta va la cuenta: sube con `cerrarDeshacer`. Lo que se pide en una vuelta no se guarda en otra. */
 export const vueltaDe = (cuenta: string) => filaDe(cuenta).vuelta;
 
-/** Corre algo cuando termina lo de antes de esa cuenta. Si mientras esperaba le cambiaron el puesto, no corre (`YA_CAMBIO_SU_PUESTO`). */
-export function enFila<T>(cuenta: string, correr: () => Promise<ActionResult<T> | null>, vuelta = vueltaDe(cuenta)): Promise<ActionResult<T> | null> {
+/** Corre algo cuando termina lo de antes de esa cuenta. Si mientras esperaba le cambiaron el puesto, no corre (`YA_CAMBIO_SU_PUESTO`).
+ * Con `vuelta` en null corre siempre: «Su puesto» no depende de lo de antes («Regresar a lo de su puesto», en camino, también
+ * cambia de vuelta). */
+export function enFila<T>(cuenta: string, correr: () => Promise<ActionResult<T> | null>, vuelta: number | null = vueltaDe(cuenta)): Promise<ActionResult<T> | null> {
   const f = filaDe(cuenta);
-  const turno = f.cola.then(() => (f.vuelta === vuelta ? correr() : ({ ok: false, message: YA_CAMBIO_SU_PUESTO } as const)));
+  const turno = f.cola.then(() => (vuelta === null || f.vuelta === vuelta ? correr() : ({ ok: false, message: YA_CAMBIO_SU_PUESTO } as const)));
   f.cola = turno.catch(() => undefined);
   return turno;
 }

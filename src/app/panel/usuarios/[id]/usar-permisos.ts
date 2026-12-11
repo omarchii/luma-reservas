@@ -70,7 +70,7 @@ export function usePermisos(cuenta: CuentaVista, esTuya: boolean) {
     });
 
   /** Corre algo en la fila de la cuenta y, al terminar, trae lo del servidor. */
-  async function correr<T>(accion: () => Promise<ActionResult<T> | null>, vuelta?: number): Promise<ActionResult<T> | null> {
+  async function correr<T>(accion: () => Promise<ActionResult<T> | null>, vuelta?: number | null): Promise<ActionResult<T> | null> {
     setError(null);
     setEnCamino((n) => n + 1);
     const r = await enFila(id, accion, vuelta);
@@ -144,18 +144,22 @@ export function usePermisos(cuenta: CuentaVista, esTuya: boolean) {
 
   /**
    * Para «Su puesto» (B5, su `guardar`): se forma detrás de lo que se esté guardando y, en cuanto queda, cierra los «Deshacer»
-   * de antes: uno viejo regresaría un permiso del puesto anterior.
+   * de antes: uno viejo regresaría un permiso del puesto anterior. Manda el puesto que se ve: si otra persona ya se lo cambió,
+   * no lo pisa («Alguien cambió esto mientras lo veías.») y `correr` trae el de ahora.
    */
   async function cambiarPuesto(nuevo: string): Promise<ActionResult<Regreso>> {
     const r = await correr<Regreso>(async () => {
-      const hecho = await intentar(() => cambiarPuestoAction(id, nuevo));
+      const hecho = await intentar(() => cambiarPuestoAction(id, nuevo, clave));
       if (hecho?.ok) {
         cerrarDeshacer(id);
         alVerPuesto(id, nuevo);
       }
       return hecho;
-    });
-    if (r?.ok) setPrendidos(new Set(r.data.ahora.permisos));
+    }, null);
+    if (r?.ok) {
+      setPrendidos(new Set(r.data.ahora.permisos));
+      setError(null); // el de un permiso que falló antes ya no dice nada: se ve lo del puesto nuevo
+    }
     return r ?? { ok: false, message: NO_SE_GUARDO };
   }
 

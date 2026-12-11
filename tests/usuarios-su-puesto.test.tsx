@@ -26,7 +26,7 @@ const PUESTOS: OpcionPuesto[] = [
 ];
 const APOYO = 'Sus permisos pasan a ser los de ese puesto. Los que le habías cambiado a mano se pierden.';
 const pinta = (puestoDeHoy: string | null, cuantos = 5) =>
-  renderToStaticMarkup(<PasoSuPuesto persona="Dani" puestoDeHoy={puestoDeHoy} puestos={PUESTOS.slice(0, cuantos)} pc alCerrar={vi.fn()} guardar={vi.fn()} />);
+  renderToStaticMarkup(<PasoSuPuesto persona="Dani" puestoDeHoy={puestoDeHoy} puestos={PUESTOS.slice(0, cuantos)} pc alCerrar={vi.fn()} alGuardar={vi.fn()} guardar={vi.fn()} />);
 const marcados = (html: string) => html.match(/<input[^>]*checked=""[^>]*>/g) ?? [];
 
 describe('«Su puesto»', () => {

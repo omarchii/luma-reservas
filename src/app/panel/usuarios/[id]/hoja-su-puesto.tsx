@@ -2,17 +2,17 @@
 
 import { IdCard, RefreshCw } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { BotonesHoja, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { SignoPuesto } from '@/components/panel/puestos/icono-puesto';
 import { Button } from '@/components/ui/button';
 import type { ActionResult } from '@/lib/action-result';
 import { describedBy } from '@/lib/aria-campo';
-import { brinco, intentar, textoDeFallo } from '@/lib/panel/ajustes-comun';
+import { brinco } from '@/lib/panel/ajustes-comun';
 import { cn } from '@/lib/utils';
 import type { OpcionPuesto } from './cuenta';
-import { MarcoPaso } from './hojas-cuenta';
+import { MarcoPaso, useGuardado } from './hojas-cuenta';
 import { BloqueApoyo } from './piezas';
 
 export type PasoSuPuestoProps = {
@@ -22,6 +22,8 @@ export type PasoSuPuestoProps = {
   puestos: OpcionPuesto[];
   pc: boolean;
   alCerrar: () => void;
+  /** Avisa que empezó o terminó de guardar: mientras, la hoja no se cierra. */
+  alGuardar: (si: boolean) => void;
   /**
    * Guarda el puesto elegido. En la app, `CuentaPersona` siempre lo pasa (`cambiarPuesto` de `usePermisos`): se forma detrás
    * de los permisos que se estén guardando, cierra los «Deshacer» de antes y vuelve a leer la cuenta y los puestos, también
@@ -45,38 +47,46 @@ export function textoDelBoton({ nuevo, tienePuesto, guardando }: { nuevo: string
 }
 
 /**
+ * La lista al pintarse. El de hoy queda a la vista aunque sea de los últimos, y `--falta` dice cuánto queda por ver abajo
+ * (hasta 48): de eso es el desvanecido, que se va solo al llegar al final. Va en el `ref` y no en un efecto: en computadora
+ * la hoja monta lo de adentro después.
+ */
+function alPintarLista(l: HTMLDivElement | null) {
+  if (!l) return;
+  const medir = () => l.style.setProperty('--falta', `${Math.max(0, Math.min(48, l.scrollHeight - l.clientHeight - l.scrollTop))}px`);
+  let primera = true;
+  const ro = new ResizeObserver(() => {
+    const suya = primera && l.querySelector('input:checked')?.closest('label');
+    if (suya) l.scrollTop += Math.max(0, suya.getBoundingClientRect().bottom - l.getBoundingClientRect().bottom + 48);
+    primera = false;
+    medir();
+  });
+  // También cada tarjeta: si la lista está en su tope, que cambie lo de adentro no cambia su tamaño.
+  for (const e of [l, ...l.children]) ro.observe(e);
+  l.addEventListener('scroll', medir, { passive: true });
+  return () => {
+    ro.disconnect();
+    l.removeEventListener('scroll', medir);
+  };
+}
+
+/**
  * «Su puesto» (bloque 7, `supuesto7`): todos los puestos con lo que hace cada uno y el de hoy marcado. Cambiarlo deja los
  * permisos de ese puesto y no lleva «Deshacer». Si falla, el error va en lugar del renglón de apoyo (D-54).
  */
-export function PasoSuPuesto({ persona, puestoDeHoy, puestos, pc, alCerrar, guardar }: PasoSuPuestoProps): ReactNode {
+export function PasoSuPuesto({ persona, puestoDeHoy, puestos, pc, alCerrar, alGuardar, guardar }: PasoSuPuestoProps): ReactNode {
   const idLista = useId();
   const quieta = useReducedMotion();
-  const lista = useRef<HTMLDivElement>(null);
   const [elegido, setElegido] = useState<string | null>(null);
-  const [guardando, setGuardando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { guardando, fallo, limpiar, correr } = useGuardado(persona, alGuardar);
   // Si otra persona quitó el elegido, la lista llega sin él: se suelta y vuelve a quedar marcado el de hoy.
   const marcado = puestos.some((p) => p.clave === elegido) ? elegido : puestoDeHoy;
   const nuevo = marcado === puestoDeHoy ? null : (puestos.find((p) => p.clave === marcado) ?? null);
   const hoy = puestos.find((p) => p.clave === puestoDeHoy);
 
-  // Si la lista se desliza, al abrir el de hoy queda a la vista aunque sea de los últimos.
-  useLayoutEffect(() => {
-    const l = lista.current;
-    const suya = l?.querySelector('input:checked')?.closest('label');
-    if (l && suya) l.scrollTop += suya.getBoundingClientRect().bottom - l.getBoundingClientRect().bottom + 4;
-  }, []);
-
   async function pasar() {
     if (!nuevo || guardando) return;
-    setError(null);
-    setGuardando(true);
-    const r = await intentar(() => guardar(nuevo.clave));
-    setGuardando(false);
-    if (!r?.ok) {
-      setError(textoDeFallo(r));
-      return;
-    }
+    if (!(await correr(() => guardar(nuevo.clave)))) return;
     alCerrar();
     avisarListo(`Listo. ${persona} pasó a ${nuevo.nombre}.`);
   }
@@ -91,13 +101,14 @@ export function PasoSuPuesto({ persona, puestoDeHoy, puestos, pc, alCerrar, guar
         children: (
           // `b5h-rads` (p5-linea.css:458). Si no cabe, solo se desliza la lista: el renglón de apoyo y los botones se quedan a la
           // vista (p7-puesto.css:57-59; también en computadora, con la ventana baja o «Más grande»). Lo que se resta es lo demás
-          // de la hoja. Los 8 de abajo, en computadora, son para la sombra de la tarjeta al pasar el ratón.
+          // de la hoja. Abajo se desvanece mientras quede lista por ver: cortada justo entre dos tarjetas parecía completa. Los 8
+          // de abajo, en computadora, son para la sombra de la tarjeta al pasar el ratón.
           <div
-            ref={lista}
+            ref={alPintarLista}
             role="radiogroup"
             aria-label="Puestos"
             className={cn(
-              '-m-1 flex flex-col gap-2.5 overflow-y-auto overscroll-contain p-1 max-lg:max-h-[max(10rem,calc(94dvh-26.5rem))] lg:-mb-2 lg:pb-2',
+              '-m-1 flex flex-col gap-2.5 scroll-pb-12 overflow-y-auto overscroll-contain mask-[linear-gradient(to_bottom,black_calc(100%-var(--falta,0px)),transparent_calc(100%-var(--falta,0px)*.25))] p-1 max-lg:max-h-[max(10rem,calc(94dvh-26.5rem))] lg:-mb-2 lg:pb-2',
               enDosColumnas(puestos.length) ? 'lg:grid lg:max-h-[max(10rem,calc(86dvh-19.75rem))] lg:grid-cols-2' : 'lg:max-h-[max(10rem,calc(86dvh-21rem))]',
             )}
           >
@@ -128,7 +139,7 @@ export function PasoSuPuesto({ persona, puestoDeHoy, puestos, pc, alCerrar, guar
                     onChange={() => {
                       if (guardando) return;
                       setElegido(p.clave);
-                      setError(null);
+                      limpiar();
                     }}
                     className="mt-px size-[1.375rem] shrink-0 cursor-[inherit] appearance-none rounded-full shadow-[inset_0_0_0_1.5px_var(--line-2)] outline-none checked:bg-ink checked:shadow-[inset_0_0_0_1.5px_var(--ink),inset_0_0_0_5px_var(--surface)]"
                   />
@@ -152,7 +163,7 @@ export function PasoSuPuesto({ persona, puestoDeHoy, puestos, pc, alCerrar, guar
               </BloqueApoyo>,
             ]
           : [],
-        error,
+        error: fallo?.mensaje,
         botones: (
           <BotonesHoja
             principal={

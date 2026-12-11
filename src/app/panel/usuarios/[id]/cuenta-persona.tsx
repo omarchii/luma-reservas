@@ -125,13 +125,6 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
     return () => clearTimeout(t);
   }, [deEstado]);
 
-  async function guardarPuesto(puesto: string) {
-    alGuardar(true);
-    const r = await permisos.cambiarPuesto(puesto);
-    alGuardar(false);
-    return r;
-  }
-
   const sinPuesto = !cuenta.puesto && !cuenta.esSoporte;
   const base = { cuenta: alIrse ?? cuenta, pc: pc === true, alCerrar: cerrar, alGuardar };
   const vistaDe = (p: Paso | null) =>
@@ -140,7 +133,7 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
     : p === 'desactivar' ? <PasoDesactivar {...base} />
     : p === 'cancelar' ? <PasoCancelar {...base} />
     : p === 'puesto' ? (
-      <PasoSuPuesto persona={base.cuenta.nombre} puestoDeHoy={base.cuenta.puesto?.clave ?? null} puestos={puestos} pc={pc === true} alCerrar={cerrar} guardar={guardarPuesto} />
+      <PasoSuPuesto persona={base.cuenta.nombre} puestoDeHoy={base.cuenta.puesto?.clave ?? null} puestos={puestos} pc={pc === true} alCerrar={cerrar} alGuardar={alGuardar} guardar={permisos.cambiarPuesto} />
     ) : null;
 
   const suPuesto = cuenta.esSoporte ? SOPORTE_NOMBRE : (cuenta.puesto?.nombre ?? SIN_PUESTO_NOMBRE);

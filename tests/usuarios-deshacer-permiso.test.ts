@@ -70,6 +70,26 @@ describe('el «Deshacer» de un permiso y el puesto', () => {
     expect(orden).toEqual(['puesto']);
   });
 
+  it('«Su puesto» formado detrás de «Regresar a lo de su puesto»: corre igual, aunque ese cierre los «Deshacer»', async () => {
+    let soltar = () => {};
+    const regreso = enFila(cuenta, async () => {
+      await new Promise<void>((r) => (soltar = r));
+      cerrarDeshacer(cuenta); // como «Regresar a lo de su puesto»
+      return bien;
+    });
+    const puesto = vi.fn(async () => bien);
+    const permiso = vi.fn(async () => bien);
+    const deSuPuesto = enFila(cuenta, puesto, null);
+    const deUnPermiso = enFila(cuenta, permiso);
+    await turno();
+    soltar();
+    expect(await regreso).toEqual(bien);
+    expect(await deSuPuesto).toEqual(bien);
+    expect(puesto).toHaveBeenCalledOnce();
+    expect(await deUnPermiso).toEqual({ ok: false, message: YA_CAMBIO_SU_PUESTO }); // un permiso, como siempre
+    expect(permiso).not.toHaveBeenCalled();
+  });
+
   it('si uno falla, los demás siguen', async () => {
     await expect(enFila(cuenta, () => Promise.reject(new Error('x')))).rejects.toThrow();
     expect(await enFila(cuenta, async () => bien)).toEqual(bien);
