@@ -89,6 +89,7 @@ test.describe('Elegir lugar', () => {
           expect(t.x, `el talón inclinado a ${width}`).toBeGreaterThanOrEqual(0);
           expect(t.x + t.width, `el talón inclinado a ${width}`).toBeLessThanOrEqual(width);
           expect(t.y + t.height, `el talón inclinado y el botón a ${width}`).toBeLessThan(b.y);
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `inclinado, a lo ancho, a ${width}`).toBeLessThanOrEqual(0);
         }
         await page.mouse.move(1, 1);
       };
