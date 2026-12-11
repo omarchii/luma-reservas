@@ -199,7 +199,19 @@ describe('lo demás de la clase', () => {
     const h = html(c, '07:00');
     expect(h).toContain('Nadie ha reservado esta clase.');
     expect(h).toContain('En espera');
-    expect(h).toContain('Lola C.');
+    expect(h).toContain('Lola Clases');
+  });
+
+  it('«En espera» va después de las alumnas, con su número y el nombre completo (bloque 1, `d-esp`; ELECCIONES-P8 F)', () => {
+    const c = leida('07:00');
+    c.fila = [
+      { alumna: { id: 's8', name: 'Ana Lucía', lastName: 'Pech' }, status: 'esperando', venceOferta: null },
+      { alumna: { id: 's9', name: 'Ivonne', lastName: '' }, status: 'esperando', venceOferta: null },
+    ];
+    const h = html(c, '07:00');
+    const espera = h.slice(h.indexOf('aria-label="En espera"'));
+    expect(h.indexOf('aria-label="En espera"')).toBeGreaterThan(h.lastIndexOf('</ul>'));
+    expect(texto(espera)).toMatch(/>En espera\s*1\s*Ana Lucía Pech\s*2\s*Ivonne/);
   });
 
   it('su hora recibe el foco al abrirla en el lugar del día', () => {

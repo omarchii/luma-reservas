@@ -8,6 +8,7 @@ import { HojaAgregar } from './hoja-agregar';
 import { HojaAlumna } from './hoja-alumna';
 import { HojaCancelarClase } from './hoja-cancelar-clase';
 import { HojaCerrarDia } from './hoja-cerrar-dia';
+import { HojaDeshecho } from './hoja-deshecho';
 import { HojaMover } from './hoja-mover';
 import { HojaReservarClases } from './hoja-reservar-clases';
 
@@ -45,6 +46,7 @@ export function HojasDeClasesProvider({ contexto, children }: { contexto: Contex
         {(hoja?.tipo === 'mover' || hoja?.tipo === 'coach') && <HojaMover key={vez} hoja={hoja} open={abierta} onOpenChange={cambio} />}
         {(hoja?.tipo === 'cerrar-dia' || hoja?.tipo === 'reabrir') && <HojaCerrarDia key={vez} hoja={hoja} open={abierta} onOpenChange={cambio} />}
         {hoja?.tipo === 'abrir-ya' && <HojaAbrirYa key={vez} hoja={hoja} open={abierta} onOpenChange={cambio} />}
+        {hoja?.tipo === 'deshecho' && <HojaDeshecho key={vez} hoja={hoja} open={abierta} onOpenChange={cambio} />}
       </Hojas.Provider>
     </Contexto.Provider>
   );

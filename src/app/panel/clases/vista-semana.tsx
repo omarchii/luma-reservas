@@ -1,13 +1,14 @@
 'use client';
 
 /* eslint-disable @next/next/no-img-element -- las fotos ya salen recortadas y comprimidas del almacén, como en el resto del panel */
-import { Calendar, ChevronLeft, ChevronRight, Clock, Plus } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, Clock, Lock, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Entra } from '@/components/kit/entra';
 import { Pista } from '@/components/kit/pista';
+import { showAviso } from '@/components/kit/undo-toast';
 import { FiguraLugares, LeyendaLugares } from '@/components/panel/figura-lugares';
 import { Forma } from '@/components/panel/forma';
 import { avisarListo } from '@/components/panel/listo';
@@ -29,7 +30,6 @@ import {
   resumenDeSemana,
   resumenDelDia,
   sePuedeAbrirYa,
-  textoDeshacerSemana,
   tituloDeSemana,
   turnosDeLaSemana,
   type TurnoDeLaSemana,
@@ -39,7 +39,7 @@ import { releerAlIrse } from '@/lib/panel/releer-con-red';
 import { cn } from '@/lib/utils';
 import { ConPunto } from './con-punto';
 import { useContextoDeClases, useGuardando, useHojasDeClases } from './contexto';
-import { alAbrirSemana, alDeshacerSemana, siSeAbrio, type PantallaDeAbrirSemana } from './guardar-abrir-semana';
+import { alAbrirSemana, alDeshacerYContar, siSeAbrio, type PantallaDeAbrirSemana } from './guardar-abrir-semana';
 import { ErrorAlCargar } from './tropiezo';
 import { alTocar } from './vista-dia';
 
@@ -126,14 +126,31 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
     focoAlTitulo.current = false;
     titulo.current?.focus({ preventScroll: true });
   }, [viendo]);
+  const { abrir: abrirHoja } = useHojasDeClases();
   const listo = useCallback(
     (texto: string, lote?: string) => {
       abrio.current = true;
       toast.dismiss(AVISO);
-      if (lote) avisarListo(texto, () => alDeshacerSemana(lote, { refrescar }), (d) => textoDeshacerSemana(d.siguenAbiertos));
+      // Con «Deshacer»: si todo regresó, «Listo, quedó como estaba.»; si no, el cuadro con lo que no regresó (`des8`), que vive
+      // con las hojas de Clases y sale aunque ya se esté viendo el día.
+      if (lote)
+        showAviso(
+          texto,
+          {
+            label: 'Deshacer',
+            onClick: () =>
+              void alDeshacerYContar(lote, {
+                refrescar,
+                listo: (t) => void toast.success(t),
+                error: (t) => void toast.error(t),
+                cuadro: (renglones) => abrirHoja({ tipo: 'deshecho', renglones }),
+              }),
+          },
+          'listo',
+        );
       else avisarListo(texto);
     },
-    [refrescar],
+    [refrescar, abrirHoja],
   );
   // Un intento sin respuesta que sí abrió (o que no): la lectura nueva lo dice.
   useEffect(() => {
@@ -431,8 +448,10 @@ function TurnoDelDia({ turno, d, clases, huecos, cerrado, esHoy, esCoach, aDia }
 }
 
 /**
- * Lo cerrado (decisión del usuario, 2026-12-11): solo «Cerrado» donde irían sus clases, con la letra del turno vacío. Lleva a
- * ese día, donde está «Volver a abrir». `enRenglon`: debajo de una clase que se quedó.
+ * Lo cerrado (decisión del usuario, 2026-12-11): solo «Cerrado» donde irían sus clases, con la letra del turno vacío, y su
+ * candado en tierra a la izquierda (bloque 8, `sem8`; `b8-cer`, p8-clases.css:6-7: en fila, 6 entre los dos, ícono de 18).
+ * Lleva a ese día, donde está «Volver a abrir». `enRenglon`: debajo de una clase que se quedó; ahí el candado va pegado al
+ * texto, no en la otra orilla.
  */
 function Cerrado({ fecha, turno, aDia, enRenglon = false }: { fecha: string; turno: Turno | 'dia'; aDia: ADia; enRenglon?: boolean }) {
   return (
@@ -444,11 +463,12 @@ function Cerrado({ fecha, turno, aDia, enRenglon = false }: { fecha: string; tur
       aria-label={etiquetaDeCierre(fecha, turno)}
       className={
         enRenglon
-          ? cn(RENGLON, 'text-[0.8125rem] text-muted-ink')
+          ? cn(RENGLON, 'justify-start gap-1.5 text-[0.8125rem] text-muted-ink @max-[9.25rem]/dia:flex-row @max-[9.25rem]/dia:items-center')
           : // El día entero toma el lugar de los dos turnos; angosta, al menos el alto de un renglón.
-            cn(PINTA, TURNO, VACIO, 'rounded-[1rem] @max-[9.25rem]/dia:min-h-[3.125rem]', turno === 'dia' && 'grow')
+            cn(PINTA, TURNO, VACIO, 'flex-row gap-1.5 rounded-[1rem] @max-[9.25rem]/dia:min-h-[3.125rem]', turno === 'dia' && 'grow')
       }
     >
+      <Lock aria-hidden className="size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
       Cerrado
     </Link>
   );

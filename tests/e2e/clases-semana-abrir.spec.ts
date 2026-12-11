@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { textoDeshacerSemana } from '../../src/lib/panel/clases/semana';
+import { loQueNoRegreso, QUEDO_COMO_ESTABA } from '../../src/lib/panel/clases/semana';
 import { DUENA, datosClases, enClases, visit } from './helpers';
 
 // Abre de verdad los días de una semana, que las otras pruebas de Clases pueden esperar ver sin abrir: por eso va en su
@@ -36,7 +36,11 @@ async function porAbrir(page: Page) {
   return { seQuedan, antes: faltan.length, despues: faltan.length - seAbren.length, listo: `Listo. Las alumnas ya pueden reservar ${cuando}.` };
 }
 
-/** Abre la semana y la deshace: el aviso nombra los días que se quedan abiertos. Devuelve cómo estaba antes. */
+/**
+ * Abre la semana y la deshace: si todo regresó, «Listo, quedó como estaba.»; si un día se queda abierto, el cuadro «Quedó
+ * como estaba, menos esto» lo nombra (`des8`) y se cierra con «Entendido». Aquí nadie cambia el horario: ninguna hora deja
+ * de entrar. Devuelve cómo estaba antes.
+ */
 async function abrirYDeshacer(page: Page) {
   const semanaDeAntes = await porAbrir(page);
   const { antes, despues, listo, seQuedan } = semanaDeAntes;
@@ -46,7 +50,16 @@ async function abrirYDeshacer(page: Page) {
   await expect(sinAbrir(page)).toHaveCount(despues);
   await expect(abrir(page)).toHaveCount(0);
   await deshacer(page).click();
-  await expect(page.getByText(textoDeshacerSemana(seQuedan), { exact: true })).toBeVisible();
+  if (seQuedan.length === 0) await expect(page.getByText(QUEDO_COMO_ESTABA, { exact: true })).toBeVisible();
+  else {
+    const cuadro = page.getByRole('dialog', { name: 'Quedó como estaba, menos esto' });
+    for (const r of loQueNoRegreso({ siguenAbiertos: seQuedan, horasQueNoEntraron: [] })) {
+      await expect(cuadro.getByText(r.titulo, { exact: true })).toBeVisible();
+      await expect(cuadro.getByText(r.porque, { exact: true }).first()).toBeVisible();
+    }
+    await cuadro.getByRole('button', { name: 'Entendido' }).click();
+    await expect(cuadro).toHaveCount(0);
+  }
   await expect(sinAbrir(page)).toHaveCount(antes - seQuedan.length);
   return semanaDeAntes;
 }

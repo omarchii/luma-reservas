@@ -5,6 +5,7 @@ import type { AlumnaDeLaClase } from '@/lib/equipo/alumna-clase';
 import type { ClaseEquipo, ReservaEquipo } from '@/lib/equipo/dia';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import type { DireccionClases } from '@/lib/panel/clases/direccion';
+import type { RenglonDeshecho } from '@/lib/panel/clases/semana';
 import type { VentanaDeDias } from '@/lib/panel/clases/ventana';
 
 export type ParteDelDia = 'dia' | 'manana' | 'tarde';
@@ -21,7 +22,9 @@ export type HojaDeClases =
   | { tipo: 'cerrar-dia'; dia: string }
   /** `ids`: las que se van a abrir (`porReabrir`), para reconocer después un intento que se quedó sin respuesta. */
   | { tipo: 'reabrir'; dia: string; parte: ParteDelDia; ids: string[] }
-  | { tipo: 'abrir-ya'; dia: string };
+  | { tipo: 'abrir-ya'; dia: string }
+  /** Lo que no regresó al «Deshacer» la semana (`des8`): se abre desde el aviso, aunque ya se esté viendo el día. */
+  | { tipo: 'deshecho'; renglones: RenglonDeshecho[] };
 
 /** Lo que recibe cada hoja: la suya, si está abierta y cómo cerrarla (la `HojaD33` de A1 usa estos dos nombres). */
 export type PropsDeHoja<T extends HojaDeClases['tipo']> = { hoja: Extract<HojaDeClases, { tipo: T }>; open: boolean; onOpenChange: (open: boolean) => void };

@@ -494,7 +494,10 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
   );
 }
 
-/** La fila de espera, en su orden; también cuando nadie tiene reserva. */
+/**
+ * La fila de espera, en su orden (`d-esp`, libre-d.css:226-228; libre-d.js:480): después de las alumnas y antes de los
+ * botones, con el nombre completo, como el dibujo del bloque 1 (ELECCIONES-P8 F). También cuando nadie tiene reserva.
+ */
 function EnEspera({ fila }: { fila: ClaseEquipo['fila'] }) {
   if (fila.length === 0) return null;
   return (
@@ -506,7 +509,7 @@ function EnEspera({ fila }: { fila: ClaseEquipo['fila'] }) {
             <span aria-hidden className="grid size-[1.625rem] shrink-0 place-items-center rounded-full text-[0.8125rem] shadow-[inset_0_0_0_1px_var(--line-2)]">
               {i + 1}
             </span>
-            <span className="min-w-0 wrap-anywhere">{nombreCorto(f.alumna)}</span>
+            <span className="min-w-0 wrap-anywhere">{`${f.alumna.name} ${f.alumna.lastName}`.trim()}</span>
           </li>
         ))}
       </ol>
