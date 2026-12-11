@@ -149,6 +149,7 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
             <AConsent
               id="terminos"
               short
+              required
               label="Acepto los Términos y el Aviso de privacidad."
               checked={terms}
               onChange={(v) => {
@@ -178,7 +179,8 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
           ) : null}
         </div>
       </form>
-      <ASheetFooter className={cn('pt-0', view === 'paises' && 'hidden')}>
+      {/* A 8 px de «Continuar», como las piezas del pie del dibujo (a-nom): la hoja separa con 16. */}
+      <ASheetFooter className={cn('-mt-2 pt-0', view === 'paises' && 'hidden')}>
         <p className="flex max-w-full flex-wrap items-baseline justify-center gap-x-2.5 text-sm leading-normal text-(--a-txt2)">
           <span className="max-w-full break-all">{account.email}</span>
           <button type="button" onClick={onLeave} disabled={busy} className={`${aInlineLink} whitespace-nowrap`}>

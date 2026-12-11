@@ -12,6 +12,8 @@ type Props = {
    * en 44 px, la palomita entra creciendo y el error queda a 8 px del renglón y a 16 de lo que siga.
    */
   short?: boolean;
+  /** Sin marcarla no se puede seguir: el lector de pantalla lo dice («obligatorio»). */
+  required?: boolean;
   /** Cómo la nombra el lector de pantalla, si el texto lleva ligas (que dicen «se abre en otra pestaña»). */
   label?: string;
   /** El texto del permiso. Puede llevar una liga: va fuera del control, dentro de la etiqueta. */
@@ -25,7 +27,7 @@ type Props = {
  * Su error va a 16 px del renglón (I15): 8 del gap más 8 de `mt-2`. Con `short`, a 8.
  * Una liga dentro del texto se abre sin marcar la casilla (así lo hace el navegador).
  */
-export function AConsent({ id, checked, onChange, error, short, label, children }: Props) {
+export function AConsent({ id, checked, onChange, error, short, required, label, children }: Props) {
   return (
     <div className={cn('flex flex-col gap-2', short && error && 'mb-2')}>
       <div className={cn('flex min-h-11 gap-3', short ? 'items-center' : 'items-start')}>
@@ -35,6 +37,7 @@ export function AConsent({ id, checked, onChange, error, short, label, children 
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
           aria-label={label}
+          aria-required={required || undefined}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : undefined}
           className="peer sr-only"
