@@ -38,6 +38,8 @@ test.describe('la semana · Gerencia', () => {
     await foto(page, info, enClases({ semana: lunesDe(d.sinAbrir.dia) }), 'semana-sin-abrir');
     await foto(page, info, enClases({ semana: mas(d.lunes, -7) }), 'semana-pasada');
     await foto(page, info, enClases({ semana: mas(d.lunes, -14) }), 'semana-hace-dos');
+    await foto(page, info, enClases({ semana: lunesDe(d.cerradoTarde.dia) }), 'semana-tarde-cerrada');
+    await foto(page, info, enClases({ semana: lunesDe(d.cerradoTodo.dia) }), 'semana-dia-cerrado');
     await foto(page, info, `${enClases({ semana: d.lunes })}&fallar=semana`, 'semana-error');
   });
   test('con la letra «Más grande»', async ({ page }, info) => {
