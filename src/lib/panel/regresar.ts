@@ -23,6 +23,20 @@ export function apilar(pila: readonly string[], pathname: string): string[] {
   return [...pila, pathname].slice(-PILA_MAX);
 }
 
+/**
+ * Una pantalla tomó el lugar de otra (`router.replace`): cambia la de arriba, no suma, como en el historial del navegador.
+ * Si la anterior ya es esa, quedan las dos en una: para no dejar dos iguales seguidas en el navegador, `useTerminarEn`.
+ */
+export function reemplazar(pila: readonly string[], pathname: string): string[] {
+  const debajo = pila.slice(0, -1);
+  return debajo[debajo.length - 1] === pathname ? debajo : [...debajo, pathname];
+}
+
+/** ¿La pantalla de donde se vino es esta ruta? */
+export function esLaAnterior(pila: readonly string[], pathname: string): boolean {
+  return pila[pila.length - 2] === pathname;
+}
+
 export function hayAnterior(pila: readonly string[]): boolean {
   return pila.length > 1;
 }

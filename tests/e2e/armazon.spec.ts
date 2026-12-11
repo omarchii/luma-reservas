@@ -1,21 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { COACH, DUENA, reload, visit } from './helpers';
-
-/** Un deslizamiento de izquierda a derecha desde la orilla, con eventos de toque (Playwright no trae «deslizar»). */
-async function deslizarParaRegresar(page: Page) {
-  await page.evaluate(async () => {
-    const blanco = document.elementFromPoint(6, 300) ?? document.body;
-    const toque = (x: number) => new Touch({ identifier: 1, target: blanco, clientX: x, clientY: 300 });
-    const evento = (tipo: string, init: TouchEventInit) => blanco.dispatchEvent(new TouchEvent(tipo, { bubbles: true, cancelable: true, ...init }));
-    const inicio = toque(6);
-    evento('touchstart', { touches: [inicio], targetTouches: [inicio], changedTouches: [inicio] });
-    const fin = toque(140);
-    evento('touchmove', { touches: [fin], targetTouches: [fin], changedTouches: [fin] });
-    evento('touchend', { touches: [], targetTouches: [], changedTouches: [fin] });
-    // El gesto espera 120 ms antes de regresar.
-    await new Promise((r) => setTimeout(r, 400));
-  });
-}
+import { expect, test } from '@playwright/test';
+import { COACH, DUENA, deslizarParaRegresar, reload, visit } from './helpers';
 
 test.describe('el armazón (paso 3)', () => {
   test.use({ storageState: DUENA });
