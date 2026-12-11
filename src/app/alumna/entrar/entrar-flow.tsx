@@ -87,10 +87,14 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
     go(entrar);
   }
 
-  // Los pasos de la primera vez no se cierran: esto solo corre en Entrar y en el código.
+  // Los pasos de la primera vez no se cierran: esto solo corre en Entrar y en el código. Del código regresa al correo en
+  // la misma hoja, que sigue abierta (`false`).
   function close() {
-    if (view.kind === 'codigo') setView({ kind: 'correo' });
-    else go('/');
+    if (view.kind === 'codigo') {
+      setView({ kind: 'correo' });
+      return false;
+    }
+    go('/');
   }
 
   const screen = view.kind === 'paso' ? STEP_SCREENS[view.step.key] : null;

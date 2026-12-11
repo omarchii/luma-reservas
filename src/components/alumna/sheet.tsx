@@ -41,8 +41,12 @@ function useSheet(): SheetContext {
 
 export type ASheetProps = {
   open: boolean;
-  /** Al pedir cerrarla (la ✕, Esc, tocar fuera o arrastrarla hacia abajo). Sin esto no se cierra. */
-  onClose?: () => void;
+  /**
+   * Al pedir cerrarla (la ✕, Esc, tocar fuera o arrastrarla hacia abajo). Sin esto no se cierra. Si contesta `false`, la
+   * hoja sigue abierta (pasó a otro paso o está guardando): la que se arrastró regresa a su lugar en vez de quedarse
+   * abajo. Si se va a cerrar, también navegando, no contesta nada y la hoja termina de bajar.
+   */
+  onClose?: () => void | false;
   /**
    * Sin `onClose`: solo Esc la quita (sin ✕, sin tocar fuera, sin arrastrar). Los finales de «Se liberó tu lugar», que
    * se ven sin ✕ como el dibujo pero no dejan al teclado sin salida.
@@ -65,7 +69,12 @@ export type ASheetProps = {
 export function ASheet({ open, onClose, onEsc, size = 'sm', tall = false, finalFocus, children }: ASheetProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const closable = !!onClose;
-  const drag = useSheetDrag({ enabled: closable, onDismiss: () => onClose?.() });
+  const drag = useSheetDrag({
+    enabled: closable,
+    onDismiss: () => {
+      if (!onClose || onClose() === false) drag.reset();
+    },
+  });
 
   return (
     <Dialog.Root

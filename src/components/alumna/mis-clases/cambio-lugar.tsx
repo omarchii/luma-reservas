@@ -338,9 +338,9 @@ export function CambioLugarSheet(props: CambioLugarProps) {
   const { clase } = c;
   const { desde, paso1, fuera } = props;
   const paso = <p className={ET}>{`${clase.day.short} · ${timeLabel(clase.time)}`}</p>;
-  // Ya cambiada (le ganaron el lugar): cerrar la hoja es quedarse con el que tiene.
+  // Ya cambiada (le ganaron el lugar): cerrar la hoja es quedarse con el que tiene. Mientras guarda no se cierra.
   const cerrar = () => {
-    if (c.pending) return;
+    if (c.pending) return false;
     if (c.estado === 'ganado') c.quedarme();
     else router.push(paso1);
   };
