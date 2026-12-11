@@ -629,8 +629,8 @@ test('en computadora, el aviso de «Listo» no tapa la letra de ningún botón n
       const letra = document.createRange();
       letra.selectNodeContents(el.querySelector(':scope > span:not(.sr-only)') ?? el);
       const caja = letra.getBoundingClientRect();
-      // Lo que se ve es la letra, no el aire de su renglón (14 px de letra en un renglón más alto).
-      const aire = Math.max(0, (caja.height - parseFloat(getComputedStyle(el).fontSize)) / 2);
+      // Lo que se ve es la letra: la mayúscula de Outfit mide 0.7 de su tamaño; lo demás de la caja es aire.
+      const aire = Math.max(0, (caja.height - parseFloat(getComputedStyle(el).fontSize) * 0.7) / 2);
       const r = { left: caja.left, right: caja.right, top: caja.top + aire, bottom: caja.bottom - aire, width: caja.width, height: caja.height };
       const t = a.getBoundingClientRect();
       if (!r.width || !r.height) continue;
