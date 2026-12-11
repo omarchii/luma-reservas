@@ -17,9 +17,17 @@ async function fotoCon(page: Page, info: TestInfo, ruta: string, nombre: string,
     await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
     await visit(page, ruta);
     await abrir();
-    await sinReloj(page);
-    await quieta(page);
-    await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`, { fullPage: true });
+    // Lo de la alumna puede volver a pedirse después de abrirla (la pantalla se lee otra vez): la foto salía con la forma de
+    // carga. Se saca con los datos puestos y, si al terminar hay bloques de carga, se repite.
+    const cargando = page.locator('[data-hueso]');
+    await expect(async () => {
+      await expect(cargando).toHaveCount(0);
+      await sinReloj(page);
+      await quieta(page);
+      await expect(cargando).toHaveCount(0);
+      await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`, { fullPage: true });
+      expect(await cargando.count()).toBe(0);
+    }).toPass({ timeout: 60_000 });
   }
 }
 

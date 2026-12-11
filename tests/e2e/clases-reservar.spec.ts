@@ -42,7 +42,14 @@ test.describe('Gerencia', () => {
     const { libre } = datosClases().reservar;
     const h = await abrirReservar(page, libre);
     await expect(boleto(h, libre)).toBeVisible();
-    await elegirAlumna(h, 'Rosa');
+    // Cuántas clases le quedan, en la lista y ya elegida; junto al botón, cuántas le quedarán.
+    await h.getByRole('searchbox', { name: '¿Para quién?' }).fill('Rosa');
+    const enLista = h.getByRole('button', { name: /^Rosa Clases/ });
+    await expect(enLista).toContainText(/ · le quedan \d+$/);
+    const quedan = Number((await enLista.textContent())!.match(/le quedan (\d+)$/)![1]);
+    await enLista.click();
+    await expect(h.getByText(new RegExp(` · le quedan ${quedan}$`))).toBeVisible();
+    await expect(h.getByText(`Usa 1 clase de su paquete; ${quedan === 2 ? 'le quedará 1' : `le quedarán ${quedan - 1}`}.`)).toBeVisible();
     await expect(h.getByRole('radio', { name: /, libre$/ }).first()).toBeVisible();
     await expect(h.getByText('Le avisamos a Rosa en su app y por correo.')).toBeVisible();
     await expect(h.getByRole('button', { name: 'Elige un lugar' })).toBeDisabled();

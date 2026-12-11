@@ -59,6 +59,31 @@ test('abre con la hora de siempre libre y la coach del turno; el texto justo en 
   await expect(h).toBeHidden();
 });
 
+test('con «Otra hora» abierta la hoja no cabe: los botones se quedan a la vista y no tapan lo que se enfoca', async ({ page }, info) => {
+  const tamanos = info.project.name === 'computadora' ? [[1024, 768], [1280, 800], [1440, 900]] : [[390, 844]];
+  for (const [width, height] of tamanos) {
+    await page.setViewportSize({ width, height });
+    const h = await abrirDesdeElDia(page, datosClases().agregar.dia);
+    const botones = [h.getByRole('button', { name: /^Agregar (la )?clase/ }), h.getByRole('button', { name: 'Mejor no' })];
+    for (const b of botones) await expect(b).toBeInViewport({ ratio: 1 });
+    await h.getByRole('button', { name: 'Otra hora' }).click();
+    for (const b of botones) await expect(b).toBeInViewport({ ratio: 1 });
+    // La coach elegida, al llegar con Tab, queda entera arriba de los botones.
+    const coach = h.getByRole('radiogroup', { name: 'Quién la da' }).getByRole('radio', { checked: true });
+    await h.getByRole('radiogroup', { name: 'Las demás horas' }).getByRole('radio').and(h.locator('[tabindex="0"]')).focus();
+    await page.keyboard.press('Tab');
+    await expect(coach).toBeFocused();
+    await expect
+      .poll(async () => {
+        const [c, b] = [await coach.boundingBox(), await botones[0].boundingBox()];
+        return c!.y + c!.height <= b!.y;
+      })
+      .toBe(true);
+    await h.getByRole('button', { name: 'Mejor no' }).click();
+    await expect(h).toBeHidden();
+  }
+});
+
 test('«Otra hora»: las demás, las tachadas y su renglón; la coach sigue al turno', async ({ page }) => {
   const d = datosClases();
   const h = await abrirDesdeElDia(page, d.agregar.dia);

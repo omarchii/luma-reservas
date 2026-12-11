@@ -116,30 +116,30 @@ export function HojaCancelarClase({ hoja, open, onOpenChange }: PropsDeHoja<'can
         ) : null
       }
       error={error}
+      // Junto a los botones y no entre los números y el aviso: en el dibujo va debajo del aviso, o del error si falló
+      // (p1-linea.js:312-313), y lo escrito se queda.
+      sobreBotones={
+        escribir ? (
+          <Entra>
+            <CampoMensaje etiqueta="Qué les decimos" valor={mensaje} alCambiar={setMensaje} enfocar soloLectura={guardando || sinRespuesta} />
+          </Entra>
+        ) : null
+      }
       botones={
-        <>
-          {/* Junto a los botones y no entre los números y el aviso: en el dibujo va debajo del aviso, o del error si falló
-              (p1-linea.js:312-313), y lo escrito se queda. */}
-          {escribir ? (
-            <Entra>
-              <CampoMensaje etiqueta="Qué les decimos" valor={mensaje} alCambiar={setMensaje} enfocar soloLectura={guardando || sinRespuesta} />
-            </Entra>
-          ) : null}
-          <BotonesHoja
-            principal={
-              // Carbón, como el dibujo (decidido por el usuario, duda 18), aunque la spec 3 pida lo irreversible en #a23b2d.
-              <Button onClick={cancelar} loading={guardando}>
-                {guardando ? 'Cancelando…' : 'Sí, cancelar la clase'}
-              </Button>
-            }
-            secundario={
-              // Mientras guarda, apagado: ya no la deja como está.
-              <Button variant="outline" onClick={cerrar} disabled={guardando}>
-                No, dejarla
-              </Button>
-            }
-          />
-        </>
+        <BotonesHoja
+          principal={
+            // Carbón, como el dibujo (decidido por el usuario, duda 18), aunque la spec 3 pida lo irreversible en #a23b2d.
+            <Button onClick={cancelar} loading={guardando}>
+              {guardando ? 'Cancelando…' : 'Sí, cancelar la clase'}
+            </Button>
+          }
+          secundario={
+            // Mientras guarda, apagado: ya no la deja como está.
+            <Button variant="outline" onClick={cerrar} disabled={guardando}>
+              No, dejarla
+            </Button>
+          }
+        />
       }
     >
       {n > 0 || regresan > 0 ? (

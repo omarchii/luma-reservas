@@ -4,7 +4,7 @@ import { Bell, CalendarPlus, ChevronLeft, ChevronRight, Ticket, Users } from 'lu
 import { useRouter } from 'next/navigation';
 import { startTransition, useCallback, useEffect, useRef, useState, useTransition, type ComponentProps } from 'react';
 import { toast } from 'sonner';
-import { cambiarPorAlumnaAction, claseAction, diaAction, reservarPorAlumnaAction } from '@/app/panel/clases/actions';
+import { cambiarPorAlumnaAction, claseAction, diaAction, quedanAction, reservarPorAlumnaAction } from '@/app/panel/clases/actions';
 import { Pista } from '@/components/kit/pista';
 import { BoletoClase } from '@/components/panel/boleto-clase';
 import { BuscarAlumnaPaso, type AlumnaElegida } from '@/components/panel/buscar-alumna';
@@ -20,6 +20,7 @@ import { dayLabelShort, laHora, studioDate } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { ENTRADAS_ALUMNAS, type EntradasDeAlumnas } from '@/lib/panel/entradas-alumnas';
 import { lugaresDeClase } from '@/lib/panel/lugares';
+import { textoQuedan, textoUsa } from '@/lib/panel/quedan';
 import { dejarDeReleer, releerAlIrse } from '@/lib/panel/releer-con-red';
 import {
   YA_CANCELADA,
@@ -175,6 +176,15 @@ export function PasosReservar({
   const [hoy] = useState(() => studioDate(new Date()));
   const clases = useLectura(paso === 'clase' ? `${diaElegido}|${intento}` : null, () => diaAction(diaElegido));
   const lista = clases?.tipo === 'lista' ? clasesParaReservar(clases.datos) : null;
+  // Cuántas clases le quedan para ese día. Al cambiarla no se dice: no usa otra. Si llegó de la búsqueda, ya lo trae; desde la
+  // ficha, o si luego cambió el día, se pide.
+  const fecha = cual?.localDate ?? diaElegido;
+  const [fechaBuscada, setFechaBuscada] = useState<string | null>(null);
+  const yaLoTrae = quien?.quedan && fechaBuscada === fecha ? quien.quedan : undefined;
+  const pedirQuedan = !cambiar && !!quien && !yaLoTrae && (paso === 'clase' || paso === 'lugar');
+  const leQuedan = useLectura(pedirQuedan ? `${quien.id}|${fecha}` : null, () => quedanAction({ ids: [quien!.id], fecha }));
+  const quedan = cambiar || !quien ? undefined : (yaLoTrae ?? (leQuedan?.tipo === 'lista' ? leQuedan.datos[quien.id] : undefined));
+  const usa = quedan ? textoUsa(quedan) : null;
   const puedeVender = permisos.has('paquetes.vender') || permisos.has('paquetes.cortesia');
   const puedeAlta = permisos.has('alumnas.alta');
 
@@ -220,6 +230,7 @@ export function PasosReservar({
 
   const trasAlumna = (a: AlumnaElegida) => {
     setQuien(a);
+    setFechaBuscada(a.quedan ? fecha : null);
     setError(null);
     setPaso(pasoTrasClase(cual));
   };
@@ -342,7 +353,7 @@ export function PasosReservar({
   const ella = quien ? <FilaAlumna a={quien} /> : null;
   // «Cambiar», si no es la que ya traía la hoja (la de la ficha) ni se le está cambiando su clase. Mientras guarda no se
   // cambia de alumna ni de lugar: lo que conteste el servidor es de lo que se mandó.
-  const ellaConCambiar = quien ? <FilaAlumna a={quien} alCambiar={cambiar || quien.id === alumna?.id ? undefined : otraAlumna} apagado={guardando} /> : null;
+  const ellaConCambiar = quien ? <FilaAlumna a={quien} detalle={quedan && textoQuedan(quedan)} alCambiar={cambiar || quien.id === alumna?.id ? undefined : otraAlumna} apagado={guardando} /> : null;
   // Con `dias`, el alto fijo: al cambiar de día cambia la lista, y las flechas no deben moverse bajo el dedo.
   const conDias = !!dias && dias.length > 1;
 
@@ -354,6 +365,7 @@ export function PasosReservar({
         <CuerpoHojaD33 boleto={boleto} botones={null}>
           <BuscarAlumnaPaso
             alElegir={trasAlumna}
+            fecha={fecha}
             pie={AlumnaNueva && puedeAlta ? <FilaNueva alTocar={() => setAparte('nueva')} /> : undefined}
           />
         </CuerpoHojaD33>
@@ -426,7 +438,18 @@ export function PasosReservar({
       ) : cual && quien ? (
         <CuerpoHojaD33
           boleto={boleto}
-          apoyo={[<Pie key="aviso" icono={<Bell />}>Le avisamos a {quien.name} en su app y por correo.</Pie>]}
+          apoyo={[
+            ...(usa
+              ? [
+                  <Pie key="usa" icono={<Ticket />}>
+                    {usa}
+                  </Pie>,
+                ]
+              : []),
+            <Pie key="aviso" icono={<Bell />}>
+              Le avisamos a {quien.name} en su app y por correo.
+            </Pie>,
+          ]}
           error={error}
           botones={
             <BotonesHoja

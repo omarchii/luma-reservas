@@ -15,6 +15,7 @@ import { laHora, studioInstant, timeLabel } from '@/lib/booking/time';
 import { CURVA_UI } from '@/lib/curva';
 import type { CoachesDeLaClase } from '@/lib/equipo/coaches-clase';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
+import type { ParaMover } from '@/lib/equipo/para-mover';
 import { textoDa } from '@/lib/panel/clases/agregar';
 import { alumnasConLugar } from '@/lib/panel/clases/cancelar-clase';
 import { elDia } from '@/lib/panel/clases/dia';
@@ -27,6 +28,7 @@ import {
   alMover,
   cambioMientras,
   avisoCoach,
+  avisoConFila,
   avisoMover,
   coachesPorRenglon,
   etiquetaCambio,
@@ -43,7 +45,7 @@ import {
 } from '@/lib/panel/clases/mover';
 import { dejaVieja, intentar, sinDetalle } from '@/lib/panel/clases/textos';
 import type { LoDeAtras } from '@/lib/panel/releer-con-red';
-import { cambiarCoachAction, coachesDeLaClaseAction, diaAction, moverClaseAction } from './actions';
+import { cambiarCoachAction, coachesDeLaClaseAction, moverClaseAction, paraMoverAction } from './actions';
 import { useContextoDeClases, useGuardando, type PropsDeHoja } from './contexto';
 import { Etiqueta, PastillaHora, TarjetaCoach, useRejilla } from './elegir';
 import { useLoDeAtras } from './use-reloj';
@@ -75,9 +77,9 @@ function useAtras(open: boolean, vieja: boolean) {
 function HojaHora({ hoja, open, onOpenChange }: Hoja) {
   const [intento, setIntento] = useState(0);
   // Sin `open` en la clave: cada apertura nace de nuevo (`key={vez}`, `hojas.tsx`) y, al cerrar, baja con lo que tenía.
-  const lectura = useLectura(`${hoja.clase.id}|${intento}`, () => diaAction(hoja.clase.localDate));
+  const lectura = useLectura(`${hoja.clase.id}|${intento}`, () => paraMoverAction(hoja.clase.id));
   const cerrar = () => onOpenChange(false);
-  const leida = lectura?.tipo === 'lista' ? lectura.datos.find((x) => x.id === hoja.clase.id) : undefined;
+  const leida = lectura?.tipo === 'lista' ? lectura.datos.delDia.find((x) => x.id === hoja.clase.id) : undefined;
   const c = leida ?? hoja.clase;
   const atras = useAtras(
     open,
@@ -90,7 +92,7 @@ function HojaHora({ hoja, open, onOpenChange }: Hoja) {
       ) : lectura.tipo === 'error' ? (
         <NoSeLeyo mensaje={lectura.mensaje} alReintentar={() => setIntento((n) => n + 1)} salir={DEJARLA_AHI} alSalir={cerrar} />
       ) : (
-        <Mover clase={leida} delDia={lectura.datos} atras={atras} cerrar={cerrar} />
+        <Mover clase={leida} delDia={lectura.datos.delDia} avisara={lectura.datos.avisara} atras={atras} cerrar={cerrar} />
       )}
     </HojaD33>
   );
@@ -182,7 +184,7 @@ function useGuardar(atras: LoDeAtras, cerrar: () => void) {
   return { error, guardando, guardar, alElegir };
 }
 
-function Mover({ clase, delDia, atras, cerrar }: { clase: ClaseEquipo | undefined; delDia: ClaseEquipo[]; atras: LoDeAtras; cerrar: () => void }) {
+function Mover({ clase, delDia, avisara, atras, cerrar }: { clase: ClaseEquipo | undefined; delDia: ClaseEquipo[]; avisara: ParaMover['avisara']; atras: LoDeAtras; cerrar: () => void }) {
   const { ahora } = useContextoDeClases();
   // Solo al abrir: si empieza mientras se elige, lo dice el servidor al guardar.
   const [yaNo] = useState(() => seSigueMoviendo(clase, ahora));
@@ -190,10 +192,10 @@ function Mover({ clase, delDia, atras, cerrar }: { clase: ClaseEquipo | undefine
     if (yaNo) atras.quedoViejo();
   }, [yaNo, atras]);
   if (yaNo || !clase) return <NoSeLeyo mensaje={yaNo ?? NO_ESTA} alReintentar={cerrar} salir={DEJARLA_AHI} alSalir={cerrar} />;
-  return <ElegirHora clase={clase} delDia={delDia} ahora={ahora} atras={atras} cerrar={cerrar} />;
+  return <ElegirHora clase={clase} delDia={delDia} avisara={avisara} ahora={ahora} atras={atras} cerrar={cerrar} />;
 }
 
-function ElegirHora({ clase: c, delDia, ahora, atras, cerrar }: { clase: ClaseEquipo; delDia: ClaseEquipo[]; ahora: Date; atras: LoDeAtras; cerrar: () => void }) {
+function ElegirHora({ clase: c, delDia, avisara, ahora, atras, cerrar }: { clase: ClaseEquipo; delDia: ClaseEquipo[]; avisara: ParaMover['avisara']; ahora: Date; atras: LoDeAtras; cerrar: () => void }) {
   const { ventana } = useContextoDeClases();
   const quieta = useReducedMotion();
   const [tomadas, setTomadas] = useState<ReadonlySet<string>>(() => new Set());
@@ -213,6 +215,7 @@ function ElegirHora({ clase: c, delDia, ahora, atras, cerrar }: { clase: ClaseEq
   const hayLibres = horas.some((h) => h.libre);
   const hayTachadas = horas.some((h) => !h.libre);
   const aviso = avisoMover(alumnasConLugar(c));
+  const conFila = avisoConFila(avisara);
   const dia = c.localDate === ventana.hoy ? 'Hoy' : elDia(c.localDate);
 
   const mover = () => {
@@ -250,6 +253,13 @@ function ElegirHora({ clase: c, delDia, ahora, atras, cerrar }: { clase: ClaseEq
           ? [
               <Pie key="aviso" icono={<Users />}>
                 {aviso}
+              </Pie>,
+            ]
+          : []),
+        ...(hayLibres && conFila
+          ? [
+              <Pie key="fila" icono={<Bell />}>
+                {conFila}
               </Pie>,
             ]
           : []),
@@ -324,7 +334,8 @@ function ElegirHora({ clase: c, delDia, ahora, atras, cerrar }: { clase: ClaseEq
                 alElegir={() => elegir(h.time)}
                 teclas={teclas(i)}
                 // Cuatro por renglón; en computadora, seis (como «Otra hora» de «Agregar una clase»).
-                className="shrink-0 grow-0 basis-[calc((100%-1.125rem)/4)] lg:basis-[calc((100%-1.875rem)/6)]"
+                // En computadora, cinco y no seis (p1-linea.css): seis no caben en los 436 y la hora quedaba pegada a su orilla.
+                className="shrink-0 grow-0 basis-[calc((100%-1.125rem)/4)] lg:basis-[calc((100%-1.5rem)/5)]"
               />
             ))}
           </div>

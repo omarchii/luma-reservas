@@ -1,14 +1,15 @@
-import { and, asc, eq, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, packageAdjustment, student, studentPackage } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { CancelChangedError, cancelBooking, cancelBookingTx } from '@/lib/booking/cancel';
 import { moveBooking } from '@/lib/booking/move';
 import { logAudit } from '@/lib/audit';
-import { inBookingTx, type ClassRow } from '@/lib/booking/core';
+import { inBookingTx, loadPackagesMany, usedThatDayMany, type ClassRow } from '@/lib/booking/core';
+import { paquetesVigentes, pickPackage } from '@/lib/booking/decide';
 import { settleDueOffers } from '@/lib/booking/offers';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
-import { dayLabelShort, studioTime, timeLabel } from '@/lib/booking/time';
+import { dayLabelShort, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { isStudentId, isUuid } from '@/lib/validation';
 import { NO_ENCONTRADA, acceso, puede as puedeCon, type Equipo } from './acceso';
@@ -55,11 +56,16 @@ export const digitosDeTelefono = (q: string) => (/[\p{L}@]/u.test(q) ? '' : q.re
 
 const LIMITE = 20;
 
+/** Lo que le queda para una clase de cierto día. `otroDia`: ese día no, pero tiene un paquete que le sirve otro (en pausa, vence antes, el Ilimitado ya usado). */
+export type Quedan = { tipo: 'clases'; paquete: string; quedan: number } | { tipo: 'ilimitado' } | { tipo: 'sin-clases'; otroDia: boolean };
+export type AlumnaHallada = Pick<typeof student.$inferSelect, 'id' | 'name' | 'lastName' | 'email' | 'phone'> & { quedan?: Quedan };
+
 /**
  * Alumnas activas cuyo nombre, apellido o correo contiene el texto (sin acentos ni mayúsculas), o cuyo teléfono trae
  * los dígitos del texto (si trae 3 o más y ni letras ni «@»). Hasta 20. Solo nombre, apellido, correo y teléfono: nada de salud ni de su cuenta.
+ * Con `fecha` (la de la clase en que se le va a reservar), cuántas clases le quedan a cada una para ese día.
  */
-export async function buscarAlumnas(db: DbOrTx, e: Equipo, q: string) {
+export async function buscarAlumnas(db: DbOrTx, e: Equipo, q: string, fecha?: string, now = new Date()): Promise<AlumnaHallada[]> {
   puede(e);
   const t = planoJs(q.trim());
   if (t.length < 2) return [];
@@ -68,12 +74,58 @@ export async function buscarAlumnas(db: DbOrTx, e: Equipo, q: string) {
   const porTexto = sql`${plano(sql`${student.name} || ' ' || ${student.lastName} || ' ' || ${student.email}`)} like ${like}`;
   const digitos = digitosDeTelefono(q);
   const porTelefono = digitos.length >= 3 ? sql`regexp_replace(coalesce(${student.phone}, ''), '[^0-9]', '', 'g') like ${`%${digitos}%`}` : null;
-  return db
+  const halladas = await db
     .select({ id: student.id, name: student.name, lastName: student.lastName, email: student.email, phone: student.phone })
     .from(student)
     .where(and(eq(student.active, true), porTelefono ? or(porTexto, porTelefono) : porTexto))
     .orderBy(asc(student.name), asc(student.lastName), asc(student.id))
     .limit(LIMITE);
+  if (!fecha) return halladas;
+  const quedan = await loQueLesQueda(
+    db,
+    halladas.map((a) => a.id),
+    fecha,
+    now,
+  );
+  return halladas.map((a) => ({ ...a, quedan: quedan.get(a.id)! }));
+}
+
+/** Cuántas clases le quedan a cada una para una clase de ese día, sin buscarlas (las de «Hace poco», la que ya se eligió). */
+export async function quedanAlumnas(db: DbOrTx, e: Equipo, ids: string[], fecha: string, now = new Date()): Promise<Record<string, Quedan>> {
+  puede(e);
+  if (ids.length === 0) return {};
+  const activas = await db
+    .select({ id: student.id })
+    .from(student)
+    .where(and(inArray(student.id, ids), eq(student.active, true)));
+  return Object.fromEntries(
+    await loQueLesQueda(
+      db,
+      activas.map((a) => a.id),
+      fecha,
+      now,
+    ),
+  );
+}
+
+/**
+ * El paquete con que el servidor reservaría ese día (`pickPackage`, la misma regla que `availablePackage` al reservar) y lo
+ * que le queda a ese, no la suma de todos. Las mismas consultas para una que para veinte.
+ */
+async function loQueLesQueda(db: DbOrTx, ids: string[], fecha: string, now: Date): Promise<Map<string, Quedan>> {
+  if (ids.length === 0) return new Map();
+  const rules = await getBookingRules(db);
+  const paquetes = await loadPackagesMany(db, ids);
+  const usadas = await usedThatDayMany(db, ids, fecha, rules);
+  const hoy = studioDate(now);
+  return new Map(
+    ids.map((id): [string, Quedan] => {
+      const suyos = paquetes.get(id)!;
+      const p = pickPackage(suyos, fecha, usadas, rules);
+      if (!p) return [id, { tipo: 'sin-clases', otroDia: paquetesVigentes(suyos, hoy).some((x) => x.classes === null || x.balance > 0) }];
+      return [id, p.classes === null ? { tipo: 'ilimitado' } : { tipo: 'clases', paquete: p.name ?? '', quedan: p.balance }];
+    }),
+  );
 }
 
 const NO_ALUMNA = 'No encontramos a esa alumna.';

@@ -1,9 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/app/panel/clases/actions', () => ({ buscarAlumnasAction: vi.fn() }));
+vi.mock('@/app/panel/clases/actions', () => ({ buscarAlumnasAction: vi.fn(), quedanAction: vi.fn() }));
 
 import { BuscarAlumnaPaso, ResultadosBusqueda, enfocarElCampo } from '@/components/panel/buscar-alumna';
+import type { Quedan } from '@/lib/equipo/reservas';
 import type { EstadoBusqueda } from '@/lib/panel/ultimas-alumnas';
 
 const nada = () => {};
@@ -39,6 +40,19 @@ describe('buscar una alumna', () => {
     expect(html).toContain('ana@prueba.mx');
     expect(html).not.toContain('Ivonne');
     expect(html).toContain('PIE');
+  });
+  it('para reservar: cuántas clases le quedan en lugar del correo; si dos se llaman igual, también el correo', () => {
+    const a = (id: string, name: string, quedan: Quedan) => ({ id, name, lastName: 'Ruiz', email: `${id}@prueba.mx`, phone: null, quedan });
+    const html = renderToStaticMarkup(
+      <ResultadosBusqueda
+        estado={{ tipo: 'lista', alumnas: [a('s2', 'Ana', { tipo: 'clases', paquete: '12 clases', quedan: 9 }), a('s3', 'Ana', { tipo: 'ilimitado' }), a('s4', 'Bea', { tipo: 'sin-clases', otroDia: false })] }}
+        ultimas={[]}
+        alElegir={nada}
+        alReintentar={nada}
+      />,
+    );
+    expect(html).toMatch(/Ana Ruiz[\s\S]*12 clases · le quedan 9[\s\S]*s2@prueba\.mx[\s\S]*Ana Ruiz[\s\S]*Ilimitado[\s\S]*s3@prueba\.mx[\s\S]*Bea Ruiz[\s\S]*Sin clases/);
+    expect(html).not.toContain('s4@prueba.mx');
   });
   it('el lector oye cuántas llegaron, o que no hay nadie, en un aviso que está siempre (y una sola vez)', () => {
     const aviso = (estado: EstadoBusqueda) =>
