@@ -118,6 +118,11 @@ describe('su hoja (spec, sección 6)', () => {
       for (const t of ['Abrir su ficha', 'Cerrar']) expect(h).toContain(t);
     }
   });
+  it('sin permiso para ver su teléfono no se dice que no tiene', () => {
+    const h = dentro({ ...noViene, telefono: null }, { permisos: ['clases.ver_todas'] });
+    expect(h).not.toContain('No tenemos su celular');
+    expect(h).not.toMatch(/tel:|wa\.me/);
+  });
   it('mientras no existan Clases ni la ficha, sus botones no salen y queda «Cerrar»', () => {
     expect(destinosDeHoja(COACH).ficha).toBeNull();
     for (const x of CUATRO) {
@@ -130,17 +135,13 @@ describe('su hoja (spec, sección 6)', () => {
 });
 
 describe('su teléfono en una hoja (también «no se ha enterado»)', () => {
-  const tel = (telefono: string | null, permisos: PermissionKey[]) => html(<TelefonoDeHoja telefono={telefono} nombre="Natalia" permisos={permisos} />);
-  it('sin permiso para verlo no se dice que no tiene', () => {
-    expect(tel(null, COACH)).toBe('');
-    expect(tel('+52 998 640 2218', COACH)).toBe('');
-  });
-  it('con permiso: el número y sus ligas, o «No tenemos su celular»', () => {
-    expect(tel('+52 998 640 2218', GERENCIA)).toContain('aria-label="Llamarle a Natalia"');
-    expect(tel(null, GERENCIA)).toContain('No tenemos su celular');
+  const tel = (telefono: string | null) => html(<TelefonoDeHoja telefono={telefono} nombre="Natalia" />);
+  it('el número y sus ligas, o «No tenemos su celular»', () => {
+    expect(tel('+52 998 640 2218')).toContain('aria-label="Llamarle a Natalia"');
+    expect(tel(null)).toContain('No tenemos su celular');
   });
   it('sin un número completo solo queda llamar', () => {
-    const h = tel('884 1234', GERENCIA);
+    const h = tel('884 1234');
     expect(h).toContain('href="tel:8841234"');
     expect(h).not.toContain('wa.me');
   });

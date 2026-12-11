@@ -99,7 +99,7 @@ export function ContenidoCelebrar({ x, quien, permisos, destinos, alCerrar }: Pr
         )
       }
     >
-      {clase ? null : <TelefonoDeHoja telefono={telefono} nombre={alumna.name} permisos={permisos} />}
+      {!clase && permisos.includes('alumnas.ver') && <TelefonoDeHoja telefono={telefono} nombre={alumna.name} />}
     </CuerpoHojaD33>
   );
 }
