@@ -229,7 +229,7 @@ for (const [proyecto, ancho] of ANCHOS) {
         await ventana.getByRole('button', { name: 'Seguir en el horario' }).click();
         await expect(avisos).toBeVisible();
         await expect(avisos.getByText(/^Así se ve en/)).toBeVisible();
-        // El aviso de ejemplo, con el ícono elegido en Ajustes (aquí, el de inicio).
+        // El aviso de ejemplo, con el ícono elegido en Ajustes (aquí, el de inicio; con otro: tests/alumna-icono-elegido.test.tsx).
         await expect(avisos.locator('img')).toHaveAttribute('src', '/reservas/icono-apple-marfil-carbon.png');
         await avisos.getByRole('button', { name: 'Ahora no' }).click();
         await expect(page).toHaveURL(/\/\?dia=/);

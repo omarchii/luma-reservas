@@ -304,7 +304,7 @@ for (const [proyecto, ancho] of ANCHOS) {
         });
         await visit(page, '/cuenta/avisos');
         const renglon = page.getByRole('listitem').filter({ hasText: 'Pon LÜMA en tu inicio para recibirlos' });
-        // El de inicio (la Ü en carbón sobre marfil): en las pruebas nadie elige otro.
+        // El de inicio (la Ü en carbón sobre marfil): aquí nadie elige otro. Con otro guardado: tests/alumna-icono-elegido.test.tsx.
         await expect(renglon.locator('img')).toHaveAttribute('src', '/reservas/icono-apple-marfil-carbon.png');
       });
 
