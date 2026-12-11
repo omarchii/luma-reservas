@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { fotoFija, quieta, sinReloj } from './capturas-comun';
+import { fotoFija, quieta, ratonAfuera, sinReloj } from './capturas-comun';
 import { DUENA, datosClases, enClases, visit } from './helpers';
 
 // La alumna desde la clase y cancelar su reserva, para ponerlas junto a `alumna-cel` y `alumna-pc` (bloque 1) y `regresa6`
@@ -25,6 +25,7 @@ async function fotoCon(page: Page, info: TestInfo, ruta: string, nombre: string,
       await sinReloj(page);
       await quieta(page);
       await expect(cargando).toHaveCount(0);
+      await ratonAfuera(page);
       await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`, { fullPage: true });
       expect(await cargando.count()).toBe(0);
     }).toPass({ timeout: 60_000 });

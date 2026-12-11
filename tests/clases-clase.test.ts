@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { studioInstant } from '@/lib/booking/time';
-import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, notaCambiada, quienNoSeEntero, senasDe, textoDeSalud } from '@/lib/panel/clases/clase';
+import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, notaCambiada, quienNoSeEntero, senasDe, textoDeSalud, vienenAlumnas } from '@/lib/panel/clases/clase';
 
 const a = (hora: string) => studioInstant('2026-12-09', hora);
 
 describe('la cabecera y la lista de una clase', () => {
+  it('junto a los círculos, antes de la primera marca: cuántas vienen (`lugaresFila`, libre-d.js:461; espera8, coach8)', () => {
+    expect(vienenAlumnas(5)).toBe('Vienen 5 alumnas.');
+    expect(vienenAlumnas(4)).toBe('Vienen 4 alumnas.');
+    expect(vienenAlumnas(1)).toBe('Viene 1 alumna.');
+  });
   it('quién no se ha enterado de que se canceló: una, dos (con su inicial si se llaman igual), más, nadie', () => {
     const a = (name: string, lastName = 'Burgos') => ({ name, lastName });
     expect(quienNoSeEntero([a('Natalia')])).toBe('Natalia no se ha enterado: está en Inicio.');

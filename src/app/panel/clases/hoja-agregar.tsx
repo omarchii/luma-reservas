@@ -1,7 +1,7 @@
 'use client';
 
-import { BellOff, CalendarDays, Moon, Plus, Sun } from 'lucide-react';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { BellOff, Calendar, Moon, Plus, Sun } from 'lucide-react';
+import { useEffect, useRef, useState, useTransition, type CSSProperties } from 'react';
 import { toast } from 'sonner';
 import { BoletoClase } from '@/components/panel/boleto-clase';
 import { Forma } from '@/components/panel/forma';
@@ -10,15 +10,18 @@ import { avisarListo } from '@/components/panel/listo';
 import { NoSeLeyo } from '@/components/panel/no-se-leyo';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Button } from '@/components/ui/button';
+import type { Turno } from '@/lib/booking/turno';
 import type { CuadroAbrir } from '@/lib/equipo/cuadro-abrir';
 import { coachDelTurno, conTachadas, errorAlAgregar, horaInicial, noSeAgrego, queDa, tachaComo, textoDa, textoListoAgregar } from '@/lib/panel/clases/agregar';
 import { APOYO_AGREGAR, noTieneCuenta, sinCuentaDe } from '@/lib/panel/clases/apoyo';
+import { coachesPorRenglon } from '@/lib/panel/clases/mover';
 import { dejaVieja, intentar } from '@/lib/panel/clases/textos';
 import { diaDeLaClase } from '@/lib/panel/reservar';
+import { cn } from '@/lib/utils';
 import { abrirClaseAction, cuadroAbrirAction, deshacerClaseExtraAction } from './actions';
 import { useContextoDeClases, type PropsDeHoja } from './contexto';
 import { focoPerdido, ligaDeClase, ligaDelDia } from './guardar-abrir-ya';
-import { Etiqueta, TarjetaCoach, columnas, useRejilla } from './elegir';
+import { Etiqueta, TarjetaCoach, useRejilla } from './elegir';
 import { TiraDeHoras } from './tira-horas';
 import { useLoDeAtras } from './use-reloj';
 
@@ -58,8 +61,14 @@ export function HojaAgregar({ hoja, open, onOpenChange }: PropsDeHoja<'agregar'>
       icono={<Plus />}
       titulo="Agregar una clase"
       sinCerrar
-      // 540 en computadora (b1-anc, p1-linea.css:228): caben las cinco coaches.
-      className="lg:w-[min(33.75rem,calc(100vw-2.5rem))]"
+      // 540 en computadora (b1-anc, p1-linea.css:228): caben las cinco coaches, de 88 cada una. Con seis en el renglón
+      // (`coachesPorRenglon`), 632: cada tarjeta sigue de 88 y «Mary Tere» y «Da la mañana» no parten en dos renglones.
+      // Arriba, lo del dibujo (`.d-dlg`, libre-d.css:612; `.b1-h`, p1-linea.css:13-16): 32 hasta el ícono y 16 del título al
+      // boleto; la `Sheet` pone 6 y 4 más (el lugar de la ✕, que esta hoja no lleva). Con ellos, a 1280 × 800 no cabía.
+      className={cn(
+        'lg:w-[min(33.75rem,calc(100vw-2.5rem))] lg:has-[[data-columnas=6]]:w-[min(39.5rem,calc(100vw-2.5rem))]',
+        'lg:[&>div:nth-child(2)>div]:pt-0 lg:[&>[data-desplaza]]:pt-0',
+      )}
       botones={null}
     >
       {!lectura || lectura.tipo === 'cargando' ? (
@@ -67,18 +76,18 @@ export function HojaAgregar({ hoja, open, onOpenChange }: PropsDeHoja<'agregar'>
       ) : lectura.tipo === 'error' ? (
         <NoSeLeyo mensaje={lectura.mensaje} alReintentar={() => setIntento((n) => n + 1)} salir="Mejor no" alSalir={cerrar} />
       ) : (
-        <CuadroAgregar cuadro={lectura.datos} pedida={hoja.hora} hoy={ventana.hoy} alAgregar={alAgregar} cerrar={cerrar} />
+        <CuadroAgregar cuadro={lectura.datos} pedida={hoja.hora} turno={hoja.turno} hoy={ventana.hoy} alAgregar={alAgregar} cerrar={cerrar} />
       )}
     </HojaD33>
   );
 }
 
 /** Lo de adentro, ya leído el cuadro (exportado para sus pruebas). */
-export function CuadroAgregar({ cuadro, pedida, hoy, alAgregar, cerrar }: { cuadro: CuadroAbrir; pedida?: string; hoy: string; alAgregar: (classId: string) => void; cerrar: () => void }) {
+export function CuadroAgregar({ cuadro, pedida, turno, hoy, alAgregar, cerrar }: { cuadro: CuadroAbrir; pedida?: string; turno?: Turno; hoy: string; alAgregar: (classId: string) => void; cerrar: () => void }) {
   // Las que el servidor rechazó después de leer: otra clase a esa hora, o ya pasó o cerró su reserva.
   const [tomadas, setTomadas] = useState<ReadonlySet<string>>(() => new Set());
   const [pasadas, setPasadas] = useState<ReadonlySet<string>>(() => new Set());
-  const [hora, setHora] = useState<string | null>(() => horaInicial(cuadro.horas, pedida));
+  const [hora, setHora] = useState<string | null>(() => horaInicial(cuadro.horas, pedida, turno));
   // La última que se eligió: si al guardar se tacha y se suelta, la coach no cambia de turno.
   const [ultima, setUltima] = useState(hora);
   const [elegida, setElegida] = useState<string | null>(null);
@@ -181,6 +190,7 @@ export function CuadroAgregar({ cuadro, pedida, hoy, alAgregar, cerrar }: { cuad
   // Un solo renglón (bloque 8, punto 13): el error va en su lugar (`error`, con su triángulo); si no, que la coach no tiene
   // cuenta (no le llega el aviso); si no, el de siempre.
   const sinCuenta = sinCuentaDe(coach);
+  const { celular: enCelular, computadora: enComputadora } = coachesPorRenglon(cuadro.coaches.length);
   return (
     <CuerpoHojaD33
       boleto={
@@ -195,7 +205,7 @@ export function CuadroAgregar({ cuadro, pedida, hoy, alAgregar, cerrar }: { cuad
             {noTieneCuenta(sinCuenta)}
           </Pie>
         ) : (
-          <Pie key="solo" icono={<CalendarDays />}>
+          <Pie key="solo" icono={<Calendar />}>
             {APOYO_AGREGAR}
           </Pie>
         ),
@@ -221,7 +231,18 @@ export function CuadroAgregar({ cuadro, pedida, hoy, alAgregar, cerrar }: { cuad
       <Etiqueta>
         Quién la da{coach ? <span className="lg:hidden"> · {coach.short}</span> : null}
       </Etiqueta>
-      <div role="radiogroup" aria-label="Quién la da" aria-disabled={guardando || undefined} className="grid gap-2" style={columnas(cuadro.coaches.length)}>
+      {/*
+        Todas en un renglón, como `agregar8` (b1-co5, p1-linea.css:227): hasta cinco en celular y seis en computadora
+        (`coachesPorRenglon`); con más, renglones parejos.
+      */}
+      <div
+        role="radiogroup"
+        aria-label="Quién la da"
+        aria-disabled={guardando || undefined}
+        data-columnas={enComputadora}
+        style={{ '--en-celular': enCelular, '--en-computadora': enComputadora } as CSSProperties}
+        className="grid grid-cols-[repeat(var(--en-celular),minmax(0,1fr))] gap-2 lg:grid-cols-[repeat(var(--en-computadora),minmax(0,1fr))]"
+      >
         {cuadro.coaches.map((c, i) => {
           const da = queDa(cuadro, c.id);
           return (
@@ -229,10 +250,10 @@ export function CuadroAgregar({ cuadro, pedida, hoy, alAgregar, cerrar }: { cuad
               {/* Computadora: su nombre y «Da la mañana» (sin sol ni luna, D-55, decisión 18). */}
               <b className="hidden max-w-full text-[0.9375rem] leading-[1.2] font-medium wrap-anywhere lg:block">{c.short}</b>
               <em className="hidden text-[0.75rem] leading-[1.2] text-muted-ink not-italic lg:block">{textoDa(da)}</em>
-              {/* Celular: sin nombre; sol si da la mañana, luna si da la tarde y «Libre» las demás. */}
+              {/* Celular: sin nombre; sol si da la mañana, luna si da la tarde y «Libre hoy» las demás (decisión del usuario del 2026-12-11). */}
               <em className="grid min-h-[1.375rem] place-items-center text-[0.8125rem] leading-[1.2] text-muted-ink not-italic lg:hidden">
                 {da === null ? (
-                  'Libre'
+                  textoDa(da)
                 ) : (
                   <span aria-hidden className="flex gap-0.5 text-em [&>svg]:size-5 [&>svg]:stroke-[1.8]">
                     {da !== 'tarde' ? <Sun /> : null}

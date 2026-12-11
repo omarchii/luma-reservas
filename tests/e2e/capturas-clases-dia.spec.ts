@@ -1,5 +1,5 @@
 import { test, type Page, type TestInfo } from '@playwright/test';
-import { fotoFija, quieta, sinReloj } from './capturas-comun';
+import { fotoFija, quieta, ratonAfuera, sinReloj } from './capturas-comun';
 import { COACH_CLASES, DUENA, datosClases, enClases, visit } from './helpers';
 
 // Las capturas del día, para ponerlas junto a `clases-cel` y `clases-pc` (bloque 1), `dias6-cel` y `abrir6-pc` (bloque 6).
@@ -19,6 +19,7 @@ async function foto(page: Page, info: TestInfo, ruta: string, nombre: string, le
     await page.evaluate((l) => document.documentElement.setAttribute('data-letra', l), letra);
     await sinReloj(page);
     await quieta(page);
+    await ratonAfuera(page);
     await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`, { fullPage: true });
   }
 }

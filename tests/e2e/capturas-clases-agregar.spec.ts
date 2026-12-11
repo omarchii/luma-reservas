@@ -1,13 +1,13 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { fotoFija, quieta, sinReloj } from './capturas-comun';
+import { fotoFija, quieta, ratonAfuera, sinReloj } from './capturas-comun';
 import { DUENA, datosClases, enClases, visit } from './helpers';
 
 test.skip(!process.env.CAPTURAS || !process.env.CAPTURAS_CLASES, 'Solo con CAPTURAS=1 y CAPTURAS_CLASES=1 (datos de Clases).');
 test.setTimeout(240_000);
 
 const SALIDA = 'fidelidad/clases';
-const ALTO: Record<number, number> = { 390: 844, 1024: 768, 1280: 800, 1440: 900 };
-const anchosDe = (info: TestInfo) => (info.project.name === 'telefono' ? [390] : info.project.name === 'computadora' ? [1024, 1280, 1440] : []);
+const ALTO: Record<number, number> = { 390: 844, 768: 1024, 1024: 768, 1280: 800, 1440: 900 };
+const anchosDe = (info: TestInfo) => (info.project.name === 'telefono' ? [390, 768] : info.project.name === 'computadora' ? [1024, 1280, 1440] : []);
 
 /** Cada ancho: la página, lo que abre la hoja (`pc`: computadora) y la foto. */
 async function fotoCon(page: Page, info: TestInfo, ruta: string, nombre: string, abrir: (pc: boolean) => Promise<void>) {
@@ -17,6 +17,7 @@ async function fotoCon(page: Page, info: TestInfo, ruta: string, nombre: string,
     await abrir(ancho >= 1024);
     await sinReloj(page);
     await quieta(page);
+    await ratonAfuera(page);
     await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`, { fullPage: true });
   }
 }

@@ -70,8 +70,11 @@ describe('la hoja D-33', () => {
     const alerta = html.match(/<p[^>]*role="alert"[^>]*>[\s\S]*?<\/p>/)![0];
     expect(alerta).toContain('lucide-triangle-alert');
     expect(alerta).not.toContain('circle-alert');
-    expect(alerta).toMatch(/class="[^"]*\bgap-2\b[^"]*text-\[0\.875rem\][^"]*font-medium text-em/);
-    expect(alerta).toMatch(/<svg[^>]*class="[^"]*\bsize-5\b/);
+    expect(alerta).toMatch(/class="[^"]*text-center[^"]*text-\[0\.875rem\][^"]*font-medium text-em/);
+    // err8: el triángulo va en la línea, pegado al texto (8 de espacio): si parte en dos renglones, va con el primero y al centro.
+    expect(alerta).toMatch(/<svg[^>]*class="[^"]*\bmr-2\b[^"]*\binline-block\b[^"]*\bsize-5\b/);
+    expect(alerta).not.toContain('<span');
+    expect(alerta).not.toMatch(/class="[^"]*\bflex\b/);
   });
 
   it('la ✕ se quita solo si se pide (`sinCerrar`): sin él, la hoja la conserva', () => {

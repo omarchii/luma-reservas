@@ -1,5 +1,5 @@
 import { laHora } from '@/lib/booking/time';
-import { turnoDe } from '@/lib/booking/turno';
+import { turnoDe, type Turno } from '@/lib/booking/turno';
 import type { CuadroAbrir, HoraParaAbrir } from '@/lib/equipo/cuadro-abrir';
 import { elDia } from './dia';
 import type { PorQueNo } from './horas';
@@ -30,9 +30,10 @@ export const conTachadas = (horas: readonly HoraParaAbrir[], tomadas: ReadonlySe
  * La hora con que abre la tira (bloque 8, punto 9): la del hueco de la semana si está libre; si no, la primera de siempre
  * libre; si no, ninguna («Elige la hora»).
  */
-export function horaInicial(horas: readonly HoraParaAbrir[], pedida?: string): string | null {
+export function horaInicial(horas: readonly HoraParaAbrir[], pedida?: string, turno?: Turno): string | null {
   if (pedida && horas.some((h) => h.time === pedida && h.libre)) return pedida;
-  return deSiempreLibres(horas)[0]?.time ?? null;
+  // Desde la caja «Agregar una clase · en la tarde» de la semana, no abre con una hora de la mañana.
+  return deSiempreLibres(horas).find((h) => !turno || turnoDe(h.time) === turno)?.time ?? null;
 }
 
 /**
@@ -51,8 +52,11 @@ export function queDa(c: Pick<CuadroAbrir, 'manana' | 'tarde'>, coachId: string)
   const t = c.tarde === coachId;
   return m && t ? 'todo' : m ? 'manana' : t ? 'tarde' : null;
 }
-const TEXTO_DA = { manana: 'Da la mañana', tarde: 'Da la tarde', todo: 'Da todo el día', libre: 'Libre' } as const;
-/** «Da la mañana», «Da la tarde», «Da todo el día» o «Libre» (computadora y lector de pantalla). */
+const TEXTO_DA = { manana: 'Da la mañana', tarde: 'Da la tarde', todo: 'Da todo el día', libre: 'Libre hoy' } as const;
+/**
+ * «Da la mañana», «Da la tarde», «Da todo el día» o «Libre hoy» (computadora y lector de pantalla), en Agregar y en «¿Quién da
+ * la clase?». «Libre hoy» siempre, también si la clase es otro día (decisión del usuario del 2026-12-11; coach8).
+ */
 export const textoDa = (d: QueDa) => TEXTO_DA[d ?? 'libre'];
 
 /** Con qué motivo la tacha la tira: otra clase (campo `time`), «ya hay clase»; ya pasó o ya no se reserva, «ya pasó». */

@@ -14,6 +14,7 @@ import {
   renglonesDelTurno,
   resumenDeSemana,
   resumenDelDia,
+  seAgregaEnElTurno,
   sePuedeAbrirYa,
   textoListoSemana,
   tituloDeSemana,
@@ -232,5 +233,21 @@ describe('el «Listo» de «Abrir ya toda la semana»: nunca dice que ven un dí
     expect(textoListoSemana(semana('2026-12-28'), ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01'], V)).toBe(
       'Listo. Las alumnas ya pueden reservar del lunes 28 de diciembre al viernes 1 de enero.',
     );
+  });
+});
+
+describe('un turno vacío de la semana: «Agregar una clase», aunque no tenga horas de siempre (`semVacio`; bloque 8, `sem8`)', () => {
+  const v = { armadoHasta: '2026-12-19' };
+  const ahora = studioInstant('2026-12-11', '15:30');
+  it('un día que viene, hasta lo armado, en los dos turnos', () => {
+    expect(seAgregaEnElTurno('2026-12-12', 'tarde', ahora, v)).toBe(true);
+    expect(seAgregaEnElTurno('2026-12-19', 'manana', ahora, v)).toBe(true);
+    expect(seAgregaEnElTurno('2026-12-21', 'tarde', ahora, v)).toBe(false); // aún no se arma
+  });
+  it('hoy, solo el turno al que aún le queda alguna hora; un día que pasó, no', () => {
+    expect(seAgregaEnElTurno('2026-12-11', 'manana', ahora, v)).toBe(false);
+    expect(seAgregaEnElTurno('2026-12-11', 'tarde', ahora, v)).toBe(true);
+    expect(seAgregaEnElTurno('2026-12-11', 'tarde', studioInstant('2026-12-11', '21:00'), v)).toBe(false);
+    expect(seAgregaEnElTurno('2026-12-10', 'tarde', ahora, v)).toBe(false);
   });
 });

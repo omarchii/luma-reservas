@@ -1,3 +1,4 @@
+import { HORAS_PARA_ABRIR } from '@/lib/booking/huecos';
 import { laHora, MONTHS, studioInstant, timeLabel } from '@/lib/booking/time';
 import { TURNOS, turnoDe, type Turno } from '@/lib/booking/turno';
 import type { ClaseDeLaSemana, DiaDeLaSemana } from '@/lib/equipo/semana';
@@ -143,6 +144,16 @@ export function turnosDeLaSemana<T extends ConCierre>(d: { fecha: string; clases
 }
 
 export const EN_LA: Record<Turno, string> = { manana: 'en la mañana', tarde: 'en la tarde' };
+
+/**
+ * Si en ese turno de ese día aún se puede agregar una clase, aunque no tenga horas de siempre: la caja «Agregar una clase ·
+ * en la tarde» de un turno vacío (`semVacio`, p1-linea.js:196-197; bloque 8, `sem8`). Como el servidor (`abrirClase`): a
+ * cualquier hora en punto de 6:00 AM a 9:00 PM (D-50), hasta lo armado, y solo si alguna hora del turno aún no llega (de las
+ * que ya cerraron su reserva, la hoja tacha cada una).
+ */
+export function seAgregaEnElTurno(fecha: string, turno: Turno, ahora: Date, v: Pick<VentanaDeDias, 'armadoHasta'>): boolean {
+  return sePuedeAbrir(fecha, v) && HORAS_PARA_ABRIR.some((h) => turnoDe(h) === turno && studioInstant(fecha, h).getTime() > ahora.getTime());
+}
 /** Lo que dice el lector en «Cerrado»: «Cerrado el miércoles 23 en la tarde». */
 export const etiquetaDeCierre = (fecha: string, turno: Turno | 'dia') => `Cerrado el ${elDia(fecha)}${turno === 'dia' ? '' : ` ${EN_LA[turno]}`}`;
 

@@ -69,7 +69,7 @@ test.describe('con Juana y de verdad', () => {
     await context.setOffline(true);
     try {
       await h.getByRole('button', { name: 'Sí, cerrar la mañana' }).click();
-      await expect(h.getByRole('alert')).toHaveText('No se pudo cerrar. Revisa tu internet y vuelve a intentar.');
+      await expect(h.getByRole('alert')).toHaveText('No se pudo cerrar. Vuelve a intentar.');
       await expect(h.getByRole('button', { name: 'Sí, cerrar la mañana' })).toBeFocused();
     } finally {
       await context.setOffline(false);
@@ -153,7 +153,7 @@ test.describe('con Juana y de verdad', () => {
       await route.abort();
     });
     await h.getByRole('button', { name: 'Sí, cerrar la tarde' }).click();
-    await expect(h.getByRole('alert')).toHaveText('No se pudo cerrar. Revisa tu internet y vuelve a intentar.');
+    await expect(h.getByRole('alert')).toHaveText('No se pudo cerrar. Vuelve a intentar.');
     // Hasta saber si se guardó, la parte no cambia.
     await expect(h.getByRole('radiogroup')).toHaveAttribute('aria-disabled', 'true');
     await h.getByRole('button', { name: 'Sí, cerrar la tarde' }).click();

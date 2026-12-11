@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, ArrowRightLeft, BellOff, CalendarDays, Clock, Users } from 'lucide-react';
+import { ArrowRight, ArrowRightLeft, BellOff, Calendar, Clock, Users } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState, useTransition, type CSSProperties } from 'react';
 import { toast } from 'sonner';
@@ -372,7 +372,7 @@ export function Coach({ classId, dia, hoy, datos, atras, cerrar }: { classId: st
             {noTieneCuenta(coach.short)}
           </Pie>
         ) : (
-          <Pie key="solo" icono={<CalendarDays />}>
+          <Pie key="solo" icono={<Calendar />}>
             {apoyoCoach(datos.deSiempre)}
           </Pie>
         ),
@@ -400,8 +400,8 @@ export function Coach({ classId, dia, hoy, datos, atras, cerrar }: { classId: st
       }
     >
       {/*
-        b1-coa (p1-linea.css:112): columnas iguales; con pocas, al centro y sin estirarse. Con cuatro, las cuatro en un renglón
-        también en celular (coach8). Cada tarjeta como b1-co (p1-linea.css:113-118 y 205), en los dos anchos: 12 arriba y abajo,
+        b1-coa (p1-linea.css:112): columnas iguales; con pocas, al centro y sin estirarse. Todas en un renglón, como coach8:
+        hasta cinco en celular y seis en computadora (`coachesPorRenglon`). Cada tarjeta como b1-co (p1-linea.css:113-118 y 205), en los dos anchos: 12 arriba y abajo,
         2 a los lados, 8 bajo la foto y 4 entre el nombre y lo que da (`TarjetaCoach` trae en celular la de Agregar, b6-co).
       */}
       <div
@@ -413,8 +413,8 @@ export function Coach({ classId, dia, hoy, datos, atras, cerrar }: { classId: st
       >
         {coaches.map((x, i) => {
           const queDa = x.manana && x.tarde ? 'todo' : x.manana ? 'manana' : x.tarde ? 'tarde' : null;
-          // coach8: «Libre hoy» si la clase es hoy; otro día, «Libre» (el dibujo solo trae la de hoy).
-          const da = queDa === null && dia === hoy ? 'Libre hoy' : textoDa(queDa);
+          // coach8: «Libre hoy», también si la clase es otro día (decisión del usuario del 2026-12-11).
+          const da = textoDa(queDa);
           return (
             <TarjetaCoach key={x.id} coach={x} on={x.id === coach?.id} etiqueta={`${x.short}, ${da.toLowerCase()}`} alElegir={() => elegir(x.id)} teclas={teclas(i)}>
               <b className="max-w-full text-[0.9375rem] leading-[1.2] font-medium wrap-anywhere">{x.short}</b>

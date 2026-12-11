@@ -1,5 +1,5 @@
 import { test, type Page, type TestInfo } from '@playwright/test';
-import { fotoFija, quieta, sinReloj } from './capturas-comun';
+import { fotoFija, quieta, ratonAfuera, sinReloj } from './capturas-comun';
 import { COACH_CLASES, DUENA, datosClases, enClases, visit } from './helpers';
 
 // Las capturas de la semana, para ponerlas junto a `sem-pc` y `sem6` del dibujo. No entran en `pnpm red`.
@@ -23,6 +23,7 @@ async function foto(page: Page, info: TestInfo, ruta: string, nombre: string, { 
     await page.evaluate((l) => document.documentElement.setAttribute('data-letra', l), letra);
     await sinReloj(page);
     await quieta(page);
+    await ratonAfuera(page);
     await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`, { fullPage: true });
   }
 }
@@ -38,8 +39,15 @@ test.describe('la semana · Gerencia', () => {
     await foto(page, info, enClases({ semana: lunesDe(d.sinAbrir.dia) }), 'semana-sin-abrir');
     await foto(page, info, enClases({ semana: mas(d.lunes, -7) }), 'semana-pasada');
     await foto(page, info, enClases({ semana: mas(d.lunes, -14) }), 'semana-hace-dos');
-    await foto(page, info, enClases({ semana: lunesDe(d.cerradoTarde.dia) }), 'semana-tarde-cerrada');
-    await foto(page, info, enClases({ semana: lunesDe(d.cerradoTodo.dia) }), 'semana-dia-cerrado');
+    // La tarde cerrada (jueves) y el día cerrado (viernes) caen en la misma semana (`lejos` de scripts/e2e-prepare.ts, de lunes a
+    // viernes): es una sola foto con los dos. Antes salían dos iguales, `semana-tarde-cerrada` y `semana-dia-cerrado`.
+    const tarde = lunesDe(d.cerradoTarde.dia);
+    const todo = lunesDe(d.cerradoTodo.dia);
+    if (tarde === todo) await foto(page, info, enClases({ semana: tarde }), 'semana-cerrada');
+    else {
+      await foto(page, info, enClases({ semana: tarde }), 'semana-tarde-cerrada');
+      await foto(page, info, enClases({ semana: todo }), 'semana-dia-cerrado');
+    }
     await foto(page, info, `${enClases({ semana: d.lunes })}&fallar=semana`, 'semana-error');
   });
   test('con la letra «Más grande»', async ({ page }, info) => {

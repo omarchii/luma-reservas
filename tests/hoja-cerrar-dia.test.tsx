@@ -100,4 +100,13 @@ describe('volver a abrir (bloque 8, reabrir8)', () => {
     expect(horas).toEqual(['18:00', '19:00']);
     expect(texto).toBe('¿Volver a abrir la tarde del jueves 10? Tarde 6:00 7:00 Vuelven vacías: las reservas no regresan. Sí, volver a abrir la tarde No, dejarla cerrada');
   });
+
+  it('con una sola hora por turno, el rótulo y su pastilla comparten el centro: la rejilla trae solo esa columna', () => {
+    const { html } = reabrir('dia', ['08:00', '18:00']);
+    const columnas = [...html.matchAll(/--horas:(\d)/g)].map((m) => m[1]);
+    expect(columnas).toEqual(['1', '1']);
+    expect(html).toContain('flex min-w-0 flex-col items-center');
+    // Con tres, las tres columnas de siempre (b1-td).
+    expect([...reabrir('dia', ['08:00', '09:00', '10:00', '11:00']).html.matchAll(/--horas:(\d)/g)].map((m) => m[1])).toEqual(['3']);
+  });
 });

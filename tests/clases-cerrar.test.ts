@@ -96,15 +96,17 @@ describe('los textos', () => {
     expect(listo('dia', DIA, 0, 1)).toBe('Listo. Hoy vuelve a estar abierto. Una clase no se abrió: su coach ya no da clases.');
   });
 
-  it('los errores: lo que dijo el servidor; si no, lo que se sabe; «Revisa tu internet» solo sin respuesta', () => {
+  it('los errores en la hoja: lo que dijo el servidor; si no, un renglón corto, como al mover, también sin respuesta', () => {
     const r = (message: string) => ({ message });
+    // Decisión del usuario del 2026-12-11: corto como el de mover (`alMover`), en la hoja, con o sin respuesta.
     expect(errorAlCerrar(r('Ese día ya pasó.'))).toBe('Ese día ya pasó.');
     expect(errorAlCerrar(r(SERVER_ERROR))).toBe(NO_SE_PUDO_CERRAR);
-    expect(errorAlCerrar(r(SERVER_ERROR), true)).toBe('No se pudo cerrar. Vuelve a intentar.');
-    expect(errorAlCerrar(null)).toBe('No se pudo cerrar. Revisa tu internet y vuelve a intentar.');
-    expect(errorAlReabrir(r(NETWORK_ERROR))).toBe('No se pudo volver a abrir. Vuelve a intentar.');
-    expect(errorAlReabrir(null)).toBe('No se pudo volver a abrir. Revisa tu internet y vuelve a intentar.');
-    // Con la hoja ya cerrada, el aviso dice de qué día habla.
+    expect(NO_SE_PUDO_CERRAR).toBe('No se pudo cerrar. Vuelve a intentar.');
+    expect(errorAlCerrar(null)).toBe('No se pudo cerrar. Vuelve a intentar.');
+    expect(errorAlReabrir(r(NETWORK_ERROR))).toBe('No se pudo abrir. Vuelve a intentar.');
+    expect(errorAlReabrir(null)).toBe('No se pudo abrir. Vuelve a intentar.');
+    expect(errorAlReabrir(r('Ese día ya pasó.'))).toBe('Ese día ya pasó.');
+    // Con la hoja ya cerrada, el aviso dice de qué día habla, como estaba.
     const q = { parte: 'manana', dia: '2026-12-10', hoy: DIA } as const;
     expect(noSeCerro(null, q)).toBe('No se pudo cerrar la mañana del jueves 10. Revisa tu internet y vuelve a intentar.');
     expect(noSeCerro(r(SERVER_ERROR), q)).toBe('No se pudo cerrar la mañana del jueves 10 y nadie recibió aviso. Vuelve a intentar.');

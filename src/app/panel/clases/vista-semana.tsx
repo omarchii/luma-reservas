@@ -29,6 +29,7 @@ import {
   renglonesDelTurno,
   resumenDeSemana,
   resumenDelDia,
+  seAgregaEnElTurno,
   sePuedeAbrirYa,
   tituloDeSemana,
   turnosDeLaSemana,
@@ -227,7 +228,7 @@ export function VistaSemana({ semana, error, lunes, dia, foto }: VistaSemanaProp
                 aOtra(lunesDeHoy);
               }}
             >
-              <Calendar aria-hidden className="size-[1.125rem] text-em" strokeWidth={1.8} /> Volver a esta semana
+              <Calendar aria-hidden className="size-[1.125rem]" strokeWidth={1.8} /> Volver a esta semana
             </Button>
           )}
           {hayPorAbrir && (
@@ -347,7 +348,8 @@ function TarjetaDelDia({ d, pasada, esCoach, aDia }: { d: DiaDeLaSemana; pasada:
   const { permisos, ventana, ahora } = useContextoDeClases();
   const esHoy = d.fecha === ventana.hoy;
   const sinAbrir = !d.pasado && !d.abierto;
-  const huecos = !d.pasado && puedeAbrirClases(permisos) ? (d.huecos ?? []) : [];
+  const agrega = !d.pasado && puedeAbrirClases(permisos);
+  const huecos = agrega ? (d.huecos ?? []) : [];
   return (
     <article
       data-dia={d.fecha}
@@ -370,21 +372,24 @@ function TarjetaDelDia({ d, pasada, esCoach, aDia }: { d: DiaDeLaSemana; pasada:
         <Fecha fecha={d.fecha} esHoy={esHoy} />
       </Link>
       {turnosDeLaSemana(d, huecos, ahora).map(({ turno, ...t }) =>
-        turno === 'dia' ? <Cerrado key={turno} fecha={d.fecha} turno={turno} aDia={aDia} /> : <TurnoDelDia key={turno} turno={turno} {...t} d={d} esHoy={esHoy} esCoach={esCoach} aDia={aDia} />,
+        turno === 'dia' ? <Cerrado key={turno} fecha={d.fecha} turno={turno} aDia={aDia} /> : <TurnoDelDia key={turno} turno={turno} {...t} d={d} esHoy={esHoy} esCoach={esCoach} agrega={agrega} aDia={aDia} />,
       )}
       <PieDelDia d={d} pasada={pasada} sinAbrir={sinAbrir} />
     </article>
   );
 }
 
-type TurnoDelDiaProps = Omit<TurnoDeLaSemana<ClaseDeLaSemana>, 'turno'> & { turno: Turno; d: DiaDeLaSemana; esHoy: boolean; esCoach: boolean; aDia: ADia };
-function TurnoDelDia({ turno, d, clases, huecos, cerrado, esHoy, esCoach, aDia }: TurnoDelDiaProps) {
+type TurnoDelDiaProps = Omit<TurnoDeLaSemana<ClaseDeLaSemana>, 'turno'> & { turno: Turno; d: DiaDeLaSemana; esHoy: boolean; esCoach: boolean; agrega: boolean; aDia: ADia };
+function TurnoDelDia({ turno, d, clases, huecos, cerrado, esHoy, esCoach, agrega, aDia }: TurnoDelDiaProps) {
   const { abrir } = useHojasDeClases();
-  const agregar = (hora: string) => abrir({ tipo: 'agregar', dia: d.fecha, hora });
+  const { ventana, ahora } = useContextoDeClases();
+  const agregar = (hora?: string) => abrir({ tipo: 'agregar', dia: d.fecha, hora, turno });
   if (cerrado && clases.length === 0) return <Cerrado fecha={d.fecha} turno={turno} aDia={aDia} />;
-  if (clases.length === 0 && huecos.length > 0)
-    // Un turno sin clases, para Gerencia (`b1-w1-t va ab`, :223-227; `semVacio`, p1-linea.js:197): un solo botón, con la primera
-    // hora libre del turno ya elegida. «Agregar una clase» y no «Abrir una clase» (D-55).
+  if (clases.length === 0 && (huecos.length > 0 || (agrega && seAgregaEnElTurno(d.fecha, turno, ahora, ventana))))
+    // Un turno sin clases, para Gerencia (`b1-w1-t va ab`, :223-227; `semVacio`, p1-linea.js:197; `sem8`): un solo botón, con
+    // la primera hora de siempre libre del turno ya elegida. Sin horas de siempre en ese turno (el sábado en la tarde), igual
+    // se agrega (D-50): la hoja abre como desde el día (en la primera hora de siempre libre, o con «Elige la hora»).
+    // «Agregar una clase» y no «Abrir una clase» (D-55).
     return (
       <button
         type="button"

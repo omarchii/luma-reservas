@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { PISTA_OPCION } from '@/components/kit/pista-estilos';
 import { studioInstant } from '@/lib/booking/time';
 import { acceso, type Equipo } from '@/lib/equipo/acceso';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
@@ -112,7 +113,16 @@ describe('la lista al terminar la clase', () => {
     expect([enSuPista(fin, 'Clara C.'), enSuPista(fin, 'Diana C.'), enSuPista(fin, 'Elsa C.')]).toEqual([null, 'Llegó', 'Faltó']); // a Clara le falta su marca
   });
 
-  it('cuenta igual que su tarjeta: con alguna sin marcar, solo las marcadas, y no cambia cuando el reloj la cierra', () => {
+  it('en «Llegó | Faltó» la elegida va en negrita (600) y la otra se queda en 500 (decisión del usuario del 2026-12-11)', () => {
+    const fin = html(conTres('08:50'), '08:50');
+    const grupo = fin.split('role="radiogroup" aria-label="Marca de Diana C."')[1]?.split('>')[0] ?? '';
+    expect(grupo).toMatch(/aria-checked=true\]\]:font-semibold/);
+    // Solo aquí: la pista del kit sigue en 500 para todas.
+    expect(PISTA_OPCION).toContain('font-medium');
+    expect(PISTA_OPCION).not.toContain('font-semibold');
+  });
+
+  it('con alguna sin marcar cuenta solo las marcadas y no cambia cuando el reloj la cierra; su tarjeta dice sus lugares', () => {
     expect(cuenta(html(conTres('08:30'), '08:30'))).toEqual([1, 3]);
     for (const quien of [JOSE, gerencia]) {
       const c = conTres('08:50', quien);
@@ -121,10 +131,11 @@ describe('la lista al terminar la clase', () => {
         expect(cuenta(html(x, '08:50', { permisos: quien.permissions }))).toEqual([1, 3]);
         expect(etiquetaDeLugares(x, 'hoy', false)).toBe('3 de 5');
       }
-      // Marcada la que faltaba, las dos dicen cuántas llegaron.
+      // Marcada la que faltaba, la clase dice cuántas llegaron; su tarjeta, los lugares que se reservaron (decisión del usuario
+      // del 2026-12-11: como el dibujo `ya8`, «5 de 5 · Ya terminó»).
       const completa = { ...c, lugares: c.lugares.map((l) => (l.reserva?.attendance === null ? { ...l, reserva: { ...l.reserva, attendance: 'llego' as const } } : l)) };
       expect(cuenta(html(completa, '08:50', { permisos: quien.permissions }))).toEqual([2, 3]);
-      expect(etiquetaDeLugares(completa, 'hoy', false)).toBe('Llegaron 2');
+      expect(etiquetaDeLugares(completa, 'hoy', false)).toBe('3 de 5');
       expect(llegaron(completa)).toBe(2);
     }
     // A quien solo la ve, en el renglón también.
@@ -212,6 +223,22 @@ describe('lo demás de la clase', () => {
     const espera = h.slice(h.indexOf('aria-label="En espera"'));
     expect(h.indexOf('aria-label="En espera"')).toBeGreaterThan(h.lastIndexOf('</ul>'));
     expect(texto(espera)).toMatch(/>En espera\s*1\s*Ana Lucía Pech\s*2\s*Ivonne/);
+  });
+
+  it('antes de la primera marca, junto a los círculos: «Vienen N alumnas.» (espera8, coach8); a quien pasa lista, su cuenta', () => {
+    const gerencia = new Set<PermissionKey>(['clases.ver_todas']);
+    const c = leida('07:00');
+    expect(texto(html(c, '07:00', { permisos: gerencia }))).toContain('Viene 1 alumna.');
+    const tres = { ...c, lugares: c.lugares.map((l, i) => (i < 3 ? { ...l, reserva: { ...c.lugares[0].reserva!, id: `b${i}` } } : l)), ocupados: 3 };
+    expect(texto(html(tres, '07:00', { permisos: gerencia }))).toContain('Vienen 3 alumnas.');
+    // La coach antes de abrir su lista, también; abierta, la cuenta desde «0 de 1 llegaron», sin «Vienen».
+    expect(texto(html(c, '07:00'))).toContain('Viene 1 alumna.');
+    const abierta = html(leida('07:30'), '07:30');
+    expect(cuenta(abierta)).toEqual([0, 1]);
+    expect(abierta).not.toMatch(/Vienen? 1 alumna/);
+    // Con alguna marca o ya terminada, ya no.
+    expect(html(conTres('08:30'), '08:30')).not.toMatch(/Vienen? \d alumnas?\./);
+    expect(html(leida('08:50'), '08:50', { permisos: gerencia })).not.toMatch(/Vienen? \d alumnas?\./);
   });
 
   it('su hora recibe el foco al abrirla en el lugar del día', () => {

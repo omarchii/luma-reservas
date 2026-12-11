@@ -191,10 +191,12 @@ export function CuerpoHojaD33({
       {children}
       {error ? (
         // `key`: con cada error nuevo se vuelve a mecer (b5x-mece, p5-v2.css:231 y 252).
-        <p key={error} id={idError} role="alert" className="mece flex items-start justify-center gap-2 self-center text-center text-[0.875rem] leading-[1.35] font-medium text-em">
-          {/* El triángulo de 20 (`c-err`, libre-c.css:118-119; bloque 8, J: aprobado con triángulo). */}
-          <TriangleAlert className="size-5 shrink-0" strokeWidth={1.8} aria-hidden />
-          <span>{error}</span>
+        // El triángulo va en la línea, pegado a la primera palabra: si el texto parte en dos renglones, se queda con el primero
+        // y todo va al centro (`err8`), en vez de quedarse solo en la orilla izquierda.
+        <p key={error} id={idError} role="alert" className="mece self-center text-center text-[0.875rem] leading-[1.35] font-medium text-em">
+          {/* El triángulo de 20 y 8 de espacio (`c-err`, libre-c.css:118-119; bloque 8, J: aprobado con triángulo). */}
+          <TriangleAlert className="mr-2 inline-block size-5 align-[-0.3125rem]" strokeWidth={1.8} aria-hidden />
+          {error}
         </p>
       ) : (
         <>

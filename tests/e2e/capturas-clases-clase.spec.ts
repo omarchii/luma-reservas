@@ -1,5 +1,5 @@
-import { test, type Page, type TestInfo } from '@playwright/test';
-import { fotoFija, quieta, sinReloj } from './capturas-comun';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { fotoFija, quieta, ratonAfuera, sinReloj } from './capturas-comun';
 import { CLASES_E2E, COACH_CLASES, DUENA, datosClases, enClases, visit } from './helpers';
 
 // Una clase y pasar lista, para ponerla junto a `clase-cel` (p2) y a la columna derecha de `clases-pc` (p3) del bloque 1.
@@ -18,6 +18,7 @@ async function foto(page: Page, info: TestInfo, ruta: string, nombre: string, le
     await page.evaluate((l) => document.documentElement.setAttribute('data-letra', l), letra);
     await sinReloj(page);
     await quieta(page);
+    await ratonAfuera(page);
     await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`, { fullPage: true });
   }
 }
@@ -31,17 +32,32 @@ test.describe('una clase', () => {
     await foto(page, info, enClases({ dia: d.cerradoTarde.dia, clase: d.cerradoTarde.vacia.id }), 'clase-vacia');
     await foto(page, info, enClases({ dia: d.cerradoTarde.dia, clase: d.cerradoTarde.cancelada.id }), 'clase-cancelada');
     await foto(page, info, `${enClases({ dia: d.lista.dia, clase: d.lista.id })}&fallar=clase`, 'clase-error');
+    // «En espera» dentro de una clase llena (`espera8`): la de `tarde`, con sus cinco lugares y Lola en la lista
+    // (scripts/e2e-prepare.ts). La lista va al final: se trae a la vista por si la columna se recorre por dentro.
+    for (const ancho of anchosDe(info)) {
+      await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+      await visit(page, enClases({ dia: d.tarde.dia, clase: d.tarde.id }));
+      const espera = page.locator('[data-vista="clase"]').getByRole('region', { name: 'En espera' });
+      await expect(espera).toBeVisible();
+      await espera.scrollIntoViewIfNeeded();
+      await sinReloj(page);
+      await quieta(page);
+      await ratonAfuera(page);
+      await fotoFija(page, `${SALIDA}/${ancho}/clase-espera.png`, { fullPage: true });
+    }
     // Los tres puntos abiertos: el menú chico en computadora, la hoja que sube en celular.
     for (const ancho of anchosDe(info)) {
       await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
       await visit(page, enClases({ dia: d.lista.dia, clase: d.lista.id }));
       await page.locator('[data-vista="clase"]').getByRole('button', { name: 'Más opciones de la clase' }).click();
       await quieta(page);
+      await ratonAfuera(page);
       await fotoFija(page, `${SALIDA}/${ancho}/clase-mas.png`, { fullPage: true });
       // Corregir una lista pasada (la pista de cada alumna): no cambia ninguna marca.
       await visit(page, enClases({ dia: d.pasado.dia, clase: d.pasado.ocho.id }));
       await page.locator('[data-vista="clase"]').getByRole('button', { name: 'Corregir la lista' }).click();
       await quieta(page);
+      await ratonAfuera(page);
       await fotoFija(page, `${SALIDA}/${ancho}/clase-corregir.png`, { fullPage: true });
     }
   });
@@ -64,6 +80,7 @@ test.describe('una clase · coach', () => {
       await visit(page, enClases({ dia: d.lista.dia, clase: d.lista.id }));
       await page.locator('[data-vista="clase"]').getByRole('button', { name: CLASES_E2E.nota }).click();
       await quieta(page);
+      await ratonAfuera(page);
       await fotoFija(page, `${SALIDA}/${ancho}/clase-nota.png`, { fullPage: true });
     }
   });

@@ -81,6 +81,26 @@ describe('«Agregar una clase» (bloque 8, punto 9)', () => {
     expect(sin).not.toContain('Es solo esta vez');
   });
 
+  it('la coach que no da ese día dice «Libre hoy», aunque la clase sea otro día (decisión del usuario del 2026-12-11)', () => {
+    // La clase es el viernes 11 y hoy es el miércoles 9: Ross no da ningún turno.
+    const { html } = pintar(cuadro([]));
+    const ross = html.slice(html.indexOf('aria-label="Ross, '), html.indexOf('</button>', html.indexOf('aria-label="Ross, ')));
+    expect(ross).toContain('aria-label="Ross, libre hoy"');
+    const dentro = sinEtiquetas(ross.slice(ross.indexOf('>') + 1));
+    expect(dentro.match(/Libre hoy/g)).toHaveLength(2); // computadora y celular
+    expect(dentro).not.toMatch(/Libre(?! hoy)/);
+  });
+
+  it('las coaches en un renglón (agregar8): cinco en celular y en computadora; seis, tres y tres en celular y las seis en computadora', () => {
+    const con = (n: number) => ({ ...cuadro([]), coaches: ['Cami', 'Gaby', 'Ross', 'José', 'Andy', 'Vero'].slice(0, n).map((s) => coach(s.toLowerCase(), s)) });
+    const quien = (html: string) => html.slice(html.indexOf('role="radiogroup" aria-label="Quién la da"'));
+    expect(quien(pintar(con(5)).html)).toMatch(/style="--en-celular:5;--en-computadora:5"[^>]*class="grid grid-cols-\[repeat\(var\(--en-celular\),minmax\(0,1fr\)\)\][^"]*lg:grid-cols-\[repeat\(var\(--en-computadora\)/);
+    expect(quien(pintar(con(6)).html)).toContain('--en-celular:3;--en-computadora:6');
+    // Con seis en el renglón, la ventana se ensancha (`lg:has-[[data-columnas=6]]`): cada tarjeta sigue de 88, como el dibujo.
+    expect(quien(pintar(con(6)).html)).toMatch(/^role="radiogroup" aria-label="Quién la da" data-columnas="6"/);
+    expect(quien(pintar(con(5)).html)).toMatch(/^role="radiogroup" aria-label="Quién la da" data-columnas="5"/);
+  });
+
   it('la hoja va sin ✕ y sin el renglón bajo el título', () => {
     const ctx = { ventana: { hoy: '2026-12-09' } } as unknown as ContextoDeClases;
     const html = renderToStaticMarkup(

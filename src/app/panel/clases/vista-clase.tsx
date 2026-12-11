@@ -18,7 +18,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { laHora, timeLabel } from '@/lib/booking/time';
 import type { ClaseEquipo, LugarEquipo, ReservaEquipo } from '@/lib/equipo/dia';
 import { NETWORK_ERROR } from '@/lib/messages';
-import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, notaCambiada, quienNoSeEntero, senasDe, textoDeSalud } from '@/lib/panel/clases/clase';
+import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, notaCambiada, quienNoSeEntero, senasDe, textoDeSalud, vienenAlumnas } from '@/lib/panel/clases/clase';
 import { ENTRADAS_ALUMNAS } from '@/lib/panel/entradas-alumnas';
 import { hayLugarLibre } from '@/lib/panel/reservar';
 import { sinLista } from '@/lib/panel/lugares';
@@ -450,7 +450,7 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
             <Lugar key={l.reformer.id} lugar={l} marca={l.reserva ? (marcas.get(l.reserva.id) ?? null) : null} brinca={l.reserva?.id === brinca} />
           ))}
         </span>
-        {(empezada || c.acceso.pasarLista) && (
+        {empezada || c.acceso.pasarLista ? (
           // Terminada y sin nadie marcada, «0 de 5 llegaron» se leería como que nadie fue: guarda su lugar hasta la primera marca.
           <p className={cn('flex items-baseline gap-2 text-[0.9375rem] whitespace-nowrap text-muted-ink', falta && !algunaMarca && 'invisible')}>
             <b className="font-heading text-[1.375rem] font-normal text-ink">
@@ -458,6 +458,10 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
             </b>
             {llegaron === 1 ? 'llegó' : 'llegaron'}
           </p>
+        ) : (
+          // Sin ninguna marca y sin terminar: cuántas vienen (`lugaresFila`, libre-d.js:461; `espera8`, `coach8`). Los círculos
+          // van ocultos al lector: esto se lo dice.
+          <p className="text-[0.9375rem] whitespace-nowrap text-muted-ink">{vienenAlumnas(reservas.length)}</p>
         )}
       </div>
       <ul className="flex flex-col gap-2.5 lg:gap-0">
@@ -616,8 +620,18 @@ function RenglonAlumna({ clase: c, reserva: r, lugar, esHoy, marca, pendiente, b
       </button>
       {corrige ? (
         // Si no cabe a la derecha del nombre, baja debajo. Sin `selectOnFocus`: mover las flechas no marca (cada marca se
-        // guarda sola); Espacio o Enter eligen.
-        <Pista label={`Marca de ${nombre}`} selectOnFocus={false} options={MARCAS} value={marca} onChange={alMarcar} className="my-1.5 w-[10.5rem] max-lg:ml-auto lg:w-auto" />
+        // guarda sola); Espacio o Enter eligen. Solo aquí la pista mide lo que sus palabras (`b1-seg b8-lf`, p8-clases.css:20-21):
+        // 40 de alto, letra 14 y 8 de aire en celular (p5-v2.css:173), 14 en computadora. El aire va en `px` (la palabra se
+        // sale 4 de su caja, pista-estilos.ts) y sin el `after` que ensancha la pista en computadora. La elegida, en negrita
+        // (600; la otra, 500), solo aquí (decisión del usuario del 2026-12-11).
+        <Pista
+          label={`Marca de ${nombre}`}
+          selectOnFocus={false}
+          options={MARCAS}
+          value={marca}
+          onChange={alMarcar}
+          className="my-1.5 w-auto shrink-0 max-lg:ml-auto max-lg:[container-type:normal] lg:after:content-none [&>button]:min-h-10 [&>button]:px-3 [&>button]:text-[0.875rem] lg:[&>button]:px-[1.125rem] [&>button[aria-checked=true]]:font-semibold"
+        />
       ) : marcaAqui ? (
         <button
           type="button"

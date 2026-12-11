@@ -234,6 +234,15 @@ async function alAnchoPedido(page: Page, path: string) {
   };
 }
 
+/**
+ * El ratón a la orilla de arriba a la izquierda, fuera de todo: el botón que se acaba de tocar no sale en la foto con su color
+ * de «ratón encima» (en «¿Volver a abrir…?» y en los errores de mover y cerrar salía en tierra). Lo usan las capturas de
+ * Clases (`capturas-clases-*`, fuera de la red); `fotoFija` no lo hace sola para no cambiar las fotos de la red.
+ */
+export async function ratonAfuera(page: Page) {
+  await page.mouse.move(1, 1);
+}
+
 /** La captura de siempre, sin reloj y sin animaciones: lo que la red compara. `fullPage` como la pida cada prueba. */
 export async function fotoFija(page: Page, path: string, opciones: { fullPage?: boolean } = {}) {
   const regresar = await alAnchoPedido(page, path);

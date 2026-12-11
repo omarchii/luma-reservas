@@ -87,7 +87,7 @@ function pinta(d = datos(), dia = '2026-12-09') {
       <Coach classId="k1" dia={dia} hoy="2026-12-09" datos={d} atras={atras} cerrar={() => {}} />
     </Contexto>,
   );
-  return { html, texto: sinEtiquetas(html), apoyo: /<p class="flex items-center[^"]*"[^>]*>.*?<span>(.*?)<\/span><\/p>/.exec(html)?.[1] ?? null, alerta: /role="alert".*?<span>(.*?)<\/span>/.exec(html)?.[1] ?? null };
+  return { html, texto: sinEtiquetas(html), apoyo: /<p class="flex items-center[^"]*"[^>]*>.*?<span>(.*?)<\/span><\/p>/.exec(html)?.[1] ?? null, alerta: /role="alert"[^>]*>.*?<\/svg>(.*?)<\/p>/.exec(html)?.[1] ?? null };
 }
 const elegir = (nombre: string, d = datos()) => {
   react.tarjetas.find((t) => t.nombre === nombre)!.alElegir();
@@ -112,9 +112,9 @@ describe('«¿Quién da la clase?» (bloque 8, coach8)', () => {
     expect(react.tarjetas.map((t) => t.nombre)).toEqual(['Cami', 'José', 'Ross', 'Andy']);
   });
 
-  it('por cuántas son: cinco en celular, tres y dos; en computadora, las cinco', () => {
-    const { html } = pinta(datos([...CUATRO, coach('Vero')]));
-    expect(html).toContain('--en-celular:3;--en-computadora:5');
+  it('por cuántas son: cinco, las cinco en un renglón en celular y en computadora; seis, tres y tres en celular y las seis en computadora', () => {
+    expect(pinta(datos([...CUATRO, coach('Vero')])).html).toContain('--en-celular:5;--en-computadora:5');
+    expect(pinta(datos([...CUATRO, coach('Vero'), coach('Gaby')])).html).toContain('--en-celular:3;--en-computadora:6');
   });
 
   it('un solo renglón de apoyo, quién sigue después; sin hablar de las alumnas', () => {
@@ -124,9 +124,9 @@ describe('«¿Quién da la clase?» (bloque 8, coach8)', () => {
     expect(texto).toBe('Cami Libre hoy José Da la mañana Ross Libre hoy Andy Libre hoy Solo esta clase; después sigue Mary Tere. Elige quién la da No, dejarla como está');
   });
 
-  it('otro día, «Libre» sin «hoy»; el renglón no cambia', () => {
+  it('otro día, también «Libre hoy» (decisión del usuario del 2026-12-11); el renglón no cambia', () => {
     const { texto } = pinta(datos(), '2026-12-10');
-    expect(texto).toContain('Cami Libre José Da la mañana Ross Libre Andy Libre Solo esta clase; después sigue Mary Tere.');
+    expect(texto).toContain('Cami Libre hoy José Da la mañana Ross Libre hoy Andy Libre hoy Solo esta clase; después sigue Mary Tere.');
   });
 
   it('en una clase extra, que es solo esta vez', () => {
