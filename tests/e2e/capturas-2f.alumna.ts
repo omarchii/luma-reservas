@@ -181,7 +181,7 @@ test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, 
   if (compu) await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText(/^Nos diste tu permiso el /).first()).toBeVisible();
   await foto(page, 'salud-guardo');
-  await page.getByRole('button', { name: 'Cerrar el aviso' }).click();
+  await expect(page.locator('[data-aviso]')).toHaveCount(0, { timeout: 10_000 }); // se va solo a los 6 s
 
   if (compu) await abrir('Actualizar tu salud');
   await foto(page, 'salud-con', !compu);
@@ -210,7 +210,7 @@ test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, 
   await expect(page.getByText('Borramos tus datos de salud. Tu contacto de emergencia se quedó.')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await foto(page, 'salud-borro');
-  await page.getByRole('button', { name: 'Cerrar el aviso' }).click();
+  await expect(page.locator('[data-aviso]')).toHaveCount(0, { timeout: 10_000 }); // se va solo a los 6 s
 
   if (compu) await abrir('Llenarlo tu salud');
   await expect(tuSalud.getByText(/^Borraste tus datos de salud el /)).toBeVisible();
