@@ -22,9 +22,9 @@ import type { Vista } from './vistas';
  * su columna, como en el dibujo (`minmax(max-content,1.25fr)`, p9-inicio.css:74): la columna mide lo que pide el letrero en un
  * renglón (120 a 13 px). Lo que pide no pasa de lo que deja a los otros dos cuadros 4.4 veces su letra para su palabra más
  * larga, más los 8 entre columnas (`100cqi - 8.15rem`, solo con las tres columnas); si no cabe en un renglón (la letra «Más
- * grande», o un celular de 320), parte en dos y la columna queda como estaba. `min-w-full` le da todo el ancho de su columna
- * aunque esta mida más por el número (no cuenta al pedir ancho). Su letra no achica: la columna ancha mide 1.25 partes, nunca
- * menos de 4.7 veces la letra del letrero, y «tomados» cabe.
+ * grande», o un celular de 320), la columna crece hasta ese tope y el letrero parte en dos de todos modos. `min-w-full` le
+ * da todo el ancho de su columna aunque esta mida más por el número (no cuenta al pedir ancho). Su letra no achica: la columna
+ * ancha mide 1.25 partes, nunca menos de 4.7 veces la letra del letrero, y «tomados» cabe.
  */
 export function CuadroNumero({ href, valor, texto, pideAncho = false }: { href: string; valor: string | number; texto: string; pideAncho?: boolean }) {
   const letrero = 'leading-[1.35] text-muted-ink underline decoration-transparent underline-offset-4 motion-safe:transition-[text-decoration-color] motion-safe:duration-150 lg:group-hover:decoration-line-2';

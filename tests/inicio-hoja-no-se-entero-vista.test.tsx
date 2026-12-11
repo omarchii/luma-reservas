@@ -31,6 +31,11 @@ describe('«No se ha enterado»: el renglón bajo la hora tachada (Fable J3, fil
       expect(h).toContain(texto);
       // El boleto común lo pinta a 14 y en gris («Cancelada» en Clases); en esta hoja, la caja del boleto lo pone a 15 y en carbón.
       expect(h).toMatch(/^<div class="[^"]*\[&amp;_h3\+p\]:text-\[0\.9375rem\][^"]*\[&amp;_h3\+p\]:text-ink[^"]*"><div data-boleto/);
+      // Si el renglón parte en dos, el ícono va arriba y no entre los dos renglones (p9-inicio.css:17, 19).
+      const caja = h.match(/^<div class="([^"]*)"/)?.[1] ?? '';
+      for (const c of ['[&amp;_h3+p]:items-start', '[&amp;_h3+p]:leading-[1.35]', '[&amp;_h3+p&gt;svg]:mt-px']) expect(caja.split(' ')).toContain(c);
+      // La caja solo funciona si el boleto común sigue pintando la hora en un `h3` con el renglón en un `p` pegado, con su ícono.
+      expect(h).toMatch(/<\/h3><p class="[^"]*\bflex\b[^"]*text-muted-ink[^"]*"><svg /);
     }
   });
   it('«Pasó de las 6:00 PM a las 7:00 PM» ya iba a 15 y en carbón', () => {

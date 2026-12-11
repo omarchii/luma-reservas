@@ -153,11 +153,13 @@ const telefonoQueSirve = (telefono: string | null) => !!telefono && !!ligasDeTel
  * El boleto de la hoja: qué pasó con su clase. Cancelada (la clase o su reserva), la hora tachada y el renglón de abajo a 15
  * y en carbón, como «Pasó de las … a las …» y los demás casos (bloque 9: `.d-kh-s` a 15, libre-d.css:202, en carbón dentro
  * del boleto, p1-linea.css:33). El boleto común lo pinta a 14 y en gris, como «Cancelada» en Clases; aquí lo cambia su caja.
+ * Si parte en dos («Se canceló · con Mary Tere» con la letra «Más grande»), el ícono va arriba, a 1 del primer renglón, y no
+ * entre los dos; el renglón a 1.35 (p9-inicio.css:17, 19).
  */
 export function BoletoDeLoQuePaso({ x, ahora }: { x: NoSeEntero; ahora: Date }) {
   const paso = loQuePaso(x.que, x.clase);
   return (
-    <div className="[&_h3+p]:gap-2 [&_h3+p]:text-[0.9375rem] [&_h3+p]:text-ink">
+    <div className="[&_h3+p]:items-start [&_h3+p]:gap-2 [&_h3+p]:text-[0.9375rem] [&_h3+p]:leading-[1.35] [&_h3+p]:text-ink [&_h3+p>svg]:mt-px">
       <BoletoClase
         dia={diaDeLaClase(x.clase.localDate, studioDate(ahora))}
         hora={x.clase.time}
