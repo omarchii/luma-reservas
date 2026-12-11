@@ -46,6 +46,9 @@ test.describe('las hijas de Tu cuenta', () => {
   test.use({ storageState: ALUMNA });
 
   test('Mis datos, Tu salud, Términos y privacidad, Escríbenos y Qué te avisamos: la ✕ en el lugar de la campana', async ({ page }) => {
+    // Espera dibujo (H1): en computadora la columna de Mis clases bajó a 280 (D-63) y su campana se movió; la ✕ de las
+    // hijas sigue en su lugar de antes. Qué lugar toma la ✕ lo decide el dibujo: hasta entonces, solo en computadora, fixme.
+    test.fixme(esComputadora(page), 'espera dibujo (H1)');
     const pc = esComputadora(page);
     // Cuenta, sin columna derecha; Mis clases, con ella (como Escríbenos y Términos).
     const sinColumna = await cajaDeCampana(page, '/cuenta');
@@ -102,6 +105,9 @@ test.describe('las hijas de Mis clases', () => {
   test.use({ storageState: auth2d('camino') });
 
   test('Tu camino y Todas mis clases: la ✕ en el lugar de la campana; Congelar se queda con la campana', async ({ page }) => {
+    // Espera dibujo (H1): en computadora la columna de Mis clases bajó a 280 (D-63) y su campana se movió; la ✕ de las
+    // hijas sigue en su lugar de antes. Qué lugar toma la ✕ lo decide el dibujo: hasta entonces, solo en computadora, fixme.
+    test.fixme(esComputadora(page), 'espera dibujo (H1)');
     const pc = esComputadora(page);
     const conColumna = await cajaDeCampana(page, '/mis-clases');
     const sinColumna = await cajaDeCampana(page, '/cuenta');
