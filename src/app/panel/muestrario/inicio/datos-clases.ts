@@ -17,11 +17,12 @@ export const MARY_TERE = coach('Mary Tere', '/entrar/estudio-800.webp');
 /** De los más largos que salen: con tres palabras o más, `coachShortName` deja solo la primera. */
 export const NOMBRE_LARGO = coach('Guadalupe Montserrat');
 
-type Mas = Partial<Omit<ClaseEquipo, 'lugares'>> & { /** Cuántas de las que reservaron ya tienen su falta. */ faltaron?: number; /** Cuántos lugares libres aparta una oferta. */ apartados?: number };
+type Mas = Partial<Omit<ClaseEquipo, 'lugares'>> & { /** Cuántas de las que reservaron ya tienen su falta. */ faltaron?: number; /** Ya terminada, a cuántas les falta marca: las demás llegaron. */ sinMarcar?: number; /** Cuántos lugares libres aparta una oferta. */ apartados?: number };
 
 /** Una clase de hoy con `n` de sus cinco lugares reservados. `terminada` sale de `ahora`, como en el servidor. */
-export function claseDeHoy(hora: string, n: number, ahora: Date, { faltaron = 0, apartados = 0, ...mas }: Mas = {}): ClaseEquipo {
+export function claseDeHoy(hora: string, n: number, ahora: Date, { faltaron = 0, sinMarcar = 0, apartados = 0, ...mas }: Mas = {}): ClaseEquipo {
   const startsAt = a(hora);
+  const terminada = ahora.getTime() >= startsAt.getTime() + 50 * 60_000;
   return {
     id: `c-${hora}`,
     localDate: HOY,
@@ -29,7 +30,7 @@ export function claseDeHoy(hora: string, n: number, ahora: Date, { faltaron = 0,
     startsAt,
     durationMinutes: 50,
     status: 'programada',
-    terminada: ahora.getTime() >= startsAt.getTime() + 50 * 60_000,
+    terminada,
     cancelReason: null,
     movidaDe: null,
     coach: JOSE,
@@ -39,7 +40,7 @@ export function claseDeHoy(hora: string, n: number, ahora: Date, { faltaron = 0,
       apartado: i >= n && i < n + apartados,
       reserva:
         i < n
-          ? { id: `${hora}-${i}`, alumna: { id: `a${i}`, name: 'Alumna', lastName: 'Prueba' }, status: i < faltaron ? 'falta' : 'reservada', attendance: null, marcas: { sinClases: false, venceEseDia: false }, salud: null, notaAlumna: null }
+          ? { id: `${hora}-${i}`, alumna: { id: `a${i}`, name: 'Alumna', lastName: 'Prueba' }, status: i < faltaron ? 'falta' : 'reservada', attendance: i < faltaron ? 'falta' : terminada && i < n - sinMarcar ? 'llego' : null, marcas: { sinClases: false, venceEseDia: false }, salud: null, notaAlumna: null }
           : null,
     })),
     nota: null,

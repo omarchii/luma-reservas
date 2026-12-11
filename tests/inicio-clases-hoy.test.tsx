@@ -68,6 +68,19 @@ describe('las clases de hoy (spec 5.5)', () => {
     expect(nombre(0)).toBe('8:00 AM, con José, Nadie reservó, Ya terminó');
   });
 
+  it('terminada y con alguien sin marcar: sus lugares, nunca «Llena» ni cuántas llegaron', () => {
+    const tarde = a('21:00');
+    const nombre = (n: number, quien: Quien, mas = {}) => lista(html([claseDeHoy('08:00', n, tarde, { sinMarcar: 1, ...mas })], tarde, quien))[0];
+    for (const quien of ['estudio', 'coach'] as const) {
+      const c = nombre(5, quien);
+      expect(c.nombre).toBe(`8:00 AM, ${quien === 'coach' ? '5 alumnas' : 'con José'}, 5 de 5, Ya terminó`);
+      expect(c.html).not.toMatch(/Llena|Lleg/);
+    }
+    expect(nombre(4, 'estudio', { sinMarcar: 4 }).nombre).toBe('8:00 AM, con José, 4 de 5, Ya terminó');
+    // Sin reservas no hay lista que pasar.
+    expect(nombre(0, 'coach').nombre).toBe('8:00 AM, Nadie reservó, Ya terminó');
+  });
+
   it('lo apartado para la lista de espera no es lugar libre, y «Llena» va solo a la derecha', () => {
     for (const clase of [claseDeHoy('18:00', 4, TEMPRANO, { apartados: 1 }), claseDeHoy('18:00', 5, TEMPRANO)]) {
       const [c] = lista(html([clase]));

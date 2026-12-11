@@ -5,7 +5,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { studioDate, timeLabel } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { HREF_SEMANA, hrefDeClase, hrefDelDia } from '@/lib/equipo/inicio/enlaces';
-import { plural, sinClasesHoy } from '@/lib/equipo/inicio/textos';
+import { faltaLista, plural, sinClasesHoy } from '@/lib/equipo/inicio/textos';
 import { llegaron } from '@/lib/panel/lugares';
 import { hayLugarLibre, textoLugares } from '@/lib/panel/reservar';
 import { cn } from '@/lib/utils';
@@ -92,9 +92,17 @@ function cuandoEs(c: ClaseEquipo, ahora: Date, sigue: boolean): string | null {
   return sigue && min <= 60 ? `Sigue en ${min} min` : null;
 }
 
-/** Sus lugares: «4 de 5» o «Llena» (lo apartado para la lista de espera no es lugar libre); ya terminada, cuántas llegaron, como en Clases. */
+/** Ya terminó y se pasó lista: se sabe cuántas llegaron. */
+const conLista = (c: ClaseEquipo) => c.terminada && !faltaLista(c);
+
+/**
+ * Sus lugares: «4 de 5» o «Llena» (lo apartado para la lista de espera no es lugar libre). Ya terminada, cuántas llegaron, como
+ * en Clases; pero mientras falte pasar lista no se sabe: siguen sus lugares, y nunca «Llena», que ya no importa.
+ */
 function lugaresDe(c: ClaseEquipo): string {
-  if (!c.terminada) return hayLugarLibre(c) ? `${c.ocupados} de ${c.lugares.length}` : 'Llena';
+  const deCuantos = `${c.ocupados} de ${c.lugares.length}`;
+  if (!c.terminada) return hayLugarLibre(c) ? deCuantos : 'Llena';
+  if (!conLista(c)) return deCuantos;
   const n = llegaron(c);
   return c.ocupados === 0 ? 'Nadie reservó' : n === 1 ? 'Llegó 1' : `Llegaron ${n}`;
 }
@@ -108,7 +116,7 @@ function UnaClase({ clase: c, esCoach, ahora, sigue }: { clase: ClaseEquipo; esC
   const lugares = cancelada ? null : lugaresDe(c);
   // «con Mary Tere», como el dibujo y la frase de la foto. A la coach, sus alumnas en lugar de su propio nombre; de una
   // cancelada no queda nadie que contar.
-  const quien = !esCoach ? `con ${c.coach.short}` : cancelada ? null : c.terminada ? lugares : plural(c.ocupados, 'alumna', 'alumnas');
+  const quien = !esCoach ? `con ${c.coach.short}` : cancelada ? null : conLista(c) ? lugares : plural(c.ocupados, 'alumna', 'alumnas');
   // En el renglón ancho, abajo del nombre va cómo va o cuántos quedan; si está llena, nada: ya lo dice «Llena», a la derecha.
   const quedan = cancelada || cuando || !hayLugarLibre(c) ? null : textoLugares(c);
   const aLaDerecha = lugares === quien ? null : lugares;

@@ -11,6 +11,7 @@ import { PUEDEN_AVISAR, type Equipo } from '../acceso';
 import { TIPOS_AVISO_CLASE, entregaDeAvisos, estadoDe, type Entrega, type TipoAvisoClase } from '../entrega';
 import { listarPausas } from '../pausas';
 import { clasesDeHoy } from './hoy';
+import { faltaLista } from './textos';
 
 /** «Te esperan» del Inicio (spec del panel, parte 2, sección 5.2): una tarjeta por cosa que pide respuesta. */
 export type Tarjeta =
@@ -57,7 +58,7 @@ async function pasaLista(db: DbOrTx, e: Equipo, now: Date): Promise<Tarjeta[]> {
   if (!e.permissions.has('lista.pasar')) return [];
   const clases = await clasesDeHoy(db, e, now);
   return clases
-    .filter((c) => c.status === 'programada' && c.acceso.esSuya && c.acceso.pasarLista && c.lugares.some((l) => l.reserva && l.reserva.attendance === null))
+    .filter((c) => c.status === 'programada' && c.acceso.esSuya && c.acceso.pasarLista && faltaLista(c))
     .map((c) => ({ tipo: 'pasa_lista' as const, classId: c.id, localDate: c.localDate, time: c.time, startsAt: c.startsAt, vienen: c.ocupados }));
 }
 

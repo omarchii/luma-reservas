@@ -1,13 +1,16 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, booking, notification, profileChangeRequest, studentNotification, teamMember } from '@/db/schema';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
+import { closeFinishedClasses } from '@/lib/booking/clock';
 import { requestFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
 import { joinWaitlist } from '@/lib/booking/waitlist';
+import { clasesDeHoy } from '@/lib/equipo/inicio/hoy';
 import { FUENTES, leerTeEsperan, ordenarTarjetas, type Tarjeta } from '@/lib/equipo/inicio/te-esperan';
+import { faltaLista } from '@/lib/equipo/inicio/textos';
 import { submitProfileChange } from '@/lib/team/requests';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
@@ -70,6 +73,27 @@ describe('quién ve cada tarjeta', () => {
     expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'recepcion'), NOW))).not.toContain('pasa_lista');
     await db.update(booking).set({ attendance: 'llego', attendanceAt: NOW });
     expect(await leerTeEsperan(db, coach, NOW)).toEqual([]);
+  });
+
+  it('pasa lista y «Las clases de hoy» no se contradicen: la lista falta mientras alguna siga sin marcar, también cerrada por el reloj y la vea quien la vea', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const cls = await makeClass(db, studio, '2026-12-09', '09:00');
+    const vacia = await makeClass(db, studio, '2026-12-09', '07:00');
+    const llena = await fillClass(db, cls, at('2026-12-08', '10:00'));
+    const tarde = at('2026-12-09', '12:00');
+    await closeFinishedClasses(db, tarde);
+    const falta = async (e: typeof coach, id: string) => faltaLista((await clasesDeHoy(db, e, tarde)).find((c) => c.id === id)!);
+    const comprobar = async (esperado: boolean) => {
+      expect(tipos(await leerTeEsperan(db, coach, tarde)).includes('pasa_lista')).toBe(esperado);
+      expect([await falta(coach, cls), await falta(recepcion, cls)]).toEqual([esperado, esperado]);
+    };
+    expect(await falta(coach, vacia)).toBe(false); // Nadie reservó: no hay lista que pasar.
+    await comprobar(true);
+    await db.update(booking).set({ attendance: 'llego', attendanceAt: tarde }).where(ne(booking.studentId, llena[0].studentId));
+    await comprobar(true);
+    await db.update(booking).set({ attendance: 'falta', attendanceAt: tarde }).where(eq(booking.studentId, llena[0].studentId));
+    await comprobar(false);
   });
 
   it('no se ha enterado: con su aviso en «no le llegó»; se va al abrirlo ella, con «Ya se enteró» o al llegar la hora', async () => {
