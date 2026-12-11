@@ -1,6 +1,6 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { fotoFija } from './capturas-comun';
-import { DUENA, visit } from './helpers';
+import { DUENA, sinHuesos, visit } from './helpers';
 
 // Capturas de Permisos, lado «Personas» (plan de Ajustes, B1), para ponerlas junto a `perm7` (bloque 7) y `perm` (bloque 5).
 // Solo con CAPTURAS=1 y CAPTURAS_PERMISOS=1 (los datos los pone scripts/e2e-datos-permisos.ts). Quedan en
@@ -31,7 +31,10 @@ test('Permisos, «Personas»', async ({ page }, info) => {
   await menuAbierto(page);
   for (const ancho of anchosDe(info)) {
     await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
-    const foto = (nombre: string) => fotoFija(page, `fidelidad/ajustes/${ancho}/${nombre}.png`, { fullPage: true });
+    const foto = async (nombre: string) => {
+      await sinHuesos(page); // la marca de «lista» llega con el «Cargando» puesto
+      await fotoFija(page, `fidelidad/ajustes/${ancho}/${nombre}.png`, { fullPage: true });
+    };
     await visit(page, '/panel/usuarios');
     if (ancho >= 1024) await expect(page.locator('[data-shell]')).toHaveAttribute('style', /--menu-w:\s*14\.5rem/);
     await foto('permisos-personas');
@@ -93,7 +96,10 @@ test.describe('con muchos puestos', () => {
           await visit(page, ruta);
           if (letra === 'mas-grande') await page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
         };
-        const foto = (nombre: string, fullPage = true) => fotoFija(page, `fidelidad/ajustes/${ancho}/permisos-muchos-${nombre}-${letra}.png`, { fullPage });
+        const foto = async (nombre: string, fullPage = true) => {
+          await sinHuesos(page);
+          await fotoFija(page, `fidelidad/ajustes/${ancho}/permisos-muchos-${nombre}-${letra}.png`, { fullPage });
+        };
         const sinDesborde = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
         await abre('/panel/usuarios');
         await sinDesborde();
