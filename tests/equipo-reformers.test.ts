@@ -513,7 +513,7 @@ describe('la hoja de «¿Sacar de uso…?»: vista previa y lo que se vio', () =
     expect(await balanceOf(db, s[4].pkg)).toBe(12);
   });
 
-  it('un cambio que no se vio no choca: otra reserva que también pasa, dónde está, o una reserva en otro reformer', async () => {
+  it('un cambio que no se vio no choca: otra reserva que también pasa, o una reserva en otro reformer', async () => {
     const a = await conReservas('2026-11-24', '18:00', [4]);
     await conReservas('2026-11-25', '18:00', [1, 2, 3, 4, 5]);
     const visto = await vistoDe(4);
@@ -521,9 +521,20 @@ describe('la hoja de «¿Sacar de uso…?»: vista previa y lo que se vio', () =
     await soltar(a.s[4]);
     await conReservas('2026-11-26', '18:00', [4], 'Nueva');
     await conReservas('2026-11-26', '19:00', [1], 'Vecina');
+    expect(await sacarDeUso(db, gerencia, { reformerId: rf(4), visto }, NOW)).toMatchObject({ movidas: 1, canceladas: 1 });
+  });
+
+  it('dónde está sí se ve (bajo el título, en computadora): si cambia entre la vista previa y el sí, choca', async () => {
+    await conReservas('2026-11-24', '18:00', [4]);
+    const visto = await vistoDe(4);
     const cuatro = await leido(4);
     await cambiarReformer(db, gerencia, { reformerId: cuatro.id, label: 'cerca del ventanal', marca: cuatro.marca }, NOW);
-    expect(await sacarDeUso(db, gerencia, { reformerId: rf(4), visto }, NOW)).toMatchObject({ movidas: 1, canceladas: 1 });
+    const err = await sacarDeUso(db, gerencia, { reformerId: rf(4), visto }, NOW).catch((x: unknown) => x);
+    expect(err).toMatchObject({ code: 'conflict', message: MIENTRAS_LO_VEIAS });
+    const { previa, vista } = choqueDe(err);
+    expect(vista.reformers.find((r) => r.number === 4)).toMatchObject({ label: 'cerca del ventanal', inUse: true });
+    expect(previa).toMatchObject({ estado: 'lista', pasan: 1 });
+    expect(await sacarDeUso(db, gerencia, { reformerId: rf(4), visto: previa.estado === 'lista' ? previa.visto : '' }, NOW)).toMatchObject({ movidas: 1 });
   });
 
   it('otro reformer en uso cambia los lugares por clase: choca', async () => {

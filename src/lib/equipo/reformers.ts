@@ -105,16 +105,16 @@ async function mismaMarca(tx: Tx, r: Fila, marca: string, now: Date): Promise<vo
 const enUsoAhora = async (db: DbOrTx) => (await db.select({ n: count() }).from(reformer).where(eq(reformer.inUse, true)))[0].n;
 
 /**
- * La marca de lo que se ve en la hoja: las reservas que pasan, solo por número; las que se cancelan, por reserva y por la
- * hora de su clase (lo que se ve en la lista); los lugares que quedan por clase. Sin nombres: con o sin «Ver alumnas» se
- * ve lo mismo. Ni dónde está ni las ofertas de la lista de espera (no salen en la hoja).
+ * La marca de lo que se ve en la hoja: dónde está (bajo el título, en computadora); las reservas que pasan, solo por
+ * número; las que se cancelan, por reserva y por la hora de su clase (lo que se ve en la lista); los lugares que quedan
+ * por clase. Sin nombres: con o sin «Ver alumnas» se ve lo mismo. Sin las ofertas de la lista de espera (no salen en la hoja).
  */
-function vistoDe(reformerId: string, lugares: number, plan: PlanReformerFuera): string {
+function vistoDe(r: Fila, lugares: number, plan: PlanReformerFuera): string {
   const cancelan = plan.reservas
     .filter((x) => x.destino === null)
     .map((x) => ({ id: x.booking.id, inicio: x.clase.startsAt }))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return marcaDe({ reformerId, lugares, pasan: plan.reservas.length - cancelan.length, cancelan });
+  return marcaDe({ reformerId: r.id, label: r.label, lugares, pasan: plan.reservas.length - cancelan.length, cancelan });
 }
 
 /** «Renata M.»: el nombre y la inicial del primer apellido. Sin apellido, solo el nombre. */
@@ -159,7 +159,7 @@ async function previaDe(db: DbOrTx, e: Equipo, r: Fila, enUso: number, now: Date
     ilimitadas: noCabe.filter((x) => ilimitados.has(x.booking.packageId)).length,
     lugares,
     noCaben: noCabe.map((x) => ({ bookingId: x.booking.id, cuando: cuandoEs(x.clase.startsAt, now), alumna: nombres.get(x.booking.studentId) ?? null })),
-    visto: vistoDe(r.id, lugares, plan),
+    visto: vistoDe(r, lugares, plan),
   };
 }
 
@@ -219,13 +219,19 @@ export async function cambiarReformer(db: Db, e: Equipo, input: { reformerId: st
 }
 
 /**
- * La hoja «¿Sacar de uso…?» antes de confirmar: qué les pasaría a sus reservas, sin escribir nada. Se lee sin candados:
- * si algo cambia antes de confirmar, `sacarDeUso` lo nota con `visto`.
+ * La hoja «¿Sacar de uso…?» antes de confirmar: qué les pasaría a sus reservas, sin escribir nada. Sin candados, pero en
+ * una sola lectura (repeatable read): el reformer, cuántos hay en uso y el plan salen de la misma vista de la base, así que
+ * `visto` es el de un momento que existió. Si algo cambia antes de confirmar, `sacarDeUso` lo nota con `visto`.
  */
-export async function previaSacar(db: DbOrTx, e: Equipo, reformerId: string, now: Date): Promise<PreviaSacar> {
+export async function previaSacar(db: Db, e: Equipo, reformerId: string, now: Date): Promise<PreviaSacar> {
   puede(e, 'horario.editar');
-  const r = await elReformer(db, reformerId);
-  return previaDe(db, e, r, await enUsoAhora(db), now);
+  return db.transaction(
+    async (tx) => {
+      const r = await elReformer(tx, reformerId);
+      return previaDe(tx, e, r, await enUsoAhora(tx), now);
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  );
 }
 
 /**
@@ -246,7 +252,7 @@ export async function sacarDeUso(db: Db, e: Equipo, input: { reformerId: string;
     if (n <= 1) throw await choqueAlSacar(tx, e, r, n, now, ULTIMO_EN_USO);
     const fuera = await sacarReformerEnTx(tx, actor, r.id, now, {
       revisar: async (plan) => {
-        if (vistoDe(r.id, n - 1, plan) !== input.visto) throw await choqueAlSacar(tx, e, r, n, now, MIENTRAS_LO_VEIAS);
+        if (vistoDe(r, n - 1, plan) !== input.visto) throw await choqueAlSacar(tx, e, r, n, now, MIENTRAS_LO_VEIAS);
       },
     });
     await logAudit(tx, { actorId: e.id, action: 'reformer.fuera', entity: 'reformer', entityId: r.id, summary: resumenFuera(r.number, fuera) });

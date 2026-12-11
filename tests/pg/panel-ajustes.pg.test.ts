@@ -109,16 +109,21 @@ async function vistoAlSacar(reformerId: string): Promise<string> {
 const sacarConVisto = (db: Db, reformerId: string, visto: string) => sacarDeUso(db, gerencia, { reformerId, visto }, NOW);
 /**
  * «Sí, sacarlo…» como la hoja: si choca porque lo que pasaría ya no es lo que se vio (entró o se fue una reserva, cambiaron
- * los lugares; estado h), se confirma otra vez con la vista previa de ahora. `choco` dice si pasó.
+ * los lugares; estado h), se confirma otra vez con la vista previa que trae el choque. Hasta 3 veces: entre un choque y el
+ * siguiente intento solo cabe lo que otra operación del caso termine en medio, y ningún caso tiene más de dos. `choco`
+ * dice si chocó alguna vez.
  */
 async function sacarComoLaHoja(db: Db, reformerId: string, visto: string): Promise<ReformerFuera & { marca: string; choco: boolean }> {
-  try {
-    return { ...(await sacarConVisto(db, reformerId, visto)), choco: false };
-  } catch (err) {
-    if (!(err instanceof CambioMientrasError) || err.message !== MIENTRAS_LO_VEIAS) throw err;
-    const { previa } = err.actual as ChoqueSacar;
-    if (previa.estado !== 'lista') throw err;
-    return { ...(await sacarConVisto(db, reformerId, previa.visto)), choco: true };
+  let lo = visto;
+  for (let intento = 0; ; intento++) {
+    try {
+      return { ...(await sacarConVisto(db, reformerId, lo)), choco: intento > 0 };
+    } catch (err) {
+      if (intento >= 3 || !(err instanceof CambioMientrasError) || err.message !== MIENTRAS_LO_VEIAS) throw err;
+      const { previa } = err.actual as ChoqueSacar;
+      if (previa.estado !== 'lista') throw err;
+      lo = previa.visto;
+    }
   }
 }
 const choco = (r: PromiseSettledResult<unknown>) => valor<{ choco: boolean }>(r).choco;
@@ -884,7 +889,7 @@ describe('lo que pidieron las revisiones (Postgres real)', () => {
     const fueraB = await sacarConVisto(ctx.db, b.reformerId, await vistoAlSacar(b.reformerId));
     const v = await leerReformers(ctx.db, gerencia, NOW);
     // Si volver a usar o agregar va antes, los lugares por clase ya no son los que se vieron: sacar choca y termina con lo de
-    // ahora (el orden de los tres no se fija).
+    // ahora (el orden de los tres no se fija; con los dos en medio de sus intentos, choca dos veces y aún termina).
     const vistoA = await vistoAlSacar(a.reformerId);
     const r = await overlap<unknown>(candadoReformers, [
       () => sacarComoLaHoja(ctx.newDb(), a.reformerId, vistoA),
