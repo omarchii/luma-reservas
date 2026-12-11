@@ -3,8 +3,8 @@ import type { ClaseEquipo } from '@/lib/equipo/dia';
 import type { VentanaDeDias } from './ventana';
 
 /*
- * El reloj de Clases y cuándo se vuelve a leer la pantalla (puro; lo usa `src/app/panel/clases/use-reloj.ts`). Los instantes
- * van en milisegundos.
+ * El reloj de Clases y cuándo se vuelve a leer la pantalla (puro; lo usan `use-reloj.ts` y `clases-vista.tsx`, en
+ * `src/app/panel/clases`). Los instantes van en milisegundos.
  */
 
 const MIN = 60_000;
@@ -57,4 +57,26 @@ export function tocaReleer({ limites, leido, ahora, previo }: { limites: readonl
   const limite = Math.max(...pasadas);
   if (previo?.limite !== limite) return { limite, veces: 1, en: ahora };
   return previo.veces < 2 && ahora > previo.en ? { limite, veces: previo.veces + 1, en: ahora } : null;
+}
+
+export type ClaseLeida<C> = { clase: C; leido: number };
+
+/**
+ * La clase que se enseña y la hora en que se leyó: la recién leída o, si falló volver a leer la misma (al terminar, a
+ * medianoche, tras una marca), la de antes, para no quitar la lista ni la nota a medias. Al cerrarla se olvida.
+ */
+export function claseQueSeVe<C extends { id: string }>(lectura: { ok: true; data: C } | { ok: false } | null, id: string | null, previa: ClaseLeida<C> | null, leido: number): ClaseLeida<C> | null {
+  if (!lectura) return null;
+  if (lectura.ok) return previa?.clase === lectura.data ? previa : { clase: lectura.data, leido };
+  return previa?.clase.id === id ? previa : null;
+}
+
+/** Corre `hacer` ya, si hay internet, o una vez en cuanto vuelva. Devuelve con qué dejar de esperar. */
+export function alHaberInternet(hacer: () => void, win: Pick<Window, 'addEventListener' | 'removeEventListener'>, hay: boolean): () => void {
+  if (hay) {
+    hacer();
+    return () => {};
+  }
+  win.addEventListener('online', hacer, { once: true });
+  return () => win.removeEventListener('online', hacer);
 }

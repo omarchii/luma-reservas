@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { alMinuto, escucharReloj, tocaReleer, type Relectura } from '@/lib/panel/clases/reloj';
+import { alHaberInternet, alMinuto, escucharReloj, tocaReleer, type Relectura } from '@/lib/panel/clases/reloj';
 
 const escuchar = (avisar: () => void) => escucharReloj(avisar, document);
 const minutoDeAhora = () => alMinuto(Date.now());
@@ -41,4 +41,18 @@ export function useReleer({ limites, leido, ahora, yendo }: { limites: readonly 
       guardando.current -= 1;
     };
   }, []);
+}
+
+/**
+ * Tras una respuesta que no llegó (pudo guardarse o no), vuelve a leer la pantalla para decir lo que sí quedó. Sin internet
+ * espera a que vuelva, como `useReleer`.
+ */
+export function useReleerConRed(): () => void {
+  const router = useRouter();
+  const dejar = useRef<() => void>(() => {});
+  useEffect(() => () => dejar.current(), []);
+  return useCallback(() => {
+    dejar.current(); // varias marcas sin red, una sola lectura
+    dejar.current = alHaberInternet(() => router.refresh(), window, navigator.onLine);
+  }, [router]);
 }

@@ -63,7 +63,11 @@ const TOQUE =
 /** Al pasar el ratón, una clase sube 2 con sombra (`d-fx`, libre-d.css:539). */
 const SUBE = 'lg:hover:-translate-y-0.5 lg:hover:shadow-[var(--sh-card),0_16px_30px_-20px_rgb(70_48_24/.45)] motion-reduce:lg:hover:translate-y-0';
 
-/** Una liga que navega con lo de Clases (`ir`, `abrirClase`); con Ctrl, ⌘, Mayús o el botón de en medio, otra pestaña. */
+/**
+ * Una liga que navega con lo de Clases (`ir`, `abrirClase`); con Ctrl, ⌘, Mayús o el botón de en medio, otra pestaña. Va en
+ * `onClickCapture`, como `alTocarMiga`: con la nota a medias, `PreguntaAlSalir` detendría el clic y haría push a la liga; así
+ * preguntan `ir` y `abrirClase` con la misma hoja y, al confirmar, se va por ellas (sin una entrada de más en Atrás).
+ */
 const alTocar = (hacer: () => void) => (e: MouseEvent<HTMLAnchorElement>) => {
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
   e.preventDefault();
@@ -108,7 +112,7 @@ export function VistaDia({ dia, clases, error, claseAbierta }: VistaDiaProps) {
               key={f}
               href={hrefClases({ dia: f })}
               scroll={false}
-              onClick={alTocar(() => f !== viendo && ir({ dia: f }))}
+              onClickCapture={alTocar(() => f !== viendo && ir({ dia: f }))}
               aria-current={f === viendo ? 'date' : undefined}
               aria-label={`${nombreDelDia(f)} ${Number(f.slice(8))}${f === ventana.hoy ? ', hoy' : ''}`}
               className={cn(
@@ -381,7 +385,7 @@ function LaQueSigue({ clase: c, esCoach, abierta }: { clase: ClaseEquipo; esCoac
     <Link
       href={hrefClases({ dia: c.localDate, clase: c.id })}
       scroll={false}
-      onClick={alTocar(() => abrirClase(c.id))}
+      onClickCapture={alTocar(() => abrirClase(c.id))}
       aria-current={abierta ? 'true' : undefined}
       aria-label={`La que sigue: ${timeLabel(c.time)}, ${quien}${queda ? `, ${queda}` : ''}${cuando.punto ? `, ${cuando.texto.toLowerCase()}` : ''}`}
       className={cn(
@@ -445,7 +449,7 @@ function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEqui
     <Link
       href={hrefClases({ dia: c.localDate, clase: c.id })}
       scroll={false}
-      onClick={alTocar(() => abrirClase(c.id))}
+      onClickCapture={alTocar(() => abrirClase(c.id))}
       aria-current={abierta ? 'true' : undefined}
       aria-label={[timeLabel(c.time), quien, cancelada ? 'Cancelada' : !esCoach && lugares, cuando?.texto].filter(Boolean).join(', ')}
       className={cn(TOQUE, 'block h-full rounded-[1.5rem] @min-[34rem]/dia:rounded-[1.25rem]', abierta ? 'bg-arena' : cn('bg-card shadow-card', SUBE))}

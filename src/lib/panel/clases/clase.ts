@@ -46,6 +46,9 @@ export const largoDeNota = (texto: string) => [...texto].length;
 /** La nota cortada a `max` letras (el campo no usa `maxLength`, que cuenta distinto). */
 export const cortarNota = (texto: string, max: number) => [...texto].slice(0, max).join('');
 
+/** Si lo escrito en la nota se perdería al salir: dice algo distinto de lo guardado (se guarda sin los espacios de las orillas). */
+export const notaCambiada = (escrito: string, guardada: string | null) => escrito.trim() !== (guardada ?? '').trim();
+
 /**
  * «Llegó sin reserva» no tiene botón propio: va en «Reservar por una alumna» (p2-linea-conf.js:46-48, p2-linea.js:309),
  * hasta que termina y solo en clases de hoy (spec, parte 1, sección 7), si Alumnas ya puso su entrada (`hayEntrada`).

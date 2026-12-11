@@ -7,6 +7,7 @@ import { startTransition, useId, useMemo, useOptimistic, useRef, useState, useTr
 import { toast } from 'sonner';
 import { Avatar } from '@/components/kit/avatar';
 import { Entra } from '@/components/kit/entra';
+import { PreguntaAlSalir } from '@/components/kit/guardar';
 import { Pista } from '@/components/kit/pista';
 import { Sheet } from '@/components/kit/sheet';
 import { Forma } from '@/components/panel/forma';
@@ -15,13 +16,14 @@ import { Textarea } from '@/components/ui/textarea';
 import { laHora, timeLabel } from '@/lib/booking/time';
 import type { ClaseEquipo, LugarEquipo, ReservaEquipo } from '@/lib/equipo/dia';
 import { NETWORK_ERROR } from '@/lib/messages';
-import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, senasDe, textoDeSalud } from '@/lib/panel/clases/clase';
+import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, notaCambiada, senasDe, textoDeSalud } from '@/lib/panel/clases/clase';
 import { ENTRADAS_ALUMNAS } from '@/lib/panel/entradas-alumnas';
 import { cn } from '@/lib/utils';
 import { guardarNotaAction, pasarListaAction } from './actions';
 import { useContextoDeClases, useGuardando, useHojasDeClases, type HojaDeClases } from './contexto';
 import { Cuando } from './cuando';
 import { ErrorAlCargar, Tropiezo } from './tropiezo';
+import { useReleerConRed } from './use-reloj';
 
 /** `alCerrar` = `cerrarClase` del contexto (B2; contrato de A5). Si algo de esta vista cierra la clase, llama esto. */
 export type VistaClaseProps = { clase: ClaseEquipo | null; error: string | null; alCerrar: () => void };
@@ -332,6 +334,7 @@ function NotaDeClase({ clase: c, alCentro }: { clase: ClaseEquipo; alCentro: boo
   return (
     // El campo entra al abrirse (D-47); el error se mece una vez y toma el lugar del apoyo (D-54).
     <Entra className="flex w-full flex-col gap-1.5">
+      <PreguntaAlSalir cambios={notaCambiada(texto, c.nota)} />
       <label htmlFor={campo} className="text-[0.8125rem] font-medium">
         Nota para el equipo
       </label>
@@ -340,6 +343,7 @@ function NotaDeClase({ clase: c, alCentro }: { clase: ClaseEquipo; alCentro: boo
         <Textarea
           id={campo}
           autoFocus
+          readOnly={guardando}
           rows={3}
           value={texto}
           onChange={(e) => setTexto(cortarNota(e.target.value, NOTA_MAX))}
@@ -386,12 +390,15 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
   const [brinca, setBrinca] = useState<string | null>(null);
   const [marcando, empezar] = useTransition();
   useGuardando(marcando);
+  const releer = useReleerConRed();
   const marcar = (id: string, marca: Marca) => {
     setBrinca(id);
     empezar(async () => {
       ponerMarca({ id, marca });
-      const r = await pasarListaAction({ bookingId: id, mark: marca ?? 'sin_marcar' }).catch(sinRed);
-      if (!r.ok) toast.error(r.message);
+      const r = await pasarListaAction({ bookingId: id, mark: marca ?? 'sin_marcar' }).catch(() => null);
+      if (r?.ok) return;
+      toast.error((r ?? sinRed()).message);
+      if (!r) releer(); // sin respuesta: pudo guardarse
     });
   };
   const corrige = corrigiendo && c.acceso.corregirLista;

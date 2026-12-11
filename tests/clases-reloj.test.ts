@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { studioInstant } from '@/lib/booking/time';
-import { alMinuto, escucharReloj, limitesDeLectura, tocaReleer } from '@/lib/panel/clases/reloj';
+import { alHaberInternet, alMinuto, claseQueSeVe, escucharReloj, limitesDeLectura, tocaReleer } from '@/lib/panel/clases/reloj';
 
 const en = (hora: string) => studioInstant('2026-12-09', hora).getTime();
 
@@ -30,6 +30,55 @@ describe('el reloj de Clases', () => {
     doc.dispatchEvent(new Event('visibilitychange'));
     vi.advanceTimersByTime(60_000);
     expect(avisar).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('lo que se ve si una lectura falla', () => {
+  const c1 = { id: 'c1' };
+  const previa = { clase: c1, leido: 1 };
+  it('la recién leída, con su hora; la misma lectura no cambia nada', () => {
+    expect(claseQueSeVe({ ok: true, data: c1 }, 'c1', null, 1)).toEqual(previa);
+    expect(claseQueSeVe({ ok: true, data: c1 }, 'c1', previa, 9)).toBe(previa);
+    const otra = { id: 'c1' };
+    expect(claseQueSeVe({ ok: true, data: otra }, 'c1', previa, 9)).toEqual({ clase: otra, leido: 9 });
+  });
+  it('si falla volver a leer la misma clase, se queda la de antes; si es otra o no había, no', () => {
+    expect(claseQueSeVe({ ok: false }, 'c1', previa, 9)).toBe(previa);
+    expect(claseQueSeVe({ ok: false }, 'c2', previa, 9)).toBeNull();
+    expect(claseQueSeVe({ ok: false }, 'c1', null, 9)).toBeNull();
+  });
+  it('mientras se ve la de antes, se vuelve a pedir al minuto siguiente', () => {
+    // Como lo arma `ClasesVista`: la hora de la lectura que falló es un límite más y `leido`, la de la clase que se ve.
+    const fallo = en('08:50') + 20_000;
+    const o = { limites: [fallo], leido: en('08:30') };
+    expect(tocaReleer({ ...o, ahora: en('08:50'), previo: null })).toBeNull();
+    expect(tocaReleer({ ...o, ahora: en('08:51'), previo: { limite: en('08:50'), veces: 1, en: en('08:50') } })).not.toBeNull();
+  });
+  it('al cerrarla (o si ya no la ve) se olvida', () => {
+    expect(claseQueSeVe(null, null, previa, 9)).toBeNull();
+    expect(claseQueSeVe(null, 'c1', previa, 9)).toBeNull();
+  });
+});
+
+describe('volver a leer tras una respuesta perdida', () => {
+  const ventana = () => new EventTarget() as unknown as Pick<Window, 'addEventListener' | 'removeEventListener'> & EventTarget;
+  it('con internet, ya; sin internet, en cuanto vuelve y una sola vez', () => {
+    const leer = vi.fn();
+    alHaberInternet(leer, ventana(), true);
+    expect(leer).toHaveBeenCalledTimes(1);
+    const win = ventana();
+    alHaberInternet(leer, win, false);
+    expect(leer).toHaveBeenCalledTimes(1);
+    win.dispatchEvent(new Event('online'));
+    win.dispatchEvent(new Event('online'));
+    expect(leer).toHaveBeenCalledTimes(2);
+  });
+  it('si la pantalla se fue antes, ya no lee', () => {
+    const leer = vi.fn();
+    const win = ventana();
+    alHaberInternet(leer, win, false)();
+    win.dispatchEvent(new Event('online'));
+    expect(leer).not.toHaveBeenCalled();
   });
 });
 
