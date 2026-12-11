@@ -281,14 +281,15 @@ function ElegirHora({ clase: c, delDia, ahora, atras, cerrar }: { clase: ClaseEq
         )
       }
     >
-      {/* De una hora a otra (b1-cam, p1-linea.css:98-104; en blanco, D-44, p6-linea.css:6): la de antes, tachada y a la mitad. */}
+      {/* De una hora a otra (b1-cam, p1-linea.css:98-104; en blanco, D-44, p6-linea.css:6): la de antes, tachada y más clara. */}
       <div role="img" aria-label={etiquetaCambio(c.time, hora)} className="@container/cambio rounded-[1.5rem] bg-surface shadow-card">
         {/* En una pantalla más angosta o con la letra grande, se achica antes que cortar la hora. */}
         <div
           aria-hidden
           className="flex items-center justify-center gap-[1.125rem] p-[1.125rem] text-center @max-[21.25rem]/cambio:gap-3 @max-[21.25rem]/cambio:px-2 @max-[19.25rem]/cambio:gap-2 @max-[19.25rem]/cambio:[&_b]:text-[1.25rem]"
         >
-          <span className="flex min-w-0 flex-col items-center gap-1.5 opacity-50">
+          {/* El dibujo la pone al .5; se tiene que leer: al .68 da 4.9 sobre blanco. */}
+          <span className="flex min-w-0 flex-col items-center gap-1.5 opacity-[.68]">
             <em className="text-[0.75rem] leading-[1.2] font-semibold tracking-[.14em] uppercase not-italic">{dia}</em>
             <b className="font-heading text-[1.5rem] leading-none font-normal whitespace-nowrap line-through decoration-[1.5px]">{timeLabel(c.time)}</b>
           </span>
