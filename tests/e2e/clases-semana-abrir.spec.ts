@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { textoDeshacerSemana } from '../../src/lib/panel/clases/semana';
 import { DUENA, datosClases, enClases, visit } from './helpers';
 
 // Abre de verdad los días de una semana, que las otras pruebas de Clases pueden esperar ver sin abrir: por eso va en su
@@ -14,7 +15,7 @@ const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', '
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const elDia = (f: string) => `${DIAS[enUtc(f).getUTCDay()]} ${Number(f.slice(8))}`;
 
-/** Abre la semana por abrir y cuenta en la pantalla cómo está: qué días faltan, cuántos quedan después de lo armado y qué «Listo» toca. */
+/** Abre la semana por abrir y cuenta en la pantalla cómo está: qué días faltan, cuántos quedan después de lo armado, qué «Listo» toca y cuáles se quedan abiertos al deshacer. */
 async function porAbrir(page: Page) {
   const d = datosClases();
   const { lunes } = d.semanaAbrir;
@@ -31,7 +32,23 @@ async function porAbrir(page: Page) {
   const hasta = (await fechas(page)).filter((f) => !faltan.includes(f) || seAbren.includes(f)).at(-1)!;
   const con = (f: string) => (desde.slice(5, 7) === hasta.slice(5, 7) ? elDia(f) : `${elDia(f)} de ${MESES[Number(f.slice(5, 7)) - 1]}`);
   const cuando = enMedio === 0 ? `hasta el ${elDia(hasta)}` : desde === hasta ? `el ${elDia(hasta)}` : `del ${con(desde)} al ${con(hasta)}`;
-  return { antes: faltan.length, despues: faltan.length - seAbren.length, listo: `Listo. Las alumnas ya pueden reservar ${cuando}.` };
+  const seQuedan = seAbren.filter((f) => d.semanaAbrir.seQuedan.includes(f));
+  return { seQuedan, antes: faltan.length, despues: faltan.length - seAbren.length, listo: `Listo. Las alumnas ya pueden reservar ${cuando}.` };
+}
+
+/** Abre la semana y la deshace: el aviso nombra los días que se quedan abiertos. Devuelve cómo estaba antes. */
+async function abrirYDeshacer(page: Page) {
+  const semanaDeAntes = await porAbrir(page);
+  const { antes, despues, listo, seQuedan } = semanaDeAntes;
+  await abrir(page).click();
+  await expect(page.getByText(listo, { exact: true })).toBeVisible();
+  // Los días después de lo armado siguen diciendo «Se abre el …»: el servidor no los abre.
+  await expect(sinAbrir(page)).toHaveCount(despues);
+  await expect(abrir(page)).toHaveCount(0);
+  await deshacer(page).click();
+  await expect(page.getByText(textoDeshacerSemana(seQuedan), { exact: true })).toBeVisible();
+  await expect(sinAbrir(page)).toHaveCount(antes - seQuedan.length);
+  return semanaDeAntes;
 }
 
 /** Lo que se guarda llega al servidor y su respuesta se pierde. */
@@ -63,31 +80,35 @@ test.describe.serial('Gerencia abre la semana', () => {
   });
 
   test('«Abrir ya toda la semana» y «Deshacer»', async ({ page }) => {
-    const { antes, despues, listo } = await porAbrir(page);
-    await abrir(page).click();
-    await expect(page.getByText(listo, { exact: true })).toBeVisible();
-    // Los días después de lo armado siguen diciendo «Se abre el …»: el servidor no los abre.
-    await expect(sinAbrir(page)).toHaveCount(despues);
-    await expect(abrir(page)).toHaveCount(0);
-    await deshacer(page).click();
-    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
-    await expect(sinAbrir(page)).toHaveCount(antes);
+    // La primera vez, un día con reservas o con alguien en su lista de espera se queda abierto y el aviso lo dice (cuál depende
+    // del día en que corre); abierto ese, la segunda deja la semana como estaba.
+    const { seQuedan } = await abrirYDeshacer(page);
+    if (seQuedan.length > 0) expect((await abrirYDeshacer(page)).seQuedan).toEqual([]);
   });
 
   test('si se pierde la respuesta de «Deshacer», lo dice y la semana sale como quedó', async ({ page }) => {
-    const { antes, despues, listo } = await porAbrir(page);
+    const { antes, despues, listo, seQuedan } = await porAbrir(page);
     await abrir(page).click();
     await expect(page.getByText(listo, { exact: true })).toBeVisible();
     await expect(sinAbrir(page)).toHaveCount(despues);
     await perderRespuestas(page);
     await deshacer(page).click();
     await expect(page.getByText('No pudimos conectar. Revisa tu internet e intenta de nuevo.')).toBeVisible();
-    await expect(sinAbrir(page)).toHaveCount(antes);
+    await expect(sinAbrir(page)).toHaveCount(antes - seQuedan.length);
   });
 
   // Al final: sin la respuesta no hay «Deshacer», así que la semana se queda abierta.
   test('si se fue el internet justo al abrir, volver a intentar es «Listo» y no un error', async ({ page, context }) => {
     const { antes, despues, listo } = await porAbrir(page);
+    // Al volver la red, la pantalla pregunta si el servidor contesta y, si sí, se vuelve a leer sola (y ya no habría qué
+    // reintentar): aquí no le contesta hasta que se vuelve a tocar.
+    let volvio = false;
+    let preguntoYa = () => {};
+    const pregunto = new Promise<void>((si) => (preguntoYa = si));
+    await page.route('**/api/salud', async (r) => {
+      await r.abort();
+      if (volvio) preguntoYa();
+    });
     await perderRespuestas(page, () => context.setOffline(true));
     try {
       await abrir(page).click();
@@ -95,8 +116,12 @@ test.describe.serial('Gerencia abre la semana', () => {
       await expect(sinAbrir(page)).toHaveCount(antes); // sin internet no vuelve a leer
     } finally {
       await page.unroute('**/panel/clases**');
+      volvio = true;
       await context.setOffline(false);
     }
+    await pregunto;
+    await expect(sinAbrir(page)).toHaveCount(antes);
+    await page.unroute('**/api/salud');
     await abrir(page).click();
     await expect(page.getByText(listo, { exact: true })).toBeVisible();
     await expect(sinAbrir(page)).toHaveCount(despues);

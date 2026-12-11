@@ -1032,7 +1032,6 @@ async function main() {
       const agregar = primero((d) => d !== abrirYa && [1, 3].includes(diaSemC(d)));
       const sinAbrir = primero((d) => d !== abrirYa && d !== agregar);
       if (!abrirYa || !agregar || !sinAbrir) throw new Error(`Datos de Clases: faltan días sin abrir con clases (hoy ${hoy}, armado hasta ${armado}: ${sinVer.join(', ')}).`);
-      const comparte = [abrirYa, agregar, sinAbrir].some((d) => d >= lunesAbrir);
       const [hueco] = await db.select({ id: classSession.id, startsAt: classSession.startsAt }).from(classSession).where(and(eq(classSession.localDate, agregar), eq(classSession.coachId, andreaC))).orderBy(asc(classSession.startsAt)).limit(1);
       if (!hueco) throw new Error(`Datos de Clases: el ${agregar} no tiene clase de Andrea para dejar un hueco.`);
       await canceladaC([hueco.id], 'clase');
@@ -1120,6 +1119,16 @@ async function main() {
         return { clases: ids.length, reservas: filas.length, llegaron: filas.filter((f) => f.status === 'tomada').length, faltas: filas.filter((f) => f.status === 'falta').length };
       };
 
+      // «Deshacer» la semana deja abierto el día con reservas o con alguien en su lista de espera (el último día armado trae a
+      // Inés y a Irene). `seQuedan` son esos días, contados en la base. Si en la semana de lo armado no hay ningún otro (en
+      // lunes, lo armado llega a un lunes), la prueba abre la de antes: si no, la segunda vez ya no tendría qué abrir.
+      const conGente = new Set<string>();
+      for (const t of [booking, waitlistEntry])
+        for (const { d } of await db.selectDistinct({ d: classSession.localDate }).from(t).innerJoin(classSession, eq(classSession.id, t.classId)).where(and(gte(classSession.localDate, sinVer[0]), lte(classSession.localDate, armado)))) conGente.add(d);
+      const lunesDeSemana = sinVer.some((d) => d >= lunesAbrir && !conGente.has(d)) ? lunesAbrir : addDays(lunesAbrir, -7);
+      const enEsaSemana = (d: string) => d >= lunesDeSemana && d < addDays(lunesDeSemana, 7);
+      const semanaAbrir = { lunes: lunesDeSemana, comparte: [abrirYa, agregar, sinAbrir].some(enEsaSemana), seQuedan: [...conGente].filter(enEsaSemana).sort() };
+
       Object.assign(clasesJson, {
         hoy, lunes, vistaHasta, armadoHasta: armado,
         aTiempo: { ...res['08:00'], reserva: aTiempo, alumna: bety.id },
@@ -1133,7 +1142,7 @@ async function main() {
         abrirYa: nombreC(abrirYa),
         agregar: { ...nombreC(agregar), hora: horaC(hueco.startsAt), etiqueta: etiquetaC(horaC(hueco.startsAt)) },
         sinAbrir: nombreC(sinAbrir),
-        semanaAbrir: { lunes: lunesAbrir, comparte },
+        semanaAbrir,
         reservar: { ...nombreC(diaReservar), libre: res['09:00'], llena: res['10:00'] },
         reservarGasta: { ...nombreC(diaGasta), primera: { computadora: gasta['08:00'], telefono: gasta['09:00'] }, ganado: gasta['10:00'], corte: gasta['11:00'] },
         cambios: { ...nombreC(diaCambios), cancelar: cam['08:00'], mover: { ...cam['18:00'], a: '12:00' }, coach: cam['19:00'] },
