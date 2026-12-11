@@ -37,6 +37,7 @@ import { diaDeLaClase } from '@/lib/panel/reservar';
 import { cn } from '@/lib/utils';
 import { abrirClaseAction, cuadroAbrirAction, deshacerClaseExtraAction } from './actions';
 import { useContextoDeClases, type PropsDeHoja } from './contexto';
+import { focoPerdido, ligaDeClase, ligaDelDia } from './guardar-abrir-ya';
 import { Etiqueta, OPCION, PastillaHora, TarjetaCoach, columnas, useRejilla } from './elegir';
 
 /** Un tercio del renglón, menos los 8 de en medio (p6-linea.css:234). */
@@ -55,10 +56,25 @@ export function HojaAgregar({ hoja, open, onOpenChange }: PropsDeHoja<'agregar'>
   // vez (tras agregar, la hora sale tachada sin recargar); al cerrar, la hoja baja con lo que tenía, sin el cargando.
   const lectura = useLectura(`${hoja.dia}|${hoja.hora ?? ''}|${intento}`, () => cuadroAbrirAction(hoja.dia));
   const cerrar = () => onOpenChange(false);
+  // Desde un hueco de la semana, el hueco se vuelve clase y se va con el foco: al cerrar, va a la clase nueva o, si aún no
+  // llega, a su día. Si la hoja se cerró mientras guardaba, el foco regresó al hueco: al llegar la clase, pasa a ella.
+  const agregada = useRef<string | null>(null);
+  const porEnfocar = useRef<string | null>(null);
+  const alAgregar = (classId: string) => {
+    if (hoja.hora) agregada.current = porEnfocar.current = classId;
+  };
+  useEffect(() => {
+    if (open || !porEnfocar.current) return;
+    const liga = ligaDeClase(document, hoja.dia, porEnfocar.current);
+    if (!liga) return; // la lectura nueva (trae otra `ventana`) aún no llega
+    porEnfocar.current = null;
+    if (focoPerdido(document)) liga.focus({ preventScroll: true });
+  }, [open, ventana, hoja.dia]);
   return (
     <HojaD33
       open={open}
       onOpenChange={onOpenChange}
+      finalFocus={() => (agregada.current && (ligaDeClase(document, hoja.dia, agregada.current) ?? ligaDelDia(document, hoja.dia))) || true}
       icono={<Plus />}
       titulo="Agregar una clase"
       bajoTitulo={UNA_EXTRA}
@@ -72,13 +88,13 @@ export function HojaAgregar({ hoja, open, onOpenChange }: PropsDeHoja<'agregar'>
       ) : lectura.tipo === 'error' ? (
         <NoSeLeyo mensaje={lectura.mensaje} alReintentar={() => setIntento((n) => n + 1)} salir="Mejor no" alSalir={cerrar} />
       ) : (
-        <Cuadro cuadro={lectura.datos} pedida={hoja.hora} hoy={ventana.hoy} cerrar={cerrar} />
+        <Cuadro cuadro={lectura.datos} pedida={hoja.hora} hoy={ventana.hoy} alAgregar={alAgregar} cerrar={cerrar} />
       )}
     </HojaD33>
   );
 }
 
-function Cuadro({ cuadro, pedida, hoy, cerrar }: { cuadro: CuadroAbrir; pedida?: string; hoy: string; cerrar: () => void }) {
+function Cuadro({ cuadro, pedida, hoy, alAgregar, cerrar }: { cuadro: CuadroAbrir; pedida?: string; hoy: string; alAgregar: (classId: string) => void; cerrar: () => void }) {
   const router = useRouter();
   const quieta = useReducedMotion();
   const esHoy = cuadro.fecha === hoy;
@@ -155,6 +171,7 @@ function Cuadro({ cuadro, pedida, hoy, cerrar }: { cuadro: CuadroAbrir; pedida?:
       const r = await intentar(() => abrirClaseAction({ date: cuadro.fecha, time, coachId: coach.id }));
       if (r?.ok) {
         const { classId } = r.data;
+        alAgregar(classId);
         avisarListo(textoListoAgregar({ dia: cuadro.fecha, hoy, time, coach: coach.short }), () => deshacerClaseExtraAction({ classId }));
         if (aLaVista.current) cerrar();
         return;

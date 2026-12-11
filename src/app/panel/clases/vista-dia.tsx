@@ -25,6 +25,7 @@ import {
   fraseVacio,
   laQueSigue,
   nombreDelDia,
+  puedeAbrirClases,
   quedanDeClase,
   quienCerro,
   rangoDeSemana,
@@ -85,8 +86,7 @@ export function VistaDia({ dia, clases, error, claseAbierta }: VistaDiaProps) {
   const lunes = lunesDe(viendo);
   const estado = estadoDelDia(dia, ventana);
   const esCoach = !permisos.has('clases.ver_todas');
-  // Los dos permisos, como el servidor (`puedeAbrir`, src/lib/equipo/acceso.ts).
-  const puedeAbrir = permisos.has('clases.abrir') && permisos.has('clases.ver_todas') && estado !== 'pasado';
+  const puedeAbrir = puedeAbrirClases(permisos) && estado !== 'pasado';
   const aLaVista = clases ? clasesALaVista(clases) : [];
   const enPie = aLaVista.some((c) => c.status === 'programada');
   const porEmpezar = laQueSigue(aLaVista, ahora);

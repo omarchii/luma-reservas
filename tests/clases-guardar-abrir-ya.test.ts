@@ -4,7 +4,7 @@ import { GENERIC_ERROR } from '@/lib/messages';
 
 const abrirDiaAction = vi.hoisted(() => vi.fn());
 vi.mock('@/app/panel/clases/actions', () => ({ abrirDiaAction }));
-const { alConfirmarAbrirYa, llevarFocoAlDia } = await import('@/app/panel/clases/guardar-abrir-ya');
+const { alConfirmarAbrirYa, focoPerdido, ligaDeClase, llevarFocoAlDia } = await import('@/app/panel/clases/guardar-abrir-ya');
 
 const DIA = '2026-12-17';
 const LISTO = 'Listo. Las alumnas ya pueden reservar hasta el jueves 17.';
@@ -118,6 +118,16 @@ describe('el foco, cuando «Abrir ya» ya no está', () => {
     const l = liga(true);
     llevarFocoAlDia(doc({}, [l]), DIA);
     expect(l.focus).not.toHaveBeenCalled();
+  });
+  it('la liga de una clase que se ve, por su dirección; si aún no llega, ninguna', () => {
+    const [oculta, vista] = [liga(false), liga(true)];
+    const d = doc('body', [oculta, vista]);
+    expect(ligaDeClase(d, DIA, 'abc')).toBe(vista);
+    expect(d.querySelectorAll).toHaveBeenCalledWith(`a[href="/panel/clases?dia=${DIA}&clase=abc"]`);
+    expect(ligaDeClase(doc('body', [oculta]), DIA, 'abc')).toBeUndefined();
+  });
+  it('el foco está perdido en la página o sin nadie; en un control, no', () => {
+    expect([doc('body', []), doc(null, []), doc({}, [])].map(focoPerdido)).toEqual([true, true, false]);
   });
   it('sin ninguna a la vista, no truena', () => {
     expect(() => llevarFocoAlDia(doc(null, []), DIA)).not.toThrow();

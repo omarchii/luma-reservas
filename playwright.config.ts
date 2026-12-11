@@ -8,6 +8,9 @@ const PUERTO = process.env.E2E_PORT ?? '3100';
 /** La app de las alumnas, por su dirección. Chromium resuelve solo cualquier *.localhost. */
 const ALUMNA = `http://reservas.localhost:${PUERTO}`;
 
+/** La prueba que abre toda una semana de Clases: corre sola, en su proyecto. */
+const SEMANA_ABRIR = /clases-semana-abrir\.spec\.ts/;
+
 // Límite de Better Auth: 5 inicios de sesión por minuto. Por eso la sesión de cada persona se guarda
 // una sola vez y las pruebas la reutilizan. El proyecto "preparar" entra con cinco cuentas: la dueña, la coach y la de
 // cuenta.spec.ts (3 de los 5 de esta máquina), y Recepción y la coach de Clases, cada una con su propia IP de mentira
@@ -31,8 +34,10 @@ export default defineConfig({
     // Entre 768 y 1023 px: armazón del celular con pantalla de tableta (iPad Mini vertical, 768×1024, en Chromium: es el único navegador instalado).
     // Se listó antes de computadora por la prueba de «Sin leer», que ya no existe: hoy no hay razón para ese orden (se deja así).
     { name: 'tableta', use: { ...devices['iPad Mini'], defaultBrowserType: 'chromium' }, testMatch: /.*\.tableta\.ts/, dependencies: ['preparar'] },
-    { name: 'computadora', use: { ...devices['Desktop Chrome'] }, testMatch: /.*\.spec\.ts/, dependencies: ['preparar'] },
-    { name: 'telefono', use: { ...devices['Pixel 7'] }, testMatch: /.*\.spec\.ts/, dependencies: ['preparar'] },
+    { name: 'computadora', use: { ...devices['Desktop Chrome'] }, testMatch: /.*\.spec\.ts/, testIgnore: SEMANA_ABRIR, dependencies: ['preparar'] },
+    { name: 'telefono', use: { ...devices['Pixel 7'] }, testMatch: /.*\.spec\.ts/, testIgnore: SEMANA_ABRIR, dependencies: ['preparar'] },
+    // Aparte y al final: abre días que las otras pruebas de Clases esperan ver sin abrir.
+    { name: 'semana-abrir', use: { ...devices['Desktop Chrome'] }, testMatch: SEMANA_ABRIR, dependencies: ['computadora', 'telefono'] },
     // Al final: la historia de las solicitudes deja avisos a la dueña y a la coach que las otras pruebas no esperan.
     { name: 'solicitudes', use: { ...devices['Desktop Chrome'] }, testMatch: /.*\.flujo\.ts/, dependencies: ['computadora', 'telefono', 'tableta'] },
     // La app de las alumnas, a los dos anchos de la spec: 390 y 1440 px. Sus archivos son los *.alumna.ts.
