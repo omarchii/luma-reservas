@@ -7,7 +7,8 @@ import type { Vista } from './vistas';
 /**
  * Para seguimiento (5.6): hasta tres números juntos, cada uno a Alumnas con su filtro puesto. Un grupo en 0 no sale y los
  * demás se reparten el ancho; sin ninguno, la sección no sale (`.d-nums.b4-3`, p4-linea.css:20-24, 41). Con la letra al
- * 200 % ya no caben juntos y van uno por renglón.
+ * 200 % ya no caben juntos y van uno por renglón. El alto sale del texto: 84 con dos renglones, como el dibujo, y menos con
+ * uno, para que no sobre aire abajo.
  */
 export const VistaSeguimiento: Vista<'seguimiento'> = ({ datos: { cuentas, sinVenirDias } }) => {
   const grupos = cuentas && sinVenirDias !== null ? seguimientoDe(cuentas).map(({ clave, n }) => ({ clave, n, texto: textoDe(clave, n, sinVenirDias) })) : [];
@@ -22,7 +23,7 @@ export const VistaSeguimiento: Vista<'seguimiento'> = ({ datos: { cuentas, sinVe
                 href={hrefDeFiltro(clave)}
                 valor={n}
                 texto={texto}
-                className="pt-2.5"
+                className="min-h-11 pt-2.5 pb-1.5"
                 claseTexto="text-[0.8125rem] underline decoration-line-2 underline-offset-4 motion-safe:transition-[text-decoration-color] motion-safe:duration-150 lg:decoration-transparent lg:group-hover:decoration-line-2"
               />
             </li>

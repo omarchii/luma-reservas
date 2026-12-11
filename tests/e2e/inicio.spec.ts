@@ -485,6 +485,21 @@ test.describe('La semana de la coach', () => {
     await expect(page.getByRole('region', { name: 'Tus clases de hoy' }).getByText('Hoy no das clases.')).toBeVisible();
     await revisarAccesibilidad(page);
   });
+  test('los días son píldoras paradas, no óvalos acostados, y llenan el renglón', async ({ page }, info) => {
+    await page.setViewportSize({ width: info.project.name === 'telefono' ? 768 : 1024, height: 900 });
+    await visit(page, '/panel/muestrario/inicio?estado=hoy&quien=coach&que=normal');
+    for (const letra of ['normal', 'mas-grande']) {
+      await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
+      const m = await page.getByRole('img', { name: 'Tus clases de la semana' }).evaluate((rejilla) => {
+        const r = rejilla.getBoundingClientRect();
+        const dias = [...rejilla.children].map((d) => d.getBoundingClientRect());
+        const huecos = dias.slice(1).map((d, i) => d.left - dias[i].right);
+        return { proporcion: dias[0].width / dias[0].height, bordes: [dias[0].left - r.left, r.right - dias[6].right], disparejo: Math.max(...huecos) - Math.min(...huecos) };
+      });
+      expect(m.proporcion, letra).toBeLessThan(0.85); // 56 de 68
+      for (const b of [...m.bordes, m.disparejo]) expect(Math.abs(b), letra).toBeLessThan(0.5);
+    }
+  });
 });
 
 test.describe('Para seguimiento', () => {
@@ -507,6 +522,32 @@ test.describe('Para seguimiento', () => {
       });
     });
   }
+
+  test.describe('el alto', () => {
+    test.use({ storageState: DUENA });
+    test('sale de sus textos: si son de un renglón, no queda aire de más abajo', async ({ page }, info) => {
+      await visit(page, '/panel/muestrario/inicio?estado=numeros');
+      for (const width of info.project.name === 'telefono' ? [390, 768] : [1024, 1440]) {
+        for (const [letra, escala] of [['normal', 1], ['mas-grande', 1.25]] as const) {
+          await page.setViewportSize({ width, height: 900 });
+          await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
+          const filas = await page.getByRole('region', { name: 'Para seguimiento' }).evaluateAll((secciones) =>
+            secciones.map((s) =>
+              [...s.querySelectorAll('a')].map((a) => {
+                const texto = a.querySelector('span')!;
+                return { alto: a.getBoundingClientRect().height, renglones: Math.round(texto.offsetHeight / parseFloat(getComputedStyle(texto).lineHeight)) };
+              }),
+            ),
+          );
+          expect(filas).toHaveLength(4); // 3, 2, 1 y 3 grupos
+          for (const fila of filas) {
+            const alto = Math.max(...fila.map((c) => c.renglones)) > 1 ? 84 : 66.4;
+            for (const c of fila) expect(Math.abs(c.alto / escala - alto), `${width}, ${letra}: ${JSON.stringify(fila)}`).toBeLessThan(1);
+          }
+        }
+      }
+    });
+  });
 });
 
 test.describe('Cómo va el estudio', () => {

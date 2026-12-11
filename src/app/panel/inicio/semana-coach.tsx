@@ -8,14 +8,14 @@ import type { Vista } from './vistas';
 /**
  * La semana de la coach (spec 5.9; `semanaCoach`, libre-d.js:253-263; `.d-sem`, libre-d.css:471-479): de lunes a domingo, una
  * píldora por día con sus clases, HOY en carbón, y abajo lo mismo en palabras. Sin clases (o si su cuenta no tiene ficha de
- * coach), los siete días en «–» y una sola frase que lo dice.
+ * coach), los siete días en «–» y una sola frase que lo dice. Con más lugar (768), las píldoras llegan a 56 y se reparten.
  */
 export const VistaSemana: Vista<'semana'> = ({ datos }) => {
   if (!datos) return null;
   const frase = fraseSemana(datos);
   return (
     <Marco id="semana" titulo={frase ? tituloSemana(datos) : 'Tu semana'} enTarjeta className="@container">
-      <div role="img" aria-label="Tus clases de la semana" className="grid grid-cols-7 gap-1">
+      <div role="img" aria-label="Tus clases de la semana" className="grid grid-cols-[repeat(7,minmax(0,3.5rem))] justify-between gap-1">
         {datos.map((d, i) => {
           const n = d.manana + d.tarde;
           return (
