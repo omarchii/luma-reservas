@@ -1,6 +1,6 @@
 # Panel de reservas, parte 2: el Inicio
 
-Fecha: 2026-12-07. Estado: diseño aprobado por el usuario en tres partes, en la sesión de la ola 3c («Olas para terminar el 2», `HOJA-DE-RUTA.md`), primera mitad. Corregida el 2026-12-11 con lo que decidió el usuario al ver el Inicio construido y con su dibujo aprobado (bloque 9, sección 11). Es la parte 2 de la spec del panel del equipo; la parte 1 (`2026-12-07-panel-reservas-parte-1-design.md`) trae el armazón, Clases, Alumnas y Ajustes, y esta sigue su forma.
+Fecha: 2026-12-07. Estado: diseño aprobado por el usuario en tres partes, en la sesión de la ola 3c («Olas para terminar el 2», `HOJA-DE-RUTA.md`), primera mitad. Corregida el 2026-12-11 con lo que decidió el usuario al ver el Inicio construido y con su dibujo aprobado (bloque 9, sección 11); puesta al día el mismo día, en la noche, con la versión que se programa del bloque 9 (vuelta 5), la regla nueva de la ✕ y lo que decidió al revisar las correcciones del Inicio (`research\revisiones\inicio-j2-correcciones.md`). Es la parte 2 de la spec del panel del equipo; la parte 1 (`2026-12-07-panel-reservas-parte-1-design.md`) trae el armazón, Clases, Alumnas y Ajustes, y esta sigue su forma.
 
 Esta spec dice, por pieza del Inicio: qué muestra, quién la ve y con qué permiso, sus estados, cómo es en celular y en computadora, de dónde sale cada dato (y, si falta servidor, cuál) y dónde está su dibujo. Además deja **una sola definición para cada filtro de Alumnas**, que cuenta igual en el Inicio y en Alumnas. No trae migración. No trae código: el plan es `docs/superpowers/plans/<fecha>-panel-inicio.md`.
 
@@ -21,7 +21,7 @@ Esta spec dice, por pieza del Inicio: qué muestra, quién la ve y con qué perm
 | p24 a p27 | F · La boleta del paquete, en blanco | Parte 1 |
 | p28, p29 | G · El fondo de la vista del celular, en arena | Parte 1 (Ajustes, ícono) |
 
-- **El bloque 9 (Inicio, lo que faltaba):** artifact Gfp9oARbbazZWKQ9PWuBKF, versión `1797015809-cd20`, aprobado por el usuario el 2026-12-11; `ELECCIONES-P9.md`. Dibuja lo que el Inicio programó sin dibujo (sección 11) y manda sobre el bloque 4 donde no coinciden.
+- **El bloque 9 (Inicio, lo que faltaba):** artifact Gfp9oARbbazZWKQ9PWuBKF; se programa la versión `1797020225-8628` (vuelta 5), que es la vuelta 4 (`1797018876-5bd2`) aprobada por el usuario el 2026-12-11 más el acomodo que pidió al aprobarla; `ELECCIONES-P9.md`, «APROBACIÓN FINAL» y «Vuelta 5». Dibuja lo que el Inicio programó sin dibujo (sección 11) y manda sobre el bloque 4 donde no coinciden.
 - **Lo que el Inicio ya tenía de antes:** la línea (artifact DzSWGJ2ydDqpeETZwpakXp, versión 5, `ELECCION-LINEA.md`, «Inicio»): foto siempre, «Te esperan», «Hacer algo», los números juntos que se tocan, «Lo último» en computadora y el Inicio de la coach sin números. El bloque 4 lo trae completo en p1 y p2.
 - **Contestar una pausa:** bloque 1 (artifact SM8i1FUjMk5kcii9cskXKk, `1796587441-0109`), p15 y p16, con la tarjeta del cambio en blanco del bloque 4 (p21 y p22). La parte 1 la dejó para aquí porque se entra desde «Te esperan».
 - **El servidor que ya existe:** el del panel (`docs/superpowers/plans/2026-12-06-panel-servidor.md`, unido en `bcb7d6c`) y el de Alumnas (ola 1c, rama `reservas-panel-alumnas`, plan `docs/superpowers/plans/2026-12-07-panel-alumnas-servidor.md` en esa rama; en construcción al escribir esto, tareas 1 a 12 hechas).
@@ -99,6 +99,8 @@ Vale la sección 3 de la parte 1. Además:
 - **«Ver como»:** se ve lo que vería esa persona y nada se guarda: «Ya se enteró» y «Ya lo vi» no escriben (`runEquipoAction`).
 - **El celular va más junto** (menos aire entre secciones y cuadros); es la única pantalla así. Su encabezado mide lo mismo que en las demás para que no brinque al cambiar de pantalla.
 - **En tableta** (de 600 a 1023 px), el Inicio sigue el orden del celular y las tarjetas de las clases van de dos en dos. Sus hojas llevan lo mismo que en computadora (bloque 9, aprobado por el usuario el 2026-12-11).
+  - **Todo al centro** (bloque 9, vuelta 4, aprobada): la columna va de orilla a orilla con 24 px a cada lado y cada pieza deja lo mismo a su izquierda que a su derecha. Los títulos de sección van al centro, solos en su renglón (en celular siguen a la izquierda). Las tarjetas de «Te esperan» se reparten el ancho (caben 3 a 600, 4 a 768 y 5 a 1023); «Para celebrar hoy» va al centro (caben 5, 7 y 9). Si hay más de las que caben, la tira empieza en el margen izquierdo y se desliza de lado, como en celular.
+  - Las medidas están en `ELECCIONES-P9.md`, «Lo que el dibujo cambia frente a lo construido», renglón «Tableta: el Inicio, todo al centro».
 - **Ligas sin raya** en reposo, en todos los anchos; en celular y tableta, con la letra de las ligas de D-61; en computadora la raya sale solo al pasar el ratón. También en «Para seguimiento» y en los letreros de los números (confirmado por el usuario, 2026-12-11; D-61).
 - **La fecha y la hora** son las del estudio (`America/Cancun`, `studioDate`).
 
@@ -142,10 +144,14 @@ Dibujo: bloque 4, p1 (celular) y p2 (computadora), con sus controles «Quién la
 
 **El orden:**
 
-| | Celular | Computadora, columna izquierda | Computadora, columna derecha |
+| | Celular y tableta | Computadora, columna izquierda | Computadora, columna derecha |
 |---|---|---|---|
-| Gerencia y Recepción | Foto y saludo, Te esperan, Hacer algo, Para celebrar hoy, Las clases que siguen, Para seguimiento, los números | Te esperan, Para celebrar hoy, Las clases de hoy | Hacer algo, Para seguimiento, los números, Lo último |
-| Coach | Foto y saludo, Te esperan, Hacer algo, Para celebrar hoy, Tus clases de hoy, su semana | Te esperan, Para celebrar hoy, Tus clases de hoy | Hacer algo, su semana |
+| Gerencia y Recepción | Foto y saludo, Hacer algo, Te esperan, Para celebrar hoy, Las clases que siguen, Para seguimiento, los números | Te esperan, Para celebrar hoy, Las clases de hoy | Hacer algo, Para seguimiento, los números, Lo último |
+| Coach | Foto y saludo, Hacer algo, Te esperan, Para celebrar hoy, Tus clases de hoy, su semana | Te esperan, Para celebrar hoy, Tus clases de hoy | Hacer algo, su semana |
+
+- **«Hacer algo» va arriba de «Te esperan»** en celular y tableta, con los tres puestos (decidido por el usuario al aprobar el bloque 9, 2026-12-11; dibujado en la vuelta 5). La coach también lleva «Hacer algo», con sus tres atajos.
+- **El orden se pone en el documento**, no solo a la vista (sin `order` ni renglones al revés): el lector de pantalla y el tabulador van en el mismo orden que lo que se ve.
+- **En computadora no cambia:** «Te esperan» abre la columna izquierda y «Hacer algo» sigue arriba de la derecha. Cuando la computadora queda en una sola columna (a 1024 con el menú abierto y «Más grande»), «Hacer algo» va antes que «Te esperan», como en celular (decidido por la sesión del Inicio; se le enseña al usuario en las fotos finales, sección 12).
 
 **Qué Inicio ve cada quien:** por permiso, no por puesto. Con `clases.ver_todas`, el de Gerencia y Recepción (también Soporte, y una Gerencia que da clases, que además ve su tarjeta de pasar lista). Solo con `clases.ver_propias`, el de la coach. Sin ninguno de los dos, el saludo sin frase y lo que le den sus otros permisos. Si tampoco tiene `alumnas.ver`, es **un puesto sin clases ni alumnas** (definido en 5.3); una cuenta «Sin puesto», que no tiene permisos, ve el Inicio en blanco (parte 1, sección 9, «Los puestos son datos»).
 
@@ -174,7 +180,7 @@ En computadora, la campana va en su renglón, arriba de la foto, como en el rest
 |---|---|---|---|---|---|
 | Pausa por contestar | «Mariana pide congelar su paquete» · «Del 14 al 21 de diciembre, por viaje». El motivo sale solo si es viaje; si no, solo las fechas: «Del 14 al 21 de diciembre» (decidido por el usuario, 2026-12-11). En la hoja el motivo sale siempre (sección 6) | «Revisar»: contestar una pausa (sección 6) | `pausas.contestar` | Mientras la solicitud está en revisión | `pausasAction` (ya existe) |
 | Cambio de perfil de una coach | «Mary Tere propuso un cambio a su perfil» · «Foto y texto nuevos para tu página» | «Revisar»: la revisión que ya existe en producción | `perfil.aprobar` | Mientras está pendiente | `listPendingRequests` (ya existe) |
-| Cambios sin publicar | «Hay 3 cambios sin publicar en tu página» · «Estudio, Equipo o Galería» | «Revisar»: la hoja de publicar que ya existe | `web.publicar` | Mientras haya cambios sin publicar, o mientras la última publicación siga en fallo (abajo); reemplaza al aviso que hoy sale arriba del Inicio | El número de la vista de publicar (`buildPublishView`, o una versión exportada que cuente igual), **no** `pendingChanges`: así no cuenta los cambios de Soporte (regla de 1.2). La nota con candado de quien edita y no publica deja de salir en el Inicio y se queda en sus pantallas (salvo en el Inicio de un puesto sin clases ni alumnas, 5.3, que dice cuántos cambios esperan, sin botón). Esa lectura del número sirve también sin `web.publicar`, y entonces solo da el número. **Si la última publicación falló** (decidido por el usuario, 2026-12-11; bloque 9): con cambios pendientes, «La última vez no se pudo publicar», con ícono de aviso, toma el lugar del renglón de la tarjeta; sin cambios pendientes, sale una tarjeta propia, «La última vez no se pudo publicar» · «Puedes intentarlo otra vez» (este renglón solo en computadora), con «Revisar». Lo ve quien tiene `web.publicar`. Se quita cuando una publicación sale bien. No hay pieza nueva sobre la foto |
+| Cambios sin publicar | «Hay 3 cambios sin publicar en tu página» · «Estudio, Equipo o Galería» | «Revisar»: la hoja de publicar que ya existe | `web.publicar` | Mientras haya cambios sin publicar, o mientras la última publicación siga en fallo (abajo); reemplaza al aviso que hoy sale arriba del Inicio. Con la publicación que falló, la tarjeta lleva el ícono de aviso (triángulo), como el dibujo; mientras se está publicando otra vez, la falla anterior no se dice (decidido por la sesión del Inicio al programarlo, 3A) | El número de la vista de publicar (`buildPublishView`, o una versión exportada que cuente igual), **no** `pendingChanges`: así no cuenta los cambios de Soporte (regla de 1.2). La nota con candado de quien edita y no publica deja de salir en el Inicio y se queda en sus pantallas (salvo en el Inicio de un puesto sin clases ni alumnas, 5.3, que dice cuántos cambios esperan, sin botón). Esa lectura del número sirve también sin `web.publicar`, y entonces solo da el número. **Si la última publicación falló** (decidido por el usuario, 2026-12-11; bloque 9): con cambios pendientes, «La última vez no se pudo publicar», con ícono de aviso, toma el lugar del renglón de la tarjeta; sin cambios pendientes, sale una tarjeta propia, «La última vez no se pudo publicar» · «Puedes intentarlo otra vez» (este renglón solo en computadora), con «Revisar». Lo ve quien tiene `web.publicar`. Se quita cuando una publicación sale bien. No hay pieza nueva sobre la foto |
 | No se ha enterado | «Natalia no se ha enterado de la cancelación» · «Clase de las 7 PM · llámale o escríbele» | «Llamarle»: la hoja «no se ha enterado» (sección 6) | `clases.cancelar`, `clases.mover`, `clases.coach` o `reservas.alumnas`, y ver esa clase (`acceso`) | Una por alumna y clase, con su último aviso, cuando ese aviso (`clase_cancelada`, `clase_movida`, `coach_cambiada` o `espera_movida`, este de la lista de espera) quedó en `no_le_llego`; `enviando` y `de_antes` no cuentan. Se quita con «Ya se enteró», si ella abre el aviso en su app (`readAt`) o al llegar el `startsAt` de la clase (el de ahora, ya movida) | `entregaDeAvisos` (ya existe) por cada clase con esos avisos que todavía no empieza; lectura nueva que los junta (sección 8) |
 | Pasa lista | «Pasa lista de las 9» · «Vienen 5 alumnas» | «Pasar lista»: la clase abierta en Clases | `lista.pasar`, solo en las clases que da esa persona | Desde que se abre la lista (`listaAbreMinutos` antes del inicio) hasta el fin del día, mientras le falte marcar a alguna | `diaParaEquipo` y la asistencia de cada reserva |
 | Su clase cambió (coach) | «Tu clase de las 9 pasó a las 10» · «Mañana, jueves 10» | «Ya lo vi» (neutro: la coach puede ser José): marca leído ahí mismo, sin abrir nada | La coach a la que se le avisó (sección 7) | Si la clase es de hoy o de mañana y el aviso no está leído. Una sola tarjeta por clase, con el último aviso; «Ya lo vi» marca leídos todos los de esa clase. Se quita también al leerlo en la campana o con «Marcar todas como leídas» | Avisos del equipo (`notification`) cuyo `refId` es una clase (`class_session`), sección 7 |
@@ -186,7 +192,10 @@ En computadora, la campana va en su renglón, arriba de la foto, como en el rest
 
 ### 5.3 Hacer algo
 
-- **Qué muestra:** círculos grandes con el nombre abajo en celular; botones con ícono en computadora.
+- **Qué muestra:** círculos grandes con el nombre abajo en celular y tableta; botones con ícono en computadora.
+- **En celular** los atajos van de margen a margen, en cuatro columnas iguales (los tres de la coach, al centro); un nombre largo parte en dos renglones.
+- **En tableta** los atajos van **juntos, al centro** (decidido por el usuario, 2026-12-11; bloque 9, vuelta 5): 104 px por atajo y nada entre uno y otro, así que el grupo mide 416 px con cuatro atajos (Gerencia y Recepción) y 312 con tres (Coach), igual a 600, 768 y 1023. Círculo de 70 px; el nombre, en un renglón. Con letra más ancha o «Más grande» el nombre parte en dos sin salirse de su atajo. Las demás medidas, en `ELECCIONES-P9.md`, «Vuelta 5», «Los atajos en tableta, en px».
+- **Con «Más grande», el círculo de los atajos crece** (en el dibujo no): se queda así, decidido por el usuario (2026-12-11; sección 11).
 - **Por permiso, no por puesto** (con los repartos de cada puesto sale lo dibujado):
   - «Reservar» con `reservas.alumnas`: abre reservar por una alumna (parte 1).
   - «Nueva alumna» con `alumnas.alta`: abre el alta (parte 1).
@@ -213,7 +222,7 @@ En computadora, la campana va en su renglón, arriba de la foto, como en el rest
 
 - **Qué muestra:** el título «Para celebrar hoy · N» y una tira de círculos con la inicial (o la foto) de la alumna y **tres renglones**: su nombre, su seña y cuándo («Regina · Primera clase · 9:00 AM», o «No viene hoy»), como el dibujo (decidido por el usuario, 2026-12-11; reemplaza los dos renglones de antes). En celular la tira se desliza de lado; en computadora va en la columna izquierda. Al tocar a una se abre su hoja (sección 6).
 - **En celular y tableta**, cada alumna de la tira tiene lugar para que su seña y su hora quepan en un renglón aunque la letra salga más ancha o esté en «Más grande»; un nombre largo parte en dos renglones (bloque 9, aprobado por el usuario, 2026-12-11; la medida está en el dibujo).
-- **Quién entra y su seña** (una sola por alumna; si le tocan varias, la primera en este orden):
+- **En computadora, círculos chicos** (elegido por el usuario el 2026-12-11, bloque 9, vuelta 4; no fue la recomendada): la tira llena el ancho de su tarjeta, cada alumna ocupa una parte igual del renglón y el renglón que no se llena va al centro; no queda hueco a la derecha. Van cinco por renglón cuando cabe (a 1280 y 1440), cuatro a 1024 con el menú cerrado y dos con el menú abierto; el círculo mide de 48 a 64 px. Medidas en `ELECCIONES-P9.md`, «Lo que el dibujo cambia frente a lo construido», renglón «Para celebrar hoy, computadora».- **Quién entra y su seña** (una sola por alumna; si le tocan varias, la primera en este orden):
   1. **Cumpleaños:** su fecha de nacimiento (`student.birthDate`) cae hoy, por día y mes. Quien nació un 29 de febrero se celebra el 28 en los años que no son bisiestos. Entran todas las activas que cumplen hoy, vengan o no.
   2. **Meta:** la clase de hoy hace un número que está en `metas` (las de Tu camino, sin contar el 1). El número es cuántas clases tomadas tiene antes de esa clase, más uno.
   3. **Primera clase:** la clase de hoy es su número 1. Sale aunque las dueñas quiten el 1 de `metas`.
@@ -239,8 +248,13 @@ En computadora, la campana va en su renglón, arriba de la foto, como en el rest
 - **Cuándo:** desde una hora antes, «Sigue en 8 min»; en curso, «En clase», los dos con el punto en tierra. Terminada, «Ya terminó» **en gris y sin punto**, en todas las clases terminadas: el punto queda para lo que está pasando (decidido por el usuario, 2026-12-11).
 - **Una clase de hoy ya terminada** dice «5 de 5 · Ya terminó» mientras a alguna reserva en pie le falte su marca, aunque el reloj ya la haya cerrado (la misma regla que la tarjeta «Pasa lista»). Con la lista pasada, «Llegaron 5» (o «Llegó 1»). Los días pasados no cambian. Clases sigue la misma regla, con una sola función para las dos pantallas (decidido por el usuario, 2026-12-11).
 - **Mañana o tarde cerrada:** sus clases no salen (antes salían tachadas); en su lugar, un renglón gris con candado: «La tarde está cerrada.» o «La mañana está cerrada.» (bloque 9, aprobado por el usuario, 2026-12-11).
-- **Con la columna angosta** (1024 con el menú abierto), cada clase pierde la foto y la flecha, la hora se achica y el nombre nunca se encima con la cuenta (bloque 9; las medidas están en el dibujo).
-- **En tableta**, las tarjetas van de dos en dos (sección 3).
+  - **Las dos cerradas:** «Hoy el estudio está cerrado.», con candado, como el día cerrado.
+  - **Todas canceladas una por una** (sin cerrar el turno ni el día): «Hoy no hay clases.», sin candado.
+  - Estos textos ya están decididos (2026-12-11). Se programan **al juntar el Inicio con Clases**, porque necesitan saber si una clase se canceló sola o por un cierre (`cancelada.origen`) y la lista de lo que se ve (`clasesALaVista`) de Clases.
+- **Con la columna angosta** (1024 con el menú abierto), cada clase pierde la foto y la flecha, la hora se achica y el nombre nunca se encima con la cuenta (bloque 9; las medidas están en el dibujo). Si el nombre de la coach no cabe en su renglón («con Mary Tere» junto a «Llegaron 4»), parte en dos renglones, sin «…» (regla de no cortar; sección 11).
+- **Una clase cancelada de hoy** sigue en la lista, con «Cancelada» en lugar de «Sigue…» o «En clase» y sin la cuenta de lugares. Su hora, **incluido «AM»**, sale apagada y tachada. En la de la coach se queda «N alumnas»: son las reservas que se cancelaron junto con la clase, y las cuenta el servidor (sección 8). Va bajo la hora en celular y tableta, y arriba de «Cancelada» en computadora, como el dibujo (bloque 9).
+- **En tableta**, las tarjetas van de dos en dos, con 12 px entre ellas, y llenan el ancho; si sobra una (la coach con tres, la tarde cerrada), va al centro con el mismo ancho que las demás. En la tableta más angosta (menos de unos 650 px de pantalla) van sin la foto de la coach, porque dos con foto no caben (sección 3; bloque 9, vuelta 4).
+- **«Ver todo el día»:** en celular va junto al título; en tableta baja al centro, después de las tarjetas. **La coach no lo lleva**, ni en celular ni en tableta, como el dibujo.
 - **Quién:** `clases.ver_todas` o `clases.ver_propias`.
 - **Vacío:** «Hoy no hay clases.». A la coach sin clase hoy: «Hoy no das clases.» (decidido por el usuario, 2026-12-11). Día cerrado: «Hoy el estudio está cerrado.», con candado, como en el saludo. Si ya terminaron todas, en celular: «Ya terminaron las clases de hoy.». Los cuatro, en el bloque 9.
 - **Datos:** `diaParaEquipo` (ya existe). Al tocar una, se abre en Clases.
@@ -256,6 +270,7 @@ En computadora, la campana va en su renglón, arriba de la foto, como en el rest
 | Solo su muestra | «muestra sin paquete» / «muestras sin paquete» | `/panel/alumnas?filtro=solo_muestra` |
 
 - Cuenta alumnas, no paquetes: una alumna cuenta una vez.
+- **Cada cuadro mide 84 px de alto, fijo**, como el dibujo (decidido por el usuario, 2026-12-11), igual que los de «Cómo va el estudio» (5.7).
 - **Quién:** `alumnas.ver` (Gerencia y Recepción). La coach no lo ve.
 - **Sin nadie:** un grupo en 0 no sale; si los tres están en 0, la sección no sale.
 - **Datos:** `cuentasFiltros` (sección 4).
@@ -272,7 +287,9 @@ En computadora, la campana va en su renglón, arriba de la foto, como en el rest
 | «9» | «paquetes por vencer» (la misma cuenta que «Vencen pronto») | `/panel/alumnas?filtro=vencen_pronto` | `alumnas.ver` |
 | «14» | «alumnas nuevas» (la misma cuenta que «Nuevas») | `/panel/alumnas?filtro=nuevas` | `alumnas.ver` |
 
-- **Los tres en un renglón**, como «Para seguimiento»; la primera columna es más ancha que las otras dos y «22 de 30» nunca parte (bloque 9, aprobado por el usuario, 2026-12-11; reemplaza el de uno arriba y dos abajo).
+- **Los tres en un renglón**, como «Para seguimiento»; la primera columna es más ancha que las otras dos y «22 de 30» nunca parte (bloque 9, aprobado por el usuario, 2026-12-11; reemplaza el de uno arriba y dos abajo). En tableta son tres columnas iguales, cada letrero al centro de la suya (bloque 9, vuelta 4).
+- **Siempre en un renglón, también con «Más grande»** (decidido por el usuario, 2026-12-11): el primero no baja a su propio renglón. Si un letrero no cabe, achica su letra hasta caber, sin salirse ni cortarse. En un celular de 320 con «Más grande» el número también achica un poco.
+- **Cada cuadro mide 84 px de alto, fijo**, como el dibujo (decidido por el usuario, 2026-12-11). La excepción es «Más grande» en celular: a 390, «paquetes por vencer» va en tres renglones y ese renglón de cuadros mide unos 125 px.
 - Un número sin su permiso no sale. Un número en 0 sí sale (lleva a la lista vacía).
 - El número repetido se queda (`ELECCIONES-P4.md`): «paquetes por vencer» sale aquí y en «Para seguimiento», con la misma cuenta.
 - **La coach no ve números.**
@@ -300,6 +317,7 @@ En computadora, la campana va en su renglón, arriba de la foto, como en el rest
 ### 5.9 La semana de la coach
 
 - **Qué muestra:** su semana de calendario, **de lunes a domingo**, con los días que ya pasaron y HOY marcado, como el dibujo (p1 y p2 con «Quién la ve: Coach»; `fuente/libre-d.js`, `semanaCoach`): «Tu semana · N clases», siete píldoras con el número de clases de cada día y la frase «Das clase el lunes en la mañana y …» (mañana, antes de las 14:00). Sin las canceladas. Decidido por el usuario el 2026-12-07, tras la revisión del plan (antes decía «los próximos siete días», que no era el dibujo ni la semana de calendario de la 2b). La «Leer la semana» de la 2b va de lunes a sábado (spec parte 1); esta suma el domingo.
+- **En tableta**, las siete píldoras son ovaladas y llenan el ancho, de orilla a orilla, y la frase va al centro (decidido por el usuario, 2026-12-11, como el dibujo; reemplaza las píldoras paradas de 56 px).
 - **Quién:** `clases.ver_propias`.
 - **Vacío:** en lugar de las siete píldoras, un renglón gris con el ícono de calendario: «No tienes clases esta semana.» (bloque 9, aprobado por el usuario, 2026-12-11).
 - **Datos:** una sola consulta propia, solo sus clases, sin esperar a la **2b**. Si la 2b ya está unida y su lectura de la semana da lo mismo con el domingo incluido, se usa la suya.
@@ -321,10 +339,23 @@ En computadora, la campana va en su renglón, arriba de la foto, como en el rest
 
 ## 6. Lo que se abre desde el Inicio
 
-Todas con la hoja de D-33 y lo que va dentro en blanco (D-44). En celular sube de abajo; en tableta y computadora es ventana al centro, sin asa.
+Todas con la hoja de D-33 y lo que va dentro en blanco (D-44). Siguen «Hojas y ventanas» (`DESIGN_RULES.md` §6, D-64; regla firme del usuario, 2026-12-11):
 
-- **Un renglón de apoyo como máximo en celular**, y con error ninguno: el error toma su lugar (D-64; bloque 9, aprobado por el usuario, 2026-12-11). Qué lleva cada hoja en cada estado está en `ELECCIONES-P9.md`, tabla de «Vuelta 2». En tableta y computadora van los renglones que se dicen abajo.
-- **La hoja común del panel** (tope de 85 % del alto en celular, ventana al centro en tableta, botones de 48 y sin ✕) llega con el **cambio aparte de piezas compartidas**, después de unir Clases, Inicio y Alumnas. El Inicio no toca la hoja ni el botón del kit; lo que cada hoja del Inicio hace por su cuenta (un renglón, textos cortos, la nota cortada con «Ver toda») sí va con el Inicio (decidido por el usuario, 2026-12-11).
+- **En celular** la hoja sube de abajo y **nunca ocupa toda la pantalla**: tope de 85 % del alto (717 px en una pantalla de 390 × 844, con la que se compara). **Toda hoja baja deslizando**, lleve ✕ o no.
+- **En tableta (de 600 a 1023 px)** es ventana al centro, nunca desde abajo, sin asa. **En computadora**, ventana al centro.
+- **Un renglón de apoyo como máximo en celular**, y con error ninguno: el error toma su lugar (D-64; bloque 9, aprobado por el usuario, 2026-12-11). Qué lleva cada hoja en cada estado está en `ELECCIONES-P9.md`, tabla de «Vuelta 2» (y la de «Vuelta 3» para la pausa). En tableta y computadora van los renglones que se dicen abajo.
+- **La ✕ solo en la hoja que no tiene otra salida** (regla nueva del usuario, 2026-12-11; reemplaza el «sin ✕» que decía esta spec). La hoja que ya trae cómo salir sin decidir («Cerrar», «Cancelar», «Ahora no», «Listo» o, aquí, «Regresar») no la lleva; la que no tiene cómo salir, sí. No se agrega «Ahora no» a ninguna hoja. Vale igual en celular, tableta y computadora. En el Inicio (bloque 9, vuelta 4, aprobada):
+
+| Hoja | Estado | ✕ |
+|---|---|---|
+| Contestar una pausa | Como abre, ya empezó, guardando, no se guardó y cargando (sus botones son «Aceptar la pausa» y «No se puede») | **Sí** |
+| Contestar una pausa | Ya no se puede aceptar («No se puede» y «Cerrar») y no cargó («Intentar de nuevo» y «Cerrar») | No |
+| «No se puede», con la nota | Todos («Enviar la respuesta» y «Regresar»; el usuario aprobó contar «Regresar» como salida) | No |
+| No se ha enterado | Todos («Ya se enteró» o «Intentar de nuevo», y «Cerrar») | No |
+| Una alumna, para celebrar | Todos («Abrir su clase» o «Abrir su ficha», y «Cerrar») | No |
+
+- **La ✕ va encima, en la esquina:** no ocupa alto ni toca el título, su ícono ni el asa, y hace lo mismo que tocar fuera. Su tamaño y lugar están en `ELECCIONES-P9.md`, «Vuelta 4», «La ✕, hoja por hoja».
+- **La hoja común del panel** (`kit/sheet.tsx`: el tope de 85 % en celular, la ventana al centro en tableta, la ✕ solo donde no hay otra salida, y los botones de 48 de `ui/button.tsx`) llega con el **cambio aparte de piezas compartidas**, después de unir Clases, Inicio y Alumnas. El Inicio no toca la hoja ni el botón del kit; hasta ese cambio, la ✕, el tope y la hoja en tableta salen como los pone hoy el kit. Lo que cada hoja del Inicio hace por su cuenta (un renglón, textos cortos, la nota cortada con «Ver toda») sí va con el Inicio (decidido por el usuario, 2026-12-11).
 - **Una hoja que no cargó:** el error va solo, «No pudimos conectar. Revisa tu internet e intenta de nuevo.», sin teléfono ni renglones, e «Intentar de nuevo» es el botón principal (bloque 9).
 
 **Una alumna, para celebrar** (bloque 4, p3 y p4, con el control «A quién tocaste»; sus estados nuevos, en el bloque 9)
@@ -417,6 +448,7 @@ Caso 11 de los casos de Fable del servidor del panel, decidido aquí.
 | `src/lib/equipo/senas.ts` (1c) | Los filtros `sin_venir` y `solo_muestra`; los días desde las reglas (`venceAvisoDias`, `sinVenirDias`, `nuevaDias`) en lugar de `VENCE_PRONTO_DIAS` y `NUEVA_DIAS`; el orden de las señas; `cuentasFiltros`. |
 | `src/lib/equipo/alumnas.ts` (1c) | La lista acepta los siete filtros y devuelve las siete cuentas. |
 | Los servicios de cancelar, cerrar un día, mover y cambiar la coach | El aviso a la coach (sección 7), en su transacción. |
+| `src/lib/equipo/dia.ts` (`diaParaEquipo`) | Una clase cancelada cuenta las reservas que se cancelaron junto con ella, para que la de la coach diga «N alumnas» (5.5); al cancelar una clase sus reservas pasan a `cancelada` y la cuenta de lugares queda en 0. Sigue sin contar en las clases, los lugares ni «Sigue…» (5.1). Con su prueba. |
 
 **Lecturas nuevas**, en `src/lib/equipo/inicio/`. Cada una lee la base, recibe la persona (`Equipo`) y `now`, solo devuelve lo que esa persona puede ver y tiene sus pruebas con fechas fijas. Lo que decide (filtros, señas, el número de una clase, el orden de las tarjetas) va en funciones puras aparte, probadas sin base. No llaman acciones ni piden la sesión: usan las funciones de `lib` (por ejemplo `listarPausas` en lugar de `pausasAction`) adaptadas a `Equipo`:
 
@@ -477,7 +509,7 @@ Las lecturas se llaman desde la página del Inicio (componente de servidor); el 
 
 **Todo lo del Inicio está dibujado** (bloque 4, p1 a p4; bloque 1, p15 y p16; el de un puesto sin clases ni alumnas, bloque 5, `iniciop`, sumado el 2026-12-08; y el bloque 9, abajo).
 
-**El bloque 9, «Inicio, lo que faltaba»,** es el dibujo vigente de lo que el Inicio programó sin dibujo aprobado: artifact Gfp9oARbbazZWKQ9PWuBKF (slug `7ee466c2-1205-4d57-bb82-750506196dba`), aprobado por el usuario el 2026-12-11 en la versión `1797015809-cd20`, con los dos cambios de su «Aprobación» (la pausa en celular vuelve a decir de qué paquete es; sin ✕ en las hojas y ventanas). Elecciones y aprobación en `research\diseno-ui-ux\panel-reservas-2026-12-05\ELECCIONES-P9.md` (repo `luma-docs`); fuente en `fuente\p9-inicio.js`, `.css` y `-conf.js`, y `p9-pantallas.html`. Trae:
+**El bloque 9, «Inicio, lo que faltaba»,** es el dibujo vigente de lo que el Inicio programó sin dibujo aprobado: artifact Gfp9oARbbazZWKQ9PWuBKF (slug `7ee466c2-1205-4d57-bb82-750506196dba`), aprobado por el usuario el 2026-12-11. **La versión que se programa es `1797020225-8628` (vuelta 5).** El camino: aprobó la vuelta 2 (`1797015809-cd20`) con dos cambios (la pausa en celular vuelve a decir de qué paquete es; la ✕), no aprobó la vuelta 3, y aprobó la vuelta 4 (`1797018876-5bd2`) con círculos chicos en «Para celebrar hoy» de computadora, «No se puede» sin ✕ y un acomodo que no necesitaba volver a ver («Hacer algo» arriba de «Te esperan» en celular y tableta, y en tableta sus atajos juntos); la vuelta 5 solo pasa ese acomodo al dibujo. La ✕ va con la regla nueva (sección 6), no con el «sin ✕» de la primera aprobación. Elecciones y aprobación en `research\diseno-ui-ux\panel-reservas-2026-12-05\ELECCIONES-P9.md` (repo `luma-docs`); fuente en `fuente\p9-inicio.js`, `.css` y `-conf.js`, y `p9-pantallas.html`. Trae:
 
 - La hoja «no se ha enterado», con todos sus casos y estados (sección 6).
 - Contestar una pausa: sus motivos, ya empezó, ya no se puede, cargando, error, la nota larga con «Ver toda» y «No se puede» con su nota (sección 6).
@@ -485,19 +517,30 @@ Las lecturas se llaman desde la página del Inicio (componente de servidor); el 
 - El error de una sola sección (sección 3).
 - Las clases de hoy: cancelada, terminadas, sin lista pasada, tarde cerrada, día cerrado, sin clases y la coach sin clase (5.5); el saludo de esos casos (5.1).
 - La semana de la coach sin clases (5.9).
-- «Para celebrar hoy»: una, muchas, sin celular, número incompleto, el segundo renglón y su clase ya terminada (5.4 y sección 6).
+- «Para celebrar hoy»: una, muchas, sin celular, número incompleto, el segundo renglón y su clase ya terminada (5.4 y sección 6); en computadora, con círculos chicos (5.4).
 - «Cómo va el estudio» con tres números (5.7).
-- El Inicio en tableta, con sus hojas como ventana al centro (sección 3).
+- El Inicio en tableta a 600, 768 y 1023, todo al centro, con sus hojas como ventana al centro (sección 3).
+- El orden de celular y tableta, con «Hacer algo» arriba de «Te esperan», y los atajos juntos en tableta (5 y 5.3).
+- La ✕, hoja por hoja (sección 6).
 - Las ligas sin raya (sección 3).
 
 Los valores (espacios, tamaños, colores, letras) de esas partes se toman de `fuente\p9-inicio.css`, y la comprobación visual se hace contra sus páginas, no contra esta spec. Su lista de lo que cambia frente a lo construido es la tabla «Lo que el dibujo cambia frente a lo construido» de `ELECCIONES-P9.md`.
 
-**La hoja común** (tope de 85 % en celular, ventana al centro en tableta, sin ✕, botones de 48) no es del Inicio: llega con el cambio aparte de piezas compartidas del panel, después de unir Clases, Inicio y Alumnas (decidido por el usuario, 2026-12-11; sección 6).
+**La hoja común** (`kit/sheet.tsx`: tope de 85 % en celular, ventana al centro en tableta, la ✕ solo donde no hay otra salida, botones de 48) no es del Inicio: llega con el cambio aparte de piezas compartidas del panel, después de unir Clases, Inicio y Alumnas (decidido por el usuario, 2026-12-11; sección 6). Nota de Fable para ese cambio: en las ventanas de tableta y computadora el botón principal va primero en el documento y se ve a la derecha, así que el tabulador llega primero a él (así en todo el panel).
+
+**Diferencias con el dibujo que se quedan** (cada una ya decidida; las que dicen «en las fotos» se le enseñan al usuario en las fotos finales):
+
+- El círculo de los atajos crece con «Más grande»; en el dibujo no (decidido por el usuario, 2026-12-11; 5.3).
+- En computadora el tabulador va primero a «Hacer algo» (columna derecha) y después a «Te esperan» (columna izquierda): no hay arreglo limpio sin `order`, que rompería el orden del lector (5).
+- El nombre de la coach que no cabe en su renglón de computadora parte en dos, sin «…» (regla de no cortar; 5.5). En las fotos.
+- En computadora de una sola columna (1024, menú abierto, «Más grande»), «Hacer algo» va antes que «Te esperan», como en celular (5). En las fotos.
+- «Cómo va el estudio» con «Más grande» a 390 mide unos 125 px, no 84 (5.7). En las fotos.
 
 Lo que la spec decide sin dibujo:
 
 - Los dos renglones de Políticas › Para seguimiento, con la hoja de número del bloque 3, y sus textos (propuesta).
 - «La mañana está cerrada.»: el bloque 9 dibuja la tarde; la mañana usa la misma pieza.
+- Las dos mitades cerradas y todas las clases canceladas una por una (5.5): textos decididos el 2026-12-11; usan las piezas del día cerrado y de «Hoy no hay clases.».
 
 No se suma nada a la lista de la 3a.
 
@@ -510,6 +553,13 @@ Van a la sección 11 de la spec 2A, con lo que hace el código mientras no respo
 - **Felicitar por WhatsApp:** ¿desde el teléfono del estudio o desde el de cada quien? (mientras: el botón abre WhatsApp en el aparato de quien lo toca).
 - **«Ya se enteró»:** ¿debe pedir cómo se le avisó (llamada o WhatsApp)? (mientras: no lo pide; queda en la bitácora quién la quitó y cuándo).
 - **Cumpleaños a la vista del equipo:** el Inicio enseña quién cumple hoy, sin edad ni año. ¿Les parece bien, o hay que decirlo en el aviso de privacidad? (mientras: se enseña así).
+
+**Abiertas para el usuario** (no van a la spec 2A; se resuelven al enseñarle las fotos finales del Inicio):
+
+- **Abierta.** En computadora de una sola columna, «Hacer algo» antes que «Te esperan» (5): lo decidió la sesión; falta que el usuario lo vea.
+- **Abierta.** El nombre de la coach que parte en dos en computadora, sin «…» (5.5): falta que lo vea.
+- **Abierta.** «Cómo va el estudio» con «Más grande» a 390: «paquetes por vencer» en tres renglones y el renglón de cuadros de unos 125 px (5.7): falta que lo vea.
+- **Abierta.** En «Tu semana» de la coach, cuando hoy no da clase, la raya de «HOY» no se ve sobre la píldora carbón (lo anotó Fable en la vuelta 4 del bloque 9, «Para mirar»; el usuario aprobó «todo como abre» sin decirlo aparte). Mientras: como el dibujo.
 
 ## 13. Lecturas de esta spec
 
@@ -532,6 +582,7 @@ Van a la sección 11 de la spec 2A, con lo que hace el código mientras no respo
    - Que abrir una clase y volver a abrir un día también le avisen a la coach.
    - Que «Nuevas» cuente por `createdAt`, también las cuentas que no terminaron sus datos.
    - Al pasar el bloque 9 a esta spec (2026-12-11): que el aviso de la publicación que falló se quite cuando una publicación sale bien; que «La mañana está cerrada.» use la pieza de la tarde.
+   - De la sesión que programó el Inicio (2026-12-11): que mientras se publica otra vez no se diga la falla anterior (5.2), y que en computadora de una sola columna «Hacer algo» vaya antes que «Te esperan» (5; se le enseña al usuario, sección 12).
    - Del Inicio de un puesto sin clases ni alumnas (5.3, 2026-12-08): su definición por permisos; que «Te esperan» sin tarjetas no se pinte ahí; el Inicio en blanco solo sin ningún permiso, y con permisos que no dan nada en el Inicio, solo «Tu panel enseña…»; el título «Tu página» solo con «Hay N cambios por publicar». Las que resolvió la sesión están también en la lectura 8 de la parte 1.
 
 ## Fuentes
