@@ -22,6 +22,7 @@ import {
   tachaParaMover,
   textoListoCoach,
   textoListoMover,
+  tiraParaMover,
 } from '@/lib/panel/clases/mover';
 
 const DIA = '2026-12-10';
@@ -72,7 +73,36 @@ describe('mover una clase (spec 6.2; moverP)', () => {
     expect(tachaParaMover(no('Esa hora ya pasó.'))).toBe(false);
     expect(tachaParaMover(null)).toBe(false);
     expect(pasaLaHora(no('Esa hora ya pasó.'))).toBe(true);
+    // Ya cerró su reserva (el servidor lo rechaza desde el bloque 8, como «Agregar una clase»): también se suelta.
+    expect(pasaLaHora(no('A esa hora ya no se puede reservar: las reservas cierran 60 minutos antes de la clase.'))).toBe(true);
     expect(pasaLaHora(si(0))).toBe(false);
+  });
+
+  describe('la tira (bloque 8, punto 10): las 16 horas, tachadas con su motivo', () => {
+    const tira = (ahora = studioInstant(DIA, '09:30'), cierraMinutos = 0, tomadas = NADA, pasadas = NADA) =>
+      tiraParaMover(seis, [seis, clase('siete', '19:00'), clase('diez', '10:00', 'cancelada')], ahora, cierraMinutos, { tomadas, pasadas });
+    const tachadas = (h: ReturnType<typeof tira>) => Object.fromEntries(h.filter((x) => !x.libre).map((x) => [x.time, x.porque]));
+
+    it('salen las 16; tachadas la que tiene hoy, las que ya pasaron y las que chocan con otra en pie (la cancelada no estorba)', () => {
+      const h = tira();
+      expect(h).toHaveLength(16);
+      expect(tachadas(h)).toEqual({ '06:00': 'paso', '07:00': 'paso', '08:00': 'paso', '09:00': 'paso', '18:00': 'la_de_hoy', '19:00': 'hay_clase' });
+      expect(quedaLibre(h, '10:00')).toBe(true);
+    });
+
+    it('las que ya cerraron su reserva también van tachadas, como en «Agregar una clase»', () => {
+      expect(tachadas(tira(studioInstant(DIA, '09:30'), 60))['10:00']).toBe('paso');
+      expect(tachadas(tira(studioInstant(DIA, '09:30'), 60))['11:00']).toBeUndefined();
+    });
+
+    it('las que el servidor rechazó mientras tanto: tomada, «ya hay clase»; pasada, «ya pasó»', () => {
+      const h = tira(undefined, 0, new Set(['12:00']), new Set(['13:00']));
+      expect(tachadas(h)).toMatchObject({ '12:00': 'hay_clase', '13:00': 'paso' });
+    });
+
+    it('otro día: solo la que tiene hoy y la que choca', () => {
+      expect(tachadas(tira(studioInstant('2026-12-09', '23:00')))).toEqual({ '18:00': 'la_de_hoy', '19:00': 'hay_clase' });
+    });
   });
 
   it('si al abrir ya no se puede mover, dice por qué; si sigue en pie, nada', () => {

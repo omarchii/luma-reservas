@@ -16,6 +16,7 @@ export function HojaDeshecho({ hoja: { renglones }, open, onOpenChange }: PropsD
     <HojaD33
       open={open}
       onOpenChange={onOpenChange}
+      sinCerrar // como el dibujo `des8`: se sale con «Entendido» (DESIGN_RULES §6, la ✕ solo donde no hay otra salida)
       finalFocus={() => document.querySelector<HTMLElement>('[data-vista="semana"] h1') ?? true}
       icono={<CircleCheck />}
       titulo="Quedó como estaba, menos esto"

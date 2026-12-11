@@ -8,12 +8,12 @@ import { closeNotifications } from '@/lib/notifications/service';
 import { readWeek, type Semana } from '@/lib/settings/hours';
 import { readState } from '@/lib/system-state';
 import { isUuid } from '@/lib/validation';
-import { HORA, UNA_POR_HORA, YA_HAY_OTRA, candadoDelDia, seEncima } from './class-move';
+import { HORA, UNA_POR_HORA, YA_HAY_OTRA, candadoDelDia, seEncima, yaNoSeReserva } from './class-move';
 import { coachShortName } from './coach-name';
 import { actorId, assertStudio, inBookingTx, lockClass, pgConstraint, type ClassRow, type StudioActor } from './core';
 import { reservaCerrada } from './decide';
 import { FUERA_DE_HORA, esHoraParaAbrir } from './huecos';
-import { getBookingRules, type BookingRules } from './rules';
+import { getBookingRules } from './rules';
 import { dayMonth, isRealDate, laHora, studioInstant } from './time';
 
 /*
@@ -28,12 +28,8 @@ import { dayMonth, isRealDate, laHora, studioInstant } from './time';
 const MIN = 60_000;
 export const DURACION_MIN = 30;
 export const DURACION_MAX = 120;
-/**
- * «A esa hora ya no se puede reservar: las reservas cierran 60 minutos antes de la clase.» Una clase abierta dentro de
- * `cierraMinutos` nacería cerrada para todas, también para el equipo (`reservaCerrada`; decisión del usuario, 2026-12-08).
- */
-export const yaNoSeReserva = (rules: Pick<BookingRules, 'cierraMinutos'>) =>
-  `A esa hora ya no se puede reservar: las reservas cierran ${rules.cierraMinutos} ${rules.cierraMinutos === 1 ? 'minuto' : 'minutos'} antes de la clase.`;
+/** Vive en `class-move.ts` desde que mover tampoco deja ir a una hora cerrada (bloque 8); se vuelve a exportar aquí. */
+export { yaNoSeReserva };
 const ES_DEL_HORARIO = 'Esa clase es del horario de siempre: no se puede deshacer. Si hace falta, cancélala.';
 const YA_RESERVADA = 'Alguien ya la reservó: ya no se puede deshacer. Si hace falta, cancélala.';
 const YA_EN_ESPERA = 'Alguien ya se anotó en su lista de espera: ya no se puede deshacer. Si hace falta, cancélala.';

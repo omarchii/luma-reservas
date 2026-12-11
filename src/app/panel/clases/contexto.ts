@@ -20,8 +20,11 @@ export type HojaDeClases =
   | { tipo: 'mover'; clase: ClaseEquipo }
   | { tipo: 'coach'; clase: ClaseEquipo }
   | { tipo: 'cerrar-dia'; dia: string }
-  /** `ids`: las que se van a abrir (`porReabrir`), para reconocer después un intento que se quedó sin respuesta. */
-  | { tipo: 'reabrir'; dia: string; parte: ParteDelDia; ids: string[] }
+  /**
+   * `ids`: las que se van a abrir (`porReabrir`), para reconocer después un intento que se quedó sin respuesta. `horas`: sus
+   * horas (`HH:MM`), que la hoja dibuja (bloque 8, punto 12).
+   */
+  | { tipo: 'reabrir'; dia: string; parte: ParteDelDia; ids: string[]; horas: string[] }
   | { tipo: 'abrir-ya'; dia: string }
   /** Lo que no regresó al «Deshacer» la semana (`des8`): se abre desde el aviso, aunque ya se esté viendo el día. */
   | { tipo: 'deshecho'; renglones: RenglonDeshecho[] };

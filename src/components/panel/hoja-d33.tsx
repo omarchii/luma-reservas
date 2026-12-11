@@ -1,6 +1,6 @@
 'use client';
 
-import { CircleAlert } from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
 import { createContext, Fragment, use, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Avatar } from '@/components/kit/avatar';
 import { Sheet, type SheetProps } from '@/components/kit/sheet';
@@ -54,6 +54,12 @@ export type HojaD33Props = {
   finalFocus?: SheetProps['finalFocus'];
   /** El id del renglón del error, para que el campo que falló lo nombre (`describedBy`). */
   idError?: string;
+  /**
+   * Sin la ✕ (`Sheet`): la hoja ya trae su «No…» para salir sin decidir (DESIGN_RULES §6). Bloque 8 (D-65): «¿Volver a
+   * abrir…?», «Agregar una clase», «Mover la clase» y «¿Quién da la clase?». Se sale con ese botón, Esc, tocando afuera o
+   * bajándola.
+   */
+  sinCerrar?: boolean;
   className?: string;
 };
 
@@ -64,7 +70,7 @@ const HojaAbierta = createContext(true);
 /** ¿La hoja de la que esto es parte sigue abierta? false mientras baja al cerrarse (lo de adentro sigue montado un momento). */
 export const useHojaAbierta = () => use(HojaAbierta);
 
-export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTituloSoloPc, alta, initialFocus, finalFocus, className, ...cuerpo }: HojaD33Props) {
+export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTituloSoloPc, alta, initialFocus, finalFocus, sinCerrar, className, ...cuerpo }: HojaD33Props) {
   const [otro, setOtro] = useState<Encabezado | null>(null);
   const escritorio = useDesktop(); // de la 2c; `null` antes de saberlo: como celular
   const e = otro ?? { icono, titulo, bajoTitulo, bajoTituloSoloPc, alta };
@@ -78,6 +84,7 @@ export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTit
       title={e.titulo}
       initialFocus={initialFocus}
       finalFocus={finalFocus}
+      sinCerrar={sinCerrar}
       description={
         verBajo ? (
           // Centrado lo pone la Sheet con ícono; 15/1.4 en letra secundaria (b1-sub, p1-linea.css:15).
@@ -185,7 +192,8 @@ export function CuerpoHojaD33({
       {error ? (
         // `key`: con cada error nuevo se vuelve a mecer (b5x-mece, p5-v2.css:231 y 252).
         <p key={error} id={idError} role="alert" className="mece flex items-start justify-center gap-2 self-center text-center text-[0.875rem] leading-[1.35] font-medium text-em">
-          <CircleAlert className="size-5 shrink-0" strokeWidth={1.8} aria-hidden />
+          {/* El triángulo de 20 (`c-err`, libre-c.css:118-119; bloque 8, J: aprobado con triángulo). */}
+          <TriangleAlert className="size-5 shrink-0" strokeWidth={1.8} aria-hidden />
           <span>{error}</span>
         </p>
       ) : (

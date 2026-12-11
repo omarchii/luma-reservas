@@ -2,12 +2,18 @@ import { and, eq, gt, isNull, lte, or, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer, waitlistEntry } from '@/db/schema';
 import { freeReformers } from '@/lib/booking/core';
+import { getBookingRules } from '@/lib/booking/rules';
 import { isUuid } from '@/lib/validation';
 import type { Equipo } from './acceso';
+import { coachesSinCuenta } from './avisos-coach';
 import { diaParaEquipo, type ClaseEquipo } from './dia';
 
-/** `avisara`: a cuántas les avisaría moverla ahora. */
-export type ParaMover = { delDia: ClaseEquipo[]; avisara: { alumnas: number; enEspera: number } };
+/**
+ * `avisara`: a cuántas les avisaría moverla ahora. `sinCuenta`: su coach no tiene cuenta activa, así que no le llega «Tu
+ * clase pasó a…» («… avísale tú.», bloque 8, punto 13). `cierraMinutos`: cuánto antes cierra la reserva, para tachar en la
+ * tira las horas que ya cerraron (`tiraParaMover`; el servidor tampoco deja moverla ahí).
+ */
+export type ParaMover = { delDia: ClaseEquipo[]; avisara: { alumnas: number; enEspera: number }; sinCuenta: boolean; cierraMinutos: number };
 
 /**
  * Lo que pide la hoja «Mover la clase»: las clases de su día (para saber qué horas chocan) y a cuántas se les avisaría, con
@@ -18,10 +24,12 @@ export type ParaMover = { delDia: ClaseEquipo[]; avisara: { alumnas: number; enE
  */
 export async function paraMover(db: DbOrTx, e: Equipo, classId: string, now: Date): Promise<ParaMover> {
   const nada = { alumnas: 0, enEspera: 0 };
-  const [c] = isUuid(classId) ? await db.select({ dia: classSession.localDate }).from(classSession).where(eq(classSession.id, classId)) : [];
-  if (!c) return { delDia: [], avisara: nada };
+  const { cierraMinutos } = await getBookingRules(db);
+  const [c] = isUuid(classId) ? await db.select({ dia: classSession.localDate, coachId: classSession.coachId }).from(classSession).where(eq(classSession.id, classId)) : [];
+  if (!c) return { delDia: [], avisara: nada, sinCuenta: false, cierraMinutos };
   const delDia = await diaParaEquipo(db, e, c.dia, now);
-  if (!delDia.some((x) => x.id === classId)) return { delDia, avisara: nada };
+  if (!delDia.some((x) => x.id === classId)) return { delDia, avisara: nada, sinCuenta: false, cierraMinutos };
+  const sinCuenta = (await coachesSinCuenta(db, [c.coachId])).has(c.coachId);
   const cuantas = sql<number>`count(*)::int`;
   const [lugar] = await db
     .select({ n: cuantas })
@@ -38,5 +46,5 @@ export async function paraMover(db: DbOrTx, e: Equipo, classId: string, now: Dat
     .innerJoin(reformer, eq(reformer.id, waitlistEntry.reformerId))
     .where(and(eq(waitlistEntry.classId, classId), eq(waitlistEntry.status, 'ofrecida'), lte(waitlistEntry.offerExpiresAt, now), eq(reformer.inUse, false)));
   const vuelven = sinReformer.n > 0 && (await freeReformers(db, classId)).length === 0 ? sinReformer.n : 0;
-  return { delDia, avisara: { alumnas: lugar.n, enEspera: fila.n + vuelven } };
+  return { delDia, avisara: { alumnas: lugar.n, enEspera: fila.n + vuelven }, sinCuenta, cierraMinutos };
 }

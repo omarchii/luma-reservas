@@ -5,7 +5,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock('@/components/kit/undo-toast', () => ({ showUndo: vi.fn() }));
 // La `Sheet` de verdad va en un portal, que sin navegador no pinta nada: aquí solo interesa la clase que le pasa la hoja.
-vi.mock('@/components/kit/sheet', () => ({ Sheet: ({ className, children }: { className?: string; children?: ReactNode }) => <div data-hoja="" className={className}>{children}</div> }));
+vi.mock('@/components/kit/sheet', () => ({
+  Sheet: ({ className, children, sinCerrar }: { className?: string; children?: ReactNode; sinCerrar?: boolean }) => (
+    <div data-hoja="" data-sin-cerrar={sinCerrar || undefined} className={className}>
+      {children}
+    </div>
+  ),
+}));
 
 import { toast } from 'sonner';
 import { showUndo } from '@/components/kit/undo-toast';
@@ -57,6 +63,23 @@ describe('la hoja D-33', () => {
     expect(enOrden(html, ['BOLETO', 'ELEGIDO', 'No se pudo reservar', 'Reservar'])).toBe(true);
     // Se mece una vez (.mece de la 3d, 4.3) y lo anuncia el lector.
     expect(html).toMatch(/<p[^>]*role="alert"[^>]*class="[^"]*\bmece\b/);
+  });
+
+  it('el error lleva el triángulo, no el círculo (bloque 8, J: `c-err`, 20 de ícono, 8 de espacio, 14 en tierra)', () => {
+    const html = renderToStaticMarkup(<CuerpoHojaD33 error="No se pudo mover. Vuelve a intentar." botones={null} />);
+    const alerta = html.match(/<p[^>]*role="alert"[^>]*>[\s\S]*?<\/p>/)![0];
+    expect(alerta).toContain('lucide-triangle-alert');
+    expect(alerta).not.toContain('circle-alert');
+    expect(alerta).toMatch(/class="[^"]*\bgap-2\b[^"]*text-\[0\.875rem\][^"]*font-medium text-em/);
+    expect(alerta).toMatch(/<svg[^>]*class="[^"]*\bsize-5\b/);
+  });
+
+  it('la ✕ se quita solo si se pide (`sinCerrar`): sin él, la hoja la conserva', () => {
+    const hoja = (sinCerrar?: boolean) => renderToStaticMarkup(<HojaD33 open onOpenChange={() => {}} icono={<svg />} titulo="x" sinCerrar={sinCerrar} botones={null} />);
+    expect(hoja(true)).toContain('data-sin-cerrar="true"');
+    expect(hoja()).not.toContain('data-sin-cerrar');
+    // No se cuela al cuerpo como atributo.
+    expect(hoja(true).match(/sin-?cerrar/gi)).toHaveLength(1);
   });
 
   it('el renglón chico: ícono en tierra y una frase al centro (b1-pie)', () => {

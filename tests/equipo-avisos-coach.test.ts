@@ -5,7 +5,7 @@ import { classSession, notification, studentNotification, teamMember, user } fro
 import { cancelClass, closeDay } from '@/lib/booking/class-cancel';
 import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
 import { runBookingTick } from '@/lib/booking/clock';
-import { ESPERA_AVISO_EXTRA_MIN, avisarCoach, avisarExtras, avisosDe, type CambioDeClase } from '@/lib/equipo/avisos-coach';
+import { ESPERA_AVISO_EXTRA_MIN, avisarCoach, avisarExtras, avisosDe, coachesSinCuenta, cuentaDeCoach, type CambioDeClase } from '@/lib/equipo/avisos-coach';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, at, fillClass, makeClass, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -109,6 +109,19 @@ describe('a quién le llega', () => {
     await db.update(teamMember).set({ removedAt: NOW }).where(eq(teamMember.id, studio.coachId));
     await cancelClass(db, SISTEMA, { classId: await makeClass(db, studio, '2026-12-11', '09:00') }, NOW);
     expect(await db.select().from(notification).where(and(eq(notification.userId, coach.id)))).toHaveLength(0);
+  });
+
+  it('quiénes no tienen cuenta (a quién no le llega): sin cuenta, con la cuenta desactivada o quitada del equipo; la misma regla que `cuentaDeCoach`', async () => {
+    const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
+    const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 3 }).returning({ id: teamMember.id });
+    const cuentaRoss = await makeEquipo(db, 'coach', { coachId: ross.id });
+    await makeEquipo(db, 'coach', { coachId: mary.id });
+    expect(await coachesSinCuenta(db, [studio.coachId, ross.id, mary.id])).toEqual(new Set([studio.coachId]));
+    await db.update(user).set({ active: false }).where(eq(user.id, cuentaRoss.id));
+    await db.update(teamMember).set({ removedAt: NOW }).where(eq(teamMember.id, mary.id));
+    expect(await coachesSinCuenta(db, [studio.coachId, ross.id, mary.id])).toEqual(new Set([studio.coachId, ross.id, mary.id]));
+    for (const id of [studio.coachId, ross.id, mary.id]) expect(await cuentaDeCoach(db, id)).toBeNull();
+    expect(await coachesSinCuenta(db, [])).toEqual(new Set());
   });
 
   it('si el cambio falla, el aviso no queda (va en la misma transacción)', async () => {

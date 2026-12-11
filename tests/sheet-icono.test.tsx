@@ -17,9 +17,9 @@ vi.mock('@base-ui/react/dialog', () => {
   return { Dialog: { Root: Pasa, Portal: Pasa, Backdrop: () => null, Popup: Parte('div'), Title: Parte('h2'), Description: Parte('p'), Close: Parte('button') } };
 });
 
-const pinta = (icon?: ReactNode) =>
+const pinta = (icon?: ReactNode, sinCerrar?: boolean) =>
   renderToStaticMarkup(
-    <Sheet open onOpenChange={() => {}} title="Reservar por una alumna" description="Le avisamos." icon={icon}>
+    <Sheet open onOpenChange={() => {}} title="Reservar por una alumna" description="Le avisamos." icon={icon} sinCerrar={sinCerrar}>
       contenido
     </Sheet>,
   );
@@ -46,6 +46,14 @@ describe('el encabezado de la hoja', () => {
       const orden = ['Reservar por una alumna', 'Le avisamos.', 'aria-label="Cerrar"', 'contenido'].map((s) => html.indexOf(s));
       expect(orden).toEqual([...orden].sort((a, b) => a - b));
       expect(orden).not.toContain(-1);
+    }
+  });
+
+  it('`sinCerrar` (DESIGN_RULES §6, la hoja que ya trae su «No…»): sin ✕, con ícono o sin él; la manija para bajarla se queda', () => {
+    for (const html of [pinta(undefined, true), pinta(<svg />, true)]) {
+      expect(html).not.toContain('aria-label="Cerrar"');
+      expect(html).toContain('cursor-grab');
+      expect(html.indexOf('Reservar por una alumna')).toBeLessThan(html.indexOf('contenido'));
     }
   });
 });

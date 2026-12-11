@@ -9,8 +9,8 @@ import { deliverPending, type DeliveryDeps } from '@/lib/avisos/entrega';
 import { deliverableUntil } from '@/lib/avisos/vigencia';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
-import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
-import { balanceOf, notifyStudent } from '@/lib/booking/core';
+import { changeClassCoach, moveClass, moveClassInTx } from '@/lib/booking/class-move';
+import { balanceOf, inBookingTx, lockClass, notifyStudent } from '@/lib/booking/core';
 import { moveBooking } from '@/lib/booking/move';
 import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
@@ -93,7 +93,7 @@ describe('mover una clase', () => {
     expect(n).toMatchObject({ studentId: sofia, title: 'Cambió la hora de la clase', body: 'La clase en la que esperas lugar ahora es el Mié 25 nov · 9:00 AM con Gaby. Sigues en la lista.' });
   });
 
-  it('una oferta en pie: si la reserva ya quedó cerrada con la hora nueva, vuelve a esperar con su turno y sin «Se acabó el tiempo»', async () => {
+  it('una oferta en pie: si la reserva ya quedó cerrada con la hora nueva (solo el horario de siempre llega ahí), vuelve a esperar con su turno y sin «Se acabó el tiempo»', async () => {
     await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 60 } });
     const tarde = await makeClass(db, studio, '2026-11-26', '18:00');
     const enTarde = await fillClass(db, tarde, NOW);
@@ -103,7 +103,11 @@ describe('mover una clase', () => {
     await cancelBooking(db, alumna(enTarde[0].studentId), { studentId: enTarde[0].studentId, bookingId: enTarde[0].bookingId }, at('2026-11-26', '08:00'));
     expect((await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, entryId)))[0].status).toBe('ofrecida');
     // (El 26, para no chocar con `cls`, que es el 25 a las 8:00.) A las 8:10 se mueve a las 9:00: con 60 min de cierre, la reserva ya cerró (8:00).
-    await moveClass(db, SISTEMA, { classId: tarde, time: '09:00' }, at('2026-11-26', '08:10'));
+    // A mano (desde Clases) ya no se puede (bloque 8, duda 1 del 2026-12-11); el horario de siempre sí la mueve (`manual: false`).
+    await expect(moveClass(db, SISTEMA, { classId: tarde, time: '09:00' }, at('2026-11-26', '08:10'))).rejects.toThrow(
+      'A esa hora ya no se puede reservar: las reservas cierran 60 minutos antes de la clase.',
+    );
+    await inBookingTx(db, async (tx) => moveClassInTx(tx, SISTEMA, await lockClass(tx, tarde), '09:00', at('2026-11-26', '08:10'), { manual: false }));
     expect((await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, entryId)))[0]).toMatchObject({ status: 'esperando', reformerId: null, offerExpiresAt: null });
     expect((await db.select().from(studentNotification)).filter((x) => x.kind === 'tiempo_acabado')).toHaveLength(0);
   });

@@ -15,7 +15,6 @@ import type { ClaseEquipo } from '@/lib/equipo/dia';
 import {
   NADA_QUE_CERRAR,
   OPCIONES_PARTE,
-  VUELVEN_VACIAS,
   botonCerrar,
   botonReabrir,
   empezadas,
@@ -27,6 +26,7 @@ import {
   yaEmpezo,
   type Parte,
 } from '@/lib/panel/clases/cerrar';
+import { APOYO_REABRIR } from '@/lib/panel/clases/apoyo';
 import { turnosDe } from '@/lib/panel/clases/dia';
 import { cn } from '@/lib/utils';
 import { diaAction } from './actions';
@@ -39,7 +39,7 @@ import { useLoDeAtras } from './use-reloj';
 /** «Cerrar este día» y «Volver a abrir…» (bloque 1, `cerrarP`, p1-linea.js:340-358; spec 6.2). */
 export function HojaCerrarDia({ hoja, open, onOpenChange }: PropsDeHoja<'cerrar-dia' | 'reabrir'>) {
   return hoja.tipo === 'reabrir' ? (
-    <Reabrir dia={hoja.dia} parte={hoja.parte} ids={hoja.ids} open={open} onOpenChange={onOpenChange} />
+    <Reabrir dia={hoja.dia} parte={hoja.parte} ids={hoja.ids} horas={hoja.horas} open={open} onOpenChange={onOpenChange} />
   ) : (
     <Cerrar dia={hoja.dia} open={open} onOpenChange={onOpenChange} />
   );
@@ -198,7 +198,11 @@ export function PreguntaCerrar({ dia, leidas, guardado }: { dia: string; leidas:
           className="lg:self-center"
         />
       ) : null}
-      <DiaDibujado clases={clases} cerradas={ids} ahora={ahora} />
+      <DiaDibujado
+        horas={clases
+          .filter((c) => c.status === 'programada')
+          .map((c) => ({ id: c.id, time: c.time, sale: ids.includes(c.id), empezo: c.startsAt.getTime() <= ahora.getTime() }))}
+      />
       <NumerosGrandes enFila>
         <NumeroGrande valor={pasa.clases} etiqueta={pasa.clases === 1 ? 'clase se cancela' : 'clases se cancelan'} icono={<CalendarX />} />
         {pasa.recuperan > 0 ? (
@@ -236,21 +240,25 @@ function NadaQueCerrar({ guardado, enfocar }: { guardado: Guardado; enfocar: boo
   );
 }
 
+/** Una hora del día dibujado: `sale`, se cancela (tachada); `empezo`, ya empezó y se queda (su raya en tierra). */
+type HoraDibujada = { id: string; time: string; sale?: boolean; empezo?: boolean };
+
 /**
- * El día dibujado (`b1-td`, p1-linea.css:121-126): sus clases en pie por turno; las que se cancelan, sin fondo y tachadas; la que ya
- * empezó, con su raya en tierra. El tachado es una raya que crece (200 ms); con movimiento reducido sale de una vez. Los lugares de
- * 48 se aprietan si la hoja es angosta o la letra grande, y con menos los turnos van uno sobre otro. Lo mismo lo dicen los números
- * y los renglones, así que el lector no lo lee.
+ * El día dibujado (`b1-td`, p1-linea.css:121-126): las horas por turno; las que se cancelan, sin fondo y tachadas; la que ya
+ * empezó, con su raya en tierra. Al cerrar, todas las del día en pie; al volver a abrir, solo las que regresan, enteras (bloque 8,
+ * `reabrir8`). El tachado es una raya que crece (200 ms); con movimiento reducido sale de una vez. Los lugares de 48 se aprietan si
+ * la hoja es angosta o la letra grande, y con menos los turnos van uno sobre otro. Lo mismo lo dicen los números, los renglones o
+ * el título, así que el lector no lo lee.
  */
-function DiaDibujado({ clases, cerradas, ahora }: { clases: readonly ClaseEquipo[]; cerradas: readonly string[]; ahora: Date }) {
+function DiaDibujado({ horas }: { horas: readonly HoraDibujada[] }) {
   return (
     <div aria-hidden data-dia-dibujado className="@container">
       <div className="flex justify-center gap-x-[1.125rem] gap-y-2.5 @max-[16.5rem]:flex-wrap">
-        {turnosDe(clases.filter((c) => c.status === 'programada')).map(({ turno, clases: suyas }) => (
+        {turnosDe(horas).map(({ turno, clases: suyas }) => (
           <div key={turno} className="grid min-w-0 grid-cols-[repeat(3,minmax(0,3rem))] gap-1.5">
             <p className="col-span-full text-center text-[0.75rem] font-semibold tracking-[.14em] text-muted-ink uppercase">{turno === 'manana' ? 'Mañana' : 'Tarde'}</p>
             {suyas.map((c) => {
-              const sale = cerradas.includes(c.id);
+              const sale = !!c.sale;
               return (
                 <span
                   key={c.id}
@@ -260,7 +268,7 @@ function DiaDibujado({ clases, cerradas, ahora }: { clases: readonly ClaseEquipo
                     'grid h-10 place-items-center rounded-[0.875rem] text-[0.9375rem] font-medium @max-[18.5rem]:text-[0.8125rem]',
                     sale
                       ? 'text-muted-ink shadow-[inset_0_0_0_1px_var(--line-2)]'
-                      : c.startsAt.getTime() <= ahora.getTime()
+                      : c.empezo
                         ? 'bg-surface shadow-[var(--sh-card),inset_0_-2.5px_0_var(--em)]'
                         : 'bg-surface shadow-card',
                   )}
@@ -284,10 +292,12 @@ function DiaDibujado({ clases, cerradas, ahora }: { clases: readonly ClaseEquipo
 }
 
 /**
- * «¿Volver a abrir…?» (spec 6.2; sin dibujo: la forma de D-33 con lo que dice la spec). Las clases vuelven vacías: a nadie se le
- * vuelve a reservar ni se le avisa. Pide `clases.abrir` (la entrada solo sale con él y el servidor lo vuelve a revisar).
+ * «¿Volver a abrir…?» (spec 6.2; bloque 8, `reabrir8`, D-65): las horas que regresan con la pieza de «¿Cerrar el día?», un solo
+ * renglón de apoyo (si falla, el error en su lugar, D-54) y sin ✕: se sale con «No, dejarlo cerrado», Esc, tocando afuera o
+ * bajándola. Las clases vuelven vacías: a nadie se le vuelve a reservar ni se le avisa. Pide `clases.abrir` (la entrada solo sale
+ * con él y el servidor lo vuelve a revisar).
  */
-function Reabrir({ dia, parte, ids, open, onOpenChange }: Abierta & { dia: string; parte: Parte; ids: string[] }) {
+function Reabrir({ dia, parte, ids, horas, open, onOpenChange }: Abierta & { dia: string; parte: Parte; ids: string[]; horas: string[] }) {
   const { ventana } = useContextoDeClases();
   const [guardado, finalFocus] = useGuardado(dia, open, onOpenChange);
   const [error, setError] = useState<string | null>(null);
@@ -299,32 +309,33 @@ function Reabrir({ dia, parte, ids, open, onOpenChange }: Abierta & { dia: strin
     empezar(() => alConfirmarReabrir({ ...cual, ids }, { ...guardado, error: setError }));
   };
   return (
-    <HojaD33
-      open={open}
-      onOpenChange={onOpenChange}
-      finalFocus={finalFocus}
-      icono={<LockOpen />}
-      titulo={tituloReabrir(cual)}
-      apoyo={[
-        <Pie key="vacias" icono={<Users />}>
-          {VUELVEN_VACIAS}
-        </Pie>,
-      ]}
-      error={error}
-      botones={
-        <BotonesHoja
-          principal={
-            <Button onClick={reabrir} loading={guardando}>
-              {guardando ? 'Abriendo…' : botonReabrir(parte)}
-            </Button>
-          }
-          secundario={
-            <Button variant="outline" onClick={guardado.cerrar} disabled={guardando}>
-              No, dejarlo cerrado
-            </Button>
-          }
-        />
-      }
-    />
+    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} sinCerrar icono={<LockOpen />} titulo={tituloReabrir(cual)} botones={null}>
+      <CuerpoHojaD33
+        // En celular, 14 entre las piezas, como al cerrar (`.b1-h:has(.b1-td)`, p1-linea.css:204).
+        className="max-lg:gap-3.5"
+        apoyo={[
+          <Pie key="vacias" icono={<Users />}>
+            {APOYO_REABRIR}
+          </Pie>,
+        ]}
+        error={error}
+        botones={
+          <BotonesHoja
+            principal={
+              <Button onClick={reabrir} loading={guardando}>
+                {guardando ? 'Abriendo…' : botonReabrir(parte)}
+              </Button>
+            }
+            secundario={
+              <Button variant="outline" onClick={guardado.cerrar} disabled={guardando}>
+                {parte === 'dia' ? 'No, dejarlo cerrado' : 'No, dejarla cerrada'}
+              </Button>
+            }
+          />
+        }
+      >
+        <DiaDibujado horas={horas.map((time) => ({ id: time, time }))} />
+      </CuerpoHojaD33>
+    </HojaD33>
   );
 }

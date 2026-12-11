@@ -92,7 +92,7 @@ export function VistaDia({ dia, clases, error, claseAbierta }: VistaDiaProps) {
   const enPie = aLaVista.some((c) => c.status === 'programada');
   const porEmpezar = laQueSigue(aLaVista, ahora);
   const cierre = clases ? cierreVigente(clases, ahora) : null;
-  const porAbrirDeNuevo = clases ? porReabrir(clases, 'dia', ahora).map((c) => c.id) : [];
+  const porAbrirDeNuevo = clases ? porReabrir(clases, 'dia', ahora) : [];
   // Solo si queda una por empezar: las demás no se cancelan (`closeDay`: «Ese día ya no tiene clases por cancelar.»).
   const puedeCerrar = !yendoA && !error && porEmpezar !== null && cierre !== 'dia' && estado !== 'pasado' && permisos.has('clases.cancelar') && !esCoach;
 
@@ -145,7 +145,7 @@ export function VistaDia({ dia, clases, error, claseAbierta }: VistaDiaProps) {
             puedeAbrir &&
             // Si ya no queda cuál abrir (empezaron todas, o su coach ya no da clases), aún se puede agregar otra.
             (porAbrirDeNuevo.length > 0 ? (
-              <Button variant="secondary" aria-haspopup="dialog" onClick={() => abrir({ tipo: 'reabrir', dia, parte: 'dia', ids: porAbrirDeNuevo })}>
+              <Button variant="secondary" aria-haspopup="dialog" onClick={() => abrir({ tipo: 'reabrir', dia, parte: 'dia', ids: porAbrirDeNuevo.map((c) => c.id), horas: porAbrirDeNuevo.map((c) => c.time) })}>
                 Volver a abrir el día
               </Button>
             ) : (
@@ -307,7 +307,7 @@ function AvisoDeCierre({ dia, clases, estado, puedeAbrir }: Pick<LasClasesProps,
   const { ahora } = useContextoDeClases();
   const parte = cierreVigente(clases, ahora);
   if (!parte) return null;
-  const ids = porReabrir(clases, parte, ahora).map((c) => c.id);
+  const vuelven = porReabrir(clases, parte, ahora);
   const esta = estado === 'pasado' ? 'estuvo' : 'está';
   const desde = parte === 'dia' ? cerradoDesde(clases) : null;
   const este = estado === 'hoy' ? 'Hoy' : `El ${elDia(dia)}`;
@@ -321,12 +321,12 @@ function AvisoDeCierre({ dia, clases, estado, puedeAbrir }: Pick<LasClasesProps,
       <Lock aria-hidden className="mt-0.5 size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
       <span>
         {AVISO[parte].texto}{' '}
-        {puedeAbrir && ids.length > 0 && (
+        {puedeAbrir && vuelven.length > 0 && (
           <button
             type="button"
             aria-label={AVISO[parte].volver}
             aria-haspopup="dialog"
-            onClick={() => abrir({ tipo: 'reabrir', dia, parte, ids })}
+            onClick={() => abrir({ tipo: 'reabrir', dia, parte, ids: vuelven.map((c) => c.id), horas: vuelven.map((c) => c.time) })}
             // Dentro de la frase: en 600 y sin raya (D-61); el `after` le da sus 44 de alto para el dedo.
             className="relative rounded-sm font-semibold whitespace-nowrap decoration-(--line-2) decoration-1 underline-offset-4 outline-none transition-[color,opacity] duration-200 after:absolute after:-inset-x-1 after:-inset-y-3 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid active:opacity-60 motion-reduce:transition-none lg:font-medium lg:hover:text-em lg:hover:underline"
           >

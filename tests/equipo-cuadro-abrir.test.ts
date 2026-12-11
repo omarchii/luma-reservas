@@ -131,6 +131,25 @@ describe('el cuadro «Abrir una clase» de un día (bloque 6, abrir6)', () => {
     expect(libres(await leer('2026-11-25', at('2026-11-25', '17:30')))).toEqual(['19:00', '20:00', '21:00']);
   });
 
+  it('cada tachada dice por qué, para la tira (bloque 8): «ya pasó» (también si ya cerró su reserva) o «ya hay clase»', async () => {
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 60 } });
+    await makeClass(db, studio, '2026-11-25', '20:00');
+    const c = await leer('2026-11-25', at('2026-11-25', '17:30'));
+    const porque = Object.fromEntries(c.horas.map((h) => [h.time, h.porque]));
+    expect(porque).toMatchObject({ '06:00': 'paso', '17:00': 'paso', '18:00': 'paso', '19:00': null, '20:00': 'hay_clase', '21:00': null });
+    expect(c.horas.every((h) => h.libre === (h.porque === null))).toBe(true);
+  });
+
+  it('cada coach dice si tiene cuenta: sin cuenta activa no le llega el aviso y la hoja dice «avísale tú» (bloque 8, punto 13)', async () => {
+    const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
+    await makeEquipo(db, 'coach', { coachId: ross.id });
+    const c = await leer(VIERNES);
+    expect(c.coaches.map((x) => [x.short, x.sinCuenta])).toEqual([
+      ['Gaby', true],
+      ['Ross', false],
+    ]);
+  });
+
   it('«hoy» es el día de Cancún: a las 19:30 del miércoles (ya jueves en UTC) el miércoles aún se abre, desde las 8:00 PM', async () => {
     const noche = at('2026-11-25', '19:30'); // 00:30 UTC del 26
     expect(libres(await leer('2026-11-25', noche))).toEqual(['20:00', '21:00']);

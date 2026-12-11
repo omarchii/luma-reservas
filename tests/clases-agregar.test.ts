@@ -5,15 +5,15 @@ import type { CuadroAbrir } from '@/lib/equipo/cuadro-abrir';
 import { SERVER_ERROR } from '@/lib/messages';
 import {
   coachDelTurno, conTachadas, deSiempreLibres, errorAlAgregar, etiquetaHora, horaInicial, noSeAgrego, otraAbierta, otrasHoras, pieTachadas, puedeSerLaTuya, queDa,
-  tachaLaHora, textoDa, textoListoAgregar,
+  tachaComo, tachaLaHora, textoDa, textoListoAgregar,
 } from '@/lib/panel/clases/agregar';
 
 const SIEMPRE = ['08:00', '09:00', '10:00', '18:00', '19:00', '20:00'];
-const coach = (id: string, short: string) => ({ id, name: short, short, first: short, photo: null });
+const coach = (id: string, short: string) => ({ id, name: short, short, first: short, photo: null, sinCuenta: false });
 /** Un día como el de `agregar` en las pruebas de navegador: su clase de las 6:00 PM está cancelada (hueco de siempre). */
 const cuadro = (ocupadas: string[], turnos: Pick<CuadroAbrir, 'manana' | 'tarde'> = { manana: 'gaby', tarde: 'andrea' }): CuadroAbrir => ({
   fecha: '2026-12-10',
-  horas: HORAS_PARA_ABRIR.map((time) => ({ time, deSiempre: SIEMPRE.includes(time), libre: !ocupadas.includes(time) })),
+  horas: HORAS_PARA_ABRIR.map((time) => ({ time, deSiempre: SIEMPRE.includes(time), libre: !ocupadas.includes(time), porque: ocupadas.includes(time) ? ('hay_clase' as const) : null })),
   ...turnos,
   coaches: [coach('gaby', 'Gaby'), coach('andrea', 'Andrea'), coach('vero', 'Vero')],
   cupo: 5,
@@ -87,7 +87,24 @@ describe('agregar una clase (spec 6.2, abrir6)', () => {
     expect(tachaLaHora({ message: 'No encontramos a esa coach.' })).toBe(false);
     const t = conTachadas(conHueco.horas, new Set(['18:00']));
     expect(deSiempreLibres(t)).toEqual([]);
-    expect(t.find((h) => h.time === '18:00')).toMatchObject({ libre: false, deSiempre: true });
+    expect(t.find((h) => h.time === '18:00')).toMatchObject({ libre: false, deSiempre: true, porque: 'hay_clase' });
+  });
+
+  it('la tira dice por qué la tachó el servidor: otra clase, «ya hay clase»; ya pasó o ya cerró, «ya pasó» (bloque 8)', () => {
+    expect(tachaComo({ message: alguienAbrio('18:00'), field: 'time' })).toBe('hay_clase');
+    expect(tachaComo({ message: yaNoSeReserva({ cierraMinutos: 60 }) })).toBe('paso');
+    expect(tachaComo({ message: 'Esa hora ya pasó.' })).toBe('paso');
+    expect(tachaComo({ message: 'No encontramos a esa coach.' })).toBeNull();
+    const t = conTachadas(conHueco.horas, new Set(['18:00']), new Set(['07:00']));
+    expect(t.find((h) => h.time === '07:00')).toMatchObject({ libre: false, porque: 'paso' });
+    expect(t.find((h) => h.time === '18:00')).toMatchObject({ libre: false, porque: 'hay_clase' });
+  });
+
+  it('la tira abre en la primera hora de siempre libre; sin ninguna, sin hora («Elige la hora»; bloque 8, punto 9)', () => {
+    // Libres de siempre: solo las 18:00 (las 8, 9, 10, 19 y 20 ya tienen clase); las 6:00 está libre pero no es de siempre.
+    expect(horaInicial(conHueco.horas)).toBe('18:00');
+    expect(horaInicial(cuadro(['08:00']).horas)).toBe('09:00');
+    expect(horaInicial(lleno.horas)).toBeNull();
   });
 
   it('el «Listo» (con «hoy» si es hoy)', () => {
