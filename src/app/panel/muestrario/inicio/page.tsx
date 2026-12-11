@@ -8,7 +8,7 @@ import { ErrorDelDia } from '../../inicio/error-del-dia';
 import { FormaDelDia } from '../../inicio/formas';
 import { HacerAlgo } from '../../inicio/hacer-algo';
 import { ErrorDeSeccion } from '../../inicio/seccion';
-import { TeEsperan } from '../../inicio/te-esperan';
+import { ListaTeEsperan, TeEsperan } from '../../inicio/te-esperan';
 import { titulosDeClases } from '../../inicio/titulos';
 import { puertaDelMuestrario } from '../datos';
 import { ClasesDeMuestra } from './clases';
@@ -40,7 +40,11 @@ const conHoja = (hoy: string, now: Date): Tarjeta[] => [
  * mismo, con tres clases que cambiaron). `hojas`: lo mismo, con tres tarjetas cuya hoja ya no aplica; `hojas-armadas`: las
  * hojas de «Te esperan» con datos armados (hojas-armadas.tsx). `numeros` y `sin-seguimiento`: los números con datos armados
  * (numeros-armados.tsx). `celebrar`, `celebrar-una` y `celebrar-muchas`: «Para celebrar hoy», también armado
- * (muestra-celebrar.tsx). El Inicio no lleva nada de prueba.
+ * (muestra-celebrar.tsx). `publicar-fallo` y `publicar-fallo-sin`: «Te esperan» con la última publicación fallida, con
+ * tres cambios pendientes y sin ninguno (tarjetas de `hojas`; «Revisar» abre lo de siempre). El Inicio no lleva nada de prueba.
+ *
+ * Donde salen «Hacer algo» y «Te esperan», van en el orden del Inicio (dia.tsx; ELECCIONES-P9, vuelta 5): en celular y
+ * tableta «Hacer algo» primero, también en el documento; en computadora «Te esperan» a la izquierda y «Hacer algo» a la derecha.
  */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await puertaDelMuestrario();
@@ -56,14 +60,24 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   if (estado === 'clases') return <ErrorDeSeccion seccion="clases" {...titulosDeClases('estudio')} mensaje={GENERIC_ERROR} quien="estudio" permisos={permisos} />;
   if (estado === 'te-esperan') return <ErrorDeSeccion seccion="te-esperan" titulo="Te esperan" mensaje={GENERIC_ERROR} quien="estudio" permisos={permisos} />;
   if (estado === 'hojas-armadas') return <HojasArmadas />;
-  if (estado === 'aldia' || estado === 'cambios' || estado === 'hojas') {
+  if (estado === 'aldia' || estado === 'cambios' || estado === 'hojas' || estado === 'publicar-fallo' || estado === 'publicar-fallo-sin') {
     const hoy = studioDate(now);
     const esCoach = member.permissions.has('clases.ver_propias') && !member.permissions.has('clases.ver_todas');
     const circulos = circulosDe({ permisos: member.permissions, destinos: { clases: true, alumnas: true, alta: true }, conFicha: esCoach, hoy, sigue: esCoach ? { id: '0', localDate: hoy } : null });
+    const datos = estado === 'cambios' ? cambios(hoy, now) : estado === 'aldia' ? [] : conHoja(hoy, now);
+    const props = { datos, quien: 'estudio', permisos, ahora: now } as const;
     return (
       <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_23.25rem] lg:items-start lg:gap-6">
-        <TeEsperan datos={estado === 'cambios' ? cambios(hoy, now) : estado === 'hojas' ? conHoja(hoy, now) : []} quien="estudio" permisos={permisos} ahora={now} />
-        <HacerAlgo circulos={circulos} hoy={hoy} dias={[hoy]} permisos={permisos} />
+        <div className="min-w-0 lg:col-start-2 lg:row-start-1">
+          <HacerAlgo circulos={circulos} hoy={hoy} dias={[hoy]} permisos={permisos} />
+        </div>
+        <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+          {estado === 'publicar-fallo' || estado === 'publicar-fallo-sin' ? (
+            <ListaTeEsperan {...props} publicar={{ tipo: 'publicar', cuantos: estado === 'publicar-fallo' ? 3 : 0, fallo: true, createdAt: null }} />
+          ) : (
+            <TeEsperan {...props} />
+          )}
+        </div>
       </div>
     );
   }

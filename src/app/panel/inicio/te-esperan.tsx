@@ -1,25 +1,24 @@
 'use client';
 
-import { Check, Clock, Globe, Pencil, Phone, type LucideIcon } from 'lucide-react';
+import { Check, Clock, Globe, Pencil, Phone, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
-import { useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition } from 'react';
 import { Copo } from '@/components/alumna/copo';
 import { Arco } from '@/components/kit/arco';
-import { FieldMessage } from '@/components/kit/field-message';
 import { avisarListo } from '@/components/panel/listo';
 import { usePublish } from '@/components/publish/publish-provider';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { DESKTOP_MQ } from '@/lib/breakpoints';
 import { CURVA_UI } from '@/lib/curva';
 import { hrefDeClase } from '@/lib/equipo/inicio/enlaces';
 import type { Tarjeta } from '@/lib/equipo/inicio/te-esperan';
-import { NETWORK_ERROR } from '@/lib/messages';
 import { cn } from '@/lib/utils';
 import { enteradaAction } from './actions';
 import { HojaDeTarjeta, type TarjetaConHoja } from './hoja-de-tarjeta';
 import { Marco } from './marco';
 import { seConfunde } from './nombres';
-import { claveDe, textoDeTarjeta } from './te-esperan-textos';
+import { claveDe, deLaPublicacion, errorDeTarjeta, textoDeTarjeta, type FalloDeTarjeta } from './te-esperan-textos';
 import type { PropsVista } from './vistas';
 
 const ICONO: Record<Tarjeta['tipo'], LucideIcon> = { pausa: Copo, perfil: Pencil, publicar: Globe, no_se_entero: Phone, pasa_lista: Check, su_clase: Clock };
@@ -30,21 +29,23 @@ const BOTON = 'max-lg:mt-3 max-lg:w-full lg:h-11 lg:px-5 lg:text-[0.875rem]';
 /**
  * «Te esperan» (spec 5.2): una tarjeta por cosa que pide respuesta. En celular se deslizan de lado, con el ícono, el texto y
  * el botón al centro (`.d-pc.d-pcc.d-pcm`, libre-d.css:110-116, 554-557: la variante elegida va sin el renglón de abajo); en
- * computadora van en lista (`.d-pe`, libre-d.css:93-102). «Cambios sin publicar» se suma aquí, al final: el armazón ya sabe
- * cuántos son (`usePublish`) y se pone al día solo al publicar.
+ * computadora van en lista (`.d-pe`, libre-d.css:93-102). «Cambios sin publicar» (o «La última vez no se pudo publicar») se
+ * suma aquí, al final: el armazón ya sabe cuántos son y si falló la última (`usePublish`) y se pone al día solo al publicar.
  */
-export function TeEsperan({ datos, ahora }: PropsVista<'te-esperan'>) {
+export function TeEsperan(props: PropsVista<'te-esperan'>) {
   const { view } = usePublish();
+  return <ListaTeEsperan {...props} publicar={deLaPublicacion(view)} />;
+}
+
+/** «Te esperan» con la tarjeta de publicar ya decidida. El muestrario la usa para enseñar la falla al publicar, que la semilla no trae. */
+export function ListaTeEsperan({ datos, ahora, publicar }: PropsVista<'te-esperan'> & { publicar: Extract<Tarjeta, { tipo: 'publicar' }> | null }) {
   // Las que ya se contestaron: se quitan aquí mismo, sin esperar a que el servidor mande la lista nueva.
   const [quitadas, setQuitadas] = useState<readonly string[]>([]);
   const [abierta, setAbierta] = useState<TarjetaConHoja | null>(null);
   const zona = useRef<HTMLDivElement>(null);
   const seFue = useRef<{ clave: string; orden: string[]; deHoja: boolean } | null>(null);
 
-  // `canPublish` es el permiso de publicar (`web.publicar`) de la persona que se ve.
-  const tarjetas: Tarjeta[] = [...datos, ...(view.canPublish && view.count > 0 ? [{ tipo: 'publicar', cuantos: view.count, createdAt: null } as const] : [])].filter(
-    (t) => !quitadas.includes(claveDe(t)),
-  );
+  const tarjetas: Tarjeta[] = [...datos, ...(publicar ? [publicar] : [])].filter((t) => !quitadas.includes(claveDe(t)));
 
   // Al irse una, el botón que se tocó ya no está: el foco va al de la que sigue, si no al de la de antes y, sin ninguna, al
   // título. Si mientras tanto la persona se movió a otra parte (otra tarjeta, otra hoja), no se le quita ni se le cierra.
@@ -112,8 +113,10 @@ export function TeEsperan({ datos, ahora }: PropsVista<'te-esperan'>) {
 type PropsTarjeta = { t: Tarjeta; ahora: Date; conApellido: boolean; sola: boolean; alAbrir: (t: TarjetaConHoja) => void; alQuitar: () => void };
 
 function UnaTarjeta({ t, ahora, conApellido, sola, alAbrir, alQuitar }: PropsTarjeta) {
-  const { que, renglon, boton } = textoDeTarjeta(t, ahora, conApellido);
-  const [error, setError] = useState<string | null>(null);
+  const { que, renglon, aviso, boton } = textoDeTarjeta(t, ahora, conApellido);
+  const [fallo, setFallo] = useState<FalloDeTarjeta | null>(null);
+  const computadora = useComputadora();
+  const error = fallo && errorDeTarjeta(fallo, computadora);
   const Icono = ICONO[t.tipo];
   const quieta = useReducedMotion();
   const idError = `${claveDe(t)}-error`;
@@ -136,23 +139,28 @@ function UnaTarjeta({ t, ahora, conApellido, sola, alAbrir, alQuitar }: PropsTar
         <Icono />
       </span>
       <div className="flex min-w-0 flex-col max-lg:mt-2.5 max-lg:w-full max-lg:flex-1 max-lg:gap-1 lg:flex-1 lg:leading-[1.35]">
-        <p className="text-[0.9375rem] leading-[1.3] font-medium text-pretty break-words lg:text-base lg:leading-[1.35]">{que}</p>
-        {/* Con error, el error toma el lugar del renglón (D-54). Con la tarjeta angosta (a 1024 con el menú abierto, al texto le
-            quedaban unos 100 px), el renglón y el ícono se quitan; el título y el error, nunca. */}
+        {/* En celular el título crece (`.d-pcm b{flex:1}`, libre-d.css:556): el aviso o el error baja junto al botón. */}
+        <p className="text-[0.9375rem] leading-[1.3] font-medium text-pretty break-words max-lg:flex-1 lg:text-base lg:leading-[1.35]">{que}</p>
+        {/* Con error, el error toma el lugar del renglón (D-54), y la falla al publicar también (elección 1 del bloque 9). Con la
+            tarjeta angosta (a 1024 con el menú abierto, al texto le quedaban unos 100 px), el renglón y el ícono se quitan; el
+            título, el aviso y el error, nunca (`.p9-ang`, p9-inicio.css:45). */}
         {error ? (
-          <FieldMessage id={idError} className="max-lg:block max-lg:text-balance max-lg:[&_svg]:mr-1.5 max-lg:[&_svg]:inline max-lg:[&_svg]:align-[-0.3125rem] lg:text-left">
+          // Llega suave (`p9-sale`, p9-inicio.css:65-67); si vuelve a fallar, se monta de nuevo y el lector lo repite.
+          <Aviso id={idError} error>
             {error}
-          </FieldMessage>
+          </Aviso>
+        ) : aviso ? (
+          <Aviso quieto>{aviso}</Aviso>
         ) : (
           <p className="text-[0.875rem] break-words text-muted-ink max-lg:hidden @max-[22rem]/tarjeta:hidden">{renglon}</p>
         )}
       </div>
-      <Accion t={t} boton={boton} nombre={`${boton}: ${que}. ${renglon}`} idError={error ? idError : undefined} alFallar={setError} alAbrir={alAbrir} alQuitar={alQuitar} />
+      <Accion t={t} boton={boton} nombre={`${boton}: ${que}. ${aviso ?? renglon}`} idError={error ? idError : undefined} alFallar={setFallo} alAbrir={alAbrir} alQuitar={alQuitar} />
     </motion.li>
   );
 }
 
-type PropsAccion = Pick<PropsTarjeta, 't' | 'alAbrir' | 'alQuitar'> & { boton: string; /** Lo que oye el lector. */ nombre: string; idError?: string; alFallar: (error: string | null) => void };
+type PropsAccion = Pick<PropsTarjeta, 't' | 'alAbrir' | 'alQuitar'> & { boton: string; /** Lo que oye el lector. */ nombre: string; idError?: string; alFallar: (fallo: FalloDeTarjeta | null) => void };
 
 /** El botón de cada tarjeta y lo que hace. Varias dicen «Revisar»: el lector oye además de cuál es, con su renglón. */
 function Accion({ t, boton, nombre, idError, alFallar, alAbrir, alQuitar }: PropsAccion) {
@@ -201,12 +209,12 @@ function YaLoVi({ avisoIds, idError, alFallar, alQuitar, boton, nombre }: { avis
     empezar(async () => {
       try {
         const r = await enteradaAction({ avisoIds });
-        if (!r.ok) return alFallar(r.message);
+        if (!r.ok) return alFallar({ de: 'servidor', mensaje: r.message });
         if (r.data.hecho) avisarListo('Listo.');
         alQuitar();
       } catch {
         // La acción ya traduce sus errores: si rechaza, no hubo conexión.
-        alFallar(NETWORK_ERROR);
+        alFallar({ de: 'red' });
       }
     });
   };
@@ -215,6 +223,42 @@ function YaLoVi({ avisoIds, idError, alFallar, alQuitar, boton, nombre }: { avis
       {boton}
     </Button>
   );
+}
+
+/**
+ * El aviso o el error dentro de una tarjeta (`.p9-av` y `.p9-er`, p9-inicio.css:38-44): el ícono de aviso de 16 en tierra,
+ * 6 hasta la letra, 13 px en peso 500 (14 en computadora), a la izquierda y sin cajas; el aviso en carbón, el error en
+ * tierra. En celular va al centro de la tarjeta, con 2 menos arriba y 2 abajo. `quieto`: ya estaba al cargar la página, no llega.
+ */
+function Aviso({ id, error = false, quieto = false, children }: { id?: string; error?: boolean; quieto?: boolean; children: React.ReactNode }) {
+  const sinMovimiento = useReducedMotion();
+  return (
+    <motion.p
+      id={id}
+      role={error ? 'alert' : undefined}
+      initial={quieto || sinMovimiento ? false : { opacity: 0, y: -4 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25, ease: CURVA_UI }}
+      className={cn(
+        'flex items-start gap-1.5 text-left text-[0.8125rem] leading-[1.35] font-medium break-words max-lg:-mt-0.5 max-lg:mb-0.5 max-lg:self-center lg:text-[0.875rem]',
+        error ? 'text-em' : 'text-ink',
+      )}
+    >
+      <TriangleAlert aria-hidden className="mt-px size-4 shrink-0 text-em" strokeWidth={1.8} />
+      <span className="min-w-0">{children}</span>
+    </motion.p>
+  );
+}
+
+const alCambiarElAncho = (avisar: () => void) => {
+  const mq = window.matchMedia(DESKTOP_MQ);
+  mq.addEventListener('change', avisar);
+  return () => mq.removeEventListener('change', avisar);
+};
+
+/** ¿Ancho de computadora? Para el texto del error, que cambia con el ancho; en el servidor, no (el error solo sale después de tocar). */
+function useComputadora() {
+  return useSyncExternalStore(alCambiarElAncho, () => window.matchMedia(DESKTOP_MQ).matches, () => false);
 }
 
 /** Al día (`nada`, libre-d.js:165; `.d-nada` y `.d-arco`, libre-d.css:103-106): el arco de arena con su palomita. */

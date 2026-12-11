@@ -3,8 +3,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Tarjeta } from '@/lib/equipo/inicio/te-esperan';
 
-// La vista toma de `usePublish` cuántos cambios faltan por publicar; aquí se le pone a mano.
-const pub = vi.hoisted(() => ({ view: { canPublish: false, readOnly: false, count: 0 } }));
+// La vista toma de `usePublish` cuántos cambios faltan por publicar y si falló la última; aquí se le pone a mano.
+type Vista = { canPublish: boolean; readOnly: boolean; count: number; lastFailed: { numero: number } | null; running: { numero: number; startedAt: string } | null };
+const SIN: Vista = { canPublish: false, readOnly: false, count: 0, lastFailed: null, running: null };
+const pub = vi.hoisted(() => ({ view: {} as Vista }));
 vi.mock('@/components/publish/publish-provider', () => ({ usePublish: () => ({ view: pub.view, openReview: () => {} }) }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/app/panel/inicio/actions', () => ({ enteradaAction: vi.fn(), noSeEnteroAction: vi.fn(), yaSeEnteroAction: vi.fn() }));
@@ -12,7 +14,9 @@ vi.mock('@/app/panel/pausas/actions', () => ({ pausaAction: vi.fn(), contestarPa
 vi.mock('@/components/panel/listo', () => ({ avisarListo: vi.fn() }));
 
 const { TeEsperan } = await import('@/app/panel/inicio/te-esperan');
-const { claveDe, textoDeTarjeta } = await import('@/app/panel/inicio/te-esperan-textos');
+const { claveDe, deLaPublicacion, errorDeTarjeta, textoDeTarjeta } = await import('@/app/panel/inicio/te-esperan-textos');
+const { ErrorDeSeccion } = await import('@/app/panel/inicio/seccion');
+const { NETWORK_ERROR } = await import('@/lib/messages');
 
 const AHORA = new Date('2026-12-09T13:52:00Z'); // 8:52 del miércoles 9 en Cancún
 const html = (e: ReactElement) => renderToStaticMarkup(e);
@@ -42,6 +46,13 @@ describe('lo que dice cada tarjeta (spec 5.2)', () => {
   it('cambios sin publicar, en singular con uno', () => {
     expect(texto({ tipo: 'publicar', cuantos: 3, createdAt: null })).toEqual({ que: 'Hay 3 cambios sin publicar en tu página', renglon: 'Estudio, Equipo o Galería', boton: 'Revisar' });
     expect(texto({ tipo: 'publicar', cuantos: 1, createdAt: null }).que).toBe('Hay 1 cambio sin publicar en tu página');
+  });
+  it('la última publicación falló: con cambios, el aviso toma el lugar del renglón; sin cambios, es la tarjeta', () => {
+    expect(texto({ tipo: 'publicar', cuantos: 3, fallo: true, createdAt: null })).toEqual({
+      que: 'Hay 3 cambios sin publicar en tu página', renglon: 'Estudio, Equipo o Galería', aviso: 'La última vez no se pudo publicar', boton: 'Revisar',
+    });
+    expect(texto({ tipo: 'publicar', cuantos: 0, fallo: true, createdAt: null })).toEqual({ que: 'La última vez no se pudo publicar', renglon: 'Puedes intentarlo otra vez', boton: 'Revisar' });
+    expect(texto({ tipo: 'publicar', cuantos: 3, createdAt: null }).aviso).toBeUndefined();
   });
   it('no se ha enterado: de qué, y cuándo es la clase (el día solo si no es hoy)', () => {
     expect(texto(sinEnterarse('clase_cancelada'))).toEqual({ que: 'Natalia no se ha enterado de la cancelación', renglon: 'Clase de las 7:00 PM · llámale o escríbele', boton: 'Llamarle' });
@@ -74,8 +85,57 @@ describe('lo que dice cada tarjeta (spec 5.2)', () => {
   });
 });
 
+describe('la tarjeta de publicar (elección 1 del bloque 9)', () => {
+  const v = (x: Partial<Vista>) => deLaPublicacion({ ...SIN, canPublish: true, ...x });
+  it('solo a quien publica', () => {
+    expect(deLaPublicacion({ ...SIN, count: 3, lastFailed: { numero: 4 } })).toBeNull();
+  });
+  it('con cambios, y si la última falló lo dice', () => {
+    expect(v({ count: 3 })).toEqual({ tipo: 'publicar', cuantos: 3, createdAt: null });
+    expect(v({ count: 3, lastFailed: { numero: 4 } })).toEqual({ tipo: 'publicar', cuantos: 3, fallo: true, createdAt: null });
+  });
+  it('falló y ya no quedan cambios: su propia tarjeta; sin falla ni cambios, ninguna', () => {
+    expect(v({ lastFailed: { numero: 4 } })).toEqual({ tipo: 'publicar', cuantos: 0, fallo: true, createdAt: null });
+    expect(v({})).toBeNull();
+  });
+  it('mientras se publica otra vez, la falla de antes no se dice', () => {
+    const running = { numero: 5, startedAt: '2026-12-09T13:50:00Z' };
+    expect(v({ count: 3, lastFailed: { numero: 4 }, running })).toEqual({ tipo: 'publicar', cuantos: 3, createdAt: null });
+    expect(v({ lastFailed: { numero: 4 }, running })).toBeNull();
+  });
+});
+
+describe('el error dentro de una tarjeta', () => {
+  it('sin red: en celular y tableta, corto; en computadora, el de siempre', () => {
+    expect(errorDeTarjeta({ de: 'red' }, false)).toBe('No se guardó. Intenta de nuevo.');
+    expect(errorDeTarjeta({ de: 'red' }, true)).toBe(NETWORK_ERROR);
+  });
+  it('si lo manda el servidor (como en «Ver como»), su texto en todos los anchos', () => {
+    const mensaje = 'Estás usando "Ver como". Vuelve a tu cuenta para hacer cambios.';
+    expect(errorDeTarjeta({ de: 'servidor', mensaje }, false)).toBe(mensaje);
+    expect(errorDeTarjeta({ de: 'servidor', mensaje }, true)).toBe(mensaje);
+  });
+});
+
+describe('una sección que no cargó', () => {
+  const error = (seccion: 'ultimo' | 'clases', quien: 'estudio' | 'coach' = 'estudio') =>
+    html(<ErrorDeSeccion seccion={seccion} titulo={seccion === 'clases' ? 'Las clases de hoy' : 'Lo último'} mensaje="Algo salió mal. Intenta de nuevo en un momento." quien={quien} permisos={[]} />);
+  it('siempre «Esta parte no cargó.» y «Intentar de nuevo», sin el texto del servidor', () => {
+    const h = error('ultimo');
+    expect(h).toContain('Esta parte no cargó.');
+    expect(h).toContain('Intentar de nuevo');
+    expect(h).toContain('role="alert"');
+    expect(h).not.toContain('Algo salió mal');
+    expect(h).not.toContain('Ver la semana');
+  });
+  it('las clases de hoy dejan «Ver la semana» junto al título, también a la coach', () => {
+    expect(error('clases')).toContain('href="/panel/clases?vista=semana"');
+    expect(error('clases', 'coach')).toContain('Ver la semana');
+  });
+});
+
 describe('«Te esperan»', () => {
-  beforeEach(() => void (pub.view = { canPublish: false, readOnly: false, count: 0 }));
+  beforeEach(() => void (pub.view = SIN));
 
   it('al día: «Nada te espera», sin número en el título', () => {
     const h = vista([]);
@@ -106,20 +166,42 @@ describe('«Te esperan»', () => {
     expect(vista([pausa, suya, lista()])).not.toContain('Mariana Prueba');
   });
   it('cambios sin publicar: al final, solo a quien publica y si hay', () => {
-    pub.view = { canPublish: true, readOnly: false, count: 2 };
+    pub.view = { ...SIN, canPublish: true, count: 2 };
     const h = vista([pausa]);
     expect(h).toContain(' · 2');
     expect(h.indexOf('Mariana pide')).toBeLessThan(h.indexOf('Hay 2 cambios sin publicar en tu página'));
     expect(vista([])).not.toContain('Nada te espera');
-    pub.view = { canPublish: false, readOnly: false, count: 2 };
+    pub.view = { ...SIN, count: 2 };
     expect(vista([])).toContain('Nada te espera');
-    pub.view = { canPublish: true, readOnly: false, count: 0 };
+    pub.view = { ...SIN, canPublish: true };
+    expect(vista([])).toContain('Nada te espera');
+  });
+  it('la última publicación falló, con cambios: el aviso en lugar del renglón, en todos los anchos', () => {
+    pub.view = { ...SIN, canPublish: true, count: 3, lastFailed: { numero: 4 } };
+    const h = vista([pausa]);
+    expect(h).toContain(' · 2');
+    expect(h).toContain('La última vez no se pudo publicar');
+    expect(h).not.toContain('Estudio, Equipo o Galería');
+    expect(h).toContain('aria-label="Revisar: Hay 3 cambios sin publicar en tu página. La última vez no se pudo publicar"');
+    // El aviso no lleva `max-lg:hidden` como el renglón: sale también en celular, y a 1024 con el menú abierto.
+    const aviso = h.slice(h.lastIndexOf('<p', h.indexOf('La última vez')), h.indexOf('La última vez'));
+    expect(aviso).not.toMatch(/hidden/);
+  });
+  it('falló y ya no quedan cambios: su tarjeta, que cuenta en «Te esperan» y lleva a lo mismo', () => {
+    pub.view = { ...SIN, canPublish: true, lastFailed: { numero: 4 } };
+    const h = vista([]);
+    expect(h).not.toContain('Nada te espera');
+    expect(h).toContain(' · 1');
+    expect(h).toContain('aria-label="Revisar: La última vez no se pudo publicar. Puedes intentarlo otra vez"');
+    expect(h).toContain('aria-haspopup="dialog"');
+    expect(h).toContain('href="/panel/publicar"');
+    pub.view = { ...SIN, lastFailed: { numero: 4 } };
     expect(vista([])).toContain('Nada te espera');
   });
   it('en «Ver como» el panel lateral no se abre: «Revisar» va a la pantalla de Publicar en todos los anchos', () => {
-    pub.view = { canPublish: true, readOnly: true, count: 2 };
+    pub.view = { ...SIN, canPublish: true, readOnly: true, count: 2 };
     expect(vista([])).not.toContain('aria-haspopup="dialog"');
-    pub.view = { canPublish: true, readOnly: false, count: 2 };
+    pub.view = { ...SIN, canPublish: true, count: 2 };
     expect(vista([])).toContain('aria-haspopup="dialog"');
   });
 });

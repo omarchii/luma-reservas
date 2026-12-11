@@ -22,8 +22,12 @@ export type Tarjeta =
   | { tipo: 'pausa'; id: string; createdAt: Date; alumna: { name: string; lastName: string }; desde: string; hasta: string; reason: 'viaje' | null }
   /** `nombre`: el de todos los días (`coachShortName`). `changes`: las frases de `requestChanges` («la presentación», «la certificación», «la foto»), como en Equipo. */
   | { tipo: 'perfil'; id: string; createdAt: Date; nombre: string; teamMemberId: string; changes: string[] }
-  /** No sale del servidor: la arma la vista de «Te esperan» con `usePublish().view.count` (tarea 11) y la pega al final. */
-  | { tipo: 'publicar'; cuantos: number; createdAt: null };
+  /**
+   * No sale del servidor: la arma la vista de «Te esperan» con `usePublish().view` (tarea 11; `deLaPublicacion`) y la pega
+   * al final. `fallo`: la última publicación terminó mal (`view.lastFailed`); con `cuantos` en 0 es la tarjeta propia de la
+   * falla, sin cambios pendientes (elección 1 del bloque 9).
+   */
+  | { tipo: 'publicar'; cuantos: number; fallo?: true; createdAt: null };
 
 const DE_CLASE = ['pasa_lista', 'no_se_entero', 'su_clase'] as const;
 const conClase = (t: Tarjeta): t is Extract<Tarjeta, { startsAt: Date }> => (DE_CLASE as readonly string[]).includes(t.tipo);
