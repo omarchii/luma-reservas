@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { CLASES_E2E, COACH_CLASES, DUENA, RECEPCION, datosClases, enClases, revisarAccesibilidad, visit } from './helpers';
 
 // Reservar por una alumna desde una clase (plan de Hoy y Clases, B9). La hoja es la de A8; aquí se prueba que Clases la abre
@@ -171,14 +171,20 @@ test.describe('Gerencia', () => {
     const SIN_RED = 'No se pudo reservar. Revisa tu internet y vuelve a intentar.';
     /** Lo siguiente que se guarde llega al servidor y se queda sin respuesta. */
     const cortada = async (h: Locator, lugar: number) => {
-      await page.route('**/panel/clases**', async (r) => {
-        if (r.request().method() !== 'POST') return r.fallback();
+      // Solo la reserva (la única que manda el lugar): tras el corte la hoja vuelve a pedir cuántas clases le quedan, y esa
+      // lectura, también un POST, quedaba a medias en este mismo manejador al quitarlo.
+      let cortadas = 0;
+      const cortar = async (r: Route) => {
+        if (r.request().method() !== 'POST' || !(r.request().postData() ?? '').includes('"reformerId"')) return r.fallback();
         await r.fetch();
-        return r.abort('connectionreset');
-      });
+        await r.abort('connectionreset');
+        cortadas++;
+      };
+      await page.route('**/panel/clases**', cortar);
       await reservar(h, lugar);
       await expect(h.getByRole('alert')).toHaveText(SIN_RED);
-      await page.unroute('**/panel/clases**');
+      await expect.poll(() => cortadas).toBe(1);
+      await page.unroute('**/panel/clases**', cortar);
     };
 
     // Cierra con el internet aún caído: no se arriesga la pantalla, y al volver la red la lista se pone al día sola.
