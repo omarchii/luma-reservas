@@ -57,6 +57,11 @@ export async function sinReloj(page: Page, { vigilar = false } = {}) {
     ];
     // «Lo último que pasó» (Inicio del panel): cada suceso lleva solo su hora, la del arranque de la corrida.
     const enActividad: Cambio[] = [[new RegExp(HORA, 'g'), (_t, s) => hora(s)]];
+    // «Lo último» del Inicio nuevo: solo cuándo pasó («ahora», «8:02 PM»). La hora de la clase, en la frase, no cambia.
+    const enUltimo: Cambio[] = [
+      [/^ahora$/, 'hace 1 min'],
+      [/^\d{1,2}:\d{2} [AP]M$/, '12:00 PM'],
+    ];
     // Dentro de la cuenta regresiva: «26:41», «3 h 56 min», «27 min», «45 s».
     const enReloj: Cambio[] = [
       [/\b\d+:\d{2}\b/g, '30:00'],
@@ -78,7 +83,9 @@ export async function sinReloj(page: Page, { vigilar = false } = {}) {
           ? enReloj
           : padre?.closest('section[aria-labelledby="actividad-t"]')
             ? [...enActividad, ...fueraDelReloj]
-            : fueraDelReloj;
+            : padre?.closest('section[aria-labelledby="ini-ultimo"] time')
+              ? enUltimo
+              : fueraDelReloj;
         const despues = [...propios, ...cambios].reduce(
           (t, [re, por]) => (typeof por === 'string' ? t.replace(re, por) : t.replace(re, por)),
           antes,

@@ -100,10 +100,90 @@ test.describe('Las clases de hoy', () => {});
 
 test.describe('La semana de la coach', () => {});
 
-test.describe('Para seguimiento', () => {});
+test.describe('Para seguimiento', () => {
+  // Las cuentas crecen con las alumnas que siembran otras pruebas: se comprueba que entren las del Inicio (Daniela y Jimena
+  // vencen en 3 días; Lorena solo tomó su muestra). Los totales exactos, en tests/inicio-numeros.test.ts.
+  for (const [quien, sesion] of [['Gerencia', DUENA], ['Recepción', RECEPCION]] as const) {
+    test.describe(quien, () => {
+      test.use({ storageState: sesion });
+      test('cada grupo con alguien, y lleva a Alumnas con su filtro', async ({ page }) => {
+        await visit(page, '/panel');
+        const seccion = page.getByRole('region', { name: 'Para seguimiento' });
+        const vencen = seccion.getByRole('link', { name: /^\d+ paquetes por vencer$/ });
+        expect(parseInt(await vencen.innerText())).toBeGreaterThanOrEqual(2);
+        const muestras = seccion.getByRole('link', { name: /^\d+ muestras? sin paquete$/ });
+        expect(parseInt(await muestras.innerText())).toBeGreaterThanOrEqual(1);
+        await expect(muestras).toHaveAttribute('href', '/panel/alumnas?filtro=solo_muestra');
+        await expect(seccion.getByRole('link', { name: /^0 / })).toHaveCount(0);
+        await vencen.click();
+        await expect(page).toHaveURL(/\/panel\/alumnas\?filtro=vencen_pronto$/);
+      });
+    });
+  }
+});
 
-test.describe('Cómo va el estudio', () => {});
+test.describe('Cómo va el estudio', () => {
+  for (const [quien, sesion] of [['Gerencia', DUENA], ['Recepción', RECEPCION]] as const) {
+    test.describe(quien, () => {
+      test.use({ storageState: sesion });
+      test('los tres números, los mismos del saludo y de «Para seguimiento», sin dinero', async ({ page }) => {
+        await visit(page, '/panel');
+        const seccion = page.getByRole('region', { name: 'Cómo va el estudio' });
+        await expect(seccion.getByRole('link')).toHaveCount(3);
+        const saludo = await page.getByText(/van \d+ de \d+ lugares/).filter({ visible: true }).innerText();
+        const lugares = seccion.getByRole('link', { name: `${saludo.match(/van (\d+ de \d+) lugares/)![1]} lugares tomados hoy`, exact: true });
+        await expect(lugares).toHaveAttribute('href', `/panel/clases?dia=${datosDelInicio().hoy}`);
+        const vencen = await page.getByRole('region', { name: 'Para seguimiento' }).getByRole('link', { name: /por vencer$/ }).innerText();
+        await expect(seccion.getByRole('link', { name: /por vencer$/ })).toHaveText(vencen, { useInnerText: true });
+        await expect(seccion.getByRole('link', { name: /^\d+ alumnas nuevas$/ })).toHaveAttribute('href', '/panel/alumnas?filtro=nuevas');
+        await expect(seccion).not.toContainText('$');
+      });
+    });
+  }
 
-test.describe('Lo último', () => {});
+  test.describe('accesibilidad', () => {
+    test.use({ storageState: DUENA });
+    test('sin problemas, con todo lo de Gerencia a la vista', async ({ page }) => {
+      await visit(page, '/panel');
+      await inicioListo(page);
+      await expect(page.getByRole('region', { name: 'Cómo va el estudio' })).toBeVisible();
+      await revisarAccesibilidad(page);
+    });
+  });
+});
+
+test.describe('Lo último', () => {
+  for (const [quien, sesion] of [['Gerencia', DUENA], ['Recepción', RECEPCION]] as const) {
+    test.describe(quien, () => {
+      test.use({ storageState: sesion });
+      test('cuatro renglones con su hora en computadora; en celular no sale', async ({ page }, info) => {
+        await visit(page, '/panel');
+        await expect(page.getByRole('region', { name: 'Cómo va el estudio' })).toBeVisible();
+        const seccion = page.getByRole('region', { name: 'Lo último' });
+        if (info.project.name !== 'computadora') {
+          await expect(seccion).toHaveCount(0);
+          return;
+        }
+        await expect(seccion.getByRole('listitem')).toHaveCount(4);
+        for (const cuando of await seccion.locator('time').allInnerTexts()) expect(cuando).toMatch(/^(ahora|hace \d+ (min|h)|\d{1,2}:\d{2} [AP]M)$/);
+      });
+    });
+  }
+
+  test.describe('al volver a leerla', () => {
+    test.use({ storageState: DUENA });
+    test('«Intentar de nuevo» trae sus renglones y el foco pasa a su título', async ({ page }, info) => {
+      test.skip(info.project.name !== 'computadora', 'Solo computadora');
+      await visit(page, '/panel/muestrario/inicio?estado=seccion');
+      const seccion = page.getByRole('region', { name: 'Lo último' });
+      const reintentar = seccion.getByRole('button', { name: 'Intentar de nuevo' });
+      await reintentar.focus();
+      await page.keyboard.press('Enter');
+      await expect(seccion.getByRole('listitem')).toHaveCount(4);
+      await expect(reintentar).toHaveCount(0);
+      await expect(seccion.getByRole('heading', { name: 'Lo último' })).toBeFocused();
+    });
+  });
+});
 
 test.describe('Las hojas del Inicio', () => {});

@@ -88,7 +88,22 @@ test.describe('La semana de la coach', () => {});
 
 test.describe('Para seguimiento', () => {});
 
-test.describe('Cómo va el estudio', () => {});
+test.describe('Cómo va el estudio', () => {
+  // «Para seguimiento», los números y «Lo último» con datos armados: 3, 2, 1 y ningún grupo, cifras grandes y un día sin clases.
+  test.use({ storageState: DUENA });
+  for (const estado of ['numeros', 'sin-seguimiento'] as const) {
+    test(estado, async ({ page }, info) => {
+      await recorrer(page, info, `ger-${estado}`, () => visit(page, `/panel/muestrario/inicio?estado=${estado}`));
+    });
+  }
+  test('a 1024 con la letra «Más grande»', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Solo computadora');
+    await page.setViewportSize({ width: 1024, height: ALTO[1024] });
+    await visit(page, '/panel/muestrario/inicio?estado=numeros');
+    await page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
+    await foto(page, 1024, 'ger-numeros-letra');
+  });
+});
 
 test.describe('Lo último', () => {});
 
