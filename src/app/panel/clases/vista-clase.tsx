@@ -114,7 +114,7 @@ function UnaClase({ clase: c }: { clase: ClaseEquipo }) {
       {sinEnterarse && <Pie icono={<House aria-hidden />}>{sinEnterarse}</Pie>}
       {!cancelada && (
         <>
-          <NotaDeClase clase={c} alCentro={soloSuyas} />
+          <NotaDeClase clase={c} deCoach={soloSuyas} />
           {hayReservas ? (
             <Lista clase={c} esHoy={c.localDate === ventana.hoy} reservar={reservar(true)} />
           ) : (
@@ -290,9 +290,10 @@ function MenuDeClase({ clase: c }: { clase: ClaseEquipo }) {
 
 /**
  * La nota del equipo (`b1-nota`, p1-linea.css:128-134): el servidor la manda solo a quien puede leerla y `acceso.nota` dice
- * quién la escribe aquí. `alCentro`: bajo la cabecera de la coach en celular, al centro y sin ícono (:133-134).
+ * quién la escribe aquí. En celular va al centro (el usuario, 2026-12-11); `deCoach`: bajo la cabecera de la coach, además sin
+ * ícono (:133-134).
  */
-function NotaDeClase({ clase: c, alCentro }: { clase: ClaseEquipo; alCentro: boolean }) {
+function NotaDeClase({ clase: c, deCoach }: { clase: ClaseEquipo; deCoach: boolean }) {
   const campo = useId();
   const [editando, setEditando] = useState(false);
   const [texto, setTexto] = useState('');
@@ -303,8 +304,8 @@ function NotaDeClase({ clase: c, alCentro }: { clase: ClaseEquipo; alCentro: boo
   const regresaElFoco = useRef(false);
   if (!c.acceso.nota && !c.nota) return null;
 
-  const lugar = cn('flex items-start gap-2.5 text-left text-[0.9375rem] leading-[1.4] wrap-anywhere', alCentro && 'max-lg:self-center max-lg:text-center');
-  const icono = <Pencil aria-hidden className={cn('mt-0.5 size-[1.125rem] shrink-0 text-em', alCentro && 'max-lg:hidden')} strokeWidth={1.8} />;
+  const lugar = 'flex items-start gap-2.5 text-left text-[0.9375rem] leading-[1.4] wrap-anywhere max-lg:self-center max-lg:text-center';
+  const icono = <Pencil aria-hidden className={cn('mt-0.5 size-[1.125rem] shrink-0 text-em', deCoach && 'max-lg:hidden')} strokeWidth={1.8} />;
   if (!c.acceso.nota) {
     return (
       <p className={lugar}>
@@ -339,7 +340,7 @@ function NotaDeClase({ clase: c, alCentro }: { clase: ClaseEquipo; alCentro: boo
         </span>
       </button>
     ) : (
-      <Button ref={enfocar} variant="link" onClick={abrirla} className={cn('-my-2 max-w-full gap-1.5 self-start text-left whitespace-normal', alCentro && 'max-lg:self-center')}>
+      <Button ref={enfocar} variant="link" onClick={abrirla} className="-my-2 max-w-full gap-1.5 self-start text-left whitespace-normal max-lg:self-center">
         <Pencil aria-hidden className="size-[1.125rem]" strokeWidth={1.8} />
         Dejar una nota para el equipo
       </Button>
