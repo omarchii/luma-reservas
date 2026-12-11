@@ -21,7 +21,7 @@ import { PausaForm } from './pausa-form';
 export function CongelarVista({ p, today, pausaDiasMax }: { p: PaqueteCongelable | null; today: string; pausaDiasMax: number }) {
   /** Recién mandada: «Solicitud enviada.» en lugar de «en revisión». */
   const [enviada, setEnviada] = useState(false);
-  /** Recién retirada: el aviso de «listo» (abajo). */
+  /** Recién retirada: el aviso de «listo». */
   const [retirada, setRetirada] = useState(0);
   /** «Pedir otras fechas» desde «No se pudo». */
   const [otra, setOtra] = useState(false);
@@ -54,8 +54,8 @@ export function CongelarVista({ p, today, pausaDiasMax }: { p: PaqueteCongelable
               <Copo className="size-[30px] text-(--a-copo)" strokeWidth={1.4} />
             </span>
           </div>
-          {/* Al tocar un motivo o un día se cierra el aviso de «Retiraste tu solicitud…»: en celular tapa el resumen fijo
-              abajo, que cambia mientras elige (revisión del 2026-12-05, I1). */}
+          {/* Al tocar un motivo o un día se cierra el aviso de «Retiraste tu solicitud…»: ya está pidiendo otra (revisión del
+              2026-12-05, I1). */}
           <PausaForm p={p} today={today} pausaDiasMax={pausaDiasMax} onEnviando={setEnviada} onTocar={() => setRetirada(0)} />
         </>
       ) : (
@@ -76,7 +76,7 @@ export function CongelarVista({ p, today, pausaDiasMax }: { p: PaqueteCongelable
           />
         </>
       )}
-      <AvisoListo aviso={retirada ? { texto: RETIRADA_TOAST, arriba: false, n: retirada } : null} onClose={() => setRetirada(0)} />
+      <AvisoListo aviso={retirada ? { texto: RETIRADA_TOAST, n: retirada } : null} onClose={() => setRetirada(0)} titulo="congelar" />
     </div>
   );
 }

@@ -206,7 +206,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(ventana.getByRole('button', { name: 'Cancelando…' })).toBeVisible();
       await foto(page, 'cancelar-cancelando');
       soltar();
-      await expect(page.locator('[data-aviso="arriba"]')).toBeVisible();
+      await expect(page.locator('[data-aviso]')).toBeVisible();
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await foto(page, 'cancelar-hecho');
       await page.unrouteAll();
@@ -310,7 +310,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await panel.getByRole('button', { name: /, el que tienes$/ }).click();
       await quedo.click();
       await expect(page).toHaveURL(/\/mis-clases$/);
-      await expect(page.locator('[data-aviso="abajo"]')).toBeVisible();
+      await expect(page.locator('[data-aviso]')).toBeVisible();
       await foto(page, 'cambiar-listo');
       await page.close();
 

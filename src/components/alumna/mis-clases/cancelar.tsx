@@ -43,8 +43,8 @@ const ICONOS = { boleto: Ticket, cal: Calendar, reloj: Clock } as const;
  *
  * Lo que se pregunta sale de `puede.cancelar`, que el servidor calculó al leer la pantalla (sin `Date.now()` al pintar).
  * Al confirmar manda eso mismo (`expected`): si pasó la hora mientras leía, el servidor no cancela y contesta
- * `ya_es_tarde`; la ventana pasa a la de tarde y vuelve a preguntar (lectura 1). Hecho: se cierra y sale el aviso
- * **arriba** (H17), sin «Deshacer» (lectura 18).
+ * `ya_es_tarde`; la ventana pasa a la de tarde y vuelve a preguntar (lectura 1). Hecho: se cierra y sale el aviso, sin
+ * «Deshacer» (lectura 18).
  */
 export function CancelarVentana({ clase: c, coach, today, tardeGasta, cancelarHoras, onHecho }: Props) {
   const router = useRouter();

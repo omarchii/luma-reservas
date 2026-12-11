@@ -144,18 +144,37 @@ export async function abrirUnaClase(page: Page, dia = 1) {
 }
 
 /**
- * I10: dónde quedó el aviso de «Listo». `top` es su borde de arriba ya quieto; `centro` y `panel`, el centro del aviso
- * y el del panel (`main`, sin el menú). En computadora, centrado: `centro` y `panel` iguales (±1) y `top` 6.
+ * Dónde quedó el aviso de «Listo» (D-60). `top` es su borde de arriba ya quieto; `centro` y `columna`, el centro del aviso
+ * y el de la columna de la página (sin el menú ni la columna derecha, si la hay); `tapa`, lo de la cabecera que queda
+ * debajo de él: «LÜMA», la ✕ o la campana y, en computadora, también las migas y el título.
  */
-export async function lugarDelAviso(page: Page): Promise<{ lado: string | null; top: number; centro: number; panel: number }> {
+export async function lugarDelAviso(page: Page): Promise<{ top: number; ancho: number; centro: number; columna: number; tapa: string[] }> {
   const aviso = page.locator('[data-aviso]');
   await expect(aviso).toBeVisible();
   // Se mide quieto: la animación lo mueve 16 px al salir.
   await aviso.evaluate((a) => Promise.all(a.getAnimations().map((x) => x.finished)));
   return aviso.evaluate((a) => {
+    // La página puede estar bajada (la clase que se canceló estaba abajo): la cabecera se mira en su lugar.
+    window.scrollTo(0, 0);
     const c = a.getBoundingClientRect();
-    const m = document.querySelector('main')!.getBoundingClientRect();
-    return { lado: a.getAttribute('data-aviso'), top: Math.round(c.top), centro: Math.round(c.left + c.width / 2), panel: Math.round(m.left + m.width / 2) };
+    const main = document.querySelector('main')!;
+    const pagina = main.querySelector('[data-pagina] > div')!.getBoundingClientRect();
+    const derecha = [...main.querySelectorAll('aside')].find((x) => x.getBoundingClientRect().width > 0);
+    const fin = derecha ? derecha.getBoundingClientRect().left : pagina.right;
+    const cabecera = [...main.querySelectorAll('[aria-label^="Tus avisos"], [aria-label^="Regresar a"], span.font-heading, h1, h1 ~ p a, p:has(~ h1) a')].filter(
+      (x) => x.getBoundingClientRect().width > 1 && (window.innerWidth >= 1024 || !x.matches('h1')) && (!x.matches('span') || x.textContent === 'LÜMA'),
+    );
+    const tapa = cabecera.filter((x) => {
+      const r = x.getBoundingClientRect();
+      return r.left < c.right && c.left < r.right && r.top < c.bottom && c.top < r.bottom;
+    });
+    return {
+      top: Math.round(c.top),
+      ancho: Math.round(c.width),
+      centro: Math.round(c.left + c.width / 2),
+      columna: Math.round((pagina.left + fin) / 2),
+      tapa: tapa.map((x) => x.getAttribute('aria-label') ?? x.textContent ?? ''),
+    };
   });
 }
 
@@ -236,16 +255,17 @@ export async function alumnaLista(page: Page, nombre: string): Promise<string> {
   return correoDe(page, nombre);
 }
 
-/** I10: el aviso de «Listo» de la cuenta, arriba (14 px en celular) y, en computadora, a 6 px y al centro del panel. */
-export async function avisoArriba(page: Page) {
+/**
+ * La regla única del aviso de «Listo» (D-60): arriba, bajo la cabecera, sin tapar nada de ella. En celular, a 80 px de
+ * arriba y de margen a margen; en computadora, de 440, al centro de la columna y 8 px bajo el renglón del título:
+ * `bajo` es a 148 en las páginas con migas (la cuenta), 122 en Mis clases y 206 en Congelar.
+ */
+export async function avisoArriba(page: Page, bajo = 148) {
   const l = await lugarDelAviso(page);
-  expect(l.lado).toBe('arriba');
-  if (esComputadora(page)) {
-    expect(l.top).toBe(6);
-    expect(Math.abs(l.centro - l.panel)).toBeLessThanOrEqual(1);
-  } else {
-    expect(l.top).toBe(14);
-  }
+  expect(l.tapa).toEqual([]);
+  expect(Math.abs(l.centro - l.columna)).toBeLessThanOrEqual(1);
+  if (esComputadora(page)) expect(l).toMatchObject({ top: bajo, ancho: 440 });
+  else expect(l).toMatchObject({ top: 80, ancho: Math.min(page.viewportSize()!.width - 40, 520) });
 }
 
 /** Las alumnas del 2d (scripts/e2e-prepare.ts, tareas 12 y 17). Su sesión la guarda mis-clases.alumna.setup.ts. */

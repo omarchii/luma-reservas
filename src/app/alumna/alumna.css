@@ -36,49 +36,17 @@
   }
 }
 
-/*
- * El ancho del menú de computadora, con los mismos cortes que `AlumnaShell` (shell.tsx): 76 px de 1024 a 1199 px y
- * 232 px desde 1200. Sin armazón (o en celular), 0. Lo usa el aviso de «Listo» para centrarse sobre el panel
- * (`--l-lado-w` en mas-2f.css).
- */
-:root:has([data-alumna]) {
-  --a-menu: 0px;
-}
-@media (width >= 64rem) {
-  :root:has([data-alumna-shell]) {
-    --a-menu: 76px;
-  }
-}
-@media (width >= 1200px) {
-  :root:has([data-alumna-shell]) {
-    --a-menu: 232px;
-  }
-}
-
-/* El aviso de «Listo» (`.d2-av` de mas-2d.css): abajo sube 16 px (`d2-sube`); arriba baja 16 px (`d2-baja`). */
-@keyframes a-aviso-sube {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-}
-@keyframes a-aviso-baja {
+/* El aviso de «Listo» (`.d2-av` de mas-2d.css): entra bajando 16 px (`d2-baja`) y, al irse solo (a los 6 s), los sube. */
+@keyframes a-aviso-entra {
   from {
     opacity: 0;
     transform: translateY(-16px);
   }
 }
-/* Al irse solo (a los 6 s): el de arriba vuelve a subir y el de abajo a bajar, 16 px, mientras se desvanece. */
-@keyframes a-aviso-sube-sale {
+@keyframes a-aviso-sale {
   to {
     opacity: 0;
     transform: translateY(-16px);
-  }
-}
-@keyframes a-aviso-baja-sale {
-  to {
-    opacity: 0;
-    transform: translateY(16px);
   }
 }
 

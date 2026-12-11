@@ -69,7 +69,7 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
   const [dato, setDato] = useState<DatoId | null>(null);
   const [correo, setCorreo] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
-  const avisar = (texto: string) => setAviso({ texto, arriba: true, n: Date.now() });
+  const avisar = (texto: string) => setAviso({ texto, n: Date.now() });
   // Al abrir otra hoja (cambiar un dato, el correo, Tu salud o la pregunta de borrar) se quita el «Listo» de antes: si
   // lo que sigue falla, no se queda arriba diciendo que todo salió bien (caso 28 de Fable, 2026-12-05).
   const abrirDato = (d: DatoId) => {
@@ -225,7 +225,7 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
         }}
       />
       {/* Fuera de todo lo que se anima con `transform`: lo `fixed` de adentro se mide contra la pantalla. */}
-      <AvisoListo aviso={aviso} onClose={() => setAviso(null)} centrado />
+      <AvisoListo aviso={aviso} onClose={() => setAviso(null)} titulo="migas" />
     </div>
   );
 }

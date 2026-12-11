@@ -42,7 +42,7 @@ type Props = {
  */
 export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar }: Props) {
   const [aviso, setAviso] = useState<Aviso | null>(null);
-  const avisar = (texto: string, arriba = false) => setAviso((a) => ({ texto, arriba, n: (a?.n ?? 0) + 1 }));
+  const avisar = (texto: string) => setAviso((a) => ({ texto, n: (a?.n ?? 0) + 1 }));
   // A6: salió bien de la lista de espera. Se anuncia «Saliste de la lista.» (solo el lector) y el foco va al título de la
   // lista o de la página. La página nueva puede llegar justo antes o justo después: se enfoca al anunciar y otra vez si
   // la lista cambia en el segundo siguiente (si el renglón que se fue era el último, el título de la lista ya no existe).
@@ -166,6 +166,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
           <ListaEsperaComputadora filas={mis.espera} coachDe={coachDe} today={today} onAviso={(t) => avisar(t)} onSalio={salio} />
           {camino}
         </div>
+        <AvisoListo aviso={aviso} onClose={() => setAviso(null)} />
       </AppColumns>
 
       {tuClase ? <TuClase key={tuClase.clase.bookingId} datos={tuClase} today={today} cancelarHoras={h} onHecho={(t) => avisar(t)} /> : null}
@@ -180,10 +181,9 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
           today={today}
           tardeGasta={mis.reglas.ilimitadoTardeGastaDia}
           cancelarHoras={h}
-          onHecho={(t) => avisar(t, true)}
+          onHecho={(t) => avisar(t)}
         />
       ) : null}
-      <AvisoListo aviso={aviso} onClose={() => setAviso(null)} />
       <p role="status" className="sr-only">
         {salida > 0 ? <span key={salida}>{SALISTE}</span> : null}
       </p>

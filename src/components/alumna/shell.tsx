@@ -29,6 +29,7 @@ export function AlumnaShell({ alumna, pass, children }: Props) {
 /**
  * El contenido de una pantalla con cuenta (`.pc-hoja` del diseño): al centro y, si la hay, la columna derecha de
  * 372 px con una línea fina a su izquierda. En celular, uno abajo del otro. Nada crece con el monitor.
+ * La columna del centro va `relative`: el aviso de «Listo» (`AvisoListo`) toma de ella su centro.
  */
 export function AppColumns({
   children,
@@ -50,7 +51,7 @@ export function AppColumns({
   const Rail = soloRailEnCelular ? 'section' : 'aside';
   return (
     <div className={cn('mx-auto w-full max-w-[1192px] lg:grid lg:min-h-dvh', rail ? 'lg:grid-cols-[minmax(0,1fr)_372px]' : null)}>
-      <div className={cn('min-w-0 flex-col gap-6 px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-8 lg:flex lg:px-10 lg:pt-11 lg:pb-16', soloRailEnCelular ? 'hidden' : 'flex')}>{children}</div>
+      <div className={cn('relative min-w-0 flex-col gap-6 px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-8 lg:flex lg:px-10 lg:pt-11 lg:pb-16', soloRailEnCelular ? 'hidden' : 'flex')}>{children}</div>
       {rail ? (
         <Rail
           aria-label={railLabel}

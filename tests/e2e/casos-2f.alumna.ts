@@ -568,19 +568,22 @@ test('el aviso de «Listo»: uno a la vez, se lee al aparecer, se cierra con una
   });
 });
 
-// Caso 26. En celular el aviso sale arriba (I10: a 14 px) y queda justo encima de «Regresar» (el círculo de la cabeza,
-// de 18 a 58 px). Rompía (arreglado el 2026-12-05): no se iba solo y, hasta que ella tocaba su ✕, el único «Regresar»
-// de la pantalla no se podía tocar. Ahora se va solo a los 6 segundos (src/components/alumna/aviso-listo.tsx), así
-// que «Regresar» vuelve a responder sin tocar nada. Sigue tapándolo esos 6 segundos: es del dibujo.
-test('en celular, el aviso de «Listo» se va solo y deja tocar «Regresar»', async ({ page }) => {
+// Caso 26. En celular el aviso salía a 14 px de arriba, justo encima de la ✕ que regresa, y hasta que se iba (a los 6
+// segundos, src/components/alumna/aviso-listo.tsx) la única salida de la pantalla no se podía tocar. Desde D-60 va bajo la
+// cabecera: se va solo igual, y la ✕ responde aunque el aviso siga a la vista.
+test('en celular, el aviso de «Listo» se va solo y nunca tapa la ✕ que regresa', async ({ page }) => {
   test.skip(esComputadora(page), 'Solo en celular');
   await alumnaLista(page, 'casos-tapa');
   await visit(page, '/cuenta/salud');
   await guardarLesion(page, 'Rodilla derecha');
   await avisoArriba(page);
-  // Sin cerrar el aviso: se va solo y «Regresar a Mis datos» se puede tocar (Playwright no da el clic si algo lo tapa).
+  // Con el aviso a la vista, la ✕ se puede tocar (Playwright no da el clic si algo la tapa).
+  const regresar = page.getByRole('link', { name: 'Regresar a Mis datos' });
+  await regresar.click({ trial: true, timeout: 1000 });
+  await expect(aviso(page)).toBeVisible();
+  // Sin cerrarlo, se va solo.
   await expect(aviso(page)).toHaveCount(0, { timeout: AVISO_DURA_MS + 2000 });
-  await page.getByRole('link', { name: 'Regresar a Mis datos' }).click({ timeout: 3000 });
+  await regresar.click({ timeout: 3000 });
   await expect(page).toHaveURL(/\/cuenta\/datos$/);
 });
 
@@ -637,7 +640,7 @@ test('el aviso de «Listo» se queda mientras el cursor o el foco están en él,
   });
 });
 
-// Caso 27. En computadora el aviso va arriba y al centro del panel: no tapa nada que se toque en Mis datos.
+// Caso 27. En computadora el aviso va bajo el título y al centro de la columna: no tapa nada que se toque en Mis datos.
 test('en computadora, el aviso de «Listo» no tapa nada que se pueda tocar en Mis datos', async ({ page }) => {
   test.skip(!esComputadora(page), 'Solo en computadora');
   await alumnaLista(page, 'casos-tapa-compu');

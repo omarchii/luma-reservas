@@ -49,7 +49,7 @@ function TuSaludPagina({ salud }: { salud: SaludVista }) {
   }
   const listo = (texto: string) => {
     router.refresh();
-    setAviso({ texto, arriba: true, n: Date.now() });
+    setAviso({ texto, n: Date.now() });
   };
 
   return (
@@ -84,7 +84,7 @@ function TuSaludPagina({ salud }: { salud: SaludVista }) {
         }}
       />
       {/* Fuera de todo lo que se anima con `transform`: lo `fixed` de adentro se mide contra la pantalla. */}
-      <AvisoListo aviso={aviso} onClose={() => setAviso(null)} centrado />
+      <AvisoListo aviso={aviso} onClose={() => setAviso(null)} titulo="migas" />
     </div>
   );
 }

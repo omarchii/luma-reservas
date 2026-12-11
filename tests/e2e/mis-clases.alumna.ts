@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { ANCHOS, aireDelError, auth2d, datos17, esComputadora, reservasDe, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ANCHOS, aireDelError, auth2d, avisoArriba, datos17, esComputadora, reservasDe, revisarAccesibilidad, visit } from './alumna-helpers';
 
 // Mis clases (2d, tarea 12). Cada ancho tiene su alumna (`misclases-cel`, `misclases-compu`; scripts/e2e-prepare.ts):
 // paquete de 12, dos clases a más de 6 horas el mismo día y una que empieza en unas 3 horas (su próxima). El archivo se
@@ -48,7 +48,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await revisarAccesibilidad(page);
     });
 
-    test('cambiar de lugar: el botón sale al elegir otro, y el aviso de «listo» abajo', async ({ page }, info) => {
+    test('cambiar de lugar: el botón sale al elegir otro, y el aviso de «listo»', async ({ page }, info) => {
       suAncho(info.project.name);
       await visit(page, '/mis-clases');
       const hoja = await abrirTuClase(page);
@@ -62,10 +62,12 @@ for (const [proyecto, ancho] of ANCHOS) {
       // El contenedor `status` no ocupa lugar (aviso-listo.tsx): se mira el aviso, que va dentro y lo lee el lector.
       const listo = /^Listo: ahora tienes el lugar \d+\.$/;
       await expect(page.getByRole('status').filter({ hasText: listo })).toHaveCount(1);
-      const aviso = page.locator('[data-aviso="abajo"]').filter({ hasText: listo });
+      const aviso = page.locator('[data-aviso]').filter({ hasText: listo });
       await expect(aviso).toBeVisible();
       await expect(page).toHaveURL(/\/mis-clases$/);
       await expect(page.getByRole('dialog')).toHaveCount(0);
+      // Arriba, bajo la cabecera y sin taparla, como todos los avisos (D-60).
+      await avisoArriba(page, 122);
       await aviso.getByRole('button', { name: 'Cerrar el aviso' }).click();
       await expect(aviso).toHaveCount(0);
     });
@@ -195,10 +197,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       // El contenedor `status` no ocupa lugar (aviso-listo.tsx): se mira el aviso, que va dentro y lo lee el lector.
       const listo = /^Cancelaste tu clase del .+\. (La clase regresó a tu paquete|Puedes reservar otra ese día)\.$/;
       await expect(page.getByRole('status').filter({ hasText: listo })).toHaveCount(1);
-      // H17: el de «ya canceló» sale arriba.
-      const aviso = page.locator('[data-aviso="arriba"]').filter({ hasText: listo });
-      await expect(aviso).toBeVisible();
-      expect((await aviso.boundingBox())!.y).toBeLessThan(200);
+      await expect(page.locator('[data-aviso]').filter({ hasText: listo })).toBeVisible();
+      await avisoArriba(page, 122);
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(page).toHaveURL(/\/mis-clases$/);
       if (esComputadora(page)) await expect(page.getByRole('link', { name: /^Cancelar tu clase del? / })).toHaveCount(antes - 1);
@@ -365,7 +365,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       const lugar = (await boton.textContent())!.match(/\d+$/)![0];
       await boton.click();
       await expect(page).toHaveURL(/\/mis-clases$/);
-      const aviso = page.locator('[data-aviso="abajo"]').filter({ hasText: new RegExp(`^Listo: tu clase ahora es .+ a las \\d+:\\d\\d [AP]M, lugar ${lugar}\\.$`) });
+      const aviso = page.locator('[data-aviso]').filter({ hasText: new RegExp(`^Listo: tu clase ahora es .+ a las \\d+:\\d\\d [AP]M, lugar ${lugar}\\.$`) });
       await expect(aviso).toBeVisible();
       // Se enseña una sola vez.
       await page.reload();
@@ -401,7 +401,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       const lugar = (await otro.textContent())!.match(/\d+$/)![0];
       await otro.click();
       await expect(page).toHaveURL(/\/mis-clases$/);
-      await expect(page.locator('[data-aviso="abajo"]').filter({ hasText: new RegExp(`, lugar ${lugar}\\.$`) })).toBeVisible();
+      await expect(page.locator('[data-aviso]').filter({ hasText: new RegExp(`, lugar ${lugar}\\.$`) })).toBeVisible();
     });
 
     test('se llena antes: sigue en su clase, «Elegir otra clase» y «No cambiar»', async ({ page, browser }, info) => {

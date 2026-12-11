@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { ANCHOS, NUNCA, aireDelError, auth2d, datos17, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ANCHOS, NUNCA, aireDelError, auth2d, avisoArriba, datos17, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
 
 // Congela tu paquete (2d, tarea 16). `congela-cel` y `congela-compu` (scripts/e2e-prepare.ts): paquete de 8 y una clase el
 // día `desde`. Piden la pausa, la mandan y la retiran: al terminar quedan como empezaron. `congela-pausa` (los dos anchos,
@@ -265,8 +265,9 @@ for (const [proyecto, ancho] of ANCHOS) {
       const listo = page.locator('[data-aviso]').filter({ hasText: 'Retiraste tu solicitud. Tu paquete sigue igual.' });
       await expect(listo).toBeVisible();
       await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
-      // Al tocar un día (o un motivo) el aviso se cierra: en celular tapaba el resumen fijo abajo (revisión del
-      // 2026-12-05, I1), y el resumen queda a la vista.
+      await avisoArriba(page, 206);
+      // Al tocar un día (o un motivo) el aviso se cierra (revisión del 2026-12-05, I1) y, en celular, el resumen fijo
+      // abajo queda a la vista.
       // Enseguida, mucho antes de los 6 s en que se iría solo (AVISO_DURA_MS): si no, pasaría aunque tocar no lo cerrara.
       await expect(listo).toBeVisible();
       await dia(page, d.desde).click();
