@@ -158,7 +158,7 @@ function ContenidoNoSeEntero({ t, titulo, ahora, acciones, alCerrar, alQuitar }:
         ) : (
           <LeyendoHoja lectura={yaNoHaceFalta ? { ...lectura, fallo: null } : lectura}>
             <Hueso alto={100} className="rounded-[1.5rem]" />
-            <Hueso alto={72} className="rounded-[1.5rem]" />
+            <Hueso alto={72} className="rounded-[1.5rem] lg:min-h-[5.5rem]" />
             <Hueso alto={18} ancho="85%" className="mx-auto" />
           </LeyendoHoja>
         )}
