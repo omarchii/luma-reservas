@@ -38,7 +38,7 @@ export function TeEsperan({ datos, ahora }: PropsVista<'te-esperan'>) {
   const [quitadas, setQuitadas] = useState<readonly string[]>([]);
   const [abierta, setAbierta] = useState<TarjetaConHoja | null>(null);
   const zona = useRef<HTMLDivElement>(null);
-  const seFue = useRef<{ clave: string; orden: string[] } | null>(null);
+  const seFue = useRef<{ clave: string; orden: string[]; deHoja: boolean } | null>(null);
 
   // `canPublish` es el permiso de publicar (`web.publicar`) de la persona que se ve.
   const tarjetas: Tarjeta[] = [...datos, ...(view.canPublish && view.count > 0 ? [{ tipo: 'publicar', cuantos: view.count, createdAt: null } as const] : [])].filter(
@@ -46,14 +46,14 @@ export function TeEsperan({ datos, ahora }: PropsVista<'te-esperan'>) {
   );
 
   // Al irse una, el botón que se tocó ya no está: el foco va al de la que sigue, si no al de la de antes y, sin ninguna, al
-  // título. Si mientras tanto la persona se movió a otra parte (o a otra tarjeta), no se le quita.
+  // título. Si mientras tanto la persona se movió a otra parte (otra tarjeta, otra hoja), no se le quita ni se le cierra.
   const quitar = (t: Tarjeta) => {
     const claves = tarjetas.map(claveDe);
     const clave = claveDe(t);
     const i = claves.indexOf(clave);
-    seFue.current = { clave, orden: [...claves.slice(i + 1), ...claves.slice(0, i).reverse()] };
+    seFue.current = { clave, orden: [...claves.slice(i + 1), ...claves.slice(0, i).reverse()], deHoja: abierta !== null && claveDe(abierta) === clave };
     setQuitadas((q) => [...q, clave]);
-    setAbierta(null);
+    setAbierta((a) => (a && claveDe(a) === clave ? null : a));
   };
   useEffect(() => {
     const ida = seFue.current;
@@ -62,7 +62,7 @@ export function TeEsperan({ datos, ahora }: PropsVista<'te-esperan'>) {
     if (!ida || !z) return;
     const una = (clave: string) => `[data-tarjeta="${CSS.escape(clave)}"]`;
     const enFoco = document.activeElement;
-    if (enFoco && enFoco !== document.body && !enFoco.closest(`[role="dialog"], ${una(ida.clave)}`)) return;
+    if (enFoco && enFoco !== document.body && !enFoco.closest(una(ida.clave)) && !(ida.deHoja && enFoco.closest('[role="dialog"]'))) return;
     // Sin mover la página; con el teclado, la tira de celular se acomoda sola (`onFocus` de la tarjeta).
     for (const clave of ida.orden) {
       const boton = [...z.querySelectorAll<HTMLElement>(`${una(clave)} :is(button, a)`)].find((b) => b.checkVisibility());
@@ -120,15 +120,15 @@ function UnaTarjeta({ t, ahora, conApellido, sola, alAbrir, alQuitar }: PropsTar
         'lg:min-h-16 lg:w-auto lg:flex-row lg:gap-3.5 lg:rounded-none lg:border-t lg:border-line lg:bg-transparent lg:px-0 lg:py-2.5 lg:text-left lg:shadow-none lg:first:border-t-0',
       )}
     >
-      <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-background shadow-[inset_0_0_0_1px_var(--line)] [&_svg]:size-5 [&_svg]:stroke-[1.8]">
+      <span aria-hidden className="grid size-10 shrink-0 place-items-center lg:@max-[22rem]/tarjeta:hidden rounded-full bg-background shadow-[inset_0_0_0_1px_var(--line)] [&_svg]:size-5 [&_svg]:stroke-[1.8]">
         <Icono />
       </span>
       <div className="flex min-w-0 flex-col max-lg:mt-2.5 max-lg:w-full max-lg:flex-1 max-lg:gap-1 lg:flex-1 lg:leading-[1.35]">
         <p className="text-[0.9375rem] leading-[1.3] font-medium text-pretty break-words lg:text-base lg:leading-[1.35]">{que}</p>
         {/* Con error, el error toma el lugar del renglón (D-54). Con la tarjeta angosta (a 1024 con el menú abierto, al texto le
-            quedan unos 100 px), el renglón se quita; el título y el error, nunca. */}
+            quedaban unos 100 px), el renglón y el ícono se quitan; el título y el error, nunca. */}
         {error ? (
-          <FieldMessage id={idError} className="text-left">
+          <FieldMessage id={idError} className="max-lg:block max-lg:text-balance max-lg:[&_svg]:mr-1.5 max-lg:[&_svg]:inline max-lg:[&_svg]:align-[-0.3125rem] lg:text-left">
             {error}
           </FieldMessage>
         ) : (

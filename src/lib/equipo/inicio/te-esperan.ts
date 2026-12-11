@@ -17,8 +17,8 @@ export type Tarjeta =
   | { tipo: 'pasa_lista'; classId: string; localDate: string; time: string; startsAt: Date; vienen: number }
   | { tipo: 'no_se_entero'; avisoId: string; que: TipoAvisoClase; startsAt: Date; alumna: { id: string; name: string; lastName: string }; clase: { id: string; localDate: string; time: string } }
   | { tipo: 'su_clase'; classId: string; localDate: string; startsAt: Date; message: string; notificationIds: string[] }
-  /** `reason`: null si es de salud: ese motivo no sale en el Inicio ni viaja al navegador (se ve al revisar la pausa). */
-  | { tipo: 'pausa'; id: string; createdAt: Date; alumna: { name: string; lastName: string }; desde: string; hasta: string; reason: string | null }
+  /** `reason`: solo si es de viaje. Los demás no salen en el Inicio ni viajan al navegador, y ninguno se distingue: así no se deduce cuál es de salud. */
+  | { tipo: 'pausa'; id: string; createdAt: Date; alumna: { name: string; lastName: string }; desde: string; hasta: string; reason: 'viaje' | null }
   /** `nombre`: el de todos los días (`coachShortName`). `changes`: las frases de `requestChanges` («la presentación», «la certificación», «la foto»), como en Equipo. */
   | { tipo: 'perfil'; id: string; createdAt: Date; nombre: string; teamMemberId: string; changes: string[] }
   /** No sale del servidor: la arma la vista de «Te esperan» con `usePublish().view.count` (tarea 11) y la pega al final. */
@@ -189,7 +189,7 @@ export const FUENTES: Fuentes = {
   pausas: async (db, e, now) =>
     (await listarPausas(db, e, now)).map((p) => ({
       tipo: 'pausa' as const, id: p.id, createdAt: p.createdAt, alumna: { name: p.student.name, lastName: p.student.lastName },
-      desde: p.from, hasta: p.to, reason: p.reason === 'enfermedad' ? null : p.reason,
+      desde: p.from, hasta: p.to, reason: p.reason === 'viaje' ? 'viaje' : null,
     })),
   // `Equipo` ya trae lo que pide el `Actor` de los permisos (id, nombre y permisos).
   perfiles: async (db, e) =>

@@ -86,7 +86,6 @@ describe('cancelar (H9)', () => {
 describe('congelar', () => {
   it('los motivos, en el orden del diseño', () => {
     expect(MOTIVOS.map((m) => m.label)).toEqual(['Viaje', 'Enfermedad', 'Otro']);
-    expect(MOTIVOS.map((m) => m.por)).toEqual(['por viaje', 'por enfermedad', 'por otro motivo']);
   });
 
   it('el campo de «Otro»', () => {

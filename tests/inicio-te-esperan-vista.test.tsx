@@ -26,11 +26,11 @@ const suClase = (localDate = '2026-12-10'): Tarjeta => ({ tipo: 'su_clase', clas
 const texto = (t: Tarjeta) => textoDeTarjeta(t, AHORA);
 
 describe('lo que dice cada tarjeta (spec 5.2)', () => {
-  it('una pausa: quién, de qué día a qué día y por qué', () => {
+  it('una pausa: quién, de qué día a qué día y si es de viaje', () => {
     expect(texto(pausa)).toEqual({ que: 'Mariana pide congelar su paquete', renglon: 'Del 14 al 21 de diciembre, por viaje', boton: 'Revisar' });
-    expect(texto({ ...pausa, desde: '2026-12-28', hasta: '2027-01-04', reason: 'otro' } as Tarjeta).renglon).toBe('Del 28 de diciembre al 4 de enero, por otro motivo');
+    expect(texto({ ...pausa, desde: '2026-12-28', hasta: '2027-01-04' } as Tarjeta).renglon).toBe('Del 28 de diciembre al 4 de enero, por viaje');
     expect(texto({ ...pausa, hasta: '2026-12-14' } as Tarjeta).renglon).toBe('El 14 de diciembre, por viaje');
-    expect(texto({ ...pausa, reason: null } as Tarjeta).renglon).toBe('Del 14 al 21 de diciembre'); // por salud: solo las fechas
+    expect(texto({ ...pausa, reason: null } as Tarjeta).renglon).toBe('Del 14 al 21 de diciembre'); // no es de viaje: solo las fechas
   });
   it('un cambio de perfil: la foto, el texto o los dos', () => {
     expect(texto(perfil('la presentación', 'la foto'))).toEqual({ que: 'Mary Tere propuso un cambio a su perfil', renglon: 'Foto y texto nuevos para tu página', boton: 'Revisar' });

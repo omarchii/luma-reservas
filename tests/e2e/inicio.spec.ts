@@ -116,6 +116,11 @@ test.describe('Te esperan', () => {
       await expect(seccion(page).getByRole('alert')).toHaveCount(0);
       await expect(page.getByRole('heading', { name: /^Te esperan/ })).toBeFocused();
       await revisarAccesibilidad(page);
+
+      // La página se vuelve a leer y ya no trae el error: la sección se monta de nuevo y el foco sigue en su título.
+      await page.evaluate(() => (window as unknown as { next: { router: { replace: (href: string) => void } } }).next.router.replace('/panel/muestrario/inicio?estado=aldia'));
+      await expect(seccion(page).getByText('Nada te espera')).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Te esperan' })).toBeFocused();
     });
   });
 
@@ -192,6 +197,45 @@ test.describe('Te esperan', () => {
         await expect(seccion(page).getByRole('listitem')).toHaveCount(1);
         await expect(cambio(page)).toHaveCount(0);
       });
+    });
+  });
+
+  // Con tarjetas de muestra (no gastan ningún aviso). La respuesta se detiene para moverse mientras guarda.
+  test.describe('«Ya lo vi» mientras la persona hace otra cosa', () => {
+    test.use({ storageState: DUENA });
+    const abrir = async (page: Page) => {
+      await page.setViewportSize({ ...page.viewportSize()!, height: 420 });
+      await visit(page, '/panel/muestrario/inicio?estado=cambios');
+      let soltar = () => {};
+      const suelta = new Promise<void>((ok) => (soltar = ok));
+      await page.route('**/panel/muestrario/inicio**', async (r) => {
+        if (r.request().method() === 'POST') await suelta;
+        await r.continue();
+      });
+      const una = (n: number) => tarjeta(page, `Tu clase de las ${n}:00 PM`);
+      await una(1).getByRole('button', { name: 'Ya lo vi' }).click();
+      await expect(una(1).getByRole('button')).toHaveAttribute('aria-busy', 'true');
+      return { una, soltar };
+    };
+    test('si ya está en otra tarjeta, el foco se queda ahí y la página no se mueve', async ({ page }) => {
+      const { una, soltar } = await abrir(page);
+      await una(3).getByRole('button').focus();
+      const antes = await page.evaluate(() => scrollY);
+      soltar();
+      await expect(una(1)).toHaveCount(0);
+      await expect(una(3).getByRole('button')).toBeFocused();
+      expect(await page.evaluate(() => scrollY)).toBe(antes);
+    });
+    test('si abrió una hoja, el foco no se sale de ella', async ({ page }) => {
+      const { una, soltar } = await abrir(page);
+      await page.getByRole('region', { name: 'Hacer algo' }).getByRole('button', { name: 'Reservar' }).click();
+      const buscar = page.getByRole('dialog').getByRole('searchbox');
+      await buscar.focus();
+      soltar();
+      await expect(page.locator('[data-tarjeta]')).toHaveCount(2);
+      await expect(buscar).toBeFocused();
+      await page.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).click();
+      await expect(una(1)).toHaveCount(0);
     });
   });
 

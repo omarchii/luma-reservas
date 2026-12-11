@@ -23,10 +23,10 @@ beforeEach(async () => {
 const tipos = (t: Tarjeta[]) => t.map((x) => x.tipo);
 
 /** Una solicitud de pausa en revisión, como la crea `equipo-pausas.test.ts`. */
-async function crearPausaEnRevision(db: Db, now: Date, reason: 'viaje' | 'enfermedad' = 'viaje') {
+async function crearPausaEnRevision(db: Db, now: Date, reason: 'viaje' | 'enfermedad' | 'otro' = 'viaje') {
   const sofia = await makeStudent(db);
   const packageId = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, now);
-  return requestFreeze(db, alumna(sofia), { studentId: sofia, packageId, fromDate: '2026-12-14', toDate: '2026-12-21', reason }, now);
+  return requestFreeze(db, alumna(sofia), { studentId: sofia, packageId, fromDate: '2026-12-14', toDate: '2026-12-21', reason, reasonNote: reason === 'otro' ? 'Una operación' : null }, now);
 }
 
 describe('el orden', () => {
@@ -160,11 +160,11 @@ describe('quién ve cada tarjeta', () => {
     expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'coach', { coachId: studio.coachId }), NOW))).not.toContain('pausa');
   });
 
-  it('una pausa por enfermedad: el motivo no viaja, ni al volver a leer la sección', async () => {
-    await crearPausaEnRevision(db, NOW, 'enfermedad');
+  it.each(['enfermedad', 'otro'] as const)('una pausa que no es de viaje (%s): el motivo no viaja y no se distingue', async (motivo) => {
+    await crearPausaEnRevision(db, NOW, motivo);
     const r = await leerTeEsperan(db, await makeEquipo(db, 'recepcion'), NOW);
     expect(r).toEqual([expect.objectContaining({ tipo: 'pausa', desde: '2026-12-14', hasta: '2026-12-21', reason: null })]);
-    expect(JSON.stringify(r)).not.toContain('enfermedad');
+    expect(JSON.stringify(r)).not.toMatch(new RegExp(`${motivo}|operación`)); // tampoco lo que escribió
   });
 
   it('cambios de perfil: el nombre corto, como en el resto del panel', async () => {
