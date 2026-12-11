@@ -37,6 +37,8 @@ describe('la hoja', () => {
     const r = await leerNoSeEntero(db, await makeEquipo(db, 'recepcion'), { avisoId }, NOW);
     expect(r).toMatchObject({ avisoId, que: 'clase_cancelada', alumna: { id: llena[0].studentId }, clase: { id: cls, time: '19:00', movidaDe: null } });
     expect(r.alumna).toHaveProperty('phone');
+    // La coach, como en los demás boletos: con su nombre corto y su foto (aquí no tiene).
+    expect(r.clase.coach).toMatchObject({ id: studio.coachId, photo: null });
     await expect(leerNoSeEntero(db, await makeEquipo(db, 'coach', { coachId: studio.coachId }), { avisoId }, NOW)).rejects.toThrow();
   });
 

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { and, asc, eq, like } from 'drizzle-orm';
+import { and, asc, eq, inArray, like } from 'drizzle-orm';
 import type { Db } from '../src/db';
 import { account, booking, classSession, creditMovement, reformer, student, studentNotification, teamMember, user } from '../src/db/schema';
 import { insertMember } from '../src/lib/accounts/service';
@@ -48,6 +48,8 @@ type Alumna = typeof student.$inferInsert & { id: string };
  *   cinco de hoy: ninguna prueba de la alumna la puede reservar.
  * - Una clase de Andrea (sin cuenta) de esta noche, cancelada, con Natalia adentro: su aviso no le llegó por ningún lado.
  *   Si ya es muy tarde para que siga por venir toda la corrida, es la de mañana.
+ * - Para gastarse en las hojas de «Te esperan» (solo en computadora; no en las capturas): Ivana, en la misma clase que
+ *   Natalia y tampoco se ha enterado, y Paulina, con su pausa en revisión. Así Natalia y Mariana siguen ahí para el teléfono.
  * Deja lo que las pruebas leen en tests/e2e/fixtures/inicio.json. Devuelve los días (hoy o mañana) en que solo hay una
  * clase de estas: ahí la alumna no tiene nada que reservar (`diasSinLugar` de horario.json).
  */
@@ -108,6 +110,11 @@ export async function datosDelInicio(db: Db, { hoy, ahora, otra }: { hoy: string
 
   const mariana = await alumna('mariana', 'Mariana', '8');
   await requestFreeze(db, { kind: 'alumna', id: mariana.id }, { studentId: mariana.id, packageId: mariana.paquete, fromDate: addDays(hoy, 5), toDate: addDays(hoy, 12), reason: 'viaje' }, ahora);
+  const paraGastar = !process.env.CAPTURAS;
+  if (paraGastar) {
+    const paulina = await alumna('paulina', 'Paulina', '8');
+    await requestFreeze(db, { kind: 'alumna', id: paulina.id }, { studentId: paulina.id, packageId: paulina.paquete, fromDate: addDays(hoy, 6), toDate: addDays(hoy, 9), reason: 'otro', reasonNote: 'Salgo de viaje de trabajo.' }, ahora);
+  }
 
   const natalia = await alumna('natalia', 'Natalia', '8');
   const conTiempo = (hora: string) => studioInstant(hoy, hora).getTime() - ahora.getTime() > 90 * 60_000;
@@ -115,9 +122,15 @@ export async function datosDelInicio(db: Db, { hoy, ahora, otra }: { hoy: string
   const cancelada = { dia: deNoche ? hoy : manana, hora: deNoche ?? '19:30' };
   const canceladaId = await clase(cancelada.dia, cancelada.hora, andrea);
   await book(db, { kind: 'alumna', id: natalia.id }, { studentId: natalia.id, classId: canceladaId }, ahora);
+  const sinEnterarse = [natalia.id];
+  if (paraGastar) {
+    const ivana = await alumna('ivana', 'Ivana', '8');
+    await book(db, { kind: 'alumna', id: ivana.id }, { studentId: ivana.id, classId: canceladaId }, ahora);
+    sinEnterarse.push(ivana.id);
+  }
   await cancelClass(db, sistema, { classId: canceladaId }, ahora);
-  // Ya procesados y sin salida: tiene apagados el correo y la app (el ciclo de envío solo toma los que no tienen `deliveredAt`).
-  await db.update(studentNotification).set({ claimedAt: ahora, deliveredAt: ahora, emailResult: 'apagado', pushResult: 'apagado' }).where(eq(studentNotification.studentId, natalia.id));
+  // Ya procesados y sin salida: tienen apagados el correo y la app (el ciclo de envío solo toma los que no tienen `deliveredAt`).
+  await db.update(studentNotification).set({ claimedAt: ahora, deliveredAt: ahora, emailResult: 'apagado', pushResult: 'apagado' }).where(inArray(studentNotification.studentId, sinEnterarse));
 
   mkdirSync('tests/e2e/fixtures', { recursive: true });
   const fixture: DatosDelInicio = {

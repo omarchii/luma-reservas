@@ -3,7 +3,7 @@
 import { Check, Clock, Globe, Pencil, Phone, type LucideIcon } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { Copo } from '@/components/alumna/copo';
 import { Arco } from '@/components/kit/arco';
 import { FieldMessage } from '@/components/kit/field-message';
@@ -47,7 +47,15 @@ export function TeEsperan({ datos, ahora }: PropsVista<'te-esperan'>) {
 
   // Al irse una, el botón que se tocó ya no está: el foco va al de la que sigue, si no al de la de antes y, sin ninguna, al
   // título. Si mientras tanto la persona se movió a otra parte (otra tarjeta, otra hoja), no se le quita ni se le cierra.
+  // Una respuesta puede llegar tarde: se mira lo que hay ahora, no lo que había al tocar (ya puede estar abierta otra hoja). Si
+  // el servidor mandó la lista nueva antes, la de la hoja abierta ya no viene: se guarda la de antes, para saber cuál seguía.
+  const alDia = useRef({ tarjetas, abierta });
+  useLayoutEffect(() => {
+    const seFueAntes = abierta !== null && !tarjetas.some((x) => claveDe(x) === claveDe(abierta));
+    alDia.current = { tarjetas: seFueAntes ? alDia.current.tarjetas : tarjetas, abierta };
+  });
   const quitar = (t: Tarjeta) => {
+    const { tarjetas, abierta } = alDia.current;
     const claves = tarjetas.map(claveDe);
     const clave = claveDe(t);
     const i = claves.indexOf(clave);
@@ -92,7 +100,7 @@ export function TeEsperan({ datos, ahora }: PropsVista<'te-esperan'>) {
           <NadaTeEspera />
         )}
       </Marco>
-      <HojaDeTarjeta tarjeta={abierta} alCerrar={() => setAbierta(null)} alQuitar={() => abierta && quitar(abierta)} />
+      <HojaDeTarjeta tarjeta={abierta} conApellido={abierta !== null && seConfunde(abierta, tarjetas)} ahora={ahora} alCerrar={() => setAbierta(null)} alQuitar={quitar} />
     </div>
   );
 }
@@ -168,7 +176,6 @@ function Accion({ t, boton, nombre, idError, alFallar, alAbrir, alQuitar }: Prop
       );
     case 'pausa':
     case 'no_se_entero':
-      // PENDIENTE (tarea 15): abre su hoja en hoja-de-tarjeta.tsx, que hoy no pinta nada.
       return (
         <Button variant="outline" aria-label={nombre} aria-haspopup="dialog" onClick={() => alAbrir(t)} className={BOTON}>
           {boton}

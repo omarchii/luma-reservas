@@ -162,4 +162,119 @@ test.describe('Cómo va el estudio', () => {
 
 test.describe('Lo último', () => {});
 
-test.describe('Las hojas del Inicio', () => {});
+test.describe('Las hojas del Inicio', () => {
+  // Contestar una pausa (bloque 1, p15 y p16; bloque 4, p21 y p22) y «no se ha enterado». Nada se guarda: al contestar, la
+  // respuesta del servidor se detiene o se corta.
+  test.describe('Las de «Te esperan»', () => {
+    test.use({ storageState: DUENA });
+    const hoja = (page: Page) => page.getByRole('dialog');
+    const LISTO = /^(Aceptar la pausa|Ya se enteró|No se puede)$/;
+    /** Corta lo que se le manda al servidor o lo detiene hasta `soltar`, que también lo corta: nunca llega, así no se gasta nada. */
+    const red = async (page: Page, que: 'cortar' | 'detener') => {
+      let soltar = () => {};
+      const suelta = new Promise<void>((ok) => (soltar = ok));
+      await page.route('**/panel', async (r) => {
+        if (r.request().method() !== 'POST') return r.continue();
+        if (que === 'detener') await suelta;
+        await r.abort();
+      });
+      return async () => {
+        soltar();
+        await page.unrouteAll({ behavior: 'wait' });
+      };
+    };
+    /** La hoja abierta, en cada ancho, y a 390 y 1024 también con la letra «Más grande». Sin la página entera: va fija a la ventana. */
+    const fotos = async (page: Page, info: TestInfo, nombre: string, abrir: () => Promise<void | (() => Promise<void>)>) => {
+      for (const ancho of anchosDe(info)) {
+        for (const letra of ancho === 1024 || ancho === 390 ? [false, true] : [false]) {
+          await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+          const terminar = await abrir();
+          if (letra) await page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
+          await fotoFija(page, `fidelidad/inicio/${ancho}/hoja-${nombre}${letra ? '-letra' : ''}.png`);
+          await terminar?.();
+        }
+      }
+    };
+
+    for (const [quien, nombre, guardar] of [['Mariana', 'pausa', 'Aceptar la pausa'], ['Natalia', 'aviso', 'Ya se enteró']] as const) {
+      const tocar = (page: Page) => page.locator('[data-tarjeta]').filter({ hasText: quien }).getByRole('button').click();
+      const lista = async (page: Page) => {
+        await abrirInicio(page);
+        await tocar(page);
+        await expect(hoja(page).getByRole('button', { name: guardar })).toBeEnabled();
+      };
+      test(`${nombre}: normal`, async ({ page }, info) => {
+        await fotos(page, info, nombre, () => lista(page));
+      });
+      test(`${nombre}: cargando`, async ({ page }, info) => {
+        await fotos(page, info, `${nombre}-carga`, async () => {
+          await abrirInicio(page);
+          const terminar = await red(page, 'detener');
+          await tocar(page);
+          await expect(hoja(page).getByText('Cargando…')).toBeAttached();
+          return terminar;
+        });
+      });
+      test(`${nombre}: sin poder leer`, async ({ page }, info) => {
+        await fotos(page, info, `${nombre}-sin-leer`, async () => {
+          await abrirInicio(page);
+          const terminar = await red(page, 'cortar');
+          await tocar(page);
+          await expect(hoja(page).getByRole('alert')).toBeVisible();
+          return terminar;
+        });
+      });
+      test(`${nombre}: guardando`, async ({ page }, info) => {
+        await fotos(page, info, `${nombre}-guardando`, async () => {
+          await lista(page);
+          const terminar = await red(page, 'detener');
+          await hoja(page).getByRole('button', { name: guardar }).click();
+          await expect(hoja(page).locator('[aria-busy="true"]')).toBeVisible();
+          return terminar;
+        });
+      });
+      test(`${nombre}: sin poder guardar`, async ({ page }, info) => {
+        await fotos(page, info, `${nombre}-error`, async () => {
+          await lista(page);
+          const terminar = await red(page, 'cortar');
+          await hoja(page).getByRole('button', { name: guardar }).click();
+          await expect(hoja(page).getByRole('alert')).toBeVisible();
+          return terminar;
+        });
+      });
+    }
+
+    const caso = async (page: Page, c: string) => {
+      await visit(page, '/panel/muestrario/inicio?estado=hojas-armadas');
+      await page.getByRole('button', { name: c, exact: true }).click();
+      await expect(hoja(page).getByRole('button', { name: LISTO }).first()).toBeEnabled();
+    };
+    for (const [c, nombre] of [
+      ['Dos clases regresan', 'pausa-dibujo'],
+      ['Ya empezó', 'pausa-empezada'],
+      ['Ya no se puede', 'pausa-no-se-puede'],
+      ['Todo muy largo', 'pausa-larga'],
+      ['Se canceló la clase', 'aviso-cancelada'],
+      ['Cambió la hora', 'aviso-hora'],
+      ['Cambió la coach', 'aviso-coach'],
+      ['Cambió su lugar', 'aviso-lugar'],
+      ['Se canceló su reserva', 'aviso-reserva'],
+      ['Sin celular', 'aviso-sin-celular'],
+    ] as const) {
+      test(nombre, async ({ page }, info) => {
+        await fotos(page, info, nombre, () => caso(page, c));
+      });
+    }
+    const NOTA = 'Esta vez no podemos congelarlo: tu paquete ya tuvo una pausa.';
+    for (const [texto, nombre] of [[NOTA, 'no'], [`${NOTA} `.repeat(5), 'no-larga']] as const) {
+      test(nombre, async ({ page }, info) => {
+        await fotos(page, info, nombre, async () => {
+          await caso(page, 'Dos clases regresan');
+          await hoja(page).getByRole('button', { name: 'No se puede' }).click();
+          await hoja(page).getByRole('textbox').fill(texto);
+          if (nombre === 'no-larga') await hoja(page).getByRole('button', { name: 'Enviar la respuesta' }).click();
+        });
+      });
+    }
+  });
+});

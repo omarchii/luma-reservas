@@ -1,23 +1,32 @@
 'use client';
 
 import type { Tarjeta } from '@/lib/equipo/inicio/te-esperan';
+import { HojaNoSeEntero } from './hoja-no-se-entero';
+import { HojaPausa } from './hoja-pausa';
 
 /** Las tarjetas que se contestan en una hoja: «Revisar» de una pausa y «Llamarle» (spec, sección 6). */
 export type TarjetaConHoja = Extract<Tarjeta, { tipo: 'pausa' | 'no_se_entero' }>;
 
 export type HojaDeTarjetaProps = {
-  /** La tarjeta que se tocó; null, cerrada. Siempre montada: mientras la hoja baja, ella guarda lo que enseñaba. */
+  /** La tarjeta que se tocó; null, cerrada. Siempre montadas: mientras la hoja baja, ella guarda lo que enseñaba. */
   tarjeta: TarjetaConHoja | null;
+  /** Hay otra alumna con el mismo nombre en «Te esperan». */
+  conApellido: boolean;
+  ahora: Date;
   alCerrar: () => void;
-  /** Ya se contestó (o ya no aplica): la tarjeta se va y el foco pasa a la que sigue. Cierra también. */
-  alQuitar: () => void;
+  /**
+   * Ya se contestó (o ya no aplica): esa tarjeta se va y el foco pasa a la que sigue. Cierra también, si sigue abierta: con la
+   * respuesta en camino la persona pudo cerrarla y abrir otra.
+   */
+  alQuitar: (t: TarjetaConHoja) => void;
 };
 
-/**
- * El lugar de las hojas de «Te esperan». PENDIENTE: la tarea 15 pone aquí las suyas (contestar una pausa y «no se ha
- * enterado»), según `tarjeta.tipo`. Hasta entonces no pinta nada y esos dos botones no abren nada.
- */
-export function HojaDeTarjeta(props: HojaDeTarjetaProps) {
-  void props;
-  return null;
+/** Las hojas de «Te esperan», según la tarjeta que se tocó. */
+export function HojaDeTarjeta({ tarjeta, ...p }: HojaDeTarjetaProps) {
+  return (
+    <>
+      <HojaPausa tarjeta={tarjeta?.tipo === 'pausa' ? tarjeta : null} {...p} />
+      <HojaNoSeEntero tarjeta={tarjeta?.tipo === 'no_se_entero' ? tarjeta : null} {...p} />
+    </>
+  );
 }

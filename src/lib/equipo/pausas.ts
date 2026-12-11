@@ -3,10 +3,11 @@ import { resolveFreeze } from '@/lib/booking/freeze';
 import { countPendingFreezes, listFreezeRequests, type FreezeStatus } from '@/lib/booking/freeze-list';
 import { UserFacingError } from '@/lib/errors';
 import { puede as puedeCon, type Equipo } from './acceso';
+import { NOTA_PAUSA_MAX } from './inicio/textos';
 import { paraEquipo } from './reservas';
 
-/** Lo más largo de la nota para la alumna al contestar «No» (decisión 13). `teamNote` no tenía tope. */
-export const NOTA_PAUSA_MAX = 280;
+// En `inicio/textos.ts` (puro): la hoja que la contesta también lo usa en el navegador.
+export { NOTA_PAUSA_MAX };
 
 /** «Contestar pausas» (`pausas.contestar`): ver, contar y contestar las solicitudes. */
 const puede = (e: Equipo) => puedeCon(e, 'pausas.contestar');

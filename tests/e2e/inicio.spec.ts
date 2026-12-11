@@ -392,4 +392,233 @@ test.describe('Lo último', () => {
   });
 });
 
-test.describe('Las hojas del Inicio', () => {});
+test.describe('Las hojas del Inicio', () => {
+  // Contestar una pausa y «no se ha enterado» (spec, sección 6). Mariana y Natalia no se contestan: las usan otras pruebas.
+  // Ivana y Paulina son para gastarse, solo en computadora (scripts/e2e-inicio.ts).
+  test.describe('Las de «Te esperan»', () => {
+    const tarjeta = (page: Page, quien: string) => page.getByRole('region', { name: /^Te esperan/ }).getByRole('listitem').filter({ hasText: quien });
+    /** Por su marca, no por su papel: con una hoja abierta, lo de atrás no existe para el lector. */
+    const tarjetaDe = (page: Page, quien: string) => page.locator('[data-tarjeta]').filter({ hasText: quien });
+    const boton = (page: Page, quien: string) => tarjeta(page, quien).getByRole('button', { name: /^(Revisar|Llamarle)/ });
+    const hoja = (page: Page) => page.getByRole('dialog');
+    const cerrarConLaX = (page: Page) => hoja(page).getByRole('button', { name: 'Cerrar' }).first().click();
+    /** Corta las acciones del servidor, como sin internet; devuelve cómo regresarlas. */
+    const sinRed = async (page: Page) => {
+      await page.route('**/panel', (r) => (r.request().method() === 'POST' ? r.abort() : r.continue()));
+      return () => page.unroute('**/panel');
+    };
+
+    test.describe('Recepción', () => {
+      test.use({ storageState: RECEPCION });
+      test('«Llamarle»: qué pasó con su clase, su teléfono y a dónde regresa el foco', async ({ page }) => {
+        const c = datosDelInicio().claseCancelada;
+        await visit(page, '/panel');
+        await boton(page, 'Natalia').click();
+        const h = page.getByRole('dialog', { name: 'Natalia no se ha enterado de la cancelación' });
+        await expect(h.getByText('Natalia Prueba', { exact: true })).toBeVisible();
+        await expect(h.getByRole('heading', { level: 3 })).toContainText(laHora(c.hora).replace(/^las? /, ''));
+        await expect(h.getByText(/^Se canceló\s· con Andrea/)).toBeVisible();
+        await expect(h.getByRole('link', { name: 'Llamarle a Natalia' })).toHaveAttribute('href', /^tel:\+?\d{10,}$/);
+        await expect(h.getByRole('link', { name: 'Escribirle a Natalia por WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/\d{12}$/);
+        await expect(h.getByText('No le llegó el aviso por correo ni a su app.')).toBeVisible();
+        await expect(h.getByRole('button', { name: 'Ya se enteró' })).toBeEnabled();
+        await revisarAccesibilidad(page);
+        await h.getByRole('button', { name: 'Cerrar' }).last().click();
+        await expect(hoja(page)).toHaveCount(0);
+        await expect(boton(page, 'Natalia')).toBeFocused();
+      });
+
+      test('«Revisar» una pausa: de qué día a qué día, por qué y qué cambia', async ({ page }) => {
+        await visit(page, '/panel');
+        await boton(page, 'Mariana').click();
+        const h = page.getByRole('dialog', { name: 'Mariana pide una pausa' });
+        await expect(h.getByText('Quiere congelar su paquete de 8 clases.')).toBeVisible();
+        await expect(h.getByText(/^Desde.+8 días.*Hasta/)).toBeVisible();
+        await expect(h.getByText('Por viaje', { exact: true })).toBeVisible();
+        await expect(h.getByText(/^La pidió (hoy|ayer) a las?\s/)).toBeVisible();
+        await expect(h.getByText(/^vencería su paquete; hoy vence el/)).toBeVisible();
+        await expect(h.getByText(/reservadas? regresa/)).toHaveCount(0); // No tiene clases esos días.
+        await revisarAccesibilidad(page);
+        await page.keyboard.press('Escape');
+        await expect(hoja(page)).toHaveCount(0);
+        await expect(boton(page, 'Mariana')).toBeFocused();
+      });
+
+      test('si no se pudo leer, la hoja lo dice y «Intentar de nuevo» la trae sin perder el foco', async ({ page }) => {
+        await visit(page, '/panel');
+        for (const [quien, listo] of [['Natalia', 'Ya se enteró'], ['Mariana', 'Aceptar la pausa']] as const) {
+          const regresar = await sinRed(page);
+          await boton(page, quien).click();
+          await expect(hoja(page).getByRole('alert')).toHaveText(NETWORK_ERROR);
+          await expect(hoja(page).getByRole('button', { name: listo })).toHaveCount(0);
+          await regresar();
+          await hoja(page).getByRole('button', { name: 'Intentar de nuevo' }).click();
+          await expect(hoja(page).getByRole('button', { name: listo })).toBeEnabled();
+          await expect(hoja(page).getByRole('alert')).toHaveCount(0);
+          await expect(hoja(page).getByRole('group')).toBeFocused();
+          await cerrarConLaX(page);
+          await expect(hoja(page)).toHaveCount(0);
+        }
+      });
+
+      test('si ya no aplica, se dice, la tarjeta se va y el foco pasa a la que sigue y al final al título', async ({ page }) => {
+        await visit(page, '/panel/muestrario/inicio?estado=hojas');
+        await boton(page, 'Natalia').click();
+        await expect(page.getByText('Ya no hace falta avisarle.')).toBeVisible();
+        await expect(tarjeta(page, 'Natalia')).toHaveCount(0);
+        await expect(hoja(page)).toHaveCount(0);
+        await expect(boton(page, 'Regina')).toBeFocused();
+        await boton(page, 'Mariana').click();
+        await expect(page.getByText('Esta pausa ya no espera respuesta.')).toBeVisible();
+        await expect(hoja(page)).toHaveCount(0);
+        await expect(boton(page, 'Regina')).toBeFocused();
+        await boton(page, 'Regina').click();
+        await expect(hoja(page)).toHaveCount(0);
+        await expect(page.getByRole('heading', { name: 'Te esperan' })).toBeFocused();
+      });
+    });
+
+    test.describe('«No se puede», con datos armados', () => {
+      test.use({ storageState: DUENA });
+      const abrir = async (page: Page, caso: string) => {
+        await visit(page, '/panel/muestrario/inicio?estado=hojas-armadas');
+        await page.getByRole('button', { name: caso, exact: true }).click();
+      };
+      test('la nota cuenta sus letras, no se manda si se pasa y no se pierde al regresar', async ({ page }) => {
+        await abrir(page, 'Dos clases regresan');
+        await expect(hoja(page).getByText('«Salgo de viaje de trabajo y regreso el 22.»')).toBeVisible();
+        await expect(hoja(page).getByText('clases reservadas regresan a su paquete')).toBeVisible();
+        await hoja(page).getByRole('button', { name: 'No se puede' }).click();
+        const h = page.getByRole('dialog', { name: 'No se puede esta vez' });
+        const nota = h.getByRole('textbox', { name: 'Qué le decimos a Mariana' });
+        await expect(nota).toBeFocused();
+        await nota.fill('a'.repeat(283));
+        await expect(h.getByText('Te pasaste por 3')).toBeVisible();
+        await expect(h.getByText('Lo lee en su app, en Mis clases.')).toHaveCount(0);
+        await h.getByRole('button', { name: 'Enviar la respuesta' }).click();
+        await expect(h.getByRole('alert')).toHaveText('Acórtalo para que quepa.');
+        await expect(nota).toBeFocused();
+        await nota.fill('Ese paquete ya tuvo su pausa.');
+        await expect(h.getByRole('alert')).toHaveCount(0);
+        await expect(h.getByText('29 de 280')).toBeVisible();
+        await expect(h.getByText('Lo lee en su app, en Mis clases.')).toBeVisible();
+        await revisarAccesibilidad(page);
+        await h.getByRole('button', { name: 'Regresar' }).click();
+        await expect(page.getByRole('dialog', { name: 'Mariana pide una pausa' }).getByRole('group')).toBeFocused();
+        await hoja(page).getByRole('button', { name: 'No se puede' }).click();
+        await expect(nota).toHaveValue('Ese paquete ya tuvo su pausa.');
+        await h.getByRole('button', { name: 'Enviar la respuesta' }).click();
+        await expect(page.getByText('Listo. Le avisamos a Mariana que esta vez no se pudo.')).toBeVisible();
+        await expect(hoja(page)).toHaveCount(0);
+      });
+      test('si ya no se puede aceptar, dice por qué y no lo ofrece', async ({ page }) => {
+        await abrir(page, 'Ya no se puede');
+        await expect(hoja(page).getByText('Ese paquete ya usó su pausa.')).toBeVisible();
+        await expect(hoja(page).getByRole('button', { name: 'Aceptar la pausa' })).toHaveCount(0);
+        await expect(hoja(page).getByRole('button', { name: 'No se puede' })).toBeEnabled();
+      });
+      test('sin celular, lo dice y no hay a dónde llamar', async ({ page }) => {
+        await abrir(page, 'Sin celular');
+        await expect(hoja(page).getByText('No tenemos su celular')).toBeVisible();
+        await expect(hoja(page).getByRole('link')).toHaveCount(0);
+        await expect(hoja(page).getByRole('button', { name: 'Ya se enteró' })).toBeEnabled();
+      });
+    });
+
+    // Gastan el aviso de Ivana y la pausa de Paulina: solo en computadora, y en este orden.
+    test.describe('al contestarlas', () => {
+      test.beforeEach(({}, info) => void test.skip(info.project.name !== 'computadora', 'Gasta el aviso y la pausa: solo computadora'));
+
+      test.describe('en «Ver como»', () => {
+        test.use({ storageState: DUENA });
+        test('no guarda nada y dice por qué; la tarjeta se queda', async ({ page }) => {
+          await visit(page, '/panel/usuarios');
+          await page.getByRole('link', { name: /Recepción Prueba/ }).first().click();
+          await page.getByRole('button', { name: 'Ver el panel como Recepción Prueba' }).click();
+          await expect(page).toHaveURL(/\/panel$/);
+          for (const [quien, listo] of [['Ivana', 'Ya se enteró'], ['Paulina', 'Aceptar la pausa']] as const) {
+            await boton(page, quien).click();
+            await hoja(page).getByRole('button', { name: listo }).click();
+            await expect(hoja(page).getByRole('alert')).toHaveText('Estás usando "Ver como". Vuelve a tu cuenta para hacer cambios.');
+            await expect(hoja(page).getByRole('button', { name: listo })).toBeEnabled();
+            await cerrarConLaX(page);
+            await expect(boton(page, quien)).toBeFocused();
+          }
+          await page.getByRole('region', { name: 'Ver como' }).getByRole('button', { name: 'Volver a mi panel' }).click();
+          await expect(page.getByRole('region', { name: 'Ver como' })).toHaveCount(0);
+        });
+      });
+
+      test.describe('Recepción', () => {
+        test.use({ storageState: RECEPCION });
+        test('«Ya se enteró»: sin red no dice que se guardó; si llega tarde, no le quita el foco a otra hoja', async ({ page }) => {
+          await visit(page, '/panel');
+          await boton(page, 'Ivana').click();
+          const listo = hoja(page).getByRole('button', { name: 'Ya se enteró' });
+          await expect(listo).toBeEnabled();
+          const regresar = await sinRed(page);
+          await listo.click();
+          await expect(hoja(page).getByRole('alert')).toHaveText(NETWORK_ERROR);
+          await expect(hoja(page).getByText('No le llegó el aviso por correo ni a su app.')).toHaveCount(0);
+          await regresar();
+
+          let soltar = () => {};
+          const suelta = new Promise<void>((ok) => (soltar = ok));
+          let mandadas = 0;
+          await page.route('**/panel', async (r) => {
+            if (r.request().method() === 'POST' && mandadas++ === 0) await suelta;
+            await r.continue();
+          });
+          await listo.dblclick();
+          await expect(listo).toHaveAttribute('aria-busy', 'true');
+          expect(mandadas).toBe(1);
+          await cerrarConLaX(page);
+          await expect(hoja(page)).toHaveCount(0);
+          await boton(page, 'Mariana').click();
+          const otra = page.getByRole('dialog', { name: 'Mariana pide una pausa' });
+          await expect(otra).toBeVisible();
+          soltar();
+          await expect(page.getByText('Listo.', { exact: true })).toHaveCount(1);
+          await expect(tarjetaDe(page, 'Ivana')).toHaveCount(0);
+          await expect(otra.getByRole('button', { name: 'Aceptar la pausa' })).toBeEnabled();
+          expect(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true);
+          await cerrarConLaX(page);
+          await expect(boton(page, 'Mariana')).toBeFocused();
+          await page.reload();
+          await inicioListo(page);
+          await expect(tarjeta(page, 'Natalia')).toBeVisible();
+          await expect(tarjeta(page, 'Ivana')).toHaveCount(0);
+        });
+
+        test('una pausa que otra persona contesta mientras tanto: se dice y la tarjeta se va; la aceptada ya no sale', async ({ page, context }) => {
+          await visit(page, '/panel');
+          const otra = await context.newPage();
+          await visit(otra, '/panel');
+          await boton(otra, 'Paulina').click();
+          await expect(hoja(otra).getByRole('button', { name: 'Aceptar la pausa' })).toBeEnabled();
+
+          await boton(page, 'Paulina').click();
+          await expect(hoja(page).getByText('«Salgo de viaje de trabajo.»')).toBeVisible();
+          // La que sigue en la lista o, si es la última, la de antes.
+          const orden = await page.locator('[data-tarjeta]').evaluateAll((xs) => xs.map((x) => x.getAttribute('data-tarjeta')));
+          const i = orden.indexOf(await tarjetaDe(page, 'Paulina').getAttribute('data-tarjeta'));
+          const sigue = orden[i + 1] ?? orden[i - 1];
+          await hoja(page).getByRole('button', { name: 'Aceptar la pausa' }).dblclick();
+          await expect(page.getByText(/^Listo\. El paquete de Paulina queda en pausa del .+\.$/)).toHaveCount(1);
+          await expect(hoja(page)).toHaveCount(0);
+          await expect(tarjeta(page, 'Paulina')).toHaveCount(0);
+          await expect(page.locator(`[data-tarjeta="${sigue}"]`).getByRole('button')).toBeFocused();
+
+          await hoja(otra).getByRole('button', { name: 'Aceptar la pausa' }).click();
+          await expect(otra.getByText('Esta pausa ya no espera respuesta.')).toBeVisible();
+          await expect(hoja(otra)).toHaveCount(0);
+          await expect(tarjeta(otra, 'Paulina')).toHaveCount(0);
+          await page.reload();
+          await inicioListo(page);
+          await expect(tarjeta(page, 'Mariana')).toBeVisible();
+          await expect(tarjeta(page, 'Paulina')).toHaveCount(0);
+        });
+      });
+    });
+  });
+});

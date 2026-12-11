@@ -7,6 +7,12 @@ import { nombreDelDia } from './fechas';
  */
 export const plural = (n: number, una: string, varias: string) => `${n} ${n === 1 ? una : varias}`;
 
+/** Lo más largo de la nota para la alumna al contestar «No» una pausa (decisión 13). `teamNote` no tenía tope. */
+export const NOTA_PAUSA_MAX = 280;
+
+/** El aviso de «no se ha enterado» ya no aplica: la hoja se cierra, dice esto y la tarjeta se va (spec, sección 6). */
+export const YA_NO_HACE_FALTA = 'Ya no hace falta avisarle.';
+
 export type Grupo = 'vencen_pronto' | 'sin_venir' | 'solo_muestra';
 
 /** Para seguimiento: los tres grupos en su orden, sin los que están en 0 (5.6). Cuenta alumnas, no paquetes. */
