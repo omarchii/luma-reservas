@@ -91,8 +91,8 @@ function HechaCelular({ hecha, name, icono, device, onInstalar }: { hecha: Hecha
       </Link>
       {device ? (
         <button type="button" onClick={onInstalar} className="a-sube flex items-center gap-3 rounded-[24px] border border-transparent bg-(--a-card) p-4 text-left shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink" style={{ '--i': 3 } as CSSProperties}>
-          {/* El ícono que va a quedar en su teléfono (Ajustes › Ícono). El borde fino: sobre la tarjeta blanca el marfil se pierde. */}
-          <img src={icono} alt="" className="size-11 shrink-0 rounded-[12px] border border-(--a-hair)" />
+          {/* El ícono que va a quedar en su teléfono (Ajustes › Ícono). La línea fina va por dentro, encima: sobre la tarjeta blanca el marfil se pierde. */}
+          <img src={icono} alt="" className="size-11 shrink-0 rounded-[12px] outline-1 -outline-offset-1 outline-(--a-hair)" />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <b className="text-base leading-6 font-medium">Pon LÜMA en tu inicio</b>
             <span className="text-sm leading-[21px] text-(--a-txt2)">

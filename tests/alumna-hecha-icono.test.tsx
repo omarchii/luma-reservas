@@ -65,6 +65,12 @@ describe('el ícono de «Pon LÜMA en tu inicio» en Reserva hecha', () => {
     }
     expect(new Set(ICONOS_APP.map((i) => archivosIcono(i).apple)).size).toBe(ICONOS_APP.length);
   });
+
+  it('mide 44 con esquinas de 12, y su línea fina va por dentro: no le quita tamaño', async () => {
+    const clases = (await imagenDeLaTarjeta()).match(/class="([^"]+)"/)![1].split(' ');
+    expect(clases).toEqual(expect.arrayContaining(['size-11', 'rounded-[12px]', 'outline-1', '-outline-offset-1', 'outline-(--a-hair)']));
+    expect(clases).not.toContain('border');
+  });
 });
 
 describe('el boleto de Reserva hecha en celular y tableta', () => {
