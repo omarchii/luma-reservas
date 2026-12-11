@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { ReservaHecha } from '@/components/alumna/reservar/hecha';
 import { db } from '@/db';
+import { archivosIcono, iconoParaServir } from '@/lib/ajustes/icono';
 import { loadHecha } from '@/lib/alumna/hecha';
 import { getAlumna } from '@/lib/alumna/session';
 import { HorarioConCuenta } from '../../../horario-con-cuenta';
@@ -21,7 +22,7 @@ export default async function HechaPage({ params }: { params: Promise<{ id: stri
       <div className="hidden lg:contents">
         <HorarioConCuenta alumna={alumna} dia={hecha.date} />
       </div>
-      <ReservaHecha hecha={hecha} name={alumna.name} />
+      <ReservaHecha hecha={hecha} name={alumna.name} icono={archivosIcono(await iconoParaServir(db)).apple} />
     </>
   );
 }

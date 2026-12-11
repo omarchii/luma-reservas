@@ -1,27 +1,51 @@
 'use client';
 
-import { Check, Ellipsis, EllipsisVertical, Share, SquarePlus, type LucideIcon } from 'lucide-react';
+import { Check, Ellipsis, EllipsisVertical, Share, SquarePlus, createLucideIcon, type LucideIcon } from 'lucide-react';
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { AButton } from '@/components/alumna/button';
 import { ADesplegable } from '@/components/alumna/desplegable';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
 import { INSTALL_STEPS, NO_APARECE, installDevice, installLead, type InstallDevice } from '@/lib/alumna/instalar';
 
+/** El menú de la página de Safari 27: una hoja con dos renglones debajo (`gamenu` del dibujo, aproximado). Lucide no lo trae. */
+const MenuDeLaPagina = createLucideIcon('menu-de-la-pagina', [
+  ['rect', { x: '4', y: '4', width: '16', height: '10', rx: '1.5', key: 'hoja' }],
+  ['path', { d: 'M4 17.5h16', key: 'renglon' }],
+  ['path', { d: 'M4 20.5h9', key: 'renglon-corto' }],
+]);
+
 /** El ícono de cada paso, en el orden de INSTALL_STEPS (src/lib/alumna/instalar.ts). */
 const ICONOS: Record<InstallDevice, LucideIcon[]> = {
-  iphone: [Ellipsis, Share, SquarePlus, Check],
+  ios27: [MenuDeLaPagina, Share, SquarePlus, Check],
+  ios26: [Ellipsis, Share, SquarePlus, Check],
+  ios18: [Share, SquarePlus, Check],
+  ios: [MenuDeLaPagina, Share, SquarePlus, Check],
   android: [EllipsisVertical, SquarePlus, Check],
 };
 
 /** Un paso ya listo para pintarse. */
 export type Paso = { que: ReactNode; donde: string; icon: LucideIcon };
 
+/** Lo que toca. «•••» solo se ve: el lector de pantalla dice «Más», como lo nombra el iPhone. */
+function loQueToca(que: string): ReactNode {
+  const [antes, despues] = que.split('•••');
+  if (despues === undefined) return que;
+  return (
+    <>
+      {antes}
+      <span aria-hidden>•••</span>
+      <span className="sr-only">Más</span>
+      {despues}
+    </>
+  );
+}
+
 /** Los pasos de un aparato, con lo que toca en negritas. */
 export function pasosDe(device: InstallDevice): Paso[] {
   return INSTALL_STEPS[device].map((p, i) => ({
     que: (
       <>
-        {p.verbo} <b className="font-medium">{p.que}</b>
+        {p.verbo} <b className="font-medium">{loQueToca(p.que)}</b>
       </>
     ),
     donde: p.donde,
@@ -44,7 +68,8 @@ export function useInstallDevice(): InstallDevice | null {
 /** Pasos numerados (`.pasos` de linea.css). Los usan la hoja y `/instalar`. */
 export function PasosLista({ pasos }: { pasos: Paso[] }) {
   return (
-    <ol className="flex flex-col">
+    // `role="list"`: sin los números del navegador, VoiceOver deja de decir que es una lista.
+    <ol role="list" className="flex flex-col">
       {pasos.map((p, i) => (
         <li key={i} className="flex items-center gap-3.5 py-3 not-first:border-t not-first:border-(--a-hair)">
           <i aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-sm font-medium text-background not-italic">
@@ -52,7 +77,7 @@ export function PasosLista({ pasos }: { pasos: Paso[] }) {
           </i>
           <span className="flex min-w-0 flex-1 flex-col">
             <span>{p.que}</span>
-            <span className="text-sm text-(--a-txt2)">{p.donde}</span>
+            <span className="text-sm leading-[1.45] text-balance text-(--a-txt2)">{p.donde}</span>
           </span>
           <p.icon aria-hidden className="size-5 shrink-0 text-(--a-txt2)" strokeWidth={1.6} />
         </li>
@@ -67,7 +92,7 @@ export function PasosLista({ pasos }: { pasos: Paso[] }) {
  */
 export const AYUDA_ABIERTA = 'flex flex-col gap-3 pb-6 text-sm leading-[1.625] text-(--a-txt2) [&_b]:font-medium [&_b]:text-ink';
 
-/** «¿No te aparece «Agregar a pantalla de inicio»?», que se abre. Solo iPhone. */
+/** «¿No te aparece «Agregar a Inicio»?», que se abre. Solo iPhone. */
 export function NoAparece() {
   return (
     <ADesplegable id="no-aparece" pregunta={NO_APARECE.pregunta} className={AYUDA_ABIERTA}>
@@ -82,7 +107,7 @@ export function InstallSteps({ device }: { device: InstallDevice }) {
   return (
     <>
       <PasosLista pasos={pasosDe(device)} />
-      {device === 'iphone' ? <NoAparece /> : null}
+      {device === 'android' ? null : <NoAparece />}
     </>
   );
 }

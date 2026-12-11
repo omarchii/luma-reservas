@@ -1,8 +1,31 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, NUNCA, abrirUnaClase, claseDeSofia, correoDe, elegirDia, escribirCodigo, esComputadora, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
 
 /** Elegir lugar: la hoja en celular, la columna derecha («Tu reserva») en computadora. */
 const panel = (page: Page) => (esComputadora(page) ? page.getByRole('complementary', { name: 'Tu reserva' }) : page.getByRole('dialog'));
+
+/**
+ * Reserva hecha (D-23, punto 6): el boleto se inclina con el dedo o el cursor y la luz lo sigue. `giro` es cuánto gira en
+ * 3D (0 derecho); `quieto` espera a que terminen la entrada y las transiciones.
+ */
+const giro = (inclina: Locator) => inclina.evaluate((e) => { const m = new DOMMatrix(getComputedStyle(e).transform); return Math.round((Math.abs(m.m13) + Math.abs(m.m23)) * 100); });
+const quieto = (inclina: Locator) => expect.poll(() => inclina.evaluate((e) => e.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length)).toBe(0);
+async function cursorEn(page: Page, inclina: Locator, fx: number, fy: number) {
+  const c = (await inclina.boundingBox())!;
+  await page.mouse.move(c.x + c.width * fx, c.y + c.height * fy);
+}
+/** Con el cursor encima se inclina y se prende la luz; al irse, regresa derecho y sin luz. */
+async function seInclina(page: Page, inclina: Locator) {
+  const luz = inclina.locator('.a-brillo');
+  await quieto(inclina);
+  expect(await giro(inclina), 'derecho al terminar de entrar').toBe(0);
+  await cursorEn(page, inclina, 0.9, 0.1);
+  await expect.poll(() => giro(inclina), 'inclinado hacia el cursor').toBeGreaterThan(5);
+  await expect(luz).toHaveCSS('opacity', '1');
+  await page.mouse.move(1, 1);
+  await expect.poll(() => giro(inclina), 'derecho al irse').toBe(0);
+  await expect(luz).toHaveCSS('opacity', '0');
+}
 
 test.describe('Elegir lugar', () => {
   test.use({ storageState: ALUMNA });
@@ -21,6 +44,8 @@ test.describe('Elegir lugar', () => {
     await expect(p.getByRole('button', { name: `Reformer ${n}, el tuyo` })).toBeVisible();
     await p.getByRole('button', { name: `Reservar el lugar ${n}` }).click();
     await expect(page).toHaveURL(/\/clase\/[0-9a-f-]{36}\/hecha$/);
+    // El cursor se queda donde estaba «Reservar»: lo quitamos de encima del boleto.
+    await page.mouse.move(1, 1);
     // C8 (horario-reservar-12): a 360 «Reformer N» y «Te quedan» se partían en dos renglones en el pie del boleto (columnas
     // de 84.7 px). Ahora cada columna mide al menos lo de su texto, también con «Reformer 10».
     if (!esComputadora(page)) {
@@ -34,10 +59,60 @@ test.describe('Elegir lugar', () => {
             return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size > 1;
           }).map((e) => e.textContent),
         );
-      for (const width of [390, 360]) {
+      // El boleto va en dos piezas a 20 de la orilla, con el talón rasgado y ladeado; nada se sale ni toca el botón.
+      const boleto = page.getByRole('region', { name: 'Tu boleto' });
+      const talon = boleto.locator('.a-rasga-b');
+      const boton = page.getByRole('link', { name: 'Ver mis clases' });
+      const enSuLugar = async (width: number, ancho: number) => {
+        await expect.poll(() => boleto.evaluate((b) => (b as HTMLElement).offsetWidth), `el boleto a ${width}`).toBe(ancho);
+        expect(await boton.evaluate((b) => (b as HTMLElement).offsetWidth), `el botón a ${width}`).toBe(ancho);
+        // Ladeado 2 grados y 7 px abajo (`.b3-b` del dibujo), al terminar de cortarse.
+        await expect.poll(() => talon.evaluate((t) => { const m = new DOMMatrix(getComputedStyle(t).transform); return [Math.round((Math.atan2(m.b, m.a) * 180) / Math.PI * 10) / 10, Math.round(m.f)]; })).toEqual([2, 7]);
+        const t = (await talon.boundingBox())!;
+        const b = (await boton.boundingBox())!;
+        expect(t.x, `el talón a ${width}`).toBeGreaterThanOrEqual(0);
+        expect(t.x + t.width, `el talón a ${width}`).toBeLessThanOrEqual(width);
+        expect(t.y + t.height, `el talón y el botón a ${width}`).toBeLessThan(b.y);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `a lo ancho, a ${width}`).toBeLessThanOrEqual(0);
+      };
+      // Las dos piezas se inclinan juntas; en táctil la página se sigue desplazando. Inclinado hacia cada esquina, el
+      // talón no se sale ni toca el botón.
+      const inclina = boleto.locator('.a-inclina');
+      await expect(inclina).toHaveCSS('touch-action', 'pan-y pinch-zoom');
+      const inclinadoEnSuLugar = async (width: number) => {
+        for (const [fx, fy] of [[0.95, 0.95], [0.05, 0.95], [0.95, 0.05], [0.05, 0.05]]) {
+          await cursorEn(page, inclina, fx, fy);
+          await expect.poll(() => giro(inclina), `inclinado hacia ${fx}, ${fy} a ${width}`).toBeGreaterThan(5);
+          await quieto(inclina);
+          const t = (await talon.boundingBox())!;
+          const b = (await boton.boundingBox())!;
+          expect(t.x, `el talón inclinado a ${width}`).toBeGreaterThanOrEqual(0);
+          expect(t.x + t.width, `el talón inclinado a ${width}`).toBeLessThanOrEqual(width);
+          // A 768, inclinado hacia arriba a la izquierda, la punta del talón llega 1.1 px debajo del borde del botón: el dibujo
+          // hace lo mismo con sus valores (5° y 7°; medido en c-hecha-768: -1.1). Está reportado; aquí no puede pasar de eso.
+          expect(t.y + t.height, `el talón inclinado y el botón a ${width}`).toBeLessThan(b.y + (width >= 600 ? 1.5 : 0));
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `inclinado, a lo ancho, a ${width}`).toBeLessThanOrEqual(0);
+        }
+        await page.mouse.move(1, 1);
+      };
+      for (const [width, ancho] of [[390, 350], [360, 320]]) {
         await page.setViewportSize({ width, height: 800 });
         expect(await renglones(), `a ${width}`).toEqual([]);
+        await enSuLugar(width, ancho);
       }
+      await seInclina(page, inclina);
+      await inclinadoEnSuLugar(360);
+      // Con «reducir movimiento» no se mece, no se inclina, no hay luz y no se corta: ya está rasgado.
+      const antes = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await expect(talon).toHaveCSS('animation-name', 'none');
+      await expect(inclina).toHaveCSS('animation-name', 'none');
+      await cursorEn(page, inclina, 0.9, 0.1);
+      await expect(inclina).toHaveCSS('transform', 'none');
+      await expect(inclina.locator('.a-brillo')).toBeHidden();
+      await page.mouse.move(1, 1);
+      await enSuLugar(360, 320);
+      await page.emulateMedia({ reducedMotion: antes ? 'reduce' : 'no-preference' });
       await pie.locator('dd').first().evaluate((dd) => { dd.textContent = 'Reformer 10'; });
       expect(await renglones(), 'con «Reformer 10» a 360').toEqual([]);
       // D-58: en tableta (desde 600) Reserva hecha empieza a 72 de arriba y su foto mide 190 de alto, con el mismo encuadre.
@@ -47,10 +122,30 @@ test.describe('Elegir lugar', () => {
       const foto = page.getByRole('region', { name: 'Tu boleto' }).locator('figure');
       await expect.poll(arriba).toBe('72px');
       await expect(foto).toHaveCSS('height', '190px');
+      await enSuLugar(768, 520);
+      await inclinadoEnSuLugar(768);
       await expect(foto.locator('img')).toHaveCSS('object-position', '50% 26%');
       await page.setViewportSize({ width: 390, height: 844 });
       await expect.poll(arriba).toBe('24px');
       await expect(foto).toHaveCSS('height', '128px');
+    } else {
+      // Computadora: la ventana se mece, luego se corta el talón (desde 2.2 s) y se inclina con el cursor. Sin papelitos.
+      const ventana = page.getByRole('dialog', { name: /^Te esperamos/ });
+      const inclina = ventana.locator('.a-inclina');
+      const talon = ventana.getByRole('group', { name: /^Tu reformer \d+$/ });
+      await expect(talon).toHaveCSS('animation-name', 'a-suelta');
+      await expect(talon).toHaveCSS('animation-delay', '2.2s');
+      await expect(talon).toHaveCSS('animation-duration', '0.9s');
+      await expect(inclina).toHaveCSS('animation-name', 'a-mece');
+      await expect(page.locator('.a-papel')).toHaveCount(0);
+      await seInclina(page, inclina);
+      // Con «reducir movimiento», quieta y sin luz.
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await cursorEn(page, inclina, 0.9, 0.1);
+      await expect(inclina).toHaveCSS('transform', 'none');
+      await expect(inclina.locator('.a-brillo')).toBeHidden();
+      await expect(talon).toHaveCSS('animation-name', 'none');
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
     }
   });
 
@@ -241,6 +336,11 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(instalar.getByText('En Android · 3 toques')).toBeVisible();
         await instalar.getByRole('button', { name: 'Entendido' }).click();
         await expect(instalar).toHaveCount(0);
+        // La tarjeta se queda, con el ícono elegido en Ajustes (aquí, el de inicio: la Ü en carbón sobre marfil).
+        const tarjeta = page.getByRole('button', { name: 'Pon LÜMA en tu inicio Tus clases a un toque. Te decimos cómo.' });
+        await expect(tarjeta.locator('img')).toHaveAttribute('src', '/reservas/icono-apple-marfil-carbon.png');
+        await tarjeta.click();
+        await expect(instalar).toBeVisible();
       }
     });
   });
