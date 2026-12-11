@@ -38,6 +38,12 @@ test('cuántas columnas: una en celular; en computadora dos a 1024 con el menú 
   if (isMobile) {
     expect(await columnas()).toBe(1);
     await expect(page.getByText(/^\d+ puestos?$/)).toBeVisible();
+    // 16 del renglón a la primera tarjeta (p7, medido en el dibujo), ya sin moverse.
+    const aire = async () => {
+      const boton = (await page.getByRole('link', { name: 'Agregar un puesto' }).boundingBox())!;
+      return Math.round((await tarjetas(page).first().boundingBox())!.y - boton.y - boton.height);
+    };
+    await expect.poll(aire).toBe(16);
     return;
   }
   await expect(page.getByText(/^\d+ puestos?$/)).toBeHidden();

@@ -90,7 +90,7 @@ export function VistaPermisos({ filas, puestos }: { filas: FilaPersona[]; puesto
         {lado === 'personas' ? (
           <LadoPersonas key={elegido.valor} i={cambio ? 0 : 2} filas={filasDe(filas, elegido.valor)} elegido={elegido} conAgregados={puestos.length > 3} />
         ) : (
-          <TarjetasPuestos puestos={puestos} filas={filas} />
+          <TarjetasPuestos i={cambio ? 0 : 2} puestos={puestos} filas={filas} />
         )}
       </div>
     </div>

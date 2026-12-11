@@ -79,15 +79,15 @@ function Tarjeta({ t }: { t: TarjetaPuesto }) {
  * otra); de dos en dos desde 480 (16 entre una y otra), para que a 1024 sigan siendo dos con la letra «Más grande»; de tres en
  * tres desde 820, que es el área de 900 del dibujo menos los 80 de márgenes de la página (p7-puesto.css:17, 32, 35): a 1024,
  * dos con el menú abierto y tres cerrado. Entran al llegar y al cambiar de lado, una tras otra (`.rise` con `--i` hasta 4;
- * p7-puesto.css:65-69).
+ * p7-puesto.css:65-69), a partir de `i`: 2 al llegar, después del título y del renglón de arriba; 0 al cambiar de lado.
  */
-export function TarjetasPuestos({ puestos, filas }: { puestos: PuestoEnPermisos[]; filas: FilaPersona[] }) {
+export function TarjetasPuestos({ puestos, filas, i: desde = 0 }: { puestos: PuestoEnPermisos[]; filas: FilaPersona[]; i?: number }) {
   const tarjetas = tarjetasDePuestos(puestos, filas);
   return (
     <div className="@container">
       <ul aria-label="Puestos" className="m-0 grid list-none grid-cols-1 gap-3 p-0 @min-[30rem]:grid-cols-2 @min-[30rem]:gap-4 @min-[51.25rem]:grid-cols-3">
         {tarjetas.map((t, i) => (
-          <li key={t.clave} className="rise" style={{ '--i': Math.min(i, 4) } as React.CSSProperties}>
+          <li key={t.clave} className="rise" style={{ '--i': desde + Math.min(i, 4) } as React.CSSProperties}>
             <Tarjeta t={t} />
           </li>
         ))}

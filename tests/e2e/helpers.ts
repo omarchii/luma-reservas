@@ -40,6 +40,14 @@ export async function visit(page: Page, path: string) {
   await ready(page);
 }
 
+/**
+ * Espera a que la pantalla ya no esté en su «Cargando» con forma (`Forma`, `loading.tsx`). `ready` no basta ahí: la marca vive
+ * en el armazón, que llega con los huesos puestos. Va aparte porque hay pruebas que miran justo el «Cargando».
+ */
+export async function sinHuesos(page: Page) {
+  await expect(page.locator('main [data-hueso]')).toHaveCount(0);
+}
+
 /** Recarga la pantalla y espera a que esté lista. */
 export async function reload(page: Page) {
   await page.reload();

@@ -77,7 +77,10 @@ describe('el lado «Puestos» pintado', () => {
     expect(html).toContain('Nadie todavía');
     // Entran al llegar y al cambiar de lado, una tras otra (hasta la quinta).
     expect(html.split('class="rise"').length - 1).toBe(5);
-    expect(html).toContain('--i:4');
+    expect(html.match(/--i:\d/g)).toEqual(['--i:0', '--i:1', '--i:2', '--i:3', '--i:4']);
+    // Al llegar directo a «Puestos», después del título y del renglón (como «Personas»).
+    const alLlegar = renderToStaticMarkup(<TarjetasPuestos puestos={PUESTOS} filas={FILAS} i={2} />);
+    expect(alLlegar.match(/--i:\d/g)).toEqual(['--i:2', '--i:3', '--i:4', '--i:5', '--i:6']);
   });
   it('«Agregar un puesto» y, en celular, cuántas tarjetas hay', () => {
     const html = renderToStaticMarkup(<AccionesPuestos cuantos={5} />);

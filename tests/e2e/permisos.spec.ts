@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { DUENA, ready, revisarAccesibilidad, visit } from './helpers';
+import { DUENA, ready, revisarAccesibilidad, sinHuesos, visit } from './helpers';
 
 // Permisos, lado «Personas» (plan de Ajustes, B1): la pista «Personas | Puestos» en la dirección (decisión 21), el botón de
 // filtro por puesto (D-43) y la tabla o la lista. Con los datos de siempre (Ximena, Coach Prueba…): nada se guarda, así que
@@ -214,7 +214,9 @@ test('a 1024 con la letra «Más grande» nada se corta: el estado baja debajo d
 
 test('accesibilidad de «Personas», con y sin filtro', async ({ page }) => {
   await visit(page, '/panel/usuarios');
+  await sinHuesos(page);
   await revisarAccesibilidad(page);
   await visit(page, '/panel/usuarios?puesto=coach');
+  await sinHuesos(page);
   await revisarAccesibilidad(page);
 });
