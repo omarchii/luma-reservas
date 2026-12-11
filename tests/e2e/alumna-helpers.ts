@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Browser, type Locator, type Page, type TestInfo } from '@playwright/test';
 
 import { visit } from './helpers';
 
@@ -374,3 +374,25 @@ export function primerDiaDeLaTira(hoys: string[]): { texto: RegExp; nombre: RegE
 export type CasoEspera = 'llena' | 'anotada' | 'tiempo' | 'libre' | 'oferta' | 'noLoQuiero' | 'cambiar' | 'llenaDia' | 'avisoYa' | 'claseYa' | 'relojYa' | 'yendoYa';
 /** Las clases que preparó `scripts/e2e-prepare.ts` para cada ancho del 2e-espera (tests/e2e/.auth/espera.json). */
 export const casos = (ancho: 'cel' | 'compu') => (JSON.parse(readFileSync('tests/e2e/.auth/espera.json', 'utf8')) as Record<'cel' | 'compu', Record<CasoEspera, string>>)[ancho];
+
+/**
+ * Una página nueva con la alumna adentro (entra con su código), al ancho del proyecto o al que se pida (las capturas de la 4c
+ * lo cambian a 360, 768, 1024 o 1440), con la letra a tamaño real.
+ */
+export async function entrarComo(browser: Browser, info: TestInfo, correo: string, viewport?: { width: number; height: number }): Promise<Page> {
+  const compu = info.project.name === 'alumna-computadora';
+  const page = await browser.newPage({
+    viewport: viewport ?? (compu ? { width: 1280, height: 900 } : info.project.use.viewport),
+    userAgent: info.project.use.userAgent,
+    baseURL: info.project.use.baseURL,
+    isMobile: info.project.use.isMobile,
+    hasTouch: info.project.use.hasTouch,
+    deviceScaleFactor: 1,
+  });
+  await visit(page, '/entrar');
+  await pedirCodigo(page, correo);
+  await escribirCodigo(page);
+  await expect(page.getByRole('heading', { name: 'Escribe tu código.' })).toBeHidden({ timeout: 45_000 });
+  await page.waitForURL((u) => !u.pathname.startsWith('/entrar'));
+  return page;
+}

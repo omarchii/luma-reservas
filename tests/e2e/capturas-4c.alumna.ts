@@ -1,0 +1,287 @@
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { ALUMNA, NUEVA_CEL, OFERTA_COMPU, PANEL_URL, abrirUnaClase, correoDe, cuentaNueva, entrarComo, escribirCodigo, esComputadora, llenarDatos, pedirCodigo, visit } from './alumna-helpers';
+import { fotoFija } from './capturas-comun';
+
+// Las fotos que le faltaban a la red para la 4c (la app de las alumnas, D-60 a D-63): las pantallas que el dibujo de la 3e
+// pone a 360, 768, 1024 y 1440 px, más la 404 del panel. Los otros archivos de capturas toman 390 y 1280; éste suma los
+// anchos que no tenían, con lo que la app enseña hoy. Los estados que todavía no existen (la casilla de Términos, la oferta
+// que flota, las dos 404 nuevas) los suma la tarea que los construye. Solo con CAPTURAS=1; quedan en fidelidad/alumna/
+// (no va a git), como `4c-<nombre>-<ancho>.png`.
+//
+// Se corre sola, con su propia base recién preparada:
+// CAPTURAS=1 E2E_PORT=3101 pnpm exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora capturas-4c
+// Cada captura sale con fotoFija (capturas-comun.ts), como la red de la base compartida (pnpm red alumna): sin animaciones
+// y sin reloj. Las horas, las fechas, «hace N min», las cuentas regresivas y el saludo se escriben fijos en la imagen.
+// Este archivo no está en `scripts/red-filas.cjs`: corre en el grupo «resto» de la red (en la CI, como un trabajo más).
+test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
+// El servidor de desarrollo compila cada pantalla la primera vez que se abre.
+test.setTimeout(240_000);
+test.use({ deviceScaleFactor: 1 });
+
+const solo = (info: TestInfo, proyecto: 'alumna-telefono' | 'alumna-computadora') => test.skip(info.project.name !== proyecto, proyecto === 'alumna-telefono' ? 'Es del teléfono' : 'Es de computadora');
+
+/** Pone la ventana al ancho de la foto (y su alto, el de un aparato de ese ancho). */
+async function ancho(page: Page, width: number) {
+  const alto = { 360: 740, 768: 1024, 1024: 768, 1440: 900 }[width] ?? 900;
+  await page.setViewportSize({ width, height: alto });
+}
+
+async function foto(page: Page, nombre: string) {
+  // El cursor a una orilla: si se queda sobre un botón, sale con su color de «al pasar el cursor».
+  await page.mouse.move(0, 0);
+  // A que terminen las entradas (la hoja que sube, la ventana, la línea de Tu camino).
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => undefined))));
+  const width = page.viewportSize()!.width;
+  const lado = esComputadora(page) ? 'computadora' : 'celular';
+  // Con una hoja o ventana encima se toma la pantalla; sin ella, la página entera (en computadora el armazón es del alto de la ventana).
+  const entera = !(await page.getByRole('dialog').count()) && !esComputadora(page);
+  await fotoFija(page, `fidelidad/alumna/${lado}/4c-${nombre}-${width}.png`, { fullPage: entera });
+}
+
+/** Las reservas de la que es tarde (su próxima) y de la última a tiempo, de las ligas de Mis clases (celular y tableta). */
+async function reservas(page: Page) {
+  await visit(page, '/mis-clases');
+  const ligas = page.getByRole('main').getByRole('link', { name: /^(Toca para cambiarla o cancelarla|.+ · \d+:\d\d [AP]M)/ });
+  const id = async (l: ReturnType<Page['getByRole']>) => {
+    const u = new URL((await l.getAttribute('href'))!, 'http://x').searchParams;
+    return (u.get('cancelar') ?? u.get('clase'))!;
+  };
+  return { tarde: await id(ligas.first()), aTiempo: await id(ligas.last()) };
+}
+
+/** Esa ventana de «Cambiar tu clase»: la de una reserva de Mis clases. */
+async function abrirTuClase(page: Page) {
+  await page.getByRole('main').getByRole('link', { name: /^(Toca para cambiarla o cancelarla|.+ · \d+:\d\d [AP]M)/ }).last().click();
+  await expect(page.getByRole('dialog').getByText('Tu clase.')).toBeVisible();
+}
+
+// --- 768: la tableta, desde el proyecto del teléfono ---
+
+test.describe('a 768, la primera vez', () => {
+  test('Entrar, el código, Tus datos, Conócete, Tu salud y el aviso de «Listo»', async ({ page }, info) => {
+    solo(info, 'alumna-telefono');
+    await ancho(page, 768);
+    await visit(page, '/entrar');
+    await foto(page, 'entrar');
+
+    await pedirCodigo(page, correoDe(page, 'c4c768'));
+    await page.getByLabel('Tu código de 6 números').fill('4829');
+    await foto(page, 'codigo');
+    await escribirCodigo(page, '000000');
+    await expect(page.getByRole('alert').filter({ hasText: 'Mmm, ese código no coincide.' })).toBeVisible();
+    // La app deja el cuadro con foco y los números seleccionados (code-step.tsx); se espera a que el foco llegue.
+    await expect(page.locator('#codigo')).toBeFocused();
+    await foto(page, 'codigo-equivocado');
+
+    await escribirCodigo(page);
+    const hoja = page.getByRole('dialog');
+    await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+    await hoja.getByLabel('Nombre', { exact: true }).fill('Sofía');
+    await hoja.getByLabel('Apellido').fill('Martínez');
+    await hoja.getByLabel('Celular', { exact: true }).fill('9982145530');
+    await hoja.getByLabel('Día').fill('14');
+    await hoja.getByLabel('Mes').selectOption('03');
+    await hoja.getByLabel('Año').fill('1994');
+    await foto(page, 'tus-datos');
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(hoja.getByRole('heading', { name: 'Cuéntale a tu coach cómo llegas.' })).toBeVisible();
+    await foto(page, 'conocete');
+    await hoja.getByRole('button', { name: 'Ahora no, se lo digo a mi coach' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Tu salud, de una alumna que nunca la llenó (en tableta es su página, no una ventana).
+    await visit(page, '/cuenta/datos');
+    await page.getByRole('link', { name: 'Llenarlo tu salud', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Tu salud' })).toBeVisible();
+    await foto(page, 'tu-salud');
+
+    // El aviso de «Listo»: cambia el celular.
+    await visit(page, '/cuenta/datos');
+    await page.getByRole('button', { name: 'Cambiar celular' }).click();
+    await page.getByRole('dialog', { name: 'Tu celular' }).getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByText('Listo: cambiamos tu celular.')).toBeVisible();
+    await foto(page, 'aviso-listo');
+  });
+});
+
+test.describe('a 768, con Sofía', () => {
+  test.use({ storageState: ALUMNA });
+
+  test('el horario, Elegir lugar, Paquetes, Ver movimientos, Mis datos, el correo, Qué te avisamos', async ({ page }, info) => {
+    solo(info, 'alumna-telefono');
+    await ancho(page, 768);
+    await visit(page, '/');
+    await foto(page, 'horario-dia');
+    await page.getByRole('button', { name: 'Ver la semana' }).filter({ visible: true }).click();
+    await foto(page, 'horario-semana');
+    await page.getByRole('button', { name: 'Ver el día' }).filter({ visible: true }).click();
+    await abrirUnaClase(page);
+    await foto(page, 'elegir-lugar');
+
+    await visit(page, '/paquetes');
+    await foto(page, 'paquetes');
+    await page.getByRole('link', { name: 'Ver movimientos' }).filter({ visible: true }).first().click();
+    await expect(page.getByRole('dialog', { name: /movimientos/ })).toBeVisible();
+    await foto(page, 'movimientos');
+
+    await visit(page, '/cuenta/datos');
+    await foto(page, 'mis-datos');
+    // El correo: el primer paso y el segundo (no se confirma: Sofía se queda igual).
+    await page.getByRole('button', { name: 'Cambiar correo' }).click();
+    const hoja = page.getByRole('dialog');
+    await foto(page, 'correo-1');
+    await hoja.getByLabel('Tu correo nuevo').fill(correoDe(page, 'c4c-correo'));
+    await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
+    const codigo = page.getByRole('dialog', { name: 'Escribe tu código.' });
+    await expect(codigo).toBeVisible();
+    await foto(page, 'correo-2');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await visit(page, '/cuenta/avisos');
+    await expect(page.getByRole('switch', { name: 'Correo' })).toBeVisible();
+    await foto(page, 'que-te-avisamos');
+  });
+});
+
+test.describe('a 768, Mis clases', () => {
+  test('Mis clases, la hoja de tu clase, Cancelar y «Listo», «¿Quitamos la pausa?» y la meta lograda', async ({ browser }, info) => {
+    solo(info, 'alumna-telefono');
+    const tableta = { width: 768, height: 1024 };
+    const page = await entrarComo(browser, info, 'misclases-cel@prueba.mx', tableta);
+    await visit(page, '/mis-clases');
+    await foto(page, 'mis-clases');
+    await abrirTuClase(page);
+    await foto(page, 'tu-clase');
+
+    // Cancelar: la ventana de la clase de a tiempo, y al final cancela de verdad (el aviso de «Listo» de Mis clases).
+    const { aTiempo } = await reservas(page);
+    await visit(page, `/mis-clases?cancelar=${aTiempo}`);
+    await expect(page.getByRole('dialog').getByRole('heading')).toBeVisible();
+    await foto(page, 'cancelar');
+    await page.getByRole('dialog').getByRole('button', { name: 'Sí, cancelar' }).click();
+    await expect(page.locator('[data-aviso="arriba"]')).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await foto(page, 'cancelar-hecho');
+    await page.close();
+
+    const enPausa = await entrarComo(browser, info, 'cap2d-enpausa@prueba.mx', tableta);
+    await visit(enPausa, '/mis-clases');
+    await foto(enPausa, 'mis-clases-en-pausa');
+    await visit(enPausa, '/mis-clases?quitar=pausa');
+    await expect(enPausa.getByRole('dialog')).toBeVisible();
+    await foto(enPausa, 'quitar-pausa');
+    await enPausa.close();
+
+    const meta = await entrarComo(browser, info, 'cap2d-meta-primera@prueba.mx', tableta);
+    await visit(meta, '/mis-clases');
+    await expect(meta.getByRole('dialog')).toBeVisible();
+    await foto(meta, 'meta-lograda');
+    await meta.close();
+  });
+
+  test('Reserva hecha', async ({ browser }, info) => {
+    solo(info, 'alumna-telefono');
+    const page = await browser.newPage({ storageState: NUEVA_CEL, viewport: { width: 768, height: 1024 }, userAgent: info.project.use.userAgent, baseURL: info.project.use.baseURL, isMobile: info.project.use.isMobile, hasTouch: info.project.use.hasTouch, deviceScaleFactor: 1 });
+    await page.addInitScript(() => Object.defineProperty(Notification, 'permission', { get: () => 'default' }));
+    await visit(page, '/');
+    await abrirUnaClase(page);
+    await page.getByRole('dialog').getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
+    await expect(page).toHaveURL(/\/hecha$/, { timeout: 60_000 });
+    // Como en el 2c: sube sola «¿Te recordamos tu clase?» y luego «Pon LÜMA en tu inicio»; la foto va al final, ya sin hojas.
+    await expect(page.getByRole('dialog', { name: '¿Te recordamos tu clase?' })).toBeVisible();
+    await page.getByRole('button', { name: 'Ahora no' }).click();
+    await page.getByRole('button', { name: 'Entendido' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await foto(page, 'reserva-hecha');
+    await page.close();
+  });
+
+  test('Tus avisos', async ({ browser }, info) => {
+    solo(info, 'alumna-telefono');
+    // Su propia alumna: abrir la página deja vistos sus dos avisos nuevos.
+    const page = await entrarComo(browser, info, 'cap2e-pagina-cel@prueba.mx', { width: 768, height: 1024 });
+    await visit(page, '/avisos');
+    await expect(page.getByRole('main').getByRole('region', { name: 'Nuevos' })).toBeVisible();
+    await foto(page, 'tus-avisos');
+    await page.close();
+  });
+});
+
+// --- 360: el celular chico ---
+
+test('a 360, Conócete y Tu salud con la pregunta de lesiones', async ({ page }, info) => {
+  solo(info, 'alumna-telefono');
+  await ancho(page, 360);
+  const hoja = await cuentaNueva(page, 'c4c360');
+  await llenarDatos(hoja);
+  await foto(page, 'conocete');
+  await hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();
+  await expect(hoja.getByLabel('Cuéntanos cuál')).toBeVisible();
+  await foto(page, 'conocete-lesion');
+  await hoja.getByRole('button', { name: 'Ahora no, se lo digo a mi coach' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await visit(page, '/cuenta/datos');
+  await page.getByRole('link', { name: 'Llenarlo tu salud', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tu salud' })).toBeVisible();
+  await foto(page, 'tu-salud');
+  await page.locator('main').getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();
+  await expect(page.locator('main').getByLabel('Cuéntanos cuál')).toBeVisible();
+  await foto(page, 'tu-salud-lesion');
+});
+
+// --- La 404 del panel (la de la alumna ya la saca capturas-paginas.alumna.ts) ---
+
+test('la página que no existe, la del panel', async ({ page }, info) => {
+  if (info.project.name === 'alumna-computadora') await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${PANEL_URL}/esta-pagina-no-existe`);
+  await page.waitForLoadState('networkidle');
+  await foto(page, 'panel-404');
+});
+
+// --- 1024 y 1440: la computadora con el menú angosto y a todo ancho ---
+
+test.describe('a 1024, con Sofía', () => {
+  test.use({ storageState: ALUMNA });
+
+  test('el horario del día y de la semana, y Mis clases', async ({ page }, info) => {
+    solo(info, 'alumna-computadora');
+    await ancho(page, 1024);
+    await visit(page, '/');
+    await foto(page, 'horario-dia');
+    await page.getByRole('button', { name: 'Ver la semana' }).filter({ visible: true }).click();
+    await foto(page, 'horario-semana');
+    await page.getByRole('button', { name: 'Ver el día' }).filter({ visible: true }).click();
+    await visit(page, '/mis-clases');
+    await foto(page, 'mis-clases');
+  });
+});
+
+test.describe('a 1024, con su lugar liberado', () => {
+  test.use({ storageState: OFERTA_COMPU });
+
+  test('el horario y Mis clases de Olga', async ({ page }, info) => {
+    solo(info, 'alumna-computadora');
+    await ancho(page, 1024);
+    await visit(page, '/');
+    await expect(page.getByRole('dialog').getByRole('heading', { name: 'Se liberó tu lugar.' })).toBeVisible();
+    // Al abrir la app sale la ventana del lugar liberado (hoy; la oferta que flota la cambia, y su foto la saca esa tarea).
+    await foto(page, 'horario-liberado');
+    await visit(page, '/mis-clases');
+    await expect(page.getByRole('heading', { name: /^Se liberó tu lugar/ }).filter({ visible: true }).first()).toBeVisible();
+    await foto(page, 'mis-clases-liberado');
+  });
+});
+
+test('a 1440, Congelar', async ({ browser }, info) => {
+  solo(info, 'alumna-computadora');
+  const page = await entrarComo(browser, info, 'congela-compu@prueba.mx', { width: 1440, height: 900 });
+  await visit(page, '/congelar');
+  await expect(page.getByRole('radio', { name: 'Viaje' })).toBeAttached();
+  await page.getByRole('radio', { name: 'Viaje' }).check({ force: true });
+  await foto(page, 'congelar');
+  await page.close();
+});
+
