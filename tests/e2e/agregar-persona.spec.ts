@@ -188,6 +188,37 @@ test.describe('con Gerencia', () => {
     await page.unrouteAll({ behavior: 'wait' });
   });
 
+  // El aviso se queda hasta cerrarlo: si siguiera después de arreglarlo, invitaría a mandarla otra vez y eso anula el enlace bueno.
+  for (const como of ['volver a mandarla', 'cambiarle el correo', 'cancelarla'] as const) {
+    test(`la invitación no salió: al ${como}, el aviso se quita solo`, async ({ page }, info) => {
+      test.skip(como !== 'volver a mandarla' && info.project.name !== 'computadora', 'Basta con un tamaño.');
+      await visit(page, NUEVA);
+      await llenar(page, 'Noemi');
+      const { soltar } = await detener(page, { sinCorreo: true });
+      soltar();
+      await page.getByRole('button', { name: 'Mandar invitación' }).click();
+      const aviso = page.getByText('Agregamos a Noemi, pero la invitación no salió.', { exact: false });
+      await expect(aviso).toBeVisible();
+      await expect(page).toHaveURL(CUENTA_RE);
+      await page.unrouteAll({ behavior: 'wait' });
+      if (como === 'volver a mandarla') {
+        await page.getByRole('button', { name: 'Volver a mandar la invitación' }).click();
+        await expect(page.getByText('Listo. Le mandamos la invitación otra vez a Noemi.')).toBeVisible();
+      } else if (como === 'cambiarle el correo') {
+        await page.getByRole('button', { name: 'Su nombre y su correo' }).click();
+        const hoja = page.getByRole('dialog', { name: 'El nombre y el correo de Noemi' });
+        await hoja.getByLabel('Correo').fill(`noemi-otro-${Date.now()}@prueba.mx`);
+        await hoja.getByRole('button', { name: 'Guardar' }).click();
+        await expect(page.getByText('Listo. Le mandamos la invitación a noemi-otro-', { exact: false })).toBeVisible();
+      } else {
+        await page.getByRole('button', { name: 'Cancelar la invitación' }).click();
+        await page.getByRole('dialog', { name: '¿Cancelar la invitación de Noemi?' }).getByRole('button', { name: 'Sí, cancelarla' }).click();
+        await expect(page.getByText('Listo. Se canceló la invitación de Noemi.')).toBeVisible();
+      }
+      await expect(aviso).toHaveCount(0);
+    });
+  }
+
   test('si se sale mientras manda, el aviso sale pero no lo lleva a la cuenta', async ({ page }, info) => {
     test.skip(info.project.name !== 'computadora', 'Escribe en la base: solo en computadora.');
     await visit(page, NUEVA);

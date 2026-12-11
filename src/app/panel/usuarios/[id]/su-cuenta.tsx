@@ -16,6 +16,7 @@ import { intentar } from '@/lib/panel/ajustes-comun';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { cn } from '@/lib/utils';
 import { resendInviteAction, setActiveAction, volverAInvitarAction } from '../actions';
+import { quitarAvisoDeInvitacion } from '../aviso-invitacion';
 import type { Accion, CuentaVista } from './cuenta';
 import { AccionCuenta, BloqueApoyo, ErrorEnLinea, TARJETA } from './piezas';
 
@@ -96,8 +97,10 @@ export function SuCuenta({ cuenta, acciones, esTuya, como, alAbrir, alCerrar }: 
     }
     setEnCurso(null);
     // «No pudimos conectar…» y no «No se pudo guardar…»: mandar la invitación o mirar su panel no guardan nada escrito.
-    if (r?.ok) avisarListo(listo);
-    else if (aLaVista.current) setError(r?.message ?? NETWORK_ERROR);
+    if (r?.ok) {
+      if (a === 'reenviar' || a === 'reinvitar') quitarAvisoDeInvitacion(cuenta.id);
+      avisarListo(listo);
+    } else if (aLaVista.current) setError(r?.message ?? NETWORK_ERROR);
     else toast.error(`${cuenta.nombre}: ${r?.message ?? NETWORK_ERROR}`);
     router.refresh(); // también si falló: «La volvimos a activar, pero la invitación no salió» ya cambió la cuenta
   }

@@ -4,7 +4,6 @@ import { CircleAlert, IdCard, Mail, Send, User, UserPlus } from 'lucide-react';
 import { MotionConfig, motion, useReducedMotion } from 'motion/react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
-import { toast } from 'sonner';
 import { FieldMessage } from '@/components/kit/field-message';
 import { PreguntaAlSalir, enfocarElError } from '@/components/kit/guardar';
 import { Eyebrow, TITULO_PAGINA } from '@/components/kit/page-head';
@@ -20,21 +19,12 @@ import { personaHref } from '@/lib/puestos/direccion';
 import { pistaDeFicha } from '@/lib/puestos/nombres';
 import { cn } from '@/lib/utils';
 import { createMemberAction } from '../actions';
+import { avisarQueNoSalio } from '../aviso-invitacion';
 import { ResumenAlEmpezar } from './resumen-al-empezar';
 import { TarjetasDePuesto } from './tarjetas-puesto';
 import { CORREO, FALTA_AL_CORREO, FALTA_NOMBRE, SIN_FICHAS_LIBRES, avisoDeInvitacion, conTarjetasChicas, textoDeFalloInvitar, type PuestoParaInvitar } from './textos';
 
 const lugar = (i: number) => ({ '--i': i }) as CSSProperties;
-
-/** Falta hacer algo: no se va solo, se cierra con su ✕ (de 44, a la derecha y sin fondo; la de sonner mide 20 y va en la esquina). */
-const AVISO_QUE_SE_QUEDA = {
-  duration: Infinity,
-  closeButton: true,
-  classNames: {
-    toast: '!pr-14',
-    closeButton: '!top-1/2 !right-1.5 !left-auto !size-11 ![transform:translateY(-50%)] !border-0 !bg-transparent !text-ink hover:!text-em focus-visible:!shadow-[0_0_0_2px_var(--em)] [&>svg]:!size-5',
-  },
-};
 
 /** Un campo con su ícono adentro (`.b5x-in`, p5-v2.css:187-190): a 16 de la orilla, de 20, en letra secundaria; con el foco, carbón. */
 function ConIcono({ icono, className, children }: { icono: ReactNode; className?: string; children: ReactNode }) {
@@ -125,7 +115,7 @@ export function AgregarPersona({
       setHecho(true); // ya no pregunta al salir
       const texto = avisoDeInvitacion({ nombre, correo, salio: r.data.inviteSent });
       if (r.data.inviteSent) avisarListo(texto);
-      else toast.warning(texto, AVISO_QUE_SE_QUEDA);
+      else avisarQueNoSalio(r.data.id, texto);
       if (sigueAqui.current) router.replace(personaHref(r.data.id));
       return; // `mandando` se queda mientras cambia de pantalla: no se manda dos veces
     }

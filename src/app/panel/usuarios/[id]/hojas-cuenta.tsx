@@ -14,6 +14,7 @@ import { describedBy } from '@/lib/aria-campo';
 import { intentar, textoDeFallo } from '@/lib/panel/ajustes-comun';
 import { cn } from '@/lib/utils';
 import { changeEmailAction, linkTeamMemberAction, setActiveAction, updateMemberAction } from '../actions';
+import { quitarAvisoDeInvitacion } from '../aviso-invitacion';
 import type { CuentaVista } from './cuenta';
 import { BloqueApoyo } from './piezas';
 
@@ -131,6 +132,7 @@ export function PasoDatos({ cuenta, pc, alCerrar, alGuardar, puedeCambiarCorreo 
       const r = await g.correr(() => changeEmailAction(cuenta.id, nuevo));
       router.refresh(); // también si falló: de una invitada, el correo ya cambió aunque la invitación no saliera
       if (!r) return;
+      quitarAvisoDeInvitacion(cuenta.id);
       listo = r.data === 'invitacion' ? `Listo. Le mandamos la invitación a ${nuevo}.` : `Listo. Le mandamos un enlace a ${nuevo} para que lo confirme.`;
     }
     alCerrar();
@@ -261,6 +263,7 @@ export function PasoDesactivar({ cuenta, pc, alCerrar, alGuardar }: Base) {
   const g = useGuardado(cuenta.nombre, alGuardar);
   async function desactivar() {
     if (!(await g.correr(() => setActiveAction(cuenta.id, false)))) return;
+    quitarAvisoDeInvitacion(cuenta.id);
     alCerrar();
     avisarListo(
       `Listo. ${cuenta.nombre} ya no puede entrar.`,
@@ -299,6 +302,7 @@ export function PasoCancelar({ cuenta, pc, alCerrar, alGuardar }: Base) {
   const g = useGuardado(cuenta.nombre, alGuardar);
   async function cancelar() {
     if (!(await g.correr(() => setActiveAction(cuenta.id, false)))) return;
+    quitarAvisoDeInvitacion(cuenta.id);
     alCerrar();
     avisarListo(`Listo. Se canceló la invitación de ${cuenta.nombre}.`);
     router.refresh();
