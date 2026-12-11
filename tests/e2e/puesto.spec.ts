@@ -164,6 +164,25 @@ test.describe('con Gerencia', () => {
     }
   });
 
+  test('a 1024 con la barra de desplazamiento de Windows (15 a 17 px; aquí hasta 32) siguen las dos columnas y nada se sale', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'Es de computadora.');
+    // Playwright esconde la barra: se le quita ese ancho a la página por la derecha, como lo haría ella.
+    for (const barra of [17, 32]) {
+      await page.setViewportSize({ width: 1024, height: 900 });
+      await visit(page, NUEVO);
+      await page.addStyleTag({ content: `html { padding-right: ${barra}px }` });
+      const de = `con ${barra} px de barra`;
+      await expect(page.getByRole('tab', { name: /^Clases/ }), de).toHaveCount(1);
+      // Cada renglón de permiso de la derecha, entero dentro de su columna.
+      const fuera = await page.evaluate(() => {
+        const columna = document.querySelector('[role="tabpanel"]')!.getBoundingClientRect();
+        return [...document.querySelectorAll('[role="tabpanel"] [role="switch"]')].filter((s) => s.getBoundingClientRect().right > columna.right + 0.5).length;
+      });
+      expect(fuera, de).toBe(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), de).toBe(0);
+    }
+  });
+
   test('un nombre de 24 letras sin espacios y la letra «Más grande» no se salen', async ({ page }, info) => {
     test.skip(info.project.name !== 'computadora', 'Escribe en la base: solo en computadora (aquí se prueban todos los anchos).');
     const nombre = unico('WWWWWWWWWWWWWW', info).replace(/ /g, 'W').padEnd(24, 'W');

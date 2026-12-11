@@ -14,10 +14,11 @@ export const VALE_PARA_DESPUES = 'Vale para quien invites después. Quien ya tie
 export const NOMBRE_NO_SE_CAMBIA = 'El nombre de este puesto no se cambia';
 /**
  * Desde qué ancho de la página caben, en computadora, los grupos a la izquierda (360) y sus permisos a la derecha: a 1024 con
- * el menú abierto quedan 712 y el dibujo trae las dos columnas (`b5-pu2`, p5-linea.css:255). En rem: con la letra más grande
- * ahí ya no caben y los grupos se abren.
+ * el menú abierto quedan 712 y el dibujo trae las dos columnas (`b5-pu2`, p5-linea.css:255); en Windows la barra de
+ * desplazamiento se come 15 a 17 (695), y a 680 la columna de los permisos todavía cabe sin partirse. En rem: con la letra
+ * más grande ahí ya no caben y los grupos se abren.
  */
-export const DOS_COLUMNAS_DESDE_REM = 43.75;
+export const DOS_COLUMNAS_DESDE_REM = 42.5;
 
 export function mismosPermisos(a: ReadonlySet<PermissionKey>, b: readonly PermissionKey[]): boolean {
   const otro = new Set(b);
