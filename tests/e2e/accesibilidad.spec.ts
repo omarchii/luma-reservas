@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { COACH, DUENA, revisarAccesibilidad as revisar, visit } from './helpers';
+import { COACH, COACH_CLASES, DUENA, datosClases, enClases, revisarAccesibilidad as revisar, visit } from './helpers';
 
 // La solicitud ya aprobada se revisa en la historia de las solicitudes (solicitudes.flujo.ts): para
 // tenerla hace falta que la coach proponga y la dueña apruebe, y esos avisos cambiarían lo que esperan
@@ -67,5 +67,49 @@ test.describe('Accesibilidad: sin sesión', () => {
     await page.goto('/entrar');
     await page.getByRole('button').first().waitFor();
     await revisar(page);
+  });
+});
+
+test.describe('Clases (plan de Hoy y Clases, B13)', () => {
+  test.describe('Gerencia', () => {
+    test.use({ storageState: DUENA });
+
+    test('el día, una clase y la semana', async ({ page }, info) => {
+      const d = datosClases();
+      await visit(page, enClases({ dia: d.lista.dia }));
+      await revisar(page);
+      await visit(page, enClases({ dia: d.lista.dia, clase: d.lista.id }));
+      await revisar(page);
+      if (info.project.name === 'computadora') {
+        await visit(page, enClases({ semana: d.lunes }));
+        await revisar(page);
+      }
+    });
+
+    test('las hojas, abiertas y cerradas sin tocar nada', async ({ page }) => {
+      const d = datosClases();
+      await visit(page, enClases({ dia: d.agregar.dia }));
+      await page.locator('[data-vista="dia"]').getByRole('button', { name: 'Agregar una clase' }).first().click();
+      await expect(page.getByRole('dialog').getByRole('status')).toHaveCount(0);
+      await revisar(page);
+      await page.keyboard.press('Escape');
+      await page.locator('[data-vista="dia"]').getByRole('button', { name: 'Cerrar este día' }).click();
+      await expect(page.getByRole('dialog').getByRole('status')).toHaveCount(0);
+      await revisar(page);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.locator(':focus')).toHaveAccessibleName('Cerrar este día');
+    });
+  });
+
+  test.describe('La coach de Clases', () => {
+    test.use({ storageState: COACH_CLASES });
+    test('su día y su clase', async ({ page }) => {
+      const d = datosClases();
+      await visit(page, enClases({ dia: d.lista.dia }));
+      await revisar(page);
+      await visit(page, enClases({ dia: d.lista.dia, clase: d.lista.id }));
+      await revisar(page);
+    });
   });
 });
