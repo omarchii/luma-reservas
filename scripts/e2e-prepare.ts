@@ -1092,6 +1092,10 @@ async function main() {
       const rosa = await alumnaC('Rosa');
       const nadia = await alumnaC('Nadia', '8');
       await db.insert(creditMovement).values({ packageId: nadia.packageId, studentId: nadia.id, delta: -8, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba de Clases: sus 8 clases ya tomadas' });
+      // Lo que `clases-reservar.spec.ts` (B9) sí reserva: un sábado propio, con sus alumnas. Ninguna otra prueba lo usa.
+      const diaGasta = addDays(trasArmado, 5);
+      const gasta = await misC(diaGasta, ['08:00', '09:00', '10:00', '11:00']);
+      for (const name of ['Wendy', 'Wanda', 'Yola', 'Yuri', 'Zulma', 'Zaira']) await alumnaC(name);
 
       // Los totales de la semana pasada, contados en la base al final (las clases pasadas del 2d cambian con el día en que se
       // prepara): `clases`, las programadas; `reservas`, las `tomada`, `falta` y `reservada`; `llegaron`, `tomada`; `faltas`,
@@ -1122,6 +1126,7 @@ async function main() {
         sinAbrir: nombreC(sinAbrir),
         semanaAbrir: { lunes: lunesAbrir, comparte },
         reservar: { ...nombreC(diaReservar), libre: res['09:00'], llena: res['10:00'] },
+        reservarGasta: { ...nombreC(diaGasta), primera: { computadora: gasta['08:00'], telefono: gasta['09:00'] }, ganado: gasta['10:00'], corte: gasta['11:00'] },
         cambios: { ...nombreC(diaCambios), cancelar: cam['08:00'], mover: { ...cam['18:00'], a: '12:00' }, coach: cam['19:00'] },
         cerrar: { ...nombreC(diaCerrar), clases: cer },
         cerradoTarde: { ...nombreC(diaTarde), vacia: ct['08:00'], cancelada: ct['09:00'] },

@@ -46,6 +46,8 @@ export type HojaD33Props = {
   alta?: boolean;
   /** A dónde va el foco al abrir (`Sheet`). Sin esto, al título; en una hoja de un solo campo, a ese campo. */
   initialFocus?: SheetProps['initialFocus'];
+  /** A dónde va el foco al cerrar (`Sheet`). Sin esto, a lo que abrió la hoja. */
+  finalFocus?: SheetProps['finalFocus'];
   /** El id del renglón del error, para que el campo que falló lo nombre (`describedBy`). */
   idError?: string;
   className?: string;
@@ -58,7 +60,7 @@ const HojaAbierta = createContext(true);
 /** ¿La hoja de la que esto es parte sigue abierta? false mientras baja al cerrarse (lo de adentro sigue montado un momento). */
 export const useHojaAbierta = () => use(HojaAbierta);
 
-export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTituloSoloPc, alta, initialFocus, className, ...cuerpo }: HojaD33Props) {
+export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTituloSoloPc, alta, initialFocus, finalFocus, className, ...cuerpo }: HojaD33Props) {
   const [otro, setOtro] = useState<Encabezado | null>(null);
   const escritorio = useDesktop(); // de la 2c; `null` antes de saberlo: como celular
   const e = otro ?? { icono, titulo, bajoTitulo, bajoTituloSoloPc, alta };
@@ -71,6 +73,7 @@ export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTit
       icon={e.icono}
       title={e.titulo}
       initialFocus={initialFocus}
+      finalFocus={finalFocus}
       description={
         verBajo ? (
           // Centrado lo pone la Sheet con ícono; 15/1.4 en letra secundaria (b1-sub, p1-linea.css:15).

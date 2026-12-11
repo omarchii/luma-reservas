@@ -1,0 +1,195 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { CLASES_E2E, COACH_CLASES, DUENA, RECEPCION, datosClases, enClases, revisarAccesibilidad, visit } from './helpers';
+
+// Reservar por una alumna desde una clase (plan de Hoy y Clases, B9). La hoja es la de A8; aquí se prueba que Clases la abre
+// con su clase y sus permisos, y cómo queda la lista. Lo que sí reserva usa su propio sábado y sus propias alumnas
+// (`reservarGasta`); lo demás no cambia nada.
+const TITULO = 'Reservar por una alumna';
+const G = CLASES_E2E.alumnas.gastan;
+const vista = (page: Page) => page.locator('[data-vista="clase"]');
+const boton = (page: Page) => vista(page).getByRole('button', { name: TITULO });
+const renglon = (page: Page, nombre: string) => vista(page).getByRole('listitem').filter({ hasText: `${nombre} C.` });
+const aviso = (page: Page, texto: string | RegExp) => page.locator('[data-sonner-toast]').filter({ hasText: texto });
+
+async function abrirReservar(page: Page, clase: { dia: string; id: string }) {
+  await visit(page, enClases({ dia: clase.dia, clase: clase.id }));
+  return abrirHoja(page);
+}
+async function abrirHoja(page: Page) {
+  await boton(page).click();
+  const h = page.getByRole('dialog', { name: TITULO });
+  await expect(h.getByRole('searchbox', { name: '¿Para quién?' })).toBeFocused();
+  return h;
+}
+/** La hora de la clase, en el boleto de la hoja. */
+const boleto = (h: Locator, clase: { etiqueta: string }) => h.getByRole('heading', { name: new RegExp(`^${clase.etiqueta}`) });
+async function elegirAlumna(h: Locator, nombre: string) {
+  await h.getByRole('searchbox', { name: '¿Para quién?' }).fill(nombre);
+  await h.getByRole('button', { name: new RegExp(`^${nombre} Clases`) }).click();
+}
+/** Elige el primer lugar libre (el radio cubre todo su lugar) y devuelve su número. */
+async function elegirLugar(h: Locator, nombre: string) {
+  await h.getByRole('radio', { name: /, libre$/ }).first().click();
+  await expect(h.getByRole('radio', { name: new RegExp(`, para ${nombre}$`) })).toBeChecked();
+  return Number((await h.getByRole('button', { name: /^Reservar en el lugar \d+$/ }).textContent())!.match(/\d+/)![0]);
+}
+const reservar = (h: Locator, lugar: number) => h.getByRole('button', { name: `Reservar en el lugar ${lugar}`, exact: true }).click();
+
+test.describe('Gerencia', () => {
+  test.use({ storageState: DUENA });
+
+  test('abre con la clase, busca a la alumna y, al cerrarla, el foco regresa a su botón', async ({ page }) => {
+    const { libre } = datosClases().reservar;
+    const h = await abrirReservar(page, libre);
+    await expect(boleto(h, libre)).toBeVisible();
+    await elegirAlumna(h, 'Rosa');
+    await expect(h.getByRole('radio', { name: /, libre$/ }).first()).toBeVisible();
+    await expect(h.getByText('Le avisamos a Rosa en su app y por correo.')).toBeVisible();
+    await expect(h.getByRole('button', { name: 'Elige un lugar' })).toBeDisabled();
+    await revisarAccesibilidad(page);
+    await page.keyboard.press('Escape');
+    await expect(h).toBeHidden();
+    await expect(boton(page)).toBeFocused();
+    // Al volver a abrirla empieza de nuevo.
+    await expect((await abrirHoja(page)).getByRole('searchbox', { name: '¿Para quién?' })).toHaveValue('');
+  });
+
+  test('una clase llena lo dice, y «Ver las clases de este día» deja elegir otra', async ({ page }) => {
+    const { libre, llena } = datosClases().reservar;
+    const h = await abrirReservar(page, llena);
+    await elegirAlumna(h, 'Rosa');
+    await expect(h.getByRole('heading', { name: 'Esta clase ya está llena' })).toBeVisible();
+    await h.getByRole('button', { name: 'Ver las clases de este día' }).click();
+    const lista = page.getByRole('dialog', { name: '¿A qué clase?' });
+    await expect(lista.getByRole('listitem').filter({ hasText: llena.etiqueta })).toContainText('Llena');
+    await lista.getByRole('listitem').filter({ hasText: libre.etiqueta }).getByRole('button').click();
+    await expect(boleto(h, libre)).toBeVisible();
+    await expect(h.getByRole('radio', { name: /, libre$/ }).first()).toBeVisible();
+  });
+
+  test('sin clases en su paquete: lo dice el título y no se reserva', async ({ page }) => {
+    const { libre } = datosClases().reservar;
+    const h = await abrirReservar(page, libre);
+    await elegirAlumna(h, 'Nadia');
+    await reservar(h, await elegirLugar(h, 'Nadia'));
+    await expect(h.getByRole('heading', { name: 'A Nadia no le quedan clases para este día' })).toBeVisible();
+    await expect(h.getByText('necesita un paquete')).toHaveCount(0);
+    await h.getByRole('button', { name: 'Elegir a otra alumna' }).click();
+    await expect(h.getByRole('searchbox', { name: '¿Para quién?' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(h).toBeHidden();
+    await expect(renglon(page, 'Gina')).toBeVisible();
+    await expect(renglon(page, 'Nadia')).toHaveCount(0);
+  });
+
+  test('la primera reserva de una clase: «Listo», la lista ya la trae y el foco queda en el botón', async ({ page }, info) => {
+    const cual = info.project.name === 'telefono' ? 'telefono' : 'computadora';
+    const clase = datosClases().reservarGasta.primera[cual];
+    const nombre = G[cual];
+    await visit(page, enClases({ dia: clase.dia, clase: clase.id }));
+    await expect(vista(page).getByText('Nadie ha reservado esta clase.')).toBeVisible();
+    const h = await abrirHoja(page);
+    await elegirAlumna(h, nombre);
+    const lugar = await elegirLugar(h, nombre);
+    await reservar(h, lugar);
+    await expect(aviso(page, `Listo. ${nombre} quedó en el lugar ${lugar} de las ${clase.etiqueta}.`)).toBeVisible();
+    await expect(h).toBeHidden();
+    // Sin recargar: la lista, la cuenta de arriba y, en computadora, la tarjeta del día.
+    await expect(renglon(page, nombre)).toContainText(`Lugar ${lugar}`);
+    await expect(vista(page).getByText('Nadie ha reservado esta clase.')).toHaveCount(0);
+    await expect(vista(page).locator('header')).toContainText('1 de 5 lugares');
+    if (cual === 'computadora') {
+      const tarjeta = page.locator(`[data-vista="dia"] a[href$="clase=${clase.id}"]`);
+      await expect(tarjeta.locator('[role="img"]').filter({ visible: true })).toHaveAttribute('aria-label', /: 1 de 5 lugares ocupados$/);
+    }
+    // El botón que abrió la hoja se fue con «Nadie ha reservado…»: el foco va al de la lista.
+    await expect(boton(page)).toBeFocused();
+  });
+
+  test('si alguien toma el lugar mientras tanto: lo dice, se elige otro y queda', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Gasta estado: solo en computadora.');
+    const clase = datosClases().reservarGasta.ganado;
+    const [una, otra] = G.ganado;
+    const h = await abrirReservar(page, clase);
+    await elegirAlumna(h, una);
+    // Las dos pestañas leen lo mismo: el primer lugar libre es el mismo en las dos.
+    const lugar = await elegirLugar(h, una);
+    const page2 = await context.newPage();
+    const h2 = await abrirReservar(page2, clase);
+    await elegirAlumna(h2, otra);
+    expect(await elegirLugar(h2, otra)).toBe(lugar);
+    await reservar(h2, lugar);
+    await expect(aviso(page2, `Listo. ${otra} quedó en el lugar ${lugar} de las ${clase.etiqueta}.`)).toBeVisible();
+    await page2.close();
+
+    await reservar(h, lugar);
+    await expect(h.getByRole('alert')).toHaveText(`Alguien acaba de tomar el lugar ${lugar}. Elige otro.`);
+    await expect(h.getByRole('radio', { name: `Lugar ${lugar}, de ${otra}` })).toBeDisabled();
+    await expect(h.getByRole('button', { name: 'Elige un lugar' })).toBeDisabled();
+    await expect(h.getByRole('group', { name: '¿En qué lugar?' })).toBeFocused();
+    const nuevo = await elegirLugar(h, una);
+    expect(nuevo).not.toBe(lugar);
+    await reservar(h, nuevo);
+    await expect(aviso(page, `Listo. ${una} quedó en el lugar ${nuevo} de las ${clase.etiqueta}.`)).toBeVisible();
+    await expect(h).toBeHidden();
+    await expect(renglon(page, una)).toContainText(`Lugar ${nuevo}`);
+    await expect(renglon(page, otra)).toContainText(`Lugar ${lugar}`);
+  });
+
+  test('si se guardó y se cortó la respuesta: al cerrar la lista ya la trae, y al volver a tocar no reserva dos veces', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Gasta estado: solo en computadora.');
+    const clase = datosClases().reservarGasta.corte;
+    const [cierra, repite] = G.corte;
+    const SIN_RED = 'No se pudo reservar. Revisa tu internet y vuelve a intentar.';
+    /** Lo siguiente que se guarde llega al servidor y se queda sin respuesta. */
+    const cortada = async (h: Locator, lugar: number) => {
+      await page.route('**/panel/clases**', async (r) => {
+        if (r.request().method() !== 'POST') return r.fallback();
+        await r.fetch();
+        return r.abort('connectionreset');
+      });
+      await reservar(h, lugar);
+      await expect(h.getByRole('alert')).toHaveText(SIN_RED);
+      await page.unroute('**/panel/clases**');
+    };
+
+    // Cierra sin volver a intentar: la lista se pone al día sola.
+    const h = await abrirReservar(page, clase);
+    await elegirAlumna(h, cierra);
+    const suyo = await elegirLugar(h, cierra);
+    await cortada(h, suyo);
+    await page.keyboard.press('Escape');
+    await expect(h).toBeHidden();
+    await expect(renglon(page, cierra)).toContainText(`Lugar ${suyo}`);
+
+    // Vuelve a tocar: es la misma reserva, no otra.
+    await abrirHoja(page);
+    await elegirAlumna(h, repite);
+    const lugar = await elegirLugar(h, repite);
+    await cortada(h, lugar);
+    await reservar(h, lugar);
+    await expect(aviso(page, `Listo. ${repite} quedó en el lugar ${lugar} de las ${clase.etiqueta}.`)).toBeVisible();
+    await expect(h).toBeHidden();
+    await expect(renglon(page, repite)).toHaveCount(1);
+    await expect(vista(page).getByRole('listitem')).toHaveCount(2);
+  });
+});
+
+test.describe('Recepción', () => {
+  test.use({ storageState: RECEPCION });
+  test('también reserva por una alumna', async ({ page }) => {
+    const h = await abrirReservar(page, datosClases().reservar.libre);
+    await elegirAlumna(h, 'Rosa');
+    await expect(h.getByRole('radio', { name: /, libre$/ }).first()).toBeVisible();
+  });
+});
+
+test.describe('Coach de Clases', () => {
+  test.use({ storageState: COACH_CLASES });
+  test('sin el permiso no sale, ni en una clase suya que aún no empieza', async ({ page }) => {
+    const { listaCerrada } = datosClases();
+    await visit(page, enClases({ dia: listaCerrada.dia, clase: listaCerrada.id }));
+    await expect(renglon(page, 'Tania')).toBeVisible();
+    await expect(boton(page)).toHaveCount(0);
+  });
+});

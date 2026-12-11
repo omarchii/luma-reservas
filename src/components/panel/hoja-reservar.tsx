@@ -2,7 +2,7 @@
 
 import { Bell, CalendarPlus, ChevronLeft, ChevronRight, Ticket, Users } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { startTransition, useCallback, useEffect, useRef, useState, useTransition, type ComponentProps } from 'react';
 import { toast } from 'sonner';
 import { cambiarPorAlumnaAction, claseAction, diaAction, reservarPorAlumnaAction } from '@/app/panel/clases/actions';
 import { Pista } from '@/components/kit/pista';
@@ -129,7 +129,7 @@ export function avisarHecho(r: { bookingId: string; reformerNumber: number }, p:
 }
 
 /** La hoja de reservar por una alumna (bloque 1, p7 y p8). En celular sube; en computadora, cuadro sobre el día. */
-export function HojaReservar({ open, onOpenChange, ...p }: Comun & { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function HojaReservar({ open, onOpenChange, finalFocus, ...p }: Comun & Pick<ComponentProps<typeof HojaD33>, 'open' | 'onOpenChange' | 'finalFocus'>) {
   // Siempre montados (mientras la hoja baja se queda lo que había); cada vez que se abre, desde el principio.
   const [vez, setVez] = useState(0);
   const [antes, setAntes] = useState(open);
@@ -138,7 +138,7 @@ export function HojaReservar({ open, onOpenChange, ...p }: Comun & { open: boole
     if (open) setVez((v) => v + 1);
   }
   return (
-    <HojaD33 open={open} onOpenChange={onOpenChange} icono={<CalendarPlus />} titulo={p.cambiar ? 'Cambiarla de clase' : 'Reservar por una alumna'} botones={null}>
+    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} icono={<CalendarPlus />} titulo={p.cambiar ? 'Cambiarla de clase' : 'Reservar por una alumna'} botones={null}>
       <PasosReservar key={vez} {...p} cerrar={() => onOpenChange(false)} />
     </HojaD33>
   );
@@ -179,12 +179,23 @@ export function PasosReservar({
   // vuelve a cerrar (podría ser ya otra).
   const abierta = useHojaAbierta();
   const aLaVista = useRef(true);
+  const refrescar = useRef(() => {});
+  // La clase del último intento que no salió: lo de atrás pudo quedar viejo (sí se guardó y solo se cortó la respuesta, u
+  // otra persona tomó el lugar). Al irse la hoja se vuelve a leer. Primero se pregunta por la clase, para saber si hay red:
+  // sin ella, `router.refresh` cambiaría la página entera por la del navegador.
+  const porReleer = useRef<string | null>(null);
+  const releerLoDeAtras = useCallback(() => {
+    const classId = porReleer.current;
+    porReleer.current = null;
+    if (classId) claseAction(classId).then(() => refrescar.current(), () => {});
+  }, []);
   useEffect(() => {
     aLaVista.current = abierta;
+    if (!abierta) releerLoDeAtras();
     return () => {
       aLaVista.current = false;
     };
-  }, [abierta]);
+  }, [abierta, releerLoDeAtras]);
 
   // El foco, al cambiar de paso: lo que se tocó ya no está. Va al grupo del paso, que se llama como su título (el paso de
   // buscar lo pone él solo en su campo; lo que pone Alumnas, donde lo necesite). `vuelta`: mismo paso, pero se apagó o se
@@ -232,7 +243,6 @@ export function PasosReservar({
   const perdidos = useRef<Intento[]>([]);
   // Lo de atrás, al día: cuando se guardó antes y aquella respuesta (que traía la página nueva) no llegó.
   const [huboIntento, setHuboIntento] = useState(false);
-  const refrescar = useRef(() => {});
   const reservar = () => {
     if (!quien || !cual || !lugar || numero === null || ocupada.current) return;
     ocupada.current = true;
@@ -246,16 +256,20 @@ export function PasosReservar({
         // Con `cambiar.alCambiar`, no avisa: le pasa la reserva nueva a quien la cambió (cambio aceptado 25).
         avisarHecho(g.data, { nombre: quien.name, time: cual.time, cambiar });
         if (g.recuperada) refrescar.current();
+        porReleer.current = null;
         alTerminar?.();
-        if (aLaVista.current) cerrar();
+        // Dentro de la transición: la hoja se va cuando la lista de atrás ya llegó, y el foco regresa a lo que quedó.
+        if (aLaVista.current) startTransition(cerrar);
         return;
       }
       ocupada.current = false;
+      porReleer.current = cual.id;
       // Lo que se iba a cambiar ya no está en pie: la pantalla de atrás quedó vieja (por ejemplo, se cerró la hoja tras un corte).
       if (g.tipo === 'en-otra' || (g.tipo === 'fallo' && cambiar && g.message === YA_CANCELADA)) refrescar.current();
       const enOtra = g.tipo === 'en-otra' ? textoQuedoEnOtra(g, hoy) : null;
       if (!aLaVista.current) {
         toast.error(textoNoQuedo(!!cambiar, quien.name, g.tipo === 'fallo' ? g.message : enOtra));
+        releerLoDeAtras();
         return;
       }
       if (g.tipo === 'en-otra') {
