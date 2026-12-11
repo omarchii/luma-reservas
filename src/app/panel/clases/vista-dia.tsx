@@ -451,9 +451,10 @@ function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEqui
     </span>
   );
   const enFicha = queda ?? (esCoach ? null : lugares);
-  // Junto a la figura de la ficha, lo que no se haya dicho arriba: a la coach, «Llegaron 3» ya va en lugar de su nombre.
+  // Junto a la figura de la ficha, lo que no se haya dicho arriba: a la coach, «Llegaron 3» ya va en lugar de su nombre. La
+  // de hoy que ya empezó lo lleva siempre, también a la coach («5 alumnas … ●●●●● 5 de 5»; bloque 8, `fin8`).
   const cuantos = etiquetaDeLugares(c, estado, false);
-  const junto = queda ? (cuantos === queda && !cuando ? null : cuantos) : cuando && !esCoach ? lugares : null; // «Llena», una sola vez
+  const junto = queda ? (cuantos === queda && !cuando ? null : cuantos) : cuando && cuantos !== quien ? cuantos : null; // «Llena», una sola vez
   const vaAsi = cuando && <Cuando {...cuando} className={cn('text-[0.875rem]', !abierta && 'text-em')} />;
   return (
     <Link

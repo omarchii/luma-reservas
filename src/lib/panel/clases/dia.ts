@@ -171,10 +171,12 @@ export function laQueSigue<T extends Pick<ClaseEquipo, 'status' | 'terminada' | 
 /**
  * Lo que dice la tarjeta de sus lugares (`dias6`, `lug`): ya pasó, cuántas llegaron (decisión 10); sin abrir, «Sin abrir»
  * (también a la coach: spec 368); sin ninguno libre (lo apartado no lo está), «Llena»; si no, «n de 5». A la coach, cuántas
- * alumnas tiene.
+ * alumnas tiene, también en la de hoy que ya terminó (bloque 8, `fin8`; `nAl`, libre-d.js:151): cuántas llegaron lo dice
+ * la clase y, junto a la figura de la ficha, la etiqueta de Gerencia.
  */
 export function etiquetaDeLugares(c: Pick<ClaseEquipo, 'lugares' | 'terminada'>, estado: EstadoDelDia, esCoach: boolean): string {
   const ocupados = c.lugares.filter((l) => l.reserva).length;
+  if (esCoach && estado === 'hoy' && c.terminada) return ocupados === 0 ? 'Nadie reservó' : ocupados === 1 ? '1 alumna' : `${ocupados} alumnas`;
   // Aún sin su lista: cuántas vinieron no se sabe; dice sus lugares, y nunca «Llena».
   if (sinLista(c, estado === 'hoy')) return `${ocupados} de ${c.lugares.length}`;
   if (estado === 'pasado' || c.terminada) {
