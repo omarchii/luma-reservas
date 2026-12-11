@@ -5,7 +5,7 @@ import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, dayMonth, daysBetween, studioDate } from '@/lib/booking/time';
 import { loadPausas, type Pausa } from './congelar';
 import { MESES, weekdayDateLabel } from './fechas';
-import { filaTexto, nombrePaquete, pausaAceptadaTexto } from './mis-clases-textos';
+import { filaTexto, pausaAceptadaTexto } from './mis-clases-textos';
 import { finDePausa } from './pausa';
 
 /*
@@ -24,11 +24,10 @@ import { finDePausa } from './pausa';
  *   también «Después: …» (decidido por el usuario el 2026-12-05).
  * - por vencer («vence en 5 días» en tierra) solo si no tiene otro paquete que lo siga (`haySiguiente`, como Mis clases y
  *   el aviso de vencer): con otro en fila sus clases siguen con ese (decidido por el usuario el 2026-12-05).
- * - con varios a la vez y todos los que ya corren en pausa hoy, la pausa se dice como con uno: el copo y «Sigue el…», el
- *   día más próximo en que vuelve a poder usar uno (decidido por el usuario el 2026-12-05).
- * - con varios a la vez y solo uno con su pausa o su solicitud en revisión, el renglón del estado lo dice como con uno y
- *   nombra cuál, en un segundo renglón como `subPc` de Mis clases (E5 y J3, decidido por el usuario el 2026-12-08).
- *   Con dos o más a la vez, sigue como antes: está por decidir.
+ * - con varios a la vez, cada renglón dice el estado del suyo en el lugar de «vencen el 9 ene»: «sigue el 14 dic», «en
+ *   revisión» o «empieza el 7 dic», con el copo junto a «2 de 8 clases» en los dos primeros (D-63; quita el renglón aparte
+ *   de E5). Con todos los que ya corren en pausa hoy, además el número va apagado y el menú dice «Sigue el…», el día más
+ *   próximo en que vuelve a poder usar uno (decidido por el usuario el 2026-12-05).
  */
 
 type Uno = { quedan: number | null; de: number | null; empieza: string; vence: string; venceEnDias: number | null };
@@ -49,7 +48,7 @@ export type TuPaquete =
       kind: 'varios';
       quedan: number;
       ilimitado: boolean;
-      paquetes: (Pick<Uno, 'quedan' | 'de' | 'vence'> & EstadoPausa & { nombre: string | null })[];
+      paquetes: (Pick<Uno, 'quedan' | 'de' | 'empieza' | 'vence'> & EstadoPausa)[];
       /** Los que esperan en fila detrás (no se pintan en el boleto; la tarjeta del menú los suma). */
       fila: { quedan: number | null }[];
       /** El nombre del primero que espera en fila, o null («Después: …», como con uno). */
@@ -78,7 +77,7 @@ export function tuPaquete(pkgs: PackageView[], pausas: Map<string, Pausa>, today
       kind: 'varios',
       quedan: vivos.reduce((n, p) => n + (p.classes === null ? 0 : p.balance), 0),
       ilimitado: vivos.some((p) => p.classes === null),
-      paquetes: vivos.map((p) => ({ quedan: quedan(p), de: p.classes, vence: p.expiresOn, ...estadoPausa(p, pausas, today), nombre: nombre(p) })),
+      paquetes: vivos.map((p) => ({ quedan: quedan(p), de: p.classes, empieza: p.startsOn, vence: p.expiresOn, ...estadoPausa(p, pausas, today) })),
       fila: fila.map((x) => ({ quedan: quedan(x) })),
       despues,
       sigue: sigueTodos(vivos, today),
@@ -110,16 +109,27 @@ function estadoPausa(p: PackageView, pausas: Map<string, Pausa>, today: string):
 }
 
 /**
- * El renglón del estado de la pausa (H3), el mismo con uno y con varios: en pausa («En pausa · sigue el…», el día
- * siguiente al último de la pausa, decisión 3), la pausa aceptada que todavía no empieza (con sus fechas, como Mis
- * clases, revisión C3) o la solicitud en revisión. `nombre`: con varios, cuál paquete, en el segundo renglón (E5).
+ * El renglón del estado de la pausa con un solo paquete (H3): en pausa («En pausa · sigue el…», el día siguiente al
+ * último de la pausa, decisión 3), la pausa aceptada que todavía no empieza (con sus fechas, como Mis clases, revisión
+ * C3) o la solicitud en revisión.
  */
-function estadoTexto(e: EstadoPausa, nombre: string | null): TuPaqueteVista['estado'] {
-  const con = (...partes: (string | null)[]) => partes.filter((x) => x !== null).join(' · ') || null;
-  if (e.pausa?.ya) return { texto: `En pausa · sigue el ${dayMonth(addDays(e.pausa.to, 1))}`, detalle: con(nombre), href: '/mis-clases' };
-  if (e.pausa) return { texto: 'Pausa aceptada', detalle: con(nombre, pausaAceptadaTexto(e.pausa.from, e.pausa.to)), href: '/mis-clases' };
-  if (e.revision) return { texto: 'En revisión', detalle: con(nombre), href: '/mis-clases' };
+function estadoTexto(e: EstadoPausa): TuPaqueteVista['estado'] {
+  if (e.pausa?.ya) return { texto: `En pausa · sigue el ${dayMonth(addDays(e.pausa.to, 1))}`, detalle: null, href: '/mis-clases' };
+  if (e.pausa) return { texto: 'Pausa aceptada', detalle: pausaAceptadaTexto(e.pausa.from, e.pausa.to), href: '/mis-clases' };
+  if (e.revision) return { texto: 'En revisión', detalle: null, href: '/mis-clases' };
   return null;
+}
+
+/**
+ * Con varios: lo que va a la derecha de cada renglón, en el lugar de «vencen el…», y lo que el copo le dice al lector de
+ * pantalla (null: sin copo). La pausa aceptada que todavía no empieza no está en el dibujo: «se pausa el 8 dic».
+ */
+function estadoRenglon(p: Extract<TuPaquete, { kind: 'varios' }>['paquetes'][number], today: string): Pick<TuPaqueteVista['renglones'][number], 'sub' | 'copo'> {
+  if (p.pausa?.ya) return { sub: `sigue el ${dayMonth(addDays(p.pausa.to, 1))}`, copo: 'En pausa' };
+  if (p.pausa) return { sub: `se pausa el ${dayMonth(p.pausa.from)}`, copo: 'Pausa aceptada' };
+  if (p.revision) return { sub: 'en revisión', copo: 'Solicitud para congelar' };
+  if (p.empieza > today) return { sub: `empieza el ${dayMonth(p.empieza)}`, copo: null };
+  return { sub: `${p.quedan === null || p.quedan === 1 ? 'vence' : 'vencen'} el ${dayMonth(p.vence)}`, copo: null };
 }
 
 /**
@@ -152,15 +162,15 @@ export type TuPaqueteVista = {
   acento: string | null;
   /** El número apagado (en pausa). */
   apagado: boolean;
-  /** Con varios paquetes: uno por renglón. */
-  renglones: { titulo: string; sub: string }[];
+  /** Con varios paquetes: uno por renglón. `copo`: lleva el copo junto al título, y lo que le dice al lector de pantalla. */
+  renglones: { titulo: string; sub: string; copo: string | null }[];
   nota: string | null;
   /** Abajo del boleto: el paquete que empieza otro día. */
   aviso: { icono: 'cal'; texto: string } | null;
   /**
-   * H3: el estado de la pausa en palabras; al tocarlo lleva a Mis clases. `detalle`: un segundo renglón, en la pausa
-   * aceptada que todavía no empieza («Del 8 al 12 de diciembre. Esos días no corren y no podrás reservar.», revisión C3)
-   * y, con varios paquetes, el nombre del que tiene la pausa («Paquete 8 clases», E5; unido a las fechas con « · »).
+   * H3: el estado de la pausa en palabras, con un solo paquete; al tocarlo lleva a Mis clases. `detalle`: un segundo
+   * renglón, en la pausa aceptada que todavía no empieza («Del 8 al 12 de diciembre. Esos días no corren y no podrás
+   * reservar.», revisión C3). Con varios es null: lo dice cada renglón (D-63).
    */
   estado: { texto: string; detalle: string | null; href: '/mis-clases' } | null;
   /** Decisión 7: «Después: Paquete 12 clases», sin la frase. */
@@ -244,21 +254,9 @@ export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
       // Con otros en fila, la tarjeta del menú los suma (decisión 4); el boleto enseña los que usa.
       const enFila = t.fila.length;
       const total = t.fila.reduce((n, x) => n + (x.quedan ?? 0), t.quedan);
-      // Todos en pausa hoy: como con uno (el número apagado, el renglón «En pausa · sigue el…» y, en el menú, el copo
-      // con «Sigue el…» y el número sumado; decidido por el usuario el 2026-12-05).
+      // Todos en pausa hoy: el número apagado y, en el menú, el copo con «Sigue el…» y el número sumado (decidido por el
+      // usuario el 2026-12-05). Cuándo sigue cada uno va en su renglón (D-63).
       const sigue = t.sigue ? dayMonth(t.sigue) : null;
-      // E5 (2026-12-08): si solo uno tiene su pausa o su solicitud en revisión, el renglón lo dice como con uno y nombra
-      // cuál. Con dos o más, como antes (todos en pausa: «En pausa · sigue el…» sin nombre; si no, nada): por decidir.
-      // Con todos los que corren en pausa manda el día en que vuelve a poder usar uno (M2, 2026-12-05): el nombre va solo
-      // si ese día es el de su pausa (si otro empieza antes, la fecha no es la suya y se dice como antes).
-      const conEstado = t.paquetes.filter((p) => p.pausa || p.revision);
-      const uno = conEstado.length === 1 ? conEstado[0] : null;
-      const suyo = uno ? estadoTexto(uno, uno.nombre && nombrePaquete(uno.nombre)) : null;
-      const estado = t.sigue
-        ? uno?.pausa?.ya && addDays(uno.pausa.to, 1) === t.sigue
-          ? suyo
-          : { texto: `En pausa · sigue el ${sigue}`, detalle: null, href: '/mis-clases' as const }
-        : suyo;
       const enPausa = (n: number) => (t.ilimitado ? 'Ilimitado, en pausa' : `${clases(n)}, en pausa`);
       const tarjeta: Tarjeta | null = sigue
         ? { big: t.ilimitado ? null : total, titulo: enPausa(total), sub: `Sigue el ${sigue}`, acento: null, copo: true, apagado: true }
@@ -273,12 +271,11 @@ export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
         unidad: t.ilimitado ? 'sin límite' : clases(t.quedan),
         titulo: sigue ? enPausa(t.quedan) : t.ilimitado ? 'Paquete ilimitado' : `${clases(t.quedan)} te ${t.quedan === 1 ? 'queda' : 'quedan'}`,
         apagado: !!sigue,
-        estado,
         despues: t.despues ? filaTexto(t.despues).titulo : null,
         sub: t.ilimitado ? `y ${masPaquetes(otros)}` : `en ${t.paquetes.length} paquetes`,
         renglones: t.paquetes.map((p) => ({
           titulo: p.quedan === null ? 'Ilimitado' : `${p.quedan} de ${p.de} ${clases(p.de ?? 0)}`,
-          sub: `${p.quedan === null || p.quedan === 1 ? 'vence' : 'vencen'} el ${dayMonth(p.vence)}`,
+          ...estadoRenglon(p, today),
         })),
         nota: 'Se usan primero las que vencen antes.',
         tarjeta,
@@ -321,7 +318,7 @@ export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
           titulo: big === null ? 'Ilimitado, en pausa' : `${clases(big)}, en pausa`,
           sub,
           apagado: true,
-          estado: estadoTexto(t, null),
+          estado: estadoTexto(t),
           despues,
           tarjeta:
             t.fila.length > 0
@@ -332,7 +329,7 @@ export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
         });
       }
       // Una pausa aceptada que todavía no empieza: el mismo texto que Mis clases (revisión C3); o la solicitud en revisión.
-      const estado = estadoTexto(t, null);
+      const estado = estadoTexto(t);
       return armar({
         ...vacia,
         big,
@@ -380,7 +377,7 @@ export function saldoCardTexto(v: TuPaqueteVista, sinPaquete: boolean): SaldoCar
 export async function loadTuPaquete(db: DbOrTx, studentId: string, now: Date): Promise<{ t: TuPaquete; vista: TuPaqueteVista; rules: BookingRules }> {
   const today = studioDate(now);
   const [pkgs, pausas, rules] = await Promise.all([loadPackages(db, studentId), loadPausas(db, studentId, now), getBookingRules(db)]);
-  // Los nombres («Después: …» y el boleto con varios, E5) vienen con cada paquete (`loadPackages`): sin otra consulta.
+  // Los nombres («Después: …») vienen con cada paquete (`loadPackages`): sin otra consulta.
   const t = tuPaquete(pkgs, pausas, today, rules);
   return { t, vista: tuPaqueteVista(t, today), rules };
 }

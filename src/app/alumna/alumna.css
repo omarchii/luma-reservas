@@ -522,6 +522,13 @@
     transform: scaleY(0);
   }
 }
+/* El copo de un paquete en pausa o en revisión, en el boleto con varios (B2): sube 6 px al entrar. */
+@keyframes a-copo-entra {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
 @keyframes a-aparece {
   from {
     opacity: 0;
