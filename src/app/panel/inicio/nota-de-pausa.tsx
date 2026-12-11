@@ -3,6 +3,7 @@
 import { CircleAlert } from 'lucide-react';
 import { limitState } from '@/components/kit/limit-ring';
 import { Textarea } from '@/components/ui/textarea';
+import { describedBy } from '@/lib/aria-campo';
 import { cn } from '@/lib/utils';
 import { notaNoCabe } from './hojas-textos';
 
@@ -44,7 +45,7 @@ export function NotaDePausa({ id, nombre, valor, alCambiar, max, error, ayuda, g
           rows={3}
           aria-invalid={pasada || !!error || undefined}
           aria-busy={guardando || undefined}
-          aria-describedby={[abajo, `${id}-cuenta`].filter(Boolean).join(' ')}
+          aria-describedby={describedBy(abajo, `${id}-cuenta`)}
           // `.b1-ar` con `.p9-cp` (p1-linea.css:57; p9-inicio.css:30-31): 104 de alto lo menos, 12/16/26 y crece con lo escrito.
           className="block min-h-[6.5rem] resize-none px-4 pt-3 pb-[1.625rem] leading-[1.4] field-sizing-content"
         />
