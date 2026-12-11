@@ -2,6 +2,7 @@
 
 import { Calendar, CircleAlert, MessageSquare, RefreshCw } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { toast } from 'sonner';
 import { contestarPausaAction, pausaAction } from '@/app/panel/pausas/actions';
 import { Copo } from '@/components/alumna/copo';
@@ -10,6 +11,8 @@ import { Hueso } from '@/components/panel/forma';
 import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, HojaD33, NumeroGrande, NumerosGrandes, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
+import { prefersReducedMotion } from '@/lib/breakpoints';
+import { CURVA_UI_CSS } from '@/lib/curva';
 import type { Tarjeta } from '@/lib/equipo/inicio/te-esperan';
 import { NOTA_PAUSA_MAX } from '@/lib/equipo/inicio/textos';
 import type { PausaPorContestar } from '@/lib/equipo/pausas';
@@ -292,12 +295,29 @@ function QuePide({ p, ahora }: { p: PausaPorContestar; ahora: Date }) {
 /**
  * El motivo o la nota de ella, siempre en la hoja. Con más de 90 letras, a 15 px (p9-inicio.css:14). En celular, la nota que
  * pasa de tres renglones (medido, no por letras) se corta ahí con «…», con 6 px de aire a cada lado para los puntos, y junto a
- * «Lo escribió ella…» sale «Ver toda» / «Ver menos» (p9-inicio.css:24-27; js:242-245). En tableta y computadora va entera.
+ * «Lo escribió ella…» sale «Ver toda» / «Ver menos» (p9-inicio.css:24-27; js:242-245), que abre y cierra con efecto (sin él con
+ * «reducir movimiento»). En tableta y computadora va entera y sin liga, también si se abrió en celular y luego se ensanchó.
  */
 function Cita({ texto, cuando, escrito }: { texto: string; cuando: string; escrito: boolean }) {
   const caja = useRef<HTMLSpanElement>(null);
+  const celular = useCelular();
   const [toda, setToda] = useState(false);
   const [cortada, setCortada] = useState(false);
+  // Abre o cierra deslizando el alto (250 ms, la curva de siempre). Al cerrar, primero baja hasta tres renglones y luego se corta.
+  const alternar = () => {
+    const el = caja.current;
+    if (!el || prefersReducedMotion()) return setToda(!toda);
+    const antes = el.getBoundingClientRect().height;
+    const curva = { duration: 250, easing: CURVA_UI_CSS };
+    if (toda) {
+      const tres = parseFloat(getComputedStyle(el).lineHeight) * 3;
+      const baja = el.animate([{ height: `${antes}px`, overflow: 'hidden' }, { height: `${tres}px`, overflow: 'hidden' }], curva);
+      baja.onfinish = () => setToda(false);
+      return;
+    }
+    flushSync(() => setToda(true));
+    el.animate([{ height: `${antes}px`, overflow: 'hidden' }, { height: `${el.getBoundingClientRect().height}px`, overflow: 'hidden' }], curva);
+  };
   useLayoutEffect(() => {
     const el = caja.current;
     if (!el || !escrito || toda) return;
@@ -321,11 +341,11 @@ function Cita({ texto, cuando, escrito }: { texto: string; cuando: string; escri
       </span>
       <span className="text-[0.8125rem] leading-[1.4] text-muted-ink">
         {cuando}
-        {cortada || toda ? (
+        {celular && (cortada || toda) ? (
           <>
             {' · '}
             {/* 44 de alto para el dedo, sin abrir el renglón. */}
-            <Button variant="link" aria-expanded={toda} onClick={() => setToda(!toda)} className="-my-[0.8125rem] ml-0.5 align-middle">
+            <Button variant="link" aria-expanded={toda} onClick={alternar} className="-my-[0.8125rem] ml-0.5 align-middle">
               {toda ? 'Ver menos' : 'Ver toda'}
             </Button>
           </>

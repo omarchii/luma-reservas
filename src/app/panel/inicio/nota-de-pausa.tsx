@@ -53,8 +53,14 @@ export function NotaDePausa({ id, nombre, valor, alCambiar, max, error, ayuda, g
         </span>
       </div>
       {mensaje ? (
-        // Lo del servidor se anuncia al llegar; «Te pasaste…» cambia con cada letra: lo anuncia una vez el renglón de abajo.
-        <p id={abajo} role={pasada ? undefined : 'alert'} className="flex items-start gap-1.5 text-[0.8125rem] leading-[1.35] font-medium text-em">
+        // Lo del servidor se anuncia al llegar; «Te pasaste…» cambia con cada letra: lo anuncia una vez el renglón de abajo. Los dos
+        // se mecen al aparecer, como los demás errores (`.mece`); «Te pasaste…», una vez al pasarse y no con cada letra (`key`).
+        <p
+          key={pasada ? 'pasada' : 'servidor'}
+          id={abajo}
+          role={pasada ? undefined : 'alert'}
+          className="mece flex items-start gap-1.5 text-[0.8125rem] leading-[1.35] font-medium text-em"
+        >
           <CircleAlert className="mt-px size-4 shrink-0" strokeWidth={1.8} aria-hidden />
           <span>{mensaje}</span>
         </p>
@@ -63,7 +69,7 @@ export function NotaDePausa({ id, nombre, valor, alCambiar, max, error, ayuda, g
           {ayuda}
         </p>
       ) : null}
-      {/* Se dice una vez al pasarse y otra al volver a caber; el texto no cambia con cada letra. */}
+      {/* Se dice una vez, al pasarse; el texto no cambia con cada letra. Al volver a caber se vacía y no se anuncia nada. */}
       <span aria-live="polite" className="sr-only">
         {pasada ? `Te pasaste de las ${max} letras. Acórtalo para enviarlo.` : ''}
       </span>
