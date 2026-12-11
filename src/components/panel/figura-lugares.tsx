@@ -13,8 +13,8 @@ type Props = {
   /** La leyenda «Llegó · Faltó» arriba (semana pasada, sem6). */
   leyenda?: boolean;
   /**
-   * La clase ya pasó: círculos de 13 (p6-linea.css:63) aunque nadie haya reservado. Sin ella, son de 13 cuando ya está toda
-   * marcada; con la lista a medias siguen de 11, para que no brinquen con la primera marca.
+   * Solo en la semana: la clase ya pasó y sus círculos son de 13 (p6-linea.css:63). En el día todos son de 11, pasen o no
+   * (decisión del usuario, 2026-12-11): de 13, en la ficha más angosta no cabe «Llegaron 3» a su lado.
    */
   pasada?: boolean;
   tamano?: 'chica' | 'grande';
@@ -26,8 +26,6 @@ type Props = {
 
 export function FiguraLugares({ lugares, forma = 'auto', alElegir, leyenda = false, pasada = false, tamano = 'chica', etiqueta, paraQuien }: Props) {
   if (tamano === 'grande') return <Grande lugares={lugares} alElegir={alElegir} etiqueta={etiqueta} paraQuien={paraQuien} />;
-  const hay = (...estados: EstadoLugar[]) => lugares.some((l) => estados.includes(l.estado));
-  const de13 = pasada || (hay('llego', 'falto') && !hay('ocupado'));
   return (
     <span className="inline-flex flex-col gap-2">
       {leyenda ? <LeyendaLugares /> : null}
@@ -42,7 +40,7 @@ export function FiguraLugares({ lugares, forma = 'auto', alElegir, leyenda = fal
         {forma !== 'reformers' ? (
           <span data-forma="circulos" className={cn('inline-flex items-center gap-1', forma === 'auto' && 'hidden lg:inline-flex')}>
             {lugares.map((l) => (
-              <Circulo key={l.numero} estado={l.estado} de13={de13} />
+              <Circulo key={l.numero} estado={l.estado} de13={pasada} />
             ))}
           </span>
         ) : null}
