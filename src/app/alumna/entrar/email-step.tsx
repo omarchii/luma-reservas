@@ -6,14 +6,13 @@ import { CirclePause } from 'lucide-react';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { AField } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
-import { ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
+import { ASheetHeader } from '@/components/alumna/sheet';
 import { APARTE } from '@/components/alumna/se-abre';
 import { aInlineLink } from '@/components/alumna/text-link';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
 import { ACCOUNT_PAUSED, ACCOUNT_PAUSED_CODE, ALUMNA_NETWORK_ERROR, GOOGLE_FAILED, authMessage, type AuthError, type GoogleError } from '@/lib/alumna/auth-messages';
 import { CORREO_INCOMPLETO, correoCompleto } from '@/lib/alumna/correo-valido';
 import type { InApp } from '@/lib/alumna/in-app';
-import { LegalLine } from './legal-line';
 
 /** Sin respuesta del servidor (sin internet): un error sin `status`. */
 const offline = (): { error: AuthError } => ({ error: {} });
@@ -46,7 +45,8 @@ type Props = {
 
 /**
  * Entrar (renglón 2 de computadora, con `ELECCIONES-V7.md`): una sola bienvenida para quien ya tiene cuenta y para
- * quien llega por primera vez. Primero el correo, después Google, y lo legal abajo. Sin foto.
+ * quien llega por primera vez. Primero el correo y después Google. Sin foto. Los Términos se aceptan
+ * con la casilla de Tus datos (D-62), también si entra con Google.
  */
 export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleError, whatsapp }: Props) {
   const [busy, setBusy] = useState<'correo' | 'google' | null>(null);
@@ -144,9 +144,6 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleE
           </div>
         </>
       ) : null}
-      <ASheetFooter>
-        <LegalLine />
-      </ASheetFooter>
     </>
   );
 }
