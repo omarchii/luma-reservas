@@ -221,14 +221,18 @@ function UnaClase({ clase: c, esCoach, ahora, sigue }: { clase: ClaseEquipo; esC
   );
 }
 
-/** La hora (`.d-h`, libre-d.css:7-8): serif, con «AM» chico en Outfit. Tachada a .55 y no al .5 del dibujo, por contraste (como `BoletoClase`). */
+/**
+ * La hora (`.d-h`, libre-d.css:7-8): serif, con «AM» chico en Outfit. Cancelada, toda apagada y tachada, «AM» también
+ * (p9-inicio.css:23): a .55 y no al .5 del dibujo, por contraste (como `BoletoClase`).
+ */
 function Hora({ time, tachada, className }: { time: string; tachada: boolean; className: string }) {
   const [hm, ap] = timeLabel(time).split(' ');
+  // Una raya por pieza, de 1.5 y en carbón como la del dibujo: puesta en toda la hora, en «AM» (de otro tamaño) caería debajo.
+  const raya = tachada && 'line-through decoration-ink decoration-[1.5px]';
   return (
-    <b className={cn('font-heading font-normal whitespace-nowrap', className, 'leading-none')}>
-      {/* La raya, solo en los números: en «AM», de otro tamaño, caería debajo. */}
-      <span className={cn(tachada && 'text-ink/55 line-through decoration-ink/55 decoration-[1.5px]')}>{hm}</span>
-      <span className="ml-[0.3125rem] font-sans text-[0.75rem] font-semibold tracking-[.12em] text-muted-ink">{ap}</span>
+    <b className={cn('font-heading font-normal whitespace-nowrap', className, 'leading-none', tachada && 'opacity-55')}>
+      <span className={cn(raya)}>{hm}</span>
+      <span className={cn('ml-[0.3125rem] font-sans text-[0.75rem] font-semibold tracking-[.12em] text-muted-ink', raya)}>{ap}</span>
     </b>
   );
 }

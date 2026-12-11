@@ -154,6 +154,17 @@ describe('las clases de hoy (spec 5.5)', () => {
     expect(c.nombre).toBe('9:00 AM, con Mary Tere, Cancelada');
     expect(c.html).not.toMatch(/de 5|Queda|Sigue/);
     expect(c.html).toContain('line-through');
+    // La hora entera apagada y tachada, «AM» también (p9-inicio.css:23, `.d-h` con su `i`), en la tarjeta y en el renglón: a
+    // .55 y no a .5, por contraste. Una raya por pieza, cada una a la altura de su letra.
+    const horas = [...c.html.matchAll(/<b class="([^"]*)"><span class="([^"]*)">9:00<\/span><span class="([^"]*)">AM<\/span><\/b>/g)];
+    expect(horas).toHaveLength(2);
+    for (const [, hora, numeros, ap] of horas) {
+      expect(hora).toMatch(/(^| )opacity-55( |$)/);
+      for (const pieza of [numeros, ap]) expect(pieza).toMatch(/(?=.*(^| )line-through( |$))(?=.*decoration-\[1\.5px\])(?=.*(^| )decoration-ink( |$))/);
+    }
+    // La que no se canceló, sin raya ni apagada.
+    const enPie = lista(html([claseDeHoy('09:00', 3, TEMPRANO, { status: 'cancelada' }), claseDeHoy('10:00', 3, TEMPRANO)]))[1].html;
+    expect(enPie).not.toMatch(/line-through|opacity-55/);
     // La que sigue es la primera en pie: la cancelada no le quita su lugar.
     expect(lista(html([claseDeHoy('09:00', 3, TEMPRANO, { status: 'cancelada' }), claseDeHoy('09:30', 3, TEMPRANO)]))[1].nombre).toContain('Sigue en 42 min');
   });
