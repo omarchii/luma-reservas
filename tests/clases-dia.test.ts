@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { studioInstant } from '@/lib/booking/time';
 import {
-  cerradoDesde, cierreDelDia, clasesALaVista, elDia, estadoDelDia, etiquetaDeLugares, fraseVacio, juntar, laQueSigue, mesDe,
-  nombreDeClase, puedeVerClases, quedanDeClase, quienCerro, rangoDeSemana, sePuedeAbrir, tituloDeClases, turnosDe,
+  cerradoDesde, cierreDelDia, clasesALaVista, diaCorto, diasDeLaTira, elDia, estadoDelDia, etiquetaDeLugares, fraseVacio, intermediosDe, juntar,
+  laQueSigue, mesDe, nombreDeClase, nombreEnLaTira, puedeVerClases, quedanDeClase, quienCerro, rangoDeSemana, sePuedeAbrir, tituloDeClases, turnosDe,
 } from '@/lib/panel/clases/dia';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 
@@ -138,5 +138,47 @@ describe('un día cerrado con una clase ya empezada (duda 19; p1-linea.js:347-35
     expect(cerradoDesde([k('08:00', cierre('dia')), k('09:00', cierre('dia'))])).toBeNull();
     expect(cerradoDesde([k('08:00', { origen: 'clase', por: null }), k('09:00', cierre('dia'))])).toBeNull();
     expect(cerradoDesde([k('08:00', cierre('dia')), k('12:00')])).toBeNull();
+  });
+});
+
+describe('la tira de días y lo que se abre de más (spec 6.2)', () => {
+  const v = { hoy: '2026-12-09', desde: '2026-11-09', vistaHasta: '2026-12-16', abiertosAntes: ['2026-12-18'], armadoHasta: '2026-12-23', descansa: [6], descansosConClase: [] as string[] };
+  it('de 30 días atrás hasta lo armado; si la dirección pide uno de fuera, también ese', () => {
+    const t = diasDeLaTira(v, '2026-12-09');
+    expect([t[0], t.at(-1), t.length]).toEqual(['2026-11-09', '2026-12-23', 45]);
+    expect(diasDeLaTira(v, '2026-10-01')[0]).toBe('2026-10-01');
+    expect(diasDeLaTira(v, '2027-01-04').at(-1)).toBe('2027-01-04');
+  });
+  it('uno muy lejos no llena la pantalla de días: solo los de alrededor', () => {
+    for (const [dia, primero, ultimo] of [['2001-03-10', '2001-03-03', '2001-03-17'], ['2399-01-10', '2399-01-03', '2399-01-17']]) {
+      const t = diasDeLaTira(v, dia);
+      expect([t[0], t.at(-1), t.length]).toEqual([primero, ultimo, 15]);
+      expect(t).toContain(dia);
+    }
+  });
+  it('el nombre de cada día para el lector: el de otro mes lo dice, y lo que en pantalla dice su ropa', () => {
+    expect(nombreEnLaTira('2026-12-09', v)).toBe('miércoles 9, hoy');
+    expect(nombreEnLaTira('2026-12-08', v)).toBe('martes 8, ya pasó');
+    expect(nombreEnLaTira('2026-11-09', v)).toBe('lunes 9 de noviembre, ya pasó');
+    expect(nombreEnLaTira('2026-12-10', v)).toBe('jueves 10');
+    expect(nombreEnLaTira('2026-12-18', v)).toBe('viernes 18');
+    expect(nombreEnLaTira('2026-12-17', v)).toBe('jueves 17, las alumnas aún no lo ven');
+  });
+  it('abrir el 20 también abre el 17 y el 19 (el 18 ya está abierto); el domingo de descanso no se nombra (p6-linea.js:140)', () => {
+    expect(intermediosDe('2026-12-20', v)).toEqual(['2026-12-17', '2026-12-19']);
+    expect(intermediosDe('2026-12-21', v)).toEqual(['2026-12-17', '2026-12-19']);
+    expect(intermediosDe('2026-12-17', v)).toEqual([]);
+  });
+  it('un domingo de descanso con una clase agregada sí se nombra: también se abre, y no se puede volver a cerrar', () => {
+    expect(intermediosDe('2026-12-21', { ...v, descansosConClase: ['2026-12-20'] })).toEqual(['2026-12-17', '2026-12-19', '2026-12-20']);
+    expect(intermediosDe('2026-12-28', { ...v, descansosConClase: ['2026-12-20'] })).not.toContain('2026-12-27');
+  });
+  it('sin horario guardado no se sabe qué días descansa: se nombran todos, que es lo que abre el servidor', () => {
+    expect(intermediosDe('2026-12-21', { ...v, descansa: [] })).toEqual(['2026-12-17', '2026-12-19', '2026-12-20']);
+  });
+  it('el día en corto del boleto: «Mié 16», «Mié 16 y Jue 17» (`dc6`, p6-linea.js:13)', () => {
+    expect(diaCorto('2026-12-16')).toBe('Mié 16');
+    expect(diaCorto('2026-12-19')).toBe('Sáb 19');
+    expect(juntar(['2026-12-16', '2026-12-17'].map(diaCorto))).toBe('Mié 16 y Jue 17');
   });
 });

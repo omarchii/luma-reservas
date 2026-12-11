@@ -20,7 +20,7 @@ const html = (leido: string, o: { dia?: string; data?: ClaseEquipo[]; permisos?:
   renderToStaticMarkup(
     <ClasesVista
       direccion={{ dia: o.dia ?? HOY, clase: null, vista: 'dia', semana: null }}
-      ventana={{ hoy: HOY, desde: '2026-11-09', vistaHasta: '2026-12-16', abiertosAntes: [], armadoHasta: '2026-12-23', descansa: [], listaAbreMinutos: 30 }}
+      ventana={{ hoy: HOY, desde: '2026-11-09', vistaHasta: '2026-12-16', abiertosAntes: [], armadoHasta: '2026-12-23', descansa: [], descansosConClase: [], listaAbreMinutos: 30 }}
       permisos={o.permisos ?? ['clases.ver_todas']}
       dia={{ ok: true, data: o.data ?? [c('08:00'), c('09:00'), c('10:00')] }}
       clase={null}
