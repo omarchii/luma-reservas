@@ -1,6 +1,6 @@
 import { and, asc, count, eq, isNull } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { booking, classSession, teamMember } from '@/db/schema';
+import { booking, classSession, scheduleSlot, teamMember } from '@/db/schema';
 import { coachViews, type CoachView } from '@/lib/alumna/horario';
 import { horasPara } from '@/lib/booking/horario-version';
 import { chocaEnElDia } from '@/lib/booking/huecos';
@@ -60,9 +60,11 @@ export async function coachesParaClase(db: DbOrTx, e: Equipo, classId: string, n
         cls.durationMinutes,
       ),
   );
-  // La hora de siempre de una clase movida es la que tenía antes de moverla.
+  // Su hora de siempre: la de su renglón del horario (también si la movió un horario nuevo); sin él, la que tenía antes de moverla.
+  const [slot] = cls.slotId ? await db.select({ time: scheduleSlot.startTime }).from(scheduleSlot).where(eq(scheduleSlot.id, cls.slotId)) : [];
+  const suHora = slot?.time ?? studioTime(cls.movedFrom ?? cls.startsAt);
   const semana = addDays(cls.localDate, 7);
-  const deSiempre = (await horasPara(db, semana, semana)).get(semana)?.find((h) => h.startTime === studioTime(cls.movedFrom ?? cls.startsAt))?.coachId;
+  const deSiempre = (await horasPara(db, semana, semana)).get(semana)?.find((h) => h.startTime === suHora)?.coachId;
   const vistas = await coachViews(db, [cls.coachId, ...(deSiempre ? [deSiempre] : []), ...libres.map((c) => c.id)], opts.storage);
   const vista = (id: string) => vistas.find((v) => v.id === id)!;
   const [{ n }] = await db

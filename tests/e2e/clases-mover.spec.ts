@@ -41,20 +41,35 @@ const enUnRenglon = async (l: Locator) => expect((await l.boundingBox())!.height
 /** Solo la acción que guarda (leer también es un POST). */
 const esMover = (r: Request) => r.method() === 'POST' && r.headers()['next-action'] !== undefined && (r.postData() ?? '').includes('"time"');
 
+/** La de las 6:00 PM a su hora y la de las 7:00 PM a la suya con Andrea. Al final se vuelve a leer: si no quedó, la prueba falla. */
 async function dejarComoEstaba(page: Page) {
   const { mover, coach } = datosClases().cambios;
-  const m = await abrir(page, MOVER, mover);
-  if ((await unaHora(m, '6:00 PM').count()) > 0) {
-    await unaHora(m, '6:00 PM').click();
-    await m.getByRole('button', { name: 'Mover a las 6:00 PM' }).click();
-    await expect(m).toBeHidden();
-  } else await salir(m, MOVER);
-  const c = await abrir(page, COACH, coach);
-  if ((await una(c, 'Andrea').count()) > 0) {
-    await una(c, 'Andrea').click();
-    await c.getByRole('button', { name: 'Dejarle la clase a Andrea' }).click();
-    await expect(c).toBeHidden();
-  } else await salir(c, COACH);
+  for (const [c, hora] of [
+    [mover, '6:00 PM'],
+    [coach, '7:00 PM'],
+  ] as const) {
+    const enSuHora = (h: Locator) => h.getByRole('img', { name: `Ahora es a las ${hora}` });
+    const h = await abrir(page, MOVER, c);
+    if (await enSuHora(h).isVisible()) {
+      await salir(h, MOVER);
+      continue;
+    }
+    await unaHora(h, hora).click();
+    await h.getByRole('button', { name: `Mover a las ${hora}` }).click();
+    await expect(h).toBeHidden();
+    const otra = await abrir(page, MOVER, c);
+    await expect(enSuHora(otra)).toBeVisible();
+    await salir(otra, MOVER);
+  }
+  const conAndrea = (h: Locator) => h.getByText(/ a las 7:00 PM · la da Andrea$/);
+  const h = await abrir(page, COACH, coach);
+  if (await conAndrea(h).isVisible()) return salir(h, COACH);
+  await una(h, 'Andrea').click();
+  await h.getByRole('button', { name: 'Dejarle la clase a Andrea' }).click();
+  await expect(h).toBeHidden();
+  const otra = await abrir(page, COACH, coach);
+  await expect(conAndrea(otra)).toBeVisible();
+  await salir(otra, COACH);
 }
 
 for (const ancho of ['computadora', 'celular'] as const) {
@@ -158,6 +173,7 @@ test.describe('de verdad', () => {
   test.afterEach(async ({ page }, info) => {
     if (info.project.name !== 'computadora') return;
     await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.setViewportSize({ width: 1280, height: 800 });
     await dejarComoEstaba(page);
   });
 
@@ -191,7 +207,21 @@ test.describe('de verdad', () => {
     expect(envios).toBe(2);
   });
 
-  test('si otra persona la movió con la pantalla abierta, la hoja sale con la hora de ahora', async ({ page, context }) => {
+  test('si se guardó, la respuesta se perdió y cierran sin repetir, la pantalla de atrás se pone al día', async ({ page }) => {
+    const h = await abrir(page, MOVER, datosClases().cambios.mover);
+    await unaHora(h, '12:00 PM').click();
+    await page.route('**/panel/clases**', async (route) => {
+      if (!esMover(route.request())) return route.fallback();
+      await route.fetch();
+      await route.abort('internetdisconnected');
+    });
+    await h.getByRole('button', { name: 'Mover a las 12:00 PM' }).click();
+    await expect(h.getByRole('alert')).toBeVisible();
+    await salir(h, MOVER);
+    await expect(page.locator('[data-vista="clase"]').getByText(/12:00/).first()).toBeVisible();
+  });
+
+  test('si otra persona la movió con la pantalla abierta, la hoja sale con la hora de ahora y, al cerrarla, la de atrás también', async ({ page, context }) => {
     const c = datosClases().cambios.mover;
     await visit(page, enClases({ dia: c.dia, clase: c.id }));
     const otra = await context.newPage();
@@ -204,6 +234,8 @@ test.describe('de verdad', () => {
     await expect(h.getByRole('img', { name: 'Ahora es a las 12:00 PM' })).toBeVisible();
     await expect(unaHora(h, '6:00 PM')).toBeEnabled();
     await salir(h, MOVER);
+    // Sin recargar.
+    await expect(page.locator('[data-vista="clase"]').getByText(/12:00/).first()).toBeVisible();
   });
 
   test('si otra clase toma esa hora mientras se elige: el error va solo, se tacha y se suelta', async ({ page, context }) => {

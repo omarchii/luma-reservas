@@ -82,6 +82,13 @@ describe('quién puede dar una clase («¿Quién da la clase?»)', () => {
     expect(await leer(clase)).toMatchObject({ actual: { short: 'Vero' }, deSiempre: 'Gaby' });
   });
 
+  it('si la movió un horario nuevo, sigue quien da su hora nueva: cuenta su renglón del horario, no la hora de antes', async () => {
+    const [slot] = await makeSlots(db, [{ weekday: 2, startTime: '18:00', coachId: studio.coachId }]);
+    const clase = await makeClass(db, studio, DIA, '18:00');
+    await db.update(classSession).set({ slotId: slot, movedFrom: at(DIA, '19:00'), movedAt: NOW }).where(eq(classSession.id, clase));
+    expect((await leer(clase)).deSiempre).toBe('Gaby');
+  });
+
   it('cancelada o terminada, no hay nada que elegir; empezada, sí (la suplente)', async () => {
     await ficha('Vero');
     const clase = await makeClass(db, studio, DIA, '19:00');

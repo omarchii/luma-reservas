@@ -64,11 +64,11 @@ export type PantallaDeCancelar = {
   perdida: { current: boolean };
   /** ¿La hoja sigue abierta? Si no, el resultado va en un aviso y no se cierra otra vez. */
   aLaVista: () => boolean;
-  conInternet: () => boolean;
   listo: (texto: string) => void;
   aviso: (texto: string) => void;
   error: (texto: string) => void;
   preguntar: (datos: AlumnaDeLaClase) => void;
+  /** Lo de atrás quedó viejo: se vuelve a leer al irse la hoja, en cuanto haya red (`useLoDeAtras`). */
   refrescar: () => void;
   cerrar: () => void;
 };
@@ -93,12 +93,8 @@ export async function alConfirmarCancelacion(p: PedidoDeCancelar, v: PantallaDeC
     return;
   }
   if (g.perdida) v.perdida.current = true;
-  // El servidor dijo qué pasó (ya estaba cancelada, ya empezó, ya llegó): la lista de atrás quedó vieja.
-  if (g.r && !sinDetalle(g.r.message)) v.refrescar();
+  // Pudo haberse guardado, o el servidor dijo qué pasó (ya estaba cancelada, ya empezó, ya llegó): la lista de atrás quedó vieja.
+  if (g.r ? !sinDetalle(g.r.message) : g.perdida) v.refrescar();
   if (v.aLaVista()) v.error(errorAlCancelar(g.r));
-  else {
-    // Pudo haberse guardado: que la lista lo diga. Sin internet no: Next cambiaría la página por la del navegador.
-    if (g.perdida && v.conInternet()) v.refrescar();
-    v.aviso(noSeCancelo(p.pila, g.r, p.ilimitado));
-  }
+  else v.aviso(noSeCancelo(p.pila, g.r, p.ilimitado));
 }

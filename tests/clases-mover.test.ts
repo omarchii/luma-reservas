@@ -7,6 +7,7 @@ import {
   alMover,
   avisoCoach,
   avisoMover,
+  cambioMientras,
   coachesPorRenglon,
   etiquetaCambio,
   horasParaMover,
@@ -79,6 +80,14 @@ describe('mover una clase (spec 6.2; moverP)', () => {
     expect(seSigueMoviendo(undefined, antes)).toBe('No encontramos esa clase.');
     expect(seSigueMoviendo(clase('seis', '18:00', 'cancelada'), antes)).toBe('Esta clase ya estaba cancelada.');
     expect(seSigueMoviendo(seis, studioInstant(DIA, '18:00'))).toBe('Esta clase ya empezó.');
+  });
+
+  it('la pantalla de atrás quedó vieja si al leerla está a otra hora, con otra coach, cancelada o ya no la ve', () => {
+    const pintada = { time: '18:00', coach: { id: 'a' }, status: 'programada' };
+    const ahora = { time: '18:00', coachId: 'a', status: 'programada' };
+    expect(cambioMientras(pintada, ahora)).toBe(false);
+    for (const otra of [{ time: '12:00' }, { coachId: 'b' }, { status: 'cancelada' }]) expect(cambioMientras(pintada, { ...ahora, ...otra })).toBe(true);
+    expect(cambioMientras(pintada, undefined)).toBe(true);
   });
 
   it('renglones y «Listo», con a cuántas avisó el servidor', () => {

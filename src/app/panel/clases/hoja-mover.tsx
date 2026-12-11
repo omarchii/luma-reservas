@@ -2,7 +2,6 @@
 
 import { ArrowRight, ArrowRightLeft, Bell, CalendarDays, Clock, Users } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition, type CSSProperties } from 'react';
 import { toast } from 'sonner';
 import { Forma } from '@/components/panel/forma';
@@ -26,6 +25,7 @@ import {
   TACHADAS_MOVER,
   alCambiarCoach,
   alMover,
+  cambioMientras,
   avisoCoach,
   avisoMover,
   coachesPorRenglon,
@@ -41,10 +41,12 @@ import {
   tachaParaMover,
   type AlTerminar,
 } from '@/lib/panel/clases/mover';
-import { intentar, sinDetalle } from '@/lib/panel/clases/textos';
+import { dejaVieja, intentar, sinDetalle } from '@/lib/panel/clases/textos';
+import type { LoDeAtras } from '@/lib/panel/releer-con-red';
 import { cambiarCoachAction, coachesDeLaClaseAction, diaAction, moverClaseAction } from './actions';
 import { useContextoDeClases, useGuardando, type PropsDeHoja } from './contexto';
 import { Etiqueta, PastillaHora, TarjetaCoach, useRejilla } from './elegir';
+import { useLoDeAtras } from './use-reloj';
 
 /**
  * «Mover la clase» y «¿Quién da la clase?» (bloque 1, `moverP`, p1-linea.js:318-338; spec 6.2). Al abrir se lee cómo está la
@@ -61,6 +63,15 @@ const DEJARLA_ASI = 'No, dejarla como está';
 
 type Hoja = PropsDeHoja<'mover' | 'coach'>;
 
+/** Lo de atrás, viejo también si lo que se leyó al abrir no es lo que la pantalla enseña o el servidor dijo por qué no se puede. */
+function useAtras(open: boolean, vieja: boolean) {
+  const atras = useLoDeAtras(open);
+  useEffect(() => {
+    if (vieja) atras.quedoViejo();
+  }, [vieja, atras]);
+  return atras;
+}
+
 function HojaHora({ hoja, open, onOpenChange }: Hoja) {
   const [intento, setIntento] = useState(0);
   // Sin `open` en la clave: cada apertura nace de nuevo (`key={vez}`, `hojas.tsx`) y, al cerrar, baja con lo que tenía.
@@ -68,6 +79,10 @@ function HojaHora({ hoja, open, onOpenChange }: Hoja) {
   const cerrar = () => onOpenChange(false);
   const leida = lectura?.tipo === 'lista' ? lectura.datos.find((x) => x.id === hoja.clase.id) : undefined;
   const c = leida ?? hoja.clase;
+  const atras = useAtras(
+    open,
+    lectura?.tipo === 'lista' ? cambioMientras(hoja.clase, leida && { time: leida.time, coachId: leida.coach.id, status: leida.status }) : lectura?.tipo === 'error' && !sinDetalle(lectura.mensaje),
+  );
   return (
     <HojaD33 open={open} onOpenChange={onOpenChange} icono={<Clock />} titulo="Mover la clase" bajoTitulo={subMover(c.coach.short, alumnasConLugar(c))} bajoTituloSoloPc botones={null}>
       {!lectura || lectura.tipo === 'cargando' ? (
@@ -75,7 +90,7 @@ function HojaHora({ hoja, open, onOpenChange }: Hoja) {
       ) : lectura.tipo === 'error' ? (
         <NoSeLeyo mensaje={lectura.mensaje} alReintentar={() => setIntento((n) => n + 1)} salir={DEJARLA_AHI} alSalir={cerrar} />
       ) : (
-        <Mover clase={leida} delDia={lectura.datos} cerrar={cerrar} />
+        <Mover clase={leida} delDia={lectura.datos} atras={atras} cerrar={cerrar} />
       )}
     </HojaD33>
   );
@@ -87,6 +102,12 @@ function HojaCoach({ hoja, open, onOpenChange }: Hoja) {
   const c = hoja.clase;
   const lectura = useLectura(`${c.id}|${intento}`, () => coachesDeLaClaseAction(c.id));
   const cerrar = () => onOpenChange(false);
+  const atras = useAtras(
+    open,
+    lectura?.tipo === 'lista'
+      ? cambioMientras(c, { time: lectura.datos.time, coachId: lectura.datos.actual.id, status: 'programada' })
+      : lectura?.tipo === 'error' && !sinDetalle(lectura.mensaje),
+  );
   const ahora = lectura?.tipo === 'lista' ? { time: lectura.datos.time, coach: lectura.datos.actual.short } : { time: c.time, coach: c.coach.short };
   return (
     <HojaD33 open={open} onOpenChange={onOpenChange} icono={<ArrowRightLeft />} titulo="¿Quién da la clase?" bajoTitulo={subCoach({ dia: c.localDate, hoy: ventana.hoy, ...ahora })} bajoTituloSoloPc botones={null}>
@@ -95,7 +116,7 @@ function HojaCoach({ hoja, open, onOpenChange }: Hoja) {
       ) : lectura.tipo === 'error' ? (
         <NoSeLeyo mensaje={lectura.mensaje} alReintentar={() => setIntento((n) => n + 1)} salir={DEJARLA_ASI} alSalir={cerrar} />
       ) : (
-        <Coach classId={c.id} dia={c.localDate} hoy={ventana.hoy} datos={lectura.datos} cerrar={cerrar} />
+        <Coach classId={c.id} dia={c.localDate} hoy={ventana.hoy} datos={lectura.datos} atras={atras} cerrar={cerrar} />
       )}
     </HojaD33>
   );
@@ -107,8 +128,7 @@ type Respuesta = ActionResult<{ notified: number }> | null;
  * Guardar desde estas hojas: se manda una vez aunque la toquen dos; si la cerraron mientras guardaba, lo que pasó sale en un
  * aviso; `perdidas` son los valores con un intento que se quedó sin respuesta (pudo haberse guardado).
  */
-function useGuardar(cerrar: () => void) {
-  const router = useRouter();
+function useGuardar(atras: LoDeAtras, cerrar: () => void) {
   const [error, setError] = useState<string | null>(null);
   const [guardando, empezar] = useTransition();
   useGuardando(guardando);
@@ -132,9 +152,10 @@ function useGuardar(cerrar: () => void) {
       // No rechaza: sin red da `null`, así nada sube al `error.tsx`.
       const r = await intentar(accion);
       const fin = que(r, perdidas.current.has(valor));
-      // El servidor dijo qué pasa (ya la movieron, la cancelaron, esa hora ya tiene clase): la pantalla de atrás es vieja. Lo que
-      // sale bien la refresca solo.
-      if (r && !r.ok && !sinDetalle(r.message)) router.refresh();
+      // Pudo haberse guardado, o el servidor dijo qué pasa (ya la movieron, la cancelaron, esa hora ya tiene clase): la pantalla
+      // de atrás es vieja. Lo que sale bien la refresca solo.
+      if (r?.ok) atras.alDia();
+      else if (dejaVieja(r)) atras.quedoViejo();
       if ('listo' in fin) {
         avisarListo(fin.listo);
         if (aLaVista.current) cerrar();
@@ -161,21 +182,24 @@ function useGuardar(cerrar: () => void) {
   return { error, guardando, guardar, alElegir };
 }
 
-function Mover({ clase, delDia, cerrar }: { clase: ClaseEquipo | undefined; delDia: ClaseEquipo[]; cerrar: () => void }) {
+function Mover({ clase, delDia, atras, cerrar }: { clase: ClaseEquipo | undefined; delDia: ClaseEquipo[]; atras: LoDeAtras; cerrar: () => void }) {
   const { ahora } = useContextoDeClases();
   // Solo al abrir: si empieza mientras se elige, lo dice el servidor al guardar.
   const [yaNo] = useState(() => seSigueMoviendo(clase, ahora));
+  useEffect(() => {
+    if (yaNo) atras.quedoViejo();
+  }, [yaNo, atras]);
   if (yaNo || !clase) return <NoSeLeyo mensaje={yaNo ?? NO_ESTA} alReintentar={cerrar} salir={DEJARLA_AHI} alSalir={cerrar} />;
-  return <ElegirHora clase={clase} delDia={delDia} ahora={ahora} cerrar={cerrar} />;
+  return <ElegirHora clase={clase} delDia={delDia} ahora={ahora} atras={atras} cerrar={cerrar} />;
 }
 
-function ElegirHora({ clase: c, delDia, ahora, cerrar }: { clase: ClaseEquipo; delDia: ClaseEquipo[]; ahora: Date; cerrar: () => void }) {
+function ElegirHora({ clase: c, delDia, ahora, atras, cerrar }: { clase: ClaseEquipo; delDia: ClaseEquipo[]; ahora: Date; atras: LoDeAtras; cerrar: () => void }) {
   const { ventana } = useContextoDeClases();
   const quieta = useReducedMotion();
   const [tomadas, setTomadas] = useState<ReadonlySet<string>>(() => new Set());
   const [pasadas, setPasadas] = useState<ReadonlySet<string>>(() => new Set());
   const [elegida, setElegida] = useState<string | null>(null);
-  const { error, guardando, guardar, alElegir } = useGuardar(cerrar);
+  const { error, guardando, guardar, alElegir } = useGuardar(atras, cerrar);
   const horas = horasParaMover(c, delDia, ahora, { tomadas, pasadas });
   // Si su hora pasa o alguien la toma, se suelta sola; mientras guarda, no.
   const hora = guardando || quedaLibre(horas, elegida) ? elegida : null;
@@ -309,11 +333,11 @@ function ElegirHora({ clase: c, delDia, ahora, cerrar }: { clase: ClaseEquipo; d
   );
 }
 
-function Coach({ classId, dia, hoy, datos, cerrar }: { classId: string; dia: string; hoy: string; datos: CoachesDeLaClase; cerrar: () => void }) {
+function Coach({ classId, dia, hoy, datos, atras, cerrar }: { classId: string; dia: string; hoy: string; datos: CoachesDeLaClase; atras: LoDeAtras; cerrar: () => void }) {
   const { ahora } = useContextoDeClases();
   const [yaNoPueden, setYaNoPueden] = useState<ReadonlySet<string>>(() => new Set());
   const [elegida, setElegida] = useState<string | null>(null);
-  const { error, guardando, guardar, alElegir } = useGuardar(cerrar);
+  const { error, guardando, guardar, alElegir } = useGuardar(atras, cerrar);
   const coaches = datos.coaches.filter((x) => !yaNoPueden.has(x.id));
   const coach = coaches.find((x) => x.id === elegida) ?? null;
   const elegir = alElegir(setElegida);

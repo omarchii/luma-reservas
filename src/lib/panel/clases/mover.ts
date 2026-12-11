@@ -50,6 +50,10 @@ export function seSigueMoviendo(c: Pick<ClaseEquipo, 'status' | 'startsAt'> | un
   return c.startsAt.getTime() <= ahora.getTime() ? 'Esta clase ya empezó.' : null;
 }
 
+/** Otra persona la cambió después de pintarse la pantalla: otra hora, otra coach, cancelada o ya no la ve (`ahora` sin valor). */
+export const cambioMientras = (pintada: { time: string; coach: { id: string }; status: string }, ahora: { time: string; coachId: string; status: string } | undefined) =>
+  !ahora || ahora.time !== pintada.time || ahora.coachId !== pintada.coach.id || ahora.status !== pintada.status;
+
 const alumnas = (n: number) => `${n} ${n === 1 ? 'alumna' : 'alumnas'}`;
 /** Bajo el título de mover, solo en computadora: «con Andrea · 4 alumnas». */
 export const subMover = (coach: string, n: number) => (n > 0 ? `con ${coach} · ${alumnas(n)}` : `con ${coach}`);

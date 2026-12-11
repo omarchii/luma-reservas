@@ -1,7 +1,7 @@
 import { YA_LO_VEN } from '@/lib/booking/textos-abrir';
 import { noSeAbrio, noSeAbrioEl, textoListoAbrirYa } from '@/lib/panel/clases/abrir-ya';
 import { hrefClases } from '@/lib/panel/clases/direccion';
-import { intentar, sinDetalle } from '@/lib/panel/clases/textos';
+import { dejaVieja, intentar } from '@/lib/panel/clases/textos';
 import { abrirDiaAction } from './actions';
 
 /*
@@ -17,10 +17,10 @@ export type PantallaDeAbrirYa = {
   perdida: { current: boolean };
   /** ¿La hoja sigue abierta? Si no, el resultado va en un aviso y no se cierra otra vez. */
   aLaVista: () => boolean;
-  conInternet: () => boolean;
   listo: (texto: string) => void;
   aviso: (texto: string) => void;
   error: (texto: string) => void;
+  /** Lo de atrás quedó viejo: se vuelve a leer al irse la hoja, en cuanto haya red (`useLoDeAtras`). */
   refrescar: () => void;
   cerrar: () => void;
 };
@@ -43,9 +43,8 @@ export async function alConfirmarAbrirYa(dia: string, v: PantallaDeAbrirYa): Pro
   }
   v.ocupada.current = false;
   if (!r) v.perdida.current = true;
-  // Sin respuesta pudo haberse abierto; con el porqué del servidor, la pantalla de atrás quedó vieja. Sin internet no se
-  // vuelve a leer: Next cambiaría la página por la del navegador.
-  if (r ? !sinDetalle(r.message) : v.conInternet()) v.refrescar();
+  // Sin respuesta pudo haberse abierto; con el porqué del servidor, la pantalla de atrás quedó vieja.
+  if (dejaVieja(r)) v.refrescar();
   if (v.aLaVista()) v.error(noSeAbrio(r));
   else v.aviso(noSeAbrioEl(dia, r));
 }

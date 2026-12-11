@@ -1,9 +1,9 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { SIN_LEER, alMinuto, escucharReloj, tocaReleer, type Relectura } from '@/lib/panel/clases/reloj';
-import { hayConexion, releerConRed } from '@/lib/panel/releer-con-red';
+import { hayConexion, loDeAtras, releerConRed, type LoDeAtras } from '@/lib/panel/releer-con-red';
 
 const escuchar = (avisar: () => void) => escucharReloj(avisar, document);
 const minutoDeAhora = () => alMinuto(Date.now());
@@ -66,4 +66,19 @@ export function useReleerConRed(): () => void {
     dejar.current(); // varias marcas sin red, una sola lectura
     dejar.current = releerConRed({ leer: () => router.refresh(), win: window });
   }, [router]);
+}
+
+/**
+ * Lo de atrás de una hoja (`loDeAtras`): con `quedoViejo()`, al cerrarse o quitarse la pantalla se vuelve a leer en cuanto el
+ * servidor conteste, aunque la hoja ya no exista. Nunca `router.refresh()` directo: sin red, Next cambia la página entera.
+ */
+export function useLoDeAtras(abierta: boolean): LoDeAtras {
+  const router = useRouter();
+  const [atras] = useState(() => loDeAtras(() => router.refresh()));
+  useEffect(() => {
+    if (!abierta) return;
+    atras.seAbrio();
+    return atras.seFue;
+  }, [abierta, atras]);
+  return atras;
 }

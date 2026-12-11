@@ -1,7 +1,6 @@
 'use client';
 
 import { Bell, CalendarX, RefreshCw, Users } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Entra } from '@/components/kit/entra';
@@ -12,12 +11,13 @@ import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
 import { laHora } from '@/lib/booking/time';
 import { alumnasConLugar, errorAlCancelarClase, noSeCancelo, textoAvisamos, textoListoCancelarClase, yaEstabaCancelada } from '@/lib/panel/clases/cancelar-clase';
-import { intentar } from '@/lib/panel/clases/textos';
+import { dejaVieja, intentar } from '@/lib/panel/clases/textos';
 import { lugaresDeClase } from '@/lib/panel/lugares';
 import { diaDeLaClase } from '@/lib/panel/reservar';
 import { cancelarClaseAction } from './actions';
 import { useContextoDeClases, type PropsDeHoja } from './contexto';
 import { CampoMensaje, LigaMensaje } from './mensaje';
+import { useLoDeAtras } from './use-reloj';
 
 /**
  * «¿Cancelar esta clase?» (bloque 1, `cancelarP`, p1-linea.js:303-316; spec 6.2): el boleto, cuántas alumnas se quedan sin
@@ -28,7 +28,6 @@ import { CampoMensaje, LigaMensaje } from './mensaje';
  */
 export function HojaCancelarClase({ hoja, open, onOpenChange }: PropsDeHoja<'cancelar-clase'>) {
   const { ventana } = useContextoDeClases();
-  const router = useRouter();
   const c = hoja.clase;
   const n = alumnasConLugar(c);
   const { avisadas, regresan } = c.siSeCancela ?? { avisadas: [], regresan: 0 };
@@ -43,6 +42,7 @@ export function HojaCancelarClase({ hoja, open, onOpenChange }: PropsDeHoja<'can
   // nadie recibió aviso.
   const [sinRespuesta, setSinRespuesta] = useState(false);
   // Si la cerraron mientras guardaba, el resultado sale en un aviso y no aquí.
+  const atras = useLoDeAtras(open);
   const aLaVista = useRef(true);
   useEffect(() => {
     aLaVista.current = open;
@@ -61,8 +61,9 @@ export function HojaCancelarClase({ hoja, open, onOpenChange }: PropsDeHoja<'can
       // No rechaza: sin red da `null`, así nada sube al `error.tsx`.
       const r = await intentar(() => cancelarClaseAction({ classId: c.id, reason: mensaje.trim() || undefined }));
       const ya = !r?.ok && yaEstabaCancelada(r);
-      // Solo lo que sale bien refresca la pantalla: si ya estaba cancelada, la de atrás aún la enseña en pie.
-      if (ya) router.refresh();
+      // Solo lo que sale bien refresca la pantalla: si ya estaba cancelada (o pudo cancelarse), la de atrás aún la enseña en pie.
+      if (r?.ok) atras.alDia();
+      else if (dejaVieja(r)) atras.quedoViejo();
       if (r?.ok || (ya && sinRespuesta)) {
         // A cuántas avisó el servidor, no el `n` de la vista, que puede ser viejo. Si lo que quedó fue el
         // intento sin respuesta, no se sabe a cuántas: solo se dice que se canceló.

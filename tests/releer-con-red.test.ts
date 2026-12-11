@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dejarDeReleer, hayConexion, releerAlIrse, releerConRed } from '@/lib/panel/releer-con-red';
+import { dejarDeReleer, hayConexion, loDeAtras, releerAlIrse, releerConRed } from '@/lib/panel/releer-con-red';
 
 describe('volver a leer solo si el servidor contesta (con la lectura caída, Next cambiaría la página por la del navegador)', () => {
   beforeEach(() => void vi.useFakeTimers());
@@ -79,6 +79,25 @@ describe('volver a leer solo si el servidor contesta (con la lectura caída, Nex
     dejarDeReleer();
     await vi.advanceTimersByTimeAsync(180_000);
     expect(suelta).not.toHaveBeenCalled();
+  });
+  it('lo de atrás de una hoja: espera a que la hoja se vaya, lee una vez, y si ya se había ido, en ese momento', () => {
+    const leer = vi.fn();
+    const atras = loDeAtras(leer, (f) => f());
+    atras.seFue(); // nada cambió
+    atras.seAbrio();
+    atras.quedoViejo();
+    atras.quedoViejo();
+    expect(leer).not.toHaveBeenCalled();
+    atras.seFue();
+    atras.seFue();
+    expect(leer).toHaveBeenCalledTimes(1);
+    atras.quedoViejo(); // la cerraron mientras guardaba y la respuesta se perdió
+    expect(leer).toHaveBeenCalledTimes(2);
+    atras.seAbrio();
+    atras.quedoViejo();
+    atras.alDia(); // al repetir sí salió: lo guardado ya trajo la pantalla
+    atras.seFue();
+    expect(leer).toHaveBeenCalledTimes(2);
   });
   it('hay conexión solo si el servidor dice que está bien: ni sin red ni con un error', async () => {
     const pedir = vi.fn<typeof fetch>();

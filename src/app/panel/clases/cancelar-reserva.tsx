@@ -2,7 +2,6 @@
 
 import { Bell, CircleX, Clock, Lock, RefreshCw, Ticket, Users } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Pista } from '@/components/kit/pista';
@@ -29,6 +28,7 @@ import { claseAction } from './actions';
 import { useContextoDeClases, useGuardando } from './contexto';
 import { Etiqueta, OPCION, useBrinco, useRejilla, type TeclasDeRejilla } from './elegir';
 import { alConfirmarCancelacion } from './guardar-cancelacion';
+import { useLoDeAtras } from './use-reloj';
 
 type Props = {
   clase: ClaseEquipo;
@@ -47,7 +47,6 @@ type Props = {
  */
 export function CancelarReserva({ clase, reserva, alumna, volver, cerrar }: Props) {
   const { ahora } = useContextoDeClases();
-  const router = useRouter();
   const [datos, setDatos] = useState(alumna);
   const [yaEsTarde, setYaEsTarde] = useState(false);
   const [regresa, setRegresa] = useState(false);
@@ -63,6 +62,8 @@ export function CancelarReserva({ clase, reserva, alumna, volver, cerrar }: Prop
   const perdida = useRef(false);
   // Si la cerraron mientras guardaba, el resultado sale en un aviso y no aquí.
   const abierta = useHojaAbierta();
+  // También al quitarse este paso (celular, «No, dejarla») sin que la hoja se cierre.
+  const atras = useLoDeAtras(abierta);
   const aLaVista = useRef(true);
   useEffect(() => {
     aLaVista.current = abierta;
@@ -70,13 +71,6 @@ export function CancelarReserva({ clase, reserva, alumna, volver, cerrar }: Prop
       aLaVista.current = false;
     };
   }, [abierta]);
-  // Al irse tras un intento sin respuesta, pudo haberse cancelado: la lista se pone al día (sin internet no, como `useReleer`).
-  useEffect(
-    () => () => {
-      if (perdida.current && navigator.onLine) router.refresh();
-    },
-    [router],
-  );
 
   // El foco: lo que se tocó para llegar aquí (celular) o para irse ya no está; va al título, que dice qué se pregunta.
   const zona = useRef<HTMLDivElement>(null);
@@ -102,8 +96,11 @@ export function CancelarReserva({ clase, reserva, alumna, volver, cerrar }: Prop
           ocupada,
           perdida,
           aLaVista: () => aLaVista.current,
-          conInternet: () => navigator.onLine,
-          listo: (t) => avisarListo(t),
+          listo: (t) => {
+            // Si lo que quedó fue el intento sin respuesta, `refrescar` viene después.
+            atras.alDia();
+            avisarListo(t);
+          },
           aviso: (t) => void toast.error(t),
           error: setError,
           preguntar: (nuevos) => {
@@ -112,7 +109,7 @@ export function CancelarReserva({ clase, reserva, alumna, volver, cerrar }: Prop
             // Cambió la pregunta: se lee desde el título, y otro Enter no la contesta.
             alTitulo();
           },
-          refrescar: () => router.refresh(),
+          refrescar: atras.quedoViejo,
           cerrar,
         },
       ),

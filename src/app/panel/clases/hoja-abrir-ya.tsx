@@ -1,7 +1,6 @@
 'use client';
 
 import { CalendarCheck, Lock, Users } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { BotonesHoja, HojaD33, Pie } from '@/components/panel/hoja-d33';
@@ -11,6 +10,7 @@ import { textosAbrirYa } from '@/lib/panel/clases/abrir-ya';
 import { estadoDelDia } from '@/lib/panel/clases/dia';
 import { useContextoDeClases, useGuardando, type PropsDeHoja } from './contexto';
 import { alConfirmarAbrirYa, ligaDelDia, llevarFocoAlDia } from './guardar-abrir-ya';
+import { useLoDeAtras } from './use-reloj';
 
 /**
  * «¿Abrir ya el jueves 17?» (bloque 6, `dias6`; spec 6.2): abre ese día y los de antes que las alumnas aún no ven. No tiene
@@ -19,7 +19,6 @@ import { alConfirmarAbrirYa, ligaDelDia, llevarFocoAlDia } from './guardar-abrir
  */
 export function HojaAbrirYa({ hoja: { dia }, open, onOpenChange }: PropsDeHoja<'abrir-ya'>) {
   const { ventana } = useContextoDeClases();
-  const router = useRouter();
   // Los de cuando se abrió: al guardar, la pantalla se vuelve a leer y la hoja aún baja con lo que decía.
   const [textos] = useState(() => textosAbrirYa(dia, ventana));
   const [error, setError] = useState<string | null>(null);
@@ -29,6 +28,7 @@ export function HojaAbrirYa({ hoja: { dia }, open, onOpenChange }: PropsDeHoja<'
   const perdida = useRef(false);
   /** Salió bien: aunque la pantalla nueva aún no llegue, «Abrir ya» se va. */
   const hecho = useRef(false);
+  const atras = useLoDeAtras(open);
   const aLaVista = useRef(true);
   useEffect(() => {
     aLaVista.current = open;
@@ -52,14 +52,15 @@ export function HojaAbrirYa({ hoja: { dia }, open, onOpenChange }: PropsDeHoja<'
         ocupada,
         perdida,
         aLaVista: () => aLaVista.current,
-        conInternet: () => navigator.onLine,
         listo: (t) => {
           hecho.current = true;
+          // Si lo que quedó fue el intento sin respuesta, `refrescar` viene después.
+          atras.alDia();
           avisarListo(t);
         },
         aviso: (t) => toast.error(t),
         error: setError,
-        refrescar: () => router.refresh(),
+        refrescar: atras.quedoViejo,
         cerrar: () => onOpenChange(false),
       }),
     );
