@@ -99,9 +99,15 @@ for (const ancho of ['computadora', 'celular'] as const) {
     const h = await abrir(page, COACH, datosClases().cambios.coach);
     await expect(una(h, 'Andrea')).toHaveCount(0);
     await expect(h.getByRole('button', { name: 'Elige quién la da' })).toBeDisabled();
+    // Un solo renglón de apoyo (bloque 8): quién sigue después y, si la elegida no tiene cuenta, eso en su lugar.
+    await enUnRenglon(h.getByText(/^(Solo esta clase; después sigue .+|Es solo esta vez; el horario fijo va en Ajustes)\.$/));
     await una(h, nueva).click();
     await expect(h.getByRole('button', { name: `Dejarle la clase a ${nueva}` })).toBeEnabled();
+    await enUnRenglon(h.getByText(`${nueva} no tiene cuenta: avísale tú.`));
+    await expect(h.getByText(/después sigue|Es solo esta vez/)).toHaveCount(0);
     await expect(h.getByText(/avisamos/)).toHaveCount(0);
+    // Sin ✕: se sale con «No, dejarla como está», tocando afuera o bajándola.
+    await expect(h.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
     // Bajo el título, solo en computadora (D-52).
     const bajo = h.getByText(/ a las 7:00 PM · la da Andrea$/);
     if (ancho === 'celular') await expect(bajo).toHaveCount(0);
@@ -110,15 +116,17 @@ for (const ancho of ['computadora', 'celular'] as const) {
     await salir(h, COACH);
   });
 
-  test(`con alumnas: qué pasa con su lugar, cada renglón en uno (${ancho})`, async ({ page }) => {
+  test(`con alumnas: qué pasa con su lugar, el renglón en uno (${ancho})`, async ({ page }) => {
     if (ancho === 'celular') await page.setViewportSize(CELULAR);
     // La llena del día `reservar`: aquí solo se mira.
     const { llena } = datosClases().reservar;
     const m = await abrir(page, MOVER, llena);
     await enUnRenglon(m.getByText('Conservan su lugar o cancelan sin costo.'));
     await salir(m, MOVER);
+    // Cambiar de coach no habla de las alumnas (lo dice el «Listo»): un solo renglón, quién sigue después.
     const c = await tocar(page, COACH);
-    await enUnRenglon(c.getByText(/^Les avisamos a las \d alumnas; su lugar no cambia\.$/));
+    await expect(c.getByText(/avisamos|su lugar/)).toHaveCount(0);
+    await enUnRenglon(c.getByText(/^(Solo esta clase; después sigue .+|Es solo esta vez; el horario fijo va en Ajustes)\.$/));
     await salir(c, COACH);
   });
 }
