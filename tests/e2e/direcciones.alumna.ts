@@ -78,6 +78,8 @@ test.describe('la 404, con sesión', () => {
   test('una página suya con un id que no es, también (sin sesión manda antes a Entrar)', async ({ page }) => {
     expect(await codigoDe(page, '/clase/no-existe')).toBe(404);
     await expect(page.getByRole('heading', { name: 'Uy, aquí no hay nada.' })).toBeVisible();
+    // El título de la 404, no el de la página que la llama («Elige tu lugar»).
+    await expect(page).toHaveTitle('No encontramos esa página · LÜMA Pilates');
     await expect(page.getByRole('link')).toHaveText(['Ir al horario', 'Escríbenos']);
   });
 
