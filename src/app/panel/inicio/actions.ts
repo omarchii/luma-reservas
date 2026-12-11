@@ -22,6 +22,8 @@ import { entrada, id, runEquipoAction, runEquipoRead } from '@/lib/equipo/sesion
  */
 
 const avisoSchema = z.object({ avisoId: id });
+// Los avisos de una tarjeta: uno por cada vez que cambió esa clase. El tope solo corta lo que no es de fiar.
+const avisosSchema = z.object({ avisoIds: z.array(id).min(1).max(100) });
 // «seguimiento» lee lo mismo que «numeros», pero se dibuja con su propia vista (segunda revisión, N5).
 const seccionSchema = z.enum(['te-esperan', 'celebrar', 'clases', 'seguimiento', 'numeros', 'ultimo', 'semana']);
 
@@ -36,8 +38,8 @@ export async function yaSeEnteroAction(input: { avisoId: string }) {
   return refrescar(await runEquipoAction(async (e) => yaSeEntero(db, e, entrada(avisoSchema, input), new Date())));
 }
 
-export async function enteradaAction(input: { avisoId: string }) {
-  return refrescar(await runEquipoAction(async (e) => enterada(db, e, entrada(avisoSchema, input), new Date())));
+export async function enteradaAction(input: { avisoIds: string[] }) {
+  return refrescar(await runEquipoAction(async (e) => enterada(db, e, entrada(avisosSchema, input), new Date())));
 }
 
 export async function noSeEnteroAction(input: { avisoId: string }) {

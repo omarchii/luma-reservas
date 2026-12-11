@@ -1,26 +1,55 @@
+import { studioDate } from '@/lib/booking/time';
 import { saludoBase } from '@/lib/equipo/inicio/saludo';
+import type { Tarjeta } from '@/lib/equipo/inicio/te-esperan';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { requireMember } from '@/lib/session';
+import { circulosDe } from '../../inicio/circulos';
 import { ErrorDelDia } from '../../inicio/error-del-dia';
 import { FormaDelDia } from '../../inicio/formas';
+import { HacerAlgo } from '../../inicio/hacer-algo';
 import { ErrorDeSeccion } from '../../inicio/seccion';
+import { TeEsperan } from '../../inicio/te-esperan';
 import { titulosDeClases } from '../../inicio/titulos';
 import { puertaDelMuestrario } from '../datos';
 import { NumerosArmados } from './numeros-armados';
 
+/** Tres «Su clase cambió» con avisos que no existen: «Ya lo vi» no guarda nada y la tarjeta se va igual. */
+const cambios = (hoy: string, now: Date): Tarjeta[] =>
+  [1, 2, 3].map((n) => ({
+    tipo: 'su_clase', classId: `c${n}`, localDate: hoy, startsAt: now,
+    message: `Tu clase de las ${n}:00 PM pasó a las ${n}:30 PM.`, notificationIds: [`00000000-0000-4000-8000-00000000000${n}`],
+  }));
+
 /**
  * Los estados del Inicio que no salen solos: `?estado=carga` (lo que se ve mientras se lee el día), `error` (no se pudo
- * leer), `seccion` (una sección que falló, con su «Intentar de nuevo» de verdad) y `clases` (otra, con un título para cada
- * ancho). Con datos armados: `numeros` y `sin-seguimiento` (numeros-armados.tsx). El Inicio no lleva nada de prueba.
+ * leer), `seccion` (una sección que falló, con su «Intentar de nuevo» de verdad), `clases` (otra, con un título para cada
+ * ancho), `te-esperan` (otra, que al leerse trae sus tarjetas), `aldia` («Nada te espera», y «Hacer algo» con todos los
+ * círculos de esa persona, también los que esperan su pantalla; con ficha y clase de hoy, solo la coach) y `cambios` (lo
+ * mismo, con tres clases que cambiaron). `numeros` y `sin-seguimiento`: los números con datos armados (numeros-armados.tsx).
+ * El Inicio no lleva nada de prueba.
  */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await puertaDelMuestrario();
   const { estado } = await searchParams;
   const member = await requireMember();
-  const yo = saludoBase(member.name, new Date());
+  const permisos = [...member.permissions];
+  const now = new Date();
+  const yo = saludoBase(member.name, now);
   if (estado === 'error') return <ErrorDelDia yo={yo} />;
-  if (estado === 'seccion') return <ErrorDeSeccion seccion="ultimo" titulo="Lo último" mensaje={GENERIC_ERROR} quien="estudio" permisos={[...member.permissions]} />;
-  if (estado === 'clases') return <ErrorDeSeccion seccion="clases" {...titulosDeClases('estudio')} mensaje={GENERIC_ERROR} quien="estudio" permisos={[...member.permissions]} />;
+  if (estado === 'seccion') return <ErrorDeSeccion seccion="ultimo" titulo="Lo último" mensaje={GENERIC_ERROR} quien="estudio" permisos={permisos} />;
+  if (estado === 'clases') return <ErrorDeSeccion seccion="clases" {...titulosDeClases('estudio')} mensaje={GENERIC_ERROR} quien="estudio" permisos={permisos} />;
+  if (estado === 'te-esperan') return <ErrorDeSeccion seccion="te-esperan" titulo="Te esperan" mensaje={GENERIC_ERROR} quien="estudio" permisos={permisos} />;
+  if (estado === 'aldia' || estado === 'cambios') {
+    const hoy = studioDate(now);
+    const esCoach = member.permissions.has('clases.ver_propias') && !member.permissions.has('clases.ver_todas');
+    const circulos = circulosDe({ permisos: member.permissions, destinos: { clases: true, alumnas: true, alta: true }, conFicha: esCoach, hoy, sigue: esCoach ? { id: '0', localDate: hoy } : null });
+    return (
+      <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_23.25rem] lg:items-start lg:gap-6">
+        <TeEsperan datos={estado === 'cambios' ? cambios(hoy, now) : []} quien="estudio" permisos={permisos} ahora={now} />
+        <HacerAlgo circulos={circulos} hoy={hoy} dias={[hoy]} permisos={permisos} />
+      </div>
+    );
+  }
   if (estado === 'numeros' || estado === 'sin-seguimiento') return <NumerosArmados sin={estado === 'sin-seguimiento'} />;
   return <FormaDelDia yo={yo} />;
 }

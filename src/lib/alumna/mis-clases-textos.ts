@@ -90,11 +90,11 @@ export function lugarToast(reformer: number): string {
   return `Listo: ahora tienes el lugar ${reformer}.`;
 }
 
-/** Los motivos de una pausa, en el orden del diseño, con cómo se dicen después («7 días · por viaje»). */
+/** Los motivos de una pausa, en el orden del diseño. */
 export const MOTIVOS = [
-  { value: 'viaje', label: 'Viaje', por: 'por viaje' },
-  { value: 'enfermedad', label: 'Enfermedad', por: 'por enfermedad' },
-  { value: 'otro', label: 'Otro', por: 'por otro motivo' },
+  { value: 'viaje', label: 'Viaje' },
+  { value: 'enfermedad', label: 'Enfermedad' },
+  { value: 'otro', label: 'Otro' },
 ] as const;
 
 /** El campo que sale al elegir «Otro» (lectura 16): lo que pide, la nota de abajo y el tope de letras. */

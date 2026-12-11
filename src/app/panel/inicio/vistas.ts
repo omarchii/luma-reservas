@@ -13,6 +13,7 @@ import { VistaUltimo } from './lo-ultimo';
 import { VistaNumeros } from './numeros';
 import { VistaSeguimiento } from './seguimiento';
 import { VistaSemana } from './semana-coach';
+import { TeEsperan } from './te-esperan';
 
 /*
  * Cómo se dibuja cada sección del Inicio. La usan la pieza de servidor (secciones.tsx) y «Intentar de nuevo» (seccion.tsx),
@@ -40,11 +41,8 @@ export type Seccion = keyof DatosDeSeccion;
 export type PropsVista<S extends Seccion> = { datos: DatosDeSeccion[S]; quien: Quien; permisos: PermissionKey[]; ahora: Date };
 export type Vista<S extends Seccion> = ComponentType<PropsVista<S>>;
 
-/** Todavía sin dibujo: cada pieza cambia su renglón de abajo por su vista. */
-const SinVista = () => null;
-
 export const VISTAS: { [S in Seccion]: Vista<S> } = {
-  'te-esperan': SinVista,
+  'te-esperan': TeEsperan,
   celebrar: VistaCelebrar,
   clases: VistaClases,
   seguimiento: VistaSeguimiento,

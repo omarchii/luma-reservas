@@ -410,10 +410,10 @@ describe('acciones del Inicio', () => {
     const [aviso] = await db.select({ id: notification.id }).from(notification).where(eq(notification.userId, coach.id));
     const leido = async () => (await db.select({ readAt: notification.readAt }).from(notification).where(eq(notification.id, aviso.id)))[0].readAt;
     await entra(await makeMember(db, { role: 'duena' }), coach);
-    expect(await enteradaAction({ avisoId: aviso.id })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
+    expect(await enteradaAction({ avisoIds: [aviso.id] })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
     expect(await leido()).toBeNull();
     await entra(coach);
-    expect(await enteradaAction({ avisoId: aviso.id })).toEqual({ ok: true, data: { hecho: true } });
+    expect(await enteradaAction({ avisoIds: [aviso.id] })).toEqual({ ok: true, data: { hecho: true } });
     expect(await leido()).not.toBeNull();
   });
 
@@ -421,6 +421,8 @@ describe('acciones del Inicio', () => {
     await entra(await makeMember(db, { role: 'duena' }));
     expect(await yaSeEnteroAction({ avisoId: 'x' })).toEqual(BAD);
     expect(await enteradaAction({} as never)).toEqual(BAD);
+    expect(await enteradaAction({ avisoIds: [] })).toEqual(BAD);
+    expect(await enteradaAction({ avisoIds: Array.from({ length: 101 }, () => crypto.randomUUID()) })).toEqual(BAD);
     expect(await noSeEnteroAction({ avisoId: 1 } as never)).toEqual(BAD);
     expect(await inicioSeccionAction('otra')).toEqual(BAD);
     const antes = Date.now();
