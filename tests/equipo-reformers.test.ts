@@ -9,7 +9,7 @@ import { expireOffers, offerFreePlacesTick } from '@/lib/booking/clock';
 import { balanceOf, freeReformers } from '@/lib/booking/core';
 import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
-import { NOTA_SIN_LUGAR } from '@/lib/booking/reformer-fuera';
+import { NOTA_SIN_LUGAR, planReformerFuera } from '@/lib/booking/reformer-fuera';
 import { joinWaitlist } from '@/lib/booking/waitlist';
 import { loadMovimientos } from '@/lib/alumna/movimientos';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
@@ -339,6 +339,56 @@ describe('sacar un reformer de uso', () => {
     await expect(volverAUsar(db, gerencia, { reformerId: cinco.id, marca: cinco.marca }, NOW)).rejects.toThrow(reformers.YA_EN_USO);
     await expect(sacarDeUso(db, gerencia, { reformerId: crypto.randomUUID(), marca: 'x' }, NOW)).rejects.toThrow(reformers.NO_REFORMER);
     await expect(sacarDeUso(db, gerencia, { reformerId: 'x', marca: 'x' }, NOW)).rejects.toThrow(reformers.NO_REFORMER);
+  });
+});
+
+describe('la vista previa dice lo mismo que hace', () => {
+  it('clase llena, oferta en pie que cede su lugar, oferta vencida, clase que empieza a esa hora y la misma alumna en dos clases llenas', async () => {
+    // Clases llenas con Ana en el 4 de las dos: no cabe en ninguna.
+    const [c1, c2] = [await makeClass(db, studio, '2026-11-25', '18:00'), await makeClass(db, studio, '2026-11-26', '18:00')];
+    const ana = await makeStudent(db, 'Ana');
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, DIO);
+    const deAna: string[] = [];
+    for (const c of [c1, c2]) {
+      for (const n of [1, 2, 3, 5]) await reservaEn(c, n, `Otra ${n}`);
+      deAna.push((await book(db, alumna(ana), { studentId: ana, classId: c, reformerId: rf(4) }, DIO)).bookingId);
+    }
+    // Una oferta en pie en el 5: le cede el lugar a la reserva del 4.
+    const c3 = await makeClass(db, studio, '2026-11-27', '18:00');
+    const s3 = await llena(c3);
+    await enEspera(c3, 'Wendy');
+    await soltar(s3[5]);
+    // Una oferta ya vencida en el 2: no aparta, la reserva del 4 va ahí.
+    const c4 = await makeClass(db, studio, '2026-11-24', '18:00');
+    const s4 = await llena(c4);
+    await enEspera(c4, 'Wanda');
+    await soltar(s4[2], at('2026-11-23', '09:00'));
+    // Empieza justo a esa hora: ya empezó, no entra.
+    const justo = await makeClass(db, studio, '2026-11-23', '10:00');
+    const dora = await reservaEn(justo, 4, 'Dora');
+
+    const plan = await planReformerFuera(db, rf(4), NOW);
+    const destinos = new Map(plan.reservas.map((x) => [x.booking.id, x.destino?.id ?? null]));
+    expect(destinos).toEqual(
+      new Map([
+        [deAna[0], null],
+        [deAna[1], null],
+        [s3[4].bookingId, rf(5)],
+        [s4[4].bookingId, rf(2)],
+      ]),
+    );
+    expect(plan.reservas.every((x) => x.clase.id === x.booking.classId)).toBe(true);
+    expect(plan.ids).not.toContain(justo);
+    // Leerlo no escribe nada.
+    expect((await db.select().from(reformer).where(eq(reformer.id, rf(4))))[0].inUse).toBe(true);
+
+    expect(await sacar(4)).toMatchObject({ movidas: 2, canceladas: 2 });
+    for (const [id, destino] of destinos) {
+      const b = await reservaDe(id);
+      if (destino) expect(b).toMatchObject({ status: 'reservada', reformerId: destino });
+      else expect(b.status).toBe('cancelada');
+    }
+    expect(await reservaDe(dora.bookingId)).toMatchObject({ status: 'reservada', reformerId: rf(4) });
   });
 });
 

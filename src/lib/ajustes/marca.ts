@@ -36,10 +36,16 @@ export function marcaDe(valor: unknown): string {
     .digest('hex');
 }
 
-/** Lo que se guardaba cambió desde que se leyó. `actual`: lo de ahora, con su marca nueva, para enseñarlo sin recargar. */
+/**
+ * Lo que se guardaba cambió desde que se leyó. `actual`: lo de ahora, con su marca nueva, para enseñarlo sin recargar.
+ * `mensaje`: el del choque, si tiene uno propio («Alguien más ya lo sacó de uso.»).
+ */
 export class CambioMientrasError extends ConflictError {
-  constructor(readonly actual: unknown) {
-    super(MIENTRAS_LO_VEIAS);
+  constructor(
+    readonly actual: unknown,
+    mensaje: string = MIENTRAS_LO_VEIAS,
+  ) {
+    super(mensaje);
     this.name = 'CambioMientrasError';
   }
 }

@@ -32,4 +32,12 @@ describe('la marca de lo que se leyó', () => {
     expect(MIENTRAS_LO_VEIAS).toBe('Alguien cambió esto mientras lo veías.');
     expect(err.actual).toEqual({ valor: 3 });
   });
+
+  it('el choque puede traer su propio mensaje; sin él, «Alguien cambió esto mientras lo veías.»', () => {
+    const err = new CambioMientrasError({ valor: 4 }, 'Alguien más ya lo sacó de uso.');
+    expect(err).toBeInstanceOf(ConflictError);
+    expect(err.code).toBe('conflict');
+    expect(err.message).toBe('Alguien más ya lo sacó de uso.');
+    expect(err.actual).toEqual({ valor: 4 });
+  });
 });

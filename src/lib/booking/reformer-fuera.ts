@@ -1,5 +1,5 @@
 import { and, asc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
-import type { Tx } from '@/db';
+import type { DbOrTx, Tx } from '@/db';
 import { booking, classSession, reformer, waitlistEntry } from '@/db/schema';
 import { SIN_MARCA, addMovement, classLabel, freeReformers, lockStudentRow, notifyStudent, packageOf, takenReformers, type StudioActor } from './core';
 import { acomodarFila } from './fila';
@@ -25,6 +25,58 @@ export { NOTA_SIN_LUGAR };
 /** Todo lo que cambia los reformers va uno detrás del otro: agregar, decir dónde está, sacar de uso y volver a usar. */
 export async function candadoReformers(tx: Tx): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:reformers'))`);
+}
+
+type BookingRow = typeof booking.$inferSelect;
+type ClassRow = typeof classSession.$inferSelect;
+
+/** Una reserva en el reformer que sale, su clase y a dónde iría (`null`: no cabe en su clase y se cancela). */
+export type DestinoReserva = { booking: BookingRow; clase: ClassRow; destino: { id: string; number: number } | null };
+/** Lo que pasaría al sacarlo: las clases en pie que aún no empiezan (`ids`, `porId`) y cada reserva con su destino. */
+export type PlanReformerFuera = { ids: string[]; porId: Map<string, ClassRow>; reservas: DestinoReserva[] };
+
+/**
+ * A dónde iría cada reserva del reformer al sacarlo de uso, sin escribir nada: la vista previa de la hoja y la acción usan
+ * este mismo cálculo, así que la hoja dice lo que va a pasar. Con `bloquear` (solo `sacarReformerEnTx`, ya con sus
+ * candados), las clases y las reservas se leen `for no key update`.
+ * La reserva va antes que la lista de espera (decidido por el usuario el 2026-12-07): el primer reformer en uso (sin este)
+ * que nadie tiene en su clase, ni una reserva ni una oferta en pie (`apartados`; una oferta ya vencida no aparta); si no
+ * hay, el primero que no tiene reserva (`reservados`, solo reservas): lo apartaba una oferta en pie, que le cede el lugar.
+ * Si tampoco hay, ninguno: se cancela. En una clase hay a lo más una reserva en este reformer (índice
+ * `booking_class_reformer_idx`), así que dos reservas nunca piden el mismo lugar.
+ */
+export async function planReformerFuera(db: DbOrTx, reformerId: string, now: Date, opts: { bloquear?: boolean } = {}): Promise<PlanReformerFuera> {
+  const qClases = db
+    .select()
+    .from(classSession)
+    .where(and(eq(classSession.status, 'programada'), gt(classSession.startsAt, now)))
+    .orderBy(asc(classSession.id));
+  const clases = opts.bloquear ? await qClases.for('no key update') : await qClases;
+  const porId = new Map(clases.map((c) => [c.id, c]));
+  const ids = [...porId.keys()];
+  let reservas: BookingRow[] = [];
+  if (ids.length > 0) {
+    const qReservas = db
+      .select()
+      .from(booking)
+      .where(and(inArray(booking.classId, ids), eq(booking.reformerId, reformerId), eq(booking.status, 'reservada')));
+    reservas = opts.bloquear ? await qReservas.for('no key update') : await qReservas;
+  }
+  const enUso = (await db.select({ id: reformer.id, number: reformer.number }).from(reformer).where(eq(reformer.inUse, true)).orderBy(asc(reformer.number))).filter(
+    (r) => r.id !== reformerId,
+  );
+  const suyas = reservas.map((b) => b.classId);
+  const apartados = await takenReformers(db, suyas, { now });
+  const reservados = await takenReformers(db, suyas, { soloReservas: true });
+  return {
+    ids,
+    porId,
+    reservas: reservas.map((b) => ({
+      booking: b,
+      clase: porId.get(b.classId)!,
+      destino: enUso.find((r) => !apartados.get(b.classId)!.has(r.id)) ?? enUso.find((r) => !reservados.get(b.classId)!.has(r.id)) ?? null,
+    })),
+  };
 }
 
 /**
@@ -59,43 +111,22 @@ export async function candadoReformers(tx: Tx): Promise<void> {
  * uso antes del reloj, `expireOffer` la manda a esperar sin «Se acabó el tiempo» (G18) en vez de vencerla. Hacen falta dos
  * salidas de uso en menos de un minuto; se deja así (revisión de calidad de la tarea 14, M3).
  */
-export async function sacarReformerEnTx(tx: Tx, actor: StudioActor, reformerId: string, now: Date): Promise<ReformerFuera> {
+export async function sacarReformerEnTx(
+  tx: Tx,
+  actor: StudioActor,
+  reformerId: string,
+  now: Date,
+  opts: { revisar?: (plan: PlanReformerFuera) => Promise<void> } = {},
+): Promise<ReformerFuera> {
   const out: ReformerFuera = { movidas: 0, canceladas: 0, ofertasMovidas: 0, ofertasEsperando: 0 };
   await candadoReformers(tx);
   await tx.execute(sql`lock table class_session in share row exclusive mode`);
-  const clases = await tx
-    .select()
-    .from(classSession)
-    .where(and(eq(classSession.status, 'programada'), gt(classSession.startsAt, now)))
-    .orderBy(asc(classSession.id))
-    .for('no key update');
-  const porId = new Map(clases.map((c) => [c.id, c]));
-  const ids = [...porId.keys()];
-  const reservas =
-    ids.length === 0
-      ? []
-      : await tx
-          .select()
-          .from(booking)
-          .where(and(inArray(booking.classId, ids), eq(booking.reformerId, reformerId), eq(booking.status, 'reservada')))
-          .for('no key update');
-  // A dónde va cada una (la reserva va antes que la lista de espera; decidido por el usuario el 2026-12-07): el primer
-  // reformer en uso (sin este) que nadie tiene en su clase, ni una reserva ni una oferta en pie (`apartados`; una oferta ya
-  // vencida no aparta); si no hay, el primero que no tiene reserva (`reservados`, solo reservas): lo apartaba una oferta en
-  // pie, que le cede el lugar (abajo). Si tampoco hay, ninguno: se cancela. En una clase hay a lo más una reserva en este
-  // reformer (índice `booking_class_reformer_idx`), así que dos reservas nunca piden el mismo lugar.
-  const enUso = (await tx.select({ id: reformer.id, number: reformer.number }).from(reformer).where(eq(reformer.inUse, true)).orderBy(asc(reformer.number))).filter(
-    (r) => r.id !== reformerId,
-  );
-  const suyas = reservas.map((b) => b.classId);
-  const apartados = await takenReformers(tx, suyas, { now });
-  const reservados = await takenReformers(tx, suyas, { soloReservas: true });
-  const destino = new Map(
-    reservas.map((b) => [
-      b.id,
-      enUso.find((r) => !apartados.get(b.classId)!.has(r.id)) ?? enUso.find((r) => !reservados.get(b.classId)!.has(r.id)) ?? null,
-    ]),
-  );
+  const plan = await planReformerFuera(tx, reformerId, now, { bloquear: true });
+  // Quien llama compara lo que se vio con lo de ahora: si lanza, la transacción se deshace y aún no se escribió nada.
+  if (opts.revisar) await opts.revisar(plan);
+  const { ids, porId } = plan;
+  const reservas = plan.reservas.map((x) => x.booking);
+  const destino = new Map(plan.reservas.map((x) => [x.booking.id, x.destino]));
   // Las alumnas a las que se les cancela, bloqueadas antes de tocar nada suyo (por id, como `cancelClassInTx`).
   const sinLugar = [...new Set(reservas.filter((b) => destino.get(b.id) === null).map((b) => b.studentId))].sort();
   for (const studentId of sinLugar) await lockStudentRow(tx, studentId);
