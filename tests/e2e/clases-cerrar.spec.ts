@@ -133,7 +133,7 @@ test.describe('con Juana y de verdad', () => {
     await expect(r).toBeHidden();
     await expect(page.getByText(`Listo. La mañana del ${d.nombre} vuelve a estar abierta.`)).toBeVisible();
     await expect(vista(page).getByText('La mañana está cerrada.')).toHaveCount(0);
-    await expect(vista(page).getByRole('link', { name: /^8:00 AM, .*0 de 5/ })).toBeVisible();
+    await expect(vista(page).getByRole('img', { name: 'Clase de las 8:00 AM: 0 de 5 lugares ocupados' })).toBeVisible();
   });
 
   test('se cortó la respuesta pero sí se cerró: al repetir dice «Listo», no un error; y se vuelve a abrir', async ({ page }) => {
