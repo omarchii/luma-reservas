@@ -29,6 +29,14 @@ const OTRAS_DE_IPHONE = [
   'Ddg/18.1',
   'OPT/5.1.1',
   'OPiOS/16.0.15.124050',
+  'OPX/3.2.1',
+  'Brave',
+  'Brave/1',
+  'CriOS/130.0',
+  'FxiOS/130.0',
+  'Instagram 350.0.0.10.100',
+  '[FBAN/MessengerForiOS;FBDV/iPhone16,2;]',
+  '[FBIOS;FBDV/iPhone16,2;]',
 ].flatMap((app) => [`${IPHONE_SIN_VERSION} ${app}`, `${IPHONE_27} ${app}`]);
 const DUCKDUCKGO_ANDROID = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0 Mobile DuckDuckGo/5 Safari/537.36';
 const FACEBOOK_ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/AP1A) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/480.0.0.0.0;]';

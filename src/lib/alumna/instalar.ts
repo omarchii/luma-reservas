@@ -9,10 +9,10 @@ export type InstallDevice = 'ios27' | 'ios26' | 'ios18' | 'ios' | 'android';
 const INSTAGRAM_O_FACEBOOK = /Instagram|FBAN|FBAV|FBIOS/;
 
 /**
- * Lo demás de iPhone que no es Safari: navegadores (Chrome, Firefox, Edge, Opera, DuckDuckGo, la app de Google) y apps
+ * Lo demás de iPhone que no es Safari: navegadores (Chrome, Firefox, Edge, Opera, Opera GX, Brave, DuckDuckGo, la app de Google) y apps
  * que abren la página por dentro (TikTok, Threads, LinkedIn, Snapchat, Pinterest). Varios copian el «Version/» de Safari.
  */
-const OTROS_DE_IPHONE = /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|GSA\/|DuckDuckGo|Ddg\/|musical_ly|trill|BytedanceWebview|Barcelona|LinkedInApp|Snapchat|Pinterest/;
+const OTROS_DE_IPHONE = /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|OPX\/|Brave|GSA\/|DuckDuckGo|Ddg\/|musical_ly|trill|BytedanceWebview|Barcelona|LinkedInApp|Snapchat|Pinterest/;
 
 /**
  * Los pasos de un iPhone, por la versión de Safari («Version/27.0»), o null si no es Safari o no la dice: ahí, primero
