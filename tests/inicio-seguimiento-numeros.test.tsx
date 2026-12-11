@@ -70,10 +70,24 @@ describe('Cómo va el estudio (5.7)', () => {
     expect(h).not.toContain('col-span');
     expect(h).not.toContain('grid-cols-2');
     expect(h).not.toContain('17rem');
-    // El letrero no ensancha su columna (su caja es un contenedor) y su letra no pasa de 13 ni de lo que cabe.
-    expect(h.match(/<span class="@container\/letrero w-full"><span data-letrero="" class="[^"]*text-\[min\(0\.8125rem,23cqi\)\]/g)).toHaveLength(3);
+    // Los otros dos letreros no ensanchan su columna (su caja es un contenedor) y su letra no pasa de 13 ni de lo que cabe.
+    expect(h.match(/<span class="@container\/letrero w-full"><span data-letrero="" class="[^"]*text-\[min\(0\.8125rem,23cqi\)\]/g)).toHaveLength(2);
     // Y el número, solo en el celular más angosto con la letra «Más grande», cede lo justo para que los tres quepan.
     expect(h.match(/<b class="[^"]*text-\[min\(1\.75rem,calc\(\(100cqi_-_1rem\)\/7\.75\)\)\][^"]*">/g)).toHaveLength(3);
+  });
+  it('«lugares tomados hoy» pide su ancho en un renglón, como el dibujo (120 de 30 a 390), sin quitárselo a los otros dos (Fable J3, fila 1)', () => {
+    const h = pinta({});
+    const [primero, ...otros] = [...h.matchAll(/<li[^>]*>(.*?)<\/li>/g)].map((m) => m[1]);
+    // Su letrero no va en un contenedor (que le quitaba el ancho a la columna: solo contaba «22 de 30»), va a 13 sin achicar
+    // (la columna ancha nunca mide menos de 4.7 veces su letra) y llena su columna (min-w-full), pero lo que pide no pasa de
+    // lo que deja a los otros dos 4.4 veces su letra para su palabra más larga, más los 8 entre columnas (8.15rem).
+    expect(primero).not.toContain('@container/letrero');
+    expect(primero).toMatch(/<span data-letrero="" class="block min-w-full @min-\[11rem\]:max-w-\[calc\(100cqi_-_8\.15rem\)\] text-\[0\.8125rem\] [^"]*">lugares tomados hoy<\/span>/);
+    for (const o of otros) expect(o).toContain('<span class="@container/letrero w-full">');
+    // En «Para seguimiento» y con dos o uno, ninguno pide su ancho: se reparten en partes iguales.
+    expect(html(<VistaSeguimiento datos={N} {...resto} />)).not.toContain('8.15rem');
+    expect(pinta({ lugares: null })).not.toContain('8.15rem');
+    expect(pinta({ cuentas: null, sinVenirDias: null })).not.toContain('8.15rem');
   });
   it('con dos o con uno, se reparten el ancho como «Para seguimiento»', () => {
     expect(pinta({ lugares: null })).toContain('--n:2');
@@ -81,12 +95,16 @@ describe('Cómo va el estudio (5.7)', () => {
     expect(pinta({ cuentas: null, sinVenirDias: null })).toContain('--n:1');
   });
   it('cada cuadro como los de «Para seguimiento»: 84 de alto, letrero de 13, 10 arriba y sin raya hasta pasar el ratón en computadora', () => {
-    const cuadros = (h: string) => [...h.matchAll(/<a [^>]*class="([^"]+)"[^>]*><b[^>]*>[^<]*<\/b> ?<span[^>]*><span data-letrero="" class="([^"]+)">/g)].map((m) => [m[1], m[2]]);
+    const cuadros = (h: string) => [...h.matchAll(/<a [^>]*class="([^"]+)"[^>]*><b[^>]*>[^<]*<\/b> ?(?:<span class="@container[^"]*">)?<span data-letrero="" class="([^"]+)">/g)].map((m) => [m[1], m[2]]);
     const numeros = cuadros(pinta({}));
     const seguimiento = cuadros(html(<VistaSeguimiento datos={N} {...resto} />));
     expect(numeros).toHaveLength(3);
-    expect(numeros).toEqual(seguimiento);
-    const [caja, letrero] = numeros[0];
+    // La caja, igual en los seis; el letrero, igual salvo el de los lugares, que pide su ancho (la prueba de arriba).
+    expect(numeros.map(([caja]) => caja)).toEqual(seguimiento.map(([caja]) => caja));
+    expect(numeros.slice(1)).toEqual(seguimiento.slice(1));
+    const quitaAncho = (l: string) => l.replace(' min-w-full @min-[11rem]:max-w-[calc(100cqi_-_8.15rem)] text-[0.8125rem]', ' text-[min(0.8125rem,23cqi)]');
+    expect(quitaAncho(numeros[0][1])).toBe(seguimiento[0][1]);
+    const [caja, letrero] = numeros[1];
     expect(caja).toContain('pt-2.5');
     expect(caja).toContain('min-h-21');
     expect(letrero).toContain('text-[min(0.8125rem,23cqi)]');
