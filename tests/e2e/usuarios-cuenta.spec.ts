@@ -162,6 +162,9 @@ test.describe('La cuenta de una persona', () => {
     const DIRECCION = /\/panel\/usuarios\?puesto=recepcion$/;
     await visit(page, '/panel/usuarios?puesto=recepcion');
     await sinHuesos(page);
+    // La lista llega con su entrada (`.rise`: sube 8 px, con su retraso): se mide ya quieta. A media entrada, el renglón va 8 px
+    // más abajo que detrás de la hoja, donde la lista no vuelve a entrar (falló así en la CI: 250 contra 242).
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => undefined))));
     const persona = page.getByRole('list', { name: 'Personas del equipo' }).getByRole('link', { name: new RegExp(`Rita ${sufijo(info.project.name)}`) });
     await persona.scrollIntoViewIfNeeded();
     await page.evaluate(() => window.scrollBy(0, 120));
