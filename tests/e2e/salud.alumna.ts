@@ -74,7 +74,7 @@ test('Tu salud: llenarla, guardarla con su permiso y borrarla', async ({ page, c
     await expect(tuSalud.getByText(/^Nos diste tu permiso el \d+ de \w+ de \d{4}\.$/)).toBeVisible();
     await expect(lesion.getByRole('button', { name: 'Sí' })).toHaveAttribute('aria-pressed', 'true');
     await expect(tuSalud.getByLabel('Cuéntanos cuál')).toHaveValue('Rodilla derecha');
-    // El celular de México, sin la lada (como en Mis datos): a 390 px con «+52» no cabía.
+    // En el campo, el celular de México va sin la lada: a 390 px con «+52» no cabía.
     await expect(tuSalud.getByLabel('Su celular')).toHaveValue('998 310 2244');
   });
 
@@ -173,6 +173,25 @@ test.describe('la dirección /cuenta/salud en celular, con Sofía', () => {
     await expect(page.locator('form#tu-salud')).toHaveCount(1);
     await expect(page.getByRole('link', { name: 'Regresar a Mis datos' })).toHaveAttribute('href', '/cuenta/datos');
     await revisarAccesibilidad(page);
+  });
+
+  // D-60 (A4): en una pieza de menos de 310 px «lesión o molestia?» no cabía junto a «No / Sí».
+  test('«No / Sí»: a 390 junto a la pregunta; a 360, abajo y al centro', async ({ page }) => {
+    test.skip(esComputadora(page), 'Solo en celular');
+    await visit(page, '/cuenta/salud');
+    await expect(page.getByText('Tu contacto de emergencia', { exact: true })).toBeVisible();
+    const pregunta = page.locator('main').getByText('¿Tienes alguna lesión o molestia?', { exact: true });
+    const botones = page.locator('main').getByRole('group', { name: '¿Tienes alguna lesión o molestia?' });
+    const cajas = async () => ({ p: (await pregunta.boundingBox())!, b: (await botones.boundingBox())! });
+    await expect(pregunta).toHaveCSS('text-wrap-style', 'balance');
+    const a390 = await cajas();
+    expect(a390.b.x).toBeGreaterThan(a390.p.x + a390.p.width);
+    expect(a390.b.y + a390.b.height / 2).toBeCloseTo(a390.p.y + a390.p.height / 2, 0);
+    await page.setViewportSize({ width: 360, height: 800 });
+    const a360 = await cajas();
+    expect(a360.b.y).toBeCloseTo(a360.p.y + a360.p.height + 10, 0);
+    // Al centro de la pieza (la pregunta la llena a lo ancho).
+    expect(a360.b.x + a360.b.width / 2).toBeCloseTo(a360.p.x + a360.p.width / 2, 0);
   });
 
   // C8 (cuenta-17): a 360, en dos columnas, «Laura Martínez» y «998 000 0000» se cortaban. Sin lugar, uno debajo del otro.

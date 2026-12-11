@@ -45,7 +45,7 @@ export function ConoceteForm({ formId, initial, error, consentText, onSubmit, cl
   const [injury, setInjury] = useState(start.injury);
   const [pregnant, setPregnant] = useState<boolean | null>(start.pregnant);
   const [emergencyName, setEmergencyName] = useState(initial?.emergencyName ?? '');
-  // Como en Mis datos: el de México sin la lada (con «+52» no cabía a 390 px); el de otro país, con la suya. Al guardar,
+  // El de México sin la lada, como se escribe en Mis datos (con «+52» no cabía a 390 px); el de otro país, con la suya. Al guardar,
   // el servidor lo vuelve a escribir completo («+52 998 310 2244»).
   const [emergencyPhone, setEmergencyPhone] = useState(initial?.emergencyPhone ? displayPhone(initial.emergencyPhone) : '');
   // El permiso empieza siempre sin marcar, también al actualizar: cada vez que guarda, lo confirma.
@@ -93,7 +93,7 @@ export function ConoceteForm({ formId, initial, error, consentText, onSubmit, cl
           <span aria-hidden className="grid size-5 shrink-0 place-items-center text-em">
             <Smartphone className="size-[17px]" strokeWidth={1.6} />
           </span>
-          ¿A quién le avisamos en una emergencia?
+          Tu contacto de emergencia
         </legend>
         {/* `.dos` de linea.css: dos columnas con 12 px. Cada campo deja 40 px de relleno, y «Laura Martínez» o «998 000 0000»
             piden unos 110 px de letra: con menos de 315 px para los dos (375 o menos de pantalla), uno debajo del otro (C8 cuenta-17). */}
