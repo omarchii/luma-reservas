@@ -90,6 +90,10 @@ function useGuardado(dia: string, open: boolean, onOpenChange: (open: boolean) =
   return [guardado, () => ((seVa.current || abrio?.isConnected === false) && ligaDelDia(document, dia)) || true];
 }
 
+/**
+ * «¿Cerrar el …?», sin ✕ como la de volver a abrir (DESIGN_RULES §6; decisión del usuario del 2026-12-11): se sale con «No,
+ * dejarlo abierto», Esc, tocando afuera o bajándola.
+ */
 function Cerrar({ dia, open, onOpenChange }: Abierta & { dia: string }) {
   const { ventana } = useContextoDeClases();
   const [guardado, finalFocus] = useGuardado(dia, open, onOpenChange);
@@ -97,7 +101,7 @@ function Cerrar({ dia, open, onOpenChange }: Abierta & { dia: string }) {
   // Se lee al abrir, no se toma de la pantalla: pudo cambiar. Cada apertura nace de nuevo (`key={vez}`, `hojas.tsx`).
   const lectura = useLectura(`${dia}|${intento}`, () => diaAction(dia));
   return (
-    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} icono={<Lock />} titulo={tituloCerrar(dia, ventana.hoy)} botones={null}>
+    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} sinCerrar icono={<Lock />} titulo={tituloCerrar(dia, ventana.hoy)} botones={null}>
       {!lectura || lectura.tipo === 'cargando' ? (
         <Forma renglones={3} alto={48} />
       ) : lectura.tipo === 'error' ? (
