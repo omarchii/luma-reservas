@@ -56,6 +56,8 @@ test.describe('Tableta (D-58)', () => {
     // no tiene liga en el horario, y reservar otra aquí cambiaría lo que cuentan las demás pruebas de Sofía.
   });
 
+  /** La manija (en una hoja que no se cierra, como Conócete, también se ve, pero no arrastra). */
+  const manija = (hoja: Locator) => hoja.locator('> div[aria-hidden].touch-none');
   /** La ventana al centro: 520 de ancho, el mismo aire arriba y abajo, 32/36/28 de relleno, las cuatro esquinas de 24 y sin manija. */
   async function esVentana(page: Page, hoja: Locator) {
     const { width, height } = page.viewportSize()!;
@@ -67,7 +69,7 @@ test.describe('Tableta (D-58)', () => {
     expect(h.height).toBeLessThanOrEqual(height * 0.9 + 1);
     await expect(hoja).toHaveCSS('padding', '32px 36px 28px');
     await expect(hoja).toHaveCSS('border-radius', '24px');
-    await expect(hoja.locator('div[aria-hidden].cursor-grab')).toBeHidden();
+    await expect(manija(hoja)).toBeHidden();
   }
   /** La hoja de celular: pegada abajo, de orilla a orilla, con su manija. */
   async function esHoja(page: Page, hoja: Locator) {
@@ -75,7 +77,7 @@ test.describe('Tableta (D-58)', () => {
     await expect.poll(async () => (await caja(hoja)).y + (await caja(hoja)).height).toBeCloseTo(height, 0);
     expect(await caja(hoja)).toMatchObject({ x: 0, width });
     await expect(hoja).toHaveCSS('border-radius', '24px 24px 0px 0px');
-    await expect(hoja.locator('div[aria-hidden].cursor-grab')).toBeVisible();
+    await expect(manija(hoja)).toBeVisible();
   }
 
   test('de 600 a 1023 la hoja de Entrar es una ventana de 520 al centro y el código va en 376; a 599 y 390, la hoja de abajo', async ({ page }) => {
