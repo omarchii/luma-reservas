@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { CampanaPc } from '@/components/alumna/avisos/campana';
+import { CabeceraCelular } from '@/components/alumna/cabecera';
 import { CabeceraCel } from '@/components/alumna/cabecera-cel';
 import { ET } from '@/components/alumna/et';
 import { TuPaqueteBoleto } from '@/components/alumna/paquetes/boleto';
@@ -10,6 +11,7 @@ import { VerMovimientos } from '@/components/alumna/paquetes/movimientos';
 import { PlanesLista } from '@/components/alumna/paquetes/planes-lista';
 import { AppColumns } from '@/components/alumna/shell';
 import { db } from '@/db';
+import { PAQUETES_DESDE_MIS, vieneDeMisClases } from '@/lib/alumna/mis-clases-vista';
 import { loadMovimientos } from '@/lib/alumna/movimientos';
 import { hasTakenClass, loadPlans } from '@/lib/alumna/precios';
 import { getAlumna } from '@/lib/alumna/session';
@@ -21,7 +23,7 @@ export const metadata: Metadata = { title: 'Paquetes' };
  * Paquetes (spec, sección 5; Qfe894A7… v3, grupo B): tu paquete en el boleto, con lo que puede hacer en su pie, y lo
  * que vende el estudio, sin comprar (el 3 agrega la compra, «Regala clases» y «Actívala aquí»).
  */
-export default async function PaquetesPage({ searchParams }: { searchParams: Promise<{ ver?: string }> }) {
+export default async function PaquetesPage({ searchParams }: { searchParams: Promise<{ ver?: string; de?: string | string[] }> }) {
   const alumna = await getAlumna();
   // Sin cuenta, primero Entrar y de regreso aquí. Con un paso pendiente, lo hace el layout.
   if (!alumna) redirect(`/entrar?volver=${encodeURIComponent('/paquetes')}`);
@@ -30,7 +32,11 @@ export default async function PaquetesPage({ searchParams }: { searchParams: Pro
   const rules = tu.rules;
   const plans = await loadPlans(db, { trial: !taken });
   const nada = tu.t.kind === 'sin';
-  const { ver } = await searchParams;
+  const { ver, de } = await searchParams;
+  // B9 (3e): llegó desde Mis clases. En celular la cabecera lleva la flecha que regresa; «Ver movimientos» y su cierre
+  // conservan el `de` para que la flecha siga ahí al volver.
+  const desdeMis = vieneDeMisClases(de);
+  const vista = desdeMis ? { ...tu.vista, pie: tu.vista.pie.map((a) => (a.href.startsWith('/paquetes?') ? { ...a, href: `${a.href}&de=mis-clases` } : a)) } : tu.vista;
   // «Ver movimientos» (tarea 20): solo se lee cuando se abre. Sin paquete no hay pie, así que no se abre.
   const movimientos = ver === 'movimientos' && !nada ? await loadMovimientos(db, alumna.id, now) : null;
   return (
@@ -43,7 +49,7 @@ export default async function PaquetesPage({ searchParams }: { searchParams: Pro
             <h2 id="rail-paquete" className={`font-sans ${ET}`}>
               Tu paquete
             </h2>
-            <TuPaqueteBoleto vista={tu.vista} />
+            <TuPaqueteBoleto vista={vista} />
           </section>
           {/* El 3 pone aquí «Regala clases» y «¿Te regalaron una? Actívala aquí» (`regala2c`). */}
           <section aria-labelledby="rail-saber" className="flex flex-col gap-3">
@@ -55,7 +61,7 @@ export default async function PaquetesPage({ searchParams }: { searchParams: Pro
         </>
       }
     >
-      <CabeceraCel />
+      {desdeMis ? <CabeceraCelular href="/mis-clases" label="Regresar a Mis clases" /> : <CabeceraCel />}
       {/* Computadora: el renglón del título, con la campana al final (`ponCamp` del diseño). */}
       <header className="hidden lg:flex lg:items-end lg:justify-between lg:gap-4">
         <div className="flex flex-col gap-1.5">
@@ -66,7 +72,7 @@ export default async function PaquetesPage({ searchParams }: { searchParams: Pro
       </header>
       <h1 className="sr-only lg:hidden">Paquetes</h1>
       <section aria-label="Tu paquete" className="lg:hidden">
-        <TuPaqueteBoleto vista={tu.vista} />
+        <TuPaqueteBoleto vista={vista} />
       </section>
       <section aria-labelledby="mas-clases" className="flex flex-col gap-3 lg:hidden">
         <div className="flex flex-col gap-1">
@@ -88,7 +94,7 @@ export default async function PaquetesPage({ searchParams }: { searchParams: Pro
       <div className="hidden lg:block">
         <PaquetesElige plans={plans} />
       </div>
-      {movimientos ? <VerMovimientos resumen={tu.vista.resumen} grupos={movimientos.grupos} /> : null}
+      {movimientos ? <VerMovimientos resumen={tu.vista.resumen} grupos={movimientos.grupos} volver={desdeMis ? PAQUETES_DESDE_MIS : '/paquetes'} /> : null}
     </AppColumns>
   );
 }

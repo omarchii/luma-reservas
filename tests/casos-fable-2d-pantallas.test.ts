@@ -374,7 +374,7 @@ describe('congelar: fechas en el borde', () => {
     expect(await mensaje(pedirPausa(db, sofia, { packageId: a, fromDate: '2026-12-24', toDate: '2026-12-27', reason: 'viaje' }, pasada))).toBe('Tu paquete ya venció, así que no se puede pausar.');
     expect(await db.select().from(freezeRequest)).toEqual([]);
     const v = await pantallas(pasada);
-    expect(vacio(v.mis, v.today)).toMatchObject({ texto: 'Tu paquete venció el 23 de diciembre.', accion: { label: 'Ver paquetes', href: '/paquetes' } });
+    expect(vacio(v.mis, v.today)).toMatchObject({ texto: 'Tu paquete venció el 23 de diciembre.', accion: { label: 'Ver paquetes', href: '/paquetes?de=mis-clases' } });
   });
 
   it('con la página abierta desde ayer, un rango que empieza ayer se ve bien en el resumen pero el servidor pide fechas de hoy en adelante', async () => {

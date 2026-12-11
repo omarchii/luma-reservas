@@ -75,6 +75,29 @@ test.describe('Paquetes, con quien ya tomó clase', () => {
     await expect(page).toHaveURL(/\/paquetes$/);
     await expect(tuPaquete(page).getByRole('link', { name: 'Ver movimientos' })).toBeFocused();
   });
+
+  // B9 (3e): Paquetes abierta desde Mis clases. En celular, la cabecera lleva la flecha que regresa a Mis clases (con LÜMA
+  // y la campana); «Ver movimientos» y su cierre conservan de dónde vino. Entrando por la barra, la cabecera de siempre.
+  test('desde Mis clases: la flecha que regresa, también después de «Ver movimientos»', async ({ page }) => {
+    const flecha = page.getByRole('link', { name: 'Regresar a Mis clases' }).filter({ visible: true });
+    await visit(page, '/paquetes');
+    await expect(flecha).toHaveCount(0);
+    await visit(page, '/paquetes?de=mis-clases');
+    if (esComputadora(page)) {
+      await expect(flecha).toHaveCount(0);
+      return;
+    }
+    await expect(flecha).toHaveAttribute('href', '/mis-clases');
+    await expect(page.locator('[aria-label^="Tus avisos"]').filter({ visible: true })).toHaveCount(1);
+    await tuPaquete(page).getByRole('link', { name: 'Ver movimientos' }).click();
+    const hoja = page.getByRole('dialog', { name: /movimientos/ });
+    await expect(hoja.getByText('Tus movimientos.')).toBeVisible();
+    await hoja.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page).toHaveURL(/\/paquetes\?de=mis-clases$/);
+    await expect(flecha).toHaveAttribute('href', '/mis-clases');
+    await flecha.click();
+    await expect(page).toHaveURL(/\/mis-clases$/);
+  });
 });
 
 // `congela-revision` (scripts/e2e-prepare.ts) reservó una clase y la canceló a tiempo: «Sáb 21 nov, 1:37 PM · regresó a tu

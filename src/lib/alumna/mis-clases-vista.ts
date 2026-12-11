@@ -298,7 +298,15 @@ export function reservaDesde(paquetes: Pick<MiPaquete, 'pausa' | 'enFila' | 'sta
 /** «mañana, martes 8» o «el martes 8», con el formato de las fechas de la spec 2A (2026-12-05). */
 const desdeTexto = (date: string, today: string) => `${date === addDays(today, 1) ? 'mañana, ' : 'el '}${DIAS[weekdayOf(date)]} ${Number(date.slice(8))}`;
 
-const VER_PAQUETES = { label: 'Ver paquetes', href: '/paquetes' };
+/**
+ * Paquetes abierta desde Mis clases (B9 del 3e): la misma página, con la flecha que regresa a Mis clases en celular.
+ * La dirección lo dice, para que se vea igual desde que llega del servidor.
+ */
+export const PAQUETES_DESDE_MIS = '/paquetes?de=mis-clases';
+/** `?de=` de Paquetes: solo un valor, y solo «mis-clases». */
+export const vieneDeMisClases = (de: string | string[] | undefined) => de === 'mis-clases';
+
+const VER_PAQUETES = { label: 'Ver paquetes', href: PAQUETES_DESDE_MIS };
 const VER_HORARIO = { label: 'Ver el horario', href: '/' };
 
 type ConReglas = Pick<MisClases, 'sinPaquete' | 'vencio' | 'paquetes'> & { reglas?: Pick<MisClases['reglas'], 'abreDias'>; abiertos?: readonly string[] };
