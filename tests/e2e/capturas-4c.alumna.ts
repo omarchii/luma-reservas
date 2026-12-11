@@ -266,6 +266,45 @@ test.describe('a 1024, con Sofía', () => {
   });
 });
 
+test.describe('a 1440, con Sofía', () => {
+  test.use({ storageState: ALUMNA });
+
+  test('Mis clases', async ({ page }, info) => {
+    solo(info, 'alumna-computadora');
+    await ancho(page, 1440);
+    await visit(page, '/mis-clases');
+    await foto(page, 'mis-clases');
+  });
+});
+
+// --- Varios paquetes con pausa o revisión (B2 y D-63): el boleto de Paquetes y Mis clases ---
+
+// `cap4c-<caso>` (scripts/e2e-prepare.ts, solo con CAPTURAS). En celular, a 390 (y el primero a 360 y 768); en computadora, a
+// 1280 (y el primero a 1024 y 1440). «tres» es el más largo: la tercera tarjeta queda bajo la pantalla y se recorre.
+for (const [caso, que] of [
+  ['revision', 'uno en pausa y otro en revisión'],
+  ['dospausas', 'los dos en pausa'],
+  ['luego', 'el único que corre, en pausa, y otro que empieza después'],
+  ['tres', 'tres: pausa, revisión y pausa'],
+  ['ilimitado', 'el Ilimitado en pausa y otro que corre'],
+  ['verano', 'un nombre sin número y otro largo'],
+] as const) {
+  test(`varios paquetes: ${que}`, async ({ browser }, info) => {
+    const compu = info.project.name === 'alumna-computadora';
+    const page = await entrarComo(browser, info, `cap4c-${caso}@prueba.mx`, compu ? { width: 1280, height: 800 } : { width: 390, height: 844 });
+    const anchos = caso !== 'revision' ? [compu ? 1280 : 390] : compu ? [1280, 1024, 1440] : [390, 360, 768];
+    for (const w of anchos) {
+      if (w !== page.viewportSize()!.width) await ancho(page, w);
+      await visit(page, '/paquetes');
+      await expect(page.getByText(/^en \d paquetes$|^y 1 paquete más$/).filter({ visible: true }).first()).toBeVisible();
+      await foto(page, `varios-${caso}-paquetes`);
+      await visit(page, '/mis-clases');
+      await foto(page, `varios-${caso}-mis-clases`);
+    }
+    await page.close();
+  });
+}
+
 test.describe('a 1024, con su lugar liberado', () => {
   test.use({ storageState: OFERTA_COMPU });
 
@@ -292,3 +331,15 @@ test('a 1440, Congelar', async ({ browser }, info) => {
   await page.close();
 });
 
+test('a 1440, el aviso de «Listo» de Mis clases', async ({ browser }, info) => {
+  solo(info, 'alumna-computadora');
+  const page = await entrarComo(browser, info, 'misclases-compu@prueba.mx', { width: 1440, height: 900 });
+  await visit(page, '/mis-clases');
+  // Cancela la última, a tiempo: el aviso va al centro de la columna de las clases.
+  await page.getByRole('link', { name: /^Cancelar tu clase del? / }).last().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Sí, cancelar' }).click();
+  await expect(page.locator('[data-aviso]')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await foto(page, 'cancelar-hecho');
+  await page.close();
+});
