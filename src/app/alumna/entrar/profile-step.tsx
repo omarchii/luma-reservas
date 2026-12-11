@@ -1,11 +1,11 @@
 'use client';
 
-import { ArrowLeft, Cake, Smartphone, User } from 'lucide-react';
+import { Cake, Smartphone, User } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AButton } from '@/components/alumna/button';
 import { ASinInternet } from '@/components/alumna/button-error';
 import { AConsent } from '@/components/alumna/consent';
-import { CountryList } from '@/components/alumna/country-list';
+import { CountryList, RegresarDePaises } from '@/components/alumna/country-list';
 import { AField, AFieldError, AInput, A_SELECT } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
 import { APhoneField } from '@/components/alumna/phone-field';
@@ -105,14 +105,7 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
           }}
         >
           <ASheetHeader step={<AStepHeader n={step.n} of={step.of} name={step.name} />} title="¿De dónde es tu número?" />
-          <button
-            type="button"
-            aria-label="Regresar a tus datos"
-            onClick={() => setView('datos')}
-            className="grid size-11 shrink-0 place-items-center self-start rounded-full border border-(--a-field) bg-(--a-card) text-ink outline-none transition-colors hover:border-ink focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none"
-          >
-            <ArrowLeft aria-hidden className="size-[18px]" strokeWidth={1.6} />
-          </button>
+          <RegresarDePaises label="Regresar a tus datos" onClick={() => setView('datos')} />
           <CountryList options={options} selected={country} onPick={pickCountry} variant="hoja" />
         </div>
       ) : (
