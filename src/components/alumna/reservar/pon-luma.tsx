@@ -77,7 +77,7 @@ export function PasosLista({ pasos }: { pasos: Paso[] }) {
           </i>
           <span className="flex min-w-0 flex-1 flex-col">
             <span>{p.que}</span>
-            <span className="text-sm text-balance text-(--a-txt2)">{p.donde}</span>
+            <span className="text-sm leading-[1.45] text-balance text-(--a-txt2)">{p.donde}</span>
           </span>
           <p.icon aria-hidden className="size-5 shrink-0 text-(--a-txt2)" strokeWidth={1.6} />
         </li>
