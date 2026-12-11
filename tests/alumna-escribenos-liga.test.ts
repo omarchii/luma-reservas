@@ -4,7 +4,7 @@ import { setting } from '@/db/schema';
 import { createTestDb } from './helpers/db';
 
 // /escribenos: a dónde lleva «Escríbenos» desde una pantalla que se abre con o sin cuenta (la 404). Ver su route.ts.
-const state = vi.hoisted(() => ({ alumna: null as { id: string } | null }));
+const state = vi.hoisted(() => ({ alumna: null as { id: string; firstTime: { key: string; name: string; n: number; of: number } | null; textosPendientes: boolean } | null }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/alumna/session', () => ({ getAlumna: async () => state.alumna }));
 
@@ -34,8 +34,21 @@ const guardarWhatsapp = (whatsapp: string) => db.insert(setting).values({ key: '
 
 describe('la liga «Escríbenos» de una pantalla sin cuenta', () => {
   it('con sesión, a Escríbenos de su cuenta', async () => {
-    state.alumna = { id: 'a' };
+    state.alumna = { id: 'a', firstTime: null, textosPendientes: false };
     expect(await destino()).toContain(';/cuenta/escribenos;');
+  });
+
+  // Su cuenta la mandaría a terminar el paso pendiente (o a /textos) en vez de abrir la ayuda: como sin sesión.
+  it('con la cuenta a medias (le falta Tus datos o Conócete), al WhatsApp', async () => {
+    await guardarWhatsapp('521234567890');
+    state.alumna = { id: 'a', firstTime: { key: 'datos', name: 'Tus datos', n: 1, of: 2 }, textosPendientes: false };
+    expect(await destino()).toContain(';https://wa.me/521234567890?text=Hola.%20;');
+  });
+
+  it('con Términos o Privacidad por aceptar, al WhatsApp', async () => {
+    await guardarWhatsapp('521234567890');
+    state.alumna = { id: 'a', firstTime: null, textosPendientes: true };
+    expect(await destino()).toContain(';https://wa.me/521234567890?text=Hola.%20;');
   });
 
   it('sin sesión, al WhatsApp del estudio con el saludo ya escrito', async () => {
