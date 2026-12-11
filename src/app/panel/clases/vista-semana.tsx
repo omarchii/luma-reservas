@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button';
 import { addDays, timeLabel, weekdayOf } from '@/lib/booking/time';
 import { TURNOS, type Turno } from '@/lib/booking/turno';
 import type { ClaseDeLaSemana, DiaDeLaSemana, SemanaEquipo } from '@/lib/equipo/semana';
-import { DIAS_CORTOS, elDia, estadoDelDia, puedeAbrirClases } from '@/lib/panel/clases/dia';
+import { DIAS_CORTOS, cierreDelDia, elDia, estadoDelDia, puedeAbrirClases } from '@/lib/panel/clases/dia';
 import { hrefClases, lunesDe } from '@/lib/panel/clases/direccion';
 import {
   EN_LA,
@@ -503,7 +503,9 @@ function PieDelDia({ d, pasada, sinAbrir }: { d: DiaDeLaSemana; pasada: boolean;
   const { abrir } = useHojasDeClases();
   const { permisos, ventana } = useContextoDeClases();
   const marco = 'mt-auto min-h-[2.375rem] border-t border-line px-0.5 pt-2.5 text-[0.8125rem] leading-[1.3] text-muted-ink';
-  if (sinAbrir && d.abreEl)
+  // Cerrado completo, aún sin abrir: «Cerrado» va solo, como en su día, que tampoco ofrece abrirlo.
+  const cerrado = cierreDelDia(d.clases) === 'dia' && !d.clases.some((c) => c.status === 'programada');
+  if (sinAbrir && d.abreEl && !cerrado)
     return (
       <footer className={cn(marco, 'flex flex-col items-start gap-1')}>
         <p className="flex items-start gap-[0.3125rem]">
