@@ -36,6 +36,8 @@ type Props = {
   describedBy?: string;
   /** Qué decir si se intenta guardar pasado del límite. Por omisión, "Acórtalo para que quepa en tu página." */
   overMessage?: string;
+  /** Lo que oye el lector al pasarse del límite. Por omisión, "Lo que sobra no cabe en tu página." */
+  overAnnounce?: string;
   /** Clases de la etiqueta; p. ej. `sr-only` cuando un encabezado de columna ya la dice en pantalla. */
   labelClassName?: string;
   placeholder?: string;
@@ -65,6 +67,7 @@ export function LimitedField({
   busy,
   describedBy: extraDescribedBy,
   overMessage = OVER_LIMIT,
+  overAnnounce,
   labelClassName,
   placeholder,
   quiet,
@@ -134,7 +137,7 @@ export function LimitedField({
         <Label htmlFor={id} className={labelClassName}>
           {label}
         </Label>
-        {showCount && <LimitRing id={`${id}-count`} text={value} max={max} className="ml-auto" />}
+        {showCount && <LimitRing id={`${id}-count`} text={value} max={max} overAnnounce={overAnnounce} className="ml-auto" />}
       </div>
       {hint && (
         <p id={`${id}-hint`} className="text-base text-muted-foreground [overflow-wrap:anywhere]">

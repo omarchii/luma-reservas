@@ -14,10 +14,9 @@ import { YA_NO_HACE_FALTA } from '@/lib/equipo/inicio/textos';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { diaDeLaClase } from '@/lib/panel/reservar';
 import { noSeEnteroAction, yaSeEnteroAction } from './actions';
-import { loQuePaso, noSeGuardo } from './hojas-textos';
-import { LeyendoHoja, useALaVista, useLeerAlAbrir, useUltima } from './piezas-de-hoja';
+import { loQuePaso, noSeGuardo, noSupimos } from './hojas-textos';
+import { LeyendoHoja, esperar, useALaVista, useLeerAlAbrir, useUltima } from './piezas-de-hoja';
 import { TelefonoDeHoja } from './telefono-de-hoja';
-import { textoDeTarjeta } from './te-esperan-textos';
 
 export type TarjetaNoSeEntero = Extract<Tarjeta, { tipo: 'no_se_entero' }>;
 type Acciones = { leer: typeof noSeEnteroAction; enterada: typeof yaSeEnteroAction };
@@ -36,13 +35,13 @@ type Props = {
 };
 
 /**
- * «Natalia no se ha enterado de la cancelación» (spec, sección 6): qué pasó con su clase, su teléfono y «Ya se enteró». Sin
+ * «Natalia no se ha enterado» (spec, sección 6): qué pasó con su clase, su teléfono y «Ya se enteró». Sin
  * página propia en el dibujo: la hoja de cumpleaños que no viene (p3 y p4) con el boleto de cancelar una clase (p9 y p10).
- * El título es el de su tarjeta. El teléfono lo manda el servidor a quien puede tener la tarjeta (spec, 5.2 y 9), aunque no
+ * De qué no se ha enterado lo dice el boleto. El teléfono lo manda el servidor a quien puede tener la tarjeta (spec, 5.2 y 9), aunque no
  * tenga `alumnas.ver`.
  */
 export function HojaNoSeEntero({ tarjeta, conApellido, ahora, alCerrar, alQuitar, acciones = ACCIONES }: Props) {
-  const ultima = useUltima(tarjeta && { t: tarjeta, titulo: textoDeTarjeta(tarjeta, ahora, conApellido).que });
+  const ultima = useUltima(tarjeta && { t: tarjeta, titulo: `${conApellido ? `${tarjeta.alumna.name} ${tarjeta.alumna.lastName}` : tarjeta.alumna.name} no se ha enterado` });
   const alumna = ultima?.valor.t.alumna;
   return (
     <HojaD33
@@ -90,15 +89,15 @@ function ContenidoNoSeEntero({ t, titulo, ahora, acciones, alCerrar, alQuitar }:
     ocupada.current = true;
     setGuardando(true);
     setError(null); // Dos fallos seguidos con el mismo texto se vuelven a mecer y a anunciar.
-    // Si rechaza, no hubo respuesta: no se dice que se guardó. Si sí, el siguiente intento da `hecho: false` y la tarjeta se va.
-    const r = await acciones.enterada({ avisoId: t.avisoId }).catch(() => null);
+    // Sin respuesta (null) no se dice que se guardó. Si sí, el siguiente intento da `hecho: false` y la tarjeta se va.
+    const r = await esperar(acciones.enterada({ avisoId: t.avisoId }));
     if (r?.ok) {
       if (r.data.hecho) avisarListo('Listo.');
       return alQuitar(); // Sigue ocupada: mientras baja, el botón no cambia.
     }
     ocupada.current = false;
     const mensaje = r?.message ?? NETWORK_ERROR;
-    if (!aLaVista.current) return void toast.error(noSeGuardo(t.alumna.name, mensaje));
+    if (!aLaVista.current) return void toast.error(r ? noSeGuardo(t.alumna.name, mensaje) : noSupimos(t.alumna.name));
     setGuardando(false);
     setError(mensaje);
   };

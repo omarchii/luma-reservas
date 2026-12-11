@@ -3,25 +3,26 @@
 import { Calendar, CircleAlert, MessageSquare, RefreshCw } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { contestarPausaAction, pausasAction } from '@/app/panel/pausas/actions';
+import { contestarPausaAction, pausaAction } from '@/app/panel/pausas/actions';
 import { Copo } from '@/components/alumna/copo';
+import { limitState } from '@/components/kit/limit-ring';
 import { LimitedField } from '@/components/limited-field';
 import { Hueso } from '@/components/panel/forma';
 import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, HojaD33, NumeroGrande, NumerosGrandes, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
-import type { FreezeForTeam } from '@/lib/booking/freeze-list';
 import { addDays, daysBetween } from '@/lib/booking/time';
 import type { Tarjeta } from '@/lib/equipo/inicio/te-esperan';
 import { NOTA_PAUSA_MAX } from '@/lib/equipo/inicio/textos';
+import type { PausaPorContestar } from '@/lib/equipo/pausas';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { diaMesLargo } from '@/lib/alumna/mis-clases-textos';
-import { YA_NO_ESPERA, clasesQueRegresan, cuandoLaPidio, diasDePausa, fechaCorta, listoAceptada, listoNoSePudo, motivoDePausa, noSeContesto, quePaquete, venceHoy } from './hojas-textos';
-import { LeyendoHoja, useALaVista, useLeerAlAbrir, useUltima } from './piezas-de-hoja';
+import { YA_NO_ESPERA, clasesQueRegresan, cuandoLaPidio, diasDePausa, fechaCorta, listoAceptada, listoNoSePudo, motivoDePausa, noSeContesto, noSupimos, quePaquete, venceHoy } from './hojas-textos';
+import { LeyendoHoja, esperar, useALaVista, useLeerAlAbrir, useUltima } from './piezas-de-hoja';
 
 export type TarjetaPausa = Extract<Tarjeta, { tipo: 'pausa' }>;
-type Acciones = { leer: () => ReturnType<typeof pausasAction>; contestar: typeof contestarPausaAction };
-const ACCIONES: Acciones = { leer: () => pausasAction(), contestar: contestarPausaAction };
+type Acciones = { leer: typeof pausaAction; contestar: typeof contestarPausaAction };
+const ACCIONES: Acciones = { leer: pausaAction, contestar: contestarPausaAction };
 
 type Props = {
   /** La que se tocó; null, cerrada. Siempre montada: Base UI no anima lo que nace abierto. */
@@ -66,18 +67,19 @@ type PropsContenido = { t: TarjetaPausa; nombre: string; ahora: Date; acciones: 
 function ContenidoPausa({ t, nombre, ahora, acciones, alCerrar, alQuitar }: PropsContenido) {
   const zona = useRef<HTMLDivElement>(null);
   const aLaVista = useALaVista();
-  const lectura = useLeerAlAbrir(acciones.leer, zona);
+  const leer = () => acciones.leer({ requestId: t.id });
+  const lectura = useLeerAlAbrir(leer, zona);
   // Vuelta a leer tras un «no se pudo»: pudo cambiar mientras la hoja estaba abierta.
-  const [otraVez, setOtraVez] = useState<FreezeForTeam | null>(null);
-  const p = otraVez ?? lectura.datos?.find((x) => x.id === t.id) ?? null;
+  const [otraVez, setOtraVez] = useState<PausaPorContestar | null>(null);
+  const p = otraVez ?? lectura.datos;
   const [paso, setPaso] = useState<'ver' | 'no'>('ver');
   const [nota, setNota] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<{ mensaje: string; enLaNota: boolean } | null>(null);
   const ocupada = useRef(false);
 
-  // Se leyó y ya no está entre las que esperan respuesta.
-  const yaNoEspera = lectura.datos !== null && p === null;
+  // Se leyó y ya no espera respuesta.
+  const yaNoEspera = lectura.listo && p === null;
   const salir = useRef(() => {});
   useEffect(() => {
     salir.current = () => {
@@ -109,21 +111,20 @@ function ContenidoPausa({ t, nombre, ahora, acciones, alCerrar, alQuitar }: Prop
     ocupada.current = true;
     setGuardando(true);
     setError(null); // Dos fallos seguidos con el mismo texto se vuelven a mecer y a anunciar.
-    // Si rechaza, no hubo respuesta: pudo guardarse o no. El siguiente intento lo dice («ya no espera respuesta»).
-    const r = await acciones.contestar({ requestId: t.id, accept, ...(accept ? {} : { note: nota }) }).catch(() => null);
+    // Sin respuesta (null) pudo guardarse o no: el siguiente intento lo dice («ya no espera respuesta»).
+    const r = await esperar(acciones.contestar({ requestId: t.id, accept, ...(accept ? {} : { note: nota }) }));
     if (r?.ok) {
       avisarListo(r.data.status === 'aceptada' && p.alAceptar ? listoAceptada(nombre, p.alAceptar, r.data.regresaron) : listoNoSePudo(nombre));
       return alQuitar(); // Sigue ocupada: mientras baja, el botón no cambia.
     }
     const enLaNota = !!r && r.field === 'note';
     // No se pudo: se vuelve a leer, por si otra persona ya la contestó, ella la quitó o ya no se puede aceptar.
-    const nuevas = r && !enLaNota ? await acciones.leer().catch(() => null) : null;
-    const sigue = nuevas?.ok ? nuevas.data.find((x) => x.id === t.id) : null;
-    if (sigue === undefined) return salir.current();
+    const ahoraEs = r && !enLaNota ? await esperar(leer()) : null;
+    if (ahoraEs?.ok && !ahoraEs.data) return salir.current();
     ocupada.current = false;
     const mensaje = r?.message ?? NETWORK_ERROR;
-    if (!aLaVista.current) return void toast.error(noSeContesto(nombre, mensaje));
-    if (sigue) setOtraVez(sigue);
+    if (!aLaVista.current) return void toast.error(r ? noSeContesto(nombre, mensaje) : noSupimos(nombre));
+    if (ahoraEs?.ok) setOtraVez(ahoraEs.data);
     setGuardando(false);
     setError({ mensaje, enLaNota });
   };
@@ -132,7 +133,7 @@ function ContenidoPausa({ t, nombre, ahora, acciones, alCerrar, alQuitar }: Prop
     <div ref={zona} role="group" aria-label={paso === 'no' ? TITULO_NO : tituloPausa(nombre)} tabIndex={-1} className="outline-none">
       {paso === 'no' ? (
         <>
-          <CambiaEncabezado key="no" icono={<MessageSquare />} titulo={TITULO_NO} bajoTitulo="Dile por qué, en una frase." />
+          <CambiaEncabezado key="no" icono={<MessageSquare />} titulo={TITULO_NO} bajoTitulo="Si quieres, dile por qué." />
           <form
             noValidate
             onSubmit={(e) => {
@@ -231,7 +232,7 @@ function ContenidoPausa({ t, nombre, ahora, acciones, alCerrar, alQuitar }: Prop
 }
 
 /** Si ya empezó, desde qué día cuenta; si ya no se puede aceptar, por qué. */
-function apoyoDe(p: FreezeForTeam): React.ReactNode[] | undefined {
+function apoyoDe(p: PausaPorContestar): React.ReactNode[] | undefined {
   if (p.noSePuede) return [<Pie key="no" icono={<CircleAlert aria-hidden />}>{p.noSePuede}</Pie>];
   if (p.alAceptar && p.alAceptar.from !== p.from) return [<Pie key="hoy" icono={<Calendar aria-hidden />}>La pidió desde el {diaMesLargo(p.from)}; cuenta desde hoy.</Pie>];
   return undefined;
@@ -258,7 +259,7 @@ function Fechas({ from, to, dias }: { from: string; to: string; dias: number }) 
 }
 
 /** Lo que escribió (`.b1-cita`, p1-linea.css:108-110) y, en números, qué cambia si se acepta. */
-function QuePide({ p, ahora }: { p: FreezeForTeam; ahora: Date }) {
+function QuePide({ p, ahora }: { p: PausaPorContestar; ahora: Date }) {
   const motivo = motivoDePausa(p);
   return (
     <>
@@ -280,7 +281,7 @@ type PropsNota = { nombre: string; valor: string; alCambiar: (v: string) => void
 
 /** La nota para la alumna (`b1-cp`, p1-linea.css:55-60). Va opcional, como en el servidor: sin ella, solo le avisamos que no se pudo. */
 function Nota({ nombre, valor, alCambiar, error, conAyuda, guardando }: PropsNota) {
-  const ayuda = conAyuda && [...valor.trim()].length <= NOTA_PAUSA_MAX;
+  const ayuda = conAyuda && limitState(valor, NOTA_PAUSA_MAX).over === 0;
   return (
     <div className="flex flex-col gap-1.5">
       <LimitedField
@@ -293,6 +294,7 @@ function Nota({ nombre, valor, alCambiar, error, conAyuda, guardando }: PropsNot
         busy={guardando}
         error={error}
         overMessage="Acórtalo para que quepa."
+        overAnnounce="Lo que sobra no cabe."
         describedBy={ayuda ? 'pausa-nota-ayuda' : undefined}
       />
       {ayuda ? (

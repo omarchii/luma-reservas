@@ -1,7 +1,9 @@
 import type { Db, DbOrTx } from '@/db';
 import { resolveFreeze } from '@/lib/booking/freeze';
-import { countPendingFreezes, listFreezeRequests, type FreezeStatus } from '@/lib/booking/freeze-list';
+import { countPendingFreezes, listFreezeRequests, type FreezeForTeam, type FreezeStatus } from '@/lib/booking/freeze-list';
+import { letterCount } from '@/lib/content/limits';
 import { UserFacingError } from '@/lib/errors';
+import { isUuid } from '@/lib/validation';
 import { puede as puedeCon, type Equipo } from './acceso';
 import { NOTA_PAUSA_MAX } from './inicio/textos';
 import { paraEquipo } from './reservas';
@@ -18,6 +20,21 @@ export async function listarPausas(db: DbOrTx, e: Equipo, now: Date, status?: Fr
   return listFreezeRequests(db, now, status ? { status } : {});
 }
 
+/** Lo que enseña la hoja de contestar una pausa: ni su teléfono ni lo demás de la solicitud viajan al navegador. */
+export type PausaPorContestar = Pick<FreezeForTeam, 'reason' | 'reasonNote' | 'createdAt' | 'from' | 'to' | 'dias' | 'alAceptar' | 'noSePuede'> & {
+  package: Pick<FreezeForTeam['package'], 'name' | 'expiresOn'>;
+};
+
+/** Una pausa que espera respuesta, para contestarla; null si ya la contestaron, si ella la quitó o si no existe. */
+export async function leerPausa(db: DbOrTx, e: Equipo, id: string, now: Date): Promise<PausaPorContestar | null> {
+  puede(e);
+  if (!isUuid(id)) return null;
+  const [p] = await listFreezeRequests(db, now, { id });
+  if (!p) return null;
+  const { reason, reasonNote, createdAt, from, to, dias, alAceptar, noSePuede } = p;
+  return { reason, reasonNote, createdAt, from, to, dias, alAceptar, noSePuede, package: { name: p.package.name, expiresOn: p.package.expiresOn } };
+}
+
 export async function contarPausas(db: DbOrTx, e: Equipo) {
   puede(e);
   return countPendingFreezes(db);
@@ -31,7 +48,8 @@ export async function contarPausas(db: DbOrTx, e: Equipo) {
 export async function contestarPausa(db: Db, e: Equipo, input: { requestId: string; accept: boolean; note?: string }, now: Date) {
   const actor = puede(e);
   // La nota solo va con «No» (`resolveFreeze` la ignora al aceptar): aceptar nunca falla por ella.
-  if (!input.accept && input.note && [...input.note.trim()].length > NOTA_PAUSA_MAX) throw new UserFacingError(`Es muy larga. Usa hasta ${NOTA_PAUSA_MAX} letras.`, 'note');
+  // Cuenta las letras que se ven, como el campo de la hoja (`LimitedField`).
+  if (!input.accept && input.note && letterCount(input.note.trim()) > NOTA_PAUSA_MAX) throw new UserFacingError(`Es muy larga. Usa hasta ${NOTA_PAUSA_MAX} letras.`, 'note');
   try {
     return await resolveFreeze(db, actor, input, now);
   } catch (err) {

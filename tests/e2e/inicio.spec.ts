@@ -414,7 +414,7 @@ test.describe('Las hojas del Inicio', () => {
         const c = datosDelInicio().claseCancelada;
         await visit(page, '/panel');
         await boton(page, 'Natalia').click();
-        const h = page.getByRole('dialog', { name: 'Natalia no se ha enterado de la cancelación' });
+        const h = page.getByRole('dialog', { name: 'Natalia no se ha enterado', exact: true });
         await expect(h.getByText('Natalia Prueba', { exact: true })).toBeVisible();
         await expect(h.getByRole('heading', { level: 3 })).toContainText(laHora(c.hora).replace(/^las? /, ''));
         await expect(h.getByText(/^Se canceló\s· con Andrea/)).toBeVisible();
@@ -461,6 +461,74 @@ test.describe('Las hojas del Inicio', () => {
         }
       });
 
+      test('si se cierra y no llega respuesta, no dice que no se guardó', async ({ page }) => {
+        await visit(page, '/panel');
+        for (const [quien, listo] of [['Natalia', 'Ya se enteró'], ['Mariana', 'Aceptar la pausa']] as const) {
+          await boton(page, quien).click();
+          await expect(hoja(page).getByRole('button', { name: listo })).toBeEnabled();
+          // Se detiene y al final se corta: nunca llega, así no gasta nada.
+          let cortar = () => {};
+          const cortada = new Promise<void>((ok) => (cortar = ok));
+          await page.route('**/panel', async (r) => {
+            if (r.request().method() !== 'POST') return r.continue();
+            await cortada;
+            await r.abort();
+          });
+          await hoja(page).getByRole('button', { name: listo }).click();
+          await expect(hoja(page).getByRole('button', { name: listo === 'Ya se enteró' ? listo : 'Aceptando…' })).toHaveAttribute('aria-busy', 'true');
+          await cerrarConLaX(page);
+          await expect(hoja(page)).toHaveCount(0);
+          cortar();
+          await expect(page.getByText(`No supimos si se guardó lo de ${quien}. Ábrela otra vez para ver.`)).toBeVisible();
+          await expect(page.getByText(/^No se pudo/)).toHaveCount(0);
+          await page.unroute('**/panel');
+        }
+      });
+
+      test('con la sesión vencida va a Entrar, sin culpar al internet ni dejar el nombre de la alumna', async ({ page, context }) => {
+        const cookies = await context.cookies();
+        // La cookie sigue ahí, pero el servidor ya no conoce esa sesión: venció o la cerraron desde otro lado.
+        const vencer = () => context.addCookies(cookies.map((c) => (/session_(token|data)$/.test(c.name) ? { ...c, value: 'vencida' } : c)));
+        // Todo lo que se avisó en el camino, aunque la página ya se haya ido.
+        await page.addInitScript(() => {
+          new MutationObserver(() => {
+            for (const x of document.querySelectorAll('[data-sonner-toast], [role="alert"]')) sessionStorage.setItem('avisos', `${sessionStorage.getItem('avisos') ?? ''}${x.textContent} | `);
+          }).observe(document, { childList: true, subtree: true, characterData: true });
+        });
+        const enEntrar = async () => {
+          await expect(page).toHaveURL(/\/entrar/);
+          await expect(page.getByLabel(/Correo/).first()).toBeVisible();
+          expect(await page.evaluate(() => sessionStorage.getItem('avisos') ?? '')).not.toMatch(/Natalia|Mariana|No pudimos conectar/);
+        };
+        for (const [quien, listo] of [['Natalia', 'Ya se enteró'], ['Mariana', 'Aceptar la pausa']] as const) {
+          // Al abrirla.
+          await context.addCookies(cookies);
+          await visit(page, '/panel');
+          await inicioListo(page);
+          await vencer();
+          await boton(page, quien).click();
+          await enEntrar();
+          // Al contestar, ya cerrada: lo que no salió se diría en un aviso.
+          await context.addCookies(cookies);
+          await visit(page, '/panel');
+          await boton(page, quien).click();
+          await expect(hoja(page).getByRole('button', { name: listo })).toBeEnabled();
+          await vencer();
+          let soltar = () => {};
+          const suelta = new Promise<void>((ok) => (soltar = ok));
+          await page.route('**/panel', async (r) => {
+            if (r.request().method() === 'POST') await suelta;
+            await r.continue();
+          });
+          await hoja(page).getByRole('button', { name: listo }).click();
+          await cerrarConLaX(page);
+          await expect(hoja(page)).toHaveCount(0);
+          soltar();
+          await enEntrar();
+          await page.unroute('**/panel');
+        }
+      });
+
       test('si ya no aplica, se dice, la tarjeta se va y el foco pasa a la que sigue y al final al título', async ({ page }) => {
         await visit(page, '/panel/muestrario/inicio?estado=hojas');
         await boton(page, 'Natalia').click();
@@ -491,9 +559,11 @@ test.describe('Las hojas del Inicio', () => {
         await hoja(page).getByRole('button', { name: 'No se puede' }).click();
         const h = page.getByRole('dialog', { name: 'No se puede esta vez' });
         const nota = h.getByRole('textbox', { name: 'Qué le decimos a Mariana' });
+        await expect(h.getByText('Si quieres, dile por qué.')).toBeVisible();
         await expect(nota).toBeFocused();
         await nota.fill('a'.repeat(283));
         await expect(h.getByText('Te pasaste por 3')).toBeVisible();
+        await expect(h.getByText('Te pasaste de las 280 letras. Lo que sobra no cabe.', { exact: true })).toBeAttached();
         await expect(h.getByText('Lo lee en su app, en Mis clases.')).toHaveCount(0);
         await h.getByRole('button', { name: 'Enviar la respuesta' }).click();
         await expect(h.getByRole('alert')).toHaveText('Acórtalo para que quepa.');

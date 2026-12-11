@@ -45,8 +45,8 @@ export type FreezeForTeam = {
   noSePuede: string | null;
 };
 
-/** Las solicitudes de pausa, de la más vieja a la más nueva. Por omisión, las que esperan respuesta. */
-export async function listFreezeRequests(db: DbOrTx, now: Date, opts: { status?: FreezeStatus[] } = {}): Promise<FreezeForTeam[]> {
+/** Las solicitudes de pausa, de la más vieja a la más nueva. Por omisión, las que esperan respuesta. Con `id`, solo esa. */
+export async function listFreezeRequests(db: DbOrTx, now: Date, opts: { status?: FreezeStatus[]; id?: string } = {}): Promise<FreezeForTeam[]> {
   const status = opts.status ?? ['en_revision'];
   const today = studioDate(now);
   const rules = await getBookingRules(db);
@@ -59,7 +59,7 @@ export async function listFreezeRequests(db: DbOrTx, now: Date, opts: { status?:
     .from(freezeRequest)
     .innerJoin(student, eq(student.id, freezeRequest.studentId))
     .innerJoin(studentPackage, eq(studentPackage.id, freezeRequest.packageId))
-    .where(inArray(freezeRequest.status, status))
+    .where(and(inArray(freezeRequest.status, status), opts.id ? eq(freezeRequest.id, opts.id) : undefined))
     // Si dos se pidieron a la misma hora, por su id: siempre salen en el mismo orden.
     .orderBy(asc(freezeRequest.createdAt), asc(freezeRequest.id));
   if (rows.length === 0) return [];

@@ -5,7 +5,7 @@ import { freezeRequest, student } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { requestFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
-import { contarPausas, contestarPausa, listarPausas } from '@/lib/equipo/pausas';
+import { contarPausas, contestarPausa, leerPausa, listarPausas } from '@/lib/equipo/pausas';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 import { makeEquipo } from './helpers/equipo';
@@ -102,8 +102,39 @@ describe('pausas para el equipo', () => {
     }
   });
 
+  it('abrir una: solo la que se abre y lo que la hoja usa, sin teléfono ni nada de las demás', async () => {
+    const carla = await makeStudent(db, 'Carla');
+    const packageId = await grantPackage(db, SISTEMA, { studentId: carla, typeKey: '12' }, NOW);
+    await requestFreeze(db, alumna(carla), { studentId: carla, packageId, fromDate: '2026-12-01', toDate: '2026-12-02', reason: 'otro', reasonNote: 'Me operan de la rodilla' }, NOW);
+    await db.update(student).set({ phone: '+52 998 640 2218' });
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const p = await leerPausa(db, recepcion, requestId, NOW);
+    expect(Object.keys(p!).sort()).toEqual(['alAceptar', 'createdAt', 'dias', 'from', 'noSePuede', 'package', 'reason', 'reasonNote', 'to']);
+    expect(Object.keys(p!.package).sort()).toEqual(['expiresOn', 'name']);
+    expect(p).toMatchObject({ reason: 'viaje', reasonNote: null, from: '2026-12-05', to: '2026-12-06', dias: 2, noSePuede: null, alAceptar: { regresan: 0 } });
+    const todo = JSON.stringify(p);
+    for (const ajeno of ['998', 'Carla', 'rodilla', carla, sofia]) expect(todo).not.toContain(ajeno);
+  });
+
+  it('abrir una que ya no espera respuesta (contestada, o que no existe): nada', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    await contestarPausa(db, recepcion, { requestId, accept: false }, NOW);
+    expect(await leerPausa(db, recepcion, requestId, NOW)).toBeNull();
+    expect(await leerPausa(db, recepcion, '00000000-0000-4000-8000-000000000000', NOW)).toBeNull();
+    expect(await leerPausa(db, recepcion, 'no-es-uuid', NOW)).toBeNull();
+  });
+
+  it('el tope de la nota cuenta las letras que se ven, como el campo: una familia o una é suelta es una', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const letra = '👨‍👩‍👧';
+    await expect(contestarPausa(db, recepcion, { requestId, accept: false, note: letra.repeat(281) }, NOW)).rejects.toThrow('Es muy larga. Usa hasta 280 letras.');
+    await contestarPausa(db, recepcion, { requestId, accept: false, note: `${letra.repeat(140)}${'e\u0301'.repeat(140)}` }, NOW);
+    expect((await solicitud()).status).toBe('no_aceptada');
+  });
+
   it('la coach no ve, no cuenta ni contesta', async () => {
     const coach = await makeEquipo(db, 'coach');
+    await expect(leerPausa(db, coach, requestId, NOW)).rejects.toThrow('No tienes permiso');
     await expect(listarPausas(db, coach, NOW)).rejects.toThrow('No tienes permiso');
     await expect(contarPausas(db, coach)).rejects.toThrow('No tienes permiso');
     await expect(contestarPausa(db, coach, { requestId, accept: false }, NOW)).rejects.toThrow('No tienes permiso');

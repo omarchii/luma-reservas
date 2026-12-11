@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import type { FreezeForTeam } from '@/lib/booking/freeze-list';
 import type { NoSeEntero } from '@/lib/equipo/inicio/no-se-entero';
+import type { PausaPorContestar } from '@/lib/equipo/pausas';
 import { HojaNoSeEntero, type TarjetaNoSeEntero } from '../../inicio/hoja-no-se-entero';
 import { HojaPausa, type TarjetaPausa } from '../../inicio/hoja-pausa';
 
@@ -11,26 +11,27 @@ import { HojaPausa, type TarjetaPausa } from '../../inicio/hoja-pausa';
 const AHORA = new Date('2026-12-09T13:52:00Z');
 const enUnRato = <T,>(x: T) => new Promise<T>((ok) => setTimeout(() => ok(x), 250));
 
-type Pausa = Omit<Partial<FreezeForTeam>, 'student'> & { nombre?: string };
-const pausa = ({ nombre = 'Mariana', ...mas }: Pausa): FreezeForTeam => ({
-  id: 'p1', status: 'en_revision', reason: 'otro', reasonNote: 'Salgo de viaje de trabajo y regreso el 22.', createdAt: new Date('2026-12-09T02:40:00Z'),
-  student: { id: 's1', name: nombre, lastName: 'Prueba', phone: null }, package: { id: 'k1', name: '16 clases', startsOn: '2026-12-05', expiresOn: '2027-01-04' },
-  from: '2026-12-14', to: '2026-12-21', dias: 8, diasUsados: 0, diasQuedan: 15, teamNote: null, decidedAt: null,
-  alAceptar: { from: '2026-12-14', to: '2026-12-21', dias: 8, venceria: '2027-01-12', regresan: 2 }, noSePuede: null, ...mas,
+type Pausa = { nombre: string; p: PausaPorContestar };
+const pausa = ({ nombre = 'Mariana', ...mas }: Partial<PausaPorContestar> & { nombre?: string }): Pausa => ({
+  nombre,
+  p: {
+    reason: 'otro', reasonNote: 'Salgo de viaje de trabajo y regreso el 22.', createdAt: new Date('2026-12-09T02:40:00Z'), package: { name: '16 clases', expiresOn: '2027-01-04' },
+    from: '2026-12-14', to: '2026-12-21', dias: 8, alAceptar: { from: '2026-12-14', to: '2026-12-21', dias: 8, venceria: '2027-01-12', regresan: 2 }, noSePuede: null, ...mas,
+  },
 });
 
 /** Los casos que no están en la semilla. El primero es el del dibujo (p15 y p16). */
-const PAUSAS: Record<string, FreezeForTeam> = {
+const PAUSAS: Record<string, Pausa> = {
   'Dos clases regresan': pausa({}),
   'Ya empezó': pausa({
     reason: 'enfermedad', reasonNote: null, from: '2026-12-07', to: '2026-12-15', dias: 9, createdAt: new Date('2026-12-06T18:00:00Z'),
-    package: { id: 'k1', name: 'Ilimitado', startsOn: '2026-11-28', expiresOn: '2026-12-28' },
+    package: { name: 'Ilimitado', expiresOn: '2026-12-28' },
     alAceptar: { from: '2026-12-09', to: '2026-12-15', dias: 7, venceria: '2027-01-04', regresan: 1 },
   }),
   'Ya no se puede': pausa({ alAceptar: null, noSePuede: 'Ese paquete ya usó su pausa.' }),
   'Todo muy largo': pausa({
     nombre: 'María Guadalupe Montserrat', reasonNote: 'Me voy a cuidar a mi mamá a Mérida porque la operan el lunes y no sé si regreso antes de Navidad; en cuanto sepa les aviso, muchas gracias a todas',
-    package: { id: 'k1', name: 'Paquete navideño de 24 clases con invitada', startsOn: '2026-11-28', expiresOn: '2026-12-28' },
+    package: { name: 'Paquete navideño de 24 clases con invitada', expiresOn: '2026-12-28' },
     from: '2026-12-22', to: '2027-01-05', dias: 15, alAceptar: { from: '2026-12-22', to: '2027-01-05', dias: 15, venceria: '2027-01-12', regresan: 12 },
   }),
 };
@@ -55,9 +56,9 @@ export function HojasArmadas() {
   const [n, setN] = useState<TarjetaNoSeEntero | null>(null);
   const [caso, setCaso] = useState('');
   const abrirPausa = (c: string) => {
-    const { id, createdAt, student: alumna, from: desde, to: hasta } = PAUSAS[c];
+    const { nombre, p } = PAUSAS[c];
     setCaso(c);
-    setP({ tipo: 'pausa', id, createdAt, alumna, desde, hasta, reason: null });
+    setP({ tipo: 'pausa', id: 'p1', createdAt: p.createdAt, alumna: { name: nombre, lastName: 'Prueba' }, desde: p.from, hasta: p.to, reason: null });
   };
   const abrirAviso = (c: string) => {
     const { avisoId, que, alumna, clase } = AVISOS[c];
@@ -80,8 +81,8 @@ export function HojasArmadas() {
         alCerrar={() => setP(null)}
         alQuitar={() => setP(null)}
         acciones={{
-          leer: () => enUnRato({ ok: true, data: [PAUSAS[caso]] }),
-          contestar: ({ accept }) => enUnRato({ ok: true, data: accept ? { status: 'aceptada', regresaron: PAUSAS[caso].alAceptar?.regresan ?? 0 } : { status: 'no_aceptada' } }),
+          leer: () => enUnRato({ ok: true, data: PAUSAS[caso].p }),
+          contestar: ({ accept }) => enUnRato({ ok: true, data: accept ? { status: 'aceptada', regresaron: PAUSAS[caso].p.alAceptar?.regresan ?? 0 } : { status: 'no_aceptada' } }),
         }}
       />
       <HojaNoSeEntero

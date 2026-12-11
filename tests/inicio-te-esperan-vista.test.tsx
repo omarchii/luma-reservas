@@ -8,7 +8,7 @@ const pub = vi.hoisted(() => ({ view: { canPublish: false, readOnly: false, coun
 vi.mock('@/components/publish/publish-provider', () => ({ usePublish: () => ({ view: pub.view, openReview: () => {} }) }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/app/panel/inicio/actions', () => ({ enteradaAction: vi.fn(), noSeEnteroAction: vi.fn(), yaSeEnteroAction: vi.fn() }));
-vi.mock('@/app/panel/pausas/actions', () => ({ pausasAction: vi.fn(), contestarPausaAction: vi.fn() }));
+vi.mock('@/app/panel/pausas/actions', () => ({ pausaAction: vi.fn(), contestarPausaAction: vi.fn() }));
 vi.mock('@/components/panel/listo', () => ({ avisarListo: vi.fn() }));
 
 const { TeEsperan } = await import('@/app/panel/inicio/te-esperan');

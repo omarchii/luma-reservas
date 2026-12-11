@@ -2,8 +2,8 @@ import { rangoCorto } from '@/lib/alumna/calendario-pausa';
 import { fijaN } from '@/lib/alumna/fechas';
 import { diaMesLargo } from '@/lib/alumna/mis-clases-textos';
 import { addDays, dayMonth, laHora, studioDate, studioTime } from '@/lib/booking/time';
-import type { FreezeForTeam } from '@/lib/booking/freeze-list';
 import type { NoSeEntero } from '@/lib/equipo/inicio/no-se-entero';
+import type { PausaPorContestar } from '@/lib/equipo/pausas';
 
 /* Lo que dicen las hojas de «Te esperan»: contestar una pausa y «no se ha enterado» (spec, sección 6). Puro: llega al navegador. */
 
@@ -18,7 +18,7 @@ export function quePaquete(nombre: string): string {
 }
 
 /** Con «Otro», lo que escribió, entre comillas; si no, el motivo que eligió. `escrito`: lo escribió ella. */
-export function motivoDePausa(p: Pick<FreezeForTeam, 'reason' | 'reasonNote'>): { texto: string; escrito: boolean } {
+export function motivoDePausa(p: Pick<PausaPorContestar, 'reason' | 'reasonNote'>): { texto: string; escrito: boolean } {
   const nota = p.reasonNote?.trim();
   if (nota) return { texto: `«${nota}»`, escrito: true };
   return { texto: { viaje: 'Por viaje', enfermedad: 'Por enfermedad', otro: 'Por otro motivo' }[p.reason], escrito: false };
@@ -56,6 +56,9 @@ export const listoNoSePudo = (nombre: string) => `Listo. Le avisamos a ${nombre}
 /** La hoja se cerró mientras guardaba y no salió: se dice en un aviso, con su nombre. */
 export const noSeContesto = (nombre: string, mensaje: string) => `No se pudo contestar la pausa de ${nombre}. ${mensaje}`;
 export const noSeGuardo = (nombre: string, mensaje: string) => `No se pudo guardar lo de ${nombre}. ${mensaje}`;
+
+/** Se cerró y no llegó respuesta: pudo guardarse o no. Al abrirla otra vez se lee, y si ya se guardó lo dice. */
+export const noSupimos = (nombre: string) => `No supimos si se guardó lo de ${nombre}. Ábrela otra vez para ver.`;
 
 /**
  * Lo que pasó con su clase, en su boleto. `cancelada`: la hora va tachada (para ella esa clase ya no es) y todo va en un
