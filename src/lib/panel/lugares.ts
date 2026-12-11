@@ -40,7 +40,9 @@ export const sinLista = (c: Pick<ClaseEquipo, 'lugares' | 'terminada'>, esHoy: b
 
 const falto = (r: ReservaEquipo) => r.attendance === 'falta' || r.status === 'falta';
 
-export function lugaresDeClase(clase: Pick<ClaseEquipo, 'lugares' | 'terminada'>, elegido: string | null = null): Lugar[] {
+/** `esHoy`, donde se pinte una clase que pudo terminar hoy: sin su lista completa, quien no tiene marca va como ocupado. */
+export function lugaresDeClase(clase: Pick<ClaseEquipo, 'lugares' | 'terminada'>, elegido: string | null = null, esHoy = false): Lugar[] {
+  const todasLlegaron = clase.terminada && !sinLista(clase, esHoy);
   return [...clase.lugares]
     .sort((a, b) => a.reformer.number - b.reformer.number)
     .map((l) => {
@@ -48,7 +50,7 @@ export function lugaresDeClase(clase: Pick<ClaseEquipo, 'lugares' | 'terminada'>
       const estado: EstadoLugar = r
         ? falto(r)
           ? 'falto'
-          : r.attendance === 'llego' || clase.terminada
+          : r.attendance === 'llego' || todasLlegaron
             ? 'llego'
             : 'ocupado'
         : l.apartado
