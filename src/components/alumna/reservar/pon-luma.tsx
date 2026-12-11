@@ -26,12 +26,26 @@ const ICONOS: Record<InstallDevice, LucideIcon[]> = {
 /** Un paso ya listo para pintarse. */
 export type Paso = { que: ReactNode; donde: string; icon: LucideIcon };
 
+/** Lo que toca. «•••» solo se ve: el lector de pantalla dice «Más», como lo nombra el iPhone. */
+function loQueToca(que: string): ReactNode {
+  const [antes, despues] = que.split('•••');
+  if (despues === undefined) return que;
+  return (
+    <>
+      {antes}
+      <span aria-hidden>•••</span>
+      <span className="sr-only">Más</span>
+      {despues}
+    </>
+  );
+}
+
 /** Los pasos de un aparato, con lo que toca en negritas. */
 export function pasosDe(device: InstallDevice): Paso[] {
   return INSTALL_STEPS[device].map((p, i) => ({
     que: (
       <>
-        {p.verbo} <b className="font-medium">{p.que}</b>
+        {p.verbo} <b className="font-medium">{loQueToca(p.que)}</b>
       </>
     ),
     donde: p.donde,
@@ -54,7 +68,8 @@ export function useInstallDevice(): InstallDevice | null {
 /** Pasos numerados (`.pasos` de linea.css). Los usan la hoja y `/instalar`. */
 export function PasosLista({ pasos }: { pasos: Paso[] }) {
   return (
-    <ol className="flex flex-col">
+    // `role="list"`: sin los números del navegador, VoiceOver deja de decir que es una lista.
+    <ol role="list" className="flex flex-col">
       {pasos.map((p, i) => (
         <li key={i} className="flex items-center gap-3.5 py-3 not-first:border-t not-first:border-(--a-hair)">
           <i aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-sm font-medium text-background not-italic">

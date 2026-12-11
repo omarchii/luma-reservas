@@ -1,0 +1,20 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { PasosLista, pasosDe } from '@/components/alumna/reservar/pon-luma';
+
+const html = (d: Parameters<typeof pasosDe>[0]) => renderToStaticMarkup(<PasosLista pasos={pasosDe(d)} />);
+/** Lo que dice el lector de pantalla: sin lo que va en `aria-hidden` y sin etiquetas. */
+const leido = (h: string) => h.replace(/<(\w+)[^>]*aria-hidden="true"[^>]*>.*?<\/\1>/g, '').replace(/<\/li>/g, '|').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').split('|').map((t) => t.trim());
+
+describe('los pasos, para el lector de pantalla', () => {
+  it('los tres puntos se leen «Más», como los nombra el iPhone', () => {
+    expect(html('ios26')).toContain('•••');
+    expect(leido(html('ios26'))[0]).toBe('Toca Más Abajo, junto a la dirección');
+    expect(leido(html('ios'))[0]).toBe('Toca el menú de la página o Más Junto a la dirección');
+    expect(leido(html('ios27'))[0]).toBe('Toca el menú de la página A la izquierda de la dirección');
+  });
+
+  it('siguen siendo una lista (VoiceOver deja de decirlo si no lleva números ni puntos del navegador)', () => {
+    expect(html('ios27')).toMatch(/^<ol role="list"/);
+  });
+});
