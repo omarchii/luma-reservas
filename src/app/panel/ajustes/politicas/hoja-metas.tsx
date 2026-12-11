@@ -11,7 +11,6 @@ import { brinco, intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-com
 import { FELICITA, SON_CLASES_TOMADAS, alternarMeta, botonMetas, opcionesMetas, textoListo, type ReglaMetas } from '@/lib/panel/ajustes/politicas';
 import { cn } from '@/lib/utils';
 import { cambiarReglaAction } from '../actions';
-import { apoyoOError } from './hoja-regla';
 
 /**
  * «¿Qué metas se festejan?» (p3-linea.js:240-242): bajo el título «Son clases tomadas.», las píldoras de las clases que se
@@ -53,7 +52,8 @@ export function HojaMetas({ regla, open, onOpenChange }: { regla: ReglaMetas; op
       icono={<Star />}
       titulo="¿Qué metas se festejan?"
       bajoTitulo={SON_CLASES_TOMADAS}
-      apoyo={apoyoOError(error, [<Pie key="felicita" icono={<Star />}>{FELICITA}</Pie>])}
+      apoyo={[<Pie key="felicita" icono={<Star />}>{FELICITA}</Pie>]}
+      error={error}
       botones={
         <BotonesHoja
           principal={
