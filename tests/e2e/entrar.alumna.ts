@@ -1,5 +1,12 @@
-import { expect, test } from '@playwright/test';
-import { CODIGO, PANEL_URL, PUERTO, aireDelError, aireEntre, correoDe, cuentaNueva, esComputadora, escribirCodigo, llenarDatos, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
+import { expect, test, type Page } from '@playwright/test';
+import { CODIGO, PANEL_URL, PUERTO, aireDelError, aireEntre, casillaTerminos, correoDe, cuentaNueva, esComputadora, escribirCodigo, llenarDatos, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
+
+/** Pegar de verdad, con el portapapeles: un `execCommand` no avisa antes (`beforeinput`), como sí lo hace ella. */
+const permitirPegar = (page: Page) => page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+async function pegar(page: Page, texto: string) {
+  await page.evaluate((t) => navigator.clipboard.writeText(t), texto);
+  await page.keyboard.press('ControlOrMeta+V');
+}
 
 test.describe('Entrar', () => {
   test('sin cuenta se ve el horario, y Entrar va encima', async ({ page }) => {
@@ -13,22 +20,9 @@ test.describe('Entrar', () => {
     await expect(hoja.getByRole('heading', { name: 'Qué gusto verte.' })).toBeVisible();
     await expect(hoja.getByText('Con tu correo entras a tu cuenta o creas una nueva.')).toBeVisible();
     await expect(hoja.getByRole('button', { name: 'Continuar con Google' })).toBeVisible();
-    await expect(hoja.getByText(/Al continuar aceptas los/)).toBeVisible();
-    // Las ligas abren Términos y privacidad de la app, sin cuenta y en otra pestaña (así no pierde Entrar).
-    const [pol] = await Promise.all([page.context().waitForEvent('page'), hoja.getByRole('link', { name: 'Términos' }).click()]);
-    await pol.waitForLoadState();
-    await expect(pol).toHaveURL(/\/cuenta\/politicas$/);
-    await expect(pol.getByRole('heading', { level: 1, name: 'Términos y condiciones' })).toBeVisible();
-    await pol.close();
-    const privacidad = hoja.getByRole('link', { name: 'Aviso de privacidad' });
-    await expect(privacidad).toHaveAttribute('href', '/cuenta/politicas?ver=privacidad');
-    // La liga dentro de una frase (D-61): en 600 y sin línea, del tamaño de la frase.
-    await expect(privacidad).toHaveCSS('font-weight', '600');
-    await expect(privacidad).toHaveCSS('text-decoration-line', 'none');
-    await expect(privacidad).toHaveCSS('font-size', '14px');
-    // A1 del C8: el lector dice que se abren en otra pestaña (un texto escondido; las ligas se ven igual).
-    await expect(hoja.getByRole('link', { name: /^Términos/ })).toHaveAccessibleName('Términos (se abre en otra pestaña)');
-    await expect(hoja.getByRole('link', { name: /^Aviso de privacidad/ })).toHaveAccessibleName('Aviso de privacidad (se abre en otra pestaña)');
+    // Los Términos se aceptan con la casilla de Tus datos (D-62): por aquí también entra quien ya tiene cuenta.
+    await expect(hoja.getByText(/aceptas/)).toHaveCount(0);
+    await expect(hoja.getByRole('link')).toHaveCount(0);
     await revisarAccesibilidad(page);
 
     await hoja.getByRole('button', { name: 'Cerrar' }).click();
@@ -95,6 +89,80 @@ test.describe('Entrar', () => {
     await expect(page).toHaveURL(new RegExp(`${PUERTO}/$`));
   });
 
+  // D-62: la cuenta se crea solo con la casilla de Términos marcada por ella.
+  test('la casilla de Términos: sin marcarla no pasa, sus ligas abren cada texto sin marcarla, y se marca con el teclado', async ({ page }) => {
+    const hoja = await cuentaNueva(page, 'casilla');
+    const casilla = casillaTerminos(hoja);
+    // Nunca viene marcada.
+    await expect(casilla).not.toBeChecked();
+    await hoja.getByLabel('Nombre', { exact: true }).fill('Renata');
+    await hoja.getByLabel('Apellido').fill('Solís');
+    await hoja.getByLabel('Celular', { exact: true }).fill('9982145530');
+    await hoja.getByLabel('Día').fill('14');
+    await hoja.getByLabel('Mes').selectOption('03');
+    await hoja.getByLabel('Año').fill('1995');
+
+    const continuar = hoja.getByRole('button', { name: 'Continuar' });
+    const renglon = casilla.locator('..');
+    expect(Math.round((await renglon.boundingBox())!.height)).toBe(44);
+    expect(await aireEntre(renglon, continuar)).toBe(8);
+    await continuar.click();
+    const aviso = hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para crear tu cuenta.' });
+    await expect(aviso).toBeVisible();
+    await expect(hoja.getByRole('alert')).toHaveCount(1);
+    await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+    // Ligado a la casilla, que se queda con el foco; a 8 px de su renglón y a 16 del botón.
+    await expect(casilla).toBeFocused();
+    await expect(casilla).toHaveAttribute('aria-invalid', 'true');
+    await expect(casilla).toHaveAccessibleDescription('Marca la casilla para crear tu cuenta.');
+    expect(await aireEntre(renglon, aviso)).toBe(8);
+    expect(await aireEntre(aviso, continuar)).toBe(16);
+    await revisarAccesibilidad(page);
+
+    // Las ligas: cada una abre su texto en otra pestaña, aunque la primera vez siga a medias, y no marcan la casilla.
+    for (const [liga, titulo, ruta] of [
+      ['Términos', 'Términos y condiciones', /\/cuenta\/politicas$/],
+      ['Aviso de privacidad', 'Aviso de privacidad', /\/cuenta\/politicas\?ver=privacidad$/],
+    ] as const) {
+      const l = hoja.getByRole('link', { name: liga });
+      await expect(l).toHaveAccessibleName(`${liga} (se abre en otra pestaña)`);
+      // La liga dentro de una frase (D-61): en 600 y sin línea, del tamaño de la frase.
+      await expect(l).toHaveCSS('font-weight', '600');
+      await expect(l).toHaveCSS('text-decoration-line', 'none');
+      await expect(l).toHaveCSS('font-size', '14px');
+      const [texto] = await Promise.all([page.context().waitForEvent('page'), l.click()]);
+      await texto.waitForLoadState();
+      await expect(texto).toHaveURL(ruta);
+      await expect(texto.getByRole('heading', { level: 1, name: titulo })).toBeVisible();
+      // Ya entró: no le ofrece «Entrar».
+      await expect(texto.getByRole('link', { name: 'Entrar', exact: true })).toHaveCount(0);
+      await texto.close();
+      await expect(casilla).not.toBeChecked();
+    }
+    await expect(aviso).toBeVisible();
+
+    // Con el teclado: la barra espaciadora la marca y el aviso se va; desmarcarla y marcarla tocando su texto.
+    await casilla.focus();
+    await page.keyboard.press('Space');
+    await expect(casilla).toBeChecked();
+    await expect(aviso).toHaveCount(0);
+    await expect(casilla).not.toHaveAttribute('aria-invalid');
+    await page.keyboard.press('Space');
+    await expect(casilla).not.toBeChecked();
+    await hoja.getByText(/^Acepto los/).click({ position: { x: 4, y: 8 } });
+    await expect(casilla).toBeChecked();
+    // Tab va de la casilla a sus dos ligas y al botón.
+    await casilla.focus();
+    await page.keyboard.press('Tab');
+    await expect(hoja.getByRole('link', { name: /^Términos/ })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(hoja.getByRole('link', { name: /^Aviso de privacidad/ })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(continuar).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(hoja.getByRole('heading', { name: 'Cuéntale a tu coach cómo llegas.' })).toBeVisible();
+  });
+
   test('Conócete se puede saltar y no se le vuelve a pedir', async ({ page }) => {
     const hoja = await cuentaNueva(page, 'salta');
     await llenarDatos(hoja);
@@ -129,16 +197,33 @@ test.describe('Entrar', () => {
     await page.keyboard.type('0000');
     const error = page.getByRole('alert').filter({ hasText: 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?' });
     await expect(error).toBeVisible();
-    // El mensaje va a la izquierda, junto a su ícono (8 px), y todos sus renglones empiezan en el mismo lugar (`.cod-m`).
+    // D-60. En celular, el mensaje al centro bajo las casillas, con el ícono en el primer renglón (a 6 px). En computadora, el
+    // ícono a un lado (8 px) y todos los renglones empiezan en el mismo lugar (`.cod-m`).
     const texto = await error.evaluate((p) => {
       const icono = p.querySelector('svg')!.getBoundingClientRect();
       const rango = document.createRange();
       rango.setStartAfter(p.querySelector('svg')!);
       rango.setEnd(p, p.childNodes.length);
-      const lefts = [...rango.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.left));
-      return { hueco: Math.min(...lefts) - Math.round(icono.right), lefts: new Set(lefts).size };
+      const renglones = [...rango.getClientRects()].filter((r) => r.width > 0);
+      const caja = p.getBoundingClientRect();
+      const primero = renglones[0];
+      const ultimo = renglones.at(-1)!;
+      return {
+        hueco: Math.round(primero.left - icono.right),
+        lefts: new Set(renglones.map((r) => Math.round(r.left))).size,
+        enElPrimero: icono.top >= primero.top - 2 && icono.bottom <= primero.bottom + 2,
+        // Lo que se separa del centro de la caja el primer renglón (con su ícono) y el último.
+        centro: [(icono.left + primero.right) / 2, renglones.length > 1 ? (ultimo.left + ultimo.right) / 2 : (icono.left + ultimo.right) / 2].map((x) => Math.abs(Math.round(x - (caja.left + caja.right) / 2)) <= 1),
+      };
     });
-    expect(texto).toEqual({ hueco: 8, lefts: 1 });
+    if (esComputadora(page)) expect(texto).toMatchObject({ hueco: 8, lefts: 1 });
+    else expect(texto).toMatchObject({ hueco: 6, enElPrimero: true, centro: [true, true] });
+    // El borde de las seis, en tierra; el aro de 2 px, en tierra y solo en la primera.
+    const cuadro = page.locator('#codigo');
+    await expect(cuadro).toBeFocused();
+    const tierra = 'rgb(156, 84, 73)';
+    const aros = () => cuadro.evaluate((el) => [...el.nextElementSibling!.children].map((c) => [getComputedStyle(c).borderColor, /(rgb\([^)]*\)) 0px 0px 0px 2px/.exec(getComputedStyle(c).boxShadow)?.[1] ?? 'sin aro']));
+    await expect.poll(aros).toEqual([[tierra, tierra], ...Array.from({ length: 5 }, () => [tierra, 'sin aro'])]);
     const otro = page.getByRole('button', { name: 'Enviarme otro código' });
     await expect(otro).toBeVisible();
     // Las ligas sueltas (D-61): en celular, de 14 px, peso 500, sin línea y con 44 px para el dedo; en computadora, del
@@ -153,7 +238,86 @@ test.describe('Entrar', () => {
         esComputadora(page) ? { fontSize: '17px', fontWeight: '500', linea: 'matrix(0, 0, 0, 1, 0, 0)', alto: 44 } : { fontSize: '14px', fontWeight: '500', linea: 'ninguna', alto: 44 },
       );
     }
+    // Juntas al centro, con 40 px entre ellas; en computadora, una en cada orilla.
+    const [a, b, fila] = await Promise.all([otro, page.getByRole('button', { name: 'Cambiar correo' }), otro.locator('..')].map(async (l) => (await l.boundingBox())!));
+    if (esComputadora(page)) expect([Math.round(a.x - fila.x), Math.round(b.x + b.width - fila.x - fila.width)]).toEqual([0, 0]);
+    else {
+      expect(Math.round(b.x - (a.x + a.width))).toBe(40);
+      expect(Math.abs((a.x + b.x + b.width) / 2 - (fila.x + fila.width / 2))).toBeLessThan(1);
+    }
     await escribirCodigo(page, CODIGO);
+    await expect(page.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+  });
+
+  // Decisión del usuario (2026-12-11): tras el error no hay que borrar los seis; lo que escriba empieza en la primera casilla.
+  test('tras un código equivocado, teclear o borrar limpia las seis casillas y empieza de nuevo', async ({ page }) => {
+    await visit(page, '/entrar');
+    await pedirCodigo(page, correoDe(page, 'equivocado-limpia'));
+    const cuadro = page.locator('#codigo');
+    const error = page.getByRole('alert').filter({ hasText: 'Mmm, ese código no coincide.' });
+    let envios = 0;
+    page.on('request', (r) => {
+      if (r.url().includes('/sign-in/email-otp')) envios += 1;
+    });
+    const equivocarse = async (codigo: string) => {
+      await escribirCodigo(page, codigo);
+      await expect(error).toBeVisible();
+      await expect(cuadro).toBeFocused();
+    };
+    const alFinal = () => cuadro.evaluate((el: HTMLInputElement) => el.setSelectionRange(6, 6));
+    await permitirPegar(page);
+
+    await equivocarse('000000');
+    expect(envios).toBe(1);
+    // El mismo código equivocado, pegado otra vez: no se manda y el aviso se queda.
+    await pegar(page, '000000');
+    await expect(error).toBeVisible();
+    await expect(cuadro).toHaveValue('000000');
+    expect(envios).toBe(1);
+    // Teclear, aunque la tocara y el cursor quedara al final: solo queda el número nuevo, y el error se va.
+    await alFinal();
+    await page.keyboard.type('4');
+    await expect(cuadro).toHaveValue('4');
+    await expect(error).toHaveCount(0);
+    // Después se sigue escribiendo normal, y borrar quita uno.
+    await page.keyboard.type('82');
+    await page.keyboard.press('Backspace');
+    await expect(cuadro).toHaveValue('48');
+
+    // Borrar tras el error: vacías de una vez.
+    await equivocarse('000001');
+    await alFinal();
+    await page.keyboard.press('Backspace');
+    await expect(cuadro).toHaveValue('');
+    await expect(error).toHaveCount(0);
+    // Y tecleado uno por uno, el bueno entra.
+    await page.keyboard.type(CODIGO);
+    await expect(page.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+    expect(envios).toBe(3);
+  });
+
+  // El teléfono, al ofrecer el código del mensaje, cambia el campo entero sin avisar antes (sin `beforeinput`).
+  test('tras un código equivocado, el código completo que pone el teléfono o que ella pega se manda solo', async ({ page }) => {
+    await visit(page, '/entrar');
+    await pedirCodigo(page, correoDe(page, 'equivocado-autollenado'));
+    await escribirCodigo(page, '000000');
+    const error = page.getByRole('alert').filter({ hasText: 'Mmm, ese código no coincide.' });
+    await expect(error).toBeVisible();
+    const cuadro = page.locator('#codigo');
+    await expect(cuadro).toBeFocused();
+    const otroEnvio = page.waitForRequest((r) => r.url().includes('/sign-in/email-otp') && r.postData()!.includes('000001'));
+    await cuadro.evaluate((el: HTMLInputElement, codigo) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, codigo);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }, '000001');
+    await otroEnvio;
+    await expect(cuadro).toHaveValue('000001');
+    await expect(error).toBeVisible();
+    await expect(cuadro).toBeFocused();
+    // Pegado con el cursor al final, donde la tocó: queda solo el nuevo, y entra.
+    await cuadro.evaluate((el: HTMLInputElement) => el.setSelectionRange(6, 6));
+    await permitirPegar(page);
+    await pegar(page, CODIGO);
     await expect(page.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
   });
 

@@ -234,7 +234,16 @@ export async function cuentaNueva(page: Page, nombre: string, entrar = '/entrar'
   return hoja;
 }
 
-/** Llena Tus datos y sigue. */
+/** La casilla «Acepto los Términos y el Aviso de privacidad.» de Tus datos (D-62). */
+export const casillaTerminos = (hoja: Locator) => hoja.getByRole('checkbox', { name: 'Acepto los Términos y el Aviso de privacidad.' });
+
+/** Toca el cuadro de la casilla de Términos (la del navegador está escondida debajo) y queda marcada. */
+export async function marcarTerminos(hoja: Locator) {
+  await hoja.locator('label[for="terminos"]').first().click();
+  await expect(casillaTerminos(hoja)).toBeChecked();
+}
+
+/** Llena Tus datos, acepta los Términos y sigue. */
 export async function llenarDatos(hoja: Locator) {
   await hoja.getByLabel('Nombre', { exact: true }).fill('Renata');
   await hoja.getByLabel('Apellido').fill('Solís');
@@ -242,6 +251,7 @@ export async function llenarDatos(hoja: Locator) {
   await hoja.getByLabel('Día').fill('14');
   await hoja.getByLabel('Mes').selectOption('03');
   await hoja.getByLabel('Año').fill('1995');
+  await marcarTerminos(hoja);
   await hoja.getByRole('button', { name: 'Continuar' }).click();
   await expect(hoja.getByRole('heading', { name: 'Cuéntale a tu coach cómo llegas.' })).toBeVisible();
 }

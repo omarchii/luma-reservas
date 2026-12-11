@@ -16,6 +16,9 @@ test.describe('sin cuenta', () => {
     await expect(pestanas.getByRole('link', { name: 'Términos' })).toHaveAttribute('aria-current', 'page');
     await expect(pestanas.getByRole('link', { name: 'Privacidad' })).not.toHaveAttribute('aria-current');
     await expect(page.getByText('Última actualización: 31 de octubre de 2026')).toBeVisible();
+    // Sin párrafo de entrada (D-62): bajo la fecha van directo las secciones, sin un renglón vacío en medio.
+    await expect(page.getByText(/Bienvenida a LÜMA Pilates/)).toHaveCount(0);
+    expect(await page.locator('[data-politicas] > p').count()).toBe(0);
     // Sin cuenta: la marca y «Entrar»; ni barra ni menú.
     await expect(page.getByRole('link', { name: 'Entrar' })).toHaveAttribute('href', '/entrar');
     await expect(page.getByRole('navigation', { name: 'Secciones' })).toHaveCount(0);
@@ -37,6 +40,7 @@ test.describe('sin cuenta', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Aviso de privacidad' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Términos y privacidad' }).getByRole('link', { name: 'Privacidad' })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByText('Última actualización: 5 de diciembre de 2026')).toBeVisible();
+    await expect(page.getByText(/^En LÜMA Pilates, respetamos tu privacidad/)).toBeVisible();
     await abrirSeccion(page, 'Información que Recopilamos');
     await expect(page.locator('b').filter({ hasText: /^Datos de salud:$/ }).filter({ visible: true })).toBeVisible();
     // Lo de las copias de seguridad al borrar los datos de salud (2026-12-05).

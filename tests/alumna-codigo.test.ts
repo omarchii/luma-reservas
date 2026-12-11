@@ -32,6 +32,7 @@ describe('tras un código equivocado', () => {
     ['pegar con espacio', '102 030', [0, 6], '102030'],
     ['pegar con el cursor al final', '482916102030', [6, 6], '102030'],
     ['el autollenado del teléfono, que cambia el campo entero sin avisar antes', '102030', null, '102030'],
+    ['lo que se suma al final, si el teclado no avisa antes', '482916102030', null, '102030'],
     ['teclear una letra', 'a', [0, 6], ''],
   ])('%s', (_nombre, escrito, seleccion, queda) => {
     expect(empezarDeNuevo(MALO, escrito, seleccion)).toBe(queda);

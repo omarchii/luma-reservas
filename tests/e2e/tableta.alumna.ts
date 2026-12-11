@@ -98,8 +98,10 @@ test.describe('Tableta (D-58)', () => {
     expect(casillas.width).toBe(376);
     expect(casillas.x).toBe(196);
     const cambiar = await caja(hoja.getByRole('button', { name: 'Cambiar correo' }));
-    // «Cambiar correo» cierra el renglón del bloque de 376, no el de la hoja.
-    expect(cambiar.x + cambiar.width).toBeCloseTo(572, 0);
+    // «Reenviar…» y «Cambiar correo», juntas al centro de la hoja (384) y a 40 px una de otra (D-60).
+    const reenviar = await caja(hoja.getByText(/^Reenviar en 0:\d\d$/));
+    expect(cambiar.x - (reenviar.x + reenviar.width)).toBeCloseTo(40, 0);
+    expect((reenviar.x + cambiar.x + cambiar.width) / 2).toBeCloseTo(384, 0);
 
     await ancho(page, 390);
     await esHoja(page, hoja);
