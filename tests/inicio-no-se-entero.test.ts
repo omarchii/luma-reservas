@@ -1,5 +1,6 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { claveDe } from '@/app/panel/inicio/te-esperan-textos';
 import type { Db } from '@/db';
 import { auditLog, notification, studentNotification, teamMember } from '@/db/schema';
 import { cancelClass } from '@/lib/booking/class-cancel';
@@ -114,18 +115,38 @@ describe('el id del aviso en mayúsculas', () => {
 });
 
 describe('«Ya lo vi»', () => {
-  it('marca leídos todos los avisos propios de esa clase y solo los suyos', async () => {
+  const sinLeer = async (userId: string) => (await db.select().from(notification).where(and(eq(notification.userId, userId), isNull(notification.readAt)))).map((n) => n.id);
+  const suTarjeta = async (e: Awaited<ReturnType<typeof makeEquipo>>) => (await leerTeEsperan(db, e, NOW)).flatMap((t) => (t.tipo === 'su_clase' ? [t] : []));
+
+  it('marca leídos todos los avisos que enseña la tarjeta, y solo si son suyos', async () => {
     const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
     const otra = await makeClass(db, studio, '2026-12-10', '09:00');
     await moveClass(db, SISTEMA, { classId: otra, time: '10:00' }, NOW);
     await moveClass(db, SISTEMA, { classId: otra, time: '11:00' }, NOW);
-    const suyos = await db.select({ id: notification.id }).from(notification).where(eq(notification.userId, coach.id));
-    expect(suyos.length).toBeGreaterThan(1);
-    const otraPersona = await makeEquipo(db, 'duena');
-    await expect(enterada(db, otraPersona, { avisoId: suyos[0].id }, NOW)).resolves.toEqual({ hecho: false });
-    expect((await db.select().from(notification).where(eq(notification.userId, coach.id))).every((n) => n.readAt === null)).toBe(true);
-    expect(await enterada(db, coach, { avisoId: suyos[0].id }, NOW)).toEqual({ hecho: true });
-    expect((await db.select().from(notification).where(eq(notification.userId, coach.id))).every((n) => n.readAt !== null)).toBe(true);
+    const [{ notificationIds: avisoIds }] = await suTarjeta(coach);
+    expect(avisoIds).toHaveLength(2);
+    const antes = await sinLeer(coach.id);
+    expect(await enterada(db, await makeEquipo(db, 'duena'), { avisoIds }, NOW)).toEqual({ hecho: false });
+    expect(await enterada(db, coach, { avisoIds: ['no-es-uuid'] }, NOW)).toEqual({ hecho: false });
+    expect(await sinLeer(coach.id)).toEqual(antes);
+    expect(await enterada(db, coach, { avisoIds }, NOW)).toEqual({ hecho: true });
+    expect(await sinLeer(coach.id)).toEqual(antes.filter((id) => !avisoIds.includes(id)));
+    expect(await suTarjeta(coach)).toEqual([]);
+  });
+
+  it('llega otro cambio en medio: el nuevo sigue sin leer y sale como otra tarjeta', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const otra = await makeClass(db, studio, '2026-12-10', '09:00');
+    await moveClass(db, SISTEMA, { classId: otra, time: '10:00' }, NOW);
+    const [vista] = await suTarjeta(coach);
+    await moveClass(db, SISTEMA, { classId: otra, time: '11:00' }, NOW);
+    expect(await enterada(db, coach, { avisoIds: vista.notificationIds }, NOW)).toEqual({ hecho: true });
+    const [nueva, ...mas] = await suTarjeta(coach);
+    expect(mas).toEqual([]);
+    expect(nueva).toMatchObject({ classId: otra, message: 'Tu clase de las 10:00 AM del jueves 10 pasó a las 11:00 AM.' });
+    expect(nueva.notificationIds).toHaveLength(1);
+    expect(vista.notificationIds).not.toContain(nueva.notificationIds[0]);
+    expect(claveDe(nueva)).not.toBe(claveDe(vista)); // «Te esperan» esconde la que se quitó por su clave
   });
 });
 

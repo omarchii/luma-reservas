@@ -2,17 +2,19 @@
 
 import { CircleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 /**
  * Lo que se pidió no se pudo leer: el error solo (c-err b1-c, p1-linea.js:16; libre-c.css:118-119, el mismo de la hoja) y
  * la liga «Intentar de nuevo». Si caben, en un renglón; si no, la liga baja al centro. La liga va fuera del aviso, para que
  * el lector diga solo el error. Con `cargando`, la liga se queda (y con ella el foco) mientras se vuelve a pedir; `intento`
- * cambia cada vez que vuelve a fallar: el error se mece y el lector lo repite aunque diga lo mismo.
+ * cambia cada vez que vuelve a fallar: el error se mece y el lector lo repite aunque diga lo mismo. `claseAviso`: para acomodar el error
+ * donde es más angosto.
  */
-export function NoSeLeyo({ mensaje, alReintentar, cargando = false, intento = 0 }: { mensaje: string; alReintentar: () => void; cargando?: boolean; intento?: number }) {
+export function NoSeLeyo({ mensaje, alReintentar, cargando = false, intento = 0, claseAviso }: { mensaje: string; alReintentar: () => void; cargando?: boolean; intento?: number; claseAviso?: string }) {
   return (
     <div className="flex flex-wrap items-center justify-center gap-x-3">
-      <p key={intento} role="alert" className="mece flex items-start justify-center gap-2 text-center text-[0.875rem] leading-[1.35] font-medium text-em">
+      <p key={intento} role="alert" className={cn('mece flex items-start justify-center gap-2 text-center text-[0.875rem] leading-[1.35] font-medium text-em', claseAviso)}>
         <CircleAlert className="size-5 shrink-0" strokeWidth={1.8} aria-hidden />
         <span>{mensaje}</span>
       </p>

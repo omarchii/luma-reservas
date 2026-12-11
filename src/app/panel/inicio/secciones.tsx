@@ -1,20 +1,27 @@
 import { db } from '@/db';
+import { diasAbiertos, diasQueVe } from '@/lib/booking/dias-abiertos';
+import { getBookingRules } from '@/lib/booking/rules';
+import { studioDate } from '@/lib/booking/time';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { leerCelebrar } from '@/lib/equipo/inicio/celebrar';
 import { clasesDeHoy, unaVez } from '@/lib/equipo/inicio/hoy';
 import { leerNumeros } from '@/lib/equipo/inicio/numeros';
 import type { Quien } from '@/lib/equipo/inicio/saludo';
 import { leerSemanaCoach } from '@/lib/equipo/inicio/semana';
+import { leerTeEsperan } from '@/lib/equipo/inicio/te-esperan';
 import { leerUltimo } from '@/lib/equipo/inicio/ultimo';
 import { runEquipoRead } from '@/lib/equipo/sesion';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { VistaCelebrar } from './celebrar';
+import { circulosDe, claseQueSigue, destinosDe } from './circulos';
 import { VistaClases } from './clases-hoy';
+import { HacerAlgo } from './hacer-algo';
 import { VistaUltimo } from './lo-ultimo';
 import { VistaNumeros } from './numeros';
 import { ErrorDeSeccion } from './seccion';
 import { VistaSeguimiento } from './seguimiento';
 import { VistaSemana } from './semana-coach';
+import { TeEsperan } from './te-esperan';
 import { titulosDeClases } from './titulos';
 
 /*
@@ -32,10 +39,27 @@ export type PropsSeccion = { /** La hora de la página. */ now: Date; quien: Qui
 type Pieza = (p: PropsSeccion) => Promise<React.ReactNode>;
 
 // ---------- Te esperan ----------
-export const SeccionTeEsperan: Pieza = async () => null;
+export const SeccionTeEsperan: Pieza = async ({ now, quien, permisos }) => {
+  const r = await runEquipoRead((e) => leerTeEsperan(db, e, now));
+  if (!r.ok) return <ErrorDeSeccion seccion="te-esperan" titulo="Te esperan" mensaje={r.message} quien={quien} permisos={permisos} />;
+  return <TeEsperan datos={r.data} quien={quien} permisos={permisos} ahora={now} />;
+};
 
 // ---------- Hacer algo ----------
-export const SeccionHacerAlgo: Pieza = async () => null;
+export const SeccionHacerAlgo: Pieza = async ({ now, permisos }) => {
+  const hoy = studioDate(now);
+  const perms = new Set(permisos);
+  // Lo que se lee solo afina: la clase de «Pasar lista», la ficha de «Mi perfil» y los días de «Reservar» (los mismos que ve
+  // la alumna, como «Reservarle» de su ficha). Si no se pudo, los demás círculos salen igual; reservar, con el día de hoy.
+  const r = await runEquipoRead(async (e) => ({
+    conFicha: e.coachId !== null,
+    sigue: perms.has('lista.pasar') && e.coachId !== null ? claseQueSigue(await clasesDeHoy(db, e, now)) : null,
+    dias: perms.has('reservas.alumnas') ? diasQueVe(hoy, await getBookingRules(db), await diasAbiertos(db, hoy)) : [hoy],
+  }));
+  const { conFicha, sigue, dias } = r.ok ? r.data : { conFicha: false, sigue: null, dias: [hoy] };
+  const circulos = circulosDe({ permisos: perms, destinos: destinosDe(perms), conFicha, hoy, sigue });
+  return circulos.length > 0 ? <HacerAlgo circulos={circulos} hoy={hoy} dias={dias} permisos={permisos} /> : null;
+};
 
 // ---------- Para celebrar hoy ----------
 export const SeccionCelebrar: Pieza = async ({ now, quien, permisos }) => {

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { studioInstant, timeLabel } from '../../src/lib/booking/time';
+import { PARTES, type Parte } from '../../src/components/shell/nav-items';
+import { laHora, studioInstant, timeLabel } from '../../src/lib/booking/time';
 import { HREF_SEMANA, hrefDeClase, hrefDelDia } from '../../src/lib/equipo/inicio/enlaces';
 import { fechaLarga, nombreDelDia } from '../../src/lib/equipo/inicio/fechas';
 import { GENERIC_ERROR, NETWORK_ERROR } from '../../src/lib/messages';
@@ -92,15 +93,219 @@ test.describe('La foto y el saludo', () => {
   });
 });
 
-test.describe('Te esperan', () => {});
+test.describe('Te esperan', () => {
+  const seccion = (page: Page) => page.getByRole('region', { name: /^Te esperan/ });
+  const tarjeta = (page: Page, que: RegExp | string) => seccion(page).getByRole('listitem').filter({ hasText: que });
 
-test.describe('Hacer algo', () => {});
+  test.describe('Gerencia', () => {
+    test.use({ storageState: DUENA });
+    test('la pausa por contestar y la alumna que no se ha enterado, en su orden', async ({ page }) => {
+      await visit(page, '/panel');
+      await expect(tarjeta(page, 'Mariana pide congelar su paquete').getByRole('button', { name: 'Revisar' })).toBeVisible();
+      await expect(tarjeta(page, 'Natalia no se ha enterado de la cancelación').getByRole('button', { name: 'Llamarle' })).toBeVisible();
+      const textos = await seccion(page).getByRole('listitem').allInnerTexts();
+      expect(textos.findIndex((t) => t.includes('Natalia'))).toBeLessThan(textos.findIndex((t) => t.includes('Mariana')));
+      await revisarAccesibilidad(page);
+    });
+    test('si falló, «Intentar de nuevo» trae sus tarjetas y el foco pasa al título', async ({ page }) => {
+      await visit(page, '/panel/muestrario/inicio?estado=te-esperan');
+      await expect(seccion(page).getByRole('alert')).toHaveText(GENERIC_ERROR);
+      await expect(seccion(page).getByRole('listitem')).toHaveCount(0);
+      await seccion(page).getByRole('button', { name: 'Intentar de nuevo' }).click();
+      await expect(tarjeta(page, 'Mariana pide congelar su paquete').getByRole('button', { name: 'Revisar' })).toBeVisible();
+      await expect(tarjeta(page, 'Natalia no se ha enterado de la cancelación')).toBeVisible();
+      await expect(seccion(page).getByRole('alert')).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: /^Te esperan/ })).toBeFocused();
+      await revisarAccesibilidad(page);
+
+      // La página se vuelve a leer y ya no trae el error: la sección se monta de nuevo y el foco sigue en su título.
+      await page.evaluate(() => (window as unknown as { next: { router: { replace: (href: string) => void } } }).next.router.replace('/panel/muestrario/inicio?estado=aldia'));
+      await expect(seccion(page).getByText('Nada te espera')).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Te esperan' })).toBeFocused();
+    });
+  });
+
+  test.describe('Recepción', () => {
+    test.use({ storageState: RECEPCION });
+    test('en el teléfono se deslizan de lado, sin mover la página, y con el teclado se llega a todas', async ({ page, isMobile }) => {
+      test.skip(!isMobile, 'Solo teléfono');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await visit(page, '/panel');
+      const botones = seccion(page).getByRole('listitem').getByRole('button');
+      await expect(botones.last()).not.toBeInViewport();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      await botones.first().focus();
+      for (const boton of (await botones.all()).slice(1)) {
+        await page.keyboard.press('Tab');
+        await expect(boton).toBeFocused();
+        await expect(boton).toBeInViewport({ ratio: 1 });
+      }
+    });
+  });
+
+  test.describe('Coach', () => {
+    test.use({ storageState: COACH_INICIO });
+    test('pasar lista lleva a su clase', async ({ page }) => {
+      const { claseDeHoy: c } = datosDelInicio();
+      await visit(page, '/panel');
+      const ligas = tarjeta(page, `Pasa lista de ${laHora(c.hora)}`).getByRole('link', { name: 'Pasar lista' });
+      await expect(ligas).toHaveAttribute('href', `/panel/clases?dia=${c.dia}&clase=${c.id}`);
+    });
+  });
+
+  // «Ya lo vi» gasta el aviso: solo en computadora, y en este orden.
+  test.describe('«Ya lo vi»', () => {
+    test.beforeEach(({}, info) => void test.skip(info.project.name !== 'computadora', 'Gasta el aviso: solo computadora'));
+    const VIEW_AS_BLOCKED = 'Estás usando "Ver como". Vuelve a tu cuenta para hacer cambios.';
+    const cambio = (page: Page) => {
+      const c = datosDelInicio().claseMovida;
+      return tarjeta(page, new RegExp(`^Tu clase de ${laHora(c.antes)} del .+ pasó a ${laHora(c.hora)}`));
+    };
+
+    test.describe('en «Ver como»', () => {
+      test.use({ storageState: DUENA });
+      test('no guarda nada: la tarjeta se queda y dice por qué', async ({ page }) => {
+        await visit(page, '/panel/usuarios');
+        await page.getByRole('link', { name: /Coach Inicio/ }).first().click();
+        await page.getByRole('button', { name: 'Ver el panel como Coach Inicio' }).click();
+        await expect(page).toHaveURL(/\/panel$/);
+        await cambio(page).getByRole('button', { name: 'Ya lo vi' }).click();
+        await expect(cambio(page).getByRole('alert')).toHaveText(VIEW_AS_BLOCKED);
+        await expect(cambio(page).getByText(/^Mañana, /)).toHaveCount(0);
+        await page.getByRole('region', { name: 'Ver como' }).getByRole('button', { name: 'Volver a mi panel' }).click();
+        await expect(page.getByRole('region', { name: 'Ver como' })).toHaveCount(0);
+      });
+    });
+
+    test.describe('la coach', () => {
+      test.use({ storageState: COACH_INICIO });
+      test('sin red se queda; al guardarse la tarjeta se va, baja la campana y el foco pasa a la que sigue', async ({ page }) => {
+        await visit(page, '/panel');
+        const campana = page.getByRole('button', { name: /^Avisos, / });
+        await expect(campana).toHaveAccessibleName('Avisos, 1 sin leer');
+        const boton = cambio(page).getByRole('button', { name: 'Ya lo vi' });
+        await page.route('**/panel', (r) => (r.request().method() === 'POST' ? r.abort() : r.continue()));
+        await boton.click();
+        await expect(cambio(page).getByRole('alert')).toContainText('Revisa tu internet');
+        await page.unroute('**/panel');
+        await boton.click();
+        await expect(page.getByText('Listo.', { exact: true })).toBeVisible();
+        await expect(cambio(page)).toHaveCount(0);
+        await expect(campana).toHaveAccessibleName('Avisos, ninguno nuevo');
+        await expect(seccion(page).getByRole('link', { name: 'Pasar lista' })).toBeFocused();
+        await page.reload();
+        await inicioListo(page);
+        await expect(seccion(page).getByRole('listitem')).toHaveCount(1);
+        await expect(cambio(page)).toHaveCount(0);
+      });
+    });
+  });
+
+  // Con tarjetas de muestra (no gastan ningún aviso). La respuesta se detiene para moverse mientras guarda.
+  test.describe('«Ya lo vi» mientras la persona hace otra cosa', () => {
+    test.use({ storageState: DUENA });
+    const abrir = async (page: Page) => {
+      await page.setViewportSize({ ...page.viewportSize()!, height: 420 });
+      await visit(page, '/panel/muestrario/inicio?estado=cambios');
+      let soltar = () => {};
+      const suelta = new Promise<void>((ok) => (soltar = ok));
+      await page.route('**/panel/muestrario/inicio**', async (r) => {
+        if (r.request().method() === 'POST') await suelta;
+        await r.continue();
+      });
+      const una = (n: number) => tarjeta(page, `Tu clase de las ${n}:00 PM`);
+      await una(1).getByRole('button', { name: 'Ya lo vi' }).click();
+      await expect(una(1).getByRole('button')).toHaveAttribute('aria-busy', 'true');
+      return { una, soltar };
+    };
+    test('si ya está en otra tarjeta, el foco se queda ahí y la página no se mueve', async ({ page }) => {
+      const { una, soltar } = await abrir(page);
+      await una(3).getByRole('button').focus();
+      const antes = await page.evaluate(() => scrollY);
+      soltar();
+      await expect(una(1)).toHaveCount(0);
+      await expect(una(3).getByRole('button')).toBeFocused();
+      expect(await page.evaluate(() => scrollY)).toBe(antes);
+    });
+    test('si abrió una hoja, el foco no se sale de ella', async ({ page }) => {
+      const { una, soltar } = await abrir(page);
+      await page.getByRole('region', { name: 'Hacer algo' }).getByRole('button', { name: 'Reservar' }).click();
+      const buscar = page.getByRole('dialog').getByRole('searchbox');
+      await buscar.focus();
+      soltar();
+      await expect(page.locator('[data-tarjeta]')).toHaveCount(2);
+      await expect(buscar).toBeFocused();
+      await page.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).click();
+      await expect(una(1)).toHaveCount(0);
+    });
+  });
+
+  test.describe('al día', () => {
+    test.use({ storageState: RECEPCION });
+    test('«Nada te espera»', async ({ page }) => {
+      await visit(page, '/panel/muestrario/inicio?estado=aldia');
+      await expect(seccion(page).getByText('Nada te espera')).toBeVisible();
+      await expect(seccion(page).getByRole('listitem')).toHaveCount(0);
+      await revisarAccesibilidad(page);
+    });
+  });
+});
+
+test.describe('Hacer algo', () => {
+  const seccion = (page: Page) => page.getByRole('region', { name: 'Hacer algo' });
+  // Los de Clases y Alumnas se prenden solos con su pantalla (`existe`, nav-items.ts); «Nueva alumna», con la pieza del
+  // alta: la mira tests/inicio-circulos.test.ts.
+  const existe = (parte: Parte) => PARTES.some((p) => p.parte === parte && p.existe);
+  const nombres = async (page: Page) => {
+    await inicioListo(page);
+    await expect(seccion(page)).toBeVisible();
+    return (await seccion(page).getByRole('listitem').allInnerTexts()).map((t) => t.trim()).filter((t) => t !== 'Nueva alumna');
+  };
+
+  test.describe('Gerencia', () => {
+    test.use({ storageState: DUENA });
+    test('reservar y cancelar clase, sin «Cobrar» ni lo de las coaches', async ({ page }) => {
+      await visit(page, '/panel');
+      expect(await nombres(page)).toEqual(['Reservar', ...(existe('clases') ? ['Cancelar clase'] : [])]);
+    });
+    test('«Reservar» abre reservar por una alumna: quién, qué día y qué clase', async ({ page }) => {
+      await visit(page, '/panel');
+      const abrir = seccion(page).getByRole('button', { name: 'Reservar' });
+      await abrir.click();
+      const hoja = page.getByRole('dialog', { name: 'Reservar por una alumna' });
+      await hoja.getByRole('searchbox', { name: '¿Para quién?' }).fill('natalia');
+      await hoja.getByRole('button', { name: /^Natalia/ }).first().click();
+      await expect(page.getByRole('dialog', { name: '¿A qué clase?' }).getByRole('button', { name: 'El día siguiente' })).toBeEnabled();
+      await page.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(abrir).toBeFocused();
+    });
+  });
+
+  test.describe('Recepción', () => {
+    test.use({ storageState: RECEPCION });
+    test('reservar y vender, sin cancelar clases', async ({ page }) => {
+      await visit(page, '/panel');
+      expect(await nombres(page)).toEqual(['Reservar', ...(existe('alumnas') ? ['Vender paquete'] : [])]);
+    });
+  });
+
+  test.describe('Coach', () => {
+    test.use({ storageState: COACH_INICIO });
+    test('pasar lista, su semana y su perfil', async ({ page }) => {
+      await visit(page, '/panel');
+      expect(await nombres(page)).toEqual([...(existe('clases') ? ['Pasar lista', 'Mi semana'] : []), 'Mi perfil']);
+      await seccion(page).getByRole('link', { name: 'Mi perfil' }).click();
+      await expect(page).toHaveURL(/\/panel\/mi-perfil$/);
+    });
+  });
+});
 
 test.describe('Para celebrar hoy', () => {});
 
 test.describe('Las clases de hoy', () => {
-  /** La clase de hoy de la coach del Inicio (Valeria), que ya empezó: su liga, por su dirección. */
-  const suya = (page: Page) => page.locator(`a[href="${hrefDeClase({ id: datosDelInicio().claseDeHoy.id, localDate: datosDelInicio().hoy })}"]`);
+  /** La clase de hoy de la coach del Inicio (Valeria), que ya empezó: su liga en la lista, por su dirección («Te esperan» lleva a la misma). */
+  const suya = (page: Page) => page.locator(`main li > a[href="${hrefDeClase({ id: datosDelInicio().claseDeHoy.id, localDate: datosDelInicio().hoy })}"]`);
   const titulo = (proyecto: string) => (proyecto === 'computadora' ? 'Las clases de hoy' : 'Las clases que siguen');
 
   test.describe('Gerencia', () => {
@@ -226,10 +431,90 @@ test.describe('La semana de la coach', () => {
   });
 });
 
-test.describe('Para seguimiento', () => {});
+test.describe('Para seguimiento', () => {
+  // Las cuentas crecen con las alumnas que siembran otras pruebas: se comprueba que entren las del Inicio (Daniela y Jimena
+  // vencen en 3 días; Lorena solo tomó su muestra). Los totales exactos, en tests/inicio-numeros.test.ts.
+  for (const [quien, sesion] of [['Gerencia', DUENA], ['Recepción', RECEPCION]] as const) {
+    test.describe(quien, () => {
+      test.use({ storageState: sesion });
+      test('cada grupo con alguien, y lleva a Alumnas con su filtro', async ({ page }) => {
+        await visit(page, '/panel');
+        const seccion = page.getByRole('region', { name: 'Para seguimiento' });
+        const vencen = seccion.getByRole('link', { name: /^\d+ paquetes por vencer$/ });
+        expect(parseInt(await vencen.innerText())).toBeGreaterThanOrEqual(2);
+        const muestras = seccion.getByRole('link', { name: /^\d+ muestras? sin paquete$/ });
+        expect(parseInt(await muestras.innerText())).toBeGreaterThanOrEqual(1);
+        await expect(muestras).toHaveAttribute('href', '/panel/alumnas?filtro=solo_muestra');
+        await expect(seccion.getByRole('link', { name: /^0 / })).toHaveCount(0);
+        await vencen.click();
+        await expect(page).toHaveURL(/\/panel\/alumnas\?filtro=vencen_pronto$/);
+      });
+    });
+  }
+});
 
-test.describe('Cómo va el estudio', () => {});
+test.describe('Cómo va el estudio', () => {
+  for (const [quien, sesion] of [['Gerencia', DUENA], ['Recepción', RECEPCION]] as const) {
+    test.describe(quien, () => {
+      test.use({ storageState: sesion });
+      test('los tres números, los mismos del saludo y de «Para seguimiento», sin dinero', async ({ page }) => {
+        await visit(page, '/panel');
+        const seccion = page.getByRole('region', { name: 'Cómo va el estudio' });
+        await expect(seccion.getByRole('link')).toHaveCount(3);
+        const saludo = await page.getByText(/van \d+ de \d+ lugares/).filter({ visible: true }).innerText();
+        const lugares = seccion.getByRole('link', { name: `${saludo.match(/van (\d+ de \d+) lugares/)![1]} lugares tomados hoy`, exact: true });
+        await expect(lugares).toHaveAttribute('href', `/panel/clases?dia=${datosDelInicio().hoy}`);
+        const vencen = await page.getByRole('region', { name: 'Para seguimiento' }).getByRole('link', { name: /por vencer$/ }).innerText();
+        await expect(seccion.getByRole('link', { name: /por vencer$/ })).toHaveText(vencen, { useInnerText: true });
+        await expect(seccion.getByRole('link', { name: /^\d+ alumnas nuevas$/ })).toHaveAttribute('href', '/panel/alumnas?filtro=nuevas');
+        await expect(seccion).not.toContainText('$');
+      });
+    });
+  }
 
-test.describe('Lo último', () => {});
+  test.describe('accesibilidad', () => {
+    test.use({ storageState: DUENA });
+    test('sin problemas, con todo lo de Gerencia a la vista', async ({ page }) => {
+      await visit(page, '/panel');
+      await inicioListo(page);
+      await expect(page.getByRole('region', { name: 'Cómo va el estudio' })).toBeVisible();
+      await revisarAccesibilidad(page);
+    });
+  });
+});
+
+test.describe('Lo último', () => {
+  for (const [quien, sesion] of [['Gerencia', DUENA], ['Recepción', RECEPCION]] as const) {
+    test.describe(quien, () => {
+      test.use({ storageState: sesion });
+      test('cuatro renglones con su hora en computadora; en celular no sale', async ({ page }, info) => {
+        await visit(page, '/panel');
+        await expect(page.getByRole('region', { name: 'Cómo va el estudio' })).toBeVisible();
+        const seccion = page.getByRole('region', { name: 'Lo último' });
+        if (info.project.name !== 'computadora') {
+          await expect(seccion).toHaveCount(0);
+          return;
+        }
+        await expect(seccion.getByRole('listitem')).toHaveCount(4);
+        for (const cuando of await seccion.locator('time').allInnerTexts()) expect(cuando).toMatch(/^(ahora|hace \d+ (min|h)|\d{1,2}:\d{2} [AP]M)$/);
+      });
+    });
+  }
+
+  test.describe('al volver a leerla', () => {
+    test.use({ storageState: DUENA });
+    test('«Intentar de nuevo» trae sus renglones y el foco pasa a su título', async ({ page }, info) => {
+      test.skip(info.project.name !== 'computadora', 'Solo computadora');
+      await visit(page, '/panel/muestrario/inicio?estado=seccion');
+      const seccion = page.getByRole('region', { name: 'Lo último' });
+      const reintentar = seccion.getByRole('button', { name: 'Intentar de nuevo' });
+      await reintentar.focus();
+      await page.keyboard.press('Enter');
+      await expect(seccion.getByRole('listitem')).toHaveCount(4);
+      await expect(reintentar).toHaveCount(0);
+      await expect(seccion.getByRole('heading', { name: 'Lo último' })).toBeFocused();
+    });
+  });
+});
 
 test.describe('Las hojas del Inicio', () => {});

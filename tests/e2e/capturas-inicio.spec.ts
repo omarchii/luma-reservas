@@ -1,4 +1,4 @@
-import { test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { CLAVE_CAMPANA } from '../../src/lib/panel/campanita';
 import { fotoFija } from './capturas-comun';
 import { COACH_INICIO, DUENA, RECEPCION, datosDelInicio, inicioListo, visit } from './helpers';
@@ -12,7 +12,7 @@ test.setTimeout(240_000);
 // Sin sus datos sembrados, las fotos saldrían vacías: que lo diga aquí (`datosDelInicio` falla si no están).
 test.beforeAll(() => void datosDelInicio());
 
-const ALTO = { 390: 844, 1024: 768, 1280: 800, 1440: 900 } as const;
+const ALTO = { 390: 844, 768: 1024, 1024: 768, 1280: 800, 1440: 900 } as const;
 type Ancho = keyof typeof ALTO;
 const QUIENES = [
   ['ger', DUENA],
@@ -76,7 +76,56 @@ test.describe('La foto y el saludo', () => {
   });
 });
 
-test.describe('Te esperan', () => {});
+test.describe('Te esperan', () => {
+  // Con cosas pendientes salen en «un día normal», arriba. Aquí, al día, y los círculos de cada quien con todas sus pantallas.
+  for (const [quien, sesion] of QUIENES) {
+    test.describe(quien, () => {
+      test.use({ storageState: sesion });
+      test('al día', async ({ page }, info) => {
+        await recorrer(page, info, `${quien}-aldia`, () => visit(page, '/panel/muestrario/inicio?estado=aldia'));
+        if (info.project.name !== 'telefono') return;
+        await page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
+        await foto(page, 390, `${quien}-aldia-letra`);
+      });
+    });
+  }
+
+  test.describe('lo que no está en la semilla', () => {
+    test.use({ storageState: DUENA });
+    test('con cambios sin publicar', async ({ page }, info) => {
+      test.skip(!anchosDe(info).length, 'Solo teléfono y computadora');
+      /** Cambia el teléfono del estudio y devuelve el que estaba. */
+      const telefono = async (nuevo: string) => {
+        await visit(page, '/panel/estudio');
+        await page.getByRole('button', { name: 'Cambiar contacto' }).click();
+        const hoja = page.getByRole('dialog', { name: 'Contacto' });
+        const antes = await hoja.getByLabel('Teléfono').inputValue();
+        await hoja.getByLabel('Teléfono').fill(nuevo);
+        await hoja.getByRole('button', { name: 'Guardar' }).click();
+        await expect(hoja).toBeHidden();
+        return antes;
+      };
+      const antes = await telefono(`+52 998 ${String(Date.now()).slice(-7)}`);
+      try {
+        await recorrer(page, info, 'ger-publicar', () => abrirInicio(page));
+      } finally {
+        await telefono(antes); // Sin esto, «al día» saldría con un cambio sin publicar.
+      }
+    });
+  });
+
+  test.describe('«Ya lo vi» sin red', () => {
+    test.use({ storageState: COACH_INICIO });
+    test('el error en la tarjeta', async ({ page }, info) => {
+      await page.route('**/panel', (r) => (r.request().method() === 'POST' ? r.abort() : r.continue()));
+      await recorrer(page, info, 'coach-error', async () => {
+        await abrirInicio(page);
+        await page.getByRole('button', { name: /^Ya lo vi/ }).click();
+        await expect(page.getByRole('alert').filter({ hasText: 'Revisa tu internet' })).toBeVisible();
+      });
+    });
+  });
+});
 
 test.describe('Hacer algo', () => {});
 
@@ -117,7 +166,28 @@ async function conLetraGrande(page: Page, info: TestInfo, nombre: string, abrir:
 
 test.describe('Para seguimiento', () => {});
 
-test.describe('Cómo va el estudio', () => {});
+test.describe('Cómo va el estudio', () => {
+  // «Para seguimiento», los números y «Lo último» con datos armados: 3, 2, 1 y ningún grupo, cifras grandes y un día sin clases.
+  test.use({ storageState: DUENA });
+  for (const estado of ['numeros', 'sin-seguimiento'] as const) {
+    test(estado, async ({ page }, info) => {
+      await recorrer(page, info, `ger-${estado}`, () => visit(page, `/panel/muestrario/inicio?estado=${estado}`));
+    });
+  }
+  test('a 1024 con la letra «Más grande»', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Solo computadora');
+    await page.setViewportSize({ width: 1024, height: ALTO[1024] });
+    await visit(page, '/panel/muestrario/inicio?estado=numeros');
+    await page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
+    await foto(page, 1024, 'ger-numeros-letra');
+  });
+  test('a 768, los tres números en un renglón', async ({ page }, info) => {
+    test.skip(info.project.name !== 'telefono', 'Solo teléfono');
+    await page.setViewportSize({ width: 768, height: ALTO[768] });
+    await visit(page, '/panel/muestrario/inicio?estado=numeros');
+    await foto(page, 768, 'ger-numeros');
+  });
+});
 
 test.describe('Lo último', () => {});
 
