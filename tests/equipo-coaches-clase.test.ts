@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { classSession, teamMember } from '@/db/schema';
+import { classSession, teamMember, user } from '@/db/schema';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import { cambiarCoach, cancelarClase, moverClase } from '@/lib/equipo/clases';
 import { coachesParaClase } from '@/lib/equipo/coaches-clase';
@@ -56,6 +56,20 @@ describe('quién puede dar una clase («¿Quién da la clase?»)', () => {
     expect(r.coaches[1]).toMatchObject({ short: 'Vero', manana: true, tarde: false });
     expect(r.coaches[0]).toMatchObject({ manana: false, tarde: false });
     expect(r).toMatchObject({ time: '19:00', alumnas: 0 });
+  });
+
+  it('cada coach dice si tiene cuenta: sin cuenta activa no le llega «Te toca la clase» y la hoja dice «avísale tú» (bloque 8, punto 13)', async () => {
+    const vero = await ficha('Vero', 'instructora', null, 3);
+    const mary = await ficha('Mary Tere', 'instructora', null, 2);
+    const conCuenta = await makeEquipo(db, 'coach', { coachId: vero });
+    const clase = await makeClass(db, studio, DIA, '19:00');
+    expect((await leer(clase)).coaches.map((c) => [c.id, c.sinCuenta])).toEqual([
+      [mary, true],
+      [vero, false],
+    ]);
+    // Una cuenta desactivada tampoco recibe avisos.
+    await db.update(user).set({ active: false }).where(eq(user.id, conCuenta.id));
+    expect((await leer(clase)).coaches.find((c) => c.id === vero)?.sinCuenta).toBe(true);
   });
 
   it('cómo está ahora: a qué hora quedó y cuántas tienen lugar, que son a las que avisa el servidor', async () => {

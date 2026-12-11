@@ -3,6 +3,7 @@ import { HORAS_PARA_ABRIR, chocaEnElDia } from '@/lib/booking/huecos';
 import { laHora, studioInstant } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { SOLO_ESTA_VEZ, porRenglon } from './agregar';
+import { horasDeTira, type HoraDeTira } from './horas';
 import { cuandoEsElDia, sinDetalle, sinInternet, textoDeFallo, yLesAvisamos } from './textos';
 
 /*
@@ -11,6 +12,11 @@ import { cuandoEsElDia, sinDetalle, sinInternet, textoDeFallo, yLesAvisamos } fr
  * tienen lugar y a la lista de espera; al cambiar de coach, solo a quienes tienen lugar y solo si no ha empezado.
  */
 
+/*
+ * Bloque 8 (D-65): la hoja nueva usa la tira (`tiraParaMover`) y un solo renglón (`apoyo.ts`). `TACHADAS_MOVER`,
+ * `horasParaMover` (la rejilla), `avisoMover`, `avisoCoach` y `soloEstaVez` solo siguen por la hoja de hoy: los quita la
+ * tanda de pantallas.
+ */
 export const TACHADAS_MOVER = 'Tachadas, las horas que ya tienen clase.';
 
 /*
@@ -38,8 +44,25 @@ export function horasParaMover(c: ParaMover, delDia: readonly ParaMover[], ahora
     libre: !tomadas.has(time) && !chocaEnElDia(otras, c.localDate, time, c.durationMinutes),
   }));
 }
+/**
+ * La tira de «Mover la clase» (bloque 8, punto 10): las 16 horas del mismo día. Tachadas la que tiene hoy, las que ya
+ * pasaron o ya cerraron su reserva (como «Agregar una clase»; el servidor también las rechaza) y las que se encimarían con
+ * otra clase en pie. `cierraMinutos` viene de `paraMover`; `tomadas` y `pasadas`, las que el servidor rechazó después de
+ * leer el día (`tachaParaMover` y `pasaLaHora`).
+ */
+export function tiraParaMover(
+  c: ParaMover,
+  delDia: readonly ParaMover[],
+  ahora: Date,
+  cierraMinutos: number,
+  { tomadas, pasadas }: { tomadas: ReadonlySet<string>; pasadas: ReadonlySet<string> },
+): HoraDeTira[] {
+  const enPie = delDia.filter((o) => o.id !== c.id && o.status === 'programada');
+  return horasDeTira({ fecha: c.localDate, duracion: c.durationMinutes, enPie, ahora, cierraMinutos, laDeHoy: c.time, tomadas, pasadas });
+}
+
 /** Si esa hora se puede elegir todavía: la elegida se suelta sola cuando pasa o cuando alguien la toma. */
-export const quedaLibre = (horas: readonly HoraParaMover[], time: string | null) => horas.some((h) => h.time === time && h.libre);
+export const quedaLibre = (horas: readonly Pick<HoraParaMover, 'time' | 'libre'>[], time: string | null) => horas.some((h) => h.time === time && h.libre);
 
 /** La clase no viene en el día recién leído: ya no la ve (`NO_ENCONTRADA`, `src/lib/equipo/acceso.ts`). */
 export const NO_ESTA = 'No encontramos esa clase.';
@@ -95,8 +118,8 @@ type Respuesta = ActionResult<{ notified: number }> | null;
 const dijo = (r: Respuesta, message: string) => r !== null && !r.ok && r.message === message;
 /** Otra clase a esa hora: se tacha. */
 export const tachaParaMover = (r: Respuesta) => dijo(r, 'A esa hora ya hay otra clase.');
-/** Pasó mientras se elegía: se quita. */
-export const pasaLaHora = (r: Respuesta) => dijo(r, 'Esa hora ya pasó.');
+/** Pasó, o cerró su reserva, mientras se elegía (el texto de `yaNoSeReserva`): se suelta. */
+export const pasaLaHora = (r: Respuesta) => dijo(r, 'Esa hora ya pasó.') || (r !== null && !r.ok && r.message.startsWith('A esa hora ya no se puede reservar'));
 /** Esa coach ya no puede darla (da otra a esa hora o salió del equipo): sale de la lista. */
 export const loQuitaDeLaLista = (r: Respuesta) => r !== null && !r.ok && (r.message.endsWith(' ya da otra clase a esa hora.') || dijo(r, 'No encontramos a esa coach.'));
 

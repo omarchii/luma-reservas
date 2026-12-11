@@ -11,6 +11,7 @@ import { UserFacingError } from '@/lib/errors';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { isUuid } from '@/lib/validation';
 import { NO_ENCONTRADA, acceso, puede, termino, type Equipo } from './acceso';
+import { coachesSinCuenta } from './avisos-coach';
 
 /*
  * Quién puede dar una clase, para «¿Quién da la clase?» (bloque 1, `moverP`; spec 6.2). Pide `clases.coach` y que la clase
@@ -19,7 +20,8 @@ import { NO_ENCONTRADA, acceso, puede, termino, type Equipo } from './acceso';
  * y cuántas tienen lugar. Sin nombres de alumnas ni salud.
  */
 
-export type CoachParaClase = CoachView & { manana: boolean; tarde: boolean };
+/** `sinCuenta`: no tiene cuenta activa, así que no le llega «Te toca la clase» (`coachesSinCuenta`): «… avísale tú.». */
+export type CoachParaClase = CoachView & { manana: boolean; tarde: boolean; sinCuenta: boolean };
 export type CoachesDeLaClase = {
   /** Quien la da ahora. */
   actual: CoachView;
@@ -72,11 +74,12 @@ export async function coachesParaClase(db: DbOrTx, e: Equipo, classId: string, n
     .from(booking)
     .where(and(eq(booking.classId, cls.id), eq(booking.status, 'reservada')));
   const da = (id: string, t: Turno) => delDia.some((c) => c.coachId === id && turnoDe(studioTime(c.startsAt)) === t);
+  const sinCuenta = await coachesSinCuenta(db, libres.map((c) => c.id));
   return {
     actual: vista(cls.coachId),
     deSiempre: deSiempre ? vista(deSiempre).short : null,
     time,
     alumnas: n,
-    coaches: libres.map(({ id }) => ({ ...vista(id), manana: da(id, 'manana'), tarde: da(id, 'tarde') })),
+    coaches: libres.map(({ id }) => ({ ...vista(id), manana: da(id, 'manana'), tarde: da(id, 'tarde'), sinCuenta: sinCuenta.has(id) })),
   };
 }

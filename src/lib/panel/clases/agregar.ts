@@ -2,6 +2,7 @@ import { laHora, timeLabel } from '@/lib/booking/time';
 import { turnoDe } from '@/lib/booking/turno';
 import type { CuadroAbrir, HoraParaAbrir } from '@/lib/equipo/cuadro-abrir';
 import { elDia } from './dia';
+import type { PorQueNo } from './horas';
 import { sinInternet, textoDeFallo } from './textos';
 
 /*
@@ -10,6 +11,11 @@ import { sinInternet, textoDeFallo } from './textos';
  * tachadas las dice el servidor (`cuadroAbrirAction`); la pantalla solo suma las que el servidor rechazó mientras tanto.
  */
 
+/*
+ * Bloque 8 (D-65): la hoja nueva usa la tira (`horas.ts`) y un solo renglón (`apoyo.ts`). `UNA_EXTRA`, `otrasHoras`,
+ * `otraAbierta`, `pieTachadas` y `etiquetaHora` («De siempre | Otra hora» y la rejilla) solo siguen por la hoja de hoy: los
+ * quita la tanda de pantallas.
+ */
 export const UNA_EXTRA = 'Una clase extra, a la hora que elijas';
 export const SOLO_ESTA_VEZ = 'Es solo esta vez; el horario fijo va en Ajustes.';
 const NO_SE_AGREGO = 'No se pudo agregar la clase';
@@ -26,11 +32,17 @@ export const deSiempreLibres = (horas: readonly HoraParaAbrir[]) => horas.filter
 /** Lo que abre «Otra hora»: todas las demás, en orden, con las tachadas (una de siempre ya ocupada sale aquí, tachada). */
 export const otrasHoras = (horas: readonly HoraParaAbrir[]) => horas.filter((h) => !(h.deSiempre && h.libre));
 
-/** Las horas con las que el servidor rechazó después de leer el cuadro (otra persona agregó una a esa hora). */
-export const conTachadas = (horas: readonly HoraParaAbrir[], tomadas: ReadonlySet<string>): HoraParaAbrir[] =>
-  horas.map((h) => (tomadas.has(h.time) ? { ...h, libre: false } : h));
+/**
+ * Las horas con las que el servidor rechazó después de leer el cuadro: `tomadas`, otra persona agregó una a esa hora («ya
+ * hay clase»); `pasadas`, ya pasó o ya cerró su reserva («ya pasó»). Cuál es cuál lo dice `tachaComo`.
+ */
+export const conTachadas = (horas: readonly HoraParaAbrir[], tomadas: ReadonlySet<string>, pasadas: ReadonlySet<string> = new Set()): HoraParaAbrir[] =>
+  horas.map((h) => (pasadas.has(h.time) ? { ...h, libre: false, porque: 'paso' } : tomadas.has(h.time) ? { ...h, libre: false, porque: 'hay_clase' } : h));
 
-/** La hora con que abre: la del hueco de la semana si está libre; si no, la primera de siempre libre; si no, ninguna. */
+/**
+ * La hora con que abre la tira (bloque 8, punto 9): la del hueco de la semana si está libre; si no, la primera de siempre
+ * libre; si no, ninguna («Elige la hora»).
+ */
 export function horaInicial(horas: readonly HoraParaAbrir[], pedida?: string): string | null {
   if (pedida && horas.some((h) => h.time === pedida && h.libre)) return pedida;
   return deSiempreLibres(horas)[0]?.time ?? null;
@@ -74,15 +86,20 @@ export function pieTachadas(horas: readonly HoraParaAbrir[], esHoy: boolean): st
 }
 
 /** Lo que oye el lector en una hora: la hora y, si está tachada, por qué. */
-export const etiquetaHora = (h: HoraParaAbrir, esHoy: boolean) =>
+export const etiquetaHora = (h: Pick<HoraParaAbrir, 'time' | 'libre' | 'deSiempre'>, esHoy: boolean) =>
   h.libre ? timeLabel(h.time) : `${timeLabel(h.time)}, ${esHoy ? 'ya pasó o ya hay clase' : 'ya hay clase'}`;
 
 /**
  * Si el servidor dice que la hora ya no se puede (otra clase a esa hora: campo `time`; ya no se reserva o ya pasó), la
  * pantalla la tacha y la suelta.
  */
-export const tachaLaHora = (r: { message: string; field?: string }) =>
-  r.field === 'time' || /^A esa hora ya no se puede reservar|^Esa hora ya pasó\./.test(r.message);
+export const tachaLaHora = (r: { message: string; field?: string }) => tachaComo(r) !== null;
+
+/** Con qué motivo la tacha la tira: otra clase (campo `time`), «ya hay clase»; ya pasó o ya no se reserva, «ya pasó». */
+export function tachaComo(r: { message: string; field?: string }): Extract<PorQueNo, 'hay_clase' | 'paso'> | null {
+  if (r.field === 'time') return 'hay_clase';
+  return /^A esa hora ya no se puede reservar|^Esa hora ya pasó\./.test(r.message) ? 'paso' : null;
+}
 
 /** «Listo. Ya hay clase el viernes 11 a las 8:00 PM con Cami.» («hoy» si es hoy). */
 export const textoListoAgregar = (p: { dia: string; hoy: string; time: string; coach: string }) =>

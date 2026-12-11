@@ -1,7 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { freezeRequest, reformer, student, studentPackage, waitlistEntry } from '@/db/schema';
+import { freezeRequest, reformer, setting, student, studentPackage, waitlistEntry } from '@/db/schema';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { moveClass } from '@/lib/booking/class-move';
@@ -191,7 +192,16 @@ describe('a cuántas avisa mover una clase (`paraMover`)', () => {
     const cls = await makeClass(db, studio, DIA, '08:00');
     await fillClass(db, cls, NOW);
     const otra = await makeEquipo(db, 'coach');
-    expect(await paraMover(db, otra, cls, AYER)).toEqual({ delDia: [], avisara: { alumnas: 0, enEspera: 0 } });
-    expect(await paraMover(db, recepcion, 'no-es-un-id', AYER)).toEqual({ delDia: [], avisara: { alumnas: 0, enEspera: 0 } });
+    const nada = { delDia: [], avisara: { alumnas: 0, enEspera: 0 }, sinCuenta: false, cierraMinutos: 0 };
+    expect(await paraMover(db, otra, cls, AYER)).toEqual(nada);
+    expect(await paraMover(db, recepcion, 'no-es-un-id', AYER)).toEqual(nada);
+  });
+
+  it('trae el cierre de la reserva (para tachar en la tira) y si su coach no tiene cuenta (bloque 8, puntos 10 y 13)', async () => {
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 60 } });
+    const cls = await makeClass(db, studio, DIA, '08:00');
+    expect(await paraMover(db, recepcion, cls, AYER)).toMatchObject({ sinCuenta: true, cierraMinutos: 60 });
+    await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    expect(await paraMover(db, recepcion, cls, AYER)).toMatchObject({ sinCuenta: false });
   });
 });
