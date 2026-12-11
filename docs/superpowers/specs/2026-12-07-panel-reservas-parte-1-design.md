@@ -180,8 +180,13 @@ Se escribe en `HOJA-DE-RUTA.md` al aprobarse la spec:
   | Agregar una clase, en un día que las alumnas aún no ven | «Se abre con 5 lugares; se reserva cuando se abra ese día.» | **No** (D-55; cambiado el 2026-12-08) | El día ya lo dice: en celular, «Sin abrir» en línea fina; en computadora, «Se abre el jueves 17». El usuario quitó sus dos iguales en el bloque 6 |
   | Agregar una clase, en un día que ya ven | «Se abre con 5 lugares y ya se puede reservar» | **No** (nota del usuario) | Se ve en la clase al agregarla |
   | Agregar una clase, bajo el título | «Una clase extra, a la hora que elijas» | Solo en computadora | En celular, sin renglón bajo el título (nota del usuario) |
+<<<<<<< HEAD
   | Agregar una clase, con «Otra hora» abierta | «Las tachadas ya tienen clase.» (hoy, «…ya pasaron o ya tienen clase.»; «ya pasaron» incluye las que ya cerraron su reserva: si la comprobación visual lo ve confuso, «Las tachadas ya no se pueden reservar o ya tienen clase.»), y antes, si no quedan horas de siempre libres, «Las horas de siempre ya tienen clase este día.» | Sí (`abrir6`) | Dice por qué no se puede elegir una hora |
   | Cancelar la reserva de una alumna | «Su lugar pasa a la lista de espera.» y «Le avisamos a … en su app y por correo.» | Sí | Les llega a otras personas |
+=======
+  | Agregar una clase, con «Otra hora» abierta | «Las tachadas ya tienen clase.» (hoy, «…ya pasaron o ya tienen clase.»; «ya pasaron» incluye las que ya cerraron su reserva: si la comprobación visual lo ve confuso, «Las tachadas ya no se pueden reservar o ya tienen clase.»), y, si no quedan horas de siempre libres, en su lugar «Las horas del horario normal ya tienen clase. Elige otra.» (hoy, «Las horas del horario normal ya están ocupadas o ya pasaron. Elige otra.»; textos del usuario, 2026-12-11) | Sí (`abrir6`) | Dice por qué no se puede elegir una hora |
+  | Cancelar la reserva de una alumna | «Su lugar pasa a …, primera en espera.» y «Le avisamos a … en su app y por correo.» | Sí | Les llega a otras personas |
+>>>>>>> pc-b7
   | Cancelar tarde, bajo el título | «Su clase empieza en 8 minutos. Tú decides qué pasa con ella.» | Solo en computadora (D-52) | En celular se quitó |
   | Cancelar tarde, si se abrió a tiempo | «Ya es tarde: si la cancelas, la clase sí se usa de su paquete.» | Sí | Cuesta una clase |
   | Cancelar tarde sin `clases.devolver` | «Regresarle la clase lo decide Gerencia.» | Sí (`regresa6`) | Dice por qué no hay elección |
