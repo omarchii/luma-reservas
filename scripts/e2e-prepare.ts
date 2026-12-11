@@ -62,6 +62,20 @@ async function main() {
       await tx.update(user).set({ emailVerified: true, updatedAt: new Date() }).where(eq(user.id, selfId));
     });
 
+    // Recepción (plantilla `recepcion`): la misma cuenta que crea el plan de Hoy y Clases (B2); la usan Políticas e Ícono
+    // (plan de Ajustes, C5 y C7). Con la red sola (CAPTURAS sin CAPTURAS_CLASES ni CAPTURAS_AJUSTES) no se crea: las fotos
+    // de Permisos salen como en su base (preparar.setup.ts salta su sesión). Si otro plan ya la creó, se deja la suya.
+    if (!process.env.CAPTURAS || process.env.CAPTURAS_CLASES || process.env.CAPTURAS_AJUSTES) {
+      const [ya] = await db.select({ id: user.id }).from(user).where(eq(user.email, 'recepcion@prueba.mx'));
+      if (!ya) {
+        const id = await insertMember(db, { name: 'Recepción Prueba', email: 'recepcion@prueba.mx', role: 'recepcion' }, null);
+        await db.transaction(async (tx) => {
+          await tx.insert(account).values({ id: randomUUID(), accountId: id, providerId: 'credential', userId: id, password: hash });
+          await tx.update(user).set({ emailVerified: true, updatedAt: new Date() }).where(eq(user.id, id));
+        });
+      }
+    }
+
     // La coach de prueba es la ficha de Gaby (así puede proponer cambios), con una foto que ya está en la página.
     const gabyPhoto = await storePhoto(db, diskStorage(), await solid(900, 1200, '#9c5449'), 'equipo', 'center', null);
     await db.update(teamMember).set({ userId: coachId, photoId: gabyPhoto.id }).where(eq(teamMember.name, 'Gaby'));

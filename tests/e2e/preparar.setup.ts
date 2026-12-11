@@ -1,11 +1,18 @@
 import { expect, test as setup } from '@playwright/test';
 
-for (const [who, email] of [
-  ['duena', 'ximena@prueba.mx'],
-  ['coach', 'coach@prueba.mx'],
-  ['cuenta', 'cuenta@prueba.mx'], // solo para cuenta.spec.ts
+// El límite de Better Auth es de 5 entradas por minuto y por IP (`x-real-ip`, src/lib/client-ip.ts): las cuentas que se
+// suman después de las tres primeras entran cada una con su propia IP de mentira, para que todas quepan en el mismo minuto.
+// Con la red sola (CAPTURAS sin CAPTURAS_CLASES ni CAPTURAS_AJUSTES) no existe Recepción (scripts/e2e-prepare.ts).
+const SIN_RECEPCION = !!process.env.CAPTURAS && !process.env.CAPTURAS_CLASES && !process.env.CAPTURAS_AJUSTES;
+for (const [who, email, ip] of [
+  ['duena', 'ximena@prueba.mx', null],
+  ['coach', 'coach@prueba.mx', null],
+  ['cuenta', 'cuenta@prueba.mx', null], // solo para cuenta.spec.ts
+  ['recepcion', 'recepcion@prueba.mx', '10.0.0.21'],
 ] as const) {
   setup(`sesión de ${who}`, async ({ page }) => {
+    setup.skip(SIN_RECEPCION && who === 'recepcion', 'Solo con los datos de Clases o de Ajustes');
+    if (ip) await page.context().setExtraHTTPHeaders({ 'x-real-ip': ip });
     await page.goto('/entrar');
     await page.locator('#email').fill(email);
     await page.locator('#password').fill('prueba-e2e-123');
