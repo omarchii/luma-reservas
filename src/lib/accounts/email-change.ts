@@ -25,6 +25,8 @@ export const CONFIRM_EMAIL_PATH = '/confirmar-correo';
 
 const DUPLICATE_EMAIL = 'Ya hay una persona con ese correo.';
 export const EMAIL_LINK_DEAD = 'Este enlace ya no sirve. Pide que te manden otro.';
+/** El correo de una invitada ya se guardó, pero su invitación no salió (como `INVITACION_NO_SALIO`). */
+export const CORREO_SIN_INVITACION = 'El correo ya cambió, pero la invitación no salió. Vuelve a mandarla.';
 const ASK_SUPPORT = 'Para cambiar el correo de quien maneja las cuentas, contacta a Soporte.';
 
 const emailInput = z.object({
@@ -112,7 +114,13 @@ export async function requestEmailChange(db: Db, actor: Actor, targetId: string,
   }
 
   if (!target.emailVerified) {
-    await deps.sendInvite(email);
+    try {
+      await deps.sendInvite(email);
+    } catch (err) {
+      if (err instanceof UserFacingError) throw err;
+      console.error('No se pudo mandar la invitación', errorSummary(err)); // sin sus valores: traen el correo
+      throw new UserFacingError(CORREO_SIN_INVITACION);
+    }
     return 'invitacion';
   }
 

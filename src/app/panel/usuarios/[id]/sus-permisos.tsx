@@ -1,7 +1,7 @@
 'use client';
 
 import { CirclePause, RefreshCw } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { GrupoPermisos, type MarcaPermiso } from '@/components/panel/puestos/grupo-permisos';
 import { Button } from '@/components/ui/button';
@@ -20,7 +20,8 @@ export const NO_TE_LO_QUITAS_A_TI = 'No te lo puedes quitar a ti';
  * p5-v2.js:234). Desactivada, Soporte mirándose o sin puesto: solo se leen.
  */
 export function SusPermisos({ cuenta, esTuya, como, permisos }: { cuenta: CuentaVista; esTuya: boolean; como: 'tarjeta' | 'desplegable'; permisos: Permisos }) {
-  const { prendidos, distintos, ocupado, regresando, error, alCambiar, regresar } = permisos;
+  const { prendidos, distintos, ocupados, regresando, error, alMostrarse, alCambiar, regresar } = permisos;
+  useEffect(() => alMostrarse(), [alMostrarse]);
   const [abierto, setAbierto] = useState<string | null>(PERMISSION_GROUPS[0].id);
   const { puesto } = cuenta;
   const soloLee = cuenta.estado === 'desactivada' || cuenta.esSoporte || !puesto;
@@ -60,7 +61,7 @@ export function SusPermisos({ cuenta, esTuya, como, permisos }: { cuenta: Cuenta
       prendidos={prendidos}
       alCambiar={soloLee ? undefined : (k, on) => void alCambiar(k, on)}
       marcaDe={marcaDe}
-      ocupado={ocupado}
+      ocupado={ocupados}
       como={como}
       nivel={3}
       {...(como === 'tarjeta' ? { className: 'mb-5 break-inside-avoid' } : { abierto: abierto === g.id, alAbrir: (si: boolean) => setAbierto(si ? g.id : null) })}

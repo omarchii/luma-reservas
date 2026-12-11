@@ -1,7 +1,8 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import type { ActionResult } from '@/lib/action-result';
 import { intentar, loNuevo, NO_SE_GUARDO, textoDeFallo } from '@/lib/panel/ajustes-comun';
 import type { PermissionKey } from '@/lib/permissions/catalog';
@@ -11,6 +12,7 @@ import { cambiarPuestoAction, regresarAPuestoAction, restaurarPermisosAction, se
 import { distintosDe, type CuentaVista } from './cuenta';
 import { alVerPuesto, avisarConDeshacer, cerrarDeshacer, enFila, YA_CAMBIO_SU_PUESTO } from './fila-de-cuenta';
 
+const NINGUNO: ReadonlySet<PermissionKey> = new Set();
 const firmaDe = (permisos: readonly PermissionKey[]) => [...permisos].sort().join(',');
 
 /**
@@ -22,10 +24,13 @@ export function usePermisos(cuenta: CuentaVista, esTuya: boolean) {
   const router = useRouter();
   const { id, nombre, puesto } = cuenta;
   const firma = firmaDe(cuenta.permisos);
-  const [vista, setVista] = useState(firma);
+  /** Con qué permisos del servidor se pintó la lista; null: algo falló y hay que volver a pintarlos. */
+  const [vista, setVista] = useState<string | null>(firma);
   const [prendidos, setPrendidos] = useState<ReadonlySet<PermissionKey>>(() => new Set(cuenta.permisos));
   const [enCamino, setEnCamino] = useState(0);
-  const [ocupado, setOcupado] = useState<PermissionKey | null>(null);
+  /** Los que se están guardando o esperan su turno: un segundo toque del mismo no cuenta. La ref es la que manda; el estado los pinta. */
+  const enFilaYa = useRef<ReadonlySet<PermissionKey>>(NINGUNO);
+  const [ocupados, setOcupados] = useState(NINGUNO);
   const [regresando, setRegresando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** El «Deshacer» de «Regresar a lo de su puesto» sigue vivo: con otro cambio encima ya no tiene a qué regresar. */
@@ -34,6 +39,21 @@ export function usePermisos(cuenta: CuentaVista, esTuya: boolean) {
   if (vista !== firma && enCamino === 0) {
     setVista(firma);
     setPrendidos(new Set(cuenta.permisos));
+  }
+
+  /** ¿La lista de permisos (y con ella `error`) está a la vista? No, si ya se salió de la cuenta o, en celular, en «Su cuenta» o en un paso. */
+  const aLaVista = useRef(false);
+  /** La llama la lista al pintarse; lo que devuelve, al irse. */
+  const alMostrarse = useCallback(() => {
+    aLaVista.current = true;
+    return () => {
+      aLaVista.current = false;
+    };
+  }, []);
+  function avisarFallo(r: { message: string } | null) {
+    const texto = textoDeFallo(r);
+    if (aLaVista.current) setError(texto);
+    else toast.error(`${nombre}: ${texto}`);
   }
 
   const clave = puesto?.clave ?? null;
@@ -59,24 +79,35 @@ export function usePermisos(cuenta: CuentaVista, esTuya: boolean) {
     return r;
   }
 
+  const ocupar = (k: PermissionKey, si: boolean) => {
+    const s = new Set(enFilaYa.current);
+    if (si) s.add(k);
+    else s.delete(k);
+    enFilaYa.current = s;
+    setOcupados(s);
+  };
+
   async function guardar(k: PermissionKey, on: boolean, vuelta?: number): Promise<ActionResult<void>> {
     poner(k, on);
-    setOcupado(k);
+    ocupar(k, true);
     const r = await correr(() => intentar(() => setPermissionAction(id, k, on)), vuelta);
-    setOcupado((o) => (o === k ? null : o));
+    ocupar(k, false);
     // Si su puesto cambió mientras esperaba, lo que se ve ya es lo del puesto nuevo: no se le quita ni se le pone nada.
-    if (!r?.ok && r?.message !== YA_CAMBIO_SU_PUESTO) poner(k, !on);
+    if (!r?.ok && r?.message !== YA_CAMBIO_SU_PUESTO) {
+      poner(k, !on);
+      setVista(null); // y, cuando ya no haya nada en camino, lo que diga el servidor
+    }
     return r ?? { ok: false, message: NO_SE_GUARDO };
   }
 
   async function alCambiar(k: PermissionKey, on: boolean) {
-    if (regresando || (esTuya && k === 'cuentas.gestionar')) return;
+    if (regresando || enFilaYa.current.has(k) || (esTuya && k === 'cuentas.gestionar')) return;
     if (regresoVivo.current) {
       regresoVivo.current = false;
       cerrarDeshacer(id);
     }
     const r = await guardar(k, on);
-    if (!r.ok) setError(textoDeFallo(r));
+    if (!r.ok) avisarFallo(r);
     else avisarConDeshacer(id, `Listo. ${nombre} ${on ? 'ya' : 'ya no'} puede ${permissionPhrase(k)}.`, (vuelta) => guardar(k, !on, vuelta));
   }
 
@@ -91,7 +122,7 @@ export function usePermisos(cuenta: CuentaVista, esTuya: boolean) {
     });
     setRegresando(false);
     if (!r?.ok) {
-      setError(textoDeFallo(r));
+      avisarFallo(r);
       return;
     }
     const { antes, ahora } = r.data;
@@ -128,6 +159,6 @@ export function usePermisos(cuenta: CuentaVista, esTuya: boolean) {
     return r ?? { ok: false, message: NO_SE_GUARDO };
   }
 
-  return { prendidos, distintos, ocupado, regresando, error, alCambiar, regresar, cambiarPuesto };
+  return { prendidos, distintos, ocupados, regresando, error, alMostrarse, alCambiar, regresar, cambiarPuesto };
 }
 export type Permisos = ReturnType<typeof usePermisos>;

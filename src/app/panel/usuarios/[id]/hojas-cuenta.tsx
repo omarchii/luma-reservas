@@ -117,12 +117,12 @@ export function PasoDatos({ cuenta, pc, alCerrar, alGuardar, puedeCambiarCorreo 
     if (correoCambio) {
       const nuevo = correo.trim();
       const r = await g.correr(() => changeEmailAction(cuenta.id, nuevo));
+      router.refresh(); // también si falló: de una invitada, el correo ya cambió aunque la invitación no saliera
       if (!r) return;
       listo = r.data === 'invitacion' ? `Listo. Le mandamos la invitación a ${nuevo}.` : `Listo. Le mandamos un enlace a ${nuevo} para que lo confirme.`;
     }
     alCerrar();
     avisarListo(listo);
-    router.refresh();
   }
 
   return (

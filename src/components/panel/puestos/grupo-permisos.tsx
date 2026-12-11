@@ -131,7 +131,7 @@ function Renglon({ item, on, alCambiar, marca, ocupado }: { item: Item; on: bool
  * - `desplegable`: el encabezado abre y cierra sus permisos (celular: la página del puesto, B3, y la cuenta, B4). Sin `abierto`,
  *   empieza cerrado y se abre solo; con `abierto` (y `alAbrir`), lo decide quien lo usa (por ejemplo, uno abierto a la vez).
  * - `lista`: sin «N de M» (la columna derecha de la página del puesto en computadora, que ya lo dice a la izquierda, B3).
- * Sin `alCambiar`, solo se lee. `ocupado`: el permiso que se está guardando. `nivel`: h2 (el dibujo) o h3.
+ * Sin `alCambiar`, solo se lee. `ocupado`: el permiso que se está guardando, o varios. `nivel`: h2 (el dibujo) o h3.
  */
 export function GrupoPermisos({
   grupo,
@@ -149,7 +149,7 @@ export function GrupoPermisos({
   prendidos: ReadonlySet<PermissionKey>;
   alCambiar?: (key: PermissionKey, on: boolean) => void;
   marcaDe?: (key: PermissionKey) => MarcaPermiso | null;
-  ocupado?: PermissionKey | null;
+  ocupado?: PermissionKey | ReadonlySet<PermissionKey> | null;
   como?: 'tarjeta' | 'desplegable' | 'lista';
   abierto?: boolean;
   alAbrir?: (abierto: boolean) => void;
@@ -172,7 +172,7 @@ export function GrupoPermisos({
   );
   const icono = <IconoGrupo id={grupo.id} className="@max-[12rem]:hidden" />;
   const renglones = grupo.items.map((item) => (
-    <Renglon key={item.key} item={item} on={prendidos.has(item.key)} alCambiar={alCambiar} marca={marcaDe?.(item.key) ?? null} ocupado={ocupado === item.key} />
+    <Renglon key={item.key} item={item} on={prendidos.has(item.key)} alCambiar={alCambiar} marca={marcaDe?.(item.key) ?? null} ocupado={typeof ocupado === 'string' ? ocupado === item.key : Boolean(ocupado?.has(item.key))} />
   ));
 
   function alternar() {

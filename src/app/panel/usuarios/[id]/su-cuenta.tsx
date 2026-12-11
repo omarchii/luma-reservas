@@ -3,7 +3,8 @@
 import { CircleCheck, CirclePause, Clock, Eye, Mail, Pencil, UserRound, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
 import { startViewAsAction } from '@/app/panel/ver-como/actions';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { BotonesHoja, Pie } from '@/components/panel/hoja-d33';
@@ -75,6 +76,14 @@ export function SuCuenta({ cuenta, acciones, esTuya, como, alAbrir, alCerrar }: 
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [enCurso, setEnCurso] = useState<Accion | null>(null);
+  /** ¿Sigue a la vista? No, si ya se salió de la cuenta o, en celular, en «Permisos» o en un paso: ahí el error va en un aviso. */
+  const aLaVista = useRef(false);
+  useEffect(() => {
+    aLaVista.current = true;
+    return () => {
+      aLaVista.current = false;
+    };
+  }, []);
 
   async function correr(a: Accion, accion: () => Promise<ActionResult<unknown>>, listo: string) {
     setError(null);
@@ -88,7 +97,8 @@ export function SuCuenta({ cuenta, acciones, esTuya, como, alAbrir, alCerrar }: 
     setEnCurso(null);
     // «No pudimos conectar…» y no «No se pudo guardar…»: mandar la invitación o mirar su panel no guardan nada escrito.
     if (r?.ok) avisarListo(listo);
-    else setError(r?.message ?? NETWORK_ERROR);
+    else if (aLaVista.current) setError(r?.message ?? NETWORK_ERROR);
+    else toast.error(`${cuenta.nombre}: ${r?.message ?? NETWORK_ERROR}`);
     router.refresh(); // también si falló: «La volvimos a activar, pero la invitación no salió» ya cambió la cuenta
   }
 

@@ -284,6 +284,95 @@ test.describe('La cuenta de una persona', () => {
     await expect(zona.locator(`[id="${nombre}"]`)).toBeChecked();
   });
 
+  test.describe('cuando tarda y falla', () => {
+    /** Lo que se guarda tarda `ms` y no llega; devuelve cuántas veces se intentó. */
+    const tardaYFalla = async (page: Page, ms: number) => {
+      let pedidas = 0;
+      await page.route('**/panel/usuarios/**', async (r) => {
+        if (r.request().method() !== 'POST') return r.continue();
+        pedidas += 1;
+        await new Promise((x) => setTimeout(x, ms));
+        await r.abort();
+      });
+      return () => pedidas;
+    };
+    const FALLO = 'No se pudo guardar. Revisa tu internet y vuelve a intentar.';
+
+    test('varios interruptores seguidos: cada uno regresa a lo guardado y un segundo toque del mismo no cuenta', async ({ page, isMobile }) => {
+      const zona = await abrir(page, 'dani', isMobile);
+      await aPermisos(zona, isMobile);
+      const a = zona.locator('[data-permiso="clases.ver_todas"]').getByRole('switch');
+      const b = zona.locator('[data-permiso="clases.mover"]').getByRole('switch');
+      await expect(a).toBeChecked();
+      await expect(b).not.toBeChecked();
+      const pedidas = await tardaYFalla(page, 700);
+      await a.click();
+      await b.click();
+      await a.click();
+      await expect(a).toHaveAttribute('aria-busy', 'true');
+      await expect(b).toHaveAttribute('aria-busy', 'true');
+      await expect(zona.getByRole('alert')).toHaveText(FALLO);
+      await expect(b).not.toHaveAttribute('aria-busy', 'true');
+      await page.waitForTimeout(1500); // por si quedó otro formado
+      expect(pedidas()).toBe(2);
+      await expect(a).toBeChecked();
+      await expect(b).not.toBeChecked();
+    });
+
+    test('la hoja no se cierra mientras guarda, y el error se ve', async ({ page, isMobile }) => {
+      const zona = await abrir(page, 'dani', isMobile);
+      await zona.getByRole('button', { name: 'Desactivar su cuenta' }).click();
+      const hoja = page.getByRole('dialog', { name: '¿Desactivar la cuenta de Dani?' });
+      await tardaYFalla(page, 2500);
+      await hoja.getByRole('button', { name: 'Sí, desactivarla' }).click();
+      await expect(hoja.getByRole('button', { name: 'Guardando…' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      if (isMobile) await arrastrarHoja(page, hoja);
+      else await hoja.getByRole('button', { name: 'Cerrar' }).click();
+      await expect(hoja.getByRole('button', { name: 'Guardando…' })).toBeInViewport();
+      await expect(hoja.getByRole('alert')).toHaveText(FALLO);
+      // Ya que falló, sí se cierra.
+      await hoja.getByRole('button', { name: 'No, dejarla' }).click();
+      await expect(hoja).toHaveCount(0);
+    });
+
+    test('si falla después de salir de la cuenta, un aviso dice de quién era', async ({ page, isMobile }) => {
+      await visit(page, '/panel/usuarios');
+      await page.getByRole('link', { name: /Dani/ }).first().click();
+      const zona = isMobile ? page.getByRole('dialog', { name: 'Dani' }) : page.getByRole('main');
+      await aPermisos(zona, isMobile);
+      await expect(zona.locator('[data-permiso="clases.mover"]')).toBeVisible();
+      await tardaYFalla(page, 2500);
+      await zona.locator('[data-permiso="clases.mover"]').getByRole('switch').click();
+      await page.goBack();
+      await expect(page).toHaveURL(/\/panel\/usuarios$/);
+      await expect(listo(page, `Dani: ${FALLO}`)).toBeVisible();
+    });
+
+    test('también al volver a mandar la invitación', async ({ page, isMobile }) => {
+      await visit(page, '/panel/usuarios');
+      await page.getByRole('link', { name: /Ross/ }).first().click();
+      const zona = isMobile ? page.getByRole('dialog', { name: 'Ross' }) : page.getByRole('main');
+      const boton = zona.getByRole('button', { name: 'Volver a mandar la invitación' });
+      await expect(boton).toBeVisible();
+      await tardaYFalla(page, 2500);
+      await boton.click();
+      await page.goBack();
+      await expect(page).toHaveURL(/\/panel\/usuarios$/);
+      await expect(listo(page, 'Ross: No pudimos conectar. Revisa tu internet e intenta de nuevo.')).toBeVisible();
+    });
+
+    test('en celular, si falla con la otra pestaña a la vista, también avisa', async ({ page, isMobile }) => {
+      test.skip(!isMobile, 'En computadora no hay pestañas');
+      const zona = await abrir(page, 'dani', true);
+      await aPermisos(zona, true);
+      await tardaYFalla(page, 1500);
+      await zona.locator('[data-permiso="clases.mover"]').getByRole('switch').click();
+      await zona.getByRole('radio', { name: 'Su cuenta' }).click();
+      await expect(listo(page, `Dani: ${FALLO}`)).toBeVisible();
+    });
+  });
+
   test('«Ver el panel como Dani»', async ({ page, isMobile }) => {
     test.skip(isMobile, 'La vista es de la pestaña: basta en computadora');
     const zona = await abrir(page, 'dani', false);

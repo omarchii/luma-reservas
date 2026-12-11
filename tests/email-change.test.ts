@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, puesto, session, user, userPermission, verification } from '@/db/schema';
-import { canChangeEmail, confirmEmailChange, findEmailChange, pendingEmailChange, requestEmailChange } from '@/lib/accounts/email-change';
+import { CORREO_SIN_INVITACION, canChangeEmail, confirmEmailChange, findEmailChange, pendingEmailChange, requestEmailChange } from '@/lib/accounts/email-change';
 import { setMemberActive } from '@/lib/accounts/service';
 import { createAuth, type Auth } from '@/lib/auth';
 import type { EmailMessage } from '@/lib/email/drivers';
@@ -169,6 +169,16 @@ describe('cambiar el correo', () => {
     expect(await emailOf(coach.id)).toBe('bien@correo.mx');
     expect(sendInvite).toHaveBeenCalledWith('bien@correo.mx');
     expect(sent).toHaveLength(0);
+  });
+
+  it('con la invitación pendiente, si no sale, dice que el correo sí cambió', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await db.update(user).set({ emailVerified: false }).where(eq(user.id, coach.id));
+    const failing = { ...deps(), sendInvite: async () => Promise.reject(new Error('no salió a bien@correo.mx')) };
+    await expect(requestEmailChange(db, gerente, coach.id, { email: 'bien@correo.mx' }, failing)).rejects.toThrow(CORREO_SIN_INVITACION);
+    expect(await emailOf(coach.id)).toBe('bien@correo.mx');
+    expect(JSON.stringify(error.mock.calls)).not.toContain('bien@correo.mx');
+    error.mockRestore();
   });
 
   it('si el correo no sale, no queda nada por confirmar', async () => {

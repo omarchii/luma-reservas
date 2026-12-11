@@ -131,6 +131,10 @@ describe('GrupoPermisos', () => {
       expect(cuantos(html, `aria-labelledby="${id}"`)).toBe(1);
     }
   });
+  it('si se guardan varios, todos van ocupados', () => {
+    const html = renderToStaticMarkup(<GrupoPermisos grupo={grupo('salud')} prendidos={prendidos()} alCambiar={() => {}} ocupado={new Set(grupo('salud').items.map((i) => i.key))} />);
+    expect(html.match(/aria-busy="true"/g)).toHaveLength(grupo('salud').items.length);
+  });
   it('el que se está guardando va ocupado', () => {
     const html = renderToStaticMarkup(<GrupoPermisos grupo={grupo('salud')} prendidos={prendidos()} alCambiar={() => {}} ocupado="salud.ver_propias" />);
     expect(renglon(html, 'salud.ver_propias')).toContain('aria-busy="true"');

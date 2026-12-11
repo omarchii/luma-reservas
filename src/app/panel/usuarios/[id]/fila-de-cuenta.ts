@@ -17,8 +17,8 @@ function filaDe(cuenta: string): Fila {
   return f;
 }
 
-/** Lo que dice un «Deshacer» que se alcanzó a tocar después de cambiarle el puesto. */
-export const YA_CAMBIO_SU_PUESTO = 'Su puesto cambió. Esto ya no se puede deshacer.';
+/** Lo que dice un «Deshacer» que se alcanzó a tocar después de cambiarle el puesto, o de regresarla a lo de su puesto. */
+export const YA_CAMBIO_SU_PUESTO = 'Sus permisos cambiaron. Esto ya no se puede deshacer.';
 
 /** En qué vuelta va la cuenta: sube con `cerrarDeshacer`. Lo que se pide en una vuelta no se guarda en otra. */
 export const vueltaDe = (cuenta: string) => filaDe(cuenta).vuelta;
