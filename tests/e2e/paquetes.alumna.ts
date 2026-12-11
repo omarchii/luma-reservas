@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { ALUMNA, NUNCA, auth2d, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, NUNCA, auth2d, esComputadora, letraGrande, palabrasPartidas, revisarAccesibilidad, visit } from './alumna-helpers';
 
 /**
  * Tu paquete: en celular, su sección arriba de la página; en computadora, la columna derecha. La página pinta las dos
@@ -74,6 +74,36 @@ test.describe('Paquetes, con quien ya tomó clase', () => {
     await hoja.getByRole('button', { name: 'Cerrar' }).click();
     await expect(page).toHaveURL(/\/paquetes$/);
     await expect(tuPaquete(page).getByRole('link', { name: 'Ver movimientos' })).toBeFocused();
+  });
+});
+
+// `congela-revision` (scripts/e2e-prepare.ts) reservó una clase y la canceló a tiempo: «Sáb 21 nov, 1:37 PM · regresó a tu
+// paquete» es el renglón más largo de la lista.
+test.describe('«Ver movimientos», con una clase que regresó', () => {
+  test.use({ storageState: auth2d('congela-revision') });
+
+  test('«regresó a tu paquete» baja entero; con la letra al 150 % se parte por palabras, nunca a media palabra', async ({ page }) => {
+    for (const width of esComputadora(page) ? [1440, 1024] : [390, 360, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await visit(page, '/paquetes?ver=movimientos');
+      const hoja = page.getByRole('dialog', { name: /movimientos/ });
+      const regreso = hoja.getByText(/regresó\sa\stu\spaquete$/).last();
+      await expect(regreso).toBeVisible();
+      const renglones = await regreso.evaluate((s) => {
+        const textos = document.createTreeWalker(s, NodeFilter.SHOW_TEXT);
+        while (!textos.nextNode()!.textContent!.includes('regresó'));
+        const n = textos.currentNode as Text;
+        const r = document.createRange();
+        r.setStart(n, n.data.indexOf('regresó'));
+        r.setEnd(n, n.data.length);
+        return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size;
+      });
+      expect(renglones, `a ${width}`).toBe(1);
+      await letraGrande(page);
+      expect(await palabrasPartidas(hoja), `a ${width}, al 150 %`).toEqual([]);
+      // Nada se sale de la hoja.
+      expect(await hoja.evaluate((h) => h.scrollWidth - h.clientWidth)).toBeLessThanOrEqual(0);
+    }
   });
 });
 

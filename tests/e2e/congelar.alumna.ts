@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { ANCHOS, NUNCA, aireDelError, auth2d, avisoArriba, datos17, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ANCHOS, NUNCA, aireDelError, auth2d, avisoArriba, datos17, esComputadora, letraGrande, palabrasPartidas, revisarAccesibilidad, visit } from './alumna-helpers';
 
 // Congela tu paquete (2d, tarea 16). `congela-cel` y `congela-compu` (scripts/e2e-prepare.ts): paquete de 8 y una clase el
 // día `desde`. Piden la pausa, la mandan y la retiran: al terminar quedan como empezaron. `congela-pausa` (los dos anchos,
@@ -394,13 +394,32 @@ for (const [cuenta, titulo, accion] of ESTADOS) {
 test.describe('Pausa aceptada en Mis clases y en Paquetes', () => {
   test.use({ storageState: auth2d('congela-aceptada') });
 
-  test('el mismo texto en los dos lugares (revisión C3)', async ({ page }) => {
+  test('en Mis clases, solo las fechas; en el boleto de Paquetes, con la frase (revisión C3 y dibujo de la 4c)', async ({ page }) => {
     await visit(page, '/mis-clases');
     await expect(page.getByText('Pausa aceptada', { exact: true }).filter({ visible: true }).first()).toBeVisible();
-    await expect(page.getByText(ACEPTADA).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText(/^(Del .+ al|El) \d+ de [a-z]+\.$/).filter({ visible: true })).toHaveCount(1);
+    await expect(page.getByText(/no podrás reservar/)).toHaveCount(0);
     await visit(page, '/paquetes');
     await expect(page.getByRole('link', { name: /^Pausa aceptada/ }).filter({ visible: true }).first()).toHaveAttribute('href', '/mis-clases');
     await expect(page.getByText(ACEPTADA).filter({ visible: true }).first()).toBeVisible();
+  });
+});
+
+test.describe('«No se pudo congelar tu paquete» en Mis clases', () => {
+  test.use({ storageState: auth2d('congela-nosepudo') });
+
+  test('el ícono va con el primer renglón, también cuando el título baja a dos (la columna de 280)', async ({ page }) => {
+    await visit(page, '/mis-clases');
+    const titulo = page.getByText('No se pudo congelar tu paquete', { exact: true }).filter({ visible: true });
+    const m = await titulo.evaluate((t) => {
+      const r = document.createRange();
+      r.selectNodeContents(t);
+      const renglones = [...r.getClientRects()];
+      const icono = t.parentElement!.querySelector('svg')!.getBoundingClientRect();
+      return { renglones: renglones.length, aparte: Math.abs(icono.top + icono.height / 2 - (renglones[0].top + renglones[0].height / 2)) };
+    });
+    expect(m.renglones).toBe(esComputadora(page) ? 2 : 1);
+    expect(m.aparte).toBeLessThanOrEqual(1);
   });
 });
 
@@ -521,24 +540,6 @@ test.describe('Quitar la pausa: dos paquetes, cada uno con su pausa', () => {
     await revisarAccesibilidad(page);
   });
 
-  // La letra más grande del aparato o del navegador: lo que no cabe baja de renglón, no se corta ni se encima.
-  test('con la letra al 150 %, las tarjetas del paquete no cortan nada', async ({ page }) => {
-    for (const width of esComputadora(page) ? [1440, 1024] : [390, 360]) {
-      await page.setViewportSize({ width, height: 900 });
-      await visit(page, '/mis-clases');
-      await page.addStyleTag({ content: 'html{font-size:150%!important}' });
-      const fuera = await page.evaluate(() =>
-        [...document.querySelectorAll<HTMLElement>('section')]
-          .filter((s) => s.offsetWidth > 0 && /Quitar la pausa/.test(s.textContent ?? ''))
-          .flatMap((s) => {
-            const caja = s.getBoundingClientRect();
-            return [...s.querySelectorAll<HTMLElement>('a,b,p,span,i')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && (r.right > caja.right + 0.5 || r.left < caja.left - 0.5); }).map((e) => e.textContent);
-          }),
-      );
-      expect(fuera, `a ${width}`).toEqual([]);
-    }
-  });
-
   // B7: en celular, en dos renglones parejos; en la ventana de tableta, en uno.
   test('«¿Quitamos la pausa?» va en dos renglones en celular', async ({ page }) => {
     test.skip(esComputadora(page), 'La hoja de celular');
@@ -581,6 +582,32 @@ test.describe('Quitar la pausa: dos paquetes, cada uno con su pausa', () => {
     }
   });
 });
+
+// La letra más grande del aparato o del navegador: lo que no cabe baja de renglón, no se corta, no se encima ni se parte a
+// media palabra. `congela-revision` es la más justa: «12», «En revisión» y los dos botones del pie.
+for (const [cuenta, cuantas] of [['quita-dos', 2], ['congela-dos', 2], ['congela-revision', 1], ['congela-nosepudo', 1]] as const) {
+  test.describe(`Mis clases con la letra al 150 %: ${cuenta}`, () => {
+    test.use({ storageState: auth2d(cuenta) });
+
+    test('las tarjetas del paquete no cortan nada', async ({ page }) => {
+      for (const width of esComputadora(page) ? [1440, 1024] : [390, 360]) {
+        await page.setViewportSize({ width, height: 900 });
+        await visit(page, '/mis-clases');
+        await letraGrande(page);
+        const tarjetas = page.locator('section').filter({ visible: true }).filter({ hasText: /clases? te quedan?/ });
+        await expect(tarjetas).toHaveCount(cuantas);
+        for (const t of await tarjetas.all()) {
+          const fuera = await t.evaluate((s) => {
+            const caja = s.getBoundingClientRect();
+            return [...s.querySelectorAll<HTMLElement>('a,b,button,p,span,i')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && (r.right > caja.right + 0.5 || r.left < caja.left - 0.5); }).map((e) => e.textContent);
+          });
+          expect(fuera, `a ${width}`).toEqual([]);
+          expect(await palabrasPartidas(t), `a ${width}`).toEqual([]);
+        }
+      }
+    });
+  });
+}
 
 test.describe('Congelar: dos paquetes que corren a la vez', () => {
   test.use({ storageState: auth2d('congela-dos') });

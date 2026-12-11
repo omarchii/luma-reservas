@@ -178,12 +178,16 @@ function rangoCorto(from: string, to: string): string {
 
 const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** Las fechas de una pausa aceptada que todavía no empieza: «Del 14 al 18 de diciembre.» (Mis clases). */
+const pausaFechas = (from: string, to: string) => `${mayuscula(rangoCorto(from, to))}.`;
+
 /**
  * Una pausa aceptada que todavía no empieza (decidido por el usuario el 2026-12-04, revisión C3): hoy sus días sí corren
- * y sí puede reservar, así que no se dice «En pausa». La misma frase va en Mis clases, en Congelar y en el boleto de Paquetes.
+ * y sí puede reservar, así que no se dice «En pausa». Va en Congelar y en el boleto de Paquetes; en Mis clases van solo las
+ * fechas (aprobado por el usuario el 2026-12-11).
  */
 export function pausaAceptadaTexto(from: string, to: string): string {
-  return `${mayuscula(rangoCorto(from, to))}. ${from === to ? 'Ese día no corre' : 'Esos días no corren'} y no podrás reservar.`;
+  return `${pausaFechas(from, to)} ${from === to ? 'Ese día no corre' : 'Esos días no corren'} y no podrás reservar.`;
 }
 
 /** Lo que dice la tarjeta del paquete en Mis clases en el lugar de «Vence el…», con el copo (D-63). */
@@ -201,7 +205,7 @@ export function pausaTextos(p: Pausa, today: string): { fecha: string | null; es
     case 'revision':
       return { fecha: EN_REVISION, estado: null, texto: null };
     case 'pausa':
-      if (p.from > today) return { fecha: null, estado: 'Pausa aceptada', texto: pausaAceptadaTexto(p.from, p.to) };
+      if (p.from > today) return { fecha: null, estado: 'Pausa aceptada', texto: pausaFechas(p.from, p.to) };
       return { fecha: EN_PAUSA, estado: null, texto: `Sigue el ${diaLargo(p.sigue)}.` };
     case 'no':
       return { fecha: null, estado: 'No se pudo congelar tu paquete', texto: p.nota ? `El equipo te escribió: «${p.nota}»` : 'El equipo no pudo aceptar tu solicitud. Tu paquete sigue igual.' };
@@ -303,7 +307,7 @@ export function filaTexto(name: string): { titulo: string; detalle: string } {
   return { titulo: `Después: ${nombrePaquete(name)}`, detalle: 'Empieza cuando se acabe este. Sus días cuentan desde entonces.' };
 }
 
-/** El nombre de un paquete dicho solo: «12 clases» es «Paquete 12 clases» («Después: …» y el boleto con varios, E5). */
+/** El nombre de un paquete dicho solo: «12 clases» es «Paquete 12 clases» («Después: …», la columna de Mis clases y Ver movimientos). */
 export function nombrePaquete(name: string): string {
   return /^\d/.test(name) ? `Paquete ${name}` : name;
 }

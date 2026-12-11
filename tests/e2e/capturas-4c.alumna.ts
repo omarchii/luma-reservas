@@ -319,8 +319,9 @@ test.describe('a 1440, con Sofía', () => {
 
 // --- Varios paquetes con pausa o revisión (B2 y D-63): el boleto de Paquetes y Mis clases ---
 
-// `cap4c-<caso>` (scripts/e2e-prepare.ts, solo con CAPTURAS). En celular, a 390 (y el primero a 360 y 768); en computadora, a
-// 1280 (y el primero a 1024 y 1440). «tres» es el más largo: la tercera tarjeta queda bajo la pantalla y se recorre.
+// `cap4c-<caso>` (scripts/e2e-prepare.ts, solo con CAPTURAS). En celular, a 390 (y los de `TODOS` a 360 y 768); en computadora,
+// a 1280 (y los de `TODOS` a 1024 y 1440). «tres» es el más largo: la tercera tarjeta queda bajo la pantalla y se recorre.
+const TODOS = ['revision', 'aceptada', 'mes'];
 for (const [caso, que] of [
   ['revision', 'uno en pausa y otro en revisión'],
   ['dospausas', 'los dos en pausa'],
@@ -328,11 +329,14 @@ for (const [caso, que] of [
   ['tres', 'tres: pausa, revisión y pausa'],
   ['ilimitado', 'el Ilimitado en pausa y otro que corre'],
   ['verano', 'un nombre sin número y otro largo'],
+  ['aceptada', 'uno con la pausa aceptada que todavía no empieza'],
+  ['manana', 'otro que empieza mañana'],
+  ['mes', 'otro que empieza a más de dos semanas'],
 ] as const) {
   test(`varios paquetes: ${que}`, async ({ browser }, info) => {
     const compu = info.project.name === 'alumna-computadora';
     const page = await entrarComo(browser, info, `cap4c-${caso}@prueba.mx`, compu ? { width: 1280, height: 800 } : { width: 390, height: 844 });
-    const anchos = caso !== 'revision' ? [compu ? 1280 : 390] : compu ? [1280, 1024, 1440] : [390, 360, 768];
+    const anchos = !TODOS.includes(caso) ? [compu ? 1280 : 390] : compu ? [1280, 1024, 1440] : [390, 360, 768];
     for (const w of anchos) {
       if (w !== page.viewportSize()!.width) await ancho(page, w);
       await visit(page, '/paquetes');
@@ -344,6 +348,15 @@ for (const [caso, que] of [
     await page.close();
   });
 }
+
+test('Mis clases: no se pudo congelar, sin nota del equipo', async ({ browser }, info) => {
+  const compu = info.project.name === 'alumna-computadora';
+  const page = await entrarComo(browser, info, 'cap4c-sinnota@prueba.mx', compu ? { width: 1280, height: 800 } : { width: 390, height: 844 });
+  await visit(page, '/mis-clases');
+  await expect(page.getByText('El equipo no pudo aceptar tu solicitud. Tu paquete sigue igual.').filter({ visible: true })).toBeVisible();
+  await foto(page, 'mis-clases-nosepudo-sin-nota');
+  await page.close();
+});
 
 test.describe('a 1024, con su lugar liberado', () => {
   test.use({ storageState: OFERTA_COMPU });

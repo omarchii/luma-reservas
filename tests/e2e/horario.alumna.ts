@@ -198,7 +198,7 @@ test.describe('El horario sin cuenta', () => {
   // C8 (entrar-15): a 360 «LÜMA · Coach · Entrar» no cabía y «Entrar» se comía el margen. Cede lo secundario: dos de las tres caritas.
   test('a 360 la cabecera cabe con sus 20 px a cada lado; a 390 trae sus tres caritas', async ({ page }) => {
     test.skip(esComputadora(page), 'La cabecera de celular');
-    const caritas = page.getByRole('button', { name: 'Elegir coach' }).locator('span[aria-hidden] > *');
+    const caritas = page.getByRole('button', { name: 'Elegir coach' }).locator('span[aria-hidden] > span'); // la foto de una coach (img) no es otra carita
     await visit(page, '/');
     await expect(caritas.filter({ visible: true })).toHaveCount(3);
     await page.setViewportSize({ width: 360, height: 800 });

@@ -139,6 +139,10 @@ describe('el paquete en Mis clases (H4)', () => {
     expect(uno({ name: 'Verano' }).nombre).toBe('de 8 · Verano');
     // Un número que no es el de sus clases no las dice.
     expect(uno({ name: 'Verano 2026' }).nombre).toBe('de 8 · Verano 2026');
+    // Tampoco si va al principio.
+    expect(uno({ name: '2x1 Navidad' }).nombre).toBe('de 8 · Paquete 2x1 Navidad');
+    expect(uno({ name: '30 días de Reformer' }).nombre).toBe('de 8 · Paquete 30 días de Reformer');
+    expect(uno({ name: '12 clases para toda la familia', classes: 12 }).nombre).toBe('Paquete 12 clases para toda la familia');
     expect(uno({ name: 'Ilimitado', classes: null, quedan: 0 }).nombre).toBe('Ilimitado');
   });
 
@@ -186,7 +190,7 @@ describe('el paquete en Mis clases (H4)', () => {
     const v = uno({ pausa: { ...enPausa, from: '2026-12-08', to: '2026-12-12', sigue: '2026-12-13' }, puedeCongelar: false });
     // Hoy sus días sí corren: la fecha se queda.
     expect(v).toMatchObject({ fecha: 'Vence el 30 dic', copo: false });
-    expect(v.pausa).toEqual({ icono: 'copo', estado: 'Pausa aceptada', texto: 'Del 8 al 12 de diciembre. Esos días no corren y no podrás reservar.' });
+    expect(v.pausa).toEqual({ icono: 'copo', estado: 'Pausa aceptada', texto: 'Del 8 al 12 de diciembre.' });
     expect(v.acciones).toEqual([{ id: 'quitar', label: 'Quitar la pausa', href: '/mis-clases?quitar=pausa&paquete=p1' }]);
   });
 
