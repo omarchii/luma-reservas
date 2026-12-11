@@ -1,5 +1,6 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { CLAVE_CAMPANA } from '../../src/lib/panel/campanita';
+import { MENU_COOKIE } from '../../src/lib/panel/menu-cookie';
 import { fotoFija } from './capturas-comun';
 import { COACH_INICIO, DUENA, RECEPCION, datosDelInicio, inicioListo, visit } from './helpers';
 
@@ -74,9 +75,16 @@ test.describe('La foto y el saludo', () => {
 
   test.describe('cargando y sin poder cargar', () => {
     test.use({ storageState: DUENA });
-    for (const estado of ['carga', 'error', 'seccion'] as const) {
+    // `seccion`, `clases` y `te-esperan`: una sección que no cargó («Esta parte no cargó.»; «Las clases de hoy» con «Ver la
+    // semana» junto al título en computadora). En el teléfono, también a 768 (la tableta, al centro).
+    for (const estado of ['carga', 'error', 'seccion', 'clases', 'te-esperan'] as const) {
       test(estado, async ({ page }, info) => {
-        await recorrer(page, info, `ger-${estado}`, () => visit(page, `/panel/muestrario/inicio?estado=${estado}`));
+        const abrir = () => visit(page, `/panel/muestrario/inicio?estado=${estado}`);
+        await recorrer(page, info, `ger-${estado}`, abrir);
+        if (info.project.name !== 'telefono') return;
+        await page.setViewportSize({ width: 768, height: ALTO[768] });
+        await abrir();
+        await foto(page, 768, `ger-${estado}`);
       });
     }
   });
@@ -120,14 +128,52 @@ test.describe('Te esperan', () => {
     });
   });
 
+  // La última publicación falló (elección 1 del bloque 9), con tres cambios pendientes y sin ninguno: tarjetas de muestra.
+  test.describe('la publicación que falló', () => {
+    test.use({ storageState: DUENA });
+    for (const estado of ['publicar-fallo', 'publicar-fallo-sin'] as const) {
+      test(estado, async ({ page, baseURL }, info) => {
+        const abrir = async () => {
+          await visit(page, `/panel/muestrario/inicio?estado=${estado}`);
+          await expect(page.getByRole('region', { name: /^Te esperan/ }).getByText('La última vez no se pudo publicar').first()).toBeAttached();
+        };
+        if (info.project.name === 'telefono') {
+          // A 390 la tarjeta de publicar es la última de la tira: una foto por cada tramo, hasta el final.
+          await page.setViewportSize({ width: 390, height: ALTO[390] });
+          await abrir();
+          const tira = page.getByRole('region', { name: /^Te esperan/ }).getByRole('list');
+          const tramos = await tira.evaluate((ul) => Math.ceil((ul.scrollWidth - ul.clientWidth) / ul.clientWidth));
+          for (let i = 0; i <= tramos; i++) {
+            await tira.evaluate((ul, i) => ul.scrollTo({ left: Math.min(i * ul.clientWidth, ul.scrollWidth - ul.clientWidth), behavior: 'instant' }), i);
+            await foto(page, 390, `ger-${estado}${i ? `-${i + 1}` : ''}`);
+          }
+          await page.setViewportSize({ width: 768, height: ALTO[768] });
+          await abrir();
+          await foto(page, 768, `ger-${estado}`);
+          return;
+        }
+        if (info.project.name !== 'computadora') return;
+        // A 1024 con el menú abierto: así nace, y se fija por si la sesión guardada trajera otra preferencia.
+        await page.context().addCookies([{ name: MENU_COOKIE, value: 'abierto', url: baseURL! }]);
+        for (const ancho of [1024, 1280] as const) {
+          await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+          await abrir();
+          await foto(page, ancho, `ger-${estado}`);
+        }
+      });
+    }
+  });
+
   test.describe('«Ya lo vi» sin red', () => {
     test.use({ storageState: COACH_INICIO });
     test('el error en la tarjeta', async ({ page }, info) => {
       await page.route('**/panel', (r) => (r.request().method() === 'POST' ? r.abort() : r.continue()));
+      // En el teléfono va corto (bloque 9, js:120); en computadora, el de siempre.
+      const dice = info.project.name === 'telefono' ? 'No se guardó' : 'Revisa tu internet';
       await recorrer(page, info, 'coach-error', async () => {
         await abrirInicio(page);
         await page.getByRole('button', { name: /^Ya lo vi/ }).click();
-        await expect(page.getByRole('alert').filter({ hasText: 'Revisa tu internet' })).toBeVisible();
+        await expect(page.getByRole('alert').filter({ hasText: dice })).toBeVisible();
       });
     });
   });

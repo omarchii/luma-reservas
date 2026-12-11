@@ -3,7 +3,7 @@ import { PARTES, type Parte } from '../../src/components/shell/nav-items';
 import { laHora, studioInstant, timeLabel } from '../../src/lib/booking/time';
 import { HREF_SEMANA, hrefDeClase, hrefDelDia } from '../../src/lib/equipo/inicio/enlaces';
 import { fechaLarga, nombreDelDia } from '../../src/lib/equipo/inicio/fechas';
-import { GENERIC_ERROR, NETWORK_ERROR } from '../../src/lib/messages';
+import { NETWORK_ERROR } from '../../src/lib/messages';
 import { MENU_COOKIE } from '../../src/lib/panel/menu-cookie';
 import { COACH_INICIO, DUENA, RECEPCION, datosDelInicio, inicioListo, revisarAccesibilidad, visit } from './helpers';
 
@@ -12,6 +12,8 @@ import { COACH_INICIO, DUENA, RECEPCION, datosDelInicio, inicioListo, revisarAcc
 // pruebas que gastan estado («Ya lo vi», «Ya se enteró») corren solo en el proyecto `computadora`.
 
 const SALUDO = /^(Buenos días|Buenas tardes|Buenas noches), /;
+/** Lo que dice una sección que no cargó, también al volver a fallar (bloque 9, `falla8`). */
+const NO_CARGO = 'Esta parte no cargó.';
 
 /** Espera a que terminen las entradas (`.rise` sube 8 px con su retraso): antes de medir dónde quedó cada pieza. */
 const quieta = (page: Page) =>
@@ -75,16 +77,34 @@ test.describe('La foto y el saludo', () => {
       await expect(page.getByRole('heading', { name: seVe, exact: true })).toBeVisible();
       await expect(page.getByText(noSeVe, { exact: true })).toBeHidden();
     });
+    test('«Las clases de hoy» que no cargó deja «Ver la semana» junto al título, solo en computadora', async ({ page }, info) => {
+      await visit(page, '/panel/muestrario/inicio?estado=clases');
+      const computadora = info.project.name === 'computadora';
+      const seccion = page.getByRole('region', { name: computadora ? 'Las clases de hoy' : 'Las clases que siguen', exact: true });
+      await expect(seccion.getByRole('alert')).toHaveText(NO_CARGO);
+      await expect(seccion.getByRole('button', { name: 'Intentar de nuevo' })).toBeVisible();
+      const semana = seccion.getByRole('link', { name: 'Ver la semana' });
+      if (!computadora) return void (await expect(semana).toHaveCount(0));
+      await expect(semana).toHaveAttribute('href', HREF_SEMANA);
+      // En el renglón del título, a su derecha.
+      const t = (await seccion.getByRole('heading').boundingBox())!;
+      const l = (await semana.boundingBox())!;
+      expect(Math.abs(l.y + l.height / 2 - (t.y + t.height / 2))).toBeLessThanOrEqual(4);
+      expect(l.x).toBeGreaterThan(t.x + t.width);
+    });
     test('una sección que falló se vuelve a pedir sola, sin perder el foco', async ({ page }) => {
       await visit(page, '/panel/muestrario/inicio?estado=seccion');
       const seccion = page.getByRole('region', { name: 'Lo último' });
       const reintentar = seccion.getByRole('button', { name: 'Intentar de nuevo' });
-      await expect(seccion.getByRole('alert')).toHaveText(GENERIC_ERROR);
+      await expect(seccion.getByRole('alert')).toHaveText(NO_CARGO);
 
-      // Vuelve a fallar (sin internet): lo dice y el foco sigue en la liga.
+      // Vuelve a fallar (sin internet): dice lo mismo, con un aviso nuevo (el lector lo repite), y el foco sigue en la liga.
+      // El de antes se marca: como el texto no cambia, solo así se sabe que ya volvió a fallar.
+      await seccion.getByRole('alert').evaluate((e) => void (e.dataset.antes = ''));
       await page.route('**/panel/muestrario/inicio**', (r) => (r.request().method() === 'POST' ? r.abort() : r.fallback()));
       await reintentar.click();
-      await expect(seccion.getByRole('alert')).toHaveText(NETWORK_ERROR);
+      await expect(seccion.locator('[role="alert"]:not([data-antes])')).toHaveText(NO_CARGO);
+      await expect(seccion.getByRole('alert')).toHaveCount(1);
       await expect(reintentar).toBeEnabled();
       await expect(reintentar).toBeFocused();
 
@@ -114,7 +134,7 @@ test.describe('Te esperan', () => {
     });
     test('si falló, «Intentar de nuevo» trae sus tarjetas y el foco pasa al título', async ({ page }) => {
       await visit(page, '/panel/muestrario/inicio?estado=te-esperan');
-      await expect(seccion(page).getByRole('alert')).toHaveText(GENERIC_ERROR);
+      await expect(seccion(page).getByRole('alert')).toHaveText(NO_CARGO);
       await expect(seccion(page).getByRole('listitem')).toHaveCount(0);
       await seccion(page).getByRole('button', { name: 'Intentar de nuevo' }).click();
       await expect(tarjeta(page, 'Mariana pide congelar su paquete').getByRole('button', { name: 'Revisar' })).toBeVisible();
@@ -203,6 +223,68 @@ test.describe('Te esperan', () => {
         await expect(seccion(page).getByRole('listitem')).toHaveCount(1);
         await expect(cambio(page)).toHaveCount(0);
       });
+    });
+  });
+
+  // En celular y tableta, con tarjetas de muestra (no gastan ningún aviso): el error va corto y el botón se queda (bloque 9, js:120).
+  test.describe('«Ya lo vi» sin red, la coach en el teléfono', () => {
+    test.use({ storageState: COACH_INICIO });
+    test('«No se guardó. Intenta de nuevo.» y «Ya lo vi» a la vista', async ({ page, isMobile }) => {
+      test.skip(!isMobile, 'Solo teléfono (en computadora, «la coach», arriba)');
+      await page.route('**/panel/muestrario/inicio**', (r) => (r.request().method() === 'POST' ? r.abort() : r.fallback()));
+      for (const ancho of [page.viewportSize()!.width, 768]) {
+        await page.setViewportSize({ width: ancho, height: 844 });
+        await visit(page, '/panel/muestrario/inicio?estado=cambios');
+        const una = tarjeta(page, 'Tu clase de las 2:00 PM');
+        const boton = una.getByRole('button', { name: 'Ya lo vi' });
+        await boton.click();
+        await expect(una.getByRole('alert')).toHaveText('No se guardó. Intenta de nuevo.');
+        await expect(boton).toBeEnabled();
+        await boton.scrollIntoViewIfNeeded();
+        await expect(boton).toBeInViewport({ ratio: 1 });
+        await expect(una.getByRole('alert')).toBeInViewport({ ratio: 1 });
+      }
+    });
+  });
+
+  // La última publicación falló (elección 1 del bloque 9): lo dice la tarjeta de publicar, con tarjetas de muestra.
+  test.describe('la publicación que falló', () => {
+    test.use({ storageState: DUENA });
+    const FALLO = 'La última vez no se pudo publicar';
+    /** «Revisar»: en computadora abre el panel lateral; en el teléfono lleva a Publicar. */
+    const revisar = async (page: Page, t: ReturnType<typeof tarjeta>, computadora: boolean) => {
+      if (computadora) {
+        await t.getByRole('button', { name: /^Revisar/ }).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        return;
+      }
+      await expect(t.getByRole('button', { name: /^Revisar/ })).toHaveCount(0);
+      const liga = t.getByRole('link', { name: /^Revisar/ });
+      await expect(liga).toHaveAttribute('href', '/panel/publicar');
+      await liga.click();
+      await expect(page).toHaveURL(/\/panel\/publicar$/);
+    };
+    test('con cambios pendientes, el aviso toma el lugar del renglón', async ({ page }, info) => {
+      await visit(page, '/panel/muestrario/inicio?estado=publicar-fallo');
+      const t = tarjeta(page, /^Hay 3 cambios sin publicar en tu página/);
+      await expect(t).toHaveCount(1);
+      await expect(t.getByText(FALLO, { exact: true })).toBeVisible();
+      await expect(t).not.toContainText('Estudio, Equipo o Galería');
+      // Es un aviso que ya estaba al cargar, no un error: el lector no lo grita.
+      await expect(t.getByRole('alert')).toHaveCount(0);
+      await revisarAccesibilidad(page);
+      await revisar(page, t, info.project.name === 'computadora');
+    });
+    test('sin cambios pendientes, su propia tarjeta con «Revisar»', async ({ page }, info) => {
+      const computadora = info.project.name === 'computadora';
+      await visit(page, '/panel/muestrario/inicio?estado=publicar-fallo-sin');
+      await expect(tarjeta(page, /^Hay \d+ cambios? sin publicar/)).toHaveCount(0);
+      const t = tarjeta(page, new RegExp(`^${FALLO}`));
+      await expect(t).toHaveCount(1);
+      // El renglón de apoyo solo en computadora, como todas las tarjetas.
+      if (computadora) await expect(t.getByText('Puedes intentarlo otra vez', { exact: true })).toBeVisible();
+      else await expect(t.getByText('Puedes intentarlo otra vez', { exact: true })).toBeHidden();
+      await revisar(page, t, computadora);
     });
   });
 
