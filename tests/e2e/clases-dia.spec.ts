@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Page, type Request, type TestInfo } from '@playwright/test';
 import { COACH_CLASES, DUENA, RECEPCION, datosClases, enClases, nadaCortado, revisarAccesibilidad, visit, yaEntro } from './helpers';
 
 // El día de Clases (plan de Hoy y Clases, B3), con los datos de B2 (`datosClases`).
@@ -52,12 +52,20 @@ test.describe('Gerencia', () => {
     // que es el peor caso (dos lecturas y ya).
     const d = datosClases();
     await page.clock.install({ time: new Date(`${d.visto.dia}T00:30:00-05:00`) });
+    const esLectura = (r: Request) => {
+      const h = r.headers();
+      return !!h.rsc && !h['next-router-prefetch'] && new URL(r.url()).pathname === '/panel/clases';
+    };
     let lecturas = 0;
     page.on('request', (r) => {
-      const h = r.headers();
-      if (h.rsc && !h['next-router-prefetch'] && new URL(r.url()).pathname === '/panel/clases') lecturas += 1;
+      if (esLectura(r)) lecturas += 1;
     });
+    // Al cargar, el reloj de la página ya pasó la medianoche del servidor: hay una lectura de arranque, que primero pregunta
+    // a /api/salud. `networkidle` no la espera (si la red ya se vio quieta durante la hidratación, regresa al instante), y
+    // si contestaba después de `lecturas = 0` y antes de la hoja, contaba como una de más (CI de ec8200bb). Se espera a ella.
+    const arranque = page.waitForResponse((r) => esLectura(r.request()));
     await visit(page, enClases({ dia: d.visto.dia }));
+    await arranque;
     await page.waitForLoadState('networkidle');
     lecturas = 0;
     // Todavía no hay hojas de verdad (B4, B7 a B12): una marca como la suya.
