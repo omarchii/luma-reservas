@@ -58,12 +58,15 @@ const LIMITE = 20;
 
 /** Lo que le queda para una clase de cierto día. `otroDia`: ese día no, pero tiene un paquete que le sirve otro (en pausa, vence antes, el Ilimitado ya usado). */
 export type Quedan = { tipo: 'clases'; paquete: string; quedan: number } | { tipo: 'ilimitado' } | { tipo: 'sin-clases'; otroDia: boolean };
-export type AlumnaHallada = Pick<typeof student.$inferSelect, 'id' | 'name' | 'lastName' | 'email' | 'phone'> & { quedan?: Quedan };
+/** El correo y el teléfono, en null para quien no tiene «Ver las alumnas» (Alumnas, 2026-12-09). */
+export type AlumnaHallada = Pick<typeof student.$inferSelect, 'id' | 'name' | 'lastName'> & { email: string | null; phone: string | null; quedan?: Quedan };
 
 /**
  * Alumnas activas cuyo nombre, apellido o correo contiene el texto (sin acentos ni mayúsculas), o cuyo teléfono trae
- * los dígitos del texto (si trae 3 o más y ni letras ni «@»). Hasta 20. Solo nombre, apellido, correo y teléfono: nada de salud ni de su cuenta.
- * Con `fecha` (la de la clase en que se le va a reservar), cuántas clases le quedan a cada una para ese día.
+ * los dígitos del texto (si trae 3 o más y ni letras ni «@»). Hasta 20. Su id, nombre y apellido; su correo y su teléfono,
+ * solo a quien tiene «Ver las alumnas» (el usuario, 2026-12-09): a los demás van en null, y se busca igual por ellos. Nada
+ * de salud ni de su cuenta. Con `fecha` (la de la clase en que se le va a reservar), cuántas clases le quedan a cada una
+ * para ese día.
  */
 export async function buscarAlumnas(db: DbOrTx, e: Equipo, q: string, fecha?: string, now = new Date()): Promise<AlumnaHallada[]> {
   puede(e);
@@ -74,8 +77,11 @@ export async function buscarAlumnas(db: DbOrTx, e: Equipo, q: string, fecha?: st
   const porTexto = sql`${plano(sql`${student.name} || ' ' || ${student.lastName} || ' ' || ${student.email}`)} like ${like}`;
   const digitos = digitosDeTelefono(q);
   const porTelefono = digitos.length >= 3 ? sql`regexp_replace(coalesce(${student.phone}, ''), '[^0-9]', '', 'g') like ${`%${digitos}%`}` : null;
+  // Sin el permiso ni se leen de la base.
+  const veAlumnas = e.permissions.has('alumnas.ver');
+  const nada = sql<null>`null`;
   const halladas = await db
-    .select({ id: student.id, name: student.name, lastName: student.lastName, email: student.email, phone: student.phone })
+    .select({ id: student.id, name: student.name, lastName: student.lastName, email: veAlumnas ? student.email : nada, phone: veAlumnas ? student.phone : nada })
     .from(student)
     .where(and(eq(student.active, true), porTelefono ? or(porTexto, porTelefono) : porTexto))
     .orderBy(asc(student.name), asc(student.lastName), asc(student.id))

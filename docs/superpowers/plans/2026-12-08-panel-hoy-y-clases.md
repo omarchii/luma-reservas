@@ -1858,7 +1858,7 @@ export function ResultadosBusqueda({ estado, ultimas, alElegir, alReintentar, pi
   );
 }
 
-function Lista({ alumnas, alElegir }: { alumnas: (AlumnaElegida & { email?: string })[]; alElegir: (a: AlumnaElegida) => void }) {
+function Lista({ alumnas, alElegir }: { alumnas: (AlumnaElegida & { email?: string | null })[]; alElegir: (a: AlumnaElegida) => void }) {
   return (
     <ul className="flex flex-col gap-2">
       {alumnas.map((a) => (

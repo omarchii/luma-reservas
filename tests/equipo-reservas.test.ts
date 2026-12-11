@@ -169,6 +169,16 @@ describe('la búsqueda', () => {
     expect((await buscarAlumnas(db, recepcion, 'luz@CORREO')).map((a) => a.id)).toEqual([ana]);
     expect((await buscarAlumnas(db, recepcion, 'pena')).map((a) => a.id)).toEqual([ana]);
   });
+
+  it('su correo y su teléfono, solo a quien tiene «Ver las alumnas»; buscar por ellos la encuentra igual (el usuario, 2026-12-09)', async () => {
+    await db.update(student).set({ email: 'ana.luz@correo.mx', phone: '+52 998 214 5530' }).where(eq(student.id, ana));
+    const soloReserva = await makeEquipo(db, 'recepcion', { permissions: ['reservas.alumnas'] });
+    const veAlumnas = await makeEquipo(db, 'recepcion', { permissions: ['reservas.alumnas', 'alumnas.ver'] });
+    for (const q of ['ana', 'perez', 'luz@correo', '998 214 5530', '2145530']) {
+      expect(await buscarAlumnas(db, soloReserva, q), q).toEqual([{ id: ana, name: 'Ana', lastName: 'Pérez', email: null, phone: null }]);
+      expect(await buscarAlumnas(db, veAlumnas, q), q).toEqual([{ id: ana, name: 'Ana', lastName: 'Pérez', email: 'ana.luz@correo.mx', phone: '+52 998 214 5530' }]);
+    }
+  });
 });
 
 describe('los mensajes le hablan al equipo de la alumna', () => {

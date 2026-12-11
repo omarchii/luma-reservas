@@ -35,9 +35,20 @@ const sinLlave = <T>(o: Partial<Record<Forma, T>>, f: Forma): Partial<Record<For
   return r;
 };
 
-/** Tocar una forma: si ya está, se quita (con su monto y su «a mano»); si no, va al final. Siempre quita la cortesía. */
+/**
+ * Tocar una forma: si ya está, se quita (con su monto y su «a mano»); si no, va al final. Siempre quita la cortesía. Al quedar
+ * una forma o ninguna ya no se ve ningún monto, así que se olvida todo lo escrito: si no, al volver a repartir regresaría solo
+ * y el botón se prendería sin que nadie escribiera. De tres a dos, las que quedan conservan lo que se ve; la que pasa a
+ * ponerse sola olvida lo que tenía escrito, por lo mismo.
+ */
 export function tocarForma(e: EstadoPago, f: Forma): EstadoPago {
-  if (e.formas.includes(f)) return { formas: e.formas.filter((x) => x !== f), montos: sinLlave(e.montos, f), aMano: sinLlave(e.aMano, f), cortesia: false };
+  if (e.formas.includes(f)) {
+    const formas = e.formas.filter((x) => x !== f);
+    if (formas.length < 2) return { formas, montos: {}, aMano: {}, cortesia: false };
+    const ultima = formas[formas.length - 1];
+    const montos = sinLlave(e.montos, f);
+    return { formas, montos: e.aMano[ultima] ? montos : sinLlave(montos, ultima), aMano: sinLlave(e.aMano, f), cortesia: false };
+  }
   return { formas: [...e.formas, f], montos: e.montos, aMano: e.aMano, cortesia: false };
 }
 
@@ -45,10 +56,10 @@ export function tocarForma(e: EstadoPago, f: Forma): EstadoPago {
  * Lo que se escribe en el monto de `f` (cada tecla trae el campo entero). Si `f` es la última, queda «a mano» mientras lo
  * guardado no esté vacío: borrarla, o dejarla en 0, la vuelve a poner sola (como el dibujo, `num6(…) || ''`). Si no es
  * la última, pierde el «a mano» que trajera de cuando lo fue: al volver a ser la última se pone sola. Una forma que no está
- * elegida no se escribe.
+ * elegida no se escribe, ni la única: con una sola no hay campo, y lo escrito quedaría escondido.
  */
 export function escribirMonto(e: EstadoPago, f: Forma, texto: string): EstadoPago {
-  if (!e.formas.includes(f)) return e;
+  if (e.formas.length < 2 || !e.formas.includes(f)) return e;
   const v = leerPesos(texto);
   const montos = v === '' ? sinLlave(e.montos, f) : { ...e.montos, [f]: v };
   const aMano = e.formas.at(-1) === f ? { ...e.aMano, [f]: v !== '' } : sinLlave(e.aMano, f);
