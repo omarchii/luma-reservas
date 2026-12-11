@@ -100,11 +100,12 @@ function Vacio({ icono, className, children }: { icono: React.ReactNode; classNa
     <div
       data-vacio=""
       className={cn(
-        'flex items-center gap-3 max-lg:rounded-card max-lg:bg-surface max-lg:px-[18px] max-lg:py-3.5 max-lg:shadow-card min-[600px]:max-lg:justify-center lg:mt-[7px] lg:-mb-1',
+        'flex items-center gap-3 max-lg:rounded-card max-lg:bg-surface max-lg:px-4.5 max-lg:py-3.5 max-lg:shadow-card min-[600px]:max-lg:justify-center lg:mt-[7px] lg:-mb-1',
         className,
       )}
     >
-      <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-background shadow-[inset_0_0_0_1px_var(--line)] [&_svg]:size-5 [&_svg]:stroke-[1.8]">
+      {/* El ícono en gris, como la frase (carbón al 75 %). */}
+      <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-background text-muted-ink shadow-[inset_0_0_0_1px_var(--line)] [&_svg]:size-5 [&_svg]:stroke-[1.8]">
         {icono}
       </span>
       <p className="text-[0.9375rem] text-muted-ink">{children}</p>
@@ -147,9 +148,17 @@ function UnaClase({ clase: c, esCoach, ahora, sigue }: { clase: ClaseEquipo; esC
   const cuando = cancelada ? null : cuandoEs(c, ahora, sigue);
   const lugares = cancelada ? null : lugaresDe(c);
   // «con Mary Tere», como el dibujo y la frase de la foto. A la coach, sus alumnas en lugar de su propio nombre, también ya
-  // terminada (`nAl`, p9-inicio.js:112: «Llegaron 5» va a la derecha); sin reservas, «Nadie reservó» lo dice todo. De una
-  // cancelada no queda nadie que contar.
-  const quien = !esCoach ? `con ${c.coach.short}` : cancelada ? null : conLista(c) && c.ocupados === 0 ? lugares : plural(c.ocupados, 'alumna', 'alumnas');
+  // terminada (`nAl`, p9-inicio.js:112: «Llegaron 5» va a la derecha) y cancelada (bloque 9: «3 alumnas» sigue bajo la hora);
+  // sin reservas, «Nadie reservó» lo dice todo, y de una cancelada sin nadie no hay a quién contar.
+  const quien = !esCoach
+    ? `con ${c.coach.short}`
+    : cancelada
+      ? c.ocupados > 0
+        ? plural(c.ocupados, 'alumna', 'alumnas')
+        : null
+      : conLista(c) && c.ocupados === 0
+        ? lugares
+        : plural(c.ocupados, 'alumna', 'alumnas');
   // En el renglón ancho, abajo del nombre va cómo va o cuántos quedan; si está llena, nada: ya lo dice «Llena», a la derecha.
   const quedan = cancelada || cuando || !hayLugarLibre(c) ? null : textoLugares(c);
   const aLaDerecha = lugares === quien ? null : lugares;
@@ -160,19 +169,21 @@ function UnaClase({ clase: c, esCoach, ahora, sigue }: { clase: ClaseEquipo; esC
       href={hrefDeClase(c)}
       aria-label={[timeLabel(c.time), quien, cancelada ? 'Cancelada' : lugares === quien ? null : lugares, cuando].filter(Boolean).join(', ')}
       className={cn(
-        'group block rounded-card bg-surface shadow-card outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid',
+        // En tableta, las dos de un renglón con el mismo alto.
+        'group block rounded-card bg-surface shadow-card outline-none min-[600px]:max-lg:h-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid',
         'transition-[scale,background-color] duration-200 ease-ui active:scale-[.975] motion-reduce:transition-none motion-reduce:active:scale-100',
         'lg:rounded-[1rem] lg:bg-transparent lg:shadow-none lg:hover:bg-background lg:focus-visible:-outline-offset-2',
       )}
     >
       <span
         className={cn(
-          'flex min-h-20 flex-wrap items-center gap-x-3.5 gap-y-1 py-3 pr-4.5 lg:hidden',
+          'flex min-h-20 flex-wrap items-center gap-x-3.5 gap-y-1 py-3 pr-4.5 lg:hidden min-[600px]:max-lg:h-full',
           // Sin la foto, 20 (`.d-cc.sinf`). En un celular angosto o con la letra «Más grande», la foto es lo primero que se quita; en
-          // la tableta angosta (la lista de menos de 604) también, porque dos no caben con ella (p9-inicio.css:118).
+          // la tableta angosta (la lista de menos de 604, en rem para que crezca con la letra) también, porque dos no caben con ella
+          // (p9-inicio.css:118).
           esCoach
             ? 'pl-5'
-            : 'pl-3 max-lg:@max-[19rem]/clases:pl-5 max-lg:@max-[19rem]/clases:[&_[data-foto]]:hidden min-[600px]:max-lg:@max-[604px]/clases:pl-5 min-[600px]:max-lg:@max-[604px]/clases:[&_[data-foto]]:hidden',
+            : 'pl-3 max-lg:@max-[19rem]/clases:pl-5 max-lg:@max-[19rem]/clases:[&_[data-foto]]:hidden min-[600px]:max-lg:@max-[37.75rem]/clases:pl-5 min-[600px]:max-lg:@max-[37.75rem]/clases:[&_[data-foto]]:hidden',
         )}
       >
         {foto && <span data-foto="" className="contents">{foto}</span>}

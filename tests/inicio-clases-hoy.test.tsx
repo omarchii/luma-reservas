@@ -59,10 +59,16 @@ describe('las clases de hoy (spec 5.5)', () => {
     expect(centrada(html(delDibujo(tarde), tarde))).toEqual([false, false, false, false, false, false]);
   });
 
-  it('en la tableta angosta (la lista de menos de 604), la tarjeta va sin la foto de la coach y con 20 a la izquierda', () => {
+  it('en la tableta angosta (la lista de menos de 604, en rem para que crezca con la letra), la tarjeta va sin la foto de la coach y con 20 a la izquierda', () => {
     const [c] = lista(html(delDibujo(TEMPRANO)));
-    expect(c.html).toContain('min-[600px]:max-lg:@max-[604px]/clases:pl-5');
-    expect(c.html).toContain('min-[600px]:max-lg:@max-[604px]/clases:[&amp;_[data-foto]]:hidden');
+    expect(c.html).toContain('min-[600px]:max-lg:@max-[37.75rem]/clases:pl-5');
+    expect(c.html).toContain('min-[600px]:max-lg:@max-[37.75rem]/clases:[&amp;_[data-foto]]:hidden');
+    expect(c.html).not.toContain('604px');
+  });
+
+  it('en tableta, las dos tarjetas de un renglón con el mismo alto', () => {
+    const [c] = lista(html(delDibujo(TEMPRANO)));
+    expect(c.html).toMatch(/<a [^>]*class="[^"]*min-\[600px\]:max-lg:h-full[^"]*"[^>]*><span class="[^"]*min-\[600px\]:max-lg:h-full[^"]*"/);
   });
 
   it('en computadora siempre el renglón; con la lista a 470 o menos, sin foto ni flecha y la hora a 22', () => {
@@ -171,6 +177,16 @@ describe('a la coach, las suyas', () => {
     expect(c.html).toMatch(/<b class="[^"]*">5 alumnas<\/b><span[^>]*>Ya terminó<\/span><\/span><b class="[^"]*whitespace-nowrap[^"]*">Llegaron 5<\/b>/);
     expect(lista(html([claseDeHoy('08:00', 4, tarde, { faltaron: 1 })], tarde, 'coach'))[0].nombre).toBe('8:00 AM, 4 alumnas, Llegaron 3, Ya terminó');
   });
+  it('cancelada, conserva sus alumnas: bajo la hora en celular y tableta, arriba de «Cancelada» en computadora (bloque 9)', () => {
+    const [c] = lista(html([claseDeHoy('10:00', 3, TEMPRANO, { status: 'cancelada' }), claseDeHoy('11:00', 3, TEMPRANO)], TEMPRANO, 'coach'));
+    expect(c.nombre).toBe('10:00 AM, 3 alumnas, Cancelada');
+    // La tarjeta: la hora y debajo «3 alumnas»; el renglón: «3 alumnas» y debajo «Cancelada».
+    expect(c.html).toMatch(/line-through[^"]*">10:00<\/span>.*?<\/b><span class="[^"]*">3 alumnas<\/span><\/span>/);
+    expect(c.html).toMatch(/<b class="[^"]*">3 alumnas<\/b><span[^>]*><svg[^>]*lucide-circle-x[^>]*>.*?<\/svg> Cancelada<\/span>/);
+    expect(c.html).not.toMatch(/de 5|Queda|Sigue/);
+    // Si nadie había reservado, no hay a quién contar.
+    expect(lista(html([claseDeHoy('10:00', 0, TEMPRANO, { status: 'cancelada' }), claseDeHoy('11:00', 3, TEMPRANO)], TEMPRANO, 'coach'))[0].nombre).toBe('10:00 AM, Cancelada');
+  });
 });
 
 describe('sin clases que enseñar', () => {
@@ -212,8 +228,10 @@ describe('sin clases que enseñar', () => {
   it('el renglón solo: en celular su tarjeta con 14 arriba y abajo y 18 a los lados; en tableta, al centro', () => {
     for (const h of [html([]), html(delDibujo(a('21:00')), a('21:00'))]) {
       const vacio = /<div data-vacio="" class="([^"]*)"/.exec(h)![1].split(' ');
-      expect(vacio).toEqual(expect.arrayContaining(['max-lg:py-3.5', 'max-lg:px-[18px]', 'min-[600px]:max-lg:justify-center']));
+      expect(vacio).toEqual(expect.arrayContaining(['max-lg:py-3.5', 'max-lg:px-4.5', 'min-[600px]:max-lg:justify-center']));
       expect(vacio).not.toContain('max-lg:p-4');
+      // Su ícono en gris, como la frase (carbón al 75 %).
+      expect(h).toMatch(/<div data-vacio="" class="[^"]*"><span aria-hidden="true" class="[^"]*text-muted-ink[^"]*"><svg/);
     }
   });
   it('terminó la mañana y se canceló la tarde: en celular ya terminaron; en computadora, todas, con la tarde tachada', () => {
