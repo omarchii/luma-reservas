@@ -1,21 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { COACH, DUENA, reload, visit } from './helpers';
-
-/** Un deslizamiento de izquierda a derecha desde la orilla, con eventos de toque (Playwright no trae «deslizar»). */
-async function deslizarParaRegresar(page: Page) {
-  await page.evaluate(async () => {
-    const blanco = document.elementFromPoint(6, 300) ?? document.body;
-    const toque = (x: number) => new Touch({ identifier: 1, target: blanco, clientX: x, clientY: 300 });
-    const evento = (tipo: string, init: TouchEventInit) => blanco.dispatchEvent(new TouchEvent(tipo, { bubbles: true, cancelable: true, ...init }));
-    const inicio = toque(6);
-    evento('touchstart', { touches: [inicio], targetTouches: [inicio], changedTouches: [inicio] });
-    const fin = toque(140);
-    evento('touchmove', { touches: [fin], targetTouches: [fin], changedTouches: [fin] });
-    evento('touchend', { touches: [], targetTouches: [], changedTouches: [fin] });
-    // El gesto espera 120 ms antes de regresar.
-    await new Promise((r) => setTimeout(r, 400));
-  });
-}
+import { expect, test } from '@playwright/test';
+import { COACH, DUENA, deslizarParaRegresar, reload, visit } from './helpers';
 
 test.describe('el armazón (paso 3)', () => {
   test.use({ storageState: DUENA });
@@ -64,12 +48,12 @@ test.describe('el armazón (paso 3)', () => {
 
   test('deslizar para regresar regresa, pero no con una confirmación abierta', async ({ page }, info) => {
     test.skip(info.project.name !== 'telefono', 'Solo teléfono');
-    await visit(page, '/panel/usuarios');
-    await page.getByRole('link', { name: /Coach Prueba/ }).click();
-    await expect(page).toHaveURL(/\/panel\/usuarios\/[^/]+$/);
+    await visit(page, '/panel/equipo');
+    await page.getByRole('link', { name: /^Gaby/ }).first().click();
+    await expect(page).toHaveURL(/\/panel\/equipo\/[^/]+$/);
     const ficha = page.url();
-    await page.getByRole('button', { name: 'Desactivar cuenta' }).click();
-    const confirm = page.getByRole('alertdialog', { name: /^¿Desactivar la cuenta de / });
+    await page.getByRole('button', { name: 'Quitar del equipo' }).click();
+    const confirm = page.getByRole('dialog', { name: /^¿Quitar a Gaby/ });
     await expect(confirm).toBeVisible();
 
     await deslizarParaRegresar(page);
@@ -77,10 +61,10 @@ test.describe('el armazón (paso 3)', () => {
     await expect(confirm).toBeVisible();
 
     // Control: ya sin la confirmación, el mismo gesto sí regresa (así la prueba no pasa en vacío).
-    await confirm.getByRole('button', { name: 'Cancelar' }).click();
+    await confirm.getByRole('button', { name: 'No', exact: true }).click();
     await expect(confirm).toHaveCount(0);
     await deslizarParaRegresar(page);
-    await expect(page).toHaveURL(/\/panel\/usuarios$/);
+    await expect(page).toHaveURL(/\/panel\/equipo$/);
   });
 
   test('la barra se esconde al bajar y vuelve al subir', async ({ page }, info) => {

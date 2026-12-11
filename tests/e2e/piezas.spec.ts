@@ -7,7 +7,7 @@ import { DUENA, revisarAccesibilidad, visit } from './helpers';
 test.use({ storageState: DUENA });
 test.setTimeout(120_000);
 
-const PIEZAS = ['hoja-d33', 'boleto', 'lugares', 'buscar', 'hija', 'alumna', 'reservar', 'entradas'];
+const PIEZAS = ['hoja-d33', 'boleto', 'lugares', 'buscar', 'hija', 'alumna', 'reservar', 'entradas', 'su-puesto'];
 
 /** Lo que pide una acción de servidor de Next: un POST con su cabecera. */
 const esAccion = (r: Route) => r.request().method() === 'POST' && 'next-action' in r.request().headers();

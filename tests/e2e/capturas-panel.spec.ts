@@ -1,7 +1,7 @@
 import { devices, expect, test, type Page, type TestInfo } from '@playwright/test';
 import { CLAVE_CAMPANA } from '../../src/lib/panel/campanita';
 import { fotoFija } from './capturas-comun';
-import { COACH, DUENA, HORIZONTAL, PHOTO_SRC, uploadPhoto, visit } from './helpers';
+import { COACH, DUENA, HORIZONTAL, PHOTO_SRC, sinHuesos, uploadPhoto, visit } from './helpers';
 
 // Capturas del panel de producción, como red de la base compartida (paso 0 del inventario,
 // research\revisiones\inventario-base-compartida-2026-12-06.md, §8): antes de tocar tokens o piezas,
@@ -62,6 +62,7 @@ async function abrirInicio(page: Page) {
 /** La primera ficha de una lista (`/panel/equipo/<id>` o `/panel/usuarios/<id>`), sin «nueva» ni solicitudes. */
 async function primeraFicha(page: Page, lista: 'equipo' | 'usuarios') {
   await visit(page, `/panel/${lista}`);
+  await sinHuesos(page);
   const href = await page.evaluate((base) => {
     const re = new RegExp(`^/panel/${base}/(?!nueva$|solicitudes/)[^/?#]+$`);
     return [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href') ?? '').find((h) => re.test(h)) ?? null;
@@ -88,6 +89,11 @@ test.describe('dueña', () => {
     const equipo = await primeraFicha(page, 'equipo');
     const usuario = await primeraFicha(page, 'usuarios');
     const ir = (ruta: string) => async () => visit(page, ruta);
+    // Permisos tiene su «Cargando» con forma: la foto, ya con las personas.
+    const abrirUsuarios = async () => {
+      await visit(page, '/panel/usuarios');
+      await sinHuesos(page);
+    };
     await recorrer(page, info, [
       ['inicio', () => abrirInicio(page)],
       ['ajustes', ir('/panel/ajustes')],
@@ -96,7 +102,7 @@ test.describe('dueña', () => {
       ['equipo', ir('/panel/equipo')],
       ['equipo-ficha', ir(equipo)],
       ['equipo-nueva', ir('/panel/equipo/nueva')],
-      ['usuarios', ir('/panel/usuarios')],
+      ['usuarios', abrirUsuarios],
       ['usuarios-ficha', ir(usuario)],
       ['usuarios-nueva', ir('/panel/usuarios/nueva')],
       ['mi-perfil', ir('/panel/mi-perfil')],

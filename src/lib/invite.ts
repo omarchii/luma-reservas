@@ -10,7 +10,7 @@ import { loadEmailFooter } from '@/lib/email/footer';
 import { accountEmail } from '@/lib/email/templates';
 import { UserFacingError } from '@/lib/errors';
 import { RESET_LINK_SECONDS } from '@/lib/reset-link-duration';
-import { deleteResetTokens } from '@/lib/reset-tokens';
+import { deleteTokensById, resetTokenIds } from '@/lib/reset-tokens';
 
 // Sin `import 'server-only'`: también lo usa el script crear-duena, que corre fuera de Next.
 
@@ -26,6 +26,8 @@ export type InviteSenderDeps = { db: Db; auth: Auth; send: (msg: EmailMessage) =
  *   (createVerificationValue aplica verification.storeIdentifier),
  *   valor = id de la persona, vence en resetPasswordTokenExpiresIn,
  *   enlace `${baseURL}/reset-password/${token}?callbackURL=${encodeURIComponent(destino)}`.
+ * Solo queda guardado el enlace de un correo que salió (de ahí sale «La invitación se mandó hoy»): si no sale, se borra el
+ * nuevo y el de antes, que sí le llegó, sigue sirviendo. Vale para agregar, volver a mandar, volver a invitar y cambiar el correo.
  */
 export function createInviteSender(deps: InviteSenderDeps) {
   return async function sendInvite(email: string): Promise<void> {
@@ -35,17 +37,24 @@ export function createInviteSender(deps: InviteSenderDeps) {
     if (!u.active) throw new UserFacingError('Primero reactiva a esta persona.');
 
     const ctx = await deps.auth.$context;
-    await deleteResetTokens(deps.db, u.id); // reenviar anula los enlaces anteriores
+    const anteriores = await resetTokenIds(deps.db, u.id);
     const token = generateRandomString(24, 'a-z', 'A-Z', '0-9');
     const seconds = ctx.options.emailAndPassword?.resetPasswordTokenExpiresIn ?? RESET_LINK_SECONDS;
-    await ctx.internalAdapter.createVerificationValue({
+    const nuevo = await ctx.internalAdapter.createVerificationValue({
       identifier: `reset-password:${token}`,
       value: u.id,
       expiresAt: new Date(Date.now() + seconds * 1000),
     });
     const url = `${ctx.baseURL}/reset-password/${token}?callbackURL=${encodeURIComponent(SET_PASSWORD_PATH)}`;
-    const footer = await loadEmailFooter(deps.db);
-    await deps.send({ to: u.email, ...accountEmail({ kind: u.emailVerified ? 'reset' : 'invite', name: u.name, url, footer, assetsBase: emailAssetsBase() }) });
+    try {
+      const footer = await loadEmailFooter(deps.db);
+      await deps.send({ to: u.email, ...accountEmail({ kind: u.emailVerified ? 'reset' : 'invite', name: u.name, url, footer, assetsBase: emailAssetsBase() }) });
+    } catch (err) {
+      await deleteTokensById(deps.db, [nuevo.id]);
+      throw err;
+    }
+    // Reenviar anula los enlaces anteriores: solo los que había al empezar, para no llevarse el de otro envío a la vez.
+    await deleteTokensById(deps.db, anteriores);
   };
 }
 

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { COACH, COACH_CLASES, DUENA, datosClases, enClases, revisarAccesibilidad as revisar, visit } from './helpers';
+import { COACH, COACH_CLASES, DUENA, datosClases, enClases, revisarAccesibilidad as revisar, sinHuesos, visit } from './helpers';
 
 // La solicitud ya aprobada se revisa en la historia de las solicitudes (solicitudes.flujo.ts): para
 // tenerla hace falta que la coach proponga y la dueña apruebe, y esos avisos cambiarían lo que esperan
@@ -10,6 +10,7 @@ test.describe('Accesibilidad: dueña', () => {
   for (const path of ['/panel', '/panel/estudio', '/panel/equipo', '/panel/galeria', '/panel/usuarios', '/panel/avisos', '/panel/cuenta', '/panel/publicar']) {
     test(`sin problemas de accesibilidad en ${path}`, async ({ page }) => {
       await visit(page, path);
+      await sinHuesos(page);
       await revisar(page);
     });
   }

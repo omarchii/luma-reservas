@@ -11,7 +11,7 @@ describe('destinos del buscador', () => {
     const d = destinosDeBusqueda(gerencia);
     // B2: Clases ya tiene pantalla. Alumnas entra cuando la tenga (`existe`): entonces esta lista la suma después de Clases.
     // «Tu página» primero, como la página de Ajustes (duda 24).
-    expect(d.map((x) => x.label)).toEqual(['Inicio', 'Clases', 'Ajustes', 'Estudio', 'Equipo', 'Galería', 'Publicar', 'Permisos', 'Avisos', 'Cuenta']);
+    expect(d.map((x) => x.label)).toEqual(['Inicio', 'Clases', 'Ajustes', 'Estudio', 'Equipo', 'Galería', 'Publicar', 'El horario de siempre', 'Los reformers', 'Permisos', 'Avisos', 'Cuenta']);
     expect(d.find((x) => x.label === 'Permisos')).toMatchObject({ kind: 'seccion', label: 'Permisos', href: '/panel/usuarios', hint: 'Ajustes · quién entra y qué puede hacer' });
     expect(d.find((x) => x.label === 'Ajustes')?.hint).toBeUndefined();
     expect(d.find((x) => x.label === 'Estudio')?.hint).toBe('Tu página · contacto, dirección y redes');
@@ -32,7 +32,9 @@ describe('destinos del buscador', () => {
     const d = destinosDeBusqueda(gerencia);
     const primero = (q: string) => matchItems(d, q)[0]?.label;
     expect(primero('teléfono')).toBe('Estudio');
-    expect(primero('horario')).toBe('Estudio'); // «Cambiar horario» está en Estudio.
+    // «El horario de siempre» lo dice en su nombre y va primero; Estudio («Cambiar horario») sigue saliendo.
+    expect(primero('horario')).toBe('El horario de siempre');
+    expect(matchItems(d, 'horario').map((x) => x.label)).toContain('Estudio');
     expect(primero('coach')).toBe('Equipo');
     expect(primero('bio')).toBe('Equipo');
     expect(primero('usuarios')).toBe('Permisos');

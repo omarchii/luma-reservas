@@ -1,24 +1,32 @@
-import { PageHead } from '@/components/kit/page-head';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
 import { fichaInicial } from '@/lib/accounts/ficha-inicial';
 import { listLinkableTeamMembers } from '@/lib/accounts/service';
+import { PUESTO_YA_NO_EXISTE_ELIGE } from '@/lib/permissions/puesto';
 import { getAllRoleTemplates } from '@/lib/permissions/service';
 import { listarPuestos } from '@/lib/puestos/leer';
 import { can, requireMember } from '@/lib/session';
-import { NewMemberPage } from './new-member-form';
+import { AgregarPersona } from './agregar-persona';
+import { puestoInicial, type PuestoParaInvitar } from './textos';
 
-/** «Agregar persona» en su propia página. Desde la ficha del equipo («Invitar al panel») llega con `?ficha=<id>`. */
-export default async function NuevaPersonaPage({ searchParams }: { searchParams: Promise<{ ficha?: string | string[] }> }) {
+type Busqueda = { ficha?: string | string[]; puesto?: string | string[] };
+
+/**
+ * Agregar persona (spec del panel, parte 1, sección 9). Todos los puestos de la tabla, en su orden (los tres de siempre y
+ * luego los agregados; «Sin puesto» no es de la tabla y nunca se ofrece). `?puesto=` lo elige («Invitar a alguien» de un
+ * puesto sin nadie); `?ficha=` elige la ficha y escribe su nombre («Invitarla» de Equipo).
+ */
+export default async function AgregarPersonaPage({ searchParams }: { searchParams: Promise<Busqueda> }) {
   const member = await requireMember(); // cada página verifica; el layout no basta
   if (!can(member, 'cuentas.gestionar')) return <NoAccess />;
-  const [templates, teamOptions, puestos, { ficha }] = await Promise.all([getAllRoleTemplates(db), listLinkableTeamMembers(db), listarPuestos(db), searchParams]);
+  const [puestos, plantillas, fichas, { ficha, puesto }] = await Promise.all([listarPuestos(db), getAllRoleTemplates(db), listLinkableTeamMembers(db), searchParams]);
+  const ofrecidos: PuestoParaInvitar[] = puestos.map((p) => ({ clave: p.clave, nombre: p.nombre, permisos: plantillas[p.clave] ?? [] }));
   return (
-    <div className="flex w-full max-w-xl flex-col gap-4 lg:gap-6">
-      <PageHead eyebrow="Permisos" eyebrowPhoneOnly title="Agregar" highlight="persona" />
-      <section className="rounded-card bg-surface p-5 shadow-card lg:p-6">
-        <NewMemberPage templates={templates} teamOptions={teamOptions} puestos={puestos} inicial={fichaInicial(ficha, teamOptions)} />
-      </section>
-    </div>
+    <AgregarPersona
+      puestos={ofrecidos}
+      fichas={fichas}
+      inicial={{ puesto: puestoInicial(puesto, ofrecidos), ...fichaInicial(ficha, fichas) }}
+      textos={{ yaNoExisteElige: PUESTO_YA_NO_EXISTE_ELIGE }}
+    />
   );
 }
