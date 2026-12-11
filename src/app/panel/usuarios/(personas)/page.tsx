@@ -5,9 +5,9 @@ import { getAllRoleTemplates } from '@/lib/permissions/service';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { listarPuestos } from '@/lib/puestos/leer';
 import { can, requireMember } from '@/lib/session';
-import { armarFilas } from './filas';
-import type { PuestoEnPermisos } from './personas';
-import { VistaPermisos } from './users-view';
+import { armarFilas } from '../filas';
+import type { PuestoEnPermisos } from '../personas';
+import { VistaPermisos } from '../users-view';
 
 export default async function PermisosPage() {
   const member = await requireMember(); // cada página verifica; el layout no basta
