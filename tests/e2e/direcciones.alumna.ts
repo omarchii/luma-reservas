@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { PANEL_URL, codigoDe } from './alumna-helpers';
+import { ALUMNA, PANEL_URL, codigoDe } from './alumna-helpers';
 
 // Spec, sección 2: lo de un lado da 404 en el otro. No necesita sesión.
 test.describe('Dos direcciones, un sistema', () => {
@@ -7,9 +7,27 @@ test.describe('Dos direcciones, un sistema', () => {
     for (const path of ['/panel', '/panel/equipo', '/api/auth/get-session', '/api/public/site', '/olvide-mi-contrasena', '/alumna', '/alumna/entrar']) {
       expect(await codigoDe(page, path), path).toBe(404);
     }
+  });
+
+  // Una 404 por lado (D-60). A la de la alumna se llega con lo que es del panel o con una dirección que no existe.
+  test('la 404 de la alumna lleva al horario y a Escríbenos; la del panel, al inicio', async ({ page }) => {
+    for (const path of ['/panel', '/esta-pagina-no-existe', '/cuenta/no-existe']) {
+      expect(await codigoDe(page, path), path).toBe(404);
+      await expect(page.getByRole('heading', { name: 'Uy, aquí no hay nada.' })).toBeVisible();
+      await expect(page).toHaveTitle('No encontramos esa página · LÜMA Pilates');
+      await expect(page.getByRole('link')).toHaveText(['Ir al horario', 'Escríbenos']);
+    }
+    expect(await codigoDe(page, `${PANEL_URL}/esta-pagina-no-existe`)).toBe(404);
     await expect(page.getByRole('heading', { name: 'Uy, aquí no hay nada.' })).toBeVisible();
-    await expect(page.getByText('Página no encontrada')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Ir al inicio' })).toBeVisible();
+    await expect(page).toHaveTitle('No encontramos esa página · LÜMA Pilates');
+    await expect(page.getByRole('link')).toHaveText(['Ir al inicio']);
+  });
+
+  test('«Escríbenos» de la 404, sin sesión, abre el WhatsApp del estudio', async ({ page }) => {
+    await page.route('https://wa.me/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: 'WhatsApp' }));
+    await page.goto('/esta-pagina-no-existe');
+    await page.getByRole('link', { name: 'Escríbenos' }).click();
+    await expect(page).toHaveURL(/^https:\/\/wa\.me\/52\d{10}\?text=Hola/);
   });
 
   test('por la dirección del panel no existe nada de la alumna', async ({ page }) => {
@@ -35,5 +53,22 @@ test.describe('Dos direcciones, un sistema', () => {
   test('las cuentas de la alumna solo se atienden por su dirección', async ({ page }) => {
     expect(await codigoDe(page, '/api/alumna/auth/ok')).toBe(200);
     expect(await codigoDe(page, `${PANEL_URL}/api/auth/ok`)).toBe(200);
+  });
+});
+
+test.describe('la 404, con sesión', () => {
+  test.use({ storageState: ALUMNA });
+
+  test('una página suya con un id que no es, también (sin sesión manda antes a Entrar)', async ({ page }) => {
+    expect(await codigoDe(page, '/clase/no-existe')).toBe(404);
+    await expect(page.getByRole('heading', { name: 'Uy, aquí no hay nada.' })).toBeVisible();
+    await expect(page.getByRole('link')).toHaveText(['Ir al horario', 'Escríbenos']);
+  });
+
+  test('«Escríbenos» abre el de su cuenta', async ({ page }) => {
+    await page.goto('/esta-pagina-no-existe');
+    await page.getByRole('link', { name: 'Escríbenos' }).click();
+    await expect(page).toHaveURL(/\/cuenta\/escribenos$/);
+    await expect(page.getByRole('heading', { level: 1, name: '¿En qué te ayudamos?' })).toBeVisible();
   });
 });

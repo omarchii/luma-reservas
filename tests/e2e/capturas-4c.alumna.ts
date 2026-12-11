@@ -5,7 +5,7 @@ import { fotoFija } from './capturas-comun';
 // Las fotos que le faltaban a la red para la 4c (la app de las alumnas, D-60 a D-63): las pantallas que el dibujo de la 3e
 // pone a 360, 768, 1024 y 1440 px, más la 404 del panel. Los otros archivos de capturas toman 390 y 1280; éste suma los
 // anchos que no tenían, con lo que la app enseña hoy. Los estados que todavía no existen (la casilla de Términos, la oferta
-// que flota, las dos 404 nuevas) los suma la tarea que los construye. Solo con CAPTURAS=1; quedan en fidelidad/alumna/
+// que flota) los suma la tarea que los construye. Solo con CAPTURAS=1; quedan en fidelidad/alumna/
 // (no va a git), como `4c-<nombre>-<ancho>.png`.
 //
 // Se corre sola, con su propia base recién preparada:
@@ -232,12 +232,13 @@ test('a 360, Conócete y Tu salud con la pregunta de lesiones', async ({ page },
   await foto(page, 'tu-salud-lesion');
 });
 
-// --- La 404 del panel (la de la alumna ya la saca capturas-paginas.alumna.ts) ---
+// --- La 404 del panel. La de la alumna, a 390 y a 1280, la saca capturas-paginas.alumna.ts (`2f-no-existe`) ---
 
 test('la página que no existe, la del panel', async ({ page }, info) => {
   if (info.project.name === 'alumna-computadora') await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${PANEL_URL}/esta-pagina-no-existe`);
   await page.waitForLoadState('networkidle');
+  await expect(page.getByRole('link', { name: 'Ir al inicio' })).toBeVisible();
   await foto(page, 'panel-404');
 });
 
