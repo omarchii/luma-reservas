@@ -3,7 +3,7 @@ import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { fraseSaludo, type Saludo as DatosSaludo } from '@/lib/equipo/inicio/saludo';
 import { cn } from '@/lib/utils';
 
-/** La misma foto del estudio que Entrar y que la portada de antes: horizontal y siempre la misma. De adorno: no dice nada que falte. */
+/** La misma foto del estudio que Entrar: horizontal y siempre la misma. De adorno: no dice nada que falte. */
 const FOTO = '/entrar/estudio.webp';
 const FOTO_CHICA = '/entrar/estudio-800.webp';
 

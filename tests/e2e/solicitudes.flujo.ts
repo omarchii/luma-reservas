@@ -63,6 +63,16 @@ test('la coach propone un cambio y lo corrige; a la dueña le llega el aviso', a
   await expect(duena.getByRole('link', { name: /^Equipo/ })).toContainText('1 cambio por revisar');
 });
 
+test('en el Inicio, «Te esperan» trae la propuesta y «Revisar» abre esa solicitud', async () => {
+  await visit(duena, '/panel');
+  const tarjeta = duena.getByRole('region', { name: /^Te esperan/ }).getByRole('listitem').filter({ hasText: 'Gaby propuso un cambio a su perfil' });
+  await expect(tarjeta).toHaveCount(1);
+  await tarjeta.getByRole('link', { name: /^Revisar/ }).click();
+  // Es la primera vez que se abre esa página: el servidor de desarrollo la compila (de 4 a 8 s).
+  await expect(duena).toHaveURL(/\/panel\/equipo\/solicitudes\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+  await expect(duena.getByRole('heading', { name: 'Gaby propone 2 cambios', level: 1 })).toBeVisible();
+});
+
 test('la dueña abre el aviso, ajusta el texto, aprueba, deshace y vuelve a aprobar; la coach ve la respuesta', async () => {
   await bell(duena, 'Avisos, 1 sin leer').click();
   // En computadora los avisos se despliegan bajo la campana; el aviso lleva la foto de quien lo originó y el renglón
@@ -72,9 +82,8 @@ test('la dueña abre el aviso, ajusta el texto, aprueba, deshace y vuelve a apro
   await expect(aviso).toBeVisible();
   await expect(avisos.getByRole('button', { name: 'Revisar', exact: true })).toHaveCount(0);
   await aviso.click();
-  // El aviso redirige desde una acción del servidor, que arma ahí mismo la página de la solicitud. Ninguna
-  // prueba anterior la abre: el servidor de desarrollo la compila en esa primera vez (de 4 a 8 s), más que
-  // los 5 s de espera normales.
+  // El aviso redirige desde una acción del servidor, que arma ahí mismo la página de la solicitud. Si esta prueba es la
+  // primera que la abre, el servidor de desarrollo la compila (de 4 a 8 s), más que los 5 s de espera normales.
   await expect(duena).toHaveURL(/\/panel\/equipo\/solicitudes\/[0-9a-f-]{36}$/, { timeout: 30_000 });
   await expect(duena.getByRole('heading', { name: 'Gaby propone 2 cambios', level: 1 })).toBeVisible();
 

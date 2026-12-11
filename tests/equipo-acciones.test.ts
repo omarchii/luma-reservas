@@ -40,7 +40,7 @@ const {
   pasarListaAction,
   reservarPorAlumnaAction,
 } = await import('@/app/panel/clases/actions');
-const { contarPausasAction, contestarPausaAction, pausaAction, pausasAction } = await import('@/app/panel/pausas/actions');
+const { contarPausasAction, contestarPausaAction, pausaAction } = await import('@/app/panel/pausas/actions');
 const { enteradaAction, inicioSeccionAction, noSeEnteroAction, yaSeEnteroAction } = await import('@/app/panel/inicio/actions');
 const { MOTIVO_MAX, permisosParaLeer } = await import('@/lib/equipo/sesion');
 
@@ -346,16 +346,13 @@ describe('permisosParaLeer', () => {
 });
 
 describe('acciones de pausas', () => {
-  it('Recepción lista y contesta; la coach recibe «No tienes permiso»', async () => {
+  it('Recepción abre una y la contesta; la coach recibe «No tienes permiso»', async () => {
     const sofia = await makeStudent(db, 'Sofía');
     const packageId = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, new Date());
     const { requestId } = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId, fromDate: DIA, toDate: DIA, reason: 'viaje' }, new Date());
     await entra(await makeMember(db, { role: 'coach' }));
-    expect(await pausasAction()).toMatchObject({ ok: false, message: expect.stringContaining('No tienes permiso') });
     expect(await pausaAction({ requestId })).toMatchObject({ ok: false, message: expect.stringContaining('No tienes permiso') });
     await entra(await makeMember(db, { role: 'recepcion' }));
-    expect(await pausasAction()).toMatchObject({ ok: true });
-    expect(await pausasAction(['otra'] as never)).toEqual(BAD);
     expect(await pausaAction({ requestId })).toMatchObject({ ok: true, data: { from: DIA, to: DIA } });
     expect(await pausaAction({ requestId: 'x' })).toEqual(BAD);
     expect(await contestarPausaAction({ requestId, accept: 'si' } as never)).toEqual(BAD);
