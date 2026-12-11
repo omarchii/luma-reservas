@@ -190,7 +190,7 @@ describe('el paquete en Mis clases (H4)', () => {
     const v = uno({ pausa: { ...enPausa, from: '2026-12-08', to: '2026-12-12', sigue: '2026-12-13' }, puedeCongelar: false });
     // Hoy sus días sí corren: la fecha se queda.
     expect(v).toMatchObject({ fecha: 'Vence el 30 dic', copo: false });
-    expect(v.pausa).toEqual({ icono: 'copo', estado: 'Pausa aceptada', texto: 'Del 8 al 12 de diciembre. Esos días no corren y no podrás reservar.' });
+    expect(v.pausa).toEqual({ icono: 'copo', estado: 'Pausa aceptada', texto: 'Del 8 al 12 de diciembre.' });
     expect(v.acciones).toEqual([{ id: 'quitar', label: 'Quitar la pausa', href: '/mis-clases?quitar=pausa&paquete=p1' }]);
   });
 

@@ -74,19 +74,19 @@ function Urge({ texto }: { texto: string }) {
   );
 }
 
-/** El ∞ del Ilimitado, del tamaño del número (`.d2-inf .inf`: 1.5em por .75em). */
+/** El número (`.num`: cifras del mismo ancho) o el ∞ del Ilimitado: 60 × 30 en celular y 48 × 24 en la columna de 280. */
 function Numero({ v, className, infinito }: { v: PaqueteVista; className: string; infinito: string }) {
-  return <b className={cn('shrink-0 font-heading font-normal', className)}>{v.num === null ? <Infinito className={infinito} /> : v.num}</b>;
+  return <b className={cn('shrink-0 font-heading font-normal tabular-nums', className)}>{v.num === null ? <Infinito className={infinito} /> : v.num}</b>;
 }
 
 /**
  * «Vence el 30 dic» o, con el copo, «En pausa» y «En revisión» (D-63). El copo es de adorno: el lector de pantalla lee el
- * estado en palabras.
+ * estado en palabras. Baja entero y, solo con la letra muy grande, se parte entre palabras: no se sale de la tarjeta.
  */
 function Fecha({ v }: { v: PaqueteVista }) {
   if (!v.copo) return v.fecha;
   return (
-    <span className="inline-flex items-center gap-[5px] align-bottom font-medium whitespace-nowrap text-ink">
+    <span className="inline-flex items-center gap-[5px] align-bottom font-medium text-ink">
       <Copo aria-hidden className="size-3.5 shrink-0 text-(--a-copo)" strokeWidth={1.8} />
       {v.fecha}
     </span>
@@ -123,7 +123,7 @@ function Texto({ texto, className }: { texto: string; className?: string }) {
 /**
  * H5: el estado de la pausa (`.d2-pz .est` y su texto), a la izquierda para que las tarjetas de una columna se lean igual
  * (3e). En pausa (`icono: null`), solo «Sigue el…». «Ya la usó» va en un solo renglón con el copo (`.d2-us`). Va dentro de
- * un contenedor que pone el aire entre las piezas.
+ * un contenedor que pone el aire entre las piezas. Si el estado baja a dos renglones, su ícono se queda con el primero.
  */
 function PausaTexto({ v }: { v: PaqueteVista }) {
   const p = v.pausa;
@@ -139,13 +139,13 @@ function PausaTexto({ v }: { v: PaqueteVista }) {
   }
   return (
     <>
-      <span className="inline-flex items-center gap-1.5 text-sm font-medium">
+      <span className="inline-flex items-start gap-1.5 text-sm font-medium">
         {p.icono === 'info' ? (
-          <Info aria-hidden className="size-3.5 shrink-0" />
+          <Info aria-hidden className="mt-[0.1875rem] size-3.5 shrink-0" />
         ) : (
-          <Copo aria-hidden className="size-[18px] shrink-0 text-(--a-copo)" strokeWidth={1.5} />
+          <Copo aria-hidden className="mt-px size-[18px] shrink-0 text-(--a-copo) lg:mt-[3px]" strokeWidth={1.5} />
         )}
-        <span className="min-w-0 text-balance">{p.estado}</span>
+        <span className="min-w-0">{p.estado}</span>
       </span>
       <Texto texto={p.texto} />
     </>
@@ -354,9 +354,11 @@ export function PaqueteColumna({ v, onAviso }: { v: PaqueteVista; /** Con `null`
       {/* Sin nombre propio: la columna ya se llama «Tu paquete» (el `aside` y su título). */}
       <section className="flex flex-col overflow-hidden rounded-[24px] border border-transparent bg-(--a-card) shadow-(--a-card-shadow)">
         <div className="flex flex-col gap-3.5 px-4 pt-[18px] pb-4 text-left">
-          <div className="flex items-center gap-2.5">
-            <Numero v={v} className="text-[56px] leading-none tracking-[-.03em]" infinito="h-[30px] w-[60px]" />
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          {/* Con la letra muy grande, si junto al número no le caben 7 rem (a tamaño normal le sobran: 122 px junto a «12»), el
+              texto baja abajo del número en vez de partir «Paquete» a media palabra. */}
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <Numero v={v} className="text-[56px] leading-none tracking-[-.03em]" infinito="h-6 w-12" />
+            <span className="flex min-w-0 flex-1 basis-28 flex-col gap-0.5">
               {/* «12 clases te quedan» cabe justo: puede tomar 8 px del aire de la tarjeta antes de bajar a otro renglón. */}
               <b className="-mr-2 text-base font-medium">{v.a}</b>
               <span className="text-sm leading-[1.45] [overflow-wrap:anywhere] text-(--a-txt2)">{v.nombre}</span>
