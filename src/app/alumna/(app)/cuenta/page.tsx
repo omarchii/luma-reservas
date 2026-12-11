@@ -15,7 +15,7 @@ import { datosItem, menuGroups } from '@/lib/alumna/menu';
 import { loadProxima } from '@/lib/alumna/rail';
 import { loadSaldoHoy } from '@/lib/alumna/saldo-hoy';
 import { requireAlumna } from '@/lib/alumna/session';
-import { displayPhone } from '@/lib/phone';
+import { phoneWithCode } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Tu cuenta' };
@@ -45,7 +45,7 @@ export default async function CuentaPage() {
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <b className="font-heading text-[24px] leading-[1.1] font-normal [overflow-wrap:anywhere] lg:text-[20px] lg:leading-6">{nombre}</b>
         <span className="text-sm text-(--a-txt2) [overflow-wrap:anywhere]">{alumna.email}</span>
-        {alumna.phone ? <span className="hidden text-sm text-(--a-txt2) lg:block">{displayPhone(alumna.phone)}</span> : null}
+        {alumna.phone ? <span className="hidden text-sm text-(--a-txt2) lg:block">{phoneWithCode(alumna.phone)}</span> : null}
       </span>
     </>
   );
