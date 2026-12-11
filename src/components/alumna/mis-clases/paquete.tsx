@@ -133,7 +133,7 @@ function PausaTexto({ v }: { v: PaqueteVista }) {
     return (
       <p className="flex items-start gap-2 text-sm leading-[1.45] text-(--a-txt2)">
         <Copo aria-hidden className="mt-[3px] size-[18px] shrink-0 text-(--a-copo)" strokeWidth={1.5} />
-        <span>{p.texto}</span>
+        <span className="min-w-0 text-balance">{p.texto}</span>
       </p>
     );
   }
@@ -145,7 +145,7 @@ function PausaTexto({ v }: { v: PaqueteVista }) {
         ) : (
           <Copo aria-hidden className="size-[18px] shrink-0 text-(--a-copo)" strokeWidth={1.5} />
         )}
-        {p.estado}
+        <span className="min-w-0 text-balance">{p.estado}</span>
       </span>
       <Texto texto={p.texto} />
     </>
