@@ -1,11 +1,19 @@
 import { Check } from 'lucide-react';
 import { AFieldError } from '@/components/alumna/field';
+import { cn } from '@/lib/utils';
 
 type Props = {
   id: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
   error?: string;
+  /**
+   * Un texto corto, de un renglón (Términos al crear la cuenta, `.ga-ter`): el cuadro va al centro de su renglón y se toca
+   * en 44 px, la palomita entra creciendo y el error queda a 8 px del renglón y a 16 de lo que siga.
+   */
+  short?: boolean;
+  /** Cómo la nombra el lector de pantalla, si el texto lleva ligas (que dicen «se abre en otra pestaña»). */
+  label?: string;
   /** El texto del permiso. Puede llevar una liga: va fuera del control, dentro de la etiqueta. */
   children: React.ReactNode;
 };
@@ -14,17 +22,19 @@ type Props = {
  * La casilla del permiso (`.casilla` de linea.css): 24 px, radio 8, marcada en carbón, en un renglón de 44 px de alto
  * como mínimo (`min-height:44px`). Por dentro es una casilla del navegador: se marca con el teclado y con el texto, y
  * el lector de pantalla la lee como tal. Con error, borde y aro de 1 px en tierra (`.perm.falta .casilla>i`).
- * Su error va a 16 px del renglón (I15): 8 del gap más 8 de `mt-2`.
+ * Su error va a 16 px del renglón (I15): 8 del gap más 8 de `mt-2`. Con `short`, a 8.
+ * Una liga dentro del texto se abre sin marcar la casilla (así lo hace el navegador).
  */
-export function AConsent({ id, checked, onChange, error, children }: Props) {
+export function AConsent({ id, checked, onChange, error, short, label, children }: Props) {
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex min-h-11 items-start gap-3">
+    <div className={cn('flex flex-col gap-2', short && error && 'mb-2')}>
+      <div className={cn('flex min-h-11 gap-3', short ? 'items-center' : 'items-start')}>
         <input
           id={id}
           type="checkbox"
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
+          aria-label={label}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : undefined}
           className="peer sr-only"
@@ -32,7 +42,12 @@ export function AConsent({ id, checked, onChange, error, children }: Props) {
         <label
           htmlFor={id}
           aria-hidden
-          className="mt-0.5 grid size-6 shrink-0 cursor-pointer place-items-center rounded-[8px] border border-(--a-field) text-transparent transition-colors duration-300 peer-checked:border-ink peer-checked:bg-ink peer-checked:text-background peer-focus-visible:ring-2 peer-focus-visible:ring-ink peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background peer-aria-invalid:border-em peer-aria-invalid:shadow-[0_0_0_1px_var(--em)] motion-reduce:transition-none"
+          className={cn(
+            'grid size-6 shrink-0 cursor-pointer place-items-center rounded-[8px] border border-(--a-field) text-transparent transition-colors duration-300 peer-checked:border-ink peer-checked:bg-ink peer-checked:text-background peer-focus-visible:ring-2 peer-focus-visible:ring-ink peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background peer-aria-invalid:border-em peer-aria-invalid:shadow-[0_0_0_1px_var(--em)] motion-reduce:transition-none',
+            short
+              ? 'relative before:absolute before:-inset-2.5 [&>svg]:scale-50 [&>svg]:opacity-0 [&>svg]:transition-[scale,opacity] [&>svg]:duration-200 [&>svg]:ease-out peer-checked:[&>svg]:scale-100 peer-checked:[&>svg]:opacity-100 motion-reduce:[&>svg]:transition-none'
+              : 'mt-0.5',
+          )}
         >
           <Check className="size-4" strokeWidth={2.4} />
         </label>
@@ -40,7 +55,7 @@ export function AConsent({ id, checked, onChange, error, children }: Props) {
           {children}
         </label>
       </div>
-      {error ? <AFieldError id={`${id}-error`} className="mt-2">{error}</AFieldError> : null}
+      {error ? <AFieldError id={`${id}-error`} className={short ? undefined : 'mt-2'}>{error}</AFieldError> : null}
     </div>
   );
 }
