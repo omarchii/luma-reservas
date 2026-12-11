@@ -111,6 +111,8 @@ function ContenidoNoSeEntero({ t, titulo, ahora, acciones, alCerrar, alQuitar }:
   return (
     <div ref={zona} role="group" aria-label={titulo} tabIndex={-1} className="outline-none">
       <CuerpoHojaD33
+        // 14 entre piezas en celular: con «Más grande» y un nombre largo, que los botones no queden en la orilla.
+        className="max-lg:gap-3.5"
         boleto={
           x &&
           paso && (

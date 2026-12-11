@@ -71,7 +71,8 @@ export function loQuePaso(que: NoSeEntero['que'], c: Pick<NoSeEntero['clase'], '
     case 'clase_cancelada':
       return { cancelada: true, texto: `Se canceló${ademas}` };
     case 'reserva_cancelada':
-      return { cancelada: true, texto: `Se canceló su reserva${ademas}` };
+      // Sin «con …»: con la letra «Más grande» eran tres renglones y los botones quedaban en la orilla. La coach ya sale en el boleto.
+      return { cancelada: true, texto: 'Se canceló su reserva' };
     case 'clase_movida':
     case 'espera_movida':
       // Sin `movidaDe`: la movieron y la regresaron a su hora de siempre.

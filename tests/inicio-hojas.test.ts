@@ -50,7 +50,7 @@ describe('«no se ha enterado»: qué pasó con su clase', () => {
       return { ...r, texto: plano(r.texto) };
     };
     expect(paso('clase_cancelada', c)).toEqual({ cancelada: true, texto: 'Se canceló · con Mary Tere' });
-    expect(paso('reserva_cancelada', c)).toEqual({ cancelada: true, texto: 'Se canceló su reserva · con Mary Tere' });
+    expect(paso('reserva_cancelada', c)).toEqual({ cancelada: true, texto: 'Se canceló su reserva' });
     expect(paso('clase_movida', c)).toEqual({ cancelada: false, texto: 'Pasó de las 7:00 PM a las 8:00 PM', con: 'con Mary Tere' });
     expect(paso('espera_movida', { ...c, movidaDe: null })).toEqual({ cancelada: false, texto: 'Quedó a las 8:00 PM', con: 'con Mary Tere' });
     expect(loQuePaso('coach_cambiada', c)).toEqual({ cancelada: false, texto: 'Ahora la da Mary Tere' });
