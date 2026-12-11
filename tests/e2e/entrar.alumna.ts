@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { CODIGO, PANEL_URL, PUERTO, aireDelError, aireEntre, casillaTerminos, correoDe, cuentaNueva, esComputadora, escribirCodigo, llenarDatos, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
+import { CODIGO, PANEL_URL, PUERTO, aireDelError, aireEntre, casillaTerminos, correoDe, cuentaNueva, esComputadora, escribirCodigo, llenarDatos, pedirCodigo, ready, revisarAccesibilidad, visit } from './alumna-helpers';
 
 /** Pegar de verdad, con el portapapeles: un `execCommand` no avisa antes (`beforeinput`), como sí lo hace ella. */
 const permitirPegar = (page: Page) => page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -93,8 +93,9 @@ test.describe('Entrar', () => {
   test('la casilla de Términos: sin marcarla no pasa, sus ligas abren cada texto sin marcarla, y se marca con el teclado', async ({ page }) => {
     const hoja = await cuentaNueva(page, 'casilla');
     const casilla = casillaTerminos(hoja);
-    // Nunca viene marcada.
+    // Nunca viene marcada, y el lector dice que es obligatoria.
     await expect(casilla).not.toBeChecked();
+    await expect(casilla).toHaveAttribute('aria-required', 'true');
     await hoja.getByLabel('Nombre', { exact: true }).fill('Renata');
     await hoja.getByLabel('Apellido').fill('Solís');
     await hoja.getByLabel('Celular', { exact: true }).fill('9982145530');
@@ -106,6 +107,8 @@ test.describe('Entrar', () => {
     const renglon = casilla.locator('..');
     expect(Math.round((await renglon.boundingBox())!.height)).toBe(44);
     expect(await aireEntre(renglon, continuar)).toBe(8);
+    // El correo con el que entró, a 8 del botón, como en el dibujo.
+    expect(await aireEntre(continuar, hoja.getByRole('button', { name: 'Usar otro correo' }).locator('..'))).toBe(8);
     await continuar.click();
     const aviso = hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para crear tu cuenta.' });
     await expect(aviso).toBeVisible();
@@ -161,6 +164,25 @@ test.describe('Entrar', () => {
     await expect(continuar).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(hoja.getByRole('heading', { name: 'Cuéntale a tu coach cómo llegas.' })).toBeVisible();
+  });
+
+  // Abre «Términos» desde la casilla, termina su cuenta en la primera pestaña y sigue leyendo en la segunda.
+  test('los Términos que abrió desde la casilla salen con su menú si mientras terminó su cuenta', async ({ page }) => {
+    const hoja = await cuentaNueva(page, 'terminos-otra-pestana');
+    const [texto] = await Promise.all([page.context().waitForEvent('page'), hoja.getByRole('link', { name: /^Términos/ }).click()]);
+    await ready(texto);
+    const armazon = esComputadora(page) ? texto.getByRole('complementary', { name: 'Menú' }) : texto.getByRole('navigation', { name: 'Secciones' });
+    await expect(texto.getByRole('heading', { level: 1, name: 'Términos y condiciones' })).toBeVisible();
+    await expect(armazon).toHaveCount(0);
+
+    await llenarDatos(hoja);
+    await hoja.getByRole('button', { name: 'Ahora no, se lo digo a mi coach' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await texto.getByRole('navigation', { name: 'Términos y privacidad' }).getByRole('link', { name: 'Privacidad' }).click();
+    await expect(texto.getByRole('heading', { level: 1, name: 'Aviso de privacidad' })).toBeVisible();
+    await expect(armazon).toBeVisible();
+    await texto.close();
   });
 
   test('Conócete se puede saltar y no se le vuelve a pedir', async ({ page }) => {
@@ -238,13 +260,10 @@ test.describe('Entrar', () => {
         esComputadora(page) ? { fontSize: '14px', fontWeight: '500', linea: 'matrix(0, 0, 0, 1, 0, 0)', alto: 44 } : { fontSize: '14px', fontWeight: '500', linea: 'ninguna', alto: 44 },
       );
     }
-    // Juntas al centro, con 40 px entre ellas; en computadora, una en cada orilla.
+    // Juntas al centro, con 40 px entre ellas, también en computadora (D-60).
     const [a, b, fila] = await Promise.all([otro, page.getByRole('button', { name: 'Cambiar correo' }), otro.locator('..')].map(async (l) => (await l.boundingBox())!));
-    if (esComputadora(page)) expect([Math.round(a.x - fila.x), Math.round(b.x + b.width - fila.x - fila.width)]).toEqual([0, 0]);
-    else {
-      expect(Math.round(b.x - (a.x + a.width))).toBe(40);
-      expect(Math.abs((a.x + b.x + b.width) / 2 - (fila.x + fila.width / 2))).toBeLessThan(1);
-    }
+    expect(Math.round(b.x - (a.x + a.width))).toBe(40);
+    expect(Math.abs((a.x + b.x + b.width) / 2 - (fila.x + fila.width / 2))).toBeLessThan(1);
     await escribirCodigo(page, CODIGO);
     await expect(page.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
   });
@@ -269,11 +288,16 @@ test.describe('Entrar', () => {
 
     await equivocarse('000000');
     expect(envios).toBe(1);
-    // El mismo código equivocado, pegado otra vez: no se manda y el aviso se queda.
-    await pegar(page, '000000');
-    await expect(error).toBeVisible();
-    await expect(cuadro).toHaveValue('000000');
-    expect(envios).toBe(1);
+    // El mismo código equivocado, pegado otra vez: no se manda y el aviso se queda. Con los seis seleccionados, como queda
+    // el campo, y con el cursor al final (las tocó).
+    for (const poner of [async () => undefined, alFinal]) {
+      await poner();
+      await pegar(page, '000000');
+      await expect(cuadro).toHaveValue('000000');
+      await expect(error).toBeVisible();
+      await expect(cuadro).toBeEnabled();
+      expect(envios).toBe(1);
+    }
     // Teclear, aunque la tocara y el cursor quedara al final: solo queda el número nuevo, y el error se va.
     await alFinal();
     await page.keyboard.type('4');
@@ -453,5 +477,50 @@ test.describe('Entrar, sin internet', () => {
     } finally {
       await context.setOffline(false);
     }
+  });
+
+  // No se supo si era el bueno: el mismo código, pegado otra vez sobre los seis seleccionados, se manda (y una sola vez).
+  test('sin internet al mandar el código: al volver la señal, pegar el mismo entra', async ({ page, context }) => {
+    await visit(page, '/entrar');
+    await pedirCodigo(page, correoDe(page, 'sin-red-codigo'));
+    const cuadro = page.locator('#codigo');
+    let envios = 0;
+    page.on('request', (r) => {
+      if (r.url().includes('/sign-in/email-otp')) envios += 1;
+    });
+    await permitirPegar(page);
+    await context.setOffline(true);
+    try {
+      await escribirCodigo(page);
+      await expect(page.getByRole('alert').filter({ hasText: 'Parece que no hay internet.' })).toBeVisible();
+    } finally {
+      await context.setOffline(false);
+    }
+    await expect(cuadro).toBeFocused();
+    await expect(cuadro).toHaveValue(CODIGO);
+    expect(envios).toBe(1);
+    await pegar(page, CODIGO);
+    await expect(page.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+    expect(envios).toBe(2);
+  });
+
+  test('si el servidor falla al revisar el código, poner el mismo otra vez lo manda, una sola vez', async ({ page }) => {
+    await visit(page, '/entrar');
+    await pedirCodigo(page, correoDe(page, 'falla-codigo'));
+    const cuadro = page.locator('#codigo');
+    let envios = 0;
+    await page.route('**/sign-in/email-otp', (r) => {
+      envios += 1;
+      return envios === 1 ? r.fulfill({ status: 500, contentType: 'application/json', body: '{}' }) : r.continue();
+    });
+    await escribirCodigo(page);
+    await expect(page.getByRole('alert').filter({ hasText: 'Algo falló de nuestro lado. Intenta de nuevo en un momento.' })).toBeVisible();
+    await expect(cuadro).toBeFocused();
+    // El autollenado de algunos teléfonos avisa varias veces seguidas del mismo cambio.
+    await cuadro.evaluate((el: HTMLInputElement) => {
+      for (const tipo of ['input', 'input', 'change']) el.dispatchEvent(new Event(tipo, { bubbles: true }));
+    });
+    await expect(page.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+    expect(envios).toBe(2);
   });
 });

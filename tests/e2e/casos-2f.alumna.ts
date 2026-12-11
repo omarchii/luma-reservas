@@ -133,6 +133,32 @@ test('cambiar el correo: si otra cuenta se queda con ese correo antes de confirm
   await expect(tusDatos(page).getByText(antes)).toBeVisible();
 });
 
+// Revisión de la 1a de la 4c, punto 1: sin señal no se supo si era el bueno. El mismo código, pegado otra vez, se manda.
+test('cambiar el correo: sin internet al confirmar, el mismo código pegado otra vez sí se manda', async ({ page, context }) => {
+  await alumnaLista(page, 'casos-sin-red');
+  await visit(page, '/cuenta/datos');
+  const nuevo = correoDe(page, 'casos-sin-red-nuevo');
+  await pedirCambio(page, nuevo);
+  const codigo = page.getByRole('dialog', { name: 'Escribe tu código.' });
+  const casillas = codigo.getByLabel('Tu código de 6 números');
+  await expect(casillas).toBeEnabled();
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.evaluate((t) => navigator.clipboard.writeText(t), CODIGO);
+  await context.setOffline(true);
+  try {
+    await casillas.fill(CODIGO);
+    await expect(codigo.getByRole('alert').filter({ hasText: 'Parece que no hay internet.' })).toBeVisible();
+  } finally {
+    await context.setOffline(false);
+  }
+  await expect(casillas).toHaveValue(CODIGO);
+  await casillas.focus();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.press('ControlOrMeta+V');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(tusDatos(page).getByText(nuevo)).toBeVisible();
+});
+
 // Casos 15 a 18, con una sola alumna (el tope cuenta los códigos de toda la prueba: 5 por alumna cada 15 minutos).
 test('cambiar el correo: el código agotado, pedir otro, su otro aparato y el tope de códigos', async ({ page, browser }, info) => {
   test.setTimeout(120_000);
