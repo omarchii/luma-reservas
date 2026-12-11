@@ -412,7 +412,7 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
       const r = await pasarListaAction({ bookingId: id, mark: marca ?? 'sin_marcar' }).catch(() => null);
       if (r?.ok) return;
       toast.error((r ?? sinRed()).message);
-      if (!r) releer(); // sin respuesta: pudo guardarse
+      if (!r) releer(); // sin respuesta: pudo guardarse (y quizá no hay red: `releer` pregunta antes)
     });
   };
   const puedeCorregir = c.acceso.corregirLista && !c.acceso.pasarLista;

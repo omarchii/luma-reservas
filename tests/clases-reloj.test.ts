@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { studioInstant } from '@/lib/booking/time';
-import { alHaberInternet, alMinuto, claseQueSeVe, escucharReloj, limitesDeLectura, tocaReleer } from '@/lib/panel/clases/reloj';
+import { alMinuto, claseQueSeVe, escucharReloj, limitesDeLectura, tocaReleer, type Relectura } from '@/lib/panel/clases/reloj';
 
 const en = (hora: string) => studioInstant('2026-12-09', hora).getTime();
 
@@ -34,51 +34,40 @@ describe('el reloj de Clases', () => {
 });
 
 describe('lo que se ve si una lectura falla', () => {
-  const c1 = { id: 'c1' };
-  const previa = { clase: c1, leido: 1 };
-  it('la recién leída, con su hora; la misma lectura no cambia nada', () => {
-    expect(claseQueSeVe({ ok: true, data: c1 }, 'c1', null, 1)).toEqual(previa);
-    expect(claseQueSeVe({ ok: true, data: c1 }, 'c1', previa, 9)).toBe(previa);
-    const otra = { id: 'c1' };
-    expect(claseQueSeVe({ ok: true, data: otra }, 'c1', previa, 9)).toEqual({ clase: otra, leido: 9 });
-  });
-  it('si falla volver a leer la misma clase, se queda la de antes; si es otra o no había, no', () => {
-    expect(claseQueSeVe({ ok: false }, 'c1', previa, 9)).toBe(previa);
-    expect(claseQueSeVe({ ok: false }, 'c2', previa, 9)).toBeNull();
-    expect(claseQueSeVe({ ok: false }, 'c1', null, 9)).toBeNull();
-  });
-  it('mientras se ve la de antes, se vuelve a pedir al minuto siguiente', () => {
-    // Como lo arma `ClasesVista`: la hora de la lectura que falló es un límite más y `leido`, la de la clase que se ve.
-    const fallo = en('08:50') + 20_000;
-    const o = { limites: [fallo], leido: en('08:30') };
-    expect(tocaReleer({ ...o, ahora: en('08:50'), previo: null })).toBeNull();
-    expect(tocaReleer({ ...o, ahora: en('08:51'), previo: { limite: en('08:50'), veces: 1, en: en('08:50') } })).not.toBeNull();
+  const previa = { id: 'c1' };
+  it('la recién leída; si falla volver a leer la misma, la de antes; si es otra o no había, ninguna', () => {
+    const nueva = { id: 'c1' };
+    expect(claseQueSeVe({ ok: true, data: nueva }, 'c1', previa)).toBe(nueva);
+    expect(claseQueSeVe({ ok: false }, 'c1', previa)).toBe(previa);
+    expect(claseQueSeVe({ ok: false }, 'c2', previa)).toBeNull();
+    expect(claseQueSeVe({ ok: false }, 'c1', null)).toBeNull();
   });
   it('al cerrarla (o si ya no la ve) se olvida', () => {
-    expect(claseQueSeVe(null, null, previa, 9)).toBeNull();
-    expect(claseQueSeVe(null, 'c1', previa, 9)).toBeNull();
+    expect(claseQueSeVe(null, null, previa)).toBeNull();
+    expect(claseQueSeVe(null, 'c1', previa)).toBeNull();
   });
-});
 
-describe('volver a leer tras una respuesta perdida', () => {
-  const ventana = () => new EventTarget() as unknown as Pick<Window, 'addEventListener' | 'removeEventListener'> & EventTarget;
-  it('con internet, ya; sin internet, en cuanto vuelve y una sola vez', () => {
-    const leer = vi.fn();
-    alHaberInternet(leer, ventana(), true);
-    expect(leer).toHaveBeenCalledTimes(1);
-    const win = ventana();
-    alHaberInternet(leer, win, false);
-    expect(leer).toHaveBeenCalledTimes(1);
-    win.dispatchEvent(new Event('online'));
-    win.dispatchEvent(new Event('online'));
-    expect(leer).toHaveBeenCalledTimes(2);
+  /** Cinco minutos de fallas: cada lectura contesta al segundo, con la hora del servidor. Devuelve cuántas se pidieron. */
+  const lecturas = (adelanto: number, limites: number[]) => {
+    let [previo, leido, n]: [Relectura | null, number, number] = [null, en('08:40'), 0];
+    for (let s = 0; s < 300; s++) {
+      const servidor = en('08:49') + 30_000 + s * 1000;
+      const toca = tocaReleer({ limites, leido, ahora: alMinuto(servidor + adelanto), previo, fallo: true });
+      if (!toca) continue;
+      [previo, leido, n] = [toca, servidor, n + 1];
+    }
+    return n;
+  };
+  it('una por minuto mientras falla, aunque el reloj del aparato vaya adelantado, y sin rendirse', () => {
+    // Los minutos que el aparato ve pasar: a tiempo, de 08:49:30 a 08:54:29, seis; 90 s adelante, de 08:51:00 a 08:55:59, cinco.
+    for (const [adelanto, minutos] of [[0, 6], [20_000, 6], [90_000, 5], [-90_000, 5]] as const)
+      for (const limites of [[], [en('08:50')]]) expect(lecturas(adelanto, limites), `${adelanto} ms, ${limites.length} límites`).toBe(minutos);
   });
-  it('si la pantalla se fue antes, ya no lee', () => {
-    const leer = vi.fn();
-    const win = ventana();
-    alHaberInternet(leer, win, false)();
-    win.dispatchEvent(new Event('online'));
-    expect(leer).not.toHaveBeenCalled();
+  it('en el mismo minuto no pide otra, sea cual sea el límite; al siguiente, sí', () => {
+    const previo = { limite: en('08:50'), veces: 1, en: en('08:50') };
+    const o = { limites: [en('08:50') - 5_000, en('08:50') + 10_000], leido: en('08:49'), previo };
+    expect(tocaReleer({ ...o, ahora: en('08:50') })).toBeNull();
+    expect(tocaReleer({ ...o, ahora: en('08:51') })).toEqual({ limite: en('08:50') + 10_000, veces: 1, en: en('08:51') });
   });
 });
 

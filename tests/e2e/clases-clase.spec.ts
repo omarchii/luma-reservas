@@ -313,15 +313,45 @@ test.describe('Coach de Clases', () => {
     await page.unrouteAll();
 
     // Sin red no se guardó: regresa a lo que había, y al volver la red se lee otra vez.
+    let sinRespuesta = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/api/salud'));
     await page.context().setOffline(true);
     await vera('Faltó').click();
     await expect(aviso).toBeVisible();
+    await sinRespuesta;
     await expect(vera('Llegó')).toBeChecked();
     leida = relectura(page);
     await page.context().setOffline(false);
     await leida;
     await expect(vera('Llegó')).toBeChecked();
     await expect(clase(page).getByText('2 de 2')).toBeVisible();
+
+    // Con wifi sin salida (`navigator.onLine` sigue en verdadero) no se arriesga la pantalla: ni la lista ni la nota a medias
+    // se van, y no se vuelve a leer hasta que el servidor conteste.
+    await clase(page).getByRole('button', { name: 'Dejar una nota para el equipo' }).click();
+    const campo = clase(page).getByRole('textbox', { name: 'Nota para el equipo' });
+    await campo.fill('A medias');
+    let lecturas = 0;
+    page.on('request', (r) => {
+      if (r.method() === 'GET' && new URL(r.url()).pathname === '/panel/clases') lecturas += 1;
+    });
+    await page.route('**/*', (route) => route.abort());
+    sinRespuesta = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/api/salud'));
+    await vera('Faltó').click();
+    await sinRespuesta;
+    expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+    await expect(vera('Llegó')).toBeChecked();
+    // El aviso de que volvió la red llega antes que la red.
+    sinRespuesta = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/api/salud'));
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await sinRespuesta;
+    await expect(campo).toHaveValue('A medias');
+    expect(lecturas).toBe(0);
+    await page.unrouteAll();
+    leida = relectura(page);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await leida;
+    await expect(vera('Llegó')).toBeChecked();
+    await expect(campo).toHaveValue('A medias');
   });
 
   test('pasa lista y deja la nota; todo queda como estaba', async ({ page }, info) => {

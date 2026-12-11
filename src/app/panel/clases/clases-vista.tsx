@@ -66,11 +66,10 @@ export function ClasesVista({ direccion, ventana, permisos: lista, dia, clase, s
   const enSemana = direccion.vista === 'semana';
   const conClase = !enSemana && clase !== null;
   // Si falla volver a leer la misma clase, se queda la que ya se veía, con lo que tenga a medias, y se vuelve a pedir cada minuto
-  // hasta que conteste (`limites`, abajo).
-  const [previa, setPrevia] = useState(() => claseQueSeVe(conClase ? clase : null, direccion.clase, null, leido));
-  const vista = claseQueSeVe(conClase ? clase : null, direccion.clase, previa, leido);
-  if (vista !== previa) setPrevia(vista);
-  const abierta = vista?.clase ?? null;
+  // hasta que conteste (`useReleer`).
+  const [previa, setPrevia] = useState(() => claseQueSeVe(conClase ? clase : null, direccion.clase, null));
+  const abierta = claseQueSeVe(conClase ? clase : null, direccion.clase, previa);
+  if (abierta !== previa) setPrevia(abierta);
   const deAntes = abierta !== null && !clase?.ok;
   // Contrato de A5 (madre, «Cómo funciona», punto 4): la clase vive en la dirección. Si se abrió desde el día en esta visita
   // (push), cerrar es `router.back()`; si se llegó directo (un aviso, el Inicio), `replace` al día. Así la ✕, el gesto, el
@@ -106,11 +105,8 @@ export function ClasesVista({ direccion, ventana, permisos: lista, dia, clase, s
   );
   const ahora = useAhora(leido);
   // Al terminar una clase, al abrir la lista de una suya y a medianoche, lo que contestó el servidor deja de valer: se vuelve a leer una vez.
-  const limites = useMemo(
-    () => [...limitesDeLectura([...(dia.ok ? dia.data : []), ...(abierta ? [abierta] : [])], ventana), ...(deAntes ? [leido] : [])],
-    [dia, abierta, ventana, deAntes, leido],
-  );
-  const ocupar = useReleer({ limites, leido: deAntes && vista ? vista.leido : leido, ahora, yendo });
+  const limites = useMemo(() => limitesDeLectura([...(dia.ok ? dia.data : []), ...(abierta ? [abierta] : [])], ventana), [dia, abierta, ventana]);
+  const ocupar = useReleer({ limites, leido, ahora, yendo, fallo: deAntes });
   return (
     <HojasDeClasesProvider contexto={{ permisos, ventana, dia: direccion.dia, titulo, ir, abrirClase, cerrarClase, yendo, yendoA: yendo && destino.dia && destino.dia !== direccion.dia ? destino.dia : null, yendoAClase: yendo && destino.clase && destino.clase !== direccion.clase ? destino.clase : null, ahora, ocupar }}>
       {enSemana && (
