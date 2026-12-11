@@ -34,10 +34,33 @@ test.describe('Elegir lugar', () => {
             return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size > 1;
           }).map((e) => e.textContent),
         );
-      for (const width of [390, 360]) {
+      // El boleto va en dos piezas a 20 de la orilla, con el talón rasgado y ladeado; nada se sale ni toca el botón.
+      const boleto = page.getByRole('region', { name: 'Tu boleto' });
+      const talon = boleto.locator('.a-rasga-b');
+      const boton = page.getByRole('link', { name: 'Ver mis clases' });
+      const enSuLugar = async (width: number, ancho: number) => {
+        await expect.poll(() => boleto.evaluate((b) => (b as HTMLElement).offsetWidth), `el boleto a ${width}`).toBe(ancho);
+        expect(await boton.evaluate((b) => (b as HTMLElement).offsetWidth), `el botón a ${width}`).toBe(ancho);
+        // Ladeado 2 grados y 7 px abajo (`.b3-b` del dibujo), al terminar de cortarse.
+        await expect.poll(() => talon.evaluate((t) => { const m = new DOMMatrix(getComputedStyle(t).transform); return [Math.round((Math.atan2(m.b, m.a) * 180) / Math.PI * 10) / 10, Math.round(m.f)]; })).toEqual([2, 7]);
+        const t = (await talon.boundingBox())!;
+        const b = (await boton.boundingBox())!;
+        expect(t.x, `el talón a ${width}`).toBeGreaterThanOrEqual(0);
+        expect(t.x + t.width, `el talón a ${width}`).toBeLessThanOrEqual(width);
+        expect(t.y + t.height, `el talón y el botón a ${width}`).toBeLessThan(b.y);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `a lo ancho, a ${width}`).toBeLessThanOrEqual(0);
+      };
+      for (const [width, ancho] of [[390, 350], [360, 320]]) {
         await page.setViewportSize({ width, height: 800 });
         expect(await renglones(), `a ${width}`).toEqual([]);
+        await enSuLugar(width, ancho);
       }
+      // Con «reducir movimiento» no se corta: ya está rasgado.
+      const antes = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await expect(talon).toHaveCSS('animation-name', 'none');
+      await enSuLugar(360, 320);
+      await page.emulateMedia({ reducedMotion: antes ? 'reduce' : 'no-preference' });
       await pie.locator('dd').first().evaluate((dd) => { dd.textContent = 'Reformer 10'; });
       expect(await renglones(), 'con «Reformer 10» a 360').toEqual([]);
       // D-58: en tableta (desde 600) Reserva hecha empieza a 72 de arriba y su foto mide 190 de alto, con el mismo encuadre.
@@ -47,6 +70,7 @@ test.describe('Elegir lugar', () => {
       const foto = page.getByRole('region', { name: 'Tu boleto' }).locator('figure');
       await expect.poll(arriba).toBe('72px');
       await expect(foto).toHaveCSS('height', '190px');
+      await enSuLugar(768, 520);
       await expect(foto.locator('img')).toHaveCSS('object-position', '50% 26%');
       await page.setViewportSize({ width: 390, height: 844 });
       await expect.poll(arriba).toBe('24px');

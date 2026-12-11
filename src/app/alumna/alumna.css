@@ -257,6 +257,29 @@
   }
 }
 
+/* El boleto de Reserva hecha en celular y tableta, en dos piezas con la orilla picada (`.b3-a` y `.b3-b`): el talón se corta
+   al entrar y queda ladeado (`b3-corta`). */
+.a-rasga-a {
+  mask: radial-gradient(circle 5px at 50% 100%, #0000 96%, #000) 50% 0 / 18px 100%;
+}
+.a-rasga-b {
+  transform: rotate(2deg) translate(0, 7px);
+  transform-origin: 0 0;
+  mask: radial-gradient(circle 5px at 50% 0, #0000 96%, #000) 50% 0 / 18px 100%;
+  animation: a-corta 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) 0.75s both;
+}
+@keyframes a-corta {
+  0% {
+    transform: none;
+  }
+  55% {
+    transform: rotate(4.5deg) translate(2px, 16px);
+  }
+  100% {
+    transform: rotate(2deg) translate(0, 7px);
+  }
+}
+
 /* Los papelitos con los colores de LÜMA (`.cfs i`, `bol-cf`). */
 .a-papel {
   position: absolute;
@@ -378,6 +401,7 @@
   .a-sello,
   .a-luz::before,
   .a-talon,
+  .a-rasga-b,
   .a-llena,
   .a-llena > svg {
     animation: none;

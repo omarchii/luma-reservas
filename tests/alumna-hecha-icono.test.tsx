@@ -44,12 +44,14 @@ beforeEach(async () => {
   puente.db = db;
 });
 
-/** La dirección de la imagen que va en la tarjeta «Pon LÜMA en tu inicio». */
-async function iconoDeLaTarjeta() {
-  const html = renderToStaticMarkup(await HechaPage({ params: Promise.resolve({ id: 'c1' }) }));
-  const tarjeta = html.match(/<button(?:(?!<\/button>).)*Pon LÜMA en tu inicio.*?<\/button>/)?.[0];
-  return tarjeta?.match(/<img[^>]*src="([^"]+)"/)?.[1];
+const pagina = async () => renderToStaticMarkup(await HechaPage({ params: Promise.resolve({ id: 'c1' }) }));
+
+/** La imagen que va en la tarjeta «Pon LÜMA en tu inicio», y su dirección. */
+async function imagenDeLaTarjeta() {
+  const tarjeta = (await pagina()).match(/<button(?:(?!<\/button>).)*Pon LÜMA en tu inicio.*?<\/button>/)?.[0];
+  return tarjeta?.match(/<img[^>]*>/)?.[0] ?? '';
 }
+const iconoDeLaTarjeta = async () => (await imagenDeLaTarjeta()).match(/src="([^"]+)"/)?.[1];
 
 describe('el ícono de «Pon LÜMA en tu inicio» en Reserva hecha', () => {
   it('sin elegir, el de inicio: la Ü en carbón sobre marfil', async () => {
@@ -62,5 +64,17 @@ describe('el ícono de «Pon LÜMA en tu inicio» en Reserva hecha', () => {
       expect(await iconoDeLaTarjeta()).toBe(archivosIcono(icono).apple);
     }
     expect(new Set(ICONOS_APP.map((i) => archivosIcono(i).apple)).size).toBe(ICONOS_APP.length);
+  });
+});
+
+describe('el boleto de Reserva hecha en celular y tableta', () => {
+  it('va en dos piezas: la clase arriba y, en el talón rasgado, lugar, duración y lo que le queda', async () => {
+    const boleto = (await pagina()).match(/<section aria-label="Tu boleto".*?<\/section>/)![0];
+    const [arriba, talon] = boleto.split(/<div class="[^"]*\ba-rasga-b\b/);
+    expect(arriba).toMatch(/\ba-rasga-a\b/);
+    expect(arriba).toContain('Lunes 14 de diciembre');
+    expect(talon).toContain('Reformer 3');
+    expect(talon).toContain('7 clases');
+    expect(boleto).not.toContain('border-dashed');
   });
 });
