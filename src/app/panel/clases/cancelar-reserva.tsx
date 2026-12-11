@@ -21,7 +21,7 @@ import {
   bajoTituloCancelar,
   botonCancelar,
   casoDeCancelar,
-  primeraEnEspera,
+  pasaALaEspera,
   type CasoCancelar,
 } from '@/lib/panel/clases/cancelar-reserva';
 import { cn } from '@/lib/utils';
@@ -125,7 +125,7 @@ export function CancelarReserva({ clase, reserva, alumna, volver, cerrar }: Prop
       <CuerpoCancelar
         caso={caso}
         pila={pila}
-        enEspera={primeraEnEspera(c)}
+        pasaALaEspera={pasaALaEspera(c)}
         yaEsTarde={yaEsTarde}
         regresa={regresa}
         motivo={motivo}
@@ -152,7 +152,7 @@ export function CancelarReserva({ clase, reserva, alumna, volver, cerrar }: Prop
 export type CuerpoCancelarProps = {
   caso: CasoCancelar;
   pila: string;
-  enEspera: string | null;
+  pasaALaEspera: boolean;
   yaEsTarde: boolean;
   regresa: boolean;
   motivo: MotivoDevolver | null;
@@ -172,9 +172,9 @@ export function CuerpoCancelar(p: CuerpoCancelarProps) {
   const apoyo: ReactNode[] = [];
   // Solo cuando sí cuesta una clase: ni con Ilimitado ni con «Se le regresa» elegida.
   if (p.yaEsTarde && (p.caso === 'descuenta' || (p.caso === 'elige' && !p.regresa))) apoyo.push(<Pie icono={<Clock />}>{YA_ES_TARDE}</Pie>);
-  // «Regresarle… lo decide Gerencia.» y «¿Por qué?» toman el lugar de «Su lugar pasa a …»: la hoja no crece (p6-linea.js:322-323).
+  // «Regresarle… lo decide Gerencia.» y «¿Por qué?» toman el lugar de «Su lugar pasa a la lista de espera.»: la hoja no crece (p6-linea.js:322-323).
   if (p.caso === 'descuenta') apoyo.push(<Pie icono={<Lock />}>{LO_DECIDE_GERENCIA}</Pie>);
-  else if (!laRegresa && p.enEspera) apoyo.push(<Pie icono={<Users />}>Su lugar pasa a {p.enEspera}, primera en espera.</Pie>);
+  else if (!laRegresa && p.pasaALaEspera) apoyo.push(<Pie icono={<Users />}>Su lugar pasa a la lista de espera.</Pie>);
   apoyo.push(<Pie icono={<Bell />}>Le avisamos a {p.pila} en su app y por correo.</Pie>);
   return (
     <CuerpoHojaD33
@@ -234,7 +234,7 @@ function Opciones({ caso, regresa, apagadas, alRegresa }: { caso: CasoCancelar; 
     apagadas,
   );
   if (caso === 'a_tiempo') return null;
-  if (caso === 'ilimitado') return <Sola icono={<RefreshCw />} titulo="No se le descuenta nada" texto="Tiene Ilimitado" />;
+  if (caso === 'ilimitado') return <Sola icono={<RefreshCw />} titulo="No se le descuenta nada" texto="Cuenta como su clase de ese día" />;
   if (caso === 'descuenta') return <Sola icono={<Ticket />} titulo="Se le descuenta" texto="Como dice la política" />;
   return (
     <div role="radiogroup" aria-label="Qué pasa con su clase" className="grid grid-cols-2 gap-2">

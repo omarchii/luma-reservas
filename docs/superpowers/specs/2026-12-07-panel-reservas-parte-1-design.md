@@ -181,7 +181,7 @@ Se escribe en `HOJA-DE-RUTA.md` al aprobarse la spec:
   | Agregar una clase, en un día que ya ven | «Se abre con 5 lugares y ya se puede reservar» | **No** (nota del usuario) | Se ve en la clase al agregarla |
   | Agregar una clase, bajo el título | «Una clase extra, a la hora que elijas» | Solo en computadora | En celular, sin renglón bajo el título (nota del usuario) |
   | Agregar una clase, con «Otra hora» abierta | «Las tachadas ya tienen clase.» (hoy, «…ya pasaron o ya tienen clase.»; «ya pasaron» incluye las que ya cerraron su reserva: si la comprobación visual lo ve confuso, «Las tachadas ya no se pueden reservar o ya tienen clase.»), y antes, si no quedan horas de siempre libres, «Las horas de siempre ya tienen clase este día.» | Sí (`abrir6`) | Dice por qué no se puede elegir una hora |
-  | Cancelar la reserva de una alumna | «Su lugar pasa a …, primera en espera.» y «Le avisamos a … en su app y por correo.» | Sí | Les llega a otras personas |
+  | Cancelar la reserva de una alumna | «Su lugar pasa a la lista de espera.» y «Le avisamos a … en su app y por correo.» | Sí | Les llega a otras personas |
   | Cancelar tarde, bajo el título | «Su clase empieza en 8 minutos. Tú decides qué pasa con ella.» | Solo en computadora (D-52) | En celular se quitó |
   | Cancelar tarde, si se abrió a tiempo | «Ya es tarde: si la cancelas, la clase sí se usa de su paquete.» | Sí | Cuesta una clase |
   | Cancelar tarde sin `clases.devolver` | «Regresarle la clase lo decide Gerencia.» | Sí (`regresa6`) | Dice por qué no hay elección |
@@ -430,13 +430,13 @@ Permisos por puesto, como quedaron dibujados (ELECCIONES-P1, «Quién puede qué
   - El teléfono, con dos botones redondos: llamar y WhatsApp. La coach no ve el teléfono.
   - La salud, a quien tiene permiso. Recepción no la ve.
   - «Su ficha» y «Cambiarla»: los enciende el plan de Alumnas.
-- **Cancelar a tiempo:** «Sí, cancelar su reserva» / «No, dejarla». Debajo: «Su lugar pasa a …, primera en espera.» y «Le avisamos a … en su app y por correo.».
+- **Cancelar a tiempo:** «Sí, cancelar su reserva» / «No, dejarla». Debajo: «Su lugar pasa a la lista de espera.» y «Le avisamos a … en su app y por correo.».
 - **A una alumna ya marcada «Llegó» no se le ofrece cancelar** (ni a tiempo ni tarde): decisión del usuario del 2026-12-08, en la 2b (el servidor también lo rechaza).
 - **Cancelar tarde** (bloque 6, `regresa6`; D-52):
   - Se elige entre «Se le descuenta (Como dice la política)» y «Se le regresa (Por decisión tuya)». Si la hoja se abrió a tiempo y ya es tarde, sale la elección con «Ya es tarde: si la cancelas, la clase sí se usa de su paquete.».
   - Al elegir «Se le regresa» entra **«¿Por qué?» en la pista** con los cuatro motivos de D-37 (Se enfermó, Error nuestro, Cortesía, Otro), en el lugar del renglón «Su lugar pasa a …», para que la hoja no crezca. El botón dice «Elige por qué» y va apagado hasta elegir; luego, «Sí, cancelar y regresársela». No hay caso de paquete vencido: una reserva que se cancela antes de su clase está dentro de la vigencia de su paquete.
   - Sin `clases.devolver`, una sola opción, «Se le descuenta», con «Regresarle la clase lo decide Gerencia.».
-  - Con Ilimitado, una sola opción: «No se le descuenta nada · Tiene Ilimitado».
+  - Con Ilimitado, una sola opción: «No se le descuenta nada · Cuenta como su clase de ese día».
   - Bajo el título, solo en computadora: «Su clase empieza en 8 minutos. Tú decides qué pasa con ella.» (sin la segunda frase cuando no hay elección). En celular, nada.
   - Si falla, solo el error: «No se pudo cancelar. Revisa tu internet y vuelve a intentar.», en el lugar de los renglones de apoyo; lo elegido (y el motivo) se queda.
 - **El aviso:**

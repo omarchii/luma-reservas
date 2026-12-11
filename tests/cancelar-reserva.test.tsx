@@ -8,7 +8,7 @@ import { CuerpoCancelar, type CuerpoCancelarProps } from '@/app/panel/clases/can
 
 const nada = () => {};
 const base: CuerpoCancelarProps = {
-  caso: 'a_tiempo', pila: 'Bety', enEspera: 'Lola', yaEsTarde: false, regresa: false, motivo: null, error: null, guardando: false,
+  caso: 'a_tiempo', pila: 'Bety', pasaALaEspera: true, yaEsTarde: false, regresa: false, motivo: null, error: null, guardando: false,
   alRegresa: nada, alMotivo: nada, alConfirmar: nada, alDejar: nada,
 };
 const pinta = (p: Partial<CuerpoCancelarProps>) => renderToStaticMarkup(<CuerpoCancelar {...base} {...p} />);
@@ -21,9 +21,9 @@ const boton = (html: string, texto: string) => {
 const APAGADO = / (aria-)?disabled="(true)?"/;
 
 describe('la hoja de cancelar su reserva (spec 6.2; regresa6)', () => {
-  it('a tiempo: a quién pasa su lugar y el aviso, sin nada que elegir', () => {
+  it('a tiempo: que su lugar pasa a la lista y el aviso, sin nada que elegir', () => {
     const h = pinta({});
-    expect(h).toContain('Su lugar pasa a Lola, primera en espera.');
+    expect(h).toContain('Su lugar pasa a la lista de espera.');
     expect(h).toContain('Le avisamos a Bety en su app y por correo.');
     expect(h).toContain('Sí, cancelar su reserva');
     expect(h).toContain('No, dejarla');
@@ -31,7 +31,7 @@ describe('la hoja de cancelar su reserva (spec 6.2; regresa6)', () => {
   });
 
   it('sin nadie en espera, sin ese renglón', () => {
-    expect(pinta({ enEspera: null })).not.toContain('Su lugar pasa a');
+    expect(pinta({ pasaALaEspera: false })).not.toContain('Su lugar pasa a');
   });
 
   it('tarde con elección: «Se le descuenta» viene elegida', () => {
@@ -40,7 +40,7 @@ describe('la hoja de cancelar su reserva (spec 6.2; regresa6)', () => {
     expect(boton(h, 'Se le regresa')).toContain('aria-checked="false"');
     expect(h).toContain('Como dice la política');
     expect(h).toContain('Por decisión tuya');
-    expect(h).toContain('Su lugar pasa a Lola');
+    expect(h).toContain('Su lugar pasa a la lista de espera.');
     expect(h).not.toContain('¿Por qué?');
   });
 
@@ -63,10 +63,10 @@ describe('la hoja de cancelar su reserva (spec 6.2; regresa6)', () => {
     expect(h).not.toContain('role="radio"');
   });
 
-  it('Ilimitado: «No se le descuenta nada · Tiene Ilimitado»', () => {
+  it('Ilimitado: «No se le descuenta nada · Cuenta como su clase de ese día»', () => {
     const h = pinta({ caso: 'ilimitado', pila: 'Ilse' });
     expect(h).toContain('No se le descuenta nada');
-    expect(h).toContain('Tiene Ilimitado');
+    expect(h).toContain('Cuenta como su clase de ese día');
     expect(h).toContain('Sí, cancelar su reserva');
     expect(h).not.toContain('lo decide Gerencia');
   });
