@@ -1,8 +1,8 @@
-import { MONTHS, studioInstant, timeLabel } from '@/lib/booking/time';
+import { laHora, MONTHS, studioInstant, timeLabel } from '@/lib/booking/time';
 import { TURNOS, turnoDe, type Turno } from '@/lib/booking/turno';
 import type { ClaseDeLaSemana, DiaDeLaSemana } from '@/lib/equipo/semana';
 import { textoListoAbrirYa } from './abrir-ya';
-import { cierreVigente, clasesALaVista, elDia, intermediosDe, juntar, sePuedeAbrir, turnosCerrados } from './dia';
+import { cierreVigente, clasesALaVista, elDia, intermediosDe, sePuedeAbrir, turnosCerrados } from './dia';
 import type { VentanaDeDias } from './ventana';
 
 /*
@@ -177,10 +177,21 @@ export function renglonesDelTurno<T extends Pick<ClaseDeLaSemana, 'coach' | 'tim
   return grupos;
 }
 
-/** Lo que dice el aviso después de «Deshacer» la semana: los días con reservas se quedan abiertos (spec 11; texto de la duda 25 del plan). */
-export function textoDeshacerSemana(siguenAbiertos: readonly string[]): string {
-  if (siguenAbiertos.length === 0) return 'Listo, quedó como estaba.';
-  const dias = juntar(siguenAbiertos.map((f) => `el ${elDia(f)}`));
-  const Dias = dias.charAt(0).toUpperCase() + dias.slice(1);
-  return siguenAbiertos.length === 1 ? `Listo. ${Dias} se queda abierto: ya tiene reservas.` : `Listo. ${Dias} se quedan abiertos: ya tienen reservas.`;
+/** El aviso de «Deshacer» la semana cuando todo regresó. */
+export const QUEDO_COMO_ESTABA = 'Listo, quedó como estaba.';
+
+/** Un renglón del cuadro «Quedó como estaba, menos esto»: `abierto`, un día que sigue abierto; `noEntro`, una hora del horario que no entró. */
+export type RenglonDeshecho = { tipo: 'abierto' | 'noEntro'; titulo: string; porque: string };
+
+/**
+ * Lo que no regresó al «Deshacer» la semana (`des8`, p8-clases.js:131-135; ELECCIONES-P8 C, 2026-12-11): un renglón por día
+ * que se queda abierto porque ya tiene alumnas anotadas (con reserva o en su lista de espera, `deshacerSemana`) y uno por
+ * hora del horario que no se creó porque se encimaba con otra clase de ese día (`horasQueNoEntraron`, el único motivo que
+ * da el servidor). Primero los días, luego las horas, cada grupo en orden. Vacío: todo regresó.
+ */
+export function loQueNoRegreso(r: { siguenAbiertos: readonly string[]; horasQueNoEntraron: readonly { fecha: string; hora: string }[] }): RenglonDeshecho[] {
+  return [
+    ...r.siguenAbiertos.map((f): RenglonDeshecho => ({ tipo: 'abierto', titulo: `El ${elDia(f)} sigue abierto`, porque: 'Ya tiene alumnas anotadas.' })),
+    ...r.horasQueNoEntraron.map((h): RenglonDeshecho => ({ tipo: 'noEntro', titulo: `No entró la clase del ${elDia(h.fecha)} a ${laHora(h.hora)}`, porque: 'A esa hora ya hay otra clase.' })),
+  ];
 }

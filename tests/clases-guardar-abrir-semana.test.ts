@@ -5,7 +5,7 @@ import { GENERIC_ERROR, NETWORK_ERROR } from '@/lib/messages';
 
 const acciones = vi.hoisted(() => ({ abrirSemanaAction: vi.fn(), deshacerSemanaAction: vi.fn() }));
 vi.mock('@/app/panel/clases/actions', () => acciones);
-const { alAbrirSemana, alDeshacerSemana, siSeAbrio } = await import('@/app/panel/clases/guardar-abrir-semana');
+const { alAbrirSemana, alDeshacerSemana, alDeshacerYContar, siSeAbrio } = await import('@/app/panel/clases/guardar-abrir-semana');
 
 const LUNES = '2026-12-14';
 const V = { armadoHasta: '2026-12-20', vistaHasta: '2026-12-15', abiertosAntes: [] as string[], descansa: [6], descansosConClase: [] as string[] };
@@ -174,5 +174,63 @@ describe('«Deshacer» la semana', () => {
     expect(pasos.splice(0)).toEqual(['refrescar']);
     await alDeshacerSemana('L', v);
     expect(pasos).toEqual([]);
+  });
+});
+
+describe('lo que dice después de «Deshacer» (`des8`, ELECCIONES-P8 C)', () => {
+  beforeEach(() => void acciones.deshacerSemanaAction.mockReset());
+  const deshecho = (data: Partial<{ siguenAbiertos: string[]; horasQueNoEntraron: { fecha: string; hora: string }[]; diasSinPonerAlDia: { fecha: string; motivo: string }[] }>) => ({
+    ok: true,
+    data: { cerrados: ['2026-12-16'], siguenAbiertos: [], horasQueNoEntraron: [], diasSinPonerAlDia: [], ...data },
+  });
+  /** La pantalla de mentira del «Deshacer»: lo que dijo, en orden. */
+  function tras() {
+    const pasos: string[] = [];
+    return {
+      pasos,
+      v: {
+        refrescar: () => pasos.push('refrescar'),
+        listo: (t: string) => pasos.push(`listo: ${t}`),
+        error: (t: string) => pasos.push(`error: ${t}`),
+        cuadro: (r: { titulo: string; porque: string }[]) => pasos.push(`cuadro: ${r.map((x) => `${x.titulo} · ${x.porque}`).join(' | ')}`),
+      },
+    };
+  }
+  it('todo regresó: «Listo, quedó como estaba.», como siempre', async () => {
+    const { v, pasos } = tras();
+    acciones.deshacerSemanaAction.mockResolvedValue(deshecho({}));
+    await alDeshacerYContar('L', v);
+    expect(acciones.deshacerSemanaAction).toHaveBeenCalledWith({ lote: 'L' });
+    expect(pasos).toEqual(['listo: Listo, quedó como estaba.']);
+  });
+  it('algo no regresó: el cuadro, con un renglón por día abierto y por hora que no entró', async () => {
+    const { v, pasos } = tras();
+    acciones.deshacerSemanaAction.mockResolvedValue(deshecho({ siguenAbiertos: ['2026-12-17'], horasQueNoEntraron: [{ fecha: '2026-12-18', hora: '19:00' }] }));
+    await alDeshacerYContar('L', v);
+    expect(pasos).toEqual(['cuadro: El jueves 17 sigue abierto · Ya tiene alumnas anotadas. | No entró la clase del viernes 18 a las 7:00 PM · A esa hora ya hay otra clase.']);
+  });
+  it('un día que no se pudo poner al día no sale en pantalla (sin dibujo aprobado): se dice «Listo» como siempre', async () => {
+    const { v, pasos } = tras();
+    acciones.deshacerSemanaAction.mockResolvedValue(deshecho({ diasSinPonerAlDia: [{ fecha: '2026-12-16', motivo: 'No encontramos a esa coach.' }] }));
+    await alDeshacerYContar('L', v);
+    expect(pasos).toEqual(['listo: Listo, quedó como estaba.']);
+  });
+  it('no se pudo: el porqué del servidor, y la pantalla se vuelve a leer', async () => {
+    const { v, pasos } = tras();
+    acciones.deshacerSemanaAction.mockResolvedValue(no('Eso ya se deshizo.'));
+    await alDeshacerYContar('L', v);
+    expect(pasos).toEqual(['refrescar', 'error: Eso ya se deshizo.']);
+  });
+  it('sin respuesta: lo dice y vuelve a leer', async () => {
+    const { v, pasos } = tras();
+    acciones.deshacerSemanaAction.mockImplementation(sinRespuesta);
+    await alDeshacerYContar('L', v);
+    expect(pasos).toEqual(['refrescar', `error: ${NETWORK_ERROR}`]);
+  });
+  it('sin texto del servidor: el de siempre', async () => {
+    const { v, pasos } = tras();
+    acciones.deshacerSemanaAction.mockResolvedValue(no(''));
+    await alDeshacerYContar('L', v);
+    expect(pasos.at(-1)).toBe(`error: ${GENERIC_ERROR}`);
   });
 });

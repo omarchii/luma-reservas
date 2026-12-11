@@ -39,6 +39,8 @@ const html = (permisos: PermissionKey[], dias: DiaDeLaSemana[] = [d(LUNES, [c('0
   return h.slice(h.indexOf('data-vista="semana"'), h.indexOf('data-vista="dias"'));
 };
 const veces = (s: string, t: string | RegExp) => s.split(t).length - 1;
+/** El candado de «Cerrado» (un `<svg>` de lucide), justo antes del texto. */
+const CANDADO = '<svg [^>]*lucide-lock[^>]*>.*?</svg>';
 const GERENCIA: PermissionKey[] = ['clases.ver_todas', 'clases.abrir'];
 
 describe('abrir desde la semana pide los dos permisos, como el servidor (`puedeAbrir`)', () => {
@@ -61,9 +63,16 @@ describe('lo cerrado en la semana (decisión del usuario, 2026-12-11)', () => {
   const tarde = [d(LUNES, [c('08:00'), c('18:00', 'tarde'), c('19:00', 'tarde')], ['18:00', '19:00'])];
   it('la tarde cerrada: solo «Cerrado», que lleva a ese día; sin sus canceladas ni «Agregar»', () => {
     const h = html(GERENCIA, tarde);
-    expect(h).toMatch(new RegExp(`<a href="/panel/clases\\?dia=${LUNES}"[^>]*aria-label="Cerrado el lunes 21 en la tarde"[^>]*>Cerrado</a>`));
+    expect(h).toMatch(new RegExp(`<a href="/panel/clases\\?dia=${LUNES}"[^>]*aria-label="Cerrado el lunes 21 en la tarde"[^>]*>${CANDADO}Cerrado</a>`));
     expect(h).not.toMatch(/Cancelada|Agregar/);
     expect(h).toContain('clase=c08:00');
+  });
+  it('«Cerrado» lleva su candado en tierra, en fila y a 6 del texto (bloque 8, `sem8`), en el turno y en el día', () => {
+    for (const dias of [tarde, [d(LUNES, [c('08:00', 'dia'), c('18:00', 'dia')], ['08:00', '18:00'])]]) {
+      const h = html(GERENCIA, dias);
+      expect(h).toMatch(new RegExp(`<a [^>]*class="[^"]*\\bflex-row\\b[^"]*\\bgap-1\\.5\\b[^"]*"[^>]*>${CANDADO}Cerrado</a>`));
+      expect(h).toMatch(/<svg (?=[^>]*aria-hidden="true")(?=[^>]*class="[^"]*lucide-lock\b[^"]*\btext-em\b)[^>]*>/);
+    }
   });
   it('el día cerrado lo dice una sola vez', () => {
     const h = html(GERENCIA, [d(LUNES, [c('08:00', 'dia'), c('18:00', 'dia')], ['08:00', '18:00'])]);

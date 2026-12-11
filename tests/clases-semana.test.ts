@@ -7,13 +7,14 @@ import {
   gruposPorCoach,
   horaCorta,
   llegaronDeClase,
+  loQueNoRegreso,
   porAbrir,
+  QUEDO_COMO_ESTABA,
   rangoLargo,
   renglonesDelTurno,
   resumenDeSemana,
   resumenDelDia,
   sePuedeAbrirYa,
-  textoDeshacerSemana,
   textoListoSemana,
   tituloDeSemana,
   turnosDeLaSemana,
@@ -120,11 +121,26 @@ describe('lo que dice el lector de cada clase (`semEt`, p1-linea.js:201-202)', (
   });
 });
 
-describe('textoDeshacerSemana (el «Deshacer» de «Abrir ya toda la semana»; spec 11)', () => {
-  it('si ningún día tenía reservas: el de siempre', () => expect(textoDeshacerSemana([])).toBe('Listo, quedó como estaba.'));
-  it('un día se queda abierto', () => expect(textoDeshacerSemana(['2026-12-18'])).toBe('Listo. El viernes 18 se queda abierto: ya tiene reservas.'));
-  it('dos o más', () =>
-    expect(textoDeshacerSemana(['2026-12-17', '2026-12-18'])).toBe('Listo. El jueves 17 y el viernes 18 se quedan abiertos: ya tienen reservas.'));
+describe('loQueNoRegreso (el «Deshacer» de «Abrir ya toda la semana»; `des8`, ELECCIONES-P8 C)', () => {
+  it('si todo regresó: nada que contar (sale «Listo, quedó como estaba.»)', () => {
+    expect(loQueNoRegreso({ siguenAbiertos: [], horasQueNoEntraron: [] })).toEqual([]);
+    expect(QUEDO_COMO_ESTABA).toBe('Listo, quedó como estaba.');
+  });
+  it('un día que se queda abierto: ya tiene alumnas anotadas (con reserva o en su lista de espera)', () =>
+    expect(loQueNoRegreso({ siguenAbiertos: ['2026-12-17'], horasQueNoEntraron: [] })).toEqual([
+      { tipo: 'abierto', titulo: 'El jueves 17 sigue abierto', porque: 'Ya tiene alumnas anotadas.' },
+    ]));
+  it('una hora del horario que no entró: ya hay otra clase', () =>
+    expect(loQueNoRegreso({ siguenAbiertos: [], horasQueNoEntraron: [{ fecha: '2026-12-18', hora: '19:00' }] })).toEqual([
+      { tipo: 'noEntro', titulo: 'No entró la clase del viernes 18 a las 7:00 PM', porque: 'A esa hora ya hay otra clase.' },
+    ]));
+  it('un renglón por día y por hora: primero los días, luego las horas; «a la 1:00 PM»', () =>
+    expect(
+      loQueNoRegreso({
+        siguenAbiertos: ['2026-12-17', '2026-12-19'],
+        horasQueNoEntraron: [{ fecha: '2026-12-18', hora: '13:00' }, { fecha: '2026-12-18', hora: '19:00' }],
+      }).map((r) => r.titulo),
+    ).toEqual(['El jueves 17 sigue abierto', 'El sábado 19 sigue abierto', 'No entró la clase del viernes 18 a la 1:00 PM', 'No entró la clase del viernes 18 a las 7:00 PM']));
 });
 
 describe('lo cerrado en la semana: solo «Cerrado», una vez (decisión del usuario, 2026-12-11)', () => {

@@ -1,8 +1,8 @@
 import { YA_LO_VE_LA_SEMANA } from '@/lib/booking/textos-abrir';
 import type { SemanaEquipo } from '@/lib/equipo/semana';
-import { NETWORK_ERROR } from '@/lib/messages';
+import { GENERIC_ERROR, NETWORK_ERROR } from '@/lib/messages';
 import { noSeAbrio } from '@/lib/panel/clases/abrir-ya';
-import { porAbrir, textoListoSemana, type VentanaDelListo } from '@/lib/panel/clases/semana';
+import { loQueNoRegreso, porAbrir, QUEDO_COMO_ESTABA, textoListoSemana, type RenglonDeshecho, type VentanaDelListo } from '@/lib/panel/clases/semana';
 import { dejaVieja, intentar, sinDetalle } from '@/lib/panel/clases/textos';
 import type { VentanaDeDias } from '@/lib/panel/clases/ventana';
 import { abrirSemanaAction, deshacerSemanaAction } from './actions';
@@ -93,4 +93,27 @@ export async function alDeshacerSemana(lote: string, v: Pick<PantallaDeAbrirSema
   const r = await intentar(() => deshacerSemanaAction({ lote }));
   if (dejaVieja(r)) v.refrescar();
   return r ?? { ok: false, message: NETWORK_ERROR };
+}
+
+/** Lo que dice la pantalla después de «Deshacer». `cuadro`: «Quedó como estaba, menos esto», con lo que no regresó. */
+export type PantallaDeDeshacer = Pick<PantallaDeAbrirSemana, 'refrescar'> & {
+  listo: (texto: string) => void;
+  cuadro: (renglones: RenglonDeshecho[]) => void;
+  error: (texto: string) => void;
+};
+
+/**
+ * «Deshacer» la semana y decir cómo quedó (`des8`, ELECCIONES-P8 C): si todo regresó, «Listo, quedó como estaba.»; si un día
+ * se quedó abierto o una hora no entró, el cuadro. Un día que no se pudo poner al día (`diasSinPonerAlDia`) no sale: aún
+ * no tiene dibujo aprobado. No rechaza.
+ */
+export async function alDeshacerYContar(lote: string, v: PantallaDeDeshacer): Promise<void> {
+  const r = await alDeshacerSemana(lote, v);
+  if (!r.ok) {
+    v.error(r.message || GENERIC_ERROR);
+    return;
+  }
+  const renglones = loQueNoRegreso(r.data);
+  if (renglones.length === 0) v.listo(QUEDO_COMO_ESTABA);
+  else v.cuadro(renglones);
 }
