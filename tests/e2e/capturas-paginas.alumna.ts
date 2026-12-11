@@ -131,8 +131,5 @@ test('la página que no existe (404)', async ({ page }) => {
   expect(respuesta?.status()).toBe(404);
   await expect(page.getByRole('heading', { name: 'Uy, aquí no hay nada.' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Ir al horario' })).toBeVisible();
-  // Esta página la arma el navegador (Next, con notFound()) y en desarrollo React avisa del guion de la letra del layout
-  // raíz: el cuadrito rojo «1 Issue» de Next taparía la foto. En producción no sale.
-  await page.addStyleTag({ content: 'nextjs-portal{display:none}' });
   await foto(page, 'no-existe');
 });
