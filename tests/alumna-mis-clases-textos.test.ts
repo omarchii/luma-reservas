@@ -186,29 +186,26 @@ describe('cambiar de clase', () => {
 describe('los estados de la pausa en Mis clases (H5) y quitarla (H6)', () => {
   const HOY = '2026-11-30';
 
-  it('cada estado con su texto', () => {
-    expect(pausaTextos({ estado: 'revision', requestId: 'r', from: '2026-12-02', to: '2026-12-08', dias: 7, motivo: 'viaje', motivoTexto: null, venceria: '2027-01-06', reservas: [] }, HOY)).toEqual({
-      estado: 'En revisión',
-      texto: 'Pediste congelar del 2 al 8 de diciembre. Si se acepta, tu paquete vencería el 6 de enero.',
-    });
-    expect(pausaTextos({ estado: 'revision', requestId: 'r', from: '2026-11-28', to: '2026-12-03', dias: 6, motivo: 'viaje', motivoTexto: null, venceria: '2027-01-04', reservas: [] }, HOY).texto).toBe(
-      'Pediste congelar del 28 de noviembre al 3 de diciembre. Si se acepta, tu paquete vencería el 4 de enero.',
-    );
+  it('cada estado con su texto; en pausa y en revisión, el estado va en el lugar de la fecha (D-63)', () => {
+    expect(pausaTextos({ estado: 'revision', requestId: 'r', from: '2026-12-02', to: '2026-12-08', dias: 7, motivo: 'viaje', motivoTexto: null, venceria: '2027-01-06', reservas: [] }, HOY)).toEqual({ fecha: 'En revisión', estado: null, texto: null });
     // Empieza hoy: ya está en pausa.
     expect(pausaTextos({ estado: 'pausa', requestId: 'r', from: '2026-11-30', to: '2026-12-05', vence: '2027-01-05', sigue: '2026-12-06', venceSiQuita: '2027-01-03', reservas: [] }, HOY)).toEqual({
-      estado: 'En pausa',
-      texto: 'Sigue el domingo 6 de diciembre. Mientras, tus días no corren.',
+      fecha: 'En pausa',
+      estado: null,
+      texto: 'Sigue el domingo 6 de diciembre.',
     });
     expect(pausaTextos({ estado: 'no', requestId: 'r', from: '2026-12-02', to: '2026-12-08', nota: 'Esas fechas ya están muy cerca. Pide otras y con gusto.' }, HOY)).toEqual({
+      fecha: null,
       estado: 'No se pudo congelar tu paquete',
       texto: 'El equipo te escribió: «Esas fechas ya están muy cerca. Pide otras y con gusto.»',
     });
     expect(pausaTextos({ estado: 'no', requestId: 'r', from: '2026-12-02', to: '2026-12-08', nota: null }, HOY).texto).toBe('El equipo no pudo aceptar tu solicitud. Tu paquete sigue igual.');
-    expect(pausaTextos({ estado: 'usada', requestId: 'r', from: '2026-11-10', to: '2026-11-16', quitada: false }, HOY)).toEqual({ estado: null, texto: 'Ya usaste la pausa de este paquete.' });
+    expect(pausaTextos({ estado: 'usada', requestId: 'r', from: '2026-11-10', to: '2026-11-16', quitada: false }, HOY)).toEqual({ fecha: null, estado: null, texto: 'Ya usaste la pausa de este paquete.' });
   });
 
   it('una pausa aceptada que todavía no empieza: «Pausa aceptada» con sus fechas (decidido por el usuario el 2026-12-04, revisión C3)', () => {
     expect(pausaTextos({ estado: 'pausa', requestId: 'r', from: '2026-12-08', to: '2026-12-12', vence: '2027-01-04', sigue: '2026-12-13', venceSiQuita: '2026-12-30', reservas: [] }, HOY)).toEqual({
+      fecha: null,
       estado: 'Pausa aceptada',
       texto: 'Del 8 al 12 de diciembre. Esos días no corren y no podrás reservar.',
     });

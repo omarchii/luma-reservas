@@ -187,9 +187,9 @@ describe('el caso raro: un paquete que aún no empieza y ya no tiene clases, con
   it('Mis clases: primero el paquete que sí tiene clases y después el que ya no, sin «Después: …»', async () => {
     const { p, q } = await raro();
     const { tarjetas } = await pantallas(NOW);
-    expect(tarjetas.map((t) => [t.id, t.num, t.a, t.sub, t.despues.length])).toEqual([
-      [q, 12, 'clases te quedan', 'de 12 · Vence el 26 dic', 0],
-      [p, 0, 'clases te quedan', 'de 3 · Vence el 26 dic', 0],
+    expect(tarjetas.map((t) => [t.id, t.num, t.a, t.de, t.fecha, t.despues.length])).toEqual([
+      [q, 12, 'clases te esperan', 'de 12', 'Empieza el jueves 26', 0],
+      [p, 0, 'clases te quedan', 'de 3', 'Empieza el jueves 26', 0],
     ]);
   });
 
@@ -217,9 +217,9 @@ describe('el caso raro: un paquete que aún no empieza y ya no tiene clases, con
     expect(v.boleto).toMatchObject({ big: 12, titulo: 'clases te quedan', sub: 'de 12 · vence 26 dic', despues: null, aviso: null });
     expect(v.tarjeta).toMatchObject({ big: 12, title: 'clases te quedan', sub: 'de 12 · vence 26 dic' });
     expect(v.cuenta).toEqual({ big: 12, title: 'clases te quedan', sub: 'de 12 · vence 26 dic' });
-    expect(v.tarjetas.map((t) => [t.id, t.num, t.sub, t.despues.length])).toEqual([
-      [q, 12, 'de 12 · Vence el 26 dic', 0],
-      [p, 0, 'de 3 · Vence el 26 dic', 0],
+    expect(v.tarjetas.map((t) => [t.id, t.num, t.de, t.fecha, t.despues.length])).toEqual([
+      [q, 12, 'de 12', 'Vence el 26 dic', 0],
+      [p, 0, 'de 3', 'Vence el 26 dic', 0],
     ]);
   });
 
@@ -356,7 +356,7 @@ describe('congelar: fechas en el borde', () => {
     expect(await paquete(a)).toMatchObject({ expiresOn: '2027-01-07', saldo: 12 });
     expect(await estado(x.bookingId)).toBe('cancelada');
     const v = await pantallas(at('2026-12-23', '23:55'));
-    expect(v.tarjetas[0]).toMatchObject({ num: 12, pausa: { estado: 'En pausa', texto: 'Sigue el jueves 7 de enero. Mientras, tus días no corren.' }, congelar: false });
+    expect(v.tarjetas[0]).toMatchObject({ num: 12, fecha: 'En pausa', pausa: { estado: null, texto: 'Sigue el jueves 7 de enero.' }, congelar: false });
     expect(v.boleto).toMatchObject({ titulo: 'clases, en pausa', estado: { texto: 'En pausa · sigue el 7 ene' }, acento: null });
     expect(v.tarjeta).toMatchObject({ title: 'clases, en pausa', sub: 'Sigue el 7 ene', copo: true, apagado: true });
   });
@@ -394,10 +394,10 @@ describe('congelar: fechas en el borde', () => {
     await pausar(a, '2026-12-30', '2027-01-03', el10);
     const vispera = await pantallas(at('2026-12-31', '23:50'));
     expect(vispera.today).toBe('2026-12-31');
-    expect(vispera.tarjetas[0]).toMatchObject({ sub: 'de 12 · Vence el 14 ene', pausa: { estado: 'En pausa', texto: 'Sigue el lunes 4 de enero. Mientras, tus días no corren.' } });
+    expect(vispera.tarjetas[0]).toMatchObject({ de: 'de 12', fecha: 'En pausa', pausa: { estado: null, texto: 'Sigue el lunes 4 de enero.' } });
     expect(vispera.boleto).toMatchObject({ sub: 'de 12 · vence 14 ene', estado: { texto: 'En pausa · sigue el 4 ene' } });
     const ultimo = await pantallas(at('2027-01-03', '23:50'));
-    expect(ultimo.tarjetas[0].pausa?.estado).toBe('En pausa');
+    expect(ultimo.tarjetas[0].fecha).toBe('En pausa');
     const sigue = at('2027-01-04', '00:10');
     const v = await pantallas(sigue);
     expect(v.tarjetas[0]).toMatchObject({ pausa: { estado: null, texto: 'Ya usaste la pausa de este paquete.' }, acciones: [], congelar: false });
@@ -505,6 +505,9 @@ describe('tocar dos veces: el segundo toque no cuenta doble y la alumna ve por q
   });
 });
 
+/** El estado que dice la tarjeta de Mis clases: «En pausa» y «En revisión», en el lugar de la fecha (D-63); los demás, en su bloque. */
+const estadoTarjeta = (t: ReturnType<typeof paquetesVista>[number]) => (t.copo ? t.fecha : (t.pausa?.estado ?? t.pausa?.texto ?? null));
+
 describe('congelar: lo que ve cada tarjeta', () => {
   it('de principio a fin (pide, retira, no se pudo, entendido, aceptada, en pausa, usada): Mis clases, Congelar, el boleto y el menú dicen lo mismo en cada paso', async () => {
     const a = await dar('12');
@@ -516,7 +519,7 @@ describe('congelar: lo que ve cada tarjeta', () => {
       const pagina = estadoCongelar(elDeLaPagina(v.congelar, a), v.today);
       // El copo de Mis clases solo se ofrece si Congelar abre el formulario, y entonces el servidor no tiene por qué negarse.
       if (t.congelar) expect([pagina, v.congelar[0].problema]).toEqual(['pedir', null]);
-      return [t.pausa?.estado ?? t.pausa?.texto ?? null, t.acciones.map((x) => x.label).join(' | '), t.congelar, pagina, v.boleto.estado?.texto ?? null, v.tarjeta.copo];
+      return [estadoTarjeta(t), t.acciones.map((x) => x.label).join(' | '), t.congelar, pagina, v.boleto.estado?.texto ?? null, v.tarjeta.copo];
     };
     expect(await ver(hora(10))).toEqual([null, '', true, 'pedir', null, false]);
 
@@ -552,7 +555,7 @@ describe('congelar: lo que ve cada tarjeta', () => {
     const el4 = at('2026-12-04', '10:00');
     await liftFreeze(db, alumna(sofia), { studentId: sofia, requestId: p }, el4);
     const v = await pantallas(el4);
-    expect(v.tarjetas[0]).toMatchObject({ sub: 'de 12 · Vence el 25 dic', pausa: { estado: null, texto: 'Ya usaste la pausa de este paquete.' }, acciones: [], congelar: false });
+    expect(v.tarjetas[0]).toMatchObject({ de: 'de 12', fecha: 'Vence el 25 dic', pausa: { estado: null, texto: 'Ya usaste la pausa de este paquete.' }, acciones: [], congelar: false });
     expect(v.congelar[0]).toMatchObject({ usada: true, diasQuedan: 0, pausa: { estado: 'usada', from: '2026-12-02', to: '2026-12-03', quitada: false } });
     expect(v.boleto).toMatchObject({ titulo: 'clases te quedan', sub: 'de 12 · vence 25 dic', estado: null });
 
@@ -562,7 +565,7 @@ describe('congelar: lo que ve cada tarjeta', () => {
     const p2 = await pausar(a2, '2026-12-02', '2026-12-06');
     await liftFreeze(db, alumna(sofia), { studentId: sofia, requestId: p2 }, NOW);
     const v2 = await pantallas(NOW);
-    expect(v2.tarjetas[0]).toMatchObject({ sub: 'de 12 · Vence el 23 dic', pausa: { estado: null, texto: 'Ya usaste la pausa de este paquete.' }, acciones: [], congelar: false });
+    expect(v2.tarjetas[0]).toMatchObject({ de: 'de 12', fecha: 'Vence el 23 dic', pausa: { estado: null, texto: 'Ya usaste la pausa de este paquete.' }, acciones: [], congelar: false });
     expect(v2.congelar[0].pausa).toMatchObject({ estado: 'usada', quitada: true });
     expect(estadoCongelar(v2.congelar[0], v2.today)).toBe('usada');
     expect(await mensaje(pedir(a2, '2026-12-10', '2026-12-12'))).toBe('Ya usaste la pausa de este paquete.');
@@ -580,7 +583,7 @@ describe('congelar: lo que ve cada tarjeta', () => {
     await enPausaYPorVencer();
     const el29 = await pantallas(at('2026-12-29', '10:00'));
     expect(el29.boleto).toMatchObject({ titulo: 'clases, en pausa', sub: 'de 12 · vence 3 ene', acento: null, estado: { texto: 'En pausa · sigue el 31 dic' } });
-    expect(el29.tarjetas[0].pausa?.estado).toBe('En pausa');
+    expect(el29.tarjetas[0]).toMatchObject({ fecha: 'En pausa', urge: null });
     const el31 = await pantallas(at('2026-12-31', '10:00'));
     expect(el31.boleto).toMatchObject({ sub: 'de 12 · ', acento: 'vence en 3 días' });
     expect(el31.tarjetas[0]).toMatchObject({ urge: 'Vence en 3 días', verPaquetes: true });
@@ -632,7 +635,7 @@ describe('dos paquetes que corren a la vez', () => {
     const { a, b } = await dosQueCorren();
     await pedir(b, '2026-12-01', '2026-12-05', EL25);
     const v = await pantallas(EL25);
-    expect(v.tarjetas.map((t) => [t.id, t.num, t.pausa?.estado ?? null, t.congelar, t.congelarHref])).toEqual([
+    expect(v.tarjetas.map((t) => [t.id, t.num, estadoTarjeta(t), t.congelar, t.congelarHref])).toEqual([
       [a, 3, null, true, `/congelar?paquete=${a}`],
       [b, 12, 'En revisión', false, `/congelar?paquete=${b}`],
     ]);
@@ -669,7 +672,7 @@ describe('dos paquetes que corren a la vez', () => {
     const { a, b } = await dosQueCorren();
     await pausar(a, '2026-11-25', '2026-11-28', EL25);
     const v = await pantallas(EL25);
-    expect(v.tarjetas.map((t) => [t.id, t.pausa?.estado ?? null])).toEqual([
+    expect(v.tarjetas.map((t) => [t.id, estadoTarjeta(t)])).toEqual([
       [b, null],
       [a, 'En pausa'],
     ]);
@@ -693,7 +696,7 @@ describe('dos paquetes que corren a la vez', () => {
     await pausar(a, '2026-11-25', '2026-11-28', EL25);
     await pausar(b, '2026-11-26', '2026-11-30', EL25);
     const v = await pantallas(EL25);
-    expect(v.tarjetas.map((t) => [t.id, t.pausa?.estado, t.acciones.map((x) => x.label).join()])).toEqual([
+    expect(v.tarjetas.map((t) => [t.id, estadoTarjeta(t), t.acciones.map((x) => x.label).join()])).toEqual([
       [b, 'Pausa aceptada', 'Quitar la pausa'],
       [a, 'En pausa', 'Quitar la pausa'],
     ]);
@@ -765,15 +768,19 @@ describe('dos paquetes que corren a la vez', () => {
     await pausar(a, '2026-11-25', '2026-11-28', EL25);
     await pausar(b, '2026-11-25', '2026-11-30', EL25);
     const v = await pantallas(EL25);
-    expect(v.boleto).toMatchObject({ big: 15, titulo: 'clases, en pausa', sub: 'en 2 paquetes', apagado: true, estado: { texto: 'En pausa · sigue el 29 nov', href: '/mis-clases' } });
+    expect(v.boleto).toMatchObject({ big: 15, titulo: 'clases, en pausa', sub: 'en 2 paquetes', apagado: true, estado: null });
+    expect(v.boleto.renglones.map((r) => [r.titulo, r.copo, r.sub])).toEqual([
+      ['3 de 3 clases', 'En pausa', 'sigue el 29 nov'],
+      ['12 de 12 clases', 'En pausa', 'sigue el 1 dic'],
+    ]);
     expect(v.tarjeta).toEqual({ big: 15, title: 'clases, en pausa', sub: 'Sigue el 29 nov', acento: null, copo: true, apagado: true });
     // Y de verdad: hoy no reserva; el 29, sí.
     expect((await loadClase(db, await clase('2026-11-25', '19:00'), sofia, EL25))?.credit).toMatchObject({ kind: 'sin', reason: 'pausa' });
     expect((await reservar('2026-11-29', EL25)).packageId).toBe(a);
-    // Si solo uno sigue en pausa (la del otro terminó), el número ya no se apaga, pero el renglón del estado dice la suya
-    // y nombra cuál (E5, decidido por el usuario el 2026-12-08).
+    // Si solo uno sigue en pausa (la del otro terminó), el número ya no se apaga, pero su renglón lo sigue diciendo (D-63).
     const sinPausa = await pantallas(at('2026-11-29', '10:00'));
-    expect(sinPausa.boleto).toMatchObject({ titulo: 'clases te quedan', apagado: false, estado: { texto: 'En pausa · sigue el 1 dic', detalle: 'Paquete 12 clases', href: '/mis-clases' } });
+    expect(sinPausa.boleto).toMatchObject({ titulo: 'clases te quedan', apagado: false, estado: null });
+    expect(sinPausa.boleto.renglones.map((r) => r.sub).sort()).toEqual(['sigue el 1 dic', expect.stringMatching(/^vencen el /)]);
   });
 });
 
@@ -941,7 +948,7 @@ describe('cancelar', () => {
     expect(cancelarVista(mis.proximas[0], 'a_tiempo', false, true, 6, '2026-12-02').renglon).toBe('La clase regresa a tu paquete.');
     expect(await cancelarEnLaApp(db, sofia, { bookingId: r.bookingId, expected: 'a_tiempo' }, el2)).toEqual({ kind: 'a_tiempo' });
     const v = await pantallas(el2);
-    expect(v.tarjetas[0]).toMatchObject({ num: 12, pausa: { estado: 'En pausa' } });
+    expect(v.tarjetas[0]).toMatchObject({ num: 12, fecha: 'En pausa' });
     expect(v.boleto).toMatchObject({ big: 12, titulo: 'clases, en pausa', apagado: true });
     expect(v.mis.proximas).toEqual([]);
     expect((await reservar('2026-12-07', el2, '08:00')).packageId).toBe(a);
@@ -964,8 +971,8 @@ describe('cancelar', () => {
   });
 
   // Revisión del 2026-12-05 (M2): en pausa y con otro paquete de fecha de inicio por venir (sin fila) que empieza antes de
-  // que termine la pausa, Mis clases dice la misma fecha que el boleto y el menú: el día en que empieza ese.
-  it('en pausa hasta el 15 y otro paquete que empieza el 10: Mis clases, el boleto y el menú dicen el 10, y ese día reserva', async () => {
+  // que termine la pausa, Mis clases dice la misma fecha que el menú: el día en que empieza ese. El boleto dice, en cada renglón, lo del suyo (D-63).
+  it('en pausa hasta el 15 y otro paquete que empieza el 10: Mis clases y el menú dicen el 10, el boleto lo de cada uno, y ese día reserva', async () => {
     const a = await dar('12');
     await pausar(a, '2026-12-01', '2026-12-15');
     const b = await dar('3', NOW, '2026-12-10');
@@ -976,7 +983,11 @@ describe('cancelar', () => {
     // (decidido por el usuario el 2026-12-05, I2 opción a).
     expect(vacio(v.mis, v.today)).toEqual({ texto: 'No tienes clases reservadas. Puedes reservar desde el jueves 10.', icono: 'cal', accion: null });
     expect(reservaFuera(v.mis, v.today)).toBe(true);
-    expect(v.boleto).toMatchObject({ estado: { texto: 'En pausa · sigue el 10 dic' } });
+    expect(v.boleto).toMatchObject({ apagado: true, estado: null });
+    expect(v.boleto.renglones.map((r) => [r.titulo, r.copo, r.sub])).toEqual([
+      ['12 de 12 clases', 'En pausa', 'sigue el 16 dic'],
+      ['3 de 3 clases', null, 'empieza el 10 dic'],
+    ]);
     expect(v.tarjeta).toMatchObject({ sub: 'Sigue el 10 dic' });
     const el5 = at('2026-12-05', '10:00');
     expect(vacio((await pantallas(el5)).mis, '2026-12-05').accion).toEqual({ label: 'Ver el horario', href: '/?dia=2026-12-10' });
@@ -990,7 +1001,7 @@ describe('cancelar', () => {
     expect(await cancelarEnLaApp(db, sofia, { bookingId: x.bookingId, expected: 'a_tiempo' }, el23)).toEqual({ kind: 'a_tiempo' });
     expect(await paquete(a)).toMatchObject({ saldo: 12, expiresOn: '2026-12-23' });
     const v = await pantallas(el23);
-    expect(v.tarjetas[0]).toMatchObject({ num: 12, sub: 'de 12 · Vence el miércoles 23', urge: 'Vence hoy', verPaquetes: true });
+    expect(v.tarjetas[0]).toMatchObject({ num: 12, de: 'de 12', fecha: 'Vence el miércoles 23', urge: 'Vence hoy', verPaquetes: true });
     expect(v.boleto).toMatchObject({ big: 12, sub: 'de 12 · ', acento: 'vence hoy' });
     // Y a las 12:05 AM ya venció con sus 12.
     const v24 = await pantallas(at('2026-12-24', '00:05'));
@@ -1024,7 +1035,7 @@ describe('la fila en las tarjetas', () => {
     expect(v.boleto).toMatchObject({ big: 3, estado: { texto: 'Pausa aceptada' }, despues: 'Después: Paquete 12 clases' });
     v = await cuadra(at('2026-12-02', '10:00'));
     expect(v.tarjeta).toMatchObject({ big: 15, title: 'clases, en pausa', sub: 'Sigue el 6 dic', copo: true, apagado: true });
-    expect(v.tarjetas[0]).toMatchObject({ num: 3, pausa: { estado: 'En pausa' } });
+    expect(v.tarjetas[0]).toMatchObject({ num: 3, fecha: 'En pausa' });
     expect(v.tarjetas[0].despues).toHaveLength(1);
     await liftFreeze(db, alumna(sofia), { studentId: sofia, requestId: p }, at('2026-12-03', '10:00'));
     expect(await paquete(a)).toMatchObject({ expiresOn: '2026-12-25' });
@@ -1133,7 +1144,7 @@ describe('la fila en las tarjetas', () => {
     expect(v.boleto).toMatchObject({ big: 12, sub: 'de 12 · vence 23 dic', acento: null, despues: 'Después: Paquete 3 clases' });
     expect(v.tarjeta).toMatchObject({ big: 15, sub: 'en 2 paquetes', acento: null });
     expect(v.cuenta).toEqual({ big: 15, title: 'clases te quedan', sub: 'vence 23 dic' });
-    expect(v.tarjetas[0]).toMatchObject({ id: a, sub: 'de 12 · Vence el 23 dic', urge: null });
+    expect(v.tarjetas[0]).toMatchObject({ id: a, de: 'de 12', fecha: 'Vence el 23 dic', urge: null });
   });
 });
 

@@ -475,6 +475,90 @@ test.describe('Quitar la pausa: dos paquetes, cada uno con su pausa', () => {
     await revisarAccesibilidad(page);
   });
 
+  // D-63: en Mis clases mandan las clases. `quita-dos`: el de 8, con su pausa por empezar; el de 12, en pausa desde hoy.
+  test('en pausa: «En pausa» en el lugar de «Vence el…» y, en celular, «Sigue el…» con su botón en un renglón de menos de 80 px', async ({ page }) => {
+    const compu = esComputadora(page);
+    for (const width of compu ? [1440] : [390, 360, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await visit(page, '/mis-clases');
+      await expect(page.getByText('En pausa', { exact: true }).filter({ visible: true })).toHaveCount(1);
+      const sigue = page.getByText(/^Sigue el [a-záéíóú]+ \d+ de [a-z]+\.$/).filter({ visible: true });
+      await expect(sigue).toHaveCount(1);
+      if (compu) continue;
+      const boton = page.getByRole('link', { name: 'Quitar la pausa' }).filter({ visible: true }).nth(1);
+      const [s, b] = [(await sigue.boundingBox())!, (await boton.boundingBox())!];
+      expect(b.x, `a ${width}: el botón a la derecha`).toBeGreaterThanOrEqual(s.x + s.width);
+      expect(Math.abs(s.y + s.height / 2 - (b.y + b.height / 2))).toBeLessThanOrEqual(1);
+      expect(b.height).toBeGreaterThanOrEqual(44);
+      expect((await sigue.locator('xpath=..').boundingBox())!.height, `a ${width}: el renglón`).toBeLessThan(80);
+    }
+  });
+
+  test('«Tus paquetes» en computadora: columna de 280 a todo ancho, la tarjeta compacta y nada cortado', async ({ page }) => {
+    test.skip(!esComputadora(page), 'La columna solo existe en computadora');
+    for (const width of [1440, 1280, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      await visit(page, '/mis-clases');
+      const columna = page.getByRole('complementary', { name: 'Tus paquetes' });
+      await expect(columna.getByRole('heading', { name: 'Tus paquetes' })).toBeVisible();
+      expect((await columna.boundingBox())!.width, `a ${width}`).toBe(280);
+      const m = await columna.evaluate((a) => {
+        const tarjetas = [...a.querySelectorAll('section')];
+        const pie = tarjetas[0].querySelector('a')!.getBoundingClientRect();
+        const frases = [...a.querySelectorAll('section b')].filter((b) => /^clases te/.test(b.textContent!));
+        return {
+          tarjetas: tarjetas.map((t) => Math.round(t.getBoundingClientRect().width)),
+          pie: Math.round(pie.height),
+          fichas: [...a.querySelectorAll('section [role=img] i')].every((i) => i.getBoundingClientRect().width === 18),
+          // Cada «clases te quedan» en un solo renglón, también junto a «12».
+          renglones: frases.map((b) => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size; }),
+          corta: [a, ...tarjetas].some((t) => t.scrollWidth > t.clientWidth),
+        };
+      });
+      expect(m, `a ${width}`).toEqual({ tarjetas: [232, 232], pie: 44, fichas: true, renglones: [1, 1], corta: false });
+      await expect(columna.getByText('Paquete 12 clases', { exact: true })).toBeVisible();
+    }
+    await revisarAccesibilidad(page);
+  });
+
+  // La letra más grande del aparato o del navegador: lo que no cabe baja de renglón, no se corta ni se encima.
+  test('con la letra al 150 %, las tarjetas del paquete no cortan nada', async ({ page }) => {
+    for (const width of esComputadora(page) ? [1440, 1024] : [390, 360]) {
+      await page.setViewportSize({ width, height: 900 });
+      await visit(page, '/mis-clases');
+      await page.addStyleTag({ content: 'html{font-size:150%!important}' });
+      const fuera = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('section')]
+          .filter((s) => s.offsetWidth > 0 && /Quitar la pausa/.test(s.textContent ?? ''))
+          .flatMap((s) => {
+            const caja = s.getBoundingClientRect();
+            return [...s.querySelectorAll<HTMLElement>('a,b,p,span,i')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && (r.right > caja.right + 0.5 || r.left < caja.left - 0.5); }).map((e) => e.textContent);
+          }),
+      );
+      expect(fuera, `a ${width}`).toEqual([]);
+    }
+  });
+
+  // B7: en celular, en dos renglones parejos; en la ventana de tableta, en uno.
+  test('«¿Quitamos la pausa?» va en dos renglones en celular', async ({ page }) => {
+    test.skip(esComputadora(page), 'La hoja de celular');
+    await visit(page, '/mis-clases');
+    await page.getByRole('link', { name: 'Quitar la pausa' }).filter({ visible: true }).nth(1).click();
+    const titulo = page.getByRole('dialog').getByRole('heading', { name: '¿Quitamos la pausa?' });
+    for (const [width, cuantos] of [[390, 2], [360, 2], [768, 1]] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(titulo).toBeVisible();
+      const anchos = await titulo.evaluate((h) => {
+        const r = document.createRange();
+        r.selectNodeContents(h);
+        return [...r.getClientRects()].map((q) => q.width);
+      });
+      expect(anchos, `a ${width}`).toHaveLength(cuantos);
+      // Parejos: ninguna palabra sola.
+      expect(Math.min(...anchos) / Math.max(...anchos)).toBeGreaterThan(0.6);
+    }
+  });
+
   // C8 (mis-clases-6): a 360 «Tu paquete está en pausa» llegaba a 2 px de la ✕. Como el título (E8), deja 48 px por lado
   // en celular y, si no cabe, baja a dos renglones parejos.
   test('«¿Quitamos la pausa?» a 360 y 390: el renglón chico deja aire a la ✕', async ({ page }) => {

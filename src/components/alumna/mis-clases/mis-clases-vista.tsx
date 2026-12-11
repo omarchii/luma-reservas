@@ -74,6 +74,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
   // También para las filas de la lista de espera (2e-espera), que traen lo mismo.
   const coachDe = (c: Pick<MiClase, 'coachId' | 'coachName'>) => coaches.find((x) => x.id === c.coachId) ?? { short: c.coachName.split(' ')[0], photo: null };
   const paquetes = paquetesVista(mis, today);
+  const tuPaquete = paquetes.length > 1 ? 'Tus paquetes' : 'Tu paquete';
   const sin = vacio(mis, today);
   const h = mis.reglas.cancelarHoras;
   const [primera, ...resto] = mis.proximas;
@@ -88,28 +89,32 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
     <>
       <AppColumns
         railDesktopOnly
-        railLabel="Tu paquete"
+        railCompacto="siempre"
+        railLabel={tuPaquete}
         rail={
           <>
             {paquetes.length > 0 ? (
-              <div className="flex flex-col gap-2">
-                <h2 className={cn(ET, 'font-sans')}>Tu paquete</h2>
-                {paquetes.map((p) => (
-                  <PaqueteColumna key={p.id} v={p} onAviso={avisarTarjeta} />
-                ))}
-              </div>
+              <>
+                <h2 className={cn(ET, 'font-sans')}>{tuPaquete}</h2>
+                {/* 12 px entre tarjetas; con tres a 1280 la última queda bajo la pantalla y la página se recorre. */}
+                <div className="flex flex-col gap-3">
+                  {paquetes.map((p) => (
+                    <PaqueteColumna key={p.id} v={p} onAviso={avisarTarjeta} />
+                  ))}
+                </div>
+              </>
             ) : null}
             {/* `.notas` (`NOTAS_PC`): una línea fina arriba, otra abajo y otra entre las dos; el ícono y el texto chico. La
                 de la lista de espera (2e-espera) solo si está en alguna. */}
             <ul className="flex flex-col border-y border-(--a-hair)">
               <li className="flex items-start gap-3 py-3 text-sm leading-[1.4] text-(--a-txt2)">
                 <ArrowLeftRight aria-hidden className="mt-px size-[18px] shrink-0 text-ink" />
-                {notaCambia(h)}
+                <span className="min-w-0 text-balance">{notaCambia(h)}</span>
               </li>
               {mis.espera.length > 0 ? (
                 <li className="flex items-start gap-3 border-t border-(--a-hair) py-3 text-sm leading-[1.4] text-(--a-txt2)">
                   <Users aria-hidden className="mt-px size-[18px] shrink-0 text-ink" />
-                  Anotarte en una lista de espera no usa clases.
+                  <span className="min-w-0 text-balance">Anotarte en una lista de espera no usa clases.</span>
                 </li>
               ) : null}
             </ul>
