@@ -6,6 +6,7 @@ import { UserFacingError } from '@/lib/errors';
 import { candadoDelDia } from './class-move';
 import { SIN_MARCA, actorId, addMovement, assertStudio, classLabel, inBookingTx, lockClass, lockClasses, lockStudentRow, notifyStudent, packageOf, type ClassRow, type StudioActor } from './core';
 import { quitarMetasQueYaNoTiene } from './attendance';
+import { alCancelarLaClase } from './decide';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { getBookingRules } from './rules';
@@ -37,6 +38,8 @@ export const PARTE_NO_VALE = 'Revisa qué parte del día.';
  * Una clase que no se dio se cancela también ya terminada, aunque el reloj ya la haya cerrado, hasta que acaba ese día de
  * Cancún (decisión del usuario, 2026-12-06; casos de Fable del panel, 1): regresa la clase a todas, también a las que el
  * reloj ya pasó a tomada o falta. Al día siguiente, «Esta clase ya terminó.».
+ * `reason` es lo que el equipo escribió para las alumnas («Qué les decimos»): va en su aviso. Regresa cuántas reservas
+ * regresaron y a cuántas alumnas distintas se avisó (una canceló tarde sin que le costara: no se le avisa).
  */
 export async function cancelClass(
   db: Db,
@@ -44,7 +47,7 @@ export async function cancelClass(
   input: { classId: string; reason?: string },
   now: Date,
   alGuardar?: (tx: Tx, cls: ClassRow) => Promise<void>,
-): Promise<{ returned: number }> {
+): Promise<{ returned: number; avisadas: number }> {
   assertStudio(actor, 'No encontramos esa clase.');
   return inBookingTx(db, async (tx) => {
     const cls = await lockClass(tx, input.classId);
@@ -54,7 +57,7 @@ export async function cancelClass(
     if (terminada && studioDate(now) !== cls.localDate) throw new UserFacingError('Esta clase ya terminó.');
     const r = await cancelClassInTx(tx, actor, cls, input.reason, now, 'clase');
     await alGuardar?.(tx, cls);
-    return r;
+    return { returned: r.returned, avisadas: r.avisadas.length };
   });
 }
 
@@ -63,7 +66,8 @@ export async function cancelClass(
  * Lo usan `cancelClass` (`clase`), `closeDay` (la parte que se cerró) y el horario de siempre (`horario`, tarea 12): quien
  * llama bloquea antes las clases y revisa. Las reservas que el reloj ya pasó a tomada o falta (una clase que no se dio:
  * casos de Fable del panel, 1) regresan igual que las en pie. Guarda quién la canceló (null si fue el sistema) y cómo,
- * para pintarla en la semana y para volver a abrir.
+ * para pintarla en la semana y para volver a abrir. `reason` se guarda y va en el aviso de las alumnas, menos si la quitó un
+ * horario nuevo: ese motivo no lo escribió nadie para ellas. `avisadas`: las alumnas a las que se avisó, cada una una vez.
  */
 export async function cancelClassInTx(
   tx: Tx,
@@ -72,7 +76,8 @@ export async function cancelClassInTx(
   reason: string | undefined,
   now: Date,
   origen: CancelOrigen,
-): Promise<{ returned: number }> {
+): Promise<{ returned: number; avisadas: string[] }> {
+  const mensaje = origen === 'horario' ? undefined : reason;
   await tx
     .update(classSession)
     .set({ status: 'cancelada', cancelledAt: now, cancelReason: reason?.trim() || null, cancelledBy: actorId(actor), cancelOrigen: origen })
@@ -114,27 +119,31 @@ export async function cancelClassInTx(
             .where(and(inArray(packageAdjustment.bookingId, perdidas), eq(packageAdjustment.kind, 'devolver'), isNull(packageAdjustment.undoneAt)))
         ).map((d) => d.bookingId),
   );
+  const paquetesTarde = new Map<string, Awaited<ReturnType<typeof packageOf>>>();
+  for (const b of tarde) paquetesTarde.set(b.id, await packageOf(tx, b.packageId));
+  const tardeGastaDia = tarde.length > 0 && (await getBookingRules(tx)).ilimitadoTardeGastaDia;
+  // A quién se avisa: la misma regla con la que el panel lo anuncia antes de cancelar. Un solo aviso por alumna: si tenía
+  // una en pie, el de siempre; si no, uno de «cancelaste tarde» aunque la haya cancelado tarde más de una vez (revisiones
+  // del 2026-12-05). Con Ilimitado y el ajuste apagado, cancelar tarde no le gastó el día: no hay nada que decirle.
+  const { avisos } = alCancelarLaClase(
+    [...rows, ...tarde].map((b) => ({ id: b.id, studentId: b.studentId, status: b.status, ilimitado: paquetesTarde.get(b.id)?.classes === null, devuelta: devueltas.has(b.id) })),
+    tardeGastaDia,
+  );
+  const conAviso = new Set(avisos.map((b) => b.id));
   for (const b of rows) {
     await tx.update(booking).set({ status: 'cancelada', cancelledAt: now, updatedAt: now, ...SIN_MARCA }).where(eq(booking.id, b.id));
     if (!devueltas.has(b.id)) {
       await addMovement(tx, actor, { pkg: await packageOf(tx, b.packageId), studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
     }
-    await notifyStudent(tx, b.studentId, notices.claseCancelada(b.id, label));
+    if (conAviso.has(b.id)) await notifyStudent(tx, b.studentId, notices.claseCancelada(b.id, label, mensaje));
   }
-  // Un solo aviso por alumna en esta clase: si tenía una en pie, el de siempre; si no, uno de «cancelaste tarde» aunque
-  // la haya cancelado tarde más de una vez (revisiones del 2026-12-05). Lo de cada cancelada tarde se regresa igual.
-  const avisadas = new Set(rows.map((b) => b.studentId));
-  const tardeGastaDia = tarde.length > 0 && (await getBookingRules(tx)).ilimitadoTardeGastaDia;
   for (const b of tarde) {
     await tx.update(booking).set({ status: 'cancelada', updatedAt: now, ...SIN_MARCA }).where(eq(booking.id, b.id));
-    const pkg = await packageOf(tx, b.packageId);
+    const pkg = paquetesTarde.get(b.id)!;
+    // Lo de cada cancelada tarde se regresa, con o sin aviso.
     if (!devueltas.has(b.id)) await addMovement(tx, actor, { pkg, studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
-    // Con Ilimitado y el ajuste apagado, cancelar tarde no le gastó el día: no hay nada que decirle. Si volvió a
-    // reservar esta misma clase, ya le llegó el aviso de siempre: uno solo (revisión del 2026-12-05, decidido por el
-    // usuario); lo de la cancelada tarde se le regresa igual, sin otro aviso.
-    if (!avisadas.has(b.studentId) && (pkg.classes !== null || tardeGastaDia)) {
-      avisadas.add(b.studentId);
-      await notifyStudent(tx, b.studentId, notices.claseCanceladaTarde(b.id, cls.localDate, studioTime(cls.startsAt), pkg.classes === null));
+    if (conAviso.has(b.id)) {
+      await notifyStudent(tx, b.studentId, notices.claseCanceladaTarde(b.id, cls.localDate, studioTime(cls.startsAt), pkg.classes === null, mensaje));
     }
   }
   // A quien el reloj ya le había contado esta clase como tomada, se le quitan de la bandeja las metas que ya no tiene
@@ -150,7 +159,7 @@ export async function cancelClassInTx(
     .where(and(eq(waitlistEntry.classId, cls.id), inArray(waitlistEntry.status, ['esperando', 'ofrecida'])));
   // A la coach de la clase, en la campana (spec del panel, parte 2, sección 7); `closeDay` pasa por aquí con cada clase.
   await avisarCoach(tx, { tipo: 'cancelada', cls }, actorId(actor));
-  return { returned: rows.length + tarde.length };
+  return { returned: rows.length + tarde.length, avisadas: avisos.map((b) => b.studentId) };
 }
 
 const CLASE_YA_EMPEZO = 'Alguna de esas clases ya empezó, ya no está o no es de esa parte del día. Carga otra vez el día.';
@@ -184,14 +193,15 @@ async function lockElDia(tx: Tx, date: string): Promise<ClassRow[]> {
  * bloquean las clases del día; luego las alumnas. Así una clase que otra operación crea ese día a la vez (el horario de
  * siempre) o ya está y se cierra, o se crea después y ve el día cerrado (encontrado con Postgres real, casos 24 de la
  * tarea 16 del plan del panel; M7 de la revisión de la tarea 12).
+ * `avisadas`: a cuántas alumnas distintas se avisó (la que tenía dos clases ese día recibe dos avisos y cuenta una vez).
  */
 export async function closeDay(
   db: Db,
   actor: StudioActor,
   input: { date: string; classIds?: string[]; reason?: string; parte?: ParteDelDia },
   now: Date,
-  alGuardar?: (tx: Tx, r: { classes: string[]; returned: number }) => Promise<void>,
-): Promise<{ classes: string[]; returned: number }> {
+  alGuardar?: (tx: Tx, r: { classes: string[]; returned: number; avisadas: number }) => Promise<void>,
+): Promise<{ classes: string[]; returned: number; avisadas: number }> {
   assertStudio(actor, 'No encontramos ese día.');
   if (!isRealDate(input.date)) throw new UserFacingError('Revisa la fecha.');
   if (input.date < studioDate(now)) throw new UserFacingError('Ese día ya pasó.');
@@ -237,10 +247,15 @@ export async function closeDay(
       .where(and(inArray(booking.classId, bloqueadas), inArray(booking.status, ['reservada', 'cancelada_tarde'])));
     for (const id of alumnas.map((a) => a.id).sort()) await lockStudentRow(tx, id);
     let returned = 0;
-    for (const c of classes.values()) returned += (await cancelClassInTx(tx, actor, c, input.reason, now, parte)).returned;
+    const avisadas = new Set<string>();
+    for (const c of classes.values()) {
+      const r = await cancelClassInTx(tx, actor, c, input.reason, now, parte);
+      returned += r.returned;
+      for (const id of r.avisadas) avisadas.add(id);
+    }
     // Se bloquean y cancelan por id (el orden de los candados); a la pantalla se le dan por hora, como se leen en el día.
     const porHora = [...classes.values()].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime()).map((c) => c.id);
-    const r = { classes: porHora, returned };
+    const r = { classes: porHora, returned, avisadas: avisadas.size };
     await alGuardar?.(tx, r);
     return r;
   });

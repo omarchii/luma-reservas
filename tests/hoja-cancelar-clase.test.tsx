@@ -1,0 +1,181 @@
+import type { ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+/*
+ * Sin navegador no hay quien vuelva a pintar: aquí los ganchos de la hoja guardan su valor entre un pintado y otro (por
+ * orden, como React), los efectos corren al pintar y la transición se espera con `tocar`.
+ */
+const react = vi.hoisted(() => ({ celdas: [] as unknown[], i: 0, enCurso: Promise.resolve() as Promise<unknown>, botones: [] as { texto: string; onClick?: () => void }[] }));
+vi.mock('react', async (original) => {
+  const celda = (inicial: () => unknown) => {
+    const k = react.i++;
+    if (!(k in react.celdas)) react.celdas[k] = inicial();
+    return k;
+  };
+  return {
+    ...(await original<typeof import('react')>()),
+    useState: (v: unknown) => {
+      const k = celda(() => v);
+      return [react.celdas[k], (n: unknown) => (react.celdas[k] = n)];
+    },
+    useRef: (v: unknown) => react.celdas[celda(() => ({ current: v }))],
+    useEffect: (f: () => void) => void f(),
+    useTransition: () => [false, (f: () => Promise<void>) => (react.enCurso = f())],
+  };
+});
+vi.mock('@/app/panel/clases/actions', () => ({ cancelarClaseAction: vi.fn() }));
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => router }));
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
+vi.mock('@/components/panel/listo', () => ({ avisarListo: vi.fn() }));
+vi.mock('@/components/ui/button', () => ({
+  Button: ({ children, onClick }: { children: ReactNode; onClick?: () => void }) => {
+    react.botones.push({ texto: [children].flat(3).filter((x) => typeof x === 'string').join(''), onClick });
+    return <button type="button">{children}</button>;
+  },
+}));
+// La hoja sale en un portal, que sin navegador no se pinta: se pinta su cuerpo, el de verdad.
+vi.mock('@/components/panel/hoja-d33', async (original) => {
+  const d33 = await original<typeof import('@/components/panel/hoja-d33')>();
+  return { ...d33, HojaD33: d33.CuerpoHojaD33 };
+});
+
+import { toast } from 'sonner';
+import { cancelarClaseAction } from '@/app/panel/clases/actions';
+import { Contexto, type ContextoDeClases } from '@/app/panel/clases/contexto';
+import { HojaCancelarClase } from '@/app/panel/clases/hoja-cancelar-clase';
+import { avisarListo } from '@/components/panel/listo';
+import type { ClaseEquipo, LugarEquipo } from '@/lib/equipo/dia';
+import { SERVER_ERROR } from '@/lib/messages';
+
+const accion = vi.mocked(cancelarClaseAction);
+const lugar = (n: number, tomado: boolean): LugarEquipo => ({
+  reformer: { id: `rf${n}`, number: n, label: `${n}` },
+  apartado: false,
+  reserva: tomado
+    ? { id: `b${n}`, alumna: { id: `s${n}`, name: `A${n}`, lastName: 'X' }, status: 'reservada', attendance: null, marcas: { sinClases: false, venceEseDia: false }, salud: null, notaAlumna: null }
+    : null,
+});
+/** Una clase con esas alumnas con lugar y lo que pasaría si se cancela. */
+const clase = (conLugar: number, siSeCancela: ClaseEquipo['siSeCancela']): ClaseEquipo => ({
+  id: 'k1', localDate: '2026-12-09', time: '08:00', startsAt: new Date('2026-12-09T13:00:00Z'), durationMinutes: 50, status: 'programada', terminada: false,
+  cancelReason: null, cancelada: null, movidaDe: null, coach: { id: 'c1', name: 'Andrea', short: 'Andrea', first: 'Andrea', photo: null }, ocupados: conLugar,
+  lugares: [1, 2, 3, 4, 5].map((n) => lugar(n, n <= conLugar)), nota: null, fila: [], ofreceLugar: false, siSeCancela,
+  acceso: { ver: true, esSuya: false, pasarLista: false, corregirLista: false, salud: false, nota: true, cancelar: true, mover: true, cambiarCoach: true, reservar: true, entrega: true },
+});
+const dos = clase(2, { avisadas: ['s1', 's2'], regresan: 2 });
+const alCerrar = vi.fn();
+
+/** Pinta la hoja con lo que guardan sus ganchos. El texto, sin etiquetas. */
+function pinta(c = dos, open = true) {
+  react.i = 0;
+  react.botones = [];
+  const html = renderToStaticMarkup(
+    <Contexto value={{ ventana: { hoy: '2026-12-09' } } as ContextoDeClases}>
+      <HojaCancelarClase hoja={{ tipo: 'cancelar-clase', clase: c }} open={open} onOpenChange={alCerrar} />
+    </Contexto>,
+  );
+  return { html, texto: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), error: /role="alert".*?<span>(.*?)<\/span>/.exec(html)?.[1] ?? null };
+}
+/** Toca un botón de los recién pintados, espera a que conteste y vuelve a pintar. */
+async function tocar(texto: string, c = dos) {
+  react.botones.find((b) => b.texto === texto)!.onClick!();
+  await react.enCurso;
+  return pinta(c);
+}
+const SI = 'Sí, cancelar la clase';
+const sinRespuesta = () => accion.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  react.celdas = [];
+  react.enCurso = Promise.resolve();
+});
+
+describe('a quiénes se avisa y qué regresa', () => {
+  it('con la que canceló tarde: el total del aviso la cuenta; las que se quedan sin clase, no', () => {
+    const { texto } = pinta(clase(2, { avisadas: ['s1', 's2', 's9'], regresan: 3 }));
+    expect(texto).toContain('2 alumnas se quedan sin esta clase');
+    expect(texto).toContain('3 reservas se les regresan');
+    expect(texto).toContain('Les avisamos a las 3; una canceló tarde.');
+  });
+  it('solo queda una que canceló tarde: se le puede escribir', () => {
+    const { texto } = pinta(clase(0, { avisadas: ['s9'], regresan: 1 }));
+    expect(texto).not.toContain('sin esta clase');
+    expect(texto).toContain('1 reserva se le regresa');
+    expect(texto).toContain('Le avisamos a la que canceló tarde.');
+    expect(texto).toContain('Escribirles un mensaje');
+  });
+  it('nada que regresar no se cuenta; sin nadie, ni aviso ni mensaje', () => {
+    expect(pinta(clase(1, { avisadas: ['s1'], regresan: 0 })).texto).not.toContain('regresa');
+    react.celdas = [];
+    const { texto } = pinta(clase(0, { avisadas: [], regresan: 0 }));
+    expect(texto).not.toMatch(/avisamos|regresa|sin esta clase|Escribir/);
+    expect(texto).toContain(SI);
+  });
+});
+
+describe('al cancelar', () => {
+  it('sale bien: «Listo» con a cuántas avisó el servidor, y se cierra', async () => {
+    accion.mockResolvedValueOnce({ ok: true, data: { returned: 4, avisadas: 3 } });
+    pinta();
+    await tocar(SI);
+    expect(avisarListo).toHaveBeenCalledWith('Listo. Se canceló la clase de las 8:00 AM y les avisamos a las 3 alumnas.');
+    expect(alCerrar).toHaveBeenCalledWith(false);
+  });
+
+  it('sin respuesta, reintento y «ya estaba cancelada»: fue el primero, «Listo»', async () => {
+    sinRespuesta();
+    pinta();
+    expect((await tocar(SI)).error).toBe('No se pudo cancelar. Revisa tu internet y vuelve a intentar.');
+    expect(alCerrar).not.toHaveBeenCalled();
+    accion.mockResolvedValueOnce({ ok: false, message: 'Esta clase ya estaba cancelada.' });
+    expect((await tocar(SI)).error).toBeNull();
+    expect(avisarListo).toHaveBeenCalledWith('Listo. Se canceló la clase de las 8:00 AM.');
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    expect(alCerrar).toHaveBeenCalledWith(false);
+  });
+
+  it('ya la canceló otra persona: el error, y la pantalla de atrás se vuelve a leer', async () => {
+    accion.mockResolvedValueOnce({ ok: false, message: 'Esta clase ya estaba cancelada.' });
+    pinta();
+    expect((await tocar(SI)).error).toBe('Esta clase ya estaba cancelada.');
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    expect(avisarListo).not.toHaveBeenCalled();
+    expect(alCerrar).not.toHaveBeenCalled();
+  });
+
+  it('si falla el servidor, nadie recibió aviso; pero tras un intento sin respuesta ya no se dice', async () => {
+    accion.mockResolvedValue({ ok: false, message: SERVER_ERROR });
+    pinta();
+    expect((await tocar(SI)).error).toBe('No se pudo cancelar y nadie recibió aviso. Vuelve a intentar.');
+    sinRespuesta();
+    await tocar(SI);
+    expect((await tocar(SI)).error).toBe('No se pudo cancelar. Vuelve a intentar.');
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it('tras un intento sin respuesta, el mensaje ya no cambia: pudo haberles llegado', async () => {
+    pinta();
+    expect((await tocar('Escribirles un mensaje')).html).toContain('<textarea');
+    accion.mockResolvedValueOnce({ ok: false, message: SERVER_ERROR });
+    expect((await tocar(SI)).html).not.toMatch(/readonly/i);
+    sinRespuesta();
+    const { html } = await tocar(SI);
+    expect(html).toMatch(/<textarea[^>]*readonly/i);
+    expect(html).toContain('Qué les decimos');
+  });
+
+  it('si la cerraron mientras guardaba, sale en un aviso, también sin prometer de más', async () => {
+    sinRespuesta();
+    pinta();
+    await tocar(SI);
+    accion.mockResolvedValueOnce({ ok: false, message: SERVER_ERROR });
+    react.botones.find((b) => b.texto === SI)!.onClick!();
+    pinta(dos, false);
+    await react.enCurso;
+    expect(toast.error).toHaveBeenCalledWith('No se pudo cancelar la clase de las 8:00 AM. Vuelve a intentar.');
+    expect(alCerrar).not.toHaveBeenCalled();
+  });
+});

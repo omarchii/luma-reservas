@@ -44,6 +44,7 @@ const {
 const { contarPausasAction, contestarPausaAction, pausasAction } = await import('@/app/panel/pausas/actions');
 const { enteradaAction, inicioSeccionAction, noSeEnteroAction, yaSeEnteroAction } = await import('@/app/panel/inicio/actions');
 const { MOTIVO_MAX, permisosParaLeer } = await import('@/lib/equipo/sesion');
+const { MAX_MENSAJE } = await import('@/lib/panel/clases/cancelar-clase');
 
 let db: Db;
 let studio: Studio;
@@ -78,7 +79,7 @@ describe('acciones del panel de clases', () => {
   it('guardar usa la cuenta real con sus permisos; en «Ver como» no guarda', async () => {
     const gerencia = await makeMember(db, { role: 'duena' });
     await entra(gerencia);
-    expect(await cancelarClaseAction({ classId: cls })).toMatchObject({ ok: true, data: { returned: 5 } });
+    expect(await cancelarClaseAction({ classId: cls })).toMatchObject({ ok: true, data: { returned: 5, avisadas: 5 } });
     const otra = await makeClass(db, studio, DIA, '19:00');
     const recepcion = await makeMember(db, { role: 'recepcion' });
     await entra(gerencia, recepcion);
@@ -184,6 +185,8 @@ describe('acciones del panel de clases', () => {
 
   it('el motivo de cancelar una clase tiene tope de MOTIVO_MAX letras (un emoji cuenta una)', async () => {
     expect(MOTIVO_MAX).toBe(140);
+    // El mismo tope que cuenta la pantalla («Qué les decimos»): lo que deja escribir, entra.
+    expect(MAX_MENSAJE).toBe(MOTIVO_MAX);
     await entra(await makeMember(db, { role: 'duena' }));
     const largo = { ok: false, message: `Es muy largo. Usa hasta ${MOTIVO_MAX} letras.`, field: 'reason' };
     expect(await cancelarClaseAction({ classId: cls, reason: '🌧'.repeat(MOTIVO_MAX + 1) })).toEqual(largo);
@@ -199,7 +202,7 @@ describe('acciones del panel de clases', () => {
     const nueve = await makeClass(db, studio, DIA, '09:00');
     await entra(await makeMember(db, { role: 'duena' }));
     const r = await cerrarDiaAction({ date: DIA, reason: '' });
-    expect(r).toMatchObject({ ok: true, data: { classes: [ocho, nueve, cls], returned: 5 } });
+    expect(r).toMatchObject({ ok: true, data: { classes: [ocho, nueve, cls], returned: 5, avisadas: 5 } });
     expect((await claseRow(cls)).cancelReason).toBeNull();
   });
 
