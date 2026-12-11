@@ -973,6 +973,15 @@ async function main() {
         }
         if (!conLugar && !diasSinLugar.includes(d)) diasSinLugar.push(d);
       }
+
+      // Ya terminada, pero de hoy: una clase de Angelia que el reloj ya cerró (`closedAt`: vale a cualquier hora, también
+      // pasada la medianoche). Su lista la marca la coach con «Llegó | Faltó» (Vera) y la corrige Gerencia (Zulma), sin tocar
+      // `pasado`, que B6 cuenta. Va después de lo de arriba: no mueve la hora de ninguna otra.
+      const acabo = await libreC(new Date(Math.max(ahora.getTime() - 75 * 60_000, instanteC(hoy, '00:00').getTime())));
+      const terminada = await claseC(acabo, angeliaC);
+      await db.update(classSession).set({ closedAt: ahora }).where(eq(classSession.id, terminada));
+      for (const [i, name] of ['Vera', 'Zulma'].entries()) await directaC(await alumnaC(name), terminada, i, 'tomada');
+      clasesJson.terminada = datoDeClase(terminada, acabo);
     }
     mkdirSync('tests/e2e/.auth', { recursive: true });
     writeFileSync('tests/e2e/.auth/espera.json', JSON.stringify(casos));

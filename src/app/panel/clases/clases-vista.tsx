@@ -3,12 +3,13 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { ConLado } from '@/components/kit/con-lado';
+import { pedirSalir } from '@/components/kit/guardar';
 import { useHijaAbierta } from '@/components/shell/hija-abierta';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import type { SemanaEquipo } from '@/lib/equipo/semana';
 import { nombreDeClase, tituloDeClases } from '@/lib/panel/clases/dia';
 import { alAbrirClase, alCerrarClase, hrefClases, lunesDe, type DireccionClases } from '@/lib/panel/clases/direccion';
-import { limitesDeLectura } from '@/lib/panel/clases/reloj';
+import { claseQueSeVe, limitesDeLectura } from '@/lib/panel/clases/reloj';
 import type { VentanaDeDias } from '@/lib/panel/clases/ventana';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { DiasCelular } from './dias-celular';
@@ -56,10 +57,21 @@ export function ClasesVista({ direccion, ventana, permisos: lista, dia, clase, s
     setDestino(a);
     empezar(navegar);
   };
-  const ir = (d: Partial<DireccionClases>) => viajar({ dia: d.dia }, () => router.push(hrefClases(d), { scroll: false }));
+  // Con la nota a medias, primero se pregunta («¿Salir sin guardar?»); `cerrarClase` no, que ya viene de ahí (la ✕, el gesto
+  // y «dónde estás» preguntan antes de llamarla).
+  const alSalir = (salir: () => void) => {
+    if (!pedirSalir(salir)) salir();
+  };
+  const ir = (d: Partial<DireccionClases>) => alSalir(() => viajar({ dia: d.dia }, () => router.push(hrefClases(d), { scroll: false })));
   const enSemana = direccion.vista === 'semana';
   const conClase = !enSemana && clase !== null;
-  const abierta = conClase && clase.ok ? clase.data : null;
+  // Si falla volver a leer la misma clase, se queda la que ya se veía, con lo que tenga a medias, y se vuelve a pedir cada minuto
+  // hasta que conteste (`limites`, abajo).
+  const [previa, setPrevia] = useState(() => claseQueSeVe(conClase ? clase : null, direccion.clase, null, leido));
+  const vista = claseQueSeVe(conClase ? clase : null, direccion.clase, previa, leido);
+  if (vista !== previa) setPrevia(vista);
+  const abierta = vista?.clase ?? null;
+  const deAntes = abierta !== null && !clase?.ok;
   // Contrato de A5 (madre, «Cómo funciona», punto 4): la clase vive en la dirección. Si se abrió desde el día en esta visita
   // (push), cerrar es `router.back()`; si se llegó directo (un aviso, el Inicio), `replace` al día. Así la ✕, el gesto, el
   // primer paso de «dónde estás» y Atrás dejan lo mismo, el día, sin una entrada de más.
@@ -71,11 +83,14 @@ export function ClasesVista({ direccion, ventana, permisos: lista, dia, clase, s
     if (!conClase) abiertaAqui.current = null; // ya cerrada (también con Atrás)
   }, [conClase]);
   const abrirClase = (id: string) => {
-    const href = hrefClases({ dia: direccion.dia, clase: id });
-    const { como, aqui } = alAbrirClase({ aqui: abiertaAqui.current, abierta: enPantalla, nueva: id });
-    abiertaAqui.current = aqui;
-    if (enPantalla === null) recordarElDia();
-    viajar({ clase: id }, () => router[como](href, { scroll: false }));
+    if (id === abierta?.id && !yendo) return; // ya está a la vista: no hay a dónde ir ni qué preguntar
+    alSalir(() => {
+      const href = hrefClases({ dia: direccion.dia, clase: id });
+      const { como, aqui } = alAbrirClase({ aqui: abiertaAqui.current, abierta: enPantalla, nueva: id });
+      abiertaAqui.current = aqui;
+      if (enPantalla === null) recordarElDia();
+      viajar({ clase: id }, () => router[como](href, { scroll: false }));
+    });
   };
   const cerrarClase = () => {
     const como = alCerrarClase({ aqui: abiertaAqui.current, abierta: enPantalla });
@@ -91,8 +106,11 @@ export function ClasesVista({ direccion, ventana, permisos: lista, dia, clase, s
   );
   const ahora = useAhora(leido);
   // Al terminar una clase, al abrir la lista de una suya y a medianoche, lo que contestó el servidor deja de valer: se vuelve a leer una vez.
-  const limites = useMemo(() => limitesDeLectura([...(dia.ok ? dia.data : []), ...(clase?.ok ? [clase.data] : [])], ventana), [dia, clase, ventana]);
-  const ocupar = useReleer({ limites, leido, ahora, yendo });
+  const limites = useMemo(
+    () => [...limitesDeLectura([...(dia.ok ? dia.data : []), ...(abierta ? [abierta] : [])], ventana), ...(deAntes ? [leido] : [])],
+    [dia, abierta, ventana, deAntes, leido],
+  );
+  const ocupar = useReleer({ limites, leido: deAntes && vista ? vista.leido : leido, ahora, yendo });
   return (
     <HojasDeClasesProvider contexto={{ permisos, ventana, dia: direccion.dia, titulo, ir, abrirClase, cerrarClase, yendo, yendoA: yendo && destino.dia && destino.dia !== direccion.dia ? destino.dia : null, yendoAClase: yendo && destino.clase && destino.clase !== direccion.clase ? destino.clase : null, ahora, ocupar }}>
       {enSemana && (
@@ -110,7 +128,7 @@ export function ClasesVista({ direccion, ventana, permisos: lista, dia, clase, s
         className={enSemana ? 'lg:hidden' : undefined}
         ladoLabel="La clase"
         enAngosto="sola"
-        lado={conClase ? <VistaClase clase={abierta} error={clase.ok ? null : clase.error} alCerrar={cerrarClase} /> : null}
+        lado={conClase ? <VistaClase clase={abierta} error={clase.ok || abierta ? null : clase.error} alCerrar={cerrarClase} /> : null}
       >
         <div className="lg:hidden">
           <DiasCelular dia={direccion.dia} />
