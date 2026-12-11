@@ -11,6 +11,21 @@ vi.mock('@/lib/session', () => ({ requirePanelSession: async () => null, require
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 vi.mock('@/lib/equipo/sesion', async (original) => ({ ...(await original<object>()), runEquipoRead: async () => estado.respuesta }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
+// Las piezas leen cada una lo suyo: aquí cada una deja solo su marca, para ver en qué orden las pone la página.
+vi.mock('@/app/panel/inicio/secciones', async () => {
+  const { createElement } = await import('react');
+  const marca = (id: string) => () => createElement('section', { 'data-pieza': id });
+  return {
+    SeccionTeEsperan: marca('te-esperan'),
+    SeccionHacerAlgo: marca('hacer-algo'),
+    SeccionCelebrar: marca('celebrar'),
+    SeccionClases: marca('clases'),
+    SeccionSeguimiento: marca('seguimiento'),
+    SeccionNumeros: marca('numeros'),
+    SeccionSemana: marca('semana'),
+    SeccionUltimo: marca('ultimo'),
+  };
+});
 
 const { Dia } = await import('@/app/panel/inicio/dia');
 const { FormaDelDia } = await import('@/app/panel/inicio/formas');
@@ -86,5 +101,26 @@ describe('cargando y el error del día (3)', () => {
   it('una cuenta sin ningún permiso ve su saludo y no truena', async () => {
     const h = await pinta({ ok: true, data: { saludo: { ...yo, quien: 'otro', dia: null }, permisos: [] } });
     expect(h).toContain('Buenos días, Ximena.');
+  });
+});
+
+describe('el orden de las piezas (vuelta 5 del bloque 9)', () => {
+  const orden = async (quien: 'estudio' | 'coach', permisos: PermissionKey[]) => {
+    estado.respuesta = { ok: true, data: { saludo: { ...yo, quien, dia }, permisos } };
+    const h = html(await Dia({ yo, now: NOW }));
+    return { h, piezas: [...h.matchAll(/data-pieza="([^"]+)"/g)].map((m) => m[1]) };
+  };
+  // En celular y tableta se lee de arriba abajo: el documento va en ese orden, que es el del lector y el del tabulador.
+  it('Gerencia y Recepción: «Hacer algo», «Te esperan», para celebrar, las clases y lo demás', async () => {
+    const { piezas } = await orden('estudio', ['clases.ver_todas', 'alumnas.ver']);
+    expect(piezas).toEqual(['hacer-algo', 'te-esperan', 'celebrar', 'clases', 'seguimiento', 'numeros', 'ultimo']);
+  });
+  it('la coach también empieza por «Hacer algo» y acaba con su semana', async () => {
+    const { piezas } = await orden('coach', ['clases.ver_propias']);
+    expect(piezas).toEqual(['hacer-algo', 'te-esperan', 'celebrar', 'clases', 'semana']);
+  });
+  it('el orden no se cambia con CSS: sin «order» ni renglones al revés', async () => {
+    const { h } = await orden('estudio', ['clases.ver_todas', 'alumnas.ver']);
+    expect(h).not.toMatch(/\b(order-|flex-col-reverse|flex-row-reverse)/);
   });
 });

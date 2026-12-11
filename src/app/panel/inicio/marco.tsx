@@ -32,12 +32,13 @@ export function Marco({
 }) {
   return (
     <section aria-labelledby={`ini-${id}`} className="flex min-w-0 flex-col gap-3 lg:gap-4 lg:rounded-card lg:bg-surface lg:p-6 lg:shadow-card">
-      <div className="mt-0.5 flex min-h-7 items-center justify-between gap-3 lg:mt-0 lg:min-h-0">
+      {/* En tableta el título va al centro, solo en su renglón (`.p9-tab .d-sec`, p9-inicio.css:105); en celular, a la izquierda. */}
+      <div className="mt-0.5 flex min-h-7 items-center justify-between gap-3 min-[600px]:max-lg:justify-center lg:mt-0 lg:min-h-0">
         {/* El título es uno solo: en celular, antetítulo; en computadora, serif de 20. Recibe el foco al volver a leer la sección. */}
         <h2
           id={`ini-${id}`}
           tabIndex={-1}
-          className={cn(EYEBROW_CLASS, 'outline-none lg:font-heading lg:text-[1.25rem] lg:leading-[1.2] lg:font-normal lg:tracking-normal lg:text-ink lg:normal-case')}
+          className={cn(EYEBROW_CLASS, 'outline-none min-[600px]:max-lg:text-center lg:font-heading lg:text-[1.25rem] lg:leading-[1.2] lg:font-normal lg:tracking-normal lg:text-ink lg:normal-case')}
         >
           {tituloCel && tituloCel !== titulo ? (
             <>

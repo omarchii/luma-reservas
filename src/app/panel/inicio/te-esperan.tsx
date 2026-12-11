@@ -87,10 +87,12 @@ export function TeEsperan({ datos, ahora }: PropsVista<'te-esperan'>) {
       <Marco id="te-esperan" titulo="Te esperan" cuenta={hay ? tarjetas.length : undefined} enTarjeta={!hay}>
         {hay ? (
           // `data-desliza`: el gesto de regresar no empieza aquí (use-regresar-deslizando.ts). El aire de arriba y de abajo
-          // (4 y 10 en el dibujo) va más grande, con margen negativo: lo que se desliza corta, y la sombra no cabía.
+          // (4 y 10 en el dibujo) va más grande, con margen negativo: lo que se desliza corta, y la sombra no cabía. En tableta
+          // las tarjetas se reparten el ancho, 168 como mínimo; si no caben, la tira empieza en el margen y se desliza
+          // (`.p9-tab .d-car`, p9-inicio.css:108-109).
           <ul
             data-desliza=""
-            className="relative -mx-6 -mt-4 -mb-4.5 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-6 [scrollbar-width:none] pt-5 pb-7 lg:mx-0 lg:-mt-1.5 lg:mb-0 lg:flex-col lg:gap-0 lg:overflow-visible lg:p-0 [&::-webkit-scrollbar]:hidden"
+            className="relative -mx-6 -mt-4 -mb-4.5 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-6 [scrollbar-width:none] pt-5 pb-7 min-[600px]:max-lg:grid min-[600px]:max-lg:auto-cols-[minmax(168px,1fr)] min-[600px]:max-lg:grid-flow-col lg:mx-0 lg:-mt-1.5 lg:mb-0 lg:flex-col lg:gap-0 lg:overflow-visible lg:p-0 [&::-webkit-scrollbar]:hidden"
           >
             <AnimatePresence initial={false}>
               {tarjetas.map((t) => (
@@ -126,7 +128,7 @@ function UnaTarjeta({ t, ahora, conApellido, sola, alAbrir, alQuitar }: PropsTar
       onFocus={(e) => e.target.matches(':focus-visible') && e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center' })}
       className={cn(
         '@container/tarjeta flex shrink-0 snap-center flex-col items-center gap-1 rounded-card bg-surface p-3.5 text-center shadow-card',
-        sola ? 'w-full' : 'w-[11.75rem]',
+        sola ? 'w-full' : 'w-[11.75rem] min-[600px]:max-lg:w-auto',
         'lg:min-h-16 lg:w-auto lg:flex-row lg:gap-3.5 lg:rounded-none lg:border-t lg:border-line lg:bg-transparent lg:px-0 lg:py-2.5 lg:text-left lg:shadow-none lg:first:border-t-0',
       )}
     >

@@ -38,8 +38,15 @@ export function HacerAlgo({ circulos, hoy, dias, permisos }: { circulos: Circulo
   const tiene = (clave: ClaveCirculo) => circulos.some((c) => c.clave === clave);
   return (
     <Marco id="hacer-algo" titulo="Hacer algo">
-      {/* Menos de cuatro, al centro (`.pocos`, libre-d.css:442-443); con la letra grande se angostan, no bajan de renglón. */}
-      <ul className={cn('lg:grid lg:grid-cols-2 lg:gap-2.5', circulos.length < 4 ? 'max-lg:grid max-lg:auto-cols-[minmax(0,4.75rem)] max-lg:grid-flow-col max-lg:justify-center max-lg:gap-x-7' : 'max-lg:grid max-lg:grid-cols-4 max-lg:gap-1')}>
+      {/* Celular: cuatro columnas de margen a margen; menos de cuatro, al centro (`.pocos`, libre-d.css:442-443); con la letra
+          grande se angostan, no bajan de renglón. Tableta: juntos al centro, 104 cada uno y nada entre uno y otro, el paso de
+          «Para celebrar hoy» (`.p9-tab .d-cir.gr`, p9-inicio.css:113-114): el grupo mide 416 con cuatro y 312 con tres. */}
+      <ul
+        className={cn(
+          'min-[600px]:max-lg:flex min-[600px]:max-lg:justify-center min-[600px]:max-lg:gap-0 lg:grid lg:grid-cols-2 lg:gap-2.5',
+          circulos.length < 4 ? 'max-[600px]:grid max-[600px]:auto-cols-[minmax(0,4.75rem)] max-[600px]:grid-flow-col max-[600px]:justify-center max-[600px]:gap-x-7' : 'max-[600px]:grid max-[600px]:grid-cols-4 max-[600px]:gap-1',
+        )}
+      >
         {circulos.map(({ clave, nombre, href }, i) => {
           const Icono = ICONO[clave];
           const variant = i ? 'outline' : 'default';
@@ -53,7 +60,7 @@ export function HacerAlgo({ circulos, hoy, dias, permisos }: { circulos: Circulo
             </>
           );
           return (
-            <li key={clave} className="min-w-0">
+            <li key={clave} className="min-w-0 min-[600px]:max-lg:w-[104px] min-[600px]:max-lg:flex-none">
               {href ? (
                 <Link href={href} className={cn(buttonVariants({ variant }), forma)}>
                   {dentro}

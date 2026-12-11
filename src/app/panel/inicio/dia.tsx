@@ -13,8 +13,9 @@ import { SeccionCelebrar, SeccionClases, SeccionHacerAlgo, SeccionNumeros, Secci
  * El saludo y las piezas del Inicio. Cada una pide su dato por su lado, carga y falla sola; si falla lo del día (el
  * saludo), sale el error de página.
  *
- * El orden del DOM es el del celular, para que el tabulador y el lector de pantalla sigan lo que se ve: «Te esperan»,
- * «Hacer algo», lo demás de la izquierda y lo demás de la derecha.
+ * El orden del DOM es el del celular y la tableta (ELECCIONES-P9, vuelta 5), para que el tabulador y el lector de pantalla
+ * sigan lo que se ve: «Hacer algo», «Te esperan», lo demás de la izquierda y lo demás de la derecha. Sin `order` ni renglones
+ * al revés: es la única forma de acomodarlas, y en computadora la dan los flotantes.
  *
  * Dos columnas (la derecha de 372, `.d-2c`, libre-d.css:59) en computadora y solo si caben: se mira el ancho del contenido
  * y no el de la ventana, porque a 1024 con la letra grande la izquierda se quedaría sin lugar. Se arman con flotantes y no
@@ -33,8 +34,9 @@ export async function Dia({ yo, now }: { yo: SaludoBase; now: Date }) {
       <div className="flex flex-col gap-3 lg:gap-6">
         <Saludo saludo={saludo} />
         <div className="flex flex-col gap-3 lg:gap-6 lg:@min-[43rem]:-mb-6 lg:@min-[43rem]:flow-root">
-          <Pieza i={1} className={IZQUIERDA}><SeccionTeEsperan {...p} /></Pieza>
-          <Pieza i={2} className="lg:@min-[43rem]:float-right lg:@min-[43rem]:w-[23.25rem]"><SeccionHacerAlgo {...p} /></Pieza>
+          {/* «Hacer algo» flota a la derecha y «Te esperan» a la izquierda: las dos empiezan arriba, cada una en su columna. */}
+          <Pieza i={1} className="lg:@min-[43rem]:float-right lg:@min-[43rem]:w-[23.25rem]"><SeccionHacerAlgo {...p} /></Pieza>
+          <Pieza i={2} className={IZQUIERDA}><SeccionTeEsperan {...p} /></Pieza>
           <div className={cn('contents lg:@min-[43rem]:block', IZQUIERDA)}>
             {sale.celebrar && <Pieza i={3}><SeccionCelebrar {...p} /></Pieza>}
             {sale.clases && <Pieza i={4}><SeccionClases {...p} /></Pieza>}
