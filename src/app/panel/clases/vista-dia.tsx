@@ -427,9 +427,7 @@ function LaQueSigue({ clase: c, esCoach, abierta }: { clase: ClaseEquipo; esCoac
 function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEquipo; estado: EstadoDelDia; esCoach: boolean; abierta: boolean }) {
   const { abrirClase, ahora } = useContextoDeClases();
   const cancelada = c.status === 'cancelada';
-  // Si el servidor ya la dio por terminada, eso manda, aunque el reloj del aparato vaya atrás.
-  const cuando =
-    estado !== 'hoy' || cancelada ? null : c.terminada ? { texto: 'Ya terminó', punto: true } : c.startsAt.getTime() <= ahora.getTime() ? cuandoEmpieza(c, ahora, 'celular') : null;
+  const cuando = estado !== 'hoy' || cancelada ? null : c.terminada || c.startsAt.getTime() <= ahora.getTime() ? cuandoEmpieza(c, ahora, 'celular') : null;
   const lugares = etiquetaDeLugares(c, estado, esCoach);
   const queda = quedanDeClase(c, estado);
   // A la coach, sus alumnas en lugar de su propio nombre; de una cancelada no queda nadie que contar.
