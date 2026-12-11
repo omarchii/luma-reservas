@@ -127,13 +127,13 @@ test.describe('Gerencia: cancelar su reserva', () => {
     await expect(lista(page).getByRole('button', { name: 'Cancelar reserva' })).toBeFocused();
   });
 
-  test('tarde: «Se le regresa» pide por qué en el lugar de a quién pasa su lugar', async ({ page }) => {
+  test('tarde: «Se le regresa» pide por qué en el lugar de «Su lugar pasa a la lista de espera.»', async ({ page }) => {
     const h = await abrirCancelar(page, datosClases().tarde, 'Ana C.', 'Ana');
     await expect(h.getByText(/^Su clase empieza en .+\. Tú decides qué pasa con ella\.$/)).toBeVisible();
     await expect(h.getByRole('radio', { name: /^Se le descuenta/ })).toBeChecked();
-    await expect(h.getByText('Su lugar pasa a Lola, primera en espera.')).toBeVisible();
+    await expect(h.getByText('Su lugar pasa a la lista de espera.')).toBeVisible();
     await h.getByRole('radio', { name: /^Se le regresa/ }).click();
-    await expect(h.getByText('Su lugar pasa a Lola, primera en espera.')).toHaveCount(0);
+    await expect(h.getByText('Su lugar pasa a la lista de espera.')).toHaveCount(0);
     await expect(h.getByRole('button', { name: 'Elige por qué' })).toBeDisabled();
     await revisarAccesibilidad(page);
     await h.getByRole('radio', { name: 'Se enfermó' }).click();
@@ -154,7 +154,7 @@ test.describe('Gerencia: cancelar su reserva', () => {
   test('Ilimitado: no se le descuenta nada', async ({ page }) => {
     const h = await abrirCancelar(page, datosClases().tarde, 'Ilse C.', 'Ilse');
     await expect(h.getByText('No se le descuenta nada')).toBeVisible();
-    await expect(h.getByText('Tiene Ilimitado')).toBeVisible();
+    await expect(h.getByText('Cuenta como su clase de ese día')).toBeVisible();
     await expect(h.getByRole('radio')).toHaveCount(0);
     await expect(h.getByText(/^Su clase empieza en [^.]+\.$/)).toBeVisible();
     await h.getByRole('button', { name: 'Sí, cancelar su reserva' }).click();

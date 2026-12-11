@@ -13,7 +13,7 @@ import {
   empiezaEn,
   errorAlCancelar,
   noSeCancelo,
-  primeraEnEspera,
+  pasaALaEspera,
   textoListoCancelar,
 } from '@/lib/panel/clases/cancelar-reserva';
 
@@ -37,19 +37,19 @@ describe('cancelar la reserva de una alumna (spec 6.2; D-52, regresa6)', () => {
     for (const m of MOTIVOS) expect(m.label).toBe(MOTIVO_TEXTO[m.value]);
   });
 
-  it('su lugar pasa a la primera que espera (no a la que ya tiene uno ofrecido), solo si el lugar va por turnos', () => {
+  it('su lugar pasa a la lista si alguien espera (no cuenta la que ya tiene uno ofrecido), solo si el lugar va por turnos', () => {
     const fila: ClaseEquipo['fila'] = [
       { alumna: alumna('Ana Lucía'), status: 'ofrecida', venceOferta: new Date() },
       { alumna: alumna('Lola'), status: 'esperando', venceOferta: null },
     ];
     const clase = { status: 'programada', ofreceLugar: true } as const;
-    expect(primeraEnEspera({ ...clase, fila: [] })).toBeNull();
-    expect(primeraEnEspera({ ...clase, fila })).toBe('Lola');
-    expect(primeraEnEspera({ ...clase, fila: fila.slice(0, 1) })).toBeNull();
+    expect(pasaALaEspera({ ...clase, fila: [] })).toBe(false);
+    expect(pasaALaEspera({ ...clase, fila })).toBe(true);
+    expect(pasaALaEspera({ ...clase, fila: fila.slice(0, 1) })).toBe(false);
     // En la última hora, con la reserva cerrada o sin turnos el lugar no pasa a nadie en particular.
-    expect(primeraEnEspera({ ...clase, fila, ofreceLugar: false })).toBeNull();
+    expect(pasaALaEspera({ ...clase, fila, ofreceLugar: false })).toBe(false);
     // `ofreceLugar` no mira si la clase se canceló.
-    expect(primeraEnEspera({ ...clase, fila, status: 'cancelada' })).toBeNull();
+    expect(pasaALaEspera({ ...clase, fila, status: 'cancelada' })).toBe(false);
   });
 
   it('cuánto falta, en palabras, y el renglón bajo el título (solo computadora; a tiempo, nada)', () => {

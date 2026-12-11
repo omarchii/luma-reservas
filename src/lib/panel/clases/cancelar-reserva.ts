@@ -34,11 +34,11 @@ export const YA_ES_TARDE = 'Ya es tarde: si la cancelas, la clase sí se usa de 
 export const LO_DECIDE_GERENCIA = 'Regresarle la clase lo decide Gerencia.';
 
 /**
- * A quién pasa su lugar: la primera que espera (una con lugar ofrecido ya tiene el suyo). Solo si el lugar va por turnos
- * (`ofreceLugar`, del servidor); cerca de la hora, o sin turnos, es para todas. Con nadie esperando, no hay renglón.
+ * Si su lugar pasa a la lista de espera: hay alguien esperando (una con lugar ofrecido ya tiene el suyo) y el lugar va por
+ * turnos (`ofreceLugar`, del servidor); cerca de la hora, o sin turnos, es para todas. No se nombra a nadie (2026-12-11).
  */
-export const primeraEnEspera = (c: Pick<ClaseEquipo, 'status' | 'fila' | 'ofreceLugar'>): string | null =>
-  c.status === 'programada' && c.ofreceLugar ? (c.fila.find((f) => f.status === 'esperando')?.alumna.name ?? null) : null;
+export const pasaALaEspera = (c: Pick<ClaseEquipo, 'status' | 'fila' | 'ofreceLugar'>): boolean =>
+  c.status === 'programada' && c.ofreceLugar && c.fila.some((f) => f.status === 'esperando');
 
 /** «8 minutos», «1 hora», «3 horas», «2 días». */
 export function empiezaEn(startsAt: Date, ahora: Date): string {
