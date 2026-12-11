@@ -81,7 +81,8 @@ export function VistaDia({ dia, clases, error, claseAbierta }: VistaDiaProps) {
   const lunes = lunesDe(viendo);
   const estado = estadoDelDia(dia, ventana);
   const esCoach = !permisos.has('clases.ver_todas');
-  const puedeAbrir = permisos.has('clases.abrir') && estado !== 'pasado';
+  // Los dos permisos, como el servidor (`puedeAbrir`, src/lib/equipo/acceso.ts).
+  const puedeAbrir = permisos.has('clases.abrir') && permisos.has('clases.ver_todas') && estado !== 'pasado';
   const aLaVista = clases ? clasesALaVista(clases) : [];
   const enPie = aLaVista.some((c) => c.status === 'programada');
   const cierre = clases ? cierreDelDia(clases) : null;
@@ -196,12 +197,12 @@ type LasClasesProps = {
  * hacen caja (`contents`) y todas las clases caen en la rejilla de afuera.
  */
 function LasClases({ dia, clases, estado, esCoach, puedeAbrir, claseAbierta, sigue, cerrarDia }: LasClasesProps) {
-  const { permisos, ventana } = useContextoDeClases();
+  const { ventana } = useContextoDeClases();
   const { abrir } = useHojasDeClases();
   const aLaVista = clasesALaVista(clases);
   const turnos = turnosDe(sigue ? aLaVista.filter((c) => c.id !== sigue.id) : aLaVista);
   // Solo hasta lo armado: después, `abrirDia` lo rechaza.
-  const abrirYa = estado === 'sinAbrir' && permisos.has('clases.abrir') && sePuedeAbrir(dia, ventana) && (
+  const abrirYa = estado === 'sinAbrir' && puedeAbrir && sePuedeAbrir(dia, ventana) && (
     <Button variant="link" className="-my-2 text-[0.9375rem]!" aria-haspopup="dialog" onClick={() => abrir({ tipo: 'abrir-ya', dia })}>
       Abrir ya
     </Button>
@@ -328,13 +329,16 @@ function PieDelDia({ estado }: { estado: EstadoDelDia }) {
   return null;
 }
 
-/** La hora (`d-h`, libre-d.css:7-8): serif, y «AM» en Outfit 600 de 12, apagado (en lo que va sobre arena, en carbón). */
+/**
+ * La hora (`d-h`, libre-d.css:7-8): serif, y «AM» en Outfit 600 de 12, apagado (en lo que va sobre arena, en carbón). Tachada, a
+ * .55 (sobre arena, .6) y no al .5 del dibujo: la letra grande pide 3:1; «AM», que es chica, se queda en su gris.
+ */
 function Hora({ time, tachada, sobreArena, className }: { time: string; tachada?: boolean; sobreArena?: boolean; className: string }) {
   const [hm, ap] = timeLabel(time).split(' ');
   return (
-    <b className={cn('font-heading leading-none font-normal whitespace-nowrap', tachada && 'line-through decoration-[1.5px] opacity-50', className)}>
+    <b className={cn('font-heading leading-none font-normal whitespace-nowrap', tachada && 'line-through decoration-[1.5px]', tachada && (sobreArena ? 'text-ink/60 decoration-ink/60' : 'text-ink/55 decoration-ink/55'), className)}>
       {hm}
-      <span className={cn('ml-[0.3125rem] font-sans text-[0.75rem] font-semibold tracking-[.12em]', !sobreArena && 'text-muted-ink')}>{ap}</span>
+      <span className={cn('ml-[0.3125rem] font-sans text-[0.75rem] font-semibold tracking-[.12em]', sobreArena ? 'text-ink' : 'text-muted-ink')}>{ap}</span>
     </b>
   );
 }

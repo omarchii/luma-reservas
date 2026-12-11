@@ -15,13 +15,10 @@ export const SOLO_ESTA_VEZ = 'Es solo esta vez; el horario fijo va en Ajustes.';
 const NO_SE_AGREGO = 'No se pudo agregar la clase';
 export const NO_SE_PUDO_AGREGAR = `${NO_SE_AGREGO}. Vuelve a intentar.`;
 
-/*
- * Dos textos que aún no aprueba el usuario (2026-12-10): solo se escriben aquí.
- */
 /** Se fue el internet después de mandarla y el reintento choca en esa misma hora: pudo haberse guardado la primera vez. */
 export const puedeSerLaTuya = (time: string) => `Ya hay clase a ${laHora(time)}: puede ser la que acabas de agregar. Revisa el día.`;
-/** Hoy, sin horas de siempre libres: unas pudieron pasar sin tener clase. */
-const YA_NO_QUEDAN = 'Ya no quedan horas de siempre.';
+/** Sin horas de siempre libres (textos del usuario, 2026-12-11). Hoy, unas pudieron pasar sin tener clase. */
+const SIN_HORAS = { hoy: 'Las horas del horario normal ya están ocupadas o ya pasaron. Elige otra.', otroDia: 'Las horas del horario normal ya tienen clase. Elige otra.' } as const;
 
 /** Las horas de siempre que siguen libres, en orden: salen primero y la primera viene elegida. */
 export const deSiempreLibres = (horas: readonly HoraParaAbrir[]) => horas.filter((h) => h.deSiempre && h.libre);
@@ -66,14 +63,14 @@ const TEXTO_DA = { manana: 'Da la mañana', tarde: 'Da la tarde', todo: 'Da todo
 export const textoDa = (d: QueDa) => TEXTO_DA[d ?? 'libre'];
 
 /**
- * El renglón de las tachadas, con «Otra hora» abierta (spec 3, tabla); antes, si no queda hora de siempre libre. `null` si
- * no hay ninguna tachada.
+ * El renglón de las tachadas, con «Otra hora» abierta (spec 3, tabla). Si no queda hora de siempre libre, dice eso en su
+ * lugar. `null` si no hay ninguna tachada.
  */
 export function pieTachadas(horas: readonly HoraParaAbrir[], esHoy: boolean): string | null {
   if (horas.every((h) => h.libre)) return null;
   const agotadas = horas.some((h) => h.deSiempre) && deSiempreLibres(horas).length === 0;
-  const sin = agotadas ? `${esHoy ? YA_NO_QUEDAN : 'Las horas de siempre ya tienen clase este día.'} ` : '';
-  return `${sin}${esHoy ? 'Las tachadas ya pasaron o ya tienen clase.' : 'Las tachadas ya tienen clase.'}`;
+  if (agotadas) return esHoy ? SIN_HORAS.hoy : SIN_HORAS.otroDia;
+  return esHoy ? 'Las tachadas ya pasaron o ya tienen clase.' : 'Las tachadas ya tienen clase.';
 }
 
 /** Lo que oye el lector en una hora: la hora y, si está tachada, por qué. */
