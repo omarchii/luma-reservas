@@ -5,6 +5,12 @@
  */
 export const DESKTOP_MQ = '(width >= 64rem)';
 
+/**
+ * Desde 600 px (37.5rem, `ventana:` en Tailwind) las hojas del panel dejan de subir de abajo y son ventana al centro
+ * (D-64 y D-66: la tableta, de 600 a 1023, como la computadora). El armazón sigue cambiando en 1024 (`DESKTOP_MQ`).
+ */
+export const VENTANA_MQ = '(width >= 37.5rem)';
+
 /** «Reducir movimiento» del sistema. */
 export const REDUCED_MOTION_MQ = '(prefers-reduced-motion: reduce)';
 
@@ -13,3 +19,6 @@ export const isDesktop = () => window.matchMedia(DESKTOP_MQ).matches;
 
 /** ¿La persona pidió menos movimiento? Solo en el navegador. */
 export const prefersReducedMotion = () => window.matchMedia(REDUCED_MOTION_MQ).matches;
+
+/** ¿La hoja sale como ventana al centro (600 px o más)? Solo en el navegador. */
+export const isVentana = () => window.matchMedia(VENTANA_MQ).matches;

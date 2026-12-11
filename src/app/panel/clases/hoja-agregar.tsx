@@ -61,7 +61,6 @@ export function HojaAgregar({ hoja, open, onOpenChange }: PropsDeHoja<'agregar'>
       finalFocus={() => (agregada.current && (ligaDeClase(document, hoja.dia, agregada.current) ?? ligaDelDia(document, hoja.dia))) || true}
       icono={<Plus />}
       titulo="Agregar una clase"
-      sinCerrar
       // 540 en computadora (b1-anc, p1-linea.css:228): caben las cinco coaches, de 88 cada una. Con seis en el renglón
       // (`coachesPorRenglon`), 632: cada tarjeta sigue de 88 y «Mary Tere» y «Da la mañana» no parten en dos renglones.
       // Arriba, lo del dibujo (`.d-dlg`, libre-d.css:612; `.b1-h`, p1-linea.css:13-16): 32 hasta el ícono y 16 del título al

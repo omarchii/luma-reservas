@@ -406,7 +406,7 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
         </div>
       </ConLado>
 
-      <Sheet open={sheetOpen} onOpenChange={setSheetOpen} title="Tu tarjeta">
+      <Sheet open={sheetOpen} onOpenChange={setSheetOpen} title="Tu tarjeta" sinSalida>
         <CardPreview profile={profile} values={values} show={show} onShow={setShow} />
       </Sheet>
     </>

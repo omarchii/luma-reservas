@@ -97,6 +97,7 @@ export function HojaAlumnaClase({ open, onOpenChange, clase, reserva, permisos, 
     <HojaD33
       open={open}
       onOpenChange={onOpenChange}
+      sinSalida // sin «Cerrar» abajo: se sale con la ✕, como hoy (D-66 no la revisó: por decidir con el usuario)
       icono={<FotoHoja nombre={reserva.alumna.name} src={datos?.alumna.image} />}
       titulo={`${reserva.alumna.name} ${reserva.alumna.lastName}`.trim()}
       bajoTitulo={lugar !== undefined && lectura.tipo !== 'error' ? `Lugar ${lugar}` : undefined}

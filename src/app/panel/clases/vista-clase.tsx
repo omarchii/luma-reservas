@@ -259,6 +259,7 @@ function MenuDeClase({ clase: c }: { clase: ClaseEquipo }) {
       <Sheet
         open={enCelular}
         onOpenChange={setEnCelular}
+        sinSalida // solo trae opciones que abren otras hojas: sin otra salida, lleva la ✕ (D-66)
         title={`La clase de ${laHora(c.time)}`}
         // Al elegir, el foco ya es de la hoja que se abre: esta no lo regresa a los tres puntos.
         finalFocus={() => !eligio.current}

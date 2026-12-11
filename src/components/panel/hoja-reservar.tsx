@@ -141,7 +141,7 @@ export function HojaReservar({ open, onOpenChange, finalFocus, ...p }: Comun & P
     if (open) setVez((v) => v + 1);
   }
   return (
-    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} icono={<CalendarPlus />} titulo={p.cambiar ? 'Cambiarla de clase' : 'Reservar por una alumna'} botones={null}>
+    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} icono={<CalendarPlus />} titulo={p.cambiar ? 'Cambiarla de clase' : 'Reservar por una alumna'} sinSalida botones={null}>
       <PasosReservar key={vez} {...p} cerrar={() => onOpenChange(false)} />
     </HojaD33>
   );

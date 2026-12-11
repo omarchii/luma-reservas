@@ -36,7 +36,7 @@ export function PublishDrawer({ open, onOpenChange }: { open: boolean; onOpenCha
     return heading;
   };
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} title={title} finalFocus={finalFocus} onClickCapture={onClickCapture}>
+    <Sheet open={open} onOpenChange={onOpenChange} title={title} sinSalida finalFocus={finalFocus} onClickCapture={onClickCapture}>
       <PublishReview />
     </Sheet>
   );

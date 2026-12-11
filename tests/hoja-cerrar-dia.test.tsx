@@ -8,9 +8,9 @@ vi.mock('@/components/panel/hoja-d33', async (original) => {
   const d33 = await original<typeof import('@/components/panel/hoja-d33')>();
   return {
     ...d33,
-    HojaD33: ({ titulo, sinCerrar, ...cuerpo }: Parameters<typeof d33.HojaD33>[0]) => (
+    HojaD33: ({ titulo, sinSalida, ...cuerpo }: Parameters<typeof d33.HojaD33>[0]) => (
       <>
-        <h2 data-sin-cerrar={sinCerrar || undefined}>{titulo}</h2>
+        <h2 data-sin-salida={sinSalida || undefined}>{titulo}</h2>
         <d33.CuerpoHojaD33 {...cuerpo} />
       </>
     ),
@@ -75,13 +75,14 @@ describe('la pregunta de cerrar', () => {
 });
 
 describe('la hoja de cerrar', () => {
-  it('sin ✕, como la de volver a abrir: se sale con «No, dejarlo abierto» (decisión del usuario del 2026-12-11)', () => {
+  it('sin ✕: trae «No, dejarlo abierto» (D-66 y D-67)', () => {
     const html = renderToStaticMarkup(
       <Contexto value={contexto('07:00')}>
         <HojaCerrarDia hoja={{ tipo: 'cerrar-dia', dia: DIA }} open onOpenChange={() => {}} />
       </Contexto>,
     );
-    expect(html).toContain('<h2 data-sin-cerrar="true">¿Cerrar hoy, miércoles 9?</h2>');
+    expect(html).toContain('<h2>¿Cerrar hoy, miércoles 9?</h2>');
+    expect(html).not.toContain('data-sin-salida');
   });
 });
 
@@ -103,7 +104,8 @@ describe('volver a abrir (bloque 8, reabrir8)', () => {
     expect(texto).toBe(
       '¿Volver a abrir el jueves 10? Mañana 8:00 9:00 10:00 Tarde 6:00 7:00 8:00 Vuelven vacías: las reservas no regresan. Sí, volver a abrir el día No, dejarlo cerrado',
     );
-    expect(html).toContain('data-sin-cerrar="true"');
+    // Sin ✕ (D-66): trae «No, dejarlo cerrado».
+    expect(html).not.toContain('data-sin-salida');
   });
 
   it('la tarde: solo sus horas, y «No, dejarla cerrada»', () => {

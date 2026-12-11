@@ -103,7 +103,6 @@ function HojaHora({ hoja, open, onOpenChange }: Hoja) {
       bajoTitulo={subMover(c.coach.short, alumnasConLugar(c))}
       bajoTituloSoloPc
       // Sin ✕: se sale con «No, dejarla donde está», tocando afuera o bajándola (bloque 8, D-65).
-      sinCerrar
       // 540 en computadora (`b1-anc`, mover8): caben las 16 horas en dos renglones de ocho.
       className="lg:w-[min(33.75rem,calc(100vw-2.5rem))]"
       botones={null}
@@ -133,7 +132,7 @@ function HojaCoach({ hoja, open, onOpenChange }: Hoja) {
   );
   const ahora = lectura?.tipo === 'lista' ? { time: lectura.datos.time, coach: lectura.datos.actual.short } : { time: c.time, coach: c.coach.short };
   return (
-    <HojaD33 open={open} onOpenChange={onOpenChange} icono={<ArrowRightLeft />} titulo="¿Quién da la clase?" bajoTitulo={subCoach({ dia: c.localDate, hoy: ventana.hoy, ...ahora })} bajoTituloSoloPc sinCerrar botones={null}>
+    <HojaD33 open={open} onOpenChange={onOpenChange} icono={<ArrowRightLeft />} titulo="¿Quién da la clase?" bajoTitulo={subCoach({ dia: c.localDate, hoy: ventana.hoy, ...ahora })} bajoTituloSoloPc botones={null}>
       {!lectura || lectura.tipo === 'cargando' ? (
         <Forma renglones={2} alto={96} />
       ) : lectura.tipo === 'error' ? (

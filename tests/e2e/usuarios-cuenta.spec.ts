@@ -525,7 +525,7 @@ test.describe('La cuenta de una persona', () => {
       await expect(hoja.getByRole('button', { name: 'Guardando…' })).toBeVisible();
       await page.keyboard.press('Escape');
       if (isMobile) await arrastrarHoja(page, hoja);
-      else await hoja.getByRole('button', { name: 'Cerrar' }).click();
+      else await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0); // Mientras guarda no hay ✕ ni salida (D-66).
       await expect(hoja.getByRole('button', { name: 'Guardando…' })).toBeInViewport();
       await expect(hoja.getByRole('alert')).toHaveText(FALLO);
       // Ya que falló, sí se cierra.

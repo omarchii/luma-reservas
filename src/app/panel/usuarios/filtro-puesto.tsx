@@ -188,7 +188,7 @@ export function FiltroPuesto({ opciones, elegido, alElegir }: { opciones: Opcion
           </motion.div>
         )}
         {/* Sin «N personas entran al panel» bajo el título (D-54: «Todas» ya lo dice; duda nueva). */}
-        <Sheet open={hoja} onOpenChange={setHoja} title="Cuáles ver" icon={<ListFilter className="size-6" aria-hidden />} finalFocus={boton}>
+        <Sheet open={hoja} onOpenChange={setHoja} title="Cuáles ver" sinSalida icon={<ListFilter className="size-6" aria-hidden />} finalFocus={boton}>
           <OpcionesFiltro como="hoja" opciones={opciones} elegido={elegido} alElegir={elegir} />
         </Sheet>
       </div>

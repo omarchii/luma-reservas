@@ -219,7 +219,8 @@ test.describe('el horario de siempre · Gerencia', () => {
     const sigueAbierta = async (hoja: Locator) => {
       await expect(hoja.getByRole('button', { name: 'Guardando…' })).toBeVisible();
       await page.keyboard.press('Escape');
-      await hoja.getByRole('button', { name: 'Cerrar' }).click();
+      // Mientras guarda no hay ✕ ni salida (D-66).
+      await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
       await page.mouse.click(5, 5);
       await page.waitForTimeout(700); // lo que tarda en bajar una hoja que sí se cierra
       await expect(hoja).toBeVisible();

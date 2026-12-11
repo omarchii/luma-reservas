@@ -6,8 +6,8 @@ vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), err
 vi.mock('@/components/kit/undo-toast', () => ({ showUndo: vi.fn() }));
 // La `Sheet` de verdad va en un portal, que sin navegador no pinta nada: aquí solo interesa la clase que le pasa la hoja.
 vi.mock('@/components/kit/sheet', () => ({
-  Sheet: ({ className, children, sinCerrar }: { className?: string; children?: ReactNode; sinCerrar?: boolean }) => (
-    <div data-hoja="" data-sin-cerrar={sinCerrar || undefined} className={className}>
+  Sheet: ({ className, children, sinSalida }: { className?: string; children?: ReactNode; sinSalida?: boolean }) => (
+    <div data-hoja="" data-sin-salida={sinSalida || undefined} className={className}>
       {children}
     </div>
   ),
@@ -27,11 +27,18 @@ const enOrden = (html: string, textos: string[]) => {
 };
 
 describe('la hoja D-33', () => {
-  it('alta: alto fijo en celular y en computadora (el campo de buscar no brinca con cada letra); sin `alta`, el de su contenido', () => {
+  it('alta: alto fijo, 85 % en celular (el tope de toda hoja, D-66) y 680 desde 600 (el campo no brinca con cada letra); sin `alta`, el de su contenido', () => {
     const hoja = (alta?: boolean) => renderToStaticMarkup(<HojaD33 open onOpenChange={() => {}} icono={<svg />} titulo="Buscar una alumna" alta={alta} botones={null} />);
-    expect(hoja(true)).toContain('max-lg:h-[94dvh]');
-    expect(hoja(true)).toContain('lg:h-[min(42.5rem,86dvh)]');
-    expect(hoja()).not.toMatch(/[ "](max-)?lg:h-/);
+    expect(hoja(true)).toMatch(/[ "]h-\[85dvh\]/);
+    expect(hoja(true)).toContain('ventana:h-[min(42.5rem,86dvh)]');
+    expect(hoja(true)).not.toContain('94dvh');
+    expect(hoja()).not.toMatch(/[ "](ventana:)?h-\[/);
+  });
+
+  it('desde 600 es ventana de 500 (D-66: la tableta como la computadora), no desde 1024', () => {
+    const html = renderToStaticMarkup(<HojaD33 open onOpenChange={() => {}} icono={<svg />} titulo="x" botones={null} />);
+    expect(html).toContain('ventana:w-[min(31.25rem,calc(100vw-2.5rem))]');
+    expect(html).not.toMatch(/[ "]lg:w-/);
   });
 
   it('lo de adentro sabe si la hoja sigue abierta (mientras baja, ya no); fuera de una hoja, abierta', () => {
@@ -77,12 +84,12 @@ describe('la hoja D-33', () => {
     expect(alerta).not.toMatch(/class="[^"]*\bflex\b/);
   });
 
-  it('la ✕ se quita solo si se pide (`sinCerrar`): sin él, la hoja la conserva', () => {
-    const hoja = (sinCerrar?: boolean) => renderToStaticMarkup(<HojaD33 open onOpenChange={() => {}} icono={<svg />} titulo="x" sinCerrar={sinCerrar} botones={null} />);
-    expect(hoja(true)).toContain('data-sin-cerrar="true"');
-    expect(hoja()).not.toContain('data-sin-cerrar');
+  it('la ✕ sale solo si la hoja no trae otra salida (`sinSalida`, D-66): sin él, no se pide', () => {
+    const hoja = (sinSalida?: boolean) => renderToStaticMarkup(<HojaD33 open onOpenChange={() => {}} icono={<svg />} titulo="x" sinSalida={sinSalida} botones={null} />);
+    expect(hoja(true)).toContain('data-sin-salida="true"');
+    expect(hoja()).not.toContain('data-sin-salida');
     // No se cuela al cuerpo como atributo.
-    expect(hoja(true).match(/sin-?cerrar/gi)).toHaveLength(1);
+    expect(hoja(true).match(/sin-?salida/gi)).toHaveLength(1);
   });
 
   it('el renglón chico: ícono en tierra y una frase al centro (b1-pie)', () => {
@@ -106,25 +113,25 @@ describe('la hoja D-33', () => {
         </NumerosGrandes>,
       );
     expect(nums()).toContain('grid-flow-col');
-    expect(nums()).not.toContain('max-lg:');
-    expect(nums(true)).toContain('max-lg:[&amp;&gt;p]:flex-row');
-    expect(nums(true)).toContain('max-lg:[&amp;&gt;p]:text-left');
-    expect(nums(true)).toContain('max-lg:[&amp;&gt;p&gt;svg]:hidden');
+    expect(nums()).not.toContain('max-ventana:');
+    expect(nums(true)).toContain('max-ventana:[&amp;&gt;p]:flex-row');
+    expect(nums(true)).toContain('max-ventana:[&amp;&gt;p]:text-left');
+    expect(nums(true)).toContain('max-ventana:[&amp;&gt;p&gt;svg]:hidden');
   });
 
-  it('los botones: en celular uno sobre otro (230 de ancho); en computadora en un renglón, el principal a la derecha', () => {
+  it('los botones: en celular uno sobre otro (230 de ancho); desde 600 en un renglón, el principal a la derecha', () => {
     const html = renderToStaticMarkup(<BotonesHoja principal={<button type="button">Sí</button>} secundario={<button type="button">No</button>} />);
     expect(html).toContain('flex-col');
     expect(html).toContain('*:min-w-[14.375rem]');
-    expect(html).toContain('lg:flex-row-reverse');
+    expect(html).toContain('ventana:flex-row-reverse');
     expect(enOrden(html, ['Sí', 'No'])).toBe(true);
     const fila = renderToStaticMarkup(<BotonesHoja enFila principal={<button type="button">Abrir clase</button>} secundario={<button type="button">Mejor no</button>} />);
-    expect(fila).toContain('max-lg:flex-row-reverse');
-    expect(fila).toContain('max-lg:[&amp;&gt;:first-child]:flex-1');
+    expect(fila).toContain('max-ventana:flex-row-reverse');
+    expect(fila).toContain('max-ventana:[&amp;&gt;:first-child]:flex-1');
     // Con la letra grande, si los dos no caben en el renglón, el segundo baja: ninguno se corta.
-    expect(html).toContain('lg:flex-wrap');
-    expect(fila).toContain('max-lg:flex-wrap');
-    expect(fila).toContain('max-lg:[&amp;&gt;:first-child]:min-w-fit');
+    expect(html).toContain('ventana:flex-wrap');
+    expect(fila).toContain('max-ventana:flex-wrap');
+    expect(fila).toContain('max-ventana:[&amp;&gt;:first-child]:min-w-fit');
   });
 
   it('un tropiezo dentro de la hoja: ícono, título y su frase (si la lleva)', () => {

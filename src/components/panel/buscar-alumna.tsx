@@ -193,7 +193,7 @@ function Lista({ alumnas, alElegir }: { alumnas: (AlumnaElegida & { email?: stri
 /** La hoja alta de buscar (casi toda la pantalla en celular: el teclado no tapa la lista). */
 export function BuscarAlumna({ open, onOpenChange, titulo, alElegir, pie, etiqueta, fecha }: { open: boolean; onOpenChange: (open: boolean) => void; titulo: string } & PasoProps) {
   return (
-    <HojaD33 open={open} onOpenChange={onOpenChange} icono={<Search />} titulo={titulo} alta botones={null}>
+    <HojaD33 open={open} onOpenChange={onOpenChange} icono={<Search />} titulo={titulo} alta sinSalida botones={null}>
       <BuscarAlumnaPaso alElegir={alElegir} pie={pie} etiqueta={etiqueta} fecha={fecha} />
     </HojaD33>
   );

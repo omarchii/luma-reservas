@@ -142,7 +142,7 @@ export function MoreSheet({
 }) {
   const { signOut, leaving } = useSignOut();
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} title="Más">
+    <Sheet open={open} onOpenChange={onOpenChange} title="Más" sinSalida>
       <MasContenido
         partes={items}
         pathname={pathname}

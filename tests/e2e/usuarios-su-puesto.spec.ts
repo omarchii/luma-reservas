@@ -236,7 +236,8 @@ test.describe('«Su puesto»', () => {
     await hoja.getByRole('button', { name: 'Pasarla a Coach' }).click();
     await expect(hoja.getByRole('button', { name: 'Guardando…' })).toBeDisabled();
     await page.keyboard.press('Escape');
-    await hoja.getByRole('button', { name: 'Cerrar' }).click();
+    // Mientras guarda no hay ✕ ni salida (D-66).
+    await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
     await expect(hoja).toBeVisible();
     soltar();
     await expect(hoja.getByRole('alert')).toHaveText(SIN_INTERNET);
