@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
-import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, casos, esComputadora, revisarAccesibilidad, sesionYa, visit } from './alumna-helpers';
+import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, casos, esComputadora, letraGrande, revisarAccesibilidad, sesionYa, visit } from './alumna-helpers';
 
 // La lista de espera del 2e-espera (tarea 13). Elena es la de la lista; Olga, la de sus lugares liberados (sus ofertas
 // salen al abrir la app y taparían a las demás). Los datos los prepara scripts/e2e-prepare.ts; cada acción que cambia la
@@ -635,6 +635,39 @@ for (const [proyecto, ancho] of ANCHOS) {
       await page.clock.runFor(2_000);
       await expect(flota(page)).toHaveCount(0);
       await expect(ventana(page)).toHaveCount(0);
+    });
+
+    // Con la letra al 150 % el aviso de computadora crece con su contenido (con la normal mide 400): «Verlo» no tapa la
+    // hora ni el aviso llega al título.
+    test('el aviso que flota con la letra al 150 %: «Verlo» no tapa la hora', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto || ancho !== 'compu', 'El aviso de un renglón es de computadora');
+      await visit(page, '/');
+      await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      const aviso = flota(page);
+      await expect(aviso).toContainText('Se liberó tu lugar');
+      await aviso.dispatchEvent('pointerover');
+      expect((await aviso.boundingBox())!.width, 'con la letra normal').toBe(400);
+      await letraGrande(page);
+      const titulo = page.getByRole('heading', { level: 1 }).getByText('Horario');
+      for (const w of [1024, 1280, 1440]) {
+        await page.setViewportSize({ width: w, height: 900 });
+        const medida = await aviso.evaluate((a) => {
+          const boton = a.querySelector('a')!.getBoundingClientRect();
+          const textos = [...a.querySelectorAll('b, span.text-sm')].flatMap((e) => {
+            const r = document.createRange();
+            r.selectNodeContents(e);
+            return [...r.getClientRects()];
+          });
+          const caja = a.getBoundingClientRect();
+          // El texto a la altura del botón no pasa de su orilla izquierda.
+          const tapado = textos.filter((q) => q.bottom > boton.top && q.top < boton.bottom && q.right > boton.left - 0.5);
+          return { tapado: tapado.length, x: caja.x, dentro: caja.right <= window.innerWidth };
+        });
+        expect(medida.tapado, `${w}: «Verlo» tapa el texto`).toBe(0);
+        expect(medida.dentro, `${w}: dentro de la pantalla`).toBe(true);
+        const t = (await titulo.boundingBox())!;
+        expect(t.x + t.width, `${w}: deja libre el título`).toBeLessThan(medida.x);
+      }
     });
 
     test('Mis clases: el renglón sin clases', async ({ page }, info) => {
