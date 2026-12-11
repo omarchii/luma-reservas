@@ -6,6 +6,7 @@ import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass, closeDay } from '@/lib/booking/class-cancel';
 import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
+import { reabrir } from '@/lib/booking/reabrir';
 import { claseParaEquipo, diaParaEquipo } from '@/lib/equipo/dia';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudio, type Filled, type Studio } from './helpers/booking';
@@ -70,6 +71,23 @@ describe('una clase cancelada, cuántas alumnas tenía', () => {
     await closeDay(db, SISTEMA, { date: '2026-11-25', parte: 'dia' }, at('2026-11-25', '07:40'));
     const [c] = await diaParaEquipo(db, await makeEquipo(db, 'recepcion'), '2026-11-25', NOW);
     expect(c).toMatchObject({ status: 'cancelada', ocupados: 4 });
+  });
+
+  it('cerrar el día, volverlo a abrir, que una reserve otra vez y volver a cerrar: cuenta solo la reserva nueva', async () => {
+    await closeDay(db, SISTEMA, { date: '2026-11-25', parte: 'dia' }, at('2026-11-24', '10:00'));
+    expect(await reabrir(db, SISTEMA, { date: '2026-11-25', parte: 'dia' }, at('2026-11-24', '11:00'))).toEqual({ reabiertas: 1, ocupadas: 0, sinCoach: 0 });
+    await book(db, alumna(llena[0].studentId), { studentId: llena[0].studentId, classId: ocho }, at('2026-11-24', '12:00'));
+    await closeDay(db, SISTEMA, { date: '2026-11-25', parte: 'dia' }, at('2026-11-24', '13:00'));
+    const [c] = await diaParaEquipo(db, await makeEquipo(db, 'recepcion'), '2026-11-25', NOW);
+    expect(c).toMatchObject({ status: 'cancelada', ocupados: 1 });
+  });
+
+  it('cerrar, volver a abrir y volver a cancelar sin reservas nuevas: 0, las del primer cierre ya no cuentan', async () => {
+    await closeDay(db, SISTEMA, { date: '2026-11-25', parte: 'dia' }, at('2026-11-24', '10:00'));
+    await reabrir(db, SISTEMA, { date: '2026-11-25', parte: 'dia' }, at('2026-11-24', '11:00'));
+    await cancelClass(db, SISTEMA, { classId: ocho }, at('2026-11-24', '13:00'));
+    const [c] = await diaParaEquipo(db, await makeEquipo(db, 'recepcion'), '2026-11-25', NOW);
+    expect(c).toMatchObject({ status: 'cancelada', ocupados: 0 });
   });
 
   it('una clase en pie sigue contando sus reservas en pie, como siempre', async () => {

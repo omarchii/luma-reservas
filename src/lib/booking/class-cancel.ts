@@ -73,6 +73,8 @@ export async function cancelClassInTx(
   now: Date,
   origen: CancelOrigen,
 ): Promise<{ returned: number }> {
+  // La clase y sus reservas en pie llevan el mismo `now`: `src/lib/equipo/dia.ts` (`teniaAlCancelar`) cuenta cuántas tenía
+  // una clase cancelada por `booking.cancelled_at = class_session.cancelled_at`. Con otra hora, esa cuenta sale en 0.
   await tx
     .update(classSession)
     .set({ status: 'cancelada', cancelledAt: now, cancelReason: reason?.trim() || null, cancelledBy: actorId(actor), cancelOrigen: origen })
@@ -115,6 +117,7 @@ export async function cancelClassInTx(
         ).map((d) => d.bookingId),
   );
   for (const b of rows) {
+    // El mismo `now` que la clase (arriba): `teniaAlCancelar` (`src/lib/equipo/dia.ts`) las cuenta por esa igualdad.
     await tx.update(booking).set({ status: 'cancelada', cancelledAt: now, updatedAt: now, ...SIN_MARCA }).where(eq(booking.id, b.id));
     if (!devueltas.has(b.id)) {
       await addMovement(tx, actor, { pkg: await packageOf(tx, b.packageId), studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
