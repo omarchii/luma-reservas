@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { InstalarVista } from '@/components/alumna/instalar/instalar-vista';
 import { PasosLista, pasosDe } from '@/components/alumna/reservar/pon-luma';
 
 const html = (d: Parameters<typeof pasosDe>[0]) => renderToStaticMarkup(<PasosLista pasos={pasosDe(d)} />);
@@ -16,5 +17,17 @@ describe('los pasos, para el lector de pantalla', () => {
 
   it('siguen siendo una lista (VoiceOver deja de decirlo si no lleva números ni puntos del navegador)', () => {
     expect(html('ios27')).toMatch(/^<ol role="list"/);
+  });
+});
+
+describe('/instalar en iPhone', () => {
+  const vista = (inicial: Parameters<typeof InstalarVista>[0]['inicial']) => renderToStaticMarkup(<InstalarVista inicial={inicial} liga="https://prueba.mx/instalar" host="prueba.mx" qr="" />);
+
+  it('los pasos ya no preguntan por Instagram; desde otra app sigue «Primero ábrela en Safari»', () => {
+    for (const d of ['ios27', 'ios26', 'ios18', 'ios'] as const) {
+      expect(vista(d)).toContain('Copiar la liga');
+      expect(vista(d)).not.toContain('Instagram');
+    }
+    expect(vista('otra-app')).toContain('Primero ábrela en Safari');
   });
 });
