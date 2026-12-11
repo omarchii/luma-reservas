@@ -14,7 +14,7 @@ describe('cuántas clases le quedan, en palabras', () => {
   it('junto al botón: cuántas le quedarán; con Ilimitado o sin clases no se dice', () => {
     expect(textoUsa(con(9))).toBe('Usa 1 clase de su paquete; le quedarán 8.');
     expect(textoUsa(con(2))).toBe('Usa 1 clase de su paquete; le quedará 1.');
-    expect(textoUsa(con(1))).toBe('Usa 1 clase de su paquete; le quedarán 0.');
+    expect(textoUsa(con(1))).toBe('Usa la última clase de este paquete.');
     expect(textoUsa({ tipo: 'ilimitado' })).toBeNull();
     expect(textoUsa({ tipo: 'sin-clases', otroDia: true })).toBeNull();
   });

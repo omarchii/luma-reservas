@@ -16,6 +16,7 @@ export function textoQuedan(q: Quedan): string {
 /** Junto al botón de reservar. Con el Ilimitado no se dice (no cuenta clases); sin clases tampoco (lo dice el paso que sigue). */
 export function textoUsa(q: Quedan): string | null {
   if (q.tipo !== 'clases') return null;
+  if (q.quedan === 1) return 'Usa la última clase de este paquete.';
   const n = q.quedan - 1;
   return `Usa 1 clase de su paquete; ${n === 1 ? 'le quedará 1' : `le quedarán ${n}`}.`;
 }
