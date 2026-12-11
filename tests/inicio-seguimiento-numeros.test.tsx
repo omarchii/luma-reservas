@@ -1,0 +1,96 @@
+import type { ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { VistaUltimo } from '@/app/panel/inicio/lo-ultimo';
+import { VistaNumeros } from '@/app/panel/inicio/numeros';
+import { VistaSeguimiento } from '@/app/panel/inicio/seguimiento';
+import type { Numeros } from '@/lib/equipo/inicio/numeros';
+import type { Renglon } from '@/lib/equipo/inicio/ultimo';
+
+// «Para seguimiento», «Cómo va el estudio» y «Lo último» (spec del panel, parte 2, 5.6 a 5.8), con datos armados.
+
+const AHORA = new Date('2026-12-09T13:52:00Z'); // 8:52 en Cancún
+const DE_NOCHE = new Date('2026-12-10T03:30:00Z'); // 22:30 del 9 en Cancún; en UTC ya es 10
+const CUENTAS = { todas: 40, sin_clases: 3, vencen_pronto: 9, sin_venir: 4, solo_muestra: 2, en_pausa: 1, nuevas: 14 };
+const N: Numeros = { lugares: { tomados: 22, cupo: 30 }, cuentas: CUENTAS, sinVenirDias: 30 };
+const resto = { quien: 'estudio' as const, permisos: [], ahora: AHORA };
+const html = (e: ReactElement) => renderToStaticMarkup(e);
+
+/** Cada número, como se lee y a dónde lleva. */
+const enlaces = (h: string) =>
+  [...h.matchAll(/<a [^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/g)].map(([, href, dentro]) => [dentro.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(), href.replaceAll('&amp;', '&')]);
+
+describe('Para seguimiento (5.6)', () => {
+  const pinta = (n: Partial<Numeros>) => html(<VistaSeguimiento datos={{ ...N, ...n }} {...resto} />);
+  it('los tres grupos, cada uno a Alumnas con su filtro', () => {
+    const h = pinta({});
+    expect(h).toMatch(/<h2[^>]*id="ini-seguimiento"[^>]*>Para seguimiento<\/h2>/);
+    expect(enlaces(h)).toEqual([
+      ['9 paquetes por vencer', '/panel/alumnas?filtro=vencen_pronto'],
+      ['4 sin venir 30 días', '/panel/alumnas?filtro=sin_venir'],
+      ['2 muestras sin paquete', '/panel/alumnas?filtro=solo_muestra'],
+    ]);
+  });
+  it('un grupo en 0 no sale y los demás se reparten el ancho; en singular con una', () => {
+    const h = pinta({ cuentas: { ...CUENTAS, vencen_pronto: 1, sin_venir: 0, solo_muestra: 1 } });
+    expect(enlaces(h).map(([t]) => t)).toEqual(['1 paquete por vencer', '1 muestra sin paquete']);
+    expect(h).toContain('--n:2');
+    expect(pinta({ cuentas: { ...CUENTAS, vencen_pronto: 0, solo_muestra: 0 } })).toContain('--n:1');
+  });
+  it('«sin venir» dice los días del ajuste', () => {
+    expect(enlaces(pinta({ sinVenirDias: 45 }))[1][0]).toBe('4 sin venir 45 días');
+  });
+  it('los tres en 0, o sin «Ver las alumnas», no sale nada', () => {
+    expect(pinta({ cuentas: { ...CUENTAS, vencen_pronto: 0, sin_venir: 0, solo_muestra: 0 } })).toBe('');
+    expect(pinta({ cuentas: null, sinVenirDias: null })).toBe('');
+  });
+});
+
+describe('Cómo va el estudio (5.7)', () => {
+  const pinta = (n: Partial<Numeros>, ahora = AHORA) => html(<VistaNumeros datos={{ ...N, ...n }} {...resto} ahora={ahora} />);
+  it('los tres números, sin dinero, y a dónde lleva cada uno', () => {
+    const h = pinta({});
+    expect(h).toMatch(/<h2[^>]*id="ini-numeros"[^>]*>Cómo va el estudio<\/h2>/);
+    expect(enlaces(h)).toEqual([
+      ['22 de 30 lugares tomados hoy', '/panel/clases?dia=2026-12-09'],
+      ['9 paquetes por vencer', '/panel/alumnas?filtro=vencen_pronto'],
+      ['14 alumnas nuevas', '/panel/alumnas?filtro=nuevas'],
+    ]);
+    expect(h).not.toContain('$');
+  });
+  it('el día es el del estudio, también de noche', () => {
+    expect(enlaces(pinta({}, DE_NOCHE))[0][1]).toBe('/panel/clases?dia=2026-12-09');
+  });
+  it('cada número con su permiso: sin clases o sin alumnas salen los otros', () => {
+    expect(enlaces(pinta({ lugares: null })).map(([t]) => t)).toEqual(['9 paquetes por vencer', '14 alumnas nuevas']);
+    expect(enlaces(pinta({ cuentas: null, sinVenirDias: null })).map(([t]) => t)).toEqual(['22 de 30 lugares tomados hoy']);
+    expect(pinta({ lugares: null, cuentas: null, sinVenirDias: null })).toBe('');
+  });
+  it('un número en 0 sí sale, y con una va en singular', () => {
+    expect(enlaces(pinta({ cuentas: { ...CUENTAS, vencen_pronto: 0, nuevas: 1 } })).map(([t]) => t)).toEqual(['22 de 30 lugares tomados hoy', '0 paquetes por vencer', '1 alumna nueva']);
+  });
+  it('un día sin clases dice «0», no «0 de 0»', () => {
+    expect(enlaces(pinta({ lugares: { tomados: 0, cupo: 0 } }))[0][0]).toBe('0 lugares tomados hoy');
+    expect(enlaces(pinta({ lugares: { tomados: 0, cupo: 5 } }))[0][0]).toBe('0 de 5 lugares tomados hoy');
+  });
+});
+
+describe('Lo último (5.8)', () => {
+  const R: Renglon[] = [
+    { id: 'r:1', quien: 'Sofía', texto: 'reservó la clase de las 9:00 AM', at: new Date('2026-12-09T13:47:00Z'), cuando: 'hace 5 min' },
+    { id: 'a:2', quien: '', texto: 'La página quedó publicada', at: new Date('2026-12-09T01:02:00Z'), cuando: '8:02 PM' },
+  ];
+  const pinta = (datos: Renglon[]) => html(<VistaUltimo datos={datos} {...resto} />);
+  it('quién, qué y cuándo, en una lista', () => {
+    const h = pinta(R);
+    expect(h).toMatch(/<h2[^>]*id="ini-ultimo"[^>]*>Lo último<\/h2>/);
+    const renglones = [...h.matchAll(/<li[^>]*><span[^>]*>(.*?)<\/span>\s*<time[^>]*dateTime="([^"]+)"[^>]*>(.*?)<\/time><\/li>/g)].map((m) => m.slice(1));
+    expect(renglones).toEqual([
+      ['Sofía reservó la clase de las 9:00\u00a0AM', '2026-12-09T13:47:00.000Z', 'hace 5 min'],
+      ['La página quedó publicada', '2026-12-09T01:02:00.000Z', '8:02 PM'],
+    ]);
+  });
+  it('sin nada, no sale', () => {
+    expect(pinta([])).toBe('');
+  });
+});

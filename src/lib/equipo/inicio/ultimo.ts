@@ -81,7 +81,7 @@ export async function leerUltimo(db: DbOrTx, e: Equipo, now: Date): Promise<Reng
     .map(([entidad]) => entidad);
   const audit = entidades.length ? await listRecentAudit(db, TOPE_BITACORA, { entities: entidades, exceptActions: Object.values(VER_COMO) }) : [];
   // La frase la arma `activityText` (como «Actividad»): «Dani canceló…», «Gaby pidió…» (ya trae sujeto), «La página quedó
-  // publicada» (tal cual). Si empieza con el nombre de pila, se parte en quién (en negritas) y qué; si no, quién va vacío.
+  // publicada» (tal cual). Si empieza con el nombre de pila, se parte en quién y qué; si no, quién va vacío.
   // Lo privado se corta antes de `groupActivity`, para que se junten las que solo cambian en eso.
   const filas = audit.map((r) => ({ id: r.id, action: r.action, summary: sinLoPrivado(r.action, r.summary), actorName: r.actorName, createdAt: r.createdAt }));
   for (const g of groupActivity(filas, now))

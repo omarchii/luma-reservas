@@ -694,7 +694,10 @@ async function main() {
       return out;
     };
     const anotar = (studentId: string, classId: string) => joinWaitlist(db, { kind: 'alumna', id: studentId }, { studentId, classId }, ahora);
-    const soltarUna = (r: { studentId: string; bookingId: string }) => cancelBooking(db, { kind: 'alumna', id: r.studentId }, r, ahora);
+    // Cada una un milisegundo después de la otra: con la misma hora, «Lo último» del Inicio enseñaría cuatro al azar y la red del
+    // panel saldría distinta en cada corrida.
+    let sueltas = 0;
+    const soltarUna = (r: { studentId: string; bookingId: string }) => cancelBooking(db, { kind: 'alumna', id: r.studentId }, r, new Date(ahora.getTime() + ++sueltas));
     // Las ofertas de prueba duran 4 horas, no 30 minutos: la corrida completa puede tardar más (C5).
     const alargar = (studentId: string, classId: string) =>
       db

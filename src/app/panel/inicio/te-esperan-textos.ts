@@ -1,4 +1,4 @@
-import { MOTIVOS, diaMesLargo } from '@/lib/alumna/mis-clases-textos';
+import { diaMesLargo } from '@/lib/alumna/mis-clases-textos';
 import { rangoCorto } from '@/lib/alumna/calendario-pausa';
 import { addDays, laHora, studioDate } from '@/lib/booking/time';
 import type { TipoAvisoClase } from '@/lib/equipo/entrega';
@@ -22,10 +22,9 @@ const DE_QUE: Record<TipoAvisoClase, string> = {
 };
 
 /** «Del 14 al 21 de diciembre, por viaje»; sin motivo, solo las fechas. */
-function dePausa(desde: string, hasta: string, reason: string | null): string {
+function dePausa(desde: string, hasta: string, reason: 'viaje' | null): string {
   const dias = desde === hasta ? `el ${diaMesLargo(desde)}` : rangoCorto(desde, hasta);
-  const por = MOTIVOS.find((m) => m.value === reason)?.por;
-  return `${dias.charAt(0).toUpperCase()}${dias.slice(1)}${por ? `, ${por}` : ''}`;
+  return `${dias.charAt(0).toUpperCase()}${dias.slice(1)}${reason === 'viaje' ? ', por viaje' : ''}`;
 }
 
 /** Qué cambió de su perfil, de las frases de `requestChanges`: la foto, el texto (presentación o certificación) o los dos. */
