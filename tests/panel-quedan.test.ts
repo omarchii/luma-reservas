@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { seLlamanIgual, textoQuedan, textoUsa } from '@/lib/panel/quedan';
+import { deLaBusqueda, loQueSeSabe, porPedir, seLlamanIgual, textoQuedan, textoUsa, type Buscado } from '@/lib/panel/quedan';
 
 const con = (quedan: number) => ({ tipo: 'clases', paquete: '12 clases', quedan }) as const;
 
@@ -21,5 +21,33 @@ describe('cuántas clases le quedan, en palabras', () => {
   it('las que se llaman igual, sin contar acentos ni mayúsculas', () => {
     const a = (id: string, name: string, lastName: string) => ({ id, name, lastName });
     expect([...seLlamanIgual([a('1', 'Ana', 'Pérez'), a('2', 'ana', 'Perez '), a('3', 'Ana', 'Ruiz')])]).toEqual(['1', '2']);
+  });
+});
+
+describe('cuándo se vuelve a pedir lo que le queda', () => {
+  const quien = { id: 's1', name: 'Ivonne', lastName: 'Cruz', quedan: con(8) };
+  const en = (buscado: Buscado, fecha = '2026-12-11', paso = 'lugar') => loQueSeSabe({ quien, buscado, fecha, paso, cambiar: false });
+
+  it('recién buscada, lo trae la búsqueda y no se pide; para otro día, sí', () => {
+    const b = deLaBusqueda('2026-12-11');
+    expect(en(b)).toEqual({ trae: con(8), clave: null });
+    expect(en(b, '2026-12-12').trae).toBeUndefined();
+    expect(en(b, '2026-12-12').clave).not.toBeNull();
+  });
+  it('tras un intento que no salió (la respuesta se cortó, o ya no le quedan), lo de antes no vale el mismo día', () => {
+    const trasElCorte = porPedir(deLaBusqueda('2026-12-11'));
+    expect(en(trasElCorte).trae).toBeUndefined();
+    expect(en(trasElCorte).clave).not.toBeNull();
+  });
+  it('cada intento fallido y cada regreso a la lista es otra clave: se lee de nuevo', () => {
+    const uno = porPedir(deLaBusqueda(null));
+    const dos = porPedir(uno);
+    expect(new Set([en(deLaBusqueda(null)).clave, en(uno).clave, en(dos).clave]).size).toBe(3);
+  });
+  it('al cambiarla de clase, sin alumna o en otro paso, no se pide', () => {
+    const b = deLaBusqueda(null);
+    expect(loQueSeSabe({ quien, buscado: b, fecha: 'x', paso: 'lugar', cambiar: true })).toEqual({ trae: undefined, clave: null });
+    expect(loQueSeSabe({ quien: null, buscado: b, fecha: 'x', paso: 'lugar', cambiar: false }).clave).toBeNull();
+    expect(en(b, 'x', 'sin-clases').clave).toBeNull();
   });
 });

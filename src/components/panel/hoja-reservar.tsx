@@ -20,7 +20,7 @@ import { dayLabelShort, laHora, studioDate } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { ENTRADAS_ALUMNAS, type EntradasDeAlumnas } from '@/lib/panel/entradas-alumnas';
 import { lugaresDeClase } from '@/lib/panel/lugares';
-import { textoQuedan, textoUsa } from '@/lib/panel/quedan';
+import { deLaBusqueda, loQueSeSabe, porPedir, textoQuedan, textoUsa } from '@/lib/panel/quedan';
 import { dejarDeReleer, releerAlIrse } from '@/lib/panel/releer-con-red';
 import {
   YA_CANCELADA,
@@ -179,11 +179,10 @@ export function PasosReservar({
   // Cuántas clases le quedan para ese día. Al cambiarla no se dice: no usa otra. Si llegó de la búsqueda, ya lo trae; desde la
   // ficha, o si luego cambió el día, se pide.
   const fecha = cual?.localDate ?? diaElegido;
-  const [fechaBuscada, setFechaBuscada] = useState<string | null>(null);
-  const yaLoTrae = quien?.quedan && fechaBuscada === fecha ? quien.quedan : undefined;
-  const pedirQuedan = !cambiar && !!quien && !yaLoTrae && (paso === 'clase' || paso === 'lugar');
-  const leQuedan = useLectura(pedirQuedan ? `${quien.id}|${fecha}` : null, () => quedanAction({ ids: [quien!.id], fecha }));
-  const quedan = cambiar || !quien ? undefined : (yaLoTrae ?? (leQuedan?.tipo === 'lista' ? leQuedan.datos[quien.id] : undefined));
+  const [buscado, setBuscado] = useState(() => deLaBusqueda(null));
+  const { trae, clave } = loQueSeSabe({ quien, buscado, fecha, paso, cambiar: !!cambiar });
+  const leQuedan = useLectura(clave, () => quedanAction({ ids: [quien!.id], fecha }));
+  const quedan = trae ?? (quien && leQuedan?.tipo === 'lista' ? leQuedan.datos[quien.id] : undefined);
   const usa = quedan ? textoUsa(quedan) : null;
   const puedeVender = permisos.has('paquetes.vender') || permisos.has('paquetes.cortesia');
   const puedeAlta = permisos.has('alumnas.alta');
@@ -230,7 +229,7 @@ export function PasosReservar({
 
   const trasAlumna = (a: AlumnaElegida) => {
     setQuien(a);
-    setFechaBuscada(a.quedan ? fecha : null);
+    setBuscado(deLaBusqueda(a.quedan ? fecha : null));
     setError(null);
     setPaso(pasoTrasClase(cual));
   };
@@ -247,6 +246,7 @@ export function PasosReservar({
     setDeLaLista(false);
     setLugar(null);
     setError(null);
+    setBuscado(porPedir);
     setPaso('clase');
   };
 
@@ -292,6 +292,8 @@ export function PasosReservar({
         releerLoDeAtras();
         return;
       }
+      // Pudo guardarse, o ya no le quedan: lo que se sabía de su paquete ya no vale.
+      setBuscado(porPedir);
       if (g.tipo === 'en-otra') {
         // Se dice cuál se guardó y ya no se puede repetir con la reserva de antes: solo cerrar.
         setPaso('ya-cambiada');
