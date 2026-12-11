@@ -149,7 +149,7 @@ test('sin internet: el error va solo y lo elegido se queda', async ({ page, cont
   await context.setOffline(true);
   try {
     await h.getByRole('button', { name: 'Mover a las 12:00 PM' }).click();
-    await expect(h.getByRole('alert')).toHaveText('No se pudo mover. Revisa tu internet y vuelve a intentar.');
+    await expect(h.getByRole('alert')).toHaveText('No se pudo mover. Vuelve a intentar.');
   } finally {
     await context.setOffline(false);
   }
@@ -223,7 +223,7 @@ test.describe('de verdad', () => {
       await route.abort('internetdisconnected');
     });
     await h.getByRole('button', { name: 'Mover a las 12:00 PM' }).click();
-    await expect(h.getByRole('alert')).toHaveText('No se pudo mover. Revisa tu internet y vuelve a intentar.');
+    await expect(h.getByRole('alert')).toHaveText('No se pudo mover. Vuelve a intentar.');
     await h.getByRole('button', { name: 'Mover a las 12:00 PM' }).click();
     await expect(h).toBeHidden();
     await expect(page.getByText('Listo. La clase pasó a las 12:00 PM.')).toBeVisible();

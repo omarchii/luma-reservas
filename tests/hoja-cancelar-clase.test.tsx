@@ -84,7 +84,7 @@ function pinta(c = dos, open = true) {
       <HojaCancelarClase hoja={{ tipo: 'cancelar-clase', clase: c }} open={open} onOpenChange={alCerrar} />
     </Contexto>,
   );
-  return { html, texto: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), error: /role="alert".*?<span>(.*?)<\/span>/.exec(html)?.[1] ?? null };
+  return { html, texto: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), error: /role="alert"[^>]*>.*?<\/svg>(.*?)<\/p>/.exec(html)?.[1] ?? null };
 }
 /** Toca un botón de los recién pintados, espera a que conteste y vuelve a pintar. */
 async function tocar(texto: string, c = dos) {

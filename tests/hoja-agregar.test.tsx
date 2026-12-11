@@ -81,6 +81,13 @@ describe('«Agregar una clase» (bloque 8, punto 9)', () => {
     expect(sin).not.toContain('Es solo esta vez');
   });
 
+  it('las coaches en un renglón (agregar8): cinco en celular y en computadora; seis, tres y tres en celular y las seis en computadora', () => {
+    const con = (n: number) => ({ ...cuadro([]), coaches: ['Cami', 'Gaby', 'Ross', 'José', 'Andy', 'Vero'].slice(0, n).map((s) => coach(s.toLowerCase(), s)) });
+    const quien = (html: string) => html.slice(html.indexOf('role="radiogroup" aria-label="Quién la da"'));
+    expect(quien(pintar(con(5)).html)).toMatch(/style="--en-celular:5;--en-computadora:5"[^>]*class="grid grid-cols-\[repeat\(var\(--en-celular\),minmax\(0,1fr\)\)\][^"]*lg:grid-cols-\[repeat\(var\(--en-computadora\)/);
+    expect(quien(pintar(con(6)).html)).toContain('--en-celular:3;--en-computadora:6');
+  });
+
   it('la hoja va sin ✕ y sin el renglón bajo el título', () => {
     const ctx = { ventana: { hoy: '2026-12-09' } } as unknown as ContextoDeClases;
     const html = renderToStaticMarkup(

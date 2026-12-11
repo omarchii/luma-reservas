@@ -1,5 +1,5 @@
 import { test, type Page, type TestInfo } from '@playwright/test';
-import { fotoFija, quieta, sinReloj } from './capturas-comun';
+import { fotoFija, quieta, ratonAfuera, sinReloj } from './capturas-comun';
 import { DUENA, datosClases, enClases, visit } from './helpers';
 
 // Las capturas de los días en celular y de «Abrir ya», para ponerlas junto a `dias6-cel` (bloque 6). La tira solo existe
@@ -21,6 +21,7 @@ async function foto(page: Page, anchos: number[], ruta: string, nombre: string, 
     await sinReloj(page);
     await quieta(page);
     // Del alto de la pantalla, como el dibujo.
+    await ratonAfuera(page);
     await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`);
   }
 }
@@ -49,11 +50,13 @@ test.describe('los días en celular', () => {
       const hoja = page.getByRole('dialog');
       await hoja.waitFor();
       await quieta(page);
+      await ratonAfuera(page);
       await fotoFija(page, `${SALIDA}/${ancho}/hoja-abrir-ya.png`);
       await page.route('**/panel/clases**', (r) => (r.request().method() === 'POST' ? r.abort() : r.continue()));
       await hoja.getByRole('button', { name: 'Sí, abrir ya' }).click();
       await hoja.getByRole('alert').waitFor();
       await quieta(page);
+      await ratonAfuera(page);
       await fotoFija(page, `${SALIDA}/${ancho}/hoja-abrir-ya-error.png`);
       await page.unroute('**/panel/clases**');
     }

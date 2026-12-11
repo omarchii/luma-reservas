@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { fotoFija, quieta, sinReloj } from './capturas-comun';
+import { fotoFija, quieta, ratonAfuera, sinReloj } from './capturas-comun';
 import { DUENA, datosClases, enClases, visit, yaEntro } from './helpers';
 
 test.skip(!process.env.CAPTURAS || !process.env.CAPTURAS_CLASES, 'Solo con CAPTURAS=1 y CAPTURAS_CLASES=1 (datos de Clases).');
@@ -18,6 +18,7 @@ async function fotoCon(page: Page, info: TestInfo, ruta: string, nombre: string,
     await yaEntro(page);
     await sinReloj(page);
     await quieta(page);
+    await ratonAfuera(page);
     await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`, { fullPage: true });
   }
 }

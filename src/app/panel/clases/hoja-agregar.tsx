@@ -1,7 +1,7 @@
 'use client';
 
 import { BellOff, CalendarDays, Moon, Plus, Sun } from 'lucide-react';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition, type CSSProperties } from 'react';
 import { toast } from 'sonner';
 import { BoletoClase } from '@/components/panel/boleto-clase';
 import { Forma } from '@/components/panel/forma';
@@ -13,12 +13,13 @@ import { Button } from '@/components/ui/button';
 import type { CuadroAbrir } from '@/lib/equipo/cuadro-abrir';
 import { coachDelTurno, conTachadas, errorAlAgregar, horaInicial, noSeAgrego, queDa, tachaComo, textoDa, textoListoAgregar } from '@/lib/panel/clases/agregar';
 import { APOYO_AGREGAR, noTieneCuenta, sinCuentaDe } from '@/lib/panel/clases/apoyo';
+import { coachesPorRenglon } from '@/lib/panel/clases/mover';
 import { dejaVieja, intentar } from '@/lib/panel/clases/textos';
 import { diaDeLaClase } from '@/lib/panel/reservar';
 import { abrirClaseAction, cuadroAbrirAction, deshacerClaseExtraAction } from './actions';
 import { useContextoDeClases, type PropsDeHoja } from './contexto';
 import { focoPerdido, ligaDeClase, ligaDelDia } from './guardar-abrir-ya';
-import { Etiqueta, TarjetaCoach, columnas, useRejilla } from './elegir';
+import { Etiqueta, TarjetaCoach, useRejilla } from './elegir';
 import { TiraDeHoras } from './tira-horas';
 import { useLoDeAtras } from './use-reloj';
 
@@ -181,6 +182,7 @@ export function CuadroAgregar({ cuadro, pedida, hoy, alAgregar, cerrar }: { cuad
   // Un solo renglón (bloque 8, punto 13): el error va en su lugar (`error`, con su triángulo); si no, que la coach no tiene
   // cuenta (no le llega el aviso); si no, el de siempre.
   const sinCuenta = sinCuentaDe(coach);
+  const { celular: enCelular, computadora: enComputadora } = coachesPorRenglon(cuadro.coaches.length);
   return (
     <CuerpoHojaD33
       boleto={
@@ -221,7 +223,17 @@ export function CuadroAgregar({ cuadro, pedida, hoy, alAgregar, cerrar }: { cuad
       <Etiqueta>
         Quién la da{coach ? <span className="lg:hidden"> · {coach.short}</span> : null}
       </Etiqueta>
-      <div role="radiogroup" aria-label="Quién la da" aria-disabled={guardando || undefined} className="grid gap-2" style={columnas(cuadro.coaches.length)}>
+      {/*
+        Todas en un renglón, como `agregar8` (b1-co5, p1-linea.css:227): hasta cinco en celular y seis en computadora
+        (`coachesPorRenglon`); con más, renglones parejos.
+      */}
+      <div
+        role="radiogroup"
+        aria-label="Quién la da"
+        aria-disabled={guardando || undefined}
+        style={{ '--en-celular': enCelular, '--en-computadora': enComputadora } as CSSProperties}
+        className="grid grid-cols-[repeat(var(--en-celular),minmax(0,1fr))] gap-2 lg:grid-cols-[repeat(var(--en-computadora),minmax(0,1fr))]"
+      >
         {cuadro.coaches.map((c, i) => {
           const da = queDa(cuadro, c.id);
           return (

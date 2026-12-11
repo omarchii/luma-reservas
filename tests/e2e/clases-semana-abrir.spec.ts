@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { loQueNoRegreso, QUEDO_COMO_ESTABA } from '../../src/lib/panel/clases/semana';
+import { fotoFija, ratonAfuera } from './capturas-comun';
 import { DUENA, datosClases, enClases, visit } from './helpers';
 
 // Abre de verdad los días de una semana, que las otras pruebas de Clases pueden esperar ver sin abrir: por eso va en su
@@ -56,6 +57,13 @@ async function abrirYDeshacer(page: Page) {
     for (const r of loQueNoRegreso({ siguenAbiertos: seQuedan, horasQueNoEntraron: [] })) {
       await expect(cuadro.getByText(r.titulo, { exact: true })).toBeVisible();
       await expect(cuadro.getByText(r.porque, { exact: true }).first()).toBeVisible();
+    }
+    // La foto del cuadro (`des8`), solo con las capturas de Clases: provocarlo pide abrir y deshacer de verdad, y que un día se
+    // quede abierto (depende del día en que corre), así que va aquí y no en `capturas-clases-semana.spec.ts`.
+    if (process.env.CAPTURAS && process.env.CAPTURAS_CLASES) {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await ratonAfuera(page);
+      await fotoFija(page, 'fidelidad/clases/1280/deshecho.png', { fullPage: true });
     }
     await cuadro.getByRole('button', { name: 'Entendido' }).click();
     await expect(cuadro).toHaveCount(0);

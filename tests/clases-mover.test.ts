@@ -120,11 +120,11 @@ describe('mover una clase (spec 6.2; moverP)', () => {
     expect(etiquetaCambio('18:00', null)).toBe('Ahora es a las 6:00 PM');
   });
 
-  it('qué dice al terminar: lo del servidor, o la frase de la hoja; sin respuesta, el internet', () => {
+  it('qué dice al terminar: lo del servidor, o la frase de la hoja (err8, también sin respuesta); afuera, el internet', () => {
     const p = { de: '18:00', a: '12:00', perdida: false };
     expect(alMover(si(2), p)).toEqual({ listo: 'Listo. La clase pasó a las 12:00 PM y les avisamos a las 2 alumnas.' });
     expect(alMover(null, p)).toEqual({
-      error: 'No se pudo mover. Revisa tu internet y vuelve a intentar.',
+      error: 'No se pudo mover. Vuelve a intentar.',
       aviso: 'No se pudo mover la clase de las 6:00 PM. Revisa tu internet y vuelve a intentar.',
     });
     expect(alMover(no(SERVER_ERROR), p)).toEqual({ error: 'No se pudo mover. Vuelve a intentar.', aviso: 'No se pudo mover la clase de las 6:00 PM. Vuelve a intentar.' });
@@ -178,9 +178,10 @@ describe('cambiar de coach (spec 6.2; moverP)', () => {
     expect(loQuitaDeLaLista(null)).toBe(false);
   });
 
-  it('cuántas por renglón: en celular hasta cuatro, sin dejar una sola abajo; en computadora hasta cinco', () => {
-    expect([1, 2, 4, 5, 6, 7].map((n) => coachesPorRenglon(n).celular)).toEqual([1, 2, 4, 3, 3, 4]);
-    // Seis: tres y tres, no cinco y una sola abajo.
-    expect([1, 4, 5, 6, 7, 8, 10, 11].map((n) => coachesPorRenglon(n).computadora)).toEqual([1, 4, 5, 3, 4, 4, 5, 4]);
+  it('cuántas por renglón: en celular hasta cinco en uno, sin dejar una sola abajo; en computadora hasta seis', () => {
+    // Seis en celular: tres y tres, no cinco y una sola abajo.
+    expect([1, 2, 4, 5, 6, 7, 10, 11].map((n) => coachesPorRenglon(n).celular)).toEqual([1, 2, 4, 5, 3, 4, 5, 4]);
+    // Siete en computadora: cuatro y tres, no seis y una sola abajo.
+    expect([1, 4, 5, 6, 7, 8, 12, 13].map((n) => coachesPorRenglon(n).computadora)).toEqual([1, 4, 5, 6, 4, 4, 6, 5]);
   });
 });

@@ -2,12 +2,11 @@
 
 /* eslint-disable @next/next/no-img-element -- las fotos ya salen recortadas y comprimidas del almacén, como en el resto del panel */
 import { motion, useReducedMotion } from 'motion/react';
-import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { moverEn } from '@/components/kit/pista';
 import type { CoachView } from '@/lib/alumna/horario';
 import { CURVA_UI } from '@/lib/curva';
-import { porRenglon } from '@/lib/panel/clases/agregar';
 import { cn } from '@/lib/utils';
 
 /*
@@ -41,9 +40,6 @@ export function useRejilla<T extends string>(opciones: readonly { value: T; libr
     },
   });
 }
-
-/** Columnas iguales, hasta cinco por renglón (b1-coa y b1-co5, p1-linea.css:112 y 227); con más, renglones parejos. */
-export const columnas = (n: number): CSSProperties => ({ gridTemplateColumns: `repeat(${porRenglon(n, 5)}, minmax(0, 1fr))` });
 
 /** La elegida da un brinquito (b5x-pop, p5-v2.css:226); con menos movimiento, nada. Lo usa también B8. */
 export function useBrinco(on: boolean) {

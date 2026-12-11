@@ -400,8 +400,8 @@ export function Coach({ classId, dia, hoy, datos, atras, cerrar }: { classId: st
       }
     >
       {/*
-        b1-coa (p1-linea.css:112): columnas iguales; con pocas, al centro y sin estirarse. Con cuatro, las cuatro en un renglón
-        también en celular (coach8). Cada tarjeta como b1-co (p1-linea.css:113-118 y 205), en los dos anchos: 12 arriba y abajo,
+        b1-coa (p1-linea.css:112): columnas iguales; con pocas, al centro y sin estirarse. Todas en un renglón, como coach8:
+        hasta cinco en celular y seis en computadora (`coachesPorRenglon`). Cada tarjeta como b1-co (p1-linea.css:113-118 y 205), en los dos anchos: 12 arriba y abajo,
         2 a los lados, 8 bajo la foto y 4 entre el nombre y lo que da (`TarjetaCoach` trae en celular la de Agregar, b6-co).
       */}
       <div

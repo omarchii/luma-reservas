@@ -72,8 +72,15 @@ export const subCoach = (p: QuienYCuando) => `${cuandoEsElDia(p.dia, p.hoy)} a $
 export const textoListoCoach = (p: QuienYCuando & { avisadas: number }) =>
   `Listo. ${cuandoEsElDia(p.dia, p.hoy)} a ${laHora(p.time)} da la clase ${p.coach}.${p.avisadas === 0 ? '' : p.avisadas === 1 ? ' Ya le avisamos a su alumna.' : ' Ya les avisamos.'}`;
 
-/** Cuántas coaches por renglón: en celular, hasta cuatro (b1-coa); en computadora, hasta cinco. Sin dejar una sola abajo (`porRenglon`). */
-export const coachesPorRenglon = (n: number): { celular: number; computadora: number } => ({ celular: porRenglon(n, 4), computadora: porRenglon(n, 5) });
+/**
+ * Cuántas coaches por renglón en «Agregar una clase» y «¿Quién da la clase?» (bloque 8): todas en un renglón, como los
+ * dibujos (`agregar8` trae cinco a 390, b1-co5; `coach8`, cuatro). En celular caben hasta cinco (unos 62 px cada una, con su
+ * foto de 52); en la ventana de computadora, hasta seis. Con más, renglones parejos, sin dejar una sola abajo (`porRenglon`).
+ */
+export const coachesPorRenglon = (n: number): { celular: number; computadora: number } => ({ celular: porRenglon(n, 5), computadora: porRenglon(n, 6) });
+
+/** El error de «Mover la clase» en la hoja (`err8`). */
+export const NO_SE_PUDO_MOVER = 'No se pudo mover. Vuelve a intentar.';
 
 type Respuesta = ActionResult<{ notified: number }> | null;
 const dijo = (r: Respuesta, message: string) => r !== null && !r.ok && r.message === message;
@@ -91,8 +98,9 @@ export const loQuitaDeLaLista = (r: Respuesta) => r !== null && !r.ok && (r.mess
  */
 export type AlTerminar = { listo: string } | { error: string; aviso: string };
 
-function fallo(r: Exclude<Respuesta, { ok: true }>, enLaHoja: string, conLaClase: string): AlTerminar {
-  if (!r) return { error: sinInternet(enLaHoja), aviso: sinInternet(conLaClase) };
+/** `sinRed`: el error en la hoja cuando no hubo respuesta (por omisión, «… Revisa tu internet y vuelve a intentar.»). */
+function fallo(r: Exclude<Respuesta, { ok: true }>, enLaHoja: string, conLaClase: string, sinRed = sinInternet(enLaHoja)): AlTerminar {
+  if (!r) return { error: sinRed, aviso: sinInternet(conLaClase) };
   const generico = sinDetalle(r.message);
   return { error: textoDeFallo(r, `${enLaHoja}. Vuelve a intentar.`), aviso: `${conLaClase}. ${generico ? 'Vuelve a intentar.' : r.message}` };
 }
@@ -100,7 +108,9 @@ function fallo(r: Exclude<Respuesta, { ok: true }>, enLaHoja: string, conLaClase
 export function alMover(r: Respuesta, p: { de: string; a: string; perdida: boolean }): AlTerminar {
   if (r?.ok) return { listo: textoListoMover(p.a, r.data.notified) };
   if (dijo(r, 'Elige una hora distinta.')) return p.perdida ? { listo: textoListoMover(p.a, 0) } : { error: yaEstaA(p.a), aviso: yaEstaA(p.a) };
-  return fallo(r, 'No se pudo mover', `No se pudo mover la clase de ${laHora(p.de)}`);
+  // En la hoja, como `err8`: un renglón, «No se pudo mover. Vuelve a intentar.», también sin respuesta. El aviso de afuera
+  // (la hoja ya cerrada) sigue diciendo que revise su internet.
+  return fallo(r, 'No se pudo mover', `No se pudo mover la clase de ${laHora(p.de)}`, NO_SE_PUDO_MOVER);
 }
 
 export function alCambiarCoach(r: Respuesta, p: QuienYCuando & { perdida: boolean }): AlTerminar {

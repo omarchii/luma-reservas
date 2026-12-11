@@ -1,7 +1,7 @@
 'use client';
 
 import { Bell, CalendarX, Clock, Lock, LockOpen, RefreshCw, Users } from 'lucide-react';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition, type CSSProperties } from 'react';
 import { toast } from 'sonner';
 import { Pista } from '@/components/kit/pista';
 import { Forma } from '@/components/panel/forma';
@@ -255,35 +255,39 @@ function DiaDibujado({ horas }: { horas: readonly HoraDibujada[] }) {
     <div aria-hidden data-dia-dibujado className="@container">
       <div className="flex justify-center gap-x-[1.125rem] gap-y-2.5 @max-[16.5rem]:flex-wrap">
         {turnosDe(horas).map(({ turno, clases: suyas }) => (
-          <div key={turno} className="grid min-w-0 grid-cols-[repeat(3,minmax(0,3rem))] gap-1.5">
-            <p className="col-span-full text-center text-[0.75rem] font-semibold tracking-[.14em] text-muted-ink uppercase">{turno === 'manana' ? 'Mañana' : 'Tarde'}</p>
-            {suyas.map((c) => {
-              const sale = !!c.sale;
-              return (
-                <span
-                  key={c.id}
-                  data-hora={c.time}
-                  data-sale={sale || undefined}
-                  className={cn(
-                    'grid h-10 place-items-center rounded-[0.875rem] text-[0.9375rem] font-medium @max-[18.5rem]:text-[0.8125rem]',
-                    sale
-                      ? 'text-muted-ink shadow-[inset_0_0_0_1px_var(--line-2)]'
-                      : c.empezo
-                        ? 'bg-surface shadow-[var(--sh-card),inset_0_-2.5px_0_var(--em)]'
-                        : 'bg-surface shadow-card',
-                  )}
-                >
+          // El rótulo y sus horas comparten el centro (`reabrir8`): con una o dos horas en el turno, la rejilla solo tiene esas
+          // columnas, así que no queda la pastilla a la izquierda y el rótulo en medio.
+          <div key={turno} className="flex min-w-0 flex-col items-center gap-1.5">
+            <p className="text-center text-[0.75rem] font-semibold tracking-[.14em] text-muted-ink uppercase">{turno === 'manana' ? 'Mañana' : 'Tarde'}</p>
+            <div className="grid max-w-full grid-cols-[repeat(var(--horas),minmax(0,3rem))] gap-1.5" style={{ '--horas': Math.min(suyas.length, 3) } as CSSProperties}>
+              {suyas.map((c) => {
+                const sale = !!c.sale;
+                return (
                   <span
+                    key={c.id}
+                    data-hora={c.time}
+                    data-sale={sale || undefined}
                     className={cn(
-                      "relative after:absolute after:inset-x-0 after:top-1/2 after:h-px after:origin-left after:bg-current after:transition-[scale] after:duration-200 after:ease-ui after:content-[''] motion-reduce:after:transition-none",
-                      sale ? 'after:scale-x-100' : 'after:scale-x-0',
+                      'grid h-10 place-items-center rounded-[0.875rem] text-[0.9375rem] font-medium @max-[18.5rem]:text-[0.8125rem]',
+                      sale
+                        ? 'text-muted-ink shadow-[inset_0_0_0_1px_var(--line-2)]'
+                        : c.empezo
+                          ? 'bg-surface shadow-[var(--sh-card),inset_0_-2.5px_0_var(--em)]'
+                          : 'bg-surface shadow-card',
                     )}
                   >
-                    {timeLabel(c.time).replace(/ [AP]M$/, '')}
+                    <span
+                      className={cn(
+                        "relative after:absolute after:inset-x-0 after:top-1/2 after:h-px after:origin-left after:bg-current after:transition-[scale] after:duration-200 after:ease-ui after:content-[''] motion-reduce:after:transition-none",
+                        sale ? 'after:scale-x-100' : 'after:scale-x-0',
+                      )}
+                    >
+                      {timeLabel(c.time).replace(/ [AP]M$/, '')}
+                    </span>
                   </span>
-                </span>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         ))}
       </div>

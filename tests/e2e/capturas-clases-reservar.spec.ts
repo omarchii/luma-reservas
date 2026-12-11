@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { fotoFija, quieta, sinReloj } from './capturas-comun';
+import { fotoFija, quieta, ratonAfuera, sinReloj } from './capturas-comun';
 import { DUENA, datosClases, enClases, visit } from './helpers';
 
 // Reservar por una alumna desde una clase, para ponerla junto a `reservar-cel` (p7) y `reservar-pc` (p8) del bloque 1. Nada
@@ -77,6 +77,7 @@ test('reservar por una alumna', async ({ page }, info) => {
       await sinReloj(page);
       await quieta(page);
       // Sin `fullPage`: con la página alargada, la hoja del celular bajaría hasta el final.
+      await ratonAfuera(page);
       await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`);
     }
   }
