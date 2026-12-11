@@ -44,10 +44,12 @@ export function VistaCelebrar({ datos, quien, permisos, destinos = destinosDeHoj
   );
 }
 
-/** Una alumna (`.b4-ca`): el círculo de 60 con su foto o su inicial, la seña abajo a la derecha, quién y cuándo. Un nombre largo baja de renglón. */
+/** Una alumna (`.b4-ca`): el círculo de 60 con su foto o su inicial, la seña abajo a la derecha, quién, su seña escrita y
+ * cuándo. Un nombre largo baja de renglón; los 2 de cada lado son para que dos seguidas no se lean como una línea. */
 function Una({ x, conApellido, alTocar }: { x: Celebrar; conApellido: boolean; alTocar: () => void }) {
   const Icono = ICONO_SENA[x.sena];
   const quien = conApellido ? `${x.alumna.name} ${x.alumna.lastName}` : x.alumna.name;
+  const sena = senaEscrita(x);
   const cuando = cuandoViene(x);
   return (
     // Con el teclado, la que toma el foco se centra: el navegador la dejaba a medias en la tira.
@@ -55,10 +57,9 @@ function Una({ x, conApellido, alTocar }: { x: Celebrar; conApellido: boolean; a
       <button
         type="button"
         aria-haspopup="dialog"
-        // Su seña se ve en el ícono; el lector la oye.
-        aria-label={`${quien}, ${senaEscrita(x)}, ${cuando}`}
+        aria-label={`${quien}, ${sena}, ${cuando}`}
         onClick={alTocar}
-        className="group flex min-h-[7.375rem] w-full flex-col items-center gap-px rounded-[1rem] py-1 text-center outline-none focus-visible:outline-2 focus-visible:outline-ink focus-visible:outline-solid"
+        className="group flex min-h-[7.375rem] w-full flex-col items-center gap-px rounded-[1rem] px-0.5 py-1 text-center outline-none focus-visible:outline-2 focus-visible:outline-ink focus-visible:outline-solid"
       >
         <span className="relative mb-[0.4375rem] motion-safe:transition-[scale] motion-safe:duration-[160ms] motion-safe:ease-ui motion-safe:group-active:scale-[.92]">
           <Avatar
@@ -73,7 +74,8 @@ function Una({ x, conApellido, alTocar }: { x: Celebrar; conApellido: boolean; a
         <span className="max-w-full text-[0.875rem] leading-[1.3] font-medium text-balance wrap-anywhere transition-colors duration-200 motion-reduce:transition-none lg:group-hover:text-em">
           {quien}
         </span>
-        <span className="text-[0.78125rem] leading-[1.35] text-balance text-muted-ink">{cuando}</span>
+        <span className="text-[0.78125rem] leading-[1.35] text-muted-ink">{sena}</span>
+        <span className="text-[0.78125rem] leading-[1.35] text-muted-ink">{cuando}</span>
       </button>
     </li>
   );

@@ -4,16 +4,18 @@ import { booking, classSession, student } from '@/db/schema';
 import { coachViews, type CoachView } from '@/lib/alumna/horario';
 import { getBookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioInstant, studioTime } from '@/lib/booking/time';
-import type { Equipo } from '../acceso';
+import { termino, type Equipo } from '../acceso';
 
 export type SenaCelebrar = 'cumple' | 'meta' | 'primera';
 export type Celebrar = {
   alumna: { id: string; name: string; lastName: string; image: string | null };
   sena: SenaCelebrar;
+  /** Cumple años y su clase de hoy es además una meta o la primera: la hoja lo suma. Con otra seña, o si no viene, null. */
+  tambien: Exclude<SenaCelebrar, 'cumple'> | null;
   /** El número de su clase de hoy (para «Clase 25 de Sofía»), o null si no viene. */
   numero: number | null;
-  /** `coach.short` es el nombre de todos los días («con Mary Tere»); su foto va en el boleto de la hoja. */
-  clase: { id: string; localDate: string; time: string; startsAt: Date; coach: CoachView } | null;
+  /** `coach.short` es el nombre de todos los días («con Mary Tere»); su foto va en el boleto de la hoja. `terminada`, a la hora con la que se leyó. */
+  clase: { id: string; localDate: string; time: string; startsAt: Date; terminada: boolean; coach: CoachView } | null;
   /** Solo de quien no viene (es lo que enseña su hoja) y solo con «Ver las alumnas». */
   telefono: string | null;
 };
@@ -69,7 +71,7 @@ export async function leerCelebrar(db: DbOrTx, e: Equipo, now: Date): Promise<Ce
 
   // Quién viene hoy: reserva en pie en una clase de hoy no cancelada (de esta persona, si es coach).
   const hoyRows = await db
-    .select({ studentId: booking.studentId, classId: classSession.id, localDate: classSession.localDate, startsAt: classSession.startsAt, coachId: classSession.coachId })
+    .select({ studentId: booking.studentId, classId: classSession.id, localDate: classSession.localDate, startsAt: classSession.startsAt, durationMinutes: classSession.durationMinutes, closedAt: classSession.closedAt, coachId: classSession.coachId })
     .from(booking)
     .innerJoin(classSession, eq(classSession.id, booking.classId))
     .where(and(eq(classSession.localDate, hoy), eq(classSession.status, 'programada'), inArray(booking.status, ['reservada', 'tomada'])));
@@ -108,12 +110,14 @@ export async function leerCelebrar(db: DbOrTx, e: Equipo, now: Date): Promise<Ce
   for (const s of datos) {
     const suyas = vienen.filter((r) => r.studentId === s.id).sort((a, b) => +a.startsAt - +b.startsAt);
     const reservas = previas.filter((p) => p.studentId === s.id).map((p) => ({ startsAt: p.startsAt, status: p.status, deHoy: p.localDate === hoy }));
-    let elegida: { clase: (typeof suyas)[number]; numero: number; sena: SenaCelebrar } | null = null;
+    let elegida: { clase: (typeof suyas)[number]; numero: number; sena: SenaCelebrar; tambien: Celebrar['tambien'] } | null = null;
     for (const c of suyas) {
       const numero = numeroDeClase(reservas, c.startsAt);
       const sena = senaCelebrar({ cumple: cumpleSet.has(s.id), numero }, metas);
       if (sena) {
-        elegida = { clase: c, numero, sena };
+        // Sin el cumpleaños, lo que sería: así respeta las metas del estudio.
+        const tambien = sena === 'cumple' ? (senaCelebrar({ cumple: false, numero }, metas) as Celebrar['tambien']) : null;
+        elegida = { clase: c, numero, sena, tambien };
         break; // si tiene dos clases hoy, cuenta la primera que dé una seña
       }
     }
@@ -122,8 +126,9 @@ export async function leerCelebrar(db: DbOrTx, e: Equipo, now: Date): Promise<Ce
     out.push({
       alumna: { id: s.id, name: s.name, lastName: s.lastName, image: s.image },
       sena: elegida?.sena ?? 'cumple', // sin seña de clase solo llega aquí quien cumple y no viene (la condición de arriba)
+      tambien: elegida?.tambien ?? null,
       numero: elegida?.numero ?? null,
-      clase: elegida ? { id: elegida.clase.classId, localDate: elegida.clase.localDate, time: studioTime(elegida.clase.startsAt), startsAt: elegida.clase.startsAt, coach: coaches.get(elegida.clase.coachId)! } : null,
+      clase: elegida ? { id: elegida.clase.classId, localDate: elegida.clase.localDate, time: studioTime(elegida.clase.startsAt), startsAt: elegida.clase.startsAt, terminada: termino(elegida.clase, now), coach: coaches.get(elegida.clase.coachId)! } : null,
       telefono: conFicha && !elegida ? s.phone : null,
     });
   }

@@ -1,9 +1,10 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, student, teamMember } from '@/db/schema';
+import { booking, classSession, setting, student, teamMember } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { grantPackage } from '@/lib/booking/packages';
+import { BOOKING_RULES_KEY, getBookingRules } from '@/lib/booking/rules';
 import { cumpleHoy, leerCelebrar, numeroDeClase, senaCelebrar } from '@/lib/equipo/inicio/celebrar';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
@@ -106,6 +107,32 @@ describe('la lectura', () => {
       await db.insert(booking).values({ studentId: id, classId: c, reformerId: studio.reformers[0].id, packageId: pkg.packageId, status });
     }
     expect((await leerCelebrar(db, await makeEquipo(db, 'duena'), NOW))[0]).toMatchObject({ sena: 'meta', numero: 10 });
+  });
+
+  it('cumple y además es su primera clase o una meta de las del estudio; un número cualquiera, o una meta que quitaron, no', async () => {
+    const id = await conClaseHoy('Regina', '09:00');
+    await db.update(student).set({ birthDate: '1990-12-09' }).where(eq(student.id, id));
+    const duena = await makeEquipo(db, 'duena');
+    const leida = async () => (await leerCelebrar(db, duena, NOW))[0];
+    expect(await leida()).toMatchObject({ sena: 'cumple', numero: 1, tambien: 'primera' });
+    const [pkg] = await db.select({ packageId: booking.packageId }).from(booking).where(eq(booking.studentId, id));
+    const tomar = async (dia: string) => {
+      const c = await makeClass(db, studio, dia, '08:00');
+      await db.insert(booking).values({ studentId: id, classId: c, reformerId: studio.reformers[0].id, packageId: pkg.packageId, status: 'tomada' });
+    };
+    for (let i = 1; i <= 8; i++) await tomar(`2026-11-${String(i + 10).padStart(2, '0')}`);
+    expect(await leida()).toMatchObject({ sena: 'cumple', numero: 9, tambien: null });
+    await tomar('2026-11-19');
+    expect(await leida()).toMatchObject({ sena: 'cumple', numero: 10, tambien: 'meta' });
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...(await getBookingRules(db)), metas: [1, 25] } });
+    expect(await leida()).toMatchObject({ sena: 'cumple', numero: 10, tambien: null });
+  });
+
+  it('dice si su clase ya terminó, a la hora con la que se lee', async () => {
+    await conClaseHoy('Regina', '09:00');
+    const duena = await makeEquipo(db, 'duena');
+    const terminada = async (hora: string) => (await leerCelebrar(db, duena, at('2026-12-09', hora)))[0].clase!.terminada;
+    expect([await terminada('08:00'), await terminada('09:49'), await terminada('09:50')]).toEqual([false, false, true]);
   });
 
   it('el corte de «hoy» es la medianoche de Cancún: la de las 19:00 cuenta para la de las 20:00', async () => {
