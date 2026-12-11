@@ -136,7 +136,7 @@ function EnIPhone({ device, liga }: { device: InstallDevice; liga: string }) {
 function EnOtraApp({ liga }: { liga: string }) {
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-(--a-txt2)">Desde Instagram o Facebook no se puede.</p>
+      <p className="text-sm text-(--a-txt2)">Desde aquí no se puede.</p>
       <PasosLista pasos={PASOS_OTRA_APP} />
       <CopiarLiga liga={liga} />
     </div>

@@ -1,19 +1,26 @@
 /**
  * El aparato donde se instala, que decide los pasos. En iPhone cambian con la versión de Safari (D-62): en la 27 el
  * primer botón es el menú de la página; en la 26, «•••»; en la 18 y las anteriores, Compartir está a la vista. `ios` es
- * un iPhone del que no se sabe la versión.
+ * un Safari con una versión que no se conoce (19 a 25): pasos generales.
  */
 export type InstallDevice = 'ios27' | 'ios26' | 'ios18' | 'ios' | 'android';
 
-/** Donde los pasos de Safari no sirven: los otros navegadores de iPhone y los que abren Instagram y Facebook por dentro. */
-const FUERA_DE_SAFARI = /CriOS|FxiOS|EdgiOS|Instagram|FBAN|FBAV|FBIOS/;
+/** Lo que abren Instagram y Facebook por dentro. */
+const INSTAGRAM_O_FACEBOOK = /Instagram|FBAN|FBAV|FBIOS/;
 
 /**
- * Los pasos de un iPhone, por la versión de Safari («Version/27.0»). El «iPhone OS 18_x» no sirve: Safari lo dejó
- * congelado. De la 18 pasó a la 26: una de en medio no es de fiar y cuenta como no saberla.
+ * Lo demás de iPhone que no es Safari: navegadores (Chrome, Firefox, Edge, Opera, DuckDuckGo, la app de Google) y apps
+ * que abren la página por dentro (TikTok, Threads, LinkedIn, Snapchat, Pinterest). Varios copian el «Version/» de Safari.
  */
-function iosDe(userAgent: string): InstallDevice {
+const OTROS_DE_IPHONE = /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|GSA\/|DuckDuckGo|Ddg\/|musical_ly|trill|BytedanceWebview|Barcelona|LinkedInApp|Snapchat|Pinterest/;
+
+/**
+ * Los pasos de un iPhone, por la versión de Safari («Version/27.0»), o null si no es Safari o no la dice: ahí, primero
+ * Safari. El «iPhone OS 18_x» no sirve: Safari lo dejó congelado. De la 18 pasó a la 26: una de en medio no se conoce.
+ */
+function iosDe(userAgent: string): InstallDevice | null {
   const version = Number(/Version\/(\d+)/.exec(userAgent)?.[1]);
+  if (Number.isNaN(version) || INSTAGRAM_O_FACEBOOK.test(userAgent) || OTROS_DE_IPHONE.test(userAgent)) return null;
   if (version >= 27) return 'ios27';
   if (version === 26) return 'ios26';
   if (version <= 18) return 'ios18';
@@ -27,9 +34,8 @@ function iosDe(userAgent: string): InstallDevice {
  */
 export function installDevice(userAgent: string, installed: boolean): InstallDevice | null {
   if (installed) return null;
-  if (FUERA_DE_SAFARI.test(userAgent)) return null;
   if (/iPhone|iPod/.test(userAgent)) return iosDe(userAgent);
-  if (/Android/.test(userAgent)) return 'android';
+  if (/Android/.test(userAgent)) return INSTAGRAM_O_FACEBOOK.test(userAgent) ? null : 'android';
   return null;
 }
 
@@ -81,13 +87,13 @@ export function installLead(device: InstallDevice): string {
 export type InstalarCaso = InstallDevice | 'ya' | 'otra-app' | 'computadora';
 
 /**
- * El caso de `/instalar`. Un iPhone dentro de otra app (Instagram, Facebook) o en un navegador que no es Safari: primero
+ * El caso de `/instalar`. Un iPhone dentro de otra app, en un navegador que no es Safari o sin versión que leer: primero
  * Safari. Android dentro de Facebook cae en `android`: el dibujo solo tiene el caso de iPhone, y ahí los pasos del menú
  * son los que hay. Un iPad nuevo se anuncia como Mac: le sale el QR, como a una computadora.
  */
 export function instalarCaso(userAgent: string, installed: boolean): InstalarCaso {
   if (installed) return 'ya';
-  if (/iPhone|iPod/.test(userAgent)) return FUERA_DE_SAFARI.test(userAgent) ? 'otra-app' : iosDe(userAgent);
+  if (/iPhone|iPod/.test(userAgent)) return iosDe(userAgent) ?? 'otra-app';
   if (/Android/.test(userAgent)) return 'android';
   return 'computadora';
 }

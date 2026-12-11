@@ -134,7 +134,7 @@ test.describe('iPhone dentro de Instagram', () => {
     test.skip(esComputadora(page), 'Es del celular');
     await visit(page, '/instalar');
     await expect(page.getByText('Primero ábrela en Safari')).toBeVisible();
-    await expect(page.getByText('Desde Instagram o Facebook no se puede.')).toBeVisible();
+    await expect(page.getByText('Desde aquí no se puede.')).toBeVisible();
     await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(3);
     await expect(page.getByRole('button', { name: 'Copiar la liga' })).toBeVisible();
     await revisarAccesibilidad(page);
