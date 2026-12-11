@@ -424,7 +424,7 @@ test.describe('Las clases de hoy', () => {
       const clases = seccion.locator('li a');
       await expect(clases).toHaveCount(1);
       await expect(clases).toHaveAttribute('href', (await suya(page).getAttribute('href'))!);
-      await expect(clases).toHaveAttribute('aria-label', /^\d+:\d\d [AP]M, (5 alumnas|Llegaron 5)/);
+      await expect(clases).toHaveAttribute('aria-label', /^\d+:\d\d [AP]M, 5 alumnas\b/);
       await expect(seccion.getByRole('link', { name: 'Ver todo el día' })).toHaveCount(0);
       await expect(seccion.getByRole('link', { name: 'Ver la semana' })).toHaveCount(info.project.name === 'computadora' ? 1 : 0);
     });
