@@ -244,13 +244,41 @@ export async function fotoFija(page: Page, path: string, opciones: { fullPage?: 
   }
 }
 
+/**
+ * Para la foto de página entera en un celular, Playwright achica la ventana a 4 px y la regresa, a veces sin que la página
+ * alcance a enterarse (su `ResizeObserver` no corre): lo que se recorre de lado (la tira de los días de Clases) se recorta
+ * a lo que cabía y la foto enseña otro lugar. A una persona no le pasa: girar el teléfono sí avisa. Lo ya recorrido de
+ * lado se anota aquí y se repone en cada cambio de tamaño, antes de que se pinte. Regresa cómo quitarlo.
+ */
+async function sinPerderLoRecorrido(page: Page) {
+  await page.evaluate(() => {
+    const w = window as typeof window & { __recorrido?: () => void };
+    const donde = [...document.querySelectorAll('*')].filter((e) => e.scrollLeft > 0).map((e) => ({ e, left: e.scrollLeft }));
+    w.__recorrido = () => {
+      for (const { e, left } of donde) if (Math.abs(e.scrollLeft - left) > 1) e.scrollTo({ left, behavior: 'instant' });
+    };
+    addEventListener('resize', w.__recorrido);
+  });
+  return () =>
+    page.evaluate(() => {
+      const w = window as typeof window & { __recorrido?: () => void };
+      if (w.__recorrido) removeEventListener('resize', w.__recorrido);
+      delete w.__recorrido;
+    });
+}
+
 async function fotoFijaAlAncho(page: Page, path: string, opciones: { fullPage?: boolean }) {
   await quieta(page);
   await sinReloj(page, { vigilar: true });
   try {
     await ultimoEnOrden(page);
     await asentada(page);
-    await page.screenshot({ path, fullPage: opciones.fullPage ?? false, animations: 'disabled', caret: 'hide' });
+    const soltar = opciones.fullPage ? await sinPerderLoRecorrido(page) : null;
+    try {
+      await page.screenshot({ path, fullPage: opciones.fullPage ?? false, animations: 'disabled', caret: 'hide' });
+    } finally {
+      await soltar?.().catch(() => undefined);
+    }
   } finally {
     // Si la página ya se cerró o se fue, no hay nada que soltar: que no tape el error de la foto.
     await soltarReloj(page).catch(() => undefined);
