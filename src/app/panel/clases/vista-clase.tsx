@@ -20,10 +20,12 @@ import { NETWORK_ERROR } from '@/lib/messages';
 import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, notaCambiada, senasDe, textoDeSalud } from '@/lib/panel/clases/clase';
 import { ENTRADAS_ALUMNAS } from '@/lib/panel/entradas-alumnas';
 import { hayLugarLibre } from '@/lib/panel/reservar';
+import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
 import { guardarNotaAction, pasarListaAction } from './actions';
 import { useContextoDeClases, useGuardando, useHojasDeClases, type HojaDeClases } from './contexto';
 import { Cuando } from './cuando';
+import { AlumnaEnLaLista } from './hoja-alumna';
 import { ErrorAlCargar, Tropiezo } from './tropiezo';
 import { useReleerConRed } from './use-reloj';
 
@@ -395,7 +397,11 @@ function NotaDeClase({ clase: c, alCentro }: { clase: ClaseEquipo; alCentro: boo
  * corrige, no sale «Corregir la lista».
  */
 function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boolean; reservar: React.ReactNode }) {
+  const { abrir } = useHojasDeClases();
   const [corrigiendo, setCorrigiendo] = useState(false);
+  // En computadora la alumna se abre aquí mismo, una a la vez; en celular, en su hoja.
+  const escritorio = useDesktop() === true;
+  const [vista, setVista] = useState<string | null>(null);
   const reservas = useMemo(() => c.lugares.flatMap((l) => (l.reserva ? [{ lugar: l.reformer.number, r: l.reserva }] : [])), [c.lugares]);
   const delServidor = useMemo(() => new Map<string, Marca>(reservas.map(({ r }) => [r.id, marcaDe(r, c.terminada)])), [reservas, c.terminada]);
   // Vuelve a lo que diga el servidor al terminar: `pasarListaAction` refresca la pantalla.
@@ -448,6 +454,8 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
             pendiente={empezada && !c.terminada}
             brinca={brinca === r.id}
             corrige={corrige}
+            abierta={escritorio ? vista === r.id : undefined}
+            alAbrir={() => (escritorio ? setVista((x) => (x === r.id ? null : r.id)) : abrir({ tipo: 'alumna', clase: c, reserva: r }))}
             alMarcar={(m) => marcar(r.id, m)}
           />
         ))}
@@ -526,26 +534,35 @@ type RenglonProps = {
   brinca: boolean;
   /** Con la pista «Llegó | Faltó»: al corregir y, a quien pasa lista, en cuanto termina la clase. */
   corrige: boolean;
+  /** Abierta en la lista (computadora); en celular, sin valor: abre su hoja. */
+  abierta: boolean | undefined;
+  alAbrir: () => void;
   alMarcar: (marca: Marca) => void;
 };
 
 /**
  * Una alumna en la lista (`d-al`, libre-d.css:214-222 y 230-236): en celular, su tarjeta; en computadora, un renglón. Su
  * nombre abre lo suyo; a la derecha, el círculo con que la coach marca que llegó (`c-lle`, libre-c.css:221-223), lo que
- * dice la lista a quien solo la ve, o la pista. De su salud, solo que hay algo que cuidar; qué, al tocarla.
+ * dice la lista a quien solo la ve, o la pista. De su salud, solo que hay algo que cuidar; qué, al tocarla. Abierta en
+ * computadora (`.d-al.ab`, p1-linea.css:162-165): en su cuadro blanco, con lo suyo abajo, y el renglón siguiente sin raya.
  */
-function RenglonAlumna({ clase: c, reserva: r, lugar, esHoy, marca, pendiente, brinca, corrige, alMarcar }: RenglonProps) {
-  const { abrir } = useHojasDeClases();
+function RenglonAlumna({ clase: c, reserva: r, lugar, esHoy, marca, pendiente, brinca, corrige, abierta, alAbrir, alMarcar }: RenglonProps) {
   const nombre = nombreCorto(r.alumna);
   const marcaAqui = c.acceso.pasarLista && !corrige;
   // Con el círculo no hay dónde leer «Faltó» (solo dice si llegó): va con sus señas.
   const senas = senasDe(r, esHoy);
   const cuidar = textoDeSalud(r.salud) !== null;
   return (
-    <li className="flex flex-wrap items-center gap-x-2 rounded-[1.375rem] bg-surface py-1 pr-3 pl-1.5 shadow-card lg:rounded-none lg:border-t lg:border-line lg:bg-transparent lg:p-0 lg:shadow-none">
+    <li
+      className={cn(
+        'flex flex-wrap items-center gap-x-2 rounded-[1.375rem] bg-surface py-1 pr-3 pl-1.5 shadow-card lg:rounded-none lg:border-t lg:border-line lg:bg-transparent lg:p-0 lg:shadow-none',
+        abierta && 'lg:-mx-3.5 lg:my-2 lg:rounded-[1.375rem] lg:border-t-0 lg:bg-surface lg:px-3.5 lg:pt-0.5 lg:pb-3.5 lg:shadow-card lg:[&+li]:border-t-0',
+      )}
+    >
       <button
         type="button"
-        onClick={() => abrir({ tipo: 'alumna', clase: c, reserva: r })}
+        aria-expanded={abierta}
+        onClick={alAbrir}
         className="group flex min-h-[3.875rem] min-w-[8.5rem] flex-1 items-center gap-3 rounded-[1.125rem] p-1.5 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ink active:opacity-60 lg:min-h-[3.625rem] lg:px-0"
       >
         <Avatar name={r.alumna.name} className="size-10 text-[0.9375rem]" />
@@ -595,6 +612,12 @@ function RenglonAlumna({ clase: c, reserva: r, lugar, esHoy, marca, pendiente, b
         </span>
       ) : marca === 'falta' || pendiente ? (
         <span className="mr-1.5 text-[0.875rem] whitespace-nowrap text-muted-ink lg:mr-0">{marca === 'falta' ? 'Faltó' : 'Aún no'}</span>
+      ) : null}
+      {abierta ? (
+        // Entra al abrirse (D-47).
+        <div className="basis-full pt-1 motion-safe:animate-[luma-entra_.22s_var(--e-ui)]">
+          <AlumnaEnLaLista clase={c} reserva={r} />
+        </div>
       ) : null}
     </li>
   );

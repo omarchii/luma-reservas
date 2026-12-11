@@ -99,7 +99,7 @@ export function DiasCelular({ dia }: DiasCelularProps) {
               href={hrefClases({ dia: ventana.hoy })}
               scroll={false}
               prefetch={false}
-              onClick={(e) =>
+              onClickCapture={(e) =>
                 alTocar(() => {
                   focoAlElegido.current = true;
                   ir({ dia: ventana.hoy });
