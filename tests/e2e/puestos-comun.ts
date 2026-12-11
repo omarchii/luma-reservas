@@ -50,3 +50,15 @@ export async function quitarPuestoConPantalla(page: Page, clave: string) {
   await page.getByRole('dialog').getByRole('button', { name: 'Sí, quitarlo' }).click();
   await expect(page.getByText(/^Listo\. Quitamos el puesto de /)).toBeVisible();
 }
+
+/** Agregar persona (B6), con ese puesto ya elegido. */
+export const nuevaCon = (clave: string) => `/panel/usuarios/nueva?puesto=${clave}`;
+
+/** Invita a alguien a ese puesto desde Agregar persona (B6) y espera su cuenta. */
+export async function invitar(page: Page, clave: string, nombre: string, correo: string) {
+  await visit(page, nuevaCon(clave));
+  await page.getByLabel('Nombre', { exact: true }).fill(nombre);
+  await page.getByLabel('Correo', { exact: true }).fill(correo);
+  await page.getByRole('button', { name: 'Mandar invitación' }).click();
+  await expect(page).toHaveURL(/\/panel\/usuarios\/[0-9a-f-]{36}$/);
+}
