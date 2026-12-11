@@ -121,6 +121,19 @@ test.describe('Tableta (D-58)', () => {
     expect((await caja(hoja)).y).toBe(0);
   });
 
+  test('a 768, al bajar la lista de países el buscador queda a 12 px del borde de la ventana, como en celular', async ({ page }) => {
+    await ancho(page, 768);
+    const hoja = await cuentaNueva(page, 'tableta-paises');
+    await hoja.getByRole('button', { name: /^País: México, \+52/ }).click();
+    const buscador = page.getByRole('combobox', { name: 'Busca tu país' }).locator('xpath=ancestor::label');
+    await expect(buscador).toBeVisible();
+    for (const w of [768, 390]) {
+      await ancho(page, w);
+      await hoja.evaluate((h) => h.scrollTo(0, 600));
+      await expect.poll(async () => Math.round((await caja(buscador)).y - (await caja(hoja)).y)).toBe(12);
+    }
+  });
+
   test('«Sin conexión» (página suelta) va en la misma columna de 560; a 390 y en computadora queda igual', async ({ page }) => {
     const marca = page.getByText('LÜMA', { exact: true });
     const medio = page.getByRole('main');

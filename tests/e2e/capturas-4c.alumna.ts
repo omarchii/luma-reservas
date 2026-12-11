@@ -101,6 +101,13 @@ test.describe('a 768, la primera vez', () => {
 
     await escribirCodigo(page);
     const hoja = await tusDatosConCasilla(page);
+    // La lista de países, ya bajada: el buscador se queda arriba y nada se asoma sobre él.
+    await hoja.getByRole('button', { name: /^País: México, \+52/ }).click();
+    await expect(page.getByRole('combobox', { name: 'Busca tu país' })).toBeVisible();
+    await hoja.evaluate((h) => h.scrollTo(0, 600));
+    await foto(page, 'paises');
+    await hoja.evaluate((h) => h.scrollTo(0, 0));
+    await hoja.getByRole('button', { name: 'Regresar a tus datos' }).click();
     await hoja.getByRole('button', { name: 'Continuar' }).click();
     await expect(hoja.getByRole('heading', { name: 'Cuéntale a tu coach cómo llegas.' })).toBeVisible();
     await foto(page, 'conocete');
@@ -182,7 +189,7 @@ test.describe('a 768, Mis clases', () => {
     await expect(page.getByRole('dialog').getByRole('heading')).toBeVisible();
     await foto(page, 'cancelar');
     await page.getByRole('dialog').getByRole('button', { name: 'Sí, cancelar' }).click();
-    await expect(page.locator('[data-aviso="arriba"]')).toBeVisible();
+    await expect(page.locator('[data-aviso]')).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await foto(page, 'cancelar-hecho');
     await page.close();

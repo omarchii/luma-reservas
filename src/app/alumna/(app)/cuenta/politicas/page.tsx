@@ -63,7 +63,7 @@ export default async function PoliticasPage({ searchParams }: { searchParams: Pr
           de ese renglón (el título va debajo de las pestañas), en la orilla derecha de los 620 px del texto. */}
       <div className="hidden items-center justify-between gap-4 lg:-mb-2 lg:flex lg:max-w-[620px]">
         <p className={ET}>
-          <Link href="/cuenta" className={cn(aTextLink, 'align-middle font-medium tracking-normal normal-case')}>
+          <Link href="/cuenta" className={cn(aTextLink, 'align-middle text-xs font-medium tracking-normal normal-case')}>
             <span>Cuenta</span>
           </Link>{' '}
           · Términos y privacidad

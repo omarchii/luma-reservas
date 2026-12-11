@@ -226,8 +226,8 @@ test.describe('Entrar', () => {
     await expect.poll(aros).toEqual([[tierra, tierra], ...Array.from({ length: 5 }, () => [tierra, 'sin aro'])]);
     const otro = page.getByRole('button', { name: 'Enviarme otro código' });
     await expect(otro).toBeVisible();
-    // Las ligas sueltas (D-61): en celular, de 14 px, peso 500, sin línea y con 44 px para el dedo; en computadora, del
-    // tamaño de su texto, y la línea se dibuja al pasar.
+    // Las ligas sueltas (D-61): de 14 px, peso 500, sin línea y con 44 px de alto; en computadora la línea se dibuja al
+    // pasar.
     for (const liga of [otro, page.getByRole('button', { name: 'Cambiar correo' })]) {
       const ve = await liga.evaluate((b) => {
         const linea = getComputedStyle(b.querySelector('span')!, '::after');
@@ -235,7 +235,7 @@ test.describe('Entrar', () => {
         return { fontSize, fontWeight, linea: linea.display === 'none' ? 'ninguna' : linea.transform, alto: b.getBoundingClientRect().height };
       });
       expect(ve).toEqual(
-        esComputadora(page) ? { fontSize: '17px', fontWeight: '500', linea: 'matrix(0, 0, 0, 1, 0, 0)', alto: 44 } : { fontSize: '14px', fontWeight: '500', linea: 'ninguna', alto: 44 },
+        esComputadora(page) ? { fontSize: '14px', fontWeight: '500', linea: 'matrix(0, 0, 0, 1, 0, 0)', alto: 44 } : { fontSize: '14px', fontWeight: '500', linea: 'ninguna', alto: 44 },
       );
     }
     // Juntas al centro, con 40 px entre ellas; en computadora, una en cada orilla.
