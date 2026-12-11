@@ -50,6 +50,20 @@
   }
 }
 
+/* El aviso del lugar liberado al llegar al horario (D-63): entra bajando 12 px y se va subiendo 8. */
+@keyframes a-oferta-entra {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+@keyframes a-oferta-sale {
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
 /* Las piezas suben al entrar a una pantalla. --i es el orden: cada una 80 ms después. */
 @keyframes a-sube {
   from {

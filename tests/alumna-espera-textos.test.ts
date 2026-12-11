@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AVISO_LUGAR,
+  avisoOferta,
   claseHref,
   delDia,
   duracionTexto,
@@ -11,7 +12,6 @@ import {
   metaEspera,
   momentoLista,
   pantallaEspera,
-  relojCorto,
   relojTexto,
   relojVoz,
   relojVozFrase,
@@ -50,9 +50,6 @@ describe('el reloj', () => {
     expect(relojVoz(60)).toBe('1 minuto');
     expect(relojVoz(45)).toBe('45 segundos');
     expect(relojVoz(1)).toBe('1 segundo');
-    expect(relojCorto(1601)).toBe('27 min');
-    expect(relojCorto(60)).toBe('1 min');
-    expect(relojCorto(45)).toBe('45 s');
   });
   // Decisión 4 de ELECCIONES-2E §9 (2026-12-05; `relojTxt` y `relojVoz` de mas-2e.js): con 100 minutos o más, horas y
   // minutos, redondeados hacia abajo; con los minutos en cero, solo las horas. Por debajo de 100 minutos, como antes.
@@ -74,15 +71,7 @@ describe('el reloj', () => {
     expect(relojVozFrase(1601)).toBe('Te quedan 27 minutos para tomarlo');
     expect(relojVozFrase(60)).toBe('Te queda 1 minuto para tomarlo');
   });
-  it('el renglón de arriba del horario también: «3 h 56 min» desde 100 minutos, «27 min» por debajo', () => {
-    expect(relojCorto(14207)).toBe('3 h 56 min');
-    expect(relojCorto(7200)).toBe('2 h');
-    expect(relojCorto(6000)).toBe('1 h 40 min');
-    expect(relojCorto(5880)).toBe('98 min');
-    // Por debajo de 100 minutos los minutos van hacia arriba, pero no llegan a «100 min».
-    expect(relojCorto(5941)).toBe('99 min');
-    expect(relojCorto(5999)).toBe('99 min');
-    // Y la voz, igual: «Te quedan 99 minutos», no «100 minutos».
+  it('por debajo de 100 minutos la voz va hacia arriba, pero no llega a «100 minutos»', () => {
     expect(relojVoz(5941)).toBe('99 minutos');
     expect(relojVoz(5999)).toBe('99 minutos');
   });
@@ -183,6 +172,25 @@ describe('Mis clases (tarea 12)', () => {
 
   it('sin filas, nada', () => {
     expect(filasMisClases([])).toEqual({ esperando: [], ofertas: [] });
+  });
+});
+
+describe('avisoOferta: el aviso que flota al llegar al horario (D-63)', () => {
+  const hoy = { classId: 'a', time: '19:00', day: { tag: 'HOY', short: 'Hoy 30', title: 'Hoy, lunes 30' } };
+  const martes = { classId: 'b', time: '08:00', day: { tag: 'MAR', short: 'Mar 1', title: 'Martes 1' } };
+  it('con uno: cuándo es, sin reloj, y «Verlo» va a esa clase con el filtro de coach que traía', () => {
+    expect(avisoOferta([hoy], null)).toEqual({ titulo: 'Se liberó tu lugar', cuando: 'Hoy 7:00 PM', accion: 'Verlo', voz: 'Verlo: tu lugar de hoy a las 7:00 PM', href: '/clase/a' });
+    expect(avisoOferta([martes], 'c1')).toEqual({ titulo: 'Se liberó tu lugar', cuando: 'Mar 1, 8:00 AM', accion: 'Verlo', voz: 'Verlo: tu lugar del martes 1 a las 8:00 AM', href: '/clase/b?coach=c1' });
+  });
+  it('a la una: «a la 1:00 PM»', () => {
+    expect(avisoOferta([{ ...hoy, time: '13:00' }], null)?.voz).toBe('Verlo: tu lugar de hoy a la 1:00 PM');
+  });
+  it('con dos o más, uno solo que dice cuántos y lleva a Mis clases', () => {
+    expect(avisoOferta([hoy, martes], 'c1')).toEqual({ titulo: 'Te esperan 2 lugares', cuando: null, accion: 'Verlos', voz: 'Verlos: tus 2 lugares, en Mis clases', href: '/mis-clases' });
+    expect(avisoOferta([hoy, martes, martes], null)?.titulo).toBe('Te esperan 3 lugares');
+  });
+  it('sin ninguno, nada', () => {
+    expect(avisoOferta([], null)).toBeNull();
   });
 });
 

@@ -3,7 +3,7 @@
  * dibujo cerrado en ELECCIONES-2E.md). Lo importan las piezas del navegador: aquí no entra nada del servidor.
  */
 
-import { weekdayOf } from '@/lib/booking/time';
+import { laHora, timeLabel, weekdayOf } from '@/lib/booking/time';
 import { DIAS } from './fechas';
 
 /** La marca de la liga del aviso para todas (G15): `/clase/<id>?aviso=lugar`. */
@@ -60,7 +60,7 @@ export function relojVoz(seg: number): string {
     return `${h === 1 ? '1 hora' : `${h} horas`}${r ? ` ${r === 1 ? '1 minuto' : `${r} minutos`}` : ''}`;
   }
   if (seg >= 60) {
-    // Hacia arriba, pero sin llegar a 100 (de 5941 a 5999 s), como el renglón de arriba del horario.
+    // Hacia arriba, pero sin llegar a 100 (de 5941 a 5999 s), para no decir «100 minutos».
     const m = Math.min(99, Math.ceil(seg / 60));
     return m === 1 ? '1 minuto' : `${m} minutos`;
   }
@@ -76,14 +76,26 @@ export function relojVozFrase(seg: number): string {
   return `${seg < RELOJ_LARGO && voz.startsWith('1 ') ? 'Te queda' : 'Te quedan'} ${voz} para tomarlo`;
 }
 
+/** Lo que dice el aviso que flota al llegar al horario. `cuando`: null con dos o más. `voz`: el nombre de la liga. */
+export type AvisoOferta = { titulo: string; cuando: string | null; accion: string; voz: string; href: string };
+
 /**
- * El renglón de arriba del horario (`tiraE` de mas-2e.js): «27 min», y en el último minuto «45 s». Con 100 minutos o más,
- * «3 h 56 min», con las reglas del reloj grande (decidido el 2026-12-05). Por debajo, los minutos van hacia arriba y se
- * quedan en 99: de 5941 a 5999 segundos dirían «100 min».
+ * El aviso que flota al llegar al horario (D-63), sin reloj: con un lugar, cuándo es y «Verlo», que va a esa clase con el
+ * filtro de coach que traía (lectura 33); con dos o más, cuántos son y «Verlos», que va a Mis clases.
  */
-export function relojCorto(seg: number): string {
-  if (seg >= RELOJ_LARGO) return horasMinutos(seg);
-  return seg >= 60 ? `${Math.min(99, Math.ceil(seg / 60))} min` : `${seg} s`;
+export function avisoOferta(ofertas: readonly { classId: string; time: string; day: { tag: string; short: string; title: string } }[], coach: string | null): AvisoOferta | null {
+  const [o] = ofertas;
+  if (!o) return null;
+  const n = ofertas.length;
+  if (n > 1) return { titulo: `Te esperan ${n} lugares`, cuando: null, accion: 'Verlos', voz: `Verlos: tus ${n} lugares, en Mis clases`, href: '/mis-clases' };
+  const hoy = o.day.tag === 'HOY';
+  return {
+    titulo: 'Se liberó tu lugar',
+    cuando: `${hoy ? 'Hoy' : `${o.day.short},`} ${timeLabel(o.time)}`,
+    accion: 'Verlo',
+    voz: `Verlo: tu lugar ${hoy ? 'de hoy' : `del ${o.day.title.toLowerCase()}`} a ${laHora(o.time)}`,
+    href: claseHref(o.classId, { coach }),
+  };
 }
 
 /** Con 5 minutos o menos, el reloj va en tierra. */

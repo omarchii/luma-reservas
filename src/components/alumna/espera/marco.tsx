@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { horarioHref, useHorarioParam } from '@/components/alumna/horario/params';
 import type { OfertaVista } from '@/lib/alumna/espera';
 import { OfertaVentana, type FinalOferta } from './oferta';
-import { claveOferta, enfocarTrasCerrar, recordarCerrada } from './oferta-aviso';
+import { claveOferta, enfocarTitulo, recordarCerrada } from './oferta-aviso';
 import { useHoraServidor } from './reloj';
 
 /**
@@ -45,12 +45,12 @@ export function EsperaMarco({ vista, ahora, date, children }: { vista: OfertaVis
       final={fija?.final ?? null}
       setFinal={(final) => setFija({ o, final })}
       onCerrar={() => {
-        // La ✕ (solo la ventana con reloj la tiene) no suelta nada y se recuerda (B4): al horario de ese día, donde queda
-        // el renglón con su contador.
+        // La ✕ (solo la ventana con reloj la tiene) no suelta nada y se recuerda (B4): al horario de ese día, donde sale
+        // el aviso que flota (D-63).
         recordarCerrada(o);
         setSaliendo(true);
         router.push(horario);
-        enfocarTrasCerrar(claveOferta(o));
+        enfocarTitulo({ en: '/' });
       }}
       onEsc={soltar}
       onSale={() => {

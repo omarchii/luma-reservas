@@ -14,9 +14,9 @@ const OTRO = 'Su cuenta es del otro ancho';
 const lista = (page: Page) => (esComputadora(page) ? page.getByRole('complementary', { name: 'Lista de espera' }) : page.getByRole('dialog'));
 const SELECTOR_LISTA = (page: Page) => (esComputadora(page) ? '[aria-label="Lista de espera"]' : '[role="dialog"]');
 const ventana = (page: Page) => page.getByRole('dialog', { name: /Se liberó tu/ });
-/** El «Verlo» del renglón de arriba del horario (su nombre dice cuál lugar). */
-const verlo = (page: Page) => page.getByRole('link', { name: /^Verlo:/ }).filter({ visible: true });
-const YA_TOMADO = 'Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.';
+/** El aviso que flota al llegar al horario (D-63): «Verlo» con un lugar, «Verlos» con dos o más. */
+const flota = (page: Page) => page.locator('[data-aviso-oferta]');
+const YA_TOMADO = 'Ya tomaste este lugar.';
 
 /** La respuesta de una acción (POST con `next-action`): trae la página ya vuelta a pintar. */
 const respuestaDeAccion = (page: Page) => page.waitForResponse((r) => r.request().method() === 'POST' && r.request().headers()['next-action'] !== undefined);
@@ -280,7 +280,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page.getByRole('button', { name: /^No lo quiero/ }).filter({ visible: true })).toHaveCount(2);
     });
 
-    test('sale al abrir la app, con «1 de 2»; la ✕ deja el renglón arriba del horario', async ({ page }, info) => {
+    test('sale al abrir la app, con «1 de 2»; la ✕ deja el aviso que flota en el horario', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       await visit(page, '/');
       await expect(ventana(page).getByText('Lista de espera · 1 de 2')).toBeVisible();
@@ -291,7 +291,91 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(ventana(page).getByText('Lista de espera', { exact: true })).toBeVisible();
       await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
       await expect(ventana(page)).toHaveCount(0);
-      await expect(verlo(page)).toHaveCount(2);
+      // Uno solo por los dos lugares, sin reloj ni ✕, y lleva a Mis clases. El foco va al título, no a la página entera.
+      await expect(flota(page)).toContainText('Te esperan 2 lugares');
+      await expect(page.locator('main h1, main h2').first()).toBeFocused();
+      await expect(flota(page).getByRole('timer')).toHaveCount(0);
+      await expect(flota(page).getByRole('button')).toHaveCount(0);
+      await expect(page.getByRole('status').filter({ hasText: 'Te esperan 2 lugares' })).toHaveCount(1);
+      await revisarAccesibilidad(page, '[data-aviso-oferta]');
+      const verlos = flota(page).getByRole('link', { name: 'Verlos: tus 2 lugares, en Mis clases' });
+      await verlos.click();
+      await expect(page).toHaveURL(/\/mis-clases$/);
+      await expect(flota(page)).toHaveCount(0);
+    });
+
+    // D-63: unos 8 segundos, una vez por oferta y por visita; espera con el cursor encima o el foco dentro (WCAG 2.2.1).
+    test('el aviso que flota: se va solo a los 8 segundos, espera si lo está viendo y no se repite', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, OTRO);
+      await page.clock.install({ time: new Date() });
+      await visit(page, '/');
+      for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      const aviso = flota(page);
+      await expect(aviso).toBeVisible();
+      // Con el cursor encima no se va; al quitarlo, la cuenta sigue.
+      await aviso.hover({ position: { x: 30, y: 20 } });
+      await page.clock.fastForward(20_000);
+      await expect(aviso).toBeVisible();
+      await page.mouse.move(2, 400);
+      // Con el foco dentro, tampoco.
+      await aviso.getByRole('link').focus();
+      await page.clock.fastForward(20_000);
+      await expect(aviso).toBeVisible();
+      await page.keyboard.press('Tab');
+      await page.clock.fastForward(8_000);
+      await expect(aviso).toHaveCount(0);
+
+      // No se repite al recargar ni al regresar al horario; el lugar sigue en Mis clases.
+      await page.reload();
+      await expect(page.locator('main h1, main h2').first()).toBeVisible();
+      await page.clock.runFor(3_000);
+      await expect(aviso).toHaveCount(0);
+      await page.getByRole('link', { name: 'Mis clases', exact: true }).filter({ visible: true }).first().click();
+      await expect(page.getByRole('button', { name: /^Tomar mi lugar/ }).filter({ visible: true })).toHaveCount(2);
+      await page.getByRole('link', { name: 'Reservar', exact: true }).filter({ visible: true }).first().click();
+      await expect(page).toHaveURL(/\/$/);
+      await page.clock.runFor(3_000);
+      await expect(aviso).toHaveCount(0);
+
+      // Si llega una oferta nueva (aquí, una que todavía no se ha avisado), sale otra vez con las que siguen en pie.
+      await page.evaluate(() => sessionStorage.removeItem(Object.keys(sessionStorage).find((k) => k.startsWith('luma-oferta-avisada:'))!));
+      await page.reload();
+      await expect(aviso).toContainText('Te esperan 2 lugares');
+      // Y si vencen mientras lo ve (duran 4 horas), se va aunque el cursor esté encima.
+      await aviso.hover({ position: { x: 30, y: 20 } });
+      await page.clock.fastForward('04:10:00');
+      await expect(aviso).toHaveCount(0);
+    });
+
+    // Dónde va (`.gc-al` de mas-3e-c.css): no tapa el título ni la campana en computadora, ni la cabecera en celular.
+    test('el aviso que flota: su lugar en cada ancho', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, OTRO);
+      await visit(page, '/');
+      for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      const aviso = flota(page);
+      await aviso.hover({ position: { x: 30, y: 20 } });
+      // A que termine de entrar.
+      await expect.poll(() => aviso.evaluate((a) => a.getAnimations().length)).toBe(0);
+      const caja = async (l: Locator) => (await l.boundingBox())!;
+      if (ancho === 'cel') {
+        for (const [w, x, mide] of [[360, 20, 320], [390, 20, 350], [768, 124, 520]]) {
+          await page.setViewportSize({ width: w, height: 800 });
+          await expect.poll(async () => (await caja(aviso)).width).toBe(mide);
+          expect(await caja(aviso)).toMatchObject({ x, y: 80 });
+        }
+        return;
+      }
+      const campana = page.getByRole('button', { name: /^Tus avisos/ }).filter({ visible: true });
+      const titulo = page.getByRole('heading', { level: 1 }).getByText('Horario');
+      for (const w of [1024, 1280, 1440]) {
+        await page.setViewportSize({ width: w, height: 900 });
+        const c = await caja(campana);
+        await expect.poll(async () => Math.round(c.x - (await caja(aviso)).x - 400), { message: `${w}: 16 px antes de la campana` }).toBe(16);
+        const a = await caja(aviso);
+        expect([a.width, a.height, a.y], `${w}: 400 × 48 a 52 de arriba`).toEqual([400, 48, 52]);
+        const t = await caja(titulo);
+        expect(t.x + t.width, `${w}: deja libre el título`).toBeLessThan(a.x);
+      }
     });
 
     // C8 (espera-12, DESIGN_RULES §6): a 360 «Tu lugar te espera» se encimaba con la hora (y con «10:00 AM», más). En la
@@ -324,20 +408,20 @@ for (const [proyecto, ancho] of ANCHOS) {
       expect(await aire('10')).toBeGreaterThanOrEqual(12);
     });
 
-    test('en «cambiar de clase» no hay lista de espera ni el renglón «Verlo» (aunque lo haya cerrado)', async ({ page }, info) => {
+    test('en «cambiar de clase» no hay lista de espera ni el aviso que flota (aunque lo haya cerrado)', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       const { cambiar, llena, llenaDia } = casos(ancho);
-      // Cierra las dos ventanas: en el horario de inicio quedan sus renglones con «Verlo».
+      // Cierra las dos ventanas: en el horario de inicio sale el aviso que flota.
       await visit(page, '/');
       for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
-      await expect(verlo(page)).toHaveCount(2);
+      await expect(flota(page)).toBeVisible();
       // En Cambiar, el día de la clase llena de Elena: la clase llena no se toca ni dice «Lista de espera».
       await visit(page, `/mis-clases/cambiar/${cambiar}?dia=${llenaDia}`);
       const main = page.getByRole('main');
       await expect(main.locator(`a[href^="/mis-clases/cambiar/${cambiar}/"]`).filter({ visible: true }).first()).toBeVisible();
       await expect(main.locator(`a[href*="${llena}"]`)).toHaveCount(0);
       await expect(main.getByText('Lista de espera')).toHaveCount(0);
-      await expect(verlo(page)).toHaveCount(0);
+      await expect(flota(page)).toHaveCount(0);
       await expect(ventana(page)).toHaveCount(0);
     });
 
@@ -454,7 +538,8 @@ for (const [proyecto, ancho] of ANCHOS) {
           // La celda vuelve a medir sus nombres al cambiar de ancho (ResizeObserver): se le dan dos cuadros.
           await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
           const angosta = (await celda.boundingBox())!.width < 63;
-          if (width <= 1200) expect(angosta, `celdas angostas a ${width}`).toBe(true);
+          // Con siete columnas. A 1100 ya van las palabras: la columna derecha del menú angosto mide 280 (D-63).
+          if (width === 1024 || width === 1200) expect(angosta, `celdas angostas a ${width}`).toBe(true);
           const vistos = await visto();
           for (const { texto, lector, cortado } of vistos) {
             expect(lector, `el lector a ${width}`).toMatch(/^\S+ y \S+$/);
@@ -503,13 +588,17 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(ventana(page).getByText('Lista de espera', { exact: true })).toBeVisible();
     });
 
-    test('la ✕ en la clase se recuerda: al llegar al horario no vuelve a salir', async ({ page }, info) => {
+    test('la ✕ en la clase se recuerda: al llegar al horario sale el aviso que flota, con «Verlo»', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       await visit(page, `/clase/${casos(ancho).oferta}`);
       await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
       await expect(page).not.toHaveURL(/\/clase\//);
       await expect(ventana(page)).toHaveCount(0);
-      await expect(verlo(page)).toHaveCount(1);
+      await expect(flota(page)).toContainText('Se liberó tu lugar');
+      await expect(page.locator('main h1, main h2').first()).toBeFocused();
+      await flota(page).getByRole('link', { name: /^Verlo: tu lugar/ }).click();
+      await expect(page).toHaveURL(new RegExp(`/clase/${casos(ancho).oferta}$`));
+      await expect(ventana(page)).toBeVisible();
     });
 
     test('«Tomar mi lugar» lleva a la reserva hecha', async ({ page }, info) => {
@@ -681,6 +770,12 @@ for (const [proyecto, ancho] of ANCHOS) {
       const ver = ventana(page).getByRole('link', { name: 'Ver en Mis clases' });
       await expect(ver).toHaveAttribute('href', '/mis-clases');
       await expect(ver).toBeFocused();
+      // D-60: en un renglón, al centro de la ventana y arriba del botón.
+      const renglon = (await ventana(page).getByRole('status').filter({ hasText: YA_TOMADO }).boundingBox())!;
+      const [boton, hoja] = [(await ver.boundingBox())!, (await ventana(page).boundingBox())!];
+      expect(renglon.height).toBeLessThan(24);
+      expect(renglon.y + renglon.height).toBeLessThan(boton.y);
+      expect(Math.abs(renglon.x + renglon.width / 2 - (hoja.x + hoja.width / 2))).toBeLessThanOrEqual(1);
       // Su foto (`2e-oferta-ya-tomado`) la saca capturas-2e.alumna.ts, en la red.
       await expect(ventana(page).getByText('Lista de espera · 1 de 2')).toBeVisible();
       await expect(ventana(page).getByText(/^También se liberó tu lugar/)).toBeVisible();
@@ -732,7 +827,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await page.clock.fastForward('04:10:00');
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(page.getByText('Se acabó el tiempo')).toHaveCount(0);
-      // El foco va directo al título de la página (la oferta ya no existe: no hay «Verlo»), no se queda en la página entera.
+      // El foco va al título de la página, no se queda en la página entera.
       const titulo = page.locator('main h1, main h2').first();
       await expect(titulo).toBeFocused();
       await expect(titulo).toHaveAttribute('tabindex', '-1');
