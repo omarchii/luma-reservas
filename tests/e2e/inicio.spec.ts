@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { PARTES, type Parte } from '../../src/components/shell/nav-items';
-import { laHora } from '../../src/lib/booking/time';
+import { laHora, timeLabel } from '../../src/lib/booking/time';
 import { fechaLarga } from '../../src/lib/equipo/inicio/fechas';
 import { GENERIC_ERROR, NETWORK_ERROR } from '../../src/lib/messages';
 import { COACH_INICIO, DUENA, RECEPCION, datosDelInicio, inicioListo, revisarAccesibilidad, visit } from './helpers';
@@ -256,7 +256,61 @@ test.describe('Hacer algo', () => {
   });
 });
 
-test.describe('Para celebrar hoy', () => {});
+test.describe('Para celebrar hoy', () => {
+  const seccion = (page: Page) => page.getByRole('region', { name: /^Para celebrar hoy/ });
+  const alumna = (page: Page, nombre: RegExp) => seccion(page).getByRole('button', { name: nombre });
+  const hora = () => laHora(datosDelInicio().claseDeHoy.hora);
+
+  test.describe('Gerencia', () => {
+    test.use({ storageState: DUENA });
+    test('quién viene por primera vez, quién llega a una meta y quién cumple años, venga o no', async ({ page }) => {
+      await visit(page, '/panel');
+      await expect(alumna(page, /^Regina/)).toHaveAccessibleName(`Regina, primera clase, A ${hora()}`);
+      await expect(alumna(page, /^Renata/)).toHaveAccessibleName(`Renata, su clase 10, A ${hora()}`);
+      await expect(alumna(page, /^Valentina/)).toHaveAccessibleName(`Valentina, cumple años, A ${hora()}`);
+      await expect(alumna(page, /^Gabriela/)).toHaveAccessibleName('Gabriela, cumple años, No viene hoy');
+      // Quien no viene va al final, después de todas las que vienen.
+      const textos = await seccion(page).getByRole('listitem').allInnerTexts();
+      expect(textos.findIndex((t) => t.includes('No viene hoy'))).toBeGreaterThan(textos.findLastIndex((t) => /A las? /.test(t)));
+      await revisarAccesibilidad(page);
+    });
+    test('en computadora bajan de renglón: ninguna se sale de su tarjeta', async ({ page, isMobile }) => {
+      test.skip(isMobile, 'Solo computadora');
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await visit(page, '/panel/muestrario/inicio?estado=celebrar-muchas');
+      const tarjeta = (await seccion(page).boundingBox())!;
+      for (const una of await seccion(page).getByRole('button').all()) {
+        const caja = (await una.boundingBox())!;
+        expect(caja.x).toBeGreaterThanOrEqual(tarjeta.x);
+        expect(caja.x + caja.width).toBeLessThanOrEqual(tarjeta.x + tarjeta.width);
+      }
+    });
+    test('en el teléfono se deslizan de lado, sin mover la página, y con el teclado se llega a todas', async ({ page, isMobile }) => {
+      test.skip(!isMobile, 'Solo teléfono');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await visit(page, '/panel/muestrario/inicio?estado=celebrar-muchas');
+      const todas = seccion(page).getByRole('button');
+      await expect(todas.last()).not.toBeInViewport();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      await todas.first().focus();
+      for (const una of (await todas.all()).slice(1)) {
+        await page.keyboard.press('Tab');
+        await expect(una).toBeFocused();
+        await expect(una).toBeInViewport({ ratio: 1 });
+      }
+    });
+  });
+
+  test.describe('Coach', () => {
+    test.use({ storageState: COACH_INICIO });
+    test('solo las que vienen a sus clases', async ({ page }) => {
+      await visit(page, '/panel');
+      for (const nombre of [/^Regina/, /^Renata/, /^Valentina/]) await expect(alumna(page, nombre)).toBeVisible();
+      await expect(seccion(page).getByText('No viene hoy')).toHaveCount(0);
+      await expect(alumna(page, /^Gabriela/)).toHaveCount(0);
+    });
+  });
+});
 
 test.describe('Las clases de hoy', () => {});
 
@@ -268,4 +322,69 @@ test.describe('Cómo va el estudio', () => {});
 
 test.describe('Lo último', () => {});
 
-test.describe('Las hojas del Inicio', () => {});
+test.describe('Las hojas del Inicio', () => {
+  test.describe('Una alumna, para celebrar', () => {
+    const tocar = (page: Page, nombre: RegExp) => page.getByRole('region', { name: /^Para celebrar hoy/ }).getByRole('button', { name: nombre });
+    const hayClases = PARTES.some((p) => p.parte === 'clases' && p.existe);
+
+    test.describe('Gerencia', () => {
+      test.use({ storageState: DUENA });
+      test('si cumple y no viene: su teléfono, para felicitarla; al cerrar, el foco regresa a ella', async ({ page }) => {
+        await visit(page, '/panel');
+        await tocar(page, /^Gabriela/).click();
+        const hoja = page.getByRole('dialog', { name: 'Cumpleaños de Gabriela' });
+        await expect(hoja.getByText('Gabriela Prueba')).toBeVisible();
+        await expect(hoja.getByText('Hoy no tiene clase: felicítala por mensaje.')).toBeVisible();
+        await expect(hoja.getByRole('link', { name: 'Llamarle a Gabriela' })).toHaveAttribute('href', /^tel:\+52\d{10}$/);
+        await expect(hoja.getByRole('link', { name: 'Escribirle a Gabriela por WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/52\d{10}$/);
+        await revisarAccesibilidad(page);
+        await hoja.getByRole('button', { name: 'Cerrar' }).last().click();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await expect(tocar(page, /^Gabriela/)).toBeFocused();
+      });
+      test('si viene: el boleto de su clase y qué hacer', async ({ page }) => {
+        const { claseDeHoy: c } = datosDelInicio();
+        await visit(page, '/panel');
+        for (const [quien, titulo, frase] of [
+          [/^Regina/, 'Primera clase de Regina', 'Recíbela y enséñale el reformer.'],
+          [/^Renata/, 'Clase 10 de Renata', 'Es una meta de Tu camino: felicítala.'],
+          [/^Valentina/, 'Cumpleaños de Valentina', 'Felicítala cuando llegue.'],
+        ] as const) {
+          await tocar(page, quien).click();
+          const hoja = page.getByRole('dialog', { name: titulo });
+          await expect(hoja.getByText('Hoy', { exact: true })).toBeVisible();
+          await expect(hoja.getByRole('heading', { level: 3 })).toHaveText(`${timeLabel(c.hora)}, con Valeria`);
+          await expect(hoja.getByText(frase)).toBeVisible();
+          await expect(hoja.getByRole('link', { name: /^Llamarle/ })).toHaveCount(0);
+          const abrir = hoja.getByRole('link', { name: 'Abrir su clase' });
+          if (hayClases) await expect(abrir).toHaveAttribute('href', `/panel/clases?dia=${c.dia}&clase=${c.id}`);
+          else await expect(abrir).toHaveCount(0);
+          await page.keyboard.press('Escape');
+          await expect(page.getByRole('dialog')).toHaveCount(0);
+          await expect(tocar(page, quien)).toBeFocused();
+        }
+      });
+      test('con sus pantallas, «Abrir su clase» y «Abrir su ficha»', async ({ page }) => {
+        await visit(page, '/panel/muestrario/inicio?estado=celebrar');
+        await tocar(page, /^Regina/).click();
+        await expect(page.getByRole('dialog').getByRole('link', { name: 'Abrir su clase' })).toHaveAttribute('href', /^\/panel\/clases\?dia=[\d-]+&clase=/);
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await tocar(page, /^Gabriela/).click();
+        await expect(page.getByRole('dialog').getByRole('link', { name: 'Abrir su ficha' })).toBeVisible();
+        await revisarAccesibilidad(page);
+      });
+    });
+
+    test.describe('Coach', () => {
+      test.use({ storageState: COACH_INICIO });
+      test('dice «Tu clase», sin teléfono', async ({ page }) => {
+        await visit(page, '/panel');
+        await tocar(page, /^Valentina/).click();
+        const hoja = page.getByRole('dialog', { name: 'Cumpleaños de Valentina' });
+        await expect(hoja.getByText('Tu clase', { exact: true })).toBeVisible();
+        await expect(hoja.getByRole('link', { name: /^(Llamarle|Escribirle)/ })).toHaveCount(0);
+      });
+    });
+  });
+});

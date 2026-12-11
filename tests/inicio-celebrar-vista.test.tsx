@@ -1,0 +1,147 @@
+import type { ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import type { Celebrar } from '@/lib/equipo/inicio/celebrar';
+import { hrefDeClase } from '@/lib/equipo/inicio/enlaces';
+import type { PermissionKey } from '@/lib/permissions/catalog';
+
+// `hoja-alumna-clase.tsx` (de donde sale `TelefonoConLigas`) trae sus acciones, que leen la sesión de Next.
+vi.mock('@/app/panel/clases/actions', () => ({}));
+
+const { VistaCelebrar } = await import('@/app/panel/inicio/celebrar');
+const { cuandoViene, seConfunde, senaEscrita, tituloDeHoja } = await import('@/app/panel/inicio/celebrar-textos');
+const { ContenidoCelebrar, destinosDeHoja } = await import('@/app/panel/inicio/hoja-celebrar');
+const { TelefonoDeHoja } = await import('@/app/panel/inicio/telefono-de-hoja');
+
+const AHORA = new Date('2026-12-09T13:52:00Z'); // 8:52 del miércoles 9 en Cancún
+const GERENCIA: PermissionKey[] = ['clases.ver_todas', 'alumnas.ver'];
+const COACH: PermissionKey[] = ['clases.ver_propias'];
+/** Sin los espacios que no parten el renglón: aquí importa lo que se lee. */
+const leido = (t: string) => t.replaceAll('\u00a0', ' ');
+const html = (e: ReactElement) => leido(renderToStaticMarkup(e));
+/** Lo que se lee, sin etiquetas. */
+const texto = (h: string) => h.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
+
+const una = (name: string, mas: Partial<Celebrar> = {}): Celebrar => ({
+  alumna: { id: `a-${name}`, name, lastName: 'Canul', image: null },
+  sena: 'primera',
+  numero: 1,
+  clase: { id: 'c1', localDate: '2026-12-09', time: '09:00', startsAt: AHORA, coach: { id: 'k', name: 'Mary Tere', short: 'Mary Tere', first: 'Mary', photo: '/fotos/mary-sm.webp' } },
+  telefono: '+52 998 640 2218',
+  ...mas,
+});
+const primera = una('Regina');
+const meta = una('Sofía', { sena: 'meta', numero: 25 });
+const cumple = una('Valentina', { sena: 'cumple', numero: 7 });
+const noViene = una('Gabriela', { sena: 'cumple', numero: null, clase: null });
+const CUATRO = [primera, meta, cumple, noViene];
+
+describe('lo que dice cada una', () => {
+  it('cuándo viene, con la hora completa y su artículo', () => {
+    const a = (time: string) => cuandoViene({ clase: { ...primera.clase!, time } });
+    expect([a('09:00'), a('13:00'), cuandoViene(noViene)].map(leido)).toEqual(['A las 9:00 AM', 'A la 1:00 PM', 'No viene hoy']);
+  });
+  it('su seña en palabras y el título de su hoja', () => {
+    expect(CUATRO.map(senaEscrita)).toEqual(['primera clase', 'su clase 25', 'cumple años', 'cumple años']);
+    expect(CUATRO.map(tituloDeHoja).map(leido)).toEqual(['Primera clase de Regina', 'Clase 25 de Sofía', 'Cumpleaños de Valentina', 'Cumpleaños de Gabriela']);
+  });
+  it('dos con el mismo nombre se confunden; ella consigo misma, no', () => {
+    const otra = una('Regina', { alumna: { id: 'otra', name: 'Regina', lastName: 'Ríos', image: null } });
+    expect([primera, otra, meta].map((x) => seConfunde(x, [primera, otra, meta]))).toEqual([true, true, false]);
+  });
+});
+
+describe('la tira', () => {
+  const vista = (datos: Celebrar[]) => html(<VistaCelebrar datos={datos} quien="estudio" permisos={GERENCIA} ahora={AHORA} />);
+  it('sin nadie, la sección no sale', () => {
+    expect(vista([])).toBe('');
+  });
+  it('cuántas son y, de cada una, quién, su seña (para el lector) y cuándo, en el orden que llegan', () => {
+    const h = vista(CUATRO);
+    expect(h).toContain('Para celebrar hoy');
+    expect(h).toContain(' · 4');
+    expect(h.match(/<li/g)).toHaveLength(4);
+    const botones = h.match(/<button.*?<\/button>/g)!.map(texto);
+    expect(botones).toEqual(['|R|Regina|A las 9:00 AM|', '|S|Sofía|A las 9:00 AM|', '|V|Valentina|A las 9:00 AM|', '|G|Gabriela|No viene hoy|']);
+    expect([...h.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1])).toEqual(['Regina, primera clase, A las 9:00 AM', 'Sofía, su clase 25, A las 9:00 AM', 'Valentina, cumple años, A las 9:00 AM', 'Gabriela, cumple años, No viene hoy']);
+    expect(h.match(/aria-haspopup="dialog"/g)).toHaveLength(4);
+  });
+  it('con foto, su foto; sin ella, su inicial', () => {
+    const h = vista([una('Regina', { alumna: { ...primera.alumna, image: '/fotos/regina-sm.webp' } })]);
+    expect(h).toContain('src="/fotos/regina-sm.webp"');
+    expect(texto(h)).not.toContain('|R|');
+  });
+  it('dos con el mismo nombre llevan apellido; las demás, no', () => {
+    const h = texto(vista([primera, una('Regina', { alumna: { id: 'otra', name: 'Regina', lastName: 'Ríos', image: null } }), meta]));
+    for (const n of ['|Regina Canul|', '|Regina Ríos|', '|Sofía|']) expect(h).toContain(n);
+  });
+});
+
+describe('su hoja (spec, sección 6)', () => {
+  const TODO = { clase: hrefDeClase, ficha: (id: string) => `/ficha/${id}` };
+  const dentro = (x: Celebrar, { quien = 'estudio', permisos = GERENCIA, destinos = TODO }: { quien?: 'estudio' | 'coach'; permisos?: PermissionKey[]; destinos?: ReturnType<typeof destinosDeHoja> } = {}) =>
+    html(<ContenidoCelebrar x={x} quien={quien} permisos={permisos} destinos={destinos} alCerrar={() => {}} />);
+
+  it('si viene: el boleto de su clase, qué hacer y «Abrir su clase»; sin teléfono', () => {
+    for (const [x, frase] of [[primera, 'Recíbela y enséñale el reformer.'], [meta, 'Es una meta de Tu camino: felicítala.'], [cumple, 'Felicítala cuando llegue.']] as const) {
+      const h = dentro(x);
+      expect(h).toContain('data-boleto');
+      for (const t of ['Hoy', '9:00 AM', 'con Mary Tere', frase, 'Abrir su clase', 'Cerrar']) expect(texto(h)).toContain(t);
+      expect(h).toContain('src="/fotos/mary-sm.webp"');
+      expect(h).toContain('href="/panel/clases?dia=2026-12-09&amp;clase=c1"');
+      expect(h).not.toContain('tel:');
+      expect(h).not.toContain('Abrir su ficha');
+    }
+  });
+  it('a la coach, «Tu clase»', () => {
+    const h = dentro(primera, { quien: 'coach', permisos: COACH });
+    expect(texto(h)).toContain('|Tu clase|');
+    expect(texto(h)).not.toContain('|con Mary Tere|');
+  });
+  it('si no viene: su teléfono con llamar y WhatsApp, y «Abrir su ficha»', () => {
+    const h = dentro(noViene);
+    expect(h).not.toContain('data-boleto');
+    expect(h).toContain('href="tel:+529986402218"');
+    expect(h).toContain('aria-label="Llamarle a Gabriela"');
+    expect(h).toContain('href="https://wa.me/529986402218"');
+    expect(h).toContain('aria-label="Escribirle a Gabriela por WhatsApp"');
+    expect(h).toContain('Hoy no tiene clase: felicítala por mensaje.');
+    expect(h).toContain('href="/ficha/a-Gabriela"');
+    expect(h).not.toContain('Abrir su clase');
+  });
+  it('sin celular, o con algo que no es un teléfono: lo dice y no pide escribirle', () => {
+    for (const telefono of [null, '', 'no tiene']) {
+      const h = dentro({ ...noViene, telefono });
+      expect(h).toContain('No tenemos su celular');
+      expect(h).not.toContain('felicítala por mensaje');
+      expect(h).not.toMatch(/tel:|wa\.me/);
+      for (const t of ['Abrir su ficha', 'Cerrar']) expect(h).toContain(t);
+    }
+  });
+  it('mientras no existan Clases ni la ficha, sus botones no salen y queda «Cerrar»', () => {
+    expect(destinosDeHoja(COACH).ficha).toBeNull();
+    for (const x of CUATRO) {
+      const h = dentro(x, { destinos: { clase: null, ficha: null } });
+      expect(h).not.toContain('Abrir su');
+      expect(h.match(/<button/g)).toHaveLength(1);
+      expect(h).toContain('Cerrar');
+    }
+  });
+});
+
+describe('su teléfono en una hoja (también «no se ha enterado»)', () => {
+  const tel = (telefono: string | null, permisos: PermissionKey[]) => html(<TelefonoDeHoja telefono={telefono} nombre="Natalia" permisos={permisos} />);
+  it('sin permiso para verlo no se dice que no tiene', () => {
+    expect(tel(null, COACH)).toBe('');
+    expect(tel('+52 998 640 2218', COACH)).toBe('');
+  });
+  it('con permiso: el número y sus ligas, o «No tenemos su celular»', () => {
+    expect(tel('+52 998 640 2218', GERENCIA)).toContain('aria-label="Llamarle a Natalia"');
+    expect(tel(null, GERENCIA)).toContain('No tenemos su celular');
+  });
+  it('sin un número completo solo queda llamar', () => {
+    const h = tel('884 1234', GERENCIA);
+    expect(h).toContain('href="tel:8841234"');
+    expect(h).not.toContain('wa.me');
+  });
+});

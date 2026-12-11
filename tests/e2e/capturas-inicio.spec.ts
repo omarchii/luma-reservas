@@ -129,7 +129,24 @@ test.describe('Te esperan', () => {
 
 test.describe('Hacer algo', () => {});
 
-test.describe('Para celebrar hoy', () => {});
+test.describe('Para celebrar hoy', () => {
+  // Con su semilla sale en «un día normal», arriba. Aquí: las cuatro del dibujo, una sola y muchas (nombres largos, repetidos y fotos).
+  for (const [quien, sesion] of [QUIENES[0], QUIENES[2]]) {
+    test.describe(quien, () => {
+      test.use({ storageState: sesion });
+      for (const estado of ['celebrar', 'celebrar-una', 'celebrar-muchas'] as const) {
+        test(estado, async ({ page }, info) => {
+          if (!anchosDe(info).length) return;
+          await recorrer(page, info, `${quien}-${estado}`, () => visit(page, `/panel/muestrario/inicio?estado=${estado}`));
+          const ancho = info.project.name === 'telefono' ? 390 : 1024;
+          await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+          await page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
+          await foto(page, ancho, `${quien}-${estado}-letra`);
+        });
+      }
+    });
+  }
+});
 
 test.describe('Las clases de hoy', () => {});
 
@@ -141,4 +158,55 @@ test.describe('Cómo va el estudio', () => {});
 
 test.describe('Lo último', () => {});
 
-test.describe('Las hojas del Inicio', () => {});
+test.describe('Las hojas del Inicio', () => {
+  /** Abre una hoja con `abrir` y la retrata en cada ancho, en una ventana como la del dibujo. */
+  async function hoja(page: Page, info: TestInfo, nombre: string, abrir: () => Promise<void>) {
+    for (const ancho of anchosDe(info)) {
+      await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+      await abrir();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await fotoFija(page, `fidelidad/inicio/${ancho}/${nombre}.png`);
+    }
+  }
+
+  test.describe('Una alumna, para celebrar', () => {
+    const CASOS = [
+      ['primera', /^Regina/],
+      ['meta', /, su clase (10|25),/],
+      ['cumple', /^Valentina/],
+      ['nove', /^Gabriela/],
+    ] as const;
+    for (const [quien, sesion] of [QUIENES[0], QUIENES[2]]) {
+      test.describe(quien, () => {
+        test.use({ storageState: sesion });
+        for (const [caso, alumna] of CASOS) {
+          if (quien === 'coach' && caso === 'nove') continue; // La coach no ve a quien no viene.
+          test(caso, async ({ page }, info) => {
+            const tocar = () => page.getByRole('region', { name: /^Para celebrar hoy/ }).getByRole('button', { name: alumna }).click();
+            // Con las pantallas que faltan (como el dibujo) y como sale hoy, sin sus botones.
+            await hoja(page, info, `${quien}-celebra-${caso}`, async () => {
+              await visit(page, '/panel/muestrario/inicio?estado=celebrar');
+              await tocar();
+            });
+            await hoja(page, info, `${quien}-celebra-${caso}-hoy`, async () => {
+              await abrirInicio(page);
+              await tocar();
+            });
+          });
+        }
+      });
+    }
+    test.describe('lo que no cabe', () => {
+      test.use({ storageState: DUENA });
+      for (const [caso, alumna] of [['larga', /^Maximilianagabriela/], ['sin-celular', /^Itzel/]] as const) {
+        test(caso, async ({ page }, info) => {
+          await hoja(page, info, `ger-celebra-${caso}-letra`, async () => {
+            await visit(page, '/panel/muestrario/inicio?estado=celebrar-muchas');
+            await page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
+            await page.getByRole('button', { name: alumna }).click();
+          });
+        });
+      }
+    });
+  });
+});

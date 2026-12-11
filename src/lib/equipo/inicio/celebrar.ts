@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNotNull, lt, or } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { booking, classSession, student, teamMember } from '@/db/schema';
-import { coachShortName } from '@/lib/booking/coach-name';
+import { booking, classSession, student } from '@/db/schema';
+import { coachViews, type CoachView } from '@/lib/alumna/horario';
 import { getBookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioInstant, studioTime } from '@/lib/booking/time';
 import type { Equipo } from '../acceso';
@@ -12,8 +12,8 @@ export type Celebrar = {
   sena: SenaCelebrar;
   /** El número de su clase de hoy (para «Clase 25 de Sofía»), o null si no viene. */
   numero: number | null;
-  /** `coach.short` es el nombre de todos los días («con Mary Tere»), como `CoachView.short` del resto del Inicio. */
-  clase: { id: string; localDate: string; time: string; startsAt: Date; coach: { id: string; short: string } } | null;
+  /** `coach.short` es el nombre de todos los días («con Mary Tere»); su foto va en el boleto de la hoja. */
+  clase: { id: string; localDate: string; time: string; startsAt: Date; coach: CoachView } | null;
   /** Solo con «Ver las alumnas». */
   telefono: string | null;
 };
@@ -69,10 +69,9 @@ export async function leerCelebrar(db: DbOrTx, e: Equipo, now: Date): Promise<Ce
 
   // Quién viene hoy: reserva en pie en una clase de hoy no cancelada (de esta persona, si es coach).
   const hoyRows = await db
-    .select({ studentId: booking.studentId, classId: classSession.id, localDate: classSession.localDate, startsAt: classSession.startsAt, coachId: classSession.coachId, coachName: teamMember.name })
+    .select({ studentId: booking.studentId, classId: classSession.id, localDate: classSession.localDate, startsAt: classSession.startsAt, coachId: classSession.coachId })
     .from(booking)
     .innerJoin(classSession, eq(classSession.id, booking.classId))
-    .innerJoin(teamMember, eq(teamMember.id, classSession.coachId))
     .where(and(eq(classSession.localDate, hoy), eq(classSession.status, 'programada'), inArray(booking.status, ['reservada', 'tomada'])));
   const vienen = hoyRows.filter((r) => todas || r.coachId === e.coachId);
   const ids = [...new Set(vienen.map((r) => r.studentId))];
@@ -103,6 +102,7 @@ export async function leerCelebrar(db: DbOrTx, e: Equipo, now: Date): Promise<Ce
     .from(student)
     .where(inArray(student.id, [...visibles]));
   const cumpleSet = new Set(cumplen);
+  const coaches = new Map((await coachViews(db, vienen.map((r) => r.coachId))).map((c) => [c.id, c]));
 
   const out: Celebrar[] = [];
   for (const s of datos) {
@@ -123,7 +123,7 @@ export async function leerCelebrar(db: DbOrTx, e: Equipo, now: Date): Promise<Ce
       alumna: { id: s.id, name: s.name, lastName: s.lastName, image: s.image },
       sena: elegida?.sena ?? 'cumple', // sin seña de clase solo llega aquí quien cumple y no viene (la condición de arriba)
       numero: elegida?.numero ?? null,
-      clase: elegida ? { id: elegida.clase.classId, localDate: elegida.clase.localDate, time: studioTime(elegida.clase.startsAt), startsAt: elegida.clase.startsAt, coach: { id: elegida.clase.coachId, short: coachShortName(elegida.clase.coachName) } } : null,
+      clase: elegida ? { id: elegida.clase.classId, localDate: elegida.clase.localDate, time: studioTime(elegida.clase.startsAt), startsAt: elegida.clase.startsAt, coach: coaches.get(elegida.clase.coachId)! } : null,
       telefono: conFicha ? s.phone : null,
     });
   }

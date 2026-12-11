@@ -10,12 +10,15 @@ import { ErrorDeSeccion } from '../../inicio/seccion';
 import { TeEsperan } from '../../inicio/te-esperan';
 import { titulosDeClases } from '../../inicio/titulos';
 import { puertaDelMuestrario } from '../datos';
+import { MuestraCelebrar } from './muestra-celebrar';
 
 /**
  * Los estados del Inicio que no salen solos: `?estado=carga` (lo que se ve mientras se lee el día), `error` (no se pudo
  * leer), `seccion` (una sección que falló, con su «Intentar de nuevo» de verdad), `clases` (otra, con un título para cada
  * ancho), `te-esperan` (otra, que al leerse trae sus tarjetas) y `aldia` («Nada te espera», y «Hacer algo» con todos los
- * círculos de esa persona, también los que esperan su pantalla; con ficha y clase de hoy, solo la coach). El Inicio no lleva nada de prueba.
+ * círculos de esa persona, también los que esperan su pantalla; con ficha y clase de hoy, solo la coach).
+ * `celebrar`, `celebrar-una` y `celebrar-muchas`: «Para celebrar hoy» con datos armados (muestra-celebrar.tsx). El Inicio no
+ * lleva nada de prueba.
  */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await puertaDelMuestrario();
@@ -36,6 +39,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_23.25rem] lg:items-start lg:gap-6">
         <TeEsperan datos={[]} quien="estudio" permisos={permisos} ahora={now} />
         <HacerAlgo circulos={circulos} hoy={hoy} dias={[hoy]} permisos={permisos} />
+      </div>
+    );
+  }
+  if (estado === 'celebrar' || estado === 'celebrar-una' || estado === 'celebrar-muchas') {
+    const cuales = estado === 'celebrar' ? 'cuatro' : estado === 'celebrar-una' ? 'una' : 'muchas';
+    const quien = member.permissions.has('clases.ver_todas') ? 'estudio' : 'coach';
+    return (
+      <div className="@container">
+        {/* Su columna, como en el Inicio (dia.tsx). */}
+        <div className="lg:@min-[43rem]:mr-[24.75rem]">
+          <MuestraCelebrar cuales={cuales} quien={quien} permisos={permisos} ahora={now} />
+        </div>
       </div>
     );
   }

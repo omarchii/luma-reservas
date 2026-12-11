@@ -60,15 +60,15 @@ describe('la lectura', () => {
     expect(r.map((x) => [x.alumna.id, x.sena, x.clase?.time ?? null])).toEqual([[sofia, 'primera', '09:00'], [paula, 'cumple', '18:00'], [ana, 'cumple', null]]);
     expect(r[2].telefono).toBe('+52 998 333 4444');
   });
-  it('la seña trae el nombre corto de la coach de su clase («con Mary Tere»), sin volver a pedirlo', async () => {
+  it('la seña trae a la coach de su clase, con su nombre corto («con Mary Tere») y su foto (aquí, ninguna)', async () => {
     await db.update(teamMember).set({ name: 'Mary Tere' }).where(eq(teamMember.id, studio.coachId));
     const [otra] = await db.insert(teamMember).values({ name: 'Valeria de Santiago Ruiz', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
     const sofia = await conClaseHoy('Sofía', '09:00');
     const paula = await conClaseHoy('Paula', '18:00', await makeClass(db, { ...studio, coachId: otra.id }, '2026-12-09', '18:00'));
     const r = await leerCelebrar(db, await makeEquipo(db, 'duena'), NOW);
     expect(r.map((x) => [x.alumna.id, x.clase?.coach])).toEqual([
-      [sofia, { id: studio.coachId, short: 'Mary Tere' }],
-      [paula, { id: otra.id, short: 'Valeria' }],
+      [sofia, { id: studio.coachId, name: 'Mary Tere', short: 'Mary Tere', first: 'Mary', photo: null }],
+      [paula, { id: otra.id, name: 'Valeria de Santiago Ruiz', short: 'Valeria', first: 'Valeria', photo: null }],
     ]);
   });
   it('sin «Ver las alumnas» no sale quien cumple y no viene, ni teléfonos', async () => {

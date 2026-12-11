@@ -67,7 +67,8 @@ export async function datosDelInicio(db: Db, { hoy, ahora, otra }: { hoy: string
   };
   const alumna = async (clave: string, nombre: string, typeKey: string | null, mas: { startsOn?: string; birthDate?: string } = {}) => {
     const a = otra(`inicio-${clave}@prueba.mx`, nombre);
-    await db.insert(student).values({ ...a, ...(mas.birthDate ? { birthDate: mas.birthDate } : {}) });
+    // Las de la semilla nacieron un 14 de marzo: ese día todas saldrían como cumpleaños. Estas, solo si les toca.
+    await db.insert(student).values({ ...a, birthDate: mas.birthDate ?? `1996-${addDays(hoy, -90).slice(5)}` });
     const paquete = typeKey ? await grantPackage(db, sistema, { studentId: a.id, typeKey, startsOn: mas.startsOn }, ahora) : null;
     return { id: a.id, paquete: paquete! };
   };
