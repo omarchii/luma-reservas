@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { hayConexion, releerConRed } from '@/lib/panel/releer-con-red';
+import { dejarDeReleer, hayConexion, releerAlIrse, releerConRed } from '@/lib/panel/releer-con-red';
 
 describe('volver a leer solo si el servidor contesta (con la lectura caída, Next cambiaría la página por la del navegador)', () => {
   beforeEach(() => void vi.useFakeTimers());
@@ -52,6 +52,33 @@ describe('volver a leer solo si el servidor contesta (con la lectura caída, Nex
     expect(enVuelo.leer).not.toHaveBeenCalled();
     expect(esperando.leer).not.toHaveBeenCalled();
     expect(esperando.hay).toHaveBeenCalledTimes(1);
+  });
+  it('de una hoja que se va: sigue esperando la red, una sola a la vez; en otra pantalla ya no lee, y se puede soltar', async () => {
+    const win = Object.assign(new EventTarget(), { location: { pathname: '/panel/clases' } });
+    let red = false;
+    const hay = async () => red;
+    const [una, otra, lejos, suelta] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()];
+    releerAlIrse(una, { win, hay });
+    releerAlIrse(otra, { win, hay });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(otra).not.toHaveBeenCalled();
+    red = true;
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(una).not.toHaveBeenCalled();
+    expect(otra).toHaveBeenCalledTimes(1);
+
+    red = false;
+    releerAlIrse(lejos, { win, hay });
+    await vi.advanceTimersByTimeAsync(1_000);
+    win.location.pathname = '/panel';
+    red = true;
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(lejos).not.toHaveBeenCalled();
+
+    releerAlIrse(suelta, { win, hay });
+    dejarDeReleer();
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(suelta).not.toHaveBeenCalled();
   });
   it('hay conexión solo si el servidor dice que está bien: ni sin red ni con un error', async () => {
     const pedir = vi.fn<typeof fetch>();

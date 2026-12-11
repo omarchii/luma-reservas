@@ -20,9 +20,11 @@ import { dayLabelShort, laHora, studioDate } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { ENTRADAS_ALUMNAS, type EntradasDeAlumnas } from '@/lib/panel/entradas-alumnas';
 import { lugaresDeClase } from '@/lib/panel/lugares';
+import { dejarDeReleer, releerAlIrse } from '@/lib/panel/releer-con-red';
 import {
   YA_CANCELADA,
   clasesParaReservar,
+  dejaViejo,
   diaDeLaClase,
   esSuClase,
   laQueSiQuedo,
@@ -145,6 +147,7 @@ export function HojaReservar({ open, onOpenChange, finalFocus, ...p }: Comun & P
 }
 
 const ICONO = <CalendarPlus />;
+const TOPE_AL_CERRAR = 1_500;
 
 /** Los pasos, dentro de una `HojaD33` ya abierta (también los usa «Cambiarla» de Alumnas). */
 export function PasosReservar({
@@ -180,20 +183,19 @@ export function PasosReservar({
   const abierta = useHojaAbierta();
   const aLaVista = useRef(true);
   const refrescar = useRef(() => {});
-  // La clase del último intento que no salió: lo de atrás pudo quedar viejo (sí se guardó y solo se cortó la respuesta, u
-  // otra persona tomó el lugar). Al irse la hoja se vuelve a leer. Primero se pregunta por la clase, para saber si hay red:
-  // sin ella, `router.refresh` cambiaría la página entera por la del navegador.
-  const porReleer = useRef<string | null>(null);
+  // Un intento dejó viejo lo de atrás (`dejaViejo`): al irse la hoja, o estos pasos, se vuelve a leer en cuanto haya red.
+  const porReleer = useRef(false);
   const releerLoDeAtras = useCallback(() => {
-    const classId = porReleer.current;
-    porReleer.current = null;
-    if (classId) claseAction(classId).then(() => refrescar.current(), () => {});
+    if (!porReleer.current) return;
+    porReleer.current = false;
+    releerAlIrse(() => refrescar.current());
   }, []);
   useEffect(() => {
     aLaVista.current = abierta;
-    if (!abierta) releerLoDeAtras();
+    // Al cerrarse la hoja o al quitarse estos pasos (en «Cambiarla», sin que la hoja se cierre).
     return () => {
       aLaVista.current = false;
+      releerLoDeAtras();
     };
   }, [abierta, releerLoDeAtras]);
 
@@ -256,16 +258,23 @@ export function PasosReservar({
         // Con `cambiar.alCambiar`, no avisa: le pasa la reserva nueva a quien la cambió (cambio aceptado 25).
         avisarHecho(g.data, { nombre: quien.name, time: cual.time, cambiar });
         if (g.recuperada) refrescar.current();
-        porReleer.current = null;
+        porReleer.current = false;
+        dejarDeReleer();
         alTerminar?.();
-        // Dentro de la transición: la hoja se va cuando la lista de atrás ya llegó, y el foco regresa a lo que quedó.
-        if (aLaVista.current) startTransition(cerrar);
+        if (aLaVista.current) {
+          // Dentro de la transición: la hoja se va cuando la lista de atrás ya llegó, y el foco regresa a lo que quedó. Si
+          // tarda, se va de todos modos.
+          startTransition(cerrar);
+          setTimeout(() => aLaVista.current && cerrar(), TOPE_AL_CERRAR);
+        }
         return;
       }
       ocupada.current = false;
-      porReleer.current = cual.id;
       // Lo que se iba a cambiar ya no está en pie: la pantalla de atrás quedó vieja (por ejemplo, se cerró la hoja tras un corte).
-      if (g.tipo === 'en-otra' || (g.tipo === 'fallo' && cambiar && g.message === YA_CANCELADA)) refrescar.current();
+      if (g.tipo === 'en-otra' || (g.tipo === 'fallo' && cambiar && g.message === YA_CANCELADA)) {
+        refrescar.current();
+        porReleer.current = false;
+      } else if (dejaViejo(g)) porReleer.current = true;
       const enOtra = g.tipo === 'en-otra' ? textoQuedoEnOtra(g, hoy) : null;
       if (!aLaVista.current) {
         toast.error(textoNoQuedo(!!cambiar, quien.name, g.tipo === 'fallo' ? g.message : enOtra));

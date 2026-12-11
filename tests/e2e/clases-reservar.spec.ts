@@ -91,9 +91,30 @@ test.describe('Gerencia', () => {
     const h = await abrirHoja(page);
     await elegirAlumna(h, nombre);
     const lugar = await elegirLugar(h, nombre);
+    // Con la respuesta detenida, la hoja sigue a la vista; y cuando se va, la lista de atrás ya trae su renglón.
+    await page.evaluate((quien) => {
+      const w = window as typeof window & { __alIrse?: boolean };
+      new MutationObserver((_, o) => {
+        if (!document.querySelector('[role="dialog"][data-closed]')) return;
+        w.__alIrse = [...document.querySelectorAll('[data-vista="clase"] li')].some((li) => li.textContent?.includes(quien));
+        o.disconnect();
+      }).observe(document.body, { subtree: true, childList: true, attributes: true });
+    }, `${nombre} C.`);
+    let soltar = () => {};
+    const detenida = new Promise<void>((listo) => (soltar = listo));
+    await page.route('**/panel/clases**', async (r) => {
+      if (r.request().method() !== 'POST') return r.fallback();
+      const response = await r.fetch();
+      await detenida;
+      return r.fulfill({ response });
+    });
     await reservar(h, lugar);
+    await expect(h.getByRole('button', { name: 'Reservando…' })).toBeVisible();
+    await expect(aviso(page, /^Listo\. /)).toHaveCount(0);
+    soltar();
     await expect(aviso(page, `Listo. ${nombre} quedó en el lugar ${lugar} de las ${clase.etiqueta}.`)).toBeVisible();
     await expect(h).toBeHidden();
+    expect(await page.evaluate(() => (window as typeof window & { __alIrse?: boolean }).__alIrse)).toBe(true);
     // Sin recargar: la lista, la cuenta de arriba y, en computadora, la tarjeta del día.
     await expect(renglon(page, nombre)).toContainText(`Lugar ${lugar}`);
     await expect(vista(page).getByText('Nadie ha reservado esta clase.')).toHaveCount(0);
@@ -139,7 +160,7 @@ test.describe('Gerencia', () => {
   test('si se guardó y se cortó la respuesta: al cerrar la lista ya la trae, y al volver a tocar no reserva dos veces', async ({ page }, info) => {
     test.skip(info.project.name !== 'computadora', 'Gasta estado: solo en computadora.');
     const clase = datosClases().reservarGasta.corte;
-    const [cierra, repite] = G.corte;
+    const [sinVolver, cierra, repite] = G.corte;
     const SIN_RED = 'No se pudo reservar. Revisa tu internet y vuelve a intentar.';
     /** Lo siguiente que se guarde llega al servidor y se queda sin respuesta. */
     const cortada = async (h: Locator, lugar: number) => {
@@ -153,8 +174,26 @@ test.describe('Gerencia', () => {
       await page.unroute('**/panel/clases**');
     };
 
-    // Cierra sin volver a intentar: la lista se pone al día sola.
+    // Cierra con el internet aún caído: no se arriesga la pantalla, y al volver la red la lista se pone al día sola.
     const h = await abrirReservar(page, clase);
+    await elegirAlumna(h, sinVolver);
+    const primero = await elegirLugar(h, sinVolver);
+    await cortada(h, primero);
+    await page.route('**/*', (r) => r.abort());
+    const sinRespuesta = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/api/salud'));
+    await page.keyboard.press('Escape');
+    await expect(h).toBeHidden();
+    await sinRespuesta;
+    await expect(boton(page)).toBeFocused();
+    await expect(vista(page).getByText('Nadie ha reservado esta clase.')).toBeVisible();
+    await page.unroute('**/*');
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(renglon(page, sinVolver)).toContainText(`Lugar ${primero}`);
+    // El botón con el foco se fue con «Nadie ha reservado…»: pasa al de la lista.
+    await expect(boton(page)).toBeFocused();
+
+    // Cierra ya con red, sin volver a intentar.
+    await abrirHoja(page);
     await elegirAlumna(h, cierra);
     const suyo = await elegirLugar(h, cierra);
     await cortada(h, suyo);
@@ -171,7 +210,7 @@ test.describe('Gerencia', () => {
     await expect(aviso(page, `Listo. ${repite} quedó en el lugar ${lugar} de las ${clase.etiqueta}.`)).toBeVisible();
     await expect(h).toBeHidden();
     await expect(renglon(page, repite)).toHaveCount(1);
-    await expect(vista(page).getByRole('listitem')).toHaveCount(2);
+    await expect(vista(page).getByRole('listitem')).toHaveCount(3);
   });
 });
 

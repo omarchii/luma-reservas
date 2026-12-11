@@ -1104,7 +1104,7 @@ async function main() {
       // Lo que `clases-reservar.spec.ts` (B9) sí reserva: un sábado propio, con sus alumnas. Ninguna otra prueba lo usa.
       const diaGasta = addDays(trasArmado, 5);
       const gasta = await misC(diaGasta, ['08:00', '09:00', '10:00', '11:00']);
-      for (const name of ['Wendy', 'Wanda', 'Yola', 'Yuri', 'Zoe', 'Zaira']) await alumnaC(name);
+      for (const name of ['Wendy', 'Wanda', 'Yola', 'Yuri', 'Abril', 'Zoe', 'Zaira']) await alumnaC(name);
 
       // Los totales de la semana pasada, contados en la base al final (las clases pasadas del 2d cambian con el día en que se
       // prepara): `clases`, las programadas; `reservas`, las `tomada`, `falta` y `reservada`; `llegaron`, `tomada`; `faltas`,

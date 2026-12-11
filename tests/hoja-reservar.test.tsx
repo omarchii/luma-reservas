@@ -15,11 +15,13 @@ import { ClassFullError, NoCreditError, PlaceTakenError, lockOwnBooking } from '
 import { fueraDelPaquete } from '@/lib/booking/decide';
 import type { ClaseEquipo, LugarEquipo } from '@/lib/equipo/dia';
 import { paraEquipo } from '@/lib/equipo/reservas';
+import { GENERIC_ERROR } from '@/lib/messages';
 import type { EntradasDeAlumnas } from '@/lib/panel/entradas-alumnas';
 import {
   LUGAR_GANADO,
   YA_CANCELADA,
   clasesParaReservar,
+  dejaViejo,
   diaDeLaClase,
   esSuClase,
   hayLugarLibre,
@@ -115,6 +117,15 @@ describe('lo que dice el servidor', () => {
     it('otro: lo que dijo el servidor, con lo elegido intacto', () => {
       expect(trasFallo({ q: 'otro', message: 'Ya tiene lugar en esta clase.', leida: null }, p)).toEqual({ paso: 'lugar', clase: dos, soltar: false, error: 'Ya tiene lugar en esta clase.' });
     });
+  });
+  it('después de un intento que no salió, lo de atrás se vuelve a leer solo si pudo cambiar', () => {
+    const fallo = (q: 'ganado' | 'llena' | 'sin-clases' | 'otro', message: string) => dejaViejo({ tipo: 'fallo', q, message });
+    expect(dejaViejo({ tipo: 'sin-red' })).toBe(true);
+    expect(fallo('ganado', LUGAR_GANADO)).toBe(true);
+    expect(fallo('otro', 'No encontramos esa clase.')).toBe(true);
+    expect(fallo('sin-clases', 'No le quedan clases para este día.')).toBe(false);
+    // El servidor anda mal: volver a leer podría tumbar la pantalla.
+    expect(fallo('otro', GENERIC_ERROR)).toBe(false);
   });
   it('los textos', () => {
     expect(textoGanado(4)).toBe('Alguien acaba de tomar el lugar 4. Elige otro.');

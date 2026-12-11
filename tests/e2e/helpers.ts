@@ -152,7 +152,7 @@ export const CLASES_E2E = {
     pasadoFalto: 'Norma Clases', cancelar: ['Hilda Clases', 'Iris Clases'], cerrar: 'Juana Clases',
     listaCerrada: 'Tania Clases', terminada: 'Vera Clases', porCorregir: 'Zulma Clases',
     /** Las que quedan reservadas en `reservarGasta` (B9). */
-    gastan: { computadora: 'Wendy', telefono: 'Wanda', corte: ['Yola', 'Yuri'], ganado: ['Zoe', 'Zaira'] },
+    gastan: { computadora: 'Wendy', telefono: 'Wanda', corte: ['Yola', 'Yuri', 'Abril'], ganado: ['Zoe', 'Zaira'] },
   },
   /** Lo que dice la clase de `lista` en su nota del equipo. */
   nota: 'Clara llega 10 minutos antes.',

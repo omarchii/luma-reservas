@@ -32,17 +32,26 @@ describe('reservar por una alumna desde Clases', () => {
   it('al cerrar, el foco va al botón que haya ahora en la clase; si ya se tocó otra cosa, se queda ahí', () => {
     const alCerrar = props().finalFocus as () => unknown;
     const body = {};
-    const boton = { textContent: ' Reservar por una alumna' };
-    const pagina = (activeElement: unknown, botones: unknown[]) => vi.stubGlobal('document', { body, activeElement, querySelectorAll: () => botones });
-    const enLaHoja = { closest: () => ({}) };
-    pagina(enLaHoja, [{ textContent: 'Corregir la lista' }, boton]);
+    const boton = {};
+    const querySelector = vi.fn();
+    const pagina = (activeElement: unknown, hay: unknown) => {
+      querySelector.mockReturnValue(hay);
+      vi.stubGlobal('document', { body, activeElement, querySelector });
+    };
+    /** El foco, en una hoja: la que se va lleva `data-closed`. */
+    const enHoja = (seVa: boolean) => ({ closest: (s: string) => (seVa || !s.includes('[data-closed]') ? {} : null) });
+    pagina(enHoja(true), boton);
     expect(alCerrar()).toBe(boton);
-    pagina(body, [boton]);
+    expect(querySelector).toHaveBeenLastCalledWith('[data-vista="clase"][data-clase="k1"] [data-abre="reservar"]');
+    pagina(body, boton);
     expect(alCerrar()).toBe(boton);
     // Sin el botón (la reserva de esa clase ya cerró), lo de siempre: a lo que la abrió, si sigue ahí.
-    pagina(enLaHoja, []);
+    pagina(enHoja(true), null);
     expect(alCerrar()).toBe(true);
-    pagina({ closest: () => null }, [boton]);
+    pagina({ closest: () => null }, boton);
+    expect(alCerrar()).toBe(false);
+    // Otra hoja ya abierta: el foco es suyo.
+    pagina(enHoja(false), boton);
     expect(alCerrar()).toBe(false);
   });
 });
