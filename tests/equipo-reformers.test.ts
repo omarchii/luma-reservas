@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { auditLog, booking, creditMovement, reformer, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
+import { auditLog, booking, creditMovement, reformer, student, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
 import { CambioMientrasError, MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
@@ -13,6 +13,7 @@ import { NOTA_SIN_LUGAR, planReformerFuera } from '@/lib/booking/reformer-fuera'
 import { joinWaitlist } from '@/lib/booking/waitlist';
 import { loadMovimientos } from '@/lib/alumna/movimientos';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
+import { DEFAULT_ROLE_TEMPLATES } from '@/lib/permissions/catalog';
 import { historialAlumna } from '@/lib/equipo/historial';
 import * as reformers from '@/lib/equipo/reformers';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
@@ -39,6 +40,7 @@ const leerReformers = red(reformers.leerReformers);
 const agregarReformer = red(reformers.agregarReformer);
 const cambiarReformer = red(reformers.cambiarReformer);
 const sacarDeUso = red(reformers.sacarDeUso);
+const previaSacar = red(reformers.previaSacar);
 const volverAUsar = red(reformers.volverAUsar);
 let revisados = 0;
 afterEach(() => {
@@ -88,10 +90,15 @@ const avisosDe = (studentId: string) => db.select().from(studentNotification).wh
 const rf = (n: number) => studio.reformers[n - 1].id;
 /** El reformer `n` como lo lee la pantalla, con su marca. */
 const leido = async (n: number) => (await leerReformers(db, gerencia, NOW)).reformers.find((r) => r.number === n)!;
-const sacar = async (n: number, now = NOW) => {
-  const r = await leido(n);
-  return sacarDeUso(db, gerencia, { reformerId: r.id, marca: r.marca }, now);
+/** Lo que vio la hoja de «¿Sacar de uso…?»: su vista previa, que trae el `visto` que se manda al confirmar. */
+const previa = async (n: number, now = NOW, e = gerencia) => previaSacar(db, e, (await leido(n)).id, now);
+const vistoDe = async (n: number, now = NOW) => {
+  const p = await previa(n, now);
+  if (p.estado !== 'lista') throw new Error(`El reformer ${n} no tiene vista previa: ${p.estado}`);
+  return p.visto;
 };
+const sacar = async (n: number, now = NOW) => sacarDeUso(db, gerencia, { reformerId: (await leido(n)).id, visto: await vistoDe(n, now) }, now);
+const choqueDe = (err: unknown) => (err as CambioMientrasError).actual as reformers.ChoqueSacar;
 const logsDe = (action: string) => db.select().from(auditLog).where(eq(auditLog.action, action));
 
 describe('leer los reformers', () => {
@@ -136,7 +143,6 @@ describe('sacar un reformer de uso', () => {
   it('en una clase llena se cancela su reserva, se le regresa la clase y se le avisa; con Ilimitado no hay clase que regresar', async () => {
     const c = await makeClass(db, studio, '2026-11-25', '18:00');
     const s = await llena(c, 3);
-    const tres = await leido(3); // su marca no cambia al sacar otro reformer: cada uno es su pieza
     expect(await sacar(4)).toMatchObject({ movidas: 0, canceladas: 1 });
     expect(await reservaDe(s[4].bookingId)).toMatchObject({ status: 'cancelada', cancelledAt: NOW });
     expect(await balanceOf(db, s[4].pkg)).toBe(12);
@@ -150,7 +156,7 @@ describe('sacar un reformer de uso', () => {
     expect(aviso.body).toContain('ya no quedó lugar');
     expect(aviso.body).toContain('La clase regresó a tu paquete.');
     // El Ilimitado también se cancela: su movimiento queda en 0 y el aviso habla de su día.
-    expect(await sacarDeUso(db, gerencia, { reformerId: tres.id, marca: tres.marca }, NOW)).toMatchObject({ movidas: 0, canceladas: 1 });
+    expect(await sacar(3)).toMatchObject({ movidas: 0, canceladas: 1 });
     const [movIl] = await db.select().from(creditMovement).where(and(eq(creditMovement.bookingId, s[3].bookingId), eq(creditMovement.reason, 'clase_cancelada')));
     expect(movIl.delta).toBe(0);
     const [avisoIl] = (await avisosDe(s[3].studentId)).filter((n) => n.kind === 'reserva_cancelada');
@@ -318,10 +324,11 @@ describe('sacar un reformer de uso', () => {
   it('el doble envío de «Sí, sacarlo de uso»: el segundo choca y no regresa otra clase ni avisa otra vez', async () => {
     const c = await makeClass(db, studio, '2026-11-25', '18:00');
     const s = await llena(c);
-    const cuatro = await leido(4);
-    expect(await sacarDeUso(db, gerencia, { reformerId: cuatro.id, marca: cuatro.marca }, NOW)).toMatchObject({ canceladas: 1 });
-    const err = await sacarDeUso(db, gerencia, { reformerId: cuatro.id, marca: cuatro.marca }, NOW).catch((x: unknown) => x);
+    const input = { reformerId: rf(4), visto: await vistoDe(4) };
+    expect(await sacarDeUso(db, gerencia, input, NOW)).toMatchObject({ canceladas: 1 });
+    const err = await sacarDeUso(db, gerencia, input, NOW).catch((x: unknown) => x);
     expect(err).toBeInstanceOf(CambioMientrasError);
+    expect(err).toMatchObject({ code: 'conflict', message: reformers.YA_LO_SACARON });
     expect(await balanceOf(db, s[4].pkg)).toBe(12);
     expect(await db.select().from(creditMovement).where(and(eq(creditMovement.bookingId, s[4].bookingId), eq(creditMovement.reason, 'clase_cancelada')))).toHaveLength(1);
     expect((await avisosDe(s[4].studentId)).filter((n) => n.kind === 'reserva_cancelada')).toHaveLength(1);
@@ -330,15 +337,25 @@ describe('sacar un reformer de uso', () => {
   });
 
   it('no se puede sacar el último en uso; uno ya fuera de uso no se saca otra vez; uno en uso no se vuelve a poner', async () => {
+    const vistos = { 1: await vistoDe(1), 5: await vistoDe(5) };
     for (const n of [1, 2, 3, 4]) await sacar(n);
-    await expect(sacar(5)).rejects.toThrow(reformers.ULTIMO_EN_USO);
+    expect(await previa(5)).toEqual({ estado: 'unico' });
+    expect(await previa(1)).toEqual({ estado: 'fuera' });
+    // d: la hoja se abrió con los cinco en uso y los demás salieron mientras.
+    const ultimo = await sacarDeUso(db, gerencia, { reformerId: rf(5), visto: vistos[5] }, NOW).catch((x: unknown) => x);
+    expect(ultimo).toBeInstanceOf(CambioMientrasError);
+    expect(ultimo).toMatchObject({ code: 'conflict', message: reformers.ULTIMO_EN_USO });
+    expect(choqueDe(ultimo)).toMatchObject({ previa: { estado: 'unico' }, vista: { enUso: 1 } });
     expect((await db.select().from(reformer).where(eq(reformer.inUse, true))).map((r) => r.number)).toEqual([5]);
-    const uno = await leido(1);
-    await expect(sacarDeUso(db, gerencia, { reformerId: uno.id, marca: uno.marca }, NOW)).rejects.toThrow(reformers.YA_FUERA);
+    const fuera = await sacarDeUso(db, gerencia, { reformerId: rf(1), visto: vistos[1] }, NOW).catch((x: unknown) => x);
+    expect(fuera).toMatchObject({ code: 'conflict', message: reformers.YA_LO_SACARON });
+    expect(choqueDe(fuera)).toMatchObject({ previa: { estado: 'fuera' }, vista: { enUso: 1 } });
     const cinco = await leido(5);
     await expect(volverAUsar(db, gerencia, { reformerId: cinco.id, marca: cinco.marca }, NOW)).rejects.toThrow(reformers.YA_EN_USO);
-    await expect(sacarDeUso(db, gerencia, { reformerId: crypto.randomUUID(), marca: 'x' }, NOW)).rejects.toThrow(reformers.NO_REFORMER);
-    await expect(sacarDeUso(db, gerencia, { reformerId: 'x', marca: 'x' }, NOW)).rejects.toThrow(reformers.NO_REFORMER);
+    await expect(sacarDeUso(db, gerencia, { reformerId: crypto.randomUUID(), visto: 'x' }, NOW)).rejects.toThrow(reformers.NO_REFORMER);
+    await expect(sacarDeUso(db, gerencia, { reformerId: 'x', visto: 'x' }, NOW)).rejects.toThrow(reformers.NO_REFORMER);
+    await expect(previaSacar(db, gerencia, 'x', NOW)).rejects.toThrow(reformers.NO_REFORMER);
+    expect(await logsDe('reformer.fuera')).toHaveLength(4);
   });
 });
 
@@ -392,6 +409,133 @@ describe('la vista previa dice lo mismo que hace', () => {
   });
 });
 
+describe('la hoja de «¿Sacar de uso…?»: vista previa y lo que se vio', () => {
+  const conApellido = (id: string, lastName: string) => db.update(student).set({ lastName }).where(eq(student.id, id));
+  /** Una clase con las reservas dadas (por número de reformer); las demás quedan libres. */
+  async function conReservas(date: string, time: string, numeros: number[], nombre = 'Alumna'): Promise<{ c: string; s: Record<number, Reserva> }> {
+    const c = await makeClass(db, studio, date, time);
+    const s: Record<number, Reserva> = {};
+    for (const n of numeros) s[n] = await reservaEn(c, n, `${nombre} ${n}`);
+    return { c, s };
+  }
+  const nada = async () => ({
+    enUso: (await db.select().from(reformer).where(eq(reformer.inUse, true))).length,
+    reservas: (await db.select().from(booking).where(eq(booking.status, 'reservada'))).length,
+    movimientos: (await db.select().from(creditMovement)).length,
+    avisos: (await db.select().from(studentNotification)).length,
+    bitacora: (await logsDe('reformer.fuera')).length,
+  });
+
+  it('a: todas pasan a otro reformer; c: sin reservas por venir', async () => {
+    for (const d of ['2026-11-24', '2026-11-25', '2026-11-26']) await conReservas(d, '18:00', [4]);
+    const p = await previa(4);
+    expect(p).toMatchObject({ estado: 'lista', reservas: 3, pasan: 3, cancelan: 0, ilimitadas: 0, lugares: 4, noCaben: [] });
+    expect(await previa(2)).toMatchObject({ estado: 'lista', reservas: 0, pasan: 0, cancelan: 0, ilimitadas: 0, lugares: 4, noCaben: [] });
+    expect(await sacar(4)).toMatchObject({ movidas: 3, canceladas: 0 });
+  });
+
+  it('b: la que no cabe sale con su hora y su nombre con inicial («Renata M.»); bs: sin «Ver alumnas», sin nombre', async () => {
+    const { s } = await conReservas('2026-11-23', '19:00', [1, 2, 3, 4, 5]); // hoy, llena
+    await conApellido(s[4].studentId, '  martínez López');
+    await db.update(student).set({ name: 'Renata' }).where(eq(student.id, s[4].studentId));
+    await conReservas('2026-11-24', '18:00', [4]);
+    await conReservas('2026-11-25', '09:00', [4]);
+    const p = await previa(4);
+    expect(p).toMatchObject({ estado: 'lista', reservas: 3, pasan: 2, cancelan: 1, ilimitadas: 0, lugares: 4 });
+    expect(p.estado === 'lista' && p.noCaben).toEqual([{ bookingId: s[4].bookingId, cuando: 'Hoy · 7:00 PM', alumna: 'Renata M.' }]);
+    // Con «Cambiar el horario y los reformers» y sin «Ver alumnas»: el renglón va sin nombre, y el nombre no se lee.
+    const sinAlumnas = await makeEquipo(db, 'duena', { permissions: DEFAULT_ROLE_TEMPLATES.duena.filter((k) => k !== 'alumnas.ver') });
+    expect(sinAlumnas.permissions.has('horario.editar')).toBe(true);
+    const bs = await previa(4, NOW, sinAlumnas);
+    expect(bs.estado === 'lista' && bs.noCaben).toEqual([{ bookingId: s[4].bookingId, cuando: 'Hoy · 7:00 PM', alumna: null }]);
+    expect(JSON.stringify(bs)).not.toMatch(/Renata|Mart/i);
+    // Lo que se vio no lleva nombres: las dos personas ven la misma marca.
+    expect(bs.estado === 'lista' && bs.visto).toBe(p.estado === 'lista' && p.visto);
+    const r = await sacarDeUso(db, sinAlumnas, { reformerId: rf(4), visto: p.estado === 'lista' ? p.visto : '' }, NOW);
+    expect(r).toMatchObject({ movidas: 2, canceladas: 1 });
+  });
+
+  it('bm: varias que no caben, por hora; cuántas tienen Ilimitado', async () => {
+    const dias = ['2026-11-27', '2026-11-24', '2026-11-26', '2026-11-25', '2026-11-24'];
+    const horas = ['18:00', '19:00', '09:00', '18:00', '07:00'];
+    const llenas: Record<number, Reserva>[] = [];
+    for (let i = 0; i < dias.length; i++) {
+      const c = await makeClass(db, studio, dias[i], horas[i]);
+      llenas.push(await llena(c, i < 2 ? 4 : undefined)); // las dos primeras, la del 4 con Ilimitado
+    }
+    for (const d of ['2026-11-25', '2026-11-26']) for (const h of ['07:00', '20:00']) await conReservas(d, h, [4]);
+    const p = await previa(4);
+    expect(p).toMatchObject({ estado: 'lista', reservas: 9, pasan: 4, cancelan: 5, ilimitadas: 2, lugares: 4 });
+    expect(p.estado === 'lista' && p.noCaben.map((f) => f.cuando)).toEqual([
+      'Mar 24 nov · 7:00 AM',
+      'Mar 24 nov · 7:00 PM',
+      'Mié 25 nov · 6:00 PM',
+      'Jue 26 nov · 9:00 AM',
+      'Vie 27 nov · 6:00 PM',
+    ]);
+    expect(p.estado === 'lista' && p.noCaben.map((f) => f.alumna)).toEqual(['Llena 4', 'Llena 4', 'Llena 4', 'Llena 4', 'Llena 4']);
+    expect(await sacar(4)).toMatchObject({ movidas: 4, canceladas: 5 });
+  });
+
+  it('h: entró otra reserva mientras se veía: choca con lo de ahora y no escribe nada; con lo nuevo, termina', async () => {
+    const { c: c24 } = await conReservas('2026-11-24', '18:00', [1, 2, 3, 4]); // un lugar libre (el 5)
+    await conReservas('2026-11-25', '18:00', [1, 2, 3, 4, 5]); // llena
+    await conReservas('2026-11-26', '18:00', [4]);
+    const antes = await previa(4);
+    expect(antes).toMatchObject({ pasan: 2, cancelan: 1 });
+    const otra = await makeStudent(db, 'Otra');
+    await grantPackage(db, SISTEMA, { studentId: otra, typeKey: '12' }, DIO);
+    await book(db, alumna(otra), { studentId: otra, classId: c24, reformerId: rf(5) }, NOW);
+    const quieto = await nada();
+    const saldos = await db.select().from(studentPackage);
+    const err = await sacarDeUso(db, gerencia, { reformerId: rf(4), visto: antes.estado === 'lista' ? antes.visto : '' }, NOW).catch((x: unknown) => x);
+    expect(err).toBeInstanceOf(CambioMientrasError);
+    expect(err).toMatchObject({ code: 'conflict', message: MIENTRAS_LO_VEIAS });
+    const { previa: ahora, vista } = choqueDe(err);
+    expect(ahora).toMatchObject({ estado: 'lista', reservas: 3, pasan: 1, cancelan: 2, lugares: 4 });
+    expect(vista.reformers.find((r) => r.number === 4)).toMatchObject({ inUse: true, reservas: 3 });
+    expect(await nada()).toEqual(quieto);
+    expect(await db.select().from(studentPackage)).toEqual(saldos);
+    // Con lo que ahora se ve, termina.
+    expect(await sacarDeUso(db, gerencia, { reformerId: rf(4), visto: ahora.estado === 'lista' ? ahora.visto : '' }, NOW)).toMatchObject({ movidas: 1, canceladas: 2 });
+  });
+
+  it('h2: otra persona ya lo sacó: «Alguien más ya lo sacó de uso.» y nada más se escribe', async () => {
+    const { s } = await conReservas('2026-11-25', '18:00', [1, 2, 3, 4, 5]);
+    const otra = await makeEquipo(db, 'duena');
+    const input = { reformerId: rf(4), visto: await vistoDe(4) };
+    expect(await sacarDeUso(db, otra, input, NOW)).toMatchObject({ canceladas: 1 });
+    const quieto = await nada();
+    const err = await sacarDeUso(db, gerencia, input, NOW).catch((x: unknown) => x);
+    expect(err).toMatchObject({ code: 'conflict', message: reformers.YA_LO_SACARON });
+    expect(choqueDe(err)).toMatchObject({ previa: { estado: 'fuera' }, vista: { enUso: 4 } });
+    expect(await nada()).toEqual(quieto);
+    expect(await balanceOf(db, s[4].pkg)).toBe(12);
+  });
+
+  it('un cambio que no se vio no choca: otra reserva que también pasa, dónde está, o una reserva en otro reformer', async () => {
+    const a = await conReservas('2026-11-24', '18:00', [4]);
+    await conReservas('2026-11-25', '18:00', [1, 2, 3, 4, 5]);
+    const visto = await vistoDe(4);
+    // La que pasaba se va y entra otra que también pasa, en otra clase: siguen pasando 1 y cancelándose la misma.
+    await soltar(a.s[4]);
+    await conReservas('2026-11-26', '18:00', [4], 'Nueva');
+    await conReservas('2026-11-26', '19:00', [1], 'Vecina');
+    const cuatro = await leido(4);
+    await cambiarReformer(db, gerencia, { reformerId: cuatro.id, label: 'cerca del ventanal', marca: cuatro.marca }, NOW);
+    expect(await sacarDeUso(db, gerencia, { reformerId: rf(4), visto }, NOW)).toMatchObject({ movidas: 1, canceladas: 1 });
+  });
+
+  it('otro reformer en uso cambia los lugares por clase: choca', async () => {
+    const visto = await vistoDe(4);
+    const v = await leerReformers(db, gerencia, NOW);
+    await agregarReformer(db, gerencia, { label: 'junto al espejo', numero: v.siguiente }, NOW);
+    const err = await sacarDeUso(db, gerencia, { reformerId: rf(4), visto }, NOW).catch((x: unknown) => x);
+    expect(err).toMatchObject({ code: 'conflict', message: MIENTRAS_LO_VEIAS });
+    expect(choqueDe(err).previa).toMatchObject({ estado: 'lista', lugares: 5 });
+  });
+});
+
 describe('agregar y cambiar dónde está', () => {
   it('agregar: el número que sigue, en uso; cada clase gana un lugar; el doble envío no agrega dos', async () => {
     const c = await makeClass(db, studio, '2026-11-25', '18:00');
@@ -432,8 +576,6 @@ describe('agregar y cambiar dónde está', () => {
     expect(err).toBeInstanceOf(CambioMientrasError);
     const actual = (err as CambioMientrasError).actual as reformers.ReformersVista;
     expect(actual.reformers.find((x) => x.number === 3)).toMatchObject({ label: 'al centro del salón', marca: r.marca });
-    // Sacarlo de uso con la marca de antes tampoco: lo que vio ya no es lo que hay.
-    await expect(sacarDeUso(db, otra, { reformerId: tres.id, marca: tres.marca }, NOW)).rejects.toBeInstanceOf(CambioMientrasError);
     // El 5 es otra pieza: su marca de antes sigue valiendo.
     await cambiarReformer(db, otra, { reformerId: cinco.id, label: 'junto al ventanal', marca: cinco.marca }, NOW);
     expect((await leerReformers(db, gerencia, NOW)).reformers.map((x) => x.label)).toEqual(['', '', 'al centro del salón', '', 'junto al ventanal']);
@@ -453,7 +595,8 @@ describe('permisos', () => {
       await expect(leerReformers(db, e, NOW)).rejects.toThrow(SIN_PERMISO);
       await expect(agregarReformer(db, e, { label: 'nuevo', numero: v.siguiente }, NOW)).rejects.toThrow(SIN_PERMISO);
       await expect(cambiarReformer(db, e, { reformerId: uno.id, label: 'otro', marca: uno.marca }, NOW)).rejects.toThrow(SIN_PERMISO);
-      await expect(sacarDeUso(db, e, { reformerId: uno.id, marca: uno.marca }, NOW)).rejects.toThrow(SIN_PERMISO);
+      await expect(previaSacar(db, e, uno.id, NOW)).rejects.toThrow(SIN_PERMISO);
+      await expect(sacarDeUso(db, e, { reformerId: uno.id, visto: 'x' }, NOW)).rejects.toThrow(SIN_PERMISO);
       await expect(volverAUsar(db, e, { reformerId: uno.id, marca: uno.marca }, NOW)).rejects.toThrow(SIN_PERMISO);
     }
     expect(await db.select().from(reformer).where(eq(reformer.inUse, true))).toHaveLength(5);

@@ -9,6 +9,7 @@ import { FUERA_DE_HORA } from '@/lib/booking/huecos';
 import { grantPackage } from '@/lib/booking/packages';
 import { addDays, studioDate, studioTime } from '@/lib/booking/time';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
+import { YA_LO_SACARON } from '@/lib/equipo/reformers';
 import { loadMember, type Member } from '@/lib/member';
 import { syncCatalog } from '@/lib/permissions/service';
 import { writeState } from '@/lib/system-state';
@@ -67,6 +68,7 @@ const guardarAbreDiasAction = red(ajustes.guardarAbreDiasAction);
 const reformersAction = red(ajustes.reformersAction);
 const agregarReformerAction = red(ajustes.agregarReformerAction);
 const cambiarReformerAction = red(ajustes.cambiarReformerAction);
+const previaSacarAction = red(ajustes.previaSacarAction);
 const sacarDeUsoAction = red(ajustes.sacarDeUsoAction);
 const volverAUsarAction = red(ajustes.volverAUsarAction);
 
@@ -139,7 +141,9 @@ describe('acciones de la semana y de Ajustes', () => {
     expect(await agregarReformerAction({ label: 'junto al espejo', numero: 6.5 })).toEqual(BAD);
     expect(await cambiarReformerAction({ reformerId: 'x', label: 'aquí', marca: 'm' })).toEqual(BAD);
     expect(await cambiarReformerAction({ reformerId: uno.id, label: 'a\u0000b', marca: 'm' })).toEqual(BAD);
-    expect(await sacarDeUsoAction({ reformerId: uno.id, marca: '' })).toEqual(BAD);
+    expect(await sacarDeUsoAction({ reformerId: uno.id, visto: '' })).toEqual(BAD);
+    expect(await sacarDeUsoAction({ reformerId: uno.id, marca: 'm' } as never)).toEqual(BAD);
+    expect(await previaSacarAction({ reformerId: 'x' })).toEqual(BAD);
     expect(await volverAUsarAction(null as never)).toEqual(BAD);
     expect(await db.select().from(reformer).where(eq(reformer.inUse, true))).toHaveLength(5);
     expect((await claseRow(cls)).status).toBe('programada');
@@ -164,7 +168,15 @@ describe('acciones de la semana y de Ajustes', () => {
     expect(await agregarReformerAction({ label: 'junto al espejo', numero: 6 })).toMatchObject({ ok: false, code: 'conflict', actual: { enUso: 6, siguiente: 7 } });
     // Sacar de uso: su reserva pasa al 6, el único libre de la clase llena.
     const tresAhora = datos(await reformersAction()).reformers.find((x) => x.number === 3)!;
-    expect(await sacarDeUsoAction({ reformerId: tresAhora.id, marca: tresAhora.marca })).toMatchObject({ ok: true, data: { movidas: 1, canceladas: 0, ofertasMovidas: 0, ofertasEsperando: 0 } });
+    const previa = datos(await previaSacarAction({ reformerId: tresAhora.id }));
+    expect(previa).toMatchObject({ estado: 'lista', reservas: 1, pasan: 1, cancelan: 0, lugares: 5, noCaben: [] });
+    const visto = previa.estado === 'lista' ? previa.visto : '';
+    // Con un `visto` que no es el de ahora: choca, con la lista y la vista previa de ahora, y no refresca.
+    const vistoViejo = await sacarDeUsoAction({ reformerId: tresAhora.id, visto: 'lo-de-antes' });
+    expect(vistoViejo).toMatchObject({ ok: false, code: 'conflict', message: MIENTRAS_LO_VEIAS, actual: { vista: { enUso: 6 }, previa: { estado: 'lista', pasan: 1, visto } } });
+    expect(state.revalidados).toHaveLength(2);
+    expect(await sacarDeUsoAction({ reformerId: tresAhora.id, visto })).toMatchObject({ ok: true, data: { movidas: 1, canceladas: 0, ofertasMovidas: 0, ofertasEsperando: 0 } });
+    expect(await sacarDeUsoAction({ reformerId: tresAhora.id, visto })).toMatchObject({ ok: false, code: 'conflict', message: YA_LO_SACARON, actual: { previa: { estado: 'fuera' } } });
     const fuera = datos(await reformersAction()).reformers.find((x) => x.number === 3)!;
     expect(fuera).toMatchObject({ inUse: false, reservas: 0 });
     expect(await volverAUsarAction({ reformerId: fuera.id, marca: fuera.marca })).toMatchObject({ ok: true });
@@ -244,7 +256,7 @@ describe('acciones de la semana y de Ajustes', () => {
     const [uno] = await db.select().from(reformer).where(eq(reformer.number, 1));
     expect(await agregarReformerAction({ label: 'junto al espejo', numero: 6 })).toEqual(BLOQUEADO);
     expect(await cambiarReformerAction({ reformerId: uno.id, label: 'aquí', marca: 'm' })).toEqual(BLOQUEADO);
-    expect(await sacarDeUsoAction({ reformerId: uno.id, marca: 'm' })).toEqual(BLOQUEADO);
+    expect(await sacarDeUsoAction({ reformerId: uno.id, visto: 'm' })).toEqual(BLOQUEADO);
     expect(await volverAUsarAction({ reformerId: uno.id, marca: 'm' })).toEqual(BLOQUEADO);
     expect(await guardarHorarioAction({ ...turno(), marca: 'm' })).toEqual(BLOQUEADO);
     expect(await guardarAbreDiasAction({ abreDias: 9, marca: 'm' })).toEqual(BLOQUEADO);
@@ -262,6 +274,7 @@ describe('acciones de la semana y de Ajustes', () => {
     // Leer, con los permisos de Recepción: ve la semana, pero no el horario ni los reformers.
     expect(await semanaAction(lunesDe(DIA))).toMatchObject({ ok: true });
     expect(await reformersAction()).toEqual(SIN);
+    expect(await previaSacarAction({ reformerId: uno.id })).toEqual(SIN);
     expect(await horarioAction()).toEqual(SIN);
   });
 
@@ -272,6 +285,9 @@ describe('acciones de la semana y de Ajustes', () => {
     expect(await abrirDiaAction({ fecha: addDays(HOY, 9), conIntermedios: false })).toEqual(SIN);
     expect(await reabrirAction({ date: DIA, parte: 'dia' })).toEqual(SIN);
     expect(await agregarReformerAction({ label: 'junto al espejo', numero: 6 })).toEqual(SIN);
+    const [uno] = await db.select().from(reformer).where(eq(reformer.number, 1));
+    expect(await previaSacarAction({ reformerId: uno.id })).toEqual(SIN);
+    expect(await sacarDeUsoAction({ reformerId: uno.id, visto: 'm' })).toEqual(SIN);
     await entra(await makeMember(db, { role: 'coach' }));
     expect(await reformersAction()).toEqual(SIN);
     expect(await horarioAction()).toEqual(SIN);

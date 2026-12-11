@@ -11,7 +11,7 @@ import { guardarAbreDias, guardarHorario, leerHorario, vistaPreviaHorario } from
 import { guardarIcono, leerIcono } from '@/lib/equipo/icono';
 import { cambiarPaquete, cambioPaqueteSchema, crearPaquete, datosPaqueteSchema, leerPaquetes, ponerALaVenta, ventaPaqueteSchema } from '@/lib/equipo/paquetes';
 import { avisarCambioRegla, cambiarRegla, leerPoliticas, vistaPreviaRegla } from '@/lib/equipo/politicas';
-import { agregarReformer, cambiarReformer, leerReformers, sacarDeUso, volverAUsar } from '@/lib/equipo/reformers';
+import { agregarReformer, cambiarReformer, leerReformers, previaSacar, sacarDeUso, volverAUsar } from '@/lib/equipo/reformers';
 import { entrada, id, marca, runEquipoAction, runEquipoRead, texto } from '@/lib/equipo/sesion';
 import { DOCUMENTOS, guardarTexto, leerTextos } from '@/lib/equipo/textos';
 import { conLaWeb } from '@/lib/publish/con-la-web';
@@ -46,6 +46,9 @@ const lugar = texto.max(400);
 const agregarSchema = z.object({ label: lugar, numero: z.number().int().min(1).max(100_000) });
 const cambiarSchema = z.object({ reformerId: id, label: lugar, marca });
 const reformerSchema = z.object({ reformerId: id, marca });
+const previaSacarSchema = z.object({ reformerId: id });
+// `visto`: la marca de la vista previa que enseñó la hoja (`previaSacarAction`).
+const sacarSchema = z.object({ reformerId: id, visto: marca });
 
 type TurnoEntrada = { weekday: number; turno: 'manana' | 'tarde'; desde: string; coachId?: string | null; horas: string[]; durationMinutes?: number };
 
@@ -87,8 +90,16 @@ export async function agregarReformerAction(input: { label: string; numero: numb
 export async function cambiarReformerAction(input: { reformerId: string; label: string; marca: string }) {
   return refrescar(await runEquipoAction(async (e) => cambiarReformer(db, e, entrada(cambiarSchema, input), new Date())));
 }
-export async function sacarDeUsoAction(input: { reformerId: string; marca: string }) {
-  return refrescar(await runEquipoAction(async (e) => sacarDeUso(db, e, entrada(reformerSchema, input), new Date())));
+/** La hoja «¿Sacar de uso…?» antes de confirmar: cuántas reservas pasan a otro reformer, cuántas se cancelan y `visto`. */
+export async function previaSacarAction(input: { reformerId: string }) {
+  return runEquipoRead(async (e) => previaSacar(db, e, entrada(previaSacarSchema, input).reformerId, new Date()));
+}
+/**
+ * «Sí, sacarlo…» con el `visto` de la vista previa. Si ya lo sacaron, es el único en uso o lo que pasaría cambió, el
+ * resultado trae `code: 'conflict'` y en `actual` la lista y la vista previa de ahora (`ChoqueSacar`).
+ */
+export async function sacarDeUsoAction(input: { reformerId: string; visto: string }) {
+  return refrescar(await runEquipoAction(async (e) => sacarDeUso(db, e, entrada(sacarSchema, input), new Date())));
 }
 export async function volverAUsarAction(input: { reformerId: string; marca: string }) {
   return refrescar(await runEquipoAction(async (e) => volverAUsar(db, e, entrada(reformerSchema, input), new Date())));

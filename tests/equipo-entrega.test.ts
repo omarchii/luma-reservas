@@ -7,7 +7,7 @@ import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
 import { entregaDeAvisos } from '@/lib/equipo/entrega';
-import { leerReformers, sacarDeUso } from '@/lib/equipo/reformers';
+import { leerReformers, previaSacar, sacarDeUso } from '@/lib/equipo/reformers';
 import { createTestDb } from './helpers/db';
 import { grantPackage } from '@/lib/booking/packages';
 import { joinWaitlist, leaveWaitlist } from '@/lib/booking/waitlist';
@@ -30,6 +30,13 @@ beforeEach(async () => {
 
 const marcar = (studentId: string, v: Partial<typeof studentNotification.$inferInsert>) =>
   db.update(studentNotification).set(v).where(eq(studentNotification.studentId, studentId));
+
+/** El `visto` de la hoja «¿Sacar de uso…?» (su vista previa), que se manda al confirmar. */
+async function vistoAlSacar(e: Parameters<typeof previaSacar>[1], reformerId: string): Promise<string> {
+  const p = await previaSacar(db, e, reformerId, NOW);
+  if (p.estado !== 'lista') throw new Error(`Sin vista previa: ${p.estado}`);
+  return p.visto;
+}
 
 describe('a quién le llegó el aviso de la clase cancelada', () => {
   it('le llegó por algún canal, no le llegó por ninguno, o todavía se está mandando', async () => {
@@ -172,7 +179,7 @@ describe('a quién le llegó el aviso de sacar un reformer de uso (menor 5 de la
     await book(db, alumna(conLugar), { studentId: conLugar, classId: c3, reformerId: studio.reformers[0].id }, NOW);
     const gerencia = await makeEquipo(db, 'duena');
     const uno = (await leerReformers(db, gerencia, NOW)).reformers.find((r) => r.number === 1)!;
-    await sacarDeUso(db, gerencia, { reformerId: uno.id, marca: uno.marca }, NOW);
+    await sacarDeUso(db, gerencia, { reformerId: uno.id, visto: await vistoAlSacar(gerencia, uno.id) }, NOW);
     await marcar(sinLugar, { deliveredAt: NOW, emailResult: 'apagado', pushResult: 'apagado' });
     await marcar(conLugar, { deliveredAt: NOW, emailResult: 'enviado', pushResult: 'apagado' });
     const claseDe = async (studentId: string) => (await db.select({ c: booking.classId }).from(booking).where(eq(booking.studentId, studentId)))[0].c;
@@ -188,7 +195,7 @@ describe('a quién le llegó el aviso de sacar un reformer de uso (menor 5 de la
     const sinLugar = llenaOtra.find((x) => x.reformerNumber === 1)!.studentId;
     const gerencia = await makeEquipo(db, 'duena');
     const uno = (await leerReformers(db, gerencia, NOW)).reformers.find((r) => r.number === 1)!;
-    await sacarDeUso(db, gerencia, { reformerId: uno.id, marca: uno.marca }, NOW);
+    await sacarDeUso(db, gerencia, { reformerId: uno.id, visto: await vistoAlSacar(gerencia, uno.id) }, NOW);
     await marcar(sinLugar, { deliveredAt: NOW, emailResult: 'apagado', pushResult: 'apagado' });
     const lista = async () => (await entregaDeAvisos(db, gerencia, { classId: c, tipo: 'reserva_cancelada' }, NOW)).map((x) => x.alumna.id);
     expect(await lista()).toEqual([sinLugar]);

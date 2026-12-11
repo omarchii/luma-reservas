@@ -7,7 +7,7 @@ import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
 import { NO_ENCONTRADA } from '@/lib/equipo/acceso';
 import { candadoAviso, enterada, leerNoSeEntero, yaSeEntero } from '@/lib/equipo/inicio/no-se-entero';
 import { leerTeEsperan } from '@/lib/equipo/inicio/te-esperan';
-import { leerReformers, sacarDeUso } from '@/lib/equipo/reformers';
+import { leerReformers, previaSacar, sacarDeUso } from '@/lib/equipo/reformers';
 import { book } from '@/lib/booking/book';
 import { grantPackage } from '@/lib/booking/packages';
 import { createTestDb } from './helpers/db';
@@ -30,6 +30,13 @@ beforeEach(async () => {
   // Solo el de «se canceló»: `book` también le dejó el de «reserva hecha».
   [{ id: avisoId }] = await db.select({ id: studentNotification.id }).from(studentNotification).where(and(eq(studentNotification.studentId, llena[0].studentId), eq(studentNotification.kind, 'clase_cancelada')));
 });
+
+/** El `visto` de la hoja «¿Sacar de uso…?» (su vista previa), que se manda al confirmar. */
+async function vistoAlSacar(e: Parameters<typeof previaSacar>[1], reformerId: string): Promise<string> {
+  const p = await previaSacar(db, e, reformerId, NOW);
+  if (p.estado !== 'lista') throw new Error(`Sin vista previa: ${p.estado}`);
+  return p.visto;
+}
 
 describe('la hoja', () => {
   it('trae a la alumna, su teléfono y lo que pasó; no a quien no puede', async () => {
@@ -139,7 +146,7 @@ describe('los avisos de sacar un reformer de uso (menor 5 de la revisión de la 
     await book(db, alumna(conLugar), { studentId: conLugar, classId: c3, reformerId: studio.reformers[0].id }, at('2026-12-08', '10:00'));
     const gerencia = await makeEquipo(db, 'duena');
     const uno = (await leerReformers(db, gerencia, NOW)).reformers.find((r) => r.number === 1)!;
-    expect(await sacarDeUso(db, gerencia, { reformerId: uno.id, marca: uno.marca }, NOW)).toMatchObject({ movidas: 1, canceladas: 1 });
+    expect(await sacarDeUso(db, gerencia, { reformerId: uno.id, visto: await vistoAlSacar(gerencia, uno.id) }, NOW)).toMatchObject({ movidas: 1, canceladas: 1 });
     for (const s of [sinLugar, conLugar]) await db.update(studentNotification).set({ deliveredAt: NOW, emailResult: 'apagado', pushResult: 'apagado' }).where(eq(studentNotification.studentId, s));
 
     const rec = await makeEquipo(db, 'recepcion');

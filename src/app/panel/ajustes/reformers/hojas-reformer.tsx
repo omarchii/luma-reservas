@@ -8,10 +8,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { ActionResult } from '@/lib/action-result';
-import type { ReformerVista, ReformersVista } from '@/lib/equipo/reformers';
+import type { ChoqueSacar, ReformerVista, ReformersVista } from '@/lib/equipo/reformers';
 import { describedBy } from '@/lib/aria-campo';
 import { intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
-import { agregarReformerAction, cambiarReformerAction, sacarDeUsoAction } from '../actions';
+import { agregarReformerAction, cambiarReformerAction, previaSacarAction, sacarDeUsoAction } from '../actions';
 import {
   EJEMPLO_LUGAR,
   TEXTO_LISTO_NOMBRE,
@@ -176,6 +176,19 @@ export function HojaNombre({ reformer, open, onOpenChange, alChocar }: Comun & {
   );
 }
 
+/**
+ * Mientras llega el dibujo de la hoja nueva (tareas 6 y 7 del plan del reformer): al confirmar pide la vista previa y
+ * manda su `visto`. Si ya no hay nada que sacar (`fuera` o `unico`), manda uno que no coincide y el servidor responde con
+ * su choque. Un choque trae `{ vista, previa }`: a la hoja de hoy solo le sirve la lista, como antes.
+ */
+async function sacarConVisto(reformerId: string) {
+  const p = await previaSacarAction({ reformerId });
+  if (!p.ok) return p;
+  const r = await sacarDeUsoAction({ reformerId, visto: p.data.estado === 'lista' ? p.data.visto : '-' });
+  if (!r.ok && r.code === 'conflict' && r.actual !== undefined) return { ...r, actual: (r.actual as ChoqueSacar).vista };
+  return r;
+}
+
 /** «¿Sacar de uso el reformer 4?» (p3-linea.js:154-156): primero pregunta (spec 9). */
 export function HojaSacar({ reformer, vista, open, onOpenChange, alChocar }: Comun & { reformer: ReformerVista; vista: ReformersVista }) {
   const { visto, guardando, fallo, guardar, alCerrar } = useGuardar({ r: reformer, vista }, { onOpenChange, alChocar });
@@ -202,7 +215,7 @@ export function HojaSacar({ reformer, vista, open, onOpenChange, alChocar }: Com
           // `!r.inUse`: otra persona ya lo sacó mientras se veía; no queda nada que sacar.
           apagado={!!ultimo || !r.inUse}
           guardando={guardando}
-          onGuardar={() => guardar(() => sacarDeUsoAction({ reformerId: r.id, marca: r.marca }), (f) => textoListoFuera(r.number, f))}
+          onGuardar={() => guardar(() => sacarConVisto(r.id), (f) => textoListoFuera(r.number, f))}
           dejarlo="No, dejarlo en uso"
           onDejarlo={() => onOpenChange(false)}
         />
