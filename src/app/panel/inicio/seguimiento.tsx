@@ -24,7 +24,7 @@ export const VistaSeguimiento: Vista<'seguimiento'> = ({ datos: { cuentas, sinVe
                 valor={n}
                 texto={texto}
                 className="min-h-11 pt-2.5 pb-1.5"
-                claseTexto="text-[0.8125rem] underline decoration-line-2 underline-offset-4 motion-safe:transition-[text-decoration-color] motion-safe:duration-150 lg:decoration-transparent lg:group-hover:decoration-line-2"
+                claseTexto="text-[0.8125rem] underline decoration-transparent underline-offset-4 motion-safe:transition-[text-decoration-color] motion-safe:duration-150 lg:group-hover:decoration-line-2"
               />
             </li>
           ))}
