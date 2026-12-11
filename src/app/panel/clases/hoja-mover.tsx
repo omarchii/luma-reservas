@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, ArrowRightLeft, Bell, CalendarDays, Clock, Users } from 'lucide-react';
+import { ArrowRight, ArrowRightLeft, Bell, BellOff, CalendarDays, Clock, Users } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState, useTransition, type CSSProperties } from 'react';
 import { toast } from 'sonner';
@@ -11,12 +11,13 @@ import { NoSeLeyo } from '@/components/panel/no-se-leyo';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Button } from '@/components/ui/button';
 import type { ActionResult } from '@/lib/action-result';
-import { laHora, studioInstant, timeLabel } from '@/lib/booking/time';
+import { laHora, timeLabel } from '@/lib/booking/time';
 import { CURVA_UI } from '@/lib/curva';
 import type { CoachesDeLaClase } from '@/lib/equipo/coaches-clase';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import type { ParaMover } from '@/lib/equipo/para-mover';
 import { textoDa } from '@/lib/panel/clases/agregar';
+import { apoyoCoach, noTieneCuenta } from '@/lib/panel/clases/apoyo';
 import { alumnasConLugar } from '@/lib/panel/clases/cancelar-clase';
 import { elDia } from '@/lib/panel/clases/dia';
 import {
@@ -27,7 +28,6 @@ import {
   alCambiarCoach,
   alMover,
   cambioMientras,
-  avisoCoach,
   avisoConFila,
   avisoMover,
   coachesPorRenglon,
@@ -37,7 +37,6 @@ import {
   pasaLaHora,
   quedaLibre,
   seSigueMoviendo,
-  soloEstaVez,
   subCoach,
   subMover,
   tachaParaMover,
@@ -112,7 +111,7 @@ function HojaCoach({ hoja, open, onOpenChange }: Hoja) {
   );
   const ahora = lectura?.tipo === 'lista' ? { time: lectura.datos.time, coach: lectura.datos.actual.short } : { time: c.time, coach: c.coach.short };
   return (
-    <HojaD33 open={open} onOpenChange={onOpenChange} icono={<ArrowRightLeft />} titulo="¿Quién da la clase?" bajoTitulo={subCoach({ dia: c.localDate, hoy: ventana.hoy, ...ahora })} bajoTituloSoloPc botones={null}>
+    <HojaD33 open={open} onOpenChange={onOpenChange} icono={<ArrowRightLeft />} titulo="¿Quién da la clase?" bajoTitulo={subCoach({ dia: c.localDate, hoy: ventana.hoy, ...ahora })} bajoTituloSoloPc sinCerrar botones={null}>
       {!lectura || lectura.tipo === 'cargando' ? (
         <Forma renglones={2} alto={96} />
       ) : lectura.tipo === 'error' ? (
@@ -345,8 +344,12 @@ function ElegirHora({ clase: c, delDia, avisara, ahora, atras, cerrar }: { clase
   );
 }
 
-function Coach({ classId, dia, hoy, datos, atras, cerrar }: { classId: string; dia: string; hoy: string; datos: CoachesDeLaClase; atras: LoDeAtras; cerrar: () => void }) {
-  const { ahora } = useContextoDeClases();
+/**
+ * Lo de adentro de «¿Quién da la clase?» (bloque 8, `coach8`; D-65). Un solo renglón de apoyo: si la elegida no tiene cuenta
+ * (no le llega el aviso), «… no tiene cuenta: avísale tú.»; si no, quién sigue después. El error toma su lugar
+ * (`CuerpoHojaD33`). A las alumnas se les dice en el «Listo», no aquí.
+ */
+export function Coach({ classId, dia, hoy, datos, atras, cerrar }: { classId: string; dia: string; hoy: string; datos: CoachesDeLaClase; atras: LoDeAtras; cerrar: () => void }) {
   const [yaNoPueden, setYaNoPueden] = useState<ReadonlySet<string>>(() => new Set());
   const [elegida, setElegida] = useState<string | null>(null);
   const { error, guardando, guardar, alElegir } = useGuardar(atras, cerrar);
@@ -359,7 +362,6 @@ function Coach({ classId, dia, hoy, datos, atras, cerrar }: { classId: string; d
     elegir,
     guardando,
   );
-  const aviso = avisoCoach(datos.alumnas, studioInstant(dia, datos.time).getTime() <= ahora.getTime());
   const { celular, computadora } = coachesPorRenglon(coaches.length);
 
   const cambiar = () => {
@@ -391,16 +393,15 @@ function Coach({ classId, dia, hoy, datos, atras, cerrar }: { classId: string; d
   return (
     <CuerpoHojaD33
       apoyo={[
-        <Pie key="solo" icono={<CalendarDays />}>
-          {soloEstaVez({ dia, hoy, deSiempre: datos.deSiempre })}
-        </Pie>,
-        ...(aviso
-          ? [
-              <Pie key="aviso" icono={<Bell />}>
-                {aviso}
-              </Pie>,
-            ]
-          : []),
+        coach?.sinCuenta ? (
+          <Pie key="sin-cuenta" icono={<BellOff />}>
+            {noTieneCuenta(coach.short)}
+          </Pie>
+        ) : (
+          <Pie key="solo" icono={<CalendarDays />}>
+            {apoyoCoach(datos.deSiempre)}
+          </Pie>
+        ),
       ]}
       error={error}
       botones={
@@ -424,16 +425,22 @@ function Coach({ classId, dia, hoy, datos, atras, cerrar }: { classId: string; d
         />
       }
     >
-      {/* b1-coa (p1-linea.css:112): columnas iguales; con pocas, al centro y sin estirarse. */}
+      {/*
+        b1-coa (p1-linea.css:112): columnas iguales; con pocas, al centro y sin estirarse. Con cuatro, las cuatro en un renglón
+        también en celular (coach8). Cada tarjeta como b1-co (p1-linea.css:113-118 y 205), en los dos anchos: 12 arriba y abajo,
+        2 a los lados, 8 bajo la foto y 4 entre el nombre y lo que da (`TarjetaCoach` trae en celular la de Agregar, b6-co).
+      */}
       <div
         role="radiogroup"
         aria-label="Quién la da"
         aria-disabled={guardando || undefined}
         style={{ '--en-celular': celular, '--en-computadora': computadora } as CSSProperties}
-        className="grid grid-cols-[repeat(var(--en-celular),minmax(0,7.5rem))] justify-center gap-2 lg:grid-cols-[repeat(var(--en-computadora),minmax(0,7.5rem))]"
+        className="grid grid-cols-[repeat(var(--en-celular),minmax(0,7.5rem))] justify-center gap-2 lg:grid-cols-[repeat(var(--en-computadora),minmax(0,7.5rem))] [&>button]:gap-1 [&>button]:px-0.5 [&>button]:py-3 [&>button>:first-child]:mb-1"
       >
         {coaches.map((x, i) => {
-          const da = textoDa(x.manana && x.tarde ? 'todo' : x.manana ? 'manana' : x.tarde ? 'tarde' : null);
+          const queDa = x.manana && x.tarde ? 'todo' : x.manana ? 'manana' : x.tarde ? 'tarde' : null;
+          // coach8: «Libre hoy» si la clase es hoy; otro día, «Libre» (el dibujo solo trae la de hoy).
+          const da = queDa === null && dia === hoy ? 'Libre hoy' : textoDa(queDa);
           return (
             <TarjetaCoach key={x.id} coach={x} on={x.id === coach?.id} etiqueta={`${x.short}, ${da.toLowerCase()}`} alElegir={() => elegir(x.id)} teclas={teclas(i)}>
               <b className="max-w-full text-[0.9375rem] leading-[1.2] font-medium wrap-anywhere">{x.short}</b>

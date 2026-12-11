@@ -2,7 +2,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { HORAS_PARA_ABRIR, chocaEnElDia } from '@/lib/booking/huecos';
 import { laHora, studioInstant } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
-import { SOLO_ESTA_VEZ, porRenglon } from './agregar';
+import { porRenglon } from './agregar';
 import { horasDeTira, type HoraDeTira } from './horas';
 import { cuandoEsElDia, sinDetalle, sinInternet, textoDeFallo, yLesAvisamos } from './textos';
 
@@ -100,14 +100,6 @@ export const etiquetaCambio = (de: string, a: string | null) => (a ? `De ${laHor
 type QuienYCuando = { dia: string; hoy: string; time: string; coach: string };
 /** Bajo el título de «¿Quién da la clase?», solo en computadora. */
 export const subCoach = (p: QuienYCuando) => `${cuandoEsElDia(p.dia, p.hoy)} a ${laHora(p.time)} · la da ${p.coach}`;
-/** Evita creer que cambió el horario de siempre. `deSiempre`: quien la da la semana que sigue; `null`, una clase extra. */
-export const soloEstaVez = (p: { dia: string; hoy: string; deSiempre: string | null }) =>
-  p.deSiempre === null ? SOLO_ESTA_VEZ : `${p.dia === p.hoy ? 'Solo por hoy' : 'Solo esta clase'}; después sigue ${p.deSiempre}.`;
-/** El aviso a las alumnas; ya empezada no se les avisa (están en el salón con la suplente). */
-export function avisoCoach(n: number, empezo: boolean): string | null {
-  if (empezo || n === 0) return null;
-  return n === 1 ? 'Le avisamos a su alumna; su lugar no cambia.' : `Les avisamos a las ${n} alumnas; su lugar no cambia.`;
-}
 export const textoListoCoach = (p: QuienYCuando & { avisadas: number }) =>
   `Listo. ${cuandoEsElDia(p.dia, p.hoy)} a ${laHora(p.time)} da la clase ${p.coach}.${p.avisadas === 0 ? '' : p.avisadas === 1 ? ' Ya le avisamos a su alumna.' : ' Ya les avisamos.'}`;
 

@@ -5,7 +5,6 @@ import { SERVER_ERROR } from '@/lib/messages';
 import {
   alCambiarCoach,
   alMover,
-  avisoCoach,
   avisoConFila,
   avisoMover,
   cambioMientras,
@@ -16,7 +15,6 @@ import {
   pasaLaHora,
   quedaLibre,
   seSigueMoviendo,
-  soloEstaVez,
   subCoach,
   subMover,
   tachaParaMover,
@@ -170,17 +168,10 @@ describe('cambiar de coach (spec 6.2; moverP)', () => {
   const martes = { dia: '2026-12-10', hoy: '2026-12-09', time: '19:00' };
   const hoy = { ...martes, dia: '2026-12-09' };
 
-  it('renglones: quién la da, quién sigue después y a quiénes se les avisa', () => {
+  // Lo que va abajo (un solo renglón, bloque 8) está en `apoyo.ts` y su prueba; a las alumnas se les dice en el «Listo».
+  it('bajo el título: cuándo es y quién la da', () => {
     expect(subCoach({ ...hoy, coach: 'Mary Tere' })).toBe('Hoy a las 7:00 PM · la da Mary Tere');
     expect(subCoach({ ...martes, coach: 'Andrea' })).toBe('El jueves 10 a las 7:00 PM · la da Andrea');
-    expect(soloEstaVez({ ...hoy, deSiempre: 'Mary Tere' })).toBe('Solo por hoy; después sigue Mary Tere.');
-    expect(soloEstaVez({ ...martes, deSiempre: 'Andrea' })).toBe('Solo esta clase; después sigue Andrea.');
-    // Una clase extra: nadie «sigue después».
-    expect(soloEstaVez({ ...martes, deSiempre: null })).toBe('Es solo esta vez; el horario fijo va en Ajustes.');
-    expect(avisoCoach(4, false)).toBe('Les avisamos a las 4 alumnas; su lugar no cambia.');
-    expect(avisoCoach(1, false)).toBe('Le avisamos a su alumna; su lugar no cambia.');
-    expect(avisoCoach(0, false)).toBeNull();
-    expect(avisoCoach(4, true)).toBeNull(); // ya empezó: el servidor no les avisa
   });
 
   it('el «Listo»: solo dice que avisó si el servidor avisó', () => {
