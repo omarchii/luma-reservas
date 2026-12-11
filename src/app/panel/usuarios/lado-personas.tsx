@@ -100,7 +100,7 @@ function Tabla({ filas, conAgregados }: { filas: FilaPersona[]; conAgregados: bo
               {f.entro}
             </span>
             <span role="cell" className={ESTADO}>
-              <EstadoCuenta estado={f.estado} />
+              <EstadoCuenta estado={f.estado} invitacionMandada={f.invitacionMandada} />
             </span>
             <span role="cell" className={cn(A_LO_ALTO, 'flex justify-end')}>
               <ChevronRight aria-hidden className="size-5 text-muted-ink transition-transform duration-[250ms] ease-ui group-hover:translate-x-1 group-hover:text-ink motion-reduce:transition-none motion-reduce:group-hover:translate-x-0" />
@@ -132,7 +132,7 @@ function Lista({ filas }: { filas: FilaPersona[] }) {
                 {f.esTuya && <Tu />}
               </b>
               <em className="truncate text-sm leading-[1.35] text-muted-ink not-italic">{f.correo}</em>
-              <EstadoCuenta estado={f.estado} className="mt-1.5" />
+              <EstadoCuenta estado={f.estado} invitacionMandada={f.invitacionMandada} className="mt-1.5" />
             </span>
             <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-ink" />
           </Link>

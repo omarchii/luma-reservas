@@ -16,7 +16,9 @@ import { cn } from '@/lib/utils';
 import { accionesDe, type CuentaVista, type OpcionPuesto } from './cuenta';
 import { PasoSuPuesto } from './hoja-su-puesto';
 import { PasoAbierto, PasoCancelar, PasoDatos, PasoDesactivar, PasoFicha } from './hojas-cuenta';
-import { EstadoCuenta, TARJETA } from './piezas';
+import { EstadoCuenta } from '../estado-cuenta';
+import { textoDeInvitada } from '../personas';
+import { TARJETA } from './piezas';
 import { idDeAccion, SuCuenta, type Paso } from './su-cuenta';
 import { SusPermisos } from './sus-permisos';
 import { usePermisos } from './usar-permisos';
@@ -159,7 +161,7 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
             estado === 'invitada' ? <Mail /> : estado === 'desactivada' ? <CirclePause /> : puesto ? <SignoPuesto clave={puesto.clave} nombre={puesto.nombre} className="text-2xl" /> : <UserRound />
           }
           titulo={cuenta.nombre}
-          bajoTitulo={<span className="wrap-anywhere">{`${estado === 'invitada' ? 'Invitación enviada' : estado === 'desactivada' ? 'Cuenta desactivada' : suPuesto} · ${cuenta.correo}`}</span>}
+          bajoTitulo={<span className="wrap-anywhere">{`${estado === 'invitada' ? textoDeInvitada(cuenta.invitacion !== null) : estado === 'desactivada' ? 'Cuenta desactivada' : suPuesto} · ${cuenta.correo}`}</span>}
           botones={null}
         >
           {vistaDe(paso) ?? (
@@ -208,7 +210,7 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
         </h1>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-3.5 gap-y-0.5">
           <p className="min-w-0 text-base leading-[1.45] wrap-anywhere text-muted-ink">{`${suPuesto} · ${cuenta.correo}`}</p>
-          <EstadoCuenta estado={cuenta.estado} />
+          <EstadoCuenta estado={cuenta.estado} invitacionMandada={cuenta.invitacion !== null} className="self-auto leading-[1.4]" />
         </div>
       </header>
       <Entra i={1} className="mt-3.5">

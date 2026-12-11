@@ -41,7 +41,7 @@ const fila = (id: string, puesto: string, extra: Partial<FilaPersona> = {}): Fil
 const FILAS: FilaPersona[] = [
   fila('ximena', 'duena', { esTuya: true }),
   fila('gaby', 'coach'),
-  fila('jimena', 'coach', { estado: 'invitada' }),
+  fila('jimena', 'coach', { estado: 'invitada', invitacionMandada: true }),
   fila('andrea', 'coach', { estado: 'desactivada' }),
   fila('sofi', REDES.clave),
 ];
@@ -91,6 +91,7 @@ describe('las filas (servidor)', () => {
     soporte: false,
     active: true,
     invitationPending: false,
+    invitationSent: true,
     lastSignInAt: null,
     permissions: [],
     photoKey: null,
@@ -158,6 +159,23 @@ describe('«Personas»: la tabla, la lista y un puesto sin nadie', () => {
     const html = renderToStaticMarkup(<LadoPersonas filas={FILAS} elegido={filtroElegido(null, ops)} conAgregados />);
     expect(html).toContain('8.25rem');
     expect(html).toContain('7.75rem');
+  });
+});
+
+describe('una invitada: si su invitación salió o falta mandarla', () => {
+  const ops = opcionesDelFiltro(PUESTOS, FILAS);
+  const pinta = (extra: Partial<FilaPersona>) => renderToStaticMarkup(<LadoPersonas filas={[fila('rosa', 'coach', extra)]} elegido={filtroElegido(null, ops)} conAgregados />);
+  it('salió (aunque haya vencido): «Invitación enviada»; no ha salido: «Falta mandar su invitación», en la tabla y en la lista', () => {
+    const salio = pinta({ estado: 'invitada', invitacionMandada: true });
+    expect(salio.split('Invitación enviada').length - 1).toBe(2);
+    expect(salio).not.toContain('Falta mandar');
+    const falta = pinta({ estado: 'invitada', invitacionMandada: false });
+    expect(falta.split('Falta mandar su invitación').length - 1).toBe(2);
+    expect(falta).not.toContain('Invitación enviada');
+  });
+  it('en las demás no cuenta', () => {
+    expect(pinta({ estado: 'activa', invitacionMandada: false })).not.toContain('invitación');
+    expect(pinta({ estado: 'desactivada', invitacionMandada: false })).not.toContain('invitación');
   });
 });
 

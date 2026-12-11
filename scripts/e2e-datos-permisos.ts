@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import type { Db } from '../src/db';
-import { account, puesto, roleTemplate, user } from '../src/db/schema';
+import { account, puesto, roleTemplate, user, verification } from '../src/db/schema';
 import { insertMember } from '../src/lib/accounts/service';
 import type { PermissionKey } from '../src/lib/permissions/catalog';
 import { normalizarNombre } from '../src/lib/puestos/nombres';
@@ -41,14 +41,15 @@ export async function prepararPermisosCapturas(db: Db, hash: string) {
   await puestoDeCaptura(db, 'p_conta00001', 'Contabilidad', ['alumnas.ver', 'ajustes.ver'], t(2));
 
   const dias = (n: number) => new Date(Date.now() - n * 24 * 3600 * 1000);
-  const cuentas: { nombre: string; correo: string; puesto: string; estado: 'activa' | 'invitada' | 'desactivada'; entro: Date | null }[] = [
+  const cuentas: { nombre: string; correo: string; puesto: string; estado: 'activa' | 'invitada' | 'desactivada'; entro: Date | null; sinMandar?: boolean }[] = [
     { nombre: 'Dani', correo: 'dani@prueba.mx', puesto: 'recepcion', estado: 'activa', entro: dias(0) },
     { nombre: 'Jimena', correo: 'jimena@prueba.mx', puesto: 'coach', estado: 'activa', entro: dias(1) },
     { nombre: 'Karla', correo: 'karla@prueba.mx', puesto: 'coach', estado: 'activa', entro: dias(3) },
     { nombre: 'Rosa', correo: 'rosa@prueba.mx', puesto: 'coach', estado: 'invitada', entro: null },
     { nombre: 'Andrea', correo: 'andrea@prueba.mx', puesto: 'coach', estado: 'desactivada', entro: dias(40) },
     { nombre: 'Sofi', correo: 'sofi@prueba.mx', puesto: redes.clave, estado: 'invitada', entro: null },
-    { nombre: 'Teresa', correo: 'teresa@prueba.mx', puesto: coordinacion.clave, estado: 'invitada', entro: null },
+    // Su invitación no salió: «Falta mandar su invitación».
+    { nombre: 'Teresa', correo: 'teresa@prueba.mx', puesto: coordinacion.clave, estado: 'invitada', entro: null, sinMandar: true },
     { nombre: 'Paola', correo: 'paola@prueba.mx', puesto: 'coach', estado: 'activa', entro: dias(90) },
   ];
   for (const c of cuentas) {
@@ -57,10 +58,16 @@ export async function prepararPermisosCapturas(db: Db, hash: string) {
       .update(user)
       .set({ emailVerified: c.estado !== 'invitada', active: c.estado !== 'desactivada', lastSignInAt: c.entro, updatedAt: new Date() })
       .where(eq(user.id, id));
+    if (c.estado === 'invitada' && !c.sinMandar) await invitacionMandada(db, id);
   }
   // Paola imita una cuenta de antes de la migración que se quedó sin puesto (duda nueva: solo existe en las capturas).
   await db.update(user).set({ role: null, updatedAt: new Date() }).where(eq(user.email, 'paola@prueba.mx'));
   if (process.env.CAPTURAS_PERMISOS === 'muchos') await prepararMuchos(db, hash, t);
+}
+
+/** El enlace que queda guardado cuando la invitación sí salió. */
+async function invitacionMandada(db: Db, id: string) {
+  await db.insert(verification).values({ id: randomUUID(), identifier: `e2e-permisos-${id}`, value: id, expiresAt: new Date(Date.now() + 24 * 3600 * 1000) });
 }
 
 async function prepararMuchos(db: Db, hash: string, t: (n: number) => Date) {
@@ -74,7 +81,7 @@ async function prepararMuchos(db: Db, hash: string, t: (n: number) => Date) {
     ['Guadalupe Montserrat Echeverría', 'guadalupe.montserrat.echeverria@prueba.mx', 'p_event00001'],
   ] as const) {
     const id = await insertMember(db, { name, email, role }, null);
-    // Una invitada y la otra activa: los dos estados con nombre largo.
+    // Una activa y la otra invitada, sin que su invitación haya salido: el estado más largo con el nombre más largo.
     if (role === 'p_event00001') await db.update(user).set(ya).where(eq(user.id, id));
   }
   const soporte = await insertMember(db, { name: 'Soporte Prueba', email: 'soporte@prueba.mx', role: 'duena' }, null);

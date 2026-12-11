@@ -1,12 +1,11 @@
 'use client';
 
-import { ChevronRight, CircleAlert, CirclePause, Mail } from 'lucide-react';
+import { ChevronRight, CircleAlert } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Spinner } from '@/components/publish/spinner';
 import { describedBy } from '@/lib/aria-campo';
 import { prefersReducedMotion } from '@/lib/breakpoints';
 import { cn } from '@/lib/utils';
-import type { EstadoDeCuenta } from './cuenta';
 
 /** La tarjeta de la línea (`d-tj`, libre-d.css:5): blanca, radio 24, sombra suave. */
 export const TARJETA = 'rounded-card bg-surface shadow-card';
@@ -99,24 +98,5 @@ export function AccionCuenta({
         </>
       )}
     </button>
-  );
-}
-
-/** El estado junto al puesto y el correo: ícono y palabra, sin caja (`estH`, p5-cuentas.js:202; p5-linea.css:223, 305-307). */
-export function EstadoCuenta({ estado }: { estado: EstadoDeCuenta }) {
-  if (estado === 'activa') {
-    return (
-      <span className="inline-flex items-center gap-[0.3125rem] text-sm leading-[1.4] font-medium text-muted-ink">
-        <span aria-hidden className="size-[0.4375rem] rounded-full bg-current" />
-        Activa
-      </span>
-    );
-  }
-  const Icono = estado === 'invitada' ? Mail : CirclePause;
-  return (
-    <span className="inline-flex items-center gap-[0.3125rem] text-sm leading-[1.4] font-medium text-em">
-      <Icono aria-hidden className="size-[1.125rem]" strokeWidth={1.8} />
-      {estado === 'invitada' ? 'Invitación enviada' : 'Desactivada'}
-    </span>
   );
 }

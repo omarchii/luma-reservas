@@ -50,6 +50,29 @@ test('Permisos, «Personas»', async ({ page }, info) => {
   }
 });
 
+// Teresa: su invitación no salió. La lista y su cuenta, también con la letra «Más grande».
+test('«Falta mandar su invitación», en la lista y en su cuenta', async ({ page, isMobile }, info) => {
+  test.skip(MUCHOS, 'Con los datos del dibujo (CAPTURAS_PERMISOS=1)');
+  await visit(page, '/panel/usuarios');
+  await menuAbierto(page);
+  const suya = page.locator('[data-persona="teresa@prueba.mx"]:visible');
+  const cuenta = await suya.getByRole('link').getAttribute('href');
+  for (const ancho of anchosDe(info)) {
+    await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+    for (const letra of ['', '-mas-grande']) {
+      const abre = async (ruta: string) => {
+        await visit(page, ruta);
+        if (letra) await page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
+        await expect(page.getByText('Falta mandar su invitación').locator('visible=true')).toBeVisible();
+      };
+      await abre('/panel/usuarios');
+      await fotoFija(page, `fidelidad/ajustes/${ancho}/permisos-falta-mandar${letra}.png`, { fullPage: true });
+      await abre(cuenta!);
+      await fotoFija(page, `fidelidad/ajustes/${ancho}/persona-falta-mandar${letra}.png`, { fullPage: !isMobile });
+    }
+  }
+});
+
 // Lo que aprieta la pantalla (CAPTURAS_PERMISOS=muchos): diez puestos, nombres largos, Soporte mirando, y cada ancho también
 // con la letra «Más grande». El filtro, con lo que se ve en la pantalla (sin fullPage): el menú no pasa del borde de abajo.
 test.describe('con muchos puestos', () => {

@@ -7,7 +7,18 @@ import { ETIQUETA_EN_FILTRO, esPuestoDeSiempre, ordenEnFiltro, SIN_PUESTO_NOMBRE
 
 export const TODAS = 'todas';
 
+/** Una sola vez para la lista y la cuenta de una persona. */
 export type EstadoDeCuenta = 'activa' | 'invitada' | 'desactivada';
+
+export function estadoDeCuenta(m: { active: boolean; invitationPending: boolean }): EstadoDeCuenta {
+  return !m.active ? 'desactivada' : m.invitationPending ? 'invitada' : 'activa';
+}
+
+/**
+ * Lo que dice de una invitada. `mandada`: su invitación (o una de antes) sí salió, aunque ya haya vencido; si el correo
+ * nunca salió, falta mandarla.
+ */
+export const textoDeInvitada = (mandada: boolean) => (mandada ? 'Invitación enviada' : 'Falta mandar su invitación');
 
 /** Un puesto con lo que trae hoy (su plantilla). */
 export type PuestoEnPermisos = PuestoVista & { permisos: PermissionKey[] };
@@ -22,6 +33,8 @@ export type FilaPersona = {
   quePuede: string;
   entro: string;
   estado: EstadoDeCuenta;
+  /** Solo cuenta en una invitada: ¿su invitación sí salió, aunque ya haya vencido? Sin decirlo, no. */
+  invitacionMandada?: boolean;
   foto: string | null;
   esTuya: boolean;
 };

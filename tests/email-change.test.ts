@@ -7,6 +7,8 @@ import { CORREO_SIN_INVITACION, canChangeEmail, confirmEmailChange, findEmailCha
 import { setMemberActive } from '@/lib/accounts/service';
 import { createAuth, type Auth } from '@/lib/auth';
 import type { EmailMessage } from '@/lib/email/drivers';
+import { findResetLinkPerson } from '@/lib/reset-link';
+import { limpiarCambiosDeCorreoVencidos } from '@/lib/reset-tokens';
 import { syncCatalog } from '@/lib/permissions/service';
 import type { Actor } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
@@ -185,5 +187,53 @@ describe('cambiar el correo', () => {
     const failing = { ...deps(), send: async () => Promise.reject(new Error('sin correo')) };
     await expect(requestEmailChange(db, gerente, coach.id, { email: 'uno@correo.mx' }, failing)).rejects.toThrow('sin correo');
     expect(await pendingEmailChange(db, coach.id)).toBeNull();
+  });
+});
+
+// Con `disableCleanup` (auth.ts) Better Auth ya no borra lo vencido. Un cambio de correo trae escrito el correo nuevo: ese se borra aquí.
+describe('los cambios de correo vencidos no se quedan guardados', () => {
+  const guardar = async (value: string, vence: number) => {
+    const id = randomUUID();
+    await db.insert(verification).values({ id, identifier: `h-${id}`, value, expiresAt: new Date(Date.now() + vence) });
+    return id;
+  };
+  let vencido: string;
+  let vigente: string;
+  let invitacion: string;
+  beforeEach(async () => {
+    vencido = await guardar('cambio-correo:otra:quien:viejo@correo.mx', -1000);
+    vigente = await guardar('cambio-correo:alguien:quien:nuevo@correo.mx', 60_000);
+    invitacion = await guardar(coach.id, -1000);
+  });
+  const quedan = async () => new Set((await db.select({ id: verification.id }).from(verification)).map((v) => v.id));
+  const seFue = async () => {
+    const q = await quedan();
+    expect([q.has(vencido), q.has(vigente), q.has(invitacion)]).toEqual([false, true, true]);
+  };
+  const NADA = 'a'.repeat(24);
+
+  it.each([
+    ['abrir un enlace de contraseña', async () => void (await findResetLinkPerson(db, auth, NADA))],
+    ['abrir el enlace desde el correo', async () => void (await auth.handler(new Request(`http://localhost:3000/api/auth/reset-password/${NADA}?callbackURL=%2Fponer-contrasena`)))],
+    ['poner la contraseña', async () => void (await auth.api.resetPassword({ body: { token: NADA, newPassword: 'cualquiera-123' } }).catch(() => {}))],
+    ['pedir otra contraseña', async () => void (await auth.api.requestPasswordReset({ body: { email: 'nadie@correo.mx', redirectTo: '/poner-contrasena' } }))],
+    ['abrir un enlace de cambio de correo', async () => void (await findEmailChange(db, auth, NADA))],
+    ['pedir un cambio de correo', async () => void (await requestEmailChange(db, gerente, (await makeMember(db, { role: 'recepcion' })).id, { email: 'otro@correo.mx' }, deps()))],
+  ])('al %s: el vencido se va; el vigente y la invitación vencida se quedan', async (_que, hacer) => {
+    expect((await quedan()).has(vencido)).toBe(true);
+    await hacer();
+    await seFue();
+  });
+
+  it('si el borrado falla, lo principal sigue y el registro no trae ningún correo', async () => {
+    const registro = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const rota = { delete: () => ({ where: () => Promise.reject(Object.assign(new Error('Failed query … params: viejo@correo.mx'), { params: ['viejo@correo.mx'] })) }) };
+      await expect(limpiarCambiosDeCorreoVencidos(rota as never)).resolves.toBeUndefined();
+      expect(registro).toHaveBeenCalledOnce();
+      expect(JSON.stringify(registro.mock.calls)).not.toContain('@');
+    } finally {
+      registro.mockRestore();
+    }
   });
 });

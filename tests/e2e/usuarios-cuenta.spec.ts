@@ -60,6 +60,40 @@ test.describe('La cuenta de una persona', () => {
     await expect(zona.getByText('No te lo puedes quitar a ti', { exact: true })).toBeVisible();
   });
 
+  test('una invitación que nunca salió: «Falta mandar su invitación», cabe en la lista y en su cuenta, y al mandarla cambia', async ({ page, isMobile }, info) => {
+    const clave = `abril-${info.project.name}`;
+    const FALTA = 'Falta mandar su invitación';
+    const enLista = () => page.locator(`[data-persona="${clave}@cuentas.prueba.mx"]:visible`);
+    for (const ancho of isMobile ? [390] : [1024, 1280, 1440]) {
+      for (const letra of ['normal', 'mas-grande']) {
+        await page.setViewportSize({ width: ancho, height: 800 });
+        await visit(page, '/panel/usuarios');
+        await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
+        const etiqueta = enLista().getByText(FALTA);
+        await expect(etiqueta).toBeVisible();
+        // Entera, dentro de su celda o su renglón, y sin empujar la página.
+        const fuera = await etiqueta.evaluate((e) => {
+          const suyo = e.getBoundingClientRect();
+          const caja = (e.closest('[role="cell"]') ?? e.parentElement!).getBoundingClientRect();
+          return { pagina: document.documentElement.scrollWidth - document.documentElement.clientWidth, celda: Math.round(Math.max(0, suyo.right - caja.right)), texto: e.scrollWidth - e.clientWidth };
+        });
+        expect(fuera, `${ancho} ${letra}`).toEqual({ pagina: 0, celda: 0, texto: 0 });
+      }
+    }
+    const zona = await abrir(page, clave, isMobile);
+    await expect(zona.getByText(FALTA)).toBeVisible();
+    await expect(zona.getByText(/mandó/)).toHaveCount(0);
+    await revisarAccesibilidad(page);
+
+    await zona.getByRole('button', { name: /Volver a mandar la invitación/ }).click();
+    await expect(listo(page, /^Listo\. Le mandamos la invitación otra vez a Abril/)).toBeVisible();
+    await expect(zona.getByText(/Invitación enviada/)).toBeVisible();
+    await expect(zona.getByText(/mandó hoy/)).toBeVisible();
+    await expect(zona.getByText(FALTA)).toHaveCount(0);
+    await visit(page, '/panel/usuarios');
+    await expect(enLista().getByText('Invitación enviada')).toBeVisible();
+  });
+
   test('invitada, desactivadas y sin puesto: lo que ofrece cada una', async ({ page, isMobile }) => {
     let zona = await abrir(page, 'ross', isMobile);
     await expect(zona.getByText(/La invitación se mandó |Se mandó /).first()).toBeVisible();

@@ -4,7 +4,7 @@ import { shortPermissions } from '@/lib/permissions/describe';
 import { FILTRO_SIN_PUESTO, FILTRO_SOPORTE } from '@/lib/puestos/direccion';
 import { esDeFabrica, fraseDePuesto } from '@/lib/puestos/frase';
 import { esPuestoDeSiempre, SIN_PUESTO_NOMBRE, SOPORTE_NOMBRE } from '@/lib/puestos/nombres';
-import type { FilaPersona, PuestoEnPermisos } from './personas';
+import { estadoDeCuenta, type FilaPersona, type PuestoEnPermisos } from './personas';
 
 /** Lo que se toma de cada cuenta de `listMembers` (A6). */
 export type CuentaParaFila = {
@@ -16,6 +16,8 @@ export type CuentaParaFila = {
   soporte: boolean;
   active: boolean;
   invitationPending: boolean;
+  /** Su invitación sí salió (tiene un enlace, vivo o vencido). */
+  invitationSent: boolean;
   lastSignInAt: Date | null;
   permissions: PermissionKey[];
   photoKey: string | null;
@@ -55,7 +57,8 @@ export function armarFilas(
       puestoNombre: m.soporte ? SOPORTE_NOMBRE : p ? p.nombre : SIN_PUESTO_NOMBRE,
       quePuede,
       entro: lastSignInLabel(m.lastSignInAt, o.ahora),
-      estado: !m.active ? 'desactivada' : m.invitationPending ? 'invitada' : 'activa',
+      estado: estadoDeCuenta(m),
+      invitacionMandada: m.invitationSent,
       foto: m.photoKey ? o.foto(m.photoKey) : null,
       esTuya: m.id === o.yo,
     };

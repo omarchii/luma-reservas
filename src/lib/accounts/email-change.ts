@@ -14,7 +14,7 @@ import { emailChangeEmail, emailChangedEmail } from '@/lib/email/templates';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { assertActorStillCan, assertCan, getUserPermissions, lockAccountAdmin, type Actor } from '@/lib/permissions/service';
 import { RESET_LINK_SECONDS } from '@/lib/reset-link-duration';
-import { deleteResetTokens } from '@/lib/reset-tokens';
+import { CAMBIO_DE_CORREO, deleteResetTokens, limpiarCambiosDeCorreoVencidos } from '@/lib/reset-tokens';
 import { parseInput } from '@/lib/validation';
 
 // Cambiar el correo con el que entra una persona. Quien maneja las cuentas (`cuentas.gestionar`) cambia el de las demás;
@@ -53,8 +53,8 @@ export async function canChangeEmail(db: DbOrTx, actor: Actor, targetId: string)
 }
 
 /** En la base: `cambio-correo:{persona}:{quien lo pidió}:{correo nuevo}`. Los ids no llevan ":". */
-const valuePrefix = (userId: string) => `cambio-correo:${userId}:`;
-const identifier = (token: string) => `cambio-correo:${token}`;
+const valuePrefix = (userId: string) => `${CAMBIO_DE_CORREO}${userId}:`;
+const identifier = (token: string) => `${CAMBIO_DE_CORREO}${token}`;
 
 function parseValue(value: string) {
   const m = /^cambio-correo:([^:]+):([^:]+):(.+)$/.exec(value);
@@ -88,6 +88,7 @@ export type EmailChangeDeps = InviteDeps & { auth: Auth; send: (msg: EmailMessag
 export async function requestEmailChange(db: Db, actor: Actor, targetId: string, raw: unknown, deps: EmailChangeDeps): Promise<'invitacion' | 'por_confirmar'> {
   assertCan(actor, 'cuentas.gestionar');
   const { email } = parseInput(emailInput, raw);
+  await limpiarCambiosDeCorreoVencidos(db);
 
   let target: Target;
   try {
@@ -141,8 +142,9 @@ export async function requestEmailChange(db: Db, actor: Actor, targetId: string,
   return 'por_confirmar';
 }
 
-async function findByToken(auth: Auth, token: string | null | undefined) {
+async function findByToken(db: Db, auth: Auth, token: string | null | undefined) {
   if (!token || !/^[A-Za-z0-9]{24}$/.test(token)) return null;
+  await limpiarCambiosDeCorreoVencidos(db);
   const ctx = await auth.$context;
   const v = await ctx.internalAdapter.findVerificationValue(identifier(token));
   if (!v || v.expiresAt < new Date()) return null;
@@ -152,7 +154,7 @@ async function findByToken(auth: Auth, token: string | null | undefined) {
 
 /** Lo que enseña la página del enlace, o null si ya no sirve. No cambia nada. */
 export async function findEmailChange(db: Db, auth: Auth, token: string | null | undefined): Promise<{ name: string; email: string } | null> {
-  const found = await findByToken(auth, token);
+  const found = await findByToken(db, auth, token);
   if (!found) return null;
   const [u] = await db.select({ name: user.name, active: user.active }).from(user).where(eq(user.id, found.userId));
   return u?.active ? { name: u.name, email: found.email } : null;
@@ -160,7 +162,7 @@ export async function findEmailChange(db: Db, auth: Auth, token: string | null |
 
 /** Confirma desde el enlace: cambia el correo, cierra sus sesiones y le avisa al correo de antes. */
 export async function confirmEmailChange(db: Db, auth: Auth, token: string | null | undefined, send: (msg: EmailMessage) => Promise<void>): Promise<{ email: string }> {
-  const found = await findByToken(auth, token);
+  const found = await findByToken(db, auth, token);
   if (!found) throw new UserFacingError(EMAIL_LINK_DEAD);
   let before: { name: string; email: string };
   try {

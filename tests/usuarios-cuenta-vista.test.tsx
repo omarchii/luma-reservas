@@ -100,6 +100,18 @@ describe('la cuenta de una persona, en computadora', () => {
   });
 });
 
+describe('la invitación que todavía no sale', () => {
+  it.each([['computadora', true], ['celular', false]] as const)('en %s, su estado lo dice y nada dice que se mandó', (_donde, pc) => {
+    pantalla.pc = pc;
+    const html = pinta({ estado: 'invitada', nuncaEntro: true, ultimaVez: null, invitacion: null });
+    expect(html).toContain('Falta mandar su invitación');
+    expect(html).not.toContain('Invitación enviada');
+    expect(html).toContain('Volver a mandar la invitación');
+    expect(html).not.toContain('se mandó');
+    expect(html).not.toContain('Se mandó');
+  });
+});
+
 describe('en celular: una hoja con la pista', () => {
   beforeEach(() => {
     pantalla.pc = false;

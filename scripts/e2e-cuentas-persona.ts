@@ -17,6 +17,8 @@ type Semilla = {
   estado?: 'activa' | 'invitada' | 'desactivada';
   /** Nunca puso contraseña (invitada, o desactivada sin haber entrado). */
   nuncaEntro?: boolean;
+  /** Su invitación nunca salió (sin enlace). */
+  sinMandar?: boolean;
 };
 
 const DIA = 86_400_000;
@@ -38,6 +40,7 @@ export const SEMILLAS: Semilla[] = [
     { clave: `lalo-${p}`, nombre: `Lalo ${corto(p)}`, puesto: 'coach', estado: 'desactivada' },
     { clave: `sara-${p}`, nombre: `Sara ${corto(p)}`, puesto: 'coach', estado: 'desactivada', nuncaEntro: true },
     { clave: `rocio-${p}`, nombre: `Rocío ${corto(p)}`, puesto: 'coach', estado: 'invitada', nuncaEntro: true },
+    { clave: `abril-${p}`, nombre: `Abril ${corto(p)}`, puesto: 'coach', estado: 'invitada', nuncaEntro: true, sinMandar: true },
     { clave: `lupe-${p}`, nombre: `Lupe ${corto(p)}`, puesto: 'coach' },
     { clave: `fer-${p}`, nombre: `Fer ${corto(p)}`, puesto: 'recepcion' },
     { clave: `gala-${p}`, nombre: `Gala ${corto(p)}`, puesto: 'recepcion', mas: ['web.publicar'] },
@@ -63,7 +66,9 @@ export async function sembrarCuentasDePersona(db: Db): Promise<void> {
       .update(user)
       .set({ role: s.puesto, active: s.estado !== 'desactivada', emailVerified: !sinEntrar, lastSignInAt: sinEntrar ? null : new Date(ahora - DIA) })
       .where(eq(user.id, id));
-    if (sinEntrar) {
+    if (sinEntrar && s.sinMandar) {
+      // Sin enlace: su cuenta dice «Falta mandar su invitación».
+    } else if (sinEntrar) {
       await db.insert(verification).values({ id: randomUUID(), identifier: `e2e-cuenta-${s.clave}`, value: id, expiresAt: new Date(ahora + 7 * DIA), createdAt: new Date(ahora - 2 * DIA), updatedAt: new Date(ahora - 2 * DIA) });
     } else {
       await db.insert(account).values({ id: randomUUID(), accountId: id, providerId: 'credential', userId: id, password: hash });

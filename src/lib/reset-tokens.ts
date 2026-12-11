@@ -1,6 +1,7 @@
-import { eq, inArray } from 'drizzle-orm';
-import type { DbOrTx } from '@/db';
-import { verification } from '@/db/schema';
+import { and, eq, inArray, lt, sql } from 'drizzle-orm';
+import type { Db, DbOrTx } from '@/db';
+import { user, verification } from '@/db/schema';
+import { errorSummary } from '@/lib/alumna/safe-log';
 
 /**
  * Borra los enlaces de invitación o de cambio de contraseña que sigan vivos para una persona.
@@ -22,4 +23,30 @@ export async function resetTokenIds(db: DbOrTx, userId: string): Promise<string[
 /** Borra solo esos enlaces. */
 export async function deleteTokensById(db: DbOrTx, ids: string[]) {
   if (ids.length) await db.delete(verification).where(inArray(verification.id, ids));
+}
+
+/**
+ * Las personas con un enlace guardado, vivo o vencido. En una que todavía no pone su contraseña quiere decir que su
+ * invitación sí salió: el de un correo que no salió se borra (`sendInvite`) y el vencido se queda (`disableCleanup`, auth.ts).
+ */
+export async function personasConEnlace(db: DbOrTx): Promise<Set<string>> {
+  const filas = await db.selectDistinct({ de: verification.value }).from(verification).innerJoin(user, eq(user.id, verification.value));
+  return new Set(filas.map((f) => f.de));
+}
+
+/** Con qué empieza el valor de un enlace de cambio de correo (src/lib/accounts/email-change.ts). */
+export const CAMBIO_DE_CORREO = 'cambio-correo:';
+
+/**
+ * Borra los cambios de correo vencidos, de cualquiera: traen escrito un correo que nunca se confirmó. Antes los borraba
+ * Better Auth al buscar un enlace; con `disableCleanup` (auth.ts) ya no borra nada vencido, así que se llama en esos mismos
+ * momentos. Nunca lanza: si falla, lo que se estaba haciendo sigue y otro lo borrará. Fuera de una transacción: dentro, una
+ * falla la tumbaría.
+ */
+export async function limpiarCambiosDeCorreoVencidos(db: Db): Promise<void> {
+  try {
+    await db.delete(verification).where(and(lt(verification.expiresAt, new Date()), sql`starts_with(${verification.value}, ${CAMBIO_DE_CORREO})`));
+  } catch (err) {
+    console.error('No se pudieron borrar los cambios de correo vencidos', errorSummary(err)); // sin sus valores
+  }
 }

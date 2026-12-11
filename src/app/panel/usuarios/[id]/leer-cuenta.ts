@@ -9,6 +9,7 @@ import { getAllRoleTemplates, type Actor } from '@/lib/permissions/service';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { listarPuestos, puestoPorClave } from '@/lib/puestos/leer';
 import { hasOpenRequest } from '@/lib/team/requests';
+import { estadoDeCuenta } from '../personas';
 import { cuandoSeMando, opcionesDePuesto, type CuentaVista, type OpcionPuesto } from './cuenta';
 
 /** Todo lo de la página de una cuenta (B4). Null si no existe o no se puede ver (otra de Soporte). */
@@ -39,7 +40,7 @@ export async function leerCuentaPersona(db: DbOrTx, me: Actor, id: string, ahora
     correo: m.email,
     correoPorConfirmar: porConfirmar,
     fotoUrl: m.photoKey ? getPhotoStorage().url(m.photoKey) : null,
-    estado: !m.active ? 'desactivada' : m.invitationPending ? 'invitada' : 'activa',
+    estado: estadoDeCuenta(m),
     nuncaEntro: m.invitationPending,
     puesto: puesto ? { clave: puesto.clave, nombre: puesto.nombre, plantilla: [...puesto.permisos] } : null,
     esSoporte,

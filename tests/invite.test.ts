@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { Db } from '@/db';
 import { account, user, verification } from '@/db/schema';
 import { requestEmailChange } from '@/lib/accounts/email-change';
-import { INVITACION_NO_SALIO, createMember, insertMember, resendInvite, setMemberActive, volverAInvitar } from '@/lib/accounts/service';
+import { INVITACION_NO_SALIO, createMember, insertMember, listMembers, resendInvite, setMemberActive, volverAInvitar } from '@/lib/accounts/service';
 import { createAuth, type Auth } from '@/lib/auth';
 import type { EmailMessage } from '@/lib/email/drivers';
 import { createInviteSender } from '@/lib/invite';
@@ -126,6 +126,27 @@ describe('si el correo de la invitación no sale, no queda como mandada', () => 
     registro.mockRestore();
   });
 
+  it('en la lista y en su cuenta: nunca salió, salió, venció y la nueva falló', async () => {
+    const salio = async (id: string) => {
+      const enLista = (await listMembers(db)).find((m) => m.id === id)?.invitationSent;
+      expect((await dice(id))?.invitacion !== null).toBe(enLista); // las dos dicen lo mismo
+      return enLista;
+    };
+    const { id } = await createMember(db, gerencia, { name: 'Gaby', email: CORREO, role: 'coach' }, mal());
+    expect(await salio(id)).toBe(false);
+    await resendInvite(db, gerencia, id, bien());
+    expect(await salio(id)).toBe(true);
+    await expect(resendInvite(db, gerencia, id, mal())).rejects.toThrow();
+    expect(await salio(id)).toBe(true); // la de antes sí le llegó
+    await db.update(verification).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(verification.value, id));
+    await findResetLinkPerson(db, auth, 'x'.repeat(24)); // alguien abre un enlace: antes esto borraba los vencidos
+    expect(await salio(id)).toBe(true);
+    // Un cambio de correo pendiente no cuenta como invitación.
+    await db.delete(verification);
+    await db.insert(verification).values({ id: 'c1', identifier: 'h1', value: `cambio-correo:${id}:quien:otro@correo.mx`, expiresAt: new Date(Date.now() + 60_000) });
+    expect(await salio(id)).toBe(false);
+  });
+
   it('al agregarla: la cuenta se queda, sin enlace y sin decir que se mandó', async () => {
     const r = await createMember(db, gerencia, { name: 'Gaby', email: CORREO, role: 'coach' }, mal());
     expect(r.inviteSent).toBe(false);
@@ -144,12 +165,12 @@ describe('si el correo de la invitación no sale, no queda como mandada', () => 
     await db.update(verification).set({ createdAt: antes }).where(eq(verification.value, id));
     await expect(resendInvite(db, gerencia, id, mal())).rejects.toThrow();
     expect(await enlaces(id)).toMatchObject([{ createdAt: antes }]);
-    expect(await findResetLinkPerson(auth, token)).toEqual({ name: 'Gaby', email: CORREO });
+    expect(await findResetLinkPerson(db, auth, token)).toEqual({ name: 'Gaby', email: CORREO });
 
     // Si sale, el de antes ya no sirve y el nuevo sí.
     await resendInvite(db, gerencia, id, bien());
-    expect(await findResetLinkPerson(auth, token)).toBeNull();
-    expect(await findResetLinkPerson(auth, tokenFrom(linkOf(sent[1].text)))).toMatchObject({ email: CORREO });
+    expect(await findResetLinkPerson(db, auth, token)).toBeNull();
+    expect(await findResetLinkPerson(db, auth, tokenFrom(linkOf(sent[1].text)))).toMatchObject({ email: CORREO });
   });
 
   it('dos a la vez: al menos uno de los correos que salieron trae un enlace que sirve', async () => {
@@ -161,7 +182,7 @@ describe('si el correo de la invitación no sale, no queda como mandada', () => 
     const espera = new Promise<void>((ok) => (soltar = ok));
     const lento = createInviteSender({ db, auth, send: async (msg) => { if (++llegaron === 2) soltar(); await espera; await send(msg); } });
     await Promise.all([resendInvite(db, gerencia, id, { sendInvite: lento }), resendInvite(db, gerencia, id, { sendInvite: lento })]);
-    const vivos = await Promise.all(sent.map((m) => findResetLinkPerson(auth, tokenFrom(linkOf(m.text)))));
+    const vivos = await Promise.all(sent.map((m) => findResetLinkPerson(db, auth, tokenFrom(linkOf(m.text)))));
     expect(sent).toHaveLength(2);
     expect(vivos.filter(Boolean).length).toBeGreaterThanOrEqual(1);
   });
@@ -179,8 +200,76 @@ describe('si el correo de la invitación no sale, no queda como mandada', () => 
     const token = tokenFrom(linkOf(sent[0].text));
     await expect(requestEmailChange(db, gerencia, id, { email: 'bien@correo.mx' }, { auth, send, ...mal() })).rejects.toThrow('la invitación no salió');
     expect(await enlaces(id)).toEqual([]);
-    expect(await findResetLinkPerson(auth, token)).toBeNull();
+    expect(await findResetLinkPerson(db, auth, token)).toBeNull();
     expect(await dice(id)).toMatchObject({ correo: 'bien@correo.mx', invitacion: null });
+  });
+});
+
+// `disableCleanup` (auth.ts): un enlace vencido se queda en la base, para saber que esa invitación sí salió.
+describe('un enlace vencido se queda guardado, pero no sirve para nada', () => {
+  const CORREO = 'gaby@correo.mx';
+  const vencer = (id: string) => db.update(verification).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(verification.value, id));
+  const enlaces = (id: string) => db.select().from(verification).where(eq(verification.value, id));
+  async function invitada(email = CORREO) {
+    const id = await insertMember(db, { name: 'Gaby', email, role: 'coach' }, null);
+    await createInviteSender({ db, auth, send })(email);
+    return { id, token: tokenFrom(linkOf(sent.at(-1)!.text)) };
+  }
+  /** A dónde manda el enlace del correo. */
+  const abrir = async (token: string) => (await auth.handler(new Request(`${BASE}/api/auth/reset-password/${token}?callbackURL=%2Fponer-contrasena`))).headers.get('location');
+
+  it('vencido: ni la pantalla ni la contraseña; y sigue en la base aunque alguien abra enlaces', async () => {
+    const { id, token } = await invitada();
+    expect(await abrir(token)).toContain(`token=${token}`);
+    await vencer(id);
+    auth = createAuth(db); // Better Auth limpiaba a lo más una vez por minuto: con otra instancia, lo haría al abrir
+    expect(await abrir(token)).toContain('error=INVALID_TOKEN');
+    expect(await findResetLinkPerson(db, auth, token)).toBeNull();
+    await expect(auth.api.resetPassword({ body: { token, newPassword: 'gaby-nueva-123' } })).rejects.toThrow();
+    expect(await db.select().from(account).where(eq(account.userId, id))).toEqual([]);
+    const [u] = await db.select().from(user).where(eq(user.id, id));
+    expect(u.emailVerified).toBe(false);
+    expect(await enlaces(id)).toHaveLength(1);
+  });
+
+  it('ya usado: ni la pantalla ni otra contraseña, y no se queda', async () => {
+    const { id, token } = await invitada();
+    await auth.api.resetPassword({ body: { token, newPassword: 'gaby-nueva-123' } });
+    expect(await abrir(token)).toContain('error=INVALID_TOKEN');
+    expect(await findResetLinkPerson(db, auth, token)).toBeNull();
+    await expect(auth.api.resetPassword({ body: { token, newPassword: 'otra-mas-12345' } })).rejects.toThrow();
+    expect(await enlaces(id)).toEqual([]);
+  });
+
+  it('cambiar el correo y desactivar borran los de esa persona, también vencidos, y no los de otra', async () => {
+    const gerencia = await makeMember(db, { name: 'Ximena' });
+    const gaby = await invitada();
+    const vero = await invitada('vero@correo.mx');
+    const lu = await invitada('lu@correo.mx');
+    for (const p of [gaby, vero, lu]) await vencer(p.id);
+    await requestEmailChange(db, gerencia, gaby.id, { email: 'bien@correo.mx' }, { auth, send, sendInvite: async () => {} });
+    expect(await enlaces(gaby.id)).toEqual([]);
+    await setMemberActive(db, gerencia, vero.id, false);
+    expect(await enlaces(vero.id)).toEqual([]);
+    expect(await enlaces(lu.id)).toHaveLength(1);
+  });
+
+  it('«Olvidé mi contraseña» que no salió, o de una cuenta desactivada, no deja un enlace que cuente como invitación', async () => {
+    const id = await insertMember(db, { name: 'Gaby', email: CORREO, role: 'coach' }, null);
+    const registro = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const antes = process.env.EMAIL_PROVIDER;
+    process.env.EMAIL_PROVIDER = 'no-existe'; // el correo no sale
+    try {
+      await auth.api.requestPasswordReset({ body: { email: CORREO, redirectTo: '/poner-contrasena' } });
+      await vi.waitFor(async () => expect(await enlaces(id)).toEqual([]));
+    } finally {
+      if (antes === undefined) delete process.env.EMAIL_PROVIDER;
+      else process.env.EMAIL_PROVIDER = antes;
+      registro.mockRestore();
+    }
+    await db.update(user).set({ active: false }).where(eq(user.id, id));
+    await auth.api.requestPasswordReset({ body: { email: CORREO, redirectTo: '/poner-contrasena' } });
+    await vi.waitFor(async () => expect(await enlaces(id)).toEqual([]));
   });
 });
 
@@ -190,13 +279,13 @@ describe('findResetLinkPerson', () => {
     await createInviteSender({ db, auth, send })('gaby@correo.mx');
     const token = tokenFrom(linkOf(sent[0].text));
 
-    expect(await findResetLinkPerson(auth, token)).toEqual({ name: 'Gaby López', email: 'gaby@correo.mx' });
-    expect(await findResetLinkPerson(auth, 'x'.repeat(24))).toBeNull();
-    expect(await findResetLinkPerson(auth, '')).toBeNull();
-    expect(await findResetLinkPerson(auth, '../../etc')).toBeNull();
+    expect(await findResetLinkPerson(db, auth, token)).toEqual({ name: 'Gaby López', email: 'gaby@correo.mx' });
+    expect(await findResetLinkPerson(db, auth, 'x'.repeat(24))).toBeNull();
+    expect(await findResetLinkPerson(db, auth, '')).toBeNull();
+    expect(await findResetLinkPerson(db, auth, '../../etc')).toBeNull();
 
     await db.update(verification).set({ expiresAt: new Date(Date.now() - 1000) });
-    expect(await findResetLinkPerson(auth, token)).toBeNull();
+    expect(await findResetLinkPerson(db, auth, token)).toBeNull();
   });
 
   it('un enlace ya usado no sirve', async () => {
@@ -204,6 +293,6 @@ describe('findResetLinkPerson', () => {
     await createInviteSender({ db, auth, send })('gaby@correo.mx');
     const token = tokenFrom(linkOf(sent[0].text));
     await auth.api.resetPassword({ body: { token, newPassword: 'gaby-nueva-123' } });
-    expect(await findResetLinkPerson(auth, token)).toBeNull();
+    expect(await findResetLinkPerson(db, auth, token)).toBeNull();
   });
 });

@@ -2,12 +2,12 @@ import { dayLabel } from '@/lib/dates';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { fraseDePuesto } from '@/lib/puestos/frase';
 import type { PuestoVista } from '@/lib/puestos/nombres';
+import type { EstadoDeCuenta } from '../personas';
 
 /** El error al guardar, la frase del dibujo: la misma de las pantallas de Ajustes. */
 export { NO_SE_GUARDO as NO_SE_PUDO_GUARDAR } from '@/lib/panel/ajustes-comun';
 
 /** Lo que se ve de una cuenta en su página (B4). Puro: lo usa el navegador. */
-export type EstadoDeCuenta = 'activa' | 'invitada' | 'desactivada';
 export type OpcionPuesto = { clave: string; nombre: string; frase: string };
 export type CuentaVista = {
   id: string;
@@ -24,7 +24,7 @@ export type CuentaVista = {
   permisos: PermissionKey[];
   /** «Hoy, 3:20 p. m.»; null si nunca entró. */
   ultimaVez: string | null;
-  /** «el lunes 7 de diciembre», «hoy», «ayer»; null si no hay invitación. */
+  /** «el lunes 7 de diciembre», «hoy», «ayer»: cuándo salió su invitación, aunque ya haya vencido; null si no ha salido. */
   invitacion: string | null;
   ficha: { id: string; nombre: string } | null;
 };
