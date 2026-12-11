@@ -98,7 +98,7 @@ export function Salon({ seats, chosen, onChoose, disabled, recien = null, sacude
               disabled={ocupado || disabled}
               onClick={() => onChoose(s.id)}
               className={cn(
-                'a-ref flex min-h-11 flex-col items-center gap-1 rounded-[12px] text-sm leading-[21px] text-(--a-txt2) outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed',
+                'a-ref flex min-h-11 flex-col items-center gap-1 rounded-[12px] text-sm leading-[21px] text-(--a-txt2) outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed',
                 marcado && 'font-medium text-ink',
                 estado === 'ahora' && 'text-ink',
               )}

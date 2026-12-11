@@ -54,6 +54,21 @@ test.describe('Elegir lugar', () => {
     }
   });
 
+  test('con el teclado, el reformer que tiene el foco lleva su aro de 2 px', async ({ page }) => {
+    await visit(page, '/');
+    await abrirUnaClase(page, 1);
+    const salon = page.getByRole('group', { name: 'Elige tu reformer' }).filter({ visible: true });
+    const libre = salon.getByRole('button', { disabled: false }).first();
+    await expect(libre).toBeVisible();
+    // Con el dedo o el ratón no sale; con Tab, sí.
+    await expect(libre).toHaveCSS('outline-style', 'none');
+    for (let i = 0; i < 60 && !(await libre.evaluate((b) => b === document.activeElement)); i++) await page.keyboard.press('Tab');
+    await expect(libre).toBeFocused();
+    await expect(libre).toHaveCSS('outline-style', 'solid');
+    await expect(libre).toHaveCSS('outline-width', '2px');
+    await expect(libre).toHaveCSS('outline-color', 'rgb(44, 44, 44)');
+  });
+
   test('cerrar regresa al horario, en ese día', async ({ page }) => {
     await visit(page, '/');
     await abrirUnaClase(page, 3);
