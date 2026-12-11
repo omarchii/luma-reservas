@@ -29,12 +29,21 @@ describe('la semana de la coach (spec 5.9)', () => {
     expect(pildoras(html(SEMANA_LLENA)).map((p) => p[1])).toEqual(['6', '3', '6', '3', '5', '3', '–']);
     expect(html(semanaDe([[0, 0], [0, 0], [1, 0], [0, 0], [0, 0], [0, 0], [0, 0]]))).toContain('>Tu semana · 1 clase<');
   });
-  it('sin clases (o sin ficha de coach: la lectura da siete días en cero), lo dice una vez', () => {
+  it('sin clases (o sin ficha de coach: la lectura da siete días en cero), un renglón con el calendario y sin píldoras', () => {
     const h = html(SEMANA_VACIA);
-    expect(h).toContain('No tienes clases esta semana.');
     expect(h).toContain('>Tu semana<');
     expect(h).not.toContain('0 clases');
-    expect(pildoras(h)).toHaveLength(7);
+    expect(pildoras(h)).toHaveLength(0);
+    expect(h).not.toContain('role="img"');
+    // El ícono en su círculo de 40 y la frase a 12 (`.p9-lin`, p9-inicio.css:47-48), una sola vez.
+    expect(h).toMatch(/<div data-vacio="" class="[^"]*gap-3[^"]*"><span aria-hidden="true" class="[^"]*size-10[^"]*"><svg[^>]*lucide-calendar[^>]*>.*?<\/svg><\/span><p class="[^"]*text-\[0\.9375rem\][^"]*">No tienes clases esta semana\.<\/p><\/div>/);
+    expect(h.match(/No tienes clases esta semana/g)).toHaveLength(1);
+    // En celular, su tarjeta con 14 arriba y abajo y 18 a los lados (`.d-tj.p9-lt`); en computadora, a 14 del título (`.p9-lin`, :51).
+    expect(h).toMatch(/class="[^"]*max-lg:px-4\.5 max-lg:py-3\.5 lg:-mt-0\.5[^"]*"><div data-vacio/);
+  });
+  it('en tableta la frase va al centro; el renglón vacío también', () => {
+    expect(html(SEMANA)).toMatch(/<p class="[^"]*min-\[600px\]:max-lg:text-center[^"]*">Das clase/);
+    expect(html(SEMANA_VACIA)).toMatch(/<div data-vacio="" class="[^"]*min-\[600px\]:max-lg:justify-center/);
   });
   it('sin el permiso de ver sus clases, nada', () => {
     expect(html(null)).toBe('');

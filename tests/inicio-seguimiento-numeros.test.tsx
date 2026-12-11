@@ -58,6 +58,36 @@ describe('Cómo va el estudio (5.7)', () => {
     ]);
     expect(h).not.toContain('$');
   });
+  it('los tres en un renglón: la primera columna es la ancha y «22 de 30» no parte; en tableta, tres iguales (p9-inicio.css:70-71, 125)', () => {
+    const h = pinta({});
+    expect(h).toContain('[--cols:minmax(max-content,1.25fr)_1fr_1fr]');
+    expect(h).toContain('min-[600px]:max-lg:[--cols:repeat(3,minmax(0,1fr))]');
+    expect(h).toContain('@min-[17rem]:grid-cols-(--cols)');
+    expect(h).toMatch(/<b class="[^"]*whitespace-nowrap[^"]*">22 de 30<\/b>/);
+  });
+  it('si los tres no caben (celular angosto con la letra «Más grande»), el primero toma su renglón y dos abajo', () => {
+    const h = pinta({});
+    expect(h).toContain('@min-[11rem]:grid-cols-2 @min-[17rem]:grid-cols-(--cols)');
+    expect(h.match(/@min-\[11rem\]:first:col-span-2 @min-\[17rem\]:first:col-span-1/g)).toHaveLength(3);
+    expect(pinta({ lugares: null })).not.toContain('col-span');
+  });
+  it('con dos o con uno, se reparten el ancho como «Para seguimiento»', () => {
+    expect(pinta({ lugares: null })).toContain('--n:2');
+    expect(pinta({ lugares: null })).not.toContain('1.25fr');
+    expect(pinta({ cuentas: null, sinVenirDias: null })).toContain('--n:1');
+  });
+  it('cada cuadro como los de «Para seguimiento»: letrero de 13, 10 arriba y sin raya hasta pasar el ratón en computadora', () => {
+    const cuadros = (h: string) => [...h.matchAll(/<a [^>]*class="([^"]+)"[^>]*><b[^>]*>[^<]*<\/b> ?<span class="([^"]+)">/g)].map((m) => [m[1], m[2]]);
+    const numeros = cuadros(pinta({}));
+    const seguimiento = cuadros(html(<VistaSeguimiento datos={N} {...resto} />));
+    expect(numeros).toHaveLength(3);
+    expect(numeros).toEqual(seguimiento);
+    const [caja, letrero] = numeros[0];
+    expect(caja).toContain('pt-2.5');
+    expect(letrero).toContain('text-[0.8125rem]');
+    expect(letrero).toContain('decoration-transparent');
+    expect(letrero).toContain('lg:group-hover:decoration-line-2');
+  });
   it('el día es el del estudio, también de noche', () => {
     expect(enlaces(pinta({}, DE_NOCHE))[0][1]).toBe('/panel/clases?dia=2026-12-09');
   });
