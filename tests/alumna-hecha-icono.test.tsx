@@ -47,9 +47,11 @@ beforeEach(async () => {
 const pagina = async () => renderToStaticMarkup(await HechaPage({ params: Promise.resolve({ id: 'c1' }) }));
 
 /** La imagen que va en la tarjeta «Pon LÜMA en tu inicio», y su dirección. */
+async function tarjeta() {
+  return (await pagina()).match(/<button(?:(?!<\/button>).)*Pon LÜMA en tu inicio.*?<\/button>/)?.[0] ?? '';
+}
 async function imagenDeLaTarjeta() {
-  const tarjeta = (await pagina()).match(/<button(?:(?!<\/button>).)*Pon LÜMA en tu inicio.*?<\/button>/)?.[0];
-  return tarjeta?.match(/<img[^>]*>/)?.[0] ?? '';
+  return (await tarjeta()).match(/<img[^>]*>/)?.[0] ?? '';
 }
 const iconoDeLaTarjeta = async () => (await imagenDeLaTarjeta()).match(/src="([^"]+)"/)?.[1];
 
@@ -66,10 +68,12 @@ describe('el ícono de «Pon LÜMA en tu inicio» en Reserva hecha', () => {
     expect(new Set(ICONOS_APP.map((i) => archivosIcono(i).apple)).size).toBe(ICONOS_APP.length);
   });
 
+  // La misma pieza que «¿Te recordamos tu clase?» y Qué te avisamos (IconoApp, parte D de la 4c).
   it('mide 44 con esquinas de 12, y su línea fina va por dentro: no le quita tamaño', async () => {
-    const clases = (await imagenDeLaTarjeta()).match(/class="([^"]+)"/)![1].split(' ');
-    expect(clases).toEqual(expect.arrayContaining(['size-11', 'rounded-[12px]', 'outline-1', '-outline-offset-1', 'outline-(--a-hair)']));
-    expect(clases).not.toContain('border');
+    const [, deCaja, deImg] = (await tarjeta()).match(/<span class="([^"]+)"><img [^>]*class="([^"]+)"/)!;
+    expect(deCaja.split(' ')).toEqual(expect.arrayContaining(['size-11', 'rounded-[12px]', 'overflow-hidden', 'after:shadow-[inset_0_0_0_1px_var(--a-hair)]']));
+    expect(deImg).toBe('block size-full');
+    expect(`${deCaja} ${deImg}`.split(' ')).not.toContain('border');
   });
 });
 

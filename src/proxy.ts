@@ -2,7 +2,10 @@ import { getSessionCookie } from 'better-auth/cookies';
 import { NextResponse, type NextRequest } from 'next/server';
 import { ALUMNA_PATH_HEADER, isAlumnaHost, requestHost, routeFor } from '@/lib/alumna/host';
 
-/** Una ruta que no existe: Next responde con «No encontramos esa página» y el código 404. */
+/**
+ * Una ruta que no existe: Next responde con «No encontramos esa página» y el código 404. Cuál de las dos (D-60) la
+ * decide src/app/not-found.tsx por la dirección.
+ */
 const NOT_FOUND = '/_no-existe';
 
 /**

@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeftRight, ChevronDown, ChevronRight, Cross, Info, Layers2, type LucideIcon } from 'lucide-react';
+import { ArrowRightLeft, ChevronDown, ChevronRight, Cross, Info, Layers2, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useId, useState } from 'react';
 import { aButton } from '@/components/alumna/button';
@@ -11,7 +11,7 @@ import type { Topic, TopicId } from '@/lib/alumna/escribenos';
 import { cn } from '@/lib/utils';
 
 /** El ícono de cada tema (`temasEsc` del dibujo: capas, cambio, cruz e info), con los de la app para lo mismo. */
-const ICONO: Record<TopicId, LucideIcon> = { paquete: Layers2, clase: ArrowLeftRight, salud: Cross, otra: Info };
+const ICONO: Record<TopicId, LucideIcon> = { paquete: Layers2, clase: ArrowRightLeft, salud: Cross, otra: Info };
 
 /**
  * Los temas de Escríbenos (`temasH` de mas-comp.js, con los íconos en tierra de la tercera vuelta): tarjetas blancas
@@ -48,8 +48,8 @@ function Cabeza({ tema }: { tema: Topic }) {
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-px">
         <span>{tema.title}</span>
-        {/* El dibujo corta el detalle con «…»; aquí se parte en dos renglones si no cabe (DESIGN_RULES §6: antes que cortar). */}
-        <span className="text-sm leading-[1.45] text-(--a-txt2)">{tema.detail}</span>
+        {/* Completo: si no cabe en uno, en dos renglones parejos (D-60). */}
+        <span className="text-sm leading-[1.45] text-balance text-(--a-txt2)">{tema.detail}</span>
       </span>
     </>
   );

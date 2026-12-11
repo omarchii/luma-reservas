@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeftRight, Calendar, ChevronDown, Clock, Layers2, SlidersHorizontal, type LucideIcon } from 'lucide-react';
+import { ArrowRightLeft, Calendar, ChevronDown, Clock, Layers2, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Copo } from '@/components/alumna/copo';
@@ -10,7 +10,7 @@ import { ATextLink } from '@/components/alumna/text-link';
 import type { FilaMov, GrupoMov, IconoMov } from '@/lib/alumna/movimientos';
 import { cn } from '@/lib/utils';
 
-const ICONO: Record<IconoMov, LucideIcon> = { paquete: Layers2, reserva: Calendar, regreso: ArrowLeftRight, tarde: Clock, pausa: Copo, ajuste: SlidersHorizontal, cambio: ArrowLeftRight };
+const ICONO: Record<IconoMov, LucideIcon> = { paquete: Layers2, reserva: Calendar, regreso: ArrowRightLeft, tarde: Clock, pausa: Copo, ajuste: SlidersHorizontal, cambio: ArrowRightLeft };
 const MAX = 5;
 
 /**

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ANCHOS, revisarAccesibilidad, sesionAvisos, visit } from './alumna-helpers';
+import { ANCHOS, LINEA_ICONO, iconoApp, revisarAccesibilidad, sesionAvisos, visit } from './alumna-helpers';
 import { reload } from './helpers';
 
 // Cada ancho con su alumna (scripts/e2e-prepare.ts): abrir la bandeja deja vistos sus avisos, así que las pruebas no
@@ -275,7 +275,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       const correo = page.getByRole('switch', { name: 'Correo' });
       await expect(app).toHaveAttribute('aria-checked', 'true');
       await expect(page.getByRole('button', { name: 'Activar aquí' })).toBeVisible();
-      await expect(page.getByText(ancho === 'compu' ? 'En esta computadora todavía no' : 'En este celular todavía no')).toBeVisible();
+      await expect(page.getByText(ancho === 'compu' ? 'En esta computadora todavía no' : 'En este dispositivo todavía no')).toBeVisible();
       // «Dijo que no» con la cuenta prendida: la cuenta no se apaga (quitaría los avisos de sus otros aparatos); solo
       // sale cómo activarlo, sin «todavía no · Activar aquí» ni «Bloqueados».
       // A6 del C8: con el teclado; «Activar aquí» se va y el foco pasa al interruptor de «En la app», no a la página.
@@ -320,6 +320,19 @@ for (const [proyecto, ancho] of ANCHOS) {
         }
       });
     } else {
+      test('en un iPhone sin LÜMA en su inicio, con el ícono elegido en Ajustes', async ({ page }) => {
+        await page.addInitScript(() => {
+          delete (window as { PushManager?: unknown }).PushManager;
+          Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X)' });
+        });
+        await visit(page, '/cuenta/avisos');
+        const renglon = page.getByRole('listitem').filter({ hasText: 'Pon LÜMA en tu inicio para recibirlos' });
+        // El de inicio (la Ü en carbón sobre marfil): aquí nadie elige otro. Con otro guardado: tests/alumna-icono-elegido.test.tsx.
+        await expect(renglon.locator('img')).toHaveAttribute('src', '/reservas/icono-apple-marfil-carbon.png');
+        // 28 con esquinas de 8, con la línea fina por dentro (parte D de la 4c).
+        expect(await iconoApp(renglon.locator('img'))).toEqual({ ancho: 28, alto: 28, radio: '8px', borde: '0px', linea: LINEA_ICONO });
+      });
+
       test('celular: la ✕ a Cuenta en lugar de la campana, y sin la bandeja', async ({ page }) => {
         await visit(page, '/cuenta/avisos');
         await expect(page.getByRole('heading', { level: 1, name: 'Qué te avisamos' })).toBeVisible();

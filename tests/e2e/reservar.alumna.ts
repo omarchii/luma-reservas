@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, NUNCA, abrirUnaClase, claseDeSofia, correoDe, elegirDia, escribirCodigo, esComputadora, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, ANCHOS, LINEA_ICONO, NUEVA_CEL, NUEVA_COMPU, NUNCA, abrirUnaClase, claseDeSofia, correoDe, elegirDia, escribirCodigo, esComputadora, iconoApp, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
 
 /** Elegir lugar: la hoja en celular, la columna derecha («Tu reserva») en computadora. */
 const panel = (page: Page) => (esComputadora(page) ? page.getByRole('complementary', { name: 'Tu reserva' }) : page.getByRole('dialog'));
@@ -324,6 +324,11 @@ for (const [proyecto, ancho] of ANCHOS) {
         await ventana.getByRole('button', { name: 'Seguir en el horario' }).click();
         await expect(avisos).toBeVisible();
         await expect(avisos.getByText(/^Así se ve en/)).toBeVisible();
+        // El aviso de ejemplo, con el ícono elegido en Ajustes (aquí, el de inicio; con otro: tests/alumna-icono-elegido.test.tsx).
+        await expect(avisos.locator('img')).toHaveAttribute('src', '/reservas/icono-apple-marfil-carbon.png');
+        // 36 con esquinas de 9 en Mac y 32 con 4 en Windows, con la línea fina por dentro (parte D de la 4c).
+        const mac = (await avisos.getByText(/^Así se ve en/).textContent())!.includes('Mac');
+        expect(await iconoApp(avisos.locator('img'))).toEqual({ ancho: mac ? 36 : 32, alto: mac ? 36 : 32, radio: mac ? '9px' : '4px', borde: '0px', linea: LINEA_ICONO });
         await avisos.getByRole('button', { name: 'Ahora no' }).click();
         await expect(page).toHaveURL(/\/\?dia=/);
       } else {
@@ -331,6 +336,9 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Reservar' })).toHaveAttribute('aria-current', 'page');
         await revisarAccesibilidad(page);
         await expect(avisos).toBeVisible();
+        await expect(avisos.locator('img')).toHaveAttribute('src', '/reservas/icono-apple-marfil-carbon.png');
+        // 44 con esquinas de 12, con la línea fina por dentro (parte D de la 4c).
+        expect(await iconoApp(avisos.locator('img'))).toEqual({ ancho: 44, alto: 44, radio: '12px', borde: '0px', linea: LINEA_ICONO });
         await avisos.getByRole('button', { name: 'Sí, avísame' }).click();
         const instalar = page.getByRole('dialog', { name: 'Pon LÜMA en tu inicio.' });
         await expect(instalar.getByText('En Android · 3 toques')).toBeVisible();

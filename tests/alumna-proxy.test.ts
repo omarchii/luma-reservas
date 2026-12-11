@@ -39,6 +39,14 @@ describe('el proxy y la ruta que pidió la alumna', () => {
     expect(proxy(pedir('reservas.lumapilates.mx', '/')).headers.get(PASADO)).toBe('/');
   });
 
+  // Una ruta sin página: Next pinta src/app/not-found.tsx, que elige la de cada lado por la dirección (D-60).
+  it('lo que no existe por una dirección va a una ruta sin página', () => {
+    const va = (host: string, path: string) => new URL(proxy(pedir(host, path)).headers.get('x-middleware-rewrite')!).pathname;
+    expect(va('reservas.lumapilates.mx', '/panel')).toBe('/_no-existe');
+    expect(va('reservas.lumapilates.mx', '/alumna/entrar')).toBe('/_no-existe');
+    expect(va('panel.lumapilates.mx', '/alumna/entrar')).toBe('/_no-existe');
+  });
+
   it('por la dirección del panel no se pone', () => {
     const res = proxy(pedir('panel.lumapilates.mx', '/', { [ALUMNA_PATH_HEADER]: '/clase/abc' }));
     expect(res.headers.get(PASADO)).toBeNull();

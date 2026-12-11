@@ -130,5 +130,6 @@ test('la página que no existe (404)', async ({ page }) => {
   const respuesta = await page.goto('/esta-pagina-no-existe');
   expect(respuesta?.status()).toBe(404);
   await expect(page.getByRole('heading', { name: 'Uy, aquí no hay nada.' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ir al horario' })).toBeVisible();
   await foto(page, 'no-existe');
 });

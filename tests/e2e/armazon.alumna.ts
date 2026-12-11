@@ -92,8 +92,14 @@ test('la 404 con las medidas de su dibujo', async ({ page }) => {
   await expect(titulo).toHaveCSS('font-size', esComputadora(page) ? '40px' : '30px');
   // Un solo renglón en los dos anchos (33 y 44): con 36 se partía en dos en celular.
   expect((await titulo.boundingBox())!.height).toBeCloseTo(esComputadora(page) ? 44 : 33, 0);
-  const apoyo = page.getByText('Puede que la dirección esté mal escrita o que ya no exista.');
+  const apoyo = page.getByText('Puede que la liga esté incompleta o que la página ya no exista.');
   await expect(apoyo).toHaveCSS('font-size', '18px');
   await expect(apoyo).toHaveCSS('line-height', '29.25px');
-  expect((await page.getByRole('link', { name: 'Ir al inicio' }).boundingBox())!.width).toBe(200);
+  // Repartido parejo en dos renglones (D-60): a 1280 «exista.» quedaba sola.
+  await expect(apoyo).toHaveCSS('text-wrap-style', 'balance');
+  expect((await page.getByRole('link', { name: 'Ir al horario' }).boundingBox())!.width).toBe(200);
+  // «LÜMA» arriba, en la cabecera de 72 (80 en computadora).
+  const cabecera = page.getByRole('banner');
+  await expect(cabecera).toHaveText('LÜMA');
+  expect((await cabecera.boundingBox())!.height).toBe(esComputadora(page) ? 80 : 72);
 });

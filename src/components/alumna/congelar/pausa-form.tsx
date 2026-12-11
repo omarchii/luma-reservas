@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeftRight, Calendar, Info } from 'lucide-react';
+import { ArrowRightLeft, Calendar, Info } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from 'react';
 import { pedirPausaAction } from '@/app/alumna/_acciones/mis-clases';
@@ -98,7 +98,7 @@ function ResumenVista({ res }: { res: Resumen }) {
         </li>
         {res.regresan ? (
           <li className={cn('flex items-start gap-2.5', CH)}>
-            <ArrowLeftRight aria-hidden className="mt-[3px] size-4 shrink-0 text-ink" />
+            <ArrowRightLeft aria-hidden className="mt-[3px] size-4 shrink-0 text-ink" />
             <span>{res.regresan}</span>
           </li>
         ) : null}

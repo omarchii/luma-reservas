@@ -52,7 +52,7 @@ export function CuentaCabeza({ et, titulo, lead, regresa }: Props) {
 export function CuentaMigas({ et, regresa }: Pick<Props, 'et' | 'regresa'>) {
   return (
     <>
-      <Link href={regresa.href} className={cn(aTextLink, 'align-middle text-xs font-medium tracking-normal normal-case')}>
+      <Link href={regresa.href} className={cn(aTextLink, 'align-middle text-sm leading-[21px] font-medium tracking-normal normal-case')}>
         <span>{regresa.nombre}</span>
       </Link>{' '}
       · {et}

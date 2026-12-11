@@ -1,4 +1,4 @@
-import { ArrowLeftRight } from 'lucide-react';
+import { ArrowRightLeft } from 'lucide-react';
 import Link from 'next/link';
 import { aButton } from '@/components/alumna/button';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
@@ -32,7 +32,7 @@ export function CambioEncabezado({ ahora, coach }: { ahora: string; coach: strin
           No cambiar
         </Link>
       </div>
-      <ANotice icon={ArrowLeftRight}>
+      <ANotice icon={ArrowRightLeft}>
         <Renglones texto={`Tu clase de ahora: ${ahora}${coach ? `, con ${coach}` : ''}. No usa otra clase de tu paquete.`} />
       </ANotice>
     </div>
@@ -61,7 +61,7 @@ export function CambioRail({ desde }: { desde: Desde }) {
           </span>
         </span>
       </div>
-      <ANotice icon={ArrowLeftRight}>
+      <ANotice icon={ArrowRightLeft}>
         <Renglones texto="Toca una clase del horario. No usa otra clase de tu paquete." />
       </ANotice>
     </div>

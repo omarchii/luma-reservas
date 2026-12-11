@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeftRight, Clock, Info } from 'lucide-react';
+import { ArrowRightLeft, Clock, Info } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
@@ -174,7 +174,7 @@ function AvisoArriba({ c, desde }: { c: Cambiar; desde: { date: string; time: st
 function EnLugarDe({ desde }: { desde: { date: string; time: string } }) {
   return (
     <p className="flex w-full items-center gap-2 text-left text-sm leading-[1.45] text-(--a-txt2)">
-      <ArrowLeftRight aria-hidden className="size-4 shrink-0" strokeWidth={2} />
+      <ArrowRightLeft aria-hidden className="size-4 shrink-0" strokeWidth={2} />
       <span>En lugar de tu clase del {deAhoraTexto(desde)}</span>
     </p>
   );

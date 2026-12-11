@@ -54,7 +54,7 @@ export type MenuItem = {
   href: string;
   /** «Mis datos». */
   title: string;
-  /** Debajo del título, en Tu cuenta (celular): «Tu nombre, tu correo, tu teléfono y tu salud». */
+  /** Debajo del título, en Tu cuenta (celular): «Tu nombre, tu correo y tu salud». */
   detail: string;
   icon: LucideIcon;
   /** Orden dentro de su grupo. */
@@ -73,10 +73,10 @@ export type MenuItem = {
  * El menú de la cuenta. **Cada paquete agrega aquí su renglón** y sale solo en Tu cuenta (celular y computadora).
  * Así se ve uno (el de Mis datos, que trae el 2f):
  *
- *   { id: 'datos', group: 'tu', href: '/cuenta/datos', title: 'Mis datos', detail: 'Tu nombre, tu correo, tu teléfono y tu salud', icon: User, order: 10 },
+ *   { id: 'datos', group: 'tu', href: '/cuenta/datos', title: 'Mis datos', detail: 'Tu nombre, tu correo y tu salud', icon: User, order: 10 },
  */
 export const MENU: MenuItem[] = [
-  { id: 'datos', group: 'tu', href: '/cuenta/datos', title: 'Mis datos', detail: 'Tu nombre, tu correo, tu teléfono y tu salud', icon: User, order: 10 },
+  { id: 'datos', group: 'tu', href: '/cuenta/datos', title: 'Mis datos', detail: 'Tu nombre, tu correo y tu salud', icon: User, order: 10 },
   // Tarea 19 del 2e-avisos (I1): lleva a elegir qué te avisan, no a la bandeja (esa se abre desde la campana). Texto e ícono de `cuGrupos`.
   { id: 'avisos', group: 'tu', href: '/cuenta/avisos', title: 'Avisos', detail: 'Qué te avisamos y por dónde', icon: Bell, order: 20 },
   // Tarea 15 (2f). Texto e ícono del dibujo (`cuGrupos` de mas-comp.js). Solo celular: en computadora, Tu cuenta lleva la tarjeta con el QR.

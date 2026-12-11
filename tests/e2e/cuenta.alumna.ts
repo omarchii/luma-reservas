@@ -27,7 +27,7 @@ test.describe('Tu cuenta', () => {
       await expect(main.getByText('Hola, Sofía')).toBeVisible();
       await expect(main.getByText('Sofía Martínez').filter({ visible: true })).toBeVisible();
       await expect(main.getByText(SOFIA, { exact: true }).filter({ visible: true })).toBeVisible();
-      await expect(main.getByText('998 214 5530', { exact: true }).filter({ visible: true })).toBeVisible();
+      await expect(main.getByText('+52 998 214 5530', { exact: true }).filter({ visible: true })).toBeVisible();
       await expect(main.getByText('LÜMA en tu celular', { exact: true })).toBeVisible();
       await expect(main.getByText('Apunta la cámara y ábrela ahí. Te decimos cómo ponerla en tu inicio.')).toBeVisible();
       await expect(main.getByRole('img', { name: /Código QR/ })).toBeVisible();
@@ -64,6 +64,44 @@ test.describe('Tu cuenta', () => {
         expect(Math.abs(fila.at(-1)!.der - (caja.x + caja.width)), `${ancho}`).toBeLessThan(1);
       }
     }
+  });
+
+  // Parte G de la 4c (10): manda a-cta-390 de la 3e (`.cu-l.tj` 2 × 16, `.cf` 12 arriba y abajo con su línea arriba).
+  test('celular: los renglones con la línea metida 16 y el ícono de 20 en su caja de 24', async ({ page }) => {
+    test.skip(esComputadora(page), 'La lista es de celular');
+    await visit(page, '/cuenta');
+    const tarjeta = page.getByRole('region', { name: 'Tú' }).getByRole('link', { name: /^Mis datos/ }).locator('..');
+    const medidas = await tarjeta.evaluate((t) => {
+      const caja = t.getBoundingClientRect();
+      return [...t.children].map((a, i) => {
+        const r = a.getBoundingClientRect();
+        const linea = getComputedStyle(a, '::before');
+        const [ico, chev] = [...a.querySelectorAll('svg')].map((s) => s.getBoundingClientRect());
+        return { i, arriba: Math.round(r.top - caja.top), alto: Math.round(r.height), linea: linea.content === 'none' || linea.display === 'none' ? null : [linea.left, linea.right, linea.height, linea.backgroundColor], ico: [Math.round(ico.left - caja.left), Math.round(ico.width)], chev: Math.round(chev.width), texto: Math.round(a.children[1].getBoundingClientRect().left - caja.left) };
+      });
+    });
+    expect(medidas[0]).toMatchObject({ arriba: 2, linea: null, ico: [18, 20], chev: 18, texto: 54 });
+    expect(medidas[1]).toMatchObject({ linea: ['16px', '16px', '1px', 'rgba(44, 44, 44, 0.1)'], ico: [18, 20], chev: 18, texto: 54 });
+    // 12 + el título (25.5) + 1 + el detalle (20.3) + 12, y 1 más con la línea de arriba.
+    expect(medidas.map((m) => m.alto)).toEqual([71, 72]);
+  });
+
+  // Parte G de la 4c (10 y 11): manda a-cta-1280 de la 3e.
+  test('computadora: el QR de 72, su dirección en un renglón, «Cerrar sesión» a su medida y el menú a 96', async ({ page }) => {
+    test.skip(!esComputadora(page), 'Es de computadora');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await visit(page, '/cuenta');
+    const celular = page.getByRole('region', { name: 'LÜMA en tu celular' });
+    const qr = (await celular.getByRole('img', { name: /Código QR/ }).boundingBox())!;
+    expect([qr.width, qr.height]).toEqual([72, 72]);
+    const direccion = celular.getByText(/\/instalar$/);
+    expect((await direccion.boundingBox())!.height).toBe(18);
+    const salir = (await page.getByRole('button', { name: 'Cerrar sesión' }).boundingBox())!;
+    expect(Math.abs(salir.width - 173)).toBeLessThan(3);
+    // El menú: «LÜMA» en su renglón de 44 a 28 de arriba y el primer botón a 96 (`.lado-m` y `nav` de la línea).
+    const menu = page.getByRole('complementary', { name: 'Menú' });
+    expect(Math.round((await menu.getByRole('link', { name: 'Reservar' }).boundingBox())!.y)).toBe(96);
+    expect(Math.round((await menu.getByText('LÜMA', { exact: true }).boundingBox())!.y)).toBe(28);
   });
 });
 

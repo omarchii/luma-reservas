@@ -15,7 +15,7 @@ import { datosItem, menuGroups } from '@/lib/alumna/menu';
 import { loadProxima } from '@/lib/alumna/rail';
 import { loadSaldoHoy } from '@/lib/alumna/saldo-hoy';
 import { requireAlumna } from '@/lib/alumna/session';
-import { displayPhone } from '@/lib/phone';
+import { phoneWithCode } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Tu cuenta' };
@@ -24,7 +24,10 @@ export const metadata: Metadata = { title: 'Tu cuenta' };
  * Un renglón que no sale con la app instalada (`soloSinInstalar`). Si era el primero de su tarjeta, el que sigue pierde
  * su línea de arriba (si no, la tarjeta empezaría con una línea).
  */
-const SOLO_SIN_INSTALAR = '[@media(display-mode:standalone)]:hidden [@media(display-mode:standalone)]:first:[&+*]:border-t-0';
+const SOLO_SIN_INSTALAR = '[@media(display-mode:standalone)]:hidden [@media(display-mode:standalone)]:first:[&+*]:pt-3! [@media(display-mode:standalone)]:first:[&+*]:before:hidden';
+/** Un renglón del menú de celular. La línea de arriba ocupa 1 px: 13 arriba en vez de 12, como el borde del dibujo. */
+const FILA =
+  'relative flex min-h-14 items-center gap-3.5 px-4 py-3 outline-none not-first:pt-[13px] not-first:before:absolute not-first:before:inset-x-4 not-first:before:top-0 not-first:before:h-px not-first:before:bg-(--a-hair) hover:bg-background focus-visible:bg-background';
 
 /**
  * Tu cuenta. En celular, una lista: tu nombre, tu paquete con sus fichas, el menú por grupos y «Cerrar sesión».
@@ -45,7 +48,7 @@ export default async function CuentaPage() {
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <b className="font-heading text-[24px] leading-[1.1] font-normal [overflow-wrap:anywhere] lg:text-[20px] lg:leading-6">{nombre}</b>
         <span className="text-sm text-(--a-txt2) [overflow-wrap:anywhere]">{alumna.email}</span>
-        {alumna.phone ? <span className="hidden text-sm text-(--a-txt2) lg:block">{displayPhone(alumna.phone)}</span> : null}
+        {alumna.phone ? <span className="hidden text-sm text-(--a-txt2) lg:block">{phoneWithCode(alumna.phone)}</span> : null}
       </span>
     </>
   );
@@ -92,15 +95,19 @@ export default async function CuentaPage() {
             <h2 id={`grupo-${group.id}`} className="px-1 font-sans text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase">
               {group.label}
             </h2>
-            <div className="overflow-hidden rounded-[24px] bg-(--a-card) shadow-(--a-card-shadow)">
+            {/* `.cu-l.tj` y `.cf` de la línea (a-cta-390 de la 3e): 2 px arriba y abajo; cada renglón con 12 arriba y abajo,
+                y su línea arriba, metida 16 por lado (`::before`: el renglón se toca y se pinta de orilla a orilla). */}
+            <div className="overflow-hidden rounded-[24px] bg-(--a-card) py-0.5 shadow-(--a-card-shadow)">
               {group.items.map((item) => (
-                <Link key={item.id} href={item.href} className={cn('flex min-h-16 items-center gap-3.5 px-4 py-3 outline-none not-first:border-t not-first:border-(--a-hair) hover:bg-background focus-visible:bg-background', item.soloSinInstalar && SOLO_SIN_INSTALAR)}>
-                  <item.icon aria-hidden className="size-[22px] shrink-0" strokeWidth={1.6} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-medium">{item.title}</span>
-                    <span className="block text-sm text-(--a-txt2)">{item.detail}</span>
+                <Link key={item.id} href={item.href} className={cn(FILA, item.soloSinInstalar && SOLO_SIN_INSTALAR)}>
+                  <span aria-hidden className="grid w-6 shrink-0 place-items-center">
+                    <item.icon className="size-5" strokeWidth={1.6} />
                   </span>
-                  <ChevronRight aria-hidden className="size-5 shrink-0 text-(--a-txt2)" strokeWidth={1.6} />
+                  <span className="flex min-w-0 flex-1 flex-col gap-px">
+                    <span className="font-medium">{item.title}</span>
+                    <span className="text-sm leading-[1.45] text-(--a-txt2)">{item.detail}</span>
+                  </span>
+                  <ChevronRight aria-hidden className="size-[18px] shrink-0 text-(--a-txt2)" strokeWidth={1.6} />
                 </Link>
               ))}
             </div>
@@ -114,7 +121,8 @@ export default async function CuentaPage() {
         </div>
 
         <div className="flex flex-col gap-3 mt-1 lg:flex-row lg:items-center lg:gap-4">
-          <div className="lg:w-fit lg:max-w-64 lg:min-w-48 lg:shrink-0">
+          {/* En computadora, a la medida de su texto (`.btn.sec` de a-cta-1280: 32 por lado). */}
+          <div className="lg:w-fit lg:max-w-64 lg:shrink-0">
             <SignOutButton />
           </div>
           <p className="hidden text-sm text-(--a-txt2) [overflow-wrap:anywhere] lg:block">Entraste con {alumna.email}</p>

@@ -51,7 +51,7 @@ export type MisDatos = {
   nombreCompleto: string;
   /** Como está guardado ("+52 998 214 5530"), para llenar la hoja; null si no hay. */
   phone: string | null;
-  /** Para leerlo en el renglón, con `displayPhone`: «998 214 5530», sin lada si es de México, como en Tu cuenta (decidido por el usuario el 2026-12-04; el dibujo traía «+52»). */
+  /** Para leerlo en el renglón, con `phoneWithCode`: «+52 998 214 5530», siempre con la lada, como en Tu cuenta (D-60). */
   celular: string | null;
   /** "1995-03-14", para llenar la hoja. */
   birthDate: string | null;

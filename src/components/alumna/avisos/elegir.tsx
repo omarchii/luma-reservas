@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type Ref } from 'react';
 import { pushKeyAction, removeDeviceAction, saveDeviceAction, savePrefsAction } from '@/app/alumna/_acciones/avisos';
 import { browserEnv, pushState, saveAfterPermission, type PushState } from '@/components/alumna/avisos/push-cliente';
 import { ET } from '@/components/alumna/et';
+import { IconoApp } from '@/components/alumna/icono-app';
 import { ANotice } from '@/components/alumna/notice';
 import { aTextLink } from '@/components/alumna/text-link';
 import { useDesktop } from '@/components/alumna/use-desktop';
@@ -95,9 +96,9 @@ function Fallo() {
 /**
  * «Qué te avisamos» (spec 2A, sección 5; `elegirF` y `canalesF` de mas-2f.js): los dos canales y los tres temas,
  * guardados al tocarlos. Devuelve sus tres partes sueltas («Por dónde», «De qué» y la nota): las separa quien las pone
- * (22 px en celular, 24 en la columna de computadora).
+ * (22 px en celular, 24 en la columna de computadora). `icono`: la dirección del ícono elegido en Ajustes.
  */
-export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; correo: string }) {
+export function ElegirAvisos({ prefs: inicial, correo, icono }: { prefs: NoticePrefs; correo: string; icono: string }) {
   const [prefs, setPrefs] = useState(inicial);
   const [push, setPush] = useState<PushState | null>(null);
   const [ocupado, setOcupado] = useState<Partial<Record<Clave, boolean>>>({});
@@ -227,7 +228,7 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
               <b className="font-medium">
                 <Aqui cel="En la app" pc="En esta computadora" />
               </b>
-              <span className={CHICO}>{subApp ?? <Aqui cel="En este celular" pc="Avisos de tu navegador" />}</span>
+              <span className={CHICO}>{subApp ?? <Aqui cel="En este dispositivo" pc="Avisos de tu navegador" />}</span>
             </span>
             {fila === 'bloqueado' && !dijoNo ? (
               // `.est`: 14 px en gris, el candado de 14.
@@ -250,7 +251,7 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
               <Smartphone aria-hidden className="size-4 shrink-0 lg:hidden" strokeWidth={2} />
               <Compu />
               <span className="min-w-0 flex-1">
-                <Aqui cel="En este celular todavía no" pc="En esta computadora todavía no" />
+                <Aqui cel="En este dispositivo todavía no" pc="En esta computadora todavía no" />
               </span>
               <button
                 type="button"
@@ -281,9 +282,7 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
           ) : null}
           {fila === 'instalar' ? (
             <li className={SUB}>
-              <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-[8px] bg-ink font-heading text-[15px] text-background">
-                Ü
-              </span>
+              <IconoApp src={icono} className="size-7 rounded-[8px]" />
               <span className="min-w-0 flex-1">Pon LÜMA en tu inicio para recibirlos</span>
               <Link href="/instalar" className={cn(aTextLink, 'shrink-0')}>
                 <span>Ver cómo</span>
