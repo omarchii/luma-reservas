@@ -58,6 +58,22 @@ function pxDelTeclado() {
   return px > 120 ? px : 0;
 }
 
+/**
+ * El foco, al campo, en el cuadro que sigue; y en el otro, otra vez si se lo quedó la hoja. Al regresar a este paso («Elegir a
+ * otra alumna», «Cambiar») se quita el botón que se tocó, y Base UI lleva el foco a la hoja entera (`restoreFocus: 'popup'`)
+ * en el mismo cuadro que nosotros, pero después. Si la persona ya está en otro control, ahí se queda. Devuelve cómo dejarlo.
+ */
+export function enfocarElCampo(campo: () => HTMLElement | null): () => void {
+  let cuadro = requestAnimationFrame(() => {
+    campo()?.focus();
+    cuadro = requestAnimationFrame(() => {
+      const c = campo();
+      if (c && c.ownerDocument.activeElement !== c && c.ownerDocument.activeElement?.contains(c)) c.focus();
+    });
+  });
+  return () => cancelAnimationFrame(cuadro);
+}
+
 type PasoProps = { alElegir: (a: AlumnaElegida) => void; pie?: ReactNode; etiqueta?: string };
 
 /** El paso de buscar, para meterlo en una hoja (reservar, «Llegó sin reserva»). */
@@ -75,10 +91,7 @@ export function BuscarAlumnaPaso({ alElegir, pie, etiqueta = '¿Para quién?' }:
   // El foco, al campo: al abrir la hoja y al volver a este paso. En el cuadro que sigue, no con `autoFocus`: así la hoja
   // alcanza a guardar qué la abrió (ahí regresa el foco al cerrar) y no lo pasa a su título.
   const campo = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const cuadro = requestAnimationFrame(() => campo.current?.focus());
-    return () => cancelAnimationFrame(cuadro);
-  }, []);
+  useEffect(() => enfocarElCampo(() => campo.current), []);
   // La espera: se manda a buscar 250 ms después de la última letra (el estado se escribe en el reloj, no en el efecto).
   useEffect(() => {
     const t = setTimeout(() => setBuscada(texto), ESPERA_MS);

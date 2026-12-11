@@ -268,12 +268,15 @@ function ropaDelDia(esHoy: boolean, sinAbrir: boolean) {
 const APAGADO = '[--ink:rgb(44_44_44/.68)] [--muted-ink:rgb(44_44_44/.68)] [&_img]:opacity-55';
 const ETIQUETA_TURNO = 'text-[0.6875rem] leading-[1.15] font-semibold tracking-[.12em] text-muted-ink uppercase';
 
-/** La fecha (`b1-w1-f`, :179-182): el día a la izquierda y el número a la derecha. */
+/**
+ * La fecha (`b1-w1-f`, :179-182): el día a la izquierda y el número a la derecha. «HOY» va en carbón, como toda la letra chica
+ * sobre arena: en el tierra del dibujo (:182) da 4.03:1 y pide 4.5:1.
+ */
 const FECHA = 'flex items-baseline justify-between px-0.5';
 function Fecha({ fecha, esHoy }: { fecha: string; esHoy: boolean }) {
   return (
     <>
-      <span className={cn('text-[0.75rem] font-semibold tracking-[.14em]', esHoy ? 'text-em' : 'text-muted-ink')}>{esHoy ? 'HOY' : DIAS_CORTOS[weekdayOf(fecha)]}</span>
+      <span className={cn('text-[0.75rem] font-semibold tracking-[.14em]', esHoy ? 'text-ink' : 'text-muted-ink')}>{esHoy ? 'HOY' : DIAS_CORTOS[weekdayOf(fecha)]}</span>
       <b className="font-heading text-[2.25rem] leading-[.9] font-normal">{Number(fecha.slice(8))}</b>
     </>
   );
