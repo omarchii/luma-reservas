@@ -924,6 +924,9 @@ async function main() {
 
     // La cuenta de una persona (plan de Ajustes, B4 y B5): sus cuentas de prueba, en cuentas-persona.json.
     await (await import('./e2e-cuentas-persona')).sembrarCuentasDePersona(db);
+
+    // Permisos (plan de Ajustes, B1 y B2): seis puestos, uno sin nadie, y Paola sin puesto, solo para sus capturas.
+    if (process.env.CAPTURAS_PERMISOS) await (await import('./e2e-datos-permisos')).prepararPermisosCapturas(db, hash);
   } finally {
     await closeDb();
   }
