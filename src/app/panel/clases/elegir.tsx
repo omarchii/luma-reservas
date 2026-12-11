@@ -8,6 +8,7 @@ import { moverEn } from '@/components/kit/pista';
 import type { CoachView } from '@/lib/alumna/horario';
 import { timeLabel } from '@/lib/booking/time';
 import { CURVA_UI } from '@/lib/curva';
+import { porRenglon } from '@/lib/panel/clases/agregar';
 import { cn } from '@/lib/utils';
 
 /*
@@ -42,8 +43,8 @@ export function useRejilla<T extends string>(opciones: readonly { value: T; libr
   });
 }
 
-/** Columnas iguales, hasta cinco por renglón (b1-coa y b1-co5, p1-linea.css:112 y 227). */
-export const columnas = (n: number): CSSProperties => ({ gridTemplateColumns: `repeat(${Math.min(Math.max(n, 1), 5)}, minmax(0, 1fr))` });
+/** Columnas iguales, hasta cinco por renglón (b1-coa y b1-co5, p1-linea.css:112 y 227); con más, renglones parejos. */
+export const columnas = (n: number): CSSProperties => ({ gridTemplateColumns: `repeat(${porRenglon(n, 5)}, minmax(0, 1fr))` });
 
 /** La elegida da un brinquito (b5x-pop, p5-v2.css:226); con menos movimiento, nada. Lo usa también B8. */
 export function useBrinco(on: boolean) {

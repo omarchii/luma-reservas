@@ -104,3 +104,9 @@ export function noSeAgrego(r: Fallo, perdida?: string): string {
   const t = errorAlAgregar(r, perdida);
   return t.startsWith(NO_SE_AGREGO) || (perdida !== undefined && t === puedeSerLaTuya(perdida)) ? t : `${NO_SE_AGREGO}. ${t}`;
 }
+
+/**
+ * Cuántas coaches por renglón: hasta `max` y, si no caben en uno, renglones parejos (seis: tres y tres), para que ninguna
+ * quede sola abajo.
+ */
+export const porRenglon = (n: number, max: number) => (n <= max ? Math.max(n, 1) : Math.ceil(n / Math.ceil(n / max)));
