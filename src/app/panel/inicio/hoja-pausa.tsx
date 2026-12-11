@@ -293,6 +293,39 @@ function QuePide({ p, ahora }: { p: PausaPorContestar; ahora: Date }) {
 }
 
 /**
+ * Abre o cierra la nota deslizando el alto (250 ms, la curva de siempre; excepción a «solo transform y opacity», DESIGN_RULES §6).
+ * Al cerrar, primero baja hasta tres renglones y luego se corta: la animación se queda en los tres renglones (`fill`) hasta
+ * que React ya puso la nota cortada (`flushSync`, porque `onfinish` no es un evento de React), y solo entonces se quita.
+ * Sin eso se alcanzaba a ver un cuadro con la nota entera antes de cortarse.
+ * Mientras corre una (`corre`), otro toque no hace nada: al cerrar, `toda` sigue en true hasta que acaba de bajar, y un
+ * segundo toque arrancaba otra bajada encima; al abrir, empezaba a cerrar a medias. Exportada para su prueba.
+ */
+export function verTodaOMenos(el: HTMLElement, toda: boolean, setToda: (toda: boolean) => void, corre: { current: Animation | null }) {
+  if (corre.current) return;
+  const antes = el.getBoundingClientRect().height;
+  const curva = { duration: 250, easing: CURVA_UI_CSS };
+  const suelta = (a: Animation) => () => {
+    if (corre.current === a) corre.current = null;
+  };
+  if (toda) {
+    const tres = parseFloat(getComputedStyle(el).lineHeight) * 3;
+    const baja = el.animate([{ height: `${antes}px`, overflow: 'hidden' }, { height: `${tres}px`, overflow: 'hidden' }], { ...curva, fill: 'forwards' });
+    corre.current = baja;
+    baja.oncancel = suelta(baja);
+    baja.onfinish = () => {
+      suelta(baja)();
+      flushSync(() => setToda(false));
+      baja.cancel();
+    };
+    return;
+  }
+  flushSync(() => setToda(true));
+  const sube = el.animate([{ height: `${antes}px`, overflow: 'hidden' }, { height: `${el.getBoundingClientRect().height}px`, overflow: 'hidden' }], curva);
+  corre.current = sube;
+  sube.onfinish = sube.oncancel = suelta(sube);
+}
+
+/**
  * El motivo o la nota de ella, siempre en la hoja. Con más de 90 letras, a 15 px (p9-inicio.css:14). En celular, la nota que
  * pasa de tres renglones (medido, no por letras) se corta ahí con «…», con 6 px de aire a cada lado para los puntos, y junto a
  * «Lo escribió ella…» sale «Ver toda» / «Ver menos» (p9-inicio.css:24-27; js:242-245), que abre y cierra con efecto (sin él con
@@ -303,26 +336,12 @@ function Cita({ texto, cuando, escrito }: { texto: string; cuando: string; escri
   const celular = useCelular();
   const [toda, setToda] = useState(false);
   const [cortada, setCortada] = useState(false);
-  // Abre o cierra deslizando el alto (250 ms, la curva de siempre; excepción a «solo transform y opacity», DESIGN_RULES §6).
-  // Al cerrar, primero baja hasta tres renglones y luego se corta: la animación se queda en los tres renglones (`fill`) hasta
-  // que React ya puso la nota cortada (`flushSync`, porque `onfinish` no es un evento de React), y solo entonces se quita.
-  // Sin eso se alcanzaba a ver un cuadro con la nota entera antes de cortarse.
+  // El efecto que corre, si hay (`verTodaOMenos`): mientras tanto, otro toque no hace nada.
+  const corre = useRef<Animation | null>(null);
   const alternar = () => {
     const el = caja.current;
     if (!el || prefersReducedMotion()) return setToda(!toda);
-    const antes = el.getBoundingClientRect().height;
-    const curva = { duration: 250, easing: CURVA_UI_CSS };
-    if (toda) {
-      const tres = parseFloat(getComputedStyle(el).lineHeight) * 3;
-      const baja = el.animate([{ height: `${antes}px`, overflow: 'hidden' }, { height: `${tres}px`, overflow: 'hidden' }], { ...curva, fill: 'forwards' });
-      baja.onfinish = () => {
-        flushSync(() => setToda(false));
-        baja.cancel();
-      };
-      return;
-    }
-    flushSync(() => setToda(true));
-    el.animate([{ height: `${antes}px`, overflow: 'hidden' }, { height: `${el.getBoundingClientRect().height}px`, overflow: 'hidden' }], curva);
+    verTodaOMenos(el, toda, setToda, corre);
   };
   useLayoutEffect(() => {
     const el = caja.current;
