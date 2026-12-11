@@ -386,6 +386,29 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(aviso).toHaveCount(0);
     });
 
+    // Con un menú abierto (`role="menu"`) tampoco cuenta. En celular, el de Coach tapa la mitad derecha del aviso, con «Verlo».
+    test('el aviso que flota no cuenta con el menú de Coach abierto', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, OTRO);
+      test.skip(ancho !== 'cel', 'el menú de Coach es del celular');
+      await page.clock.install({ time: new Date() });
+      await visit(page, '/');
+      for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      const aviso = flota(page);
+      await expect(aviso).toBeVisible();
+      await page.getByRole('button', { name: 'Elegir coach' }).filter({ visible: true }).click();
+      await expect(page.getByRole('menu', { name: 'Ver las clases de' })).toBeVisible();
+      // Sin la pausa, se iría al pasar los 20 s (su salida dura 0.2 s): se le da medio segundo antes de mirar.
+      await page.clock.fastForward(20_000);
+      await page.waitForTimeout(500);
+      await expect(aviso).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('menu')).toHaveCount(0);
+      await page.mouse.move(2, 400);
+      await expect(aviso).toBeVisible();
+      await page.clock.fastForward(9_000);
+      await expect(aviso).toHaveCount(0);
+    });
+
     // Con «reducir movimiento» entra y se va sin animarse.
     test('el aviso que flota con «reducir movimiento»: sin animación al entrar ni al irse', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);

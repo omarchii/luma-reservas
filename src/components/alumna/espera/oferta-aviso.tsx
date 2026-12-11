@@ -218,8 +218,11 @@ const FLOTA_DURA_MS = 8000;
 /** Lo que espera para salir: a que la página termine de entrar y a que el aviso del layout diga si trae una ventana. */
 const FLOTA_ESPERA_MS = 400;
 
-/** Lo que no deja verlo aunque esté puesto: la página oculta (otra app u otra pestaña) o una hoja o ventana abierta. */
-const tapado = () => document.visibilityState === 'hidden' || document.querySelector('[role="dialog"], [role="alertdialog"]') !== null;
+/**
+ * Lo que no deja verlo aunque esté puesto: la página oculta (otra app u otra pestaña), una hoja o ventana abierta, o un
+ * menú abierto (el de Coach, en celular, tapa su mitad derecha).
+ */
+const tapado = () => document.visibilityState === 'hidden' || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') !== null;
 const suscribirTapado = (aviso: () => void) => {
   document.addEventListener('visibilitychange', aviso);
   const mira = new MutationObserver(aviso);
@@ -263,7 +266,7 @@ export function OfertaFlota({ ofertas, ahora }: { ofertas: OfertaVista[]; ahora:
   const oculto = useTapado(claves !== '');
   const libre = encima === null && !oculto;
   // `n` cambia con cada aviso: uno nuevo empieza su cuenta de cero. null: no está a la vista. Si sube la ventana de la
-  // oferta se quita; si lo tapa otra hoja o la página se oculta, se queda y su cuenta se pausa (`Flota`).
+  // oferta se quita; si lo tapa otra hoja o un menú, o la página se oculta, se queda y su cuenta se pausa (`Flota`).
   const [vez, setVez] = useState<{ n: number } | null>(null);
   if (vez && (encima !== null || !claves)) setVez(null);
 
@@ -333,7 +336,7 @@ function Flota({ aviso, onFin }: { aviso: AvisoOferta; onFin: () => void }) {
     if (prefersReducedMotion()) onFin();
     else setSaliendo(true);
   });
-  // También mientras lo tapa una hoja o la página está oculta: no se gasta sin que lo vea.
+  // También mientras lo tapa una hoja o un menú, o la página está oculta: no se gasta sin que lo vea.
   const oculto = useTapado(true);
   const pausado = encima || foco || oculto;
   useEffect(() => {
