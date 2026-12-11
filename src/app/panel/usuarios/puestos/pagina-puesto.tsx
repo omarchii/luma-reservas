@@ -33,11 +33,13 @@ import {
   VALE_PARA_DESPUES,
   botonDelPuesto,
   grupoInicial,
+  hojaAlQuitar,
   listoAlCrear,
   listoAlGuardar,
   listoAlQuitar,
   mismosPermisos,
   resumenDePartes,
+  type GenteDelPuesto,
   type HojaQuitar,
 } from './logica';
 
@@ -126,7 +128,7 @@ function Cambia({ clave, brinco = false, className, children }: { clave: string 
  * desplegables cuando no caben dos columnas). Al crear, a «Personas» con ese puesto en el filtro; al guardar o quitar,
  * a «Puestos» (decisión 27): `router.replace`, para que Atrás no regrese a una página ya guardada o quitada.
  */
-export function PaginaPuesto({ puesto, textos }: { puesto: PuestoEnPantalla | null; textos: { yaNoExiste: string } }) {
+export function PaginaPuesto({ puesto, gente, textos }: { puesto: PuestoEnPantalla | null; /** Quién lo tiene al abrir la página: si hay alguien, «Quitar este puesto» ya no pregunta. */ gente?: GenteDelPuesto; textos: { yaNoExiste: string } }) {
   const router = useRouter();
   const nuevo = puesto === null;
   const nombreEditable = puesto === null || !puesto.deSiempre;
@@ -425,7 +427,7 @@ export function PaginaPuesto({ puesto, textos }: { puesto: PuestoEnPantalla | nu
                 className="self-center text-irreversible not-disabled:not-aria-busy:hover:text-irreversible"
                 onClick={() => {
                   setErrorQuitar(null);
-                  setHoja({ tipo: 'preguntar', nombre: base.nombre });
+                  setHoja(hojaAlQuitar(base.nombre, gente));
                 }}
               >
                 Quitar este puesto

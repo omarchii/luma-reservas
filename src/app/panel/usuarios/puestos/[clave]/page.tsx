@@ -3,7 +3,7 @@ import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
 import { PUESTO_YA_NO_EXISTE } from '@/lib/puestos/cambiar';
 import { permisosHref } from '@/lib/puestos/direccion';
-import { puestoPorClave } from '@/lib/puestos/leer';
+import { genteDePuestos, puestoPorClave } from '@/lib/puestos/leer';
 import { can, requireMember } from '@/lib/session';
 import { PaginaPuesto } from '../pagina-puesto';
 
@@ -16,9 +16,17 @@ export default async function PuestoPage({ params }: { params: Promise<{ clave: 
   const { clave } = await params;
   const member = await requireMember(); // cada página verifica; el layout no basta
   if (!can(member, 'cuentas.gestionar')) return <NoAccess />;
-  const p = await puestoPorClave(db, clave);
+  const [p, gente] = await Promise.all([puestoPorClave(db, clave), genteDePuestos(db)]);
   if (!p) redirect(permisosHref({ lado: 'puestos' }));
+  const suya = gente.get(clave);
   // La clave no es la marca: si el panel se relee (al volver a la pestaña, solo si cambió la publicación o se acabó la sesión) y
   // otra persona guardó, no se pierde lo escrito; la página decide si pone lo nuevo.
-  return <PaginaPuesto key={p.clave} puesto={{ clave: p.clave, nombre: p.nombre, deSiempre: p.deSiempre, permisos: p.permisos, marca: p.marca }} textos={{ yaNoExiste: PUESTO_YA_NO_EXISTE }} />;
+  return (
+    <PaginaPuesto
+      key={p.clave}
+      puesto={{ clave: p.clave, nombre: p.nombre, deSiempre: p.deSiempre, permisos: p.permisos, marca: p.marca }}
+      gente={suya && { total: suya.total, personas: suya.personas.map((x) => ({ id: x.id, nombre: x.nombre })) }}
+      textos={{ yaNoExiste: PUESTO_YA_NO_EXISTE }}
+    />
+  );
 }

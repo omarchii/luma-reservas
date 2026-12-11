@@ -9,6 +9,7 @@ import {
   listoAlQuitar,
   mismosPermisos,
   resumenDePartes,
+  hojaAlQuitar,
   textosQuitar,
 } from '@/app/panel/usuarios/puestos/logica';
 import { CAMBIA_ALGO_PRIMERO } from '@/components/kit/guardar';
@@ -68,6 +69,11 @@ describe('los textos', () => {
     expect(listoAlGuardar('Recepción', { nombre: 'Recepción', cambioNombre: false })).toBe('Listo. Guardamos con qué empieza Recepción.');
     expect(listoAlGuardar('Redes', { nombre: 'Contenido', cambioNombre: true })).toBe('Listo. Guardamos «Contenido».');
     expect(listoAlQuitar('Redes')).toBe('Listo. Quitamos el puesto de Redes.');
+  });
+  it('quitar: si alguien lo tiene al abrir la página, la hoja dice quién; si no, pregunta', () => {
+    expect(hojaAlQuitar('Redes', { total: 1, personas: [{ id: 'u1', nombre: 'Sofi' }] })).toEqual({ tipo: 'tieneGente', nombre: 'Redes', total: 1, personas: [{ id: 'u1', nombre: 'Sofi' }] });
+    expect(hojaAlQuitar('Redes', { total: 0, personas: [] })).toEqual({ tipo: 'preguntar', nombre: 'Redes' });
+    expect(hojaAlQuitar('Redes')).toEqual({ tipo: 'preguntar', nombre: 'Redes' });
   });
   it('las dos hojas de quitar, con una y con varias personas', () => {
     expect(textosQuitar({ tipo: 'preguntar', nombre: 'Redes' })).toEqual({

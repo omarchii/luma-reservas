@@ -71,10 +71,17 @@ export function listoAlGuardar(nombreAntes: string, guardado: { nombre: string; 
 
 export const listoAlQuitar = (nombre: string) => `Listo. Quitamos el puesto de ${nombre}.`;
 
-/** La hoja de quitar: primero pregunta; si alguien tiene el puesto (antes o mientras tanto), dice quién. */
+/** La hoja de quitar: pregunta, o dice quién tiene el puesto (antes de abrirla o mientras tanto). */
 export type HojaQuitar =
   | { tipo: 'preguntar'; nombre: string }
   | { tipo: 'tieneGente'; nombre: string; total: number; personas: { id: string; nombre: string }[] };
+
+export type GenteDelPuesto = { total: number; personas: { id: string; nombre: string }[] };
+
+/** Con qué abre «Quitar este puesto» (spec, «Quitar, si alguien lo tiene» y «si nadie lo tiene»): con gente, quién; si no, la pregunta. */
+export function hojaAlQuitar(nombre: string, gente?: GenteDelPuesto): HojaQuitar {
+  return gente && gente.total > 0 ? { tipo: 'tieneGente', nombre, ...gente } : { tipo: 'preguntar', nombre };
+}
 
 export function textosQuitar(h: HojaQuitar): { titulo: string; apoyo: string; principal: string; secundario: string } {
   if (h.tipo === 'preguntar') {
