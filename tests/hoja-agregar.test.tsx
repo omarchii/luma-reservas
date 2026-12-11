@@ -86,6 +86,9 @@ describe('«Agregar una clase» (bloque 8, punto 9)', () => {
     const quien = (html: string) => html.slice(html.indexOf('role="radiogroup" aria-label="Quién la da"'));
     expect(quien(pintar(con(5)).html)).toMatch(/style="--en-celular:5;--en-computadora:5"[^>]*class="grid grid-cols-\[repeat\(var\(--en-celular\),minmax\(0,1fr\)\)\][^"]*lg:grid-cols-\[repeat\(var\(--en-computadora\)/);
     expect(quien(pintar(con(6)).html)).toContain('--en-celular:3;--en-computadora:6');
+    // Con seis en el renglón, la ventana se ensancha (`lg:has-[[data-columnas=6]]`): cada tarjeta sigue de 88, como el dibujo.
+    expect(quien(pintar(con(6)).html)).toMatch(/^role="radiogroup" aria-label="Quién la da" data-columnas="6"/);
+    expect(quien(pintar(con(5)).html)).toMatch(/^role="radiogroup" aria-label="Quién la da" data-columnas="5"/);
   });
 
   it('la hoja va sin ✕ y sin el renglón bajo el título', () => {

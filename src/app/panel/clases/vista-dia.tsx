@@ -20,6 +20,7 @@ import {
   cierreVigente,
   clasesALaVista,
   elDia,
+  enEsperaDeClase,
   estadoDelDia,
   etiquetaDeLugares,
   fraseVacio,
@@ -398,7 +399,8 @@ function LaQueSigue({ clase: c, esCoach, abierta }: { clase: ClaseEquipo; esCoac
       scroll={false}
       onClickCapture={alTocar(() => abrirClase(c.id))}
       aria-current={abierta ? 'true' : undefined}
-      aria-label={`La que sigue: ${timeLabel(c.time)}, ${quien}${queda ? `, ${queda}` : ''}${cuando.punto ? `, ${cuando.texto.toLowerCase()}` : ''}`}
+      // Al lector, «Llena, 2 en espera» con coma, no con el punto medio.
+      aria-label={`La que sigue: ${timeLabel(c.time)}, ${quien}${queda ? `, ${queda.replace(' · ', ', ')}` : ''}${cuando.punto ? `, ${cuando.texto.toLowerCase()}` : ''}`}
       className={cn(
         TOQUE,
         'flex items-stretch justify-between gap-3.5 rounded-[1.5rem] bg-arena p-[1.125rem] lg:items-center lg:px-6 lg:py-5',
@@ -441,6 +443,9 @@ function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEqui
   const cuando = estado !== 'hoy' || cancelada ? null : c.terminada || c.startsAt.getTime() <= ahora.getTime() ? cuandoEmpieza(c, ahora, 'celular') : null;
   const lugares = etiquetaDeLugares(c, estado, esCoach);
   const queda = quedanDeClase(c, estado);
+  // Llena y con lista de espera: «Llena · 1 en espera» en la ficha y, en renglón, «1 en espera» bajo la figura (`espera8`;
+  // `d-cc-d`, libre-d.js:134).
+  const esperan = cancelada ? 0 : enEsperaDeClase(c, estado);
   // A la coach, sus alumnas en lugar de su propio nombre; de una cancelada no queda nadie que contar.
   const quien = !esCoach ? `con ${c.coach.short}` : cancelada ? null : lugares;
   const fondo = abierta ? 'bg-card' : 'bg-arena';
@@ -462,7 +467,7 @@ function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEqui
       scroll={false}
       onClickCapture={alTocar(() => abrirClase(c.id))}
       aria-current={abierta ? 'true' : undefined}
-      aria-label={[timeLabel(c.time), quien, cancelada ? 'Cancelada' : !esCoach && lugares, cuando?.texto].filter(Boolean).join(', ')}
+      aria-label={[timeLabel(c.time), quien, cancelada ? 'Cancelada' : !esCoach && lugares, esperan > 0 && `${esperan} en espera`, cuando?.texto].filter(Boolean).join(', ')}
       className={cn(TOQUE, 'block h-full rounded-[1.5rem] @min-[34rem]/dia:rounded-[1.25rem]', abierta ? 'bg-arena' : cn('bg-card shadow-card', SUBE))}
     >
       <span className={cn('flex min-h-[5.5rem] items-center gap-3.5 py-3 pr-[1.125rem] @min-[34rem]/dia:hidden', esCoach ? 'pl-5' : 'pl-3 @max-[19rem]/dia:pl-5')}>
@@ -478,7 +483,7 @@ function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEqui
             <>
               {!esCoach && <b className="text-[0.9375rem] font-medium">{lugares}</b>}
               {figura}
-              {vaAsi}
+              {vaAsi || (esperan > 0 && <em className={cn('text-[0.8125rem] whitespace-nowrap not-italic', !abierta && 'text-muted-ink')}>{esperan} en espera</em>)}
             </>
           )}
         </span>

@@ -18,7 +18,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { laHora, timeLabel } from '@/lib/booking/time';
 import type { ClaseEquipo, LugarEquipo, ReservaEquipo } from '@/lib/equipo/dia';
 import { NETWORK_ERROR } from '@/lib/messages';
-import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, notaCambiada, quienNoSeEntero, senasDe, textoDeSalud } from '@/lib/panel/clases/clase';
+import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, notaCambiada, quienNoSeEntero, senasDe, textoDeSalud, vienenAlumnas } from '@/lib/panel/clases/clase';
 import { ENTRADAS_ALUMNAS } from '@/lib/panel/entradas-alumnas';
 import { hayLugarLibre } from '@/lib/panel/reservar';
 import { sinLista } from '@/lib/panel/lugares';
@@ -450,7 +450,7 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
             <Lugar key={l.reformer.id} lugar={l} marca={l.reserva ? (marcas.get(l.reserva.id) ?? null) : null} brinca={l.reserva?.id === brinca} />
           ))}
         </span>
-        {(empezada || c.acceso.pasarLista) && (
+        {empezada || c.acceso.pasarLista ? (
           // Terminada y sin nadie marcada, «0 de 5 llegaron» se leería como que nadie fue: guarda su lugar hasta la primera marca.
           <p className={cn('flex items-baseline gap-2 text-[0.9375rem] whitespace-nowrap text-muted-ink', falta && !algunaMarca && 'invisible')}>
             <b className="font-heading text-[1.375rem] font-normal text-ink">
@@ -458,6 +458,10 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
             </b>
             {llegaron === 1 ? 'llegó' : 'llegaron'}
           </p>
+        ) : (
+          // Sin ninguna marca y sin terminar: cuántas vienen (`lugaresFila`, libre-d.js:461; `espera8`, `coach8`). Los círculos
+          // van ocultos al lector: esto se lo dice.
+          <p className="text-[0.9375rem] whitespace-nowrap text-muted-ink">{vienenAlumnas(reservas.length)}</p>
         )}
       </div>
       <ul className="flex flex-col gap-2.5 lg:gap-0">

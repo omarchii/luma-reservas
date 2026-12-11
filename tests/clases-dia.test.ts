@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { studioInstant } from '@/lib/booking/time';
 import {
-  cerradoDesde, cierreVigente, clasesALaVista, diaCorto, diasDeLaTira, elDia, estadoDelDia, etiquetaDeLugares, fraseVacio, intermediosDe, juntar,
+  cerradoDesde, cierreVigente, clasesALaVista, diaCorto, diasDeLaTira, elDia, enEsperaDeClase, estadoDelDia, etiquetaDeLugares, fraseVacio, intermediosDe, juntar,
   laQueSigue, mesDe, nombreDeClase, nombreEnLaTira, porReabrir, puedeVerClases, quedanDeClase, quienCerro, rangoDeSemana, sePuedeAbrir, tituloDeClases, turnosDe,
 } from '@/lib/panel/clases/dia';
 import type { PermissionKey } from '@/lib/permissions/catalog';
@@ -115,6 +115,25 @@ describe('lo que dice cada tarjeta de sus lugares (spec 6.2; `dias6`, `lug`)', (
     // Con otro libre: lo ocupado son las reservas y queda uno (como `resumenLugares`, A3).
     expect(etiquetaDeLugares(c(3, { apartados: 1 }), 'hoy', false)).toBe('3 de 5');
     expect(quedanDeClase(c(3, { apartados: 1 }), 'hoy')).toBe('Queda 1 lugar');
+  });
+  it('llena y con lista de espera: «Llena · 1 en espera» (`quedan`, libre-d.js:35; espera8); junto a los puntos sigue «Llena»', () => {
+    const esperan = (n: number) => Array.from({ length: n }, (_, i) => ({ alumna: { id: `e${i}`, name: 'E', lastName: '' }, status: 'esperando' as const, venceOferta: null }));
+    const llena = (n: number, extra: Parameters<typeof c>[1] = {}) => ({ ...c(5, extra), fila: esperan(n) });
+    expect(quedanDeClase(llena(1), 'hoy')).toBe('Llena · 1 en espera');
+    expect(quedanDeClase(llena(2), 'abierto')).toBe('Llena · 2 en espera');
+    expect(enEsperaDeClase(llena(2), 'hoy')).toBe(2);
+    expect(etiquetaDeLugares(llena(1), 'hoy', false)).toBe('Llena');
+    // La que tiene un lugar apartado para la primera de la fila también está llena.
+    expect(quedanDeClase({ ...c(4, { apartados: 1 }), fila: esperan(1) }, 'hoy')).toBe('Llena · 1 en espera');
+    // Sin nadie esperando, o con lugar libre, como antes.
+    expect(quedanDeClase(llena(0), 'hoy')).toBe('Llena');
+    expect(enEsperaDeClase(llena(0), 'hoy')).toBe(0);
+    expect(quedanDeClase({ ...c(4), fila: esperan(1) }, 'hoy')).toBe('Queda 1 lugar');
+    expect(enEsperaDeClase({ ...c(4), fila: esperan(1) }, 'hoy')).toBe(0);
+    // Ya terminada o un día sin abrir, nadie espera.
+    expect(enEsperaDeClase(llena(1, { terminada: true }), 'hoy')).toBe(0);
+    expect(enEsperaDeClase(llena(1), 'sinAbrir')).toBe(0);
+    expect(enEsperaDeClase(llena(1), 'pasado')).toBe(0);
   });
 });
 

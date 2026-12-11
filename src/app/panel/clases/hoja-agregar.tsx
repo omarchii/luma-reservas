@@ -17,6 +17,7 @@ import { APOYO_AGREGAR, noTieneCuenta, sinCuentaDe } from '@/lib/panel/clases/ap
 import { coachesPorRenglon } from '@/lib/panel/clases/mover';
 import { dejaVieja, intentar } from '@/lib/panel/clases/textos';
 import { diaDeLaClase } from '@/lib/panel/reservar';
+import { cn } from '@/lib/utils';
 import { abrirClaseAction, cuadroAbrirAction, deshacerClaseExtraAction } from './actions';
 import { useContextoDeClases, type PropsDeHoja } from './contexto';
 import { focoPerdido, ligaDeClase, ligaDelDia } from './guardar-abrir-ya';
@@ -60,8 +61,14 @@ export function HojaAgregar({ hoja, open, onOpenChange }: PropsDeHoja<'agregar'>
       icono={<Plus />}
       titulo="Agregar una clase"
       sinCerrar
-      // 540 en computadora (b1-anc, p1-linea.css:228): caben las cinco coaches.
-      className="lg:w-[min(33.75rem,calc(100vw-2.5rem))]"
+      // 540 en computadora (b1-anc, p1-linea.css:228): caben las cinco coaches, de 88 cada una. Con seis en el renglón
+      // (`coachesPorRenglon`), 632: cada tarjeta sigue de 88 y «Mary Tere» y «Da la mañana» no parten en dos renglones.
+      // Arriba, lo del dibujo (`.d-dlg`, libre-d.css:612; `.b1-h`, p1-linea.css:13-16): 32 hasta el ícono y 16 del título al
+      // boleto; la `Sheet` pone 6 y 4 más (el lugar de la ✕, que esta hoja no lleva). Con ellos, a 1280 × 800 no cabía.
+      className={cn(
+        'lg:w-[min(33.75rem,calc(100vw-2.5rem))] lg:has-[[data-columnas=6]]:w-[min(39.5rem,calc(100vw-2.5rem))]',
+        'lg:[&>div:nth-child(2)>div]:pt-0 lg:[&>[data-desplaza]]:pt-0',
+      )}
       botones={null}
     >
       {!lectura || lectura.tipo === 'cargando' ? (
@@ -232,6 +239,7 @@ export function CuadroAgregar({ cuadro, pedida, turno, hoy, alAgregar, cerrar }:
         role="radiogroup"
         aria-label="Quién la da"
         aria-disabled={guardando || undefined}
+        data-columnas={enComputadora}
         style={{ '--en-celular': enCelular, '--en-computadora': enComputadora } as CSSProperties}
         className="grid grid-cols-[repeat(var(--en-celular),minmax(0,1fr))] gap-2 lg:grid-cols-[repeat(var(--en-computadora),minmax(0,1fr))]"
       >

@@ -214,6 +214,22 @@ describe('lo demás de la clase', () => {
     expect(texto(espera)).toMatch(/>En espera\s*1\s*Ana Lucía Pech\s*2\s*Ivonne/);
   });
 
+  it('antes de la primera marca, junto a los círculos: «Vienen N alumnas.» (espera8, coach8); a quien pasa lista, su cuenta', () => {
+    const gerencia = new Set<PermissionKey>(['clases.ver_todas']);
+    const c = leida('07:00');
+    expect(texto(html(c, '07:00', { permisos: gerencia }))).toContain('Viene 1 alumna.');
+    const tres = { ...c, lugares: c.lugares.map((l, i) => (i < 3 ? { ...l, reserva: { ...c.lugares[0].reserva!, id: `b${i}` } } : l)), ocupados: 3 };
+    expect(texto(html(tres, '07:00', { permisos: gerencia }))).toContain('Vienen 3 alumnas.');
+    // La coach antes de abrir su lista, también; abierta, la cuenta desde «0 de 1 llegaron», sin «Vienen».
+    expect(texto(html(c, '07:00'))).toContain('Viene 1 alumna.');
+    const abierta = html(leida('07:30'), '07:30');
+    expect(cuenta(abierta)).toEqual([0, 1]);
+    expect(abierta).not.toMatch(/Vienen? 1 alumna/);
+    // Con alguna marca o ya terminada, ya no.
+    expect(html(conTres('08:30'), '08:30')).not.toMatch(/Vienen? \d alumnas?\./);
+    expect(html(leida('08:50'), '08:50', { permisos: gerencia })).not.toMatch(/Vienen? \d alumnas?\./);
+  });
+
   it('su hora recibe el foco al abrirla en el lugar del día', () => {
     expect(html(leida('07:00'), '07:00')).toMatch(new RegExp(`<h2 [^>]*${FOCO_HIJA}="true"[^>]*>8:00 AM`));
   });

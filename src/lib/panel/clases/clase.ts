@@ -22,6 +22,12 @@ export function cuandoEmpieza(
   return min <= 0 ? { texto: 'Ya terminó', punto: true } : turno;
 }
 
+/**
+ * Junto a los círculos de una clase que aún no tiene ninguna marca, cuántas vienen (`lugaresFila`, libre-d.js:461; bloque 8,
+ * `espera8` y `coach8`). Sin nadie no hay círculos: va «Nadie ha reservado esta clase.».
+ */
+export const vienenAlumnas = (n: number) => (n === 1 ? 'Viene 1 alumna.' : `Vienen ${n} alumnas.`);
+
 /** «Clara C.»: como el equipo nombra a una alumna en la lista. */
 export const nombreCorto = (a: { name: string; lastName: string }) => (a.lastName ? `${a.name} ${a.lastName.charAt(0)}.` : a.name);
 

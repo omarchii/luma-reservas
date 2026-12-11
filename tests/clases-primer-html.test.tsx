@@ -101,6 +101,26 @@ describe('cómo va cada clase de hoy, en su tarjeta', () => {
     expect(coach).toMatch(/<b class="[^"]*whitespace-nowrap[^"]*">5 de 5<\/b>/);
   });
 
+  it('llena y con lista de espera: «Llena · 1 en espera» en la ficha y «Llena» junto a la figura; en renglón, «1 en espera» (`espera8`)', () => {
+    const base = c('10:00');
+    const llena = c('10:00', {
+      ocupados: 5,
+      lugares: base.lugares.map((l, i) => ({ ...l, reserva: { id: `b${i}`, alumna: { id: `s${i}`, name: 'Ana', lastName: 'X' }, status: 'reservada', attendance: null, marcas: { sinClases: false, venceEseDia: false }, salud: null, notaAlumna: null } })),
+      fila: [{ alumna: { id: 'e1', name: 'Lola', lastName: 'X' }, status: 'esperando', venceOferta: null }],
+    });
+    const h = html('06:30', { data: [c('08:00'), llena] });
+    // La de las 8 es «La que sigue»: la de las 10 va en su tarjeta.
+    const diez = tarjeta(h, '10:00');
+    expect(diez).toContain('aria-label="10:00 AM, con Andrea, Llena, 1 en espera"');
+    expect(diez).toContain('Llena · 1 en espera</span>');
+    expect(diez).toMatch(/<b class="[^"]*whitespace-nowrap[^"]*">Llena<\/b>/);
+    expect(diez).toContain('1 en espera</em>');
+    // «La que sigue», con coma para el lector y el punto medio a la vista.
+    const sigue = html('09:30', { data: [llena] });
+    expect(sigue).toContain('aria-label="La que sigue: 10:00 AM, con Andrea, Llena, 1 en espera, ');
+    expect(sigue).toContain('Llena · 1 en espera</b>');
+  });
+
   it('cancelada, en un día que pasó o en uno sin abrir, no', () => {
     const cancelada = tarjeta(html('08:30', { data: [c('08:00', { status: 'cancelada', cancelada: { origen: 'clase', por: 'Ximena' } })] }), '08:00');
     expect(cancelada).toContain('Cancelada');

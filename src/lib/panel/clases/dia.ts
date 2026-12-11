@@ -188,12 +188,26 @@ export function etiquetaDeLugares(c: Pick<ClaseEquipo, 'lugares' | 'terminada'>,
   return hayLugarLibre(c) ? `${ocupados} de ${c.lugares.length}` : 'Llena';
 }
 
+type ConFila = Pick<ClaseEquipo, 'lugares' | 'terminada'> & { fila?: readonly unknown[] };
+const yaNoVa = (c: Pick<ClaseEquipo, 'terminada'>, estado: EstadoDelDia) => estado === 'pasado' || estado === 'sinAbrir' || c.terminada;
+
 /**
- * Cuántos lugares quedan (`quedan`, p6-linea.js:20): el renglón de la ficha ancha (`d-gc`) y el de «La que sigue». En lo que
- * ya pasó y en un día sin abrir no hay: ahí va lo de `etiquetaDeLugares`, una sola vez (D-54).
+ * Cuántas esperan en una clase llena que no ha terminado (`c.w`, libre-d.js:35 y 134; bloque 8, `espera8`): las de su lista
+ * de espera, como «En espera» en la clase. Con lugar libre, terminada o en un día sin abrir, 0.
  */
-export function quedanDeClase(c: Pick<ClaseEquipo, 'lugares' | 'terminada'>, estado: EstadoDelDia): string | null {
-  return estado === 'pasado' || estado === 'sinAbrir' || c.terminada ? null : textoLugares(c);
+export function enEsperaDeClase(c: ConFila, estado: EstadoDelDia): number {
+  return yaNoVa(c, estado) || hayLugarLibre(c) ? 0 : (c.fila?.length ?? 0);
+}
+
+/**
+ * Cuántos lugares quedan (`quedan`, p6-linea.js:20): el renglón de la ficha ancha (`d-gc`) y el de «La que sigue»; llena y
+ * con lista de espera, «Llena · 1 en espera» (`espera8`). En lo que ya pasó y en un día sin abrir no hay: ahí va lo de
+ * `etiquetaDeLugares`, una sola vez (D-54).
+ */
+export function quedanDeClase(c: ConFila, estado: EstadoDelDia): string | null {
+  if (yaNoVa(c, estado)) return null;
+  const w = enEsperaDeClase(c, estado);
+  return w ? `${textoLugares(c)} · ${w} en espera` : textoLugares(c);
 }
 
 /** Los textos del día sin clases (abrir6, el domingo; spec 6.2, «Vacío»). */
