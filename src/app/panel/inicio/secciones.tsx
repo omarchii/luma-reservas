@@ -28,7 +28,7 @@ import { titulosDeClases } from './titulos';
  * Las piezas del Inicio, en el servidor. Cada una pide su dato por su lado y, si falla, solo ella cambia por su error:
  *
  *   const r = await runEquipoRead((e) => leerX(db, e, now));
- *   if (!r.ok) return <ErrorDeSeccion seccion="x" titulo="…" mensaje={r.message} quien={quien} permisos={permisos} />;
+ *   if (!r.ok) return <ErrorDeSeccion seccion="x" titulo="…" quien={quien} permisos={permisos} />;
  *   return <VistaX datos={r.data} quien={quien} permisos={permisos} ahora={now} />;
  *
  * Con su vista en `VISTAS` (vistas.ts). La hora es siempre `now`, la de la página. Vacía, la vista devuelve `null` y no deja
@@ -41,7 +41,7 @@ type Pieza = (p: PropsSeccion) => Promise<React.ReactNode>;
 // ---------- Te esperan ----------
 export const SeccionTeEsperan: Pieza = async ({ now, quien, permisos }) => {
   const r = await runEquipoRead((e) => leerTeEsperan(db, e, now));
-  if (!r.ok) return <ErrorDeSeccion seccion="te-esperan" titulo="Te esperan" mensaje={r.message} quien={quien} permisos={permisos} />;
+  if (!r.ok) return <ErrorDeSeccion seccion="te-esperan" titulo="Te esperan" quien={quien} permisos={permisos} />;
   return <TeEsperan datos={r.data} quien={quien} permisos={permisos} ahora={now} />;
 };
 
@@ -64,21 +64,21 @@ export const SeccionHacerAlgo: Pieza = async ({ now, permisos }) => {
 // ---------- Para celebrar hoy ----------
 export const SeccionCelebrar: Pieza = async ({ now, quien, permisos }) => {
   const r = await runEquipoRead((e) => leerCelebrar(db, e, now));
-  if (!r.ok) return <ErrorDeSeccion seccion="celebrar" titulo="Para celebrar hoy" mensaje={r.message} quien={quien} permisos={permisos} />;
+  if (!r.ok) return <ErrorDeSeccion seccion="celebrar" titulo="Para celebrar hoy" quien={quien} permisos={permisos} />;
   return <VistaCelebrar datos={r.data} quien={quien} permisos={permisos} ahora={now} />;
 };
 
 // ---------- Las clases de hoy ----------
 export const SeccionClases: Pieza = async ({ now, quien, permisos }) => {
   const r = await runEquipoRead((e) => clasesDeHoy(db, e, now));
-  if (!r.ok) return <ErrorDeSeccion seccion="clases" {...titulosDeClases(quien)} mensaje={r.message} quien={quien} permisos={permisos} />;
+  if (!r.ok) return <ErrorDeSeccion seccion="clases" {...titulosDeClases(quien)} quien={quien} permisos={permisos} />;
   return <VistaClases datos={r.data} quien={quien} permisos={permisos} ahora={now} />;
 };
 
 // ---------- La semana de la coach ----------
 export const SeccionSemana: Pieza = async ({ now, quien, permisos }) => {
   const r = await runEquipoRead((e) => leerSemanaCoach(db, e, now));
-  if (!r.ok) return <ErrorDeSeccion seccion="semana" titulo="Tu semana" mensaje={r.message} quien={quien} permisos={permisos} />;
+  if (!r.ok) return <ErrorDeSeccion seccion="semana" titulo="Tu semana" quien={quien} permisos={permisos} />;
   return <VistaSemana datos={r.data} quien={quien} permisos={permisos} ahora={now} />;
 };
 
@@ -88,20 +88,20 @@ const numerosDeHoy = (e: Equipo, now: Date) => unaVez(`numeros:${e.id}`, () => l
 
 export const SeccionSeguimiento: Pieza = async ({ now, quien, permisos }) => {
   const r = await runEquipoRead((e) => numerosDeHoy(e, now));
-  if (!r.ok) return <ErrorDeSeccion seccion="seguimiento" titulo="Para seguimiento" mensaje={r.message} quien={quien} permisos={permisos} />;
+  if (!r.ok) return <ErrorDeSeccion seccion="seguimiento" titulo="Para seguimiento" quien={quien} permisos={permisos} />;
   return <VistaSeguimiento datos={r.data} quien={quien} permisos={permisos} ahora={now} />;
 };
 
 // ---------- Cómo va el estudio ----------
 export const SeccionNumeros: Pieza = async ({ now, quien, permisos }) => {
   const r = await runEquipoRead((e) => numerosDeHoy(e, now));
-  if (!r.ok) return <ErrorDeSeccion seccion="numeros" titulo="Cómo va el estudio" mensaje={r.message} quien={quien} permisos={permisos} />;
+  if (!r.ok) return <ErrorDeSeccion seccion="numeros" titulo="Cómo va el estudio" quien={quien} permisos={permisos} />;
   return <VistaNumeros datos={r.data} quien={quien} permisos={permisos} ahora={now} />;
 };
 
 // ---------- Lo último ----------
 export const SeccionUltimo: Pieza = async ({ now, quien, permisos }) => {
   const r = await runEquipoRead((e) => leerUltimo(db, e, now));
-  if (!r.ok) return <ErrorDeSeccion seccion="ultimo" titulo="Lo último" mensaje={r.message} quien={quien} permisos={permisos} />;
+  if (!r.ok) return <ErrorDeSeccion seccion="ultimo" titulo="Lo último" quien={quien} permisos={permisos} />;
   return <VistaUltimo datos={r.data} quien={quien} permisos={permisos} ahora={now} />;
 };

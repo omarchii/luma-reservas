@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, Clock, Globe, Pencil, Phone, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, PresenceContext, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition } from 'react';
 import { Copo } from '@/components/alumna/copo';
@@ -29,8 +29,8 @@ const BOTON = 'max-lg:mt-3 max-lg:w-full lg:h-11 lg:px-5 lg:text-[0.875rem]';
 /**
  * «Te esperan» (spec 5.2): una tarjeta por cosa que pide respuesta. En celular se deslizan de lado, con el ícono, el texto y
  * el botón al centro (`.d-pc.d-pcc.d-pcm`, libre-d.css:110-116, 554-557: la variante elegida va sin el renglón de abajo); en
- * computadora van en lista (`.d-pe`, libre-d.css:93-102). «Cambios sin publicar» (o «La última vez no se pudo publicar») se
- * suma aquí, al final: el armazón ya sabe cuántos son y si falló la última (`usePublish`) y se pone al día solo al publicar.
+ * computadora van en lista (`.d-pe`, libre-d.css:93-102). «Cambios sin publicar» (con «La última vez no se pudo publicar» si
+ * falló) se suma aquí, al final: el armazón ya sabe cuántos son y si falló la última (`usePublish`) y se pone al día solo al publicar.
  */
 export function TeEsperan(props: PropsVista<'te-esperan'>) {
   const { view } = usePublish();
@@ -46,6 +46,11 @@ export function ListaTeEsperan({ datos, ahora, publicar }: PropsVista<'te-espera
   const seFue = useRef<{ clave: string; orden: string[]; deHoja: boolean } | null>(null);
 
   const tarjetas: Tarjeta[] = [...datos, ...(publicar ? [publicar] : [])].filter((t) => !quitadas.includes(claveDe(t)));
+  // La falla al publicar con que cargó la página ya estaba: su aviso va quieto. En cuanto se va (se publica otra vez, o ya no
+  // quedan cambios), cualquier falla que llegue con el Inicio abierto aparece con su efecto. Se ajusta al dibujar, no en un
+  // efecto: así el aviso que llega ya nace sabiendo que no es de la carga.
+  const [falloAlCargar, setFalloAlCargar] = useState(() => !!publicar?.fallo);
+  if (falloAlCargar && !publicar?.fallo) setFalloAlCargar(false);
 
   // Al irse una, el botón que se tocó ya no está: el foco va al de la que sigue, si no al de la de antes y, sin ninguna, al
   // título. Si mientras tanto la persona se movió a otra parte (otra tarjeta, otra hoja), no se le quita ni se le cierra.
@@ -97,7 +102,7 @@ export function ListaTeEsperan({ datos, ahora, publicar }: PropsVista<'te-espera
           >
             <AnimatePresence initial={false}>
               {tarjetas.map((t) => (
-                <UnaTarjeta key={claveDe(t)} t={t} ahora={ahora} conApellido={'alumna' in t && seConfunde(t.alumna, alumnas)} sola={tarjetas.length === 1} alAbrir={setAbierta} alQuitar={() => quitar(t)} />
+                <UnaTarjeta key={claveDe(t)} t={t} ahora={ahora} conApellido={'alumna' in t && seConfunde(t.alumna, alumnas)} sola={tarjetas.length === 1} avisoQuieto={falloAlCargar} alAbrir={setAbierta} alQuitar={() => quitar(t)} />
               ))}
             </AnimatePresence>
           </ul>
@@ -110,9 +115,10 @@ export function ListaTeEsperan({ datos, ahora, publicar }: PropsVista<'te-espera
   );
 }
 
-type PropsTarjeta = { t: Tarjeta; ahora: Date; conApellido: boolean; sola: boolean; alAbrir: (t: TarjetaConHoja) => void; alQuitar: () => void };
+/** `avisoQuieto`: el aviso ya estaba al cargar la página, no llega (solo cuenta al montarse el aviso). */
+type PropsTarjeta = { t: Tarjeta; ahora: Date; conApellido: boolean; sola: boolean; avisoQuieto: boolean; alAbrir: (t: TarjetaConHoja) => void; alQuitar: () => void };
 
-function UnaTarjeta({ t, ahora, conApellido, sola, alAbrir, alQuitar }: PropsTarjeta) {
+function UnaTarjeta({ t, ahora, conApellido, sola, avisoQuieto, alAbrir, alQuitar }: PropsTarjeta) {
   const { que, renglon, aviso, boton } = textoDeTarjeta(t, ahora, conApellido);
   const [fallo, setFallo] = useState<FalloDeTarjeta | null>(null);
   const computadora = useComputadora();
@@ -150,7 +156,8 @@ function UnaTarjeta({ t, ahora, conApellido, sola, alAbrir, alQuitar }: PropsTar
             {error}
           </Aviso>
         ) : aviso ? (
-          <Aviso quieto>{aviso}</Aviso>
+          // Si llega con el Inicio abierto (falló al publicar), llega suave como el error; si ya estaba al cargar, quieto.
+          <Aviso quieto={avisoQuieto}>{aviso}</Aviso>
         ) : (
           <p className="text-[0.875rem] break-words text-muted-ink max-lg:hidden @max-[22rem]/tarjeta:hidden">{renglon}</p>
         )}
@@ -228,25 +235,31 @@ function YaLoVi({ avisoIds, idError, alFallar, alQuitar, boton, nombre }: { avis
 /**
  * El aviso o el error dentro de una tarjeta (`.p9-av` y `.p9-er`, p9-inicio.css:38-44): el ícono de aviso de 16 en tierra,
  * 6 hasta la letra, 13 px en peso 500 (14 en computadora), a la izquierda y sin cajas; el aviso en carbón, el error en
- * tierra. En celular va al centro de la tarjeta, con 2 menos arriba y 2 abajo. `quieto`: ya estaba al cargar la página, no llega.
+ * tierra. En celular va al centro de la tarjeta, con 2 menos arriba y 2 abajo. Llega suave (`p9-sale`, p9-inicio.css:65-67), sin
+ * efecto con «reducir movimiento». `quieto`: ya estaba al cargar la página, no llega.
+ *
+ * Va fuera del contexto de `AnimatePresence`: con `initial={false}`, la tarjeta que ya estaba al cargar le pasa a todo lo de
+ * adentro «sin efecto al nacer» para siempre, y el aviso o el error que llegaban después aparecían de golpe.
  */
 function Aviso({ id, error = false, quieto = false, children }: { id?: string; error?: boolean; quieto?: boolean; children: React.ReactNode }) {
   const sinMovimiento = useReducedMotion();
   return (
-    <motion.p
-      id={id}
-      role={error ? 'alert' : undefined}
-      initial={quieto || sinMovimiento ? false : { opacity: 0, y: -4 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25, ease: CURVA_UI }}
-      className={cn(
-        'flex items-start gap-1.5 text-left text-[0.8125rem] leading-[1.35] font-medium break-words max-lg:-mt-0.5 max-lg:mb-0.5 max-lg:self-center lg:text-[0.875rem]',
-        error ? 'text-em' : 'text-ink',
-      )}
-    >
-      <TriangleAlert aria-hidden className="mt-px size-4 shrink-0 text-em" strokeWidth={1.8} />
-      <span className="min-w-0">{children}</span>
-    </motion.p>
+    <PresenceContext.Provider value={null}>
+      <motion.p
+        id={id}
+        role={error ? 'alert' : undefined}
+        initial={quieto || sinMovimiento ? false : { opacity: 0, y: -4 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.25, ease: CURVA_UI }}
+        className={cn(
+          'flex items-start gap-1.5 text-left text-[0.8125rem] leading-[1.35] font-medium break-words max-lg:-mt-0.5 max-lg:mb-0.5 max-lg:self-center lg:text-[0.875rem]',
+          error ? 'text-em' : 'text-ink',
+        )}
+      >
+        <TriangleAlert aria-hidden className="mt-px size-4 shrink-0 text-em" strokeWidth={1.8} />
+        <span className="min-w-0">{children}</span>
+      </motion.p>
+    </PresenceContext.Provider>
   );
 }
 

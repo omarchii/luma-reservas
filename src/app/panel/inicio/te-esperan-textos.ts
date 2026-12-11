@@ -60,8 +60,7 @@ export function textoDeTarjeta(t: Tarjeta, ahora: Date, conApellido = false): Te
     case 'perfil':
       return { que: `${t.nombre} propuso un cambio a su perfil`, renglon: dePerfil(t.changes), boton: 'Revisar' };
     case 'publicar':
-      // Falló y ya no quedan cambios: la tarjeta es la falla. Con cambios, la falla toma el lugar del renglón.
-      if (t.cuantos === 0) return { que: NO_SE_PUDO_PUBLICAR, renglon: 'Puedes intentarlo otra vez', boton: 'Revisar' };
+      // Si la última falló, la falla toma el lugar del renglón.
       return {
         que: `Hay ${plural(t.cuantos, 'cambio', 'cambios')} sin publicar en tu página`,
         renglon: 'Estudio, Equipo o Galería',
@@ -97,14 +96,15 @@ export function claveDe(t: Tarjeta): string {
 
 /**
  * La tarjeta de publicar, de lo que sabe el armazón (`usePublish().view`), o ninguna. Solo a quien publica (`web.publicar`).
- * Con cambios pendientes, «Hay N cambios…», y si la última falló lo dice. Si falló y ya no quedan cambios, su propia
- * tarjeta: sin ella nada en el Inicio lo diría (js:127). La falla se va cuando una publicación sale bien (`lastFailed`
- * solo cuenta si es más nueva que la última buena) y no se dice mientras se publica otra vez, como en la revisión.
+ * Con cambios pendientes, «Hay N cambios…», y si la última falló lo dice. Si falló y ya no queda nada que publicar (se
+ * regresaron todos los cambios), ninguna: la falla no se enseña, porque «Revisar» llevaría a «Tu página está al día» sin
+ * nada que reintentar (decisión del usuario en el J3, ELECCIONES-P9). La falla se va cuando una publicación sale bien
+ * (`lastFailed` solo cuenta si es más nueva que la última buena) y no se dice mientras se publica otra vez, como en la revisión.
  */
 export function deLaPublicacion(view: Pick<PublishView, 'canPublish' | 'count' | 'lastFailed' | 'running'>): Extract<Tarjeta, { tipo: 'publicar' }> | null {
   if (!view.canPublish) return null;
+  if (view.count === 0) return null;
   const fallo = !!view.lastFailed && !view.running;
-  if (view.count === 0 && !fallo) return null;
   return { tipo: 'publicar', cuantos: view.count, ...(fallo && { fallo: true as const }), createdAt: null };
 }
 

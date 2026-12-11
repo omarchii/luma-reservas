@@ -303,7 +303,10 @@ function Cita({ texto, cuando, escrito }: { texto: string; cuando: string; escri
   const celular = useCelular();
   const [toda, setToda] = useState(false);
   const [cortada, setCortada] = useState(false);
-  // Abre o cierra deslizando el alto (250 ms, la curva de siempre). Al cerrar, primero baja hasta tres renglones y luego se corta.
+  // Abre o cierra deslizando el alto (250 ms, la curva de siempre; excepción a «solo transform y opacity», DESIGN_RULES §6).
+  // Al cerrar, primero baja hasta tres renglones y luego se corta: la animación se queda en los tres renglones (`fill`) hasta
+  // que React ya puso la nota cortada (`flushSync`, porque `onfinish` no es un evento de React), y solo entonces se quita.
+  // Sin eso se alcanzaba a ver un cuadro con la nota entera antes de cortarse.
   const alternar = () => {
     const el = caja.current;
     if (!el || prefersReducedMotion()) return setToda(!toda);
@@ -311,8 +314,11 @@ function Cita({ texto, cuando, escrito }: { texto: string; cuando: string; escri
     const curva = { duration: 250, easing: CURVA_UI_CSS };
     if (toda) {
       const tres = parseFloat(getComputedStyle(el).lineHeight) * 3;
-      const baja = el.animate([{ height: `${antes}px`, overflow: 'hidden' }, { height: `${tres}px`, overflow: 'hidden' }], curva);
-      baja.onfinish = () => setToda(false);
+      const baja = el.animate([{ height: `${antes}px`, overflow: 'hidden' }, { height: `${tres}px`, overflow: 'hidden' }], { ...curva, fill: 'forwards' });
+      baja.onfinish = () => {
+        flushSync(() => setToda(false));
+        baja.cancel();
+      };
       return;
     }
     flushSync(() => setToda(true));

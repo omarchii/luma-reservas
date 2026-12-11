@@ -24,8 +24,8 @@ export type Tarjeta =
   | { tipo: 'perfil'; id: string; createdAt: Date; nombre: string; teamMemberId: string; changes: string[] }
   /**
    * No sale del servidor: la arma la vista de «Te esperan» con `usePublish().view` (tarea 11; `deLaPublicacion`) y la pega
-   * al final. `fallo`: la última publicación terminó mal (`view.lastFailed`); con `cuantos` en 0 es la tarjeta propia de la
-   * falla, sin cambios pendientes (elección 1 del bloque 9).
+   * al final, solo con cambios pendientes (`cuantos` > 0). `fallo`: la última publicación terminó mal (`view.lastFailed`;
+   * elección 1 del bloque 9); sin cambios pendientes la falla no sale (decisión del usuario en el J3).
    */
   | { tipo: 'publicar'; cuantos: number; fallo?: true; createdAt: null };
 

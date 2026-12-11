@@ -14,11 +14,8 @@ import { inicioSeccionAction } from './actions';
 import { Marco } from './marco';
 import { VISTAS, type PropsVista, type Seccion } from './vistas';
 
-/**
- * `mensaje`: lo que dijo la lectura. No se enseña: una sección que no cargó siempre dice «Esta parte no cargó.», también al
- * volver a fallar (dibujo del bloque 9; duda 4 de la lista de diferencias).
- */
-type Props = { seccion: Seccion; titulo: string; tituloCel?: string; mensaje: string; quien: Quien; permisos: PermissionKey[] };
+/** Lo que dijo la lectura no se enseña: una sección que no cargó siempre dice «Esta parte no cargó.», también al volver a fallar (dibujo del bloque 9; duda 4 de la lista de diferencias). */
+type Props = { seccion: Seccion; titulo: string; tituloCel?: string; quien: Quien; permisos: PermissionKey[] };
 
 /**
  * Una sección que falló: su título y, en el lugar de lo suyo, «Esta parte no cargó.» con «Intentar de nuevo», que vuelve
@@ -80,7 +77,7 @@ export function ErrorDeSeccion({ seccion, titulo, tituloCel, quien, permisos }: 
       }
       enTarjeta
       // En celular y tableta, su tarjeta con 14 arriba y abajo y 18 a los lados (`.d-tj.p9-lt`, p9-inicio.css:49).
-      className="max-lg:px-[1.125rem] max-lg:py-3.5"
+      className="max-lg:px-4.5 max-lg:py-3.5"
     >
       <NoCargo intento={intento} cargando={pendiente} alReintentar={reintentar} />
     </Marco>

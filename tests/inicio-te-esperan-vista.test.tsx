@@ -47,11 +47,10 @@ describe('lo que dice cada tarjeta (spec 5.2)', () => {
     expect(texto({ tipo: 'publicar', cuantos: 3, createdAt: null })).toEqual({ que: 'Hay 3 cambios sin publicar en tu página', renglon: 'Estudio, Equipo o Galería', boton: 'Revisar' });
     expect(texto({ tipo: 'publicar', cuantos: 1, createdAt: null }).que).toBe('Hay 1 cambio sin publicar en tu página');
   });
-  it('la última publicación falló: con cambios, el aviso toma el lugar del renglón; sin cambios, es la tarjeta', () => {
+  it('la última publicación falló: con cambios, el aviso toma el lugar del renglón', () => {
     expect(texto({ tipo: 'publicar', cuantos: 3, fallo: true, createdAt: null })).toEqual({
       que: 'Hay 3 cambios sin publicar en tu página', renglon: 'Estudio, Equipo o Galería', aviso: 'La última vez no se pudo publicar', boton: 'Revisar',
     });
-    expect(texto({ tipo: 'publicar', cuantos: 0, fallo: true, createdAt: null })).toEqual({ que: 'La última vez no se pudo publicar', renglon: 'Puedes intentarlo otra vez', boton: 'Revisar' });
     expect(texto({ tipo: 'publicar', cuantos: 3, createdAt: null }).aviso).toBeUndefined();
   });
   it('no se ha enterado: de qué, y cuándo es la clase (el día solo si no es hoy)', () => {
@@ -94,8 +93,8 @@ describe('la tarjeta de publicar (elección 1 del bloque 9)', () => {
     expect(v({ count: 3 })).toEqual({ tipo: 'publicar', cuantos: 3, createdAt: null });
     expect(v({ count: 3, lastFailed: { numero: 4 } })).toEqual({ tipo: 'publicar', cuantos: 3, fallo: true, createdAt: null });
   });
-  it('falló y ya no quedan cambios: su propia tarjeta; sin falla ni cambios, ninguna', () => {
-    expect(v({ lastFailed: { numero: 4 } })).toEqual({ tipo: 'publicar', cuantos: 0, fallo: true, createdAt: null });
+  it('falló y ya no quedan cambios: ninguna, como sin falla ni cambios (decisión del usuario en el J3)', () => {
+    expect(v({ lastFailed: { numero: 4 } })).toBeNull();
     expect(v({})).toBeNull();
   });
   it('mientras se publica otra vez, la falla de antes no se dice', () => {
@@ -119,13 +118,12 @@ describe('el error dentro de una tarjeta', () => {
 
 describe('una sección que no cargó', () => {
   const error = (seccion: 'ultimo' | 'clases', quien: 'estudio' | 'coach' = 'estudio') =>
-    html(<ErrorDeSeccion seccion={seccion} titulo={seccion === 'clases' ? 'Las clases de hoy' : 'Lo último'} mensaje="Algo salió mal. Intenta de nuevo en un momento." quien={quien} permisos={[]} />);
-  it('siempre «Esta parte no cargó.» y «Intentar de nuevo», sin el texto del servidor', () => {
+    html(<ErrorDeSeccion seccion={seccion} titulo={seccion === 'clases' ? 'Las clases de hoy' : 'Lo último'} quien={quien} permisos={[]} />);
+  it('siempre «Esta parte no cargó.» y «Intentar de nuevo»', () => {
     const h = error('ultimo');
     expect(h).toContain('Esta parte no cargó.');
     expect(h).toContain('Intentar de nuevo');
     expect(h).toContain('role="alert"');
-    expect(h).not.toContain('Algo salió mal');
     expect(h).not.toContain('Ver la semana');
   });
   it('las clases de hoy dejan «Ver la semana» junto al título, también a la coach', () => {
@@ -184,19 +182,21 @@ describe('«Te esperan»', () => {
     expect(h).not.toContain('Estudio, Equipo o Galería');
     expect(h).toContain('aria-label="Revisar: Hay 3 cambios sin publicar en tu página. La última vez no se pudo publicar"');
     // El aviso no lleva `max-lg:hidden` como el renglón: sale también en celular, y a 1024 con el menú abierto.
-    const aviso = h.slice(h.lastIndexOf('<p', h.indexOf('La última vez')), h.indexOf('La última vez'));
-    expect(aviso).not.toMatch(/hidden/);
+    const aviso = h.slice(h.lastIndexOf('<p ', h.indexOf('La última vez')), h.indexOf('La última vez'));
+    expect(aviso).not.toMatch(/class="[^"]*hidden/);
+    // Ya estaba al cargar la página: no llega, nace quieto (si llegara, nacería transparente para entrar suave).
+    expect(aviso).not.toContain('opacity:0');
   });
-  it('falló y ya no quedan cambios: su tarjeta, que cuenta en «Te esperan» y lleva a lo mismo', () => {
+  it('falló y ya no quedan cambios: no sale la falla, ni tarjeta, ni aviso, ni suma al número', () => {
     pub.view = { ...SIN, canPublish: true, lastFailed: { numero: 4 } };
     const h = vista([]);
-    expect(h).not.toContain('Nada te espera');
-    expect(h).toContain(' · 1');
-    expect(h).toContain('aria-label="Revisar: La última vez no se pudo publicar. Puedes intentarlo otra vez"');
-    expect(h).toContain('aria-haspopup="dialog"');
-    expect(h).toContain('href="/panel/publicar"');
-    pub.view = { ...SIN, lastFailed: { numero: 4 } };
-    expect(vista([])).toContain('Nada te espera');
+    expect(h).toContain('Nada te espera');
+    expect(h).not.toContain('La última vez no se pudo publicar');
+    expect(h).not.toContain('Puedes intentarlo otra vez');
+    const conOtra = vista([pausa]);
+    expect(conOtra).toContain(' · 1');
+    expect(conOtra).not.toContain('La última vez no se pudo publicar');
+    expect(conOtra.match(/<li/g)).toHaveLength(1);
   });
   it('en «Ver como» el panel lateral no se abre: «Revisar» va a la pantalla de Publicar en todos los anchos', () => {
     pub.view = { ...SIN, canPublish: true, readOnly: true, count: 2 };

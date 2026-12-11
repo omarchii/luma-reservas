@@ -1,7 +1,6 @@
 import { studioDate } from '@/lib/booking/time';
 import { saludoBase } from '@/lib/equipo/inicio/saludo';
 import type { Tarjeta } from '@/lib/equipo/inicio/te-esperan';
-import { GENERIC_ERROR } from '@/lib/messages';
 import { requireMember } from '@/lib/session';
 import { circulosDe } from '../../inicio/circulos';
 import { ErrorDelDia } from '../../inicio/error-del-dia';
@@ -9,6 +8,7 @@ import { FormaDelDia } from '../../inicio/formas';
 import { HacerAlgo } from '../../inicio/hacer-algo';
 import { ErrorDeSeccion } from '../../inicio/seccion';
 import { ListaTeEsperan, TeEsperan } from '../../inicio/te-esperan';
+import { deLaPublicacion } from '../../inicio/te-esperan-textos';
 import { titulosDeClases } from '../../inicio/titulos';
 import { puertaDelMuestrario } from '../datos';
 import { ClasesDeMuestra } from './clases';
@@ -40,8 +40,9 @@ const conHoja = (hoy: string, now: Date): Tarjeta[] => [
  * mismo, con tres clases que cambiaron). `hojas`: lo mismo, con tres tarjetas cuya hoja ya no aplica; `hojas-armadas`: las
  * hojas de «Te esperan» con datos armados (hojas-armadas.tsx). `numeros` y `sin-seguimiento`: los números con datos armados
  * (numeros-armados.tsx). `celebrar`, `celebrar-una` y `celebrar-muchas`: «Para celebrar hoy», también armado
- * (muestra-celebrar.tsx). `publicar-fallo` y `publicar-fallo-sin`: «Te esperan» con la última publicación fallida, con
- * tres cambios pendientes y sin ninguno (tarjetas de `hojas`; «Revisar» abre lo de siempre). El Inicio no lleva nada de prueba.
+ * (muestra-celebrar.tsx). `publicar-fallo`: «Te esperan» con la última publicación fallida y tres cambios pendientes
+ * (tarjetas de `hojas`; «Revisar» abre lo de siempre). `publicar-fallo-sin`: falló y ya no queda nada que publicar, así que
+ * no sale nada de publicar (decisión del usuario en el J3): las mismas tarjetas, sin la de publicar. El Inicio no lleva nada de prueba.
  *
  * Donde salen «Hacer algo» y «Te esperan», van en el orden del Inicio (dia.tsx; ELECCIONES-P9, vuelta 5): en celular y
  * tableta «Hacer algo» primero, también en el documento; en computadora «Te esperan» a la izquierda y «Hacer algo» a la derecha.
@@ -56,9 +57,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const now = new Date();
   const yo = saludoBase(member.name, now);
   if (estado === 'error') return <ErrorDelDia yo={yo} />;
-  if (estado === 'seccion') return <ErrorDeSeccion seccion="ultimo" titulo="Lo último" mensaje={GENERIC_ERROR} quien="estudio" permisos={permisos} />;
-  if (estado === 'clases') return <ErrorDeSeccion seccion="clases" {...titulosDeClases('estudio')} mensaje={GENERIC_ERROR} quien="estudio" permisos={permisos} />;
-  if (estado === 'te-esperan') return <ErrorDeSeccion seccion="te-esperan" titulo="Te esperan" mensaje={GENERIC_ERROR} quien="estudio" permisos={permisos} />;
+  if (estado === 'seccion') return <ErrorDeSeccion seccion="ultimo" titulo="Lo último" quien="estudio" permisos={permisos} />;
+  if (estado === 'clases') return <ErrorDeSeccion seccion="clases" {...titulosDeClases('estudio')} quien="estudio" permisos={permisos} />;
+  if (estado === 'te-esperan') return <ErrorDeSeccion seccion="te-esperan" titulo="Te esperan" quien="estudio" permisos={permisos} />;
   if (estado === 'hojas-armadas') return <HojasArmadas />;
   if (estado === 'aldia' || estado === 'cambios' || estado === 'hojas' || estado === 'publicar-fallo' || estado === 'publicar-fallo-sin') {
     const hoy = studioDate(now);
@@ -73,7 +74,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         </div>
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">
           {estado === 'publicar-fallo' || estado === 'publicar-fallo-sin' ? (
-            <ListaTeEsperan {...props} publicar={{ tipo: 'publicar', cuantos: estado === 'publicar-fallo' ? 3 : 0, fallo: true, createdAt: null }} />
+            <ListaTeEsperan {...props} publicar={deLaPublicacion({ canPublish: true, count: estado === 'publicar-fallo' ? 3 : 0, lastFailed: { numero: 1 }, running: null })} />
           ) : (
             <TeEsperan {...props} />
           )}
