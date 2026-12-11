@@ -869,6 +869,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       // La acción terminó (el botón ya no dice «Saliendo de la lista…») con la página nueva, que ya no trae esta oferta: la
       // ventana sigue, con el renglón, sin que la siguiente la reemplace a media lectura.
       await expect(ventana(page).getByRole('status').filter({ hasText: YA_TOMADO })).toBeVisible();
+      // D-60: aparece con su efecto (`gc-aparece`).
+      expect(await ventana(page).getByRole('status').filter({ hasText: YA_TOMADO }).evaluate((p) => p.getAnimations().map((a) => (a as CSSAnimation).animationName))).toContain('a-ya-aparece');
       // D-56 (J2): sin reloj, sin «Tomar mi lugar» ni «No lo quiero»; un solo botón, «Ver en Mis clases», con el foco.
       await expect(ventana(page).getByRole('timer')).toHaveCount(0);
       await expect(ventana(page).getByText('para tomarlo')).toHaveCount(0);

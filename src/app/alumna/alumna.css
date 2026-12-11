@@ -64,6 +64,14 @@
   }
 }
 
+/* «Ya tomaste este lugar.» en la ventana del lugar liberado (`gc-aparece` de C1, D-60): aparece subiendo 4 px. */
+@keyframes a-ya-aparece {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
 /* Las piezas suben al entrar a una pantalla. --i es el orden: cada una 80 ms después. */
 @keyframes a-sube {
   from {

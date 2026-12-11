@@ -282,8 +282,16 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
       {/* G24 y D-60 (`.gc-ya-c`): en un renglón, al centro y arriba del botón; palomita de 16 a 6 px del texto, 14 px con peso
           500 y carbón al 70 % (5.03:1 sobre el marfil de la ventana). Se anuncia sin interrumpir: la región `status` está
           siempre para que el lector lea el renglón al aparecer. Vacía va `sr-only` (absoluta: no ocupa lugar ni suma el
-          `gap` de la ventana), sin `display:contents`, que Safari no siempre expone. */}
-      <p role="status" className={yaTomado ? 'flex max-w-full items-start gap-1.5 self-center text-left text-sm leading-[1.4] font-medium text-ink/70' : 'sr-only'}>
+          `gap` de la ventana), sin `display:contents`, que Safari no siempre expone. Aparece como el dibujo (`gc-aparece`:
+          0.25 s, subiendo 4 px, 0.35 s después), sin animarse con «reducir movimiento». */}
+      <p
+        role="status"
+        className={
+          yaTomado
+            ? 'flex max-w-full items-start gap-1.5 self-center text-left text-sm leading-[1.4] font-medium text-ink/70 motion-safe:animate-[a-ya-aparece_0.25s_ease-out_0.35s_both]'
+            : 'sr-only'
+        }
+      >
         {yaTomado ? (
           <>
             <Check aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />
