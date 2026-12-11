@@ -191,25 +191,6 @@
   }
 }
 
-/* El sello de «Reserva confirmada»: la palomita cae girando (`bol-sello` de linea.css). */
-@keyframes a-sello {
-  0% {
-    opacity: 0;
-    transform: scale(2.1) rotate(-14deg);
-  }
-  70% {
-    opacity: 1;
-    transform: scale(0.92) rotate(0);
-  }
-  100% {
-    opacity: 1;
-    transform: none;
-  }
-}
-.a-sello {
-  animation: a-sello 0.55s cubic-bezier(0.2, 1.5, 0.4, 1) 0.55s both;
-}
-
 /* Reserva hecha (D-23, punto 6): el boleto se inclina con el dedo o el cursor y la luz lo sigue (`[data-tilt]` y `.brillo`
    de mas-comp2.css). `--tx` y `--ty` van de -1 a 1 (inclina.ts). Al entrar se mece una vez (`fx-mece`) y la luz pasa
    (`fx-luz`); en celular de 0.75 a 2.05 s, en computadora (`.a-inclina-pc`) de 0.7 a 2.2 s, y al terminar se corta el
@@ -427,7 +408,6 @@
   .a-lnk > span::after {
     transition: none;
   }
-  .a-sello,
   .a-talon,
   .a-rasga-b,
   .a-llena,

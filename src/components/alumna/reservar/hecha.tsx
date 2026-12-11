@@ -22,10 +22,10 @@ import { marcarVisto, visto } from './visto';
 
 const FOTO = { src: '/reservas/fundadoras.webp', alt: 'Dos amigas brindando en el estudio' };
 
-/** La palomita de «Reserva confirmada», que se sella al entrar. */
+/** La palomita de «Reserva confirmada». Ya está puesta al entrar: el efecto es del boleto (D-23, punto 6). */
 function Sello() {
   return (
-    <span aria-hidden className="a-sello grid size-12 shrink-0 place-items-center rounded-full bg-(--sage)">
+    <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-full bg-(--sage)">
       <Check className="size-6" strokeWidth={2} />
     </span>
   );

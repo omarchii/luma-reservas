@@ -95,3 +95,15 @@ describe('el efecto del boleto en celular y tableta (D-23: se inclina, la luz lo
     expect(boleto).not.toMatch(/\ba-luz\b/);
   });
 });
+
+describe('la palomita de «Reserva confirmada»', () => {
+  // El efecto elegido (inclinarse) tomó el lugar de «Se sella: la palomita y un brillo que pasa» (D-22 y D-23): en el
+  // dibujo cerrado la palomita ya está puesta al entrar.
+  it('ya no se sella al entrar', async () => {
+    const html = await pagina();
+    const titulo = html.indexOf('Reserva confirmada');
+    const sello = html.slice(html.lastIndexOf('<span aria-hidden', titulo), titulo);
+    expect(sello).toContain('rounded-full');
+    expect(sello).not.toMatch(/\ba-sello\b/);
+  });
+});
