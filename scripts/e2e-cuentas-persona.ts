@@ -41,7 +41,9 @@ export const SEMILLAS: Semilla[] = [
     { clave: `lalo-${p}`, nombre: `Lalo ${corto(p)}`, puesto: 'coach', estado: 'desactivada' },
     { clave: `sara-${p}`, nombre: `Sara ${corto(p)}`, puesto: 'coach', estado: 'desactivada', nuncaEntro: true },
     { clave: `rocio-${p}`, nombre: `Rocío ${corto(p)}`, puesto: 'coach', estado: 'invitada', nuncaEntro: true },
+    // Abril es de la captura «sin-mandar» y nadie la cambia; a Alba, `usuarios-cuenta.spec.ts` le manda la invitación.
     { clave: `abril-${p}`, nombre: `Abril ${corto(p)}`, puesto: 'coach', estado: 'invitada', nuncaEntro: true, sinMandar: true },
+    { clave: `alba-${p}`, nombre: `Alba ${corto(p)}`, puesto: 'coach', estado: 'invitada', nuncaEntro: true, sinMandar: true },
     { clave: `lupe-${p}`, nombre: `Lupe ${corto(p)}`, puesto: 'coach' },
     { clave: `fer-${p}`, nombre: `Fer ${corto(p)}`, puesto: 'recepcion' },
     { clave: `gala-${p}`, nombre: `Gala ${corto(p)}`, puesto: 'recepcion', mas: ['web.publicar'] },

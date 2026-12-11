@@ -5,10 +5,11 @@ import { verification } from '@/db/schema';
 import { canChangeEmail, pendingEmailChange } from '@/lib/accounts/email-change';
 import { getMember, listLinkableTeamMembers } from '@/lib/accounts/service';
 import { lastSignInLabel } from '@/lib/dates';
-import { getAllRoleTemplates, type Actor } from '@/lib/permissions/service';
+import type { Actor } from '@/lib/permissions/service';
 import { getPhotoStorage } from '@/lib/photos/storage';
-import { listarPuestos, puestoPorClave } from '@/lib/puestos/leer';
+import { puestoPorClave } from '@/lib/puestos/leer';
 import { hasOpenRequest } from '@/lib/team/requests';
+import { listarPuestosUnaVez, plantillasUnaVez } from '../lecturas';
 import { estadoDeCuenta } from '../personas';
 import { cuandoSeMando, opcionesDePuesto, type CuentaVista, type OpcionPuesto } from './cuenta';
 
@@ -25,8 +26,8 @@ export async function leerCuentaPersona(db: DbOrTx, me: Actor, id: string, ahora
   const esSoporte = m.soporte;
   const [puesto, lista, plantillas, fichas, puedeCorreo, porConfirmar, invitaciones, solicitudAbierta] = await Promise.all([
     !esSoporte && m.role ? puestoPorClave(db, m.role) : Promise.resolve(null),
-    listarPuestos(db),
-    getAllRoleTemplates(db),
+    listarPuestosUnaVez(db),
+    plantillasUnaVez(db),
     listLinkableTeamMembers(db, id),
     canChangeEmail(db, me, id),
     pendingEmailChange(db, id),

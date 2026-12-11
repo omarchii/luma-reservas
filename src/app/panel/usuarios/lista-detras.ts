@@ -18,7 +18,10 @@ export function recordarLista(id: string): void {
   }
 }
 
-/** Cómo estaba la lista al tocar a esta persona; null si se llegó por otro lado. */
+/**
+ * Cómo estaba la lista al tocar a esta persona; null si se llegó por otro lado. Solo dura mientras su hoja está abierta
+ * (`guardarMientrasSeVe`): días después, llegar a ella desde el buscador no trae el filtro ni la altura de entonces.
+ */
 export function listaAntesDe(id: string): ListaAntes | null {
   try {
     const l = JSON.parse(sessionStorage.getItem(CLAVE) ?? 'null') as ListaAntes | null;
@@ -28,23 +31,51 @@ export function listaAntesDe(id: string): ListaAntes | null {
   }
 }
 
+/**
+ * Mientras se ve la hoja, lo guardado se queda (recargar con ella abierta no lo pierde: React no limpia al recargar); al
+ * cerrarla o irse a otro lado, se borra. Se vuelve a escribir al montarse por el doble montaje de React en desarrollo.
+ */
+export function guardarMientrasSeVe(antes: ListaAntes | null): () => void {
+  try {
+    if (antes) sessionStorage.setItem(CLAVE, JSON.stringify(antes));
+  } catch {
+    // Sin sessionStorage no hay nada que guardar.
+  }
+  return () => {
+    try {
+      sessionStorage.removeItem(CLAVE);
+    } catch {
+      // Ídem.
+    }
+  };
+}
+
 /** Lo que se ve detrás de la hoja: al cerrarla, es lo que sigue a la vista mientras la lista de verdad llega. */
 type Detras = { filas: FilaPersona[]; puestos: PuestoEnPermisos[]; busqueda: string; alto: number };
 let detras: Detras | null = null;
+/** Cuándo se cerró la hoja hacia Permisos; null mientras sigue abierta. */
+let soltadoEn: number | null = null;
+/** Lo que espera Permisos con lo de detrás. Si no llega (falló), pasado esto ya no se usa: otra entrada no pinta la lista vieja. */
+export const ESPERA_DE_DETRAS_MS = 10_000;
 
-/** Si ya no se va a Permisos (se cerró hacia otro lado), no queda nada. */
+/** Al cerrar la hoja: si ya no se va a Permisos (se cerró hacia otro lado), no queda nada; si sí, empieza a contar. */
 export function soltarSiNoEsPermisos(): void {
   if (window.location.pathname !== PERMISOS_HREF) detras = null;
+  else soltadoEn ??= Date.now();
 }
 
 /** Se pintó detrás de una hoja; regresa su limpieza (para `useLayoutEffect`). */
 export function marcarDetras(d: Detras): () => void {
   detras = d;
+  soltadoEn = null;
   return soltarSiNoEsPermisos;
 }
 
-/** Lo que se veía detrás de la hoja que se acaba de cerrar; null si no se viene de ahí. */
-export const loDeDetras = () => detras;
+/** Lo que se veía detrás de la hoja que se acaba de cerrar; null si no se viene de ahí, o si ya pasó mucho. */
+export function loDeDetras(ahora = Date.now()): Detras | null {
+  if (detras && soltadoEn !== null && ahora - soltadoEn > ESPERA_DE_DETRAS_MS) detras = null;
+  return detras;
+}
 
 /** La lista de verdad ya está: sigue a la altura de la que se veía, y lo de detrás ya no hace falta. */
 export function llegarDeDetras(): void {

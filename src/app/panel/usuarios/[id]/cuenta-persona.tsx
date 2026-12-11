@@ -4,7 +4,7 @@ import { CirclePause, Mail, UserRound } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Avatar } from '@/components/kit/avatar';
 import { Entra } from '@/components/kit/entra';
-import { TITULO_PAGINA } from '@/components/kit/page-head';
+import { PageHead, TITULO_PAGINA } from '@/components/kit/page-head';
 import { Pista } from '@/components/kit/pista';
 import { BotonesHoja, HojaD33 } from '@/components/panel/hoja-d33';
 import { SignoPuesto } from '@/components/panel/puestos/icono-puesto';
@@ -17,7 +17,7 @@ import { accionesDe, type CuentaVista, type OpcionPuesto } from './cuenta';
 import { PasoSuPuesto } from './hoja-su-puesto';
 import { PasoAbierto, PasoCancelar, PasoDatos, PasoDesactivar, PasoFicha } from './hojas-cuenta';
 import { EstadoCuenta } from '../estado-cuenta';
-import { listaAntesDe, marcarDetras } from '../lista-detras';
+import { guardarMientrasSeVe, listaAntesDe, marcarDetras } from '../lista-detras';
 import { textoDeInvitada, type FilaPersona, type PuestoEnPermisos } from '../personas';
 import { VistaPermisos } from '../users-view';
 import { TARJETA } from './piezas';
@@ -33,8 +33,8 @@ type Props = {
   puedeCambiarCorreo: boolean;
   esTuya: boolean;
   puedeVerComo: boolean;
-  /** La lista de Permisos, para lo que se ve detrás de la hoja en celular. */
-  lista: { filas: FilaPersona[]; puestos: PuestoEnPermisos[] };
+  /** La lista de Permisos, para lo que se ve detrás de la hoja en celular; null si no se pudo leer. */
+  lista: { filas: FilaPersona[]; puestos: PuestoEnPermisos[] } | null;
 };
 
 /** Bajo su nombre: su puesto o, si no está activa, su estado (`sub`, p5-v2.js:231). */
@@ -80,12 +80,13 @@ function SinPuesto({ nombre, alAbrir }: { nombre: string; alAbrir: (p: Paso) => 
 }
 
 /** Permisos detrás de la hoja, con su filtro y su altura de cuando se tocó a esta persona; si no se llegó de ahí, desde arriba. */
-function PermisosDetras({ id, filas, puestos }: { id: string } & Props['lista']) {
+function PermisosDetras({ id, filas, puestos }: { id: string } & NonNullable<Props['lista']>) {
   const [antes] = useState(() => listaAntesDe(id));
   const { busqueda, alto } = antes ?? { busqueda: '', alto: 0 };
   useLayoutEffect(() => {
     if (window.scrollY !== alto) window.scrollTo(0, alto); // al recargar; al tocarla, ya está ahí
   }, [alto]);
+  useLayoutEffect(() => guardarMientrasSeVe(antes), [antes]);
   useLayoutEffect(() => marcarDetras({ filas, puestos, busqueda, alto }), [filas, puestos, busqueda, alto]);
   return (
     <div aria-hidden inert>
@@ -175,7 +176,13 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
     return (
       <>
         {/* Detrás de la hoja, Permisos como se dejó: a donde regresa al cerrarla. Solo se mira. */}
-        <PermisosDetras id={cuenta.id} {...lista} />
+        {lista ? (
+          <PermisosDetras id={cuenta.id} {...lista} />
+        ) : (
+          <div aria-hidden inert>
+            <PageHead eyebrow="Ajustes" title="Quién entra al panel" />
+          </div>
+        )}
         <HojaD33
           open={!saliendo}
           onOpenChange={(o) => {

@@ -77,7 +77,8 @@ test.describe('La cuenta de una persona', () => {
   });
 
   test('una invitación que nunca salió: «Falta mandar su invitación», cabe en la lista y en su cuenta, y al mandarla cambia', async ({ page, isMobile }, info) => {
-    const clave = `abril-${info.project.name}`;
+    // Alba y no Abril: Abril es la de la captura «sin-mandar» (capturas-ajustes-persona), y aquí se le manda la invitación.
+    const clave = `alba-${info.project.name}`;
     const FALTA = 'Falta mandar su invitación';
     const enLista = () => page.locator(`[data-persona="${clave}@cuentas.prueba.mx"]:visible`);
     for (const ancho of isMobile ? [390] : [1024, 1280, 1440]) {
@@ -101,14 +102,14 @@ test.describe('La cuenta de una persona', () => {
     await expect(zona.getByText(/mandó/)).toHaveCount(0);
     await revisarAccesibilidad(page);
     await zona.getByRole('button', { name: 'Cancelar la invitación' }).click();
-    const cancelar = page.getByRole('dialog', { name: /^¿Cancelar la invitación de Abril/ });
+    const cancelar = page.getByRole('dialog', { name: /^¿Cancelar la invitación de Alba/ });
     await expect(cancelar.getByText('Todavía no le llega ningún correo.')).toBeVisible();
     await expect(cancelar.getByText(/deja de servir/)).toHaveCount(0);
     await cancelar.getByRole('button', { name: 'No, dejarla' }).click();
 
     await zona.getByRole('button', { name: 'Mandar la invitación', exact: true }).click();
     // La primera vez, sin «otra vez» (el usuario, 2026-12-11).
-    await expect(listo(page, /^Listo\. Le mandamos la invitación a Abril/)).toBeVisible();
+    await expect(listo(page, /^Listo\. Le mandamos la invitación a Alba/)).toBeVisible();
     await expect(zona.getByText(/^Invitación enviada · /)).toBeVisible();
     await expect(zona.getByText(/mandó hoy/)).toBeVisible();
     await expect(zona.getByRole('button', { name: 'Volver a mandar la invitación' })).toBeVisible();
@@ -221,6 +222,7 @@ test.describe('La cuenta de una persona', () => {
     await aPermisos(hoja, true);
     await hoja.getByRole('switch', { disabled: false }).first().click();
     await expect(listo(page, /Rita/).first()).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Regresar a lo de su puesto' })).toBeVisible();
     await contarFaltas(page);
     await hoja.getByRole('button', { name: 'Cerrar', exact: true }).last().click();
     await expect(page).toHaveURL(DIRECCION);
@@ -231,8 +233,7 @@ test.describe('La cuenta de una persona', () => {
     // Quien llega directo (un enlace) también ve la lista detrás, desde arriba y sin filtro, y al cerrar es la que queda.
     await abrir(page, `rita-${info.project.name}`, true);
     await expect(page.locator('[inert] ul[aria-label="Personas del equipo"]')).toBeVisible();
-    // Lo de atrás nunca recibe el foco. (Al llegar al final, la hoja, pieza común, a veces lo deja en el cuerpo de la página y el
-    // siguiente Tab va al encabezado del armazón: es de la hoja, no de esta pantalla.)
+    // La lista de atrás es inerte: el teclado nunca llega a ella (que el Tab no salga de la hoja es la prueba de abajo).
     for (let i = 0; i < 12; i++) {
       await page.keyboard.press('Tab');
       expect(await page.evaluate(() => !!document.activeElement?.closest('main [inert]')), `Tab ${i + 1}`).toBe(false);
@@ -242,6 +243,43 @@ test.describe('La cuenta de una persona', () => {
     await expect(page).toHaveURL(/\/panel\/usuarios$/);
     await expect(persona).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as { faltas: number }).faltas), 'directo, la lista tampoco desapareció').toBe(0);
+
+    // Rita se queda como estaba: lo de su puesto.
+    const otraVez = await abrir(page, `rita-${info.project.name}`, true);
+    await aPermisos(otraVez, true);
+    await otraVez.getByRole('button', { name: 'Regresar a lo de su puesto' }).click();
+    await expect(otraVez.getByRole('button', { name: 'Regresar a lo de su puesto' })).toHaveCount(0);
+  });
+
+  // La hoja (`components/kit/sheet.tsx`, el diálogo de Base UI) deja salir el foco: abierta directo, tras su último botón
+  // («Cerrar») el Tab cae en un guardián de foco que queda fuera del diálogo, luego en el cuerpo y de ahí en el armazón
+  // («Saltar al contenido», el menú); a veces regresa a la hoja. Pasó 6 de 6 veces en una prueba de diagnóstico (2026-12-11).
+  // El arreglo es de la pieza común, no de esta pantalla: queda pendiente.
+  test.fixme('celular: el Tab da vueltas dentro de la hoja y nunca sale de ella', async ({ page, isMobile }, info) => {
+    test.skip(!isMobile, 'En computadora es una página');
+    await abrir(page, `rita-${info.project.name}`, true);
+    await expect(page.getByRole('dialog').getByRole('heading', { level: 2 })).toBeFocused();
+    for (let i = 0; i < 14; i++) {
+      await page.keyboard.press('Tab');
+      expect(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]')), `Tab ${i + 1}`).toBe(true);
+    }
+  });
+
+  test('computadora: con la lista bajada, abrir a alguien deja su nombre a la vista', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'En celular es una hoja encima de la lista, a su altura');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await visit(page, '/panel/usuarios');
+    await sinHuesos(page);
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(250);
+    // Alguien de la tabla que ya está a la vista, sin moverla.
+    const correo = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('[role="table"] [data-persona]')].find((f) => f.getBoundingClientRect().top > 400 && f.getBoundingClientRect().bottom < 760)!.dataset.persona!,
+    );
+    const fila = page.locator(`[role="table"] [data-persona="${correo}"]`);
+    const nombre = (await fila.locator('b span').first().textContent())!;
+    await fila.getByRole('link').click();
+    await expect(page.getByRole('main').getByRole('heading', { level: 1, name: nombre })).toBeInViewport({ ratio: 1 });
   });
 
   test('los interruptores de verdad: con el ratón y con el teclado, y «N de M» y «N permisos» cambian', async ({ page, isMobile }, info) => {

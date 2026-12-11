@@ -12,8 +12,9 @@ export default async function PersonaPage({ params }: { params: Promise<{ id: st
   const { real, viewed } = await requirePanelSession(); // cada página verifica; el layout no basta
   const me = viewed ?? real;
   if (!can(me, 'cuentas.gestionar')) return <NoAccess />;
-  // La lista va detrás de la hoja en celular; el servidor no sabe el ancho, y son tres lecturas cortas a la vez que las de la cuenta.
-  const [datos, lista] = await Promise.all([leerCuentaPersona(db, me, id), leerListaPermisos(db, me.id)]);
+  // La lista va detrás de la hoja en celular; el servidor no sabe el ancho. Los puestos y sus plantillas se leen una vez para
+  // las dos (`lecturas.ts`). Si la lista falla, la cuenta se ve igual y detrás solo va el título de Permisos.
+  const [datos, lista] = await Promise.all([leerCuentaPersona(db, me, id), leerListaPermisos(db, me.id).catch(() => null)]);
   if (!datos) notFound();
   const esTuya = id === me.id;
   return (

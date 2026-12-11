@@ -37,9 +37,9 @@ const LISTA = {
   puestos: [{ clave: 'recepcion', nombre: 'Recepción', deSiempre: true, orden: 1, creadoAt: '2026-01-01T00:00:00.000Z', permisos: RECEPCION }],
   filas: [{ id: 'u2', nombre: 'Lupita', correo: 'lupita@prueba.mx', foto: null, esTuya: false, puesto: 'recepcion', puestoNombre: 'Recepción', quePuede: '', entro: '', estado: 'activa' as const, invitacionMandada: false }],
 };
-function pinta(c: Partial<CuentaVista>, o: { esTuya?: boolean; puedeVerComo?: boolean } = {}) {
+function pinta(c: Partial<CuentaVista>, o: { esTuya?: boolean; puedeVerComo?: boolean; sinLista?: boolean } = {}) {
   return renderToStaticMarkup(
-    <CuentaPersona lista={LISTA} cuenta={{ ...DANI, ...c }} puestos={[]} fichas={[]} solicitudAbierta={false} puedeCambiarCorreo esTuya={o.esTuya ?? false} puedeVerComo={o.puedeVerComo ?? true} />,
+    <CuentaPersona lista={o.sinLista ? null : LISTA} cuenta={{ ...DANI, ...c }} puestos={[]} fichas={[]} solicitudAbierta={false} puedeCambiarCorreo esTuya={o.esTuya ?? false} puedeVerComo={o.puedeVerComo ?? true} />,
   );
 }
 
@@ -162,6 +162,12 @@ describe('en celular: una hoja con la pista', () => {
     expect(detras).toMatch(/^<div aria-hidden="true" inert=""/);
     expect(detras).toContain('Lupita');
     expect(detras).not.toMatch(/class="[^"]*\brise\b/);
+  });
+  it('si la lista no se pudo leer, la cuenta se ve igual y detrás solo va el título de Permisos', () => {
+    const html = pinta({}, { sinLista: true });
+    expect(html).toMatch(/<div aria-hidden="true" inert="">.*Quién entra al panel/);
+    expect(html).not.toContain('Personas del equipo');
+    expect(html).toContain('Permisos · 11');
   });
   it('en computadora la lista no va detrás de nada', () => {
     pantalla.pc = true;
