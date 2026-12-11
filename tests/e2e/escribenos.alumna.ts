@@ -89,6 +89,13 @@ test.describe('con cuenta', () => {
     }
   });
 
+  // Parte G de la 4c (11): el ícono de cambiar va como `cambio` de la línea, la flecha de arriba a la derecha.
+  test('«Cambiar o cancelar una clase» con las flechas al derecho', async ({ page }) => {
+    await visit(page, '/cuenta/escribenos');
+    const tema = page.getByRole('button', { name: /^Cambiar o cancelar una clase/ });
+    await expect(tema.locator('svg.lucide-arrow-right-left')).toHaveCount(1);
+  });
+
   test('en celular: regresar a Cuenta y, abajo, «¿Prefieres llamar?» con el número sin lada', async ({ page }) => {
     test.skip(esComputadora(page), 'En computadora el teléfono va en la columna del estudio');
     await visit(page, '/cuenta/escribenos');

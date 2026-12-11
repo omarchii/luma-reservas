@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeftRight, Users } from 'lucide-react';
+import { ArrowRightLeft, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useAvisoAlVolver } from '@/components/alumna/aviso-al-volver';
@@ -103,7 +103,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
                 de la lista de espera (2e-espera) solo si está en alguna. */}
             <ul className="flex flex-col border-y border-(--a-hair)">
               <li className="flex items-start gap-3 py-3 text-sm leading-[1.4] text-(--a-txt2)">
-                <ArrowLeftRight aria-hidden className="mt-px size-[18px] shrink-0 text-ink" />
+                <ArrowRightLeft aria-hidden className="mt-px size-[18px] shrink-0 text-ink" />
                 {notaCambia(h)}
               </li>
               {mis.espera.length > 0 ? (
