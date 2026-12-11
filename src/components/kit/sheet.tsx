@@ -92,7 +92,8 @@ export function Sheet({ open, onOpenChange, title, eyebrow, description, childre
               <X className="size-5" aria-hidden />
             </Dialog.Close>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-1 pb-7 lg:px-8">{children}</div>
+          {/* Con los botones fijos (`CuerpoHojaD33`), el espacio de abajo lo ponen ellos: así quedan pegados a la orilla. */}
+          <div data-desplaza="" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-1 pb-7 has-[[data-botones=fijos]]:pb-0 lg:px-8">{children}</div>
           {footer ? (
             <div className="flex shrink-0 gap-2.5 border-t border-border bg-background px-6 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] *:flex-1 lg:justify-end lg:rounded-b-[1.5rem] lg:px-8 lg:pt-4 lg:pb-7 lg:*:flex-none">
               {footer}

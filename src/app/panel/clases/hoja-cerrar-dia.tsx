@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, CalendarX2, Clock, Lock, LockOpen, RefreshCw, Users } from 'lucide-react';
+import { Bell, CalendarX, Clock, Lock, LockOpen, RefreshCw, Users } from 'lucide-react';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Pista } from '@/components/kit/pista';
@@ -166,25 +166,23 @@ export function PreguntaCerrar({ dia, leidas, guardado }: { dia: string; leidas:
           : []),
       ]}
       error={error}
+      // Junto a los botones: en el dibujo va debajo de los renglones, o del error si falló (p1-linea.js:355-356).
+      sobreBotones={pasa.avisadas > 0 ? <CampoMensaje etiqueta="Qué les decimos" valor={mensaje} alCambiar={setMensaje} soloLectura={fija} /> : null}
       botones={
-        <>
-          {/* Junto a los botones: en el dibujo va debajo de los renglones, o del error si falló (p1-linea.js:355-356). */}
-          {pasa.avisadas > 0 ? <CampoMensaje etiqueta="Qué les decimos" valor={mensaje} alCambiar={setMensaje} soloLectura={fija} /> : null}
-          <BotonesHoja
-            principal={
-              // Carbón, como el dibujo (decidido por el usuario, duda 18), aunque la spec 3 pida lo irreversible en #a23b2d.
-              <Button onClick={cerrar} loading={guardando}>
-                {guardando ? 'Cerrando…' : botonCerrar(parte)}
-              </Button>
-            }
-            secundario={
-              // Mientras guarda, apagado: ya no lo deja abierto.
-              <Button variant="outline" onClick={guardado.cerrar} disabled={guardando}>
-                No, dejarlo abierto
-              </Button>
-            }
-          />
-        </>
+        <BotonesHoja
+          principal={
+            // Carbón, como el dibujo (decidido por el usuario, duda 18), aunque la spec 3 pida lo irreversible en #a23b2d.
+            <Button onClick={cerrar} loading={guardando}>
+              {guardando ? 'Cerrando…' : botonCerrar(parte)}
+            </Button>
+          }
+          secundario={
+            // Mientras guarda, apagado: ya no lo deja abierto.
+            <Button variant="outline" onClick={guardado.cerrar} disabled={guardando}>
+              No, dejarlo abierto
+            </Button>
+          }
+        />
       }
     >
       {partes.length > 1 ? (
@@ -202,7 +200,7 @@ export function PreguntaCerrar({ dia, leidas, guardado }: { dia: string; leidas:
       ) : null}
       <DiaDibujado clases={clases} cerradas={ids} ahora={ahora} />
       <NumerosGrandes enFila>
-        <NumeroGrande valor={pasa.clases} etiqueta={pasa.clases === 1 ? 'clase se cancela' : 'clases se cancelan'} icono={<CalendarX2 />} />
+        <NumeroGrande valor={pasa.clases} etiqueta={pasa.clases === 1 ? 'clase se cancela' : 'clases se cancelan'} icono={<CalendarX />} />
         {pasa.recuperan > 0 ? (
           <NumeroGrande valor={pasa.recuperan} etiqueta={pasa.recuperan === 1 ? 'alumna recupera su clase' : 'alumnas recuperan su clase'} icono={<RefreshCw />} />
         ) : (
