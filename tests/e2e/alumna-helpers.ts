@@ -178,6 +178,27 @@ export async function lugarDelAviso(page: Page): Promise<{ top: number; ancho: n
   });
 }
 
+/** La letra más grande del aparato o del navegador: el tamaño base al 150 %. */
+export const letraGrande = (page: Page) => page.addStyleTag({ content: 'html{font-size:150%!important}' });
+
+/** Las palabras de esa pieza que quedaron partidas en dos renglones (no cuentan las que solo lee el lector de pantalla). */
+export const palabrasPartidas = (pieza: Locator) =>
+  pieza.evaluate((caja) => {
+    const textos = document.createTreeWalker(caja, NodeFilter.SHOW_TEXT);
+    const partidas: string[] = [];
+    while (textos.nextNode()) {
+      const n = textos.currentNode as Text;
+      if (n.parentElement!.getBoundingClientRect().width <= 1) continue;
+      for (const m of n.data.matchAll(/\S+/g)) {
+        const r = document.createRange();
+        r.setStart(n, m.index);
+        r.setEnd(n, m.index + m[0].length);
+        if (new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size > 1) partidas.push(m[0]);
+      }
+    }
+    return partidas;
+  });
+
 /**
  * H15: el aire entre el aviso de un botón que falló y los botones de junto (como `mide-errores.cjs` del diseño).
  * `arriba`: del botón de antes al aviso; `abajo`: del aviso al botón de después. null si junto no hay botón.

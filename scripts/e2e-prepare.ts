@@ -528,7 +528,7 @@ async function main() {
       // Tarea 17: lo que faltaba probar de punta a punta.
       // `cambiasigue-<ancho>`: un paquete de 8 que vence en 2 días con una clase el primer día (una propia, a la 1:37 PM: a más de
       // 6 horas y sin llenar ninguna del horario) y uno de 12 en fila: al cambiarse a una clase de cuando ya corre el de la fila,
-      // «Se toma de tu siguiente paquete.». Los estados de Congelar (los dos anchos, solo miran): `congela-revision`, `-aceptada` (todavía
+      // «Se toma de tu siguiente paquete.». Los estados de Congelar (los dos anchos, solo miran): `congela-revision` (de 12), `-aceptada` (todavía
       // sin empezar), `-nosepudo` (con nota), `-usada` (quitada antes de empezar), `-fila` (uno de 8 y uno de 12 en fila;
       // también mira Mis clases y un `?paquete=` que no es suyo) y `-vence` (vence en 2 o 3 días, nunca el último del mes:
       // el día siguiente se ve en el calendario de computadora y al tocarlo sale el aviso del vencimiento). `tuclase-ocupa-<ancho>`
@@ -537,6 +537,7 @@ async function main() {
       // primero y va arriba); el «Congelar» de cada tarjeta de Mis clases abre el suyo. La prueba de E5 (paquetes.alumna.ts)
       // pide una solicitud para el de 8 y la retira al terminar: la cuenta queda como empezó.
       {
+        const { cancelBooking } = await import('../src/lib/booking/cancel');
         const { liftFreeze, requestFreeze, resolveFreeze } = await import('../src/lib/booking/freeze');
         const { diaLargo } = await import('../src/lib/alumna/calendario-pausa');
         const { vencePausaTexto } = await import('../src/lib/alumna/mis-clases-textos');
@@ -562,13 +563,16 @@ async function main() {
           const b = await book(db, alumnaDe(id), { studentId: id, classId: await delDia(fechas[4 + i], 'ultima') }, ahora);
           tuClase[ancho] = { ocupado: b.reformerId };
         }
-        const conPausa = async (nombre: string, empieza = 3) => {
+        const conPausa = async (nombre: string, typeKey = '8') => {
           const id = await nueva2d(`congela-${nombre}@prueba.mx`, 'Sofía');
-          const packageId = await grantPackage(db, sistema, { studentId: id, typeKey: '8' }, ahora);
-          const { requestId } = await requestFreeze(db, alumnaDe(id), { studentId: id, packageId, fromDate: addDays(hoy, empieza), toDate: addDays(hoy, empieza + 4), reason: 'viaje' }, ahora);
+          const packageId = await grantPackage(db, sistema, { studentId: id, typeKey }, ahora);
+          const { requestId } = await requestFreeze(db, alumnaDe(id), { studentId: id, packageId, fromDate: addDays(hoy, 3), toDate: addDays(hoy, 7), reason: 'viaje' }, ahora);
           return { id, packageId, requestId };
         };
-        const revision = await conPausa('revision');
+        const revision = await conPausa('revision', '12');
+        // Reservó y canceló a tiempo (le quedan las 12): «… · regresó a tu paquete» en Ver movimientos (paquetes.alumna.ts).
+        const { bookingId: cancelada } = await book(db, alumnaDe(revision.id), { studentId: revision.id, classId: claseSigue.id }, ahora);
+        await cancelBooking(db, alumnaDe(revision.id), { studentId: revision.id, bookingId: cancelada, expected: 'a_tiempo' }, ahora);
         const aceptada = await conPausa('aceptada');
         await resolveFreeze(db, sistema, { requestId: aceptada.requestId, accept: true }, ahora);
         const noSePudo = await conPausa('nosepudo');

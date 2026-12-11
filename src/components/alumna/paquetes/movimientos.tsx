@@ -13,8 +13,20 @@ import { cn } from '@/lib/utils';
 const ICONO: Record<IconoMov, LucideIcon> = { paquete: Layers2, reserva: Calendar, regreso: ArrowLeftRight, tarde: Clock, pausa: Copo, ajuste: SlidersHorizontal, cambio: ArrowLeftRight };
 const MAX = 5;
 
-/** El « · » no abre renglón y lo que le sigue no se parte: nada de «dic» solo abajo. */
-const junto = (detalle: string) => detalle.replace(/ · ([^·]*)$/, (_, z: string) => `\u00a0· ${z.replaceAll(' ', '\u00a0')}`);
+/**
+ * «Sáb 21 nov, 8:00 AM · regresó a tu paquete»: el « · » no abre renglón y lo que le sigue baja entero (nada de «dic» solo
+ * abajo); con la letra grande, si ni así cabe, se parte por palabras.
+ */
+function Detalle({ texto }: { texto: string }) {
+  const corte = texto.lastIndexOf(' · ');
+  if (corte < 0) return texto;
+  return (
+    <>
+      {`${texto.slice(0, corte)}\u00a0· `}
+      <span className="inline-block">{texto.slice(corte + 3)}</span>
+    </>
+  );
+}
 
 function Fila({ f, foco }: { f: FilaMov; foco?: React.Ref<HTMLLIElement> }) {
   const Icon = ICONO[f.icono];
@@ -26,7 +38,7 @@ function Fila({ f, foco }: { f: FilaMov; foco?: React.Ref<HTMLLIElement> }) {
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <b className="font-medium text-balance">{f.titulo}</b>
-        {f.detalle ? <span className="text-sm [overflow-wrap:anywhere] text-(--a-txt2)">{junto(f.detalle)}</span> : null}
+        {f.detalle ? <span className="text-sm [overflow-wrap:anywhere] text-(--a-txt2)"><Detalle texto={f.detalle} /></span> : null}
       </span>
       <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
         {f.delta !== null ? (
