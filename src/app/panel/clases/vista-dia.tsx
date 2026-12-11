@@ -63,7 +63,11 @@ const TOQUE =
 /** Al pasar el ratón, una clase sube 2 con sombra (`d-fx`, libre-d.css:539). */
 const SUBE = 'lg:hover:-translate-y-0.5 lg:hover:shadow-[var(--sh-card),0_16px_30px_-20px_rgb(70_48_24/.45)] motion-reduce:lg:hover:translate-y-0';
 
-/** Una liga que navega con lo de Clases (`ir`, `abrirClase`); con Ctrl, ⌘, Mayús o el botón de en medio, otra pestaña. */
+/**
+ * Una liga que navega con lo de Clases (`ir`, `abrirClase`); con Ctrl, ⌘, Mayús o el botón de en medio, otra pestaña. Va en
+ * `onClickCapture`, como `alTocarMiga`: con la nota a medias, `PreguntaAlSalir` detendría el clic y haría push a la liga; así
+ * preguntan `ir` y `abrirClase` con la misma hoja y, al confirmar, se va por ellas (sin una entrada de más en Atrás).
+ */
 const alTocar = (hacer: () => void) => (e: MouseEvent<HTMLAnchorElement>) => {
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
   e.preventDefault();
@@ -85,8 +89,10 @@ export function VistaDia({ dia, clases, error, claseAbierta }: VistaDiaProps) {
   const puedeAbrir = permisos.has('clases.abrir') && permisos.has('clases.ver_todas') && estado !== 'pasado';
   const aLaVista = clases ? clasesALaVista(clases) : [];
   const enPie = aLaVista.some((c) => c.status === 'programada');
+  const porEmpezar = laQueSigue(aLaVista, ahora);
   const cierre = clases ? cierreDelDia(clases) : null;
-  const puedeCerrar = !yendoA && !error && enPie && cierre !== 'dia' && estado !== 'pasado' && permisos.has('clases.cancelar') && !esCoach;
+  // Solo si queda una por empezar: las demás no se cancelan (`closeDay`: «Ese día ya no tiene clases por cancelar.»).
+  const puedeCerrar = !yendoA && !error && porEmpezar !== null && cierre !== 'dia' && estado !== 'pasado' && permisos.has('clases.cancelar') && !esCoach;
 
   const cerrarDia = puedeCerrar && (
     <Button variant="link" className="gap-1.5" aria-haspopup="dialog" onClick={() => abrir({ tipo: 'cerrar-dia', dia })}>
@@ -99,14 +105,14 @@ export function VistaDia({ dia, clases, error, claseAbierta }: VistaDiaProps) {
       {/* Computadora: qué semana es, el día, «Día | Semana» y los siete días (p3). En celular los pone `DiasCelular` (B4). */}
       <div className="hidden flex-col gap-4 lg:flex">
         <PageHead eyebrow={rangoDeSemana(lunes)} title={diaDeLaClase(viendo, ventana.hoy)} actions={cerrarDia || undefined} />
-        <Pista label="Ver por" options={DIA_Y_SEMANA} value="dia" onChange={(v) => v === 'semana' && ir({ vista: 'semana', semana: lunes })} className="self-start" />
+        <Pista label="Ver por" selectOnFocus={false} options={DIA_Y_SEMANA} value="dia" onChange={(v) => v === 'semana' && ir({ vista: 'semana', semana: lunes })} className="self-start" />
         <nav aria-label="Días de esta semana" className="grid grid-cols-7 gap-2.5">
           {Array.from({ length: 7 }, (_, i) => addDays(lunes, i)).map((f) => (
             <Link
               key={f}
               href={hrefClases({ dia: f })}
               scroll={false}
-              onClick={alTocar(() => f !== viendo && ir({ dia: f }))}
+              onClickCapture={alTocar(() => f !== viendo && ir({ dia: f }))}
               aria-current={f === viendo ? 'date' : undefined}
               aria-label={`${nombreDelDia(f)} ${Number(f.slice(8))}${f === ventana.hoy ? ', hoy' : ''}`}
               className={cn(
@@ -162,7 +168,7 @@ export function VistaDia({ dia, clases, error, claseAbierta }: VistaDiaProps) {
           esCoach={esCoach}
           puedeAbrir={puedeAbrir}
           claseAbierta={claseAbierta}
-          sigue={estado === 'hoy' ? laQueSigue(aLaVista, ahora) : null}
+          sigue={estado === 'hoy' ? porEmpezar : null}
           cerrarDia={cerrarDia}
         />
       )}
@@ -379,7 +385,7 @@ function LaQueSigue({ clase: c, esCoach, abierta }: { clase: ClaseEquipo; esCoac
     <Link
       href={hrefClases({ dia: c.localDate, clase: c.id })}
       scroll={false}
-      onClick={alTocar(() => abrirClase(c.id))}
+      onClickCapture={alTocar(() => abrirClase(c.id))}
       aria-current={abierta ? 'true' : undefined}
       aria-label={`La que sigue: ${timeLabel(c.time)}, ${quien}${queda ? `, ${queda}` : ''}${cuando.punto ? `, ${cuando.texto.toLowerCase()}` : ''}`}
       className={cn(
@@ -421,9 +427,7 @@ function LaQueSigue({ clase: c, esCoach, abierta }: { clase: ClaseEquipo; esCoac
 function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEquipo; estado: EstadoDelDia; esCoach: boolean; abierta: boolean }) {
   const { abrirClase, ahora } = useContextoDeClases();
   const cancelada = c.status === 'cancelada';
-  // Si el servidor ya la dio por terminada, eso manda, aunque el reloj del aparato vaya atrás.
-  const cuando =
-    estado !== 'hoy' || cancelada ? null : c.terminada ? { texto: 'Ya terminó', punto: true } : c.startsAt.getTime() <= ahora.getTime() ? cuandoEmpieza(c, ahora, 'celular') : null;
+  const cuando = estado !== 'hoy' || cancelada ? null : c.terminada || c.startsAt.getTime() <= ahora.getTime() ? cuandoEmpieza(c, ahora, 'celular') : null;
   const lugares = etiquetaDeLugares(c, estado, esCoach);
   const queda = quedanDeClase(c, estado);
   // A la coach, sus alumnas en lugar de su propio nombre; de una cancelada no queda nadie que contar.
@@ -443,7 +447,7 @@ function TarjetaClase({ clase: c, estado, esCoach, abierta }: { clase: ClaseEqui
     <Link
       href={hrefClases({ dia: c.localDate, clase: c.id })}
       scroll={false}
-      onClick={alTocar(() => abrirClase(c.id))}
+      onClickCapture={alTocar(() => abrirClase(c.id))}
       aria-current={abierta ? 'true' : undefined}
       aria-label={[timeLabel(c.time), quien, cancelada ? 'Cancelada' : !esCoach && lugares, cuando?.texto].filter(Boolean).join(', ')}
       className={cn(TOQUE, 'block h-full rounded-[1.5rem] @min-[34rem]/dia:rounded-[1.25rem]', abierta ? 'bg-arena' : cn('bg-card shadow-card', SUBE))}

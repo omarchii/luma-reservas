@@ -113,6 +113,9 @@ export function alTocarMiga(hija: HijaAbierta | null, i: number) {
   };
 }
 
+/** Marca lo que recibe el foco al abrirse la hija donde toma el lugar de la pantalla (en Clases, la hora: `useDondeIba`). */
+export const FOCO_HIJA = 'data-foco-hija';
+
 /** Base UI marca así la hoja o la confirmación mientras se va. */
 export const HOJA_QUE_SE_VA = '[role="dialog"][data-closed],[role="alertdialog"][data-closed]';
 
@@ -153,7 +156,8 @@ function useFocoAlCerrar(hija: HijaAbierta | null, provisional: HijaAbierta | nu
     if (hija) {
       const activo = document.activeElement;
       if (!habia) abrio.current = null;
-      if (activo instanceof HTMLElement && activo !== document.body) abrio.current = activo;
+      // El encabezado de la hija no la abrió: si cambian sus migas con el foco ahí, se queda la que la abrió.
+      if (activo instanceof HTMLElement && activo !== document.body && !activo.hasAttribute(FOCO_HIJA)) abrio.current = activo;
     } else {
       // Si nadie la cerró (la dirección la sigue trayendo), no se regresa a lo que la abrió: al contenido.
       if (pierdeElFoco({ habia, eraSuya, hija, provisional })) enfocarAlCerrar(document, provisional ? null : abrio.current);

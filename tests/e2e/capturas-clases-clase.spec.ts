@@ -58,6 +58,7 @@ test.describe('una clase · coach', () => {
     const d = datosClases();
     await foto(page, info, enClases({ dia: d.lista.dia, clase: d.lista.id }), 'clase-coach');
     await foto(page, info, enClases({ dia: d.lista.dia, clase: d.lista.id }), 'clase-coach-mas-grande', 'mas-grande');
+    await foto(page, info, enClases({ dia: d.terminada.dia, clase: d.terminada.id }), 'clase-coach-terminada');
     for (const ancho of anchosDe(info)) {
       await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
       await visit(page, enClases({ dia: d.lista.dia, clase: d.lista.id }));

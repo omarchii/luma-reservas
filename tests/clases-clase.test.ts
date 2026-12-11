@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { studioInstant } from '@/lib/booking/time';
-import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, senasDe, textoDeSalud } from '@/lib/panel/clases/clase';
+import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, notaCambiada, senasDe, textoDeSalud } from '@/lib/panel/clases/clase';
 
 const a = (hora: string) => studioInstant('2026-12-09', hora);
 
@@ -20,6 +20,21 @@ describe('la cabecera y la lista de una clase', () => {
     expect(cuandoEmpieza(c, a('08:05'), 'celular')).toEqual({ texto: 'En clase', punto: true });
     expect(cuandoEmpieza(c, a('09:00'), 'celular')).toEqual({ texto: 'Ya terminó', punto: true });
     expect(cuandoEmpieza(c, a('06:00'), 'celular')).toEqual({ texto: 'En la mañana', punto: false });
+  });
+  it('si el servidor ya la dio por terminada, eso manda sobre el reloj del aparato (que puede ir atrás)', () => {
+    for (const en of ['celular', 'computadora'] as const) expect(cuandoEmpieza({ ...c, terminada: true }, a('08:45'), en)).toEqual({ texto: 'Ya terminó', punto: true });
+  });
+  it('con la clase terminada, sin falta es «Llegó», como la cuenta el día (decisión 10), aunque el reloj aún no la cierre', () => {
+    expect(marcaDe({ status: 'reservada', attendance: null }, true)).toBe('llego');
+    expect(marcaDe({ status: 'reservada', attendance: 'falta' }, true)).toBe('falta');
+    expect(marcaDe({ status: 'falta', attendance: null }, true)).toBe('falta');
+  });
+  it('la nota cambió si dice otra cosa, no por un espacio de más', () => {
+    expect(notaCambiada('Clara llega tarde', 'Clara llega tarde')).toBe(false);
+    expect(notaCambiada('Clara llega tarde ', 'Clara llega tarde')).toBe(false);
+    expect(notaCambiada('  ', null)).toBe(false);
+    expect(notaCambiada('Clara', null)).toBe(true);
+    expect(notaCambiada('', 'Clara llega tarde')).toBe(true);
   });
   it('el nombre corto y la marca de la lista', () => {
     expect(nombreCorto({ name: 'Clara', lastName: 'Clases' })).toBe('Clara C.');
