@@ -16,6 +16,7 @@ describe('la frase', () => {
   });
   it('sin clases, después de la última y sin «llena»', () => {
     expect(fraseSaludo({ clases: 0, tomados: 0, cupo: 0, sigue: null }, 'estudio', 'pc')).toBe('Hoy no hay clases.');
+    for (const ancho of ['cel', 'pc'] as const) expect(fraseSaludo({ clases: 0, tomados: 0, cupo: 0, sigue: null }, 'coach', ancho)).toBe('Hoy no das clases.');
     expect(fraseSaludo({ ...dia, sigue: null }, 'estudio', 'pc')).toBe('Hoy hay 6 clases y van 22 de 30 lugares.');
     expect(fraseSaludo({ ...dia, clases: 1, sigue: { ...dia.sigue, llena: false } }, 'estudio', 'pc')).toBe('Hoy hay 1 clase y van 22 de 30 lugares. Sigue Mary Tere a las 9:00 AM.');
   });

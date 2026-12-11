@@ -11,6 +11,7 @@ import { ErrorDeSeccion } from '../../inicio/seccion';
 import { TeEsperan } from '../../inicio/te-esperan';
 import { titulosDeClases } from '../../inicio/titulos';
 import { puertaDelMuestrario } from '../datos';
+import { ClasesDeMuestra } from './clases';
 import { MuestraCelebrar } from './muestra-celebrar';
 import { NumerosArmados } from './numeros-armados';
 
@@ -32,7 +33,9 @@ const cambios = (hoy: string, now: Date): Tarjeta[] =>
  */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await puertaDelMuestrario();
-  const { estado } = await searchParams;
+  const { estado, quien, que } = await searchParams;
+  // Las clases de hoy y la semana de la coach, a la hora del dibujo (clases.tsx).
+  if (estado === 'hoy') return <ClasesDeMuestra quien={quien === 'coach' ? 'coach' : 'estudio'} que={que} />;
   const member = await requireMember();
   const permisos = [...member.permissions];
   const now = new Date();
