@@ -117,7 +117,9 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
     if (estadoAntes.current === deEstado) return;
     estadoAntes.current = deEstado;
     const t = setTimeout(() => {
-      if (document.activeElement && document.activeElement !== document.body) return;
+      const a = document.activeElement;
+      // En celular, al irse el botón, el foco cae en la hoja misma: también se perdió.
+      if (a && a !== document.body && !a.matches('[role="dialog"]')) return;
       document.querySelector<HTMLElement>('[id^="accion-"]')?.focus();
     }, 400); // lo que tarda en irse la hoja que preguntó
     return () => clearTimeout(t);
@@ -138,7 +140,7 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
     : p === 'desactivar' ? <PasoDesactivar {...base} />
     : p === 'cancelar' ? <PasoCancelar {...base} />
     : p === 'puesto' ? (
-      <PasoSuPuesto id={cuenta.id} persona={base.cuenta.nombre} puestoDeHoy={base.cuenta.puesto?.clave ?? null} puestos={puestos} pc={pc === true} alCerrar={cerrar} guardar={guardarPuesto} />
+      <PasoSuPuesto persona={base.cuenta.nombre} puestoDeHoy={base.cuenta.puesto?.clave ?? null} puestos={puestos} pc={pc === true} alCerrar={cerrar} guardar={guardarPuesto} />
     ) : null;
 
   const suPuesto = cuenta.esSoporte ? SOPORTE_NOMBRE : (cuenta.puesto?.nombre ?? SIN_PUESTO_NOMBRE);
