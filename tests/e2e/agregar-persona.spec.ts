@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { COACH, DUENA, revisarAccesibilidad, visit } from './helpers';
-import { crearPuestoConPantalla, nuevaCon, quitarPuestoConPantalla, unico } from './puestos-comun';
+import { cancelarInvitacion, crearPuestoConPantalla, nuevaCon, quitarPuestoConPantalla, sacarDeSuPuesto, unico } from './puestos-comun';
 
 // Agregar persona (plan de Ajustes, B6; spec parte 1, sección 9). Lo que escribe en la base va solo en computadora.
 const NUEVA = '/panel/usuarios/nueva';
@@ -119,6 +119,8 @@ test.describe('con Gerencia', () => {
     await page.getByRole('button', { name: 'Mandar invitación' }).click();
     await expect(page).toHaveURL(CUENTA_RE);
     await expect(page.getByText(`Invitación enviada a ${correo}.`, { exact: false })).toBeVisible();
+    await sacarDeSuPuesto(page, new URL(page.url()).pathname, 'Sofi');
+    await quitarPuestoConPantalla(page, clave);
   });
 
   test('lo que falta se dice en su campo, sin mandar nada; el error se quita al escribir', async ({ page }) => {
@@ -216,6 +218,51 @@ test.describe('con Gerencia', () => {
         await expect(page.getByText('Listo. Se canceló la invitación de Noemi.')).toBeVisible();
       }
       await expect(aviso).toHaveCount(0);
+    });
+  }
+
+  // La tableta es de varias personas: quien entra después no lee el aviso de quien se fue. La sesión de Gerencia es la de todas
+  // las pruebas, así que el servidor no la cierra: el navegador la suelta como si sí.
+  for (const como of ['cerrar sesión', 'cerrar en todos los dispositivos', 'que la sesión se acabe sola'] as const) {
+    test(`la invitación no salió: al ${como}, el aviso no llega a Entrar`, async ({ page, context }, info) => {
+      test.skip(info.project.name !== 'computadora', 'Basta con un tamaño.');
+      await visit(page, NUEVA);
+      await llenar(page, 'Irene');
+      const { soltar } = await detener(page, { sinCorreo: true });
+      soltar();
+      await page.getByRole('button', { name: 'Mandar invitación' }).click();
+      const aviso = page.getByText('Agregamos a Irene, pero la invitación no salió.', { exact: false });
+      await expect(aviso).toBeVisible();
+      await expect(page).toHaveURL(CUENTA_RE);
+      const cuenta = new URL(page.url()).pathname;
+      await page.unrouteAll({ behavior: 'wait' });
+
+      const sesion = await context.cookies();
+      await page.getByRole('link', { name: 'Ximena, tu cuenta' }).click();
+      await expect(page).toHaveURL(/\/panel\/cuenta$/);
+      await expect(aviso).toBeVisible(); // en el panel sigue
+      if (como === 'que la sesión se acabe sola') {
+        await context.clearCookies();
+        await page.getByRole('navigation', { name: 'Menú principal' }).getByRole('link', { name: 'Ajustes' }).click();
+      } else {
+        await page.route(/\/api\/auth\/(sign-out|revoke-sessions)$/, async (route) => {
+          await context.clearCookies();
+          await route.fulfill({ json: { success: true, status: true } });
+        });
+        if (como === 'cerrar sesión') await page.getByRole('main').getByRole('button', { name: 'Cerrar sesión' }).click();
+        else {
+          await page.getByRole('button', { name: 'Cerrar en todos mis dispositivos' }).click();
+          await page.getByRole('button', { name: 'Sí, cerrar en todos' }).click();
+        }
+      }
+      await expect(page).toHaveURL(/\/entrar/);
+      await expect(page.getByRole('heading', { name: 'Entra al panel' })).toBeVisible();
+      await expect(aviso).toHaveCount(0);
+
+      await page.unrouteAll({ behavior: 'wait' });
+      await context.addCookies(sesion);
+      await visit(page, cuenta);
+      await cancelarInvitacion(page, 'Irene');
     });
   }
 

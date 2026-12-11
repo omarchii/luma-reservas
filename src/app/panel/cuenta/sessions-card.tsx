@@ -30,8 +30,9 @@ export function SessionsCard() {
         return;
       }
       olvidarCampana(almacenDeSesion());
-      // También cierra aquí: en esta tableta no queda a quién se buscó (como en `useSignOut`).
+      // También cierra aquí: en esta tableta no queda a quién se buscó ni un aviso (como en `useSignOut`).
       olvidarUltimas();
+      toast.dismiss();
       // Sin setClosing(false): el botón sigue esperando hasta que cambie la página.
       router.replace('/entrar');
       router.refresh();

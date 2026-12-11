@@ -26,6 +26,8 @@ export function useSignOut() {
       olvidarCampana(almacenDeSesion());
       // La tableta de recepción la usan varias personas: quien entra después no ve a quién se buscó.
       olvidarUltimas();
+      // Ni lee un aviso de los que se quedan hasta cerrarlos («… la invitación no salió.»).
+      toast.dismiss();
       router.replace('/entrar');
       router.refresh();
     } catch {
