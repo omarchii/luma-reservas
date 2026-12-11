@@ -34,7 +34,8 @@ export function SideMenu({ alumna, pass }: Props) {
 
   return (
     <aside aria-label="Menú" className="sticky top-0 hidden h-dvh flex-col gap-6 overflow-y-auto bg-background px-4 py-6 shadow-[1px_0_0_var(--a-hair)] max-[1200px]:items-center max-[1200px]:px-3 lg:flex">
-      <Marca className="mx-3 mt-2 max-[1200px]:mx-0 max-[1200px]:mt-2.5 max-[1200px]:self-center max-[1200px]:text-[17px]" />
+      {/* «LÜMA» en un renglón de 44 a 28 de arriba (`.lado-m` de la línea): el primer botón queda a 96. */}
+      <Marca className="mx-3 mt-1 py-1.5 max-[1200px]:mx-0 max-[1200px]:mt-2.5 max-[1200px]:py-0 max-[1200px]:self-center max-[1200px]:text-[17px]" />
       <nav aria-label="Secciones" className="flex flex-col gap-1 max-[1200px]:items-center">
         {MAIN_NAV.map(({ href, label, icon: Icon, also }) => (
           <Link key={href} href={href} aria-label={label} title={label} aria-current={isCurrent(pathname, { href, also }) ? 'page' : undefined} className={ROW}>
