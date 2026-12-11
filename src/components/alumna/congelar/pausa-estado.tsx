@@ -222,9 +222,18 @@ export function PausaEstado({ estado, p, today, onPedirOtra, onRetirada }: { est
     );
   }
 
+  // B6 (3e, `.gb-nose`): en «No se pudo» todo el bloque va al centro de la pantalla, también a lo alto, y los botones
+  // ya no van pegados abajo: a 24 px del texto. Los demás estados, como estaban.
+  const alCentro = estado === 'no' && pausa?.estado === 'no';
   return (
-    // Celular: ocupa lo que queda de la pantalla y los botones van hasta abajo (`.d2-eg .pie{margin-top:auto}`).
-    <div className="mx-auto flex w-full flex-col items-center gap-5 pt-8 text-center max-lg:min-h-[calc(100dvh-var(--a-bottom)-env(safe-area-inset-top)-128px)] lg:max-w-[520px] lg:pt-6">
+    // Celular: ocupa lo que queda de la pantalla y los botones van hasta abajo (`.d2-eg .pie{margin-top:auto}`). Con el
+    // bloque al centro, 24 px abajo compensan lo que la cabecera ocupa arriba: queda al centro de la pantalla entera.
+    <div
+      className={cn(
+        'mx-auto flex w-full flex-col items-center gap-5 pt-8 text-center max-lg:min-h-[calc(100dvh-var(--a-bottom)-env(safe-area-inset-top)-128px)] lg:max-w-[520px] lg:pt-6',
+        alCentro && 'justify-center pt-0 max-lg:pb-6 lg:flex-1 lg:pt-0',
+      )}
+    >
       <span
         aria-hidden
         className={cn(
@@ -249,7 +258,7 @@ export function PausaEstado({ estado, p, today, onPedirOtra, onRetirada }: { est
       </div>
       {/* Computadora: el texto llega a 520 px; la tarjeta y los botones, a 440 (como el dibujo). */}
       {datos ? <section className="w-full rounded-[24px] border border-transparent bg-(--a-card) px-4 py-2 text-left shadow-(--a-card-shadow) lg:max-w-[440px]">{datos}</section> : null}
-      <div className="mt-auto flex w-full flex-col items-center gap-2 pt-2 lg:mt-2 lg:max-w-[440px] lg:pt-0">{pie}</div>
+      <div className={cn('mt-auto flex w-full flex-col items-center gap-2 pt-2 lg:mt-2 lg:max-w-[440px] lg:pt-0', alCentro && 'mt-1 pt-0 lg:mt-1')}>{pie}</div>
     </div>
   );
 }

@@ -29,7 +29,8 @@ export function CongelarVista({ p, today, pausaDiasMax }: { p: PaqueteCongelable
   const conFormulario = !!p && (estado === 'pedir' || (estado === 'no' && otra));
 
   return (
-    <div className="flex flex-col gap-4 lg:gap-6">
+    // `lg:flex-1`: llena el alto de la página, para que «No se pudo» quede al centro también a lo alto (B6).
+    <div className="flex flex-col gap-4 lg:flex-1 lg:gap-6">
       <CabeceraCelular href="/mis-clases" label="Regresar a Mis clases" />
       {/* Computadora: la campana sola, arriba en la orilla derecha de la página y fuera de los 920 px (`.ln.pc .pc-top`
           de mas-comp2.css: `margin:-24px 0 -20px`), en el mismo lugar con el formulario y con los estados. */}
@@ -38,7 +39,8 @@ export function CongelarVista({ p, today, pausaDiasMax }: { p: PaqueteCongelable
       </div>
       {p && conFormulario ? (
         <>
-          <div className="flex items-center justify-between gap-6 lg:max-w-[920px]">
+          {/* B4 (3e): desde 1440 el título y el formulario van al centro (antes, a la izquierda en todo ancho). */}
+          <div className="flex items-center justify-between gap-6 lg:max-w-[920px] min-[1440px]:mx-auto min-[1440px]:w-full">
             <div className="flex flex-col gap-2">
               <EtConLiga href="/mis-clases" liga="Mis clases" className="hidden lg:block">
                 Congelar
