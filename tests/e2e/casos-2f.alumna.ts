@@ -321,7 +321,22 @@ test('un correo normal se queda entero, en un solo renglón, en la hoja del cód
     expect.soft(await renglones(codigo.getByText(correo, { exact: true })), `«Lo mandamos a…» con ${correo}`).toBe(1);
     await codigo.getByLabel('Tu código de 6 números').fill(CODIGO);
     await expect(aviso(page).filter({ hasText: correo })).toBeVisible();
-    expect.soft(await renglones(aviso(page).getByText(correo, { exact: true })), `el aviso con ${correo}`).toBe(1);
+    // En computadora, en un renglón. En celular el aviso mide a lo más la pantalla menos 152 (4c, `e-av`): a 390 al texto
+    // le quedan 178, y un correo que no cabe entero en un renglón se parte justo antes de la arroba (`CorreoEntero`),
+    // nunca a la mitad. (La quinta página de la 4c, aprobada para la tanda 4, quita el correo de este aviso en celular.)
+    const enAviso = aviso(page).getByText(correo, { exact: true });
+    const cabeEnAviso = await enAviso.evaluate((e) => {
+      const caja = e.parentElement!;
+      const copia = caja.cloneNode(true) as HTMLElement;
+      copia.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;max-width:none';
+      caja.after(copia);
+      const ancho = copia.getBoundingClientRect().width;
+      copia.remove();
+      return ancho <= e.closest('[data-aviso] > span')!.getBoundingClientRect().width;
+    });
+    const lineasDelAviso = await lineas(enAviso);
+    if (esComputadora(page) || cabeEnAviso) expect.soft(lineasDelAviso.length, `el aviso con ${correo}`).toBe(1);
+    else expect.soft(lineasDelAviso.length === 2 && lineasDelAviso[1].startsWith('@'), `el aviso con ${correo}: ${lineasDelAviso.join(' | ')}`).toBe(true);
     await expect(tusDatos(page).getByText(correo, { exact: true })).toBeVisible();
     // En Mis datos el correo va solo en su renglón: en celular, si no cabe junto a «Cambiar», se parte justo antes de la
     // arroba (mas-2f.css), nunca a la mitad.
