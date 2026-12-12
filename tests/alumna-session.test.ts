@@ -270,7 +270,7 @@ describe('las acciones de la alumna', () => {
 
   it('un error para ella sale tal cual, con su campo', async () => {
     await enter();
-    expect(await saveProfileAction({ ...DATOS, phone: '998 21' })).toEqual({ ok: false, message: 'Revisa tu celular: le faltan o le sobran números.', field: 'phone' });
+    expect(await saveProfileAction({ ...DATOS, phone: '998 21' })).toEqual({ ok: false, message: 'A tu celular le faltan números: son 10.', field: 'phone' });
     // Sin la casilla de Términos (D-62), tampoco: el servidor no se fía de la pantalla.
     expect(await saveProfileAction({ ...DATOS, aceptaTerminos: false })).toEqual({ ok: false, message: 'Marca la casilla para crear tu cuenta.', field: 'aceptaTerminos' });
     expect(await getAlumna()).toMatchObject({ name: '', firstTime: { key: 'datos' } });
