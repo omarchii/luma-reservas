@@ -11,6 +11,7 @@ import { NoSeLeyo } from '@/components/panel/no-se-leyo';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Button } from '@/components/ui/button';
 import type { Turno } from '@/lib/booking/turno';
+import { CURVA_UI_CSS } from '@/lib/curva';
 import type { CuadroAbrir } from '@/lib/equipo/cuadro-abrir';
 import { coachDelTurno, conTachadas, errorAlAgregar, horaInicial, noSeAgrego, queDa, tachaComo, textoDa, textoListoAgregar } from '@/lib/panel/clases/agregar';
 import { APOYO_AGREGAR, noTieneCuenta, sinCuentaDe } from '@/lib/panel/clases/apoyo';
@@ -21,7 +22,7 @@ import { cn } from '@/lib/utils';
 import { abrirClaseAction, cuadroAbrirAction, deshacerClaseExtraAction } from './actions';
 import { useContextoDeClases, type PropsDeHoja } from './contexto';
 import { focoPerdido, ligaDeClase, ligaDelDia } from './guardar-abrir-ya';
-import { Etiqueta, TarjetaCoach, useRejilla } from './elegir';
+import { Etiqueta, PULSO, TarjetaCoach, useAlCambiar, useDespierta, useRejilla } from './elegir';
 import { TiraDeHoras } from './tira-horas';
 import { useLoDeAtras } from './use-reloj';
 
@@ -65,8 +66,10 @@ export function HojaAgregar({ hoja, open, onOpenChange }: PropsDeHoja<'agregar'>
       // (`coachesPorRenglon`), 632: cada tarjeta sigue de 88 y «Mary Tere» y «Da la mañana» no parten en dos renglones.
       // Arriba, lo del dibujo (`.d-dlg`, libre-d.css:612; `.b1-h`, p1-linea.css:13-16): 32 hasta el ícono y 16 del título al
       // boleto; la `Sheet` pone 6 y 4 más (el lugar de la ✕, que esta hoja no lleva). Con ellos, a 1280 × 800 no cabía.
+      // El 6 va entre comillas: `[data-columnas=6]` no es un selector válido y Tailwind lo dejaba vacío (`:has(:is())`); la
+      // ventana se quedaba en 540, «Mary Tere» partía en dos renglones y los botones fijos tapaban el renglón de apoyo.
       className={cn(
-        'lg:w-[min(33.75rem,calc(100vw-2.5rem))] lg:has-[[data-columnas=6]]:w-[min(39.5rem,calc(100vw-2.5rem))]',
+        'lg:w-[min(33.75rem,calc(100vw-2.5rem))] lg:has-[[data-columnas="6"]]:w-[min(39.5rem,calc(100vw-2.5rem))]',
         'lg:[&>div:nth-child(2)>div]:pt-0 lg:[&>[data-desplaza]]:pt-0',
       )}
       botones={null}
@@ -167,14 +170,19 @@ export function CuadroAgregar({ cuadro, pedida, turno, hoy, alAgregar, cerrar }:
     });
   };
 
+  // Efectos al elegir (vuelta 3): la hora del boleto entra con un pulso y el botón principal despierta.
+  const boleto = useRef<HTMLDivElement>(null);
+  useAlCambiar(hora, () => boleto.current?.querySelector('h3')?.animate(PULSO, { duration: 220, easing: CURVA_UI_CSS }));
+  const despierta = useDespierta(hora !== null && coach !== null);
+
   const principal =
     !hora || !coach ? (
       // Se puede enfocar apagado: cuando la hora se tacha al guardar, el foco no se pierde.
-      <Button disabled focusableWhenDisabled>
+      <Button ref={despierta} disabled focusableWhenDisabled>
         {hora ? 'Elige quién la da' : 'Elige la hora'}
       </Button>
     ) : (
-      <Button onClick={agregar} loading={guardando}>
+      <Button ref={despierta} onClick={agregar} loading={guardando}>
         {guardando ? (
           'Agregando…'
         ) : (
@@ -195,7 +203,7 @@ export function CuadroAgregar({ cuadro, pedida, turno, hoy, alAgregar, cerrar }:
     <CuerpoHojaD33
       boleto={
         // El título del boleto de 30 (`.b8-bol h3`, p8-clases.css:31), no de 32.
-        <div className="[&_h3]:text-[1.875rem]">
+        <div ref={boleto} className="[&_h3]:text-[1.875rem]">
           <BoletoClase dia={diaDeLaClase(cuadro.fecha, hoy)} hora={hora} coach={coach} />
         </div>
       }

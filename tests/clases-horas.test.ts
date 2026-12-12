@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HORAS_PARA_ABRIR } from '@/lib/booking/huecos';
 import { studioInstant } from '@/lib/booking/time';
-import { POR_QUE_NO, etiquetaDeTira, horasDeTira, pastilla, porQueNo, type HoraDeTira } from '@/lib/panel/clases/horas';
+import { POR_QUE_NO, etiquetaDeTira, horaAlCentro, horasDeTira, pastilla, porQueNo, type HoraDeTira } from '@/lib/panel/clases/horas';
 
 const DIA = '2026-12-10';
 const enPie = (time: string, durationMinutes = 50) => ({ startsAt: studioInstant(DIA, time), durationMinutes });
@@ -59,5 +59,31 @@ describe('la tira de horas (bloque 8, punto 8)', () => {
     expect(pastilla('12:00')).toEqual({ arriba: 'PM', abajo: '12:00' });
     expect(pastilla('19:00')).toEqual({ arriba: 'PM', abajo: '7:00' });
     expect(pastilla('21:00')).toEqual({ arriba: 'PM', abajo: '9:00' });
+  });
+});
+
+describe('dónde abre la tira sin hora elegida (bloque 8, vuelta 3)', () => {
+  it('con elegida, la elegida; si no, la que pide la hoja; si no, la primera que se puede', () => {
+    const horas = horasDeTira({ ...base, enPie: [enPie('06:00'), enPie('07:00')] });
+    expect(horaAlCentro(horas, '19:00', '08:00')).toBe('19:00');
+    expect(horaAlCentro(horas, null, '08:00')).toBe('08:00');
+    expect(horaAlCentro(horas, null, null)).toBe('08:00');
+    expect(horaAlCentro(horas, null)).toBe('08:00');
+  });
+
+  it('al mover, la hora que la clase tiene hoy, aunque vaya tachada', () => {
+    const horas = horasDeTira({ ...base, laDeHoy: '19:00' });
+    expect(horas.find((h) => h.time === '19:00')?.libre).toBe(false);
+    expect(horaAlCentro(horas, null, '19:00')).toBe('19:00');
+  });
+
+  it('agregar hoy sin hora de siempre libre: la primera que se puede, no las 6:00 AM que ya pasaron', () => {
+    const horas = horasDeTira({ ...base, fecha: '2026-12-09', ahora: studioInstant('2026-12-09', '09:30') });
+    expect(horaAlCentro(horas, null, null)).toBe('10:00');
+  });
+
+  it('sin ninguna que se pueda, ninguna', () => {
+    const horas = horasDeTira({ ...base, fecha: '2026-12-09', ahora: studioInstant('2026-12-09', '22:00') });
+    expect(horaAlCentro(horas, null, null)).toBeNull();
   });
 });

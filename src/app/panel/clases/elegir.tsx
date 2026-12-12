@@ -2,11 +2,11 @@
 
 /* eslint-disable @next/next/no-img-element -- las fotos ya salen recortadas y comprimidas del almacén, como en el resto del panel */
 import { motion, useReducedMotion } from 'motion/react';
-import { useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { moverEn } from '@/components/kit/pista';
 import type { CoachView } from '@/lib/alumna/horario';
-import { CURVA_UI } from '@/lib/curva';
+import { CURVA_UI, CURVA_UI_CSS } from '@/lib/curva';
 import { cn } from '@/lib/utils';
 
 /*
@@ -41,10 +41,57 @@ export function useRejilla<T extends string>(opciones: readonly { value: T; libr
   });
 }
 
-/** La elegida da un brinquito (b5x-pop, p5-v2.css:226); con menos movimiento, nada. Lo usa también B8. */
+/**
+ * La elegida entra con un pulso (b5x-pop, p5-v2.css:226; bloque 8, vuelta 3, p8-clases.css:74): de .9 y opacidad .4 a su
+ * tamaño, en .22 s. No al abrir (la que ya viene elegida no brinca); con menos movimiento, nada.
+ */
+export function brincoDe(on: boolean, quieta: boolean | null) {
+  return quieta ? {} : { initial: false as const, animate: on ? { scale: [0.9, 1], opacity: [0.4, 1] } : { scale: 1, opacity: 1 }, transition: { duration: 0.22, ease: CURVA_UI } };
+}
+/** `brincoDe` con el movimiento que pidió la persona. Lo usa también B8. */
 export function useBrinco(on: boolean) {
+  return brincoDe(on, useReducedMotion());
+}
+
+/** El pulso, para lo que se anima con `el.animate` (la hora del boleto al agregar): el mismo b5x-pop, desde el 50 % 60 % (p8-clases.css:73). */
+export const PULSO: Keyframe[] = [
+  { opacity: 0.4, transform: 'scale(.9)', transformOrigin: '50% 60%' },
+  { opacity: 1, transform: 'none', transformOrigin: '50% 60%' },
+];
+/** El botón principal despierta cuando ya se puede usar (b8-despierta, p8-clases.css:71): de opacidad .38 y .97 a su tamaño. */
+export const DESPIERTA: Keyframe[] = [
+  { opacity: 0.38, transform: 'scale(.97)' },
+  { opacity: 1, transform: 'none' },
+];
+
+/**
+ * Corre `efecto` cuando `valor` cambia, no al abrir, y antes de pintar (así no se ve un cuadro sin efecto). Con menos
+ * movimiento, nada.
+ */
+export function useAlCambiar(valor: unknown, efecto: () => void) {
   const quieta = useReducedMotion();
-  return quieta ? {} : { initial: false as const, animate: on ? { scale: [0.94, 1] } : { scale: 1 }, transition: { duration: 0.22, ease: CURVA_UI } };
+  const antes = useRef(valor);
+  const correr = useRef(efecto);
+  useLayoutEffect(() => {
+    correr.current = efecto;
+  });
+  useLayoutEffect(() => {
+    if (Object.is(antes.current, valor)) return;
+    antes.current = valor;
+    if (!quieta) correr.current();
+  }, [valor, quieta]);
+}
+
+/**
+ * El botón principal de las hojas de Clases despierta (`DESPIERTA`, 0.3 s) al pasar de apagado a listo: al elegir la hora o
+ * quién la da. Devuelve el `ref` del botón (va en las dos versiones, la apagada y la lista: es el mismo botón).
+ */
+export function useDespierta(activo: boolean) {
+  const boton = useRef<HTMLButtonElement>(null);
+  useAlCambiar(activo, () => {
+    if (activo) boton.current?.animate(DESPIERTA, { duration: 300, easing: CURVA_UI_CSS });
+  });
+  return boton;
 }
 
 /** Lo que se toca para elegir: blanco con sombra; al pasar el ratón, arena; al apretar se hunde; el foco, por fuera. */

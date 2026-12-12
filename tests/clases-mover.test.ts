@@ -117,7 +117,7 @@ describe('mover una clase (spec 6.2; moverP)', () => {
     expect(textoListoMover('12:00', 0)).toBe('Listo. La clase pasó a las 12:00 PM.');
     expect(textoListoMover('13:00', 4)).toBe('Listo. La clase pasó a la 1:00 PM y les avisamos a las 4 alumnas.');
     expect(etiquetaCambio('18:00', '13:00')).toBe('De las 6:00 PM a la 1:00 PM');
-    expect(etiquetaCambio('18:00', null)).toBe('Ahora es a las 6:00 PM');
+    expect(etiquetaCambio('18:00', null)).toBe('Ahora es a las 6:00 PM, sin hora elegida');
   });
 
   it('qué dice al terminar: lo del servidor, o la frase de la hoja (err8, también sin respuesta); afuera, el internet', () => {

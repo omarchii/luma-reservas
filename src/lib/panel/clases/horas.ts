@@ -53,6 +53,14 @@ export function horasDeTira(p: ParaLaTira): HoraDeTira[] {
   });
 }
 
+/**
+ * La hora que la tira de celular pone al centro al abrir (bloque 8, vuelta 3): la elegida; sin ella, la que pide la hoja
+ * (al mover, la que la clase tiene hoy, aunque vaya tachada); sin ella, la primera que se puede elegir (al agregar hoy, no
+ * las que ya pasaron). `null`: ninguna se puede.
+ */
+export const horaAlCentro = (horas: readonly Pick<HoraDeTira, 'time' | 'libre'>[], elegida: string | null, centro?: string | null) =>
+  elegida ?? centro ?? horas.find((h) => h.libre)?.time ?? null;
+
 /** El motivo en palabras, para el ratón (`title`); `null` si está libre. */
 export const porQueNo = (h: HoraDeTira) => (h.porque === null ? null : POR_QUE_NO[h.porque]);
 

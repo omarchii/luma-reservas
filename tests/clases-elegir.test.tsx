@@ -1,7 +1,7 @@
 import type { KeyboardEvent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { TarjetaCoach, useRejilla } from '@/app/panel/clases/elegir';
+import { DESPIERTA, PULSO, TarjetaCoach, brincoDe, useRejilla } from '@/app/panel/clases/elegir';
 
 const nada = () => {};
 const teclas = { ref: nada, tabIndex: 0, onKeyDown: nada };
@@ -64,5 +64,21 @@ describe('las piezas para elegir horas y coaches (bloque 6, abrir6)', () => {
     );
     expect(t).toMatch(/role="radio" aria-checked="true" aria-label="Andrea, da la tarde"/);
     expect(t).toMatch(/<span aria-hidden="true"[^>]*><b[^>]*>A<\/b><\/span><em>Libre<\/em>/);
+  });
+});
+
+describe('los efectos al elegir (bloque 8, vuelta 3)', () => {
+  it('lo elegido entra con un pulso de .9 y opacidad .4 en .22 s; la que ya venía elegida no brinca; con menos movimiento, nada', () => {
+    const on = brincoDe(true, false);
+    expect(on).toMatchObject({ initial: false, animate: { scale: [0.9, 1], opacity: [0.4, 1] }, transition: { duration: 0.22 } });
+    expect(brincoDe(false, false)).toMatchObject({ animate: { scale: 1, opacity: 1 } });
+    expect(brincoDe(true, true)).toEqual({});
+  });
+
+  it('el pulso de la hora del boleto y el botón que despierta, con los valores del dibujo', () => {
+    expect(PULSO[0]).toMatchObject({ opacity: 0.4, transform: 'scale(.9)', transformOrigin: '50% 60%' });
+    expect(DESPIERTA[0]).toEqual({ opacity: 0.38, transform: 'scale(.97)' });
+    expect(PULSO.at(-1)).toMatchObject({ opacity: 1, transform: 'none' });
+    expect(DESPIERTA.at(-1)).toEqual({ opacity: 1, transform: 'none' });
   });
 });
