@@ -594,6 +594,64 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(aviso).toHaveCount(0);
     });
 
+    // Usuario, 2026-12-12 («si que se apaguen mientras está el anuncio»): en celular y tableta los botones de vista se apagan
+    // y no responden al toque los 8 s del aviso; regresan al irse. Se toca la parte del botón que el aviso no tapa.
+    test('el aviso que flota: los botones de vista apagados y sin responder al toque mientras está', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, OTRO);
+      test.skip(ancho !== 'cel', 'En computadora el aviso no apaga la vista');
+      await page.setViewportSize({ width: 768, height: 1024 });
+      await page.clock.install({ time: new Date() });
+      await visit(page, '/?vista=dia');
+      for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      const aviso = flota(page);
+      await expect(aviso).toBeVisible();
+      await page.mouse.move(2, 1000);
+      const vista = page.locator('[data-titulo-horario]').filter({ visible: true }).getByRole('group', { name: 'Cómo ver las clases' });
+      const semana = vista.getByRole('button', { name: 'Ver la semana' });
+      await expect(vista).toHaveCSS('opacity', '0');
+      await expect(vista).toHaveCSS('pointer-events', 'none');
+      // Un punto de «Ver la semana» que el aviso no tapa: ahí, tocar no cambia nada (sin la regla, el toque llegaría al botón).
+      // Con la página arriba el aviso puede taparlo entero; al bajarla, el renglón pasa por debajo y asoma.
+      let libre: number[] | null = null;
+      for (const baja of [0, 30, 60, 90, 120]) {
+        await page.evaluate((y) => window.scrollTo(0, y), baja);
+        await page.waitForTimeout(150);
+        const b = (await semana.boundingBox())!;
+        // Un punto al que llegaría el toque sin la regla: se prende un momento el botón para ver qué hay ahí.
+        libre = await semana.evaluate((boton, { x, y, width, height }) => {
+          const grupo = boton.parentElement!;
+          grupo.style.pointerEvents = 'auto';
+          try {
+            for (let fy = 0.2; fy < 0.9; fy += 0.1)
+              for (let fx = 0.2; fx < 0.9; fx += 0.1) {
+                const [px, py] = [x + width * fx, y + height * fy];
+                if (document.elementFromPoint(px, py)?.closest('button') === boton) return [px, py];
+              }
+            return null;
+          } finally {
+            grupo.style.pointerEvents = '';
+          }
+        }, b);
+        if (libre) break;
+      }
+      expect(libre, 'una parte del botón queda fuera del aviso').not.toBeNull();
+      const [x, y] = libre!;
+      await page.mouse.click(x, y);
+      await page.waitForTimeout(300);
+      await expect(semana).toHaveAttribute('aria-pressed', 'false');
+      await expect(page).not.toHaveURL(/vista=semana/);
+      // Al irse el aviso regresan y responden.
+      await page.clock.fastForward(9_000);
+      await expect(aviso).toHaveCount(0);
+      await expect(vista).toHaveCSS('opacity', '1');
+      await expect(vista).toHaveCSS('pointer-events', 'auto');
+      await page.mouse.click(x, y);
+      await expect(semana).toHaveAttribute('aria-pressed', 'true');
+      // Se guarda como su vista: se deja otra vez en Día para las pruebas que siguen.
+      await vista.getByRole('button', { name: 'Ver el día' }).click();
+      await expect(vista.getByRole('button', { name: 'Ver el día' })).toHaveAttribute('aria-pressed', 'true');
+    });
+
     // Con «reducir movimiento» entra y se va sin animarse.
     test('el aviso que flota con «reducir movimiento»: sin animación al entrar ni al irse', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
@@ -1017,7 +1075,8 @@ for (const [proyecto, ancho] of ANCHOS) {
         expect(medida.bajo, `${w}: la hora baja de renglón`).toBe(true);
         expect(medida.punto, `${w}: sin el «·» al principio del renglón`).toBe(false);
         const [a, c, t] = [(await aviso.boundingBox())!, (await campana.boundingBox())!, (await bloque.boundingBox())!];
-        expect([a.width, a.height], `${w}: 400 × 72`).toEqual([400, 72]);
+        // Redondeado: en dos renglones el renglón cae en medio píxel y la caja sale de 71.99999.
+        expect([a.width, Math.round(a.height)], `${w}: 400 × 72`).toEqual([400, 72]);
         expect(c.width, `${w}: la campana de 66`).toBe(66);
         expect(Math.round(c.x - (a.x + a.width)), `${w}: 16 px antes de la campana`).toBe(16);
         // Dentro de su columna: de la orilla del título (la del relleno de la columna) a la campana.
