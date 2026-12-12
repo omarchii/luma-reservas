@@ -14,8 +14,8 @@ vi.mock('@/components/shell/use-regresar', () => ({ useRegresar: () => vi.fn() }
 vi.mock('@/lib/use-desktop', () => ({ useDesktop: () => pantalla.pc }));
 // La `Sheet` de verdad va en un portal, que sin navegador no pinta nada.
 vi.mock('@/components/kit/sheet', () => ({
-  Sheet: ({ title, description, children }: { title: ReactNode; description?: ReactNode; children?: ReactNode }) => (
-    <div role="dialog">
+  Sheet: ({ title, description, children, sinSalida, className }: { title: ReactNode; description?: ReactNode; children?: ReactNode; sinSalida?: boolean; className?: string }) => (
+    <div role="dialog" data-x={sinSalida ? 'si' : 'no'} className={className}>
       <h2>{title}</h2>
       {description}
       {children}
@@ -145,15 +145,30 @@ describe('en celular: una hoja con la pista', () => {
   beforeEach(() => {
     pantalla.pc = false;
   });
-  it('«Su cuenta» y «Permisos · N», sus acciones con su segunda línea, cuándo entró y «Cerrar»', () => {
+  it('«Su cuenta» y «Permisos · N», sus acciones (la segunda línea solo en tableta), cuándo entró, y la ✕ en vez de «Cerrar» (D-67)', () => {
     const html = pinta({ ficha: { id: 't1', nombre: 'Dani' } });
     expect(html).toContain('>Dani</h2>');
     expect(html).toContain('Recepción · dani@prueba.mx');
     expect(html).toContain('Permisos · 11');
+    // La guía sigue en el código para la tableta; en celular la esconde la tarjeta (renglones de 52, sin `em`).
     expect(html).toContain('Solo miras: nada se guarda');
     expect(html).toContain('La de Dani');
+    expect(html).toContain('max-ventana:[&amp;&gt;button_em]:hidden');
+    expect(html).toContain('max-ventana:[&amp;&gt;button]:min-h-13');
     expect(html).toContain('Entró por última vez: ayer, 6:10 p. m.');
-    expect(html).toContain('>Cerrar</button>');
+    expect(html).not.toContain('Cerrar');
+    expect(html).toContain('data-x="si"');
+  });
+  it('la hoja: 560 en tableta y, con «Más grande», sin el ícono de arriba', () => {
+    const html = pinta({});
+    expect(html).toContain('ventana:w-[min(35rem,calc(100vw-2.5rem))]');
+    expect(html).toContain('max-ventana:[[data-letra=mas-grande]_&amp;]:[&amp;_[data-icono]]:hidden');
+  });
+  it('sin puesto: la tarjeta y la ✕, sin «Cerrar»', () => {
+    const html = pinta({ puesto: null, permisos: [] });
+    expect(html).toContain('Dani no tiene puesto');
+    expect(html).not.toContain('Cerrar');
+    expect(html).toContain('data-x="si"');
   });
   it('detrás de la hoja, Permisos con su lista: fuera del lector y del teclado, y sin volver a entrar', () => {
     const html = pinta({});
@@ -180,10 +195,12 @@ describe('en celular: una hoja con la pista', () => {
     expect(html).toContain('Su enlace deja de servir');
     expect(html).toContain('Volver a mandar la invitación');
   });
-  it('tu cuenta: la frase y «Ir a Cuenta», sin acciones', () => {
+  it('tu cuenta: la frase y «Ir a Cuenta», sin acciones; la ✕ y sin «Cerrar»', () => {
     const html = pinta({}, { esTuya: true });
     expect(html).toContain('Es tu cuenta.');
     expect(html).toContain('href="/panel/cuenta"');
     expect(html).not.toContain('Su puesto');
+    expect(html).not.toContain('Cerrar');
+    expect(html).toContain('data-x="si"');
   });
 });

@@ -15,7 +15,9 @@ vi.mock('@/components/kit/sheet', () => ({
   ),
 }));
 import type { OpcionPuesto } from '@/app/panel/usuarios/[id]/cuenta';
-import { claseDeHojaSuPuesto, PasoSuPuesto, textoDelBoton } from '@/app/panel/usuarios/[id]/hoja-su-puesto';
+import { claseDeHojaSuPuesto, claseDeVentanaSuPuesto, PasoSuPuesto, textoDelBoton } from '@/app/panel/usuarios/[id]/hoja-su-puesto';
+import { PasoDatos, PasoDesactivar } from '@/app/panel/usuarios/[id]/hojas-cuenta';
+import type { CuentaVista } from '@/app/panel/usuarios/[id]/cuenta';
 
 const PUESTOS: OpcionPuesto[] = [
   { clave: 'coach', nombre: 'Coach', frase: 'Su perfil, sus clases, pasar lista y la nota de la clase.' },
@@ -25,8 +27,8 @@ const PUESTOS: OpcionPuesto[] = [
   { clave: 'p-caja', nombre: 'Caja', frase: 'Alumnas · 2 permisos' },
 ];
 const APOYO = 'Sus permisos pasan a ser los de ese puesto. Los que le habías cambiado a mano se pierden.';
-const pinta = (puestoDeHoy: string | null, cuantos = 5) =>
-  renderToStaticMarkup(<PasoSuPuesto persona="Dani" puestoDeHoy={puestoDeHoy} puestos={PUESTOS.slice(0, cuantos)} pc alCerrar={vi.fn()} alGuardar={vi.fn()} guardar={vi.fn()} />);
+const pinta = (puestoDeHoy: string | null, cuantos = 5, pc = true) =>
+  renderToStaticMarkup(<PasoSuPuesto persona="Dani" puestoDeHoy={puestoDeHoy} puestos={PUESTOS.slice(0, cuantos)} pc={pc} alCerrar={vi.fn()} alGuardar={vi.fn()} guardar={vi.fn()} />);
 const marcados = (html: string) => html.match(/<input[^>]*checked=""[^>]*>/g) ?? [];
 
 describe('«Su puesto»', () => {
@@ -65,5 +67,56 @@ describe('«Su puesto»', () => {
     expect(html).not.toContain('el de hoy');
     expect(html).not.toContain(APOYO);
     expect(html).toContain('Elige un puesto');
+  });
+});
+
+// Sin navegador, `useVentana` vale null: como en celular. Con `pc`, ventana.
+describe('«Su puesto» en celular y tableta (bloque 10)', () => {
+  it('celular: el aviso en un renglón, sin tarjeta; las frases solo en tableta; el tope de la lista sale del 85 %', () => {
+    const html = pinta('recepcion', 5, false);
+    expect(html).toContain('Lo que le cambiaste a mano se pierde.');
+    expect(html).not.toContain(APOYO);
+    expect(html).toMatch(/<em[^>]*max-ventana:hidden[^>]*>Su perfil/);
+    expect(html).toContain('max-ventana:max-h-[max(10rem,calc(85dvh-21rem))]');
+    expect(html).not.toContain('94dvh');
+    expect(html).toContain('No, dejarla así');
+  });
+  it('tableta: 500, o 560 con más de cuatro', () => {
+    expect(claseDeVentanaSuPuesto(4)).toBeUndefined();
+    expect(claseDeVentanaSuPuesto(5)).toContain('35rem');
+  });
+});
+
+const DANI: CuentaVista = {
+  id: 'u1', nombre: 'Dani', correo: 'dani@prueba.mx', correoPorConfirmar: null, fotoUrl: null, estado: 'activa', nuncaEntro: false,
+  puesto: { clave: 'recepcion', nombre: 'Recepción', plantilla: [] }, esSoporte: false, permisos: [], ultimaVez: null, invitacion: null, ficha: null,
+};
+
+describe('los pasos de la cuenta: un renglón de apoyo en celular', () => {
+  const datos = (c: Partial<CuentaVista>, pc: boolean) =>
+    renderToStaticMarkup(<PasoDatos cuenta={{ ...DANI, ...c }} pc={pc} alCerrar={vi.fn()} alGuardar={vi.fn()} puedeCambiarCorreo />);
+  const desactivar = (pc: boolean) => renderToStaticMarkup(<PasoDesactivar cuenta={DANI} pc={pc} alCerrar={vi.fn()} alGuardar={vi.fn()} />);
+  const CORREO = 'Si cambias el correo, le llega uno para confirmarlo.';
+  const FALTA = 'Falta que confirme nuevo@prueba.mx.';
+
+  it('el nombre y el correo: el del correo; si falta que confirme, solo ese (en ventana, los dos)', () => {
+    expect(datos({}, false)).toContain(CORREO);
+    const cel = datos({ correoPorConfirmar: 'nuevo@prueba.mx' }, false);
+    expect(cel).toContain(FALTA);
+    expect(cel).not.toContain(CORREO);
+    const pc = datos({ correoPorConfirmar: 'nuevo@prueba.mx' }, true);
+    expect(pc).toContain(FALTA);
+    expect(pc).toContain(CORREO);
+  });
+  it('¿Desactivar?: en celular queda «La puedes activar de nuevo…»; en ventana, los tres', () => {
+    const cel = desactivar(false);
+    expect(cel).toContain('La puedes activar de nuevo cuando quieras.');
+    expect(cel).not.toContain('Ya no va a poder entrar al panel.');
+    expect(cel).not.toContain('Lo que hizo se queda como está.');
+    const pc = desactivar(true);
+    expect(pc).toContain('Ya no va a poder entrar al panel.');
+    expect(pc).toContain('Lo que hizo se queda como está.');
+    expect(pc).toContain('Sí, desactivarla');
+    expect(pc).toContain('No, dejarla');
   });
 });

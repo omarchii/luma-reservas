@@ -10,7 +10,7 @@ import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { BotonesHoja, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { SignoPuesto } from '@/components/panel/puestos/icono-puesto';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import type { ActionResult } from '@/lib/action-result';
 import { intentar } from '@/lib/panel/ajustes-comun';
 import { NETWORK_ERROR } from '@/lib/messages';
@@ -24,7 +24,7 @@ import { AccionCuenta, BloqueApoyo, ErrorEnLinea, TARJETA } from './piezas';
 export type Paso = 'datos' | 'puesto' | 'ficha' | 'desactivar' | 'cancelar';
 export const idDeAccion = (a: Accion) => `accion-${a}`;
 
-/** Título, segunda línea (solo en celular) e ícono, como el dibujo (`AC`, p5-v2.js:248-252). */
+/** Título, segunda línea (en tableta; en celular sale, ELECCIONES-P10) e ícono, como el dibujo (`AC`, p5-v2.js:248-252). */
 function textoDeAccion(a: Accion, c: CuentaVista): { titulo: string; detalle?: string; icono: ReactNode } {
   switch (a) {
     case 'reenviar':
@@ -62,17 +62,24 @@ function lineaDe(c: CuentaVista, como: 'franja' | 'renglones'): { icono: ReactNo
 const ES_TU_CUENTA = 'Es tu cuenta. Tu nombre, tu correo y tu contraseña se cambian en Cuenta.';
 
 /**
+ * En celular (hasta 599) los renglones son de una línea y de 52, con 4 arriba y abajo: sin la guía gris (el correo y el puesto
+ * ya van bajo el título). Así los deja el dibujo del bloque 10 (hojas-2026-12-11\def\permisos.cjs:131, sobre `d-pe`, linea.css:507-511). En
+ * tableta, como antes: 64 y su guía.
+ */
+const RENGLONES_CELULAR = 'max-ventana:[&>button]:min-h-13 max-ventana:[&>button]:py-1 max-ventana:[&>button_em]:hidden';
+
+/**
  * «Su cuenta» (D-48): en computadora, una tarjeta con sus acciones en un renglón y, en la orilla, cuándo entró
  * (`b5y-ac`, p5-v2.css:302-316); en celular, sus acciones en renglones. Con error, el error toma el lugar de ese renglón.
  */
-export function SuCuenta({ cuenta, acciones, esTuya, como, alAbrir, alCerrar }: {
+export function SuCuenta({ cuenta, acciones, esTuya, como, alAbrir, alOcupar }: {
   cuenta: CuentaVista;
   acciones: Accion[];
   esTuya: boolean;
   como: 'franja' | 'renglones';
   alAbrir: (p: Paso) => void;
-  /** Celular: el botón «Cerrar» de la hoja. */
-  alCerrar?: () => void;
+  /** Celular: avisa que una acción está corriendo (mandar la invitación, activarla…): mientras, la hoja no lleva ✕ (D-67). */
+  alOcupar?: (si: boolean) => void;
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -85,6 +92,11 @@ export function SuCuenta({ cuenta, acciones, esTuya, como, alAbrir, alCerrar }: 
       aLaVista.current = false;
     };
   }, []);
+  useEffect(() => {
+    if (!alOcupar) return;
+    alOcupar(enCurso !== null);
+    return () => alOcupar(false);
+  }, [enCurso, alOcupar]);
 
   async function correr(a: Accion, accion: () => Promise<ActionResult<unknown>>, listo: string) {
     setError(null);
@@ -139,8 +151,8 @@ export function SuCuenta({ cuenta, acciones, esTuya, como, alAbrir, alCerrar }: 
     );
   });
 
+  // En celular y tableta, sin «Cerrar»: la hoja lleva su ✕ arriba (D-67, la hoja solo enseña). La tuya se queda con «Ir a Cuenta».
   if (como === 'renglones') {
-    const cerrar = <Button variant="secondary" onClick={alCerrar}>Cerrar</Button>;
     if (esTuya) {
       return (
         <div className="flex flex-col gap-4">
@@ -153,16 +165,15 @@ export function SuCuenta({ cuenta, acciones, esTuya, como, alAbrir, alCerrar }: 
                 Ir a Cuenta
               </Link>
             }
-            secundario={cerrar}
           />
         </div>
       );
     }
     return (
       <div className="flex flex-col gap-4">
-        <div className={cn(TARJETA, 'px-5 py-1.5')}>{botones}</div>
+        <div className={cn(TARJETA, 'px-5 py-1.5', RENGLONES_CELULAR)}>{botones}</div>
+        {/* El único renglón de apoyo: cuándo entró (o «Todavía no entra»). Con error, el error en su lugar. */}
         {error ? <ErrorEnLinea key={error} className="justify-center">{error}</ErrorEnLinea> : linea ? <Pie icono={linea.icono}>{linea.texto}</Pie> : null}
-        <BotonesHoja principal={cerrar} />
       </div>
     );
   }

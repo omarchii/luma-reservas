@@ -14,7 +14,7 @@ import { SIN_PUESTO_NOMBRE, SOPORTE_NOMBRE } from '@/lib/puestos/nombres';
 import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
 import { accionesDe, type CuentaVista, type OpcionPuesto } from './cuenta';
-import { PasoSuPuesto } from './hoja-su-puesto';
+import { claseDeVentanaSuPuesto, PasoSuPuesto } from './hoja-su-puesto';
 import { PasoAbierto, PasoCancelar, PasoDatos, PasoDesactivar, PasoFicha } from './hojas-cuenta';
 import { EstadoCuenta } from '../estado-cuenta';
 import { listaAntesDe, marcarDetras, seVeLaHoja } from '../lista-detras';
@@ -22,7 +22,7 @@ import { textoDeInvitada, type FilaPersona, type PuestoEnPermisos } from '../per
 import { VistaPermisos } from '../users-view';
 import { TARJETA } from './piezas';
 import { idDeAccion, SuCuenta, type Paso } from './su-cuenta';
-import { SusPermisos } from './sus-permisos';
+import { CabezaPermisos, SusPermisos } from './sus-permisos';
 import { usePermisos } from './usar-permisos';
 
 type Props = {
@@ -79,6 +79,16 @@ function SinPuesto({ nombre, alAbrir }: { nombre: string; alAbrir: (p: Paso) => 
   );
 }
 
+/** En tableta (600 a 1023) la cuenta es una ventana de 560 (`.b5v-per`, hojas-2026-12-11\tableta.css:13; nunca más de 560). */
+const VENTANA_CUENTA = 'ventana:w-[min(35rem,calc(100vw-2.5rem))]';
+/** Con la letra «Más grande», en celular, sale el ícono de arriba para que «Su cuenta» quepa sin rodar (def\permisos.cjs:133-134). */
+const SIN_ICONO_MAS_GRANDE = 'max-ventana:[[data-letra=mas-grande]_&]:[&_[data-icono]]:hidden';
+/**
+ * La pista y lo de arriba de los permisos, fijos mientras rueda la lista (`U.rueda('.b5v-pg')`, def\permisos.cjs:132): con el
+ * fondo de la hoja, de orilla a orilla (su relleno: 24, o 32 en ventana) y tapando también el aire de abajo.
+ */
+const FIJA_ARRIBA = 'sticky top-0 z-10 -mx-6 -mt-1 -mb-4 bg-background px-6 pt-1 pb-4 ventana:-mx-8 ventana:px-8';
+
 /** Permisos detrás de la hoja, con su filtro y su altura de cuando se tocó a esta persona; si no se llegó de ahí, desde arriba. */
 function PermisosDetras({ id, filas, puestos }: { id: string } & NonNullable<Props['lista']>) {
   const [antes] = useState(() => listaAntesDe(id));
@@ -112,6 +122,8 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
   const [alIrse, setAlIrse] = useState<CuentaVista | null>(null);
   /** Celular: la hoja ya va bajando, de regreso a Permisos. */
   const [saliendo, setSaliendo] = useState(false);
+  /** Celular: una acción de «Su cuenta» está corriendo (mandar la invitación, activarla…): mientras, sin ✕ (D-67). */
+  const [ocupada, setOcupada] = useState(false);
   /** Un paso está guardando: mientras, ni la ✕ ni arrastrarla la cierran (si falla, el error se ve). */
   const guardando = useRef(false);
   const alGuardar = (si: boolean) => {
@@ -197,32 +209,38 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
           titulo={cuenta.nombre}
           bajoTitulo={<span className="wrap-anywhere">{bajoSuNombre(cuenta)}</span>}
           botones={null}
+          // La cuenta solo enseña: ✕ arriba y sin «Cerrar» abajo (D-67); cerrarla regresa a Permisos, como «Cerrar». Un paso
+          // abierto trae su «No, …» (sin ✕), y mientras guarda no hay ni ✕ ni salida.
+          sinSalida={paso === null && !ocupada}
+          // En tableta, la cuenta mide 560; sus pasos, 500 (el de `HojaD33`), salvo su puesto con más de cuatro (ELECCIONES-P10).
+          className={cn(
+            paso === null ? VENTANA_CUENTA : paso === 'puesto' ? claseDeVentanaSuPuesto(puestos.length) : undefined,
+            paso === null && lado === 'cuenta' && SIN_ICONO_MAS_GRANDE,
+          )}
         >
           {vistaDe(paso) ?? (
             <div className="flex flex-col gap-4">
               {sinPuesto ? (
-                <>
-                  <SinPuesto nombre={cuenta.nombre} alAbrir={abrir} />
-                  <BotonesHoja principal={<Button variant="secondary" onClick={salir}>Cerrar</Button>} />
-                </>
+                <SinPuesto nombre={cuenta.nombre} alAbrir={abrir} />
               ) : (
                 <>
-                  <Pista
-                    label="Qué ver"
-                    value={lado}
-                    onChange={setLado}
-                    options={[
-                      { value: 'cuenta', label: 'Su cuenta' },
-                      { value: 'permisos', label: `Permisos · ${permisos.prendidos.size}` },
-                    ]}
-                  />
+                  {/* Siempre en este envoltorio (aunque solo se fije en Permisos): así la pista no se vuelve a montar al cambiar. */}
+                  <div className={cn('flex flex-col gap-4', lado === 'permisos' && FIJA_ARRIBA)}>
+                    <Pista
+                      label="Qué ver"
+                      value={lado}
+                      onChange={setLado}
+                      options={[
+                        { value: 'cuenta', label: 'Su cuenta' },
+                        { value: 'permisos', label: `Permisos · ${permisos.prendidos.size}` },
+                      ]}
+                    />
+                    {lado === 'permisos' && <CabezaPermisos cuenta={cuenta} permisos={permisos} />}
+                  </div>
                   {lado === 'cuenta' ? (
-                    <SuCuenta {...propsCuenta} como="renglones" alCerrar={salir} />
+                    <SuCuenta {...propsCuenta} como="renglones" alOcupar={setOcupada} />
                   ) : (
-                    <>
-                      <SusPermisos cuenta={cuenta} esTuya={esTuya} como="desplegable" permisos={permisos} />
-                      <BotonesHoja principal={<Button variant="secondary" onClick={salir}>Cerrar</Button>} />
-                    </>
+                    <SusPermisos cuenta={cuenta} esTuya={esTuya} como="desplegable" permisos={permisos} />
                   )}
                 </>
               )}

@@ -13,6 +13,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { describedBy } from '@/lib/aria-campo';
 import { intentar, textoDeFallo } from '@/lib/panel/ajustes-comun';
 import { cn } from '@/lib/utils';
+import { useVentana } from '@/lib/use-ventana';
 import { changeEmailAction, linkTeamMemberAction, setActiveAction, updateMemberAction } from '../actions';
 import { quitarAvisoDeInvitacion } from '../aviso-invitacion';
 import type { CuentaVista } from './cuenta';
@@ -23,6 +24,15 @@ type Cuerpo = Omit<Parameters<typeof CuerpoHojaD33>[0], 'className'>;
 
 /** ¿Sigue abierta la hoja del paso? En computadora se queda puesta mientras se va (`CuentaPersona`). */
 export const PasoAbierto = createContext(true);
+
+/**
+ * ¿Van los renglones de apoyo de hoy? En computadora y en tableta (ventana, desde 600) sí; en celular, uno solo (ELECCIONES-P10,
+ * «Hoja por hoja»). Los pasos se abren al tocar, ya hidratados: el ancho se sabe desde el primer dibujo.
+ */
+function useApoyoLargo(pc: boolean): boolean {
+  const ventana = useVentana();
+  return pc || ventana === true;
+}
 
 /** Un paso de la cuenta: en celular cambia la hoja de la persona (título, ícono y cuerpo); en computadora abre la suya. `className`: la de la hoja. */
 export function MarcoPaso({ pc, alCerrar, encabezado, cuerpo, className }: { pc: boolean; alCerrar: () => void; encabezado: Encabezado; cuerpo: Cuerpo; className?: string }) {
@@ -109,6 +119,7 @@ export function PasoDatos({ cuenta, pc, alCerrar, alGuardar, puedeCambiarCorreo 
   const [nombre, setNombre] = useState(cuenta.nombre);
   const [correo, setCorreo] = useState(cuenta.correo);
   const g = useGuardado(cuenta.nombre, alGuardar);
+  const largo = useApoyoLargo(pc);
   const campoQueFallo = g.fallo?.campo;
   useEffect(() => {
     if (campoQueFallo) document.getElementById(`${id}-${campoQueFallo === 'email' ? 'correo' : 'nombre'}`)?.focus();
@@ -179,9 +190,10 @@ export function PasoDatos({ cuenta, pc, alCerrar, alGuardar, puedeCambiarCorreo 
             </div>
           </form>
         ),
+        // En celular, un renglón: si falta que confirme su correo, ese (es el que importa); si no, el del correo (def\permisos.cjs:170).
         apoyo: [
           <BloqueApoyo key="correo">
-            <Pie icono={<Mail />}>{apoyoDelCorreo(cuenta, puedeCambiarCorreo)}</Pie>
+            {(largo || !cuenta.correoPorConfirmar) && <Pie icono={<Mail />}>{apoyoDelCorreo(cuenta, puedeCambiarCorreo)}</Pie>}
             {cuenta.correoPorConfirmar && <Pie icono={<Mail />}>{`Falta que confirme ${cuenta.correoPorConfirmar}.`}</Pie>}
           </BloqueApoyo>,
         ],
@@ -193,7 +205,12 @@ export function PasoDatos({ cuenta, pc, alCerrar, alGuardar, puedeCambiarCorreo 
   );
 }
 
-/** Ligarla con su ficha del equipo. Sin dibujo: las tarjetas de «Su puesto» (`b5h-rad`, p5-linea.css:458-464), sin segunda línea. */
+/**
+ * Ligarla con su ficha del equipo: las tarjetas de «Su puesto» (`b5h-rad`, p5-linea.css:458-464), sin segunda línea. En celular y
+ * tableta (bloque 10, def\permisos.cjs:156) rueda solo la lista y el título y los botones se quedan a la vista: lo que se resta
+ * es lo demás de la hoja (en celular, del 85 %: la manija, el título en dos renglones, los botones uno sobre otro y los rellenos;
+ * en tableta, del 86 %: el título en uno y los botones en renglón), y el renglón de la solicitud si sale. Sin ✕ (D-67).
+ */
 export function PasoFicha({ cuenta, pc, alCerrar, alGuardar, fichas, solicitudAbierta }: Base & { fichas: { id: string; nombre: string }[]; solicitudAbierta: boolean }) {
   const router = useRouter();
   const nombreDelGrupo = useId();
@@ -218,7 +235,15 @@ export function PasoFicha({ cuenta, pc, alCerrar, alGuardar, fichas, solicitudAb
       encabezado={{ icono: <UserRound />, titulo: `La ficha de ${cuenta.nombre} en el equipo` }}
       cuerpo={{
         children: (
-          <fieldset className="flex flex-col gap-2.5">
+          // `-m-1 p-1`: el anillo del foco y el borde de la elegida no se cortan al rodar.
+          <fieldset
+            className={cn(
+              '-m-1 flex flex-col gap-2.5 overflow-y-auto overscroll-contain p-1 lg:overflow-visible',
+              seRetira
+                ? 'max-ventana:max-h-[max(10rem,calc(85dvh-25rem))] ventana:max-lg:max-h-[max(10rem,calc(86dvh-19.5rem))]'
+                : 'max-ventana:max-h-[max(10rem,calc(85dvh-20.5rem))] ventana:max-lg:max-h-[max(10rem,calc(86dvh-15rem))]',
+            )}
+          >
             <legend className="sr-only">¿Cuál es su ficha en el equipo?</legend>
             {opciones.map((f) => (
               <label
@@ -260,6 +285,7 @@ export function PasoFicha({ cuenta, pc, alCerrar, alGuardar, fichas, solicitudAb
 export function PasoDesactivar({ cuenta, pc, alCerrar, alGuardar }: Base) {
   const router = useRouter();
   const g = useGuardado(cuenta.nombre, alGuardar);
+  const largo = useApoyoLargo(pc);
   async function desactivar() {
     if (!(await g.correr(() => setActiveAction(cuenta.id, false)))) return;
     quitarAvisoDeInvitacion(cuenta.id);
@@ -281,10 +307,11 @@ export function PasoDesactivar({ cuenta, pc, alCerrar, alGuardar }: Base) {
       alCerrar={alCerrar}
       encabezado={{ icono: <TriangleAlert />, titulo: `¿Desactivar la cuenta de ${cuenta.nombre}?` }}
       cuerpo={{
+        // En celular queda el renglón que quita el miedo; que ya no entra lo dice el título (def\permisos.cjs:180).
         apoyo: [
           <BloqueApoyo key="que-pasa">
-            <Pie icono={<Lock />}>Ya no va a poder entrar al panel.</Pie>
-            <Pie icono={<CircleCheck />}>Lo que hizo se queda como está.</Pie>
+            {largo && <Pie icono={<Lock />}>Ya no va a poder entrar al panel.</Pie>}
+            {largo && <Pie icono={<CircleCheck />}>Lo que hizo se queda como está.</Pie>}
             <Pie icono={<RefreshCw />}>La puedes activar de nuevo cuando quieras.</Pie>
           </BloqueApoyo>,
         ],

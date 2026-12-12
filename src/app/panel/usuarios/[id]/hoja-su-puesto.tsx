@@ -11,6 +11,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { describedBy } from '@/lib/aria-campo';
 import { brinco } from '@/lib/panel/ajustes-comun';
 import { cn } from '@/lib/utils';
+import { useVentana } from '@/lib/use-ventana';
 import type { OpcionPuesto } from './cuenta';
 import { MarcoPaso, useGuardado } from './hojas-cuenta';
 import { BloqueApoyo } from './piezas';
@@ -38,6 +39,14 @@ const enDosColumnas = (cuantos: number) => cuantos >= 5;
 /** Y la hoja de computadora mide 720 (p7-puesto.css:61). */
 export function claseDeHojaSuPuesto(cuantos: number): string | undefined {
   return enDosColumnas(cuantos) ? 'lg:w-[min(45rem,calc(100vw-2.5rem))]' : undefined;
+}
+
+/**
+ * En tableta (600 a 1023) el paso va en la hoja de la persona (`CuentaPersona`): 500, o 560 con más de cuatro puestos, siempre
+ * en una columna y con sus frases (ELECCIONES-P10; `def\permisos.cjs:50`).
+ */
+export function claseDeVentanaSuPuesto(cuantos: number): string | undefined {
+  return cuantos > 4 ? 'ventana:w-[min(35rem,calc(100vw-2.5rem))]' : undefined;
 }
 
 export function textoDelBoton({ nuevo, tienePuesto, guardando }: { nuevo: string | null; tienePuesto: boolean; guardando: boolean }): string {
@@ -83,12 +92,17 @@ function alPintarLista(l: HTMLDivElement | null) {
 /**
  * «Su puesto» (bloque 7, `supuesto7`): todos los puestos con lo que hace cada uno y el de hoy marcado. Cambiarlo deja los
  * permisos de ese puesto y no lleva «Deshacer». Si falla, el error va en lugar del renglón de apoyo (D-54).
+ * En celular (hasta 599; bloque 10, ELECCIONES-P10 y def\permisos.cjs:49): los puestos sin su frase y el aviso en un renglón
+ * suelto, sin tarjeta. Sin ✕: trae «No, dejarla así» (D-67).
  */
 export function PasoSuPuesto({ persona, puestoDeHoy, puestos, pc, alCerrar, alGuardar, guardar }: PasoSuPuestoProps): ReactNode {
   const idLista = useId();
   const quieta = useReducedMotion();
   const [elegido, setElegido] = useState<string | null>(null);
   const { guardando, fallo, limpiar, correr } = useGuardado(persona, alGuardar);
+  // Se abre al tocar «Su puesto», ya hidratado: el ancho se sabe desde el primer dibujo. En computadora (`pc`) siempre es ventana.
+  const ventana = useVentana();
+  const largo = pc || ventana === true;
   // Si otra persona quitó el elegido, la lista llega sin él: se suelta y vuelve a quedar marcado el de hoy.
   const marcado = puestos.some((p) => p.clave === elegido) ? elegido : puestoDeHoy;
   const nuevo = marcado === puestoDeHoy ? null : (puestos.find((p) => p.clave === marcado) ?? null);
@@ -110,16 +124,19 @@ export function PasoSuPuesto({ persona, puestoDeHoy, puestos, pc, alCerrar, alGu
       cuerpo={{
         children: (
           // `b5h-rads` (p5-linea.css:458). Si no cabe, solo se desliza la lista: el renglón de apoyo y los botones se quedan a la
-          // vista (p7-puesto.css:57-59; también en computadora, con la ventana baja o «Más grande»). Lo que se resta es lo demás
-          // de la hoja. Abajo se desvanece mientras quede lista por ver: cortada justo entre dos tarjetas parecía completa. Los 8
-          // de abajo, en computadora, son para la sombra de la tarjeta al pasar el ratón.
+          // vista (p7-puesto.css:57-59; `U.rueda`, def\permisos.cjs:51; también en computadora, con la ventana baja o «Más
+          // grande»). Lo que se resta es lo demás de la hoja: en celular, del tope de 85 % (D-64), la manija, el encabezado de un
+          // renglón, el aviso de un renglón, los dos botones uno sobre otro y los rellenos (unos 20.7rem; si el título parte en
+          // dos, rueda también la hoja y los botones se quedan fijos, `CuerpoHojaD33`); en ventana (desde 600), del 86 %. Abajo
+          // se desvanece mientras quede lista por ver: cortada justo entre dos tarjetas parecía completa. Los 8 de abajo, en
+          // computadora, son para la sombra de la tarjeta al pasar el ratón.
           <div
             ref={alPintarLista}
             role="radiogroup"
             aria-label="Puestos"
             className={cn(
-              '-m-1 flex flex-col gap-2.5 scroll-pb-12 overflow-y-auto overscroll-contain mask-[linear-gradient(to_bottom,black_calc(100%-var(--falta,0px)),transparent_calc(100%-var(--falta,0px)*.25))] p-1 max-lg:max-h-[max(10rem,calc(94dvh-26.5rem))] lg:-mb-2 lg:pb-2',
-              enDosColumnas(puestos.length) ? 'lg:grid lg:max-h-[max(10rem,calc(86dvh-19.75rem))] lg:grid-cols-2' : 'lg:max-h-[max(10rem,calc(86dvh-21rem))]',
+              '-m-1 flex flex-col gap-2.5 scroll-pb-12 overflow-y-auto overscroll-contain mask-[linear-gradient(to_bottom,black_calc(100%-var(--falta,0px)),transparent_calc(100%-var(--falta,0px)*.25))] p-1 max-ventana:max-h-[max(10rem,calc(85dvh-21rem))] ventana:max-h-[max(10rem,calc(86dvh-21rem))] lg:-mb-2 lg:pb-2',
+              enDosColumnas(puestos.length) && 'lg:grid lg:max-h-[max(10rem,calc(86dvh-19.75rem))] lg:grid-cols-2',
             )}
           >
             {puestos.map((p) => {
@@ -157,7 +174,7 @@ export function PasoSuPuesto({ persona, puestoDeHoy, puestos, pc, alCerrar, alGu
                     <b id={`${suId}-nombre`} className="text-base leading-[1.4] font-medium text-balance wrap-anywhere">
                       {p.clave === puestoDeHoy ? `${p.nombre} · el de hoy` : p.nombre}
                     </b>
-                    <em id={`${suId}-frase`} className="text-sm leading-[1.45] text-muted-ink not-italic">
+                    <em id={`${suId}-frase`} className="text-sm leading-[1.45] text-muted-ink not-italic max-ventana:hidden">
                       {p.frase}
                     </em>
                   </span>
@@ -166,13 +183,19 @@ export function PasoSuPuesto({ persona, puestoDeHoy, puestos, pc, alCerrar, alGu
             })}
           </div>
         ),
-        apoyo: puestoDeHoy
-          ? [
-              <BloqueApoyo key="permisos">
-                <Pie icono={<RefreshCw />}>Sus permisos pasan a ser los de ese puesto. Los que le habías cambiado a mano se pierden.</Pie>
-              </BloqueApoyo>,
-            ]
-          : [],
+        apoyo: !puestoDeHoy
+          ? []
+          : largo
+            ? [
+                <BloqueApoyo key="permisos">
+                  <Pie icono={<RefreshCw />}>Sus permisos pasan a ser los de ese puesto. Los que le habías cambiado a mano se pierden.</Pie>
+                </BloqueApoyo>,
+              ]
+            : [
+                <Pie key="permisos" icono={<RefreshCw />}>
+                  Lo que le cambiaste a mano se pierde.
+                </Pie>,
+              ],
         error: fallo?.mensaje,
         botones: (
           <BotonesHoja

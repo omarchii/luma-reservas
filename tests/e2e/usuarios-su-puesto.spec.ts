@@ -11,6 +11,8 @@ const sufijo = (proyecto: string) => (proyecto === 'telefono' ? 'Cel' : 'Compu')
 const listo = (page: Page, texto: string | RegExp) => page.locator('[data-sonner-toast]').filter({ hasText: texto });
 const MUESTRA = '/panel/muestrario/su-puesto';
 const APOYO = 'Sus permisos pasan a ser los de ese puesto. Los que le habías cambiado a mano se pierden.';
+/** En celular el aviso es un renglón (bloque 10, ELECCIONES-P10); en computadora, el de siempre en su tarjeta. */
+const apoyoDe = (isMobile: boolean) => (isMobile ? 'Lo que le cambiaste a mano se pierde.' : APOYO);
 const SIN_INTERNET = 'No se pudo guardar. Revisa tu internet y vuelve a intentar.';
 
 /** La cuenta de una persona: la página en computadora, su hoja en celular (cambia de título con cada paso). */
@@ -39,7 +41,7 @@ test.describe('«Su puesto»', () => {
     const zona = await abrirPersona(page, `fer-${info.project.name}`, isMobile);
     const hoja = await abrirSuPuesto(page, zona, nombre);
     await expect(hoja.getByRole('radio', { name: 'Recepción · el de hoy' })).toBeChecked();
-    await expect(hoja.getByText(APOYO)).toBeVisible();
+    await expect(hoja.getByText(apoyoDe(isMobile))).toBeVisible();
     await expect(hoja.getByRole('button', { name: 'Elige otro puesto' })).toBeDisabled();
     await expect(hoja.getByRole('radio', { name: /Sin puesto/ })).toHaveCount(0);
     await revisarAccesibilidad(page);
@@ -187,7 +189,7 @@ test.describe('«Su puesto»', () => {
     await expect(zona.getByRole('switch')).toHaveCount(0);
     const hoja = await abrirSuPuesto(page, zona, nombre);
     await expect(hoja.getByRole('radio', { checked: true })).toHaveCount(0);
-    await expect(hoja.getByText(APOYO)).toHaveCount(0);
+    await expect(hoja.getByText(apoyoDe(isMobile))).toHaveCount(0);
     await expect(hoja.getByRole('button', { name: 'Elige un puesto' })).toBeDisabled();
     await hoja.getByRole('radio', { name: 'Recepción' }).click();
     await hoja.getByRole('button', { name: 'Pasarla a Recepción' }).click();
@@ -254,7 +256,7 @@ test.describe('«Su puesto»', () => {
     const lista = page.getByRole('radiogroup', { name: 'Puestos' });
     await expect(page.getByRole('button', { name: 'Elige otro puesto' })).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole('button', { name: 'No, dejarla así' })).toBeInViewport({ ratio: 1 });
-    await expect(page.getByText(APOYO)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText(apoyoDe(isMobile))).toBeInViewport({ ratio: 1 });
     const desliza = () => lista.evaluate((el) => el.scrollHeight > el.clientHeight);
     if (isMobile) {
       expect(await desliza()).toBe(true);
@@ -289,7 +291,9 @@ test.describe('«Su puesto»', () => {
   });
 
   test('con «Más grande» y tres puestos, abre con el de hoy entero, arriba de lo que se desvanece', async ({ page, isMobile }) => {
-    for (const [ancho, alto] of isMobile ? [[390, 844]] : [[1024, 768]]) {
+    // En celular, sin la frase de cada puesto (bloque 10), tres caben enteros y la lista no rueda: lo prueba la de ocho.
+    test.skip(isMobile, 'En celular tres puestos caben sin rodar');
+    for (const [ancho, alto] of [[1024, 768]]) {
       await page.setViewportSize({ width: ancho, height: alto });
       await visit(page, `${MUESTRA}?n=3`);
       await page.evaluate(() => void (document.documentElement.dataset.letra = 'mas-grande'));
@@ -313,7 +317,8 @@ test.describe('«Su puesto»', () => {
     }
   });
 
-  test('cada error va solo, en lugar del renglón de apoyo, y se quita al elegir otro', async ({ page }) => {
+  test('cada error va solo, en lugar del renglón de apoyo, y se quita al elegir otro', async ({ page, isMobile }) => {
+    const APOYO = apoyoDe(isMobile);
     for (const [falla, texto] of [
       ['ultima', 'Tiene que quedar al menos una persona que pueda manejar las cuentas.'],
       ['no-te-lo-quites', 'No puedes quitarte este permiso. Pídeselo a otra persona que maneje las cuentas.'],
