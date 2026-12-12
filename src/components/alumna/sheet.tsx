@@ -281,6 +281,15 @@ export function ASheetHeader({
   );
 }
 
+/**
+ * Para el pie que va fijo abajo en celular (las hojas de la lista de espera que llegan a su tope, grupo 5 de la sexta
+ * página de la 4c): los botones se ven siempre completos y lo que rueda pasa por debajo, escondido a 16 px de ellos (tapa
+ * el espacio entre piezas de arriba y el aire de abajo de la hoja, sin moverlos). Sin aire propio arriba: va a 16 de lo
+ * de en medio. En tableta y computadora no cuenta: la ventana se desplaza entera.
+ */
+export const PIE_FIJO =
+  'max-[600px]:sticky max-[600px]:bottom-0 max-[600px]:z-10 max-[600px]:-mt-4 max-[600px]:pt-4 max-[600px]:-mb-[calc(env(safe-area-inset-bottom)+24px)] max-[600px]:pb-[calc(env(safe-area-inset-bottom)+24px)] max-[600px]:bg-background';
+
 /** El pie (`.pie` de linea.css): centrado, con 8 px entre piezas y 12 px de más arriba (su `padding: 12px 0 24px`). */
 export function ASheetFooter({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cn('flex flex-col items-center gap-2 pt-3 text-center', className)}>{children}</div>;

@@ -227,6 +227,50 @@ for (const [proyecto, ancho] of ANCHOS) {
       await ruedaSoloElCuerpo(lista(page));
     });
 
+    // Grupo 5 de la sexta página de la 4c (`i-esp-*`, con el ícono quieto): en «Esta clase está llena» y «Se acabó el
+    // tiempo» los botones van fijos abajo, fuera de lo que rueda, y se ven completos al abrir; rueda solo lo de en medio, que
+    // se esconde a 16 px de ellos. El ícono, el título y el apoyo de «Se acabó el tiempo» (un renglón) se quedan quietos.
+    test('la clase llena y se acabó el tiempo en celular: los botones fijos abajo y completos; rueda solo lo de en medio', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto || ancho !== 'cel', 'Solo la hoja de celular');
+      for (const [caso, boton] of [['llena', 'Anotarme en la lista de espera'], ['tiempo', 'Anotarme otra vez']] as const) {
+        for (const [width, height] of [[360, 740], [390, 844]]) {
+          const donde = `${caso} a ${width} × ${height}`;
+          await page.setViewportSize({ width, height });
+          await visit(page, `/clase/${casos(ancho)[caso]}`);
+          const hoja = lista(page);
+          await expect(hoja.getByRole('heading', { name: caso === 'llena' ? 'Esta clase está llena.' : 'Se acabó el tiempo.' })).toBeVisible();
+          await hoja.evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished.catch(() => undefined))));
+          const pie = hoja.locator('[data-pie]');
+          const principal = hoja.getByRole('button', { name: boton });
+          await expect(principal, donde).toBeInViewport({ ratio: 1 });
+          if (caso === 'tiempo') {
+            const apoyo = hoja.getByText('No se usó ninguna clase de tu paquete.');
+            await expect(apoyo).toBeVisible();
+            expect(await apoyo.evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))), `${donde}: un renglón`).toBe(1);
+            await expect(hoja.getByText(/pasó a quien seguía/)).toHaveCount(0);
+          }
+          // El pie lleva el aire de abajo de la hoja (24) y el espacio entre piezas arriba (16), sin el 12 de antes.
+          const h = (await hoja.boundingBox())!;
+          const b = (await principal.boundingBox())!;
+          const p = (await pie.boundingBox())!;
+          expect(Math.round(b.y - p.y), `${donde}: 16 sobre el botón`).toBe(16);
+          expect(Math.round(h.y + h.height - p.y - p.height), `${donde}: el pie, pegado abajo`).toBe(0);
+          if (!(await hoja.evaluate((x) => x.scrollHeight > x.clientHeight + 1))) continue;
+          const quietos = [principal, hoja.getByRole('heading').first(), hoja.locator('[data-cabeza] [aria-hidden]').first()];
+          const lugares = () => Promise.all(quietos.map(async (l) => Math.round((await l.boundingBox())!.y * 2) / 2));
+          const antes = await lugares();
+          await hoja.evaluate((x) => x.scrollTo(0, x.scrollHeight / 2));
+          await expect.poll(() => hoja.evaluate((x) => x.scrollTop)).toBeGreaterThan(0);
+          expect(await lugares(), `${donde}: el pie, el título y el ícono no se mueven`).toEqual(antes);
+          // Lo que rueda pasa por debajo del pie: en los 16 px de arriba del botón se ve el pie, no una fila.
+          expect(await pie.evaluate((el, y) => el.contains(document.elementFromPoint(el.getBoundingClientRect().left + 40, y)), b.y - 8), `${donde}: tapa los 16 px`).toBe(true);
+          await hoja.evaluate((x) => x.scrollTo(0, x.scrollHeight));
+          expect(await lugares()).toEqual(antes);
+          await expect(principal).toBeInViewport({ ratio: 1 });
+        }
+      }
+    });
+
     test('se acabó el tiempo: un solo texto y «Anotarme otra vez»', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       await visit(page, `/clase/${casos(ancho).tiempo}`);

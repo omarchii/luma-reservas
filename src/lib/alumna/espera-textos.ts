@@ -197,6 +197,8 @@ export function frases(texto: string): string[] {
 }
 
 export const TIEMPO_TEXTO = 'Ese lugar pasó a quien seguía en la lista. No se usó ninguna clase de tu paquete.';
+/** El apoyo de «Se acabó el tiempo» en la hoja de celular y tableta: un solo renglón (grupo 5 de la sexta página de la 4c). */
+export const TIEMPO_APOYO = 'No se usó ninguna clase de tu paquete.';
 export const SIN_CLASE_OTRA_VEZ = 'Para anotarte otra vez necesitas tener una clase disponible para ese día.';
 /** «Ver paquetes» junto a la frase de por qué no (`SinClaseRenglon`), para la ventana de la oferta (tarea 11), que no trae `Clase.credit`. */
 export const VER_PAQUETES = { label: 'Ver paquetes', href: '/paquetes' };

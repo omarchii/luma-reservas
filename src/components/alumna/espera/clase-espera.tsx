@@ -12,7 +12,7 @@ import { ET } from '@/components/alumna/et';
 import { Hora } from '@/components/alumna/hora';
 import { horarioHref, useHorarioParam } from '@/components/alumna/horario/params';
 import { Datos } from '@/components/alumna/reservar/lugar-sheet';
-import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
+import { ASheet, ASheetHeader, PIE_FIJO } from '@/components/alumna/sheet';
 import { aTextLink } from '@/components/alumna/text-link';
 import { useDesktop } from '@/components/alumna/use-desktop';
 import { prefersReducedMotion } from '@/lib/breakpoints';
@@ -22,6 +22,7 @@ import {
   ERROR_ANOTAR,
   ERROR_SALIR,
   SIN_CLASE_OTRA_VEZ,
+  TIEMPO_APOYO,
   TIEMPO_TEXTO,
   TITULO_LLENA,
   TITULO_TIEMPO,
@@ -137,7 +138,9 @@ function usePartes({ espera, clase, pantalla, momento }: Props, coach: string | 
     return {
       icono: <IconoCirculo icon={Clock} />,
       titulo: <TituloE t={TITULO_TIEMPO} />,
-      lead: <Frases lineas={frases(TIEMPO_TEXTO)} />,
+      // La hoja (celular y tableta), un renglón (grupo 5 de la sexta página de la 4c); la columna de computadora, sin dibujo
+      // nuevo, sigue con los dos de antes.
+      lead: <Frases lineas={caja ? frases(TIEMPO_TEXTO) : [TIEMPO_APOYO]} />,
       cuerpo: otras,
       pie:
         espera.noPuedeAnotarse !== null ? (
@@ -257,7 +260,15 @@ export function EsperaHoja(props: Props) {
         <Datos clase={clase} />
       </div>
       {p.cuerpo}
-      <div className="flex flex-col items-center gap-2 pt-3">{p.pie}</div>
+      {/* Con las otras clases del día la hoja puede llegar a su tope: en celular los botones van fijos abajo, completos, a 16
+          de lo que rueda (grupo 5 de la sexta página de la 4c). «Estás en la lista», sin dibujo nuevo, sigue como estaba. */}
+      {props.pantalla === 'en_lista' ? (
+        <div className="flex flex-col items-center gap-2 pt-3">{p.pie}</div>
+      ) : (
+        <div data-pie className={cn('flex flex-col items-center gap-2 min-[600px]:pt-3', PIE_FIJO)}>
+          {p.pie}
+        </div>
+      )}
     </ASheet>
   );
 }
