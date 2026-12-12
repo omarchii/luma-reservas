@@ -450,10 +450,9 @@ test.describe('Entrar', () => {
     await page.keyboard.type('0000');
     const error = page.getByRole('alert').filter({ hasText: 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?' });
     await expect(error).toBeVisible();
-    // En celular, con el error va solo el error: el renglón de apoyo se va (`e-hoj-cod-390-error` de la 4c).
-    const apoyo = page.getByRole('dialog').getByText(/^Lo mandamos a /);
-    if (esComputadora(page)) await expect(apoyo).toBeVisible();
-    else await expect(apoyo).toBeHidden();
+    // Con el error va solo el error, en todos los anchos: el renglón de apoyo se va (`e-hoj-cod-390-error` y `h-cod-1280-error`
+    // de la 4c).
+    await expect(page.getByRole('dialog').getByText(/^Lo mandamos a /)).toBeHidden();
     // D-60. En celular, el mensaje al centro bajo las casillas, con el ícono en el primer renglón (a 6 px). En computadora, el
     // ícono a un lado (8 px) y todos los renglones empiezan en el mismo lugar (`.cod-m`).
     const texto = await error.evaluate((p) => {

@@ -57,11 +57,16 @@ async function pedirCambio(page: Page, nuevo: string): Promise<Locator> {
 const tuSaludDe = (page: Page) => (esComputadora(page) ? page.getByRole('dialog', { name: 'Tu salud' }) : page.locator('main'));
 const lesionDe = (tuSalud: Locator) => tuSalud.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' });
 
-/** En Tu salud ya abierta: «Sí», cuál, el permiso y «Guardar». Espera el aviso. */
+/**
+ * En Tu salud ya abierta: «Sí», cuál, el permiso y «Guardar». Espera el aviso. El embarazo también se contesta siempre
+ * (2026-12-12): si viene sin contestar (después de borrar), «No».
+ */
 async function guardarLesion(page: Page, cual: string) {
   const tuSalud = tuSaludDe(page);
   await lesionDe(tuSalud).getByRole('button', { name: 'Sí' }).click();
   await tuSalud.getByLabel('Cuéntanos cuál').fill(cual);
+  const embarazo = tuSalud.getByRole('group', { name: '¿Estás embarazada?' });
+  if ((await embarazo.locator('[aria-pressed="true"]').count()) === 0) await embarazo.getByRole('button', { name: 'No' }).click();
   await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click();
   await tuSalud.getByRole('button', { name: 'Guardar' }).click();
   await expect(aviso(page).filter({ hasText: GUARDADA })).toBeVisible();
