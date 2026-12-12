@@ -17,7 +17,8 @@ const leido = <T,>(r: ActionResult<T>): Leido<T> => (r.ok ? { ok: true, data: r.
  * Alumnas (spec 7). La dirección manda: `?filtro=` (uno que no existe es «Todas»), `&q=` y `&alumna=` (esa ficha si es de
  * una alumna activa; si no, solo la lista). Cada lectura pasa por su acción (`runEquipoRead`: «Ver como» incluido). La
  * coach no la ve: sin `alumnas.ver`, «Sin acceso» antes de leer nada. Solo en pruebas (`existeElMuestrario`: `E2E=1` y no
- * producción), `&fallar=lista|ficha` hace fallar esa lectura para sacar la captura del error (como el cambio 16 de Hoy y Clases).
+ * producción), `&fallar=lista|ficha` hace fallar esa lectura para sacar la captura del error (como el cambio 16 de Hoy y Clases);
+ * `&fallar=pagina` truena la página, para la de `error.tsx` (apartados A, punto 4).
  */
 export default async function AlumnasPage({ searchParams }: Props) {
   const sesion = await requirePanelSession(); // cada página verifica; el layout no basta
@@ -26,6 +27,7 @@ export default async function AlumnasPage({ searchParams }: Props) {
   const sp = await searchParams;
   const dir = leerDireccionAlumnas(sp);
   const fallar = existeElMuestrario(process.env) ? sp.fallar : undefined;
+  if (fallar === 'pagina') throw new Error('Prueba: la página de Alumnas no cargó.');
   const caida = { ok: false as const, message: 'No pudimos cargar esto.' };
   // Al buscar se busca entre todas (ELECCIONES-P2, 2026-12-11; p2-linea.js:83-86): el filtro se queda en la dirección y
   // vuelve solo al borrar la búsqueda.

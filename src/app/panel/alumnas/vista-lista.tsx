@@ -109,9 +109,9 @@ export function VistaLista({ lista, error }: VistaListaProps) {
  * El título (`d-tit`, libre-d.css:55-58; `titulo`, libre-d.js:78): antetítulo, «Alumnas» y, en computadora, el buscador y
  * «Alumna nueva» en el mismo renglón en todos los estados (p2-linea.js:76-80); en celular, el «más» redondo y el buscador
  * abajo, solo con la lista (p2-linea.js:97). Bajo 35rem de caja el buscador baja a su renglón (`CABEZA`); bajo 29rem el botón queda en su «más»
- * (p2-linea.css:227-232).
+ * (p2-linea.css:227-232). También la de la pantalla que no cargó (`error.tsx`, apartados A, punto 4).
  */
-function Cabeza({ antetitulo, buscadorEnCelular }: { antetitulo: string; buscadorEnCelular: boolean }) {
+export function Cabeza({ antetitulo, buscadorEnCelular }: { antetitulo: string; buscadorEnCelular: boolean }) {
   const { permisos } = useContextoDeAlumnas();
   const { abrir } = useHojasDeAlumnas();
   const alta = permisos.has('alumnas.alta');

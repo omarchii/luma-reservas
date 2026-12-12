@@ -1,4 +1,4 @@
-import { addDays, dayLabelShort, dayMonth, timeLabel, weekdayOf } from '@/lib/booking/time';
+import { addDays, dayLabelShort, timeLabel, weekdayOf } from '@/lib/booking/time';
 import type { Circulo, ClaseFicha, Ficha } from '@/lib/equipo/ficha';
 import { textoDeSalud } from '@/lib/panel/clases/clase';
 import { displayPhone } from '@/lib/phone';
@@ -143,10 +143,27 @@ export function resumenDeClases(clases: Ficha['clases']): string {
 
 export type CirculoDeFicha = { estado: Circulo['estado']; bookingId: string | null; tocable: boolean; etiqueta: string };
 /**
+ * La leyenda bajo los círculos: `tocar`, «Clase perdida: tócala para devolvérsela.» (hay una que se toca); `quieta`, solo
+ * «Clase perdida» con la ✕ apagada (hay perdidas y ninguna se toca: quien mira no puede devolver; apartados A, punto 1,
+ * aprobado el 2026-12-12); `null`, sin perdidas o sin círculos.
+ */
+export type LeyendaDeCirculos = 'tocar' | 'quieta' | null;
+/**
  * `barra`: con más de `CIRCULOS_MAX` clases, cuánto le queda (de 0 a 100) para la barra del dibujo (el Ilimitado, llena); entonces `circulos`
  * va vacío. `null` con círculos o sin paquete.
  */
-export type PaqueteDeFicha = { etiqueta: string; titulo: string; sub: string | null; circulos: CirculoDeFicha[]; columnas: number; leyenda: boolean; barra: number | null };
+export type PaqueteDeFicha = { etiqueta: string; titulo: string; sub: string | null; circulos: CirculoDeFicha[]; columnas: number; leyenda: LeyendaDeCirculos; barra: number | null };
+
+/**
+ * «8 clases +4», «8 clases −2» (apartados A, punto 3, aprobado el 2026-12-12): los círculos son las que ha usado más las que
+ * le quedan; si no dan las que trae el paquete, la diferencia es lo que le ajustaron, con su signo (el de «Lo que ha
+ * pasado»). Sin círculos que contar (vencido, Ilimitado), solo el nombre.
+ */
+function nombreConAjuste(nombre: string, classes: number | null, cuantos: number | null): string {
+  if (classes === null || cuantos === null) return nombre;
+  const d = cuantos - classes;
+  return d > 0 ? `${nombre} +${d}` : d < 0 ? `${nombre} −${-d}` : nombre;
+}
 
 /**
  * Hasta 8, un renglón; con más, los renglones justos de hasta 8, parejos: 16 da dos de 8, como el dibujo
@@ -176,16 +193,16 @@ const aCirculo = (c: Circulo, vencido: boolean, puede: PuedeDevolver, pasadas: R
  * (`Ficha.paquete.circulos`): vencido no trae los que quedaban; el Ilimitado no trae ninguno. «En pausa» sale de la seña
  * (`Ficha.sena`), que es una sola: si le toca otra antes, se ve esa. El tope por día del Ilimitado es el del ajuste
  * (`reglas.ilimitadoPorDia`, tarea 1). Con más de `CIRCULOS_MAX` clases, la barra (`barra2`): lo que le queda de las
- * que trae; las perdidas se devuelven desde «Sus clases». `clases` (opcional) da la fecha de cada perdida. Sin paquete,
- * null: la tarjeta no sale (apartado: espera dibujo de Fable; el usuario, 2026-12-11).
+ * que trae; las perdidas se devuelven desde «Sus clases». `clases` (opcional) da la fecha de cada perdida.
+ * Sin paquete (apartados A, aprobado el 2026-12-12; `a-sin` y `a-fila`, fila «solo»): con uno por empezar, ese en grande
+ * («Por empezar», sus círculos vacíos y «Desde el lunes 5 de enero»); sin ninguno, «Aún sin paquete», sin círculos ni renglón.
  */
 export function paqueteDeLaFicha(
-  f: Pick<Ficha, 'paquete' | 'sena' | 'reglas'> & { clases?: Ficha['clases']; puede?: PuedeDevolver },
+  f: Pick<Ficha, 'paquete' | 'sena' | 'reglas'> & { porEmpezar?: Ficha['porEmpezar']; clases?: Ficha['clases']; puede?: PuedeDevolver },
   hoy: string,
-): PaqueteDeFicha | null {
+): PaqueteDeFicha {
   const p = f.paquete;
-  // Apartado: espera dibujo de Fable. La ficha sin paquete no tiene dibujo («Aún sin paquete» era propuesta): nada en su lugar.
-  if (!p) return null;
+  if (!p) return sinPaqueteHoy(f.porEmpezar?.[0] ?? null);
   const ilimitado = p.classes === null;
   const porDia = f.reglas.ilimitadoPorDia;
   const titulo =
@@ -207,31 +224,53 @@ export function paqueteDeLaFicha(
       : ilimitado
         ? `${porDia === 1 ? 'Una clase' : `${porDia} clases`} por día · hasta el ${fechaLarga(p.expiresOn)}`
         : `Vence el ${fechaLarga(p.expiresOn)}`;
-  const etiqueta = `Su paquete · ${p.name}`;
+  const cuantos = !p.vencido && p.circulos.length > 0 ? p.circulos.length : null;
+  const etiqueta = `Su paquete · ${nombreConAjuste(p.name, p.classes, cuantos)}`;
   if (p.circulos.length > CIRCULOS_MAX) {
     // Los círculos son las usadas más las que quedan: la barra es la parte que le queda (vencido, 0).
     const barra = Math.round(((p.quedan ?? 0) / p.circulos.length) * 100);
-    return { etiqueta, titulo, sub, circulos: [], columnas: 0, leyenda: false, barra };
+    return { etiqueta, titulo, sub, circulos: [], columnas: 0, leyenda: null, barra };
   }
   if (ilimitado) {
     // El Ilimitado no trae círculos: la barra del dibujo, llena (`barra2`, `pct`, p2-linea.js:47-48: 100; vencido y sin
     // pausa, 0). Decidido por el usuario el 2026-12-11.
     const barra = p.vencido && f.sena?.tipo !== 'en_pausa' ? 0 : 100;
-    return { etiqueta, titulo, sub, circulos: [], columnas: 0, leyenda: false, barra };
+    return { etiqueta, titulo, sub, circulos: [], columnas: 0, leyenda: null, barra };
   }
   const pasadas = new Map((f.clases?.pasadas ?? []).map((c) => [c.bookingId, c] as const));
   const circulos = p.circulos.map((c) => aCirculo(c, p.vencido, f.puede ?? NADIE, pasadas, hoy));
-  return { etiqueta, titulo, sub, circulos, columnas: columnasDeCirculos(circulos.length), leyenda: circulos.some((c) => c.tocable), barra: null };
+  const leyenda: LeyendaDeCirculos = circulos.some((c) => c.tocable) ? 'tocar' : circulos.some((c) => c.estado === 'perdida') ? 'quieta' : null;
+  return { etiqueta, titulo, sub, circulos, columnas: columnasDeCirculos(circulos.length), leyenda, barra: null };
 }
 
-/** Un renglón de lo que espera o está por empezar; `id` es el del paquete (su clave: el mismo paquete puede ir dos veces). */
-export type LineaDeFila = { id: string; texto: string };
+/** La tarjeta sin paquete que usa: el primero por empezar, o «Aún sin paquete» (apartados A: `a-fila` «solo» y `a-sin`). */
+function sinPaqueteHoy(q: Ficha['porEmpezar'][number] | null): PaqueteDeFicha {
+  if (!q) return { etiqueta: 'Su paquete', titulo: 'Aún sin paquete', sub: null, circulos: [], columnas: 0, leyenda: null, barra: null };
+  const etiqueta = `Su paquete · ${nombreConAjuste(q.name, q.classes, q.quedan)}`;
+  const base = { etiqueta, titulo: 'Por empezar', sub: `Desde el ${fechaLarga(q.startsOn)}`, leyenda: null };
+  // Aún no usa ninguna: todo lo que trae le queda. El Ilimitado o más de `CIRCULOS_MAX`, la barra llena.
+  const n = q.quedan ?? 0;
+  if (q.classes === null || n > CIRCULOS_MAX) return { ...base, circulos: [], columnas: 0, barra: 100 };
+  const circulos: CirculoDeFicha[] = Array.from({ length: n }, () => ({ estado: 'queda', bookingId: null, tocable: false, etiqueta: 'Le queda' }));
+  return { ...base, circulos, columnas: columnasDeCirculos(n), barra: null };
+}
 
-/** Lo que espera (`b2-cola`, `p2-linea.js:137`) y lo que está por empezar (sin dibujo: propuesta). */
-export function lineasDeFila(f: Pick<Ficha, 'enFila' | 'porEmpezar'>): LineaDeFila[] {
+/**
+ * Un renglón de lo que espera o está por empezar; `id` es el del paquete (su clave: el mismo paquete puede ir dos veces).
+ * `icono`: el boleto para lo que espera en fila, el calendario para lo que ya tiene su día (`a-fila`).
+ */
+export type LineaDeFila = { id: string; texto: string; icono: 'boleto' | 'calendario' };
+
+/**
+ * Lo que espera (`b2-cola`, `p2-linea.js:137`) y lo que está por empezar, un renglón por paquete (apartados A, punto 2,
+ * aprobado el 2026-12-12): «Después sigue: …», «Luego sigue: …» y «Por empezar: 12 clases, desde el lunes 5 de enero.».
+ * Con `paquete: null` el primero por empezar va en grande en la tarjeta (`paqueteDeLaFicha`): no se repite aquí.
+ */
+export function lineasDeFila(f: Pick<Ficha, 'enFila' | 'porEmpezar'> & { paquete?: Ficha['paquete'] }): LineaDeFila[] {
+  const porEmpezar = f.paquete === null ? f.porEmpezar.slice(1) : f.porEmpezar;
   return [
-    ...f.enFila.map((p, i) => ({ id: p.id, texto: i === 0 ? `Después sigue: ${p.name}. Empieza al acabarse este.` : `Luego sigue: ${p.name}.` })),
-    ...f.porEmpezar.map((p) => ({ id: p.id, texto: `${p.name} empieza el ${dayMonth(p.startsOn)}.` })),
+    ...f.enFila.map((p, i): LineaDeFila => ({ id: p.id, icono: 'boleto', texto: i === 0 ? `Después sigue: ${p.name}. Empieza al acabarse este.` : `Luego sigue: ${p.name}.` })),
+    ...porEmpezar.map((p): LineaDeFila => ({ id: p.id, icono: 'calendario', texto: `Por empezar: ${p.name}, desde el ${fechaLarga(p.startsOn)}.` })),
   ];
 }
 

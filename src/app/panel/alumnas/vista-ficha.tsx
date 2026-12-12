@@ -201,12 +201,11 @@ function Cabecera({ f, hoy, idNombre }: { f: Ficha; hoy: string; idNombre: strin
  * computadora no se pisan (`lg:@max-[43rem]` / `lg:@min-[43rem]`), para no depender del orden de las variantes en el CSS.
  */
 function TarjetaPaquete({ f, hoy }: { f: Ficha; hoy: string }) {
-  const pq = paqueteDeLaFicha(f, hoy); // con `f.puede` y `f.clases`: el perdido del vencido también se toca con Recepción, y dice cuándo fue
-  // Sin paquete, nada en su lugar. Apartado: espera dibujo de Fable (la ficha sin paquete no está dibujada; el usuario, 2026-12-11).
-  if (!pq) return null;
-  // Solo el primero que espera en fila (`b2-cola`, el dibujo). Apartado: espera dibujo de Fable: lo que está «por empezar» y
-  // «Luego sigue: …» del segundo en fila (`lineasDeFila` los sigue armando, pero no se pintan).
-  const fila = lineasDeFila({ enFila: f.enFila.slice(0, 1), porEmpezar: [] });
+  // Con `f.puede` y `f.clases`: el perdido del vencido también se toca con Recepción, y dice cuándo fue. Sin paquete, el
+  // primero por empezar en grande o «Aún sin paquete» (apartados A, aprobado el 2026-12-12).
+  const pq = paqueteDeLaFicha(f, hoy);
+  // Un renglón por paquete que espera o está por empezar (`a-fila`, «Un renglón por paquete», punto 2).
+  const fila = lineasDeFila(f);
   return (
     <section
       aria-label="Su paquete"
@@ -223,20 +222,26 @@ function TarjetaPaquete({ f, hoy }: { f: Ficha; hoy: string }) {
         </span>
       ) : null}
       {pq.leyenda ? (
+        // `.ley` (linea.css:60-62 de lo apartado): con una que se toca, la ✕ en tierra y qué hacer; si ninguna se toca (quien
+        // mira no puede devolver), solo «Clase perdida» con la ✕ apagada, como su círculo (`.ley.quieta`, punto 1).
         <p className="flex items-center justify-center gap-1.5 text-[0.8125rem] leading-[1.3] text-muted-ink">
-          <X aria-hidden className="size-[0.9375rem] shrink-0 text-em" strokeWidth={2.2} />
-          Clase perdida: tócala para devolvérsela.
+          <X aria-hidden className={cn('size-[0.9375rem] shrink-0', pq.leyenda === 'tocar' ? 'text-em' : 'text-[rgba(44,44,44,.6)]')} strokeWidth={2.2} />
+          {pq.leyenda === 'tocar' ? 'Clase perdida: tócala para devolvérsela.' : 'Clase perdida'}
         </p>
       ) : null}
       {/* Después de los círculos y su leyenda, como el dibujo (`circ2` y luego `b2-pq-s`, p2-linea.js:134). */}
       {pq.sub ? <p className="text-[0.875rem] leading-[1.35] text-muted-ink">{pq.sub}</p> : null}
-      {fila.map((l) => (
-        // La clave es la del paquete: el mismo paquete comprado dos veces da dos renglones con el mismo texto.
-        <p key={l.id} className="flex w-full items-start justify-center gap-2 border-t border-line pt-3 text-left text-[0.875rem] leading-[1.35]">
-          <Ticket aria-hidden className="mt-px size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
-          <span>{l.texto}</span>
-        </p>
-      ))}
+      {fila.map((l, i) => {
+        const Icono = l.icono === 'boleto' ? Ticket : Calendar;
+        return (
+          // La clave es la del paquete: el mismo paquete comprado dos veces da dos renglones con el mismo texto. La raya solo
+          // arriba del primero; los que siguen van 6 más cerca, sin raya (`.cola+.cola`, linea.css:65 de lo apartado).
+          <p key={l.id} className={cn('flex w-full items-start justify-center gap-2 text-left text-[0.875rem] leading-[1.35]', i === 0 ? 'border-t border-line pt-3' : '-mt-1.5')}>
+            <Icono aria-hidden className="mt-px size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
+            <span>{l.texto}</span>
+          </p>
+        );
+      })}
     </section>
   );
 }
@@ -276,9 +281,9 @@ function Circulos({ circulos, columnas }: { circulos: CirculoDeFicha[]; columnas
               base,
               c.estado === 'tomada' && 'bg-ink text-background',
               c.estado === 'reservada' && 'bg-arena',
-              // El perdido que quien mira no puede devolver: igual que el del dibujo (anillo y ✕ en tierra), pero no se toca.
-              // Apartado: espera dibujo de Fable, si se quiere distinto.
-              c.estado === 'perdida' && 'text-em shadow-[inset_0_0_0_1.5px_var(--em)]',
+              // El perdido que quien mira no puede devolver: apagado en gris, se lee como dato; la tierra se queda para lo que
+              // se toca (`.cs .per.quieta`, linea.css:59 de lo apartado; punto 1, aprobado el 2026-12-12).
+              c.estado === 'perdida' && 'text-[rgba(44,44,44,.6)] shadow-[inset_0_0_0_1.5px_rgba(44,44,44,.3)]',
               c.estado === 'queda' && 'shadow-[inset_0_0_0_1.5px_rgba(44,44,44,.3)]',
             )}
           >

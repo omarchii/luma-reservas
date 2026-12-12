@@ -143,6 +143,7 @@ describe('el paquete en círculos', () => {
   it('cada círculo: tomada, reservada, perdida (tocable solo si se puede devolver) y la que queda', () => {
     const pq = tarjeta({
       paquete: paquete({
+        classes: 5, // los círculos son las usadas más las que quedan: con otro número, la etiqueta diría el ajuste
         circulos: [
           { estado: 'tomada', bookingId: 't' },
           { estado: 'reservada', bookingId: 'r' },
@@ -159,7 +160,7 @@ describe('el paquete en círculos', () => {
       ['perdida', false, 'Clase perdida'],
       ['queda', false, 'Le queda'],
     ]);
-    expect(pq.leyenda).toBe(true);
+    expect(pq.leyenda).toBe('tocar');
     expect(pq).toMatchObject({ etiqueta: 'Su paquete · Paquete 8', titulo: 'Le quedan 3', sub: 'Vence el jueves 31 de diciembre', columnas: 5, barra: null });
   });
   it('cada perdida dice cuándo fue (de «Sus clases»), y su nombre empieza como antes', () => {
@@ -192,12 +193,14 @@ describe('el paquete en círculos', () => {
     expect(toca({ devolver: true, devolverVencido: false })).toBe(true);
     expect(toca({ devolver: false, devolverVencido: false })).toBe(false);
     expect(toca()).toBe(false);
-    expect(tarjeta({ paquete: vencido, puede: { devolver: true, devolverVencido: false } }).leyenda).toBe(true);
+    expect(tarjeta({ paquete: vencido, puede: { devolver: true, devolverVencido: false } }).leyenda).toBe('tocar');
+    // Sin `devolver`: el círculo no se toca y la leyenda dice solo «Clase perdida», apagada (apartados A, punto 1).
+    expect(tarjeta({ paquete: vencido }).leyenda).toBe('quieta');
   });
   it('sin perdidas que tocar no hay leyenda; con 16, dos renglones de 8; nunca más de 8 por renglón', () => {
     const dieciseis = Array.from({ length: 16 }, () => ({ estado: 'queda' as const }));
     const pq = tarjeta({ paquete: paquete({ classes: 16, quedan: 16, circulos: dieciseis }) });
-    expect(pq.leyenda).toBe(false);
+    expect(pq.leyenda).toBeNull();
     expect(pq.columnas).toBe(8);
     // Hasta 8, un renglón; luego los renglones justos de hasta 8, parejos (16: dos de 8, como el dibujo; 20: tres de 7).
     expect([0, 1, 8, 9, 10, 16, 17, 20, 24].map(columnasDeCirculos)).toEqual([0, 1, 8, 5, 5, 8, 6, 7, 8]);
@@ -217,13 +220,13 @@ describe('el paquete en círculos', () => {
         }),
         puede: { devolver: true, devolverVencido: true },
       });
-    expect(de(24, 6)).toMatchObject({ barra: null, columnas: 8, leyenda: true });
+    expect(de(24, 6)).toMatchObject({ barra: null, columnas: 8, leyenda: 'tocar' });
     expect(de(24, 6).circulos).toHaveLength(24);
     // 40: lo que le queda de lo que trae, sin círculos ni leyenda (las perdidas se devuelven desde «Sus clases»).
-    expect(de(40, 10)).toMatchObject({ circulos: [], columnas: 0, leyenda: false, barra: 25, titulo: 'Le quedan 10' });
+    expect(de(40, 10)).toMatchObject({ circulos: [], columnas: 0, leyenda: null, barra: 25, titulo: 'Le quedan 10' });
     expect(de(30, 1).barra).toBe(3);
   });
-  it('los títulos: le queda una, sin clases, vencido, vence hoy, en pausa, el Ilimitado (con su tope del ajuste); sin paquete, nada', () => {
+  it('los títulos: le queda una, sin clases, vencido, vence hoy, en pausa, el Ilimitado (con su tope del ajuste)', () => {
     const t = (o: Partial<DeLaTarjeta>) => {
       const r = tarjeta(o);
       return [r.titulo, r.sub];
@@ -237,29 +240,57 @@ describe('el paquete en círculos', () => {
     expect(t({ paquete: ilimitado })).toEqual(['Sin tope de clases', 'Una clase por día · hasta el jueves 31 de diciembre']);
     // El tope por día es un ajuste (`ilimitadoPorDia`, de 1 a 5): la ficha dice el que hay.
     expect(t({ paquete: ilimitado, reglas: { ...REGLAS, ilimitadoPorDia: 2 } })).toEqual(['Sin tope de clases', '2 clases por día · hasta el jueves 31 de diciembre']);
-    // Sin paquete: nada (apartado: espera dibujo de Fable; el usuario, 2026-12-11).
-    expect(paqueteDeLaFicha({ sena: null, paquete: null, reglas: REGLAS }, HOY)).toBeNull();
   });
   it('el Ilimitado lleva la barra llena, como el dibujo (`barra2`, `pct`: 100); vencido y sin pausa, vacía', () => {
     const ilimitado = paquete({ classes: null, quedan: null, name: 'Ilimitado', circulos: [] });
-    expect(tarjeta({ paquete: ilimitado })).toMatchObject({ circulos: [], columnas: 0, leyenda: false, barra: 100 });
+    expect(tarjeta({ paquete: ilimitado })).toMatchObject({ circulos: [], columnas: 0, leyenda: null, barra: 100 });
     expect(tarjeta({ paquete: ilimitado, sena: { tipo: 'en_pausa' } }).barra).toBe(100);
     expect(tarjeta({ paquete: { ...ilimitado, vencido: true, expiresOn: '2026-12-05' } }).barra).toBe(0);
     // Con clases y pocas, círculos y sin barra.
     expect(tarjeta().barra).toBeNull();
   });
-  it('lo que espera en fila y lo que está por empezar, cada renglón con su clave', () => {
+  it('lo que espera en fila y lo que está por empezar: un renglón por paquete, cada uno con su ícono y su clave (apartados A, punto 2)', () => {
     const p = (id: string, name: string, startsOn = '2027-01-01') => ({ id, name, classes: 4, startsOn, expiresOn: '2027-02-01', quedan: 4 });
-    expect(lineasDeFila({ enFila: [p('a', 'Paquete 4'), p('b', 'Paquete 8')], porEmpezar: [p('c', 'Paquete 12', '2026-12-20')] })).toEqual([
-      { id: 'a', texto: 'Después sigue: Paquete 4. Empieza al acabarse este.' },
-      { id: 'b', texto: 'Luego sigue: Paquete 8.' },
-      { id: 'c', texto: 'Paquete 12 empieza el 20 dic.' },
+    expect(lineasDeFila({ enFila: [p('a', 'Paquete 4'), p('b', 'Paquete 8')], porEmpezar: [p('c', 'Paquete 12', '2027-01-04')] })).toEqual([
+      { id: 'a', icono: 'boleto', texto: 'Después sigue: Paquete 4. Empieza al acabarse este.' },
+      { id: 'b', icono: 'boleto', texto: 'Luego sigue: Paquete 8.' },
+      { id: 'c', icono: 'calendario', texto: 'Por empezar: Paquete 12, desde el lunes 4 de enero.' },
     ]);
     // El mismo paquete comprado dos veces: el mismo texto, cada uno con su clave (la del paquete).
     const repetidos = lineasDeFila({ enFila: [p('a', 'Paquete 8'), p('b', 'Paquete 8'), p('c', 'Paquete 8')], porEmpezar: [] });
     expect(repetidos[1].texto).toBe(repetidos[2].texto);
     expect(new Set(repetidos.map((l) => l.id)).size).toBe(3);
     expect(lineasDeFila({ enFila: [], porEmpezar: [] })).toEqual([]);
+    // Sin paquete hoy, el primero por empezar va en grande en la tarjeta: no se repite abajo; los demás, sí.
+    const dos = [p('c', 'Paquete 12', '2027-01-04'), p('d', 'Paquete 8', '2027-02-04')];
+    expect(lineasDeFila({ paquete: null, enFila: [], porEmpezar: dos }).map((l) => l.id)).toEqual(['d']);
+    expect(lineasDeFila({ paquete: paquete(), enFila: [], porEmpezar: dos }).map((l) => l.id)).toEqual(['c', 'd']);
+  });
+  it('la etiqueta dice el ajuste con su signo: los círculos son las usadas más las que quedan (apartados A, punto 3)', () => {
+    const n = (k: number, usadas = 0) => [
+      ...Array.from({ length: usadas }, (_, i) => ({ estado: 'tomada' as const, bookingId: `t${i}` })),
+      ...Array.from({ length: k - usadas }, () => ({ estado: 'queda' as const })),
+    ];
+    expect(tarjeta({ paquete: paquete({ name: '8 clases', quedan: 7, circulos: n(12, 5) }) }).etiqueta).toBe('Su paquete · 8 clases +4');
+    expect(tarjeta({ paquete: paquete({ name: '8 clases', quedan: 1, circulos: n(6, 5) }) }).etiqueta).toBe('Su paquete · 8 clases −2');
+    expect(tarjeta({ paquete: paquete({ name: '8 clases', quedan: 3, circulos: n(8, 5) }) }).etiqueta).toBe('Su paquete · 8 clases');
+    // Vencido no trae las que le quedaban (no se sabe el ajuste por los círculos) y el Ilimitado no cuenta: sin signo.
+    expect(tarjeta({ paquete: paquete({ name: '8 clases', vencido: true, quedan: 0, expiresOn: '2026-12-05', circulos: n(5, 5) }) }).etiqueta).toBe('Su paquete · 8 clases');
+    expect(tarjeta({ paquete: paquete({ name: 'Ilimitado', classes: null, quedan: null }) }).etiqueta).toBe('Su paquete · Ilimitado');
+    // Con más de 24 (la barra) también lo dice.
+    expect(tarjeta({ paquete: paquete({ name: '30 clases', classes: 30, quedan: 32, circulos: n(32) }) }).etiqueta).toBe('Su paquete · 30 clases +2');
+  });
+  it('sin paquete: «Aún sin paquete», sin círculos ni renglón; con uno por empezar, «Por empezar» en grande (apartados A)', () => {
+    const sin = paqueteDeLaFicha({ sena: null, paquete: null, porEmpezar: [], reglas: REGLAS }, HOY);
+    expect(sin).toEqual({ etiqueta: 'Su paquete', titulo: 'Aún sin paquete', sub: null, circulos: [], columnas: 0, leyenda: null, barra: null });
+    const q = { id: 'q', name: '12 clases', classes: 12, startsOn: '2027-01-04', expiresOn: '2027-02-03', quedan: 12 };
+    const por = paqueteDeLaFicha({ sena: null, paquete: null, porEmpezar: [q], reglas: REGLAS }, HOY);
+    expect(por).toMatchObject({ etiqueta: 'Su paquete · 12 clases', titulo: 'Por empezar', sub: 'Desde el lunes 4 de enero', columnas: 6, leyenda: null, barra: null });
+    expect(por.circulos.map((c) => c.estado)).toEqual(Array(12).fill('queda'));
+    // Ajustado antes de empezar: lo dice la etiqueta, como el que usa.
+    expect(paqueteDeLaFicha({ sena: null, paquete: null, porEmpezar: [{ ...q, quedan: 14 }], reglas: REGLAS }, HOY).etiqueta).toBe('Su paquete · 12 clases +2');
+    // Un Ilimitado por empezar: la barra llena.
+    expect(paqueteDeLaFicha({ sena: null, paquete: null, porEmpezar: [{ ...q, name: 'Ilimitado', classes: null, quedan: null }], reglas: REGLAS }, HOY)).toMatchObject({ titulo: 'Por empezar', circulos: [], barra: 100 });
   });
 });
 

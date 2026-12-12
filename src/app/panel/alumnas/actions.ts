@@ -71,6 +71,13 @@ const refrescar = <T>(r: ActionResult<T>) => {
 export async function listaAlumnasAction(input: { filtro: string; q?: string }) {
   return runEquipoRead(async (e) => listaAlumnas(db, e, entrada(listaSchema, input), new Date()));
 }
+/**
+ * Lo que la pantalla que no cargó (`error.tsx`, que no recibe nada del servidor) necesita saber para pintar la cabeza como la
+ * lista (apartados A, punto 4): si sale «Alumna nueva». Con la persona que se ve, como la página.
+ */
+export async function puedeEnAlumnasAction() {
+  return runEquipoRead(async (e) => ({ alta: e.permissions.has('alumnas.alta') }));
+}
 export async function fichaAlumnaAction(studentId: string) {
   return runEquipoRead(async (e) => fichaAlumna(db, e, entrada(idAlumna, studentId), new Date()));
 }
