@@ -1071,10 +1071,11 @@ for (const [proyecto, ancho] of ANCHOS) {
     });
 
     // Con la letra al 150 % la hora del aviso de computadora no cabe junto al título: baja de renglón, sin el «·», y «Verlo»
-    // no la tapa. El aviso sigue de 400 × 72, a 16 de la campana (de 66) y dentro de su columna. A 1440 cabe junto al
-    // título; a 1024 y 1280 no: lo tapa y el título, con su etiqueta, se apaga mientras está (4c, 5, `g-150-*-150-*`,
-    // aprobado el 2026-12-11).
-    test('el aviso que flota con la letra al 150 %: «Verlo» no tapa la hora y, donde no cabe, el título se apaga', async ({ page }, info) => {
+    // no la tapa. El aviso sigue de 400 × 72, a 16 de la campana (de 66) y dentro de su columna (4c, 5, `g-150-*-150-*`,
+    // aprobado el 2026-12-11). A 1024 y 1280 tapa el renglón de arriba: se apaga solo la etiqueta de la semana y «Horario»
+    // se queda a la vista junto a las caritas; a 1440 cabe junto al título, pero pisa las caritas: se apagan en 150 ms y
+    // regresan al irse (sexta página, grupo 7, `i-150-*`, aprobado el 2026-12-12).
+    test('el aviso que flota con la letra al 150 %: «Verlo» no tapa la hora y se apaga lo que tapa', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto || ancho !== 'compu', 'El aviso de un renglón es de computadora');
       await visit(page, '/');
       await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
@@ -1084,8 +1085,12 @@ for (const [proyecto, ancho] of ANCHOS) {
       expect((await aviso.boundingBox())!.width, 'con la letra normal').toBe(400);
       await letraGrande(page);
       const campana = page.getByRole('button', { name: /^Tus avisos/ }).filter({ visible: true });
-      // El título con la etiqueta de la semana.
-      const bloque = page.locator('[data-titulo-horario]').filter({ visible: true }).locator('[data-apaga-con-aviso~="flota"]');
+      // La etiqueta de la semana, lo que se apaga; «Horario» y las caritas.
+      const renglon = page.locator('[data-titulo-horario]').filter({ visible: true });
+      const bloque = renglon.locator('[data-apaga-con-aviso~="flota"]');
+      const horario = renglon.getByRole('heading', { name: 'Horario' });
+      const caritas = renglon.locator('[data-caritas]');
+      await expect(caritas).toHaveCSS('transition-duration', '0.15s');
       for (const w of [1024, 1280, 1440]) {
         await page.setViewportSize({ width: w, height: 900 });
         const medida = await aviso.evaluate((a) => {
@@ -1114,20 +1119,36 @@ for (const [proyecto, ancho] of ANCHOS) {
         // Dentro de su columna: de la orilla del título (la del relleno de la columna) a la campana.
         expect(a.x, `${w}: dentro de su columna`).toBeGreaterThanOrEqual(t.x);
         expect(Math.abs(a.y + a.height / 2 - (c.y + c.height / 2)), `${w}: al centro del renglón`).toBeLessThanOrEqual(0.5);
+        const c2 = (await caritas.boundingBox())!;
+        const pisa = a.x < c2.x + c2.width && c2.x < a.x + a.width && a.y < c2.y + c2.height && c2.y < a.y + a.height;
         if (w === 1440) {
           expect(a.x - (t.x + t.width), `${w}: cabe junto al título`).toBeGreaterThanOrEqual(8);
-          await expect(bloque, `${w}: el título no se apaga`).toHaveCSS('opacity', '1');
+          await expect(bloque, `${w}: la semana no se apaga`).toHaveCSS('opacity', '1');
+          expect(pisa, `${w}: el aviso pisa las caritas`).toBe(true);
+          await expect(caritas, `${w}: las caritas se apagan`).toHaveCSS('opacity', '0');
         } else {
-          await expect(bloque, `${w}: el título se apaga`).toHaveCSS('opacity', '0');
+          await expect(bloque, `${w}: la semana se apaga`).toHaveCSS('opacity', '0');
+          expect(pisa, `${w}: las caritas van debajo del aviso`).toBe(false);
+          await expect(caritas, `${w}: las caritas, a la vista`).toHaveCSS('opacity', '1');
         }
+        // Ni él ni el bloque del título que lo lleva.
+        await expect(horario, `${w}: «Horario» se queda`).toHaveCSS('opacity', '1');
+        await expect(horario.locator('..'), `${w}: «Horario» se queda`).toHaveCSS('opacity', '1');
         await expect(campana, `${w}: la campana, libre`).toHaveCSS('opacity', '1');
       }
-      // Al irse (a los 8 s), el título regresa.
+      // Al irse (a los 8 s), la semana y las caritas regresan.
       await page.setViewportSize({ width: 1024, height: 900 });
       await expect(bloque).toHaveCSS('opacity', '0');
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await expect(caritas).toHaveCSS('opacity', '0');
       await aviso.dispatchEvent('pointerout');
       await expect(aviso).toHaveCount(0, { timeout: 12_000 });
+      await expect(caritas).toHaveCSS('opacity', '1');
+      await page.setViewportSize({ width: 1024, height: 900 });
       await expect(bloque).toHaveCSS('opacity', '1');
+      // Con «reducir movimiento», sin la transición (la regla general la deja en 0.01 ms).
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await expect.poll(() => caritas.evaluate((e) => parseFloat(getComputedStyle(e).transitionDuration))).toBeLessThan(0.001);
     });
 
     test('Mis clases: el renglón sin clases', async ({ page }, info) => {

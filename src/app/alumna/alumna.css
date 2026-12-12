@@ -74,9 +74,12 @@
 }
 /*
  * Lo mismo con el aviso del lugar liberado que flota (D-63; 4c, 5 y 7, `.gg-cel-on .hor-t` y `.gg-tapa .pc-tit>.tit` de
- * mas-3e-g.css): en celular y tableta tapa el renglón del título y se apagan el título con su etiqueta (`flota`) y los
- * botones de vista (`flota-cel`); la campana no. En computadora, solo si no cabe junto al título (`data-tapa`: con la letra
- * al 150 %, a 1024 y 1280), el título con su etiqueta.
+ * mas-3e-g.css): en celular y tableta tapa el renglón del título y se apagan el título con su etiqueta (`flota-cel` y
+ * `flota`) y los botones de vista (`flota-cel`); la campana no. En computadora, solo si no cabe junto a la etiqueta de la
+ * semana (`data-tapa`: con la letra al 150 %, a 1024 y 1280, en dos renglones), solo ella (`flota`): «Horario», en el
+ * renglón de abajo, se queda a la vista (sexta página, grupo 7, `.gi-150-av .pc-tit>.tit>.et` de mas-3e-i.css). Si pisa
+ * las caritas (con la letra al 150 %, a 1440: `data-pisa-caritas`, lo mide el renglón), se apagan y regresan al irse
+ * (`.gi-150-capaga .pc-cj`).
  */
 @media (width < 64rem) {
   :root:has([data-aviso-oferta]:not([data-saliendo])) :is([data-apaga-con-aviso~='flota'], [data-apaga-con-aviso~='flota-cel']) {
@@ -87,9 +90,16 @@
   :root:has([data-aviso-oferta][data-tapa]:not([data-saliendo])) [data-apaga-con-aviso~='flota'] {
     opacity: 0;
   }
+  [data-titulo-horario][data-pisa-caritas]:has([data-aviso-oferta]:not([data-saliendo])) [data-caritas] {
+    opacity: 0;
+  }
+}
+[data-caritas] {
+  transition: opacity 0.15s ease;
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-apaga-con-aviso] {
+  [data-apaga-con-aviso],
+  [data-caritas] {
     transition: none;
   }
 }
