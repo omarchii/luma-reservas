@@ -128,7 +128,23 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
 
   return (
     <>
-      <ASheetHeader title="Escribe tu código." lead={`Lo mandamos a ${email}.`} />
+      {/* En celular (`e-hoj-cod-390` de la 4c) un solo renglón de apoyo, a todo el ancho: a quién se mandó o, al pedir otro,
+          que lo busque en Spam; con un error, el error va solo. En tableta y computadora, como siempre. */}
+      <ASheetHeader
+        title="Escribe tu código."
+        leadAncho
+        leadClassName={error ? 'max-[600px]:hidden' : undefined}
+        lead={
+          sentAgain ? (
+            <>
+              <span className="min-[600px]:hidden">Te mandamos otro. Búscalo también en Spam.</span>
+              <span className="max-[600px]:hidden">{`Lo mandamos a ${email}.`}</span>
+            </>
+          ) : (
+            `Lo mandamos a ${email}.`
+          )
+        }
+      />
       <div className="flex flex-col gap-3">
         <div className={BLOQUE_CODIGO}>
           <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} retry={code !== rejected} shake={shake} errorId={error ? 'codigo-error' : undefined} />
@@ -139,7 +155,8 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
           </ACodeError>
         ) : null}
       </div>
-      <p role="status" className="text-center text-sm text-(--a-txt2) empty:hidden">
+      {/* «Te mandamos un código nuevo.»: en celular ya lo dice el renglón de arriba; aquí solo lo oye el lector de pantalla. */}
+      <p role="status" className={cn('text-center text-sm text-(--a-txt2) empty:hidden', !busy && sentAgain && 'max-[600px]:sr-only')}>
         {busy ? 'Entrando…' : sentAgain ? 'Te mandamos un código nuevo.' : ''}
       </p>
       {dead ? (
@@ -171,7 +188,8 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
           {resendFailed ? <ASinInternet id="reenvio-falla" /> : null}
         </div>
       )}
-      {dead ? null : <p className="text-center text-sm leading-normal text-(--a-txt2)">{CODE_NOT_ARRIVED}</p>}
+      {/* En celular lo de Spam sale hasta que pide otro código, en el renglón de arriba. */}
+      {dead ? null : <p className="text-center text-sm leading-normal text-(--a-txt2) max-[600px]:hidden">{CODE_NOT_ARRIVED}</p>}
       {/* A3 del C8: al terminar «Reenviar en 0:…» la liga aparece sola; el lector lo dice una vez. Siempre en la página
           (vacío mientras corre la espera) para que el cambio se anuncie; escondido, no cambia cómo se ve. */}
       <p role="status" className="sr-only">

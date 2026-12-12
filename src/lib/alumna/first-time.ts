@@ -21,19 +21,31 @@ export type FirstTimeStepDef = {
   applies: (a: FirstTimeFacts) => boolean;
   /** ¿Ya lo hizo? */
   done: (a: FirstTimeFacts) => boolean;
+  /**
+   * Si su pantalla se parte en varias páginas, el nombre de cada una: cada página cuenta en «Paso x de N». Sin esto, una
+   * sola página con el nombre del paso. Conócete se parte en «Tu salud» y «Tu contacto» para que la hoja del celular no
+   * pase de 85 % del alto (D-64).
+   */
+  pages?: string[];
 };
 
 export const FIRST_TIME: FirstTimeStepDef[] = [
   { key: 'datos', name: 'Tus datos', order: 10, applies: () => true, done: (a) => a.profileComplete },
   // Guardarla o saltarla («Ahora no, se lo digo a mi coach») deja la fecha: ya no se le pide.
-  { key: 'conocete', name: 'Conócete', order: 90, applies: () => true, done: (a) => a.healthAskedAt !== null },
+  { key: 'conocete', name: 'Conócete', order: 90, applies: () => true, done: (a) => a.healthAskedAt !== null, pages: ['Tu salud', 'Tu contacto'] },
 ];
 
-export type FirstTimeStep = { key: string; name: string; n: number; of: number };
+/** `n`: el número de su primera página; `pages`: el nombre de cada una (la segunda es la `n + 1`). */
+export type FirstTimeStep = { key: string; name: string; n: number; of: number; pages: string[] };
+
+const pagesOf = (s: FirstTimeStepDef) => s.pages ?? [s.name];
 
 /** El paso que le falta, con su lugar en la cuenta («Paso n de of»), o null si ya terminó la primera vez. */
 export function firstTimeStep(a: FirstTimeFacts, steps: FirstTimeStepDef[] = FIRST_TIME): FirstTimeStep | null {
   const mine = steps.filter((s) => s.applies(a)).sort((x, y) => x.order - y.order);
   const i = mine.findIndex((s) => !s.done(a));
-  return i < 0 ? null : { key: mine[i].key, name: mine[i].name, n: i + 1, of: mine.length };
+  if (i < 0) return null;
+  const before = mine.slice(0, i).reduce((sum, s) => sum + pagesOf(s).length, 0);
+  const of = mine.reduce((sum, s) => sum + pagesOf(s).length, 0);
+  return { key: mine[i].key, name: mine[i].name, n: before + 1, of, pages: pagesOf(mine[i]) };
 }

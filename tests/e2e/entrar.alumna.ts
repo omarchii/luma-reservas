@@ -1,5 +1,34 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { CODIGO, PANEL_URL, PUERTO, aireDelError, aireEntre, casillaTerminos, correoDe, cuentaNueva, esComputadora, escribirCodigo, llenarDatos, pedirCodigo, ready, revisarAccesibilidad, visit } from './alumna-helpers';
+
+/**
+ * La hoja del celular (D-64): pegada abajo, con 20 px a los lados (E19) y sin pasar de 85 % del alto de la pantalla (717
+ * de 844), y lo que trae no rueda por dentro.
+ */
+async function hojaDeCelular(page: Page, hoja: Locator) {
+  await expect(hoja).toHaveCSS('translate', 'none');
+  const alto = page.viewportSize()!.height;
+  const caja = (await hoja.boundingBox())!;
+  expect(caja.height).toBeLessThanOrEqual(alto * 0.85 + 0.5);
+  expect(caja.y + caja.height).toBeCloseTo(alto, 0);
+  expect(await hoja.evaluate((h) => h.scrollHeight - h.clientHeight)).toBeLessThanOrEqual(1);
+  await expect(hoja).toHaveCSS('padding-left', '20px');
+  await expect(hoja).toHaveCSS('padding-right', '20px');
+}
+
+/** Un renglón de apoyo a todo el ancho de la hoja (de orilla a orilla de su relleno) y en uno solo. */
+async function enUnRenglonAloAncho(hoja: Locator, renglon: Locator) {
+  // La hoja ya quieta (acaba de cambiar de paso).
+  await expect(hoja).toHaveCSS('translate', 'none');
+  const medida = async () => {
+    const [h, r] = [(await hoja.boundingBox())!, (await renglon.boundingBox())!];
+    return [Math.round(r.x - h.x), Math.round(h.x + h.width - r.x - r.width)];
+  };
+  await expect.poll(medida).toEqual([20, 20]);
+  const r = (await renglon.boundingBox())!;
+  const alto = await renglon.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight));
+  expect(r.height).toBeLessThanOrEqual(alto + 1);
+}
 
 /** Pegar de verdad, con el portapapeles: un `execCommand` no avisa antes (`beforeinput`), como sí lo hace ella. */
 const permitirPegar = (page: Page) => page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -18,7 +47,11 @@ test.describe('Entrar', () => {
     await expect(page).toHaveURL(/\/entrar$/);
     const hoja = page.getByRole('dialog');
     await expect(hoja.getByRole('heading', { name: 'Qué gusto verte.' })).toBeVisible();
-    await expect(hoja.getByText('Con tu correo entras a tu cuenta o creas una nueva.')).toBeVisible();
+    // En celular, el renglón corto de `e-hoj-ent-390` (4c); en computadora, como siempre.
+    const celular = !esComputadora(page);
+    await expect(hoja.getByText(celular ? 'Entra o crea tu cuenta con tu correo.' : 'Con tu correo entras a tu cuenta o creas una nueva.')).toBeVisible();
+    await expect(hoja.getByText(celular ? 'Con tu correo entras a tu cuenta o creas una nueva.' : 'Entra o crea tu cuenta con tu correo.')).toBeHidden();
+    if (celular) await hojaDeCelular(page, hoja);
     await expect(hoja.getByRole('button', { name: 'Continuar con Google' })).toBeVisible();
     // Los Términos se aceptan con la casilla de Tus datos (D-62): por aquí también entra quien ya tiene cuenta.
     await expect(hoja.getByText(/aceptas/)).toHaveCount(0);
@@ -32,8 +65,30 @@ test.describe('Entrar', () => {
 
   test('«Escribe tu código» dice dónde buscarlo si no llega', async ({ page }) => {
     await visit(page, '/entrar');
-    await pedirCodigo(page, correoDe(page, 'spam'));
-    await expect(page.getByText('¿No te llega? Búscalo en Spam o en Promociones.')).toBeVisible();
+    const correo = correoDe(page, 'spam');
+    await pedirCodigo(page, correo);
+    const spam = page.getByText('¿No te llega? Búscalo en Spam o en Promociones.');
+    if (esComputadora(page)) {
+      await expect(spam).toBeVisible();
+      return;
+    }
+    // En celular (`e-hoj-cod-390` de la 4c): un solo renglón de apoyo, a todo el ancho y en uno; lo de Spam sale hasta que
+    // pide otro código, en ese mismo renglón.
+    const hoja = page.getByRole('dialog');
+    const renglon = hoja.getByText(`Lo mandamos a ${correo}.`);
+    await expect(renglon).toBeVisible();
+    await expect(spam).toBeHidden();
+    await enUnRenglonAloAncho(hoja, renglon);
+    await hojaDeCelular(page, hoja);
+    await hoja.getByRole('button', { name: 'Enviarme otro código' }).click({ timeout: 35_000 });
+    const otro = hoja.getByText('Te mandamos otro. Búscalo también en Spam.');
+    await expect(otro).toBeVisible();
+    await expect(renglon).toBeHidden();
+    // El texto va en su propia pieza dentro del renglón (en tableta y computadora se queda el de siempre): se mide el renglón.
+    await enUnRenglonAloAncho(hoja, otro.locator('xpath=..'));
+    // Lo dice ese renglón: abajo no se repite, solo lo oye el lector de pantalla.
+    await expect(hoja.getByRole('status').filter({ hasText: 'Te mandamos un código nuevo.' })).toHaveClass(/(^| )max-\[600px\]:sr-only( |$)/);
+    await expect(spam).toBeHidden();
   });
 
   test('cuenta nueva: código, Tus datos y Conócete, de punta a punta', async ({ page }) => {
@@ -46,7 +101,7 @@ test.describe('Entrar', () => {
     await escribirCodigo(page);
     const hoja = page.getByRole('dialog');
     await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
-    await expect(hoja.getByText('Paso 1 de 2 · Tus datos')).toBeVisible();
+    await expect(hoja.getByText('Paso 1 de 3 · Tus datos')).toBeVisible();
     // Ella ya tiene cuenta: detrás de la hoja el horario no trae «Entrar» (aunque quede oculto para el lector de pantalla).
     await expect(page.getByRole('link', { name: 'Entrar', exact: true, includeHidden: true })).toHaveCount(0);
     await revisarAccesibilidad(page);
@@ -56,29 +111,63 @@ test.describe('Entrar', () => {
     await expect(hoja.getByText('Escribe tu nombre.')).toBeVisible();
     await llenarDatos(hoja);
 
-    await expect(hoja.getByText('Paso 2 de 2 · Conócete')).toBeVisible();
-    // Conócete ya no lleva liga al Aviso de privacidad (corrección 2): con la sesión a medias, la página la mandaría a Entrar.
-    await expect(hoja.getByRole('link', { name: /privacidad/i })).toHaveCount(0);
+    // Conócete en dos páginas cortas (`e-con-*` de la 4c): primero «Tu salud», con las dos preguntas y el permiso.
+    await expect(hoja.getByText('Paso 2 de 3 · Tu salud')).toBeVisible();
+    // Sin ✕: trae «Ahora no» (D-67).
+    await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+    await expect(hoja.getByLabel('Su nombre')).toHaveCount(0);
+    // El permiso lleva su liga al Aviso de privacidad (G9, como `a-con-*` de la 3e): abre la página suelta en otra pestaña,
+    // que sale también con la primera vez a medias (D-62), sin marcar la casilla.
+    const privacidad = hoja.getByRole('link', { name: 'Aviso de privacidad (se abre en otra pestaña)' });
+    await expect(privacidad).toHaveAttribute('href', '/cuenta/politicas?ver=privacidad');
+    await expect(privacidad).toHaveCSS('text-decoration-line', 'none');
     await revisarAccesibilidad(page);
     const lesion = hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' });
     await lesion.getByRole('button', { name: 'Sí' }).click();
     await expect(lesion.getByRole('button', { name: 'Sí' })).toHaveAttribute('aria-pressed', 'true');
     await hoja.getByLabel('Cuéntanos cuál').fill('Rodilla derecha operada en 2024');
     await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
-    await hoja.getByLabel('Su nombre').fill('Laura Martínez');
-    await hoja.getByLabel('Su celular').fill('998 310 2244');
 
-    // Sin la casilla no guarda, y lo dice junto a ella.
-    await hoja.getByRole('button', { name: 'Guardar' }).click();
-    await expect(hoja.getByText('Marca la casilla para guardar tus datos de salud.')).toBeVisible();
+    // Sin la casilla no sigue, y lo dice junto a ella.
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    const sinPermiso = hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' });
+    await expect(sinPermiso).toBeVisible();
+    await expect(hoja.getByText('Paso 2 de 3 · Tu salud')).toBeVisible();
+    const casilla = hoja.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ });
+    await expect(casilla).toHaveAccessibleDescription('Marca la casilla para guardar lo de tu salud.');
     // I15: el aviso de la casilla va a 16 px de su renglón (el renglón es el padre de la casilla, que está oculta a la vista).
-    const renglon = hoja.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ }).locator('..');
-    const sinPermiso = hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar tus datos de salud.' });
+    const renglon = casilla.locator('..');
     expect(await aireEntre(renglon, sinPermiso)).toBe(16);
     // C2 de la comparación del 2f: el renglón de la casilla mide 44 px como mínimo (`.casilla{min-height:44px}`).
-    expect(Math.round((await renglon.boundingBox())!.height)).toBe(44);
+    expect(Math.round((await renglon.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
+    // Con «Sí» en la lesión y el error, la hoja del celular sigue sin pasar de 85 % (620 de 717 en el dibujo).
+    if (!esComputadora(page)) await hojaDeCelular(page, hoja);
     await hoja.getByText(/Acepto que LÜMA guarde estos datos de salud/).click({ position: { x: 4, y: 4 } });
-    await expect(hoja.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ })).toBeChecked();
+    await expect(casilla).toBeChecked();
+    await expect(sinPermiso).toHaveCount(0);
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+
+    // «Tu contacto»: nombre y celular lado a lado, sin su letrero (lo dice el título).
+    await expect(hoja.getByText('Paso 3 de 3 · Tu contacto')).toBeVisible();
+    await expect(hoja.getByRole('heading', { name: 'Tu contacto de emergencia.' })).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+    await expect(hoja.getByText('¿Tienes alguna lesión o molestia?')).toHaveCount(0);
+    const nombre = hoja.getByLabel('Su nombre');
+    const cel = hoja.getByLabel('Su celular');
+    expect(Math.round((await nombre.boundingBox())!.y)).toBe(Math.round((await cel.boundingBox())!.y));
+    if (!esComputadora(page)) await hojaDeCelular(page, hoja);
+    await revisarAccesibilidad(page);
+    await nombre.fill('Laura Martínez');
+    // A su celular le faltan números: lo dice abajo, a lo ancho, y no guarda.
+    await cel.fill('998 310 22');
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    const corto = hoja.getByRole('alert').filter({ hasText: 'A su celular le faltan números: son 10.' });
+    await expect(corto).toBeVisible();
+    await expect(cel).toHaveAccessibleDescription('A su celular le faltan números: son 10.');
+    await expect(cel).toHaveAttribute('aria-invalid', 'true');
+    expect(Math.round((await corto.boundingBox())!.x)).toBe(Math.round((await nombre.boundingBox())!.x));
+    await cel.fill('998 310 2244');
+    await expect(corto).toHaveCount(0);
     await hoja.getByRole('button', { name: 'Guardar' }).click();
 
     // En celular el título es el día («Hoy, lunes 30»); en computadora, «Horario» (plan del 2c, lectura 19).
@@ -201,13 +290,56 @@ test.describe('Entrar', () => {
     await page.goto('/');
     await expect(page).toHaveURL(/\/entrar$/);
     await expect(page.getByRole('heading', { name: 'Cuéntale a tu coach cómo llegas.' })).toBeVisible();
-    await expect(page.getByText('Paso 2 de 2 · Conócete')).toBeVisible();
+    await expect(page.getByText('Paso 2 de 3 · Tu salud')).toBeVisible();
   });
 
   test('si llegó tocando una clase, Conócete la lleva a elegir su lugar', async ({ page }) => {
     const hoja = await cuentaNueva(page, 'clase', '/entrar?volver=/clase/demo');
     await llenarDatos(hoja);
+    await hoja.getByText(/Acepto que LÜMA guarde estos datos de salud/).click({ position: { x: 4, y: 4 } });
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
     await expect(hoja.getByRole('button', { name: 'Guardar y elegir mi lugar' })).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Ahora no', exact: true })).toBeVisible();
+  });
+
+  test('«Ahora no» en Tu contacto guarda lo de su salud sin contacto, y ya no se le vuelve a pedir', async ({ page }) => {
+    const hoja = await cuentaNueva(page, 'sin-contacto');
+    await llenarDatos(hoja);
+    await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'Sí' }).click();
+    await hoja.getByText(/Acepto que LÜMA guarde estos datos de salud/).click({ position: { x: 4, y: 4 } });
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(hoja.getByText('Paso 3 de 3 · Tu contacto')).toBeVisible();
+    await hoja.getByRole('button', { name: 'Ahora no', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.goto('/entrar');
+    await expect(page).toHaveURL(new RegExp(`${PUERTO}/$`));
+    // Se guardó lo de «Tu salud»: en Mis datos ya no le pide llenarla.
+    await visit(page, '/cuenta/datos');
+    await expect(page.getByRole('link', { name: 'Llenarlo tu salud', exact: true })).toHaveCount(0);
+  });
+
+  test('a 360 × 740, las dos páginas de Conócete caben sin pasar de 85 %, también con «Sí» en la lesión', async ({ page }) => {
+    test.skip(esComputadora(page), 'La hoja del celular');
+    await page.setViewportSize({ width: 360, height: 740 });
+    const hoja = await cuentaNueva(page, 'conocete-360');
+    await llenarDatos(hoja);
+    await hojaDeCelular(page, hoja);
+    await hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(hoja.getByText('Cuéntanos cuál, en pocas palabras.')).toBeVisible();
+    await hojaDeCelular(page, hoja);
+    await hoja.getByLabel('Cuéntanos cuál').fill('Rodilla');
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' })).toBeVisible();
+    // Con «Sí», lo escrito y el error llega al tope (627 de 629 en el dibujo; aquí el permiso de Ajustes con su liga ocupa
+    // tres renglones y pasa unos píxeles): la hoja se queda en 85 % y lo que sobra rueda por dentro.
+    expect((await hoja.boundingBox())!.height).toBeLessThanOrEqual(740 * 0.85 + 0.5);
+    await hoja.getByText(/Acepto que LÜMA guarde estos datos de salud/).click({ position: { x: 4, y: 4 } });
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(hoja.getByText('Paso 3 de 3 · Tu contacto')).toBeVisible();
+    // Lado a lado también a 360 (320 de hoja, como `e-con-eme-360`).
+    expect(Math.round((await hoja.getByLabel('Su nombre').boundingBox())!.y)).toBe(Math.round((await hoja.getByLabel('Su celular').boundingBox())!.y));
+    await hojaDeCelular(page, hoja);
   });
 
   test('un código equivocado: las casillas se sacuden y lo dice pegado a ellas', async ({ page }) => {
@@ -219,6 +351,10 @@ test.describe('Entrar', () => {
     await page.keyboard.type('0000');
     const error = page.getByRole('alert').filter({ hasText: 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?' });
     await expect(error).toBeVisible();
+    // En celular, con el error va solo el error: el renglón de apoyo se va (`e-hoj-cod-390-error` de la 4c).
+    const apoyo = page.getByRole('dialog').getByText(/^Lo mandamos a /);
+    if (esComputadora(page)) await expect(apoyo).toBeVisible();
+    else await expect(apoyo).toBeHidden();
     // D-60. En celular, el mensaje al centro bajo las casillas, con el ícono en el primer renglón (a 6 px). En computadora, el
     // ícono a un lado (8 px) y todos los renglones empiezan en el mismo lugar (`.cod-m`).
     const texto = await error.evaluate((p) => {
@@ -410,7 +546,27 @@ test.describe('Entrar', () => {
     if (!esComputadora(page)) {
       // En celular no flota nada: la hoja misma pasa a la lista completa.
       await expect(hoja.getByRole('heading', { name: '¿De dónde es tu número?' })).toBeVisible();
-      await expect(hoja.getByRole('button', { name: 'Regresar a tus datos' })).toBeVisible();
+      // `e-hoj-pais-390` de la 4c: la flecha en círculo carbón de 36, como en tableta, que se toca en 44.
+      const flecha = hoja.getByRole('button', { name: 'Regresar a tus datos' });
+      await expect(flecha).toBeVisible();
+      expect(Math.round((await flecha.boundingBox())!.width)).toBe(36);
+      await expect(flecha).toHaveCSS('background-color', 'rgb(44, 44, 44)');
+      expect(await flecha.evaluate((b) => { const a = getComputedStyle(b, '::before'); return [a.position, a.top, a.left]; })).toEqual(['absolute', '-4px', '-4px']);
+      // El campo a 25 de la flecha y México a 20 del campo, como el dibujo.
+      const campo = page.getByRole('combobox', { name: 'Busca tu país' }).locator('xpath=ancestor::label');
+      const [f, c, mx] = [(await flecha.boundingBox())!, (await campo.boundingBox())!, (await page.getByRole('option', { name: /^México/ }).boundingBox())!];
+      expect([c.y - f.y - f.height, mx.y - c.y - c.height].map(Math.round)).toEqual([25, 20]);
+      // La hoja no pasa de 85 % y la lista rueda por dentro; al bajar, el buscador se queda arriba, de orilla a orilla
+      // con el fondo de la hoja, y nada de la lista asoma por encima de él.
+      const alto = page.viewportSize()!.height;
+      expect((await hoja.boundingBox())!.height).toBeLessThanOrEqual(alto * 0.85 + 0.5);
+      await hoja.evaluate((h) => h.scrollTo(0, 600));
+      const barra = page.getByRole('combobox', { name: 'Busca tu país' }).locator('xpath=ancestor::label/..');
+      await expect.poll(async () => Math.round((await barra.boundingBox())!.y - (await hoja.boundingBox())!.y)).toBe(0);
+      const [b, hj] = [(await barra.boundingBox())!, (await hoja.boundingBox())!];
+      expect([Math.round(b.x - hj.x), Math.round(hj.x + hj.width - b.x - b.width)]).toEqual([0, 0]);
+      await expect(barra).toHaveCSS('background-color', await hoja.evaluate((h) => getComputedStyle(h).backgroundColor));
+      await hoja.evaluate((h) => h.scrollTo(0, 0));
     }
     const buscador = page.getByRole('combobox', { name: 'Busca tu país' });
     await expect(buscador).toBeVisible();
