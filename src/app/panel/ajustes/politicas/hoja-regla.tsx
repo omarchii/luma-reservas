@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, Calendar, CircleCheck, Clock, FileText, Info, Minus, Plus, Search, Ticket, User, Users } from 'lucide-react';
+import { Bell, Calendar, CircleCheck, Clock, FileText, Info, Plus, Search, Ticket, User, Users } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
 import { useRef, useState, type ReactNode } from 'react';
@@ -289,7 +289,8 @@ export function HojaRegla({
             uno no cabe sin taparse con − y + (hojas.css:130). */}
         <div className="flex items-center justify-center gap-[1.125rem]">
           <BotonPaso etiqueta="Menos" onClick={menos === null ? null : () => cambiaA(menos)}>
-            <Minus />
+            {/* El «−» es letra, como en el dibujo (`.b3-num .c-ib`, p3-linea.css:71: 22/1): el ícono salía más largo. */}
+            <span aria-hidden className="text-[1.375rem] leading-none">−</span>
           </BotonPaso>
           <p aria-live="polite" className="flex min-w-[10.625rem] shrink flex-col items-center gap-0.5 text-center">
             <b className="font-heading text-[1.875rem] leading-[1.15] font-normal text-balance">{valorTexto(base, valor)}</b>
