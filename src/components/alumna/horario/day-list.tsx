@@ -2,6 +2,7 @@
 
 import { Check, ChevronRight, Clock, Ticket, Users } from 'lucide-react';
 import Link from 'next/link';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
@@ -9,6 +10,7 @@ import { Hora } from '@/components/alumna/hora';
 import { ATextLink } from '@/components/alumna/text-link';
 import { vozLlena } from '@/lib/alumna/espera-textos';
 import type { ClassView, CoachView, DayView } from '@/lib/alumna/horario';
+import { isDesktop } from '@/lib/breakpoints';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
 
@@ -82,6 +84,16 @@ function Estado({ c, apagada, lista }: { c: ClassView; apagada: boolean; lista: 
 }
 
 /**
+ * Computadora, con la letra al 150 % (a 1024 y 1280): si el renglón no cabe, se quita la foto de la coach y la hora y el
+ * botón dejan de guardar su ancho (miden lo que su texto), para que quepan la hora, la coach con su estado y el botón sin
+ * cortarse ni encimarse (4c, sexta página, grupo 8, `.gi-fil-foto` de mas-3e-i.css y `.gg-150 .pc-f` de mas-3e-g.css). Lo
+ * decide el ancho del renglón en rem (`@container`), no el de la ventana: con la letra normal, en computadora siempre cabe.
+ * La foto de «Tu próxima clase» de la columna derecha se va con la de las filas (`data-filas-sin-foto`, `DayList`).
+ */
+const SIN_FOTO = 'lg:@max-[26rem]:hidden';
+const SIN_ANCHO = 'lg:@max-[26rem]:min-w-0';
+
+/**
  * Una clase. Celular: su tarjeta (`.cl`) con la foto, la hora, «con Mary Tere» y su estado a la derecha.
  * Computadora: un renglón (`.pc-f`) con la hora, la foto, la coach con su estado y «Reservar» (`verbo`: «Elegir» al
  * cambiar de clase, decidido por el usuario el 2026-12-05; la elegida dice «Elegida»). Es el mismo
@@ -101,10 +113,10 @@ function ClaseRow({ c, coach, href, selected, dimmed, verbo, lista }: { c: Class
       {/* Sin `min-w-0`: el bloque no baja del ancho de la hora (es el estado el que cede, C8 espera-12). «con <coach>» no
           cuenta para ese mínimo (`w-0 min-w-full`): ocupa lo que haya y se corta con «…». */}
       <span className="flex flex-1 flex-col gap-0.5 lg:contents">
-        <Hora time={c.time} apagada={apagada} className="lg:min-w-32" />
+        <Hora time={c.time} apagada={apagada} className={cn('lg:min-w-32', SIN_ANCHO)} />
         <span className={cn('w-0 min-w-full truncate text-sm lg:hidden', apagada ? 'text-ink/70' : 'text-(--a-txt2)')}>con {coach.short}</span>
       </span>
-      <CoachAvatar coach={coach} size="s" className={cn('hidden lg:grid', apagada && 'opacity-50')} />
+      <CoachAvatar data-foto-fila coach={coach} size="s" className={cn('hidden lg:grid', SIN_FOTO, apagada && 'opacity-50')} />
       <span className="hidden min-w-0 flex-1 flex-col gap-1.5 lg:flex">
         <b className={cn('truncate font-medium', apagada && 'text-ink/70')}>con {coach.short}</b>
         <Estado c={c} apagada={apagada} lista={lista} />
@@ -114,7 +126,7 @@ function ClaseRow({ c, coach, href, selected, dimmed, verbo, lista }: { c: Class
       </span>
       {conLista ? (
         c.lista === 'ofrecida' ? (
-          <span aria-hidden className={cn(aButton({ variant: 'outline', size: 'sm' }), 'hidden min-w-28 px-4 lg:inline-flex')}>
+          <span aria-hidden className={cn(aButton({ variant: 'outline', size: 'sm' }), 'hidden min-w-28 px-4 lg:inline-flex', SIN_ANCHO)}>
             Verlo
           </span>
         ) : (
@@ -124,7 +136,7 @@ function ClaseRow({ c, coach, href, selected, dimmed, verbo, lista }: { c: Class
           </span>
         )
       ) : reservable ? (
-        <span aria-hidden className={cn(aButton({ variant: selected ? 'primary' : 'outline', size: 'sm' }), 'hidden min-w-28 px-4 lg:inline-flex')}>
+        <span aria-hidden className={cn(aButton({ variant: selected ? 'primary' : 'outline', size: 'sm' }), 'hidden min-w-28 px-4 lg:inline-flex', SIN_ANCHO)}>
           {selected ? 'Elegida' : verbo}
         </span>
       ) : null}
@@ -166,6 +178,26 @@ type Props = {
 };
 
 /**
+ * ¿Las filas van sin la foto de la coach (`SIN_FOTO`)? Se mira si la de la primera fila quedó escondida: la decide la
+ * consulta de contenedor y al esconderse o salir cambia de tamaño (`ResizeObserver`), también si solo cambió la letra. Con
+ * eso la columna derecha quita la de «Tu próxima clase» (alumna.css).
+ */
+function useFilasSinFoto(ref: RefObject<HTMLDivElement | null>, dia: string): boolean {
+  const [si, setSi] = useState(false);
+  useLayoutEffect(() => {
+    const foto = ref.current?.querySelector('[data-foto-fila]');
+    if (!foto) return setSi(false);
+    const medir = () => setSi(isDesktop() && getComputedStyle(foto).display === 'none');
+    medir();
+    const mira = new ResizeObserver(medir);
+    mira.observe(foto);
+    mira.observe(ref.current!);
+    return () => mira.disconnect();
+  }, [ref, dia]);
+  return si;
+}
+
+/**
  * Las clases de un día, por turno (`.turno` y `.pc-l`). Con filtro de coach: en celular solo las suyas (lectura 30),
  * con «Ver todas» a la altura del primer turno; en computadora las demás se atenúan. Un turno que ya pasó completo es un
  * renglón (tarea 23); en celular se cuenta con las que se ven.
@@ -176,8 +208,10 @@ export function DayList({ day, coaches, coach, href, selectedId, verbo = 'Reserv
   const turnos = (['manana', 'tarde'] as const).map((t) => ({ t, classes: day.classes.filter((c) => c.turno === t) })).filter((x) => x.classes.length > 0);
   const quien = coach ? byId.get(coach) : undefined;
   const primeroCel = turnos.findIndex(({ classes }) => suyas(classes).length > 0);
+  const raiz = useRef<HTMLDivElement>(null);
+  const sinFoto = useFilasSinFoto(raiz, day.date);
   return (
-    <div className="flex flex-col gap-4 lg:gap-6">
+    <div ref={raiz} data-filas-sin-foto={sinFoto || undefined} className="flex flex-col gap-4 lg:gap-6">
       {quien && primeroCel < 0 ? (
         <div className="flex flex-col items-center gap-3 px-3 pt-10 pb-2 text-center lg:hidden">
           <p className="text-(--a-txt2) [text-wrap:balance]">

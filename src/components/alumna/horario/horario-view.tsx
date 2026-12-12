@@ -48,8 +48,10 @@ type Props = {
  * El renglón del título (4c, 5 y 7). En computadora el título no se encoge; a la derecha van las caritas y, en su propia
  * caja, la vista y la campana, contra la que se coloca el aviso que flota (`OfertaFlota`). Es contenedor
  * (`@container`): el aviso mide su tope con el ancho de la columna (`cqw`). `data-apaga-con-aviso` (alumna.css): mientras
- * está el aviso se apaga, en celular y tableta, el título con su etiqueta (`flota`) y los botones de vista (`flota-cel`),
- * que además no responden al toque; en computadora, solo el título y solo si el aviso no cabe junto a él.
+ * está el aviso se apaga, en celular y tableta, el título con su etiqueta (`flota-cel` en el título, `flota` en la etiqueta)
+ * y los botones de vista (`flota-cel`), que además no responden al toque; en computadora, solo la etiqueta de la semana
+ * (`flota`) y solo si el aviso no cabe junto a ella: «Horario» se queda a la vista (4c, sexta página, grupo 7). Si el aviso
+ * pisa las caritas (con la letra al 150 %, a 1440), se apagan (`data-pisa-caritas`, alumna.css).
  */
 const RENGLON = '@container flex items-end justify-between gap-3 lg:gap-4';
 const TITULO = 'flex min-w-0 flex-col gap-2 lg:flex-none';
@@ -69,6 +71,42 @@ const CARITAS_DOS = 'lg:col-start-2 lg:row-start-2 lg:justify-self-end';
 const BOTONES_DOS = 'lg:col-start-2 lg:row-start-1 lg:justify-self-end';
 /** Los botones de vista no responden al toque mientras está el aviso del lugar liberado (celular y tableta, 2026-12-12). */
 const VISTA_QUIETA = 'max-lg:[:root:has([data-aviso-oferta]:not([data-saliendo]))_&]:pointer-events-none';
+
+/**
+ * ¿El aviso que flota pisa las caritas? Se mide dónde quedó cada uno (no el ancho de la ventana): con la letra al 150 %, a
+ * 1440, el aviso va en el mismo renglón que ellas y las tapa (4c, sexta página, grupo 7, `i-150-1440`); en dos renglones
+ * van debajo de él y no. Se vuelve a medir cuando el aviso llega o se va y cuando algo cambia de tamaño.
+ */
+function usePisaCaritas(renglon: RefObject<HTMLDivElement | null>, caritas: RefObject<HTMLDivElement | null>): boolean {
+  const [pisa, setPisa] = useState(false);
+  useLayoutEffect(() => {
+    const [r, c] = [renglon.current, caritas.current];
+    if (!r || !c) return;
+    const mira = new ResizeObserver(() => medir());
+    let aviso: Element | null = null;
+    function medir() {
+      const a = r!.querySelector('[data-aviso-oferta]');
+      if (a !== aviso) {
+        if (aviso) mira.unobserve(aviso);
+        if (a) mira.observe(a);
+        aviso = a;
+      }
+      const q = c!.getBoundingClientRect();
+      const b = a?.getBoundingClientRect();
+      setPisa(!!b && q.width > 0 && b.left < q.right && b.right > q.left && b.top < q.bottom && b.bottom > q.top);
+    }
+    medir();
+    mira.observe(r);
+    mira.observe(c);
+    const cambia = new MutationObserver(medir);
+    cambia.observe(r, { childList: true, subtree: true });
+    return () => {
+      mira.disconnect();
+      cambia.disconnect();
+    };
+  }, [renglon, caritas]);
+  return pisa;
+}
 
 /** El ancho de lo que se ve de un texto (sin lo escondido): lo que pide aunque su caja mida otra cosa. */
 function anchoDeTexto(e: Element): number {
@@ -122,10 +160,11 @@ function RenglonTitulo({ t, level, H, coaches, v, onCambiar, cuenta, aviso }: Ti
   const caritas = useRef<HTMLDivElement>(null);
   const botones = useRef<HTMLDivElement>(null);
   const dos = useDosRenglones({ renglon, titulo, grupo, caritas, botones });
+  const pisa = usePisaCaritas(renglon, caritas);
   return (
-    <div ref={renglon} data-titulo-horario data-dos-renglones={dos || undefined} className={cn(RENGLON, dos && RENGLON_DOS)}>
-      <div ref={titulo} data-apaga-con-aviso="flota" className={cn(TITULO, dos && TITULO_DOS)}>
-        <p className={cn(ET, dos && 'lg:self-end')}>
+    <div ref={renglon} data-titulo-horario data-dos-renglones={dos || undefined} data-pisa-caritas={pisa || undefined} className={cn(RENGLON, dos && RENGLON_DOS)}>
+      <div ref={titulo} data-apaga-con-aviso="flota-cel" className={cn(TITULO, dos && TITULO_DOS)}>
+        <p data-apaga-con-aviso="flota" className={cn(ET, dos && 'lg:self-end')}>
           <span className="lg:hidden">{t.eyebrow}</span>
           <span className="hidden lg:inline">{t.rango}</span>
         </p>
@@ -212,9 +251,11 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
     return (
       <div className="flex flex-col gap-3">
         <div data-titulo-horario className={RENGLON}>
-          <div data-apaga-con-aviso="flota" className={TITULO}>
+          <div data-apaga-con-aviso="flota-cel" className={TITULO}>
             {/* También en computadora: sin clases no hay rango («4 – 10 DIC»), pero el renglón se queda y el título no brinca. */}
-            <p className={ET}>{mes}</p>
+            <p data-apaga-con-aviso="flota" className={ET}>
+              {mes}
+            </p>
             <H className="font-heading text-[27px] leading-[1.1] tracking-[-0.025em]">
               <span className="lg:hidden">{`Hoy, ${DIAS[weekdayOf(horario.today)]} ${d}`}</span>
               <span className="hidden lg:inline">Horario</span>

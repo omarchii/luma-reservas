@@ -38,7 +38,9 @@ export function ProximaClase({
       {p ? (
         <>
           <div className={cn('flex items-center gap-4', compacta && 'lg:max-[1200px]:gap-3')}>
-            <CoachAvatar coach={p.coach} size="l" className={cn(compacta && 'lg:max-[1200px]:h-[74px] lg:max-[1200px]:w-14')} />
+            {/* Con la letra al 150 %, si las filas del horario no caben se quitan sus fotos y esta también (4c, sexta página,
+                grupo 8, `.gi-fil-foto .pc-rail .bol>.av`; `data-filas-sin-foto` lo pone la lista del día). */}
+            <CoachAvatar coach={p.coach} size="l" className={cn(compacta && 'lg:max-[1200px]:h-[74px] lg:max-[1200px]:w-14', 'lg:[:root:has([data-filas-sin-foto])_&]:hidden')} />
             <span className="flex min-w-0 flex-col gap-[3px]">
               <Hora time={p.time} className={cn(compacta && 'lg:max-[1200px]:text-[26px]')} />
               <b className={cn('font-medium', compacta && 'lg:max-[1200px]:text-base')}>{p.day.title}</b>

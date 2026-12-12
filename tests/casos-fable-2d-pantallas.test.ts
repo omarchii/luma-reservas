@@ -817,7 +817,7 @@ describe('cancelar', () => {
     expect(await cancelarEnLaApp(db, sofia, { bookingId: y.bookingId, expected: 'tarde' }, tarde)).toEqual({ kind: 'tarde' });
     expect(await estado(y.bookingId)).toBe('cancelada_tarde');
     expect(await paquete(a)).toMatchObject({ saldo: 11 });
-    expect(cancelToast('tarde', c.date, '2026-11-25', c.ilimitado, true)).toBe('Cancelaste tu clase de hoy y tu lugar quedó libre. Esta clase sí se usó de tu paquete.');
+    expect(cancelToast('tarde', c.date, '2026-11-25', c.ilimitado, true)).toBe('Cancelaste tarde. Sí se usó tu clase.');
     expect((await pantallas(tarde)).tarjetas[0].num).toBe(11);
   });
 

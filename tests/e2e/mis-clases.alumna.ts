@@ -679,8 +679,20 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(tarde.getByText('Faltan menos de 6 horas: sí se usa de tu paquete.')).toBeVisible();
       await expect(tarde.getByRole('button', { name: /^(Mejor sí voy|Sí, cancelarla)$/ }).first()).toHaveText('Mejor sí voy');
       await tarde.getByRole('button', { name: 'Sí, cancelarla' }).click();
-      // En celular y tableta, corto (4c, grupo 5 de la quinta página, `h-av-can-*-tarde`); en computadora, el de siempre.
-      await expect(page.locator('[data-aviso]')).toHaveText(esComputadora(page) ? /^Cancelaste tu clase .+ Esta clase sí se usó de tu paquete\.$/ : /^Cancelaste tarde\.\sSí se usó tu clase\.$/, { useInnerText: true });
+      // Corto (4c, grupo 5 de la quinta página, `h-av-can-*-tarde`); en computadora, el mismo en un renglón, a 10 del título y a
+      // 9 de «Reservar otra clase» (sexta página, grupo 10, `i-tar-*`).
+      const avisoTarde = page.locator('[data-aviso]');
+      await expect(avisoTarde).toHaveText(esComputadora(page) ? 'Cancelaste tarde. Sí se usó tu clase.' : /^Cancelaste tarde\.\sSí se usó tu clase\.$/, { useInnerText: true });
+      if (esComputadora(page)) {
+        await expect.poll(() => avisoTarde.evaluate((a) => a.getAnimations().every((x) => x.playState === 'finished'))).toBe(true);
+        const a = (await avisoTarde.boundingBox())!;
+        expect(Math.round(a.height), 'un renglón').toBe(40);
+        const titulo = (await page.getByRole('heading', { level: 1, name: 'Mis clases' }).boundingBox())!;
+        const reservar = (await page.getByRole('link', { name: 'Reservar otra clase' }).filter({ visible: true }).boundingBox())!;
+        const medidas = JSON.stringify({ aviso: a, titulo: titulo.y, reservar: reservar.y });
+        expect(Math.round(titulo.y - (a.y + a.height)), `a 10 del título ${medidas}`).toBe(10);
+        expect(Math.round(reservar.y - (a.y + a.height)), `a 9 de «Reservar otra clase» ${medidas}`).toBe(9);
+      }
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect.poll(quedan).toBe(antes);
       await expect(page.getByText('Faltan menos de 6 horas').filter({ visible: true })).toHaveCount(0);

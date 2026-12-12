@@ -63,23 +63,28 @@ export function cancelDialog(kind: 'a_tiempo' | 'tarde', ilimitado: boolean, tar
 /** El renglón cuando se le preguntó «a tiempo» y al confirmar ya era tarde (`ya_es_tarde`, lectura 1): no se canceló. */
 export const CANCEL_YA_TARDE = 'Mientras lo pensabas pasó la hora límite: sí se usa de tu paquete.';
 
-/** El aviso de después (H17); el de cancelar sale arriba de la pantalla. */
+/**
+ * El aviso de después (H17); el de cancelar sale arriba de la pantalla. Tarde con paquete de clases, el corto de celular
+ * también en computadora, en un renglón (4c, sexta página, grupo 10, `i-tar-*`): el largo iba en dos y pisaba el título.
+ */
 export function cancelToast(kind: 'a_tiempo' | 'tarde', date: string, today: string, ilimitado: boolean, tardeGasta: boolean): string {
   if (kind === 'a_tiempo') return `Cancelaste tu clase del ${lower(dayLabelShort(date))}. ${ilimitado ? 'Puedes reservar otra ese día.' : 'La clase regresó a tu paquete.'}`;
-  const luego = !ilimitado ? 'Esta clase sí se usó de tu paquete.' : tardeGasta ? `Cuenta como tu clase ${deDia(date, today)}.` : `Puedes reservar otra ${paraDia(date, today)}.`;
+  if (!ilimitado) return 'Cancelaste tarde. Sí se usó tu clase.';
+  const luego = tardeGasta ? `Cuenta como tu clase ${deDia(date, today)}.` : `Puedes reservar otra ${paraDia(date, today)}.`;
   return `Cancelaste tu clase ${deDia(date, today)} y tu lugar quedó libre. ${luego}`;
 }
 
 /**
  * El mismo aviso en celular y tableta, corto y sin la fecha (4c, `e-av-mis-390` y la quinta página, grupo 5, `h-av-can-*`):
- * con ella necesitaba tres o cuatro renglones y tapaba el título. Los dos de tarde con Ilimitado dicen «hoy», como el
- * dibujo: para una clase de otro día no hay texto corto (`undefined`) y va el de siempre, que dice el día.
+ * con ella necesitaba tres o cuatro renglones y tapaba el título. Los dos de tarde con Ilimitado dicen «hoy» si la clase es
+ * de hoy; si es de otro día, «ese día», que sirve para cualquiera y cabe en dos renglones a 360 (4c, sexta página, grupo 12,
+ * `i-otr-*`).
  */
-export function cancelToastCelular(kind: 'a_tiempo' | 'tarde', date: string, today: string, ilimitado: boolean, tardeGasta: boolean): string | undefined {
+export function cancelToastCelular(kind: 'a_tiempo' | 'tarde', date: string, today: string, ilimitado: boolean, tardeGasta: boolean): string {
   if (kind === 'a_tiempo') return ilimitado ? 'Cancelaste tu clase. Reserva otra ese día.' : 'Cancelaste tu clase. Regresó a tu paquete.';
   if (!ilimitado) return 'Cancelaste tarde. Sí se usó tu clase.';
-  if (date !== today) return undefined;
-  return tardeGasta ? 'Cancelaste tarde. Cuenta como la de hoy.' : 'Cancelaste tu clase. Reserva otra para hoy.';
+  const hoy = date === today;
+  return tardeGasta ? `Cancelaste tarde. ${hoy ? 'Cuenta como la de hoy.' : 'Cuenta para ese día.'}` : `Cancelaste tu clase. ${hoy ? 'Reserva otra para hoy.' : 'Reserva otra ese día.'}`;
 }
 
 /**
