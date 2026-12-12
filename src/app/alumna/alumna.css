@@ -88,6 +88,38 @@
   }
 }
 
+/*
+ * Al irse solo, el aviso del lugar liberado se encoge hacia el punto de «Mis clases» (4c, `ge-pto-va` de mas-3e-e.css):
+ * 250 ms, del centro del aviso al punto (`--a-dx`, `--a-dy`, los mide la página), a 5 % de su tamaño; se apaga en el último
+ * 30 %. El punto nace en 150 ms cuando el aviso llega (`ge-pto-pt`, 200 ms después).
+ */
+@keyframes a-oferta-al-punto {
+  70% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--a-dx, 0px), var(--a-dy, 0px)) scale(0.05);
+  }
+}
+@keyframes a-punto-nace {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+}
+
+/*
+ * Con una clase abierta y el menú angosto (1024 a 1199), el aviso del lugar liberado es más angosto que las fotos de las
+ * coaches: se apagan mientras está, para que no asome ninguna (4c, `e-lib-clase-1024`).
+ */
+@media (64rem <= width < 75rem) {
+  :root:has([data-aviso-oferta][data-en-clase]:not([data-saliendo])) [data-caritas] {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
 /* «Ya tomaste este lugar.» en la ventana del lugar liberado (`gc-aparece` de C1, D-60): aparece subiendo 4 px. */
 @keyframes a-ya-aparece {
   from {

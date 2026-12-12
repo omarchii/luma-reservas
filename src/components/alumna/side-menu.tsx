@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { PuntoMisClases } from '@/components/alumna/espera/punto';
 import { Marca } from '@/components/alumna/marca';
 import { MAIN_NAV, isCurrent } from '@/lib/alumna/menu';
 
@@ -11,7 +12,7 @@ import { MAIN_NAV, isCurrent } from '@/lib/alumna/menu';
  * De 1024 a 1199 px es una pastilla con solo el ícono (el nombre queda en su aria-label y su title).
  */
 const ROW =
-  'flex min-h-11 items-center gap-3 rounded-full px-3.5 text-[15px] text-(--a-txt2) outline-none transition-colors duration-300 hover:text-ink focus-visible:ring-2 focus-visible:ring-ink aria-[current=page]:bg-(--a-sand) aria-[current=page]:font-semibold aria-[current=page]:text-ink motion-reduce:transition-none max-[1200px]:w-[52px] max-[1200px]:justify-center max-[1200px]:px-0';
+  'relative flex min-h-11 items-center gap-3 rounded-full px-3.5 text-[15px] text-(--a-txt2) outline-none transition-colors duration-300 hover:text-ink focus-visible:ring-2 focus-visible:ring-ink aria-[current=page]:bg-(--a-sand) aria-[current=page]:font-semibold aria-[current=page]:text-ink motion-reduce:transition-none max-[1200px]:w-[52px] max-[1200px]:justify-center max-[1200px]:px-0';
 
 /** De 1024 a 1199 px el saldo queda en su número (el texto sigue para el lector de pantalla). */
 const SALDO_ANGOSTO =
@@ -43,6 +44,7 @@ export function SideMenu({ alumna, pass }: Props) {
             <span aria-hidden className="max-[1200px]:hidden">
               {label}
             </span>
+            {href === '/mis-clases' ? <PuntoMisClases donde="menu" /> : null}
           </Link>
         ))}
       </nav>

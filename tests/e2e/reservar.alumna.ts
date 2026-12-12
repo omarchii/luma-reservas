@@ -46,6 +46,14 @@ test.describe('Elegir lugar', () => {
     await expect(page).toHaveURL(/\/clase\/[0-9a-f-]{36}\/hecha$/);
     // El cursor se queda donde estaba «Reservar»: lo quitamos de encima del boleto.
     await page.mouse.move(1, 1);
+    // Detrás de la ventana, el horario como es (4c, `e-lib-hecha`): la columna derecha de 280 bajo 1200 y de 372 desde ahí.
+    if (esComputadora(page)) {
+      const columna = page.getByRole('complementary', { name: 'Tu día', includeHidden: true });
+      await expect.poll(async () => (await columna.boundingBox())?.width).toBe(372);
+      await page.setViewportSize({ width: 1100, height: 900 });
+      await expect.poll(async () => (await columna.boundingBox())?.width).toBe(280);
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
     // C8 (horario-reservar-12): a 360 «Reformer N» y «Te quedan» se partían en dos renglones en el pie del boleto (columnas
     // de 84.7 px). Ahora cada columna mide al menos lo de su texto, también con «Reformer 10».
     if (!esComputadora(page)) {
