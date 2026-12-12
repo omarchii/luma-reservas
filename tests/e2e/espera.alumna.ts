@@ -614,7 +614,8 @@ for (const [proyecto, ancho] of ANCHOS) {
     // Dónde va (`.gc-al` de mas-3e-c.css): no tapa el título ni la campana en computadora, ni la cabecera en celular.
     test('el aviso que flota: su lugar en cada ancho', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
-      await visit(page, '/');
+      // En un día con clases que reservar, para que en celular la página baje: de noche hoy puede traer solo lo que ya pasó.
+      await visit(page, `/?dia=${diaConLugar(0)}`);
       for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
       const aviso = flota(page);
       await aviso.hover({ position: { x: 30, y: 20 } });
@@ -669,7 +670,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       test.skip(info.project.name !== proyecto || ancho !== 'compu', 'En celular va fijo a la pantalla (arriba)');
       await page.setViewportSize({ width: 1280, height: 420 });
       await page.clock.install({ time: new Date() });
-      await visit(page, '/');
+      // En un día con clases que reservar, para que la página baje 600: de noche hoy puede traer solo lo que ya pasó.
+      await visit(page, `/?dia=${diaConLugar(0)}`);
       for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
       const aviso = flota(page);
       await expect(aviso).toBeVisible();
