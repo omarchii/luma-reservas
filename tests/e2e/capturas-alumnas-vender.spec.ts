@@ -8,13 +8,18 @@ test.use({ storageState: DUENA });
 
 const SALIDA = 'fidelidad/alumnas';
 const ALTO: Record<number, number> = { 390: 844, 1024: 768, 1280: 800, 1440: 900 };
-const anchosDe = (info: TestInfo) => (info.project.name === 'telefono' ? [390] : info.project.name === 'computadora' ? [1024, 1280, 1440] : []);
+/** `mg`: la letra «Más grande» de Cuenta (como `capturas-panel.spec.ts`), a 1024: lo más apretado de la hoja en computadora. */
+type Ancho = { ancho: number; mg?: true };
+const anchosDe = (info: TestInfo): Ancho[] =>
+  info.project.name === 'telefono' ? [{ ancho: 390 }] : info.project.name === 'computadora' ? [{ ancho: 1024 }, { ancho: 1024, mg: true }, { ancho: 1280 }, { ancho: 1440 }] : [];
 
 async function foto(page: Page, info: TestInfo, nombre: string, hasta: (hoja: Locator) => Promise<void>) {
   const a = datosAlumnas().vender.capturas;
-  for (const ancho of anchosDe(info)) {
+  for (const { ancho, mg } of anchosDe(info)) {
     await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
     await visit(page, enAlumnas({ alumna: a.id }));
+    // La letra es de cada cuenta: aquí solo se cambia en la página.
+    if (mg) await page.evaluate(() => document.documentElement.setAttribute('data-letra', 'mas-grande'));
     await page.getByRole('button', { name: 'Vender paquete' }).click();
     const hoja = page.getByRole('dialog');
     await expect(hoja.getByRole('heading', { name: `Venderle un paquete a ${a.name}` })).toBeVisible();
@@ -22,7 +27,7 @@ async function foto(page: Page, info: TestInfo, nombre: string, hasta: (hoja: Lo
     await page.mouse.move(0, 0); // sin el ratón encima de nada (el botón tocado saldría con su color al pasar)
     await sinReloj(page);
     await quieta(page);
-    await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`);
+    await fotoFija(page, `${SALIDA}/${ancho}${mg ? '-mas-grande' : ''}/${nombre}.png`);
   }
 }
 async function alPago(h: Locator) {
