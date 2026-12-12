@@ -58,7 +58,7 @@ const paquete = (o: Partial<NonNullable<Ficha['paquete']>> = {}): NonNullable<Fi
 
 type DeLaTarjeta = Parameters<typeof paqueteDeLaFicha>[0];
 /** La tarjeta del paquete con lo de siempre: sin seña, el «Paquete 8» de arriba y las reglas de arranque. */
-const tarjeta = (o: Partial<DeLaTarjeta> = {}) => paqueteDeLaFicha({ sena: null, paquete: paquete(), reglas: REGLAS, ...o }, HOY);
+const tarjeta = (o: Partial<DeLaTarjeta> = {}) => paqueteDeLaFicha({ sena: null, paquete: paquete(), reglas: REGLAS, ...o }, HOY)!;
 
 describe('las acciones de la ficha', () => {
   it('sin permisos no sale ninguna', () => {
@@ -217,7 +217,7 @@ describe('el paquete en círculos', () => {
     expect(de(40, 10)).toMatchObject({ circulos: [], columnas: 0, leyenda: false, barra: 25, titulo: 'Le quedan 10' });
     expect(de(30, 1).barra).toBe(3);
   });
-  it('los títulos: le queda una, sin clases, vencido, vence hoy, en pausa, el Ilimitado (con su tope del ajuste) y sin paquete', () => {
+  it('los títulos: le queda una, sin clases, vencido, vence hoy, en pausa, el Ilimitado (con su tope del ajuste); sin paquete, nada', () => {
     const t = (o: Partial<DeLaTarjeta>) => {
       const r = tarjeta(o);
       return [r.titulo, r.sub];
@@ -231,8 +231,8 @@ describe('el paquete en círculos', () => {
     expect(t({ paquete: ilimitado })).toEqual(['Sin tope de clases', 'Una clase por día · hasta el jueves 31 de diciembre']);
     // El tope por día es un ajuste (`ilimitadoPorDia`, de 1 a 5): la ficha dice el que hay.
     expect(t({ paquete: ilimitado, reglas: { ...REGLAS, ilimitadoPorDia: 2 } })).toEqual(['Sin tope de clases', '2 clases por día · hasta el jueves 31 de diciembre']);
-    expect(t({ paquete: null })).toEqual(['Aún sin paquete', null]);
-    expect(tarjeta({ paquete: null })).toMatchObject({ etiqueta: 'Su paquete', circulos: [], leyenda: false, barra: null });
+    // Sin paquete: nada (apartado: espera dibujo de Fable; el usuario, 2026-12-11).
+    expect(paqueteDeLaFicha({ sena: null, paquete: null, reglas: REGLAS }, HOY)).toBeNull();
   });
   it('el Ilimitado lleva la barra llena, como el dibujo (`barra2`, `pct`: 100); vencido y sin pausa, vacía', () => {
     const ilimitado = paquete({ classes: null, quedan: null, name: 'Ilimitado', circulos: [] });

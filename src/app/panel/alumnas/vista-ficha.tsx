@@ -125,9 +125,8 @@ function Cargando({ alumna }: { alumna: string }) {
         Cargando su ficha…
       </p>
       <div className="flex flex-col items-center gap-3 @min-[56rem]:gap-2">
-        <span className="size-16 @min-[56rem]:size-[3.25rem]">
-          <Hueso ancho="100%" alto={64} redondo quieto={quieto} />
-        </span>
+        {/* Un círculo de 64 también en la columna (`hueso('64px', 64)`, p2-linea.js:207; Fable 10: salía de 52 × 64). */}
+        <Hueso ancho="4rem" alto={64} redondo quieto={quieto} />
         <Hueso ancho="60%" alto={26} quieto={quieto} />
         <Hueso ancho="44%" alto={14} quieto={quieto} />
       </div>
@@ -200,6 +199,8 @@ function Cabecera({ f, hoy, idNombre }: { f: Ficha; hoy: string; idNombre: strin
  */
 function TarjetaPaquete({ f, hoy }: { f: Ficha; hoy: string }) {
   const pq = paqueteDeLaFicha(f, hoy); // con `f.puede` y `f.clases`: el perdido del vencido también se toca con Recepción, y dice cuándo fue
+  // Sin paquete, nada en su lugar. Apartado: espera dibujo de Fable (la ficha sin paquete no está dibujada; el usuario, 2026-12-11).
+  if (!pq) return null;
   // Solo el primero que espera en fila (`b2-cola`, el dibujo). Apartado: espera dibujo de Fable: lo que está «por empezar» y
   // «Luego sigue: …» del segundo en fila (`lineasDeFila` los sigue armando, pero no se pintan).
   const fila = lineasDeFila({ enFila: f.enFila.slice(0, 1), porEmpezar: [] });

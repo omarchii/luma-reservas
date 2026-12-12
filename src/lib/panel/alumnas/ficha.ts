@@ -175,14 +175,16 @@ const aCirculo = (c: Circulo, vencido: boolean, puede: PuedeDevolver, pasadas: R
  * (`Ficha.paquete.circulos`): vencido no trae los que quedaban; el Ilimitado no trae ninguno. «En pausa» sale de la seña
  * (`Ficha.sena`), que es una sola: si le toca otra antes, se ve esa. El tope por día del Ilimitado es el del ajuste
  * (`reglas.ilimitadoPorDia`, tarea 1). Con más de `CIRCULOS_MAX` clases, la barra (`barra2`): lo que le queda de las
- * que trae; las perdidas se devuelven desde «Sus clases». `clases` (opcional) da la fecha de cada perdida.
+ * que trae; las perdidas se devuelven desde «Sus clases». `clases` (opcional) da la fecha de cada perdida. Sin paquete,
+ * null: la tarjeta no sale (apartado: espera dibujo de Fable; el usuario, 2026-12-11).
  */
 export function paqueteDeLaFicha(
   f: Pick<Ficha, 'paquete' | 'sena' | 'reglas'> & { clases?: Ficha['clases']; puede?: PuedeDevolver },
   hoy: string,
-): PaqueteDeFicha {
+): PaqueteDeFicha | null {
   const p = f.paquete;
-  if (!p) return { etiqueta: 'Su paquete', titulo: 'Aún sin paquete', sub: null, circulos: [], columnas: 0, leyenda: false, barra: null };
+  // Apartado: espera dibujo de Fable. La ficha sin paquete no tiene dibujo («Aún sin paquete» era propuesta): nada en su lugar.
+  if (!p) return null;
   const ilimitado = p.classes === null;
   const porDia = f.reglas.ilimitadoPorDia;
   const titulo =

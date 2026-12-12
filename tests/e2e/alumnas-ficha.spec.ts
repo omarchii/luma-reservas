@@ -64,8 +64,11 @@ test.describe('Gerencia', () => {
     await expect(ficha(page).getByRole('heading', { name: 'Sin tope de clases' })).toBeVisible();
     await expect(ficha(page).getByRole('group', { name: /una por círculo/ })).toHaveCount(0);
     await visit(page, enAlumnas({ alumna: sinNada.id }));
-    await expect(ficha(page).getByRole('heading', { name: 'Aún sin paquete' })).toBeVisible();
     await expect(seccion(page, 'Sus clases')).toContainText('Todavía no reserva');
+    // Sin paquete, nada en su lugar (apartado: espera dibujo de Fable; el usuario, 2026-12-11), ni «Ajustar».
+    await expect(ficha(page).getByRole('region', { name: 'Su paquete' })).toHaveCount(0);
+    await expect(ficha(page).getByText('Aún sin paquete')).toHaveCount(0);
+    await expect(ficha(page).getByRole('button', { name: 'Ajustar' })).toHaveCount(0);
     await seccion(page, 'Sus clases').click();
     await expect(ficha(page).getByText('Todavía no reserva ninguna clase.')).toBeVisible();
   });
