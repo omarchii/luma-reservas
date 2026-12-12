@@ -28,7 +28,7 @@ type Props = {
   tardeGasta: boolean;
   /** El ajuste de las horas para cancelar sin costo (`MisClases.reglas.cancelarHoras`). */
   cancelarHoras: number;
-  /** `celular`: el texto corto para menos de 600 px, si lo hay (`cancelToastCelular`). */
+  /** `celular`: el texto corto para celular y tableta, si lo hay (`cancelToastCelular`). */
   onHecho: (texto: string, celular?: string) => void;
 };
 
@@ -82,7 +82,7 @@ export function CancelarVentana({ clase: c, coach, today, tardeGasta, cancelarHo
         setYaTarde(true);
         return;
       }
-      onHecho(cancelToast(r.data.kind, c.date, today, c.ilimitado, tardeGasta), cancelToastCelular(r.data.kind, c.ilimitado));
+      onHecho(cancelToast(r.data.kind, c.date, today, c.ilimitado, tardeGasta), cancelToastCelular(r.data.kind, c.date, today, c.ilimitado, tardeGasta));
       router.replace('/mis-clases', { scroll: false });
     });
   }

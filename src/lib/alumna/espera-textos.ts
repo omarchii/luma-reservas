@@ -211,8 +211,10 @@ export const FUERA_DE_USO = 'Ese reformer salió de uso y la clase quedó llena.
 export const YA_TOMADO = 'Ya tomaste este lugar.';
 /** Lo mismo al tocar «Salir de la lista» en la página de la clase: el texto de antes, sin dibujo nuevo. */
 export const YA_TOMADO_LISTA = 'Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.';
-/** A6: lo que dice el lector al salir bien de la lista en Mis clases (solo se anuncia; no se ve). */
+/** A6: lo que dice el lector al soltar un lugar liberado con «No lo quiero» en Mis clases (solo se anuncia; no se ve). */
 export const SALISTE = 'Saliste de la lista.';
+/** Al salir bien de la lista desde una de sus filas en Mis clases: el aviso de «Listo» (4c, quinta página, grupo 5). */
+export const SALISTE_LISTO = 'Listo: saliste de la lista.';
 export const ERROR_ANOTAR = 'No pudimos anotarte. Revisa tu internet e inténtalo otra vez.';
 export const ERROR_SALIR = 'No pudimos sacarte de la lista. Revisa tu internet e inténtalo otra vez.';
 export const ERROR_TOMAR = 'No pudimos tomar tu lugar. Revisa tu internet e inténtalo otra vez.';

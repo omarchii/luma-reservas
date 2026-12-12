@@ -195,10 +195,11 @@ for (const [proyecto, ancho] of ANCHOS) {
       }
       await ventana.getByRole('button', { name: 'Sí, cancelar' }).click();
       // El contenedor `status` no ocupa lugar (aviso-listo.tsx): se mira el aviso, que va dentro y lo lee el lector. En
-      // celular, con paquete, el texto corto sin la fecha (4c, `e-av-mis-390`); en computadora, el de siempre.
+      // celular y tableta, el texto corto sin la fecha (4c, `e-av-mis-390` y grupo 5 de la quinta página, `h-av-can-*`); en
+      // computadora, el de siempre.
       const listo = esComputadora(page)
         ? /^Cancelaste tu clase del .+\.\s(La clase regresó a tu paquete|Puedes reservar otra ese día)\.$/
-        : /^Cancelaste tu clase(\.\sRegresó a tu paquete| del .+\.\sPuedes reservar otra ese día)\.$/;
+        : /^Cancelaste tu clase\.\s(Regresó a tu paquete|Reserva otra ese día)\.$/;
       const aviso = page.locator('[data-aviso]');
       await expect(page.getByRole('status').filter({ has: aviso })).toHaveCount(1);
       await expect(aviso).toHaveText(listo, { useInnerText: true });
@@ -678,7 +679,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(tarde.getByText('Faltan menos de 6 horas: sí se usa de tu paquete.')).toBeVisible();
       await expect(tarde.getByRole('button', { name: /^(Mejor sí voy|Sí, cancelarla)$/ }).first()).toHaveText('Mejor sí voy');
       await tarde.getByRole('button', { name: 'Sí, cancelarla' }).click();
-      await expect(page.locator('[data-aviso]').filter({ hasText: /^Cancelaste tu clase .+ Esta clase sí se usó de tu paquete\.$/ })).toBeVisible();
+      // En celular y tableta, corto (4c, grupo 5 de la quinta página, `h-av-can-*-tarde`); en computadora, el de siempre.
+      await expect(page.locator('[data-aviso]')).toHaveText(esComputadora(page) ? /^Cancelaste tu clase .+ Esta clase sí se usó de tu paquete\.$/ : /^Cancelaste tarde\.\sSí se usó tu clase\.$/, { useInnerText: true });
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect.poll(quedan).toBe(antes);
       await expect(page.getByText('Faltan menos de 6 horas').filter({ visible: true })).toHaveCount(0);

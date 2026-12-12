@@ -11,6 +11,7 @@ import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { ET } from '@/components/alumna/et';
 import { Hora } from '@/components/alumna/hora';
+import { FechaColumna } from '@/components/alumna/horario/fecha-columna';
 import { ANotice } from '@/components/alumna/notice';
 import { NoPuedeBoton, NoPuedeIcono, NoPuedeLead, noPuedeTexto } from '@/components/alumna/reservar/no-puede';
 import { Salon, SalonAviso } from '@/components/alumna/reservar/salon';
@@ -20,6 +21,7 @@ import { useDesktop } from '@/components/alumna/use-desktop';
 import { deAhoraTexto } from '@/lib/alumna/cambio-vista';
 import type { Clase } from '@/lib/alumna/clase';
 import { cambioErrorTexto, cambioGanadoTexto, cambioLlenaTexto, cambioToast } from '@/lib/alumna/mis-clases-textos';
+import { siguienteLibre } from '@/lib/alumna/mis-clases-vista';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
 
@@ -98,10 +100,12 @@ function useCambiar({ clase: actual, bookingId, desde, today }: CambioLugarProps
           setChosen(null);
           setEstado('llena');
         } else {
-          // Un lugar que ya no sirve (no está en uso; la pantalla solo manda los de `loadClase`): se marca ocupado.
+          // Un lugar que ya no sirve (no está en uso; la pantalla solo manda los de `loadClase`): se marca ocupado y queda
+          // marcado el libre que sigue, como el sugerido al reservar (4c, quinta página, grupo 3, `h-tom-*`).
+          const nuevos = seats.map((x) => (x.id === chosen ? { ...x, free: false } : x));
           setRecien(chosen);
-          setSeats((s) => s.map((x) => (x.id === chosen ? { ...x, free: false } : x)));
-          setChosen(null);
+          setSeats(nuevos);
+          setChosen(siguienteLibre(nuevos, chosen));
           setEstado('tomado');
         }
         return;
@@ -160,7 +164,7 @@ function useCambiar({ clase: actual, bookingId, desde, today }: CambioLugarProps
   return { clase, seats, chosen, choose, estado, recien, sacude, hecho, falla, pending: pending || saliendo, cambiar, otroLugar, regresar, quedarme: () => hecho && salir(hecho.texto) };
 }
 
-type Cambiar = ReturnType<typeof useCambiar>;
+export type Cambiar = ReturnType<typeof useCambiar>;
 
 /** `.btn.quieto`: sin fondo ni línea, 49 px de alto y 16 px a los lados. */
 const QUIETO = 'border border-transparent px-4 py-[13px] text-sm leading-[21px]';
@@ -171,7 +175,8 @@ const AVISO = 'justify-center gap-2 border-y-0 py-0 text-center [text-wrap:balan
 /**
  * Arriba del salón. Le ganaron el lugar: el aviso en tierra, en un renglón (`.gb-cam .nota.err`); con un error, el error va
  * solo y el aviso se va. Se llenó: lo dice el título, y aquí va en gris lo que conserva, con el ícono en carbón
- * (`.nota.gf-n` de la 4c). Si no, «En lugar de tu clase del…».
+ * (`.nota.gf-n` de la 4c). Le tomaron el que pidió y no se cambió (`tomado`): el aviso va dentro del salón y aquí no va
+ * nada, el error va solo (4c, quinta página, grupo 3); regresa al tocar otro lugar. Si no, «En lugar de tu clase del…».
  */
 function AvisoArriba({ c, desde }: { c: Cambiar; desde: { date: string; time: string } }) {
   if (c.estado === 'llena') {
@@ -196,6 +201,7 @@ function AvisoArriba({ c, desde }: { c: Cambiar; desde: { date: string; time: st
       </ANotice>
     );
   }
+  if (c.estado === 'tomado') return null;
   return <EnLugarDe desde={desde} />;
 }
 
@@ -210,7 +216,7 @@ function EnLugarDe({ desde }: { desde: { date: string; time: string } }) {
 }
 
 /** El salón y lo de abajo: lo mismo en la hoja (celular) y en la columna (computadora). */
-function CambioCuerpo({ c, fuera, desde, paso1 }: { c: Cambiar } & Pick<CambioLugarProps, 'fuera' | 'desde' | 'paso1'>) {
+export function CambioCuerpo({ c, fuera, desde, paso1 }: { c: Cambiar } & Pick<CambioLugarProps, 'fuera' | 'desde' | 'paso1'>) {
   const fallaId = useId();
   // Si se llenó, el botón que tenía el foco desaparece: el foco pasa a «Elegir otra clase».
   const salida = useRef<HTMLAnchorElement>(null);
@@ -240,7 +246,7 @@ function CambioCuerpo({ c, fuera, desde, paso1 }: { c: Cambiar } & Pick<CambioLu
         mine={c.estado === 'ganado' ? (c.hecho?.seatId ?? null) : null}
         mioTexto="Tuyo"
         sinRotulo={c.estado === 'ganado'}
-        aviso={c.estado === 'tomado' ? <SalonAviso lineas={['Alguien acaba de tomar ese lugar.', 'Elige otro.']} /> : undefined}
+        aviso={c.estado === 'tomado' ? <SalonAviso lineas={['Alguien tomó ese lugar. Elige otro.']} /> : undefined}
       />
       {/* `.pie`: en la hoja lleva 12 px de más arriba; en la columna de computadora, no. */}
       <div className="flex flex-col items-center gap-2 pt-3 lg:pt-0">
@@ -319,8 +325,9 @@ export function CambioLugarRail(props: CambioLugarProps) {
       </div>
       <div className="flex items-center gap-4">
         <CoachAvatar coach={clase.coach} size="l" />
-        <span className="flex min-w-0 flex-col gap-[3px]">
-          <span className={ET}>{clase.day.eyebrow}</span>
+        {/* `flex-1`: la fecha mide el ancho que tiene, no el de su texto (`FechaColumna`). */}
+        <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+          <FechaColumna day={clase.day} />
           <Hora time={clase.time} />
           <span className="text-sm text-(--a-txt2)">
             Con {clase.coach.short} · {clase.duration} minutos

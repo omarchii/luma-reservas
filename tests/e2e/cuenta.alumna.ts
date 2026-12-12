@@ -80,8 +80,17 @@ test.describe('Tu cuenta', () => {
         return { i, arriba: Math.round(r.top - caja.top), alto: Math.round(r.height), linea: linea.content === 'none' || linea.display === 'none' ? null : [linea.left, linea.right, linea.height, linea.backgroundColor], ico: [Math.round(ico.left - caja.left), Math.round(ico.width)], chev: Math.round(chev.width), texto: Math.round(a.children[1].getBoundingClientRect().left - caja.left) };
       });
     });
-    expect(medidas[0]).toMatchObject({ arriba: 2, linea: null, ico: [18, 20], chev: 18, texto: 54 });
-    expect(medidas[1]).toMatchObject({ linea: ['16px', '16px', '1px', 'rgba(44, 44, 44, 0.1)'], ico: [18, 20], chev: 18, texto: 54 });
+    // 4c, quinta página, grupo 9 (`h-cta-*`, medido en el dibujo): la tarjeta lleva su borde de 1 px transparente, como las
+    // de Mis datos (todo se recorre 1 px), y va a 10 de su etiqueta.
+    expect(medidas[0]).toMatchObject({ arriba: 3, linea: null, ico: [19, 20], chev: 18, texto: 55 });
+    expect(medidas[1]).toMatchObject({ linea: ['16px', '16px', '1px', 'rgba(44, 44, 44, 0.1)'], ico: [19, 20], chev: 18, texto: 55 });
+    await expect(tarjeta).toHaveCSS('border-top-width', '1px');
+    await expect(tarjeta).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+    for (const grupo of ['Tú', 'Ayuda']) {
+      const region = page.getByRole('region', { name: grupo });
+      const hueco = await region.evaluate((r) => r.querySelector(':scope > div')!.getBoundingClientRect().top - r.querySelector('h2')!.getBoundingClientRect().bottom);
+      expect(Math.round(hueco), `${grupo}: de la etiqueta a la tarjeta`).toBe(10);
+    }
     // 12 + el título (25.5) + 1 + el detalle (20.3) + 12, y 1 más con la línea de arriba.
     expect(medidas.map((m) => m.alto)).toEqual([71, 72]);
   });

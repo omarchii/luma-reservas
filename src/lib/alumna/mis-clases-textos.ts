@@ -71,11 +71,15 @@ export function cancelToast(kind: 'a_tiempo' | 'tarde', date: string, today: str
 }
 
 /**
- * El mismo aviso en celular, donde trae dibujo corto (4c, `e-av-mis-390`): el de cancelar a tiempo con paquete, sin la fecha
- * (con ella necesitaba tres o cuatro renglones y tapaba el título). Los demás no tienen texto corto: `undefined`, el de siempre.
+ * El mismo aviso en celular y tableta, corto y sin la fecha (4c, `e-av-mis-390` y la quinta página, grupo 5, `h-av-can-*`):
+ * con ella necesitaba tres o cuatro renglones y tapaba el título. Los dos de tarde con Ilimitado dicen «hoy», como el
+ * dibujo: para una clase de otro día no hay texto corto (`undefined`) y va el de siempre, que dice el día.
  */
-export function cancelToastCelular(kind: 'a_tiempo' | 'tarde', ilimitado: boolean): string | undefined {
-  return kind === 'a_tiempo' && !ilimitado ? 'Cancelaste tu clase. Regresó a tu paquete.' : undefined;
+export function cancelToastCelular(kind: 'a_tiempo' | 'tarde', date: string, today: string, ilimitado: boolean, tardeGasta: boolean): string | undefined {
+  if (kind === 'a_tiempo') return ilimitado ? 'Cancelaste tu clase. Reserva otra ese día.' : 'Cancelaste tu clase. Regresó a tu paquete.';
+  if (!ilimitado) return 'Cancelaste tarde. Sí se usó tu clase.';
+  if (date !== today) return undefined;
+  return tardeGasta ? 'Cancelaste tarde. Cuenta como la de hoy.' : 'Cancelaste tu clase. Reserva otra para hoy.';
 }
 
 /**
@@ -231,25 +235,19 @@ export function usadaTexto(p: { from: string; to: string; quitada: boolean }): s
 }
 
 /**
- * La ventana de «Quitar la pausa» (H6). `venceSiQuita` lo da el servidor antes de confirmar. `sinEmpezar`: la pausa
- * todavía no empieza (`from > today`); sus días no se han detenido, solo regresa su vencimiento (revisión C3).
+ * La ventana de «Quitar la pausa» (H6). `venceSiQuita` lo da el servidor antes de confirmar. En todos los anchos (4c,
+ * quinta página, grupos 16 a 18), la pausa haya empezado o no: la fecha nueva en la etiqueta y abajo, con su copo, solo
+ * lo que no se deshace, en un renglón.
  */
-export function quitarTextos(venceSiQuita: string, sinEmpezar: boolean) {
+export function quitarTextos(venceSiQuita: string) {
   return {
-    eyebrow: sinEmpezar ? 'Pausa aceptada' : 'Tu paquete está en pausa',
+    eyebrow: `Vencerá el ${diaMesLargo(venceSiQuita)}`,
     title: '¿Quitamos la pausa?',
-    texto: sinEmpezar
-      ? `Tu paquete vuelve a vencer el ${diaMesLargo(venceSiQuita)}.`
-      : `Tus días vuelven a correr desde hoy y ya puedes reservar. Tu paquete vencerá el ${diaMesLargo(venceSiQuita)}.`,
-    nota: 'Cada paquete se congela una sola vez: este ya no lo podrás congelar de nuevo.',
+    nota: 'Ya no podrás congelarlo otra vez.',
     confirm: 'Quitar la pausa',
     ocupado: 'Quitando la pausa…',
     keep: 'Dejarla como está',
     error: 'No pudimos quitar la pausa. Inténtalo de nuevo.',
-    /** En celular (`e-hoj-qp-390` de la 4c, un solo renglón de apoyo): la fecha nueva va en la etiqueta… */
-    eyebrowCel: `Vencerá el ${diaMesLargo(venceSiQuita)}`,
-    /** …y abajo, con su copo, solo lo que no se deshace. */
-    notaCel: 'Este paquete ya no se podrá congelar de nuevo.',
   };
 }
 

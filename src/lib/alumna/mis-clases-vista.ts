@@ -354,3 +354,14 @@ export function vacio(mis: ConReglas, today: string): { texto: string; icono: 'b
   if (desde) return { texto: `No tienes clases reservadas. Puedes reservar desde ${desdeTexto(desde, today)}.`, icono: 'cal', accion: horarioDesde(mis, desde, today) };
   return { texto: 'Aún no tienes clases reservadas.', icono: 'cal', accion: VER_HORARIO };
 }
+
+/**
+ * Cambiar de clase, si le ganaron el lugar (4c, quinta página, grupo 3, `h-tom-*`): el lugar libre que sigue al que perdió,
+ * en el orden de sus números y dando la vuelta, como el sugerido al reservar. Null si ya no hay libres.
+ */
+export function siguienteLibre(seats: { id: string; number: number; free: boolean }[], perdido: string): string | null {
+  const orden = [...seats].sort((a, b) => a.number - b.number);
+  const desde = orden.find((x) => x.id === perdido)?.number ?? 0;
+  const libres = orden.filter((x) => x.free && x.id !== perdido);
+  return (libres.find((x) => x.number > desde) ?? libres[0])?.id ?? null;
+}

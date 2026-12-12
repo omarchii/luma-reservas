@@ -91,13 +91,14 @@ export default async function CuentaPage() {
 
         {/* Celular: el menú por grupos. */}
         {menuGroups().map((group) => (
-          <section key={group.id} aria-labelledby={`grupo-${group.id}`} className="flex flex-col gap-2 lg:hidden">
+          <section key={group.id} aria-labelledby={`grupo-${group.id}`} className="flex flex-col gap-2.5 lg:hidden">
             <h2 id={`grupo-${group.id}`} className="px-1 font-sans text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase">
               {group.label}
             </h2>
             {/* `.cu-l.tj` y `.cf` de la línea (a-cta-390 de la 3e): 2 px arriba y abajo; cada renglón con 12 arriba y abajo,
-                y su línea arriba, metida 16 por lado (`::before`: el renglón se toca y se pinta de orilla a orilla). */}
-            <div className="overflow-hidden rounded-[24px] bg-(--a-card) py-0.5 shadow-(--a-card-shadow)">
+                y su línea arriba, metida 16 por lado (`::before`: el renglón se toca y se pinta de orilla a orilla). Con su
+                borde de 1 px transparente (`--l-borde`, como las de Mis datos) y a 10 de su etiqueta (`.cu-g`; 4c, grupo 9). */}
+            <div className="overflow-hidden rounded-[24px] border border-transparent bg-(--a-card) py-0.5 shadow-(--a-card-shadow)">
               {group.items.map((item) => (
                 <Link key={item.id} href={item.href} className={cn(FILA, item.soloSinInstalar && SOLO_SIN_INSTALAR)}>
                   <span aria-hidden className="grid w-6 shrink-0 place-items-center">

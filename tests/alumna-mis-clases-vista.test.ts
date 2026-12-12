@@ -3,6 +3,7 @@ import type { Pausa } from '@/lib/alumna/congelar';
 import type { MiPaquete, MisClases } from '@/lib/alumna/mis-clases';
 import { CANCEL_YA_TARDE, hastaAntes } from '@/lib/alumna/mis-clases-textos';
 import {
+  siguienteLibre,
   CANCELAR_FALLA,
   cancelarVista,
   claseEstado,
@@ -415,5 +416,24 @@ describe('Paquetes desde Mis clases (B9)', () => {
     expect(vieneDeMisClases(undefined)).toBe(false);
     expect(vieneDeMisClases(['mis-clases', 'x'])).toBe(false);
     expect(vieneDeMisClases('cuenta')).toBe(false);
+  });
+});
+
+// 4c, quinta página, grupo 3 (`h-tom-*`): si al cambiar de clase le ganan el lugar, queda marcado el libre que sigue (como
+// el sugerido al reservar), dando la vuelta si no hay uno después.
+describe('el lugar libre que sigue', () => {
+  const s = (n: number, free: boolean) => ({ id: `r${n}`, number: n, free });
+  it('el siguiente libre después del que perdió', () => {
+    expect(siguienteLibre([s(1, true), s(2, false), s(3, false), s(4, false), s(5, true)], 'r3')).toBe('r5');
+    expect(siguienteLibre([s(1, true), s(2, true), s(3, false)], 'r1')).toBe('r2');
+  });
+  it('da la vuelta si después no hay', () => {
+    expect(siguienteLibre([s(1, true), s(2, false), s(3, false)], 'r3')).toBe('r1');
+  });
+  it('sin libres, ninguno', () => {
+    expect(siguienteLibre([s(1, false), s(2, false)], 'r1')).toBeNull();
+  });
+  it('en el orden de sus números, no en el de la lista', () => {
+    expect(siguienteLibre([s(5, true), s(1, true), s(3, false)], 'r3')).toBe('r5');
   });
 });
