@@ -91,7 +91,8 @@ export function PoliticasVista({ lectura, conTerminos }: { lectura: LecturaPolit
     setQuitados((q) => sin(q, clave));
     setHoja((h) => (h?.abierta ? h : { clave, abierta: true, n: (h?.n ?? 0) + 1 }));
   };
-  // El cambio para otro día que se acaba de quitar (su día): el renglón deja de decirlo sin esperar la lectura nueva.
+  // El cambio para otro día que se acaba de quitar, con la marca que tenía la regla: el renglón deja de decirlo sin
+  // esperar la lectura nueva; si alguien guarda otro después, la marca cambia y vuelve a salir.
   const [quitados, setQuitados] = useState<Record<string, string>>({});
   const cerrarLa = (n: number) => (o: boolean) => setHoja((h) => (h && h.n === n ? { ...h, abierta: o } : h));
 
@@ -189,7 +190,7 @@ export function PoliticasVista({ lectura, conTerminos }: { lectura: LecturaPolit
           conTerminos={conTerminos}
           open={hoja.abierta}
           onOpenChange={cerrarLa(hoja.n)}
-          onQuitado={(desde) => setQuitados((q) => ({ ...q, [abierta.clave]: desde }))}
+          onQuitado={(marca) => setQuitados((q) => ({ ...q, [abierta.clave]: marca }))}
         />
       ) : null}
       {abierta?.tipo === 'metas' && hoja ? <HojaMetas key={hoja.n} regla={abierta} open={hoja.abierta} onOpenChange={cerrarLa(hoja.n)} /> : null}
@@ -236,7 +237,7 @@ function Renglon({
   const valor = r.tipo === 'numero' ? valorTexto(r, r.valor) : null;
   // El cambio guardado para otro día, en gris (`.b3-pv.e3-pr`, hojas.css:124-128): con la tarjeta angosta va bajo el
   // valor (el nombre se deshace en la rejilla: `contents`); con 500 o más, bajo el nombre.
-  const cambia = r.tipo === 'numero' && r.programado?.desde !== quitado ? programadoTexto(r) : null;
+  const cambia = r.tipo === 'numero' && r.marca !== quitado ? programadoTexto(r) : null;
   const dentro = (
     <>
       {puede ? <Pinta /> : null}

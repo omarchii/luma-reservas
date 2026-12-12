@@ -3,6 +3,7 @@
 import { Bell, Calendar, CircleCheck, Clock, FileText, Info, Plus, Search, Ticket, User, Users } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useRef, useState, type ReactNode } from 'react';
 import { Forma } from '@/components/panel/forma';
 import { BotonesHoja, CambiaEncabezado, HojaD33, NumeroGrande, NumerosGrandes, Pie } from '@/components/panel/hoja-d33';
@@ -25,6 +26,7 @@ import {
   apoyoDe,
   bajoElNumero,
   bajoTituloDesde,
+  conDeshacer,
   botonAvisar,
   botonDesde,
   enLaCampana,
@@ -125,8 +127,8 @@ export function HojaRegla({
   conTerminos: boolean;
   open: boolean;
   onOpenChange: (o: boolean) => void;
-  /** Se quitó el cambio para otro día (su día): la lista deja de decirlo sin esperar la lectura nueva. */
-  onQuitado?: (desde: string) => void;
+  /** Se quitó el cambio para otro día (con la marca que tenía): la lista deja de decirlo sin esperar la lectura nueva. */
+  onQuitado?: (marca: string) => void;
 }) {
   const [base, setBase] = useState(regla);
   const [valor, setValor] = useState(regla.valor);
@@ -144,6 +146,7 @@ export function HojaRegla({
   // Cuántas reservas y alumnas pierden tiempo para cancelar, para la fecha elegida (lectura: no guarda nada).
   const vista = useLectura<VistaPrevia>(open && paso === 'desde' ? `${valor}|${desde}` : null, () => vistaPreviaReglaAction({ clave: base.clave, valor, desde }));
   const cerrar = () => onOpenChange(false);
+  const router = useRouter();
   // Algo va en camino (guardar, quitar, avisar): lo demás se ve igual pero no hace nada, y la hoja no se cierra.
   const enCurso = useRef(false);
   const cerrarSiLibre = () => !enCurso.current && cerrar();
@@ -184,7 +187,7 @@ export function HojaRegla({
     const r = await enCamino('guardando', () => cambiarReglaAction({ clave: base.clave, marca: base.marca, ...cambio }));
     if (r?.ok) {
       const c = r.data;
-      deshacible.current = c.cambio && !habiaOtroDia;
+      deshacible.current = conDeshacer(c, habiaOtroDia);
       setHecho(c);
       if (c.aviso?.tipo === 'cambia' && c.aviso.alumnas > 0) return setPaso('aviso');
       if (terminosPendientes(c)) return setPaso('terminos');
@@ -194,6 +197,7 @@ export function HojaRegla({
     if (nuevo?.tipo === 'numero') {
       setBase(nuevo);
       setPaso('numero');
+      router.refresh(); // el renglón de atrás, también con lo de ahora
     }
     setError(textoDeFallo(r));
   }
@@ -201,10 +205,11 @@ export function HojaRegla({
   /** «Quitar el cambio del 18 dic»: mandar lo que vale hoy (`destinoDe`, sin preguntar). */
   async function quitar() {
     const dia = base.programado?.desde;
+    const marca = base.marca;
     if (!dia || enCurso.current) return;
     const r = await enCamino('quitando', () => cambiarReglaAction({ clave: base.clave, marca: base.marca, valor: base.valor }));
     if (r?.ok) {
-      onQuitado?.(dia);
+      onQuitado?.(marca);
       if (r.data.aviso?.tipo === 'yaNoCambia' && r.data.aviso.alumnas > 0) {
         setHecho(r.data);
         setQuitado(dia);
@@ -214,7 +219,10 @@ export function HojaRegla({
       return cerrar();
     }
     const nuevo = loNuevo<ReglaAjuste>(r);
-    if (nuevo?.tipo === 'numero') setBase(nuevo);
+    if (nuevo?.tipo === 'numero') {
+      setBase(nuevo);
+      router.refresh();
+    }
     setError(fallo(r, NO_SE_QUITO));
   }
 
@@ -230,6 +238,7 @@ export function HojaRegla({
         setHecho(null);
         setDicho(false);
         setPaso('numero');
+        router.refresh();
         return setError(textoDeFallo(r));
       }
       return setError(fallo(r, NO_SE_AVISO));

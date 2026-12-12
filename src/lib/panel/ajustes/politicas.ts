@@ -204,6 +204,12 @@ export function resumenCambio(c: ReglaCambiada): string {
   return `${r.titulo}: ${minuscula(valorTexto(r, r.valor))}.`;
 }
 
+/**
+ * El «Listo» lleva «Deshacer» solo si se escribió algo (`cambio`) y antes no había un cambio guardado para otro día:
+ * deshacer lo borraría sin ofrecer «Ya no cambia».
+ */
+export const conDeshacer = (c: Pick<ReglaCambiada, 'cambio'>, habiaOtroDia: boolean) => c.cambio && !habiaOtroDia;
+
 export function textoListo(c: ReglaCambiada): string {
   const r = c.regla;
   if (r.tipo === 'interruptor') return `Listo. ${fraseInterruptor(r.clave, r.titulo, r.valor)}`;
