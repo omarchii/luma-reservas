@@ -71,11 +71,12 @@ test('«Sus datos»: celular con llamar y WhatsApp, correo, cumpleaños y la sal
   await revisarAccesibilidad(page);
 });
 
-test('«Sus datos» de la que no los ha dado: «Sin celular», «Aún no lo contesta» y sin ligas', async ({ page }) => {
+test('«Sus datos» de la que no los ha dado: «Sin celular», «Sus datos · Aún no los contesta» y sin ligas', async ({ page }) => {
   const d = datosAlumnas().secciones.faltanDatos; // Paula, la «nueva» de la lista: sin celular ni cumpleaños
   const s = await abrirSeccion(page, d.id, 'datos');
   await expect(s.getByText('Sin celular', { exact: true })).toBeVisible();
-  await expect(s.getByText('Aún no lo contesta', { exact: true })).toBeVisible();
+  await expect(s.getByText('Aún no los contesta', { exact: true })).toBeVisible();
+  await expect(s.getByText('Cumpleaños', { exact: true })).toHaveCount(0);
   await expect(s.getByRole('link', { name: `Llamarle a ${d.nombre}` })).toHaveCount(0);
   await expect(s.getByRole('link', { name: /WhatsApp/ })).toHaveCount(0);
 });
@@ -135,7 +136,7 @@ test('la nota: 280 letras con emojis se guarda, 281 no deja y la alumna nunca la
   await expect(h.getByRole('button', { name: 'Guardar la nota' })).toBeDisabled();
   await campo.fill(texto);
   await expect(h.getByText('280 de 280')).toBeVisible();
-  await expect(h.getByText('Lo de salud no va aquí: eso lo contesta ella en su app.')).toBeVisible();
+  await expect(h.getByText('Su coach la ve en su clase, para conocerla mejor.')).toBeVisible();
   await h.getByRole('button', { name: 'Guardar la nota' }).click();
   await expect(h).toBeHidden();
   await expect(page.getByText('Listo. Se guardó la nota.')).toBeVisible();

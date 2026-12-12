@@ -90,7 +90,7 @@ export function HojaNota({ open, onOpenChange }: PropsDeHoja<'nota'>) {
 
 /**
  * El campo (b1-cp y b1-ar, p1-linea.css:55-58, 60): etiqueta de 13, el campo con el contador abajo a la derecha y el
- * renglón de salud debajo (`pie`; con error no va, D-54). Sin `maxLength`: cuenta unidades de UTF-16 y el servidor
+ * renglón de quién la ve debajo (`pie`; con error no va, D-54). Sin `maxLength`: cuenta unidades de UTF-16 y el servidor
  * cuenta letras.
  */
 export function CampoNota({ texto, alCambiar, pie, error }: { texto: string; alCambiar: (t: string) => void; pie: boolean; error: boolean }) {
@@ -113,7 +113,7 @@ export function CampoNota({ texto, alCambiar, pie, error }: { texto: string; alC
       </div>
       {pie ? (
         <small id="nota-alumna-pie" className="text-[0.8125rem] text-muted-ink">
-          Lo de salud no va aquí: eso lo contesta ella en su app.
+          Su coach la ve en su clase, para conocerla mejor.
         </small>
       ) : null}
     </div>

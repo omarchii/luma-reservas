@@ -8,8 +8,8 @@ import { useHojasDeAlumnas } from './contexto';
 
 /*
  * La nota del equipo (spec 7; `secNota`, p2-linea.js:171-175), siempre debajo de las tres secciones. La ven quienes ven
- * la ficha; la cambia quien tiene `alumnas.nota` (`Ficha.puede.nota`). Sin el renglón de quién la ve (D-54: lo dice la
- * etiqueta del campo en la hoja). En la columna de computadora (la ficha junto a la lista), apretada (p2-linea.css:292-295):
+ * la ficha; la cambia quien tiene `alumnas.nota` (`Ficha.puede.nota`). Su renglón chico dice que la ve su coach y la alumna
+ * no. En la columna de computadora (la ficha junto a la lista), apretada y sin ese renglón (p2-linea.css:292-295):
  * `@min-[56rem]:` mide el `div` `@container` de `AlumnasVista` (tarea 5), como en la 7; sin columna, con las medidas de siempre.
  */
 export function FichaNota({ ficha }: { ficha: Ficha }) {
@@ -43,6 +43,9 @@ export function CuerpoNota({ ficha, alCambiar }: { ficha: Pick<Ficha, 'nota' | '
       ) : (
         <p className="text-base leading-[1.4] text-muted-ink @min-[56rem]:text-[0.9375rem] @min-[56rem]:leading-[1.35]">Sin nota todavía.</p>
       )}
+      {/* `.b2-no small` (p2-linea.css:167): 13/1.4 secundario. En la columna de computadora no va (p2-linea.css:293). Nunca
+          menciona a Gerencia (el usuario, 2026-12-12). */}
+      <small className="text-[0.8125rem] leading-[1.4] text-muted-ink @min-[56rem]:hidden">Su coach la ve en su clase. La alumna no la ve.</small>
       {puede ? (
         // c-tx (libre-c.css:23); en la columna, arriba a la derecha, de 32 (p2-linea.css:295).
         <Button variant="link" aria-haspopup="dialog" onClick={alCambiar} className="self-start @min-[56rem]:absolute @min-[56rem]:top-[0.3125rem] @min-[56rem]:right-3 @min-[56rem]:min-h-8">

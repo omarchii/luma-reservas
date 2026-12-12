@@ -1,6 +1,6 @@
 'use client';
 
-import { Cake, HeartPulse, Mail, MessageCircle, Pencil, Phone, UserRound } from 'lucide-react';
+import { Cake, HeartPulse, Mail, MessageCircle, Pencil, Phone, TriangleAlert, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import type { Ficha } from '@/lib/equipo/ficha';
@@ -50,7 +50,13 @@ export function CuerpoDatos({ ficha, alCorregir }: { ficha: Pick<Ficha, 'alumna'
           }
         />
         <Dato icono={<Mail />} etiqueta="Correo" valor={a.email} />
-        <Dato icono={<Cake />} etiqueta="Cumpleaños" valor={a.birthDate ? cumpleanos(a.birthDate) : 'Aún no lo contesta'} />
+        {a.birthDate ? (
+          <Dato icono={<Cake />} etiqueta="Cumpleaños" valor={cumpleanos(a.birthDate)} />
+        ) : (
+          // Quien no ha contestado sus datos: como el dibujo (`aviso`, p2-linea.js:170), sin «Recordárselo» (falta el aviso
+          // en el servidor; el usuario, 2026-12-12).
+          <Dato icono={<TriangleAlert />} etiqueta="Sus datos" valor="Aún no los contesta" />
+        )}
         {renglonesDeSalud(ficha.salud).map((r) => (
           <Dato key={r.etiqueta} icono={r.etiqueta === 'Algo que cuidar' ? <HeartPulse /> : <UserRound />} etiqueta={r.etiqueta} valor={r.valor} />
         ))}

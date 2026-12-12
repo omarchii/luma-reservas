@@ -150,8 +150,10 @@ describe('La nota del equipo', () => {
     expect(con).toContain('Cambiar la nota');
     expect(con).toContain('@min-[56rem]:line-clamp-2'); // solo en la columna de computadora (el contenedor de `AlumnasVista`)
     expect(con).toMatch(/<h3[^>]*id="nota-del-equipo"/); // bajo el nombre de la alumna (`h2`, tarea 7)
-    // El renglón de quién la ve no va en la tarjeta (D-54): lo dice la hoja.
-    expect(con).not.toContain('Ella nunca la ve');
+    // Su renglón chico, solo en celular (en la columna de computadora no va, como el dibujo); nunca menciona a Gerencia
+    // (el usuario, 2026-12-12).
+    expect(con).toMatch(/<small[^>]*@min-\[56rem\]:hidden[^>]*>Su coach la ve en su clase\. La alumna no la ve\.<\/small>/);
+    expect(con).not.toContain('Gerencia');
   });
 
   it('sin permiso de la nota: se ve completa y no se cambia', () => {
@@ -167,13 +169,14 @@ describe('La nota del equipo', () => {
     const bien = renderToStaticMarkup(<CampoNota texto={nota} alCambiar={() => {}} pie error={false} />);
     expect(bien).toContain('Solo la ve el equipo');
     expect(bien).toContain('280 de 280');
-    expect(bien).toContain('Lo de salud no va aquí: eso lo contesta ella en su app.');
+    expect(bien).toContain('Su coach la ve en su clase, para conocerla mejor.');
+    expect(bien).not.toContain('Gerencia');
     expect(bien).not.toContain('aria-invalid="true"'); // la clase del campo trae `aria-invalid:`; el atributo no
     const pasada = renderToStaticMarkup(<CampoNota texto={nota + '💪'} alCambiar={() => {}} pie error={false} />);
     expect(pasada).toContain('Te pasaste por 1 letra');
     expect(pasada).toContain('aria-invalid="true"');
     // Con error, el renglón de apoyo se va (D-54): el error lo pone la hoja en su lugar.
-    expect(renderToStaticMarkup(<CampoNota texto="Hola" alCambiar={() => {}} pie={false} error />)).not.toContain('Lo de salud no va aquí');
+    expect(renderToStaticMarkup(<CampoNota texto="Hola" alCambiar={() => {}} pie={false} error />)).not.toContain('Su coach la ve');
   });
 });
 
@@ -213,7 +216,11 @@ describe('Sus datos', () => {
     const html = renderToStaticMarkup(<CuerpoDatos ficha={ficha({ alumna: a, puede: { ...ficha().puede, datos: false } })} alCorregir={() => {}} />);
     expect(html).toContain('Sin celular');
     expect(html).not.toContain('tel:');
-    expect(html).toContain('Aún no lo contesta');
+    // Quien no ha contestado: «Sus datos · Aún no los contesta», como el dibujo (sin «Recordárselo»: falta el aviso).
+    expect(html).toContain('Sus datos</span>');
+    expect(html).toContain('Aún no los contesta');
+    expect(html).not.toContain('Cumpleaños');
+    expect(html).not.toContain('Recordárselo');
     expect(html).not.toContain('Corregir sus datos');
   });
 });
