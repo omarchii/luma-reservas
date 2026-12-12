@@ -1,15 +1,29 @@
 import { expect, test, type Page } from '@playwright/test';
 import { COACH, DUENA, RECEPCION, revisarAccesibilidad, visit } from './helpers';
 
-// Ajustes › Políticas (plan de Ajustes, C5). Lo que guarda va solo en computadora y deja todo como estaba.
+// Ajustes › Políticas (plan de Ajustes, C5). Lo que guarda va solo en computadora y deja todo como estaba. «Avisar a las
+// alumnas» nunca llega al servidor: les llegaría a las alumnas de las pruebas (se aprieta sin internet).
 const RUTA = '/panel/ajustes/politicas';
 const esCel = (p: Page) => (p.viewportSize()?.width ?? 0) < 1024;
 const regla = (p: Page, titulo: string) => p.getByRole('main').getByRole('button', { name: new RegExp(`^${titulo}`) });
 
+/**
+ * Contesta las acciones de la página (van por POST) con la respuesta del servidor cambiada: así «Ya quedó guardado» sale
+ * con 12 alumnas aunque en esta base nadie use la app. `cambiar` recibe el texto de la respuesta.
+ */
+async function cambiarRespuestas(page: Page, cambiar: (texto: string) => string) {
+  await page.route(`**${RUTA}*`, async (r) => {
+    if (r.request().method() !== 'POST') return r.continue();
+    const response = await r.fetch();
+    await r.fulfill({ response, body: cambiar(await response.text()) });
+  });
+}
+const conAviso = (tipo: 'cambia' | 'yaNoCambia', alumnas: number) => (t: string) => t.replace(/"aviso":(null|\{[^}]*\})/, `"aviso":{"tipo":"${tipo}","alumnas":${alumnas}}`);
+
 test.describe('Gerencia', () => {
   test.use({ storageState: DUENA });
 
-  test('las 16 reglas del dibujo por grupos: en celular uno abierto a la vez, en computadora todos', async ({ page }) => {
+  test('las 18 reglas por grupos: en celular uno abierto a la vez, en computadora todos', async ({ page }) => {
     await visit(page, RUTA);
     await expect(page.getByRole('heading', { level: 1, name: 'Políticas' })).toBeVisible();
     await expect(regla(page, 'Cancela sin perder su clase')).toContainText('Hasta 6 horas antes');
@@ -20,14 +34,43 @@ test.describe('Gerencia', () => {
       await expect(regla(page, 'Se puede reservar')).toContainText('Hasta que empieza');
       await expect(regla(page, 'Cancela sin perder su clase')).toHaveCount(0);
     } else {
-      for (const t of ['Se puede reservar', 'Le pedimos llegar', 'Tiempo para tomar un lugar', 'El lugar va por turnos', 'Clases por día', 'Días de pausa por paquete', 'Recordarle su clase', 'Avisarle que su paquete vence', 'Avisarle que le quedan pocas', 'Las metas que se festejan', 'Se puede pasar lista', 'Quien da la clase ve lo de salud']) {
+      for (const t of ['Se puede reservar', 'Le pedimos llegar', 'Tiempo para tomar un lugar', 'El lugar va por turnos', 'Clases por día', 'Días de pausa por paquete', 'Recordarle su clase', 'Avisarle que su paquete vence', 'Avisarle que le quedan pocas', 'Las metas que se festejan', 'Se puede pasar lista', 'Quien da la clase ve lo de salud', 'Sin venir', 'Nuevas']) {
         await expect(regla(page, t)).toBeVisible();
       }
       await expect(page.getByRole('main').getByRole('switch')).toHaveCount(3);
     }
-    // «Para seguimiento» no tiene dibujo: no sale.
-    await expect(page.getByRole('main').getByText('Para seguimiento')).toHaveCount(0);
+    // «Para seguimiento», el último grupo (grupo F).
+    const grupos = page.getByRole('main').getByRole('heading', { level: 2 });
+    await expect(grupos.last()).toContainText('Para seguimiento');
     await revisarAccesibilidad(page);
+  });
+
+  test('«Para seguimiento»: «Sin venir» y «Nuevas», cada hoja con su renglón; «Su paquete vence» con el suyo', async ({ page }) => {
+    await visit(page, RUTA);
+    if (esCel(page)) await page.getByRole('button', { name: 'Para seguimiento', exact: true }).click();
+    await expect(regla(page, 'Sin venir')).toContainText('Después de 30 días');
+    await expect(regla(page, 'Nuevas')).toContainText('Sus primeros 30 días');
+    await regla(page, 'Sin venir').click();
+    let h = page.getByRole('dialog', { name: '¿Después de cuántos días sin venir?' });
+    await expect(h.getByText('Sale en Sin venir, en Alumnas y en el Inicio.')).toBeVisible();
+    await h.getByRole('button', { name: 'Más' }).click();
+    await expect(h.getByText('Hoy: después de 30 días')).toBeVisible();
+    await expect(h.getByRole('button', { name: 'Guardar: después de 35 días' })).toBeEnabled();
+    await h.getByRole('button', { name: 'No, dejarlo así' }).click();
+    await expect(h).toBeHidden();
+    await regla(page, 'Nuevas').click();
+    h = page.getByRole('dialog', { name: '¿Cuántos días cuenta como nueva?' });
+    await expect(h.getByText('Sale en Nuevas, en Alumnas y en el Inicio.')).toBeVisible();
+    await h.getByRole('button', { name: 'Más' }).click();
+    await expect(h.getByRole('button', { name: 'Guardar: sus primeros 35 días' })).toBeEnabled();
+    await h.getByRole('button', { name: 'No, dejarlo así' }).click();
+    await expect(h).toBeHidden();
+    if (esCel(page)) await page.getByRole('button', { name: 'Avisos a la alumna', exact: true }).click();
+    await regla(page, 'Avisarle que su paquete vence').click();
+    h = page.getByRole('dialog', { name: '¿Cuánto antes se le avisa?' });
+    await expect(h.getByText('Desde ese día sale en Vencen pronto, en Alumnas.')).toBeVisible();
+    await h.getByRole('button', { name: 'No, dejarlo así' }).click();
+    await expect(h).toBeHidden();
   });
 
   test('un número: la hoja con − y +, guardar, y de regreso', async ({ page }, info) => {
@@ -41,13 +84,13 @@ test.describe('Gerencia', () => {
     await h.getByRole('button', { name: 'Más' }).click();
     await expect(h.getByText('Hoy: al llegar a 2')).toBeVisible();
     await revisarAccesibilidad(page, '[role="dialog"]');
-    await h.getByRole('button', { name: 'Dejarlo en al llegar a 3' }).click();
+    await h.getByRole('button', { name: 'Guardar: al llegar a 3' }).click();
     await expect(page.getByText('Listo. Avisarle que le quedan pocas: al llegar a 3.')).toBeVisible();
     await expect(h).toBeHidden();
     await expect(regla(page, 'Avisarle que le quedan pocas')).toContainText('Al llegar a 3');
     await regla(page, 'Avisarle que le quedan pocas').click();
     await h.getByRole('button', { name: 'Menos' }).click();
-    await h.getByRole('button', { name: 'Dejarlo en al llegar a 2' }).click();
+    await h.getByRole('button', { name: 'Guardar: al llegar a 2' }).click();
     await expect(h).toBeHidden();
     await expect(regla(page, 'Avisarle que le quedan pocas')).toContainText('Al llegar a 2');
   });
@@ -58,21 +101,106 @@ test.describe('Gerencia', () => {
     await regla(page, 'Recordarle su clase').click();
     const h = page.getByRole('dialog', { name: '¿Cuánto antes se le recuerda?' });
     await h.getByRole('button', { name: 'Más' }).click();
-    await h.getByRole('button', { name: 'Dejarlo en 4 horas antes' }).click();
+    await h.getByRole('button', { name: 'Guardar: 4 horas antes' }).click();
     await expect(page.getByText('Listo. Recordarle su clase: 4 horas antes.')).toBeVisible();
     await page.getByRole('button', { name: 'Deshacer' }).click();
     await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
     await expect(regla(page, 'Recordarle su clase')).toContainText('3 horas antes');
   });
 
-  test('«Cancela sin perder su clase» se ve pero no se cambia (falta el dibujo de «¿Desde cuándo vale?»)', async ({ page }) => {
+  test('«Cancela sin perder su clase»: subir las horas pide desde cuándo; «Cambiar el número» regresa', async ({ page }) => {
     await visit(page, RUTA);
     await regla(page, 'Cancela sin perder su clase').click();
-    const h = page.getByRole('dialog', { name: '¿Hasta cuándo cancela sin perderla?' });
-    await expect(h.getByText('Hasta 6 horas antes')).toBeVisible();
-    await expect(h.getByRole('button', { name: 'Menos' })).toBeDisabled();
-    await expect(h.getByRole('button', { name: 'Más' })).toBeDisabled();
-    await expect(h.getByRole('button', { name: 'Cambia el número primero' })).toBeDisabled();
+    const h = page.getByRole('dialog');
+    await expect(h).toHaveAccessibleName('¿Hasta cuándo cancela sin perderla?');
+    await h.getByRole('button', { name: 'Más' }).click();
+    await h.getByRole('button', { name: 'Seguir: hasta 7 horas antes' }).click();
+    await expect(h).toHaveAccessibleName('¿Desde cuándo vale?');
+    const pista = h.getByRole('group', { name: 'Desde cuándo' });
+    await expect(pista.getByRole('button', { name: 'Hoy' })).toHaveAttribute('aria-pressed', 'true'); // abre en Hoy
+    await expect(pista.getByRole('button')).toHaveCount(3);
+    await expect(h.getByRole('button', { name: 'Guardar, desde hoy' })).toBeEnabled();
+    await revisarAccesibilidad(page, '[role="dialog"]');
+    await h.getByRole('button', { name: 'Cambiar el número' }).click();
+    await expect(h).toHaveAccessibleName('¿Hasta cuándo cancela sin perderla?');
+    await expect(h.getByText('Hasta 7 horas antes', { exact: true })).toBeVisible();
+    // Bajarlas guarda y vale ya: el botón dice «Guardar: ».
+    await h.getByRole('button', { name: 'Menos' }).click();
+    await h.getByRole('button', { name: 'Menos' }).click();
+    await expect(h.getByRole('button', { name: 'Guardar: hasta 5 horas antes' })).toBeEnabled();
+    await h.getByRole('button', { name: 'No, dejarlo así' }).click();
+    await expect(h).toBeHidden();
+  });
+
+  test('guardar para otro día: avisar, los Términos, el renglón en gris y «Quitar el cambio»', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Guarda: solo en computadora.');
+    await visit(page, `${RUTA}?terminos=1`);
+    const r = regla(page, 'Cancela sin perder su clase');
+    await r.click();
+    const h = page.getByRole('dialog');
+    await h.getByRole('button', { name: 'Más' }).click();
+    await h.getByRole('button', { name: 'Seguir: hasta 7 horas antes' }).click();
+    const otra = h.getByRole('group', { name: 'Desde cuándo' }).getByRole('button').nth(1);
+    const etiqueta = (await otra.innerText()).trim(); // «Vie 18 dic»
+    const diaMes = etiqueta.replace(/^\S+\s/, ''); // «18 dic»
+    await otra.click();
+    await expect(otra).toHaveAttribute('aria-pressed', 'true');
+    // Un solo renglón: con reservas, el tiempo; sin ellas, que hasta ese día vale lo de hoy.
+    await expect(h.getByText(/^(Hasta ese día vale lo de hoy\.|Les? queda menos tiempo para cancelar sin perderla\.)$/)).toBeVisible();
+    // «Ya quedó guardado» con 12 alumnas (la respuesta, cambiada: nadie usa la app en esta base).
+    await cambiarRespuestas(page, conAviso('cambia', 12));
+    await h.getByRole('button', { name: `Guardar, desde el ${etiqueta.charAt(0).toLowerCase()}${etiqueta.slice(1)}` }).click();
+    await expect(h).toHaveAccessibleName('Ya quedó guardado');
+    await page.unroute(`**${RUTA}*`);
+    await expect(h.getByText('alumnas usan la app')).toBeVisible();
+    await expect(h.getByText('Les llega en la campana de su app.')).toBeVisible();
+    await revisarAccesibilidad(page, '[role="dialog"]');
+    // Sin internet: «No se pudo avisar» (y así no les llega a las alumnas de las pruebas).
+    await context.setOffline(true);
+    await h.getByRole('button', { name: 'Avisar a las 12 alumnas' }).click();
+    await expect(h.getByRole('alert')).toHaveText('No se pudo avisar. Revisa tu internet y vuelve a intentar.');
+    await expect(h.getByText('Les llega en la campana de su app.')).toHaveCount(0); // el error va solo
+    await context.setOffline(false);
+    await h.getByRole('button', { name: 'No avisar' }).click();
+    // Después, los Términos (con `?terminos=1`: Textos legales aún no existe).
+    await expect(h).toHaveAccessibleName('Los Términos dicen otra cosa');
+    await expect(h.getByText('Dicen «hasta 6 horas antes».')).toBeVisible();
+    await expect(h.getByRole('link', { name: 'Abrir los Términos' })).toHaveAttribute('href', '/panel/ajustes/textos/terminos?parte=Pol%C3%ADtica%20de%20Cancelaci%C3%B3n');
+    await h.getByRole('button', { name: 'Ahora no' }).click();
+    await expect(h).toBeHidden();
+    await expect(page.getByText(`Listo. Cancela sin perder su clase: hasta 7 horas antes desde el ${diaMes}.`)).toBeVisible();
+    await expect(r).toContainText(`Cambia a 7 horas el ${diaMes}`);
+    await expect(r).toContainText('Hasta 6 horas antes');
+    // «Quitar el cambio» sin preguntar; si ya se les había avisado, la hoja «Ya no cambia…» (la respuesta, cambiada).
+    await r.click();
+    await expect(h.getByText('Como está hoy')).toBeVisible();
+    await cambiarRespuestas(page, conAviso('yaNoCambia', 12));
+    await h.getByRole('button', { name: `Quitar el cambio del ${diaMes}` }).click();
+    await expect(h).toHaveAccessibleName(`Ya no cambia el ${diaMes}`);
+    await page.unroute(`**${RUTA}*`);
+    await expect(h.getByText('alumnas sabían del cambio')).toBeVisible();
+    await expect(h.getByRole('button', { name: 'Avisarles que ya no cambia' })).toBeVisible();
+    await h.getByRole('button', { name: 'No avisar' }).click();
+    await expect(h).toBeHidden();
+    await expect(page.getByText(`Listo. Ya no cambia el ${diaMes}.`)).toBeVisible();
+    await expect(r).not.toContainText('Cambia a');
+  });
+
+  test('sin Textos legales, después de guardar no sale la hoja de los Términos', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Guarda: solo en computadora.');
+    await visit(page, RUTA);
+    await regla(page, 'Cancela sin perder su clase').click();
+    const h = page.getByRole('dialog');
+    await h.getByRole('button', { name: 'Menos' }).click();
+    // Sin nadie a quién avisar (la respuesta, cambiada: así no depende de quién usa la app en esta base).
+    await cambiarRespuestas(page, (t) => t.replace(/"aviso":(null|\{[^}]*\})/, '"aviso":null'));
+    await h.getByRole('button', { name: 'Guardar: hasta 5 horas antes' }).click();
+    await expect(h).toBeHidden();
+    await page.unroute(`**${RUTA}*`);
+    await expect(page.getByText('Listo. Cancela sin perder su clase: hasta 5 horas antes.')).toBeVisible();
+    await page.getByRole('button', { name: 'Deshacer' }).click();
+    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
+    await expect(regla(page, 'Cancela sin perder su clase')).toContainText('Hasta 6 horas antes');
   });
 
   test('en la orilla el botón se apaga', async ({ page }) => {
@@ -105,15 +233,23 @@ test.describe('Gerencia', () => {
     if (esCel(page)) await page.getByRole('button', { name: 'Tu camino', exact: true }).click();
     await regla(page, 'Las metas que se festejan').click();
     const h = page.getByRole('dialog', { name: '¿Qué metas se festejan?' });
-    await expect(h.getByText('Son clases tomadas.')).toBeVisible();
+    // En celular un solo renglón; en computadora, como el bloque 3 (`e3-metas`).
+    if (esCel(page)) {
+      await expect(h.getByText('Son clases tomadas.')).toHaveCount(0);
+      await expect(h.getByText('Al llegar a esas clases, la app la felicita.')).toBeVisible();
+    } else {
+      await expect(h.getByText('Son clases tomadas.')).toBeVisible();
+      await expect(h.getByText('Al llegar a cada una, la app la felicita.')).toBeVisible();
+    }
     await expect(h.getByRole('button', { name: 'Cambia alguna primero' })).toBeDisabled();
     await h.getByRole('button', { name: '5', exact: true }).click();
     await expect(h.getByRole('button', { name: '5', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(h.getByRole('button', { name: 'Guardar 7 metas' })).toBeEnabled();
     // Con cero, el botón del dibujo, apagado.
     for (const m of ['1', '5', '10', '25', '50', '75', '100']) await h.getByRole('button', { name: m, exact: true }).click();
-    await expect(h.getByRole('button', { name: 'Guardar 0 metas' })).toBeDisabled();
+    await expect(h.getByRole('button', { name: 'Elige al menos una' })).toBeDisabled();
     await h.getByRole('button', { name: '5', exact: true }).click();
+    await expect(h.getByRole('button', { name: 'Guardar 1 meta' })).toBeEnabled();
     await revisarAccesibilidad(page, '[role="dialog"]');
     await h.getByRole('button', { name: 'No, dejarlo así' }).click();
     await expect(h).toBeHidden();
@@ -145,6 +281,9 @@ test.describe('Recepción', () => {
     await expect(page.getByText('Solo Gerencia las cambia.')).toBeVisible();
     await expect(page.getByRole('main').getByText('Cancela sin perder su clase')).toBeVisible();
     await expect(regla(page, 'Cancela sin perder su clase')).toHaveCount(0);
+    // No abre ninguna hoja: ni la liga «Quitar el cambio» ni los pasos.
+    await expect(page.getByRole('button', { name: /^Quitar el cambio/ })).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     if (!esCel(page)) for (const s of await page.getByRole('main').getByRole('switch').all()) await expect(s).toBeDisabled();
     await revisarAccesibilidad(page);
   });

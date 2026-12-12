@@ -141,9 +141,13 @@ export function HojaRegla({
   const vista = useLectura<VistaPrevia>(open && paso === 'desde' ? `${valor}|${desde}` : null, () => vistaPreviaReglaAction({ clave: base.clave, valor, desde }));
   const cerrar = () => onOpenChange(false);
 
-  /** «Listo» con «Deshacer»: lo de antes con la marca nueva, por la misma acción (en una regla con fecha, quita el cambio). */
+  /**
+   * «Listo» con «Deshacer»: lo de antes con la marca nueva, por la misma acción. En una regla con fecha, lo de antes vale
+   * desde hoy (quita el cambio para otro día; si se habían bajado las horas, volver a subirlas pide `desde`).
+   */
   function listo(c: ReglaCambiada) {
-    avisarListo(textoListo(c), () => cambiarReglaAction({ clave: c.regla.clave, valor: c.antes, marca: c.regla.marca }));
+    const desdeHoy = c.regla.tipo === 'numero' && c.regla.conFecha ? { desde: hoy } : {};
+    avisarListo(textoListo(c), () => cambiarReglaAction({ clave: c.regla.clave, valor: c.antes, marca: c.regla.marca, ...desdeHoy }));
   }
   const terminosPendientes = (c: ReglaCambiada) => conTerminos && c.enTextos.length > 0;
   /** Al terminar: el «Listo» si nada se dijo antes, y cerrar. */
