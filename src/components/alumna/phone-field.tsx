@@ -77,8 +77,8 @@ export function APhoneField({ id, label, icon, value, onChange, error, country: 
   function pickAndClose(next: CountryCode) {
     pick(next);
     setOpen(false);
-    // En su lugar no hay quien devuelva el foco (en la que flota lo hace la lista): vuelve a la bandera.
-    if (enLugar && caja.current?.contains(document.activeElement)) boton.current?.focus();
+    // En su lugar no hay quien devuelva el foco (en la que flota lo hace la lista): va a la bandera, como al cerrar la que flota.
+    if (enLugar) boton.current?.focus();
   }
 
   // En su lugar, se cierra al tocar fuera: con el clic ya hecho, para que «Guardar» o «Cancelar» no se muevan bajo el dedo.
@@ -132,8 +132,9 @@ export function APhoneField({ id, label, icon, value, onChange, error, country: 
             </Popover.Trigger>
             <Popover.Portal>
               {/* Siempre abajo, nunca encima del campo («se despliega bajo el campo»): si falta lugar, la lista se acorta y rueda.
-                  Tope de 292 con el buscador: cuatro países y asoma el quinto (`i-pais-768`, `i-pais-1280`). */}
-              <Popover.Positioner sideOffset={6} align="start" collisionAvoidance={{ side: 'none', align: 'shift', fallbackAxisSide: 'none' }} className="z-50 outline-none">
+                  Tope de 292 con el buscador: cuatro países y asoma el quinto (`i-pais-768`, `i-pais-1280`). A 6 de la orilla del
+                  campo (`.lada-l{top:calc(100% + 6px)}`): la bandera va dentro de su borde de 1 px. */}
+              <Popover.Positioner sideOffset={7} align="start" collisionAvoidance={{ side: 'none', align: 'shift', fallbackAxisSide: 'none' }} className="z-50 outline-none">
                 <Popover.Popup className={cn('flex max-h-[min(292px,var(--available-height))] w-[min(calc(100vw-32px),300px)] flex-col', TARJETA)}>
                   <CountryList options={options} selected={country} onPick={pickAndClose} className="min-h-0" />
                 </Popover.Popup>

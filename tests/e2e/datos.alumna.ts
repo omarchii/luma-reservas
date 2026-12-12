@@ -26,8 +26,23 @@ test.describe('Mis datos, con Sofía', () => {
       await page.getByRole('button', { name: 'Cambiar celular' }).click();
       const hoja = page.getByRole('dialog', { name: 'Tu celular' });
       const guardar = hoja.getByRole('button', { name: 'Guardar' });
-      const antes = (await guardar.boundingBox())!;
       const lada = hoja.getByRole('button', { name: /^País: México, \+52/ });
+      // De la orilla de abajo del campo a «Guardar» (la hoja de celular va pegada abajo: crece hacia arriba). Se espera a que
+      // la hoja termine de subir.
+      const hastaGuardar = async () => {
+        const [c, g] = await Promise.all([lada.locator('..').boundingBox(), guardar.boundingBox()]);
+        return Math.round(g!.y - (c!.y + c!.height));
+      };
+      let previo = -1;
+      await expect
+        .poll(async () => {
+          const y = Math.round((await hoja.boundingBox())!.y);
+          const quieta = y === previo;
+          previo = y;
+          return quieta;
+        }, { intervals: [150] })
+        .toBe(true);
+      const antes = await hastaGuardar();
       await lada.click();
       const buscador = page.getByRole('combobox', { name: 'Busca tu país' });
       await expect(buscador).toBeVisible();
@@ -41,9 +56,8 @@ test.describe('Mis datos, con Sofía', () => {
         await expect(hoja.getByRole('listbox', { name: 'Países' })).toBeVisible();
         expect([Math.round(t.x), Math.round(t.width)], `a ${width}`).toEqual([Math.round(campo.x), Math.round(campo.width)]);
         expect(Math.round(t.height), `a ${width}`).toBe(enLugar);
-        const despues = (await guardar.boundingBox())!;
-        expect(despues.y, `a ${width}`).toBeGreaterThanOrEqual(t.y + t.height);
-        expect(Math.round(despues.y - antes.y), `a ${width}`).toBe(Math.round(t.height) + 6);
+        expect((await guardar.boundingBox())!.y, `a ${width}`).toBeGreaterThanOrEqual(t.y + t.height);
+        expect((await hastaGuardar()) - antes, `a ${width}`).toBe(Math.round(t.height) + 6);
         // La hoja no pasa de su tope (85 %) y no rueda.
         const h = (await hoja.boundingBox())!;
         expect(h.height, `a ${width}`).toBeLessThanOrEqual(Math.round(height * 0.85));
@@ -53,7 +67,7 @@ test.describe('Mis datos, con Sofía', () => {
         // Tocar fuera (el título) la cierra y «Guardar» regresa a su lugar.
         await hoja.getByRole('heading', { name: 'Tu celular' }).click();
         await expect(buscador).toHaveCount(0);
-        expect(Math.round((await guardar.boundingBox())!.y), `a ${width}`).toBe(Math.round(antes.y));
+        expect(await hastaGuardar(), `a ${width}`).toBe(antes);
         // Elegir uno la cierra y deja el foco en la bandera.
         await lada.click();
         await page.getByRole('option', { name: /^Canadá/ }).click();
@@ -64,7 +78,7 @@ test.describe('Mis datos, con Sofía', () => {
         await expect(hoja.getByRole('listbox', { name: 'Países' })).toHaveCount(0);
         expect(Math.round(t.width), `a ${width}`).toBe(300);
         expect(Math.round(t.height), `a ${width}`).toBe(292);
-        expect(Math.round((await guardar.boundingBox())!.y), `a ${width}`).toBe(Math.round(antes.y));
+        expect(await hastaGuardar(), `a ${width}`).toBe(antes);
         await page.keyboard.press('Escape');
         await expect(buscador).toHaveCount(0);
       }
