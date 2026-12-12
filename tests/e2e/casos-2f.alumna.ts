@@ -348,7 +348,8 @@ test('un correo normal se queda entero, en un solo renglón, en la hoja del cód
     await pedirCambio(page, correo);
     const codigo = page.getByRole('dialog', { name: 'Escribe tu código.' });
     await mandadoA(page, codigo, correo);
-    const enCodigo = esComputadora(page) ? codigo.getByText(correo, { exact: true }) : codigo.locator('[data-correo-mandado]');
+    // En computadora el renglón de celular está en la página, escondido: se mira el que se ve.
+    const enCodigo = esComputadora(page) ? codigo.getByText(correo, { exact: true }).filter({ visible: true }) : codigo.locator('[data-correo-mandado]');
     expect.soft(await renglones(enCodigo), `«Lo mandamos a…» con ${correo}`).toBe(1);
     await codigo.getByLabel('Tu código de 6 números').fill(CODIGO);
     // En computadora el aviso lleva el correo, en un renglón. En celular y tableta ya no lo lleva (`h-av-cor-*` de la 4c).
