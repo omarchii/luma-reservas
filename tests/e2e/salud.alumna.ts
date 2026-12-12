@@ -55,7 +55,7 @@ test('Tu salud: abre con lo del alta, guardarla con su permiso y borrarla', asyn
   });
 
   await test.step('sin internet, el aviso bajo «Guardar» a 16 px', async () => {
-    await tuSalud.getByText(/Acepto que LÜMA guarde estos datos de salud/).click();
+    await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click();
     await context.setOffline(true);
     await tuSalud.getByRole('button', { name: 'Guardar' }).click();
     const error = tuSalud.locator('#salud-falla');
@@ -100,8 +100,9 @@ test('Tu salud: abre con lo del alta, guardarla con su permiso y borrarla', asyn
   await test.step('«Sí, borrar»: el aviso arriba, lesión y embarazo sin marcar y el contacto se queda', async () => {
     await tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' }).click();
     await page.getByRole('dialog', { name: '¿Borrar tus datos de salud?' }).getByRole('button', { name: 'Sí, borrar' }).click();
-    await expect(page.getByText('Borramos tus datos de salud. Tu contacto de emergencia se quedó.')).toBeVisible();
-    await avisoArriba(page, { largoSinDibujo: true });
+    // `h-av-sal-*` de la 4c: corto en celular y tableta; en computadora, el largo.
+    await expect(page.getByText(esComputadora(page) ? 'Borramos tus datos de salud. Tu contacto de emergencia se quedó.' : 'Listo: borramos lo de tu salud.')).toBeVisible();
+    await avisoArriba(page);
     // El botón que abrió la pregunta ya no está: el foco va a lo que queda a la vista (la liga de Tu salud en
     // computadora, el título de la página en celular), no a la página entera.
     await expect
@@ -149,7 +150,7 @@ test('en computadora, por /cuenta/salud: guarda, el aviso se queda y el siguient
   await expect(tuSalud).toBeVisible();
   await tuSalud.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'No' }).click();
   await tuSalud.getByLabel('Su nombre').fill('Laura Martínez');
-  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos de salud/).click();
+  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click();
   await tuSalud.getByRole('button', { name: 'Guardar' }).click();
   const listo = page.getByText('Listo: guardamos lo de tu salud.');
   await expect(listo).toBeVisible();
@@ -235,7 +236,7 @@ test('sin la casilla, con el permiso ya dado: el error queda a la vista, sobre e
   await tuSalud.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
   await tuSalud.getByLabel('Su nombre').fill('Laura Martínez');
   await tuSalud.getByLabel('Su celular').fill('+1 415 555 2671');
-  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos de salud/).click();
+  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click();
   await tuSalud.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByText('Listo: guardamos lo de tu salud.')).toBeVisible();
   if (esComputadora(page)) await page.getByRole('link', { name: 'Actualizar tu salud', exact: true }).click();

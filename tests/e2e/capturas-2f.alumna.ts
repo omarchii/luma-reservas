@@ -109,7 +109,8 @@ test('Mis datos de una alumna nueva: sin Tu salud, el aviso, sin internet, el co
   await page.getByRole('dialog').getByLabel('Tu correo nuevo').fill(largo);
   await page.getByRole('dialog').getByRole('button', { name: 'Enviarme un código' }).click();
   await page.getByRole('dialog', { name: 'Escribe tu código.' }).getByLabel('Tu código de 6 números').fill(CODIGO);
-  await expect(page.getByText(`Listo. Desde ahora entras con ${largo}.`)).toBeVisible();
+  // `h-av-cor-*` de la 4c: en celular y tableta el aviso corto; en computadora, el largo con el correo nuevo.
+  await expect(page.getByText(esComputadora(page) ? `Listo. Desde ahora entras con ${largo}.` : 'Listo: cambiamos tu correo.')).toBeVisible();
   await foto(page, 'correo-listo');
 
   // «Cerrando…»: la petición se queda colgada (no llega al servidor) y la página se cierra al final.
@@ -167,7 +168,7 @@ test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, 
   await expect(tuSalud.getByText('Para guardar falta tu permiso. Márcalo y listo.')).toBeVisible();
   await foto(page, 'salud-falta', !compu);
 
-  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos de salud/).click();
+  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click();
   await context.setOffline(true);
   await tuSalud.getByRole('button', { name: 'Guardar' }).click();
   await expect(tuSalud.locator('#salud-falla')).toBeVisible();
@@ -198,7 +199,7 @@ test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, 
   const e = (await sinPermiso.boundingBox())!;
   const pie = (await tuSalud.getByRole('button', { name: 'Guardar' }).locator('..').boundingBox())!;
   console.log(`${compu ? 'computadora' : 'celular'} · C1: error de ${Math.round(e.y)} a ${Math.round(e.y + e.height)}; pie desde ${Math.round(pie.y)}; pantalla de ${page.viewportSize()!.height}`);
-  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos de salud/).click();
+  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click();
 
   await tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' }).click();
   const pregunta = page.getByRole('dialog', { name: '¿Borrar tus datos de salud?' });
@@ -211,7 +212,7 @@ test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, 
   await expect(pregunta.getByRole('button', { name: 'Borrando…' })).toBeVisible();
   await foto(page, 'salud-borrando');
   await soltar();
-  await expect(page.getByText('Borramos tus datos de salud. Tu contacto de emergencia se quedó.')).toBeVisible();
+  await expect(page.getByText(compu ? 'Borramos tus datos de salud. Tu contacto de emergencia se quedó.' : 'Listo: borramos lo de tu salud.')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await foto(page, 'salud-borro');
   await expect(page.locator('[data-aviso]')).toHaveCount(0, { timeout: 10_000 }); // se va solo a los 6 s

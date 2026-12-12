@@ -1,11 +1,10 @@
 'use client';
 
 import { Cake, Smartphone, User } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { AButton } from '@/components/alumna/button';
 import { ASinInternet } from '@/components/alumna/button-error';
 import { AConsent } from '@/components/alumna/consent';
-import { CountryList, RegresarDePaises } from '@/components/alumna/country-list';
 import { AField, AFieldError, AInput, A_SELECT } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
 import { APhoneField } from '@/components/alumna/phone-field';
@@ -15,7 +14,7 @@ import { AStepHeader } from '@/components/alumna/step-header';
 import { aInlineLink } from '@/components/alumna/text-link';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/alumna/legal';
-import { countryOptions, joinPhone, splitPhone, type CountryCode } from '@/lib/phone';
+import { type CountryCode } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 import { saveProfileAction } from '../_acciones/perfil';
 import type { StepScreenProps } from './entrar-flow';
@@ -36,34 +35,6 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
   const [lastName, setLastName] = useState(account.lastName);
   const [phone, setPhone] = useState('');
   const [prefer, setPrefer] = useState<CountryCode>('MX');
-  // En celular la lada cambia la hoja a la lista de países; los datos se quedan montados (ocultos) para no perder nada.
-  const [view, setView] = useState<'datos' | 'paises'>('datos');
-  const seen = useRef<'datos' | 'paises'>('datos');
-  const options = useMemo(() => (typeof window === 'undefined' ? [] : countryOptions()), []);
-  const { country, national } = splitPhone(phone, prefer);
-
-  // Al regresar, el foco vuelve a la lada (después del título que pone el encabezado al montarse).
-  // Se espera dos cuadros: la hoja (Base UI) regresa el foco a la ventana cuando desaparece la opción que lo tenía,
-  // y ese regreso llega después del efecto.
-  useEffect(() => {
-    const back = seen.current === 'paises' && view === 'datos';
-    seen.current = view;
-    if (!back) return;
-    let second = 0;
-    const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => document.getElementById('celular-pais')?.focus());
-    });
-    return () => {
-      cancelAnimationFrame(first);
-      cancelAnimationFrame(second);
-    };
-  }, [view]);
-
-  function pickCountry(next: CountryCode) {
-    setPrefer(next);
-    setPhone(joinPhone(next, national));
-    setView('datos');
-  }
   const [day, setDay] = useState('');
   const [month, setMonth] = useState('');
   const [year, setYear] = useState('');
@@ -93,30 +64,13 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
   const birthError = errorOf('birthDate');
   return (
     <>
-      {view === 'paises' ? (
-        <div
-          className="flex flex-col gap-4 max-[600px]:min-h-0"
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.preventDefault();
-              e.stopPropagation();
-              setView('datos');
-            }
-          }}
-        >
-          <ASheetHeader step={<AStepHeader n={step.n} of={step.of} name={step.name} />} title="¿De dónde es tu número?" />
-          <RegresarDePaises label="Regresar a tus datos" onClick={() => setView('datos')} />
-          <CountryList options={options} selected={country} onPick={pickCountry} variant="hoja" />
-        </div>
-      ) : (
-        <ASheetHeader step={<AStepHeader n={step.n} of={step.of} name={step.name} />} title="¿Cómo te llamas?" />
-      )}
-      <form id="datos" hidden={view === 'paises'} onSubmit={save} noValidate className="flex flex-col gap-4">
+      <ASheetHeader step={<AStepHeader n={step.n} of={step.of} name={step.name} />} title="¿Cómo te llamas?" />
+      <form id="datos" onSubmit={save} noValidate className="flex flex-col gap-4">
         <div className="grid grid-cols-2 gap-3">
           <AField id="nombre" label="Nombre" icon={User} placeholder="Nombre" autoComplete="given-name" autoCapitalize="words" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} error={errorOf('name')} />
           <AField id="apellido" label="Apellido" placeholder="Apellido" autoComplete="family-name" autoCapitalize="words" maxLength={60} value={lastName} onChange={(e) => setLastName(e.target.value)} error={errorOf('lastName')} />
         </div>
-        <APhoneField id="celular" label="Celular" icon={Smartphone} value={phone} onChange={setPhone} country={prefer} onCountryChange={setPrefer} onOpenList={() => setView('paises')} error={errorOf('phone')} />
+        <APhoneField id="celular" label="Celular" icon={Smartphone} value={phone} onChange={setPhone} country={prefer} onCountryChange={setPrefer} error={errorOf('phone')} />
         <fieldset className="flex min-w-0 flex-col gap-2">
           <legend className="mb-2 flex items-center gap-1.5 text-sm leading-[21px] font-medium text-ink">
             <Cake aria-hidden className="size-[15px] shrink-0" strokeWidth={1.6} />
@@ -173,7 +127,7 @@ export function ProfileStep({ step, account, termsVersion, onDone, onLeave }: St
         </div>
       </form>
       {/* A 8 px de «Continuar», como las piezas del pie del dibujo (a-nom): la hoja separa con 16. */}
-      <ASheetFooter className={cn('-mt-2 pt-0', view === 'paises' && 'hidden')}>
+      <ASheetFooter className="-mt-2 pt-0">
         <p className="flex max-w-full flex-wrap items-baseline justify-center gap-x-2.5 text-sm leading-normal text-(--a-txt2)">
           <span className="max-w-full break-all">{account.email}</span>
           <button type="button" onClick={onLeave} disabled={busy} className={`${aInlineLink} whitespace-nowrap`}>

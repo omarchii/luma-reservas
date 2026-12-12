@@ -38,22 +38,23 @@ describe('guardar lo de salud', () => {
     expect(await getHealth(db, id)).toMatchObject({ hasInjury: true, injury: 'Rodilla derecha operada en 2024', consentAt: NOW });
   });
 
-  it('ya pasada el alta (Tu salud), sin contestar la lesión queda «no contestó», distinto de «No»', async () => {
+  it('ya pasada el alta (Tu salud), lesión y embarazo también se contestan siempre, como en el alta', async () => {
     await yaPasoElAlta();
-    await saveHealth(db, id, { ...SALUD, hasInjury: null, injury: '', pregnant: null }, NOW);
-    expect(await row()).toMatchObject({ hasInjury: null, injury: '', pregnant: null });
-    expect(await getHealth(db, id)).toMatchObject({ hasInjury: null, injury: '' });
+    await expect(saveHealth(db, id, { ...SALUD, hasInjury: null, injury: '' }, NOW)).rejects.toMatchObject({ field: 'hasInjury', message: 'Revisa los datos.' });
+    await expect(saveHealth(db, id, { ...SALUD, pregnant: null }, NOW)).rejects.toMatchObject({ field: 'pregnant', message: 'Revisa los datos.' });
+    expect(await row()).toBeUndefined();
     await saveHealth(db, id, { ...SALUD, hasInjury: false, injury: '' }, LATER);
-    expect(await getHealth(db, id)).toMatchObject({ hasInjury: false, injury: '' });
+    expect(await getHealth(db, id)).toMatchObject({ hasInjury: false, injury: '', pregnant: false });
+    // Con datos ya guardados tampoco se pueden dejar sin contestar.
+    await expect(saveHealth(db, id, { ...SALUD, hasInjury: null, injury: '', pregnant: null }, LATER)).rejects.toMatchObject({ field: 'hasInjury' });
+    expect(await getHealth(db, id)).toMatchObject({ hasInjury: false, pregnant: false });
   });
 
-  it('con «Sí» pide cuál; con «No» o sin contestar no guarda el texto', async () => {
+  it('con «Sí» pide cuál; con «No» no guarda el texto', async () => {
     await expect(saveHealth(db, id, { ...SALUD, injury: '   ' }, NOW)).rejects.toMatchObject({ field: 'injury', message: 'Cuéntanos cuál, en pocas palabras.' });
     expect(await row()).toBeUndefined();
     await saveHealth(db, id, { ...SALUD, hasInjury: false, injury: 'quedó escrito antes de marcar No' }, NOW);
     expect(await row()).toMatchObject({ hasInjury: false, injury: '' });
-    await saveHealth(db, id, { ...SALUD, hasInjury: null, injury: 'quedó escrito' }, LATER);
-    expect(await row()).toMatchObject({ hasInjury: null, injury: '' });
   });
 
   it('sin marcar el permiso no guarda nada', async () => {

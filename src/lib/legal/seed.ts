@@ -169,6 +169,6 @@ export const LEGAL_TEXTS_START = {
   permisoSalud: {
     version: HEALTH_CONSENT_VERSION,
     // PROVISIONAL: falta que lo revise un abogado (spec, sección 11). Al cambiarlo, cambiar también su versión.
-    texto: 'Acepto que LÜMA guarde estos datos de salud para cuidar mi clase.',
+    texto: 'Acepto que LÜMA guarde estos datos para cuidarme en clase.',
   },
 };

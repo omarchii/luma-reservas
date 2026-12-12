@@ -1,10 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { updateProfileAction } from '@/app/alumna/_acciones/perfil';
 import { AButton } from '@/components/alumna/button';
 import { ASinInternet } from '@/components/alumna/button-error';
-import { CountryList, RegresarDePaises } from '@/components/alumna/country-list';
 import { ET } from '@/components/alumna/et';
 import { AField, AFieldError, AInput, A_SELECT } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
@@ -13,7 +12,7 @@ import { ASheet, ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
 import { MESES } from '@/lib/alumna/fechas';
 import { DATOS, fechaDePartes, partesDeFecha, type DatoId, type MisDatos } from '@/lib/alumna/mis-datos';
-import { countryOptions, joinPhone, splitPhone, type CountryCode } from '@/lib/phone';
+import { splitPhone, type CountryCode } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 
 const digits = (v: string) => v.replace(/\D/g, '');
@@ -60,34 +59,9 @@ function CuerpoDato({ dato, datos, onClose, onListo }: Props & { dato: DatoId })
   const [dia, setDia] = useState(inicio.dia);
   const [mes, setMes] = useState(inicio.mes);
   const [anio, setAnio] = useState(inicio.anio);
-  const [view, setView] = useState<'dato' | 'paises'>('dato');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ field?: string; message: string; offline?: boolean } | null>(null);
-  const options = useMemo(() => (typeof window === 'undefined' ? [] : countryOptions()), []);
-  const { country, national } = splitPhone(phone, prefer);
   const errorOf = (field: string) => (error?.field === field ? error.message : undefined);
-
-  // Al regresar de la lista de países, el foco vuelve a la lada (como Tus datos: dos cuadros, por Base UI).
-  const seen = useRef(view);
-  useEffect(() => {
-    const back = seen.current === 'paises' && view === 'dato';
-    seen.current = view;
-    if (!back) return;
-    let second = 0;
-    const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => document.getElementById('dato-celular-pais')?.focus());
-    });
-    return () => {
-      cancelAnimationFrame(first);
-      cancelAnimationFrame(second);
-    };
-  }, [view]);
-
-  function pickCountry(next: CountryCode) {
-    setPrefer(next);
-    setPhone(joinPhone(next, national));
-    setView('dato');
-  }
 
   function cambios() {
     if (dato === 'nombre') return { name, lastName };
@@ -109,25 +83,6 @@ function CuerpoDato({ dato, datos, onClose, onListo }: Props & { dato: DatoId })
     onListo(dato);
   }
 
-  if (view === 'paises') {
-    return (
-      <div
-        className="flex flex-col gap-4 max-[600px]:min-h-0"
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopPropagation();
-            setView('dato');
-          }
-        }}
-      >
-        <ASheetHeader title="¿De dónde es tu número?" />
-        <RegresarDePaises label="Regresar a tu celular" onClick={() => setView('dato')} />
-        <CountryList options={options} selected={country} onPick={pickCountry} variant="hoja" />
-      </div>
-    );
-  }
-
   const birthError = errorOf('birthDate');
   const general = error && !error.offline && !error.field ? error.message : null;
   return (
@@ -144,15 +99,16 @@ function CuerpoDato({ dato, datos, onClose, onListo }: Props & { dato: DatoId })
           </div>
         ) : null}
         {dato === 'cel' ? (
-          <APhoneField id="dato-celular" label="Celular" value={phone} onChange={setPhone} country={prefer} onCountryChange={setPrefer} onOpenList={() => setView('paises')} error={errorOf('phone')} />
+          <APhoneField id="dato-celular" label="Celular" value={phone} onChange={setPhone} country={prefer} onCountryChange={setPrefer} error={errorOf('phone')} />
         ) : null}
         {dato === 'cumple' ? (
           <fieldset className="flex min-w-0 flex-col gap-2">
             <legend className="mb-2 text-sm leading-[21px] font-medium text-ink">Fecha de nacimiento</legend>
-            {/* `nacH` con «tres»: 8 px entre los tres, en la proporción de Tus datos. */}
+            {/* `nacH` con «tres»: 8 px entre los tres, en la proporción de Tus datos. La flecha del mes, de 14 como la del «+52»
+                (`h-mes-*` de la 4c; la de siempre es de 20). */}
             <div className="grid grid-cols-[minmax(0,90fr)_minmax(0,169fr)_minmax(0,112fr)] gap-2">
               <AInput aria-label="Día" inputMode="numeric" autoComplete="bday-day" placeholder="Día" maxLength={2} value={dia} onChange={(e) => setDia(digits(e.target.value))} aria-invalid={birthError ? true : undefined} aria-describedby={birthError ? 'dato-nacimiento-error' : undefined} className="px-4" />
-              <select aria-label="Mes" autoComplete="bday-month" value={mes} onChange={(e) => setMes(e.target.value)} aria-invalid={birthError ? true : undefined} aria-describedby={birthError ? 'dato-nacimiento-error' : undefined} className={cn(A_SELECT, !mes && 'text-ink/50')}>
+              <select aria-label="Mes" autoComplete="bday-month" value={mes} onChange={(e) => setMes(e.target.value)} aria-invalid={birthError ? true : undefined} aria-describedby={birthError ? 'dato-nacimiento-error' : undefined} className={cn(A_SELECT, 'bg-size-[14px]!', !mes && 'text-ink/50')}>
                 <option value="">Mes</option>
                 {MESES.map((m, i) => (
                   <option key={m} value={String(i + 1).padStart(2, '0')}>

@@ -13,7 +13,7 @@ import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
 import { EN_WHATSAPP } from '@/components/alumna/se-abre';
 import { aTextLink } from '@/components/alumna/text-link';
 import { useDesktop } from '@/components/alumna/use-desktop';
-import { DATOS, SALUD_TEXTOS, correoListo, type DatoId, type MisDatos, type SaludVista } from '@/lib/alumna/mis-datos';
+import { CORREO_LISTO, DATOS, SALUD_TEXTOS, correoListoPc, type DatoId, type MisDatos, type SaludVista } from '@/lib/alumna/mis-datos';
 import { cn } from '@/lib/utils';
 import { hayQueAbrirSalud, soltarAbrirSalud } from './abrir-salud';
 import { CerrarTodos } from './cerrar-todos';
@@ -69,7 +69,12 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
   const [dato, setDato] = useState<DatoId | null>(null);
   const [correo, setCorreo] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
-  const avisar = (texto: string) => setAviso({ texto, n: Date.now() });
+  // `largo`: el aviso de computadora que llega hasta las migas («Cuenta · Mis datos»); mientras está, se apagan (abajo).
+  const [largo, setLargo] = useState(false);
+  const avisar = (texto: string, esLargo = false) => {
+    setLargo(esLargo);
+    setAviso({ texto, n: Date.now() });
+  };
   // Al abrir otra hoja (cambiar un dato, el correo, Tu salud o la pregunta de borrar) se quita el «Listo» de antes: si
   // lo que sigue falla, no se queda arriba diciendo que todo salió bien (caso 28 de Fable, 2026-12-05).
   const abrirDato = (d: DatoId) => {
@@ -113,7 +118,16 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
   }
 
   return (
-    <div data-mis-datos className="flex w-full flex-col gap-4 lg:mx-auto lg:max-w-[560px] lg:gap-6">
+    // `h-av-cor-*` y `h-av-sal-*` de la 4c: en computadora, mientras está el aviso largo (el correo nuevo o lo de la salud
+    // borrada), las migas de arriba del título van a 0 en 150 ms y regresan al irse (al empezar a salir el aviso, como lo
+    // demás que se apaga con él: `data-apaga-con-aviso` en alumna.css da la transición y la quita con «reducir movimiento»).
+    <div
+      data-mis-datos
+      className={cn(
+        'flex w-full flex-col gap-4 lg:mx-auto lg:max-w-[560px] lg:gap-6',
+        aviso && largo && "lg:[&:has([data-aviso]:not([data-saliendo]))_[data-apaga-con-aviso~='migas']]:opacity-0",
+      )}
+    >
       <CuentaCabeza et="Mis datos" titulo="Mis datos" regresa={{ href: '/cuenta', nombre: 'Cuenta' }} />
       {/* `.f2-ls`: 4 px arriba y abajo, 16 a los lados; una línea fina entre renglones. */}
       <section aria-label="Tus datos" className={cn(CARD, 'px-4 py-1')}>
@@ -187,7 +201,9 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
         onListo={(nuevo) => {
           setCorreo(false);
           router.refresh();
-          avisar(correoListo(nuevo));
+          // Celular y tableta, el corto; computadora, el largo con el correo nuevo.
+          if (desktop) avisar(correoListoPc(nuevo), true);
+          else avisar(CORREO_LISTO);
         }}
       />
       {/* `.hoja.f2-sv`: 540 px, con «Mis datos» arriba del título; el formulario con 14 px arriba y 6 abajo. */}
@@ -221,7 +237,8 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
         onBorrada={() => {
           setBorrar(false);
           releer();
-          avisar(SALUD_TEXTOS.borrada);
+          if (desktop) avisar(SALUD_TEXTOS.borradaPc, true);
+          else avisar(SALUD_TEXTOS.borrada);
         }}
       />
       {/* Fuera de todo lo que se anima con `transform`: lo `fixed` de adentro se mide contra la pantalla. */}

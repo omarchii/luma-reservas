@@ -47,7 +47,8 @@ export function HojaCorreo({ open, actual, waTomado, onClose, onListo }: Props) 
     if (open) setVez(vez + 1);
   }
   return (
-    <ASheet open={open} onClose={onClose} size="cuenta">
+    // 520 en computadora, con su ✕ («Tu correo nuevo», `h-win-*` de la 4c: la ventana normal).
+    <ASheet open={open} onClose={onClose} size="dato">
       <CuerpoCorreo key={vez} actual={actual} waTomado={waTomado} onListo={onListo} />
     </ASheet>
   );

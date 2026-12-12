@@ -11,11 +11,13 @@ import { cn } from '@/lib/utils';
  */
 export function Migas({ href, liga, children }: { href: string; liga: string; children: ReactNode }) {
   return (
-    <>
+    // `data-apaga-con-aviso="migas"`: la página que lo pide (Mis datos en computadora, con el aviso largo) las apaga mientras
+    // está el aviso; la transición de 150 ms y «reducir movimiento» vienen de alumna.css. Sola, no cambia nada.
+    <span data-apaga-con-aviso="migas">
       <Link href={href} className={cn(aTextLink, 'text-sm leading-[21px] font-medium tracking-normal normal-case')}>
         <span>{liga}</span>
       </Link>{' '}
       · {children}
-    </>
+    </span>
   );
 }

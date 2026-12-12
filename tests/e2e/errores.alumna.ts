@@ -24,8 +24,8 @@ test.describe('Los errores con aire, sin sesión', () => {
     try {
       await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
       await esperaAire(hoja.getByRole('alert').filter({ hasText: SIN_INTERNET }));
-      // Entrar conserva el wifi tachado de su dibujo (2b); los demás errores llevan el círculo con «i».
-      await expect(hoja.getByRole('alert').filter({ hasText: SIN_INTERNET }).locator('svg')).toHaveClass(/lucide-wifi-off/);
+      // El círculo con «i», como el resto de la app (decidido por el usuario el 2026-12-12; antes, el wifi tachado del 2b).
+      await expect(hoja.getByRole('alert').filter({ hasText: SIN_INTERNET }).locator('svg')).toHaveClass(/lucide-info/);
     } finally {
       await context.setOffline(false);
     }

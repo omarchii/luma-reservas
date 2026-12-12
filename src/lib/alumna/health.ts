@@ -14,9 +14,9 @@ import { parseInput } from '@/lib/validation';
 export const healthSchema = z
   .object(
     {
-      /** ¿Tiene alguna lesión o molestia? null = no contestó (distinto de «No»). */
+      /** ¿Tiene alguna lesión o molestia? null = no contestó (distinto de «No»): `saveHealthSchema` no lo deja pasar. */
       hasInjury: z.boolean({ error: 'Revisa los datos.' }).nullable(),
-      /** Cuál. Solo cuenta con «Sí»; con «No» o sin contestar se guarda vacío. */
+      /** Cuál. Solo cuenta con «Sí»; con «No» se guarda vacío. */
       injury: z.string({ error: 'Revisa los datos.' }).trim().max(500, 'Es muy largo. Usa hasta 500 letras.'),
       /** null = no contestó. */
       pregnant: z.boolean({ error: 'Revisa los datos.' }).nullable(),
@@ -46,15 +46,13 @@ export const healthSchema = z
   .transform((v) => ({ ...v, injury: v.hasInjury === true ? v.injury : '' }));
 
 /**
- * En el alta (Conócete) lo de salud es obligatorio: lesión y embarazo se contestan siempre («No» o «Sí»), además de la
- * casilla; el contacto de emergencia puede ir vacío. La pantalla no deja seguir sin contestar; esto cuida al servidor.
- * Ya pasada el alta, Tu salud de la cuenta sigue aceptando «no contestó» (`healthSchema`).
+ * Lesión y embarazo se contestan siempre («No» o «Sí»), además de la casilla, en el alta (Conócete) y en Tu salud de la
+ * cuenta (decidido por el usuario el 2026-12-12); el contacto de emergencia puede ir vacío. La pantalla no deja seguir sin
+ * contestar; esto cuida al servidor. «No contestó» (null) solo queda al borrar sus datos (`withdrawHealth`).
  */
-const altaHealthSchema = healthSchema
+const saveHealthSchema = healthSchema
   .refine((v) => v.hasInjury !== null, { path: ['hasInjury'], message: 'Revisa los datos.' })
   .refine((v) => v.pregnant !== null, { path: ['pregnant'], message: 'Revisa los datos.' });
-
-export type HealthInput = z.input<typeof healthSchema>;
 
 export type Health = {
   /** Sí, No o null (no contestó). */
@@ -114,15 +112,13 @@ async function markAsked(db: DbOrTx, studentId: string, now: Date) {
 }
 
 /**
- * Guarda lo de salud. Exige el permiso; en el alta (aún sin `healthAskedAt`), también lesión y embarazo contestados: es
- * la única manera de terminar Conócete. Si ya lo había dado con esta versión del texto y no lo retiró, conserva su
- * fecha; si no, lo da de nuevo con fecha y versión de hoy. Es un solo insert con «on conflict»: si toca «Guardar»
- * dos veces a la vez y aún no tiene fila, la segunda actualiza la de la primera en vez de chocar con la llave.
+ * Guarda lo de salud. Exige el permiso y lesión y embarazo contestados (en el alta es la única manera de terminar
+ * Conócete). Si ya lo había dado con esta versión del texto y no lo retiró, conserva su fecha; si no, lo da de nuevo con
+ * fecha y versión de hoy. Es un solo insert con «on conflict»: si toca «Guardar» dos veces a la vez y aún no tiene fila,
+ * la segunda actualiza la de la primera en vez de chocar con la llave.
  */
 export async function saveHealth(db: Db, studentId: string, raw: unknown, now: Date): Promise<void> {
-  const [alumna] = await db.select({ askedAt: student.healthAskedAt }).from(student).where(eq(student.id, studentId));
-  const enElAlta = !alumna || alumna.askedAt === null;
-  const input = parseInput(enElAlta ? altaHealthSchema : healthSchema, raw);
+  const input = parseInput(saveHealthSchema, raw);
   // La versión del permiso vigente (textosLegales): si el texto cambió, el permiso de antes se renueva con fecha de hoy.
   const consentVersion = (await getLegalTexts(db)).permisoSalud.version;
   const data = { hasInjury: input.hasInjury, injury: input.injury, pregnant: input.pregnant, emergencyName: input.emergencyName, emergencyPhone: input.emergencyPhone };

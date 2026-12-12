@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { AButton } from '@/components/alumna/button';
-import { CirclePause, WifiOff } from 'lucide-react';
+import { CirclePause } from 'lucide-react';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { AField } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
@@ -13,6 +13,14 @@ import { alumnaAuthClient } from '@/lib/alumna-auth-client';
 import { ACCOUNT_PAUSED, ACCOUNT_PAUSED_CODE, ALUMNA_NETWORK_ERROR, GOOGLE_FAILED, authMessage, type AuthError, type GoogleError } from '@/lib/alumna/auth-messages';
 import { CORREO_INCOMPLETO, correoCompleto } from '@/lib/alumna/correo-valido';
 import type { InApp } from '@/lib/alumna/in-app';
+
+/**
+ * La cabeza de la hoja en pantallas de menos de 375 px: el renglón (título y ✕) se parte, el título se centra con la ✕ y el
+ * apoyo (con `order-3` y `basis-full` en `leadClassName`) baja a todo el ancho. Con las piezas de `ASheetHeader` tal cual:
+ * sus dos columnas se vuelven `contents`.
+ */
+const MENOS_DE_375 =
+  'max-[374.98px]:flex-wrap max-[374.98px]:gap-y-2 max-[374.98px]:[&>div]:contents max-[374.98px]:[&>div>div]:contents max-[374.98px]:[&_h2]:min-w-0 max-[374.98px]:[&_h2]:flex-1 max-[374.98px]:[&_h2]:self-center';
 
 /** Sin respuesta del servidor (sin internet): un error sin `status`. */
 const offline = (): { error: AuthError } => ({ error: {} });
@@ -88,18 +96,15 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleE
 
   return (
     <>
-      {/* En celular, el renglón corto de `e-hoj-ent-390` (4c); en tableta y computadora, como siempre. Con un error (el correo
-          incompleto, sin internet, Google o el aviso de arriba) el renglón se va en todos los anchos: el error va solo (D-54). */}
+      {/* Un renglón de apoyo, el corto, en todos los anchos (`e-hoj-ent-390`, `h-tab-ent-768` y `h-ent-1280` de la 4c). Con
+          un error (el correo incompleto, sin internet, Google o el aviso de arriba) el renglón se va: el error va solo (D-54).
+          En pantallas de menos de 375 px (`h-360-ent-360`) baja a todo el ancho de la hoja, bajo el título y la ✕, para que
+          quepa en uno: el renglón de la cabeza se parte y el título se centra con la ✕. */}
       <ASheetHeader
         title="Qué gusto verte."
-        lead={
-          fieldError || failed || notice ? undefined : (
-            <>
-              <span className="min-[600px]:hidden">Entra o crea tu cuenta con tu correo.</span>
-              <span className="max-[600px]:hidden">Con tu correo entras a tu cuenta o creas una nueva.</span>
-            </>
-          )
-        }
+        className={MENOS_DE_375}
+        leadClassName="max-[374.98px]:order-3 max-[374.98px]:basis-full"
+        lead={fieldError || failed || notice ? undefined : 'Entra o crea tu cuenta con tu correo.'}
       />
       {notice ? (
         <ANotice tone="error" icon={notice.paused ? CirclePause : undefined}>
@@ -133,10 +138,8 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleE
           <AButton type="submit" block loading={busy === 'correo'} disabled={busy === 'google'} failed={failed?.button === 'correo'} aria-describedby={failed?.button === 'correo' ? 'correo-falla' : undefined}>
             Enviarme un código
           </AButton>
-          {/* El dibujo de Entrar (2b, «Sin internet al tocar») trae el wifi tachado; los demás errores, el círculo con «i». */}
-          {failed?.button === 'correo' ? (
-            <ASinInternet id="correo-falla" icon={WifiOff} />
-          ) : null}
+          {/* Sin internet, el círculo con «i», como el resto de la app (decidido por el usuario el 2026-12-12; antes, el wifi tachado). */}
+          {failed?.button === 'correo' ? <ASinInternet id="correo-falla" /> : null}
         </div>
       </form>
       {google && !inApp ? (
@@ -149,7 +152,7 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleE
             </AButton>
             {failed?.button === 'google' ? (
               failed.text === ALUMNA_NETWORK_ERROR ? (
-                <ASinInternet id="google-falla" icon={WifiOff} />
+                <ASinInternet id="google-falla" />
               ) : (
                 <AButtonError id="google-falla">{failed.text}</AButtonError>
               )
