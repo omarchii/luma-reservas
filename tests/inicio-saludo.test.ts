@@ -29,6 +29,7 @@ describe('la frase', () => {
     expect(fraseSaludo({ clases: 1, tomados: 4, cupo: 5, sigue: null, cerrado: true }, 'estudio', 'cel')).toBe('1 clase · van 4 de 5 lugares');
     expect(resumenDelDia([], new Date(), { parte: 'dia', desde: null }).cerrado).toBe(true);
     expect(resumenDelDia([], new Date(), { parte: 'manana', desde: null }).cerrado).toBeUndefined();
+    expect(resumenDelDia([], new Date(), { parte: 'dia', desde: '09:00' }).cerrado).toBeUndefined();
   });
 });
 
@@ -110,7 +111,19 @@ describe('la lectura', () => {
       const ya = at('2026-12-09', '08:20');
       await closeDay(db, SISTEMA, { date: '2026-12-09' }, ya);
       expect(await cierreDeHoyPara(db, await coach(), ya)).toEqual({ parte: 'dia', desde: '09:00' });
-      expect((await leerSaludo(db, await makeEquipo(db, 'duena'), ya)).dia).toMatchObject({ clases: 1, cerrado: true });
+      const { dia } = await leerSaludo(db, await makeEquipo(db, 'duena'), ya);
+      expect(dia).toMatchObject({ clases: 1 });
+      // «Hoy el estudio está cerrado.» solo cuando la sección también lo dice (regla 3): aquí dice desde qué hora.
+      expect(dia!.cerrado).toBeUndefined();
+    });
+
+    it('G: a la coach de la tarde, sin clases y con una de otra en pie, desde qué hora, y «Hoy no das clases.»', async () => {
+      const ya = at('2026-12-09', '08:20');
+      await closeDay(db, SISTEMA, { date: '2026-12-09' }, ya);
+      const mt = await makeEquipo(db, 'coach', { coachId: ross });
+      expect(await cierreDeHoyPara(db, mt, ya)).toEqual({ parte: 'dia', desde: '09:00' });
+      const s = await leerSaludo(db, mt, ya);
+      expect(fraseSaludo(s.dia!, 'coach', 'cel')).toBe('Hoy no das clases.');
     });
   });
 });

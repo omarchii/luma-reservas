@@ -209,8 +209,9 @@ test.describe('Las clases de hoy', () => {
   // Con las de la semilla salen en «un día normal», arriba. Aquí, a la hora del dibujo y en lo que depende de la hora.
   test.use({ storageState: DUENA });
   // Lo cerrado (2B, ELECCIONES-P9): `manana` (A), `tarde` (B), `cerrado` (C), `desde` (D) y `canceladas` (E), a la hora del dibujo;
-  // la mañana en la noche y la tarde en la tarde, con «Ya terminaron las clases de hoy.» en celular.
-  for (const que of ['normal', 'terminadas', 'sin-lista', 'vacio', 'cancelada', 'manana', 'manana-noche', 'tarde', 'tarde-pm', 'cerrado', 'desde', 'canceladas', 'largo']) {
+  // la mañana en la noche y la tarde en la tarde, con «Ya terminaron las clases de hoy.» en celular. Los que faltaban (2026-12-12):
+  // `solatarde` (F), `turnos` y `turnos2-pm` (H, queda la de las 8:00 o la de las 6:00 PM).
+  for (const que of ['normal', 'terminadas', 'sin-lista', 'vacio', 'cancelada', 'manana', 'manana-noche', 'tarde', 'tarde-pm', 'cerrado', 'desde', 'canceladas', 'largo', 'solatarde', 'turnos', 'turnos2-pm']) {
     test(que, async ({ page }, info) => {
       const abrir = () => visit(page, `/panel/muestrario/inicio?estado=hoy&que=${que.replace(/-(pm|noche)$/, '&hora=$1')}`);
       await recorrer(page, info, `clases-${que}`, abrir);
@@ -221,11 +222,19 @@ test.describe('Las clases de hoy', () => {
 
 test.describe('La semana de la coach', () => {
   test.use({ storageState: COACH_INICIO });
-  for (const que of ['normal', 'terminadas', 'sin-lista', 'vacio', 'cancelada', 'manana', 'tarde', 'cerrado', 'desde', 'canceladas', 'largo']) {
+  for (const que of ['normal', 'terminadas', 'sin-lista', 'vacio', 'cancelada', 'manana', 'tarde', 'cerrado', 'desde', 'canceladas', 'largo', 'turnos2-pm']) {
     test(que, async ({ page }, info) => {
-      const abrir = () => visit(page, `/panel/muestrario/inicio?estado=hoy&quien=coach&que=${que}`);
+      const abrir = () => visit(page, `/panel/muestrario/inicio?estado=hoy&quien=coach&que=${que.replace(/-(pm|noche)$/, '&hora=$1')}`);
       await recorrer(page, info, `coach-clases-${que}`, abrir);
       await conLetraGrande(page, info, `coach-clases-${que}`, abrir);
+    });
+  }
+  // La coach de la tarde (Mary Tere), en los estados que faltaban del 2B: F (`tarde`), G (`desde`) y H (`turnos`, `turnos2-pm`).
+  for (const que of ['tarde', 'desde', 'turnos', 'turnos2-pm']) {
+    test(`de la tarde, ${que}`, async ({ page }, info) => {
+      const abrir = () => visit(page, `/panel/muestrario/inicio?estado=hoy&quien=coach&coach=tarde&que=${que.replace(/-(pm|noche)$/, '&hora=$1')}`);
+      await recorrer(page, info, `coach-tarde-clases-${que}`, abrir);
+      await conLetraGrande(page, info, `coach-tarde-clases-${que}`, abrir);
     });
   }
 });

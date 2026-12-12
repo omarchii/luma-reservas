@@ -16,7 +16,8 @@ export const ESTUDIO_CERRADO = 'Hoy el estudio está cerrado.';
 
 /**
  * El renglón del candado de «Las clases de hoy» (2B): el turno cerrado, o el día cerrado con una clase que ya había empezado y
- * se quedó (`desde`, la hora de la primera que se cerró: el texto de Clases, `AvisoDeCierre`).
+ * se quedó (`desde`, la hora de la primera que ya no va después de ella: el texto de Clases, `AvisoDeCierre`). Sin ninguna clase
+ * en pie para quien la ve, es también el renglón solo (regla 3).
  */
 export function textoDeCierre(parte: 'dia' | 'manana' | 'tarde', desde: string | null = null): string {
   if (parte === 'manana') return 'La mañana está cerrada.';
@@ -28,7 +29,9 @@ export function textoDeCierre(parte: 'dia' | 'manana' | 'tarde', desde: string |
 export type QueSigue = { time: string; coach: string; llena: boolean };
 /**
  * Lo del día que cuenta la frase de la foto (5.1): clases, lugares tomados, cupo y la que sigue (las cerradas y canceladas no
- * cuentan). `cerrado`: el día entero está cerrado (2B, caso C); sin clases en pie, la frase lo dice.
+ * cuentan). `cerrado`: el día entero está cerrado, sin ninguna clase en pie en el estudio (2B, caso C); sin clases en pie para
+ * quien la ve, la frase lo dice. Con el día cerrado desde una hora no va: a quien no le quedan clases se le dice «Hoy no das
+ * clases.» o «Hoy no hay clases.» (regla 3).
  */
 export type FraseDia = { clases: number; tomados: number; cupo: number; sigue: QueSigue | null; cerrado?: boolean };
 

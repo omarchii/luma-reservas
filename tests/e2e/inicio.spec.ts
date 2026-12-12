@@ -821,6 +821,60 @@ test.describe('Las clases de hoy', () => {
       }
       await revisarAccesibilidad(page);
     });
+    // Los estados que faltaban (2B, 2026-12-12; prueba-p9-2b.cjs): F, la tarde cerrada sin ninguna clase en pie; G, el día cerrado
+    // y la que quedó es de otra coach (la a): desde qué hora); H, los dos turnos cerrados con una ya empezada. La coach de la tarde
+    // es Mary Tere (`coach=tarde`).
+    test('lo cerrado, F, G y H: lo que dice cada uno, y el renglón largo en una línea o en dos parejas', async ({ page }, info) => {
+      const enCompu = info.project.name === 'computadora';
+      const T = '&quien=coach&coach=tarde';
+      const CASOS = [
+        { que: 'tarde' + T, frase: 'Hoy no das clases.', sola: 'La tarde está cerrada.' },
+        { que: 'solatarde', frase: 'Hoy no hay clases.', sola: 'La tarde está cerrada.' },
+        { que: 'desde' + T, frase: 'Hoy no das clases.', sola: 'Hoy quedó cerrado desde las 9:00 AM.' },
+        { que: 'turnos' + T, frase: 'Hoy no das clases.', sola: 'Hoy quedó cerrado desde las 9:00 AM.' },
+        { que: 'turnos', frase: '1 clase', renglon: 'Hoy quedó cerrado desde las 9:00 AM.' },
+        { que: 'turnos2&hora=pm', frase: '1 clase', renglon: 'Hoy quedó cerrado desde las 7:00 PM.' },
+        { que: 'turnos2&hora=pm' + T, frase: '1 clase', renglon: 'Hoy quedó cerrado desde las 7:00 PM.' },
+        { que: 'turnos2&hora=pm&quien=coach', frase: 'Hoy no das clases.', sola: 'La mañana está cerrada.' },
+      ];
+      for (const width of enCompu ? [1280, 1024] : [390, 768]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const c of CASOS) {
+          await visit(page, `/panel/muestrario/inicio?estado=hoy&que=${c.que}`);
+          const nom = `${c.que}, ${width}`;
+          const seccion = page.locator('section[aria-labelledby="ini-clases"]');
+          await expect(page.getByText(c.frase).filter({ visible: true }).first(), nom).toBeVisible();
+          await expect(page.getByText('Hoy el estudio está cerrado.'), nom).toHaveCount(0);
+          // «Ver todo el día»: sin clases, no; a la coach, nunca; en computadora va «Ver la semana».
+          await expect(seccion.getByText('Ver todo el día').filter({ visible: true }), nom).toHaveCount(c.sola || c.que.includes('quien=coach') || width >= 1024 ? 0 : 1);
+          if (c.renglon) {
+            await expect(seccion.locator('[data-cierre]'), nom).toHaveText(c.renglon);
+            await expect(seccion.locator('[data-cierre]'), nom).toHaveAttribute('data-cierre', 'abajo');
+            await expect(seccion.locator('li'), nom).toHaveCount(1);
+            continue;
+          }
+          const vacio = seccion.locator('[data-vacio]').filter({ visible: true });
+          await expect(vacio, nom).toHaveCount(1);
+          await expect(vacio, nom).toHaveText(c.sola!.replace(/ (\d+:\d\d) (AM|PM)/, ' $1 $2'));
+          await expect(vacio.locator('.lucide-lock'), nom).toHaveCount(1);
+          await expect(seccion.locator('li, [data-cierre]'), nom).toHaveCount(0);
+          // El largo: en una línea, o en dos parejas («Hoy quedó cerrado / desde las 9:00 AM.»), nunca tres; nada se sale.
+          const m = await vacio.evaluate((v) => {
+            const p = v.querySelector('p')!, r = document.createRange();
+            r.selectNodeContents(p);
+            const filas: Record<number, number> = {};
+            for (const x of r.getClientRects()) filas[Math.round(x.top)] = (filas[Math.round(x.top)] ?? 0) + x.width;
+            return { filas: Object.values(filas), ancho: document.documentElement.scrollWidth - document.documentElement.clientWidth, sale: p.getBoundingClientRect().right > v.getBoundingClientRect().right + 0.5 };
+          });
+          expect(m.filas.length, `${nom}: renglones`).toBeLessThanOrEqual(c.sola!.length > 30 ? 2 : 1);
+          if (m.filas.length === 2) expect(Math.abs(m.filas[0] - m.filas[1]), `${nom}: parejas`).toBeLessThan(60);
+          if (width === 1280 || width === 768) expect(m.filas.length, `${nom}: en una línea`).toBe(1);
+          expect(m.ancho, nom).toBeLessThanOrEqual(0);
+          expect(m.sale, nom).toBe(false);
+        }
+      }
+      await revisarAccesibilidad(page);
+    });
   });
 });
 

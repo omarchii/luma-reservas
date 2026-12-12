@@ -44,7 +44,8 @@ export function resumenDelDia(clases: ClaseEquipo[], now: Date, cierre: Cierre |
     cupo: vivas.reduce((n, c) => n + c.lugares.length, 0),
     sigue: sigueA(siguen, now),
     siguen,
-    ...(cierre?.parte === 'dia' ? { cerrado: true } : {}),
+    // «Hoy el estudio está cerrado.» solo cuando la sección también lo dice (regla 3): con el día cerrado desde una hora, no.
+    ...(cierre?.parte === 'dia' && !cierre.desde ? { cerrado: true } : {}),
   };
 }
 

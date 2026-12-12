@@ -28,7 +28,7 @@ import type { PropsVista, Vista } from './vistas';
  * Con otras en pie, una cancelada sale tachada, como en Clases (p1-linea.css:135-139); la que se canceló al cerrar el día,
  * la mañana o la tarde no sale (`clasesALaVista`, como en Clases). Lo cerrado lo dice un renglón con candado (2B, ELECCIONES-P9):
  * con clases en pie, la mañana arriba de ellas y la tarde (o el día cerrado con una ya empezada) abajo; sin ninguna, el renglón
- * de «sin clases», con candado si lo cerraron (`cierre`, de la lectura: a la coach, solo el día o su turno). Pinta con la hora
+ * de «sin clases», con candado si lo cerraron (`cierre`, de la lectura: a la coach, el día, su turno o desde qué hora). Pinta con la hora
  * que le dan (`ahora`): el muestrario y las pruebas la fijan; en el Inicio la da el reloj (`VistaClases`).
  */
 export function ClasesHoy({ datos: { clases: leidas, cierre }, quien, ahora }: PropsVista<'clases'>) {
@@ -70,7 +70,12 @@ export function ClasesHoy({ datos: { clases: leidas, cierre }, quien, ahora }: P
     >
       {!hay &&
         (cierre ? (
-          <Vacio icono={<Lock />}>{textoDeCierre(cierre.parte)}</Vacio>
+          // Lo que se llevó sus clases (regla 3): el día, el turno o, con una clase de otra en pie, desde qué hora (grupo G, la a)).
+          // Ese es más largo: si no cabe en una línea (390; 1024 con el menú abierto), dos parejas, sin separar «las 9:00 AM»
+          // (`.p9-lin.p9b-2r`, p9b-cerrado.css).
+          <Vacio icono={<Lock />} parejas={cierre.desde !== null}>
+            {cierre.desde ? textoDeCierre(cierre.parte, cierre.desde).replace(/ (\d+:\d\d) (AM|PM)/, '\u00a0$1\u00a0$2') : textoDeCierre(cierre.parte)}
+          </Vacio>
         ) : (
           <Vacio icono={<CalendarX2 />}>{sinClasesHoy(esCoach)}</Vacio>
         ))}
@@ -136,7 +141,7 @@ export const VistaClases: Vista<'clases'> = (props) => {
  * tableta va al centro; en computadora, dentro de la lista (`.p9-lp`, p9-inicio.css:50): su ícono, a 55 del centro del título
  * (el renglón del título del dibujo mide 56 por la liga de 44), y 20 sobre la orilla.
  */
-function Vacio({ icono, className, children }: { icono: React.ReactNode; className?: string; children: React.ReactNode }) {
+function Vacio({ icono, parejas = false, className, children }: { icono: React.ReactNode; parejas?: boolean; className?: string; children: React.ReactNode }) {
   return (
     <div
       data-vacio=""
@@ -149,7 +154,7 @@ function Vacio({ icono, className, children }: { icono: React.ReactNode; classNa
       <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-background text-muted-ink shadow-[inset_0_0_0_1px_var(--line)] [&_svg]:size-5 [&_svg]:stroke-[1.8]">
         {icono}
       </span>
-      <p className="text-[0.9375rem] text-muted-ink">{children}</p>
+      <p className={cn('text-[0.9375rem] text-muted-ink', parejas && 'text-balance')}>{children}</p>
     </div>
   );
 }

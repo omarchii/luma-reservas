@@ -1,29 +1,49 @@
 import { describe, expect, it } from 'vitest';
-import { CASOS_CIERRE, DIA, HORAS_CIERRE, JOSE, MARY_TERE, a, claseDeHoy, diaConCierre, type CasoCierre } from '@/app/panel/muestrario/inicio/datos-clases';
+import { CASOS_CIERRE, CASOS_CIERRE_FGH, DIA, HORAS_CIERRE, JOSE, MARY_TERE, a, claseDeHoy, diaConCierre, horasDe, type CasoCierre } from '@/app/panel/muestrario/inicio/datos-clases';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
-import { cierreDeHoy } from '@/lib/equipo/inicio/cierre';
+import { cierreDeHoy, desdeLaQueQuedo } from '@/lib/equipo/inicio/cierre';
 
-// ELECCIONES-P9, 2B, «Qué dice cada caso»: lo que se le dice a Gerencia (ve todas) y a José, la coach de la mañana.
-const QUE_DICE: Record<CasoCierre, { ger: ReturnType<typeof cierreDeHoy>; coach: ReturnType<typeof cierreDeHoy> }> = {
-  manana: { ger: { parte: 'manana', desde: null }, coach: { parte: 'manana', desde: null } },
-  tarde: { ger: { parte: 'tarde', desde: null }, coach: null },
-  dia: { ger: { parte: 'dia', desde: null }, coach: { parte: 'dia', desde: null } },
-  desde: { ger: { parte: 'dia', desde: '09:00' }, coach: { parte: 'dia', desde: '09:00' } },
-  canceladas: { ger: null, coach: null },
+// ELECCIONES-P9, 2B, «Qué dice cada caso» (A a E, y F, G y H del 2026-12-12): lo que se le dice a Gerencia (ve todas), a José (la
+// coach de la mañana) y a Mary Tere (la de la tarde). G es el caso D visto por Mary Tere, con la a): desde qué hora.
+type Dice = ReturnType<typeof cierreDeHoy>;
+const dia = (desde: string | null = null): Dice => ({ parte: 'dia', desde });
+const turno = (parte: 'manana' | 'tarde'): Dice => ({ parte, desde: null });
+const QUE_DICE: Record<CasoCierre, { ger: Dice; coach: Dice; coachT: Dice }> = {
+  manana: { ger: turno('manana'), coach: turno('manana'), coachT: null },
+  tarde: { ger: turno('tarde'), coach: null, coachT: turno('tarde') },
+  dia: { ger: dia(), coach: dia(), coachT: dia() },
+  desde: { ger: dia('09:00'), coach: dia('09:00'), coachT: dia('09:00') },
+  canceladas: { ger: null, coach: null, coachT: null },
+  solatarde: { ger: turno('tarde'), coach: null, coachT: turno('tarde') },
+  turnos: { ger: dia('09:00'), coach: dia('09:00'), coachT: dia('09:00') },
+  // Regla 8: a José, sin clases y con su turno cerrado antes de la que quedó, su turno.
+  turnos2: { ger: dia('19:00'), coach: turno('manana'), coachT: dia('19:00') },
 };
 const deJose = (cs: ClaseEquipo[]) => cs.filter((c) => c.coach.id === JOSE.id);
+const deMaryTere = (cs: ClaseEquipo[]) => cs.filter((c) => c.coach.id === MARY_TERE.id);
 
 describe('lo que está cerrado hoy (2B, la regla)', () => {
-  for (const que of CASOS_CIERRE) {
-    for (const [hora, h] of Object.entries(HORAS_CIERRE)) {
-      it(`${que}, a las ${h}: Gerencia y la coach de la mañana`, () => {
+  for (const que of [...CASOS_CIERRE, ...CASOS_CIERRE_FGH]) {
+    for (const hora of horasDe(que)) {
+      const h = HORAS_CIERRE[hora];
+      it(`${que}, a las ${h}: Gerencia y las dos coaches`, () => {
         const ahora = a(h);
         const todas = diaConCierre(que, ahora);
         expect(cierreDeHoy(todas, todas, ahora), 'Gerencia').toEqual(QUE_DICE[que].ger);
-        expect(cierreDeHoy(todas, deJose(todas), ahora), `coach, ${hora}`).toEqual(QUE_DICE[que].coach);
+        expect(cierreDeHoy(todas, deJose(todas), ahora), `José, ${hora}`).toEqual(QUE_DICE[que].coach);
+        expect(cierreDeHoy(todas, deMaryTere(todas), ahora), `Mary Tere, ${hora}`).toEqual(QUE_DICE[que].coachT);
       });
     }
   }
+
+  it('regla 7: desde la primera que ya no va después de la que quedó (no la primera cerrada del día)', () => {
+    const ahora = a('18:48');
+    const todas = diaConCierre('turnos2', ahora);
+    expect(desdeLaQueQuedo(todas)).toBe('19:00');
+    expect(desdeLaQueQuedo(diaConCierre('desde', ahora))).toBe('09:00');
+    expect(desdeLaQueQuedo(diaConCierre('dia', ahora))).toBeNull();
+    expect(desdeLaQueQuedo(diaConCierre('canceladas', ahora))).toBeNull();
+  });
 
   it('la mañana y la tarde cerradas cada una por su lado son el día, también para la coach de la mañana', () => {
     const ahora = a('08:52');
