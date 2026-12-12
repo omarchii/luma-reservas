@@ -41,11 +41,11 @@ test.describe('buscar una alumna', () => {
   const RUTA = '/panel/muestrario/buscar';
 
   test.beforeEach(async ({ page }) => {
-    // Cada visita empieza sin «Hace poco»: lo que se eligió en otra prueba no sale en ésta.
+    // Cada visita empieza sin «Vinieron hace poco»: lo que se eligió en otra prueba no sale en ésta.
     await page.addInitScript((clave) => localStorage.removeItem(clave), ULTIMAS_KEY);
   });
 
-  test('vacío, elegir y luego sale en «Hace poco»', async ({ page }) => {
+  test('vacío, elegir y luego sale en «Vinieron hace poco»', async ({ page }) => {
     await visit(page, `${RUTA}?abierta=1`);
     const hoja = page.getByRole('dialog', { name: 'Buscar una alumna' });
     const campo = hoja.getByRole('searchbox', { name: '¿Para quién?' });
@@ -57,7 +57,7 @@ test.describe('buscar una alumna', () => {
     await sofia.click();
     await expect(hoja).toBeHidden();
     await page.getByRole('button', { name: 'Buscar una alumna' }).click();
-    await expect(hoja.getByRole('heading', { name: 'Hace poco' })).toBeVisible();
+    await expect(hoja.getByRole('heading', { name: 'Vinieron hace poco' })).toBeVisible();
     await expect(sofia).toBeVisible();
   });
 

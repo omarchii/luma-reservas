@@ -69,6 +69,13 @@ export function enfocarElCampo(campo: () => HTMLElement | null): () => void {
   return () => cancelAnimationFrame(cuadro);
 }
 
+/**
+ * Para la hoja que trae el paso de buscar: mientras se ve (`data-buscar`), sin el círculo del ícono arriba; el título va
+ * justo bajo la manija, al centro (bloque 10, grupo E: `b1hoja(…, '', 'b1-alta')` sin ícono, p1-linea.js:300; 85 %,
+ * inicio-clases.cjs:161-165). El ícono se le sigue pasando a la hoja: con él la `Sheet` centra el título y aparta los 36 de la ✕.
+ */
+export const SIN_ICONO_AL_BUSCAR = 'has-[[data-buscar]]:[&_[data-icono]]:hidden';
+
 /** `fecha`: el día de la clase en que se le va a reservar; bajo cada nombre, cuántas clases le quedan para ese día en lugar de su correo. */
 type PasoProps = { alElegir: (a: AlumnaElegida) => void; pie?: ReactNode; etiqueta?: string; fecha?: string };
 
@@ -94,7 +101,7 @@ export function BuscarAlumnaPaso({ alElegir, pie, etiqueta = '¿Para quién?', f
     return () => clearTimeout(t);
   }, [texto]);
   const lectura = useLectura(debeBuscar(buscada) ? `${buscada}\u0000${fecha ?? ''}\u0000${intento}` : null, () => buscarAlumnasAction(buscada, fecha));
-  // Las de «Hace poco» solo se recuerdan por su nombre: lo que les queda se pide aparte. Si no llega, se ven como antes.
+  // Las de «Vinieron hace poco» solo se recuerdan por su nombre: lo que les queda se pide aparte. Si no llega, se ven como antes.
   const ids = ultimas.map((a) => a.id);
   const deUltimas = useLectura(fecha && ids.length > 0 ? `${fecha}|${ids.join()}` : null, () => quedanAction({ ids, fecha: fecha! }));
   const conQuedan = deUltimas?.tipo === 'lista' ? ultimas.map((a) => ({ ...a, quedan: deUltimas.datos[a.id] })) : ultimas;
@@ -113,9 +120,11 @@ export function BuscarAlumnaPaso({ alElegir, pie, etiqueta = '¿Para quién?', f
   return (
     // `data-teclado`: con el teclado arriba, la hoja guarda el boleto de la clase (CuerpoHojaD33) y así quedan dos alumnas
     // a la vista a 85 %; al guardar el teclado vuelve (bloque 10, D-66: «Buscar alumna», inicio-clases.cjs:161-165).
-    <div className="flex flex-col gap-4" data-teclado={teclado ? '' : undefined} style={teclado ? { paddingBottom: teclado } : undefined}>
+    // `data-buscar`: la hoja quita su ícono mientras se ve este paso (`SIN_ICONO_AL_BUSCAR`).
+    <div className="flex flex-col gap-4" data-buscar="" data-teclado={teclado ? '' : undefined} style={teclado ? { paddingBottom: teclado } : undefined}>
       <label className="flex w-full flex-col gap-1.5">
-        <span className="text-[0.8125rem] font-medium">{etiqueta}</span>
+        {/* 13, peso 500, a 1.4 (`.c-cp>span`, libre-c.css:112; la línea de la hoja, libre-linea.css:6). */}
+        <span className="text-[0.8125rem] leading-[1.4] font-medium">{etiqueta}</span>
         <span className="relative block">
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-4 size-[1.375rem] -translate-y-1/2 text-muted-ink" strokeWidth={1.8} />
           <Input
@@ -149,7 +158,8 @@ export function ResultadosBusqueda({ estado, ultimas, alElegir, alReintentar, pi
       {estado.tipo === 'ultimas' ? (
         ultimas.length > 0 ? (
           <section className="flex flex-col gap-2">
-            <h3 className={EYEBROW_CLASS}>Hace poco</h3>
+            {/* «Vinieron hace poco» (`h3.d-et`, p1-linea.js:284). */}
+            <h3 className={EYEBROW_CLASS}>Vinieron hace poco</h3>
             <Lista alumnas={ultimas} alElegir={alElegir} />
           </section>
         ) : null
@@ -195,7 +205,7 @@ function Lista({ alumnas, alElegir }: { alumnas: (AlumnaElegida & { email?: stri
 /** La hoja alta de buscar (casi toda la pantalla en celular: el teclado no tapa la lista). */
 export function BuscarAlumna({ open, onOpenChange, titulo, alElegir, pie, etiqueta, fecha }: { open: boolean; onOpenChange: (open: boolean) => void; titulo: string } & PasoProps) {
   return (
-    <HojaD33 open={open} onOpenChange={onOpenChange} icono={<Search />} titulo={titulo} alta sinSalida botones={null}>
+    <HojaD33 open={open} onOpenChange={onOpenChange} icono={<Search />} titulo={titulo} alta sinSalida botones={null} className={SIN_ICONO_AL_BUSCAR}>
       <BuscarAlumnaPaso alElegir={alElegir} pie={pie} etiqueta={etiqueta} fecha={fecha} />
     </HojaD33>
   );

@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { cambiarPorAlumnaAction, claseAction, diaAction, quedanAction, reservarPorAlumnaAction } from '@/app/panel/clases/actions';
 import { Pista } from '@/components/kit/pista';
 import { BoletoClase } from '@/components/panel/boleto-clase';
-import { BuscarAlumnaPaso, type AlumnaElegida } from '@/components/panel/buscar-alumna';
+import { BuscarAlumnaPaso, SIN_ICONO_AL_BUSCAR, type AlumnaElegida } from '@/components/panel/buscar-alumna';
 import { FiguraLugares } from '@/components/panel/figura-lugares';
 import { Forma } from '@/components/panel/forma';
 import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, HojaD33, Pie, Tropiezo, useHojaAbierta } from '@/components/panel/hoja-d33';
@@ -141,7 +141,8 @@ export function HojaReservar({ open, onOpenChange, finalFocus, ...p }: Comun & P
     if (open) setVez((v) => v + 1);
   }
   return (
-    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} icono={<CalendarPlus />} titulo={p.cambiar ? 'Cambiarla de clase' : 'Reservar por una alumna'} sinSalida botones={null}>
+    // En el paso de buscar, sin el ícono de arriba (bloque 10, grupo E); los demás pasos se quedan con el suyo.
+    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} icono={<CalendarPlus />} titulo={p.cambiar ? 'Cambiarla de clase' : 'Reservar por una alumna'} sinSalida botones={null} className={SIN_ICONO_AL_BUSCAR}>
       <PasosReservar key={vez} {...p} cerrar={() => onOpenChange(false)} />
     </HojaD33>
   );
@@ -361,6 +362,8 @@ export function PasosReservar({
 
   return (
     <div ref={zona} role="group" aria-label={nombreDelPaso} tabIndex={-1} className="outline-none">
+      {/* Al buscar, el ícono se sigue pasando (la hoja centra el título con él), pero no se ve: `SIN_ICONO_AL_BUSCAR` lo quita
+          mientras está el paso de buscar (`data-buscar`). Quien pinte estos pasos en otra `HojaD33` le pone esa clase. */}
       <CambiaEncabezado icono={ICONO} titulo={titulo} alta={paso === 'buscar' || (paso === 'clase' && conDias)} />
       {huboIntento ? <TraeRefrescar alTener={(f) => void (refrescar.current = f)} /> : null}
       {paso === 'buscar' ? (

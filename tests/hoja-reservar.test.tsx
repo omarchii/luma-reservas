@@ -158,6 +158,8 @@ describe('la hoja de reservar', () => {
     const sin = renderToStaticMarkup(<PasosReservar dia="2026-12-09" clase={dos} permisos={permisos} cerrar={nada} entradas={vacias} />);
     expect(sin).toContain('10:00 AM');
     expect(sin).toContain('¿Para quién?');
+    // Al buscar, la hoja quita su ícono de arriba (`SIN_ICONO_AL_BUSCAR`); en los demás pasos no está la marca.
+    expect(sin).toContain('data-buscar=""');
     expect(sin).not.toContain('Es una alumna nueva');
     expect(renderToStaticMarkup(<PasosReservar dia="2026-12-09" clase={dos} permisos={permisos} cerrar={nada} entradas={conTodo} />)).toContain('Es una alumna nueva');
     // Con su entrada pero sin `alumnas.alta`, no sale (el servidor la rechazaría al final).
@@ -169,6 +171,7 @@ describe('la hoja de reservar', () => {
     expect(html).toContain('role="radiogroup"');
     expect(html.match(/role="radio"/g)).toHaveLength(3);
     expect(html).toContain('Jue 10');
+    expect(html).not.toContain('data-buscar');
   });
   it('con más de cinco días: flechas, y la de antes apagada en el primero', () => {
     const dias = Array.from({ length: 8 }, (_, i) => `2026-12-${String(9 + i).padStart(2, '0')}`);

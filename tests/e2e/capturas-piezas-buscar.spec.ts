@@ -11,9 +11,9 @@ test.use({ storageState: DUENA });
 
 const RUTA = '/panel/muestrario/buscar';
 
-test('buscar una alumna: el campo, vacío, la lista, «Hace poco» y con la letra «Más grande»', async ({ page }, info) => {
+test('buscar una alumna: el campo, vacío, la lista, «Vinieron hace poco» y con la letra «Más grande»', async ({ page }, info) => {
   test.skip(!anchosDe(info).length, 'Solo teléfono y computadora');
-  // Cada visita empieza sin «Hace poco»: lo que se eligió en el ancho anterior no sale en el siguiente.
+  // Cada visita empieza sin «Vinieron hace poco»: lo que se eligió en el ancho anterior no sale en el siguiente.
   await page.addInitScript((clave) => localStorage.removeItem(clave), ULTIMAS_KEY);
   const hoja = page.getByRole('dialog', { name: 'Buscar una alumna' });
   const campo = hoja.getByRole('searchbox', { name: '¿Para quién?' });
@@ -52,7 +52,7 @@ test('buscar una alumna: el campo, vacío, la lista, «Hace poco» y con la letr
         await expect(hoja).toBeHidden();
         const boton = page.getByRole('button', { name: 'Buscar una alumna' });
         await boton.click();
-        await expect(hoja.getByRole('heading', { name: 'Hace poco' })).toBeVisible();
+        await expect(hoja.getByRole('heading', { name: 'Vinieron hace poco' })).toBeVisible();
         await expect(sofia).toBeVisible();
         // Al cerrar, el foco regresa a lo que abrió la hoja; y se deja abierta para la foto.
         await page.keyboard.press('Escape');
