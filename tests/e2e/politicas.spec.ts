@@ -186,7 +186,7 @@ test.describe('Gerencia', () => {
     await expect(r).not.toContainText('Cambia a');
   });
 
-  test('mientras quita el cambio, − + y «No, dejarlo así» se ven igual pero no hacen nada; un cierre tardío no cierra otra hoja', async ({ page }) => {
+  test('mientras quita el cambio, − + y «No, dejarlo así» se ven igual pero no hacen nada, y la hoja no se cierra', async ({ page }) => {
     // `?programado=` (solo en pruebas): el cambio no está en la base, así que quitarlo no escribe nada.
     const dia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Cancun' }).format(new Date(Date.now() + 7 * 86_400_000));
     await visit(page, `${RUTA}?programado=${dia}`);
@@ -206,7 +206,12 @@ test.describe('Gerencia', () => {
     await expect(h.getByText('Hasta 6 horas antes', { exact: true })).toBeVisible(); // …pero no cambia el número
     await h.getByRole('button', { name: 'No, dejarlo así' }).click();
     await page.keyboard.press('Escape');
-    await expect(h).toHaveAccessibleName('¿Hasta cuándo cancela sin perderla?'); // ni se cierra
+    // Ni se cierra: sigue abierta de verdad (con su marca de abierta y sin la de cerrándose), también tras un momento.
+    await page.waitForTimeout(600);
+    await expect(h).toBeVisible();
+    await expect(h).toHaveAttribute('data-open', '');
+    await expect(h).not.toHaveAttribute('data-ending-style');
+    await expect(h).toHaveAccessibleName('¿Hasta cuándo cancela sin perderla?');
     soltar();
     await expect(page.getByText(/^Listo\. Ya no cambia el /)).toBeVisible();
     await expect(h).toBeHidden();

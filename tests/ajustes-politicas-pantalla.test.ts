@@ -154,6 +154,12 @@ describe('Políticas: cada regla tiene cómo decirse', () => {
     expect(P.NO_SE_AVISO).toBe('No se pudo avisar. Revisa tu internet y vuelve a intentar.');
   });
 
+  it('«Deshacer» solo si se escribió algo y antes no había un cambio para otro día', () => {
+    expect(P.conDeshacer({ cambio: true }, false)).toBe(true);
+    expect(P.conDeshacer({ cambio: false }, false)).toBe(false); // guardar lo mismo: no se escribió nada
+    expect(P.conDeshacer({ cambio: true }, true)).toBe(false); // borraría el cambio de antes
+  });
+
   it('el cambio guardado para otro día: el renglón, la liga y lo de después', () => {
     const r = num('cancelarHoras', 6, { titulo: 'Cancela sin perder su clase', conFecha: true, programado: { valor: 8, desde: '2026-12-18' } });
     expect(P.programadoTexto(r)).toBe('Cambia a 8 horas el 18 dic');
