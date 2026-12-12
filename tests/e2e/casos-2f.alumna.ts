@@ -67,7 +67,7 @@ async function guardarLesion(page: Page, cual: string) {
   await tuSalud.getByLabel('Cuéntanos cuál').fill(cual);
   const embarazo = tuSalud.getByRole('group', { name: '¿Estás embarazada?' });
   if ((await embarazo.locator('[aria-pressed="true"]').count()) === 0) await embarazo.getByRole('button', { name: 'No' }).click();
-  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click();
+  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
   await tuSalud.getByRole('button', { name: 'Guardar' }).click();
   await expect(aviso(page).filter({ hasText: GUARDADA })).toBeVisible();
 }
@@ -699,7 +699,7 @@ test('si el siguiente guardado falla, no se queda arriba el «Listo» del anteri
   await expect(tuSalud.getByText(/^Nos diste tu permiso el/)).toBeVisible();
   await expect(tuSalud.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ })).not.toBeChecked();
   await tuSalud.getByLabel('Cuéntanos cuál').fill('Rodilla derecha y hombro');
-  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click();
+  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
   await context.setOffline(true);
   // El «Listo» de antes sigue a la vista justo antes de guardar (si se hubiera ido solo, esta prueba no probaría nada).
   // En computadora ya se quitó al volver a abrir la ventana de Tu salud: eso es parte del arreglo.

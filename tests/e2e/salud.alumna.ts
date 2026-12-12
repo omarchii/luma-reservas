@@ -36,14 +36,22 @@ test('Tu salud: abre con lo del alta, guardarla con su permiso y borrarla', asyn
   // Se escribe sin lada, como en Mis datos: al guardar queda el número completo («+52 998 310 2244»).
   await tuSalud.getByLabel('Su celular').fill('998 310 2244');
 
-  await test.step('sin la casilla no se guarda: el aviso a 16 px de la casilla', async () => {
+  await test.step('sin la casilla no se guarda: el aviso del alta, a 10 px de la casilla', async () => {
     await tuSalud.getByRole('button', { name: 'Guardar' }).click();
-    const sinPermiso = tuSalud.getByRole('alert').filter({ hasText: 'Para guardar falta tu permiso. Márcalo y listo.' });
+    const sinPermiso = tuSalud.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' });
     await expect(sinPermiso).toBeVisible();
-    // Desde el renglón de la casilla (su padre), como en la 10d. C2: el renglón mide 44 px (`.casilla{min-height:44px}`).
+    // Desde el renglón de la casilla (su padre). En celular mide 44 (`.casilla{min-height:44px}`) y el texto ocupa dos
+    // renglones; en la ventana de computadora, el aviso cuelga de la casilla (`i-avc-*`): el renglón mide lo que su cuadro
+    // (24) o lo que su texto, si toma dos renglones.
     const renglon = tuSalud.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ }).locator('..');
-    expect(Math.round((await renglon.boundingBox())!.height)).toBe(44);
-    expect(await aireEntre(renglon, sinPermiso)).toBe(16);
+    const texto = renglon.locator('label:not([aria-hidden])');
+    const altoTexto = Math.round((await texto.boundingBox())!.height);
+    expect(Math.round((await renglon.boundingBox())!.height)).toBe(esComputadora(page) ? Math.max(24, altoTexto) : 44);
+    expect(await aireEntre(renglon, sinPermiso)).toBe(10);
+    // La liga «Aviso de privacidad», como el alta, y nunca partida en dos renglones (un renglón de 21 de alto).
+    const liga = texto.getByRole('link', { name: /Aviso de privacidad/ });
+    await expect(liga).toBeVisible();
+    expect(Math.round((await liga.boundingBox())!.height)).toBeLessThanOrEqual(22);
     expect(await aireEntre(sinPermiso, tuSalud.getByRole('button', { name: 'Guardar' }))).toBeGreaterThanOrEqual(16);
     // C3: la casilla con error lleva el borde y un aro de 1 px en tierra (`.perm.falta .casilla>i`).
     const casilla = renglon.locator('label[aria-hidden]');
@@ -55,7 +63,9 @@ test('Tu salud: abre con lo del alta, guardarla con su permiso y borrarla', asyn
   });
 
   await test.step('sin internet, el aviso bajo «Guardar» a 16 px', async () => {
-    await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click();
+    // En computadora se toca en 44 de alto aunque el renglón mida menos: 8 px arriba del texto también marca la casilla.
+    await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: esComputadora(page) ? -8 : 4 } });
+    await expect(tuSalud.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ })).toBeChecked();
     await context.setOffline(true);
     await tuSalud.getByRole('button', { name: 'Guardar' }).click();
     const error = tuSalud.locator('#salud-falla');
@@ -150,7 +160,7 @@ test('en computadora, por /cuenta/salud: guarda, el aviso se queda y el siguient
   await expect(tuSalud).toBeVisible();
   await tuSalud.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'No' }).click();
   await tuSalud.getByLabel('Su nombre').fill('Laura Martínez');
-  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click();
+  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
   await tuSalud.getByRole('button', { name: 'Guardar' }).click();
   const listo = page.getByText('Listo: guardamos lo de tu salud.');
   await expect(listo).toBeVisible();
@@ -236,7 +246,7 @@ test('sin la casilla, con el permiso ya dado: el error queda a la vista, sobre e
   await tuSalud.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
   await tuSalud.getByLabel('Su nombre').fill('Laura Martínez');
   await tuSalud.getByLabel('Su celular').fill('+1 415 555 2671');
-  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click();
+  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
   await tuSalud.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByText('Listo: guardamos lo de tu salud.')).toBeVisible();
   if (esComputadora(page)) await page.getByRole('link', { name: 'Actualizar tu salud', exact: true }).click();
@@ -249,7 +259,7 @@ test('sin la casilla, con el permiso ya dado: el error queda a la vista, sobre e
 
   const guardar = tuSalud.getByRole('button', { name: 'Guardar' });
   await guardar.click();
-  const sinPermiso = tuSalud.getByRole('alert').filter({ hasText: 'Para guardar falta tu permiso. Márcalo y listo.' });
+  const sinPermiso = tuSalud.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' });
   await expect(sinPermiso).toBeVisible();
   // Lo que tapa abajo: en la ventana, el pie fijo (el padre de «Guardar»); en la página, el borde de la pantalla.
   const tapa = async () =>
@@ -283,9 +293,53 @@ test('a 1024 × 768, sin contestar nada: el aviso de la casilla queda a 28 px de
   await expect(tuSalud.getByText(/^Borraste tus datos de salud el/)).toBeVisible();
   const guardar = tuSalud.getByRole('button', { name: 'Guardar' });
   await guardar.click();
-  const sinPermiso = tuSalud.getByRole('alert').filter({ hasText: 'Para guardar falta tu permiso. Márcalo y listo.' });
+  const sinPermiso = tuSalud.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' });
   const primero = tuSalud.getByRole('alert').filter({ hasText: /^Elige No o Sí\.$/ }).first();
   await expect(sinPermiso).toBeVisible();
   await expect.poll(async () => aireEntre(sinPermiso, guardar)).toBeGreaterThanOrEqual(28);
   expect((await primero.boundingBox())!.y).toBeGreaterThanOrEqual((await tuSalud.boundingBox())!.y);
 });
+
+// Sexta página de la 4c, puntos 3 y 15, con la corrección del usuario (2026-12-12): en celular y tableta (la página), la
+// casilla y su aviso van fuera de la tarjeta blanca, debajo de ella, alineados con su orilla y a 16 (el aire entre los
+// bloques de la página). De 768 para arriba el aviso cuelga de la casilla: renglón de 24 si el texto cabe en uno, aviso a
+// 10 y a 13 del texto.
+for (const ancho of [390, 768]) {
+  test(`Tu salud a ${ancho}: la casilla fuera de la tarjeta, con su liga, y su aviso`, async ({ page }) => {
+    test.skip(esComputadora(page), 'La página es de celular y tableta');
+    await page.setViewportSize({ width: ancho, height: ancho === 390 ? 844 : 1024 });
+    await alumnaLista(page, `salud-tarjeta-${ancho}`);
+    await visit(page, '/cuenta/salud');
+    const form = page.locator('form#tu-salud');
+    const tarjeta = form.locator('> div').first();
+    await expect(tarjeta).toContainText('¿Estás embarazada?');
+    const casilla = page.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ });
+    const renglon = casilla.locator('..');
+    // Fuera de la tarjeta: no la contiene, va 16 abajo y empieza en su misma orilla.
+    await expect(tarjeta.getByRole('checkbox')).toHaveCount(0);
+    const t = (await tarjeta.boundingBox())!;
+    const r = (await renglon.boundingBox())!;
+    expect(Math.round(r.y - (t.y + t.height))).toBe(16);
+    expect(Math.round(r.x)).toBe(Math.round(t.x));
+    await expect(renglon.getByRole('link', { name: /Aviso de privacidad/ })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Guardar' }).click();
+    const aviso = page.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' });
+    await expect(aviso).toBeVisible();
+    // El aviso también fuera de la tarjeta, bajo la casilla, a 10 de su renglón.
+    await expect(tarjeta.getByText('Marca la casilla para guardar lo de tu salud.')).toHaveCount(0);
+    expect(await aireEntre(renglon, aviso)).toBe(10);
+    const texto = renglon.locator('label:not([aria-hidden])');
+    const altoTexto = Math.round((await texto.boundingBox())!.height);
+    if (ancho === 390) {
+      expect(Math.round((await renglon.boundingBox())!.height)).toBe(44);
+    } else {
+      expect(Math.round((await renglon.boundingBox())!.height)).toBe(Math.max(24, altoTexto));
+      if (altoTexto <= 22) expect(await aireEntre(texto, aviso)).toBe(13);
+      // Se toca en 44 de alto: 8 px arriba del texto también la marca.
+      await texto.click({ position: { x: 4, y: -8 } });
+      await expect(casilla).toBeChecked();
+      await expect(aviso).toHaveCount(0);
+    }
+  });
+}

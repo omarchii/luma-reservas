@@ -1,7 +1,7 @@
 'use client';
 
 import { Cross, Heart, Smartphone } from 'lucide-react';
-import { useState, type ComponentProps, type FormEvent } from 'react';
+import { useState, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import { AConsent } from '@/components/alumna/consent';
 import { AField, AFieldError, AInput, ALabel, A_AREA } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
@@ -36,10 +36,12 @@ type Props = {
   /** Para cambiar el aire entre las preguntas: Tu salud lleva 18 px (`.f2-sf` del 2f); Conócete, los 16 de siempre. */
   className?: string;
   /**
-   * Lo que dice la casilla si toca guardar sin marcarla. Conócete, «Marca la casilla para guardar lo de tu salud.»; Tu salud
-   * trae el suyo («Para guardar falta tu permiso…»).
+   * Tu salud de la cuenta en celular y tableta: las preguntas y el contacto van en la tarjeta blanca (estas clases) y la
+   * casilla con su aviso, fuera, debajo de ella (usuario, 2026-12-12). Sin esto, todo seguido.
    */
-  permisoFalta?: string;
+  marcoClassName?: string;
+  /** Lo que va arriba de todo, dentro de la tarjeta si la hay (la fecha del permiso de Tu salud). */
+  arriba?: ReactNode;
   /** Tocó guardar y algo faltaba: ya salieron sus avisos (Tu salud baja hasta el primero si el pie lo tapa). */
   onFaltan?: () => void;
   /**
@@ -70,7 +72,7 @@ function celularCorto(v: string): boolean {
  * «No / Sí» sin nada marcado y su ícono, el contacto de emergencia y la casilla del permiso. Lo escrito aquí nunca
  * se manda a la consola (ver src/lib/alumna/health.ts).
  */
-export function ConoceteForm({ formId, initial, error, consentText, onSubmit, className, parte = 'todo', permisoFalta = CONOCETE_PERMISO_FALTA, onFaltan }: Props) {
+export function ConoceteForm({ formId, initial, error, consentText, onSubmit, className, parte = 'todo', marcoClassName, arriba, onFaltan }: Props) {
   const start = conoceteInicial(initial);
   const [hasInjury, setHasInjury] = useState<boolean | null>(start.hasInjury);
   const [injury, setInjury] = useState(start.injury);
@@ -101,7 +103,7 @@ export function ConoceteForm({ formId, initial, error, consentText, onSubmit, cl
       if (faltan.lesion || faltan.embarazo || cual || permiso) {
         setSinContestar(faltan);
         setMissing(cual);
-        setLocal(permiso ? { field: 'consent', message: permisoFalta } : null);
+        setLocal(permiso ? { field: 'consent', message: CONOCETE_PERMISO_FALTA } : null);
         const primera = faltan.lesion ? 'lesion' : cual ? null : faltan.embarazo ? 'embarazo' : null;
         if (primera) e.currentTarget.querySelector<HTMLButtonElement>(`[aria-labelledby="${formId}-${primera}"] button`)?.focus();
         else if (cual) e.currentTarget.querySelector<HTMLTextAreaElement>('textarea')?.focus();
@@ -128,20 +130,18 @@ export function ConoceteForm({ formId, initial, error, consentText, onSubmit, cl
         if (local?.field === 'consent') setLocal(null);
       }}
       error={errorOf('consent')}
-      cerca={parte === 'salud'}
-      label={parte === 'salud' ? consentText : undefined}
+      // El aviso a 10 del renglón, en el alta y en Tu salud (`h-con-*`, `i-sal-*`); en Tu salud, de 768 para arriba, cuelga
+      // de la casilla (`i-avc-*`).
+      cerca
+      cuelga={parte === 'todo'}
+      label={consentText}
     >
-      {consentText}
-      {parte === 'salud' ? (
-        <>
-          {' '}
-          {/* Nunca se parte: si no cabe junto al texto, baja entera (`i-cas-*`). */}
-          <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className={cn(aInlineLink, 'whitespace-nowrap')}>
-            Aviso de privacidad
-            {OTRA_PESTANA}
-          </a>
-        </>
-      ) : null}
+      {consentText}{' '}
+      {/* Nunca se parte: si no cabe junto al texto, baja entera (`i-cas-*`). */}
+      <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className={cn(aInlineLink, 'whitespace-nowrap')}>
+        Aviso de privacidad
+        {OTRA_PESTANA}
+      </a>
     </AConsent>
   );
 
@@ -181,8 +181,9 @@ export function ConoceteForm({ formId, initial, error, consentText, onSubmit, cl
     );
   }
 
-  return (
-    <form id={formId} onSubmit={submit} noValidate className={cn('flex flex-col gap-4', className)}>
+  const campos = (
+    <>
+      {arriba}
       <div className="flex flex-col gap-3">
         <Pregunta
           id={`${formId}-lesion`}
@@ -241,6 +242,12 @@ export function ConoceteForm({ formId, initial, error, consentText, onSubmit, cl
           </div>
         </fieldset>
       ) : null}
+    </>
+  );
+
+  return (
+    <form id={formId} onSubmit={submit} noValidate className={cn('flex flex-col gap-4', className)}>
+      {marcoClassName ? <div className={marcoClassName}>{campos}</div> : campos}
       {permiso}
       {general ? <ANotice tone="error">{general}</ANotice> : null}
     </form>

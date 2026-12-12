@@ -165,10 +165,10 @@ test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, 
   await tuSalud.getByLabel('Su nombre').fill('Laura Martínez');
   await tuSalud.getByLabel('Su celular').fill('998 310 2244');
   await tuSalud.getByRole('button', { name: 'Guardar' }).click();
-  await expect(tuSalud.getByText('Para guardar falta tu permiso. Márcalo y listo.')).toBeVisible();
+  await expect(tuSalud.getByText('Marca la casilla para guardar lo de tu salud.')).toBeVisible();
   await foto(page, 'salud-falta', !compu);
 
-  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click();
+  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
   await context.setOffline(true);
   await tuSalud.getByRole('button', { name: 'Guardar' }).click();
   await expect(tuSalud.locator('#salud-falla')).toBeVisible();
@@ -193,13 +193,13 @@ test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, 
 
   // C1: con el permiso ya dado y sin la casilla, el error se ve entero sobre el pie (la ventana baja hasta él).
   await tuSalud.getByRole('button', { name: 'Guardar' }).click();
-  const sinPermiso = tuSalud.getByRole('alert').filter({ hasText: 'Para guardar falta tu permiso. Márcalo y listo.' });
+  const sinPermiso = tuSalud.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' });
   await expect(sinPermiso).toBeVisible();
   await foto(page, 'salud-con-falta');
   const e = (await sinPermiso.boundingBox())!;
   const pie = (await tuSalud.getByRole('button', { name: 'Guardar' }).locator('..').boundingBox())!;
   console.log(`${compu ? 'computadora' : 'celular'} · C1: error de ${Math.round(e.y)} a ${Math.round(e.y + e.height)}; pie desde ${Math.round(pie.y)}; pantalla de ${page.viewportSize()!.height}`);
-  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click();
+  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos para cuidarme/).click({ position: { x: 4, y: 4 } });
 
   await tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' }).click();
   const pregunta = page.getByRole('dialog', { name: '¿Borrar tus datos de salud?' });
