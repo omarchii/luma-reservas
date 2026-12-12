@@ -244,8 +244,9 @@ function CambioCuerpo({ c, fuera, desde, paso1 }: { c: Cambiar } & Pick<CambioLu
             <AButton block disabled>
               Cambiar a esta clase
             </AButton>
-            {/* B6 (3e): la frase al centro y «Ver paquetes» debajo (`.gb-cam .ap-r`). */}
-            <div className="ap-r flex w-full flex-col items-center gap-2.5 text-center">
+            {/* B6 (3e): la frase al centro y «Ver paquetes» debajo (`.gb-cam .ap-r`), con 12 de más bajo el botón
+                (`.pie .btn+.ap-r`): 20 del botón a la frase. */}
+            <div className="ap-r mt-3 flex w-full flex-col items-center gap-2.5 text-center">
               <span className="text-sm text-(--a-txt2) [text-wrap:balance]">{fuera}</span>
               <Link href="/paquetes" className={cn(aButton({ variant: 'outline', size: 'sm' }), 'shrink-0')}>
                 Ver paquetes

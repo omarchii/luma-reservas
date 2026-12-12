@@ -499,10 +499,13 @@ test.describe('Cambiar a otra clase: fuera de su paquete y ya tarde', () => {
     const ver = p.getByRole('link', { name: 'Ver paquetes' });
     // Las dos cajas se miden en el mismo cuadro: en celular la hoja todavía sube al llegar, y medidas por separado
     // cada una sale de otro momento de la subida.
-    const [f, v] = await frase.evaluate((fr, li) => {
+    const boton = p.getByRole('button', { name: 'Cambiar a esta clase' });
+    const [f, v, b] = await frase.evaluate((fr, [li, bo]) => {
       const caja = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
-      return [caja(fr), caja(li as Element)];
-    }, await ver.elementHandle());
+      return [caja(fr), caja(li as Element), caja(bo as Element)];
+    }, [await ver.elementHandle(), await boton.elementHandle()] as const);
+    // `.pie .btn+.ap-r{margin-top:12px}` del dibujo, más los 8 entre piezas del pie: 20 del botón a la frase.
+    expect(f.y - (b.y + b.height), 'la frase a 20 del botón').toBeCloseTo(20, 0);
     expect(v.y, '«Ver paquetes» debajo de la frase').toBeGreaterThanOrEqual(f.y + f.height - 0.5);
     expect(Math.abs(v.x + v.width / 2 - (f.x + f.width / 2)), 'los dos al centro').toBeLessThan(1.5);
     expect(await frase.evaluate((el) => getComputedStyle(el).textAlign)).toBe('center');
