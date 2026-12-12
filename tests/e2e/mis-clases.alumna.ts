@@ -687,14 +687,11 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect.poll(() => avisoTarde.evaluate((a) => a.getAnimations().every((x) => x.playState === 'finished'))).toBe(true);
         const a = (await avisoTarde.boundingBox())!;
         expect(Math.round(a.height), 'un renglón').toBe(40);
-        const titulo = await page.getByRole('heading', { level: 1, name: 'Mis clases' }).evaluate((h) => {
-          const r = document.createRange();
-          r.selectNodeContents(h);
-          return r.getBoundingClientRect().top;
-        });
+        const titulo = (await page.getByRole('heading', { level: 1, name: 'Mis clases' }).boundingBox())!;
         const reservar = (await page.getByRole('link', { name: 'Reservar otra clase' }).filter({ visible: true }).boundingBox())!;
-        expect(Math.round(titulo - (a.y + a.height)), 'a 10 del título').toBe(10);
-        expect(Math.round(reservar.y - (a.y + a.height)), 'a 9 de «Reservar otra clase»').toBe(9);
+        const medidas = JSON.stringify({ aviso: a, titulo: titulo.y, reservar: reservar.y });
+        expect(Math.round(titulo.y - (a.y + a.height)), `a 10 del título ${medidas}`).toBe(10);
+        expect(Math.round(reservar.y - (a.y + a.height)), `a 9 de «Reservar otra clase» ${medidas}`).toBe(9);
       }
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect.poll(quedan).toBe(antes);
