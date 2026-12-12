@@ -3,17 +3,18 @@
 import { Bell, CalendarPlus, Heart } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from 'react';
+import { useId, useRef, useState, useTransition, type ReactNode } from 'react';
 import { alumnaPorCorreoAction, fichaAlumnaAction, paquetesParaVenderAction, recibirAlumnaAction } from '@/app/panel/alumnas/actions';
 import { claseAction } from '@/app/panel/clases/actions';
 import { ElegirPaquete } from '@/components/panel/alumnas/elegir-paquete';
 import { CorreoYaEs, DATOS_VACIOS, FilaQuien, PasoDatos, Puntitos, type AlumnaDeAlta, type DatosEscritos } from '@/components/panel/alumnas/pasos-alta';
 import { PasoPago, SinPaquetes } from '@/components/panel/alumnas/pasos-venta';
+import { useEnDuda, useFocoAlTitulo } from '@/components/panel/alumnas/use-pasos-hoja';
 import { BoletoClase } from '@/components/panel/boleto-clase';
 import { BuscarAlumnaPaso } from '@/components/panel/buscar-alumna';
 import { FiguraLugares } from '@/components/panel/figura-lugares';
 import { Forma } from '@/components/panel/forma';
-import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, HojaD33, Pie, useHojaAbierta } from '@/components/panel/hoja-d33';
+import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, HojaD33, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { FilaNueva, PasoSinClases } from '@/components/panel/piezas-reservar';
 import { useLectura } from '@/components/panel/use-lectura';
@@ -99,33 +100,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
 
   // La red se cayó al guardar (o el servidor tronó) y no se sabe qué quedó: al cerrar la hoja se vuelve a leer la clase. Si
   // la falla llega con la hoja ya cerrada, de una vez (como la 9).
-  const abierta = useHojaAbierta();
-  const sigueAbierta = useRef(abierta);
-  const montada = useRef(false);
-  const enDuda = useRef(false);
-  useLayoutEffect(() => {
-    sigueAbierta.current = abierta;
-  }, [abierta]);
-  useEffect(() => {
-    montada.current = true;
-    return () => {
-      montada.current = false;
-      if (enDuda.current) {
-        enDuda.current = false;
-        router.refresh();
-      }
-    };
-  }, [router]);
-  useEffect(() => {
-    if (!abierta && enDuda.current) {
-      enDuda.current = false;
-      router.refresh();
-    }
-  }, [abierta, router]);
-  const quedoEnDuda = () => {
-    if (montada.current && sigueAbierta.current) enDuda.current = true;
-    else router.refresh();
-  };
+  const { quedoEnDuda, seSupo } = useEnDuda(); // use-pasos-hoja.ts
 
   const studentId = quien?.tipo === 'existe' ? quien.alumna.id : null;
   const deQuien = studentId ?? 'nueva';
@@ -155,13 +130,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
 
   // Al cambiar de paso, el botón que se tocó desaparece: el foco va al título de la hoja (como la 9). Al abrir, no: ahí lo
   // pone la `Sheet`.
-  const caja = useRef<HTMLDivElement>(null);
-  const pasoAntes = useRef(visto);
-  useEffect(() => {
-    if (pasoAntes.current === visto) return;
-    pasoAntes.current = visto;
-    caja.current?.closest('[role="dialog"]')?.querySelector<HTMLElement>('h2[tabindex]')?.focus({ preventScroll: true });
-  }, [visto]);
+  const caja = useFocoAlTitulo(visto); // use-pasos-hoja.ts
 
   const ir = (a: Paso) => {
     setError(null);
@@ -240,7 +209,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
     const { vuelta: v, campo } = g;
     switch (v.tipo) {
       case 'bien':
-        enDuda.current = false; // la acción ya volvió a leer el panel (`revalidatePath`)
+        seSupo(); // la acción ya volvió a leer el panel (`revalidatePath`)
         // El del dibujo, sin el paquete (p2-linea.js:322): «Listo. Marisol quedó en el lugar 4 de las 10:00 AM.» (M9).
         avisarListo(textoListoRecibida(nombre, null, v.data.reformerNumber, clase.time));
         alTerminar?.();
@@ -249,7 +218,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
       case 'ya-quedo':
         // Ya había quedado (la respuesta de antes se perdió y luego cambió algo): se vuelve a leer la clase y se dice, sin el
         // texto del servidor, que habla de «Vender paquete» (respuesta 2 del usuario).
-        enDuda.current = false;
+        seSupo();
         router.refresh();
         avisarListo(YA_QUEDO);
         alTerminar?.();

@@ -5,9 +5,8 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useHojaAbierta } from '@/components/panel/hoja-d33';
 
 /*
- * Lo que comparten los pasos de las hojas que venden dentro de una hoja abierta (la 9, la 13 y la 14). Lo usa «Vender y
- * reservar» (14); «Alumna nueva» (9) y «Llegó sin reserva» (13) traen la misma lógica escrita adentro (se pueden pasar aquí
- * al juntar).
+ * Lo que comparten los pasos de las hojas que venden dentro de una hoja abierta: «Alumna nueva» (9), «Llegó sin reserva» (13)
+ * y «Vender y reservar» (14).
  */
 
 /**

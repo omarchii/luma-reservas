@@ -4,14 +4,15 @@ import { Heart, User, Users } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from 'react';
+import { useId, useRef, useState, useTransition, type ReactNode } from 'react';
 import { alumnaPorCorreoAction, darDeAltaAction, paquetesParaVenderAction } from '@/app/panel/alumnas/actions';
 import { Avatar } from '@/components/kit/avatar';
 import { FieldMessage } from '@/components/kit/field-message';
 import { ElegirPaquete } from '@/components/panel/alumnas/elegir-paquete';
 import { PasoPago, SinPaquetes } from '@/components/panel/alumnas/pasos-venta';
+import { useEnDuda, useFocoAlTitulo } from '@/components/panel/alumnas/use-pasos-hoja';
 import { Forma } from '@/components/panel/forma';
-import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, Pie, useHojaAbierta } from '@/components/panel/hoja-d33';
+import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { useLectura } from '@/components/panel/use-lectura';
 import { PhoneField } from '@/components/phone-field';
@@ -202,33 +203,7 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
 
   // La red se cayó al guardar (o el servidor tronó) y no se sabe qué quedó: al cerrar la hoja, o al salir de estos pasos
   // (dentro de reservar, «Regresar»), se vuelve a leer la pantalla. Si la falla llega con la hoja ya cerrada, de una vez.
-  const abierta = useHojaAbierta();
-  const sigueAbierta = useRef(abierta);
-  const montada = useRef(false);
-  const enDuda = useRef(false);
-  useLayoutEffect(() => {
-    sigueAbierta.current = abierta;
-  }, [abierta]);
-  useEffect(() => {
-    montada.current = true;
-    return () => {
-      montada.current = false;
-      if (enDuda.current) {
-        enDuda.current = false;
-        router.refresh();
-      }
-    };
-  }, [router]);
-  useEffect(() => {
-    if (!abierta && enDuda.current) {
-      enDuda.current = false;
-      router.refresh();
-    }
-  }, [abierta, router]);
-  const quedoEnDuda = () => {
-    if (montada.current && sigueAbierta.current) enDuda.current = true;
-    else router.refresh();
-  };
+  const { quedoEnDuda, seSupo } = useEnDuda(); // use-pasos-hoja.ts
 
   const lectura = useLectura(`alta|${intento}`, () => paquetesParaVenderAction(null));
   // Lo último que se leyó se queda mientras se vuelve a leer (con `pideReleer`): lo elegido y los montos no se pierden.
@@ -249,13 +224,7 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
   const punto = puntitos(pasos, visto);
   // Al cambiar de paso, el botón que se tocó desaparece: el foco va al título de la hoja (el de la `Sheet`, `tabIndex=-1`),
   // que ya dice el paso nuevo. Al abrir, no: ahí lo pone la `Sheet`.
-  const caja = useRef<HTMLDivElement>(null);
-  const pasoAntes = useRef(visto);
-  useEffect(() => {
-    if (pasoAntes.current === visto) return;
-    pasoAntes.current = visto;
-    caja.current?.closest('[role="dialog"]')?.querySelector<HTMLElement>('h2[tabindex]')?.focus({ preventScroll: true });
-  }, [visto]);
+  const caja = useFocoAlTitulo(visto); // use-pasos-hoja.ts
 
   // Manda una vez; quien la llama ya tiene `enviando` puesto (el doble toque).
   const mandarAlta = async (conPaquete: boolean) => {
@@ -264,7 +233,7 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
     const { vuelta: v, campo, mando } = g;
     switch (v.tipo) {
       case 'bien': {
-        enDuda.current = false; // la acción ya volvió a leer el panel (`revalidatePath`)
+        seSupo(); // la acción ya volvió a leer el panel (`revalidatePath`)
         const a = { id: v.data.studentId, name: mando.datos.name, lastName: mando.datos.lastName };
         if (!conReservar) avisarListo(textoListoAlta(a.name));
         alCrear(a);
@@ -273,7 +242,7 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
       case 'ya-quedo':
         // Ya había quedado: la respuesta de antes se perdió y luego cambió algo (el correo, el paquete, el reparto). Sin
         // el texto del servidor («Vuelve a abrir …», que daría otra alumna u otra venta): se vuelve a leer y se cierra.
-        enDuda.current = false;
+        seSupo();
         router.refresh();
         avisarListo(mando.paquete ? YA_QUEDO : ALTA_YA_QUEDO);
         cerrar(); // dentro de reservar, `cerrar` es `volver`: a buscar, donde ya sale ella
