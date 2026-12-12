@@ -3,6 +3,7 @@ import {
   alternarHora,
   apoyoDeDias,
   apoyoDelTurno,
+  apoyoDelTurnoEnCelular,
   baseEn,
   botonDeDias,
   botonDelTurno,
@@ -129,6 +130,26 @@ describe('el horario de siempre (C2)', () => {
     ]);
     // Nada que decir: ningún renglón (D-54).
     expect(apoyo({ diasQueSeQuedan: [], seQuedan: [], cerrados: [] })).toEqual([]);
+  });
+
+  it('en celular, un renglón: la consecuencia que más pesa, o ninguna (bloque 10, ELECCIONES-P10)', () => {
+    const conCambio: TurnoHorario = { ...LUNES_TARDE, cambios: [{ desde: '2026-12-28', horas: horas(CAMI, '18:00', '19:00') }] };
+    const e = eleccionEn(conCambio, '2026-12-21', COACHES);
+    const uno = (previa: Parameters<typeof apoyoDelTurnoEnCelular>[2]) => apoyoDelTurnoEnCelular(conCambio, e, previa, HOY);
+    const QUITA = 'También se quita el cambio que ya tenías para el lun 28.';
+    const VEN = 'El lun 14 ya lo ven las alumnas: se queda igual. Cámbialo desde Clases.';
+    const TIENE = 'La del lun 21 a las 6:00 PM ya tiene alumnas: se queda igual. Cámbiala desde Clases.';
+    const CERRADO = 'El lun 21 está cerrado: sigue cerrado y, si se vuelve a abrir, trae este horario.';
+    const clase = { classId: 'a', fecha: '2026-12-21', time: '18:00' };
+    // Sin nada que decir: ninguno (va «Hoy: José · …» bajo el título).
+    expect(apoyoDelTurnoEnCelular(LUNES_TARDE, eleccionEn(LUNES_TARDE, '2026-12-21', COACHES), null, HOY)).toBeNull();
+    // Por este orden: ya tiene alumnas, ya lo ven, está cerrado, se quita el cambio.
+    expect(uno(null)).toBe(QUITA);
+    expect(uno({ diasQueSeQuedan: [], seQuedan: [], cerrados: ['2026-12-21'] })).toBe(CERRADO);
+    expect(uno({ diasQueSeQuedan: ['2026-12-14'], seQuedan: [], cerrados: ['2026-12-21'] })).toBe(VEN);
+    expect(uno({ diasQueSeQuedan: ['2026-12-14'], seQuedan: [clase], cerrados: ['2026-12-21'] })).toBe(TIENE);
+    // En tableta y computadora, todas, en el orden de hoy.
+    expect(apoyoDelTurno(conCambio, e, { diasQueSeQuedan: ['2026-12-14'], seQuedan: [clase], cerrados: ['2026-12-21'] }, HOY)).toEqual([QUITA, VEN, TIENE, CERRADO]);
   });
 
   it('el «Listo» (p3-linea.js:139)', () => {

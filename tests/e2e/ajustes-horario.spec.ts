@@ -296,16 +296,18 @@ test.describe('el horario de siempre · Gerencia', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
-  test('cuántos días ven las alumnas: el número y hasta cuándo, sin guardar', async ({ page }) => {
+  test('cuántos días ven las alumnas: el número y hasta cuándo, sin guardar', async ({ page }, info) => {
     await visit(page, RUTA);
     await page.getByRole('button', { name: 'Las alumnas ven 7 días' }).click();
     const hoja = page.getByRole('dialog', { name: '¿Cuántos días ven las alumnas?' });
     await expect(hoja.getByText('7 días', { exact: true })).toBeVisible();
-    await expect(hoja.getByText('Como está hoy')).toBeVisible();
+    // El gris bajo el número, solo desde 600: en celular, un renglón de apoyo como máximo (bloque 10, ELECCIONES-P10).
+    const gris = info.project.name === 'telefono' ? 'toBeHidden' : 'toBeVisible';
+    await expect(hoja.getByText('Como está hoy'))[gris]();
     await expect(hoja.getByRole('button', { name: 'Cambia el número primero' })).toBeDisabled();
     await hoja.getByRole('button', { name: 'Más' }).click();
     await expect(hoja.getByText('8 días', { exact: true })).toBeVisible();
-    await expect(hoja.getByText('Hoy: 7 días')).toBeVisible();
+    await expect(hoja.getByText('Hoy: 7 días'))[gris]();
     await expect(hoja.getByText(/^Con 8 días, reservan hasta el /)).toBeVisible();
     await expect(hoja.getByRole('button', { name: 'Dejarlo en 8 días' })).toBeEnabled();
     await hoja.getByRole('button', { name: 'Menos' }).click();

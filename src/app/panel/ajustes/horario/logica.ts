@@ -146,24 +146,48 @@ export const cambioGuardado = (t: TurnoHorario, hoy: string): string | null => (
  * quedan como están, con fecha y hora, y que se cambian desde Clases; los días cerrados. Sin número de alumnas ni aviso.
  * Si guardar solo quita un cambio, ya lo dice el botón; si quita varios, las fechas van aquí.
  */
-export function apoyoDelTurno(t: TurnoHorario, e: Eleccion, previa: Pick<VistaPrevia, 'seQuedan' | 'diasQueSeQuedan' | 'cerrados'> | null, hoy: string): string[] {
-  const out: string[] = [];
+export function apoyoDelTurno(t: TurnoHorario, e: Eleccion, previa: PreviaDelTurno | null, hoy: string): string[] {
+  return consecuenciasDelTurno(t, e, previa, hoy).map((c) => c.texto);
+}
+
+type PreviaDelTurno = Pick<VistaPrevia, 'seQuedan' | 'diasQueSeQuedan' | 'cerrados'>;
+type Consecuencia = { tipo: 'seQuitaElCambio' | 'yaLoVen' | 'yaTieneAlumnas' | 'estaCerrado'; texto: string };
+
+/** Lo que trae guardar, en el orden de la hoja en tableta y computadora (el de hoy). */
+function consecuenciasDelTurno(t: TurnoHorario, e: Eleccion, previa: PreviaDelTurno | null, hoy: string): Consecuencia[] {
+  const out: Consecuencia[] = [];
   const quitan = cambiosQueSeQuitan(t, e.desde).map((c) => c.desde);
-  if (quitan.length === 1 && !soloQuitaCambios(t, e)) out.push(`También se quita el cambio que ya tenías para ${conLos(quitan, hoy)}.`);
-  if (quitan.length > 1) out.push(`También se quitan los cambios que ya tenías para ${conLos(quitan, hoy)}.`);
+  if (quitan.length === 1 && !soloQuitaCambios(t, e)) out.push({ tipo: 'seQuitaElCambio', texto: `También se quita el cambio que ya tenías para ${conLos(quitan, hoy)}.` });
+  if (quitan.length > 1) out.push({ tipo: 'seQuitaElCambio', texto: `También se quitan los cambios que ya tenías para ${conLos(quitan, hoy)}.` });
   if (!previa) return out;
   const dias = previa.diasQueSeQuedan;
-  if (dias.length === 1) out.push(`${mayuscula(conLos(dias, hoy))} ya lo ven las alumnas: se queda igual. Cámbialo desde Clases.`);
-  if (dias.length > 1) out.push(`${mayuscula(conLos(dias, hoy))} ya los ven las alumnas: se quedan igual. Cámbialos desde Clases.`);
+  if (dias.length === 1) out.push({ tipo: 'yaLoVen', texto: `${mayuscula(conLos(dias, hoy))} ya lo ven las alumnas: se queda igual. Cámbialo desde Clases.` });
+  if (dias.length > 1) out.push({ tipo: 'yaLoVen', texto: `${mayuscula(conLos(dias, hoy))} ya los ven las alumnas: se quedan igual. Cámbialos desde Clases.` });
   const cs = previa.seQuedan.slice(0, 3).map((c) => `del ${enFrase(c.fecha, hoy)} a ${laHora(c.time)}`);
   const mas = previa.seQuedan.length - cs.length;
   const lista = mas > 0 ? `${cs.join(', ')} y ${mas} más` : joinEs(cs);
-  if (previa.seQuedan.length === 1) out.push(`La ${lista} ya tiene alumnas: se queda igual. Cámbiala desde Clases.`);
-  if (previa.seQuedan.length > 1) out.push(`Las ${lista} ya tienen alumnas: se quedan igual. Cámbialas desde Clases.`);
+  if (previa.seQuedan.length === 1) out.push({ tipo: 'yaTieneAlumnas', texto: `La ${lista} ya tiene alumnas: se queda igual. Cámbiala desde Clases.` });
+  if (previa.seQuedan.length > 1) out.push({ tipo: 'yaTieneAlumnas', texto: `Las ${lista} ya tienen alumnas: se quedan igual. Cámbialas desde Clases.` });
   const cerrados = previa.cerrados;
-  if (cerrados.length === 1) out.push(`${mayuscula(conLos(cerrados, hoy))} está cerrado: sigue cerrado y, si se vuelve a abrir, trae este horario.`);
-  if (cerrados.length > 1) out.push(`${mayuscula(conLos(cerrados, hoy))} están cerrados: siguen cerrados y, si se vuelven a abrir, traen este horario.`);
+  if (cerrados.length === 1) out.push({ tipo: 'estaCerrado', texto: `${mayuscula(conLos(cerrados, hoy))} está cerrado: sigue cerrado y, si se vuelve a abrir, trae este horario.` });
+  if (cerrados.length > 1) out.push({ tipo: 'estaCerrado', texto: `${mayuscula(conLos(cerrados, hoy))} están cerrados: siguen cerrados y, si se vuelven a abrir, traen este horario.` });
   return out;
+}
+
+/** Con varias a la vez, en celular gana la que más pesa (bloque 10, ELECCIONES-P10 «Hoja por hoja»; `turno.pro`, def/ajustes.cjs). */
+const PESO_EN_CELULAR: readonly Consecuencia['tipo'][] = ['yaTieneAlumnas', 'yaLoVen', 'estaCerrado', 'seQuitaElCambio'];
+
+/**
+ * El renglón de la hoja del turno en celular (un renglón de apoyo como máximo, D-64 y D-66): la consecuencia que más pesa,
+ * o `null` si guardar no trae ninguna (entonces va «Hoy: José · …» bajo el título).
+ */
+export function apoyoDelTurnoEnCelular(t: TurnoHorario, e: Eleccion, previa: PreviaDelTurno | null, hoy: string): string | null {
+  const todas = consecuenciasDelTurno(t, e, previa, hoy);
+  for (const tipo of PESO_EN_CELULAR) {
+    const c = todas.find((x) => x.tipo === tipo);
+    if (c) return c.texto;
+  }
+  return null;
 }
 
 /** El «Listo» al guardar un turno (p3-linea.js:139). */

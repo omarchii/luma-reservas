@@ -101,7 +101,7 @@ export function Sheet({ open, onOpenChange, title, eyebrow, description, childre
             <div className={cn('min-w-0 flex-1 pt-1.5', icon && 'flex flex-col items-center text-center', sinSalida && (icon ? 'px-9' : 'pr-9'))}>
               {/* Círculo de 56 con ícono de 26 en tierra (trazo 1.6); 12 hasta el título (16 de la hoja menos 4). */}
               {icon ? (
-                <span aria-hidden className="mb-3 grid size-14 place-items-center rounded-full bg-surface text-em shadow-card [&_svg]:size-[1.625rem] [&_svg]:stroke-[1.6]">
+                <span aria-hidden data-icono="" className="mb-3 grid size-14 place-items-center rounded-full bg-surface text-em shadow-card [&_svg]:size-[1.625rem] [&_svg]:stroke-[1.6]">
                   {icon}
                 </span>
               ) : null}

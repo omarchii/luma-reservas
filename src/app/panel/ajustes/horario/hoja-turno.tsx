@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import type { CoachView } from '@/lib/alumna/horario';
 import type { TurnoHorario } from '@/lib/equipo/horario';
 import { brinco, conDetalle, intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
+import { useVentana } from '@/lib/use-ventana';
 import { cn } from '@/lib/utils';
 import { guardarHorarioAction, vistaPreviaHorarioAction } from '../actions';
 import {
@@ -21,6 +22,7 @@ import {
   EN_EL_TURNO,
   alternarHora,
   apoyoDelTurno,
+  apoyoDelTurnoEnCelular,
   botonDelTurno,
   conFecha,
   eleccionEn,
@@ -89,6 +91,13 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, hoy, open, onO
   const datos = previa?.tipo === 'lista' ? previa.datos : null;
   // Lo que impide guardar: el encime con las clases ya creadas (`choque`) o un error de la entrada que dice qué pasó.
   const impide = datos?.choque ?? (previa?.tipo === 'error' && conDetalle(previa.mensaje) ? previa.mensaje : null);
+  // En celular, un renglón de apoyo como máximo (D-64 y D-66; `turno.pro`, def/ajustes.cjs del bloque 10): sin consecuencia,
+  // «Hoy: José · …» bajo el título; con una, ella abajo, junto al botón, y el de arriba se quita; con error, el error solo.
+  // En tableta y computadora, los textos de hoy. `null` antes de saberlo: como celular (`HojaD33`).
+  const enCelular = useVentana() !== true;
+  const apoyo = enCelular ? [apoyoDelTurnoEnCelular(turno, eleccion, datos, hoy)].filter((t) => t !== null) : apoyoDelTurno(turno, eleccion, datos, hoy);
+  const fallo = error ?? impide;
+  const verHoy = !enCelular || (apoyo.length === 0 && !fallo);
   const cambiar = (e: Eleccion) => {
     setEleccion(e);
     setError(null);
@@ -124,14 +133,16 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, hoy, open, onO
       onOpenChange={(o) => (o || !guardando) && onOpenChange(o)}
       icono={<Calendar />}
       titulo={`${DIAS[turno.weekday]} ${EN_EL_TURNO[turno.turno]}`}
-      bajoTitulo={hoyDelTurno(turno, coaches)}
-      className="lg:w-[min(32.5rem,calc(100vw-2.5rem))]"
-      apoyo={apoyoDelTurno(turno, eleccion, datos, hoy).map((t) => (
+      bajoTitulo={verHoy ? hoyDelTurno(turno, coaches) : undefined}
+      // 520 desde 600, como la ventana de computadora (`.b3-hh`, tableta.css:11; D-66). En celular con «Más grande» sale el
+      // ícono de arriba (ELECCIONES-P10, «Hoja por hoja»): el círculo de la `Sheet` lleva `data-icono`.
+      className="ventana:w-[min(32.5rem,calc(100vw-2.5rem))] max-ventana:[[data-letra=mas-grande]_&]:[&_[data-icono]]:hidden"
+      apoyo={apoyo.map((t) => (
         <Pie key={t} icono={<Calendar />}>
           {t}
         </Pie>
       ))}
-      error={error ?? impide}
+      error={fallo}
       botones={
         <BotonesHoja
           principal={
@@ -214,8 +225,9 @@ export function HojaTurno({ turno: deLaPagina, opciones, coaches, hoy, open, onO
           value={eleccion.desde}
           onChange={(desde) => cambiar(conFecha(turno, eleccion, desde, coaches))}
           labelledBy={idDesde}
-          // En tableta no se estira de lado a lado: lo que mide en un celular de 390, al centro (.b1-seg, p1-linea.css:47).
-          className="max-w-[21.375rem] self-center lg:max-w-full"
+          // En celular no se estira de lado a lado: lo que mide en uno de 390, al centro (.b1-seg, p1-linea.css:47). Desde 600, en la
+          // ventana de 520, a lo ancho como en computadora (D-66).
+          className="max-w-[21.375rem] self-center ventana:max-w-full"
         />
       </div>
     </HojaD33>
