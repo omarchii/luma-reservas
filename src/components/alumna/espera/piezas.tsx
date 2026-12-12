@@ -144,6 +144,7 @@ export function SinClaseLinea({
   id,
   como = 'p',
   onVerPaquetes,
+  href = '/paquetes',
   className,
 }: {
   usa: string;
@@ -152,6 +153,8 @@ export function SinClaseLinea({
   id?: string;
   como?: 'p' | 'li';
   onVerPaquetes?: () => void;
+  /** A dónde lleva «Ver paquetes»: desde Mis clases, con su `?de=` (B9). */
+  href?: string;
   className?: string;
 }) {
   const Tag = como;
@@ -164,7 +167,7 @@ export function SinClaseLinea({
           <>
             {' '}
             {/* En computadora va subrayada (mas-2e.css:28, revisión de G23); en celular y tableta, sin línea como las demás (D-61). */}
-            <Link href="/paquetes" onClick={onVerPaquetes} className={cn(aInlineLink, 'lg:underline')}>
+            <Link href={href} onClick={onVerPaquetes} className={cn(aInlineLink, 'lg:underline')}>
               Ver paquetes
             </Link>
           </>

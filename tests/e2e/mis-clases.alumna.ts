@@ -388,7 +388,10 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(p.getByRole('button', { name: `Reformer ${d.ocupadoNumero}, se acaba de ocupar` })).toBeVisible();
       const quedo = p.getByRole('button', { name: /^Me quedo con el \d+$/ });
       await expect(quedo).toBeVisible();
-      await expect(p.getByText(/^Tu clase ya es .+ a las \d+:\d\d [AP]M$/)).toBeVisible();
+      // B6 (3e): sin el renglón de apoyo «Tu clase ya es…» (el error va solo), y el aviso al centro, sin sus dos líneas.
+      await expect(p.getByText(/^Tu clase ya es /)).toHaveCount(0);
+      const avisoGanado = p.getByRole('alert').filter({ hasText: `Alguien acaba de tomar el lugar ${d.ocupadoNumero}.` });
+      expect(await avisoGanado.evaluate((el) => { const s = getComputedStyle(el); return [s.textAlign, s.justifyContent, s.borderTopWidth, s.borderBottomWidth, s.paddingTop]; })).toEqual(['center', 'center', '0px', '0px', '0px']);
       // La acción vuelve a pedir la página: sigue aquí, no la manda a Mis clases a media pantalla.
       await page.waitForLoadState('networkidle');
       await expect(page).toHaveURL(new RegExp(`${d.ganar}$`));
@@ -425,6 +428,8 @@ for (const [proyecto, ancho] of ANCHOS) {
         await p.getByRole('button', { name: /^Cambiar a esta clase · lugar \d+$/ }).click();
         await expect(p.getByText('Alguien tomó el último lugar y la clase se llenó.')).toBeVisible();
         await expect(p.getByText(/^Sigues en tu clase del \S+ \d+\.$/)).toBeVisible();
+        // B6 (3e): el aviso al centro, sin sus dos líneas ni su relleno.
+        expect(await p.getByRole('alert').filter({ hasText: 'Alguien tomó el último lugar' }).evaluate((el) => { const s = getComputedStyle(el); return [s.textAlign, s.borderTopWidth, s.paddingTop]; })).toEqual(['center', '0px', '0px']);
         await expect(p.getByRole('group', { name: 'Elige tu reformer' }).getByRole('button', { name: /, libre$/ })).toHaveCount(0);
         const elegir = p.getByRole('link', { name: 'Elegir otra clase' });
         await expect(elegir).toHaveAttribute('href', paso1);
@@ -489,6 +494,18 @@ test.describe('Cambiar a otra clase: fuera de su paquete y ya tarde', () => {
     await expect(p.getByText('Esa clase queda fuera de tu paquete: vence antes de ese día.')).toBeVisible();
     await expect(p.getByRole('button', { name: 'Cambiar a esta clase' })).toBeDisabled();
     await expect(p.getByRole('link', { name: 'Ver paquetes' })).toHaveAttribute('href', '/paquetes');
+    // B6 (3e): la frase al centro y «Ver paquetes» debajo, al centro.
+    const frase = p.getByText('Esa clase queda fuera de tu paquete: vence antes de ese día.');
+    const ver = p.getByRole('link', { name: 'Ver paquetes' });
+    // Las dos cajas se miden en el mismo cuadro: en celular la hoja todavía sube al llegar, y medidas por separado
+    // cada una sale de otro momento de la subida.
+    const [f, v] = await frase.evaluate((fr, li) => {
+      const caja = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
+      return [caja(fr), caja(li as Element)];
+    }, await ver.elementHandle());
+    expect(v.y, '«Ver paquetes» debajo de la frase').toBeGreaterThanOrEqual(f.y + f.height - 0.5);
+    expect(Math.abs(v.x + v.width / 2 - (f.x + f.width / 2)), 'los dos al centro').toBeLessThan(1.5);
+    expect(await frase.evaluate((el) => getComputedStyle(el).textAlign)).toBe('center');
     await revisarAccesibilidad(page);
   });
 

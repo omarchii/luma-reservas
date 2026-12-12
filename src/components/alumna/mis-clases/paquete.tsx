@@ -11,7 +11,7 @@ import { Infinito } from '@/components/alumna/paquetes/boleto';
 import { aTextLink } from '@/components/alumna/text-link';
 import { Spinner } from '@/components/publish/spinner';
 import { RETIRADA_TOAST } from '@/lib/alumna/mis-clases-textos';
-import type { PaqueteVista, PausaAccion } from '@/lib/alumna/mis-clases-vista';
+import { PAQUETES_DESDE_MIS, type PaqueteVista, type PausaAccion } from '@/lib/alumna/mis-clases-vista';
 import { cn } from '@/lib/utils';
 
 /*
@@ -292,7 +292,7 @@ export function PaqueteCelular({ v, onAviso }: { v: PaqueteVista; /** Con `null`
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5">
           {v.urge ? <Urge texto={v.urge} /> : null}
           {v.verPaquetes ? (
-            <Link href="/paquetes" className={cn(aButton({ size: 'sm' }), XS)}>
+            <Link href={PAQUETES_DESDE_MIS} className={cn(aButton({ size: 'sm' }), XS)}>
               Ver paquetes
             </Link>
           ) : null}
@@ -391,7 +391,7 @@ export function PaqueteColumna({ v, onAviso }: { v: PaqueteVista; /** Con `null`
         {hayPie ? (
           <div className="flex flex-wrap gap-px border-t border-(--a-hair) bg-(--a-hair) bg-clip-padding">
             {v.verPaquetes ? (
-              <Link href="/paquetes" className={CELDA}>
+              <Link href={PAQUETES_DESDE_MIS} className={CELDA}>
                 {/* Con las de la pausa al lado no cabe: se queda la palabra. */}
                 {v.acciones.length === 0 ? <Ticket aria-hidden className="size-4 shrink-0" strokeWidth={1.7} /> : null}
                 Ver paquetes

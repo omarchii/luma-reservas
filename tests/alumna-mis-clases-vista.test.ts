@@ -284,8 +284,8 @@ describe('sin clases reservadas', () => {
     expect(vacio(mis({}), HOY)).toEqual({ texto: 'Aún no tienes clases reservadas.', icono: 'cal', accion: { label: 'Ver el horario', href: '/' } });
     // En pausa ya puede reservar los días de después: el día y «Ver el horario» (decidido por el usuario el 2026-12-05).
     expect(vacio(mis({ paquetes: [paq({ pausa: enPausa })] }), HOY)).toEqual({ texto: 'No tienes clases reservadas. Puedes reservar desde el domingo 6.', icono: 'cal', accion: { label: 'Ver el horario', href: '/' } });
-    expect(vacio(mis({ sinPaquete: 'nunca', paquetes: [] }), HOY)).toEqual({ texto: 'Todavía no tienes paquete ni clases reservadas.', icono: 'boleto', accion: { label: 'Ver paquetes', href: '/paquetes' } });
-    expect(vacio(mis({ sinPaquete: 'vencido', vencio: '2026-11-30', paquetes: [] }), HOY)).toEqual({ texto: 'Tu paquete venció el 30 de noviembre.', icono: 'boleto', accion: { label: 'Ver paquetes', href: '/paquetes' } });
+    expect(vacio(mis({ sinPaquete: 'nunca', paquetes: [] }), HOY)).toEqual({ texto: 'Todavía no tienes paquete ni clases reservadas.', icono: 'boleto', accion: { label: 'Ver paquetes', href: '/paquetes?de=mis-clases' } });
+    expect(vacio(mis({ sinPaquete: 'vencido', vencio: '2026-11-30', paquetes: [] }), HOY)).toEqual({ texto: 'Tu paquete venció el 30 de noviembre.', icono: 'boleto', accion: { label: 'Ver paquetes', href: '/paquetes?de=mis-clases' } });
   });
 
   it('en pausa: «desde mañana, …» si vuelve mañana; con dos en pausa, el que vuelve primero; sin clases, lo de siempre', () => {
@@ -404,5 +404,16 @@ describe('claseDe', () => {
     expect(claseDe('2026-12-08', '2026-12-08', '07:00')).toBe('tu clase de hoy, martes 8 a las 7:00 AM');
     expect(claseDe('2026-12-09', '2026-12-08', '18:30')).toBe('tu clase de mañana, miércoles 9 a las 6:30 PM');
     expect(claseDe('2026-12-10', '2026-12-08', '13:00')).toBe('tu clase del jueves 10 a la 1:00 PM');
+  });
+});
+
+describe('Paquetes desde Mis clases (B9)', () => {
+  it('la liga lleva de dónde viene, para que Paquetes enseñe la flecha que regresa', async () => {
+    const { PAQUETES_DESDE_MIS, vieneDeMisClases } = await import('@/lib/alumna/mis-clases-vista');
+    expect(PAQUETES_DESDE_MIS).toBe('/paquetes?de=mis-clases');
+    expect(vieneDeMisClases('mis-clases')).toBe(true);
+    expect(vieneDeMisClases(undefined)).toBe(false);
+    expect(vieneDeMisClases(['mis-clases', 'x'])).toBe(false);
+    expect(vieneDeMisClases('cuenta')).toBe(false);
   });
 });

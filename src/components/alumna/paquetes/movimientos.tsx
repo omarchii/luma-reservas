@@ -113,14 +113,14 @@ function Grupo({ g }: { g: GrupoMov }) {
  * «Ver movimientos» (F4): hoja que sube en celular, ventana de 560 px en computadora (`ASheet` ya hace las dos).
  * Se cierra de regreso a Paquetes. El 3 cambia «Recibiste» por «Compraste» y agrega el precio (lo escribe `movimientos.ts`).
  */
-export function VerMovimientos({ resumen, grupos }: { resumen: string; grupos: GrupoMov[] }) {
+export function VerMovimientos({ resumen, grupos, volver = '/paquetes' }: { resumen: string; grupos: GrupoMov[]; /** A dónde regresa al cerrar: Paquetes, con su `?de=` si llegó desde Mis clases (B9). */ volver?: string }) {
   const router = useRouter();
   // La hoja se monta por la dirección, sin botón propio: al cerrar, el foco regresa al enlace que la abrió.
   useEffect(() => {
     const quien = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     return () => quien?.focus();
   }, []);
-  const cerrar = () => router.replace('/paquetes', { scroll: false });
+  const cerrar = () => router.replace(volver, { scroll: false });
   return (
     <ASheet open onClose={cerrar} size="lg">
       <ASheetHeader compact step={<p className={ET}>Tu paquete</p>} title="Tus movimientos." lead={resumen} />

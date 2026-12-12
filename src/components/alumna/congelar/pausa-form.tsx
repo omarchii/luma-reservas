@@ -276,7 +276,8 @@ export function PausaForm({
   );
 
   return (
-    <div className="flex flex-col gap-4 lg:max-w-[920px]">
+    // B4 (3e): desde 1440, al centro de la página, con su título (`congelar-vista.tsx`).
+    <div className="flex flex-col gap-4 lg:max-w-[920px] min-[1440px]:mx-auto min-[1440px]:w-full">
       <section aria-labelledby={motivoId} className={TARJETA}>
         <h2 id={motivoId} className={H2}>
           <Nu n={1} />

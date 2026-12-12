@@ -233,6 +233,31 @@ for (const [proyecto, ancho] of ANCHOS) {
       }
     });
 
+    // B4 (3e): desde 1440 el formulario (920 px como máximo) y su título van al centro de la página; a 1280, a la izquierda.
+    test('a 1440 el formulario va al centro; a 1280, a la izquierda', async ({ page }, info) => {
+      suAncho(info.project.name);
+      test.skip(!esComputadora(page), 'Solo en computadora');
+      for (const width of [1440, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await visit(page, '/congelar');
+        const m = await page.getByRole('heading', { level: 1, name: 'Congela tu paquete' }).evaluate((h) => {
+          const fila = h.parentElement!.parentElement!;
+          const forma = fila.nextElementSibling!;
+          const col = fila.parentElement!.parentElement!;
+          const s = getComputedStyle(col);
+          const c = col.getBoundingClientRect();
+          const [izq, der] = [c.left + parseFloat(s.paddingLeft), c.right - parseFloat(s.paddingRight)];
+          const caja = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left - izq, sobra: der - r.right, ancho: r.width }; };
+          return { fila: caja(fila), forma: caja(forma) };
+        });
+        for (const [que, q] of Object.entries(m)) {
+          expect(q.ancho, `${que} a ${width}`).toBeLessThanOrEqual(920);
+          if (width === 1440) expect(Math.abs(q.x - q.sobra), `${que} al centro a 1440`).toBeLessThanOrEqual(1);
+          else expect(q.x, `${que} a la izquierda a 1280`).toBeCloseTo(0, 0);
+        }
+      }
+    });
+
     test('mandarla: «Solicitud enviada.» con sus datos; retirarla: el aviso y el formulario otra vez', async ({ page }, info) => {
       suAncho(info.project.name);
       const d = datos();
@@ -382,6 +407,16 @@ for (const [cuenta, titulo, accion] of ESTADOS) {
       if (cuenta === 'nosepudo') {
         await expect(page.getByText('El equipo te escribió: «Esas fechas ya están muy cerca. Pide otras y con gusto.»')).toBeVisible();
         await expect(page.getByRole('link', { name: 'Escríbenos' })).toHaveAttribute('href', '/cuenta/escribenos');
+        // B6 (3e): todo el bloque (ícono, título, texto y botones) al centro de la pantalla, también a lo alto; los botones
+        // ya no van pegados abajo (24 px bajo el texto).
+        const bloque = await page.getByRole('heading', { level: 1, name: titulo }).evaluate((h) => {
+          const caja = h.parentElement!.parentElement!;
+          const [a, z] = [caja.firstElementChild!.getBoundingClientRect(), caja.lastElementChild!.getBoundingClientRect()];
+          const texto = h.parentElement!.getBoundingClientRect();
+          return { centro: (a.top + z.bottom) / 2, alto: window.innerHeight, aire: z.top - texto.bottom };
+        });
+        expect(Math.abs(bloque.centro - bloque.alto / 2), `al centro a lo alto (${bloque.centro} de ${bloque.alto})`).toBeLessThan(esComputadora(page) ? 60 : 30);
+        expect(bloque.aire, 'los botones a 24 px del texto').toBeCloseTo(24, 0);
         // Solo cambia la pantalla: pedir otras fechas no le avisa nada al servidor.
         await page.getByRole('button', { name: 'Pedir otras fechas' }).click();
         await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();

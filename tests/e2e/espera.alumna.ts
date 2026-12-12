@@ -220,6 +220,21 @@ for (const [proyecto, ancho] of ANCHOS) {
     });
 
     // Va al final: «Salir» saca una fila y luego las demás, hasta la última (Elena se queda sin filas).
+    // C2 (3e): en celular el error va solo; mientras una fila trae su aviso de fallo, no sale «Te avisamos si se libera…».
+    // La acción se corta antes de llegar (sin internet): no saca a nadie de la lista.
+    test('Mis clases en celular: si «Salir» falla, el error va solo, sin el renglón de apoyo', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto || ancho !== 'cel', 'El renglón de apoyo solo está en celular');
+      await visit(page, '/mis-clases');
+      const apoyo = page.getByText('Te avisamos si se libera un lugar. Anotarte no usa clases.');
+      await expect(apoyo).toBeVisible();
+      await page.route('**/*', (route) => (route.request().method() === 'POST' && route.request().headers()['next-action'] !== undefined ? route.abort('internetdisconnected') : route.fallback()));
+      await page.getByRole('button', { name: /^Salir de la lista de espera/ }).filter({ visible: true }).first().click();
+      const fallo = page.getByRole('region', { name: 'Lista de espera' }).getByRole('alert');
+      await expect(fallo).toHaveText('No pudimos sacarte de la lista. Revisa tu internet e inténtalo otra vez.');
+      await expect(apoyo).toBeHidden();
+      await page.unrouteAll();
+    });
+
     test('Mis clases: sus filas están en «Lista de espera» y «Salir» la saca; con la última, el foco va al título de la página', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       await visit(page, '/mis-clases');
@@ -278,6 +293,18 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(page.getByRole('button', { name: /^Tomar mi lugar/ }).filter({ visible: true })).toHaveCount(2);
       await expect(page.getByRole('button', { name: /^No lo quiero/ }).filter({ visible: true })).toHaveCount(2);
+      // D-63: ya no es otra tarjeta blanca. Sin fondo ni sombra, con la línea fina tierra al 45 % y el letrero en tierra;
+      // en celular, la clase en un renglón chico con foto de 48 («Hoy · 7:00 PM»).
+      const tarjeta = page.getByRole('article', { name: /^Se liberó tu lugar/ }).filter({ visible: true }).first();
+      const look = await tarjeta.evaluate((a) => {
+        const s = getComputedStyle(a);
+        return { fondo: s.backgroundColor, linea: s.boxShadow, letrero: getComputedStyle(a.querySelector('h2')!).color, foto: a.querySelector('[aria-hidden].bg-\\(--a-sand\\)')?.getBoundingClientRect().width };
+      });
+      expect(look.fondo).toBe('rgba(0, 0, 0, 0)');
+      expect(look.linea).toMatch(/inset/);
+      expect(look.letrero).toBe('rgb(156, 84, 73)');
+      expect(look.foto).toBe(48);
+      if (ancho === 'cel') await expect(tarjeta.getByText(/^(Hoy|[A-Z][a-zé]{2} \d+) · \d+:\d\d [AP]M$/)).toBeVisible();
     });
 
     test('sale al abrir la app, con «1 de 2»; la ✕ deja el aviso que flota en el horario', async ({ page }, info) => {
@@ -644,6 +671,23 @@ for (const [proyecto, ancho] of ANCHOS) {
         const b = (await boleto.boundingBox())!;
         const t = (await tomar.boundingBox())!;
         const n = (await no.boundingBox())!;
+        // C2 (3e): con menos de 640 px de boleto, «Hoy 30» baja a su renglón y el punto se quita; con más, un renglón.
+        const titulo = boleto.locator('h2');
+        // Se cuentan los renglones del texto, nodo por nodo: un rango sobre todo el título también trae la caja del
+        // `<span>` que baja como bloque, cuya orilla queda 1.5 px arriba de su letra (renglón de 18 con letra de 12) y
+        // se contaba como un renglón más.
+        const renglones = await titulo.evaluate((h) => {
+          const arriba = new Set<number>();
+          const nodos = document.createTreeWalker(h, NodeFilter.SHOW_TEXT);
+          for (let n = nodos.nextNode(); n; n = nodos.nextNode()) {
+            const r = document.createRange();
+            r.selectNodeContents(n);
+            for (const q of r.getClientRects()) if (q.width > 0) arriba.add(Math.round(q.top));
+          }
+          return arriba.size;
+        });
+        const punto = await titulo.locator('span').nth(1).isVisible();
+        expect([renglones, punto], `el letrero a ${width} (boleto de ${b.width})`).toEqual(b.width < 640 ? [2, false] : [1, true]);
         if (b.width < 580) {
           expect(n.y, `debajo a ${width}`).toBeGreaterThanOrEqual(t.y + t.height - 0.5);
           expect(Math.abs(n.x + n.width / 2 - (t.x + t.width / 2)), `al centro a ${width}`).toBeLessThan(1);
@@ -780,7 +824,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(tomarSin).toBeFocused();
       await expect(tomarSin).not.toHaveAttribute('aria-busy');
       if (!esComputadora(page)) {
-        await expect(renglon.getByRole('link', { name: 'Ver paquetes' })).toHaveAttribute('href', '/paquetes');
+        await expect(renglon.getByRole('link', { name: 'Ver paquetes' })).toHaveAttribute('href', '/paquetes?de=mis-clases');
         return;
       }
       await expect(boleto.getByRole('link', { name: 'Ver paquetes' })).toHaveCount(0);
@@ -854,6 +898,10 @@ for (const [proyecto, ancho] of ANCHOS) {
         const f = (await fallo.boundingBox())!;
         const b = (await boleto.boundingBox())!;
         expect(dentro(f, b), `el aviso dentro del boleto a ${width}`).toBe(true);
+        // C2 (3e): el aviso va en su propio renglón, a lo ancho del boleto y alineado con la hora.
+        const hora = (await boleto.locator('.font-heading.tabular-nums').boundingBox())!;
+        expect(Math.abs(f.x - hora.x), `el aviso alineado con la hora a ${width}`).toBeLessThanOrEqual(1);
+        expect(f.y, `el aviso debajo de los botones a ${width}`).toBeGreaterThanOrEqual((await tomar.boundingBox())!.y + 44);
         // Con el aviso, la columna de los botones puede ser la más alta: el boleto crece y los botones no tocan su orilla de
         // arriba ni el aviso la de abajo (14 px, como la columna de la hora).
         const t = (await tomar.boundingBox())!;
@@ -878,6 +926,24 @@ for (const [proyecto, ancho] of ANCHOS) {
       (await llego)();
       await expect(fallo).toBeVisible();
       await expect(renglon).toHaveCount(0);
+    });
+
+    // C2 (3e): en celular el error también va solo: con el aviso de fallo no sale «Ya no te quedan clases. Ver paquetes».
+    test('Mis clases en celular: con el aviso de fallo no sale el renglón sin clases', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto || ancho !== 'cel', 'La tarjeta de celular');
+      await visit(page, '/mis-clases');
+      const tarjeta = page.getByRole('article', { name: /^Se liberó tu lugar/ }).filter({ visible: true });
+      const renglon = tarjeta.locator('p').filter({ hasText: 'Tu paquete vence antes de esta clase.' });
+      await expect(renglon).toBeVisible();
+      await page.route('**/*', (route) => (route.request().method() === 'POST' && route.request().headers()['next-action'] !== undefined ? route.abort('internetdisconnected') : route.fallback()));
+      const no = tarjeta.getByRole('button', { name: /^No lo quiero/ });
+      await no.click();
+      const fallo = tarjeta.getByRole('alert');
+      await expect(fallo).toHaveText('No pudimos sacarte de la lista. Revisa tu internet e inténtalo otra vez.');
+      await expect(renglon).toHaveCount(0);
+      // A 16 px de los botones (`.gc-ce`).
+      expect(Math.round((await fallo.boundingBox())!.y - ((await no.boundingBox())!.y + (await no.boundingBox())!.height))).toBe(16);
+      await page.unrouteAll();
     });
   });
 

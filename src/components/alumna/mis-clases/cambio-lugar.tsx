@@ -17,7 +17,7 @@ import { Salon, SalonAviso } from '@/components/alumna/reservar/salon';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
 import { aTextLink } from '@/components/alumna/text-link';
 import { useDesktop } from '@/components/alumna/use-desktop';
-import { deAhoraTexto, yaEsTexto } from '@/lib/alumna/cambio-vista';
+import { deAhoraTexto } from '@/lib/alumna/cambio-vista';
 import type { Clase } from '@/lib/alumna/clase';
 import { cambioErrorTexto, cambioGanadoTexto, cambioLlenaTexto, cambioToast } from '@/lib/alumna/mis-clases-textos';
 import { lugarFalla } from '@/lib/alumna/mis-clases-vista';
@@ -62,7 +62,7 @@ function useCambiar({ clase: actual, bookingId, desde, today }: CambioLugarProps
    * Ya se cambió, con otro lugar (le ganaron el que pidió): la reserva nueva, su lugar y de qué paquete se tomó (regla
    * nueva del 2026-12-04: puede ser otro de sus paquetes).
    */
-  const [hecho, setHecho] = useState<{ bookingId: string; seatId: string | null; texto: string; pedido: number; nuevo: number; ya: string; paquete: Paquete } | null>(null);
+  const [hecho, setHecho] = useState<{ bookingId: string; seatId: string | null; texto: string; pedido: number; nuevo: number; paquete: Paquete } | null>(null);
   const [falla, setFalla] = useState<Falla | null>(null);
   const [pending, startTransition] = useTransition();
   /** Va camino a Mis clases: el botón sigue ocupado para que no se toque dos veces. */
@@ -123,7 +123,7 @@ function useCambiar({ clase: actual, bookingId, desde, today }: CambioLugarProps
       setSacude((n) => n + 1);
       setSeats((s) => s.map((x) => (x.id === perdido?.id ? { ...x, free: false } : x.id === nuevo?.id ? { ...x, free: true } : x)));
       setChosen(nuevo?.id ?? null);
-      setHecho({ bookingId: d.bookingId, seatId: nuevo?.id ?? null, texto, pedido: d.ganado, nuevo: d.reformerNumber, ya: yaEsTexto(d, today), paquete: d.paquete });
+      setHecho({ bookingId: d.bookingId, seatId: nuevo?.id ?? null, texto, pedido: d.ganado, nuevo: d.reformerNumber, paquete: d.paquete });
       setEstado('ganado');
     });
   }
@@ -158,13 +158,16 @@ function useCambiar({ clase: actual, bookingId, desde, today }: CambioLugarProps
 
 type Cambiar = ReturnType<typeof useCambiar>;
 
-/** El aviso de que le ganaron el lugar o se llenó: arriba del salón, en tierra, con sus líneas (`.nota.err`, `L.arriba`). */
+/**
+ * El aviso de que le ganaron el lugar o se llenó: arriba del salón, en tierra (`.nota.err`, `L.arriba`). Desde el 3e
+ * (B6, D-63) va al centro, sin las dos líneas ni su relleno, con 8 px entre el ícono y la letra.
+ */
 function AvisoArriba({ c, desde }: { c: Cambiar; desde: { date: string; time: string } }) {
   const texto = c.estado === 'llena' ? cambioLlenaTexto(desde.date) : c.estado === 'ganado' && c.hecho ? cambioGanadoTexto(c.hecho.pedido, c.hecho.nuevo).aviso : null;
   if (!texto) return <EnLugarDe desde={desde} />;
   return (
     // `.nota.err+.salon`: 4 px de más hasta el salón.
-    <ANotice tone="error" icon={Info} className="mb-1">
+    <ANotice tone="error" icon={Info} className="mb-1 justify-center gap-2 border-y-0 py-0 text-center [text-wrap:balance]">
       <Renglones texto={texto} />
     </ANotice>
   );
@@ -233,14 +236,16 @@ function CambioCuerpo({ c, fuera, desde, paso1 }: { c: Cambiar } & Pick<CambioLu
                 {c.pending ? 'Cambiando…' : `Cambiar al lugar ${number ?? ''}`}
               </AButton>
             )}
-            {error ?? <small className="text-sm leading-[21px] text-(--a-txt2)">{c.hecho.ya}</small>}
+            {/* B6 (3e): sin el renglón de apoyo «Tu clase ya es…», que repetía el título y el aviso de arriba. */}
+            {error}
           </>
         ) : fuera ? (
           <>
             <AButton block disabled>
               Cambiar a esta clase
             </AButton>
-            <div className="ap-r flex w-full items-center justify-between gap-3 text-left">
+            {/* B6 (3e): la frase al centro y «Ver paquetes» debajo (`.gb-cam .ap-r`). */}
+            <div className="ap-r flex w-full flex-col items-center gap-2.5 text-center">
               <span className="text-sm text-(--a-txt2) [text-wrap:balance]">{fuera}</span>
               <Link href="/paquetes" className={cn(aButton({ variant: 'outline', size: 'sm' }), 'shrink-0')}>
                 Ver paquetes
