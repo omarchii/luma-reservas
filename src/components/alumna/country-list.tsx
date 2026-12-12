@@ -41,6 +41,9 @@ export function CountryList({ options, selected, onPick, className, listClassNam
   // Arranca en el país elegido: las flechas siguen desde ahí.
   const [active, setActive] = useState(() => Math.max(options.findIndex((o) => o.code === selected), 0));
   const [focused, setFocused] = useState(false);
+  // El contorno del renglón activo sale hasta que se mueve con el teclado (flechas o escribiendo): al abrir, el elegido
+  // lleva solo su fondo y la palomita (`h-pais-1280`), sin una caja encima de otra bajo el buscador enfocado.
+  const [teclado, setTeclado] = useState(false);
   const base = useId();
   const list = useRef<HTMLDivElement>(null);
   const shown = useMemo(() => filterCountries(options, query), [options, query]);
@@ -58,9 +61,11 @@ export function CountryList({ options, selected, onPick, className, listClassNam
   function onKeyDown(e: React.KeyboardEvent) {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
+      setTeclado(true);
       setActive(Math.min(current + 1, shown.length - 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
+      setTeclado(true);
       setActive(Math.max(current - 1, 0));
     } else if (e.key === 'Enter') {
       e.preventDefault();
@@ -88,9 +93,13 @@ export function CountryList({ options, selected, onPick, className, listClassNam
           onChange={(e) => {
             setQuery(e.target.value);
             setActive(0);
+            setTeclado(true);
           }}
           onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onBlur={() => {
+            setFocused(false);
+            setTeclado(false);
+          }}
           onKeyDown={onKeyDown}
           className="min-w-0 flex-1 appearance-none bg-transparent text-base text-ink outline-none placeholder:text-(--a-txt2) [&::-webkit-search-cancel-button]:hidden"
         />
@@ -119,7 +128,7 @@ export function CountryList({ options, selected, onPick, className, listClassNam
               className={cn(
                 'flex min-h-11 shrink-0 cursor-pointer items-center gap-2.5 rounded-[12px] pr-3 pl-2 text-[15px] text-ink select-none',
                 o.code === selected && 'bg-background',
-                focused && i === current && 'shadow-[inset_0_0_0_1px_var(--ink)]',
+                focused && teclado && i === current && 'shadow-[inset_0_0_0_1px_var(--ink)]',
               )}
             >
               <Bandera code={o.code} />

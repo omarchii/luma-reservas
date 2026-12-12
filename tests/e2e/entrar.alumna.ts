@@ -687,6 +687,18 @@ test.describe('Entrar', () => {
       await expect(titulo).toBeVisible();
     }
 
+    // Al abrir, el elegido lleva solo su fondo y la palomita (`h-pais-1280`); el contorno del renglón activo sale hasta que
+    // se mueve con las flechas.
+    await hoja.getByRole('button', { name: /^País: México, \+52/ }).click();
+    await expect(buscador).toBeFocused();
+    const contorno = (nombre: RegExp) => page.getByRole('option', { name: nombre }).evaluate((o) => getComputedStyle(o).boxShadow);
+    expect(await contorno(/^México/)).not.toContain('inset');
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => contorno(/^Estados Unidos/)).toContain('inset');
+    expect(await contorno(/^México/)).not.toContain('inset');
+    await titulo.click();
+    await expect(buscador).toHaveCount(0);
+
     await hoja.getByRole('button', { name: /^País: México, \+52/ }).click();
     await buscador.fill('can');
     await expect(page.getByRole('option', { name: /Canadá/ })).toBeVisible();
