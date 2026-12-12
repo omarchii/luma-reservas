@@ -19,7 +19,7 @@ import {
   FUERA_DE_USO,
   SIN_CLASE_AL_TOMAR,
   TITULO_NO_SE_PUDO,
-  YA_TOMADO_MIS_CLASES,
+  YA_TOMADO,
   delDia,
   filasMisClases,
   frases,
@@ -104,7 +104,7 @@ function useSalir(entryId: string, onAviso: (texto: string) => void, onSalio: ()
       const r = await salirDeListaAction({ entryId }).catch(() => null);
       if (!r) setError(ERROR_SALIR);
       else if (!r.ok) setError(r.message);
-      else if (r.data.kind === 'ya_tomado') onAviso(YA_TOMADO_MIS_CLASES);
+      else if (r.data.kind === 'ya_tomado') onAviso(YA_TOMADO);
       else onSalio();
     });
   return { pending, error, salir };
@@ -337,7 +337,7 @@ function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo, onAvi
       if (!r) return setError({ en: 'soltar', texto: ERROR_SALIR });
       if (!r.ok) return setError({ en: 'soltar', texto: r.message });
       // Ya lo había tomado (en otro aparato): la acción volvió a pintar y la tarjeta se va; el porqué, en el aviso de la página.
-      if (r.data.kind === 'ya_tomado') onAviso(YA_TOMADO_MIS_CLASES);
+      if (r.data.kind === 'ya_tomado') onAviso(YA_TOMADO);
       else onSalio();
     });
   }

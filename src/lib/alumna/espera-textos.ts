@@ -204,15 +204,13 @@ export const VER_PAQUETES = { label: 'Ver paquetes', href: '/paquetes' };
 export const SIN_CLASE_AL_TOMAR = 'Ya no tienes una clase disponible para ese día. El lugar pasó a quien seguía en la lista.';
 /** G18. */
 export const FUERA_DE_USO = 'Ese reformer salió de uso y la clase quedó llena. Si se libera otro lugar, te avisamos.';
-/** Lectura 7, en la ventana de su lugar liberado. Corto, en un renglón (D-60): cómo cancelarla ya lo enseña Mis clases. */
+/**
+ * Lectura 7, en la ventana de su lugar liberado. Corto, en un renglón (D-60): cómo cancelarla ya lo enseña Mis clases. El
+ * mismo en Mis clases, en el aviso blanco de la página, al tocar «Salir de la lista» de un lugar que ya tomó (4c, `e-ya-lista`).
+ */
 export const YA_TOMADO = 'Ya tomaste este lugar.';
 /** Lo mismo al tocar «Salir de la lista» en la página de la clase: el texto de antes, sin dibujo nuevo. */
 export const YA_TOMADO_LISTA = 'Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.';
-/**
- * Lo mismo en Mis clases, donde ya se ve su reserva: va en el aviso de la página, porque el renglón o la tarjeta se van
- * al volver a pintar (texto por revisar con Fable, como `YA_TOMADO`).
- */
-export const YA_TOMADO_MIS_CLASES = 'Ya tomaste este lugar: está con tus clases.';
 /** A6: lo que dice el lector al salir bien de la lista en Mis clases (solo se anuncia; no se ve). */
 export const SALISTE = 'Saliste de la lista.';
 export const ERROR_ANOTAR = 'No pudimos anotarte. Revisa tu internet e inténtalo otra vez.';
