@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PaqueteParaVender } from '@/lib/equipo/para-vender';
 import { PAQUETE_CAMBIO, PAGOS_NO_SUMAN, PRECIO_CAMBIO, VENTA_REPETIDA, paqueteSchema } from '@/lib/equipo/ventas';
 import { MUESTRA_YA_USADA, muestraOtraCuenta } from '@/lib/booking/muestra';
+import { GENERIC_ERROR } from '@/lib/messages';
 import { guardarVenta, ventaIdAlAbrir } from '@/lib/panel/alumnas/guardar-venta';
 import { PAGO_VACIO, elegirCortesia, escribirMonto, tocarForma } from '@/lib/panel/alumnas/pago';
 import { guardarPendiente, pendienteDe, soltarPendiente } from '@/lib/panel/alumnas/pendientes';
@@ -170,6 +171,14 @@ describe('qué hace la hoja con cada respuesta (reglas 1, 3, 4 y 6)', () => {
     expect(await guardarVenta(LLAVE, ids, async () => ({ ok: false as const, message: ALTA_REPETIDA }), { esRepetida: (m) => m === ALTA_REPETIDA })).toEqual({ tipo: 'ya-quedo' });
     expect(pendienteDe(LLAVE)).toBeNull();
   });
+  it('`GENERIC_ERROR` (la base se cayó al guardar: la venta pudo quedar) cuenta como sin respuesta: no suelta la pendiente', async () => {
+    expect(await guardarVenta(LLAVE, ids, async () => ({ ok: false as const, message: GENERIC_ERROR }))).toEqual({ tipo: 'sin-respuesta', mensaje: GENERIC_ERROR });
+    expect(pendienteDe(LLAVE)).toEqual({ ventaId: 'v1' });
+    expect(ventaIdAlAbrir(LLAVE)).toBe('v1');
+    // Y sigue siendo un intento dudoso: el error de otro intento con ese id no la suelta.
+    expect(await guardarVenta(LLAVE, ids, async () => ({ ok: false as const, message: PAGOS_NO_SUMAN }))).toEqual({ tipo: 'error', mensaje: PAGOS_NO_SUMAN });
+    expect(pendienteDe(LLAVE)).toEqual({ ventaId: 'v1' });
+  });
   it('se llama una vez por intento: no reintenta sola', async () => {
     const mandar = vi.fn().mockRejectedValue(new Error('x'));
     await guardarVenta(LLAVE, ids, mandar);
@@ -178,7 +187,7 @@ describe('qué hace la hoja con cada respuesta (reglas 1, 3, 4 y 6)', () => {
   it('lo que llega al navegador: solo módulos puros, y nada a `console`', () => {
     const texto = readFileSync(new URL('../src/lib/panel/alumnas/guardar-venta.ts', import.meta.url), 'utf8');
     const valores = [...texto.matchAll(/^\s*(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?['"]([^'"]+)['"]/gm)].map((m) => m[1]);
-    expect(valores).toEqual(['@/lib/panel/alumnas/pendientes', '@/lib/panel/alumnas/venta']);
+    expect(valores).toEqual(['@/lib/messages', '@/lib/panel/alumnas/pendientes', '@/lib/panel/alumnas/venta']);
     expect(texto).not.toMatch(/console\./);
   });
 });

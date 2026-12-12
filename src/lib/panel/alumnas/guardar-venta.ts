@@ -1,3 +1,4 @@
+import { GENERIC_ERROR } from '@/lib/messages';
 import { empiezaIntento, pendienteDe, respondioIntento, type Pendiente } from '@/lib/panel/alumnas/pendientes';
 import { esDeLaMuestra, esVentaRepetida, nuevoVentaId, pideReleer } from '@/lib/panel/alumnas/venta';
 
@@ -26,7 +27,7 @@ export type Vuelta<T> =
   | { tipo: 'ya-quedo' }
   | { tipo: 'releer'; mensaje: string }
   | { tipo: 'error'; mensaje: string }
-  | { tipo: 'sin-respuesta' };
+  | { tipo: 'sin-respuesta'; mensaje?: string };
 
 /**
  * Manda una vez (`mandar`, la acción con lo que armó `ventaParaMandar`) y dice qué hacer. Lo usan las cuatro hojas que
@@ -38,7 +39,11 @@ export type Vuelta<T> =
  * - **Con respuesta del servidor:** si la venta quedó (`bien`, o la repetida: `ya-quedo`), se suelta. Si no quedó (`releer`
  *   o `error`), se suelta solo si no hay otro intento con ese id en camino o sin respuesta (ese pudo quedar).
  * - **Sin respuesta** (la red se cayó, `sin-respuesta`): sigue pendiente; la hoja dice su `noSePudo` y, al cerrarse (o si
- *   ya estaba cerrada), vuelve a leer lo de la persona (`router.refresh()`).
+ *   ya estaba cerrada), vuelve a leer lo de la persona (`router.refresh()`). **`GENERIC_ERROR` cuenta igual** (el servidor
+ *   tronó sin saber si guardó): `sin-respuesta` con `mensaje`, que la hoja enseña en lugar de su `noSePudo`.
+ * - La pendiente vive en el `sessionStorage` de la pestaña (`pendientes.ts`): aguanta recargar mientras va en camino.
+ * - **Si la llave cambia al guardar** (el alta con el celular corregido): `pendienteDe(llaveNueva)` antes de mandar, y la
+ *   llave de antes con intentos sin respuesta no se pisa (ver `pendientes.ts`).
  * - Una respuesta que llega tarde nunca toca la pendiente de otra venta (otro id) ni revive una que ya se soltó.
  * - No reintenta sola: el reintento es un toque de la persona, con los mismos ids.
  *
@@ -58,6 +63,9 @@ export async function guardarVenta<T>(
   } catch {
     return { tipo: 'sin-respuesta' };
   }
+  // `GENERIC_ERROR` (action-result.ts): algo tronó en el servidor sin decir qué (la base se cayó al guardar y la segunda
+  // lectura de `unaSolaVez` tampoco pudo): la venta pudo quedar. Cuenta como sin respuesta: no se suelta.
+  if (!r.ok && r.message === GENERIC_ERROR) return { tipo: 'sin-respuesta', mensaje: r.message };
   const repetida = !r.ok && esRepetida(r.message);
   respondioIntento(llave, ids.ventaId, r.ok || repetida);
   if (r.ok) return { tipo: 'bien', data: r.data };

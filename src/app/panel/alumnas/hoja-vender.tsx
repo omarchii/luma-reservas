@@ -126,7 +126,7 @@ function PasosVender({ ficha, sinRespuesta, cerrar }: { ficha: Ficha; sinRespues
           setError(v.mensaje);
           return;
         case 'sin-respuesta':
-          setError(noSePudo('guardar'));
+          setError(v.mensaje ?? noSePudo('guardar'));
           return;
       }
     } finally {
