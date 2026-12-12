@@ -142,7 +142,7 @@ export function resumenDeClases(clases: Ficha['clases']): string {
 
 export type CirculoDeFicha = { estado: Circulo['estado']; bookingId: string | null; tocable: boolean; etiqueta: string };
 /**
- * `barra`: con más de `CIRCULOS_MAX` clases, cuánto le queda (de 0 a 100) para la barra del dibujo; entonces `circulos`
+ * `barra`: con más de `CIRCULOS_MAX` clases, cuánto le queda (de 0 a 100) para la barra del dibujo (el Ilimitado, llena); entonces `circulos`
  * va vacío. `null` con círculos o sin paquete.
  */
 export type PaqueteDeFicha = { etiqueta: string; titulo: string; sub: string | null; circulos: CirculoDeFicha[]; columnas: number; leyenda: boolean; barra: number | null };
@@ -210,6 +210,12 @@ export function paqueteDeLaFicha(
     const barra = Math.round(((p.quedan ?? 0) / p.circulos.length) * 100);
     return { etiqueta, titulo, sub, circulos: [], columnas: 0, leyenda: false, barra };
   }
+  if (ilimitado) {
+    // El Ilimitado no trae círculos: la barra del dibujo, llena (`barra2`, `pct`, p2-linea.js:47-48: 100; vencido y sin
+    // pausa, 0). Decidido por el usuario el 2026-12-11.
+    const barra = p.vencido && f.sena?.tipo !== 'en_pausa' ? 0 : 100;
+    return { etiqueta, titulo, sub, circulos: [], columnas: 0, leyenda: false, barra };
+  }
   const pasadas = new Map((f.clases?.pasadas ?? []).map((c) => [c.bookingId, c] as const));
   const circulos = p.circulos.map((c) => aCirculo(c, p.vencido, f.puede ?? NADIE, pasadas, hoy));
   return { etiqueta, titulo, sub, circulos, columnas: columnasDeCirculos(circulos.length), leyenda: circulos.some((c) => c.tocable), barra: null };
@@ -226,12 +232,15 @@ export function lineasDeFila(f: Pick<Ficha, 'enFila' | 'porEmpezar'>): LineaDeFi
   ];
 }
 
-/** «Alumna desde marzo de 2025» o «Alumna desde hoy» (`cabF`, `p2-linea.js:140`). `memberSince` es 'YYYY-MM-DD'. */
+/**
+ * «Alumna desde marzo», «Alumna desde marzo de 2025» (el año solo si no es el de `hoy`; decidido por el usuario el
+ * 2026-12-11) o «Alumna desde hoy» (`cabF`, `p2-linea.js:140`). `memberSince` es 'YYYY-MM-DD'.
+ */
 export function alumnaDesde(memberSince: string | null, hoy: string): string | null {
   if (!memberSince) return null;
   if (memberSince >= hoy) return 'Alumna desde hoy';
   const [y, m] = memberSince.split('-').map(Number);
-  return `Alumna desde ${MESES_LARGOS[m - 1]} de ${y}`;
+  return `Alumna desde ${MESES_LARGOS[m - 1]}${String(y) === hoy.slice(0, 4) ? '' : ` de ${y}`}`;
 }
 
 /* La seña de la cabecera es `senaDeAlumna` de la tarea 5 (`./sena`): la misma que la lista de la 6 (`marca2`, `p2-linea.js:37,45`). */

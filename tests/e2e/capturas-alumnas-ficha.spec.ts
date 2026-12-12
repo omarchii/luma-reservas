@@ -86,7 +86,8 @@ test.describe('Gerencia', () => {
       await new Promise((h) => setTimeout(h, 3000));
       await r.continue();
     });
-    await page.locator('[data-vista="lista"]').getByText(d.ilimitado.nombre).first().click();
+    // Por su liga (la lista de la 6 trae el nombre también en una forma escondida a este ancho: el primer texto no se ve).
+    await page.locator('[data-vista="lista"]').getByRole('link', { name: d.ilimitado.nombre, exact: true }).click();
     await expect(ficha(page)).toHaveAttribute('aria-busy', 'true');
     await fotoFija(page, `${SALIDA}/1280/ficha-cargando.png`, { fullPage: true });
   });

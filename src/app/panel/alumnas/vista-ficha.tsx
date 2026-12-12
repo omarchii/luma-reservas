@@ -131,7 +131,8 @@ function Cargando({ alumna }: { alumna: string }) {
         <Hueso ancho="60%" alto={26} quieto={quieto} />
         <Hueso ancho="44%" alto={14} quieto={quieto} />
       </div>
-      <div className="flex flex-col gap-2.5 rounded-card bg-surface p-5 shadow-card lg:p-6">
+      {/* Cada hueso con sus 10 de arriba (`.c-hueso{margin-top:10px}`, libre-c.css:49), también el primero. */}
+      <div className="flex flex-col gap-2.5 rounded-card bg-surface p-5 shadow-card lg:p-6 [&>[data-hueso]:first-child]:mt-2.5">
         <Hueso ancho="40%" alto={12} quieto={quieto} />
         <Hueso ancho="56%" alto={30} quieto={quieto} />
         <Hueso ancho="100%" alto={44} quieto={quieto} />
@@ -211,8 +212,8 @@ function TarjetaPaquete({ f, hoy }: { f: Ficha; hoy: string }) {
       <h3 className="-mt-1.5 font-heading text-[1.875rem] leading-[1.1] font-normal tracking-[-0.02em] @min-[56rem]:-mt-1 @min-[56rem]:text-[1.75rem]">{pq.titulo}</h3>
       {pq.circulos.length > 0 ? <Circulos circulos={pq.circulos} columnas={pq.columnas} /> : null}
       {pq.barra !== null ? (
-        // Más de 24 clases (`CIRCULOS_MAX`): la otra forma del dibujo (`barra2`, `.b2-ba.gr`, p2-linea.css:8-10): 8 de alto,
-        // arena, con lo que le queda en carbón. Lo dice el título; la barra no se lee.
+        // El Ilimitado (llena) o más de 24 clases (`CIRCULOS_MAX`): la otra forma del dibujo (`barra2`, `.b2-ba.gr`,
+        // p2-linea.css:8-10): 8 de alto, arena, con lo que le queda en carbón. Lo dice el título; la barra no se lee.
         <span aria-hidden className="block h-2 w-full overflow-hidden rounded-full bg-arena">
           <span className="block h-full rounded-full bg-ink" style={{ width: `${pq.barra}%` }} />
         </span>

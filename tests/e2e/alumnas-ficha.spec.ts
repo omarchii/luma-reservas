@@ -42,8 +42,14 @@ test.describe('Gerencia', () => {
     await seccion(page, 'Sus clases').click();
     const renglones = ficha(page).locator('[data-seccion="clases"] li');
     await expect(renglones).toHaveCount(4);
-    await expect(ficha(page).getByRole('button', { name: 'Cambiarla' })).toHaveCount(1);
-    await expect(renglones.first()).toContainText('Mañana, 7:00 AM');
+    // Su clase de las 7:00 AM es «mañana» del día en que se prepararon los datos: si la prueba corre ya al día siguiente de
+    // Cancún, es «Hoy» y queda a menos de las horas de la regla para cambiarla (el servidor decide `puedeCambiar`). Con
+    // «Mañana», «Cambiarla» sale siempre (la preparación lo comprueba, `cambiablesA`); con «Hoy», a lo más una vez.
+    await expect(renglones.first()).toContainText(/(Hoy|Mañana), 7:00 AM/);
+    const esManana = (await renglones.first().textContent())?.includes('Mañana');
+    const cambiarla = ficha(page).getByRole('button', { name: 'Cambiarla' });
+    if (esManana) await expect(cambiarla).toHaveCount(1);
+    else expect(await cambiarla.count()).toBeLessThanOrEqual(1);
     await expect(renglones.first()).toContainText('lugar 1'); // Sofía va en el primer reformer (tarea 5)
     await ficha(page).getByRole('button', { name: 'Ver las 5' }).click();
     await expect(renglones).toHaveCount(5);

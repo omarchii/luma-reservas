@@ -234,6 +234,14 @@ describe('el paquete en círculos', () => {
     expect(t({ paquete: null })).toEqual(['Aún sin paquete', null]);
     expect(tarjeta({ paquete: null })).toMatchObject({ etiqueta: 'Su paquete', circulos: [], leyenda: false, barra: null });
   });
+  it('el Ilimitado lleva la barra llena, como el dibujo (`barra2`, `pct`: 100); vencido y sin pausa, vacía', () => {
+    const ilimitado = paquete({ classes: null, quedan: null, name: 'Ilimitado', circulos: [] });
+    expect(tarjeta({ paquete: ilimitado })).toMatchObject({ circulos: [], columnas: 0, leyenda: false, barra: 100 });
+    expect(tarjeta({ paquete: ilimitado, sena: { tipo: 'en_pausa' } }).barra).toBe(100);
+    expect(tarjeta({ paquete: { ...ilimitado, vencido: true, expiresOn: '2026-12-05' } }).barra).toBe(0);
+    // Con clases y pocas, círculos y sin barra.
+    expect(tarjeta().barra).toBeNull();
+  });
   it('lo que espera en fila y lo que está por empezar, cada renglón con su clave', () => {
     const p = (id: string, name: string, startsOn = '2027-01-01') => ({ id, name, classes: 4, startsOn, expiresOn: '2027-02-01', quedan: 4 });
     expect(lineasDeFila({ enFila: [p('a', 'Paquete 4'), p('b', 'Paquete 8')], porEmpezar: [p('c', 'Paquete 12', '2026-12-20')] })).toEqual([
@@ -252,6 +260,13 @@ describe('el paquete en círculos', () => {
 describe('la cabecera, la salud y los días para reservar', () => {
   it('«Alumna desde …»', () => {
     expect(alumnaDesde('2025-03-14', HOY)).toBe('Alumna desde marzo de 2025');
+    // El año solo si no es este año (el de `Ficha.hoy`), como el dibujo («Alumna desde marzo»).
+    expect(alumnaDesde('2026-03-14', HOY)).toBe('Alumna desde marzo');
+    expect(alumnaDesde('2026-12-01', HOY)).toBe('Alumna desde diciembre');
+    expect(alumnaDesde('2026-01-02', HOY)).toBe('Alumna desde enero');
+    // En enero, la de diciembre pasado ya lleva su año.
+    expect(alumnaDesde('2026-12-20', '2027-01-03')).toBe('Alumna desde diciembre de 2026');
+    expect(alumnaDesde('2027-01-01', '2027-01-03')).toBe('Alumna desde enero');
     expect(alumnaDesde(HOY, HOY)).toBe('Alumna desde hoy');
     expect(alumnaDesde(null, HOY)).toBeNull();
   });
