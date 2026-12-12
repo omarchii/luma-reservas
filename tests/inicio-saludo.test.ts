@@ -55,3 +55,20 @@ describe('la lectura', () => {
 it('resumenDelDia es pura', () => {
   expect(resumenDelDia([], new Date())).toEqual({ clases: 0, tomados: 0, cupo: 0, sigue: null });
 });
+
+it('«llena» con la regla de la tarjeta: un lugar apartado para la lista de espera no cuenta como libre', () => {
+  const now = new Date('2026-12-11T14:00:00Z');
+  const lugar = (n: number, ocupado: boolean, apartado = false) =>
+    ({ reformer: { id: `r${n}`, number: n, label: `${n}` }, reserva: ocupado ? ({} as never) : null, apartado });
+  const clase = {
+    status: 'programada',
+    startsAt: new Date('2026-12-11T15:00:00Z'),
+    time: '09:00',
+    coach: { short: 'Mary Tere' },
+    ocupados: 2,
+    lugares: [lugar(1, true), lugar(2, true), lugar(3, false, true)],
+  } as unknown as Parameters<typeof resumenDelDia>[0][number];
+  const dia = resumenDelDia([clase], now);
+  expect(dia.sigue?.llena).toBe(true);
+  expect(fraseSaludo(dia, 'estudio', 'pc')).toBe('Hoy hay 1 clase y van 2 de 3 lugares. Sigue Mary Tere a las 9:00 AM, llena.');
+});

@@ -1,6 +1,7 @@
 import type { DbOrTx } from '@/db';
 import { greetingFor } from '@/lib/greeting';
 import { laHora, studioDate } from '@/lib/booking/time';
+import { hayLugarLibre } from '@/lib/panel/reservar';
 import type { Equipo } from '../acceso';
 import type { ClaseEquipo } from '../dia';
 import { fechaLarga } from './fechas';
@@ -30,7 +31,7 @@ export function resumenDelDia(clases: ClaseEquipo[], now: Date): ResumenDia {
     clases: vivas.length,
     tomados: vivas.reduce((n, c) => n + c.ocupados, 0),
     cupo: vivas.reduce((n, c) => n + c.lugares.length, 0),
-    sigue: s ? { time: s.time, coach: s.coach.short, llena: s.ocupados >= s.lugares.length } : null,
+    sigue: s ? { time: s.time, coach: s.coach.short, llena: !hayLugarLibre(s) } : null,
   };
 }
 
