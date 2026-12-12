@@ -1,0 +1,155 @@
+'use client';
+
+import { Bell, CalendarX, RefreshCw, Users } from 'lucide-react';
+import { useEffect, useRef, useState, useTransition } from 'react';
+import { toast } from 'sonner';
+import { Entra } from '@/components/kit/entra';
+import { BoletoClase } from '@/components/panel/boleto-clase';
+import { FiguraLugares } from '@/components/panel/figura-lugares';
+import { BotonesHoja, HojaD33, NumeroGrande, NumerosGrandes, Pie } from '@/components/panel/hoja-d33';
+import { avisarListo } from '@/components/panel/listo';
+import { Button } from '@/components/ui/button';
+import { laHora } from '@/lib/booking/time';
+import { alumnasConLugar, errorAlCancelarClase, noSeCancelo, textoAvisamos, textoListoCancelarClase, yaEstabaCancelada } from '@/lib/panel/clases/cancelar-clase';
+import { dejaVieja, intentar } from '@/lib/panel/clases/textos';
+import { lugaresDeClase } from '@/lib/panel/lugares';
+import { diaDeLaClase } from '@/lib/panel/reservar';
+import { cancelarClaseAction } from './actions';
+import { useContextoDeClases, type PropsDeHoja } from './contexto';
+import { CampoMensaje, LigaMensaje } from './mensaje';
+import { useLoDeAtras } from './use-reloj';
+
+/**
+ * «¿Cancelar esta clase?» (bloque 1, `cancelarP`, p1-linea.js:303-316; spec 6.2): el boleto, cuántas alumnas se quedan sin
+ * ella, a quiénes se les avisa (también a la que canceló tarde: `siSeCancela`, lo mismo que hará el servidor) y el mensaje
+ * opcional. Sin nadie a quien avisar, no hay ni aviso ni mensaje. Sin «Deshacer»: el aviso
+ * ya salió. Pide `clases.cancelar` (la entrada solo sale con él y el servidor lo vuelve a revisar). La clase es la que se
+ * abrió: al cancelarse, la hoja baja con lo que tenía; cada apertura nace de nuevo (`key={vez}`, `hojas.tsx`).
+ */
+export function HojaCancelarClase({ hoja, open, onOpenChange }: PropsDeHoja<'cancelar-clase'>) {
+  const { ventana } = useContextoDeClases();
+  const c = hoja.clase;
+  const n = alumnasConLugar(c);
+  const { avisadas, regresan } = c.siSeCancela ?? { avisadas: [], regresan: 0 };
+  const avisamos = textoAvisamos(n, avisadas.length);
+  const [escribir, setEscribir] = useState(false);
+  const [mensaje, setMensaje] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [guardando, empezar] = useTransition();
+  // Se toca una vez: se suelta solo si no salió (mientras la hoja baja, el botón sigue ahí).
+  const ocupada = useRef(false);
+  // Un intento que se quedó sin respuesta pudo haberse guardado y avisado: desde ahí el mensaje no cambia y ya no se dice que
+  // nadie recibió aviso.
+  const [sinRespuesta, setSinRespuesta] = useState(false);
+  // Si la cerraron mientras guardaba, el resultado sale en un aviso y no aquí.
+  const atras = useLoDeAtras(open);
+  const aLaVista = useRef(true);
+  useEffect(() => {
+    aLaVista.current = open;
+    return () => {
+      aLaVista.current = false;
+    };
+  }, [open]);
+
+  const cerrar = () => onOpenChange(false);
+  const cancelar = () => {
+    if (ocupada.current) return;
+    ocupada.current = true;
+    // Fuera de la transición, para que se quite ya: así dos fallos seguidos con el mismo texto se vuelven a mecer y a anunciar.
+    setError(null);
+    empezar(async () => {
+      // No rechaza: sin red da `null`, así nada sube al `error.tsx`.
+      const r = await intentar(() => cancelarClaseAction({ classId: c.id, reason: mensaje.trim() || undefined }));
+      const ya = !r?.ok && yaEstabaCancelada(r);
+      // Solo lo que sale bien refresca la pantalla: si ya estaba cancelada (o pudo cancelarse), la de atrás aún la enseña en pie.
+      if (r?.ok) atras.alDia();
+      else if (dejaVieja(r)) atras.quedoViejo();
+      if (r?.ok || (ya && sinRespuesta)) {
+        // A cuántas avisó el servidor, no el `n` de la vista, que puede ser viejo. Si lo que quedó fue el
+        // intento sin respuesta, no se sabe a cuántas: solo se dice que se canceló.
+        avisarListo(textoListoCancelarClase(c.time, r?.ok ? r.data.avisadas : 0));
+        if (aLaVista.current) cerrar();
+        return;
+      }
+      ocupada.current = false;
+      if (!r) setSinRespuesta(true);
+      if (aLaVista.current) setError(errorAlCancelarClase(r, sinRespuesta));
+      else toast.error(noSeCancelo(r, c.time, sinRespuesta));
+    });
+  };
+
+  return (
+    <HojaD33
+      open={open}
+      onOpenChange={onOpenChange}
+      icono={<CalendarX />}
+      titulo="¿Cancelar esta clase?"
+      boleto={
+        <BoletoClase
+          dia={diaDeLaClase(c.localDate, ventana.hoy)}
+          hora={c.time}
+          coach={c.coach}
+          detalle={
+            <>
+              <FiguraLugares lugares={lugaresDeClase(c, null, c.localDate === ventana.hoy)} etiqueta={`Clase de ${laHora(c.time)}`} />
+              con {c.coach.short} · {c.ocupados} de {c.lugares.length}
+            </>
+          }
+        />
+      }
+      apoyo={
+        avisamos
+          ? [
+              <Pie key="aviso" icono={<Bell />}>
+                {avisamos}
+              </Pie>,
+            ]
+          : []
+      }
+      secundarias={
+        avisamos && !escribir && !sinRespuesta ? (
+          <LigaMensaje
+            alAbrir={() => {
+              if (!ocupada.current) setEscribir(true);
+            }}
+          />
+        ) : null
+      }
+      error={error}
+      // Junto a los botones y no entre los números y el aviso: en el dibujo va debajo del aviso, o del error si falló
+      // (p1-linea.js:312-313), y lo escrito se queda.
+      sobreBotones={
+        escribir ? (
+          <Entra>
+            <CampoMensaje etiqueta="Qué les decimos" valor={mensaje} alCambiar={setMensaje} enfocar soloLectura={guardando || sinRespuesta} />
+          </Entra>
+        ) : null
+      }
+      botones={
+        <BotonesHoja
+          principal={
+            // Carbón, como el dibujo (decidido por el usuario, duda 18), aunque la spec 3 pida lo irreversible en #a23b2d.
+            <Button onClick={cancelar} loading={guardando}>
+              {guardando ? 'Cancelando…' : 'Sí, cancelar la clase'}
+            </Button>
+          }
+          secundario={
+            // Mientras guarda, apagado: ya no la deja como está.
+            <Button variant="outline" onClick={cerrar} disabled={guardando}>
+              No, dejarla
+            </Button>
+          }
+        />
+      }
+    >
+      {n > 0 || regresan > 0 ? (
+        <NumerosGrandes>
+          {n > 0 ? <NumeroGrande valor={n} etiqueta={n === 1 ? 'alumna se queda sin esta clase' : 'alumnas se quedan sin esta clase'} icono={<Users />} /> : null}
+          {/* El dibujo dice «clases regresan a sus paquetes»; a quien trae Ilimitado no le regresa ninguna y la clase no
+              dice quién es (duda 37, contestada por el usuario). */}
+          {regresan > 0 ? <NumeroGrande valor={regresan} etiqueta={regresan === 1 ? 'reserva se le regresa' : 'reservas se les regresan'} icono={<RefreshCw />} /> : null}
+        </NumerosGrandes>
+      ) : null}
+    </HojaD33>
+  );
+}

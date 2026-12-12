@@ -203,11 +203,22 @@ export async function usedThatDay(
   rules: Pick<BookingRules, 'ilimitadoTardeGastaDia'>,
   exceptBookingId?: string,
 ): Promise<Record<string, number>> {
+  return usedThatDayMany(db, [studentId], localDate, rules, exceptBookingId);
+}
+
+/** Lo mismo de varias alumnas en una consulta: por paquete, y cada paquete es de una sola. */
+export async function usedThatDayMany(
+  db: DbOrTx,
+  studentIds: string[],
+  localDate: string,
+  rules: Pick<BookingRules, 'ilimitadoTardeGastaDia'>,
+  exceptBookingId?: string,
+): Promise<Record<string, number>> {
   const rows = await db
     .select({ packageId: booking.packageId, n: sql<number>`count(*)::int` })
     .from(booking)
     .innerJoin(classSession, eq(classSession.id, booking.classId))
-    .where(and(eq(booking.studentId, studentId), eq(classSession.localDate, localDate), inArray(booking.status, usesDay(rules)), exceptBookingId ? ne(booking.id, exceptBookingId) : undefined))
+    .where(and(inArray(booking.studentId, studentIds), eq(classSession.localDate, localDate), inArray(booking.status, usesDay(rules)), exceptBookingId ? ne(booking.id, exceptBookingId) : undefined))
     .groupBy(booking.packageId);
   return Object.fromEntries(rows.map((r) => [r.packageId, r.n]));
 }

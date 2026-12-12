@@ -10,6 +10,7 @@ import { actorId, assertStudio, inBookingTx, type StudioActor } from './core';
 import { diasAbiertos, veLaAlumna } from './dias-abiertos';
 import { ponerAlDia, type PuestaAlDia } from './horario-cambio';
 import { getBookingRules } from './rules';
+import { YA_LO_VE_LA_SEMANA, YA_LO_VEN } from './textos-abrir';
 import { addDays, isRealDate, studioDate, weekdayOf } from './time';
 
 /*
@@ -23,9 +24,7 @@ import { addDays, isRealDate, studioDate, weekdayOf } from './time';
  * una clase de esos días mientras revisa.
  */
 
-export const YA_LO_VEN = 'Las alumnas ya ven ese día.';
 export const YA_SE_DESHIZO = 'Eso ya se deshizo.';
-const YA_LO_VE_LA_SEMANA = 'Las alumnas ya ven toda esa semana.';
 
 /** El candado de `dia_abierto`: va antes que el de cualquier día (`candadoDelDia`) y que cualquier fila. */
 export async function candadoDeDias(tx: Tx) {

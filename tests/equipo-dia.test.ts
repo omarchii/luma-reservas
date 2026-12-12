@@ -1,18 +1,22 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { classSession, reformer, setting, studentHealth, teamMember, waitlistEntry } from '@/db/schema';
+import { classSession, reformer, setting, studentHealth, studentNotification, teamMember, waitlistEntry } from '@/db/schema';
 import * as healthModule from '@/lib/alumna/health';
 import { book } from '@/lib/booking/book';
+import { cancelBooking } from '@/lib/booking/cancel';
+import { cancelClass } from '@/lib/booking/class-cancel';
 import * as coreModule from '@/lib/booking/core';
 import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { joinWaitlist } from '@/lib/booking/waitlist';
+import { cancelarClase, cerrarDia } from '@/lib/equipo/clases';
 import { claseParaEquipo, diaParaEquipo } from '@/lib/equipo/dia';
+import { devolverClase } from '@/lib/equipo/saldo';
 import { memoryStorage } from '@/lib/photos/storage';
 import { permisosDeSoporte } from '@/lib/permissions/reparto';
-import { createTestDb } from './helpers/db';
+import { createTestDb, makeMember } from './helpers/db';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Filled, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 
@@ -310,5 +314,144 @@ describe('salud solo en clases recientes (decisión del usuario, 2026-12-06)', (
     expect(salud(await claseParaEquipo(db, jose, ocho, at('2026-11-26', '08:00'), { storage }))).toBeNull();
     await db.update(setting).set({ value: { ...DEFAULT_BOOKING_RULES, saludDiasAtras: 10 } });
     expect(salud(await claseParaEquipo(db, jose, ocho, at('2026-12-05', '08:00'), { storage }))).not.toBeNull();
+  });
+});
+
+describe('quién canceló y cómo (spec 11; plan de Hoy y Clases, B1)', () => {
+  it('una clase cancelada sola dice «clase» y quién la canceló; las demás, null; igual en la clase abierta', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    await cancelarClase(db, gerencia, { classId: nueve }, NOW);
+    const [o, n] = await diaParaEquipo(db, gerencia, '2026-11-25', NOW, { storage });
+    expect(o.cancelada).toBeNull();
+    expect(n.cancelada).toEqual({ origen: 'clase', por: gerencia.name });
+    expect((await claseParaEquipo(db, gerencia, nueve, NOW, { storage })).cancelada).toEqual({ origen: 'clase', por: gerencia.name });
+  });
+
+  it('cerrar la tarde deja «tarde» en sus clases y no toca la mañana', async () => {
+    const seis = await makeClass(db, studio, '2026-11-25', '18:00');
+    const gerencia = await makeEquipo(db, 'duena');
+    await cerrarDia(db, gerencia, { date: '2026-11-25', parte: 'tarde' }, NOW);
+    const dia = await diaParaEquipo(db, gerencia, '2026-11-25', NOW, { storage });
+    expect(dia.find((c) => c.id === seis)!.cancelada).toEqual({ origen: 'tarde', por: gerencia.name });
+    expect(dia.find((c) => c.id === nueve)!.cancelada).toBeNull();
+  });
+
+  it('una cancelada de antes de la 0023 (sin origen ni quién) cuenta como cancelada sola y sin nombre', async () => {
+    await db.update(classSession).set({ status: 'cancelada', cancelledAt: NOW }).where(eq(classSession.id, nueve));
+    const [, n] = await diaParaEquipo(db, await makeEquipo(db, 'duena'), '2026-11-25', NOW, { storage });
+    expect(n.cancelada).toEqual({ origen: 'clase', por: null });
+  });
+
+  it('si la canceló Soporte, sale sin nombre (Soporte no se enseña al estudio)', async () => {
+    const gerencia = await makeEquipo(db, 'duena'); // antes: llena la tabla `permission`
+    const soporte = await makeMember(db, { support: true });
+    await cancelClass(db, { kind: 'equipo', id: soporte.id }, { classId: nueve }, NOW);
+    const [, n] = await diaParaEquipo(db, gerencia, '2026-11-25', NOW, { storage });
+    expect(n.cancelada).toEqual({ origen: 'clase', por: null });
+  });
+});
+
+// Revisión de B8-B9, n.º 2: «Su lugar pasa a …, primera en espera.» solo es verdad si el lugar va por turnos (`modoEspera`).
+describe('si el lugar que se libera pasa a la primera de la fila (regla 7; plan de Hoy y Clases, B8)', () => {
+  it('por turnos mientras falten más de `esperaDejaDeOfrecerMinutos` (60); después, o sin turnos, no', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    // NOW es 07:00: a la de las 8:00 le faltan 60 min (no más de 60) y a la de las 9:00, 120.
+    const [o, n] = await diaParaEquipo(db, gerencia, '2026-11-25', NOW, { storage });
+    expect(o.ofreceLugar).toBe(false);
+    expect(n.ofreceLugar).toBe(true);
+    expect((await claseParaEquipo(db, gerencia, nueve, NOW, { storage })).ofreceLugar).toBe(true);
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, esperaSinTurnos: true } });
+    expect((await claseParaEquipo(db, gerencia, nueve, NOW, { storage })).ofreceLugar).toBe(false);
+  });
+
+  it('con la reserva ya cerrada no se ofrece, aunque falte más de `esperaDejaDeOfrecerMinutos`', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    // A la de las 9:00 le faltan 2 h: con el cierre a las 3 h ya nadie toma lugar (como `offerFreePlaces`).
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 180 } });
+    expect((await claseParaEquipo(db, gerencia, nueve, NOW, { storage })).ofreceLugar).toBe(false);
+  });
+});
+
+// Revisión de B10: la hoja dice lo mismo que hará el servidor. Cada caso compara lo que anuncia el día con lo que pasa al cancelar.
+describe('qué pasa si se cancela la clase: a quiénes se avisa y cuántas reservas regresan (regla 10)', () => {
+  const tarde = (studentId: string, bookingId: string) => cancelBooking(db, alumna(studentId), { studentId, bookingId, expected: 'tarde' }, at('2026-11-25', '06:30'));
+  const conPaquete = async (name: string, typeKey = '12') => {
+    const id = await makeStudent(db, name);
+    await grantPackage(db, SISTEMA, { studentId: id, typeKey }, at('2026-11-23', '10:00'));
+    return id;
+  };
+  const lee = async (classId: string) => (await claseParaEquipo(db, await makeEquipo(db, 'duena'), classId, NOW, { storage })).siSeCancela!;
+  /** Lo anunciado contra lo que avisa y regresa de verdad. */
+  const alCancelar = async (classId: string) => {
+    const dicho = await lee(classId);
+    const r = await cancelClass(db, SISTEMA, { classId }, NOW);
+    const avisos = (await db.select().from(studentNotification)).filter((n) => n.kind === 'clase_cancelada');
+    expect(avisos.map((n) => n.studentId).sort()).toEqual([...dicho.avisadas].sort());
+    expect(r.avisadas).toBe(dicho.avisadas.length);
+    return dicho;
+  };
+
+  it('las que tienen lugar; y la que canceló tarde, que también recibe aviso y su clase', async () => {
+    expect(await lee(ocho)).toEqual({ avisadas: expect.arrayContaining(llena.map((l) => l.studentId)), regresan: 5 });
+    await tarde(llena[0].studentId, llena[0].bookingId);
+    const dicho = await alCancelar(ocho);
+    expect(dicho.avisadas).toHaveLength(5);
+    expect(dicho.regresan).toBe(5);
+  });
+
+  it('solo queda una que canceló tarde: hay a quién avisar aunque nadie tenga lugar', async () => {
+    const sofia = await conPaquete('Sofía');
+    const b = await book(db, alumna(sofia), { studentId: sofia, classId: nueve }, NOW);
+    await tarde(sofia, b.bookingId);
+    expect(await alCancelar(nueve)).toEqual({ avisadas: [sofia], regresan: 1 });
+  });
+
+  it('canceló tarde y volvió a reservar: un aviso, dos reservas que regresan', async () => {
+    const sofia = await conPaquete('Sofía');
+    const b = await book(db, alumna(sofia), { studentId: sofia, classId: nueve }, at('2026-11-24', '10:00'));
+    await tarde(sofia, b.bookingId);
+    await book(db, alumna(sofia), { studentId: sofia, classId: nueve }, at('2026-11-25', '06:40'));
+    expect(await alCancelar(nueve)).toEqual({ avisadas: [sofia], regresan: 2 });
+  });
+
+  it('con Ilimitado: si cancelar tarde le gastó el día, sí; con el ajuste apagado, ni aviso ni nada que regresar', async () => {
+    const vero = await conPaquete('Vero', 'ilimitado');
+    const b = await book(db, alumna(vero), { studentId: vero, classId: nueve }, at('2026-11-24', '10:00'));
+    await tarde(vero, b.bookingId);
+    expect(await lee(nueve)).toEqual({ avisadas: [vero], regresan: 1 });
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, ilimitadoTardeGastaDia: false } });
+    expect(await alCancelar(nueve)).toEqual({ avisadas: [], regresan: 0 });
+  });
+
+  it('a la que el equipo ya le devolvió la clase se le avisa, pero no le regresa otra', async () => {
+    const sofia = await conPaquete('Sofía');
+    const b = await book(db, alumna(sofia), { studentId: sofia, classId: nueve }, at('2026-11-24', '10:00'));
+    await tarde(sofia, b.bookingId);
+    await devolverClase(db, await makeEquipo(db, 'duena'), { studentId: sofia, bookingId: b.bookingId, motivo: 'se_enfermo' }, NOW);
+    expect(await alCancelar(nueve)).toEqual({ avisadas: [sofia], regresan: 0 });
+  });
+
+  it('en el día, por clase; quien no la puede cancelar no lo recibe, y una cancelada tampoco lo trae', async () => {
+    const ella = llena[0].studentId;
+    await book(db, alumna(ella), { studentId: ella, classId: nueve }, at('2026-11-24', '10:00'));
+    await tarde(ella, llena[0].bookingId);
+    const gerencia = await makeEquipo(db, 'duena');
+    const dia = await diaParaEquipo(db, gerencia, '2026-11-25', NOW, { storage });
+    expect(dia.map((c) => [c.siSeCancela!.avisadas.length, c.siSeCancela!.regresan])).toEqual([[5, 5], [1, 1]]);
+    // Cerrar el día (B12): por día se cuentan alumnas, no avisos. Sumar 5 + 1 la contaría doble.
+    const distintas = new Set(dia.flatMap((c) => c.siSeCancela!.avisadas)).size;
+    expect(distintas).toBe(5);
+    expect((await diaParaEquipo(db, await makeEquipo(db, 'recepcion'), '2026-11-25', NOW, { storage })).map((c) => c.siSeCancela)).toEqual([null, null]);
+    await cancelarClase(db, gerencia, { classId: nueve }, NOW);
+    expect((await claseParaEquipo(db, gerencia, nueve, NOW, { storage })).siSeCancela).toBeNull();
+    const lecturas = vi.spyOn(db, 'select');
+    await diaParaEquipo(db, gerencia, '2026-11-25', NOW, { storage });
+    const antes = lecturas.mock.calls.length;
+    const otra = await makeClass(db, studio, '2026-11-25', '10:00');
+    lecturas.mockClear();
+    await diaParaEquipo(db, gerencia, '2026-11-25', NOW, { storage });
+    // Una lectura para todo el día: otra clase no suma ninguna.
+    expect(lecturas.mock.calls.length).toBe(antes);
+    expect((await claseParaEquipo(db, gerencia, otra, NOW, { storage })).siSeCancela).toEqual({ avisadas: [], regresan: 0 });
   });
 });

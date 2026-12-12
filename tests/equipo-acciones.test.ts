@@ -24,9 +24,12 @@ vi.mock('@/lib/session', () => ({
   requireMember: async () => state.session && (state.session.viewed ?? state.session.real),
 }));
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
+vi.mock('server-only', () => ({}));
 
 const {
   buscarAlumnasAction,
+  paraMoverAction,
+  quedanAction,
   cambiarCoachAction,
   cambiarPorAlumnaAction,
   cancelarClaseAction,
@@ -43,6 +46,7 @@ const {
 const { contarPausasAction, contestarPausaAction, pausasAction } = await import('@/app/panel/pausas/actions');
 const { enteradaAction, inicioSeccionAction, noSeEnteroAction, yaSeEnteroAction } = await import('@/app/panel/inicio/actions');
 const { MOTIVO_MAX, permisosParaLeer } = await import('@/lib/equipo/sesion');
+const { MAX_MENSAJE } = await import('@/lib/panel/clases/cancelar-clase');
 
 let db: Db;
 let studio: Studio;
@@ -77,7 +81,7 @@ describe('acciones del panel de clases', () => {
   it('guardar usa la cuenta real con sus permisos; en «Ver como» no guarda', async () => {
     const gerencia = await makeMember(db, { role: 'duena' });
     await entra(gerencia);
-    expect(await cancelarClaseAction({ classId: cls })).toMatchObject({ ok: true, data: { returned: 5 } });
+    expect(await cancelarClaseAction({ classId: cls })).toMatchObject({ ok: true, data: { returned: 5, avisadas: 5 } });
     const otra = await makeClass(db, studio, DIA, '19:00');
     const recepcion = await makeMember(db, { role: 'recepcion' });
     await entra(gerencia, recepcion);
@@ -183,6 +187,8 @@ describe('acciones del panel de clases', () => {
 
   it('el motivo de cancelar una clase tiene tope de MOTIVO_MAX letras (un emoji cuenta una)', async () => {
     expect(MOTIVO_MAX).toBe(140);
+    // El mismo tope que cuenta la pantalla («Qué les decimos»): lo que deja escribir, entra.
+    expect(MAX_MENSAJE).toBe(MOTIVO_MAX);
     await entra(await makeMember(db, { role: 'duena' }));
     const largo = { ok: false, message: `Es muy largo. Usa hasta ${MOTIVO_MAX} letras.`, field: 'reason' };
     expect(await cancelarClaseAction({ classId: cls, reason: '🌧'.repeat(MOTIVO_MAX + 1) })).toEqual(largo);
@@ -198,7 +204,7 @@ describe('acciones del panel de clases', () => {
     const nueve = await makeClass(db, studio, DIA, '09:00');
     await entra(await makeMember(db, { role: 'duena' }));
     const r = await cerrarDiaAction({ date: DIA, reason: '' });
-    expect(r).toMatchObject({ ok: true, data: { classes: [ocho, nueve, cls], returned: 5 } });
+    expect(r).toMatchObject({ ok: true, data: { classes: [ocho, nueve, cls], returned: 5, avisadas: 5 } });
     expect((await claseRow(cls)).cancelReason).toBeNull();
   });
 
@@ -223,6 +229,30 @@ describe('acciones del panel de clases', () => {
     await entra(await makeMember(db, { role: 'recepcion' }));
     const r = await buscarAlumnasAction('llena');
     expect(r.ok && r.data).toHaveLength(5);
+  });
+
+  it('cuántas les quedan y a cuántas avisa mover: con su permiso y con los datos bien puestos', async () => {
+    await entra(await makeMember(db, { role: 'coach' }));
+    expect(await quedanAction({ ids: [llena[0].studentId], fecha: DIA })).toMatchObject({ ok: false, message: expect.stringContaining('No tienes permiso') });
+    await entra(await makeMember(db, { role: 'recepcion' }));
+    expect(await quedanAction({ ids: [llena[0].studentId], fecha: DIA })).toMatchObject({ ok: true, data: { [llena[0].studentId]: { tipo: 'clases' } } });
+    expect(await quedanAction({ ids: ["x' or 1=1"], fecha: DIA })).toEqual(BAD);
+    expect(await quedanAction({ ids: [], fecha: '2026-02-31' })).toEqual(BAD);
+    expect(await buscarAlumnasAction('llena', 'mañana')).toEqual(BAD);
+    expect(await paraMoverAction(cls)).toMatchObject({ ok: true, data: { avisara: { alumnas: 5, enEspera: 0 } } });
+    expect(await paraMoverAction('x')).toEqual(BAD);
+  });
+
+  it('buscar alumnas en «Ver como»: el correo, solo si lo ve la persona que se ve (el usuario, 2026-12-09)', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    const correos = async () => {
+      const r = await buscarAlumnasAction('llena');
+      return r.ok && r.data.map((a) => a.email);
+    };
+    await entra(gerencia);
+    expect(await correos()).toEqual(Array(5).fill(expect.stringContaining('@')));
+    await entra(gerencia, await makeMember(db, { role: 'recepcion', permissions: ['reservas.alumnas'] }));
+    expect(await correos()).toEqual(Array(5).fill(null));
   });
 
   it('buscar con un texto enorme no falla: usa sus primeras 80 letras', async () => {

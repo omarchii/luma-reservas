@@ -62,18 +62,29 @@ async function main() {
       await tx.update(user).set({ emailVerified: true, updatedAt: new Date() }).where(eq(user.id, selfId));
     });
 
-    // Recepción (plantilla `recepcion`): la misma cuenta que crea el plan de Hoy y Clases (B2); la usan Políticas e Ícono
-    // (plan de Ajustes, C5 y C7). Con la red sola (CAPTURAS sin CAPTURAS_CLASES ni CAPTURAS_AJUSTES) no se crea: las fotos
-    // de Permisos salen como en su base (preparar.setup.ts salta su sesión). Si otro plan ya la creó, se deja la suya.
-    if (!process.env.CAPTURAS || process.env.CAPTURAS_CLASES || process.env.CAPTURAS_AJUSTES) {
-      const [ya] = await db.select({ id: user.id }).from(user).where(eq(user.email, 'recepcion@prueba.mx'));
-      if (!ya) {
-        const id = await insertMember(db, { name: 'Recepción Prueba', email: 'recepcion@prueba.mx', role: 'recepcion' }, null);
-        await db.transaction(async (tx) => {
-          await tx.insert(account).values({ id: randomUUID(), accountId: id, providerId: 'credential', userId: id, password: hash });
-          await tx.update(user).set({ emailVerified: true, updatedAt: new Date() }).where(eq(user.id, id));
-        });
-      }
+    // Con la red (CAPTURAS sin CAPTURAS_CLASES) no se crea nada de Clases, tampoco sus cuentas: las fotos de Permisos, de una
+    // persona y del equipo salen como en su base, y la app de la alumna también (preparar.setup.ts salta esas sesiones).
+    const CLASES_DATOS = !process.env.CAPTURAS || !!process.env.CAPTURAS_CLASES;
+    // Clases (plan de Hoy y Clases, B2): Recepción y una coach solo para las pruebas de Clases, ligada a la ficha de Angelia.
+    // Gaby es de coach@ (avisos.spec.ts cuenta sus avisos), Valeria de Santiago Ruiz es de coach-inicio@ (el Inicio), Vero y
+    // Mary Tere las vuelve a ligar contenido.spec.ts y Andrea es la coach sin cuenta de las clases que las pruebas cambian.
+    // Si el plan del Inicio ya creó recepcion@, se deja la suya.
+    const cuentaDePrueba = async (name: string, email: string, role: 'recepcion' | 'coach') => {
+      const [ya] = await db.select({ id: user.id }).from(user).where(eq(user.email, email));
+      if (ya) return ya.id;
+      const id = await insertMember(db, { name, email, role }, null); // la plantilla de su puesto la lee el alta
+      await db.transaction(async (tx) => {
+        await tx.insert(account).values({ id: randomUUID(), accountId: id, providerId: 'credential', userId: id, password: hash });
+        await tx.update(user).set({ emailVerified: true, updatedAt: new Date() }).where(eq(user.id, id));
+      });
+      return id;
+    };
+    // Recepción la usan también Políticas e Ícono (plan de Ajustes, C5 y C7): se crea con los datos de Clases o con
+    // CAPTURAS_AJUSTES. Con la red sola (CAPTURAS sin ninguno de los dos) no existe y preparar.setup.ts salta su sesión.
+    if (CLASES_DATOS || process.env.CAPTURAS_AJUSTES) await cuentaDePrueba('Recepción Prueba', 'recepcion@prueba.mx', 'recepcion');
+    if (CLASES_DATOS) {
+      const coachClases = await cuentaDePrueba('Coach Clases', 'coach-clases@prueba.mx', 'coach');
+      await db.update(teamMember).set({ userId: coachClases }).where(eq(teamMember.name, 'Angelia'));
     }
 
     // La coach de prueba es la ficha de Gaby (así puede proponer cambios), con una foto que ya está en la página.
@@ -920,6 +931,85 @@ async function main() {
         await db.insert(waitlistEntry).values({ classId: c.id, studentId: yara.id, status: 'ofrecida', reformerId: alto.id, offeredAt: ahora, offerExpiresAt: new Date(ahora.getTime() + 4 * 60 * 60_000) });
       }
     }
+    // ===== Clases (plan de Hoy y Clases, B2): lo que va cerca de ahora. Reglas y tabla en el plan, tarea B2, paso 12. =====
+    const clasesJson: Record<string, unknown> = {};
+    const { count, inArray } = await import('drizzle-orm');
+    const { reformer: reformerC, studentHealth } = await import('../src/db/schema');
+    const { studioInstant: instanteC, studioTime: horaC, timeLabel: etiquetaC, weekdayOf: diaSemC } = await import('../src/lib/booking/time');
+    const { elDia: elDiaC } = await import('../src/lib/panel/clases/dia');
+    const { getLegalTexts } = await import('../src/lib/legal/texts');
+    const lugaresC = (await db.select({ id: reformerC.id }).from(reformerC).where(eq(reformerC.inUse, true)).orderBy(asc(reformerC.number))).map((r) => r.id);
+    const [{ id: ximenaC }] = await db.select({ id: user.id }).from(user).where(eq(user.email, 'ximena@prueba.mx'));
+    const fichaC = async (name: string) => (await db.select({ id: teamMember.id }).from(teamMember).where(eq(teamMember.name, name)))[0].id;
+    const andreaC = await fichaC('Andrea Silva Tappan');
+    const angeliaC = await fichaC('Angelia');
+    const equipoC = { kind: 'equipo', id: ximenaC } as const;
+    /** Una alumna de Clases (apellido «Clases») con su paquete. */
+    const alumnaC = async (name: string, typeKey = '12') => {
+      const a = { ...otra(`clases-${name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, '-')}@prueba.mx`, name), lastName: 'Clases' };
+      await db.insert(student).values(a);
+      return { id: a.id, packageId: await grantPackage(db, sistema, { studentId: a.id, typeKey }, ahora) };
+    };
+    /** El primer instante libre desde `t` (minuto a minuto): ninguna otra clase empieza ahí. */
+    const libreC = async (t: Date) => {
+      const d = new Date(t);
+      d.setUTCSeconds(0, 0);
+      while ((await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.startsAt, d))).length > 0) d.setTime(d.getTime() + 60_000);
+      return d;
+    };
+    const claseC = async (inicio: Date, coachId: string, durationMinutes = 50) =>
+      (await db.insert(classSession).values({ localDate: studioDate(inicio), startsAt: inicio, durationMinutes, coachId }).returning({ id: classSession.id }))[0].id;
+    /** Una reserva puesta directo: `book` no reserva una clase que ya empezó o ya pasó. */
+    const directaC = async (a: { id: string; packageId: string }, classId: string, i: number, status = 'reservada', attendance: 'llego' | 'falta' | null = null) =>
+      (await db.insert(booking).values({ studentId: a.id, classId, reformerId: lugaresC[i], packageId: a.packageId, status, attendance }).returning({ id: booking.id }))[0].id;
+    const datoDeClase = (id: string, inicio: Date) => ({ id, dia: studioDate(inicio), hora: horaC(inicio), etiqueta: etiquetaC(horaC(inicio)) });
+
+    if (CLASES_DATOS) {
+      // La lista abierta: una clase de Angelia que empezó hace 10 minutos (nunca antes de las 00:01 de hoy, para que sea de
+      // hoy), de 120 minutos. Ya empezada, la alumna no la puede reservar. Clara ya llegó; Fany trae lo de salud.
+      const empezo = await libreC(new Date(Math.max(ahora.getTime() - 10 * 60_000, instanteC(hoy, '00:01').getTime())));
+      const lista = await claseC(empezo, angeliaC, 120);
+      await db.update(classSession).set({ staffNote: 'Clara llega 10 minutos antes.', staffNoteAt: ahora, staffNoteBy: ximenaC }).where(eq(classSession.id, lista));
+      const [clara, diana, elsa, fany] = [await alumnaC('Clara'), await alumnaC('Diana'), await alumnaC('Elsa'), await alumnaC('Fany')];
+      await directaC(clara, lista, 0, 'reservada', 'llego');
+      for (const [i, a] of [diana, elsa, fany].entries()) await directaC(a, lista, i + 1);
+      await db.insert(studentHealth).values({ studentId: fany.id, hasInjury: true, injury: 'Rodilla derecha', pregnant: false, emergencyName: 'Luis', emergencyPhone: '+52 998 000 0000', consentAt: ahora, consentVersion: (await getLegalTexts(db)).permisoSalud.version });
+      clasesJson.lista = datoDeClase(lista, empezo);
+
+      // Cancelar tarde: una clase llena que empieza en unas 2 horas; Lola, en espera. Llena, la alumna tampoco la reserva.
+      const enDos = await libreC(new Date(ahora.getTime() + 2 * 3_600_000));
+      const turno = await coachDelTurno(studioDate(enDos));
+      // Ni Gaby (coach@), ni Valeria de Santiago Ruiz (coach-inicio@), ni Angelia: la coach de Clases no debe ver esta clase.
+      const conCuenta = new Set([await fichaC('Gaby'), await fichaC('Valeria de Santiago Ruiz'), angeliaC]);
+      const tarde = await claseC(enDos, conCuenta.has(turno) ? andreaC : turno);
+      const enTarde = { ana: await alumnaC('Ana', '8'), pia: await alumnaC('Pía'), ilse: await alumnaC('Ilse', 'ilimitado'), rocio: await alumnaC('Rocío'), sara: await alumnaC('Sara') };
+      const reservasTarde: Record<string, string> = {};
+      for (const [k, a] of Object.entries(enTarde)) reservasTarde[k] = (await book(db, { kind: 'alumna', id: a.id }, { studentId: a.id, classId: tarde }, ahora)).bookingId;
+      const lola = await alumnaC('Lola');
+      await joinWaitlist(db, { kind: 'alumna', id: lola.id }, { studentId: lola.id, classId: tarde }, ahora);
+      clasesJson.tarde = { ...datoDeClase(tarde, enDos), reservas: reservasTarde, alumnas: Object.fromEntries(Object.entries(enTarde).map(([k, a]) => [k, a.id])) };
+
+      // Los días de estas dos: si ya no les queda nada que reservar, van a `diasSinLugar` (como el domingo de arriba).
+      for (const d of new Set([hoy, studioDate(enDos)])) {
+        const delDia = await db.select({ id: classSession.id, startsAt: classSession.startsAt }).from(classSession).where(and(eq(classSession.localDate, d), eq(classSession.status, 'programada')));
+        let conLugar = false;
+        for (const c of delDia) {
+          if (c.startsAt.getTime() <= ahora.getTime()) continue;
+          const [{ n }] = await db.select({ n: count() }).from(booking).where(and(eq(booking.classId, c.id), inArray(booking.status, ['reservada', 'tomada', 'falta'])));
+          if (n < lugaresC.length) conLugar = true;
+        }
+        if (!conLugar && !diasSinLugar.includes(d)) diasSinLugar.push(d);
+      }
+
+      // Ya terminada, pero de hoy: una clase de Angelia que el reloj ya cerró (`closedAt`: vale a cualquier hora, también
+      // pasada la medianoche). Su lista la marca la coach con «Llegó | Faltó» (Vera, sin marcar) y la corrige Gerencia (Zulma, «Llegó»), sin tocar
+      // `pasado`, que B6 cuenta. Va después de lo de arriba: no mueve la hora de ninguna otra.
+      const acabo = await libreC(new Date(Math.max(ahora.getTime() - 75 * 60_000, instanteC(hoy, '00:00').getTime())));
+      const terminada = await claseC(acabo, angeliaC);
+      await db.update(classSession).set({ closedAt: ahora }).where(eq(classSession.id, terminada));
+      for (const [i, name] of ['Vera', 'Zulma'].entries()) await directaC(await alumnaC(name), terminada, i, 'tomada', name === 'Zulma' ? 'llego' : null);
+      clasesJson.terminada = datoDeClase(terminada, acabo);
+    }
     mkdirSync('tests/e2e/.auth', { recursive: true });
     writeFileSync('tests/e2e/.auth/espera.json', JSON.stringify(casos));
 
@@ -932,6 +1022,166 @@ async function main() {
       const dias = await db.selectDistinct({ d: classSession.localDate }).from(classSession).where(and(eq(classSession.status, 'programada'), gte(classSession.localDate, hoy))).orderBy(asc(classSession.localDate));
       mkdirSync(FIXTURES, { recursive: true });
       writeFileSync(`${FIXTURES}/horario.json`, JSON.stringify({ diasConClase: dias.map((r) => r.d), diasSinLugar, claseDeSofia: ultima.id }, null, 2));
+    }
+
+    // ===== Clases (B2): días pasados, días que aún no ven y días después de lo armado. Nada de esto lo ve la alumna. =====
+    if (CLASES_DATOS) {
+      const { getBookingRules } = await import('../src/lib/booking/rules');
+      const { horarioDeAtencion } = await import('../src/lib/booking/clase-extra');
+      const { readState } = await import('../src/lib/system-state');
+      const rules = await getBookingRules(db);
+      const vistaHasta = addDays(hoy, rules.abreDias);
+      const armado = (await readState<string>(db, 'reservas.clases_hasta')) ?? addDays(vistaHasta, 7);
+      const lunes = addDays(hoy, -diaSemC(hoy));
+      /** Con clases del horario (en punto, de 6 AM a 9 PM): las propias de las pruebas (23:31, 23:47, la que empieza en 2 horas) no cuentan. */
+      const conClases = async (d: string) =>
+        (await db.select({ en: classSession.startsAt }).from(classSession).where(and(eq(classSession.localDate, d), eq(classSession.status, 'programada')))).some(({ en }) => /^(0[6-9]|1\d|2[01]):00$/.test(horaC(en)));
+      const nombreC = (d: string) => ({ dia: d, nombre: elDiaC(d) });
+      /** Clases propias en un día, a esas horas, de esa coach (por omisión Andrea). */
+      const misC = async (dia: string, horas: string[], coachId = andreaC) => {
+        const out: Record<string, { id: string; dia: string; hora: string; etiqueta: string }> = {};
+        for (const h of horas) out[h] = datoDeClase(await claseC(instanteC(dia, h), coachId), instanteC(dia, h));
+        return out;
+      };
+      /** Cancelada directo en la base, como lo deja el servidor (sin avisos: no tiene reservas). */
+      const canceladaC = (ids: string[], origen: 'clase' | 'dia' | 'manana' | 'tarde') =>
+        db.update(classSession).set({ status: 'cancelada', cancelledAt: ahora, cancelledBy: ximenaC, cancelOrigen: origen }).where(inArray(classSession.id, ids));
+
+      // Los días que las alumnas aún no ven, con clases (del horario: el reloj las creó).
+      const sinVer: string[] = [];
+      for (let d = addDays(vistaHasta, 1); d <= armado; d = addDays(d, 1)) if (await conClases(d)) sinVer.push(d);
+      // Regla 10: «Abrir ya toda la semana» (B6) abre la semana de lo armado. Los tres días se eligen antes de su lunes
+      // cuando alcanzan; si no, dentro de ella, y `comparte` hace que la prueba de B6 corra después de las de B3 y B4.
+      const lunesAbrir = addDays(armado, -diaSemC(armado));
+      const primero = (pide: (d: string) => boolean) => sinVer.find((d) => d < lunesAbrir && pide(d)) ?? sinVer.find(pide);
+      const abrirYa = sinVer[0];
+      // Martes o jueves: su tarde es de Andrea (`SEED_SCHEDULE`), sin cuenta. Su primera clase de Andrea se cancela: hueco.
+      const agregar = primero((d) => d !== abrirYa && [1, 3].includes(diaSemC(d)));
+      const sinAbrir = primero((d) => d !== abrirYa && d !== agregar);
+      if (!abrirYa || !agregar || !sinAbrir) throw new Error(`Datos de Clases: faltan días sin abrir con clases (hoy ${hoy}, armado hasta ${armado}: ${sinVer.join(', ')}).`);
+      const [hueco] = await db.select({ id: classSession.id, startsAt: classSession.startsAt }).from(classSession).where(and(eq(classSession.localDate, agregar), eq(classSession.coachId, andreaC))).orderBy(asc(classSession.startsAt)).limit(1);
+      if (!hueco) throw new Error(`Datos de Clases: el ${agregar} no tiene clase de Andrea para dejar un hueco.`);
+      await canceladaC([hueco.id], 'clase');
+
+      // Un día que ya ven (no hoy).
+      let visto = addDays(hoy, 1);
+      while (visto <= vistaHasta && !(await conClases(visto))) visto = addDays(visto, 1);
+
+      // El pasado: martes de la semana pasada (sin clases del 2d, que usa lunes, miércoles y sábados).
+      const pasado = addDays(lunes, -6);
+      const p8 = (await misC(pasado, ['08:00'], angeliaC))['08:00'];
+      const p9 = (await misC(pasado, ['09:00']))['09:00'];
+      await db.update(classSession).set({ closedAt: ahora }).where(inArray(classSession.id, [p8.id, p9.id]));
+      const enP8: Record<string, { id: string; packageId: string }> = {};
+      for (const [i, [name, status]] of ([['Karla', 'tomada'], ['Laura', 'tomada'], ['Mónica', 'tomada'], ['Norma', 'falta']] as const).entries()) {
+        enP8[name] = await alumnaC(name);
+        await directaC(enP8[name], p8.id, i, status);
+      }
+      await directaC(await alumnaC('Olivia'), p9.id, 0, 'tomada');
+      // La salud de hace más de `saludDiasAtras` días (de arranque, 2): la coach de esa clase ya no la ve; Gerencia sí (B5).
+      await db.insert(studentHealth).values({ studentId: enP8.Laura.id, hasInjury: true, injury: 'Hombro izquierdo', pregnant: false, emergencyName: 'Marta', emergencyPhone: '+52 998 000 0001', consentAt: ahora, consentVersion: (await getLegalTexts(db)).permisoSalud.version });
+
+      // Después de lo armado (nadie crea clases ahí): de lunes a viernes, uno por escenario.
+      const lejos: string[] = [];
+      // Desde el lunes de la semana que sigue a la de lo armado: «Abrir ya toda la semana» (B6) abre la semana de A y su
+      // «Deshacer» solo cierra días sin reservas; nada de `lejos` cae en esa semana (los días sin abrir, ver la regla 10).
+      const trasArmado = addDays(armado, 7 - diaSemC(armado));
+      for (let d = trasArmado; lejos.length < 7; d = addDays(d, 1)) if (diaSemC(d) < 5) lejos.push(d);
+      const [diaReservar, diaCambios, diaCerrar, diaTarde, diaTodo, diaVacio, diaCoach] = lejos;
+      const res = await misC(diaReservar, ['08:00', '09:00', '10:00']);
+      const bety = await alumnaC('Bety');
+      const aTiempo = (await book(db, equipoC, { studentId: bety.id, classId: res['08:00'].id }, ahora)).bookingId;
+      const gina = await alumnaC('Gina');
+      await book(db, equipoC, { studentId: gina.id, classId: res['09:00'].id }, ahora);
+      for (let n = 1; n <= lugaresC.length; n++) {
+        const r = await alumnaC(`Relleno ${n}`);
+        await book(db, equipoC, { studentId: r.id, classId: res['10:00'].id }, ahora);
+      }
+      const cam = await misC(diaCambios, ['08:00', '18:00', '19:00']);
+      for (const name of ['Hilda', 'Iris']) {
+        const a = await alumnaC(name);
+        await book(db, equipoC, { studentId: a.id, classId: cam['08:00'].id }, ahora);
+      }
+      const cer = await misC(diaCerrar, ['08:00', '09:00', '18:00', '19:00']);
+      const juana = await alumnaC('Juana');
+      await book(db, equipoC, { studentId: juana.id, classId: cer['08:00'].id }, ahora);
+      const ct = await misC(diaTarde, ['08:00', '09:00', '18:00', '19:00']);
+      await canceladaC([ct['09:00'].id], 'clase');
+      await canceladaC([ct['18:00'].id, ct['19:00'].id], 'tarde');
+      const cd = await misC(diaTodo, ['08:00', '18:00']);
+      await canceladaC([cd['08:00'].id, cd['18:00'].id], 'dia');
+      // Una clase de Angelia (Coach Clases) cuya lista aún no abre (empieza en más de `listaAbreMinutos`), con Tania (B5).
+      const lc = (await misC(diaCoach, ['08:00'], angeliaC))['08:00'];
+      const tania = await alumnaC('Tania');
+      await book(db, equipoC, { studentId: tania.id, classId: lc.id }, ahora);
+      // La coach a la que se cambia una clase (B11): instructora, sin cuenta y oculta en la página (`visible: false`: la
+      // publicación solo lleva las visibles, `src/lib/publish/site.ts`, así que no deja un cambio por publicar). Al final.
+      await db.insert(teamMember).values({ name: 'Yuridia', role: 'Instructora', kind: 'instructora', visible: false, sortOrder: 999 });
+      // El primer día después de lo armado que el estudio no atiende (Estudio › Horario), si hay alguno.
+      const atencion = await horarioDeAtencion(db);
+      let descansa: string | null = null;
+      if (atencion.some((t) => t.length === 0)) {
+        descansa = trasArmado;
+        while (atencion[diaSemC(descansa)].length > 0) descansa = addDays(descansa, 1);
+      }
+      const rosa = await alumnaC('Rosa');
+      const nadia = await alumnaC('Nadia', '8');
+      await db.insert(creditMovement).values({ packageId: nadia.packageId, studentId: nadia.id, delta: -8, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba de Clases: sus 8 clases ya tomadas' });
+      // Lo que `clases-reservar.spec.ts` (B9) sí reserva: un sábado propio, con sus alumnas. Ninguna otra prueba lo usa.
+      const diaGasta = addDays(trasArmado, 5);
+      const gasta = await misC(diaGasta, ['08:00', '09:00', '10:00', '11:00']);
+      for (const name of ['Wendy', 'Wanda', 'Yola', 'Yuri', 'Abril', 'Zoe', 'Zaira']) await alumnaC(name);
+
+      // Los totales de la semana pasada, contados en la base al final (las clases pasadas del 2d cambian con el día en que se
+      // prepara): `clases`, las programadas; `reservas`, las `tomada`, `falta` y `reservada`; `llegaron`, `tomada`; `faltas`,
+      // `falta`. `coach`: solo las de la ficha de Angelia. B6 compara «N clases · llegaron X de Y · N faltaron» y «Diste N clases».
+      const totalesC = async (coachId?: string) => {
+        const ids = (
+          await db
+            .select({ id: classSession.id })
+            .from(classSession)
+            .where(and(gte(classSession.localDate, addDays(lunes, -7)), lte(classSession.localDate, addDays(lunes, -1)), eq(classSession.status, 'programada'), coachId ? eq(classSession.coachId, coachId) : undefined))
+        ).map((c) => c.id);
+        const filas = ids.length > 0 ? await db.select({ status: booking.status }).from(booking).where(and(inArray(booking.classId, ids), inArray(booking.status, ['tomada', 'falta', 'reservada']))) : [];
+        return { clases: ids.length, reservas: filas.length, llegaron: filas.filter((f) => f.status === 'tomada').length, faltas: filas.filter((f) => f.status === 'falta').length };
+      };
+
+      // «Deshacer» la semana deja abierto el día con reservas o con alguien en su lista de espera (el último día armado trae a
+      // Inés y a Irene). `seQuedan` son esos días, contados en la base. Si en la semana de lo armado no hay ningún otro (en
+      // lunes, lo armado llega a un lunes), la prueba abre la de antes: si no, la segunda vez ya no tendría qué abrir.
+      const conGente = new Set<string>();
+      for (const t of [booking, waitlistEntry])
+        for (const { d } of await db.selectDistinct({ d: classSession.localDate }).from(t).innerJoin(classSession, eq(classSession.id, t.classId)).where(and(gte(classSession.localDate, sinVer[0]), lte(classSession.localDate, armado)))) conGente.add(d);
+      const lunesDeSemana = sinVer.some((d) => d >= lunesAbrir && !conGente.has(d)) ? lunesAbrir : addDays(lunesAbrir, -7);
+      const enEsaSemana = (d: string) => d >= lunesDeSemana && d < addDays(lunesDeSemana, 7);
+      const semanaAbrir = { lunes: lunesDeSemana, comparte: [abrirYa, agregar, sinAbrir].some(enEsaSemana), seQuedan: [...conGente].filter(enEsaSemana).sort() };
+
+      Object.assign(clasesJson, {
+        hoy, lunes, vistaHasta, armadoHasta: armado,
+        aTiempo: { ...res['08:00'], reserva: aTiempo, alumna: bety.id },
+        pasado: {
+          ...nombreC(pasado), lunes: addDays(pasado, -1), ocho: p8, nueve: p9,
+          semana: { todas: await totalesC(), coach: await totalesC(angeliaC) },
+          saludPasada: { dia: p8.dia, clase: p8.id },
+        },
+        coachSinClases: nombreC(addDays(pasado, -1)),
+        visto: nombreC(visto),
+        abrirYa: nombreC(abrirYa),
+        agregar: { ...nombreC(agregar), hora: horaC(hueco.startsAt), etiqueta: etiquetaC(horaC(hueco.startsAt)) },
+        sinAbrir: nombreC(sinAbrir),
+        semanaAbrir,
+        reservar: { ...nombreC(diaReservar), libre: res['09:00'], llena: res['10:00'] },
+        reservarGasta: { ...nombreC(diaGasta), primera: { computadora: gasta['08:00'], telefono: gasta['09:00'] }, ganado: gasta['10:00'], corte: gasta['11:00'] },
+        cambios: { ...nombreC(diaCambios), cancelar: cam['08:00'], mover: { ...cam['18:00'], a: '12:00' }, coach: cam['19:00'] },
+        cerrar: { ...nombreC(diaCerrar), clases: cer },
+        cerradoTarde: { ...nombreC(diaTarde), vacia: ct['08:00'], cancelada: ct['09:00'] },
+        cerradoTodo: nombreC(diaTodo),
+        sinClases: { ...nombreC(diaVacio), descansa: descansa ? nombreC(descansa) : null },
+        listaCerrada: lc,
+        alumnas: { rosa: rosa.id, nadia: nadia.id },
+      });
+      mkdirSync(FIXTURES, { recursive: true });
+      writeFileSync(`${FIXTURES}/clases.json`, JSON.stringify(clasesJson, null, 2));
     }
 
     // Fotos para subir desde el navegador (no van a git).

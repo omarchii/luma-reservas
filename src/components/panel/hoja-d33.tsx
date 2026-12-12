@@ -1,9 +1,11 @@
 'use client';
 
-import { CircleAlert } from 'lucide-react';
-import { createContext, Fragment, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { TriangleAlert } from 'lucide-react';
+import { createContext, Fragment, use, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Avatar } from '@/components/kit/avatar';
 import { Sheet, type SheetProps } from '@/components/kit/sheet';
+import { medirBotones, vigilarHoja } from '@/lib/panel/botones-fijos';
+import { pxDelTeclado } from '@/lib/panel/teclado';
 import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
 
@@ -35,7 +37,9 @@ export type HojaD33Props = {
    * pintando lo que recibe, así que quien la usa conserva su contenido (también este error) y lo cambia al volver a abrir.
    */
   error?: string | null;
-  /** `BotonesHoja`, o `null` si lo de adentro pone los suyos. */
+  /** Un campo que va junto a los botones, debajo del apoyo o del error (el mensaje a las alumnas): no se queda fijo con ellos. */
+  sobreBotones?: ReactNode;
+  /** `BotonesHoja`, o `null` si lo de adentro pone los suyos. Si la hoja no cabe entera, se quedan fijos abajo. */
   botones: ReactNode;
   /**
    * Alto fijo, para buscar una alumna. En celular, casi toda la pantalla (el teclado no tapa la lista; `b1-alta`,
@@ -46,8 +50,16 @@ export type HojaD33Props = {
   alta?: boolean;
   /** A dónde va el foco al abrir (`Sheet`). Sin esto, al título; en una hoja de un solo campo, a ese campo. */
   initialFocus?: SheetProps['initialFocus'];
+  /** A dónde va el foco al cerrar (`Sheet`). Sin esto, a lo que abrió la hoja. */
+  finalFocus?: SheetProps['finalFocus'];
   /** El id del renglón del error, para que el campo que falló lo nombre (`describedBy`). */
   idError?: string;
+  /**
+   * Sin la ✕ (`Sheet`): la hoja ya trae su «No…» para salir sin decidir (DESIGN_RULES §6). Bloque 8 (D-65): «¿Volver a
+   * abrir…?», «Agregar una clase», «Mover la clase» y «¿Quién da la clase?». Se sale con ese botón, Esc, tocando afuera o
+   * bajándola.
+   */
+  sinCerrar?: boolean;
   className?: string;
 };
 
@@ -58,7 +70,7 @@ const HojaAbierta = createContext(true);
 /** ¿La hoja de la que esto es parte sigue abierta? false mientras baja al cerrarse (lo de adentro sigue montado un momento). */
 export const useHojaAbierta = () => use(HojaAbierta);
 
-export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTituloSoloPc, alta, initialFocus, className, ...cuerpo }: HojaD33Props) {
+export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTituloSoloPc, alta, initialFocus, finalFocus, sinCerrar, className, ...cuerpo }: HojaD33Props) {
   const [otro, setOtro] = useState<Encabezado | null>(null);
   const escritorio = useDesktop(); // de la 2c; `null` antes de saberlo: como celular
   const e = otro ?? { icono, titulo, bajoTitulo, bajoTituloSoloPc, alta };
@@ -71,6 +83,8 @@ export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTit
       icon={e.icono}
       title={e.titulo}
       initialFocus={initialFocus}
+      finalFocus={finalFocus}
+      sinCerrar={sinCerrar}
       description={
         verBajo ? (
           // Centrado lo pone la Sheet con ícono; 15/1.4 en letra secundaria (b1-sub, p1-linea.css:15).
@@ -108,17 +122,81 @@ export function CambiaEncabezado({ icono, titulo, bajoTitulo, bajoTituloSoloPc, 
   return null;
 }
 
+/**
+ * Cuánto miden los botones si hay que dejarlos fijos, o 0 si la hoja cabe entera (o fijos taparían mucho: `medirBotones`). Se
+ * mide el lado que se desplaza de la `Sheet`; fuera de una hoja, o con un campo entre los botones, nunca se fijan.
+ */
+function useBotonesFijos() {
+  const cuerpo = useRef<HTMLDivElement>(null);
+  const zonaBotones = useRef<HTMLDivElement>(null);
+  const [alto, setAlto] = useState(0);
+  const medir = useCallback(() => {
+    const zona = cuerpo.current?.closest<HTMLElement>('[data-desplaza]');
+    if (!zona) return;
+    const b = zonaBotones.current;
+    const relleno = (el: HTMLElement) => parseFloat(getComputedStyle(el).paddingBottom);
+    const rellenoBotones = b ? relleno(b) : 0;
+    setAlto(
+      medirBotones({
+        contenido: zona.scrollHeight,
+        visible: zona.clientHeight,
+        teclado: pxDelTeclado(),
+        botones: b && !b.querySelector('input, textarea, select') ? b.offsetHeight - rellenoBotones : 0,
+        rellenoBotones,
+        rellenoHoja: relleno(zona),
+        // `pb-7`, con la letra que haya elegido.
+        abajo: 1.75 * parseFloat(getComputedStyle(document.documentElement).fontSize),
+      }),
+    );
+  }, []);
+  // En cada cambio y antes de pintar: al pasar de un paso a otro, los botones no parpadean.
+  useLayoutEffect(medir);
+  useLayoutEffect(() => {
+    const zona = cuerpo.current?.closest('[data-desplaza]');
+    return cuerpo.current && zona ? vigilarHoja([zona, cuerpo.current], medir) : undefined;
+  }, [medir]);
+  return { cuerpo, zonaBotones, alto };
+}
+
+/*
+ * Fijos: a lo ancho de la hoja (los márgenes son su relleno), con su fondo y 28 abajo, lo que la hoja deja, más la orilla del
+ * iPhone (como el pie de la `Sheet`). Lo que se
+ * desplaza se desvanece en los 16 de arriba.
+ */
+const FIJOS =
+  'sticky bottom-0 z-10 -mx-6 bg-background px-6 pb-[calc(1.75rem+env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-4 before:bg-linear-to-t before:from-background before:to-transparent lg:-mx-8 lg:rounded-b-[1.5rem] lg:px-8';
+/** Con los botones fijos, lo que recibe el foco con Tab se sube hasta quedar encima de ellos. */
+const LIBRA_LOS_BOTONES = '[&>:not([data-botones])]:scroll-mb-(--alto-botones) [&>:not([data-botones])_*]:scroll-mb-(--alto-botones)';
+
 /** El cuerpo de la hoja, sin la hoja: el orden de D-33 y el error que va solo. `className` cambia el espacio entre piezas (B12: 14 en celular). */
-export function CuerpoHojaD33({ boleto, children, apoyo, secundarias, error, idError, botones, className }: Pick<HojaD33Props, 'boleto' | 'children' | 'apoyo' | 'secundarias' | 'error' | 'idError' | 'botones' | 'className'>) {
+export function CuerpoHojaD33({
+  boleto,
+  children,
+  apoyo,
+  secundarias,
+  error,
+  idError,
+  sobreBotones,
+  botones,
+  className,
+}: Pick<HojaD33Props, 'boleto' | 'children' | 'apoyo' | 'secundarias' | 'error' | 'idError' | 'sobreBotones' | 'botones' | 'className'>) {
+  const { cuerpo, zonaBotones, alto } = useBotonesFijos();
+  // Con los botones fijos, el error puede quedar más abajo de lo que se ve: se sube hasta verse. Si ya se ve, nada se mueve.
+  useEffect(() => {
+    if (error && alto) cuerpo.current?.querySelector(':scope > [role="alert"]')?.scrollIntoView({ block: 'nearest' });
+  }, [error, alto, cuerpo]);
   return (
-    <div className={cn('flex flex-col gap-4', className)}>
+    <div ref={cuerpo} style={alto ? ({ '--alto-botones': `${alto + 16}px` } as CSSProperties) : undefined} className={cn('flex flex-col gap-4', alto > 0 && LIBRA_LOS_BOTONES, className)}>
       {boleto}
       {children}
       {error ? (
         // `key`: con cada error nuevo se vuelve a mecer (b5x-mece, p5-v2.css:231 y 252).
-        <p key={error} id={idError} role="alert" className="mece flex items-start justify-center gap-2 self-center text-center text-[0.875rem] leading-[1.35] font-medium text-em">
-          <CircleAlert className="size-5 shrink-0" strokeWidth={1.8} aria-hidden />
-          <span>{error}</span>
+        // El triángulo va en la línea, pegado a la primera palabra: si el texto parte en dos renglones, se queda con el primero
+        // y todo va al centro (`err8`), en vez de quedarse solo en la orilla izquierda.
+        <p key={error} id={idError} role="alert" className="mece self-center text-center text-[0.875rem] leading-[1.35] font-medium text-em">
+          {/* El triángulo de 20 y 8 de espacio (`c-err`, libre-c.css:118-119; bloque 8, J: aprobado con triángulo). */}
+          <TriangleAlert className="mr-2 inline-block size-5 align-[-0.3125rem]" strokeWidth={1.8} aria-hidden />
+          {error}
         </p>
       ) : (
         <>
@@ -132,7 +210,13 @@ export function CuerpoHojaD33({ boleto, children, apoyo, secundarias, error, idE
           {secundarias}
         </>
       )}
-      {botones}
+      {sobreBotones}
+      {botones ? (
+        // El mismo espacio entre piezas que el cuerpo, por si trae más de una.
+        <div ref={zonaBotones} data-botones={alto ? 'fijos' : ''} className={cn('flex flex-col gap-[inherit]', alto > 0 && FIJOS)}>
+          {botones}
+        </div>
+      ) : null}
     </div>
   );
 }

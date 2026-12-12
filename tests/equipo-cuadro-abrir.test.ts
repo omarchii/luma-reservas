@@ -76,7 +76,7 @@ describe('el cuadro «Abrir una clase» de un día (bloque 6, abrir6)', () => {
     expect(libres(c)).toContain('07:00');
     expect(tachadas(c)).toContain('19:00');
     await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '07:00', coachId: studio.coachId }, NOW)).resolves.toMatchObject({ classId: expect.any(String) });
-    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '19:00', coachId: studio.coachId }, NOW)).rejects.toThrow('Gaby ya da otra clase a esa hora.');
+    await expect(abrirClaseEquipo(db, gerencia, { date: VIERNES, time: '19:00', coachId: studio.coachId }, NOW)).rejects.toThrow('Alguien acaba de agregar una clase a las 7:00 PM. Elige otra hora.');
     expect(tachadas(await leer(VIERNES))).toContain('07:00');
   });
 
@@ -129,6 +129,25 @@ describe('el cuadro «Abrir una clase» de un día (bloque 6, abrir6)', () => {
   it('hoy, tachadas también las que ya no se pueden reservar (antes de ahora + cierraMinutos)', async () => {
     await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 60 } });
     expect(libres(await leer('2026-11-25', at('2026-11-25', '17:30')))).toEqual(['19:00', '20:00', '21:00']);
+  });
+
+  it('cada tachada dice por qué, para la tira (bloque 8): «ya pasó» (también si ya cerró su reserva) o «ya hay clase»', async () => {
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 60 } });
+    await makeClass(db, studio, '2026-11-25', '20:00');
+    const c = await leer('2026-11-25', at('2026-11-25', '17:30'));
+    const porque = Object.fromEntries(c.horas.map((h) => [h.time, h.porque]));
+    expect(porque).toMatchObject({ '06:00': 'paso', '17:00': 'paso', '18:00': 'paso', '19:00': null, '20:00': 'hay_clase', '21:00': null });
+    expect(c.horas.every((h) => h.libre === (h.porque === null))).toBe(true);
+  });
+
+  it('cada coach dice si tiene cuenta: sin cuenta activa no le llega el aviso y la hoja dice «avísale tú» (bloque 8, punto 13)', async () => {
+    const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id });
+    await makeEquipo(db, 'coach', { coachId: ross.id });
+    const c = await leer(VIERNES);
+    expect(c.coaches.map((x) => [x.short, x.sinCuenta])).toEqual([
+      ['Gaby', true],
+      ['Ross', false],
+    ]);
   });
 
   it('«hoy» es el día de Cancún: a las 19:30 del miércoles (ya jueves en UTC) el miércoles aún se abre, desde las 8:00 PM', async () => {

@@ -223,7 +223,7 @@ function Fila({ item, nuevo, corto, now }: { item: BandejaItem; nuevo: boolean; 
             {nuevo ? <span className="sr-only">Nuevo: </span> : null}
             {item.title}
           </b>
-          {item.body ? <span className={CH}>{item.body}</span> : null}
+          {item.body ? <span className={cn(CH, 'wrap-anywhere')}>{item.body}</span> : null}
           {queda ? (
             <span className="inline-flex items-center gap-[5px] text-sm leading-[1.45] font-medium text-em">
               <Clock aria-hidden className="size-3.5" strokeWidth={1.6} />

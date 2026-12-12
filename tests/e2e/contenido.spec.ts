@@ -1032,16 +1032,16 @@ test.describe('con la coach', () => {
   test('el menú solo le ofrece lo que puede abrir', async ({ page, isMobile }) => {
     await visit(page, '/panel');
     if (isMobile) {
-      // En el teléfono: Inicio, Mi perfil y Cuenta; no hay «Más».
+      // En el teléfono: Inicio, Mis clases (B2: Clases ya tiene pantalla), Mi perfil y Cuenta; no hay «Más».
       const bar = page.getByRole('navigation', { name: 'Secciones' });
-      await expect(bar.getByRole('link')).toHaveText(['Inicio', 'Mi perfil', 'Cuenta']);
+      await expect(bar.getByRole('link')).toHaveText(['Inicio', 'Mis clases', 'Mi perfil', 'Cuenta']);
       await expect(page.getByRole('button', { name: 'Más' })).toHaveCount(0);
       await bar.getByRole('link', { name: 'Mi perfil' }).click();
       await expect(page.getByRole('heading', { name: 'Así te ven en LÜMA', level: 1 })).toBeVisible();
     } else {
       // En computadora tampoco: lo que no puede abrir no aparece.
       const menu = page.getByRole('navigation', { name: 'Menú principal' });
-      await expect(menu.getByRole('link')).toHaveText(['Inicio', 'Mi perfil', 'Cuenta']);
+      await expect(menu.getByRole('link')).toHaveText(['Inicio', 'Mis clases', 'Mi perfil', 'Cuenta']); // B2
       for (const name of ['Estudio', 'Equipo', 'Galería', 'Usuarios']) {
         await expect(menu.getByText(name, { exact: true })).toHaveCount(0);
       }

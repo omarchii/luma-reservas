@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ClaseEquipo, LugarEquipo, ReservaEquipo } from '@/lib/equipo/dia';
-import { elegible, llegaron, lugaresDeClase, lugaresDeSemana, resumenLugares } from '@/lib/panel/lugares';
+import { elegible, llegaron, lugaresDeClase, lugaresDeSemana, resumenLugares, sinLista } from '@/lib/panel/lugares';
 
 const reserva = (id: string, name: string, r: Partial<ReservaEquipo> = {}): ReservaEquipo => ({
   id,
@@ -69,6 +69,26 @@ describe('los lugares de una clase en la semana', () => {
   });
   it('una que ya pasó: los que llegaron, los que faltaron y los libres', () => {
     expect(estados(lugaresDeSemana({ ocupados: 4, cupo: 5, faltaron: 1, terminada: true }))).toEqual(['llego', 'llego', 'llego', 'falto', 'libre']);
+  });
+  it('una de hoy que ya terminó con dos sin marcar: no las da por llegadas', () => {
+    const ls = lugaresDeSemana({ ocupados: 4, cupo: 5, faltaron: 1, terminada: true, sinMarcar: 2 });
+    expect(estados(ls)).toEqual(['llego', 'ocupado', 'ocupado', 'falto', 'libre']);
+    expect(resumenLugares(ls)).toBe('1 llegó · 1 faltó · 2 sin marcar');
+  });
+  it('le falta la lista: solo hoy, ya terminada y con alguna reserva sin marcar, aunque el reloj la haya cerrado', () => {
+    const c = (terminada: boolean, ...rs: (Partial<ReservaEquipo> | null)[]) => ({ terminada, lugares: rs.map((r, i) => ({ reformer: { id: `${i}`, number: i + 1, label: '' }, apartado: false, reserva: r && reserva(`${i}`, 'Ana', r) })) });
+    const aMedias = [{ status: 'tomada', attendance: 'llego' }, { status: 'tomada', attendance: null }] as const;
+    expect(sinLista(c(true, ...aMedias), true)).toBe(true);
+    expect(sinLista(c(true, ...aMedias), false)).toBe(false);
+    expect(sinLista(c(false, ...aMedias), true)).toBe(false);
+    expect(sinLista(c(true, { attendance: 'llego' }, { attendance: 'falta' }), true)).toBe(false);
+    expect(sinLista(c(true, null), true)).toBe(false);
+  });
+  it('en una clase, hoy y sin su lista: solo las marcadas van como llegadas; de otro día, todas menos las faltas', () => {
+    const marcas = ['llego', null, 'falta'] as const;
+    const c = { terminada: true, lugares: marcas.map((attendance, i) => ({ reformer: { id: `${i}`, number: i + 1, label: '' }, apartado: false, reserva: reserva(`${i}`, 'Ana', { attendance }) })) };
+    expect(estados(lugaresDeClase(c, null, true))).toEqual(['llego', 'ocupado', 'falto']);
+    expect(estados(lugaresDeClase(c))).toEqual(['llego', 'llego', 'falto']);
   });
   it('más reservas que cupo (un reformer fuera de uso con alguien): no se pierde ninguna', () => {
     expect(lugaresDeSemana({ ocupados: 6, cupo: 5, faltaron: null, terminada: false })).toHaveLength(6);

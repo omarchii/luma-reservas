@@ -6,13 +6,21 @@ import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { coachShortName } from './coach-name';
 import { SIN_MARCA, actorId, assertStudio, classLabel, inBookingTx, lockClass, notifyStudent, pgConstraint, type ClassRow, type StudioActor } from './core';
+import { reservaCerrada } from './decide';
 import { notices } from './notices';
 import { expireDueOffers } from './offers';
-import { getBookingRules } from './rules';
+import { getBookingRules, type BookingRules } from './rules';
 import { addDays, studioInstant, studioTime } from './time';
 
 export const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const YA_HAY_OTRA = 'A esa hora ya hay otra clase.';
+/**
+ * «A esa hora ya no se puede reservar: las reservas cierran 60 minutos antes de la clase.» Una clase abierta o movida dentro
+ * de `cierraMinutos` quedaría cerrada para todas, también para el equipo (`reservaCerrada`; decisión del usuario,
+ * 2026-12-08, y para mover, 2026-12-11). Lo usan «Agregar una clase» (`clase-extra.ts`) y «Mover la clase».
+ */
+export const yaNoSeReserva = (rules: Pick<BookingRules, 'cierraMinutos'>) =>
+  `A esa hora ya no se puede reservar: las reservas cierran ${rules.cierraMinutos} ${rules.cierraMinutos === 1 ? 'minuto' : 'minutos'} antes de la clase.`;
 /** Un solo salón: no hay dos clases en pie a la misma hora (`class_session_start_idx`). */
 export const UNA_POR_HORA = 'class_session_start_idx';
 const MIN = 60_000;
@@ -111,11 +119,14 @@ export async function moveClassInTx(
   const to = studioInstant(cls.localDate, time);
   if (to.getTime() === cls.startsAt.getTime()) throw new UserFacingError('Elige una hora distinta.');
   if (to.getTime() <= now.getTime()) throw new UserFacingError('Esa hora ya pasó.');
+  const rules = await getBookingRules(tx);
+  // A mano, solo a una hora que aún se reserva, como «Agregar una clase» (bloque 8, duda 1 del usuario, 2026-12-11). El
+  // horario de siempre sí puede dejarla ahí: abajo, la fila de espera vuelve a esperar.
+  if (opts.manual && reservaCerrada(to, now, rules)) throw new UserFacingError(yaNoSeReserva(rules));
   const fin = new Date(to.getTime() + cls.durationMinutes * MIN);
   // Del mismo día (decisión 4): también tiene que terminar ese día, antes de la medianoche de Cancún.
   if (fin.getTime() > studioInstant(addDays(cls.localDate, 1), '00:00').getTime()) throw new UserFacingError('A esa hora la clase terminaría al día siguiente. Elige una más temprano.');
   if (await seEncima(tx, to, fin, { menos: cls.id })) throw new UserFacingError(YA_HAY_OTRA);
-  const rules = await getBookingRules(tx);
   // Antes de tocar las ofertas, se vencen las que ya vencieron con la hora de antes (como lo haría el reloj).
   await expireDueOffers(tx, cls, rules, now);
   // `moved_from` es la hora de origen (la primera, si se mueve otra vez); `moved_at`, cuándo se movió. Si regresa a su

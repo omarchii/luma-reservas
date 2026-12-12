@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
 
@@ -5,8 +6,10 @@ export const DUENA = 'tests/e2e/.auth/duena.json';
 export const COACH = 'tests/e2e/.auth/coach.json';
 /** Cuenta propia de cuenta.spec.ts: cambia su contraseña y cierra sus sesiones. */
 export const CUENTA = 'tests/e2e/.auth/cuenta.json';
-/** Recepción (plantilla `recepcion`), la misma que crea el plan de Hoy y Clases (B2). La crea scripts/e2e-prepare.ts. */
+/** Recepción (plantilla `recepcion`) y la coach de Clases (ficha de Angelia). Las crea scripts/e2e-prepare.ts: Recepción
+ * con los datos de Clases o con CAPTURAS_AJUSTES (la usan también Políticas e Ícono); la coach, solo con Clases. */
 export const RECEPCION = 'tests/e2e/.auth/recepcion.json';
+export const COACH_CLASES = 'tests/e2e/.auth/coach-clases.json';
 /** «Horario»: horario.editar sin alumnas.ver. Solo con CAPTURAS_AJUSTES=1 y CAPTURAS_SACAR=1 (scripts/e2e-datos-sacar.ts). */
 export const HORARIO = 'tests/e2e/.auth/horario.json';
 /** Las crea scripts/e2e-prepare.ts. */
@@ -122,3 +125,114 @@ export async function revisarAccesibilidad(page: Page, include?: string) {
     expect(r.violations.map((v) => `${v.id}: ${v.nodes.length} (${v.nodes.map((n) => n.target.join(' ') + ' ' + JSON.stringify(n.any[0]?.data ?? '')).join(' | ')})`)).toEqual([]);
   }).toPass({ timeout: 15_000 });
 }
+
+/** Espera a que termine lo que entra (`Entra`, una tarjeta tras otra): hasta entonces cada pieza está unos píxeles abajo de su lugar. */
+export async function yaEntro(page: Page) {
+  // Las que se repiten sin fin (cargas, latidos) no terminan nunca.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations === 1).map((a) => a.finished.catch(() => undefined))));
+}
+
+/** Nada se sale de su pieza ni de `zona` (el día, la clase), ninguna palabra queda cortada y, dentro de una pieza, nada se encima. */
+export async function nadaCortado(zona: Locator, piezas = 'a, button, p, h1, h2') {
+  const fallas = await zona.evaluate((raiz, cuales) => {
+    const malas: string[] = [];
+    const seVe = (el: Element) => el.getBoundingClientRect().width > 1 && el.getBoundingClientRect().height > 1;
+    const dentro = (a: DOMRect, b: DOMRect) => a.left >= b.left - 0.6 && a.right <= b.right + 0.6;
+    if (document.documentElement.scrollWidth > document.documentElement.clientWidth) malas.push('la página se desliza a lo ancho');
+    const todo = raiz.getBoundingClientRect();
+    for (const caja of [...raiz.querySelectorAll(cuales)].filter(seVe)) {
+      const quien = caja.getAttribute('aria-label') ?? caja.textContent?.slice(0, 30);
+      const limite = caja.getBoundingClientRect();
+      if (!dentro(limite, todo)) malas.push(`«${quien}» se sale de su zona`);
+      // Lo que trae letra propia, foto o figura.
+      const piezas = [...caja.querySelectorAll('*')].filter((el) => seVe(el) && (el.matches('img, [role="img"]') || [...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue?.trim())));
+      for (const el of piezas) {
+        const r = el.getBoundingClientRect();
+        const nombre = el.textContent?.trim().slice(0, 24) || el.tagName;
+        if (!dentro(r, limite) || r.top < limite.top - 0.6 || r.bottom > limite.bottom + 0.6) malas.push(`«${quien}»: se sale «${nombre}»`);
+        if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible') malas.push(`«${quien}»: cortado «${nombre}»`);
+      }
+      for (const [i, a] of piezas.entries())
+        for (const b of piezas.slice(i + 1)) {
+          if (a.contains(b) || b.contains(a)) continue;
+          const [x, y] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
+          if (Math.min(x.right, y.right) - Math.max(x.left, y.left) > 0.6 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 0.6)
+            malas.push(`«${quien}»: se enciman «${a.textContent?.trim().slice(0, 24)}» y «${b.textContent?.trim().slice(0, 24)}»`);
+        }
+    }
+    return malas;
+  }, piezas);
+  expect(fallas).toEqual([]);
+}
+
+/** Lo fijo de los datos de Clases (plan de Hoy y Clases, B2, paso 12): quiénes son y cómo se llaman. */
+export const CLASES_E2E = {
+  gerencia: 'Ximena',
+  recepcion: { nombre: 'Recepción Prueba', correo: 'recepcion@prueba.mx' },
+  coach: { nombre: 'Coach Clases', correo: 'coach-clases@prueba.mx', ficha: 'Angelia' },
+  /** La coach sin cuenta de todo lo que las pruebas cancelan, mueven o cierran. */
+  otraCoach: 'Andrea Silva Tappan',
+  alumnas: {
+    llego: 'Clara Clases', sinMarcar: 'Diana Clases', otra: 'Elsa Clases', conSalud: 'Fany Clases',
+    tardeRegresa: 'Ana Clases', tardeDescuenta: 'Pía Clases', ilimitado: 'Ilse Clases', enEspera: 'Lola Clases',
+    aTiempo: 'Bety Clases', conLugar: 'Gina Clases', paraReservar: 'Rosa Clases', sinClases: 'Nadia Clases',
+    pasadoFalto: 'Norma Clases', cancelar: ['Hilda Clases', 'Iris Clases'], cerrar: 'Juana Clases',
+    listaCerrada: 'Tania Clases', terminada: 'Vera Clases', porCorregir: 'Zulma Clases',
+    /** Las que quedan reservadas en `reservarGasta` (B9). */
+    gastan: { computadora: 'Wendy', telefono: 'Wanda', corte: ['Yola', 'Yuri', 'Abril'], ganado: ['Zoe', 'Zaira'] },
+  },
+  /** Lo que dice la clase de `lista` en su nota del equipo. */
+  nota: 'Clara llega 10 minutos antes.',
+  salud: 'Rodilla derecha',
+  /** La salud de hace más de `saludDiasAtras` días: en `pasado.ocho` (`DatosClases.pasado.saludPasada`). */
+  saludPasada: { alumna: 'Laura Clases', lesion: 'Hombro izquierdo' },
+  /** La ficha de instructora sin cuenta (oculta en la página) a la que se cambia una clase (B11). */
+  coachNueva: 'Yuridia',
+} as const;
+
+/** Los totales de una semana pasada, contados en la base al preparar (B6). */
+type TotalesSemana = { clases: number; reservas: number; llegaron: number; faltas: number };
+
+type ClaseE2E = { id: string; dia: string; hora: string; etiqueta: string };
+type DiaE2E = { dia: string; nombre: string };
+/** Lo que cambia con la hora a la que se prepara la base: `tests/e2e/fixtures/clases.json`. */
+export type DatosClases = {
+  hoy: string; lunes: string; vistaHasta: string; armadoHasta: string;
+  lista: ClaseE2E;
+  /** De hoy y ya terminada, de Angelia, con Vera y Zulma: las dos llegaron. */
+  terminada: ClaseE2E;
+  tarde: ClaseE2E & { reservas: Record<'ana' | 'pia' | 'ilse' | 'rocio' | 'sara', string>; alumnas: Record<'ana' | 'pia' | 'ilse' | 'rocio' | 'sara', string> };
+  aTiempo: ClaseE2E & { reserva: string; alumna: string };
+  pasado: DiaE2E & {
+    lunes: string; ocho: ClaseE2E; nueve: ClaseE2E;
+    /** De `addDays(lunes, -7)` a `addDays(lunes, -1)`; `coach`, las de la ficha de Angelia. */
+    semana: { todas: TotalesSemana; coach: TotalesSemana };
+    /** La clase de Angelia donde Laura trae salud (`CLASES_E2E.saludPasada`). */
+    saludPasada: { dia: string; clase: string };
+  };
+  coachSinClases: DiaE2E; visto: DiaE2E; abrirYa: DiaE2E; sinAbrir: DiaE2E;
+  agregar: DiaE2E & { hora: string; etiqueta: string };
+  /** `comparte`: algún día de `abrirYa`, `agregar` o `sinAbrir` cae en esta semana (regla 10). */
+  /** `seQuedan`: los días de esa semana con reservas o lista de espera; «Deshacer» los deja abiertos. */
+  semanaAbrir: { lunes: string; comparte: boolean; seQuedan: string[] };
+  reservar: DiaE2E & { libre: ClaseE2E; llena: ClaseE2E };
+  /** Un sábado solo para lo que sí se reserva (B9): sus cuatro clases empiezan vacías. `primera`, una por tamaño. */
+  reservarGasta: DiaE2E & { primera: Record<'computadora' | 'telefono', ClaseE2E>; ganado: ClaseE2E; corte: ClaseE2E };
+  cambios: DiaE2E & { cancelar: ClaseE2E; mover: ClaseE2E & { a: string }; coach: ClaseE2E };
+  cerrar: DiaE2E & { clases: Record<'08:00' | '09:00' | '18:00' | '19:00', ClaseE2E> };
+  cerradoTarde: DiaE2E & { vacia: ClaseE2E; cancelada: ClaseE2E };
+  cerradoTodo: DiaE2E;
+  sinClases: DiaE2E & { descansa: DiaE2E | null };
+  /** 8:00 AM de Angelia después de lo armado, con Tania: su lista aún no abre. */
+  listaCerrada: ClaseE2E;
+  alumnas: { rosa: string; nadia: string };
+};
+
+/** Los datos de Clases de esta base (se leen al usarse: el archivo lo escribe la preparación). */
+export function datosClases(): DatosClases {
+  return JSON.parse(readFileSync('tests/e2e/fixtures/clases.json', 'utf8')) as DatosClases;
+}
+
+/** La dirección de Clases, como la arma el Inicio (`hrefDelDia`, `hrefDeClase`); las pruebas no importan de `src`. */
+export const enClases = (d: { dia?: string; clase?: string; semana?: string }) =>
+  d.semana ? `/panel/clases?vista=semana&semana=${d.semana}` : `/panel/clases?dia=${d.dia}${d.clase ? `&clase=${d.clase}` : ''}`;

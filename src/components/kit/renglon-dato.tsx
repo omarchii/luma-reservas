@@ -16,14 +16,14 @@ export const TITULO_TARJETA =
   'pt-3 pb-1 font-sans text-xs leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase';
 
 /**
- * La liga de texto suelta (`.c-tx`, libre-c.css:23-25): 44 de alto, 14/500, gap 6. En el celular va subrayada; en
- * computadora el subrayado sale al pasar el ratón (spec del panel §3, «Palabras»; p1-linea.css:5-6). Apagada a .5
+ * La liga de texto suelta (`.c-tx`, libre-c.css:23-25): 44 de alto, 14/500, gap 6. Sin raya en celular y tableta (D-61);
+ * en computadora sale al pasar el ratón (spec del panel §3, «Palabras»; p1-linea.css:5-6). Apagada a .5
  * (libre-c.css:24); al apretar se aclara a .6 (p5-v2.css:279). Son los mismos valores que `Button variant="link"`
  * (ui/button.tsx): si se cambia una, se cambia la otra (se unen en el paso 6). Sin `flex-none`: si no cabe en el
  * renglón, se encoge y su texto baja de línea en vez de salirse; el ícono no se encoge y es de 20, como en `Button`.
  */
 export const LIGA =
-  "inline-flex min-h-11 items-center gap-1.5 rounded-md text-sm font-medium text-ink underline decoration-(--line-2) decoration-1 underline-offset-4 outline-none transition-colors duration-200 not-disabled:not-aria-busy:hover:text-em lg:no-underline lg:not-disabled:not-aria-busy:hover:underline not-disabled:not-aria-busy:active:opacity-60 focus-visible:ring-2 focus-visible:ring-(--em) focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-default disabled:not-aria-busy:opacity-50 aria-disabled:not-aria-busy:opacity-50 motion-reduce:transition-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5";
+  "inline-flex min-h-11 items-center gap-1.5 rounded-md text-sm font-medium text-ink decoration-(--line-2) decoration-1 underline-offset-4 outline-none transition-colors duration-200 not-disabled:not-aria-busy:hover:text-em lg:not-disabled:not-aria-busy:hover:underline not-disabled:not-aria-busy:active:opacity-60 focus-visible:ring-2 focus-visible:ring-(--em) focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-default disabled:not-aria-busy:opacity-50 aria-disabled:not-aria-busy:opacity-50 motion-reduce:transition-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5";
 
 /** A la izquierda va un círculo con ícono o lo que se pase en `inicio` (una foto), no los dos. */
 type Inicio = { icono: ReactNode; inicio?: never } | { icono?: never; inicio?: ReactNode };
