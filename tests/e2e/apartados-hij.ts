@@ -25,7 +25,8 @@ export async function alPasoDePaquetes(page: Page): Promise<Locator> {
   await h.getByLabel('Nombre').fill(MARISOL.name);
   await h.getByLabel('Apellido').fill(MARISOL.lastName);
   await h.getByLabel('Celular').fill(MARISOL.phone);
-  await h.getByLabel('Correo').fill(MARISOL.email);
+  // Un correo nuevo cada vez: si un alta se colara, la siguiente no diría «Ya tenemos a…».
+  await h.getByLabel('Correo').fill(MARISOL.email.replace('@', `.${Date.now()}@`));
   await h.getByRole('button', { name: 'Seguir: su paquete' }).click();
   await expect(h.getByRole('heading', { name: '¿Con qué empieza Marisol?' })).toBeVisible({ timeout: 15_000 });
   return h;

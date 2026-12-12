@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route, type TestInfo } from '@playwright/test';
 import { abrirReservarle, alPasoDePaquetes, aUnaClase, esAlta, esPaquetes, sinPaquetes } from './apartados-hij';
 import { fotoFija, quieta, sinReloj } from './capturas-comun';
 import { DUENA } from './helpers';
@@ -14,7 +14,7 @@ type Ancho = { ancho: number; mg?: true };
 const anchosDe = (info: TestInfo): Ancho[] => (info.project.name === 'telefono' ? [{ ancho: 390 }] : info.project.name === 'computadora' ? [{ ancho: 1024, mg: true }, { ancho: 1280 }] : []);
 
 /** A cada ancho: las rutas, la hoja hasta el estado y la foto. `rutas` se pone en cada vuelta y se quita al terminar. */
-async function foto(page: Page, info: TestInfo, nombre: string, abrir: (page: Page) => Promise<Locator>, hasta: (h: Locator) => Promise<void> = async () => {}, rutas?: Parameters<Page['route']>[1]) {
+async function foto(page: Page, info: TestInfo, nombre: string, abrir: (page: Page) => Promise<Locator>, hasta: (h: Locator) => Promise<void> = async () => {}, rutas?: Parameters<Page['route']>[1], despues?: () => Promise<void>) {
   for (const { ancho, mg } of anchosDe(info)) {
     await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
     if (rutas) await page.route('**/*', rutas);
@@ -25,27 +25,31 @@ async function foto(page: Page, info: TestInfo, nombre: string, abrir: (page: Pa
     await sinReloj(page);
     await quieta(page);
     await fotoFija(page, `${SALIDA}/${ancho}${mg ? '-mas-grande' : ''}/${nombre}.png`);
+    // Antes de quitar las rutas: una petición detenida seguiría al servidor al quitarlas (el alta se guardaría).
+    if (despues) await despues();
     if (rutas) await page.unrouteAll({ behavior: 'ignoreErrors' });
   }
 }
 
 test('H · alumna nueva: el paso de los paquetes', async ({ page }, info) => {
   const nunca = new Promise<void>(() => {});
+  let alta: Route | null = null;
   // Cargando: al volver a intentar (las acciones van en fila: detener la primera detendría también la del correo).
-  let vez = 0;
+  let detener = false;
   await foto(
     page,
     info,
     'apartados-h-cargando',
     async (p) => {
-      vez = 0;
+      detener = false;
       const h = await alPasoDePaquetes(p);
+      detener = true;
       await h.getByRole('button', { name: 'Intentar de nuevo' }).click();
       return h;
     },
     async (h) => void (await expect(h.locator('[data-hueso]')).toHaveCount(6)),
     async (route) => {
-      if (esPaquetes(route) && vez++ === 0) return route.abort('internetdisconnected');
+      if (esPaquetes(route) && !detener) return route.abort('internetdisconnected');
       if (esPaquetes(route)) await nunca;
       await route.continue();
     },
@@ -63,8 +67,12 @@ test('H · alumna nueva: el paso de los paquetes', async ({ page }, info) => {
       await h.getByRole('button', { name: 'Dándola de alta…' }).waitFor();
     },
     async (route) => {
-      if (esAlta(route)) await nunca; // nunca llega al servidor
-      await route.continue();
+      if (!esAlta(route)) return route.continue();
+      alta = route; // se detiene y se corta después de la foto: nunca llega al servidor
+    },
+    async () => {
+      await alta?.abort('internetdisconnected').catch(() => {});
+      alta = null;
     },
   );
 });

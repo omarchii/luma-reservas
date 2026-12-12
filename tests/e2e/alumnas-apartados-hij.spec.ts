@@ -15,13 +15,14 @@ test.describe('H · Alumna nueva, el paso de los paquetes', () => {
     // cargando al volver a intentar: la primera se corta y la segunda se detiene.
     let soltar = () => {};
     const espera = new Promise<void>((r) => (soltar = r));
-    let vez = 0;
+    let detener = false;
     await page.route('**/*', async (route) => {
-      if (esPaquetes(route) && vez++ === 0) return route.abort('internetdisconnected');
+      if (esPaquetes(route) && !detener) return route.abort('internetdisconnected');
       if (esPaquetes(route)) await espera;
       await route.continue().catch(() => {});
     });
     const h = await alPasoDePaquetes(page);
+    detener = true;
     await h.getByRole('button', { name: 'Intentar de nuevo' }).click();
     await expect(h.locator('[data-hueso]')).toHaveCount(6);
     await expect(h.getByRole('button', { name: 'Seguir: cómo paga' })).toBeDisabled();
