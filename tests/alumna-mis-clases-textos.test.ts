@@ -79,13 +79,20 @@ describe('cancelar (H9)', () => {
     expect(cancelToast('tarde', HOY, HOY, true, false)).toBe('Cancelaste tu clase de hoy y tu lugar quedó libre. Puedes reservar otra para hoy.');
   });
 
-  // 4c (e-av-mis-390, aprobado el 2026-12-11): en celular, el de cancelar a tiempo con paquete va corto y sin la fecha (el de
-  // siempre necesitaba tres o cuatro renglones y tapaba el título). Los demás no tienen dibujo corto: siguen como están.
-  it('el aviso de cancelar a tiempo, corto en celular', () => {
-    expect(cancelToastCelular('a_tiempo', false)).toBe('Cancelaste tu clase. Regresó a tu paquete.');
-    expect(cancelToastCelular('a_tiempo', true)).toBeUndefined();
-    expect(cancelToastCelular('tarde', false)).toBeUndefined();
-    expect(cancelToastCelular('tarde', true)).toBeUndefined();
+  // 4c (e-av-mis-390, aprobado el 2026-12-11, y la quinta página, grupo 5, `h-av-can-*`): en celular y tableta los avisos de
+  // cancelar van cortos y sin la fecha (los de siempre necesitaban tres o cuatro renglones y tapaban el título).
+  it('los avisos de cancelar, cortos en celular y tableta', () => {
+    expect(cancelToastCelular('a_tiempo', HOY, HOY, false, true)).toBe('Cancelaste tu clase. Regresó a tu paquete.');
+    expect(cancelToastCelular('a_tiempo', HOY, HOY, true, true)).toBe('Cancelaste tu clase. Reserva otra ese día.');
+    expect(cancelToastCelular('tarde', HOY, HOY, false, true)).toBe('Cancelaste tarde. Sí se usó tu clase.');
+    expect(cancelToastCelular('tarde', HOY, HOY, true, true)).toBe('Cancelaste tarde. Cuenta como la de hoy.');
+    expect(cancelToastCelular('tarde', HOY, HOY, true, false)).toBe('Cancelaste tu clase. Reserva otra para hoy.');
+    // Tarde con Ilimitado para una clase de mañana (antes de las 8 AM, de noche): el dibujo solo trae «hoy». Sin texto corto:
+    // va el de siempre, que dice el día.
+    const manana = '2026-12-03';
+    expect(cancelToastCelular('tarde', manana, HOY, true, true)).toBeUndefined();
+    expect(cancelToastCelular('tarde', manana, HOY, true, false)).toBeUndefined();
+    expect(cancelToastCelular('tarde', manana, HOY, false, true)).toBe('Cancelaste tarde. Sí se usó tu clase.');
   });
 
   it('el aviso de cambiar de lugar', () => {

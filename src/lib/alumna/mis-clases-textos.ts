@@ -71,11 +71,15 @@ export function cancelToast(kind: 'a_tiempo' | 'tarde', date: string, today: str
 }
 
 /**
- * El mismo aviso en celular, donde trae dibujo corto (4c, `e-av-mis-390`): el de cancelar a tiempo con paquete, sin la fecha
- * (con ella necesitaba tres o cuatro renglones y tapaba el título). Los demás no tienen texto corto: `undefined`, el de siempre.
+ * El mismo aviso en celular y tableta, corto y sin la fecha (4c, `e-av-mis-390` y la quinta página, grupo 5, `h-av-can-*`):
+ * con ella necesitaba tres o cuatro renglones y tapaba el título. Los dos de tarde con Ilimitado dicen «hoy», como el
+ * dibujo: para una clase de otro día no hay texto corto (`undefined`) y va el de siempre, que dice el día.
  */
-export function cancelToastCelular(kind: 'a_tiempo' | 'tarde', ilimitado: boolean): string | undefined {
-  return kind === 'a_tiempo' && !ilimitado ? 'Cancelaste tu clase. Regresó a tu paquete.' : undefined;
+export function cancelToastCelular(kind: 'a_tiempo' | 'tarde', date: string, today: string, ilimitado: boolean, tardeGasta: boolean): string | undefined {
+  if (kind === 'a_tiempo') return ilimitado ? 'Cancelaste tu clase. Reserva otra ese día.' : 'Cancelaste tu clase. Regresó a tu paquete.';
+  if (!ilimitado) return 'Cancelaste tarde. Sí se usó tu clase.';
+  if (date !== today) return undefined;
+  return tardeGasta ? 'Cancelaste tarde. Cuenta como la de hoy.' : 'Cancelaste tu clase. Reserva otra para hoy.';
 }
 
 /**

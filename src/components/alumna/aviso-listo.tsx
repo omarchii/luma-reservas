@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 
 /**
  * `n` cambia con cada aviso: si sale el mismo texto dos veces, se vuelve a animar. `celular`: otro texto, más corto, para
- * menos de 600 px, cuando el dibujo lo trae (el de cancelar una clase, `cancelToastCelular`).
+ * celular y tableta (menos de 1024), cuando el dibujo lo trae (los de cancelar una clase, `cancelToastCelular`; 4c, grupo 5).
  */
 export type Aviso = { texto: string; n: number; celular?: string };
 
@@ -100,10 +100,10 @@ function Tarjeta({ aviso, onClose }: { aviso: Aviso; onClose: () => void }) {
       <span className="min-w-0 [overflow-wrap:anywhere]">
         {aviso.celular ? (
           <>
-            <span className="min-[600px]:hidden">
+            <span className="lg:hidden">
               <Frases texto={aviso.celular} />
             </span>
-            <span className="max-[600px]:hidden">
+            <span className="max-lg:hidden">
               <Frases texto={aviso.texto} />
             </span>
           </>
