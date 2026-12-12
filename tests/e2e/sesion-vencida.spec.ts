@@ -24,6 +24,7 @@ test('con la sesión vencida, tocar el botón de una hoja lleva a Entrar y recue
   await context.clearCookies({ name: 'better-auth.session_token' });
   await hoja(page).getByRole('button', { name: 'Sí, cancelar la clase' }).click();
 
-  await page.waitForURL(/\/entrar\?volver=%2Fpanel%2Fclases$/);
+  // Con el día y la clase: al volver a entrar regresa a la misma hoja de Clases.
+  await page.waitForURL((url) => url.pathname === '/entrar' && url.searchParams.get('volver') === enClases({ dia: c.dia, clase: c.id }));
   await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible();
 });

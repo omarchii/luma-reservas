@@ -23,8 +23,8 @@ describe('el proxy del panel sin la cookie de sesión', () => {
     expect(pasa(proxy(pedir('/panel/clases', { method: 'POST', headers: { 'next-action': '7f00ab' } })))).toBe(true);
   });
 
-  it('una página sigue yendo a Entrar con su volver', () => {
-    expect(aEntrar(proxy(pedir('/panel/clases?dia=2026-12-12')))).toBe('/entrar?volver=%2Fpanel%2Fclases');
+  it('una página sigue yendo a Entrar con su volver, búsqueda incluida (el día y la clase)', () => {
+    expect(aEntrar(proxy(pedir('/panel/clases?dia=2026-12-12&clase=c1')))).toBe('/entrar?volver=%2Fpanel%2Fclases%3Fdia%3D2026-12-12%26clase%3Dc1');
   });
 
   it('un POST sin next-action sigue yendo a Entrar', () => {
@@ -42,7 +42,7 @@ describe('el proxy del panel sin la cookie de sesión', () => {
 
   it('a toda petición del panel le pasa su ruta, para el volver de la acción, y pisa la que mande el navegador', () => {
     const res = proxy(pedir('/panel/clases?dia=2026-12-12', { method: 'POST', headers: { 'next-action': '7f00ab', 'x-panel-ruta': '/panel/otra' } }));
-    expect(res.headers.get('x-middleware-request-x-panel-ruta')).toBe('/panel/clases');
+    expect(res.headers.get('x-middleware-request-x-panel-ruta')).toBe('/panel/clases?dia=2026-12-12');
     expect(proxy(pedir('/panel', { headers: COOKIE })).headers.get('x-middleware-request-x-panel-ruta')).toBe('/panel');
   });
 });

@@ -33,12 +33,14 @@ export function proxy(request: NextRequest) {
   // Una acción (POST con next-action) pasa aunque no haya cookie: a un 307 Next no lo lee como redirección y la hoja diría
   // «Revisa tu internet». La acción revisa la sesión por su cuenta y manda a Entrar (tests/panel-acciones-sesion.test.ts).
   if (route.kind === 'panel') {
+    // Con su búsqueda: al volver a entrar regresa al mismo día y la misma clase.
+    const ruta = request.nextUrl.pathname + request.nextUrl.search;
     if (!getSessionCookie(request) && !esAccion(request)) {
-      return NextResponse.redirect(new URL(entrarCon(request.nextUrl.pathname), request.url));
+      return NextResponse.redirect(new URL(entrarCon(ruta), request.url));
     }
     // La ruta de la página, para el `volver` de la acción que no halle sesión (src/lib/panel/volver.ts). Pisa la del navegador.
     const headers = new Headers(request.headers);
-    headers.set(PANEL_PATH_HEADER, request.nextUrl.pathname);
+    headers.set(PANEL_PATH_HEADER, ruta);
     return NextResponse.next({ request: { headers } });
   }
 
