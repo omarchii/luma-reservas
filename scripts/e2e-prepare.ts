@@ -1303,6 +1303,22 @@ async function main() {
       const mariana = await conPaqueteA('Mariana', 'Ortiz', '16', 15, 400);
       await pasadasA(mariana.id, mariana.packageId, [[14, 'tomada'], [10, 'tomada'], [7, 'tomada']]);
       await salud(mariana.id, { hasInjury: true, injury: 'Rodilla derecha operada en marzo. Sin saltos ni carga profunda.', pregnant: false, emergencyName: 'Raúl Ortiz', emergencyPhone: '+52 998 441 0907' });
+      // Lo apartado de Alumnas (grupo A, 2026-12-12), solo se miran: Elena (su 8, dos en fila —12 y luego 8— y uno de 12 por
+      // empezar con su día) y Fátima (sin paquete hoy, uno de 12 que empieza en 24 días). Lo de quien no puede devolver ni
+      // escribir la nota lo mira `mira@` (`solo-mira`): una cuenta de Recepción sin «Devolver una clase» ni «La nota».
+      const elena = await conPaqueteA('Elena', 'Cauich', '8', 3, 210);
+      await paqueteA(elena.id, '12'); // en fila: empieza al acabarse el de 8
+      await paqueteA(elena.id, '8'); // en fila, después del de 12
+      await paqueteA(elena.id, '12', -24); // con su día: por empezar, no espera a nadie
+      const fatima = await alumnaA('Fátima', 'Pool', { alta: 15 });
+      await paqueteA(fatima.id, '12', -24);
+      const deElena = await fichaA(elena.id);
+      const deFatima = await fichaA(fatima.id);
+      if (!deElena.paquete || deElena.enFila.length !== 2 || deElena.porEmpezar.length !== 1) throw new Error('Datos de Alumnas: Elena tiene que traer su paquete, dos en fila y uno por empezar.');
+      if (deFatima.paquete || deFatima.enFila.length !== 0 || deFatima.porEmpezar.length !== 1) throw new Error('Datos de Alumnas: Fátima tiene que salir sin paquete y con uno por empezar.');
+      const { userPermission: permisoA } = await import('../src/db/schema');
+      const mira = await cuentaDePrueba('Mira Prueba', 'mira@prueba.mx', 'recepcion');
+      await db.delete(permisoA).where(and(eq(permisoA.userId, mira), enA(permisoA.permissionKey, ['clases.devolver', 'alumnas.nota'])));
 
       // Lo que ha pasado (8) y la clase ya devuelta (10): Teresa, con 8 clases que le vendió Ximena hace 20 días en efectivo y
       // con tarjeta, tres reservas (la falta, devuelta por «Se enfermó») y un ajuste de +2 por «Corrección»: seis renglones.
@@ -1406,7 +1422,7 @@ async function main() {
         lista: { ids: idsLista, cuentas: lista.cuentas, venceEn: diasDe(daniela.id), sinVenir: diasDe(lorena.id) },
         vender: { ...venderA, capturas: paraVender(karla), recepcion: paraVender(karla), muestraTomada: paraVender(regina), muestraOtraCuenta: paraVender(jimena) },
         celularConMuestra: { nombre: `${regina.name} ${regina.lastName}`, celular: CEL_REGINA },
-        ficha: { ...previo.ficha, ilimitado: yo(lucia), sinNada: yo(olga), dieciseis: yo(mariana) },
+        ficha: { ...previo.ficha, ilimitado: yo(lucia), sinNada: yo(olga), dieciseis: yo(mariana), dosEnFila: yo(elena), soloPorEmpezar: yo(fatima) },
         secciones: {
           ...previo.secciones,
           historial: suyo(teresa),

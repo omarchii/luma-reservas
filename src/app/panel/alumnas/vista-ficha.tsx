@@ -236,7 +236,7 @@ function TarjetaPaquete({ f, hoy }: { f: Ficha; hoy: string }) {
         return (
           // La clave es la del paquete: el mismo paquete comprado dos veces da dos renglones con el mismo texto. La raya solo
           // arriba del primero; los que siguen van 6 más cerca, sin raya (`.cola+.cola`, linea.css:65 de lo apartado).
-          <p key={l.id} className={cn('flex w-full items-start justify-center gap-2 text-left text-[0.875rem] leading-[1.35]', i === 0 ? 'border-t border-line pt-3' : '-mt-1.5')}>
+          <p key={l.id} className={cn('flex w-full items-start gap-2 text-left text-[0.875rem] leading-[1.35]', i === 0 ? 'border-t border-line pt-3' : '-mt-1.5')}>
             <Icono aria-hidden className="mt-px size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
             <span>{l.texto}</span>
           </p>

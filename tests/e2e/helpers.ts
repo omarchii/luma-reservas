@@ -9,6 +9,11 @@ export const CUENTA = 'tests/e2e/.auth/cuenta.json';
 /** Recepción (plantilla `recepcion`) y la coach de Clases (ficha de Angelia). Las crea scripts/e2e-prepare.ts. */
 export const RECEPCION = 'tests/e2e/.auth/recepcion.json';
 export const COACH_CLASES = 'tests/e2e/.auth/coach-clases.json';
+/**
+ * Recepción sin «Devolver una clase» ni «La nota» (lo apartado de Alumnas: el círculo perdido que no se toca y la nota que no
+ * se escribe). La crea scripts/e2e-prepare.ts con los datos de Alumnas.
+ */
+export const SOLO_MIRA = 'tests/e2e/.auth/solo-mira.json';
 /** Las crea scripts/e2e-prepare.ts. */
 export const VERTICAL = 'tests/e2e/fixtures/foto-vertical.jpg';
 export const HORIZONTAL = 'tests/e2e/fixtures/foto-horizontal.jpg';
@@ -263,7 +268,7 @@ export type DatosDeAlumnas = {
   /** La 9: el nombre de la cuenta que ya tomó la muestra y su celular a 10 dígitos. */
   celularConMuestra: { nombre: string; celular: string };
   /** La 7 (`nombre`: nombre y apellido). */
-  ficha: { completa: Alumna & { fila: string }; ilimitado: Alumna; sinNada: Alumna; dieciseis: Alumna };
+  ficha: { completa: Alumna & { fila: string }; ilimitado: Alumna; sinNada: Alumna; dieciseis: Alumna; dosEnFila: Alumna; soloPorEmpezar: Alumna };
   /** La 8 (`nombre`: solo el nombre). */
   secciones: {
     historial: Alumna;
