@@ -484,7 +484,8 @@
   stroke: var(--bg);
   opacity: 0.6;
 }
-.a-ref:is([data-estado='tomado'], [data-estado='recien']) svg {
+/* Solo la cama se apaga (`.ref.tom .cama>svg`): la persona de encima va en gris al 45 % y sin apagar (`.ref.tom .cama>i`). */
+.a-ref:is([data-estado='tomado'], [data-estado='recien']) [data-cama] {
   opacity: 0.35;
 }
 .a-ref:is([data-estado='tomado'], [data-estado='recien']) [data-ca] {

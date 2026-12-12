@@ -34,6 +34,15 @@ type Props = {
   className?: string;
 };
 
+/** La persona del reformer ocupado (`ic('persona')` del dibujo, 16 px): la de lucide es más angosta y sube 1 px. */
+function Persona() {
+  return (
+    <svg data-persona viewBox="0 0 24 24" aria-hidden focusable="false" className="size-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" />
+    </svg>
+  );
+}
+
 type Estado = 'libre' | 'tuyo' | 'nuevo' | 'ahora' | 'tomado' | 'recien';
 const TEXTO: Record<Estado, string> = { libre: 'Libre', tuyo: 'Tuyo', nuevo: 'Nuevo', ahora: 'El de ahora', tomado: ' ', recien: 'Ocupado' };
 const ARIA: Record<Estado, string> = { libre: 'libre', tuyo: 'el tuyo', nuevo: 'el nuevo', ahora: 'el que tienes', tomado: 'ocupado', recien: 'se acaba de ocupar' };
@@ -113,7 +122,7 @@ export function Salon({ seats, chosen, onChoose, disabled, recien = null, sacude
               <span className="relative block w-full max-w-[50px] lg:max-w-[46px]">
                 <CamaSvg />
                 <span aria-hidden className={cn('absolute inset-x-0 top-[56%] grid -translate-y-1/2 place-items-center font-heading text-[18px]', marcado ? 'text-background' : ocupado ? 'text-ink/45' : 'text-ink')}>
-                  {marcado ? <Check className="size-4" strokeWidth={2} /> : ocupado ? <User className="size-4" strokeWidth={2} /> : s.number}
+                  {marcado ? <Check className="size-4" strokeWidth={2} /> : ocupado ? <Persona /> : s.number}
                 </span>
               </span>
               <span aria-hidden className={cn(estado === 'recien' && 'font-medium whitespace-nowrap text-em')}>
