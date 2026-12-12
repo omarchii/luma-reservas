@@ -29,8 +29,8 @@ test.describe('El armazón', () => {
   });
 
   // `e-bar-*` de la 4c (aprobado el 2026-12-11), como la del panel (D-29 y D-30): flota a 12 de las orillas, 68 de alto,
-  // se esconde al bajar 8 px y regresa al subir; hasta abajo, lo último de la página queda 24 arriba de ella. Tableta, igual.
-  test('en celular la barra flota, se esconde al bajar y regresa al subir; hasta abajo no tapa nada', async ({ page }) => {
+  // se esconde al bajar 8 px y regresa al subir o al llegar hasta abajo; ahí lo último de la página queda 24 arriba de ella.
+  test('en celular la barra flota, se esconde al bajar y regresa al subir o hasta abajo, donde no tapa nada', async ({ page }) => {
     test.skip(esComputadora(page), 'La barra de abajo es del celular');
     const barra = page.getByRole('navigation', { name: 'Secciones' });
     const caja = async () => (await barra.boundingBox())!;
@@ -58,12 +58,14 @@ test.describe('El armazón', () => {
     // Subir 8 o más la regresa.
     await page.evaluate(() => window.scrollTo(0, 150));
     await expect.poll(async () => (await caja()).y).toBe(y0);
-    // Hasta abajo (bajando, escondida): al subir un poco regresa y lo último de la página queda 24 arriba de ella.
+    // 4c, quinta página, grupo 13 (`h-fin-*`): hasta abajo regresa aunque venga bajando, sin tener que subir; lo último de
+    // la página queda 24 arriba de ella. Primero se esconde a medio camino, para que regrese por llegar al fondo.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(300);
+    await page.evaluate(() => window.scrollTo(0, 120));
+    await expect.poll(async () => (await caja()).y).toBeGreaterThanOrEqual(740);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await page.waitForTimeout(200);
-    await page.evaluate(() => window.scrollBy(0, -10));
     await expect.poll(async () => (await caja()).y).toBe(y0);
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const fin = await page.evaluate(() => {
       // Lo último que se ve de la página: el borde de abajo más bajo de lo que hay dentro de <main>.
       const cosas = [...document.querySelectorAll('main *')].filter((e) => e.checkVisibility() && e.getBoundingClientRect().height > 0 && (!e.firstElementChild || ['svg', 'img', 'button', 'input'].includes(e.tagName.toLowerCase())));

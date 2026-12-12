@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PILA_MAX, apilar, empiezaDeCero, esLaAnterior, hayAnterior, iniciarPila, leerPila, reemplazar } from '@/lib/panel/regresar';
-import { escondidaTras } from '@/lib/use-esconder-al-bajar';
+import { escondidaTras, hastaAbajo } from '@/lib/use-esconder-al-bajar';
 import { DISTANCIA, HOJAS, NO_EMPIEZA, ORILLA, esDeslizarParaRegresar } from '@/lib/use-regresar-deslizando';
 
 describe('la pila de rutas', () => {
@@ -67,6 +67,21 @@ describe('la barra se esconde al bajar', () => {
   it('un movimiento chico no la cambia', () => {
     expect(escondidaTras(100, 104, false)).toBe(false);
     expect(escondidaTras(100, 104, true)).toBe(true);
+  });
+  // 4c, quinta página, grupo 13 (`h-fin-*`): en la alumna, al tocar fondo la barra regresa aunque venga bajando. Sin la
+  // opción (el panel), se queda escondida como siempre.
+  it('al llegar hasta abajo regresa, solo si se pide (la alumna)', () => {
+    expect(escondidaTras(100, 140, false, undefined, true)).toBe(false);
+    expect(escondidaTras(100, 104, true, undefined, true)).toBe(false);
+    expect(escondidaTras(100, 140, false)).toBe(true);
+    expect(escondidaTras(100, 104, true)).toBe(true);
+  });
+  it('hasta abajo: lo que se ve llega al final de la página (con medio píxel de tolerancia)', () => {
+    expect(hastaAbajo(1000, 844, 1844)).toBe(true);
+    expect(hastaAbajo(999.5, 844, 1844)).toBe(true);
+    expect(hastaAbajo(990, 844, 1844)).toBe(false);
+    // Una página que no rueda no está «hasta abajo»: ahí la barra nunca se esconde.
+    expect(hastaAbajo(0, 844, 844)).toBe(false);
   });
 });
 

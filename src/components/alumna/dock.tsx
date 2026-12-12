@@ -15,14 +15,14 @@ import { cn } from '@/lib/utils';
  * - **Celular (menos de 600)**, como la del panel (`components/shell/dock.tsx`, D-29 y D-30; `e-bar-*` de la 4c): flota a
  *   12 de las orillas y de abajo (abajo, `--dock-b`: el mayor de 12 y la zona segura − 12), 68 de alto con 6 de relleno,
  *   redonda, blanca al 86 % con desenfoque de 14, su línea de 1 px y su sombra. Se esconde al bajar 8 px y regresa al
- *   subir 8 px, arriba de todo o con el foco dentro; se va bajando su alto + 28 px en 360 ms (lo que se va entero dura lo
+ *   subir 8 px, arriba de todo, hasta abajo (4c, `h-fin-*`) o con el foco dentro; se va bajando su alto + 28 px en 360 ms (lo que se va entero dura lo
  *   del dibujo, DESIGN_RULES §6). Con «reducir movimiento», no se esconde (`useEsconderAlBajar`). Si estaba escondida
  *   cuando el aviso del lugar liberado se va hacia «Mis clases», regresa para recibir el punto (`PUNTO_LLEGA`, 6b de la 4c).
  * - **Tableta (600 a 1023)**, sin cambio (D-58): pegada abajo, de orilla a orilla, con su línea y los botones en 544.
  */
 export function Dock() {
   const pathname = usePathname();
-  const escondida = useEsconderAlBajar({ regresaCon: PUNTO_LLEGA });
+  const escondida = useEsconderAlBajar({ regresaCon: PUNTO_LLEGA, regresaAlFondo: true });
   if (!conBarra(pathname)) return null;
   return (
     <nav
