@@ -63,14 +63,10 @@ export function HojaAgregar({ hoja, open, onOpenChange }: PropsDeHoja<'agregar'>
       titulo="Agregar una clase"
       // 540 en computadora (b1-anc, p1-linea.css:228): caben las cinco coaches, de 88 cada una. Con seis en el renglón
       // (`coachesPorRenglon`), 632: cada tarjeta sigue de 88 y «Mary Tere» y «Da la mañana» no parten en dos renglones.
-      // Arriba, lo del dibujo (`.d-dlg`, libre-d.css:612; `.b1-h`, p1-linea.css:13-16): 32 hasta el ícono y 16 del título al
-      // boleto; la `Sheet` pone 6 y 4 más (el lugar de la ✕, que esta hoja no lleva). Con ellos, a 1280 × 800 no cabía.
+      // Arriba, lo del dibujo (32 hasta el ícono y 16 del título al boleto) ya lo pone la `Sheet` en toda ventana.
       // El 6 va entre comillas: `[data-columnas=6]` no es un selector válido y Tailwind lo dejaba vacío (`:has(:is())`); la
       // ventana se quedaba en 540, «Mary Tere» partía en dos renglones y los botones fijos tapaban el renglón de apoyo.
-      className={cn(
-        'lg:w-[min(33.75rem,calc(100vw-2.5rem))] lg:has-[[data-columnas="6"]]:w-[min(39.5rem,calc(100vw-2.5rem))]',
-        'lg:[&>div:nth-child(2)>div]:pt-0 lg:[&>[data-desplaza]]:pt-0',
-      )}
+      className={cn('lg:w-[min(33.75rem,calc(100vw-2.5rem))] lg:has-[[data-columnas="6"]]:w-[min(39.5rem,calc(100vw-2.5rem))]')}
       botones={null}
     >
       {!lectura || lectura.tipo === 'cargando' ? (

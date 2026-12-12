@@ -96,9 +96,16 @@ export function Sheet({ open, onOpenChange, title, eyebrow, description, childre
           <div aria-hidden className="flex h-7 shrink-0 cursor-grab touch-none items-center justify-center ventana:hidden" {...drag.handle}>
             <span className="h-1 w-10 rounded-full bg-(--line-2) opacity-50" />
           </div>
-          <div className="flex shrink-0 items-start gap-3 px-6 pb-3 ventana:px-8 ventana:pt-8 ventana:pb-4">
+          {/*
+            Arriba, lo del dibujo (hojas-2026-12-11): el ícono (o el título, si no hay) empieza a 32 de la orilla y del título a lo
+            que se desplaza hay 16 (el gap de `.b1-h`, linea.css:1041).
+            - Celular: 12 de relleno, la manija de 4 y 16 (`.d-hoja`, linea.css:652-653): los 28 de la manija y 4.
+            - Ventana, tableta y computadora: 32 de relleno y sin manija (tableta.css:2, hojas.css:71; linea.css:1024).
+            Del título a lo de abajo, 12 aquí y los 4 de arriba de lo que se desplaza (ahí cabe el contorno del foco de un campo).
+          */}
+          <div className="flex shrink-0 items-start gap-3 px-6 pb-3 ventana:px-8 ventana:pt-8">
             {/* Con la ✕, el título se aparta de ella: 36 a cada lado si va al centro, a la derecha si no (hojas.css:68). */}
-            <div className={cn('min-w-0 flex-1 pt-1.5', icon && 'flex flex-col items-center text-center', sinSalida && (icon ? 'px-9' : 'pr-9'))}>
+            <div className={cn('min-w-0 flex-1 pt-1 ventana:pt-0', icon && 'flex flex-col items-center text-center', sinSalida && (icon ? 'px-9' : 'pr-9'))}>
               {/* Círculo de 56 con ícono de 26 en tierra (trazo 1.6); 12 hasta el título (16 de la hoja menos 4). */}
               {icon ? (
                 <span aria-hidden data-icono="" className="mb-3 grid size-14 place-items-center rounded-full bg-surface text-em shadow-card [&_svg]:size-[1.625rem] [&_svg]:stroke-[1.6]">
