@@ -2,7 +2,7 @@
 
 import { toast } from 'sonner';
 
-/*
+ * «La invitación de Sofi no salió. Mándala otra vez desde su cuenta.»: lo saca Agregar persona y lo quita su
  * «Agregamos a Sofi, pero la invitación no salió. Vuelve a mandarla desde su cuenta.»: lo saca Agregar persona y lo quita su
  * cuenta en cuanto deja de ser cierto. Si se quedara, invitaría a mandarla otra vez, y eso anula el enlace que sí le llegó.
  */

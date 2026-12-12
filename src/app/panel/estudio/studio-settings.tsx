@@ -173,28 +173,29 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
         onOpenChange={(o) => !o && cerrar()}
         title={hoja?.titulo ?? ''}
         icon={hoja ? <hoja.icono className="size-6" /> : null}
-        // 600 en computadora (b3-ph, p3-linea.css:185).
-        className="lg:w-[min(37.5rem,calc(100vw-2.5rem))]"
+        // 600 en computadora (b3-ph, p3-linea.css:185); en tableta (600 a 1023) la misma ventana, que la Sheet no deja pasar de
+        // 560 (D-66). Sin ✕: trae «No, dejarlo así» (D-67).
+        className="ventana:w-[min(37.5rem,calc(100vw-2.5rem))]"
         footer={
           // Los botones de la hoja del dibujo (d-seg-b, libre-d.css:610-614): en celular uno sobre otro, al centro, de 230
-          // por lo menos, Guardar arriba; en computadora en renglón, al centro, Guardar a la derecha, 12 entre ellos.
+          // por lo menos, Guardar arriba; desde 600 (ventana) en renglón, al centro, Guardar a la derecha, 12 entre ellos.
           // Los botones están fuera del <form>: Ctrl S con el foco en ellos también guarda.
           <div
-            className="flex w-full flex-col items-center gap-2.5 lg:flex-row-reverse lg:justify-center lg:gap-3"
+            className="flex w-full flex-col items-center gap-2.5 ventana:flex-row-reverse ventana:justify-center ventana:gap-3"
             onKeyDown={(e) => formRef.current && guardarConTeclas(e.nativeEvent, formRef.current)}
           >
             {/* La pieza de la 4.8 (duda 6): apagado con «Cambia algo primero» mientras la hoja no cambie nada; sin «Descartar».
                 Al cerrar una hoja sus grupos vuelven a lo guardado (`revert`), así que `f.dirty` es lo de la hoja abierta. */}
-            <BotonGuardar cambios={f.dirty} guardando={f.saving} form="estudio-hoja" className="[&>button]:min-w-[14.375rem] lg:[&>button]:min-w-0" />
+            <BotonGuardar cambios={f.dirty} guardando={f.saving} form="estudio-hoja" className="[&>button]:min-w-[14.375rem] ventana:[&>button]:min-w-0" />
             {!f.saving && (
-              <Button type="button" variant="secondary" className="min-w-[14.375rem] lg:min-w-0" onClick={cerrar}>
+              <Button type="button" variant="secondary" className="min-w-[14.375rem] ventana:min-w-0" onClick={cerrar}>
                 No, dejarlo así
               </Button>
             )}
           </div>
         }
       >
-        {/* Los campos de la hoja (b3-fo y b3-ph, p3-linea.css:174,180-181): 10 entre uno y otro, 16 en computadora. */}
+        {/* Los campos de la hoja (b3-fo y b3-ph, p3-linea.css:174,180-181): 10 entre uno y otro, 16 en la ventana (desde 600). */}
         <form
           id="estudio-hoja"
           ref={formRef}
@@ -205,7 +206,7 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
           }}
           // Ctrl S con la hoja abierta (PreguntaAlSalir no guarda con un diálogo abierto): las reglas de su botón.
           onKeyDown={(e) => guardarConTeclas(e.nativeEvent, e.currentTarget)}
-          className="flex flex-col gap-2.5 lg:gap-4"
+          className="flex flex-col gap-2.5 ventana:gap-4"
         >
           {hoja?.id === 'contacto' && (
             <>

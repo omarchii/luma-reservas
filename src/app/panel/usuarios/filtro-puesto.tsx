@@ -40,6 +40,8 @@ function moverConFlechas(e: React.KeyboardEvent<HTMLDivElement>) {
  * Las opciones (`d-pes b4-ops`, libre-d.css:93-101 y p4-linea.css:57-64): círculo de 40, nombre 16/500 y frase 14 en letra
  * secundaria, y cuántas personas (15, a la derecha, en carbón la elegida); línea fina entre una y otra; en el menú, 58 de
  * alto; en la hoja, 64. En el menú son `menuitemradio`; en la hoja, botones con `aria-pressed`. Al apretar se hunden a .99.
+ * En la hoja de celular (hasta 599) va el nombre y el número, sin frase (ELECCIONES-P10, «Cuáles ver»; `pro`, permisos.cjs:89);
+ * en la ventana de tableta, con sus frases.
  */
 function OpcionesFiltro({ opciones, elegido, alElegir, como }: { opciones: OpcionFiltro[]; elegido: OpcionFiltro; alElegir: (valor: string) => void; como: 'menu' | 'hoja' }) {
   const menu = como === 'menu';
@@ -68,7 +70,7 @@ function OpcionesFiltro({ opciones, elegido, alElegir, como }: { opciones: Opcio
             <CirculoOpcion opcion={o} on={on} />
             <span className="flex min-w-0 flex-1 flex-col leading-[1.35]">
               <b className="text-base leading-[1.35] font-medium lg:group-hover/op:text-em">{o.etiqueta}</b>
-              <em className="text-sm leading-[1.35] text-muted-ink not-italic">{o.frase}</em>
+              <em className={cn('text-sm leading-[1.35] text-muted-ink not-italic', !menu && 'max-ventana:hidden')}>{o.frase}</em>
             </span>
             <i className={cn('min-w-6 flex-none text-right text-[0.9375rem] not-italic', on ? 'font-medium text-ink' : 'text-muted-ink')}>
               {o.cuantas}
@@ -187,7 +189,9 @@ export function FiltroPuesto({ opciones, elegido, alElegir }: { opciones: Opcion
             <OpcionesFiltro como="menu" opciones={opciones} elegido={elegido} alElegir={elegir} />
           </motion.div>
         )}
-        {/* Sin «N personas entran al panel» bajo el título (D-54: «Todas» ya lo dice; duda nueva). */}
+        {/* Sin «N personas entran al panel» bajo el título (D-54: «Todas» ya lo dice; duda nueva). Hasta 599, hoja de abajo: con
+            muchos puestos llega al 85 % de la Sheet y rueda solo la lista (el título y la ✕ se quedan). De 600 a 1023, ventana de
+            460 (la de la Sheet). Lleva la ✕: no trae botones, se sale eligiendo (D-67). */}
         <Sheet open={hoja} onOpenChange={setHoja} title="Cuáles ver" sinSalida icon={<ListFilter className="size-6" aria-hidden />} finalFocus={boton}>
           <OpcionesFiltro como="hoja" opciones={opciones} elegido={elegido} alElegir={elegir} />
         </Sheet>

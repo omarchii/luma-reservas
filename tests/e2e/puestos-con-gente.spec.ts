@@ -49,8 +49,9 @@ test('«Sí, quitarlo» cuando alguien entró mientras tanto: la hoja cambia y e
   await pregunta.getByRole('button', { name: 'Sí, quitarlo' }).click();
   const conGente = page.getByRole('dialog', { name: `${puesto} todavía tiene a 1 persona` });
   await expect(conGente.getByText('Pasa a Ana a otro puesto y luego lo quitas.')).toBeVisible();
-  // La ✕ de la hoja también se llama «Cerrar»: el de abajo es el último.
-  await conGente.getByRole('button', { name: 'Cerrar', exact: true }).last().click();
+  // Con gente la hoja solo enseña: sale con la ✕ (se llama «Cerrar») y abajo ya no hay «Cerrar» (D-67).
+  await expect(conGente.getByRole('button', { name: 'Cerrar', exact: true })).toHaveCount(1);
+  await conGente.getByRole('button', { name: 'Cerrar', exact: true }).click();
   await expect(conGente).toBeHidden();
   await visit(page, paginaDe(clave));
   await expect(page.getByRole('heading', { level: 1, name: puesto })).toBeVisible();

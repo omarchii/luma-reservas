@@ -37,8 +37,8 @@ const copyWeek = (w: Semana): Semana => w.map((t) => t.map(([a, b]): Turno => [a
 const dayId = (day: number) => `horario-dia-${day}`;
 
 /**
- * El horario día por día. En computadora es una ventana al centro con las horas a la vista; en el celular sube desde
- * abajo y cada día se abre al tocarlo.
+ * El horario día por día. En computadora es una ventana al centro de 940 con las horas a la vista; en tableta, ventana de
+ * 560, y en el celular sube desde abajo: en los dos cada día se abre al tocarlo.
  */
 export function HoursDialog(props: Props) {
   const { open, saving, onSave, onClose, finalFocus } = props;
@@ -50,7 +50,9 @@ export function HoursDialog(props: Props) {
       }}
       title="Horario del estudio"
       finalFocus={finalFocus}
-      className="lg:w-[min(58.75rem,calc(100vw-2.5rem))] lg:overflow-hidden"
+      // 940 en computadora; en tableta (600 a 1023), ventana de 560, el tope de la Sheet (ELECCIONES-P10, «Las demás de Tu
+      // página»). Sin ✕: trae «Cancelar» (D-67).
+      className="ventana:w-[min(35rem,calc(100vw-2.5rem))] lg:w-[min(58.75rem,calc(100vw-2.5rem))] lg:overflow-hidden"
       footer={
         <>
           <Button type="button" variant="outline" onClick={onClose} disabled={saving}>

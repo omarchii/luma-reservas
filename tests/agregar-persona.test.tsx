@@ -88,6 +88,6 @@ describe('los textos de Agregar persona', () => {
   });
   it('la cuenta se creó: si la invitación no salió, dice las dos cosas y dónde se vuelve a mandar', () => {
     expect(avisoDeInvitacion({ nombre: ' Sofi ', correo: 'sofi@prueba.mx', salio: true })).toMatch(/^Invitación enviada a sofi@prueba\.mx\. El enlace le sirve .+\.$/);
-    expect(avisoDeInvitacion({ nombre: ' Sofi ', correo: 'sofi@prueba.mx', salio: false })).toBe('Agregamos a Sofi, pero la invitación no salió. Vuelve a mandarla desde su cuenta.');
+    expect(avisoDeInvitacion({ nombre: ' Sofi ', correo: 'sofi@prueba.mx', salio: false })).toBe('La invitación de Sofi no salió. Mándala otra vez desde su cuenta.');
   });
 });

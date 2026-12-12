@@ -605,8 +605,9 @@ function QuitarHoja({ open, name, salia, busy, trayendo, error, onYes, onNo }: {
       title={<span className="[overflow-wrap:anywhere]">{`¿Quitar a ${name.trim().replace(/ /g, ' ')} del equipo?`}</span>}
       icon={<TriangleAlert />}
       footer={
-        // En celular, uno sobre otro al centro, de 230; en computadora, en un renglón (`d-seg-b`, libre-d.css:610-614).
-        <div className="flex w-full flex-col items-center gap-2.5 max-lg:[&>button]:min-w-[14.375rem] lg:flex-row-reverse lg:justify-center lg:gap-3">
+        // En celular, uno sobre otro al centro, de 230; desde 600 (ventana, D-66), en un renglón (`d-seg-b`, libre-d.css:610-614).
+        // Sin ✕: trae «No» (D-67).
+        <div className="flex w-full flex-col items-center gap-2.5 max-ventana:[&>button]:min-w-[14.375rem] ventana:flex-row-reverse ventana:justify-center ventana:gap-3">
           <Button onClick={onYes} loading={busy} disabled={trayendo} focusableWhenDisabled>
             {busy ? 'Quitando…' : 'Sí, quitar del equipo'}
           </Button>
