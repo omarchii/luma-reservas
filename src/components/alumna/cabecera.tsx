@@ -5,7 +5,7 @@ import { CampanaCel } from '@/components/alumna/avisos/campana';
 import { ET } from '@/components/alumna/et';
 import { CERRAR_CIRCULO } from '@/components/alumna/cerrar-circulo';
 import { Marca } from '@/components/alumna/marca';
-import { aTextLink } from '@/components/alumna/text-link';
+import { Migas } from '@/components/alumna/migas';
 import { cn } from '@/lib/utils';
 
 /*
@@ -41,14 +41,13 @@ export function CabeceraCelular({ href, label }: { href: string; label: string }
   );
 }
 
-/** El renglón chico de arriba con su liga («Mis clases · Tu camino»): solo en computadora, con la liga en minúsculas (`.et .lnk`). */
+/** El renglón chico de arriba con su liga («Mis clases · Tu camino»): solo en computadora (`.et` con `.lnk`). */
 export function EtConLiga({ href, liga, children, className }: { href: string; liga: string; children: ReactNode; className?: string }) {
   return (
     <p className={cn(ET, className)}>
-      <Link href={href} className={cn(aTextLink, 'align-middle text-xs tracking-normal normal-case')}>
-        <span>{liga}</span>
-      </Link>{' '}
-      · {children}
+      <Migas href={href} liga={liga}>
+        {children}
+      </Migas>
     </p>
   );
 }

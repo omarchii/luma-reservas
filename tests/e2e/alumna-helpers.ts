@@ -154,6 +154,53 @@ export async function abrirUnaClase(page: Page, dia = 1) {
 }
 
 /**
+ * Las migas de computadora de una página hija («Mis clases · Tu camino», «Cuenta · Escríbenos»), como el dibujo (`.et`
+ * con `.lnk`; `e-x-cam-1280`, `e-x-esc-1280` de la 4c y `b-con-1280` de la 3e): la liga en 14 sobre 21 y 500, en una caja
+ * de 44 que asienta en la misma línea que el resto, así que el «·» y la etiqueta (12 px en mayúsculas) quedan 2 px abajo
+ * del borde de arriba del texto de la liga, el «·» a 4.7 de su final y la etiqueta a 13.6–13.9. Se mide la letra (un
+ * `Range`), no las cajas.
+ */
+export async function migasComoElDibujo(page: Page, liga: string) {
+  const l = page.getByRole('main').getByRole('link', { name: liga, exact: true }).filter({ visible: true });
+  await expect(l).toHaveCount(1);
+  await expect(l).toHaveCSS('font-size', '14px');
+  await expect(l).toHaveCSS('font-weight', '500');
+  await expect(l).toHaveCSS('line-height', '21px');
+  const m = await l.evaluate((a) => {
+    const p = a.closest('p')!;
+    const r = document.createRange();
+    r.selectNodeContents(document.createTreeWalker(a, NodeFilter.SHOW_TEXT).nextNode()!);
+    const texto = r.getBoundingClientRect();
+    // Lo que sigue a la liga en el renglón: el «·» y la primera palabra de la etiqueta.
+    const sigue: DOMRect[] = [];
+    const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode() as Text | null; n && sigue.length < 2; n = w.nextNode() as Text | null) {
+      if (a.contains(n) || !n.parentElement?.checkVisibility()) continue;
+      for (const x of n.data.matchAll(/\S+/g)) {
+        const q = document.createRange();
+        q.setStart(n, x.index);
+        q.setEnd(n, x.index + x[0].length);
+        sigue.push(q.getBoundingClientRect());
+        if (sigue.length === 2) break;
+      }
+    }
+    const [punto, etiqueta] = sigue;
+    return {
+      alto: Math.round(p.getBoundingClientRect().height),
+      bajaPunto: punto.top - texto.top,
+      bajaEtiqueta: etiqueta.top - texto.top,
+      aPunto: punto.left - texto.right,
+      aEtiqueta: etiqueta.left - texto.right,
+    };
+  });
+  expect(m.alto, `${liga}: alto del renglón`).toBe(44);
+  expect(Math.abs(m.bajaPunto - 2), `${liga}: el «·» ${m.bajaPunto} abajo del texto de la liga (dibujo: 2)`).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(m.bajaEtiqueta - 2), `${liga}: la etiqueta ${m.bajaEtiqueta} abajo (dibujo: 2)`).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(m.aPunto - 4.7), `${liga}: el «·» a ${m.aPunto} de la liga (dibujo: 4.7)`).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(m.aEtiqueta - 13.75), `${liga}: la etiqueta a ${m.aEtiqueta} de la liga (dibujo: 13.6 a 13.9)`).toBeLessThanOrEqual(0.5);
+}
+
+/**
  * Dónde quedó el aviso de «Listo» (4c, `e-av-*`). `top` es su borde de arriba ya quieto; `centro` y `columna`, el centro del
  * aviso y el de la columna de la página (sin el menú ni la columna derecha, si la hay), que mide `anchoColumna`; `tapa`, lo
  * de la cabecera que queda debajo de él sin apagarse: «LÜMA», la ✕, la flecha o la campana y, en computadora, también las

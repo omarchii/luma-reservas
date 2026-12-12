@@ -1,9 +1,7 @@
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { CabeceraHija, CerrarHija } from '@/components/alumna/cerrar-hija';
 import { ET } from '@/components/alumna/et';
-import { aTextLink } from '@/components/alumna/text-link';
-import { cn } from '@/lib/utils';
+import { Migas } from '@/components/alumna/migas';
 
 type Props = {
   /** La etiqueta de arriba del título: «Mis datos», «Tu salud». */
@@ -45,17 +43,13 @@ export function CuentaCabeza({ et, titulo, lead, regresa }: Props) {
 }
 
 /**
- * «Cuenta · Mis datos» de computadora, dentro de la etiqueta (`ET`) de arriba del título. La primera es `.et .lnk`:
- * liga de 44 px de alto, sin mayúsculas ni espacio entre letras, carbón y 500. La usan `CuentaCabeza` y la página de
- * avisos de computadora («Cuenta · Avisos», que lleva la campana al final del renglón del título).
+ * «Cuenta · Mis datos» de computadora, dentro de la etiqueta (`ET`) de arriba del título (`Migas`). La usan `CuentaCabeza`,
+ * Congelar y la página de avisos de computadora («Cuenta · Avisos», que lleva la campana al final del renglón del título).
  */
 export function CuentaMigas({ et, regresa }: Pick<Props, 'et' | 'regresa'>) {
   return (
-    <>
-      <Link href={regresa.href} className={cn(aTextLink, 'align-middle text-sm leading-[21px] font-medium tracking-normal normal-case')}>
-        <span>{regresa.nombre}</span>
-      </Link>{' '}
-      · {et}
-    </>
+    <Migas href={regresa.href} liga={regresa.nombre}>
+      {et}
+    </Migas>
   );
 }
