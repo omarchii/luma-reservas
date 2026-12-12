@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ALUMNA, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, elegirDia, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
 
 test.describe('El armazón', () => {
   test.use({ storageState: ALUMNA });
@@ -146,7 +146,10 @@ test.describe('El armazón', () => {
     // Primera carga: quieta.
     await expect(secciones.getByRole('link', { name: 'Reservar' })).toHaveAttribute('aria-current', 'page');
     expect(await animacion()).not.toBe('a-pagina');
-    // Dentro de la misma sección (del horario a una clase): quieta.
+    // Dentro de la misma sección (del horario a una clase): quieta. En un día con clases que reservar: de noche, hoy puede
+    // traer solo lo que ya pasó.
+    await elegirDia(page, 0);
+    expect(await animacion()).not.toBe('a-pagina');
     await page.getByRole('main').getByRole('link', { name: /\. Reservar$/ }).filter({ visible: true }).first().click();
     await expect(page).toHaveURL(/\/clase\//);
     await expect(secciones.getByRole('link', { name: 'Reservar' })).toHaveAttribute('aria-current', 'page');
