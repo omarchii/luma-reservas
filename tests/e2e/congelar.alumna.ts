@@ -428,6 +428,8 @@ for (const [cuenta, titulo, accion] of ESTADOS) {
         });
         expect(Math.abs(bloque.centro - bloque.alto / 2), `al centro a lo alto (${bloque.centro} de ${bloque.alto})`).toBeLessThan(esComputadora(page) ? 60 : 30);
         expect(bloque.aire, 'los botones a 24 px del texto').toBeCloseTo(24, 0);
+        // `b-con-1280`: en computadora el botón mide 520, como el texto (antes 440); en celular, lo ancho de la columna.
+        if (esComputadora(page)) expect(Math.round((await page.getByRole('button', { name: 'Pedir otras fechas' }).boundingBox())!.width)).toBe(520);
         // Solo cambia la pantalla: pedir otras fechas no le avisa nada al servidor.
         await page.getByRole('button', { name: 'Pedir otras fechas' }).click();
         await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
