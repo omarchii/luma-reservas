@@ -11,6 +11,12 @@ type Props = {
   /** null = todavía no contesta (nacen sin marcar). */
   value: boolean | null;
   onChange: (value: boolean) => void;
+  /**
+   * Tocó «Continuar» sin contestar (`.pv-q.gh-falta` de la 4c): «No» y «Sí» con línea de 1 px en tierra más su aro de 1 px,
+   * como la casilla sin marcar. El aviso va fuera, bajo el renglón (`errorId`).
+   */
+  invalid?: boolean;
+  errorId?: string;
 };
 
 /**
@@ -18,7 +24,7 @@ type Props = {
  * menos de 310 px (Tu salud a 360), la pregunta va arriba y «No / Sí» abajo, al centro (D-60). Lo elegido va en
  * carbón y, al tocarlo, pasa por tierra (`.a-elige`).
  */
-export function AYesNo({ id, question, icon: Icon, value, onChange }: Props) {
+export function AYesNo({ id, question, icon: Icon, value, onChange, invalid, errorId }: Props) {
   // Solo lo que se acaba de tocar pasa por tierra; lo que ya venía elegido no.
   const [touched, setTouched] = useState<boolean | null>(null);
   return (
@@ -32,7 +38,7 @@ export function AYesNo({ id, question, icon: Icon, value, onChange }: Props) {
           ) : null}
           {question}
         </p>
-        <div role="group" aria-labelledby={id} className="flex shrink-0 gap-2">
+        <div role="group" aria-labelledby={id} aria-describedby={invalid ? errorId : undefined} className="flex shrink-0 gap-2">
           {(
             [
               [false, 'No'],
@@ -52,6 +58,7 @@ export function AYesNo({ id, question, icon: Icon, value, onChange }: Props) {
                 'active:border-em active:bg-em active:text-background focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
                 'aria-pressed:bg-ink aria-pressed:text-background',
                 value === option && touched === option && 'a-elige',
+                invalid && value !== option && 'border-em shadow-[0_0_0_1px_var(--em)]',
               )}
             >
               {label}

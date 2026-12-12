@@ -38,12 +38,15 @@ export function TuSaludForm({ salud, enVentana = false, cuerpoClassName, onGuard
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ field?: string; message: string; offline?: boolean } | null>(null);
   const pie = useRef<HTMLDivElement>(null);
+  // Sube cada vez que tocó «Guardar» y el formulario dijo qué falta (lesión, embarazo o la casilla): sus avisos ya salieron.
+  const [faltan, setFaltan] = useState(0);
 
   // C1 (comparación del 2f): el error de un campo (sobre todo el de la casilla, el último) puede salir debajo del pie
   // fijo de la ventana. Cada vez que sale uno, se baja hasta que se ve entero sobre el pie, con 16 px de aire; en la
-  // página de celular, sobre la barra de abajo (--a-bottom). Si ya se ve, no se mueve nada (`nearest`).
+  // página de celular, sobre la barra de abajo (--a-bottom). Si ya se ve, no se mueve nada (`nearest`). Con varios
+  // avisos a la vez, hasta el primero.
   useEffect(() => {
-    if (!error?.field || !pie.current) return;
+    if ((!error?.field && faltan === 0) || !pie.current) return;
     const aviso = pie.current.parentElement?.querySelector<HTMLElement>('form#tu-salud [role="alert"]');
     if (!aviso) return;
     if (enVentana) {
@@ -56,11 +59,11 @@ export function TuSaludForm({ salud, enVentana = false, cuerpoClassName, onGuard
     }
     const quieto = prefersReducedMotion();
     aviso.scrollIntoView({ block: 'nearest', behavior: quieto ? 'auto' : 'smooth' });
-  }, [error, enVentana]);
+  }, [error, faltan, enVentana]);
 
   async function guardar(data: ConoceteData) {
     if (busy) return;
-    // Sin la casilla no se manda nada: el texto es el del dibujo (Conócete sigue con el del servidor).
+    // Sin la casilla no se manda nada (el formulario ya lo revisó y lo dice junto a la casilla; esto es por si acaso).
     if (!data.consent) {
       setError({ field: 'consent', message: SALUD_TEXTOS.sinPermiso });
       return;
@@ -94,7 +97,19 @@ export function TuSaludForm({ salud, enVentana = false, cuerpoClassName, onGuard
             <span>Borraste tus datos de salud el {salud.borradoEl}. Si quieres, cuéntanos de nuevo.</span>
           </p>
         ) : null}
-        <ConoceteForm formId="tu-salud" initial={salud.health} error={deCampo} consentText={salud.consentText} onSubmit={guardar} className="gap-[18px]" />
+        <ConoceteForm
+          formId="tu-salud"
+          initial={salud.health}
+          error={deCampo}
+          consentText={salud.consentText}
+          permisoFalta={SALUD_TEXTOS.sinPermiso}
+          onFaltan={() => {
+            setError(null);
+            setFaltan((n) => n + 1);
+          }}
+          onSubmit={guardar}
+          className="gap-[18px]"
+        />
       </div>
       {/* El pie: 8 px entre piezas y el aviso del botón a 16 (10d), en los dos anchos (`.f2-spie` en la página de celular,
           `.pie` en la ventana). Solo con `enVentana` va con `sticky`: se queda abajo mientras se desplaza lo demás, con
