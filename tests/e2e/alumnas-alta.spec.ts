@@ -35,6 +35,14 @@ const DOCE = { nombre: '12 clases', pesos: 2100 }; // la semilla, sin cambiar (n
 const doce = (page: Page) => page.getByRole('dialog').getByRole('radio', { name: new RegExp(`^${DOCE.nombre}`) });
 // El cuerpo de la acción del alta lleva `altaId` (como la prueba de la 4 busca `ventaId`).
 const esAlta = (cuerpo: string | null) => (cuerpo ?? '').includes('"altaId"');
+/** Cuenta los envíos de la acción del alta. */
+function contarAltas(page: Page) {
+  const altas: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.headers()['next-action'] && esAlta(r.postData())) altas.push(r.postData() ?? '');
+  });
+  return altas;
+}
 /** La primera alta llega al servidor y su respuesta se pierde; las que siguen pasan. Devuelve los `ventaId` que salieron. */
 async function cortarLaPrimera(page: Page) {
   const ventas: string[] = [];
@@ -63,12 +71,16 @@ const hastaElPago = async (page: Page, d: ReturnType<typeof nueva>) => {
 test('sin paquete: nada se guarda hasta «Sin paquete por ahora»; luego, su ficha', async ({ page }, info) => {
   test.skip(info.project.name !== 'computadora', SOLO_PC);
   await abrir(page);
+  const altas = contarAltas(page);
   const d = nueva(info);
   await escribir(page, d);
   await page.getByRole('button', { name: 'Seguir: su paquete' }).click();
   await expect(page.getByRole('dialog', { name: '¿Con qué empieza Marisol?' })).toBeVisible();
+  // El botón que se tocó ya no está: el foco va al título del paso nuevo.
+  await expect(page.getByRole('heading', { name: '¿Con qué empieza Marisol?' })).toBeFocused();
   await page.getByRole('button', { name: 'Sin paquete por ahora' }).dblclick(); // el doble toque: una sola alumna
   await expect(page.getByText('Listo. Marisol ya es alumna.')).toBeVisible();
+  expect(altas).toHaveLength(1); // un solo envío (el `useRef` frena el segundo antes de que el botón se apague)
   await expect(page).toHaveURL(/alumna=/);
   await page.goto(enAlumnas({ q: d.email }));
   await expect(filas(page)).toHaveCount(1);
@@ -188,4 +200,35 @@ test('la muestra con el celular de otra cuenta: regresa al paquete con la muestr
   await doce(page).click();
   await page.getByRole('button', { name: 'Seguir: cómo paga' }).click();
   await expect(forma(page, 'Efectivo')).toHaveAttribute('aria-pressed', 'true');
+  // Con otro celular, la muestra vuelve a encenderse: la apagada era la de aquel celular.
+  await page.getByRole('button', { name: 'Regresar' }).click();
+  await page.getByRole('button', { name: 'Regresar' }).click();
+  await page.getByRole('dialog').getByLabel('Celular').fill('998 204 7781');
+  await page.getByRole('button', { name: 'Seguir: su paquete' }).click();
+  await expect(page.getByRole('dialog').getByRole('radio', { name: /muestra/i })).toBeEnabled();
+});
+
+test('si leer el correo falla, se deja seguir; el servidor dice que ya es de otra y la hoja regresa a sus datos con lo escrito', async ({ page }, info) => {
+  const { conClases } = datosAlumnas();
+  await abrir(page);
+  // Solo la lectura del correo se cae (su cuerpo lleva el correo y no el `altaId`).
+  await page.route('**/*', async (route) => {
+    const r = route.request();
+    const cuerpo = r.postData() ?? '';
+    if (r.method() === 'POST' && r.headers()['next-action'] && cuerpo.includes(conClases.email) && !esAlta(cuerpo)) return route.abort('internetdisconnected');
+    return route.continue();
+  });
+  const d = { ...nueva(info, 'Sofía'), email: conClases.email };
+  await escribir(page, d);
+  await page.getByRole('button', { name: 'Seguir: su paquete' }).click();
+  await expect(page.getByRole('dialog', { name: '¿Con qué empieza Sofía?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Sin paquete por ahora' }).click(); // el servidor la rechaza sin guardar nada
+  const h = page.getByRole('dialog', { name: 'Alumna nueva' });
+  await expect(h).toBeVisible();
+  await expect(h.getByText('Ese correo ya es de otra alumna.')).toBeVisible();
+  await expect(h.getByLabel('Correo')).toHaveAttribute('aria-invalid', 'true');
+  await expect(h.getByLabel('Nombre')).toHaveValue('Sofía');
+  await expect(h.getByLabel('Apellido')).toHaveValue(d.lastName);
+  await expect(h.getByLabel('Correo')).toHaveValue(conClases.email);
+  await expect(h.getByText('Lo de salud y los términos los contesta ella.')).toHaveCount(0); // D-54
 });

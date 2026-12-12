@@ -3,7 +3,7 @@ import type { Sena } from '@/lib/equipo/senas';
 import type { PaqueteAVender } from '@/lib/equipo/ventas';
 import { guardarVenta, type Vuelta } from '@/lib/panel/alumnas/guardar-venta';
 import { pagoParaEnviar, type EstadoPago } from '@/lib/panel/alumnas/pago';
-import { pendienteDe, type Pendiente } from '@/lib/panel/alumnas/pendientes';
+import { pendienteDe, soltarPendiente, type Pendiente } from '@/lib/panel/alumnas/pendientes';
 import { campoDelError as campoDeLosDatos, type DatosACorregir } from '@/lib/panel/alumnas/secciones';
 import { armarPaquete, esVentaRepetida } from '@/lib/panel/alumnas/venta';
 import { digitsOf, normalizePhone, splitPhone } from '@/lib/phone';
@@ -129,22 +129,51 @@ export function altaParaMandar(ids: IdsAlta, datos: DatosEscritos, conPaquete: {
 export const altaYaQuedo = (mensaje: string) => esVentaRepetida(mensaje) || esAltaRepetida(mensaje);
 
 /**
+ * Los ids de una apertura de «Alumna nueva», **uno por celular** (revisión de la tarea 9, aprobado por el usuario el
+ * 2026-12-12). Si la red se cae con Marisol y en la misma hoja escriben a otra persona, la segunda no hereda los ids de
+ * Marisol (el servidor diría «ya había quedado» y la segunda no quedaría). El primer celular usa los nacidos al montar;
+ * cada celular nuevo, ids nuevos (`nuevos`); el mismo celular escrito de otra forma es la misma llave (`llaveAlta`, con
+ * lada). `usados`: lo que esta apertura mandó con cada llave. Cambia lo que decía el plan de «corregir el celular»: con otros
+ * dígitos es otra llave, y si lo primero sí quedó, el correo (único) lo frena con «Ya tenemos a … con ese correo.».
+ */
+export type Apertura = { primeros: IdsAlta; nuevos: () => IdsAlta; usados: Map<string, IdsAlta> };
+export const nuevaApertura = (primeros: IdsAlta, nuevos: () => IdsAlta): Apertura => ({ primeros, nuevos, usados: new Map() });
+
+/** Los ids para esa llave: los de su venta pendiente, los que ya usó en esta apertura, los nacidos al montar (el primer celular) o nuevos. */
+function idsDeLaLlave(a: Apertura, llave: string): IdsAlta {
+  return idsAlGuardar(llave, a.usados.get(llave) ?? (a.usados.size === 0 ? a.primeros : a.nuevos()));
+}
+
+/**
+ * Tras un alta que quedó (bien o «ya había quedado»), se sueltan las pendientes de las otras llaves de esta apertura que
+ * siguen con los ids que esta apertura les mandó: la de un primer celular no se queda tras el «bien» con otro. Si aquella sí
+ * quedó, el correo (único) frena una segunda alta igual. La pendiente de otra apertura (otros ids) no se toca.
+ */
+function soltarLasDeLaApertura(a: Apertura) {
+  for (const [llave, ids] of a.usados) if (pendienteDe(llave)?.ventaId === ids.ventaId) soltarPendiente(llave);
+}
+
+/** La muestra que se apagó (`sinLaMuestra`) se olvida si cambia el celular (otra llave): otro celular puede tomarla. */
+export const sigueSinMuestra = (sin: boolean, antes: DatosEscritos, ahora: DatosEscritos) => sin && llaveAlta(antes.phone) === llaveAlta(ahora.phone);
+
+/**
  * Guarda el alta con las reglas de las cuatro hojas que venden (`guardarVenta`, tarea 4). La llave se arma **al guardar**
- * con el celular escrito (`llaveAlta`), y los ids son los de un alta que quedó en duda para ese celular o los de esta
- * apertura (`idsAlGuardar`): otra persona en la misma hoja nunca toma la venta de la anterior. Queda pendiente antes de
+ * con el celular escrito (`llaveAlta`), y los ids son los de un alta que quedó en duda para ese celular o los de esa llave en
+ * esta apertura (`Apertura`): otra persona en la misma hoja nunca toma la venta de la anterior. Queda pendiente antes de
  * mandar; sin respuesta (o con `GENERIC_ERROR`) sigue pendiente; `ya-quedo` con `VENTA_REPETIDA` o `ALTA_REPETIDA`.
  * Devuelve también lo que se mandó (para el «Listo» con el nombre recortado). Si el pago no cuadra, `null`: nada sale.
  */
 export async function guardarAlta<T>(
   datos: DatosEscritos,
-  creados: IdsAlta,
+  apertura: Apertura,
   conPaquete: { p: PaqueteParaVender; estado: EstadoPago } | null,
   mandar: (alta: AltaAMandar) => Promise<{ ok: true; data: T } | { ok: false; message: string; field?: string }>,
 ): Promise<{ vuelta: Vuelta<T>; campo: CampoDatos | null; mando: AltaAMandar } | null> {
   const llave = llaveAlta(datos.phone);
-  const ids = idsAlGuardar(llave, creados);
+  const ids = idsDeLaLlave(apertura, llave);
   const alta = altaParaMandar(ids, datos, conPaquete);
   if (!alta) return null;
+  apertura.usados.set(llave, ids);
   let campo: CampoDatos | null = null;
   const vuelta = await guardarVenta<T>(
     llave,
@@ -156,5 +185,6 @@ export async function guardarAlta<T>(
     },
     { esRepetida: altaYaQuedo },
   );
+  if (vuelta.tipo === 'bien' || vuelta.tipo === 'ya-quedo') soltarLasDeLaApertura(apertura);
   return { vuelta, campo, mando: alta };
 }

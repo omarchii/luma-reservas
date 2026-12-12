@@ -7,7 +7,7 @@ import { VENTA_REPETIDA, paqueteSchema } from '@/lib/equipo/ventas';
 import { GENERIC_ERROR } from '@/lib/messages';
 import {
   ALTA_YA_QUEDO, altaParaMandar, campoDelError, cerroLaReserva, correoEsDe, DATOS_VACIOS, datosCompletos, datosParaEnviar, esAltaRepetida, esLlegada, guardarAlta, idsAlGuardar,
-  llaveAlta, llaveLlegada, pasosDeAlta, pasosDeLlegada, puntitos, sinClasesPorSena, sinLaMuestra, textoListoAlta,
+  llaveAlta, llaveLlegada, nuevaApertura, pasosDeAlta, pasosDeLlegada, puntitos, sigueSinMuestra, sinClasesPorSena, sinLaMuestra, textoListoAlta,
 } from '@/lib/panel/alumnas/alta';
 import { PAGO_VACIO, escribirMonto, tocarForma } from '@/lib/panel/alumnas/pago';
 import { guardarPendiente, pendienteDe, soltarPendiente } from '@/lib/panel/alumnas/pendientes';
@@ -168,68 +168,110 @@ describe('lo que manda el alta: solo un pago que cuadra, con el precio que se en
   });
 });
 
+/** Una apertura de la hoja: nace con `IDS`; cada celular nuevo dentro de ella, con ids nuevos (`a-2`/`v-2`, …). */
+const ap = () => {
+  let n = 1;
+  return nuevaApertura(IDS, () => (n++, { altaId: `a-${n}`, ventaId: `v-${n}` }));
+};
+const OTRA = { ...MARISOL, name: 'Paola', phone: '+52 998 111 2233', email: 'paola@prueba.mx' };
+const bien = (studentId: string) => vi.fn(async () => ({ ok: true as const, data: { studentId } }));
+const sinRed = async (): Promise<never> => {
+  throw new TypeError('Failed to fetch');
+};
+
 describe('guardar el alta: la venta pendiente y cada respuesta', () => {
   it('si el pago no cuadra no se manda nada ni queda pendiente', async () => {
     const mandar = vi.fn();
-    expect(await guardarAlta(MARISOL, IDS, { p: DOCE, estado: PAGO_VACIO }, mandar)).toBeNull();
+    expect(await guardarAlta(MARISOL, ap(), { p: DOCE, estado: PAGO_VACIO }, mandar)).toBeNull();
     expect(mandar).not.toHaveBeenCalled();
     expect(pendienteDe(LLAVE)).toBeNull();
   });
-  it('queda pendiente ANTES de mandar, con la llave de su celular y los dos ids', async () => {
+  it('queda pendiente ANTES de mandar, con la llave de su celular y los ids nacidos al abrir', async () => {
     let enCamino: unknown = 'sin leer';
-    await guardarAlta(MARISOL, IDS, null, async () => {
+    await guardarAlta(MARISOL, ap(), null, async () => {
       enCamino = pendienteDe(LLAVE);
       return { ok: true, data: { studentId: 's1' } };
     });
     expect(enCamino).toEqual(IDS);
   });
   it('bien: se suelta', async () => {
-    const r = await guardarAlta(MARISOL, IDS, null, async () => ({ ok: true, data: { studentId: 's1' } }));
+    const r = await guardarAlta(MARISOL, ap(), null, bien('s1'));
     expect(r?.vuelta).toEqual({ tipo: 'bien', data: { studentId: 's1' } });
     expect(pendienteDe(LLAVE)).toBeNull();
   });
   it('sin respuesta: sigue pendiente y la siguiente apertura para el mismo celular (escrito de otra forma) manda los mismos ids', async () => {
-    const r = await guardarAlta(MARISOL, IDS, { p: DOCE, estado: efectivo }, async () => {
-      throw new TypeError('Failed to fetch');
-    });
+    const r = await guardarAlta(MARISOL, ap(), { p: DOCE, estado: efectivo }, sinRed);
     expect(r?.vuelta).toEqual({ tipo: 'sin-respuesta' });
     expect(pendienteDe(LLAVE)).toEqual(IDS);
-    const otraApertura = { altaId: 'a-otra', ventaId: 'v-otra' };
-    const mandar = vi.fn(async () => ({ ok: true as const, data: { studentId: 's1' } }));
+    const otraApertura = nuevaApertura({ altaId: 'a-otra', ventaId: 'v-otra' }, () => ({ altaId: 'x', ventaId: 'x' }));
+    const mandar = bien('s1');
     await guardarAlta({ ...MARISOL, phone: '998 204 7781', email: 'corregido@prueba.mx' }, otraApertura, { p: DOCE, estado: efectivo }, mandar);
     expect(mandar).toHaveBeenCalledWith(expect.objectContaining({ altaId: IDS.altaId, paquete: expect.objectContaining({ ventaId: IDS.ventaId }) }));
   });
-  it('otra persona en la misma hoja tras la red caída: ids nuevos, y la de antes sigue pendiente', async () => {
-    guardarPendiente(LLAVE, IDS);
-    const otraApertura = { altaId: 'a-otra', ventaId: 'v-otra' };
-    const mandar = vi.fn(async () => ({ ok: true as const, data: { studentId: 's2' } }));
-    await guardarAlta({ ...MARISOL, phone: '+52 998 111 2233' }, otraApertura, null, mandar);
-    expect(mandar).toHaveBeenCalledWith(expect.objectContaining({ altaId: 'a-otra' }));
+  it('en la MISMA apertura, el mismo celular escrito de otra forma (y el correo corregido) reusa los ids', async () => {
+    const a = ap();
+    await guardarAlta(MARISOL, a, { p: DOCE, estado: efectivo }, sinRed);
+    const mandar = bien('s1');
+    await guardarAlta({ ...MARISOL, phone: '998 204 7781', email: 'corregido@prueba.mx' }, a, { p: DOCE, estado: efectivo }, mandar);
+    expect(mandar).toHaveBeenCalledWith(expect.objectContaining({ altaId: IDS.altaId, paquete: expect.objectContaining({ ventaId: IDS.ventaId }) }));
+  });
+  it('en la MISMA apertura, la red se cae con Marisol y escriben a otra persona: la segunda sale con ids nuevos (nunca los de Marisol)', async () => {
+    const a = ap();
+    await guardarAlta(MARISOL, a, { p: DOCE, estado: efectivo }, sinRed);
     expect(pendienteDe(LLAVE)).toEqual(IDS);
+    const mandar = vi.fn(async () => ({ ok: false as const, message: 'Revisa los datos.' }));
+    await guardarAlta(OTRA, a, { p: DOCE, estado: efectivo }, mandar);
+    const [mando] = mandar.mock.calls[0] as unknown as [{ altaId: string; paquete: { ventaId: string } }];
+    expect(mando.altaId).not.toBe(IDS.altaId);
+    expect(mando.paquete.ventaId).not.toBe(IDS.ventaId);
+    expect(pendienteDe(LLAVE)).toEqual(IDS); // la de Marisol pudo quedar: con un error de la otra, no se suelta
+  });
+  it('y si la otra queda (bien o ya había quedado), se sueltan también las pendientes de esta apertura', async () => {
+    for (const vuelta of [bien('s2'), vi.fn(async () => ({ ok: false as const, message: ALTA_REPETIDA }))]) {
+      const a = ap();
+      await guardarAlta(MARISOL, a, null, sinRed);
+      expect(pendienteDe(LLAVE)).toEqual(IDS);
+      await guardarAlta(OTRA, a, null, vuelta);
+      expect(pendienteDe(LLAVE)).toBeNull();
+      expect(pendienteDe(llaveAlta(OTRA.phone))).toBeNull();
+    }
+  });
+  it('la pendiente de otra apertura para otro celular no se toca', async () => {
+    guardarPendiente(LLAVE, { altaId: 'a-vieja', ventaId: 'v-vieja' });
+    await guardarAlta(OTRA, ap(), null, bien('s2'));
+    expect(pendienteDe(LLAVE)).toEqual({ altaId: 'a-vieja', ventaId: 'v-vieja' });
   });
   it('`GENERIC_ERROR` (el servidor tronó sin saber si guardó) cuenta como sin respuesta: sigue pendiente', async () => {
-    const r = await guardarAlta(MARISOL, IDS, null, async () => ({ ok: false, message: GENERIC_ERROR }));
+    const r = await guardarAlta(MARISOL, ap(), null, async () => ({ ok: false, message: GENERIC_ERROR }));
     expect(r?.vuelta).toEqual({ tipo: 'sin-respuesta', mensaje: GENERIC_ERROR });
     expect(pendienteDe(LLAVE)).toEqual(IDS);
   });
   it('`ALTA_REPETIDA` y `VENTA_REPETIDA`: ya había quedado; se suelta y la hoja no enseña el texto del servidor', async () => {
     for (const message of [ALTA_REPETIDA, VENTA_REPETIDA]) {
-      const r = await guardarAlta(MARISOL, IDS, null, async () => ({ ok: false, message }));
+      const r = await guardarAlta(MARISOL, ap(), null, async () => ({ ok: false, message }));
       expect(r?.vuelta).toEqual({ tipo: 'ya-quedo' });
       expect(pendienteDe(LLAVE)).toBeNull();
     }
   });
   it('un error de un campo (el correo ya es de otra): dice cuál, y se suelta', async () => {
-    const r = await guardarAlta(MARISOL, IDS, null, async () => ({ ok: false, message: 'Ese correo ya es de otra alumna.', field: 'email' }));
+    const r = await guardarAlta(MARISOL, ap(), null, async () => ({ ok: false, message: 'Ese correo ya es de otra alumna.', field: 'email' }));
     expect(r?.vuelta).toEqual({ tipo: 'error', mensaje: 'Ese correo ya es de otra alumna.' });
     expect(r?.campo).toBe('email');
     expect(pendienteDe(LLAVE)).toBeNull();
   });
   it('un error tras otro intento sin respuesta con esos ids: no se suelta (ese pudo quedar)', async () => {
-    await guardarAlta(MARISOL, IDS, null, async () => {
-      throw new TypeError('Failed to fetch');
-    });
-    await guardarAlta(MARISOL, IDS, null, async () => ({ ok: false, message: 'Revisa los datos.' }));
+    const a = ap();
+    await guardarAlta(MARISOL, a, null, sinRed);
+    await guardarAlta(MARISOL, a, null, async () => ({ ok: false, message: 'Revisa los datos.' }));
     expect(pendienteDe(LLAVE)).toEqual(IDS);
+  });
+});
+
+describe('la muestra apagada se olvida al cambiar el celular (otro celular puede tomarla)', () => {
+  it('con otro celular, vuelve a encenderse; con el mismo escrito de otra forma, o al cambiar otro dato, se queda apagada', () => {
+    expect(sigueSinMuestra(true, MARISOL, { ...MARISOL, phone: '+52 998 111 2233' })).toBe(false);
+    expect(sigueSinMuestra(true, MARISOL, { ...MARISOL, phone: '998 204 7781' })).toBe(true);
+    expect(sigueSinMuestra(true, MARISOL, { ...MARISOL, name: 'Mari' })).toBe(true);
+    expect(sigueSinMuestra(false, MARISOL, { ...MARISOL, name: 'Mari' })).toBe(false);
   });
 });

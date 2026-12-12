@@ -23,7 +23,7 @@ import { studioDate } from '@/lib/booking/time';
 import { CURVA_UI } from '@/lib/curva';
 import type { ParaVender } from '@/lib/equipo/para-vender';
 import {
-  ALTA_YA_QUEDO, correoEsDe, DATOS_VACIOS, datosCompletos, guardarAlta, pasosDeAlta, PIE_SALUD, puntitos, sinLaMuestra, textoListoAlta,
+  ALTA_YA_QUEDO, correoEsDe, DATOS_VACIOS, datosCompletos, guardarAlta, nuevaApertura, pasosDeAlta, PIE_SALUD, puntitos, sigueSinMuestra, sinLaMuestra, textoListoAlta,
   type CampoDatos, type DatosEscritos, type PasoAlta,
 } from '@/lib/panel/alumnas/alta';
 import { hrefDeAlumna } from '@/lib/panel/alumnas/direccion';
@@ -94,9 +94,9 @@ export function FilaQuien({ nombre, detalle }: { nombre: string; detalle?: strin
  * navega; sin él (desde Clases), la liga lleva a su ficha y la hoja se va con la página (M13). La liga es `c-tx`
  * (libre-c.css:23): la variante `link` de la 3d, sin raya en celular.
  */
-export function CorreoYaEs({ alumna, alAbrir }: { alumna: AlumnaDeAlta; alAbrir?: (id: string) => void }) {
+export function CorreoYaEs({ id, alumna, alAbrir }: { id?: string; alumna: AlumnaDeAlta; alAbrir?: (id: string) => void }) {
   return (
-    <p role="alert" className="mece grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 text-[0.875rem] leading-[1.35] font-medium">
+    <p id={id} role="alert" className="mece grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 text-[0.875rem] leading-[1.35] font-medium">
       <User className="size-[1.125rem] text-em" strokeWidth={1.8} aria-hidden />
       <span className="min-w-0">{correoEsDe(`${alumna.name} ${alumna.lastName}`.trim())}</span>
       <Link
@@ -122,7 +122,7 @@ export function CorreoYaEs({ alumna, alAbrir }: { alumna: AlumnaDeAlta; alAbrir?
  * datos» (tarea 8, privado en `hoja-datos.tsx`). A diferencia de aquel, un `error` vacío marca el campo sin texto (el correo
  * de otra: el aviso va en `CorreoYaEs`).
  */
-function Campo({ etiqueta, valor, alCambiar, error, tipo = 'text', max }: { etiqueta: string; valor: string; alCambiar: (v: string) => void; error?: string; tipo?: 'text' | 'email'; max: number }) {
+function Campo({ etiqueta, valor, alCambiar, error, tipo = 'text', max, descrito }: { etiqueta: string; valor: string; alCambiar: (v: string) => void; error?: string; tipo?: 'text' | 'email'; max: number; descrito?: string }) {
   const id = useId();
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
@@ -136,7 +136,7 @@ function Campo({ etiqueta, valor, alCambiar, error, tipo = 'text', max }: { etiq
         value={valor}
         onChange={(e) => alCambiar(e.target.value)}
         aria-invalid={error !== undefined ? true : undefined}
-        aria-describedby={describedBy(error && `${id}-error`)}
+        aria-describedby={describedBy(error && `${id}-error`, descrito)}
       />
       <FieldMessage id={`${id}-error`}>{error || undefined}</FieldMessage>
     </div>
@@ -148,7 +148,7 @@ function Campo({ etiqueta, valor, alCambiar, error, tipo = 'text', max }: { etiq
  * «Corregir sus datos» (tarea 8): las ladas de la app de la alumna y la piel de la 3d (4.5); sin la bandera del dibujo,
  * como allá. `errores` con clave y texto vacío: marca el campo sin texto.
  */
-export function PasoDatos({ datos, alCambiar, errores }: { datos: DatosEscritos; alCambiar: (d: DatosEscritos) => void; errores: Errores }) {
+export function PasoDatos({ datos, alCambiar, errores, correoDescrito }: { datos: DatosEscritos; alCambiar: (d: DatosEscritos) => void; errores: Errores; correoDescrito?: string }) {
   const id = useId();
   const pon = (c: CampoDatos) => (v: string) => alCambiar({ ...datos, [c]: v });
   return (
@@ -158,7 +158,7 @@ export function PasoDatos({ datos, alCambiar, errores }: { datos: DatosEscritos;
         <Campo etiqueta="Apellido" valor={datos.lastName} alCambiar={pon('lastName')} error={errores.lastName} max={60} />
       </div>
       <PhoneField id={`${id}-celular`} label="Celular" value={datos.phone} onChange={pon('phone')} error={errores.phone || undefined} />
-      <Campo etiqueta="Correo" tipo="email" valor={datos.email} alCambiar={pon('email')} error={errores.email} max={254} />
+      <Campo etiqueta="Correo" tipo="email" valor={datos.email} alCambiar={pon('email')} error={errores.email} max={254} descrito={correoDescrito} />
     </div>
   );
 }
@@ -181,9 +181,11 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
   // Alta solo en celular y solo en sus datos, como el dibujo (`b1-alta` con `eq === 'cel'`, p2-linea.js:306): en
   // computadora mide lo que su contenido. Al juntar con la pieza común pasa a su corte de 600 (como «Corregir sus datos»).
   const escritorio = useDesktop();
-  // Los ids nuevos de esta apertura. Al guardar se usan los de un alta que quedó en duda **para el mismo celular**
-  // (`guardarAlta`: `llaveAlta`, `idsAlGuardar`), o estos. Se quedan en los reintentos.
-  const [creados] = useState(() => ({ altaId: nuevoAltaId(), ventaId: nuevoVentaId() }));
+  // Los ids de esta apertura, uno por celular (`Apertura`, alta.ts): el primero con los nacidos al montar, cada celular
+  // nuevo con ids nuevos. Al guardar se usan los de un alta que quedó en duda para ese celular, o los de esa llave aquí.
+  // Se quedan en los reintentos.
+  const [apertura] = useState(() => nuevaApertura({ altaId: nuevoAltaId(), ventaId: nuevoVentaId() }, () => ({ altaId: nuevoAltaId(), ventaId: nuevoVentaId() })));
+  const idYaEs = useId();
   const [hoy] = useState(() => studioDate(new Date()));
   const [paso, setPaso] = useState<PasoAlta>('datos');
   const [datos, setDatos] = useState<DatosEscritos>(DATOS_VACIOS);
@@ -245,52 +247,64 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
   const visto: PasoAlta = paso === 'pago' && pv && !p ? 'paquete' : paso;
   const nombre = datos.name.trim();
   const punto = puntitos(pasos, visto);
+  // Al cambiar de paso, el botón que se tocó desaparece: el foco va al título de la hoja (el de la `Sheet`, `tabIndex=-1`),
+  // que ya dice el paso nuevo. Al abrir, no: ahí lo pone la `Sheet`.
+  const caja = useRef<HTMLDivElement>(null);
+  const pasoAntes = useRef(visto);
+  useEffect(() => {
+    if (pasoAntes.current === visto) return;
+    pasoAntes.current = visto;
+    caja.current?.closest('[role="dialog"]')?.querySelector<HTMLElement>('h2[tabindex]')?.focus({ preventScroll: true });
+  }, [visto]);
 
-  const alta = async (conPaquete: boolean) => {
-    if (enviando.current) return;
-    // Con paquete, solo con uno elegido; el pago que no cuadra lo frena `guardarAlta` (nada sale).
-    if (conPaquete && !p) return;
-    enviando.current = true;
-    try {
-      const g = await guardarAlta(datos, creados, conPaquete && p ? { p, estado } : null, darDeAltaAction);
-      if (!g) return;
-      const { vuelta: v, campo, mando } = g;
-      switch (v.tipo) {
-        case 'bien': {
-          enDuda.current = false; // la acción ya volvió a leer el panel (`revalidatePath`)
-          const a = { id: v.data.studentId, name: mando.datos.name, lastName: mando.datos.lastName };
-          if (!conReservar) avisarListo(textoListoAlta(a.name));
-          alCrear(a);
+  // Manda una vez; quien la llama ya tiene `enviando` puesto (el doble toque).
+  const mandarAlta = async (conPaquete: boolean) => {
+    const g = await guardarAlta(datos, apertura, conPaquete && p ? { p, estado } : null, darDeAltaAction);
+    if (!g) return;
+    const { vuelta: v, campo, mando } = g;
+    switch (v.tipo) {
+      case 'bien': {
+        enDuda.current = false; // la acción ya volvió a leer el panel (`revalidatePath`)
+        const a = { id: v.data.studentId, name: mando.datos.name, lastName: mando.datos.lastName };
+        if (!conReservar) avisarListo(textoListoAlta(a.name));
+        alCrear(a);
+        return;
+      }
+      case 'ya-quedo':
+        // Ya había quedado: la respuesta de antes se perdió y luego cambió algo (el correo, el paquete, el reparto). Sin
+        // el texto del servidor («Vuelve a abrir …», que daría otra alumna u otra venta): se vuelve a leer y se cierra.
+        enDuda.current = false;
+        router.refresh();
+        avisarListo(mando.paquete ? YA_QUEDO : ALTA_YA_QUEDO);
+        cerrar(); // dentro de reservar, `cerrar` es `volver`: a buscar, donde ya sale ella
+        return;
+      case 'releer':
+        if (esDeLaMuestra(v.mensaje)) {
+          setSinMuestra(true); // volver a leer con `null` la daría encendida (M8)
+          setPaso('paquete'); // regresa al paquete con el error y los montos
+        } else setIntento((n) => n + 1); // como la tarea 4: se queda con lo elegido y los montos
+        setError(v.mensaje);
+        return;
+      case 'error':
+        if (campo) {
+          setErrores({ [campo]: v.mensaje });
+          setPaso('datos');
           return;
         }
-        case 'ya-quedo':
-          // Ya había quedado: la respuesta de antes se perdió y luego cambió algo (el correo, el paquete, el reparto). Sin
-          // el texto del servidor («Vuelve a abrir …», que daría otra alumna u otra venta): se vuelve a leer y se cierra.
-          enDuda.current = false;
-          router.refresh();
-          avisarListo(mando.paquete ? YA_QUEDO : ALTA_YA_QUEDO);
-          cerrar(); // dentro de reservar, `cerrar` es `volver`: a buscar, donde ya sale ella
-          return;
-        case 'releer':
-          if (esDeLaMuestra(v.mensaje)) {
-            setSinMuestra(true); // volver a leer con `null` la daría encendida (M8)
-            setPaso('paquete'); // regresa al paquete con el error y los montos
-          } else setIntento((n) => n + 1); // como la tarea 4: se queda con lo elegido y los montos
-          setError(v.mensaje);
-          return;
-        case 'error':
-          if (campo) {
-            setErrores({ [campo]: v.mensaje });
-            setPaso('datos');
-            return;
-          }
-          setError(v.mensaje);
-          return;
-        case 'sin-respuesta':
-          quedoEnDuda();
-          setError(v.mensaje ?? noSePudo('dar de alta'));
-          return;
-      }
+        setError(v.mensaje);
+        return;
+      case 'sin-respuesta':
+        quedoEnDuda();
+        setError(v.mensaje ?? noSePudo('dar de alta'));
+        return;
+    }
+  };
+  const alta = async (conPaquete: boolean) => {
+    // Con paquete, solo con uno elegido; el pago que no cuadra lo frena `guardarAlta` (nada sale).
+    if (enviando.current || (conPaquete && !p)) return;
+    enviando.current = true;
+    try {
+      await mandarAlta(conPaquete);
     } finally {
       enviando.current = false;
     }
@@ -298,19 +312,25 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
 
   const seguir = () => {
     if (!datosCompletos(datos) || ocupada || enviando.current) return;
+    // Desde ya: sin vender ni cortesía, «Darla de alta» guarda después de leer el correo, y un doble toque daría dos altas.
+    enviando.current = true;
     setErrores({});
     setYaEs(null);
     setError(null);
     empezar(async () => {
-      // Si esta lectura falla, se deja seguir: el servidor lo vuelve a revisar al guardar (`correo_existe`, campo `email`).
-      const r = await alumnaPorCorreoAction(datos.email.trim()).catch(() => null);
-      if (r?.ok && r.data) {
-        setYaEs(r.data);
-        setErrores({ email: '' });
-        return;
+      try {
+        // Si esta lectura falla, se deja seguir: el servidor lo vuelve a revisar al guardar (`correo_existe`, campo `email`).
+        const r = await alumnaPorCorreoAction(datos.email.trim()).catch(() => null);
+        if (r?.ok && r.data) {
+          setYaEs(r.data);
+          setErrores({ email: '' });
+          return;
+        }
+        if (vende) setPaso('paquete');
+        else await mandarAlta(false);
+      } finally {
+        enviando.current = false;
       }
-      if (vende) setPaso('paquete');
-      else await alta(false);
     });
   };
   const guardar = (conPaquete: boolean) => {
@@ -355,13 +375,15 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
         <PasoDatos
           datos={datos}
           alCambiar={(d) => {
+            setSinMuestra((sin) => sigueSinMuestra(sin, datos, d)); // otro celular puede tomar la muestra
             setDatos(d);
             setYaEs(null);
             setErrores({});
           }}
           errores={errores}
+          correoDescrito={yaEs ? idYaEs : undefined}
         />
-        {yaEs ? <CorreoYaEs alumna={yaEs} alAbrir={alAbrirFicha} /> : null}
+        {yaEs ? <CorreoYaEs id={idYaEs} alumna={yaEs} alAbrir={alAbrirFicha} /> : null}
       </CuerpoHojaD33>
     );
   } else if (visto === 'paquete') {
@@ -462,7 +484,7 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
     <>
       {encabezado}
       {/* El paso cambia dentro de la hoja, sin volver a subirla (spec 3, «Efectos»), como «Vender paquete». */}
-      <motion.div key={visto} initial={quieto ? false : { opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.22, ease: CURVA_UI }}>
+      <motion.div ref={caja} key={visto} initial={quieto ? false : { opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.22, ease: CURVA_UI }}>
         {cuerpo}
       </motion.div>
     </>

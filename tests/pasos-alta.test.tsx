@@ -37,6 +37,12 @@ describe('Alumna nueva', () => {
     expect(html).toMatch(/type="email"[^>]*aria-invalid="true"/);
     expect(html).not.toContain('role="alert"');
   });
+  it('el correo de otra: el campo marcado lo nombra el aviso (`aria-describedby` con el id de `CorreoYaEs`)', () => {
+    const campo = renderToStaticMarkup(<PasoDatos datos={DATOS_VACIOS} alCambiar={nada} errores={{ email: '' }} correoDescrito="ya-es" />);
+    expect(campo).toMatch(/type="email"[^>]*aria-describedby="ya-es"/);
+    const aviso = renderToStaticMarkup(<CorreoYaEs id="ya-es" alumna={{ id: 'abc', name: 'Regina', lastName: 'Canul' }} />);
+    expect(aviso).toMatch(/<p[^>]*id="ya-es"/);
+  });
   it('el correo de otra: el aviso y «Abrir su ficha» a su ficha (con o sin `alAbrir`, la liga lleva su dirección)', () => {
     for (const alAbrir of [nada, undefined]) {
       const html = renderToStaticMarkup(<CorreoYaEs alumna={{ id: 'abc', name: 'Regina', lastName: 'Canul' }} alAbrir={alAbrir} />);
