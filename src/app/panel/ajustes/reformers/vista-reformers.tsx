@@ -86,6 +86,11 @@ export function VistaReformers({ vista: deLaPagina }: { vista: ReformersVista })
     if (res.data.estado !== 'lista') router.refresh();
     abrir({ tipo: 'sacar', reformerId: r.id, previa: res.data });
   }
+  // Mientras llegan los números de «¿Sacar de uso…?», las otras hojas no se abren: al llegar, esa hoja reemplazaría a la
+  // que se abrió sin aviso.
+  const abrirOtra = (h: Exclude<QueHoja, { tipo: 'sacar' }>) => {
+    if (!cargando) abrir(h);
+  };
   function alTocar(r: ReformerVista, on: boolean) {
     // Doble toque al volver a ponerlo: el segundo no es «sacarlo de uso». Mientras llegan los números, otro toque no hace nada.
     if (vuelve(r) || cargando) return;
@@ -111,7 +116,7 @@ export function VistaReformers({ vista: deLaPagina }: { vista: ReformersVista })
                   type="button"
                   data-donde=""
                   aria-label={`Cambiar dónde está el reformer ${r.number}`}
-                  onClick={() => abrir({ tipo: 'nombre', reformerId: r.id })}
+                  onClick={() => abrirOtra({ tipo: 'nombre', reformerId: r.id })}
                   className={cn('flex min-h-12 min-w-0 flex-1 flex-col justify-center gap-px rounded-lg text-left', TOCABLE)}
                 >
                   <b className="text-base leading-[1.3] font-medium">Reformer {r.number}</b>
@@ -134,7 +139,7 @@ export function VistaReformers({ vista: deLaPagina }: { vista: ReformersVista })
             </li>
           ))}
           <li>
-            <button type="button" onClick={() => abrir({ tipo: 'nuevo' })} className={cn('group relative flex min-h-16 w-full items-center gap-3 rounded-lg py-2 text-left', TOCABLE)}>
+            <button type="button" onClick={() => abrirOtra({ tipo: 'nuevo' })} className={cn('group relative flex min-h-16 w-full items-center gap-3 rounded-lg py-2 text-left', TOCABLE)}>
               <span aria-hidden className={cn(PINTA, 'group-hover:opacity-100')} />
               {/* El círculo del ícono: 40, marfil con línea fina, ícono de 20 (.d-ci, libre-d.css:20-21). */}
               <span aria-hidden className="relative grid size-10 shrink-0 place-items-center rounded-full bg-background shadow-[inset_0_0_0_1px_var(--line)]">
