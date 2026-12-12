@@ -105,7 +105,12 @@ test.describe('con cuenta', () => {
     await revisarAccesibilidad(page);
     if (esComputadora(page)) {
       await expect(page.getByRole('navigation', { name: 'En esta página' })).toBeVisible();
-      await page.getByRole('main').getByRole('link', { name: 'Cuenta', exact: true }).click();
+      // «Cuenta · Términos y privacidad», con la liga de 14 en 500 como las demás hijas de Cuenta (`CuentaMigas`).
+      const miga = page.getByRole('main').getByRole('link', { name: 'Cuenta', exact: true });
+      await expect(miga).toHaveCSS('font-size', '14px');
+      await expect(miga).toHaveCSS('font-weight', '500');
+      await expect(miga).toHaveCSS('line-height', '21px');
+      await miga.click();
     } else {
       await expect(page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Cuenta' })).toHaveAttribute('aria-current', 'page');
       await page.getByRole('link', { name: 'Regresar a Cuenta' }).click();

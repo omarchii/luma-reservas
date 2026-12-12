@@ -2,12 +2,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { aButton } from '@/components/alumna/button';
 import { CabeceraHija, CerrarHija } from '@/components/alumna/cerrar-hija';
+import { CuentaMigas } from '@/components/alumna/cuenta/cabeza';
 import { ET } from '@/components/alumna/et';
 import { Marca } from '@/components/alumna/marca';
 import { PoliticasCuerpo } from '@/components/alumna/politicas/cuerpo';
 import { IndicePoliticas } from '@/components/alumna/politicas/indice';
 import { AppColumns } from '@/components/alumna/shell';
-import { aTextLink } from '@/components/alumna/text-link';
 import { db } from '@/db';
 import { anclasDe, loadPoliticas, politicasTab } from '@/lib/alumna/politicas';
 import { getAlumna } from '@/lib/alumna/session';
@@ -59,15 +59,12 @@ export default async function PoliticasPage({ searchParams }: { searchParams: Pr
       {/* Celular: LÜMA y la ✕ que regresa a Tu cuenta, donde va la campana (D-32; `.cab`: 44 px a 16 de arriba y las
           pestañas a 84, como antes con el círculo de «Regresar»). */}
       <CabeceraHija madre={{ href: '/cuenta', nombre: 'Cuenta' }} />
-      {/* Computadora: «Cuenta · Términos y privacidad» (`.f2-miga`), a 16 px del texto. La liga, de 44 px de alto como
-          `.et .lnk` (sin mayúsculas ni espacio entre letras, carbón y 500), igual que en `CuentaCabeza`. La ✕ al final
-          de ese renglón (el título va debajo de las pestañas), en la orilla derecha de los 620 px del texto. */}
+      {/* Computadora: «Cuenta · Términos y privacidad» (`.f2-miga`), a 16 px del texto, con la misma pieza que las demás
+          hijas de Cuenta (`CuentaMigas`: la liga de 14 en 500). La ✕ al final de ese renglón (el título va debajo de las
+          pestañas), en la orilla derecha de los 620 px del texto. */}
       <div className="hidden items-center justify-between gap-4 lg:-mb-2 lg:flex lg:max-w-[620px]">
         <p className={ET}>
-          <Link href="/cuenta" className={cn(aTextLink, 'align-middle text-xs font-medium tracking-normal normal-case')}>
-            <span>Cuenta</span>
-          </Link>{' '}
-          · Términos y privacidad
+          <CuentaMigas et="Términos y privacidad" regresa={{ href: '/cuenta', nombre: 'Cuenta' }} />
         </p>
         <CerrarHija href="/cuenta" nombre="Cuenta" />
       </div>
