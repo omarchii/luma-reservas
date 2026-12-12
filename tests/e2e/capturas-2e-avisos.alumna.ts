@@ -270,7 +270,7 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(page.getByRole('switch', { name: 'Correo' })).toBeVisible();
         return page;
       };
-      const nombreApp = compu ? 'En esta computadora' : 'En la app';
+      const nombreApp = compu ? 'En el navegador' : 'En la app';
       const toma = async (page: Page, nombre: string) => {
         await quieta(page);
         await fotoFija(page, `fidelidad/alumna/${compu ? 'computadora' : 'celular'}/2e-avisos-elegir-${PREFIJO}${nombre}.png`, { fullPage: !compu });

@@ -225,11 +225,14 @@ export function ElegirAvisos({ prefs: inicial, correo, icono }: { prefs: NoticeP
         <ul className={TARJETA}>
           <li className={RENGLON}>
             <span className="flex min-w-0 flex-1 flex-col gap-px">
+              {/* En computadora el canal se llama «En el navegador» y la línea chica dice dónde (`h-elg-1280` de la 4c). */}
               <b className="font-medium">
-                <Aqui cel="En la app" pc="En esta computadora" />
+                <Aqui cel="En la app" pc="En el navegador" />
               </b>
-              {/* Prendido por otro dispositivo y aquí todavía no (`falta-aqui`): «En otro dispositivo» (`e-ya-elg-*`). */}
-              <span className={CHICO}>{subApp ?? <Aqui cel={fila === 'falta-aqui' ? 'En otro dispositivo' : 'En este dispositivo'} pc="Avisos de tu navegador" />}</span>
+              {/* Prendido por otro dispositivo y aquí todavía no (`falta-aqui`): «En otro dispositivo» (`e-ya-elg-*`, `h-elg-1280-otro`). */}
+              <span className={CHICO}>
+                {subApp ?? (fila === 'falta-aqui' ? 'En otro dispositivo' : <Aqui cel="En este dispositivo" pc="En esta computadora" />)}
+              </span>
             </span>
             {fila === 'bloqueado' && !dijoNo ? (
               // `.est`: 14 px en gris, el candado de 14.
@@ -241,7 +244,7 @@ export function ElegirAvisos({ prefs: inicial, correo, icono }: { prefs: NoticeP
               <Interruptor
                 ref={interruptorApp}
                 on={prefs.app}
-                label={desktop ? 'En esta computadora' : 'En la app'}
+                label={desktop ? 'En el navegador' : 'En la app'}
                 ocupado={guardandoApp}
                 onChange={(v) => void (v && fila !== 'prendido' && fila !== 'apagado' ? activarAqui() : guardar('app', v, 'canales'))}
               />

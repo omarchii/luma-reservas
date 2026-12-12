@@ -271,16 +271,18 @@ for (const [proyecto, ancho] of ANCHOS) {
       await page.getByRole('link', { name: /^Avisos/ }).filter({ visible: true }).click();
       await expect(page).toHaveURL(/\/cuenta\/avisos$/);
       // Su cuenta trae «En la app» prendido y este navegador sin permiso: `falta-aqui`, con «Activar aquí».
-      const app = page.getByRole('switch', { name: ancho === 'compu' ? 'En esta computadora' : 'En la app' });
+      // En computadora el canal se llama «En el navegador» (`h-elg-1280` de la 4c).
+      const app = page.getByRole('switch', { name: ancho === 'compu' ? 'En el navegador' : 'En la app' });
       const correo = page.getByRole('switch', { name: 'Correo' });
       await expect(app).toHaveAttribute('aria-checked', 'true');
       await expect(page.getByRole('button', { name: 'Activar aquí' })).toBeVisible();
       await expect(page.getByText(ancho === 'compu' ? 'En esta computadora todavía no' : 'En este dispositivo todavía no')).toBeVisible();
-      // `e-ya-elg-*`: lo prendió otro dispositivo, y el renglón chico de «En la app» lo dice (antes, «En este dispositivo»).
-      if (ancho !== 'compu') {
-        await expect(page.getByText('En otro dispositivo', { exact: true })).toBeVisible();
-        await expect(page.getByText('En este dispositivo', { exact: true })).toHaveCount(0);
-      }
+      // `e-ya-elg-*` y `h-elg-1280-otro`: lo prendió otro dispositivo, y el renglón chico del canal lo dice (antes, «En este
+      // dispositivo» en celular y «Avisos de tu navegador» en computadora).
+      await expect(page.getByText(ancho === 'compu' ? 'En el navegador' : 'En la app', { exact: true }).filter({ visible: true })).toBeVisible();
+      await expect(page.getByText('En otro dispositivo', { exact: true })).toBeVisible();
+      await expect(page.getByText(/^En (este dispositivo|esta computadora)$/)).toHaveCount(0);
+      await expect(page.getByText('Avisos de tu navegador')).toHaveCount(0);
       // «Dijo que no» con la cuenta prendida: la cuenta no se apaga (quitaría los avisos de sus otros aparatos); solo
       // sale cómo activarlo, sin «todavía no · Activar aquí» ni «Bloqueados».
       // A6 del C8: con el teclado; «Activar aquí» se va y el foco pasa al interruptor de «En la app», no a la página.
@@ -320,7 +322,7 @@ for (const [proyecto, ancho] of ANCHOS) {
           // «Qué te avisamos» está también en la cabecera de celular (escondida): solo la que se ve.
           await expect(page.getByText('Qué te avisamos', { exact: true }).filter({ visible: true })).toHaveCount(1);
           await expect(page.getByRole('switch', { name: 'Correo' })).toBeVisible();
-          await expect(page.getByText('En esta computadora', { exact: true })).toBeVisible();
+          await expect(page.getByText('En el navegador', { exact: true }).filter({ visible: true })).toBeVisible();
           await expect(page.getByRole('switch', { name: 'Recordatorio de tu clase' })).toBeVisible();
         }
       });
