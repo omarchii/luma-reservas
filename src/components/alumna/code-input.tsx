@@ -110,7 +110,8 @@ export function ACodeInput({ value, onChange, onComplete, disabled, error, retry
             data-next={i === next ? '' : undefined}
             className={cn(
               'grid h-[60px] min-w-0 flex-1 place-items-center rounded-[16px] border bg-(--a-card) font-heading text-2xl leading-none text-ink transition-[border-color,box-shadow] duration-200 motion-reduce:transition-none',
-              error ? 'border-em' : value[i] ? 'border-ink' : 'border-(--a-field)',
+              // Vacías también en carbón (`.cod>span.ll` en las seis de `h-cod-*`).
+              error ? 'border-em' : 'border-ink',
             )}
           >
             {value[i] ?? ''}

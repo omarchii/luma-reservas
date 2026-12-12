@@ -451,6 +451,9 @@ test.describe('Entrar', () => {
     // Al pasar de Entrar al código se puede teclear de inmediato: la hoja no le roba el foco al campo.
     await page.keyboard.type('00');
     await expect(page.getByLabel('Tu código de 6 números')).toHaveValue('00');
+    // Las seis con borde carbón, también las vacías (`.cod>span.ll` de `h-cod-390` y `h-cod-1280`).
+    const bordes = () => page.locator('#codigo').evaluate((el) => [...el.nextElementSibling!.children].map((c) => getComputedStyle(c).borderTopColor));
+    await expect.poll(bordes).toEqual(Array.from({ length: 6 }, () => 'rgb(44, 44, 44)'));
     await page.keyboard.type('0000');
     const error = page.getByRole('alert').filter({ hasText: 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?' });
     await expect(error).toBeVisible();
