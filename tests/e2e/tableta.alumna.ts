@@ -105,20 +105,25 @@ test.describe('Tableta (D-58)', () => {
 
     await ancho(page, 390);
     await esHoja(page, hoja);
-    expect((await caja(page.getByLabel('Tu código de 6 números').locator('xpath=..'))).width).toBe(342);
+    // La hoja del celular deja 20 px por lado (E19, `e-hoj-cod-390` de la 4c).
+    expect((await caja(page.getByLabel('Tu código de 6 números').locator('xpath=..'))).width).toBe(350);
   });
 
-  test('a 768 la hoja alta (Conócete) también es ventana: no pasa del 90 % y se desplaza por dentro; a 390 sube hasta arriba', async ({ page }) => {
+  test('a 768 la hoja alta (Conócete) también es ventana: no pasa del 90 % y se desplaza por dentro; a 390 no pasa de 85 %', async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 560 });
     const hoja = await cuentaNueva(page, 'tableta-conocete');
     await llenarDatos(hoja);
+    // Con «Sí» en la lesión, «Tu salud» ya no cabe en 560 de alto.
+    await hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();
     await esVentana(page, hoja);
     expect((await caja(hoja)).height).toBeCloseTo(504, 0);
     expect(await hoja.evaluate((h) => h.scrollHeight > h.clientHeight)).toBe(true);
 
+    // En celular la hoja nunca pasa de 85 % del alto (D-64): arriba se sigue viendo de dónde salió; lo que no cabe rueda.
     await page.setViewportSize({ width: 390, height: 560 });
     await esHoja(page, hoja);
-    expect((await caja(hoja)).y).toBe(0);
+    expect((await caja(hoja)).y).toBeCloseTo(84, 0);
+    expect(await hoja.evaluate((h) => h.scrollHeight > h.clientHeight)).toBe(true);
   });
 
   test('a 768, al bajar la lista de países el buscador se queda pegado arriba, de orilla a orilla y con su línea; en celular, a 12 px', async ({ page }) => {
