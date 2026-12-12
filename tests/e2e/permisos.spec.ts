@@ -42,10 +42,12 @@ test('el filtro: los puestos en su orden con cuántas personas, y al regresar de
   await expect(filtro(page)).toHaveAccessibleName(/^Cuáles ver: Todas\s*\d+ personas?$/);
   const caja = await abrirFiltro(page, isMobile);
   const ops = opciones(caja, isMobile);
-  await expect(ops.nth(0)).toHaveAccessibleName(/^Todas\s*Todo el equipo\s*\d+ personas?$/);
-  await expect(ops.nth(1)).toHaveAccessibleName(/^Gerencia\s*.+\s*\d+ personas?$/);
-  await expect(ops.nth(2)).toHaveAccessibleName(/^Recepción\s*.+\s*\d+ personas?$/);
-  await expect(ops.nth(3)).toHaveAccessibleName(/^Coaches\s*.+\s*\d+ personas?$/);
+  // En la hoja de celular, el nombre y cuántas, sin frase (ELECCIONES-P10, «Cuáles ver»); en el menú, con su frase.
+  const frase = (f: string) => (isMobile ? '' : `${f}\\s*`);
+  await expect(ops.nth(0)).toHaveAccessibleName(new RegExp(`^Todas\\s*${frase('Todo el equipo')}\\d+ personas?$`));
+  await expect(ops.nth(1)).toHaveAccessibleName(new RegExp(`^Gerencia\\s*${frase('.+')}\\d+ personas?$`));
+  await expect(ops.nth(2)).toHaveAccessibleName(new RegExp(`^Recepción\\s*${frase('.+')}\\d+ personas?$`));
+  await expect(ops.nth(3)).toHaveAccessibleName(new RegExp(`^Coaches\\s*${frase('.+')}\\d+ personas?$`));
   await ops.nth(3).click();
   await expect(caja).toBeHidden();
   await expect(page).toHaveURL(/\/panel\/usuarios\?puesto=coach$/);

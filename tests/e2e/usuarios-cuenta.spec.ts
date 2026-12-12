@@ -98,7 +98,8 @@ test.describe('La cuenta de una persona', () => {
       }
     }
     const zona = await abrir(page, clave, isMobile);
-    await expect(zona.getByText(`${FALTA} · ${clave}@cuentas.prueba.mx`)).toBeVisible();
+    // Si el correo no cabe, baja entero al segundo renglón y sin el «·» (BajoSuNombre): se busca con o sin él.
+    await expect(zona.getByText(new RegExp(`^${FALTA}(?: · )?${clave}@cuentas\\.prueba\\.mx$`))).toBeVisible();
     await expect(zona.getByText(/mandó/)).toHaveCount(0);
     await revisarAccesibilidad(page);
     await zona.getByRole('button', { name: 'Cancelar la invitación' }).click();
@@ -110,7 +111,7 @@ test.describe('La cuenta de una persona', () => {
     await zona.getByRole('button', { name: 'Mandar la invitación', exact: true }).click();
     // La primera vez, sin «otra vez» (el usuario, 2026-12-11).
     await expect(listo(page, /^Listo\. Le mandamos la invitación a Alba/)).toBeVisible();
-    await expect(zona.getByText(/^Invitación enviada · /)).toBeVisible();
+    await expect(zona.getByText(/^Invitación enviada(?: · )?\S/)).toBeVisible();
     // En celular la guía «Se mandó…» bajo la acción ya no va (bloque 10): lo dice «Volver a mandar la invitación».
     if (!isMobile) await expect(zona.getByText(/mandó hoy/)).toBeVisible();
     await expect(zona.getByRole('button', { name: 'Volver a mandar la invitación' })).toBeVisible();
@@ -129,7 +130,7 @@ test.describe('La cuenta de una persona', () => {
     await expect(listo(page, 'Listo. Le mandamos la invitación otra vez a Ross.')).toBeVisible();
     zona = await abrir(page, 'andy', isMobile);
     await expect(zona.getByRole('button', { name: /Volver a activar su cuenta/ })).toBeVisible();
-    await expect(zona.getByText(/^Cuenta desactivada · /)).toBeVisible();
+    await expect(zona.getByText(/^Cuenta desactivada(?: · )?\S/)).toBeVisible();
     for (const no of [/Su nombre y su correo/, /Su puesto/]) await expect(zona.getByRole('button', { name: no })).toHaveCount(0);
     await aPermisos(zona, isMobile);
     await expect(zona.getByText(/^Empezó con lo de /)).toBeVisible();
@@ -145,7 +146,7 @@ test.describe('La cuenta de una persona', () => {
     for (const no of [/Volver a activar su cuenta/, /Su nombre y su correo/, /Su puesto/]) await expect(zona.getByRole('button', { name: no })).toHaveCount(0);
     // Desactivada y sin puesto: como las demás desactivadas (el usuario, 2026-12-11).
     zona = await abrir(page, 'nadia', isMobile);
-    await expect(zona.getByText(/^Cuenta desactivada · /)).toBeVisible();
+    await expect(zona.getByText(/^Cuenta desactivada(?: · )?\S/)).toBeVisible();
     await expect(zona.getByRole('button', { name: /Volver a activar su cuenta/ })).toBeVisible();
     for (const no of [/Su nombre y su correo/, /Su puesto/]) await expect(zona.getByRole('button', { name: no })).toHaveCount(0);
     await expect(zona.getByText('Nadia no tiene puesto')).toHaveCount(0);

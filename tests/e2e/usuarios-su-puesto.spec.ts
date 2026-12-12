@@ -56,7 +56,7 @@ test.describe('«Su puesto»', () => {
         await page.reload();
         await ready(page);
       }
-      await expect(zona.getByText(/^Coach · fer-/)).toBeVisible();
+      await expect(zona.getByText(/^Coach(?: · )?fer-/)).toBeVisible();
       await aLado(zona, isMobile, 'Permisos');
       await expect(zona.getByText('Lo de Coach', { exact: true })).toBeVisible();
       await expect(zona.getByText('Distinto de Coach')).toHaveCount(0);

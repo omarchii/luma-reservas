@@ -87,7 +87,7 @@ function pinta(d = datos(), dia = '2026-12-09') {
       <Coach classId="k1" dia={dia} hoy="2026-12-09" datos={d} atras={atras} cerrar={() => {}} />
     </Contexto>,
   );
-  return { html, texto: sinEtiquetas(html), apoyo: /<p class="flex items-center[^"]*"[^>]*>.*?<span>(.*?)<\/span><\/p>/.exec(html)?.[1] ?? null, alerta: /role="alert"[^>]*>.*?<\/svg>(.*?)<\/p>/.exec(html)?.[1] ?? null };
+  return { html, texto: sinEtiquetas(html), apoyo: /<p class="flex items-center[^"]*"[^>]*>.*?<span[^>]*>(.*?)<\/span><\/p>/.exec(html)?.[1] ?? null, alerta: /role="alert"[^>]*>.*?<\/svg>(.*?)<\/p>/.exec(html)?.[1] ?? null };
 }
 const elegir = (nombre: string, d = datos()) => {
   react.tarjetas.find((t) => t.nombre === nombre)!.alElegir();
