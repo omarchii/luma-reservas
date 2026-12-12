@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { CLASES_E2E, DUENA, datosClases, enClases, visit } from './helpers';
+import { CLASES_E2E, COACH_CLASES, DUENA, datosClases, enClases, visit } from './helpers';
 
 // La sesión que se venció con el panel abierto (falla que halló la tarea 15 del Inicio y bloque 12, ELECCIONES-P12). Sin la
 // cookie de sesión, la acción corre, no halla sesión y manda a Entrar con `volver` a la página donde estaba. Mientras tanto
@@ -69,27 +69,33 @@ test('una hoja: tocar el botón lleva a Entrar, sin error, y recuerda a dónde v
   expect(vistos, 'un error se asomó antes de Entrar').toEqual([]);
 });
 
-test('un toque directo dentro de una transición (marcar la lista): llega a Entrar sin regresar la marca ni avisar un error', async ({ page, context }) => {
-  const vistos = await vigilarErrores(page);
-  const d = datosClases();
-  const aqui = enClases({ dia: d.lista.dia, clase: d.lista.id });
-  await visit(page, aqui);
-  const [nombre, apellido = ''] = CLASES_E2E.alumnas.sinMarcar.split(' ');
-  const corto = apellido ? `${nombre} ${apellido.charAt(0)}.` : nombre;
-  const pista = page.locator('[data-vista="clase"]').getByRole('radiogroup', { name: `Marca de ${corto}` });
-  // Otra prueba pudo marcarla antes (clases-clase): se toca la opción que no tiene puesta.
-  const yaLlego = await pista.getByRole('radio', { name: 'Llegó' }).isChecked();
-  const llego = pista.getByRole('radio', { name: yaLlego ? 'Faltó' : 'Llegó' });
-  await expect(llego).not.toBeChecked();
+// La clase de la lista está en curso: solo su coach la marca (la dueña no ve ningún control de marca), así que esta prueba
+// entra como la coach de Clases y toca el botón «Marcar a …: llegó».
+test.describe('Coach de Clases', () => {
+  test.use({ storageState: COACH_CLASES });
 
-  await quitarSesion(context);
-  await frenarAcciones(page);
-  await llego.click();
-  // Mientras tanto, la marca se queda puesta.
-  await expect(llego).toBeChecked();
+  test('un toque directo dentro de una transición (marcar la lista): llega a Entrar sin regresar la marca ni avisar un error', async ({ page, context }) => {
+    const vistos = await vigilarErrores(page);
+    const d = datosClases();
+    const aqui = enClases({ dia: d.lista.dia, clase: d.lista.id });
+    await visit(page, aqui);
+    const [nombre, apellido = ''] = CLASES_E2E.alumnas.sinMarcar.split(' ');
+    const corto = apellido ? `${nombre} ${apellido.charAt(0)}.` : nombre;
+    const boton = page.locator('[data-vista="clase"]').getByRole('button', { name: `Marcar a ${corto}: llegó` });
+    await expect(boton).toBeVisible();
+    // Otra prueba pudo marcarla antes (clases-clase): se espera que el toque la deje al revés de como está.
+    const antes = await boton.getAttribute('aria-pressed');
+    const despues = antes === 'true' ? 'false' : 'true';
 
-  await llegaAEntrar(page, aqui);
-  expect(vistos, 'un error se asomó antes de Entrar').toEqual([]);
+    await quitarSesion(context);
+    await frenarAcciones(page);
+    await boton.click();
+    // Mientras tanto, la marca se queda puesta (volteada), sin regresar.
+    await expect(boton).toHaveAttribute('aria-pressed', despues);
+
+    await llegaAEntrar(page, aqui);
+    expect(vistos, 'un error se asomó antes de Entrar').toEqual([]);
+  });
 });
 
 test('un formulario con cambios: lleva a Entrar sin que el navegador pregunte «¿Salir del sitio?»', async ({ page, context }) => {
