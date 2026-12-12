@@ -76,7 +76,10 @@ test('un toque directo dentro de una transición (marcar la lista): llega a Entr
   await visit(page, aqui);
   const [nombre, apellido = ''] = CLASES_E2E.alumnas.sinMarcar.split(' ');
   const corto = apellido ? `${nombre} ${apellido.charAt(0)}.` : nombre;
-  const llego = page.locator('[data-vista="clase"]').getByRole('radiogroup', { name: `Marca de ${corto}` }).getByRole('radio', { name: 'Llegó' });
+  const pista = page.locator('[data-vista="clase"]').getByRole('radiogroup', { name: `Marca de ${corto}` });
+  // Otra prueba pudo marcarla antes (clases-clase): se toca la opción que no tiene puesta.
+  const yaLlego = await pista.getByRole('radio', { name: 'Llegó' }).isChecked();
+  const llego = pista.getByRole('radio', { name: yaLlego ? 'Faltó' : 'Llegó' });
   await expect(llego).not.toBeChecked();
 
   await quitarSesion(context);
