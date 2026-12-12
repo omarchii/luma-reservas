@@ -906,46 +906,103 @@ test.describe('Cómo va el estudio', () => {
   }
 
   test.describe('en un renglón', () => {
-    test.use({ storageState: DUENA });
-    test('los tres números en un renglón en todos los anchos, también con la letra «Más grande», y ningún letrero se sale', async ({ page }, info) => {
-      const celular = info.project.name === 'telefono';
-      // A 1024 con el menú abierto (como abre); «Más grande», en el celular: el de 390 y el más angosto, de 320.
-      const anchos: [number, string][] = celular
-        ? [[320, 'normal'], [390, 'normal'], [768, 'normal'], [320, 'mas-grande'], [390, 'mas-grande']]
-        : [[1024, 'normal'], [1280, 'normal'], [1024, 'mas-grande']];
-      for (const ruta of ['/panel', '/panel/muestrario/inicio?estado=numeros']) {
-        await visit(page, ruta);
-        if (ruta === '/panel') await inicioListo(page);
-        for (const [width, letra] of anchos) {
-          await page.setViewportSize({ width, height: 900 });
-          await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
-          const secciones = await page.getByRole('region', { name: 'Cómo va el estudio' }).evaluateAll((ss) =>
-            ss.map((s) => {
-              const lis = [...s.querySelectorAll('li')];
-              const malos: string[] = [];
-              for (const li of lis) {
-                const caja = li.getBoundingClientRect();
-                for (const el of li.querySelectorAll('b, [data-letrero]')) {
-                  const r = document.createRange();
-                  r.selectNodeContents(el);
-                  const rects = [...r.getClientRects()].filter((q) => q.width > 1);
-                  if (rects.some((q) => q.left < caja.left - 0.5 || q.right > caja.right + 0.5)) malos.push(`se sale: ${el.textContent}`);
-                  // El número no parte nunca; el letrero parte entre palabras, no dentro de una.
-                  if (el.tagName === 'B' && new Set(rects.map((q) => Math.round(q.top))).size > 1) malos.push(`parte: ${el.textContent}`);
+    // El muestrario no depende de quién entra: con Gerencia. El Inicio de verdad, con Gerencia y con Recepción.
+    for (const [quien, sesion, rutas] of [
+      ['Gerencia', DUENA, ['/panel', '/panel/muestrario/inicio?estado=numeros']],
+      ['Recepción', RECEPCION, ['/panel']],
+    ] as const) {
+      test.describe(quien, () => {
+        test.use({ storageState: sesion });
+        test('los tres números en un renglón en todos los anchos, también con la letra «Más grande», y ningún letrero se sale', async ({ page }, info) => {
+          const celular = info.project.name === 'telefono';
+          // A 1024 con el menú abierto (como abre); «Más grande», en el celular: el de 390 y el más angosto, de 320.
+          const anchos: [number, string][] = celular
+            ? [[320, 'normal'], [390, 'normal'], [768, 'normal'], [320, 'mas-grande'], [390, 'mas-grande']]
+            : [[1024, 'normal'], [1280, 'normal'], [1440, 'normal'], [1024, 'mas-grande']];
+          for (const ruta of rutas) {
+            await visit(page, ruta);
+            if (ruta === '/panel') await inicioListo(page);
+            await quieta(page);
+            for (const [width, letra] of anchos) {
+              await page.setViewportSize({ width, height: 900 });
+              // La letra se pone en la página y no con su cookie: la pisaría la que la persona guardó en la base.
+              await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
+              if (width === 1024) await expect(page.getByRole('button', { name: 'Cerrar el menú' })).toHaveAttribute('aria-expanded', 'true');
+              const secciones = await page.getByRole('region', { name: 'Cómo va el estudio' }).evaluateAll((ss) =>
+                ss.map((s) => {
+                  const lis = [...s.querySelectorAll('li')];
+                  const malos: string[] = [];
+                  for (const li of lis) {
+                    // Su cuadro (el enlace): ni el número ni el letrero se salen de él, ni de lado ni por arriba o por abajo.
+                    const caja = li.querySelector('a')!.getBoundingClientRect();
+                    for (const el of li.querySelectorAll('b, [data-letrero]')) {
+                      const r = document.createRange();
+                      r.selectNodeContents(el);
+                      const rects = [...r.getClientRects()].filter((q) => q.width > 1);
+                      if (rects.some((q) => q.left < caja.left - 0.5 || q.right > caja.right + 0.5 || q.top < caja.top - 0.5 || q.bottom > caja.bottom + 0.5)) {
+                        malos.push(`se sale: ${el.textContent}`);
+                      }
+                      // El número no parte nunca; el letrero parte entre palabras, no dentro de una.
+                      if (el.tagName === 'B' && new Set(rects.map((q) => Math.round(q.top))).size > 1) malos.push(`parte: ${el.textContent}`);
+                    }
+                  }
+                  // «lugares tomados hoy», el de la columna ancha (solo con los tres): cuántos renglones, su alto y el de un renglón.
+                  const letrero = lis[0]?.querySelector<HTMLElement>('[data-letrero]');
+                  let lugares = null;
+                  if (lis.length === 3 && letrero?.textContent === 'lugares tomados hoy') {
+                    const r = document.createRange();
+                    r.selectNodeContents(letrero);
+                    lugares = {
+                      renglones: new Set([...r.getClientRects()].filter((q) => q.width > 1).map((q) => Math.round(q.top))).size,
+                      alto: letrero.getBoundingClientRect().height,
+                      unRenglon: parseFloat(getComputedStyle(letrero).lineHeight),
+                    };
+                  }
+                  return {
+                    n: lis.length,
+                    renglones: new Set(lis.map((li) => Math.round(li.getBoundingClientRect().top))).size,
+                    malos,
+                    columnas: lis.map((li) => li.getBoundingClientRect().width),
+                    cuadros: lis.map((li) => li.querySelector('a')!.getBoundingClientRect().height),
+                    numero: lis[0]?.querySelector('b')?.textContent,
+                    lugares,
+                  };
+                }),
+              );
+              const donde = `${ruta}, ${width}, ${letra}`;
+              expect(secciones.length, donde).toBeGreaterThan(0);
+              for (const s of secciones) expect({ n: s.n, renglones: s.renglones, malos: s.malos }, donde).toEqual({ n: s.n, renglones: 1, malos: [] });
+              if (ruta === '/panel') expect(secciones[0].n, donde).toBe(3);
+              const conLugares = secciones.filter((s) => s.lugares);
+              expect(conLugares.length, `${donde}: los tres con «lugares tomados hoy»`).toBeGreaterThan(0);
+              for (const s of conLugares) {
+                const lugares = s.lugares!;
+                const aqui = `${donde}: ${JSON.stringify(s)}`;
+                // Con letra normal (no a 320, donde parte en dos), «lugares tomados hoy» en un renglón y su columna pide su
+                // ancho: unos 120 a 13 px (minmax(max-content,1.25fr), p9-inicio.css:74). En tableta, tres iguales (:126).
+                if (letra === 'normal' && width !== 320) {
+                  expect(lugares.renglones, aqui).toBe(1);
+                  expect(lugares.alto, aqui).toBeLessThanOrEqual(Math.min(20, lugares.unRenglon + 0.5));
+                  expect(s.columnas[0], aqui).toBeGreaterThanOrEqual(118);
+                }
+                if (width === 768) expect(Math.max(...s.columnas) - Math.min(...s.columnas), aqui).toBeLessThanOrEqual(1);
+                // Con «Más grande» a 390, «lugares» parte en dos y los tres cuadros miden unos 125 de alto, como antes de que
+                // pidiera su ancho. Menos el caso de «118 de 120» y tres cifras del muestrario: el número ensancha la columna y
+                // los otros dos letreros achican su letra (CuadroNumero); ahí «lugares» va en un renglón y miden menos.
+                if (width === 390 && letra === 'mas-grande' && s.numero !== '118 de 120') {
+                  expect(lugares.renglones, aqui).toBe(2);
+                  for (const alto of s.cuadros) expect(Math.abs(alto - 125), aqui).toBeLessThanOrEqual(6);
                 }
               }
-              return { n: lis.length, renglones: new Set(lis.map((li) => Math.round(li.getBoundingClientRect().top))).size, malos };
-            }),
-          );
-          const donde = `${ruta}, ${width}, ${letra}`;
-          expect(secciones.length, donde).toBeGreaterThan(0);
-          for (const s of secciones) expect(s, donde).toEqual({ n: s.n, renglones: 1, malos: [] });
-          if (ruta === '/panel') expect(secciones[0].n, donde).toBe(3);
-        }
-      }
-      await page.evaluate(() => void (document.documentElement.dataset.letra = 'normal'));
-      await expect(page.getByRole('region', { name: 'Cómo va el estudio' }).first().getByText('22 de 30', { exact: true })).toHaveCSS('white-space', 'nowrap');
-    });
+            }
+          }
+          if (quien === 'Gerencia') {
+            await page.evaluate(() => void (document.documentElement.dataset.letra = 'normal'));
+            await expect(page.getByRole('region', { name: 'Cómo va el estudio' }).first().getByText('22 de 30', { exact: true })).toHaveCSS('white-space', 'nowrap');
+          }
+        });
+      });
+    }
   });
 
   test.describe('accesibilidad', () => {
@@ -1396,6 +1453,22 @@ test.describe('Las hojas del Inicio', () => {
         await abrir(page, 'Cambió su lugar');
         await expect(hoja(page).getByText(/^Cambió su lugar\s·\scon\sMary\sTere$/)).toBeVisible();
       });
+      test('se canceló la clase o su reserva: el renglón bajo la hora tachada, a 15 y en carbón, como los demás casos', async ({ page }, info) => {
+        // libre-d.css:202 (`.d-kh-s` a 15) y p1-linea.css:33 (en carbón dentro del boleto); su ícono, también en carbón.
+        for (const width of info.project.name === 'telefono' ? [390] : [1280]) {
+          await page.setViewportSize({ width, height: 844 });
+          for (const [caso, texto] of [['Se canceló la clase', /^Se canceló\s·\scon\sMary\sTere$/], ['Se canceló su reserva', /^Se\scanceló\ssu\sreserva$/]] as const) {
+            await abrir(page, caso);
+            const h = hoja(page);
+            await expect(h.getByRole('heading', { level: 3 })).toHaveCSS('text-decoration-line', 'line-through');
+            const renglon = h.locator('[data-boleto] h3 + p');
+            await expect(renglon).toHaveText(texto);
+            await expect(renglon).toHaveCSS('font-size', '15px');
+            await expect(renglon).toHaveCSS('color', 'rgb(44, 44, 44)');
+            await expect(renglon.locator('svg')).toHaveCSS('color', 'rgb(44, 44, 44)');
+          }
+        }
+      });
     });
 
     // Gastan el aviso de Ivana y la pausa de Paulina: solo en computadora, y en este orden.
@@ -1540,8 +1613,22 @@ test.describe('Las hojas del Inicio', () => {
           // Su clase ya terminó: el boleto lo dice, en un renglón con la coach.
           await expect(hoja.getByText('· ya terminó')).toHaveCount(terminada ? 1 : 0);
           if (terminada) {
-            const [coach, termino] = await Promise.all([hoja.getByText('con José', { exact: true }).boundingBox(), hoja.getByText('· ya terminó').boundingBox()]);
-            expect(Math.abs(coach!.y - termino!.y)).toBeLessThan(2);
+            // Con la hoja ya quieta y los dos en el mismo cuadro: mientras sube, dos medidas por separado caen en cuadros distintos
+            // y la hoja se movió entre una y otra (unos 30 px en 60 ms).
+            await quieta(page);
+            const [coach, termino] = await hoja.evaluate((d) => {
+              const arriba = (texto: string) => {
+                const r = document.createRange();
+                r.selectNodeContents([...d.querySelectorAll('span')].find((s) => s.textContent === texto)!);
+                // Sus pedazos (React deja «con » y «José» aparte): un renglón es una sola altura.
+                return [...new Set([...r.getClientRects()].filter((q) => q.width > 1).map((q) => Math.round(q.top * 10) / 10))];
+              };
+              return [arriba('con José'), arriba('· ya terminó')];
+            });
+            // Un solo renglón cada uno, y el mismo.
+            expect(coach).toHaveLength(1);
+            expect(termino).toHaveLength(1);
+            expect(Math.abs(coach[0] - termino[0])).toBeLessThan(2);
           }
           await page.keyboard.press('Escape');
           await expect(page.getByRole('dialog')).toHaveCount(0);
