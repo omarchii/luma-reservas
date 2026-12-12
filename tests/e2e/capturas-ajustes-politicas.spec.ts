@@ -169,6 +169,7 @@ test.describe('Gerencia', () => {
       if (!pc) await page.getByRole('button', { name: 'Tu camino', exact: true }).click();
       await main.getByRole('button', { name: /^Las metas que se festejan/ }).click();
       for (const m of quitar) await hoja.getByRole('button', { name: m, exact: true }).click();
+      await page.mouse.move(0, 0); // sin el ratón encima: en computadora la píldora se pintaría en arena
     };
     await fotoCon(page, info, RUTA, 'politicas-metas-una', (pc) => metas(pc, ['10', '25', '50', '75', '100']), undefined, true);
     await fotoCon(page, info, RUTA, 'politicas-metas-ninguna', (pc) => metas(pc, ['1', '10', '25', '50', '75', '100']), undefined, true);
@@ -257,12 +258,6 @@ test.describe('Gerencia', () => {
       await guardar({ tipo: 'cambia', alumnas: 1 }, ENTEXTOS);
       await expect(hoja.getByRole('button', { name: 'Avisarle a la alumna' })).toBeVisible();
     }, undefined, true);
-    await fotoCon(page, info, RUTA_T, 'politicas-guardado-avisando', async () => {
-      await guardar(doce, ENTEXTOS);
-      trato.avisar = { tipo: 'detiene' };
-      await hoja.getByRole('button', { name: 'Avisar a las 12 alumnas' }).click();
-      await expect(hoja.getByRole('button', { name: 'Avisando…' })).toBeVisible();
-    }, undefined, true);
     await fotoCon(page, info, RUTA_T, 'politicas-guardado-no-aviso', async () => {
       await guardar(doce, ENTEXTOS);
       await page.context().setOffline(true);
@@ -291,6 +286,12 @@ test.describe('Gerencia', () => {
       await guardar(null, []);
       await expect(page.getByText(/^Listo\. Cancela sin perder su clase: hasta 8 horas antes desde el /)).toBeVisible();
       await expect(hoja).toBeHidden();
+    }, undefined, true);
+    await fotoCon(page, info, RUTA_T, 'politicas-guardado-avisando', async () => {
+      await guardar(doce, ENTEXTOS);
+      trato.avisar = { tipo: 'detiene' };
+      await hoja.getByRole('button', { name: 'Avisar a las 12 alumnas' }).click();
+      await expect(hoja.getByRole('button', { name: 'Avisando…' })).toBeVisible();
     }, undefined, true);
   });
 
