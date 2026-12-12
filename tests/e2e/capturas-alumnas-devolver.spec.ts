@@ -50,6 +50,21 @@ test.describe('devolver · Gerencia', () => {
       await ratonAfuera(p); // el botón se quedaría con su color de «encima»
     });
     await foto(page, info, d.devolverVencido.studentId, d.devolverVencido.bookingId, 'devven-gerencia');
+    // Lo apartado, grupo E (2026-12-12): la cancelada tarde y el vencido de otro paquete (sin fecha), también con error.
+    await foto(page, info, d.devolverTarde.studentId, d.devolverTarde.bookingId, 'apartado-e-devolver-tarde', (p) => expect(p.getByRole('dialog').getByText('Canceló tarde esta clase')).toBeVisible());
+    await foto(page, info, d.devolverOtroPaquete.studentId, d.devolverOtroPaquete.bookingId, 'apartado-e-devven-sin-fecha', (p) => expect(p.getByRole('dialog').getByText('Ese paquete ya venció: dale días.')).toBeVisible());
+    await foto(page, info, d.devolverOtroPaquete.studentId, d.devolverOtroPaquete.bookingId, 'apartado-e-devven-sin-fecha-error', async (p) => {
+      const h = p.getByRole('dialog');
+      await h.getByRole('radio', { name: '15 días' }).click();
+      await h.getByRole('radio', { name: 'Error nuestro' }).click();
+      await p.context().setOffline(true);
+      await h.getByRole('button', { name: 'Devolvérsela, con 15 días' }).click();
+      await expect(h.getByRole('alert')).toHaveText('No se pudo devolver. Revisa tu internet y vuelve a intentar.');
+      await p.context().setOffline(false);
+      await expect(h.getByText(/dale días\.$/)).toHaveCount(0);
+      await expect(h.getByRole('radio', { name: '15 días' })).toBeChecked();
+      await ratonAfuera(p);
+    });
     // Con el paquete vencido y el error de la red: el error toma el lugar del renglón del vencimiento (D-54); los días y el
     // motivo se quedan con lo elegido.
     await foto(page, info, d.devolverVencido.studentId, d.devolverVencido.bookingId, 'devven-error', async (p) => {
@@ -73,6 +88,8 @@ test.describe('devolver · Gerencia', () => {
     const motivo = (p: Page) => p.getByRole('dialog').getByRole('radio', { name: 'Se enfermó' }).click();
     await foto(page, info, d.devolver.studentId, d.devolver.bookingId, 'devolver-con-motivo-grande', motivo, anchos, true);
     await foto(page, info, d.devolverVencido.studentId, d.devolverVencido.bookingId, 'devven-gerencia-grande', motivo, anchos, true);
+    await foto(page, info, d.devolverTarde.studentId, d.devolverTarde.bookingId, 'apartado-e-devolver-tarde-grande', motivo, anchos, true);
+    await foto(page, info, d.devolverOtroPaquete.studentId, d.devolverOtroPaquete.bookingId, 'apartado-e-devven-sin-fecha-grande', motivo, anchos, true);
   });
 });
 
@@ -83,5 +100,6 @@ test.describe('devolver · Recepción', () => {
   test('estados', async ({ page }, info) => {
     const d = datosAlumnas();
     await foto(page, info, d.devolverVencido.studentId, d.devolverVencido.bookingId, 'devven-recepcion');
+    await foto(page, info, d.devolverOtroPaquete.studentId, d.devolverOtroPaquete.bookingId, 'apartado-e-devven-recepcion-sin-fecha');
   });
 });

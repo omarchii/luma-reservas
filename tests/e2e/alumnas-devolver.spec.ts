@@ -68,6 +68,28 @@ test.describe('Gerencia', () => {
     await expect(entrada(page, d.bookingId)).toBeVisible();
   });
 
+  // Lo apartado de Alumnas, grupo E (dibujo aprobado el 2026-12-12). Solo miran: no gastan estado.
+  test('la cancelada tarde dice «Canceló tarde esta clase» bajo la hora', async ({ page }) => {
+    const d = datosAlumnas().devolverTarde;
+    await abrirFicha(page, d.studentId);
+    await entrada(page, d.bookingId).click();
+    await expect(hoja(page).getByText('Canceló tarde esta clase')).toBeVisible();
+    await expect(hoja(page).getByText('Faltó a esta clase')).toHaveCount(0);
+    await hoja(page).getByRole('button', { name: 'No, dejarla así' }).click();
+    await expect(hoja(page)).toBeHidden();
+  });
+
+  test('vencido de otro paquete: «Ese paquete ya venció: dale días.», sin números', async ({ page }) => {
+    const d = datosAlumnas().devolverOtroPaquete;
+    await abrirFicha(page, d.studentId);
+    await entrada(page, d.bookingId).click();
+    await expect(hoja(page).getByText('Ese paquete ya venció: dale días.', { exact: true })).toBeVisible();
+    await expect(hoja(page).getByText('le van a quedar')).toHaveCount(0);
+    await expect(hoja(page).getByRole('radio', { name: '7 días' })).toBeChecked();
+    await hoja(page).getByRole('button', { name: 'No, dejarla así' }).click();
+    await expect(hoja(page)).toBeHidden();
+  });
+
   test('una clase ya devuelta no se ofrece', async ({ page }) => {
     const d = datosAlumnas().devuelta;
     await abrirFicha(page, d.studentId);
@@ -92,5 +114,14 @@ test.describe('Recepción', () => {
     await expect(hoja(page).getByRole('button')).toHaveCount(1);
     await hoja(page).getByRole('button', { name: 'Cerrar' }).click();
     await expect(hoja(page)).toBeHidden();
+  });
+
+  test('vencido de otro paquete: sin la fecha, «Ese paquete ya venció. Pídele a Gerencia…» (grupo E)', async ({ page }) => {
+    const d = datosAlumnas().devolverOtroPaquete;
+    await abrirFicha(page, d.studentId);
+    await entrada(page, d.bookingId).click();
+    await expect(hoja(page).getByRole('heading', { name: `El paquete de ${d.nombre} ya venció` })).toBeVisible();
+    await expect(hoja(page).getByText('Ese paquete ya venció. Pídele a Gerencia que se la devuelva.', { exact: true })).toBeVisible();
+    await expect(hoja(page).getByRole('button')).toHaveCount(1);
   });
 });

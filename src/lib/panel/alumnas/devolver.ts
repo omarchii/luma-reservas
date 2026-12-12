@@ -73,10 +73,18 @@ export function queDevolver(ficha: Ficha, bookingId: string): QueDevolver {
 
 /**
  * El tropiezo de Recepción con el paquete vencido (decidido por el usuario, ELECCIONES-P2): «Su paquete venció el sábado
- * 5. Pídele a Gerencia que se la devuelva.». Sin la fecha (una clase de otro paquete) no hay texto aprobado: null.
+ * 5. Pídele a Gerencia que se la devuelva.». Sin la fecha (una clase de otro paquete), «Ese paquete ya venció. Pídele a
+ * Gerencia que se la devuelva.» (dibujo de lo apartado, grupo E, `e-vencido`; aprobado el 2026-12-12).
  */
-export const textoVencidoSinPermiso = (vence: string | null): string | null =>
-  vence ? `Su paquete venció el ${diaDelVencimiento(vence)}. Pídele a Gerencia que se la devuelva.` : null;
+export const textoVencidoSinPermiso = (vence: string | null): string =>
+  vence ? `Su paquete venció el ${diaDelVencimiento(vence)}. Pídele a Gerencia que se la devuelva.` : 'Ese paquete ya venció. Pídele a Gerencia que se la devuelva.';
+
+/**
+ * El renglón arriba de los días (Gerencia, paquete vencido): «Su paquete venció el sábado 5: dale días.» (p2-linea.js:229)
+ * o, sin la fecha (una clase de otro paquete), «Ese paquete ya venció: dale días.» (grupo E, `e-vencido`, 2026-12-12).
+ */
+export const textoDelVencimiento = (vence: string | null): string =>
+  vence ? `Su paquete venció el ${diaDelVencimiento(vence)}: dale días.` : 'Ese paquete ya venció: dale días.';
 
 export type EstadoDevolver = { motivo: MotivoDevolver | null; dias: DiasTexto };
 /** Ningún motivo elegido al abrir; los días arrancan en 7 (p2-linea.js:224, `S.ui.di || '7'`). */
@@ -146,7 +154,8 @@ export function diaDelVencimiento(fecha: string): string {
   return `${dia} ${d}`;
 }
 /**
- * Abajo de la hora. «Faltó a esta clase» es del dibujo; la cancelada tarde no está dibujada: sin renglón (apartado para
- * Fable; el plan proponía «Canceló tarde esta clase»).
+ * Abajo de la hora: «Faltó a esta clase» (bloque 2) o «Canceló tarde esta clase» (dibujo de lo apartado, grupo E, punto 7,
+ * aprobado el 2026-12-12). Las demás no se devuelven: sin renglón.
  */
-export const abajoDelBoleto = (status: ClaseFicha['status']): string | null => (status === 'falta' ? 'Faltó a esta clase' : null);
+export const abajoDelBoleto = (status: ClaseFicha['status']): string | null =>
+  status === 'falta' ? 'Faltó a esta clase' : status === 'cancelada_tarde' ? 'Canceló tarde esta clase' : null;

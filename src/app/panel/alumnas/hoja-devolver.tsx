@@ -20,10 +20,10 @@ import {
   abajoDelBoleto,
   avisoDevuelta,
   botonDevolver,
-  diaDelVencimiento,
   entradaDevolver,
   fechaDelBoleto,
   queDevolver,
+  textoDelVencimiento,
   textoVencidoSinPermiso,
   yaSeHabiaDevuelto,
   type EstadoDevolver,
@@ -86,11 +86,11 @@ export function HojaDevolver({ hoja, open, onOpenChange }: PropsDeHoja<'devolver
 
   if (que.tipo === 'vencido_sin_permiso') {
     // Recepción (devven con «Quién la ve» en Recepción, p2-linea.js:227). Solo avisa: la ✕ y ningún botón (D-67; decidido
-    // por el usuario, ELECCIONES-P2). El texto, el que eligió el usuario; sin la fecha (otro paquete), apartado para Fable.
-    const texto = textoVencidoSinPermiso(que.vence);
+    // por el usuario, ELECCIONES-P2). El texto, el que eligió el usuario; sin la fecha (otro paquete), el del dibujo de lo
+    // apartado (grupo E).
     return (
       <HojaD33 open={open} onOpenChange={onOpenChange} icono={<Clock />} titulo={`El paquete de ${alumna.name} ya venció`} boleto={<Boleto clase={que.clase} />} botones={null}>
-        <Tropiezo icono={<Lock />} titulo="Esto lo ve Gerencia" texto={texto ?? undefined} />
+        <Tropiezo icono={<Lock />} titulo="Esto lo ve Gerencia" texto={textoVencidoSinPermiso(que.vence)} />
       </HojaD33>
     );
   }
@@ -164,8 +164,8 @@ export function HojaDevolver({ hoja, open, onOpenChange }: PropsDeHoja<'devolver
         </NumerosGrandes>
       ) : null}
       {/* El renglón del vencimiento va arriba de los días, como el dibujo (p2-linea.js:229); con error no sale (D-54). Sin
-          la fecha (una clase de otro paquete) no hay texto dibujado: apartado. */}
-      {vencido && que.vence && !error ? <Pie icono={<Clock />}>{`Su paquete venció el ${diaDelVencimiento(que.vence)}: dale días.`}</Pie> : null}
+          la fecha (una clase de otro paquete), «Ese paquete ya venció: dale días.» (grupo E, 2026-12-12). */}
+      {vencido && !error ? <Pie icono={<Clock />}>{textoDelVencimiento(que.vence)}</Pie> : null}
       {vencido ? (
         <Pista label="Días que le das" className={PISTA_AL_CENTRO} describedBy={describedBy(error?.enDias && idError)} options={DIAS_OPCIONES} value={estado.dias} onChange={(dias) => setEstado((e) => ({ ...e, dias }))} disabled={guardando} />
       ) : null}

@@ -286,6 +286,9 @@ export type DatosDeAlumnas = {
   devolver: DeLaHoja & { bookingId: string; quedan: number };
   devolverVencido: DeLaHoja & { bookingId: string };
   devolverVencidoGerencia: DeLaHoja & { bookingId: string };
+  /** Lo apartado, grupo E: la cancelada tarde de Renata y la falta de Elena de un paquete que no usa ya (vencido, sin fecha). */
+  devolverTarde: DeLaHoja & { bookingId: string };
+  devolverOtroPaquete: DeLaHoja & { bookingId: string };
   devuelta: { studentId: string; bookingId: string };
   /** La 11. */
   ajustar: DeLaHoja & { packageId: string; quedan: number; claseReservada: string };

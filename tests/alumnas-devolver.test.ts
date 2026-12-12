@@ -6,6 +6,7 @@ import {
   DIAS_OPCIONES,
   MOTIVOS_DEVOLVER_OPCIONES,
   abajoDelBoleto,
+  textoDelVencimiento,
   textoVencidoSinPermiso,
   avisoDevuelta,
   botonDevolver,
@@ -162,14 +163,19 @@ describe('lo que manda y lo que dice', () => {
     expect(fechaDelBoleto('2026-12-04')).toBe('Viernes 4 de diciembre');
     expect(diaDelVencimiento('2026-12-05')).toBe('sábado 5');
     expect(abajoDelBoleto('falta')).toBe('Faltó a esta clase');
-    // La cancelada tarde no está dibujada: sin renglón hasta que Fable lo dibuje.
-    expect(abajoDelBoleto('cancelada_tarde')).toBeNull();
+    // La cancelada tarde, como el dibujo de lo apartado (grupo E, punto 7, aprobado el 2026-12-12).
+    expect(abajoDelBoleto('cancelada_tarde')).toBe('Canceló tarde esta clase');
+    expect(abajoDelBoleto('tomada')).toBeNull();
+  });
+  it('el renglón del vencimiento, con fecha o sin ella (clase de otro paquete; grupo E, 2026-12-12)', () => {
+    expect(textoDelVencimiento('2026-12-08')).toBe('Su paquete venció el martes 8: dale días.');
+    expect(textoDelVencimiento(null)).toBe('Ese paquete ya venció: dale días.');
   });
 });
 
 describe('Recepción con el paquete vencido', () => {
-  it('el texto que eligió el usuario, con el día en que venció; sin la fecha, ninguno (apartado)', () => {
+  it('el texto que eligió el usuario, con el día en que venció; sin la fecha, el del dibujo de lo apartado (grupo E)', () => {
     expect(textoVencidoSinPermiso('2026-12-05')).toBe('Su paquete venció el sábado 5. Pídele a Gerencia que se la devuelva.');
-    expect(textoVencidoSinPermiso(null)).toBeNull();
+    expect(textoVencidoSinPermiso(null)).toBe('Ese paquete ya venció. Pídele a Gerencia que se la devuelva.');
   });
 });

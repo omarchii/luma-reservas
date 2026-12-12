@@ -1361,7 +1361,12 @@ async function main() {
       // 4 días: siete tomadas y una falta; la miran Recepción y las capturas) y Patricia (8 que vencieron hace 5: cinco tomadas y
       // una falta; la prueba de Gerencia le da días y no se deshace).
       const renata = await conPaqueteA('Renata', 'Díaz', '8', 12, 220);
-      const [, faltaRenata] = await pasadasA(renata.id, renata.packageId, [[10, 'tomada'], [6, 'falta'], [3, 'cancelada_tarde']]);
+      const [, faltaRenata, tardeRenata] = await pasadasA(renata.id, renata.packageId, [[10, 'tomada'], [6, 'falta'], [3, 'cancelada_tarde']]);
+      // Lo apartado de Alumnas, grupo E (2026-12-12): Elena, con un 8 que venció (empezó hace 45; una falta hace 36) y otro 8
+      // que usa desde hace 5. La falta no está en sus círculos: la ficha no sabe cuándo venció su paquete (`vence` null).
+      const elena = await conPaqueteA('Elena', 'Puc', '8', 45, 320);
+      const [faltaElena] = await pasadasA(elena.id, elena.packageId, [[36, 'falta']]);
+      await paqueteA(elena.id, '8', 5);
       const monica = await conPaqueteA('Mónica', 'Vera', '12', 34, 300);
       const deMonica = await pasadasA(monica.id, monica.packageId, [[33, 'tomada'], [30, 'tomada'], [27, 'tomada'], [23, 'tomada'], [20, 'tomada'], [16, 'tomada'], [12, 'tomada'], [5, 'falta']]);
       const patricia = await conPaqueteA('Patricia', 'Uh', '8', 35, 310);
@@ -1435,6 +1440,8 @@ async function main() {
         devolver: { ...deHoja(renata), bookingId: faltaRenata, quedan: (await fichaA(renata.id)).paquete?.quedan ?? 0 },
         devolverVencido: { ...deHoja(monica), bookingId: deMonica.at(-1) },
         devolverVencidoGerencia: { ...deHoja(patricia), bookingId: dePatricia.at(-1) },
+        devolverTarde: { ...deHoja(renata), bookingId: tardeRenata },
+        devolverOtroPaquete: { ...deHoja(elena), bookingId: faltaElena },
         devuelta: { studentId: teresa.id, bookingId: faltaT },
         ilimitado: { ...deHoja(lucia), packageId: lucia.packageId },
         cambiar: { ...deHoja(itzel), bookingId: reservaItzel, lugar: 1, otraHora: cambiarA.etiqueta },
