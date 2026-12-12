@@ -41,10 +41,10 @@ export async function quieta(page: Page) {
 export async function sinReloj(page: Page, { vigilar = false } = {}) {
   await page.evaluate((vigilar) => {
     // La hora de algo que pasó en la corrida va después de «Hoy, », «ayer, », «hoy a las » o de un día corto («Lun 7 dic, »).
-    // La hora se escribe con la misma forma que traía: «12:00» o «12:00 p. m.».
-    const HORA = String.raw`\d{1,2}:\d{2}(\s?[ap]\.\s?m\.)?`;
+    // La hora se escribe con la misma forma que traía: «12:00», «12:00 p. m.» o «12:00 PM» («Entró por última vez», Personas).
+    const HORA = String.raw`\d{1,2}:\d{2}(\s?(?:[ap]\.\s?m\.|[AP]M\b))?`;
     type Cambio = [RegExp, string | ((...m: string[]) => string)];
-    const hora = (sufijo?: string) => (sufijo ? '12:00 p. m.' : '12:00');
+    const hora = (sufijo?: string) => (!sufijo ? '12:00' : /M$/.test(sufijo) ? '12:00 PM' : '12:00 p. m.');
     const cambios: Cambio[] = [
       [new RegExp(String.raw`\b([Hh]oy|[Aa]yer), ${HORA}`, 'g'), (_t, dia, s) => `${dia}, ${hora(s)}`],
       [new RegExp(String.raw`\b([Hh]oy|[Aa]yer) a las? ${HORA}`, 'g'), (_t, dia, s) => `${dia} a las ${hora(s)}`],

@@ -1,6 +1,6 @@
 'use client';
 
-import { CircleCheck, Lock, Mail, Pencil, RefreshCw, TriangleAlert } from 'lucide-react';
+import { CircleCheck, Lock, Mail, Pencil, RefreshCw, TriangleAlert, UserRound } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { createContext, use, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
@@ -44,9 +44,12 @@ function Apoyo({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/** La ficha va sin el círculo del ícono arriba (en el panel solo lo lleva la `Sheet`, con `data-icono`). */
+export const SIN_ICONO_FICHA = '[&_[data-icono]]:hidden';
+
 /**
  * Un paso de la cuenta: en celular cambia la hoja de la persona (título, ícono y cuerpo); en computadora abre la suya. `className`: la de la hoja.
- * `icono` en null: sin círculo arriba (la ficha).
+ * La ficha pasa su ícono pero lo esconde (`SIN_ICONO_FICHA`).
  */
 export function MarcoPaso({ pc, alCerrar, encabezado, cuerpo, className }: { pc: boolean; alCerrar: () => void; encabezado: Encabezado; cuerpo: Cuerpo; className?: string }) {
   const abierto = use(PasoAbierto);
@@ -248,8 +251,11 @@ export function PasoFicha({ cuenta, pc, alCerrar, alGuardar, fichas, solicitudAb
     <MarcoPaso
       pc={pc}
       alCerrar={alCerrar}
-      // Sin ícono arriba: el título bajo la manija (`ficha-normal-390`; def\permisos.cjs:148, sin `em`).
-      encabezado={{ icono: null, titulo: `La ficha de ${cuenta.nombre} en el equipo` }}
+      // Sin ícono arriba: el título bajo la manija y al centro (`ficha-normal-390` y `-768`; def\permisos.cjs:148, sin `em`).
+      // El ícono se pasa para que la `Sheet` centre el título, pero no se ve (`SIN_ICONO_FICHA`; en celular y tableta lo pone
+      // la hoja de la persona, `cuenta-persona.tsx`).
+      encabezado={{ icono: <UserRound />, titulo: `La ficha de ${cuenta.nombre} en el equipo` }}
+      className={SIN_ICONO_FICHA}
       cuerpo={{
         children: (
           // `-m-1 p-1`: el anillo del foco y el borde de la elegida no se cortan al rodar.

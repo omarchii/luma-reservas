@@ -158,7 +158,7 @@ describe('la hoja de reservar', () => {
     const sin = renderToStaticMarkup(<PasosReservar dia="2026-12-09" clase={dos} permisos={permisos} cerrar={nada} entradas={vacias} />);
     expect(sin).toContain('10:00 AM');
     expect(sin).toContain('¿Para quién?');
-    // Al buscar, la hoja quita su ícono de arriba (`SIN_ICONO_AL_BUSCAR`); en los demás pasos no está la marca.
+    // El paso de buscar lleva su marca (`data-buscar`, para el teclado y la muestra); los demás pasos no.
     expect(sin).toContain('data-buscar=""');
     expect(sin).not.toContain('Es una alumna nueva');
     expect(renderToStaticMarkup(<PasosReservar dia="2026-12-09" clase={dos} permisos={permisos} cerrar={nada} entradas={conTodo} />)).toContain('Es una alumna nueva');

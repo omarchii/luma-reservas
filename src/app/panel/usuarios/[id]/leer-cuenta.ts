@@ -17,7 +17,7 @@ import { cuandoSeMando, opcionesDePuesto, type CuentaVista, type OpcionPuesto } 
 export async function leerCuentaPersona(db: DbOrTx, me: Actor, id: string, ahora = new Date()): Promise<{
   cuenta: CuentaVista;
   puestos: OpcionPuesto[];
-  fichas: { id: string; nombre: string }[];
+  fichas: { id: string; nombre: string; fotoUrl: string | null }[];
   solicitudAbierta: boolean;
   puedeCambiarCorreo: boolean;
 } | null> {
@@ -53,7 +53,7 @@ export async function leerCuentaPersona(db: DbOrTx, me: Actor, id: string, ahora
   return {
     cuenta,
     puestos: opcionesDePuesto(lista, plantillas),
-    fichas: fichas.map((f) => ({ id: f.id, nombre: f.name })),
+    fichas: fichas.map((f) => ({ id: f.id, nombre: f.name, fotoUrl: f.photoKey ? getPhotoStorage().url(f.photoKey) : null })),
     solicitudAbierta,
     puedeCambiarCorreo: puedeCorreo,
   };

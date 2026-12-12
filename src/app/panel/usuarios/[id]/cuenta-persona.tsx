@@ -14,7 +14,7 @@ import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
 import { accionesDe, type CuentaVista, type OpcionPuesto } from './cuenta';
 import { claseDeVentanaSuPuesto, PasoSuPuesto } from './hoja-su-puesto';
-import { PasoAbierto, PasoCancelar, PasoDatos, PasoDesactivar, PasoFicha } from './hojas-cuenta';
+import { PasoAbierto, PasoCancelar, PasoDatos, PasoDesactivar, PasoFicha, SIN_ICONO_FICHA } from './hojas-cuenta';
 import { EstadoCuenta } from '../estado-cuenta';
 import { listaAntesDe, marcarDetras, seVeLaHoja } from '../lista-detras';
 import { textoDeInvitada, type FilaPersona, type PuestoEnPermisos } from '../personas';
@@ -27,7 +27,7 @@ import { usePermisos } from './usar-permisos';
 type Props = {
   cuenta: CuentaVista;
   puestos: OpcionPuesto[];
-  fichas: { id: string; nombre: string }[];
+  fichas: { id: string; nombre: string; fotoUrl?: string | null }[];
   solicitudAbierta: boolean;
   puedeCambiarCorreo: boolean;
   esTuya: boolean;
@@ -220,6 +220,7 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
           className={cn(
             paso === 'puesto' ? claseDeVentanaSuPuesto(puestos.length) : undefined,
             paso === null && lado === 'cuenta' && SIN_ICONO_MAS_GRANDE,
+            paso === 'ficha' && SIN_ICONO_FICHA,
           )}
         >
           {vistaDe(paso) ?? (

@@ -3,7 +3,7 @@
 import { UserRound } from 'lucide-react';
 import { useState } from 'react';
 import type { OpcionPuesto } from '@/app/panel/usuarios/[id]/cuenta';
-import { PasoSuPuesto } from '@/app/panel/usuarios/[id]/hoja-su-puesto';
+import { claseDeVentanaSuPuesto, PasoSuPuesto } from '@/app/panel/usuarios/[id]/hoja-su-puesto';
 import { HojaD33 } from '@/components/panel/hoja-d33';
 import type { ActionResult } from '@/lib/action-result';
 import { useDesktop } from '@/lib/use-desktop';
@@ -41,7 +41,8 @@ export function MuestraSuPuesto({ cuantos, hoy, falla }: { cuantos: number; hoy:
   const paso = <PasoSuPuesto persona="Dani" puestoDeHoy={hoy} puestos={TODOS.slice(0, cuantos).filter((p) => p.clave !== quitado)} pc={pc} alCerrar={() => {}} alGuardar={() => {}} guardar={guardar} />;
   if (pc) return paso;
   return (
-    <HojaD33 open onOpenChange={() => {}} icono={<UserRound />} titulo="Dani" botones={null}>
+    // Con más de cuatro, 560 en tableta, como la hoja de verdad (`cuenta-persona.tsx`).
+    <HojaD33 open onOpenChange={() => {}} icono={<UserRound />} titulo="Dani" botones={null} className={claseDeVentanaSuPuesto(cuantos)}>
       {paso}
     </HojaD33>
   );

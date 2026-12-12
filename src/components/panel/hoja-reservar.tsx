@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { cambiarPorAlumnaAction, claseAction, diaAction, quedanAction, reservarPorAlumnaAction } from '@/app/panel/clases/actions';
 import { Pista } from '@/components/kit/pista';
 import { BoletoClase } from '@/components/panel/boleto-clase';
-import { BuscarAlumnaPaso, SIN_ICONO_AL_BUSCAR, type AlumnaElegida } from '@/components/panel/buscar-alumna';
+import { BuscarAlumnaPaso, type AlumnaElegida } from '@/components/panel/buscar-alumna';
 import { FiguraLugares } from '@/components/panel/figura-lugares';
 import { Forma } from '@/components/panel/forma';
 import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, HojaD33, Pie, Tropiezo, useHojaAbierta } from '@/components/panel/hoja-d33';
@@ -131,6 +131,13 @@ export function avisarHecho(r: { bookingId: string; reformerNumber: number }, p:
   else avisarListo(p.cambiar ? textoCambio(p.nombre, r.reformerNumber, p.time) : textoListo(p.nombre, r.reformerNumber, p.time));
 }
 
+/**
+ * Ningún paso de reservar lleva el círculo del ícono arriba: el título va justo bajo la manija (bloque 10: `b1hoja` recibe
+ * '' en todos, p1-linea.js:300; decidido por el usuario el 2026-12-11). En el panel solo el círculo de la `Sheet` lleva
+ * `data-icono`; el ícono se le sigue pasando para que centre el título y aparte los 36 de la ✕.
+ */
+const SIN_ICONO = '[&_[data-icono]]:hidden';
+
 /** La hoja de reservar por una alumna (bloque 1, p7 y p8). En celular sube; en computadora, cuadro sobre el día. */
 export function HojaReservar({ open, onOpenChange, finalFocus, ...p }: Comun & Pick<ComponentProps<typeof HojaD33>, 'open' | 'onOpenChange' | 'finalFocus'>) {
   // Siempre montados (mientras la hoja baja se queda lo que había); cada vez que se abre, desde el principio.
@@ -142,7 +149,7 @@ export function HojaReservar({ open, onOpenChange, finalFocus, ...p }: Comun & P
   }
   return (
     // En el paso de buscar, sin el ícono de arriba (bloque 10, grupo E); los demás pasos se quedan con el suyo.
-    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} icono={<CalendarPlus />} titulo={p.cambiar ? 'Cambiarla de clase' : 'Reservar por una alumna'} sinSalida botones={null} className={SIN_ICONO_AL_BUSCAR}>
+    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} icono={<CalendarPlus />} titulo={p.cambiar ? 'Cambiarla de clase' : 'Reservar por una alumna'} sinSalida botones={null} className={SIN_ICONO}>
       <PasosReservar key={vez} {...p} cerrar={() => onOpenChange(false)} />
     </HojaD33>
   );
@@ -362,8 +369,8 @@ export function PasosReservar({
 
   return (
     <div ref={zona} role="group" aria-label={nombreDelPaso} tabIndex={-1} className="outline-none">
-      {/* Al buscar, el ícono se sigue pasando (la hoja centra el título con él), pero no se ve: `SIN_ICONO_AL_BUSCAR` lo quita
-          mientras está el paso de buscar (`data-buscar`). Quien pinte estos pasos en otra `HojaD33` le pone esa clase. */}
+      {/* El ícono se sigue pasando (la hoja centra el título con él), pero no se ve en ningún paso: `SIN_ICONO` (arriba).
+          Quien pinte estos pasos en otra `HojaD33` le pone esa clase. */}
       <CambiaEncabezado icono={ICONO} titulo={titulo} alta={paso === 'buscar' || (paso === 'clase' && conDias)} />
       {huboIntento ? <TraeRefrescar alTener={(f) => void (refrescar.current = f)} /> : null}
       {paso === 'buscar' ? (

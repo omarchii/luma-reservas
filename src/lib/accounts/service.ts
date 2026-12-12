@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, asc, eq, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
-import { session, teamMember, user, userPermission } from '@/db/schema';
+import { photo, session, teamMember, user, userPermission } from '@/db/schema';
 import { deleteEmailChangeTokens } from '@/lib/accounts/email-change';
 import { personPhotoKey } from '@/lib/accounts/photo';
 import { errorSummary } from '@/lib/alumna/safe-log';
@@ -326,11 +326,15 @@ export async function linkTeamMember(db: Db, actor: Actor, userId: string, teamM
   }
 }
 
-/** Fichas sin cuenta (más la de `userId`, si tiene), sin las quitadas del equipo. Para elegir "¿Cuál es su ficha en el equipo?". */
+/**
+ * Fichas sin cuenta (más la de `userId`, si tiene), sin las quitadas del equipo. Para elegir "¿Cuál es su ficha en el equipo?".
+ * Con la llave de su foto chica (o null): la hoja pinta foto o inicial en cada renglón (def\permisos.cjs:146).
+ */
 export async function listLinkableTeamMembers(db: DbOrTx, userId?: string) {
   return db
-    .select({ id: teamMember.id, name: teamMember.name })
+    .select({ id: teamMember.id, name: teamMember.name, photoKey: photo.smallKey })
     .from(teamMember)
+    .leftJoin(photo, eq(photo.id, teamMember.photoId))
     .where(and(isNull(teamMember.removedAt), userId ? or(isNull(teamMember.userId), eq(teamMember.userId, userId)) : isNull(teamMember.userId)))
     .orderBy(asc(teamMember.name));
 }
