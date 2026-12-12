@@ -20,7 +20,7 @@ export default async function HechaPage({ params }: { params: Promise<{ id: stri
   return (
     <>
       <div className="hidden lg:contents">
-        <HorarioConCuenta alumna={alumna} dia={hecha.date} />
+        <HorarioConCuenta alumna={alumna} dia={hecha.date} comoInicio />
       </div>
       <ReservaHecha hecha={hecha} name={alumna.name} icono={archivosIcono(await iconoParaServir(db)).apple} />
     </>

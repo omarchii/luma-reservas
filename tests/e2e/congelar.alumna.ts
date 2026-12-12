@@ -300,7 +300,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       const listo = page.locator('[data-aviso]').filter({ hasText: 'Retiraste tu solicitud. Tu paquete sigue igual.' });
       await expect(listo).toBeVisible();
       await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
-      await avisoArriba(page, 206);
+      await avisoArriba(page);
       // Al tocar un día (o un motivo) el aviso se cierra (revisión del 2026-12-05, I1) y, en celular, el resumen fijo
       // abajo queda a la vista.
       // Enseguida, mucho antes de los 6 s en que se iría solo (AVISO_DURA_MS): si no, pasaría aunque tocar no lo cerrara.

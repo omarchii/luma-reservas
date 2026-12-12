@@ -1,52 +1,67 @@
 'use client';
 
 import { Check } from 'lucide-react';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { conCorreos } from '@/components/alumna/correo-entero';
 import { prefersReducedMotion } from '@/lib/breakpoints';
 import { cn } from '@/lib/utils';
 
-/** `n` cambia con cada aviso: si sale el mismo texto dos veces, se vuelve a animar. */
-export type Aviso = { texto: string; n: number };
-
 /**
- * A qué altura sale en computadora: 8 px bajo el renglón del título, que termina en otro lugar según lo que la página
- * lleve arriba. `solo`: el renglón chico y el título; `migas`: con la liga a la página madre («Cuenta · Mis datos»);
- * `congelar`: la campana en su propio renglón, las migas, el título y lo que le queda al paquete.
+ * `n` cambia con cada aviso: si sale el mismo texto dos veces, se vuelve a animar. `celular`: otro texto, más corto, para
+ * menos de 600 px, cuando el dibujo lo trae (el de cancelar una clase, `cancelToastCelular`).
  */
-const BAJO_TITULO = { solo: 'lg:top-[122px]', migas: 'lg:top-[148px]', congelar: 'lg:top-[206px]' } as const;
+export type Aviso = { texto: string; n: number; celular?: string };
 
 /** Cuánto se queda el aviso a la vista si el cursor no está encima (caso 26 de Fable, 2026-12-05). */
 export const AVISO_DURA_MS = 6000;
 
+/** En tableta, de 600 a 1023, las dos frases van una por renglón solo si no caben en uno (`ge-a-l` del dibujo). */
+const LARGO_TABLETA = 56;
+
 /**
- * El aviso de «Listo» (H17 del 2d, I10 del 2f): tarjeta blanca con línea fina y palomita, sin color y sin ✕ (la quitó el usuario el
- * 2026-12-11: hacía el aviso más alto y tapaba «Cambiar» en Mis datos). Una sola regla
- * para todas las páginas (D-60): arriba, debajo de la cabecera, para no tapar «LÜMA», la ✕, las migas ni la campana. En
- * celular, a 80 px de arriba con el margen de la página; en tableta igual, con 520 al centro; en computadora, 440 de
- * ancho bajo el renglón del título (`titulo`) y al centro de la columna de la página, sin contar el menú ni la columna
- * derecha. Ese centro es el de la columna de `AppColumns` (el contenedor mide lo que ella y lo `fixed`, sin `left` ni
- * `right`, se queda donde lo pone): si la columna derecha cambia de ancho, el aviso la sigue. Por eso va **dentro** de
- * `AppColumns`. El contenedor está siempre puesto para que el lector de pantalla diga el texto al aparecer.
+ * El aviso de «Listo» (H17 del 2d, I10 del 2f; 4c, `e-av-*` de mas-3e-e.css): tarjeta blanca con línea fina y palomita,
+ * sin color y sin ✕ (la quitó el usuario el 2026-12-11). Una sola regla para todas las páginas: arriba y al centro,
+ * abrazando su texto. Celular: a 16 de arriba (más la zona segura), hasta la pantalla menos 152 (20 de orilla, 44 del
+ * botón y 12 de aire por lado: así queda igual de lejos de la flecha que de la ✕ o la campana). Tableta: a 28, hasta 408.
+ * Computadora: a 20, hasta 560 o la columna menos 80. El centro es el de la columna de la página, sin el menú ni la
+ * columna derecha (en celular y tableta, la pantalla): el contenedor mide lo que ella (va **dentro** de `AppColumns`) y lo
+ * `fixed`, sin `left` ni `right`, se queda donde lo pone. El contenedor está siempre puesto para que el lector de
+ * pantalla diga el texto al aparecer. Mientras está, se apaga lo que quedaría debajo (`data-apaga-con-aviso`, alumna.css).
  *
  * Se va solo a los 6 segundos (2026-12-05, caso 26 de Fable) y entonces llama a `onClose`. Mientras el cursor está
- * encima, la cuenta se pausa y sigue al salir (WCAG 2.2.1). Al irse, sube 16 px y se desvanece; con «reducir
- * movimiento», se quita sin animarse.
+ * encima, la cuenta se pausa y sigue al salir (WCAG 2.2.1). Entra en 250 ms desde 8 px arriba; al irse, sube y se
+ * desvanece; con «reducir movimiento», aparece y se quita sin moverse.
  * Un correo en el texto baja entero si cabe y solo se parte si no cabe en un renglón (`conCorreos`, caso 19): no se sale
  * de la tarjeta.
  */
-export function AvisoListo({ aviso, onClose, titulo = 'solo' }: { aviso: Aviso | null; onClose: () => void; titulo?: keyof typeof BAJO_TITULO }) {
+export function AvisoListo({ aviso, onClose }: { aviso: Aviso | null; onClose: () => void }) {
   return (
     // `absolute` (no `contents`): fuera del flujo, así no suma un `gap` en la columna, y conserva su rol; con
-    // `display: contents` algunos lectores (VoiceOver en Safari) pierden el `role="status"`. El aviso es `fixed`.
-    <div role="status" className="absolute inset-x-0 top-0 flex justify-center">
-      {aviso ? <Tarjeta key={aviso.n} aviso={aviso} onClose={onClose} titulo={titulo} /> : null}
+    // `display: contents` algunos lectores (VoiceOver en Safari) pierden el `role="status"`. El aviso es `fixed`. Es
+    // contenedor (`@container`) para que el aviso sepa cuánto mide la columna (`cqw`).
+    <div role="status" className="@container absolute inset-x-0 top-0 flex justify-center">
+      {aviso ? <Tarjeta key={aviso.n} aviso={aviso} onClose={onClose} /> : null}
     </div>
   );
 }
 
+/**
+ * Las frases del aviso, cada una sin partirse si cabe (`text-wrap: balance`). Con dos o más, en celular va una por renglón;
+ * en tableta, solo si el texto pasa de 56 letras; en computadora, seguidas (`avisoE` de mas-3e-e.js).
+ */
+function Frases({ texto }: { texto: string }) {
+  const partes = texto.split(/(?<=\.) /);
+  const varias = partes.length > 1;
+  return partes.map((frase, i) => (
+    <Fragment key={i}>
+      {i > 0 ? ' ' : null}
+      <i className={cn('inline-block not-italic text-balance', varias && 'max-[600px]:block', varias && texto.length > LARGO_TABLETA && 'min-[600px]:max-lg:block')}>{conCorreos(frase)}</i>
+    </Fragment>
+  ));
+}
+
 /** Una por aviso (`key` es su `n`): cada aviso nuevo empieza su cuenta de cero. */
-function Tarjeta({ aviso, onClose, titulo }: { aviso: Aviso; onClose: () => void; titulo: keyof typeof BAJO_TITULO }) {
+function Tarjeta({ aviso, onClose }: { aviso: Aviso; onClose: () => void }) {
   const [encima, setEncima] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
   const quedan = useRef(AVISO_DURA_MS);
@@ -67,21 +82,35 @@ function Tarjeta({ aviso, onClose, titulo }: { aviso: Aviso; onClose: () => void
   return (
     <div
       data-aviso
+      data-saliendo={saliendo || undefined}
       onPointerEnter={() => setEncima(true)}
       onPointerLeave={() => setEncima(false)}
       onAnimationEnd={(e) => {
         if (saliendo && e.target === e.currentTarget) onClose();
       }}
       className={cn(
-        'fixed inset-x-5 top-[calc(env(safe-area-inset-top)+80px)] z-[60] max-lg:mx-auto max-lg:max-w-[520px] flex items-center gap-3 rounded-[20px] bg-(--a-card) py-3.5 pr-3.5 pl-[18px] text-sm leading-[1.4] font-medium text-ink shadow-[0_12px_40px_rgb(44_44_44/0.2),inset_0_0_0_1px_rgb(44_44_44/0.1)]',
-        'lg:inset-x-auto lg:w-[440px]',
-        BAJO_TITULO[titulo],
-        saliendo ? 'animate-[a-aviso-sale_0.3s_var(--a-ease)_both]' : 'motion-safe:animate-[a-aviso-entra_0.5s_var(--a-ease)_both]',
+        // `.d2-av.gd-a.ge-a`: 14/20, relleno 10 × 16 (14 a la izquierda, por la palomita), radio 22, alto 44 (40 en computadora).
+        'fixed top-[calc(env(safe-area-inset-top)+16px)] z-[60] flex min-h-11 w-max max-w-[calc(100%-152px)] items-center gap-2.5 rounded-[22px] bg-(--a-card) py-2.5 pr-4 pl-3.5 text-left text-sm leading-5 font-medium text-ink shadow-[0_12px_40px_rgb(44_44_44/0.2),inset_0_0_0_1px_rgb(44_44_44/0.1)]',
+        'min-[600px]:top-7 min-[600px]:max-w-[408px] lg:top-5 lg:min-h-10 lg:max-w-[min(560px,calc(100cqw-80px))]',
+        saliendo ? 'animate-[a-aviso-sale_0.3s_var(--a-ease)_both]' : 'motion-safe:animate-[a-aviso-entra_0.25s_var(--a-ease)_both]',
       )}
     >
-      {/* `.d2-av>.ic`: 20 px con el trazo de 2 de `.ln .ic` (el de Lucide). */}
-      <Check aria-hidden className="size-5 shrink-0" />
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{conCorreos(aviso.texto)}</span>
+      {/* `.gd-a>.ic`: 20 px con el trazo de 2 de `.ln .ic` (el de Lucide), arriba junto al primer renglón. */}
+      <Check aria-hidden className="mt-0.5 size-5 shrink-0 self-start lg:mt-0" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {aviso.celular ? (
+          <>
+            <span className="min-[600px]:hidden">
+              <Frases texto={aviso.celular} />
+            </span>
+            <span className="max-[600px]:hidden">
+              <Frases texto={aviso.texto} />
+            </span>
+          </>
+        ) : (
+          <Frases texto={aviso.texto} />
+        )}
+      </span>
     </div>
   );
 }

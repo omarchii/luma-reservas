@@ -14,7 +14,8 @@ const cuantas = (days: DayView[], id: string) => days.reduce((n, d) => n + d.cla
 export function CoachCaritas({ coaches }: { coaches: CoachView[] }) {
   const [coach, setCoach] = useHorarioParam('coach');
   return (
-    <div role="group" aria-label="Elegir coach" className="hidden items-center pl-1.5 lg:flex">
+    // `data-caritas`: se apagan con el aviso del lugar liberado junto a una clase abierta, de 1024 a 1199 (alumna.css).
+    <div data-caritas role="group" aria-label="Elegir coach" className="hidden items-center pl-1.5 lg:flex">
       {coaches.map((c) => {
         const on = c.id === coach;
         return (

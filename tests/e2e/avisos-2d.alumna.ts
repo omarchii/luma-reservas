@@ -88,7 +88,7 @@ for (const [proyecto, ancho] of ANCHOS) {
         await context.setOffline(false);
       }
       await ventana.getByRole('button', { name: 'Sí, cancelar' }).click();
-      await expect(aviso(page).filter({ hasText: /^Cancelaste tu clase / })).toBeVisible();
+      await expect(aviso(page).filter({ hasText: /^Cancelaste tu clase[ .]/ })).toBeVisible();
 
       // Cambiar de clase: termina en Mis clases con su «listo»; abrir «Tu clase» lo quita (caso 24).
       await (await abrirTuClase(page)).getByRole('link', { name: 'Cambiar a otra clase' }).click();

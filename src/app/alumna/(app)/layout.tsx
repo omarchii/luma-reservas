@@ -4,6 +4,7 @@ import { AvisosProvider } from '@/components/alumna/avisos/avisos-contexto';
 import { PushSync } from '@/components/alumna/avisos/push-sync';
 import { MetaLograda } from '@/components/alumna/camino/meta-lograda';
 import { OfertaAviso } from '@/components/alumna/espera/oferta-aviso';
+import { PuntoOfertas } from '@/components/alumna/espera/punto';
 import { RastroAlumna } from '@/components/alumna/rastro';
 import { RefreshAlumnaSession } from '@/components/alumna/refresh-session';
 import { SaldoCard } from '@/components/alumna/saldo-card';
@@ -74,6 +75,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <AlumnaShell alumna={{ name: alumna.name, lastName: alumna.lastName }} pass={<SaldoCard texto={saldo} />}>
           {children}
           <OfertaAviso ofertas={ofertas} ahora={now.toISOString()} />
+          {/* Sus lugares en pie, para el punto de «Mis clases» (4c). */}
+          <PuntoOfertas ofertas={ofertas} ahora={now.toISOString()} />
           {meta ? <MetaLograda key={meta.n} meta={meta} coach={metaCoach} /> : null}
         </AlumnaShell>
       </AvisosProvider>

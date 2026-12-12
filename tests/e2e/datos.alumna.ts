@@ -152,7 +152,7 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
     await codigo.getByLabel('Tu código de 6 números').fill(CODIGO);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByText(`Listo. Desde ahora entras con ${nuevo}.`)).toBeVisible();
-    await avisoArriba(page);
+    await avisoArriba(page, { largoSinDibujo: true });
     await expect(tusDatos.getByText(nuevo)).toBeVisible();
   });
 

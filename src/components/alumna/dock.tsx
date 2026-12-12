@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { PuntoMisClases } from '@/components/alumna/espera/punto';
 import { MAIN_NAV, conBarra, isCurrent } from '@/lib/alumna/menu';
 import { cn } from '@/lib/utils';
 
@@ -26,13 +27,14 @@ export function Dock() {
               href={href}
               aria-current={on ? 'page' : undefined}
               className={cn(
-                'flex min-h-[52px] flex-col items-center justify-center gap-[3px] rounded-full text-xs font-medium text-(--a-txt2) outline-none',
+                'relative flex min-h-[52px] flex-col items-center justify-center gap-[3px] rounded-full text-xs font-medium text-(--a-txt2) outline-none',
                 'transition-colors duration-300 hover:text-ink focus-visible:ring-2 focus-visible:ring-ink motion-reduce:transition-none',
                 on && 'bg-(--a-sand) font-semibold text-ink',
               )}
             >
               <Icon aria-hidden className="size-[22px]" strokeWidth={on ? 2 : 1.6} />
               {label}
+              {href === '/mis-clases' ? <PuntoMisClases donde="barra" /> : null}
             </Link>
           );
         })}

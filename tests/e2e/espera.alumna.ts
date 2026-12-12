@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
-import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, casos, esComputadora, letraGrande, revisarAccesibilidad, sesionYa, visit } from './alumna-helpers';
+import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, abrirUnaClase, casos, esComputadora, letraGrande, revisarAccesibilidad, sesionYa, visit } from './alumna-helpers';
 
 // La lista de espera del 2e-espera (tarea 13). Elena es la de la lista; Olga, la de sus lugares liberados (sus ofertas
 // salen al abrir la app y taparían a las demás). Los datos los prepara scripts/e2e-prepare.ts; cada acción que cambia la
@@ -360,7 +360,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page.locator('main h1, main h2').first()).toBeVisible();
       await page.clock.runFor(3_000);
       await expect(aviso).toHaveCount(0);
-      await page.getByRole('link', { name: 'Mis clases', exact: true }).filter({ visible: true }).first().click();
+      // En la barra, con el punto, la liga dice también «Te espera un lugar» (4c, 6b).
+      await page.getByRole('link', { name: /^Mis clases/ }).filter({ visible: true }).first().click();
       await expect(page.getByRole('button', { name: /^Tomar mi lugar/ }).filter({ visible: true })).toHaveCount(2);
       await page.getByRole('link', { name: 'Reservar', exact: true }).filter({ visible: true }).first().click();
       await expect(page).toHaveURL(/\/$/);
@@ -375,6 +376,105 @@ for (const [proyecto, ancho] of ANCHOS) {
       await aviso.hover({ position: { x: 30, y: 20 } });
       await page.clock.fastForward('04:10:00');
       await expect(aviso).toHaveCount(0);
+    });
+
+    // 4c, 6b (`e-pto-*`, aprobado el 2026-12-11): al irse solo, el aviso se encoge hacia «Mis clases» y ahí queda un punto
+    // de 8 px en tierra con aro mientras la oferta siga en pie: no mientras el aviso está, sí al recargar, no al vencer.
+    test('el aviso que flota se vuelve el punto de «Mis clases», que dura mientras la oferta siga en pie', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, OTRO);
+      await page.clock.install({ time: new Date() });
+      await visit(page, '/');
+      const punto = page.locator('[data-punto-mis-clases]').filter({ visible: true });
+      await expect(punto).toHaveCount(1);
+      await expect(punto).toHaveCSS('opacity', '0');
+      for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      const aviso = flota(page);
+      await expect(aviso).toBeVisible();
+      await expect(punto).toHaveCSS('opacity', '0');
+      await page.mouse.move(2, 400);
+      await page.evaluate(() => {
+        const w = window as unknown as { viajes: string[] };
+        w.viajes = [];
+        document.addEventListener('animationstart', (e) => w.viajes.push(e.animationName), true);
+      });
+      await page.clock.fastForward(8_500);
+      await expect(aviso).toHaveCount(0);
+      expect(await page.evaluate(() => (window as unknown as { viajes: string[] }).viajes)).toEqual(expect.arrayContaining(['a-oferta-al-punto', 'a-punto-nace']));
+      await expect(punto).toHaveCSS('opacity', '1');
+      await expect(page.getByRole('img', { name: 'Te espera un lugar' }).filter({ visible: true })).toHaveCount(1);
+      const [fondo, aro] = await punto.evaluate((p) => [getComputedStyle(p).backgroundColor, getComputedStyle(p).boxShadow]);
+      expect(fondo).toBe('rgb(156, 84, 73)');
+      expect(aro).toMatch(/rgba\(178, 102, 90, 0\.24\) 0px 0px 0px 3px$/);
+
+      // Dónde: en la barra, arriba a la derecha del ícono (9 de arriba, 8 del centro); en el menú, al final del renglón (6
+      // antes de su relleno de 14) y, con el menú angosto, arriba a la derecha del ícono (8 de arriba, 6 del centro).
+      const mis = page.getByRole('link', { name: /^Mis clases/ }).filter({ visible: true }).first();
+      const cajas = async () => [(await punto.boundingBox())!, (await mis.boundingBox())!] as const;
+      if (ancho === 'cel') {
+        const [p, b] = await cajas();
+        expect([p.width, p.height]).toEqual([8, 8]);
+        expect(Math.round(p.y - b.y)).toBe(9);
+        expect(Math.round(p.x - (b.x + b.width / 2))).toBe(8);
+      } else {
+        let [p, b] = await cajas();
+        expect([p.width, p.height]).toEqual([8, 8]);
+        expect(Math.round(b.x + b.width - (p.x + p.width))).toBe(20);
+        expect(Math.abs(p.y + p.height / 2 - (b.y + b.height / 2))).toBeLessThanOrEqual(0.5);
+        await page.setViewportSize({ width: 1100, height: 900 });
+        [p, b] = await cajas();
+        expect(Math.round(p.y - b.y)).toBe(8);
+        expect(Math.round(p.x - (b.x + b.width / 2))).toBe(6);
+        await page.setViewportSize({ width: 1440, height: 900 });
+      }
+
+      // Sigue al recargar (sin viaje: el aviso ya salió en esta visita) y se va al vencer (duran 4 horas a lo más).
+      await page.reload();
+      await expect(page.locator('main h1, main h2').first()).toBeVisible();
+      await expect(punto).toHaveCSS('opacity', '1');
+      await expect(aviso).toHaveCount(0);
+      await page.clock.fastForward('04:10:00');
+      await expect(punto).toHaveCSS('opacity', '0');
+      await expect(page.getByRole('img', { name: 'Te espera un lugar' })).toHaveCount(0);
+    });
+
+    // 4c, 7 (`e-lib-clase-*`): con una clase abierta en la columna (de 372), el mismo aviso chico del horario, sin renglones
+    // fijos con reloj, a 16 de la campana; bajo 1200 abraza su texto y se apagan las caritas de las coaches.
+    test('con una clase abierta, el aviso chico junto a la columna de 372; bajo 1200 se apagan las caritas', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto || ancho !== 'compu', 'La clase abierta en la columna es de computadora');
+      await visit(page, '/');
+      for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      await expect(flota(page)).toBeVisible();
+      // Sale una vez por oferta y por visita: se olvida que ya salió, para verlo en la clase.
+      await page.evaluate(() => {
+        for (const k of Object.keys(sessionStorage)) if (k.startsWith('luma-oferta-avisada:')) sessionStorage.removeItem(k);
+      });
+      await abrirUnaClase(page);
+      // También lo recuerda en memoria mientras la página no se recarga: se recarga para verlo en la clase.
+      await page.reload();
+      const aviso = flota(page);
+      await expect(aviso).toContainText('Te esperan 2 lugares');
+      await expect(page.getByRole('main').getByRole('link', { name: /^Verlo:/ })).toHaveCount(0);
+      await aviso.hover({ position: { x: 30, y: 20 } });
+      await expect.poll(() => aviso.evaluate((a) => a.getAnimations().every((x) => x.playState === 'finished'))).toBe(true);
+      const caja = async (l: Locator) => (await l.boundingBox())!;
+      const campana = page.getByRole('button', { name: /^Tus avisos/ }).filter({ visible: true });
+      const titulo = page.getByRole('heading', { level: 1 }).getByText('Horario');
+      const columna = page.getByRole('complementary', { name: 'Tu reserva' });
+      const caritas = page.locator('[data-caritas]');
+      for (const w of [1440, 1280, 1100, 1024]) {
+        await page.setViewportSize({ width: w, height: 900 });
+        await expect.poll(async () => (await caja(columna)).width, { message: `${w}: la columna de 372` }).toBe(372);
+        const [a, c, t] = [await caja(aviso), await caja(campana), await caja(titulo)];
+        expect(Math.round(c.x - (a.x + a.width)), `${w}: 16 px antes de la campana`).toBe(16);
+        expect(t.x + t.width, `${w}: deja libre el título`).toBeLessThan(a.x);
+        if (w >= 1200) {
+          expect(a.width, `${w}: de 400`).toBe(400);
+          await expect(caritas).toBeVisible();
+        } else {
+          expect(a.width, `${w}: abraza su texto`).toBeLessThan(400);
+          await expect(caritas, `${w}: sin caritas mientras está`).toBeHidden();
+        }
+      }
     });
 
     // No se gasta sin que lo vea: con la página oculta (otra app u otra pestaña) o con una hoja abierta encima, no cuenta.
@@ -450,6 +550,10 @@ for (const [proyecto, ancho] of ANCHOS) {
       // Al irse no hay animación de salida: se quita en cuanto pasan los 8 s, sin esperar a que termine.
       await page.clock.fastForward(8_500);
       await expect(aviso).toHaveCount(0, { timeout: 500 });
+      // Y el punto de «Mis clases» aparece sin viaje (4c, 6b).
+      const punto = page.locator('[data-punto-mis-clases]').filter({ visible: true });
+      await expect(punto).toHaveCSS('opacity', '1');
+      expect(await punto.evaluate((p) => p.getAnimations().length)).toBe(0);
     });
 
     // Dónde va (`.gc-al` de mas-3e-c.css): no tapa el título ni la campana en computadora, ni la cabecera en celular.
@@ -705,8 +809,10 @@ for (const [proyecto, ancho] of ANCHOS) {
     test('«No lo quiero» en la clase la saca de la lista y regresa al horario', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       await visit(page, `/clase/${casos(ancho).noLoQuiero}`);
-      // Detrás de la ventana, arriba del horario, sigue el renglón de su otro lugar; el aviso que flota es de `/`.
-      await expect(page.locator('main').getByRole('link', { name: /^Verlo:/, includeHidden: true })).toHaveCount(1);
+      // Detrás de la ventana ya no van los renglones fijos con reloj (4c, `e-lib-*`); el aviso chico de su otro lugar espera
+      // mientras la ventana está encima.
+      await expect(ventana(page)).toBeVisible();
+      await expect(page.locator('main').getByRole('link', { name: /^Verlo:/, includeHidden: true })).toHaveCount(0);
       await expect(flota(page)).toHaveCount(0);
       await ventana(page).getByRole('button', { name: 'No lo quiero' }).click();
       await expect(page).not.toHaveURL(/\/clase\//);

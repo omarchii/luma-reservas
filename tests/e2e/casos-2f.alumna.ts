@@ -614,7 +614,8 @@ test('en celular, el aviso de «Listo» se va solo y nunca tapa la ✕ que regre
 });
 
 // El aviso que se va solo (2026-12-05): mientras el cursor está encima, se queda (WCAG 2.2.1); al salir sigue su cuenta.
-// Desde el 2026-12-11 no lleva ✕: mide un renglón (48 px) y no tapa el primer «Cambiar» de Mis datos.
+// Desde el 2026-12-11 no lleva ✕: mide un renglón (40 px en computadora, 4c `e-av-*`) y no tapa el primer «Cambiar» de
+// Mis datos.
 test('el aviso de «Listo» se queda mientras el cursor está en él, y luego se va solo', async ({ page }) => {
   test.skip(!esComputadora(page), 'En celular no hay cursor');
   test.setTimeout(90_000);
@@ -630,7 +631,7 @@ test('el aviso de «Listo» se queda mientras el cursor está en él, y luego se
   };
 
   await guardarNombre('Renata Cursor');
-  expect((await aviso(page).boundingBox())!.height).toBe(48);
+  expect((await aviso(page).boundingBox())!.height).toBe(40);
   await aviso(page).hover();
   await page.waitForTimeout(AVISO_DURA_MS + 1000);
   await expect(aviso(page)).toBeVisible();

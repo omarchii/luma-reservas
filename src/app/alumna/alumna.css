@@ -36,11 +36,35 @@
   }
 }
 
-/* El aviso de «Listo» (`.d2-av` de mas-2d.css): entra bajando 16 px (`d2-baja`) y, al irse solo (a los 6 s), los sube. */
+/* El aviso de «Listo» (4c, `ge-av-entra` de mas-3e-e.css): entra bajando 8 px y, al irse solo (a los 6 s), sube 16. */
 @keyframes a-aviso-entra {
   from {
     opacity: 0;
-    transform: translateY(-16px);
+    transform: translateY(-8px);
+  }
+}
+
+/*
+ * Mientras está el aviso de «Listo» se apaga lo que quedaría debajo (4c, `e-av-*`), en 150 ms, y regresa al irse: «LÜMA»
+ * en celular y tableta (`cel`); la etiqueta de arriba del título de Mis clases en computadora (`pc`). Las migas no: son
+ * una liga y el aviso no las alcanza.
+ */
+[data-apaga-con-aviso] {
+  transition: opacity 0.15s ease;
+}
+@media (width < 64rem) {
+  :root:has([data-aviso]:not([data-saliendo])) [data-apaga-con-aviso~='cel'] {
+    opacity: 0;
+  }
+}
+@media (width >= 64rem) {
+  :root:has([data-aviso]:not([data-saliendo])) [data-apaga-con-aviso~='pc'] {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-apaga-con-aviso] {
+    transition: none;
   }
 }
 @keyframes a-aviso-sale {
@@ -61,6 +85,38 @@
   to {
     opacity: 0;
     transform: translateY(-8px);
+  }
+}
+
+/*
+ * Al irse solo, el aviso del lugar liberado se encoge hacia el punto de «Mis clases» (4c, `ge-pto-va` de mas-3e-e.css):
+ * 250 ms, del centro del aviso al punto (`--a-dx`, `--a-dy`, los mide la página), a 5 % de su tamaño; se apaga en el último
+ * 30 %. El punto nace en 150 ms cuando el aviso llega (`ge-pto-pt`, 200 ms después).
+ */
+@keyframes a-oferta-al-punto {
+  70% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--a-dx, 0px), var(--a-dy, 0px)) scale(0.05);
+  }
+}
+@keyframes a-punto-nace {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+}
+
+/*
+ * Con una clase abierta y el menú angosto (1024 a 1199), el aviso del lugar liberado es más angosto que las fotos de las
+ * coaches: se apagan mientras está, para que no asome ninguna (4c, `e-lib-clase-1024`).
+ */
+@media (64rem <= width < 75rem) {
+  :root:has([data-aviso-oferta][data-en-clase]:not([data-saliendo])) [data-caritas] {
+    opacity: 0;
+    visibility: hidden;
   }
 }
 
