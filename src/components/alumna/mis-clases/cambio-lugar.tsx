@@ -11,6 +11,7 @@ import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { ET } from '@/components/alumna/et';
 import { Hora } from '@/components/alumna/hora';
+import { FechaColumna } from '@/components/alumna/horario/fecha-columna';
 import { ANotice } from '@/components/alumna/notice';
 import { NoPuedeBoton, NoPuedeIcono, NoPuedeLead, noPuedeTexto } from '@/components/alumna/reservar/no-puede';
 import { Salon, SalonAviso } from '@/components/alumna/reservar/salon';
@@ -324,8 +325,9 @@ export function CambioLugarRail(props: CambioLugarProps) {
       </div>
       <div className="flex items-center gap-4">
         <CoachAvatar coach={clase.coach} size="l" />
-        <span className="flex min-w-0 flex-col gap-[3px]">
-          <span className={ET}>{clase.day.eyebrow}</span>
+        {/* `flex-1`: la fecha mide el ancho que tiene, no el de su texto (`FechaColumna`). */}
+        <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+          <FechaColumna day={clase.day} />
           <Hora time={clase.time} />
           <span className="text-sm text-(--a-txt2)">
             Con {clase.coach.short} · {clase.duration} minutos
