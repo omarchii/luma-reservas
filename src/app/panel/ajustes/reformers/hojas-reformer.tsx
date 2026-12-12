@@ -138,7 +138,10 @@ function CampoLugar({
   );
 }
 
-/** Los dos botones de cada hoja. `form`: el principal envía ese formulario en vez de llamar a `onGuardar`. */
+/**
+ * Los dos botones de cada hoja. `form`: el principal envía ese formulario en vez de llamar a `onGuardar`. Mientras guarda
+ * solo queda «Guardando…» (vuelta 2 de «Sacar de uso», estado e, y p3-linea.js:152-156; decisión del usuario, 2026-12-11).
+ */
 function Botones({ texto, apagado = false, guardando, form, onGuardar, dejarlo, onDejarlo }: { texto: string; apagado?: boolean; guardando: boolean; form?: string; onGuardar?: () => void; dejarlo: string; onDejarlo: () => void }) {
   return (
     <BotonesHoja
@@ -148,9 +151,11 @@ function Botones({ texto, apagado = false, guardando, form, onGuardar, dejarlo, 
         </Button>
       }
       secundario={
-        <Button variant="secondary" onClick={onDejarlo} disabled={guardando}>
-          {dejarlo}
-        </Button>
+        guardando ? undefined : (
+          <Button variant="secondary" onClick={onDejarlo}>
+            {dejarlo}
+          </Button>
+        )
       }
     />
   );
