@@ -497,7 +497,12 @@ test.describe('Cambiar a otra clase: fuera de su paquete y ya tarde', () => {
     // B6 (3e): la frase al centro y «Ver paquetes» debajo, al centro.
     const frase = p.getByText('Esa clase queda fuera de tu paquete: vence antes de ese día.');
     const ver = p.getByRole('link', { name: 'Ver paquetes' });
-    const [f, v] = [(await frase.boundingBox())!, (await ver.boundingBox())!];
+    // Las dos cajas se miden en el mismo cuadro: en celular la hoja todavía sube al llegar, y medidas por separado
+    // cada una sale de otro momento de la subida.
+    const [f, v] = await frase.evaluate((fr, li) => {
+      const caja = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
+      return [caja(fr), caja(li as Element)];
+    }, await ver.elementHandle());
     expect(v.y, '«Ver paquetes» debajo de la frase').toBeGreaterThanOrEqual(f.y + f.height - 0.5);
     expect(Math.abs(v.x + v.width / 2 - (f.x + f.width / 2)), 'los dos al centro').toBeLessThan(1.5);
     expect(await frase.evaluate((el) => getComputedStyle(el).textAlign)).toBe('center');
