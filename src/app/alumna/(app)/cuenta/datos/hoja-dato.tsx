@@ -112,7 +112,7 @@ function CuerpoDato({ dato, datos, onClose, onListo }: Props & { dato: DatoId })
   if (view === 'paises') {
     return (
       <div
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-4 max-[600px]:min-h-0"
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             e.preventDefault();
