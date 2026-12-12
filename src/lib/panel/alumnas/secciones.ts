@@ -51,10 +51,12 @@ export const ICONO_DE_RENGLON: Record<TipoRenglon, IconoDeRenglon> = {
   alta: 'alta',
 };
 
-/** Cuándo pasó (día de Cancún): «hoy», «ayer», «3 dic» o, de otro año, «3 dic 2025». */
-export function cuandoPaso(at: Date, ahora: Date): string {
+/**
+ * Cuándo pasó (día de Cancún): «hoy», «ayer», «3 dic» o, de otro año, «3 dic 2025». `hoy` es el día con que se leyó la
+ * ficha (`Ficha.hoy`), no el reloj del navegador: el servidor y el navegador pintan lo mismo cerca de medianoche.
+ */
+export function cuandoPaso(at: Date, hoy: string): string {
   const dia = studioDate(at);
-  const hoy = studioDate(ahora);
   if (dia === hoy) return 'hoy';
   if (dia === addDays(hoy, -1)) return 'ayer';
   return dia.slice(0, 4) === hoy.slice(0, 4) ? dayMonth(dia) : `${dayMonth(dia)} ${dia.slice(0, 4)}`;

@@ -51,6 +51,9 @@ export function HojaDatos({ open, onOpenChange }: PropsDeHoja<'datos'>) {
   const guardar = () => {
     const cambios = cambiosDeDatos(antes, datos);
     if (Object.keys(cambios).length === 0) return cerrar();
+    // Con cada intento: dos fallos seguidos con el mismo texto se vuelven a mecer y a anunciar.
+    setError(null);
+    setErrores({});
     empezar(async () => {
       let r: Awaited<ReturnType<typeof corregirDatosAction>>;
       try {

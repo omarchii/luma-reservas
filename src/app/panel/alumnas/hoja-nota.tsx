@@ -34,6 +34,7 @@ export function HojaNota({ open, onOpenChange }: PropsDeHoja<'nota'>) {
     if (pasada) return;
     // Sin cambios no se manda (el servidor anotaría «Cambió la nota» sin que cambiara).
     if (!notaCambio(antes, texto)) return cerrar();
+    setError(null); // con cada intento: dos fallos seguidos con el mismo texto se vuelven a mecer y a anunciar
     empezar(async () => {
       let r: Awaited<ReturnType<typeof guardarNotaAlumnaAction>>;
       try {
@@ -60,6 +61,7 @@ export function HojaNota({ open, onOpenChange }: PropsDeHoja<'nota'>) {
       icono={<Pencil />}
       titulo={`Nota de ${ficha.alumna.name}`}
       error={error}
+      idError="nota-alumna-error"
       botones={
         <BotonesHoja
           principal={
@@ -104,7 +106,7 @@ export function CampoNota({ texto, alCambiar, pie, error }: { texto: string; alC
           value={texto}
           onChange={(e) => alCambiar(e.target.value)}
           aria-invalid={c.pasada || error || undefined}
-          aria-describedby={describedBy('nota-alumna-cuenta', pie && 'nota-alumna-pie')}
+          aria-describedby={describedBy('nota-alumna-cuenta', pie && 'nota-alumna-pie', error && 'nota-alumna-error')}
           className="field-sizing-content min-h-[4.25rem] resize-none pt-3 pb-[1.625rem] leading-[1.4]"
         />
         <span id="nota-alumna-cuenta" className={cn('pointer-events-none absolute right-3.5 bottom-2 text-[0.75rem] tabular-nums', c.pasada ? 'font-medium text-em' : 'text-muted-ink')}>

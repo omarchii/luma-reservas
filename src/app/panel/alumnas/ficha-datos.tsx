@@ -57,6 +57,8 @@ export function CuerpoDatos({ ficha, alCorregir }: { ficha: Pick<Ficha, 'alumna'
           // en el servidor; el usuario, 2026-12-12).
           <Dato icono={<TriangleAlert />} etiqueta="Sus datos" valor="Aún no los contesta" />
         )}
+        {/* Fuera de la rama del cumpleaños, a propósito: la salud se ve siempre que exista, aunque le falten sus datos
+            (decidido por el usuario, 2026-12-12). Solo llega con `salud.ver_todas` (lo filtra el servidor). */}
         {renglonesDeSalud(ficha.salud).map((r) => (
           <Dato key={r.etiqueta} icono={r.etiqueta === 'Algo que cuidar' ? <HeartPulse /> : <UserRound />} etiqueta={r.etiqueta} valor={r.valor} />
         ))}

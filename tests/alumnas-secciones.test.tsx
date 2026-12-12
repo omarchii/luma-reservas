@@ -38,11 +38,14 @@ const ficha = (o: Record<string, unknown> = {}) =>
     enFila: [],
     porEmpezar: [],
     clases: { proximas: [], pasadas: [] },
+    clasesTomadas: 0,
     ...o,
   }) as unknown as Ficha;
 
 // 15:00 de Cancún del miércoles 9 de diciembre (Cancún va 5 horas detrás de UTC).
 const AHORA = new Date('2026-12-09T20:00:00Z');
+/** El día de Cancún de la ficha (`Ficha.hoy`): «hoy» y «ayer» se cuentan contra él, no contra el reloj del navegador. */
+const HOY = '2026-12-09';
 const renglones = (n: number): RenglonHistorial[] =>
   Array.from({ length: n }, (_, i) => ({ id: `r${i}`, at: new Date(AHORA.getTime() - i * 86_400_000), texto: `Reservó la clase del lun ${i + 1} dic 8:00 AM`, tipo: 'reserva' as const }));
 const cuantos = (html: string, pedazo: string) => html.split(pedazo).length - 1;
@@ -78,11 +81,14 @@ describe('lo puro de las secciones de la ficha', () => {
     });
   });
 
-  it('cuándo pasó, en el día de Cancún', () => {
-    expect(cuandoPaso(new Date('2026-12-09T15:00:00Z'), AHORA)).toBe('hoy');
-    expect(cuandoPaso(new Date('2026-12-09T03:00:00Z'), AHORA)).toBe('ayer'); // 22:00 del 8 en Cancún
-    expect(cuandoPaso(new Date('2026-12-03T17:00:00Z'), AHORA)).toBe('3 dic');
-    expect(cuandoPaso(new Date('2025-12-03T17:00:00Z'), AHORA)).toBe('3 dic 2025');
+  it('cuándo pasó, en el día de Cancún, contra el día de la ficha', () => {
+    expect(cuandoPaso(new Date('2026-12-09T15:00:00Z'), HOY)).toBe('hoy');
+    expect(cuandoPaso(new Date('2026-12-09T03:00:00Z'), HOY)).toBe('ayer'); // 22:00 del 8 en Cancún
+    expect(cuandoPaso(new Date('2026-12-03T17:00:00Z'), HOY)).toBe('3 dic');
+    expect(cuandoPaso(new Date('2025-12-03T17:00:00Z'), HOY)).toBe('3 dic 2025');
+    // La ficha se leyó el 10 (poco después de medianoche en Cancún) aunque el navegador diga otra cosa: lo del 9 es «ayer».
+    expect(cuandoPaso(new Date('2026-12-09T15:00:00Z'), '2026-12-10')).toBe('ayer');
+    expect(cuandoPaso(new Date('2026-12-10T05:30:00Z'), '2026-12-10')).toBe('hoy');
   });
 
   it('cumpleaños sin año', () => {
@@ -114,7 +120,7 @@ describe('lo puro de las secciones de la ficha', () => {
 });
 
 describe('Lo que ha pasado', () => {
-  const pintar = (lectura: Parameters<typeof ListaHistorial>[0]['lectura']) => renderToStaticMarkup(<ListaHistorial lectura={lectura} ahora={AHORA} alReintentar={() => {}} />);
+  const pintar = (lectura: Parameters<typeof ListaHistorial>[0]['lectura']) => renderToStaticMarkup(<ListaHistorial lectura={lectura} hoy={HOY} alReintentar={() => {}} />);
 
   it('cargando con forma; error con su texto e «Intentar de nuevo»; vacío', () => {
     expect(pintar({ tipo: 'cargando' })).toContain('role="status"');
@@ -222,5 +228,14 @@ describe('Sus datos', () => {
     expect(html).not.toContain('Cumpleaños');
     expect(html).not.toContain('Recordárselo');
     expect(html).not.toContain('Corregir sus datos');
+  });
+
+  it('la salud se ve siempre que exista, aunque le falten sus datos (decidido por el usuario)', () => {
+    const a = { ...ficha().alumna, birthDate: null };
+    const salud = { lesion: 'Rodilla derecha', embarazo: false, emergencia: null, contesto: false };
+    const html = renderToStaticMarkup(<CuerpoDatos ficha={ficha({ alumna: a, salud })} alCorregir={() => {}} />);
+    expect(html).toContain('Aún no los contesta');
+    expect(html).toContain('Algo que cuidar');
+    expect(html).toContain('Rodilla derecha');
   });
 });

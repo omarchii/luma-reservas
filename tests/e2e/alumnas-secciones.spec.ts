@@ -81,27 +81,8 @@ test('«Sus datos» de la que no los ha dado: «Sin celular», «Sus datos · A�
   await expect(s.getByRole('link', { name: /WhatsApp/ })).toHaveCount(0);
 });
 
-// Apartada (test.fixme) hasta que conteste el usuario: con lo que espera en fila, la nota queda abajo de 800 (unos 93 px
-// con dos renglones, 73 con uno). El plan pide no apretar valores ni cambiar la prueba, sino medir y preguntar.
-test.fixme('computadora: con la nota en dos renglones, la ficha entera cabe en 1280 × 800 con las secciones cerradas', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computadora', 'Solo computadora');
-  // Sofía (la `ficha.completa` de la 7): su paquete en círculos, lo que espera en fila, las tres acciones y su nota.
-  const d = datosAlumnas().secciones.conNota;
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await visit(page, enAlumnas({ alumna: d.id }));
-  const texto = tarjetaNota(page).locator('p').first();
-  await expect(texto).toHaveText(d.nota);
-  // La nota más alta que se ve en la columna son dos renglones (`line-clamp-2`, con `puede.nota`): se alarga aquí, sin
-  // guardarla, para medir el peor caso.
-  await texto.evaluate((p) => {
-    p.textContent = 'Prefiere las clases de la mañana y el lugar 1. '.repeat(6);
-  });
-  const caja = (await tarjetaNota(page).boundingBox())!;
-  expect(caja.y + caja.height).toBeLessThanOrEqual(800); // spec 7: la ficha entera, con la nota (dibujo, p2-linea.css:279)
-  // Sin bajar por su cuenta: la columna de la derecha de `AlumnasVista` (tarea 5), la `aside` «La ficha».
-  const columna = page.getByRole('complementary', { name: 'La ficha' });
-  expect(await columna.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
-});
+// La ficha cerrada con la nota a 1280 × 800 (nada cortado ni encimado, lo último se alcanza bajando) la mide
+// `alumnas-ficha.spec.ts` (Sofía trae la nota): aquí no se repite.
 
 test.describe('Recepción (catálogo: `alumnas.datos` y `alumnas.nota`, sin `salud.ver_todas`)', () => {
   test.use({ storageState: RECEPCION });
@@ -120,99 +101,104 @@ test.describe('Recepción (catálogo: `alumnas.datos` y `alumnas.nota`, sin `sal
   });
 });
 
-test('la nota: 280 letras con emojis se guarda, 281 no deja y la alumna nunca la ve', async ({ page, browser }, info) => {
-  test.skip(info.project.name !== 'computadora', 'Gasta estado: solo en computadora.');
-  const d = datosAlumnas().secciones.nota;
-  await visit(page, enAlumnas({ alumna: d.id }));
-  await expect(tarjetaNota(page).getByText('Sin nota todavía.')).toBeVisible();
-  await tarjetaNota(page).getByRole('button', { name: 'Escribir una nota' }).click();
-  const h = page.getByRole('dialog', { name: `Nota de ${d.nombre}` });
-  const campo = h.getByLabel('Solo la ve el equipo');
-  // 12 + 10 + 258 = 280 letras (290 en UTF-16: por eso el campo no usa maxLength).
-  const texto = 'NOTAPRIVADA ' + '💪'.repeat(10) + 'x'.repeat(258);
-  await campo.fill(texto + 'y');
-  await expect(h.getByText('Te pasaste por 1 letra')).toBeVisible();
-  await expect(campo).toHaveAttribute('aria-invalid', 'true');
-  await expect(h.getByRole('button', { name: 'Guardar la nota' })).toBeDisabled();
-  await campo.fill(texto);
-  await expect(h.getByText('280 de 280')).toBeVisible();
-  await expect(h.getByText('Su coach la ve en su clase, para conocerla mejor.')).toBeVisible();
-  await h.getByRole('button', { name: 'Guardar la nota' }).click();
-  await expect(h).toBeHidden();
-  await expect(page.getByText('Listo. Se guardó la nota.')).toBeVisible();
-  await expect(tarjetaNota(page).getByText(/^NOTAPRIVADA/)).toBeVisible();
-  await expect(tarjetaNota(page).getByRole('button', { name: 'Cambiar la nota' })).toBeVisible();
+// Las que guardan: comparten la base entre corridas y dejan todo como estaba; un reintento la encontraría a medias.
+test.describe('lo que guarda', () => {
+  test.describe.configure({ retries: 0 });
 
-  // Ella entra a su app con su código: ni lo que ve ni lo que le manda el servidor (el HTML trae también los datos de la
-  // página) llevan la nota.
-  const suya = await browser.newContext({ baseURL: `http://reservas.localhost:${PUERTO}` });
-  const ella = await suya.newPage();
-  await ella.goto('/entrar');
-  // 30 s: en esta corrida nadie ha pedido un código antes y `next dev` compila ahí la acción (como alumna.setup.ts).
-  await pedirCodigo(ella, d.correo, 30_000);
-  await escribirCodigo(ella);
-  await expect(ella).not.toHaveURL(/\/entrar/);
-  for (const ruta of ['/', '/mis-clases', '/cuenta', '/cuenta/datos', `/clase/${d.claseId}`]) {
-    await ella.goto(ruta);
-    expect(await ella.content(), ruta).not.toContain('NOTAPRIVADA');
-  }
-  await suya.close();
+  test('la nota: 280 letras con emojis se guarda, 281 no deja y la alumna nunca la ve', async ({ page, browser }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Gasta estado: solo en computadora.');
+    const d = datosAlumnas().secciones.nota;
+    await visit(page, enAlumnas({ alumna: d.id }));
+    await expect(tarjetaNota(page).getByText('Sin nota todavía.')).toBeVisible();
+    await tarjetaNota(page).getByRole('button', { name: 'Escribir una nota' }).click();
+    const h = page.getByRole('dialog', { name: `Nota de ${d.nombre}` });
+    const campo = h.getByLabel('Solo la ve el equipo');
+    // 12 + 10 + 258 = 280 letras (290 en UTF-16: por eso el campo no usa maxLength).
+    const texto = 'NOTAPRIVADA ' + '💪'.repeat(10) + 'x'.repeat(258);
+    await campo.fill(texto + 'y');
+    await expect(h.getByText('Te pasaste por 1 letra')).toBeVisible();
+    await expect(campo).toHaveAttribute('aria-invalid', 'true');
+    await expect(h.getByRole('button', { name: 'Guardar la nota' })).toBeDisabled();
+    await campo.fill(texto);
+    await expect(h.getByText('280 de 280')).toBeVisible();
+    await expect(h.getByText('Su coach la ve en su clase, para conocerla mejor.')).toBeVisible();
+    await h.getByRole('button', { name: 'Guardar la nota' }).click();
+    await expect(h).toBeHidden();
+    await expect(page.getByText('Listo. Se guardó la nota.')).toBeVisible();
+    await expect(tarjetaNota(page).getByText(/^NOTAPRIVADA/)).toBeVisible();
+    await expect(tarjetaNota(page).getByRole('button', { name: 'Cambiar la nota' })).toBeVisible();
 
-  // Se deja como estaba: vacía, se borra.
-  await tarjetaNota(page).getByRole('button', { name: 'Cambiar la nota' }).click();
-  await expect(campo).toHaveValue(texto);
-  await campo.fill('');
-  await h.getByRole('button', { name: 'Guardar la nota' }).click();
-  await expect(page.getByText('Listo. Se borró la nota.')).toBeVisible();
-  await expect(tarjetaNota(page).getByText('Sin nota todavía.')).toBeVisible();
-});
+    // Ella entra a su app con su código: ni lo que ve ni lo que le manda el servidor (el HTML trae también los datos de la
+    // página) llevan la nota.
+    const suya = await browser.newContext({ baseURL: `http://reservas.localhost:${PUERTO}` });
+    const ella = await suya.newPage();
+    await ella.goto('/entrar');
+    // 30 s: en esta corrida nadie ha pedido un código antes y `next dev` compila ahí la acción (como alumna.setup.ts).
+    await pedirCodigo(ella, d.correo, 30_000);
+    await escribirCodigo(ella);
+    await expect(ella).not.toHaveURL(/\/entrar/);
+    for (const ruta of ['/', '/mis-clases', '/cuenta', '/cuenta/datos', `/clase/${d.claseId}`]) {
+      await ella.goto(ruta);
+      expect(await ella.content(), ruta).not.toContain('NOTAPRIVADA');
+    }
+    await suya.close();
 
-test('corregir sus datos: sin cambios no manda; el correo de otra alumna da el error en el campo; un cambio se guarda', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computadora', 'Gasta estado: solo en computadora.');
-  const d = datosAlumnas().secciones.datos;
-  const otra = datosAlumnas().secciones.conNota;
-  const s = await abrirSeccion(page, d.id, 'datos');
-  const hoja = page.getByRole('dialog', { name: 'Corregir sus datos' });
-  const abrirHoja = async () => {
-    await s.getByRole('button', { name: 'Corregir sus datos' }).click();
-    await expect(hoja).toBeVisible();
-  };
-  const guardar = () => hoja.getByRole('button', { name: 'Guardar', exact: true }).click();
-
-  // Sin cambios: «Guardar» cierra sin ir al servidor y sin «Listo».
-  const acciones: string[] = [];
-  page.on('request', (r) => {
-    if (esAccion(r)) acciones.push(r.url());
+    // Se deja como estaba: vacía, se borra.
+    await tarjetaNota(page).getByRole('button', { name: 'Cambiar la nota' }).click();
+    await expect(campo).toHaveValue(texto);
+    await campo.fill('');
+    await h.getByRole('button', { name: 'Guardar la nota' }).click();
+    await expect(page.getByText('Listo. Se borró la nota.')).toBeVisible();
+    await expect(tarjetaNota(page).getByText('Sin nota todavía.')).toBeVisible();
   });
-  await abrirHoja();
-  await expect(hoja.getByLabel('Nombre', { exact: true })).toHaveValue(d.nombre);
-  await expect(hoja.getByText('Si cambias su correo, le avisamos al de antes.')).toBeVisible();
-  await guardar();
-  await expect(hoja).toBeHidden();
-  expect(acciones).toHaveLength(0);
 
-  // El correo de otra alumna (con mayúsculas: el servidor no las distingue): el error en el campo, solo (D-54).
-  await abrirHoja();
-  const correo = hoja.getByLabel('Correo', { exact: true });
-  await correo.fill(otra.correo.toUpperCase());
-  await guardar();
-  await expect(hoja.getByText('Ese correo ya es de otra alumna.')).toBeVisible();
-  await expect(correo).toHaveAttribute('aria-invalid', 'true');
-  await expect(correo).toHaveAttribute('aria-describedby', 'datos-correo-error');
-  await expect(hoja.getByText('Si cambias su correo, le avisamos al de antes.')).toHaveCount(0);
-  await expect(correo).toHaveValue(otra.correo.toUpperCase());
-  await hoja.getByRole('button', { name: 'Cancelar' }).click();
-  await expect(hoja).toBeHidden();
+  test('corregir sus datos: sin cambios no manda; el correo de otra alumna da el error en el campo; un cambio se guarda', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Gasta estado: solo en computadora.');
+    const d = datosAlumnas().secciones.datos;
+    const otra = datosAlumnas().secciones.conNota;
+    const s = await abrirSeccion(page, d.id, 'datos');
+    const hoja = page.getByRole('dialog', { name: 'Corregir sus datos' });
+    const abrirHoja = async () => {
+      await s.getByRole('button', { name: 'Corregir sus datos' }).click();
+      await expect(hoja).toBeVisible();
+    };
+    const guardar = () => hoja.getByRole('button', { name: 'Guardar', exact: true }).click();
 
-  // Un cambio se guarda; la ficha se vuelve a leer (la hoja abre con lo nuevo) y se regresa como estaba.
-  await abrirHoja();
-  await hoja.getByLabel('Apellido', { exact: true }).fill(`${d.apellido} Prueba`);
-  await guardar();
-  await expect(hoja).toBeHidden();
-  await expect(page.getByText('Listo. Se guardaron sus datos.')).toBeVisible();
-  await abrirHoja();
-  await expect(hoja.getByLabel('Apellido', { exact: true })).toHaveValue(`${d.apellido} Prueba`);
-  await hoja.getByLabel('Apellido', { exact: true }).fill(d.apellido);
-  await guardar();
-  await expect(hoja).toBeHidden();
+    // Sin cambios: «Guardar» cierra sin ir al servidor y sin «Listo».
+    const acciones: string[] = [];
+    page.on('request', (r) => {
+      if (esAccion(r)) acciones.push(r.url());
+    });
+    await abrirHoja();
+    await expect(hoja.getByLabel('Nombre', { exact: true })).toHaveValue(d.nombre);
+    await expect(hoja.getByText('Si cambias su correo, le avisamos al de antes.')).toBeVisible();
+    await guardar();
+    await expect(hoja).toBeHidden();
+    expect(acciones).toHaveLength(0);
+
+    // El correo de otra alumna (con mayúsculas: el servidor no las distingue): el error en el campo, solo (D-54).
+    await abrirHoja();
+    const correo = hoja.getByLabel('Correo', { exact: true });
+    await correo.fill(otra.correo.toUpperCase());
+    await guardar();
+    await expect(hoja.getByText('Ese correo ya es de otra alumna.')).toBeVisible();
+    await expect(correo).toHaveAttribute('aria-invalid', 'true');
+    await expect(correo).toHaveAttribute('aria-describedby', 'datos-correo-error');
+    await expect(hoja.getByText('Si cambias su correo, le avisamos al de antes.')).toHaveCount(0);
+    await expect(correo).toHaveValue(otra.correo.toUpperCase());
+    await hoja.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(hoja).toBeHidden();
+
+    // Un cambio se guarda; la ficha se vuelve a leer (la hoja abre con lo nuevo) y se regresa como estaba.
+    await abrirHoja();
+    await hoja.getByLabel('Apellido', { exact: true }).fill(`${d.apellido} Prueba`);
+    await guardar();
+    await expect(hoja).toBeHidden();
+    await expect(page.getByText('Listo. Se guardaron sus datos.')).toBeVisible();
+    await abrirHoja();
+    await expect(hoja.getByLabel('Apellido', { exact: true })).toHaveValue(`${d.apellido} Prueba`);
+    await hoja.getByLabel('Apellido', { exact: true }).fill(d.apellido);
+    await guardar();
+    await expect(hoja).toBeHidden();
+  });
 });

@@ -30,15 +30,14 @@ const ICONO: Record<IconoDeRenglon, ReactNode> = {
 
 export function FichaHistorial({ ficha }: { ficha: Ficha }) {
   const [intento, setIntento] = useState(0);
-  const [ahora] = useState(() => new Date());
   const id = ficha.alumna.id;
   // Otra clave con cada intento y cada vez que cambia algo de la ficha que sale aquí (vender, devolver, ajustar…).
   const lectura = useLectura(`${id}|${intento}|${huellaDeFicha(ficha)}`, () => historialAlumnaAction(id));
-  return <ListaHistorial lectura={lectura ?? { tipo: 'cargando' }} ahora={ahora} alReintentar={() => setIntento((n) => n + 1)} />;
+  return <ListaHistorial lectura={lectura ?? { tipo: 'cargando' }} hoy={ficha.hoy} alReintentar={() => setIntento((n) => n + 1)} />;
 }
 
 /** Lo de adentro según la lectura (se prueba sin navegador). */
-export function ListaHistorial({ lectura, ahora, alReintentar }: { lectura: EstadoLectura<RenglonHistorial[]>; ahora: Date; alReintentar: () => void }) {
+export function ListaHistorial({ lectura, hoy, alReintentar }: { lectura: EstadoLectura<RenglonHistorial[]>; hoy: string; alReintentar: () => void }) {
   const [todos, setTodos] = useState(false);
   if (lectura.tipo === 'cargando') return <Forma renglones={3} alto={46} className="py-2" />;
   if (lectura.tipo === 'error') {
@@ -70,7 +69,7 @@ export function ListaHistorial({ lectura, ahora, alReintentar }: { lectura: Esta
             <span className="flex min-w-0 flex-1 flex-col leading-[1.3]">
               <b className="text-[0.9375rem] font-medium [overflow-wrap:anywhere]">{r.texto}</b>
               {/* `new Date`: la acción manda una fecha; si algún día llega como texto, igual se lee. */}
-              <span className="text-[0.8125rem] text-muted-ink">{cuandoPaso(new Date(r.at), ahora)}</span>
+              <span className="text-[0.8125rem] text-muted-ink">{cuandoPaso(new Date(r.at), hoy)}</span>
             </span>
           </li>
         ))}
