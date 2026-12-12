@@ -238,6 +238,10 @@ export function quitarTextos(venceSiQuita: string, sinEmpezar: boolean) {
     ocupado: 'Quitando la pausa…',
     keep: 'Dejarla como está',
     error: 'No pudimos quitar la pausa. Inténtalo de nuevo.',
+    /** En celular (`e-hoj-qp-390` de la 4c, un solo renglón de apoyo): la fecha nueva va en la etiqueta… */
+    eyebrowCel: `Vencerá el ${diaMesLargo(venceSiQuita)}`,
+    /** …y abajo, con su copo, solo lo que no se deshace. */
+    notaCel: 'Este paquete ya no se podrá congelar de nuevo.',
   };
 }
 
