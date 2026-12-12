@@ -186,6 +186,86 @@ test.describe('Gerencia', () => {
     await expect(r).not.toContainText('Cambia a');
   });
 
+  test('mientras quita el cambio, − + y «No, dejarlo así» se ven igual pero no hacen nada; un cierre tardío no cierra otra hoja', async ({ page }) => {
+    // `?programado=` (solo en pruebas): el cambio no está en la base, así que quitarlo no escribe nada.
+    const dia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Cancun' }).format(new Date(Date.now() + 7 * 86_400_000));
+    await visit(page, `${RUTA}?programado=${dia}`);
+    let soltar = () => {};
+    const suelta = new Promise<void>((ok) => (soltar = ok));
+    await page.route(`**${RUTA}*`, async (r) => {
+      if (r.request().method() === 'POST') await suelta;
+      await r.continue();
+    });
+    const r = regla(page, 'Cancela sin perder su clase');
+    await r.click();
+    const h = page.getByRole('dialog');
+    await h.getByRole('button', { name: /^Quitar el cambio del / }).click();
+    await expect(h.getByRole('button', { name: 'Quitando el cambio…' })).toBeDisabled();
+    await expect(h.getByRole('button', { name: 'Más' })).toBeEnabled(); // se ve igual que en el dibujo…
+    await h.getByRole('button', { name: 'Más' }).click();
+    await expect(h.getByText('Hasta 6 horas antes', { exact: true })).toBeVisible(); // …pero no cambia el número
+    await h.getByRole('button', { name: 'No, dejarlo así' }).click();
+    await page.keyboard.press('Escape');
+    await expect(h).toHaveAccessibleName('¿Hasta cuándo cancela sin perderla?'); // ni se cierra
+    soltar();
+    await expect(page.getByText(/^Listo\. Ya no cambia el /)).toBeVisible();
+    await expect(h).toBeHidden();
+    await page.unroute(`**${RUTA}*`);
+  });
+
+  test('sin «Deshacer» si antes había un cambio para otro día', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Guarda: solo en computadora.');
+    const dia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Cancun' }).format(new Date(Date.now() + 7 * 86_400_000));
+    await visit(page, `${RUTA}?programado=${dia}`);
+    const r = regla(page, 'Cancela sin perder su clase');
+    const h = page.getByRole('dialog');
+    const sinAviso = (t: string) => t.replace(/"aviso":(null|\{[^}]*\})/, '"aviso":null');
+    await cambiarRespuestas(page, sinAviso);
+    // Subir a 7 desde hoy (sí se guarda): deshacer borraría el cambio de antes, así que el «Listo» va sin «Deshacer».
+    await r.click();
+    await h.getByRole('button', { name: 'Más' }).click();
+    await h.getByRole('button', { name: 'Seguir: hasta 7 horas antes' }).click();
+    await h.getByRole('button', { name: 'Guardar, desde hoy' }).click();
+    await expect(page.getByText('Listo. Cancela sin perder su clase: hasta 7 horas antes.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0);
+    // De regreso a 6, igual sin «Deshacer».
+    await r.click();
+    await h.getByRole('button', { name: 'Menos' }).click();
+    await h.getByRole('button', { name: 'Guardar: hasta 6 horas antes' }).click();
+    await expect(page.getByText('Listo. Cancela sin perder su clase: hasta 6 horas antes.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0);
+    await page.unroute(`**${RUTA}*`);
+  });
+
+  test('si al avisar alguien cambió la regla, regresa al número con lo de ahora', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Guarda: solo en computadora.');
+    await visit(page, RUTA);
+    const r = regla(page, 'Cancela sin perder su clase');
+    await r.click();
+    const h = page.getByRole('dialog');
+    await h.getByRole('button', { name: 'Más' }).click();
+    await h.getByRole('button', { name: 'Seguir: hasta 7 horas antes' }).click();
+    const otra = h.getByRole('group', { name: 'Desde cuándo' }).getByRole('button').nth(1);
+    const diaMes = (await otra.innerText()).trim().replace(/^\S+\s/, '');
+    await otra.click();
+    await cambiarRespuestas(page, conAviso('cambia', 12));
+    await h.getByRole('button', { name: /^Guardar, desde el / }).click();
+    await expect(h).toHaveAccessibleName('Ya quedó guardado');
+    await page.unroute(`**${RUTA}*`);
+    // «Avisar» va con una marca vieja (la regla cambió mientras): el servidor lo niega antes de avisar a nadie.
+    await page.route(`**${RUTA}*`, (x) =>
+      x.request().method() === 'POST' ? x.continue({ postData: (x.request().postData() ?? '').replace(/"marca":"[^"]*"/, '"marca":"vieja"') }) : x.continue(),
+    );
+    await h.getByRole('button', { name: 'Avisar a las 12 alumnas' }).click();
+    await expect(h).toHaveAccessibleName('¿Hasta cuándo cancela sin perderla?');
+    await expect(h.getByRole('alert')).toHaveText('Alguien cambió esto mientras lo veías.');
+    await page.unroute(`**${RUTA}*`);
+    // Con lo de ahora: el cambio para otro día ya guardado, y se quita para dejar todo como estaba.
+    await h.getByRole('button', { name: `Quitar el cambio del ${diaMes}` }).click();
+    await expect(page.getByText(`Listo. Ya no cambia el ${diaMes}.`)).toBeVisible();
+    await expect(r).not.toContainText('Cambia a');
+  });
+
   test('sin Textos legales, después de guardar no sale la hoja de los Términos', async ({ page }, info) => {
     test.skip(info.project.name !== 'computadora', 'Guarda: solo en computadora.');
     await visit(page, RUTA);
@@ -277,11 +357,14 @@ test.describe('Recepción', () => {
   test.use({ storageState: RECEPCION });
 
   test('las ve sin poder cambiarlas', async ({ page }) => {
-    await visit(page, RUTA);
+    // Con un cambio para otro día (`?programado=`, solo en pruebas): lo ve en gris, pero no hay liga ni pasos.
+    const dia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Cancun' }).format(new Date(Date.now() + 7 * 86_400_000));
+    await visit(page, `${RUTA}?programado=${dia}`);
     await expect(page.getByText('Solo Gerencia las cambia.')).toBeVisible();
     await expect(page.getByRole('main').getByText('Cancela sin perder su clase')).toBeVisible();
+    await expect(page.getByRole('main').getByText(/^Cambia a 8 horas el /)).toBeVisible();
     await expect(regla(page, 'Cancela sin perder su clase')).toHaveCount(0);
-    // No abre ninguna hoja: ni la liga «Quitar el cambio» ni los pasos.
+    await page.getByRole('main').getByText('Cancela sin perder su clase').click();
     await expect(page.getByRole('button', { name: /^Quitar el cambio/ })).toHaveCount(0);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     if (!esCel(page)) for (const s of await page.getByRole('main').getByRole('switch').all()) await expect(s).toBeDisabled();

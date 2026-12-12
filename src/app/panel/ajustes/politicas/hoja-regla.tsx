@@ -3,12 +3,13 @@
 import { Bell, Calendar, CircleCheck, Clock, FileText, Info, Minus, Plus, Search, Ticket, User, Users } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Forma } from '@/components/panel/forma';
 import { BotonesHoja, CambiaEncabezado, HojaD33, NumeroGrande, NumerosGrandes, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { useLectura } from '@/components/panel/use-lectura';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { studioDate } from '@/lib/booking/time';
 import type { ReglaAjuste, ReglaCambiada, VistaPrevia } from '@/lib/equipo/politicas';
 import { brinco, conDetalle, intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
 import { dicenOtraCosa, ligaDeEnTextos } from '@/lib/panel/ajustes/liga-textos';
@@ -115,13 +116,11 @@ function PistaDesde({ opciones, valor, onChange }: { opciones: { value: string; 
  */
 export function HojaRegla({
   regla,
-  hoy,
   conTerminos,
   open,
   onOpenChange,
 }: {
   regla: ReglaNumero;
-  hoy: string;
   conTerminos: boolean;
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -129,6 +128,8 @@ export function HojaRegla({
   const [base, setBase] = useState(regla);
   const [valor, setValor] = useState(regla.valor);
   const [paso, setPaso] = useState<Paso>('numero');
+  // El día de Cancún de cuando se abrió «¿Desde cuándo vale?» (no el de cuando se dibujó la página).
+  const [hoy, setHoy] = useState(() => studioDate(new Date()));
   const [desde, setDesde] = useState(hoy);
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState<Ocupado>(null);
@@ -140,14 +141,32 @@ export function HojaRegla({
   // Cuántas reservas y alumnas pierden tiempo para cancelar, para la fecha elegida (lectura: no guarda nada).
   const vista = useLectura<VistaPrevia>(open && paso === 'desde' ? `${valor}|${desde}` : null, () => vistaPreviaReglaAction({ clave: base.clave, valor, desde }));
   const cerrar = () => onOpenChange(false);
+  // Algo va en camino (guardar, quitar, avisar): lo demás se ve igual pero no hace nada, y la hoja no se cierra.
+  const enCurso = useRef(false);
+  const cerrarSiLibre = () => !enCurso.current && cerrar();
+  // «Deshacer» solo si se escribió algo y antes no había un cambio guardado para otro día (deshacer lo borraría).
+  const deshacible = useRef(false);
+  async function enCamino<T>(como: Exclude<Ocupado, null>, accion: () => Promise<T>): Promise<T | null> {
+    enCurso.current = true;
+    setOcupado(como);
+    setError(null);
+    try {
+      return await intentar(accion);
+    } finally {
+      enCurso.current = false;
+      setOcupado(null);
+    }
+  }
 
   /**
    * «Listo» con «Deshacer»: lo de antes con la marca nueva, por la misma acción. En una regla con fecha, lo de antes vale
    * desde hoy (quita el cambio para otro día; si se habían bajado las horas, volver a subirlas pide `desde`).
    */
   function listo(c: ReglaCambiada) {
-    const desdeHoy = c.regla.tipo === 'numero' && c.regla.conFecha ? { desde: hoy } : {};
-    avisarListo(textoListo(c), () => cambiarReglaAction({ clave: c.regla.clave, valor: c.antes, marca: c.regla.marca, ...desdeHoy }));
+    if (!deshacible.current) return void avisarListo(textoListo(c));
+    // El día se toma al apretar «Deshacer»: pasada la medianoche no manda ayer.
+    const desdeHoy = () => (c.regla.tipo === 'numero' && c.regla.conFecha ? { desde: studioDate(new Date()) } : {});
+    avisarListo(textoListo(c), () => cambiarReglaAction({ clave: c.regla.clave, valor: c.antes, marca: c.regla.marca, ...desdeHoy() }));
   }
   const terminosPendientes = (c: ReglaCambiada) => conTerminos && c.enTextos.length > 0;
   /** Al terminar: el «Listo» si nada se dijo antes, y cerrar. */
@@ -157,12 +176,12 @@ export function HojaRegla({
   }
 
   async function guardar(cambio: { valor: number; desde?: string }) {
-    setOcupado('guardando');
-    setError(null);
-    const r = await intentar(() => cambiarReglaAction({ clave: base.clave, marca: base.marca, ...cambio }));
-    setOcupado(null);
+    if (enCurso.current) return;
+    const habiaOtroDia = base.programado !== null;
+    const r = await enCamino('guardando', () => cambiarReglaAction({ clave: base.clave, marca: base.marca, ...cambio }));
     if (r?.ok) {
       const c = r.data;
+      deshacible.current = c.cambio && !habiaOtroDia;
       setHecho(c);
       if (c.aviso?.tipo === 'cambia' && c.aviso.alumnas > 0) return setPaso('aviso');
       if (terminosPendientes(c)) return setPaso('terminos');
@@ -179,11 +198,8 @@ export function HojaRegla({
   /** «Quitar el cambio del 18 dic»: mandar lo que vale hoy (`destinoDe`, sin preguntar). */
   async function quitar() {
     const dia = base.programado?.desde;
-    if (!dia) return;
-    setOcupado('quitando');
-    setError(null);
-    const r = await intentar(() => cambiarReglaAction({ clave: base.clave, marca: base.marca, valor: base.valor }));
-    setOcupado(null);
+    if (!dia || enCurso.current) return;
+    const r = await enCamino('quitando', () => cambiarReglaAction({ clave: base.clave, marca: base.marca, valor: base.valor }));
     if (r?.ok) {
       if (r.data.aviso?.tipo === 'yaNoCambia' && r.data.aviso.alumnas > 0) {
         setHecho(r.data);
@@ -199,11 +215,21 @@ export function HojaRegla({
   }
 
   async function avisar(c: ReglaCambiada) {
-    setOcupado('avisando');
-    setError(null);
-    const r = await intentar(() => avisarCambioReglaAction({ clave: c.regla.clave, marca: c.regla.marca }));
-    setOcupado(null);
-    if (!r?.ok) return setError(fallo(r, NO_SE_AVISO));
+    if (enCurso.current) return;
+    const r = await enCamino('avisando', () => avisarCambioReglaAction({ clave: c.regla.clave, marca: c.regla.marca }));
+    if (!r?.ok) {
+      // Un choque: de regreso al número con lo de ahora y la frase del choque, como al guardar (no queda la marca vieja).
+      const nuevo = loNuevo<ReglaAjuste>(r);
+      if (nuevo?.tipo === 'numero') {
+        setBase(nuevo);
+        setValor(nuevo.valor);
+        setHecho(null);
+        setDicho(false);
+        setPaso('numero');
+        return setError(textoDeFallo(r));
+      }
+      return setError(fallo(r, NO_SE_AVISO));
+    }
     const avisadas = r.data.avisadas;
     if (paso === 'yaNoCambia') {
       avisarListo(avisadas > 0 ? textoAvisadas(avisadas) : listoYaNoCambia(quitado ?? ''));
@@ -218,6 +244,7 @@ export function HojaRegla({
   }
 
   function noAvisar(c: ReglaCambiada) {
+    if (enCurso.current) return;
     setError(null);
     if (paso === 'yaNoCambia') {
       avisarListo(listoYaNoCambia(quitado ?? ''));
@@ -228,8 +255,11 @@ export function HojaRegla({
   }
 
   function seguir() {
+    if (enCurso.current) return;
     if (!pideDesde(base, valor)) return void guardar({ valor });
-    setDesde(hoy);
+    const ahora = studioDate(new Date());
+    setHoy(ahora);
+    setDesde(ahora);
     setError(null);
     setPaso('desde');
   }
@@ -248,6 +278,7 @@ export function HojaRegla({
     const ap = apoyoDe(base.clave);
     const liga = quitarCambioTexto(base);
     const cambiaA = (v: number) => {
+      if (enCurso.current) return; // se ve igual, pero mientras guarda o quita no cambia nada
       setValor(v);
       setError(null);
     };
@@ -257,21 +288,21 @@ export function HojaRegla({
             El centro mide lo que su valor (170 o más); a 390 un valor largo («Hasta 6 horas antes») parte en dos renglones: en
             uno no cabe sin taparse con − y + (hojas.css:130). */}
         <div className="flex items-center justify-center gap-[1.125rem]">
-          <BotonPaso etiqueta="Menos" onClick={menos === null || ocupado === 'guardando' ? null : () => cambiaA(menos)}>
+          <BotonPaso etiqueta="Menos" onClick={menos === null ? null : () => cambiaA(menos)}>
             <Minus />
           </BotonPaso>
           <p aria-live="polite" className="flex min-w-[10.625rem] shrink flex-col items-center gap-0.5 text-center">
             <b className="font-heading text-[1.875rem] leading-[1.15] font-normal text-balance">{valorTexto(base, valor)}</b>
             <span className="text-sm whitespace-nowrap text-muted-ink">{bajoElNumero(base, valor)}</span>
           </p>
-          <BotonPaso etiqueta="Más" onClick={mas === null || ocupado === 'guardando' ? null : () => cambiaA(mas)}>
+          <BotonPaso etiqueta="Más" onClick={mas === null ? null : () => cambiaA(mas)}>
             <Plus />
           </BotonPaso>
         </div>
         {/* La liga bajo el número (`.e3-lg`, hojas.css:120): sin raya, sin pedir confirmación. Con error se queda (es lo
             que se intentó); mientras quita, «Quitando el cambio…» apagado. */}
         {liga ? (
-          <Button variant="link" className="-mt-3.5 -mb-3 self-center no-underline" disabled={guardando} onClick={quitar}>
+          <Button variant="link" className="-mt-3.5 -mb-3 self-center no-underline" disabled={ocupado === 'quitando'} onClick={quitar}>
             {ocupado === 'quitando' ? QUITANDO : liga}
           </Button>
         ) : null}
@@ -287,7 +318,7 @@ export function HojaRegla({
         </Button>
       );
     secundario = (
-      <Button variant="secondary" onClick={cerrar} disabled={ocupado === 'guardando'}>
+      <Button variant="secondary" onClick={cerrarSiLibre}>
         No, dejarlo así
       </Button>
     );

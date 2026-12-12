@@ -67,7 +67,7 @@ const sin = (m: Record<string, boolean>, clave: string) => Object.fromEntries(Ob
  * abiertos en dos columnas que se acomodan cada una por su lado (p3-linea.css:192-193). Es CSS (`lg:`): no espera a saber
  * el ancho. «Para seguimiento» va al final, como lo trae el servidor (grupo F, `e3-seguimiento`).
  */
-export function PoliticasVista({ lectura, hoy, conTerminos }: { lectura: LecturaPoliticas; hoy: string; conTerminos: boolean }) {
+export function PoliticasVista({ lectura, conTerminos }: { lectura: LecturaPoliticas; conTerminos: boolean }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState<string | null>('cancelar');
   const [hoja, setHoja] = useState<Hoja | null>(null);
@@ -85,8 +85,10 @@ export function PoliticasVista({ lectura, hoy, conTerminos }: { lectura: Lectura
   const grupos = lectura.grupos;
   const reglas = grupos.flatMap((g) => g.reglas);
   const abierta = hoja ? (reglas.find((r) => r.clave === hoja.clave) ?? null) : null;
-  const abrir = (clave: string) => setHoja((h) => ({ clave, abierta: true, n: (h?.n ?? 0) + 1 }));
-  const cerrar = (o: boolean) => setHoja((h) => (h ? { ...h, abierta: o } : h));
+  // Otra hoja no se abre mientras una sigue abierta, y cada hoja cierra solo la suya: un cierre tardío (la respuesta de
+  // algo que iba en camino) no cierra otra que se abrió después.
+  const abrir = (clave: string) => setHoja((h) => (h?.abierta ? h : { clave, abierta: true, n: (h?.n ?? 0) + 1 }));
+  const cerrarLa = (n: number) => (o: boolean) => setHoja((h) => (h && h.n === n ? { ...h, abierta: o } : h));
 
   /** Una a la vez por interruptor: moverlo otra vez mientras contesta (también su «Deshacer») no choca con su marca. */
   async function enFila<T>(clave: string, accion: () => Promise<T>): Promise<T | null> {
@@ -175,8 +177,8 @@ export function PoliticasVista({ lectura, hoy, conTerminos }: { lectura: Lectura
           );
         })}
       </div>
-      {abierta?.tipo === 'numero' && hoja ? <HojaRegla key={hoja.n} regla={abierta} hoy={hoy} conTerminos={conTerminos} open={hoja.abierta} onOpenChange={cerrar} /> : null}
-      {abierta?.tipo === 'metas' && hoja ? <HojaMetas key={hoja.n} regla={abierta} open={hoja.abierta} onOpenChange={cerrar} /> : null}
+      {abierta?.tipo === 'numero' && hoja ? <HojaRegla key={hoja.n} regla={abierta} conTerminos={conTerminos} open={hoja.abierta} onOpenChange={cerrarLa(hoja.n)} /> : null}
+      {abierta?.tipo === 'metas' && hoja ? <HojaMetas key={hoja.n} regla={abierta} open={hoja.abierta} onOpenChange={cerrarLa(hoja.n)} /> : null}
     </>
   );
 }

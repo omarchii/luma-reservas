@@ -1,6 +1,5 @@
 import { PageHead } from '@/components/kit/page-head';
 import { NoAccess } from '@/components/shell/no-access';
-import { studioDate } from '@/lib/booking/time';
 import type { LecturaPoliticas } from '@/lib/equipo/politicas';
 import { permisosParaLeer } from '@/lib/equipo/sesion';
 import { RENGLONES_AJUSTES } from '@/lib/panel/ajustes-registro';
@@ -50,7 +49,7 @@ export default async function PoliticasPage({ searchParams }: Props) {
     <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4 lg:gap-6">
       <PageHead eyebrow="Ajustes" eyebrowPhoneOnly title="Políticas" className="rise" />
       {r?.ok ? (
-        <PoliticasVista lectura={pruebas && typeof sp.programado === 'string' ? conProgramado(r.data, sp.programado) : r.data} hoy={studioDate(new Date())} conTerminos={conTerminos} />
+        <PoliticasVista lectura={pruebas && typeof sp.programado === 'string' ? conProgramado(r.data, sp.programado) : r.data} conTerminos={conTerminos} />
       ) : (
         <NoSeCargo />
       )}
