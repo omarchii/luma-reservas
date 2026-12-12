@@ -34,7 +34,7 @@ const ficha = (o: Partial<Ficha> = {}): Ficha => ({
   },
   enFila: [], porEmpezar: [], clases: { proximas: [], pasadas: [clase()] }, salud: null, nota: null, puede: PUEDE, paquetesParaVender: [],
   // De la tarea 1: el día del estudio, las reglas que lee «Reservarle» y los días abiertos (aquí no se usan).
-  hoy: '2026-12-09', reglas: { abreDias: 7, ilimitadoPorDia: 1 }, abiertos: [],
+  hoy: '2026-12-09', reglas: { abreDias: 7, ilimitadoPorDia: 1 }, abiertos: [], clasesTomadas: 0,
   ...o,
 });
 
