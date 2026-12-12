@@ -260,6 +260,7 @@ test.describe('Gerencia', () => {
     }, undefined, true);
     await fotoCon(page, info, RUTA_T, 'politicas-guardado-no-aviso', async () => {
       await guardar(doce, ENTEXTOS);
+      await avisoListo(); // la respuesta ya llegó: sin internet antes, se quedaría en «Guardando…»
       await page.context().setOffline(true);
       await hoja.getByRole('button', { name: 'Avisar a las 12 alumnas' }).click();
       await expect(hoja.getByRole('alert')).toHaveText('No se pudo avisar. Revisa tu internet y vuelve a intentar.');
