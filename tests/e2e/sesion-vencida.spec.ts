@@ -113,8 +113,8 @@ test('un formulario con cambios: lleva a Entrar sin que el navegador pregunte «
 test('el panel abierto, con la cookie ya vencida, al navegar: Entrar dice que la sesión se cerró', async ({ page, context }) => {
   await visit(page, '/panel/cuenta');
   await quitarSesion(context);
-  // Lo pide el router (rsc): viene de una página del panel ya abierta, así que sí hubo sesión.
-  await page.evaluate(() => (document.querySelector('a[href="/panel"]') as HTMLAnchorElement | null)?.click());
+  // Lo pide el router desde una página del panel ya abierta, así que sí hubo sesión.
+  await page.locator('a[href="/panel"]:visible').first().click();
   await llegaAEntrar(page, '/panel');
 });
 

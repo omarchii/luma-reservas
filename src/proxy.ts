@@ -10,10 +10,21 @@ const NOT_FOUND = '/_no-existe';
 const esAccion = (request: NextRequest) => request.method === 'POST' && request.headers.has('next-action');
 
 /**
- * Lo pide el router de Next desde una página del panel ya abierta (encabezado rsc: al navegar, al volver a leer con
- * router.refresh o al adelantar una liga). Sin la cookie, entonces, sí había sesión y se venció: Entrar lo dice (bloque 12).
+ * Lo pide el router de Next desde una página del panel ya abierta (al navegar, al volver a leer con router.refresh o al
+ * adelantar una liga). Sin la cookie, entonces, sí había sesión y se venció: Entrar lo dice (bloque 12). El encabezado rsc
+ * no sirve: Next lo quita antes del proxy (FLIGHT_HEADERS, server/web/adapter.js). Sí llegan `next-url` (la página donde
+ * está el router) y, en un fetch del navegador (`sec-fetch-dest: empty`, no una página que se abre), el Referer.
  */
-const desdeElPanel = (request: NextRequest) => request.headers.get('rsc') === '1';
+function desdeElPanel(request: NextRequest): boolean {
+  if (request.headers.has('next-url')) return true;
+  if (request.headers.get('sec-fetch-dest') !== 'empty') return false;
+  try {
+    const de = new URL(request.headers.get('referer') ?? '');
+    return de.origin === request.nextUrl.origin && (de.pathname === '/panel' || de.pathname.startsWith('/panel/'));
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Un solo sistema en dos direcciones: el panel y la app de las alumnas. Qué se sirve en cada una lo
@@ -41,7 +52,7 @@ export function proxy(request: NextRequest) {
   if (route.kind === 'panel') {
     // Con su búsqueda: al volver a entrar regresa al mismo día y la misma clase.
     const busqueda = new URLSearchParams(request.nextUrl.search);
-    busqueda.delete('_rsc'); // la marca de caché del router no es parte de la página
+    busqueda.delete('_rsc'); // Next ya la quita antes del proxy (stripInternalSearchParams); por si acaso
     const ruta = request.nextUrl.pathname + (busqueda.size ? `?${busqueda}` : '');
     if (!getSessionCookie(request) && !esAccion(request)) {
       return NextResponse.redirect(new URL(entrarCon(ruta, { cerrada: desdeElPanel(request) }), request.url));

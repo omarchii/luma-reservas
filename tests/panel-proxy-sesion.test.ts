@@ -27,9 +27,16 @@ describe('el proxy del panel sin la cookie de sesión', () => {
     expect(aEntrar(proxy(pedir('/panel/clases?dia=2026-12-12&clase=c1')))).toBe('/entrar?volver=%2Fpanel%2Fclases%3Fdia%3D2026-12-12%26clase%3Dc1');
   });
 
-  it('lo que pide el router desde una página ya abierta (rsc) va a Entrar con la marca de sesión cerrada, sin su _rsc', () => {
-    expect(aEntrar(proxy(pedir('/panel/clases?dia=2026-12-12&_rsc=1x2y', { headers: { rsc: '1' } })))).toBe('/entrar?volver=%2Fpanel%2Fclases%3Fdia%3D2026-12-12&sesion=cerrada');
-    expect(aEntrar(proxy(pedir('/panel?_rsc=1x2y', { headers: { rsc: '1', 'next-router-prefetch': '1' } })))).toBe('/entrar?volver=%2Fpanel&sesion=cerrada');
+  it('lo que pide el router desde una página del panel ya abierta va a Entrar con la marca de sesión cerrada', () => {
+    // next-url: la página donde está el router (Next quita rsc antes del proxy; aquí no se pone a propósito).
+    expect(aEntrar(proxy(pedir('/panel/clases?dia=2026-12-12', { headers: { 'next-url': '/panel/cuenta' } })))).toBe('/entrar?volver=%2Fpanel%2Fclases%3Fdia%3D2026-12-12&sesion=cerrada');
+    // Un fetch del navegador desde una página del panel.
+    const fetchDesde = (referer: string) => ({ 'sec-fetch-dest': 'empty', referer });
+    expect(aEntrar(proxy(pedir('/panel', { headers: fetchDesde(`https://${PANEL}/panel/cuenta`) })))).toBe('/entrar?volver=%2Fpanel&sesion=cerrada');
+    // No: abrir la página (document), un fetch desde Entrar o desde otro sitio.
+    expect(aEntrar(proxy(pedir('/panel', { headers: { 'sec-fetch-dest': 'document', referer: `https://${PANEL}/panel/cuenta` } })))).toBe('/entrar?volver=%2Fpanel');
+    expect(aEntrar(proxy(pedir('/panel', { headers: fetchDesde(`https://${PANEL}/entrar`) })))).toBe('/entrar?volver=%2Fpanel');
+    expect(aEntrar(proxy(pedir('/panel', { headers: fetchDesde('https://otro.mx/panel') })))).toBe('/entrar?volver=%2Fpanel');
   });
 
   it('abrir una página sin la cookie: sin la marca (no se sabe si hubo sesión)', () => {
