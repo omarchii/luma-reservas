@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CHANNELS, DEFAULT_PREFS, channelsFor, noticeButton, pushMessage } from '@/lib/avisos/canales';
-import type { NoticeKind } from '@/lib/booking/notices';
+import { notices, type NoticeKind } from '@/lib/booking/notices';
 import { studioInstant as at } from '@/lib/booking/time';
+import { MAX_MENSAJE } from '@/lib/panel/clases/cancelar-clase';
 
 const todo = DEFAULT_PREFS;
 
@@ -97,6 +98,14 @@ describe('el mensaje push (lectura 10)', () => {
   it('el TTL va de 1 minuto a 1 día', () => {
     expect(pushMessage({ ...base, kind: 'pausa_aceptada', dedupeKey: 'pausa:x' }, new Date(NOW.getTime() + 5_000), NOW, 0).ttl).toBe(60);
     expect(pushMessage({ ...base, kind: 'pausa_aceptada', dedupeKey: 'pausa:x' }, new Date(NOW.getTime() + 9 * 86_400_000), NOW, 0).ttl).toBe(86_400);
+  });
+
+  it('«El estudio canceló tu clase» con el mensaje más largo del equipo sale entero, sin corte nuestro', () => {
+    const aviso = notices.claseCancelada('b1', { when: 'Mié 25 nov · 6:00 PM', time: '6:00 PM', coach: 'Gaby' }, '🌧'.repeat(MAX_MENSAJE));
+    const m = pushMessage({ ...aviso, id: base.id }, at('2026-11-23', '18:00'), NOW, 1);
+    expect(JSON.parse(m.payload).body).toBe(aviso.body);
+    expect(aviso.body.endsWith('🌧'.repeat(MAX_MENSAJE))).toBe(true);
+    expect(Buffer.byteLength(m.payload)).toBeLessThan(2048);
   });
 
   it('cabe de sobra en los 4 KB', () => {

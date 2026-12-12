@@ -35,6 +35,16 @@ const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', '
  */
 const diaYHora = (date: string, time: string) => `${DIAS[weekdayOf(date)]} ${Number(date.slice(8))} a ${laHora(time)}`;
 
+/**
+ * Lo que el equipo escribió en «Qué les decimos» al cancelar una clase o cerrar un día, al final del aviso y en un solo
+ * renglón: los saltos de línea y demás caracteres de control quedan en un espacio, para que se lea igual en la campana, en
+ * el push y en el correo (que lo escapa, `email/layout.ts`). Sin mensaje, el aviso queda como siempre.
+ */
+const conMensaje = (body: string, mensaje?: string) => {
+  const m = mensaje?.replace(/[\s\p{Cc}]+/gu, ' ').trim();
+  return m ? `${body} Mensaje del estudio: ${m}` : body;
+};
+
 /** La clave del aviso «Se acabó el tiempo» de una fila de espera. El 2e-espera la busca para saber que se le acabó el tiempo. */
 export const tiempoKey = (entryId: string) => `tiempo:${entryId}`;
 
@@ -167,10 +177,11 @@ export const notices = {
     href: `/clase/${classId}`,
     dedupeKey: `espera-movida:${entryId}:${now.getTime()}`,
   }),
-  claseCancelada: (bookingId: string, c: ClassLabel): Notice => ({
+  /** `mensaje`: solo lo que el equipo escribió para ellas, nunca un motivo interno. */
+  claseCancelada: (bookingId: string, c: ClassLabel, mensaje?: string): Notice => ({
     kind: 'clase_cancelada',
     title: 'El estudio canceló tu clase',
-    body: `${c.when} con ${c.coach}. La clase regresó a tu paquete.`,
+    body: conMensaje(`${c.when} con ${c.coach}. La clase regresó a tu paquete.`, mensaje),
     href: '/mis-clases',
     dedupeKey: `cancelada:${bookingId}`,
   }),
@@ -214,12 +225,16 @@ export const notices = {
   /**
    * El estudio canceló una clase que ella ya había cancelado tarde y se le regresó lo que le costó (regla 10, duda 3 de
    * Fable, decidido por el usuario el 2026-12-04). El mismo tipo, título, destino y clave que `claseCancelada`: sale por
-   * los mismos canales y hasta la misma hora (`canales.ts`, `vigencia.ts`). Los textos los decidió el usuario.
+   * los mismos canales y hasta la misma hora (`canales.ts`, `vigencia.ts`). Los textos los decidió el usuario. `mensaje`,
+   * como en `claseCancelada`.
    */
-  claseCanceladaTarde: (bookingId: string, date: string, time: string, ilimitado: boolean): Notice => ({
+  claseCanceladaTarde: (bookingId: string, date: string, time: string, ilimitado: boolean, mensaje?: string): Notice => ({
     kind: 'clase_cancelada',
     title: 'El estudio canceló tu clase',
-    body: `El estudio canceló la clase del ${diaYHora(date, time)} que cancelaste tarde. ${ilimitado ? 'Te devolvimos tu día: puedes reservar otra.' : 'Te devolvimos la clase a tu paquete.'}`,
+    body: conMensaje(
+      `El estudio canceló la clase del ${diaYHora(date, time)} que cancelaste tarde. ${ilimitado ? 'Te devolvimos tu día: puedes reservar otra.' : 'Te devolvimos la clase a tu paquete.'}`,
+      mensaje,
+    ),
     href: '/mis-clases',
     dedupeKey: `cancelada:${bookingId}`,
   }),

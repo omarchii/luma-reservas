@@ -172,15 +172,22 @@ export function escucharSalida(o: {
   };
 }
 
+/** Lo que hace «Salir sin guardar»: primero avisa a la pantalla (`alSalir`) y luego sale. La pantalla sigue montada hasta que carga la otra: si algo suyo contesta mientras tanto, ya sabe que se va. */
+export function salirSinGuardar(salir: (() => void) | null, alSalir?: () => void) {
+  alSalir?.();
+  salir?.();
+}
+
 /**
  * Con cambios sin guardar, salir pregunta (duda 6), siempre con la misma hoja «¿Salir sin guardar?»: un enlace del panel,
  * la ✕, el gesto de regresar y el buscador (por `pedirSalir`); cerrar o recargar la pestaña, el aviso del navegador;
  * Ctrl S / ⌘ S toca el botón de guardar del formulario (no si está apagado o guardando, ni con un diálogo abierto, ni
  * mientras se compone un acento). Una por pantalla, junto a su formulario (si hay dos, como en Cuenta, sus `cambios` no
  * van prendidos a la vez). Límite: el botón Atrás del navegador y lo que navega desde código sin pasar por `pedirSalir`
- * no preguntan.
+ * no preguntan. `alSalir` (opcional) avisa que confirmaron, por cualquiera de esos caminos: para la pantalla que, al
+ * terminar de guardar, lleva a otro lado y no debe ganarle a la salida.
  */
-export function PreguntaAlSalir({ cambios, form }: { cambios: boolean; form?: React.RefObject<HTMLFormElement | null> }) {
+export function PreguntaAlSalir({ cambios, form, alSalir }: { cambios: boolean; form?: React.RefObject<HTMLFormElement | null>; alSalir?: () => void }) {
   const router = useRouter();
   // Lo que se hace si dicen «Salir sin guardar»: ir al enlace, o lo que pidió la ✕ o el gesto. El ref lo sabe al
   // instante (antes del siguiente render) para no abrir dos veces.
@@ -231,7 +238,7 @@ export function PreguntaAlSalir({ cambios, form }: { cambios: boolean; form?: Re
         const s = pendiente.current;
         confirmada.current = true;
         poner(null);
-        s?.();
+        salirSinGuardar(s, alSalir);
       }}
     />
   );

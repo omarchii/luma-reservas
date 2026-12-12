@@ -24,7 +24,7 @@ describe('la figura de lugares, chica', () => {
   });
 
   it('una clase que ya pasó: el que faltó en aro tierra con cruz, los círculos de 13 y la leyenda', () => {
-    const html = renderToStaticMarkup(<FiguraLugares lugares={[l(1, 'llego'), l(2, 'falto'), l(3, 'libre')]} forma="circulos" leyenda etiqueta="x" />);
+    const html = renderToStaticMarkup(<FiguraLugares lugares={[l(1, 'llego'), l(2, 'falto'), l(3, 'libre')]} forma="circulos" leyenda pasada etiqueta="x" />);
     expect(html).toMatch(/data-estado="falto"[^>]*class="[^"]*var\(--em\)/);
     expect(html).toContain('size-[0.8125rem]');
     expect(html).toContain('Llegó');
@@ -32,10 +32,12 @@ describe('la figura de lugares, chica', () => {
     expect(html).toContain('aria-label="x: 1 llegó · 1 faltó"');
   });
 
-  it('con la lista a medias los círculos siguen de 11: no brincan con la primera marca', () => {
-    const html = renderToStaticMarkup(<FiguraLugares lugares={[l(1, 'llego'), l(2, 'ocupado'), l(3, 'libre')]} forma="circulos" etiqueta="x" />);
-    expect(html.match(/size-\[0\.6875rem\]/g)).toHaveLength(3);
-    expect(html).not.toContain('size-[0.8125rem]');
+  it('los círculos son de un solo tamaño, sin marcas, con la lista a medias o con todas', () => {
+    for (const estados of [['ocupado', 'ocupado', 'libre'], ['llego', 'ocupado', 'libre'], ['llego', 'falto', 'libre']] as const) {
+      const html = renderToStaticMarkup(<FiguraLugares lugares={estados.map((e, i) => l(i + 1, e))} forma="circulos" etiqueta="x" />);
+      expect(html.match(/size-\[0\.6875rem\]/g)).toHaveLength(3);
+      expect(html).not.toContain('size-[0.8125rem]');
+    }
   });
 
   it('`pasada`: de 13 aunque la clase pasada no haya tenido reservas', () => {

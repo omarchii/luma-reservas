@@ -1,6 +1,7 @@
 import { DIAS, DIAS_TITULO } from '@/lib/alumna/fechas';
 import { laHora, weekdayOf } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
+import { GENERIC_ERROR } from '@/lib/messages';
 
 /*
  * Reservar por una alumna (spec 6.2): qué paso va y qué quiso decir el servidor. Los textos de error son los de
@@ -62,6 +63,13 @@ export function trasFallo<C extends ConLugares>(
   const paso = p.cambiar ? 'lugar' : pasoTrasFallo(g.q, p.clase);
   return { paso, clase: p.clase, soltar: false, error: paso === 'lugar' ? g.message : null };
 }
+
+/**
+ * Tras un intento que no salió, ¿lo de atrás pudo quedar viejo? Sí, si no llegó respuesta (pudo guardarse) o si el servidor
+ * dijo algo que la pantalla no sabía (el lugar ganado, la clase que ya no está). «Sin clases» no cambia nada, y tras un error
+ * general del servidor volver a leer podría tumbar la pantalla.
+ */
+export const dejaViejo = (g: { tipo: 'sin-red' } | { tipo: 'fallo'; q: QueDijo; message: string }) => g.tipo === 'sin-red' || (g.q !== 'sin-clases' && g.message !== GENERIC_ERROR);
 
 /** Una reserva que se mandó y de la que no llegó respuesta. `antes`: las que ella ya tenía en esa clase, como se veía al mandarla. */
 export type Intento = { studentId: string; classId: string; reformerId: string; antes: string[] };

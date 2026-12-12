@@ -8,12 +8,12 @@ import { closeNotifications } from '@/lib/notifications/service';
 import { readWeek, type Semana } from '@/lib/settings/hours';
 import { readState } from '@/lib/system-state';
 import { isUuid } from '@/lib/validation';
-import { HORA, UNA_POR_HORA, YA_HAY_OTRA, candadoDelDia, seEncima } from './class-move';
+import { HORA, UNA_POR_HORA, YA_HAY_OTRA, candadoDelDia, seEncima, yaNoSeReserva } from './class-move';
 import { coachShortName } from './coach-name';
 import { actorId, assertStudio, inBookingTx, lockClass, pgConstraint, type ClassRow, type StudioActor } from './core';
 import { reservaCerrada } from './decide';
 import { FUERA_DE_HORA, esHoraParaAbrir } from './huecos';
-import { getBookingRules, type BookingRules } from './rules';
+import { getBookingRules } from './rules';
 import { dayMonth, isRealDate, laHora, studioInstant } from './time';
 
 /*
@@ -28,12 +28,8 @@ import { dayMonth, isRealDate, laHora, studioInstant } from './time';
 const MIN = 60_000;
 export const DURACION_MIN = 30;
 export const DURACION_MAX = 120;
-/**
- * «A esa hora ya no se puede reservar: las reservas cierran 60 minutos antes de la clase.» Una clase abierta dentro de
- * `cierraMinutos` nacería cerrada para todas, también para el equipo (`reservaCerrada`; decisión del usuario, 2026-12-08).
- */
-export const yaNoSeReserva = (rules: Pick<BookingRules, 'cierraMinutos'>) =>
-  `A esa hora ya no se puede reservar: las reservas cierran ${rules.cierraMinutos} ${rules.cierraMinutos === 1 ? 'minuto' : 'minutos'} antes de la clase.`;
+/** Vive en `class-move.ts` desde que mover tampoco deja ir a una hora cerrada (bloque 8); se vuelve a exportar aquí. */
+export { yaNoSeReserva };
 const ES_DEL_HORARIO = 'Esa clase es del horario de siempre: no se puede deshacer. Si hace falta, cancélala.';
 const YA_RESERVADA = 'Alguien ya la reservó: ya no se puede deshacer. Si hace falta, cancélala.';
 const YA_EN_ESPERA = 'Alguien ya se anotó en su lista de espera: ya no se puede deshacer. Si hace falta, cancélala.';
@@ -64,17 +60,17 @@ export const aunSinClases = (hasta: string | null, que: 'Ese día' | 'Esa semana
   hasta === null ? `${que} aún no tiene clases.` : `${que} aún no tiene clases: se arman hasta el ${dayMonth(hasta)}.`;
 
 /**
- * «Alguien acaba de abrir una clase a las 8:00 PM. Elige otra hora.» A esa hora ya hay una clase en pie que se encimaría:
+ * «Alguien acaba de agregar una clase a las 8:00 PM. Elige otra hora.» A esa hora ya hay una clase en pie que se encimaría:
  * otra persona la abrió mientras se veía el cuadro (o llegaron juntas y el índice de una por hora frenó a una). Va con el
  * campo `time`, para que la pantalla tache esa hora (spec del panel, sección 6.2).
  */
-export const alguienAbrio = (time: string) => `Alguien acaba de abrir una clase a ${laHora(time)}. Elige otra hora.`;
+export const alguienAbrio = (time: string) => `Alguien acaba de agregar una clase a ${laHora(time)}. Elige otra hora.`;
 
 /**
  * Abre una clase `extra` en ese día y hora, con esa coach. La hora: en punto, de 6:00 AM a 9:00 PM (D-50; el horario de
  * atención no cuenta), que aún se pueda reservar (`cierraMinutos`) y que no se encime con otra clase en pie; la coach,
- * instructora y sin otra clase a esa hora. La duración, la más común del horario (`loadEstudio`) o la que se mande (30 a
- * 120). Solo hasta el último día armado (`armadoHasta`). Si las alumnas ya ven ese día, se reserva desde ese momento. A la
+ * instructora. La duración, la más común del horario (`loadEstudio`) o la que se mande (30 a 120). Solo hasta el último día
+ * armado (`armadoHasta`). Si las alumnas ya ven ese día, se reserva desde ese momento. A la
  * coach no se le avisa aquí: el reloj le avisa a los 5 minutos (`avisarExtras`); si quien abre es la cuenta de esa misma
  * coach, `aviso_coach_at` ya sale puesto. `alGuardar` corre al final, en la misma transacción y con la clase ya creada:
  * ahí el panel escribe la bitácora. Si falla, no se abre.
@@ -119,11 +115,11 @@ export async function abrirClase(
       if (!coach) throw new UserFacingError('No encontramos a esa coach.');
       if (coach.kind !== 'instructora') throw new UserFacingError(`${coachShortName(coach.name)} no da clases: elige a una coach.`);
       const fin = new Date(inicio.getTime() + duracion * MIN);
-      // Primero lo de la coach (dice más que «alguien acaba de abrir…» cuando la que choca es suya).
-      if (await seEncima(tx, inicio, fin, { coachId: coach.id })) throw new UserFacingError(`${coachShortName(coach.name)} ya da otra clase a esa hora.`);
+      // Hay un solo salón: con esto basta, también si la que choca es de la misma coach. Dos personas que agregan a la misma
+      // hora con la coach del turno leen «Alguien acaba de agregar…» (spec del panel, 6.2).
       if (await seEncima(tx, inicio, fin)) {
         // Si con la duración del cuadro la hora estaba libre, lo que choca es la duración más larga que se pidió, no alguien
-        // que acaba de abrir (revisión de la 6b).
+        // que acaba de agregar (revisión de la 6b).
         const conLaDelCuadro = duracion <= comun || (await seEncima(tx, inicio, new Date(inicio.getTime() + comun * MIN)));
         throw conLaDelCuadro ? new UserFacingError(alguienAbrio(input.time), 'time') : new UserFacingError(YA_HAY_OTRA, 'durationMinutes');
       }

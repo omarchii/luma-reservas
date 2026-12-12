@@ -28,6 +28,11 @@ export type SheetProps = {
   onClickCapture?: (e: React.MouseEvent<HTMLDivElement>) => void;
   /** El ícono en su círculo arriba del título, D-33; con ícono el título va al centro (b1em, p1-linea.css:13-17). */
   icon?: ReactNode;
+  /**
+   * Sin la ✕ (DESIGN_RULES §6, «La ✕ solo donde no hay otra salida»): para la hoja que ya trae cómo salir sin decidir (un
+   * «No…», «Cancelar», «Ahora no»). Se sigue cerrando con Esc, tocando afuera y, en celular, bajándola con la manija.
+   */
+  sinCerrar?: boolean;
 };
 
 /**
@@ -36,7 +41,7 @@ export type SheetProps = {
  * no con cada toque de adentro (p5-v2.css:246-247). Con "Reducir movimiento" solo aparece.
  * Con `icon`, la forma de D-33: el ícono en su círculo blanco arriba y el título (y su línea) al centro.
  */
-export function Sheet({ open, onOpenChange, title, eyebrow, description, children, footer, className, initialFocus, finalFocus, onClickCapture, icon }: SheetProps) {
+export function Sheet({ open, onOpenChange, title, eyebrow, description, children, footer, className, initialFocus, finalFocus, onClickCapture, icon, sinCerrar = false }: SheetProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const drag = useSheetDrag({ onDismiss: () => onOpenChange(false) });
   // Si se abre o se cierra por otro lado, el arrastre de antes ya no cuenta.
@@ -44,6 +49,10 @@ export function Sheet({ open, onOpenChange, title, eyebrow, description, childre
   if (open !== prevOpen) {
     setPrevOpen(open);
     if (open) drag.clear();
+  } else if (open && drag.dismissed) {
+    // Se soltó abajo y quien la usa no la cerró (está guardando, o primero pregunta): regresa a su lugar. Si se cierra,
+    // `open` ya viene en false en este mismo dibujo y termina de bajar desde donde quedó.
+    drag.clear();
   }
 
   return (
@@ -84,11 +93,14 @@ export function Sheet({ open, onOpenChange, title, eyebrow, description, childre
             {/* Con ícono, la ✕ queda en su mismo lugar (los márgenes del encabezado) pero fuera del renglón: está a la altura
                 del ícono y el título, abajo, usa todo el ancho (libre-d.css:242). */}
             {/* Con cn: la base se hunde a .975 y el de ícono a .94; sin cn quedarían las dos y decidiría el orden del CSS. */}
-            <Dialog.Close aria-label="Cerrar" className={cn(buttonVariants({ variant: 'icono', size: 'icon' }), icon && 'absolute top-0 right-6 lg:top-8 lg:right-8')}>
-              <X className="size-5" aria-hidden />
-            </Dialog.Close>
+            {sinCerrar ? null : (
+              <Dialog.Close aria-label="Cerrar" className={cn(buttonVariants({ variant: 'icono', size: 'icon' }), icon && 'absolute top-0 right-6 lg:top-8 lg:right-8')}>
+                <X className="size-5" aria-hidden />
+              </Dialog.Close>
+            )}
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-1 pb-7 lg:px-8">{children}</div>
+          {/* Con los botones fijos (`CuerpoHojaD33`), el espacio de abajo lo ponen ellos: así quedan pegados a la orilla. */}
+          <div data-desplaza="" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-1 pb-7 has-[[data-botones=fijos]]:pb-0 lg:px-8">{children}</div>
           {footer ? (
             <div className="flex shrink-0 gap-2.5 border-t border-border bg-background px-6 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] *:flex-1 lg:justify-end lg:rounded-b-[1.5rem] lg:px-8 lg:pt-4 lg:pb-7 lg:*:flex-none">
               {footer}

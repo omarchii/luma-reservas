@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { AUTH_BOTON, AUTH_CAMPO, AUTH_FORMA, AUTH_LIGA } from '@/components/auth-layout';
 import { FieldMessage } from '@/components/kit/field-message';
 import { Notice } from '@/components/kit/notice';
@@ -35,8 +36,11 @@ export function SignInForm({ next }: { next: string }) {
   const passwordRef = useRef<HTMLInputElement>(null);
   const [wasBlocked, setWasBlocked] = useState(false);
 
-  // Si la sesión anterior se acabó sola, sus últimas alumnas abiertas no le quedan a quien entra ahora.
-  useEffect(() => olvidarUltimas(), []);
+  // Si la sesión anterior se acabó sola, sus últimas alumnas abiertas y sus avisos no le quedan a quien entra ahora.
+  useEffect(() => {
+    olvidarUltimas();
+    toast.dismiss();
+  }, []);
 
   // Cuenta regresiva del bloqueo. Al llegar a cero el aviso se va solo y se puede intentar otra vez.
   const blocked = left > 0;

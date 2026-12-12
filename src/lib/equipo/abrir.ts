@@ -31,7 +31,7 @@ export async function abrirClaseEquipo(db: Db, e: Equipo, input: { date: string;
       action: 'clase.abrir',
       entity: 'clase',
       entityId: cls.id,
-      summary: `Abrió una clase extra el ${cuando(cls)} con ${coachShortName(coach.name)}`,
+      summary: `Agregó una clase extra el ${cuando(cls)} con ${coachShortName(coach.name)}`,
     });
   });
 }

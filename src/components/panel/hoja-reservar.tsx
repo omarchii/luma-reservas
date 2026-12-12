@@ -2,9 +2,9 @@
 
 import { Bell, CalendarPlus, ChevronLeft, ChevronRight, Ticket, Users } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { startTransition, useCallback, useEffect, useRef, useState, useTransition, type ComponentProps } from 'react';
 import { toast } from 'sonner';
-import { cambiarPorAlumnaAction, claseAction, diaAction, reservarPorAlumnaAction } from '@/app/panel/clases/actions';
+import { cambiarPorAlumnaAction, claseAction, diaAction, quedanAction, reservarPorAlumnaAction } from '@/app/panel/clases/actions';
 import { Pista } from '@/components/kit/pista';
 import { BoletoClase } from '@/components/panel/boleto-clase';
 import { BuscarAlumnaPaso, type AlumnaElegida } from '@/components/panel/buscar-alumna';
@@ -20,9 +20,12 @@ import { dayLabelShort, laHora, studioDate } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { ENTRADAS_ALUMNAS, type EntradasDeAlumnas } from '@/lib/panel/entradas-alumnas';
 import { lugaresDeClase } from '@/lib/panel/lugares';
+import { deLaBusqueda, loQueSeSabe, porPedir, textoQuedan, textoUsa } from '@/lib/panel/quedan';
+import { dejarDeReleer, releerAlIrse } from '@/lib/panel/releer-con-red';
 import {
   YA_CANCELADA,
   clasesParaReservar,
+  dejaViejo,
   diaDeLaClase,
   esSuClase,
   laQueSiQuedo,
@@ -129,7 +132,7 @@ export function avisarHecho(r: { bookingId: string; reformerNumber: number }, p:
 }
 
 /** La hoja de reservar por una alumna (bloque 1, p7 y p8). En celular sube; en computadora, cuadro sobre el día. */
-export function HojaReservar({ open, onOpenChange, ...p }: Comun & { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function HojaReservar({ open, onOpenChange, finalFocus, ...p }: Comun & Pick<ComponentProps<typeof HojaD33>, 'open' | 'onOpenChange' | 'finalFocus'>) {
   // Siempre montados (mientras la hoja baja se queda lo que había); cada vez que se abre, desde el principio.
   const [vez, setVez] = useState(0);
   const [antes, setAntes] = useState(open);
@@ -138,13 +141,14 @@ export function HojaReservar({ open, onOpenChange, ...p }: Comun & { open: boole
     if (open) setVez((v) => v + 1);
   }
   return (
-    <HojaD33 open={open} onOpenChange={onOpenChange} icono={<CalendarPlus />} titulo={p.cambiar ? 'Cambiarla de clase' : 'Reservar por una alumna'} botones={null}>
+    <HojaD33 open={open} onOpenChange={onOpenChange} finalFocus={finalFocus} icono={<CalendarPlus />} titulo={p.cambiar ? 'Cambiarla de clase' : 'Reservar por una alumna'} botones={null}>
       <PasosReservar key={vez} {...p} cerrar={() => onOpenChange(false)} />
     </HojaD33>
   );
 }
 
 const ICONO = <CalendarPlus />;
+const TOPE_AL_CERRAR = 1_500;
 
 /** Los pasos, dentro de una `HojaD33` ya abierta (también los usa «Cambiarla» de Alumnas). */
 export function PasosReservar({
@@ -172,6 +176,14 @@ export function PasosReservar({
   const [hoy] = useState(() => studioDate(new Date()));
   const clases = useLectura(paso === 'clase' ? `${diaElegido}|${intento}` : null, () => diaAction(diaElegido));
   const lista = clases?.tipo === 'lista' ? clasesParaReservar(clases.datos) : null;
+  // Cuántas clases le quedan para ese día. Al cambiarla no se dice: no usa otra. Si llegó de la búsqueda, ya lo trae; desde la
+  // ficha, o si luego cambió el día, se pide.
+  const fecha = cual?.localDate ?? diaElegido;
+  const [buscado, setBuscado] = useState(() => deLaBusqueda(null));
+  const { trae, clave } = loQueSeSabe({ quien, buscado, fecha, paso, cambiar: !!cambiar });
+  const leQuedan = useLectura(clave, () => quedanAction({ ids: [quien!.id], fecha }));
+  const quedan = trae ?? (quien && leQuedan?.tipo === 'lista' ? leQuedan.datos[quien.id] : undefined);
+  const usa = quedan ? textoUsa(quedan) : null;
   const puedeVender = permisos.has('paquetes.vender') || permisos.has('paquetes.cortesia');
   const puedeAlta = permisos.has('alumnas.alta');
 
@@ -179,12 +191,22 @@ export function PasosReservar({
   // vuelve a cerrar (podría ser ya otra).
   const abierta = useHojaAbierta();
   const aLaVista = useRef(true);
+  const refrescar = useRef(() => {});
+  // Un intento dejó viejo lo de atrás (`dejaViejo`): al irse la hoja, o estos pasos, se vuelve a leer en cuanto haya red.
+  const porReleer = useRef(false);
+  const releerLoDeAtras = useCallback(() => {
+    if (!porReleer.current) return;
+    porReleer.current = false;
+    releerAlIrse(() => refrescar.current());
+  }, []);
   useEffect(() => {
     aLaVista.current = abierta;
+    // Al cerrarse la hoja o al quitarse estos pasos (en «Cambiarla», sin que la hoja se cierre).
     return () => {
       aLaVista.current = false;
+      releerLoDeAtras();
     };
-  }, [abierta]);
+  }, [abierta, releerLoDeAtras]);
 
   // El foco, al cambiar de paso: lo que se tocó ya no está. Va al grupo del paso, que se llama como su título (el paso de
   // buscar lo pone él solo en su campo; lo que pone Alumnas, donde lo necesite). `vuelta`: mismo paso, pero se apagó o se
@@ -207,6 +229,7 @@ export function PasosReservar({
 
   const trasAlumna = (a: AlumnaElegida) => {
     setQuien(a);
+    setBuscado(deLaBusqueda(a.quedan ? fecha : null));
     setError(null);
     setPaso(pasoTrasClase(cual));
   };
@@ -223,6 +246,7 @@ export function PasosReservar({
     setDeLaLista(false);
     setLugar(null);
     setError(null);
+    setBuscado(porPedir);
     setPaso('clase');
   };
 
@@ -232,7 +256,6 @@ export function PasosReservar({
   const perdidos = useRef<Intento[]>([]);
   // Lo de atrás, al día: cuando se guardó antes y aquella respuesta (que traía la página nueva) no llegó.
   const [huboIntento, setHuboIntento] = useState(false);
-  const refrescar = useRef(() => {});
   const reservar = () => {
     if (!quien || !cual || !lugar || numero === null || ocupada.current) return;
     ocupada.current = true;
@@ -246,18 +269,31 @@ export function PasosReservar({
         // Con `cambiar.alCambiar`, no avisa: le pasa la reserva nueva a quien la cambió (cambio aceptado 25).
         avisarHecho(g.data, { nombre: quien.name, time: cual.time, cambiar });
         if (g.recuperada) refrescar.current();
+        porReleer.current = false;
+        dejarDeReleer();
         alTerminar?.();
-        if (aLaVista.current) cerrar();
+        if (aLaVista.current) {
+          // Dentro de la transición: la hoja se va cuando la lista de atrás ya llegó, y el foco regresa a lo que quedó. Si
+          // tarda, se va de todos modos.
+          startTransition(cerrar);
+          setTimeout(() => aLaVista.current && cerrar(), TOPE_AL_CERRAR);
+        }
         return;
       }
       ocupada.current = false;
       // Lo que se iba a cambiar ya no está en pie: la pantalla de atrás quedó vieja (por ejemplo, se cerró la hoja tras un corte).
-      if (g.tipo === 'en-otra' || (g.tipo === 'fallo' && cambiar && g.message === YA_CANCELADA)) refrescar.current();
+      if (g.tipo === 'en-otra' || (g.tipo === 'fallo' && cambiar && g.message === YA_CANCELADA)) {
+        refrescar.current();
+        porReleer.current = false;
+      } else if (dejaViejo(g)) porReleer.current = true;
       const enOtra = g.tipo === 'en-otra' ? textoQuedoEnOtra(g, hoy) : null;
       if (!aLaVista.current) {
         toast.error(textoNoQuedo(!!cambiar, quien.name, g.tipo === 'fallo' ? g.message : enOtra));
+        releerLoDeAtras();
         return;
       }
+      // Pudo guardarse, o ya no le quedan: lo que se sabía de su paquete ya no vale.
+      setBuscado(porPedir);
       if (g.tipo === 'en-otra') {
         // Se dice cuál se guardó y ya no se puede repetir con la reserva de antes: solo cerrar.
         setPaso('ya-cambiada');
@@ -319,7 +355,7 @@ export function PasosReservar({
   const ella = quien ? <FilaAlumna a={quien} /> : null;
   // «Cambiar», si no es la que ya traía la hoja (la de la ficha) ni se le está cambiando su clase. Mientras guarda no se
   // cambia de alumna ni de lugar: lo que conteste el servidor es de lo que se mandó.
-  const ellaConCambiar = quien ? <FilaAlumna a={quien} alCambiar={cambiar || quien.id === alumna?.id ? undefined : otraAlumna} apagado={guardando} /> : null;
+  const ellaConCambiar = quien ? <FilaAlumna a={quien} detalle={quedan && textoQuedan(quedan)} alCambiar={cambiar || quien.id === alumna?.id ? undefined : otraAlumna} apagado={guardando} /> : null;
   // Con `dias`, el alto fijo: al cambiar de día cambia la lista, y las flechas no deben moverse bajo el dedo.
   const conDias = !!dias && dias.length > 1;
 
@@ -331,6 +367,7 @@ export function PasosReservar({
         <CuerpoHojaD33 boleto={boleto} botones={null}>
           <BuscarAlumnaPaso
             alElegir={trasAlumna}
+            fecha={fecha}
             pie={AlumnaNueva && puedeAlta ? <FilaNueva alTocar={() => setAparte('nueva')} /> : undefined}
           />
         </CuerpoHojaD33>
@@ -362,7 +399,7 @@ export function PasosReservar({
                       disabled={suya !== null}
                       onClick={() => (setCual(c), setDeLaLista(true), setLugar(null), setError(null), setPaso(pasoTrasClase(c)))}
                       className={cn(
-                        'w-full rounded-[1.5rem] text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
+                        'w-full rounded-[1.5rem] text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ink',
                         suya
                           ? 'cursor-default *:data-boleto:bg-transparent *:data-boleto:shadow-line-ring [&_.font-heading]:opacity-45'
                           : 'motion-safe:transition-transform motion-safe:duration-250 motion-safe:ease-ui motion-safe:active:scale-[.98] motion-safe:lg:hover:-translate-y-0.5',
@@ -403,7 +440,18 @@ export function PasosReservar({
       ) : cual && quien ? (
         <CuerpoHojaD33
           boleto={boleto}
-          apoyo={[<Pie key="aviso" icono={<Bell />}>Le avisamos a {quien.name} en su app y por correo.</Pie>]}
+          apoyo={[
+            ...(usa
+              ? [
+                  <Pie key="usa" icono={<Ticket />}>
+                    {usa}
+                  </Pie>,
+                ]
+              : []),
+            <Pie key="aviso" icono={<Bell />}>
+              Le avisamos a {quien.name} en su app y por correo.
+            </Pie>,
+          ]}
           error={error}
           botones={
             <BotonesHoja

@@ -4,7 +4,8 @@ import type { ClaseDeLaSemana } from '@/lib/equipo/semana';
 /*
  * Los lugares de una clase como los pinta la figura (spec 6.1). Puro: lo usan el día, la semana, las hojas y las
  * pruebas. En una clase que ya terminó, «llegó» son todas las reservas menos las faltas (decisión 10): marcadas
- * «Llegó», cerradas por el reloj como tomadas o sin marcar. Las canceladas no están en `lugares`.
+ * «Llegó», cerradas por el reloj como tomadas o sin marcar. Solo en una clase de hoy a la que le falta la lista (`sinLista`)
+ * cuentan nada más las marcadas (decisión del usuario, 2026-12-11). Las canceladas no están en `lugares`.
  */
 
 export type EstadoLugar = 'libre' | 'ocupado' | 'elegido' | 'apartado' | 'llego' | 'falto';
@@ -28,9 +29,20 @@ export const TEXTO_LUGAR: Record<EstadoLugar, string> = {
   falto: 'faltó',
 };
 
+/**
+ * A una clase le falta la lista: alguna de sus reservas sigue sin marcar, aunque el reloj ya la haya cerrado. Sin reservas, no.
+ * Es la regla de «Pasa lista de las 9:00 AM» en el Inicio.
+ */
+export const faltaLista = (c: Pick<ClaseEquipo, 'lugares'>) => c.lugares.some((l) => l.reserva !== null && l.reserva.attendance === null);
+
+/** Una clase de hoy que ya terminó y aún no tiene su lista completa: no dice cuántas llegaron. La de un día pasado, sí. */
+export const sinLista = (c: Pick<ClaseEquipo, 'lugares' | 'terminada'>, esHoy: boolean) => esHoy && c.terminada && faltaLista(c);
+
 const falto = (r: ReservaEquipo) => r.attendance === 'falta' || r.status === 'falta';
 
-export function lugaresDeClase(clase: Pick<ClaseEquipo, 'lugares' | 'terminada'>, elegido: string | null = null): Lugar[] {
+/** `esHoy`, donde se pinte una clase que pudo terminar hoy: sin su lista completa, quien no tiene marca va como ocupado. */
+export function lugaresDeClase(clase: Pick<ClaseEquipo, 'lugares' | 'terminada'>, elegido: string | null = null, esHoy = false): Lugar[] {
+  const todasLlegaron = clase.terminada && !sinLista(clase, esHoy);
   return [...clase.lugares]
     .sort((a, b) => a.reformer.number - b.reformer.number)
     .map((l) => {
@@ -38,7 +50,7 @@ export function lugaresDeClase(clase: Pick<ClaseEquipo, 'lugares' | 'terminada'>
       const estado: EstadoLugar = r
         ? falto(r)
           ? 'falto'
-          : r.attendance === 'llego' || clase.terminada
+          : r.attendance === 'llego' || todasLlegaron
             ? 'llego'
             : 'ocupado'
         : l.apartado
@@ -50,13 +62,14 @@ export function lugaresDeClase(clase: Pick<ClaseEquipo, 'lugares' | 'terminada'>
     });
 }
 
-/** La semana no trae alumnas, solo cuántos: primero los que llegaron, luego los que faltaron, luego los libres. */
-export function lugaresDeSemana(c: Pick<ClaseDeLaSemana, 'ocupados' | 'cupo' | 'faltaron' | 'terminada'>): Lugar[] {
+/** La semana no trae alumnas, solo cuántos: primero los que llegaron, luego los que siguen sin marca, los que faltaron y los libres. */
+export function lugaresDeSemana(c: Pick<ClaseDeLaSemana, 'ocupados' | 'cupo' | 'faltaron' | 'terminada' | 'sinMarcar'>): Lugar[] {
   const total = Math.max(c.cupo, c.ocupados);
   const faltas = c.terminada ? Math.min(c.faltaron ?? 0, c.ocupados) : 0;
   const vinieron = c.ocupados - faltas;
+  const marcadas = c.terminada ? vinieron - (c.sinMarcar ?? 0) : 0;
   return Array.from({ length: total }, (_, i) => {
-    const estado: EstadoLugar = i < vinieron ? (c.terminada ? 'llego' : 'ocupado') : i < c.ocupados ? 'falto' : 'libre';
+    const estado: EstadoLugar = i < marcadas ? 'llego' : i < vinieron ? 'ocupado' : i < c.ocupados ? 'falto' : 'libre';
     return { numero: i + 1, etiqueta: `Lugar ${i + 1}`, estado, reformerId: null, reservaId: null, alumna: null };
   });
 }

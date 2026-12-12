@@ -1,5 +1,5 @@
 import { asc, eq, inArray } from 'drizzle-orm';
-import type { Db, Tx } from '@/db';
+import type { Db, DbOrTx, Tx } from '@/db';
 import { classSession, teamMember } from '@/db/schema';
 import { avisarCoach } from '@/lib/equipo/avisos-coach';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
@@ -26,6 +26,15 @@ import { isRealDate, laHora, studioDate, studioTime } from './time';
 const MIN = 60_000;
 /** Cuántas se abrieron, cuántas no porque a esa hora ya hay otra clase y cuántas no porque su coach ya no da clases. */
 export type Reabiertas = { reabiertas: number; ocupadas: number; sinCoach: number };
+/** Quien ya no da clases: la quitaron del equipo o ya no es instructora. */
+const yaNoDaClases = (x: { removedAt: Date | null; kind: string }) => x.removedAt !== null || x.kind !== 'instructora';
+/** De esas fichas, las que ya no dan clases: sus clases cerradas no se vuelven a abrir. Para que la pantalla no las ofrezca. */
+export async function coachesQueYaNoDan(db: DbOrTx, ids: readonly string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const fichas = await db.select({ id: teamMember.id, removedAt: teamMember.removedAt, kind: teamMember.kind }).from(teamMember).where(inArray(teamMember.id, [...new Set(ids)]));
+  return new Set(fichas.filter(yaNoDaClases).map((x) => x.id));
+}
+
 /** Qué cierres abre cada parte: el día, los tres; la mañana, lo de la mañana de un cierre del día o de la mañana; igual la tarde. */
 const ABRE: Record<ParteDelDia, readonly CancelOrigen[]> = { dia: ['dia', 'manana', 'tarde'], manana: ['dia', 'manana'], tarde: ['dia', 'tarde'] };
 const NADA_QUE_ABRIR: Record<ParteDelDia, string> = {
@@ -72,8 +81,7 @@ export async function reabrir(
         .where(inArray(teamMember.id, [...new Set(clases.map((c) => c.coachId))]))
         .orderBy(asc(teamMember.id))
         .for('share');
-      // Quien ya no da clases: la quitaron del equipo o ya no es instructora.
-      const fuera = new Map(coaches.filter((x) => x.removedAt !== null || x.kind !== 'instructora').map((x) => [x.id, x]));
+      const fuera = new Map(coaches.filter(yaNoDaClases).map((x) => [x.id, x]));
       const sinCoach = clases.filter((c) => fuera.has(c.coachId));
       if (sinCoach.length === clases.length) {
         const c = sinCoach[0];

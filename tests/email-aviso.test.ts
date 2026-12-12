@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SEED_SETTINGS } from '@/lib/content/seed-data';
+import { notices } from '@/lib/booking/notices';
 import { footerFrom } from '@/lib/email/footer';
 import { noticeEmail } from '@/lib/email/templates';
 
@@ -28,6 +29,17 @@ describe('el correo de un aviso', () => {
 
   it('dice por qué lo recibe y dónde se apaga', () => {
     expect(m.text).toContain('Tu cuenta › Avisos');
+  });
+
+  it('«El estudio canceló tu clase» con el mensaje del equipo: escapado en el HTML, en un renglón y tal cual en el texto', () => {
+    const aviso = notices.claseCancelada('b1', { when: 'Mié 25 nov · 6:00 PM', time: '6:00 PM', coach: 'Gaby' }, 'Se fue la <b>luz</b> & el agua.\n<a href="https://otro.mx">Una disculpa</a>');
+    const c = noticeEmail({ title: aviso.title, body: aviso.body, url: 'https://reservas.lumapilates.mx/mis-clases', button: 'Ver mis clases', footer, assetsBase: 'x' });
+    const escrito = 'Mensaje del estudio: Se fue la &lt;b&gt;luz&lt;/b&gt; &amp; el agua. &lt;a href=&quot;https://otro.mx&quot;&gt;Una disculpa&lt;/a&gt;';
+    // En la vista previa (el renglón que enseña el buzón) y en el cuerpo.
+    expect(c.html.split(escrito)).toHaveLength(3);
+    expect(c.html).not.toContain('<b>luz');
+    expect(c.html).not.toContain('href="https://otro.mx"');
+    expect(c.text).toContain('La clase regresó a tu paquete. Mensaje del estudio: Se fue la <b>luz</b> & el agua. <a');
   });
 
   it('sin texto, la vista previa es el título', () => {

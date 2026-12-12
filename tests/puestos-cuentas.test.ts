@@ -62,7 +62,7 @@ describe('«Su puesto» (cambiarPuesto)', () => {
     const vero = await makeMember(db, { name: 'Vero', role: 'recepcion', permissions: ['clases.ver_todas', 'web.publicar'] });
     const redes = await makePuesto(db, { nombre: 'Redes', permisos: ['estudio.ver', 'galeria.editar'] });
 
-    const r = await cambiarPuesto(db, gerencia, { userId: vero.id, puesto: redes });
+    const r = await cambiarPuesto(db, gerencia, { userId: vero.id, puesto: redes, visto: 'recepcion' });
     expect(r).toMatchObject({ nombre: 'Vero', puesto: 'Redes', cambios: 4 });
     expect(r.antes.permisos).toEqual(sortByCatalog(['clases.ver_todas', 'web.publicar']));
     expect(r.ahora.permisos).toEqual(sortByCatalog(['estudio.ver', 'galeria.editar']));
@@ -79,7 +79,7 @@ describe('«Su puesto» (cambiarPuesto)', () => {
     const paola = await makeMember(db, { name: 'Paola', role: 'recepcion', permissions: ['web.publicar'] });
     await db.update(user).set({ role: null }).where(eq(user.id, paola.id));
     await plantilla('recepcion', ['clases.ver_todas']);
-    const r = await cambiarPuesto(db, gerencia, { userId: paola.id, puesto: 'recepcion' });
+    const r = await cambiarPuesto(db, gerencia, { userId: paola.id, puesto: 'recepcion', visto: null });
     expect(r).toMatchObject({ puesto: 'Recepción', antes: { permisos: ['web.publicar'] }, ahora: { permisos: ['clases.ver_todas'] } });
     expect(await rolDe(paola.id)).toBe('recepcion');
     expect(await permisosDe(paola.id)).toEqual(['clases.ver_todas']);
@@ -88,7 +88,7 @@ describe('«Su puesto» (cambiarPuesto)', () => {
   it('una cuenta sin puesto con «Manejar las cuentas» guardado no contaba: darle Coach no la frena, aunque nadie más las maneje', async () => {
     const soporte = await makeMember(db, { name: 'Soporte', support: true });
     const bety = await makeMember(db, { name: 'Bety', role: null, permissions: ['cuentas.gestionar', 'clases.ver_todas'] });
-    const r = await cambiarPuesto(db, soporte, { userId: bety.id, puesto: 'coach' });
+    const r = await cambiarPuesto(db, soporte, { userId: bety.id, puesto: 'coach', visto: null });
     expect(r).toMatchObject({ nombre: 'Bety', puesto: 'Coach' });
     expect(await rolDe(bety.id)).toBe('coach');
     expect(await permisosDe(bety.id)).toEqual([...(await getRoleTemplate(db, 'coach'))].sort());
@@ -98,7 +98,7 @@ describe('«Su puesto» (cambiarPuesto)', () => {
   it('una cuenta desactivada sin puesto: el puesto nuevo, con solo su plantilla, y al volver a activarla no trae nada de antes', async () => {
     const gerencia = await makeMember(db, { name: 'Ximena' });
     const bety = await makeMember(db, { name: 'Bety', role: null, active: false, permissions: ['cuentas.gestionar', 'web.publicar'] });
-    await cambiarPuesto(db, gerencia, { userId: bety.id, puesto: 'coach' });
+    await cambiarPuesto(db, gerencia, { userId: bety.id, puesto: 'coach', visto: null });
     expect(await activaDe(bety.id)).toBe(false);
     await setMemberActive(db, gerencia, bety.id, true);
     expect((await getMember(db, bety.id))?.permissions.slice().sort()).toEqual([...(await getRoleTemplate(db, 'coach'))].sort());
@@ -107,24 +107,42 @@ describe('«Su puesto» (cambiarPuesto)', () => {
   it('un puesto que ya no existe: «Ese puesto ya no existe. Elige otro.» y no cambia nada', async () => {
     const gerencia = await makeMember(db, { name: 'Ximena' });
     const vero = await makeMember(db, { name: 'Vero', role: 'recepcion', permissions: ['web.publicar'] });
-    expect(await mensaje(cambiarPuesto(db, gerencia, { userId: vero.id, puesto: NO_EXISTE }))).toBe(PUESTO_YA_NO_EXISTE_ELIGE);
+    expect(await mensaje(cambiarPuesto(db, gerencia, { userId: vero.id, puesto: NO_EXISTE, visto: 'recepcion' }))).toBe(PUESTO_YA_NO_EXISTE_ELIGE);
     expect(await rolDe(vero.id)).toBe('recepcion');
     expect(await permisosDe(vero.id)).toEqual(['web.publicar']);
     expect(await db.select().from(auditLog)).toEqual([]);
+  });
+
+  it('si otra persona le cambió el puesto mientras lo veía: lo dice, con el de ahora, y no lo pisa', async () => {
+    const gerencia = await makeMember(db, { name: 'Ximena' });
+    const otra = await makeMember(db, { name: 'Valeria' });
+    const vero = await makeMember(db, { name: 'Vero', role: 'recepcion', permissions: ['web.publicar'] });
+    const redes = await makePuesto(db, { nombre: 'Redes', permisos: ['estudio.ver'] });
+    await cambiarPuesto(db, otra, { userId: vero.id, puesto: redes, visto: 'recepcion' });
+    // También si lo que se ve es «sin puesto», y aunque el que se pide sea el que ya tiene.
+    for (const [puesto, visto] of [['coach', 'recepcion'], ['coach', null], [redes, 'recepcion']] as const) {
+      await expect(cambiarPuesto(db, gerencia, { userId: vero.id, puesto, visto })).rejects.toMatchObject({ code: 'conflict', message: 'Alguien cambió esto mientras lo veías.', actual: { puesto: redes } });
+    }
+    expect(await rolDe(vero.id)).toBe(redes);
+    expect(await permisosDe(vero.id)).toEqual(['estudio.ver']);
+    expect(await db.select().from(auditLog).where(eq(auditLog.action, 'cuenta.puesto'))).toHaveLength(1);
+    // Ya con lo de ahora a la vista, sí.
+    await cambiarPuesto(db, gerencia, { userId: vero.id, puesto: 'coach', visto: redes });
+    expect(await rolDe(vero.id)).toBe('coach');
   });
 
   it('a sí misma no se quita «Manejar las cuentas del equipo»: lo dice y no guarda nada (duda 4)', async () => {
     const gerencia = await makeMember(db, { name: 'Ximena' });
     await makeMember(db, { name: 'Valeria' }); // otra que maneja las cuentas: no es la regla de la última
     const suyos = await permisosDe(gerencia.id);
-    expect(await mensaje(cambiarPuesto(db, gerencia, { userId: gerencia.id, puesto: 'coach' }))).toBe(NO_TE_LO_QUITES);
+    expect(await mensaje(cambiarPuesto(db, gerencia, { userId: gerencia.id, puesto: 'coach', visto: 'duena' }))).toBe(NO_TE_LO_QUITES);
     expect(await rolDe(gerencia.id)).toBe('duena');
     expect(await permisosDe(gerencia.id)).toEqual(suyos);
     // El mismo texto que el interruptor de su cuenta.
     expect(await mensaje(setUserPermission(db, gerencia, gerencia.id, 'cuentas.gestionar', false))).toBe(NO_TE_LO_QUITES);
     // A un puesto que sí lo trae, se puede.
     const jefa = await makePuesto(db, { nombre: 'Jefa de piso', permisos: ['cuentas.gestionar', 'clases.ver_todas'] });
-    await cambiarPuesto(db, gerencia, { userId: gerencia.id, puesto: jefa });
+    await cambiarPuesto(db, gerencia, { userId: gerencia.id, puesto: jefa, visto: 'duena' });
     expect(await rolDe(gerencia.id)).toBe(jefa);
     expect(await permisosDe(gerencia.id)).toEqual(['clases.ver_todas', 'cuentas.gestionar']);
   });
@@ -133,7 +151,7 @@ describe('«Su puesto» (cambiarPuesto)', () => {
     const soporte = await makeMember(db, { name: 'Soporte', support: true });
     const ana = await makeMember(db, { name: 'Ana' });
     const suyos = await permisosDe(ana.id);
-    expect(await mensaje(cambiarPuesto(db, soporte, { userId: ana.id, puesto: 'coach' }))).toBe(ULTIMA);
+    expect(await mensaje(cambiarPuesto(db, soporte, { userId: ana.id, puesto: 'coach', visto: 'duena' }))).toBe(ULTIMA);
     expect(await rolDe(ana.id)).toBe('duena');
     expect(await permisosDe(ana.id)).toEqual(suyos);
   });
@@ -141,22 +159,22 @@ describe('«Su puesto» (cambiarPuesto)', () => {
   it('a Soporte no la toca, ni a quien no existe; pide «Manejar las cuentas», también si se lo quitaron', async () => {
     const gerencia = await makeMember(db, { name: 'Ximena' });
     const soporte = await makeMember(db, { name: 'Soporte', support: true });
-    expect(await mensaje(cambiarPuesto(db, gerencia, { userId: soporte.id, puesto: 'coach' }))).toBe(NO_ESTA);
-    expect(await mensaje(cambiarPuesto(db, gerencia, { userId: 'no-existe', puesto: 'coach' }))).toBe(NO_ESTA);
+    expect(await mensaje(cambiarPuesto(db, gerencia, { userId: soporte.id, puesto: 'coach', visto: 'duena' }))).toBe(NO_ESTA);
+    expect(await mensaje(cambiarPuesto(db, gerencia, { userId: 'no-existe', puesto: 'coach', visto: 'duena' }))).toBe(NO_ESTA);
     expect(await rolDe(soporte.id)).toBe('duena');
     const mary = await makeMember(db, { name: 'Mary', role: 'recepcion' });
-    expect(await mensaje(cambiarPuesto(db, mary, { userId: mary.id, puesto: 'duena' }))).toBe(SIN_PERMISO);
+    expect(await mensaje(cambiarPuesto(db, mary, { userId: mary.id, puesto: 'duena', visto: 'recepcion' }))).toBe(SIN_PERMISO);
     const otra = await makeMember(db, { name: 'Valeria' });
     await setUserPermission(db, otra, gerencia.id, 'cuentas.gestionar', false);
     // Su sesión todavía dice que puede; la base, no.
-    expect(await mensaje(cambiarPuesto(db, gerencia, { userId: mary.id, puesto: 'duena' }))).toBe(SIN_PERMISO);
+    expect(await mensaje(cambiarPuesto(db, gerencia, { userId: mary.id, puesto: 'duena', visto: 'recepcion' }))).toBe(SIN_PERMISO);
     expect(await rolDe(mary.id)).toBe('recepcion');
   });
 
   it('al mismo puesto y sin nada distinto, no cambia nada ni deja bitácora', async () => {
     const gerencia = await makeMember(db, { name: 'Ximena' });
     const vero = await makeMember(db, { name: 'Vero', role: 'recepcion', permissions: await getRoleTemplate(db, 'recepcion') });
-    const r = await cambiarPuesto(db, gerencia, { userId: vero.id, puesto: 'recepcion' });
+    const r = await cambiarPuesto(db, gerencia, { userId: vero.id, puesto: 'recepcion', visto: 'recepcion' });
     expect(r.cambios).toBe(0);
     expect(r.antes).toEqual(r.ahora);
     expect(await db.select().from(auditLog)).toEqual([]);

@@ -114,6 +114,19 @@ describe('reservar por una alumna', () => {
   });
 });
 
+describe('si se corta la respuesta y se vuelve a tocar «Reservar» (B9)', () => {
+  it('la segunda vez no reserva otra, aunque pida otro lugar: una reserva y una sola clase usada', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const [uno, dos] = studio.reformers;
+    const { bookingId } = await reservarPorAlumna(db, recepcion, { studentId: ana, classId: cls, reformerId: uno.id }, NOW);
+    for (const reformerId of [uno.id, dos.id]) {
+      await expect(reservarPorAlumna(db, recepcion, { studentId: ana, classId: cls, reformerId }, NOW)).rejects.toThrow('Ya tiene lugar en esta clase.');
+    }
+    expect((await db.select().from(booking)).map((b) => [b.id, b.reformerId])).toEqual([[bookingId, uno.id]]);
+    expect((await db.select().from(creditMovement)).filter((m) => m.reason === 'reserva').map((m) => m.delta)).toEqual([-1]);
+  });
+});
+
 describe('con la reserva o la alumna equivocada', () => {
   const estado = async (id: string) => (await db.select({ s: booking.status }).from(booking).where(eq(booking.id, id)))[0].s;
 
@@ -155,6 +168,16 @@ describe('la búsqueda', () => {
     await db.update(student).set({ email: 'ana.luz@correo.mx', lastName: 'Peña' }).where(eq(student.id, ana));
     expect((await buscarAlumnas(db, recepcion, 'luz@CORREO')).map((a) => a.id)).toEqual([ana]);
     expect((await buscarAlumnas(db, recepcion, 'pena')).map((a) => a.id)).toEqual([ana]);
+  });
+
+  it('su correo y su teléfono, solo a quien tiene «Ver las alumnas»; buscar por ellos la encuentra igual (el usuario, 2026-12-09)', async () => {
+    await db.update(student).set({ email: 'ana.luz@correo.mx', phone: '+52 998 214 5530' }).where(eq(student.id, ana));
+    const soloReserva = await makeEquipo(db, 'recepcion', { permissions: ['reservas.alumnas'] });
+    const veAlumnas = await makeEquipo(db, 'recepcion', { permissions: ['reservas.alumnas', 'alumnas.ver'] });
+    for (const q of ['ana', 'perez', 'luz@correo', '998 214 5530', '2145530']) {
+      expect(await buscarAlumnas(db, soloReserva, q), q).toEqual([{ id: ana, name: 'Ana', lastName: 'Pérez', email: null, phone: null }]);
+      expect(await buscarAlumnas(db, veAlumnas, q), q).toEqual([{ id: ana, name: 'Ana', lastName: 'Pérez', email: 'ana.luz@correo.mx', phone: '+52 998 214 5530' }]);
+    }
   });
 });
 

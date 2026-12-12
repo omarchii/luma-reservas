@@ -47,7 +47,7 @@ describe('«Su puesto» y el alta, a la vez', () => {
     const bety = await makeMember(ctx.db, { name: 'Bety' });
     const r = await overlap<Regreso>(
       holdCuentas,
-      [() => cambiarPuesto(ctx.db, ana, { userId: bety.id, puesto: 'coach' }), () => cambiarPuesto(ctx.db, bety, { userId: ana.id, puesto: 'coach' })],
+      [() => cambiarPuesto(ctx.db, ana, { userId: bety.id, puesto: 'coach', visto: 'duena' }), () => cambiarPuesto(ctx.db, bety, { userId: ana.id, puesto: 'coach', visto: 'duena' })],
       { inOrder: true },
     );
     expect(r[0].status).toBe('fulfilled');
@@ -60,7 +60,7 @@ describe('«Su puesto» y el alta, a la vez', () => {
   it('«Su puesto» con un puesto que otra persona quita a la vez: espera y dice que ya no existe, sin tocar nada', async () => {
     const redes = await makePuesto(ctx.db, { nombre: 'Redes', permisos: ['estudio.ver'] });
     const vero = await makeMember(ctx.db, { name: 'Vero', role: 'recepcion', permissions: ['web.publicar'] });
-    const r = await overlap(quitaElPuesto(redes), [() => cambiarPuesto(ctx.db, gerencia, { userId: vero.id, puesto: redes })]);
+    const r = await overlap(quitaElPuesto(redes), [() => cambiarPuesto(ctx.db, gerencia, { userId: vero.id, puesto: redes, visto: 'recepcion' })]);
     expect(motivo(r[0])).toBe(PUESTO_YA_NO_EXISTE_ELIGE);
     expect(await rolDe(vero.id)).toBe('recepcion');
     expect([...(await permisosGuardados(ctx.db, vero.id))]).toEqual(['web.publicar']);
@@ -112,7 +112,7 @@ describe('«Su puesto» y el alta, a la vez', () => {
       // La fila de Sofi, ocupada: «Su puesto» ya tomó el puesto (KEY SHARE) y se queda esperando para cambiarla.
       (tx) => tx.select({ id: user.id }).from(user).where(eq(user.id, sofi.id)).for('update'),
       [
-        () => cambiarPuesto(ctx.db, gerencia, { userId: sofi.id, puesto: fotos }),
+        () => cambiarPuesto(ctx.db, gerencia, { userId: sofi.id, puesto: fotos, visto: 'coach' }),
         async () => {
           await ctx.db.delete(puesto).where(eq(puesto.clave, fotos));
         },

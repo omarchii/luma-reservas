@@ -6,7 +6,7 @@ import { loadMovimientos } from '@/lib/alumna/movimientos';
 import { deliverableUntil } from '@/lib/avisos/vigencia';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
-import { cancelClass, closeDay } from '@/lib/booking/class-cancel';
+import { cancelClass, cancelClassInTx, closeDay } from '@/lib/booking/class-cancel';
 import { closeFinishedClasses } from '@/lib/booking/clock';
 import { NoCreditError, balanceOf } from '@/lib/booking/core';
 import { notices } from '@/lib/booking/notices';
@@ -45,7 +45,7 @@ describe('el estudio cancela una clase', () => {
     const avisos = await avisosDe('clase_cancelada');
     expect(avisos).toHaveLength(5);
     expect(avisos.map((n) => n.studentId).sort()).toEqual(llena.map((l) => l.studentId).sort());
-    expect(avisos[0]).toMatchObject({ title: 'El estudio canceló tu clase', body: 'Mié 25 nov · 6:00 PM con Gaby. La clase regresó a tu paquete.' });
+    expect(avisos[0]).toMatchObject({ title: 'El estudio canceló tu clase', body: 'Mié 25 nov · 6:00 PM con Gaby. La clase regresó a tu paquete. Mensaje del estudio: La coach se enfermó' });
     const [e] = await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, w.entryId));
     expect(e.status).toBe('vencida');
     // Cada reserva deja su movimiento de clase cancelada.
@@ -110,7 +110,7 @@ describe('el estudio cancela una clase', () => {
     await cancelBooking(db, alumna(vero), { studentId: vero, bookingId: b.bookingId, expected: 'tarde' }, at('2026-11-25', '14:00'));
     const otra = await makeClass(db, studio, '2026-11-25', '19:00');
     await expect(book(db, alumna(vero), { studentId: vero, classId: otra }, at('2026-11-25', '14:30'))).rejects.toThrow(NoCreditError);
-    expect(await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '15:00'))).toEqual({ returned: 1 });
+    expect(await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '15:00'))).toEqual({ returned: 1, avisadas: 1 });
     const movs = (await db.select().from(creditMovement)).filter((m) => m.reason === 'clase_cancelada');
     expect(movs).toMatchObject([{ packageId, studentId: vero, delta: 0, bookingId: b.bookingId }]);
     expect(await avisosDe('clase_cancelada')).toMatchObject([
@@ -125,7 +125,7 @@ describe('el estudio cancela una clase', () => {
     await grantPackage(db, SISTEMA, { studentId: vero, typeKey: 'ilimitado' }, NOW);
     const b = await book(db, alumna(vero), { studentId: vero, classId: cls }, NOW);
     await cancelBooking(db, alumna(vero), { studentId: vero, bookingId: b.bookingId, expected: 'tarde' }, at('2026-11-25', '14:00'));
-    expect(await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '15:00'))).toEqual({ returned: 1 });
+    expect(await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '15:00'))).toEqual({ returned: 1, avisadas: 0 });
     const [x] = await db.select().from(booking).where(eq(booking.id, b.bookingId));
     expect(x.status).toBe('cancelada');
     expect(await avisosDe('clase_cancelada')).toEqual([]);
@@ -140,7 +140,7 @@ describe('el estudio cancela una clase', () => {
     await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: primera.bookingId, expected: 'tarde' }, at('2026-11-25', '14:00'));
     const otra = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, at('2026-11-25', '14:05'));
     expect(await balanceOf(db, packageId)).toBe(10);
-    expect(await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '15:00'))).toEqual({ returned: 2 });
+    expect(await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '15:00'))).toEqual({ returned: 2, avisadas: 1 });
     expect(await balanceOf(db, packageId)).toBe(12);
     expect(await avisosDe('clase_cancelada')).toMatchObject([{ studentId: sofia, body: 'Mié 25 nov · 6:00 PM con Gaby. La clase regresó a tu paquete.', dedupeKey: `cancelada:${otra.bookingId}` }]);
     const estados = (await db.select().from(booking).where(eq(booking.classId, cls))).map((b) => b.status);
@@ -157,7 +157,7 @@ describe('el estudio cancela una clase', () => {
     const segunda = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, at('2026-11-25', '14:05'));
     await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: segunda.bookingId, expected: 'tarde' }, at('2026-11-25', '14:10'));
     expect(await balanceOf(db, packageId)).toBe(10);
-    expect(await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '15:00'))).toEqual({ returned: 2 });
+    expect(await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '15:00'))).toEqual({ returned: 2, avisadas: 1 });
     expect(await balanceOf(db, packageId)).toBe(12);
     const avisos = await avisosDe('clase_cancelada');
     expect(avisos).toHaveLength(1);
@@ -169,7 +169,7 @@ describe('el estudio cancela una clase', () => {
     const packageId = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
     const b = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
     await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: b.bookingId, expected: 'a_tiempo' }, NOW);
-    expect(await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '15:00'))).toEqual({ returned: 0 });
+    expect(await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '15:00'))).toEqual({ returned: 0, avisadas: 0 });
     expect(await balanceOf(db, packageId)).toBe(12);
     const movs = (await db.select().from(creditMovement)).filter((m) => m.bookingId === b.bookingId).map((m) => `${m.reason} ${m.delta}`).sort();
     expect(movs).toEqual(['cancelacion 1', 'reserva -1']);
@@ -182,7 +182,7 @@ describe('el estudio cancela una clase', () => {
     const first = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
     await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: first.bookingId }, NOW);
     await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
-    expect(await cancelClass(db, SISTEMA, { classId: cls }, NOW)).toEqual({ returned: 1 });
+    expect(await cancelClass(db, SISTEMA, { classId: cls }, NOW)).toEqual({ returned: 1, avisadas: 1 });
     expect(await balanceOf(db, packageId)).toBe(12);
     expect(await avisosDe('clase_cancelada')).toHaveLength(1);
   });
@@ -244,9 +244,9 @@ describe('el estudio cancela una clase', () => {
 
   it('una clase que ya terminó se cancela hasta que acaba ese día; al día siguiente, ya no (decisión del usuario, 2026-12-06; casos de Fable del panel, 1)', async () => {
     // La clase de las 18:00 dura 50 minutos.
-    expect(await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '18:49'))).toEqual({ returned: 0 });
+    expect(await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '18:49'))).toEqual({ returned: 0, avisadas: 0 });
     const otra = await makeClass(db, studio, '2026-11-25', '20:00');
-    expect(await cancelClass(db, SISTEMA, { classId: otra }, at('2026-11-25', '23:59'))).toEqual({ returned: 0 });
+    expect(await cancelClass(db, SISTEMA, { classId: otra }, at('2026-11-25', '23:59'))).toEqual({ returned: 0, avisadas: 0 });
     const tercera = await makeClass(db, studio, '2026-11-24', '18:00');
     await expect(cancelClass(db, SISTEMA, { classId: tercera }, at('2026-11-25', '00:00'))).rejects.toThrow('Esta clase ya terminó.');
   });
@@ -358,6 +358,68 @@ describe('el aviso de una clase que canceló tarde y el estudio canceló (duda 3
   });
 });
 
+describe('el mensaje del equipo en el aviso («Qué les decimos», duda 27 del plan de Hoy y Clases)', () => {
+  const clase = { when: 'Mié 25 nov · 6:00 PM', time: '6:00 PM', coach: 'Gaby' };
+  const SIEMPRE = 'Mié 25 nov · 6:00 PM con Gaby. La clase regresó a tu paquete.';
+  const TARDE = 'El estudio canceló la clase del jueves 3 a las 8:00 AM que cancelaste tarde. Te devolvimos la clase a tu paquete.';
+
+  it('va al final, después de lo de siempre; sin mensaje, el aviso queda como siempre', () => {
+    expect(notices.claseCancelada('b1', clase)).toEqual({ kind: 'clase_cancelada', title: 'El estudio canceló tu clase', body: SIEMPRE, href: '/mis-clases', dedupeKey: 'cancelada:b1' });
+    for (const nada of [undefined, '', '  \n ']) {
+      expect(notices.claseCancelada('b1', clase, nada)).toEqual(notices.claseCancelada('b1', clase));
+      expect(notices.claseCanceladaTarde('b1', '2026-12-03', '08:00', false, nada).body).toBe(TARDE);
+    }
+    expect(notices.claseCancelada('b1', clase, 'Gaby se enfermó. Una disculpa.')).toEqual({
+      ...notices.claseCancelada('b1', clase),
+      body: `${SIEMPRE} Mensaje del estudio: Gaby se enfermó. Una disculpa.`,
+    });
+    expect(notices.claseCanceladaTarde('b1', '2026-12-03', '08:00', false, 'Una disculpa.').body).toBe(`${TARDE} Mensaje del estudio: Una disculpa.`);
+  });
+
+  it('en un solo renglón: los saltos de línea y los espacios de más quedan en un espacio', () => {
+    expect(notices.claseCancelada('b1', clase, '  Gaby se enfermó.\r\n\r\nUna\tdisculpa.\u0007 ').body).toBe(`${SIEMPRE} Mensaje del estudio: Gaby se enfermó. Una disculpa.`);
+  });
+
+  it('cancelar la clase lo manda a las que tenían lugar y a la que canceló tarde; regresa a cuántas avisó', async () => {
+    const llena = await fillClass(db, cls, NOW);
+    const ella = llena[0];
+    await cancelBooking(db, alumna(ella.studentId), { studentId: ella.studentId, bookingId: ella.bookingId, expected: 'tarde' }, at('2026-11-25', '14:00'));
+    const r = await cancelClass(db, SISTEMA, { classId: cls, reason: 'Se fue la luz.\nUna disculpa.' }, at('2026-11-25', '15:00'));
+    expect(r).toEqual({ returned: 5, avisadas: 5 });
+    const avisos = await avisosDe('clase_cancelada');
+    expect(avisos).toHaveLength(5);
+    expect(avisos.every((n) => n.body.endsWith(' a tu paquete. Mensaje del estudio: Se fue la luz. Una disculpa.'))).toBe(true);
+    expect(avisos.find((n) => n.studentId === ella.studentId)!.body).toContain('que cancelaste tarde');
+    // El panel conserva lo escrito tal cual.
+    expect((await db.select().from(classSession).where(eq(classSession.id, cls)))[0].cancelReason).toBe('Se fue la luz.\nUna disculpa.');
+  });
+
+  it('al cerrar el día también; a la que tenía dos clases la cuenta una vez', async () => {
+    const ocho = await makeClass(db, studio, '2026-11-26', '08:00');
+    const diez = await makeClass(db, studio, '2026-11-26', '10:00');
+    const [sofia, vero] = [await makeStudent(db, 'Sofía'), await makeStudent(db, 'Vero')];
+    for (const id of [sofia, vero]) await grantPackage(db, SISTEMA, { studentId: id, typeKey: '12' }, NOW);
+    await book(db, alumna(sofia), { studentId: sofia, classId: ocho }, NOW);
+    await book(db, alumna(sofia), { studentId: sofia, classId: diez }, NOW);
+    await book(db, alumna(vero), { studentId: vero, classId: diez }, NOW);
+    const r = await closeDay(db, SISTEMA, { date: '2026-11-26', reason: 'Cerramos por el huracán.' }, NOW);
+    expect(r).toEqual({ classes: [ocho, diez], returned: 3, avisadas: 2 });
+    const avisos = await avisosDe('clase_cancelada');
+    expect(avisos).toHaveLength(3);
+    expect(avisos.every((n) => n.body.endsWith(' Mensaje del estudio: Cerramos por el huracán.'))).toBe(true);
+  });
+
+  it('un motivo que no escribió el equipo (la quitó un horario nuevo) se guarda, pero no les llega', async () => {
+    await fillClass(db, cls, NOW);
+    await db.transaction(async (tx) => {
+      const [fila] = await tx.select().from(classSession).where(eq(classSession.id, cls));
+      await cancelClassInTx(tx, SISTEMA, fila, 'Ya no está en el horario', NOW, 'horario');
+    });
+    expect((await db.select().from(classSession).where(eq(classSession.id, cls)))[0].cancelReason).toBe('Ya no está en el horario');
+    expect((await avisosDe('clase_cancelada')).map((n) => n.body)).toEqual(Array(5).fill(SIEMPRE));
+  });
+});
+
 describe('cerrar un día', () => {
   // El `cls` del beforeEach es del 25 a las 18:00: estas pruebas cierran el 26, así esa queda como «otro día».
   it('cancela en un solo paso las clases de ese día que aún no empiezan', async () => {
@@ -464,7 +526,7 @@ describe('cerrar un día', () => {
     expect((await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, w.entryId)))[0].status).toBe('ofrecida');
 
     const r = await closeDay(db, SISTEMA, { date: '2026-11-26' }, at('2026-11-26', '09:10'));
-    expect(r).toEqual({ classes: [doce], returned: 5 });
+    expect(r).toEqual({ classes: [doce], returned: 5, avisadas: 5 });
     expect((await db.select().from(booking).where(eq(booking.id, ella.bookingId)))[0].status).toBe('cancelada');
     expect(await balanceOf(db, antes.packageId)).toBe(12);
     const suyos = (await avisosDe('clase_cancelada')).filter((n) => n.studentId === ella.studentId);

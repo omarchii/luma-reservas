@@ -36,6 +36,9 @@ export type PermisosDe = { permisos: PermissionKey[]; marca: string };
 /** `antes.permisos` es lo que manda «Deshacer»; `ahora.marca`, su marca. `puesto`: el nombre del puesto, leído de la tabla. */
 export type Regreso = { nombre: string; puesto: string; antes: PermisosDe; ahora: PermisosDe; cambios: number };
 
+/** Lo de ahora cuando le cambiaron el puesto mientras se veía: su clave, o null si no tiene. */
+export type PuestoDeHoy = { puesto: string | null };
+
 function vista(permisos: Iterable<PermissionKey>): PermisosDe {
   const ordenados = sortByCatalog(permisos);
   return { permisos: ordenados, marca: marcaDe(ordenados) };
@@ -155,15 +158,18 @@ export async function puestoParaDar(tx: DbOrTx, clave: string): Promise<{ clave:
  * transacción, con el candado de las cuentas. Cuida lo mismo que `regresarAPuesto` (la última que maneja las cuentas,
  * Soporte, «Aprobar cambios de perfil»), salvo una cosa: si dejaría a quien actúa sin «Manejar las cuentas del equipo»,
  * no guarda nada y lo dice (NO_TE_LO_QUITES, duda 4); `regresarAPuesto` se lo deja sin avisar. Cualquier puesto de la
- * tabla, nunca «Sin puesto». Sin «Deshacer». Sin cambios, sin bitácora.
+ * tabla, nunca «Sin puesto». Sin «Deshacer». Sin cambios, sin bitácora. `visto`: el puesto que tenía en la pantalla (null,
+ * sin puesto); si otra persona se lo cambió mientras tanto, `CambioMientrasError` con el de ahora (`PuestoDeHoy`) y no se
+ * toca nada.
  */
-export async function cambiarPuesto(db: DbOrTx, actor: Actor, input: { userId: string; puesto: string }): Promise<Regreso> {
+export async function cambiarPuesto(db: DbOrTx, actor: Actor, input: { userId: string; puesto: string; visto: string | null }): Promise<Regreso> {
   assertCan(actor, 'cuentas.gestionar');
   if (typeof input.puesto !== 'string' || input.puesto.length === 0) throw new UserFacingError('Revisa los datos.');
   return db.transaction(async (tx) => {
     await lockAccountAdmin(tx);
     await assertActorStillCan(tx, actor, 'cuentas.gestionar');
     const p = await persona(tx, input.userId);
+    if (p.role !== input.visto) throw new CambioMientrasError({ puesto: p.role } satisfies PuestoDeHoy);
     const nuevo = await puestoParaDar(tx, input.puesto);
     const plantilla = new Set(await getRoleTemplate(tx, nuevo.clave));
     // Quien actúa tiene el permiso (assertActorStillCan): si el puesto nuevo no lo trae, se lo quitaría (duda 4).

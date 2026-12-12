@@ -72,7 +72,7 @@ export const texto = z.string().refine((v) => !v.includes('\u0000'));
 /** La marca de una pieza que la pantalla vio (`marcaDe`), para el choque «Alguien cambió esto mientras lo veías.». */
 export const marca = texto.min(1).max(200);
 
-/** Lo más largo del motivo al cancelar una clase o cerrar un día, como la nota de la clase (lo ve el equipo en el día). */
+/** Lo más largo del motivo al cancelar una clase o cerrar un día, como la nota de la clase. Lo ve el equipo en el día y va en el aviso a las alumnas. */
 export const MOTIVO_MAX = 140;
 const letras = (s: string) => [...s.trim()].length;
 /** Motivo opcional: vacío o null es sin motivo; con texto, hasta 140 letras sin contar los espacios de las orillas. */

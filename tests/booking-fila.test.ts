@@ -266,7 +266,7 @@ describe('la fila, con la base', () => {
     const el20 = at('2026-12-20', '10:00');
     const { b, noche: cls } = await adelantadoPorLaPausa(el20);
     await db.update(student).set({ active: false }).where(eq(student.id, sofia));
-    expect(await cancelClass(db, SISTEMA, { classId: cls }, el20)).toEqual({ returned: 1 });
+    expect(await cancelClass(db, SISTEMA, { classId: cls }, el20)).toEqual({ returned: 1, avisadas: 1 });
     // Si la vuelven a activar, su fila ya está al día.
     expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-29', expiresOn: '2027-01-28' });
   });

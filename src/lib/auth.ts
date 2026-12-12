@@ -6,12 +6,14 @@ import { eq } from 'drizzle-orm';
 import { db, type Db } from '@/db';
 import * as schema from '@/db/schema';
 import { markPasswordChanged } from '@/lib/accounts/self';
+import { errorSummary } from '@/lib/alumna/safe-log';
 import { IP_HEADER } from '@/lib/client-ip';
 import { sendEmail } from '@/lib/email';
 import { emailAssetsBase } from '@/lib/email/assets';
 import { loadEmailFooter } from '@/lib/email/footer';
 import { accountEmail } from '@/lib/email/templates';
 import { RESET_LINK_SECONDS } from '@/lib/reset-link-duration';
+import { limpiarEnlacesVencidos } from '@/lib/reset-tokens';
 import { VIEW_AS_COOKIE } from '@/lib/view-as';
 
 /** Rutas de Better Auth que el sistema no usa. Responden 404. */
@@ -40,7 +42,9 @@ export function authBaseUrl() {
 }
 
 export function createAuth(database: Db) {
-  return betterAuth({
+  // Un enlace cuyo correo no salió no se guarda: contaría como una invitación mandada. Se llena abajo, con la instancia ya hecha.
+  let olvidarEnlace: (token: string) => Promise<void> = async () => {};
+  const instancia = betterAuth({
     appName: 'LÜMA Pilates',
     baseURL: authBaseUrl(),
     database: drizzleAdapter(database, { provider: 'pg', schema }),
@@ -53,17 +57,18 @@ export function createAuth(database: Db) {
       revokeSessionsOnPasswordReset: true,
       // Para "olvidé mi contraseña". Better Auth atrapa los errores de esta función, así que
       // las invitaciones del admin y del script usan sendInvite (src/lib/invite.ts), que sí avisa si falla.
-      sendResetPassword: async ({ user, url }) => {
+      sendResetPassword: async ({ user, url, token }) => {
         // A una cuenta desactivada no se le manda nada: aunque pusiera contraseña, no podría entrar.
-        if ((user as { active?: boolean }).active === false) return;
+        if ((user as { active?: boolean }).active === false) return olvidarEnlace(token);
         const kind = user.emailVerified ? 'reset' : 'invite';
         try {
           const footer = await loadEmailFooter(database);
           await sendEmail({ to: user.email, ...accountEmail({ kind, name: user.name, url, footer, assetsBase: emailAssetsBase() }) });
         } catch (err) {
-          // Better Auth esconde este error (para no revelar si el correo existe): queda en el registro del servidor.
-          console.error(`[correo] no salió el correo de "${kind === 'reset' ? 'cambiar contraseña' : 'invitación'}" para la cuenta ${user.id}`, err);
-          throw err;
+          // A quien lo pidió no se le dice (revelaría si el correo existe): queda en el registro, resumido y sin relanzarlo,
+          // porque el error puede traer el correo y Better Auth lo anotaría entero.
+          console.error(`[correo] no salió el correo de "${kind === 'reset' ? 'cambiar contraseña' : 'invitación'}" para la cuenta ${user.id}`, errorSummary(err));
+          await olvidarEnlace(token);
         }
       },
       // Poner contraseña desde el enlace del correo prueba que el correo es suyo. Cubre la invitación y el
@@ -111,6 +116,11 @@ export function createAuth(database: Db) {
     verification: {
       // Los enlaces de invitación y de cambio de contraseña se guardan con hash: quien lea la base no los puede usar.
       storeIdentifier: 'hashed',
+      // Better Auth borraba todo lo vencido, de cualquiera, cada vez que alguien abría un enlace. Una invitación vencida se
+      // queda: es como se sabe que sí salió («Invitación enviada» y no «Falta mandar su invitación», en Permisos). Vencido
+      // no sirve para nada: se revisa su fecha al usarlo. Lo demás de esta tabla (la de las alumnas es otra), que son cambios
+      // de correo y de contraseña, lo borra `limpiarEnlacesVencidos` en los mismos momentos.
+      disableCleanup: true,
     },
     // En la base (tabla rate_limit): sobrevive a los despliegues.
     rateLimit: {
@@ -134,10 +144,20 @@ export function createAuth(database: Db) {
           const id = ctx.context.session?.user.id;
           if (id) await markPasswordChanged(database, id);
         }
+        // Pedir otra contraseña, abrir el enlace del correo y poner la nueva: donde Better Auth limpiaba lo vencido.
+        if (ctx.path === '/request-password-reset' || ctx.path.startsWith('/reset-password')) await limpiarEnlacesVencidos(database);
       }),
     },
     plugins: [nextCookies()],
   });
+  olvidarEnlace = async (token) => {
+    try {
+      await (await instancia.$context).internalAdapter.deleteVerificationByIdentifier(`reset-password:${token}`);
+    } catch (err) {
+      console.error('No se pudo borrar un enlace que no salió', errorSummary(err)); // sin sus valores
+    }
+  };
+  return instancia;
 }
 
 export type Auth = ReturnType<typeof createAuth>;

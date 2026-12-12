@@ -8,7 +8,7 @@ import { personPhotoKey } from '@/lib/accounts/photo';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { logAudit } from '@/lib/audit';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
-import { deleteResetTokens } from '@/lib/reset-tokens';
+import { deleteResetTokens, personasConEnlace } from '@/lib/reset-tokens';
 import { withdrawOpenRequestForMember } from '@/lib/team/withdraw';
 import { isUuid, parseInput } from '@/lib/validation';
 import { isPermissionKey, sortByCatalog, type PermissionKey } from '@/lib/permissions/catalog';
@@ -242,12 +242,13 @@ export type QuienMira = { soporteQueMira?: string | null };
  * Las cuentas del equipo, por nombre. La de Soporte no sale, salvo para ella misma (duda 2; spec, renglón 719): se
  * puede pasar siempre el id de quien mira, porque solo suma una cuenta si esa cuenta es la de Soporte.
  */
-export async function listMembers(db: DbOrTx, opts: QuienMira = {}): Promise<(MemberSummary & { permissions: PermissionKey[]; photoKey: string | null })[]> {
+export async function listMembers(db: DbOrTx, opts: QuienMira = {}): Promise<(MemberSummary & { permissions: PermissionKey[]; photoKey: string | null; /** Su invitación sí salió, aunque ya haya vencido. */ invitationSent: boolean })[]> {
   const quien = opts.soporteQueMira ? or(eq(user.support, false), eq(user.id, opts.soporteQueMira)) : eq(user.support, false);
-  const [rows, perms] = await Promise.all([
+  const [rows, perms, conEnlace] = await Promise.all([
     // Con la foto chica que se ve de cada persona: la de su cuenta o, si no, la de su ficha del equipo.
     db.select({ u: user, photoKey: personPhotoKey(user.id) }).from(user).where(quien).orderBy(asc(user.name)),
     db.select({ userId: userPermission.userId, key: userPermission.permissionKey }).from(userPermission),
+    personasConEnlace(db),
   ]);
   const byUser = new Map<string, PermissionKey[]>();
   for (const p of perms) {
@@ -261,6 +262,7 @@ export async function listMembers(db: DbOrTx, opts: QuienMira = {}): Promise<(Me
     // «Sin puesto, sin permisos» (`cuentaSinPuesto`): la lista enseña lo que vale, no lo guardado.
     permissions: cuentaSinPuesto(u) ? [] : sortByCatalog(byUser.get(u.id) ?? []),
     photoKey,
+    invitationSent: conEnlace.has(u.id),
   }));
 }
 

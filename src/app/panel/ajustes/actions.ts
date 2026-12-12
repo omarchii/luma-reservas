@@ -18,7 +18,7 @@ import { conLaWeb } from '@/lib/publish/con-la-web';
 import { horarioSaleEnLaWeb } from '@/lib/publish/reconstruir';
 
 /*
- * Acciones del panel para Ajustes › El horario y Los reformers (sin páginas todavía). Solo traducen: sesión → `Equipo` →
+ * Acciones del panel para Ajustes › El horario y Los reformers. Solo traducen: sesión → `Equipo` →
  * servicio → ActionResult. Leer usa a la persona que se ve («Ver como», con `permisosParaLeer`); guardar, la cuenta real.
  * Cada servicio revisa su permiso (`horario.editar`) y la marca de su pieza: si alguien la cambió mientras, el resultado
  * trae `code: 'conflict'`, «Alguien cambió esto mientras lo veías.» y lo nuevo en `actual`. Aquí solo se revisa la forma

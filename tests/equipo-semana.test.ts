@@ -118,7 +118,9 @@ describe('la semana para Gerencia', () => {
     const mie18 = await makeClass(db, studio, '2026-11-25', '18:00');
     const dias = (await semanaParaEquipo(db, gerencia, LUNES, NOW, { storage })).dias;
     // Llegaron 3 de 5 (las reservas menos las faltas, decisión 10 de la spec): la pantalla resta.
-    expect(dias[0].clases).toMatchObject([{ id: lun, terminada: true, ocupados: 5, faltaron: 2 }]);
+    expect(dias[0].clases).toMatchObject([{ id: lun, terminada: true, ocupados: 5, faltaron: 2, sinMarcar: 0 }]);
+    // Vista ese mismo día, ya terminada: las dos sin marcar se dicen.
+    expect((await semanaParaEquipo(db, gerencia, LUNES, at('2026-11-23', '12:00'), { storage })).dias[0].clases).toMatchObject([{ id: lun, terminada: true, faltaron: 2, sinMarcar: 2 }]);
     expect(dias[2].clases).toMatchObject([{ id: mie18, terminada: false, faltaron: null }]);
     // Recepción también la ve: es de la clase, no de una alumna.
     expect((await semanaParaEquipo(db, await makeEquipo(db, 'recepcion'), LUNES, NOW, { storage })).dias[0].clases[0]).toMatchObject({ faltaron: 2 });

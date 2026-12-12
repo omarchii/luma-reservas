@@ -1,6 +1,7 @@
 import { PARTES, esDelMenu } from '@/components/shell/nav-items';
 import { bajoRuta } from '@/lib/rutas';
 import type { PermissionKey } from '@/lib/permissions/catalog';
+import { PUESTOS_HREF, esPaginaDePuesto, permisosHref } from '@/lib/puestos/direccion';
 import { ajusteDe } from './ajustes-registro';
 
 export type Miga = { etiqueta: string; href?: string };
@@ -9,6 +10,7 @@ export type Miga = { etiqueta: string; href?: string };
 export const NOMBRES_DE_HIJAS: Record<string, Record<string, string>> = {
   '/panel/equipo': { nueva: 'Agregar al equipo', solicitudes: 'Solicitud', '*': 'Ficha' },
   '/panel/usuarios': { nueva: 'Agregar persona', '*': 'Persona' },
+  '/panel/usuarios/puestos': { nuevo: 'Puesto nuevo', '*': 'Puesto' },
 };
 
 const AJUSTES: Miga = { etiqueta: 'Ajustes', href: '/panel/ajustes' };
@@ -30,6 +32,11 @@ export function migasDe(pathname: string, nombre?: string): Miga[] {
   if (r) {
     const rs = resto(pathname, r.href);
     if (rs.length === 0) return [AJUSTES, { etiqueta: r.etiqueta }];
+    // La página de un puesto (plan de Ajustes, B3): «Permisos» lleva a «Puestos», de donde se llegó (decisión 27);
+    // «Puesto nuevo» o el nombre del puesto (CrumbName).
+    if (esPaginaDePuesto(pathname)) {
+      return [AJUSTES, { etiqueta: r.etiqueta, href: permisosHref({ lado: 'puestos' }) }, hija(PUESTOS_HREF, resto(pathname, PUESTOS_HREF), nombre, 'Puesto')];
+    }
     return [AJUSTES, { etiqueta: r.etiqueta, href: r.href }, hija(r.href, rs, nombre, r.etiqueta)];
   }
   const p = PARTES.find((x) => x.href !== '/panel' && bajoRuta(pathname, x.href));

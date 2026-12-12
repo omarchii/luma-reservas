@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef } from 'react';
 import { pedirSalir } from '@/components/kit/guardar';
 import { madreDe } from '@/lib/panel/donde-estas';
-import { PILA_KEY, apilar, empiezaDeCero, hayAnterior, iniciarPila, leerPila } from '@/lib/panel/regresar';
+import { PILA_KEY, apilar, empiezaDeCero, esLaAnterior, hayAnterior, iniciarPila, leerPila, reemplazar } from '@/lib/panel/regresar';
 import { useHijaEnPantalla } from './hija-abierta';
 
 function leer() {
@@ -25,16 +25,59 @@ function guardar(pila: string[]) {
 /** Solo el primer montaje del armazón en este documento puede heredar la pila (recarga, Atrás/Adelante). */
 let documentoNuevo = true;
 
+/** Cómo se llegó a la pantalla que sigue (Next escribe el historial justo antes de que cambie `usePathname`); Atrás y Adelante, `null`. */
+let llegada: 'push' | 'replace' | null = null;
+/** La dirección de la pantalla que se ve: si la del navegador ya es otra, la persona va de salida. */
+let aLaVista = '';
+/** `useTerminarEn` regresa: lo pidió, o ya llegó al historial pero su pantalla sigue cargando. Otro toque a la ✕ se la saltaría. */
+let regreso: 'pedido' | 'cargando' | null = null;
+/** Lo que falta al llegar de regreso (cambiar el `?`): antes de que la pantalla esté puesta, Next recargaría el documento entero. */
+let alLlegar: (() => void) | null = null;
+
+let escuchando = false;
+/** Como `rastro.tsx` de la alumna: cada cambio de pantalla de Next pasa por `pushState` o `replaceState`; Atrás y Adelante, por `popstate`. */
+function escuchar() {
+  if (escuchando) return;
+  escuchando = true;
+  const h = window.history;
+  for (const metodo of ['pushState', 'replaceState'] as const) {
+    const original = h[metodo];
+    h[metodo] = function (this: History, ...args: Parameters<History['pushState']>) {
+      const antes = window.location.pathname;
+      original.apply(this, args);
+      // La misma pantalla (Next la vuelve a escribir al pintar; un filtro cambia su `?`) no dice nada.
+      if (window.location.pathname === antes) return;
+      // Una liga que de inmediato lleva a otra pantalla sigue siendo una entrada más.
+      if (metodo === 'pushState') llegada = 'push';
+      else llegada ??= 'replace';
+    };
+  }
+  window.addEventListener('popstate', () => {
+    llegada = null;
+    if (regreso !== 'cargando') return;
+    regreso = null; // este es otro: Atrás o Adelante de la persona
+    alLlegar = null;
+  });
+}
+
 /** Lleva la pila de la pestaña; va una vez, en el armazón. Entrar con un enlace o escribiendo la dirección la empieza de cero; recargar no. */
 export function usePilaDeRutas() {
   const pathname = usePathname();
   const primera = useRef(true);
   useEffect(() => {
+    escuchar();
+    const reemplazo = llegada === 'replace';
+    llegada = null;
+    regreso = null;
+    aLaVista = window.location.pathname;
     const tipo = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type;
     const deCero = empiezaDeCero({ primeraDelMontaje: primera.current, primeraDelDocumento: documentoNuevo, tipo });
     if (primera.current) documentoNuevo = false;
     primera.current = false;
-    guardar(deCero ? iniciarPila(pathname) : apilar(leer(), pathname));
+    guardar(deCero ? iniciarPila(pathname) : reemplazo ? reemplazar(leer(), pathname) : apilar(leer(), pathname));
+    const falta = alLlegar;
+    alLlegar = null;
+    falta?.();
   }, [pathname]);
 }
 
@@ -44,6 +87,7 @@ export function useRegresar() {
   const pathname = usePathname();
   const hija = useHijaEnPantalla();
   return useCallback(() => {
+    if (regreso) return;
     const salir = () => {
       if (hija) hija.alCerrar();
       else if (hayAnterior(leer())) router.back();
@@ -51,4 +95,44 @@ export function useRegresar() {
     };
     if (!pedirSalir(salir)) salir();
   }, [router, pathname, hija]);
+}
+
+/** Lo que tarda de más un `popstate` que ya no va a llegar. */
+const ESPERA_MS = 1000;
+
+/**
+ * Una pantalla que terminó (guardar, crear, quitar) va a `destino` y no se queda detrás: Atrás no regresa a ella. Si se vino
+ * de esa misma pantalla, se regresa a ella como estaba y solo se cambia su `?`, para no dejarla dos veces seguidas (la ✕
+ * parecería muerta); si no, `router.replace`. `yaEsta`: con ese `?` la pantalla ya está donde debe y no se le cambia nada.
+ * Si la persona ya tocó Atrás y la otra pantalla va en camino, no hace nada: se queda en la que pidió.
+ */
+export function useTerminarEn() {
+  const router = useRouter();
+  return useCallback(
+    (destino: string, yaEsta: (q: URLSearchParams) => boolean = () => false) => {
+      if (window.location.pathname !== aLaVista) return;
+      const url = new URL(destino, window.location.href);
+      if (!esLaAnterior(leer(), url.pathname)) return router.replace(destino);
+      const llegar = () => {
+        window.removeEventListener('popstate', llegar);
+        window.clearTimeout(espera);
+        // React puede pintar la otra pantalla dentro del mismo `popstate`, antes de llegar aquí.
+        const puesta = window.location.pathname === aLaVista;
+        regreso = puesta ? null : 'cargando';
+        // El navegador traía otra cosa detrás: se llega igual.
+        if (window.location.pathname !== url.pathname) return router.replace(destino);
+        if (window.location.search === url.search || yaEsta(new URLSearchParams(window.location.search))) return;
+        const cambiar = () => {
+          if (window.location.pathname === url.pathname) window.history.replaceState(null, '', destino);
+        };
+        if (puesta) cambiar();
+        else alLlegar = cambiar;
+      };
+      const espera = window.setTimeout(llegar, ESPERA_MS);
+      window.addEventListener('popstate', llegar);
+      regreso = 'pedido';
+      router.back();
+    },
+    [router],
+  );
 }

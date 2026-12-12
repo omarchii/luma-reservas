@@ -1,18 +1,22 @@
 import { expect, test as setup } from '@playwright/test';
 import { INICIO_DATOS } from './helpers';
 
-// Las cuentas nuevas entran cada una con su IP de mentira: el límite es de 5 entradas por minuto por IP, y las tres de
-// siempre más la prueba que entra por la pantalla ya casi lo llenan.
-for (const { who, email, ip, inicio } of [
+// El límite de Better Auth es de 5 entradas por minuto y por IP (`x-real-ip`, src/lib/client-ip.ts): las cuentas que se
+// suman después de las tres primeras entran cada una con su propia IP de mentira, para que todas quepan en el mismo minuto.
+// Con la red (CAPTURAS) solo existen las cuentas de los datos que se pidieron (INICIO_DATOS y CLASES_DATOS en
+// scripts/e2e-prepare.ts): la del Inicio con CAPTURAS_INICIO, la de Clases con CAPTURAS_CLASES y Recepción con cualquiera.
+const CLASES_DATOS = !process.env.CAPTURAS || !!process.env.CAPTURAS_CLASES;
+for (const { who, email, ip, falta } of [
   { who: 'duena', email: 'ximena@prueba.mx' },
   { who: 'coach', email: 'coach@prueba.mx' },
   { who: 'cuenta', email: 'cuenta@prueba.mx' }, // solo para cuenta.spec.ts
-  { who: 'coach-inicio', email: 'coach-inicio@prueba.mx', ip: '10.0.0.20', inicio: true },
-  { who: 'recepcion', email: 'recepcion@prueba.mx', ip: '10.0.0.21', inicio: true },
-] as { who: string; email: string; ip?: string; inicio?: boolean }[]) {
+  { who: 'coach-inicio', email: 'coach-inicio@prueba.mx', ip: '10.0.0.20', falta: !INICIO_DATOS },
+  { who: 'recepcion', email: 'recepcion@prueba.mx', ip: '10.0.0.21', falta: !INICIO_DATOS && !CLASES_DATOS },
+  { who: 'coach-clases', email: 'coach-clases@prueba.mx', ip: '10.0.0.22', falta: !CLASES_DATOS },
+] as { who: string; email: string; ip?: string; falta?: boolean }[]) {
   setup(`sesión de ${who}`, async ({ page }) => {
-    setup.skip(!!inicio && !INICIO_DATOS, 'Con CAPTURAS solo, sus datos no están');
-    if (ip) await page.setExtraHTTPHeaders({ 'x-real-ip': ip });
+    setup.skip(!!falta, 'Con CAPTURAS, sus datos no están');
+    if (ip) await page.context().setExtraHTTPHeaders({ 'x-real-ip': ip });
     await page.goto('/entrar');
     await page.locator('#email').fill(email);
     await page.locator('#password').fill('prueba-e2e-123');

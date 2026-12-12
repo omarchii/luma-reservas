@@ -6,6 +6,23 @@ export const HOLDING = ['reservada', 'tomada', 'falta'];
 /** Estados que gastan la clase del día en el Ilimitado con el ajuste encendido: los de arriba y la cancelada tarde. */
 export const USES_DAY = [...HOLDING, 'cancelada_tarde'];
 
+/** Una reserva de la clase que se cancela. `ilimitado` y `devuelta` (el equipo ya le devolvió esa clase) solo cuentan en las perdidas. */
+export type ReservaAlCancelar = { id: string; studentId: string; status: string; ilimitado: boolean; devuelta: boolean };
+/**
+ * Qué pasa si el estudio cancela la clase (regla 10), en un solo lugar: lo hace `cancelClassInTx` y lo anuncia antes el panel
+ * (`ClaseEquipo.siSeCancela`). `avisos`: una reserva por alumna, la de su aviso. Reciben uno las que tienen lugar y, si no
+ * tienen otro, la que canceló tarde y le costó (con Ilimitado solo si cancelar tarde gasta el día). `regresan`: las reservas
+ * por las que le regresa algo, su clase o su día; a una ya devuelta no le regresa otra vez.
+ */
+export function alCancelarLaClase(reservas: readonly ReservaAlCancelar[], ilimitadoTardeGastaDia: boolean): { avisos: ReservaAlCancelar[]; regresan: ReservaAlCancelar[] } {
+  const leCosto = (b: ReservaAlCancelar) => HOLDING.includes(b.status) || (b.status === 'cancelada_tarde' && (!b.ilimitado || ilimitadoTardeGastaDia));
+  const suyas = reservas.filter(leCosto);
+  const avisos = new Map<string, ReservaAlCancelar>();
+  // Primero las que tienen lugar: si canceló tarde y volvió a reservar, un solo aviso, el de siempre.
+  for (const b of [...suyas.filter((x) => HOLDING.includes(x.status)), ...suyas]) if (!avisos.has(b.studentId)) avisos.set(b.studentId, b);
+  return { avisos: [...avisos.values()], regresan: suyas.filter((b) => !b.devuelta) };
+}
+
 /** Los estados que gastan la clase del día del Ilimitado, según el ajuste `ilimitadoTardeGastaDia` (H9). */
 export function usesDay(rules: Pick<BookingRules, 'ilimitadoTardeGastaDia'>): string[] {
   return rules.ilimitadoTardeGastaDia ? USES_DAY : HOLDING;

@@ -16,58 +16,30 @@ const PASSWORD = 'prueba-e2e-123';
 test.describe('con la dueña', () => {
   test.use({ storageState: 'tests/e2e/.auth/duena.json' });
 
-  test('agrega a una coach, le quita un permiso y la desactiva', async ({ page, isMobile }, info) => {
+  test('agrega a una coach: su invitación queda pendiente y se abre su cuenta', async ({ page, isMobile }, info) => {
     // Un correo por repetición y reintento: la base no se limpia entre corridas del mismo servidor.
     const email = `gaby-${info.project.name}-${info.repeatEachIndex}-${info.retry}@prueba.mx`;
     await page.goto('/panel/usuarios');
     await page.locator('html[data-hydrated]').waitFor({ state: 'attached' });
-    // En computadora se agrega en una hoja; en el celular, en su propia pantalla.
+    // Agregar persona es su propia página, en computadora y en celular (plan de Ajustes, B1).
     await page.getByRole('link', { name: 'Agregar persona' }).click();
-    if (isMobile) await expect(page).toHaveURL(/\/panel\/usuarios\/nueva$/);
-    else await expect(page.getByRole('dialog', { name: 'Agregar persona' })).toBeVisible();
+    await expect(page).toHaveURL(/\/panel\/usuarios\/nueva$/);
     await page.getByLabel('Nombre', { exact: true }).fill('Gaby');
     await page.getByLabel('Correo', { exact: true }).fill(email);
     await page.getByRole('radio', { name: 'Coach', exact: true }).check();
     await page.getByRole('button', { name: 'Mandar invitación' }).click();
     await expect(page.getByText(`Invitación enviada a ${email}.`, { exact: false })).toBeVisible();
 
-    if (!isMobile) {
-      // La hoja se cierra y la persona nueva aparece en la tabla, con su invitación pendiente.
-      await expect(page.getByRole('dialog', { name: 'Agregar persona' })).toHaveCount(0);
-      const row = page.getByRole('row').filter({ hasText: email });
-      await expect(row.getByText('Invitación enviada')).toBeVisible();
-      await expect(row.getByText('Todavía no entra')).toBeVisible();
-      await row.getByRole('link').click();
-    }
+    // Se llega a su cuenta (usuarios-cuenta.spec.ts prueba lo demás).
+    if (isMobile) await expect(page.getByRole('dialog', { name: 'Gaby' })).toBeVisible();
+    else await expect(page.getByRole('heading', { name: 'Gaby', level: 1 })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Volver a mandar la invitación' })).toBeVisible();
 
-    await expect(page.getByRole('heading', { name: 'La cuenta de Gaby', level: 1 })).toBeVisible();
-    await expect(page.getByText('Todavía no elige su contraseña.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Reenviar invitación' })).toBeVisible();
-    await expect(
-      page.getByText('Gaby puede proponer cambios a su perfil, ver sus clases, pasar lista en sus clases, ver lo de salud en sus clases y escribir la nota de las clases que da. Nada más.'),
-    ).toBeVisible();
-
-    const permiso = page.getByRole('switch', { name: 'Proponer cambios a su perfil' });
-    await expect(permiso).toBeChecked();
-    await permiso.click();
-    // La frase cambia al momento; lo guardado se sabe cuando aparece Deshacer y el interruptor ya no está ocupado.
-    await expect(page.getByText('Gaby puede ver sus clases, pasar lista en sus clases, ver lo de salud en sus clases y escribir la nota de las clases que da. Nada más.')).toBeVisible();
-    await expect(page.getByText('Listo. Gaby ya no puede proponer cambios a su perfil.')).toBeVisible();
-    await expect(permiso).not.toHaveAttribute('aria-busy', 'true');
-    await expect(permiso).not.toBeChecked();
-
-    await page.reload();
-    await expect(page.getByRole('switch', { name: 'Proponer cambios a su perfil' })).not.toBeChecked();
-
-    await page.getByRole('button', { name: 'Desactivar cuenta' }).click();
-    const confirm = page.getByRole('alertdialog', { name: '¿Desactivar la cuenta de Gaby?' });
-    await expect(confirm).toContainText('Gaby ya no podrá entrar. Puedes reactivarla cuando quieras.');
-    await confirm.getByRole('button', { name: 'Sí, desactivar' }).click();
-    await expect(page.getByText('Esta cuenta está desactivada.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Volver a activar' })).toBeVisible();
-
+    // En «Personas» sale con su invitación pendiente (en la tabla, también que todavía no entra).
     await page.goto('/panel/usuarios');
-    await expect(page.getByRole('row').filter({ hasText: email }).getByText('Desactivada')).toBeVisible();
+    const suya = page.locator(`[data-persona="${email}"]:visible`);
+    await expect(suya.getByText('Invitación enviada')).toBeVisible();
+    if (!isMobile) await expect(suya.getByText('Todavía no entra')).toBeVisible();
   });
 
   test('la ficha se ofrece a cualquier puesto; «podrá proponer cambios» solo si empieza con «Proponer cambios a su perfil» (decisión 12)', async ({ page }) => {
@@ -84,7 +56,7 @@ test.describe('con la dueña', () => {
     }
   });
 
-  test('con algo escrito sin guardar, agregar y la ficha de una cuenta preguntan al salir', async ({ page, isMobile }) => {
+  test('con algo escrito sin guardar, agregar pregunta al salir', async ({ page, isMobile }) => {
     // No guarda nada: corre en los dos tamaños.
     const pregunta = page.getByRole('alertdialog', { name: '¿Salir sin guardar?' });
     const cancelar = async () => {
@@ -105,55 +77,6 @@ test.describe('con la dueña', () => {
     await salir(page, isMobile);
     await pregunta.getByRole('button', { name: 'Salir sin guardar' }).click();
     await expect(page).toHaveURL(isMobile ? /\/panel\/usuarios$/ : /\/panel\/galeria$/);
-
-    // La ficha de una cuenta: el correo a medias, y luego el nombre. Una sola pregunta para los dos.
-    await page.goto('/panel/usuarios');
-    await page.locator('html[data-hydrated]').waitFor({ state: 'attached' });
-    await page.getByRole('row').filter({ hasText: 'coach@prueba.mx' }).getByRole('link').click();
-    await expect(page.getByRole('heading', { name: /^La cuenta de /, level: 1 })).toBeVisible();
-    const cuenta = page.url();
-    await page.getByRole('button', { name: 'Cambiar correo' }).click();
-    const correo = page.getByLabel('Correo nuevo');
-    await correo.fill('otra@prueba.mx');
-    await salir(page, isMobile);
-    await expect(pregunta).toBeVisible();
-    await cancelar();
-    await expect(page).toHaveURL(cuenta);
-    await expect(correo).toHaveValue('otra@prueba.mx');
-    await page.getByRole('button', { name: 'Cancelar' }).click();
-    await expect(correo).toHaveCount(0);
-
-    await page.getByRole('button', { name: /^Cambiar nombre/ }).click();
-    await page.getByLabel('Nombre', { exact: true }).fill('Otro nombre');
-    await salir(page, isMobile);
-    await expect(pregunta).toBeVisible();
-    await pregunta.getByRole('button', { name: 'Salir sin guardar' }).click();
-    await expect(page).toHaveURL(isMobile ? /\/panel\/usuarios$/ : /\/panel\/galeria$/);
-  });
-
-  test('al quitar un permiso, Deshacer lo regresa', async ({ page }, info) => {
-    const email = `deshacer-${info.project.name}-${info.repeatEachIndex}-${info.retry}@prueba.mx`;
-    await page.goto('/panel/usuarios/nueva');
-    await page.locator('html[data-hydrated]').waitFor({ state: 'attached' });
-    await page.getByLabel('Nombre', { exact: true }).fill('Mariana');
-    await page.getByLabel('Correo', { exact: true }).fill(email);
-    await page.getByRole('radio', { name: 'Coach', exact: true }).check();
-    await page.getByRole('button', { name: 'Mandar invitación' }).click();
-    await expect(page.getByRole('heading', { name: 'La cuenta de Mariana', level: 1 })).toBeVisible();
-    await page.locator('html[data-hydrated]').waitFor({ state: 'attached' });
-
-    const permiso = page.getByRole('switch', { name: 'Proponer cambios a su perfil' });
-    await expect(permiso).toBeChecked();
-    await permiso.click();
-    const toast = page.getByText('Listo. Mariana ya no puede proponer cambios a su perfil.');
-    await expect(toast).toBeVisible();
-    await page.getByRole('button', { name: 'Deshacer' }).click();
-    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
-    await expect(permiso).toBeChecked();
-    await expect(permiso).not.toHaveAttribute('aria-busy', 'true');
-
-    await page.reload();
-    await expect(page.getByRole('switch', { name: 'Proponer cambios a su perfil' })).toBeChecked();
   });
 });
 

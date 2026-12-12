@@ -56,6 +56,43 @@ describe('tocar, escribir y la cortesía', () => {
     expect(PAGO_VACIO).toEqual({ formas: [], montos: {}, aMano: {}, cortesia: false });
   });
 
+  it('al quedar una forma o ninguna se olvida lo escrito: ningún monto que ya no se veía regresa solo', () => {
+    const dos = con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1000'), escribe('tarjeta', '900'));
+    const una = tocarForma(dos, 'tarjeta');
+    expect(una).toEqual({ formas: ['efectivo'], montos: {}, aMano: {}, cortesia: false });
+    expect(cuentaDelPago(una, DOCE).boton).toEqual({ texto: 'Ya pagó $2,100', listo: true });
+    // 2 → 1 → 2, con la misma y con otra forma: falta escribir y el botón, apagado.
+    for (const f of ['tarjeta', 'transferencia'] as const) {
+      const otra = tocarForma(una, f);
+      expect(montos(otra), f).toEqual([['efectivo', 1, 0, false], [f, 2, 0, true]]);
+      expect(cuentaDelPago(otra, DOCE), f).toMatchObject({ estado: { tipo: 'falta_escribir' }, boton: { listo: false } });
+    }
+    expect(tocarForma(una, 'efectivo')).toEqual(PAGO_VACIO);
+  });
+
+  it('de tres a dos, lo que se ve se queda', () => {
+    const tres = con(toca('efectivo'), toca('tarjeta'), toca('transferencia'), escribe('efectivo', '500'), escribe('tarjeta', '1000'), escribe('transferencia', '300'));
+    expect(montos(tocarForma(tres, 'efectivo'))).toEqual([['tarjeta', 1, 100000, false], ['transferencia', 2, 30000, false]]);
+    expect(montos(tocarForma(tres, 'tarjeta'))).toEqual([['efectivo', 1, 50000, false], ['transferencia', 2, 30000, false]]);
+  });
+
+  it('con una sola forma no se escribe ningún monto: quedaría escondido y regresaría al tocar otra', () => {
+    const una = con(toca('efectivo'));
+    expect(escribirMonto(una, 'efectivo', '500')).toEqual(una);
+  });
+
+  it('de tres a dos, la que pasa a ponerse sola olvida lo que tenía escrito: al tocar otra tercera no regresa', () => {
+    const tres = con(toca('efectivo'), toca('tarjeta'), toca('transferencia'), escribe('efectivo', '500'), escribe('tarjeta', '1000'));
+    const dos = tocarForma(tres, 'transferencia');
+    expect(montos(dos)).toEqual([['efectivo', 1, 50000, false], ['tarjeta', 2, 160000, true]]);
+    const otra = tocarForma(dos, 'transferencia');
+    expect(montos(otra)).toEqual([['efectivo', 1, 50000, false], ['tarjeta', 2, 0, false], ['transferencia', 3, 0, true]]);
+    expect(cuentaDelPago(otra, DOCE)).toMatchObject({ estado: { tipo: 'falta_escribir' }, boton: { listo: false } });
+    // Si se escribió a mano siendo la última, es lo que se ve: se queda.
+    const aMano = con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '500'), escribe('tarjeta', '1000'), toca('transferencia'), toca('transferencia'));
+    expect(montos(aMano)).toEqual([['efectivo', 1, 50000, false], ['tarjeta', 2, 100000, false]]);
+  });
+
   it('escribir: «a mano» solo cuenta en la última; borrarla o dejarla en 0 la vuelve a poner sola; una forma no elegida no se escribe', () => {
     const e = con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '$1,000'));
     expect(e.montos).toEqual({ efectivo: '1000' });
@@ -194,6 +231,21 @@ describe('pagoParaEnviar (lo único que arma el pago que se manda)', () => {
       con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1500'), escribe('tarjeta', '1000')),
     ]) expect(pagoParaEnviar(e, DOCE)).toBeNull();
     expect(pagoParaEnviar(con(toca('efectivo')), 0)).toBeNull(); // el servidor no acepta un pago de $0
+  });
+
+  it('el precio cambia con todos los montos escritos a mano: dice cuánto falta o sobra y no sale ningún pago', () => {
+    const aMano = con(toca('efectivo'), toca('tarjeta'), escribe('efectivo', '1000'), escribe('tarjeta', '1100'));
+    expect(pagoParaEnviar(aMano, DOCE)).not.toBeNull();
+    expect(cuentaDelPago(aMano, 230000)).toMatchObject({ estado: { tipo: 'faltan', texto: 'Faltan $200 para completar los $2,300.' }, boton: { texto: 'Faltan $200', listo: false } });
+    expect(pagoParaEnviar(aMano, 230000)).toBeNull();
+    expect(cuentaDelPago(aMano, 200000)).toMatchObject({ estado: { tipo: 'sobran', texto: 'Sobran $100: revisa los montos.' }, boton: { texto: 'Sobran $100', listo: false } });
+    expect(pagoParaEnviar(aMano, 200000)).toBeNull();
+  });
+
+  it('con una forma repetida no sale ningún pago, aunque la suma cuadre', () => {
+    const repetida: EstadoPago = { formas: ['efectivo', 'efectivo'], montos: { efectivo: '1050' }, aMano: { efectivo: true }, cortesia: false };
+    expect(cuentaDelPago(repetida, DOCE).cuadra).toBe(true);
+    expect(pagoParaEnviar(repetida, DOCE)).toBeNull();
   });
 
   it('nunca devuelve un pago que no sume el precio: 3000 estados al azar (con semilla) y el servidor acepta todos los que salen', () => {

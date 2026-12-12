@@ -46,6 +46,10 @@ export function claseDeHoy(hora: string, n: number, ahora: Date, { faltaron = 0,
     nota: null,
     fila: [],
     acceso: NADA,
+    // Lo que Clases sumó a la clase: la de muestra cancelada lo fue sola (por la clase), no al cerrar el día.
+    cancelada: mas.status === 'cancelada' ? { origen: 'clase', por: null } : null,
+    ofreceLugar: false,
+    siSeCancela: null,
     ...mas,
   };
 }

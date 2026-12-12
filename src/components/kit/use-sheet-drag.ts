@@ -38,6 +38,8 @@ export function useSheetDrag({ enabled = true, onDismiss }: { enabled?: boolean;
 
   return {
     dragging: drag?.dragging ?? false,
+    /** Se soltó abajo y va de salida: si quien la usa no la cierra, hay que olvidarlo (la hoja del kit). */
+    dismissed: drag?.dismissed ?? false,
     style: sheetDragStyle(drag),
     /** Olvida el arrastre (al terminar de cerrarse). */
     reset: () => {

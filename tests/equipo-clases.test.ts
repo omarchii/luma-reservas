@@ -77,6 +77,20 @@ describe('cancelar y cerrar desde el panel', () => {
     expect((await db.select().from(auditLog))[0]).toMatchObject({ action: 'clase.mover', summary: 'Movió la clase del 25 nov a las 8:00 AM a las 9:00 AM' });
   });
 
+  it('mover no deja ir a una hora que ya cerró su reserva, con el texto de «Agregar una clase» (bloque 8, duda 1); ni mueve ni anota', async () => {
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 60 } });
+    const duena = await makeEquipo(db, 'duena');
+    // A las 7:30, con 60 minutos de cierre, las 8:00 ya no reserva (cerró a las 7:00) y las 9:00 sí (cierra a las 8:00).
+    const tarde = await makeClass(db, studio, '2026-11-26', '18:00');
+    const ahora = at('2026-11-26', '07:30');
+    await expect(moverClase(db, duena, { classId: tarde, time: '08:00' }, ahora)).rejects.toThrow('A esa hora ya no se puede reservar: las reservas cierran 60 minutos antes de la clase.');
+    expect((await db.select().from(classSession).where(eq(classSession.id, tarde)))[0]).toMatchObject({ startsAt: at('2026-11-26', '18:00'), movedAt: null });
+    expect(await db.select().from(auditLog)).toHaveLength(0);
+    // La que ya pasó sigue diciendo «Esa hora ya pasó.»; una que aún reserva, se mueve.
+    await expect(moverClase(db, duena, { classId: tarde, time: '07:00' }, ahora)).rejects.toThrow('Esa hora ya pasó.');
+    expect((await moverClase(db, duena, { classId: tarde, time: '09:00' }, ahora)).notified).toBe(0);
+  });
+
   it('cambiar la coach pide «Cambiar la coach de un día»: con solo ese permiso cambia la coach y no cancela; Recepción no', async () => {
     const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
     await expect(cambiarCoach(db, await makeEquipo(db, 'recepcion'), { classId: cls, coachId: mary.id }, NOW)).rejects.toThrow('No tienes permiso');

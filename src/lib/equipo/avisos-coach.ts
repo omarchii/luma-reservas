@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, lte } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lte } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
 import { classSession, teamMember, user } from '@/db/schema';
 import { inBookingTx } from '@/lib/booking/core';
@@ -70,6 +70,21 @@ export async function cuentaDeCoach(db: DbOrTx, coachId: string): Promise<string
     .innerJoin(user, eq(user.id, teamMember.userId))
     .where(and(eq(teamMember.id, coachId), isNull(teamMember.removedAt), eq(user.active, true)));
   return m?.userId ?? null;
+}
+
+/**
+ * De esas fichas, las que no tienen a quién avisarle (`cuentaDeCoach` daría `null`): sin cuenta, con la cuenta desactivada o
+ * quitadas del equipo. Para que las hojas de Clases digan «… no tiene cuenta: avísale tú.» (bloque 8, punto 13).
+ */
+export async function coachesSinCuenta(db: DbOrTx, coachIds: readonly string[]): Promise<Set<string>> {
+  if (coachIds.length === 0) return new Set();
+  const con = await db
+    .select({ id: teamMember.id })
+    .from(teamMember)
+    .innerJoin(user, eq(user.id, teamMember.userId))
+    .where(and(inArray(teamMember.id, [...coachIds]), isNull(teamMember.removedAt), eq(user.active, true)));
+  const conCuenta = new Set(con.map((c) => c.id));
+  return new Set(coachIds.filter((id) => !conCuenta.has(id)));
 }
 
 /** Una clase extra cuyo «Te toca una clase nueva» aún no sale (plan de la 2b, decisión 16): su coach todavía no sabe de ella. */

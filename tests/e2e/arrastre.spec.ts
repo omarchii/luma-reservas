@@ -45,4 +45,31 @@ test.describe('Arrastrar la hoja del panel', () => {
     await expect(hoja).toBeVisible();
     await expect(hoja).toHaveCSS('translate', 'none');
   });
+
+  test('mientras guarda no se cierra: al bajarla regresa a su lugar y el error se ve', async ({ page }, info) => {
+    test.skip(info.project.name !== 'telefono', 'Solo teléfono: en la computadora no hay manija');
+    await visit(page, '/panel/cuenta');
+    // La respuesta espera a que la hoja ya se haya bajado; de mentira: no cambia nada ni gasta intentos.
+    let soltar = () => {};
+    const bajada = new Promise<void>((ok) => (soltar = ok));
+    await page.route('**/api/auth/change-password', async (route) => {
+      await bajada;
+      await route.fulfill({ status: 400, json: { code: 'INVALID_PASSWORD', message: 'Invalid password' } });
+    });
+    await page.getByRole('button', { name: 'Cambiar contraseña' }).click();
+    const hoja = page.getByRole('dialog', { name: 'Cambiar tu contraseña' });
+    await hoja.getByLabel('La de hoy', { exact: true }).fill('prueba-de-hoy-1');
+    await hoja.getByLabel('La nueva', { exact: true }).fill('prueba-nueva-22');
+    await hoja.getByLabel('La nueva, otra vez', { exact: true }).fill('prueba-nueva-22');
+    await hoja.getByRole('button', { name: 'Guardar contraseña' }).click();
+    await arrastrar(page, hoja, 200);
+    await expect(hoja).toHaveCSS('translate', 'none');
+    await expect(hoja).toBeInViewport();
+    soltar();
+    const error = hoja.getByText('La contraseña de hoy no es esa. Revísala y vuelve a intentar.');
+    await expect(error).toBeInViewport();
+    // Ya sin guardar, se cierra como siempre.
+    await arrastrar(page, hoja, 200);
+    await expect(hoja).toBeHidden();
+  });
 });

@@ -33,18 +33,18 @@ type ShellProps = {
 };
 
 export function Shell(props: ShellProps) {
+  // Estable mientras no cambien los permisos: el buscador arma su lista con esto.
+  const permsKey = props.member.permissions.join();
+  const perms = useMemo(() => new Set(permsKey.split(',').filter(Boolean) as PermissionKey[]), [permsKey]);
   // Por fuera del marco: el gesto de regresar (aquí abajo) también lee la hija abierta.
   return (
-    <HijaAbiertaProvider>
-      <ShellFrame {...props} />
+    <HijaAbiertaProvider permisos={perms}>
+      <ShellFrame {...props} perms={perms} />
     </HijaAbiertaProvider>
   );
 }
 
-function ShellFrame({ member, unread, viewAs, menuCerrado, children }: ShellProps) {
-  // Estable mientras no cambien los permisos: el buscador arma su lista con esto.
-  const permsKey = member.permissions.join();
-  const perms = useMemo(() => new Set(permsKey.split(',').filter(Boolean) as PermissionKey[]), [permsKey]);
+function ShellFrame({ member, perms, unread, viewAs, menuCerrado, children }: ShellProps & { perms: ReadonlySet<PermissionKey> }) {
   const { count: unreadCount, message: unreadMessage } = useUnreadCount(unread);
   // La campanita: al entrar al panel (una vez por sesión) y cuando sube la cuenta (D-48); no al entrar o salir de «Ver como».
   useCampanita(unreadCount, viewAs && 'name' in viewAs ? viewAs.name : null);

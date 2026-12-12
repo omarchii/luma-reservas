@@ -90,10 +90,12 @@ function argumentosDeGrupo(lado, nombres, ancho = null) {
   return [...proyectos.map((p) => `--project=${p}`), ...nombres.map(filtro)];
 }
 
-// Las capturas del muestrario de piezas (`capturas-piezas-*`) no son pantallas de la app y las de `capturas-inicio` son
-// para ponerlas junto al dibujo (todos sus estados): no van en la red. El Inicio de la red es el de `capturas-panel` (sin
-// datos) y el de `capturas-panel-inicio` (con ellos).
-const DE_CAPTURAS = { alumna: /^capturas.*\.alumna\.ts$/, panel: /^capturas(?!-piezas-|-inicio[.-]).*\.spec\.ts$/ };
+// Las capturas del muestrario de piezas (`capturas-piezas-*`) no son pantallas de la app. Las del Inicio (`capturas-inicio`
+// y `capturas-inicio-*`) y las de Clases (`capturas-clases-*`, con CAPTURAS_CLASES) son para ponerlas junto al dibujo, y
+// las de Ajustes y Permisos (`capturas-ajustes-*`, `capturas-permisos`, `capturas-puesto`, con CAPTURAS_AJUSTES) piden sus
+// propios datos: no van en la red. El Inicio de la red es el de `capturas-panel` (sin datos) y el de
+// `capturas-panel-inicio` (con ellos).
+const DE_CAPTURAS = { alumna: /^capturas.*\.alumna\.ts$/, panel: /^capturas(?!-piezas-|-inicio[.-]|-ajustes-|-permisos\.|-puesto\.|-clases-).*\.spec\.ts$/ };
 
 /**
  * Archivos de capturas del lado que no están en la lista (van a un grupo «resto», al final, en los dos anchos). Con `ci`,

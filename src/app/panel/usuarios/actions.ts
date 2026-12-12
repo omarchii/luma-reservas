@@ -65,9 +65,10 @@ export async function restaurarPermisosAction(id: string, input: { permisos: str
   return r;
 }
 
-/** «Su puesto»: le cambia el puesto y sus permisos pasan a ser los de ese puesto, de una vez. Sin «Deshacer». */
-export async function cambiarPuestoAction(id: string, puesto: string): Promise<ActionResult<Regreso>> {
-  const r = await runAction((actor) => cambiarPuesto(db, actor, { userId: entrada(idPersona, id), puesto: entrada(clavePuesto, puesto) }));
+/** «Su puesto»: le cambia el puesto y sus permisos pasan a ser los de ese puesto, de una vez. Sin «Deshacer».
+ * `visto`: el que tenía en la pantalla; si ya es otro, `code: 'conflict'` y no cambia nada. */
+export async function cambiarPuestoAction(id: string, puesto: string, visto: string | null): Promise<ActionResult<Regreso>> {
+  const r = await runAction((actor) => cambiarPuesto(db, actor, { userId: entrada(idPersona, id), puesto: entrada(clavePuesto, puesto), visto: entrada(clavePuesto.nullable(), visto) }));
   if (r.ok) refresh(id);
   return r;
 }
