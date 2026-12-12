@@ -1,6 +1,6 @@
 'use client';
 
-import { Heart, User, Users } from 'lucide-react';
+import { Heart, TriangleAlert, User, Users } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -15,6 +15,7 @@ import { Forma } from '@/components/panel/forma';
 import { BotonesHoja, CambiaEncabezado, CuerpoHojaD33, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { useLectura } from '@/components/panel/use-lectura';
+import { sinDetalle } from '@/lib/panel/clases/textos';
 import { PhoneField } from '@/components/phone-field';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -174,6 +175,8 @@ export type PropsPasosAlta = {
 };
 
 const ICONO_ALTA = <Users />;
+/** No se pudieron leer los paquetes (sin red o el servidor falló): H, dibujo de lo apartado. */
+export const PAQUETES_SIN_LEER = 'No se pudieron cargar los paquetes. Revisa tu internet y vuelve a intentar.';
 
 /** Alumna nueva en tres pasos, dentro de una hoja abierta (spec 7). Nada se guarda hasta el último botón. */
 export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbrirFicha }: PropsPasosAlta) {
@@ -332,10 +335,13 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
                 {vende ? 'Seguir: su paquete' : ocupada ? 'Dándola de alta…' : 'Darla de alta'}
               </Button>
             }
+            // El paso único, mientras da de alta: ni «Cancelar» (dibujo de lo apartado, H, 2026-12-12).
             secundario={
-              <Button variant="outline" onClick={volver ?? cerrar} disabled={ocupada}>
-                {volver ? 'Regresar' : 'Cancelar'}
-              </Button>
+              !vende && ocupada ? undefined : (
+                <Button variant="outline" onClick={volver ?? cerrar} disabled={ocupada}>
+                  {volver ? 'Regresar' : 'Cancelar'}
+                </Button>
+              )
             }
           />
         }
@@ -357,66 +363,84 @@ export function PasosAlta({ alCrear, volver, cerrar, conReservar = false, alAbri
     );
   } else if (visto === 'paquete') {
     encabezado = <CambiaEncabezado icono={null} titulo={`¿Con qué empieza ${nombre}?`} />;
+    // Sin paquetes a la venta, el único camino es el botón principal: «Darla de alta sin paquete» (H, punto 14).
+    const sinNinguno = !!pv && paquetes.length === 0;
     cuerpo = (
       <CuerpoHojaD33
         error={error}
         botones={
           <>
-            <BotonesHoja
-              principal={
-                <Button onClick={alPago} disabled={!p || ocupada}>
-                  Seguir: cómo paga
-                </Button>
-              }
-              secundario={
-                <Button variant="outline" onClick={() => guardar(false)} loading={ocupada}>
-                  {ocupada ? 'Dándola de alta…' : 'Sin paquete por ahora'}
-                </Button>
-              }
-            />
-            {/* b2-re (p2-linea.css:268): al centro, 40 de alto, −6 arriba. */}
-            <Button
-              variant="link"
-              className="-mt-1.5 min-h-10 self-center"
-              disabled={ocupada}
-              onClick={() => {
-                setError(null);
-                setPaso('datos');
-              }}
-            >
-              Regresar
-            </Button>
+            {sinNinguno ? (
+              <BotonesHoja
+                principal={
+                  <Button onClick={() => guardar(false)} loading={ocupada}>
+                    {ocupada ? 'Dándola de alta…' : 'Darla de alta sin paquete'}
+                  </Button>
+                }
+              />
+            ) : (
+              <BotonesHoja
+                principal={
+                  <Button onClick={alPago} disabled={!p || ocupada}>
+                    Seguir: cómo paga
+                  </Button>
+                }
+                secundario={
+                  <Button variant="outline" onClick={() => guardar(false)} loading={ocupada}>
+                    {ocupada ? 'Dándola de alta…' : 'Sin paquete por ahora'}
+                  </Button>
+                }
+              />
+            )}
+            {/* b2-re (p2-linea.css:268): al centro, 40 de alto, −6 arriba. Mientras da de alta no sale (H). */}
+            {ocupada ? null : (
+              <Button
+                variant="link"
+                className="-mt-1.5 min-h-10 self-center"
+                onClick={() => {
+                  setError(null);
+                  setPaso('datos');
+                }}
+              >
+                Regresar
+              </Button>
+            )}
           </>
         }
       >
         {punto ? <Puntitos {...punto} /> : null}
         {!pv && lectura?.tipo === 'error' ? (
-          <div className="flex flex-col items-center gap-2">
-            <p role="alert" className="mece text-center text-[0.875rem] font-medium text-em">
-              {lectura.mensaje}
+          // Ícono y letra, al centro, con «Intentar de nuevo» abajo (H; `.aviso` con `err cen`). Si el servidor dijo qué pasa, su texto.
+          <div className="flex flex-col items-center pt-0.5 pb-1">
+            <p role="alert" className="mece text-center text-[0.875rem] leading-[1.35] font-medium text-balance text-em">
+              <TriangleAlert className="mr-2 inline-block size-5 align-[-0.3125rem]" strokeWidth={1.8} aria-hidden />
+              {sinDetalle(lectura.mensaje) ? PAQUETES_SIN_LEER : lectura.mensaje}
             </p>
             <Button variant="link" onClick={() => setIntento((n) => n + 1)}>
               Intentar de nuevo
             </Button>
           </div>
         ) : !pv ? (
-          <Forma renglones={3} alto={72} />
-        ) : paquetes.length === 0 ? (
+          // Seis huesos con la forma de los paquetes (H: `.pks` con huesos de 78 y radio 20), en su misma rejilla.
+          <Forma renglones={6} alto={78} className="grid grid-cols-2 gap-2 lg:grid-cols-3 [&>[data-hueso]]:rounded-[1.25rem]" />
+        ) : sinNinguno ? (
           <SinPaquetes />
         ) : (
-          // Mientras guarda («Sin paquete por ahora»), los paquetes van apagados (`apagado`, de la 3 con la 4).
-          <ElegirPaquete
-            paquetes={paquetes}
-            elegido={p?.key ?? null}
-            alElegir={(k) => {
-              setKey(k);
-              setError(null);
-              // Si el paquete que iba a pagar dejó de venderse (se ve este paso con el error), elegir otro no salta solo al
-              // pago: se sigue con «Seguir: cómo paga», como siempre.
-              setPaso('paquete');
-            }}
-            apagado={ocupada}
-          />
+          // Mientras guarda («Sin paquete por ahora»), los paquetes van apagados y a .45 (H; `.pks.apagado`).
+          <div className={cn('motion-safe:transition-opacity motion-safe:duration-200 motion-safe:ease-ui', ocupada && 'opacity-45')}>
+            <ElegirPaquete
+              paquetes={paquetes}
+              elegido={p?.key ?? null}
+              alElegir={(k) => {
+                setKey(k);
+                setError(null);
+                // Si el paquete que iba a pagar dejó de venderse (se ve este paso con el error), elegir otro no salta solo al
+                // pago: se sigue con «Seguir: cómo paga», como siempre.
+                setPaso('paquete');
+              }}
+              apagado={ocupada}
+            />
+          </div>
         )}
       </CuerpoHojaD33>
     );
