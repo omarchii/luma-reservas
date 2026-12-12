@@ -1,9 +1,13 @@
 import { getSessionCookie } from 'better-auth/cookies';
 import { NextResponse, type NextRequest } from 'next/server';
 import { ALUMNA_PATH_HEADER, isAlumnaHost, requestHost, routeFor } from '@/lib/alumna/host';
+import { PANEL_PATH_HEADER, entrarCon } from '@/lib/panel/volver';
 
 /** Una ruta que no existe: Next responde con «No encontramos esa página» y el código 404. */
 const NOT_FOUND = '/_no-existe';
+
+/** Una server action: Next la manda por POST con el encabezado next-action. */
+const esAccion = (request: NextRequest) => request.method === 'POST' && request.headers.has('next-action');
 
 /**
  * Un solo sistema en dos direcciones: el panel y la app de las alumnas. Qué se sirve en cada una lo
@@ -26,10 +30,16 @@ export function proxy(request: NextRequest) {
 
   // Revisión optimista del panel: solo mira que exista la cookie de sesión. La revisión real
   // (sesión vigente, cuenta activa, permisos) se hace en el layout del panel.
-  if (route.kind === 'panel' && !getSessionCookie(request)) {
-    const url = new URL('/entrar', request.url);
-    url.searchParams.set('volver', request.nextUrl.pathname);
-    return NextResponse.redirect(url);
+  // Una acción (POST con next-action) pasa aunque no haya cookie: a un 307 Next no lo lee como redirección y la hoja diría
+  // «Revisa tu internet». La acción revisa la sesión por su cuenta y manda a Entrar (tests/panel-acciones-sesion.test.ts).
+  if (route.kind === 'panel') {
+    if (!getSessionCookie(request) && !esAccion(request)) {
+      return NextResponse.redirect(new URL(entrarCon(request.nextUrl.pathname), request.url));
+    }
+    // La ruta de la página, para el `volver` de la acción que no halle sesión (src/lib/panel/volver.ts). Pisa la del navegador.
+    const headers = new Headers(request.headers);
+    headers.set(PANEL_PATH_HEADER, request.nextUrl.pathname);
+    return NextResponse.next({ request: { headers } });
   }
 
   return NextResponse.next();

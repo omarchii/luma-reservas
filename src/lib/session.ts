@@ -5,6 +5,7 @@ import { cache } from 'react';
 import { db } from '@/db';
 import { auth } from '@/lib/auth';
 import { loadMember, type Member } from '@/lib/member';
+import { PANEL_PATH_HEADER, entrarCon } from '@/lib/panel/volver';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { VIEW_AS_COOKIE, readViewAs, resolvePanelViewAs, type PanelSession } from '@/lib/view-as';
 
@@ -38,15 +39,20 @@ export const getCurrentMember = cache(async (): Promise<Member | null> => {
   return s ? (s.viewed ?? s.real) : null;
 });
 
+/** Sin sesión, a Entrar con `volver` a la página donde estaba (la ruta la pone el proxy; también al tocar una acción). */
+async function aEntrar(): Promise<never> {
+  redirect(entrarCon((await headers()).get(PANEL_PATH_HEADER)));
+}
+
 export async function requireMember(): Promise<Member> {
   const m = await getCurrentMember();
-  if (!m) redirect('/entrar');
+  if (!m) return aEntrar();
   return m;
 }
 
 export async function requirePanelSession() {
   const s = await getPanelSession();
-  if (!s) redirect('/entrar');
+  if (!s) return aEntrar();
   return s;
 }
 
