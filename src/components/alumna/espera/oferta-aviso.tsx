@@ -8,7 +8,7 @@ import { aButton } from '@/components/alumna/button';
 import type { OfertaVista } from '@/lib/alumna/espera';
 import { useHorarioParam } from '@/components/alumna/horario/params';
 import { avisoOferta, segundosRestantes, type AvisoOferta } from '@/lib/alumna/espera-textos';
-import { prefersReducedMotion } from '@/lib/breakpoints';
+import { isDesktop, prefersReducedMotion } from '@/lib/breakpoints';
 import { cn } from '@/lib/utils';
 import { OfertaVentana, type FinalOferta } from './oferta';
 import { PUNTO_LLEGA, claveOferta, fueAvisada, puntoALaVista, recordarAvisada, tomarFlota } from './punto';
@@ -267,21 +267,26 @@ export function OfertaFlota({ ofertas, ahora, excluir, enClase = false }: { ofer
   const aviso = vez ? avisoOferta(vivas, coach) : null;
   return (
     // Como `AvisoListo`: la región está siempre puesta, para que el lector diga el aviso una vez al aparecer, y fuera del
-    // flujo. En computadora, el final de la columna menos 100: los 40 de su orilla, los 44 de la campana y 16 de aire.
-    <div ref={caja} role="status" className="absolute inset-x-0 top-0 flex justify-center lg:justify-end lg:pr-[100px]">
+    // flujo. Va en el grupo de la derecha del renglón del título (`HorarioView`) y lo cubre entero: en computadora el aviso
+    // se coloca contra él. No recibe toques: debajo están las caritas, los botones de vista y la campana.
+    <div ref={caja} role="status" className="pointer-events-none absolute inset-0">
       {vez && aviso ? <Flota key={vez.n} aviso={aviso} enClase={enClase} onFin={() => setVez(null)} /> : null}
     </div>
   );
 }
 
 /**
- * El aviso (`.gc-al` de mas-3e-c.css). Celular: a 80 de arriba, de margen a margen; tableta, 520 al centro. Computadora: un
- * renglón de 400 × 48 a la altura de las caritas de las coaches; si con la letra más grande (150 %) no cabe, la hora baja
- * de renglón (sin el «·», que quedaría al principio) para que «Verlo» no la tape. No crece a lo ancho: a 1024 llegaría al
- * título. Con la letra normal no cambia. Junto a una clase abierta (`enClase`, columna de 372), bajo 1200 pierde la hora
- * y abraza su texto, y se apagan las caritas (alumna.css). La cuenta se pausa con el cursor encima o el foco dentro (WCAG
- * 2.2.1). Va debajo del velo de las hojas. Al irse solo, se encoge hacia el punto de «Mis clases» (si se ve; si no, sube y
- * se desvanece). Con «reducir movimiento», entra y se va sin animarse, y el punto aparece sin viaje.
+ * El aviso (`.gc-al` de mas-3e-c.css). Celular: fijo a la pantalla, a 80 de arriba, de margen a margen; tableta, 520 al
+ * centro. Mientras está, el renglón del título se apaga (4c, 7; alumna.css). Computadora (4c, 5 y 6, `.gg-ren` de
+ * mas-3e-g.css): parte del renglón del título, al centro del grupo de la derecha y a 16 px de la campana (la suya: 44, 66
+ * con la letra al 150 %); se va con el renglón al bajar la página. Un renglón de 400 × 48; si con la letra más grande no
+ * cabe, la hora baja de renglón (sin el «·», que quedaría al principio) para que «Verlo» no la tape. No crece a lo ancho.
+ * Si no queda a 8 px o más del título y de su etiqueta (con la letra al 150 %, a 1024 y 1280), los tapa y se apagan
+ * (`data-tapa`). Junto a una clase abierta (`enClase`, columna de 372), bajo 1200 pierde la hora y abraza su texto, y se
+ * apagan las caritas (alumna.css). La cuenta se pausa con el cursor encima o el foco dentro (WCAG 2.2.1), no si la página
+ * bajó y no se ve. Va debajo del velo de las hojas. Al irse solo, se encoge hacia el punto de «Mis clases» (si se ve; si
+ * no, sube y se desvanece; si quedó fuera de la pantalla, solo nace el punto). Con «reducir movimiento», entra y se va sin
+ * animarse, y el punto aparece sin viaje.
  */
 function Flota({ aviso, enClase, onFin }: { aviso: AvisoOferta; enClase: boolean; onFin: () => void }) {
   const [encima, setEncima] = useState(false);
@@ -303,6 +308,20 @@ function Flota({ aviso, enClase, onFin }: { aviso: AvisoOferta; enClase: boolean
   const renglon = useRef<HTMLSpanElement>(null);
   const punto = useRef(0);
   const [partido, setPartido] = useState(false);
+  // En computadora, si no cabe junto al título (8 px o más de él y de su etiqueta), lo tapa y el título se apaga.
+  const [tapa, setTapa] = useState(false);
+  useLayoutEffect(() => {
+    const a = caja.current;
+    const titulo = a?.closest('[data-titulo-horario]')?.querySelector('[data-apaga-con-aviso~="flota"]');
+    if (!a || !titulo) return;
+    const medir = () => setTapa(isDesktop() && a.getBoundingClientRect().left < titulo.getBoundingClientRect().right + 8);
+    medir();
+    const mira = new ResizeObserver(medir);
+    mira.observe(a);
+    mira.observe(titulo);
+    mira.observe(titulo.parentElement!);
+    return () => mira.disconnect();
+  }, []);
   useLayoutEffect(() => {
     const r = renglon.current;
     const titulo = r?.children[0];
@@ -330,6 +349,13 @@ function Flota({ aviso, enClase, onFin }: { aviso: AvisoOferta; enClase: boolean
     if (prefersReducedMotion()) return onFin();
     const a = caja.current;
     const p = puntoALaVista();
+    // Con la página bajada se fue con el renglón del título y no se ve: no viaja, solo nace el punto (4c, 6).
+    const fuera = a && (a.getBoundingClientRect().bottom <= 0 || a.getBoundingClientRect().top >= window.innerHeight);
+    if (fuera && p) {
+      window.dispatchEvent(new Event(PUNTO_LLEGA));
+      soltar.current?.(true);
+      return onFin();
+    }
     if (!a || !p) return setSaliendo('sube');
     // Del centro del aviso al centro del punto.
     const [r, q] = [a.getBoundingClientRect(), p.getBoundingClientRect()];
@@ -365,6 +391,7 @@ function Flota({ aviso, enClase, onFin }: { aviso: AvisoOferta; enClase: boolean
       ref={caja}
       data-aviso-oferta
       data-en-clase={enClase || undefined}
+      data-tapa={tapa || undefined}
       data-saliendo={saliendo || undefined}
       onPointerEnter={() => setEncima(true)}
       onPointerLeave={() => setEncima(false)}
@@ -382,9 +409,13 @@ function Flota({ aviso, enClase, onFin }: { aviso: AvisoOferta; enClase: boolean
         if (saliendo && e.target === e.currentTarget) onFin();
       }}
       className={cn(
-        'fixed inset-x-5 top-[calc(env(safe-area-inset-top)+80px)] z-30 mx-auto flex max-w-[520px] items-center gap-3 rounded-[20px] bg-(--a-card) py-2 pr-2 pl-3.5 font-medium text-ink shadow-[0_12px_40px_rgb(44_44_44/0.2),inset_0_0_0_1px_rgb(44_44_44/0.1)]',
-        'lg:inset-x-auto lg:top-[52px] lg:mx-0 lg:py-1.5 lg:pr-1.5',
-        enClase ? 'min-[1200px]:w-[400px]' : 'lg:w-[400px]',
+        'pointer-events-auto fixed inset-x-5 top-[calc(env(safe-area-inset-top)+80px)] z-30 mx-auto flex max-w-[520px] items-center gap-3 rounded-[20px] bg-(--a-card) py-2 pr-2 pl-3.5 font-medium text-ink shadow-[0_12px_40px_rgb(44_44_44/0.2),inset_0_0_0_1px_rgb(44_44_44/0.1)]',
+        // Computadora: al centro del grupo (`top:0; bottom:0; margin-block:auto; height:fit-content`) y a 16 de la campana.
+        'lg:absolute lg:inset-y-0 lg:right-[calc(2.75rem+16px)] lg:left-auto lg:mx-0 lg:my-auto lg:h-fit lg:py-1.5 lg:pr-1.5',
+        // De 400, o lo que haya de la orilla de la columna (el renglón es contenedor) a 16 px de la campana (44, en rem).
+        enClase
+          ? 'lg:max-w-[min(400px,calc(100cqw-2.75rem-16px))] lg:max-[1200px]:w-max min-[1200px]:w-[min(400px,calc(100cqw-2.75rem-16px))]'
+          : 'lg:w-[min(400px,calc(100cqw-2.75rem-16px))]',
         saliendo === 'punto'
           ? 'animate-[a-oferta-al-punto_0.25s_cubic-bezier(0.4,0,0.2,1)_both]'
           : saliendo
