@@ -65,7 +65,8 @@ export function ConfirmDialog({ open, title, body, confirmLabel, cancelLabel = '
             <span className="h-1 w-10 rounded-full bg-(--line-2) opacity-50" />
           </div>
           <AlertDialog.Title className="text-center font-heading text-[1.5rem] leading-[1.15]">{title}</AlertDialog.Title>
-          <AlertDialog.Description className="text-center text-base text-muted-ink">{body}</AlertDialog.Description>
+          {/* El renglón bajo el título: 15 px, interlínea 1,4 y 10 px más arriba (linea.css:1043, `.b1-sub`). */}
+          <AlertDialog.Description className="-mt-2.5 text-center text-[0.9375rem] leading-[1.4] text-muted-ink">{body}</AlertDialog.Description>
           {/* Cancelar va primero en el código: abre con el foco ahí (un Enter de más no desactiva nada) y el Tab sigue
               el orden que se ve. Se ve igual que el dibujo: en el celular la acción arriba; desde 600, a la derecha. */}
           <div className="flex flex-col-reverse items-center gap-2.5 *:min-w-[14.375rem] ventana:flex-row ventana:justify-center ventana:gap-3 ventana:*:min-w-0">
