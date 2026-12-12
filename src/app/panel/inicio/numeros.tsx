@@ -13,16 +13,21 @@ import type { Vista } from './vistas';
  * y se hunde; con el ratón encima, un gris apenas (libre-d.css:559-561). Mide 84 de alto, también con un renglón, como el dibujo
  * (p4-linea.css:21; con la letra «Más grande» crece con ella). El letrero no ensancha su columna (su caja no cuenta para el
  * ancho de la rejilla) y, donde su palabra más larga no cabe (un celular con la letra «Más grande»), achica su letra en vez de
- * salirse o cortarse: «paquetes» y «muestras», las más anchas, miden 4.1 veces su letra en Outfit (23cqi deja 6 % de aire). El
- * número hace lo mismo con el ancho de la rejilla: a 28 (35 con «Más grande») mientras quepan en un renglón «118 de 120» y dos
- * números de tres cifras (4.55 y 1.6 veces su letra, más los 16 entre columnas: 7.75 letras), y si no, cede lo justo. Solo
- * pasa en un celular angosto con la letra «Más grande».
+ * salirse o cortarse: «paquetes» y «muestras», las más anchas, miden 4.1 veces su letra en Outfit en Windows, pero en Linux
+ * (la CI) Chromium redondea cada letra a px enteros: «paquetes» llega a 4.56 según el tamaño (4.46 a 13 px). 21.5cqi deja
+ * 4.65 letras, con aire en los dos; por eso en un celular de 320 su letra queda en 12.3 aunque sea la «normal». «muestras»
+ * llega a 4.71 en Linux, pero solo entre 11 y 11.5 px, que su columna de «Para seguimiento» no alcanza. El número hace lo
+ * mismo con el ancho de la rejilla: a 28 (35 con «Más grande») mientras quepan en un renglón «118 de 120» y dos números de
+ * tres cifras (4.55 y 1.6 veces su letra en Windows, más los 16 entre columnas: 7.75 letras), y si no, cede lo justo. En Linux,
+ * con cada cifra redondeada, esa fila pide hasta 12 px más: se apartan 14. Pasa en un celular angosto (a 320, 27 px).
  *
  * `pideAncho`: el de la columna ancha de «Cómo va el estudio» («lugares tomados hoy»). Su letrero sí cuenta para el ancho de
  * su columna, como en el dibujo (`minmax(max-content,1.25fr)`, p9-inicio.css:74): la columna mide lo que pide el letrero en un
  * renglón (120 a 13 px). Lo que pide no pasa de lo que deja a los otros dos cuadros 4.4 veces su letra para su palabra más
- * larga, más los 8 entre columnas (`100cqi - 8.15rem`, solo con las tres columnas); si no cabe en un renglón (la letra «Más
- * grande», o un celular de 320), la columna crece hasta ese tope y el letrero parte en dos de todos modos. `min-w-full` le
+ * larga, más los 8 entre columnas (`100cqi - 8.15rem`, solo con las tres columnas; a 320 en Linux no les alcanza y su letra
+ * cede un poco, arriba). El tope no puede ser menor: con «Más grande» a 390 deja 127, y «lugares tomados» pide 124 en Linux
+ * y 120 en Windows para ir en dos renglones. Si no cabe en un renglón (la letra «Más grande», o un celular de 320), la
+ * columna crece hasta ese tope y el letrero parte en dos de todos modos. `min-w-full` le
  * da todo el ancho de su columna aunque esta mida más por el número (no cuenta al pedir ancho). Su letra no achica: la columna
  * ancha mide 1.25 partes, nunca menos de 4.7 veces la letra del letrero, y «tomados» cabe.
  */
@@ -33,14 +38,14 @@ export function CuadroNumero({ href, valor, texto, pideAncho = false }: { href: 
       href={href}
       className="group flex min-h-21 min-w-0 flex-1 flex-col items-center gap-0.5 rounded-[1rem] pt-2.5 pb-1.5 text-center outline-none hover:bg-ink/4 focus-visible:outline-2 focus-visible:outline-ink focus-visible:outline-solid active:bg-ink/11 active:shadow-[inset_0_2px_8px_rgb(0_0_0/0.14)] motion-safe:transition-[background-color,box-shadow] motion-safe:duration-150"
     >
-      <b className="font-heading text-[min(1.75rem,calc((100cqi_-_1rem)/7.75))] leading-[1.1] font-normal whitespace-nowrap">{valor}</b>{' '}
+      <b className="font-heading text-[min(1.75rem,calc((100cqi_-_1rem_-_14px)/7.75))] leading-[1.1] font-normal whitespace-nowrap">{valor}</b>{' '}
       {pideAncho ? (
         <span data-letrero="" className={`block min-w-full @min-[11rem]:max-w-[calc(100cqi_-_8.15rem)] text-[0.8125rem] ${letrero}`}>
           {texto}
         </span>
       ) : (
         <span className="@container/letrero w-full">
-          <span data-letrero="" className={`block text-[min(0.8125rem,23cqi)] ${letrero}`}>
+          <span data-letrero="" className={`block text-[min(0.8125rem,21.5cqi)] ${letrero}`}>
             {texto}
           </span>
         </span>

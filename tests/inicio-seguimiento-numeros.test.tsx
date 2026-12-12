@@ -71,9 +71,9 @@ describe('Cómo va el estudio (5.7)', () => {
     expect(h).not.toContain('grid-cols-2');
     expect(h).not.toContain('17rem');
     // Los otros dos letreros no ensanchan su columna (su caja es un contenedor) y su letra no pasa de 13 ni de lo que cabe.
-    expect(h.match(/<span class="@container\/letrero w-full"><span data-letrero="" class="[^"]*text-\[min\(0\.8125rem,23cqi\)\]/g)).toHaveLength(2);
-    // Y el número, solo en el celular más angosto con la letra «Más grande», cede lo justo para que los tres quepan.
-    expect(h.match(/<b class="[^"]*text-\[min\(1\.75rem,calc\(\(100cqi_-_1rem\)\/7\.75\)\)\][^"]*">/g)).toHaveLength(3);
+    expect(h.match(/<span class="@container\/letrero w-full"><span data-letrero="" class="[^"]*text-\[min\(0\.8125rem,21\.5cqi\)\]/g)).toHaveLength(2);
+    // Y el número, en un celular angosto, cede lo justo para que los tres quepan, con 14 px aparte para Linux (CuadroNumero).
+    expect(h.match(/<b class="[^"]*text-\[min\(1\.75rem,calc\(\(100cqi_-_1rem_-_14px\)\/7\.75\)\)\][^"]*">/g)).toHaveLength(3);
   });
   it('«lugares tomados hoy» pide su ancho en un renglón, como el dibujo (120 de 30 a 390), sin quitárselo a los otros dos (Fable J3, fila 1)', () => {
     const h = pinta({});
@@ -102,12 +102,12 @@ describe('Cómo va el estudio (5.7)', () => {
     // La caja, igual en los seis; el letrero, igual salvo el de los lugares, que pide su ancho (la prueba de arriba).
     expect(numeros.map(([caja]) => caja)).toEqual(seguimiento.map(([caja]) => caja));
     expect(numeros.slice(1)).toEqual(seguimiento.slice(1));
-    const quitaAncho = (l: string) => l.replace(' min-w-full @min-[11rem]:max-w-[calc(100cqi_-_8.15rem)] text-[0.8125rem]', ' text-[min(0.8125rem,23cqi)]');
+    const quitaAncho = (l: string) => l.replace(' min-w-full @min-[11rem]:max-w-[calc(100cqi_-_8.15rem)] text-[0.8125rem]', ' text-[min(0.8125rem,21.5cqi)]');
     expect(quitaAncho(numeros[0][1])).toBe(seguimiento[0][1]);
     const [caja, letrero] = numeros[1];
     expect(caja).toContain('pt-2.5');
     expect(caja).toContain('min-h-21');
-    expect(letrero).toContain('text-[min(0.8125rem,23cqi)]');
+    expect(letrero).toContain('text-[min(0.8125rem,21.5cqi)]');
     expect(letrero).toContain('decoration-transparent');
     expect(letrero).toContain('lg:group-hover:decoration-line-2');
   });
