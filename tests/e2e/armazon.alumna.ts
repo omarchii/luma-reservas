@@ -118,6 +118,22 @@ test.describe('El armazón', () => {
       await expect(secciones.getByRole('link', { name: nombre })).toBeVisible();
     }
     await expect(page.getByRole('complementary', { name: 'Menú' })).toHaveCSS('width', '76px');
+    // El primer ícono a 96, como con el menú abierto (`e-sal-1024`, `c-mis-1024`).
+    expect(Math.round((await secciones.getByRole('link', { name: 'Reservar' }).boundingBox())!.y)).toBe(96);
+  });
+
+  // `a-cta-1280` y `e-x-*`: abajo del menú, la tarjeta del saldo a 24 del renglón del nombre, que mide 52 y queda a 24 de abajo.
+  test('el pie del menú de computadora: la tarjeta a 24 del nombre y el nombre a 24 de abajo', async ({ page }) => {
+    test.skip(!esComputadora(page), 'El menú de un lado es de computadora');
+    for (const w of [1100, 1280]) {
+      await page.setViewportSize({ width: w, height: 800 });
+      await visit(page, '/');
+      const pie = await page.getByRole('complementary', { name: 'Menú' }).evaluate((m) => {
+        const [tarjeta, yo] = [...m.lastElementChild!.children].map((e) => e.getBoundingClientRect());
+        return { aire: Math.round(yo.top - tarjeta.bottom), alto: Math.round(yo.height), abajo: Math.round(800 - yo.bottom) };
+      });
+      expect(pie, `a ${w}`).toEqual({ aire: 24, alto: 52, abajo: 24 });
+    }
   });
 
   test('en computadora, la página sube al cambiar de sección y no al moverse dentro de una', async ({ page }) => {

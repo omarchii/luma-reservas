@@ -38,7 +38,7 @@ const RAIL = {
 
 /**
  * El contenido de una pantalla con cuenta (`.pc-hoja` del diseño): al centro y, si la hay, la columna derecha de
- * 372 px (280 si es compacta) con una línea fina a su izquierda. En celular, uno abajo del otro. Nada crece con el monitor.
+ * 372 px (280 si es compacta) con una línea fina a su izquierda. En celular, uno abajo del otro. Nada crece con el monitor: tope de 1208, lo que queda a 1440 junto al menú de 232 (el dibujo a 1440 llega a la orilla).
  * La columna del centro va `relative`: el aviso de «Listo» (`AvisoListo`) toma de ella su centro.
  */
 export function AppColumns({
@@ -67,7 +67,7 @@ export function AppColumns({
   const Rail = soloRailEnCelular ? 'section' : 'aside';
   const r = RAIL[railCompacto ?? 'normal'];
   return (
-    <div className={cn('mx-auto w-full max-w-[1192px] lg:grid lg:min-h-dvh', rail ? r.rejilla : null)}>
+    <div className={cn('mx-auto w-full max-w-[1208px] lg:grid lg:min-h-dvh', rail ? r.rejilla : null)}>
       <div className={cn('relative min-w-0 flex-col gap-6 px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-8 lg:flex lg:px-10 lg:pt-11 lg:pb-16', soloRailEnCelular ? 'hidden' : 'flex')}>{children}</div>
       {rail ? (
         <Rail
