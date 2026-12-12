@@ -283,3 +283,74 @@ test('al cambiar la ficha de la coach se avisa que se retira su solicitud', asyn
   await expect(coach.getByRole('heading', { name: 'Así te ven en LÜMA', level: 1 })).toBeVisible();
   await expect(coach.getByText('Tu cuenta todavía no está ligada', { exact: false })).toHaveCount(0);
 });
+
+test('un aviso no borra lo escrito: a la misma pantalla no la vuelve a montar y a otra pregunta antes de salir', async () => {
+  // La coach manda una propuesta: a la dueña le llega un aviso que lleva a la solicitud.
+  await visit(coach, '/panel/mi-perfil');
+  await coach.getByLabel('Tu presentación', { exact: true }).fill('Bio para probar el aviso.');
+  await coach.getByRole('button', { name: 'Mandar a revisión' }).click();
+  await expect(coach.getByText('Gerencia lo está revisando')).toBeVisible();
+
+  // La dueña ya está en esa solicitud, con el texto a medias.
+  await visit(duena, '/panel/equipo');
+  await duena.getByRole('link', { name: 'Gaby pidió cambiar la presentación' }).click();
+  await expect(duena.getByRole('heading', { name: /^Gaby propone/, level: 1 })).toBeVisible();
+  const solicitud = duena.url();
+  await duena.getByRole('button', { name: 'Ajustar el texto' }).click();
+  const bio = duena.getByRole('region', { name: 'Presentación' }).getByLabel('Ajusta su texto');
+  await bio.fill('Bio a medias');
+
+  // Toca el aviso, que lleva a esta misma pantalla, y sigue escribiendo mientras contesta el servidor. Antes se perdía
+  // lo escrito 1 de cada 3 veces: cuando la respuesta llegaba con el desplegable todavía cerrándose (220 ms). Para que
+  // pase siempre igual, aquí el desplegable tarda 4 s en irse y la acción se retrasa 0.8 s: lo escrito cae antes de la
+  // respuesta y la respuesta llega con el desplegable montado.
+  await duena.addStyleTag({ content: '[data-ending-style] { transition-duration: 4s !important; }' });
+  await duena.route('**/panel/**', async (r) => {
+    if (r.request().method() === 'POST' && r.request().headers()['next-action']) await new Promise((ok) => setTimeout(ok, 800));
+    await r.continue();
+  });
+  await bell(duena, 'Avisos, 1 sin leer').click();
+  const avisos = duena.getByRole('dialog', { name: 'Avisos' });
+  await avisos.getByRole('button', { name: /^Sin leer: Gaby pidió cambiar la presentación/ }).click();
+  await bio.pressSequentially(' y escrita mientras');
+  // La acción ya terminó y la pantalla se refrescó: la campana ya no lo cuenta. Lo escrito sigue, sin preguntar.
+  await expect(bell(duena, 'Avisos, ninguno nuevo')).toBeVisible();
+  await duena.unroute('**/panel/**');
+  await expect(bio).toHaveValue('Bio a medias y escrita mientras');
+  await expect(duena.getByRole('alertdialog', { name: '¿Salir sin guardar?' })).toHaveCount(0);
+  await expect(duena).toHaveURL(solicitud);
+
+  // La coach corrige: llega otro aviso a la dueña, que ahora empieza a agregar a una persona.
+  await coach.getByLabel('Certificación', { exact: true }).fill('Stott Pilates Reformer y Mat');
+  await coach.getByRole('button', { name: 'Mandar corrección' }).click();
+  await expect(coach.getByText('Listo, corregiste tu propuesta. Gerencia la revisará.')).toBeVisible();
+  // Lo escrito en la solicitud se deja: el aviso del navegador al irse, si sale, se acepta.
+  duena.once('dialog', (d) => d.accept());
+  await visit(duena, '/panel/usuarios/nueva');
+  const nombre = duena.getByLabel('Nombre', { exact: true });
+  await nombre.fill('Persona a medias');
+
+  // Un aviso que lleva a otra pantalla pregunta «¿Salir sin guardar?»; cancelar deja lo escrito y no se va.
+  await bell(duena, 'Avisos, 1 sin leer').click();
+  // Hay avisos viejos con la misma frase (la primera historia): el de arriba es el más nuevo.
+  const corrigio = avisos.getByRole('button', { name: /Gaby corrigió su solicitud/ }).first();
+  await expect(corrigio).toHaveAccessibleName(/^Sin leer: /);
+  await corrigio.click();
+  const pregunta = duena.getByRole('alertdialog', { name: '¿Salir sin guardar?' });
+  await expect(pregunta).toBeVisible();
+  await pregunta.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(pregunta).toBeHidden();
+  await expect(duena).toHaveURL(/\/panel\/usuarios\/nueva$/);
+  await expect(nombre).toHaveValue('Persona a medias');
+
+  // Con «Salir sin guardar» sí va a la solicitud.
+  await bell(duena, 'Avisos, ninguno nuevo').click();
+  await corrigio.click();
+  await pregunta.getByRole('button', { name: 'Salir sin guardar' }).click();
+  await expect(duena).toHaveURL(/\/panel\/equipo\/solicitudes\/[0-9a-f-]{36}$/);
+  await expect(duena.getByRole('heading', { name: /^Gaby propone/, level: 1 })).toBeVisible();
+
+  // Se deja como estaba: la coach retira su propuesta.
+  await coach.getByRole('button', { name: 'Cancelarlo' }).click();
+  await expect(coach.getByText('Gerencia lo está revisando')).toHaveCount(0);
+});

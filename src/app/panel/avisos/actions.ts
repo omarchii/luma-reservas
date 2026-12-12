@@ -1,7 +1,6 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { redirect } from 'next/navigation';
 import { db } from '@/db';
 import { toActionError, type ActionResult } from '@/lib/action-result';
 import { listNotifications, markAllRead, markRead, notificationHref } from '@/lib/notifications/service';
@@ -11,10 +10,11 @@ import { safeNext } from '@/lib/safe-next';
 import { requirePanelSession } from '@/lib/session';
 
 /**
- * Marca el aviso como leído y lleva a lo que avisa. Solo se lleva a páginas del panel.
- * En "Ver como" se abren los avisos de la persona vista sin marcarlos: ahí no se guarda nada.
+ * Marca el aviso como leído y dice a dónde lleva (solo a páginas del panel); navega el cliente (`irAlAviso`). Con
+ * `redirect()` aquí, un aviso que lleva a la pantalla donde ya se está la volvía a montar y borraba lo escrito sin
+ * preguntar. En "Ver como" se abren los avisos de la persona vista sin marcarlos: ahí no se guarda nada.
  */
-export async function openNotificationAction(id: string) {
+export async function openNotificationAction(id: string): Promise<string> {
   const { real, viewed, viewAsEnded } = await requirePanelSession();
   let href: string | null = null;
   if (typeof id === 'string') {
@@ -24,7 +24,7 @@ export async function openNotificationAction(id: string) {
     else href = await markRead(db, real.id, id);
   }
   if (!viewed && !viewAsEnded) revalidatePath('/panel', 'layout');
-  redirect(href ? safeNext(href) : '/panel/avisos');
+  return href ? safeNext(href) : '/panel/avisos';
 }
 
 export async function markAllReadAction() {
