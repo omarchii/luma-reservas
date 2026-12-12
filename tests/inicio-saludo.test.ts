@@ -96,6 +96,16 @@ describe('la lectura', () => {
       }
     });
 
+    it('sin permisos de clases (ni todas ni las suyas), nada cerrado y sin consultar la base', async () => {
+      await closeDay(db, SISTEMA, { date: '2026-12-09' }, SIETE);
+      const nadie = await makeEquipo(db, 'duena', { permissions: [] });
+      expect(await cierreDeHoyPara(db, nadie, SIETE)).toBeNull();
+      // Una base que truena si se le pregunta algo: no se consulta.
+      const sinBase = new Proxy({}, { get: () => { throw new Error('no debía consultar'); } }) as Db;
+      expect(await cierreDeHoyPara(sinBase, nadie, SIETE)).toBeNull();
+      expect(await cierreDeHoyPara(db, await makeEquipo(db, 'duena'), SIETE)).toEqual({ parte: 'dia', desde: null });
+    });
+
     it('el día cerrado con la de las 8:00 ya empezada: desde las 9:00, y el saludo cuenta la que quedó', async () => {
       const ya = at('2026-12-09', '08:20');
       await closeDay(db, SISTEMA, { date: '2026-12-09' }, ya);

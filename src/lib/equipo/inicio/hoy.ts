@@ -4,6 +4,7 @@ import type { DbOrTx } from '@/db';
 import { classSession } from '@/db/schema';
 import { coachesQueYaNoDan } from '@/lib/booking/reabrir';
 import { studioDate, studioTime } from '@/lib/booking/time';
+import { puedeVerClases } from '@/lib/panel/clases/dia';
 import type { Equipo } from '../acceso';
 import { diaParaEquipo, type ClaseEquipo } from '../dia';
 import { cierreDeHoy, type Cierre } from './cierre';
@@ -38,9 +39,11 @@ export type ClasesDeHoy = { clases: ClaseEquipo[]; cierre: Cierre | null };
  * Lo que está cerrado hoy para esta persona (`cierreDeHoy`). Se mira con todas las clases del día: a la coach le llegan solo las
  * suyas, y para saber si el día entero está cerrado (la mañana y la tarde, cada una por su lado) hacen falta las demás (regla 4
  * del 2B). De esas se lee solo lo que pide la regla (hora, duración, si sigue en pie, cómo se canceló y si su coach ya no da
- * clases): no salen de aquí; solo sale lo cerrado y, si se cerró el día con una ya empezada, desde qué hora.
+ * clases): no salen de aquí; solo sale lo cerrado y, si se cerró el día con una ya empezada, desde qué hora. Quien no ve clases
+ * (ni todas ni las suyas) no tiene la sección: no se consulta nada (`inicioSeccionAction('clases')` no revisa permisos).
  */
 export function cierreDeHoyPara(db: DbOrTx, e: Equipo, now: Date): Promise<Cierre | null> {
+  if (!puedeVerClases(e.permissions)) return Promise.resolve(null);
   const hoy = studioDate(now);
   return unaVez(`cierre:${e.id}:${hoy}`, async () => {
     const suyas = await clasesDeHoy(db, e, now);
