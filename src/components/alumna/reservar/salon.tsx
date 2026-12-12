@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Info, User } from 'lucide-react';
+import { Check, Info } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Seat } from '@/lib/alumna/clase';
 import { cn } from '@/lib/utils';
@@ -34,7 +34,7 @@ type Props = {
   className?: string;
 };
 
-/** La persona del reformer ocupado (`ic('persona')` del dibujo, 16 px): la de lucide es más angosta y sube 1 px. */
+/** La persona del dibujo (`ic('persona')`, 16 px), en la «Coach» y en el reformer ocupado: la de lucide es más angosta y sube 1 px. */
 function Persona() {
   return (
     <svg data-persona viewBox="0 0 24 24" aria-hidden focusable="false" className="size-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
@@ -96,7 +96,7 @@ export function Salon({ seats, chosen, onChoose, disabled, recien = null, sacude
         <span>{seats.length} reformers</span>
       </div>
       <span className="inline-flex items-center gap-1.5 rounded-full bg-(--a-card) px-4 py-2 text-sm leading-5 font-medium shadow-[inset_0_0_0_1px_rgb(44_44_44/0.14)]">
-        <User aria-hidden className="size-4" strokeWidth={2} />
+        <Persona />
         Coach
       </span>
       <div role="group" aria-label="Elige tu reformer" className="grid w-full gap-1 [grid-template-columns:repeat(var(--n),minmax(0,1fr))]" style={{ '--n': seats.length } as React.CSSProperties}>

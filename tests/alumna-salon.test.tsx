@@ -56,4 +56,10 @@ describe('el salón', () => {
     expect(css).toMatch(/\.a-ref:is\(\[data-estado='tomado'\], \[data-estado='recien'\]\) \[data-cama\] \{\s*opacity: 0\.35;/);
     expect(css).not.toMatch(/\.a-ref:is\(\[data-estado='tomado'\], \[data-estado='recien'\]\) svg \{/);
   });
+
+  it('la «Coach» del salón lleva la misma persona del dibujo (`.dato` con `ic(\'persona\')`: 16 px, trazo 2, en carbón)', () => {
+    const html = renderToStaticMarkup(<Salon seats={seats} chosen="r3" onChoose={nada} />);
+    expect(html).toMatch(/<svg data-persona="true"[^>]*class="size-4"[^>]*stroke="currentColor" stroke-width="2"[^>]*><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0"><\/path><\/svg>Coach<\/span>/);
+    expect(html).not.toContain('lucide-user');
+  });
 });
