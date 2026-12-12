@@ -6,6 +6,7 @@ import { ABRE_DIAS_MAX, getBookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioInstant, studioTime } from '@/lib/booking/time';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { UserFacingError } from '@/lib/errors';
+import { faltaLista } from '@/lib/panel/lugares';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { listPendingRequests } from '@/lib/team/requests';
 import { PUEDEN_AVISAR, type Equipo } from '../acceso';
@@ -13,7 +14,6 @@ import type { ClaseEquipo } from '../dia';
 import { TIPOS_AVISO_CLASE, entregaDeAvisos, estadoDe, type Entrega, type TipoAvisoClase } from '../entrega';
 import { listarPausas } from '../pausas';
 import { clasesDeHoy } from './hoy';
-import { faltaLista } from './textos';
 
 /** «Te esperan» del Inicio (spec del panel, parte 2, sección 5.2): una tarjeta por cosa que pide respuesta. */
 export type Tarjeta =

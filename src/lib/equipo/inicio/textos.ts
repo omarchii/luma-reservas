@@ -1,4 +1,4 @@
-import type { ClaseEquipo } from '../dia';
+import { laHora } from '@/lib/booking/time';
 import type { Filtro } from '../senas';
 import { nombreDelDia } from './fechas';
 
@@ -11,11 +11,26 @@ export const plural = (n: number, una: string, varias: string) => `${n} ${n === 
 /** Hoy sin clases, en la frase de la foto y en «Las clases de hoy». A la coach se le habla de las suyas: puede que otras sí den. */
 export const sinClasesHoy = (esCoach: boolean) => (esCoach ? 'Hoy no das clases.' : 'Hoy no hay clases.');
 
-/**
- * A una clase le falta la lista: alguna de sus reservas sigue sin marcar, aunque el reloj ya la haya cerrado. Sin reservas, no.
- * Sale de la clase y no de quien mira: con ella sale «Pasa lista de las 9:00 AM», y «Las clases de hoy» aún no dice cuántas llegaron.
- */
-export const faltaLista = (c: Pick<ClaseEquipo, 'lugares'>) => c.lugares.some((l) => l.reserva !== null && l.reserva.attendance === null);
+/** La que sigue, como la dice la frase de la foto: su hora, su coach y si va llena. */
+export type QueSigue = { time: string; coach: string; llena: boolean };
+/** Lo del día que cuenta la frase de la foto (5.1): clases, lugares tomados, cupo y la que sigue. */
+export type FraseDia = { clases: number; tomados: number; cupo: number; sigue: QueSigue | null };
+
+/** La frase de la foto (5.1). Los casos sin clases, sin «Sigue…» y sin «llena» son propuesta de la spec. */
+export function fraseSaludo(d: FraseDia, quien: 'estudio' | 'coach', ancho: 'cel' | 'pc'): string {
+  if (d.clases === 0) return sinClasesHoy(quien === 'coach');
+  if (ancho === 'cel') return `${plural(d.clases, 'clase', 'clases')} · van ${d.tomados} de ${d.cupo} lugares`;
+  const inicio = `Hoy ${quien === 'coach' ? 'das' : 'hay'} ${plural(d.clases, 'clase', 'clases')} y van ${d.tomados} de ${d.cupo} lugares.`;
+  if (!d.sigue) return inicio;
+  const llena = d.sigue.llena ? ', llena' : '';
+  return quien === 'coach' ? `${inicio} Sigue la de ${laHora(d.sigue.time)}${llena}.` : `${inicio} Sigue ${d.sigue.coach} a ${laHora(d.sigue.time)}${llena}.`;
+}
+
+/** La que sigue a esta hora: de las que aún no empezaban al leer (`siguen`, en orden), la primera que todavía no empieza. */
+export function sigueA(siguen: readonly (QueSigue & { startsAt: Date })[], ahora: Date): QueSigue | null {
+  const s = siguen.find((x) => x.startsAt.getTime() > ahora.getTime());
+  return s ? { time: s.time, coach: s.coach, llena: s.llena } : null;
+}
 
 /** Lo más largo de la nota para la alumna al contestar «No» una pausa (decisión 13). `teamNote` no tenía tope. */
 export const NOTA_PAUSA_MAX = 280;

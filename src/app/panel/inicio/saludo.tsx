@@ -1,6 +1,10 @@
+'use client';
+
 /* eslint-disable @next/next/no-img-element -- la foto del estudio ya está recortada y comprimida (public/entrar), como en Entrar */
+import { useAhora } from '@/app/panel/clases/use-reloj';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
-import { fraseSaludo, type Saludo as DatosSaludo } from '@/lib/equipo/inicio/saludo';
+import type { Quien, SaludoBase, Saludo as DatosSaludo } from '@/lib/equipo/inicio/saludo';
+import { fraseSaludo, sigueA, type FraseDia } from '@/lib/equipo/inicio/textos';
 import { cn } from '@/lib/utils';
 
 /** La misma foto del estudio que Entrar: horizontal y siempre la misma. De adorno: no dice nada que falte. */
@@ -12,7 +16,7 @@ const FOTO_CHICA = '/entrar/estudio-800.webp';
  * 132 con las letras al centro y un velo parejo (`.d-ban.f-baja.ce`, libre-d.css:72-76, 423, 551-552, 585); en
  * computadora, la mediana de 184 con las letras abajo a la izquierda y el velo en degradado (libre-d.css:71, 78-80).
  */
-export function Saludo({ saludo }: { saludo: DatosSaludo }) {
+export function Saludo({ saludo }: { saludo: SaludoBase & { quien: Quien; dia: FraseDia | null } }) {
   const { dia, quien } = saludo;
   const frase = dia && quien !== 'otro' ? { cel: fraseSaludo(dia, quien, 'cel'), pc: fraseSaludo(dia, quien, 'pc') } : null;
   return (
@@ -49,4 +53,15 @@ export function Saludo({ saludo }: { saludo: DatosSaludo }) {
       </div>
     </header>
   );
+}
+
+/**
+ * El saludo del Inicio con la página abierta: «Sigue José a las 9:00» pasa a la siguiente en cuanto esa empieza, con el reloj
+ * de Clases (`useAhora`; al pintar en el servidor y al hidratar, la hora de la lectura, `leido`). Lo demás de la frase no
+ * cambia con la hora: lo pone al día la página al volver a leerse.
+ */
+export function SaludoDelDia({ saludo, leido }: { saludo: DatosSaludo; leido: number }) {
+  const ahora = useAhora(leido);
+  const dia = saludo.dia && { ...saludo.dia, sigue: sigueA(saludo.dia.siguen, ahora) };
+  return <Saludo saludo={{ ...saludo, dia }} />;
 }

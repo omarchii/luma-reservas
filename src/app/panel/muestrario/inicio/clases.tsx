@@ -1,5 +1,5 @@
 import { resumenDelDia, saludoBase } from '@/lib/equipo/inicio/saludo';
-import { VistaClases } from '../../inicio/clases-hoy';
+import { ClasesHoy } from '../../inicio/clases-hoy';
 import { Saludo } from '../../inicio/saludo';
 import { VistaSemana } from '../../inicio/semana-coach';
 import { DIA, JOSE, NOMBRE_LARGO, SEMANA, SEMANA_LLENA, SEMANA_VACIA, a, claseDeHoy } from './datos-clases';
@@ -24,7 +24,8 @@ export function ClasesDeMuestra({ quien, que }: { quien: 'estudio' | 'coach'; qu
     <div className="@container flex flex-col gap-3 lg:gap-6">
       <Saludo saludo={{ ...saludoBase(quien === 'coach' ? 'José' : 'Ximena', ahora), quien, dia: resumenDelDia(deHoy, ahora) }} />
       <div className="flex flex-col gap-3 lg:gap-6 lg:@min-[43rem]:grid lg:@min-[43rem]:grid-cols-[minmax(0,1fr)_23.25rem] lg:@min-[43rem]:items-start">
-        <VistaClases datos={deHoy} {...comun} />
+        {/* Sin el reloj del Inicio: la hora es la del dibujo. */}
+        <ClasesHoy datos={deHoy} {...comun} />
         {quien === 'coach' && <VistaSemana datos={que === 'vacio' ? SEMANA_VACIA : que === 'largo' ? SEMANA_LLENA : semana} {...comun} />}
       </div>
     </div>

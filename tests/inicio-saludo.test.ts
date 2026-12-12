@@ -53,7 +53,7 @@ describe('la lectura', () => {
 });
 
 it('resumenDelDia es pura', () => {
-  expect(resumenDelDia([], new Date())).toEqual({ clases: 0, tomados: 0, cupo: 0, sigue: null });
+  expect(resumenDelDia([], new Date())).toEqual({ clases: 0, tomados: 0, cupo: 0, sigue: null, siguen: [] });
 });
 
 it('«llena» con la regla de la tarjeta: un lugar apartado para la lista de espera no cuenta como libre', () => {

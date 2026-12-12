@@ -1,29 +1,39 @@
+'use client';
+
 import { CalendarX2, Check, ChevronRight, CircleX } from 'lucide-react';
 import Link from 'next/link';
+import { useMemo } from 'react';
+import { Cuando } from '@/app/panel/clases/cuando';
+import { useAhora, useReleer } from '@/app/panel/clases/use-reloj';
 import { Foto } from '@/components/panel/boleto-clase';
 import { buttonVariants } from '@/components/ui/button';
 import { studioDate, timeLabel } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { HREF_SEMANA, hrefDeClase, hrefDelDia } from '@/lib/equipo/inicio/enlaces';
-import { faltaLista, plural, sinClasesHoy } from '@/lib/equipo/inicio/textos';
-import { llegaron } from '@/lib/panel/lugares';
+import { plural, sinClasesHoy } from '@/lib/equipo/inicio/textos';
+import { clasesALaVista, laQueSigue } from '@/lib/panel/clases/dia';
+import { limitesDeLectura } from '@/lib/panel/clases/reloj';
+import { faltaLista, llegaron } from '@/lib/panel/lugares';
 import { hayLugarLibre, textoLugares } from '@/lib/panel/reservar';
 import { cn } from '@/lib/utils';
 import { Marco } from './marco';
 import { titulosDeClases } from './titulos';
-import type { Vista } from './vistas';
+import type { PropsVista, Vista } from './vistas';
 
 /**
  * Las clases de hoy (spec 5.5). En celular, una tarjeta por cada una que todavía no termina (`claseCel`, libre-d.js:130;
  * `.d-cc`, libre-d.css:173-180, y más juntas, :584-586); en tableta, las mismas de dos en dos (`clCel8`, p9-inicio.js:85;
  * p9-inicio.css:116-120); en computadora, todas, en renglones dentro de la tarjeta (`clPc8`, p9-inicio.js:101; `.d-fr`,
  * libre-d.css:182-200), y con la lista a 470 o menos (1024 con el menú abierto) el renglón se aprieta (p9-inicio.css:81-85).
- * Con otras en pie, una cancelada sale tachada, como en Clases (p1-linea.css:135-139).
+ * Con otras en pie, una cancelada sale tachada, como en Clases (p1-linea.css:135-139); la que se canceló al cerrar el día,
+ * la mañana o la tarde no sale (`clasesALaVista`, como en Clases). Pinta con la hora que le dan (`ahora`): el muestrario y las
+ * pruebas la fijan; en el Inicio la da el reloj (`VistaClases`).
  */
-export const VistaClases: Vista<'clases'> = ({ datos, quien, ahora }) => {
+export function ClasesHoy({ datos: leidas, quien, ahora }: PropsVista<'clases'>) {
   const esCoach = quien === 'coach';
+  const datos = clasesALaVista(leidas);
   // La primera en pie que no ha empezado: solo ella dice «Sigue en 8 min» (`sigueH`, libre-d.js:137).
-  const sigue = datos.find((c) => c.status === 'programada' && c.startsAt > ahora)?.id;
+  const sigue = laQueSigue(datos, ahora)?.id;
   // Si se cerró el día, no hay clases aunque la lectura las traiga canceladas (la misma cuenta que la frase de la foto).
   const enPie = datos.filter((c) => c.status === 'programada');
   const hay = enPie.length > 0;
@@ -88,6 +98,23 @@ export const VistaClases: Vista<'clases'> = ({ datos, quien, ahora }) => {
       {verDia && <p className="mt-1.5 -mb-1.5 hidden justify-center min-[600px]:max-lg:flex">{liga(hrefDelDia(studioDate(ahora)), 'Ver todo el día', '')}</p>}
     </Marco>
   );
+}
+
+/**
+ * «Las clases de hoy» con la página abierta: el reloj de Clases (`useAhora`, desde la hora de la lectura) hace avanzar «Sigue
+ * en N min» y «En clase», y `useReleer` vuelve a leer la página cuando termina una clase en pie (lo que dice de sus lugares y
+ * de la lista sale del servidor) y a medianoche. El Inicio no sabe cuándo abre la lista de cada clase (no lee las reglas):
+ * eso lo trae la lectura de la clase al terminar.
+ */
+export const VistaClases: Vista<'clases'> = (props) => {
+  const leido = props.ahora.getTime();
+  const ahora = useAhora(leido);
+  const limites = useMemo(
+    () => limitesDeLectura(props.datos.map((c) => ({ ...c, acceso: { esSuya: false } })), { hoy: studioDate(new Date(leido)), listaAbreMinutos: 0 }),
+    [props.datos, leido],
+  );
+  useReleer({ limites, leido, ahora, yendo: false, fallo: false });
+  return <ClasesHoy {...props} ahora={ahora} />;
 };
 
 /**
@@ -163,7 +190,15 @@ function UnaClase({ clase: c, esCoach, ahora, sigue }: { clase: ClaseEquipo; esC
   const quedan = cancelada || cuando || !hayLugarLibre(c) ? null : textoLugares(c);
   const aLaDerecha = lugares === quien ? null : lugares;
   const foto = !esCoach && <Foto coach={c.coach} cancelada={cancelada} lista />;
-  const marca = cancelada ? <Cancelada /> : cuando ? <Cuando texto={cuando} /> : null;
+  // «Ya terminó» va en gris, sin punto y sin peso (`.d-cu-t.no`, libre-d.css:19; elección 3 del bloque 9): el punto tierra, que
+  // late, queda para lo que pasa (`.d-cu-t`, libre-d.css:17-18, :530).
+  const marca = cancelada ? (
+    <Cancelada />
+  ) : cuando === 'Ya terminó' ? (
+    <Cuando texto={cuando} punto={false} className="text-[0.875rem] whitespace-nowrap text-muted-ink" />
+  ) : cuando ? (
+    <Cuando texto={cuando} punto className="text-[0.875rem] text-em" />
+  ) : null;
   return (
     <Link
       href={hrefDeClase(c)}
@@ -234,23 +269,6 @@ function Hora({ time, tachada, className }: { time: string; tachada: boolean; cl
       <span className={cn(raya)}>{hm}</span>
       <span className={cn('ml-[0.3125rem] font-sans text-[0.75rem] font-semibold tracking-[.12em] text-muted-ink', raya)}>{ap}</span>
     </b>
-  );
-}
-
-/**
- * Cómo va, con su punto tierra (`.d-cu-t`, libre-d.css:17-18), que late mientras sigue o está en curso (:530). «Ya terminó»
- * va en gris, sin punto y sin peso (`.d-cu-t.no`, libre-d.css:19; elección 3 del bloque 9): el punto queda para lo que pasa.
- */
-function Cuando({ texto }: { texto: string }) {
-  if (texto === 'Ya terminó') return <span className="text-[0.875rem] whitespace-nowrap text-muted-ink">{texto}</span>;
-  return (
-    <span className="inline-flex items-center gap-[0.4375rem] text-[0.875rem] font-medium whitespace-nowrap text-em">
-      <i
-        aria-hidden
-        className="relative size-2 shrink-0 rounded-full bg-em motion-safe:after:absolute motion-safe:after:inset-0 motion-safe:after:animate-ping motion-safe:after:rounded-full motion-safe:after:bg-em motion-safe:after:[animation-duration:2.2s] motion-safe:after:content-['']"
-      />
-      {texto}
-    </span>
   );
 }
 

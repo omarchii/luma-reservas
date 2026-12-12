@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { ErrorDelDia } from './error-del-dia';
 import { FormaSeccion } from './formas';
 import { piezasDe } from './piezas';
-import { Saludo } from './saludo';
+import { SaludoDelDia } from './saludo';
 import { SeccionCelebrar, SeccionClases, SeccionHacerAlgo, SeccionNumeros, SeccionSeguimiento, SeccionSemana, SeccionTeEsperan, SeccionUltimo, type PropsSeccion } from './secciones';
 
 /**
@@ -32,7 +32,7 @@ export async function Dia({ yo, now }: { yo: SaludoBase; now: Date }) {
   return (
     <div className="@container">
       <div className="flex flex-col gap-3 lg:gap-6">
-        <Saludo saludo={saludo} />
+        <SaludoDelDia saludo={saludo} leido={now.getTime()} />
         <div className="flex flex-col gap-3 lg:gap-6 lg:@min-[43rem]:-mb-6 lg:@min-[43rem]:flow-root">
           {/* «Hacer algo» flota a la derecha y «Te esperan» a la izquierda: las dos empiezan arriba, cada una en su columna. */}
           <Pieza i={1} className="lg:@min-[43rem]:float-right lg:@min-[43rem]:w-[23.25rem]"><SeccionHacerAlgo {...p} /></Pieza>

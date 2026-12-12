@@ -36,7 +36,8 @@ const { saludoBase } = await import('@/lib/equipo/inicio/saludo');
 const con = (...p: PermissionKey[]) => new Set<PermissionKey>(p);
 const NOW = new Date('2026-12-09T13:52:00Z'); // 8:52 en Cancún
 const yo = { nombre: 'Ximena', fecha: 'miércoles 9 de diciembre', momento: 'Buenos días' };
-const dia = { clases: 6, tomados: 22, cupo: 30, sigue: { time: '09:00', coach: 'Mary Tere', llena: true } };
+const sigue = { time: '09:00', coach: 'Mary Tere', llena: true };
+const dia = { clases: 6, tomados: 22, cupo: 30, sigue, siguen: [{ ...sigue, startsAt: new Date('2026-12-09T14:00:00Z') }] };
 const html = (e: ReactElement) => renderToStaticMarkup(e);
 
 describe('qué piezas salen: por permiso, no por puesto (spec 5)', () => {

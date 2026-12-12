@@ -10,7 +10,7 @@ import { grantPackage } from '@/lib/booking/packages';
 import { joinWaitlist } from '@/lib/booking/waitlist';
 import { clasesDeHoy } from '@/lib/equipo/inicio/hoy';
 import { FUENTES, leerTeEsperan, ordenarTarjetas, type Tarjeta } from '@/lib/equipo/inicio/te-esperan';
-import { faltaLista } from '@/lib/equipo/inicio/textos';
+import { faltaLista } from '@/lib/panel/lugares';
 import { submitProfileChange } from '@/lib/team/requests';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';

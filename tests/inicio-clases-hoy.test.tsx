@@ -1,13 +1,13 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { VistaClases } from '@/app/panel/inicio/clases-hoy';
+import { ClasesHoy } from '@/app/panel/inicio/clases-hoy';
 import { DIA, HOY, MARY_TERE, a, claseDeHoy } from '@/app/panel/muestrario/inicio/datos-clases';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import type { Quien } from '@/lib/equipo/inicio/saludo';
 
 const TEMPRANO = a('08:48');
 const delDibujo = (ahora: Date) => DIA.map(([hora, n, coach]) => claseDeHoy(hora, n, ahora, { coach }));
-const html = (datos: ClaseEquipo[], ahora = TEMPRANO, quien: Quien = 'estudio') => renderToStaticMarkup(<VistaClases datos={datos} quien={quien} permisos={[]} ahora={ahora} />);
+const html = (datos: ClaseEquipo[], ahora = TEMPRANO, quien: Quien = 'estudio') => renderToStaticMarkup(<ClasesHoy datos={datos} quien={quien} permisos={[]} ahora={ahora} />);
 
 /** Cada clase de la lista: su nombre para el lector, su dirección y si en celular no sale. */
 const lista = (h: string) =>
@@ -167,6 +167,18 @@ describe('las clases de hoy (spec 5.5)', () => {
     expect(enPie).not.toMatch(/line-through|opacity-55/);
     // La que sigue es la primera en pie: la cancelada no le quita su lugar.
     expect(lista(html([claseDeHoy('09:00', 3, TEMPRANO, { status: 'cancelada' }), claseDeHoy('09:30', 3, TEMPRANO)]))[1].nombre).toContain('Sigue en 42 min');
+  });
+
+  it('la que se canceló al cerrar el día, la mañana o la tarde no sale; la que se canceló sola sí, tachada (clasesALaVista, spec 6.2)', () => {
+    const cerro = (hora: string, origen: 'dia' | 'manana' | 'tarde') => claseDeHoy(hora, 2, TEMPRANO, { status: 'cancelada', cancelada: { origen, por: null } });
+    const nombres = lista(html([claseDeHoy('09:00', 3, TEMPRANO, { status: 'cancelada' }), claseDeHoy('10:00', 3, TEMPRANO), cerro('18:00', 'tarde'), cerro('19:00', 'tarde')])).map((c) => c.nombre);
+    expect(nombres).toEqual(['9:00 AM, con José, Cancelada', '10:00 AM, con José, 3 de 5']);
+    // Si el cierre se las llevó todas, lo de hoy sin clases.
+    for (const origen of ['dia', 'manana', 'tarde'] as const) {
+      const h = html([cerro('08:00', origen), cerro('19:00', origen)]);
+      expect(h).not.toContain('<li');
+      expect(h.match(/Hoy no hay clases\./g)).toHaveLength(1);
+    }
   });
 });
 
