@@ -69,12 +69,37 @@ test.describe('El horario con cuenta', () => {
         },
         [g, n],
       );
+    /**
+     * Si `texto`, sin partir, cabe en el ancho del saludo. Lo que mide depende de cómo dibuja las letras cada sistema: el
+     * Chromium de Linux (CI y la Red) pone cada letra en píxel entero y le salen más anchas que en Windows. La prueba pide
+     * lo que diga la regla con el texto medido ahí mismo (como «Te espera» en espera.alumna.ts).
+     */
+    const cabe = (texto: string) =>
+      saludo.evaluate((h, texto) => {
+        const copia = h.children[1].cloneNode() as HTMLElement;
+        copia.textContent = texto;
+        copia.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;max-width:none';
+        h.append(copia);
+        const ancho = copia.getBoundingClientRect().width;
+        copia.remove();
+        const s = getComputedStyle(h);
+        return ancho <= h.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+      }, texto);
+    /** Lo que pide la regla: en un renglón si cabe; si no, partido después de la coma, con el nombre entero si cabe solo. */
+    const regla = async (g: string, n: string) =>
+      (await cabe(`${g} ${n}`)) ? { saludo: 1, nombreAbajo: false, todo: 1 } : { saludo: 1, nombreAbajo: true, todo: (await cabe(n)) ? 2 : 3 };
     await page.setViewportSize({ width: 1024, height: 900 });
+    // Estos caben o no caben con holgura en cualquier sistema: se piden fijos.
     expect(await renglones('Buenas noches,', 'Sofía.'), 'a 1024, partido después de la coma').toEqual({ saludo: 1, nombreAbajo: true, todo: 2 });
-    expect(await renglones('Buenas noches,', 'María de los Ángeles.'), 'un nombre largo, solo en su renglón').toEqual({ saludo: 1, nombreAbajo: true, todo: 2 });
+    expect(await cabe('María Fernanda.'), 'un nombre largo que cabe solo en el renglón de 232').toBe(true);
+    expect(await renglones('Buenas tardes,', 'María Fernanda.'), 'un nombre largo, solo en su renglón').toEqual({ saludo: 1, nombreAbajo: true, todo: 2 });
     expect(await renglones('Buenos días,', 'Ana.'), 'si cabe, en un renglón').toEqual({ saludo: 1, nombreAbajo: false, todo: 1 });
+    // El muy largo del dibujo (`muy`) llena casi todo el renglón: en Windows mide 228 de 232 y va en uno; en Linux, 241,
+    // y se parte entre palabras, como lo haría el CSS del dibujo (`.ge-sal-t>em`: `max-width:100%`, `white-space:normal`).
+    expect(await renglones('Buenas noches,', 'María de los Ángeles.'), 'un nombre muy largo, solo en su renglón').toEqual(await regla('Buenas noches,', 'María de los Ángeles.'));
+    // A 1280 (372) «Buenas noches, Sofía.» mide 305 de 308 en Windows y va en un renglón, como el dibujo; en Linux, 310.
     await page.setViewportSize({ width: 1280, height: 900 });
-    expect(await renglones('Buenas noches,', 'Sofía.'), 'a 1280 (372), en un renglón').toEqual({ saludo: 1, nombreAbajo: false, todo: 1 });
+    expect(await renglones('Buenas noches,', 'Sofía.'), 'a 1280 (372), en un renglón si cabe').toEqual(await regla('Buenas noches,', 'Sofía.'));
   });
 
   // C8 (revisión de la tanda 10, menor 1): con «10:00» y «Reservas cerradas», a 360 el estado se salía 8.9 px en el relleno
