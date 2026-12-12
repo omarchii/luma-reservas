@@ -44,6 +44,11 @@ export type SheetProps = {
   /** El ícono en su círculo arriba del título, D-33; con ícono el título va al centro (b1em, p1-linea.css:13-17). */
   icon?: ReactNode;
   /**
+   * El título (y su renglón) al centro aunque no haya ícono, como con él (y, con ✕, 36 a cada lado). Para las hojas que el
+   * dibujo pone sin ícono y al centro (filtros de Alumnas, «¿Cómo paga …?»). Sin ella, sin ícono va a la izquierda.
+   */
+  centrado?: boolean;
+  /**
    * La hoja no trae ningún botón para salir sin decidir: lleva la ✕ (DESIGN_RULES §6, «La ✕ solo donde no hay otra
    * salida»; D-66). Salida es cualquier botón que cierra sin cambiar nada, diga lo que diga («Cerrar», «Cancelar»,
    * «No, dejarlo así», «Entendido»…): con uno así, sin ✕. Mientras guarda no hay ✕: quien la usa lo pasa en false. Con
@@ -60,7 +65,8 @@ export type SheetProps = {
  * (p5-v2.css:246-247). Con "Reducir movimiento" solo aparece.
  * Con `icon`, la forma de D-33: el ícono en su círculo blanco arriba y el título (y su línea) al centro.
  */
-export function Sheet({ open, onOpenChange, title, eyebrow, description, children, footer, className, initialFocus, finalFocus, onClickCapture, icon, sinSalida = false }: SheetProps) {
+export function Sheet({ open, onOpenChange, title, eyebrow, description, children, footer, className, initialFocus, finalFocus, onClickCapture, icon, centrado = false, sinSalida = false }: SheetProps) {
+  const alCentro = !!icon || centrado;
   const heading = useRef<HTMLHeadingElement>(null);
   const drag = useSheetDrag({ onDismiss: () => onOpenChange(false) });
   // Si se abre o se cierra por otro lado, el arrastre de antes ya no cuenta.
@@ -105,7 +111,7 @@ export function Sheet({ open, onOpenChange, title, eyebrow, description, childre
           */}
           <div className="flex shrink-0 items-start gap-3 px-6 pb-3 ventana:px-8 ventana:pt-8">
             {/* Con la ✕, el título se aparta de ella: 36 a cada lado si va al centro, a la derecha si no (hojas.css:68). */}
-            <div className={cn('min-w-0 flex-1 pt-1 ventana:pt-0', icon && 'flex flex-col items-center text-center', sinSalida && (icon ? 'px-9' : 'pr-9'))}>
+            <div className={cn('min-w-0 flex-1 pt-1 ventana:pt-0', alCentro && 'flex flex-col items-center text-center', sinSalida && (alCentro ? 'px-9' : 'pr-9'))}>
               {/* Círculo de 56 con ícono de 26 en tierra (trazo 1.6); 12 hasta el título (16 de la hoja menos 4). */}
               {icon ? (
                 <span aria-hidden data-icono="" className="mb-3 grid size-14 place-items-center rounded-full bg-surface text-em shadow-card [&_svg]:size-[1.625rem] [&_svg]:stroke-[1.6]">
@@ -113,7 +119,7 @@ export function Sheet({ open, onOpenChange, title, eyebrow, description, childre
                 </span>
               ) : null}
               {eyebrow ? <p className={cn('mb-1.5', EYEBROW_CLASS)}>{eyebrow}</p> : null}
-              <Dialog.Title ref={heading} tabIndex={-1} className={cn('font-heading text-[1.5rem] leading-[1.15] outline-none', icon && 'text-balance')}>{title}</Dialog.Title>
+              <Dialog.Title ref={heading} tabIndex={-1} className={cn('font-heading text-[1.5rem] leading-[1.15] outline-none', alCentro && 'text-balance')}>{title}</Dialog.Title>
               {description ? <Dialog.Description className="mt-1 text-base text-muted-ink">{description}</Dialog.Description> : null}
             </div>
           </div>

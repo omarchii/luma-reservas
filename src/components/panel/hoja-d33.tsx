@@ -59,20 +59,22 @@ export type HojaD33Props = {
    * buscar alumna, «Más» y el cajón de Publicar. Mientras guarda, en false: no hay ✕ ni salida.
    */
   sinSalida?: boolean;
+  /** El título al centro sin ícono (`Sheet`, `centrado`). */
+  centrado?: boolean;
   className?: string;
 };
 
-type Encabezado = { icono: ReactNode; titulo: string; bajoTitulo?: ReactNode; bajoTituloSoloPc?: boolean; alta?: boolean };
+type Encabezado = { icono: ReactNode; titulo: string; bajoTitulo?: ReactNode; bajoTituloSoloPc?: boolean; alta?: boolean; centrado?: boolean };
 const PonerEncabezado = createContext<((e: Encabezado | null) => void) | null>(null);
 const HojaAbierta = createContext(true);
 
 /** ¿La hoja de la que esto es parte sigue abierta? false mientras baja al cerrarse (lo de adentro sigue montado un momento). */
 export const useHojaAbierta = () => use(HojaAbierta);
 
-export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTituloSoloPc, alta, initialFocus, finalFocus, sinSalida, className, ...cuerpo }: HojaD33Props) {
+export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTituloSoloPc, alta, initialFocus, finalFocus, sinSalida, centrado, className, ...cuerpo }: HojaD33Props) {
   const [otro, setOtro] = useState<Encabezado | null>(null);
   const ventana = useVentana(); // `null` antes de saberlo: como celular
-  const e = otro ?? { icono, titulo, bajoTitulo, bajoTituloSoloPc, alta };
+  const e = otro ?? { icono, titulo, bajoTitulo, bajoTituloSoloPc, alta, centrado };
   // Solo en ventana (desde 600, D-66): en celular no se pasa (sin párrafo vacío ni descripción oculta para el lector).
   const verBajo = !!e.bajoTitulo && !(e.bajoTituloSoloPc && ventana !== true);
   return (
@@ -80,6 +82,7 @@ export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTit
       open={open}
       onOpenChange={onOpenChange}
       icon={e.icono}
+      centrado={e.centrado}
       title={e.titulo}
       initialFocus={initialFocus}
       finalFocus={finalFocus}
@@ -107,7 +110,7 @@ export function HojaD33({ open, onOpenChange, icono, titulo, bajoTitulo, bajoTit
  * **Un solo `CambiaEncabezado` montado a la vez** (es un solo lugar: dos se pisan y, al desmontarse uno, vuelve el de
  * la hoja): quien usa `PasosReservar` (que pone el suyo) no pone otro.
  */
-export function CambiaEncabezado({ icono, titulo, bajoTitulo, bajoTituloSoloPc, alta }: { icono: ReactNode; titulo: string; bajoTitulo?: string; bajoTituloSoloPc?: boolean; alta?: boolean }) {
+export function CambiaEncabezado({ icono, titulo, bajoTitulo, bajoTituloSoloPc, alta, centrado }: { icono: ReactNode; titulo: string; bajoTitulo?: string; bajoTituloSoloPc?: boolean; alta?: boolean; centrado?: boolean }) {
   const poner = use(PonerEncabezado);
   const iconoActual = useRef(icono);
   useLayoutEffect(() => {
@@ -115,9 +118,9 @@ export function CambiaEncabezado({ icono, titulo, bajoTitulo, bajoTituloSoloPc, 
   });
   useLayoutEffect(() => {
     if (!poner) return;
-    poner({ icono: iconoActual.current, titulo, bajoTitulo, bajoTituloSoloPc, alta });
+    poner({ icono: iconoActual.current, titulo, bajoTitulo, bajoTituloSoloPc, alta, centrado });
     return () => poner(null);
-  }, [poner, titulo, bajoTitulo, bajoTituloSoloPc, alta]);
+  }, [poner, titulo, bajoTitulo, bajoTituloSoloPc, alta, centrado]);
   return null;
 }
 

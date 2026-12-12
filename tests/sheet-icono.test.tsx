@@ -49,6 +49,20 @@ describe('la ✕ de la hoja (D-66: solo donde no hay otra salida)', () => {
     expect(sinX).not.toContain('px-9');
   });
 
+  it('con `centrado`, sin ícono el título va al centro como con él (y 36 a cada lado con la ✕); sin la prop, a la izquierda', () => {
+    const titulo = (html: string) => html.match(/<div class="(min-w-0 flex-1[^"]*)"/)![1].split(' ');
+    const centrado = (sinSalida?: boolean) =>
+      renderToStaticMarkup(
+        <Sheet open onOpenChange={() => {}} title="¿A quiénes quieres ver?" centrado sinSalida={sinSalida}>
+          contenido
+        </Sheet>,
+      );
+    expect(titulo(centrado())).toEqual(expect.arrayContaining(['flex', 'flex-col', 'items-center', 'text-center']));
+    expect(titulo(centrado(true))).toContain('px-9');
+    expect(centrado()).not.toContain('data-icono');
+    expect(titulo(pinta(undefined))).not.toContain('text-center');
+  });
+
   it('el orden del lector y del foco: título, línea de apoyo, ✕, contenido', () => {
     for (const html of [pinta(undefined, true), pinta(<svg />, true)]) {
       const orden = ['Reservar por una alumna', 'Le avisamos.', 'aria-label="Cerrar"', 'contenido'].map((s) => html.indexOf(s));
