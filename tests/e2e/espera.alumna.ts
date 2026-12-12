@@ -647,8 +647,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       }
       // 4c, 5 (`g-150-*-100-*`): en computadora es parte del renglón del título; con la letra normal queda donde se aprobó.
       const campana = page.getByRole('button', { name: /^Tus avisos/ }).filter({ visible: true });
-      // A 1440 el dibujo lo pone en x 568: la app lo deja 8 px a la izquierda, con la campana (el armazón, que rehace la 3b).
-      for (const [w, x] of [[1024, 244], [1280, 408], [1440, 560]]) {
+      for (const [w, x] of [[1024, 244], [1280, 408], [1440, 568]]) {
         await page.setViewportSize({ width: w, height: 900 });
         await expect.poll(async () => Math.round((await caja(campana)).x - (await caja(aviso)).x - 400), { message: `${w}: 16 px antes de la campana` }).toBe(16);
         const a = await caja(aviso);
