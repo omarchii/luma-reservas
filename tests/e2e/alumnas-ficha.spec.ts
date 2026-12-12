@@ -126,35 +126,62 @@ test.describe('Gerencia', () => {
     await expect(seccion(page, 'Sus datos')).toHaveAttribute('aria-expanded', 'true'); // si se hubiera vuelto forma, nacería cerrada
   });
 
-  test('computadora: cabe en 1280 × 800 con las secciones cerradas; con menos de 790 de alto el nombre va junto a la foto', async ({ page }, info) => {
+  test('computadora: cabe en 1280 × 800 con las secciones cerradas y el lugar de la nota; con menos de 900 de alto el nombre va junto a la foto', async ({ page }, info) => {
     soloPc(info);
     const { completa } = datosAlumnas().ficha;
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await visit(page, enAlumnas({ alumna: completa.id }));
-    // Hasta «Sus datos», lo último de esta tarea; la 8 lo mide hasta la nota (su paso 5).
-    const datos = await ficha(page).locator('[data-seccion="datos"]').boundingBox();
-    expect(datos!.y + datos!.height).toBeLessThanOrEqual(800);
-    expect(await columna(page).evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1); // no tiene que bajar por su cuenta
+    const { vencenPronto } = datosAlumnas().lista.ids;
     const cab = ficha(page).locator('[data-ficha="cabecera"]');
-    const [f1, n1] = [await cab.locator('[data-ficha="foto"]').boundingBox(), await cab.getByRole('heading').boundingBox()];
-    expect(n1!.y).toBeGreaterThan(f1!.y + f1!.height - 1); // a 800: el nombre debajo de la foto
-    await page.setViewportSize({ width: 1280, height: 760 });
-    const [f2, n2] = [await cab.locator('[data-ficha="foto"]').boundingBox(), await cab.getByRole('heading').boundingBox()];
-    expect(n2!.x).toBeGreaterThan(f2!.x + f2!.width - 1); // a 760: a su lado
+    const fotoYNombre = async () => [(await cab.locator('[data-ficha="foto"]').boundingBox())!, (await cab.getByRole('heading').boundingBox())!];
+    /**
+     * La nota la pinta la tarea 8: aquí se deja su lugar, medido con el CSS del dibujo (`.pc .d-de2>.d-tj.b2-no`,
+     * p2-linea.css:291-294): 14 + 18 de «Nota del equipo» + 4 + un renglón de 15/1.35 + 14 = 70, y 10 entre piezas. Con
+     * 280 letras van dos renglones (90): lo mide la 8.
+     */
+    const NOTA = 10 + 70;
+    // Daniela, como la Sofía del dibujo: con seña y dos renglones de círculos (12 clases), sin nada en fila.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await visit(page, enAlumnas({ alumna: vencenPronto }));
+    const [f1, n1] = await fotoYNombre();
+    expect(n1.x).toBeGreaterThan(f1.x + f1.width - 1); // a 800: el nombre a su lado (pantalla baja)
+    const datos = await ficha(page).locator('[data-seccion="datos"]').boundingBox();
+    expect(datos!.y + datos!.height + NOTA).toBeLessThanOrEqual(800);
+    // Sofía trae además «Después sigue…» (dos renglones): hasta «Sus datos» sí cabe.
+    await visit(page, enAlumnas({ alumna: completa.id }));
+    const datos2 = await ficha(page).locator('[data-seccion="datos"]').boundingBox();
+    expect(datos2!.y + datos2!.height).toBeLessThanOrEqual(800);
+    expect(await columna(page).evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1); // no tiene que bajar por su cuenta
+    // A 1440 × 900 (como el dibujo de 1440), el nombre debajo de la foto, y también cabe con el lugar de la nota.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await visit(page, enAlumnas({ alumna: vencenPronto }));
+    const [f2, n2] = await fotoYNombre();
+    expect(n2.y).toBeGreaterThan(f2.y + f2.height - 1);
+    const datos3 = await ficha(page).locator('[data-seccion="datos"]').boundingBox();
+    expect(datos3!.y + datos3!.height + NOTA).toBeLessThanOrEqual(900);
   });
 
-  test('computadora: apretada solo en la columna; sin lugar para dos (1024) toma el lugar de la lista con sus medidas de siempre', async ({ page }, info) => {
+  test('computadora: a 1024 con el menú abierto, la lista angosta y la ficha al lado; sin lugar para dos (letra «Más grande»), la ficha sola con sus medidas de siempre', async ({ page }, info) => {
     soloPc(info);
     const { completa } = datosAlumnas().ficha;
+    const lista = page.locator('[data-vista="lista"]');
     const foto = async () => (await ficha(page).locator('[data-ficha="foto"]').boundingBox())!.width;
     await page.setViewportSize({ width: 1280, height: 800 });
     await visit(page, enAlumnas({ alumna: completa.id }));
-    await expect(page.locator('[data-vista="lista"]')).toBeVisible();
+    await expect(lista).toBeVisible();
     expect(await foto()).toBeCloseTo(52, 0); // la columna (`.pc .d-de2`, p2-linea.css:284)
-    // A 1024 el contenido no llega al corte de 56rem de `AlumnasVista` (con el menú abierto o cerrado): la ficha va sola.
+    // A 1024 con el menú abierto (712 de contenido) la columna cabe (corte de 43rem en computadora; decidido el 2026-12-11):
+    // la lista a la izquierda con nombre y seña (sin «Le quedan»), la ficha a la derecha, sin taparla ni cortarse.
     await page.setViewportSize({ width: 1024, height: 768 });
-    await expect(page.locator('[data-vista="lista"]')).toBeHidden();
-    await expect.poll(foto).toBeCloseTo(64, 0); // la de siempre (p1-linea.css:142), aunque la ventana sea de computadora
+    await expect(lista).toBeVisible();
+    await expect.poll(foto).toBeCloseTo(52, 0);
+    const [l, c] = [(await lista.boundingBox())!, (await columna(page).boundingBox())!];
+    expect(l.x + l.width).toBeLessThanOrEqual(c.x + 1);
+    expect(c.x + c.width).toBeLessThanOrEqual(1024 + 1);
+    expect(await columna(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await expect(lista.getByText('Le quedan', { exact: true })).toBeHidden();
+    // Con «Más grande» (43rem pasa de 712): no caben las dos, la ficha toma el lugar de la lista con sus medidas de siempre.
+    await page.evaluate(() => document.documentElement.setAttribute('data-letra', 'mas-grande'));
+    await expect(lista).toBeHidden();
+    await expect.poll(foto).toBeGreaterThan(64); // la de siempre (p1-linea.css:142, 4rem), con la letra más grande
   });
 
   test('computadora: la ficha más alta que la ventana baja por su cuenta, sin llegar al final de la lista', async ({ page }, info) => {

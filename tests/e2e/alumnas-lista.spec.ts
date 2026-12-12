@@ -19,10 +19,12 @@ test.describe('Gerencia', () => {
     const L = ALUMNAS_E2E.lista;
     await visit(page, enAlumnas({ q: Q }));
     await expect(lista(page).getByRole('link')).toHaveCount(d.cuentas.todas);
-    // Al buscar no está el botón de filtros: arriba, cuántas con lo buscado; llegando ya con la búsqueda no se sabe el total.
+    // Al buscar no está el botón de filtros: arriba, cuántas con lo buscado; y arriba del título el total del estudio, también
+    // llegando ya con la búsqueda (lo da el servidor, `total`; Fable 3).
     await expect(botonFiltros(page)).toHaveCount(0);
     await expect(lista(page).getByRole('heading', { name: `${cuantas(d.cuentas.todas)} con «${Q}»` })).toBeVisible();
-    await expect(lista(page).getByText('El estudio', { exact: true })).toBeVisible();
+    await expect(lista(page).getByText(/^\d+ alumnas$/)).toBeVisible();
+    await expect(lista(page).getByText('El estudio', { exact: true })).toHaveCount(0);
     const senas: [string, string | null][] = [
       [L.soloMuestra, 'Solo su muestra'], [L.sinClases, 'Sin clases'], [L.vencenPronto, vence(d.venceEn)], [L.sinVenir, `Sin venir ${d.sinVenir} días`],
       [L.enPausa, 'En pausa'], [L.nueva, 'Nueva'], [L.sinSena, null],
@@ -36,6 +38,18 @@ test.describe('Gerencia', () => {
       }
     }
     await revisarAccesibilidad(page);
+  });
+
+  test('dentro de un filtro, cada renglón lleva la seña de ese filtro (en «Sin venir», «Sin venir N días»)', async ({ page }) => {
+    await visit(page, enAlumnas({ filtro: 'sin_venir' }));
+    const marcas = lista(page).locator('[data-sena]:visible');
+    await expect(marcas.first()).toBeVisible();
+    const textos = await marcas.allTextContents();
+    expect(textos.length).toBeGreaterThan(0);
+    for (const t of textos) expect(t).toMatch(/^Sin venir \d+ días?$/);
+    await visit(page, enAlumnas({ filtro: 'vencen_pronto' }));
+    await expect(lista(page).locator('[data-sena]:visible').first()).toBeVisible();
+    for (const t of await lista(page).locator('[data-sena]:visible').allTextContents()) expect(t).toMatch(/^Vence (hoy|mañana|en \d+ días)$/);
   });
 
   test('el botón de filtros: los siete con cuántas, elegir uno, «Ver todas»; Atrás no los recorre', async ({ page }, info) => {

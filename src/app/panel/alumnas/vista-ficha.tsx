@@ -42,10 +42,11 @@ export type VistaFichaProps = { ficha: Ficha | null; error: string | null };
  * y siempre, con `migasDeLaFicha`), porque esta solo se monta con ficha.
  *
  * Dos anchos (spec 3, «Todo se adapta al espacio que tiene»): junto a la lista, en la columna de `ConLado`, va apretada como
- * el dibujo (`.pc .d-de2`, p2-linea.css:280-306); sin columna (celular, y computadora sin lugar para dos: 1024 con el menú
- * abierto) toma el lugar de la lista con sus medidas de siempre. Lo apretado va con `@min-[56rem]:`, que mide el `div`
- * `@container` de `ConLado` (el mismo corte de su rejilla, `CORTES.ancho`), no la ventana: por eso **nada de adentro de la
- * ficha se marca `@container` sin nombre**. Lo que es de toda la computadora (el relleno de 24 de la tarjeta, el círculo de
+ * el dibujo (`.pc .d-de2`, p2-linea.css:280-306); sin columna (celular, tableta, y computadora sin lugar para dos: 1024 con
+ * el menú abierto y la letra grande) toma el lugar de la lista con sus medidas de siempre. Lo apretado va dos veces, con
+ * `@min-[56rem]:` y con `lg:@min-[43rem]:`, que miden el `div` `@container` de `ConLado` con el corte de su rejilla
+ * (`AlumnasVista`: `bajo`, 43rem, en computadora; `ancho`, 56rem, en el armazón del celular), no la ventana: por eso **nada
+ * de adentro de la ficha se marca `@container` sin nombre**. Lo que es de toda la computadora (el relleno de 24 de la tarjeta, el círculo de
  * acción sobre marfil, lo que cambia al pasar el ratón) va con `lg:`. Que la ficha alta baje por su cuenta en la columna
  * (p2-linea.css:244-247) es del `div[data-columna="ficha"]` de la tarea 5. Las medidas, en rem: crecen con la letra de Cuenta.
  */
@@ -85,9 +86,9 @@ export function VistaFicha({ ficha, error }: VistaFichaProps) {
   // pintan lo mismo («Hoy», «Mañana», «Alumna desde hoy», «Vence hoy») aunque sea poco antes de medianoche.
   const hoy = ficha.hoy;
   return (
-    <article data-vista="ficha" data-alumna={ficha.alumna.id} aria-labelledby={idNombre} className="pb-6 @min-[56rem]:pb-5">
+    <article data-vista="ficha" data-alumna={ficha.alumna.id} aria-labelledby={idNombre} className="pb-6 @min-[56rem]:pb-5 lg:@min-[43rem]:pb-5">
       {/* Entre piezas: 16; en la columna, 10 (p2-linea.css:280). */}
-      <Entra key={ficha.alumna.id} className="flex flex-col gap-4 @min-[56rem]:gap-2.5">
+      <Entra key={ficha.alumna.id} className="flex flex-col gap-4 @min-[56rem]:gap-2.5 lg:@min-[43rem]:gap-2.5">
         <Cabecera f={ficha} hoy={hoy} idNombre={idNombre} />
         <TarjetaPaquete f={ficha} hoy={hoy} />
         <Acciones f={ficha} />
@@ -120,11 +121,11 @@ function Hueso({ ancho, alto, redondo, quieto }: { ancho: string; alto: number; 
 function Cargando({ alumna }: { alumna: string }) {
   const quieto = useReducedMotion();
   return (
-    <article data-vista="ficha" data-alumna={alumna} aria-label="Su ficha" aria-busy="true" className="flex flex-col gap-4 pb-6 @min-[56rem]:gap-2.5 @min-[56rem]:pb-5">
+    <article data-vista="ficha" data-alumna={alumna} aria-label="Su ficha" aria-busy="true" className="flex flex-col gap-4 pb-6 @min-[56rem]:gap-2.5 lg:@min-[43rem]:gap-2.5 @min-[56rem]:pb-5 lg:@min-[43rem]:pb-5">
       <p role="status" className="sr-only">
         Cargando su ficha…
       </p>
-      <div className="flex flex-col items-center gap-3 @min-[56rem]:gap-2">
+      <div className="flex flex-col items-center gap-3 @min-[56rem]:gap-2 lg:@min-[43rem]:gap-2">
         {/* Un círculo de 64 también en la columna (`hueso('64px', 64)`, p2-linea.js:207; Fable 10: salía de 52 × 64). */}
         <Hueso ancho="4rem" alto={64} redondo quieto={quieto} />
         <Hueso ancho="60%" alto={26} quieto={quieto} />
@@ -161,8 +162,11 @@ function ErrorDeFicha() {
 
 /**
  * Foto o inicial, nombre, «Alumna desde …» y la seña (`cabF`; `.b2-ca.cen`, p2-linea.css:97-107; foto `.b1-avg`,
- * p1-linea.css:142). En la columna (p2:280-286): foto 52, nombre 26, aire 8 y 2. En la columna con menos de 790 de alto
- * (p2:297-302), el nombre a su lado; el alto es el de la ventana (media query), el ancho el del contenedor.
+ * p1-linea.css:142). En la columna (p2:280-286): foto 52, nombre 26, aire 8 y 2. En la columna, en pantalla baja
+ * (p2:297-302), el nombre a su lado; el alto es el de la ventana (media query), el ancho el del contenedor. El dibujo lo
+ * pone con el rollo a 790 o menos, con la columna desde arriba; aquí la columna empieza unos 124 px más abajo (la barra de
+ * arriba y «dónde estás»), así que va con la ventana de menos de 900 de alto (Fable 9, 2026-12-11): a 1280 × 800 el nombre
+ * va a su lado (60 px menos) y a 1440 × 900 debajo, como el dibujo. Más arriba de la columna no hay nada que quitar aquí.
  */
 function Cabecera({ f, hoy, idNombre }: { f: Ficha; hoy: string; idNombre: string }) {
   const desde = alumnaDesde(f.alumna.memberSince, hoy, f.clasesTomadas);
@@ -171,13 +175,13 @@ function Cabecera({ f, hoy, idNombre }: { f: Ficha; hoy: string; idNombre: strin
   return (
     <header
       data-ficha="cabecera"
-      className="flex flex-col items-center gap-3 text-center @min-[56rem]:gap-2 @min-[56rem]:[@media(max-height:789px)]:flex-row @min-[56rem]:[@media(max-height:789px)]:gap-3.5 @min-[56rem]:[@media(max-height:789px)]:text-left"
+      className="flex flex-col items-center gap-3 text-center @min-[56rem]:gap-2 lg:@min-[43rem]:gap-2 @min-[56rem]:[@media(max-height:899px)]:flex-row lg:@min-[43rem]:[@media(max-height:899px)]:flex-row @min-[56rem]:[@media(max-height:899px)]:gap-3.5 lg:@min-[43rem]:[@media(max-height:899px)]:gap-3.5 @min-[56rem]:[@media(max-height:899px)]:text-left lg:@min-[43rem]:[@media(max-height:899px)]:text-left"
     >
       <span data-ficha="foto" className="shrink-0">
-        <Avatar name={nombreDe(f)} src={f.alumna.image} className="size-16 text-[1.5rem] @min-[56rem]:size-[3.25rem] @min-[56rem]:text-[1.25rem]" />
+        <Avatar name={nombreDe(f)} src={f.alumna.image} className="size-16 text-[1.5rem] @min-[56rem]:size-[3.25rem] lg:@min-[43rem]:size-[3.25rem] @min-[56rem]:text-[1.25rem] lg:@min-[43rem]:text-[1.25rem]" />
       </span>
-      <div className="flex min-w-0 flex-col items-center gap-1 @min-[56rem]:gap-0.5 @min-[56rem]:[@media(max-height:789px)]:items-start">
-        <h2 id={idNombre} className="font-heading text-[1.75rem] leading-[1.1] font-normal tracking-[-0.02em] @min-[56rem]:text-[1.625rem]">
+      <div className="flex min-w-0 flex-col items-center gap-1 @min-[56rem]:gap-0.5 lg:@min-[43rem]:gap-0.5 @min-[56rem]:[@media(max-height:899px)]:items-start lg:@min-[43rem]:[@media(max-height:899px)]:items-start">
+        <h2 id={idNombre} className="font-heading text-[1.75rem] leading-[1.1] font-normal tracking-[-0.02em] @min-[56rem]:text-[1.625rem] lg:@min-[43rem]:text-[1.625rem]">
           {nombreDe(f)}
         </h2>
         {desde ? <p className="text-[0.875rem] text-muted-ink">{desde}</p> : null}
@@ -195,7 +199,7 @@ function Cabecera({ f, hoy, idNombre }: { f: Ficha; hoy: string; idNombre: strin
 /**
  * Su paquete (`paqC`; `.b2-pq` p2:109-111, `.b2-cs` 118-127, `.b2-ley` 128-129, `.b2-cola` 112-113, `.b2-cen` 114-116 y 243).
  * El relleno: 20; en computadora, 24 (`.pc .d-tj`, libre-d.css:63); en la columna, 16 arriba y abajo (p2:287). Las dos de
- * computadora no se pisan (`@max-[56rem]` / `@min-[56rem]`), para no depender del orden de las variantes en el CSS.
+ * computadora no se pisan (`lg:@max-[43rem]` / `lg:@min-[43rem]`), para no depender del orden de las variantes en el CSS.
  */
 function TarjetaPaquete({ f, hoy }: { f: Ficha; hoy: string }) {
   const pq = paqueteDeLaFicha(f, hoy); // con `f.puede` y `f.clases`: el perdido del vencido también se toca con Recepción, y dice cuándo fue
@@ -207,10 +211,10 @@ function TarjetaPaquete({ f, hoy }: { f: Ficha; hoy: string }) {
   return (
     <section
       aria-label="Su paquete"
-      className="flex flex-col items-center gap-3 rounded-card bg-surface p-5 text-center shadow-card lg:px-6 lg:@max-[56rem]:py-6 @min-[56rem]:gap-2 @min-[56rem]:py-4"
+      className="flex flex-col items-center gap-3 rounded-card bg-surface p-5 text-center shadow-card lg:px-6 lg:@max-[43rem]:py-6 @min-[56rem]:gap-2 lg:@min-[43rem]:gap-2 @min-[56rem]:py-4 lg:@min-[43rem]:py-4"
     >
       <p className="text-[0.75rem] leading-[1.5] font-semibold tracking-[0.2em] text-muted-ink uppercase">{pq.etiqueta}</p>
-      <h3 className="-mt-1.5 font-heading text-[1.875rem] leading-[1.1] font-normal tracking-[-0.02em] @min-[56rem]:-mt-1 @min-[56rem]:text-[1.75rem]">{pq.titulo}</h3>
+      <h3 className="-mt-1.5 font-heading text-[1.875rem] leading-[1.1] font-normal tracking-[-0.02em] @min-[56rem]:-mt-1 lg:@min-[43rem]:-mt-1 @min-[56rem]:text-[1.75rem] lg:@min-[43rem]:text-[1.75rem]">{pq.titulo}</h3>
       {pq.circulos.length > 0 ? <Circulos circulos={pq.circulos} columnas={pq.columnas} /> : null}
       {pq.barra !== null ? (
         // El Ilimitado (llena) o más de 24 clases (`CIRCULOS_MAX`): la otra forma del dibujo (`barra2`, `.b2-ba.gr`,
@@ -302,7 +306,7 @@ function Acciones({ f }: { f: Ficha }) {
   const hojaDe = (a: AccionDeFicha): HojaDeAlumnas =>
     a.clave === 'ajustar' ? { tipo: 'ajustar', packageId: a.packageId! } : a.clave === 'reservar' ? { tipo: 'reservar' } : { tipo: 'vender' };
   return (
-    <div className={cn('my-0.5 @min-[56rem]:my-0', pocos ? 'flex justify-center gap-7' : 'grid grid-cols-3 gap-1')}>
+    <div className={cn('my-0.5 @min-[56rem]:my-0 lg:@min-[43rem]:my-0', pocos ? 'flex justify-center gap-7' : 'grid grid-cols-3 gap-1')}>
       {acciones.map((a) => {
         const Icono = ICONO_ACCION[a.clave];
         return (
@@ -355,11 +359,11 @@ function Seccion(p: { clave: SeccionFicha; titulo: string; resumen: string; abie
         aria-expanded={p.abierta}
         aria-controls={p.abierta ? cuerpo : undefined}
         onClick={p.alTocar}
-        className="group flex min-h-[4.5rem] w-full items-center gap-3 px-5 py-3.5 text-left @min-[56rem]:min-h-[3.375rem] @min-[56rem]:py-2"
+        className="group flex min-h-[4.5rem] w-full items-center gap-3 px-5 py-3.5 text-left @min-[56rem]:min-h-[3.375rem] lg:@min-[43rem]:min-h-[3.375rem] @min-[56rem]:py-2 lg:@min-[43rem]:py-2"
       >
         <span className="flex min-w-0 flex-1 flex-col leading-[1.3]">
-          <b className="text-[1.0625rem] font-medium @min-[56rem]:text-[0.9375rem] lg:group-hover:text-em">{p.titulo}</b>
-          <em className="truncate text-[0.875rem] text-muted-ink not-italic @min-[56rem]:text-[0.8125rem]">{p.resumen}</em>
+          <b className="text-[1.0625rem] font-medium @min-[56rem]:text-[0.9375rem] lg:@min-[43rem]:text-[0.9375rem] lg:group-hover:text-em">{p.titulo}</b>
+          <em className="truncate text-[0.875rem] text-muted-ink not-italic @min-[56rem]:text-[0.8125rem] lg:@min-[43rem]:text-[0.8125rem]">{p.resumen}</em>
         </span>
         <ChevronDown
           aria-hidden

@@ -11,6 +11,7 @@ import type { Filtro } from '@/lib/equipo/senas';
 import { alCerrarLaFicha, hrefAlumnas, hrefDeLaLista, type DireccionAlumnas, type OrigenDeFicha } from '@/lib/panel/alumnas/direccion';
 import type { Miga } from '@/lib/panel/donde-estas';
 import { PILA_KEY, hayAnterior, leerPila } from '@/lib/panel/regresar';
+import { useDesktop } from '@/lib/use-desktop';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { HojasDeAlumnasProvider } from './hojas';
 import { VistaFicha } from './vista-ficha';
@@ -53,8 +54,8 @@ function migasDeLaFicha(direccion: DireccionAlumnas, ficha: Ficha | null): Miga[
 }
 
 /**
- * Alumnas: la lista y, con una ficha, la ficha. Computadora: la ficha a la derecha (`ConLado`, corte `ancho`); si no caben
- * las dos (menos de 56rem de contenido: a 1024 con el menú abierto), la ficha toma el lugar de la lista, como en celular
+ * Alumnas: la lista y, con una ficha, la ficha. Computadora: la ficha a la derecha (`ConLado`, corte `bajo`); si no caben
+ * las dos (menos de 43rem de contenido: 1024 con el menú abierto y la letra grande), la ficha toma el lugar de la lista, como en celular
  * (`enAngosto="sola"`). Celular: la ficha es pantalla hija (toma toda la pantalla, «LÜMA» con la ✕; A5). Todo con CSS y con
  * **un solo árbol**, haya ficha o no (`lado={null}` sin ficha): la lista nunca cambia de lugar, así que no se vuelve a montar
  * al abrir o cerrar la ficha (su entrada no se repite y el buscador no pierde lo escrito ni el botón de filtros su estado).
@@ -64,6 +65,11 @@ export function AlumnasVista({ direccion, permisos: lista_, lista, ficha }: Alum
   const [yendo, empezar] = useTransition();
   const [abriendo, empezarFicha] = useTransition();
   const permisos = useMemo(() => new Set(lista_), [lista_]);
+  // En computadora la columna cabe desde 43rem de contenido (`corte="bajo"`): a 1024 con el menú abierto (712 px) la lista se
+  // angosta a nombre y seña y la ficha queda al lado, como el dibujo (`d-con`, libre-d.css:52; p2-linea.css:227-237; decidido
+  // por el usuario el 2026-12-11). En el armazón del celular (tableta), la de siempre (56rem): ahí la ficha sigue tomando el
+  // lugar de la lista. Antes de saber el ancho (servidor e hidratación), la de siempre.
+  const escritorio = useDesktop();
   // Contrato de A5: la ficha vive en la dirección. De dónde vino (`OrigenDeFicha`) decide qué hace cerrarla
   // (`alCerrarLaFicha`): abierta desde la lista en esta visita (push), `back()`; llegada con la ficha en la dirección (el
   // Inicio, «Su ficha» en Clases, un aviso, una liga), en celular la ✕ y el gesto regresan a la pantalla anterior del panel
@@ -100,13 +106,14 @@ export function AlumnasVista({ direccion, permisos: lista_, lista, ficha }: Alum
       <ConLado
         ladoLabel="La ficha"
         enAngosto="sola"
+        corte={escritorio ? 'bajo' : 'ancho'}
         lado={
           ficha ? (
             // Fija (la pega `ConLado`) y nunca más alta que la ventana: una ficha alta baja por su cuenta, sin barra a la vista
             // (p2-linea.css:242-246), y su final se alcanza sin llegar al final de la lista (hallazgo 8 de la revisión de la 7 y la 8).
             <div
               data-columna="ficha"
-              className="flex min-w-0 flex-col gap-[1.125rem] @min-[56rem]:max-h-[calc(100dvh-3rem)] @min-[56rem]:overflow-y-auto @min-[56rem]:overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0"
+              className="flex min-w-0 flex-col gap-[1.125rem] @min-[56rem]:max-h-[calc(100dvh-3rem)] lg:@min-[43rem]:max-h-[calc(100dvh-3rem)] @min-[56rem]:overflow-y-auto lg:@min-[43rem]:overflow-y-auto @min-[56rem]:overscroll-contain lg:@min-[43rem]:overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0"
             >
               <VistaFicha ficha={abierta} error={ficha.ok ? null : ficha.error} />
             </div>
