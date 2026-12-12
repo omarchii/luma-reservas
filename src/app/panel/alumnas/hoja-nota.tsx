@@ -29,6 +29,8 @@ export function HojaNota({ open, onOpenChange }: PropsDeHoja<'nota'>) {
   const studentId = ficha.alumna.id;
   const { pasada } = contadorDeNota(texto);
   const cerrar = () => onOpenChange(false);
+  // Si tenía nota y la deja vacía, guardar la borra: el botón lo dice (apartados C, aprobado el 2026-12-12).
+  const borra = !!antes && texto.trim() === '';
 
   const guardar = () => {
     if (pasada) return;
@@ -66,13 +68,16 @@ export function HojaNota({ open, onOpenChange }: PropsDeHoja<'nota'>) {
         <BotonesHoja
           principal={
             <Button loading={guardando} disabled={pasada} onClick={guardar}>
-              Guardar la nota
+              {guardando ? 'Guardando…' : borra ? 'Borrar la nota' : 'Guardar la nota'}
             </Button>
           }
+          // Mientras guarda, sin «Cancelar» (D-67; `c-hoja`, «Guardando»): ya no hay de qué arrepentirse.
           secundario={
-            <Button variant="outline" onClick={cerrar} disabled={guardando}>
-              Cancelar
-            </Button>
+            guardando ? undefined : (
+              <Button variant="outline" onClick={cerrar}>
+                Cancelar
+              </Button>
+            )
           }
         />
       }
@@ -107,7 +112,9 @@ export function CampoNota({ texto, alCambiar, pie, error }: { texto: string; alC
           onChange={(e) => alCambiar(e.target.value)}
           aria-invalid={c.pasada || error || undefined}
           aria-describedby={describedBy('nota-alumna-cuenta', pie && 'nota-alumna-pie', error && 'nota-alumna-error')}
-          className="field-sizing-content min-h-[4.25rem] resize-none pt-3 pb-[1.625rem] leading-[1.4]"
+          // Pasada (o con error): una sola línea en tierra (`.ta.mal`, linea.css:160 de lo apartado), sin el aro del foco
+          // encima, que la volvía doble; el cursor sigue a la vista y el contador dice cuánto sobra.
+          className="field-sizing-content min-h-[4.25rem] resize-none pt-3 pb-[1.625rem] leading-[1.4] aria-invalid:focus-visible:outline-none"
         />
         <span id="nota-alumna-cuenta" className={cn('pointer-events-none absolute right-3.5 bottom-2 text-[0.75rem] tabular-nums', c.pasada ? 'font-medium text-em' : 'text-muted-ink')}>
           {c.texto}

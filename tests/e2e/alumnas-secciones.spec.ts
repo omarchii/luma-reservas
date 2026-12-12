@@ -154,7 +154,8 @@ test.describe('lo que guarda', () => {
     await tarjetaNota(page).getByRole('button', { name: 'Cambiar la nota' }).click();
     await expect(campo).toHaveValue(texto);
     await campo.fill('');
-    await h.getByRole('button', { name: 'Guardar la nota' }).click();
+    // Vacía, el botón dice lo que hará (apartados C).
+    await h.getByRole('button', { name: 'Borrar la nota' }).click();
     await expect(page.getByText('Listo. Se borró la nota.')).toBeVisible();
     await expect(tarjetaNota(page).getByText('Sin nota todavía.')).toBeVisible();
   });

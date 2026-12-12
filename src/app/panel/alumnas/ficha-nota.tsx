@@ -22,6 +22,8 @@ export function FichaNota({ ficha }: { ficha: Ficha }) {
 export function CuerpoNota({ ficha, alCambiar }: { ficha: Pick<Ficha, 'nota' | 'puede'>; alCambiar: () => void }) {
   const texto = ficha.nota?.texto ?? null;
   const puede = ficha.puede.nota;
+  // Sin nota y sin poder escribirla, la tarjeta no sale: «Sin nota todavía.» no le sirve (apartados C, punto 6, 2026-12-12).
+  if (!texto && !puede) return null;
   return (
     <section
       aria-labelledby="nota-del-equipo"

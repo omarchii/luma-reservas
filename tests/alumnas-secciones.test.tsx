@@ -188,6 +188,10 @@ describe('La nota del equipo', () => {
     expect(con).not.toContain('Gerencia');
   });
 
+  it('sin nota y sin poder escribirla, la tarjeta no sale (apartados C, punto 6, aprobado el 2026-12-12)', () => {
+    expect(renderToStaticMarkup(<CuerpoNota ficha={ficha({ nota: null, puede: { ...ficha().puede, nota: false } })} alCambiar={() => {}} />)).toBe('');
+  });
+
   it('sin permiso de la nota: se ve completa y no se cambia', () => {
     const html = renderToStaticMarkup(<CuerpoNota ficha={ficha({ nota: { texto: 'Prefiere el lugar 1.', at: AHORA, por: null }, puede: { ...ficha().puede, nota: false } })} alCambiar={() => {}} />);
     expect(html).toContain('Prefiere el lugar 1.');
