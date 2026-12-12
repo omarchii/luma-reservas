@@ -34,6 +34,14 @@ function useApoyoLargo(pc: boolean): boolean {
   return pc || ventana === true;
 }
 
+/**
+ * Los renglones de apoyo: en tableta y computadora, en su tarjeta blanca (`BloqueApoyo`); en celular, sueltos y al centro, sin
+ * tarjeta (`U.plano`, def\permisos.cjs:15; el usuario, 2026-12-11), como el aviso de «El puesto de Dani».
+ */
+function Apoyo({ largo, children }: { largo: boolean; children: ReactNode }) {
+  return largo ? <BloqueApoyo>{children}</BloqueApoyo> : <>{children}</>;
+}
+
 /** Un paso de la cuenta: en celular cambia la hoja de la persona (título, ícono y cuerpo); en computadora abre la suya. `className`: la de la hoja. */
 export function MarcoPaso({ pc, alCerrar, encabezado, cuerpo, className }: { pc: boolean; alCerrar: () => void; encabezado: Encabezado; cuerpo: Cuerpo; className?: string }) {
   const abierto = use(PasoAbierto);
@@ -192,10 +200,10 @@ export function PasoDatos({ cuenta, pc, alCerrar, alGuardar, puedeCambiarCorreo 
         ),
         // En celular, un renglón: si falta que confirme su correo, ese (es el que importa); si no, el del correo (def\permisos.cjs:170).
         apoyo: [
-          <BloqueApoyo key="correo">
+          <Apoyo key="correo" largo={largo}>
             {(largo || !cuenta.correoPorConfirmar) && <Pie icono={<Mail />}>{apoyoDelCorreo(cuenta, puedeCambiarCorreo)}</Pie>}
             {cuenta.correoPorConfirmar && <Pie icono={<Mail />}>{`Falta que confirme ${cuenta.correoPorConfirmar}.`}</Pie>}
-          </BloqueApoyo>,
+          </Apoyo>,
         ],
         error: g.fallo?.mensaje,
         idError: `${id}-error`,
@@ -309,11 +317,11 @@ export function PasoDesactivar({ cuenta, pc, alCerrar, alGuardar }: Base) {
       cuerpo={{
         // En celular queda el renglón que quita el miedo; que ya no entra lo dice el título (def\permisos.cjs:180).
         apoyo: [
-          <BloqueApoyo key="que-pasa">
+          <Apoyo key="que-pasa" largo={largo}>
             {largo && <Pie icono={<Lock />}>Ya no va a poder entrar al panel.</Pie>}
             {largo && <Pie icono={<CircleCheck />}>Lo que hizo se queda como está.</Pie>}
             <Pie icono={<RefreshCw />}>La puedes activar de nuevo cuando quieras.</Pie>
-          </BloqueApoyo>,
+          </Apoyo>,
         ],
         error: g.fallo?.mensaje,
         botones: <Botones texto="Sí, desactivarla" onClick={() => void desactivar()} guardando={g.guardando} no="No, dejarla" alCerrar={alCerrar} />,
@@ -326,6 +334,7 @@ export function PasoDesactivar({ cuenta, pc, alCerrar, alGuardar }: Base) {
 export function PasoCancelar({ cuenta, pc, alCerrar, alGuardar }: Base) {
   const router = useRouter();
   const g = useGuardado(cuenta.nombre, alGuardar);
+  const largo = useApoyoLargo(pc);
   async function cancelar() {
     if (!(await g.correr(() => setActiveAction(cuenta.id, false)))) return;
     quitarAvisoDeInvitacion(cuenta.id);
@@ -340,9 +349,9 @@ export function PasoCancelar({ cuenta, pc, alCerrar, alGuardar }: Base) {
       encabezado={{ icono: <TriangleAlert />, titulo: `¿Cancelar la invitación de ${cuenta.nombre}?` }}
       cuerpo={{
         apoyo: [
-          <BloqueApoyo key="enlace">
+          <Apoyo key="enlace" largo={largo}>
             <Pie icono={<Mail />}>{cuenta.invitacion ? 'El enlace que le mandamos deja de servir.' : 'Todavía no le llega ningún correo.'}</Pie>
-          </BloqueApoyo>,
+          </Apoyo>,
         ],
         error: g.fallo?.mensaje,
         botones: <Botones texto="Sí, cancelarla" onClick={() => void cancelar()} guardando={g.guardando} no="No, dejarla" alCerrar={alCerrar} />,

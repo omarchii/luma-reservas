@@ -16,7 +16,7 @@ vi.mock('@/components/kit/sheet', () => ({
 }));
 import type { OpcionPuesto } from '@/app/panel/usuarios/[id]/cuenta';
 import { claseDeHojaSuPuesto, claseDeVentanaSuPuesto, PasoSuPuesto, textoDelBoton } from '@/app/panel/usuarios/[id]/hoja-su-puesto';
-import { PasoDatos, PasoDesactivar } from '@/app/panel/usuarios/[id]/hojas-cuenta';
+import { PasoCancelar, PasoDatos, PasoDesactivar } from '@/app/panel/usuarios/[id]/hojas-cuenta';
 import type { CuentaVista } from '@/app/panel/usuarios/[id]/cuenta';
 
 const PUESTOS: OpcionPuesto[] = [
@@ -96,6 +96,9 @@ describe('los pasos de la cuenta: un renglón de apoyo en celular', () => {
   const datos = (c: Partial<CuentaVista>, pc: boolean) =>
     renderToStaticMarkup(<PasoDatos cuenta={{ ...DANI, ...c }} pc={pc} alCerrar={vi.fn()} alGuardar={vi.fn()} puedeCambiarCorreo />);
   const desactivar = (pc: boolean) => renderToStaticMarkup(<PasoDesactivar cuenta={DANI} pc={pc} alCerrar={vi.fn()} alGuardar={vi.fn()} />);
+  const cancelar = (pc: boolean) => renderToStaticMarkup(<PasoCancelar cuenta={{ ...DANI, estado: 'invitada', invitacion: 'el lunes 7' }} pc={pc} alCerrar={vi.fn()} alGuardar={vi.fn()} />);
+  /** La tarjeta blanca de los renglones de apoyo (`BloqueApoyo`). */
+  const TARJETA_APOYO = 'py-[1.125rem]';
   const CORREO = 'Si cambias el correo, le llega uno para confirmarlo.';
   const FALTA = 'Falta que confirme nuevo@prueba.mx.';
 
@@ -107,6 +110,13 @@ describe('los pasos de la cuenta: un renglón de apoyo en celular', () => {
     const pc = datos({ correoPorConfirmar: 'nuevo@prueba.mx' }, true);
     expect(pc).toContain(FALTA);
     expect(pc).toContain(CORREO);
+  });
+  it('en celular el renglón va suelto, sin tarjeta; en ventana, en su tarjeta (el usuario, 2026-12-11)', () => {
+    for (const [cel, pc] of [[datos({}, false), datos({}, true)], [desactivar(false), desactivar(true)], [cancelar(false), cancelar(true)]]) {
+      expect(cel).not.toContain(TARJETA_APOYO);
+      expect(pc).toContain(TARJETA_APOYO);
+    }
+    expect(cancelar(false)).toContain('El enlace que le mandamos deja de servir.');
   });
   it('¿Desactivar?: en celular queda «La puedes activar de nuevo…»; en ventana, los tres', () => {
     const cel = desactivar(false);

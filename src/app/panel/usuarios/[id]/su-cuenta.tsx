@@ -52,11 +52,16 @@ function textoDeAccion(a: Accion, c: CuentaVista): { titulo: string; detalle?: s
   }
 }
 
-/** El renglón de la orilla: cuándo entró o, en computadora, cuándo se mandó la invitación (en celular ya lo dice su acción). */
+/**
+ * El renglón de la orilla. En la hoja (celular y tableta), cuándo entró, sea cual sea su estado: la invitada «Todavía no entra»
+ * y la desactivada «Entró por última vez: …», como la activa (def\permisos.cjs:120-121; el usuario, 2026-12-11). En la franja
+ * de computadora, como antes: cuándo entró la activa o cuándo se mandó la invitación; la desactivada, nada.
+ */
 function lineaDe(c: CuentaVista, como: 'franja' | 'renglones'): { icono: ReactNode; texto: string } | null {
+  const entro = { icono: <Clock />, texto: c.ultimaVez ? `Entró por última vez: ${c.ultimaVez.charAt(0).toLowerCase()}${c.ultimaVez.slice(1)}` : 'Todavía no entra' };
+  if (como === 'renglones' || c.estado === 'activa') return entro;
   if (c.estado === 'desactivada') return null;
-  if (c.estado === 'activa') return { icono: <Clock />, texto: c.ultimaVez ? `Entró por última vez: ${c.ultimaVez.charAt(0).toLowerCase()}${c.ultimaVez.slice(1)}` : 'Todavía no entra' };
-  return como === 'franja' && c.invitacion ? { icono: <Mail />, texto: `La invitación se mandó ${c.invitacion}` } : null;
+  return c.invitacion ? { icono: <Mail />, texto: `La invitación se mandó ${c.invitacion}` } : null;
 }
 
 const ES_TU_CUENTA = 'Es tu cuenta. Tu nombre, tu correo y tu contraseña se cambian en Cuenta.';

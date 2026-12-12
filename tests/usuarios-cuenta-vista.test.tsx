@@ -195,6 +195,16 @@ describe('en celular: una hoja con la pista', () => {
     expect(html).toContain('Su enlace deja de servir');
     expect(html).toContain('Volver a mandar la invitación');
   });
+  it('el renglón de cuándo entró, también de la invitada y de la desactivada (el usuario, 2026-12-11)', () => {
+    expect(pinta({ estado: 'invitada', nuncaEntro: true, ultimaVez: null, invitacion: 'el lunes 7 de diciembre' })).toContain('Todavía no entra');
+    expect(pinta({ estado: 'desactivada' })).toContain('Entró por última vez: ayer, 6:10 p. m.');
+    // En computadora, como antes: la desactivada sin él y la invitada con cuándo se mandó.
+    pantalla.pc = true;
+    expect(pinta({ estado: 'desactivada' })).not.toContain('Entró por última vez');
+    const invitada = pinta({ estado: 'invitada', nuncaEntro: true, ultimaVez: null, invitacion: 'el lunes 7 de diciembre' });
+    expect(invitada).toContain('La invitación se mandó el lunes 7 de diciembre');
+    expect(invitada).not.toContain('Todavía no entra');
+  });
   it('tu cuenta: la frase y «Ir a Cuenta», sin acciones; la ✕ y sin «Cerrar»', () => {
     const html = pinta({}, { esTuya: true });
     expect(html).toContain('Es tu cuenta.');
