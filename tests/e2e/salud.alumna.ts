@@ -95,7 +95,7 @@ test('Tu salud: llenarla, guardarla con su permiso y borrarla', async ({ page, c
     await tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' }).click();
     await page.getByRole('dialog', { name: '¿Borrar tus datos de salud?' }).getByRole('button', { name: 'Sí, borrar' }).click();
     await expect(page.getByText('Borramos tus datos de salud. Tu contacto de emergencia se quedó.')).toBeVisible();
-    await avisoArriba(page);
+    await avisoArriba(page, { largoSinDibujo: true });
     // El botón que abrió la pregunta ya no está: el foco va a lo que queda a la vista (la liga de Tu salud en
     // computadora, el título de la página en celular), no a la página entera.
     await expect

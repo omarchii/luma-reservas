@@ -197,8 +197,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       // El contenedor `status` no ocupa lugar (aviso-listo.tsx): se mira el aviso, que va dentro y lo lee el lector. En
       // celular, con paquete, el texto corto sin la fecha (4c, `e-av-mis-390`); en computadora, el de siempre.
       const listo = esComputadora(page)
-        ? /^Cancelaste tu clase del .+\. (La clase regresó a tu paquete|Puedes reservar otra ese día)\.$/
-        : /^Cancelaste tu clase(\. Regresó a tu paquete| del .+\. Puedes reservar otra ese día)\.$/;
+        ? /^Cancelaste tu clase del .+\.\s(La clase regresó a tu paquete|Puedes reservar otra ese día)\.$/
+        : /^Cancelaste tu clase(\.\sRegresó a tu paquete| del .+\.\sPuedes reservar otra ese día)\.$/;
       const aviso = page.locator('[data-aviso]');
       await expect(page.getByRole('status').filter({ has: aviso })).toHaveCount(1);
       await expect(aviso).toHaveText(listo, { useInnerText: true });

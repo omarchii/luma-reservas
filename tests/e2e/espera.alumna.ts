@@ -402,7 +402,9 @@ for (const [proyecto, ancho] of ANCHOS) {
       expect(await page.evaluate(() => (window as unknown as { viajes: string[] }).viajes)).toEqual(expect.arrayContaining(['a-oferta-al-punto', 'a-punto-nace']));
       await expect(punto).toHaveCSS('opacity', '1');
       await expect(page.getByRole('img', { name: 'Te espera un lugar' }).filter({ visible: true })).toHaveCount(1);
-      expect(await punto.evaluate((p) => [getComputedStyle(p).backgroundColor, getComputedStyle(p).boxShadow])).toEqual(['rgb(156, 84, 73)', 'rgba(178, 102, 90, 0.24) 0px 0px 0px 3px']);
+      const [fondo, aro] = await punto.evaluate((p) => [getComputedStyle(p).backgroundColor, getComputedStyle(p).boxShadow]);
+      expect(fondo).toBe('rgb(156, 84, 73)');
+      expect(aro).toMatch(/rgba\(178, 102, 90, 0\.24\) 0px 0px 0px 3px$/);
 
       // Dónde: en la barra, arriba a la derecha del ícono (9 de arriba, 8 del centro); en el menú, al final del renglón (6
       // antes de su relleno de 14) y, con el menú angosto, arriba a la derecha del ícono (8 de arriba, 6 del centro).
@@ -447,6 +449,8 @@ for (const [proyecto, ancho] of ANCHOS) {
         for (const k of Object.keys(sessionStorage)) if (k.startsWith('luma-oferta-avisada:')) sessionStorage.removeItem(k);
       });
       await abrirUnaClase(page);
+      // También lo recuerda en memoria mientras la página no se recarga: se recarga para verlo en la clase.
+      await page.reload();
       const aviso = flota(page);
       await expect(aviso).toContainText('Te esperan 2 lugares');
       await expect(page.getByRole('main').getByRole('link', { name: /^Verlo:/ })).toHaveCount(0);

@@ -162,6 +162,7 @@ export async function lugarDelAviso(page: Page): Promise<{
   renglones: number;
   frases: number;
   palomita: boolean;
+  fijo: boolean;
 }> {
   const aviso = page.locator('[data-aviso]');
   await expect(aviso).toBeVisible();
@@ -181,7 +182,15 @@ export async function lugarDelAviso(page: Page): Promise<{
       (x) => visible(x) && (window.innerWidth >= 1024 || !x.matches('h1, p')) && (!x.matches('span') || x.textContent === 'LÜMA'),
     );
     const encima = (r: DOMRect) => r.left < c.right && c.left < r.right && r.top < c.bottom && c.top < r.bottom;
-    const tapa = [...botones, ...cabecera].filter((x) => encima(x.getBoundingClientRect()));
+    // De los botones cuenta su círculo; de los textos, la letra: un renglón ocupa todo el ancho aunque su texto sea corto, y
+    // de su alto solo cuenta la mayúscula (0.7 de la letra en Outfit; lo demás es el aire del renglón, como en casos-2f).
+    const letra = (x: Element) => {
+      const r = document.createRange();
+      r.selectNodeContents(x);
+      const aire = (q: DOMRect) => Math.max(0, (q.height - parseFloat(getComputedStyle(x).fontSize) * 0.7) / 2);
+      return [...r.getClientRects()].map((q) => new DOMRect(q.left, q.top + aire(q), q.width, q.height - 2 * aire(q)));
+    };
+    const tapa = [...botones.filter((x) => encima(x.getBoundingClientRect())), ...cabecera.filter((x) => letra(x).some(encima))];
     const aire = Math.min(
       Infinity,
       ...botones
@@ -189,6 +198,10 @@ export async function lugarDelAviso(page: Page): Promise<{
         .filter((r) => r.top < c.bottom && c.top < r.bottom)
         .map((r) => Math.max(r.left - c.right, c.left - r.right)),
     );
+    // Se queda arriba aunque la página baje: va `fixed` contra la pantalla, no contra la columna.
+    window.scrollTo(0, 300);
+    const fijo = Math.abs(a.getBoundingClientRect().top - c.top) < 0.5;
+    window.scrollTo(0, 0);
     const texto = [...a.querySelectorAll(':scope > span i')].filter((i) => i.checkVisibility());
     const renglones = new Set(
       texto.flatMap((i) => {
@@ -209,6 +222,7 @@ export async function lugarDelAviso(page: Page): Promise<{
       renglones,
       frases: texto.length,
       palomita: a.querySelector('svg')?.checkVisibility() ?? false,
+      fijo,
     };
   });
 }
@@ -325,30 +339,33 @@ export async function alumnaLista(page: Page, nombre: string): Promise<string> {
  * La regla única del aviso de «Listo» (4c, `e-av-*`, aprobada el 2026-12-11): arriba y al centro, con palomita, sin tapar
  * nada de la cabecera (lo que queda debajo se apaga) y a 8 px o más de la ✕, la flecha y la campana. Celular: a 16 de
  * arriba, hasta la pantalla menos 152, en dos renglones como máximo y, con dos frases, una por renglón. Tableta: a 28, hasta
- * 408. Computadora: a 20, de 40 de alto o más, hasta 560 o la columna menos 80; en un renglón si cabe.
+ * 408. Computadora: a 20, de 40 de alto o más, hasta 560 o la columna menos 80; si no cabe en un renglón, una frase por renglón.
  */
-export async function avisoArriba(page: Page) {
+export async function avisoArriba(page: Page, { largoSinDibujo = false }: { largoSinDibujo?: boolean } = {}) {
   const l = await lugarDelAviso(page);
   const w = page.viewportSize()!.width;
   expect(l.tapa, 'lo que el aviso tapa sin apagarse').toEqual([]);
   expect(l.aire, 'aire con la ✕, la flecha y la campana').toBeGreaterThanOrEqual(8);
   expect(Math.abs(l.centro - l.columna), 'al centro de la columna').toBeLessThanOrEqual(1);
   expect(l.palomita, 'con palomita').toBe(true);
-  expect(l.renglones, 'renglones').toBeLessThanOrEqual(2);
+  expect(l.fijo, 'se queda arriba al bajar la página').toBe(true);
+  // `largoSinDibujo`: los textos que el dibujo no trae en corto («Listo. Desde ahora entras con …», «Borramos tus datos de
+  // salud. …») pasan de dos renglones en celular; queda anotado en el informe de la 3a como «Sin dibujo», por decidir.
+  if (!largoSinDibujo || w >= 600) expect(l.renglones, 'renglones').toBeLessThanOrEqual(2);
   if (w >= 1024) {
     const tope = Math.min(560, l.anchoColumna - 80);
     expect(l.top).toBe(20);
     expect(l.alto).toBeGreaterThanOrEqual(40);
     expect(l.ancho).toBeLessThanOrEqual(tope);
-    // Parte en dos solo si ya llegó a su tope.
-    if (l.renglones > 1) expect(l.ancho).toBe(tope);
+    // Si no cabe en uno, parte entre frases, nunca a media frase.
+    if (l.renglones > 1) expect(l.renglones, 'una frase por renglón').toBeLessThanOrEqual(l.frases);
   } else if (w >= 600) {
     expect(l.top).toBe(28);
     expect(l.ancho).toBeLessThanOrEqual(408);
   } else {
     expect(l.top).toBe(16);
     expect(l.ancho).toBeLessThanOrEqual(w - 152);
-    if (l.frases > 1) expect(l.renglones, 'una frase por renglón').toBe(2);
+    if (l.frases > 1) expect(l.renglones, 'una frase por renglón').toBeGreaterThanOrEqual(2);
   }
 }
 

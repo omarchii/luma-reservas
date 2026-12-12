@@ -10,8 +10,7 @@ import { Marca } from '@/components/alumna/marca';
 export function CabeceraCel({ children, cerrar = false }: { children?: React.ReactNode; cerrar?: boolean }) {
   return (
     <div className={CABECERA_CEL}>
-      {/* Se apaga mientras está el aviso de «Listo» (`data-apaga-con-aviso`, alumna.css). */}
-      <Marca data-apaga-con-aviso="cel" className="mr-auto" />
+      <Marca className="mr-auto" />
       {children}
       {cerrar ? <CerrarAvisos /> : <CampanaCel />}
     </div>
