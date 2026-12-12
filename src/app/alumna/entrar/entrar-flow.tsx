@@ -43,7 +43,8 @@ export type StepScreenProps = {
  * **El 3 agrega aquí «plan»** (Elige tu plan y Pago).
  */
 export const STEP_SCREENS: Record<string, { size: ASheetSize; Screen: ComponentType<StepScreenProps> }> = {
-  datos: { size: 'md', Screen: ProfileStep },
+  // «¿Cómo te llamas?» en 560, la misma ventana de Conócete (`h-nom-1280` de la 4c; antes 440).
+  datos: { size: 'lg', Screen: ProfileStep },
   conocete: { size: 'lg', Screen: ConoceteStep },
 };
 
