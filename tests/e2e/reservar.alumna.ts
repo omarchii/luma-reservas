@@ -474,7 +474,13 @@ for (const [proyecto, ancho] of ANCHOS) {
         // 44 con esquinas de 12, con la línea fina por dentro (parte D de la 4c).
         expect(await iconoApp(avisos.locator('img'))).toEqual({ ancho: 44, alto: 44, radio: '12px', borde: '0px', linea: LINEA_ICONO });
         // `e-hoj-rec-390` de la 4c: un solo renglón de apoyo y sin ✕, porque «Ahora no» ya es la salida (D-67); no pasa de 85 %.
-        await expect(avisos.getByText(/^Te avisamos \d+ horas? antes y si algo cambia\.$/)).toBeVisible();
+        await expect(avisos.getByText(/^\d+ horas? antes, y si algo cambia\.$/)).toBeVisible();
+        // Grupo 6 de la sexta página de la 4c: ese renglón no se parte, tampoco a 360 × 740.
+        const ancho = page.viewportSize()!;
+        await page.setViewportSize({ width: 360, height: 740 });
+        const apoyo = avisos.getByText(/^\d+ horas? antes, y si algo cambia\.$/);
+        expect(await apoyo.evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)))).toBe(1);
+        await page.setViewportSize(ancho);
         await expect(avisos.getByText(/Nada de promociones/)).toBeHidden();
         await expect(avisos.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
         await expect(avisos.getByRole('button', { name: 'Ahora no' })).toBeVisible();

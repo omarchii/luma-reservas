@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { Hecha } from '@/lib/alumna/hecha';
 
-// «¿Te recordamos tu clase?» (grupos 16 y 17 de la quinta página de la 4c): un solo renglón de apoyo en celular, tableta y
+// «¿Te recordamos tu clase?» (grupos 16 y 17 de la quinta página de la 4c; texto del grupo 6 de la sexta): un solo renglón de apoyo en celular, tableta y
 // computadora, y sin ✕ en ningún ancho (D-67: «Ahora no» ya es la salida). El portal no se pinta en el servidor: cada
 // parte del diálogo es una etiqueta simple, en su mismo orden.
 vi.mock('@base-ui/react/dialog', () => {
@@ -35,7 +35,8 @@ describe('«¿Te recordamos tu clase?»', () => {
     ['computadora (la ventana de 520)', true],
   ])('en %s: un renglón de apoyo y sin ✕', (_, desktop) => {
     const html = pinta(desktop);
-    expect(html).toContain('Te avisamos 3 horas antes y si algo cambia.');
+    expect(html).toContain('3 horas antes, y si algo cambia.');
+    expect(html).not.toContain('Te avisamos');
     expect(html).not.toContain('Nada de promociones');
     expect(html).not.toContain('aria-label="Cerrar"');
     expect(html).toContain('Ahora no');

@@ -42,8 +42,8 @@ export function TeRecordamos({ open, desktop, hecha, icono, onDone }: Props) {
   // Sin la ✕, el foco al abrir va al título (como las hojas) y no a «Sí, avísame».
   const titulo = useRef<HTMLHeadingElement>(null);
   const horas = `${hecha.recordatorioHoras} ${hecha.recordatorioHoras === 1 ? 'hora' : 'horas'}`;
-  /** Un solo renglón de apoyo, en todos los anchos (`e-hoj-rec-390`, `h-tab-rec-768` y `h-win-rec-1280` de la 4c). */
-  const lead = `Te avisamos ${horas} antes y si algo cambia.`;
+  /** Un solo renglón de apoyo, el mismo en celular, tableta y computadora, también a 360 (grupo 6 de la sexta página de la 4c). */
+  const lead = `${horas} antes, y si algo cambia.`;
   const si = async () => {
     setPidiendo(true);
     await pedirPermisoDeAvisos();
