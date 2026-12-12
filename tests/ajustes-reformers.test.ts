@@ -19,6 +19,7 @@ import {
   textoListoNuevo,
 } from '@/app/panel/ajustes/reformers/logica';
 import * as marca from '@/lib/ajustes/marca';
+import type { ReformerFuera } from '@/lib/booking/reformer-fuera';
 import * as servidor from '@/lib/equipo/reformers';
 import type { FilaNoCabe, PreviaSacar, ReformerVista } from '@/lib/equipo/reformers';
 
@@ -175,7 +176,8 @@ describe('los reformers (C3)', () => {
     expect(textoListoFuera(4, f(1, 1))).toBe('Listo. 1 reserva pasó a otro reformer y 1 se canceló.');
     expect(sePuedeDeshacer(f(0, 0))).toBe(true);
     // Las ofertas de la lista de espera no cuentan (plan, duda 6).
-    expect(sePuedeDeshacer({ ...f(0, 0), ofertasMovidas: 2 })).toBe(true);
+    const conOfertas: ReformerFuera = { ...f(0, 0), ofertasMovidas: 2 };
+    expect(sePuedeDeshacer(conOfertas)).toBe(true);
     expect(sePuedeDeshacer(f(1, 0))).toBe(false);
     expect(sePuedeDeshacer(f(0, 1))).toBe(false);
   });

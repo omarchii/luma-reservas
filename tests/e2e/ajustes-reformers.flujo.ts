@@ -10,7 +10,7 @@ const interruptor = (page: Page, n: number) => page.getByRole('switch', { name: 
 
 async function sacar(page: Page, n: number) {
   await interruptor(page, n).click();
-  await page.getByRole('dialog', { name: `¿Sacar de uso el reformer ${n}?` }).getByRole('button', { name: 'Sí, sacarlo de uso' }).click();
+  await page.getByRole('dialog', { name: `¿Sacar de uso el reformer ${n}?` }).getByRole('button', { name: /^Sí, sacarlo (de uso|y cancelar \d+)$/ }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(interruptor(page, n)).not.toBeChecked();
 }

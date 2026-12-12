@@ -65,8 +65,8 @@ test('sacar, volver a poner y agregar', async ({ page }, info) => {
   await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
   await visit(page, RUTA);
   await page.getByRole('switch', { name: 'Reformer 4 en uso' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Sí, sacarlo de uso' }).click();
-  await expect(page.getByText(/^Listo\. El reformer 4 ya no se puede reservar\./)).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: /^Sí, sacarlo (de uso|y cancelar \d+)$/ }).click();
+  await expect(page.getByText(/^Listo\. (El reformer 4 quedó guardado|.*otro reformer|.*se cancel)/)).toBeVisible();
   await expect(page.getByRole('img', { name: 'El salón: 4 en uso · 1 guardado' })).toBeVisible();
   await fotoDelListo(page, ancho, 'reformers-fuera-listo');
   await fotoCon(page, info, 'reformers-con-guardado');

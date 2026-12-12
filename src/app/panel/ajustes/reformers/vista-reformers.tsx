@@ -2,24 +2,32 @@
 
 import { ChevronRight, Plus } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { avisarListo } from '@/components/panel/listo';
 import { Switch } from '@/components/ui/switch';
 import { CURVA_UI } from '@/lib/curva';
-import type { ReformerVista, ReformersVista } from '@/lib/equipo/reformers';
-import { intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
+import type { PreviaSacar, ReformerVista, ReformersVista } from '@/lib/equipo/reformers';
+import { conDetalle, intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
 import { cn } from '@/lib/utils';
-import { volverAUsarAction } from '../actions';
+import { previaSacarAction, volverAUsarAction } from '../actions';
 import { HojaNombre, HojaNuevo, HojaSacar } from './hojas-reformer';
-import { DOS_TARJETAS, detalleReformer, resumenSalon, textoListoDentro } from './logica';
+import { DOS_TARJETAS, NO_SE_CARGO, detalleReformer, resumenSalon, textoListoDentro } from './logica';
 
 const orden = (n: number) => ({ '--i': n }) as CSSProperties;
 const TARJETA = 'rise rounded-card bg-surface shadow-card';
 const TOCABLE = 'outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-transform motion-safe:ease-ui motion-safe:active:scale-[.98]';
 /** El renglón se pinta al pasar el ratón (p5-v2.css:28-29), igual que `RenglonLiga`. */
 const PINTA = 'absolute -inset-x-3 inset-y-[3px] rounded-[1rem] bg-background opacity-0 motion-safe:transition-opacity motion-safe:duration-250 motion-safe:ease-ui';
+/**
+ * Mientras llegan los números de «¿Sacar de uso…?», un aro chico gira en la perilla del interruptor (grupo F,
+ * `.b3-sw.e3-va i::after`, hojas.css:114-115): 16 de 24, línea de 2 en carbón al 20 % y su orilla de arriba en carbón,
+ * una vuelta en .8 s; con movimiento reducido, quieto.
+ */
+const ARO =
+  '[&_[data-slot=switch-thumb]]:relative [&_[data-slot=switch-thumb]]:after:absolute [&_[data-slot=switch-thumb]]:after:inset-1 [&_[data-slot=switch-thumb]]:after:rounded-full [&_[data-slot=switch-thumb]]:after:border-2 [&_[data-slot=switch-thumb]]:after:border-ink/20 [&_[data-slot=switch-thumb]]:after:border-t-ink [&_[data-slot=switch-thumb]]:after:motion-safe:animate-[spin_0.8s_linear_infinite]';
 
-type QueHoja = { tipo: 'nombre' | 'sacar'; reformerId: string } | { tipo: 'nuevo' };
+type QueHoja = { tipo: 'nombre'; reformerId: string } | { tipo: 'sacar'; reformerId: string; previa: PreviaSacar } | { tipo: 'nuevo' };
 
 export function VistaReformers({ vista: deLaPagina }: { vista: ReformersVista }) {
   // Lo que llegó con «Alguien cambió esto mientras lo veías.»: vale hasta que la página traiga algo más nuevo.
@@ -61,11 +69,28 @@ export function VistaReformers({ vista: deLaPagina }: { vista: ReformersVista })
     if (nuevo) alChocar(nuevo);
     setErrores((e) => ({ ...e, [r.id]: textoDeFallo(res) }));
   }
+  // Sacarlo de uso pregunta, y la hoja se abre ya con los números (grupo F, `e3-espera`): mientras llegan, el interruptor
+  // espera con su aro; si no llegan, el error va bajo su renglón y el interruptor se queda como estaba. Si ya no hay nada
+  // que sacar (otra persona lo sacó o es el único en uso), la hoja lo dice y la página se vuelve a leer.
+  const router = useRouter();
+  const [cargando, setCargando] = useState<string | null>(null);
+  async function cargar(r: ReformerVista) {
+    setErrores((e) => ({ ...e, [r.id]: null }));
+    setCargando(r.id);
+    const res = await intentar(() => previaSacarAction({ reformerId: r.id }));
+    setCargando(null);
+    if (!res?.ok) {
+      setErrores((e) => ({ ...e, [r.id]: res && conDetalle(res.message) ? res.message : NO_SE_CARGO }));
+      return;
+    }
+    if (res.data.estado !== 'lista') router.refresh();
+    abrir({ tipo: 'sacar', reformerId: r.id, previa: res.data });
+  }
   function alTocar(r: ReformerVista, on: boolean) {
-    // Doble toque al volver a ponerlo: el segundo no es «sacarlo de uso».
-    if (vuelve(r)) return;
+    // Doble toque al volver a ponerlo: el segundo no es «sacarlo de uso». Mientras llegan los números, otro toque no hace nada.
+    if (vuelve(r) || cargando) return;
     if (on) void volver(r);
-    else abrir({ tipo: 'sacar', reformerId: r.id });
+    else void cargar(r);
   }
 
   return (
@@ -92,12 +117,13 @@ export function VistaReformers({ vista: deLaPagina }: { vista: ReformersVista })
                   <b className="text-base leading-[1.3] font-medium">Reformer {r.number}</b>
                   <span className="text-sm leading-[1.35] wrap-anywhere text-muted-ink">{detalleReformer(r)}</span>
                 </button>
-                {/* Sin `disabled` mientras vuelve: apagado, el interruptor pinta un candado (ui/switch.tsx). */}
+                {/* Sin `disabled` mientras vuelve o carga: apagado, el interruptor pinta un candado (ui/switch.tsx). */}
                 <Switch
                   checked={r.inUse || vuelve(r)}
-                  aria-busy={vuelve(r) || undefined}
+                  aria-busy={vuelve(r) || cargando === r.id || undefined}
                   aria-label={`Reformer ${r.number} en uso`}
                   onCheckedChange={(on) => alTocar(r, on)}
+                  className={cn(cargando === r.id && ARO)}
                 />
               </div>
               {errores[r.id] && (
@@ -125,7 +151,7 @@ export function VistaReformers({ vista: deLaPagina }: { vista: ReformersVista })
       </section>
 
       {hoja?.tipo === 'nombre' && elegido && <HojaNombre key={hoja.vez} reformer={elegido} open={abierta} onOpenChange={setAbierta} alChocar={alChocar} />}
-      {hoja?.tipo === 'sacar' && elegido && <HojaSacar key={hoja.vez} reformer={elegido} vista={vista} open={abierta} onOpenChange={setAbierta} alChocar={alChocar} />}
+      {hoja?.tipo === 'sacar' && elegido && <HojaSacar key={hoja.vez} reformer={elegido} previa={hoja.previa} open={abierta} onOpenChange={setAbierta} alChocar={alChocar} />}
       {hoja?.tipo === 'nuevo' && <HojaNuevo key={hoja.vez} vista={vista} open={abierta} onOpenChange={setAbierta} alChocar={alChocar} />}
     </div>
   );

@@ -1,63 +1,77 @@
 'use client';
 
-import { MessageSquare, Pencil, Plus, Ticket, TriangleAlert, Users } from 'lucide-react';
-import { useId, useRef, useState, type FormEvent, type Ref } from 'react';
+import { ArrowRight, CircleX, MessageSquare, Pencil, Plus, RefreshCw, Ticket, TriangleAlert, Users } from 'lucide-react';
+import { useId, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
 import { BotonesHoja, HojaD33, NumeroGrande, NumerosGrandes, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { ActionResult } from '@/lib/action-result';
-import type { ChoqueSacar, ReformerVista, ReformersVista } from '@/lib/equipo/reformers';
+import type { ChoqueSacar, PreviaSacar, ReformerVista, ReformersVista } from '@/lib/equipo/reformers';
 import { describedBy } from '@/lib/aria-campo';
 import { intentar, loNuevo, textoDeFallo } from '@/lib/panel/ajustes-comun';
-import { agregarReformerAction, cambiarReformerAction, previaSacarAction, sacarDeUsoAction } from '../actions';
+import { agregarReformerAction, cambiarReformerAction, sacarDeUsoAction, volverAUsarAction } from '../actions';
+import { ListaNoCabe } from './lista-no-cabe';
 import {
   EJEMPLO_LUGAR,
   TEXTO_LISTO_NOMBRE,
   apoyoAlAgregar,
-  apoyoAlSacar,
   botonNombre,
   conMayuscula,
-  errorAlSacar,
-  lugaresEtiqueta,
-  lugaresSin,
-  reservasEtiqueta,
+  estadoHojaSacar,
+  sePuedeDeshacer,
+  textoDelCambio,
   textoListoFuera,
   textoListoNuevo,
+  type IconoApoyo,
+  type IconoNumero,
 } from './logica';
 
 type Comun = { open: boolean; onOpenChange: (open: boolean) => void; alChocar: (actual: ReformersVista) => void };
+
+/**
+ * Un choque que no trae solo la lista (`ChoqueSacar`): de él sale la lista de ahora y el texto que va en la hoja (`null`:
+ * ninguno, lo dice la hoja misma). `antes` es lo que la hoja pintaba al guardar.
+ */
+type TraducirChoque<V> = (actual: unknown, mensaje: string, antes: V) => { vista: ReformersVista; mensaje: string | null };
 
 /**
  * Lo que las tres hojas hacen igual al guardar. `visto` es lo que la hoja pinta: se queda fijo desde que se guarda hasta
  * que termina de bajar, porque la página ya trae lo nuevo y la hoja cambiaría de título o de números mientras se va
  * (`HojaD33` no congela lo que recibe). Si falla, vuelve a seguir a la página: con un choque, lo de ahora.
  */
-function useGuardar<V>(deAhora: V, { onOpenChange, alChocar }: Pick<Comun, 'onOpenChange' | 'alChocar'>) {
+function useGuardar<V>(deAhora: V, { onOpenChange, alChocar, traducirChoque }: Pick<Comun, 'onOpenChange' | 'alChocar'> & { traducirChoque?: TraducirChoque<V> }) {
   const [fijo, setFijo] = useState<{ v: V } | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [fallo, setFallo] = useState<{ mensaje: string; campo: boolean } | null>(null);
   const campo = useRef<HTMLInputElement>(null);
   const idError = useId();
 
-  async function guardar<T>(accion: () => Promise<ActionResult<T>>, textoListo: (data: T) => string) {
+  /** `deshacer`: si devuelve algo, el «Listo» lleva «Deshacer» y lo corre. */
+  async function guardar<T>(accion: () => Promise<ActionResult<T>>, textoListo: (data: T) => string, deshacer?: (data: T) => (() => Promise<ActionResult<unknown>>) | undefined) {
     if (guardando) return;
-    setFijo({ v: deAhora });
+    const antes = deAhora;
+    setFijo({ v: antes });
     setGuardando(true);
     setFallo(null);
     const res = await intentar(accion);
     setGuardando(false);
     if (res?.ok) {
       onOpenChange(false);
-      avisarListo(textoListo(res.data));
+      avisarListo(textoListo(res.data), deshacer?.(res.data));
       return;
     }
-    const nuevo = loNuevo<ReformersVista>(res);
-    if (nuevo) alChocar(nuevo);
+    const actual = loNuevo<unknown>(res);
+    let mensaje: string | null = textoDeFallo(res);
+    if (res && actual !== null) {
+      const t = traducirChoque ? traducirChoque(actual, res.message, antes) : { vista: actual as ReformersVista, mensaje };
+      alChocar(t.vista);
+      mensaje = t.mensaje;
+    }
     setFijo(null);
     const delCampo = res?.field === 'label';
-    setFallo({ mensaje: textoDeFallo(res), campo: delCampo });
+    setFallo(mensaje ? { mensaje, campo: delCampo } : null);
     if (delCampo) campo.current?.focus();
   }
 
@@ -176,55 +190,101 @@ export function HojaNombre({ reformer, open, onOpenChange, alChocar }: Comun & {
   );
 }
 
+const ICONO_NUMERO: Record<IconoNumero, ReactNode> = { boleto: <Ticket />, users: <Users />, pasa: <ArrowRight />, cancela: <CircleX /> };
+const ICONO_APOYO: Record<IconoApoyo, ReactNode> = { chat: <MessageSquare />, ren: <RefreshCw /> };
+
 /**
- * Mientras llega el dibujo de la hoja nueva (tareas 6 y 7 del plan del reformer): al confirmar pide la vista previa y
- * manda su `visto`. Si ya no hay nada que sacar (`fuera` o `unico`), manda uno que no coincide y el servidor responde con
- * su choque. Un choque trae `{ vista, previa }`: a la hoja de hoy solo le sirve la lista, como antes.
+ * «¿Sacar de uso el reformer 4?» (vuelta 2 de «Sacar de uso», estados a a h2; grupo F del bloque 10): se abre ya con la
+ * vista previa (la pidió el interruptor) y confirma con su `visto`. Si algo cambió mientras, el servidor responde con la
+ * lista y la vista previa de ahora: la hoja pasa a los números, la lista y el botón nuevos, con qué cambió en el lugar del
+ * renglón de apoyo. Si ya no hay nada que sacar (ya lo sacaron o es el único), solo queda «Entendido».
  */
-async function sacarConVisto(reformerId: string) {
-  const p = await previaSacarAction({ reformerId });
-  if (!p.ok) return p;
-  const r = await sacarDeUsoAction({ reformerId, visto: p.data.estado === 'lista' ? p.data.visto : '-' });
-  if (!r.ok && r.code === 'conflict' && r.actual !== undefined) return { ...r, actual: (r.actual as ChoqueSacar).vista };
-  return r;
-}
-
-/** «¿Sacar de uso el reformer 4?» (p3-linea.js:154-156): primero pregunta (spec 9). */
-export function HojaSacar({ reformer, vista, open, onOpenChange, alChocar }: Comun & { reformer: ReformerVista; vista: ReformersVista }) {
-  const { visto, guardando, fallo, guardar, alCerrar } = useGuardar({ r: reformer, vista }, { onOpenChange, alChocar });
+export function HojaSacar({
+  reformer,
+  previa: deLaVista,
+  open,
+  onOpenChange,
+  alChocar,
+  sacar = sacarDeUsoAction,
+}: Comun & {
+  reformer: ReformerVista;
+  previa: PreviaSacar;
+  /** La acción de confirmar; el muestrario pone una de prueba (choques, guardando y error). */
+  sacar?: typeof sacarDeUsoAction;
+}) {
+  const [previa, setPrevia] = useState(deLaVista);
+  const traducirChoque: TraducirChoque<{ r: ReformerVista; previa: PreviaSacar }> = (actual, mensaje, antes) => {
+    const c = actual as ChoqueSacar;
+    setPrevia(c.previa);
+    return { vista: c.vista, mensaje: antes.previa.estado === 'lista' ? textoDelCambio(antes.previa, c.previa, mensaje) : null };
+  };
+  const { visto, guardando, fallo, guardar, alCerrar } = useGuardar({ r: reformer, previa }, { onOpenChange, alChocar, traducirChoque });
   const { r } = visto;
-  const ultimo = errorAlSacar(visto.vista, r);
-  const quedan = lugaresSin(visto.vista, r);
+  const hoja = estadoHojaSacar(r.number, visto.previa);
+  // En computadora, dónde está; en celular sale (vuelta 2). El único en uso lleva el suyo también en celular (d).
+  const donde = `${conMayuscula(r.label)}.`;
 
+  if (hoja.tipo === 'aviso') {
+    return (
+      <HojaD33
+        open={open}
+        onOpenChange={alCerrar}
+        icono={<TriangleAlert />}
+        titulo={hoja.titulo}
+        bajoTitulo={hoja.bajoTitulo ?? donde}
+        bajoTituloSoloPc={!hoja.bajoTitulo}
+        error={hoja.error}
+        botones={
+          <BotonesHoja
+            principal={
+              <Button variant="secondary" onClick={() => onOpenChange(false)}>
+                Entendido
+              </Button>
+            }
+          />
+        }
+      />
+    );
+  }
+
+  const lista = visto.previa.estado === 'lista' ? visto.previa : null;
   return (
     <HojaD33
       open={open}
       onOpenChange={alCerrar}
       icono={<TriangleAlert />}
-      titulo={`¿Sacar de uso el reformer ${r.number}?`}
-      bajoTitulo={`${conMayuscula(r.label)}.`}
-      apoyo={apoyoAlSacar(r).map((t) => (
-        <Pie key={t} icono={<MessageSquare />}>
-          {t}
-        </Pie>
-      ))}
-      error={fallo?.mensaje ?? ultimo}
+      titulo={hoja.titulo}
+      bajoTitulo={donde}
+      bajoTituloSoloPc
+      apoyo={[
+        <Pie key="apoyo" icono={ICONO_APOYO[hoja.apoyo.icono]}>
+          {hoja.apoyo.texto}
+        </Pie>,
+      ]}
+      error={fallo?.mensaje ?? null}
       botones={
         <Botones
-          texto="Sí, sacarlo de uso"
-          // `!r.inUse`: otra persona ya lo sacó mientras se veía; no queda nada que sacar.
-          apagado={!!ultimo || !r.inUse}
+          texto={hoja.boton}
           guardando={guardando}
-          onGuardar={() => guardar(() => sacarConVisto(r.id), (f) => textoListoFuera(r.number, f))}
+          onGuardar={() =>
+            lista &&
+            guardar(
+              () => sacar({ reformerId: r.id, visto: lista.visto }),
+              (f) => textoListoFuera(r.number, f),
+              (f) => (sePuedeDeshacer(f) ? () => volverAUsarAction({ reformerId: r.id, marca: f.marca }) : undefined),
+            )
+          }
           dejarlo="No, dejarlo en uso"
           onDejarlo={() => onOpenChange(false)}
         />
       }
     >
       <NumerosGrandes>
-        <NumeroGrande valor={r.reservas} etiqueta={reservasEtiqueta(r.reservas)} icono={<Ticket />} />
-        <NumeroGrande valor={quedan} etiqueta={lugaresEtiqueta(quedan)} icono={<Users />} />
+        {hoja.numeros.map((n) => (
+          <NumeroGrande key={n.icono} valor={n.valor} etiqueta={n.etiqueta} icono={ICONO_NUMERO[n.icono]} />
+        ))}
       </NumerosGrandes>
+      {hoja.filas.length > 0 && <ListaNoCabe filas={hoja.filas} />}
     </HojaD33>
   );
 }

@@ -85,14 +85,16 @@ test.describe('los reformers · Gerencia', () => {
     await otra.close();
   });
 
-  test('sacar de uso primero pregunta; «No, dejarlo en uso» lo deja', async ({ page }) => {
+  test('sacar de uso primero pregunta; «No, dejarlo en uso» lo deja', async ({ page }, info) => {
     await visit(page, RUTA);
     await page.getByRole('switch', { name: 'Reformer 4 en uso' }).click();
     const hoja = page.getByRole('dialog', { name: '¿Sacar de uso el reformer 4?' });
-    await expect(hoja.getByText('Cerca del ventanal.')).toBeVisible();
-    await expect(hoja.locator('p', { hasText: 'lugares por clase' })).toContainText('4');
-    await expect(hoja.getByText(/reservas? por venir/)).toBeVisible();
-    await expect(hoja.getByRole('button', { name: 'Sí, sacarlo de uso' })).toBeEnabled();
+    // Dónde está, solo en computadora (vuelta 2: en celular sale).
+    if (info.project.name === 'computadora') await expect(hoja.getByText('Cerca del ventanal.')).toBeVisible();
+    else await expect(hoja.getByText('Cerca del ventanal.')).toHaveCount(0);
+    // Con todas que caben (a o c): las reservas por venir y los lugares; con alguna que no cabe (b), cuántas pasan y cuántas se cancelan.
+    await expect(hoja.getByText(/reservas? por venir|pasan? a otro reformer/)).toBeVisible();
+    await expect(hoja.getByRole('button', { name: /^Sí, sacarlo (de uso|y cancelar \d+)$/ })).toBeEnabled();
     await revisarAccesibilidad(page);
     await hoja.getByRole('button', { name: 'No, dejarlo en uso' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
