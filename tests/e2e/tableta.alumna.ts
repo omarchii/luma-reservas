@@ -137,8 +137,13 @@ test.describe('Tableta (D-58)', () => {
     await page.setViewportSize({ width: 768, height: 560 });
     const hoja = await cuentaNueva(page, 'tableta-conocete');
     await llenarDatos(hoja);
-    // Con «Sí» en la lesión, «Tu salud» ya no cabe en 560 de alto.
+    // Con «Sí» en la lesión y el aviso de la casilla, «Tu salud» ya no cabe en 560 de alto. (Con «Sí» solo ya cabe: sin
+    // «Ahora no, se lo digo a mi coach», 2026-12-11, mide 490.)
     await hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();
+    await hoja.getByLabel('Cuéntanos cuál').fill('Rodilla izquierda, operada en 2024');
+    await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' })).toBeVisible();
     await esVentana(page, hoja);
     expect((await caja(hoja)).height).toBeCloseTo(504, 0);
     expect(await hoja.evaluate((h) => h.scrollHeight > h.clientHeight)).toBe(true);

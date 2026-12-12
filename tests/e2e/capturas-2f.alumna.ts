@@ -152,7 +152,9 @@ test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, 
     else await expect(page.getByRole('heading', { level: 1, name: 'Tu salud' })).toBeVisible();
   };
   const tuSalud = compu ? page.getByRole('dialog', { name: 'Tu salud' }) : page.locator('main');
-  await abrir('Llenarlo tu salud');
+  // Ya no hay alumnas nuevas que nunca la llenaron (lo de salud no se salta en el alta): abre con lo que dejó Conócete,
+  // «No», «No» y su permiso. «Llenarlo» sale después de borrar (abajo).
+  await abrir('Actualizar tu salud');
   await foto(page, 'salud-nunca', !compu);
 
   // Lo del dibujo («Con datos y permiso»): la lesión, embarazo «No» y el contacto.
@@ -180,6 +182,8 @@ test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, 
   await expect(page.getByText('Listo: guardamos lo de tu salud.')).toBeVisible();
   if (compu) await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText(/^Nos diste tu permiso el /).first()).toBeVisible();
+  // El permiso ya venía del alta: en celular, lo que prueba que llegó lo leído de nuevo es la casilla otra vez sin marcar.
+  if (!compu) await expect(tuSalud.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ })).not.toBeChecked();
   await foto(page, 'salud-guardo');
   await expect(page.locator('[data-aviso]')).toHaveCount(0, { timeout: 10_000 }); // se va solo a los 6 s
 

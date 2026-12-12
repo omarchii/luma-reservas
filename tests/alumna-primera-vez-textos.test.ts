@@ -23,7 +23,7 @@ vi.mock('@/lib/alumna/session', () => ({
 }));
 
 const { saveProfileAction } = await import('@/app/alumna/_acciones/perfil');
-const { skipHealthAction } = await import('@/app/alumna/_acciones/salud');
+const acciones = await import('@/app/alumna/_acciones/salud');
 const { markAllNoticesReadAction } = await import('@/app/alumna/_acciones/avisos');
 
 const DATOS = { name: 'Sofía', lastName: 'Martínez', phone: '998 214 5530', birthDate: '1995-03-14', aceptaTerminos: true };
@@ -46,6 +46,12 @@ async function cambioDeFondo() {
   await guardarTexto(db, e, { documento: 'terminos', contenido: { intro: 'Cambió de fondo.', secciones: d.secciones }, tipo: 'fondo', marca: d.marca }, new Date());
 }
 
+describe('Conócete no se salta', () => {
+  it('no hay acción para saltar lo de salud («Ahora no, se lo digo a mi coach»)', () => {
+    expect(Object.keys(acciones)).not.toContain('skipHealthAction');
+  });
+});
+
 describe('textos que cambian durante la primera vez', () => {
   it('termina Conócete y, ya en la app, le toca aceptar los textos nuevos', async () => {
     // Entrar enseñó la versión de hoy; mientras llenaba sus datos, Gerencia guardó un cambio de fondo.
@@ -57,7 +63,8 @@ describe('textos que cambian durante la primera vez', () => {
     const enConocete = (await loadAlumna(db, state.id!))!;
     expect(enConocete.firstTime?.key).toBe('conocete');
     expect(enConocete.textosPendientes).toBe(false);
-    expect(await skipHealthAction()).toMatchObject({ ok: true });
+    // Conócete se termina contestando lo de salud (ya no se puede saltar): «No», «No», la casilla y el contacto vacío.
+    expect(await acciones.saveHealthAction({ hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consent: true })).toMatchObject({ ok: true });
 
     // Ya terminó la primera vez: ahora sí, primero acepta los textos que cambiaron.
     const yaAdentro = (await loadAlumna(db, state.id!))!;

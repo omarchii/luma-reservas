@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { CODIGO, PANEL_URL, PUERTO, aireDelError, aireEntre, casillaTerminos, correoDe, cuentaNueva, esComputadora, escribirCodigo, llenarDatos, pedirCodigo, ready, revisarAccesibilidad, visit } from './alumna-helpers';
+import { CODIGO, PANEL_URL, PUERTO, aireDelError, aireEntre, casillaTerminos, correoDe, cuentaNueva, esComputadora, escribirCodigo, llenarDatos, pedirCodigo, ready, revisarAccesibilidad, terminarConocete, visit } from './alumna-helpers';
 
 /**
  * La hoja del celular (D-64): pegada abajo, con 20 px a los lados (E19) y sin pasar de 85 % del alto de la pantalla (717
@@ -113,8 +113,9 @@ test.describe('Entrar', () => {
 
     // Conócete en dos páginas cortas (`e-con-*` de la 4c): primero «Tu salud», con las dos preguntas y el permiso.
     await expect(hoja.getByText('Paso 2 de 3 · Tu salud')).toBeVisible();
-    // Sin ✕: trae «Ahora no» (D-67).
+    // Sin ✕ y sin «Ahora no, se lo digo a mi coach»: lo de salud no se salta (decidido por el usuario el 2026-12-11).
     await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+    await expect(hoja.getByRole('button', { name: /^Ahora no/ })).toHaveCount(0);
     await expect(hoja.getByLabel('Su nombre')).toHaveCount(0);
     // El permiso lleva su liga al Aviso de privacidad (G9, como `a-con-*` de la 3e): abre la página suelta en otra pestaña,
     // que sale también con la primera vez a medias (D-62), sin marcar la casilla.
@@ -265,8 +266,7 @@ test.describe('Entrar', () => {
     await expect(armazon).toHaveCount(0);
 
     await llenarDatos(hoja);
-    await hoja.getByRole('button', { name: 'Ahora no, se lo digo a mi coach' }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await terminarConocete(hoja);
 
     await texto.getByRole('navigation', { name: 'Términos y privacidad' }).getByRole('link', { name: 'Privacidad' }).click();
     await expect(texto.getByRole('heading', { level: 1, name: 'Aviso de privacidad' })).toBeVisible();
@@ -274,14 +274,35 @@ test.describe('Entrar', () => {
     await texto.close();
   });
 
-  test('Conócete se puede saltar y no se le vuelve a pedir', async ({ page }) => {
-    const hoja = await cuentaNueva(page, 'salta');
+  test('Conócete no se salta: sin contestar lesión y embarazo no sigue; el contacto sí puede ir vacío', async ({ page }) => {
+    const hoja = await cuentaNueva(page, 'sin-saltar');
     await llenarDatos(hoja);
-    await hoja.getByRole('button', { name: 'Ahora no, se lo digo a mi coach' }).click();
+    // «no va a estar el ahora no, siempre tiene que responder» (usuario, 2026-12-11).
+    await expect(hoja.getByRole('button', { name: /^Ahora no/ })).toHaveCount(0);
+    const lesion = hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' });
+    const embarazo = hoja.getByRole('group', { name: '¿Estás embarazada?' });
+    await hoja.getByText(/Acepto que LÜMA guarde estos datos de salud/).click({ position: { x: 4, y: 4 } });
+    // Con la casilla pero sin contestar: no sigue y el foco va a la pregunta que falta, de arriba abajo.
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(lesion.getByRole('button', { name: 'No' })).toBeFocused();
+    await expect(hoja.getByText('Paso 2 de 3 · Tu salud')).toBeVisible();
+    await lesion.getByRole('button', { name: 'No' }).click();
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(embarazo.getByRole('button', { name: 'No' })).toBeFocused();
+    await expect(hoja.getByText('Paso 2 de 3 · Tu salud')).toBeVisible();
+    await embarazo.getByRole('button', { name: 'No' }).click();
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    // «Tu contacto» se termina vacío con «Guardar» (también con su «Ahora no»).
+    await expect(hoja.getByText('Paso 3 de 3 · Tu contacto')).toBeVisible();
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     // En celular el título es el día («Hoy, lunes 30»); en computadora, «Horario» (plan del 2c, lectura 19).
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.goto('/entrar');
     await expect(page).toHaveURL(new RegExp(`${PUERTO}/$`));
+    // Quedó guardado lo de su salud, con su permiso: en Mis datos, «Actualizar».
+    await visit(page, '/cuenta/datos');
+    await expect(page.getByRole('link', { name: 'Actualizar tu salud', exact: true })).toBeVisible();
   });
 
   test('si cierra a la mitad, al volver sigue en el paso donde se quedó', async ({ page }) => {
@@ -296,6 +317,8 @@ test.describe('Entrar', () => {
   test('si llegó tocando una clase, Conócete la lleva a elegir su lugar', async ({ page }) => {
     const hoja = await cuentaNueva(page, 'clase', '/entrar?volver=/clase/demo');
     await llenarDatos(hoja);
+    await hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'No' }).click();
+    await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
     await hoja.getByText(/Acepto que LÜMA guarde estos datos de salud/).click({ position: { x: 4, y: 4 } });
     await hoja.getByRole('button', { name: 'Continuar' }).click();
     await expect(hoja.getByRole('button', { name: 'Guardar y elegir mi lugar' })).toBeVisible();
@@ -305,6 +328,7 @@ test.describe('Entrar', () => {
   test('«Ahora no» en Tu contacto guarda lo de su salud sin contacto, y ya no se le vuelve a pedir', async ({ page }) => {
     const hoja = await cuentaNueva(page, 'sin-contacto');
     await llenarDatos(hoja);
+    await hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'No' }).click();
     await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'Sí' }).click();
     await hoja.getByText(/Acepto que LÜMA guarde estos datos de salud/).click({ position: { x: 4, y: 4 } });
     await hoja.getByRole('button', { name: 'Continuar' }).click();
@@ -316,6 +340,7 @@ test.describe('Entrar', () => {
     // Se guardó lo de «Tu salud»: en Mis datos ya no le pide llenarla.
     await visit(page, '/cuenta/datos');
     await expect(page.getByRole('link', { name: 'Llenarlo tu salud', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Actualizar tu salud', exact: true })).toBeVisible();
   });
 
   test('a 360 × 740, las dos páginas de Conócete caben sin pasar de 85 %, también con «Sí» en la lesión', async ({ page }) => {
@@ -329,6 +354,7 @@ test.describe('Entrar', () => {
     await expect(hoja.getByText('Cuéntanos cuál, en pocas palabras.')).toBeVisible();
     await hojaDeCelular(page, hoja);
     await hoja.getByLabel('Cuéntanos cuál').fill('Rodilla');
+    await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
     await hoja.getByRole('button', { name: 'Continuar' }).click();
     await expect(hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar lo de tu salud.' })).toBeVisible();
     // Con «Sí», lo escrito y el error llega al tope (627 de 629 en el dibujo; aquí el permiso de Ajustes con su liga ocupa

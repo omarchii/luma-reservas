@@ -31,7 +31,7 @@ export type FirstTimeStepDef = {
 
 export const FIRST_TIME: FirstTimeStepDef[] = [
   { key: 'datos', name: 'Tus datos', order: 10, applies: () => true, done: (a) => a.profileComplete },
-  // Guardarla o saltarla («Ahora no, se lo digo a mi coach») deja la fecha: ya no se le pide.
+  // Guardarla deja la fecha: ya no se le pide. No se salta: lesión, embarazo y la casilla son obligatorios (el contacto no).
   { key: 'conocete', name: 'Conócete', order: 90, applies: () => true, done: (a) => a.healthAskedAt !== null, pages: ['Tu salud', 'Tu contacto'] },
 ];
 
