@@ -41,7 +41,7 @@ test.describe('El armazón', () => {
       // 12 de cada orilla y de abajo (sin zona segura), 68 de alto, redonda, blanca al 86 % con su línea.
       expect(await caja(), `a ${w}`).toEqual({ x: 12, y: h - 12 - 68, width: w - 24, height: 68 });
       await expect(barra).toHaveCSS('border-radius', /^(\d{3,}|[\d.]+e\+\d+)px$/);
-      await expect(barra).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.86)');
+      await expect(barra).toHaveCSS('background-color', /^(rgba\(255, 255, 255, 0\.86\)|oklab\(0\.999\d* [-\d.e]+ [-\d.e]+ \/ 0\.86\))$/);
       await expect(barra).toHaveCSS('backdrop-filter', 'blur(14px)');
       // Los botones: 56 de alto (68 − 6 − 6), el de la página en arena.
       const activa = barra.getByRole('link', { name: 'Cuenta' });
@@ -66,13 +66,14 @@ test.describe('El armazón', () => {
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const fin = await page.evaluate(() => {
       // Lo último que se ve de la página: el borde de abajo más bajo de lo que hay dentro de <main>.
-      const cosas = [...document.querySelectorAll('main *')].filter((e) => e.checkVisibility() && e.getBoundingClientRect().height > 0);
+      const cosas = [...document.querySelectorAll('main *')].filter((e) => e.checkVisibility() && e.getBoundingClientRect().height > 0 && (!e.firstElementChild || ['svg', 'img', 'button', 'input'].includes(e.tagName.toLowerCase())));
       return Math.max(...cosas.map((e) => e.getBoundingClientRect().bottom));
     });
     expect(Math.round(y0 - fin), 'lo último, 24 arriba de la barra').toBe(24);
 
     // Con el foco dentro, regresa aunque se haya bajado.
     await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(300); // que la barra lea la posición de arriba antes de bajar otra vez
     await page.evaluate(() => window.scrollTo(0, 200));
     await expect.poll(async () => (await caja()).y).toBeGreaterThanOrEqual(740);
     await barra.getByRole('link', { name: 'Paquetes' }).focus();

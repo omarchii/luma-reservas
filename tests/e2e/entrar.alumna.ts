@@ -226,7 +226,8 @@ test.describe('Entrar', () => {
       const rango = document.createRange();
       rango.setStartAfter(p.querySelector('svg')!);
       rango.setEnd(p, p.childNodes.length);
-      const renglones = [...rango.getClientRects()].filter((r) => r.width > 0);
+      // Un rectángulo por renglón (el del texto y el de su `span` caen en el mismo).
+      const renglones = [...rango.getClientRects()].filter((r) => r.width > 0).filter((r, i, a) => a.findIndex((q) => Math.round(q.top) === Math.round(r.top)) === i);
       const caja = p.getBoundingClientRect();
       const primero = renglones[0];
       const ultimo = renglones.at(-1)!;
