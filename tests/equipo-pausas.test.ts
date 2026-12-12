@@ -106,7 +106,7 @@ describe('pausas para el equipo', () => {
     const carla = await makeStudent(db, 'Carla');
     const packageId = await grantPackage(db, SISTEMA, { studentId: carla, typeKey: '12' }, NOW);
     await requestFreeze(db, alumna(carla), { studentId: carla, packageId, fromDate: '2026-12-01', toDate: '2026-12-02', reason: 'otro', reasonNote: 'Me operan de la rodilla' }, NOW);
-    await db.update(student).set({ phone: '+52 998 640 2218' });
+    await db.update(student).set({ phone: '+52 998 333 4444' });
     const recepcion = await makeEquipo(db, 'recepcion');
     const p = await leerPausa(db, recepcion, requestId, NOW);
     expect(Object.keys(p!).sort()).toEqual(['alAceptar', 'createdAt', 'dias', 'from', 'noSePuede', 'package', 'reason', 'reasonNote', 'to']);

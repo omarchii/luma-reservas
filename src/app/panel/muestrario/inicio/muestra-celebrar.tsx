@@ -21,7 +21,7 @@ export function MuestraCelebrar({ cuales, quien, permisos, ahora }: { cuales: 'c
     tambien: mas.tambien ?? null,
     numero,
     clase: time ? { id: `clase-${time}`, localDate: studioDate(ahora), time, startsAt: ahora, terminada: mas.terminada ?? false, coach: mas.coach ?? JOSE } : null,
-    telefono: mas.telefono === undefined ? '+52 998 640 2218' : mas.telefono,
+    telefono: mas.telefono === undefined ? '+52 998 333 4444' : mas.telefono,
   });
   const cuatro = [
     una('1', 'Regina', 'Canul', 'primera', 1, '09:00'),

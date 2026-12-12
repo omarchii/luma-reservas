@@ -40,7 +40,7 @@ const una = (name: string, mas: Partial<Celebrar> = {}): Celebrar => ({
   tambien: null,
   numero: 1,
   clase: { id: 'c1', localDate: '2026-12-09', time: '09:00', startsAt: AHORA, terminada: false, coach: { id: 'k', name: 'Mary Tere', short: 'Mary Tere', first: 'Mary', photo: '/fotos/mary-sm.webp' } },
-  telefono: '+52 998 640 2218',
+  telefono: '+52 998 333 4444',
   ...mas,
 });
 const primera = una('Regina');
@@ -153,9 +153,9 @@ describe('su hoja (spec, sección 6)', () => {
   it('si no viene: su teléfono con llamar y WhatsApp, y «Abrir su ficha»', () => {
     const h = dentro(noViene);
     expect(h).not.toContain('data-boleto');
-    expect(h).toContain('href="tel:+529986402218"');
+    expect(h).toContain('href="tel:+529983334444"');
     expect(h).toContain('aria-label="Llamarle a Gabriela"');
-    expect(h).toContain('href="https://wa.me/529986402218"');
+    expect(h).toContain('href="https://wa.me/529983334444"');
     expect(h).toContain('aria-label="Escribirle a Gabriela por WhatsApp"');
     expect(h).toContain('Hoy no tiene clase: felicítala por mensaje.');
     expect(h).toContain('href="/ficha/a-Gabriela"');
@@ -195,7 +195,7 @@ describe('su hoja (spec, sección 6)', () => {
 describe('su teléfono en una hoja (también «no se ha enterado»)', () => {
   const tel = (telefono: string | null) => html(<TelefonoDeHoja telefono={telefono} nombre="Natalia" />);
   it('el número y sus ligas, o «No tenemos su celular»', () => {
-    expect(tel('+52 998 640 2218')).toContain('aria-label="Llamarle a Natalia"');
+    expect(tel('+52 998 333 4444')).toContain('aria-label="Llamarle a Natalia"');
     expect(tel(null)).toContain('No tenemos su celular.');
   });
   it('sin un número completo solo queda llamar', () => {

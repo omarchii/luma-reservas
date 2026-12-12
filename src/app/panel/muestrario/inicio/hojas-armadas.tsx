@@ -40,7 +40,7 @@ const PAUSAS: Record<string, Pausa> = {
 };
 
 type Suya = { que: NoSeEntero['que']; phone?: string | null; nombre?: string; coach?: string; movidaDe?: string | null; localDate?: string };
-const aviso = ({ que, phone = '+52 998 640 2218', nombre = 'Natalia', coach = 'Mary Tere', movidaDe = null, localDate = '2026-12-09' }: Suya): NoSeEntero => ({
+const aviso = ({ que, phone = '+52 998 333 4444', nombre = 'Natalia', coach = 'Mary Tere', movidaDe = null, localDate = '2026-12-09' }: Suya): NoSeEntero => ({
   avisoId: 'a1', que, alumna: { id: 's1', name: nombre, lastName: 'Prueba', phone },
   clase: { id: 'c1', localDate, time: '19:00', startsAt: AHORA, coach: { id: 'm1', name: coach, short: coach, first: coach, photo: null }, movidaDe },
 });
