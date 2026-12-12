@@ -93,3 +93,28 @@ describe('lo que suma el plan de Alumnas (tarea 1)', () => {
     expect(r.alumnas.map((a) => [a.id, a.sena])).toEqual([[ana, { tipo: 'vence', dias: 30 }]]);
   });
 });
+
+describe('tras la comparación de Fable (2026-12-11)', () => {
+  it('dentro de un filtro, cada renglón trae la seña de ese filtro; en «Todas», la que más urge', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    // Cami: recién dada de alta y sin paquete: está en «Sin clases» y en «Nuevas».
+    const cami = await makeStudent(db, 'Cami');
+    await db.update(student).set({ createdAt: at('2026-11-20', '10:00') }).where(eq(student.id, cami));
+    const senaEn = async (filtro: 'todas' | 'sin_clases' | 'nuevas') =>
+      (await listaAlumnas(db, recepcion, { filtro, q: '' }, NOW)).alumnas.find((x) => x.id === cami)?.sena;
+    expect(await senaEn('todas')).toEqual({ tipo: 'sin_clases' });
+    expect(await senaEn('sin_clases')).toEqual({ tipo: 'sin_clases' });
+    expect(await senaEn('nuevas')).toEqual({ tipo: 'nueva' });
+  });
+  it('`total`: las activas del estudio, también al buscar (las cuentas son de lo encontrado)', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const todas = await listaAlumnas(db, recepcion, { filtro: 'todas', q: '' }, NOW);
+    expect(todas.total).toBe(2);
+    const buscando = await listaAlumnas(db, recepcion, { filtro: 'todas', q: 'Pérez' }, NOW);
+    expect([buscando.total, buscando.cuentas.todas, buscando.alumnas.length]).toEqual([2, 1, 1]);
+    expect((await listaAlumnas(db, recepcion, { filtro: 'todas', q: 'Zoé' }, NOW)).total).toBe(2);
+    expect((await listaAlumnas(db, recepcion, { filtro: 'sin_clases', q: '' }, NOW)).total).toBe(2);
+    await db.update(student).set({ active: false }).where(eq(student.id, bea));
+    expect((await listaAlumnas(db, recepcion, { filtro: 'todas', q: 'Zoé' }, NOW)).total).toBe(1);
+  });
+});

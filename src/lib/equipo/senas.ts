@@ -99,10 +99,14 @@ export function filtrosDe(d: DatosAlumna, hoy: string, r: ReglasFiltros): Filtro
   return out;
 }
 
-/** La seña de la lista y de la ficha: la primera que le toque en `ORDEN_SENAS`. */
-export function senaDe(d: DatosAlumna, hoy: string, r: ReglasFiltros): Sena | null {
+/**
+ * La seña de la lista y de la ficha: la primera que le toque en `ORDEN_SENAS`. Con `filtro` (la lista dentro de un filtro),
+ * la de ese filtro si está en él (decidido el 2026-12-11: en «Sin venir», «Sin venir N días» aunque también venza pronto);
+ * en «Todas», o si no está en ese filtro, la que más urge.
+ */
+export function senaDe(d: DatosAlumna, hoy: string, r: ReglasFiltros, filtro: Filtro = 'todas'): Sena | null {
   const en = filtrosDe(d, hoy, r);
-  const f = ORDEN_SENAS.find((x) => en.includes(x));
+  const f = filtro !== 'todas' && en.includes(filtro) ? filtro : ORDEN_SENAS.find((x) => en.includes(x));
   switch (f) {
     case 'solo_muestra':
       return { tipo: 'solo_muestra' };

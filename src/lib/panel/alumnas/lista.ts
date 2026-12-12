@@ -154,14 +154,6 @@ export function proximaDeAlumna(p: RenglonAlumna['proxima'], hoy: string): strin
 }
 
 /**
- * El total del estudio que se conoce: el de la lista sin búsqueda (`cuentas.todas`); con búsqueda las cuentas son de lo
- * encontrado, así que se queda el último que se vio (la vista no se vuelve a montar al buscar). Sin uno visto, `null`.
- */
-export function totalDelEstudio(anterior: number | null, cuentas: Record<Filtro, number> | null, q: string): number | null {
-  return cuentas && !q ? cuentas.todas : anterior;
-}
-
-/**
  * El antetítulo (`titulo(IDS.length + ' alumnas', …)`, p2-linea.js:79): el total del estudio, también al buscar; «El
  * estudio» si no se sabe o no hay nadie (y al cargar, con error o vacía, como el dibujo).
  */

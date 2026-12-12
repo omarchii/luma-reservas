@@ -7,7 +7,7 @@ import { studioDate, studioTime } from '@/lib/booking/time';
 import { puede, type Equipo } from './acceso';
 import { alumnasActivas, evaluarAlumnas } from './filtros-datos';
 import { digitosDeTelefono, planoJs } from './reservas';
-import { contarFiltros, ultimoDia, type Filtro, type Sena } from './senas';
+import { contarFiltros, senaDe, ultimoDia, type Filtro, type Sena } from './senas';
 
 export type RenglonAlumna = {
   id: string;
@@ -37,7 +37,8 @@ export type DiasDeFiltros = { venceAvisoDias: number; sinVenirDias: number };
  * texto no trae letras ni «@») y uno de los siete filtros (`senas.ts`, spec del panel, parte 2, sección 4); trae la cuenta
  * de cada filtro con la búsqueda aplicada y los días de sus frases (`dias`). Lee todas a la vez (alumnas, paquetes con sus
  * saldos y pausas, las cuatro consultas de los filtros en `datosDeFiltros`, las reglas y las próximas clases): el estudio
- * tiene cientos, no miles. Solo con «Ver las alumnas». Nada de salud ni la nota.
+ * tiene cientos, no miles. Solo con «Ver las alumnas». Nada de salud ni la nota. `total`: las activas del estudio, sin la
+ * búsqueda (el antetítulo «154 alumnas», también al buscar; Fable 3, 2026-12-11).
  *
  * El botón «Alumna nueva» no sale de aquí: sale de los permisos de la sesión (`alumnas.alta`), como en el bloque 1.
  */
@@ -46,7 +47,7 @@ export async function listaAlumnas(
   e: Equipo,
   input: { filtro: Filtro; q: string },
   now: Date,
-): Promise<{ cuentas: Record<Filtro, number>; alumnas: RenglonAlumna[]; dias: DiasDeFiltros }> {
+): Promise<{ total: number; cuentas: Record<Filtro, number>; alumnas: RenglonAlumna[]; dias: DiasDeFiltros }> {
   puede(e, 'alumnas.ver');
   const hoy = studioDate(now);
   const todas = await alumnasActivas(db);
@@ -86,12 +87,13 @@ export async function listaAlumnas(
       lastName: s.lastName,
       phone: s.phone,
       image: s.image,
-      sena: ev.sena,
+      // Dentro de un filtro, la seña de ese filtro (2026-12-11); en «Todas», la que más urge (`ev.sena`).
+      sena: input.filtro === 'todas' ? ev.sena : senaDe(ev.datos, hoy, reglas, input.filtro),
       quedan: saldo.kind === 'ilimitado' ? 'ilimitado' : saldo.kind === 'clases' ? saldo.quedan : 0,
       de: saldo.kind === 'clases' ? saldo.de : null,
       vence: ultimoDia(ev.datos.pkgs, hoy),
       proxima: proxima.get(s.id) ?? null,
     });
   }
-  return { cuentas, alumnas, dias: { venceAvisoDias: reglas.venceAvisoDias, sinVenirDias: reglas.sinVenirDias } };
+  return { total: todas.length, cuentas, alumnas, dias: { venceAvisoDias: reglas.venceAvisoDias, sinVenirDias: reglas.sinVenirDias } };
 }

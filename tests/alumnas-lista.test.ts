@@ -8,7 +8,7 @@ import type { Filtro } from '@/lib/equipo/senas';
 import { FILTROS_DIRECCION, type DireccionAlumnas } from '@/lib/panel/alumnas/direccion';
 import {
   ICONO_FILTRO, NOMBRE_FILTRO, antetituloDeLista, barraDeAlumna, busquedaDe, detalleDeAlumna, direccionConBusqueda, direccionConFiltro,
-  encontradasCon, etiquetaDelBoton, fraseDeFiltro, iconoDelBoton, proximaDeAlumna, quedanEnTabla, seguirLaDireccion, soltarLasMandadas, totalDelEstudio,
+  encontradasCon, etiquetaDelBoton, fraseDeFiltro, iconoDelBoton, proximaDeAlumna, quedanEnTabla, seguirLaDireccion, soltarLasMandadas,
   vacioDeLista, venceEnTabla,
 } from '@/lib/panel/alumnas/lista';
 
@@ -122,15 +122,11 @@ describe('un renglón (`marca2`, `det2`, `filaPc`, p2-linea.js:37-58; p4-linea.j
 });
 
 describe('arriba y los vacíos', () => {
-  it('el antetítulo: el total del estudio, también al buscar (el último visto); sin saberlo o sin nadie, «El estudio»', () => {
+  it('el antetítulo: el total del estudio (`ListaDeAlumnas.total`, también al buscar); sin saberlo o sin nadie, «El estudio»', () => {
     expect(antetituloDeLista(48)).toBe('48 alumnas');
     expect(antetituloDeLista(1)).toBe('1 alumna');
     expect(antetituloDeLista(0)).toBe('El estudio');
     expect(antetituloDeLista(null)).toBe('El estudio');
-    expect(totalDelEstudio(null, cuentas({ todas: 48 }), '')).toBe(48);
-    expect(totalDelEstudio(48, cuentas({ todas: 3 }), 'ana')).toBe(48);
-    expect(totalDelEstudio(null, cuentas({ todas: 3 }), 'ana')).toBeNull();
-    expect(totalDelEstudio(48, null, '')).toBe(48);
   });
   it('arriba de lo encontrado (p2-linea.js:85)', () => {
     expect(encontradasCon(2, 're')).toBe('2 alumnas con «re»');
@@ -151,7 +147,7 @@ describe('la vista', () => {
   beforeEach(() => ponerContexto(['alumnas.ver', 'alumnas.alta']));
 
   it('«Alumna nueva» solo con `alumnas.alta`', () => {
-    const lista = { cuentas: cuentas({ todas: 1 }), alumnas: [renglon()] };
+    const lista = { total: 1, cuentas: cuentas({ todas: 1 }), alumnas: [renglon()] };
     expect(pintar(lista)).toContain('Alumna nueva');
     ponerContexto(['alumnas.ver']);
     expect(pintar(lista)).not.toContain('Alumna nueva');
@@ -160,6 +156,7 @@ describe('la vista', () => {
   it('cada alumna es una liga a su ficha, con su seña (una) y, abierta, marcada', () => {
     ponerContexto(['alumnas.ver'], dir({ alumna: 'a2' }));
     const html = pintar({
+      total: 2,
       cuentas: cuentas({ todas: 2, vencen_pronto: 1 }),
       alumnas: [renglon(), renglon({ id: 'a2', name: 'Sofía', lastName: 'Ruiz', sena: { tipo: 'vence', dias: 3 } })],
     });
@@ -177,7 +174,7 @@ describe('la vista', () => {
   });
 
   it('sin alumnas en el estudio: «Todavía no hay alumnas», sin filtros; el buscador solo en computadora', () => {
-    const html = pintar({ cuentas: cuentas(), alumnas: [] });
+    const html = pintar({ total: 0, cuentas: cuentas(), alumnas: [] });
     expect(html).toContain('Todavía no hay alumnas');
     expect(html).toMatch(/<form role="search" class="[^"]*max-lg:hidden/);
     // El botón de filtros, que sí se pinta cerrado («Cuáles ver» solo sale con el menú abierto).
@@ -187,18 +184,23 @@ describe('la vista', () => {
 
   it('sin resultados: lo dice con lo buscado y ofrece darla de alta', () => {
     ponerContexto(['alumnas.ver', 'alumnas.alta'], dir({ q: 'xim' }));
-    const html = pintar({ cuentas: cuentas(), alumnas: [] });
+    const html = pintar({ total: 154, cuentas: cuentas(), alumnas: [] });
+    // Arriba, el total del estudio aunque se llegue con la búsqueda en la dirección (Fable 3).
+    expect(html).toContain('154 alumnas');
+    expect(html).not.toContain('El estudio');
     expect(html).toContain('No hay nadie con «xim»');
     expect(html).toContain('Prueba con su apellido o con su teléfono.');
     expect(html).toContain('Es una alumna nueva');
     ponerContexto(['alumnas.ver'], dir({ q: 'xim' }));
-    expect(pintar({ cuentas: cuentas(), alumnas: [] })).not.toContain('Es una alumna nueva');
+    expect(pintar({ total: 154, cuentas: cuentas(), alumnas: [] })).not.toContain('Es una alumna nueva');
   });
 
   it('al buscar: entre todas, sin el botón de filtros ni «Ver todas», y arriba cuántas con lo buscado', () => {
     ponerContexto(['alumnas.ver'], dir({ filtro: 'en_pausa', q: 're' }));
-    const html = pintar({ cuentas: cuentas({ todas: 2 }), alumnas: [renglon(), renglon({ id: 'a2', name: 'Renata', lastName: 'Díaz' })] });
+    const html = pintar({ total: 154, cuentas: cuentas({ todas: 2 }), alumnas: [renglon(), renglon({ id: 'a2', name: 'Renata', lastName: 'Díaz' })] });
     expect(html).toContain('2 alumnas con «re»');
+    expect(html).toContain('154 alumnas');
+    expect(html).not.toContain('El estudio');
     expect(html).not.toContain('aria-haspopup="dialog"');
     expect(html).not.toContain('Ver todas');
     expect(html).not.toMatch(/<form role="search" class="[^"]*max-lg:hidden/);
@@ -206,7 +208,7 @@ describe('la vista', () => {
 
   it('un filtro sin nadie: «Nadie por aquí» y «Ver todas»', () => {
     ponerContexto(['alumnas.ver'], dir({ filtro: 'en_pausa' }));
-    const html = pintar({ cuentas: cuentas({ todas: 4 }), alumnas: [] });
+    const html = pintar({ total: 4, cuentas: cuentas({ todas: 4 }), alumnas: [] });
     expect(html).toContain('Nadie por aquí');
     expect(html).toContain('Ahora no hay ninguna alumna en este grupo.');
     expect(html).toContain('Ver todas');

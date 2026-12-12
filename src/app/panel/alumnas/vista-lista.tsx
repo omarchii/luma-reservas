@@ -23,7 +23,7 @@ import type { Filtro } from '@/lib/equipo/senas';
 import { FILTROS_DIRECCION, hrefDeLaLista } from '@/lib/panel/alumnas/direccion';
 import {
   ICONO_FILTRO, NOMBRE_FILTRO, antetituloDeLista, barraDeAlumna, busquedaDe, cuantasAlumnas, detalleDeAlumna, direccionConBusqueda, encontradasCon,
-  direccionConFiltro, etiquetaDelBoton, fraseDeFiltro, iconoDelBoton, proximaDeAlumna, quedanEnTabla, seguirLaDireccion, soltarLasMandadas, totalDelEstudio,
+  direccionConFiltro, etiquetaDelBoton, fraseDeFiltro, iconoDelBoton, proximaDeAlumna, quedanEnTabla, seguirLaDireccion, soltarLasMandadas,
   vacioDeLista, venceEnTabla, type DiasDeLosFiltros, type IconoDeLista, type VacioDeLista,
 } from '@/lib/panel/alumnas/lista';
 import { ICONO_DE_SENA, senaDeAlumna, type SenaDeAlumna } from '@/lib/panel/alumnas/sena';
@@ -64,10 +64,9 @@ export function VistaLista({ lista, error }: VistaListaProps) {
   // Junto a la ficha (la columna a la vista) va a 16 entre piezas; si no, 24 en computadora (libre-d.css:51, 53). Con
   // `&alumna=` de alguien que no se ve no hay columna: lo dice `ConLado`, no la dirección.
   const hayLado = useHayLado();
-  // El total del estudio, también al buscar (las cuentas de una búsqueda son de lo encontrado): el último visto sin buscar.
-  const [total, setTotal] = useState<number | null>(() => totalDelEstudio(null, datos?.cuentas ?? null, direccion.q));
-  const totalAhora = totalDelEstudio(total, datos?.cuentas ?? null, direccion.q);
-  if (totalAhora !== total) setTotal(totalAhora);
+  // El total del estudio, también al buscar o al llegar con la búsqueda en la dirección (las cuentas de una búsqueda son
+  // de lo encontrado): lo da el servidor (`ListaDeAlumnas.total`; Fable 3, 2026-12-11).
+  const totalAhora = datos?.total ?? null;
   const buscando = direccion.q !== '';
   // Sin nadie en el estudio no hay qué filtrar; al buscar se busca entre todas y el botón se esconde (p2-linea.js:83-86).
   const conFiltros = !!datos && !buscando && vacio?.tipo !== 'estudio';

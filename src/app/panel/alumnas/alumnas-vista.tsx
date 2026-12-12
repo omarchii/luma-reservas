@@ -20,9 +20,10 @@ import { VistaLista } from './vista-lista';
 export type Leido<T> = { ok: true; data: T } | { ok: false; error: string };
 /**
  * Lo que devuelve `listaAlumnas` (src/lib/equipo/alumnas.ts:44): la cuenta de cada filtro con la búsqueda aplicada, las
- * alumnas y los días de las dos reglas que nombran los filtros (`dias`, de la tarea 1: «Les quedan 7 días o menos»).
+ * alumnas, los días de las dos reglas que nombran los filtros (`dias`, de la tarea 1: «Les quedan 7 días o menos») y
+ * `total`, las activas del estudio sin la búsqueda (el antetítulo).
  */
-export type ListaDeAlumnas = { cuentas: Record<Filtro, number>; alumnas: RenglonAlumna[]; dias: DiasDeFiltros };
+export type ListaDeAlumnas = { total: number; cuentas: Record<Filtro, number>; alumnas: RenglonAlumna[]; dias: DiasDeFiltros };
 
 export type AlumnasVistaProps = {
   /** La de la página; sin `alumna` si la de la dirección no es de una alumna (page.tsx). */
