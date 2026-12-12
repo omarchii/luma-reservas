@@ -3,7 +3,9 @@ import { ALUMNA, auth2d, esComputadora, sesionAvisos, visit } from './alumna-hel
 
 // D-32 (2026-12-06): las páginas principales llevan la campana; una página hija que es una vuelta hacia atrás lleva una
 // ✕ en el lugar y del tamaño de la campana, que regresa a su madre y es la única salida (sin el círculo de «Regresar»).
-// Congelar se queda con la campana. Se mide contra la campana de una página principal del mismo armazón.
+// Congelar se queda con la campana. En celular se mide contra la campana de una página principal del mismo armazón. En
+// computadora (H1, `e-x-*` de la 4c, aprobado el 2026-12-11): al final del renglón del título de su propia página, a 40 de
+// la orilla derecha de su columna central; ya no se compara con la campana de Mis clases.
 
 /** La campana que se ve (botón en computadora, liga en celular). */
 const campana = (page: Page) => page.locator('[aria-label^="Tus avisos"]').filter({ visible: true });
@@ -25,7 +27,7 @@ async function cajaDeCampana(page: Page, ruta: string) {
 }
 
 /** Una hija: sin campana, una sola liga para regresar (la ✕), a su madre, y en el lugar de la campana. */
-async function hija(page: Page, ruta: string, madre: { href: string; nombre: string }, comoLaCampana: { x: number; y: number; w: number; h: number; r: number }) {
+async function hija(page: Page, ruta: string, madre: { href: string; nombre: string }, comoLaCampana: { x: number; y: number; w: number; h: number; r: number } | null) {
   await visit(page, ruta);
   // Tu salud pasa por su esqueleto (`loading.tsx`, con la misma cabeza) antes de la página.
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
@@ -36,27 +38,41 @@ async function hija(page: Page, ruta: string, madre: { href: string; nombre: str
   await expect(x).toHaveAttribute('href', madre.href);
   const b = await caja(x);
   expect({ w: b.w, h: b.h }).toEqual({ w: 44, h: 44 });
-  // Celular: en la cabecera, justo donde va la campana. Computadora: al final del renglón del título, en la misma orilla.
-  if (esComputadora(page)) expect(b.r).toBe(comoLaCampana.r);
-  else expect(b).toEqual(comoLaCampana);
+  // Celular: en la cabecera, justo donde va la campana. Computadora: al final del renglón del título, a 40 de la orilla
+  // derecha de su columna central (H1).
+  if (esComputadora(page)) expect(b.r).toBe(await orillaDeLaColumna(x));
+  else expect(b).toEqual(comoLaCampana!);
   return x;
+}
+
+/** Computadora: la orilla derecha de lo de adentro de la columna central (su borde menos los 40 de aire, `lg:px-10`). */
+async function orillaDeLaColumna(l: Locator) {
+  return l.evaluate((el) => {
+    let c: HTMLElement | null = el.parentElement;
+    while (c && getComputedStyle(c).paddingRight !== '40px') c = c.parentElement;
+    if (!c) throw new Error('sin columna de 40 de aire');
+    return Math.round(c.getBoundingClientRect().right - 40);
+  });
 }
 
 test.describe('las hijas de Tu cuenta', () => {
   test.use({ storageState: ALUMNA });
 
   test('Mis datos, Tu salud, Términos y privacidad, Escríbenos y Qué te avisamos: la ✕ en el lugar de la campana', async ({ page }) => {
-    // Espera dibujo (H1): en computadora la columna de Mis clases bajó a 280 (D-63) y su campana se movió; la ✕ de las
-    // hijas sigue en su lugar de antes. Qué lugar toma la ✕ lo decide el dibujo: hasta entonces, solo en computadora, fixme.
-    test.fixme(esComputadora(page), 'espera dibujo (H1)');
     const pc = esComputadora(page);
-    // Cuenta, sin columna derecha; Mis clases, con ella (como Escríbenos y Términos).
-    const sinColumna = await cajaDeCampana(page, '/cuenta');
-    const conColumna = await cajaDeCampana(page, '/mis-clases');
+    // Celular: Cuenta, sin columna derecha; Mis clases, con ella (como Escríbenos y Términos). Computadora: no se compara (H1).
+    const sinColumna = pc ? null : await cajaDeCampana(page, '/cuenta');
+    const conColumna = pc ? null : await cajaDeCampana(page, '/mis-clases');
     const cuenta = { href: '/cuenta', nombre: 'Cuenta' };
 
-    // Escríbenos: con la columna del estudio. Regresa a Tu cuenta.
-    await (await hija(page, '/cuenta/escribenos', cuenta, conColumna)).click();
+    // Escríbenos: con la columna del estudio. Regresa a Tu cuenta. En computadora, la ✕ abajo con el título (`e-x-esc-*`).
+    const xe = await hija(page, '/cuenta/escribenos', cuenta, conColumna);
+    if (pc) {
+      const titulo = await caja(page.getByRole('heading', { level: 1, name: '¿En qué te ayudamos?' }));
+      const b = await caja(xe);
+      expect(b.y + b.h).toBe(titulo.y + titulo.h);
+    }
+    await xe.click();
     await expect(page).toHaveURL(/\/cuenta$/);
 
     if (pc) {
@@ -105,15 +121,17 @@ test.describe('las hijas de Mis clases', () => {
   test.use({ storageState: auth2d('camino') });
 
   test('Tu camino y Todas mis clases: la ✕ en el lugar de la campana; Congelar se queda con la campana', async ({ page }) => {
-    // Espera dibujo (H1): en computadora la columna de Mis clases bajó a 280 (D-63) y su campana se movió; la ✕ de las
-    // hijas sigue en su lugar de antes. Qué lugar toma la ✕ lo decide el dibujo: hasta entonces, solo en computadora, fixme.
-    test.fixme(esComputadora(page), 'espera dibujo (H1)');
     const pc = esComputadora(page);
-    const conColumna = await cajaDeCampana(page, '/mis-clases');
-    const sinColumna = await cajaDeCampana(page, '/cuenta');
+    const sinColumna = pc ? null : await cajaDeCampana(page, '/cuenta');
 
-    // Tu camino (con «Lo tuyo» a la derecha en computadora) regresa a Mis clases.
-    await hija(page, '/mis-clases/camino', { href: '/mis-clases', nombre: 'Mis clases' }, pc ? conColumna : sinColumna);
+    // Tu camino (con «Lo tuyo» a la derecha en computadora) regresa a Mis clases. En computadora, la ✕ junto a «Ver todas
+    // mis clases», abajo con ella y 16 px a su derecha (`e-x-cam-*`); arriba ya no hay campana.
+    const xc = await hija(page, '/mis-clases/camino', { href: '/mis-clases', nombre: 'Mis clases' }, sinColumna);
+    if (pc) {
+      const ver = await caja(page.getByRole('link', { name: 'Ver todas mis clases' }).filter({ visible: true }));
+      const b = await caja(xc);
+      expect({ abajo: b.y + b.h, aire: b.x - ver.r }).toEqual({ abajo: ver.y + ver.h, aire: 16 });
+    }
     // Todas mis clases (sin columna) regresa a Tu camino, como su liga de arriba.
     const x = await hija(page, '/mis-clases/camino/lista', { href: '/mis-clases/camino', nombre: 'Tu camino' }, sinColumna);
     if (pc) {
