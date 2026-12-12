@@ -690,7 +690,7 @@ for (const [proyecto, ancho] of ANCHOS) {
 
     // DESIGN_RULES §6 (decisiones del 2026-12-05): en la semana de computadora el ícono de «Te espera» sale solo si cabe
     // con 3 px de aire después del contorno. La semana de prueba trae siete columnas (scripts/e2e-prepare.ts pone una clase
-    // el domingo que viene; con CAPTURAS no), el caso más justo: la celda mide 83.7 px a 1440 y también a 1425 (1440 en
+    // el domingo que viene; con CAPTURAS no), el caso más justo: la celda mide 86 px a 1440 (83.7 antes del tope de 1208 del armazón de la 4c) y también a 1425 (1440 en
     // Windows con la barra de desplazamiento clásica); 63.1 a 1280, solo la letra, que sigue a 13 px. Con seis columnas la
     // celda mide más (99 a 1440, 89.3 a 1366): el barrido de anchos lo cubre. Si a 1440 cabe depende de la letra del aparato:
     // «Te espera» mide 55.6 px en Windows (cabe, con ícono) y 61 en Linux, que redondea cada letra a píxeles enteros (no
@@ -706,7 +706,7 @@ for (const [proyecto, ancho] of ANCHOS) {
         // Las siete columnas (un día por <b> en la cabecera). Con CAPTURAS no hay clase en domingo: van seis.
         if (!process.env.CAPTURAS) {
           await expect(semana.locator('b')).toHaveCount(7);
-          expect((await celda.boundingBox())!.width).toBeCloseTo(83.7, 0);
+          expect((await celda.boundingBox())!.width).toBeCloseTo(86, 0);
         }
         for (const width of [1440, 1425]) {
           await page.setViewportSize({ width, height: 900 });
