@@ -48,6 +48,30 @@ test('los reformers y sus hojas', async ({ page }, info) => {
   await fotoCon(page, info, 'reformers-nuevo', async () => {
     await page.getByRole('button', { name: 'Agregar un reformer' }).click();
   });
+  // Guardando: solo «Guardando…», sin el segundo botón (decisión del usuario, 2026-12-11). La acción espera y al final se
+  // corta sin llegar al servidor: no se cambia ni se agrega nada.
+  let soltar = () => {};
+  const espera = new Promise<void>((ok) => (soltar = ok));
+  await page.route(`**${RUTA}`, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await espera;
+    // La de un ancho anterior ya se fue con la página: no hay nada que cortar.
+    await route.abort().catch(() => undefined);
+  });
+  await fotoCon(page, info, 'reformers-nombre-guardando', async () => {
+    await page.getByRole('button', { name: 'Cambiar dónde está el reformer 4' }).click();
+    await page.getByRole('dialog').getByLabel('Así se le dice a la alumna').fill('cerca del ventanal grande');
+    await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Guardando…' })).toBeVisible();
+  });
+  await fotoCon(page, info, 'reformers-nuevo-guardando', async () => {
+    await page.getByRole('button', { name: 'Agregar un reformer' }).click();
+    await page.getByRole('dialog').getByLabel('Dónde está (así se le dice a la alumna)').fill('junto al espejo');
+    await page.getByRole('dialog').getByRole('button', { name: /^Agregar el reformer \d+$/ }).click();
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Guardando…' })).toBeVisible();
+  });
+  soltar();
+  await page.unrouteAll({ behavior: 'wait' });
   await fotoCon(page, info, 'reformers-error', async () => {
     await page.getByRole('button', { name: 'Cambiar dónde está el reformer 4' }).click();
     const hoja = page.getByRole('dialog');
