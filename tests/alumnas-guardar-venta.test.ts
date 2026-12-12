@@ -116,6 +116,60 @@ describe('qué hace la hoja con cada respuesta (reglas 1, 3, 4 y 6)', () => {
       expect(pendienteDe(LLAVE), m).toBeNull();
     }
   });
+  it('mientras va en camino, la venta ya está pendiente: cerrar y volver a abrir antes de la respuesta da el mismo ventaId', async () => {
+    let soltar!: (r: { ok: true; data: string }) => void;
+    const enCamino = guardarVenta<string>(LLAVE, ids, () => new Promise((r) => (soltar = r)));
+    expect(pendienteDe(LLAVE)).toEqual({ ventaId: 'v1' });
+    expect(ventaIdAlAbrir(LLAVE)).toBe('v1');
+    soltar({ ok: true, data: 'venta' });
+    expect(await enCamino).toEqual({ tipo: 'bien', data: 'venta' });
+    expect(pendienteDe(LLAVE)).toBeNull();
+  });
+  it('dos aperturas con el mismo id: la segunda queda bien y la primera vuelve después sin respuesta → no revive la pendiente', async () => {
+    let caer!: (e: Error) => void;
+    const primera = guardarVenta(LLAVE, ids, () => new Promise<never>((_, no) => (caer = no)));
+    const id2 = ventaIdAlAbrir(LLAVE); // se cerró y se volvió a abrir mientras la primera iba en camino
+    expect(id2).toBe('v1');
+    expect(await guardarVenta(LLAVE, { ventaId: id2 }, async () => ({ ok: true as const, data: 'venta' }))).toEqual({ tipo: 'bien', data: 'venta' });
+    expect(pendienteDe(LLAVE)).toBeNull();
+    caer(new TypeError('Failed to fetch'));
+    expect(await primera).toEqual({ tipo: 'sin-respuesta' });
+    // La venta ya quedó (con ese id): la siguiente apertura es otra venta, con otro id.
+    expect(pendienteDe(LLAVE)).toBeNull();
+    expect(ventaIdAlAbrir(LLAVE)).not.toBe('v1');
+  });
+  it('la primera que vuelve tarde (sin respuesta o con error) no toca la pendiente de una venta nueva con otro id', async () => {
+    let caer!: (e: Error) => void;
+    let negar!: (r: { ok: false; message: string }) => void;
+    const sinResp = guardarVenta(LLAVE, ids, () => new Promise<never>((_, no) => (caer = no)));
+    const conError = guardarVenta(LLAVE, ids, () => new Promise((r) => (negar = r)));
+    await guardarVenta(LLAVE, ids, async () => ({ ok: true as const, data: 1 })); // quedó: se suelta
+    const nueva = { ventaId: 'v2' };
+    const enCamino = guardarVenta(LLAVE, nueva, () => new Promise<never>(() => {}));
+    caer(new TypeError('Failed to fetch'));
+    negar({ ok: false, message: PAGOS_NO_SUMAN });
+    await Promise.all([sinResp, conError]);
+    expect(pendienteDe(LLAVE)).toEqual({ ventaId: 'v2' });
+    void enCamino;
+  });
+  it('la segunda se queda sin respuesta y la primera vuelve después con error: la pendiente buena no se pierde', async () => {
+    let negar!: (r: { ok: false; message: string }) => void;
+    const primera = guardarVenta(LLAVE, ids, () => new Promise((r) => (negar = r)));
+    expect(await guardarVenta(LLAVE, ids, () => Promise.reject(new TypeError('Failed to fetch')))).toEqual({ tipo: 'sin-respuesta' });
+    negar({ ok: false, message: PRECIO_CAMBIO }); // la primera no vendió, pero la segunda pudo quedar
+    expect(await primera).toEqual({ tipo: 'releer', mensaje: PRECIO_CAMBIO });
+    expect(pendienteDe(LLAVE)).toEqual({ ventaId: 'v1' });
+    // Sigue pendiente hasta que el servidor diga qué pasó con ese id: un intento que queda (o que ya había quedado) la suelta.
+    expect(await guardarVenta(LLAVE, ids, async () => ({ ok: false as const, message: PAGOS_NO_SUMAN }))).toEqual({ tipo: 'error', mensaje: PAGOS_NO_SUMAN });
+    expect(pendienteDe(LLAVE)).toEqual({ ventaId: 'v1' });
+    expect(await guardarVenta(LLAVE, ids, async () => ({ ok: false as const, message: VENTA_REPETIDA }))).toEqual({ tipo: 'ya-quedo' });
+    expect(pendienteDe(LLAVE)).toBeNull();
+  });
+  it('el alta (9) reconoce su propio «ya había quedado» con `esRepetida`', async () => {
+    const ALTA_REPETIDA = 'Esta alta ya se guardó con otros datos.';
+    expect(await guardarVenta(LLAVE, ids, async () => ({ ok: false as const, message: ALTA_REPETIDA }), { esRepetida: (m) => m === ALTA_REPETIDA })).toEqual({ tipo: 'ya-quedo' });
+    expect(pendienteDe(LLAVE)).toBeNull();
+  });
   it('se llama una vez por intento: no reintenta sola', async () => {
     const mandar = vi.fn().mockRejectedValue(new Error('x'));
     await guardarVenta(LLAVE, ids, mandar);

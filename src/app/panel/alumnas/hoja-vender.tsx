@@ -3,7 +3,7 @@
 import { Ticket } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { paquetesParaVenderAction, venderPaqueteAction } from '@/app/panel/alumnas/actions';
 import { PasoPago, PasoPaquete } from '@/components/panel/alumnas/pasos-venta';
 import { CambiaEncabezado, HojaD33 } from '@/components/panel/hoja-d33';
@@ -39,6 +39,11 @@ export function HojaVender({ open, onOpenChange }: PropsDeHoja<'vender'>) {
   const router = useRouter();
   // El último intento de guardar se quedó sin respuesta (red caída): al cerrar, se vuelve a leer la ficha.
   const sinRespuesta = useRef(false);
+  // ¿Sigue abierta? La hoja se puede cerrar mientras guarda: si la falla sin respuesta llega ya cerrada, se lee de una vez.
+  const abierta = useRef(open);
+  useLayoutEffect(() => {
+    abierta.current = open;
+  }, [open]);
   if (!ficha) return null;
   // Toda forma de cerrar pasa por aquí: «No, todavía no», la ✕, Esc, tocar fuera y el cierre tras guardar.
   const alCambiar = (abierta: boolean) => {
@@ -53,7 +58,10 @@ export function HojaVender({ open, onOpenChange }: PropsDeHoja<'vender'>) {
       <PasosVender
         ficha={ficha}
         sinRespuesta={(si) => {
-          sinRespuesta.current = si;
+          if (si && !abierta.current) {
+            sinRespuesta.current = false;
+            router.refresh();
+          } else sinRespuesta.current = si;
         }}
         cerrar={() => alCambiar(false)}
       />

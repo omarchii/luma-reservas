@@ -1,4 +1,4 @@
-import { guardarPendiente, pendienteDe, soltarPendiente, type Pendiente } from '@/lib/panel/alumnas/pendientes';
+import { empiezaIntento, pendienteDe, respondioIntento, type Pendiente } from '@/lib/panel/alumnas/pendientes';
 import { esDeLaMuestra, esVentaRepetida, nuevoVentaId, pideReleer } from '@/lib/panel/alumnas/venta';
 
 /*
@@ -7,7 +7,7 @@ import { esDeLaMuestra, esVentaRepetida, nuevoVentaId, pideReleer } from '@/lib/
  * la pasa la hoja. Nada de lo que se manda ni de lo que vuelve va a `console`.
  */
 
-/** El `ventaId` de esta apertura: el de la venta pendiente de esa hoja y esa persona (la red se cayó y se cerró), o uno nuevo. */
+/** El `ventaId` de esta apertura: el de la venta pendiente de esa hoja y esa persona (va en camino o se quedó sin respuesta), o uno nuevo. */
 export const ventaIdAlAbrir = (llave: string): string => pendienteDe(llave)?.ventaId ?? nuevoVentaId();
 
 /** Lo que responde el servidor (`ActionResult`, solo su forma: ese archivo lee la base). */
@@ -29,21 +29,39 @@ export type Vuelta<T> =
   | { tipo: 'sin-respuesta' };
 
 /**
- * Manda una vez (`mandar`, la acción con lo que armó `ventaParaMandar`) y dice qué hacer. Con cualquier respuesta del
- * servidor, bien o con error, suelta la venta pendiente; sin respuesta, la guarda con la llave de la hoja
- * (`vender:${studentId}`, `alta:${huella}`, …). No reintenta sola: el reintento es un toque de la persona, con los mismos ids.
+ * Manda una vez (`mandar`, la acción con lo que armó `ventaParaMandar`) y dice qué hacer. Lo usan las cuatro hojas que
+ * venden (4, 9, 13 y 14), cada una con su llave (`vender:${studentId}`, `alta:${huella}`, `llego:${classId}:${huella}`,
+ * `vender-y-reservar:${studentId}:${classId}`) y sus ids de la apertura (`ventaIdAlAbrir`; el alta suma `altaId`).
+ *
+ * - **Antes de mandar**, la venta queda pendiente con sus ids: si la hoja se cierra mientras guarda (✕, Esc, tocar fuera)
+ *   y se vuelve a abrir antes de la respuesta, `ventaIdAlAbrir` da el mismo id y el servidor nunca hace dos ventas.
+ * - **Con respuesta del servidor:** si la venta quedó (`bien`, o la repetida: `ya-quedo`), se suelta. Si no quedó (`releer`
+ *   o `error`), se suelta solo si no hay otro intento con ese id en camino o sin respuesta (ese pudo quedar).
+ * - **Sin respuesta** (la red se cayó, `sin-respuesta`): sigue pendiente; la hoja dice su `noSePudo` y, al cerrarse (o si
+ *   ya estaba cerrada), vuelve a leer lo de la persona (`router.refresh()`).
+ * - Una respuesta que llega tarde nunca toca la pendiente de otra venta (otro id) ni revive una que ya se soltó.
+ * - No reintenta sola: el reintento es un toque de la persona, con los mismos ids.
+ *
+ * `esRepetida`: cómo dice el servidor «ese id ya quedó con otros datos» (por omisión, `VENTA_REPETIDA` de vender); el alta
+ * pasa el suyo.
  */
-export async function guardarVenta<T>(llave: string, ids: Pendiente, mandar: () => Promise<Respuesta<T>>): Promise<Vuelta<T>> {
+export async function guardarVenta<T>(
+  llave: string,
+  ids: Pendiente,
+  mandar: () => Promise<Respuesta<T>>,
+  { esRepetida = esVentaRepetida }: { esRepetida?: (mensaje: string) => boolean } = {},
+): Promise<Vuelta<T>> {
+  empiezaIntento(llave, ids);
   let r: Respuesta<T>;
   try {
     r = await mandar();
   } catch {
-    guardarPendiente(llave, ids);
     return { tipo: 'sin-respuesta' };
   }
-  soltarPendiente(llave);
+  const repetida = !r.ok && esRepetida(r.message);
+  respondioIntento(llave, ids.ventaId, r.ok || repetida);
   if (r.ok) return { tipo: 'bien', data: r.data };
-  if (esVentaRepetida(r.message)) return { tipo: 'ya-quedo' };
+  if (repetida) return { tipo: 'ya-quedo' };
   if (pideReleer(r.message) || esDeLaMuestra(r.message)) return { tipo: 'releer', mensaje: r.message };
   return { tipo: 'error', mensaje: r.message };
 }
