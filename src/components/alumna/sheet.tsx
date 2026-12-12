@@ -2,7 +2,7 @@
 
 import { Dialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
-import { createContext, useContext, useEffect, useRef, type ComponentProps, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
 import { CERRAR_CIRCULO } from '@/components/alumna/cerrar-circulo';
 import { useSheetDrag } from '@/components/kit/use-sheet-drag';
 import { cn } from '@/lib/utils';
@@ -65,11 +65,16 @@ export type ASheetProps = {
 /**
  * La hoja que sube en el celular (`.hoja` de linea.css) y la ventana al centro desde 600 px: en tableta, toda hoja mide
  * 520 con el aire de siempre de la ventana (32, 36 y 28), sin manija (D-61); en computadora, lo que diga `size`.
- * Todo su contenido se desplaza junto si no cabe. Puede cambiar de contenido sin cerrarse: cada paso pone su encabezado.
+ * Si no cabe, en celular (al llegar a su tope de 85 %) la manija y la cabeza (`ASheetHeader`: etiqueta, título, texto y
+ * ✕) se quedan quietas arriba y solo rueda lo de abajo; al rodar, una línea fina separa lo fijo (como Tus movimientos,
+ * `h-mov` de la 4c). En tableta y computadora la ventana se desplaza entera. Puede cambiar de contenido sin cerrarse:
+ * cada paso pone su encabezado.
  */
 export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children }: ASheetProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const closable = !!onClose;
+  // Ya rodó algo hacia arriba: la cabeza fija lleva su línea de abajo.
+  const [rodada, setRodada] = useState(false);
   const drag = useSheetDrag({
     enabled: closable,
     onDismiss: () => {
@@ -86,7 +91,10 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children
         else if (details.reason === 'escape-key') onEsc?.();
       }}
       onOpenChangeComplete={(o) => {
-        if (!o) drag.reset();
+        if (!o) {
+          drag.reset();
+          setRodada(false);
+        }
       }}
     >
       <Dialog.Portal>
@@ -95,11 +103,15 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children
           initialFocus={heading}
           finalFocus={finalFocus}
           data-dragging={drag.dragging ? '' : undefined}
+          data-rodada={rodada ? '' : undefined}
+          onScroll={(e) => setRodada(e.currentTarget.scrollTop > 0)}
           style={drag.style}
           className={cn(
+            'group/hoja',
             // Celular: la hoja pegada abajo, que nunca pasa de 85 % del alto (717 de 844, D-64): arriba se sigue viendo de dónde
-            // salió. Con 20 px a los lados, como todo el celular (E19).
-            'max-h-[85dvh]',
+            // salió. Con 20 px a los lados, como todo el celular (E19). El tope va en px enteros (717, no 717.4, y 629 a 360 × 740,
+            // como el dibujo): con la orilla de arriba a media raya, al llegar al tope abajo asomaba una raya de la página.
+            'max-h-[round(down,85dvh,1px)]',
             'fixed inset-x-0 bottom-0 z-50 flex flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-[24px] bg-background px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] text-[17px] leading-normal text-ink shadow-(--a-up) outline-none [scrollbar-width:none]',
             'transition-[translate,opacity] duration-500 ease-(--a-ease) data-dragging:transition-none motion-reduce:transition-none',
             'data-ending-style:translate-y-[105%] data-starting-style:translate-y-[105%]',
@@ -110,10 +122,15 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children
             SIZE[size],
           )}
         >
-          {/* La manija, para arrastrar hacia abajo (solo celular; la ventana no se arrastra). La ✕ hace lo mismo para quien no arrastra. */}
+          {/* La manija, para arrastrar hacia abajo (solo celular; la ventana no se arrastra). La ✕ hace lo mismo para quien no arrastra.
+              Se queda pegada arriba si la hoja rueda (`sticky`, contando los 12 px de aire de arriba de la hoja): su fondo
+              tapa desde la orilla hasta 6 px bajo la raya, y la raya queda donde siempre (a 12 de la orilla). */}
           <div
             aria-hidden
-            className={cn('-my-1.5 flex h-4 shrink-0 touch-none items-center justify-center min-[600px]:hidden', closable && 'cursor-grab')}
+            className={cn(
+              'sticky -top-3 z-20 -mx-5 -mt-3 -mb-1.5 flex h-[22px] shrink-0 touch-none items-center justify-center bg-background pt-1.5 min-[600px]:hidden',
+              closable && 'cursor-grab',
+            )}
             {...drag.handle}
           >
             <span className="h-1 w-10 rounded-full bg-ink/20" />
@@ -200,7 +217,10 @@ export function ASheetHeader({
     return () => cancelAnimationFrame(frame);
   }, [heading]);
   return (
-    <>
+    // La cabeza, en celular: se queda pegada bajo la manija si la hoja rueda (`ASheet`). Tapa los 16 px de arriba y los 16
+    // de abajo (el espacio entre piezas de la hoja, sin moverlas): lo que rueda se esconde a 16 px del texto, y con la hoja
+    // rodada lleva la línea fina abajo. En tableta y computadora no cuenta (`contents`): sus piezas van sueltas, como antes.
+    <div data-cabeza className="flex flex-col gap-4 max-[600px]:sticky max-[600px]:top-1 max-[600px]:z-10 max-[600px]:-mx-5 max-[600px]:-my-4 max-[600px]:bg-background max-[600px]:px-5 max-[600px]:py-4 max-[600px]:group-data-[rodada]/hoja:shadow-[0_1px_0_var(--a-hair)] min-[600px]:contents">
       {/* Sin `compact`, el paso va arriba de todo (las hojas de Entrar). Con `compact` va dentro de la columna del título, como
           `.hoja-c` del diseño: así la ✕ queda a la altura de ese renglón y no a la del título. */}
       {compact ? null : step}
@@ -256,7 +276,7 @@ export function ASheetHeader({
           </Dialog.Close>
         ) : null}
       </div>
-    </>
+    </div>
   );
 }
 

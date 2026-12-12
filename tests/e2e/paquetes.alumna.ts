@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { ALUMNA, NUNCA, auth2d, esComputadora, letraGrande, palabrasPartidas, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ruedaSoloElCuerpo } from './hoja-tope';
 
 /**
  * Tu paquete: en celular, su sección arriba de la página; en computadora, la columna derecha. La página pinta las dos
@@ -71,37 +72,10 @@ test.describe('Paquetes, con quien ya tomó clase', () => {
     // B8: sin la nota que explicaba la lista.
     await expect(hoja.getByText(/^Aquí sale cada clase/)).toHaveCount(0);
     if (!esComputadora(page)) {
-      // `e-hoj-mov-390` de la 4c: la hoja no pasa de 85 % (717 de 844) y la lista rueda por dentro; al bajar, la cabeza
-      // (la manija, la etiqueta, el título, la ✕ y el resumen) se queda donde estaba: la manija sigue a la mano para bajar
-      // la hoja deslizando (1.1 de la comparación de la tanda 3).
-      const alto = page.viewportSize()!.height;
-      const h = (await hoja.boundingBox())!;
-      expect(h.height).toBeLessThanOrEqual(alto * 0.85 + 0.5);
-      expect(h.y + h.height).toBeCloseTo(alto, 0);
-      const asa = hoja.locator('div.touch-none > span');
-      const resumen = hoja.getByText(/^Te quedan \d+ de 12 · vence \d+ \w+$/);
-      const arriba = async () => {
-        const top = (await hoja.boundingBox())!.y;
-        return Promise.all([asa, hoja.getByText('Tu paquete', { exact: true }), resumen].map(async (l) => Math.round((await l.boundingBox())!.y - top)));
-      };
-      const antes = await arriba();
-      // La manija, a 12 de la orilla de arriba (el aire de la hoja), como en el dibujo.
-      expect(antes[0]).toBe(12);
-      const lista = hoja.locator('[data-rueda]');
-      await lista.evaluate((x) => x.scrollTo(0, x.scrollHeight));
-      await expect.poll(() => lista.evaluate((x) => x.scrollTop)).toBeGreaterThan(0);
-      // Rueda la lista, no la hoja.
-      expect(await hoja.evaluate((x) => x.scrollTop)).toBe(0);
-      expect(await arriba()).toEqual(antes);
-      await expect(asa).toBeInViewport();
-      await expect(hoja.getByRole('button', { name: 'Cerrar' })).toBeInViewport();
-      await expect(resumen).toBeInViewport();
-      // Lo que rueda se esconde 12 px bajo el resumen (`.ge-hoj-mov .hoja-c`: 12 de aire abajo) y llega hasta la orilla de
-      // abajo y a las dos orillas de la hoja (no corta la sombra de las tarjetas).
-      const l = (await lista.boundingBox())!;
-      const r = (await resumen.boundingBox())!;
-      expect(Math.round(l.y - (r.y + r.height))).toBe(12);
-      expect([Math.round(l.x - h.x), Math.round(h.x + h.width - l.x - l.width), Math.round(h.y + h.height - l.y - l.height)]).toEqual([0, 0, 0]);
+      // `h-mov-390` de la 4c (grupo 19): con todos, la hoja llega a su tope (717 de 844) y solo rueda la lista; la cabeza
+      // (la manija, la etiqueta, el título, la ✕ y el resumen) se queda donde estaba, con la línea fina al rodar. La lista se
+      // esconde 28 px bajo el resumen: sus 12 de aire (`.ge-hoj-mov .hoja-c`) y los 16 entre piezas de la hoja.
+      await ruedaSoloElCuerpo(hoja, { cuanto: 28 });
     }
     await revisarAccesibilidad(page);
     await hoja.getByRole('button', { name: 'Cerrar' }).click();

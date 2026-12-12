@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, abrirUnaClase, casos, diaConLugar, esComputadora, letraGrande, revisarAccesibilidad, sesionYa, visit } from './alumna-helpers';
+import { ruedaSoloElCuerpo } from './hoja-tope';
 
 // La lista de espera del 2e-espera (tarea 13). Elena es la de la lista; Olga, la de sus lugares liberados (sus ofertas
 // salen al abrir la app y taparían a las demás). Los datos los prepara scripts/e2e-prepare.ts; cada acción que cambia la
@@ -199,6 +200,14 @@ for (const [proyecto, ancho] of ANCHOS) {
       await visit(page, `/clase/${casos(ancho).anotada}?aviso=lugar`);
       await expect(lista(page).getByRole('heading', { name: 'Ese lugar ya lo tomaron.' })).toBeVisible();
       await expect(lista(page).getByText('quien lo reserve primero')).toBeVisible();
+    });
+
+    test('se acabó el tiempo en celular: la hoja llega a su tope y solo rueda lo de abajo de la cabeza', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto || ancho !== 'cel', 'Solo la hoja de celular');
+      // Inesperada 1 de la Red de la tanda 3: rodaba toda la hoja, la ✕ se montaba en la orilla y abajo asomaba la página.
+      await visit(page, `/clase/${casos(ancho).tiempo}`);
+      await expect(lista(page).getByRole('heading', { name: 'Se acabó el tiempo.' })).toBeVisible();
+      await ruedaSoloElCuerpo(lista(page));
     });
 
     test('se acabó el tiempo: un solo texto y «Anotarme otra vez»', async ({ page }, info) => {
