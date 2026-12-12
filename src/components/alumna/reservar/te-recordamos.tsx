@@ -1,7 +1,7 @@
 'use client';
 
 import { Bell } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { AButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
 import { IconoApp } from '@/components/alumna/icono-app';
@@ -39,10 +39,11 @@ type Props = { open: boolean; desktop: boolean; hecha: Hecha; /** La dirección 
 /** «¿Te recordamos tu clase?» (`avisos` y `avisosPc`): hoja en celular, ventana de 520 px en computadora. */
 export function TeRecordamos({ open, desktop, hecha, icono, onDone }: Props) {
   const [pidiendo, setPidiendo] = useState(false);
+  // Sin la ✕, el foco al abrir va al título (como las hojas) y no a «Sí, avísame».
+  const titulo = useRef<HTMLHeadingElement>(null);
   const horas = `${hecha.recordatorioHoras} ${hecha.recordatorioHoras === 1 ? 'hora' : 'horas'}`;
-  const lead = `Te avisamos ${horas} antes y si el estudio cambia o cancela tu clase. Nada de promociones.`;
-  /** En celular, un solo renglón de apoyo (`e-hoj-rec-390` de la 4c). */
-  const leadCel = `Te avisamos ${horas} antes y si algo cambia.`;
+  /** Un solo renglón de apoyo, en todos los anchos (`e-hoj-rec-390`, `h-tab-rec-768` y `h-win-rec-1280` de la 4c). */
+  const lead = `Te avisamos ${horas} antes y si algo cambia.`;
   const si = async () => {
     setPidiendo(true);
     await pedirPermisoDeAvisos();
@@ -63,12 +64,12 @@ export function TeRecordamos({ open, desktop, hecha, icono, onDone }: Props) {
   if (desktop) {
     const mac = !/Windows/.test(navigator.userAgent);
     return (
-      // La ✕ va en el renglón del título (`.hoja-c`): su centro queda donde el del círculo de 40 px del diseño.
-      <AModal open={open} onClose={onDone} className="lg:w-[520px] lg:shadow-(--a-win)" closeClassName="top-[30px] right-[34px]">
+      // Sin ✕ (D-67, `h-win-rec-1280`): «Ahora no» ya es la salida; también se va con Esc o tocando fuera.
+      <AModal open={open} onClose={onDone} closeButton={false} initialFocus={titulo} className="lg:w-[520px] lg:shadow-(--a-win)">
         <div className="flex flex-col gap-4 px-9 pt-8 pb-7">
-          <div className="flex flex-col gap-2 pr-14">
+          <div className="flex flex-col gap-2">
             <p className={ET}>En esta computadora</p>
-            <AModalTitle className="font-heading text-[28px] leading-[1.1] tracking-normal">¿Te recordamos tu clase?</AModalTitle>
+            <AModalTitle ref={titulo} tabIndex={-1} className="font-heading text-[28px] leading-[1.1] tracking-normal outline-none">¿Te recordamos tu clase?</AModalTitle>
             <AModalDescription className="text-(--a-txt2)">{lead}</AModalDescription>
           </div>
           <div className="flex flex-col items-center gap-2.5 rounded-[16px] border border-ink/14 px-4 pt-3.5 pb-[18px]">
@@ -88,12 +89,7 @@ export function TeRecordamos({ open, desktop, hecha, icono, onDone }: Props) {
         sinCerrar
         step={<p className={ET}>Con la app en tu inicio</p>}
         title="¿Te recordamos tu clase?"
-        lead={
-          <>
-            <span className="min-[600px]:hidden">{leadCel}</span>
-            <span className="max-[600px]:hidden">{lead}</span>
-          </>
-        }
+        lead={lead}
       />
       <div className="flex items-center gap-3 rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow)">
         <IconoApp src={icono} />
