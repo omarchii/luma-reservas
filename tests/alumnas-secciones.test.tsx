@@ -122,11 +122,22 @@ describe('lo puro de las secciones de la ficha', () => {
 describe('Lo que ha pasado', () => {
   const pintar = (lectura: Parameters<typeof ListaHistorial>[0]['lectura']) => renderToStaticMarkup(<ListaHistorial lectura={lectura} alReintentar={() => {}} />);
 
-  it('cargando con forma; error con su texto e «Intentar de nuevo»; vacío', () => {
-    expect(pintar({ tipo: 'cargando' })).toContain('role="status"');
-    const error = pintar({ tipo: 'error', mensaje: 'Algo salió mal. Intenta de nuevo en un momento.' });
+  it('cargando con forma de renglón; error con ícono, a la izquierda, e «Intentar de nuevo»; vacío (apartados B, aprobado el 2026-12-12)', () => {
+    const carga = pintar({ tipo: 'cargando' });
+    expect(carga).toContain('role="status"');
+    expect(carga).toContain('aria-busy="true"');
+    // Tres renglones, cada uno con su círculo de 40, dos líneas y el número (`b-movs`, «Huesos con forma de renglón»).
+    expect(cuantos(carga, 'data-renglon-hueso')).toBe(3);
+    expect(cuantos(carga, 'data-hueso')).toBe(12);
+    expect(cuantos(carga, 'rounded-full')).toBe(3);
+    // El texto del dibujo, no el del servidor (`err`, «No se pudo cargar…»), con su ícono y a la izquierda.
+    const error = pintar({ tipo: 'error', mensaje: 'No pudimos conectar. Revisa tu internet e intenta de nuevo.' });
     expect(error).toContain('role="alert"');
-    expect(error).toContain('Algo salió mal. Intenta de nuevo en un momento.');
+    expect(error).toContain('No se pudo cargar. Revisa tu internet y vuelve a intentar.');
+    expect(error).not.toContain('No pudimos conectar');
+    expect(error).toContain('<svg');
+    expect(error).toContain('items-start');
+    expect(error).not.toContain('text-center');
     expect(error).toContain('Intentar de nuevo');
     expect(pintar({ tipo: 'lista', datos: [] })).toContain('Todavía no hay movimientos.');
   });

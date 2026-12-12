@@ -58,8 +58,8 @@ test('«Lo que ha pasado»: cargando con forma y, si no se pudo leer, «Intentar
   await s.getByRole('button', { name: /^Lo que ha pasado/ }).click();
   await expect(s.getByRole('status')).toHaveText('Cargando…');
   soltar();
-  // La lectura no llegó (la red se cortó): `useLectura` dice que no hubo conexión (`NETWORK_ERROR`).
-  await expect(s.getByRole('alert')).toHaveText('No pudimos conectar. Revisa tu internet e intenta de nuevo.');
+  // La lectura no llegó (la red se cortó): el texto del dibujo de lo apartado (grupo B), no el del servidor.
+  await expect(s.getByRole('alert')).toHaveText('No se pudo cargar. Revisa tu internet y vuelve a intentar.');
   await page.unrouteAll({ behavior: 'wait' });
   await s.getByRole('button', { name: 'Intentar de nuevo' }).click();
   await expect(s.getByRole('listitem')).toHaveCount(4);

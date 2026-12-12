@@ -394,7 +394,8 @@ function SusClases({ f, hoy }: { f: Ficha; hoy: string }) {
   const { abrir } = useHojasDeAlumnas();
   const [todas, setTodas] = useState(false);
   const lista = clasesDeLaFicha(f.clases);
-  if (lista.length === 0) return <p className="py-2.5 text-[0.9375rem] text-muted-ink">Todavía no reserva ninguna clase.</p>;
+  // El vacío de «Lo que ha pasado» (`.nd`, apartados B: «Sus clases» sigue a sus estados); cargar y fallar los trae la ficha.
+  if (lista.length === 0) return <p className="pt-1.5 pb-2.5 text-[0.9375rem] text-muted-ink">Todavía no reserva ninguna clase.</p>;
   const ver = todas ? lista : lista.slice(0, CLASES_A_LA_VISTA);
   return (
     <>
