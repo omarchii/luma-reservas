@@ -10,17 +10,20 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type Ref } from 'react';
 import { Tropiezo, useReintentar } from '@/app/panel/clases/tropiezo';
 import { Avatar } from '@/components/kit/avatar';
+import { useHayLado } from '@/components/kit/con-lado';
 import { Entra } from '@/components/kit/entra';
+import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { HojaD33 } from '@/components/panel/hoja-d33';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { describedBy } from '@/lib/aria-campo';
 import { studioDate } from '@/lib/booking/time';
 import type { RenglonAlumna } from '@/lib/equipo/alumnas';
 import type { Filtro } from '@/lib/equipo/senas';
 import { FILTROS_DIRECCION, hrefDeLaLista } from '@/lib/panel/alumnas/direccion';
 import {
-  ICONO_FILTRO, NOMBRE_FILTRO, antetituloDeLista, barraDeAlumna, busquedaDe, cuantasAlumnas, detalleDeAlumna, direccionConBusqueda,
-  direccionConFiltro, etiquetaDelBoton, fraseDeFiltro, iconoDelBoton, proximaDeAlumna, quedanEnTabla, seguirLaDireccion,
+  ICONO_FILTRO, NOMBRE_FILTRO, antetituloDeLista, barraDeAlumna, busquedaDe, cuantasAlumnas, detalleDeAlumna, direccionConBusqueda, encontradasCon,
+  direccionConFiltro, etiquetaDelBoton, fraseDeFiltro, iconoDelBoton, proximaDeAlumna, quedanEnTabla, seguirLaDireccion, soltarLasMandadas, totalDelEstudio,
   vacioDeLista, venceEnTabla, type DiasDeLosFiltros, type IconoDeLista, type VacioDeLista,
 } from '@/lib/panel/alumnas/lista';
 import { ICONO_DE_SENA, senaDeAlumna, type SenaDeAlumna } from '@/lib/panel/alumnas/sena';
@@ -29,7 +32,7 @@ import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
 import type { ListaDeAlumnas } from './alumnas-vista';
 import { useContextoDeAlumnas, useHojasDeAlumnas } from './contexto';
-import { FormaDeLista } from './forma-lista';
+import { CABEZA, CAJA_BUSCADOR, FormaDeLista, INPUT_BUSCADOR, LupaDelBuscador, TituloDeLista } from './forma-lista';
 
 export type VistaListaProps = { lista: ListaDeAlumnas | null; error: string | null };
 
@@ -58,27 +61,44 @@ export function VistaLista({ lista, error }: VistaListaProps) {
   const [hoy] = useState(() => studioDate(new Date()));
   const datos = error ? null : lista;
   const vacio = datos ? vacioDeLista(datos, direccion) : null;
-  const conFicha = direccion.alumna !== null;
-  // Sin nadie en el estudio no hay qué buscar ni filtrar: el vacío va solo.
-  const conControles = !!datos && vacio?.tipo !== 'estudio';
+  // Junto a la ficha (la columna a la vista) va a 16 entre piezas; si no, 24 en computadora (libre-d.css:51, 53). Con
+  // `&alumna=` de alguien que no se ve no hay columna: lo dice `ConLado`, no la dirección.
+  const hayLado = useHayLado();
+  // El total del estudio, también al buscar (las cuentas de una búsqueda son de lo encontrado): el último visto sin buscar.
+  const [total, setTotal] = useState<number | null>(() => totalDelEstudio(null, datos?.cuentas ?? null, direccion.q));
+  const totalAhora = totalDelEstudio(total, datos?.cuentas ?? null, direccion.q);
+  if (totalAhora !== total) setTotal(totalAhora);
+  const buscando = direccion.q !== '';
+  // Sin nadie en el estudio no hay qué filtrar; al buscar se busca entre todas y el botón se esconde (p2-linea.js:83-86).
+  const conFiltros = !!datos && !buscando && vacio?.tipo !== 'estudio';
+  // En celular el buscador va con la lista (no al cargar, con error ni vacía); en computadora, siempre en la cabeza (p2-linea.js:79).
+  const buscadorEnCelular = !!datos && vacio?.tipo !== 'estudio';
   return (
     <section
       data-vista="lista"
       data-filtro={direccion.filtro}
       aria-label="Alumnas"
-      className={cn('@container/lista flex min-w-0 flex-col gap-4', !conFicha && 'lg:gap-6')}
+      className={cn('@container/lista flex min-w-0 flex-col gap-4', hayLado !== true && 'lg:gap-6')}
     >
-      <Cabeza antetitulo={antetituloDeLista(datos?.cuentas ?? null, direccion.q)} conBuscador={conControles} />
+      <Cabeza antetitulo={antetituloDeLista(datos && vacio?.tipo !== 'estudio' ? totalAhora : null)} buscadorEnCelular={buscadorEnCelular} />
       {error ? (
         <ErrorDeLaLista />
       ) : !datos ? (
         <FormaDeLista />
       ) : (
         <>
-          {conControles && <Filtros cuentas={datos.cuentas} dias={datos.dias} />}
+          {conFiltros && <Filtros cuentas={datos.cuentas} dias={datos.dias} />}
           {/* Mientras llega la lista nueva, la de antes se queda a .6 (un hueso en cada letra brincaría). */}
-          <div aria-busy={yendo || undefined} className={cn('flex flex-col transition-opacity duration-200 ease-ui motion-reduce:transition-none', yendo && 'opacity-60')}>
-            {vacio ? <Vacio vacio={vacio} /> : <Filas alumnas={datos.alumnas} abierta={direccion.alumna} hoy={hoy} />}
+          <div aria-busy={yendo || undefined} className={cn('flex flex-col gap-4 transition-opacity duration-200 ease-ui motion-reduce:transition-none', yendo && 'opacity-60', hayLado !== true && 'lg:gap-6')}>
+            {vacio ? (
+              <Vacio vacio={vacio} />
+            ) : (
+              <>
+                {/* Arriba de lo encontrado (`d-et`, p2-linea.js:85): cuántas con lo buscado; el botón de filtros no está. */}
+                {buscando && <h2 className={EYEBROW_CLASS}>{encontradasCon(datos.alumnas.length, direccion.q)}</h2>}
+                <Filas alumnas={datos.alumnas} abierta={direccion.alumna} hoy={hoy} />
+              </>
+            )}
           </div>
         </>
       )}
@@ -88,23 +108,18 @@ export function VistaLista({ lista, error }: VistaListaProps) {
 
 /**
  * El título (`d-tit`, libre-d.css:55-58; `titulo`, libre-d.js:78): antetítulo, «Alumnas» y, en computadora, el buscador y
- * «Alumna nueva» en el mismo renglón; en celular, el «más» redondo y el buscador abajo (p2-linea.js:78-79, 97). Bajo 29rem
- * de caja el buscador baja a su renglón y el botón queda en su «más» (p2-linea.css:227-232).
+ * «Alumna nueva» en el mismo renglón en todos los estados (p2-linea.js:76-80); en celular, el «más» redondo y el buscador
+ * abajo, solo con la lista (p2-linea.js:97). Bajo 35rem de caja el buscador baja a su renglón (`CABEZA`); bajo 29rem el botón queda en su «más»
+ * (p2-linea.css:227-232).
  */
-function Cabeza({ antetitulo, conBuscador }: { antetitulo: string; conBuscador: boolean }) {
+function Cabeza({ antetitulo, buscadorEnCelular }: { antetitulo: string; buscadorEnCelular: boolean }) {
   const { permisos } = useContextoDeAlumnas();
   const { abrir } = useHojasDeAlumnas();
   const alta = permisos.has('alumnas.alta');
-  // En un renglón, como el dibujo (`d-tit` no se parte: el buscador se encoge hasta 150); bajo 29rem y en celular el
-  // buscador baja a su renglón (p2-linea.css:229-230).
   return (
-    <header className="flex flex-wrap items-end gap-x-5 gap-y-3 lg:@min-[29rem]/lista:flex-nowrap">
-      <div className="min-w-0 flex-[1_0_auto]">
-        <p className="text-[0.75rem] leading-normal font-semibold tracking-[.2em] text-muted-ink uppercase">{antetitulo}</p>
-        {/* 40, y 32 junto a la ficha: `--titulo-pc` lo pone `ConLado` solo con la columna a la vista (libre-d.css:57-58). */}
-        <h1 className="mt-1 font-heading text-[length:var(--titulo-pc,2.5rem)] leading-[1.1] font-normal tracking-[-.025em]">Alumnas</h1>
-      </div>
-      {conBuscador && <Buscador />}
+    <header className={CABEZA}>
+      <TituloDeLista antetitulo={antetitulo} />
+      <Buscador className={buscadorEnCelular ? undefined : 'max-lg:hidden'} />
       {alta && (
         <>
           {/* Celular: el «más» redondo (`c-ib`, libre-c.css:26). */}
@@ -126,14 +141,17 @@ function Cabeza({ antetitulo, conBuscador }: { antetitulo: string; conBuscador: 
  * Buscar al escribir (`busca`, p2-linea.js:65): 250 ms después de la última letra pone `q` en la dirección (`ir`: replace);
  * Intro la manda ya. Si la dirección cambia por fuera, la caja la sigue (`seguirLaDireccion`).
  */
-function Buscador() {
-  const { direccion, ir } = useContextoDeAlumnas();
+function Buscador({ className }: { className?: string }) {
+  const { direccion, ir, yendo } = useContextoDeAlumnas();
   const [texto, setTexto] = useState(direccion.q);
   const [sigue, setSigue] = useState<{ vista: string; mandadas: string[] }>({ vista: direccion.q, mandadas: [] });
   if (direccion.q !== sigue.vista) {
     const s = seguirLaDireccion(sigue, direccion.q);
     setSigue({ vista: s.vista, mandadas: s.mandadas });
     if (s.texto !== null) setTexto(s.texto);
+  } else if (soltarLasMandadas(sigue, direccion.q, yendo) !== sigue) {
+    // Lo mandado que ya no va a regresar (volvió a lo de antes antes del eco): se olvida.
+    setSigue(soltarLasMandadas(sigue, direccion.q, yendo));
   }
   const ultima = sigue.mandadas.at(-1) ?? direccion.q;
   useEffect(() => {
@@ -153,13 +171,9 @@ function Buscador() {
     ir(direccionConBusqueda(direccion, q));
   };
   return (
-    <form
-      role="search"
-      onSubmit={alMandar}
-      className="order-3 basis-full lg:@min-[29rem]/lista:order-none lg:@min-[29rem]/lista:min-w-[9.375rem] lg:@min-[29rem]/lista:shrink lg:@min-[29rem]/lista:grow-0 lg:@min-[29rem]/lista:basis-[18.75rem]"
-    >
+    <form role="search" onSubmit={alMandar} className={cn(CAJA_BUSCADOR, className)}>
       <span className="relative block">
-        <Search aria-hidden className="pointer-events-none absolute top-1/2 left-4 size-[1.375rem] -translate-y-1/2 text-muted-ink" strokeWidth={1.8} />
+        <LupaDelBuscador />
         <Input
           type="search"
           value={texto}
@@ -168,7 +182,7 @@ function Buscador() {
           placeholder="Nombre o teléfono"
           autoComplete="off"
           enterKeyHint="search"
-          className="pl-[2.875rem] placeholder:opacity-100 lg:h-12 lg:rounded-full lg:shadow-[inset_0_0_0_1px_var(--line)]"
+          className={INPUT_BUSCADOR}
         />
       </span>
     </form>
@@ -193,7 +207,7 @@ function Filtros({ cuentas, dias }: { cuentas: Record<Filtro, number>; dias: Dia
     if (x !== f) ir(direccionConFiltro(direccion, x));
   };
   const clase = cn(
-    'inline-flex min-h-12 min-w-0 items-center gap-2.5 rounded-full pr-3.5 pl-4 text-[0.9375rem] font-medium whitespace-nowrap outline-none transition-[background-color,color,scale] duration-300 ease-ui focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink active:scale-[.975] motion-reduce:transition-none',
+    'inline-flex min-h-12 min-w-0 items-center gap-2.5 rounded-full pr-3.5 pl-4 text-[0.9375rem] font-medium whitespace-nowrap outline-none transition-[background-color,color,scale] duration-200 ease-ui focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink active:scale-[.975] motion-reduce:transition-none',
     puesto ? 'bg-ink text-luma-ivory' : 'bg-surface shadow-card lg:hover:bg-arena',
   );
   const dentro = (
@@ -233,7 +247,8 @@ function Filtros({ cuentas, dias }: { cuentas: Record<Filtro, number>; dias: Dia
           <button type="button" aria-label={nombre} aria-haspopup="dialog" aria-expanded={abierta} onClick={() => setAbierta(true)} className={clase}>
             {dentro}
           </button>
-          <HojaD33 open={abierta} onOpenChange={setAbierta} icono={<ListFilter />} titulo="¿A quiénes quieres ver?" botones={null}>
+          {/* Sin ícono, como el dibujo del bloque 4 (p4-linea.js:88; ELECCIONES-P2, 2026-12-11); con ✕ arriba (D-67: es para escoger). */}
+          <HojaD33 open={abierta} onOpenChange={setAbierta} icono={null} titulo="¿A quiénes quieres ver?" botones={null}>
             {/* La tarjeta blanca de la hoja (`d-tj d-ajus`, libre-d.css:5, 94). */}
             <div className="rounded-card bg-surface px-5 py-3 shadow-card">{opciones}</div>
           </HojaD33>
@@ -340,6 +355,7 @@ function FilaAlumna({ r, abierta, hoy }: { r: RenglonAlumna; abierta: boolean; h
   const detalle = detalleDeAlumna(r);
   const barra = barraDeAlumna(r);
   const nombre = `${r.name} ${r.lastName}`.trim();
+  const idDetalle = `lista-detalle-${r.id}`;
   const alTocar = (e: MouseEvent<HTMLAnchorElement>) => {
     recordarAlumna({ id: r.id, name: r.name, lastName: r.lastName });
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
@@ -354,6 +370,8 @@ function FilaAlumna({ r, abierta, hoy }: { r: RenglonAlumna; abierta: boolean; h
       onClick={alTocar}
       aria-current={abierta ? 'true' : undefined}
       aria-label={sena ? `${nombre}, ${sena.texto}` : nombre}
+      // El nombre y la seña son su nombre; el detalle a la vista («Le quedan 5 de 8 · vence el 20 dic»), su descripción.
+      aria-describedby={describedBy(detalle !== null && idDetalle)}
       className={cn(
         'group/fila block rounded-[1.375rem] text-left outline-none transition-[scale,background-color,box-shadow] duration-200 ease-ui focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink active:scale-[.975] motion-reduce:transition-none',
         abierta ? 'bg-arena shadow-none' : 'bg-surface shadow-card lg:hover:bg-arena',
@@ -367,7 +385,7 @@ function FilaAlumna({ r, abierta, hoy }: { r: RenglonAlumna; abierta: boolean; h
             <span className="truncate text-[0.875rem] text-muted-ink">
               {sena && <MarcaDeSena sena={sena} />}
               {sena && detalle && ' · '}
-              {detalle}
+              <span id={idDetalle}>{detalle}</span>
             </span>
           )}
           {barra !== null && <Barra pct={barra} abierta={abierta} className="mt-1.5" />}
@@ -430,7 +448,7 @@ function Vacio({ vacio }: { vacio: VacioDeLista }) {
     return (
       <Tropiezo
         icono={<Users aria-hidden />}
-        titulo="Aún no hay alumnas"
+        titulo="Todavía no hay alumnas"
         accion={alta && <Button variant="outline" onClick={() => abrir({ tipo: 'alta' })}>Alumna nueva</Button>}
       />
     );
@@ -446,7 +464,7 @@ function Vacio({ vacio }: { vacio: VacioDeLista }) {
   }
   return (
     <div className="flex flex-col gap-2 lg:w-[27.5rem] lg:max-w-full lg:self-center">
-      <Tropiezo icono={<Search aria-hidden />} titulo={`No encontramos a nadie con «${vacio.q}»`} texto="Prueba con su apellido o con su teléfono." className="px-2 pt-7 pb-3" />
+      <Tropiezo icono={<Search aria-hidden />} titulo={`No hay nadie con «${vacio.q}»`} texto="Prueba con su apellido o con su teléfono." className="px-2 pt-7 pb-3" />
       {alta && (
         <button
           type="button"

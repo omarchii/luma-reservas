@@ -38,8 +38,31 @@ test.describe('la lista · Gerencia', () => {
     await foto(page, info, enAlumnas({ q: Q }), 'lista-busqueda');
     // Como el dibujo de computadora: la abierta marcada junto a su ficha (la ficha la llena la 7).
     await foto(page, info, enAlumnas({ q: Q, alumna: d.ids.vencenPronto }), 'lista-con-ficha');
-    await foto(page, info, enAlumnas({ filtro: 'en_pausa', q: 'sinsena@listaprueba' }), 'lista-filtro-vacio');
+    // Al buscar se busca entre todas: el filtro se queda en la dirección y el botón no sale. «Nadie por aquí» (un filtro sin
+    // nadie) no se captura: la base de pruebas no tiene un filtro vacío fijo sin buscar; lo prueba Vitest.
+    await foto(page, info, enAlumnas({ filtro: 'en_pausa', q: Q }), 'lista-busqueda-con-filtro');
     await foto(page, info, enAlumnas({ q: 'zzz nadie' }), 'lista-sin-resultados');
     await foto(page, info, `${enAlumnas({ q: Q })}&fallar=lista`, 'lista-error');
+  });
+  // A 1024 con el menú abierto y la letra «Más grande» (la de cada cuenta: aquí solo se cambia en la página).
+  test('con la letra «Más grande»', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Solo a 1024');
+    const Q = ALUMNAS_E2E.lista.busqueda;
+    const d = datosAlumnas().lista;
+    const letra = async (p: Page) => {
+      await p.evaluate(() => document.documentElement.setAttribute('data-letra', 'mas-grande'));
+    };
+    for (const [ruta, nombre, antes] of [
+      [enAlumnas({ filtro: 'sin_venir' }), 'lista-sin-venir', letra],
+      [enAlumnas({ q: Q }), 'lista-busqueda', letra],
+      [enAlumnas({ q: Q, alumna: d.ids.vencenPronto }), 'lista-con-ficha', letra],
+    ] as const) {
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await visit(page, ruta);
+      await antes(page);
+      await sinReloj(page);
+      await quieta(page);
+      await fotoFija(page, `${SALIDA}/1024-mas-grande/${nombre}.png`, { fullPage: true });
+    }
   });
 });

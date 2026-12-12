@@ -27,8 +27,10 @@ export default async function AlumnasPage({ searchParams }: Props) {
   const dir = leerDireccionAlumnas(sp);
   const fallar = existeElMuestrario(process.env) ? sp.fallar : undefined;
   const caida = { ok: false as const, message: 'No pudimos cargar esto.' };
+  // Al buscar se busca entre todas (ELECCIONES-P2, 2026-12-11; p2-linea.js:83-86): el filtro se queda en la dirección y
+  // vuelve solo al borrar la búsqueda.
   const [lista, ficha] = await Promise.all([
-    fallar === 'lista' ? caida : listaAlumnasAction({ filtro: dir.filtro, q: dir.q }),
+    fallar === 'lista' ? caida : listaAlumnasAction({ filtro: dir.q ? 'todas' : dir.filtro, q: dir.q }),
     dir.alumna ? (fallar === 'ficha' ? caida : fichaAlumnaAction(dir.alumna)) : null,
   ]);
   // Una que no es de una alumna (o que no puede ver) deja solo la lista, como si la dirección no la trajera: sin `alumna`,

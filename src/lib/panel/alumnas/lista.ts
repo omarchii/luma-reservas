@@ -97,6 +97,15 @@ export function seguirLaDireccion(s: SeguirBusqueda, q: string): SeguirBusqueda 
   return i >= 0 ? { vista: q, mandadas: s.mandadas.slice(i + 1), texto: null } : { vista: q, mandadas: [], texto: q };
 }
 
+/**
+ * Ya sin cambios de dirección en camino (`yendo` en false), lo que la caja mandó y no regresó no va a regresar: si mandó
+ * «ana» y volvió a «an» antes del eco, la última que vio la dirección es la que vale y las mandadas se olvidan (si no,
+ * `ultima` se queda en «ana» y la caja ya no manda «an»). Devuelve el mismo objeto si no hay nada que limpiar.
+ */
+export function soltarLasMandadas(s: SeguirBusqueda, q: string, yendo: boolean): SeguirBusqueda {
+  return !yendo && s.mandadas.length > 0 ? { vista: q, mandadas: [] } : s;
+}
+
 /* La seña (ícono y palabra) no va aquí: es `senaDeAlumna` de la tarea 5 (`./sena`), la misma que pinta la ficha de la 7. */
 
 type DeLaAlumna = Pick<RenglonAlumna, 'sena' | 'quedan' | 'de' | 'vence'>;
@@ -144,16 +153,33 @@ export function proximaDeAlumna(p: RenglonAlumna['proxima'], hoy: string): strin
   return `${dayLabelShort(p.localDate)}, ${hora}`;
 }
 
-/** El antetítulo (`titulo(IDS.length + ' alumnas', …)`, p2-linea.js:79): con búsqueda la lista no sabe el total. */
-export function antetituloDeLista(cuentas: Record<Filtro, number> | null, q: string): string {
-  return !cuentas || q || cuentas.todas === 0 ? 'El estudio' : cuantasAlumnas(cuentas.todas);
+/**
+ * El total del estudio que se conoce: el de la lista sin búsqueda (`cuentas.todas`); con búsqueda las cuentas son de lo
+ * encontrado, así que se queda el último que se vio (la vista no se vuelve a montar al buscar). Sin uno visto, `null`.
+ */
+export function totalDelEstudio(anterior: number | null, cuentas: Record<Filtro, number> | null, q: string): number | null {
+  return cuentas && !q ? cuentas.todas : anterior;
 }
+
+/**
+ * El antetítulo (`titulo(IDS.length + ' alumnas', …)`, p2-linea.js:79): el total del estudio, también al buscar; «El
+ * estudio» si no se sabe o no hay nadie (y al cargar, con error o vacía, como el dibujo).
+ */
+export function antetituloDeLista(total: number | null): string {
+  return total ? cuantasAlumnas(total) : 'El estudio';
+}
+
+/** Arriba de lo encontrado (p2-linea.js:85): «2 alumnas con «re»». */
+export const encontradasCon = (n: number, q: string) => `${cuantasAlumnas(n)} con «${q}»`;
 
 export type VacioDeLista = { tipo: 'estudio' } | { tipo: 'busqueda'; q: string } | { tipo: 'filtro' };
 
-/** Qué vacío toca: nadie en el estudio, nadie con lo buscado, o nadie en el filtro (spec 7 y parte 2, 133). */
+/**
+ * Qué vacío toca: nadie con lo buscado (al buscar se busca entre todas: el servidor suelta el filtro, page.tsx), nadie en
+ * el estudio o nadie en el filtro (spec 7 y parte 2, 133).
+ */
 export function vacioDeLista(l: { cuentas: Record<Filtro, number>; alumnas: readonly unknown[] }, d: Pick<DireccionAlumnas, 'q'>): VacioDeLista | null {
   if (l.alumnas.length > 0) return null;
-  if (l.cuentas.todas === 0) return d.q ? { tipo: 'busqueda', q: d.q } : { tipo: 'estudio' };
-  return { tipo: 'filtro' };
+  if (d.q) return { tipo: 'busqueda', q: d.q };
+  return l.cuentas.todas === 0 ? { tipo: 'estudio' } : { tipo: 'filtro' };
 }

@@ -19,7 +19,9 @@ test.describe('Gerencia', () => {
     const L = ALUMNAS_E2E.lista;
     await visit(page, enAlumnas({ q: Q }));
     await expect(lista(page).getByRole('link')).toHaveCount(d.cuentas.todas);
-    await expect(botonFiltros(page)).toHaveAccessibleName(`Todas las alumnas, ${cuantas(d.cuentas.todas)}`);
+    // Al buscar no está el botón de filtros: arriba, cuántas con lo buscado; llegando ya con la búsqueda no se sabe el total.
+    await expect(botonFiltros(page)).toHaveCount(0);
+    await expect(lista(page).getByRole('heading', { name: `${cuantas(d.cuentas.todas)} con «${Q}»` })).toBeVisible();
     await expect(lista(page).getByText('El estudio', { exact: true })).toBeVisible();
     const senas: [string, string | null][] = [
       [L.soloMuestra, 'Solo su muestra'], [L.sinClases, 'Sin clases'], [L.vencenPronto, vence(d.venceEn)], [L.sinVenir, `Sin venir ${d.sinVenir} días`],
@@ -37,9 +39,9 @@ test.describe('Gerencia', () => {
   });
 
   test('el botón de filtros: los siete con cuántas, elegir uno, «Ver todas»; Atrás no los recorre', async ({ page }, info) => {
-    const d = datosAlumnas().lista;
+    // Sin búsqueda (al buscar el botón se esconde): las cuentas son de toda la base, así que se leen de las opciones.
     await visit(page, '/panel');
-    await visit(page, enAlumnas({ q: Q }));
+    await visit(page, enAlumnas({}));
     await botonFiltros(page).click();
     if (info.project.name === 'telefono') {
       await expect(page.getByRole('dialog').getByRole('heading', { name: '¿A quiénes quieres ver?' })).toBeVisible();
@@ -54,31 +56,40 @@ test.describe('Gerencia', () => {
     expect(nombres).toHaveLength(7);
     (Object.keys(NOMBRE) as (keyof typeof NOMBRE)[]).forEach((f, i) => {
       expect(nombres[i].startsWith(`${NOMBRE[f]}. `)).toBe(true);
-      expect(nombres[i].endsWith(`. ${cuantas(d.cuentas[f])}`)).toBe(true);
+      expect(nombres[i]).toMatch(/\. \d+ alumnas?$/);
     });
+    const deSinVenir = nombres[3].match(/\. (\d+ alumnas?)$/)![1];
     await opciones(page).getByRole('button', { name: /^Sin venir\./ }).click();
     await expect(page).toHaveURL(/filtro=sin_venir/);
-    await expect(page).toHaveURL(new RegExp(`q=${Q}`));
     await expect(opciones(page)).toBeHidden();
     await expect(lista(page)).toHaveAttribute('data-filtro', 'sin_venir');
-    await expect(botonFiltros(page)).toHaveAccessibleName(`Sin venir, ${cuantas(d.cuentas.sin_venir)}`);
-    await expect(lista(page).getByRole('link')).toHaveCount(d.cuentas.sin_venir);
+    await expect(botonFiltros(page)).toHaveAccessibleName(`Sin venir, ${deSinVenir}`);
+    await expect(lista(page).getByRole('link')).toHaveCount(Number(deSinVenir.split(' ')[0]));
     await lista(page).getByRole('button', { name: 'Ver todas' }).click();
     await expect(page).not.toHaveURL(/filtro=/);
-    await expect(page).toHaveURL(new RegExp(`q=${Q}`));
     await expect(lista(page)).toHaveAttribute('data-filtro', 'todas');
     // Filtros y búsqueda cambian cómo se ve la lista (replace): Atrás sale de Alumnas.
     await page.goBack();
     await expect(page).not.toHaveURL(/\/panel\/alumnas/);
   });
 
-  test('un filtro sin nadie: «Nadie por aquí» con «Ver todas»', async ({ page }) => {
-    // Solo `sinSena` tiene ese correo, y no está en pausa.
-    await visit(page, enAlumnas({ filtro: 'en_pausa', q: 'sinsena@listaprueba' }));
-    await expect(lista(page).getByText('Nadie por aquí')).toBeVisible();
-    await expect(lista(page).getByText('Ahora no hay ninguna alumna en este grupo.')).toBeVisible();
-    await expect(botonFiltros(page)).toHaveAccessibleName('En pausa, 0 alumnas');
-    await expect(lista(page).getByRole('button', { name: 'Ver todas' })).toBeVisible();
+  test('buscar suelta el filtro mientras se busca (entre todas, sin el botón) y al borrar vuelve; el antetítulo dice el total', async ({ page }) => {
+    const d = datosAlumnas().lista;
+    await visit(page, enAlumnas({ filtro: 'en_pausa' }));
+    const total = await lista(page).locator('header p').first().textContent();
+    expect(total).toMatch(/^\d+ alumnas?$/i);
+    const caja = lista(page).getByRole('searchbox', { name: 'Buscar a una alumna' });
+    await caja.fill(Q);
+    await expect(page).toHaveURL(new RegExp(`filtro=en_pausa&q=${Q}`));
+    await expect(lista(page).getByRole('heading', { name: `${cuantas(d.cuentas.todas)} con «${Q}»` })).toBeVisible();
+    await expect(lista(page).getByRole('link')).toHaveCount(d.cuentas.todas); // las siete, no solo la que está en pausa
+    await expect(botonFiltros(page)).toHaveCount(0);
+    await expect(lista(page).getByRole('button', { name: 'Ver todas' })).toHaveCount(0);
+    await expect(lista(page).locator('header p').first()).toHaveText(total!);
+    await caja.fill('');
+    await expect(page).not.toHaveURL(/q=/);
+    await expect(page).toHaveURL(/filtro=en_pausa/);
+    await expect(botonFiltros(page)).toHaveAccessibleName(/^En pausa, /);
   });
 
   test('buscar al escribir: la dirección cambia sola, sin Atrás; sin resultados lo dice y ofrece darla de alta', async ({ page }) => {
@@ -91,7 +102,7 @@ test.describe('Gerencia', () => {
     await expect(lista(page).getByRole('link')).toHaveCount(d.cuentas.todas);
     await caja.fill('zzz nadie');
     await expect(page).toHaveURL(/q=zzz/);
-    await expect(lista(page).getByRole('heading', { name: 'No encontramos a nadie con «zzz nadie»' })).toBeVisible();
+    await expect(lista(page).getByRole('heading', { name: 'No hay nadie con «zzz nadie»' })).toBeVisible();
     await expect(lista(page).getByText('Prueba con su apellido o con su teléfono.')).toBeVisible();
     await expect(lista(page).getByRole('button', { name: /^Es una alumna nueva/ })).toBeVisible();
     await caja.fill('');
