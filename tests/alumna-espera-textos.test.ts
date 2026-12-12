@@ -21,7 +21,6 @@ import {
   vozLlena,
   YA_TOMADO,
   YA_TOMADO_LISTA,
-  SALISTE,
   SALISTE_LISTO,
 } from '@/lib/alumna/espera-textos';
 
@@ -148,11 +147,10 @@ describe('los renglones', () => {
     expect(YA_TOMADO).toBe('Ya tomaste este lugar.');
     expect(YA_TOMADO_LISTA).toBe('Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.');
   });
-  // 4c, quinta página, grupo 5 (`h-av-lis-*`): al salir de la lista desde Mis clases, el aviso de «Listo». Con «No lo quiero»
-  // (sin dibujo) solo lo oye el lector, como antes.
+  // 4c, quinta página, grupo 5 (`h-av-lis-*`): al salir de la lista desde Mis clases, el aviso de «Listo». El mismo con
+  // «No lo quiero» de un lugar liberado (sexta página, grupo 11, `i-nlq-*`).
   it('salir de la lista en Mis clases', () => {
     expect(SALISTE_LISTO).toBe('Listo: saliste de la lista.');
-    expect(SALISTE).toBe('Saliste de la lista.');
   });
   it('una frase por renglón', () => {
     expect(frases('Ese lugar pasó a quien seguía en la lista. No se usó ninguna clase de tu paquete.')).toEqual(['Ese lugar pasó a quien seguía en la lista.', 'No se usó ninguna clase de tu paquete.']);

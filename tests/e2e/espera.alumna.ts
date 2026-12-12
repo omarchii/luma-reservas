@@ -1444,7 +1444,7 @@ for (const [proyecto, ancho] of ANCHOS) {
   });
 
   // A6 con «No lo quiero» del boleto de Mis clases: la misma Yara de arriba, con el lugar que le queda (o el primero, si
-  // esta prueba corre sola). Sin filas que esperan, el foco va al título de la página y se anuncia «Saliste de la lista.».
+  // esta prueba corre sola). Sin filas que esperan, el foco va al título de la página y sale «Listo: saliste de la lista.».
   test.describe(`Se liberó tu lugar: «No lo quiero» en Mis clases (${ancho})`, () => {
     test.describe.configure({ retries: 0 });
     test.use({ storageState: sesionYa('yendo', ancho) });
@@ -1471,9 +1471,12 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(no).toHaveCount(antes - 1);
       await expect(page.getByRole('heading', { name: 'Lista de espera' })).toHaveCount(0);
       await expect(page.locator('#mis-clases-t')).toBeFocused();
-      // Con «No lo quiero» (sin dibujo de aviso) solo lo oye el lector, como antes.
-      await expect(page.getByRole('status').filter({ hasText: 'Saliste de la lista.' })).toHaveCount(1);
-      await expect(page.locator('[data-aviso]')).toHaveCount(0);
+      // Grupo 11 de la sexta página de la 4c (`i-nlq-*`): el boleto se va y sale el mismo aviso de «Salir de la lista»,
+      // en su región viva; ya no hay otro anuncio aparte.
+      const listo = page.locator('[data-aviso]');
+      await expect(listo).toHaveText('Listo: saliste de la lista.');
+      await expect(page.getByRole('status').filter({ has: listo })).toHaveCount(1);
+      await expect(page.getByRole('status').filter({ hasText: /^Saliste de la lista\.$/ })).toHaveCount(0);
       await page.unroute('**/*');
     });
   });

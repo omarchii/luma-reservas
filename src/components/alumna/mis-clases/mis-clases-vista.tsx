@@ -10,7 +10,7 @@ import { aButton } from '@/components/alumna/button';
 import { CabeceraCel } from '@/components/alumna/cabecera-cel';
 import { ET } from '@/components/alumna/et';
 import { ListaEsperaCelular, ListaEsperaComputadora, OfertasMisClases, enfocarTrasSalir } from '@/components/alumna/espera/mis-clases';
-import { SALISTE, SALISTE_LISTO } from '@/lib/alumna/espera-textos';
+import { SALISTE_LISTO } from '@/lib/alumna/espera-textos';
 import { AppColumns } from '@/components/alumna/shell';
 import type { CoachView } from '@/lib/alumna/horario';
 import type { MiClase, MisClases } from '@/lib/alumna/mis-clases';
@@ -46,16 +46,10 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
   // A6: salió bien de la lista de espera y el foco va al título de la lista o de la página. La página nueva puede llegar
   // justo antes o justo después: se enfoca al anunciar y otra vez si la lista cambia en el segundo siguiente (si el
   // renglón que se fue era el último, el título de la lista ya no existe). Desde una fila de la lista (4c, quinta página,
-  // grupo 5, `h-av-lis-*`) sale el aviso de «Listo», que también lo dice el lector; con «No lo quiero» de un lugar
-  // liberado, que no tiene dibujo, solo lo oye el lector, como antes.
+  // grupo 5, `h-av-lis-*`) y con «No lo quiero» de un lugar liberado (sexta página, grupo 11, `i-nlq-*`) sale el aviso
+  // de «Listo», que también lo dice el lector.
   const [salida, setSalida] = useState(0);
-  const [anuncio, setAnuncio] = useState(0);
   const enfocar = useRef(false);
-  const salio = () => {
-    enfocar.current = true;
-    setSalida((n) => n + 1);
-    setAnuncio((n) => n + 1);
-  };
   const salioDeLista = () => {
     enfocar.current = true;
     setSalida((n) => n + 1);
@@ -154,7 +148,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
         </header>
 
         {/* 2e-espera: su lugar liberado, arriba de todo (antes de «Tu próxima clase» o de los boletos, G14). */}
-        <OfertasMisClases filas={mis.espera} coachDe={coachDe} today={today} ahora={mis.ahora} onAviso={(t) => avisar(t)} onSalio={salio} />
+        <OfertasMisClases filas={mis.espera} coachDe={coachDe} today={today} ahora={mis.ahora} onAviso={(t) => avisar(t)} onSalio={salioDeLista} />
 
         {/* Celular (`.mis-g`): 16 px entre tarjetas. */}
         <div className="flex flex-col gap-4 lg:hidden">
@@ -201,9 +195,6 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
           onHecho={(t, cel) => avisar(t, cel)}
         />
       ) : null}
-      <p role="status" className="sr-only">
-        {anuncio > 0 ? <span key={anuncio}>{SALISTE}</span> : null}
-      </p>
     </>
   );
 }
