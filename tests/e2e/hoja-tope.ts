@@ -10,6 +10,8 @@ import { expect, type Locator } from '@playwright/test';
 export async function ruedaSoloElCuerpo(hoja: Locator, { cuanto = 16 }: { cuanto?: number } = {}) {
   const page = hoja.page();
   const alto = page.viewportSize()!.height;
+  // Ya en su lugar: que termine de subir (su transición de 500 ms).
+  await hoja.evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished.catch(() => undefined))));
   const h = (await hoja.boundingBox())!;
   expect(h.height, 'la hoja llega a su tope').toBeGreaterThan(alto * 0.85 - 1);
   expect(h.height).toBeLessThanOrEqual(alto * 0.85 + 0.5);
