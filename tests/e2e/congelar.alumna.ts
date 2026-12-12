@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { ANCHOS, NUNCA, aireDelError, auth2d, avisoArriba, datos17, esComputadora, letraGrande, palabrasPartidas, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ANCHOS, NUNCA, aireDelError, auth2d, avisoArriba, datos17, esComputadora, letraGrande, migasComoElDibujo, palabrasPartidas, revisarAccesibilidad, visit } from './alumna-helpers';
 
 // Congela tu paquete (2d, tarea 16). `congela-cel` y `congela-compu` (scripts/e2e-prepare.ts): paquete de 8 y una clase el
 // día `desde`. Piden la pausa, la mandan y la retiran: al terminar quedan como empezaron. `congela-pausa` (los dos anchos,
@@ -30,14 +30,8 @@ const resumenVivoSeVe = (page: Page) =>
     return !!vivo && vivo.getClientRects().length > 0;
   });
 
-/** Computadora: «Mis clases · Congelar» con la liga de 14 en 500, como las migas de las hijas de Cuenta (`b-cong-1280`). */
-async function migaDeCongelar(page: Page) {
-  const miga = page.getByRole('main').getByRole('link', { name: 'Mis clases', exact: true }).filter({ visible: true });
-  await expect(miga).toHaveCount(1);
-  await expect(miga).toHaveCSS('font-size', '14px');
-  await expect(miga).toHaveCSS('font-weight', '500');
-  await expect(miga).toHaveCSS('line-height', '21px');
-}
+/** Computadora: «Mis clases · Congelar» con la liga de 14 en 500 y el «·» en la línea del resto, como las migas de las hijas de Cuenta (`b-con-1280`). */
+const migaDeCongelar = (page: Page) => migasComoElDibujo(page, 'Mis clases');
 
 /** La caja en la página, no en la ventana (`boundingBox`): no cambia si hubo que bajar para tocar algo. */
 async function enPagina(page: Page, l: Locator) {

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { ANCHOS, aireDelError, auth2d, avisoArriba, datos17, esComputadora, reservasDe, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ANCHOS, aireDelError, auth2d, avisoArriba, datos17, esComputadora, lugarDelAviso, reservasDe, revisarAccesibilidad, visit } from './alumna-helpers';
 
 // Mis clases (2d, tarea 12). Cada ancho tiene su alumna (`misclases-cel`, `misclases-compu`; scripts/e2e-prepare.ts):
 // paquete de 12, dos clases a más de 6 horas el mismo día y una que empieza en unas 3 horas (su próxima). El archivo se
@@ -203,6 +203,14 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page.getByRole('status').filter({ has: aviso })).toHaveCount(1);
       await expect(aviso).toHaveText(listo, { useInnerText: true });
       await avisoArriba(page);
+      // 1.13 de Fable (tanda 3): con el texto corto a 390, la tarjeta mide lo que la del dibujo (`e-av-mis-390-palomita`):
+      // 195.4 (14 + 20 de la palomita + 10 + 135.4 del texto + 16). En las fotos se ve 2 px más ancha porque el dibujo la
+      // centra con `translate` (orillas a medio píxel) y la app con el renglón (orillas en píxel entero).
+      // Su paquete es de 12 (no Ilimitado): en celular, siempre el corto.
+      if (!esComputadora(page)) {
+        await expect(aviso).toHaveText('Cancelaste tu clase.\nRegresó a tu paquete.', { useInnerText: true });
+        expect((await lugarDelAviso(page)).ancho).toBe(195);
+      }
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(page).toHaveURL(/\/mis-clases$/);
       if (esComputadora(page)) await expect(page.getByRole('link', { name: /^Cancelar tu clase del? / })).toHaveCount(antes - 1);

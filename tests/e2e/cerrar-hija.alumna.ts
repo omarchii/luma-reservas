@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { ALUMNA, auth2d, esComputadora, sesionAvisos, visit } from './alumna-helpers';
+import { ALUMNA, auth2d, esComputadora, migasComoElDibujo, sesionAvisos, visit } from './alumna-helpers';
 
 // D-32 (2026-12-06): las páginas principales llevan la campana; una página hija que es una vuelta hacia atrás lleva una
 // ✕ en el lugar y del tamaño de la campana, que regresa a su madre y es la única salida (sin el círculo de «Regresar»).
@@ -115,6 +115,18 @@ test.describe('las hijas de Tu cuenta', () => {
       expect((await caja(etiqueta)).y).toBe(84);
     }
   });
+
+  test('computadora: «Cuenta · …» como el dibujo, con el «·» y la etiqueta en la línea de la liga', async ({ page }) => {
+    test.skip(!esComputadora(page), 'Las migas son de computadora');
+    for (const ancho of [1280, 1440]) {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      for (const ruta of ['/cuenta/escribenos', '/cuenta/datos', '/cuenta/politicas', '/cuenta/avisos']) {
+        await visit(page, ruta);
+        await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+        await test.step(`${ruta} a ${ancho}`, () => migasComoElDibujo(page, 'Cuenta'));
+      }
+    }
+  });
 });
 
 test.describe('las hijas de Mis clases', () => {
@@ -150,6 +162,18 @@ test.describe('las hijas de Mis clases', () => {
     await visit(page, '/congelar');
     await expect(campana(page)).toHaveCount(1);
     if (!pc) await expect(page.getByRole('link', { name: 'Regresar a Mis clases' })).toBeVisible();
+  });
+
+  test('computadora: «Mis clases · Tu camino» y «Tu camino · Todas mis clases» como el dibujo (`e-x-cam-*`)', async ({ page }) => {
+    test.skip(!esComputadora(page), 'Las migas son de computadora');
+    for (const ancho of [1280, 1440]) {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      for (const [ruta, liga] of [['/mis-clases/camino', 'Mis clases'], ['/mis-clases/camino/lista', 'Tu camino']]) {
+        await visit(page, ruta);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        await test.step(`${ruta} a ${ancho}`, () => migasComoElDibujo(page, liga));
+      }
+    }
   });
 });
 
