@@ -260,3 +260,39 @@ export async function guardarLlegada<T>(
   if (r.message === GENERIC_ERROR) return { vuelta: { tipo: 'sin-respuesta', mensaje: r.message }, campo: null };
   return { vuelta: { tipo: 'error', mensaje: r.message }, campo };
 }
+
+/*
+ * «Vender y reservar» (tarea 14; bloque 6, `vender6`): a una alumna que ya existe y no le quedan clases se le vende un
+ * paquete y se le reserva, en una sola llamada (`recibirAlumnaAction`, una transacción: las dos cosas o ninguna). Nunca es
+ * una llegada (`llegada: false`: el servidor le avisa). La llave lleva a la alumna y a la clase; los ids, por persona dentro
+ * de la apertura (`Apertura`, como la 9 y la 13), aunque esta entrada se monta para una sola alumna.
+ */
+export const llaveVenderYReservar = (studentId: string, classId: string) => `vender-y-reservar:${studentId}:${classId}`;
+
+/**
+ * Guarda la venta y la reserva con las reglas de las cuatro hojas que venden (`guardarVenta`, tarea 4): queda pendiente antes
+ * de mandar; sin respuesta (o con `GENERIC_ERROR`) sigue pendiente, y la siguiente apertura para ella en esa clase manda el
+ * mismo `ventaId`; con `VENTA_REPETIDA`, `ya-quedo`. Si el pago no cuadra, `null`: nada sale.
+ */
+export async function guardarVenderYReservar<T>(
+  pedido: { classId: string; reformerId: string; studentId: string },
+  apertura: Apertura<IdsLlegada>,
+  conPaquete: { p: PaqueteParaVender; estado: EstadoPago },
+  mandar: (x: LlegadaAMandar) => Promise<RespuestaConCampo<T>>,
+): Promise<Vuelta<T> | null> {
+  const pago = pagoParaEnviar(conPaquete.estado, conPaquete.p.priceCents);
+  if (!pago) return null;
+  const llave = llaveVenderYReservar(pedido.studentId, pedido.classId);
+  const ids = idsDeLaLlave(apertura, llave);
+  apertura.usados.set(llave, ids);
+  const x: LlegadaAMandar = {
+    classId: pedido.classId,
+    reformerId: pedido.reformerId,
+    alumna: { tipo: 'existe', studentId: pedido.studentId },
+    paquete: armarPaquete(conPaquete.p, ids.ventaId, pago),
+    llegada: false,
+  };
+  const vuelta = await guardarVenta<T>(llave, ids, () => mandar(x));
+  if (vuelta.tipo === 'bien' || vuelta.tipo === 'ya-quedo') soltarLasDeLaApertura(apertura);
+  return vuelta;
+}

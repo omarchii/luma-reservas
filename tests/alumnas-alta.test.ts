@@ -7,7 +7,7 @@ import { PRECIO_CAMBIO, VENTA_REPETIDA, paqueteSchema } from '@/lib/equipo/venta
 import { GENERIC_ERROR } from '@/lib/messages';
 import {
   ALTA_YA_QUEDO, altaParaMandar, campoDelError, cerroLaReserva, correoEsDe, DATOS_VACIOS, datosCompletos, datosParaEnviar, esAltaRepetida, esLlegada, guardarAlta, idsAlGuardar,
-  guardarLlegada, llaveAlta, llaveLlegada, nuevaApertura, pasosDeAlta, pasosDeLlegada, puntitos, sigueSinMuestra, sinClasesPorSena, sinLaMuestra, textoListoAlta,
+  guardarLlegada, guardarVenderYReservar, llaveAlta, llaveLlegada, llaveVenderYReservar, nuevaApertura, pasosDeAlta, pasosDeLlegada, puntitos, sigueSinMuestra, sinClasesPorSena, sinLaMuestra, textoListoAlta,
 } from '@/lib/panel/alumnas/alta';
 import { PAGO_VACIO, escribirMonto, tocarForma } from '@/lib/panel/alumnas/pago';
 import { guardarPendiente, pendienteDe, soltarPendiente } from '@/lib/panel/alumnas/pendientes';
@@ -463,5 +463,105 @@ describe('guardar una llegada: la hora, la venta pendiente por persona y cada re
   it('el precio cambió: pide volver a leer los paquetes', async () => {
     const r = await guardarLlegada({ clase: abierta, reformerId: 'rf4', quien: ANA }, apL(), conDoce, async () => ({ ok: false, message: PRECIO_CAMBIO }), despues);
     expect(r?.vuelta).toEqual({ tipo: 'releer', mensaje: PRECIO_CAMBIO });
+  });
+});
+
+describe('vender y reservar (tarea 14): las dos cosas o ninguna, la venta pendiente de ella en esa clase y cada respuesta', () => {
+  const REGINA = { classId: 'k1', reformerId: 'rf4', studentId: 'rc' };
+  const L_REGINA = llaveVenderYReservar('rc', 'k1');
+  const L_OTRA_CLASE = llaveVenderYReservar('rc', 'k2');
+  const V1 = '00000000-0000-4000-8000-0000000000d1';
+  const apV = () => {
+    let n = 1;
+    return nuevaApertura({ ventaId: V1 }, () => (n++, { ventaId: `v-${n}` }));
+  };
+  const conDoce = { p: DOCE, estado: efectivo };
+  const recibida = vi.fn(async () => ({ ok: true as const, data: { reformerNumber: 4 } }));
+  type Mando = { classId: string; reformerId: string; alumna: unknown; paquete?: { ventaId: string }; llegada: boolean };
+  const mandado = (f: { mock: { calls: unknown[][] } }, i = 0) => f.mock.calls[i][0] as Mando;
+  afterEach(() => {
+    for (const l of [L_REGINA, L_OTRA_CLASE, llaveVenderYReservar('bea', 'k1')]) soltarPendiente(l);
+    recibida.mockClear();
+  });
+
+  it('la llave lleva a la alumna y la clase', () => {
+    expect(L_REGINA).toBe('vender-y-reservar:rc:k1');
+  });
+  it('si el pago no cuadra no se manda nada ni queda pendiente', async () => {
+    const mandar = vi.fn();
+    expect(await guardarVenderYReservar(REGINA, apV(), { p: DOCE, estado: PAGO_VACIO }, mandar)).toBeNull();
+    expect(mandar).not.toHaveBeenCalled();
+    expect(pendienteDe(L_REGINA)).toBeNull();
+  });
+  it('manda una sola llamada: la clase, el lugar, ella y el paquete con el `ventaId` de la apertura; nunca es llegada (le avisamos)', async () => {
+    const r = await guardarVenderYReservar(REGINA, apV(), conDoce, recibida);
+    expect(recibida).toHaveBeenCalledTimes(1);
+    const m = mandado(recibida);
+    expect(m).toEqual({
+      classId: 'k1', reformerId: 'rf4', alumna: { tipo: 'existe', studentId: 'rc' }, llegada: false,
+      paquete: { ventaId: V1, typeKey: '12', vio: { clases: 12, vigenciaDias: 30 }, pago: { cortesia: false, precioVisto: 210000, pagos: [{ method: 'efectivo', amountCents: 210000 }] } },
+    });
+    expect(paqueteSchema.safeParse(m.paquete).success).toBe(true);
+    expect(r).toEqual({ tipo: 'bien', data: { reformerNumber: 4 } });
+    expect(pendienteDe(L_REGINA)).toBeNull();
+  });
+  it('un «ya empezó» no se vuelve a mandar como llegada (aquí no se recibe a nadie)', async () => {
+    const mandar = vi.fn(async () => ({ ok: false as const, message: 'Esta clase ya empezó.' }));
+    expect(await guardarVenderYReservar(REGINA, apV(), conDoce, mandar)).toEqual({ tipo: 'error', mensaje: 'Esta clase ya empezó.' });
+    expect(mandar).toHaveBeenCalledTimes(1);
+  });
+  it('queda pendiente ANTES de mandar, con su llave y el id nacido al abrir', async () => {
+    let enCamino: unknown = 'sin leer';
+    await guardarVenderYReservar(REGINA, apV(), conDoce, async () => {
+      enCamino = pendienteDe(L_REGINA);
+      return { ok: true, data: { reformerNumber: 4 } };
+    });
+    expect(enCamino).toEqual({ ventaId: V1 });
+  });
+  it('sin respuesta: sigue pendiente; la siguiente apertura para ella en esa clase manda el MISMO `ventaId`; en otra clase, otro', async () => {
+    expect(await guardarVenderYReservar(REGINA, apV(), conDoce, sinRed)).toEqual({ tipo: 'sin-respuesta' });
+    expect(pendienteDe(L_REGINA)).toEqual({ ventaId: V1 });
+    await guardarVenderYReservar(REGINA, nuevaApertura({ ventaId: 'v-otra' }, () => ({ ventaId: 'x' })), conDoce, recibida);
+    expect(mandado(recibida).paquete?.ventaId).toBe(V1);
+    expect(pendienteDe(L_REGINA)).toBeNull(); // quedó: se suelta
+    await guardarVenderYReservar({ ...REGINA, classId: 'k2' }, nuevaApertura({ ventaId: 'v-k2' }, () => ({ ventaId: 'x' })), conDoce, recibida);
+    expect(mandado(recibida, 1).paquete?.ventaId).toBe('v-k2');
+  });
+  it('en los reintentos de la misma apertura, el mismo `ventaId` (doble toque o red caída dan la primera venta)', async () => {
+    const a = apV();
+    await guardarVenderYReservar(REGINA, a, conDoce, sinRed);
+    const mandar = vi.fn(async () => ({ ok: false as const, message: 'Alguien acaba de tomar ese lugar. Elige otro.' }));
+    await guardarVenderYReservar({ ...REGINA, reformerId: 'rf5' }, a, conDoce, mandar);
+    await guardarVenderYReservar({ ...REGINA, reformerId: 'rf2' }, a, conDoce, recibida);
+    expect([mandado(mandar).paquete?.ventaId, mandado(recibida).paquete?.ventaId]).toEqual([V1, V1]);
+  });
+  it('otra alumna en la misma apertura nunca hereda la venta en duda de la anterior', async () => {
+    const a = apV();
+    await guardarVenderYReservar(REGINA, a, conDoce, sinRed);
+    await guardarVenderYReservar({ ...REGINA, studentId: 'bea' }, a, conDoce, recibida);
+    expect(mandado(recibida).paquete?.ventaId).not.toBe(V1);
+  });
+  it('`GENERIC_ERROR` cuenta como sin respuesta: sigue pendiente', async () => {
+    expect(await guardarVenderYReservar(REGINA, apV(), conDoce, async () => ({ ok: false as const, message: GENERIC_ERROR }))).toEqual({ tipo: 'sin-respuesta', mensaje: GENERIC_ERROR });
+    expect(pendienteDe(L_REGINA)).toEqual({ ventaId: V1 });
+  });
+  it('`VENTA_REPETIDA`: ya había quedado; se suelta y la hoja no enseña el texto del servidor', async () => {
+    guardarPendiente(L_REGINA, { ventaId: V1 });
+    expect(await guardarVenderYReservar(REGINA, apV(), conDoce, async () => ({ ok: false as const, message: VENTA_REPETIDA }))).toEqual({ tipo: 'ya-quedo' });
+    expect(pendienteDe(L_REGINA)).toBeNull();
+  });
+  it('un error (el lugar ganado, la clase llena) se suelta: no quedó nada (una transacción)', async () => {
+    for (const message of ['Alguien acaba de tomar ese lugar. Elige otro.', 'Esta clase está llena.']) {
+      expect(await guardarVenderYReservar(REGINA, apV(), conDoce, async () => ({ ok: false as const, message }))).toEqual({ tipo: 'error', mensaje: message });
+      expect(pendienteDe(L_REGINA)).toBeNull();
+    }
+  });
+  it('el precio cambió: pide volver a leer los paquetes', async () => {
+    expect(await guardarVenderYReservar(REGINA, apV(), conDoce, async () => ({ ok: false as const, message: PRECIO_CAMBIO }))).toEqual({ tipo: 'releer', mensaje: PRECIO_CAMBIO });
+  });
+  it('la cortesía se manda sin formas y con el precio visto', async () => {
+    await guardarVenderYReservar(REGINA, apV(), { p: DOCE, estado: { ...PAGO_VACIO, cortesia: true } }, recibida);
+    expect(mandado(recibida).paquete).toMatchObject({ pago: { cortesia: true } });
+    expect(paqueteSchema.safeParse(mandado(recibida).paquete).success).toBe(true);
   });
 });
