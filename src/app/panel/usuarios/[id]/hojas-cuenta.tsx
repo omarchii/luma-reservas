@@ -47,6 +47,19 @@ function Apoyo({ children }: { children: ReactNode }) {
 export const SIN_ICONO_FICHA = '[&_[data-icono]]:hidden';
 
 /**
+ * La ficha en celular y tableta (la hoja de la persona): rueda solo la lista y lo demás se queda a la vista. La lista toma el
+ * alto que deja el tope de la hoja (85 % en celular, 86 % en tableta) y no una resta fija, así llega justo al tope con el título
+ * en uno o en dos renglones y con o sin el renglón de la solicitud (Fable, sesión 4: 708 contra 717 del dibujo a 390). Lo que
+ * se desplaza en la `Sheet` deja de rodar y se vuelve columna; los dos cuerpos (el de la persona y el del paso) se encogen y,
+ * del paso, solo la lista. En computadora, como antes (la lista larga ahí está apartada para Fable).
+ */
+export const RUEDA_SOLO_LA_LISTA_FICHA = [
+  'max-lg:[&_[data-desplaza]]:flex max-lg:[&_[data-desplaza]]:flex-col max-lg:[&_[data-desplaza]]:overflow-hidden',
+  'max-lg:[&_[data-desplaza]>div]:min-h-0 max-lg:[&_[data-desplaza]>div>div]:min-h-0',
+  'max-lg:[&_[data-desplaza]>div>div>:not([data-lista])]:shrink-0 max-lg:[&_[data-desplaza]_[data-lista]]:min-h-0',
+].join(' ');
+
+/**
  * Un paso de la cuenta: en celular cambia la hoja de la persona (título, ícono y cuerpo); en computadora abre la suya. `className`: la de la hoja.
  * La ficha pasa su ícono pero lo esconde (`SIN_ICONO_FICHA`).
  */
@@ -257,18 +270,15 @@ export function PasoFicha({ cuenta, pc, alCerrar, alGuardar, fichas, solicitudAb
       className={SIN_ICONO_FICHA}
       cuerpo={{
         children: (
+          // En celular y tableta su alto lo da la hoja de la persona (`RUEDA_SOLO_LA_LISTA_FICHA`, por `data-lista`). Un grupo de
+          // radios y no un `fieldset`: Chrome no recorta un `fieldset` (ni lo de adentro) al alto que le da la columna.
           // `-m-1 p-1`: el anillo del foco y el borde de la elegida no se cortan al rodar.
-          <fieldset
-            className={cn(
-              '-m-1 flex flex-col gap-2.5 overflow-y-auto overscroll-contain p-1 lg:overflow-visible',
-              // Sin el ícono de arriba (56 y sus 12) lo demás de la hoja mide unos 4.25rem menos que antes: con muchas fichas
-              // llega a 85 % en celular (14.75rem) y a 86 % en tableta (10.75rem); el renglón de la solicitud, 4.5rem más.
-              seRetira
-                ? 'max-ventana:max-h-[max(10rem,calc(85dvh-19.25rem))] ventana:max-lg:max-h-[max(10rem,calc(86dvh-15.25rem))]'
-                : 'max-ventana:max-h-[max(10rem,calc(85dvh-14.75rem))] ventana:max-lg:max-h-[max(10rem,calc(86dvh-10.75rem))]',
-            )}
+          <div
+            role="radiogroup"
+            aria-label="¿Cuál es su ficha en el equipo?"
+            data-lista=""
+            className="-m-1 flex flex-col gap-2.5 overflow-y-auto overscroll-contain p-1 *:shrink-0 lg:overflow-visible"
           >
-            <legend className="sr-only">¿Cuál es su ficha en el equipo?</legend>
             {opciones.map((f) => (
               <label
                 key={f.id || 'ninguna'}
@@ -292,7 +302,7 @@ export function PasoFicha({ cuenta, pc, alCerrar, alGuardar, fichas, solicitudAb
                 <span className="min-w-0 wrap-anywhere">{f.nombre}</span>
               </label>
             ))}
-          </fieldset>
+          </div>
         ),
         apoyo: seRetira
           ? [
