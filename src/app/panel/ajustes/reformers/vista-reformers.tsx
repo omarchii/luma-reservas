@@ -106,7 +106,9 @@ export function VistaReformers({ vista: deLaPagina }: { vista: ReformersVista })
       <section aria-label="Cada reformer" className={cn(TARJETA, 'px-5 py-2 lg:px-6 lg:py-2.5')} style={orden(2)}>
         <ul className="divide-y divide-line">
           {vista.reformers.map((r) => (
-            <li key={r.id} data-reformer={r.number} className="group/fila relative py-2">
+            // 64 de paso con la línea adentro (.b3-r{min-height:64px;padding:8px 0}, p3-linea.css): la línea de arriba se come
+            // un píxel del aire de arriba; el primero, sin línea, lleva sus 8.
+            <li key={r.id} data-reformer={r.number} className="group/fila relative pt-[7px] pb-2 first:pt-2">
               <span aria-hidden className={cn(PINTA, '[@media(hover:hover)]:group-has-[[data-donde]:hover]/fila:opacity-100')} />
               <div className="relative flex items-center gap-3">
                 <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-arena font-heading text-base">
