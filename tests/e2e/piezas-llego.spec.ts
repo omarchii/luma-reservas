@@ -103,6 +103,34 @@ test('ya es alumna y no tiene clases: salta sus datos y va al paquete', async ({
   await expect(page.getByRole('searchbox', { name: '¿Para quién?' })).toBeVisible();
 });
 
+test('al cambiar de alumna, cómo paga vuelve a empezar vacío (lo de la anterior no pasa a la siguiente)', async ({ page }, info) => {
+  const d = datosAlumnas();
+  await abrir(page);
+  await buscar(page, d.sinClases.nombre);
+  await elegirA(page, d.sinClases.nombre);
+  await page.getByRole('button', { name: 'Seguir: su lugar' }).click();
+  await libre(page).click();
+  await page.getByRole('button', { name: 'Seguir: cómo paga' }).click();
+  await forma(page, 'Efectivo').click();
+  await expect(forma(page, 'Efectivo')).toHaveAttribute('aria-pressed', 'true');
+  // Regresar hasta buscar a otra: del pago al lugar, al paquete y a buscar.
+  await page.getByRole('button', { name: 'Regresar' }).click();
+  await expect(page.getByRole('dialog', { name: '¿En qué lugar?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Regresar' }).click();
+  await expect(page.getByRole('dialog', { name: '¿Con qué entra?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Regresar' }).click();
+  await buscar(page, 'Zzyzx Nadie');
+  await page.getByRole('button', { name: /Es una alumna nueva/ }).click();
+  await escribirNueva(page, `llego-cambia-${info.project.name}-${Date.now()}@prueba.mx`);
+  await page.getByRole('button', { name: 'Seguir: su paquete' }).click();
+  await page.getByRole('button', { name: 'Seguir: su lugar' }).click();
+  await libre(page).click();
+  await page.getByRole('button', { name: 'Seguir: cómo paga' }).click();
+  await expect(page.getByRole('dialog', { name: '¿Cómo paga Marisol?' })).toBeVisible();
+  await expect(forma(page, 'Efectivo')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('button', { name: 'Elige cómo paga' })).toBeDisabled();
+});
+
 test.describe('Recepción', () => {
   test.use({ storageState: RECEPCION });
   test('no ve la cortesía', async ({ page }) => {

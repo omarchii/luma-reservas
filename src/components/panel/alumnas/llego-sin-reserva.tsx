@@ -167,9 +167,11 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
     setError(null);
     setPaso(a);
   };
+  // Al cambiar de persona, cómo paga vuelve al de siempre: lo escrito para una no pasa a la siguiente (revisión de la 13).
   const otraAlumna = () => {
     setQuien(null);
     setLugar(null);
+    setEstado(PAGO_VACIO);
     ir('buscar');
   };
   // Al salir del paso del paquete, lo elegido se fija, también el recomendado que nadie tocó (I1).
@@ -192,6 +194,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
       const sinClases = !!(f?.ok && sinClasesPorSena(f.data.sena));
       setQuien({ tipo: 'existe', alumna: a, sinClases });
       setKey(null);
+      setEstado(PAGO_VACIO);
       setSinMuestra(false);
       setLugar(null);
       ir(sinClases ? 'paquete' : 'lugar');
@@ -200,6 +203,7 @@ export function PasosLlegada({ clase: inicial, cerrar, alTerminar, paraVender }:
   const nueva = () => {
     setQuien({ tipo: 'nueva' });
     setKey(null);
+    setEstado(PAGO_VACIO);
     setLugar(null);
     ir('datos');
   };
