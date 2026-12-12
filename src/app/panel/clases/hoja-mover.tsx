@@ -60,6 +60,18 @@ export function HojaMover(props: PropsDeHoja<'mover' | 'coach'>) {
 const DEJARLA_AHI = 'No, dejarla donde está';
 const DEJARLA_ASI = 'No, dejarla como está';
 
+/** El rótulo del día en la tarjeta de mover (`.b1-cam em`, p1-linea.css:100; interlineado 1.4 del panel, panel.css:3). */
+const ROTULO_DEL_DIA = 'text-[0.75rem] leading-[1.4] font-semibold tracking-[.14em] uppercase not-italic';
+
+/**
+ * La hora de hoy en la tarjeta de mover: a 30 y entera sin hora nueva; a 24 y tachada con hora nueva (p8-clases.css:67,
+ * p1-linea.css:101-103). `leading-none` va después del tamaño: twMerge lo quita si el tamaño viene detrás, y la columna
+ * crecía (la tarjeta medía ~100 en vez de 88 y brincaba al elegir).
+ */
+export function claseHoraDeHoy(conNueva: boolean) {
+  return cn('font-heading font-normal whitespace-nowrap', conNueva ? 'text-[1.5rem] line-through decoration-[1.5px]' : 'text-[1.875rem]', 'leading-none');
+}
+
 type Hoja = PropsDeHoja<'mover' | 'coach'>;
 
 /** Lo de atrás, viejo también si lo que se leyó al abrir no es lo que la pantalla enseña o el servidor dijo por qué no se puede. */
@@ -305,12 +317,12 @@ export function ElegirHora({ clase: c, delDia, sinCuenta, cierraMinutos, ahora, 
             transition={{ duration: quieta ? 0 : 0.3, ease: CURVA_UI }}
             className="flex min-w-0 flex-col items-center gap-1.5"
           >
-            <em className="text-[0.75rem] leading-[1.2] font-semibold tracking-[.14em] uppercase not-italic">{dia}</em>
-            <b className={cn('font-heading leading-none font-normal whitespace-nowrap', hora ? 'text-[1.5rem] line-through decoration-[1.5px]' : 'text-[1.875rem]')}>{timeLabel(c.time)}</b>
+            <em className={ROTULO_DEL_DIA}>{dia}</em>
+            <b className={claseHoraDeHoy(hora !== null)}>{timeLabel(c.time)}</b>
           </motion.span>
           <ArrowRight className="size-6 shrink-0 text-em" strokeWidth={1.6} />
           <span className="flex min-w-0 flex-col items-center gap-1.5">
-            <em className="text-[0.75rem] leading-[1.2] font-semibold tracking-[.14em] uppercase not-italic">{dia}</em>
+            <em className={ROTULO_DEL_DIA}>{dia}</em>
             {hora ? (
               // Entra con un pulso (b5x-pop desde el 50 % 60 %, p8-clases.css:73).
               <motion.b

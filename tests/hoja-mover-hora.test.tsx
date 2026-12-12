@@ -24,7 +24,7 @@ vi.mock('@/components/panel/hoja-d33', async (original) => {
 });
 
 import { Contexto, type ContextoDeClases } from '@/app/panel/clases/contexto';
-import { ElegirHora, HojaMover } from '@/app/panel/clases/hoja-mover';
+import { claseHoraDeHoy, ElegirHora, HojaMover } from '@/app/panel/clases/hoja-mover';
 import { HORAS_PARA_ABRIR } from '@/lib/booking/huecos';
 import { studioInstant } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
@@ -100,6 +100,19 @@ describe('«Mover la clase» (bloque 8, punto 10)', () => {
     expect(nueva).toContain('border-[rgba(44,44,44,.45)]');
     expect(nueva).not.toContain('—');
     expect(tarjeta).toContain('aria-label="Ahora es a las 7:00 PM, sin hora elegida"');
+  });
+
+  it('la tarjeta no brinca al elegir (vuelta 3, H): la hora de hoy a interlineado 1 con y sin hora nueva, y los dos rótulos iguales, a 1.4', () => {
+    // twMerge quita `leading-none` si el tamaño va después: la columna de la izquierda crecía y la tarjeta medía ~100.
+    expect(claseHoraDeHoy(false).split(' ')).toEqual(expect.arrayContaining(['leading-none', 'text-[1.875rem]']));
+    expect(claseHoraDeHoy(true).split(' ')).toEqual(expect.arrayContaining(['leading-none', 'text-[1.5rem]', 'line-through']));
+    const { html } = pintar([siete]);
+    const tarjeta = html.slice(html.indexOf('role="img"'), html.indexOf('Hora nueva'));
+    expect(tarjeta).toMatch(/<b class="[^"]*leading-none[^"]*">7:00 PM<\/b>/);
+    const rotulos = [...tarjeta.matchAll(/<em class="([^"]*)"/g)].map((m) => m[1]);
+    expect(rotulos).toHaveLength(2);
+    expect(rotulos[0]).toBe(rotulos[1]);
+    expect(rotulos[0]).toContain('leading-[1.4]');
   });
 
   it('la tarjeta dice «Hoy» si la clase es hoy; si no, el día', () => {
