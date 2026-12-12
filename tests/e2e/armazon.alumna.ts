@@ -121,6 +121,14 @@ test.describe('El armazón', () => {
     await expect(page.getByRole('complementary', { name: 'Menú' })).toHaveCSS('width', '76px');
     // El primer ícono a 96, como con el menú abierto (`e-sal-1024`, `c-mis-1024`).
     expect(Math.round((await secciones.getByRole('link', { name: 'Reservar' }).boundingBox())!.y)).toBe(96);
+    // `h-sal-1024` de la 4c: la tarjeta del saldo en su número, de 52 × 46, con 10 × 6 de relleno y el número de 26 en su
+    // renglón de 26 (antes el renglón se quedaba en 38 y la tarjeta medía 58).
+    const saldo = await page.getByRole('complementary', { name: 'Menú' }).locator('[data-saldo-num]').evaluate((n) => {
+      const t = n.parentElement!;
+      const s = getComputedStyle(t);
+      return { ancho: t.getBoundingClientRect().width, alto: t.getBoundingClientRect().height, relleno: `${s.paddingTop} ${s.paddingLeft}`, letra: getComputedStyle(n).fontSize, renglon: n.getBoundingClientRect().height };
+    });
+    expect(saldo).toEqual({ ancho: 52, alto: 46, relleno: '10px 6px', letra: '26px', renglon: 26 });
   });
 
   // `a-cta-1280` y `e-x-*`: abajo del menú, la tarjeta del saldo a 24 del renglón del nombre, que mide 52 y queda a 24 de abajo.

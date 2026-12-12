@@ -14,9 +14,12 @@ import { MAIN_NAV, isCurrent } from '@/lib/alumna/menu';
 const ROW =
   'relative flex min-h-11 items-center gap-3 rounded-full px-3.5 text-[15px] text-(--a-txt2) outline-none transition-colors duration-300 hover:text-ink focus-visible:ring-2 focus-visible:ring-ink aria-[current=page]:bg-(--a-sand) aria-[current=page]:font-semibold aria-[current=page]:text-ink motion-reduce:transition-none max-[1200px]:w-[52px] max-[1200px]:justify-center max-[1200px]:px-0';
 
-/** De 1024 a 1199 px el saldo queda en su número (el texto sigue para el lector de pantalla). */
+/**
+ * De 1024 a 1199 px el saldo queda en su número (el texto sigue para el lector de pantalla): la tarjeta de 52 × 46, con
+ * 10 × 6 de relleno y el número de 26 en un renglón de 26 (`h-sal-1024` de la 4c; antes el renglón se quedaba en 38).
+ */
 const SALDO_ANGOSTO =
-  'max-[1200px]:[&>div]:justify-center max-[1200px]:[&>div]:w-[52px] max-[1200px]:[&>div]:px-1.5 max-[1200px]:[&>div]:py-2.5 max-[1200px]:[&_[data-saldo-num]]:text-[26px] max-[1200px]:[&_[data-saldo-texto]]:sr-only';
+  'max-[1200px]:[&>div]:justify-center max-[1200px]:[&>div]:w-[52px] max-[1200px]:[&>div]:px-1.5 max-[1200px]:[&>div]:py-2.5 max-[1200px]:[&_[data-saldo-num]]:h-[26px] max-[1200px]:[&_[data-saldo-num]]:text-[26px] max-[1200px]:[&_[data-saldo-texto]]:sr-only';
 
 type Props = {
   alumna: { name: string; lastName: string };
