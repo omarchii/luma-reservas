@@ -79,15 +79,18 @@ test.describe('Gerencia', () => {
 test.describe('Recepción', () => {
   test.use({ storageState: RECEPCION });
 
-  test('con el paquete vencido: es de Gerencia', async ({ page }) => {
+  test('con el paquete vencido: se lo pide a Gerencia, y solo la ✕', async ({ page }) => {
     const d = datosAlumnas().devolverVencido;
     await abrirFicha(page, d.studentId);
     await entrada(page, d.bookingId).click();
     await expect(hoja(page).getByRole('heading', { name: `El paquete de ${d.nombre} ya venció` })).toBeVisible();
     await expect(hoja(page).getByRole('heading', { name: 'Esto lo ve Gerencia' })).toBeVisible();
+    await expect(hoja(page).getByText(/^Su paquete venció el .+\. Pídele a Gerencia que se la devuelva\.$/)).toBeVisible();
     await expect(hoja(page).getByRole('button', { name: /devolvérsela/i })).toHaveCount(0);
     await expect(hoja(page).getByRole('radio')).toHaveCount(0);
-    await hoja(page).getByRole('button', { name: 'Entendido' }).click();
+    // Solo avisa: la ✕ y ningún otro botón (D-67; decidido por el usuario).
+    await expect(hoja(page).getByRole('button')).toHaveCount(1);
+    await hoja(page).getByRole('button', { name: 'Cerrar' }).click();
     await expect(hoja(page)).toBeHidden();
   });
 });

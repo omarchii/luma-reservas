@@ -50,6 +50,21 @@ test.describe('devolver · Gerencia', () => {
       await ratonAfuera(p); // el botón se quedaría con su color de «encima»
     });
     await foto(page, info, d.devolverVencido.studentId, d.devolverVencido.bookingId, 'devven-gerencia');
+    // Con el paquete vencido y el error de la red: el error toma el lugar del renglón del vencimiento (D-54); los días y el
+    // motivo se quedan con lo elegido.
+    await foto(page, info, d.devolverVencido.studentId, d.devolverVencido.bookingId, 'devven-error', async (p) => {
+      const h = p.getByRole('dialog');
+      await expect(h.getByText(/^Su paquete venció el .+: dale días\.$/)).toBeVisible();
+      await h.getByRole('radio', { name: '15 días' }).click();
+      await h.getByRole('radio', { name: 'Error nuestro' }).click();
+      await p.context().setOffline(true);
+      await h.getByRole('button', { name: 'Devolvérsela, con 15 días' }).click();
+      await expect(h.getByRole('alert')).toHaveText('No se pudo devolver. Revisa tu internet y vuelve a intentar.');
+      await p.context().setOffline(false);
+      await expect(h.getByText(/dale días\.$/)).toHaveCount(0);
+      await expect(h.getByRole('radio', { name: '15 días' })).toBeChecked();
+      await ratonAfuera(p);
+    });
   });
 
   test('con «Más grande»: 390 y 1024', async ({ page }, info) => {

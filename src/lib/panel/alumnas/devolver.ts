@@ -21,11 +21,8 @@ export const DIAS_OPCIONES: readonly { value: DiasTexto; label: string }[] = [
   { value: '30', label: '30 días' },
 ];
 
-export const ILIMITADO_TEXTO = 'Su paquete es ilimitado: no hay clase que devolver.';
+/** El que da el servidor si la clase ya se devolvió (va escrito en el `throw` de `saldo.ts`). */
 const YA_DEVUELTA = 'Esa clase ya se le devolvió.';
-const NO_SE_PERDIO = 'Esa clase no se perdió: no hay nada que devolver.';
-const NO_CLASE = 'No encontramos esa clase.';
-const SIN_PERMISO = 'No tienes permiso para hacer esto. Pídele acceso a gerencia.';
 /** El error de la red (p2-linea.js:230). */
 export const NO_SE_PUDO_DEVOLVER = 'No se pudo devolver. Revisa tu internet y vuelve a intentar.';
 
@@ -33,28 +30,35 @@ export type Numeros = { hoy: number; despues: number };
 export type QueDevolver =
   /** `clase: null`: el círculo perdido es de una clase que ya no está entre las pasadas que lee la ficha (sin boleto). */
   | { tipo: 'pregunta'; clase: ClaseFicha | null; vencido: boolean; numeros: Numeros | null; vence: string | null }
-  | { tipo: 'vencido_sin_permiso'; clase: ClaseFicha | null }
-  /** La ficha no ofrece la entrada en estos casos; solo llega si la ficha cambió entre leerla y tocar. */
-  | { tipo: 'no'; texto: string };
+  /** `vence`: el día en que venció, si la clase es del paquete que usa (de otro, la ficha no lo sabe). */
+  | { tipo: 'vencido_sin_permiso'; clase: ClaseFicha | null; vence: string | null }
+  /**
+   * Nada que devolver: sin permiso, no existe, ya devuelta, no perdida (también un círculo tomado o reservado) o del
+   * Ilimitado. La ficha no ofrece la entrada en estos casos; solo llega si la ficha cambió entre leerla y tocar, y esa cara
+   * no está dibujada: la hoja no se abre.
+   */
+  | { tipo: 'no' };
 
 /**
  * Qué enseña la hoja para esa reserva. Los números («le quedan hoy» / «le van a quedar») y la fecha de vencimiento solo
  * si la clase es del paquete que usa (está en sus círculos): de otro paquete la ficha no los sabe. Vencido, sin números:
- * queda con exactamente la clase devuelta.
+ * queda con exactamente la clase devuelta, y lo que la ficha dice que le queda (0) ya no vale si el servidor responde que
+ * sigue vigente (alguien le dio días): por eso tampoco se calculan para después.
  */
 export function queDevolver(ficha: Ficha, bookingId: string): QueDevolver {
-  if (!ficha.puede.devolver) return { tipo: 'no', texto: SIN_PERMISO };
+  if (!ficha.puede.devolver) return { tipo: 'no' };
   const clase = [...ficha.clases.pasadas, ...ficha.clases.proximas].find((c) => c.bookingId === bookingId) ?? null;
   const circulo = ficha.paquete?.circulos.find((c) => c.estado !== 'queda' && c.bookingId === bookingId) ?? null;
-  if (!clase && !circulo) return { tipo: 'no', texto: NO_CLASE };
-  if (clase?.devuelta) return { tipo: 'no', texto: YA_DEVUELTA };
+  if (!clase && !circulo) return { tipo: 'no' };
+  if (clase?.devuelta) return { tipo: 'no' };
   const perdida = clase ? clase.status === 'falta' || clase.status === 'cancelada_tarde' : circulo?.estado === 'perdida';
-  if (!perdida) return { tipo: 'no', texto: NO_SE_PERDIO };
+  if (!perdida) return { tipo: 'no' };
   // Del Ilimitado, antes que el aviso del vencido (el orden de `devolverClase`): ni Gerencia la devuelve.
-  if (clase?.delIlimitado) return { tipo: 'no', texto: ILIMITADO_TEXTO };
+  if (clase?.delIlimitado) return { tipo: 'no' };
   const delPaquete = circulo !== null && ficha.paquete !== null;
   const vencido = clase ? clase.paqueteVencido : (ficha.paquete?.vencido ?? false);
-  if (vencido && !ficha.puede.devolverVencido) return { tipo: 'vencido_sin_permiso', clase };
+  const vence = delPaquete ? ficha.paquete!.expiresOn : null;
+  if (vencido && !ficha.puede.devolverVencido) return { tipo: 'vencido_sin_permiso', clase, vence };
   // Lo que cuenta `puedeDevolver` (el permiso, perdida, sin devolver, no del Ilimitado y, vencido, su permiso) ya se miró
   // arriba: no queda otro «no». Si la ficha cambió entre leerla y tocar, el servidor dice el porqué en la hoja.
   const quedan = delPaquete ? ficha.paquete!.quedan : null;
@@ -63,9 +67,16 @@ export function queDevolver(ficha: Ficha, bookingId: string): QueDevolver {
     clase,
     vencido,
     numeros: !vencido && quedan !== null ? { hoy: quedan, despues: quedan + 1 } : null,
-    vence: delPaquete ? ficha.paquete!.expiresOn : null,
+    vence,
   };
 }
+
+/**
+ * El tropiezo de Recepción con el paquete vencido (decidido por el usuario, ELECCIONES-P2): «Su paquete venció el sábado
+ * 5. Pídele a Gerencia que se la devuelva.». Sin la fecha (una clase de otro paquete) no hay texto aprobado: null.
+ */
+export const textoVencidoSinPermiso = (vence: string | null): string | null =>
+  vence ? `Su paquete venció el ${diaDelVencimiento(vence)}. Pídele a Gerencia que se la devuelva.` : null;
 
 export type EstadoDevolver = { motivo: MotivoDevolver | null; dias: DiasTexto };
 /** Ningún motivo elegido al abrir; los días arrancan en 7 (p2-linea.js:224, `S.ui.di || '7'`). */

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { ClaseFicha, Ficha } from '@/lib/equipo/ficha';
-import { DIAS_VENCIDO, ILIMITADO, MOTIVOS_DEVOLVER, MOTIVO_TEXTO } from '@/lib/equipo/saldo';
+import { DIAS_VENCIDO, MOTIVOS_DEVOLVER, MOTIVO_TEXTO } from '@/lib/equipo/saldo';
 import {
   DEVOLVER_VACIO,
   DIAS_OPCIONES,
-  ILIMITADO_TEXTO,
   MOTIVOS_DEVOLVER_OPCIONES,
   abajoDelBoleto,
+  textoVencidoSinPermiso,
   avisoDevuelta,
   botonDevolver,
   diaDelVencimiento,
@@ -44,7 +44,6 @@ describe('copias de saldo.ts (lee la base: no se importa en el navegador)', () =
     for (const m of MOTIVOS_DEVOLVER_OPCIONES) expect(m.label).toBe(MOTIVO_TEXTO[m.value]);
     expect(DIAS_OPCIONES.map((d) => Number(d.value))).toEqual([...DIAS_VENCIDO]);
     expect(DIAS_OPCIONES.map((d) => d.label)).toEqual(['7 días', '15 días', '30 días']);
-    expect(ILIMITADO_TEXTO).toBe(ILIMITADO);
   });
 });
 
@@ -80,35 +79,41 @@ describe('queDevolver', () => {
       puede: { ...PUEDE, devolverVencido: false },
       clases: { proximas: [], pasadas: [clase({ paqueteVencido: true, puedeDevolver: false })] },
     });
-    expect(queDevolver(f, 'b-1')).toMatchObject({ tipo: 'vencido_sin_permiso' });
+    expect(queDevolver(f, 'b-1')).toMatchObject({ tipo: 'vencido_sin_permiso', vence: '2026-12-19' });
+    // De otro paquete: sin fecha.
+    const otro = ficha({ puede: { ...PUEDE, devolverVencido: false }, clases: { proximas: [], pasadas: [clase({ bookingId: 'b-9', paqueteVencido: true, puedeDevolver: false })] } });
+    expect(queDevolver(otro, 'b-9')).toMatchObject({ tipo: 'vencido_sin_permiso', vence: null });
     // Sin boleto (el círculo perdido de un paquete vencido que ya no está entre las pasadas): el mismo aviso.
     const sinBoleto = ficha({
       puede: { ...PUEDE, devolverVencido: false },
       paquete: { ...ficha().paquete!, vencido: true, quedan: 0 },
       clases: { proximas: [], pasadas: [] },
     });
-    expect(queDevolver(sinBoleto, 'b-1')).toEqual({ tipo: 'vencido_sin_permiso', clase: null });
+    expect(queDevolver(sinBoleto, 'b-1')).toEqual({ tipo: 'vencido_sin_permiso', clase: null, vence: '2026-12-19' });
     // Del Ilimitado (`delIlimitado`, tarea 1), aunque esté vencido: ni Gerencia la devuelve, no se manda a pedírsela.
     const ilimitado = ficha({
       puede: { ...PUEDE, devolverVencido: false },
       paquete: null,
       clases: { proximas: [], pasadas: [clase({ paqueteVencido: true, delIlimitado: true, puedeDevolver: false })] },
     });
-    expect(queDevolver(ilimitado, 'b-1')).toEqual({ tipo: 'no', texto: ILIMITADO });
+    expect(queDevolver(ilimitado, 'b-1')).toEqual({ tipo: 'no' });
   });
-  it('ya devuelta, no perdida, Ilimitado, sin permiso o que no existe: el texto del servidor', () => {
-    expect(queDevolver(ficha({ clases: { proximas: [], pasadas: [clase({ devuelta: true, puedeDevolver: false })] } }), 'b-1')).toEqual({ tipo: 'no', texto: 'Esa clase ya se le devolvió.' });
+  it('ya devuelta, no perdida, Ilimitado, sin permiso o que no existe: nada que devolver (la hoja no se abre)', () => {
+    expect(queDevolver(ficha({ clases: { proximas: [], pasadas: [clase({ devuelta: true, puedeDevolver: false })] } }), 'b-1')).toEqual({ tipo: 'no' });
     expect(queDevolver(ficha({ paquete: null, clases: { proximas: [], pasadas: [clase({ status: 'tomada', puedeDevolver: false })] } }), 'b-1')).toEqual({
-      tipo: 'no', texto: 'Esa clase no se perdió: no hay nada que devolver.',
+      tipo: 'no',
     });
     expect(queDevolver(ficha({ paquete: null, clases: { proximas: [], pasadas: [clase({ status: 'reservada', puedeDevolver: false })] } }), 'b-1')).toMatchObject({ tipo: 'no' });
-    expect(queDevolver(ficha({ paquete: null, clases: { proximas: [], pasadas: [clase({ delIlimitado: true, puedeDevolver: false })] } }), 'b-1')).toEqual({ tipo: 'no', texto: ILIMITADO });
-    expect(queDevolver(ficha({ puede: { ...PUEDE, devolver: false } }), 'b-1')).toEqual({ tipo: 'no', texto: 'No tienes permiso para hacer esto. Pídele acceso a gerencia.' });
+    expect(queDevolver(ficha({ paquete: null, clases: { proximas: [], pasadas: [clase({ delIlimitado: true, puedeDevolver: false })] } }), 'b-1')).toEqual({ tipo: 'no' });
+    expect(queDevolver(ficha({ puede: { ...PUEDE, devolver: false } }), 'b-1')).toEqual({ tipo: 'no' });
     // Sin «Devolver una clase», tampoco con el paquete vencido aunque tenga el permiso del vencido.
     expect(
       queDevolver(ficha({ puede: { ...PUEDE, devolver: false }, clases: { proximas: [], pasadas: [clase({ paqueteVencido: true })] } }), 'b-1'),
     ).toMatchObject({ tipo: 'no' });
-    expect(queDevolver(ficha(), 'b-x')).toEqual({ tipo: 'no', texto: 'No encontramos esa clase.' });
+    expect(queDevolver(ficha(), 'b-x')).toEqual({ tipo: 'no' });
+    // Un círculo tomado (o el de una que ya se devolvió) sin su clase entre las pasadas: tampoco.
+    const tomada = ficha({ paquete: { ...ficha().paquete!, circulos: [{ estado: 'tomada', bookingId: 'b-1' }] }, clases: { proximas: [], pasadas: [] } });
+    expect(queDevolver(tomada, 'b-1')).toEqual({ tipo: 'no' });
   });
 });
 
@@ -159,5 +164,12 @@ describe('lo que manda y lo que dice', () => {
     expect(abajoDelBoleto('falta')).toBe('Faltó a esta clase');
     // La cancelada tarde no está dibujada: sin renglón hasta que Fable lo dibuje.
     expect(abajoDelBoleto('cancelada_tarde')).toBeNull();
+  });
+});
+
+describe('Recepción con el paquete vencido', () => {
+  it('el texto que eligió el usuario, con el día en que venció; sin la fecha, ninguno (apartado)', () => {
+    expect(textoVencidoSinPermiso('2026-12-05')).toBe('Su paquete venció el sábado 5. Pídele a Gerencia que se la devuelva.');
+    expect(textoVencidoSinPermiso(null)).toBeNull();
   });
 });
