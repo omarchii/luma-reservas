@@ -351,6 +351,8 @@ test.describe('Entrar', () => {
     const renglonLesion = lesion.locator('..');
     expect(await aireEntre(renglonLesion, elige.first())).toBe(8);
     expect(await elige.first().evaluate((x) => [getComputedStyle(x).fontSize, getComputedStyle(x).fontWeight, getComputedStyle(x).backgroundColor])).toEqual(['14px', '500', 'rgba(0, 0, 0, 0)']);
+    // El de la casilla, a 10 px de su renglón (`h-con-*`: `.pv-q{gap:10px}`, sin margen), no a 16.
+    expect(await aireEntre(hoja.locator('#conocete-permiso').locator('..'), sinPermiso)).toBe(10);
     if (!esComputadora(page)) await hojaDeCelular(page, hoja);
     // Cada aviso se va al contestar lo suyo, sin volver a tocar «Continuar».
     await lesion.getByRole('button', { name: 'No' }).click();

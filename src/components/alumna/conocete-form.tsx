@@ -128,6 +128,7 @@ export function ConoceteForm({ formId, initial, error, consentText, onSubmit, cl
         if (local?.field === 'consent') setLocal(null);
       }}
       error={errorOf('consent')}
+      cerca={parte === 'salud'}
       label={parte === 'salud' ? consentText : undefined}
     >
       {consentText}

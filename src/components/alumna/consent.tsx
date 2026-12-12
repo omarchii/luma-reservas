@@ -12,6 +12,11 @@ type Props = {
    * en 44 px, la palomita entra creciendo y el error queda a 8 px del renglón y a 16 de lo que siga.
    */
   short?: boolean;
+  /**
+   * El error a 10 px del renglón y no a 16: la casilla de Conócete en el alta (`h-con-*` de la 4c, `.pv-q{gap:10px}`
+   * sin margen). Tu salud de la cuenta sigue con los 16 del 2f.
+   */
+  cerca?: boolean;
   /** Sin marcarla no se puede seguir: el lector de pantalla lo dice («obligatorio»). */
   required?: boolean;
   /** Cómo la nombra el lector de pantalla, si el texto lleva ligas (que dicen «se abre en otra pestaña»). */
@@ -24,10 +29,10 @@ type Props = {
  * La casilla del permiso (`.casilla` de linea.css): 24 px, radio 8, marcada en carbón, en un renglón de 44 px de alto
  * como mínimo (`min-height:44px`). Por dentro es una casilla del navegador: se marca con el teclado y con el texto, y
  * el lector de pantalla la lee como tal. Con error, borde y aro de 1 px en tierra (`.perm.falta .casilla>i`).
- * Su error va a 16 px del renglón (I15): 8 del gap más 8 de `mt-2`. Con `short`, a 8.
+ * Su error va a 16 px del renglón (I15): 8 del gap más 8 de `mt-2`. Con `cerca`, a 10 (8 más 2). Con `short`, a 8.
  * Una liga dentro del texto se abre sin marcar la casilla (así lo hace el navegador).
  */
-export function AConsent({ id, checked, onChange, error, short, required, label, children }: Props) {
+export function AConsent({ id, checked, onChange, error, short, cerca, required, label, children }: Props) {
   return (
     <div className={cn('flex flex-col gap-2', short && error && 'mb-2')}>
       <div className={cn('flex min-h-11 gap-3', short ? 'items-center' : 'items-start')}>
@@ -58,7 +63,7 @@ export function AConsent({ id, checked, onChange, error, short, required, label,
           {children}
         </label>
       </div>
-      {error ? <AFieldError id={`${id}-error`} className={short ? undefined : 'mt-2'}>{error}</AFieldError> : null}
+      {error ? <AFieldError id={`${id}-error`} className={short ? undefined : cerca ? 'mt-0.5' : 'mt-2'}>{error}</AFieldError> : null}
     </div>
   );
 }
