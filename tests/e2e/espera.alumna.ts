@@ -222,6 +222,9 @@ for (const [proyecto, ancho] of ANCHOS) {
     test('se acabó el tiempo en celular: la hoja llega a su tope y solo rueda lo de abajo de la cabeza', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto || ancho !== 'cel', 'Solo la hoja de celular');
       // Inesperada 1 de la Red de la tanda 3: rodaba toda la hoja, la ✕ se montaba en la orilla y abajo asomaba la página.
+      // A 360 × 740: con el apoyo de un renglón y los botones a 16 (grupo 5 de la sexta página), a 390 × 844 las clases de
+      // las pruebas ya caben sin llegar al tope.
+      await page.setViewportSize({ width: 360, height: 740 });
       await visit(page, `/clase/${casos(ancho).tiempo}`);
       await expect(lista(page).getByRole('heading', { name: 'Se acabó el tiempo.' })).toBeVisible();
       await ruedaSoloElCuerpo(lista(page));
