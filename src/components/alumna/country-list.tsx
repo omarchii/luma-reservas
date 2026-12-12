@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, Check, ChevronLeft, Search } from 'lucide-react';
+import { Check, ChevronLeft, Search } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { filterCountries, FIRST_COUNT, type CountryCode, type CountryOption } from '@/lib/phone';
 import { cn } from '@/lib/utils';
@@ -22,8 +22,8 @@ export function Bandera({ code }: { code: CountryCode }) {
 }
 
 /**
- * La flecha que regresa de la lista a sus datos (la hoja de celular y la ventana de tableta). En tableta, el círculo carbón
- * de 36 del dibujo, que se toca en 44; en celular, el de siempre.
+ * La flecha que regresa de la lista a sus datos (la hoja de celular y la ventana de tableta; en computadora la lista
+ * flota y no la lleva): el círculo carbón de 36 del dibujo, que se toca en 44 (`d-pais-768` y `e-hoj-pais-*` de la 4c).
  */
 export function RegresarDePaises({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -31,13 +31,9 @@ export function RegresarDePaises({ label, onClick }: { label: string; onClick: (
       type="button"
       aria-label={label}
       onClick={onClick}
-      className={cn(
-        'grid size-11 shrink-0 place-items-center self-start rounded-full border border-(--a-field) bg-(--a-card) text-ink outline-none transition-colors hover:border-ink focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
-        'min-[600px]:max-lg:relative min-[600px]:max-lg:size-9 min-[600px]:max-lg:border-0 min-[600px]:max-lg:bg-ink min-[600px]:max-lg:text-background min-[600px]:max-lg:before:absolute min-[600px]:max-lg:before:-inset-1 min-[600px]:max-lg:hover:bg-em',
-      )}
+      className="relative grid size-9 shrink-0 place-items-center self-start rounded-full bg-ink text-background outline-none transition-colors before:absolute before:-inset-1 hover:bg-em focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none"
     >
-      <ArrowLeft aria-hidden className="size-[18px] min-[600px]:max-lg:hidden" strokeWidth={1.6} />
-      <ChevronLeft aria-hidden className="hidden size-4 min-[600px]:max-lg:block" strokeWidth={2} />
+      <ChevronLeft aria-hidden className="size-4" strokeWidth={2} />
     </button>
   );
 }
@@ -57,7 +53,8 @@ type Props = {
  * La lista completa de países con buscador (`listaPaises` de mas-2b.js): primero «Busca tu país», luego México,
  * Estados Unidos y Canadá, una separación y el resto. Cada renglón: bandera, nombre, lada y palomita en el elegido.
  * En la ventana de tableta (4c, F) el buscador se queda pegado arriba, de orilla a orilla y con el fondo de la ventana, y
- * lleva una línea fina abajo solo cuando ya hay lista detrás.
+ * lleva una línea fina abajo solo cuando ya hay lista detrás. En la hoja del celular (`e-hoj-pais-*`), también pegado
+ * arriba de orilla a orilla, con 12 px arriba y abajo: nada de la lista asoma por encima al bajar.
  * Teclado: flechas para moverse, Enter elige; el contorno del renglón activo solo se ve con el teclado.
  */
 export function CountryList({ options, selected, onPick, variant = 'flotante', className, listClassName }: Props) {
@@ -107,8 +104,9 @@ export function CountryList({ options, selected, onPick, variant = 'flotante', c
   }
 
   return (
-    // En tableta, del campo a la flecha hay 12 y a la lista 8: los pone el buscador (la separación de la hoja es de 16).
-    <div ref={root} className={cn('flex min-w-0 flex-col gap-2', hoja && 'min-[600px]:max-lg:-mt-4 min-[600px]:max-lg:gap-0', className)}>
+    // En tableta, del campo a la flecha hay 12 y a la lista 8: los pone el buscador (la separación de la hoja es de 16). En
+    // celular, el campo a 25 de la flecha y la lista a 20 (`e-hoj-pais-390`): 16 de la hoja y 12 del buscador, menos 3.
+    <div ref={root} className={cn('flex min-w-0 flex-col gap-2', hoja && 'max-[600px]:-mt-[3px] min-[600px]:max-lg:-mt-4 min-[600px]:max-lg:gap-0', className)}>
       {/* En tableta la ventana trae 32 px arriba: se sube 28, y con sus 12 el campo queda a 16 de la orilla. Detrás, el fondo
           de orilla a orilla (36 a los lados y 12 bajo el campo) con su línea, solo cuando ya está pegado. */}
       <div
@@ -116,7 +114,7 @@ export function CountryList({ options, selected, onPick, variant = 'flotante', c
         data-pegado={stuck ? '' : undefined}
         className={cn(
           hoja &&
-            'sticky top-0 z-10 bg-background pb-2 min-[600px]:max-lg:-top-7 min-[600px]:max-lg:bg-transparent min-[600px]:max-lg:pt-3 min-[600px]:max-lg:data-pegado:before:absolute min-[600px]:max-lg:data-pegado:before:-inset-x-9 min-[600px]:max-lg:data-pegado:before:-top-1 min-[600px]:max-lg:data-pegado:before:-bottom-[5px] min-[600px]:max-lg:data-pegado:before:-z-10 min-[600px]:max-lg:data-pegado:before:border-b min-[600px]:max-lg:data-pegado:before:border-ink/10 min-[600px]:max-lg:data-pegado:before:bg-background',
+            'sticky top-0 z-10 bg-background pb-2 max-[600px]:-top-3 max-[600px]:-mx-5 max-[600px]:px-5 max-[600px]:py-3 min-[600px]:max-lg:-top-7 min-[600px]:max-lg:bg-transparent min-[600px]:max-lg:pt-3 min-[600px]:max-lg:data-pegado:before:absolute min-[600px]:max-lg:data-pegado:before:-inset-x-9 min-[600px]:max-lg:data-pegado:before:-top-1 min-[600px]:max-lg:data-pegado:before:-bottom-[5px] min-[600px]:max-lg:data-pegado:before:-z-10 min-[600px]:max-lg:data-pegado:before:border-b min-[600px]:max-lg:data-pegado:before:border-ink/10 min-[600px]:max-lg:data-pegado:before:bg-background',
         )}
       >
       <label
@@ -167,7 +165,7 @@ export function CountryList({ options, selected, onPick, variant = 'flotante', c
               }}
               className={cn(
                 'flex shrink-0 cursor-pointer items-center gap-2.5 text-ink select-none',
-                hoja ? 'scroll-mt-[62px] min-h-[52px] min-[600px]:max-lg:scroll-mt-[83px] border-b border-ink/10 px-1 text-[17px]' : 'min-h-11 rounded-[12px] pr-3 pl-2 text-[15px]',
+                hoja ? 'scroll-mt-[86px] min-h-[52px] min-[600px]:max-lg:scroll-mt-[83px] border-b border-ink/10 px-1 text-[17px]' : 'min-h-11 rounded-[12px] pr-3 pl-2 text-[15px]',
                 o.code === selected && (hoja ? 'font-medium' : 'bg-background'),
                 focused && i === current && 'shadow-[inset_0_0_0_1px_var(--ink)]',
                 focused && i === current && hoja && 'rounded-[12px]',

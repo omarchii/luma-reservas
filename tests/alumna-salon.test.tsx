@@ -30,4 +30,15 @@ describe('el salón', () => {
     expect(html).toContain('El de ahora');
     expect(html).toContain('Nuevo');
   });
+
+  it('«Ya cambiaste tu clase.» (4c): el suyo dice «Tuyo» aunque elija otro, y sin el rótulo «Elegiste el reformer»', () => {
+    const otro = renderToStaticMarkup(<Salon seats={seats} chosen="r4" mine="r2" mioTexto="Tuyo" sinRotulo onChoose={nada} />);
+    expect(estados(otro)).toEqual(['1 tomado ocupado', '2 ahora el que tienes', '3 libre libre', '4 tuyo el nuevo']);
+    expect(otro).not.toContain('El de ahora');
+    expect(otro).toMatch(/aria-label="Reformer 2, el que tienes"[\s\S]*?>Tuyo</);
+    expect(otro).not.toContain('Elegiste el');
+    // En la app el que le tocó viene libre (`seats` lo marca así al ganar): con el rótulo diría «Elegiste el reformer 3».
+    const suyo = renderToStaticMarkup(<Salon seats={seats} chosen="r3" mine="r3" mioTexto="Tuyo" sinRotulo onChoose={nada} />);
+    expect(suyo).not.toContain('Elegiste el');
+  });
 });

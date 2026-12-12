@@ -70,6 +70,22 @@ test.describe('Paquetes, con quien ya tomó clase', () => {
     await expect(hoja.getByText('Reservaste una clase').first()).toBeVisible();
     // B8: sin la nota que explicaba la lista.
     await expect(hoja.getByText(/^Aquí sale cada clase/)).toHaveCount(0);
+    if (!esComputadora(page)) {
+      // `e-hoj-mov-390` de la 4c: la hoja no pasa de 85 % (717 de 844) y la lista rueda por dentro; al bajar, la cabeza
+      // (etiqueta, título, ✕ y resumen) se queda arriba, de orilla a orilla y con el fondo de la hoja.
+      const alto = page.viewportSize()!.height;
+      const h = (await hoja.boundingBox())!;
+      expect(h.height).toBeLessThanOrEqual(alto * 0.85 + 0.5);
+      expect(h.y + h.height).toBeCloseTo(alto, 0);
+      await hoja.evaluate((x) => x.scrollTo(0, x.scrollHeight));
+      const cabeza = hoja.getByRole('heading', { name: 'Tus movimientos.' }).locator('xpath=ancestor::div[contains(@class,"sticky")][1]');
+      await expect.poll(async () => Math.round((await cabeza.boundingBox())!.y - (await hoja.boundingBox())!.y)).toBe(0);
+      const c = (await cabeza.boundingBox())!;
+      expect([Math.round(c.x - h.x), Math.round(h.x + h.width - c.x - c.width)]).toEqual([0, 0]);
+      await expect(cabeza).toHaveCSS('background-color', await hoja.evaluate((x) => getComputedStyle(x).backgroundColor));
+      await expect(hoja.getByRole('button', { name: 'Cerrar' })).toBeInViewport();
+      await expect(hoja.getByText(/^Te quedan \d+ de 12 · vence \d+ \w+$/)).toBeInViewport();
+    }
     await revisarAccesibilidad(page);
     await hoja.getByRole('button', { name: 'Cerrar' }).click();
     await expect(page).toHaveURL(/\/paquetes$/);

@@ -246,6 +246,10 @@ export function quitarTextos(venceSiQuita: string, sinEmpezar: boolean) {
     ocupado: 'Quitando la pausa…',
     keep: 'Dejarla como está',
     error: 'No pudimos quitar la pausa. Inténtalo de nuevo.',
+    /** En celular (`e-hoj-qp-390` de la 4c, un solo renglón de apoyo): la fecha nueva va en la etiqueta… */
+    eyebrowCel: `Vencerá el ${diaMesLargo(venceSiQuita)}`,
+    /** …y abajo, con su copo, solo lo que no se deshace. */
+    notaCel: 'Este paquete ya no se podrá congelar de nuevo.',
   };
 }
 
@@ -295,14 +299,17 @@ export function regresanTexto(regresan: ReservaEnPausa[], today: string): string
   return regresan.length === 1 ? `Tu clase ${dias[0]} regresa a tu paquete.` : `Tus clases ${enLista(dias)} regresan a tu paquete.`;
 }
 
-/** Cambiar a otra clase (H10): le ganaron el lugar y el cambio se hizo con otro. */
-export function cambioGanadoTexto(pedido: number, nuevo: number): { aviso: string; boton: string } {
-  return { aviso: `Alguien acaba de tomar el lugar ${pedido}. Te pasamos al ${nuevo}; puedes elegir otro.`, boton: `Me quedo con el ${nuevo}` };
+/**
+ * Cambiar a otra clase (H10): le ganaron el lugar y el cambio se hizo con otro. El aviso cabe en un renglón (los libres ya
+ * dicen «Libre»); `falla`, si después no pudo cambiar a otro lugar de esa clase.
+ */
+export function cambioGanadoTexto(pedido: number, nuevo: number): { aviso: string; boton: string; falla: string } {
+  return { aviso: `Alguien tomó el lugar ${pedido}. Te pasamos al ${nuevo}.`, boton: `Me quedo con el ${nuevo}`, falla: `No pudimos cambiar tu lugar. Sigues en el ${nuevo}.` };
 }
 
-/** Cambiar a otra clase (H10): se llenó; sigue en la que tenía (`desde` es su día). */
+/** Cambiar a otra clase (H10): se llenó (lo dice el título, «Se llenó la clase.»); sigue en la que tenía (`desde` es su día). */
 export function cambioLlenaTexto(desde: string): string {
-  return `Alguien tomó el último lugar y la clase se llenó. Sigues en tu clase del ${diaYNumero(desde)}.`;
+  return `Sigues en tu clase del ${diaYNumero(desde)}.`;
 }
 
 /** Cambiar a otra clase (H10): falló. */

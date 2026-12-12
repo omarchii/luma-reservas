@@ -123,7 +123,15 @@ export function VerMovimientos({ resumen, grupos, volver = '/paquetes' }: { resu
   const cerrar = () => router.replace(volver, { scroll: false });
   return (
     <ASheet open onClose={cerrar} size="lg">
-      <ASheetHeader compact step={<p className={ET}>Tu paquete</p>} title="Tus movimientos." lead={resumen} />
+      {/* En celular la hoja no pasa de 85 %: la cabeza (etiqueta, título, ✕ y resumen) se queda arriba con el fondo de la
+          hoja y la lista rueda por debajo (`.ge-hoj-mov` de la 4c: 12 px arriba y abajo, de orilla a orilla). */}
+      <ASheetHeader
+        compact
+        step={<p className={ET}>Tu paquete</p>}
+        title="Tus movimientos."
+        lead={resumen}
+        className="max-[600px]:sticky max-[600px]:-top-3 max-[600px]:z-10 max-[600px]:-mx-5 max-[600px]:-mt-3 max-[600px]:bg-background max-[600px]:px-5 max-[600px]:py-3"
+      />
       {grupos.map((g) => (
         <Grupo key={g.id} g={g} />
       ))}

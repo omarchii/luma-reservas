@@ -34,7 +34,7 @@ type Props = {
   onListo: (dato: DatoId) => void;
 };
 
-/** Mis datos › «Cambiar» (pantalla A, `.hoja.f2-ed`): un solo campo, «Guardar» y «Cancelar». 440 px en computadora. */
+/** Mis datos › «Cambiar» (pantalla A, `.hoja.f2-ed`): un solo campo, «Guardar» y «Cancelar». 520 px en computadora (4c). */
 export function HojaDato({ dato, datos, onClose, onListo }: Props) {
   // El último dato abierto se queda puesto mientras la hoja se va (Base UI la deja 500 ms): así no se vacía al bajar.
   // `n` sube cada vez que se abre, para que el formulario empiece limpio (sin el error ni lo escrito antes).
@@ -45,7 +45,7 @@ export function HojaDato({ dato, datos, onClose, onListo }: Props) {
     if (dato) setAbierto({ dato, n: (abierto?.n ?? 0) + 1 });
   }
   return (
-    <ASheet open={dato !== null} onClose={onClose} size="cuenta">
+    <ASheet open={dato !== null} onClose={onClose} size="dato">
       {abierto ? <CuerpoDato key={abierto.n} dato={abierto.dato} datos={datos} onClose={onClose} onListo={onListo} /> : null}
     </ASheet>
   );
@@ -132,8 +132,9 @@ function CuerpoDato({ dato, datos, onClose, onListo }: Props & { dato: DatoId })
   const general = error && !error.offline && !error.field ? error.message : null;
   return (
     <>
-      {/* `.hoja-c`: la etiqueta va con el título (24 px en celular, 28 en computadora) y la ✕ a su altura. */}
-      <ASheetHeader compact step={<p className={ET}>Mis datos</p>} title={DATOS[dato].titulo} />
+      {/* `.hoja-c`: la etiqueta va con el título (24 px en celular, 28 en computadora). Sin ✕: «Cancelar» es la salida (4c,
+          D-67); sigue bajando al deslizar, con Esc o tocando fuera. */}
+      <ASheetHeader compact sinCerrar step={<p className={ET}>Mis datos</p>} title={DATOS[dato].titulo} />
       {/* `.f2-edc`: 14 px entre piezas, 4 arriba y 8 abajo. Las etiquetas del dibujo no llevan ícono. */}
       <form id="dato-form" onSubmit={guardar} noValidate className="flex flex-col gap-3.5 pt-1 pb-2">
         {dato === 'nombre' ? (

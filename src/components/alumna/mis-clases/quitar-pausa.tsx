@@ -1,13 +1,11 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { quitarPausaAction } from '@/app/alumna/_acciones/mis-clases';
 import { AButton } from '@/components/alumna/button';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
-import { CERRAR_CIRCULO } from '@/components/alumna/cerrar-circulo';
 import { Copo } from '@/components/alumna/copo';
 import { ET } from '@/components/alumna/et';
 import { ASheet, ASheetFooter } from '@/components/alumna/sheet';
@@ -82,11 +80,16 @@ export function QuitarPausa({ requestId, venceSiQuita, sinEmpezar, onHecho }: { 
   return (
     // Mientras la quita no se cierra (ni con Esc ni arrastrándola): sin `onClose`, la hoja no se deja cerrar.
     <ASheet open onClose={pending ? undefined : cerrar} size="ventana">
-      {/* `.hoja.d2-ca .hoja-c`: el renglón chico y el título al centro, con 48 px a los lados en celular y tableta (la ✕ de
-          44 y un respiro: a 360 «Tu paquete está en pausa» llegaba a 4 px de ella, C8 mis-clases-6) y 40 en computadora. En
-          celular el título va en dos renglones parejos, de 9em como máximo (B7); en la ventana, en uno. */}
+      {/* `.hoja.d2-ca .hoja-c`: el renglón chico y el título al centro, con 48 px a los lados en celular y tableta y 40 en
+          computadora. En celular el título va en dos renglones parejos, de 9em como máximo (B7); en la ventana, en uno.
+          Sin ✕: «Dejarla como está» ya es la salida (D-67); se sigue bajando deslizando, con Esc o tocando fuera.
+          En celular (`e-hoj-qp-390` de la 4c) la etiqueta dice la fecha nueva y abajo queda un solo renglón de apoyo, sin
+          la tarjeta; en tableta y computadora, como siempre. */}
       <div className="relative flex flex-col items-center gap-2 px-12 text-center lg:px-10">
-        <p className={cn(ET, 'text-balance')}>{t.eyebrow}</p>
+        <p className={cn(ET, 'text-balance')}>
+          <span className="min-[600px]:hidden">{t.eyebrowCel}</span>
+          <span className="max-[600px]:hidden">{t.eyebrow}</span>
+        </p>
         <Dialog.Title
           ref={titulo}
           tabIndex={-1}
@@ -94,15 +97,15 @@ export function QuitarPausa({ requestId, venceSiQuita, sinEmpezar, onHecho }: { 
         >
           {t.title}
         </Dialog.Title>
-        <Dialog.Close
-          aria-label="Cerrar"
-          disabled={pending}
-          className={cn(CERRAR_CIRCULO, 'absolute top-0 right-0 size-11 disabled:opacity-50 lg:size-10')}
-        >
-          <X aria-hidden className="size-[18px]" />
-        </Dialog.Close>
       </div>
-      <div className="flex flex-col gap-3 rounded-[24px] border border-transparent bg-(--a-card) px-[18px] py-4 text-center shadow-(--a-card-shadow)">
+      {/* `.ge-qp-a`: el copo de 18 y el renglón, al centro. Con un error, el error va solo. */}
+      {falla ? null : (
+        <p className="flex items-start justify-center gap-2 text-sm leading-[1.45] text-(--a-txt2) min-[600px]:hidden">
+          <Copo aria-hidden className="mt-px size-[18px] shrink-0 text-(--a-copo)" strokeWidth={1.5} />
+          <span className="text-left">{t.notaCel}</span>
+        </p>
+      )}
+      <div className="flex flex-col gap-3 rounded-[24px] border border-transparent bg-(--a-card) px-[18px] py-4 text-center shadow-(--a-card-shadow) max-[600px]:hidden">
         <Dialog.Description className="text-(--a-txt2)">
           <ConFecha texto={t.texto} fecha={diaMesLargo(vence)} />
         </Dialog.Description>

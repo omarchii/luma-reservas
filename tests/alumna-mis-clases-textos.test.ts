@@ -241,9 +241,12 @@ describe('los estados de la pausa en Mis clases (H5) y quitarla (H6)', () => {
       ocupado: 'Quitando la pausa…',
       keep: 'Dejarla como está',
       error: 'No pudimos quitar la pausa. Inténtalo de nuevo.',
+      // En celular (`e-hoj-qp-390` de la 4c): la fecha sube a la etiqueta y queda un solo renglón de apoyo.
+      eyebrowCel: 'Vencerá el 3 de enero',
+      notaCel: 'Este paquete ya no se podrá congelar de nuevo.',
     });
     // Antes de que empiece: sus días todavía no se detienen, solo regresa su vencimiento (revisión C3).
-    expect(quitarTextos('2026-12-30', true)).toMatchObject({ eyebrow: 'Pausa aceptada', texto: 'Tu paquete vuelve a vencer el 30 de diciembre.' });
+    expect(quitarTextos('2026-12-30', true)).toMatchObject({ eyebrow: 'Pausa aceptada', texto: 'Tu paquete vuelve a vencer el 30 de diciembre.', eyebrowCel: 'Vencerá el 30 de diciembre' });
     expect(quitarToast('2027-01-03')).toBe('Listo: quitaste la pausa. Tu paquete vence el 3 de enero.');
     // La fecha cambió desde que abrió la ventana (reservó en otra pestaña): la ventana sigue abierta con la nueva.
     expect(quitarFechaCambio('2026-12-14')).toBe('La fecha cambió: tu paquete vencerá el 14 de diciembre.');
@@ -276,8 +279,10 @@ describe('congelar: el calendario y el resumen (H14)', () => {
 
 describe('cambiar de clase (H10)', () => {
   it('le ganaron el lugar, se llenó o falló', () => {
-    expect(cambioGanadoTexto(3, 5)).toEqual({ aviso: 'Alguien acaba de tomar el lugar 3. Te pasamos al 5; puedes elegir otro.', boton: 'Me quedo con el 5' });
-    expect(cambioLlenaTexto('2026-12-02')).toBe('Alguien tomó el último lugar y la clase se llenó. Sigues en tu clase del miércoles 2.');
+    // 4c (tercera página): el aviso en un renglón, sin «puedes elegir otro»; si cambiar de lugar falla, sin «Inténtalo de nuevo».
+    expect(cambioGanadoTexto(3, 5)).toEqual({ aviso: 'Alguien tomó el lugar 3. Te pasamos al 5.', boton: 'Me quedo con el 5', falla: 'No pudimos cambiar tu lugar. Sigues en el 5.' });
+    // Se llenó: el título lo dice («Se llenó la clase.»); el renglón, en gris, lo que conserva.
+    expect(cambioLlenaTexto('2026-12-02')).toBe('Sigues en tu clase del miércoles 2.');
     expect(cambioErrorTexto('2026-12-02')).toBe('No pudimos cambiar tu clase. Sigues en la del miércoles 2. Inténtalo de nuevo.');
   });
 

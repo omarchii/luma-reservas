@@ -530,15 +530,27 @@ test.describe('Quitar la pausa: dos paquetes, cada uno con su pausa', () => {
     await quitar.nth(1).click();
     await expect(page).toHaveURL((u) => u.search === new URL(hrefs[1], 'http://x').search);
     const ventana = page.getByRole('dialog');
+    const compu = esComputadora(page);
     await expect(ventana.getByRole('heading', { name: '¿Quitamos la pausa?' })).toBeVisible();
-    await expect(ventana.getByText('Tu paquete está en pausa', { exact: true })).toBeVisible();
-    await expect(ventana.getByText(/^Tus días vuelven a correr desde hoy/)).toBeVisible();
-    await ventana.getByRole('button', { name: 'Cerrar' }).click();
+    if (compu) {
+      await expect(ventana.getByText('Tu paquete está en pausa', { exact: true })).toBeVisible();
+      await expect(ventana.getByText(/^Tus días vuelven a correr desde hoy/)).toBeVisible();
+    } else {
+      // En celular (`e-hoj-qp-390` de la 4c): la fecha nueva en la etiqueta y un solo renglón de apoyo, sin la tarjeta.
+      await expect(ventana.getByText(/^Vencerá el \d+ de [a-z]+$/)).toBeVisible();
+      await expect(ventana.getByText('Este paquete ya no se podrá congelar de nuevo.', { exact: true })).toBeVisible();
+      await expect(ventana.getByText(/^Tus días vuelven a correr desde hoy/)).toBeHidden();
+    }
+    // Sin ✕: «Dejarla como está» ya es la salida (D-67).
+    await expect(ventana.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+    await ventana.getByRole('button', { name: 'Dejarla como está' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     // Y la de la primera tarjeta, la suya.
     await visit(page, hrefs[0]);
-    await expect(page.getByRole('dialog').getByText('Pausa aceptada', { exact: true })).toBeVisible();
-    await expect(page.getByRole('dialog').getByText(/^Tu paquete vuelve a vencer el /)).toBeVisible();
+    if (compu) {
+      await expect(page.getByRole('dialog').getByText('Pausa aceptada', { exact: true })).toBeVisible();
+      await expect(page.getByRole('dialog').getByText(/^Tu paquete vuelve a vencer el /)).toBeVisible();
+    } else await expect(page.getByRole('dialog').getByText(/^Vencerá el \d+ de [a-z]+$/)).toBeVisible();
     await revisarAccesibilidad(page);
   });
 
@@ -608,26 +620,34 @@ test.describe('Quitar la pausa: dos paquetes, cada uno con su pausa', () => {
     }
   });
 
-  // C8 (mis-clases-6): a 360 «Tu paquete está en pausa» llegaba a 2 px de la ✕. Como el título (E8), deja 48 px por lado
-  // en celular y, si no cabe, baja a dos renglones parejos.
-  test('«¿Quitamos la pausa?» a 360 y 390: el renglón chico deja aire a la ✕', async ({ page }) => {
+  // `e-hoj-qp-390` de la 4c (D-64 y D-67): sin ✕, la fecha nueva en la etiqueta y un renglón de apoyo con su copo; con un
+  // error, el error va solo. La hoja mide 305 a 390 × 844 (312 con error) en el dibujo: no pasa de 85 % ni rueda.
+  test('«¿Quitamos la pausa?» en celular: sin ✕, un renglón de apoyo y, con error, el error solo', async ({ page, context }) => {
     test.skip(esComputadora(page), 'La hoja de celular');
     await visit(page, '/mis-clases');
     await page.getByRole('link', { name: 'Quitar la pausa' }).filter({ visible: true }).nth(1).click();
     const ventana = page.getByRole('dialog');
-    const renglon = ventana.getByText('Tu paquete está en pausa', { exact: true });
-    for (const width of [390, 360]) {
-      await page.setViewportSize({ width, height: 800 });
-      await expect(renglon).toBeVisible();
-      const aire = await renglon.evaluate((p) => {
-        const r = document.createRange();
-        r.selectNodeContents(p);
-        const cerrar = p.closest('[role="dialog"]')!.querySelector('button[aria-label="Cerrar"]')!.getBoundingClientRect();
-        // La última letra lleva su espacio de .2em a la derecha: no se ve, no cuenta.
-        return cerrar.left - (Math.max(...[...r.getClientRects()].map((q) => q.right)) - parseFloat(getComputedStyle(p).letterSpacing));
-      });
-      expect(aire, `a ${width}`).toBeGreaterThanOrEqual(8);
+    const etiqueta = ventana.getByText(/^Vencerá el \d+ de [a-z]+$/);
+    const apoyo = ventana.getByText('Este paquete ya no se podrá congelar de nuevo.', { exact: true });
+    for (const [width, height] of [[390, 844], [360, 740]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(etiqueta).toBeVisible();
+      await expect(ventana.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+      // Nada cortado: la etiqueta y el renglón caben en su ancho.
+      for (const t of [etiqueta, apoyo]) expect(await t.evaluate((e) => e.scrollWidth <= e.clientWidth), `a ${width}`).toBe(true);
+      const caja = (await ventana.boundingBox())!;
+      expect(caja.height, `a ${width}`).toBeLessThanOrEqual(height * 0.85 + 0.5);
+      expect(await ventana.evaluate((h) => h.scrollHeight - h.clientHeight), `a ${width}`).toBeLessThanOrEqual(1);
     }
+    // Sin internet al quitarla: el error toma el lugar del renglón de apoyo.
+    await context.setOffline(true);
+    await ventana.getByRole('button', { name: 'Quitar la pausa' }).click();
+    await expect(ventana.getByRole('alert')).toBeVisible();
+    await expect(apoyo).toHaveCount(0);
+    await expect(etiqueta).toBeVisible();
+    await context.setOffline(false);
+    await ventana.getByRole('button', { name: 'Dejarla como está' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 });
 

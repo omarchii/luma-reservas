@@ -35,11 +35,17 @@ for (const [proyecto, ancho] of ANCHOS) {
       const p = esComputadora(page) ? page.getByRole('complementary', { name: 'Tu reserva' }) : page.getByRole('dialog');
       const reservar = p.getByRole('button', { name: /Reservar el lugar/ });
       await expect(reservar).toBeDisabled();
-      await expect(p.getByText('Ya usaste todas tus clases. Con otro paquete apartas este lugar.')).toBeVisible();
+      // 4c (f-lug, elegido por el usuario): en la hoja, la frase corta, en un renglón; en la columna cabe la larga.
+      const porque = esComputadora(page) ? 'Ya usaste todas tus clases. Con otro paquete apartas este lugar.' : 'Ya no te quedan clases.';
+      await expect(p.getByText(porque, { exact: true })).toBeVisible();
+      if (!esComputadora(page)) {
+        await expect(p.getByText(/Ya usaste todas tus clases/)).toHaveCount(0);
+        expect(await p.getByText(porque, { exact: true }).evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThanOrEqual(21);
+      }
       // A5: apagado sin salir del orden de Tab, y nombra su porqué.
       await expect(reservar).toHaveAttribute('aria-disabled', 'true');
       await expect(reservar).not.toHaveAttribute('disabled');
-      await expect(reservar).toHaveAccessibleDescription(/Ya usaste todas tus clases/);
+      await expect(reservar).toHaveAccessibleDescription(porque);
       await reservar.focus();
       await expect(reservar).toBeFocused();
       // Se ve igual que con `disabled`: medio apagado, sin pasar a tierra con el cursor encima.

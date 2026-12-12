@@ -11,13 +11,14 @@ import { cn } from '@/lib/utils';
  * termina de encogerse y solo entonces deja de estar para todos (`visibility`, con el retraso del dibujo). Sin
  * animación si pidió reducir el movimiento. Lo usan:
  * - Términos y privacidad en celular (una sección cada uno, con `nivel={2}`);
- * - «Pon LÜMA en tu inicio» («¿No te aparece…?» y «¿No pasa nada al tocarlo?»).
+ * - `/instalar` («¿No te aparece…?» y «¿No pasa nada al tocarlo?») y la hoja «Pon LÜMA en tu inicio» (`chico`).
  * `nivel` pone el renglón dentro de un título, para que el lector de pantalla lo encuentre entre los títulos.
  */
 export function ADesplegable({
   id,
   pregunta,
   nivel,
+  chico = false,
   className,
   children,
 }: {
@@ -25,7 +26,12 @@ export function ADesplegable({
   id: string;
   pregunta: ReactNode;
   nivel?: 2 | 3;
-  /** Lo de dentro: se suma a `px-6 pb-5`. */
+  /**
+   * Más chico, para que quepa en una hoja («Pon LÜMA en tu inicio», `g-pon-*` de la 4c): el renglón con 14 × 20 px de
+   * aire (en lugar de 20 × 24) y lo de dentro con 20 a los lados (en lugar de 24).
+   */
+  chico?: boolean;
+  /** Lo de dentro: se suma a `px-6 pb-5` (`px-5 pb-5` si es `chico`). */
   className?: string;
   children: ReactNode;
 }) {
@@ -36,7 +42,10 @@ export function ADesplegable({
       aria-expanded={abierto}
       aria-controls={id}
       onClick={() => setAbierto((v) => !v)}
-      className="group flex w-full items-center justify-between gap-4 rounded-[16px] px-6 py-5 text-left font-medium outline-none focus-visible:ring-2 focus-visible:ring-ink"
+      className={cn(
+        'group flex w-full items-center justify-between gap-4 rounded-[16px] text-left font-medium outline-none focus-visible:ring-2 focus-visible:ring-ink',
+        chico ? 'px-5 py-3.5' : 'px-6 py-5',
+      )}
     >
       <span>{pregunta}</span>
       {/* `.fxc` del dibujo: el círculo pasa a tierra abierto y al apretarlo. */}
@@ -66,7 +75,7 @@ export function ADesplegable({
         )}
       >
         <div className="min-h-0 overflow-hidden">
-          <div className={cn('px-6 pb-5', className)}>{children}</div>
+          <div className={cn(chico ? 'px-5 pb-5' : 'px-6 pb-5', className)}>{children}</div>
         </div>
       </div>
     </div>

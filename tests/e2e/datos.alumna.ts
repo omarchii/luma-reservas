@@ -63,6 +63,10 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
     await page.getByRole('button', { name: 'Cambiar nombre y apellido' }).click();
     const hoja = page.getByRole('dialog', { name: 'Tu nombre' });
     await revisarAccesibilidad(page);
+    // 4c (f-cel): sin ✕, «Cancelar» es la salida; en computadora, ventana de 520 (antes 440).
+    await expect(hoja.getByRole('button', { name: 'Cancelar' })).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+    if (esComputadora(page)) expect((await hoja.boundingBox())!.width).toBe(520);
     await hoja.getByLabel('Nombre', { exact: true }).fill('');
     await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(hoja.getByText('Escribe tu nombre.')).toBeVisible();
@@ -77,6 +81,7 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
   await test.step('el celular: sin internet, el aviso a 16 px de «Guardar» y de «Cancelar»', async () => {
     await page.getByRole('button', { name: 'Cambiar celular' }).click();
     const hoja = page.getByRole('dialog', { name: 'Tu celular' });
+    await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
     await hoja.getByLabel('Celular', { exact: true }).fill('9983102244');
     await context.setOffline(true);
     await hoja.getByRole('button', { name: 'Guardar' }).click();
@@ -98,6 +103,7 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
   await test.step('el cumpleaños, en sus tres campos', async () => {
     await page.getByRole('button', { name: 'Cambiar cumpleaños' }).click();
     const hoja = page.getByRole('dialog', { name: 'Tu cumpleaños' });
+    await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
     await expect(hoja.getByLabel('Día')).toHaveValue('14');
     await hoja.getByLabel('Mes').selectOption('05');
     await hoja.getByRole('button', { name: 'Guardar' }).click();

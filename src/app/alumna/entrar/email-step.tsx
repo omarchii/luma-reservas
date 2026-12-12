@@ -88,7 +88,16 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleE
 
   return (
     <>
-      <ASheetHeader title="Qué gusto verte." lead="Con tu correo entras a tu cuenta o creas una nueva." />
+      {/* En celular, el renglón corto de `e-hoj-ent-390` (4c); en tableta y computadora, como siempre. */}
+      <ASheetHeader
+        title="Qué gusto verte."
+        lead={
+          <>
+            <span className="min-[600px]:hidden">Entra o crea tu cuenta con tu correo.</span>
+            <span className="max-[600px]:hidden">Con tu correo entras a tu cuenta o creas una nueva.</span>
+          </>
+        }
+      />
       {notice ? (
         <ANotice tone="error" icon={notice.paused ? CirclePause : undefined}>
           {notice.text}

@@ -23,8 +23,10 @@ const SIZE = {
   /** Tu salud sobre Mis datos (`.hoja.f2-sv` del 2f): 540 con el aire de siempre de la ventana (`.ln.pc .hoja`: 32, 36 y 28). */
   ml: 'lg:w-[540px] lg:px-9 lg:pt-8 lg:pb-7',
   lg: 'lg:w-[560px] lg:px-9 lg:pt-8 lg:pb-7',
-  /** Las hojas de Mis datos (`.hoja.f2-ed` del 2f): 440 de ancho con el aire de siempre de la ventana (32, 36 y 28). */
+  /** «Tu correo nuevo» en Mis datos (del 2f): 440 de ancho con el aire de siempre de la ventana (32, 36 y 28). */
   cuenta: 'lg:w-[440px] lg:px-9 lg:pt-8 lg:pb-7',
+  /** Cambiar un dato en Mis datos (`.hoja.f2-ed`: nombre, celular, cumpleaños): 520 desde la 4c (antes 440), con el aire de siempre. */
+  dato: 'lg:w-[520px] lg:px-9 lg:pt-8 lg:pb-7',
   /** Una pregunta antes de algo que no se deshace (`.hoja.qp-h` de mas-2c.css, «¿Borrar tus datos de salud?»): 460, con el aire de siempre. */
   pregunta: 'lg:w-[460px] lg:px-9 lg:pt-8 lg:pb-7',
 } as const;
@@ -54,8 +56,6 @@ export type ASheetProps = {
    */
   onEsc?: () => void;
   size?: ASheetSize;
-  /** Solo en celular: si el contenido no cabe, la hoja sube hasta arriba de la pantalla (Conócete). En la ventana no cambia. */
-  tall?: boolean;
   /** A dónde va el foco al cerrarse (`finalFocus` de Base UI). Sin esto, lo de siempre: a lo que la abrió. */
   finalFocus?: ComponentProps<typeof Dialog.Popup>['finalFocus'];
   /** <ASheetHeader>, el contenido y, si lleva, <ASheetFooter>. */
@@ -67,7 +67,7 @@ export type ASheetProps = {
  * 520 con el aire de siempre de la ventana (32, 36 y 28), sin manija (D-61); en computadora, lo que diga `size`.
  * Todo su contenido se desplaza junto si no cabe. Puede cambiar de contenido sin cerrarse: cada paso pone su encabezado.
  */
-export function ASheet({ open, onClose, onEsc, size = 'sm', tall = false, finalFocus, children }: ASheetProps) {
+export function ASheet({ open, onClose, onEsc, size = 'sm', finalFocus, children }: ASheetProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const closable = !!onClose;
   const drag = useSheetDrag({
@@ -97,9 +97,10 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', tall = false, finalF
           data-dragging={drag.dragging ? '' : undefined}
           style={drag.style}
           className={cn(
-            // Celular: la hoja pegada abajo; con `tall` puede subir hasta arriba, sin pasar la zona segura.
-            tall ? 'max-h-[calc(100dvh-env(safe-area-inset-top))]' : 'max-h-[94dvh]',
-            'fixed inset-x-0 bottom-0 z-50 flex flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-[24px] bg-background px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] text-[17px] leading-normal text-ink shadow-(--a-up) outline-none [scrollbar-width:none]',
+            // Celular: la hoja pegada abajo, que nunca pasa de 85 % del alto (717 de 844, D-64): arriba se sigue viendo de dónde
+            // salió. Con 20 px a los lados, como todo el celular (E19).
+            'max-h-[85dvh]',
+            'fixed inset-x-0 bottom-0 z-50 flex flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-[24px] bg-background px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] text-[17px] leading-normal text-ink shadow-(--a-up) outline-none [scrollbar-width:none]',
             'transition-[translate,opacity] duration-500 ease-(--a-ease) data-dragging:transition-none motion-reduce:transition-none',
             'data-ending-style:translate-y-[105%] data-starting-style:translate-y-[105%]',
             // Tableta y computadora: la ventana al centro, que sube 24 px al abrir.
@@ -138,6 +139,9 @@ export function ASheetHeader({
   centerLg = false,
   icon,
   closeLabel = 'Cerrar',
+  sinCerrar = false,
+  leadAncho = false,
+  leadClassName,
   className,
 }: {
   step?: ReactNode;
@@ -164,10 +168,23 @@ export function ASheetHeader({
   icon?: ReactNode;
   /** El nombre de la ✕ para el lector de pantalla («Cerrar y decidir después» en «Se liberó tu lugar»). */
   closeLabel?: string;
+  /**
+   * Sin la ✕ aunque la hoja se pueda cerrar: ya trae su negación («Ahora no», «Dejarla como está»), que es la salida que se
+   * ve (D-67). Se sigue bajando deslizando, con Esc o tocando fuera.
+   */
+  sinCerrar?: boolean;
+  /**
+   * Solo en celular: el texto de abajo va en su propio renglón, a todo el ancho de la hoja y en uno solo (lo que no cabe se
+   * corta con puntos), y el título se centra con la ✕ (`.ge-hoj-cod` de la 4c, «Escribe tu código»).
+   */
+  leadAncho?: boolean;
+  /** Para el texto de abajo (por ejemplo, esconderlo en celular cuando un error toma su lugar). */
+  leadClassName?: string;
   /** Para el renglón de la cabeza: la pregunta de borrar (`.hoja.d2-ca .hoja-c`) va sin aire arriba y con 40 px a los lados. */
   className?: string;
 }) {
-  const { closable, heading } = useSheet();
+  const { closable: cerrable, heading } = useSheet();
+  const closable = cerrable && !sinCerrar;
   // Al cambiar de paso sin cerrar la hoja, el lector de pantalla y el teclado empiezan en el título nuevo.
   // Si ya hay un campo con el foco dentro de la hoja (el código, por ejemplo), no se lo quita.
   useEffect(() => {
@@ -188,15 +205,39 @@ export function ASheetHeader({
           `.hoja-c` del diseño: así la ✕ queda a la altura de ese renglón y no a la del título. */}
       {compact ? null : step}
       {/* Con `center`, 12 px arriba para la ✕ de la esquina; sin ✕ (los finales de «Se liberó tu lugar») o con la ✕ al ras, no. */}
-      <div className={cn('flex items-start justify-between gap-4', center && 'relative justify-center', center && closable && !cerrarAlRas && 'pt-3', centerLg && 'lg:justify-center', className)}>
-        <div className={cn('flex min-w-0 flex-col gap-2', center && 'items-center gap-4 text-center', centerLg && 'lg:items-center lg:text-center')}>
+      <div
+        className={cn(
+          'flex items-start justify-between gap-4',
+          center && 'relative justify-center',
+          center && closable && !cerrarAlRas && 'pt-3',
+          centerLg && 'lg:justify-center',
+          leadAncho && 'max-[600px]:flex-wrap max-[600px]:gap-y-2',
+          className,
+        )}
+      >
+        <div className={cn('flex min-w-0 flex-col gap-2', center && 'items-center gap-4 text-center', centerLg && 'lg:items-center lg:text-center', leadAncho && 'max-[600px]:contents')}>
           {icon}
-          <div className={cn('flex flex-col gap-2', center && 'items-center gap-1.5', centerLg && 'lg:items-center')}>
+          <div className={cn('flex flex-col gap-2', center && 'items-center gap-1.5', centerLg && 'lg:items-center', leadAncho && 'max-[600px]:contents')}>
             {compact ? step : null}
-            <Dialog.Title ref={heading} tabIndex={-1} className="font-heading text-[24px] leading-[1.1] tracking-normal text-ink outline-none lg:text-[28px]">
+            <Dialog.Title
+              ref={heading}
+              tabIndex={-1}
+              className={cn('font-heading text-[24px] leading-[1.1] tracking-normal text-ink outline-none lg:text-[28px]', leadAncho && 'max-[600px]:min-w-0 max-[600px]:flex-1 max-[600px]:self-center')}
+            >
               {title}
             </Dialog.Title>
-            {lead ? <Dialog.Description className={cn('text-[17px] leading-normal text-(--a-txt2)', center && '[text-wrap:balance]')}>{lead}</Dialog.Description> : null}
+            {lead ? (
+              <Dialog.Description
+                className={cn(
+                  'text-[17px] leading-normal text-(--a-txt2)',
+                  center && '[text-wrap:balance]',
+                  leadAncho && 'max-[600px]:order-3 max-[600px]:basis-full max-[600px]:truncate',
+                  leadClassName,
+                )}
+              >
+                {lead}
+              </Dialog.Description>
+            ) : null}
           </div>
         </div>
         {closable ? (

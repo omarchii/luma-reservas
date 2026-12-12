@@ -42,6 +42,9 @@ test.describe('Los errores con aire, con sesión', () => {
     try {
       await panel.getByRole('button', { name: /^Reservar el lugar/ }).click();
       await esperaAire(panel.getByRole('alert').filter({ hasText: SIN_INTERNET }));
+      // 4c (f-lug): el error va solo, sin el renglón bajo el botón ni la nota de llegar y cancelar (tampoco en la columna).
+      await expect(panel.getByText(/^Usa (1 de tus \d+ clases|tu última clase)$|^Va con tu Ilimitado$/)).toHaveCount(0);
+      await expect(panel.getByText(/minutos? antes\.|Llega puntual\./)).toHaveCount(0);
     } finally {
       await context.setOffline(false);
     }

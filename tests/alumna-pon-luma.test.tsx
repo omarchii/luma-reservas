@@ -30,4 +30,10 @@ describe('/instalar en iPhone', () => {
     }
     expect(vista('otra-app')).toContain('Primero ábrela en Safari');
   });
+
+  it('«Ábrela desde tu inicio. Te pedirá entrar una vez.» va en dos frases que no se parten: si no caben juntas, una por renglón', () => {
+    for (const d of ['ios27', 'ios26', 'ios18', 'ios'] as const) {
+      expect(vista(d)).toContain('<span class="inline-block">Ábrela desde tu inicio.</span> <span class="inline-block">Te pedirá entrar una vez.</span>');
+    }
+  });
 });

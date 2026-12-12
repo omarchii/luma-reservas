@@ -83,6 +83,17 @@ test.describe('iPhone con Safari', () => {
     await expect(page.getByText('¿La abriste desde otra app? Ábrela en Safari.')).toBeVisible();
     await expect(page.getByText('Instagram')).toHaveCount(0);
     await revisarAccesibilidad(page);
+    // Cuarta página de la 4c, grupo 8 (`g-ins-390`, `g-ins-360`): «Ábrela desde tu inicio. Te pedirá entrar una vez.» en
+    // un renglón a 390; a 360, una frase por renglón (antes «vez.» quedaba sola).
+    const frases = [page.getByText('Ábrela desde tu inicio.', { exact: true }), page.getByText('Te pedirá entrar una vez.', { exact: true })];
+    const renglones = async () => {
+      const [a, b] = [(await frases[0].boundingBox())!, (await frases[1].boundingBox())!];
+      return { iguales: Math.abs(a.y - b.y) < 1, deUno: a.height < 30 && b.height < 30 };
+    };
+    expect(await renglones()).toEqual({ iguales: true, deUno: true });
+    await page.setViewportSize({ width: 360, height: 740 });
+    expect(await renglones()).toEqual({ iguales: false, deUno: true });
+    await page.setViewportSize({ width: 390, height: 844 });
 
     await page.getByRole('button', { name: 'Copiar la liga' }).click();
     await expect(page.getByRole('button', { name: 'Liga copiada' })).toBeVisible();

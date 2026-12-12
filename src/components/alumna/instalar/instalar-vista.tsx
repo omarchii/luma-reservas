@@ -42,7 +42,12 @@ function usePuedeInstalar(): boolean {
   return useSyncExternalStore(suscribir, () => !!w().__lumaInstalar, () => false);
 }
 
-const FIN = <span className="block text-balance">Ábrela desde tu inicio. Te pedirá entrar una vez.</span>;
+/** Dos frases que no se parten: si no caben juntas (a 360), una por renglón; a 390, en uno (`g-ins-*` de la 4c). */
+const FIN = (
+  <span className="block">
+    <span className="inline-block">Ábrela desde tu inicio.</span> <span className="inline-block">Te pedirá entrar una vez.</span>
+  </span>
+);
 
 /** Los tres pasos de quien la abrió dentro de otra app (`inapp` del dibujo). */
 const PASOS_OTRA_APP: Paso[] = [
