@@ -53,7 +53,8 @@ export function TeRecordamos({ open, desktop, hecha, icono, onDone }: Props) {
   const botones = (
     <>
       <AButton block loading={pidiendo} onClick={si}>
-        <Bell aria-hidden strokeWidth={1.6} />
+        {/* 16 px (`.ln .ic` de `h-win-rec-1280`): con `!` le gana a los 20 de los íconos de `AButton`, solo aquí. */}
+        <Bell aria-hidden strokeWidth={1.6} className="size-4!" />
         Sí, avísame
       </AButton>
       <AButton block variant="outline" onClick={onDone}>

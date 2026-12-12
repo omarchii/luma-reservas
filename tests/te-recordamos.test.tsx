@@ -40,4 +40,12 @@ describe('«¿Te recordamos tu clase?»', () => {
     expect(html).not.toContain('aria-label="Cerrar"');
     expect(html).toContain('Ahora no');
   });
+
+  it.each([
+    ['celular y tableta', false],
+    ['computadora', true],
+  ])('en %s, la campana de «Sí, avísame» mide 16 px, no los 20 de los íconos de los botones', (_, desktop) => {
+    const campana = /<svg[^>]*class="[^"]*lucide-bell[^"]*"/.exec(pinta(desktop))?.[0] ?? '';
+    expect(campana).toContain('size-4!');
+  });
 });
