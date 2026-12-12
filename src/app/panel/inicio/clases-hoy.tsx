@@ -4,6 +4,7 @@ import { CalendarX2, Check, ChevronRight, CircleX, Lock } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo } from 'react';
 import { Cuando } from '@/app/panel/clases/cuando';
+import { HoraClase } from '@/app/panel/clases/hora-clase';
 import { useAhora, useReleer } from '@/app/panel/clases/use-reloj';
 import { Foto } from '@/components/panel/boleto-clase';
 import { buttonVariants } from '@/components/ui/button';
@@ -268,7 +269,7 @@ function UnaClase({ clase: c, esCoach, ahora, sigue }: { clase: ClaseEquipo; esC
       >
         {foto && <span data-foto="" className="contents">{foto}</span>}
         <span className="flex min-w-0 flex-[1_1_6rem] flex-col items-start gap-[0.4375rem]">
-          <Hora time={c.time} tachada={cancelada} className="text-[1.75rem] lg:text-[1.5rem]" />
+          <HoraClase time={c.time} tachada={cancelada} className="text-[1.75rem] lg:text-[1.5rem]" />
           {quien && <span className="text-[0.9375rem] leading-[1.2] [overflow-wrap:anywhere] text-muted-ink">{quien}</span>}
         </span>
         {/* Si no cabe al lado (letra «Más grande»), baja debajo, a la derecha. */}
@@ -278,7 +279,7 @@ function UnaClase({ clase: c, esCoach, ahora, sigue }: { clase: ClaseEquipo; esC
         </span>
       </span>
       <span className="hidden min-h-[4.125rem] items-center gap-4.5 px-4 py-2 lg:flex @max-[29.4375rem]/fila:gap-2.5 @max-[29.4375rem]/fila:px-2.5">
-        <Hora time={c.time} tachada={cancelada} className="w-32 shrink-0 text-[1.875rem] @max-[29.4375rem]/fila:w-auto @max-[29.4375rem]/fila:min-w-[5.125rem] @max-[29.4375rem]/fila:text-[1.375rem]" />
+        <HoraClase time={c.time} tachada={cancelada} className="w-32 shrink-0 text-[1.875rem] @max-[29.4375rem]/fila:w-auto @max-[29.4375rem]/fila:min-w-[5.125rem] @max-[29.4375rem]/fila:text-[1.375rem]" />
         {foto && (
           <span data-foto="" className="contents @max-[29.4375rem]/fila:hidden">
             {foto}
@@ -298,22 +299,6 @@ function UnaClase({ clase: c, esCoach, ahora, sigue }: { clase: ClaseEquipo; esC
         />
       </span>
     </Link>
-  );
-}
-
-/**
- * La hora (`.d-h`, libre-d.css:7-8): serif, con «AM» chico en Outfit. Cancelada, toda apagada y tachada, «AM» también
- * (p9-inicio.css:23): a .55 y no al .5 del dibujo, por contraste (como `BoletoClase`).
- */
-function Hora({ time, tachada, className }: { time: string; tachada: boolean; className: string }) {
-  const [hm, ap] = timeLabel(time).split(' ');
-  // Una raya por pieza, de 1.5 y en carbón como la del dibujo: puesta en toda la hora, en «AM» (de otro tamaño) caería debajo.
-  const raya = tachada && 'line-through decoration-ink decoration-[1.5px]';
-  return (
-    <b className={cn('font-heading font-normal whitespace-nowrap', className, 'leading-none', tachada && 'opacity-55')}>
-      <span className={cn(raya)}>{hm}</span>
-      <span className={cn('ml-[0.3125rem] font-sans text-[0.75rem] font-semibold tracking-[.12em] text-muted-ink', raya)}>{ap}</span>
-    </b>
   );
 }
 

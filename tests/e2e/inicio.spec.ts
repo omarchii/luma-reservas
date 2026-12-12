@@ -652,9 +652,9 @@ test.describe('Las clases de hoy', () => {
       if (enCompu) expect(alumnas!.y + alumnas!.height).toBeLessThanOrEqual(cancelada!.y + 1);
       else expect(alumnas!.y).toBeGreaterThanOrEqual(hora!.y + hora!.height - 1);
     });
-    // Decisión del usuario en el J3: «10:00» y «AM» apagados (.55, por contraste) y tachados cada uno a su altura, con la raya
-    // de 1.5 del dibujo; a la coach, con sus alumnas (3 en el muestrario).
-    test('la cancelada: la hora apagada y tachada pieza por pieza, «AM» también', async ({ page }, info) => {
+    // Decisión del usuario en el J3: tachados cada uno a su altura, con la raya de 1.5 del dibujo, en carbón; «10:00» apagado
+    // (.55, por contraste) y «AM» en su gris entero (2026-12-12: a .55 daba 2.4:1); a la coach, con sus alumnas (3 en el muestrario).
+    test('la cancelada: la hora tachada pieza por pieza, el número apagado y «AM» en su gris', async ({ page }, info) => {
       for (const quien of ['estudio', 'coach'] as const) {
         await visit(page, `/panel/muestrario/inicio?estado=hoy&que=cancelada&quien=${quien}`);
         const region = page.getByRole('region', { name: quien === 'coach' ? 'Tus clases de hoy' : titulo(info.project.name), exact: true });
@@ -663,12 +663,16 @@ test.describe('Las clases de hoy', () => {
         // La hora (en la foto de la coach va su inicial, también en serif).
         const hora = clase.locator('b.font-heading').filter({ visible: true, hasText: '10:00' });
         await expect(hora, quien).toHaveCount(1);
-        await expect(hora, quien).toHaveCSS('opacity', '0.55');
+        await expect(hora, quien).toHaveCSS('opacity', '1');
         const piezas = hora.locator(':scope > span');
         await expect(piezas, quien).toHaveText(['10:00', 'AM']);
+        await expect(piezas.first(), quien).toHaveCSS('color', 'rgba(44, 44, 44, 0.55)');
+        await expect(piezas.last(), quien).toHaveCSS('opacity', '1');
+        await expect(piezas.last(), quien).toHaveCSS('color', 'rgba(44, 44, 44, 0.75)'); // su gris (`--ink-soft`), sin apagar
         for (const pieza of await piezas.all()) {
           await expect(pieza, quien).toHaveCSS('text-decoration-line', 'line-through');
           await expect(pieza, quien).toHaveCSS('text-decoration-thickness', '1.5px');
+          await expect(pieza, quien).toHaveCSS('text-decoration-color', 'rgb(44, 44, 44)');
         }
         if (quien === 'coach') await expect(clase.getByText('3 alumnas', { exact: true }).filter({ visible: true })).toBeVisible();
       }
